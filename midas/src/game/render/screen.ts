@@ -44,8 +44,18 @@ const MAP_H = 60;
  */
 const minZoom = () => (FILL ? Math.max(1, Math.ceil(Math.max(BASE_W / (MAP_W * TILE), BASE_H / (MAP_H * TILE)))) : 1);
 
-/** 지도 확대를 바꾼다 (보통 1 또는 2. 휴대폰은 minZoom 아래로 내려가지 않는다) */
-let enlarged = false;
+/**
+ * 지도 확대를 바꾼다 (보통 1 또는 2. 휴대폰은 minZoom 아래로 내려가지 않는다)
+ * 휴대폰은 화면이 작아 인물·사물이 잘 안 보이므로 처음부터 크게 본다 (메뉴 "지도 작게"로 되돌릴 수 있고, 이 브라우저에 기억)
+ */
+const ZOOM_KEY = 'midas-zoom';
+let enlarged = FILL;
+try {
+  const z = localStorage.getItem(ZOOM_KEY);
+  if (z) enlarged = z === 'big';
+} catch {
+  /* 저장 공간을 못 쓰면 기본값 */
+}
 export const zoomEnlarged = () => enlarged;
 function fitCamera() {
   cam.zoom = minZoom() + Number(enlarged);
@@ -56,6 +66,11 @@ function fitCamera() {
 /** 지도 확대 한 단계 ↔ 두 배 (메뉴, V 키). 보통 1 ↔ 2 */
 export const toggleZoom = () => {
   enlarged = !enlarged;
+  try {
+    localStorage.setItem(ZOOM_KEY, enlarged ? 'big' : 'small');
+  } catch {
+    /* 무시 */
+  }
   fitCamera();
 };
 

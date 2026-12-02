@@ -129,6 +129,7 @@ function startFight() {
   startCombat(hunters, '대본', {
     goal: { kind: 'reach', ...ex.exit },
     noDeath: true,
+    noHurt: true, // 주인공이 너무 약해 빠져나가지 못하므로, 이 판에서는 몸이 닳지 않는다
     noFlee: true,
     noTwist: true,
     onEnd: afterFight,

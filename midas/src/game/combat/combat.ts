@@ -57,6 +57,7 @@ export interface ScriptOpts {
   goal?: CombatGoal; // 없으면 적 전멸
   noDeath?: boolean; // 쓰러져도(죽음의 문턱) 죽지 않고 'down'으로 끝난다
   noFlee?: boolean; // 도망치기 버튼을 없앤다
+  noHurt?: boolean; // 주인공이 맞아도 몸이 닳지 않는다 (프롤로그 5장 탈출)
   onEnd?: (res: CombatResult) => void; // 끝난 뒤 다음 장면을 이어 붙이는 곳
 }
 
@@ -497,7 +498,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   const blocked = applyDmg(t, d, c);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead) return;
-  if (atk.bleed) t.status.bleed.push({ d: atk.bleed, n: 3 });
+  if (atk.bleed && !(t.isP && CB?.script?.noHurt)) t.status.bleed.push({ d: atk.bleed, n: 3 });
   if (atk.stun && chance(atk.stun)) {
     t.status.stun = 1;
     blog(`${J(t.name, '이', '가')} 휘청인다.`);
@@ -536,6 +537,11 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
       CB.kills.push(f);
       if (src && src.isP) addStress(-6);
     }
+    return;
+  }
+  // 대본 판(프롤로그 5장 탈출): 주인공은 맞아도 몸이 닳지 않는다
+  if (t.isP && CB.script?.noHurt) {
+    blog(`${J(t.name, '은', '는')} 이를 악물고 버틴다.`);
     return;
   }
   if (t.door) {
