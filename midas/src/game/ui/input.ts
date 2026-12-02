@@ -196,7 +196,9 @@ export function setupInput() {
     e.preventDefault();
     enterFullscreen(); // 휴대폰: 처음 누를 때 전체화면 (브라우저는 누르는 순간에만 허락한다)
     const b = toBase(e.clientX, e.clientY);
-    // 조이스틱 위를 누르면 그 손가락은 조이스틱 몫이다
+    // 손가락 조이스틱은 아래 touch 이벤트가 맡는다 (아이폰은 홈에 다녀오면 pointer 떼기 신호를 놓친다)
+    if (e.pointerType === 'touch' && !blocked() && onJoystick(b.x, b.y)) return;
+    // 조이스틱 위를 누르면 그 손가락(마우스)은 조이스틱 몫이다
     if (!blocked() && !joyActive() && onJoystick(b.x, b.y)) {
       stopWalk();
       joyStart(e.pointerId, b.x, b.y);
@@ -247,6 +249,44 @@ export function setupInput() {
   };
   cv.addEventListener('pointercancel', cancelPointer);
   cv.addEventListener('lostpointercapture', cancelPointer);
+  // 손가락 조이스틱: touch 이벤트로 직접 따라간다.
+  // 아이폰 크롬은 홈 화면에 다녀오면 누르던 손가락의 pointerup/cancel을 보내지 않을 때가 있어,
+  // pointer로만 따라가면 조이스틱이 "아직 누르는 중"으로 잠겨 새 손가락을 받지 않았다.
+  // touches(지금 화면에 닿은 손가락 목록)에 붙잡은 손가락이 없으면 잠긴 것으로 보고 푼다.
+  const TOUCH_ID = 1e6; // pointerId와 겹치지 않게 손가락 번호에 더한다
+  const heldTouch = (list: TouchList) => {
+    for (const t of Array.from(list)) if (joyActive(TOUCH_ID + t.identifier)) return t;
+    return null;
+  };
+  cv.addEventListener('touchstart', (e) => {
+    if (joyActive() && !heldTouch(e.touches)) joyEnd(); // 놓친 손가락 정리
+    if (blocked() || joyActive()) return;
+    for (const t of Array.from(e.changedTouches)) {
+      const b = toBase(t.clientX, t.clientY);
+      if (!onJoystick(b.x, b.y)) continue;
+      e.preventDefault(); // 이 손가락으로 스크롤·확대 같은 브라우저 동작을 시작하지 않게
+      stopWalk();
+      joyStart(TOUCH_ID + t.identifier, b.x, b.y);
+      render();
+      return;
+    }
+  }, { passive: false });
+  cv.addEventListener('touchmove', (e) => {
+    const t = heldTouch(e.changedTouches);
+    if (!t) return;
+    e.preventDefault();
+    const b = toBase(t.clientX, t.clientY);
+    if (blocked()) joyEnd();
+    else joyMove(b.x, b.y);
+    render();
+  }, { passive: false });
+  const touchUp = (e: TouchEvent) => {
+    if (!heldTouch(e.changedTouches)) return;
+    joyEnd();
+    render();
+  };
+  cv.addEventListener('touchend', touchUp);
+  cv.addEventListener('touchcancel', touchUp);
   cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   cv.addEventListener('touchmove', (e) => {
     if (e.touches.length > 1) e.preventDefault();
@@ -263,7 +303,13 @@ export function setupInput() {
   addEventListener('orientationchange', () => { resetInput(); fitScreen(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) resetInput();
-    else fitScreen();
+    else {
+      // 홈에서 돌아오면 아이폰은 화면 크기를 조금 늦게 알려준다. 몇 번 더 맞춘다
+      resetInput();
+      fitScreen();
+      setTimeout(fitScreen, 300);
+      setTimeout(fitScreen, 1000);
+    }
   });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
