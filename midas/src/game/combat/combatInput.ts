@@ -175,7 +175,10 @@ function nudgeAim(a: Attack, dx: number, dy: number) {
   render();
 }
 
-/** 공격을 고르고 겨냥을 정한다 (at이 없으면 알아서) */
+/** 공격을 고르고 겨냥을 정한다 (at이 없으면 알아서). 선제공격의 첫 일격도 이걸로 고른다 (combat.ts) */
+export function aimAttack(a: Attack, at?: Cell) {
+  pick(a, at);
+}
 function pick(a: Attack, at?: Cell) {
   if (!CB) return;
   CB.pending = a;

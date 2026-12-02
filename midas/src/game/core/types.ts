@@ -194,7 +194,7 @@ export interface Player {
   tiredLogDay?: number; // 기력이 바닥났다고 알린 날
   res?: JudgeResult;
   feeder?: Npc | null;
-  goWithCart?: boolean;
+  goWithCart?: boolean; // 옛 저장 호환용. 금광인 마차는 없어졌다 (금광인은 제 집에서 산다)
   sawPilgrim?: boolean; // 2장 골목에서 빛 없이 손을 바꾸는 여행자를 봤다 (prologue/ch1.ts)
   story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)

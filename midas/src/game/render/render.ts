@@ -11,7 +11,7 @@ import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { DOOR, FIELD, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { farmTarget } from '../player/farming';
-import { P, pMonster } from '../player/player';
+import { P, facingUnit, pMonster } from '../player/player';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
@@ -252,9 +252,21 @@ export function render() {
   // ── 선택 테두리 ──
   const target = farmTarget();
   const tool = P.hand < 4 ? P.inv[P.hand]?.id : undefined; // 4~7은 유물 칸
-  if (!CB && !G.dead && !P.gone && !pMonster() && (fieldDebris[tile[target]] || tile[target] === HOME_FIELD || (tool === 'wateringCan' && tile[target] === WELL))) {
+  const usable = fieldDebris[tile[target]] || tile[target] === HOME_FIELD || (tool === 'wateringCan' && tile[target] === WELL);
+  const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';
+  if (target >= 0 && !CB && !G.dead && !P.gone && !pMonster() && (usable || farmTool)) {
     const [x, y] = cellXY(target % W, Math.floor(target / W));
+    // 농사 도구를 들었으면 바라보는 칸을 흰색으로 칠한다: [땅 갈기]·[물 주기] 버튼이 이 칸에 쓰인다 (쓸 수 없는 칸은 옅게)
+    if (farmTool) {
+      ctx.fillStyle = usable ? 'rgba(255,255,255,.32)' : 'rgba(255,255,255,.12)';
+      ctx.fillRect(x, y, S, S);
+    }
     corners('White', x, y, S, S);
+  }
+  // 바라보는 바로 앞 칸에 사람이 서 있으면 흰 테두리: [말 걸기]가 그 사람에게 간다 (player/actions.ts talk)
+  if (!CB && !G.dead && !P.gone && !G.sel) {
+    const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !f.hidden));
+    if (faced && vis(faced.x, faced.y)) corners('White', (faced.x - camX) * S, (faced.y - camY) * S, S, S);
   }
   const sel = G.sel;
   if (sel && vis(sel.x, sel.y) && !CB) corners('White', (sel.x - camX) * S, (sel.y - camY) * S, S, S);

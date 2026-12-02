@@ -30,7 +30,7 @@ import { mysteryTalk } from '../village/mystery';
 import { rumor } from '../village/rumor';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES } from './inventory';
-import { P, pMonster } from './player';
+import { P, facingUnit, pMonster } from './player';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
 import { equipRelic } from './relics';
@@ -117,7 +117,7 @@ export function move(dx: number, dy: number) {
 let nextStepAt = 0;
 
 /** 곧은 방향 한 칸에 드는 시간 (밀리초) */
-export const STEP_MS = 140;
+export const STEP_MS = 200; // 140은 조이스틱으로 한 칸씩 맞추기 힘들었다
 
 /**
  * 한 걸음에 드는 시간.
@@ -301,7 +301,8 @@ export function talk() {
     log('말을 걸 사람이 곁에 없다.');
     return;
   }
-  const n = c.find((x) => x === G.sel) || c[0]; // 지도에서 고른 사람이 곁에 있으면 그 사람
+  // 지도에서 고른 사람이 곁에 있으면 그 사람, 아니면 바라보는 칸의 사람(흰 테두리: render.ts), 아니면 곁의 아무나
+  const n = c.find((x) => x === G.sel) || facingUnit(c) || c[0];
   G.sel = n;
   if (n.fugitive && !n.asked) {
     fugitiveMeet(n);
@@ -463,7 +464,8 @@ export function attackCommand() {
   if (CB || G.dead || G.paused || G.monthRun || P.gone) return;
   const near = (u: Unit) => cheb(u, P) <= 1;
   const sel = G.sel && near(G.sel) ? G.sel : null;
-  const target = sel ?? G.foes.find((f) => near(f) && !f.follow && !(f.nameless && pMonster()));
+  const facedFoe = facingUnit(G.foes.filter((f) => !f.hidden && !f.follow && !(f.nameless && pMonster())));
+  const target = sel ?? facedFoe ?? G.foes.find((f) => near(f) && !f.follow && !(f.nameless && pMonster()));
   if (!target) {
     log('곁에 때릴 상대가 없다. 마을 사람을 때리려면 먼저 지도에서 그 사람을 누른다.');
     return;

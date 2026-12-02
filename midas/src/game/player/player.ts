@@ -71,3 +71,10 @@ export const humans = () => [...G.npcs, ...(P.gone ? [] : [P])].filter((h) => !i
 
 /** 글에 쓸 플레이어 이름 */
 export const pname = () => (P.nameless ? '이름 없는 것' : P.name);
+
+/** 바라보는 바로 앞 칸에 선 유닛 (list 가운데서). 말 걸기·공격이 이 상대부터 고르고, 화면엔 흰 테두리 (render.ts) */
+export function facingUnit<T extends { x: number; y: number }>(list: T[]): T | undefined {
+  const x = P.x + P.facing[0];
+  const y = P.y + P.facing[1];
+  return list.find((u) => u.x === x && u.y === y);
+}

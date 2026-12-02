@@ -26,7 +26,7 @@ import { heal } from './units/body';
 import { spawnDogs, spawnHerd, spawnTwisted, updateFoe } from './units/foes';
 import { checkDiscovery } from './units/awareness';
 import { stepNpc } from './units/npcAI';
-import { removeNpc, who } from './units/people';
+import { who } from './units/people';
 import { plan } from './units/schedule';
 import { coldNight, desperate, finishTransform, settle } from './village/economy';
 import { checkIntrusion, collectTax, spawnKnight } from './village/federation';
@@ -54,21 +54,9 @@ function timedEvents(d: number, t: number) {
       }
     }
   }
-  // 07:00 새 식구, 금광인 마차
+  // 07:00 새 식구. 금광인은 어디로 끌려가지 않는다: 연방이 등록해 지키고, 제 집에서 그대로 산다
   if (t === 7 * 60) {
     newcomers(d);
-    for (const n of G.npcs.filter((n) => n.leaving)) {
-      removeNpc(n);
-      log(`연방 마차가 ${J(n.name, '을', '를')} 채굴 구역으로 데려갔다. 남은 식구는 곡식 자루를 받았다.`);
-      n.home.money += 30;
-    }
-    if (P.registered && P.goWithCart && !P.gone)
-      endPlayer(`연방 마차가 너를 싣고 서쪽 길로 떠난다. 채굴 구역의 삶은 배급이 넉넉하고 안전하다. 너는 평생 머리카락과 손톱을 바친다.<br>${pname()}의 이야기는 여기서 마차 너머로 이어진다.`);
-    else if (P.registered && !P.gone && !P.fugitive) {
-      P.fugitive = true;
-      P.registered = false;
-      log('마차가 왔지만 너는 집에 없었다. 이제 도망자다. 동쪽 강둑길 남쪽 끝까지 가야 한다.');
-    }
   }
   // 08:00 보온석 값, 상단, 연방 기사
   if (t === 8 * 60) {
@@ -115,7 +103,7 @@ function timedEvents(d: number, t: number) {
   if (t === 2 * 60) cultVisit();
   // 심판 다음 날 01:00 금이 나온 반 친구가 도망친다
   if (t === 60 && d === JDAY + 1) {
-    for (const k of G.students) if (k.leaving && k.home.money < 25 && G.npcs.includes(k)) makeFugitive(k);
+    for (const k of G.students) if (k.mat?.startsWith('금') && !k.fugitive && k.home.money < 25 && G.npcs.includes(k)) makeFugitive(k);
   }
   // 황무지에 뒤틀린 자가 없으면 새로 나타난다
   if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();
@@ -174,7 +162,7 @@ export function stepWorld() {
       endPlayer(`강둑길 너머로 빠져나왔다. 잿빛 하류 어딘가에서 이름을 바꾸고 살게 될 것이다. 변환하는 순간의 금빛이 곧 사형선고다. ${J(pname(), '은', '는')} 평생 능력을 쓰지 않는다.`);
     } else {
       const g = G.npcs.find((x) => x.job === '경비병' && plan(x, h).duty && cheb(x, P) <= 1);
-      if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 채굴 구역에서 너를 기다리는 것은 전신 헌신 명령이다. 변환은 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
+      if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 전신 헌신 명령이다. 변환은 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
     }
   }
 

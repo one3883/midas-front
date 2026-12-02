@@ -80,7 +80,7 @@ export function stopWalk() {
 }
 
 /**
- * 목표까지 한 걸음씩 걷는다 (걸음 박자는 move가 정한다: 곧은 방향 0.14초, 대각선은 √2배).
+ * 목표까지 한 걸음씩 걷는다 (걸음 박자는 move가 정한다: 곧은 방향 0.2초, 대각선은 √2배).
  * target은 매번 다시 묻는다 (움직이는 사람을 따라갈 수 있게). arrived가 true면 멈추고 then.
  */
 function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void) {

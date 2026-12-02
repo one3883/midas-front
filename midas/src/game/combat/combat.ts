@@ -38,6 +38,7 @@ import { type Attack, defaultMelee } from './attacks';
 import { unitAt, walkable } from './grid';
 import { equipRelic } from '../player/relics';
 import { armAfterCombat, armTurnStart } from './rightArm';
+import { aimAttack } from './combatInput';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -251,12 +252,18 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
   if (sur.length) blog(`기습이다! ${sur.map((f) => f.name).join(', ')} — 아직 너를 보지 못했다. 첫 라운드에 움직이지 못한다.`);
   blog(`순서: ${order.map((f) => `${f.name}(${f.init})`).join(' → ')}`);
 
-  // 선제공격: 플레이어의 첫 일격은 순서와 상관없이 바로 들어간다
+  // 선제공격: 플레이어의 첫 일격은 순서와 상관없이 먼저 온다.
+  // 바로 때리지 않고, 기본 공격으로 그 상대를 겨냥한 채 차례를 준다 (범위를 보고 [확인]. 걷기는 없다)
   if (reason === '선제공격') {
     const t = CB.fighters.find((f) => f.ref === participants[0]);
     const atk = defaultMelee(pc);
-    if (t && atk && cheb(P, t.ref) <= 1) doAttack(pc, atk, t);
-    if (checkEnd()) return;
+    if (t && atk && cheb(P, t.ref) <= 1) {
+      blog('먼저 칠 틈이 생겼다. 범위를 보고 [확인]을 누른다.');
+      CB.turn = pc;
+      CB.movesLeft = 0;
+      aimAttack(atk, { x: t.ref.x, y: t.ref.y });
+      return; // 플레이어가 쓰거나 넘기면 endTurn → nextTurn으로 원래 순서가 시작된다
+    }
   }
   render();
   setTimeout(nextTurn, 500);
