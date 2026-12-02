@@ -32,7 +32,6 @@ export function objective(): string {
   }
   if (P.story === 'ch4' && P.registered) return '저녁 7시, 집으로 돌아간다';
   if (P.fugitive) return '동쪽 강둑길 남쪽 끝까지 달아나라';
-  if (P.registered) return '내일 아침 마차를 따를지, 밤에 도망칠지 정하라';
   if (P.jailedUntil > G.mins) return '초소에서 밤을 보낸다';
   const d = dayOf();
   const t = G.mins - d * 1440;

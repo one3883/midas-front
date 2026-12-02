@@ -107,7 +107,8 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   if (nb) add({ key: 'visit', label: `${houseName(nb)} 집에 들러 이야기를 나눈다`, zone: 'to', to: nb }, true, sum(0, [tr(n, '유대', 0.45)]));
 
   // ── 플레이어(너)를 찾아온다: 인연이 친한 사이(30) 이상일 때 ──
-  if ((n.bond || 0) >= 30 && !P.gone && !pMonster() && P.home && P.home !== home)
+  // 도망자(프롤로그 6장 움막 등)일 때는 찾아오지 않는다: 숨은 곳에 사람이 드나들면 안 되고, 부모가 움막에 눌러살게 된다
+  if ((n.bond || 0) >= 30 && !P.gone && !pMonster() && !P.fugitive && P.home && P.home !== home)
     add({ key: 'visit', label: '너의 집에 들른다', zone: 'to', to: P.home }, true, sum(0, [tr(n, '유대', 0.3), [(n.bond || 0) * 0.4, `인연 ${n.bond}`]]));
 
   // ── 쉬는 시간에도 일한다 (야망, 집이 가난하면 더) ──

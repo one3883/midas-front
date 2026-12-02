@@ -2,7 +2,7 @@
 //
 // - 원 안을 누르면 조이스틱이 그 손가락을 붙잡는다 (다른 손가락으로는 버튼·지도를 그대로 누를 수 있다)
 // - 가운데에서 6픽셀 넘게 끌면 8방향 중 가까운 쪽으로 걷는다
-// - 누르고 있는 동안 계속 걷는다 (탐험 0.11초, 전투 0.25초마다 한 칸)
+// - 누르고 있는 동안 계속 걷는다 (탐험 0.2초(STEP_MS), 전투 0.25초마다 한 칸)
 // - 메뉴에서 끄고 켤 수 있다 (이 브라우저에 기억)
 
 import { G } from '../core/state';
@@ -12,6 +12,7 @@ import { panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { move } from '../player/actions';
 import { P } from '../player/player';
+import { RELIC_FIRST } from '../player/relics';
 import { BASE_H, ctx } from '../render/screen';
 
 /** 조이스틱 가운데와 반지름 (320×180 기준) */
@@ -33,8 +34,12 @@ try {
   /* 저장 공간을 못 쓰면 켠 채로 */
 }
 
-/** 지금 붙잡은 손가락, 끈 거리, 걷는 방향 */
-const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], last: 0 };
+/** 지금 붙잡은 손가락, 끈 거리, 걷는 방향, 마지막으로 돌아선 때 */
+const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], last: 0, turnAt: 0 };
+/** 농사 도구를 들고 돌아선 뒤 이만큼 계속 밀어야 걷기 시작한다 (밀리초) */
+const TURN_MS = 220;
+const FARM_TOOLS = ['hoe', 'wateringCan', 'seed', 'sickle'];
+const holdingFarmTool = () => P.hand < RELIC_FIRST && FARM_TOOLS.includes(P.inv[P.hand]?.id ?? '');
 
 export const joystickOn = () => on;
 export function toggleJoystick() {
@@ -69,6 +74,14 @@ export function joyWalk() {
   if (dialogOpen() || panelOpen() || endingOpen()) return joyEnd();
   const gap = CB ? 250 : 0; // 탐험 중 걸음 박자는 move가 정한다 (player/actions.ts stepMs: 대각선은 √2배)
   const now = performance.now();
+  // 농사 도구를 들고 다른 쪽으로 밀면: 먼저 그쪽으로 돌아서기만 한다. 계속 밀고 있으면(TURN_MS) 그때 걷는다.
+  // 그래야 조이스틱으로도 밭 한 칸을 바라보고 [땅 갈기]·[물 주기]를 누를 수 있다 (바라보는 칸은 흰색: render.ts)
+  if ((dx || dy) && !CB && !G.paused && holdingFarmTool() && (P.facing[0] !== dx || P.facing[1] !== dy)) {
+    P.facing = [dx, dy];
+    st.turnAt = now;
+    return;
+  }
+  if (!CB && now - st.turnAt < TURN_MS) return;
   if ((dx || dy) && (CB ? isPlayerTurn() : !G.paused) && now - st.last >= gap) {
     st.last = now;
     move(dx, dy);
