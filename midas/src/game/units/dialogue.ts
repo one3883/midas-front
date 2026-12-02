@@ -37,6 +37,29 @@ export const LINES: Record<string, string[]> = {
   nameless: ['여기선 아무도 옛날을 묻지 않아. 너도 묻지 마.', '이름을 알면 우리는 끝나. 돌아가는 건 지금의 우리가 죽는 거야.', '배고프면 말해. 먹이를 나누는 게 여기 법이야.', '네가 누구였는지 궁금하지? 다들 그래. 참는 거야.'],
 };
 
+/** 프롤로그의 담임 (prologue/ch4.ts setupPrologue가 이 이름으로 고정한다) */
+export const IRON_KNIGHT = '철의 기사';
+
+/** 철의 기사의 말. 배신(5장) 전에는 담임, 그 뒤로는 오른팔을 노리는 사람 */
+function knightLine(): string {
+  const before = P.story === 'ch3' || P.story === 'ch4' || P.story === 'ch4chase';
+  return rpick(
+    before
+      ? [
+          '다리 하나 없다고 수업이 쉬워지진 않는다.',
+          '심판 날 빛나는 건 머리카락 한 올이다. 너희 인생 전부가 아니야.',
+          '쓸모없다고 찍혀도 죽지는 않는다. 아무도 쳐다보지 않을 뿐이지.',
+          '나는 기사였다. 지금은 너희 담임이고. 둘 다 연방이 정한 자리다.',
+        ]
+      : [
+          '어디까지 가나 보자고 했지.',
+          '그 팔은 잠깐 맡겨 둔 것뿐이다.',
+          '도망은 길어질수록 값이 붙는다.',
+          '배고픈 것을 달고 다니면 언젠가 먹이가 모자란다.',
+        ],
+  );
+}
+
 /** 누가 죽은 뒤 사람들이 하는 말 (죽은 사람 이름이 들어간다) */
 const DEAD_LINES = [(d: string) => `${J(d, '이', '가')} 죽었어. 어젯밤까지 같이 밥 먹었는데.`, (d: string) => `${d} 장례는 내일이래. 남은 흙에 묻어준대.`];
 
@@ -56,6 +79,8 @@ const TRAIT_LINE: Record<string, string> = {
  */
 export function talkLine(n: Npc): string | null {
   if (n.key === 'sleep') return null;
+  if (n.name === IRON_KNIGHT) return knightLine(); // 철의 기사는 마을 사람 대사(다침·소문·성향)를 하지 않는다
+
   if (n.key === 'transform' && n.glow) return null;
   if (n.fugitive) return '…아무한테도 말하지 마.';
   if (n.key === 'jail') return '배가 고팠어. 그게 다야.';
