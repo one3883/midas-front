@@ -1,4 +1,6 @@
-# Claude Code 인수인계 · 등잔주 농사와 프롤로그
+# 인수인계 · 등잔주 농사와 프롤로그
+
+Claude Code든 GPT(Codex 등)든 이 문서 하나로 이어서 작업할 수 있게 쓴다. 저장소 규칙은 [CLAUDE.md](../../CLAUDE.md), 도구 공통 안내와 지금의 작업 방식(기능은 끝까지 구현, 연습 문제로 남기지 않음)은 [AGENTS.md](../../AGENTS.md)에 있다.
 
 2026-12-03 기준, **프롤로그 1~6장이 모두 구현됐다**(아래 "프롤로그" 절). 화면 끊김(걸음을 프레임마다 처리)과 NPC 대각선 속도도 고쳤다. 다음 큰 작업은 프롤로그 뒤의 본편(`P.story === 'main'`)인데, 방향(철의 기사 추적, 2장 여행자와 재회, 기둥 살해 범인 등)은 아직 사용자와 정하지 않았다.
 
@@ -75,6 +77,15 @@ npx.cmd tsc -b
 npx.cmd eslint src/game
 npm.cmd run dev
 ```
+
+화면 동작은 개발 서버(`npm run dev`, 포트 5173)를 띄운 채 헤드리스 Edge로 확인해 왔다. 임시로 `main.ts`에 `?xxxtest` 같은 주소 조건 블록을 붙여 대화를 자동으로 넘기고 `console.log('[T] …')`로 상태를 찍은 뒤, 로그에서 `[T]` 줄만 골라 본다. 확인이 끝나면 임시 코드는 지운다.
+
+```bash
+"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --no-first-run \
+  --user-data-dir="<임시 폴더>" --enable-logging=stderr --v=0 "http://localhost:5173/?xxxtest" 2>&1 | grep -a "\[T\]"
+```
+
+대본 전투는 실제 시간 간격으로 차례가 돌아서 한 판에 수십 초 걸린다. 시간 제한을 넉넉히 준다. 개발 서버의 브라우저 콘솔에서는 `window.__midas`로 상태를 보고 장면을 열 수 있다(`main.ts` 끝).
 
 직전 구현은 타입 검사와 게임 린트를 통과했다. Edge에서 도구 선택, 우물, 파종·성장·수확, 양쪽 상점 거래, 하룻밤 씨앗의 겨울 파종, 세 장애물 개간, 구버전·신버전 저장 복원을 확인했다. 이 검증은 임시 브라우저 프로필에서 수행했고 테스트 스크립트는 저장소에 없다.
 
