@@ -1,0 +1,70 @@
+// 게임 진행 중에 계속 바뀌는 값들을 한곳에 모은 상자.
+//
+// 왜 G라는 객체 하나에 모았나?
+// 파일을 나누면, 다른 파일에서 `let mins`를 직접 바꿀 수 없다 (import한 변수는 읽기 전용).
+// 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
+// 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
+
+import type { Foe, Glow, Item, MonthRun, Npc, PendingGrave, Person } from './types';
+
+export const G = {
+  // ── 시간 ──
+  mins: 2 * 1440 + 6 * 60, // 게임 시작부터 흐른 분. 1턴 = 2분
+  tick: 0, // stepWorld가 불린 횟수
+  lastHour: 5, // 시각 알림을 마지막으로 띄운 시
+
+  // ── 플레이어 소지품 ──
+  money: 20, // 냥
+  pknots: 0, // 가진 핵
+  pdew: 1, // 가진 사흘 이슬
+
+  // ── 진행 상태 ──
+  dead: false,
+  paused: false, // 선택창·전투가 떠 있으면 세계가 멈춘다
+  sel: null as Npc | Foe | null, // 지도에서 누른 대상
+  inspected: null as string | null, // 지도에서 누른 칸 설명 (HTML)
+  monthRun: null as MonthRun | null,
+
+  // ── 세계에 있는 것들 ──
+  npcs: [] as Npc[],
+  foes: [] as Foe[],
+  items: [] as Item[],
+  pendingGraves: [] as PendingGrave[],
+  nextId: 0,
+
+  // ── 자주 찾는 인물 (initPeople에서 채운다) ──
+  pillar: null as unknown as Npc, // 등잔주의 기둥
+  captain: null as unknown as Npc, // 경비대장
+  students: [] as Npc[], // 플레이어와 함께 심판받는 아이 넷
+
+  // ── 마을 형편 ──
+  pillarSkip: true, // 기둥이 흙을 내지 않는다 (이미 죽었다)
+  pillarDead: true, // 기둥은 심판 몇 달 전 살해당했다
+  stonePrice: 2, // 보온석 하룻밤 값 (겨울에만 산다)
+  weather: '맑음' as string, // 오늘 날씨 (core/time.ts Weather). 자정에 새로 정한다
+  sleeping: false, // 주인공이 자는 중 (player/stamina.ts. 아침까지 시간을 흘리는 동안)
+  passOut: false, // 새벽 2시에 쓰러졌다. 다음 stepWorld 맨 앞에서 처리한다
+  lastCaravan: -99,
+  forcedDesperate: false,
+  lastTax: -99,
+  lastHunt: -99,
+  guardLostDay: -99,
+  twDeadDay: -99,
+  reportUntil: -1, // 이 시각까지 경비·기사가 뒤틀린 너를 멀리서도 쫓는다 (누가 초소에 신고했다)
+
+  // ── 기둥 살해 사건 (village/mystery.ts) ──
+  heir: null as unknown as Npc, // 기둥의 손자 (기둥 가문)
+  culprit: null as unknown as Npc, // 진짜 범인 (보온석 관리인)
+  clues: [] as string[], // 모은 단서: start, scene, grudge, chisel
+  mysteryEnd: '', // 결말: told(경비대장) | revenge(손자) | silent(입 다묾) | gone(범인이 먼저 사라짐)
+  eraseDay: -1, // 이 날 아침 중앙주가 "없던 일"로 만든다
+
+  // ── 기록용 ──
+  glowLoggedDay: -1,
+  envWarnAt: -999,
+  lastDeadName: null as string | null,
+  glowKid: null as Person | null, // 지금 심판받으며 빛나는 사람
+};
+
+/** 지금 빛나는 사람들 (변환 중) */
+export const glowers: Glow[] = [];

@@ -1,0 +1,392 @@
+// 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
+
+import { J } from '../core/korean';
+import { rpick } from '../core/random';
+import { G } from '../core/state';
+import { dayOf } from '../core/time';
+import type { ChoiceOption, Npc } from '../core/types';
+import { CB, startCombat } from '../combat/combat';
+import { combatStep } from '../combat/combatInput';
+import { maybeEncounter } from '../combat/encounters';
+import { H, I, W, bidA, epass, indoor, pass, school, tile } from '../map/map';
+import { D8, cheb } from '../map/path';
+import { RIVER } from '../map/tiles';
+import { render } from '../render/render';
+import { choose, say } from '../ui/choice';
+import { log } from '../ui/log';
+import { legSlow } from '../units/body';
+import { LINES, talkLine } from '../units/dialogue';
+import { SELLABLE, family, who } from '../units/people';
+import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
+import { addBond } from '../units/relations';
+import { skipJail } from '../village/federation';
+import { fugitiveMeet } from '../village/visitors';
+import { twoYears } from '../village/judgment';
+import { mysteryTalk } from '../village/mystery';
+import { rumor } from '../village/rumor';
+import { step, stepWorld } from '../world';
+import { P, pMonster } from './player';
+import { exhausted } from './stamina';
+import { nameMoment } from './transform';
+
+/** n턴 동안 세계를 돌리고 화면을 그린다 */
+export function act(n: number) {
+  for (let k = 0; k < n; k++) stepWorld();
+  render();
+}
+
+/** 한 칸 걷기. (0, 0)이면 제자리 (집·학교에서는 수련). 전투 중이면 전투 이동 */
+export function move(dx: number, dy: number) {
+  if (CB) {
+    combatStep(dx, dy);
+    return;
+  }
+  if (G.dead || G.paused || G.monthRun || P.gone) return;
+  if (P.jailedUntil > G.mins) {
+    skipJail();
+    return;
+  }
+  if (dx === 0 && dy === 0) {
+    const b = bidA[I(P.x, P.y)];
+    if (indoor(P.x, P.y) && (b === P.home.id || b === school.id) && !pMonster()) {
+      const before = Math.floor(P.skill);
+      P.skill = Math.min(10, P.skill + 0.01);
+      if (Math.floor(P.skill) > before) log(`손끝 감각이 한결 또렷해졌다. 수련도 ${Math.floor(P.skill)}.`);
+      else if (G.tick % 60 === 0) log('눈을 감고 손끝 감각을 다듬는다.');
+    }
+    step();
+    return;
+  }
+  const nx = P.x + dx;
+  const ny = P.y + dy;
+  if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+  // 적에게 걸어가면 먼저 때린다 (선제공격)
+  const f = G.foes.find((f) => f.x === nx && f.y === ny);
+  if (f && !f.follow) {
+    if (f.nameless && pMonster()) {
+      log('같은 처지의 것이다. 칼을 겨눌 이유가 없다.');
+      return;
+    }
+    playerAttack(f);
+    return;
+  }
+  const t = tile[I(nx, ny)];
+  if (t === RIVER) {
+    log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
+    return;
+  }
+  if (!pass(nx, ny)) return;
+  P.x = nx;
+  P.y = ny;
+  // 떨어진 물건 줍기
+  const it = G.items.find((i) => i.x === P.x && i.y === P.y);
+  if (it) {
+    G.items = G.items.filter((i) => i !== it);
+    if (it.kind === 'coin') {
+      G.money += it.amt!;
+      log(`돈주머니를 주웠다. ${it.amt}냥.`);
+    } else {
+      G.pknots++;
+      log(`${it.mat} 빛깔의 핵을 주웠다. 장터 상인에게 넘기면 돈이 된다.`);
+    }
+  }
+  // 다리를 잃었으면 한 걸음에 시간이 더 걸린다
+  const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
+  act(sl === 0 ? 1 : sl === 1 ? 2 : 4);
+  maybeEncounter(false);
+}
+
+/** 상인과 거래. isCaravan = 무역주 상단 (핵을 더 쳐주고 유물을 판다) */
+function shop(n: Npc, isCaravan: boolean) {
+  const per = isCaravan ? 180 : 150;
+  const opts: ChoiceOption[] = [];
+  if (G.pknots > 0)
+    opts.push({
+      label: `핵 ${G.pknots}개를 판다 (${per * G.pknots}냥)`,
+      fn: () => {
+        G.money += per * G.pknots;
+        G.pknots = 0;
+        log(`${J(n.name, '이', '가')} 핵을 불빛에 비춰 본다. “진짜군.”`);
+      },
+    });
+  if (P.hair > 0) {
+    const v = P.mat === '금' ? 30 : SELLABLE.includes(P.mat ?? '') || P.revealed ? 4 : 0;
+    if (v)
+      opts.push({
+        label: `바꾼 머리카락을 판다 (${v * P.hair}냥)`,
+        fn: () => {
+          G.money += v * P.hair;
+          P.hair = 0;
+        },
+      });
+  }
+  opts.push({
+    label: `먹을 것을 산다 (3냥)${P.ateDay === dayOf() ? ' — 오늘은 먹었다' : ''}`,
+    disabled: G.money < 3,
+    fn: () => {
+      G.money -= 3;
+      P.ateDay = dayOf();
+      P.hunger = 0;
+      log('보리빵 한 덩이와 마른 콩을 사서 먹었다.');
+    },
+  });
+  opts.push({
+    label: '사흘 이슬 (일반, 60냥)',
+    disabled: G.money < 60,
+    fn: () => {
+      G.money -= 60;
+      G.pdew++;
+      log('사흘 이슬 한 병을 샀다. 한 방울이면 뒤틀린 자도 잠든다.');
+    },
+  });
+  if (isCaravan) {
+    opts.push({
+      label: '바람통 팔찌 (일반, 150냥)',
+      disabled: G.money < 150 || !!P.bracelet,
+      fn: () => {
+        G.money -= 150;
+        P.bracelet = 1;
+        log('바람통 팔찌를 찼다. 주먹을 내지르면 공기가 대포처럼 터진다. 갑옷도 소용없다.');
+      },
+    });
+    opts.push({
+      label: '대역 인형 (희귀, 800냥)',
+      disabled: G.money < 800 || !!P.doll,
+      fn: () => {
+        G.money -= 800;
+        P.doll = 1;
+        log('대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.');
+      },
+    });
+  }
+  opts.push({ label: '그만둔다', fn: () => {} });
+  choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}냥)`, opts, n);
+}
+
+/** 곁에 있는 사람에게 말 걸기. 상대와 상황에 따라 거래·부탁·선택지로 이어진다 */
+export function talk() {
+  if (G.dead || G.paused || G.monthRun || P.gone) return;
+
+  // ── 뒤틀린 모습일 때: 무리하고만 말이 통한다 ──
+  if (pMonster()) {
+    const nl = G.foes.find((f) => f.nameless && cheb(f, P) <= 1);
+    if (nl) {
+      const nl1 = rpick(LINES.nameless);
+      log(`이름 없는 자: “${nl1}”`);
+      say('이름 없는 자', `“${nl1}”`);
+      step();
+      return;
+    }
+    const c = G.npcs.filter((n) => cheb(n, P) <= 1);
+    if (c.length) {
+      if (P.nameless && P.feeder && c.includes(P.feeder)) {
+        P.feeder.namedTried = false;
+        nameMoment(P.feeder);
+        P.feeder.namedTried = true;
+        return;
+      } else {
+        log(`${J(who(c[0]), '이', '가')} 비명을 지르며 물러선다. 네 목소리는 갑옷에 막혀 짐승 소리로 들린다.`);
+        step();
+        return;
+      }
+    } else {
+      log('곁에 말을 들어줄 것이 없다.');
+      return;
+    }
+  }
+
+  // ── 따라오는 뒤틀린 마을 사람 ──
+  const fw = G.foes.find((f) => f.follow && cheb(f, P) <= 1);
+  if (fw) {
+    choose(`${J(fw.origin!, '이었던', '였던')} 것이 너를 올려다본다. 네가 준 먹이를 기억하는지 가만히 기다린다. 서쪽 황무지 경계 너머까지 데려가면 숨어 살 수 있다.`, [
+      { label: '계속 데려간다', fn: () => {} },
+      {
+        label: '여기서 끝낸다 (전투)',
+        fn: () => {
+          fw.follow = false;
+          startCombat([fw], '선제공격');
+        },
+      },
+    ], `${J(fw.origin!, '이었던', '였던')} 것`);
+    return;
+  }
+
+  // ── 사람 ──
+  const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1);
+  if (!c.length) {
+    log('말을 걸 사람이 곁에 없다.');
+    return;
+  }
+  const n = c.find((x) => x === G.sel) || c[0]; // 지도에서 고른 사람이 곁에 있으면 그 사람
+  G.sel = n;
+  if (n.fugitive && !n.asked) {
+    fugitiveMeet(n);
+    return;
+  }
+  // 기둥 살해 사건의 단서를 쥔 사람이면 그 이야기부터
+  if (mysteryTalk(n)) return;
+  if (n.job === '경비대장' && P.mat && P.stage < 2 && !P.fugitive) {
+    n.met = true;
+    const ok = ['war', 'sell', 'rare'].includes(P.matKind ?? '');
+    choose(`“2단계? 연방 기관에서만 가르친다. 중앙주까지 가서 2년이다. 학비를 내든가, 쓸 만한 재질이면 복무 계약을 하든가.”`, [
+      {
+        label: '학비를 내고 간다 (3000냥, 2년)',
+        disabled: G.money < 3000,
+        fn: () => {
+          G.money -= 3000;
+          twoYears('paid');
+        },
+      },
+      { label: P.age < 20 ? '복무 계약은 스무 살부터 맺을 수 있다' : ok ? '헌터 복무 계약으로 간다 (2년)' : '복무 계약은 쓸 만한 재질만 받는다', disabled: !ok || P.age < 20, fn: () => twoYears('contract') },
+      { label: '그만둔다', fn: () => {} },
+    ], n);
+    return;
+  }
+  if (n.job === '상인' && n.key === 'sell') {
+    n.met = true;
+    shop(n, false);
+    return;
+  }
+  if (n.job === '무역주 상인' && n.key === 'cvt') {
+    n.met = true;
+    shop(n, true);
+    return;
+  }
+  if (n.job === '헌터' && n.key === 'hunt' && !pMonster() && !n.joinAsked) {
+    n.joinAsked = true;
+    n.met = true;
+    choose(`“황무지에 따라올 거면 네 목은 네가 챙겨. 핵은 꺼낸 놈 몸이고.”`, [
+      {
+        label: '사냥에 따라간다',
+        fn: () => {
+          addBond(n, 5);
+          for (const [dx, dy] of D8) {
+            if (epass(n.x + dx, n.y + dy)) {
+              P.x = n.x + dx;
+              P.y = n.y + dy;
+              break;
+            }
+          }
+          log(`${J(n.name, '을', '를')} 따라 황무지 깊이 들어간다. 바위 뒤에서 무언가 움직인다.`);
+          maybeEncounter(true);
+        },
+      },
+      {
+        label: '그냥 말만 건다',
+        fn: () => {
+          const l = talkLine(n);
+          if (l) {
+            log(`${n.name}: “${l}”`);
+            say(n, `“${l}”`);
+          }
+        },
+      },
+    ], n);
+    return;
+  }
+  // 그냥 대화
+  const line = talkLine(n);
+  if (line === null) {
+    log(n.key === 'sleep' ? `${who(n)}: 잠든 숨소리만 들린다.` : `${who(n)}: 빛 속에서 대답이 없다. 변환 중이다.`);
+    step();
+    return;
+  }
+  n.met = true;
+  if (P.bondTalk[n.id] !== dayOf()) {
+    // 하루에 한 번만 인연이 쌓인다
+    P.bondTalk[n.id] = dayOf();
+    addBond(n, 2);
+  }
+  log(`${n.name}: “${line}”`);
+  say(n, `“${line}”`);
+  // 굶는 집 사람이면 도울지 묻는다
+  if (n.home && !n.home.visitor && n.home !== P.home && n.home.hunger >= 2) {
+    choose(`${n.name}의 집은 며칠째 굶고 있다. 돌 값도 못 냈다.`, [
+      {
+        label: '20냥을 쥐여준다',
+        disabled: G.money < 20,
+        fn: () => {
+          G.money -= 20;
+          n.home.money += 20;
+          n.home.hunger = 0;
+          for (const m of family(n.home)) addBond(m, 15);
+          log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다.`);
+          rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
+        },
+      },
+      { label: '그냥 간다', fn: () => {} },
+    ], n);
+  } else if (n.home === P.home && P.home.hunger >= 1 && G.money >= 10) {
+    choose('우리 집 형편이 좋지 않다.', [
+      {
+        label: '가진 돈을 보탠다 (모두)',
+        fn: () => {
+          P.home.money += G.money;
+          G.money = 0;
+          P.home.hunger = 0;
+          for (const m of family(P.home)) addBond(m, 10);
+          log('식구가 돈을 받아 말없이 화로 옆에 둔다.');
+        },
+      },
+      { label: '그냥 둔다', fn: () => {} },
+    ], P);
+  }
+  step();
+}
+
+/** 두 칸 안의 적에게 사흘 이슬을 뿌린다 (오래 잠든다) */
+export function throwDew() {
+  if (G.dead || G.paused || G.monthRun || P.gone) return;
+  if (G.pdew <= 0) {
+    log('사흘 이슬이 없다. 장터 상인에게 60냥이면 산다.');
+    return;
+  }
+  const f = G.foes.filter((f) => !f.follow && !f.nameless && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
+  if (!f) {
+    log('이슬을 뿌릴 상대가 가까이 없다. 두 칸 안이어야 한다.');
+    return;
+  }
+  G.pdew--;
+  f.sleep = 300;
+  f.provoked = true;
+  log(`사흘 이슬을 뿌렸다. ${J(f.name, '이', '가')} 비틀거리다 쓰러져 잠든다. 잠든 몸은 칼이 두 배로 든다.`);
+  step();
+}
+
+/**
+ * 플레이어가 먼저 때린다 → 전투 (이유: 선제공격).
+ * 상대가 플레이어를 못 보고 있었으면(등 뒤, 잠듦) 기습이 되어 첫 라운드를 쉰다 (combat.ts).
+ * 마을 사람을 때리면 그 식구들이 기억하고, 경비가 끼어든다.
+ */
+export function playerAttack(u: Unit) {
+  if (!isFoeUnit(u)) {
+    for (const m of family(u.home)) addBond(m, -20);
+    P.offenses++;
+    rumor(`${J(P.name, '이', '가')} ${u.name}에게 덤벼들었대.`);
+  }
+  startCombat([u], '선제공격');
+}
+
+/**
+ * "공격" 버튼 (F): 곁(1칸)에 있는 상대를 먼저 때린다.
+ * 지도에서 고른 상대가 곁에 있으면 그 상대, 아니면 곁의 짐승·뒤틀린 자.
+ * 마을 사람은 지도에서 골라야 하고, 한 번 더 묻는다.
+ */
+export function attackCommand() {
+  if (CB || G.dead || G.paused || G.monthRun || P.gone) return;
+  const near = (u: Unit) => cheb(u, P) <= 1;
+  const sel = G.sel && near(G.sel) ? G.sel : null;
+  const target = sel ?? G.foes.find((f) => near(f) && !f.follow && !(f.nameless && pMonster()));
+  if (!target) {
+    log('곁에 때릴 상대가 없다. 마을 사람을 때리려면 먼저 지도에서 그 사람을 누른다.');
+    return;
+  }
+  if (!isFoeUnit(target) && attitudeOf(target) !== '적대') {
+    choose(`${who(target)}에게 정말 덤벼들까. 마을 사람을 때리면 경비가 끼어들고, 그 식구들이 너를 기억한다.`, [
+      { label: '덤벼든다', fn: () => playerAttack(target) },
+      { label: '그만둔다', fn: () => {} },
+    ], P);
+    return;
+  }
+  playerAttack(target);
+}

@@ -1,0 +1,52 @@
+// 지도 위에 남는 흔적: 밭의 작물, 핏자국·사체, 무덤.
+// 작물 초기값을 씨앗 난수로 정하므로 map.ts 바로 다음에 실행되어야 한다 (이 파일이 map.ts를 import하므로 자동으로 그렇게 된다).
+
+import { R } from '../core/random';
+import { G } from '../core/state';
+import { H, I, W, fieldT, tile } from './map';
+import { GRAVE, RIVER, SOIL, WALL } from './tiles';
+
+/** 밭 칸마다 작물 자란 정도 0~3 (3이면 거둘 때) */
+export const crop = new Uint8Array(W * H);
+for (const [x, y] of fieldT) crop[I(x, y)] = R(4);
+
+export type DecalKind = 'blood' | 'dog' | 'shell';
+export interface Decal {
+  k: DecalKind;
+  until: number; // 이 시각(G.mins)이 지나면 사라진다
+}
+
+/** 칸 번호 → 흔적 */
+export const decals = new Map<number, Decal>();
+/** 칸 번호 → 묻힌 사람 이름 */
+export const graves = new Map<number, string>();
+
+export const DECAL_D: Record<DecalKind, string> = {
+  blood: '마른 핏자국. 무언가 여기서 다쳤다.',
+  dog: '들개 사체. 아침이면 누군가 치울 것이다.',
+  shell: '뒤틀린 자의 갑옷 껍데기. 핵은 이미 꺼내 갔다.',
+};
+
+/** (x, y)에 흔적을 dur분 동안 남긴다. 사체 위에 핏자국은 덮어쓰지 않는다 */
+export function addDecal(x: number, y: number, k: DecalKind, dur: number) {
+  const i = I(x, y);
+  const t = tile[i];
+  if (t === RIVER || t === WALL) return;
+  const cur = decals.get(i);
+  if (cur && cur.k !== 'blood' && k === 'blood') return;
+  decals.set(i, { k, until: G.mins + dur });
+}
+
+/** 분지 서쪽(12, 21)에서 가장 가까운 빈 흙 칸에 무덤을 판다 */
+export function digGrave(name: string) {
+  const c: [number, number, number][] = [];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (tile[I(x, y)] === SOIL && !decals.has(I(x, y))) c.push([x, y, Math.hypot(x - 12, y - 21)]);
+    }
+  }
+  c.sort((a, b) => a[2] - b[2]);
+  const [x, y] = c[0];
+  tile[I(x, y)] = GRAVE;
+  graves.set(I(x, y), name);
+}

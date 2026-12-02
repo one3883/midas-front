@@ -1,0 +1,154 @@
+// 휴대폰으로도 모든 기능을 쓸 수 있게 하는 창들.
+//   메뉴: 변환, 이슬, 모습 바꾸기, 시간 흐르기, 내 정보, 기록, 저장, 불러오기
+//   내 정보: 능력·몸·소지품·집·인연 (예전 "내 정보" 창의 내용)
+//   기록: 지나간 글 다시 읽기
+// 창이 떠 있는 동안에는 지도를 누를 수 없다.
+
+import { G } from '../core/state';
+import { dayOf } from '../core/time';
+import { P, pMonster, pname } from '../player/player';
+import { throwDew } from '../player/actions';
+import { toggleForm, transformChance, transformMenu } from '../player/transform';
+import { BASE_H, BASE_W, cam, toggleZoom } from '../render/screen';
+import { loadGame, saveGame } from '../save';
+import { PARTS, lostParts } from '../units/body';
+import { family } from '../units/people';
+import { bondLabel } from '../units/relations';
+import { means } from '../village/economy';
+import { type SpriteName, nine } from './assets';
+import { addHit } from './hits';
+import { logLines } from './log';
+import { joystickOn, toggleJoystick } from './joystick';
+import { observing, toggleObserve } from './observe';
+import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
+import { BTN_H, button } from './widgets';
+
+export const panel = { kind: null as null | 'menu' | 'stats' | 'log', page: 0 };
+export const panelOpen = () => panel.kind !== null;
+
+export function openMenu() {
+  panel.kind = panel.kind === 'menu' ? null : 'menu';
+}
+export function closePanel() {
+  panel.kind = null;
+}
+
+/** 메뉴 항목을 고르면 메뉴를 닫고 실행 */
+const run = (fn: () => void) => () => {
+  panel.kind = null;
+  fn();
+};
+
+function drawMenu() {
+  const items: [string, SpriteName, () => void][] = [
+    ['변환', 'iconSpark', run(transformMenu)],
+    [`이슬 뿌리기 (${G.pdew})`, 'iconWater', run(throwDew)],
+    ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
+    [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
+    [cam.zoom === 1 ? '지도 크게' : '지도 작게', 'iconInfo', run(toggleZoom)],
+    [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconPlay', run(toggleJoystick)],
+    ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],
+    ['기록', 'iconBook', () => ((panel.kind = 'log'), (panel.page = -1))],
+    ['저장', 'iconSave', run(saveGame)],
+    ['불러오기', 'iconLoad', run(loadGame)],
+    ['닫기', 'iconCross', run(() => {})],
+  ];
+  const colW = 110;
+  const rows = Math.ceil(items.length / 2);
+  const W = colW * 2 + 18;
+  const H = 26 + rows * (BTN_H + 3) + 6;
+  const x = (BASE_W - W) / 2;
+  const y = (BASE_H - H) / 2;
+  addHit('menu-bg', 0, 0, BASE_W, BASE_H, () => (panel.kind = null)); // 바깥을 누르면 닫힌다
+  nine('panel', x, y, W, H);
+  addHit('menu-in', x, y, W, H, () => {});
+  text('메뉴', x + 10, y + 7, 11, GOLD);
+  items.forEach(([label, icon, fn], i) => {
+    const bx = x + 8 + (i % 2) * (colW + 2);
+    const by = y + 24 + Math.floor(i / 2) * (BTN_H + 3);
+    button(`menu-${i}`, bx, by, label, fn, { icon }, colW);
+  });
+}
+
+/** 기둥 살해 사건에서 알아낸 것 */
+function clueText(): string {
+  const c = G.clues;
+  const a: string[] = [];
+  if (c.includes('scene')) a.push('그날 밤 기둥의 방에 들어간 것은 사람이 들어갈 만한 보온석 궤짝뿐이었다');
+  if (c.includes('grudge')) a.push('기둥 손자가 몇 해 전 보온석 관리인의 딸을 마차로 깔아 죽였고, 기둥이 덮었다');
+  if (c.includes('chisel')) a.push('보온석 관리인이 겨울에 좁고 긴 정을 강에 버리고 새로 샀다');
+  const end: Record<string, string> = { told: '범인을 경비대장에게 넘겼다', revenge: '범인을 기둥 손자에게 알렸다', silent: '범인을 알지만 입을 다물었다', gone: '범인은 물어보기 전에 사라졌다' };
+  if (G.mysteryEnd) a.push(end[G.mysteryEnd]);
+  if (c.includes('erased')) a.push('중앙주는 기둥이 병으로 죽었다고 적었다');
+  return a.length ? a.join('. ') + '.' : '아직 아는 것이 없다.';
+}
+
+/** 내 정보 글 */
+function statsLines(): string[] {
+  const pbody = P.body;
+  const st = P.gone ? '이야기가 끝났다'
+    : P.nameless ? '4단계 뒤틀린 것 (옛 이름을 모른다)'
+    : P.pilgrim ? `순례자 (${P.form === 'twisted' ? '뒤틀린 모습' : '사람 모습'})`
+    : P.fugitive ? '도망친 금광인'
+    : P.registered ? '금광인'
+    : P.title || (P.mat ? `${P.stage}단계 능력자` : '심판 전');
+  const L = lostParts(pbody);
+  const T = pbody.trans || {};
+  const items = [`${G.money}냥`, '단검 한 자루', G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? `번개 지팡이 (번개 ${P.wand}번)` : '']
+    .filter(Boolean)
+    .join(', ');
+  const fam = family(P.home);
+  const met = G.npcs.filter((n) => n.met && n.home !== P.home).sort((a, b) => (b.bond || 0) - (a.bond || 0));
+  const out = [
+    `${pname()} · ${P.age}세 · ${st}`,
+    `재질 ${P.mat || '아직 모름'}${P.matKind === 'unknown' && !P.revealed ? ' (심판관은 쓸모없다 했다)' : ''} · ${P.stage}단계 · 수련도 ${P.skill.toFixed(1)}/10`,
+    P.mat && !pMonster() ? `변환 실수 위험 약 ${Math.round(transformChance() * 100)}%` : '',
+    `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · ${P.ateDay === dayOf() ? '오늘은 먹었다' : P.hunger ? `${P.hunger}일째 굶었다` : '아직 안 먹었다'}`,
+    '',
+    '[몸]',
+    ...PARTS.map(([k]) => {
+      const p = pbody[k];
+      const s = L.includes(k) && k !== '몸통' && k !== '머리' ? '잃음' : T[k] ? `${P.mat}으로 굳음` : p.hp < p.max ? '다침' : '멀쩡하다';
+      return `  ${k} ${Math.max(0, p.hp)}/${p.max} ${s}`;
+    }),
+    '',
+    `[소지품] ${items}`,
+    `[집] ${fam.length ? fam.map((n) => `${n.name}(${n.job})`).join(', ') : '식구가 없다'}. 형편: ${means(P.home) || '-'}`,
+    G.clues.includes('start') ? `[기둥 살해 사건] ${clueText()}` : '',
+    `[인연] ${met.length ? met.map((n) => `${n.name}(${n.job}) ${bondLabel(n.bond)}`).join(', ') : '아직 아는 사람이 없다'}`,
+  ];
+  return out.filter((l, i) => l !== '' || out[i - 1] !== '');
+}
+
+/** 글 창 (내 정보, 기록): 쪽 넘김 버튼과 닫기 */
+function drawTextPanel(title: string, raw: string[]) {
+  const x = 6;
+  const y = 4;
+  const W = BASE_W - 12;
+  const H = BASE_H - 8;
+  addHit('tp-bg', 0, 0, BASE_W, BASE_H, () => {});
+  nine('panel', x, y, W, H);
+  text(title, x + 10, y + 7, 11, GOLD);
+  const lines = raw.flatMap((l) => (l ? wrap(l, 9, W - 24) : ['']));
+  const per = Math.floor((H - 46) / lineH(9));
+  const pages = Math.max(1, Math.ceil(lines.length / per));
+  if (panel.page < 0 || panel.page >= pages) panel.page = pages - 1; // 기록은 마지막 쪽부터
+  lines.slice(panel.page * per, panel.page * per + per).forEach((l, i) => text(l, x + 12, y + 24 + i * lineH(9), 9, INK));
+  const by = y + H - 22;
+  const pageTxt = `${panel.page + 1}/${pages}`;
+  text(pageTxt, x + 12, by + 4, 7, DIM);
+  let bx = x + W - 10;
+  const close = '닫기';
+  bx -= textWidth(close) + 10;
+  button('tp-close', bx, by, close, () => (panel.kind = null));
+  bx -= 46;
+  button('tp-next', bx, by, '다음', () => (panel.page = Math.min(pages - 1, panel.page + 1)), { disabled: panel.page >= pages - 1 }, 42);
+  bx -= 46;
+  button('tp-prev', bx, by, '이전', () => (panel.page = Math.max(0, panel.page - 1)), { disabled: panel.page <= 0 }, 42);
+}
+
+export function drawPanels() {
+  if (panel.kind === 'menu') drawMenu();
+  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines());
+  else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t));
+}

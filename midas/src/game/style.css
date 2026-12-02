@@ -1,0 +1,27 @@
+/* 화면 전체를 검게 두고, 가운데에 캔버스를 정수 배율로 키워 놓는다 (휴대폰은 꽉 채운다: render/screen.ts) */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  height: 100dvh; /* 휴대폰 주소창을 뺀 실제 높이 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 휴대폰 노치·둥근 모서리 */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+canvas#screen {
+  display: block;
+  image-rendering: pixelated; /* 픽셀이 뭉개지지 않게 */
+  image-rendering: crisp-edges;
+  touch-action: none; /* 두 번 눌러 확대, 끌어서 스크롤 막기 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}

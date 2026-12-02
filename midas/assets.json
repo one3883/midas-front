@@ -1,0 +1,599 @@
+{
+  "_설명": "게임에서 쓰는 Minifantasy 에셋 목록. src = 원본(../Minifantasy-as 기준, 수정하지 않음), out = public/assets/minifantasy 아래 복사본 이름. 좌표는 [x, y, 폭, 높이] 픽셀. slice = 9-slice/3-slice 테두리 두께(없으면 통째로 그림). npm run assets 가 이 파일대로 복사한다.",
+  "sourceRoot": "../Minifantasy-as",
+  "outRoot": "public/assets/minifantasy",
+  "images": {
+    "grim": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/Grim_Minifantasy_UI/_Grim_UI.png",
+      "out": "ui/grim_ui.png",
+      "size": [
+        4528,
+        1984
+      ],
+      "note": "Grim 스타일. 같은 구성이 색깔별로 5벌 (912px 간격: 갈색, 초록, 청회색, 빨강, 회색). 16x16 조각"
+    },
+    "icons": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Icons/_Icons.png",
+      "out": "ui/icons.png",
+      "size": [
+        576,
+        432
+      ],
+      "note": "8x8 아이콘. 일반 세트는 (16+16열, 16+16행). 캐릭터 아이콘 1줄은 (384+16k, 24), 2줄은 (376+16k, 40)"
+    },
+    "labels": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Labels_And_Tags/_Labels_And_Tags.png",
+      "out": "ui/labels.png",
+      "size": [
+        320,
+        448
+      ]
+    },
+    "selectors": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Selectors/_Selectors.png",
+      "out": "ui/selectors.png",
+      "size": [
+        432,
+        320
+      ]
+    },
+    "bars": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/Legacy_Assets/Minifantasy_Userinterface_Assets_(OLD__VERSION)/Bars/Minifantasy_GuiBars.png",
+      "out": "ui/bars.png",
+      "size": [
+        864,
+        688
+      ],
+      "note": "새 팩에 막대 틀이 없어서 옛 버전의 틀만 쓴다"
+    }
+  },
+  "sprites": {
+    "panel": {
+      "image": "grim",
+      "rect": [
+        112,
+        160,
+        48,
+        48
+      ],
+      "slice": 16,
+      "use": "검은 창 (대화창, 메뉴, 엔딩, 정보)"
+    },
+    "panelBar": {
+      "image": "grim",
+      "rect": [
+        112,
+        112,
+        48,
+        16
+      ],
+      "slice": 16,
+      "use": "가로 띠 3-slice (전투 순서 표시줄)"
+    },
+    "button": {
+      "image": "grim",
+      "rect": [
+        80,
+        496,
+        48,
+        16
+      ],
+      "slice": 16,
+      "use": "버튼 3-slice (보통)"
+    },
+    "buttonOn": {
+      "image": "grim",
+      "rect": [
+        208,
+        496,
+        48,
+        16
+      ],
+      "slice": 16,
+      "use": "버튼 (골랐을 때)"
+    },
+    "buttonDown": {
+      "image": "grim",
+      "rect": [
+        336,
+        496,
+        48,
+        16
+      ],
+      "slice": 16,
+      "use": "버튼 (누르는 중)"
+    },
+    "hpFrame": {
+      "image": "bars",
+      "rect": [
+        201,
+        118,
+        30,
+        4
+      ],
+      "slice": 2,
+      "use": "머리 위 체력바 틀 3-slice (검정, 안쪽 2px)"
+    },
+    "hpFillRed": {
+      "image": "grim",
+      "rect": [
+        68,
+        1887,
+        40,
+        2
+      ],
+      "use": "적 체력 채움"
+    },
+    "hpFillGreen": {
+      "image": "grim",
+      "rect": [
+        2804,
+        1887,
+        40,
+        2
+      ],
+      "use": "우리 편 체력 채움"
+    },
+    "tag": {
+      "image": "labels",
+      "rect": [
+        16,
+        194,
+        48,
+        12
+      ],
+      "slice": 6,
+      "use": "현재 목표 꼬리표 3-slice (크림색)"
+    },
+    "cornerWhiteTL": {
+      "image": "selectors",
+      "rect": [
+        255,
+        95,
+        4,
+        4
+      ]
+    },
+    "cornerWhiteTR": {
+      "image": "selectors",
+      "rect": [
+        269,
+        95,
+        4,
+        4
+      ]
+    },
+    "cornerWhiteBL": {
+      "image": "selectors",
+      "rect": [
+        255,
+        109,
+        4,
+        4
+      ]
+    },
+    "cornerWhiteBR": {
+      "image": "selectors",
+      "rect": [
+        269,
+        109,
+        4,
+        4
+      ]
+    },
+    "cornerRedTL": {
+      "image": "selectors",
+      "rect": [
+        351,
+        95,
+        4,
+        4
+      ]
+    },
+    "cornerRedTR": {
+      "image": "selectors",
+      "rect": [
+        365,
+        95,
+        4,
+        4
+      ]
+    },
+    "cornerRedBL": {
+      "image": "selectors",
+      "rect": [
+        351,
+        109,
+        4,
+        4
+      ]
+    },
+    "cornerRedBR": {
+      "image": "selectors",
+      "rect": [
+        365,
+        109,
+        4,
+        4
+      ]
+    },
+    "arrowRight": {
+      "image": "selectors",
+      "rect": [
+        190,
+        180,
+        5,
+        8
+      ],
+      "use": "선택지 화살표"
+    },
+    "iconMenu": {
+      "image": "icons",
+      "rect": [
+        80,
+        16,
+        8,
+        8
+      ]
+    },
+    "iconSave": {
+      "image": "icons",
+      "rect": [
+        80,
+        32,
+        8,
+        8
+      ]
+    },
+    "iconLoad": {
+      "image": "icons",
+      "rect": [
+        96,
+        32,
+        8,
+        8
+      ]
+    },
+    "iconMessage": {
+      "image": "icons",
+      "rect": [
+        96,
+        48,
+        8,
+        8
+      ]
+    },
+    "iconInfo": {
+      "image": "icons",
+      "rect": [
+        160,
+        48,
+        8,
+        8
+      ]
+    },
+    "iconCheck": {
+      "image": "icons",
+      "rect": [
+        144,
+        64,
+        8,
+        8
+      ]
+    },
+    "iconCross": {
+      "image": "icons",
+      "rect": [
+        160,
+        64,
+        8,
+        8
+      ]
+    },
+    "iconArrowLeft": {
+      "image": "icons",
+      "rect": [
+        48,
+        64,
+        8,
+        8
+      ]
+    },
+    "iconSkip": {
+      "image": "icons",
+      "rect": [
+        16,
+        96,
+        8,
+        8
+      ],
+      "use": "턴 종료"
+    },
+    "iconPlay": {
+      "image": "icons",
+      "rect": [
+        32,
+        96,
+        8,
+        8
+      ]
+    },
+    "iconPause": {
+      "image": "icons",
+      "rect": [
+        64,
+        96,
+        8,
+        8
+      ]
+    },
+    "iconBook": {
+      "image": "icons",
+      "rect": [
+        416,
+        24,
+        8,
+        8
+      ]
+    },
+    "iconScroll": {
+      "image": "icons",
+      "rect": [
+        432,
+        24,
+        8,
+        8
+      ],
+      "use": "현재 목표"
+    },
+    "iconBody": {
+      "image": "icons",
+      "rect": [
+        376,
+        40,
+        8,
+        8
+      ]
+    },
+    "iconSwords": {
+      "image": "icons",
+      "rect": [
+        392,
+        40,
+        8,
+        8
+      ]
+    },
+    "iconShield": {
+      "image": "icons",
+      "rect": [
+        424,
+        40,
+        8,
+        8
+      ]
+    },
+    "iconSpark": {
+      "image": "icons",
+      "rect": [
+        488,
+        40,
+        8,
+        8
+      ]
+    },
+    "iconLightning": {
+      "image": "icons",
+      "rect": [
+        504,
+        40,
+        8,
+        8
+      ]
+    },
+    "iconStamina": {
+      "image": "icons",
+      "rect": [
+        520,
+        40,
+        8,
+        8
+      ]
+    },
+    "iconWater": {
+      "image": "icons",
+      "rect": [
+        552,
+        40,
+        8,
+        8
+      ]
+    }
+  },
+  "portraits": {
+    "srcDir": "Minifantasy_Portrait_Generator_Graphical_Assets_v1.0/Portrait_Generator/single_images",
+    "out": "portraits",
+    "size": [
+      32,
+      32
+    ],
+    "slice": null,
+    "layerOrder": [
+      "bg",
+      "base",
+      "clothes",
+      "ears",
+      "eyes",
+      "nose",
+      "mouth",
+      "brows",
+      "beard",
+      "moustache",
+      "hair",
+      "hat"
+    ],
+    "note": "모든 조각이 32x32로 같은 자리에 맞춰져 있어 순서대로 겹치면 된다 (확인함). 사람 종족만, 어두운 중세 분위기에 맞는 것만 골랐다",
+    "skins": [
+      "white",
+      "pale",
+      "brown",
+      "black"
+    ],
+    "hairColors": [
+      "black",
+      "brown",
+      "red",
+      "blonde",
+      "white"
+    ],
+    "hairStyles": [
+      "short",
+      "bald",
+      "long",
+      "ponytail",
+      "middle_part",
+      "bobcut",
+      "tip",
+      "toupee"
+    ],
+    "brows": [
+      "normal",
+      "thick",
+      "sad"
+    ],
+    "beards": [
+      "classic",
+      "long",
+      "goatee",
+      "sideburns"
+    ],
+    "moustaches": [
+      "elder",
+      "horseshoe"
+    ],
+    "eyes": [
+      "narrow",
+      "small",
+      "round",
+      "sad",
+      "suspicious",
+      "tall"
+    ],
+    "noses": [
+      "ball",
+      "big",
+      "flat",
+      "mini",
+      "pointy"
+    ],
+    "mouths": [
+      "neutral",
+      "frown",
+      "sad",
+      "small",
+      "grimace"
+    ],
+    "clothes": [
+      "green_vest",
+      "brown_leather_vest",
+      "yellow_doublet",
+      "iron_breastplate",
+      "silver_breastplate",
+      "purple_robe",
+      "brown_leather_doublet",
+      "red_brute",
+      "orange_vest",
+      "green_robe",
+      "purple_doublet",
+      "grey_brute",
+      "pink_doublet",
+      "black_robe",
+      "grey_vest",
+      "blue_vest",
+      "white_leather_robe"
+    ],
+    "hats": [
+      "brown_leather_hood"
+    ],
+    "bgs": [
+      "khaki",
+      "marine",
+      "red",
+      "light_khaki"
+    ]
+  },
+  "world": {
+    "_note": "지도 그림. 8x8 격자. 좌표는 src/game/render/world.ts에 있다",
+    "desert": {
+      "src": "Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Tileset/Minifantasy_DesolateDesertTiles.png",
+      "out": "world/desert.png"
+    },
+    "desertProps": {
+      "src": "Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Props/Minifantasy_DesolateDesertProps.png",
+      "out": "world/desert_props.png"
+    },
+    "plains": {
+      "src": "Minifantasy_ForgottenPlains_v3.6_Commercial_Version/Minifantasy_ForgottenPlains_Assets/Tileset/Minifantasy_ForgottenPlainsTiles.png",
+      "out": "world/plains.png"
+    },
+    "plainsProps": {
+      "src": "Minifantasy_ForgottenPlains_v3.6_Commercial_Version/Minifantasy_ForgottenPlains_Assets/props/Minifantasy_ForgottenPlainsProps.png",
+      "out": "world/plains_props.png"
+    },
+    "towns": {
+      "src": "Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Tileset/Minifantasy_TownsTileset.png",
+      "out": "world/towns.png"
+    },
+    "townsProps": {
+      "src": "Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Props/Minifantasy_TownsProps.png",
+      "out": "world/towns_props.png"
+    },
+    "crops": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Crops/Minifantasy_FarmSeedsAndCrops.png",
+      "out": "world/crops.png"
+    }
+  },
+  "creatures": {
+    "_note": "적 그림. 32x32 칸, 4줄 = 오른아래, 왼아래, 오른위, 왼위. die는 1줄",
+    "hyena": {
+      "idle": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaIdle.png",
+      "walk": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaWalk.png",
+      "die": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaDie.png",
+      "use": "들개"
+    },
+    "wolf": {
+      "idle": "Minifantasy_Creatures_v3.3_Commercial_Version/Minifantasy_Creatures_Assets/Beasts/Wolf/WolfIdle.png",
+      "walk": "Minifantasy_Creatures_v3.3_Commercial_Version/Minifantasy_Creatures_Assets/Beasts/Wolf/WolfWalk.png",
+      "use": "짐승"
+    },
+    "lobster": {
+      "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Idle_Regular_.png",
+      "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Walk_Regular_.png",
+      "use": "여섯다리 짐승"
+    },
+    "giant": {
+      "idle": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantIdle.png",
+      "walk": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantWalk.png",
+      "use": "뒤틀린 자: 부푼 거인"
+    },
+    "observer": {
+      "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Idle_Regular_.png",
+      "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Walk_Regular_.png",
+      "use": "뒤틀린 자: 촉수"
+    },
+    "spider": {
+      "idle": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderIdle.png",
+      "walk": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderWalk.png",
+      "use": "뒤틀린 자: 기는 것"
+    }
+  },
+  "npc": {
+    "_note": "사람 그림 조각 (A Myriad of NPCs). 몸 + 옷 + 머리를 겹친다. 파일 이름의 빈칸은 지운다",
+    "srcDir": "Minifantasy_AMyriadOfNPCs_v.1.0/Minifantasy_NPCs_Assets/Generic_NPCs",
+    "out": "npc",
+    "anims": [
+      "Idle",
+      "Walk"
+    ]
+  }
+}
