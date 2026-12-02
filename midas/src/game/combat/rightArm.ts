@@ -5,8 +5,8 @@
 //   내려찍기: 2칸 안의 칸 하나를 골라, 그 칸 둘레(3×3) 적 모두에게 큰 피해, 기절
 //
 // 세계관 규칙
-//   - 친구는 이미 뒤틀린 자라 변환 빛이 없다 (57번). 전조 없이 바로 나간다 → 모으기(charge)가 없다
-//   - 다만 제트점토는 분사할 때 그 성질로 약한 하늘빛을 낸다 (재질 자체의 빛, 사람을 불러 모으지 않는다)
+//   - 친구는 뒤틀린 자라 배워서가 아니라 본능으로 세포를 바꾼다. 모으지 않고 바로 나가며, 쓰는 순간 기사처럼 잠깐 하늘빛(제트점토)으로 번쩍인다 (57번)
+//     → 모으기(charge)가 없다. 빛은 flashGlow(이펙트 포함)
 //   - 세포를 본능으로 바꿔 뿜으므로 닳는 것이 없다. 대가는 굶주림 하나다
 //
 // 약점
@@ -15,13 +15,13 @@
 
 import { J } from '../core/korean';
 import { chance, rpick } from '../core/random';
-import { G, glowers } from '../core/state';
 import { H, W, pass } from '../map/map';
 import { D8 } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
 import type { Attack } from './attacks';
-import { CB, type Fighter, blog, fighterAt, hit, opponents } from './combat';
+import { CB, type Fighter, blog, fighterAt, flashGlow, hit, opponents } from './combat';
+import { trail } from './effects';
 import { unitAt } from './grid';
 import { log } from '../ui/log';
 import { armObey } from '../prologue/ch6';
@@ -32,7 +32,7 @@ export const SLAM_R = 1;
 const HUNGER_PER_USE = 12;
 const HUNGER_BITE = 60; // 이만큼 굶주리면 차례마다 몸통을 갉아먹는다
 const HUNGER_STOP = 100; // 이만큼 굶주리면 팔이 멈춘다
-const JET: [number, number, number] = [120, 200, 255]; // 제트점토 분사의 하늘빛
+const JET: [number, number, number] = [120, 200, 255]; // 제트점토 변환의 하늘빛
 
 /** 오른팔 스킬을 쓸 수 있나 (묶여 있고, 굶주려 멈추지 않았고, 주인공이 사람 모습) */
 export const armReady = () => !!P.arm && P.arm.hunger < HUNGER_STOP && !pMonster();
@@ -72,8 +72,31 @@ export function dashTargets(): Fighter[] {
   return out;
 }
 
-/** 지시 실패 확률: 기본 15%, 굶주림 100에서 55% */
-const disobeyChance = () => (0.15 + (P.arm?.hunger ?? 0) / 250) * armObey(); // 먹여서 욕구 단계가 오르면 덜 엇나간다 (prologue/ch6.ts)
+/** 지시 실패 확률: 기본 15%, 굶주림 100에서 55%. 깨어난 싸움 동안은 엇나가지 않는다 */
+const disobeyChance = () => (awake ? 0 : (0.15 + (P.arm?.hunger ?? 0) / 250) * armObey()); // 먹여서 욕구 단계가 오르면 덜 엇나간다 (prologue/ch6.ts)
+
+/**
+ * 깨어남 (프롤로그 5장): 주인공이 처음 크게 다친 순간, 묶인 친구가 생존 본능으로 덤벼든다.
+ * 둘레 2칸 안 적을 모두 치고 반드시 기절시킨다. 이 싸움이 끝날 때까지 지시를 어기지 않는다.
+ * 본능으로 바로 나간다. 모으는 틈 없이 잠깐 번쩍인다(57번)
+ */
+let awake = false;
+export function setArmAwake(on: boolean) {
+  awake = on;
+}
+export function armAwaken() {
+  if (!CB || !P.arm) return;
+  awake = true;
+  const name = P.arm.name;
+  flashGlow(CB.pc, JET);
+  blog(`무릎이 꺾이는 순간, 오른팔의 ${J(name, '이', '가')} 스스로 솟구친다. 하늘빛이 한 번 번쩍이고 끝난다. 모으는 틈도 없었다.`);
+  const blow: Attack = { n: '오른팔의 첫 일격', range: 2, dmg: [5, 7], acc: 1000, stun: 1, arm: 'slam' };
+  const near = opponents(CB.pc).filter((o) => Math.max(Math.abs(o.ref.x - P.x), Math.abs(o.ref.y - P.y)) <= 2);
+  if (!near.length) blog('곁에는 아무도 없다. 오른팔이 허공을 할퀴고 돌아온다.');
+  for (const o of near) hit(CB.pc, blow, o);
+  blog(`${J(name, '이', '가')} 네 몸을 지킨다. 이 싸움이 끝날 때까지 오른팔은 네 말을 듣는다.`);
+  render();
+}
 
 /**
  * 오른팔 스킬 하나를 쓴다 (차례 끝내기는 부르는 쪽에서).
@@ -103,7 +126,8 @@ export function armStrike(a: Attack, at: { x: number; y: number }) {
 
   if (a.arm === 'dash') dash(a, Math.sign(at.x - P.x), Math.sign(at.y - P.y));
   else {
-    blog(`오른팔이 빛 없이 솟구쳤다가 내려찍는다.`);
+    flashGlow(CB.pc, JET);
+    blog(`오른팔이 하늘빛으로 번쩍이며 솟구쳤다가 내려찍는다.`);
     const struck = opponents(CB.pc).filter((o) => Math.max(Math.abs(o.ref.x - at.x), Math.abs(o.ref.y - at.y)) <= SLAM_R);
     if (!struck.length) blog('아무도 없는 땅이 패인다.');
     for (const o of struck) hit(CB.pc, a, o);
@@ -115,9 +139,9 @@ export function armStrike(a: Attack, at: { x: number; y: number }) {
 function dash(a: Attack, dx: number, dy: number) {
   if (!CB) return;
   const line = dashLine(dx, dy);
-  // 제트점토 분사의 하늘빛 (재질 자체의 빛이라 약하고 짧다)
-  glowers.push({ n: P, c: JET, until: G.mins + 2, flash: performance.now() + 600 });
-  blog(`오른팔의 분사구에서 하늘빛이 터진다. 전조는 없었다.`);
+  // 본능의 변환: 잠깐 하늘빛으로 번쩍인다 (분사 자체도 제트점토라 하늘빛이다)
+  flashGlow(CB.pc, JET);
+  blog(`오른팔의 분사구에서 하늘빛이 터진다. 모으는 틈은 없었다.`);
   let land: { x: number; y: number } | null = null;
   const struck: Fighter[] = [];
   for (const c of line) {
@@ -126,6 +150,9 @@ function dash(a: Attack, dx: number, dy: number) {
     else if (!unitAt(c.x, c.y, P)) land = c; // 아무도 없는 칸에만 내려설 수 있다
   }
   for (const f of struck) if (!f.dead) hit(CB.pc, a, f);
+  // 지나간 줄에 하늘빛 꼬리가 잠깐 남는다 (출발 칸 → 내려선 칸, 못 내려서면 분사가 닿은 끝까지)
+  const end = land ?? line[line.length - 1];
+  if (end) trail({ x: P.x, y: P.y }, end, JET);
   if (land) {
     P.x = land.x;
     P.y = land.y;

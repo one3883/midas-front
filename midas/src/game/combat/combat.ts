@@ -16,7 +16,7 @@ import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Body, Foe, Npc, Person } from '../core/types';
+import type { Body, Foe, Npc, Person, RGB } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
@@ -33,7 +33,7 @@ import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { combatClock } from '../world';
 import { aiTurn } from './ai';
-import { clearCombatEffects, impact, startSwing } from './effects';
+import { burst, clearCombatEffects, impact, startSwing } from './effects';
 import { type Attack, defaultMelee } from './attacks';
 import { unitAt, walkable } from './grid';
 import { equipRelic } from '../player/relics';
@@ -58,7 +58,9 @@ export interface ScriptOpts {
   goal?: CombatGoal; // 없으면 적 전멸
   noDeath?: boolean; // 쓰러져도(죽음의 문턱) 죽지 않고 'down'으로 끝난다
   noFlee?: boolean; // 도망치기 버튼을 없앤다
-  noHurt?: boolean; // 주인공이 맞아도 몸이 닳지 않는다 (프롤로그 5장 탈출)
+  noHurt?: boolean; // 주인공이 맞아도 몸이 닳지 않는다
+  onLow?: () => void; // 주인공이 처음으로 크게 다친 순간 한 번 (프롤로그 5장: 오른팔이 깨어난다)
+  lowFired?: boolean; // onLow를 이미 불렀는지 (combat.ts가 적는다)
   onEnd?: (res: CombatResult) => void; // 끝난 뒤 다음 장면을 이어 붙이는 곳
 }
 
@@ -300,8 +302,17 @@ export const hpRatio = (f: Fighter) => {
 /** 변환을 한순간에 끝내는 숙련자인지. 플레이어는 3단계부터, 마을 사람은 기사 (1장 장군도 여기 넣는다) */
 export function skilled(f: Fighter): boolean {
   if (f.isP) return P.stage >= 3 || P.story === 'ch1'; // 1장의 장군은 숙련자
-  if (f.isFoe) return false; // 뒤틀린 자는 빛이 없고, 특별한 적은 서툰 1단계로 친다
+  if (f.isFoe) return false; // 뒤틀린 자는 모으지 않고 본능으로 바로 쓴다(instinct). 특별한 적은 서툰 1단계로 친다
   return (f.ref as Npc).job === '기사';
+}
+
+/**
+ * 본능으로 변환하는 몸인지: 뒤틀린 자, 순례자, 뒤틀린 모습의 플레이어 (57번).
+ * 배워서 하는 것이 아니라 몸이 하므로 모으지 않고, 쓰는 순간 기사처럼 잠깐 번쩍인다
+ */
+export function instinct(f: Fighter): boolean {
+  if (f.isP) return pMonster();
+  return f.isFoe && (f.ref as Foe).kind === 'tw';
 }
 
 /** 이 공격을 쓰려면 한 차례 모아야 하는지 */
@@ -314,9 +325,10 @@ function glowColor(f: Fighter): number[] {
   return MAT_COLOR[mat ?? ''] || (f.isFoe ? (f.ref as Foe).color : undefined) || [220, 220, 255];
 }
 
-/** 숙련자의 변환: 쓰는 순간 잠깐 반짝이고 끝 */
-function flashGlow(f: Fighter) {
-  glowers.push({ n: f.ref, c: glowColor(f), until: G.mins + 2, flash: performance.now() + 700 });
+/** 숙련자·본능의 변환: 쓰는 순간 잠깐 반짝이고 끝 (빛 + 번쩍임 이펙트) */
+export function flashGlow(f: Fighter, c = glowColor(f)) {
+  glowers.push({ n: f.ref, c: c as RGB, until: G.mins + 2, flash: performance.now() + 700 });
+  burst(f.ref, c);
 }
 
 /** 서툰 자의 변환 시작: 빛이 켜지고, 다음 자기 차례까지 꺼지지 않는다 */
@@ -431,12 +443,12 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
     // 모아 둔 변환이 끝나며 들어간다: 빛이 꺼진다
     endCharge(c);
     blog(`${c.name}의 변환이 끝났다.`);
-  } else if (atk.glow || atk.charge) {
-    // 숙련자(또는 모을 필요 없는 변환): 잠깐 반짝
+  } else if (atk.glow || atk.charge || instinct(c)) {
+    // 숙련자(또는 모을 필요 없는 변환), 본능으로 변환하는 몸: 잠깐 반짝
     flashGlow(c);
     if (!c.glowed) {
       c.glowed = true;
-      blog(`${J(c.name, '이', '가')} 변환한다. 빛이 번쩍였다 꺼진다.`);
+      blog(instinct(c) ? `${J(c.name, '이', '가')} 몸이 시키는 대로 변환한다. 빛이 번쩍였다 꺼진다. 모으는 틈이 없다.` : `${J(c.name, '이', '가')} 변환한다. 빛이 번쩍였다 꺼진다.`);
     }
   }
   const targets =
@@ -580,6 +592,12 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
     blog(`${J(t.name, '이', '가')} 죽음의 문턱에 섰다. 한 번만 더 맞으면 끝일지 모른다.`);
     if (t.isP) addStress(20);
   }
+  // 대본 판: 주인공이 처음으로 크게 다친 순간 (머리나 몸통이 절반 아래, 또는 죽음의 문턱) 한 번
+  const s = CB.script;
+  if (t.isP && s?.onLow && !s.lowFired && (t.door || body['몸통'].hp <= body['몸통'].max / 2 || body['머리'].hp <= body['머리'].max / 2)) {
+    s.lowFired = true;
+    s.onLow();
+  }
 }
 
 /** 전투 중 NPC가 죽었다 */
@@ -677,11 +695,11 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
   if (chance(0.2)) twistFoe(t);
 }
 
-/** 적이 그 자리에서 뒤틀린다: 뒤틀리는 순간만 빛나고(57번), 갑옷을 두르고 더 강해져 다시 덤빈다 */
+/** 적이 그 자리에서 뒤틀린다: 온몸이 빛나며 갑옷을 두르고(57번), 더 강해져 다시 덤빈다. 이제부터는 본능으로 쓰는 변환마다 잠깐 번쩍인다 */
 function twistFoe(t: Fighter) {
   const r = t.ref as Foe;
   flashGlow(t);
-  blog(`끊긴 신경에서 ${J(t.name, '이', '가')} 비명을 지른다. 온몸이 번쩍이며 ${r.mat ?? '재질'} 갑옷으로 뒤덮인다. 빛이 꺼진다. 다시는 빛나지 않는다.`);
+  blog(`끊긴 신경에서 ${J(t.name, '이', '가')} 비명을 지른다. 온몸이 번쩍이며 ${r.mat ?? '재질'} 갑옷으로 뒤덮인다. 빛이 꺼진다.`);
   r.kind = 'tw';
   r.origin = undefined;
   r.name = `뒤틀린 ${r.name}`;

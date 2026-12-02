@@ -8,7 +8,8 @@
 //        불 손톱 헌터: 손톱을 하나씩 불로 바꿔 튀긴다. 서툴러서 한 차례 전부터 손끝이 빛난다.
 //                      편이 밀리면 "헌신해!" 소리를 듣고 온몸이 빛나기 시작한다
 //        쇠 우두머리 : 궁지에 몰리면 팔 하나를 새로 바꿔 내리친다. 한 차례 전부터 팔 전체가 빛난다
-//      쓰러져도 죽지 않는다(다시 일어선다). 굳혀 막기를 해도 실수로 뒤틀리지 않는다
+//      하급이라 셋 다 약하다. 쓰러져도 죽지 않는다(다시 일어선다). 굳혀 막기를 해도 실수로 뒤틀리지 않는다
+//      주인공이 처음 크게 다치면 오른팔이 깨어나 둘레 헌터를 모두 기절시키고, 그 뒤로는 엇나가지 않는다 (rightArm.ts armAwaken)
 //   3. 빠져나오면 오른팔이 허기로 꿈틀댄다 → 6장 (먹여야 한다)
 //
 // 지금은 4장이 없어서 개발 콘솔에서 __midas.chapter5() 로 바로 연다.
@@ -18,7 +19,7 @@ import { G } from '../core/state';
 import type { Foe } from '../core/types';
 import { type CombatResult, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
-import { bindFriend } from '../combat/rightArm';
+import { armAwaken, bindFriend, setArmAwake } from '../combat/rightArm';
 import { inPrologue } from './ch4';
 import { startHiding } from './ch6';
 import { pass } from '../map/map';
@@ -58,33 +59,33 @@ const base = (name: string, x: number, y: number, hp: number, desc: string): Foe
 
 /** 돌 팔 헌터: 예전에 1단계로 굳힌 돌 팔. 이미 변환이 끝나 빛이 없다. 세지만 느리다 */
 const stoneArm = (s: Spot): Foe => ({
-  ...base('돌 팔 헌터', s.x, s.y, 14, '왼팔이 통째로 잿빛 돌이다. 손가락이 주먹 쥔 모양 그대로 굳었다.'),
+  ...base('돌 팔 헌터', s.x, s.y, 10, '왼팔이 통째로 잿빛 돌이다. 손가락이 주먹 쥔 모양 그대로 굳었다.'),
   mat: '화강암',
   armor: 1,
   move: 2,
-  attacks: [{ n: '돌 팔 후려치기', range: 1, dmg: [5, 7], acc: 80, stun: 0.2 }],
+  attacks: [{ n: '돌 팔 후려치기', range: 1, dmg: [3, 5], acc: 70, stun: 0.15 }],
 });
 
 /** 불 손톱 헌터: 현상 재질(불). 서툴러서 한 차례 전부터 손끝이 빛난다. 밀리면 헌신하라는 말을 듣는다 */
 const fireNail = (s: Spot): Foe => ({
-  ...base('불 손톱 헌터', s.x, s.y, 10, '손톱 끝이 그을린 헌터. 손가락 셋에 손톱이 없다.'),
+  ...base('불 손톱 헌터', s.x, s.y, 8, '손톱 끝이 그을린 헌터. 손가락 셋에 손톱이 없다.'),
   mat: '불',
   devote: true,
   loyal: 0.6,
   attacks: [
-    { n: '손톱 불꽃', range: 3, dmg: [4, 6], acc: 85, bleed: 2, charge: true },
+    { n: '손톱 불꽃', range: 3, dmg: [2, 4], acc: 75, bleed: 1, charge: true },
     { n: '주먹질', range: 1, dmg: [1, 2], acc: 80 },
   ],
 });
 
 /** 쇠 우두머리: 궁지에 몰리면 팔 하나를 새로 바꿔 내리친다. 다 바뀐 팔은 무기 팔이 된다 */
 const ironBoss = (s: Spot): Foe => ({
-  ...base('쇠 우두머리', s.x, s.y, 18, '하급 헌터들의 우두머리. 쇠 재질이다. 두 팔이 아직 성하다.'),
+  ...base('쇠 우두머리', s.x, s.y, 13, '하급 헌터들의 우두머리. 쇠 재질이다. 두 팔이 아직 성하다.'),
   mat: '쇠',
   armor: 1,
-  attacks: [{ n: '칼 베기', range: 1, dmg: [3, 5], acc: 85, bleed: 1 }],
-  finisher: { n: '쇠 팔 내리치기', range: 1, dmg: [8, 12], acc: 90, ignore: true, stun: 0.4, charge: true, finisher: true },
-  weaponArm: { n: '쇠 팔 후려치기', range: 1, dmg: [5, 7], acc: 85, stun: 0.2 },
+  attacks: [{ n: '칼 베기', range: 1, dmg: [2, 4], acc: 75, bleed: 1 }],
+  finisher: { n: '쇠 팔 내리치기', range: 1, dmg: [6, 8], acc: 80, ignore: true, stun: 0.4, charge: true, finisher: true },
+  weaponArm: { n: '쇠 팔 후려치기', range: 1, dmg: [4, 5], acc: 80, stun: 0.15 },
 });
 
 let hunters: Foe[] = [];
@@ -98,7 +99,7 @@ export function chapter5(friend = '친구') {
   }
   bindFriend(friend);
   say('철의 기사', '“네 살덩이는 한 푼도 안 된다. 금이 된 다음에야 값이 붙지.”');
-  say('나레이션', `오른팔이 없다. 잘린 자리에 ${J(friend, '이', '가')} 쇠사슬로 감겨 있다. 하늘빛으로 번쩍이던 살갗은 이제 점토로 갈라졌고, 다시는 빛나지 않는다.`);
+  say('나레이션', `오른팔이 없다. 잘린 자리에 ${J(friend, '이', '가')} 쇠사슬로 감겨 있다. 하늘빛으로 번쩍이던 살갗은 이제 점토 갑옷으로 갈라졌다. 빛이 꺼졌다.`);
   say('철의 기사', '“평생 같이 있어라.”');
   say('나레이션', `${J(friend, '이', '가')} 몸부림친다. 쇠가 휘고, 벽이 무너진다. 무너진 틈으로 밤공기가 들어온다.`);
   choose('철의 기사는 물러서서 지켜본다. 무너진 벽 너머로 헌터 셋이 들어선다. 노리는 것은 네 오른팔의 핵이다.', [
@@ -108,6 +109,7 @@ export function chapter5(friend = '친구') {
 
 function startFight() {
   clearHunters();
+  setArmAwake(false); // 다시 하기면 오른팔도 처음부터 (크게 다치면 또 깨어난다)
   const ex = findExit(8);
   if (!ex) return log('5장: 둘레에 출구로 쓸 칸이 없다. 넓은 곳에서 다시 열어라.');
   const [dx, dy] = ex.dir;
@@ -125,11 +127,11 @@ function startFight() {
     G.foes.push(f);
     hunters.push(f);
   });
-  log('오른팔은 빛 없이 움직인다. 왼손은 금이다. 굳히면 막을 수 있지만, 그 손은 평생 금으로 남는다.');
+  log('오른팔은 모으지 않고 몸이 시키는 대로 움직인다. 잠깐 번쩍이면 끝이다. 왼손은 금이다. 서툴러서 한 차례 내내 빛난다. 굳히면 막을 수 있지만, 그 손은 평생 금으로 남는다.');
   startCombat(hunters, '대본', {
     goal: { kind: 'reach', ...ex.exit },
     noDeath: true,
-    noHurt: true, // 주인공이 너무 약해 빠져나가지 못하므로, 이 판에서는 몸이 닳지 않는다
+    onLow: armAwaken, // 처음 크게 다치면 오른팔이 깨어나 둘레 헌터를 기절시킨다. 그 뒤로는 엇나가지 않는다
     noFlee: true,
     noTwist: true,
     onEnd: afterFight,
@@ -137,6 +139,7 @@ function startFight() {
 }
 
 function afterFight(res: CombatResult) {
+  setArmAwake(false);
   if (res === 'down') {
     choose('무릎이 꺾인다. 헌터의 손이 오른팔의 사슬을 잡아챈다. 그 순간 오른팔이 꿈틀한다.', [
       { label: '다시 일어선다', fn: startFight },
