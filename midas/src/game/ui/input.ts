@@ -14,8 +14,9 @@ import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
-import { attackCommand, move, talk, throwDew } from '../player/actions';
+import { act, attackCommand, move, talk, throwDew } from '../player/actions';
 import { workFarm } from '../player/farming';
+import { corpseAt, corpseMenu } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { P } from '../player/player';
@@ -163,6 +164,13 @@ function tapMap(bx: number, by: number) {
     return;
   }
   G.sel = null;
+  // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)
+  const cp = corpseAt(x, y);
+  if (cp && cp.carrier === undefined) {
+    if (cheb(cp, P) <= 1) corpseMenu(cp, act);
+    else walkTo(() => [cp.x, cp.y], () => cheb(cp, P) <= 1, () => { P.facing = [cp.x - P.x, cp.y - P.y]; if (G.corpses.includes(cp)) corpseMenu(cp, act); });
+    return;
+  }
   if (x === P.x && y === P.y) return;
   // 들어갈 수 없는 칸이면 가장 가까운 들어갈 수 있는 칸으로
   let goal: Pos = [x, y];

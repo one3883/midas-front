@@ -15,6 +15,7 @@ import { log } from '../ui/log';
 import { rumor } from '../village/rumor';
 import { face } from './awareness';
 import { MAT_COLOR } from './people';
+import { dogAtCorpse, rottingCorpse } from '../map/corpses';
 
 /** 뒤틀린 자 종류: [재질, 색, 뒤틀린 부위, 생김새]. 재질과 부위에 따라 모습이 다르다 */
 export const TW_MATS: [string, number[], string, string][] = [
@@ -164,6 +165,19 @@ export function updateFoe(f: Foe, tick: number) {
     if (f.x <= 0) removeFoe(f);
     return;
   }
+  // 제자리에 웅크린 것 (마당의 뒤틀린 반 친구): 건드리지 않으면 곁(2칸)을 떠나지 않고, 사람을 피하지도 않는다
+  if (f.anchor && !f.aggr && !f.provoked) {
+    if (chance(0.25)) {
+      const [dx, dy] = rpick(D8);
+      const [ax, ay] = f.anchor;
+      if (epass(f.x + dx, f.y + dy) && Math.max(Math.abs(f.x + dx - ax), Math.abs(f.y + dy - ay)) <= 2 && !(f.x + dx === P.x && f.y + dy === P.y)) {
+        face(f, dx, dy);
+        f.x += dx;
+        f.y += dy;
+      }
+    }
+    return;
+  }
   // 시야 안에서 가장 가까운 사람
   let tgt: Person | null = null;
   let bd = 1e9;
@@ -184,7 +198,13 @@ export function updateFoe(f: Foe, tick: number) {
     stepToward(f, f.x * 2 - tgt.x, f.y * 2 - tgt.y, epass);
   } else {
     // 아무도 없으면 어슬렁거린다
-    if (f.kind === 'dog') stepToward(f, 9 + Math.random() * 10, 24 + (Math.random() * 8 - 4), epass);
+    if (f.kind === 'dog') {
+      // 썩는 냄새가 나면 그 시체로 간다
+      const c = rottingCorpse();
+      if (c && dogAtCorpse(f)) return;
+      if (c) stepToward(f, c.x, c.y, epass);
+      else stepToward(f, 9 + Math.random() * 10, 24 + (Math.random() * 8 - 4), epass);
+    }
     else if (f.kind === 'bandit' || f.kind === 'wandbandit') stepToward(f, 12, 24, epass);
     else if (chance(0.5)) {
       const [dx, dy] = rpick(D8);

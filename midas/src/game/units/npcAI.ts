@@ -18,6 +18,7 @@ import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school, tile } fr
 import { D4, D8, bfs, cheb } from '../map/path';
 import { FIELD } from '../map/tiles';
 import { crop } from '../map/traces';
+import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
 import { STEP_MS } from '../player/actions';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
@@ -71,7 +72,7 @@ function stepTo(n: Npc, c: number) {
 export function walkTick(now: number) {
   for (const n of G.npcs) {
     // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
-    if (n.follow || n.chaseP || n.watch) {
+    if (n.follow || n.chaseP || n.watch || n.plead) {
       if (!n.transforming && (stepEnd.get(n) ?? 0) <= now && cheb(n, P) > 1) pursue(n);
       continue;
     }
@@ -127,12 +128,68 @@ function chase(n: Npc, tx: number, ty: number, minLen = 1) {
   if (pth && pth.length >= minLen) stepTo(n, pth[0]);
 }
 
+/**
+ * 맡은 시신을 거둔다 (map/corpses.ts가 맡긴 일). 했으면 true.
+ *   1) 시신 곁까지 걸어간다 (길은 walkTick이 박자대로 이어 걷는다)
+ *   2) 태울 시신이면 그 자리에서 태운다. 묻을 시신이면 붙잡고
+ *   3) 무덤 자리까지 끌고 간다. 무거워서 두 턴에 한 걸음, 시신은 한 칸 뒤에 끌려온다
+ */
+function corpseDuty(n: Npc): boolean {
+  const c = corpseById(n.corpse);
+  const quit = () => {
+    if (c) {
+      c.handler = undefined;
+      c.carrier = undefined;
+      c.dest = undefined;
+    }
+    n.corpse = undefined;
+    n.key = null;
+    n.path = [];
+    return false;
+  };
+  if (!c) return quit();
+  // 끌고 가는 중
+  if (c.carrier === n.id && c.dest) {
+    const [gx, gy] = c.dest;
+    if (cheb(n, { x: gx, y: gy }) <= 1) {
+      buryCorpse(c, n);
+      return true;
+    }
+    if (G.tick % 2) return true; // 무겁다
+    const pth = bfs(n.x, n.y, gx, gy);
+    if (!pth || !pth.length) return quit();
+    const [px, py] = [n.x, n.y];
+    n.path = [];
+    stepTo(n, pth[0]);
+    c.x = px; // 시신은 한 칸 뒤에 끌려온다
+    c.y = py;
+    return true;
+  }
+  // 시신 곁에 닿았다
+  if (cheb(n, c) <= 1) {
+    n.path = [];
+    face(n, c.x - n.x, c.y - n.y);
+    if (c.plan === 'burn') burnCorpse(c, n);
+    else startCarry(c, n);
+    return true;
+  }
+  // 시신 곁으로 걸어간다
+  if (!n.path.length) {
+    const pth = bfs(n.x, n.y, c.x, c.y);
+    if (!pth) return quit();
+    n.path = pth.slice(0, -1); // 시신 칸 바로 앞에서 멈춘다
+    n.key = 'corpse';
+  }
+  if (n.path.length) stepTo(n, n.path.shift()!);
+  return true;
+}
+
 /** h = 지금 시각 */
 export function stepNpc(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
   if (n.transforming) return; // 변환 중엔 움직이지 않는다
   if (legSlow(n.body) && G.tick % 2) return; // 다리를 잃으면 두 턴에 한 번
-  if (n.follow || n.chaseP || n.watch) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
+  if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
 
   // ── 1. 도망자 아이 ──
@@ -208,6 +265,7 @@ export function stepNpc(n: Npc, h: number) {
   let fd = 1e9;
   for (const f of G.foes) {
     if (f.follow || (f.hidden && n.job !== '기사')) continue;
+    if (f.classmate && !f.hunted && G.cmStage < 3) continue; // 6장 뒤틀린 반 친구: 식구가 주인공을 찾아올 때까지는 아직 아무도 모른다
     const dd = cheb(n, f);
     if (dd < fd) {
       fd = dd;
@@ -326,6 +384,9 @@ export function stepNpc(n: Npc, h: number) {
     if (n.path.length) stepTo(n, n.path.shift()!);
     return;
   }
+
+  // ── 5½. 시신 거두기 (map/corpses.ts가 맡긴 일) ──
+  if (n.corpse !== undefined && corpseDuty(n)) return;
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
   if (p.key !== n.key) {

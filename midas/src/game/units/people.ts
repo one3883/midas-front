@@ -155,11 +155,16 @@ export function removeNpc(n: Npc) {
   if (G.sel === n) G.sel = null;
 }
 
-/** NPC가 죽는다. 10시간 뒤 무덤에 묻힌다 */
+/**
+ * 죽은 자리에 시체를 남기는 함수. map/corpses.ts의 dropCorpse를 main.ts가 끼워 넣는다
+ * (이 파일이 corpses.ts를 바로 import하면 corpses → 기력 → 프롤로그 → 이 파일로 모듈이 돌고 돌아 MAT_COLOR를 쓰기 전에 읽게 된다)
+ */
+export const deathHook: { drop: (n: Npc, cause: string) => void } = { drop: () => {} };
+
+/** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
 export function npcDie(n: Npc, cause: string) {
   removeNpc(n);
-  n.graveDue = G.mins + 600;
-  G.pendingGraves.push(n);
+  deathHook.drop(n, cause);
   G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
   log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();

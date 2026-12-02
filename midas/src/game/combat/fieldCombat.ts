@@ -7,6 +7,7 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Foe, Person } from '../core/types';
 import { addDecal } from '../map/traces';
+import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
@@ -98,7 +99,9 @@ export function killFoe(f: Foe, by: Person) {
   }
   // 여기부터 뒤틀린 자
   if (!f.origin && !f.nameless) G.twDeadDay = dayOf();
-  if (!by.isPlayer) addDecal(f.x, f.y, 'shell', 1440);
+  // 마을 사람이었던 것은 갑옷째 몸이 남는다 (map/corpses.ts). 이름 모를 것은 껍데기만 하루 남는다
+  if (f.origin) dropTwistedCorpse(f);
+  else if (!by.isPlayer) addDecal(f.x, f.y, 'shell', 1440);
   if (by.isPlayer) {
     G.items.push({ x: f.x, y: f.y, kind: 'knot', mat: f.mat });
     log(`뒤틀린 자가 무너진다. 갑옷 속에서 ${f.mat} 빛깔의 핵이 굴러 나온다.`);

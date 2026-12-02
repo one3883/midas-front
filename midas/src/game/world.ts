@@ -38,6 +38,8 @@ import { passOut } from './player/stamina';
 import { flashback } from './prologue/ch1';
 import { chaseTurn, goldNight, inPrologue, storyMode } from './prologue/ch4';
 import { armDay, endPrologue, hidingTurn } from './prologue/ch6';
+import { classmateTurn } from './prologue/classmate';
+import { corpseTurn, rottingCorpse } from './map/corpses';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 function timedEvents(d: number, t: number) {
@@ -91,7 +93,8 @@ function timedEvents(d: number, t: number) {
     for (const n of G.npcs) if (n.attitude === '적대') n.attitude = '경계';
   }
   // 22:00 들개
-  if (t === 22 * 60 && (d === JDAY || chance(0.4))) spawnDogs();
+  // 썩는 시체가 있으면 냄새를 맡고 더 자주 내려온다 (map/corpses.ts)
+  if (t === 22 * 60 && (d === JDAY || chance(rottingCorpse() ? 0.8 : 0.4))) spawnDogs();
   // 23:00 보온석 없는 겨울밤, 궁여지책, 도망친 아이
   if (t === 23 * 60) {
     coldNight();
@@ -175,6 +178,8 @@ export function stepWorld() {
   playerNeeds(h, d, t);
   armDay(t); // 오른팔의 굶주림 (prologue/ch6.ts)
   hidingTurn(t); // 프롤로그 6장: 부모의 한마디, 비켜서는 마을 사람, 감시꾼
+  classmateTurn(d, t); // 프롤로그 6장: 반 친구가 뒤틀린다 (prologue/classmate.ts)
+  corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
 
   // 정시 알림
   const hi = Math.floor(h);
@@ -232,7 +237,7 @@ export function stepWorld() {
   }
   // 정시: 오래된 흔적이 사라진다
   if (t % 60 === 0) for (const [i, dd] of decals) if (dd.until <= G.mins) decals.delete(i);
-  // 죽은 사람을 묻는다
+  // 옛 저장의 '묻힐 차례를 기다리는 사람' (지금은 죽으면 시체가 남는다: map/corpses.ts)
   for (const n of G.pendingGraves.slice()) {
     if (n.graveDue !== undefined && G.mins >= n.graveDue) {
       G.pendingGraves.splice(G.pendingGraves.indexOf(n), 1);

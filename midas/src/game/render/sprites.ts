@@ -100,6 +100,7 @@ const KEY_ICON: Record<string, string> = {
   noon: 'SUN', eve: 'CHAT', judg: 'EYE', jail: 'BARS', hurt: 'CROSS', exitW: 'BAG', leave: 'BAG', heir: 'EYE', porch: 'EYE',
   // 쉬는 시간에 성향으로 고른 일 (units/leisure.ts)과 비상 반응 (units/npcAI.ts)
   visit: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
+  corpse: 'CART', // 시신을 거두러 가거나 끌고 간다 (map/corpses.ts)
 };
 export function iconFor(n: Npc): string | undefined {
   if (n.transforming) return 'SPARK';
@@ -166,6 +167,7 @@ const OUTFIT: Record<string, string[]> = {
   '경비대장': ['Trousers_black', 'Shoes_black', 'Doublet_blue', 'ShoulderPads_blackleather'],
   '경비병': ['Trousers_blue', 'Shoes_brownleather', 'Doublet_blue', 'ShoulderPads_grey'],
   '징세관': ['Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_LongHat_purple'],
+  '연방 관리': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_blue', 'Hat_LongHat_blue'],
   '강꾼': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey'],
   '상단 호위': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Jacket_blackleather', 'Hat_Bandana_black'],
   '무역주 상인': ['Shoes_black', 'Doublet_magenta', 'Toga_magenta', 'Hat_FedoraHat_magenta'],
@@ -273,7 +275,7 @@ export function clearPersonCache() {
 const layerPath = (anim: string, layer: string) => `npc/${anim}/Minifantasy_NPCs${anim}_${layer}.png`;
 
 /** 조각들을 순서대로 겹쳐 한 장의 시트로 */
-async function composite(anim: 'Idle' | 'Walk', list: string[], tinted: Set<string>, col?: RGB): Promise<HTMLCanvasElement> {
+async function composite(anim: 'Idle' | 'Walk' | 'Die', list: string[], tinted: Set<string>, col?: RGB): Promise<HTMLCanvasElement> {
   const ims = await Promise.all(list.map((l) => loadImg(layerPath(anim, l))));
   const first = ims.find((x) => x)!;
   const [c, g] = canvas(first?.width ?? FR, first?.height ?? FR * 4);
@@ -302,6 +304,62 @@ export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim 
     personCache.set(key, makeAnim(idle, walk)),
   );
   return null;
+}
+
+// ───────── 시체 ─────────
+// 사람 조각의 Die 시트(12프레임 한 줄)를 같은 옷·머리로 겹치고, 쓰러져 누운 프레임(7번째) 하나만 쓴다.
+// (시트의 뒤쪽 프레임은 몸이 사라져 가는 연출이라 시체로는 쓰지 않는다)
+// 썩는 정도(rot): 0 갓 죽음, 1 부풂, 2 썩음, 3 뼈만 남음
+
+const corpseCache = new Map<string, HTMLCanvasElement | null>();
+/** Die 시트에서 땅에 누운 프레임 번호 */
+const DIE_LYING = 6;
+
+/** 썩는 정도에 맞춰 빛깔을 바꾼다 */
+function rotten(src: HTMLCanvasElement, rot: number): HTMLCanvasElement {
+  if (rot <= 0) return src;
+  if (rot >= 3) {
+    // 뼈: 밝은 곳은 상아빛, 어두운 곳은 비워서 앙상하게
+    return recolor(src, (r, g, b) => {
+      const l = (r + g + b) / 3;
+      return l < 70 ? [60, 54, 46] : [200 + l * 0.15, 192 + l * 0.15, 168 + l * 0.12];
+    });
+  }
+  // 부풂·썩음: 잿빛 풀빛이 돈다
+  const k = rot === 1 ? 0.3 : 0.6;
+  return recolor(src, (r, g, b) => {
+    const l = (r + g + b) / 3;
+    return [r * (1 - k) + (l * 0.7 + 20) * k, g * (1 - k) + (l * 0.8 + 30) * k, b * (1 - k) + (l * 0.6) * k];
+  });
+}
+
+/** 쓰러진 사람 그림 (32×32 한 프레임). 조각을 다 불러오기 전에는 null */
+export function corpseImg(o: { id: number; job: string; age: number; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
+  const key = `${o.id}|${rot}`;
+  if (corpseCache.has(key)) return corpseCache.get(key)!;
+  corpseCache.set(key, null);
+  const look = storyAppearance(P.story, false, o.job);
+  const { list, tinted, tintCol } = layersOf({ ...o, body: P.body }, look);
+  composite('Die', list, tinted, tintCol).then((sheet) => {
+    const last = Math.min(DIE_LYING, Math.floor(sheet.width / FR) - 1);
+    const [c, g] = canvas(FR, FR);
+    g.drawImage(sheet, last * FR, 0, FR, FR, 0, 0, FR, FR);
+    corpseCache.set(key, rotten(c, rot));
+  });
+  return null;
+}
+
+/** 핵을 꺼낸 뒤틀린 자의 몸: 재질 갑옷은 썩지 않고 빛만 바랜다 */
+export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined): HTMLCanvasElement {
+  const key = `tw|${mat}`;
+  const hit = corpseCache.get(key);
+  if (hit) return hit;
+  const a = foeSprite({ kind: 'tw', sleep: 0, mat, color: col });
+  const [c, g] = canvas(FR, FR);
+  if (a) g.drawImage(a.idle, 0, 0, FR, FR, 0, 0, FR, FR);
+  const out = darken(c, 0.55);
+  if (a) corpseCache.set(key, out);
+  return out;
 }
 
 // ───────── 적 ─────────

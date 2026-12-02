@@ -18,7 +18,7 @@ for (let i = 0; i < tile.length; i++) {
 export const BARE = 0, TILLED = 1, WATERED = 2;
 export const farmSoil = new Uint8Array(W * H);
 
-export type DecalKind = 'blood' | 'dog' | 'shell';
+export type DecalKind = 'blood' | 'dog' | 'shell' | 'ash';
 export interface Decal {
   k: DecalKind;
   until: number; // 이 시각(G.mins)이 지나면 사라진다
@@ -33,6 +33,7 @@ export const DECAL_D: Record<DecalKind, string> = {
   blood: '마른 핏자국. 무언가 여기서 다쳤다.',
   dog: '들개 사체. 아침이면 누군가 치울 것이다.',
   shell: '뒤틀린 자의 갑옷 껍데기. 핵은 이미 꺼내 갔다.',
+  ash: '검게 그을린 땅에 흰 재가 남았다. 누군가 여기서 태워졌다.',
 };
 
 /** (x, y)에 흔적을 dur분 동안 남긴다. 사체 위에 핏자국은 덮어쓰지 않는다 */
@@ -45,16 +46,27 @@ export function addDecal(x: number, y: number, k: DecalKind, dur: number) {
   decals.set(i, { k, until: G.mins + dur });
 }
 
-/** 분지 서쪽(12, 21)에서 가장 가까운 빈 흙 칸에 무덤을 판다 */
-export function digGrave(name: string) {
-  const c: [number, number, number][] = [];
+/** 무덤 자리: 분지 서쪽(12, 21)에서 가장 가까운 빈 흙 칸. skip = 이미 다른 시신을 끌고 가기로 한 칸 */
+export function graveSpot(skip: (i: number) => boolean = () => false): [number, number] {
+  let best: [number, number] = [12, 21];
+  let bd = 1e9;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      if (tile[I(x, y)] === SOIL && !decals.has(I(x, y))) c.push([x, y, Math.hypot(x - 12, y - 21)]);
+      const i = I(x, y);
+      if (tile[i] !== SOIL || decals.has(i) || skip(i)) continue;
+      const d = Math.hypot(x - 12, y - 21);
+      if (d < bd) {
+        bd = d;
+        best = [x, y];
+      }
     }
   }
-  c.sort((a, b) => a[2] - b[2]);
-  const [x, y] = c[0];
+  return best;
+}
+
+/** 무덤을 판다. at이 없으면 무덤 자리(graveSpot)에 */
+export function digGrave(name: string, at?: [number, number]) {
+  const [x, y] = at ?? graveSpot();
   tile[I(x, y)] = GRAVE;
   graves.set(I(x, y), name);
 }
