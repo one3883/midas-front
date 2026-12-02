@@ -1,0 +1,12 @@
+{
+  "framework": null,
+  "installCommand": "npm ci --prefix midas",
+  "buildCommand": "npm run build --prefix midas",
+  "outputDirectory": "midas/dist",
+  "rewrites": [
+    {
+      "source": "/assets/minifantasy/:path*",
+      "destination": "https://midas-game-assets-one3883.vercel.app/:path*"
+    }
+  ]
+}
