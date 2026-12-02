@@ -17,7 +17,7 @@ import { initPlayer, P } from './player/player';
 import { resize } from './render/screen';
 import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
-import { choose, say } from './ui/choice';
+import { choose, dialogOpen, say } from './ui/choice';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
 import { keyWalk, setupInput } from './ui/input';
@@ -93,6 +93,9 @@ choose('어떻게 시작할까?', [
 resize();
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);
 const loop = () => {
+  // 멈춤(G.paused)은 대화창이 열렸거나 전투 중일 때뿐이다. 둘 다 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
+  // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
+  if (G.paused && !dialogOpen() && !CB) G.paused = false;
   // 걸음은 그리기 바로 앞에서 정한다 (clock.ts clockFrame 설명)
   keyWalk();
   joyWalk();

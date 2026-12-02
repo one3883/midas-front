@@ -2,7 +2,7 @@
 //
 // 오른팔은 따로 움직이는 전투원이 아니라 주인공의 스킬 묶음이다.
 //   분사 돌진: 8방향 가운데 한 줄로 최대 10칸 곧게 돌진. 지나간 줄 위의 적 모두에게 중간 피해. 주인공도 끌려간다
-//   내려찍기: 주변 2칸 안 적 모두에게 큰 피해, 기절
+//   내려찍기: 2칸 안의 칸 하나를 골라, 그 칸 둘레(3×3) 적 모두에게 큰 피해, 기절
 //
 // 세계관 규칙
 //   - 친구는 이미 뒤틀린 자라 변환 빛이 없다 (57번). 전조 없이 바로 나간다 → 모으기(charge)가 없다
@@ -27,6 +27,8 @@ import { log } from '../ui/log';
 import { armObey } from '../prologue/ch6';
 
 const DASH_LEN = 10;
+/** 내려찍기: 고른 칸에서 이만큼 둘레까지 맞는다 (1 = 3×3) */
+export const SLAM_R = 1;
 const HUNGER_PER_USE = 12;
 const HUNGER_BITE = 60; // 이만큼 굶주리면 차례마다 몸통을 갉아먹는다
 const HUNGER_STOP = 100; // 이만큼 굶주리면 팔이 멈춘다
@@ -40,12 +42,12 @@ export function armAttacks(): Attack[] {
   if (!armReady()) return [];
   return [
     { n: '분사 돌진', range: DASH_LEN, dmg: [4, 6], acc: 90, arm: 'dash' },
-    { n: '내려찍기', range: 2, dmg: [7, 10], acc: 85, stun: 0.5, area: 'near2', arm: 'slam' },
+    { n: '내려찍기', range: 2, dmg: [7, 10], acc: 85, stun: 0.5, arm: 'slam' },
   ];
 }
 
 /** 이 방향(dx, dy)으로 돌진하면 지나갈 칸들. 벽·물·지도 끝에서 멈춘다 */
-function dashLine(dx: number, dy: number): { x: number; y: number }[] {
+export function dashLine(dx: number, dy: number): { x: number; y: number }[] {
   const out = [];
   for (let k = 1; k <= DASH_LEN; k++) {
     const x = P.x + dx * k;
@@ -75,9 +77,9 @@ const disobeyChance = () => (0.15 + (P.arm?.hunger ?? 0) / 250) * armObey(); // 
 
 /**
  * 오른팔 스킬 하나를 쓴다 (차례 끝내기는 부르는 쪽에서).
- * t = 고른 대상 (돌진은 방향을 정하는 데만 쓴다)
+ * at = 겨냥한 칸 (돌진은 그쪽 방향, 내려찍기는 그 칸 둘레)
  */
-export function armStrike(a: Attack, t: Fighter) {
+export function armStrike(a: Attack, at: { x: number; y: number }) {
   if (!CB || !P.arm) return;
   const arm = P.arm;
   arm.hunger = Math.min(HUNGER_STOP, arm.hunger + HUNGER_PER_USE);
@@ -99,10 +101,12 @@ export function armStrike(a: Attack, t: Fighter) {
     return;
   }
 
-  if (a.arm === 'dash') dash(a, Math.sign(t.ref.x - P.x), Math.sign(t.ref.y - P.y));
+  if (a.arm === 'dash') dash(a, Math.sign(at.x - P.x), Math.sign(at.y - P.y));
   else {
     blog(`오른팔이 빛 없이 솟구쳤다가 내려찍는다.`);
-    for (const o of opponents(CB.pc).filter((o) => Math.max(Math.abs(o.ref.x - P.x), Math.abs(o.ref.y - P.y)) <= 2)) hit(CB.pc, a, o);
+    const struck = opponents(CB.pc).filter((o) => Math.max(Math.abs(o.ref.x - at.x), Math.abs(o.ref.y - at.y)) <= SLAM_R);
+    if (!struck.length) blog('아무도 없는 땅이 패인다.');
+    for (const o of struck) hit(CB.pc, a, o);
   }
   hungerNote();
 }

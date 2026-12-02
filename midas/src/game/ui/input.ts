@@ -11,7 +11,7 @@
 import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { CB } from '../combat/combat';
-import { cancelPending, chooseDew, combatClick } from '../combat/combatInput';
+import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { attackCommand, move, talk, throwDew } from '../player/actions';
@@ -336,6 +336,8 @@ export function setupInput() {
       // 전투(한 번 누르면 한 칸)와 제자리(스페이스)는 누를 때마다. 걷기는 누르고 있는 동안 일정한 박자로
       if (CB || (!dx && !dy)) move(dx, dy);
       else holdKey(k);
+    } else if (k === 'Enter' && CB?.pending) {
+      confirmAim(); // 고른 공격을 겨냥한 곳에 쓴다
     } else if (k === 'Escape') {
       cancelPending();
       G.sel = null;

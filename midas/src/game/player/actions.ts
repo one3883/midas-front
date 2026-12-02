@@ -65,6 +65,8 @@ export function move(dx: number, dy: number) {
   }
   // 걸음 박자: 앞 걸음이 끝나기 전에는 다음 걸음을 떼지 않는다 (어느 입력이든 같은 속도)
   const now = performance.now();
+  // 한 걸음은 길어야 0.4초 남짓이다. 그보다 훨씬 뒤로 잡혀 있으면 시계가 튄 것(아이폰은 홈에 다녀오면 performance.now가 어긋날 때가 있다)이므로 풀어 준다
+  if (nextStepAt - now > 2000) nextStepAt = 0;
   if (now < nextStepAt) return;
   P.facing = [dx, dy];
   const nx = P.x + dx;

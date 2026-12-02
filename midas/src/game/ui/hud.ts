@@ -10,7 +10,7 @@ import { dayOf, dayStr, hourOf, seasonOf, tempAt } from '../core/time';
 import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
-import { chooseAction, targetsFor } from '../combat/combatInput';
+import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
 import { tile } from '../map/map';
 import { WELL, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../player/farming';
@@ -33,7 +33,7 @@ import { objective } from './objective';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
-import { openMenu } from './panels';
+import { openLog, openMenu } from './panels';
 import { DARK, DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
 
@@ -276,6 +276,9 @@ function drawExploreBar() {
     x -= buttonWidth(label, o) + 2;
     button(id, x, y, label, fn, o);
   }
+  // 기다리기 위: 조이스틱 위에 잠깐 떴다 사라지는 글을 다시 읽는 [기록]
+  const lo = { icon: 'iconBook' } as const;
+  button('log', BASE_W - 2 - buttonWidth('기록', lo), y - BTN_H - 2, '기록', openLog, lo);
 }
 
 function drawCombatBar() {
@@ -288,14 +291,20 @@ function drawCombatBar() {
       id: `ca-${k}`,
       label: a.n,
       fn: () => chooseAction(String(k)),
-      o: { font: 7, disabled: !targetsFor(a).length, on: cb.pending?.n === a.n, icon: a.sleep ? 'iconWater' : a.range > 1 ? 'iconLightning' : 'iconSwords' },
+      o: { font: 7, disabled: !canUse(a), on: cb.pending?.n === a.n, icon: a.sleep ? 'iconWater' : a.range > 1 ? 'iconLightning' : 'iconSwords' },
     });
   });
   for (const s of playerSelfActions()) {
     if (s.id === 'wait') continue;
     items.push({ id: `cs-${s.id}`, label: s.n, fn: () => chooseAction(s.id), o: { font: 7, icon: s.id === 'harden' ? 'iconShield' : s.id === 'breath' ? 'iconStamina' : 'iconArrowLeft' } });
   }
-  items.push({ id: 'cs-wait', label: '턴 종료', fn: () => chooseAction('wait'), o: { icon: 'iconSkip' } });
+  items.push({ id: 'cs-log', label: '기록', fn: openLog, o: { font: 7, icon: 'iconBook' } });
+  // 공격을 골랐으면: 범위를 보고 칸을 눌러 대상·방향을 정한 뒤 [확인]. 아니면 [턴 종료]
+  const at = cb.pending ? currentAim() : null;
+  if (cb.pending) {
+    items.push({ id: 'cs-cancel', label: '취소', fn: cancelPending, o: { icon: 'iconCross' } });
+    items.push({ id: 'cs-ok', label: '확인', fn: confirmAim, o: { icon: 'iconCheck', on: true, disabled: !at || !aimValid(cb.pending, at) } });
+  } else items.push({ id: 'cs-wait', label: '턴 종료', fn: () => chooseAction('wait'), o: { icon: 'iconSkip' } });
   // 오른쪽 아래부터 채우고, 넘치면 윗줄로 (조이스틱 자리는 비운다)
   const left = joystickVisible() ? JOY_W : 2;
   let row = 0;
@@ -310,7 +319,15 @@ function drawCombatBar() {
     x -= w + 2;
     button(it.id, x, BASE_H - BTN_H - 2 - row * (BTN_H + 2), it.label, it.fn, it.o);
   }
-  const hint = `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 공격${P.arm ? ` · 오른팔 굶주림 ${P.arm.hunger}` : ''}`;
+  const aimHint: Record<string, string> = {
+    target: '적을 눌러 대상 바꾸기',
+    dir: '칸을 눌러 방향 바꾸기',
+    spot: '칸을 눌러 내려찍을 곳 바꾸기',
+    self: '둘레가 모두 맞는다',
+  };
+  const hint = cb.pending
+    ? `${cb.pending.n} · 빨간 칸이 맞는다 · ${aimHint[aimKind(cb.pending)]} · [확인]으로 쓴다`
+    : `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 겨냥${P.arm ? ` · 오른팔 굶주림 ${P.arm.hunger}` : ''}`;
   text(hint, left + 1, BASE_H - BTN_H - 2 - (row + 1) * (BTN_H + 2) + 6, 7, INK, SHADOW);
 }
 

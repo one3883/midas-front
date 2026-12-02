@@ -11,8 +11,8 @@ import { corners } from '../ui/assets';
 import { text } from '../ui/text';
 import { allUnits, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { attacksOf } from './attacks';
-import { CB, isPlayerTurn } from './combat';
-import { chargeDue, targetsFor } from './combatInput';
+import { CB, fighterAt, isPlayerTurn } from './combat';
+import { aimKind, aimValid, chargeDue, currentAim, rangeCells, strikeCells, targetsFor } from './combatInput';
 import { reachable } from './grid';
 
 
@@ -72,8 +72,29 @@ export function drawCombatOverlay() {
       if (vis(x, y)) ctx.fillRect(sx(x), sy(y), S, S);
     }
   }
-  if (myTurn) {
-    const list = CB.pending ? targetsFor(CB.pending) : attacksOf(CB.pc).filter((a) => !a.sleep).flatMap((a) => targetsFor(a));
+  const at = myTurn ? currentAim() : null;
+  if (myTurn && CB.pending && at) {
+    // 고른 공격: 쓸 수 있는 범위(옅은 주황) → 겨냥한 곳에 쓰면 맞는 칸(빨강) → 그 안의 적(빨간 모서리)
+    const a = CB.pending;
+    ctx.fillStyle = 'rgba(255,170,60,.20)';
+    for (const c of rangeCells(a)) if (vis(c.x, c.y)) ctx.fillRect(sx(c.x), sy(c.y), S, S);
+    const ok = aimValid(a, at);
+    ctx.fillStyle = ok ? 'rgba(255,60,40,.42)' : 'rgba(150,150,150,.35)';
+    const hitCells = strikeCells(a, at);
+    for (const c of hitCells) if (vis(c.x, c.y)) ctx.fillRect(sx(c.x), sy(c.y), S, S);
+    for (const c of hitCells) {
+      const f = fighterAt(c.x, c.y);
+      if (f && f.side === 'e' && vis(c.x, c.y)) corners('Red', sx(c.x), sy(c.y), S, S);
+    }
+    // 고를 수 있는 다른 대상은 흰 점으로 알려 준다 (누르면 겨냥이 옮겨 간다)
+    if (aimKind(a) === 'target')
+      for (const t of targetsFor(a)) {
+        if ((t.ref.x === at.x && t.ref.y === at.y) || !vis(t.ref.x, t.ref.y)) continue;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx(t.ref.x) + S / 2 - 1, sy(t.ref.y) - 2, 2, 2);
+      }
+  } else if (myTurn) {
+    const list = attacksOf(CB.pc).filter((a) => !a.sleep).flatMap((a) => targetsFor(a));
     for (const t of new Set(list)) if (vis(t.ref.x, t.ref.y)) corners('Red', sx(t.ref.x), sy(t.ref.y), S, S);
   }
   for (const f of CB.fighters) {

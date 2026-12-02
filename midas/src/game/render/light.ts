@@ -1,6 +1,6 @@
 // 빛과 어둠.
 // 밤에는 화면 전체를 어둡게 덮고, 불 켜진 집·플레이어 주변·변환 빛만 밝게 남긴다.
-// 칸마다 빛의 세기(la), 종류(lk: 1 불빛, 2 기둥의 초록빛, 3 재질 빛), 색(lc)을 기록한다.
+// 칸마다 빛의 세기(la), 종류(lk: 1 불빛, 2 기둥의 초록빛, 3 재질 빛, 4 빛깔 없이 어둠만 걷힘), 색(lc)을 기록한다.
 
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
@@ -61,12 +61,13 @@ export function computeLight() {
       for (const [ox, oy] of D4) addL(dx + ox, dy + oy, 0.45, 1);
     }
   }
-  // 밤에 밖에 있는 플레이어는 등불을 든다
+  // 밤에 밖에 있는 플레이어 둘레는 어둠만 조금 걷힌다 (종류 4: 빛깔 없음).
+  // 주황빛으로 칠하면 변환 빛과 헷갈리므로 색은 넣지 않는다
   if (night > 0.05 && !indoor(P.x, P.y)) {
     for (let dy = -3; dy <= 3; dy++)
       for (let dx = -3; dx <= 3; dx++) {
         const d = Math.hypot(dx, dy);
-        if (d <= 3.2) addL(P.x + dx, P.y + dy, 0.7 * (1 - d / 3.6), 1);
+        if (d <= 3.2) addL(P.x + dx, P.y + dy, 0.7 * (1 - d / 3.6), 4);
       }
   }
   // 기둥이 흙을 낼 때의 초록빛
@@ -86,7 +87,7 @@ export function computeLight() {
 export function overlay(i: number, sx: number, sy: number, S: number, outdoor: boolean, actorPass: boolean) {
   const night = 1 - light.DL;
   const a = la[i];
-  let dark = night * 0.66 * (1 - (lk[i] === 1 ? a : a * 0.6));
+  let dark = night * 0.66 * (1 - (lk[i] === 1 || lk[i] === 4 ? a : a * 0.6));
   if (actorPass) dark *= 0.3;
   if (dark > 0.01) {
     ctx.fillStyle = `rgba(8,12,34,${dark})`;
