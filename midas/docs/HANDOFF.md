@@ -20,7 +20,7 @@
 - `midas/src/engine/`과 `App.tsx`는 예전 관찰 모드 시제품(React)이다. 이번 작업과는 관계없다
 - 에셋 원본은 `c:\midas-front\Minifantasy-as\`에 있다. `assets.json`에 적은 파일만 `npm run dev` 때 `public/assets/minifantasy/`로 복사된다
 - 시간: `G.mins`가 흐른 분이고, 1턴은 2분이다. 플레이어가 움직일 때마다 `stepWorld()`가 돈다
-- **git**: `midas/` 전체가 아직 커밋된 적이 없다(untracked). 그래서 diff로 변경을 볼 수 없다. 아래 파일 목록을 기준으로 삼는다. 사용자가 요청하기 전에는 커밋하지 않는다
+- **git**: 브랜치 `feat/npc-traits-seasons-stamina`. `midas/` 전체가 이 브랜치의 첫 커밋(51582d4)에 한꺼번에 들어갔다. 그래서 이번 세션에서 바뀐 부분만 diff로 따로 볼 수 없다. 아래 파일 목록을 기준으로 삼는다. 사용자가 요청하기 전에는 커밋하지 않는다
 
 ## 확인 방법
 
