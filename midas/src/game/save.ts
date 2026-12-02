@@ -20,6 +20,7 @@ import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
 import { log } from './ui/log';
 import { makeBody } from './units/body';
+import { IRON_KNIGHT } from './units/dialogue';
 import { usedNames } from './units/people';
 import { rumors, type Rumor } from './village/rumor';
 
@@ -168,6 +169,11 @@ export function loadGame() {
   for (const k of Object.keys(pd)) if (k !== 'home' && k !== 'feeder') (P as any)[k] = pd[k];
   P.story = pd.story;
   if (P.story && P.story !== 'free' && P.story !== 'ch1') P.name = PROLOGUE_NAME;
+  // 프롤로그 담임은 늘 "철의 기사" (이름을 고정하기 전에 저장한 판도 고친다)
+  if (P.story && P.story !== 'free') {
+    const k = G.npcs.find((n) => n.job === '교사');
+    if (k) k.name = IRON_KNIGHT;
+  }
   P.facing = pd.facing ?? [0, 1];
   P.canWater = pd.canWater ?? 0;
   P.inv = pd.inv ?? startingInventory();
