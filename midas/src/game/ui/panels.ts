@@ -11,7 +11,7 @@ import { foodMenu, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
 import { relicMenu } from '../player/relics';
 import { toggleForm, transformChance, transformMenu } from '../player/transform';
-import { BASE_H, BASE_W, cam, toggleZoom } from '../render/screen';
+import { BASE_H, BASE_W, zoomEnlarged, toggleZoom } from '../render/screen';
 import { loadGame, saveGame } from '../save';
 import { PARTS, lostParts } from '../units/body';
 import { family } from '../units/people';
@@ -48,7 +48,7 @@ function drawMenu() {
     ...(showFoodMenu() ? ([['먹을 것', 'iconStamina', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
     ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
     [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
-    [cam.zoom === 1 ? '지도 크게' : '지도 작게', 'iconInfo', run(toggleZoom)],
+    [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconInfo', run(toggleZoom)],
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconPlay', run(toggleJoystick)],
     ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],
     ['기록', 'iconBook', () => ((panel.kind = 'log'), (panel.page = -1))],

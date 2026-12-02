@@ -6,8 +6,10 @@
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
 import type { Body, Foe, Npc, Player, RGB } from '../core/types';
+import type { attackPose } from '../combat/effects';
 import { B, bidA } from '../map/map';
 import { P } from '../player/player';
+import { storyAppearance } from '../prologue/appearance';
 import { MAT_COLOR } from '../units/people';
 import { ctx } from './screen';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
@@ -109,6 +111,7 @@ export function iconFor(n: Npc): string | undefined {
 
 /** 가만히 있을 때와 걸을 때의 시트. 프레임은 32×32, 4줄(방향) */
 export interface Anim {
+  attack?: HTMLCanvasElement;
   idle: HTMLCanvasElement;
   walk: HTMLCanvasElement;
   idleN: number; // 가만히 프레임 수
@@ -134,16 +137,24 @@ function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
  * 지도 칸 (X, Y, 크기 S) 위에 Anim을 그린다.
  * row: 방향 줄 (0 오른아래, 1 왼아래, 2 오른위, 3 왼위), moving: 걷는 중, seed: 사람마다 숨쉬기 박자를 어긋나게, still: 멈춘 그림
  */
-export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false) {
+export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>) {
   const z = S / 8;
-  const sheet = moving ? a.walk : a.idle;
+  const attacking = action && a.attack;
+  const sheet = attacking || (moving ? a.walk : a.idle);
   const n = moving ? a.walkN : a.idleN;
   const now = performance.now();
-  const f = still ? 0 : Math.floor((now + seed * 137) / (moving ? 110 : 150)) % n;
-  const r = Math.min(row, sheet.height / FR - 1);
+  const f = attacking ? Math.floor(action.progress * sheet.width / FR) : still ? 0 : Math.floor((now + seed * 137) / (moving ? 110 : 150)) % n;
+  const r = Math.min(action?.row ?? row, sheet.height / FR - 1);
   const dx = Math.round(X + S / 2 - (a.cx + 0.5) * z);
   const dy = Math.round(Y + S - (a.foot + 2) * z);
+  const drawWeapon = (side: 'Front' | 'Back') => {
+    if (!action?.weapon) return;
+    const im = SHEET[action.weapon + side];
+    if (im) ctx.drawImage(im, action.frame * FR, action.weaponRow * FR, FR, FR, dx, dy, FR * z, FR * z);
+  };
+  if (action?.weapon) drawWeapon('Back');
   ctx.drawImage(sheet, f * FR, r * FR, FR, FR, dx, dy, FR * z, FR * z);
+  if (action?.weapon) drawWeapon('Front');
 }
 
 // ───────── 사람 ─────────
@@ -212,18 +223,24 @@ interface SpriteSubject {
 }
 
 /** 한 사람의 조각 목록. tinted = 재질 색으로 물들일 조각 */
-function layersOf(o: SpriteSubject | Player, isPlayer: boolean): { list: string[]; tinted: Set<string>; tintCol?: RGB } {
+function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof storyAppearance>): { list: string[]; tinted: Set<string>; tintCol?: RGB } {
   const tinted = new Set<string>();
-  if (isPlayer) {
+  if (look === 'general') {
+    return { list: ['Human_brownskin', 'Trousers_black', 'Shoes_black', 'Doublet_yellow', 'Toga_red', 'ShoulderPads_yellow', 'Gloves_yellow', 'HumanHair_Mane_blonde', 'FacialHair_Moustache_blonde'], tinted };
+  }
+  if (look === 'ironKnight') {
+    return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_black', 'Doublet_black', 'ShoulderPads_grey', 'Gloves_grey', 'HumanHair_Short_black', 'FacialHair_ChinStrap_black'], tinted };
+  }
+  if (look === 'hero') {
     const tr = P.body.trans || {};
-    const list = ['Human_paleskin', 'Trousers_blackleather', 'Shoes_brownleather', 'Shirt_grey'];
+    const list = ['Human_paleskin', 'Trousers_blackleather', 'Shoes_brownleather', 'Shirt_white', 'Doublet_blue'];
     // 굳은 팔다리: 장갑·신발 자리를 재질 색으로 물들인다
     if (tr.왼팔 || tr.오른팔) {
       list.push('Gloves_grey');
       tinted.add('Gloves_grey');
     }
     if (tr.왼다리 || tr.오른다리) tinted.add('Shoes_brownleather');
-    list.push('HumanHair_Short_black');
+    list.push('HumanHair_PonyTail_black');
     return { list, tinted, tintCol: (MAT_COLOR[P.mat ?? ''] as RGB) || [200, 200, 200] };
   }
   const s = o as SpriteSubject;
@@ -272,14 +289,15 @@ async function composite(anim: 'Idle' | 'Walk', list: string[], tinted: Set<stri
  * 다 만들어지면 같은 Anim을 계속 돌려준다.
  */
 export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim | null {
+  const look = storyAppearance(P.story, isPlayer, 'job' in o ? o.job : undefined);
   let key: string;
   if (isPlayer) {
     const tr = o.body.trans || {};
-    key = 'P' + Object.keys(tr).filter((k) => tr[k as keyof typeof tr]).join('') + (P.mat ?? '');
-  } else key = String((o as SpriteSubject).id);
+    key = look + '|' + Object.keys(tr).filter((k) => tr[k as keyof typeof tr]).join('') + (P.mat ?? '');
+  } else key = look ?? String((o as SpriteSubject).id);
   if (personCache.has(key)) return personCache.get(key)!;
   personCache.set(key, null);
-  const { list, tinted, tintCol } = layersOf(o, isPlayer);
+  const { list, tinted, tintCol } = layersOf(o, look);
   Promise.all([composite('Idle', list, tinted, tintCol), composite('Walk', list, tinted, tintCol)]).then(([idle, walk]) =>
     personCache.set(key, makeAnim(idle, walk)),
   );
@@ -314,7 +332,9 @@ function creature(name: string, col?: RGB, k = 1): Anim {
     if (k < 1) c = darken(c, k);
     return c;
   };
-  return makeAnim(prep(SHEET[name + '_idle']), prep(SHEET[name + '_walk']));
+  const anim = makeAnim(prep(SHEET[name + '_idle']), prep(SHEET[name + '_walk']));
+  if (SHEET[name + '_attack']) anim.attack = prep(SHEET[name + '_attack']);
+  return anim;
 }
 
 /** 적 그림. 잠들면 어둡게 (그리는 쪽에서 움직임도 멈춘다) */

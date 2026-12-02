@@ -9,8 +9,10 @@ import { equipped } from '../player/relics';
 import { armAttacks } from './rightArm';
 import { CB, type Fighter } from './combat';
 import { cheb } from '../map/path';
+import type { AttackMotion } from './effects';
 
 export interface Attack {
+  motion?: AttackMotion;
   n: string; // 이름
   range: number; // 사거리 (1 = 붙어 있어야 함)
   dmg: [number, number]; // 피해 범위
@@ -51,7 +53,7 @@ function foeAttacks(r: Foe): Attack[] {
     case 'bandit':
       return [
         { n: '베기', range: 1, dmg: [3, 5], acc: 85, bleed: 1 },
-        { n: '돌팔매', range: 3, dmg: [2, 3], acc: 80 },
+        { n: '돌팔매', range: 3, dmg: [2, 3], acc: 80, motion: 'throw' },
       ];
     case 'wandbandit':
       return [
@@ -107,8 +109,8 @@ function playerAttacks(): Attack[] {
   // 프롤로그 1장: 노란 장군 (완성형 능력자 세트. 숙련자라 쓰는 순간 잠깐 반짝이고 끝난다)
   if (P.story === 'ch1') {
     return [
-      { n: '칼날 팔 휩쓸기', range: 1, dmg: [6, 9], acc: 90, area: 'adjacent', glow: true },
-      { n: '등가시 솟구치기', range: 2, dmg: [4, 6], acc: 85, area: 'near2', glow: true },
+      { n: '칼날 팔 휩쓸기', range: 1, dmg: [6, 9], acc: 90, area: 'adjacent', glow: true, motion: 'sweep' },
+      { n: '등가시 솟구치기', range: 2, dmg: [4, 6], acc: 85, area: 'near2', glow: true, motion: 'spikes' },
       { n: '칼날 팔 내리꽂기', range: 1, dmg: [9, 12], acc: 90, ignore: true, glow: true },
       { n: '밀치기', range: 1, dmg: [1, 2], acc: 90, push: true },
     ];
@@ -117,7 +119,7 @@ function playerAttacks(): Attack[] {
   if (P.story === 'ch2') {
     return [
       { n: '주먹질', range: 1, dmg: [1, 2], acc: 80 },
-      { n: '돌 던지기', range: 3, dmg: [1, 3], acc: 75 },
+      { n: '돌 던지기', range: 3, dmg: [1, 3], acc: 75, motion: 'throw' },
     ];
   }
   const arms = freeArms();
@@ -125,7 +127,7 @@ function playerAttacks(): Attack[] {
   const s: Attack[] = [];
   if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85, bleed: arms > 1 ? 1 : 0 });
   else s.push({ n: '물어뜯기', range: 1, dmg: [1, 2], acc: 75 });
-  if (arms) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80 });
+  if (arms) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
   if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
   // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)

@@ -6,7 +6,10 @@
 // - 메뉴에서 끄고 켤 수 있다 (이 브라우저에 기억)
 
 import { G } from '../core/state';
-import { CB } from '../combat/combat';
+import { CB, isPlayerTurn } from '../combat/combat';
+import { dialogOpen } from './choice';
+import { panelOpen } from './panels';
+import { endingOpen } from './endings';
 import { move } from '../player/actions';
 import { P } from '../player/player';
 import { BASE_H, ctx } from '../render/screen';
@@ -63,9 +66,10 @@ function dirOf(dx: number, dy: number): [number, number] {
 export function joyWalk() {
   const [dx, dy] = st.dir;
   if (st.id < 0) return;
+  if (dialogOpen() || panelOpen() || endingOpen()) return joyEnd();
   const gap = CB ? 250 : 0; // 탐험 중 걸음 박자는 move가 정한다 (player/actions.ts stepMs: 대각선은 √2배)
   const now = performance.now();
-  if ((dx || dy) && !G.paused && now - st.last >= gap) {
+  if ((dx || dy) && (CB ? isPlayerTurn() : !G.paused) && now - st.last >= gap) {
     st.last = now;
     move(dx, dy);
   }

@@ -14,6 +14,7 @@ import { log } from '../ui/log';
 import { step } from '../world';
 import { P, pMonster } from './player';
 import { spendStamina } from './stamina';
+import { farmAction } from '../render/farmAction';
 
 export const CAN_CAPACITY = 6;
 
@@ -33,6 +34,7 @@ function sowMenu(i: number) {
     if (!overnight && !c.sowingSeasons.includes(season)) return log(`${J(c.name, '은', '는')} ${c.sowingSeasons.join('과 ')}에 파종한다.`);
     stack.n--;
     plant(i, cropId, overnight);
+    farmAction(P, 'seed', { x: i % W, y: Math.floor(i / W) });
     log(overnight ? '씨앗창고의 하룻밤 씨앗을 뿌렸다.' : `고랑에 ${c.name} 씨를 뿌렸다.`);
     step();
   }
@@ -63,7 +65,8 @@ export function workFarm() {
   if (!item) return;
   const tool = item.id;
   const i = farmTarget();
-  if (!['hoe', 'wateringCan', 'seed', 'sickle'].includes(tool)) return;
+  if (tool !== 'hoe' && tool !== 'wateringCan' && tool !== 'seed' && tool !== 'sickle') return;
+  const target = { x: i % W, y: Math.floor(i / W) };
   const debris = fieldDebris[tile[i]];
   if (debris) {
     if (tool !== debris.tool) return log(debris.hint);
@@ -87,6 +90,7 @@ export function workFarm() {
       if (!c) return log('거둘 작물이 없다.');
       if (isDead(i)) {
         clearPlant(i);
+        farmAction(P, 'sickle', target);
         log(`말라 죽은 ${J(c.name, '을', '를')} 뽑아냈다. 고랑은 다시 심을 수 있다.`);
         step();
         return;
@@ -112,5 +116,6 @@ export function workFarm() {
       log(isWilted(i) ? '시든 포기 밑동에 우물물을 흠뻑 주었다. 하룻밤 지나면 되살아날 것이다.' : '고랑에 우물물을 주었다.');
     }
   }
+  farmAction(P, tile[i] === WELL ? 'refill' : tool, target);
   step();
 }

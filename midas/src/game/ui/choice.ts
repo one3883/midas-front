@@ -128,7 +128,7 @@ export function drawDialog() {
 
   nine('panel', PX, D.PY, D.PW, D.PH);
   // 초상화
-  const sp = e.speaker && typeof e.speaker !== 'string' ? portraitOf(e.speaker) : null;
+  const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : null;
   nine('panel', PX + 4, D.PY + 6, 40, 40);
   if (sp) ctx.drawImage(sp, PX + 8, D.PY + 10);
   else sprite('iconInfo', PX + 20, D.PY + 22);

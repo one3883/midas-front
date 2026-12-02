@@ -3,6 +3,8 @@
 // 피부·머리색은 지도 위 그림(dress)과 맞추고, 옷은 직업으로 정한다.
 
 import type { Npc, Player, RGB } from '../core/types';
+import { P } from '../player/player';
+import { storyAppearance } from '../prologue/appearance';
 import { lazyImage, portraitCfg as C } from './assets';
 
 const DIR = `${C.out}/`;
@@ -55,10 +57,13 @@ interface Face {
   bg: string;
 }
 
-function faceOf(who: Npc | Player): Face {
-  if (who.isPlayer) {
-    return { skin: 'pale', hair: 'black', style: 'short', brows: 'normal', eyes: 'round', nose: 'mini', mouth: 'neutral', clothes: 'blue_vest', bg: 'light_khaki' };
-  }
+const storyFaces: Record<NonNullable<ReturnType<typeof storyAppearance>>, Face> = {
+  hero: { skin: 'pale', hair: 'black', style: 'ponytail', brows: 'normal', eyes: 'round', nose: 'mini', mouth: 'neutral', clothes: 'blue_vest', bg: 'light_khaki' },
+  general: { skin: 'brown', hair: 'blonde', style: 'long', brows: 'thick', moustache: 'horseshoe', eyes: 'narrow', nose: 'big', mouth: 'frown', clothes: 'yellow_doublet', bg: 'red' },
+  ironKnight: { skin: 'pale', hair: 'black', style: 'short', brows: 'thick', beard: 'sideburns', eyes: 'suspicious', nose: 'pointy', mouth: 'frown', clothes: 'iron_breastplate', bg: 'marine' },
+};
+
+function faceOf(who: Npc): Face {
   const n = who;
   const id = n.id + 1;
   const old = n.age > 55;
@@ -101,11 +106,13 @@ function layers(f: Face): string[] {
 const cache = new Map<string, HTMLCanvasElement>();
 
 /** 32×32 초상화. 조각을 아직 불러오는 중이면 null (다음 화면에서 다시 시도) */
-export function portraitOf(who: Npc | Player): HTMLCanvasElement | null {
-  const key = who.isPlayer ? 'P' : `n${who.id}|${who.job}`;
+export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasElement | null {
+  const look = who === '철의 기사' ? 'ironKnight' : storyAppearance(P.story, !!who.isPlayer, 'job' in who ? who.job : undefined);
+  const npc = typeof who !== 'string' && !who.isPlayer ? who : undefined;
+  const key = look ?? `n${npc!.id}|${npc!.job}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const files = layers(faceOf(who));
+  const files = layers(look ? storyFaces[look] : faceOf(npc!));
   const imgs = files.map((f) => lazyImage(DIR + f));
   if (imgs.some((i) => !i)) return null;
   const c = document.createElement('canvas');

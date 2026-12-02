@@ -6,6 +6,7 @@ body {
   background: #000;
   overflow: hidden;
   overscroll-behavior: none;
+  touch-action: none;
 }
 body {
   height: 100dvh; /* 휴대폰 주소창을 뺀 실제 높이 */
@@ -17,6 +18,8 @@ body {
   box-sizing: border-box;
 }
 canvas#screen {
+  max-width: 100%;
+  max-height: 100%;
   display: block;
   image-rendering: pixelated; /* 픽셀이 뭉개지지 않게 */
   image-rendering: crisp-edges;

@@ -33,6 +33,7 @@ import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { combatClock } from '../world';
 import { aiTurn } from './ai';
+import { clearCombatEffects, impact, startSwing } from './effects';
 import { type Attack, defaultMelee } from './attacks';
 import { unitAt, walkable } from './grid';
 import { equipRelic } from '../player/relics';
@@ -434,7 +435,13 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
     atk.area === 'adjacent' ? opponents(c).filter((o) => cheb(o.ref, c.ref) <= 1)
     : atk.area === 'near2' ? opponents(c).filter((o) => cheb(o.ref, c.ref) <= 2)
     : [t];
-  for (const tg of targets) if (!tg.dead) hit(c, atk, tg);
+  const battle = CB;
+  const contactDelay = startSwing(atk.motion ?? 'strike', c.ref, t.ref, atk.n);
+  for (const tg of targets) {
+    setTimeout(() => {
+      if (CB === battle && !tg.dead && !tg.fled) hit(c, atk, tg);
+    }, contactDelay(tg.ref));
+  }
   if (atk.uses === 'dew') G.pdew--;
   if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
   if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
@@ -447,6 +454,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   const accBonus =
     (c.isP && P.affl === '흔들림' ? -10 : 0) + (c.isP && P.affl === '결의' ? 10 : 0) + (c.isP && P.tags?.includes('전투감각') ? 5 : 0); // 3장 방과 후 태그
   if (!sleeping && !chance((atk.acc - t.dodge + accBonus) / 100)) {
+    impact(c.ref, t.ref, 'miss');
     blog(`${c.name}의 ${atk.n}, 빗나간다.`);
     return;
   }
@@ -477,6 +485,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     t.status.guard--;
   }
   if (d <= 0) {
+    impact(c.ref, t.ref, 'block');
     blog(`${c.name}의 ${atk.n}, ${t.name}의 갑옷에 튕긴다.`);
     return;
   }
@@ -485,7 +494,8 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     if (t.isP) addStress(12);
     if (c.isP) addStress(-8);
   }
-  applyDmg(t, d, c);
+  const blocked = applyDmg(t, d, c);
+  impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead) return;
   if (atk.bleed) t.status.bleed.push({ d: atk.bleed, n: 3 });
   if (atk.stun && chance(atk.stun)) {
@@ -545,7 +555,7 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
   const r = hurt(body, d);
   if (r.blocked) {
     blog(`굳은 ${J(r.part, '이', '가')} 막아낸다.`);
-    return;
+    return true;
   }
   if (r.lost) {
     blog(`${t.name}의 ${J(r.part, '이', '가')} 떨어져 나간다. 다시는 돌아오지 않는다.`);
@@ -625,7 +635,17 @@ export function devoteBlast(f: Fighter) {
 export function cutGlowing(c: Fighter, atk: Attack, t: Fighter) {
   if (!CB || !t.charge) return;
   faceTo(c, t);
+  const battle = CB;
+  const delay = startSwing('strike', c.ref, t.ref, atk.n)(t.ref);
+  setTimeout(() => {
+    if (CB === battle && !t.dead && t.charge) resolveCut(c, atk, t);
+  }, delay);
+}
+
+function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
+  if (!t.charge) return;
   if (!chance((atk.acc - t.dodge) / 100)) {
+    impact(c.ref, t.ref, 'miss');
     blog(`${c.name}의 칼끝이 빛나는 부위를 스치고 지나간다. 빗나갔다.`);
     return;
   }
@@ -638,7 +658,8 @@ export function cutGlowing(c: Fighter, atk: Attack, t: Fighter) {
     if (r.attacks) r.attacks = r.attacks.filter((a) => a.n !== charged.n);
     if (charged.finisher) r.finisher = undefined;
   }
-  applyDmg(t, rint(atk.dmg[0], atk.dmg[1]), c);
+  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]), c);
+  impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead || !t.isFoe) return;
   if (chance(0.2)) twistFoe(t);
 }
@@ -750,6 +771,7 @@ export function endCombat(res: CombatResult) {
   if (!CB) return;
   const B0 = CB;
   B0.ended = true;
+  clearCombatEffects();
   for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
   CB = null;
 

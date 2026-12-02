@@ -53,7 +53,7 @@ for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_')) copy(i
 // 적 그림: creatures/<이름>_<idle|walk|die>.png
 for (const [k, c] of Object.entries(cfg.creatures)) {
   if (k.startsWith('_')) continue;
-  for (const a of ['idle', 'walk', 'die']) if (c[a]) copy(c[a], `creatures/${k}_${a}.png`);
+  for (const a of ['idle', 'walk', 'attack', 'die']) if (c[a]) copy(c[a], `creatures/${k}_${a}.png`);
 }
 
 // 사람 조각: Idle·Walk 폴더의 사람(Human) 몸과 모든 옷·머리 조각. 엘프·오크 몸은 뺀다

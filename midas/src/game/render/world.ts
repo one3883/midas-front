@@ -43,7 +43,7 @@ export async function loadWorldAssets() {
   }
   for (const [k, v] of Object.entries(cfg.creatures)) {
     if (typeof v !== 'object') continue;
-    for (const a of ['idle', 'walk', 'die'] as const) {
+    for (const a of ['idle', 'walk', 'attack', 'die'] as const) {
       if (!(a in v)) continue;
       jobs.push(loadImg(`creatures/${k}_${a}.png`).then((im) => void (im && (SHEET[`${k}_${a}`] = im))));
     }

@@ -23,7 +23,7 @@ export const TILE = 8;
 
 /** 지도 카메라 */
 export const cam = {
-  zoom: 1, // 지도 확대 (1 = 원래 크기, 2 = 두 배). 휴대폰은 2로 시작한다
+  zoom: 1, // 화면을 채우는 기본 배율 또는 메뉴에서 고른 확대 배율
   cell: TILE, // 지도 한 칸이 화면에서 차지하는 크기 = TILE × zoom
   cols: Math.ceil(BASE_W / TILE), // 보이는 칸 수
   rows: Math.ceil(BASE_H / TILE),
@@ -45,20 +45,19 @@ const MAP_H = 60;
 const minZoom = () => (FILL ? Math.max(1, Math.ceil(Math.max(BASE_W / (MAP_W * TILE), BASE_H / (MAP_H * TILE)))) : 1);
 
 /** 지도 확대를 바꾼다 (보통 1 또는 2. 휴대폰은 minZoom 아래로 내려가지 않는다) */
-export function setZoom(z: number) {
-  cam.zoom = Math.max(z, minZoom());
+let enlarged = false;
+export const zoomEnlarged = () => enlarged;
+function fitCamera() {
+  cam.zoom = minZoom() + Number(enlarged);
   cam.cell = TILE * cam.zoom;
   cam.cols = Math.ceil(BASE_W / cam.cell);
   cam.rows = Math.ceil(BASE_H / cam.cell);
 }
 /** 지도 확대 한 단계 ↔ 두 배 (메뉴, V 키). 보통 1 ↔ 2 */
 export const toggleZoom = () => {
-  const lo = minZoom();
-  setZoom(cam.zoom === lo ? lo + 1 : lo);
+  enlarged = !enlarged;
+  fitCamera();
 };
-// 손가락으로 누르는 기기(휴대폰·태블릿)는 칸이 작으면 누르기 어려우니 두 배로 시작한다
-// (마우스가 하나라도 있으면 컴퓨터로 본다)
-setZoom(matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 2 : 1);
 
 /** 지도 칸 (x, y)가 지금 화면에 보이는지. 보일 때만 자세한 전투 기록을 남긴다 */
 export const seen = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x <= cam.camX + cam.cols && y <= cam.camY + cam.rows; // 칸 사이에 걸치면 한 칸 더 보인다
@@ -66,18 +65,26 @@ export const seen = (x: number, y: number) => x >= cam.camX && y >= cam.camY && 
 /** 창 크기에 맞는 가장 큰 정수 배율로 캔버스를 키운다 (휴대폰은 남는 곳까지 캔버스를 넓혀 꽉 채운다) */
 export function resize() {
   const dpr = devicePixelRatio || 1;
+  // 홈 화면에서 복귀하거나 회전할 때 레이아웃 높이와 보이는 높이가 잠시 다를 수 있다.
+  const view = window.visualViewport;
+  if (FILL && view && view.scale === 1 && view.width > 0 && view.height > 0) {
+    document.body.style.width = `${view.width}px`;
+    document.body.style.height = `${view.height}px`;
+  }
   // 노치·둥근 모서리(safe-area 여백)를 뺀 실제로 쓸 수 있는 넓이
   const bs = getComputedStyle(document.body);
   const aw = (document.body.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight)) * dpr;
   const ah = (document.body.clientHeight - parseFloat(bs.paddingTop) - parseFloat(bs.paddingBottom)) * dpr;
+  if (aw <= 0 || ah <= 0) return;
   const s = Math.max(1, Math.floor(Math.min(aw / 320, ah / 180)));
   BASE_W = FILL ? Math.max(320, Math.floor(aw / s)) : 320;
   BASE_H = FILL ? Math.max(180, Math.floor(ah / s)) : 180;
   if (cv.width !== BASE_W || cv.height !== BASE_H) {
     cv.width = BASE_W;
     cv.height = BASE_H;
+    ctx.imageSmoothingEnabled = false;
   }
-  setZoom(cam.zoom); // 보이는 칸 수를 새 크기로
+  fitCamera();
   cam.scale = s;
   cv.style.width = `${(BASE_W * s) / dpr}px`;
   cv.style.height = `${(BASE_H * s) / dpr}px`;
@@ -88,7 +95,8 @@ export function resize() {
  * (안드로이드 크롬 등. 아이폰 사파리는 전체화면을 허락하지 않으니 "홈 화면에 추가"로 열어야 주소창이 사라진다)
  */
 export function enterFullscreen() {
-  if (!FILL || document.fullscreenElement) return;
+  if (!FILL || document.fullscreenElement || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone) return;
   const el = document.documentElement;
   el.requestFullscreen?.({ navigationUI: 'hide' })
     .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))

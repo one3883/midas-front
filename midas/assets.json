@@ -559,6 +559,17 @@
     ]
   },
   "world": {
+    "swordBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Sword/Slash_sword_b.png", "out": "actions/swordBack.png" },
+    "swordFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Sword/Slash_sword_f.png", "out": "actions/swordFront.png" },
+    "daggerBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Dagger/Slash_dagger_b.png", "out": "actions/daggerBack.png" },
+    "daggerFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Dagger/Slash_dagger_f.png", "out": "actions/daggerFront.png" },
+    "spearBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Thrust_Attacks/Spear/Thrust_spear_b.png", "out": "actions/spearBack.png" },
+    "spearFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Thrust_Attacks/Spear/Thrust_spear_f.png", "out": "actions/spearFront.png" },
+    "longswordBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Two_Handed_Attacks/Longsword/TwoHanded_longsword_b.png", "out": "actions/longswordBack.png" },
+    "longswordFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Two_Handed_Attacks/Longsword/TwoHanded_longsword_f.png", "out": "actions/longswordFront.png" },
+    "shieldBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/_Guard/Iron Shield/Guard_iron_shield_b.png", "out": "actions/shieldBack.png" },
+    "shieldFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/_Guard/Iron Shield/Guard_iron_shield_f.png", "out": "actions/shieldFront.png" },
+    "farmActions": { "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Actions/Minifantasy_FarmActionInProgress(16x16).png", "out": "actions/farmActions.png" },
     "_note": "지도 그림. 8x8 격자. 좌표는 src/game/render/world.ts에 있다",
     "desert": {
       "src": "Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Tileset/Minifantasy_DesolateDesertTiles.png",
@@ -593,32 +604,38 @@
     "_note": "적 그림. 32x32 칸, 4줄 = 오른아래, 왼아래, 오른위, 왼위. die는 1줄",
     "hyena": {
       "idle": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaIdle.png",
+      "attack": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaAttack.png",
       "walk": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaWalk.png",
       "die": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Aggressive/Hyena/HyenaDie.png",
       "use": "들개"
     },
     "wolf": {
       "idle": "Minifantasy_Creatures_v3.3_Commercial_Version/Minifantasy_Creatures_Assets/Beasts/Wolf/WolfIdle.png",
+      "attack": "Minifantasy_Creatures_v3.3_Commercial_Version/Minifantasy_Creatures_Assets/Beasts/Wolf/WolfAttack.png",
       "walk": "Minifantasy_Creatures_v3.3_Commercial_Version/Minifantasy_Creatures_Assets/Beasts/Wolf/WolfWalk.png",
       "use": "짐승"
     },
     "lobster": {
       "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Idle_Regular_.png",
+      "attack": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Attack_Regular_.png",
       "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Walk_Regular_.png",
       "use": "여섯다리 짐승"
     },
     "giant": {
       "idle": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantIdle.png",
+      "attack": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantAttack.png",
       "walk": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantWalk.png",
       "use": "뒤틀린 자: 부푼 거인"
     },
     "observer": {
       "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Idle_Regular_.png",
+      "attack": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Attack_Regular_.png",
       "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Walk_Regular_.png",
       "use": "뒤틀린 자: 촉수"
     },
     "spider": {
       "idle": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderIdle.png",
+      "attack": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderAttack.png",
       "walk": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderWalk.png",
       "use": "뒤틀린 자: 기는 것"
     }

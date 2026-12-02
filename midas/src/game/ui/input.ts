@@ -180,12 +180,18 @@ function tapMap(bx: number, by: number) {
 
 // ───────── 연결 ─────────
 export function setupInput() {
-  addEventListener('resize', resize);
-  // 휴대폰: 주소창이 숨거나 나타날 때, 전체화면이 바뀔 때도 다시 맞춘다
-  visualViewport?.addEventListener('resize', resize);
-  document.addEventListener('fullscreenchange', resize);
+  let resizeFrame = 0;
+  const fitScreen = () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(resize);
+  };
+  addEventListener('resize', fitScreen);
+  addEventListener('pageshow', fitScreen);
+  window.visualViewport?.addEventListener('resize', fitScreen);
+  new ResizeObserver(fitScreen).observe(document.body);
+  document.addEventListener('fullscreenchange', fitScreen);
   // 손가락·마우스: 누른 곳을 기억했다가, 같은 버튼에서 떼면 실행
-  let downAt: { x: number; y: number } | null = null;
+  let downAt: { x: number; y: number; id: number } | null = null;
   cv.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     enterFullscreen(); // 휴대폰: 처음 누를 때 전체화면 (브라우저는 누르는 순간에만 허락한다)
@@ -202,7 +208,8 @@ export function setupInput() {
       render();
       return;
     }
-    downAt = b;
+    if (downAt) return;
+    downAt = { ...b, id: e.pointerId };
     press.id = hitAt(downAt.x, downAt.y)?.id ?? '';
   });
   cv.addEventListener('pointermove', (e) => {
@@ -220,10 +227,10 @@ export function setupInput() {
       render();
       return;
     }
+    if (downAt?.id !== e.pointerId) return;
     const p = toBase(e.clientX, e.clientY);
     const downId = press.id;
     press.id = '';
-    if (!downAt) return;
     const moved = Math.hypot(p.x - downAt.x, p.y - downAt.y) > 6;
     downAt = null;
     const hit = hitAt(p.x, p.y);
@@ -232,15 +239,35 @@ export function setupInput() {
     } else if (!moved && !blocked()) tapMap(p.x, p.y);
     render(); // 바로 다시 그려 누를 수 있는 곳을 최신으로 (다음 누르기가 옛 버튼에 걸리지 않게)
   });
-  cv.addEventListener('pointercancel', (e) => {
+  const cancelPointer = (e: PointerEvent) => {
     if (joyActive(e.pointerId)) joyEnd();
+    if (downAt?.id !== e.pointerId) return;
     press.id = '';
     downAt = null;
+  };
+  cv.addEventListener('pointercancel', cancelPointer);
+  cv.addEventListener('lostpointercapture', cancelPointer);
+  cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  cv.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  const resetInput = () => {
+    releaseKey();
+    joyEnd();
+    stopWalk();
+    downAt = null;
+    press.id = '';
+  };
+  addEventListener('blur', resetInput);
+  addEventListener('pagehide', resetInput);
+  addEventListener('orientationchange', () => { resetInput(); fitScreen(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) resetInput();
+    else fitScreen();
   });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
   addEventListener('keyup', (e) => releaseKey(e.key.length === 1 ? e.key.toLowerCase() : e.key));
-  addEventListener('blur', () => releaseKey());
 
   addEventListener('keydown', (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;

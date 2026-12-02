@@ -13,7 +13,7 @@ import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
 import { crop, decals, farmSoil, graves, type Decal } from './map/traces';
 import { startingInventory } from './player/inventory';
-import { P } from './player/player';
+import { P, PROLOGUE_NAME } from './player/player';
 import { RELIC_FIRST, ownedRelics } from './player/relics';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
@@ -166,6 +166,8 @@ export function loadGame() {
   rumors.push(...(st.rumors as Rumor[]));
   const pd = st.P;
   for (const k of Object.keys(pd)) if (k !== 'home' && k !== 'feeder') (P as any)[k] = pd[k];
+  P.story = pd.story;
+  if (P.story && P.story !== 'free' && P.story !== 'ch1') P.name = PROLOGUE_NAME;
   P.facing = pd.facing ?? [0, 1];
   P.canWater = pd.canWater ?? 0;
   P.inv = pd.inv ?? startingInventory();

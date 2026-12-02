@@ -20,7 +20,7 @@ import { CB, type CombatResult, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
 import { doorsOut, epass, houses } from '../map/map';
 import { cheb } from '../map/path';
-import { P } from '../player/player';
+import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
@@ -57,6 +57,7 @@ export const GOLD_RES: JudgeResult = { mat: '금', c: [255, 210, 80], kind: 'gol
 
 /** 새 게임에서 프롤로그를 고르면 한 번: 담임을 철의 기사로, {친구}와의 인연을 깊게 */
 export function setupPrologue() {
+  P.name = PROLOGUE_NAME;
   P.story = 'ch4';
   const k = knightOf();
   if (k) {

@@ -8,11 +8,13 @@ import { daylight, hourOf, isWet } from '../core/time';
 import type { Npc } from '../core/types';
 import { H, I, W, tile } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
-import { DOOR, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
+import { DOOR, FIELD, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { farmTarget } from '../player/farming';
 import { P, pMonster } from '../player/player';
 import { CB } from '../combat/combat';
+import { attackPose, combatPose, drawCombatEffects } from '../combat/effects';
+import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { drawDialog } from '../ui/choice';
 import { drawEnding } from '../ui/endings';
@@ -98,7 +100,10 @@ function track(u: { x: number; y: number }): Motion {
 
 /** 이 유닛을 지금 그릴 자리 (칸 단위, 소수). 체력바처럼 유닛을 따라다니는 것도 이 자리를 쓴다 */
 export function drawnPos(u: { x: number; y: number }) {
-  return drawnOf(track(u), performance.now());
+  const m = track(u);
+  const now = performance.now();
+  const pos = drawnOf(m, now);
+  return CB ? combatPose(u, pos, now) : pos;
 }
 
 function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }): { row: number; moving: boolean } {
@@ -195,12 +200,14 @@ export function render() {
     const [X, Y] = cellXY(it.x, it.y);
     ctx.drawImage(knotImg(it.mat), X, Y, S, S);
   }
-  type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[] }; a: Anim | null; still?: boolean };
+  type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null }; a: Anim | null; still?: boolean };
   const units: Drawn[] = [];
   for (const n of G.npcs) units.push({ u: n, a: personSprite(n) });
   for (const f of G.foes) units.push({ u: f, a: foeSprite(f), still: !!f.sleep });
   if (!G.dead && !P.gone) units.push({ u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true) });
   units.sort((a, b) => a.u.y - b.u.y);
+  const now = performance.now();
+  const work = !CB ? farmPose(P, now) : undefined;
   for (const { u, a, still } of units) {
     if (!vis(u.x, u.y)) continue;
     const pose = poseOf(u as never);
@@ -209,7 +216,14 @@ export function render() {
     const d = drawnPos(u);
     const X = Math.round((d.x - camX) * S);
     const Y = Math.round((d.y - camY) * S);
-    drawUnit(a, X, Y, S, pose.row, pose.moving && !still, seedOf(u), still);
+    const farm = u === P ? work : undefined;
+    const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
+    drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, CB ? attackPose(u, now) : undefined);
+    if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
+    if (!CB && !pose.moving && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
+      const phase = ((now + seedOf(u) * 217) % 1800) / 600;
+      if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
+    }
     overlay(I(u.x, u.y), X, Y, S, false, true);
   }
   // 머리 위 아이콘 (오른쪽 위 구석)
@@ -228,10 +242,12 @@ export function render() {
     ctx.drawImage(ICONS[k], ix, iy, w, w);
   };
   for (const n of G.npcs) icon(n);
+  if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
 
   // ── 바라보는 방향·시야, 전투 표시 ──
   drawAwareness();
   drawCombatOverlay();
+  if (CB) drawCombatEffects(ctx, camX, camY, S, performance.now());
 
   // ── 선택 테두리 ──
   const target = farmTarget();
