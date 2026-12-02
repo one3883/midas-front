@@ -3,21 +3,25 @@
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { dayOf, seasonOf } from '../core/time';
 import type { ChoiceOption, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
 import { H, I, W, bidA, epass, indoor, pass, school, tile } from '../map/map';
+import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, cheb } from '../map/path';
 import { RIVER } from '../map/tiles';
-import { render } from '../render/render';
+import { chaseTalk } from '../prologue/ch4';
+import { hidingTalk } from '../prologue/ch6';
+import { ch3Blocks, ch3Talk } from '../prologue/ch3';
+import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { legSlow } from '../units/body';
 import { LINES, talkLine } from '../units/dialogue';
 import { SELLABLE, family, who } from '../units/people';
-import { type Unit, attitudeOf, isFoeUnit } from '../units/awareness';
+import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
 import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
 import { fugitiveMeet } from '../village/visitors';
@@ -25,9 +29,11 @@ import { twoYears } from '../village/judgment';
 import { mysteryTalk } from '../village/mystery';
 import { rumor } from '../village/rumor';
 import { step, stepWorld } from '../world';
+import { addItem, countItem, ITEM_NAMES } from './inventory';
 import { P, pMonster } from './player';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
+import { equipRelic } from './relics';
 
 /** n턴 동안 세계를 돌리고 화면을 그린다 */
 export function act(n: number) {
@@ -57,9 +63,14 @@ export function move(dx: number, dy: number) {
     step();
     return;
   }
+  // 걸음 박자: 앞 걸음이 끝나기 전에는 다음 걸음을 떼지 않는다 (어느 입력이든 같은 속도)
+  const now = performance.now();
+  if (now < nextStepAt) return;
+  P.facing = [dx, dy];
   const nx = P.x + dx;
   const ny = P.y + dy;
   if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
+  if (ch3Blocks(nx, ny)) return; // 3장 수업 중엔 교실 밖으로 못 나간다
   // 적에게 걸어가면 먼저 때린다 (선제공격)
   const f = G.foes.find((f) => f.x === nx && f.y === ny);
   if (f && !f.follow) {
@@ -90,10 +101,76 @@ export function move(dx: number, dy: number) {
       log(`${it.mat} 빛깔의 핵을 주웠다. 장터 상인에게 넘기면 돈이 된다.`);
     }
   }
-  // 다리를 잃었으면 한 걸음에 시간이 더 걸린다
+  // 걷는 데는 시간이 들지 않는다. 시간은 가만히 있어도 실제 시간으로 흐른다 (clock.ts)
+  // 계속 걷는 중이면 앞 걸음이 끝난 시각부터 센다 (입력을 확인하는 간격만큼 멈칫하지 않게)
+  const from = now - nextStepAt < 50 ? nextStepAt : now;
+  nextStepAt = from + stepMs(dx, dy);
+  moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
+  render();
+  checkDiscovery(); // 적 눈앞으로 걸어 들어가면 바로 싸움
+  // 우연한 만남은 걸음마다가 아니라 시간마다 굴린다 (clock.ts)
+}
+
+/** 다음 걸음을 뗄 수 있는 때 (performance.now 기준) */
+let nextStepAt = 0;
+
+/** 곧은 방향 한 칸에 드는 시간 (밀리초) */
+export const STEP_MS = 140;
+
+/**
+ * 한 걸음에 드는 시간.
+ *   대각선 한 칸은 실제 거리가 √2배라 시간도 √2배 (안 그러면 대각선으로 걸을 때 빨라진다)
+ *   다리를 하나 잃었거나 기력이 바닥나면 1.5배, 둘 다면 2배
+ */
+function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
-  act(sl === 0 ? 1 : sl === 1 ? 2 : 4);
-  maybeEncounter(false);
+  const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
+  return STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
+}
+
+/** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
+export const canStep = () => performance.now() >= nextStepAt;
+
+/**
+ * 농산물 거래. 거둔 작물은 한 줄로 모두 팔고, 씨앗은 제철 것만 한 개씩 산다.
+ * 씨앗을 사면 거래 창이 다시 열려 여러 개를 이어서 살 수 있다.
+ */
+function farmShop(n: Npc, isCaravan: boolean) {
+  const opts: ChoiceOption[] = [];
+  const season = seasonOf(dayOf());
+  const owned = CROP_IDS.map((id) => ({ c: CROPS[id], stack: P.inv.find((item) => item.id === id) }))
+    .filter((o) => o.stack && o.stack.n > 0);
+  if (owned.length) {
+    const payment = owned.reduce((s, o) => s + o.stack!.n * o.c.salePrice, 0);
+    const what = owned.map((o) => `${o.c.name} ${o.stack!.n}${o.c.unit}`).join(', ');
+    opts.push({
+      label: `거둔 것 전부 팔기: ${what} (${payment}냥)`,
+      fn: () => {
+        G.money += payment;
+        log(`${J(what, '을', '를')} 넘기고 ${payment}냥을 받았다.`);
+        for (const o of owned) o.stack!.n = 0;
+      },
+    });
+  }
+  function offerSeed(id: string, price: number) {
+    opts.push({
+      label: `${ITEM_NAMES[id]} 1개 사기 (${price}냥, 가진 것 ${countItem(P.inv, id)})`,
+      disabled: G.money < price,
+      fn: () => {
+        G.money -= price;
+        addItem(P.inv, id);
+        log(`${ITEM_NAMES[id]} 한 개를 ${price}냥에 샀다.`);
+        farmShop(n, isCaravan);
+      },
+    });
+  }
+  const fresh = CROP_IDS.filter((id) => inSeason(CROPS[id], season));
+  for (const id of fresh) offerSeed(CROPS[id].seedItem, CROPS[id].seedPrice);
+  if (isCaravan && wheat.overnightSeedPrice) offerSeed('overnightSeed', wheat.overnightSeedPrice);
+  opts.push({ label: '그만둔다' });
+  const prices = fresh.map((id) => `${CROPS[id].name} 한 ${CROPS[id].unit} ${CROPS[id].salePrice}냥`).join(', ');
+  choose(`${season} 씨앗만 판다. 사들이는 값은 ${prices}. 가진 돈 ${G.money}냥.` +
+    (isCaravan ? ' 씨앗창고의 하룻밤 씨앗은 어느 철에 심어도 다음 날 등잔밀로 여문다.' : ''), opts, n);
 }
 
 /** 상인과 거래. isCaravan = 무역주 상단 (핵을 더 쳐주고 유물을 판다) */
@@ -130,22 +207,25 @@ function shop(n: Npc, isCaravan: boolean) {
       log('보리빵 한 덩이와 마른 콩을 사서 먹었다.');
     },
   });
-  opts.push({
-    label: '사흘 이슬 (일반, 60냥)',
-    disabled: G.money < 60,
-    fn: () => {
-      G.money -= 60;
-      G.pdew++;
-      log('사흘 이슬 한 병을 샀다. 한 방울이면 뒤틀린 자도 잠든다.');
-    },
-  });
   if (isCaravan) {
+    // 사흘 이슬은 희귀 유물: 마을 장터에는 없고 무역주 상단만 가끔 들고 온다
+    opts.push({
+      label: '사흘 이슬 (희귀, 500냥)',
+      disabled: G.money < 500,
+      fn: () => {
+        G.money -= 500;
+        G.pdew++;
+        equipRelic('dew');
+        log('사흘 이슬 한 병을 샀다. 한 방울이면 뒤틀린 자도 잠든다.');
+      },
+    });
     opts.push({
       label: '바람통 팔찌 (일반, 150냥)',
       disabled: G.money < 150 || !!P.bracelet,
       fn: () => {
         G.money -= 150;
         P.bracelet = 1;
+        equipRelic('bracelet');
         log('바람통 팔찌를 찼다. 주먹을 내지르면 공기가 대포처럼 터진다. 갑옷도 소용없다.');
       },
     });
@@ -155,10 +235,12 @@ function shop(n: Npc, isCaravan: boolean) {
       fn: () => {
         G.money -= 800;
         P.doll = 1;
+        equipRelic('doll');
         log('대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.');
       },
     });
   }
+  opts.push({ label: '곡식과 씨앗 거래', fn: () => farmShop(n, isCaravan) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}냥)`, opts, n);
 }
@@ -223,8 +305,11 @@ export function talk() {
     fugitiveMeet(n);
     return;
   }
+  if (ch3Talk(n)) return; // 프롤로그 3장 교실 (철의 기사, 친구, 반 아이들)
   // 기둥 살해 사건의 단서를 쥔 사람이면 그 이야기부터
   if (mysteryTalk(n)) return;
+  if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
+  if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
   if (n.job === '경비대장' && P.mat && P.stage < 2 && !P.fugitive) {
     n.met = true;
     const ok = ['war', 'sell', 'rare'].includes(P.matKind ?? '');
@@ -338,7 +423,7 @@ export function talk() {
 export function throwDew() {
   if (G.dead || G.paused || G.monthRun || P.gone) return;
   if (G.pdew <= 0) {
-    log('사흘 이슬이 없다. 장터 상인에게 60냥이면 산다.');
+    log('사흘 이슬이 없다. 희귀 유물이라 무역주 상단이 올 때나 살 수 있다.');
     return;
   }
   const f = G.foes.filter((f) => !f.follow && !f.nameless && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];

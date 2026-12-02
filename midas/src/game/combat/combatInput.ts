@@ -9,22 +9,33 @@ import { I } from '../map/map';
 import { P } from '../player/player';
 import { render } from '../render/render';
 import { walkPath } from './ai';
-import { type Attack, attacksOf, defaultMelee, playerSelfActions } from './attacks';
-import { CB, blog, breath, doAttack, endTurn, fighterAt, harden, isPlayerTurn, opponents, tryFlee, type Fighter } from './combat';
+import { type Attack, attacksOf, defaultMelee, glowingNear, playerSelfActions } from './attacks';
+import { CB, beginCharge, blog, breath, checkEnd, cutGlowing, doAttack, endTurn, fighterAt, harden, isPlayerTurn, needsCharge, opponents, tryFlee, type Fighter } from './combat';
 import { inRange, pathTo, reachable, unitAt, walkable } from './grid';
+import { armStrike, dashTargets } from './rightArm';
 
 /** 이 공격으로 지금 자리에서 노릴 수 있는 상대 */
 export function targetsFor(a: Attack): Fighter[] {
   if (!CB) return [];
+  if (a.arm === 'dash') return dashTargets(); // 분사 돌진은 8방향 곧은 줄 위의 적
+  if (a.cut) return glowingNear(); // 빛나는 부위 베기는 붙어서 빛나는 적만
   return opponents(CB.pc).filter((o) => inRange(P, o.ref, a.range));
 }
 
 /** 플레이어가 공격을 쓴다 (범위 공격은 대상과 상관없이 범위 안 모두) */
 function playerStrike(a: Attack, t: Fighter) {
   if (!CB) return;
-  doAttack(CB.pc, a, t);
+  // 오른팔: 빛도 모으기도 없이 바로 나간다 (대신 말을 안 들을 수 있다)
+  if (a.arm) armStrike(a, t);
+  else if (a.cut) cutGlowing(CB.pc, a, t);
+  // 서툰 자의 변환: 이번 차례엔 빛만 켜고, 다음 차례에 들어간다
+  else if (needsCharge(CB.pc, a)) beginCharge(CB.pc, { atk: a, tgt: t });
+  else doAttack(CB.pc, a, t);
   endTurn();
 }
+
+/** 지금 고른 공격이 "모아 둔 변환을 터뜨릴 차례"의 것인지 (이때는 걸어도 취소되지 않는다) */
+export const chargeDue = () => !!CB && !!CB.pending && CB.pc.charge?.due === true && CB.pc.charge.atk?.n === CB.pending.n;
 
 /** 방향키 한 번 */
 export function combatStep(dx: number, dy: number) {
@@ -51,6 +62,7 @@ export function combatStep(dx: number, dy: number) {
   P.y = ny;
   CB.movesLeft--;
   render();
+  checkEnd(); // 탈출 칸에 섰는지
 }
 
 /** 지도 클릭. 전투가 처리했으면 true */
@@ -61,12 +73,16 @@ export function combatClick(x: number, y: number): boolean {
   // 고른 공격의 대상
   if (CB.pending) {
     const a = CB.pending;
-    if (t && targetsFor(a).includes(t)) playerStrike(a, t);
-    else {
+    if (t && targetsFor(a).includes(t)) {
+      playerStrike(a, t);
+      return true;
+    }
+    if (!chargeDue()) {
       CB.pending = null;
       render();
+      return true;
     }
-    return true;
+    // 모아 둔 변환은 그대로 쥔 채 아래로: 파란 칸이면 걸어간다
   }
   // 적을 누르면: 사거리 안인 공격 중 첫 번째로
   if (t && t.side === 'e') {
@@ -78,7 +94,11 @@ export function combatClick(x: number, y: number): boolean {
   // 파란 칸: 걸어간다
   const reach = reachable(P, CB.movesLeft);
   const ti = I(x, y);
-  if (reach.has(ti) && reach.get(ti)!.cost > 0) walkPath(CB.pc, pathTo(reach, ti), () => render());
+  if (reach.has(ti) && reach.get(ti)!.cost > 0)
+    walkPath(CB.pc, pathTo(reach, ti), () => {
+      render();
+      checkEnd(); // 탈출 칸에 섰는지
+    });
   return true;
 }
 

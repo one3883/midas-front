@@ -1,6 +1,8 @@
 // 게임 전체에서 함께 쓰는 타입 모음.
 // 여기에는 "모양"만 있고 실제 동작은 없다.
 
+import type { Attack } from '../combat/attacks';
+
 /** 지도 위 한 칸의 좌표 [x, y] */
 export type Pos = [number, number];
 
@@ -132,6 +134,14 @@ export interface Npc {
   glowLogged?: boolean;
   taxed?: boolean;
   graveDue?: number;
+
+  // 프롤로그 4장 추격 (prologue/ch4.ts)
+  follow?: boolean; // 주인공 곁을 따라 걷는다 ({친구})
+  chaseP?: boolean; // 주인공을 뒤쫓는다 (아버지)
+  bribed?: boolean; // 금 손가락 하나에 마음이 바뀐 경비병 (한 번만)
+  // 프롤로그 6장 (prologue/ch6.ts)
+  saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
+  watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
 }
 
 // ───────── 플레이어 ─────────
@@ -171,12 +181,25 @@ export interface Player {
   seenTwisted: boolean;
   envAcc: number;
   squatLog: number;
+  inv: { id: string; n: number }[];
+  hand: number; // 손에 든 칸: 0~3 도구(inv), 4~7 유물 칸(bar)
+  bar: (string | null)[]; // 유물 칸 4개에 끼운 유물 (player/relics.ts)
+  // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
+  // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
+  arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number } | null;
+  facing: Pos;
+  canWater: number;
   stamina: number; // 기력 (player/stamina.ts). 손일에 들고 잠으로 찬다
   maxStamina: number;
   tiredLogDay?: number; // 기력이 바닥났다고 알린 날
   res?: JudgeResult;
   feeder?: Npc | null;
   goWithCart?: boolean;
+  sawPilgrim?: boolean; // 2장 골목에서 빛 없이 손을 바꾸는 여행자를 봤다 (prologue/ch1.ts)
+  story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
+  chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
+  notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
+  tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)
   workDay?: number;
   workPay?: number;
   triedDay?: number;
@@ -220,6 +243,13 @@ export interface Foe {
   follow?: boolean;
   provoked?: boolean;
   fleeing?: boolean;
+  attacks?: Attack[]; // 정해 두면 종류별 기본 공격 대신 이것을 쓴다 (프롤로그 헌터 같은 특별한 적)
+  move?: number; // 한 차례에 걸을 칸 수 (정하면 종류 기본값 대신. 돌 팔 헌터처럼 느린 적)
+  devote?: boolean; // 전신 헌신을 할 수 있다 (불·전기·폭약 같은 재질. docs/combat.md 4번)
+  loyal?: number; // 동료가 "헌신해!" 외칠 때 따를 확률 0~1 (세뇌된 정도)
+  shouted?: boolean; // 이번 싸움에서 이미 헌신하라는 말을 들었다
+  finisher?: Attack; // 궁지에 몰리면 한 번 쓰는 팔 내리치기 (쓰고 나면 그 팔은 무기 팔이 된다)
+  weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
   hunted?: boolean;
   reported?: boolean;
 }
@@ -242,9 +272,10 @@ export interface PendingGrave {
 
 /** 변환 빛 (잠깐 동안 그 사람 주변이 빛난다) */
 export interface Glow {
-  n: Person;
+  n: Person | Foe; // 빛나는 사람 (적도 변환하면 빛난다)
   c: RGB;
-  until: number;
+  until: number; // 이 시각(G.mins)이 되면 꺼진다. 변환을 모으는 중이면 Infinity (끝날 때 직접 끈다)
+  flash?: number; // 숙련자의 "잠깐 반짝": 이 실제 시각(performance.now) 뒤로는 그리지 않는다
 }
 
 /** 선택지 하나 */

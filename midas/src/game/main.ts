@@ -15,12 +15,13 @@ import { hourOf } from './core/time';
 import { G } from './core/state';
 import { initPlayer, P } from './player/player';
 import { resize } from './render/screen';
+import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
 import { choose, say } from './ui/choice';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
-import { setupInput } from './ui/input';
-import { log } from './ui/log';
+import { keyWalk, setupInput } from './ui/input';
+import { joyWalk } from './ui/joystick';
 import { dress, initPeople } from './units/people';
 import { plan } from './units/schedule';
 import { CB, startCombat } from './combat/combat';
@@ -28,6 +29,11 @@ import { attackCommand, move } from './player/actions';
 import { render } from './render/render';
 import { loadWorldAssets } from './render/world';
 import { sixleg, wandBandit } from './units/foes';
+import { testScript } from './combat/scriptTest';
+import { chapter1, flashbackSeen } from './prologue/ch1';
+import { chapter3, judgmentMorning, skipChapter3 } from './prologue/ch3';
+import { setupPrologue } from './prologue/ch4';
+import { chapter5 } from './prologue/ch5';
 import { stepWorld } from './world';
 
 initPeople();
@@ -43,25 +49,64 @@ for (const n of G.npcs) {
   n.label = n.plan.label;
 }
 
-log(`너는 ${P.name}, 열아홉 살. 등잔주 흙벽돌 집에서 눈을 뜬다. 오늘은 심판 날이다.`);
-log('열다섯 살에 미다스를 맞고 4년 동안 손끝 감각만 익혔다. 오늘 처음으로 머리카락 한 올을 바꾼다. 8시까지 학교 앞으로 가자. 너는 맨 마지막 차례다.');
-log('지난겨울, 등잔주의 하나뿐인 기둥이 자기 집에서 칼에 찔려 죽었다. 깔아둔 흙은 남았지만 더는 늘지 않는다. 범인은 아직 잡히지 않았다.');
-log('사람을 누르면 지금 하는 일이, 머리 위 그림으로도 보인다. 밤의 황무지엔 들개가 내려온다.');
-say(P, `나는 ${P.name}, 열아홉 살. 오늘은 심판 날이다. 4년 동안 손끝 감각만 익혔다. 오늘 처음으로 머리카락 한 올을 바꾼다. 기둥 어르신이 죽은 뒤 첫 심판이라, 주 사람이 다 학교 앞에 모일 거다. 다음 기둥이 나오기를 바라면서. 나는 맨 마지막 차례다.`);
-say('조작', '왼쪽 아래 조이스틱을 끌거나, 빈 땅을 누르면 걸어간다. 사람을 누르면 고르고, 아래 버튼으로 말을 걸거나 공격한다. 메뉴에 변환·저장·기록·조이스틱 끄기가 있다. 빨간 점은 적대, 노란 점은 경계하는 것이 바라보는 쪽이다.');
+// 시작 방식: 프롤로그(1장부터) / 자유 시작(무작위 심판)
+// 1·2장 회상을 한 번 본 뒤(개발 서버에선 늘)에는 3장부터, 심판 날부터 시작할 수도 있다
+// 심판 날 아침 글은 prologue/ch3.ts judgmentMorning
+const canSkip = flashbackSeen() || import.meta.env.DEV;
+choose('어떻게 시작할까?', [
+  {
+    label: '프롤로그: 금빛 팔',
+    fn: () => {
+      setupPrologue();
+      chapter1(() => chapter3(judgmentMorning));
+    },
+  },
+  ...(canSkip
+    ? [
+        {
+          label: '프롤로그 (1·2장 회상 건너뛰고 3장 학교부터)',
+          fn: () => {
+            setupPrologue();
+            chapter3(judgmentMorning);
+          },
+        },
+        {
+          label: '프롤로그 (수업까지 건너뛰고 심판 날부터)',
+          fn: () => {
+            setupPrologue();
+            skipChapter3();
+            judgmentMorning();
+          },
+        },
+      ]
+    : []),
+  {
+    label: '자유 시작 (심판 결과가 무작위)',
+    fn: () => {
+      P.story = 'free';
+      judgmentMorning();
+    },
+  },
+], '나레이션');
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 resize();
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);
 const loop = () => {
+  // 걸음은 그리기 바로 앞에서 정한다 (clock.ts clockFrame 설명)
+  keyWalk();
+  joyWalk();
+  clockFrame();
   render();
   requestAnimationFrame(loop);
 };
 loop();
+startClock(); // 이제부터 가만히 있어도 시간이 흐른다
 
 // 개발 서버(npm run dev)에서만: 브라우저 콘솔에서 window.__midas로 상태를 보고 장면을 만들 수 있다
 if (import.meta.env.DEV) {
   Object.assign(window, {
-    __midas: { G, player: () => P, combat: () => CB, startCombat, move, attackCommand, sixleg, wandBandit, stepWorld, render, choose, say, die },
+    __midas: { G, player: () => P, combat: () => CB, startCombat, testScript, chapter5, move, attackCommand, sixleg, wandBandit, stepWorld, render, choose, say, die },
   });
 }
+

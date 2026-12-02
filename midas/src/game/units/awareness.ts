@@ -71,10 +71,9 @@ export function sightOf(u: Unit): number {
   return base;
 }
 
-/** (dx, dy) 방향을 바라보게 한다 (0, 0이면 그대로). 플레이어는 방향이 없다 */
+/** (dx, dy) 방향을 바라보게 한다 (0, 0이면 그대로). */
 export function face(u: Unit | Player, dx: number, dy: number) {
-  if (u === P) return;
-  if (dx || dy) (u as Unit).facing = [Math.sign(dx), Math.sign(dy)];
+  if (dx || dy) u.facing = [Math.sign(dx), Math.sign(dy)];
 }
 
 /** viewer가 지금 t를 볼 수 있는지 */

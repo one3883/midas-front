@@ -68,6 +68,7 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 7 && h < 15) return { key: 'teach', label: '아이들에게 감각 수련을 시킨다', zone: 'tdesk' };
       if (h >= 15 && h < 21) return { key: 'rest', label: '집에서 쉰다', zone: 'home' };
       return SLEEP;
+    case '학생':
     case '아이':
       if (h >= 8 && h < 14) return { key: 'study', label: !n.mat.startsWith('아직') ? '학교 뒷정리를 돕는다' : '책상에 앉아 손끝 감각을 익힌다', zone: 'desk' };
       if (h >= 14 && h < 19) return { key: 'play', label: '집 근처에서 논다', zone: 'play', wander: 1 };
@@ -144,7 +145,7 @@ function workPlanOf(n: Npc): Plan | null {
  * 아이·외지인·기둥은 직업표 그대로 움직인다.
  */
 function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
-  if (n.job === '아이' || n.job === '기둥' || n.home.visitor || n.outsider) return base;
+  if (n.job === '아이' || n.job === '학생' || n.job === '기둥' || n.home.visitor || n.outsider) return base;
   const key = base.key ?? '';
   const off = isDayOff(d) && DAYOFF_JOBS.includes(n.job) && key !== 'sleep' && !FREE_KEYS.includes(key);
   if (!off && !FREE_KEYS.includes(key)) return base;
@@ -194,7 +195,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     return [dx, dy];
   }
   if (zone === 'desk') {
-    const all = G.npcs.filter((k) => k.job === '아이');
+    const all = G.npcs.filter((k) => k.job === '아이' || k.job === '학생');
     const j = all.indexOf(n);
     const desks = school.desks!;
     return desks[(j < 0 ? 0 : j) % desks.length];

@@ -16,6 +16,16 @@ export const ROCK = 11; // 바위
 export const TREE = 12; // 마른 나무
 export const GRAVE = 13; // 무덤
 
+export const HOME_FIELD = 14; // 주인공네 밭
+export const WELL = 15;
+export const FIELD_ROCK = 16, FIELD_WEEDS = 17, FIELD_STUMP = 18;
+
+export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string }>> = {
+  [FIELD_ROCK]: { tool: 'hoe', action: '돌 치우기', hint: '괭이로 박힌 돌을 들어낼 수 있다.' },
+  [FIELD_WEEDS]: { tool: 'sickle', action: '풀 베기', hint: '낫으로 엉킨 잡초를 벨 수 있다.' },
+  [FIELD_STUMP]: { tool: 'hoe', action: '뿌리 뽑기', hint: '괭이로 뿌리 둘레의 흙을 파내면 그루터기가 빠진다.' },
+};
+
 /** 칸 종류별 정보. d = 지도에서 눌렀을 때 보여줄 설명 */
 interface TileInfo {
   g: string[]; // 글자 그림 (예전 글자 지도용, 지금은 안 씀)
@@ -28,6 +38,11 @@ export const TD: TileInfo[] = [];
 TD[WILD] = { g: ['.', '.', '.', '`', ',', '.'], c: [184, 146, 90], o: 1, d: '갈라진 황무지. 기둥의 흙이 닿지 않은 땅이다.' };
 TD[SOIL] = { g: [',', '.', ',', "'", ',', ','], c: [86, 140, 58], o: 1, d: '기둥이 만든 기름진 흙. 황무지 땅과 달리 무엇이든 잘 자란다.' };
 TD[FIELD] = { g: ['"'], c: [120, 190, 70], o: 1, d: '기름진 흙을 깐 밭. 곡식이 자란다.' };
+TD[HOME_FIELD] = { g: ['='], c: [140, 95, 63], o: 1, d: '일굴 수 있는 밭. 괭이로 갈고 우물물을 준다.' };
+for (const kind of [FIELD_ROCK, FIELD_WEEDS, FIELD_STUMP]) {
+  TD[kind] = { ...TD[HOME_FIELD], d: '흙이 깔린 채 버려진 밭. ' + fieldDebris[kind]!.hint };
+}
+TD[WELL] = { g: ['○'], c: [116, 140, 152], o: 1, d: '돌우물. 곁에서 물뿌리개에 물을 받는다.' };
 TD[ROAD] = { g: ['·'], c: [170, 150, 120], o: 1, d: '다져진 흙길.' };
 TD[WALL] = { g: ['#'], c: [150, 120, 95], o: 0, d: '흙벽돌 벽.' };
 TD[DOOR] = { g: ['+'], c: [200, 150, 80], o: 0, d: '' };

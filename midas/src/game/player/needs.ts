@@ -11,6 +11,7 @@ import { log } from '../ui/log';
 import { EARTH } from '../units/people';
 import { P, pMonster } from './player';
 import { gainStamina, tickStamina, spendStamina } from './stamina';
+import { hiding } from '../prologue/ch6';
 
 /**
  * 일하는 시간에 강가(돌손) 또는 밭에 서 있으면 품삯을 받는다. 하루 최대 6냥.
@@ -60,7 +61,8 @@ export function playerNeeds(h: number, d: number, t: number) {
   playerWork(h, d);
 
   // 저녁밥 (18~21시에 집에 있으면). 집이 굶고 있으면 밥상이 빈다
-  if (h >= 18 && h < 21 && P.ateDay !== d && atHome() && !pMonster()) {
+  // 숨어 지내는 움막엔 식구 밥상이 없다 (prologue/ch6.ts: 거둔 것을 먹는다)
+  if (h >= 18 && h < 21 && P.ateDay !== d && atHome() && !pMonster() && !hiding()) {
     if (P.home.hunger === 0) {
       P.ateDay = d;
       P.hunger = 0;

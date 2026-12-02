@@ -15,6 +15,7 @@ import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { stepWorld } from '../world';
 import { P, pMonster } from './player';
+import { hiding } from '../prologue/ch6';
 
 export const MAX_STAMINA = 100;
 
@@ -63,7 +64,7 @@ const atHome = () => indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
 
 /** 지금 잠자리에 들 수 있는지. 집 안이고, 저녁 6시가 지났거나 기력이 바닥났을 때 */
 export function canSleep(): boolean {
-  if (G.dead || G.paused || G.monthRun || P.gone || pMonster() || P.fugitive || P.jailedUntil > G.mins) return false;
+  if (G.dead || G.paused || G.monthRun || P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return false;
   const h = hourOf();
   return atHome() && (h >= 18 || h < 6 || P.stamina <= 20);
 }
@@ -130,7 +131,7 @@ export function sleep() {
  */
 export function tickStamina(_h: number, t: number) {
   if (G.sleeping || G.monthRun || t !== 2 * 60) return;
-  if (P.gone || pMonster() || P.fugitive || P.jailedUntil > G.mins) return;
+  if (P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return;
   G.passOut = true;
 }
 

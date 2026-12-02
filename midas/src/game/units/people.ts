@@ -31,10 +31,10 @@ export const MATS = ['화강암', '모래', '진흙', '석회석', '이끼 낀 �
 
 /** 재질별 빛깔 (변환할 때 나는 빛, 뒤틀린 자의 갑옷 색) */
 export const MAT_COLOR: Record<string, number[]> = {
-  '불': [255, 120, 40], '강철': [180, 200, 220], '전기': [150, 200, 255], '화강암': [180, 175, 170], '모래': [230, 210, 150],
+  '불': [255, 120, 40], '강철': [180, 200, 220], '전기': [240, 245, 170], '화강암': [180, 175, 170], '모래': [230, 210, 150],
   '진흙': [160, 110, 70], '석회석': [225, 225, 210], '이끼 낀 돌': [120, 170, 110], '기름': [130, 110, 60], '연기': [175, 175, 185],
   '근육': [210, 90, 90], '뼈': [235, 225, 200], '소금': [240, 240, 240], '잿가루': [150, 150, 150], '점토': [200, 140, 100],
-  '심판관도 몰랐다는 무언가': [170, 140, 255], '금': [255, 210, 80],
+  '심판관도 몰랐다는 무언가': [170, 140, 255], '금': [255, 210, 80], '쇠': [170, 120, 90], '제트점토': [120, 200, 255],
 };
 
 /** 토석 계열: 손을 굳히면 강꾼이 될 수 있다 */
@@ -57,7 +57,7 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
     job,
     home,
     age,
-    mat: job === '아이' ? '아직 모름 (심판 전)' : pick(MATS),
+    mat: job === '아이' || job === '학생' ? '아직 모름 (심판 전)' : pick(MATS),
     tr: { 세뇌: R(101), 양심: R(101), 생존: R(101), 야망: R(101), 유대: R(101) },
     met: false,
     key: null,
@@ -87,19 +87,19 @@ export function initPeople() {
   const [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10] = houses;
   mk('농부', h1, ad());
   mk('농부', h1, ad());
-  const kidA = mk('아이', h1, 19);
+  const kidA = mk('학생', h1, 19);
   mk('상인', h2, ad());
   mk('상인', h2, ad());
-  const kidC = mk('아이', h2, 19);
+  const kidC = mk('학생', h2, 19);
   mk('흙꾼', h3, ad());
   mk('농부', h3, ad());
-  const kidB = mk('아이', h3, 19);
+  const kidB = mk('학생', h3, 19);
   mk('경비병', h4, ad(), { shift: 'day' });
   mk('교사', h4, ad());
-  mk('헌터', h5, ad(), { item: '사흘 이슬', dew: 1 });
-  const kidD = mk('아이', h5, 19);
+  mk('헌터', h5, ad()); // 하급 헌터: 사흘 이슬(희귀)은 없다
+  const kidD = mk('학생', h5, 19);
   mk('농부', h6, ad());
-  mk('흙꾼', h6, ad());
+  mk('농부', h6, ad());
   mk('경비병', h7, ad(), { shift: 'night' });
   G.culprit = mk('보온석 관리인', h7, 30 + R(30)); // 기둥 살해 사건의 진범 (village/mystery.ts)
   mk('상인', h8, ad());
@@ -147,7 +147,7 @@ export const family = (h: Building) => G.npcs.filter((n) => n.home === h);
 
 /** 글에 쓸 이름. 이름을 모르면 "이름 모를 농부"처럼 부른다 */
 export const who = (n: Person) =>
-  n.isPlayer ? '너' : n.met ? n.name : n.job === '기둥' ? '기둥 어르신' : n.job === '아이' ? '이름 모를 아이' : `이름 모를 ${n.job}`;
+  n.isPlayer ? '너' : n.met ? n.name : n.job === '기둥' ? '기둥 어르신' : `이름 모를 ${n.job}`;
 
 /** 세계에서 NPC를 뺀다 (떠남, 죽음, 붙잡힘) */
 export function removeNpc(n: Npc) {

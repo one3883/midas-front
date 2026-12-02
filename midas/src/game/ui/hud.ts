@@ -11,19 +11,27 @@ import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { chooseAction, targetsFor } from '../combat/combatInput';
+import { tile } from '../map/map';
+import { WELL, fieldDebris } from '../map/tiles';
+import { CAN_CAPACITY, farmTarget } from '../player/farming';
+import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
+import { CROPS, isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
+import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
+import { pixelIcon } from './pixelIcons';
 import { canSleep, sleep } from '../player/stamina';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
+import { drawnPos } from '../render/render';
 import { PARTS } from '../units/body';
 import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { who } from '../units/people';
-import { corners, nine, sprite } from './assets';
+import { type SpriteName, corners, lazyImage, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines } from './log';
 import { objective } from './objective';
 import { dialogOpen, say } from './choice';
-import { attackButton, talkButton, waitButton } from './input';
+import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
 import { openMenu } from './panels';
 import { DARK, DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
@@ -112,8 +120,9 @@ function hpOf(u: Person | Foe): number {
 
 function hpBar(u: Person | Foe, friendly: boolean) {
   const S = cam.cell;
-  const X = (u.x - cam.camX) * S;
-  const Y = (u.y - cam.camY) * S;
+  const d = drawnPos(u); // 걸어가는 중이면 그려진 자리를 따라간다
+  const X = Math.round((d.x - cam.camX) * S) - cam.ox;
+  const Y = Math.round((d.y - cam.camY) * S) - cam.oy;
   if (X < -S || Y < -S || X > BASE_W || Y > BASE_H) return;
   // 칸이 작아도(확대 1) 읽을 수 있게 막대는 최소 12픽셀. 머리 위(칸 위 4픽셀)에 둔다
   const bw = Math.max(12, S - 2);
@@ -179,8 +188,80 @@ function drawSelection() {
 }
 
 // ───────── 아래 버튼 ─────────
+/** 아이템 아이콘 (8×8). 도구는 UI 시트, 씨앗·작물은 농사 작물 시트에서 자른다 */
+function drawItemIcon(id: string, x: number, y: number) {
+  const tools: Record<string, SpriteName> = { hoe: 'itemHoe', sickle: 'itemSickle', wateringCan: 'itemCan' };
+  if (tools[id]) return sprite(tools[id], x, y);
+  const im = lazyImage('world/crops.png');
+  if (!im) return;
+  const crop = CROPS[id];
+  // 씨앗 = 씨앗 봉투 그림, 거둔 작물 = 그 작물의 다 자란 아이콘
+  const [sx, sy] = crop ? [crop.sprite.harvestX, crop.sprite.y + 8] : [8, 72];
+  ctx.drawImage(im, sx, sy, 8, 8, Math.round(x), Math.round(y), 8, 8);
+}
+
+/** 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸. 칸을 누르거나 숫자 키로 고른다. 돌려주는 값은 줄의 오른쪽 끝 x */
+function drawHotbar(x: number, y: number): number {
+  const S = 16; // 칸 크기
+  const GAP = 2;
+  const SPLIT = 4; // 도구 칸과 유물 칸 사이 틈
+  const slots = RELIC_FIRST + RELIC_SLOTS;
+  const w = slots * (S + GAP) + GAP + 2 + SPLIT;
+  nine('panelBar', x, y - 2, w, S + 4);
+  const slotX = (i: number) => x + 1 + GAP + i * (S + GAP) + (i >= RELIC_FIRST ? SPLIT : 0);
+  for (let i = 0; i < slots; i++) {
+    const sx = slotX(i);
+    nine('slot', sx, y, S, S);
+    let n: number;
+    let showN: boolean;
+    let empty = false;
+    if (i < RELIC_FIRST) {
+      const item = P.inv[i];
+      if (!item) continue;
+      drawItemIcon(item.id, sx + 4, y + 4);
+      // 씨앗 칸은 가진 씨앗을 종류와 상관없이 모두 더해 보여 준다 (뿌릴 때 종류를 고른다)
+      const seeds = item.id === 'seed' ? SEED_ITEMS.reduce((s, id) => s + countItem(P.inv, id), 0) : 0;
+      n = item.id === 'seed' ? seeds : item.id === 'wateringCan' ? P.canWater : item.n;
+      showN = n !== 1 || item.id === 'wateringCan';
+    } else {
+      const id = P.bar[i - RELIC_FIRST];
+      if (!id) continue;
+      n = RELICS[id].count();
+      empty = n <= 0; // 다 쓴 유물은 흐리게
+      if (empty) ctx.globalAlpha = 0.4;
+      pixelIcon(id, sx + 4, y + 4);
+      ctx.globalAlpha = 1;
+      showN = id === 'dew' || id === 'wand'; // 병 수, 남은 번개 수
+    }
+    if (showN) text(String(n), sx + S - textWidth(String(n), 7), y + S - 7, 7, empty ? DIM : INK, SHADOW);
+    if (P.hand === i) corners('White', sx, y, S, S);
+    addHit(`slot-${i}`, sx, y, S, S, () => { P.hand = i; });
+  }
+  // 손에 든 것의 이름 (줄 위에)
+  const relic = heldRelic();
+  const held = P.hand < RELIC_FIRST ? P.inv[P.hand] : null;
+  let name = '';
+  if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
+  else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
+  if (name) text(`${P.hand + 1} ${name}`, x + 2, y - 11, 7, INK, SHADOW);
+  return x + w;
+}
+
 function drawExploreBar() {
   const y = BASE_H - BTN_H - 2;
+  let slotX = joystickVisible() ? JOY_W : 2;
+  slotX = drawHotbar(slotX, y - BTN_H - 2) + 3;
+  const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
+  const labels: Record<string, string> = {
+    hoe: '땅 갈기', wateringCan: tile[farmTarget()] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget()) ? '걷어내기' : '수확',
+  };
+  const debris = fieldDebris[tile[farmTarget()]];
+  const relic = heldRelic();
+  // 유물을 들었으면 그 유물의 쓰기 버튼 (지니기만 하는 대역 인형은 없음)
+  const label = relic ? RELICS[relic].useLabel : debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '';
+  if (!pMonster() && label) {
+    button('farm', slotX, y - BTN_H - 2, label + ' E', farmButton, { font: 7 });
+  }
   button('menu', 2, y, '메뉴', openMenu, { icon: 'iconMenu' });
   const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
     ['talk', '말 걸기', talkButton, { icon: 'iconMessage' }],
@@ -229,7 +310,7 @@ function drawCombatBar() {
     x -= w + 2;
     button(it.id, x, BASE_H - BTN_H - 2 - row * (BTN_H + 2), it.label, it.fn, it.o);
   }
-  const hint = `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 공격`;
+  const hint = `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 공격${P.arm ? ` · 오른팔 굶주림 ${P.arm.hunger}` : ''}`;
   text(hint, left + 1, BASE_H - BTN_H - 2 - (row + 1) * (BTN_H + 2) + 6, 7, INK, SHADOW);
 }
 
@@ -246,6 +327,6 @@ export function drawHud() {
   } else if (!P.gone && !G.dead) {
     drawSelection();
     drawExploreBar();
-    drawToast(BASE_H - BTN_H - 6);
+    drawToast(BASE_H - 2 * BTN_H - 8);
   } else drawToast(BASE_H - 4);
 }

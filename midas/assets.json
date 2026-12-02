@@ -45,9 +45,45 @@
         688
       ],
       "note": "새 팩에 막대 틀이 없어서 옛 버전의 틀만 쓴다"
+    },
+    "grids": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Grids/Grids.png",
+      "out": "ui/grids.png",
+      "size": [
+        1360,
+        496
+      ],
+      "note": "칸·격자 틀. 아이템 칸(점선 모서리 상자)을 쓴다"
+    },
+    "cursors": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Cursors/_Cursors.png",
+      "out": "ui/cursors.png",
+      "size": [
+        440,
+        72
+      ],
+      "note": "16x16 칸 커서. 낫(20번째)·괭이(22번째) 그림을 아이템 아이콘으로 쓴다"
+    },
+    "tools": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Craftable_Item_Icons/Minifantasy_CraftingAndProfessions2Tools.png",
+      "out": "ui/tools.png",
+      "size": [
+        664,
+        264
+      ],
+      "note": "8x8 도구 아이콘 (낚싯대, 덫, 그물, 망치, 괭이, 삽, 물뿌리개)"
     }
   },
   "sprites": {
+    "slot": {
+      "image": "grids",
+      "rect": [114, 338, 12, 12],
+      "slice": 4,
+      "use": "아이템 칸 (점선 모서리 상자, 9-slice로 늘린다)"
+    },
+    "itemHoe": { "image": "cursors", "rect": [360, 9, 8, 7], "use": "괭이" },
+    "itemSickle": { "image": "cursors", "rect": [328, 8, 8, 8], "use": "낫" },
+    "itemCan": { "image": "tools", "rect": [568, 41, 8, 7], "use": "물뿌리개" },
     "panel": {
       "image": "grim",
       "rect": [

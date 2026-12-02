@@ -29,6 +29,7 @@ export function transformChance(): number {
   let f = Math.max(0.02, 0.12 - P.skill * 0.01);
   if (P.hunger >= 2) f += 0.06;
   if (P.body.몸통.hp < 6) f += 0.05;
+  if (P.tags?.includes('이론숙지')) f *= 0.6; // 3장 방과 후: 변환 안정성 이론을 팠다
   return f;
 }
 

@@ -1,11 +1,14 @@
-// 전투에서 쓸 수 있는 공격과 행동 목록.
+// 전투에서 쓸 수 있는 공격과 행동 목록. (유물 공격은 아이템 줄의 유물 칸에 끼워 둔 것만 나온다)
 // 유닛 종류마다 공격이 다르고, 플레이어는 남은 팔다리와 가진 물건(유물)에 따라 달라진다.
 
 import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
 import { armDmg, lostParts } from '../units/body';
-import type { Fighter } from './combat';
+import { equipped } from '../player/relics';
+import { armAttacks } from './rightArm';
+import { CB, type Fighter } from './combat';
+import { cheb } from '../map/path';
 
 export interface Attack {
   n: string; // 이름
@@ -19,6 +22,11 @@ export interface Attack {
   push?: boolean; // 맞은 상대를 한 칸 밀어낸다
   area?: 'adjacent' | 'near2'; // 붙어 있는 적 모두 / 2칸 안 적 모두
   glow?: boolean; // 변환 빛이 난다 (기사)
+  charge?: boolean; // 변환을 모아야 쓴다: 서툰 자는 한 차례 빛난 뒤 다음 차례에 들어간다 (숙련자는 바로)
+  arm?: 'dash' | 'slam'; // 오른팔(뒤틀린 친구)의 스킬: 빛 없음, 지시 실패, 굶주림 (combat/rightArm.ts)
+  devote?: boolean; // 전신 헌신: 반경 2칸 모두(같은 편 포함), 쓴 자는 죽는다
+  finisher?: boolean; // 팔 내리치기 (필살기)
+  cut?: boolean; // 빛나는 부위 베기 (서툰 적이 변환 중인 부위를 자른다)
   uses?: 'dew' | 'ndew' | 'wand' | 'charges'; // 쓰면 줄어드는 것
 }
 
@@ -36,6 +44,7 @@ export function attacksOf(f: Fighter): Attack[] {
 }
 
 function foeAttacks(r: Foe): Attack[] {
+  if (r.attacks) return r.attacks; // 특별한 적은 정해 둔 공격
   switch (r.kind) {
     case 'dog':
       return [{ n: '물어뜯기', range: 1, dmg: [2, 3], acc: 85, bleed: 1 }];
@@ -95,27 +104,63 @@ function playerAttacks(): Attack[] {
       { n: '포효', range: 2, dmg: [0, 0], acc: 70, stun: 0.35, area: 'near2' },
     ];
   }
+  // 프롤로그 1장: 노란 장군 (완성형 능력자 세트. 숙련자라 쓰는 순간 잠깐 반짝이고 끝난다)
+  if (P.story === 'ch1') {
+    return [
+      { n: '칼날 팔 휩쓸기', range: 1, dmg: [6, 9], acc: 90, area: 'adjacent', glow: true },
+      { n: '등가시 솟구치기', range: 2, dmg: [4, 6], acc: 85, area: 'near2', glow: true },
+      { n: '칼날 팔 내리꽂기', range: 1, dmg: [9, 12], acc: 90, ignore: true, glow: true },
+      { n: '밀치기', range: 1, dmg: [1, 2], acc: 90, push: true },
+    ];
+  }
+  // 프롤로그 2장: 열여섯 살. 아직 아무것도 바꾸지 못한다 (18번)
+  if (P.story === 'ch2') {
+    return [
+      { n: '주먹질', range: 1, dmg: [1, 2], acc: 80 },
+      { n: '돌 던지기', range: 3, dmg: [1, 3], acc: 75 },
+    ];
+  }
   const arms = freeArms();
   const ad = armDmg(P.body);
   const s: Attack[] = [];
   if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85, bleed: arms > 1 ? 1 : 0 });
   else s.push({ n: '물어뜯기', range: 1, dmg: [1, 2], acc: 75 });
   if (arms) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80 });
-  if (P.bracelet && arms) s.push({ n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true });
-  if (P.wand && arms) s.push({ n: `번개 지팡이 (${P.wand})`, range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' });
-  if (G.pdew > 0) s.push({ n: `사흘 이슬 (${G.pdew})`, range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew' });
+  // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
+  if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
+  // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)
+  if (canHarden() && (['왼팔', '오른팔'] as const).some((a) => P.body.trans[a] && !lostParts(P.body).includes(a))) {
+    s.push({ n: `${P.mat} 팔 후려치기`, range: 1, dmg: [5, 7], acc: 85, stun: 0.2 });
+  }
+  if (P.bracelet && arms && equipped('bracelet')) s.push({ n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true });
+  if (P.wand && arms && equipped('wand')) s.push({ n: `번개 지팡이 (${P.wand})`, range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' });
+  if (G.pdew > 0 && equipped('dew')) s.push({ n: `사흘 이슬 (${G.pdew})`, range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew' });
+  s.push(...armAttacks()); // 오른팔에 묶인 친구의 스킬 (없으면 빈 목록)
   return s;
 }
 
 /** 플레이어의 공격 아닌 행동 */
 export function playerSelfActions(): SelfAction[] {
   const s: SelfAction[] = [];
-  if (P.mat && !P.nameless && !pMonster() && freeArms() > 0) s.push({ n: '팔을 굳혀 막기', id: 'harden' });
+  if (canHarden() && !P.nameless && !pMonster() && freeArms() > 0 && !CB?.pc.charge) s.push({ n: '팔을 굳혀 막기', id: 'harden' }); // 굳히는 중엔 또 못 한다
   s.push({ n: '숨 고르기', id: 'breath' });
-  s.push({ n: '도망치기', id: 'flee' });
+  if (!CB?.script?.noFlee) s.push({ n: '도망치기', id: 'flee' }); // 대본 전투는 도망을 막을 수 있다
   s.push({ n: '차례 넘기기', id: 'wait' });
   return s;
 }
 
 /** 걸어 들어가며 때릴 때 쓰는 기본 공격 (붙어서 하는 첫 공격) */
 export const defaultMelee = (f: Fighter) => attacksOf(f).find((a) => a.range === 1 && !a.area && !a.sleep);
+
+/**
+ * 굳혀 막기·무기 팔을 쓸 수 있는 재질인지 (docs/combat.md 1번).
+ * 무른 물질은 굳혀도 막지 못하고, 현상·폭발성 재질의 팔은 막지도 휘두르지도 못한다.
+ */
+const NO_HARDEN = ['불', '전기', '냉기', '열', '폭약', '독', '연기', '기름', '물', '모래', '진흙', '점토', '잿가루'];
+export const canHarden = () => !!P.mat && !NO_HARDEN.includes(P.mat);
+
+/** 붙어 있으면서 서툴게 변환하는 중인 적 (빛나는 부위 베기 대상) */
+export function glowingNear(): Fighter[] {
+  if (!CB) return [];
+  return CB.fighters.filter((o) => o.side === 'e' && !o.dead && !o.fled && !!o.charge && !o.charge.atk?.devote && cheb(o.ref, P) <= 1);
+}

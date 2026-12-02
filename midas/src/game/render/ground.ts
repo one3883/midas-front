@@ -6,8 +6,9 @@
 
 import type { RGB } from '../core/types';
 import { H, I, W, tile, vari } from '../map/map';
-import { crop } from '../map/traces';
-import { BANK, DOOR, FIELD, FLOOR, GRAVE, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from '../map/tiles';
+import { cropAt, isDead, isWilted, plantStage } from '../map/crops';
+import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
+import { BANK, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from '../map/tiles';
 import { type Rect, canvas, cut, darken, recolor, tint } from './world';
 
 /** 8×8 타일 한 장의 시트 위치 */
@@ -107,6 +108,33 @@ export function groundImg(i: number): HTMLCanvasElement {
       return base('grass' + (v % 4), 'plains', GRASS[v % 4]);
     case GRAVE:
       return base('grass' + (v % 4), 'plains', GRASS[v % 4]);
+    case FIELD_ROCK:
+    case FIELD_WEEDS:
+    case FIELD_STUMP:
+      return base('abandoned', 'plains', DIRT[1]);
+    case WELL:
+      return base('well', 'plains', DIRT[0], (g) => {
+        g.fillStyle = '#52483e';
+        g.fillRect(0, 2, 8, 5);
+        g.fillStyle = '#baa68a';
+        g.fillRect(1, 1, 6, 5);
+        g.fillStyle = '#385368';
+        g.fillRect(2, 2, 4, 2);
+        g.fillStyle = '#82acaf';
+        g.fillRect(3, 3, 2, 1);
+      });
+    case HOME_FIELD:
+      return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => {
+        if (farmSoil[i] === WATERED) {
+          g.fillStyle = 'rgba(30,22,18,.48)';
+          g.fillRect(0, 0, 8, 8);
+        }
+        if (farmSoil[i] >= TILLED) {
+          g.fillStyle = 'rgba(54,32,18,.56)';
+          g.fillRect(0, 2, 8, 1);
+          g.fillRect(0, 6, 8, 1);
+        }
+      });
     case FIELD:
       return base('field' + (v % 3), 'plains', DIRT[v % 3], (g) => {
         // 밭고랑: 흙을 조금 어둡게 하고 가로줄을 긋는다
@@ -144,6 +172,9 @@ const prop = (key: string, sheet: string, r: Rect) => {
 export function propImg(i: number): HTMLCanvasElement | null {
   const t = tile[i];
   const v = vari[i];
+  if (t === FIELD_ROCK) return prop('fieldRock', 'desertProps', [8, 47, 15, 11]);
+  if (t === FIELD_WEEDS) return prop('fieldWeeds', 'plainsProps', [96, 46, 16, 11]);
+  if (t === FIELD_STUMP) return prop('fieldStump', 'plainsProps', [159, 21, 12, 7]);
   if (t === TREE) {
     // 덩굴나무를 마른 갈색으로 물들인다 (미다스 이전부터 서 있던 죽은 나무)
     const key = 'tree' + (v % 2);
@@ -153,6 +184,19 @@ export function propImg(i: number): HTMLCanvasElement | null {
   }
   if (t === GRAVE) return prop('tomb' + (v % 2), 'plainsProps', TOMB[v % 2]);
   if (t === STALL) return prop('stall', 'townsProps', STALL_R);
+  const planted = t === HOME_FIELD ? cropAt(i) : null;
+  if (planted) {
+    // 하룻밤 씨앗(-1)은 막 뿌린 씨앗 그림으로 보인다
+    const s = planted.sprite;
+    const x = s.growthX[Math.min(s.growthX.length, Math.max(1, plantStage[i])) - 1];
+    const key = `plant${x},${s.y}`;
+    // 시든 작물은 누렇게, 말라 죽은 작물은 갈색으로 물들인다
+    const look = isDead(i) ? 'dead' : isWilted(i) ? 'wilt' : '';
+    if (!look) return prop(key, s.sheet, [x, s.y, s.width, s.height]);
+    let c = propCache.get(key + look);
+    if (!c) propCache.set(key + look, (c = tint(cut(s.sheet, [x, s.y, s.width, s.height]), look === 'dead' ? [112, 80, 52] : [176, 150, 78], false)));
+    return c;
+  }
   if (t === FIELD) {
     const r = CROP[crop[i]];
     return r ? prop('crop' + crop[i], 'crops', r) : null;

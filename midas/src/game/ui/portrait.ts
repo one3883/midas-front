@@ -11,7 +11,7 @@ const DIR = `${C.out}/`;
 const CLOTHES: Record<string, string> = {
   '농부': 'green_vest', '흙꾼': 'brown_leather_vest', '강꾼': 'grey_vest', '상인': 'yellow_doublet',
   '경비병': 'iron_breastplate', '경비대장': 'silver_breastplate', '기사': 'silver_breastplate', '교사': 'purple_robe',
-  '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '기둥': 'green_robe',
+  '학생': 'grey_vest', '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '기둥': 'green_robe',
   '징세관': 'purple_doublet', '상단 호위': 'grey_brute', '무역주 상인': 'pink_doublet', '기둥 가문': 'green_robe',
 };
 

@@ -12,10 +12,11 @@
 import { J } from './core/korean';
 import { chance } from './core/random';
 import { G, glowers } from './core/state';
-import { JDAY, calOf, dayOf, dayStr, hourOf, pickWeather, seasonOf } from './core/time';
+import { JDAY, calOf, dayOf, dayStr, hourOf, isWet, pickWeather, seasonOf } from './core/time';
 import { EXIT_E, I, fieldT } from './map/map';
 import { cheb } from './map/path';
-import { crop, decals, digGrave } from './map/traces';
+import { growAt, seasonTurnAt } from './map/crops';
+import { crop, decals, digGrave, farmSoil, TILLED, WATERED } from './map/traces';
 import { playerNeeds } from './player/needs';
 import { P, pname } from './player/player';
 import { render } from './render/render';
@@ -34,6 +35,9 @@ import { checkCulprit, mysteryEvents } from './village/mystery';
 import { rumor } from './village/rumor';
 import { caravan, cultVisit, leaveCheck, makeFugitive, newcomers, spawnFugitive } from './village/visitors';
 import { passOut } from './player/stamina';
+import { flashback } from './prologue/ch1';
+import { chaseTurn, goldNight, inPrologue, storyMode } from './prologue/ch4';
+import { armDay, endPrologue, hidingTurn } from './prologue/ch6';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 function timedEvents(d: number, t: number) {
@@ -87,7 +91,10 @@ function timedEvents(d: number, t: number) {
     }
   }
   // 19:00 심판 날 저녁, 금광인이 된 플레이어
-  if (d === JDAY && t === 19 * 60 && P.registered) goldEvening();
+  if (d === JDAY && t === 19 * 60 && P.registered) {
+    if (inPrologue()) goldNight(); // 프롤로그 4장: 도끼를 든 아버지와 빚쟁이 (prologue/ch4.ts)
+    else goldEvening();
+  }
   // 09:00 여섯다리 짐승 무리
   if (t === 9 * 60 && chance(0.5)) spawnHerd();
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다
@@ -114,8 +121,26 @@ function timedEvents(d: number, t: number) {
   if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();
 }
 
+/**
+ * 전투 중의 시간 (1라운드마다 한 번).
+ * 전투 중엔 G.paused라 stepWorld가 돌지 않는다. 대신 시계와 정해진 시각의 사건, 빛만 흘린다.
+ * 사람들은 걷지 않는다 (전투에 선 사람이 일과대로 걸어가 버리면 안 되므로).
+ * 세계의 한 걸음과 같은 2분씩 흘려야, 정각에 일어나는 사건(t === 8 * 60 등)을 건너뛰지 않는다.
+ */
+export function combatClock() {
+  G.mins += 2;
+  G.tick++;
+  const d = dayOf();
+  const t = G.mins - d * 1440;
+  timedEvents(d, t);
+  runJudgment(d, t);
+  for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
+  for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
+}
+
 export function stepWorld() {
   if (G.dead || G.paused) return;
+  if (flashback()) return; // 1~3장 회상: 세계 시계가 멈춘다 (prologue/ch1.ts)
   if (G.passOut) {
     // 새벽 2시에 쓰러졌다 (player/stamina.ts). 아침까지 시간을 흘린다
     G.passOut = false;
@@ -143,7 +168,8 @@ export function stepWorld() {
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
 
   // 도망자 플레이어: 동쪽 강둑길 끝에 닿으면 탈출, 경비병에게 붙잡히면 끝
-  if (P.fugitive && !P.gone) {
+  chaseTurn(); // 프롤로그 4장 밤 추격 (추격 중일 때만 무언가 한다)
+  if (P.fugitive && !P.gone && !storyMode()) {
     if (P.x === EXIT_E[0] && P.y === EXIT_E[1]) {
       endPlayer(`강둑길 너머로 빠져나왔다. 잿빛 하류 어딘가에서 이름을 바꾸고 살게 될 것이다. 변환하는 순간의 금빛이 곧 사형선고다. ${J(pname(), '은', '는')} 평생 능력을 쓰지 않는다.`);
     } else {
@@ -159,6 +185,8 @@ export function stepWorld() {
   if (G.tick % 30 === 0 && P.hunger < 3) heal(P.body);
   checkIntrusion();
   playerNeeds(h, d, t);
+  armDay(t); // 오른팔의 굶주림 (prologue/ch6.ts)
+  hidingTurn(t); // 프롤로그 6장: 부모의 한마디, 비켜서는 마을 사람, 감시꾼
 
   // 정시 알림
   const hi = Math.floor(h);
@@ -176,7 +204,26 @@ export function stepWorld() {
   // 자정: 오늘 날씨를 정한다. 계절이 바뀌는 날엔 알린다
   if (t === 0) {
     G.weather = pickWeather(d, Math.random());
-    if (d > 0 && seasonOf(d) !== seasonOf(d - 1) && !G.monthRun) log(`${seasonOf(d)}이 왔다. 사철원 기둥의 막 아래, 연방 어디나 같은 날 같은 계절이 온다.`);
+    const soil = isWet(G.weather) ? WATERED : TILLED;
+    let wilted = 0, died = 0;
+    for (let i = 0; i < farmSoil.length; i++) {
+      const r = growAt(i, farmSoil[i] === WATERED);
+      if (r === 'wilt') wilted++;
+      else if (r === 'die') died++;
+      if (farmSoil[i]) farmSoil[i] = soil;
+    }
+    if (!G.monthRun) {
+      if (died) log(`물을 받지 못한 고랑 ${died}칸의 작물이 말라 죽었다. 낫으로 걷어내야 다시 심을 수 있다.`);
+      if (wilted) log(`고랑 ${wilted}칸의 작물이 누렇게 시들었다. 오늘 물을 주면 되살아난다.`);
+    }
+    if (d > 0 && seasonOf(d) !== seasonOf(d - 1)) {
+      let ended = 0;
+      for (let i = 0; i < farmSoil.length; i++) if (seasonTurnAt(i, seasonOf(d))) ended++;
+      if (!G.monthRun) {
+        log(`${seasonOf(d)}이 왔다. 사철원 기둥의 막 아래, 연방 어디나 같은 날 같은 계절이 온다.`);
+        if (ended) log(`철이 지나 덜 자란 작물 ${ended}칸이 말라 죽었다.`);
+      }
+    }
   }
   // 새해 첫날 자정: 모두 함께 한 살 먹는다. 심판받은 열아홉은 곧 스물이 된다
   if (t === 0 && d > 0) {
@@ -185,6 +232,7 @@ export function stepWorld() {
       for (const n of G.npcs) n.age++;
       P.age++;
       log(`해가 바뀌었다. 미다스 ${c.year}년. ${P.age === 20 ? '너는 스무 살이 되었다. 이제 주 경계를 넘고, 계약을 맺고, 연방 직위에 응시할 수 있다.' : `너는 ${P.age}살이 되었다.`}`);
+      endPrologue(); // 프롤로그 6장이었으면 본편이 열린다
     }
   }
   // 자정: 작물이 자란다

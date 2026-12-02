@@ -8,10 +8,13 @@ import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
 import type { Building, Foe, Npc, PendingGrave } from './core/types';
-import { B, VISIT, tile } from './map/map';
-import { GRAVE, SOIL } from './map/tiles';
-import { crop, decals, graves, type Decal } from './map/traces';
+import { abandonedFields, B, VISIT, tile } from './map/map';
+import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
+import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
+import { crop, decals, farmSoil, graves, type Decal } from './map/traces';
+import { startingInventory } from './player/inventory';
 import { P } from './player/player';
+import { RELIC_FIRST, ownedRelics } from './player/relics';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
@@ -52,6 +55,11 @@ export function saveGame() {
     st.py = P.y;
     st.used = [...usedNames];
     st.crop = [...crop];
+    st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
+    st.farmSoil = [...farmSoil];
+    st.plantKind = [...plantKind];
+    st.plantStage = [...plantStage];
+    st.plantDry = [...plantDry];
     st.graves = [...graves];
     st.decals = [...decals];
     st.houses = B.map((b) => ({ money: b.money, hunger: b.hunger, noStone: b.noStone, coldNights: b.coldNights, lastName: b.lastName }));
@@ -104,10 +112,31 @@ export function loadGame() {
   P.y = st.py;
   usedNames.clear();
   for (const u of st.used) usedNames.add(u);
+  crop.fill(0);
   crop.set(st.crop);
+  plantKind.fill(0);
+  plantStage.fill(0);
+  plantDry.fill(0);
+  if (st.plantKind && st.plantStage) {
+    plantKind.set(st.plantKind);
+    plantStage.set(st.plantStage);
+    if (st.plantDry) plantDry.set(st.plantDry);
+  } else if (st.wheatStage) {
+    // 한 작물 시절의 저장: 양수는 등잔밀 성장도, -1은 심어 둔 하룻밤 씨앗(등잔밀로 자란다)
+    const wheatKind = CROP_IDS.indexOf(WHEAT_ID) + 1;
+    (st.wheatStage as number[]).forEach((v, i) => {
+      if (!v) return;
+      plantKind[i] = wheatKind;
+      plantStage[i] = v;
+    });
+  }
+  farmSoil.fill(0);
+  if (st.farmSoil) farmSoil.set(st.farmSoil);
   // 무덤: 지금 지도의 무덤을 지우고 저장된 무덤을 다시 판다
   for (const [i] of graves) tile[i] = SOIL;
   graves.clear();
+  const cleared = new Set<number>(st.clearedFields ?? []);
+  for (const [i, kind] of abandonedFields) tile[i] = cleared.has(i) ? HOME_FIELD : kind;
   for (const [i, nm] of st.graves as [number, string][]) {
     graves.set(i, nm);
     tile[i] = GRAVE;
@@ -126,6 +155,9 @@ export function loadGame() {
   // 같은 반 아이: 이미 떠난 아이는 빈 껍데기로 채운다
   const byId_ = (id: number) => G.npcs.find((n) => n.id === id) || ({ id, leaving: false, body: makeBody() } as unknown as Npc);
   G.students = (st.ids as number[]).map(byId_);
+  for (const student of G.students) {
+    if (student.job === '아이') student.job = '학생';
+  }
   // ※ 시제품 그대로 경비대장(G.captain)은 다시 연결하지 않는다. 불러온 뒤엔 체포가 일어나지 않는 버그가 있다
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
@@ -134,11 +166,20 @@ export function loadGame() {
   rumors.push(...(st.rumors as Rumor[]));
   const pd = st.P;
   for (const k of Object.keys(pd)) if (k !== 'home' && k !== 'feeder') (P as any)[k] = pd[k];
+  P.facing = pd.facing ?? [0, 1];
+  P.canWater = pd.canWater ?? 0;
+  P.inv = pd.inv ?? startingInventory();
+  // 유물 칸이 생기기 전에 저장한 판: 가진 유물을 빈 칸부터 끼운다
+  P.bar = Array.isArray(pd.bar) ? pd.bar : [null, null, null, null];
+  if (!Array.isArray(pd.bar)) for (const id of ownedRelics()) if (P.bar.includes(null)) P.bar[P.bar.indexOf(null)] = id;
+  const handOk = Number.isInteger(pd.hand) && pd.hand >= 0 && (pd.hand < RELIC_FIRST ? pd.hand < P.inv.length : !!P.bar[pd.hand - RELIC_FIRST]);
+  P.hand = handOk ? pd.hand : 0;
   P.home = hOf(pd.home)!;
   P.feeder = pd.feeder != null ? G.npcs.find((n) => n.id === pd.feeder) : null;
   Object.assign(P.body, st.pbody);
   P.maxStamina ??= 100; // 기력이 생기기 전에 저장한 판
   P.stamina ??= P.maxStamina;
+  P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
 
   clearPersonCache();
   glowers.length = 0;

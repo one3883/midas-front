@@ -31,11 +31,33 @@ import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, pa
 import { hurt, legSlow, lostParts } from '../units/body';
 import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
+import { combatClock } from '../world';
 import { aiTurn } from './ai';
 import { type Attack, defaultMelee } from './attacks';
 import { unitAt, walkable } from './grid';
+import { equipRelic } from '../player/relics';
+import { armAfterCombat, armTurnStart } from './rightArm';
 
-export type CombatReason = '발견' | '선제공격' | '대화';
+export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
+
+/** 전투가 끝난 까닭. down = 죽지 않는 판에서 쓰러짐, escape = 탈출 칸 도착 */
+export type CombatResult = 'win' | 'defeat' | 'flee' | 'twist' | 'down' | 'escape';
+
+/** 이기는 조건: 적 전멸 / N라운드 버티기 / 이 칸에 도착하기 */
+export type CombatGoal = { kind: 'kill' } | { kind: 'survive'; rounds: number } | { kind: 'reach'; x: number; y: number };
+
+/**
+ * 대본 전투(프롤로그 같은 정해진 판)의 규칙.
+ * 이 값을 주면 근처 사람이 저절로 끼어들지 않고, 정해 둔 참가자끼리만 싸운다.
+ */
+export interface ScriptOpts {
+  noTwist?: boolean; // 플레이어의 변환이 실수로 뒤틀리지 않는다 (프롤로그 5장)
+  allies?: Unit[]; // 플레이어 편으로 함께 싸울 유닛 (없으면 혼자)
+  goal?: CombatGoal; // 없으면 적 전멸
+  noDeath?: boolean; // 쓰러져도(죽음의 문턱) 죽지 않고 'down'으로 끝난다
+  noFlee?: boolean; // 도망치기 버튼을 없앤다
+  onEnd?: (res: CombatResult) => void; // 끝난 뒤 다음 장면을 이어 붙이는 곳
+}
 
 const JOIN_RANGE = 8; // 이 거리 안의 같은 편이 함께 싸운다
 const MAX_ENEMY = 6;
@@ -60,6 +82,18 @@ export interface Fighter {
   fled: boolean;
   glowed?: boolean;
   killer?: string;
+  charge: Charge | null; // 변환을 모으는 중 (서툰 자: 한 차례 빛난 뒤 다음 차례에 들어간다)
+}
+
+/**
+ * 모으는 중인 변환.
+ * 공격이면 atk/tgt, 팔 굳히기면 arm. due = 이번 차례가 터뜨릴 차례 (안 쓰면 흩어진다)
+ */
+export interface Charge {
+  atk?: Attack;
+  tgt?: Fighter;
+  arm?: '왼팔' | '오른팔';
+  due: boolean;
 }
 
 interface Combat {
@@ -76,6 +110,7 @@ interface Combat {
   ended: boolean;
   pc: Fighter; // 플레이어
   kills: Foe[]; // 쓰러뜨린 적 (전리품 계산용)
+  script: ScriptOpts | null; // 대본 전투면 그 규칙
 }
 
 /** 지금 진행 중인 전투 (없으면 null) */
@@ -99,14 +134,14 @@ function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
   const f: Fighter = {
     ref, side, isP, isFoe, name: '', init: 0, speed: 0, moveMax: 0, dodge: 0, armor: 0,
     status: { bleed: [], stun: 0, sleep: 0, guard: 0 },
-    surprised: false, door: false, dead: false, fled: false,
+    surprised: false, door: false, dead: false, fled: false, charge: null,
   };
   if (isFoe) {
     const r = ref as Foe;
     const [sp, mv, dg] = FOE_STATS[r.kind];
     f.name = r.origin ? `${J(r.origin, '이었던', '였던')} 것` : r.name;
     f.speed = sp;
-    f.moveMax = mv;
+    f.moveMax = r.move ?? mv;
     f.dodge = dg;
     f.armor = r.armor || 0;
     if (r.sleep > 0) f.status.sleep = 3;
@@ -119,6 +154,13 @@ function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
     f.moveMax = Math.max(1, (knight ? 5 : 4) - slow);
     f.dodge = Math.max(0, (isP ? 12 : 5) - slow * 6);
     f.armor = isP && pMonster() ? 2 : 0;
+    if (isP && P.story === 'ch1') {
+      // 프롤로그 1장의 장군: 노련한 능력자의 몸
+      f.speed = 9;
+      f.moveMax = 5;
+      f.dodge = 25;
+      f.armor = 2;
+    }
   }
   return f;
 }
@@ -134,12 +176,14 @@ function canFight(u: Unit): boolean {
 /**
  * 전투를 시작한다.
  * participants: 플레이어와 맞서는 쪽 유닛들 (처음 덤빈 / 처음 맞은 유닛)
- * reason: '발견' | '선제공격' | '대화'
+ * reason: '발견' | '선제공격' | '대화' | '대본'
+ * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
  */
-export function startCombat(participants: Unit[], reason: CombatReason) {
+export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   if (CB || P.gone || G.dead || !participants.length) return;
   const near = (u: Unit, list: { x: number; y: number }[]) => list.some((m) => cheb(u, m) <= JOIN_RANGE);
-  const byDist = allUnits().sort((a, b) => cheb(a, P) - cheb(b, P)); // 가까운 순서로 합류
+  // 대본 전투면 아무도 끼어들지 않는다 (합류 후보를 비운다)
+  const byDist = script ? [] : allUnits().sort((a, b) => cheb(a, P) - cheb(b, P)); // 가까운 순서로 합류
 
   // 1) 적 편: 처음 참가자 근처 8칸 안의 같은 편
   const enemies: Unit[] = [...participants];
@@ -156,7 +200,7 @@ export function startCombat(participants: Unit[], reason: CombatReason) {
   }
 
   // 2) 우리 편: 플레이어나 처음 참가자 근처 8칸 안의 우호 유닛, 그리고 짐승·도적과 싸울 땐 마을 경비
-  const allies: Unit[] = [];
+  const allies: Unit[] = script?.allies ? [...script.allies] : [];
   for (const u of byDist) {
     if (allies.length >= MAX_ALLY) break;
     if (enemies.includes(u) || !canFight(u)) continue;
@@ -181,11 +225,11 @@ export function startCombat(participants: Unit[], reason: CombatReason) {
   const pc = mkFighter(P, 'p');
   const fighters = [pc, ...allies.map((u) => mkFighter(u, 'p')), ...enemies.map((u) => mkFighter(u, 'e'))];
   for (const f of fighters) {
-    f.init = f.speed + rint(1, 6);
+    f.init = f.speed + rint(1, 6) + (f.isP && P.tags?.includes('전투감각') ? 2 : 0); // 3장 #전투감각: 먼저 움직인다
     f.surprised = surprised.has(f.ref as Unit);
   }
   const order = fighters.slice().sort((a, b) => b.init - a.init);
-  CB = { fighters, order, idx: -1, round: 1, reason, turn: null, movesLeft: 0, pending: null, busy: false, log: [], ended: false, pc, kills: [] };
+  CB = { fighters, order, idx: -1, round: 1, reason, turn: null, movesLeft: 0, pending: null, busy: false, log: [], ended: false, pc, kills: [], script: script ?? null };
 
   G.paused = true;
   stopObserve();
@@ -195,7 +239,11 @@ export function startCombat(participants: Unit[], reason: CombatReason) {
   const eNames = fighters.filter((f) => f.side === 'e').map((f) => f.name).join(', ');
   if (reason === '발견') blog(`들켰다. ${eNames} — 너를 발견했다. 전투가 시작된다.`);
   else if (reason === '선제공격') blog(`네가 먼저 덤벼든다. 상대: ${eNames}.`);
-  else blog(`말이 끊기고 칼이 뽑힌다. 상대: ${eNames}.`);
+  else if (reason === '대화') blog(`말이 끊기고 칼이 뽑힌다. 상대: ${eNames}.`);
+  else blog(`상대: ${eNames}.`);
+  const goal = script?.goal;
+  if (goal?.kind === 'survive') blog(`${goal.rounds}라운드를 버텨라.`);
+  if (goal?.kind === 'reach') blog('표시된 칸까지 달아나라.');
   if (allies.length) blog(`${allies.map((u) => who(u as Person)).join(', ')} 곁에 선다.`);
   const sur = fighters.filter((f) => f.surprised);
   if (sur.length) blog(`기습이다! ${sur.map((f) => f.name).join(', ')} — 아직 너를 보지 못했다. 첫 라운드에 움직이지 못한다.`);
@@ -238,12 +286,55 @@ export const hpRatio = (f: Fighter) => {
   return b.몸통.hp / b.몸통.max;
 };
 
+// ───────── 변환의 빛 (58번: 서툰 자는 오래, 숙련자는 잠깐) ─────────
+
+/** 변환을 한순간에 끝내는 숙련자인지. 플레이어는 3단계부터, 마을 사람은 기사 (1장 장군도 여기 넣는다) */
+export function skilled(f: Fighter): boolean {
+  if (f.isP) return P.stage >= 3 || P.story === 'ch1'; // 1장의 장군은 숙련자
+  if (f.isFoe) return false; // 뒤틀린 자는 빛이 없고, 특별한 적은 서툰 1단계로 친다
+  return (f.ref as Npc).job === '기사';
+}
+
+/** 이 공격을 쓰려면 한 차례 모아야 하는지 */
+export const needsCharge = (f: Fighter, a: Attack) => !!a.charge && !skilled(f) && f.charge?.atk?.n !== a.n; // 공격 목록은 부를 때마다 새로 만들어지므로 이름으로 비교한다
+
+/** 이 전투원의 변환 빛 색 */
+function glowColor(f: Fighter): number[] {
+  if (f.isP && P.story === 'ch1') return [255, 214, 70]; // 1장 장군의 노란 섬광
+  const mat = f.isP ? P.mat : f.isFoe ? (f.ref as Foe).mat : (f.ref as Npc).mat;
+  return MAT_COLOR[mat ?? ''] || (f.isFoe ? (f.ref as Foe).color : undefined) || [220, 220, 255];
+}
+
+/** 숙련자의 변환: 쓰는 순간 잠깐 반짝이고 끝 */
+function flashGlow(f: Fighter) {
+  glowers.push({ n: f.ref, c: glowColor(f), until: G.mins + 2, flash: performance.now() + 700 });
+}
+
+/** 서툰 자의 변환 시작: 빛이 켜지고, 다음 자기 차례까지 꺼지지 않는다 */
+export function beginCharge(f: Fighter, c: Omit<Charge, 'due'>) {
+  f.charge = { ...c, due: false };
+  glowers.push({ n: f.ref, c: glowColor(f), until: Infinity });
+  const where = c.arm ? J(c.arm, '이', '가') : '손끝이';
+  blog(`${f.name}의 ${where} 빛나기 시작한다. ${f.isP ? '다음 차례에 변환이 끝난다.' : '무언가 온다.'}`);
+}
+
+/** 모으던 변환이 끝나거나 흩어졌다: 빛을 끈다 */
+export function endCharge(f: Fighter, why?: string) {
+  if (!f.charge) return;
+  f.charge = null;
+  for (let i = glowers.length - 1; i >= 0; i--) if (glowers[i].n === f.ref && glowers[i].until === Infinity) glowers.splice(i, 1);
+  if (why) blog(why);
+}
+
 /** 시선을 상대 쪽으로 */
 const faceTo = (a: Fighter, b: Fighter) => face(a.ref, b.ref.x - a.ref.x, b.ref.y - a.ref.y);
 
 /** 차례를 끝내고 다음 사람에게 */
 export function endTurn(delay = 450) {
   if (!CB || CB.ended) return;
+  // 터뜨릴 차례에 쓰지 않은 변환은 흩어진다
+  const t = CB.turn;
+  if (t?.charge?.due) endCharge(t, `${t.name}의 빛이 흩어진다. 모으던 변환을 놓쳤다.`);
   CB.pending = null;
   CB.turn = null;
   render();
@@ -258,7 +349,15 @@ function nextTurn() {
   CB.idx++;
   if (CB.idx >= CB.order.length) {
     CB.idx = 0;
+    // 버티기: 정한 라운드를 다 넘기면 이긴다
+    const g = CB.script?.goal;
+    if (g?.kind === 'survive' && CB.round >= g.rounds) {
+      blog(`${g.rounds}라운드를 버텼다.`);
+      endCombat('win');
+      return;
+    }
     CB.round++;
+    combatClock(); // 전투 중에도 시간은 흐른다: 1라운드 = 세계의 한 걸음(2분)
     blog(`— 라운드 ${CB.round} —`);
   }
   const f = CB.order[CB.idx];
@@ -298,6 +397,16 @@ function nextTurn() {
     blog('손이 떨려 아무것도 하지 못한다. (흔들림)');
     return endTurn(500);
   }
+  if (f.isP) armTurnStart(); // 굶주린 오른팔이 몸통을 갉아먹는다
+  // 모아 둔 변환: 이번 차례에 끝난다
+  if (f.charge) {
+    f.charge.due = true;
+    if (f.charge.arm) finishHarden(f); // 팔 굳히기는 저절로 끝나고, 차례는 그대로 이어진다
+    else if (f.isP && f.charge.atk) {
+      CB.pending = f.charge.atk;
+      blog('모아 둔 변환이 손끝에서 떨린다. 걸어간 뒤 대상을 골라라. 다른 행동을 하면 빛이 흩어진다.');
+    }
+  }
   render();
   if (f.isP) return; // 플레이어 차례: 입력을 기다린다 (combatInput.ts)
   setTimeout(() => aiTurn(f), 350);
@@ -309,12 +418,16 @@ function nextTurn() {
 export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (!CB) return;
   faceTo(c, t);
-  if (atk.glow) {
-    const r = c.ref as Npc;
-    glowers.push({ n: r, c: MAT_COLOR[r.mat] || [220, 220, 255], until: G.mins + 6 });
+  if (c.charge?.atk && c.charge.atk.n === atk.n) {
+    // 모아 둔 변환이 끝나며 들어간다: 빛이 꺼진다
+    endCharge(c);
+    blog(`${c.name}의 변환이 끝났다.`);
+  } else if (atk.glow || atk.charge) {
+    // 숙련자(또는 모을 필요 없는 변환): 잠깐 반짝
+    flashGlow(c);
     if (!c.glowed) {
       c.glowed = true;
-      blog(`${J(c.name, '이', '가')} 변환한다. ${r.mat} 빛이 번진다.`);
+      blog(`${J(c.name, '이', '가')} 변환한다. 빛이 번쩍였다 꺼진다.`);
     }
   }
   const targets =
@@ -329,9 +442,10 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
 }
 
 /** 한 대상에게 한 번: 명중 → 피해 계산 → 부가 효과 */
-function hit(c: Fighter, atk: Attack, t: Fighter) {
+export function hit(c: Fighter, atk: Attack, t: Fighter) {
   const sleeping = t.status.sleep > 0;
-  const accBonus = (c.isP && P.affl === '흔들림' ? -10 : 0) + (c.isP && P.affl === '결의' ? 10 : 0);
+  const accBonus =
+    (c.isP && P.affl === '흔들림' ? -10 : 0) + (c.isP && P.affl === '결의' ? 10 : 0) + (c.isP && P.tags?.includes('전투감각') ? 5 : 0); // 3장 방과 후 태그
   if (!sleeping && !chance((atk.acc - t.dodge + accBonus) / 100)) {
     blog(`${c.name}의 ${atk.n}, 빗나간다.`);
     return;
@@ -405,6 +519,7 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
     addDecal(f.x, f.y, 'blood', 2880);
     if (f.hp <= 0) {
       t.dead = true;
+      endCharge(t, t.charge ? `${t.name}의 빛이 꺼진다. 변환은 끝나지 못했다.` : undefined);
       blog(`${J(t.name, '이', '가')} 쓰러진다.`);
       G.foes = G.foes.filter((x) => x !== f); // 지도에서 바로 치운다 (자리가 빈다)
       if (G.sel === f) G.sel = null;
@@ -417,6 +532,7 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
     if (chance(0.33)) {
       t.dead = true;
       t.killer = src ? src.name : '출혈';
+      endCharge(t, t.charge ? `${t.name}의 빛이 꺼진다. 변환은 끝나지 못했다.` : undefined);
       blog(`${J(t.name, '이', '가')} 죽음의 문턱을 넘는다.`);
       if (!t.isP) {
         personDied(t, src);
@@ -479,22 +595,108 @@ export function addStress(v: number) {
 // ───────── 플레이어 전용 행동 ─────────
 
 /** 팔을 굳혀 막기: 1단계면 그 팔은 영영 굳는다. 실수하면 뒤틀린다 */
+// ───────── 전신 헌신 · 빛나는 부위 베기 (docs/combat.md 3·4번) ─────────
+
+/** 모아 둔 전신 헌신이 터진다: 반경 2칸 안 모두(같은 편 포함)를 치고, 쓴 자는 죽는다. 몸은 남지 않는다 */
+export function devoteBlast(f: Fighter) {
+  if (!CB || !f.charge?.atk) return;
+  const atk = { ...f.charge.atk, acc: 999 }; // 터지는 것은 피할 수 없다. 반경 밖으로 달아났어야 했다
+  endCharge(f);
+  blog(`${f.name}의 온몸이 터진다.`);
+  for (const o of CB.fighters) {
+    if (o === f || o.dead || o.fled || cheb(o.ref, f.ref) > 2) continue;
+    hit(f, atk, o);
+  }
+  // 쓴 자는 죽는다. 헌신한 몸은 터져서 핵도 전리품도 남지 않는다 (kills에 넣지 않는다)
+  f.dead = true;
+  if (f.isFoe) {
+    const r = f.ref as Foe;
+    r.hp = 0;
+    addDecal(r.x, r.y, 'blood', 2880);
+    G.foes = G.foes.filter((x) => x !== r);
+    if (G.sel === r) G.sel = null;
+  }
+}
+
+/**
+ * 빛나는 부위 베기: 변환 중인 부위는 살과 재질의 경계가 갈라져 무르다. 그 틈을 자른다.
+ * 맞으면 그 부위가 잘려 나가고 변환이 끊긴다. 대신 신경이 끊기는 것이라 20% 확률로 상대가 뒤틀린다.
+ */
+export function cutGlowing(c: Fighter, atk: Attack, t: Fighter) {
+  if (!CB || !t.charge) return;
+  faceTo(c, t);
+  if (!chance((atk.acc - t.dodge) / 100)) {
+    blog(`${c.name}의 칼끝이 빛나는 부위를 스치고 지나간다. 빗나갔다.`);
+    return;
+  }
+  const charged = t.charge.atk;
+  const what = charged?.finisher ? '팔' : '손가락';
+  endCharge(t, `${c.name}의 칼이 빛나던 ${J(what, '을', '를')} 잘라 낸다. 빛이 꺼진다. 변환은 끝나지 못했다.`);
+  // 잘린 부위로 하던 공격은 다시 못 쓴다 (잘린 부위는 변환할 수 없다, 4번)
+  if (t.isFoe && charged) {
+    const r = t.ref as Foe;
+    if (r.attacks) r.attacks = r.attacks.filter((a) => a.n !== charged.n);
+    if (charged.finisher) r.finisher = undefined;
+  }
+  applyDmg(t, rint(atk.dmg[0], atk.dmg[1]), c);
+  if (t.dead || !t.isFoe) return;
+  if (chance(0.2)) twistFoe(t);
+}
+
+/** 적이 그 자리에서 뒤틀린다: 뒤틀리는 순간만 빛나고(57번), 갑옷을 두르고 더 강해져 다시 덤빈다 */
+function twistFoe(t: Fighter) {
+  const r = t.ref as Foe;
+  flashGlow(t);
+  blog(`끊긴 신경에서 ${J(t.name, '이', '가')} 비명을 지른다. 온몸이 번쩍이며 ${r.mat ?? '재질'} 갑옷으로 뒤덮인다. 빛이 꺼진다. 다시는 빛나지 않는다.`);
+  r.kind = 'tw';
+  r.origin = undefined;
+  r.name = `뒤틀린 ${r.name}`;
+  r.max += 10;
+  r.hp = Math.min(r.max, r.hp + 10);
+  r.armor = 2;
+  r.attacks = undefined; // 뒤틀린 자의 기본 공격 (후려치기·내려찍기·갑옷 조각)
+  r.devote = false;
+  r.finisher = undefined;
+  r.move = undefined;
+  t.name = r.name;
+  t.armor = 2;
+  t.moveMax = FOE_STATS.tw[1];
+  addStress(15);
+}
+
 export function harden() {
   if (!CB) return;
   const L = lostParts(P.body);
   const arm = (['왼팔', '오른팔'] as const).find((a) => !L.includes(a) && !P.body.trans[a]);
   if (!arm) return;
-  glowers.push({ n: P, c: MAT_COLOR[P.mat ?? ''] || [200, 200, 200], until: G.mins + 10 });
-  if (chance(transformChance() * 1.5)) {
+  if (!CB.script?.noTwist && chance(transformChance() * 1.5)) {
+    flashGlow(CB.pc);
     blog(`${J(arm, '을', '를')} 굳히던 신경이 끊어진다…`);
     endCombat('twist');
     setTimeout(twistPlayer, 50);
     return;
   }
-  P.body.trans[arm] = true;
+  // 팔을 앞에 드는 순간부터 막는다 (반쯤 굳은 팔이 가린다)
   CB.pc.status.guard = 2;
-  blog(`${J(arm, '을', '를')} ${J(P.mat!, '으로', '로')} 굳혀 앞을 가린다. ${P.stage >= 2 ? '' : '이 팔은 다시 움직이지 않는다. '}다음 두 번의 공격을 반으로 막는다.`);
+  if (skilled(CB.pc)) {
+    flashGlow(CB.pc);
+    P.body.trans[arm] = true;
+    blog(`${J(arm, '을', '를')} 한순간에 ${J(P.mat!, '으로', '로')} 굳혀 앞을 가린다. 다음 두 번의 공격을 반으로 막는다.`);
+  } else {
+    // 서툰 1단계: 빛이 켜지고, 다음 차례에야 다 굳는다
+    beginCharge(CB.pc, { arm });
+    blog(`${J(arm, '을', '를')} 앞에 들어 막는다. 다음 두 번의 공격을 반으로 막는다.`);
+  }
   endTurn();
+}
+
+/** 모으던 팔 굳히기가 끝났다 (서툰 자의 다음 차례 시작) */
+function finishHarden(f: Fighter) {
+  const arm = f.charge?.arm;
+  endCharge(f);
+  if (!arm || !f.isP) return;
+  P.body.trans[arm] = true;
+  blog(`${J(arm, '이', '가')} 끝까지 ${J(P.mat!, '으로', '로')} 굳었다. 빛이 꺼진다.${P.stage >= 2 ? '' : ' 이 팔은 다시 움직이지 않는다.'}`);
 }
 
 export function breath() {
@@ -505,6 +707,7 @@ export function breath() {
 }
 
 export function tryFlee() {
+  if (CB?.script?.noFlee) return; // 버튼도 없지만, 단축키로 불려도 막는다
   const p = 0.6 - legSlow(P.body) * 0.2;
   if (chance(p)) {
     blog('등을 돌려 달아난다.');
@@ -517,10 +720,22 @@ export function tryFlee() {
 
 // ───────── 전투 끝 ─────────
 
-function checkEnd(): boolean {
+/** 전투가 끝났는지 보고, 끝났으면 정리한다. 플레이어가 걸은 뒤에도 부른다 (탈출 칸) */
+export function checkEnd(): boolean {
   if (!CB || CB.ended) return true;
+  const s = CB.script;
+  // 죽지 않는 판: 죽음의 문턱에 서는 순간 쓰러진 것으로 끝난다
+  if (s?.noDeath && (CB.pc.dead || CB.pc.door)) {
+    endCombat('down');
+    return true;
+  }
   if (CB.pc.dead) {
     endCombat('defeat');
+    return true;
+  }
+  // 탈출: 표시된 칸에 서면 끝
+  if (s?.goal?.kind === 'reach' && P.x === s.goal.x && P.y === s.goal.y) {
+    endCombat('escape');
     return true;
   }
   if (!aliveOf('e').length) {
@@ -531,10 +746,11 @@ function checkEnd(): boolean {
 }
 
 /** 전투를 끝내고 탐험으로 돌아간다: 전리품, 살아남은 적, 다친 사람 정리 */
-export function endCombat(res: 'win' | 'defeat' | 'flee' | 'twist') {
+export function endCombat(res: CombatResult) {
   if (!CB) return;
   const B0 = CB;
   B0.ended = true;
+  for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
   CB = null;
 
   // 쓰러뜨린 적에게서 얻은 것
@@ -551,6 +767,7 @@ export function endCombat(res: 'win' | 'defeat' | 'flee' | 'twist') {
       loot.push(`${m}냥`);
       if (r.charges) {
         P.wand = (P.wand || 0) + r.charges;
+        equipRelic('wand');
         loot.push(`번개 지팡이 (남은 번개 ${r.charges}번)`);
       }
     } else if (r.kind === 'beast' || r.kind === 'sixleg') {
@@ -568,17 +785,19 @@ export function endCombat(res: 'win' | 'defeat' | 'flee' | 'twist') {
     }
   }
   // 살아남은 사람·적
+  // 달아났거나(flee), 대본 판이 쓰러짐·탈출로 끝났으면 적이 곧바로 다시 덤비지 않게 한다
+  const calm = res === 'flee' || res === 'down' || res === 'escape';
   for (const f of B0.fighters) {
     if (f.isP || f.dead) continue;
     if (f.isFoe) {
       const r = f.ref as Foe;
-      if (res === 'flee') r.sleep = Math.max(r.sleep || 0, 20); // 도망치면 잠깐 쫓아오지 않는다
+      if (calm) r.sleep = Math.max(r.sleep || 0, 20); // 잠깐 쫓아오지 않는다
     } else {
       const n = f.ref as Npc;
       for (const k of ['몸통', '머리'] as const) if (n.body[k].hp <= 0) n.body[k].hp = 1;
       n.key = null; // 일과로 돌아가 길을 새로 찾는다
       n.path = [];
-      if (res === 'flee' && n.attitude === '적대') n.attitude = '경계'; // 달아나면 쫓지는 않는다
+      if (calm && n.attitude === '적대') n.attitude = '경계'; // 쫓지는 않는다
     }
   }
   G.paused = false;
@@ -613,7 +832,12 @@ export function endCombat(res: 'win' | 'defeat' | 'flee' | 'twist') {
       }
     }
   }
+  if (res === 'down') log('눈앞이 하얘진다. 무릎이 꺾이고, 땅이 얼굴로 다가온다.');
+  if (res === 'escape') log('빠져나왔다. 등 뒤에서 고함이 멀어진다.');
   if (P.stress < 100) P.affl = null;
   render();
+  // 대본 전투: 끝난 결과를 다음 장면으로 넘긴다
+  armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (진 판은 위에서 이미 끝났다)
+  B0.script?.onEnd?.(res);
 }
 

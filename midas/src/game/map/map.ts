@@ -3,12 +3,12 @@
 // 이 파일을 처음 import하는 순간 지도가 한 번 만들어진다 (맨 위에서 바로 실행되는 코드).
 // 씨앗 난수 rnd를 쓰므로, 다른 파일이 이보다 먼저 rnd를 쓰면 지도가 달라진다.
 
-import { R, rnd } from '../core/random';
+import { mulberry32, rnd } from '../core/random';
 import type { Building, Pos } from '../core/types';
-import { BANK, DOOR, FIELD, FLOOR, RIVER, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
+import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, WELL, RIVER, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 
 export const W = 64;
-export const H = 44;
+export const H = 60;
 
 /** 칸마다 종류 (tiles.ts의 번호) */
 export const tile = new Uint8Array(W * H);
@@ -24,19 +24,25 @@ export const I = (x: number, y: number) => y * W + x;
 export const riverX = (y: number) => 57 + Math.round(Math.sin(y / 5) * 1.5 + Math.sin(y / 11));
 
 /** 기둥의 흙이 깔린 초록 분지 안인지 (타원) */
-export const inBasin = (x: number, y: number) => ((x - 30) / 21) ** 2 + ((y - 22) / 15) ** 2 <= 1;
+const villageBasin = (x: number, y: number) => ((x - 30) / 21) ** 2 + ((y - 22) / 15) ** 2 <= 1;
 
+const southBasin = (x: number, y: number) => ((x - 30) / 17) ** 2 + ((y - 44) / 12) ** 2 <= 1;
+export const inBasin = (x: number, y: number) => villageBasin(x, y) || southBasin(x, y);
+
+// 새 구역의 지형 난수는 기존 마을 사람을 뽑는 난수와 별도로 쓴다.
+const southRandom = mulberry32(413);
 // ───────── 1) 땅 깔기: 강, 강가, 분지(기름진 흙), 황무지 ─────────
 for (let y = 0; y < H; y++) {
   for (let x = 0; x < W; x++) {
     const i = I(x, y);
-    vari[i] = R(6);
+    const random = y < 44 ? rnd : southRandom;
+    vari[i] = Math.floor(random() * 6);
     const rx = riverX(y);
     if (x >= rx) tile[i] = RIVER;
     else if (x === rx - 1) tile[i] = BANK;
-    else if (inBasin(x, y)) tile[i] = SOIL;
+    else if (villageBasin(x, y)) tile[i] = SOIL;
     else {
-      const r = rnd();
+      const r = random();
       tile[i] = r < 0.05 ? ROCK : r < 0.07 ? TREE : WILD;
     }
   }
@@ -54,8 +60,26 @@ const FIELD_RECTS = [
 for (const [x0, y0, x1, y1] of FIELD_RECTS) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (tile[I(x, y)] === SOIL) tile[I(x, y)] = FIELD;
 }
+// 기존 밭의 경계를 정한 뒤 남쪽 분지를 잇는다.
+for (let y = 32; y < H; y++) {
+  for (let x = 0; x < W; x++) {
+    if (southBasin(x, y) && !villageBasin(x, y)) tile[I(x, y)] = SOIL;
+  }
+}
+export const abandonedFields = new Map<number, number>();
+const debrisKinds = [FIELD_ROCK, FIELD_WEEDS, FIELD_STUMP];
+for (const [left, top, width] of [[24, 44, 6], [33, 47, 5]]) {
+  for (let y = top; y < top + 4; y++) {
+    for (let x = left; x < left + width; x++) {
+      const i = I(x, y);
+      const kind = debrisKinds[vari[i] % debrisKinds.length];
+      tile[i] = kind;
+      abandonedFields.set(i, kind);
+    }
+  }
+}
 for (let x = 0; x <= riverX(24) - 2; x++) tile[I(x, 24)] = ROAD; // 서쪽 길 ~ 강
-for (let y = 6; y <= 38; y++) tile[I(31, y)] = ROAD; // 남북 길
+for (let y = 6; y <= 51; y++) tile[I(31, y)] = ROAD; // 남북 길
 for (let y = 10; y <= 15; y++) for (let x = 38; x <= 46; x++) tile[I(x, y)] = ROAD; // 장터 마당
 for (const [x, y] of [[39, 11], [41, 11], [43, 11], [45, 11], [39, 14], [41, 14], [43, 14], [45, 14]]) tile[I(x, y)] = STALL;
 
@@ -92,6 +116,15 @@ export const guardH = bld('경비 초소', 44, 28, 5, 4, 2, 0);
 export const houses = [[23, 9], [33, 8], [10, 17], [16, 17], [21, 26], [26, 27], [34, 27], [39, 19], [45, 19], [38, 32]].map(([x, y]) =>
   bld('흙벽돌 집', x, y, 4, 4, 1, 3),
 );
+// 집 문 앞 한 줄은 통로로 남긴다.
+const [homeX, homeY] = houses[5].door;
+for (let y = homeY + 2; y <= homeY + 4; y++) {
+  for (let x = homeX - 1; x <= homeX + 2; x++) tile[I(x, y)] = HOME_FIELD;
+}
+tile[I(homeX + 3, homeY + 1)] = WELL;
+/** 프롤로그 6장 숨을 곳: 남쪽 첫 버려진 밭 서쪽의 버려진 움막과, 그 앞의 버려진 우물 (prologue/ch6.ts) */
+export const hideout = bld('버려진 움막', 19, 44, 4, 4, 1, 3);
+tile[I(23, 48)] = WELL;
 tile[I(15, 29)] = STONE;
 tile[I(18, 30)] = STONE;
 depot.floors = depot.floors.filter(([x, y]) => tile[I(x, y)] === FLOOR);
@@ -103,7 +136,7 @@ export const VISIT: Building = { id: -1, name: '장터', floors: marketT, door: 
 
 /** 걸어서 들어갈 수 있는 칸인지 (벽, 강, 보온석 더미는 못 지나간다) */
 export const pass = (x: number, y: number) =>
-  x >= 0 && y >= 0 && x < W && y < H && tile[I(x, y)] !== WALL && tile[I(x, y)] !== RIVER && tile[I(x, y)] !== STONE;
+  x >= 0 && y >= 0 && x < W && y < H && tile[I(x, y)] !== WALL && tile[I(x, y)] !== RIVER && tile[I(x, y)] !== STONE && tile[I(x, y)] !== WELL && !fieldDebris[tile[I(x, y)]];
 
 /** 건물 안인지 */
 export const indoor = (x: number, y: number) => {

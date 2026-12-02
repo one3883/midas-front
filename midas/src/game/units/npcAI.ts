@@ -14,12 +14,14 @@ import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
-import { EXIT_E, EXIT_W, I, W, guardH, indoor, marketT, school, tile } from '../map/map';
-import { D4, bfs, cheb } from '../map/path';
+import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school, tile } from '../map/map';
+import { D4, D8, bfs, cheb } from '../map/path';
 import { FIELD } from '../map/tiles';
 import { crop } from '../map/traces';
+import { STEP_MS } from '../player/actions';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
+import { moveHint } from '../render/render';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { arrestPlayer, knightGlow } from '../village/federation';
@@ -31,13 +33,92 @@ import { FIGHTERS, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { plan, retarget } from './schedule';
 
+/** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
+const NPC_STEP_MS = 250;
+
+/** NPC마다 지금 걸음이 끝나는 시각 (performance.now 기준). 이때까지는 다음 걸음을 떼지 않는다 */
+const stepEnd = new WeakMap<Npc, number>();
+
 /** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다) */
 function stepTo(n: Npc, c: number) {
   const x = c % W;
   const y = (c / W) | 0;
-  face(n, x - n.x, y - n.y);
+  const dx = x - n.x;
+  const dy = y - n.y;
+  face(n, dx, dy);
   n.x = x;
   n.y = y;
+  // 걸음 박자: 주인공과 같은 방식 (player/actions.ts stepMs). 대각선이 빨라지지 않게 √2배
+  const now = performance.now();
+  // 주인공 곁을 따라오는 사람({친구}, 프롤로그 4장)은 주인공만큼 빠르다 (player/actions.ts STEP_MS)
+  const pace = n.follow ? STEP_MS : NPC_STEP_MS;
+  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1);
+  const prev = stepEnd.get(n) ?? 0;
+  // 앞 걸음이 아직 안 끝났으면(세계 턴의 걸음이 겹침) 그 끝에 이어 붙이고,
+  // 방금 끝났으면 끝난 시각부터 센다(타이머가 늦게 깬 만큼 멈칫하지 않게).
+  // 잠·월 단위처럼 한꺼번에 여러 턴을 돌릴 때 끝없이 밀리지 않도록 1초 넘게 앞서면 지금부터 다시 센다
+  const base = prev > now - 50 && prev < now + 1000 ? prev : now;
+  stepEnd.set(n, base + dur);
+  moveHint(n, Math.min(now, base), base + dur);
+}
+
+/**
+ * 세계 턴 사이의 걸음 (clock.ts가 매 프레임쯤 부른다).
+ * 시간은 1초에 2분씩만 흐르는데 NPC가 1초에 한 칸만 걸으면 굼떠 보인다.
+ * 그래서 그 사이에 "이미 정해 둔 길"을 걸음 박자대로 더 걷게 한다. 생각(일과·성향)은 stepNpc에서만 한다.
+ * 마지막 한 칸은 남겨 둔다: 도착했을 때 할 일(머무르기, 작물 거두기)은 stepNpc가 처리하기 때문이다.
+ */
+export function walkTick(now: number) {
+  for (const n of G.npcs) {
+    // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
+    if (n.follow || n.chaseP || n.watch) {
+      if (!n.transforming && (stepEnd.get(n) ?? 0) <= now && cheb(n, P) > 1) pursue(n);
+      continue;
+    }
+    if (n.transforming || legSlow(n.body) || n.path.length < 2) continue;
+    if ((stepEnd.get(n) ?? 0) > now) continue; // 아직 앞 걸음 중
+    stepTo(n, n.path.shift()!);
+  }
+}
+
+/**
+ * 주인공에게 가는 길을 새로 깐다 (세계 턴마다). 주인공이 선 칸 바로 앞에서 멈춘다.
+ * 걷기는 walkTick이 박자대로 이어 간다. 곁에 붙어 있으면 서 있는다.
+ */
+function pursue(n: Npc) {
+  const keep = n.watch ? WATCH_DIST : 1; // 감시꾼은 멀찍이 떨어져 지켜보기만 한다
+  if (cheb(n, P) <= keep) {
+    n.path = [];
+    face(n, P.x - n.x, P.y - n.y);
+    return;
+  }
+  const pth = bfs(n.x, n.y, P.x, P.y);
+  if (!pth) return;
+  pth.splice(Math.max(0, pth.length - keep)); // 주인공 곁(감시꾼은 WATCH_DIST칸 밖)에서 멈춘다
+  n.path = pth;
+  if (n.path.length) stepTo(n, n.path.shift()!);
+}
+
+/** 감시꾼이 주인공과 두는 거리 (프롤로그 6장) */
+const WATCH_DIST = 6;
+
+/** 주인공에게서 한 칸 비켜선다 (숨어 지내는 주인공을 피하는 마을 사람, 프롤로그 6장) */
+export function sidestep(n: Npc) {
+  let best: number | null = null;
+  let bestD = cheb(n, P);
+  for (const [dx, dy] of D8) {
+    const x = n.x + dx;
+    const y = n.y + dy;
+    const d = Math.max(Math.abs(x - P.x), Math.abs(y - P.y));
+    if (d > bestD && epass(x, y) && !(x === P.x && y === P.y)) {
+      bestD = d;
+      best = I(x, y);
+    }
+  }
+  if (best === null) return;
+  n.path = [];
+  stepTo(n, best);
+  face(n, n.x - P.x, n.y - P.y); // 등을 돌린다 (눈을 피한다)
 }
 
 /** 경로의 첫 칸으로 한 걸음 (매번 새로 길을 찾는다) */
@@ -51,6 +132,7 @@ export function stepNpc(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
   if (n.transforming) return; // 변환 중엔 움직이지 않는다
   if (legSlow(n.body) && G.tick % 2) return; // 다리를 잃으면 두 턴에 한 번
+  if (n.follow || n.chaseP || n.watch) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
 
   // ── 1. 도망자 아이 ──

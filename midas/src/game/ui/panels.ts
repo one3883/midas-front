@@ -6,8 +6,10 @@
 
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
+import { ITEM_NAMES } from '../player/inventory';
+import { foodMenu, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
-import { throwDew } from '../player/actions';
+import { relicMenu } from '../player/relics';
 import { toggleForm, transformChance, transformMenu } from '../player/transform';
 import { BASE_H, BASE_W, cam, toggleZoom } from '../render/screen';
 import { loadGame, saveGame } from '../save';
@@ -23,7 +25,7 @@ import { observing, toggleObserve } from './observe';
 import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'log', page: 0 };
+export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes', page: 0 };
 export const panelOpen = () => panel.kind !== null;
 
 export function openMenu() {
@@ -42,13 +44,15 @@ const run = (fn: () => void) => () => {
 function drawMenu() {
   const items: [string, SpriteName, () => void][] = [
     ['변환', 'iconSpark', run(transformMenu)],
-    [`이슬 뿌리기 (${G.pdew})`, 'iconWater', run(throwDew)],
+    ['유물 칸', 'iconShield', run(relicMenu)],
+    ...(showFoodMenu() ? ([['먹을 것', 'iconStamina', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
     ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
     [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
     [cam.zoom === 1 ? '지도 크게' : '지도 작게', 'iconInfo', run(toggleZoom)],
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconPlay', run(toggleJoystick)],
     ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],
     ['기록', 'iconBook', () => ((panel.kind = 'log'), (panel.page = -1))],
+    ...(P.notes?.length ? ([['수첩', 'iconBook', () => ((panel.kind = 'notes'), (panel.page = 0))]] as [string, SpriteName, () => void][]) : []),
     ['저장', 'iconSave', run(saveGame)],
     ['불러오기', 'iconLoad', run(loadGame)],
     ['닫기', 'iconCross', run(() => {})],
@@ -113,6 +117,7 @@ function statsLines(): string[] {
     }),
     '',
     `[소지품] ${items}`,
+    `[농사] ${P.inv.filter((item) => item.n > 0).map((item) => `${ITEM_NAMES[item.id] ?? item.id} ×${item.n}`).join(', ')}`,
     `[집] ${fam.length ? fam.map((n) => `${n.name}(${n.job})`).join(', ') : '식구가 없다'}. 형편: ${means(P.home) || '-'}`,
     G.clues.includes('start') ? `[기둥 살해 사건] ${clueText()}` : '',
     `[인연] ${met.length ? met.map((n) => `${n.name}(${n.job}) ${bondLabel(n.bond)}`).join(', ') : '아직 아는 사람이 없다'}`,
@@ -151,4 +156,12 @@ export function drawPanels() {
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines());
   else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t));
+  else if (panel.kind === 'notes') drawTextPanel('수첩: 변환', noteLines());
+}
+
+/** 수첩 '변환' 쪽: 3장 수업에서 적은 줄 (prologue/ch3.ts note) + 방과 후에 고른 태그 */
+function noteLines(): string[] {
+  const lines = (P.notes ?? []).map((l) => `· ${l}`);
+  if (P.tags?.length) lines.push('', `태그: ${P.tags.map((t) => `#${t}`).join(' ')}`);
+  return lines;
 }

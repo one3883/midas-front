@@ -1,7 +1,7 @@
 // 가구 배치. 이 파일도 import되는 순간 한 번 실행된다.
 // 침대 위치(beds)는 사람들이 잠자러 가는 자리이자 플레이어 시작 위치라서, 사람보다 먼저 놓아야 한다.
 
-import { I, W, H, guardH, houses, pillarH, school } from './map';
+import { I, W, H, guardH, hideout, houses, pillarH, school } from './map';
 
 /** 칸마다 가구 종류 (0 = 없음) */
 export const furn = new Uint8Array(W * H);
@@ -29,6 +29,11 @@ houses.forEach((h, k) => {
   furn[I(...f[3])] = F_TABLE;
   h.blanket = BLANKETS[k];
 });
+
+// 버려진 움막 (프롤로그 6장 숨을 곳): 거적 하나
+hideout.beds = [[20, 45]];
+furn[I(20, 45)] = F_COT;
+hideout.blanket = [90, 80, 60];
 
 // 기둥의 집
 pillarH.beds = [[28, 17], [29, 17]];

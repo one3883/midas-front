@@ -12,14 +12,14 @@ import { text } from '../ui/text';
 import { allUnits, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { attacksOf } from './attacks';
 import { CB, isPlayerTurn } from './combat';
-import { targetsFor } from './combatInput';
+import { chargeDue, targetsFor } from './combatInput';
 import { reachable } from './grid';
 
 
 /** 화면 칸 좌표 */
 const sx = (x: number) => (x - cam.camX) * cam.cell;
 const sy = (y: number) => (y - cam.camY) * cam.cell;
-const vis = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x < cam.camX + cam.cols && y < cam.camY + cam.rows;
+const vis = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x <= cam.camX + cam.cols && y <= cam.camY + cam.rows;
 
 /** 탐험 중에도 보이는 것: 바라보는 방향, 고른 유닛의 시야 */
 export function drawAwareness() {
@@ -56,7 +56,14 @@ export function drawCombatOverlay() {
   if (!CB) return;
   const S = cam.cell;
   const myTurn = isPlayerTurn();
-  if (myTurn && CB.movesLeft > 0 && !CB.pending) {
+  // 대본 전투의 탈출 칸 (초록)
+  const g = CB.script?.goal;
+  if (g?.kind === 'reach' && vis(g.x, g.y)) {
+    ctx.fillStyle = 'rgba(90,230,120,.40)';
+    ctx.fillRect(sx(g.x), sy(g.y), S, S);
+    text('출구', sx(g.x) + 1, sy(g.y) + 2, 7, '#ffffff', '#000000');
+  }
+  if (myTurn && CB.movesLeft > 0 && (!CB.pending || chargeDue())) {
     ctx.fillStyle = 'rgba(80,150,255,.30)';
     for (const [ti, info] of reachable(P, CB.movesLeft)) {
       if (info.cost === 0) continue;
@@ -73,6 +80,12 @@ export function drawCombatOverlay() {
     if (f.dead || f.fled || !vis(f.ref.x, f.ref.y)) continue;
     const mark = f.door ? '†' : f.status.sleep ? 'z' : f.status.stun ? '*' : f.surprised && CB.round === 1 ? '!' : '';
     if (mark) text(mark, sx(f.ref.x) + 1, sy(f.ref.y) + 2, 7, '#ffffff', '#000000');
+    // 변환을 모으는 중: 낮에도 잘 보이게 칸을 그 빛깔로 칠하고 "!!" (다음 차례에 온다)
+    if (f.charge) {
+      ctx.fillStyle = 'rgba(255,230,120,.28)';
+      ctx.fillRect(sx(f.ref.x), sy(f.ref.y), S, S);
+      text('!!', sx(f.ref.x) + S - 9, sy(f.ref.y) + 2, 7, '#ffe070', '#000000');
+    }
   }
   const t = CB.turn;
   if (t && vis(t.ref.x, t.ref.y)) corners('White', sx(t.ref.x), sy(t.ref.y), S, S);

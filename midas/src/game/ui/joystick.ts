@@ -9,7 +9,6 @@ import { G } from '../core/state';
 import { CB } from '../combat/combat';
 import { move } from '../player/actions';
 import { P } from '../player/player';
-import { render } from '../render/render';
 import { BASE_H, ctx } from '../render/screen';
 
 /** 조이스틱 가운데와 반지름 (320×180 기준) */
@@ -32,7 +31,7 @@ try {
 }
 
 /** 지금 붙잡은 손가락, 끈 거리, 걷는 방향 */
-const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], timer: null as number | null, last: 0 };
+const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], last: 0 };
 
 export const joystickOn = () => on;
 export function toggleJoystick() {
@@ -60,16 +59,15 @@ function dirOf(dx: number, dy: number): [number, number] {
   return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
 }
 
-/** 누르고 있는 동안 걷는다 */
-function tick() {
+/** 누르고 있는 동안 걷는다 (매 프레임 그리기 직전: main.ts 루프) */
+export function joyWalk() {
   const [dx, dy] = st.dir;
   if (st.id < 0) return;
-  const gap = CB ? 250 : 110;
+  const gap = CB ? 250 : 0; // 탐험 중 걸음 박자는 move가 정한다 (player/actions.ts stepMs: 대각선은 √2배)
   const now = performance.now();
   if ((dx || dy) && !G.paused && now - st.last >= gap) {
     st.last = now;
     move(dx, dy);
-    render();
   }
 }
 
@@ -77,7 +75,6 @@ export function joyStart(id: number, x: number, y: number) {
   st.id = id;
   st.last = 0;
   joyMove(x, y);
-  if (!st.timer) st.timer = setInterval(tick, 30);
 }
 
 export function joyMove(x: number, y: number) {
@@ -94,15 +91,13 @@ export function joyMove(x: number, y: number) {
   // 방향이 바뀌면 바로 한 걸음 (기다리지 않게)
   if (nd[0] !== st.dir[0] || nd[1] !== st.dir[1]) st.last = 0;
   st.dir = nd;
-  tick();
+  joyWalk();
 }
 
 export function joyEnd() {
   st.id = -1;
   st.ox = st.oy = 0;
   st.dir = [0, 0];
-  if (st.timer) clearInterval(st.timer);
-  st.timer = null;
 }
 
 /** 픽셀 원 (테두리 두께 ring, ring이 0이면 꽉 찬 원) */

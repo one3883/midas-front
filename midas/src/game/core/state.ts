@@ -16,7 +16,7 @@ export const G = {
   // ── 플레이어 소지품 ──
   money: 20, // 냥
   pknots: 0, // 가진 핵
-  pdew: 1, // 가진 사흘 이슬
+  pdew: 0, // 가진 사흘 이슬 (희귀 유물. 처음엔 없다)
 
   // ── 진행 상태 ──
   dead: false,

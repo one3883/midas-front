@@ -62,10 +62,6 @@ export function settle() {
         h.money += 150 * n.knots;
         n.knots = 0;
       }
-      if (n.item === '사흘 이슬' && !n.dew && h.money >= 60 && chance(0.25)) {
-        h.money -= 60;
-        n.dew = 1;
-      }
     }
     const withP = h === P.home && !P.gone && !P.nameless && !P.fugitive ? 1 : 0;
     const inc = fam.reduce((s, n) => s + wage(n), 0);

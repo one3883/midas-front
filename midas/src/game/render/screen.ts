@@ -29,16 +29,18 @@ export const cam = {
   rows: Math.ceil(BASE_H / TILE),
   camX: 0, // 화면 왼쪽 위에 오는 지도 칸
   camY: 0,
+  ox: 0, // 카메라가 칸 사이에 걸쳐 있을 때 더 밀린 픽셀 (0 ~ cell-1). 지도는 이만큼 왼쪽·위로 밀어 그린다
+  oy: 0,
   scale: 1, // 지금 확대 배율 (실제 화면 픽셀 기준)
 };
 
 /** 지도 크기 (칸). map.ts의 W·H와 같다. map.ts를 여기서 import하면 지도가 만들어지는 순서가 바뀌므로 숫자로 적어 둔다 */
 const MAP_W = 64;
-const MAP_H = 44;
+const MAP_H = 60;
 
 /**
  * 가장 작은 확대. 휴대폰(꽉 채우기)은 지도가 화면보다 작아 검은 여백이 생기지 않게 한다
- * (세로로 긴 휴대폰 화면에서는 지도 높이 44칸이 모자라 확대가 커진다)
+ * (세로로 긴 휴대폰 화면에서는 지도 높이가 모자라 확대가 커진다)
  */
 const minZoom = () => (FILL ? Math.max(1, Math.ceil(Math.max(BASE_W / (MAP_W * TILE), BASE_H / (MAP_H * TILE)))) : 1);
 
@@ -59,7 +61,7 @@ export const toggleZoom = () => {
 setZoom(matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches ? 2 : 1);
 
 /** 지도 칸 (x, y)가 지금 화면에 보이는지. 보일 때만 자세한 전투 기록을 남긴다 */
-export const seen = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x < cam.camX + cam.cols && y < cam.camY + cam.rows;
+export const seen = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x <= cam.camX + cam.cols && y <= cam.camY + cam.rows; // 칸 사이에 걸치면 한 칸 더 보인다
 
 /** 창 크기에 맞는 가장 큰 정수 배율로 캔버스를 키운다 (휴대폰은 남는 곳까지 캔버스를 넓혀 꽉 채운다) */
 export function resize() {

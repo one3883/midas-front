@@ -3,7 +3,7 @@
 // 칸마다 빛의 세기(la), 종류(lk: 1 불빛, 2 기둥의 초록빛, 3 재질 빛), 색(lc)을 기록한다.
 
 import { G, glowers } from '../core/state';
-import type { Npc, RGB } from '../core/types';
+import type { Foe, Npc, RGB } from '../core/types';
 import { B, H, I, W, bidA, depot, indoor, pillarH } from '../map/map';
 import { D4 } from '../map/path';
 import { P } from '../player/player';
@@ -74,8 +74,10 @@ export function computeLight() {
   // 심판받는 아이의 빛
   if (G.glowKid) addCircle(G.glowKid.x, G.glowKid.y, 5, 5.5, 3, G.glowKid.res!.c);
   // 변환 중인 사람들의 빛
+  const now = performance.now();
   for (const g of glowers) {
-    if (g.n !== P && !G.npcs.includes(g.n as Npc)) continue;
+    if (g.n !== P && !G.npcs.includes(g.n as Npc) && !G.foes.includes(g.n as Foe)) continue;
+    if (g.flash && now > g.flash) continue; // 숙련자의 반짝임은 잠깐만
     addCircle(g.n.x, g.n.y, 5, 5.5, 3, g.c);
   }
 }

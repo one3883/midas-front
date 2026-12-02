@@ -1,4 +1,4 @@
-// 12세 머리카락 심판, 그리고 심판 뒤의 갈래 (금광인, 엘리트 코스, 2단계 교육).
+// 19세 11월 머리카락 심판, 그리고 심판 뒤의 갈래 (금광인, 엘리트 코스, 2단계 교육).
 //
 // 심판 날(JDAY) 오전에 아이 넷이 차례로 머리카락을 변환하고, 플레이어가 맨 마지막이다.
 // 심판관은 정확하지 않다: 처음 보는 재질은 "쓸모없음"으로 찍힌다.
@@ -16,11 +16,12 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
 import { addBond } from '../units/relations';
+import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, inPrologue, playerTurn } from '../prologue/ch4';
 import { rumor } from './rumor';
 
 const JMATS: [string, number[]][] = [['모래', [230, 210, 150]], ['진흙', [160, 110, 70]], ['석회석', [225, 225, 210]], ['화강암', [175, 170, 165]], ['잿가루', [150, 150, 150]], ['기름', [110, 95, 60]], ['점토', [200, 140, 100]]];
 /** 전쟁 재질 (기사 후보) */
-export const WAR: [string, number[]][] = [['불', [255, 120, 40]], ['강철', [180, 200, 220]], ['전기', [150, 200, 255]]];
+export const WAR: [string, number[]][] = [['불', [255, 120, 40]], ['강철', [180, 200, 220]], ['전기', [240, 245, 170]]];
 /** 심판관이 못 알아본 진짜 재질 후보 */
 const RARE = ['바람을 머금는 수정', '생각을 하는 금속', '무게를 바꾸는 쇠'];
 
@@ -65,12 +66,13 @@ export function runJudgment(d: number, t: number) {
   G.students.forEach((kid, i) => {
     const start = JTIMES[i];
     if (!G.npcs.includes(kid)) return;
+    const isFriend = inPrologue() && kid === friendOf(); // 프롤로그의 {친구}: 하늘빛, "점토"로 적힌다
     if (t === start) {
-      kid.res = judge();
+      kid.res = isFriend ? FRIEND_RES : judge();
       kid.glow = true;
       G.glowKid = kid;
       kid.met = true;
-      const cdesc = kid.res.kind === 'gold' ? '금빛' : kid.res.kind === 'unknown' ? '본 적 없는 보랏빛' : '흐린 빛';
+      const cdesc = isFriend ? '맑은 하늘빛' : kid.res.kind === 'gold' ? '금빛' : kid.res.kind === 'unknown' ? '본 적 없는 보랏빛' : '흐린 빛';
       log(`심판관이 ${J(kid.name, '을', '를')} 부른다. ${kid.name}의 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
     }
     if (t === start + 16) {
@@ -78,7 +80,8 @@ export function runJudgment(d: number, t: number) {
       G.glowKid = null;
       const r = kid.res!;
       kid.age = 19;
-      if (r.kind === 'common') {
+      if (isFriend) friendJudged(kid);
+      else if (r.kind === 'common') {
         kid.mat = r.mat;
         log(`심판관이 머리카락을 자른다. “${r.mat}.” 기둥이 될 빛은 아니다. 한숨이 흩어진다.`);
       } else if (r.kind === 'unknown') {
@@ -106,10 +109,19 @@ export function runJudgment(d: number, t: number) {
     log(jailed ? '교사가 경비대장에게 사정해 너를 초소에서 꺼내 학교 앞으로 데려왔다.' : '교사가 너를 찾아 학교 앞으로 데려왔다.');
   }
   if (t === PTIME) {
-    P.res = judgePlayer();
-    G.glowKid = P;
-    const cdesc = P.res.kind === 'gold' ? '금빛' : P.res.kind === 'war' ? `눈부신 ${P.res.mat}빛` : P.res.kind === 'unknown' ? '본 적 없는 보랏빛' : '빛';
-    log(`심판관이 네 이름을 부른다. 4년 동안 손끝으로만 더듬던 감각을, 처음으로 끝까지 당긴다. 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
+    P.res = inPrologue() ? GOLD_RES : judgePlayer();
+    const glow = () => {
+      G.glowKid = P;
+      const r = P.res!;
+      const cdesc = r.kind === 'gold' ? '금빛' : r.kind === 'war' ? `눈부신 ${r.mat}빛` : r.kind === 'unknown' ? '본 적 없는 보랏빛' : '빛';
+      log(`4년 동안 손끝으로만 더듬던 감각을, 처음으로 끝까지 당긴다. 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
+    };
+    // 프롤로그: 생애 첫 변환은 플레이어가 직접 누른다 (누를 때까지 대화창이 시간을 멈춘다)
+    if (inPrologue()) playerTurn(glow);
+    else {
+      log('심판관이 네 이름을 부른다.');
+      glow();
+    }
   }
   if (t === PTIME + 16) {
     G.glowKid = null;
@@ -148,7 +160,10 @@ export function runJudgment(d: number, t: number) {
     if (r.kind === 'gold') {
       P.mat = '금';
       P.registered = true;
-      log('금빛이다. 학교 앞이 술렁인다. 심판관이 장부에 네 이름을 적는다. 너는 금광인으로 등록된다. 내일 아침 연방 마차가 온다.');
+      if (inPrologue()) {
+        log('화면이 금빛으로 물든다. 학교 앞이 조용해졌다가, 한꺼번에 술렁인다. 기둥은 아니다. 그러나 금이다.');
+        log('심판관이 장부에 네 이름을 적는다. “내일 아침 연방 마차가 와서 채굴 구역으로 데려간다. 오늘 밤은 집에서 보내라.”');
+      } else log('금빛이다. 학교 앞이 술렁인다. 심판관이 장부에 네 이름을 적는다. 너는 금광인으로 등록된다. 내일 아침 연방 마차가 온다.');
       rumor(`${J(P.name, '이', '가')} 금이래. 내일 마차가 데려간대.`);
     }
     for (const m of family(P.home)) if (r.kind !== 'gold') m.met = true;

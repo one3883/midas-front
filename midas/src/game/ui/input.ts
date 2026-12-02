@@ -12,9 +12,12 @@ import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick } from '../combat/combatInput';
-import { H, W, pass } from '../map/map';
+import { H, I, W, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { attackCommand, move, talk, throwDew } from '../player/actions';
+import { workFarm } from '../player/farming';
+import { WELL, fieldDebris } from '../map/tiles';
+import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { P } from '../player/player';
 import { transformMenu } from '../player/transform';
 import { render } from '../render/render';
@@ -37,6 +40,37 @@ const KEYS: Record<string, [number, number]> = {
 /** 화면 위에 무언가 떠서 지도를 막고 있는지 */
 const blocked = () => dialogOpen() || panelOpen() || endingOpen();
 
+// ───────── 키보드 걷기 ─────────
+// 운영체제의 키 반복(처음 한 번 → 잠깐 멈춤 → 빠르게 반복)에 맡기면 걸음이 들쭉날쭉하다.
+// 그래서 누르고 있는 방향키를 기억해 두고, 매 프레임 그리기 직전에 move를 부른다(main.ts 루프). 실제 걸음 박자는 move가 정한다.
+// 두 키를 같이 누르면(W+D) 대각선으로 걷는다.
+const held = new Set<string>();
+
+/** 누르고 있는 방향키로 걷는다 (매 프레임) */
+export function keyWalk() {
+  if (!held.size || CB || blocked()) return;
+  let dx = 0;
+  let dy = 0;
+  for (const k of held) {
+    dx += KEYS[k][0];
+    dy += KEYS[k][1];
+  }
+  dx = Math.sign(dx);
+  dy = Math.sign(dy);
+  if (dx || dy) move(dx, dy);
+}
+
+function holdKey(k: string) {
+  held.add(k);
+  keyWalk(); // 누르자마자 한 걸음
+}
+
+/** 키를 떼면 그 방향을 잊는다 (창 밖으로 포커스가 나가면 모두) */
+function releaseKey(k?: string) {
+  if (k === undefined) held.clear();
+  else held.delete(k);
+}
+
 // ───────── 자동 걷기 ─────────
 let walkTimer: number | null = null;
 
@@ -46,7 +80,7 @@ export function stopWalk() {
 }
 
 /**
- * 목표까지 한 걸음씩 걷는다 (0.1초마다 한 칸 = 세계 한 턴).
+ * 목표까지 한 걸음씩 걷는다 (걸음 박자는 move가 정한다: 곧은 방향 0.14초, 대각선은 √2배).
  * target은 매번 다시 묻는다 (움직이는 사람을 따라갈 수 있게). arrived가 true면 멈추고 then.
  */
 function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void) {
@@ -66,8 +100,8 @@ function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void) {
     const ny = (c / W) | 0;
     // 적이 있는 칸으로는 걸어 들어가지 않는다 (걸어 들어가면 공격이 되므로)
     if (G.foes.some((f) => f.x === nx && f.y === ny)) return;
-    move(nx - P.x, ny - P.y);
-    walkTimer = setTimeout(tick, 100);
+    move(nx - P.x, ny - P.y); // 앞 걸음이 아직 안 끝났으면 move가 그냥 돌아온다 (걸음 박자는 move가 정한다)
+    walkTimer = setTimeout(tick, 16);
   };
   tick();
 }
@@ -97,6 +131,13 @@ export function attackButton() {
   else attackCommand();
 }
 
+export function farmButton() {
+  stopWalk();
+  // 유물 칸을 들었으면 그 유물을 쓰고, 도구를 들었으면 밭일
+  if (heldRelic()) fireHeldRelic();
+  else workFarm();
+}
+
 /** 기다리기: 제자리 한 턴 (집·학교에선 수련) */
 export function waitButton() {
   stopWalk();
@@ -105,8 +146,8 @@ export function waitButton() {
 
 // ───────── 지도 누르기 ─────────
 function tapMap(bx: number, by: number) {
-  const x = cam.camX + Math.floor(bx / cam.cell);
-  const y = cam.camY + Math.floor(by / cam.cell);
+  const x = cam.camX + Math.floor((bx + cam.ox) / cam.cell); // 카메라가 칸 사이에 걸친 만큼 더한다
+  const y = cam.camY + Math.floor((by + cam.oy) / cam.cell);
   if (x < 0 || y < 0 || x >= W || y >= H) return;
   if (CB) {
     combatClick(x, y);
@@ -133,6 +174,7 @@ function tapMap(bx: number, by: number) {
   walkTo(
     () => goal,
     () => P.x === goal[0] && P.y === goal[1],
+    () => { if (tile[I(x, y)] === WELL || fieldDebris[tile[I(x, y)]]) P.facing = [x - P.x, y - P.y]; },
   );
 }
 
@@ -197,6 +239,9 @@ export function setupInput() {
   });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  addEventListener('keyup', (e) => releaseKey(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  addEventListener('blur', () => releaseKey());
+
   addEventListener('keydown', (e) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen()) return;
@@ -208,15 +253,22 @@ export function setupInput() {
       if (k === 'Escape' || k === 'm') closePanel();
       return;
     }
-    if (KEYS[k]) {
+    // 1~4 도구 칸, 5~8 유물 칸 (빈 칸은 고를 수 없다)
+    if (!CB && !G.dead && !P.gone && /^[1-8]$/.test(k) && (Number(k) <= RELIC_FIRST ? Number(k) <= P.inv.length : !!P.bar[Number(k) - RELIC_FIRST - 1])) {
+      P.hand = Number(k) - 1;
+    } else if (KEYS[k]) {
       e.preventDefault();
       stopWalk();
-      move(...KEYS[k]);
+      const [dx, dy] = KEYS[k];
+      // 전투(한 번 누르면 한 칸)와 제자리(스페이스)는 누를 때마다. 걷기는 누르고 있는 동안 일정한 박자로
+      if (CB || (!dx && !dy)) move(dx, dy);
+      else holdKey(k);
     } else if (k === 'Escape') {
       cancelPending();
       G.sel = null;
     } else if (k === 'm') openMenu();
     else if (k === 't') talkButton();
+    else if (k === 'e') farmButton();
     else if (k === 'f') attackButton();
     else if (k === 'z') (CB ? chooseDew : throwDew)();
     else if (k === 'o') toggleObserve();
