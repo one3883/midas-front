@@ -13,7 +13,7 @@ import { decals } from '../map/traces';
 import { farmTarget } from '../player/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { CB } from '../combat/combat';
-import { attackPose, combatPose, drawCombatEffects } from '../combat/effects';
+import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { drawDialog } from '../ui/choice';
@@ -248,6 +248,7 @@ export function render() {
   drawAwareness();
   drawCombatOverlay();
   if (CB) drawCombatEffects(ctx, camX, camY, S, performance.now());
+  drawBursts(ctx, camX, camY, S, performance.now()); // 한순간 변환의 번쩍임 (전투 밖에서도)
 
   // ── 선택 테두리 ──
   const target = farmTarget();

@@ -66,6 +66,93 @@ export function attackPose(actor: Point, now: number) {
   return { weapon, frame, row, weaponRow, progress: age / 285 };
 }
 
+// ───────── 번쩍임: 숙련자·뒤틀린 자·순례자·오른팔이 한순간에 변환할 때 (58번) ─────────
+// 재질 빛깔의 고리가 퍼지고, 빛살 여덟 줄이 튀었다 사라진다 (0.45초). 전투 밖(순례자 모습 바꾸기)에서도 그린다
+interface Burst {
+  at: number;
+  unit: Point; // 따라가며 그린다 (분사 돌진처럼 몸이 옮겨 가도)
+  c: number[];
+}
+let bursts: Burst[] = [];
+const BURST_MS = 450;
+
+export function burst(unit: Point, c: number[]) {
+  bursts.push({ at: performance.now(), unit, c });
+}
+
+// ───────── 분사 꼬리: 분사 돌진이 지나간 줄에 하늘빛이 잠깐 남는다 ─────────
+// 출발점 쪽부터 먼저 사그라든다 (0.7초)
+interface Trail {
+  at: number;
+  from: Point;
+  to: Point;
+  c: number[];
+}
+let trails: Trail[] = [];
+const TRAIL_MS = 700;
+
+export function trail(from: Point, to: Point, c: number[]) {
+  trails.push({ at: performance.now(), from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, c });
+}
+
+function drawTrails(g: CanvasRenderingContext2D, now: number) {
+  trails = trails.filter((t) => now - t.at < TRAIL_MS);
+  for (const tr of trails) {
+    const age = (now - tr.at) / TRAIL_MS;
+    const [r, gr, bl] = tr.c.map((v) => v | 0);
+    const n = Math.max(Math.abs(tr.to.x - tr.from.x), Math.abs(tr.to.y - tr.from.y));
+    for (let k = 0; k <= n; k++) {
+      const p = n ? k / n : 1; // 0 = 출발, 1 = 도착
+      const a = Math.max(0, 1 - age * 1.6 + p * 0.6); // 출발 쪽이 먼저 꺼진다
+      if (a <= 0) continue;
+      const x = tr.from.x + ((tr.to.x - tr.from.x) * k) / (n || 1);
+      const y = tr.from.y + ((tr.to.y - tr.from.y) * k) / (n || 1);
+      const w = 0.25 + 0.35 * p * (1 - age); // 도착 쪽이 굵다
+      g.fillStyle = `rgba(${r},${gr},${bl},${0.7 * Math.min(1, a)})`;
+      g.fillRect(x - w / 2, y - w / 2, w, w);
+      // 흩날리는 하늘빛 알갱이
+      g.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, a)})`;
+      const s = Math.sin(k * 12.9898 + tr.at) * 0.3;
+      g.fillRect(x + s, y - s * 0.7 - age * 0.4, 0.08, 0.08);
+    }
+  }
+}
+
+export function drawBursts(g: CanvasRenderingContext2D, camX: number, camY: number, cell: number, now: number) {
+  bursts = bursts.filter((b) => now - b.at < BURST_MS);
+  if (!bursts.length && !trails.length) return;
+  g.save();
+  g.scale(cell, cell);
+  g.translate(0.5 - camX, 0.5 - camY);
+  g.globalCompositeOperation = 'lighter';
+  drawTrails(g, now);
+  for (const b of bursts) {
+    const t = (now - b.at) / BURST_MS;
+    const [r, gr, bl] = b.c.map((v) => v | 0);
+    const { x, y } = b.unit;
+    // 몸에 번지는 섬광
+    g.fillStyle = `rgba(${r},${gr},${bl},${0.55 * (1 - t)})`;
+    g.fillRect(x - 0.5, y - 0.5, 1, 1);
+    // 퍼지는 고리
+    g.strokeStyle = `rgba(${r},${gr},${bl},${0.9 * (1 - t)})`;
+    g.lineWidth = 0.1;
+    g.beginPath();
+    g.arc(x, y, 0.3 + 1.1 * t, 0, TAU);
+    g.stroke();
+    // 빛살 여덟 줄
+    g.strokeStyle = `rgba(255,255,255,${0.8 * (1 - t)})`;
+    g.lineWidth = 0.07;
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * TAU) / 8 + 0.2;
+      g.moveTo(x + Math.cos(a) * (0.35 + 0.5 * t), y + Math.sin(a) * (0.35 + 0.5 * t));
+      g.lineTo(x + Math.cos(a) * (0.6 + 0.9 * t), y + Math.sin(a) * (0.6 + 0.9 * t));
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
 export function impact(actor: Point, target: Point, outcome: Outcome) {
   impacts.push({ target, spot: { x: target.x, y: target.y }, angle: Math.atan2(target.y - actor.y, target.x - actor.x), outcome, at: performance.now() });
 }

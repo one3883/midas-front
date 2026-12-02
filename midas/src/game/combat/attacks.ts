@@ -25,7 +25,7 @@ export interface Attack {
   area?: 'adjacent' | 'near2'; // 붙어 있는 적 모두 / 2칸 안 적 모두
   glow?: boolean; // 변환 빛이 난다 (기사)
   charge?: boolean; // 변환을 모아야 쓴다: 서툰 자는 한 차례 빛난 뒤 다음 차례에 들어간다 (숙련자는 바로)
-  arm?: 'dash' | 'slam'; // 오른팔(뒤틀린 친구)의 스킬: 빛 없음, 지시 실패, 굶주림 (combat/rightArm.ts)
+  arm?: 'dash' | 'slam'; // 오른팔(뒤틀린 친구)의 스킬: 모으지 않고 잠깐 번쩍임(본능), 지시 실패, 굶주림 (combat/rightArm.ts)
   devote?: boolean; // 전신 헌신: 반경 2칸 모두(같은 편 포함), 쓴 자는 죽는다
   finisher?: boolean; // 팔 내리치기 (필살기)
   cut?: boolean; // 빛나는 부위 베기 (서툰 적이 변환 중인 부위를 자른다)

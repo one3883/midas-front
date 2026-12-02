@@ -19,6 +19,7 @@ import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
 import { addBond } from '../units/relations';
 import { rumor } from '../village/rumor';
 import { act } from './actions';
+import { burst } from '../combat/effects';
 import { P, pMonster } from './player';
 import { drainStamina } from './stamina';
 
@@ -211,6 +212,10 @@ export function nameMoment(n: Npc) {
 export function toggleForm() {
   if (!P.pilgrim || G.dead || G.paused || G.monthRun) return;
   P.form = P.form === 'twisted' ? 'human' : 'twisted';
-  log(P.form === 'twisted' ? `신경이 타는 고통 속에서 ${P.mat} 갑옷을 불러낸다.` : '갑옷을 거둬들인다. 고통은 남는다. 늘 남는다.');
+  // 순례자도 몸이 본능으로 바꾼다: 기사처럼 잠깐 번쩍이고 끝난다 (57번)
+  const c = MAT_COLOR[P.mat ?? ''] ?? [220, 220, 255];
+  glowers.push({ n: P, c, until: G.mins + 2, flash: performance.now() + 700 });
+  burst(P, c);
+  log(P.form === 'twisted' ? `신경이 타는 고통 속에서 ${P.mat} 갑옷을 불러낸다. 빛이 한 번 번쩍이고 끝난다.` : '갑옷을 거둬들인다. 빛이 잠깐 번쩍인다. 고통은 남는다. 늘 남는다.');
   act(5);
 }

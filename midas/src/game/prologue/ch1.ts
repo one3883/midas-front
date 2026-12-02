@@ -7,16 +7,18 @@
 //        공격 목록이 "완성형 능력자 세트"로 바뀐다(combat/attacks.ts). 숙련자라 쓰는 순간 잠깐 반짝이고 끝난다(58번)
 //        적을 다 쓰러뜨리면(마지막은 적장) 화면이 꺼지고 회초리 소리 → 2장
 //   2장 (P.story 'ch2'): 열여섯 살 밤 골목. 아직 아무것도 못 바꾼다(18번). 주먹질·돌 던지기뿐
-//        죽지 않는 판. 쓰러지든 버티든 달아나든, 지나가던 여행자가 빛 없이 손을 바꿔 사내들을 날려 버린다(46·57번)
+//        죽지 않는 판. 쓰러지든 버티든 달아나든, 지나가던 여행자가 잠깐 번쩍이며 손을 뒤틀린 것의 손으로 바꿔
+//        사내들을 날려 버리고, 다시 사람 손으로 돌린다(46·57번). 뒤틀린 것은 사람으로 못 돌아온다는데
 //        → P.sawPilgrim = true (3장 첫째 시간에 이 장면이 떠오른다)
 //
 // 두 번째 플레이부터는 첫 화면에서 1·2장을 건너뛸 수 있다(flashbackSeen).
 
 import { J } from '../core/korean';
-import { G } from '../core/state';
+import { G, glowers } from '../core/state';
 import type { Foe, Npc, PlayerBody, Pos } from '../core/types';
 import { type CombatResult, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
+import { burst } from '../combat/effects';
 import { pass } from '../map/map';
 import { D8 } from '../map/path';
 import { P } from '../player/player';
@@ -127,6 +129,8 @@ function put(x: number, y: number, o: Partial<Foe> & { name: string; hp: number 
 
 /** 1장의 들판: 서쪽 아래 황무지 (분지 밖이라 넓게 비어 있다) */
 const FIELD: Pos = [8, 47];
+/** 2장 여행자(순례자)의 빛: 심판관도 모를 낯선 빛깔 */
+const PILGRIM_C = [190, 120, 255];
 let onDone1: () => void = () => {};
 
 export function chapter1(done: () => void) {
@@ -237,17 +241,22 @@ function knife(line: string) {
   say('나레이션', line);
   // 여행자: 사내 곁에 선다
   const t = thugs.find((x) => G.foes.includes(x)) ?? thugs[0];
-  put(t ? t.x : P.x, t ? t.y + 1 : P.y - 1, { name: '여행자', hp: 99, aggr: false, desc: '먼지 묻은 외투. 얼굴은 두건에 가려 있다.' });
+  const tr = put(t ? t.x : P.x, t ? t.y + 1 : P.y - 1, { name: '여행자', hp: 99, aggr: false, desc: '먼지 묻은 외투. 얼굴은 두건에 가려 있다.' });
   say('나레이션', '칼이 내려오기 전에, 지나가던 여행자가 사내의 손목을 잡는다.');
-  say('나레이션', '여행자의 손이 사람의 것이 아닌 무언가로 바뀐다. 마디가 늘어나고 겉이 갈라진다. 사내 둘이 골목 끝까지 날아가 처박힌다.');
-  choose('손은 다시 사람 손으로 돌아온다. 여행자는 아무 말 없이 골목을 빠져나간다.', [
+  // 순례자의 몸 바꾸기: 기사처럼 잠깐 번쩍이고 끝난다 (46·57번). 본 적 없는 빛깔
+  if (tr) {
+    glowers.push({ n: tr, c: PILGRIM_C, until: G.mins + 2, flash: performance.now() + 700 });
+    burst(tr, PILGRIM_C);
+  }
+  say('나레이션', '빛이 한 번 번쩍인다. 본 적 없는 빛깔이다. 여행자의 손이 사람의 것이 아닌 무언가로 바뀌어 있다. 마디가 늘어나고 겉이 갑옷처럼 갈라졌다. 사내 둘이 골목 끝까지 날아가 처박힌다.');
+  choose('또 한 번 번쩍이더니, 손은 다시 사람 손으로 돌아온다. 여행자는 아무 말 없이 골목을 빠져나간다.', [
     {
-      label: '……빛이 없었다',
+      label: '……사람 손으로 돌아왔다',
       fn: () => {
         clearActors();
         const fname = friendOf()?.name ?? '친구';
         say('나레이션', `${J(fname, '은', '는')} 아무것도 묻지 않았다. 나도 묻지 않았다. 둘 다 본 것을 말로 꺼내면, 그게 사실이 될 것 같았다.`);
-        say('나레이션', '변환하면 빛이 난다. 모두가 그렇게 배운다. 그 손은 빛나지 않았다.');
+        say('나레이션', '그건 쇠도 돌도 아니었다. 황무지에서 내려오는 뒤틀린 것들의 손 같았다. 뒤틀린 것은 사람으로 돌아오지 못한다. 어른들은 다 그렇게 말한다.');
         P.sawPilgrim = true;
         markSeen();
         giveBack();

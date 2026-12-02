@@ -195,7 +195,7 @@ export interface Player {
   res?: JudgeResult;
   feeder?: Npc | null;
   goWithCart?: boolean; // 옛 저장 호환용. 금광인 마차는 없어졌다 (금광인은 제 집에서 산다)
-  sawPilgrim?: boolean; // 2장 골목에서 빛 없이 손을 바꾸는 여행자를 봤다 (prologue/ch1.ts)
+  sawPilgrim?: boolean; // 2장 골목에서 손을 뒤틀린 것의 손으로 바꿨다가 되돌리는 여행자를 봤다 (prologue/ch1.ts)
   story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
   notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
