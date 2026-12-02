@@ -1,0 +1,94 @@
+{
+  "lampWheat": {
+    "name": "등잔밀",
+    "unit": "단",
+    "seedItem": "seed",
+    "growthDays": 4,
+    "seedPrice": 2,
+    "overnightSeedPrice": 18,
+    "salePrice": 4,
+    "regrows": false,
+    "sowingSeasons": ["봄", "가을"],
+    "sprite": {
+      "sheet": "crops",
+      "y": 64,
+      "width": 8,
+      "height": 16,
+      "growthX": [16, 24, 32, 40, 48],
+      "harvestX": 64
+    }
+  },
+  "torchCorn": {
+    "name": "횃불옥수수",
+    "unit": "자루",
+    "seedItem": "torchCornSeed",
+    "growthDays": 5,
+    "seedPrice": 4,
+    "salePrice": 7,
+    "regrows": false,
+    "sowingSeasons": ["여름"],
+    "sprite": {
+      "sheet": "crops",
+      "y": 32,
+      "width": 8,
+      "height": 16,
+      "growthX": [96, 104, 112, 112, 120, 128],
+      "harvestX": 144
+    }
+  },
+  "basinRadish": {
+    "name": "분지무",
+    "unit": "뿌리",
+    "seedItem": "basinRadishSeed",
+    "growthDays": 2,
+    "seedPrice": 1,
+    "salePrice": 2,
+    "regrows": false,
+    "sowingSeasons": ["봄", "가을"],
+    "sprite": {
+      "sheet": "crops",
+      "y": 16,
+      "width": 8,
+      "height": 16,
+      "growthX": [184, 200, 208],
+      "harvestX": 224
+    }
+  },
+  "thornBerry": {
+    "name": "가시딸기",
+    "unit": "줌",
+    "seedItem": "thornBerrySeed",
+    "growthDays": 6,
+    "seedPrice": 12,
+    "salePrice": 3,
+    "regrows": true,
+    "regrowDays": 4,
+    "sowingSeasons": ["봄", "여름"],
+    "sprite": {
+      "sheet": "crops",
+      "y": 32,
+      "width": 8,
+      "height": 16,
+      "growthX": [16, 32, 40, 40, 40, 40, 48],
+      "harvestX": 64
+    }
+  },
+  "frostCabbage": {
+    "name": "서리배추",
+    "unit": "포기",
+    "seedItem": "frostCabbageSeed",
+    "growthDays": 6,
+    "seedPrice": 4,
+    "salePrice": 8,
+    "regrows": false,
+    "sowingSeasons": ["겨울"],
+    "sprite": {
+      "sheet": "crops",
+      "y": 48,
+      "width": 8,
+      "height": 16,
+      "growthX": [176, 184, 192, 192, 200, 200, 208],
+      "harvestX": 224
+    }
+  }
+}

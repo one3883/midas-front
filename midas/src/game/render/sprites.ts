@@ -1,0 +1,350 @@
+// 가구, 머리 위 아이콘, 사람, 적, 핵 그림.
+//
+// 사람: Minifantasy "A Myriad of NPCs" 조각을 겹쳐 만든다 (몸 → 바지 → 신발 → 옷 → 장갑 → 머리 → 수염 → 모자).
+//       조각 그림은 처음 필요할 때 불러오므로, 다 불러오기 전에는 null을 돌려준다 (그 프레임엔 안 그린다).
+// 적:   짐승·괴물 시트를 쓰고, 뒤틀린 자는 재질 색으로 물들인다.
+// 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
+
+import type { Body, Foe, Npc, Player, RGB } from '../core/types';
+import { B, bidA } from '../map/map';
+import { P } from '../player/player';
+import { MAT_COLOR } from '../units/people';
+import { ctx } from './screen';
+import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
+
+// ───────── 가구 ─────────
+// Towns 소품 시트 [x, y, 폭, 높이]. 칸보다 크면 칸 아래 가운데에 맞춰 세운다
+const FURN_R: Record<number, Rect> = {
+  1: [8, 361, 11, 15], // 침대
+  2: [162, 133, 12, 10], // 화로
+  3: [11, 227, 11, 11], // 식탁
+  4: [144, 212, 16, 12], // 책상 (학교)
+  5: [45, 361, 11, 15], // 기둥의 큰 침대
+  6: [113, 125, 15, 14], // 무기 걸이 (경비 초소)
+  7: [8, 347, 16, 8], // 간이침대
+  8: [34, 244, 11, 15], // 찬장
+  9: [121, 369, 6, 6], // 의자
+};
+const furnCache: Record<string, HTMLCanvasElement> = {};
+
+/** 침대 이불(빨간 부분)을 집마다 다른 색으로 */
+const blanket = (c: HTMLCanvasElement, col: RGB) =>
+  recolor(c, (r, g, b) => (r > 120 && r > g * 1.5 && r > b * 1.3 ? [col[0] * (r / 190), col[1] * (r / 190), col[2] * (r / 190)] : null));
+
+/** 나란히 놓인 침대 두 칸을 한 장으로 그리는 가로 침대 (15×13, 두 칸 16픽셀 안에 들어간다) */
+const WIDE_BED: Record<number, Rect> = { 1: [80, 361, 15, 13], 5: [97, 361, 15, 13] };
+
+/**
+ * 가구 그림. 침대 이불은 집마다 색이 다르다 (i = 칸 번호로 어느 집인지 찾는다).
+ * wide = 침대 두 칸을 가로 침대 하나로 그릴 때
+ */
+export function furnImg(type: number, i: number, wide = false): HTMLCanvasElement {
+  const b = bidA[i];
+  const bl = (b >= 0 && B[b].blanket) || [150, 60, 50];
+  const key = type + '|' + bl + (wide ? 'w' : '');
+  if (furnCache[key]) return furnCache[key];
+  let c = cut('townsProps', wide ? WIDE_BED[type] : FURN_R[type]);
+  if (type === 1 || type === 5) c = blanket(c, bl as RGB);
+  return (furnCache[key] = c);
+}
+
+// ───────── 머리 위 아이콘 (지금 하는 일) ─────────
+const ICON_ROWS: Record<string, string[]> = {
+  Z: ['wwww..', '...w..', '..w...', '.w....', 'wwww..', '......'],
+  HOE: ['....b.', '...bb.', '..w...', '.w....', 'w.....', '......'],
+  COIN: ['.yyy..', 'yyYyy.', 'yYyYy.', 'yyYyy.', '.yyy..', '......'],
+  SPEAR: ['.....s', '....s.', '...w..', '..w...', '.w....', 'w.....'],
+  BOOK: ['......', 'bbbbb.', 'bwbwb.', 'bwbwb.', 'bbbbb.', '......'],
+  CART: ['......', 'bbbbb.', 'bgggb.', 'bbbbb.', '.o.o..', '......'],
+  DROP: ['..c...', '.ccc..', 'ccccc.', 'ccwcc.', '.ccc..', '......'],
+  FLAME: ['..r...', '.ro...', '.roo..', 'rooor.', '.rrr..', '......'],
+  SWORD: ['.....s', '....s.', '...s..', 'h.s...', '.h....', 'h.h...'],
+  EXCL: ['..r...', '..r...', '..r...', '......', '..r...', '......'],
+  SUN: ['.y.y..', '..y...', 'yyyyy.', '..y...', '.y.y..', '......'],
+  BAG: ['..b...', '.b.b..', 'bbbbb.', 'bbbbb.', 'bbbbb.', '......'],
+  DOTS: ['......', '......', '......', 'w.w.w.', '......', '......'],
+  CROSS: ['..r...', '..r...', 'rrrrr.', '..r...', '..r...', '......'],
+  BARS: ['s.s.s.', 's.s.s.', 's.s.s.', 's.s.s.', 's.s.s.', '......'],
+  SPARK: ['..g...', 'g.g.g.', '.ggg..', 'g.g.g.', '..g...', '......'],
+  CHAT: ['wwwww.', 'w...w.', 'wwwww.', '.w....', '......', '......'],
+  EYE: ['......', '.www..', 'wwkww.', '.www..', '......', '......'],
+  Q: ['.www..', '....w.', '..ww..', '......', '..w...', '......'],
+};
+const ICON_PAL: Record<string, string> = { w: '#f2eee4', b: '#8a6a4a', y: '#e8c040', Y: '#fff0a0', s: '#c8c8d0', g: '#90e070', c: '#70b8f0', r: '#e05040', o: '#ffb050', h: '#6a5038', k: '#202020' };
+
+/** 글자 그림(한 줄 = 한 픽셀 줄)을 캔버스로. '.'는 투명 */
+function fromRows(rows: string[], pal: Record<string, string>): HTMLCanvasElement {
+  const [c, g] = canvas(rows[0].length, rows.length);
+  rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++) {
+      const col = pal[r[x]];
+      if (!col) continue;
+      g.fillStyle = col;
+      g.fillRect(x, y, 1, 1);
+    }
+  });
+  return c;
+}
+
+/** 6×6 아이콘 그림들 */
+export const ICONS: Record<string, HTMLCanvasElement> = {};
+for (const k in ICON_ROWS) ICONS[k] = fromRows(ICON_ROWS[k], ICON_PAL);
+
+/** 일과 key → 아이콘 */
+const KEY_ICON: Record<string, string> = {
+  sleep: 'Z', cvs: 'Z', f1: 'HOE', f2: 'HOE', c1: 'CART', c2: 'CART', w1: 'DROP', w2: 'DROP', sell: 'COIN', cvt: 'COIN',
+  patrol: 'SPEAR', gate: 'SPEAR', rep: 'SPEAR', rep2: 'SPEAR', cv: 'SPEAR', hunt: 'SPEAR', teach: 'BOOK', study: 'BOOK',
+  depot: 'FLAME', round: 'FLAME', transform: 'SPARK', idle: 'DOTS', wait: 'DOTS', fight: 'SWORD', flee: 'EXCL', flee2: 'EXCL',
+  noon: 'SUN', eve: 'CHAT', judg: 'EYE', jail: 'BARS', hurt: 'CROSS', exitW: 'BAG', leave: 'BAG', heir: 'EYE', porch: 'EYE',
+  // 쉬는 시간에 성향으로 고른 일 (units/leisure.ts)과 비상 반응 (units/npcAI.ts)
+  visit: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
+};
+export function iconFor(n: Npc): string | undefined {
+  if (n.transforming) return 'SPARK';
+  if (n.fugitive) return 'EXCL';
+  return KEY_ICON[n.key ?? ''];
+}
+
+// ───────── 움직이는 그림 (사람·적 공통) ─────────
+
+/** 가만히 있을 때와 걸을 때의 시트. 프레임은 32×32, 4줄(방향) */
+export interface Anim {
+  idle: HTMLCanvasElement;
+  walk: HTMLCanvasElement;
+  idleN: number; // 가만히 프레임 수
+  walkN: number; // 걷기 프레임 수
+  foot: number; // 프레임 안에서 발끝 y
+  cx: number; // 프레임 안에서 몸 가운데 x
+  icon: HTMLCanvasElement; // 12×12 얼굴 (전투 순서 표시줄)
+}
+
+const FR = 32;
+
+/** 시트 두 장으로 Anim을 만든다 (발 위치와 아이콘은 첫 프레임에서 잰다) */
+function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
+  const bb = bbox(idle, [0, 0, FR, FR]) ?? [12, 11, 18, 18];
+  const cx = Math.round((bb[0] + bb[2]) / 2);
+  const cy = Math.round((bb[1] + bb[3]) / 2);
+  const [icon, g] = canvas(12, 12);
+  g.drawImage(idle, cx - 6, cy - 6, 12, 12, 0, 0, 12, 12);
+  return { idle, walk, idleN: Math.max(1, idle.width / FR), walkN: Math.max(1, walk.width / FR), foot: bb[3], cx, icon };
+}
+
+/**
+ * 지도 칸 (X, Y, 크기 S) 위에 Anim을 그린다.
+ * row: 방향 줄 (0 오른아래, 1 왼아래, 2 오른위, 3 왼위), moving: 걷는 중, seed: 사람마다 숨쉬기 박자를 어긋나게, still: 멈춘 그림
+ */
+export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false) {
+  const z = S / 8;
+  const sheet = moving ? a.walk : a.idle;
+  const n = moving ? a.walkN : a.idleN;
+  const now = performance.now();
+  const f = still ? 0 : Math.floor((now + seed * 137) / (moving ? 110 : 150)) % n;
+  const r = Math.min(row, sheet.height / FR - 1);
+  const dx = Math.round(X + S / 2 - (a.cx + 0.5) * z);
+  const dy = Math.round(Y + S - (a.foot + 2) * z);
+  ctx.drawImage(sheet, f * FR, r * FR, FR, FR, dx, dy, FR * z, FR * z);
+}
+
+// ───────── 사람 ─────────
+// 조각 파일: npc/<Idle|Walk>/Minifantasy_NPCs<Idle|Walk>_<조각>.png
+
+/** 직업 → 옷 조각들 (아래에서 위 순서) */
+const OUTFIT: Record<string, string[]> = {
+  '기사': ['Trousers_grey', 'Shoes_black', 'Doublet_grey', 'ShoulderPads_grey', 'Gloves_grey'],
+  '경비대장': ['Trousers_black', 'Shoes_black', 'Doublet_blue', 'ShoulderPads_blackleather'],
+  '경비병': ['Trousers_blue', 'Shoes_brownleather', 'Doublet_blue', 'ShoulderPads_grey'],
+  '징세관': ['Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_LongHat_purple'],
+  '강꾼': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey'],
+  '상단 호위': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Jacket_blackleather', 'Hat_Bandana_black'],
+  '무역주 상인': ['Shoes_black', 'Doublet_magenta', 'Toga_magenta', 'Hat_FedoraHat_magenta'],
+  '기둥 가문': ['Shoes_black', 'Doublet_green', 'Toga_green'],
+  '학생': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white'],
+  '농부': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Hat_RangerHat_yellow'],
+  '흙꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_brownleather', 'Hat_Bandana_orange'],
+  '상인': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
+  '교사': ['Shoes_brownleather', 'Shirt_white', 'Toga_purple'],
+  '헌터': ['Trousers_blackleather', 'Shoes_blackleather', 'Shirt_blackleather', 'Jacket_red', 'Gloves_blackleather'],
+  '보온석 관리인': ['Trousers_brownleather', 'Shoes_black', 'Shirt_orange', 'Gloves_blackleather'],
+  '기둥': ['Shoes_brownleather', 'Shirt_white', 'Toga_green'],
+  '도적': ['Trousers_black', 'Shoes_black', 'Shirt_blackleather', 'Hat_Hood_black'],
+  '지팡이 도적': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_Hood_purple'],
+};
+/** 아이 옷 색 (dress()가 고른 색과 가장 가까운 것) */
+const KID_SHIRTS: [RGB, string][] = [[[196, 186, 164], 'whiteleather'], [[150, 170, 190], 'blue'], [[190, 150, 140], 'orange'], [[170, 180, 130], 'lime']];
+
+/** 정수 하나에서 여러 선택을 뽑는 간단한 섞기 (초상화와 같은 방식) */
+function hash(n: number, salt: number): number {
+  let h = (n * 2654435761 + salt * 97531) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822507) >>> 0;
+  h ^= h >>> 13;
+  return h >>> 0;
+}
+const pickH = <T>(arr: readonly T[], n: number, salt: number) => arr[hash(n, salt) % arr.length];
+
+/** 피부색 → 조각 이름 */
+function skinOf(rgb?: RGB): string {
+  const r = rgb ? rgb[0] : 214;
+  return r >= 225 ? 'whiteskin' : r >= 200 ? 'paleskin' : r >= 170 ? 'brownskin' : 'blackskin';
+}
+/** 머리색 → 조각 색 이름 */
+function hairOf(rgb?: RGB): string {
+  if (!rgb) return 'brown';
+  const [r, g] = rgb;
+  if (r > 140 && g > 140) return 'white';
+  if (r >= 100 && g < 70) return 'red';
+  if (r < 35) return 'black';
+  return 'brown';
+}
+const nearest = (c: RGB, list: [RGB, string][]) =>
+  list.reduce((a, b) => (Math.hypot(...(b[0].map((v, k) => v - c[k]) as RGB)) < Math.hypot(...(a[0].map((v, k) => v - c[k]) as RGB)) ? b : a))[1];
+
+/** 사람 그림에 필요한 정보 (NPC, 또는 도적처럼 즉석에서 만든 사람) */
+interface SpriteSubject {
+  id: number | string;
+  body: Body;
+  job: string;
+  age?: number;
+  cloth?: RGB;
+  hair?: RGB;
+  skin?: RGB;
+}
+
+/** 한 사람의 조각 목록. tinted = 재질 색으로 물들일 조각 */
+function layersOf(o: SpriteSubject | Player, isPlayer: boolean): { list: string[]; tinted: Set<string>; tintCol?: RGB } {
+  const tinted = new Set<string>();
+  if (isPlayer) {
+    const tr = P.body.trans || {};
+    const list = ['Human_paleskin', 'Trousers_blackleather', 'Shoes_brownleather', 'Shirt_grey'];
+    // 굳은 팔다리: 장갑·신발 자리를 재질 색으로 물들인다
+    if (tr.왼팔 || tr.오른팔) {
+      list.push('Gloves_grey');
+      tinted.add('Gloves_grey');
+    }
+    if (tr.왼다리 || tr.오른다리) tinted.add('Shoes_brownleather');
+    list.push('HumanHair_Short_black');
+    return { list, tinted, tintCol: (MAT_COLOR[P.mat ?? ''] as RGB) || [200, 200, 200] };
+  }
+  const s = o as SpriteSubject;
+  const id = typeof s.id === 'number' ? s.id : [...s.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  const kid = s.job === '아이';
+  const hc = hairOf(s.hair);
+  const list = [`Human_${skinOf(s.skin)}`];
+  if (kid) list.push('Trousers_brownleather', 'Shoes_brownleather', `Shirt_${nearest(s.cloth ?? [196, 186, 164], KID_SHIRTS)}`);
+  else list.push(...(OUTFIT[s.job] ?? ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey']));
+  // 머리 모양: 모자(두건·긴 모자)를 쓰면 머리는 짧게
+  const hatted = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat'));
+  const styles = kid ? ['Short', 'Long', 'PonyTail', 'Bubble'] : ['Short', 'Short', 'Long', 'PonyTail', 'Mane', 'Bubble', 'Toupee', 'Bold'];
+  const style = s.job === '기둥' ? 'Bold' : hatted ? 'Short' : pickH(styles, id, 3);
+  const hairLayer = `HumanHair_${style}_${hc}`;
+  // 모자는 머리 위에 와야 하므로 잠깐 빼 두었다가 마지막에
+  const hats = list.filter((l) => l.startsWith('Hat_'));
+  const body = list.filter((l) => !l.startsWith('Hat_'));
+  body.push(hairLayer);
+  if (s.job === '기둥') body.push('FacialHair_LongBeard_white');
+  else if (!kid && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
+  return { list: [...body, ...hats], tinted };
+}
+
+const personCache = new Map<string, Anim | null>();
+/** 불러오기 뒤에는 그림을 새로 그려야 한다 */
+export function clearPersonCache() {
+  personCache.clear();
+}
+
+const layerPath = (anim: string, layer: string) => `npc/${anim}/Minifantasy_NPCs${anim}_${layer}.png`;
+
+/** 조각들을 순서대로 겹쳐 한 장의 시트로 */
+async function composite(anim: 'Idle' | 'Walk', list: string[], tinted: Set<string>, col?: RGB): Promise<HTMLCanvasElement> {
+  const ims = await Promise.all(list.map((l) => loadImg(layerPath(anim, l))));
+  const first = ims.find((x) => x)!;
+  const [c, g] = canvas(first?.width ?? FR, first?.height ?? FR * 4);
+  ims.forEach((im, k) => {
+    if (!im) return;
+    g.drawImage(tinted.has(list[k]) && col ? tint(im, col, false) : im, 0, 0);
+  });
+  return c;
+}
+
+/**
+ * 사람 그림. 처음 부르면 조각을 불러오기 시작하고 null을 돌려준다.
+ * 다 만들어지면 같은 Anim을 계속 돌려준다.
+ */
+export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim | null {
+  let key: string;
+  if (isPlayer) {
+    const tr = o.body.trans || {};
+    key = 'P' + Object.keys(tr).filter((k) => tr[k as keyof typeof tr]).join('') + (P.mat ?? '');
+  } else key = String((o as SpriteSubject).id);
+  if (personCache.has(key)) return personCache.get(key)!;
+  personCache.set(key, null);
+  const { list, tinted, tintCol } = layersOf(o, isPlayer);
+  Promise.all([composite('Idle', list, tinted, tintCol), composite('Walk', list, tinted, tintCol)]).then(([idle, walk]) =>
+    personCache.set(key, makeAnim(idle, walk)),
+  );
+  return null;
+}
+
+// ───────── 적 ─────────
+/** 뒤틀린 자 모양 셋: 0 = 부푼 거인, 1 = 촉수 돋은 것, 2 = 기는 것 */
+const TW_SHEETS = ['giant', 'observer', 'spider'];
+const TW_SHAPE: Record<string, number> = { '화강암': 0, '진흙': 0, '기름': 1, '뼈': 1, '소금': 2, '모래': 2, '석회석': 0, '이끼 낀 돌': 0, '연기': 1, '근육': 0, '잿가루': 2, '점토': 0, '심판관도 몰랐다는 무언가': 1 };
+
+/** 적 그림에 필요한 정보 */
+type FoeLook = Pick<Foe, 'kind' | 'sleep'> & { mat?: string; color?: RGB };
+
+const foeCache: Record<string, Anim> = {};
+
+/** Nightmare 팩 괴물은 몸이 거의 까맣다. 이런 시트는 어두운 몸까지 재질 색으로 칠한다 */
+const DARK_BODY = new Set(['lobster', 'observer']);
+const tintDark = (src: HTMLCanvasElement, col: RGB) =>
+  recolor(src, (r, g, b) => {
+    if (r > 150 && g < 90 && b < 90) return null; // 빨간 눈
+    const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const k = l < 0.12 ? 0.55 + l * 2 : 0.25 + l * 0.5; // 까만 몸은 밝게, 밝은 테두리는 어둡게 (뒤집는다)
+    return [col[0] * k, col[1] * k, col[2] * k];
+  });
+
+/** 시트 이름으로 Anim. col이 있으면 그 색으로 물들인다, k < 1이면 어둡게 */
+function creature(name: string, col?: RGB, k = 1): Anim {
+  const prep = (im?: HTMLImageElement) => {
+    let c = im ? toCanvas(im) : canvas(FR, FR * 4)[0];
+    if (col) c = DARK_BODY.has(name) ? tintDark(c, col) : tint(c, col);
+    if (k < 1) c = darken(c, k);
+    return c;
+  };
+  return makeAnim(prep(SHEET[name + '_idle']), prep(SHEET[name + '_walk']));
+}
+
+/** 적 그림. 잠들면 어둡게 (그리는 쪽에서 움직임도 멈춘다) */
+export function foeSprite(f: FoeLook): Anim | null {
+  const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '');
+  if (foeCache[key]) return foeCache[key];
+  const k = f.sleep ? 0.6 : 1;
+  if (f.kind === 'bandit' || f.kind === 'wandbandit') {
+    const a = personSprite({ id: f.kind, body: P.body, job: f.kind === 'bandit' ? '도적' : '지팡이 도적', hair: [30, 24, 20], skin: [200, 160, 120] });
+    if (!a) return null;
+    if (!f.sleep) return (foeCache[key] = a);
+    return (foeCache[key] = makeAnim(darken(a.idle, k), darken(a.walk, k)));
+  }
+  if (f.kind === 'dog') return (foeCache[key] = creature('hyena', undefined, k));
+  if (f.kind === 'beast') return (foeCache[key] = creature('wolf', f.color, k));
+  if (f.kind === 'sixleg') return (foeCache[key] = creature('lobster', f.color || [150, 120, 90], k));
+  return (foeCache[key] = creature(TW_SHEETS[TW_SHAPE[f.mat!] ?? 0], f.color, k));
+}
+
+/** 뒤틀린 모습의 플레이어 그림 */
+export const playerMonsterSprite = () =>
+  foeSprite({ kind: 'tw', mat: P.mat || '진흙', color: (MAT_COLOR[P.mat ?? ''] as RGB) || [180, 140, 255], sleep: 0 });
+
+// ───────── 핵·동전 (땅에 떨어진 것) ─────────
+const KNOT = ['........', '...kk...', '..kAAk..', '.kAaAAk.', '.kAAAAk.', '..kAAk..', '...kk...', '........'];
+const knotSprite: Record<string, HTMLCanvasElement> = {};
+/** 핵 그림 8×8 (재질 빛깔) */
+export function knotImg(m?: string): HTMLCanvasElement {
+  const key = m ?? '';
+  const c = (MAT_COLOR[key] as RGB) || [220, 200, 140];
+  const rgb = (v: RGB) => `rgb(${v.map((x) => Math.min(255, x | 0)).join(',')})`;
+  return (knotSprite[key] ||= fromRows(KNOT, { A: rgb(c), a: rgb(c.map((v) => v * 1.25 + 30) as RGB), k: rgb(c.map((v) => v * 0.4) as RGB) }));
+}

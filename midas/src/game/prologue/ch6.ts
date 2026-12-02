@@ -1,0 +1,269 @@
+// 프롤로그 6장: 숨어 지내는 두 달 (prologue.md 6장).
+//
+// 5장 탈출 뒤 새벽, 주인공은 남쪽 버려진 밭 옆 움막(map.ts hideout)에 숨어든다.
+// 해가 바뀌어 스무 살이 되는 자정(world.ts 새해)까지 여기서 산다. 그 자정에 본편('main')이 열린다.
+//
+// 이 장에서 돌아가는 것 (P.story === 'ch6', 본편 'main'에서도 계속)
+//   - 숨어 지냄: 도망자여도 기력·잠·끼니·농사가 돈다 (hiding). 식구 밥상은 없다. 거둔 작물을 먹는다
+//   - 오른팔 먹이기: 작물 하나로 굶주림이 내려간다. 날마다 먹이면 욕구 단계가 오른다 (생존 → 안전 → 소속 → 존중)
+//       굶주림은 자정마다 오르고, 많이 오르면 밤마다 살을 갉아먹는다 (armDay). 이건 어느 장에서든 오른팔이 있으면 돈다
+//   - 부모: 시야에 들어가면 관계에 따라 한마디 한다. 대답은 못 한다
+//   - 마을 사람: 눈을 피하고 길을 비킨다 (말을 걸어도 대답하지 않는다. 상인은 겁먹은 채 물건은 판다)
+//   - 감시꾼: 철의 기사 쪽 헌터가 가끔 밤에 와서 멀리서 지켜본다. 곁에 붙으면 싸움이 된다
+
+import { J } from '../core/korean';
+import { R, chance, rpick } from '../core/random';
+import { G } from '../core/state';
+import { dayOf, hourOf } from '../core/time';
+import type { ChoiceOption, Npc } from '../core/types';
+import { CB, startCombat } from '../combat/combat';
+import { unitAt } from '../combat/grid';
+import { CROP_IDS, CROPS } from '../map/crops';
+import { VISIT, epass, hideout, houses } from '../map/map';
+import { cheb } from '../map/path';
+import { addItem, countItem } from '../player/inventory';
+import { P } from '../player/player';
+import { gainStamina } from '../player/stamina';
+import { choose, say } from '../ui/choice';
+import { log } from '../ui/log';
+import { canSee } from '../units/awareness';
+import { sidestep } from '../units/npcAI';
+import { dress, family, mk, removeNpc, who } from '../units/people';
+import { rumor } from '../village/rumor';
+
+/** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
+export const hiding = () => P.story === 'ch6' || P.story === 'main';
+
+/** 주인공네 원래 집 (h6). 숨어 지내는 동안 P.home은 움막이다 */
+const oldHome = () => houses[5];
+const parents = () => family(oldHome()).filter((n) => n.job !== '아이');
+
+// ───────── 시작 ─────────
+
+/** 5장을 빠져나온 직후 (prologue/ch5.ts afterFight) */
+export function startHiding() {
+  P.story = 'ch6';
+  P.home = hideout;
+  hideout.money = 0;
+  hideout.hunger = 0;
+  const bed = hideout.beds![0];
+  [P.x, P.y] = bed;
+  // 움막 구석에 지난해 거두다 만 분지무 몇 뿌리 (첫 며칠을 버틸 먹을 것)
+  for (let i = 0; i < 4; i++) addItem(P.inv, 'basinRadish');
+  if (countItem(P.inv, 'seed') < 4) for (let i = countItem(P.inv, 'seed'); i < 4; i++) addItem(P.inv, 'seed');
+  if (P.arm) {
+    P.arm.stage ??= 1;
+    P.arm.fed ??= 0;
+  }
+  const name = P.arm?.name ?? '친구';
+  say('나레이션', '새벽, 분지 가장자리. 돌과 잡초에 덮인 버려진 밭 옆에 지붕이 반쯤 내려앉은 움막이 있다. 문을 밀자 마른 흙냄새가 난다.');
+  say('나레이션', `구석에 누가 거두다 만 분지무 몇 뿌리가 굴러다닌다. 오른팔의 ${J(name, '이', '가')} 그쪽으로 머리를 튼다.`);
+  say('나레이션', '이제 나는 도망친 금광인이다. 해가 바뀌어 스무 살이 될 때까지 두 달 남짓, 주 경계를 넘을 수 없다. 그때까지 여기서 버틴다.');
+  say('나레이션', `${J(name, '은', '는')} 날마다 먹어야 한다. 굶기면 살을 파먹고, 싸움에서 말을 듣지 않는다. 내가 할 줄 아는 건 농사뿐이다.`);
+  say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 움막 앞 버려진 밭의 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 움막 앞 버려진 우물에서 긷는다. 움막 안에서 잠잔다.');
+  rumor('철의 기사네 집 벽이 무너졌대. 그 금 나온 애가 헌터 셋을 쓰러뜨렸다나. 팔에 뭘 달고 다닌대.');
+}
+
+// ───────── 먹을 것 (메뉴: ui/panels.ts) ─────────
+
+/** 가진 작물 종류들 */
+const cropsHeld = () => CROP_IDS.filter((id) => countItem(P.inv, id) > 0);
+
+function takeCrop(id: string) {
+  const st = P.inv.find((it) => it.id === id);
+  if (!st || st.n <= 0) return false;
+  st.n--;
+  return true;
+}
+
+/** 메뉴에 [먹을 것]을 보일까: 오른팔이 있거나 작물을 가졌을 때 */
+export const showFoodMenu = () => !!P.arm || cropsHeld().length > 0;
+
+export function foodMenu() {
+  const today = dayOf();
+  const opts: ChoiceOption[] = [];
+  for (const id of cropsHeld()) {
+    const c = CROPS[id];
+    const n = countItem(P.inv, id);
+    opts.push({
+      label: `${c.name} 한 ${J(c.unit, '을', '를')} 먹는다 (${n})${P.ateDay === today ? ' — 오늘은 먹었다' : ''}`,
+      fn: () => eatCrop(id),
+    });
+    if (P.arm)
+      opts.push({
+        label: `${c.name} 한 ${J(c.unit, '을', '를')} 오른팔에 먹인다 (굶주림 ${P.arm.hunger})`,
+        disabled: P.arm.hunger <= 0,
+        fn: () => feedArm(id),
+      });
+  }
+  if (!opts.length) {
+    log('먹을 것이 없다. 밭에서 거두거나 장터에서 산다.');
+    return;
+  }
+  opts.push({ label: '그만둔다', fn: () => {} });
+  const armLine = P.arm ? ` 오른팔의 ${P.arm.name}: 굶주림 ${P.arm.hunger}, ${STAGE_NAME[(P.arm.stage ?? 1) - 1]} 단계.` : '';
+  choose(`무엇을 먹을까?${armLine}`, opts, '나레이션');
+}
+
+function eatCrop(id: string) {
+  if (!takeCrop(id)) return;
+  P.ateDay = dayOf();
+  P.hunger = 0;
+  gainStamina(10, '');
+  log(`${J(CROPS[id].name, '을', '를')} 씹어 삼킨다. 배가 조금 찬다.`);
+}
+
+/** 욕구 단계 이름 (세계관 3장: 생존 → 안전 → 소속 → 존중. 5단계 자아실현은 옛 이름을 알게 되는 순간이라 여기 없다) */
+const STAGE_NAME = ['생존', '안전', '소속', '존중'];
+/** 다음 단계로 오르는 데 필요한 먹인 날 수 (2단계, 3단계, 4단계) */
+const STAGE_AT = [0, 5, 15, 35];
+
+function feedArm(id: string) {
+  const arm = P.arm;
+  if (!arm || !takeCrop(id)) return;
+  arm.hunger = Math.max(0, arm.hunger - 50);
+  const today = dayOf();
+  log(`${J(CROPS[id].name, '을', '를')} 오른팔에 내민다. 점토 틈이 벌어지며 통째로 삼킨다. (굶주림 ${arm.hunger})`);
+  if (arm.fedDay === today) return; // 먹인 날 수는 하루에 한 번만 센다
+  arm.fedDay = today;
+  arm.fed = (arm.fed ?? 0) + 1;
+  const stage = arm.stage ?? 1;
+  if (stage < 4 && arm.fed >= STAGE_AT[stage]) {
+    arm.stage = stage + 1;
+    stageUp(arm.stage, arm.name);
+  }
+}
+
+function stageUp(stage: number, name: string) {
+  if (stage === 2)
+    say('나레이션', `오른팔이 움막 구석을 자꾸 더듬는다. 거적 밑에 흙을 긁어모아 둔다. ${J(name, '이', '가')} 이 움막을 제 자리로 여기기 시작했다. (안전 단계)`);
+  if (stage === 3)
+    say('나레이션', '먹을 것을 내밀자 오른팔이 손등을 한 번 툭 친다. 이제 내 살을 물지 않는다. 시키는 대로 움직이는 일도 늘었다. (소속 단계: 지시가 덜 엇나간다)');
+  if (stage === 4) {
+    say('오른팔', '“……배. 고파. 너. 누구.”');
+    say('나레이션', `${J(name, '이', '가')} 말을 한다. 사람만큼 생각한다. 그러나 자기가 누구였는지는 모른다. 옛 이름을 알게 되는 날, 지금의 그는 사라진다. (존중 단계: 무시당하면 성낸다)`);
+  }
+}
+
+/** 오른팔이 말을 얼마나 안 듣나에 곱하는 값 (combat/rightArm.ts disobeyChance). 소속부터 덜 엇나간다 */
+export const armObey = () => {
+  const s = P.arm?.stage ?? 1;
+  return s >= 4 ? 0.25 : s >= 3 ? 0.5 : 1;
+};
+
+// ───────── 하루 (world.ts가 세계 턴마다) ─────────
+
+/** 오른팔의 굶주림: 자정마다 오르고, 많이 오르면 밤마다 살을 갉아먹는다 (오른팔이 있으면 어느 장에서든) */
+export function armDay(t: number) {
+  const arm = P.arm;
+  if (!arm || P.gone) return;
+  if (t === 0) arm.hunger = Math.min(100, arm.hunger + 25);
+  if (t === 21 * 60 + 30 && arm.hunger >= 60) {
+    const torso = P.body['몸통'];
+    torso.hp = Math.max(1, torso.hp - 1); // 굶주림만으로는 죽지 않는다 (rightArm.ts와 같다)
+    log(`오른팔의 ${J(arm.name, '이', '가')} 허기로 살을 파고든다. 몸통 체력 -1. 먹여야 한다.`);
+  }
+}
+
+/** 숨어 지내는 동안 매 턴: 부모의 한마디, 길을 비키는 마을 사람, 감시꾼 */
+export function hidingTurn(t: number) {
+  if (P.story !== 'ch6' || CB || G.paused || P.gone) return;
+  const today = dayOf();
+
+  // 부모: 시야에 들어가면 하루 한 번 한마디. 대답은 못 한다
+  for (const pa of parents()) {
+    if (pa.saidDay === today || cheb(pa, P) > 6 || !canSee(pa, P)) continue;
+    pa.saidDay = today;
+    say(pa, parentLine(pa));
+    log('대답할 수 없다. 그냥 스쳐 지나간다.');
+    return;
+  }
+
+  // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
+  for (const n of G.npcs) {
+    if (n.outsider || n.watch || parents().includes(n) || cheb(n, P) > 1) continue;
+    if (['경비병', '경비대장', '상인', '기사'].includes(n.job)) continue;
+    sidestep(n);
+  }
+
+  // 감시꾼: 밤 8시에 가끔 오고, 새벽 5시에 떠난다
+  if (t === 20 * 60 && chance(0.3) && !G.npcs.some((n) => n.watch)) spawnWatcher();
+  const w = G.npcs.find((n) => n.watch);
+  if (w && t === 5 * 60) {
+    removeNpc(w);
+    log('밤새 언덕 위에 서 있던 그림자가 동이 트자 사라졌다.');
+  } else if (w && cheb(w, P) <= 1) confront(w);
+}
+
+/** 부모의 한마디: 인연에 따라 원망·변명·돌아오라는 말, 가끔은 소문 */
+function parentLine(pa: Npc): string {
+  const b = pa.bond ?? 0;
+  if (chance(0.3)) return rpick(['“철의 기사가 네 얘길 묻고 다닌다더라. 조심해라.”', '“빚쟁이가 집에 눌러앉았다. 네가 돌아오면 나가겠다더구나.”', '“학교 앞에서 사람들이 네 팔 얘기만 한다.”']);
+  if (b < 0) return rpick(['“네가 도망친 뒤로 빚쟁이가 날마다 온다. 그 팔로 무슨 짓을 하고 다니는 거냐.”', '“금이 나왔으면 집을 살렸어야지. 넌 집을 버렸다.”']);
+  if (b < 30) return rpick(['“그날 밤엔… 우리도 어쩔 수 없었다. 빚이 너무 많았어.”', '“도끼를 들 생각은 없었다. 정말이다.”']);
+  return rpick(['“돌아와라. 마차는 이제 안 온단다. 같이 살자.”', '“밥은 먹고 다니니. 그 팔… 아프지는 않니.”']);
+}
+
+/** 철의 기사 쪽 하급 헌터 하나가 밤에 와서 멀리서 지켜본다 */
+function spawnWatcher() {
+  const w = mk('헌터', VISIT, 22 + R(30), { outsider: true, watch: true, mat: '쇠' });
+  // 움막에서 북쪽으로 여덟 칸쯤 떨어진 빈 칸
+  for (let d = 8; d <= 14; d++) {
+    const x = hideout.door[0] + R(5) - 2;
+    const y = hideout.door[1] - d;
+    if (epass(x, y) && !unitAt(x, y)) {
+      [w.x, w.y] = [x, y];
+      break;
+    }
+  }
+  dress(w);
+  w.cloth = [60, 60, 70];
+  w.label = '멀리서 지켜본다';
+  log('언덕 위에 그림자 하나가 선다. 다가오지는 않는다. 철의 기사 쪽 사람이다. 지금의 너는 셋을 쓰러뜨린 금광인이고, 팔에 뒤틀린 것을 달고 있다.');
+}
+
+/** 감시꾼 곁에 붙었다 → 싸움 (죽지 않는 판: 프롤로그가 여기서 끝나지 않게) */
+function confront(w: Npc) {
+  w.watch = false;
+  w.attitude = '적대';
+  w.met = true;
+  say(w, '“핵만 내놓으면 된다. 팔째로.”');
+  startCombat([w], '대본', {
+    noDeath: true,
+    onEnd: (res) => {
+      if (res === 'down') {
+        for (const part of ['몸통', '머리'] as const) P.body[part].hp = Math.max(2, P.body[part].hp);
+        log(`${J(who(w), '이', '가')} 쓰러진 너의 오른팔 사슬을 잡아챈다. 그 순간 오른팔이 그의 손목을 문다. 비명과 함께 그가 달아난다.`);
+      } else if (res === 'win') log('헌터가 진흙 위에 엎어진다. 소문은 더 커질 것이다.');
+      if (G.npcs.includes(w)) removeNpc(w);
+    },
+  });
+}
+
+/** 숨어 지내는 동안 말 걸기 (player/actions.ts talk). 처리했으면 true */
+export function hidingTalk(n: Npc): boolean {
+  if (P.story !== 'ch6') return false;
+  if (parents().includes(n)) {
+    say(n, parentLine(n));
+    log('대답이 목에서 걸려 나오지 않는다.');
+    return true;
+  }
+  if (n.watch) {
+    confront(n);
+    return true;
+  }
+  if (['경비병', '경비대장', '상인', '기사'].includes(n.job) || n.outsider) return false;
+  say('나레이션', `${J(who(n), '은', '는')} 눈을 피한 채 길을 비킨다. 오른팔에 매달린 것을 한 번 보고는 다시 보지 않는다.`);
+  return true;
+}
+
+// ───────── 본편으로 (world.ts 새해 자정) ─────────
+
+export function endPrologue() {
+  if (P.story !== 'ch6') return;
+  P.story = 'main';
+  const name = P.arm?.name ?? '친구';
+  say('나레이션', `해가 바뀌었다. 스무 살이다. 이제 주 경계를 넘을 수 있다. 오른팔의 ${J(name, '은', '는')} 오늘도 배가 고프다.`);
+  say('나레이션', '프롤로그가 끝났다. 여기서부터는 네 인생이다.');
+  log(`(지금 시각 ${Math.floor(hourOf())}시. 등잔주를 떠날지, 남을지는 네가 정한다.)`);
+}

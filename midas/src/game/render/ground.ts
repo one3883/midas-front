@@ -1,0 +1,242 @@
+// 땅 그림: Minifantasy 타일(8×8)과 소품.
+//   groundImg(i)  칸 i의 바닥 한 장 (8×8)
+//   propImg(i)    칸 i 위에 세우는 소품 (나무, 좌판, 무덤, 작물). 칸보다 클 수 있다
+//   decalImg(k)   흔적 (핏자국, 들개 사체, 뒤틀린 자의 껍데기)
+// 모두 처음 쓸 때 시트에서 잘라 만들고 캐시에 둔다. (시트는 loadWorldAssets가 미리 불러 둔다)
+
+import type { RGB } from '../core/types';
+import { H, I, W, tile, vari } from '../map/map';
+import { cropAt, isDead, isWilted, plantStage } from '../map/crops';
+import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
+import { BANK, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from '../map/tiles';
+import { type Rect, canvas, cut, darken, recolor, tint } from './world';
+
+/** 8×8 타일 한 장의 시트 위치 */
+const t8 = (x: number, y: number): Rect => [x, y, 8, 8];
+
+// ───────── 타일 좌표 (시트, 조각들) ─────────
+const SAND = [0, 1, 2, 3].map((k) => t8(8 + 8 * k, 24)); // 사막: 주황 모래
+const CRACK = [0, 1].map((k) => t8(56 + 8 * k, 24)); // 사막: 갈라진 땅
+const GRASS = [0, 1, 2, 3].map((k) => t8(8 + 8 * k, 8)); // 들판: 풀
+const DIRT = [0, 1, 2].map((k) => t8(56 + 8 * k, 8)); // 들판: 흙
+const MUD = t8(16, 8); // 마을: 검은 흙
+const PLANK = [0, 1, 2, 3].map((k) => t8(8 + 8 * k, 80)); // 마을: 나무 바닥
+const PEBBLES: Rect[] = [[8, 9, 8, 7], [8, 17, 8, 7], [9, 27, 7, 5]]; // 사막 소품: 작은 돌
+const DOOR_R: Rect = [8, 216, 8, 8]; // 마을 소품: 나무 문 (아래쪽 8줄)
+
+// 소품 (칸보다 클 수 있다)
+const DEAD_TREE: Rect[] = [[123, 38, 12, 18], [139, 38, 10, 18]]; // 들판 소품: 마른 덩굴나무
+const TOMB: Rect[] = [[67, 16, 11, 13], [82, 16, 11, 13]]; // 들판 소품: 비석
+const STALL_R: Rect = [107, 90, 18, 13]; // 마을 소품: 물건 올린 좌판
+const CROP: (Rect | null)[] = [null, [114, 44, 6, 4], [121, 39, 7, 9], [129, 36, 7, 12]]; // 작물 0~3단계
+
+// ───────── 벽: 흙벽돌(회벽) 윗면을 이웃에 맞춰 잇는다 ─────────
+// Minifantasy 벽은 정면에서 본 3/4 시점이라, 한 칸 두께 테두리 벽에는 그대로 못 쓴다.
+// 그래서 Towns II 회벽 타일의 색을 그대로 가져와 윗면 + 앞면을 직접 칠한다.
+const WC = { top: '#e8d588', hi: '#fffefd', shade: '#c7ba68', face: '#a99b63', faceDark: '#7c7148', line: '#33241f' };
+const isWall = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || tile[I(x, y)] === WALL;
+const wallCache: HTMLCanvasElement[] = [];
+
+/** mask 비트: 1 = 위가 벽, 2 = 오른쪽, 4 = 아래, 8 = 왼쪽 */
+function wallTile(mask: number): HTMLCanvasElement {
+  if (wallCache[mask]) return wallCache[mask];
+  const [c, g] = canvas(8, 8);
+  const up = mask & 1;
+  const right = mask & 2;
+  const down = mask & 4;
+  const left = mask & 8;
+  const rect = (x: number, y: number, w: number, h: number, col: string) => {
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+  };
+  rect(0, 0, 8, 8, WC.top);
+  // 아래가 트였으면 앞면(세로 벽)이 보인다
+  if (!down) {
+    rect(0, 5, 8, 3, WC.face);
+    rect(0, 7, 8, 1, WC.faceDark);
+    rect(0, 4, 8, 1, WC.shade);
+  }
+  if (!up) {
+    rect(0, 0, 8, 1, WC.line);
+    const x0 = left ? 0 : 1;
+    rect(x0, 1, (right ? 8 : 7) - x0, 1, WC.hi);
+  }
+  if (!left) rect(0, 0, 1, 8, WC.line);
+  if (!right) rect(7, 0, 1, 8, WC.line);
+  if (!down) rect(0, 7, 8, 1, WC.line);
+  return (wallCache[mask] = c);
+}
+
+// ───────── 바닥 ─────────
+const groundCache = new Map<string, HTMLCanvasElement>();
+
+/** 바닥 타일 하나 (+ 그 위에 얹는 작은 것) */
+function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  let c = groundCache.get(key);
+  if (!c) {
+    c = cut(sheet, r);
+    if (extra) extra(c.getContext('2d')!);
+    groundCache.set(key, c);
+  }
+  return c;
+}
+
+/** 작은 소품을 8×8 칸 아래 가운데에 얹는다 */
+const putSmall = (sheet: string, r: Rect, col?: RGB) => (g: CanvasRenderingContext2D) => {
+  let p = cut(sheet, r);
+  if (col) p = tint(p, col, false);
+  g.drawImage(p, Math.floor((8 - r[2]) / 2), 8 - r[3]);
+};
+
+/** 칸 i의 바닥 그림 (8×8) */
+export function groundImg(i: number): HTMLCanvasElement {
+  const t = tile[i];
+  const v = vari[i];
+  switch (t) {
+    case WALL: {
+      const x = i % W;
+      const y = (i / W) | 0;
+      return wallTile((isWall(x, y - 1) ? 1 : 0) | (isWall(x + 1, y) ? 2 : 0) | (isWall(x, y + 1) ? 4 : 0) | (isWall(x - 1, y) ? 8 : 0));
+    }
+    case WILD:
+      return v < 2 ? base('crack' + v, 'desert', CRACK[v]) : base('sand' + v, 'desert', SAND[v % 4]);
+    case ROCK:
+      return base('rock' + (v % 3), 'desert', SAND[v % 4], putSmall('desertProps', PEBBLES[v % 3]));
+    case TREE:
+      return base('sand' + (v % 4 + 2), 'desert', SAND[(v + 2) % 4]);
+    case SOIL:
+      return base('grass' + (v % 4), 'plains', GRASS[v % 4]);
+    case GRAVE:
+      return base('grass' + (v % 4), 'plains', GRASS[v % 4]);
+    case FIELD_ROCK:
+    case FIELD_WEEDS:
+    case FIELD_STUMP:
+      return base('abandoned', 'plains', DIRT[1]);
+    case WELL:
+      return base('well', 'plains', DIRT[0], (g) => {
+        g.fillStyle = '#52483e';
+        g.fillRect(0, 2, 8, 5);
+        g.fillStyle = '#baa68a';
+        g.fillRect(1, 1, 6, 5);
+        g.fillStyle = '#385368';
+        g.fillRect(2, 2, 4, 2);
+        g.fillStyle = '#82acaf';
+        g.fillRect(3, 3, 2, 1);
+      });
+    case HOME_FIELD:
+      return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => {
+        if (farmSoil[i] === WATERED) {
+          g.fillStyle = 'rgba(30,22,18,.48)';
+          g.fillRect(0, 0, 8, 8);
+        }
+        if (farmSoil[i] >= TILLED) {
+          g.fillStyle = 'rgba(54,32,18,.56)';
+          g.fillRect(0, 2, 8, 1);
+          g.fillRect(0, 6, 8, 1);
+        }
+      });
+    case FIELD:
+      return base('field' + (v % 3), 'plains', DIRT[v % 3], (g) => {
+        // 밭고랑: 흙을 조금 어둡게 하고 가로줄을 긋는다
+        g.fillStyle = 'rgba(40,20,10,.25)';
+        g.fillRect(0, 0, 8, 8);
+        g.fillStyle = 'rgba(30,14,6,.35)';
+        g.fillRect(0, 7, 8, 1);
+        g.fillRect(0, 3, 8, 1);
+      });
+    case ROAD:
+    case STALL:
+      return base('dirt' + (v % 3), 'plains', DIRT[v % 3]);
+    case BANK:
+      return base('mud', 'towns', MUD);
+    case FLOOR:
+      return base('plank' + (v % 4), 'towns', PLANK[v % 4]);
+    case DOOR:
+      return base('door', 'towns', PLANK[0], putSmall('townsProps', DOOR_R));
+    case STONE:
+      // 보온석 더미: 낮의 볕을 머금은 붉은 돌
+      return base('stone' + (v % 2), 'towns', PLANK[v % 4], putSmall('desertProps', PEBBLES[v % 2], [232, 96, 52]));
+  }
+  return base('sand0', 'desert', SAND[0]);
+}
+
+// ───────── 소품 ─────────
+const propCache = new Map<string, HTMLCanvasElement>();
+const prop = (key: string, sheet: string, r: Rect) => {
+  let c = propCache.get(key);
+  if (!c) propCache.set(key, (c = cut(sheet, r)));
+  return c;
+};
+
+/** 칸 i 위에 세우는 소품 (없으면 null). 칸 아래 가운데에 맞춰 그린다 */
+export function propImg(i: number): HTMLCanvasElement | null {
+  const t = tile[i];
+  const v = vari[i];
+  if (t === FIELD_ROCK) return prop('fieldRock', 'desertProps', [8, 47, 15, 11]);
+  if (t === FIELD_WEEDS) return prop('fieldWeeds', 'plainsProps', [96, 46, 16, 11]);
+  if (t === FIELD_STUMP) return prop('fieldStump', 'plainsProps', [159, 21, 12, 7]);
+  if (t === TREE) {
+    // 덩굴나무를 마른 갈색으로 물들인다 (미다스 이전부터 서 있던 죽은 나무)
+    const key = 'tree' + (v % 2);
+    let c = propCache.get(key);
+    if (!c) propCache.set(key, (c = tint(cut('plainsProps', DEAD_TREE[v % 2]), [150, 112, 76], false)));
+    return c;
+  }
+  if (t === GRAVE) return prop('tomb' + (v % 2), 'plainsProps', TOMB[v % 2]);
+  if (t === STALL) return prop('stall', 'townsProps', STALL_R);
+  const planted = t === HOME_FIELD ? cropAt(i) : null;
+  if (planted) {
+    // 하룻밤 씨앗(-1)은 막 뿌린 씨앗 그림으로 보인다
+    const s = planted.sprite;
+    const x = s.growthX[Math.min(s.growthX.length, Math.max(1, plantStage[i])) - 1];
+    const key = `plant${x},${s.y}`;
+    // 시든 작물은 누렇게, 말라 죽은 작물은 갈색으로 물들인다
+    const look = isDead(i) ? 'dead' : isWilted(i) ? 'wilt' : '';
+    if (!look) return prop(key, s.sheet, [x, s.y, s.width, s.height]);
+    let c = propCache.get(key + look);
+    if (!c) propCache.set(key + look, (c = tint(cut(s.sheet, [x, s.y, s.width, s.height]), look === 'dead' ? [112, 80, 52] : [176, 150, 78], false)));
+    return c;
+  }
+  if (t === FIELD) {
+    const r = CROP[crop[i]];
+    return r ? prop('crop' + crop[i], 'crops', r) : null;
+  }
+  return null;
+}
+
+// ───────── 흔적 ─────────
+const decalCache: Record<string, HTMLCanvasElement> = {};
+
+/** 핏자국: 8×8에 붉은 점 몇 개 (그림이 아니라 직접 찍는다) */
+function blood(v: number): HTMLCanvasElement {
+  const [c, g] = canvas(8, 8);
+  const pts = [[2, 3], [3, 3], [4, 4], [5, 2], [3, 5], [6, 5], [1, 6], [4, 6]];
+  pts.forEach(([x, y], k) => {
+    if ((k + v) % 3 === 2) return;
+    g.fillStyle = k % 2 ? '#781212' : '#600e0e';
+    g.fillRect(x, y, 1, 1);
+  });
+  return c;
+}
+
+/**
+ * 흔적 그림. 핏자국은 8×8, 사체와 껍데기는 32×32 프레임 (짐승 그림과 같은 자리에 맞춘다).
+ * frame = true면 32×32 프레임이다.
+ */
+export function decalImg(k: string, i: number): { img: HTMLCanvasElement; frame: boolean } {
+  if (k === 'blood') {
+    const key = 'blood' + (i % 2);
+    return { img: decalCache[key] || (decalCache[key] = blood(i % 2)), frame: false };
+  }
+  if (k === 'dog') {
+    // 하이에나 쓰러지는 그림의 마지막 프레임
+    if (!decalCache.dog) decalCache.dog = cut('hyena_die', [256, 0, 32, 32]);
+    return { img: decalCache.dog, frame: true };
+  }
+  // 뒤틀린 자의 껍데기: 기는 뒤틀린 자 그림을 잿빛으로 비운다
+  if (!decalCache.shell) decalCache.shell = darken(recolor(cut('spider_idle', [0, 0, 32, 32]), (r, g, b) => {
+    const l = (r + g + b) / 3;
+    return [l * 0.9 + 40, l * 0.9 + 38, l * 0.9 + 36];
+  }), 0.75);
+  return { img: decalCache.shell, frame: true };
+}

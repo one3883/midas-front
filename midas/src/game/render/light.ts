@@ -1,0 +1,110 @@
+// 빛과 어둠.
+// 밤에는 화면 전체를 어둡게 덮고, 불 켜진 집·플레이어 주변·변환 빛만 밝게 남긴다.
+// 칸마다 빛의 세기(la), 종류(lk: 1 불빛, 2 기둥의 초록빛, 3 재질 빛), 색(lc)을 기록한다.
+
+import { G, glowers } from '../core/state';
+import type { Foe, Npc, RGB } from '../core/types';
+import { B, H, I, W, bidA, depot, indoor, pillarH } from '../map/map';
+import { D4 } from '../map/path';
+import { P } from '../player/player';
+import { ctx } from './screen';
+
+const la = new Float32Array(W * H);
+const lk = new Uint8Array(W * H);
+const lc: (RGB | undefined)[] = new Array(W * H);
+
+/** 지금 밝기와 더위 (render()가 매번 정한다) */
+export const light = {
+  DL: 1, // 낮의 밝기 0~1
+  HEAT: 0, // 폭염 정도 0~1 (화면이 하얗게 바랜다)
+};
+
+/** (x, y)에 빛을 더한다. 더 센 빛만 남는다 */
+function addL(x: number, y: number, a: number, k: number, c?: RGB) {
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  const i = I(x, y);
+  if (a > la[i]) {
+    la[i] = a;
+    lk[i] = k;
+    lc[i] = c;
+  }
+}
+
+/** 동그랗게 퍼지는 빛 */
+function addCircle(cx: number, cy: number, r: number, fall: number, k: number, c?: RGB) {
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d <= r) addL(cx + dx, cy + dy, Math.max(0, 1 - d / fall), k, c);
+    }
+  }
+}
+
+/** 이번 화면의 빛 지도를 계산한다 */
+export function computeLight() {
+  la.fill(0);
+  const night = 1 - light.DL;
+  // 밤에 사람이 있는 건물은 불이 켜진다
+  if (night > 0.05) {
+    const occ = new Set([depot.id, pillarH.id]);
+    for (const n of G.npcs) {
+      const b = bidA[I(n.x, n.y)];
+      if (b >= 0) occ.add(b);
+    }
+    const pb = bidA[I(P.x, P.y)];
+    if (pb >= 0) occ.add(pb);
+    for (const id of occ) {
+      const b = B[id];
+      for (const [x, y] of b.floors) addL(x, y, 0.95, 1);
+      const [dx, dy] = b.door;
+      addL(dx, dy, 0.85, 1);
+      for (const [ox, oy] of D4) addL(dx + ox, dy + oy, 0.45, 1);
+    }
+  }
+  // 밤에 밖에 있는 플레이어는 등불을 든다
+  if (night > 0.05 && !indoor(P.x, P.y)) {
+    for (let dy = -3; dy <= 3; dy++)
+      for (let dx = -3; dx <= 3; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d <= 3.2) addL(P.x + dx, P.y + dy, 0.7 * (1 - d / 3.6), 1);
+      }
+  }
+  // 기둥이 흙을 낼 때의 초록빛
+  if (G.pillar.glow && G.npcs.includes(G.pillar)) addCircle(G.pillar.x, G.pillar.y, 6, 6.5, 2);
+  // 심판받는 아이의 빛
+  if (G.glowKid) addCircle(G.glowKid.x, G.glowKid.y, 5, 5.5, 3, G.glowKid.res!.c);
+  // 변환 중인 사람들의 빛
+  const now = performance.now();
+  for (const g of glowers) {
+    if (g.n !== P && !G.npcs.includes(g.n as Npc) && !G.foes.includes(g.n as Foe)) continue;
+    if (g.flash && now > g.flash) continue; // 숙련자의 반짝임은 잠깐만
+    addCircle(g.n.x, g.n.y, 5, 5.5, 3, g.c);
+  }
+}
+
+/** 칸 하나 위에 어둠·더위·빛을 덮는다. actorPass = 사람·적 그림 위 (어둠을 덜 덮는다) */
+export function overlay(i: number, sx: number, sy: number, S: number, outdoor: boolean, actorPass: boolean) {
+  const night = 1 - light.DL;
+  const a = la[i];
+  let dark = night * 0.66 * (1 - (lk[i] === 1 ? a : a * 0.6));
+  if (actorPass) dark *= 0.3;
+  if (dark > 0.01) {
+    ctx.fillStyle = `rgba(8,12,34,${dark})`;
+    ctx.fillRect(sx, sy, S, S);
+  }
+  if (!actorPass && outdoor && light.HEAT > 0) {
+    ctx.fillStyle = `rgba(255,236,196,${light.HEAT * 0.24})`;
+    ctx.fillRect(sx, sy, S, S);
+  }
+  if (a > 0.05) {
+    ctx.globalCompositeOperation = 'lighter'; // 빛은 더해서 그린다
+    if (lk[i] === 1 && night > 0.05) ctx.fillStyle = `rgba(255,130,50,${a * 0.22 * night})`;
+    else if (lk[i] === 2) ctx.fillStyle = `rgba(110,255,110,${a * 0.42})`;
+    else if (lk[i] === 3 && lc[i]) {
+      const c = lc[i]!.map((v) => v | 0);
+      ctx.fillStyle = `rgba(${c.join(',')},${a * 0.5})`;
+    } else ctx.fillStyle = 'rgba(0,0,0,0)';
+    ctx.fillRect(sx, sy, S, S);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}

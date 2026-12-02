@@ -1,0 +1,252 @@
+// 화면 그리기 (320×180). main.ts의 반복이 매 프레임 부른다. 다른 곳에서 불러도 된다.
+// 순서: 땅·흔적 → 세운 것(작물·나무·가구) → 어둠·빛 → 물건 → 사람·적·플레이어(위에 선 것부터) → 아이콘
+//       → 선택 테두리 → 지도 위 정보(HUD) → 창(메뉴 등) → 대화창 → 엔딩
+// 그림은 Minifantasy 에셋 (render/ground.ts, render/sprites.ts). 한 칸 = 8픽셀 × cam.zoom
+
+import { G } from '../core/state';
+import { daylight, hourOf, isWet } from '../core/time';
+import type { Npc } from '../core/types';
+import { H, I, W, tile } from '../map/map';
+import { F_BED, F_BIGBED, furn } from '../map/furniture';
+import { DOOR, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
+import { decals } from '../map/traces';
+import { farmTarget } from '../player/farming';
+import { P, pMonster } from '../player/player';
+import { CB } from '../combat/combat';
+import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
+import { drawDialog } from '../ui/choice';
+import { drawEnding } from '../ui/endings';
+import { clearHits } from '../ui/hits';
+import { drawHud } from '../ui/hud';
+import { drawPanels } from '../ui/panels';
+import { corners } from '../ui/assets';
+import { decalImg, groundImg, propImg } from './ground';
+import { computeLight, light, overlay } from './light';
+import { hsl, rgb } from './pixels';
+import { BASE_H, BASE_W, cam, ctx } from './screen';
+import { type Anim, ICONS, drawUnit, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite } from './sprites';
+
+/**
+ * 미다스 강 한 칸: 시간(tick)에 따라 무지개빛이 흐른다.
+ * 이 세계에만 있는 강이라 에셋 대신 직접 칠한다. z = 확대 (그림 한 픽셀 크기)
+ */
+function riverCell(x: number, y: number, sx: number, sy: number, S: number, z: number) {
+  const c = hsl((x * 23 + y * 17 + G.tick * 9) % 360, 72, 52);
+  ctx.fillStyle = rgb(c);
+  ctx.fillRect(sx, sy, S, S);
+  const o = (G.tick + x * 5 + y * 3) % 10;
+  ctx.fillStyle = 'rgba(255,255,255,.28)';
+  ctx.fillRect(sx + (o % 6) * z, sy + (((y * 5 + x * 3) % 6) + 1) * z, 2 * z, z);
+  ctx.fillStyle = 'rgba(0,0,0,.18)';
+  ctx.fillRect(sx + ((o + 4) % 7) * z, sy + (((y * 7 + x) % 6) + 1) * z, 2 * z, z);
+}
+
+/** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
+function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number) {
+  ctx.drawImage(img, Math.round(X + (S - img.width * z) / 2), Y + S - img.height * z, img.width * z, img.height * z);
+}
+
+// ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────
+// 위치(x, y)는 칸 단위로 뚝뚝 바뀐다. 그대로 그리면 사람도 화면도 한 칸씩 끊겨 보인다.
+// 그래서 칸이 바뀌면 "지금 그려진 자리(px, py)"에서 새 칸까지 dur 밀리초 동안 미끄러지듯 옮겨 그린다.
+// dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.1초마다, NPC는 0.25초마다 한 칸).
+type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
+const motion = new WeakMap<object, Motion>();
+const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 않고 바로 옮긴다
+
+const hints = new WeakMap<object, { start: number; end: number }>();
+/**
+ * 방금 한 걸음이 start에 출발해 end에 도착하도록 미끄러지게 한다 (performance.now 기준 ms).
+ * 걸음 박자를 정하는 쪽이 알려 준다: 주인공 player/actions.ts move, NPC units/npcAI.ts stepTo.
+ * start가 지금보다 조금 앞이면(타이머가 늦게 깨었다) 그만큼 이미 간 것으로 그려서, 칸마다 멈칫하지 않는다.
+ * 알려 주지 않은 이동(적 등)은 지난 걸음과의 간격으로 짐작한다
+ */
+export function moveHint(u: object, start: number, end: number) {
+  hints.set(u, { start, end });
+}
+
+/** 그려진 자리 (칸 단위, 소수) */
+function drawnOf(m: Motion, now: number) {
+  const t = Math.max(0, Math.min(1, (now - m.at) / m.dur));
+  return { x: m.px + (m.x - m.px) * t, y: m.py + (m.y - m.py) * t };
+}
+
+/** 유닛의 움직임 기록을 최신으로 (칸이 바뀌었으면 미끄러지기 시작) */
+function track(u: { x: number; y: number }): Motion {
+  const now = performance.now();
+  let m = motion.get(u);
+  if (!m) motion.set(u, (m = { x: u.x, y: u.y, px: u.x, py: u.y, at: 0, dur: 1, row: 0, fx: 0, fy: 0 }));
+  if (u.x !== m.x || u.y !== m.y) {
+    const far = Math.max(Math.abs(u.x - m.x), Math.abs(u.y - m.y)) > SNAP;
+    const hint = hints.get(u);
+    hints.delete(u);
+    // 출발 시각: 알려 준 시각(지금보다 앞설 수 있다), 없으면 지금
+    const at = hint ? Math.min(now, hint.start) : now;
+    // 출발한 자리 = 그 시각에 그려져 있던 자리 (미끄러지는 도중이었으면 거기서 이어 간다)
+    const from = far ? { x: u.x, y: u.y } : drawnOf(m, at);
+    m.fx = Math.sign(u.x - m.x);
+    m.fy = Math.sign(u.y - m.y);
+    m.dur = hint ? Math.max(16, hint.end - at) : Math.max(90, Math.min(250, now - m.at)); // 없으면 지난 걸음과의 간격 = 걷는 박자
+    m.px = from.x;
+    m.py = from.y;
+    m.x = u.x;
+    m.y = u.y;
+    m.at = at;
+  }
+  return m;
+}
+
+/** 이 유닛을 지금 그릴 자리 (칸 단위, 소수). 체력바처럼 유닛을 따라다니는 것도 이 자리를 쓴다 */
+export function drawnPos(u: { x: number; y: number }) {
+  return drawnOf(track(u), performance.now());
+}
+
+function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }): { row: number; moving: boolean } {
+  const now = performance.now();
+  const m = track(u);
+  let [fx, fy] = u.facing ?? [0, 0];
+  if (now - m.at < 260) {
+    fx = m.fx || fx;
+    fy = m.fy || fy;
+  }
+  // 4방향(대각선) 그림: 좌우가 없으면 예전 좌우를, 위아래가 없으면 아래(앞모습)를 쓴다
+  const left = fx < 0 || (fx === 0 && (m.row & 1) === 1);
+  const up = fy < 0;
+  m.row = (up ? 2 : 0) + (left ? 1 : 0);
+  return { row: m.row, moving: now - m.at < 260 };
+}
+const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
+
+export function render() {
+  const { cols, rows } = cam;
+  const h = hourOf();
+  light.DL = daylight(h) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1); // 비 오는 날은 어둑하다
+  light.HEAT = 0; // 하루 안의 폭염은 없다 (계절과 날씨: core/time.ts)
+  computeLight();
+
+  // 카메라: 지도가 화면보다 작으면 가운데, 크면 플레이어(전투 중엔 지금 차례인 유닛)를 따라간다
+  //   칸 단위가 아니라 "그려진 자리"를 따라가서, 걸을 때 화면이 한 칸씩 끊기지 않고 픽셀 단위로 흐른다.
+  //   camX·camY = 왼쪽 위 칸(정수), ox·oy = 그 칸에서 더 밀린 픽셀. 지도는 (-ox, -oy)만큼 밀어 그린다
+  const focus = drawnPos(CB && CB.turn ? CB.turn.ref : P);
+  const S = cam.cell;
+  const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
+  const fx = follow(cols, W, focus.x);
+  const fy = follow(rows, H, focus.y);
+  cam.camX = Math.floor(fx);
+  cam.camY = Math.floor(fy);
+  cam.ox = Math.round((fx - cam.camX) * S);
+  cam.oy = Math.round((fy - cam.camY) * S);
+  const { camX, camY } = cam;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false; // 픽셀 그림이 흐려지지 않게
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, BASE_W, BASE_H);
+  clearHits(); // 누를 수 있는 곳은 매 화면 새로 등록한다
+  ctx.setTransform(1, 0, 0, 1, -cam.ox, -cam.oy); // 지도 그리기 시작: 칸 사이에 걸친 만큼 밀어 그린다
+  const z = cam.zoom;
+  // 화면 밖 한 칸까지 그린다 (큰 소품이 화면 가장자리에서 잘리지 않게)
+  const each = (fn: (x: number, y: number, i: number, X: number, Y: number) => void) => {
+    for (let sy = -1; sy <= rows + 1; sy++) {
+      for (let sx = -1; sx <= cols; sx++) {
+        const x = camX + sx;
+        const y = camY + sy;
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        fn(x, y, I(x, y), sx * S, sy * S);
+      }
+    }
+  };
+
+  // ── 1) 땅과 바닥에 붙은 흔적 ──
+  each((x, y, i, X, Y) => {
+    if (tile[i] === RIVER) riverCell(x, y, X, Y, S, z);
+    else ctx.drawImage(groundImg(i), X, Y, S, S);
+    const dc = decals.get(i);
+    if (dc) {
+      const d = decalImg(dc.k, i);
+      if (d.frame) ctx.drawImage(d.img, X + S / 2 - 16 * z, Y + S - 20 * z, 32 * z, 32 * z);
+      else ctx.drawImage(d.img, X, Y, S, S);
+    }
+  });
+  // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
+  each((x, _y, i, X, Y) => {
+    const p = propImg(i);
+    if (p) standProp(p, X, Y, S, z);
+    const fu = furn[i];
+    if (!fu) return;
+    // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다
+    const isBed = fu === F_BED || fu === F_BIGBED;
+    if (isBed && x > 0 && furn[i - 1] === fu) return;
+    if (isBed && x < W - 1 && furn[i + 1] === fu) standProp(furnImg(fu, i, true), X + S / 2, Y, S, z);
+    else standProp(furnImg(fu, i), X, Y, S, z);
+  });
+  // ── 3) 어둠·더위·빛 ──
+  each((_x, _y, i, X, Y) => {
+    const tt = tile[i];
+    overlay(i, X, Y, S, tt !== FLOOR && tt !== WALL && tt !== DOOR && tt !== RIVER, false);
+  });
+
+  // ── 4) 물건, 사람, 적, 플레이어 (위에 선 것부터 그려 아래에 선 것이 앞에 온다) ──
+  const vis = (x: number, y: number) => x >= camX - 1 && y >= camY - 1 && x <= camX + cols && y <= camY + rows;
+  const cellXY = (x: number, y: number) => [(x - camX) * S, (y - camY) * S];
+  for (const it of G.items) {
+    if (!vis(it.x, it.y)) continue;
+    const [X, Y] = cellXY(it.x, it.y);
+    ctx.drawImage(knotImg(it.mat), X, Y, S, S);
+  }
+  type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[] }; a: Anim | null; still?: boolean };
+  const units: Drawn[] = [];
+  for (const n of G.npcs) units.push({ u: n, a: personSprite(n) });
+  for (const f of G.foes) units.push({ u: f, a: foeSprite(f), still: !!f.sleep });
+  if (!G.dead && !P.gone) units.push({ u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true) });
+  units.sort((a, b) => a.u.y - b.u.y);
+  for (const { u, a, still } of units) {
+    if (!vis(u.x, u.y)) continue;
+    const pose = poseOf(u as never);
+    if (!a) continue;
+    // 칸 사이를 미끄러지는 중이면 그 사이 자리에 그린다
+    const d = drawnPos(u);
+    const X = Math.round((d.x - camX) * S);
+    const Y = Math.round((d.y - camY) * S);
+    drawUnit(a, X, Y, S, pose.row, pose.moving && !still, seedOf(u), still);
+    overlay(I(u.x, u.y), X, Y, S, false, true);
+  }
+  // 머리 위 아이콘 (오른쪽 위 구석)
+  const icon = (n: Npc) => {
+    const k = iconFor(n);
+    if (!k || !vis(n.x, n.y)) return;
+    const d = drawnPos(n);
+    const X = Math.round((d.x - camX) * S);
+    const Y = Math.round((d.y - camY) * S);
+    // 아이콘은 머리 위 오른쪽에 6×6 (확대와 상관없이 같은 크기라 지도를 가리지 않는다)
+    const w = 6;
+    const ix = X + S / 2 + 2;
+    const iy = Y - 4;
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(ix - 1, iy - 1, w + 2, w + 2);
+    ctx.drawImage(ICONS[k], ix, iy, w, w);
+  };
+  for (const n of G.npcs) icon(n);
+
+  // ── 바라보는 방향·시야, 전투 표시 ──
+  drawAwareness();
+  drawCombatOverlay();
+
+  // ── 선택 테두리 ──
+  const target = farmTarget();
+  const tool = P.hand < 4 ? P.inv[P.hand]?.id : undefined; // 4~7은 유물 칸
+  if (!CB && !G.dead && !P.gone && !pMonster() && (fieldDebris[tile[target]] || tile[target] === HOME_FIELD || (tool === 'wateringCan' && tile[target] === WELL))) {
+    const [x, y] = cellXY(target % W, Math.floor(target / W));
+    corners('White', x, y, S, S);
+  }
+  const sel = G.sel;
+  if (sel && vis(sel.x, sel.y) && !CB) corners('White', (sel.x - camX) * S, (sel.y - camY) * S, S, S);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
+
+  // ── 지도 위 정보와 창들 (나중에 그린 것이 위에 온다) ──
+  drawHud();
+  drawPanels();
+  drawDialog();
+  drawEnding();
+}

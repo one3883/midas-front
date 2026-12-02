@@ -1,0 +1,36 @@
+import type { Player } from '../core/types';
+import { CROP_IDS, CROPS } from '../map/crops';
+
+export const ITEM_NAMES: Record<string, string> = {
+  hoe: '괭이',
+  wateringCan: '물뿌리개',
+  sickle: '낫',
+  overnightSeed: '하룻밤 씨앗',
+};
+// 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다
+for (const id of CROP_IDS) {
+  ITEM_NAMES[CROPS[id].seedItem] = `${CROPS[id].name} 씨앗`;
+  ITEM_NAMES[id] = CROPS[id].name;
+}
+
+/** 씨앗 칸 하나에 모아 보여 주는 씨앗 종류들 */
+export const SEED_ITEMS = [...CROP_IDS.map((id) => CROPS[id].seedItem), 'overnightSeed'];
+
+export function addItem(inv: Player['inv'], id: string) {
+  const stack = inv.find((item) => item.id === id);
+  if (stack) stack.n++;
+  else inv.push({ id, n: 1 });
+}
+
+export function countItem(inv: Player['inv'], id: string) {
+  return inv.find((item) => item.id === id)?.n ?? 0;
+}
+
+export function startingInventory() {
+  return [
+    { id: 'hoe', n: 1 },
+    { id: 'wateringCan', n: 1 },
+    { id: 'sickle', n: 1 },
+    { id: 'seed', n: 4 },
+  ];
+}

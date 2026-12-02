@@ -1,0 +1,297 @@
+// 게임 전체에서 함께 쓰는 타입 모음.
+// 여기에는 "모양"만 있고 실제 동작은 없다.
+
+import type { Attack } from '../combat/attacks';
+
+/** 지도 위 한 칸의 좌표 [x, y] */
+export type Pos = [number, number];
+
+/** 유닛이 주인공 일행을 대하는 태도 */
+export type Attitude = '적대' | '경계' | '중립' | '우호';
+
+/** 색 [빨강, 초록, 파랑] (0~255) */
+export type RGB = number[];
+
+// ───────── 몸 ─────────
+
+export type PartName = '몸통' | '머리' | '왼팔' | '오른팔' | '왼다리' | '오른다리';
+export type LimbName = '왼팔' | '오른팔' | '왼다리' | '오른다리';
+
+export interface Part {
+  hp: number;
+  max: number;
+}
+
+/** 부위별 체력. trans는 1단계 변환으로 굳은 부위 표시 (플레이어만 쓴다) */
+export type Body = Record<PartName, Part> & { trans?: Partial<Record<PartName, boolean>> };
+export type PlayerBody = Body & { trans: Partial<Record<PartName, boolean>> };
+
+// ───────── 성향 ─────────
+
+export type TraitName = '세뇌' | '양심' | '생존' | '야망' | '유대';
+export type Traits = Record<TraitName, number>;
+
+// ───────── 건물 ─────────
+
+export interface Building {
+  id: number;
+  name: string;
+  floors: Pos[]; // 안쪽 바닥 칸들
+  door: Pos;
+  money: number; // 집의 냥 (집이 아니면 쓰지 않음)
+  hunger: number; // 굶은 정도 (0이면 먹고 산다)
+  noStone?: boolean; // 오늘 밤 보온석을 못 샀다
+  coldNights?: number; // 보온석 없이 보낸 밤 수
+  lastName?: string; // 식구가 다 없어진 뒤 부를 이름
+  beds?: Pos[];
+  desks?: Pos[];
+  blanket?: RGB;
+  visitor?: boolean; // 장터(외지인 숙소) 표시
+}
+
+// ───────── 일과 ─────────
+
+/** 사람이 지금 하려는 일. zone은 어디로 갈지, wander는 그 근처를 서성일지 */
+export interface Plan {
+  key?: string;
+  label?: string;
+  zone?: string;
+  wander?: number;
+  free?: number; // 서성일 때 처음 자리 근처에 묶이지 않음
+  duty?: number; // 경비·사냥처럼 싸울 의무가 있는 일
+  to?: Building; // zone이 'to'일 때 찾아갈 건물 (이웃집, 플레이어 집, 초소)
+}
+
+// ───────── 심판 ─────────
+
+export interface JudgeResult {
+  mat: string;
+  c: RGB;
+  kind: string; // 'gold' | 'unknown' | 'common' | 'war' | 'sell' | 'earth'
+}
+
+// ───────── 사람 (NPC) ─────────
+
+export interface Npc {
+  isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)
+  id: number;
+  name: string;
+  job: string;
+  home: Building;
+  age: number;
+  mat: string;
+  tr: Traits;
+  x: number;
+  y: number;
+  body: Body;
+  knots: number; // 헌터가 모은 핵
+  met: boolean; // 플레이어가 이름을 아는지
+  bond?: number; // 플레이어와의 인연 (-50 ~ 100)
+  attitude?: Attitude; // 주인공 일행을 대하는 태도 (없으면 중립)
+  facing?: Pos; // 바라보는 방향 [dx, dy]. 시야는 앞쪽 반만 본다
+
+  // 움직임
+  key: string | null; // 지금 일의 이름표 (Plan.key)
+  label?: string; // 지금 하는 일 설명
+  plan?: Plan | null;
+  pastime?: { slot: string; plan: Plan } | null; // 쉬는 시간에 고른 일 (units/leisure.ts). 칸이 끝날 때까지 유지
+  why?: string; // 그 일을 고른 이유 (예: '유대 82 → 이웃집에 들른다')
+  otDay?: number; // 쉬는 시간에도 일한 날 (그날 품삯 +2)
+  alarm?: 'foe' | 'tw' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다)
+  path: number[]; // 앞으로 밟을 칸 번호들
+  wait: number;
+  anchor: Pos | null;
+  glow: boolean;
+
+  // 겉모습
+  hair?: RGB;
+  skin?: RGB;
+  cloth?: RGB;
+
+  // 직업별 정보
+  shift?: 'day' | 'night';
+  item?: string;
+  dew?: number;
+  mode?: string; // 기사: 'tax' | 'hunt'
+  departAt?: number; // 외지인이 떠날 시각
+
+  // 상태 표시들
+  outsider?: boolean;
+  fugitive?: boolean;
+  leaving?: boolean;
+  leavingWest?: boolean;
+  jailedUntil?: number;
+  scaredUntil?: number;
+  transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
+  res?: JudgeResult;
+  fetch?: boolean;
+  arrest?: boolean;
+  asked?: boolean;
+  fedByPlayer?: boolean;
+  stole?: boolean;
+  namedTried?: boolean;
+  joinAsked?: boolean;
+  glowLogged?: boolean;
+  taxed?: boolean;
+  graveDue?: number;
+
+  // 프롤로그 4장 추격 (prologue/ch4.ts)
+  follow?: boolean; // 주인공 곁을 따라 걷는다 ({친구})
+  chaseP?: boolean; // 주인공을 뒤쫓는다 (아버지)
+  bribed?: boolean; // 금 손가락 하나에 마음이 바뀐 경비병 (한 번만)
+  // 프롤로그 6장 (prologue/ch6.ts)
+  saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
+  watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
+}
+
+// ───────── 플레이어 ─────────
+
+export interface Player {
+  isPlayer: true;
+  name: string;
+  age: number;
+  home: Building;
+  x: number;
+  y: number;
+  body: PlayerBody;
+  mat: string | null;
+  matKind: string | null;
+  stage: number; // 변환 단계 (1, 2)
+  skill: number; // 수련도 0~10
+  form: 'human' | 'twisted';
+  pilgrim: boolean;
+  nameless: boolean;
+  gone: boolean; // 이야기가 끝났다 (세계는 계속 돈다)
+  registered: boolean; // 금광인 등록
+  fugitive: boolean;
+  doll: number;
+  bracelet: number;
+  hair: number; // 바꿔 둔 머리카락 줄 수
+  hairCD: number;
+  title: string;
+  hiddenMat: string | null;
+  revealed: boolean;
+  bondTalk: Record<number, number>; // 사람 id → 마지막으로 말 건 날
+  hunger: number;
+  ateDay: number;
+  stress: number;
+  affl: string | null;
+  offenses: number;
+  jailedUntil: number;
+  seenTwisted: boolean;
+  envAcc: number;
+  squatLog: number;
+  inv: { id: string; n: number }[];
+  hand: number; // 손에 든 칸: 0~3 도구(inv), 4~7 유물 칸(bar)
+  bar: (string | null)[]; // 유물 칸 4개에 끼운 유물 (player/relics.ts)
+  // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
+  // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
+  arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number } | null;
+  facing: Pos;
+  canWater: number;
+  stamina: number; // 기력 (player/stamina.ts). 손일에 들고 잠으로 찬다
+  maxStamina: number;
+  tiredLogDay?: number; // 기력이 바닥났다고 알린 날
+  res?: JudgeResult;
+  feeder?: Npc | null;
+  goWithCart?: boolean;
+  sawPilgrim?: boolean; // 2장 골목에서 빛 없이 손을 바꾸는 여행자를 봤다 (prologue/ch1.ts)
+  story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
+  chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
+  notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
+  tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)
+  workDay?: number;
+  workPay?: number;
+  triedDay?: number;
+  lastEnc?: number;
+  wand?: number; // 주운 번개 지팡이에 남은 번개
+}
+
+/** 사람이면 NPC든 플레이어든 */
+export type Person = Npc | Player;
+
+// ───────── 적 ─────────
+
+export interface Foe {
+  // tw = 뒤틀린 자, sixleg = 여섯다리 짐승(무리, 경계), wandbandit = 번개 지팡이 도적(원거리)
+  kind: 'dog' | 'tw' | 'bandit' | 'beast' | 'sixleg' | 'wandbandit';
+  name: string;
+  x: number;
+  y: number;
+  hp: number;
+  max: number;
+  armor: number;
+  dmg: number;
+  hit: number;
+  sleep: number;
+  aggr: boolean; // 먼저 덤비는지
+  sight: number; // 시야 (칸)
+  desc: string;
+  attitude?: Attitude; // 정해 두면 이 값을 쓴다. 없으면 aggr·provoked 등으로 정한다 (awareness.ts)
+  facing?: Pos;
+  charges?: number; // 번개 지팡이에 남은 번개
+  mat?: string;
+  color?: RGB;
+  slow?: boolean;
+  leaveAt?: number;
+  settled?: boolean;
+  hidden?: boolean;
+  nameless?: boolean;
+  origin?: string; // 마을 사람이 뒤틀렸다면 그 이름
+  originHome?: Building | null;
+  born?: number;
+  follow?: boolean;
+  provoked?: boolean;
+  fleeing?: boolean;
+  attacks?: Attack[]; // 정해 두면 종류별 기본 공격 대신 이것을 쓴다 (프롤로그 헌터 같은 특별한 적)
+  move?: number; // 한 차례에 걸을 칸 수 (정하면 종류 기본값 대신. 돌 팔 헌터처럼 느린 적)
+  devote?: boolean; // 전신 헌신을 할 수 있다 (불·전기·폭약 같은 재질. docs/combat.md 4번)
+  loyal?: number; // 동료가 "헌신해!" 외칠 때 따를 확률 0~1 (세뇌된 정도)
+  shouted?: boolean; // 이번 싸움에서 이미 헌신하라는 말을 들었다
+  finisher?: Attack; // 궁지에 몰리면 한 번 쓰는 팔 내리치기 (쓰고 나면 그 팔은 무기 팔이 된다)
+  weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
+  hunted?: boolean;
+  reported?: boolean;
+}
+
+/** 지도에 떨어진 물건 */
+export interface Item {
+  x: number;
+  y: number;
+  kind: 'coin' | 'knot';
+  amt?: number;
+  mat?: string;
+}
+
+/** 묻힐 차례를 기다리는 죽은 사람 */
+export interface PendingGrave {
+  name: string;
+  job: string;
+  graveDue?: number;
+}
+
+/** 변환 빛 (잠깐 동안 그 사람 주변이 빛난다) */
+export interface Glow {
+  n: Person | Foe; // 빛나는 사람 (적도 변환하면 빛난다)
+  c: RGB;
+  until: number; // 이 시각(G.mins)이 되면 꺼진다. 변환을 모으는 중이면 Infinity (끝날 때 직접 끈다)
+  flash?: number; // 숙련자의 "잠깐 반짝": 이 실제 시각(performance.now) 뒤로는 그리지 않는다
+}
+
+/** 선택지 하나 */
+export interface ChoiceOption {
+  label: string;
+  fn?: () => void;
+  disabled?: boolean;
+}
+
+/** 한 달 보내기 진행 상황 */
+export interface MonthRun {
+  plan: string[];
+  day: number;
+  startDay: number;
+  earned: number;
+  knots: number;
+  hurt: number;
+  met: number;
+}

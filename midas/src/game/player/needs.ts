@@ -1,0 +1,116 @@
+// 플레이어의 하루 살이: 일, 끼니, 굶주림, 기력, 학교. 매 턴 불린다.
+
+import { chance } from '../core/random';
+import { G } from '../core/state';
+import { JDAY } from '../core/time';
+import { I, bidA, indoor, school, tile } from '../map/map';
+import { cheb } from '../map/path';
+import { BANK, FIELD } from '../map/tiles';
+import { die } from '../ui/endings';
+import { log } from '../ui/log';
+import { EARTH } from '../units/people';
+import { P, pMonster } from './player';
+import { gainStamina, tickStamina, spendStamina } from './stamina';
+import { hiding } from '../prologue/ch6';
+
+/**
+ * 일하는 시간에 강가(돌손) 또는 밭에 서 있으면 품삯을 받는다. 하루 최대 6냥.
+ * 품삯 1냥마다 기력 5가 든다. 기력이 모자라면 일을 못 한다 (player/stamina.ts)
+ */
+function playerWork(h: number, d: number) {
+  if (P.gone || pMonster() || P.fugitive || !P.mat || P.jailedUntil > G.mins) return;
+  if (!((h >= 6 && h < 11) || (h >= 14 && h < 18))) return;
+  if (P.workDay !== d) {
+    P.workDay = d;
+    P.workPay = 0;
+  }
+  if (P.workPay! >= 6 || G.tick % 15 !== 0) return;
+  const t = tile[I(P.x, P.y)];
+  const tr = P.body.trans;
+  const stone = EARTH.includes(P.mat) && (tr.왼팔 || tr.오른팔);
+  if ((t === BANK && stone) || t === FIELD) {
+    if (!spendStamina(5, '일')) return;
+  }
+  if (t === BANK && stone) {
+    G.money++;
+    P.workPay!++;
+    if (P.workPay === 1) log('돌손을 강물에 담가 미다스를 떠낸다. 강꾼들 틈에 끼어 품삯을 받는다.');
+  } else if (t === FIELD && (G.pillarDead || !G.pillarSkip)) {
+    if (chance(0.5)) {
+      G.money++;
+      P.workPay!++;
+      if (P.workPay === 1) log('흙꾼들 틈에 섞여 남은 흙을 긁어 나른다. 품삯은 반나절치다.');
+    }
+  }
+}
+
+/** h = 시각, d = 며칠째, t = 그날 몇 분째 */
+export function playerNeeds(h: number, d: number, t: number) {
+  if (P.gone) return;
+  const pbody = P.body;
+  const atHome = () => indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
+
+  // 집에 있으면 스트레스가 풀린다
+  if (G.tick % 30 === 0 && P.stress > 0 && atHome()) {
+    P.stress = Math.max(0, P.stress - 3);
+    if (P.stress < 50 && P.affl) {
+      P.affl = null;
+      log('집에서 쉬며 마음이 가라앉았다.');
+    }
+  }
+  playerWork(h, d);
+
+  // 저녁밥 (18~21시에 집에 있으면). 집이 굶고 있으면 밥상이 빈다
+  // 숨어 지내는 움막엔 식구 밥상이 없다 (prologue/ch6.ts: 거둔 것을 먹는다)
+  if (h >= 18 && h < 21 && P.ateDay !== d && atHome() && !pMonster() && !hiding()) {
+    if (P.home.hunger === 0) {
+      P.ateDay = d;
+      P.hunger = 0;
+      if (!G.monthRun) log('식구들과 저녁을 먹었다.');
+      gainStamina(15, '');
+    } else if (P.triedDay !== d) {
+      P.triedDay = d;
+      if (!G.monthRun) log('밥상이 비었다. 식구들도 굶고 있다. 장터 상인에게서 먹을 것을 살 수 있다.');
+    }
+  }
+  // 이름 없는 무리는 먹이를 나눠준다
+  if (P.nameless && h >= 18 && h < 21 && P.ateDay !== d && G.foes.some((f) => f.nameless && cheb(f, P) <= 3)) {
+    P.ateDay = d;
+    P.hunger = 0;
+    log('무리가 먹이를 나눠준다. 말없이.');
+  }
+  // 21:30 하루 끼니 결산
+  if (t === 21 * 60 + 30) {
+    if (P.ateDay !== d) {
+      P.hunger++;
+      if (P.hunger >= 3) {
+        pbody.몸통.hp -= 1;
+        log(`굶은 지 ${P.hunger}일째다. 배가 등에 붙는다.`);
+        if (pbody.몸통.hp <= 0 || P.hunger >= 7) {
+          die('굶어 죽었다.');
+          return;
+        }
+      } else log(P.hunger === 1 ? '오늘은 아무것도 먹지 못했다.' : '이틀째 굶었다. 손끝 감각이 흐려진다. 변환하면 실수하기 쉽다.');
+    }
+  }
+
+  // 하루 안의 폭염·혹한은 없다 (계절과 날씨: core/time.ts). 기력과 잠: player/stamina.ts
+  tickStamina(h, t);
+
+  // 학교 (심판 전): 수업 시간에 학교에 있으면 수련도가 오르고, 없으면 교사가 찾으러 온다
+  if (!P.mat && d < JDAY) {
+    const inSchool = bidA[I(P.x, P.y)] === school.id;
+    if (inSchool && h >= 8 && h < 14) P.skill = Math.min(10, P.skill + 0.004);
+    if ((t === 8 * 60 + 30 || t === 11 * 60) && !inSchool && !G.monthRun) {
+      const tc = G.npcs.find((n) => n.job === '교사');
+      if (tc) {
+        tc.fetch = true;
+        log('수업 시간인데 네가 없다. 교사가 너를 찾으러 나섰다.');
+      }
+    }
+    if (t === 14 * 60) {
+      const tc = G.npcs.find((n) => n.job === '교사');
+      if (tc) tc.fetch = false;
+    }
+  }
+}

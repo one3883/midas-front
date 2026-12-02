@@ -1,0 +1,245 @@
+// 19세 11월 머리카락 심판, 그리고 심판 뒤의 갈래 (금광인, 엘리트 코스, 2단계 교육).
+//
+// 심판 날(JDAY) 오전에 아이 넷이 차례로 머리카락을 변환하고, 플레이어가 맨 마지막이다.
+// 심판관은 정확하지 않다: 처음 보는 재질은 "쓸모없음"으로 찍힌다.
+
+import { J } from '../core/korean';
+import { rpick } from '../core/random';
+import { G } from '../core/state';
+import { JDAY } from '../core/time';
+import type { JudgeResult } from '../core/types';
+import { EXIT_W } from '../map/map';
+import { cheb } from '../map/path';
+import { P } from '../player/player';
+import { transformPart } from '../player/transform';
+import { choose } from '../ui/choice';
+import { log } from '../ui/log';
+import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
+import { addBond } from '../units/relations';
+import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, inPrologue, playerTurn } from '../prologue/ch4';
+import { rumor } from './rumor';
+
+const JMATS: [string, number[]][] = [['모래', [230, 210, 150]], ['진흙', [160, 110, 70]], ['석회석', [225, 225, 210]], ['화강암', [175, 170, 165]], ['잿가루', [150, 150, 150]], ['기름', [110, 95, 60]], ['점토', [200, 140, 100]]];
+/** 전쟁 재질 (기사 후보) */
+export const WAR: [string, number[]][] = [['불', [255, 120, 40]], ['강철', [180, 200, 220]], ['전기', [240, 245, 170]]];
+/** 심판관이 못 알아본 진짜 재질 후보 */
+const RARE = ['바람을 머금는 수정', '생각을 하는 금속', '무게를 바꾸는 쇠'];
+
+/** 같은 반 아이의 판정: 금 15%, 알 수 없음 20%, 나머지 흔한 재질 */
+function judge(): JudgeResult {
+  const r = Math.random();
+  if (r < 0.15) return { mat: '금', c: [255, 210, 80], kind: 'gold' };
+  if (r < 0.35) return { mat: '알 수 없음', c: [170, 140, 255], kind: 'unknown' };
+  const [m, c] = rpick(JMATS);
+  return { mat: m, c, kind: 'common' };
+}
+
+/** 플레이어의 판정: 전쟁 10%, 금 8%, 알 수 없음 18%, 팔 수 있는 재질 14%, 토석 50% */
+function judgePlayer(): JudgeResult {
+  const r = Math.random();
+  if (r < 0.1) {
+    const [m, c] = rpick(WAR);
+    return { mat: m, c, kind: 'war' };
+  }
+  if (r < 0.18) return { mat: '금', c: [255, 210, 80], kind: 'gold' };
+  if (r < 0.36) return { mat: '알 수 없음', c: [170, 140, 255], kind: 'unknown' };
+  if (r < 0.5) {
+    const m = rpick(SELLABLE);
+    return { mat: m, c: MAT_COLOR[m], kind: 'sell' };
+  }
+  const m = rpick(EARTH);
+  return { mat: m, c: MAT_COLOR[m], kind: 'earth' };
+}
+
+/** 아이 넷이 심판받는 시각 (분) */
+const JTIMES = [9 * 60 + 20, 9 * 60 + 40, 10 * 60, 10 * 60 + 20];
+/** 플레이어 차례 */
+const PTIME = 10 * 60 + 40;
+
+/** 매 턴 불린다. d = 며칠째, t = 그날 몇 분째 */
+export function runJudgment(d: number, t: number) {
+  if (d === JDAY - 1 && t === 8 * 60) log('내일이 심판 날이다. 학교 앞 공터를 쓰는 사람들이 보인다. 너도 내일 머리카락 한 올을 바꾼다.');
+  if (d !== JDAY) return;
+  if (t === 8 * 60) log('오늘은 심판 날이다. 기둥이 죽은 뒤 첫 심판이라, 주 사람 거의 전부가 학교 앞으로 모여든다. 연방 심판관이 도착했다. 너는 맨 마지막 차례다.');
+
+  // ── 같은 반 아이들: 빛이 번지고(start) → 16분 뒤 심판관이 판정 ──
+  G.students.forEach((kid, i) => {
+    const start = JTIMES[i];
+    if (!G.npcs.includes(kid)) return;
+    const isFriend = inPrologue() && kid === friendOf(); // 프롤로그의 {친구}: 하늘빛, "점토"로 적힌다
+    if (t === start) {
+      kid.res = isFriend ? FRIEND_RES : judge();
+      kid.glow = true;
+      G.glowKid = kid;
+      kid.met = true;
+      const cdesc = isFriend ? '맑은 하늘빛' : kid.res.kind === 'gold' ? '금빛' : kid.res.kind === 'unknown' ? '본 적 없는 보랏빛' : '흐린 빛';
+      log(`심판관이 ${J(kid.name, '을', '를')} 부른다. ${kid.name}의 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
+    }
+    if (t === start + 16) {
+      kid.glow = false;
+      G.glowKid = null;
+      const r = kid.res!;
+      kid.age = 19;
+      if (isFriend) friendJudged(kid);
+      else if (r.kind === 'common') {
+        kid.mat = r.mat;
+        log(`심판관이 머리카락을 자른다. “${r.mat}.” 기둥이 될 빛은 아니다. 한숨이 흩어진다.`);
+      } else if (r.kind === 'unknown') {
+        kid.mat = '알 수 없음 (쓸모없음으로 기록)';
+        log('심판관이 잘라낸 머리카락을 한참 들여다보다 고개를 젓는다. “쓸모없음.”');
+      } else {
+        kid.mat = '금 (금광인 등록)';
+        kid.leaving = true;
+        log(`금빛이다. 학교 앞이 술렁인다. ${J(kid.name, '은', '는')} 금광인으로 등록된다.`);
+        rumor(`${kid.name}네 집에서 금이 나왔어. 그 집 형편에 그게 복인지 모르겠다.`);
+      }
+    }
+  });
+
+  // ※ 플레이어 재질이 정해진 뒤에는 여기서 끝난다. 그래서 아래 11:20 "심판이 끝났다" 기록은 실제로는 나오지 않는다 (시제품 그대로)
+  if (P.gone || P.mat) return;
+
+  // ── 플레이어 차례 ──
+  if (t === PTIME - 2 && cheb(P, { x: 17, y: 16 }) > 2) {
+    // 학교 앞에 없으면 교사가 데려온다
+    const jailed = P.jailedUntil > G.mins;
+    P.jailedUntil = 0;
+    P.x = 17;
+    P.y = 16;
+    log(jailed ? '교사가 경비대장에게 사정해 너를 초소에서 꺼내 학교 앞으로 데려왔다.' : '교사가 너를 찾아 학교 앞으로 데려왔다.');
+  }
+  if (t === PTIME) {
+    P.res = inPrologue() ? GOLD_RES : judgePlayer();
+    const glow = () => {
+      G.glowKid = P;
+      const r = P.res!;
+      const cdesc = r.kind === 'gold' ? '금빛' : r.kind === 'war' ? `눈부신 ${r.mat}빛` : r.kind === 'unknown' ? '본 적 없는 보랏빛' : '빛';
+      log(`4년 동안 손끝으로만 더듬던 감각을, 처음으로 끝까지 당긴다. 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
+    };
+    // 프롤로그: 생애 첫 변환은 플레이어가 직접 누른다 (누를 때까지 대화창이 시간을 멈춘다)
+    if (inPrologue()) playerTurn(glow);
+    else {
+      log('심판관이 네 이름을 부른다.');
+      glow();
+    }
+  }
+  if (t === PTIME + 16) {
+    G.glowKid = null;
+    const r = P.res!;
+    P.age = 19;
+    P.matKind = r.kind;
+    if (G.monthRun) {
+      const bd = P.home.beds![1];
+      P.x = bd[0];
+      P.y = bd[1];
+    }
+    if (r.kind === 'unknown') {
+      // 심판관은 모른다. 진짜 재질은 숨어 있다가 수련도 6이 되면 드러난다 (world.ts)
+      P.mat = '알 수 없음';
+      P.hiddenMat = rpick(RARE);
+      log('심판관이 네 머리카락을 한참 들여다보다 고개를 젓는다. “쓸모없음.” 사람들이 흩어진다. 하지만 손끝에 남은 감각은 어딘가 낯설다.');
+    } else P.mat = r.mat;
+    if (r.kind === 'earth' || r.kind === 'sell') {
+      log(`심판관이 머리카락을 자른다. “${r.mat}.” 아무도 다시 묻지 않는다. 너는 평범한 시민이 된다.`);
+    }
+    if (r.kind === 'war') {
+      // 현상 재질(불·전기)은 자르는 순간 흩어진다. 심판관은 그 찰나만 보고 판정한다
+      const flash = r.mat === '불' ? '심판관이 가위를 대는 순간 머리카락이 불꽃으로 확 타올랐다 꺼진다. ' : r.mat === '전기' ? '심판관이 가위를 대는 순간 머리카락이 튀는 불똥으로 흩어진다. ' : '';
+      log(`${flash}“${r.mat}!” 심판관이 장부를 덮고 일어선다. 학교 앞이 술렁인다. 기둥은 아니어도 기사 후보다. 연방 모집관이 너를 본다.`);
+      choose(`“전쟁 재질이다. 중앙주 기관에서 2단계를 무료로 가르친다. 2년 뒤 기사 후보로 돌아올 수 있다.”`, [
+        { label: '엘리트 코스로 간다 (2년이 흐른다)', fn: () => twoYears('elite') },
+        {
+          label: '남는다',
+          fn: () => {
+            log('모집관이 혀를 찬다. “마음이 바뀌면 중앙주로 와라.”');
+            for (const m of family(P.home)) addBond(m, -10);
+          },
+        },
+      ], '연방 모집관');
+    }
+    if (r.kind === 'gold') {
+      P.mat = '금';
+      P.registered = true;
+      if (inPrologue()) {
+        log('화면이 금빛으로 물든다. 학교 앞이 조용해졌다가, 한꺼번에 술렁인다. 기둥은 아니다. 그러나 금이다.');
+        log('심판관이 장부에 네 이름을 적는다. “내일 아침 연방 마차가 와서 채굴 구역으로 데려간다. 오늘 밤은 집에서 보내라.”');
+      } else log('금빛이다. 학교 앞이 술렁인다. 심판관이 장부에 네 이름을 적는다. 너는 금광인으로 등록된다. 내일 아침 연방 마차가 온다.');
+      rumor(`${J(P.name, '이', '가')} 금이래. 내일 마차가 데려간대.`);
+    }
+    for (const m of family(P.home)) if (r.kind !== 'gold') m.met = true;
+  }
+  if (t === 11 * 60 + 20) log('심판이 끝났다. 올해도 기둥이 될 빛은 없었다. 사람들이 말없이 흩어진다.'); // ※ 위 return 때문에 나오지 않는다
+}
+
+/** 금광인으로 등록된 날 밤: 식구의 부탁과 마차 */
+export function goldEvening() {
+  const fam = family(P.home).filter((n) => n.job !== '아이');
+  if (P.home.money < 25 && fam.length) {
+    // 형편이 어려우면 생존 본능이 가장 강한 식구가 손을 내놓으라고 한다
+    const pa = fam.sort((a, b) => b.tr.생존 - a.tr.생존)[0];
+    choose(`밤, ${J(pa.name, '이', '가')} 네 앞에 앉는다. “마차가 오면 넌 연방 거야. 그 전에… 손 하나만. 금 손이면 우리 식구가 일 년을 산다.”`, [
+      {
+        label: '왼손을 금으로 바꿔 내놓는다',
+        fn: () => {
+          const ok = transformPart('왼팔', true);
+          if (ok) {
+            P.body.왼팔.hp = 0;
+            P.body.trans.왼팔 = false;
+            P.home.money += 600;
+            P.home.hunger = 0;
+            addBond(pa, 10);
+            log('금으로 굳은 손을 잘라낸다. 식구들은 울지 않는다. 600냥.');
+          }
+        },
+      },
+      {
+        label: '거절한다',
+        fn: () => {
+          addBond(pa, -20);
+          log(`${J(pa.name, '은', '는')} 더 말하지 않는다.`);
+        },
+      },
+    ], pa);
+  }
+  choose('내일 아침 연방 마차가 온다. 채굴 구역은 배급이 넉넉하고 안전하다고들 한다. 대신 평생 머리카락과 손톱을 바친다.', [
+    {
+      label: '마차를 따라간다',
+      fn: () => {
+        P.goWithCart = true;
+        log('짐을 싼다. 많지 않다.');
+      },
+    },
+    {
+      label: '오늘 밤 도망친다',
+      fn: () => {
+        P.fugitive = true;
+        P.registered = false;
+        log('식구들이 잠든 사이 집을 빠져나온다. 무역주 쪽 강둑길(동쪽 강가 남쪽 끝)까지 가야 한다. 경비병 눈에 띄면 끝이다.');
+        rumor(`${J(P.name, '이', '가')} 도망쳤대. 도망친 금광인은 잡히면 전신 헌신이래.`);
+      },
+    },
+  ], P);
+}
+
+/**
+ * 중앙주 연방 기관에서 2단계를 배우고 돌아온다 (2년이 한 번에 흐른다).
+ * kind: 'elite'(전쟁 재질 무료), 'paid'(학비), 'contract'(헌터 복무 계약)
+ */
+export function twoYears(kind: 'elite' | 'paid' | 'contract') {
+  const days = 720;
+  G.mins += days * 1440;
+  P.age += 2;
+  P.stage = 2;
+  for (const n of G.npcs) n.age += 2;
+  if (kind === 'elite') P.title = '기사 후보';
+  if (kind === 'paid') P.title = '2단계 수료';
+  if (kind === 'contract') P.title = '복무 계약 헌터';
+  P.x = EXIT_W[0] + 2;
+  P.y = EXIT_W[1];
+  for (const n of G.npcs) {
+    n.key = null;
+    n.path = [];
+  }
+  log(`2년이 흘렀다. 중앙주 연방 기관에서 2단계를 익혔다. 이제 1단계로 굳힌 부위를 살로 되돌릴 수 있다 (2단계 복구).${P.title === '기사 후보' ? ' 기사 후보 증표를 받았다.' : ''}`);
+  log('돌아온 등잔주는 더 가난해졌다. 흙은 한 줌도 늘지 않았다. 사람들은 2년 전과 똑같은 얼굴로 똑같은 일을 한다. 아무도 늙지 않으니까.');
+}

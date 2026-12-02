@@ -1,0 +1,223 @@
+// 일과표: 직업과 시각에 따라 사람이 지금 무엇을 하고 어디로 가는지.
+//
+// 흐름: plan(n, 시각) → { key, label, zone } → resolve()가 zone을 실제 칸으로 바꿈 → retarget()이 길을 찾음
+
+import { pick, R } from '../core/random';
+import { G } from '../core/state';
+import { JDAY, dayOf } from '../core/time';
+import type { Npc, Plan, Pos } from '../core/types';
+import {
+  EXIT_E, EXIT_W, STAGES, bankT, depot, doorsOut, fieldT, frontT, gateT, guardH, indoor, marketT,
+  near, pass, patrolT, pillarField, pillarSide, porchArea, school, wasteT,
+} from '../map/map';
+import { bfs } from '../map/path';
+import { lostParts } from './body';
+import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
+import { family } from './people';
+
+const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
+const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
+
+/** 직업별 기본 일과. h = 지금 시각 (0~24) */
+function baseplan(n: Npc, h: number): Plan {
+  switch (n.job) {
+    case '농부':
+      if (h >= 5 && h < 11) return { key: 'f1', label: '밭을 간다', zone: 'field', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 19) return { key: 'f2', label: '밭을 간다', zone: 'field', wander: 1 };
+      if (h >= 19 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '흙꾼':
+      // 기둥이 죽어 흙이 더 늘지 않는다. 남은 흙을 긁어모아 옮기는 일만 남았다
+      if (G.pillarDead) {
+        if (h >= 6 && h < 11) return { key: 'c1', label: '남은 흙을 긁어모아 수레로 옮긴다', zone: 'field', wander: 1, free: 1 };
+        if (h >= 11 && h < 14) return NOON;
+        if (h >= 14 && h < 17) return { key: 'idle', label: '할 일이 없어 장터를 서성인다', zone: 'market', wander: 1 };
+        if (h >= 17 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+        return SLEEP;
+      }
+      if (G.pillarSkip) {
+        if (h >= 7 && h < 19) return { key: 'idle', label: '오늘은 흙이 없다. 장터를 서성인다', zone: 'market', wander: 1 };
+        return SLEEP;
+      }
+      if (h >= 6 && h < 8) return { key: 'wait', label: '기둥의 흙을 기다린다', zone: 'pside', wander: 1 };
+      if (h >= 8 && h < 11) return { key: 'c1', label: '기름진 흙을 수레로 나른다', zone: 'field', wander: 1, free: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'c2', label: '기름진 흙을 수레로 나른다', zone: 'field', wander: 1, free: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '강꾼':
+      if (h >= 6 && h < 11) return { key: 'w1', label: '돌손을 강물에 담가 미다스를 떠낸다', zone: 'bank', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'w2', label: '돌손을 강물에 담가 미다스를 떠낸다', zone: 'bank', wander: 1 };
+      return SLEEP;
+    case '상인':
+      if (h >= 6 && h < 20) return { key: 'sell', label: '장터에서 물건을 판다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '경비병':
+      if (n.shift === 'day') {
+        if (h >= 6 && h < 18) return { key: 'patrol', label: '분지 경계를 돈다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
+        if (h >= 18 && h < 22) return { key: 'rest', label: '집에서 쉰다', zone: 'home' };
+        return SLEEP;
+      }
+      if (h >= 18 || h < 6) return { key: 'gate', label: '서쪽 길목을 지킨다', zone: 'gate', wander: 1, duty: 1 };
+      if (h >= 6 && h < 7) return { key: 'rep', label: '초소에 보고한다', zone: 'guard', wander: 1 };
+      if (h >= 17 && h < 18) return { key: 'rep2', label: '초소로 나간다', zone: 'guard', wander: 1 };
+      return SLEEP;
+    case '교사':
+      if (h >= 7 && h < 15) return { key: 'teach', label: '아이들에게 감각 수련을 시킨다', zone: 'tdesk' };
+      if (h >= 15 && h < 21) return { key: 'rest', label: '집에서 쉰다', zone: 'home' };
+      return SLEEP;
+    case '학생':
+    case '아이':
+      if (h >= 8 && h < 14) return { key: 'study', label: !n.mat.startsWith('아직') ? '학교 뒷정리를 돕는다' : '책상에 앉아 손끝 감각을 익힌다', zone: 'desk' };
+      if (h >= 14 && h < 19) return { key: 'play', label: '집 근처에서 논다', zone: 'play', wander: 1 };
+      return SLEEP;
+    case '헌터':
+      if (h >= 4 && h < 17) return { key: 'hunt', label: '서쪽 황무지를 뒤진다', zone: 'waste', wander: 1, duty: 1 };
+      if (h >= 17 && h < 20) return { key: 'eve', label: '장터에서 핵 값을 묻는다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '보온석 관리인':
+      if (h >= 7 && h < 17) return { key: 'depot', label: '겨울에 쓸 보온석에 볕을 먹인다', zone: 'depot', wander: 1 };
+      if (h >= 17 && h < 21) return { key: 'round', label: '집집마다 보온석을 돌린다', zone: 'houses', wander: 1, free: 1 };
+      return SLEEP;
+    case '기둥':
+      if (h >= 6 && h < 7.5 && !G.pillarSkip) return { key: 'transform', label: '세포를 기름진 흙으로 바꾼다', zone: 'pfield' };
+      if ((h >= 7.5 && h < 17) || (h >= 6 && h < 7.5))
+        return { key: 'rest', label: G.pillarSkip ? '기둥의 집에 누워 있다. 오늘은 흙이 나오지 않았다' : '기둥의 집에서 쉰다', zone: 'home' };
+      if (h >= 17 && h < 19 && !G.pillarSkip) return { key: 'porch', label: '집 앞에 앉아 분지를 내다본다', zone: 'porch' };
+      return SLEEP;
+    case '상단 호위':
+      if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '상단을 이끌고 무역주 쪽으로 돌아간다', zone: 'exitW', duty: 1 };
+      return { key: 'cv', label: '상단 짐을 지킨다', zone: 'market', wander: 1, duty: 1 };
+    case '무역주 상인':
+      if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '무역주 쪽으로 돌아간다', zone: 'exitW' };
+      if (h >= 21 || h < 6) return { key: 'cvs', label: '짐수레 곁에서 잔다', zone: 'market' };
+      return { key: 'cvt', label: '무역주 물건과 유물을 판다', zone: 'market', wander: 1 };
+    case '기사':
+      if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '말을 몰아 중앙주 쪽으로 돌아간다', zone: 'exitW' };
+      if (h >= 21 || h < 6) return { key: 'sleep', label: '초소에서 밤을 보낸다', zone: 'guard' };
+      if (n.mode === 'hunt') return { key: 'hunt', label: '뒤틀린 것을 찾아 황무지를 뒤진다', zone: 'waste', wander: 1, duty: 1 };
+      return { key: 'patrol', label: '말을 타고 마을을 둘러본다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
+    case '징세관':
+      if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '장부를 들고 돌아간다', zone: 'exitW' };
+      if (h >= 8 && h < 18) return { key: 'tax', label: '집집마다 주세를 걷는다', zone: 'houses', wander: 1, free: 1 };
+      return { key: 'sleep', label: '초소에서 잔다', zone: 'guard' };
+    case '경비대장':
+      if (n.arrest) return { key: 'arrest', label: '무단 침입자를 잡으러 간다', zone: 'guard' };
+      if (h >= 7 && h < 19) return { key: 'patrol', label: '경비대를 감독하며 마을을 돈다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
+      return SLEEP;
+    case '기둥 가문':
+      if (h >= 7 && h < 11) return { key: 'heir', label: '기둥의 집을 지킨다. 아무에게도 머리를 숙이지 않는다', zone: 'home' };
+      if (h >= 11 && h < 17) return NOON;
+      if (h >= 17 && h < 20) return { key: 'porch', label: '할아버지가 앉던 자리에 앉아 분지를 내다본다', zone: 'porch' };
+      return SLEEP;
+  }
+  return SLEEP;
+}
+
+/** 직업 일과보다 먼저 오는 사정들 (떠남, 도망, 갇힘, 다침, 심판 날) */
+export function plan(n: Npc, h: number): Plan {
+  if (n.leavingWest) return { key: 'exitW', label: '짐을 지고 서쪽 길로 떠난다', zone: 'exitW' };
+  if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
+  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
+  if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
+  if (lostParts(n.body).length && n.body.몸통.hp < 6) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
+  const d = dayOf();
+  // 심판 날 오전: 마을 사람은 학교 앞으로, 심판받을 아이 넷은 단상으로
+  if (d === JDAY && h >= 8 && h < 11.4 && !['경비병', '헌터', '상단 호위', '무역주 상인', '기사', '징세관', '경비대장'].includes(n.job)) {
+    const si = G.students.indexOf(n);
+    if (si >= 0) return { key: 'judg', label: '심판을 받으러 학교 앞에 섰다', zone: 'stage' + si };
+    return { key: 'judg', label: '학교 앞에서 심판을 지켜본다', zone: 'front', wander: 1 };
+  }
+  return withPastime(n, h, d, baseplan(n, h));
+}
+
+/** 이 사람의 평소 일 (쉬는 시간에도 일할 때 쓴다). 일이 없으면 null */
+function workPlanOf(n: Npc): Plan | null {
+  if (n.job === '교사') return { key: 'teach', label: '빈 교실에서 다음 수업을 준비한다', zone: 'school' };
+  const w = baseplan(n, 9);
+  return w.key && w.key !== 'sleep' && !FREE_KEYS.includes(w.key) ? w : null;
+}
+
+/**
+ * 직업표가 쉬는 시간을 내놓았으면(또는 쉬는 날이면) 성향으로 할 일을 고른다 (units/leisure.ts).
+ * 아이·외지인·기둥은 직업표 그대로 움직인다.
+ */
+function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
+  if (n.job === '아이' || n.job === '학생' || n.job === '기둥' || n.home.visitor || n.outsider) return base;
+  const key = base.key ?? '';
+  const off = isDayOff(d) && DAYOFF_JOBS.includes(n.job) && key !== 'sleep' && !FREE_KEYS.includes(key);
+  if (!off && !FREE_KEYS.includes(key)) return base;
+  const free: Plan = off ? { key: 'idle', label: '쉬는 날이라 집 근처를 거닌다', zone: 'play', wander: 1 } : base;
+  return choosePastime(n, h, d, `${d}:${off ? 'off-' : ''}${key}`, free, off ? base : workPlanOf(n), off);
+}
+
+/**
+ * 일과의 zone(구역 이름)을 실제로 갈 칸 하나로 바꾼다.
+ * again = 이미 그 일을 하는 중에 자리만 옮길 때. free가 아니면 처음 자리 근처(5칸)에서 고른다.
+ */
+function resolve(n: Npc, p: Plan, again: boolean): Pos {
+  const Z: Record<string, Pos[]> = {
+    home: n.home.floors,
+    bed: n.home.beds || n.home.floors,
+    field: fieldT,
+    market: marketT,
+    school: school.floors,
+    desk: school.desks!,
+    tdesk: [[17, 11]],
+    depot: depot.floors,
+    guard: guardH.floors,
+    gate: gateT,
+    patrol: patrolT,
+    waste: wasteT,
+    houses: doorsOut,
+    pside: pillarSide,
+    pfield: [pillarField],
+    porch: [[31, 22]],
+    porchArea,
+    front: frontT,
+    bank: bankT,
+    exitW: [EXIT_W],
+    exitE: [EXIT_E],
+  };
+  const zone = p.zone!;
+  if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸
+  if (zone.startsWith('stage')) return STAGES[+zone.slice(5)];
+  if (zone === 'play') {
+    // 집 문 앞 11×11 안에서 아무 바깥 칸
+    const [dx, dy] = [n.home.door[0], n.home.door[1] + 1];
+    for (let k = 0; k < 30; k++) {
+      const x = dx + R(11) - 5;
+      const y = dy + R(11) - 5;
+      if (pass(x, y) && !indoor(x, y)) return [x, y];
+    }
+    return [dx, dy];
+  }
+  if (zone === 'desk') {
+    const all = G.npcs.filter((k) => k.job === '아이' || k.job === '학생');
+    const j = all.indexOf(n);
+    const desks = school.desks!;
+    return desks[(j < 0 ? 0 : j) % desks.length];
+  }
+  if (zone === 'bed') {
+    // 어른은 침대를 순서대로 나눠 쓴다
+    const f = family(n.home);
+    const j = f.filter((m) => m.job !== '아이').indexOf(n);
+    const beds = n.home.beds || n.home.floors;
+    return beds[(j < 0 ? f.indexOf(n) : j) % beds.length];
+  }
+  const list = Z[zone];
+  if (again && !p.free && n.anchor) {
+    const c = near(list, n.anchor[0], n.anchor[1], 5);
+    if (c.length) return pick(c);
+  }
+  return pick(list);
+}
+
+/** 갈 곳을 새로 정하고 길을 찾는다 */
+export function retarget(n: Npc, again: boolean) {
+  const [tx, ty] = resolve(n, n.plan!, again);
+  if (!again) n.anchor = [tx, ty];
+  n.path = bfs(n.x, n.y, tx, ty) || [];
+}

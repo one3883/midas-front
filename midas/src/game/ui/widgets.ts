@@ -1,0 +1,39 @@
+// 버튼 하나 그리기 (Grim UI 버튼 3-slice, 높이 16) + 누르기 등록.
+
+import { ctx } from '../render/screen';
+import { type SpriteName, nine, sprite } from './assets';
+import { addHit, press } from './hits';
+import { type FontKey, INK, text, textWidth } from './text';
+
+export interface ButtonOpts {
+  icon?: SpriteName; // 왼쪽 8×8 아이콘
+  disabled?: boolean;
+  on?: boolean; // 골라 둔 상태
+  font?: FontKey;
+  minW?: number;
+}
+
+export const BTN_H = 16;
+
+/** 버튼 폭 (그리기 전에 줄 맞추기용) */
+export function buttonWidth(label: string, o: ButtonOpts = {}): number {
+  const tw = label ? textWidth(label, o.font ?? 9) : 0;
+  return Math.max(o.minW ?? 0, tw + (o.icon ? 12 : 0) + (label ? 10 : 8) + (o.icon && !label ? 0 : 0));
+}
+
+/** 버튼을 그리고 누르면 fn. 돌려주는 값은 버튼 폭 */
+export function button(id: string, x: number, y: number, label: string, fn: () => void, o: ButtonOpts = {}, w?: number): number {
+  const bw = w ?? buttonWidth(label, o);
+  const down = press.id === id && !o.disabled;
+  nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, BTN_H);
+  if (o.disabled) ctx.globalAlpha = 0.45;
+  let tx = x + 5;
+  if (o.icon) {
+    sprite(o.icon, x + 4, y + 4);
+    tx = x + 14;
+  }
+  if (label) text(label, tx, y + (o.font === 7 ? 4 : 3), o.font ?? 9, INK);
+  ctx.globalAlpha = 1;
+  if (!o.disabled) addHit(id, x, y, bw, BTN_H, fn);
+  return bw;
+}
