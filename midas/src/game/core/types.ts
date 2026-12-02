@@ -142,6 +142,9 @@ export interface Npc {
   // 프롤로그 6장 (prologue/ch6.ts)
   saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
+  plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
+  // 시체 (map/corpses.ts)
+  corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 그 자리에서 태운다)
 }
 
 // ───────── 플레이어 ─────────
@@ -251,7 +254,38 @@ export interface Foe {
   finisher?: Attack; // 궁지에 몰리면 한 번 쓰는 팔 내리치기 (쓰고 나면 그 팔은 무기 팔이 된다)
   weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
   hunted?: boolean;
+  classmate?: boolean; // 6장에 뒤틀린 반 친구 (prologue/classmate.ts)
+  anchor?: Pos; // 이 칸 곁(2칸)을 떠나지 않는다 (마당에 웅크린 뒤틀린 반 친구)
   reported?: boolean;
+}
+
+/**
+ * 시체 (map/corpses.ts). 사람이 죽으면 그 자리에 쓰러진 채 남는다.
+ * 식구가 끌고 가 묻거나, 연고가 없으면 경비병이 태운다. 아무도 오지 않으면 그대로 썩는다.
+ */
+export interface Corpse {
+  id: number;
+  x: number;
+  y: number;
+  name: string;
+  job: string;
+  cause: string; // "보온석 없는 겨울밤에" 같은 죽은 까닭
+  at: number; // 죽은 시각 (G.mins)
+  kind: 'person' | 'twisted'; // twisted = 핵을 꺼낸 뒤틀린 자의 갑옷과 그 속의 몸
+  home: Building | null; // 식구가 사는 집 (치우러 올 사람)
+  known: boolean; // 주인공이 이름을 아는 사람인지
+  plan: 'bury' | 'burn' | 'collect' | 'none'; // 누가 어떻게 치울지 (bury = 식구가 묻는다, burn = 경비병이 태운다, collect = 연방 관리가 실어 간다(귀금속 갑옷), none = 아무도 안 온다)
+  claimAt: number; // 이 시각부터 치우러 온다
+  look: { id: number; job: string; age: number; skin?: RGB; hair?: RGB; cloth?: RGB }; // 그림
+  mat?: string; // 뒤틀린 자의 재질
+  color?: RGB;
+  handler?: number; // 치우러 오는 NPC id
+  carrier?: number; // 끌고 가는 NPC id
+  dest?: Pos; // 끌고 갈 무덤 자리
+  purse: number; // 품에 남은 돈 (뒤지면 나온다)
+  searched?: boolean;
+  gnawed?: boolean; // 들개가 뜯었다
+  smeltDay?: number; // 주인공이 마지막으로 냄새를 맡은 날
 }
 
 /** 지도에 떨어진 물건 */

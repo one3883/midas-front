@@ -20,6 +20,7 @@ import type { Body, Foe, Npc, Person, RGB } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
+import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster, pname } from '../player/player';
 import { transformChance, twistPlayer } from '../player/transform';
 import { render } from '../render/render';
@@ -832,6 +833,7 @@ export function endCombat(res: CombatResult) {
       loot.push(`${r.mat} 빛깔의 핵`);
       if (!r.origin && !r.nameless) G.twDeadDay = dayOf();
       if (r.origin) {
+        dropTwistedCorpse(r); // 갑옷째 몸이 그 자리에 남는다 (map/corpses.ts)
         for (const m of family(r.originHome!)) addBond(m, -40);
         rumor(`${J(r.origin, '이', '가')} 결국 핵이 됐대. ${P.name}의 칼에.`);
       }

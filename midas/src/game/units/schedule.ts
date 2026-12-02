@@ -99,6 +99,9 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 21 || h < 6) return { key: 'sleep', label: '초소에서 밤을 보낸다', zone: 'guard' };
       if (n.mode === 'hunt') return { key: 'hunt', label: '뒤틀린 것을 찾아 황무지를 뒤진다', zone: 'waste', wander: 1, duty: 1 };
       return { key: 'patrol', label: '말을 타고 마을을 둘러본다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
+    case '연방 관리':
+      // 귀금속 갑옷을 두른 시신을 거두러 왔다 (map/corpses.ts). 그 일이 끝났거나 못 하게 되면 돌아간다
+      return { key: 'exitW', label: '빈 수레를 끌고 돌아간다', zone: 'exitW' };
     case '징세관':
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '장부를 들고 돌아간다', zone: 'exitW' };
       if (h >= 8 && h < 18) return { key: 'tax', label: '집집마다 주세를 걷는다', zone: 'houses', wander: 1, free: 1 };

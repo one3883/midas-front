@@ -14,6 +14,8 @@ import { D8, cheb } from '../map/path';
 import { RIVER } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
+import { classmateTalk } from '../prologue/classmate';
+import { corpseMenu, corpseNearP } from '../map/corpses';
 import { ch3Blocks, ch3Talk } from '../prologue/ch3';
 import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
@@ -279,6 +281,9 @@ export function talk() {
     }
   }
 
+  // ── 마당에 웅크린 뒤틀린 반 친구 (prologue/classmate.ts) ──
+  if (classmateTalk()) return;
+
   // ── 따라오는 뒤틀린 마을 사람 ──
   const fw = G.foes.find((f) => f.follow && cheb(f, P) <= 1);
   if (fw) {
@@ -298,7 +303,10 @@ export function talk() {
   // ── 사람 ──
   const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1);
   if (!c.length) {
-    log('말을 걸 사람이 곁에 없다.');
+    // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
+    const cp = corpseNearP();
+    if (cp) corpseMenu(cp, act);
+    else log('말을 걸 사람이 곁에 없다.');
     return;
   }
   // 지도에서 고른 사람이 곁에 있으면 그 사람, 아니면 바라보는 칸의 사람(흰 테두리: render.ts), 아니면 곁의 아무나

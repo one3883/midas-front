@@ -30,6 +30,7 @@ import { canSee } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { dress, family, mk, removeNpc, who } from '../units/people';
 import { rumor } from '../village/rumor';
+import { planClassmate } from './classmate';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
 export const hiding = () => P.story === 'ch6' || P.story === 'main';
@@ -62,6 +63,7 @@ export function startHiding() {
   say('나레이션', `${J(name, '은', '는')} 날마다 먹어야 한다. 굶기면 살을 파먹고, 싸움에서 말을 듣지 않는다. 내가 할 줄 아는 건 농사뿐이다.`);
   say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 움막 앞 버려진 밭의 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 움막 앞 버려진 우물에서 긷는다. 움막 안에서 잠잔다.');
   rumor('철의 기사네 집 벽이 무너졌대. 그 금 나온 애가 헌터 셋을 쓰러뜨렸다나. 팔에 뭘 달고 다닌대.');
+  planClassmate(); // 사흘 뒤 저녁, 같은 반 친구가 뒤틀린다 (prologue/classmate.ts)
 }
 
 // ───────── 먹을 것 (메뉴: ui/panels.ts) ─────────
@@ -181,7 +183,7 @@ export function hidingTurn(t: number) {
 
   // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
   for (const n of G.npcs) {
-    if (n.outsider || n.watch || parents().includes(n) || cheb(n, P) > 1) continue;
+    if (n.outsider || n.watch || n.plead || parents().includes(n) || cheb(n, P) > 1) continue;
     if (['경비병', '경비대장', '상인', '기사'].includes(n.job)) continue;
     sidestep(n);
   }

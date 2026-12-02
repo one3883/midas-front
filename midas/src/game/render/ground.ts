@@ -219,11 +219,29 @@ function blood(v: number): HTMLCanvasElement {
   return c;
 }
 
+/** 시체를 태운 자리: 검게 그을린 땅과 흰 재 */
+function ash(v: number): HTMLCanvasElement {
+  const [c, g] = canvas(8, 8);
+  for (let y = 1; y < 7; y++) {
+    for (let x = 1; x < 7; x++) {
+      const d = Math.hypot(x - 3.5, y - 3.5);
+      if (d > 3 || (x * 7 + y * 3 + v) % 5 === 0) continue;
+      g.fillStyle = d < 1.6 ? ((x + y + v) % 3 ? '#2a2622' : '#8a8680') : '#3c3630';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  return c;
+}
+
 /**
  * 흔적 그림. 핏자국은 8×8, 사체와 껍데기는 32×32 프레임 (짐승 그림과 같은 자리에 맞춘다).
  * frame = true면 32×32 프레임이다.
  */
 export function decalImg(k: string, i: number): { img: HTMLCanvasElement; frame: boolean } {
+  if (k === 'ash') {
+    const key = 'ash' + (i % 2);
+    return { img: decalCache[key] || (decalCache[key] = ash(i % 2)), frame: false };
+  }
   if (k === 'blood') {
     const key = 'blood' + (i % 2);
     return { img: decalCache[key] || (decalCache[key] = blood(i % 2)), frame: false };

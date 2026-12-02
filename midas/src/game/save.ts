@@ -7,7 +7,7 @@
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
-import type { Building, Foe, Npc, PendingGrave } from './core/types';
+import type { Building, Corpse, Foe, Npc, PendingGrave } from './core/types';
 import { abandonedFields, B, VISIT, tile } from './map/map';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
@@ -32,7 +32,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather','pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil','nextId', 'lastDeadName', 'glowLoggedDay'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather','pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -67,6 +67,7 @@ export function saveGame() {
     st.npcs = G.npcs.map(ser);
     st.pendingGraves = G.pendingGraves.map((n) => ({ name: n.name, job: n.job, graveDue: n.graveDue }));
     st.foes = G.foes.map((f) => ({ ...f, originHome: hIdx(f.originHome) }));
+    st.corpses = G.corpses.map((c) => ({ ...c, home: hIdx(c.home) }));
     st.items = G.items;
     st.rumors = rumors;
     // 플레이어: 위치·몸은 따로 저장
@@ -108,7 +109,7 @@ export function loadGame() {
     log('저장된 기록이 없다.');
     return;
   }
-  for (const k of G_KEYS) (G as any)[k] = st[k];
+  for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
   P.x = st.px;
   P.y = st.py;
   usedNames.clear();
@@ -162,6 +163,7 @@ export function loadGame() {
   // ※ 시제품 그대로 경비대장(G.captain)은 다시 연결하지 않는다. 불러온 뒤엔 체포가 일어나지 않는 버그가 있다
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
+  G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
   G.items = st.items;
   rumors.length = 0;
   rumors.push(...(st.rumors as Rumor[]));

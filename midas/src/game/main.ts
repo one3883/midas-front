@@ -22,7 +22,8 @@ import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
 import { keyWalk, setupInput } from './ui/input';
 import { joyWalk } from './ui/joystick';
-import { dress, initPeople } from './units/people';
+import { deathHook, dress, initPeople } from './units/people';
+import { dropCorpse } from './map/corpses';
 import { plan } from './units/schedule';
 import { CB, startCombat } from './combat/combat';
 import { attackCommand, move } from './player/actions';
@@ -89,6 +90,9 @@ choose('어떻게 시작할까?', [
   },
 ], '나레이션');
 
+// 사람이 죽으면 그 자리에 시체가 남는다 (units/people.ts npcDie → map/corpses.ts)
+deathHook.drop = dropCorpse;
+
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 resize();
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);
@@ -112,4 +116,3 @@ if (import.meta.env.DEV) {
     __midas: { G, player: () => P, combat: () => CB, startCombat, testScript, chapter5, move, attackCommand, sixleg, wandBandit, stepWorld, render, choose, say, die },
   });
 }
-

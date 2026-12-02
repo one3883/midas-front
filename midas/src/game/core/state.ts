@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { Foe, Glow, Item, MonthRun, Npc, PendingGrave, Person } from './types';
+import type { Corpse, Foe, Glow, Item, MonthRun, Npc, PendingGrave, Person } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -29,7 +29,8 @@ export const G = {
   npcs: [] as Npc[],
   foes: [] as Foe[],
   items: [] as Item[],
-  pendingGraves: [] as PendingGrave[],
+  pendingGraves: [] as PendingGrave[], // 옛 저장 호환용 (지금은 죽으면 시체가 남는다: corpses)
+  corpses: [] as Corpse[], // 지도 위에 쓰러져 있는 시체 (map/corpses.ts)
   nextId: 0,
 
   // ── 자주 찾는 인물 (initPeople에서 채운다) ──
@@ -50,6 +51,8 @@ export const G = {
   lastHunt: -99,
   guardLostDay: -99,
   twDeadDay: -99,
+  cmDay: -1, // 프롤로그 6장: 반 친구가 뒤틀리는 날 (prologue/classmate.ts)
+  cmStage: 0, // 0 아직, 1 뒤틀렸다, 2 식구가 찾아왔다, 3 끝
   reportUntil: -1, // 이 시각까지 경비·기사가 뒤틀린 너를 멀리서도 쫓는다 (누가 초소에 신고했다)
 
   // ── 기둥 살해 사건 (village/mystery.ts) ──

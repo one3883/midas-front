@@ -10,6 +10,7 @@ import { H, I, W, tile } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { DOOR, FIELD, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
+import { rotOf } from '../map/corpses';
 import { farmTarget } from '../player/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { CB } from '../combat/combat';
@@ -26,7 +27,7 @@ import { decalImg, groundImg, propImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { hsl, rgb } from './pixels';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, ICONS, drawUnit, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite } from './sprites';
+import { type Anim, ICONS, corpseImg, drawUnit, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
 
 /**
  * 미다스 강 한 칸: 시간(tick)에 따라 무지개빛이 흐른다.
@@ -174,6 +175,15 @@ export function render() {
       else ctx.drawImage(d.img, X, Y, S, S);
     }
   });
+  // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
+  for (const c of G.corpses) {
+    if (c.x < camX - 1 || c.y < camY - 1 || c.x > camX + cols || c.y > camY + rows + 1) continue;
+    const im = c.kind === 'twisted' ? twistedCorpseImg(c.mat, c.color) : corpseImg(c.look, rotOf(c));
+    if (!im) continue;
+    const X = (c.x - camX) * S;
+    const Y = (c.y - camY) * S;
+    ctx.drawImage(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
+  }
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
   each((x, _y, i, X, Y) => {
     const p = propImg(i);

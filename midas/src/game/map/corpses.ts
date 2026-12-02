@@ -1,0 +1,356 @@
+// 시체: 사람이 죽으면 그 자리에 쓰러진 채 남는다.
+//
+// 누가 치우나 (죽는 순간 정한다: plan)
+//   - 식구가 있으면 식구가 와서 분지 서쪽 무덤 자리까지 끌고 가 묻는다 (bury)
+//   - 연고가 없으면 하루를 기다렸다가 경비병이 와서 그 자리에서 태운다 (burn). 재가 며칠 남는다
+//   - 귀금속(금·은 …) 갑옷을 두른 뒤틀린 자의 몸은 연방 것이다. 이튿날 아침 연방 관리가 서쪽 길로 와서 수레째 실어 간다 (collect)
+//     식구도 묻지 못하고, 주인공이 손대면 자원 절도다 (10·41·59번: 귀금속은 연방이 거둔다)
+//   - 황무지(x < 8)에서 죽었거나, 뒤틀린 자의 몸을 식구가 거두지 않으면 아무도 오지 않는다 (none)
+//     뒤틀린 자의 갑옷은 재질이라 썩지도 타지도 않는다. 속의 몸만 썩는다
+// 치우러 올 수 없는 때
+//   - 밤(20시~6시)에는 아무도 나서지 않는다
+//   - 시체 곁(6칸)에 뒤틀린 자나 사나운 적이 있으면 아무도 다가가지 못한다
+// 아무도 치우지 않으면 썩는다: 하루 부풂 → 사흘 썩음 → 여드레 뼈. 썩는 냄새는 밤에 들개를 부른다
+// 주인공도 시체 곁에서 [말 걸기]로 살펴보고, 묻고, 태우고, 뒤질 수 있다 (corpseMenu)
+//
+// NPC가 실제로 걸어가 끌고 가는 걸음은 units/npcAI.ts corpseDuty가 한다.
+
+import { J } from '../core/korean';
+import { R, chance } from '../core/random';
+import { G } from '../core/state';
+import { dayOf, hourOf } from '../core/time';
+import type { Corpse, Foe, Npc } from '../core/types';
+import { P, pMonster } from '../player/player';
+import { spendStamina } from '../player/stamina';
+import { seen } from '../render/screen';
+import { choose } from '../ui/choice';
+import { log } from '../ui/log';
+import { canSee } from '../units/awareness';
+import { lostParts } from '../units/body';
+import { dress, family, mk, removeNpc, who } from '../units/people';
+import { addBond } from '../units/relations';
+import { rumor } from '../village/rumor';
+import { EXIT_W, I, VISIT } from './map';
+import { cheb } from './path';
+import { addDecal, digGrave, graveSpot } from './traces';
+
+/** 연고 없는 시신을 경비병이 태우러 오기까지 (분) */
+const UNCLAIMED_WAIT = 1440;
+/** 썩는 단계가 바뀌는 때 (죽은 뒤 며칠): 부풂, 썩음, 뼈 */
+const ROT_DAYS = [1, 3, 8];
+
+let nextCorpseId = 1;
+
+/** 귀금속 재질인가 (연방이 금광인으로 등록해 거두는 재질) */
+const precious = (m?: string) => !!m && /금|은|백금|루비|보석|진주/.test(m) && !/심판관/.test(m);
+
+// ───────── 생기기 ─────────
+
+/** 식구 가운데 시신을 거둘 수 있는 어른 */
+const kin = (c: Corpse) =>
+  c.home && !c.home.visitor
+    ? family(c.home).filter((n) => n.job !== '아이' && !n.outsider && !n.fugitive && (n.jailedUntil ?? 0) <= G.mins && lostParts(n.body).length < 2)
+    : [];
+
+/** 시체를 만든다. 누가 어떻게 치울지(plan)는 여기서 정한다 */
+function addCorpse(c: Omit<Corpse, 'id' | 'plan' | 'claimAt'>, twistedKinChance = 0.5): Corpse {
+  nextCorpseId = Math.max(nextCorpseId, ...G.corpses.map((o) => o.id + 1));
+  const full: Corpse = { ...c, id: nextCorpseId++, plan: 'none', claimAt: 0 };
+  const hasKin = kin(full).length > 0;
+  if (full.kind === 'twisted' && precious(full.mat)) full.plan = 'collect'; // 걸어다니던 금광은 연방이 거둔다. 황무지에 있어도 찾아간다
+  else if (full.x < 8) full.plan = 'none'; // 황무지까지 시신을 찾으러 가는 사람은 없다
+  else if (full.kind === 'twisted') full.plan = hasKin && chance(twistedKinChance) ? 'bury' : 'none';
+  else full.plan = hasKin ? 'bury' : 'burn';
+  // 식구는 소식을 듣고 몇 시간 안에 온다. 연고가 없으면 하루를 기다려 본다
+  // 연방 관리는 이튿날 아침 8시에 서쪽 길로 온다
+  full.claimAt = full.plan === 'collect' ? (dayOf() + 1) * 1440 + 8 * 60 : G.mins + (full.plan === 'burn' ? UNCLAIMED_WAIT : 120 + R(240));
+  if (full.plan === 'collect') rumor(`${full.name}의 몸은 ${full.mat} 갑옷째 연방 것이 된대. 내일 아침 관리가 온다나.`);
+  G.corpses.push(full);
+  return full;
+}
+
+/** NPC가 죽은 자리에 시체를 남긴다 (units/people.ts npcDie) */
+export function dropCorpse(n: Npc, cause: string) {
+  addCorpse({
+    x: n.x,
+    y: n.y,
+    name: n.name,
+    job: n.job,
+    cause,
+    at: G.mins,
+    kind: 'person',
+    home: n.home ?? null,
+    known: n.met,
+    look: { id: n.id, job: n.job, age: n.age, skin: n.skin, hair: n.hair, cloth: n.cloth },
+    purse: n.outsider ? 5 + R(20) : R(6),
+  });
+}
+
+/** 핵을 꺼낸 마을 사람 출신 뒤틀린 자의 몸. 갑옷째 그 자리에 남는다 (combat.ts, fieldCombat.ts) */
+export function dropTwistedCorpse(f: Foe) {
+  if (!f.origin) return;
+  addCorpse(
+    {
+      x: f.x,
+      y: f.y,
+      name: f.origin,
+      job: '뒤틀린 자',
+      cause: '핵을 뽑혀',
+      at: G.mins,
+      kind: 'twisted',
+      home: f.originHome ?? null,
+      known: true,
+      look: { id: -1, job: '뒤틀린 자', age: 0 },
+      mat: f.mat,
+      color: f.color,
+      purse: 0,
+    },
+    f.classmate ? 0.8 : 0.5,
+  );
+}
+
+// ───────── 상태 ─────────
+
+/** 죽은 지 며칠 */
+const ageDays = (c: Corpse) => (G.mins - c.at) / 1440;
+
+/** 썩은 정도 0~3 (뒤틀린 자의 갑옷은 겉이 변하지 않는다) */
+export const rotOf = (c: Corpse) => {
+  const d = ageDays(c);
+  return d < ROT_DAYS[0] ? 0 : d < ROT_DAYS[1] ? 1 : d < ROT_DAYS[2] ? 2 : 3;
+};
+
+export const corpseAt = (x: number, y: number) => G.corpses.find((c) => c.x === x && c.y === y);
+export const corpseById = (id: number | undefined) => G.corpses.find((c) => c.id === id);
+const npcById = (id: number | undefined) => G.npcs.find((n) => n.id === id);
+
+/** 부르는 이름: 아는 사람이면 이름, 아니면 직업 */
+export const corpseName = (c: Corpse) => (c.kind === 'twisted' ? `${J(c.name, '이었던', '였던')} 것` : c.known ? c.name : `이름 모를 ${c.job}`);
+
+/** 썩는 냄새가 나는 시체가 분지 안에 있나 (밤에 들개를 부른다: world.ts, units/foes.ts) */
+export const rottingCorpse = () => G.corpses.find((c) => rotOf(c) >= 1 && rotOf(c) < 3 && !c.carrier);
+
+/** 지금 이 시체 곁이 무서워서 아무도 다가가지 못하나 */
+const guarded = (c: Corpse) => G.foes.some((f) => !f.follow && !f.settled && (f.kind === 'tw' || f.aggr || f.provoked) && cheb(f, c) <= 6);
+
+function describe(c: Corpse): string {
+  const d = Math.floor(ageDays(c));
+  const when = d === 0 ? '오늘' : `${d}일 전`;
+  if (c.kind === 'twisted') {
+    const inside = ['', ' 갑옷 틈에서 단내가 난다.', ' 갑옷 틈으로 파리가 드나든다.', ' 갑옷 속이 비어 간다. 껍데기만 남았다.'][rotOf(c)];
+    return `${corpseName(c)}. ${c.mat} 갑옷은 썩지도 타지도 않는다. 가슴께가 벌어져 있다. 핵을 꺼낸 자리다. ${when} 죽었다.${inside}`;
+  }
+  const look = ['아직 살갗에 핏기가 남았다.', '몸이 부풀었다. 단내가 난다.', '살이 무너져 내린다. 냄새가 숨을 막는다.', '뼈만 남았다. 옷이 흙빛이 되었다.'][rotOf(c)];
+  const dog = c.gnawed ? ' 들개 이빨 자국이 있다.' : '';
+  return `${corpseName(c)}의 시신. ${c.cause} 숨이 멎었다. ${when} 일이다. ${look}${dog}`;
+}
+
+// ───────── 매 턴 (world.ts) ─────────
+
+export function corpseTurn(t: number) {
+  if (!G.corpses.length) return;
+  const h = hourOf();
+  for (const c of G.corpses) {
+    // 맡은 사람이 사라졌으면(죽음·떠남) 그 자리에 둔다
+    if (c.handler !== undefined && !npcById(c.handler)) {
+      c.handler = undefined;
+      c.carrier = undefined;
+      c.dest = undefined;
+    }
+    // 식구가 다 사라졌으면 경비병이 태운다
+    if (c.plan === 'bury' && c.handler === undefined && !kin(c).length) {
+      c.plan = c.kind === 'person' && c.x >= 8 ? 'burn' : 'none';
+      c.claimAt = Math.max(c.claimAt, c.at + UNCLAIMED_WAIT);
+    }
+    // 치우러 갈 사람을 정한다 (낮, 곁이 안전할 때)
+    if (t % 10 === 0 && c.handler === undefined && c.plan !== 'none' && G.mins >= c.claimAt && h >= 6 && h < 20 && !guarded(c)) assign(c);
+  }
+  // 썩는 냄새: 주인공이 곁(2칸)에 오면 하루 한 번
+  const today = dayOf();
+  for (const c of G.corpses) {
+    if (cheb(c, P) > 2 || c.smeltDay === today || c.carrier !== undefined) continue;
+    c.smeltDay = today;
+    const r = rotOf(c);
+    if (r === 0) log(`${corpseName(c)}의 시신이 쓰러져 있다. ${c.cause} 숨이 멎었다.`);
+    else if (r < 3) log(`썩는 냄새가 코를 찌른다. ${corpseName(c)}의 시신이다. 아무도 거두지 않았다.`);
+  }
+}
+
+/** 이 시체를 맡을 사람을 고른다: 식구 가운데 가장 가까운 어른, 또는 근무 중이 아닌 아무 경비병 */
+function assign(c: Corpse) {
+  if (c.plan === 'collect') {
+    sendOfficer(c);
+    return;
+  }
+  const busy = (n: Npc) => n.corpse !== undefined || n.follow || n.chaseP || n.watch || n.plead || n.alarm || n.transforming || n.key === 'fight';
+  const pool = (c.plan === 'bury' ? kin(c) : G.npcs.filter((n) => n.job === '경비병')).filter((n) => !busy(n));
+  const n = pool.sort((a, b) => cheb(a, c) - cheb(b, c))[0];
+  if (!n) return;
+  n.corpse = c.id;
+  n.path = [];
+  n.key = 'corpse';
+  c.handler = n.id;
+  n.label = c.plan === 'bury' ? `${corpseName(c)}의 시신을 거두러 간다` : '연고 없는 시신을 태우러 간다';
+  if (c.plan === 'bury' && c.known && seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${corpseName(c)} 쪽으로 걸어간다.`);
+}
+
+/** 연방 관리가 서쪽 길로 와서 귀금속 갑옷을 두른 몸을 거두러 간다 */
+function sendOfficer(c: Corpse) {
+  const n = mk('연방 관리', VISIT, 60 + R(200), { outsider: true, mat: '잿가루' });
+  [n.x, n.y] = EXIT_W;
+  dress(n);
+  n.corpse = c.id;
+  n.path = [];
+  n.key = 'corpse';
+  c.handler = n.id;
+  n.label = `연방 몫이 된 ${J(corpseName(c), '을', '를')} 거두러 간다`;
+  log(`서쪽 길로 빈 수레를 끄는 연방 관리가 들어온다. ${c.mat} 갑옷을 두른 ${J(corpseName(c), '을', '를')} 거두러 왔다.`);
+}
+
+// ───────── 맡은 사람이 시체 곁에 닿았을 때 (npcAI.ts corpseDuty) ─────────
+
+/** 식구가 시신을 붙잡는다. 이제 무덤 자리까지 끌고 간다 */
+export function startCarry(c: Corpse, n: Npc) {
+  c.carrier = n.id;
+  const taken = new Set(G.corpses.filter((o) => o.dest).map((o) => I(o.dest![0], o.dest![1])));
+  c.dest = c.plan === 'collect' ? [EXIT_W[0], EXIT_W[1]] : graveSpot((i) => taken.has(i));
+  n.label = c.plan === 'collect' ? `${J(corpseName(c), '을', '를')} 수레에 싣고 간다` : `${corpseName(c)}의 시신을 끌고 간다`;
+  if (c.plan === 'collect') {
+    log(`연방 관리가 ${J(corpseName(c), '을', '를')} 수레에 싣는다. 장부에 무게를 적는다. ${c.home && family(c.home).length ? '식구들은 문간에 서서 보기만 한다.' : ''}`);
+    for (const m of c.home ? family(c.home) : []) m.scaredUntil = G.mins + 1440;
+    return;
+  }
+  if (seen(n.x, n.y)) log(c.kind === 'twisted' ? `${J(who(n), '이', '가')} 갑옷째 굳은 몸을 밧줄로 묶어 끌기 시작한다. 쇳소리 같은 것이 땅을 긁는다.` : `${J(who(n), '이', '가')} ${corpseName(c)}의 겨드랑이를 끼고 끌기 시작한다.`);
+}
+
+/** 무덤 자리(연방 관리는 서쪽 길 끝)에 닿았다: 묻는다. 연방 관리는 실어 간다 */
+export function buryCorpse(c: Corpse, by: Npc | null) {
+  if (c.plan === 'collect' && by) {
+    removeCorpse(c);
+    removeNpc(by);
+    log(`연방 관리의 수레가 서쪽 길 너머로 사라진다. ${J(c.name, '은', '는')} 무덤도 없이 연방 장부에 한 줄로 남는다.`);
+    rumor(`${c.name}네는 무덤도 못 만들었대. ${c.mat} 갑옷은 연방 거라고 관리가 실어 갔어.`);
+    return;
+  }
+  digGrave(c.kind === 'twisted' ? `${c.name} (뒤틀린 채)` : `${c.job} ${c.name}`, c.dest ?? graveSpot());
+  removeCorpse(c);
+  if (by) {
+    by.corpse = undefined;
+    by.key = null;
+    by.wait = 20;
+    log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 기둥의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
+    if (c.kind === 'twisted') rumor(`${c.name}네 식구가 그걸 묻어 줬대. 갑옷째로.`);
+  }
+}
+
+/** 경비병이 연고 없는 시신을 그 자리에서 태운다 */
+export function burnCorpse(c: Corpse, by: Npc | null) {
+  addDecal(c.x, c.y, 'ash', 1440 * 4);
+  removeCorpse(c);
+  if (by) {
+    by.corpse = undefined;
+    by.key = null;
+    by.wait = 30;
+    if (seen(c.x, c.y)) log(`${J(who(by), '이', '가')} 마른 짚을 덮고 기름을 붓는다. 연고 없는 시신은 태운다. 연기가 낮게 깔린다.`);
+    else log('어딘가에서 기름 타는 냄새와 함께 낮은 연기가 오른다. 연고 없는 시신을 태우는 것이다.');
+  }
+}
+
+function removeCorpse(c: Corpse) {
+  G.corpses = G.corpses.filter((o) => o !== c);
+  const n = npcById(c.handler);
+  if (n && n.corpse === c.id) {
+    n.corpse = undefined;
+    n.key = null;
+  }
+}
+
+// ───────── 주인공이 시체 곁에서 (player/actions.ts talk) ─────────
+
+/** 주인공 곁(1칸)의 시체. 끌려가는 중인 것은 빼고, 바라보는 칸이 먼저 */
+export function corpseNearP(): Corpse | undefined {
+  const near = G.corpses.filter((c) => cheb(c, P) <= 1 && c.carrier === undefined);
+  const fx = P.x + (P.facing?.[0] ?? 0);
+  const fy = P.y + (P.facing?.[1] ?? 0);
+  return near.find((c) => c.x === fx && c.y === fy) ?? near[0];
+}
+
+/** 누가 보고 있나 (뒤지는 것을 들키면 소문이 난다) */
+const watcher = () => G.npcs.find((n) => cheb(n, P) <= 6 && canSee(n, P));
+
+/** act = 세계를 n턴 흘리는 함수 (player/actions.ts act. 이 파일이 actions를 import하면 모듈 순환이 생겨 넘겨받는다) */
+export function corpseMenu(c: Corpse, act: (n: number) => void) {
+  if (pMonster()) {
+    log('뒤틀린 손으로는 무엇도 거둘 수 없다.');
+    return;
+  }
+  if (c.plan === 'collect') {
+    // 귀금속 갑옷은 연방 것이다. 손대면 자원 절도로 일가가 처형된다 (세계관 2장)
+    choose(`${describe(c)} ${c.mat} 갑옷은 연방 몫으로 장부에 올랐다. 묻어 줄 수도, 조각 하나 뗄 수도 없다. 손대면 자원 절도다.${c.handler !== undefined ? ' 연방 관리가 수레를 끌고 오고 있다.' : ' 내일 아침 연방 관리가 거두러 온다.'}`, [{ label: '물러선다', fn: () => {} }], '나레이션');
+    return;
+  }
+  const opts = [];
+  const kinLeft = kin(c).length > 0;
+  opts.push({
+    label: c.kind === 'twisted' ? '갑옷째 끌고 가 묻어 준다 (기력 8, 두 시간)' : '끌고 가 묻어 준다 (기력 5, 한 시간 반)',
+    fn: () => playerBury(c, act),
+  });
+  if (c.kind === 'person')
+    opts.push({ label: '그 자리에서 태운다 (기력 2, 한 시간)', fn: () => playerBurn(c, kinLeft, act) });
+  if (c.kind === 'person' && !c.searched) opts.push({ label: '품을 뒤진다', fn: () => playerSearch(c, kinLeft, act) });
+  opts.push({ label: '그만둔다', fn: () => {} });
+  const who2 = c.handler !== undefined ? ` ${J(who(npcById(c.handler)!), '이', '가')} 거두러 오고 있다.` : c.plan === 'none' ? ' 아무도 거두러 오지 않을 것이다.' : '';
+  choose(describe(c) + who2, opts, '나레이션');
+}
+
+function playerBury(c: Corpse, act: (n: number) => void) {
+  if (!spendStamina(c.kind === 'twisted' ? 8 : 5, '시신을 끌고 가 묻는 일')) return;
+  c.dest = graveSpot();
+  [P.x, P.y] = [c.dest[0] + 1, c.dest[1]];
+  buryCorpse(c, null);
+  log(c.kind === 'twisted'
+    ? `${J(corpseName(c), '을', '를')} 밧줄로 묶어 분지 서쪽까지 끌고 갔다. 갑옷은 무겁고, 흙은 부드럽다. 흙을 덮는 동안 아무도 오지 않았다.`
+    : `${J(corpseName(c), '을', '를')} 분지 서쪽까지 끌고 가 기둥의 흙에 묻었다.`);
+  for (const m of c.home ? family(c.home) : []) addBond(m, 15);
+  if (c.home && family(c.home).length) rumor(`누가 ${J(c.name, '을', '를')} 묻어 줬대. ${P.fugitive ? '팔에 뭘 단 그 애였다나.' : ''}`);
+  act(c.kind === 'twisted' ? 60 : 45);
+}
+
+function playerBurn(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
+  if (!spendStamina(2, '시신을 태우는 일')) return;
+  burnCorpse(c, null);
+  log(`마른 풀을 긁어모아 ${J(corpseName(c), '을', '를')} 덮고 불을 붙였다. 연기가 낮게 깔린다.`);
+  if (kinLeft) {
+    for (const m of family(c.home!)) addBond(m, -15);
+    rumor(`${c.name}네 식구가 묻으려던 시신을 누가 태워 버렸대.`);
+  }
+  act(30);
+}
+
+function playerSearch(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
+  c.searched = true;
+  if (c.purse > 0) {
+    G.money += c.purse;
+    log(`품에서 ${c.purse}냥이 나왔다.`);
+  } else log('품에는 아무것도 없다.');
+  const w = watcher();
+  if (w) {
+    P.offenses++;
+    log(`${J(who(w), '이', '가')} 너를 보고 있었다.`);
+    rumor(`${J(P.name, '이', '가')} ${c.known ? c.name : '죽은 사람'}의 품을 뒤지더래.`);
+    if (kinLeft) for (const m of family(c.home!)) addBond(m, -20);
+  }
+  act(2);
+}
+
+// ───────── 들개 (units/foes.ts) ─────────
+
+/** 들개가 썩는 시체 곁에 닿으면 뜯는다 */
+export function dogAtCorpse(f: Foe): boolean {
+  const c = G.corpses.find((o) => cheb(o, f) <= 1 && rotOf(o) >= 1 && rotOf(o) < 3 && o.carrier === undefined);
+  if (!c) return false;
+  if (!c.gnawed && seen(c.x, c.y)) log(`들개가 ${corpseName(c)}의 시신에 머리를 박는다.`);
+  c.gnawed = true;
+  if (chance(0.1)) addDecal(c.x, c.y, 'blood', 1440);
+  return true;
+}

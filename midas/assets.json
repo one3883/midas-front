@@ -646,7 +646,8 @@
     "out": "npc",
     "anims": [
       "Idle",
-      "Walk"
+      "Walk",
+      "Die"
     ]
   }
 }
