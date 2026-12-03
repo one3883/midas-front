@@ -19,10 +19,10 @@ import { workFarm } from '../player/farming';
 import { corpseAt, corpseMenu } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
-import { P } from '../player/player';
+import { P, pMonster } from '../player/player';
 import { transformMenu } from '../player/transform';
 import { render } from '../render/render';
-import { cam, cv, enterFullscreen, resize, toBase, toggleZoom } from '../render/screen';
+import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { dialogKey, dialogOpen } from './choice';
 import { endingOpen } from './endings';
@@ -156,6 +156,12 @@ function tapMap(bx: number, by: number) {
   }
   if (P.gone || G.dead || G.paused) return;
   stopWalk();
+  const classmate = G.foes.find((f) => f.classmate && f.settled && f.x === x && f.y === y);
+  if (classmate && !pMonster()) {
+    if (cheb(classmate, P) <= 1) talk();
+    else walkNextTo(classmate, () => { if (G.foes.includes(classmate)) talk(); });
+    return;
+  }
   const unit = G.foes.find((f) => f.x === x && f.y === y && !f.hidden) ?? G.npcs.find((n) => n.x === x && n.y === y);
   if (unit) {
     // 이미 고른 마을 사람이 곁에 있으면 말 걸기
@@ -187,11 +193,12 @@ function tapMap(bx: number, by: number) {
 }
 
 // ───────── 연결 ─────────
-export function setupInput() {
+export function setupInput(scene: Phaser.Scene) {
+  const cv = scene.game.canvas;
   let resizeFrame = 0;
   const fitScreen = () => {
     cancelAnimationFrame(resizeFrame);
-    resizeFrame = requestAnimationFrame(resize);
+    resizeFrame = requestAnimationFrame(() => resize(scene.scale));
   };
   addEventListener('resize', fitScreen);
   addEventListener('pageshow', fitScreen);
@@ -200,109 +207,47 @@ export function setupInput() {
   document.addEventListener('fullscreenchange', fitScreen);
   // 손가락·마우스: 누른 곳을 기억했다가, 같은 버튼에서 떼면 실행
   let downAt: { x: number; y: number; id: number } | null = null;
-  cv.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    enterFullscreen(); // 휴대폰: 처음 누를 때 전체화면 (브라우저는 누르는 순간에만 허락한다)
-    const b = toBase(e.clientX, e.clientY);
-    // 손가락 조이스틱은 아래 touch 이벤트가 맡는다 (아이폰은 홈에 다녀오면 pointer 떼기 신호를 놓친다)
-    if (e.pointerType === 'touch' && !blocked() && onJoystick(b.x, b.y)) return;
-    // 조이스틱 위를 누르면 그 손가락(마우스)은 조이스틱 몫이다
-    if (!blocked() && !joyActive() && onJoystick(b.x, b.y)) {
+  const input = scene.input;
+  input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    enterFullscreen();
+    if (!blocked() && !joyActive() && onJoystick(p.x, p.y)) {
       stopWalk();
-      joyStart(e.pointerId, b.x, b.y);
-      try {
-        cv.setPointerCapture(e.pointerId); // 손가락이 원 밖으로 나가도 계속 따라간다
-      } catch {
-        /* 지원하지 않으면 그냥 둔다 */
+      joyStart(p.id, p.x, p.y);
+    } else if (!downAt) {
+      downAt = { x: p.x, y: p.y, id: p.id };
+      press.id = hitAt(p.x, p.y)?.id ?? '';
+    }
+    render();
+  });
+  input.on('pointermove', (p: Phaser.Input.Pointer) => {
+    if (!joyActive(p.id)) return;
+    if (blocked()) joyEnd();
+    else joyMove(p.x, p.y);
+    render();
+  });
+  function release(p: Phaser.Input.Pointer, outside: boolean) {
+    if (joyActive(p.id)) joyEnd();
+    if (downAt?.id === p.id) {
+      const downId = press.id;
+      const moved = Math.hypot(p.x - downAt.x, p.y - downAt.y) > 6;
+      downAt = null;
+      press.id = '';
+      if (!outside && !p.wasCanceled) {
+        const hit = hitAt(p.x, p.y);
+        if (hit && hit.id === downId) hit.fn();
+        else if (!hit && !moved && !blocked()) tapMap(p.x, p.y);
       }
-      render();
-      return;
     }
-    if (downAt) return;
-    downAt = { ...b, id: e.pointerId };
-    press.id = hitAt(downAt.x, downAt.y)?.id ?? '';
-  });
-  cv.addEventListener('pointermove', (e) => {
-    if (!joyActive(e.pointerId)) return;
-    e.preventDefault();
-    const b = toBase(e.clientX, e.clientY);
-    if (blocked()) joyEnd();
-    else joyMove(b.x, b.y);
     render();
-  });
-  cv.addEventListener('pointerup', (e) => {
-    e.preventDefault();
-    if (joyActive(e.pointerId)) {
-      joyEnd();
-      render();
-      return;
-    }
-    if (downAt?.id !== e.pointerId) return;
-    const p = toBase(e.clientX, e.clientY);
-    const downId = press.id;
-    press.id = '';
-    const moved = Math.hypot(p.x - downAt.x, p.y - downAt.y) > 6;
-    downAt = null;
-    const hit = hitAt(p.x, p.y);
-    if (hit) {
-      if (hit.id === downId) hit.fn();
-    } else if (!moved && !blocked()) tapMap(p.x, p.y);
-    render(); // 바로 다시 그려 누를 수 있는 곳을 최신으로 (다음 누르기가 옛 버튼에 걸리지 않게)
-  });
-  const cancelPointer = (e: PointerEvent) => {
-    if (joyActive(e.pointerId)) joyEnd();
-    if (downAt?.id !== e.pointerId) return;
-    press.id = '';
-    downAt = null;
-  };
-  cv.addEventListener('pointercancel', cancelPointer);
-  cv.addEventListener('lostpointercapture', cancelPointer);
-  // 손가락 조이스틱: touch 이벤트로 직접 따라간다.
-  // 아이폰 크롬은 홈 화면에 다녀오면 누르던 손가락의 pointerup/cancel을 보내지 않을 때가 있어,
-  // pointer로만 따라가면 조이스틱이 "아직 누르는 중"으로 잠겨 새 손가락을 받지 않았다.
-  // touches(지금 화면에 닿은 손가락 목록)에 붙잡은 손가락이 없으면 잠긴 것으로 보고 푼다.
-  const TOUCH_ID = 1e6; // pointerId와 겹치지 않게 손가락 번호에 더한다
-  const heldTouch = (list: TouchList) => {
-    for (const t of Array.from(list)) if (joyActive(TOUCH_ID + t.identifier)) return t;
-    return null;
-  };
-  cv.addEventListener('touchstart', (e) => {
-    if (joyActive() && !heldTouch(e.touches)) joyEnd(); // 놓친 손가락 정리
-    if (blocked() || joyActive()) return;
-    for (const t of Array.from(e.changedTouches)) {
-      const b = toBase(t.clientX, t.clientY);
-      if (!onJoystick(b.x, b.y)) continue;
-      e.preventDefault(); // 이 손가락으로 스크롤·확대 같은 브라우저 동작을 시작하지 않게
-      stopWalk();
-      joyStart(TOUCH_ID + t.identifier, b.x, b.y);
-      render();
-      return;
-    }
-  }, { passive: false });
-  cv.addEventListener('touchmove', (e) => {
-    const t = heldTouch(e.changedTouches);
-    if (!t) return;
-    e.preventDefault();
-    const b = toBase(t.clientX, t.clientY);
-    if (blocked()) joyEnd();
-    else joyMove(b.x, b.y);
-    render();
-  }, { passive: false });
-  const touchUp = (e: TouchEvent) => {
-    if (!heldTouch(e.changedTouches)) return;
-    joyEnd();
-    render();
-  };
-  cv.addEventListener('touchend', touchUp);
-  cv.addEventListener('touchcancel', touchUp);
+  }
+  input.on('pointerup', (p: Phaser.Input.Pointer) => release(p, false));
+  input.on('pointerupoutside', (p: Phaser.Input.Pointer) => release(p, true));
   cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
-  cv.addEventListener('touchmove', (e) => {
-    if (e.touches.length > 1) e.preventDefault();
-  }, { passive: false });
   const resetInput = () => {
     releaseKey();
     joyEnd();
     stopWalk();
+    for (const pointer of input.manager.pointers) pointer.reset();
     downAt = null;
     press.id = '';
   };
@@ -321,9 +266,9 @@ export function setupInput() {
   });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  addEventListener('keyup', (e) => releaseKey(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  input.keyboard!.on('keyup', (e: KeyboardEvent) => releaseKey(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 
-  addEventListener('keydown', (e) => {
+  input.keyboard!.on('keydown', (e: KeyboardEvent) => {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen()) return;
     if (dialogOpen()) {

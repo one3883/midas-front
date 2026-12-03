@@ -7,6 +7,7 @@
 //   4) 겉모습, 처음 할 일, 입력 연결, 첫 기록
 //   5) 글꼴과 UI 그림을 다 불러온 뒤 화면을 그리기 시작한다 (매 프레임 render)
 
+import Phaser from 'phaser';
 import './style.css';
 import './map/map';
 import './map/traces';
@@ -14,7 +15,8 @@ import './map/furniture';
 import { hourOf } from './core/time';
 import { G } from './core/state';
 import { initPlayer, P } from './player/player';
-import { resize } from './render/screen';
+import { BASE_W, BASE_H, resize } from './render/screen';
+import { createStage } from './render/stage';
 import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
 import { choose, dialogOpen, say } from './ui/choice';
@@ -41,7 +43,6 @@ initPeople();
 initPlayer();
 for (const n of G.npcs) dress(n);
 
-setupInput();
 
 // 모두 지금 시각의 일과로 시작
 for (const n of G.npcs) {
@@ -94,9 +95,8 @@ choose('어떻게 시작할까?', [
 deathHook.drop = dropCorpse;
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
-resize();
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);
-const loop = () => {
+function update() {
   // 멈춤(G.paused)은 대화창이 열렸거나 전투 중일 때뿐이다. 둘 다 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
   // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
   if (G.paused && !dialogOpen() && !CB) G.paused = false;
@@ -105,10 +105,27 @@ const loop = () => {
   joyWalk();
   clockFrame();
   render();
-  requestAnimationFrame(loop);
-};
-loop();
-startClock(); // 이제부터 가만히 있어도 시간이 흐른다
+}
+
+new Phaser.Game({
+  type: Phaser.AUTO, width: BASE_W, height: BASE_H,
+  scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER, expandParent: false },
+  pixelArt: true, backgroundColor: '#000000', audio: { noAudio: true },
+  input: { activePointers: 3 }, fps: { target: 60, limit: matchMedia('(pointer: coarse)').matches ? 30 : 60 },
+  scene: {
+    key: '등잔주',
+    create(this: Phaser.Scene) {
+      this.game.canvas.id = 'screen';
+      this.game.canvas.setAttribute('aria-label', '등잔주');
+      resize(this.scale);
+      createStage(this);
+      setupInput(this);
+      startClock();
+      render();
+    },
+    update,
+  },
+});
 
 // 개발 서버(npm run dev)에서만: 브라우저 콘솔에서 window.__midas로 상태를 보고 장면을 만들 수 있다
 if (import.meta.env.DEV) {

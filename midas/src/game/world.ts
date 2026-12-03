@@ -38,7 +38,7 @@ import { passOut } from './player/stamina';
 import { flashback } from './prologue/ch1';
 import { chaseTurn, goldNight, inPrologue, storyMode } from './prologue/ch4';
 import { armDay, endPrologue, hidingTurn } from './prologue/ch6';
-import { classmateTurn } from './prologue/classmate';
+import { classmateTurn, pendingClassmate } from './prologue/classmate';
 import { corpseTurn, rottingCorpse } from './map/corpses';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
@@ -98,7 +98,7 @@ function timedEvents(d: number, t: number) {
   // 23:00 보온석 없는 겨울밤, 궁여지책, 도망친 아이
   if (t === 23 * 60) {
     coldNight();
-    desperate(d === 3 && !G.forcedDesperate);
+    desperate(d === 3 && !G.forcedDesperate, pendingClassmate());
     if (d === 3) G.forcedDesperate = true;
     if (d === JDAY + 2 || (d > JDAY + 2 && chance(0.12))) spawnFugitive();
   }

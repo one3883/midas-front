@@ -142,6 +142,7 @@ export interface Npc {
   // 프롤로그 6장 (prologue/ch6.ts)
   saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
+  plannedClassmate?: boolean; // 6장 마당 사건에 나올 학생
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 그 자리에서 태운다)
@@ -255,6 +256,7 @@ export interface Foe {
   weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
   hunted?: boolean;
   classmate?: boolean; // 6장에 뒤틀린 반 친구 (prologue/classmate.ts)
+  lastVisitMeal?: number; // 황무지에서 마지막으로 작물을 받아먹은 날
   anchor?: Pos; // 이 칸 곁(2칸)을 떠나지 않는다 (마당에 웅크린 뒤틀린 반 친구)
   reported?: boolean;
 }

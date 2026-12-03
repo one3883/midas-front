@@ -78,6 +78,10 @@ export function move(dx: number, dy: number) {
   // 적에게 걸어가면 먼저 때린다 (선제공격)
   const f = G.foes.find((f) => f.x === nx && f.y === ny);
   if (f && !f.follow) {
+    if (f.classmate && f.settled && !pMonster()) {
+      talk();
+      return;
+    }
     if (f.nameless && pMonster()) {
       log('같은 처지의 것이다. 칼을 겨눌 이유가 없다.');
       return;

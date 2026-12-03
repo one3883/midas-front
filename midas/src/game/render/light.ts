@@ -7,7 +7,7 @@ import type { Foe, Npc, RGB } from '../core/types';
 import { B, H, I, W, bidA, depot, indoor, pillarH } from '../map/map';
 import { D4 } from '../map/path';
 import { P } from '../player/player';
-import { ctx } from './screen';
+import { stage } from './stage';
 
 const la = new Float32Array(W * H);
 const lk = new Uint8Array(W * H);
@@ -89,23 +89,13 @@ export function overlay(i: number, sx: number, sy: number, S: number, outdoor: b
   const a = la[i];
   let dark = night * 0.66 * (1 - (lk[i] === 1 || lk[i] === 4 ? a : a * 0.6));
   if (actorPass) dark *= 0.3;
-  if (dark > 0.01) {
-    ctx.fillStyle = `rgba(8,12,34,${dark})`;
-    ctx.fillRect(sx, sy, S, S);
-  }
-  if (!actorPass && outdoor && light.HEAT > 0) {
-    ctx.fillStyle = `rgba(255,236,196,${light.HEAT * 0.24})`;
-    ctx.fillRect(sx, sy, S, S);
-  }
-  if (a > 0.05) {
-    ctx.globalCompositeOperation = 'lighter'; // 빛은 더해서 그린다
-    if (lk[i] === 1 && night > 0.05) ctx.fillStyle = `rgba(255,130,50,${a * 0.22 * night})`;
-    else if (lk[i] === 2) ctx.fillStyle = `rgba(110,255,110,${a * 0.42})`;
-    else if (lk[i] === 3 && lc[i]) {
-      const c = lc[i]!.map((v) => v | 0);
-      ctx.fillStyle = `rgba(${c.join(',')},${a * 0.5})`;
-    } else ctx.fillStyle = 'rgba(0,0,0,0)';
-    ctx.fillRect(sx, sy, S, S);
-    ctx.globalCompositeOperation = 'source-over';
+  if (dark > 0.01) stage.shade(0x080c22, dark, sx, sy, S);
+  if (!actorPass && outdoor && light.HEAT > 0) stage.shade(0xffecc4, light.HEAT * 0.24, sx, sy, S);
+  if (a <= 0.05) return;
+  if (lk[i] === 1 && night > 0.05) stage.shade(0xff8232, a * 0.22 * night, sx, sy, S, true);
+  else if (lk[i] === 2) stage.shade(0x6eff6e, a * 0.42, sx, sy, S, true);
+  else if (lk[i] === 3 && lc[i]) {
+    const [r, g, b] = lc[i]!;
+    stage.shade((r << 16) | (g << 8) | b, a * 0.5, sx, sy, S, true);
   }
 }

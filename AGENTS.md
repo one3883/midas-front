@@ -5,7 +5,7 @@
 이어서 작업한다면 [midas/docs/HANDOFF.md](midas/docs/HANDOFF.md)부터 읽는다. 지금 구현된 범위, 해결 안 된 문제, 다음 할 일이 정리되어 있다. 프롤로그 이야기는 [midas/prologue.md](midas/prologue.md)에 있다.
 
 - 작업 브랜치: `prologue` (`main`에서 갈라졌다). `git checkout prologue` 후 시작한다
-- 게임 코드: `midas/src/game/` (직접 만든 캔버스 엔진, TypeScript)
+- 게임 코드: `midas/src/game/` (Phaser 3, TypeScript)
 - 확인: `cd midas && npx tsc -b && npx eslint src/game`
 - 사용자와는 한국어로 이야기한다
 - 커밋은 사용자가 요청할 때만 한다

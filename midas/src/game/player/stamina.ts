@@ -16,6 +16,7 @@ import { lostParts } from '../units/body';
 import { stepWorld } from '../world';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
+import { flashback } from '../prologue/ch1';
 
 export const MAX_STAMINA = 100;
 
@@ -62,11 +63,11 @@ export function gainStamina(n: number, msg: string) {
 /** 집 안에 있는지 */
 const atHome = () => indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
 
-/** 지금 잠자리에 들 수 있는지. 집 안이고, 저녁 6시가 지났거나 기력이 바닥났을 때 */
+/** 집에서는 정오 전이나 저녁 6시부터 잘 수 있다. 기력이 낮으면 오후에도 잔다. */
 export function canSleep(): boolean {
-  if (G.dead || G.paused || G.monthRun || P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return false;
+  if (G.dead || G.paused || G.monthRun || flashback() || P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return false;
   const h = hourOf();
-  return atHome() && (h >= 18 || h < 6 || P.stamina <= 20);
+  return atHome() && (h >= 18 || h < 12 || P.stamina <= 20);
 }
 
 /**

@@ -23,30 +23,15 @@ import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
 import { drawPanels } from '../ui/panels';
 import { corners } from '../ui/assets';
-import { decalImg, groundImg, propImg } from './ground';
+import { decalImg, propImg } from './ground';
 import { computeLight, light, overlay } from './light';
-import { hsl, rgb } from './pixels';
+import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, ICONS, corpseImg, drawUnit, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
 
-/**
- * 미다스 강 한 칸: 시간(tick)에 따라 무지개빛이 흐른다.
- * 이 세계에만 있는 강이라 에셋 대신 직접 칠한다. z = 확대 (그림 한 픽셀 크기)
- */
-function riverCell(x: number, y: number, sx: number, sy: number, S: number, z: number) {
-  const c = hsl((x * 23 + y * 17 + G.tick * 9) % 360, 72, 52);
-  ctx.fillStyle = rgb(c);
-  ctx.fillRect(sx, sy, S, S);
-  const o = (G.tick + x * 5 + y * 3) % 10;
-  ctx.fillStyle = 'rgba(255,255,255,.28)';
-  ctx.fillRect(sx + (o % 6) * z, sy + (((y * 5 + x * 3) % 6) + 1) * z, 2 * z, z);
-  ctx.fillStyle = 'rgba(0,0,0,.18)';
-  ctx.fillRect(sx + ((o + 4) % 7) * z, sy + (((y * 7 + x) % 6) + 1) * z, 2 * z, z);
-}
-
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number) {
-  ctx.drawImage(img, Math.round(X + (S - img.width * z) / 2), Y + S - img.height * z, img.width * z, img.height * z);
+  stage.image(img, Math.round(X + (S - img.width * z) / 2), Y + S - img.height * z, img.width * z, img.height * z);
 }
 
 // ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────
@@ -124,6 +109,7 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
 export function render() {
+  if (!stage) return;
   const { cols, rows } = cam;
   const h = hourOf();
   light.DL = daylight(h) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1); // 비 오는 날은 어둑하다
@@ -144,11 +130,11 @@ export function render() {
   cam.oy = Math.round((fy - cam.camY) * S);
   const { camX, camY } = cam;
 
+  stage.begin();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false; // 픽셀 그림이 흐려지지 않게
   ctx.globalAlpha = 1;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, BASE_W, BASE_H);
+  ctx.clearRect(0, 0, BASE_W, BASE_H);
   clearHits(); // 누를 수 있는 곳은 매 화면 새로 등록한다
   ctx.setTransform(1, 0, 0, 1, -cam.ox, -cam.oy); // 지도 그리기 시작: 칸 사이에 걸친 만큼 밀어 그린다
   const z = cam.zoom;
@@ -166,13 +152,12 @@ export function render() {
 
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((x, y, i, X, Y) => {
-    if (tile[i] === RIVER) riverCell(x, y, X, Y, S, z);
-    else ctx.drawImage(groundImg(i), X, Y, S, S);
+    stage.ground(x, y, i);
     const dc = decals.get(i);
     if (dc) {
       const d = decalImg(dc.k, i);
-      if (d.frame) ctx.drawImage(d.img, X + S / 2 - 16 * z, Y + S - 20 * z, 32 * z, 32 * z);
-      else ctx.drawImage(d.img, X, Y, S, S);
+      if (d.frame) stage.image(d.img, X + S / 2 - 16 * z, Y + S - 20 * z, 32 * z, 32 * z);
+      else stage.image(d.img, X, Y, S, S);
     }
   });
   // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
@@ -182,7 +167,7 @@ export function render() {
     if (!im) continue;
     const X = (c.x - camX) * S;
     const Y = (c.y - camY) * S;
-    ctx.drawImage(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
+    stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
   }
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
   each((x, _y, i, X, Y) => {
@@ -208,7 +193,7 @@ export function render() {
   for (const it of G.items) {
     if (!vis(it.x, it.y)) continue;
     const [X, Y] = cellXY(it.x, it.y);
-    ctx.drawImage(knotImg(it.mat), X, Y, S, S);
+    stage.image(knotImg(it.mat), X, Y, S, S);
   }
   type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null }; a: Anim | null; still?: boolean };
   const units: Drawn[] = [];
@@ -288,4 +273,5 @@ export function render() {
   drawPanels();
   drawDialog();
   drawEnding();
+  stage.finish();
 }

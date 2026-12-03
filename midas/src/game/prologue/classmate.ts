@@ -36,7 +36,21 @@ import { friendOf } from './ch4';
 
 /** 이 사건이 일어날 날: 숨어 지내기 시작한 날에서 사흘 뒤 (prologue/ch6.ts startHiding이 정한다) */
 export function planClassmate() {
-  if (G.cmStage === 0) G.cmDay = dayOf() + 3;
+  if (G.cmStage === 0) {
+    G.cmDay = dayOf() + 3;
+    pendingClassmate();
+  }
+}
+
+/** 움막에 들어갈 때 한 명을 정한다. 옛 저장이거나 친구가 마을을 떠났으면 다시 고른다. */
+export function pendingClassmate(): Npc | undefined {
+  if (P.story !== 'ch6' || G.cmStage !== 0) return;
+  const friend = friendOf();
+  const kids = G.students.filter((k) => k !== friend && G.npcs.includes(k) && !k.fugitive && !k.transforming && k.home && !k.home.visitor);
+  if (!kids.length) return;
+  const kid = kids.find((k) => k.plannedClassmate) ?? kids.find((k) => k.res?.kind === 'gold') ?? rpick(kids);
+  kid.plannedClassmate = true;
+  return kid;
 }
 
 const twistedKid = () => G.foes.find((f) => f.classmate);
@@ -63,12 +77,9 @@ export function classmateTurn(d: number, t: number) {
 // ───────── 뒤틀림 ─────────
 
 function twist() {
+  const kid = pendingClassmate();
   G.cmStage = 3; // 아래에서 일이 성립하면 1로 바꾼다
-  const friend = friendOf();
-  const kids = G.students.filter((k) => k !== friend && G.npcs.includes(k) && !k.fugitive && k.home && !k.home.visitor);
-  if (!kids.length) return;
-  // 금이 나온 아이가 있으면 그 아이 (주인공과 같은 처지), 아니면 아무나
-  const kid = kids.find((k) => k.res?.kind === 'gold') ?? rpick(kids);
+  if (!kid) return;
   const h = kid.home;
   const kind = kid.res?.kind ?? 'common';
   const mat = kind === 'gold' ? '금' : kind === 'unknown' ? '심판관도 몰랐다는 무언가' : kid.mat || '화강암';
@@ -185,13 +196,22 @@ export function classmateTalk(): boolean {
     return true;
   }
   const f = twistedKid();
-  if (!f || f.follow || f.settled || cheb(f, P) > 1) return false;
+  if (!f || f.follow || cheb(f, P) > 1) return false;
   const kidName = f.origin!;
   const crops = CROP_IDS.filter((id) => countItem(P.inv, id) > 0);
-  const opts = crops.map((id) => ({
+  const alreadyFed = f.settled && f.lastVisitMeal === dayOf();
+  const opts = (alreadyFed ? [] : crops).map((id) => ({
     label: `${CROPS[id].name} 한 ${J(CROPS[id].unit, '을', '를')} 내민다 (${countItem(P.inv, id)})`,
     fn: () => feed(f, id),
   }));
+  if (f.settled) {
+    const scene = alreadyFed ? '바위틈에 먹다 남긴 부스러기가 있다. 아이는 배를 바닥에 붙이고 숨을 고른다.'
+      : f.lastVisitMeal === undefined ? '돌에 긁히는 소리가 난다. 틈 안쪽에서 아이가 코를 벌름거린다.'
+      : '발소리에 갑옷이 돌을 긁는다. 지난번 먹이를 놓았던 자리에 손끝이 나와 있다.';
+    opts.push({ label: '조용히 돌아간다', fn: () => {} });
+    choose(scene + (!alreadyFed && !crops.length ? ' 주머니를 뒤져도 건넬 작물이 없다.' : ''), opts, `${kidName}의 은신처`);
+    return true;
+  }
   opts.push({
     label: `“${kidName}.” 이름을 부른다`,
     fn: () => {
@@ -207,8 +227,13 @@ export function classmateTalk(): boolean {
 
 function feed(f: Foe, id: string) {
   const st = P.inv.find((it) => it.id === id);
-  if (!st || st.n <= 0) return;
+  if (!st || st.n <= 0 || (f.settled && f.lastVisitMeal === dayOf())) return;
   st.n--;
+  if (f.settled) {
+    f.lastVisitMeal = dayOf();
+    say('나레이션', `${J(CROPS[id].name, '을', '를')} 바위 앞에 놓고 한 걸음 물러선다. 갑옷 사이로 손이 나와 먹이를 끌어간다. 안쪽에서 씹는 소리가 난다.`);
+    return;
+  }
   f.follow = true;
   f.anchor = undefined;
   f.aggr = false;
