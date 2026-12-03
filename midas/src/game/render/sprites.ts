@@ -11,7 +11,7 @@ import { B, bidA } from '../map/map';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
 import { MAT_COLOR } from '../units/people';
-import { ctx } from './screen';
+import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
 // ───────── 가구 ─────────
@@ -151,10 +151,10 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
   const drawWeapon = (side: 'Front' | 'Back') => {
     if (!action?.weapon) return;
     const im = SHEET[action.weapon + side];
-    if (im) ctx.drawImage(im, action.frame * FR, action.weaponRow * FR, FR, FR, dx, dy, FR * z, FR * z);
+    if (im) stage.image(im, dx, dy, FR * z, FR * z, action.frame * FR, action.weaponRow * FR, FR, FR);
   };
   if (action?.weapon) drawWeapon('Back');
-  ctx.drawImage(sheet, f * FR, r * FR, FR, FR, dx, dy, FR * z, FR * z);
+  stage.image(sheet, dx, dy, FR * z, FR * z, f * FR, r * FR, FR, FR);
   if (action?.weapon) drawWeapon('Front');
 }
 

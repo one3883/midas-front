@@ -110,16 +110,16 @@ export const means = (h: Building | null | undefined) =>
  * - 그 밖: 도둑질
  * force = 사흘째 밤에 한 번은 반드시 일어나게 한다 (첫 사건 보장)
  */
-export function desperate(force: boolean) {
-  let cands = houses.filter((h) => family(h).length && h.hunger >= 2 && h.money < 6);
+export function desperate(force: boolean, reserved?: Npc) {
+  const candidates = (h: Building) => family(h).filter((n) => n !== reserved && n.job !== '아이' && n.job !== '강꾼' && n !== G.culprit && !lostParts(n.body).length && !n.fugitive && n.key !== 'jail');
+  let cands = houses.filter((h) => h.hunger >= 2 && h.money < 6 && candidates(h).length);
   if (force && !cands.length)
     cands = houses
-      .filter((h) => h !== P.home && family(h).some((n) => n.job !== '아이' && n.job !== '경비병'))
+      .filter((h) => h !== P.home && candidates(h).some((n) => n.job !== '경비병'))
       .sort((a, b) => a.money - b.money)
       .slice(0, 1);
   for (const h of cands) {
-    const adults = family(h).filter((n) => n.job !== '아이' && n.job !== '강꾼' && n !== G.culprit && !lostParts(n.body).length && !n.fugitive && n.key !== 'jail');
-    if (!adults.length) continue;
+    const adults = candidates(h);
     // 생존 본능 + 유대가 가장 높은 어른이 나선다
     const a = adults.sort((x, y) => y.tr.생존 + y.tr.유대 - (x.tr.생존 + x.tr.유대))[0];
     if (!force && !chance(0.35 + (a.tr.생존 + a.tr.유대) / 400)) continue;
@@ -194,7 +194,7 @@ function twistNpc(a: Npc) {
   rumor(`${J(a.name, '이', '가')} 뒤틀렸어. 굶다가 손가락 하나 팔려던 거래.`);
   const fam = family(h);
   const pleader = fam.find((n) => n.job !== '아이') || fam[0];
-  const atHome = indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
+  const atHome = !P.fugitive && indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
   const nearP = cheb(P, f) <= 12;
   if (pleader && !atHome && !nearP) log(`멀리서 ${hn} 집 쪽 비명이 들린다.`);
   if (pleader && !P.gone && !pMonster() && (atHome || nearP)) {
@@ -226,7 +226,7 @@ function twistNpc(a: Npc) {
         label: '모른 척한다',
         fn: () => {
           addBond(pleader, -5);
-          log('너는 문을 닫는다.');
+          log(atHome ? '너는 문을 닫는다.' : '너는 소매를 빼고 돌아선다.');
         },
       },
     ], pleader);

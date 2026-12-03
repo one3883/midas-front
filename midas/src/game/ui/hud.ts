@@ -268,7 +268,6 @@ function drawExploreBar() {
     ['atk', '공격', attackButton, { icon: 'iconSwords' }],
     ['wait', '기다리기', waitButton, { icon: 'iconCheck' }],
   ];
-  // 집 안이고 저녁이 되었으면(또는 기력이 바닥났으면) 잠자기 버튼이 나온다
   if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina' }]);
   let x = BASE_W - 2;
   for (let i = items.length - 1; i >= 0; i--) {

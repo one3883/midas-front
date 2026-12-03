@@ -142,12 +142,17 @@ export function updateFoe(f: Foe, tick: number) {
       f.hidden = true;
       f.aggr = false;
       log(`황무지 경계를 넘자 ${J(f.origin!, '이었던', '였던')} 것이 걸음을 멈춘다. 너를 한 번 돌아보고, 바위 틈으로 기어 들어간다.`);
+      if (f.classmate) {
+        f.desc = `${f.origin}의 ${f.mat} 갑옷이 바위틈에 보인다. 몸을 접고 숨을 고른다.`;
+        log('바위틈 자리를 눈에 담아 둔다. 거둔 작물을 가지고 돌아와 곁에서 [말 걸기]로 먹이를 줄 수 있다.');
+      }
       rumor(`${J(f.origin!, '은', '는')} 황무지로 갔대. 누가 데려갔다는데, 모르는 척해.`);
     }
     return;
   }
   // 숨어 사는 것은 황무지 안에서만 조금씩 움직인다
   if (f.settled) {
+    if (f.classmate) return; // 데려다준 바위틈에서 다시 만난다
     if (chance(0.3)) {
       const [dx, dy] = rpick(D8);
       if (epass(f.x + dx, f.y + dy) && f.x + dx < 7) {

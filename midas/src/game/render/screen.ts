@@ -12,10 +12,11 @@ export let BASE_H = 180;
 /** 꽉 채우기: 손가락으로 누르는 기기(휴대폰·태블릿) */
 const FILL = matchMedia('(pointer: coarse)').matches;
 
-export const cv = document.getElementById('screen') as HTMLCanvasElement;
-cv.width = BASE_W;
-cv.height = BASE_H;
-export const ctx = cv.getContext('2d')!;
+// 픽셀 글꼴과 HUD는 투명 텍스처로 합성한다. 화면 캔버스는 Phaser가 소유한다.
+export const uiCanvas = document.createElement('canvas');
+uiCanvas.width = BASE_W;
+uiCanvas.height = BASE_H;
+export const ctx = uiCanvas.getContext('2d')!;
 ctx.imageSmoothingEnabled = false;
 
 /** Minifantasy 그림의 한 칸 (8×8 픽셀) */
@@ -78,7 +79,8 @@ export const toggleZoom = () => {
 export const seen = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x <= cam.camX + cam.cols && y <= cam.camY + cam.rows; // 칸 사이에 걸치면 한 칸 더 보인다
 
 /** 창 크기에 맞는 가장 큰 정수 배율로 캔버스를 키운다 (휴대폰은 남는 곳까지 캔버스를 넓혀 꽉 채운다) */
-export function resize() {
+export function resize(scale: Phaser.Scale.ScaleManager) {
+  const cv = scale.canvas;
   const dpr = devicePixelRatio || 1;
   // 홈 화면에서 복귀하거나 회전할 때 레이아웃 높이와 보이는 높이가 잠시 다를 수 있다.
   const view = window.visualViewport;
@@ -94,15 +96,13 @@ export function resize() {
   const s = Math.max(1, Math.floor(Math.min(aw / 320, ah / 180)));
   BASE_W = FILL ? Math.max(320, Math.floor(aw / s)) : 320;
   BASE_H = FILL ? Math.max(180, Math.floor(ah / s)) : 180;
-  if (cv.width !== BASE_W || cv.height !== BASE_H) {
-    cv.width = BASE_W;
-    cv.height = BASE_H;
-    ctx.imageSmoothingEnabled = false;
-  }
+  if (scale.width !== BASE_W || scale.height !== BASE_H) scale.resize(BASE_W, BASE_H);
   fitCamera();
   cam.scale = s;
   cv.style.width = `${(BASE_W * s) / dpr}px`;
   cv.style.height = `${(BASE_H * s) / dpr}px`;
+  scale.updateBounds();
+  scale.displayScale.set(BASE_W / scale.canvasBounds.width, BASE_H / scale.canvasBounds.height);
 }
 
 /**
@@ -116,10 +116,4 @@ export function enterFullscreen() {
   el.requestFullscreen?.({ navigationUI: 'hide' })
     .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
     .catch(() => {});
-}
-
-/** 화면의 점(clientX, clientY) → 320×180 안의 좌표 */
-export function toBase(clientX: number, clientY: number): { x: number; y: number } {
-  const r = cv.getBoundingClientRect();
-  return { x: ((clientX - r.left) / r.width) * BASE_W, y: ((clientY - r.top) / r.height) * BASE_H };
 }

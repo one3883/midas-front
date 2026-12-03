@@ -1,4 +1,5 @@
-import { sprite } from '../ui/assets';
+import { spriteRegion } from '../ui/assets';
+import { stage } from './stage';
 import { ctx } from './screen';
 import { SHEET } from './world';
 
@@ -26,12 +27,14 @@ export function drawFarmTool(work: Work, phase: number, dx: number, dy: number, 
   if (work === 'seed') return;
   const reach = Math.sin(phase * Math.PI);
   const watering = work === 'wateringCan' || work === 'refill';
-  ctx.save();
-  ctx.translate(Math.round(X + S * (0.5 + dx * (0.26 + reach * 0.32))), Math.round(Y + S * (0.45 + dy * reach * 0.38)));
-  ctx.scale(dx < 0 ? -1 : 1, 1);
-  ctx.rotate(watering ? reach * 0.65 : -0.95 + reach * 1.65);
-  sprite(watering ? 'itemCan' : work === 'hoe' ? 'itemHoe' : 'itemSickle', -S * 0.18, -S * 0.40, S * 0.75, S * 0.70);
-  ctx.restore();
+  const region = spriteRegion(watering ? 'itemCan' : work === 'hoe' ? 'itemHoe' : 'itemSickle');
+  if (!region) return;
+  const [sx, sy, sw, sh] = region.rect;
+  const x = Math.round(X + S * (0.5 + dx * (0.26 + reach * 0.32)));
+  const y = Math.round(Y + S * (0.45 + dy * reach * 0.38));
+  const angle = watering ? reach * 0.65 : -0.95 + reach * 1.65;
+  stage.image(region.image, x, y, S * 0.75, S * 0.70, sx, sy, sw, sh)
+    .setOrigin(dx < 0 ? 0.76 : 0.24, 0.40 / 0.70).setFlipX(dx < 0).setRotation(dx < 0 ? -angle : angle);
 }
 
 /** Farm 팩의 네 프레임 말풍선을 일한 칸 위에 표시한다. */

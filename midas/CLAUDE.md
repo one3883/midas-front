@@ -9,7 +9,7 @@
 ## 기술 스택과 구조
 - React + TypeScript + Vite (화면)
 - 시뮬레이션 엔진은 `src/engine/`에 순수 TypeScript로 분리. React를 import하지 않는다
-- 마을 화면은 `src/game/`의 직접 만든 캔버스 엔진(Minifantasy 에셋)이다. NPC 행동 구조(일과 + 성향): docs/npc-ai.md. 주인공의 하루(계절·날씨·기력·잠·농사 계획): docs/player-day.md
+- 마을 화면은 `src/game/`의 Phaser 3 장면(Minifantasy 에셋)이다. NPC 행동 구조(일과 + 성향): docs/npc-ai.md. 주인공의 하루(계절·날씨·기력·잠·농사 계획): docs/player-day.md
 - 사건(이벤트)은 코드가 아니라 `data/events/*.json` 데이터로 관리
 - 저장은 IndexedDB (Dexie)
 - 서버 없음. 나중에 연대기 공유·랭킹용으로 Spring Boot 추가 예정

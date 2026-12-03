@@ -59,6 +59,13 @@ export function sprite(name: SpriteName, x: number, y: number, w?: number, h?: n
 /** 조각의 원래 크기 */
 export const spriteSize = (name: SpriteName) => SPRITES[name].rect.slice(2) as [number, number];
 
+/** Phaser 지도 위에서 휘두를 장비의 원본 시트와 영역. */
+export function spriteRegion(name: SpriteName) {
+  const def = SPRITES[name];
+  const image = images[def.image];
+  if (ready(image)) return { image, rect: def.rect };
+}
+
 /**
  * 9-slice: 모서리는 그대로, 변은 늘리고, 가운데는 채운다. 어떤 크기의 창이든 만든다.
  * (h가 조각 높이와 같으면 가로 3-slice로 그려진다)
