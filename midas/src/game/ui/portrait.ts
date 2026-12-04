@@ -114,23 +114,21 @@ function loadIronKnightPortrait(): HTMLImageElement | null {
   return ironKnightImage.complete && ironKnightImage.naturalWidth ? ironKnightImage : null;
 }
 
-/** 32×32 초상화. 조각을 아직 불러오는 중이면 null (다음 화면에서 다시 시도) */
-export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasElement | null {
+/** 픽셀 초상화는 합성한 캔버스, 철의 기사는 원본 이미지로 돌려준다. */
+export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasElement | HTMLImageElement | null {
   const look = who === '철의 기사' ? 'ironKnight' : storyAppearance(P.story, !!who.isPlayer, 'job' in who ? who.job : undefined);
+  if (look === 'ironKnight') return loadIronKnightPortrait();
   const npc = typeof who !== 'string' && !who.isPlayer ? who : undefined;
   const key = look ?? `n${npc!.id}|${npc!.job}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const imgs = look === 'ironKnight'
-    ? [loadIronKnightPortrait()]
-    : layers(look ? storyFaces[look] : faceOf(npc!)).map((f) => lazyImage(DIR + f));
+  const imgs = layers(look ? storyFaces[look] : faceOf(npc!)).map((f) => lazyImage(DIR + f));
   if (imgs.some((i) => !i)) return null;
   const c = document.createElement('canvas');
   c.width = 32;
   c.height = 32;
   const g = c.getContext('2d')!;
-  if (look === 'ironKnight') g.drawImage(imgs[0]!, 0, 0, c.width, c.height);
-  else for (const im of imgs) g.drawImage(im!, 0, 0);
+  for (const im of imgs) g.drawImage(im!, 0, 0);
   cache.set(key, c);
   return c;
 }

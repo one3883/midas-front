@@ -10,6 +10,7 @@ import type { ChoiceOption, Npc, Player } from '../core/types';
 import { CB } from '../combat/combat';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine, sprite } from './assets';
+import { endingOpen } from './endings';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
 import { portraitOf } from './portrait';
@@ -118,9 +119,41 @@ function advance(e: Entry, pages: string[][]) {
 }
 
 // ───────── 그리기 ─────────
+const PORTRAIT_SIZE = 32;
+let portraitOverlay: HTMLImageElement | undefined;
+
+function placePortraitOverlay(image?: HTMLImageElement) {
+  const screen = image && document.querySelector<HTMLCanvasElement>('canvas#screen');
+  if (!image || !screen) {
+    if (portraitOverlay) portraitOverlay.hidden = true;
+    return false;
+  }
+  const bounds = screen.getBoundingClientRect();
+  const scaleX = bounds.width / BASE_W;
+  const scaleY = bounds.height / BASE_H;
+  if (!portraitOverlay) {
+    portraitOverlay = image;
+    image.alt = '';
+    Object.assign(image.style, { position: 'fixed', pointerEvents: 'none', imageRendering: 'auto' });
+    document.body.append(image);
+  }
+  // 브라우저가 원본을 화면 픽셀에 맞춰 줄인다. 대화창에서 누르는 동작은 캔버스가 받는다.
+  Object.assign(image.style, {
+    left: `${bounds.left + (PX + 8) * scaleX}px`,
+    top: `${bounds.top + (D.PY + 10) * scaleY}px`,
+    width: `${PORTRAIT_SIZE * scaleX}px`,
+    height: `${PORTRAIT_SIZE * scaleY}px`,
+  });
+  image.hidden = false;
+  return true;
+}
+
 export function drawDialog() {
   const e = queue[0];
-  if (!e) return;
+  if (!e) {
+    placePortraitOverlay();
+    return;
+  }
   const pages = pagesOf(e);
   const last = view.page >= pages.length - 1;
   // 뒤를 막는 판 (대화 중엔 지도를 못 누른다). 누르면 다음 쪽
@@ -129,9 +162,13 @@ export function drawDialog() {
   nine('panel', PX, D.PY, D.PW, D.PH);
   // 초상화
   const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : null;
+  const illustration = sp instanceof HTMLImageElement ? sp : undefined;
+  const overlaid = placePortraitOverlay(endingOpen() ? undefined : illustration);
   nine('panel', PX + 4, D.PY + 6, 40, 40);
-  if (sp) ctx.drawImage(sp, PX + 8, D.PY + 10);
-  else sprite('iconInfo', PX + 20, D.PY + 22);
+  if (!overlaid) {
+    if (sp) ctx.drawImage(sp, PX + 8, D.PY + 10, PORTRAIT_SIZE, PORTRAIT_SIZE);
+    else sprite('iconInfo', PX + 20, D.PY + 22);
+  }
   // 이름과 글
   const name = nameOf(e.speaker);
   if (name) text(name, TX, D.PY + 5, 11, GOLD);
