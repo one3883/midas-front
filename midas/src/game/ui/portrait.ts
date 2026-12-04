@@ -2,6 +2,7 @@
 // 같은 사람은 늘 같은 얼굴이 나오도록, 무작위 대신 사람 번호(id)로 고른다.
 // 피부·머리색은 지도 위 그림(dress)과 맞추고, 옷은 직업으로 정한다.
 
+import ironKnightPortraitUrl from './iron-knight-portrait.png';
 import type { Npc, Player, RGB } from '../core/types';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
@@ -57,10 +58,9 @@ interface Face {
   bg: string;
 }
 
-const storyFaces: Record<NonNullable<ReturnType<typeof storyAppearance>>, Face> = {
+const storyFaces: Record<Exclude<ReturnType<typeof storyAppearance>, 'ironKnight' | undefined>, Face> = {
   hero: { skin: 'pale', hair: 'black', style: 'ponytail', brows: 'normal', eyes: 'round', nose: 'mini', mouth: 'neutral', clothes: 'blue_vest', bg: 'light_khaki' },
   general: { skin: 'brown', hair: 'blonde', style: 'long', brows: 'thick', moustache: 'horseshoe', eyes: 'narrow', nose: 'big', mouth: 'frown', clothes: 'yellow_doublet', bg: 'red' },
-  ironKnight: { skin: 'pale', hair: 'black', style: 'short', brows: 'thick', beard: 'sideburns', eyes: 'suspicious', nose: 'pointy', mouth: 'frown', clothes: 'iron_breastplate', bg: 'marine' },
 };
 
 function faceOf(who: Npc): Face {
@@ -104,6 +104,15 @@ function layers(f: Face): string[] {
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
+let ironKnightImage: HTMLImageElement | undefined;
+
+function loadIronKnightPortrait(): HTMLImageElement | null {
+  if (!ironKnightImage) {
+    ironKnightImage = new Image();
+    ironKnightImage.src = ironKnightPortraitUrl;
+  }
+  return ironKnightImage.complete && ironKnightImage.naturalWidth ? ironKnightImage : null;
+}
 
 /** 32×32 초상화. 조각을 아직 불러오는 중이면 null (다음 화면에서 다시 시도) */
 export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasElement | null {
@@ -112,14 +121,16 @@ export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasEleme
   const key = look ?? `n${npc!.id}|${npc!.job}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const files = layers(look ? storyFaces[look] : faceOf(npc!));
-  const imgs = files.map((f) => lazyImage(DIR + f));
+  const imgs = look === 'ironKnight'
+    ? [loadIronKnightPortrait()]
+    : layers(look ? storyFaces[look] : faceOf(npc!)).map((f) => lazyImage(DIR + f));
   if (imgs.some((i) => !i)) return null;
   const c = document.createElement('canvas');
   c.width = 32;
   c.height = 32;
   const g = c.getContext('2d')!;
-  for (const im of imgs) g.drawImage(im!, 0, 0);
+  if (look === 'ironKnight') g.drawImage(imgs[0]!, 0, 0, c.width, c.height);
+  else for (const im of imgs) g.drawImage(im!, 0, 0);
   cache.set(key, c);
   return c;
 }
