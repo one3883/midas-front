@@ -2,7 +2,7 @@
 // 원본(../Minifantasy-as)은 읽기만 한다. 복사본 폴더는 .gitignore의 assets/에 걸려 깃에 올라가지 않는다.
 // 원본 폴더가 없는 컴퓨터에서는 건너뛴다 (그러면 게임 그림이 비어 보인다).
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const cfg = JSON.parse(readFileSync(join(root, 'assets.json'), 'utf8'));
@@ -49,6 +49,15 @@ for (const f of files) copy(join(p.srcDir, f), join(p.out, f.split('/').pop()));
 
 // 지도 그림
 for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_')) copy(img.src, img.out);
+
+// Tiled 마을이 참조하는 시트만 게임 자산으로 복사한다.
+const townDir = join(root, '..', '등잔주-Tiled');
+const townXml = readFileSync(join(townDir, '등잔주-광장마을.tmx'), 'utf8');
+for (const [, image] of townXml.matchAll(/<image\b[^>]*\bsource="([^"]+)"/g)) {
+  const file = relative(src, resolve(townDir, image.replaceAll('&amp;', '&')));
+  if (file.startsWith('..' + sep)) throw new Error('마을 타일셋 경로 확인: ' + file);
+  copy(file, join('plaza', file));
+}
 
 // 적 그림: creatures/<이름>_<idle|walk|die>.png
 for (const [k, c] of Object.entries(cfg.creatures)) {

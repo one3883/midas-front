@@ -38,6 +38,7 @@ import { chapter3, judgmentMorning, skipChapter3 } from './prologue/ch3';
 import { setupPrologue } from './prologue/ch4';
 import { chapter5 } from './prologue/ch5';
 import { stepWorld } from './world';
+import { PlazaWalk } from './map/PlazaWalk';
 
 initPeople();
 initPlayer();
@@ -55,7 +56,12 @@ for (const n of G.npcs) {
 // 1·2장 회상을 한 번 본 뒤(개발 서버에선 늘)에는 3장부터, 심판 날부터 시작할 수도 있다
 // 심판 날 아침 글은 prologue/ch3.ts judgmentMorning
 const canSkip = flashbackSeen() || import.meta.env.DEV;
-choose('어떻게 시작할까?', [
+const plazaWalk = new URLSearchParams(location.search).get('map') === 'plaza';
+if (!plazaWalk) choose('어떻게 시작할까?', [
+  {
+    label: '새 광장마을 둘러보기',
+    fn: () => { location.search = '?map=plaza'; },
+  },
   {
     label: '프롤로그: 금빛 팔',
     fn: () => {
@@ -112,7 +118,7 @@ new Phaser.Game({
   scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER, expandParent: false },
   pixelArt: true, backgroundColor: '#000000', audio: { noAudio: true },
   input: { activePointers: 3 }, fps: { target: 60, limit: matchMedia('(pointer: coarse)').matches ? 30 : 60 },
-  scene: {
+  scene: plazaWalk ? PlazaWalk : {
     key: '등잔주',
     create(this: Phaser.Scene) {
       this.game.canvas.id = 'screen';

@@ -28,3 +28,17 @@ canvas#screen {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+.plaza-controls {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  background: #201c18e6;
+  color: #f5ebd8;
+  font: 14px sans-serif;
+  pointer-events: none;
+}
+.plaza-controls a { color: #ffdb89; padding: 5px; pointer-events: auto; }
