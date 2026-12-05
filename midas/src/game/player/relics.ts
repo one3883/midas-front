@@ -8,6 +8,7 @@
 // 유물을 얼마나 가졌는지는 예전 자리(G.pdew, P.bracelet, P.wand, P.doll)에 그대로 둔다.
 // 여기서는 "어느 칸에 끼웠나"(P.bar)만 다룬다. 새 유물을 넣으려면 RELICS에 한 줄, ui/pixelIcons.ts에 그림 하나를 더한다.
 
+import { RELIC_FIRST } from './inventory';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { attacksOf } from '../combat/attacks';
@@ -23,7 +24,7 @@ import { P, pMonster } from './player';
 /** 도구 칸(1~4) 뒤에 붙는 유물 칸 수 */
 export const RELIC_SLOTS = 4;
 /** 유물 칸이 시작하는 번호 (P.hand가 이 값 이상이면 유물을 든 것) */
-export const RELIC_FIRST = 4;
+export { RELIC_FIRST } from './inventory';
 
 interface Relic {
   name: string;

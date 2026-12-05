@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { initVillage } from '../src/game/initVillage';
+import { G } from '../src/game/core/state';
+import { seedEvents } from '../src/game/core/random';
+import { houses } from '../src/game/map/map';
+import { farmSoil } from '../src/game/map/traces';
+import { plantKind, plantDry, plantStage } from '../src/game/map/crops';
+import { pathSearches } from '../src/game/map/path';
+import { P } from '../src/game/player/player';
+import { mk } from '../src/game/units/people';
+import { advanceClock } from '../src/game/clock';
+import { verifyFarm } from './verify-farm';
+import { stepWorld } from '../src/game/world';
+
+const [days, seed, target] = process.argv.slice(2, 5).map(Number);
+const mode = process.argv[5];
+seedEvents(seed);
+initVillage();
+if (mode !== 'report') verifyFarm(P);
+P.story = 'free';
+P.gone = true;
+while (G.npcs.length < target) mk('농부', houses[G.npcs.length % houses.length], 30);
+const initial = G.npcs.length;
+const start = G.mins;
+let peakP99 = 0;
+let peakDay = 0;
+let sum = 0;
+let minPopulation = initial;
+let peakHungry = 0;
+let peakHungryDay = 0;
+for (let day = 1; day <= days; day++) {
+  const times = [];
+  const paths = pathSearches;
+  for (let turn = 0; turn < 720; turn++) {
+    const before = performance.now();
+    if (mode === 'normal') {
+      for (let frame = 0; frame < 60; frame++) advanceClock(16);
+      advanceClock(40);
+    } else stepWorld();
+    times.push(performance.now() - before);
+    assert.equal(G.mins, start + ((day - 1) * 720 + turn + 1) * 2, '세계 시계 정지');
+  }
+  sum += times.reduce((a,b) => a+b, 0);
+  times.sort((a,b) => a-b);
+  const p99 = times[Math.ceil(times.length * 0.99) - 1];
+  if (p99 > peakP99) { peakP99 = p99; peakDay = day; }
+  for (const h of houses) assert.ok(Number.isFinite(h.money) && h.money >= 0 && h.hunger >= 0, '가계 값 오류');
+  assert.ok(P.inv.every(item => Number.isInteger(item.n) && item.n >= 0), '가방 수량 오류');
+  minPopulation = Math.min(minPopulation, G.npcs.length);
+  const hungry = houses.filter(h => h.hunger > 0).length;
+  if (hungry > peakHungry) {
+    peakHungry = hungry;
+    peakHungryDay = day;
+  }
+  if (process.argv[6] === 'true') console.log(JSON.stringify({ seed, day, population: G.npcs.length,
+    hungry, money: houses.map(h => h.money), paths: pathSearches - paths, p99 }));
+}
+if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, population: G.npcs.length, paths: pathSearches,
+  minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length }));
+else {
+  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body]), G.foes,
+    houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];
+  console.log(createHash('sha256').update(JSON.stringify(state)).digest('hex'));
+}

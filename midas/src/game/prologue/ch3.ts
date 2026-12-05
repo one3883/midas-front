@@ -69,15 +69,38 @@ let saved: { n: Npc; x: number; y: number }[] = [];
 let savedP: Pos = [0, 0];
 /** 다음에 할 시간 (0 = 첫째 시간 전, 4 = 시험, 5 = 방과 후) */
 let period = 0;
-let onDone: () => void = () => {};
+type SchoolSave = {
+  period: number;
+  savedP: Pos;
+  seats: { id: number; x: number; y: number }[];
+};
+
+export function saveSchool(): SchoolSave | undefined {
+  if (P.story === 'ch3') return { period, savedP, seats: saved.map(({ n, x, y }) => ({ id: n.id, x, y })) };
+}
+
+export function restoreSchool(state?: SchoolSave) {
+  saved = [];
+  if (P.story !== 'ch3') return;
+  // 수업 진행을 따로 저장하기 전에는 수첩에서 마지막으로 마친 수업을 찾는다.
+  const notes = P.notes ?? [];
+  period = state?.period ?? [N.glow, N.judge, N.cell, N.twist].filter((line) => notes.includes(line)).length;
+  savedP = state?.savedP ?? P.home.door;
+  for (const n of [knightOf(), ...G.students]) {
+    if (!n || !G.npcs.includes(n)) continue;
+    const seat = state?.seats.find((s) => s.id === n.id);
+    const [x, y] = seat ? [seat.x, seat.y] : n.home.door;
+    saved.push({ n, x, y });
+  }
+}
 
 const KNIGHT_SPOT: Pos = offset(school.door, 1, -3);
 const IRON = MAT_COLOR['쇠'] ?? [170, 90, 60];
 
-/** 3장을 연다. done = 끝난 뒤 (4장: 심판 날 아침) */
-export function chapter3(done: () => void) {
-  onDone = done;
+/** 3장을 연다. */
+export function chapter3() {
   P.story = 'ch3';
+  G.sel = null;
   period = 0;
   savedP = [P.x, P.y];
   saved = [];
@@ -104,7 +127,7 @@ export function chapter3(done: () => void) {
   say('나레이션', '열 달 전. 미다스 412년 새해 첫날. 마지막 해 반에 새 담임이 온다.');
   say('나레이션', '한쪽 다리가 없다. 목발 대신 쇠막대 하나를 짚는다. 전직 기사라고 했다. 재질은 쇠. 아이들은 그를 철의 기사라 부른다.');
   say('철의 기사', '“열 달 뒤면 너희 머리카락이 너희 값을 정한다. 그 전까지는 내가 정한다.”');
-  say('조작', '교실 안을 걸어 다닐 수 있다. 철의 기사 곁에 가서 말을 걸면 수업이 이어진다. 배운 것은 메뉴의 [수첩]에 적힌다.');
+  say('조작', '교실 앞의 철의 기사를 누르면 곁으로 걸어가 수업을 이어 간다. 아무도 고르지 않았을 때는 아래 [말 걸기]를 눌러도 된다. 배운 것은 메뉴의 [수첩]에 적힌다.');
 }
 
 /** 철의 기사가 시연하는 동안 빛난다 (until: Infinity로 붙이고, 끝나면 뗀다) */
@@ -332,5 +355,5 @@ function endChapter(tag: string, line: string) {
   const bed = P.home.beds?.[1] ?? savedP;
   [P.x, P.y] = bed;
   P.story = 'ch4';
-  onDone();
+  judgmentMorning();
 }

@@ -5,7 +5,7 @@
 
 import { judgmentSpot } from '../map/map';
 import { J } from '../core/korean';
-import { rpick } from '../core/random';
+import { eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY } from '../core/time';
 import type { JudgeResult } from '../core/types';
@@ -17,7 +17,7 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
 import { addBond } from '../units/relations';
-import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, inPrologue, playerTurn } from '../prologue/ch4';
+import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, goldNight, inPrologue, playerTurn } from '../prologue/ch4';
 import { rumor } from './rumor';
 
 const JMATS: [string, number[]][] = [['모래', [230, 210, 150]], ['진흙', [160, 110, 70]], ['석회석', [225, 225, 210]], ['화강암', [175, 170, 165]], ['잿가루', [150, 150, 150]], ['기름', [110, 95, 60]], ['점토', [200, 140, 100]]];
@@ -28,7 +28,7 @@ const RARE = ['바람을 머금는 수정', '생각을 하는 금속', '무게�
 
 /** 같은 반 아이의 판정: 금 15%, 알 수 없음 20%, 나머지 흔한 재질 */
 function judge(): JudgeResult {
-  const r = Math.random();
+  const r = eventRandom();
   if (r < 0.15) return { mat: '금', c: [255, 210, 80], kind: 'gold' };
   if (r < 0.35) return { mat: '알 수 없음', c: [170, 140, 255], kind: 'unknown' };
   const [m, c] = rpick(JMATS);
@@ -37,7 +37,7 @@ function judge(): JudgeResult {
 
 /** 플레이어의 판정: 전쟁 10%, 금 8%, 알 수 없음 18%, 팔 수 있는 재질 14%, 토석 50% */
 function judgePlayer(): JudgeResult {
-  const r = Math.random();
+  const r = eventRandom();
   if (r < 0.1) {
     const [m, c] = rpick(WAR);
     return { mat: m, c, kind: 'war' };
@@ -241,4 +241,10 @@ export function twoYears(kind: 'elite' | 'paid' | 'contract') {
   }
   log(`2년이 흘렀다. 중앙주 연방 기관에서 2단계를 익혔다. 이제 1단계로 굳힌 부위를 살로 되돌릴 수 있다 (2단계 복구).${P.title === '기사 후보' ? ' 기사 후보 증표를 받았다.' : ''}`);
   log('돌아온 등잔주는 더 가난해졌다. 흙은 한 줌도 늘지 않았다. 사람들은 2년 전과 똑같은 얼굴로 똑같은 일을 한다. 아무도 늙지 않으니까.');
+}
+
+export function judgmentEvening(day: number, minute: number) {
+  if (day !== JDAY || minute !== 19 * 60 || !P.registered) return;
+  if (inPrologue()) goldNight();
+  else goldEvening();
 }

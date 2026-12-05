@@ -15,6 +15,7 @@ import { crop, decals, farmSoil, graves, type Decal } from './map/traces';
 import { startingInventory } from './player/inventory';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELIC_FIRST, ownedRelics } from './player/relics';
+import { restoreSchool, saveSchool } from './prologue/ch3';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
@@ -33,7 +34,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather','pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -76,8 +77,12 @@ export function saveGame() {
     for (const k of Object.keys(P) as (keyof typeof P)[]) if (k !== 'x' && k !== 'y' && k !== 'body') p[k] = P[k];
     p.home = hIdx(P.home);
     p.feeder = P.feeder ? P.feeder.id : null;
+    st.playerJudgedNow = G.glowKid === P;
+    st.school = saveSchool();
     st.P = p;
     st.pbody = P.body;
+    st.captain = G.captain && ser(G.captain);
+    st.students = G.students.map(ser);
     st.ids = G.students.map((k) => k.id);
     st.pillar = ser(G.pillar);
     st.heir = ser(G.heir);
@@ -166,6 +171,9 @@ export function loadGame() {
     log('저장된 기록이 없다.');
     return;
   }
+  G.cmDay = -1;
+  G.cmStage = 0;
+  G.lastTax = G.lastHunt = -99;
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
   P.x = st.px;
   P.y = st.py;
@@ -206,18 +214,20 @@ export function loadGame() {
 
   const de = (o: any): Npc => ({ ...o, home: hOf(o.home), path: [], plan: null, anchor: null, key: null });
   G.npcs = (st.npcs as any[]).map(de);
-  G.pillar = G.npcs.find((n) => n.id === st.pillar.id) || de(st.pillar);
-  // 기둥 손자와 범인: 이미 죽었거나 떠났으면 세계 밖의 껍데기로 둔다
-  G.heir = G.npcs.find((n) => n.id === st.heir.id) || de(st.heir);
-  G.culprit = G.npcs.find((n) => n.id === st.culprit.id) || de(st.culprit);
-  G.clues = [...(st.clues as string[])];
-  // 같은 반 아이: 이미 떠난 아이는 빈 껍데기로 채운다
-  const byId_ = (id: number) => G.npcs.find((n) => n.id === id) || ({ id, leaving: false, body: makeBody() } as unknown as Npc);
-  G.students = (st.ids as number[]).map(byId_);
+  const residents = new Map(G.npcs.map((n) => [n.id, n]));
+  const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
+  G.pillar = restoreRole(st.pillar);
+  G.heir = restoreRole(st.heir);
+  G.culprit = restoreRole(st.culprit);
+  // 옛 저장에서 마을을 떠난 대장은 마을 밖에 둔다.
+  G.captain = st.captain ? restoreRole(st.captain)
+    : G.npcs.find((n) => n.job === '경비대장') ?? null;
+  G.clues = [...st.clues];
+  G.students = st.students ? st.students.map(restoreRole)
+    : (st.ids as number[]).map((id) => residents.get(id) ?? de({ id, leaving: false, body: makeBody(), home: null }));
   for (const student of G.students) {
     if (student.job === '아이') student.job = '학생';
   }
-  // ※ 시제품 그대로 경비대장(G.captain)은 다시 연결하지 않는다. 불러온 뒤엔 체포가 일어나지 않는 버그가 있다
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
   G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
@@ -225,6 +235,9 @@ export function loadGame() {
   rumors.length = 0;
   rumors.push(...(st.rumors as Rumor[]));
   const pd = st.P;
+  for (const k of Object.keys(P)) {
+    if (!(k in pd) && !['x', 'y', 'body'].includes(k)) Reflect.deleteProperty(P, k);
+  }
   for (const k of Object.keys(pd)) if (k !== 'home' && k !== 'feeder') (P as any)[k] = pd[k];
   P.story = pd.story;
   if (P.story && P.story !== 'free' && P.story !== 'ch1') P.name = PROLOGUE_NAME;
@@ -243,14 +256,15 @@ export function loadGame() {
   P.hand = handOk ? pd.hand : 0;
   P.home = hOf(pd.home)!;
   P.feeder = pd.feeder != null ? G.npcs.find((n) => n.id === pd.feeder) : null;
-  Object.assign(P.body, st.pbody);
+  P.body = st.pbody;
   P.maxStamina ??= 100; // 기력이 생기기 전에 저장한 판
   P.stamina ??= P.maxStamina;
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
 
+  restoreSchool(st.school);
   clearPersonCache();
   glowers.length = 0;
-  G.glowKid = null;
+  G.glowKid = G.students.find((n) => n.glow && G.npcs.includes(n)) ?? (st.playerJudgedNow ? P : null);
   G.sel = null;
   G.inspected = null;
   G.dead = false;

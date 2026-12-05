@@ -1,6 +1,8 @@
 import type { Player } from '../core/types';
 import { CROP_IDS, CROPS } from '../map/crops';
 
+export const RELIC_FIRST = 4; // 도구 칸 다음은 유물 칸이다.
+
 export const ITEM_NAMES: Record<string, string> = {
   hoe: '괭이',
   wateringCan: '물뿌리개',

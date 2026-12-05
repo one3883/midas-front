@@ -17,8 +17,16 @@ const S2 = '랑결솔빈후담운별슬림겸늘들음아율람설혁돌'.split(
 export const usedNames = new Set<string>();
 export function newName(): string {
   let n: string;
+  // 방문객이 두 글자 이름을 모두 사용하면 다음 묶음으로 넘어간다.
+  let prefix = '';
+  let group = Math.floor(usedNames.size / (S1.length * S2.length));
+  while (group > 0) {
+    group--;
+    prefix = S1[group % S1.length] + prefix;
+    group = Math.floor(group / S1.length);
+  }
   do {
-    n = pick(S1) + pick(S2);
+    n = prefix + pick(S1) + pick(S2);
   } while (usedNames.has(n));
   usedNames.add(n);
   return n;

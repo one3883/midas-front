@@ -12,14 +12,19 @@ import { W as MAP_W, H as MAP_H } from '../map/town';
 export let BASE_W = 320;
 export let BASE_H = 180;
 /** 꽉 채우기: 손가락으로 누르는 기기(휴대폰·태블릿) */
-const FILL = matchMedia('(pointer: coarse)').matches;
+const FILL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 // 픽셀 글꼴과 HUD는 투명 텍스처로 합성한다. 화면 캔버스는 Phaser가 소유한다.
-export const uiCanvas = document.createElement('canvas');
-uiCanvas.width = BASE_W;
-uiCanvas.height = BASE_H;
-export const ctx = uiCanvas.getContext('2d')!;
-ctx.imageSmoothingEnabled = false;
+export let uiCanvas: HTMLCanvasElement;
+export let ctx: CanvasRenderingContext2D;
+
+export function initScreen() {
+  uiCanvas = document.createElement('canvas');
+  uiCanvas.width = BASE_W;
+  uiCanvas.height = BASE_H;
+  ctx = uiCanvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+}
 
 /** Minifantasy 그림의 한 칸 (8×8 픽셀) */
 export const TILE = 8;
@@ -51,7 +56,7 @@ const minZoom = () => (FILL ? Math.max(1, Math.ceil(Math.max(BASE_W / (MAP_W * T
 const ZOOM_KEY = 'midas-zoom';
 let enlarged = FILL;
 try {
-  const z = localStorage.getItem(ZOOM_KEY);
+  const z = typeof window !== 'undefined' && window.localStorage.getItem(ZOOM_KEY);
   if (z) enlarged = z === 'big';
 } catch {
   /* 저장 공간을 못 쓰면 기본값 */

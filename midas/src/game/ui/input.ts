@@ -16,6 +16,7 @@ import { H, I, W, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { act, attackCommand, move, talk, throwDew } from '../player/actions';
 import { workFarm } from '../player/farming';
+import { farmTarget } from '../rules/farming';
 import { corpseAt, corpseMenu } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
@@ -149,7 +150,7 @@ export function farmButton() {
   stopWalk();
   // 유물 칸을 들었으면 그 유물을 쓰고, 도구를 들었으면 밭일
   if (heldRelic()) fireHeldRelic();
-  else workFarm();
+  else workFarm(P, farmTarget(P));
 }
 
 /** 기다리기: 제자리 한 턴 (집·학교에선 수련) */
@@ -235,7 +236,6 @@ export function setupInput(scene: Phaser.Scene) {
   let downAt: { x: number; y: number; id: number } | null = null;
   const input = scene.input;
   input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-    enterFullscreen();
     if (!blocked() && !joyActive() && onJoystick(p.x, p.y)) {
       stopWalk();
       joyStart(p.id, p.x, p.y);
@@ -266,7 +266,11 @@ export function setupInput(scene: Phaser.Scene) {
     }
     render();
   }
-  input.on('pointerup', (p: Phaser.Input.Pointer) => release(p, false));
+  input.on('pointerup', (p: Phaser.Input.Pointer) => {
+    release(p, false);
+    // 전체화면이 버튼 위치를 바꾸기 전에 처음 누른 행동을 끝낸다.
+    enterFullscreen();
+  });
   input.on('pointerupoutside', (p: Phaser.Input.Pointer) => release(p, true));
   cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   const resetInput = () => {

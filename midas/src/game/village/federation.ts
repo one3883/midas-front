@@ -135,7 +135,7 @@ export function checkIntrusion() {
       P.offenses++;
       out();
       rumor(`${J(P.name, '이', '가')} 기둥의 집에 함부로 들어갔대.`);
-      if (P.offenses >= 2 && G.npcs.includes(G.captain)) G.captain.arrest = true;
+      if (P.offenses >= 2 && G.captain && G.npcs.includes(G.captain)) G.captain.arrest = true;
       return;
     }
     if (bl === guardH) {
@@ -157,6 +157,6 @@ export function checkIntrusion() {
     P.offenses++;
     out();
     rumor(`${J(P.name, '이', '가')} 밤에 남의 집에 숨어들었대.`);
-    if (P.offenses >= 2 && G.npcs.includes(G.captain)) G.captain.arrest = true;
+    if (P.offenses >= 2 && G.captain && G.npcs.includes(G.captain)) G.captain.arrest = true;
   }
 }

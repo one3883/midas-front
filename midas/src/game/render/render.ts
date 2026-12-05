@@ -12,7 +12,7 @@ import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { rotOf } from '../map/corpses';
-import { farmTarget } from '../player/farming';
+import { farmTarget } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
@@ -46,7 +46,7 @@ const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 �
 const hints = new WeakMap<object, { start: number; end: number }>();
 /**
  * 방금 한 걸음이 start에 출발해 end에 도착하도록 미끄러지게 한다 (performance.now 기준 ms).
- * 걸음 박자를 정하는 쪽이 알려 준다: 주인공 player/actions.ts move, NPC units/npcAI.ts stepTo.
+ * 걸음 박자를 정하는 쪽이 알려 준다: 주인공 player/actions.ts move, NPC main.ts movementView.step.
  * start가 지금보다 조금 앞이면(타이머가 늦게 깨었다) 그만큼 이미 간 것으로 그려서, 칸마다 멈칫하지 않는다.
  * 알려 주지 않은 이동(적 등)은 지난 걸음과의 간격으로 짐작한다
  */
@@ -259,7 +259,7 @@ export function render() {
   drawBursts(ctx, camX, camY, S, performance.now()); // 한순간 변환의 번쩍임 (전투 밖에서도)
 
   // ── 선택 테두리 ──
-  const target = farmTarget();
+  const target = farmTarget(P);
   const tool = P.hand < 4 ? P.inv[P.hand]?.id : undefined; // 4~7은 유물 칸
   const usable = fieldDebris[tile[target]] || tile[target] === HOME_FIELD || (tool === 'wateringCan' && tile[target] === WELL);
   const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';

@@ -7,15 +7,12 @@
 //   4) 겉모습, 처음 할 일, 입력 연결, 첫 기록
 //   5) 글꼴과 UI 그림을 다 불러온 뒤 화면을 그리기 시작한다 (매 프레임 render)
 
+import { initVillage } from './initVillage';
+import { P } from './player/player';
 import Phaser from 'phaser';
 import './style.css';
-import './map/map';
-import './map/traces';
-import './map/furniture';
-import { hourOf } from './core/time';
 import { G } from './core/state';
-import { initPlayer, P } from './player/player';
-import { BASE_W, BASE_H, resize } from './render/screen';
+import { BASE_W, BASE_H, initScreen, resize } from './render/screen';
 import { createStage, preloadTown } from './render/stage';
 import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
@@ -24,12 +21,11 @@ import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
 import { keyWalk, setupInput } from './ui/input';
 import { joyWalk } from './ui/joystick';
-import { deathHook, dress, initPeople } from './units/people';
-import { dropCorpse } from './map/corpses';
-import { plan } from './units/schedule';
+import { initIcons } from './render/sprites';
 import { CB, startCombat } from './combat/combat';
 import { attackCommand, move } from './player/actions';
-import { render } from './render/render';
+import { moveHint, render } from './render/render';
+import { movementView } from './units/npcAI';
 import { loadWorldAssets } from './render/world';
 import { sixleg, wandBandit } from './units/foes';
 import { testScript } from './combat/scriptTest';
@@ -39,17 +35,13 @@ import { setupPrologue } from './prologue/ch4';
 import { chapter5 } from './prologue/ch5';
 import { stepWorld } from './world';
 
-initPeople();
-initPlayer();
-for (const n of G.npcs) dress(n);
-
-
-// 모두 지금 시각의 일과로 시작
-for (const n of G.npcs) {
-  n.plan = plan(n, hourOf());
-  n.key = n.plan.key ?? null;
-  n.label = n.plan.label;
-}
+initScreen();
+initIcons();
+movementView.step = (n, duration) => {
+  const now = performance.now();
+  moveHint(n, now, now + duration);
+};
+initVillage();
 
 // 시작 방식: 프롤로그(1장부터) / 자유 시작(무작위 심판)
 // 1·2장 회상을 한 번 본 뒤(개발 서버에선 늘)에는 3장부터, 심판 날부터 시작할 수도 있다
@@ -60,7 +52,7 @@ choose('어떻게 시작할까?', [
     label: '프롤로그: 금빛 팔',
     fn: () => {
       setupPrologue();
-      chapter1(() => chapter3(judgmentMorning));
+      chapter1(chapter3);
     },
   },
   ...(canSkip
@@ -69,7 +61,7 @@ choose('어떻게 시작할까?', [
           label: '프롤로그 (1·2장 회상 건너뛰고 3장 학교부터)',
           fn: () => {
             setupPrologue();
-            chapter3(judgmentMorning);
+            chapter3();
           },
         },
         {
@@ -91,8 +83,6 @@ choose('어떻게 시작할까?', [
   },
 ], '나레이션');
 
-// 사람이 죽으면 그 자리에 시체가 남는다 (units/people.ts npcDie → map/corpses.ts)
-deathHook.drop = dropCorpse;
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);

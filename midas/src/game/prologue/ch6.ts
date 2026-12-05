@@ -30,7 +30,7 @@ import { canSee } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { dress, family, mk, removeNpc, who } from '../units/people';
 import { rumor } from '../village/rumor';
-import { planClassmate } from './classmate';
+import { classmateTurn, planClassmate } from './classmate';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
 export const hiding = () => P.story === 'ch6' || P.story === 'main';
@@ -270,4 +270,10 @@ export function endPrologue() {
   say('나레이션', `해가 바뀌었다. 스무 살이다. 이제 주 경계를 넘을 수 있다. 오른팔의 ${J(name, '은', '는')} 오늘도 배가 고프다.`);
   say('나레이션', '프롤로그가 끝났다. 여기서부터는 네 인생이다.');
   log(`(지금 시각 ${Math.floor(hourOf())}시. 등잔주를 떠날지, 남을지는 네가 정한다.)`);
+}
+
+export function hiddenLifeTurn(day: number, minute: number) {
+  armDay(minute);
+  hidingTurn(minute);
+  classmateTurn(day, minute);
 }

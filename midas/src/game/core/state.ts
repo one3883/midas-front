@@ -35,7 +35,7 @@ export const G = {
 
   // ── 자주 찾는 인물 (initPeople에서 채운다) ──
   pillar: null as unknown as Npc, // 등잔주의 기둥
-  captain: null as unknown as Npc, // 경비대장
+  captain: null as Npc | null, // 경비대장
   students: [] as Npc[], // 플레이어와 함께 심판받는 아이 넷
 
   // ── 마을 형편 ──

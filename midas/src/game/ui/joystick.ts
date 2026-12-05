@@ -29,7 +29,7 @@ export const JOY_W = JOY.cx + JOY.r + 6;
 const KEY = 'midas-joystick';
 let on = true;
 try {
-  on = localStorage.getItem(KEY) !== 'off';
+  if (typeof window !== 'undefined') on = window.localStorage.getItem(KEY) !== 'off';
 } catch {
   /* 저장 공간을 못 쓰면 켠 채로 */
 }

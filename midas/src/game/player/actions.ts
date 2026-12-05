@@ -1,5 +1,6 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
+import { PLAYER_STEP_MS } from '../rules/movement';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
@@ -122,9 +123,6 @@ export function move(dx: number, dy: number) {
 /** 다음 걸음을 뗄 수 있는 때 (performance.now 기준) */
 let nextStepAt = 0;
 
-/** 곧은 방향 한 칸에 드는 시간 (밀리초) */
-export const STEP_MS = 200; // 140은 조이스틱으로 한 칸씩 맞추기 힘들었다
-
 /**
  * 한 걸음에 드는 시간.
  *   대각선 한 칸은 실제 거리가 √2배라 시간도 √2배 (안 그러면 대각선으로 걸을 때 빨라진다)
@@ -133,7 +131,7 @@ export const STEP_MS = 200; // 140은 조이스틱으로 한 칸씩 맞추기 �
 function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
-  return STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
+  return PLAYER_STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */

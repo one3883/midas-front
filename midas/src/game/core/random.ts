@@ -26,11 +26,16 @@ export const R = (n: number) => Math.floor(rnd() * n);
 /** 배열에서 하나 고르기 (씨앗 난수) */
 export const pick = <T>(a: readonly T[]): T => a[R(a.length)];
 
+export let eventRandom: () => number = Math.random;
+export function seedEvents(seed: number) {
+  eventRandom = mulberry32(seed);
+}
+
 /** 확률 p로 true (매번 다른 난수) */
-export const chance = (p: number) => Math.random() < p;
+export const chance = (p: number) => eventRandom() < p;
 
 /** 배열에서 하나 고르기 (매번 다른 난수) */
-export const rpick = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+export const rpick = <T>(a: readonly T[]): T => a[Math.floor(eventRandom() * a.length)];
 
 /** a 이상 b 이하 정수 (매번 다른 난수) */
-export const rint = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+export const rint = (a: number, b: number) => a + Math.floor(eventRandom() * (b - a + 1));

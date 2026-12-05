@@ -13,7 +13,7 @@ import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
 import { tile } from '../map/map';
 import { WELL, fieldDebris } from '../map/tiles';
-import { CAN_CAPACITY, farmTarget } from '../player/farming';
+import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
 import { CROPS, isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
@@ -253,9 +253,9 @@ function drawExploreBar() {
   slotX = drawHotbar(slotX, y - BTN_H - 2) + 3;
   const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
   const labels: Record<string, string> = {
-    hoe: '땅 갈기', wateringCan: tile[farmTarget()] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget()) ? '걷어내기' : '수확',
+    hoe: '땅 갈기', wateringCan: tile[farmTarget(P)] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget(P)) ? '걷어내기' : '수확',
   };
-  const debris = fieldDebris[tile[farmTarget()]];
+  const debris = fieldDebris[tile[farmTarget(P)]];
   const relic = heldRelic();
   // 유물을 들었으면 그 유물의 쓰기 버튼 (지니기만 하는 대역 인형은 없음)
   const label = relic ? RELICS[relic].useLabel : debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '';

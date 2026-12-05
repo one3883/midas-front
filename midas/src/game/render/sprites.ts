@@ -90,7 +90,9 @@ function fromRows(rows: string[], pal: Record<string, string>): HTMLCanvasElemen
 
 /** 6×6 아이콘 그림들 */
 export const ICONS: Record<string, HTMLCanvasElement> = {};
-for (const k in ICON_ROWS) ICONS[k] = fromRows(ICON_ROWS[k], ICON_PAL);
+export function initIcons() {
+  for (const k in ICON_ROWS) ICONS[k] = fromRows(ICON_ROWS[k], ICON_PAL);
+}
 
 /** 일과 key → 아이콘 */
 const KEY_ICON: Record<string, string> = {

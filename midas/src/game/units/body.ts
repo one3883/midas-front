@@ -1,3 +1,4 @@
+import { eventRandom } from '../core/random';
 // 부위별 체력이 있는 몸.
 // 잃은 부위는 인생에 그대로 남는다 (팔을 잃으면 공격이 약해지고, 다리를 잃으면 느려진다).
 
@@ -33,7 +34,7 @@ export interface HurtResult {
 export function hurt(body: Body, dmg: number): HurtResult {
   const alive = PARTS.filter((p) => body[p[0]].hp > 0);
   const tot = alive.reduce((s, p) => s + p[2], 0);
-  let r = Math.random() * tot;
+  let r = eventRandom() * tot;
   let part = alive[0][0];
   for (const p of alive) {
     if ((r -= p[2]) < 0) {

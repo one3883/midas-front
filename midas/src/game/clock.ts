@@ -15,11 +15,11 @@ import { maybeEncounter } from './combat/encounters';
 import { G } from './core/state';
 import { flashback } from './prologue/ch1';
 import { observing } from './ui/observe';
-import { walkTick } from './units/npcAI';
+import { TURN_MS } from './rules/movement';
+import { walkUntil } from './units/npcAI';
 import { stepWorld } from './world';
 
-const TURN_MS = 1000; // 세계 한 턴 = 실제 1초
-
+let lastWorldTick = -1;
 let started = false;
 let last = 0;
 let acc = 0; // 멈추지 않고 흐른 시간을 모은다. TURN_MS가 차면 한 턴
@@ -36,13 +36,20 @@ export function clockFrame() {
   last = now;
   if (!started || G.dead || G.paused || G.monthRun || CB || observing() || document.hidden) return;
   if (flashback()) return; // 1~3장 회상: 시간이 멈춘 장면 (prologue/ch1.ts)
-  walkTick(now); // NPC마다 제 걸음 박자가 되면 한 칸 (units/npcAI.ts)
+  advanceClock(dt);
+}
+
+/** 진행 가능한 시간만 받는다. 프레임 속도와 관계없이 같은 순서로 걸음과 턴을 처리한다. */
+export function advanceClock(dt: number) {
+  if (lastWorldTick !== G.tick) acc = 0;
   acc += dt;
+  walkUntil(Math.min(acc, TURN_MS));
   if (acc >= TURN_MS) {
     acc -= TURN_MS;
     stepWorld();
     maybeEncounter(false); // 황무지에 있으면 가끔 무언가 튀어나온다 (밤에 더 잦다)
   }
+  lastWorldTick = G.tick;
 }
 
 /** 시계를 켠다 (게임 시작 때 한 번). 이때부터 가만히 있어도 시간이 흐른다 */
