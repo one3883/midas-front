@@ -128,7 +128,7 @@ function put(x: number, y: number, o: Partial<Foe> & { name: string; hp: number 
 // ───────── 1장: 전쟁터의 노란 섬광 ─────────
 
 /** 1장의 들판: 서쪽 아래 황무지 (분지 밖이라 넓게 비어 있다) */
-const FIELD: Pos = [8, 47];
+const FIELD: Pos = [14, 126];
 /** 2장 여행자(순례자)의 빛: 심판관도 모를 낯선 빛깔 */
 const PILGRIM_C = [190, 120, 255];
 let onDone1: () => void = () => {};
@@ -180,7 +180,7 @@ function after1(res: CombatResult) {
 // ───────── 2장: 뒷골목과 순례자 ─────────
 
 /** 2장의 골목: 셋째 집과 넷째 집 사이 두 칸짜리 틈 (x 14~15, y 17~20) */
-const ALLEY: Pos = [14, 20];
+const ALLEY: Pos = [217, 173];
 let onDone2: () => void = () => {};
 let thugs: Foe[] = [];
 
@@ -194,8 +194,8 @@ export function chapter2(done: () => void) {
   const f = friendOf();
   const fname = f?.name ?? '친구';
   if (f) {
-    f.x = 15;
-    f.y = 17;
+    f.x = ALLEY[0] + 1;
+    f.y = ALLEY[1] - 3;
     f.path = [];
   }
   say('나레이션', '열여섯 살. 작년에 미다스를 맞았다. 학교에 다니고, 남는 시간엔 흙을 날라 품삯을 받는다.');
@@ -216,7 +216,7 @@ function fight2() {
         { n: '몽둥이', range: 1, dmg: [2, 3], acc: 55, stun: 0.15 },
       ],
     });
-  thugs = [thug(14, 18), thug(15, 18)].filter((t): t is Foe => !!t);
+  thugs = [thug(ALLEY[0], ALLEY[1] - 2), thug(ALLEY[0] + 1, ALLEY[1] - 2)].filter((t): t is Foe => !!t);
   startCombat([...thugs], '대본', { goal: { kind: 'survive', rounds: 5 }, noDeath: true, noTwist: true, onEnd: after2 });
 }
 

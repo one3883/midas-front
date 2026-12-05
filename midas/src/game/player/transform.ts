@@ -9,7 +9,7 @@ import { R, chance } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { LimbName, Npc } from '../core/types';
-import { indoor } from '../map/map';
+import { EXIT_W, indoor } from '../map/map';
 import { choose } from '../ui/choice';
 import { die } from '../ui/endings';
 import { log } from '../ui/log';
@@ -171,7 +171,7 @@ function lettingGo() {
   P.nameless = true;
   P.pilgrim = false;
   P.x = 3;
-  P.y = 30;
+  P.y = EXIT_W[1];
   for (const n of G.npcs) {
     n.key = null;
     n.path = [];

@@ -1,20 +1,17 @@
-import Phaser from 'phaser';
-import { G } from '../core/state';
-import { W, H, tile } from '../map/map';
-import { RIVER } from '../map/tiles';
-import { groundImg } from './ground';
-import { hsl, rgb } from './pixels';
-import { BASE_W, BASE_H, TILE, cam, uiCanvas } from './screen';
+import type Phaser from 'phaser';
+import { W, H, tileSize, layers, tilesets } from '../map/town';
+import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
+
+export function preloadTown(scene: Phaser.Scene) {
+  for (const set of tilesets) scene.load.image(set.name, import.meta.env.BASE_URL + 'assets/minifantasy/plaza/' + set.image.replace('../Minifantasy-as/', ''));
+}
 
 type Source = HTMLCanvasElement | HTMLImageElement;
 type CachedTexture = { texture: Phaser.Textures.Texture; used: number };
 
 /** 등잔주 한 장면의 타일맵, 움직이는 그림, 화면에 고정된 픽셀 UI. */
 class VillageStage {
-  private readonly terrain: Phaser.Textures.CanvasTexture;
-  private readonly tiles: Phaser.Tilemaps.TilemapLayer;
-  private readonly previous: (Source | number | undefined)[] = [];
-  private terrainChanged = false;
+  private readonly tiles: Phaser.Tilemaps.TilemapLayer[];
   private readonly pictures: Phaser.GameObjects.Image[] = [];
   private readonly textures = new Map<Source, CachedTexture>();
   private textureId = 0;
@@ -25,13 +22,17 @@ class VillageStage {
   private readonly hudImage: Phaser.GameObjects.Image;
   private readonly scene: Phaser.Scene;
 
-  constructor(scene: Phaser.Scene) {
+  private readonly blends: typeof Phaser.BlendModes;
+
+  constructor(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
+    this.blends = blends;
     this.scene = scene;
-    this.terrain = scene.textures.createCanvas('village-ground', W * TILE, H * TILE)!;
-    const data = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => y * W + x));
-    const map = scene.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
-    const tileset = map.addTilesetImage('ground', this.terrain.key, TILE, TILE, 0, 0, 0)!;
-    this.tiles = map.createLayer(0, tileset)!.setDepth(-1);
+    const data = { width: W, height: H, tilewidth: tileSize, tileheight: tileSize, orientation: 'orthogonal',
+      version: 1.1, renderorder: 'right-down', layers: layers.filter(l => l.visible), tilesets };
+    scene.cache.tilemap.add('town', { format: 1, data });
+    const map = scene.make.tilemap({ key: 'town', insertNull: true });
+    const sheets = tilesets.map(s => map.addTilesetImage(s.name, s.name)!);
+    this.tiles = data.layers.map((l, index) => map.createLayer(l.name, sheets)!.setDepth(index - data.layers.length));
     this.hud = scene.textures.addCanvas('village-ui', uiCanvas)!;
     this.hudImage = scene.add.image(0, 0, this.hud).setOrigin(0).setScrollFactor(0).setDepth(1);
   }
@@ -41,29 +42,8 @@ class VillageStage {
     this.frame++;
     this.hud.setSize(BASE_W, BASE_H);
     this.hudImage.setSizeToFrame();
-    this.tiles.setScale(cam.zoom);
+    this.tiles.forEach(layer => layer.setScale(cam.zoom));
     this.scene.cameras.main.setScroll(cam.camX * cam.cell + cam.ox, cam.camY * cam.cell + cam.oy);
-  }
-
-  ground(x: number, y: number, i: number) {
-    const surface = tile[i] === RIVER ? G.tick : groundImg(i);
-    if (surface === this.previous[i]) return;
-    this.previous[i] = surface;
-    this.terrainChanged = true;
-    const g = this.terrain.context;
-    const px = x * TILE, py = y * TILE;
-    if (typeof surface !== 'number') {
-      g.clearRect(px, py, TILE, TILE);
-      g.drawImage(surface, px, py, TILE, TILE);
-      return;
-    }
-    g.fillStyle = rgb(hsl((x * 23 + y * 17 + G.tick * 9) % 360, 72, 52));
-    g.fillRect(px, py, TILE, TILE);
-    const o = (G.tick + x * 5 + y * 3) % 10;
-    g.fillStyle = 'rgba(255,255,255,.28)';
-    g.fillRect(px + o % 6, py + (y * 5 + x * 3) % 6 + 1, 2, 1);
-    g.fillStyle = 'rgba(0,0,0,.18)';
-    g.fillRect(px + (o + 4) % 7, py + (y * 7 + x) % 6 + 1, 2, 1);
   }
 
   image(source: Source, x: number, y: number, w: number, h: number, sx = 0, sy = 0, sw = source.width, sh = source.height) {
@@ -86,7 +66,7 @@ class VillageStage {
     if (!image) this.pictures.push(image = this.scene.add.image(0, 0, texture, frame));
     image.setTexture(texture.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
       .setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w, h)
-      .setBlendMode(Phaser.BlendModes.NORMAL).setAlpha(1);
+      .setBlendMode('NORMAL').setAlpha(1);
     return image;
   }
 
@@ -100,7 +80,7 @@ class VillageStage {
       g.fillRect(0, 0, 1, 1);
       this.colors.set(color, pixel);
     }
-    const blend = add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL;
+    const blend = add ? this.blends.ADD : this.blends.NORMAL;
     const previous = this.pictures[this.used - 1];
     // 가로로 붙은 같은 농도의 밤 그림자는 한 장으로 늘린다.
     if (previous && previous.texture.getSourceImage() === pixel && previous.alpha === alpha && previous.blendMode === blend
@@ -113,8 +93,6 @@ class VillageStage {
 
   finish() {
     for (let i = this.used; i < this.pictures.length && this.pictures[i].visible; i++) this.pictures[i].setVisible(false);
-    if (this.terrainChanged) this.terrain.refresh();
-    this.terrainChanged = false;
     this.hud.refresh();
     // 옛 저장을 불러오거나 주민이 떠난 뒤에도 시트가 GPU에 계속 쌓이지 않게 한다.
     if (this.frame % 900 === 0) {
@@ -128,6 +106,6 @@ class VillageStage {
 }
 
 export let stage: VillageStage;
-export function createStage(scene: Phaser.Scene) {
-  stage = new VillageStage(scene);
+export function createStage(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
+  stage = new VillageStage(scene, blends);
 }

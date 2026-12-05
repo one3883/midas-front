@@ -3,12 +3,13 @@
 //       → 선택 테두리 → 지도 위 정보(HUD) → 창(메뉴 등) → 대화창 → 엔딩
 // 그림은 Minifantasy 에셋 (render/ground.ts, render/sprites.ts). 한 칸 = 8픽셀 × cam.zoom
 
+import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { Npc } from '../core/types';
-import { H, I, W, tile } from '../map/map';
+import { H, I, W, tile, bidA, abandonedWell } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
-import { DOOR, FIELD, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
+import { DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { rotOf } from '../map/corpses';
 import { farmTarget } from '../player/farming';
@@ -23,7 +24,7 @@ import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
 import { drawPanels } from '../ui/panels';
 import { corners } from '../ui/assets';
-import { decalImg, propImg } from './ground';
+import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
@@ -150,9 +151,13 @@ export function render() {
     }
   };
 
+  const inside = bidA[I(P.x, P.y)];
   // ── 1) 땅과 바닥에 붙은 흔적 ──
-  each((x, y, i, X, Y) => {
-    stage.ground(x, y, i);
+  each((_x, _y, i, X, Y) => {
+    const t = tile[i];
+    if ((inside >= 0 && bidA[i] === inside) || i === I(...abandonedWell) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
+      stage.image(groundImg(i), X, Y, S, S);
+    }
     const dc = decals.get(i);
     if (dc) {
       const d = decalImg(dc.k, i);
@@ -171,10 +176,11 @@ export function render() {
   }
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
   each((x, _y, i, X, Y) => {
-    const p = propImg(i);
+    const t = tile[i];
+    const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || fieldDebris[t] ? propImg(i) : null;
     if (p) standProp(p, X, Y, S, z);
     const fu = furn[i];
-    if (!fu) return;
+    if (!fu || inside < 0 || bidA[i] !== inside) return;
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다
     const isBed = fu === F_BED || fu === F_BIGBED;
     if (isBed && x > 0 && furn[i - 1] === fu) return;
@@ -197,6 +203,9 @@ export function render() {
   }
   type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null }; a: Anim | null; still?: boolean };
   const units: Drawn[] = [];
+  if (inFamilyHouse(P.x, P.y)) {
+    for (const member of familyAtHome()) units.push({ u: member, a: personSprite({ ...member, job: '가족' }) });
+  }
   for (const n of G.npcs) units.push({ u: n, a: personSprite(n) });
   for (const f of G.foes) units.push({ u: f, a: foeSprite(f), still: !!f.sleep });
   if (!G.dead && !P.gone) units.push({ u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true) });
@@ -205,6 +214,8 @@ export function render() {
   const work = !CB ? farmPose(P, now) : undefined;
   for (const { u, a, still } of units) {
     if (!vis(u.x, u.y)) continue;
+    const room = bidA[I(u.x,u.y)];
+    if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
     const pose = poseOf(u as never);
     if (!a) continue;
     // 칸 사이를 미끄러지는 중이면 그 사이 자리에 그린다
@@ -225,6 +236,8 @@ export function render() {
   const icon = (n: Npc) => {
     const k = iconFor(n);
     if (!k || !vis(n.x, n.y)) return;
+      const room = bidA[I(n.x,n.y)];
+      if (room >= 0 && room !== inside && tile[I(n.x,n.y)] !== DOOR) return;
     const d = drawnPos(n);
     const X = Math.round((d.x - camX) * S);
     const Y = Math.round((d.y - camY) * S);

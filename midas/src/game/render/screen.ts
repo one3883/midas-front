@@ -6,6 +6,8 @@
 //   그래서 BASE_W·BASE_H는 320×180보다 커질 수 있다 (작아지지는 않는다). 화면 배치는 늘 이 값을 기준으로 한다. 배율은 실제 화면 픽셀(devicePixelRatio 포함) 기준이라 휴대폰에서도 픽셀이 고르다.
 // 픽셀이 뭉개지지 않게: 캔버스 imageSmoothingEnabled = false, CSS image-rendering: pixelated (style.css)
 
+import { W as MAP_W, H as MAP_H } from '../map/town';
+
 /** 지금 캔버스 크기 (320×180 이상). 휴대폰에서는 화면 비율에 맞춰 바뀐다 */
 export let BASE_W = 320;
 export let BASE_H = 180;
@@ -35,9 +37,6 @@ export const cam = {
   scale: 1, // 지금 확대 배율 (실제 화면 픽셀 기준)
 };
 
-/** 지도 크기 (칸). map.ts의 W·H와 같다. map.ts를 여기서 import하면 지도가 만들어지는 순서가 바뀌므로 숫자로 적어 둔다 */
-const MAP_W = 64;
-const MAP_H = 60;
 
 /**
  * 가장 작은 확대. 휴대폰(꽉 채우기)은 지도가 화면보다 작아 검은 여백이 생기지 않게 한다

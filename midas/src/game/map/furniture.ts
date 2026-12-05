@@ -1,7 +1,7 @@
 // 가구 배치. 이 파일도 import되는 순간 한 번 실행된다.
 // 침대 위치(beds)는 사람들이 잠자러 가는 자리이자 플레이어 시작 위치라서, 사람보다 먼저 놓아야 한다.
 
-import { I, W, H, guardH, hideout, houses, pillarH, school } from './map';
+import { I, W, H, familyHouse, offset, guardH, hideout, houses, pillarH, school } from './map';
 
 /** 칸마다 가구 종류 (0 = 없음) */
 export const furn = new Uint8Array(W * H);
@@ -30,38 +30,47 @@ houses.forEach((h, k) => {
   h.blanket = BLANKETS[k];
 });
 
+// 광장 서쪽 집의 작업대, 책상, 식탁과 잠자리. 가운데 한 줄은 출입 통로다.
+for (const dy of [-7,-4,-1]) {
+  for (const dx of [-4,1]) furn[I(...offset(familyHouse.door, dx, dy))] = F_COT;
+}
+for (const [x,y,item] of [[-2,-8,F_TABLE],[3,-8,F_STOVE],[-2,-5,F_TABLE],[3,-5,F_SHELF],[-2,-2,F_DESK],[3,-2,F_DESK]]) {
+  furn[I(...offset(familyHouse.door,x,y))] = item;
+}
+
 // 버려진 움막 (프롤로그 6장 숨을 곳): 거적 하나
-hideout.beds = [[20, 45]];
-furn[I(20, 45)] = F_COT;
+hideout.beds = [offset(hideout.door, 0, -2)];
+furn[I(...offset(hideout.door, 0, -2))] = F_COT;
 hideout.blanket = [90, 80, 60];
 
 // 기둥의 집
-pillarH.beds = [[28, 17], [29, 17]];
+pillarH.beds = [offset(pillarH.door, -3, -4), offset(pillarH.door, -2, -4)];
 for (const [x, y] of pillarH.beds) furn[I(x, y)] = F_BIGBED;
-furn[I(28, 20)] = F_STOVE;
-furn[I(31, 18)] = F_TABLE;
-furn[I(32, 18)] = F_TABLE;
-furn[I(30, 18)] = F_CHAIR;
-furn[I(33, 18)] = F_CHAIR;
-furn[I(34, 17)] = F_SHELF;
-furn[I(34, 18)] = F_SHELF;
+furn[I(...offset(pillarH.door, -3, -1))] = F_STOVE;
+furn[I(...offset(pillarH.door, 0, -3))] = F_TABLE;
+furn[I(...offset(pillarH.door, 1, -3))] = F_TABLE;
+furn[I(...offset(pillarH.door, -1, -3))] = F_CHAIR;
+furn[I(...offset(pillarH.door, 2, -3))] = F_CHAIR;
+furn[I(...offset(pillarH.door, 3, -4))] = F_SHELF;
+furn[I(...offset(pillarH.door, 3, -3))] = F_SHELF;
 pillarH.blanket = [70, 140, 80];
 
 // 학교: 책상 여섯
 school.desks = [];
-for (const y of [12, 13]) {
-  for (const x of [15, 17, 19]) {
-    furn[I(x, y)] = F_DESK;
-    school.desks.push([x, y]);
+for (const dy of [-2, -1]) {
+  for (const dx of [-2, 0, 2]) {
+    const pos = offset(school.door, dx, dy);
+    furn[I(...pos)] = F_DESK;
+    school.desks.push(pos);
   }
 }
-furn[I(17, 11)] = F_TABLE;
-furn[I(20, 11)] = F_SHELF;
+furn[I(...offset(school.door, 0, -3))] = F_TABLE;
+furn[I(...offset(school.door, 3, -3))] = F_SHELF;
 
 // 경비 초소
-furn[I(45, 29)] = F_RACK;
-furn[I(47, 30)] = F_COT;
-guardH.beds = [[47, 30]];
+furn[I(...offset(guardH.door, -1, -3))] = F_RACK;
+furn[I(...offset(guardH.door, 1, -2))] = F_COT;
+guardH.beds = [offset(guardH.door, 1, -2)];
 
 /** 가구를 눌렀을 때 설명 */
 export const FURN_D: Record<number, string> = {

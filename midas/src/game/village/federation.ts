@@ -5,7 +5,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { B, I, VISIT, bidA, depot, guardH, houses, indoor, outsideOf, pillarH, school } from '../map/map';
+import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, outsideOf, pillarH, school } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
 import { log } from '../ui/log';
@@ -30,7 +30,7 @@ export function spawnKnight(mode: 'tax' | 'hunt') {
   const [m] = rpick(WAR);
   const k = mk('기사', VISIT, 30 + R(20), { mat: m, mode, departAt: G.mins + (mode === 'hunt' ? 1440 * 2 : 1440 + 8 * 60), outsider: true });
   k.x = 0;
-  k.y = 24;
+  k.y = EXIT_W[1];
   dress(k);
   for (const [pn] of PARTS) {
     k.body[pn].hp *= 2;
@@ -39,7 +39,7 @@ export function spawnKnight(mode: 'tax' | 'hunt') {
   if (mode === 'tax') {
     const c = mk('징세관', VISIT, 50, { departAt: k.departAt, outsider: true, mat: '잿가루' });
     c.x = 1;
-    c.y = 24;
+    c.y = EXIT_W[1];
     dress(c);
     G.lastTax = dayOf();
     log(`말발굽 소리. 연방 기사 하나가 징세관을 데리고 서쪽 길로 들어온다. ${m} 재질 기사라고 한다.`);
@@ -109,7 +109,7 @@ export function checkIntrusion() {
   const b = bidA[i];
   if (b < 0 || !indoor(P.x, P.y)) return;
   const bl = B[b];
-  if (bl === P.home || bl === school || bl === depot) return;
+  if (bl === familyHouse || bl === P.home || bl === school || bl === depot) return;
   // 그 건물 안에 있는 주인들
   const res =
     bl === guardH

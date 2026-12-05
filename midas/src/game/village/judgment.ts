@@ -3,6 +3,7 @@
 // 심판 날(JDAY) 오전에 아이 넷이 차례로 머리카락을 변환하고, 플레이어가 맨 마지막이다.
 // 심판관은 정확하지 않다: 처음 보는 재질은 "쓸모없음"으로 찍힌다.
 
+import { judgmentSpot } from '../map/map';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
@@ -99,12 +100,11 @@ export function runJudgment(d: number, t: number) {
   if (P.gone || P.mat) return;
 
   // ── 플레이어 차례 ──
-  if (t === PTIME - 2 && cheb(P, { x: 17, y: 16 }) > 2) {
+  if (t === PTIME - 2 && cheb(P, { x: judgmentSpot[0], y: judgmentSpot[1] }) > 2) {
     // 학교 앞에 없으면 교사가 데려온다
     const jailed = P.jailedUntil > G.mins;
     P.jailedUntil = 0;
-    P.x = 17;
-    P.y = 16;
+    [P.x, P.y] = judgmentSpot;
     log(jailed ? '교사가 경비대장에게 사정해 너를 초소에서 꺼내 학교 앞으로 데려왔다.' : '교사가 너를 찾아 학교 앞으로 데려왔다.');
   }
   if (t === PTIME) {

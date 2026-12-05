@@ -13,7 +13,7 @@ import { nine, sprite } from './assets';
 import { endingOpen } from './endings';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
-import { portraitOf } from './portrait';
+import { familyPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, lineH, text, wrap } from './text';
 import { BTN_H, button } from './widgets';
 
@@ -131,10 +131,11 @@ function placePortraitOverlay(image?: HTMLImageElement) {
   const bounds = screen.getBoundingClientRect();
   const scaleX = bounds.width / BASE_W;
   const scaleY = bounds.height / BASE_H;
-  if (!portraitOverlay) {
+  if (portraitOverlay !== image) {
+    portraitOverlay?.remove();
     portraitOverlay = image;
     image.alt = '';
-    Object.assign(image.style, { position: 'fixed', pointerEvents: 'none', imageRendering: 'auto' });
+    Object.assign(image.style, { position: 'fixed', pointerEvents: 'none', imageRendering: 'auto', objectFit: 'contain' });
     document.body.append(image);
   }
   // 브라우저가 원본을 화면 픽셀에 맞춰 줄인다. 대화창에서 누르는 동작은 캔버스가 받는다.
@@ -161,7 +162,7 @@ export function drawDialog() {
 
   nine('panel', PX, D.PY, D.PW, D.PH);
   // 초상화
-  const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : null;
+  const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : typeof e.speaker === 'string' ? familyPortrait(e.speaker) : null;
   const illustration = sp instanceof HTMLImageElement ? sp : undefined;
   const overlaid = placePortraitOverlay(endingOpen() ? undefined : illustration);
   nine('panel', PX + 4, D.PY + 6, 40, 40);

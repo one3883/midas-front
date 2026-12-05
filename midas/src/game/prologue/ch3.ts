@@ -13,7 +13,7 @@
 import { J } from '../core/korean';
 import { G, glowers } from '../core/state';
 import type { Npc, Pos } from '../core/types';
-import { I, bidA, school } from '../map/map';
+import { I, bidA, school, offset } from '../map/map';
 import { P } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
@@ -24,7 +24,7 @@ import { friendOf, knightOf } from './ch4';
 // ───────── 심판 날 아침 (모든 시작이 여기로 모인다) ─────────
 
 export function judgmentMorning() {
-  log(`너는 ${P.name}, 열아홉 살. 등잔주 흙벽돌 집에서 눈을 뜬다. 오늘은 심판 날이다.`);
+  log(`너는 ${P.name}, 열아홉 살. 풍차 농장의 집에서 눈을 뜬다. 오늘은 심판 날이다.`);
   log('열다섯 살에 미다스를 맞고 4년 동안 손끝 감각만 익혔다. 오늘 처음으로 머리카락 한 올을 바꾼다. 8시까지 학교 앞으로 가자. 너는 맨 마지막 차례다.');
   log('지난겨울, 등잔주의 하나뿐인 기둥이 자기 집에서 칼에 찔려 죽었다. 깔아둔 흙은 남았지만 더는 늘지 않는다. 범인은 아직 잡히지 않았다.');
   log('사람을 누르면 지금 하는 일이, 머리 위 그림으로도 보인다. 밤의 황무지엔 들개가 내려온다.');
@@ -71,7 +71,7 @@ let savedP: Pos = [0, 0];
 let period = 0;
 let onDone: () => void = () => {};
 
-const KNIGHT_SPOT: Pos = [18, 11];
+const KNIGHT_SPOT: Pos = offset(school.door, 1, -3);
 const IRON = MAT_COLOR['쇠'] ?? [170, 90, 60];
 
 /** 3장을 연다. done = 끝난 뒤 (4장: 심판 날 아침) */
@@ -96,10 +96,10 @@ export function chapter3(done: () => void) {
     k.facing = [0, 1];
   }
   // 주인공은 뒷줄 왼쪽, {친구}는 그 옆 책상, 나머지 아이들은 앞줄
-  [P.x, P.y] = desks[3] ?? [15, 13];
+  [P.x, P.y] = desks[3] ?? school.door;
   P.facing = [0, -1];
-  if (f) seat(f, desks[4] ?? [17, 13]);
-  G.students.filter((s) => s !== f).forEach((s, i) => seat(s, desks[[0, 1, 2, 5][i] ?? 5] ?? [19, 13]));
+  if (f) seat(f, desks[4] ?? school.door);
+  G.students.filter((s) => s !== f).forEach((s, i) => seat(s, desks[[0, 1, 2, 5][i] ?? 5] ?? school.door));
 
   say('나레이션', '열 달 전. 미다스 412년 새해 첫날. 마지막 해 반에 새 담임이 온다.');
   say('나레이션', '한쪽 다리가 없다. 목발 대신 쇠막대 하나를 짚는다. 전직 기사라고 했다. 재질은 쇠. 아이들은 그를 철의 기사라 부른다.');
