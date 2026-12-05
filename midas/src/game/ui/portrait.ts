@@ -114,6 +114,21 @@ function loadIronKnightPortrait(): HTMLImageElement | null {
   return ironKnightImage.complete && ironKnightImage.naturalWidth ? ironKnightImage : null;
 }
 
+const familyUrls = import.meta.glob('./family-portraits/*.png', { eager: true, import: 'default' }) as Record<string,string>;
+const familyImages = new Map<string, HTMLImageElement>();
+export function familyPortrait(speaker: string) {
+  const name = speaker.split(' · ')[0];
+  const url = familyUrls['./family-portraits/' + name + '.png'];
+  if (!url || !speaker.includes(' · ')) return null;
+  let image = familyImages.get(name);
+  if (!image) {
+    image = new Image();
+    image.src = url;
+    familyImages.set(name,image);
+  }
+  return image.complete && image.naturalWidth ? image : null;
+}
+
 /** 픽셀 초상화는 합성한 캔버스, 철의 기사는 원본 이미지로 돌려준다. */
 export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasElement | HTMLImageElement | null {
   const look = who === '철의 기사' ? 'ironKnight' : storyAppearance(P.story, !!who.isPlayer, 'job' in who ? who.job : undefined);

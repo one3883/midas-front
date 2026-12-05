@@ -4,6 +4,7 @@
 //   기록: 지나간 글 다시 읽기
 // 창이 떠 있는 동안에는 지도를 누를 수 없다.
 
+import { openTownMap } from './townMap';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import { ITEM_NAMES } from '../player/inventory';
@@ -53,6 +54,7 @@ function drawMenu() {
     ...(showFoodMenu() ? ([['먹을 것', 'iconStamina', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
     ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
     [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
+    ['전체 지도', 'iconInfo', run(openTownMap)],
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconInfo', run(toggleZoom)],
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconPlay', run(toggleJoystick)],
     ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],

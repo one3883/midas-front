@@ -216,7 +216,8 @@ const nearest = (c: RGB, list: [RGB, string][]) =>
 /** 사람 그림에 필요한 정보 (NPC, 또는 도적처럼 즉석에서 만든 사람) */
 interface SpriteSubject {
   id: number | string;
-  body: Body;
+  body?: Body;
+  layers?: readonly string[];
   job: string;
   age?: number;
   cloth?: RGB;
@@ -246,6 +247,7 @@ function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof storyAppear
     return { list, tinted, tintCol: (MAT_COLOR[P.mat ?? ''] as RGB) || [200, 200, 200] };
   }
   const s = o as SpriteSubject;
+  if (s.layers) return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_brownleather', ...s.layers], tinted };
   const id = typeof s.id === 'number' ? s.id : [...s.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const kid = s.job === '아이';
   const hc = hairOf(s.hair);
@@ -294,7 +296,7 @@ export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim 
   const look = storyAppearance(P.story, isPlayer, 'job' in o ? o.job : undefined);
   let key: string;
   if (isPlayer) {
-    const tr = o.body.trans || {};
+    const tr = o.body?.trans || {};
     key = look + '|' + Object.keys(tr).filter((k) => tr[k as keyof typeof tr]).join('') + (P.mat ?? '');
   } else key = look ?? String((o as SpriteSubject).id);
   if (personCache.has(key)) return personCache.get(key)!;

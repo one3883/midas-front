@@ -5,7 +5,7 @@ import { R, chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { VISIT, guardH, houses } from '../map/map';
+import { EXIT_W, VISIT, guardH, houses } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
@@ -19,7 +19,7 @@ import { rumor } from './rumor';
 export function spawnFugitive() {
   const n = mk('아이', VISIT, 12 + R(3), { fugitive: true, outsider: true, mat: '금 (도망친 금광인)' });
   n.x = 0;
-  n.y = 33;
+  n.y = EXIT_W[1] + 1;
   dress(n);
   n.cloth = [110, 96, 80];
   log('자정 무렵, 남서쪽 황무지에서 맨발의 아이 하나가 비틀거리며 분지로 들어온다.');
@@ -90,7 +90,7 @@ export function newcomers(d: number) {
     const home = empty[0] || guardH;
     const g = mk('경비병', home, 24 + R(15), { shift: G.npcs.some((n) => n.job === '경비병' && n.shift === 'night') ? 'day' : 'night' });
     g.x = 0;
-    g.y = 24;
+    g.y = EXIT_W[1];
     dress(g);
     if (home !== guardH) {
       home.money = 10;
@@ -108,18 +108,18 @@ export function newcomers(d: number) {
     const jobs = ['흙꾼', '농부'];
     const a = mk(rpick(jobs), h, 25 + R(25));
     a.x = 0;
-    a.y = 24;
+    a.y = EXIT_W[1];
     dress(a);
     if (chance(0.6)) {
       const b = mk(rpick(jobs), h, 25 + R(25));
       b.x = 1;
-      b.y = 24;
+      b.y = EXIT_W[1];
       dress(b);
     }
     if (chance(0.4)) {
       const k = mk('아이', h, 8 + R(3));
       k.x = 0;
-      k.y = 25;
+      k.y = EXIT_W[1] + 1;
       dress(k);
     }
     log('잿빛 하류에서 왔다는 식구가 빈집에 짐을 푼다. 기둥이 죽은 줄 모르고 흙 소문만 듣고 왔다고 한다.');
@@ -134,7 +134,7 @@ export function caravan() {
   for (const [j, dx] of [['상단 호위', 0], ['무역주 상인', 1], ['상단 호위', 2]] as [string, number][]) {
     const n = mk(j, VISIT, 28 + R(20), { departAt: dep, outsider: true });
     n.x = dx;
-    n.y = 24;
+    n.y = EXIT_W[1];
     dress(n);
   }
   log('무역주 상단이 서쪽 길로 들어온다. 짐수레에 보온석과 유물이 실렸다.');

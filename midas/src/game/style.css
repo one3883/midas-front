@@ -28,17 +28,19 @@ canvas#screen {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.plaza-controls {
-  position: fixed;
-  top: max(8px, env(safe-area-inset-top));
-  left: max(8px, env(safe-area-inset-left));
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 10px;
-  background: #201c18e6;
-  color: #f5ebd8;
-  font: 14px sans-serif;
-  pointer-events: none;
+.plaza-overview button {
+  pointer-events: auto; cursor: pointer; font: inherit; color: #ffdb89;
+  background: #302a22; border: 1px solid #8f8067; padding: 5px 9px;
 }
-.plaza-controls a { color: #ffdb89; padding: 5px; pointer-events: auto; }
+.plaza-overview { background: #211e18; color: white; padding: 8px; border: 1px solid #978970; }
+.plaza-overview::backdrop { background: #18130dcb; }
+.plaza-overview div { position: relative; margin-top: 5px; width: max-content; }
+.plaza-overview img { display: block; max-width: 90vw; max-height: 78dvh; }
+.plaza-overview span, .plaza-overview i {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+}
+.plaza-overview span {
+  background: #211e18dc; color: #fff4d9; padding: 2px 4px;
+  font: 600 clamp(9px, 1.4vw, 15px) sans-serif; white-space: nowrap;
+}
+.plaza-overview i { width: 9px; height: 9px; border-radius: 50%; background: #ff5843; border: 2px solid white; }

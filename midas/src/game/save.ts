@@ -7,8 +7,8 @@
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
-import type { Building, Corpse, Foe, Npc, PendingGrave } from './core/types';
-import { abandonedFields, B, VISIT, tile } from './map/map';
+import type { Building, Corpse, Foe, Npc, PendingGrave, Pos } from './core/types';
+import { abandonedFields, B, fieldT, homePlot, I, offset, pass, VISIT, W, H, tile } from './map/map';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
 import { crop, decals, farmSoil, graves, type Decal } from './map/traces';
@@ -24,7 +24,8 @@ import { IRON_KNIGHT } from './units/dialogue';
 import { usedNames } from './units/people';
 import { rumors, type Rumor } from './village/rumor';
 
-const SAVE_KEY = 'midas-deungjan-v6';
+const SAVE_KEY = 'midas-deungjan-v7';
+const OLD_SAVE_KEY = 'midas-deungjan-v6';
 
 /** 집 → 저장용 번호 ('V' = 장터) */
 const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.indexOf(h) : null);
@@ -90,6 +91,60 @@ export function saveGame() {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 저장 파일은 모양을 믿고 읽는다 */
+function migrateVillage(st: any) {
+  if (st.crop?.length === W * H) return;
+  const doors: Pos[] = [[31,21],[17,14],[16,28],[46,28],[24,12],[34,11],[11,20],[17,20],
+    [22,29],[27,30],[35,30],[40,22],[46,22],[39,35],[20,47],[42,15]];
+  function move(x: number, y: number): Pos {
+    let nearest = 0;
+    doors.forEach(([dx,dy], i) => {
+      if (Math.hypot(x-dx,y-dy) < Math.hypot(x-doors[nearest][0],y-doors[nearest][1])) nearest = i;
+    });
+    const dest = nearest === 15 ? VISIT.door : B[nearest].door;
+    const [ox,oy] = doors[nearest];
+    const target = offset(dest, x-ox, nearest === 2 || nearest === 3 ? oy-y : y-oy);
+    return pass(...target) ? target : [...dest];
+  }
+  [st.px,st.py] = move(st.px,st.py);
+  const entities = [...st.npcs,...(st.students ?? []),st.captain,st.pillar,st.heir,st.culprit,
+    ...st.foes,...(st.corpses ?? []),...st.items,...(st.school?.seats ?? [])];
+  for (const o of entities) {
+    if (!o) continue;
+    [o.x,o.y] = move(o.x,o.y);
+    if (o.dest) o.dest = move(o.dest[0],o.dest[1]);
+    if (o.anchor) o.anchor = move(o.anchor[0],o.anchor[1]);
+    if (o.path) o.path = [];
+  }
+  if (st.school) st.school.savedP = move(st.school.savedP[0],st.school.savedP[1]);
+  const farmCells = new Map<number,number>();
+  for (let y=0;y<3;y++) for(let x=0;x<4;x++) farmCells.set((32+y)*64+26+x, I(...offset(homePlot,x,y)));
+  const debris = [...abandonedFields.keys()];
+  let next = 0;
+  for (const [left,top,width] of [[24,44,6],[33,47,5]]) {
+    for (let y=0;y<4;y++) for(let x=0;x<width;x++) farmCells.set((top+y)*64+left+x,debris[next++]);
+  }
+  for (const key of ['plantKind','plantStage','plantDry','wheatStage','farmSoil']) {
+    if (!st[key]) continue;
+    const values = new Int16Array(W * H);
+    for (const [from,to] of farmCells) values[to] = st[key][from] ?? 0;
+    st[key] = values;
+  }
+  st.clearedFields = (st.clearedFields ?? []).map((i: number) => farmCells.get(i));
+  const growth = crop.slice();
+  let n = 0;
+  for (const value of st.crop) if (value && n < fieldT.length) growth[I(...fieldT[n++])] = value;
+  st.crop = growth;
+  const mapped = (i: number) => I(...move(i % 64, Math.floor(i / 64)));
+  st.decals = st.decals.map(([i,d]: [number,Decal]) => [mapped(i),d]);
+  const occupied = new Set<number>();
+  st.graves = st.graves.map(([i,name]: [number,string]) => {
+    let j = mapped(i);
+    while (tile[j] !== SOIL || occupied.has(j)) j = (j + 1) % tile.length;
+    occupied.add(j);
+    return [j,name];
+  });
+}
+
 export function loadGame() {
   if (G.monthRun) {
     log('한 달을 보내는 중에는 불러올 수 없다.');
@@ -101,7 +156,9 @@ export function loadGame() {
   }
   let st: any;
   try {
-    st = JSON.parse(localStorage.getItem(SAVE_KEY)!);
+    const current = localStorage.getItem(SAVE_KEY);
+    st = JSON.parse(current ?? localStorage.getItem(OLD_SAVE_KEY)!);
+    if (!current && st) migrateVillage(st);
   } catch {
     st = null;
   }

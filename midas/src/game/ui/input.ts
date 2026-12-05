@@ -20,11 +20,13 @@ import { corpseAt, corpseMenu } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { P, pMonster } from '../player/player';
+import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
 import { render } from '../render/render';
+import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
 import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
-import { dialogKey, dialogOpen } from './choice';
+import { dialogKey, dialogOpen, say } from './choice';
 import { endingOpen } from './endings';
 import { hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
@@ -119,7 +121,18 @@ function walkNextTo(u: Unit, then: () => void) {
 // ───────── 아래 버튼 ─────────
 
 /** 말 걸기: 고른 사람이 멀면 곁으로 걸어가서 */
+function greetFamily(member: FamilyMember) {
+  if (!inFamilyHouse(P.x, P.y) || cheb(member, P) > 1) return;
+  say(member.speaker, familyLine(member));
+}
+
 export function talkButton() {
+  if (!G.sel && !G.paused && !CB && !P.gone && !G.dead && inFamilyHouse(P.x, P.y)) {
+    const nearby = familyAtHome().filter(m => cheb(m,P) <= 1);
+    const member = nearby.find(m => m.x === P.x + P.facing[0] && m.y === P.y + P.facing[1]) ?? nearby[0];
+    if (member) { greetFamily(member); return; }
+  }
+  if (!G.sel && P.story === 'ch3') G.sel = knightOf() ?? null;
   const u = G.sel;
   if (u && !isFoeUnit(u) && cheb(u, P) > 1) walkNextTo(u, talk);
   else talk();
@@ -156,6 +169,14 @@ function tapMap(bx: number, by: number) {
   }
   if (P.gone || G.dead || G.paused) return;
   stopWalk();
+  if (inFamilyHouse(P.x, P.y)) {
+    const member = familyAtHome().find(m => m.x === x && m.y === y);
+    if (member) {
+      G.sel = null;
+      walkTo(() => [member.x,member.y], () => cheb(member,P) <= 1, () => greetFamily(member));
+      return;
+    }
+  }
   const classmate = G.foes.find((f) => f.classmate && f.settled && f.x === x && f.y === y);
   if (classmate && !pMonster()) {
     if (cheb(classmate, P) <= 1) talk();
@@ -164,6 +185,11 @@ function tapMap(bx: number, by: number) {
   }
   const unit = G.foes.find((f) => f.x === x && f.y === y && !f.hidden) ?? G.npcs.find((n) => n.x === x && n.y === y);
   if (unit) {
+    if (P.story === 'ch3' && unit === knightOf()) {
+      G.sel = unit;
+      talkButton();
+      return;
+    }
     // 이미 고른 마을 사람이 곁에 있으면 말 걸기
     if (unit === G.sel && !isFoeUnit(unit) && cheb(unit, P) <= 1) talk();
     else G.sel = unit;
@@ -269,6 +295,7 @@ export function setupInput(scene: Phaser.Scene) {
   input.keyboard!.on('keyup', (e: KeyboardEvent) => releaseKey(e.key.length === 1 ? e.key.toLowerCase() : e.key));
 
   input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+    if (document.querySelector('.plaza-overview[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen()) return;
     if (dialogOpen()) {

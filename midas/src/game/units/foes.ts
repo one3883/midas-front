@@ -6,7 +6,7 @@ import { chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Foe, Person } from '../core/types';
-import { epass, wasteT } from '../map/map';
+import { EXIT_W, epass, wasteT } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { foeAttack } from '../combat/fieldCombat';
 import { P, humans, pMonster } from '../player/player';
@@ -31,7 +31,7 @@ export const TW_MATS: [string, number[], string, string][] = [
 export function spawnDogs() {
   const c = 2 + (Math.random() < 0.4 ? 1 : 0);
   for (let k = 0; k < c; k++) {
-    G.foes.push({ kind: 'dog', name: '들개', x: k % 2, y: 22 + k * 2, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, facing: [1, 0], desc: '황무지에서 내려온 굶주린 들개. 몇 마리가 한 무리로 다닌다.' });
+    G.foes.push({ kind: 'dog', name: '들개', x: k % 2, y: EXIT_W[1] - 2 + k * 2, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, facing: [1, 0], desc: '황무지에서 내려온 굶주린 들개. 몇 마리가 한 무리로 다닌다.' });
   }
 }
 
@@ -44,9 +44,9 @@ export function spawnTwisted() {
 
 export function spawnBandits() {
   for (let k = 0; k < 3; k++) {
-    G.foes.push({ leaveAt: G.mins + 240, kind: 'bandit', name: '도적', x: 2 + k, y: 20 + k * 3, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0], desc: '상단을 노리고 길목에 숨어 있던 도적. 칼과 돌팔매를 들었다.' });
+    G.foes.push({ leaveAt: G.mins + 240, kind: 'bandit', name: '도적', x: 2 + k, y: EXIT_W[1] - 2 + k, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0], desc: '상단을 노리고 길목에 숨어 있던 도적. 칼과 돌팔매를 들었다.' });
   }
-  G.foes.push(wandBandit(2, 18, G.mins + 240));
+  G.foes.push(wandBandit(2, EXIT_W[1], G.mins + 240));
   log('서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
 }
 
@@ -208,9 +208,9 @@ export function updateFoe(f: Foe, tick: number) {
       const c = rottingCorpse();
       if (c && dogAtCorpse(f)) return;
       if (c) stepToward(f, c.x, c.y, epass);
-      else stepToward(f, 9 + Math.random() * 10, 24 + (Math.random() * 8 - 4), epass);
+      else stepToward(f, 9 + Math.random() * 10, EXIT_W[1] + (Math.random() * 8 - 4), epass);
     }
-    else if (f.kind === 'bandit' || f.kind === 'wandbandit') stepToward(f, 12, 24, epass);
+    else if (f.kind === 'bandit' || f.kind === 'wandbandit') stepToward(f, 12, EXIT_W[1], epass);
     else if (chance(0.5)) {
       const [dx, dy] = rpick(D8);
       if (epass(f.x + dx, f.y + dy) && (f.origin || f.x + dx < 9)) {

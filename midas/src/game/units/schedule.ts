@@ -7,7 +7,7 @@ import { G } from '../core/state';
 import { JDAY, dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  EXIT_E, EXIT_W, STAGES, bankT, depot, doorsOut, fieldT, frontT, gateT, guardH, indoor, marketT,
+  offset, EXIT_E, EXIT_W, STAGES, bankT, depot, doorsOut, fieldT, frontT, gateT, guardH, indoor, marketT,
   near, pass, patrolT, pillarField, pillarSide, porchArea, school, wasteT,
 } from '../map/map';
 import { bfs } from '../map/path';
@@ -168,7 +168,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     market: marketT,
     school: school.floors,
     desk: school.desks!,
-    tdesk: [[17, 11]],
+    tdesk: [offset(school.door, 0, -3)],
     depot: depot.floors,
     guard: guardH.floors,
     gate: gateT,
@@ -177,7 +177,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     houses: doorsOut,
     pside: pillarSide,
     pfield: [pillarField],
-    porch: [[31, 22]],
+    porch: porchArea,
     porchArea,
     front: frontT,
     bank: bankT,
