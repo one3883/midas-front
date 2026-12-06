@@ -211,6 +211,13 @@ export interface NpcRel {
   lastDay?: number;
   lastMins?: number;
   memories: string[];
+  // 주인공과의 속사정 (깊이 아는 이웃만. village/innerLayers.ts). 뒤틀려도 기록과 함께 넘어간다
+  layer?: number; // 털어놓은 겹 0~3
+  layerDay?: number; // 마지막으로 털어놓은 날 (하루 한 겹)
+  secretId?: string; // 3겹에서 털어놓은 비밀 (data/dialogue/secrets.json id)
+  secretWho?: string; // 비밀 속 다른 사람 이름 (숨긴 뒤틀린 식구 등)
+  secretChoice?: 'keep' | 'help' | 'betray'; // 주인공이 고른 것
+  betrayShown?: boolean; // 발설 뒤 마주친 장면을 이미 보여 줬다
 }
 
 export interface LifeRecord {

@@ -157,6 +157,14 @@ if (evening) add({ key: 'stove', label: '보온석 창고 앞에서 몸을 녹�
 - **알아 가기**: 반응을 보면 `P.knownTastes`에 남고, 식구에게 [식구 입맛을 묻는다]로 다른 식구의 아주 좋아하는 것을 들을 수 있다. 인물 기록에 `[입맛]` 줄로 보인다.
 - **대사**: `data/dialogue/gifts.json` (Gemini 담당, docs/gemini-dialogue-handoff.md). 빈칸은 `core/korean.ts fill()`이 채운다.
 
+## 속사정 세 겹 (village/innerLayers.ts)
+
+- **누구에게**: 깊이 아는 이웃(`village/confidants.ts`, `G.confidants`)만. 나머지 주민은 선물·위로·버티는 법만 갖는다.
+- **열리는 조건**: 인연 25 → 1겹 버릇, 45 → 2겹 상처, 70 → 3겹 비밀. **둘만 있을 때**(주인공 5칸 안에 깨어 있는 다른 사람이 없고, 그 사람 집 안이거나 20시~5시)만, 하루 한 겹. 조건이 안 맞으면 [속사정을 듣는다] 버튼이 까닭과 함께 잠겨 보인다.
+- **틀 고르기**: `data/dialogue/secrets.json`의 틀을 `tags`(재질·형편·직업·같은 반·자식 유무·다른 주 출신)로 거른 뒤 `hash01(id)`로 고른다. 조건 붙은 틀을 70%로 먼저 본다. 다른 주 출신(`outsiderBorn`)은 따로 기록이 없어 id로 다섯에 한 명꼴로 정한다. 뒤틀린 식구를 실제로 숨기고 있는 가장(`G.secrets` `twistedKin`의 `culpritId`)은 3겹에서 그 일(`kinHidden`)을 털어놓는다.
+- **3겹 뒤 선택**: [지켜 준다] 인연 +5 · [돕는다] +10(도움 기억) · [발설한다] -40, 식구 -20, 여관 소문. 숨긴 식구 비밀을 퍼뜨리면 `G.secrets` 수사에 여관 단서(`inn`)가 붙는다. 발설 뒤 처음 마주치면 차가운 장면이 한 번 나오고, 속사정은 닫힌다. 지켜 준 사이는 둘만 있을 때 가끔 그 비밀을 은근히 건드린다(`secretLaterLine`).
+- **저장**: `life.rels[-1]`의 `layer`·`layerDay`·`secretId`·`secretWho`·`secretChoice`·`betrayShown`. 뒤틀려도 기록과 함께 넘어간다. 인물 기록에 `[나만 아는 것]` 줄로 보인다(소문에는 없다).
+
 ## 길 묻기 (village/wayfinding.ts `askWay`)
 
 마을 사람에게 [말 걸기] → [길을 묻는다]. 대답의 자세함은 플레이어와의 인연(`bond`)으로 정한다. 0 미만은 거절, 10 미만은 방향·거리, 30 미만은 구역까지, 30 이상은 처음 들어설 길·지나는 곳·곁의 이름난 곳까지. 방문객·연방 관리·무역주 상인은 마을을 몰라서 답하지 못한다. 길 계산은 `rules/wayfinding.ts directionsTo()`가 그 사람이 서 있는 칸에서 한다.

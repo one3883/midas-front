@@ -11,6 +11,7 @@ import { rumors } from '../village/rumor';
 import { lostParts } from './body';
 import { copingOf, griefText, traumaBand } from './coping';
 import { takeCallbackLine } from '../village/gifts';
+import { secretLaterLine } from '../village/innerLayers';
 
 /** 직업·상황별 대사 */
 export const LINES: Record<string, string[]> = {
@@ -171,6 +172,8 @@ export function talkLine(n: Npc): string | null {
   if (n.key === 'jail') return '배가 고팠어. 그게 다야.';
   const memory = takeCallbackLine(n); // 며칠 전 주인공이 준 것으로 저녁을 먹었다 (village/gifts.ts)
   if (memory) return memory;
+  const secretLine = secretLaterLine(n); // 지켜 준 비밀을 둘만 있을 때 은근히 건드린다
+  if (secretLine) return secretLine;
   const coping = copingLine(n);
   if (coping) return coping;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return rpick(LINES.hurt);

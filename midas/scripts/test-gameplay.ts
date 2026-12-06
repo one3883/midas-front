@@ -59,6 +59,8 @@ import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/v
 import { dayOf } from '../src/game/core/time';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf, takeCallbackLine } from '../src/game/village/gifts';
 import { fill } from '../src/game/core/korean';
+import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
+import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 
 seedEvents(412);
 initVillage();
@@ -720,6 +722,100 @@ assert.ok((giftShare ?? 0) >= 1, '선물 몫이 쌓여야 함');
 saveGame();
 loadGame();
 assert.equal(G.npcs.find((n) => n.id === giftHomeId)!.home.fromPlayer?.bread, giftShare, '저장했다 불러와도 선물 몫이 남아야 함');
+
+// 19. 속사정 세 겹: 깊이 아는 이웃만, 인연 25·45·70 + 둘만 있을 때, 하루 한 겹. 3겹 뒤 지켜 주기·발설
+/** 대화창을 끝까지 넘긴다. pick이 있으면 선택지에서 그 번호를 고른다 */
+const drainDialog = (pick?: string) => {
+  for (let i = 0; i < 400 && dialogOpen(); i++) {
+    if (pick) dialogKey(pick);
+    dialogKey('Escape');
+  }
+  assert.equal(dialogOpen(), false, '대화창이 닫혀야 함');
+};
+const layerOk = (n: (typeof G.npcs)[number]) => canBeConfidant(n) && !!n.life && !!n.home && n.home !== P.home;
+const [lA, lB, lC] = G.npcs.filter(layerOk);
+G.confidants = [lA.id, lB.id, lC.id];
+G.mins = Math.floor(G.mins / 1440) * 1440 + 22 * 60; // 밤 22시: 밖에서도 둘만 있을 수 있는 때
+const awayKeys = new Map<number, string | null>();
+const goPrivate = (n: (typeof G.npcs)[number]) => {
+  P.x = n.x;
+  P.y = n.y;
+  for (const m of G.npcs) if (m !== n && Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y)) <= 5) {
+    if (!awayKeys.has(m.id)) awayKeys.set(m.id, m.key);
+    m.key = 'sleep';
+  }
+};
+for (const n of [lA, lB, lC]) {
+  delete n.life!.rels?.[-1];
+  n.bond = 30;
+}
+goPrivate(lA);
+assert.deepEqual(layerState(lA), { next: 1, ok: true }, '인연 25를 넘고 둘만 있으면 1겹을 들을 수 있음');
+revealNextLayer(lA);
+drainDialog();
+const relA = lA.life!.rels![-1];
+assert.equal(relA.layer, 1, '1겹을 털어놓아야 함');
+assert.equal(layerState(lA).ok, false, '하루에 한 겹만');
+relA.layerDay = -1;
+assert.equal(layerState(lA).next, 0, '인연 45 전에는 2겹이 열리지 않음');
+lA.bond = 50;
+revealNextLayer(lA);
+drainDialog();
+assert.equal(relA.layer, 2, '인연 45를 넘으면 2겹');
+relA.layerDay = -1;
+lA.bond = 75;
+revealNextLayer(lA);
+drainDialog('1');
+assert.equal(relA.layer, 3, '인연 70을 넘으면 3겹 비밀');
+assert.ok(relA.secretId, '털어놓은 비밀 id가 남아야 함');
+assert.equal(relA.secretChoice, 'keep', '선택지 1번은 지켜 주기');
+const secretLines = knownSecretLines(lA);
+assert.equal(secretLines.length, 3, '인물 기록에 세 겹이 보여야 함');
+assert.ok(secretLines.every((l) => !l.includes('{')), '인물 기록 줄에 빈칸이 남으면 안 됨');
+// 깨어 있는 사람이 곁에 있으면 털어놓지 않는다
+goPrivate(lB);
+const bystander = G.npcs.find((m) => m !== lB && awayKeys.has(m.id)) ?? G.npcs.find((m) => m !== lB)!;
+const bystanderAt = [bystander.x, bystander.y, bystander.key] as const;
+bystander.x = P.x;
+bystander.y = P.y;
+bystander.key = 'work';
+assert.equal(isPrivateWith(lB), false, '곁에 깨어 있는 사람이 있으면 둘만이 아님');
+assert.match(layerState(lB).reason ?? '', /둘만/, '왜 못 듣는지 버튼에 보여야 함');
+[bystander.x, bystander.y, bystander.key] = bystanderAt;
+// 발설: 인연 -40, 소문, 다음에 마주치면 차가운 장면 한 번, 그 뒤로 속사정이 닫힘
+goPrivate(lB);
+const relB = (lB.life!.rels ??= {})[-1] = { targetId: -1, name: P.name, score: 75, memories: [], layer: 2 };
+lB.bond = 75;
+revealNextLayer(lB);
+drainDialog('3');
+assert.equal(relB.secretChoice, 'betray', '선택지 3번은 발설');
+assert.equal(lB.bond, 75 + 3 - 40, '발설하면 인연 -40');
+assert.equal(playBetrayScene(lB), true, '발설 뒤 처음 마주치면 장면이 나옴');
+drainDialog();
+assert.equal(playBetrayScene(lB), false, '그 장면은 한 번만');
+assert.equal(layerState(lB).next, 0, '발설한 뒤로는 속사정이 닫힘');
+// 뒤틀린 식구를 숨긴 사람은 그 일을 털어놓고, 퍼뜨리면 여관 소문 단서가 된다
+goPrivate(lC);
+const fakeKin = { id: 9999, kind: 'twistedKin' as const, houseIdx: B.indexOf(lC.home), culpritId: lC.id, culpritName: lC.name, hiddenName: '숨은이', day: dayOf(), clues: [] as ('inn' | 'witness')[], status: 'hidden' as const, fedMeat: 0, starveNights: 0 };
+G.secrets.push(fakeKin);
+(lC.life!.rels ??= {})[-1] = { targetId: -1, name: P.name, score: 75, memories: [], layer: 2 };
+lC.bond = 75;
+revealNextLayer(lC);
+drainDialog('3');
+assert.equal(lC.life!.rels![-1].secretWho, '숨은이', '숨긴 식구 이름이 비밀에 들어가야 함');
+assert.ok(fakeKin.clues.includes('inn'), '숨긴 식구 비밀을 퍼뜨리면 여관 소문 단서가 됨');
+G.secrets.splice(G.secrets.indexOf(fakeKin), 1);
+for (const [id, key] of awayKeys) {
+  const m = G.npcs.find((x) => x.id === id);
+  if (m) m.key = key;
+}
+// 저장: 털어놓은 겹과 고른 것이 남는다
+const lAId = lA.id;
+saveGame();
+loadGame();
+const relAfter = G.npcs.find((n) => n.id === lAId)!.life!.rels![-1];
+assert.equal(relAfter.layer, 3, '저장했다 불러와도 털어놓은 겹이 남아야 함');
+assert.equal(relAfter.secretChoice, 'keep', '저장했다 불러와도 고른 것이 남아야 함');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

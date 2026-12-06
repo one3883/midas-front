@@ -30,6 +30,7 @@ import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
+import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
@@ -851,6 +852,11 @@ export function talk() {
     ], n);
     return;
   }
+  // 비밀을 퍼뜨린 뒤 처음 마주치면 그 장면부터 (village/innerLayers.ts)
+  if (playBetrayScene(n)) {
+    step();
+    return;
+  }
   // 그냥 대화
   const line = talkLine(n);
   if (line === null) {
@@ -927,6 +933,10 @@ export function talk() {
     ...secretOpts,
     { label: '길을 묻는다', fn: () => askWay(n) },
     ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
+    ...(() => {
+      const ls = pMonster() ? { next: 0, ok: false } : layerState(n);
+      return ls.next ? [{ label: ls.ok ? '속사정을 듣는다' : `속사정을 듣는다 (${ls.reason})`, disabled: !ls.ok, fn: () => revealNextLayer(n) }] : [];
+    })(),
     ...(canGiftToday(n) && giftableItems().length && !pMonster() ? [{ label: '선물한다', fn: () => openGiftMenu(n) }] : []),
     ...(canAskTaste(n) && !pMonster() ? [{ label: '식구 입맛을 묻는다', fn: () => {
       const hint = tasteHintFrom(n);
