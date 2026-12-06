@@ -26,7 +26,7 @@ import { log } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
 import { checkDiscovery } from './units/awareness';
-import { finishWalkingTurn, stepNpc } from './units/npcAI';
+import { dropWalkingTurn, finishWalkingTurn, stepNpc } from './units/npcAI';
 import { who } from './units/people';
 import { plan } from './units/schedule';
 import { finishTransform } from './village/economy';
@@ -59,6 +59,9 @@ export function combatClock() {
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
 }
 
+/** 주인공의 행동 한 번으로 도는 턴 (step). 남은 걸음을 몰아 걷지 않는다 (rules/movement.ts dropWalking) */
+let quickTurn = false;
+
 export function stepWorld() {
   if (G.dead || G.paused) return;
   if (flashback()) return; // 1~3장 회상: 세계 시계가 멈춘다 (prologue/ch1.ts)
@@ -66,7 +69,8 @@ export function stepWorld() {
     G.passOut = false;
     passOut();
   }
-  finishWalkingTurn();
+  if (quickTurn) dropWalkingTurn();
+  else finishWalkingTurn();
   G.mins += 2;
   G.tick++;
   const h = hourOf();
@@ -161,6 +165,11 @@ export function stepWorld() {
 
 /** 한 턴 돌리고 화면 그리기 */
 export function step() {
-  stepWorld();
+  quickTurn = true;
+  try {
+    stepWorld();
+  } finally {
+    quickTurn = false;
+  }
   render();
 }

@@ -40,7 +40,7 @@ function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: n
 // ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────
 // 위치(x, y)는 칸 단위로 뚝뚝 바뀐다. 그대로 그리면 사람도 화면도 한 칸씩 끊겨 보인다.
 // 그래서 칸이 바뀌면 "지금 그려진 자리(px, py)"에서 새 칸까지 dur 밀리초 동안 미끄러지듯 옮겨 그린다.
-// dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.1초마다, NPC는 0.25초마다 한 칸).
+// dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.17초마다, NPC는 0.25초마다 한 칸).
 type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
 const motion = new WeakMap<object, Motion>();
 const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 않고 바로 옮긴다

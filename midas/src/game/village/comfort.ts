@@ -10,14 +10,15 @@
 //
 // 이 파일은 상태를 바꾸고 결과 문장을 돌려준다. 메뉴는 player/actions.ts가 띄운다.
 
-import { J } from '../core/korean';
+import { fill, J } from '../core/korean';
+import { rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
 import { B, I, bidA, innH } from '../map/map';
 import { countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
-import { type Coping, copingOf, griefLabel } from '../units/coping';
+import { type Coping, COPING, copingOf, griefLabel } from '../units/coping';
 import { addTrauma } from '../units/people';
 import { addBond } from '../units/relations';
 import { ensureHouseFields } from './farmEconomy';
@@ -128,24 +129,12 @@ export function comfort(n: Npc, way: ComfortWay): ComfortResult {
     setCallback(n, 'comfort', { who: griefWho }); // 며칠 뒤 그 일을 먼저 꺼낸다 (village/callbacks.ts)
   }
 
-  return { matched, worse, text: comfortText(n, coping, matched, worse, foodName), before, after };
+  return { matched, worse, text: comfortText(n, way, matched, worse, foodName), before, after };
 }
 
-/** 위로한 뒤의 반응 */
-function comfortText(n: Npc, coping: Coping, matched: boolean, worse: boolean, foodName: string): string {
-  const name = n.name;
-  if (worse) return `${J(name, '이', '가')} 문을 반쯤 닫는다. “…혼자 있게 해 달라니까.”`;
-  if (!matched) return `${J(name, '이', '가')} 고개를 끄덕이지만 눈은 다른 데를 본다. “…응. 고마워.”`;
-  switch (coping) {
-    case '털어놓음':
-      return `${J(name, '이', '가')} 한참을 이야기하다 말끝을 흐린다. “…들어 줘서 고마워. 좀 가벼워졌어.”`;
-    case '분노':
-      return `${name}의 목소리가 점점 낮아진다. “…미안. 너한테 화낼 일은 아니었는데.”`;
-    case '틀어박힘':
-      return `문 앞에 ${J(foodName, '을', '를')} 두고 돌아선다. 문틈으로 작게 “…고마워.” 소리가 들렸다.`;
-    case '술':
-      return `${J(name, '이', '가')} 잔을 비우고 처음으로 웃는다. “이상하네. 혼자 마실 때보다 덜 쓰다.”`;
-    case '일에 몰두':
-      return `둘이 말없이 일을 끝냈다. ${J(name, '이', '가')} 땀을 닦으며 말한다. “…오늘은 일찍 들어가 볼게.”`;
-  }
+/** 위로한 뒤의 반응 (data/dialogue/coping.json comfort) */
+function comfortText(n: Npc, way: ComfortWay, matched: boolean, worse: boolean, foodName: string): string {
+  const c = COPING.comfort;
+  const lines = worse ? c.listen.worse : matched ? c[way].matched : c[way].plain;
+  return fill(rpick(lines), { name: n.name, item: foodName });
 }

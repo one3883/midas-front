@@ -205,6 +205,10 @@ export function farmButton() {
   else workFarm(P, farmTarget(P));
 }
 
+/** 기다리기·밭일 키를 누르고 있을 때 반복 간격 (밀리초) */
+const REPEAT_GAP = 250;
+let lastRepeatAt = 0;
+
 /** 기다리기: 제자리 한 턴 (집·학교에선 수련) */
 export function waitButton() {
   stopWalk();
@@ -360,6 +364,13 @@ export function setupInput(scene: Phaser.Scene) {
     if (document.querySelector('.plaza-overview[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen()) return;
+    // 기다리기·밭일을 누르고 있으면 키가 1초에 30번쯤 반복돼 턴이 그만큼 돈다. 그러면 NPC가 날아다닌다.
+    // 누르고 있는 동안은 REPEAT_GAP마다 한 번만 받는다
+    if (e.repeat && !dialogOpen() && ((KEYS[k]?.[0] === 0 && KEYS[k]?.[1] === 0) || k === 'e')) {
+      const now = performance.now();
+      if (now - lastRepeatAt < REPEAT_GAP) return;
+      lastRepeatAt = now;
+    }
     if (dialogOpen()) {
       if (dialogKey(k)) e.preventDefault();
       return;

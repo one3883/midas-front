@@ -168,7 +168,8 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   if (work) {
     const poor: [number, string] = [home.money < 12 ? 15 : 0, '집이 가난하다'];
     const bury: [number, string] = [coping === '일에 몰두' ? griefPull : 0, '일로 잊으려 한다'];
-    add({ ...work, label: `${dayOff ? '쉬는 날인데도' : '쉬는 시간에도'} ${work.label}` }, work.zone === 'tdesk' || work.zone === 'home', sum(-15, [tr(n, '야망', 0.45), poor, bury]));
+    const remorse: [number, string] = [n.remorseDay === day ? 40 : 0, '어제 여관에서 쓴 돈을 일로 갚는다']; // village/quirks.ts
+    add({ ...work, label: `${dayOff ? '쉬는 날인데도' : '쉬는 시간에도'} ${work.label}` }, work.zone === 'tdesk' || work.zone === 'home', sum(-15, [tr(n, '야망', 0.45), poor, bury, remorse]));
   }
 
   // ── 집에 틀어박힌다 (틀어박혀 버티는 사람, 트라우마 50 이상. 75 이상이면 schedule.ts가 하루 종일 붙잡는다) ──

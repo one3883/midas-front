@@ -22,6 +22,7 @@ import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, me
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
 import { rumor } from './rumor';
+import { markSpree, stepUpFor } from './quirks';
 import { maybeLeakSecretAtTavern } from './secrets';
 
 function addGood(h: Building, id: string, delta: number) {
@@ -800,6 +801,7 @@ export function stepTavernVisit(n: Npc, d: number) {
       }
     }
     rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 살림도 빠듯한데 여관에서 혼자 돈을 푼대.`);
+    markSpree(n); // 탕진하고 뉘우치는 사람은 다음 날 일로 갚으려 한다 (village/quirks.ts)
     return;
   }
 
@@ -839,11 +841,24 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
       : `${n.name}네 집에서 밤새 뭐가 깨지는 소리가 났대. 식구들이 얼굴을 못 들고 다녀.`,
   );
   if (target) {
-    hurt(target.body, 2);
-    for (const p of patrons) addTrauma(p, p === target ? 14 : 6, 'brawl', n.name);
-    if (n.life && target.life) {
-      recordMutualAction(n, target, {
-        aText: `${where}에서 분을 못 이겨 ${target.name}에게 주먹을 휘둘렀다.`,
+    // 겁 많은데 아는 사람 앞에선 나서는 사람이 곁에 있으면 대신 맞는다 (village/quirks.ts)
+    const shield = stepUpFor(target, patrons);
+    const hit = shield ?? target;
+    hurt(hit.body, 2);
+    for (const p of patrons) addTrauma(p, p === hit ? 14 : 6, 'brawl', n.name);
+    if (shield && shield.life && target.life) {
+      recordMutualAction(shield, target, {
+        aText: `${where}에서 난동 부리던 ${n.name} 앞을 막아서 ${target.name} 대신 맞았다.`,
+        bText: `${where}에서 ${n.name}이(가) 날뛸 때 ${shield.name}이(가) 앞을 막아 대신 맞아 주었다.`,
+        tag: 'help',
+        deltaA: 6,
+        deltaB: 15,
+        helpedB: true,
+      });
+    }
+    if (n.life && hit.life) {
+      recordMutualAction(n, hit, {
+        aText: `${where}에서 분을 못 이겨 ${hit.name}에게 주먹을 휘둘렀다.`,
         bText: `${where}에서 난동 부리던 ${n.name}에게 얻어맞고 큰 충격을 받았다.`,
         tag: 'tavern',
         deltaA: -8,

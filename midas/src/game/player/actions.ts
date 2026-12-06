@@ -32,6 +32,7 @@ import { recordPlayerBond } from '../village/lifeStories';
 import { setCallback } from '../village/callbacks';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
+import { canPointKeepsake, pointKeepsake } from '../village/quirks';
 import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
@@ -939,6 +940,7 @@ export function talk() {
       return ls.next ? [{ label: ls.ok ? '속사정을 듣는다' : `속사정을 듣는다 (${ls.reason})`, disabled: !ls.ok, fn: () => revealNextLayer(n) }] : [];
     })(),
     ...(canGiftToday(n) && giftableItems().length && !pMonster() ? [{ label: '선물한다', fn: () => openGiftMenu(n) }] : []),
+    ...(canPointKeepsake(n) && !pMonster() ? [{ label: '그거, 내가 준 거지?', fn: () => choose(`“${pointKeepsake(n)}”`, [{ label: '웃고 만다', fn: () => {} }], n) }] : []),
     ...(canAskTaste(n) && !pMonster() ? [{ label: '식구 입맛을 묻는다', fn: () => {
       const hint = tasteHintFrom(n);
       if (hint) choose(`“${hint}”`, [{ label: '기억해 둔다', fn: () => {} }], n);

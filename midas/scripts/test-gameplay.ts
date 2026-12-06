@@ -26,7 +26,7 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, B, I, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, B, I, bidA, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
 import { DOOR, FLOOR, STONE, WALL } from '../src/game/map/tiles';
 import { canStep } from '../src/game/map/path';
 import { move } from '../src/game/player/actions';
@@ -59,6 +59,8 @@ import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/v
 import { dayOf } from '../src/game/core/time';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
+import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRecordLines, remorsefulToday, stepSecretGiving, stepUpFor } from '../src/game/village/quirks';
+import quirkLinesData from '../data/dialogue/quirks.json';
 import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
 import { plan as planOf } from '../src/game/units/schedule';
 import { hourOf } from '../src/game/core/time';
@@ -892,6 +894,89 @@ cB.home.hunger = 0;
 addItem(P.inv, tasteOf(cB).loved);
 giveGift(cB, tasteOf(cB).loved);
 assert.equal(cB.callback?.kind, 'gift', '선물은 며칠 뒤 꺼낼 기억이 됨');
+
+// 21. 작은 결점과 반전: 겉과 속이 다른 결이 실제 행동과 묶인다
+const qD = dayOf();
+const setTr = (n: (typeof G.npcs)[number], t: Partial<Record<'연방신뢰' | '인정' | '자기보호' | '야망' | '의리' | '사교성', number>>) => {
+  n.tr = { 연방신뢰: 50, 인정: 50, 자기보호: 50, 야망: 50, 의리: 50, 사교성: 50, ...t };
+  n.trauma = 0;
+};
+const qPool = G.npcs.filter((n) => !!n.home && n.home !== P.home && !n.home.visitor && !n.outsider && n.job !== '아이' && family(n.home).length >= 2);
+const [qGruff, qStrict, qSpend, qCoward] = qPool.filter((n, i, a) => a.findIndex((m) => m.home === n.home) === i);
+// 퉁명한데 아낀다: 선물엔 퉁명, 며칠 뒤 간직한 걸 흘리고, 짚으면 얼버무린다
+setTr(qGruff, { 사교성: 20, 의리: 80 });
+assert.equal(quirkOf(qGruff), 'gruffCaring', '사교성 낮고 의리 높으면 퉁명한데 아낀다');
+P.giftLog = {};
+qGruff.home.hunger = 0;
+delete qGruff.keepsake;
+const keepItem = ['cloth', 'tool', 'wool', 'hide'].find((id) => id !== tasteOf(qGruff).disliked)!;
+addItem(P.inv, keepItem);
+const gruffLine = giveGift(qGruff, keepItem);
+const gruffSurface = (quirkLinesData as { gruffCaring: { surface: string[] } }).gruffCaring.surface;
+{
+  assert.ok(gruffSurface.includes(gruffLine!), '선물엔 퉁명한 말만 한다');
+  assert.equal(qGruff.keepsake?.item, keepItem, '받은 물건을 간직한다');
+  assert.equal(quirkLine(qGruff), null, '받은 날엔 티를 내지 않는다');
+  qGruff.keepsake!.day = qD - 2;
+  const keepLine = quirkLine(qGruff);
+  assert.ok(keepLine && !keepLine.includes('{'), '며칠 뒤 간직한 걸 흘린다');
+  assert.ok(canPointKeepsake(qGruff), '흘린 뒤에 짚을 수 있다');
+  pointKeepsake(qGruff);
+  assert.equal(canPointKeepsake(qGruff), false, '한 번만 짚는다');
+  assert.ok(quirkRecordLines(qGruff).some((l) => l.startsWith('[겉과 속]')), '들킨 뒤 인물 기록에 겉과 속이 보인다');
+}
+// 깐깐한데 몰래 나눈다: 밤에 굶는 집 문턱에 제 집 먹을 것을 실제로 두고 온다
+setTr(qStrict, { 인정: 80, 야망: 80 });
+assert.equal(quirkOf(qStrict), 'strictSecretGiver', '인정·야망이 둘 다 높으면 깐깐한데 몰래 나눈다');
+for (const h of houses) h.hunger = 0;
+const needyH = qCoward.home;
+needyH.hunger = 1;
+const needyBread = needyH.goods?.bread ?? 0;
+qStrict.home.goods = { bread: 2 };
+delete qStrict.giverSeen;
+delete qStrict.giverTalked;
+// 그 집 문 가까이 바깥 칸에 선다
+outer: for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+  const x = needyH.door[0] + dx;
+  const y = needyH.door[1] + dy;
+  if (bidA[I(x, y)] < 0) {
+    P.x = x;
+    P.y = y;
+    break outer;
+  }
+}
+stepSecretGiving();
+assert.equal(qStrict.home.goods.bread, 1, '제 집 빵 하나가 빠진다');
+assert.ok((needyH.goods?.bread ?? 0) >= needyBread + 1, '굶는 집에 빵이 들어간다');
+{
+  assert.equal(qStrict.giverSeen, qD, '그 집 가까이 밖에 있으면 주인공이 본다');
+  qStrict.giverSeen = qD - 1;
+  const caughtTalk = quirkLine(qStrict);
+  assert.ok(caughtTalk && qStrict.giverTalked, '다음 날 들킨 이야기를 한다');
+}
+needyH.hunger = 0;
+// 탕진하고 뉘우친다: 다음 날 뉘우치는 말, 식구는 원망
+setTr(qSpend, { 자기보호: 20, 의리: 20 });
+assert.equal(quirkOf(qSpend), 'spenderRemorse', '방탕형은 탕진하고 뉘우친다');
+markSpree(qSpend);
+assert.equal(qSpend.remorseDay, qD + 1, '탕진한 다음 날이 뉘우치는 날');
+qSpend.remorseDay = qD;
+assert.ok(remorsefulToday(qSpend) && quirkLine(qSpend), '뉘우치는 날엔 그 말을 한다');
+const spendKin = family(qSpend.home).find((m) => m !== qSpend)!;
+setTr(spendKin, {});
+let kinLine: string | null = null;
+for (let i = 0; i < 30 && !kinLine; i++) kinLine = quirkLine(spendKin);
+assert.ok(kinLine?.includes(qSpend.name), '식구는 탕진한 사람 이름을 대며 원망한다');
+qSpend.remorseDay = undefined;
+// 겁 많은데 앞에 선다: 식구가 맞을 때 대신 나선다
+setTr(qCoward, { 자기보호: 80, 의리: 80 });
+assert.equal(quirkOf(qCoward), 'cowardFront', '자기보호·의리가 둘 다 높으면 겁 많은데 앞에 선다');
+const cowardKin = family(qCoward.home).find((m) => m !== qCoward)!;
+delete qCoward.steppedUp;
+assert.equal(stepUpFor(cowardKin, [qCoward, cowardKin]), qCoward, '식구가 맞을 때 대신 나선다');
+assert.equal(qCoward.steppedUp?.who, cowardKin.name, '누구를 지켰는지 남는다');
+const afterLine = quirkLine(qCoward);
+assert.ok(afterLine && qCoward.steppedUp?.told, '그 뒤 물으면 그날 이야기를 한다');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

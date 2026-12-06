@@ -9,9 +9,10 @@ import type { Npc, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { rumors } from '../village/rumor';
 import { lostParts } from './body';
-import { copingOf, griefText, traumaBand } from './coping';
+import { COPING, copingOf, griefText, traumaBand } from './coping';
 import { takeCallbackLine } from '../village/callbacks';
 import { secretLaterLine } from '../village/innerLayers';
+import { quirkLine } from '../village/quirks';
 
 /** 직업·상황별 대사 */
 export const LINES: Record<string, string[]> = {
@@ -141,21 +142,23 @@ const TRAIT_LINE: Record<string, string> = {
 function copingLine(n: Npc): string | null {
   if (traumaBand(n) < 1) return null;
   const grief = griefText(n);
+  const T = COPING.talk;
   switch (copingOf(n)) {
     case '털어놓음':
-      return grief ?? '요즘 잠을 통 못 자. 누가 내 얘기 좀 들어 줬으면 좋겠어.';
+      // 털어놓는 사람은 괴로운 일을 직접 말하거나, 들어 달라고 한다
+      return grief && chance(0.6) ? grief : rpick(T.털어놓음);
     case '틀어박힘':
-      if (n.key === 'withdraw') return '…혼자 있게 해 줘. 오늘은 아무도 보고 싶지 않아.';
-      return chance(0.5) ? '…응. 할 말 없으면 그만 가 볼게.' : null;
+      if (n.key === 'withdraw') return rpick(T.틀어박힘_집안);
+      return chance(0.5) ? rpick(T.틀어박힘) : null;
     case '술':
       if (!chance(0.7)) return null;
-      return grief && chance(0.5) ? `${grief} …한 잔 하면 좀 잊혀.` : '저녁에 여관 가면 좀 나아. 잔 들고 있으면 아무도 안 물어보거든.';
+      return grief && chance(0.5) ? `${grief} …한 잔 하면 좀 잊혀.` : rpick(T.술);
     case '일에 몰두':
       if (!chance(0.7)) return null;
-      return rpick(['일이라도 해야 생각이 안 나.', '바빠. 손을 멈추면 자꾸 그 생각이 나서.']);
+      return rpick(T['일에 몰두']);
     case '분노':
       if (!chance(0.7)) return null;
-      return rpick(['뭘 봐. 할 말 없으면 가.', '다들 자기 일 아니라고 쉽게 말하지.', '건드리지 마. 오늘은 참을 기분이 아니야.']);
+      return rpick(T.분노);
   }
 }
 
@@ -176,6 +179,8 @@ export function talkLine(n: Npc): string | null {
   if (secretLine) return secretLine;
   const coping = copingLine(n);
   if (coping) return coping;
+  const quirk = quirkLine(n); // 겉과 속이 다른 결 (village/quirks.ts)
+  if (quirk) return quirk;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return rpick(LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return rpick(LINES.hungry);
   if (n.home === P.home && chance(0.5)) return rpick(LINES['가족']);

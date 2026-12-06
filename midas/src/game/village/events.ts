@@ -21,6 +21,7 @@ import { pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
 import { judgmentEvening, runJudgment } from './judgment';
 import { stepNpcSocial } from './lifeStories';
+import { stepSecretGiving } from './quirks';
 import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
@@ -94,6 +95,8 @@ export function timedEvents(d: number, t: number) {
   // 22:00 들개
   // 썩는 시체가 있으면 냄새를 맡고 더 자주 내려온다 (map/corpses.ts)
   if (t === 22 * 60 && (d === JDAY || chance(rottingCorpse() ? 0.8 : 0.4))) spawnDogs();
+  // 22:00 깐깐한 사람이 아무도 안 볼 때 굶는 집 문턱에 먹을 것을 두고 온다 (village/quirks.ts)
+  if (t === 22 * 60) stepSecretGiving();
   // 23:00 보온석 없는 겨울밤, 궁여지책, 도망친 아이
   if (t === 23 * 60) {
     coldNight();

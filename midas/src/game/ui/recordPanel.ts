@@ -14,6 +14,7 @@ import { COPING_TEXT, copingOf, griefLabel } from '../units/coping';
 import { isConfidant } from '../village/confidants';
 import { knownTasteLine } from '../village/gifts';
 import { knownSecretLines } from '../village/innerLayers';
+import { quirkRecordLines } from '../village/quirks';
 import { houseName } from '../village/economy';
 import { ensureLifeRecords } from '../village/lifeStories';
 import { corners, nine } from './assets';
@@ -102,6 +103,7 @@ function buildRecordLines(who: Npc | Foe): string[] {
     const taste = knownTasteLine(who);
     if (taste) lines.push(taste);
     lines.push(...knownSecretLines(who));
+    lines.push(...quirkRecordLines(who));
     if ((who.trauma ?? 0) >= 40) {
       const t = who.trauma!;
       const state = t >= 95 ? '무너지기 직전' : t >= 75 ? '격분 임계' : t >= 50 ? '버티는 중' : '불안 누적';

@@ -2,7 +2,25 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
 
-- **대사 데이터 작성 완료 · Gemini · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+- **새 채팅은 여기부터 · 2026-12-07 마지막 상태 · 브랜치 `feature/village-60` · 아래 작업 전부 커밋·푸시됨**
+  - *이번 세션에 끝낸 것*: 이웃에게 정이 드는 구조 다섯 가지를 모두 구현했다. ① 트라우마 버티는 법·위로하기 ② 선물과 취향 ③ 속사정 세 겹 ④ NPC가 먼저 챙겨 주기(말풍선) ⑤ 작은 결점과 반전([village/quirks.ts](../src/game/village/quirks.ts)). 각 항목의 자세한 내용은 아래 기록과 [docs/npc-ai.md](npc-ai.md)에 있다.
+  - *Gemini 대사 연결 상태*: `data/dialogue/` 1차 6개(`gifts`·`secrets`·`remarks`·`care`·`quirks`·`coping`)는 **모두 코드에 연결됨**. `coping.json`은 [units/coping.ts](../src/game/units/coping.ts) `COPING`·`griefText`, [units/dialogue.ts](../src/game/units/dialogue.ts) `copingLine`, [village/comfort.ts](../src/game/village/comfort.ts) `comfortText`가 읽는다.
+  - *다음 할 일 1순위 · 7장 대사 4개 연결*: Gemini가 [gemini-dialogue-handoff.md](gemini-dialogue-handoff.md) 7장대로 쓴 `lines.json`(직업별 평소 대사, `LINES` 키와 같음), `talk.json`(성향·계절·날씨·때·사이·죽음·함께 겪은 일·연애), `village.json`(공급 위기·뒤틀린 자·들개·장례·금 갑옷 수거·교단·심판·새해·기둥 살해·떠나는 집, 40자), `rumors.json`(소문, 40자)은 **커밋만 되고 아직 코드가 읽지 않는다**. 7장 끝 "이 대사를 쓸 코드" 표대로 붙인다. 계획:
+    1. `units/dialogue.ts`의 `LINES`·`TRAIT_LINE`·`DEAD_LINES`·`sharedTagLine`·`romanceLine`을 JSON으로 바꾼다(`fill`로 `{player}` `{name}` `{mat}` `{job}` `{who}` 채움). 대사를 문자열로 비교하는 테스트가 있는지 먼저 확인한다.
+    2. `talkLine`에 계절(`seasonOf`)·날씨(`G.weather`)·때(새벽 4~6, 아침 6~11, 낮 11~17, 저녁 17~21, 밤 21~4)·사이(`bondLabel`, 처음 말 섞을 때 `처음`, 사이 나쁨 `껄끄러운 사이`) 대사를 낮은 확률로 끼운다.
+    3. `village.json`: `G.crisis` 동안 `crisis.<kind>.during`, 풀린 뒤 며칠 `solved`/`solvedByPlayer`. 뒤틀린 자·들개·장례·심판(`JDAY`)·새해는 "최근 일" 기록(새 G 필드 + `save.ts` `G_KEYS`)을 두고 며칠간 대사·말풍선(`npcCare.ts` remark)에 쓴다.
+    4. `rumors.json`: [village/rumor.ts](../src/game/village/rumor.ts) `rumor()`를 부르는 곳(`grep -rn "rumor(" src/game`)의 박힌 문장을 칸별로 바꾸고, 아무 일 없는 날 `idle` 소문을 가끔 낸다.
+    5. 시뮬레이션 결과(`npm run sim -- --days 7 --seeds 412`)가 바뀌지 않아야 한다. 대사는 `rpick`(`eventRandom`)을 쓰므로 고르는 횟수가 늘면 다른 사건의 난수가 밀릴 수 있다. 바뀌면 사용자에게 알린다.
+  - *Gemini에게 남은 일*: [gemini-dialogue-handoff.md](gemini-dialogue-handoff.md) 5장 "이미 있는 글 고치기". `src/game` 화면 문자열의 "변환"을 새 용어(바꾸기·온몸 바꾸기·세포 바꾸기·되돌리기)로 바꾼다. 아직 안 했다.
+  - *이동 속도 (이번 세션 마지막에 고침)*: ① 밭일·기다리기로 턴이 일찍 끝날 때 남은 1초치 걸음을 한 프레임에 몰아 걸어 NPC가 몇 칸씩 미끄러지던 버그. [world.ts](../src/game/world.ts) `step()`이 `quickTurn`으로 [rules/movement.ts](../src/game/rules/movement.ts) `dropWalking()`을 부른다. `act(n)`·잠·시뮬레이션은 예전처럼 몰아 걷는다. ② 스페이스·E를 누르고 있으면 키 반복(초당 ~30회)으로 턴이 폭주하던 것. [ui/input.ts](../src/game/ui/input.ts) `REPEAT_GAP = 250`ms마다 한 번만 받는다. ③ 주인공 걸음 `PLAYER_STEP_MS` 200 → 170ms. 브라우저에서 눈으로 확인은 아직 못 했다.
+  - *사용자 결정 (지킬 것)*: 깊이 아는 이웃 **고정 4자리는 비워 둔다**(사용자가 직접 정함, 기존 인물로 채우지 않음). 대사·문장은 Gemini, 코드는 Claude. 루트 `GEMINI.md`는 사용자 파일이라 커밋하지 않는다. 커밋은 사용자가 말할 때만 한다.
+  - *확인*: `npx tsc -b`, `npx eslint src/game`, `npm test`(1~21번) 통과. 7일 시뮬레이션 정상(시드 412, 인구 61, 굶는 집 0).
+
+- **대사 늘리기(7장) 작성 완료 · Gemini · 2026-12-07 · 커밋됨(코드 연결 전) · 브랜치 `feature/village-60`**
+  - *어디부터 읽나*: [data/dialogue/lines.json](../data/dialogue/lines.json) (`352`줄), [data/dialogue/talk.json](../data/dialogue/talk.json) (`208`줄), [data/dialogue/village.json](../data/dialogue/village.json) (`111`줄), [data/dialogue/rumors.json](../data/dialogue/rumors.json) (`45`줄) — **총 `716`줄**, 기준 문서 [gemini-dialogue-handoff.md](gemini-dialogue-handoff.md) 7장.
+  - *왜 이 방식인가*: `units/dialogue.ts` `LINES`의 40개 키를 글자까지 그대로 맞추고 기존 대사의 말투를 이어받아 최소 분량 이상으로 늘렸다. 기존 `LINES['교사']`의 "첫 변환"은 "처음 머리카락을 바꾸는 건"으로, `LINES['헌터']`의 `{item}`은 7장 허용 빈칸(`{player}`·`{name}`·`{mat}`·`{job}`)에 맞춰 "손에 쥔 유물"로 다듬었다. `src/` 코드는 건드리지 않았고, 3장 세계관 점검표와 5장 새 용어를 지켰다.
+  - *확인*: `node -e` `JSON.parse` 4종 통과(`ok`), `LINES` 키 40개 1:1 일치, 허용 빈칸·조사·길이(`lines`·`talk` 80자 이내 / `village`·`rumors` 40자 이내)·`rumors` 어미(`~대.`/`~래.`/`~더라.`/`~다나.`)·금지어 점검 스크립트 통과(`ERRORS: 0`).
+- **대사 데이터 작성 완료 · Gemini · 2026-12-07 · 커밋됨 · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [data/dialogue/gifts.json](../data/dialogue/gifts.json), [data/dialogue/secrets.json](../data/dialogue/secrets.json), [data/dialogue/remarks.json](../data/dialogue/remarks.json), [data/dialogue/care.json](../data/dialogue/care.json), [data/dialogue/quirks.json](../data/dialogue/quirks.json), [data/dialogue/coping.json](../data/dialogue/coping.json), 기준 문서 [gemini-dialogue-handoff.md](gemini-dialogue-handoff.md).
   - *왜 이 방식인가*: `gemini-dialogue-handoff.md` 2장 형식·분량·빈칸·조사 규칙과 3장 세계관 점검표를 지키고, 새 대사는 5장의 새 용어(바꾸기·굳히기·되돌리기·온몸 바꾸기)로 작성했다. 5장의 기존 `src/`·문서 용어 바꾸기는 이번 요청에서 제외되어 `src/` 코드는 수정하지 않았다. 쓰다가 막힌 점이나 `_요청`에 남긴 항목은 없다(모든 `_요청` 빈 배열).
   - *확인*: `node -e` `JSON.parse` 6종 통과(`ok`), 허용 빈칸·조사·길이(말풍선 40자·대화 80자·`label` 30자)·배열 수량·세계관 금지어 점검 스크립트 통과(`ERRORS: 0`, `WARNINGS: 0`).
@@ -15,6 +33,11 @@
   2. **장기 시뮬레이션**: 현재 7일 시뮬레이션(`meanMs 3.36ms`, 굶는 가구 0)까지는 확인했다. 큰 경제/행동 변경 뒤에는 `npm run sim`(1,000일)으로 장기 인구·재정·비밀 은닉 누적을 확인한다.
   3. **다음 기획 후보**: [유물과 변환 능력 설계 초안](relic-design.md)의 기존 유물 제약 개편(바람통 팔찌·번개 지팡이), [기능 개발과 멀티 대비 기준](feature-design.md) 참고.
 
+- **작은 결점과 반전 4종 · 2026-12-07 · 커밋됨 · 브랜치 `feature/village-60`**
+  - *어디부터 읽나*: [village/quirks.ts](../src/game/village/quirks.ts) (`quirkOf`·`stepSecretGiving`·`stepUpFor`·`markSpree`·`quirkLine`·`pointKeepsake`), 연결: [gifts.ts](../src/game/village/gifts.ts) 퉁명한 반응, [tradeEconomy.ts](../src/game/village/tradeEconomy.ts) 탕진·난동, [leisure.ts](../src/game/units/leisure.ts) 뉘우치는 날 일하기, [events.ts](../src/game/village/events.ts) 22시, [docs/npc-ai.md](npc-ai.md) "작은 결점과 반전".
+  - *세계에 미치는 영향*: 밤 나눔과 뉘우치는 날 일하기는 시뮬레이션에도 들어간다. 30일 인구(시작 62) 시드 412: 이전 59 / 지금 59, 413: 59 / 60, 굶는 집 1 → 0.
+  - *Gemini 대사*: 6개 모두 연결(`coping.json`은 같은 커밋에서 연결).
+  - *확인*: `tsc -b`, `eslint`, `npm test`(1~21번) 통과.
 - **NPC가 먼저 챙겨 주기 · 말풍선 · 며칠 뒤 꺼내는 기억 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/npcCare.ts](../src/game/village/npcCare.ts) (`stepNpcCare`·`situationOf`), [village/callbacks.ts](../src/game/village/callbacks.ts) (`setCallback`·`takeCallbackLine`. 기억 꺼내기를 `gifts.ts`에서 옮겼다), [render/render.ts](../src/game/render/render.ts) 말풍선, [world.ts](../src/game/world.ts) 3틱마다 호출, [docs/npc-ai.md](npc-ai.md) "NPC가 먼저 챙겨 주기".
   - *정한 것*: 설계의 새 일과 `approach`(걸어서 다가오기)는 만들지 않았다. 3칸 안에 들어온 사람이 그 자리에서 말을 걸고 쥐여 준다. 새 저장 값은 `G.careDay`·`G.careGives`·`G.lastRemarkMins`, `Npc.remarkDay`·`Npc.speech`.

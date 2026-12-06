@@ -15,7 +15,9 @@
 
 import { hash01 } from '../core/random';
 import type { GriefCause, Npc } from '../core/types';
-import { J } from '../core/korean';
+import copingData from '../../../data/dialogue/coping.json';
+import { fill, J } from '../core/korean';
+import { dayOf } from '../core/time';
 
 /** 버티는 법 */
 export type Coping = '분노' | '일에 몰두' | '술' | '틀어박힘' | '털어놓음';
@@ -116,20 +118,24 @@ export function breakdownOf(n: Npc, d: number): Breakdown {
 export function griefText(n: Npc): string | null {
   const g = n.grief;
   if (!g) return null;
-  const who = g.name ?? '';
-  const texts: Record<GriefCause, string> = {
-    death: `${J(who, '이', '가')} 쓰던 자리를 아직 못 치웠어. 치우면 정말 없어지는 것 같아서.`,
-    friendDeath: `${who} 생각이 자꾸 나. 어제도 그 길로 지나갈 뻔했어.`,
-    corpse: '길에 쓰러져 있던 그 사람 얼굴이 자꾸 떠올라. 아무도 안 거두더라.',
-    tavern: `${J(who, '이', '가')} 또 여관에서 살림 돈을 쓰고 왔어. 식구들 볼 낯이 없어.`,
-    hunger: '며칠째 배를 곯으니까 아무 생각도 안 나.',
-    cold: '돌 값을 못 내서 밤마다 떨면서 깨.',
-    brawl: `여관에서 ${J(who, '이', '가')} 날뛴 뒤로 사람 많은 데가 무서워.`,
-    twisted: `${J(who, '이', '가')} 그렇게 된 뒤로 집이 텅 빈 것 같아.`,
-    twistSeen: `${J(who, '이', '가')} 눈앞에서 뒤틀렸어. 그 빛이 아직도 눈에 남아 있어.`,
-  };
-  return texts[g.cause];
+  const lines = COPING.grief[g.cause];
+  if (!lines?.length) return null;
+  // 같은 날에는 같은 말을 한다 (대사와 인물 기록이 어긋나지 않게). 날이 바뀌면 다른 줄을 고른다
+  const pick = lines[Math.floor(hash01(n.id, g.day, dayOf()) * lines.length)];
+  return fill(pick, { who: g.name ?? '' });
 }
+
+/** 트라우마 대사 (data/dialogue/coping.json). 대화(dialogue.ts copingLine)와 위로(village/comfort.ts)도 쓴다 */
+export const COPING = copingData as unknown as {
+  talk: Record<Coping | '틀어박힘_집안', string[]>;
+  grief: Record<GriefCause, string[]>;
+  comfort: {
+    listen: { matched: string[]; plain: string[]; worse: string[] };
+    food: { matched: string[]; plain: string[] };
+    drink: { matched: string[]; plain: string[] };
+    work: { matched: string[]; plain: string[] };
+  };
+};
 
 /** 인물 기록에 쓰는 짧은 원인 */
 export function griefLabel(n: Npc): string | null {

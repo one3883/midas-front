@@ -311,6 +311,13 @@ export interface Npc {
   callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
   remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
   speech?: { text: string; until: number }; // 머리 위 말풍선 (G.mins 기준으로 사라진다)
+  // 작은 결점과 반전 (village/quirks.ts)
+  keepsake?: { item: string; day: number; mentioned?: boolean; caught?: boolean }; // 퉁명한 사람이 간직한 주인공의 선물
+  giverSeen?: number; // 밤에 몰래 나누는 걸 주인공이 본 날
+  giverTalked?: boolean; // 들킨 뒤 둘이 이야기했다
+  remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
+  steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
+  quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
   fetch?: boolean;

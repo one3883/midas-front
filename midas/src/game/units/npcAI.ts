@@ -19,7 +19,7 @@ import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
 import { B, EXIT_E, EXIT_W, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
 import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
-import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
+import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
 import { seen } from '../render/screen';
@@ -44,6 +44,7 @@ const NPC_STEP_MS = 250;
 export const movementView: { step?: (n: Npc, duration: number) => void } = {};
 export const walkUntil = (elapsed: number) => advanceWalking(elapsed, walkTick);
 export const finishWalkingTurn = () => finishWalking(walkTick);
+export const dropWalkingTurn = dropWalking;
 
 /** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다) */
 function stepTo(n: Npc, c: number) {

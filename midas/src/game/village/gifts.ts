@@ -20,6 +20,7 @@ import { recordPlayerBond } from './lifeStories';
 import { refreshVillageShortages } from '../rules/trade';
 import { rumor } from './rumor';
 import { setCallback } from './callbacks';
+import { gruffGiftLine } from './quirks';
 
 export type Tone = 'blunt' | 'plain' | 'warm';
 export type TasteKind = 'loved' | 'liked' | 'neutral' | 'disliked';
@@ -174,6 +175,9 @@ export function giveGift(n: Npc, id: string): string | null {
   const vars = { item: name, player: P.name, name: n.name };
   let line = fill(rpick(LINES.react[key][toneOf(n)]), vars);
   if (r.kind === 'disliked' && key === 'disliked') line += ' ' + fill(rpick(LINES.dislikeReason[tasteOf(n).dislikeWhy]), vars);
+  // 퉁명한데 아끼는 사람은 퉁명하게만 받는다 (속은 village/quirks.ts가 며칠 뒤 드러낸다)
+  const gruff = gruffGiftLine(n, id, r.kind === 'disliked');
+  if (gruff && key !== 'tooMany' && key !== 'needed') line = gruff;
   log(`${J(n.name, '에게', '에게')} ${J(name, '을', '를')} 건넸다.`);
   return line;
 }
