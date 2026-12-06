@@ -23,13 +23,13 @@ import {
   addStock,
   arrivedAtHouse,
   dailyMealsOf,
-  eatDinnerFromPantry,
   ensureHouseFields,
   pantryMealsOf,
   stepTowardHouseDoor,
 } from './farmEconomy';
 import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
+import { eatDinnerWithGifts } from './gifts';
 import { rumor } from './rumor';
 import { createSecret } from './secrets';
 import { CROPS } from '../map/crops';
@@ -50,7 +50,7 @@ export function settle() {
     }
 
     // 21시 저녁 식사: 냥이 아니라 곳간의 실제 작물·식품을 꺼내 먹는다
-    eatDinnerFromPantry(h);
+    eatDinnerWithGifts(h); // 주인공이 준 것이 식탁에 오르면 식구 마음이 풀린다 (village/gifts.ts)
 
     if (seasonOf(dayOf()) !== '겨울') {
       // 보온석은 겨울밤에만 산다 (하루 안의 혹한은 없다)

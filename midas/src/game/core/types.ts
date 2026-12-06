@@ -113,6 +113,7 @@ export interface Building {
   seeds?: Record<string, number>; // 씨앗 보관: seedItem → 보유 수량
   forSale?: Record<string, number>; // 장터에 내놓은 매물 (팔릴 때까지 집 소유)
   goods?: Record<string, number>; // 가축 산물·가공품·공산품 재고 (egg, milk, wool, meat, hide, flour, bread, stew, cloth, tool)
+  fromPlayer?: Record<string, number>; // 주인공이 선물해 이 집 곳간·재고에 든 수량 (저녁에 먹히면 줄어든다. village/gifts.ts)
   mealCredit?: number; // 한 단의 남은 끼니 자투리
   lastMealInfo?: string; // 최근 저녁 식사 결과·이유
   lastGoodsInfo?: string; // 최근 가축·가공·상거래 요약
@@ -300,6 +301,7 @@ export interface Npc {
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
+  callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/gifts.ts 저녁 식사 등)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
   fetch?: boolean;
@@ -407,6 +409,8 @@ export interface Player {
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
+  giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
+  knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
 }
 
@@ -557,4 +561,19 @@ export interface VillageSecret {
   status: SecretStatus;
   fedMeat: number; // 밤마다 몰래 먹인 고기 누적 수
   starveNights: number; // 고기가 떨어져 굶긴 밤 수
+}
+
+/** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
+export interface NpcCallback {
+  kind: 'dinner';
+  item: string; // 물건 id
+  day: number; // 그 일이 있었던 날
+  after: number; // 이 날부터 꺼낸다
+}
+
+/** 주인공이 알아낸 취향. 선물 반응과 식구의 귀띔으로 채워진다 */
+export interface KnownTaste {
+  loved?: string;
+  liked: string[];
+  disliked: string[];
 }

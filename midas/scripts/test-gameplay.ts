@@ -57,6 +57,8 @@ import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { dayOf } from '../src/game/core/time';
+import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf, takeCallbackLine } from '../src/game/village/gifts';
+import { fill } from '../src/game/core/korean';
 
 seedEvents(412);
 initVillage();
@@ -637,6 +639,87 @@ const savedConfidants = [...G.confidants];
 saveGame();
 loadGame();
 assert.deepEqual(G.confidants, savedConfidants, '저장했다 불러와도 명단이 같아야 함');
+
+// 18. 선물과 취향: 취향은 늘 같은 답, 선물값은 취향·형편·횟수로 갈리고, 준 먹을 것이 저녁상에 오르면 다음 날 그 일을 꺼낸다
+assert.equal(fill('{who:이/가} 좋아해', { who: '엘라' }), '엘라가 좋아해', '받침 없는 이름엔 가');
+assert.equal(fill('{who:이/가} 좋아해', { who: '알릭' }), '알릭이 좋아해', '받침 있는 이름엔 이');
+P.giftLog = {};
+P.knownTastes = {};
+const giftHouseOk = (n: (typeof G.npcs)[number]) => !!n.home && n.home !== P.home && !n.home.visitor && family(n.home).length >= 2;
+const gA = G.npcs.find(giftHouseOk)!;
+const gB = G.npcs.find((n) => giftHouseOk(n) && n.home !== gA.home)!;
+const tA = tasteOf(gA);
+assert.deepEqual(tasteOf(gA), tA, '취향은 몇 번을 계산해도 같아야 함');
+assert.ok(!tA.liked.includes(tA.loved) && !tA.liked.includes(tA.disliked) && tA.loved !== tA.disliked, '좋아함·싫어함이 겹치면 안 됨');
+for (const n of [gA, gB]) {
+  n.bond = 0;
+  n.body.trans = {};
+  n.home.hunger = 0;
+}
+addItem(P.inv, tA.loved);
+const lovedLine = giveGift(gA, tA.loved);
+assert.ok(lovedLine && !lovedLine.includes('{'), '선물 반응 대사가 빈칸 없이 나와야 함');
+assert.equal(gA.bond, 6, '아주 좋아하는 것은 인연 +6');
+assert.equal(P.knownTastes[gA.id]?.loved, tA.loved, '반응을 보고 취향을 알게 돼야 함');
+assert.equal(canGiftToday(gA), false, '같은 사람에게는 하루 한 번만');
+addItem(P.inv, tA.loved);
+assert.equal(giveGift(gA, tA.loved), null, '오늘 이미 받은 사람은 더 받지 않음');
+const tB = tasteOf(gB);
+addItem(P.inv, tB.disliked);
+giveGift(gB, tB.disliked);
+assert.equal(gB.bond, -3, '싫어하는 것은 인연 -3');
+P.giftLog[gA.id] = [dayOf() - 2, dayOf() - 1];
+gA.bond = 0;
+giveGift(gA, tA.loved);
+assert.equal(gA.bond, 1, '이번 주 세 번째 선물은 0.2배로 줄어야 함');
+// 굶는 집에 먹을 것: 형편 몫 +8, 끼니가 풀린다
+P.giftLog = {};
+gB.bond = 0;
+gB.home.hunger = 2;
+addItem(P.inv, 'bread');
+giveGift(gB, 'bread');
+assert.equal(gB.home.hunger, 1, '굶는 집에 먹을 것을 주면 굶주림이 하나 풀려야 함');
+assert.ok(gB.bond >= 5, '굶는 집에 먹을 것은 취향보다 크게 먹혀야 함');
+// 저녁상: 준 빵만 있는 집이 그 빵으로 저녁을 먹는다
+const dinnerH = gA.home;
+P.giftLog = {};
+dinnerH.pantry = {};
+dinnerH.goods = {};
+dinnerH.mealCredit = 0;
+dinnerH.fromPlayer = {};
+addItem(P.inv, 'bread');
+giveGift(gA, 'bread');
+assert.equal(dinnerH.fromPlayer.bread, 1, '먹을 선물은 그 집 선물 몫으로 기록돼야 함');
+for (const m of family(dinnerH)) {
+  m.trauma = 30;
+  delete m.callback;
+}
+eatDinnerWithGifts(dinnerH);
+assert.equal(dinnerH.fromPlayer.bread, undefined, '먹힌 선물 몫은 지워져야 함');
+assert.ok(family(dinnerH).every((m) => (m.trauma ?? 0) <= 27), '준 것으로 저녁을 먹으면 식구 트라우마가 줄어야 함');
+const memoNpc = family(dinnerH).find((m) => m.callback)!;
+assert.equal(memoNpc?.callback?.kind, 'dinner', '대표 한 사람이 그 저녁을 기억해야 함');
+assert.equal(takeCallbackLine(memoNpc), null, '기억은 그날 바로 꺼내지 않음');
+memoNpc.callback!.after = dayOf();
+const memoLine = takeCallbackLine(memoNpc);
+assert.ok(memoLine && !memoLine.includes('{') && !memoNpc.callback, '다음 날 기억을 한 번 꺼내고 지워야 함');
+// 식구에게 입맛 묻기
+P.knownTastes = {};
+gA.bond = 20;
+assert.ok(canAskTaste(gA), '인연 10 이상이면 식구 입맛을 물을 수 있음');
+const hint = tasteHintFrom(gA);
+assert.ok(hint && !hint.includes('{'), '식구 입맛 귀띔 대사');
+assert.ok(family(gA.home).some((m) => m !== gA && P.knownTastes![m.id]?.loved), '귀띔으로 다른 식구의 아주 좋아하는 것을 알게 돼야 함');
+// 저장: 선물 몫이 남는다
+P.giftLog = {};
+addItem(P.inv, 'bread');
+giveGift(gB, 'bread');
+const giftHomeId = gB.id;
+const giftShare = gB.home.fromPlayer?.bread;
+assert.ok((giftShare ?? 0) >= 1, '선물 몫이 쌓여야 함');
+saveGame();
+loadGame();
+assert.equal(G.npcs.find((n) => n.id === giftHomeId)!.home.fromPlayer?.bread, giftShare, '저장했다 불러와도 선물 몫이 남아야 함');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

@@ -79,6 +79,7 @@ export function saveGame() {
       seeds: b.seeds ? { ...b.seeds } : undefined,
       forSale: b.forSale ? { ...b.forSale } : undefined,
       goods: b.goods ? { ...b.goods } : undefined,
+      fromPlayer: b.fromPlayer ? { ...b.fromPlayer } : undefined,
       mealCredit: b.mealCredit,
       lastMealInfo: b.lastMealInfo,
       lastGoodsInfo: b.lastGoodsInfo,
@@ -269,6 +270,7 @@ export function loadGame() {
     b.seeds = undefined;
     b.forSale = undefined;
     b.goods = undefined;
+    b.fromPlayer = undefined;
     b.mealCredit = 0;
     b.lastMealInfo = undefined;
     b.lastGoodsInfo = undefined;

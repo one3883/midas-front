@@ -2,6 +2,10 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
 
+- **대사 데이터 작성 완료 · Gemini · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+  - *어디부터 읽나*: [data/dialogue/gifts.json](../data/dialogue/gifts.json), [data/dialogue/secrets.json](../data/dialogue/secrets.json), [data/dialogue/remarks.json](../data/dialogue/remarks.json), [data/dialogue/care.json](../data/dialogue/care.json), [data/dialogue/quirks.json](../data/dialogue/quirks.json), [data/dialogue/coping.json](../data/dialogue/coping.json), 기준 문서 [gemini-dialogue-handoff.md](gemini-dialogue-handoff.md).
+  - *왜 이 방식인가*: `gemini-dialogue-handoff.md` 2장 형식·분량·빈칸·조사 규칙과 3장 세계관 점검표를 지키고, 새 대사는 5장의 새 용어(바꾸기·굳히기·되돌리기·온몸 바꾸기)로 작성했다. 5장의 기존 `src/`·문서 용어 바꾸기는 이번 요청에서 제외되어 `src/` 코드는 수정하지 않았다. 쓰다가 막힌 점이나 `_요청`에 남긴 항목은 없다(모든 `_요청` 빈 배열).
+  - *확인*: `node -e` `JSON.parse` 6종 통과(`ok`), 허용 빈칸·조사·길이(말풍선 40자·대화 80자·`label` 30자)·배열 수량·세계관 금지어 점검 스크립트 통과(`ERRORS: 0`, `WARNINGS: 0`).
 - **현재 Git / 빌드 상태 · `feature/village-60` 최신 커밋 `68b71ca` 원격 푸시 완료**
   - *브랜치 & 원격*: `feature/village-60` → `origin/feature/village-60` (`447a8bd → 8e6910a → fe836bb → 68b71ca` 푸시 완료). 루트의 `GEMINI.md`는 사용자 설정 파일이라 미추적으로 남겨 두었다.
   - *에셋*: `assets.json`에 Crafting 시트 5종(`kitchenProps`, `tailorProps`, `blacksmithProps`, `woodworkProps`, `alcProps`)이 추가되어 `npm run assets` 기준 `1,447`개가 `public/assets/minifantasy/`에 복사된다. `main` 합치기·배포 시에는 `npm run deploy:assets`를 한 번 돌려 원격 에셋을 맞춘다.
@@ -11,6 +15,10 @@
   2. **장기 시뮬레이션**: 현재 7일 시뮬레이션(`meanMs 3.36ms`, 굶는 가구 0)까지는 확인했다. 큰 경제/행동 변경 뒤에는 `npm run sim`(1,000일)으로 장기 인구·재정·비밀 은닉 누적을 확인한다.
   3. **다음 기획 후보**: [유물과 변환 능력 설계 초안](relic-design.md)의 기존 유물 제약 개편(바람통 팔찌·번개 지팡이), [기능 개발과 멀티 대비 기준](feature-design.md) 참고.
 
+- **선물과 취향 · 선물이 저녁상에 오른다 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+  - *어디부터 읽나*: [village/gifts.ts](../src/game/village/gifts.ts) (`tasteOf`·`judgeGift`·`giveGift`·`eatDinnerWithGifts`·`takeCallbackLine`·`tasteHintFrom`), [data/dialogue/gifts.json](../data/dialogue/gifts.json) (임시 대사, Gemini가 다시 씀), [core/korean.ts](../src/game/core/korean.ts) `fill()`(`{who:이/가}` 빈칸), [player/actions.ts](../src/game/player/actions.ts) `openGiftMenu`·[선물한다]·[식구 입맛을 묻는다], [village/economy.ts](../src/game/village/economy.ts) `settle()`, [docs/npc-ai.md](npc-ai.md) "선물과 취향".
+  - *왜 이 방식인가*: 취향은 저장하지 않고 id로 계산한다. 새 저장 값은 `Building.fromPlayer`, `Npc.callback`, `P.giftLog`, `P.knownTastes`뿐이다. 굶는 집 도움 메뉴의 "음식 건네주기"(호감 +12 고정)는 같은 선물 규칙으로 합쳤다(형편 +8).
+  - *확인*: `tsc -b`, `eslint`, `npm test`(1~18번) 통과, `npm run sim -- --days 7 --seeds 412 --verify` 재현 일치(인구 61, 굶는 집 0).
 - **깊이 아는 이웃 · 트라우마 버티는 법(5가지)과 무너지는 모양 · [위로한다] · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/confidants.ts](../src/game/village/confidants.ts)(12자리 = 고정 4 **비워 둠, 사용자가 나중에 직접 정함** + 시뮬레이션 8), [units/coping.ts](../src/game/units/coping.ts)(순수 함수: `copingOf`·`traumaBand`·`withdrawnToday`·`copingReliefToday`·`breakdownOf`·`griefText`), [village/comfort.ts](../src/game/village/comfort.ts)(`comfortWays`·`comfort`), [village/tradeEconomy.ts](../src/game/village/tradeEconomy.ts)(`handleBreakdown`·`stepCopingRelief`·`stepHomeBreakdowns`), [village/economy.ts](../src/game/village/economy.ts) `twistNpc('tantrumHome')`, [units/people.ts](../src/game/units/people.ts) `addTrauma(n, d, cause, name)` → `Npc.grief`, [player/actions.ts](../src/game/player/actions.ts) `openComfortMenu`, [docs/npc-ai.md](npc-ai.md) "트라우마: 버티는 법과 무너지는 모양".
   - *왜 이 방식인가*: 예전에는 트라우마 75 이상이면 누구나 여관 난동이었다. 이제 성향으로 버티는 법(분노·일에 몰두·술·틀어박힘·털어놓음)이 정해지고 50~74 / 75~94 / 95+ 구간마다 다르게 드러난다. 무조건 난동(-18)이라는 배출구가 사라지자 30일 인구가 58 → 39로 무너져, **제 방식대로 버틴 날 -8 해소**와 비분노형 95+ 뒤틀림 확률 40%로 맞췄다. 위로는 버티는 법에 맞으면 -12, 틀어박힌 사람에게 [들어준다]는 오히려 +2.
