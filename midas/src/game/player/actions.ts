@@ -6,13 +6,13 @@ import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
-import type { Building, ChoiceOption, Npc } from '../core/types';
+import type { Building, ChoiceOption, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
 import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
-import { D8, cheb } from '../map/path';
+import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
@@ -40,6 +40,7 @@ import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor } from '../village/rumor';
+import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { P, facingUnit, pMonster } from './player';
@@ -101,22 +102,16 @@ export function move(dx: number, dy: number) {
     playerAttack(f);
     return;
   }
-  const canSlideTo = (tx: number, ty: number) =>
-    tx >= 0 &&
-    ty >= 0 &&
-    tx < W &&
-    ty < H &&
+  const isDirectStepOk = (tx: number, ty: number) =>
     !ch3Blocks(tx, ty) &&
-    tile[I(tx, ty)] !== RIVER &&
-    tile[I(tx, ty)] !== LAKE &&
-    pass(tx, ty) &&
+    canStepCell(P.x, P.y, tx, ty, (cx, cy) => pass(cx, cy) && tile[I(cx, cy)] !== RIVER && tile[I(cx, cy)] !== LAKE) &&
     !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
-  if ((t === RIVER || !pass(nx, ny)) && sx !== 0 && sy !== 0) {
-    // 대각선 이동이 모서리에 걸리면 통과 가능한 한 축으로 미끄러진다
-    if (canSlideTo(P.x + sx, P.y)) {
+  if (!isDirectStepOk(nx, ny) && sx !== 0 && sy !== 0) {
+    // 대각선 이동이 모서리·벽 틈에 걸리면 통과 가능한 한 축으로 미끄러진다
+    if (isDirectStepOk(P.x + sx, P.y)) {
       sy = 0;
-    } else if (canSlideTo(P.x, P.y + sy)) {
+    } else if (isDirectStepOk(P.x, P.y + sy)) {
       sx = 0;
     } else {
       if (t === RIVER) log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
@@ -130,7 +125,7 @@ export function move(dx: number, dy: number) {
       log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
       return;
     }
-    if (!pass(nx, ny)) return;
+    if (!canStepCell(P.x, P.y, nx, ny, pass)) return;
   }
   // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
   const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf());
@@ -439,10 +434,72 @@ function shop(n: Npc, isCaravan: boolean) {
         log('대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.');
       },
     });
+    if (G.smuggleFavor > 0) {
+      opts.push({
+        label: `사흘 이슬 [밀수·은폐 특가] (350냥 · 신뢰 ${G.smuggleFavor}회)`,
+        disabled: G.money < 350,
+        fn: () => {
+          G.money -= 350;
+          G.pdew++;
+          equipRelic('dew');
+          log('상인이 몰래 꺼낸 사흘 이슬을 350냥에 넘겨받았다.');
+        },
+      });
+      opts.push({
+        label: '암시장 구호 빵 3덩이 [뒷거래] (6냥)',
+        disabled: G.money < 6,
+        fn: () => {
+          G.money -= 6;
+          for (let i = 0; i < 3; i++) addItem(P.inv, 'bread');
+          log('구호용 비축 빵 3덩이를 6냥에 빼돌려 받았다.');
+        },
+      });
+    }
   }
   opts.push({ label: '곡식과 씨앗 거래', fn: () => farmShop(n, isCaravan) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}냥)`, opts, n);
+}
+
+function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
+  const hn = secretHouseLabel(B[s.houseIdx]);
+  const prompt = intro ?? `${hn}의 숨긴 약점(${s.kind === 'twistedKin' ? '뒤틀린 식구 은닉' : s.kind === 'theftRing' ? '야간 도둑질' : '상단 밀수'})을 쥐고 있다. 어떻게 움직일까?`;
+  const hasMeat = countItem(P.inv, 'meat') > 0;
+  const reward = s.kind === 'twistedKin' ? 45 : 30;
+  const captainAlive = !!G.captain && G.npcs.includes(G.captain);
+  choose(
+    prompt,
+    [
+      {
+        label: '약점을 잡아 입막음 값을 뜯어낸다 (+15~40냥)',
+        fn: () => { extortSecret(s); },
+      },
+      hasMeat
+        ? {
+            label: '고기 1덩이를 보태 은폐를 돕는다 (호감 +25 · 밀수·교단 특혜)',
+            fn: () => {
+              const idx = P.inv.findIndex((it) => it.id === 'meat');
+              if (idx >= 0) {
+                P.inv[idx]!.n -= 1;
+                if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+              }
+              coverSecretWithAid(s, 'meat');
+            },
+          }
+        : {
+            label: '5냥을 보태 은폐를 돕는다 (호감 +25 · 밀수·교단 특혜)',
+            disabled: G.money < 5,
+            fn: () => { coverSecretWithAid(s, 'silver'); },
+          },
+      {
+        label: captainAlive ? `경비대장에게 고발한다 (+${reward}냥)` : '경비대장이 자리에 없다',
+        disabled: !captainAlive,
+        fn: () => { reportSecretToCaptain(s); },
+      },
+      { label: '일단은 모른 척 물러난다', fn: () => {} },
+    ],
+    n,
+  );
 }
 
 /** 곁에 있는 사람에게 말 걸기. 상대와 상황에 따라 거래·부탁·선택지로 이어진다 */
@@ -636,10 +693,19 @@ export function talk() {
   if (mysteryTalk(n)) return;
   if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
   if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
+  const reportableSecrets =
+    n.job === '경비대장' && !pMonster()
+      ? G.secrets.filter((s) => s.status === 'hidden' && s.clues.includes('witness'))
+      : [];
+  const reportOpts: ChoiceOption[] = reportableSecrets.map((s) => ({
+    label: `${secretHouseLabel(B[s.houseIdx])}의 비밀 은닉을 고발한다 (+${s.kind === 'twistedKin' ? 45 : 30}냥)`,
+    fn: () => { reportSecretToCaptain(s); },
+  }));
   if (n.job === '경비대장' && P.mat && P.stage < 2 && !P.fugitive) {
     n.met = true;
     const ok = ['war', 'sell', 'rare'].includes(P.matKind ?? '');
     choose(`“2단계? 연방 기관에서만 가르친다. 중앙주까지 가서 2년이다. 학비를 내든가, 쓸 만한 재질이면 복무 계약을 하든가.”`, [
+      ...reportOpts,
       {
         label: '학비를 내고 간다 (3000냥, 2년)',
         disabled: G.money < 3000,
@@ -693,6 +759,17 @@ export function talk() {
           },
         },
         ...deliveryOptions(n, ['meat', 'flour', 'egg', 'milk'], reopenInn),
+        ...(activeSecrets().length > 0 && !pMonster()
+          ? [
+              {
+                label: '여관의 수상한 소문을 엿듣는다',
+                fn: () => {
+                  const res = eavesdropInnRumors();
+                  choose(res.text, [{ label: '알아둔다', fn: () => {} }], n);
+                },
+              },
+            ]
+          : []),
         { label: '그냥 이야기한다', fn: () => {
           const l = talkLine(n);
           if (l) {
@@ -811,8 +888,41 @@ export function talk() {
         },
       ]
     : [];
+  const inInn = bidA[I(P.x, P.y)] === B.indexOf(innH) || bidA[I(n.x, n.y)] === B.indexOf(innH);
+  const innRumorOpts: ChoiceOption[] =
+    inInn && activeSecrets().length > 0 && !pMonster()
+      ? [
+          {
+            label: '여관 손님들의 수상한 수군거림을 엿듣는다',
+            fn: () => {
+              const res = eavesdropInnRumors();
+              choose(res.text, [{ label: '단서를 기억해 둔다', fn: () => {} }], n);
+            },
+          },
+        ]
+      : [];
+  const houseSecret = n.home && n.home !== P.home && !pMonster() ? secretForHouse(n.home) : undefined;
+  const secretOpts: ChoiceOption[] = houseSecret
+    ? [
+        !houseSecret.clues.includes('witness')
+          ? {
+              label: houseSecret.clues.includes('inn') ? '여관에서 들은 수상한 소문을 캐묻는다' : '집 안팎의 수상한 흔적을 캐묻는다',
+              fn: () => {
+                const intro = inspectSecretAtHouse(houseSecret);
+                openSecretResolutionMenu(n, houseSecret, intro);
+              },
+            }
+          : {
+              label: '은닉한 비밀을 두고 담판을 짓는다',
+              fn: () => { openSecretResolutionMenu(n, houseSecret); },
+            },
+      ]
+    : [];
   choose(`“${line}”`, [
+    ...reportOpts,
     ...donorOpts,
+    ...innRumorOpts,
+    ...secretOpts,
     { label: '길을 묻는다', fn: () => askWay(n) },
     ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },

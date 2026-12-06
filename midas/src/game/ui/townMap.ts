@@ -2,10 +2,12 @@
 // 그림은 scripts/build-paper-map.mjs가 tmx에서 만든다. 광장 안내판에서 열면 안내판 자리에 점을 찍는다(village/wayfinding.ts).
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
-import { hideout } from '../map/map';
+import { G } from '../core/state';
+import { hideout, houses } from '../map/map';
 import { places, W, H, tileSize } from '../map/town';
 import { P } from '../player/player';
-import { isHome } from '../rules/wayfinding';
+import { mapPlaceLabel } from '../rules/wayfinding';
+import { householdOf } from '../village/households';
 
 const districts = places.filter(o => o.type === 'district').map(o => ({
   name: o.name, x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Number(o.height),
@@ -48,15 +50,22 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     pct(d.x + d.width / 2, d.y + 24, label);
     map.append(label);
   }
-  // 내 집(6장에는 움막)만은 내가 아니까 적어 둔다
+  // 기능이 있는 건물은 그대로 적고, 살림집은 사는 사람 직업 기준('<직업>의 집')으로 적는다
   const myHome = P.home?.name;
   for (const p of places) {
     if (!PUBLIC_KINDS.includes(p.type)) continue;
-    const mine = p.name === myHome, parents = p.name === '주인공 집';
-    if (isHome(p.name) && !mine && !parents) continue;
+    const homeObj = houses.find((h) => h.name === p.name);
+    const living = G.npcs.filter((n) => n.home?.name === p.name);
+    const residents = living.length ? living : (G.npcs.length ? [] : (householdOf(homeObj)?.adults ?? []));
+    const info = mapPlaceLabel(p.name, p.type, {
+      myHomeName: myHome,
+      isHideout: P.home === hideout,
+      residents,
+    });
+    if (!info) continue;
     const label = document.createElement('span');
-    label.textContent = mine ? (P.home === hideout ? '움막' : '우리 집') : parents ? '부모님 집' : p.name;
-    if (mine || parents) label.className = 'mine';
+    label.textContent = info.text;
+    if (info.kind !== 'public') label.className = info.kind;
     pct(Number(p.x), Number(p.y) + 10, label);
     map.append(label);
   }

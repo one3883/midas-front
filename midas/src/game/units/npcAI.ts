@@ -16,8 +16,8 @@ import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
-import { B, EXIT_E, EXIT_W, H, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
-import { D8, bfs, cheb, clearLine } from '../map/path';
+import { B, EXIT_E, EXIT_W, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
+import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
 import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
@@ -110,7 +110,7 @@ function escapeStep(n: Npc, threats: { x: number; y: number }[]): boolean {
   for (const [dx, dy] of D8) {
     const x = n.x + dx;
     const y = n.y + dy;
-    if (x < 0 || y < 0 || x >= W || y >= H || !pass(x, y)) continue;
+    if (!canStep(n.x, n.y, x, y, pass)) continue;
     const minD = Math.min(...threats.map((th) => cheb({ x, y }, th)));
     const euclid = threats.reduce((acc, th) => acc + Math.hypot(x - th.x, y - th.y), 0);
     // 부서진 문 안쪽은 막다른 골목이 되기 쉬우니 피하고, 멀쩡한 문·열린 길을 선호한다
@@ -128,7 +128,7 @@ function escapeStep(n: Npc, threats: { x: number; y: number }[]): boolean {
     for (const [dx, dy] of D8) {
       const x = n.x + dx;
       const y = n.y + dy;
-      if (x < 0 || y < 0 || x >= W || y >= H || !pass(x, y)) continue;
+      if (!canStep(n.x, n.y, x, y, pass)) continue;
       const minD = Math.min(...threats.map((th) => cheb({ x, y }, th)));
       const euclid = threats.reduce((acc, th) => acc + Math.hypot(x - th.x, y - th.y), 0);
       const score = minD * 10 + euclid * 0.5;
@@ -159,7 +159,7 @@ function stepFighterToward(n: Npc, f: Foe, pth: number[] | null) {
   for (const [dx, dy] of D8) {
     const nx = n.x + dx;
     const ny = n.y + dy;
-    if (nx < 0 || ny < 0 || nx >= W || ny >= H || !pass(nx, ny)) continue;
+    if (!canStep(n.x, n.y, nx, ny, pass)) continue;
     if (G.foes.some((o) => o.x === nx && o.y === ny)) continue;
     const d = Math.hypot(f.x - nx, f.y - ny);
     if (d < bd) {

@@ -147,6 +147,19 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     }
   }
 
+  // 모든 실내 바닥 칸의 8방향 이웃 중 실내(FLOOR)·문(DOOR)·강이 아닌 칸을 WALL로 봉합해 틈새 출입을 막는다
+  for (const [fx, fy] of b.floors) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = fx + dx, ny = fy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const ni = I(nx, ny);
+      if (tile[ni] !== FLOOR && tile[ni] !== DOOR && tile[ni] !== RIVER) {
+        tile[ni] = WALL;
+        bidA[ni] = b.id;
+      }
+    }
+  }
+
   bidA[I(...door)] = b.id;
   tile[I(...door)] = DOOR;
   // 문 바로 앞 바깥 칸이 장애물에 막히지 않도록 보장
@@ -163,7 +176,7 @@ export const familyHouse = houses[3];
 export const hideout = room('나무꾼 집');
 for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
-for (const name of ['과수원지기 집', '남문 농가', '주택가 여관', '창고지기의 집', '마을 회관', '정거장 숙소']) {
+for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '정거장 숙소']) {
   const b = B.find(x => x.name === name);
   if (b) houses.push(b);
 }
@@ -173,7 +186,7 @@ export const smithyH = B.find(b => b.name === '대장간')!;
 export const bakeryH = B.find(b => b.name === '빵집')!;
 export const clinicH = B.find(b => b.name === '의원')!;
 export const tailorShopH = B.find(b => b.name === '직물점')!;
-export const innH = B.find(b => b.name === '주택가 여관')!;
+export const innH = B.find(b => b.name === '중앙 여관')!;
 /** 수레 공방 동쪽 잡화점. 주인 식구 셋이 살며 번갈아 계산대를 지킨다 (사고팔기는 아직 없다) */
 export const generalStore = B.find(b => b.name === '잡화점')!;
 /** 계산대 뒤 서는 칸: 문에서 안쪽으로 세 칸. 바로 앞 칸(문 -2)에 계산대 탁자가 놓인다 (map/furniture.ts) */

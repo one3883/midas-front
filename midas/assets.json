@@ -706,6 +706,26 @@
     "crops": {
       "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Crops/Minifantasy_FarmSeedsAndCrops.png",
       "out": "world/crops.png"
+    },
+    "kitchenProps": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Crafting_Professions/Cooking/Minifantasy_CraftingAndProfessions2KitchenProp.png",
+      "out": "world/kitchen_props.png"
+    },
+    "tailorProps": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Tailor/Minifantasy_CraftingAndProfessionsTailorProps.png",
+      "out": "world/tailor_props.png"
+    },
+    "blacksmithProps": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Blacksmith/Minifantasy_CraftingAndProfessionsBlacksmithProps.png",
+      "out": "world/blacksmith_props.png"
+    },
+    "woodworkProps": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Woodwork/Minifantasy_CraftingAndProfessionsWoodworkProps.png",
+      "out": "world/woodwork_props.png"
+    },
+    "alcProps": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Alchemy/Minifantasy_CraftingAndProfessionsLaboratoryProp.png",
+      "out": "world/alc_props.png"
     }
   },
   "creatures": {

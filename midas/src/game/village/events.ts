@@ -15,6 +15,7 @@ import { family } from '../units/people';
 import { collectTax, spawnKnight } from './federation';
 import { checkCulprit, mysteryEvents } from './mystery';
 import { rumor } from './rumor';
+import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
 import { pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
@@ -37,7 +38,8 @@ export function timedEvents(d: number, t: number) {
   // 06:00 숨은 뒤틀린 것이 들킴 (이주는 일어나지 않는다)
   if (t === 6 * 60) {
     for (const f of G.foes) {
-      if (f.settled && f.hidden && !f.nameless && chance(0.2)) {
+      const tuckedInHouse = G.secrets.some((s) => s.status === 'hidden' && s.kind === 'twistedKin' && s.hiddenName === f.origin);
+      if (f.settled && f.hidden && !f.nameless && !tuckedInHouse && chance(0.2)) {
         f.hidden = false;
         log(`헌터가 황무지 바위 틈에서 ${J(f.origin!, '이었던', '였던')} 것을 찾아냈다는 말이 돈다.`);
       }
@@ -59,6 +61,7 @@ export function timedEvents(d: number, t: number) {
     if (!hasK && (d === 6 || (d > 6 && d - G.lastTax >= 10))) spawnKnight('tax');
     else if (!hasK && d - G.lastHunt >= 3 && (G.foes.some((f) => f.origin || (f.settled && !f.nameless)) || P.seenTwisted)) spawnKnight('hunt');
     stepSupplyCrisis(d);
+    maybeStartSmuggleSecret(d);
   }
   // 16:00 세금
   if (t === 16 * 60) {
@@ -95,6 +98,10 @@ export function timedEvents(d: number, t: number) {
     desperate(d === 3 && !G.forcedDesperate, pendingClassmate());
     if (d === 3) G.forcedDesperate = true;
     if (d === JDAY + 2 || (d > JDAY + 2 && chance(0.12))) spawnFugitive();
+  }
+  // 23:30 은닉한 뒤틀린 식구 먹이 주기
+  if (t === 23 * 60 + 30) {
+    stepSecretsNight(d);
   }
   // 02:00 교단
   if (t === 2 * 60) cultVisit();

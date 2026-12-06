@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { ArtisanMood, Corpse, CraftedRelic, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, SupplyCrisis } from './types';
+import type { ArtisanMood, Corpse, CraftedRelic, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, SupplyCrisis, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -72,6 +72,9 @@ export const G = {
   artisanMood: null as ArtisanMood | null, // 장인 변환 충동 · 유물 제작 상태 머신
   lastMoodDay: -99,
   craftedRelics: {} as Record<string, CraftedRelic>,
+  secrets: [] as VillageSecret[], // 4번: 마을 내 비밀 은닉 · 여관 소문 수사 사건
+  nextSecretId: 1,
+  smuggleFavor: 0, // 은폐 조력으로 얻은 밀수·교단 특혜 횟수
   econStats: {
     harvested: 0,
     consumedMeals: 0,

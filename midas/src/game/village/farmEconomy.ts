@@ -243,8 +243,11 @@ export function initEconomy() {
   ensureHouseFields(generalStore);
   generalStore.householdLabel = '잡화점';
   generalStore.money = STORE_INITIAL_MONEY;
-  // 첫날 아침부터 여관·장터 상인이 실물 재고로 빵·식재료를 팔 수 있게 기본 재고를 채운다
-  innH.goods = { ...innH.goods, bread: (innH.goods?.bread ?? 0) + 3, stew: (innH.goods?.stew ?? 0) + 2 };
+  // 첫날 아침부터 중앙 여관·장터 상인이 실물 재고로 빵·식재료를 팔 수 있게 기본 재고를 채운다
+  ensureHouseFields(innH);
+  innH.householdLabel = '중앙 여관';
+  innH.money = 40;
+  innH.goods = { ...innH.goods, bread: (innH.goods?.bread ?? 0) + 4, stew: (innH.goods?.stew ?? 0) + 3, meat: (innH.goods?.meat ?? 0) + 1 };
   for (const s of G.npcs) {
     if (s.job === '상인') {
       ensureHouseFields(s.home);
@@ -280,6 +283,12 @@ export function ensureEconomyInitialized() {
   generalStore.householdLabel ??= '잡화점';
   if (generalStore.money === 0 && !generalStore.dailyEarned && !generalStore.dailySpent && !Object.keys(generalStore.forSale ?? {}).length) {
     generalStore.money = STORE_INITIAL_MONEY;
+  }
+  ensureHouseFields(innH);
+  innH.householdLabel ??= '중앙 여관';
+  if (innH.money === 0 && !innH.dailyEarned && !innH.dailySpent && !Object.keys(innH.goods ?? {}).length) {
+    innH.money = 40;
+    innH.goods = { ...innH.goods, bread: 4, stew: 3, meat: 1 };
   }
   G.laborJobs ??= [];
   G.nextLaborId ??= 1;

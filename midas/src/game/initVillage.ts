@@ -18,6 +18,9 @@ export function initVillage() {
   G.artisanMood = null;
   G.lastMoodDay = -99;
   G.craftedRelics = {};
+  G.secrets = [];
+  G.nextSecretId = 1;
+  G.smuggleFavor = 0;
   initPeople();
   initPlayer();
   initEconomy();

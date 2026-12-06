@@ -527,3 +527,22 @@ export interface MonthRun {
   hurt: number;
   met: number;
 }
+
+/** 4번: 마을 내 비밀 은닉 · 여관 소문 수사 사건 */
+export type SecretKind = 'twistedKin' | 'theftRing' | 'smuggle';
+export type SecretClue = 'inn' | 'witness';
+export type SecretStatus = 'hidden' | 'extorted' | 'covered' | 'reported';
+
+export interface VillageSecret {
+  id: number;
+  kind: SecretKind;
+  houseIdx: number; // 혐의 가구 (B 인덱스)
+  culpritId: number; // 주동자 NPC id (도둑·밀수꾼·가장)
+  culpritName: string;
+  hiddenName?: string; // 숨겨진 식구 이름 (twistedKin)
+  day: number; // 사건 발생 일차
+  clues: SecretClue[]; // 모은 단서 ('inn' = 여관 소문, 'witness' = 집 앞·대화 추궁)
+  status: SecretStatus;
+  fedMeat: number; // 밤마다 몰래 먹인 고기 누적 수
+  starveNights: number; // 고기가 떨어져 굶긴 밤 수
+}

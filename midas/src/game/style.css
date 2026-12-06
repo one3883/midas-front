@@ -47,6 +47,7 @@ canvas#screen {
   text-shadow: 0 0 2px #efe2bd, 0 0 2px #efe2bd, 0 0 3px #efe2bd;
 }
 .plaza-overview span.mine { color: #7a1d12; text-decoration: underline; }
+.plaza-overview span.home { color: #523e28; font-weight: 500; }
 .plaza-overview em {
   color: #5a4630b0; font: italic 600 clamp(9px, 1.3vw, 16px) serif; letter-spacing: 2px;
 }

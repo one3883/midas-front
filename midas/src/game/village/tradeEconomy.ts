@@ -21,6 +21,7 @@ import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, me
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
 import { rumor } from './rumor';
+import { maybeLeakSecretAtTavern } from './secrets';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -233,14 +234,13 @@ function stepMill(d: number) {
   }
 }
 
-/** 10:30 여관 제빵·조리 (밀가루→빵, 고기·달걀·우유→따뜻한 식사) */
+/** 10:30 중앙 여관 제빵·조리 (밀가루→빵, 고기·달걀·우유→따뜻한 식사) */
 function stepInnKitchen(d: number) {
   const innNpc = G.npcs.find((n) => ['여관 주인', '조리사', '제빵사'].includes(n.job) && canWorkToday(n, d));
   if (!innNpc) return;
-  const innH = innNpc.home;
   ensureHouseFields(innH);
 
-  const baker = G.npcs.find((n) => n.job === '제빵사' && n.home === innH && canWorkToday(n, d));
+  const baker = G.npcs.find((n) => n.job === '제빵사' && canWorkToday(n, d));
   if (baker) {
     let flourHave = innH.goods?.flour ?? 0;
     if (flourHave < 2) flourHave += buyGoodFromVillage(innH, 'flour', 2 - flourHave, '여관 납품');
@@ -250,11 +250,12 @@ function stepInnKitchen(d: number) {
       addGood(innH, 'bread', use * 2);
       G.econStats.craftedGoods += use * 2;
       addHouseLog(innH, `${baker.name}: 밀가루 ${use}포대로 빵 ${use * 2}덩이 구움`);
-      addNpcLog(baker, `빵 ${use * 2}덩이를 구워 여관 진열대에 올렸다`);
+      addNpcLog(baker, `중앙 여관 화덕에서 빵 ${use * 2}덩이를 구워 진열대에 올렸다`);
+      if (innH.money >= 16) transferMoney(innH, baker.home, 2, baker);
     }
   }
 
-  const cook = G.npcs.find((n) => n.job === '조리사' && n.home === innH && canWorkToday(n, d));
+  const cook = G.npcs.find((n) => n.job === '조리사' && canWorkToday(n, d));
   if (cook) {
     let made = 0;
     // 고기 우선 조리 (고기 1 → 따뜻한 식사 2그릇)
@@ -522,8 +523,8 @@ function stepInnAndExports(d: number) {
   // 1) 여관: 마을 내 외지인의 식사·숙박 (외부 화폐 유입) + 돈 있는 가구 외식/식량 보충
   const innOwner = G.npcs.find((n) => n.job === '여관 주인' && canWorkToday(n, d));
   if (innOwner) {
-    const innH = innOwner.home;
     ensureHouseFields(innH);
+    ensureHouseFields(innOwner.home);
     let innRev = 0;
 
     // 마을에 머무는 외지인(상단·기사·징세관·연방 관리)이 여관 이용
@@ -541,7 +542,7 @@ function stepInnAndExports(d: number) {
         innRev += 2; // 숙박비
         G.econStats.exported += 2;
       }
-      addNpcLog(v, '주택가 여관에서 끼니와 잠자리를 해결했다');
+      addNpcLog(v, '중앙 여관에서 끼니와 잠자리를 해결했다');
     }
     if (innRev > 0) {
       innH.money += innRev;
@@ -573,8 +574,11 @@ function stepInnAndExports(d: number) {
     const totalInn = innRev + localRev;
     if (totalInn > 0) {
       innH.lastGoodsInfo = `여관 매출 +${totalInn}냥`;
-      addHouseLog(innH, `${innOwner.name}: 여관 음식·숙박 +${totalInn}냥`);
-      addNpcLog(innOwner, `여관 영업으로 ${totalInn}냥을 올렸다`);
+      addHouseLog(innH, `${innOwner.name}: 중앙 여관 음식·숙박 +${totalInn}냥`);
+      const share = Math.max(2, Math.floor(totalInn * 0.45));
+      const paidShare = transferMoney(innH, innOwner.home, share, innOwner);
+      if (paidShare > 0) addHouseLog(innOwner.home, `${innOwner.name}: 중앙 여관 운영 몫 +${paidShare}냥`);
+      addNpcLog(innOwner, `중앙 여관 영업으로 ${totalInn}냥을 올렸다`);
     }
   }
 
@@ -737,7 +741,7 @@ function stepPublicPayroll(d: number) {
 
 /** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식·술 값을 낸다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
 export function stepTavernVisit(n: Npc, d: number) {
-  if (n.home === innH || n.outsider || n.job === '아이' || n.job === '기둥') return;
+  if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '기둥') return;
   const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
   if (n.tavernSlot === slot) return;
   n.tavernSlot = slot;
@@ -748,6 +752,7 @@ export function stepTavernVisit(n: Npc, d: number) {
     handleTavernTantrum(n);
     return;
   }
+  maybeLeakSecretAtTavern(n);
   const item =
     (innH.goods?.stew ?? 0) > 0 && n.home.money >= GOODS.stew.price
       ? 'stew'

@@ -41,9 +41,10 @@ const FURN_R: Record<number, FurnSpec[]> = {
     { sheet: 'townsProps', rect: [58, 54, 5, 9] },
   ], // 꽃 화분
   11: [
+    { sheet: 'towns2Props', rect: [10, 11, 27, 9] },
     { sheet: 'towns2Props', rect: [10, 27, 19, 9] },
     { sheet: 'towns2Props', rect: [10, 43, 12, 9] },
-  ], // 가죽 소파
+  ], // 가죽 소파·안락의자
   12: [
     { sheet: 'cityProps', rect: [216, 21, 16, 16] },
     { sheet: 'cityProps', rect: [240, 21, 16, 16] },
@@ -59,8 +60,14 @@ const FURN_R: Record<number, FurnSpec[]> = {
     { sheet: 'townsProps', rect: [107, 227, 11, 11] },
     { sheet: 'townsProps', rect: [123, 227, 11, 11] },
   ], // 음식 차려진 식탁
-  15: [{ sheet: 'townsProps', rect: [35, 120, 18, 24] }], // 용광로
-  16: [{ sheet: 'townsProps', rect: [147, 136, 10, 7] }], // 모루
+  15: [
+    { sheet: 'blacksmithProps', rect: [39, 5, 18, 25] },
+    { sheet: 'townsProps', rect: [35, 120, 18, 24] },
+  ], // 용광로
+  16: [
+    { sheet: 'blacksmithProps', rect: [10, 16, 12, 10] },
+    { sheet: 'townsProps', rect: [147, 136, 10, 7] },
+  ], // 모루
   17: [
     { sheet: 'towns2Props', rect: [232, 39, 6, 9] },
     { sheet: 'towns2Props', rect: [248, 39, 7, 9] },
@@ -84,6 +91,25 @@ const FURN_R: Record<number, FurnSpec[]> = {
     { sheet: 'cityProps', rect: [17, 64, 14, 8] },
     { sheet: 'cityProps', rect: [33, 64, 14, 8] },
   ], // 꽃 상자
+  24: [
+    { sheet: 'cityProps', rect: [271, 167, 16, 17] },
+    { sheet: 'cityProps', rect: [295, 167, 16, 17] },
+  ], // 여관 주점 카운터
+  25: [
+    { sheet: 'cityProps', rect: [368, 171, 12, 13] },
+    { sheet: 'cityProps', rect: [15, 62, 16, 10] },
+  ], // 오크통·나무 상자
+  26: [{ sheet: 'kitchenProps', rect: [1, 4, 11, 18] }], // 부뚜막 화덕
+  27: [{ sheet: 'kitchenProps', rect: [12, 21, 16, 8] }], // 주방 음식 조리대
+  28: [{ sheet: 'tailorProps', rect: [36, 6, 24, 18] }], // 베틀
+  29: [{ sheet: 'tailorProps', rect: [7, 9, 17, 15] }], // 물레
+  30: [{ sheet: 'woodworkProps', rect: [135, 13, 21, 14] }], // 목공 작업대
+  31: [{ sheet: 'alcProps', rect: [2, 10, 27, 16] }], // 약초·연금 조제대
+  32: [{ sheet: 'blacksmithProps', rect: [70, 16, 7, 10] }], // 담금질 물통
+  33: [
+    { sheet: 'blacksmithProps', rect: [3, 36, 13, 12] },
+    { sheet: 'blacksmithProps', rect: [19, 36, 13, 12] },
+  ], // 방패·장비 거치대
 };
 const furnCache: Record<string, HTMLCanvasElement> = {};
 

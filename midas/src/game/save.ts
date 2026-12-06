@@ -38,7 +38,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -95,6 +95,7 @@ export function saveGame() {
     st.crisis = G.crisis ? { ...G.crisis, goods: [...G.crisis.goods] } : null;
     st.artisanMood = G.artisanMood ? { ...G.artisanMood } : null;
     st.craftedRelics = { ...G.craftedRelics };
+    st.secrets = G.secrets.map((s) => ({ ...s, clues: [...s.clues] }));
     st.doorHp = { ...G.doorHp };
     st.npcs = G.npcs.map(ser);
     st.pendingGraves = G.pendingGraves.map((n) => ({ name: n.name, job: n.job, graveDue: n.graveDue }));
@@ -208,11 +209,14 @@ export function loadGame() {
   G.cmDay = -1;
   G.cmStage = 0;
   G.lastTax = G.lastHunt = G.lastCrisisDay = G.lastMoodDay = -99;
+  G.nextSecretId = 1;
+  G.smuggleFavor = 0;
   G.econInit = false;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
   G.artisanMood = st.artisanMood ? { ...st.artisanMood } : null;
   G.craftedRelics = st.craftedRelics ? { ...st.craftedRelics } : {};
+  G.secrets = Array.isArray(st.secrets) ? st.secrets.map((s: any) => ({ ...s, clues: [...(s.clues ?? [])] })) : [];
   G.doorHp = st.doorHp ? { ...st.doorHp } : {};
   G.laborJobs = [];
   G.nextLaborId = 1;

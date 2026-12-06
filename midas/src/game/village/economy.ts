@@ -30,6 +30,7 @@ import {
 } from './farmEconomy';
 import { transferLifeToTwisted } from './lifeStories';
 import { rumor } from './rumor';
+import { createSecret } from './secrets';
 import { CROPS } from '../map/crops';
 
 /** 하루 결산 (21시). 헌터 핵 정산 → 곳간 실제 식량으로 저녁 식사 → 겨울 보온석 지출 및 관리인 수금 */
@@ -313,6 +314,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void): boo
       addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${th.cash}냥을 훔쳐 왔다`);
       rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
     }
+    if (chance(0.55)) createSecret({ kind: 'theftRing', house: n.home, culprit: n });
     clearTheft(n);
     return true;
   }
@@ -362,9 +364,26 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' = 'desperate'):
     rumor(`여관에서 ${J(a.name, '이', '가')} 난동을 부리다 그만 뒤틀려 버렸대. 여관 안이 아수라장이 됐대.`);
     return f;
   }
+  const pleader = fam.find((n) => n.job !== '아이') || fam[0];
+  // 4번: 의리가 높고 연방 신뢰가 낮은 가구는 뒤틀린 식구를 바로 알리지 않고 집 안·헛간에 몰래 숨긴다
+  const avgLoyalty = fam.length ? fam.reduce((s, m) => s + m.tr.의리, 0) / fam.length : 0;
+  const avgCred = fam.length ? fam.reduce((s, m) => s + m.tr.연방신뢰, 0) / fam.length : 100;
+  if (pleader && h !== innH && h !== P.home && avgLoyalty >= 60 && avgCred < 50) {
+    const hidden = createSecret({ kind: 'twistedKin', house: h, culprit: pleader, hiddenFoe: f, hiddenName: a.name });
+    if (hidden) {
+      f.x = h.floors[0][0];
+      f.y = h.floors[0][1];
+      f.hidden = true;
+      f.settled = true;
+      f.aggr = false;
+      f.sleep = 12;
+      addHouseLog(h, `${J(a.name, '이', '가')} 뒤틀렸으나 식구들이 문 걸어 잠그고 헛간에 숨겼다`);
+      log(`${hn} 집에서 묵직한 문 잠기는 소리가 들린다. 안에서 무언가 숨기는 기색이다.`);
+      return f;
+    }
+  }
   log(`${hn} 집에서 비명이 터진다. ${J(a.name, '이', '가')} 변환에 실패했다. ${m} 갑옷이 온몸을 뒤덮는다.`);
   rumor(`${J(a.name, '이', '가')} 뒤틀렸어. 굶다가 손가락 하나 팔려던 거래.`);
-  const pleader = fam.find((n) => n.job !== '아이') || fam[0];
   const atHome = !P.fugitive && indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
   const nearP = cheb(P, f) <= 12;
   if (pleader && !atHome && !nearP) log(`멀리서 ${hn} 집 쪽 비명이 들린다.`);

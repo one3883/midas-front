@@ -26,7 +26,11 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, epass, generalStore, houses, innH, lordH, shopCounter } from '../src/game/map/map';
+import { EXIT_W, B, I, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { DOOR, FLOOR, STONE, WALL } from '../src/game/map/tiles';
+import { canStep } from '../src/game/map/path';
+import { move } from '../src/game/player/actions';
+import { F_ALCHEMY, F_FORGE, F_KITCHEN_STOVE, F_LOOM, furn } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
@@ -34,6 +38,8 @@ import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
+import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, stepSecretsNight } from '../src/game/village/secrets';
+import { twistNpc } from '../src/game/village/economy';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { iconFor } from '../src/game/render/sprites';
@@ -42,6 +48,7 @@ import { IRON_KNIGHT } from '../src/game/units/dialogue';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
+import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
 
 seedEvents(412);
@@ -98,6 +105,11 @@ fh.path = [];
 const bear = makeBear(sx + 3, sy);
 assert.ok(epass(bear.x, bear.y));
 bear.hp = 4;
+for (const o of G.npcs) if (o !== fh && FIGHTERS.includes(o.job) && Math.hypot(o.x - bear.x, o.y - bear.y) <= 15) {
+  o.x = o.home.door[0];
+  o.y = o.home.door[1];
+  o.path = [];
+}
 const money0 = fh.home.money;
 G.foes = [bear];
 G.monthRun = false;
@@ -390,6 +402,122 @@ assert.ok(rescued && G.npcs.includes(rescued) && rescued.job === '재봉사', '�
 P.skyCloak = 1;
 equipRelic('skyCloak');
 assert.ok(attacksOf(pDummy).some((a) => a.n === '바람 도약'), '하늘을 나는 옷 장착 시 전용 전투 스킬 해금');
+
+// 13. 중앙 여관 신축 · 옛 여관(남쪽 이층집) 분리 & 4번 비밀 은닉 · 여관 소문 수사 3분기 검증
+assert.equal(innH.name, '중앙 여관', '마을 중심 신축 여관이 innH여야 함');
+assert.ok(innH.floors.length >= 60, '중앙 여관은 넓은 홀 타일을 가져야 함');
+const oldInnHouse = houses.find((h) => h.name === '남쪽 이층집');
+assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '옛 여관 건물은 남쪽 이층집(식구 거주·침대 보유)으로 남아야 함');
+
+G.secrets = [];
+G.nextSecretId = 1;
+G.smuggleFavor = 0;
+const hideHouse = houses.find((h) => h !== innH && h !== oldInnHouse && h !== P.home && family(h).length >= 2)!;
+const [hideTarget, hideKin] = family(hideHouse);
+for (const mem of family(hideHouse)) {
+  mem.tr.의리 = 85;
+  mem.tr.연방신뢰 = 20;
+}
+hideHouse.goods = { ...hideHouse.goods, meat: 2 };
+twistNpc(hideTarget, 'desperate');
+const kinSecret = G.secrets.find((s) => s.kind === 'twistedKin' && s.status === 'hidden')!;
+assert.ok(kinSecret && kinSecret.hiddenName === hideTarget.name, '의리 높고 연방신뢰 낮은 집은 뒤틀린 식구를 숨긴 비밀 사건이 열려야 함');
+const hiddenTw = G.foes.find((f) => f.kind === 'tw' && f.origin === hideTarget.name)!;
+assert.ok(hiddenTw && hiddenTw.hidden && !hiddenTw.aggr, '숨겨진 뒤틀린 식구는 은닉·비선공 상태여야 함');
+stepSecretsNight(6);
+assert.equal(kinSecret.fedMeat, 1, '밤 23:30 은닉 유지 시 고기 1덩이를 몰래 먹여야 함');
+
+const gossipPatron = G.npcs.find((n) => n.home !== hideHouse && n.home !== innH && n.job !== '아이')!;
+maybeLeakSecretAtTavern(gossipPatron, true);
+assert.ok(kinSecret.clues.includes('inn'), '중앙 여관 소문 유출 시 inn 단서가 열려야 함');
+const eaves = eavesdropInnRumors();
+assert.ok(eaves.secret?.id === kinSecret.id, '중앙 여관에서 엿듣기로 비밀 단서를 확인할 수 있어야 함');
+inspectSecretAtHouse(kinSecret);
+assert.ok(kinSecret.clues.includes('witness'), '혐의 가구 추궁 시 witness 단서가 확보되어야 함');
+
+const bondBeforeCover = hideKin.bond ?? 0;
+coverSecretWithAid(kinSecret, 'meat');
+assert.equal(kinSecret.status, 'covered');
+assert.equal(G.smuggleFavor, 1, '은폐 조력 시 밀수·교단 특혜가 열려야 함');
+assert.ok((hideKin.bond ?? 0) > bondBeforeCover, '은폐 조력 시 가족 호감이 올라야 함');
+
+const extortHouse = houses.find((h) => h !== hideHouse && h !== innH && h !== P.home && family(h).length >= 1)!;
+const thiefNpc = family(extortHouse).find((m) => m.job !== '아이')!;
+extortHouse.money = 50;
+const theftSec = createSecret({ kind: 'theftRing', house: extortHouse, culprit: thiefNpc })!;
+const moneyBeforeExtort = G.money;
+const bondBeforeExtort = thiefNpc.bond ?? 0;
+extortSecret(theftSec);
+assert.equal(theftSec.status, 'extorted');
+assert.ok(G.money > moneyBeforeExtort && (thiefNpc.bond ?? 0) < bondBeforeExtort, '협박 갈취 시 돈을 얻고 가족 호감이 떨어져야 함');
+
+const smuggleHouse = houses.find((h) => h !== hideHouse && h !== extortHouse && h !== innH && h !== P.home && family(h).length >= 1)!;
+const smugglerNpc = family(smuggleHouse).find((m) => m.job !== '아이')!;
+const smuggleSec = createSecret({ kind: 'smuggle', house: smuggleHouse, culprit: smugglerNpc })!;
+const moneyBeforeReport = G.money;
+reportSecretToCaptain(smuggleSec);
+assert.equal(smuggleSec.status, 'reported');
+assert.ok(G.money >= moneyBeforeReport + 30 && !!smugglerNpc.jailedUntil, '경비대장 고발 시 포상금을 받고 주동자가 구금되어야 함');
+
+saveGame();
+loadGame();
+assert.equal(G.smuggleFavor, 1, '저장/불러오기 후 밀수 특혜가 보존되어야 함');
+assert.equal(G.secrets.length, 3, '저장/불러오기 후 비밀 은닉 사건 기록이 보존되어야 함');
+
+// 14. 메뉴 [지도] 건물 라벨 규칙(기능 건물은 그대로, 살림집은 거주자 직업 기준 '<직업>의 집') 검증
+assert.equal(isHome('빵집'), false, '빵집·꽃집 등은 기능 건물로 분류되어야 함');
+assert.equal(isHome('중앙 여관'), false);
+assert.equal(isHome('농가'), true);
+assert.equal(mapPlaceLabel('잡화점', 'door', { myHomeName: P.home.name })?.text, '잡화점');
+assert.equal(mapPlaceLabel('빵집', 'door', { myHomeName: P.home.name })?.text, '빵집');
+assert.equal(mapPlaceLabel('중앙 여관', 'door', { myHomeName: P.home.name })?.text, '중앙 여관');
+assert.equal(mapPlaceLabel('대장간', 'door', { myHomeName: P.home.name })?.text, '대장간');
+assert.equal(mapPlaceLabel('주인공 집', 'door', { myHomeName: '주인공 집' })?.text, '우리 집');
+const orchardResidents = [{ job: '농부' }, { job: '농부' }, { job: '목수 겸 수레공' }, { job: '학생' }];
+assert.equal(mapPlaceLabel('과수원지기 집', 'door', { myHomeName: '주인공 집', residents: orchardResidents })?.text, '농부의 집');
+const innFamilyHome = houses.find((h) => h.name === '남쪽 이층집')!;
+assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 집', residents: family(innFamilyHome) })?.text, '여관 주인의 집');
+assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈 움막은 숨겨야 함');
+assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '움막');
+
+// 15. 건물 벽 완전 봉합(문 이외 출입/대각선 벽 틈 통과 금지) · 확장 중앙 여관 & 실생활 가구 인테리어 검증
+for (const b of B) {
+  for (const [fx, fy] of b.floors) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const adj = tile[I(fx + dx, fy + dy)];
+      assert.ok(
+        adj === FLOOR || adj === DOOR || adj === WALL || adj === STONE,
+        `${b.name} (${fx},${fy}) 8이웃(${fx + dx},${fy + dy})이 벽/문 없이 열려 있음: tile=${adj}`,
+      );
+    }
+  }
+}
+// 대각선 모서리 끼워걷기·문 밖 직교 벽 건너뛰기 차단 검증
+const [innDoorX, innDoorY] = innH.door;
+const innMinX = Math.min(...innH.floors.map((p) => p[0]));
+const innMinY = Math.min(...innH.floors.map((p) => p[1]));
+assert.equal(canStep(innMinX, innMinY, innMinX - 1, innMinY - 1, pass), false, '실내 구석에서 대각선 벽 너머 바깥으로 나가선 안 됨');
+assert.equal(canStep(innDoorX - 1, innDoorY - 1, innDoorX, innDoorY, pass), false, '문 옆 벽 모서리를 대각선으로 끼워 넘어 문으로 나가선 안 됨');
+G.dead = false;
+G.paused = false;
+G.monthRun = null;
+P.gone = false;
+P.jailedUntil = 0;
+P.x = innDoorX - 2;
+P.y = innDoorY + 1;
+move(0, -1); // 문이 아닌 남쪽 벽을 향해 위로 이동 시도
+assert.deepEqual([P.x, P.y], [innDoorX - 2, innDoorY + 1], '문이 아닌 벽을 통과해 건물 안으로 들어가선 안 됨');
+P.x = innDoorX;
+P.y = innDoorY + 1;
+move(0, -1); // 문을 통해 진입
+assert.deepEqual([P.x, P.y], [innDoorX, innDoorY], '문을 통해서만 건물 출입이 가능해야 함');
+assert.equal(canStep(innDoorX, innDoorY, innDoorX, innDoorY - 1, pass), true, '문을 지나 실내 바닥으로 들어설 수 있어야 함');
+assert.ok(innH.floors.length >= 200, `확장된 중앙 여관 바닥 타일이 충분해야 함: ${innH.floors.length}`);
+assert.ok(innH.floors.filter(([x, y]) => furn[I(x, y)] > 0).length >= 30, '중앙 여관 내부 가구가 풍성히 배치되어야 함');
+assert.ok(B.find((b) => b.name === '직물점')!.floors.some(([x, y]) => furn[I(x, y)] === F_LOOM), '직물점 안에 베틀 가구가 있어야 함');
+assert.ok(B.find((b) => b.name === '대장간')!.floors.some(([x, y]) => furn[I(x, y)] === F_FORGE), '대장간 안에 용광로 가구가 있어야 함');
+assert.ok(B.find((b) => b.name === '의원')!.floors.some(([x, y]) => furn[I(x, y)] === F_ALCHEMY), '의원 안에 약초 조제대 가구가 있어야 함');
+assert.ok(houses.some((h) => h.floors.some(([x, y]) => furn[I(x, y)] === F_KITCHEN_STOVE)), '일반 살림집 안에 부뚜막 화덕이 있어야 함');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

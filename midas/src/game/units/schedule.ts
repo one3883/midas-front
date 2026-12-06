@@ -75,7 +75,7 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '제빵사':
       if (h >= 5 && h < 14) return { key: 'bake', label: '빵집 화덕에서 빵을 굽는다', zone: 'bakery', wander: 1 };
-      if (h >= 14 && h < 18) return { key: 'rest', label: '여관 집에서 재료 장부를 본다', zone: 'home' };
+      if (h >= 14 && h < 18) return { key: 'rest', label: '집에서 재료 장부를 본다', zone: 'home' };
       if (h >= 18 && h < 21) return { key: 'eve', label: '여관 손님과 이야기를 나눈다', zone: 'inn', wander: 1 };
       return SLEEP;
     case '대장장이':
