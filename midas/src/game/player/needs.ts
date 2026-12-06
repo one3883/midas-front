@@ -3,9 +3,10 @@
 import { chance } from '../core/random';
 import { G } from '../core/state';
 import { JDAY } from '../core/time';
-import { I, bidA, indoor, school, tile } from '../map/map';
+import { B, I, bidA, indoor, lordH, school, tile } from '../map/map';
 import { cheb } from '../map/path';
 import { BANK, FIELD } from '../map/tiles';
+import { fieldOwner } from '../map/traces';
 import { die } from '../ui/endings';
 import { log } from '../ui/log';
 import { EARTH } from '../units/people';
@@ -28,18 +29,24 @@ function playerWork(h: number, d: number) {
   const t = tile[I(P.x, P.y)];
   const tr = P.body.trans;
   const stone = EARTH.includes(P.mat) && (tr.왼팔 || tr.오른팔);
-  if ((t === BANK && stone) || t === FIELD) {
-    if (!spendStamina(5, '일')) return;
-  }
   if (t === BANK && stone) {
+    if (!spendStamina(5, '일')) return;
     G.money++;
     P.workPay!++;
-    if (P.workPay === 1) log('돌손을 강물에 담가 미다스를 떠낸다. 강꾼들 틈에 끼어 품삯을 받는다.');
+    G.econStats.exported++;
+    if (P.workPay === 1) log('돌손을 강물에 담가 미다스를 떠낸다. 강꾼들 틈에 끼어 원석을 건져 팔았다.');
   } else if (t === FIELD && (G.pillarDead || !G.pillarSkip)) {
+    const oi = fieldOwner[I(P.x, P.y)];
+    const payer = (oi >= 0 ? B[oi] : null) ?? lordH;
+    if (payer.money <= 0) return;
+    if (!spendStamina(5, '일')) return;
     if (chance(0.5)) {
+      payer.money--;
+      payer.dailySpent = (payer.dailySpent ?? 0) + 1;
       G.money++;
       P.workPay!++;
-      if (P.workPay === 1) log('흙꾼들 틈에 섞여 남은 흙을 긁어 나른다. 품삯은 반나절치다.');
+      G.econStats.laborPaid++;
+      if (P.workPay === 1) log('흙꾼·농가 틈에 섞여 밭일을 거들고 품삯을 받았다.');
     }
   }
 }

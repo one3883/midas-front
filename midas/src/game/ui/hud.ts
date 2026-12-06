@@ -38,7 +38,7 @@ import { objective } from './objective';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
-import { openLog, openMenu, panelOpen } from './panels';
+import { openBag, openLog, openMenu, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DARK, DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
@@ -282,15 +282,16 @@ function drawCombatTargetCard() {
 }
 
 // ───────── 아래 버튼 ─────────
-/** 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸. 칸을 누르거나 숫자 키로 고른다. 돌려주는 값은 줄의 오른쪽 끝 x */
+/** 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸 + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다. 돌려주는 값은 줄의 오른쪽 끝 x */
 function drawHotbar(x: number, y: number): number {
   const S = 16; // 칸 크기
   const GAP = 2;
   const SPLIT = 4; // 도구 칸과 유물 칸 사이 틈
   const slots = RELIC_FIRST + RELIC_SLOTS;
-  const w = slots * (S + GAP) + GAP + 2 + SPLIT;
+  const bagSlots = 1;
+  const w = (slots + bagSlots) * (S + GAP) + GAP + 2 + SPLIT * 2;
   nine('panelBar', x, y - 2, w, S + 4);
-  const slotX = (i: number) => x + 1 + GAP + i * (S + GAP) + (i >= RELIC_FIRST ? SPLIT : 0);
+  const slotX = (i: number) => x + 1 + GAP + i * (S + GAP) + (i >= RELIC_FIRST ? SPLIT : 0) + (i >= slots ? SPLIT : 0);
   for (let i = 0; i < slots; i++) {
     const sx = slotX(i);
     nine('slot', sx, y, S, S);
@@ -319,6 +320,19 @@ function drawHotbar(x: number, y: number): number {
     if (P.hand === i) corners('White', sx, y, S, S);
     addHit(`slot-${i}`, sx, y, S, S, () => { P.hand = i; });
   }
+  // 소지품 빠른 칸 (빵·음식·작물·활 등 4칸 밖 물건 표시 + 클릭 시 소지품 창 열기)
+  const bx = slotX(slots);
+  nine('slot', bx, y, S, S);
+  const extra = P.inv.slice(RELIC_FIRST).filter((it) => it.n > 0);
+  const topExtra = extra[extra.length - 1];
+  const extraTotal = extra.reduce((s, it) => s + it.n, 0);
+  if (topExtra) drawItemIcon(topExtra.id, bx + 4, y + 4);
+  else sprite('iconBag', bx + 4, y + 4);
+  if (extraTotal > 0) {
+    const cnt = extraTotal > 99 ? '99+' : String(extraTotal);
+    text(cnt, bx + S - textWidth(cnt, 7), y + S - 7, 7, GOLD, SHADOW);
+  }
+  addHit('slot-bag', bx, y, S, S, openBag);
   // 손에 든 것의 이름 (줄 위에)
   const relic = heldRelic();
   const held = P.hand < RELIC_FIRST ? P.inv[P.hand] : null;
@@ -333,6 +347,10 @@ function drawExploreBar() {
   const y = BASE_H - BTN_H - 2;
   let slotX = joystickVisible() ? JOY_W : 2;
   slotX = drawHotbar(slotX, y - BTN_H - 2) + 3;
+  // 기다리기 위: 조이스틱 위에 잠깐 떴다 사라지는 글을 다시 읽는 [기록]
+  const lo = { icon: 'iconBook' } as const;
+  const logX = BASE_W - 2 - buttonWidth('기록', lo);
+  button('log', logX, y - BTN_H - 2, '기록', openLog, lo);
   const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
   const labels: Record<string, string> = {
     hoe: '땅 갈기', wateringCan: tile[farmTarget(P)] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget(P)) ? '걷어내기' : '수확',
@@ -342,7 +360,10 @@ function drawExploreBar() {
   // 유물을 들었으면 그 유물의 쓰기 버튼 (지니기만 하는 대역 인형은 없음)
   const label = relic ? RELICS[relic].useLabel : debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '';
   if (!pMonster() && label) {
-    button('farm', slotX, y - BTN_H - 2, label + ' E', farmButton, { font: 7 });
+    const farmText = slotX + buttonWidth(label + ' E', { font: 7 }) < logX - 2 ? label + ' E' : label;
+    if (slotX + buttonWidth(farmText, { font: 7 }) < logX - 2) {
+      button('farm', slotX, y - BTN_H - 2, farmText, farmButton, { font: 7 });
+    }
   }
   button('menu', 2, y, '메뉴', openMenu, { icon: 'iconMenu' });
   const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
@@ -357,9 +378,7 @@ function drawExploreBar() {
     x -= buttonWidth(label, o) + 2;
     button(id, x, y, label, fn, o);
   }
-  // 기다리기 위: 조이스틱 위에 잠깐 떴다 사라지는 글을 다시 읽는 [기록]
-  const lo = { icon: 'iconBook' } as const;
-  button('log', BASE_W - 2 - buttonWidth('기록', lo), y - BTN_H - 2, '기록', openLog, lo);
+  // 기다리기 위: 조이스틱 위에 잠깐 떴다 사라지는 글을 다시 읽는 [기록] — 위에서 그림
 }
 
 function drawCombatBar() {

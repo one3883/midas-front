@@ -4,7 +4,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, bidA, fieldT, generalStore, houses, indoor, marketT, outsideOf, tile } from '../map/map';
+import { B, H, I, W, bidA, fieldT, generalStore, houses, indoor, innH, marketT, outsideOf, tile } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -243,6 +243,15 @@ export function initEconomy() {
   ensureHouseFields(generalStore);
   generalStore.householdLabel = '잡화점';
   generalStore.money = STORE_INITIAL_MONEY;
+  // 첫날 아침부터 여관·장터 상인이 실물 재고로 빵·식재료를 팔 수 있게 기본 재고를 채운다
+  innH.goods = { ...innH.goods, bread: (innH.goods?.bread ?? 0) + 3, stew: (innH.goods?.stew ?? 0) + 2 };
+  for (const s of G.npcs) {
+    if (s.job === '상인') {
+      ensureHouseFields(s.home);
+      s.home.goods = { ...s.home.goods, bread: (s.home.goods?.bread ?? 0) + 2, egg: (s.home.goods?.egg ?? 0) + 2, milk: (s.home.goods?.milk ?? 0) + 2 };
+      break;
+    }
+  }
 
   // 16가구 정의(households.ts)에 맞춰 초기 식량 일수와 집별 밭 크기를 차등 배정한다
   for (const h of houses) {
@@ -472,6 +481,8 @@ export function buySeedsAtMarket(h: Building, actor?: Npc): number {
   const cost = buyQty * c.seedPrice;
   h.money -= cost;
   h.dailySpent = (h.dailySpent ?? 0) + cost;
+  generalStore.money += cost;
+  generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
   addStock(h.seeds!, c.seedItem, buyQty);
   addHouseLog(h, `${c.name} 씨앗 ${buyQty}개 구입 (-${cost}냥)`);
   if (actor) addNpcLog(actor, `장터에서 ${c.name} 씨앗 ${buyQty}개를 ${cost}냥에 샀다`);

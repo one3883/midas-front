@@ -125,6 +125,7 @@
     "itemBracelet": { "image": "trinkets", "rect": [24, 32, 8, 8], "use": "바람통 팔찌 (금빛 반지로 대신)" },
     "itemWand": { "image": "weapons", "rect": [424, 24, 8, 8], "use": "번개 지팡이 (흰 보석 지팡이)" },
     "itemDagger": { "image": "weapons", "rect": [48, 24, 8, 8], "use": "단검" },
+    "itemBow": { "image": "weapons", "rect": [680, 24, 8, 8], "use": "사냥활" },
     "itemBread": { "image": "recipes", "rect": [16, 40, 8, 8], "use": "빵" },
     "itemStew": { "image": "recipes", "rect": [24, 64, 8, 8], "use": "따뜻한 식사" },
     "itemEgg": { "image": "recipes", "rect": [16, 56, 8, 8], "use": "달걀" },

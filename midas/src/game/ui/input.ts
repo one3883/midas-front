@@ -35,7 +35,7 @@ import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
 import { hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
-import { closePanel, openMenu, panelOpen } from './panels';
+import { closePanel, openBag, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
 
@@ -369,7 +369,7 @@ export function setupInput(scene: Phaser.Scene) {
         if (recordKey(k)) e.preventDefault();
         return;
       }
-      if (k === 'Escape' || k === 'm') closePanel();
+      if (k === 'Escape' || k === 'm' || k === 'i') closePanel();
       return;
     }
     // 1~4 도구 칸, 5~8 유물 칸 (빈 칸은 고를 수 없다)
@@ -388,6 +388,7 @@ export function setupInput(scene: Phaser.Scene) {
       cancelPending();
       G.sel = null;
     } else if (k === 'm') openMenu();
+    else if (k === 'i' && !CB && !G.dead && !P.gone) openBag();
     else if (k === 't') talkButton();
     else if (k === 'e') farmButton();
     else if (k === 'f') attackButton();

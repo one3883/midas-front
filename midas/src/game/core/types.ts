@@ -12,6 +12,16 @@ export type Attitude = '적대' | '경계' | '중립' | '우호';
 /** 색 [빨강, 초록, 파랑] (0~255) */
 export type RGB = number[];
 
+/** 마을 공급 위기 유형 (실물 경제 병목 · 동적 시세 연동) */
+export type SupplyCrisisKind = 'bear' | 'bandit' | 'drought';
+
+export interface SupplyCrisis {
+  kind: SupplyCrisisKind;
+  untilDay: number;
+  reason: string;
+  goods: string[];
+}
+
 // ───────── 몸 ─────────
 
 export type PartName = '몸통' | '머리' | '왼팔' | '오른팔' | '왼다리' | '오른다리';
@@ -267,6 +277,7 @@ export interface Npc {
   todayLog?: string[]; // 오늘 이 사람이 한 실제 일 요약
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   hideUntil?: number; // 위협을 피해 건물 안에 숨어 있는 최소 시각
+  tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
 }
 
 // ───────── 플레이어 ─────────

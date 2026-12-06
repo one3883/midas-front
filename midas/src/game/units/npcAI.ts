@@ -11,6 +11,7 @@
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
+import { dayOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
@@ -27,8 +28,10 @@ import { arrestPlayer, knightGlow } from '../village/federation';
 import { stepTheft } from '../village/economy';
 import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { rumor } from '../village/rumor';
+import { stepTavernVisit } from '../village/tradeEconomy';
 import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
+import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
 import { heal, legSlow, lostParts } from './body';
 import { FIGHTERS, family, removeNpc, who } from './people';
@@ -323,7 +326,13 @@ function corpseDuty(n: Npc): boolean {
 export function stepNpc(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
   if (n.transforming) return; // 변환 중엔 움직이지 않는다
-  if (legSlow(n.body) && G.tick % 2) return; // 다리를 잃으면 두 턴에 한 번
+  // 다리를 잃으면 이동·일과는 두 턴에 한 번만 움직이지만, 이미 코앞(1칸)에 적이 붙은 철의 기사/전투원은 제자리에서 맞서 싸울 수 있다
+  const meleeStand =
+    (FIGHTERS.includes(n.job) || n.name === IRON_KNIGHT) &&
+    n.body.몸통.hp > 4 &&
+    n.body.머리.hp > 1 &&
+    G.foes.some((f) => !f.follow && (f.aggr || f.provoked || f.hunted) && cheb(n, f) <= 1);
+  if (legSlow(n.body) && G.tick % 2 && !meleeStand) return;
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
 
@@ -408,7 +417,10 @@ export function stepNpc(n: Npc, h: number) {
   const foe: Foe | null = activeFoes[0]?.f ?? null;
   const fd = activeFoes[0]?.d ?? 1e9;
   const able = n.body.몸통.hp > 6 && n.body.머리.hp > 2 && lostParts(n.body).length < 2;
-  const isF = FIGHTERS.includes(n.job) && able; // 싸울 수 있는 사람
+  const proAble = n.body.몸통.hp > 4 && n.body.머리.hp > 1 && lostParts(n.body).length < 2;
+  const isIronKnight = n.name === IRON_KNIGHT;
+  const isProFighter = FIGHTERS.includes(n.job) || isIronKnight;
+  const isF = isProFighter && proAble; // 싸울 수 있는 사람 (전투 직업·철의 기사만 교전, 일반 주민·강꾼·대장장이는 도망친다)
   if (pMonster() && !P.gone && pd <= 6 && !isF && !P.seenTwisted) {
     P.seenTwisted = true;
     rumor('마을에 갑옷 두른 것이 나타났대. 사람처럼 서 있었다나.');
@@ -425,7 +437,7 @@ export function stepNpc(n: Npc, h: number) {
     n.path = [];
     return;
   }
-  // 싸우는 직업: 실외거나 자기 건물이 침입·공격받는 중일 때 도달 가능한 적을 고른다
+  // 싸우는 직업·철의 기사: 실외거나 자기 건물이 침입·공격받는 중일 때 도달 가능한 적을 고른다
   let fighterPick: { f: Foe; d: number; pth: number[] | null } | null = null;
   if (isF && activeFoes.length) {
     const insideThreat = (f: Foe) =>
@@ -447,13 +459,17 @@ export function stepNpc(n: Npc, h: number) {
       if (n.job === '숲 사냥꾼' && f.kind === 'tw' && cand.d > 4 && !insideThreat(f)) continue;
       const guardOk = !['경비병', '경비대장', '상단 호위'].includes(n.job) || f.x >= 8 || f.hunted;
       if (!guardOk) continue;
+      // 숲 사냥꾼은 비번·채집 중에도 곰/맹수가 스폰되면 멀리서 찾아가 사냥하며,
+      // 비번 경비원·기사·철의 기사도 가까운 위협은 도망치지 않고 맞서 싸운다
       const maxD =
         f.hunted ? 40
         : n.job === '숲 사냥꾼' && predator ? 65
+        : isIronKnight ? 16
+        : !p.duty ? (n.job === '기사' ? 20 : 8)
         : n.job === '헌터' && (f.kind === 'tw' || predator) ? 24
         : n.job === '기사' ? 40
         : 10;
-      const outdoorEngage = !indoor(n.x, n.y) && p.duty && cand.d <= maxD;
+      const outdoorEngage = !indoor(n.x, n.y) && cand.d <= maxD;
       const emergencyEngage = insideThreat(f) || (f.hunted && cand.d <= 40);
       if (!outdoorEngage && !emergencyEngage) continue;
       if (cand.d <= 1 || (hunterBow && cand.d <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y))) {
@@ -583,7 +599,7 @@ export function stepNpc(n: Npc, h: number) {
   }
 
   // ── 5. 위험 감지 시 여러 선택지 비교 (알리기 vs 가까운 건물 은신 vs 위험 반대편 도주) ──
-  const scary = (angry && fd <= fleeR) || (pMonster() && !P.gone && pd <= fleeR - 1);
+  const scary = !isF && ((angry && fd <= fleeR) || (pMonster() && !P.gone && pd <= fleeR - 1));
   if ((scary || n.key === 'flee2') && !indoor(n.x, n.y)) {
     const activeThreats = threats.length ? threats : foe ? [{ x: foe.x, y: foe.y }] : P.gone ? [] : [{ x: P.x, y: P.y }];
     // 기존 달아나는 경로가 적 코앞을 밟거나 비어 있으면 새로 고른다
@@ -670,6 +686,28 @@ export function stepNpc(n: Npc, h: number) {
     }
   }
   if (marketT.some(([x, y]) => x === n.x && y === n.y)) processMarketArrival(n);
+  if (bidA[I(n.x, n.y)] === B.indexOf(innH) && (n.key === 'tavern' || (n.key === 'eve' && p.zone === 'inn'))) {
+    stepTavernVisit(n, dayOf());
+  }
+  if (p.key === 'sleep') {
+    if (n.plan?.key !== 'sleep') {
+      n.plan = p;
+      retarget(n, false);
+    }
+    const atBed = !n.path.length && !!n.anchor && cheb(n, { x: n.anchor[0], y: n.anchor[1] }) <= 1;
+    if (atBed) {
+      // 침대(또는 잠자리)에 닿은 뒤에만 잠든 상태로 두고 움직이지 않는다
+      n.key = 'sleep';
+      n.label = p.label;
+      n.path = [];
+      return;
+    }
+    n.key = 'goSleep';
+    n.label = '잠자리에 들러 간다';
+    if (!n.path.length && G.tick % 8 === 0) retarget(n, false);
+    if (n.path.length) stepTo(n, n.path.shift()!);
+    return;
+  }
   if (p.key !== n.key) {
     // 일이 바뀌었다 → 새 자리로
     n.key = p.key ?? null;

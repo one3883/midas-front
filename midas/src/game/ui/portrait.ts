@@ -2,7 +2,8 @@
 // 같은 직업/비슷한 초상화 풀에서는 성별을 구분한 뒤, 시드 기반 무작위(중복 최소화)로 골라 고정한다.
 // 1장 회상(노란 장군)만 기존 32×32 픽셀 초상화를 유지한다.
 
-import ironKnightPortraitUrl from './iron-knight-portrait.png';
+import { R } from '../core/random';
+import { G } from '../core/state';
 import type { Foe, Gender, Npc, Player, RGB } from '../core/types';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
@@ -212,10 +213,12 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '기둥': ['elder'],
 };
 
-function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number }): string[] {
+function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number; name?: string }): string[] {
   const keys: PoolKey[] = [];
   if (opt?.isPlayer) {
     keys.push('youth');
+  } else if (opt?.name === IRON_KNIGHT) {
+    keys.push('knight', 'teacherKnight');
   } else {
     if (opt?.item === '바람통 팔찌') keys.push('braceletMage');
     if (opt?.mat?.includes('냉기') || opt?.mat?.includes('얼음')) keys.push('frostMage');
@@ -432,10 +435,16 @@ export function familyPortrait(speaker: string) {
   return image.complete && image.naturalWidth ? image : null;
 }
 
-/** 캐릭터·직업·성별에 맞는 초상화를 돌려준다 (철의 기사는 전용 이미지, 1장 노란 장군은 픽셀 합성, 적은 인간 시절 기록 기준). */
+let ironKnightFallbackSeed: number | null = null;
+
+/** 캐릭터·직업·성별에 맞는 초상화를 돌려준다 (철의 기사는 art/portraits 기사 풀 무작위, 1장 노란 장군은 픽셀 합성, 적은 인간 시절 기록 기준). */
 export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanvasElement | HTMLImageElement | null {
-  if (who === '철의 기사' || (!('kind' in who) && !who.isPlayer && who.name === IRON_KNIGHT)) {
-    return loadImageUrl(ironKnightPortraitUrl);
+  if (who === '철의 기사') {
+    const npc = G.npcs.find((n) => n.name === IRON_KNIGHT);
+    if (npc) return portraitOf(npc);
+    ironKnightFallbackSeed ??= R(1000000);
+    const cands = candidatesForJob('기사', 'M', { name: IRON_KNIGHT });
+    return pickPortraitFor(`n_ik|${ironKnightFallbackSeed}`, cands, ironKnightFallbackSeed);
   }
   if ('kind' in who) {
     if (!who.life) return null;
@@ -472,6 +481,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
     item: who.isPlayer ? undefined : who.item ?? undefined,
     mat: who.mat ?? undefined,
     age: who.isPlayer ? undefined : who.age,
+    name: who.isPlayer ? undefined : who.name,
   });
   const seed = who.isPlayer ? hash(P.name.charCodeAt(0) || 1, 7) : (who.portraitSeed ?? who.id * 7919);
   const cacheKey = who.isPlayer ? `p|${gender}|${P.name}|${seed}` : `n${who.id}|${who.job}|${gender}|${who.item ?? ''}|${seed}`;

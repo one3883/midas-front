@@ -21,7 +21,9 @@ import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
 import { dropTwistedCorpse } from '../map/corpses';
+import { addItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
+import { resolveSupplyCrisis } from '../rules/trade';
 import { transformChance, twistPlayer } from '../player/transform';
 import { render } from '../render/render';
 import { die } from '../ui/endings';
@@ -32,6 +34,7 @@ import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
 import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
+import { IRON_KNIGHT } from '../units/dialogue';
 import { addBond } from '../units/relations';
 import { combatClock } from '../world';
 import { aiTurn } from './ai';
@@ -162,7 +165,7 @@ function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
   } else {
     const p = ref as Person;
     const slow = legSlow(p.body);
-    const knight = !isP && (p as Npc).job === '기사';
+    const knight = !isP && ((p as Npc).job === '기사' || p.name === IRON_KNIGHT);
     f.name = isP ? pname() : who(p);
     f.speed = (isP ? 5 : knight ? 6 : 4) - slow * 2;
     f.moveMax = Math.max(1, (knight ? 5 : 4) - slow);
@@ -182,7 +185,7 @@ function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
 /** 싸울 수 있는 유닛인지 (마을 사람은 싸울 줄 아는 직업이고 크게 다치지 않아야 한다) */
 function canFight(u: Unit): boolean {
   if (isFoeUnit(u)) return u.hp > 0;
-  return FIGHTERS.includes(u.job) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
+  return (FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
 }
 
 // ───────── 전투 시작 ─────────
@@ -854,10 +857,15 @@ export function endCombat(res: CombatResult) {
       }
     } else if (r.kind === 'beast' || r.kind === 'sixleg' || r.kind === 'bear' || r.kind === 'snake' || r.kind === 'moose' || r.kind === 'fox' || r.kind === 'badger' || r.kind === 'squirrel') {
       const decalKind = r.kind === 'beast' || r.kind === 'sixleg' ? 'dog' : r.kind;
-      const bounty = r.kind === 'bear' ? 8 : r.kind === 'moose' ? 6 : r.kind === 'snake' || r.kind === 'squirrel' ? 2 : 4;
       addDecal(r.x, r.y, decalKind, 600);
-      G.money += bounty;
-      loot.push(`${r.name}의 고기와 가죽 (${bounty}냥에 넘겼다)`);
+      const got: string[] = [];
+      const meatN = r.kind === 'bear' ? 2 : r.kind === 'moose' || r.kind === 'beast' || r.kind === 'sixleg' || r.kind === 'squirrel' ? 1 : 0;
+      const hideN = r.kind === 'bear' || r.kind === 'fox' || r.kind === 'badger' || r.kind === 'beast' || r.kind === 'sixleg' ? 1 : 0;
+      const silver = r.kind === 'bear' || r.kind === 'moose' || r.kind === 'snake' ? 2 : r.kind === 'beast' || r.kind === 'sixleg' ? 1 : 0;
+      if (meatN) { addItem(P.inv, 'meat', meatN); got.push(`고기 ${meatN}덩이`); }
+      if (hideN) { addItem(P.inv, 'hide', hideN); got.push(`가죽 ${hideN}장`); }
+      if (silver) { G.money += silver; got.push(`${silver}냥`); }
+      loot.push(`${r.name}: ${got.join(', ')}`);
     } else {
       G.pknots++;
       loot.push(`${r.mat} 빛깔의 핵`);
@@ -868,6 +876,14 @@ export function endCombat(res: CombatResult) {
         rumor(`${J(r.origin, '이', '가')} 결국 핵이 됐대. ${P.name}의 칼에.`);
       }
     }
+  }
+  if (B0.kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
+    log('사나운 곰을 쓰러뜨려 숲 사냥길이 다시 열렸다!');
+    rumor('숲의 곰을 잡아 사냥길이 트였다더라.');
+  }
+  if (B0.kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
+    log('길목 도적들을 물리쳐 교역로가 다시 열렸다!');
+    rumor('도적을 쳐서 물자 길이 뚫렸다더라.');
   }
   // 살아남은 사람·적
   // 달아났거나(flee), 대본 판이 쓰러짐·탈출로 끝났으면 적이 곧바로 다시 덤비지 않게 한다

@@ -20,6 +20,7 @@ const SPRITE_OF: Record<string, SpriteName> = {
   wand: 'itemWand',
   knot: 'itemKnot',
   dagger: 'itemDagger',
+  bow: 'itemBow',
   money: 'iconPurse',
   bread: 'itemBread',
   stew: 'itemStew',

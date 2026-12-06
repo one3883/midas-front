@@ -1,15 +1,16 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
 import { PLAYER_STEP_MS } from '../rules/movement';
+import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag } from '../rules/trade';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
-import type { ChoiceOption, Npc } from '../core/types';
+import type { Building, ChoiceOption, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
-import { H, I, W, bidA, epass, indoor, pass, school, tile } from '../map/map';
+import { H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, cheb } from '../map/path';
 import { RIVER, LAKE } from '../map/tiles';
@@ -34,11 +35,12 @@ import { askWay, readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
 import { lockedShopDoor } from '../rules/shops';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
+import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
 import { rumor } from '../village/rumor';
 import { step, stepWorld } from '../world';
-import { addItem, countItem, ITEM_NAMES } from './inventory';
+import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { P, facingUnit, pMonster } from './player';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
@@ -219,6 +221,71 @@ function farmShop(n: Npc, isCaravan: boolean) {
     (isCaravan ? ' 씨앗창고의 하룻밤 씨앗은 어느 철에 심어도 다음 날 등잔밀로 여문다.' : ''), opts, n);
 }
 
+function villageGoodStock(id: string, priority: Building[]): { seller: Building | null; total: number } {
+  const seen = new Set<Building>();
+  const list: Building[] = [];
+  for (const b of [...priority, generalStore, innH, ...houses]) {
+    if (seen.has(b)) continue;
+    seen.add(b);
+    list.push(b);
+  }
+  let seller: Building | null = null;
+  let total = 0;
+  for (const b of list) {
+    const q = b.goods?.[id] ?? 0;
+    if (q > 0) {
+      if (!seller) seller = b;
+      total += q;
+    }
+  }
+  return { seller, total };
+}
+
+function deliveryOptions(n: Npc, wants: readonly string[], reopen?: () => void): ChoiceOption[] {
+  const opts: ChoiceOption[] = [];
+  for (const id of wants) {
+    const have = countItem(P.inv, id);
+    const info = GOODS[id];
+    if (have <= 0 || !info) continue;
+    const unitPrice = directDeliveryPrice(id);
+    const tag = sellPriceTag(id);
+    opts.push({
+      label: `${info.name} 1${info.unit} 직접 납품 (+${unitPrice}냥${tag ? ` · ${tag}` : ''}, 금고 ${n.home.money}냥)`,
+      disabled: n.home.money < unitPrice,
+      fn: () => {
+        const res = deliverGoodToHouse(P, n.home, id, 1);
+        if (res.ok) {
+          addBond(n, 4);
+          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 직접 대고 ${res.money}냥을 받았다.${tag ? ' (품귀 할증)' : ''}`);
+          if (reopen) reopen();
+        } else if (res.reason) {
+          log(res.reason);
+        }
+      },
+    });
+  }
+  return opts;
+}
+function buyVillageOrCaravanGood(id: string, isCaravan: boolean, priority: Building[]): { ok: boolean; reason?: string; seller?: Building } {
+  const info = GOODS[id];
+  if (!info || G.money < info.price) return { ok: false, reason: '돈이 모자란다' };
+  if (isCaravan) {
+    G.money -= info.price;
+    addItem(P.inv, id);
+    return { ok: true };
+  }
+  const { seller } = villageGoodStock(id, priority);
+  if (!seller) return { ok: false, reason: '지금 마을에 재고가 없다' };
+  ensureHouseFields(seller);
+  addStock(seller.goods!, id, -1);
+  G.money -= info.price;
+  seller.money += info.price;
+  seller.dailyEarned = (seller.dailyEarned ?? 0) + info.price;
+  addItem(P.inv, id);
+  refreshVillageShortages();
+  return { ok: true, seller };
+}
+
 /** 상인과 거래. isCaravan = 무역주 상단 (핵을 더 쳐주고 유물을 판다) */
 function shop(n: Npc, isCaravan: boolean) {
   const per = isCaravan ? 180 : 150;
@@ -245,35 +312,93 @@ function shop(n: Npc, isCaravan: boolean) {
   }
   for (const id of ['bread', 'meat', 'milk', 'egg', 'flour'] as const) {
     const info = GOODS[id];
+    const stock = isCaravan ? null : villageGoodStock(id, [n.home, innH]).total;
+    const outOfStock = stock !== null && stock <= 0;
     opts.push({
-      label: `${info.name} 1${info.unit} 사기 (${info.price}냥, 가진 것 ${countItem(P.inv, id)})`,
-      disabled: G.money < info.price,
+      label: `${info.name} 1${info.unit} 사기 (${info.price}냥${stock !== null ? `, 재고 ${stock}` : ''}, 가진 것 ${countItem(P.inv, id)})`,
+      disabled: G.money < info.price || outOfStock,
       fn: () => {
-        G.money -= info.price;
-        addItem(P.inv, id);
-        log(`${J(`${info.name} 1${info.unit}`, '을', '를')} ${info.price}냥에 사서 소지품에 넣었다.`);
+        const res = buyVillageOrCaravanGood(id, isCaravan, [n.home, innH]);
+        if (res.ok) {
+          log(`${J(`${info.name} 1${info.unit}`, '을', '를')} ${info.price}냥에 사서 소지품에 넣었다.`);
+        } else if (res.reason) {
+          log(res.reason);
+        }
         shop(n, isCaravan);
       },
     });
   }
   const sellGoods = Object.keys(GOODS).filter((id) => countItem(P.inv, id) > 0);
   if (sellGoods.length) {
-    const total = sellGoods.reduce((s, id) => s + countItem(P.inv, id) * Math.max(1, Math.floor(GOODS[id].price / 2)), 0);
-    const what = sellGoods.map((id) => `${GOODS[id].name} ${countItem(P.inv, id)}${GOODS[id].unit}`).join(', ');
+    const unitFor = (id: string) => sellPrice(id) ?? Math.max(1, Math.floor(GOODS[id].price / 2));
+    const total = sellGoods.reduce((s, id) => s + countItem(P.inv, id) * unitFor(id), 0);
+    const what = sellGoods.map((id) => {
+      const tag = sellPriceTag(id);
+      return `${GOODS[id].name} ${countItem(P.inv, id)}${GOODS[id].unit}${tag ? `[${tag}]` : ''}`;
+    }).join(', ');
+    const canPay = isCaravan || n.home.money >= total;
     opts.push({
-      label: `가진 물건 넘기기: ${what} (${total}냥)`,
+      label: `가진 물건 넘기기: ${what} (${total}냥${!isCaravan ? `, 상인 금고 ${n.home.money}냥` : ''})`,
+      disabled: !canPay,
       fn: () => {
+        if (!isCaravan) {
+          ensureHouseFields(n.home);
+          n.home.money -= total;
+          n.home.dailySpent = (n.home.dailySpent ?? 0) + total;
+        }
         for (const id of sellGoods) {
           const st = P.inv.find((item) => item.id === id);
+          const q = st?.n ?? 0;
           if (st) st.n = 0;
+          if (!isCaravan && q > 0) addStock(n.home.goods!, id, q);
         }
-        P.inv = P.inv.filter((item, idx) => idx < 4 || item.n > 0);
+        P.inv = P.inv.filter((item, idx) => idx < RELIC_FIRST || item.n > 0);
         G.money += total;
+        refreshVillageShortages();
         log(`${J(what, '을', '를')} 넘기고 ${total}냥을 받았다.`);
       },
     });
   }
   if (isCaravan) {
+    opts.push({
+      label: '상단 도매: 구호 빵 3덩이 묶음 (9냥 · 중개/구휼용)',
+      disabled: G.money < 9,
+      fn: () => {
+        G.money -= 9;
+        addItem(P.inv, 'bread', 3);
+        log('무역주 상단에게 빵 3덩이를 9냥(도매가)에 구했다.');
+        shop(n, isCaravan);
+      },
+    });
+    opts.push({
+      label: '상단 도매: 수입 가죽 2장 묶음 (4냥 · 공방 납품용)',
+      disabled: G.money < 4,
+      fn: () => {
+        G.money -= 4;
+        addItem(P.inv, 'hide', 2);
+        log('수입 가죽 2장을 4냥에 구했다.');
+        shop(n, isCaravan);
+      },
+    });
+    opts.push({
+      label: '상단 도매: 작업 도구 1점 (5냥)',
+      disabled: G.money < 5,
+      fn: () => {
+        G.money -= 5;
+        addItem(P.inv, 'tool', 1);
+        log('수입 작업 도구 1점을 5냥에 구했다.');
+        shop(n, isCaravan);
+      },
+    });
+    opts.push({
+      label: `사냥활 (35냥${countItem(P.inv, 'bow') > 0 ? ' · 이미 가짐' : ''})`,
+      disabled: G.money < 35 || countItem(P.inv, 'bow') > 0,
+      fn: () => {
+        G.money -= 35;
+        addItem(P.inv, 'bow');
+        log('붉은 느릅나무 사냥활을 35냥에 샀다. 전투에서 사거리 4칸 [활 쏘기]를 쓸 수 있다.');
+      },
+    });
     // 사흘 이슬은 희귀 유물: 마을 장터에는 없고 무역주 상단만 가끔 들고 온다
     opts.push({
       label: '사흘 이슬 (희귀, 500냥)',
@@ -421,32 +546,72 @@ export function talk() {
   }
   if ((n.job === '제빵사' || n.job === '여관 주인' || n.job === '조리사') && n.key !== 'sleep') {
     n.met = true;
-    choose(`“갓 구운 빵이나 따뜻한 식사가 필요해?” (가진 돈 ${G.money}냥)`, [
+    const reopenInn = () => {
+      const breadStock = villageGoodStock('bread', [innH, n.home]).total;
+      const stewStock = villageGoodStock('stew', [innH, n.home]).total;
+      const urgent = G.crisis?.kind === 'bear' ? ' 곰 때문에 고기 구하기가 하늘의 별 따기야.' : '';
+      choose(`“갓 구운 빵이나 따뜻한 식사가 필요해?${urgent}” (가진 돈 ${G.money}냥)`, [
+        {
+          label: `빵 1덩이 사기 (${GOODS.bread.price}냥, 재고 ${breadStock}, 가진 것 ${countItem(P.inv, 'bread')})`,
+          disabled: G.money < GOODS.bread.price || breadStock <= 0,
+          fn: () => {
+            const res = buyVillageOrCaravanGood('bread', false, [innH, n.home]);
+            if (res.ok) log(`빵 1덩이를 ${GOODS.bread.price}냥에 사서 소지품에 넣었다.`);
+          },
+        },
+        {
+          label: `따뜻한 식사 1그릇 사기 (${GOODS.stew.price}냥, 재고 ${stewStock}, 가진 것 ${countItem(P.inv, 'stew')})`,
+          disabled: G.money < GOODS.stew.price || stewStock <= 0,
+          fn: () => {
+            const res = buyVillageOrCaravanGood('stew', false, [innH, n.home]);
+            if (res.ok) log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}냥에 사서 소지품에 넣었다.`);
+          },
+        },
+        ...deliveryOptions(n, ['meat', 'flour', 'egg', 'milk'], reopenInn),
+        { label: '그냥 이야기한다', fn: () => {
+          const l = talkLine(n);
+          if (l) {
+            log(`${n.name}: “${l}”`);
+            say(n, `“${l}”`);
+          }
+        } },
+      ], n);
+    };
+    reopenInn();
+    return;
+  }
+  if ((n.job === '대장장이' || n.job === '재봉사') && n.key !== 'sleep') {
+    const wants = n.job === '대장장이' ? ['hide', 'tool'] : ['hide', 'wool'];
+    const deliv = deliveryOptions(n, wants);
+    if (deliv.length) {
+      n.met = true;
+      const l = talkLine(n) ?? '재료가 마침 필요했어.';
+      choose(`“${l}” (가진 돈 ${G.money}냥)`, [
+        ...deliv,
+        { label: '길을 묻는다', fn: () => askWay(n) },
+        { label: '그만 간다', fn: () => {} },
+      ], n);
+      return;
+    }
+  }
+  if (n.job === '숲 사냥꾼' && countItem(P.inv, 'bow') === 0 && !pMonster()) {
+    n.met = true;
+    const l = talkLine(n);
+    choose(`“${l ?? '숲 가장자리 짐승은 내가 쫓아.'}” (가진 돈 ${G.money}냥)`, [
       {
-        label: `빵 1덩이 사기 (${GOODS.bread.price}냥, 가진 것 ${countItem(P.inv, 'bread')})`,
-        disabled: G.money < GOODS.bread.price,
+        label: '사냥활 한 자루를 맞춘다 (35냥)',
+        disabled: G.money < 35,
         fn: () => {
-          G.money -= GOODS.bread.price;
-          addItem(P.inv, 'bread');
-          log(`빵 1덩이를 ${GOODS.bread.price}냥에 사서 소지품에 넣었다.`);
+          ensureHouseFields(n.home);
+          G.money -= 35;
+          n.home.money += 35;
+          n.home.dailyEarned = (n.home.dailyEarned ?? 0) + 35;
+          addItem(P.inv, 'bow');
+          log(`${J(n.name, '에게서', '에게서')} 사냥활을 35냥에 구했다. 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.`);
         },
       },
-      {
-        label: `따뜻한 식사 1그릇 사기 (${GOODS.stew.price}냥, 가진 것 ${countItem(P.inv, 'stew')})`,
-        disabled: G.money < GOODS.stew.price,
-        fn: () => {
-          G.money -= GOODS.stew.price;
-          addItem(P.inv, 'stew');
-          log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}냥에 사서 소지품에 넣었다.`);
-        },
-      },
-      { label: '그냥 이야기한다', fn: () => {
-        const l = talkLine(n);
-        if (l) {
-          log(`${n.name}: “${l}”`);
-          say(n, `“${l}”`);
-        }
-      } },
+      { label: '길을 묻는다', fn: () => askWay(n) },
+      { label: '그만 간다', fn: () => {} },
     ], n);
     return;
   }
@@ -502,10 +667,48 @@ export function talk() {
     ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
-  // 굶는 집 사람이면 도울지 묻는다
-  if (n.home && !n.home.visitor && n.home !== P.home && n.home.hunger >= 2) {
-    choose(`${n.name}의 집은 며칠째 굶고 있다. 돌 값도 못 냈다.`, [
-      {
+  // 굶거나 겨울 보온석 값을 못 낸 집 사람이면 돈·식량·보온석 대납으로 도울지 묻는다
+  if (n.home && !n.home.visitor && n.home !== P.home && (n.home.hunger >= 2 || n.home.noStone)) {
+    const foodId = (['stew', 'bread', 'meat'] as const).find((id) => countItem(P.inv, id) > 0);
+    const helpOpts: ChoiceOption[] = [];
+    if (n.home.hunger >= 1 && foodId) {
+      const info = GOODS[foodId];
+      helpOpts.push({
+        label: `${info.name} 1${info.unit} 건네주기 (끼니 해결 · 호감 +12)`,
+        fn: () => {
+          const idx = P.inv.findIndex((s) => s.id === foodId);
+          if (idx >= 0) {
+            P.inv[idx]!.n -= 1;
+            if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+          }
+          ensureHouseFields(n.home);
+          n.home.goods![foodId] = (n.home.goods![foodId] ?? 0) + 1;
+          n.home.hunger = Math.max(0, n.home.hunger - 1);
+          refreshVillageShortages();
+          for (const m of family(n.home)) addBond(m, 12);
+          recordPlayerBond(n, `굶주리던 날 주인공에게 ${info.name}을 받아 한숨 돌렸다.`, undefined, true);
+          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 건넸다. 집안 끼니가 풀렸다.`);
+          rumor(`${J(P.name, '이', '가')} ${n.name}네에 음식을 나눠줬대.`);
+        },
+      });
+    }
+    if (n.home.noStone) {
+      helpOpts.push({
+        label: `보온석 값 대신 내주기 (${G.stonePrice}냥 · 호감 +12)`,
+        disabled: G.money < G.stonePrice,
+        fn: () => {
+          G.money -= G.stonePrice;
+          n.home.noStone = false;
+          n.home.coldNights = 0;
+          for (const m of family(n.home)) addBond(m, 12);
+          recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
+          log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
+          rumor(`${J(P.name, '이', '가')} ${n.name}네 보온석 값을 대신 내줬대.`);
+        },
+      });
+    }
+    if (n.home.hunger >= 2) {
+      helpOpts.push({
         label: '20냥을 쥐여준다',
         disabled: G.money < 20,
         fn: () => {
@@ -516,9 +719,11 @@ export function talk() {
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
         },
-      },
-      { label: '그냥 간다', fn: () => {} },
-    ], n);
+      });
+    }
+    helpOpts.push({ label: '그냥 간다', fn: () => {} });
+    const why = n.home.hunger >= 2 && n.home.noStone ? '며칠째 굶고 있고 돌 값도 못 냈다.' : n.home.noStone ? '겨울 보온석 값을 못 내 추위에 떨고 있다.' : '며칠째 굶고 있다.';
+    choose(`${n.name}의 집은 ${why}`, helpOpts, n);
   } else if (n.home === P.home && P.home.hunger >= 1 && G.money >= 10) {
     choose('우리 집 형편이 좋지 않다.', [
       {

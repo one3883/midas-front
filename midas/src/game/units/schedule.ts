@@ -21,6 +21,7 @@ import { family } from './people';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
+const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - innH.door[0]) + Math.abs(y - innH.door[1]) >= 2);
 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {
@@ -288,7 +289,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     exitE: [EXIT_E],
     shop: [shopCounter],
     mill: millH.floors,
-    inn: innH.floors,
+    inn: tavernFloorT.length ? tavernFloorT : innH.floors,
     bakery: bakeryH.floors,
     smithy: smithyH.floors,
     tailor: tailorShopH.floors,

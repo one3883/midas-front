@@ -10,6 +10,9 @@ import { ITEM_NAMES, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
 import { gainStamina } from '../player/stamina';
+import { family } from '../units/people';
+import { addBond } from '../units/relations';
+import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { BASE_H, BASE_W } from '../render/screen';
@@ -38,6 +41,7 @@ function describe(id: string): string {
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
   if (id === 'hair') return '변환한 머리카락. 다시 자란다.';
+  if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (RELICS[id]) return `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
   if (id === 'overnightSeed') return '철을 가리지 않고 하룻밤에 다 자란다. 씨를 남기지 않는다.';
   const sc = seedCrop(id);
@@ -67,6 +71,16 @@ function eatFromBag(it: Entry) {
   P.hunger = 0;
   gainStamina(info.meals * 6, '');
   log(`${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
+}
+
+function storeAtHome(it: Entry) {
+  const info = foodInfo(it.id);
+  if (!info || P.gone || P.fugitive || !P.home || !removeItem(P.inv, it.id, 1)) return;
+  ensureHouseFields(P.home);
+  if (GOODS[it.id]) addStock(P.home.goods!, it.id, 1);
+  else addStock(P.home.pantry!, it.id, 1);
+  for (const m of family(P.home)) addBond(m, 2);
+  log(`집 곳간에 ${J(`${it.name} 1${info.unit}`, '을', '를')} 두었다. 식구들과 함께 먹을 수 있다.`);
 }
 
 function entries(): Entry[] {
@@ -121,6 +135,9 @@ export function drawBag(close: () => void) {
     wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
+      if (!P.gone && !P.fugitive && P.home) {
+        button('bag-store', x + W - 158, y + H - 22, '집에 두기', () => storeAtHome(it), {}, 56);
+      }
     }
   } else {
     text('칸을 누르면 설명이 나온다.', x + 12, dy, 7, DIM);

@@ -11,9 +11,9 @@
 // 고른 이유는 n.why에 남는다. 고른 사람을 누르면 화면 왼쪽 위 정보창에 보인다 (ui/hud.ts).
 
 import { G } from '../core/state';
-import { isWet } from '../core/time';
+import { isWet, seasonOf } from '../core/time';
 import type { Building, Npc, Plan, TraitName } from '../core/types';
-import { guardH, houses } from '../map/map';
+import { guardH, houses, innH } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
@@ -90,6 +90,14 @@ function hungryHouse(n: Npc): Building | null {
   return list[0] ?? null;
 }
 
+/** 생존본능(자기보호)과 가족 유대(의리)가 모두 낮은 방탕형 주민인지 */
+export const isRecklessTavernGoer = (n: Npc) => n.tr.자기보호 < 40 && n.tr.의리 < 40;
+
+/** 여관에서 돈을 써도 집 식량·겨울 보온석 값이 남도록 남겨 두어야 하는 최소 여유금 */
+export function tavernCashReserve(day: number, home: Building): number {
+  return seasonOf(day) === '겨울' && !home.noStone ? G.stonePrice + 6 : 6;
+}
+
 /**
  * 쉬는 시간 하나에 할 일을 고른다.
  * slot = 이 쉬는 시간의 이름 (예: '12:noon'). 같은 slot이면 기억해 둔 답을 그대로 돌려준다.
@@ -114,6 +122,33 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
 
   // ── 장터에서 이웃과 수다 (사교성) ──
   if (free.key !== 'eve') add({ key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 }, false, sum(10, [tr(n, '사교성', 0.35)]));
+
+  // ── 여관 모임 (드워프 포트리스식 선술집): 일 후 저녁·비 오는 날 모여 먹고 이야기한다 ──
+  if (n.home !== innH && n.job !== '아이' && n.job !== '기둥' && free.zone !== 'inn') {
+    const reckless = isRecklessTavernGoer(n);
+    const reserve = tavernCashReserve(day, home);
+    const hasSurplus = home.money >= reserve + 4;
+    const innFriends = G.npcs.filter(
+      (m) => m !== n && m.life && getNpcRelScore(n, m.id) >= 20 && (m.key === 'tavern' || m.plan?.zone === 'inn'),
+    ).length;
+    const friendPart: [number, string] = [Math.min(18, innFriends * 6), '여관의 친구'];
+    const weatherPart: [number, string] = [wet ? 14 : 0, '비·눈 피해 실내'];
+    const tavernScore = reckless
+      ? sum(evening ? 26 : 12, [lowTr(n, '자기보호', 0.25), lowTr(n, '의리', 0.25), tr(n, '사교성', 0.25), weatherPart])
+      : hasSurplus
+        ? sum(evening ? 20 : 4, [tr(n, '사교성', 0.42), friendPart, weatherPart])
+        : sum(evening ? 6 : -6, [tr(n, '사교성', 0.35), friendPart, weatherPart]);
+    add(
+      {
+        key: 'tavern',
+        label: reckless && !hasSurplus ? '살림 걱정 없이 여관에 눌러앉는다' : '여관에 모여 식사와 이야기를 나눈다',
+        zone: 'inn',
+        wander: 1,
+      },
+      true,
+      tavernScore,
+    );
+  }
 
   // ── 이웃집에 들른다 (친구면 의리+친밀, 처음이면 사교성) ──
   const nb = neighborOf(n, day);

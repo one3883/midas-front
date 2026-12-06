@@ -6,6 +6,7 @@ import { JDAY } from '../core/time';
 import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { coldNight, desperate, settle } from './economy';
+import { refreshVillageShortages, resolveSupplyCrisis } from '../rules/trade';
 import { assignLaborJobs, finishDayLabor, releaseHouseEconomy, releaseIdlePlots, resetDailyEconomyLogs } from './farmEconomy';
 import { houses } from '../map/map';
 import { family } from '../units/people';
@@ -44,7 +45,7 @@ export function timedEvents(d: number, t: number) {
   if (t === 7 * 60) {
     newcomers(d);
   }
-  // 08:00 보온석 값, 상단, 연방 기사
+  // 08:00 보온석 값, 상단, 연방 기사, 공급 위기 및 시세표 갱신
   if (t === 8 * 60) {
     if (d === JDAY + 1 || (chance(0.15) && G.stonePrice < 6)) {
       G.stonePrice++;
@@ -55,6 +56,7 @@ export function timedEvents(d: number, t: number) {
     const hasK = G.npcs.some((n) => n.job === '기사');
     if (!hasK && (d === 6 || (d > 6 && d - G.lastTax >= 10))) spawnKnight('tax');
     else if (!hasK && d - G.lastHunt >= 3 && (G.foes.some((f) => f.origin || (f.settled && !f.nameless)) || P.seenTwisted)) spawnKnight('hunt');
+    stepSupplyCrisis(d);
   }
   // 16:00 세금
   if (t === 16 * 60) {
@@ -69,12 +71,15 @@ export function timedEvents(d: number, t: number) {
   // 09:00 여섯다리 짐승 무리 · 야생동물 보충
   if (t === 9 * 60 && chance(0.5)) spawnHerd();
   if (t === 8 * 60 && chance(0.6)) spawnWildlife(false);
+  // 11:00 여관 주방 조리 뒤 품귀 시세표 반영
+  if (t === 11 * 60) refreshVillageShortages();
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다
   if (t === 21 * 60) {
     settle();
     for (const h of houses) if (!family(h).length) releaseHouseEconomy(h);
     releaseIdlePlots();
     for (const n of G.npcs) if (n.attitude === '적대') n.attitude = '경계';
+    refreshVillageShortages();
   }
   // 22:00 들개
   // 썩는 시체가 있으면 냄새를 맡고 더 자주 내려온다 (map/corpses.ts)
@@ -95,4 +100,34 @@ export function timedEvents(d: number, t: number) {
   // 황무지에 뒤틀린 자가 없으면 새로 나타난다
   if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();
   runJudgment(d, t);
+}
+
+/** 아침 08:00 마을 실물 공급 위기(곰·도적·가뭄) 시작/해제 및 품귀 시세 갱신 */
+function stepSupplyCrisis(d: number) {
+  if (G.crisis && d > G.crisis.untilDay) {
+    const kind = G.crisis.kind;
+    if (resolveSupplyCrisis(kind)) {
+      log('며칠 이어지던 마을 물자 부족이 조금씩 풀리기 시작했다.');
+      rumor('이제 물자 값이 좀 진정된다더라.');
+    }
+  }
+  if (!G.crisis && d >= 3 && d - G.lastCrisisDay >= 4 && chance(0.35)) {
+    const hasBandit = G.foes.some((f) => f.kind === 'bandit' || f.kind === 'wandbandit');
+    if (hasBandit) {
+      G.crisis = { kind: 'bandit', untilDay: d + 2, reason: '서쪽 길목 도적 떼 때문에 교역 물자가 막혔다', goods: ['tool', 'cloth', 'flour'] };
+      log('서쪽 길목을 막은 도적들 탓에 도구와 옷감, 밀가루 값이 크게 치솟는다.');
+      rumor('도적들 때문에 상단 물건이 귀해졌대. 지금 팔면 비싸게 쳐준대.');
+    } else if (G.weather === '맑음' && chance(0.45)) {
+      G.crisis = { kind: 'drought', untilDay: d + 2, reason: '마른 바람이 이어져 곡식과 빵이 귀해졌다', goods: ['wheat', 'flour', 'bread'] };
+      log('연이은 마른 바람으로 밀과 빵 시세가 크게 올랐다.');
+      rumor('빵이랑 밀가루가 귀해서 여관이나 잡화점이 값을 더 준대.');
+    } else {
+      G.crisis = { kind: 'bear', untilDay: d + 3, reason: '숲의 사나운 곰들로 사냥길과 고기 공급이 막혔다', goods: ['meat', 'hide'] };
+      spawnWildlife(false, 2);
+      log('숲에 곰이 늘면서 사냥꾼들의 고기·가죽 납품이 뜸해졌다. 여관과 가게가 고기를 급구한다.');
+      rumor('곰 때문에 여관 스튜 고기가 끊겼대. 고기나 가죽 가져가면 값을 두둑이 준대.');
+    }
+    G.lastCrisisDay = d;
+  }
+  refreshVillageShortages();
 }

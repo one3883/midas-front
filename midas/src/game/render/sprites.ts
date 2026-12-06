@@ -162,13 +162,16 @@ const KEY_ICON: Record<string, string> = {
   depot: 'FLAME', round: 'FLAME', transform: 'SPARK', idle: 'DOTS', wait: 'DOTS', fight: 'SWORD', flee: 'EXCL', flee2: 'EXCL',
   noon: 'SUN', eve: 'CHAT', judg: 'EYE', jail: 'BARS', hurt: 'CROSS', exitW: 'BAG', leave: 'BAG', heir: 'EYE', porch: 'EYE',
   // 쉬는 시간에 성향으로 고른 일 (units/leisure.ts)과 비상 반응 (units/npcAI.ts)
-  visit: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
+  visit: 'CHAT', tavern: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
   corpse: 'CART', // 시신을 거두러 가거나 끌고 간다 (map/corpses.ts)
 };
 export function iconFor(n: Npc): string | undefined {
   if (n.transforming) return 'SPARK';
   if (n.fugitive) return 'EXCL';
-  return KEY_ICON[n.key ?? ''];
+  const ic = KEY_ICON[n.key ?? ''];
+  // 걸어가는 중에는 Z(수면) 말풍선을 띄우지 않는다
+  if (ic === 'Z' && n.path.length > 0) return undefined;
+  return ic;
 }
 
 // ───────── 움직이는 그림 (사람·적 공통) ─────────

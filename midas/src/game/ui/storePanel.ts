@@ -64,17 +64,18 @@ function buyRows(): Row[] {
 
 function sellRows(): Row[] {
   const lines = bagLines(P);
-  // 받는 물건 먼저, 거둔 작물 먼저
-  lines.sort((a, b) => Number(a.price === null) - Number(b.price === null) || Number(b.isCrop) - Number(a.isCrop));
+  // 받는 물건 먼저, 품귀 물건·거둔 작물 먼저
+  lines.sort((a, b) => Number(a.price === null) - Number(b.price === null) || Number(!!b.tag) - Number(!!a.tag) || Number(b.isCrop) - Number(a.isCrop));
   return lines.map((l: BagLine) => {
     const unitPrice = l.price;
     const maxQty = unitPrice === null ? 0 : Math.min(l.n, Math.floor(generalStore.money / unitPrice));
     const storeBroke = unitPrice !== null && maxQty < 1;
+    const baseNote = l.isCrop ? `거둔 것 · ${l.unit} · 장터 판매` : '되팔면 반값';
     return {
       id: l.item,
       item: l.item,
-      name: `${l.name} ×${l.n}`,
-      info: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}냥)` : l.isCrop ? `거둔 것 · ${l.unit} · 장터 판매` : '되팔면 반값',
+      name: l.tag ? `${l.name} ×${l.n} [${l.tag}]` : `${l.name} ×${l.n}`,
+      info: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}냥)` : l.tag ? `시세 상승 (평소 ${l.basePrice}냥)` : baseNote,
       price: unitPrice === null ? '' : `${unitPrice}`,
       dim: unitPrice === null || storeBroke,
       one: () => sell(l, 1),
@@ -177,8 +178,9 @@ export function drawStore() {
     for (const [bxx, label, fn, off] of btns) button(`st-${r.id}-${label}`, bxx, ry, label, fn, { font: 7, disabled: r.dim || off }, textWidth(label, 7) + 10);
   });
 
-  // 아래: 마지막 한 일, 쪽, 닫기
-  text(clip(store.msg, 7, W - 24), x + 12, footY - 10, 7, DIM);
+  // 아래: 마지막 한 일, 공급 위기 안내, 쪽, 닫기
+  const footNote = store.tab === 'sell' && G.crisis && store.msg.startsWith(store.keeper) ? `지금 시세: ${G.crisis.reason}` : store.msg;
+  text(clip(footNote, 7, W - 24), x + 12, footY - 10, 7, store.tab === 'sell' && G.crisis ? GOLD : DIM);
   let fx = x + W - 10;
   fx -= 40;
   button('st-close', fx, footY, '닫기', closeStore, {}, 40);

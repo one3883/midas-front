@@ -12,6 +12,9 @@ import { initEconomy } from './village/farmEconomy';
 
 export function initVillage() {
   G.doorHp = {};
+  G.shortage = {};
+  G.crisis = null;
+  G.lastCrisisDay = -99;
   initPeople();
   initPlayer();
   initEconomy();

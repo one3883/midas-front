@@ -38,7 +38,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -91,6 +91,8 @@ export function saveGame() {
     st.fieldOwner = ownedFields;
     st.laborJobs = G.laborJobs.map((j) => ({ ...j, tiles: [...j.tiles] }));
     st.econStats = { ...G.econStats };
+    st.shortage = { ...G.shortage };
+    st.crisis = G.crisis ? { ...G.crisis, goods: [...G.crisis.goods] } : null;
     st.doorHp = { ...G.doorHp };
     st.npcs = G.npcs.map(ser);
     st.pendingGraves = G.pendingGraves.map((n) => ({ name: n.name, job: n.job, graveDue: n.graveDue }));
@@ -203,8 +205,10 @@ export function loadGame() {
   }
   G.cmDay = -1;
   G.cmStage = 0;
-  G.lastTax = G.lastHunt = -99;
+  G.lastTax = G.lastHunt = G.lastCrisisDay = -99;
   G.econInit = false;
+  G.shortage = st.shortage ? { ...st.shortage } : {};
+  G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
   G.doorHp = st.doorHp ? { ...st.doorHp } : {};
   G.laborJobs = [];
   G.nextLaborId = 1;
