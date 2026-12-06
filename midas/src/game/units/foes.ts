@@ -89,7 +89,7 @@ export const WILDLIFE_KINDS = new Set<Foe['kind']>(['dog', 'beast', 'sixleg', 'b
 export const PREDATOR_KINDS = new Set<Foe['kind']>(['bear', 'snake', 'dog', 'beast']);
 
 export function makeBear(x: number, y: number): Foe {
-  return { kind: 'bear', name: '곰', x, y, hp: 20, max: 20, armor: 1, dmg: 4, hit: 0.55, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: rpick(D8) as [number, number], desc: '숲과 산자락을 어슬렁거리는 거대한 갈색 곰. 사납고 먼저 덤빈다.' };
+  return { kind: 'bear', name: '곰', x, y, hp: 15, max: 15, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: rpick(D8) as [number, number], desc: '숲과 산자락을 어슬렁거리는 갈색 곰. 사납고 먼저 덤빈다.' };
 }
 
 export function makeSnake(x: number, y: number): Foe {
@@ -125,7 +125,7 @@ function wildSpot(minDoorDist: number): [number, number] | null {
 }
 
 /** 숲과 분지 둘레 야생동물을 채운다 (처음 시작 & 낮 시간 보충 공용) */
-export function spawnWildlife(initial = false) {
+export function spawnWildlife(initial = false, bearTarget = 1) {
   const countOf = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k).length;
   const passiveTargets: [Foe['kind'], (x: number, y: number) => Foe, number][] = [
     ['squirrel', makeSquirrel, 2],
@@ -141,12 +141,12 @@ export function spawnWildlife(initial = false) {
       if (!initial) break;
     }
   }
-  if (countOf('bear') < 1) {
+  while (countOf('bear') < bearTarget) {
     const p = wildSpot(13);
-    if (p) {
-      G.foes.push(makeBear(p[0], p[1]));
-      if (!initial) log('숲 가장자리에 사나운 곰이 나타났다는 소문이 돈다.');
-    }
+    if (!p) break;
+    G.foes.push(makeBear(p[0], p[1]));
+    if (!initial) log('숲 가장자리에 사나운 곰이 나타났다는 소문이 돈다.');
+    if (!initial && bearTarget <= 1) break;
   }
   if (countOf('snake') < 1) {
     const p = wildSpot(11);

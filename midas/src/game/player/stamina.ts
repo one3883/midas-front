@@ -110,14 +110,15 @@ export function sleep() {
 }
 
 /**
- * 새벽 2시까지 안 자고 있으면 수면 부족으로 기력이 조금 빠진다 (집으로 강제 워프하지 않음).
+ * 새벽 2·3·4시까지 안 자고 있으면 수면 부족으로 매시간 기력이 빠진다 (집으로 강제 워프하지 않음).
  * (매 턴 needs.ts에서 부른다)
  */
 export function tickStamina(_h: number, t: number) {
-  if (G.sleeping || G.monthRun || t !== 2 * 60) return;
+  if (G.sleeping || G.monthRun) return;
+  if (t !== 2 * 60 && t !== 3 * 60 && t !== 4 * 60) return;
   if (P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return;
-  drainStamina(10);
-  log('밤이 깊어 눈꺼풀이 무겁다. 쉬지 않으면 기력이 더디게 찬다.');
+  drainStamina(6);
+  if (t === 2 * 60) log('밤이 깊어 눈꺼풀이 무겁다. 자지 않고 버틸수록 기력이 더 빠진다.');
 }
 
 /** 쓰러짐 호출 호환용: 강제 귀가 없이 기력 소모만 남긴다 */

@@ -94,6 +94,9 @@ function buildRecordLines(who: Npc | Foe): string[] {
     lines.push(...foeStatusLines(who));
   } else {
     lines.push(...npcBodyLines(who));
+    if ((who.trauma ?? 0) >= 40) {
+      lines.push(`[심신] ${who.trauma! >= 75 ? '격분 임계' : '불안 누적'} (트라우마 ${who.trauma})`);
+    }
   }
 
   if (life) {

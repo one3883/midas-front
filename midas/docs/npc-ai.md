@@ -14,10 +14,12 @@
 
 | 파일 | 하는 일 |
 | --- | --- |
-| [units/npcAI.ts](../src/game/units/npcAI.ts) | `stepNpc(n, h)`: NPC 한 명의 한 턴. 우선순위 검사, 비상 대피·은신·회피(`bestShelterOption`, `escapeStep`) |
+| [units/npcAI.ts](../src/game/units/npcAI.ts) | `stepNpc(n, h)`: NPC 한 명의 한 턴. 우선순위 검사, 비상 대피·은신·회피(`bestShelterOption`, `escapeStep` + `canStep` 벽 틈 차단) |
+| [map/path.ts](../src/game/map/path.ts) | `D4`·`D8`·`bfs`·`clearLine`·`canStep(fx, fy, tx, ty, pf)`: 대각선 벽 모서리 끼워걷기 및 비문(`DOOR` 외) 실내외 통과 금지 |
 | [units/foes.ts](../src/game/units/foes.ts) | `updateFoe(f, tick)`: 적 추격(`pickFoeTarget`, `moveFoeToward`) 및 문 파손(`damageDoor`) |
 | [map/doors.ts](../src/game/map/doors.ts) | `DOOR_MAX_HP`, `doorHpAt`, `isDoorBroken`, `foePass`, `damageDoor`: 문 내구도·파손 판정 |
-| [units/schedule.ts](../src/game/units/schedule.ts) | `plan(n, h)`, `retarget`: 지금 할 일 및 목적지 막힘 대체 탐색 |
+| [units/schedule.ts](../src/game/units/schedule.ts) | `plan(n, h)`, `retarget`: 지금 할 일 및 목적지 막힘 대체 탐색 (`mood` 장인 충동·`중앙 여관` 모임 포함) |
+| [village/secrets.ts](../src/game/village/secrets.ts) | 비밀 은닉 사건(`G.secrets`: 뒤틀린 식구 은닉·도둑·밀수), `중앙 여관` 소문 유출/엿듣기·추궁·협박/은폐/고발 |
 | [units/leisure.ts](../src/game/units/leisure.ts) | `choosePastime`: 쉬는 시간에 성향 점수로 할 일 고르기 |
 | [units/relations.ts](../src/game/units/relations.ts) | 인연(`bond`), 욕구 단계(`needStage`), 성향 설명 |
 | [core/types.ts](../src/game/core/types.ts) | `Plan`, `Npc`, `Traits`(연방신뢰·인정·자기보호·야망·의리·사교성, 0~100), `NpcRel` |

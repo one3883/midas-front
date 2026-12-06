@@ -103,8 +103,8 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '방앗간 주인' }, { job: '농부' }],
   },
   {
-    buildingName: '주택가 여관',
-    label: '여관 집',
+    buildingName: '남쪽 이층집',
+    label: '남쪽 이층집 (여관 일가)',
     tier: '상',
     plotSize: 0,
     initialMoney: 38,

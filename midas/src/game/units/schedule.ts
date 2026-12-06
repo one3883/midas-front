@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, forestT, gateT, guardH, indoor, innH,
   lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  tailorShopH, wasteT,
+  tailorShopH, wasteT, B,
 } from '../map/map';
 import { bfs } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -21,6 +21,7 @@ import { family } from './people';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
+const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - innH.door[0]) + Math.abs(y - innH.door[1]) >= 2);
 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {
@@ -74,7 +75,7 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '제빵사':
       if (h >= 5 && h < 14) return { key: 'bake', label: '빵집 화덕에서 빵을 굽는다', zone: 'bakery', wander: 1 };
-      if (h >= 14 && h < 18) return { key: 'rest', label: '여관 집에서 재료 장부를 본다', zone: 'home' };
+      if (h >= 14 && h < 18) return { key: 'rest', label: '집에서 재료 장부를 본다', zone: 'home' };
       if (h >= 18 && h < 21) return { key: 'eve', label: '여관 손님과 이야기를 나눈다', zone: 'inn', wander: 1 };
       return SLEEP;
     case '대장장이':
@@ -223,6 +224,13 @@ export function plan(n: Npc, h: number): Plan {
   if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
   if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
+  if (G.artisanMood && G.artisanMood.npcId === n.id) {
+    return {
+      key: 'mood',
+      label: G.artisanMood.phase === 'crafting' ? `${G.artisanMood.relicName} 제작에 몰두하고 있다` : '영감에 사로잡혀 공방 안에서 재료를 기다린다',
+      zone: 'moodSpot',
+    };
+  }
   const theftPlan = theftPlanFor(n);
   if (theftPlan) return theftPlan;
   const d = dayOf();
@@ -288,12 +296,13 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     exitE: [EXIT_E],
     shop: [shopCounter],
     mill: millH.floors,
-    inn: innH.floors,
+    inn: tavernFloorT.length ? tavernFloorT : innH.floors,
     bakery: bakeryH.floors,
     smithy: smithyH.floors,
     tailor: tailorShopH.floors,
     clinic: clinicH.floors,
     lord: lordH.floors,
+    moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,
   };
   const zone = p.zone!;
   if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸

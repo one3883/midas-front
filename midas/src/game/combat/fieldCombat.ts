@@ -9,25 +9,28 @@ import type { Foe, Person } from '../core/types';
 import { addDecal, type DecalKind } from '../map/traces';
 import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
+import { addItem } from '../player/inventory';
+import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { rumor } from '../village/rumor';
 import { armDmg, hurt } from '../units/body';
+import { IRON_KNIGHT } from '../units/dialogue';
 import { family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { startCombat } from './combat';
 import { impact, startSwing } from './effects';
 
-const ANIMAL_BOUNTY: Partial<Record<Foe['kind'], number>> = {
-  bear: 8,
-  moose: 6,
-  beast: 4,
-  sixleg: 4,
-  fox: 4,
-  badger: 4,
-  snake: 2,
-  squirrel: 2,
-  dog: 2,
+const ANIMAL_DROP: Partial<Record<Foe['kind'], { meat?: number; hide?: number; silver?: number; hunterBounty: number }>> = {
+  bear: { meat: 2, hide: 1, silver: 2, hunterBounty: 4 },
+  moose: { meat: 1, silver: 2, hunterBounty: 3 },
+  beast: { meat: 1, hide: 1, silver: 1, hunterBounty: 2 },
+  sixleg: { meat: 1, hide: 1, silver: 1, hunterBounty: 2 },
+  fox: { hide: 1, hunterBounty: 1 },
+  badger: { hide: 1, hunterBounty: 1 },
+  squirrel: { meat: 1, hunterBounty: 1 },
+  snake: { silver: 2, hunterBounty: 2 },
+  dog: { silver: 1, hunterBounty: 1 },
 };
 
 /** 플레이어의 지도 위 기본 공격력 */
@@ -44,17 +47,18 @@ function playerBase(): number {
 export function humanAttack(a: Person, f: Foe) {
   const job = a.isPlayer ? '' : a.job;
   const item = a.isPlayer ? undefined : a.item;
+  const isKnightTier = job === '기사' || (!a.isPlayer && a.name === IRON_KNIGHT);
   const useBow = !a.isPlayer && (job === '숲 사냥꾼' || (job === '헌터' && (item !== '바람통 팔찌' || f.kind !== 'tw')));
   let base = a.isPlayer
     ? playerBase()
-    : job === '기사'
+    : isKnightTier
       ? 8
       : useBow
         ? 4 + Math.max(0, armDmg(a.body))
-        : Math.max(1, (job === '경비병' || job === '상단 호위' || job === '경비대장' ? 4 : 3) + armDmg(a.body));
+        : Math.max(1, (job === '경비병' || job === '상단 호위' || job === '경비대장' ? 5 : 3) + armDmg(a.body));
   const sleeping = f.sleep > 0;
-  let hitP = sleeping ? 1 : a.isPlayer ? 0.75 : job === '기사' ? 0.85 : useBow ? 0.8 : 0.65;
-  let ignore = chance(0.3) || job === '기사'; // 갑옷 무시 (틈을 노림)
+  let hitP = sleeping ? 1 : a.isPlayer ? 0.75 : isKnightTier ? 0.88 : useBow ? 0.82 : 0.7;
+  let ignore = chance(0.3) || isKnightTier; // 갑옷 무시 (틈을 노림)
   let txt: string;
   if (!useBow && (item === '바람통 팔찌' || (a.isPlayer && (P.bracelet || pMonster())))) {
     if (!a.isPlayer) {
@@ -89,6 +93,7 @@ export function humanAttack(a: Person, f: Foe) {
     else if (f.kind === 'dog') txt = a.isPlayer ? '들개의 옆구리를 찔렀다.' : `${J(who(a), '이', '가')} 들개를 내리친다.`;
     else if (f.kind === 'bandit') txt = a.isPlayer ? '도적의 어깨를 벴다.' : `${J(who(a), '이', '가')} 도적을 벤다.`;
     else if (job === '기사') txt = `${J(who(a), '이', '가')} ${a.mat}으로 바꾼 팔을 휘둘러 ${J(f.name, '을', '를')} 갈라놓는다.`;
+    else if (!a.isPlayer && a.name === IRON_KNIGHT) txt = `${J(who(a), '이', '가')} 단련한 철권으로 ${J(f.name, '을', '를')} 후려친다.`;
     else
       txt =
         item === '바람통 팔찌' ? `${who(a)}의 팔찌에서 공기가 대포처럼 터져 뒤틀린 자를 때린다.`
@@ -111,17 +116,42 @@ export function killFoe(f: Foe, by: Person) {
   const banditKind = f.kind === 'bandit' || f.kind === 'wandbandit';
   if (f.kind === 'dog' || f.kind === 'sixleg' || banditKind)
     for (const o of G.foes) if ((o.kind === f.kind || (banditKind && (o.kind === 'bandit' || o.kind === 'wandbandit'))) && chance(0.5)) o.fleeing = true;
-  if (f.kind in ANIMAL_BOUNTY) {
+  if (f.kind in ANIMAL_DROP) {
     const decalKind: DecalKind = f.kind === 'bear' || f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel' ? f.kind : 'dog';
-    const bounty = ANIMAL_BOUNTY[f.kind] ?? 2;
+    const drop = ANIMAL_DROP[f.kind]!;
     addDecal(f.x, f.y, decalKind, 600);
     if (by.isPlayer) {
-      G.money += bounty;
-      log(`${J(f.name, '이', '가')} 쓰러진다. 고기와 가죽으로 ${bounty}냥을 챙겼다.`);
+      const got: string[] = [];
+      if (drop.meat) {
+        addItem(P.inv, 'meat', drop.meat);
+        got.push(`고기 ${drop.meat}덩이`);
+      }
+      if (drop.hide) {
+        addItem(P.inv, 'hide', drop.hide);
+        got.push(`가죽 ${drop.hide}장`);
+      }
+      if (drop.silver) {
+        G.money += drop.silver;
+        got.push(`${drop.silver}냥`);
+      }
+      log(`${J(f.name, '이', '가')} 쓰러진다.${got.length ? ` ${got.join(', ')}을(를) 챙겼다.` : ''}`);
     } else {
-      if (by.job === '숲 사냥꾼' || by.job === '헌터') by.home.money += Math.max(1, Math.floor(bounty * 0.75));
+      if (by.job === '숲 사냥꾼' || by.job === '헌터') {
+        by.home.money += drop.hunterBounty;
+        by.home.dailyEarned = (by.home.dailyEarned ?? 0) + drop.hunterBounty;
+      }
       if (seen(f.x, f.y) || f.kind === 'bear') {
-        log(by.job === '숲 사냥꾼' || by.job === '헌터' ? `${J(who(by), '이', '가')} ${J(f.name, '을', '를')} 활로 쓰러뜨렸다.` : `${J(f.name, '이', '가')} 쓰러져 더는 움직이지 않는다.`);
+        log(
+          by.job === '숲 사냥꾼' || by.job === '헌터'
+            ? `${J(who(by), '이', '가')} ${J(f.name, '을', '를')} 활로 쓰러뜨렸다. (+${drop.hunterBounty}냥)`
+            : `${J(who(by), '이', '가')} ${J(f.name, '을', '를')} 쓰러뜨렸다.`,
+        );
+      }
+    }
+    if (f.kind === 'bear' && !G.foes.some((o) => o.kind === 'bear')) {
+      if (resolveSupplyCrisis('bear')) {
+        log('사나운 곰이 쓰러져 숲 사냥길이 다시 열렸다!');
+        rumor('숲의 곰을 잡아 사냥길이 트였다더라.');
       }
     }
     return;
@@ -133,6 +163,12 @@ export function killFoe(f: Foe, by: Person) {
       G.items.push({ x: f.x, y: f.y, kind: 'coin', amt: m });
       log('도적이 쓰러진다. 허리춤에서 돈주머니가 떨어진다.');
     } else if (seen(f.x, f.y)) log('도적이 쓰러진다.');
+    if (!G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit')) {
+      if (resolveSupplyCrisis('bandit')) {
+        log('길목 도적들이 물러나 상단 교역로가 다시 열렸다!');
+        rumor('도적을 쳐서 물자 길이 뚫렸다더라.');
+      }
+    }
     return;
   }
   // 여기부터 뒤틀린 자
@@ -165,8 +201,10 @@ export function foeAttack(f: Foe, t: Person) {
     return;
   }
   // 여기부터 t는 NPC
-  if (!chance(f.hit)) return;
-  const dmg = f.dmg + (eventRandom() < 0.3 ? 1 : 0);
+  const ironArmor = t.job === '기사' || t.job === '경비대장' || t.name === IRON_KNIGHT;
+  if (!chance(f.hit) || (ironArmor && chance(0.3))) return;
+  const rawDmg = f.dmg + (eventRandom() < 0.3 ? 1 : 0);
+  const dmg = ironArmor ? Math.max(1, rawDmg - 1) : rawDmg;
   const r = hurt(t.body, dmg);
   if (!r.blocked) addDecal(t.x, t.y, 'blood', 2880);
   const verb =
@@ -186,7 +224,7 @@ export function foeAttack(f: Foe, t: Person) {
     log(
       f.kind === 'dog' ? '서쪽 어딘가에서 개 짖는 소리와 비명이 들린다.'
       : f.kind === 'bear' ? '숲 가장자리에서 곰의 포효와 비명이 울린다.'
-      : f.kind in ANIMAL_BOUNTY ? '마을 외곽 풀숲에서 사나운 짐승 소리가 들린다.'
+      : f.kind in ANIMAL_DROP ? '마을 외곽 풀숲에서 사나운 짐승 소리가 들린다.'
       : f.kind === 'bandit' || f.kind === 'wandbandit' ? '서쪽 길목에서 칼 부딪는 소리가 울린다.'
       : '어딘가에서 무언가 부서지는 소리가 울린다.',
     );

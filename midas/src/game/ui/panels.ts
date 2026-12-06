@@ -42,6 +42,9 @@ export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen(
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
 }
+export function openBag() {
+  panel.kind = panel.kind === 'bag' ? null : 'bag';
+}
 /** 기록 창 (지나간 글 다시 읽기, 마지막 쪽부터) */
 export function openLog() {
   panel.kind = 'log';

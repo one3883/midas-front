@@ -80,6 +80,39 @@ const ART: Record<string, string[]> = {
     '.kY..Yk.',
     '.kk..kk.',
   ],
+  // 엑스칼리버: 성스러운 금빛 검
+  excalibur: [
+    '......k.',
+    '.....kYk',
+    '....kWWk',
+    '...kWWk.',
+    '.kMkWk..',
+    '..kYk...',
+    '.kMk.k..',
+    'kk......',
+  ],
+  // 하늘을 나는 옷: 푸른 바람을 품은 외투
+  skyCloak: [
+    '..kkkk..',
+    '.kBWWBk.',
+    'kbBBBBbk',
+    'kbBwwBbk',
+    'kbbbbbbk',
+    'kbb..bbk',
+    '.kb..bk.',
+    '.kk..kk.',
+  ],
+  // 변환 재질 조각: 빛나는 광물성 조각
+  matPart: [
+    '........',
+    '..kkkk..',
+    '.kMYYMk.',
+    '.kYWWYk.',
+    '.kmmmmk.',
+    '..kkkk..',
+    '........',
+    '........',
+  ],
 };
 
 const cache: Record<string, HTMLCanvasElement> = {};

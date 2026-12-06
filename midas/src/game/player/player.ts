@@ -61,6 +61,9 @@ export function initPlayer() {
     canWater: 0,
     stamina: 100,
     maxStamina: 100,
+    excalibur: 0,
+    skyCloak: 0,
+    matParts: [],
   };
   [P.x, P.y] = home.beds![1];
 }

@@ -2,7 +2,7 @@
 
 import { H, I, W, pass, tile } from './map';
 import { isClosedDoorTile } from './doors';
-import { WALL } from './tiles';
+import { DOOR, FLOOR, WALL } from './tiles';
 
 /** 상하좌우 4방향 */
 export const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -81,3 +81,17 @@ export function clearLine(x0: number, y0: number, x1: number, y1: number): boole
 
 /** 체비쇼프 거리: 대각선도 1칸으로 치는 거리 */
 export const cheb = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+/** 한 걸음 이동 가능 여부: 대각선 이동 시 양옆 직교 칸 중 하나라도 막혀 있거나 문 없이 실내·실외를 건너뛰면 금지 */
+export function canStep(fx: number, fy: number, tx: number, ty: number, pf: (x: number, y: number) => boolean = pass): boolean {
+  if (tx < 0 || ty < 0 || tx >= W || ty >= H || !pf(tx, ty)) return false;
+  const dx = tx - fx;
+  const dy = ty - fy;
+  if (dx !== 0 && dy !== 0) {
+    if (!pf(fx + dx, fy) || !pf(fx, fy + dy)) return false;
+  }
+  const ft = tile[I(fx, fy)];
+  const tt = tile[I(tx, ty)];
+  if ((ft === FLOOR) !== (tt === FLOOR) && ft !== DOOR && tt !== DOOR) return false;
+  return true;
+}

@@ -38,6 +38,7 @@ import { chaseTurn, storyMode } from './prologue/ch4';
 import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
 import { timedEvents } from './village/events';
+import { stepArtisanMoodTick } from './village/artisanMood';
 
 /**
  * 전투 중의 시간 (1라운드마다 한 번).
@@ -52,6 +53,7 @@ export function combatClock() {
   const t = G.mins - d * 1440;
   timedEvents(d, t);
   for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
+  stepArtisanMoodTick();
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
 }
 
@@ -80,6 +82,7 @@ export function stepWorld() {
     rumor('심판관이 쓸모없다던 애가 뭔가 대단한 재질이었대. 유물 공방이 눈독 들인다나.');
   }
   for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
+  stepArtisanMoodTick();
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
 
   // 도망자 플레이어: 동쪽 강둑길 끝에 닿으면 탈출, 경비병에게 붙잡히면 끝

@@ -1,17 +1,18 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
 import { PLAYER_STEP_MS } from '../rules/movement';
+import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag } from '../rules/trade';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
-import type { ChoiceOption, Npc } from '../core/types';
+import type { Building, ChoiceOption, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
-import { H, I, W, bidA, epass, indoor, pass, school, tile } from '../map/map';
+import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
-import { D8, cheb } from '../map/path';
+import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
@@ -34,15 +35,18 @@ import { askWay, readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
 import { lockedShopDoor } from '../rules/shops';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
+import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
+import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor } from '../village/rumor';
+import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
 import { step, stepWorld } from '../world';
-import { addItem, countItem, ITEM_NAMES } from './inventory';
+import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { P, facingUnit, pMonster } from './player';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
-import { equipRelic } from './relics';
+import { equipRelic, equipped } from './relics';
 
 /** n턴 동안 세계를 돌리고 화면을 그린다 */
 export function act(n: number) {
@@ -98,22 +102,16 @@ export function move(dx: number, dy: number) {
     playerAttack(f);
     return;
   }
-  const canSlideTo = (tx: number, ty: number) =>
-    tx >= 0 &&
-    ty >= 0 &&
-    tx < W &&
-    ty < H &&
+  const isDirectStepOk = (tx: number, ty: number) =>
     !ch3Blocks(tx, ty) &&
-    tile[I(tx, ty)] !== RIVER &&
-    tile[I(tx, ty)] !== LAKE &&
-    pass(tx, ty) &&
+    canStepCell(P.x, P.y, tx, ty, (cx, cy) => pass(cx, cy) && tile[I(cx, cy)] !== RIVER && tile[I(cx, cy)] !== LAKE) &&
     !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
-  if ((t === RIVER || !pass(nx, ny)) && sx !== 0 && sy !== 0) {
-    // 대각선 이동이 모서리에 걸리면 통과 가능한 한 축으로 미끄러진다
-    if (canSlideTo(P.x + sx, P.y)) {
+  if (!isDirectStepOk(nx, ny) && sx !== 0 && sy !== 0) {
+    // 대각선 이동이 모서리·벽 틈에 걸리면 통과 가능한 한 축으로 미끄러진다
+    if (isDirectStepOk(P.x + sx, P.y)) {
       sy = 0;
-    } else if (canSlideTo(P.x, P.y + sy)) {
+    } else if (isDirectStepOk(P.x, P.y + sy)) {
       sx = 0;
     } else {
       if (t === RIVER) log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
@@ -127,13 +125,20 @@ export function move(dx: number, dy: number) {
       log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
       return;
     }
-    if (!pass(nx, ny)) return;
+    if (!canStepCell(P.x, P.y, nx, ny, pass)) return;
   }
   // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
   const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf());
   if (locked) {
     shopLockedNotice(locked);
     return;
+  }
+  if (!indoor(P.x, P.y) && indoor(nx, ny)) {
+    const moodArtisan = moodBlockedDoor(B[bidA[I(nx, ny)]]);
+    if (moodArtisan) {
+      log(`${moodArtisan.name}: “지금은 방해하지 마! 머릿속에 형상이 떠올랐단 말이야!” (문 앞에서 [말 걸기]로 재료를 건넬 수 있다)`);
+      return;
+    }
   }
   const wasIndoor = indoor(P.x, P.y);
   P.x = nx;
@@ -171,7 +176,8 @@ let nextStepAt = 0;
 function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
-  return PLAYER_STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
+  const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
+  return PLAYER_STEP_MS * diag * cloakBoost * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
@@ -219,6 +225,71 @@ function farmShop(n: Npc, isCaravan: boolean) {
     (isCaravan ? ' 씨앗창고의 하룻밤 씨앗은 어느 철에 심어도 다음 날 등잔밀로 여문다.' : ''), opts, n);
 }
 
+function villageGoodStock(id: string, priority: Building[]): { seller: Building | null; total: number } {
+  const seen = new Set<Building>();
+  const list: Building[] = [];
+  for (const b of [...priority, generalStore, innH, ...houses]) {
+    if (seen.has(b)) continue;
+    seen.add(b);
+    list.push(b);
+  }
+  let seller: Building | null = null;
+  let total = 0;
+  for (const b of list) {
+    const q = b.goods?.[id] ?? 0;
+    if (q > 0) {
+      if (!seller) seller = b;
+      total += q;
+    }
+  }
+  return { seller, total };
+}
+
+function deliveryOptions(n: Npc, wants: readonly string[], reopen?: () => void): ChoiceOption[] {
+  const opts: ChoiceOption[] = [];
+  for (const id of wants) {
+    const have = countItem(P.inv, id);
+    const info = GOODS[id];
+    if (have <= 0 || !info) continue;
+    const unitPrice = directDeliveryPrice(id);
+    const tag = sellPriceTag(id);
+    opts.push({
+      label: `${info.name} 1${info.unit} 직접 납품 (+${unitPrice}냥${tag ? ` · ${tag}` : ''}, 금고 ${n.home.money}냥)`,
+      disabled: n.home.money < unitPrice,
+      fn: () => {
+        const res = deliverGoodToHouse(P, n.home, id, 1);
+        if (res.ok) {
+          addBond(n, 4);
+          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 직접 대고 ${res.money}냥을 받았다.${tag ? ' (품귀 할증)' : ''}`);
+          if (reopen) reopen();
+        } else if (res.reason) {
+          log(res.reason);
+        }
+      },
+    });
+  }
+  return opts;
+}
+function buyVillageOrCaravanGood(id: string, isCaravan: boolean, priority: Building[]): { ok: boolean; reason?: string; seller?: Building } {
+  const info = GOODS[id];
+  if (!info || G.money < info.price) return { ok: false, reason: '돈이 모자란다' };
+  if (isCaravan) {
+    G.money -= info.price;
+    addItem(P.inv, id);
+    return { ok: true };
+  }
+  const { seller } = villageGoodStock(id, priority);
+  if (!seller) return { ok: false, reason: '지금 마을에 재고가 없다' };
+  ensureHouseFields(seller);
+  addStock(seller.goods!, id, -1);
+  G.money -= info.price;
+  seller.money += info.price;
+  seller.dailyEarned = (seller.dailyEarned ?? 0) + info.price;
+  addItem(P.inv, id);
+  refreshVillageShortages();
+  return { ok: true, seller };
+}
+
 /** 상인과 거래. isCaravan = 무역주 상단 (핵을 더 쳐주고 유물을 판다) */
 function shop(n: Npc, isCaravan: boolean) {
   const per = isCaravan ? 180 : 150;
@@ -245,35 +316,93 @@ function shop(n: Npc, isCaravan: boolean) {
   }
   for (const id of ['bread', 'meat', 'milk', 'egg', 'flour'] as const) {
     const info = GOODS[id];
+    const stock = isCaravan ? null : villageGoodStock(id, [n.home, innH]).total;
+    const outOfStock = stock !== null && stock <= 0;
     opts.push({
-      label: `${info.name} 1${info.unit} 사기 (${info.price}냥, 가진 것 ${countItem(P.inv, id)})`,
-      disabled: G.money < info.price,
+      label: `${info.name} 1${info.unit} 사기 (${info.price}냥${stock !== null ? `, 재고 ${stock}` : ''}, 가진 것 ${countItem(P.inv, id)})`,
+      disabled: G.money < info.price || outOfStock,
       fn: () => {
-        G.money -= info.price;
-        addItem(P.inv, id);
-        log(`${J(`${info.name} 1${info.unit}`, '을', '를')} ${info.price}냥에 사서 소지품에 넣었다.`);
+        const res = buyVillageOrCaravanGood(id, isCaravan, [n.home, innH]);
+        if (res.ok) {
+          log(`${J(`${info.name} 1${info.unit}`, '을', '를')} ${info.price}냥에 사서 소지품에 넣었다.`);
+        } else if (res.reason) {
+          log(res.reason);
+        }
         shop(n, isCaravan);
       },
     });
   }
   const sellGoods = Object.keys(GOODS).filter((id) => countItem(P.inv, id) > 0);
   if (sellGoods.length) {
-    const total = sellGoods.reduce((s, id) => s + countItem(P.inv, id) * Math.max(1, Math.floor(GOODS[id].price / 2)), 0);
-    const what = sellGoods.map((id) => `${GOODS[id].name} ${countItem(P.inv, id)}${GOODS[id].unit}`).join(', ');
+    const unitFor = (id: string) => sellPrice(id) ?? Math.max(1, Math.floor(GOODS[id].price / 2));
+    const total = sellGoods.reduce((s, id) => s + countItem(P.inv, id) * unitFor(id), 0);
+    const what = sellGoods.map((id) => {
+      const tag = sellPriceTag(id);
+      return `${GOODS[id].name} ${countItem(P.inv, id)}${GOODS[id].unit}${tag ? `[${tag}]` : ''}`;
+    }).join(', ');
+    const canPay = isCaravan || n.home.money >= total;
     opts.push({
-      label: `가진 물건 넘기기: ${what} (${total}냥)`,
+      label: `가진 물건 넘기기: ${what} (${total}냥${!isCaravan ? `, 상인 금고 ${n.home.money}냥` : ''})`,
+      disabled: !canPay,
       fn: () => {
+        if (!isCaravan) {
+          ensureHouseFields(n.home);
+          n.home.money -= total;
+          n.home.dailySpent = (n.home.dailySpent ?? 0) + total;
+        }
         for (const id of sellGoods) {
           const st = P.inv.find((item) => item.id === id);
+          const q = st?.n ?? 0;
           if (st) st.n = 0;
+          if (!isCaravan && q > 0) addStock(n.home.goods!, id, q);
         }
-        P.inv = P.inv.filter((item, idx) => idx < 4 || item.n > 0);
+        P.inv = P.inv.filter((item, idx) => idx < RELIC_FIRST || item.n > 0);
         G.money += total;
+        refreshVillageShortages();
         log(`${J(what, '을', '를')} 넘기고 ${total}냥을 받았다.`);
       },
     });
   }
   if (isCaravan) {
+    opts.push({
+      label: '상단 도매: 구호 빵 3덩이 묶음 (9냥 · 중개/구휼용)',
+      disabled: G.money < 9,
+      fn: () => {
+        G.money -= 9;
+        addItem(P.inv, 'bread', 3);
+        log('무역주 상단에게 빵 3덩이를 9냥(도매가)에 구했다.');
+        shop(n, isCaravan);
+      },
+    });
+    opts.push({
+      label: '상단 도매: 수입 가죽 2장 묶음 (4냥 · 공방 납품용)',
+      disabled: G.money < 4,
+      fn: () => {
+        G.money -= 4;
+        addItem(P.inv, 'hide', 2);
+        log('수입 가죽 2장을 4냥에 구했다.');
+        shop(n, isCaravan);
+      },
+    });
+    opts.push({
+      label: '상단 도매: 작업 도구 1점 (5냥)',
+      disabled: G.money < 5,
+      fn: () => {
+        G.money -= 5;
+        addItem(P.inv, 'tool', 1);
+        log('수입 작업 도구 1점을 5냥에 구했다.');
+        shop(n, isCaravan);
+      },
+    });
+    opts.push({
+      label: `사냥활 (35냥${countItem(P.inv, 'bow') > 0 ? ' · 이미 가짐' : ''})`,
+      disabled: G.money < 35 || countItem(P.inv, 'bow') > 0,
+      fn: () => {
+        G.money -= 35;
+        addItem(P.inv, 'bow');
+        log('붉은 느릅나무 사냥활을 35냥에 샀다. 전투에서 사거리 4칸 [활 쏘기]를 쓸 수 있다.');
+      },
+    });
     // 사흘 이슬은 희귀 유물: 마을 장터에는 없고 무역주 상단만 가끔 들고 온다
     opts.push({
       label: '사흘 이슬 (희귀, 500냥)',
@@ -305,10 +434,72 @@ function shop(n: Npc, isCaravan: boolean) {
         log('대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.');
       },
     });
+    if (G.smuggleFavor > 0) {
+      opts.push({
+        label: `사흘 이슬 [밀수·은폐 특가] (350냥 · 신뢰 ${G.smuggleFavor}회)`,
+        disabled: G.money < 350,
+        fn: () => {
+          G.money -= 350;
+          G.pdew++;
+          equipRelic('dew');
+          log('상인이 몰래 꺼낸 사흘 이슬을 350냥에 넘겨받았다.');
+        },
+      });
+      opts.push({
+        label: '암시장 구호 빵 3덩이 [뒷거래] (6냥)',
+        disabled: G.money < 6,
+        fn: () => {
+          G.money -= 6;
+          for (let i = 0; i < 3; i++) addItem(P.inv, 'bread');
+          log('구호용 비축 빵 3덩이를 6냥에 빼돌려 받았다.');
+        },
+      });
+    }
   }
   opts.push({ label: '곡식과 씨앗 거래', fn: () => farmShop(n, isCaravan) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}냥)`, opts, n);
+}
+
+function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
+  const hn = secretHouseLabel(B[s.houseIdx]);
+  const prompt = intro ?? `${hn}의 숨긴 약점(${s.kind === 'twistedKin' ? '뒤틀린 식구 은닉' : s.kind === 'theftRing' ? '야간 도둑질' : '상단 밀수'})을 쥐고 있다. 어떻게 움직일까?`;
+  const hasMeat = countItem(P.inv, 'meat') > 0;
+  const reward = s.kind === 'twistedKin' ? 45 : 30;
+  const captainAlive = !!G.captain && G.npcs.includes(G.captain);
+  choose(
+    prompt,
+    [
+      {
+        label: '약점을 잡아 입막음 값을 뜯어낸다 (+15~40냥)',
+        fn: () => { extortSecret(s); },
+      },
+      hasMeat
+        ? {
+            label: '고기 1덩이를 보태 은폐를 돕는다 (호감 +25 · 밀수·교단 특혜)',
+            fn: () => {
+              const idx = P.inv.findIndex((it) => it.id === 'meat');
+              if (idx >= 0) {
+                P.inv[idx]!.n -= 1;
+                if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+              }
+              coverSecretWithAid(s, 'meat');
+            },
+          }
+        : {
+            label: '5냥을 보태 은폐를 돕는다 (호감 +25 · 밀수·교단 특혜)',
+            disabled: G.money < 5,
+            fn: () => { coverSecretWithAid(s, 'silver'); },
+          },
+      {
+        label: captainAlive ? `경비대장에게 고발한다 (+${reward}냥)` : '경비대장이 자리에 없다',
+        disabled: !captainAlive,
+        fn: () => { reportSecretToCaptain(s); },
+      },
+      { label: '일단은 모른 척 물러난다', fn: () => {} },
+    ],
+    n,
+  );
 }
 
 /** 곁에 있는 사람에게 말 걸기. 상대와 상황에 따라 거래·부탁·선택지로 이어진다 */
@@ -362,6 +553,122 @@ export function talk() {
     return;
   }
 
+  // ── 우발/생활 뒤틀림으로 변한 마을 사람: 5대 욕구(먹이) 길들이기 · 유물 진압 · 합동 사냥 ──
+  const twKin = G.foes.find((f) => !f.follow && f.kind === 'tw' && !!f.origin && cheb(f, P) <= 1);
+  if (twKin) {
+    const feedId = (['meat', 'stew', 'bread', ...CROP_IDS] as const).find((id) => countItem(P.inv, id) > 0);
+    const tier = twKin.needTier ?? 0;
+    const twOpts: ChoiceOption[] = [];
+    if (feedId || G.money >= 10) {
+      const feedLabel = feedId
+        ? `${ITEM_NAMES[feedId] ?? feedId} 1개를 내밀어 달랜다 (5대 욕구 ${tier + 1}/3단계)`
+        : `음식을 사서 내민다 (10냥 · 5대 욕구 ${tier + 1}/3단계)`;
+      twOpts.push({
+        label: feedLabel,
+        fn: () => {
+          if (feedId) {
+            const idx = P.inv.findIndex((s) => s.id === feedId);
+            if (idx >= 0) {
+              P.inv[idx]!.n -= 1;
+              if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+            }
+          } else {
+            G.money -= 10;
+          }
+          twKin.needTier = tier + 1;
+          twKin.aggr = false;
+          twKin.provoked = false;
+          twKin.hunted = false;
+          twKin.sleep = Math.max(twKin.sleep || 0, 12);
+          if (twKin.needTier >= 3) {
+            if (twKin.rescueNpc) {
+              rescueHalfTwisted(twKin);
+            } else {
+              twKin.follow = true;
+              twKin.attitude = '우호';
+              for (const m of twKin.originHome ? family(twKin.originHome) : []) addBond(m, 20);
+              log(`${J(twKin.origin!, '이었던', '였던')} 것이 먹이를 받아 삼키더니 천천히 고개를 숙인다. 이제 너를 따른다.`);
+            }
+          } else {
+            log(`${J(twKin.origin!, '이었던', '였던')} 것이 음식을 뜯어먹으며 날 선 기세를 조금 누그러뜨렸다. (${twKin.needTier}/3단계)`);
+          }
+        },
+      });
+    }
+    if (G.pdew > 0) {
+      twOpts.push({
+        label: twKin.rescueNpc
+          ? `사흘 이슬로 진정시켜 사람으로 되돌린다 (보유 ${G.pdew}병)`
+          : `사흘 이슬로 재워 진압한다 (보유 ${G.pdew}병)`,
+        fn: () => {
+          G.pdew -= 1;
+          if (twKin.rescueNpc) {
+            rescueHalfTwisted(twKin);
+          } else {
+            twKin.sleep = 120;
+            twKin.aggr = false;
+            twKin.provoked = false;
+            log(`사흘 이슬을 뿌리자 ${J(twKin.origin!, '이었던', '였던')} 것이 그 자리에서 무릎을 꿇고 깊게 잠든다.`);
+          }
+        },
+      });
+    }
+    twOpts.push({
+      label: P.bracelet || P.wand ? '유물의 힘으로 제압한다 (선제 전투)' : '마을 경비·사냥꾼과 합동 제압을 요청한다',
+      fn: () => {
+        twKin.hunted = true;
+        if (P.bracelet || P.wand) startCombat([twKin], '선제공격');
+        else log('경비와 사냥꾼들에게 위치를 알렸다. 무장한 사람들이 달려온다.');
+      },
+    });
+    twOpts.push({ label: '물러선다', fn: () => {} });
+    choose(`${J(twKin.origin!, '이었던', '였던')} 것이 ${twKin.mat} 갑옷을 긁어내며 거칠게 숨을 몰아쉰다.`, twOpts, `${J(twKin.origin!, '이었던', '였던')} 것`);
+    return;
+  }
+
+  // ── 장인 충동: 공방 문 밖(1칸) 또는 작업장 곁에서 문 너머로 응대 ──
+  const activeMood = G.artisanMood;
+  const moodArtisan = artisanOfMood(activeMood);
+  const moodWorkB = moodBuilding(activeMood);
+  const nearMoodDoor = !!(activeMood && moodArtisan && moodWorkB && (cheb(moodArtisan, P) <= 1 || cheb({ x: moodWorkB.door[0], y: moodWorkB.door[1] }, P) <= 1));
+  if (nearMoodDoor && activeMood && moodArtisan && moodWorkB) {
+    moodArtisan.met = true;
+    const trophyName = activeMood.trophyId === 'hide' ? `가죽 ${activeMood.trophyQty}장` : `고기 ${activeMood.trophyQty}덩이`;
+    const specialName = activeMood.specialType === 'knot' ? '뒤틀림 핵 1개' : `${activeMood.specialMat} 재질 조각 1개`;
+    if (activeMood.phase === 'crafting') {
+      const remHrs = Math.max(1, Math.ceil(((activeMood.craftUntil ?? G.mins) - G.mins) / 60));
+      choose(`문 틈 사이로 ${activeMood.specialMat} 빛이 새어 나온다. ${moodArtisan.name}: “지금 막 [${activeMood.relicName}]을(를) 깎고 있어! 조금만 기다려! (약 ${remHrs}시간 남음)”`, [{ label: '지켜본다', fn: () => {} }], moodArtisan);
+      return;
+    }
+    const needParts: string[] = [];
+    if (!activeMood.trophyDone) needParts.push(`${trophyName}(보유 ${countItem(P.inv, activeMood.trophyId)})`);
+    if (!activeMood.specialDone) {
+      const haveSpecial = activeMood.specialType === 'knot' ? G.pknots : (P.matParts ?? []).filter((m) => m === activeMood.specialMat).length;
+      needParts.push(`${specialName}(보유 ${haveSpecial})`);
+    }
+    const remHrs = Math.max(1, Math.ceil((activeMood.deadline - G.mins) / 60));
+    const canDeliverTrophy = !activeMood.trophyDone && countItem(P.inv, activeMood.trophyId) >= activeMood.trophyQty;
+    const canDeliverSpecial =
+      !activeMood.specialDone &&
+      (activeMood.specialType === 'knot' ? G.pknots > 0 : (P.matParts ?? []).includes(activeMood.specialMat));
+    choose(
+      `“머릿속에 형상이 떠올랐어… [${activeMood.relicName}]을(를) 빚으려면 ${needParts.join('과 ')}이(가) 꼭 필요해! (남은 시간 약 ${remHrs}시간)”`,
+      [
+        {
+          label: '가진 재료를 건넨다',
+          disabled: !canDeliverTrophy && !canDeliverSpecial,
+          fn: () => {
+            const res = submitMoodMaterials(moodArtisan);
+            if (!res.submitted.length) log('아직 요구한 재료가 모자란다.');
+          },
+        },
+        { label: '재료를 구해 오겠다', fn: () => {} },
+      ],
+      moodArtisan,
+    );
+    return;
+  }
+
   // ── 사람 ──
   // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
   const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
@@ -386,10 +693,19 @@ export function talk() {
   if (mysteryTalk(n)) return;
   if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
   if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
+  const reportableSecrets =
+    n.job === '경비대장' && !pMonster()
+      ? G.secrets.filter((s) => s.status === 'hidden' && s.clues.includes('witness'))
+      : [];
+  const reportOpts: ChoiceOption[] = reportableSecrets.map((s) => ({
+    label: `${secretHouseLabel(B[s.houseIdx])}의 비밀 은닉을 고발한다 (+${s.kind === 'twistedKin' ? 45 : 30}냥)`,
+    fn: () => { reportSecretToCaptain(s); },
+  }));
   if (n.job === '경비대장' && P.mat && P.stage < 2 && !P.fugitive) {
     n.met = true;
     const ok = ['war', 'sell', 'rare'].includes(P.matKind ?? '');
     choose(`“2단계? 연방 기관에서만 가르친다. 중앙주까지 가서 2년이다. 학비를 내든가, 쓸 만한 재질이면 복무 계약을 하든가.”`, [
+      ...reportOpts,
       {
         label: '학비를 내고 간다 (3000냥, 2년)',
         disabled: G.money < 3000,
@@ -421,32 +737,83 @@ export function talk() {
   }
   if ((n.job === '제빵사' || n.job === '여관 주인' || n.job === '조리사') && n.key !== 'sleep') {
     n.met = true;
-    choose(`“갓 구운 빵이나 따뜻한 식사가 필요해?” (가진 돈 ${G.money}냥)`, [
+    const reopenInn = () => {
+      const breadStock = villageGoodStock('bread', [innH, n.home]).total;
+      const stewStock = villageGoodStock('stew', [innH, n.home]).total;
+      const urgent = G.crisis?.kind === 'bear' ? ' 곰 때문에 고기 구하기가 하늘의 별 따기야.' : '';
+      choose(`“갓 구운 빵이나 따뜻한 식사가 필요해?${urgent}” (가진 돈 ${G.money}냥)`, [
+        {
+          label: `빵 1덩이 사기 (${GOODS.bread.price}냥, 재고 ${breadStock}, 가진 것 ${countItem(P.inv, 'bread')})`,
+          disabled: G.money < GOODS.bread.price || breadStock <= 0,
+          fn: () => {
+            const res = buyVillageOrCaravanGood('bread', false, [innH, n.home]);
+            if (res.ok) log(`빵 1덩이를 ${GOODS.bread.price}냥에 사서 소지품에 넣었다.`);
+          },
+        },
+        {
+          label: `따뜻한 식사 1그릇 사기 (${GOODS.stew.price}냥, 재고 ${stewStock}, 가진 것 ${countItem(P.inv, 'stew')})`,
+          disabled: G.money < GOODS.stew.price || stewStock <= 0,
+          fn: () => {
+            const res = buyVillageOrCaravanGood('stew', false, [innH, n.home]);
+            if (res.ok) log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}냥에 사서 소지품에 넣었다.`);
+          },
+        },
+        ...deliveryOptions(n, ['meat', 'flour', 'egg', 'milk'], reopenInn),
+        ...(activeSecrets().length > 0 && !pMonster()
+          ? [
+              {
+                label: '여관의 수상한 소문을 엿듣는다',
+                fn: () => {
+                  const res = eavesdropInnRumors();
+                  choose(res.text, [{ label: '알아둔다', fn: () => {} }], n);
+                },
+              },
+            ]
+          : []),
+        { label: '그냥 이야기한다', fn: () => {
+          const l = talkLine(n);
+          if (l) {
+            log(`${n.name}: “${l}”`);
+            say(n, `“${l}”`);
+          }
+        } },
+      ], n);
+    };
+    reopenInn();
+    return;
+  }
+  if ((n.job === '대장장이' || n.job === '재봉사') && n.key !== 'sleep') {
+    const wants = n.job === '대장장이' ? ['hide', 'tool'] : ['hide', 'wool'];
+    const deliv = deliveryOptions(n, wants);
+    if (deliv.length) {
+      n.met = true;
+      const l = talkLine(n) ?? '재료가 마침 필요했어.';
+      choose(`“${l}” (가진 돈 ${G.money}냥)`, [
+        ...deliv,
+        { label: '길을 묻는다', fn: () => askWay(n) },
+        { label: '그만 간다', fn: () => {} },
+      ], n);
+      return;
+    }
+  }
+  if (n.job === '숲 사냥꾼' && countItem(P.inv, 'bow') === 0 && !pMonster()) {
+    n.met = true;
+    const l = talkLine(n);
+    choose(`“${l ?? '숲 가장자리 짐승은 내가 쫓아.'}” (가진 돈 ${G.money}냥)`, [
       {
-        label: `빵 1덩이 사기 (${GOODS.bread.price}냥, 가진 것 ${countItem(P.inv, 'bread')})`,
-        disabled: G.money < GOODS.bread.price,
+        label: '사냥활 한 자루를 맞춘다 (35냥)',
+        disabled: G.money < 35,
         fn: () => {
-          G.money -= GOODS.bread.price;
-          addItem(P.inv, 'bread');
-          log(`빵 1덩이를 ${GOODS.bread.price}냥에 사서 소지품에 넣었다.`);
+          ensureHouseFields(n.home);
+          G.money -= 35;
+          n.home.money += 35;
+          n.home.dailyEarned = (n.home.dailyEarned ?? 0) + 35;
+          addItem(P.inv, 'bow');
+          log(`${J(n.name, '에게서', '에게서')} 사냥활을 35냥에 구했다. 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.`);
         },
       },
-      {
-        label: `따뜻한 식사 1그릇 사기 (${GOODS.stew.price}냥, 가진 것 ${countItem(P.inv, 'stew')})`,
-        disabled: G.money < GOODS.stew.price,
-        fn: () => {
-          G.money -= GOODS.stew.price;
-          addItem(P.inv, 'stew');
-          log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}냥에 사서 소지품에 넣었다.`);
-        },
-      },
-      { label: '그냥 이야기한다', fn: () => {
-        const l = talkLine(n);
-        if (l) {
-          log(`${n.name}: “${l}”`);
-          say(n, `“${l}”`);
-        }
-      } },
+      { label: '길을 묻는다', fn: () => askWay(n) },
+      { label: '그만 간다', fn: () => {} },
     ], n);
     return;
   }
@@ -497,15 +864,111 @@ export function talk() {
   }
   log(`${n.name}: “${line}”`);
   const sharedHint = n.life?.sharedPartner ? `${J(n.life.sharedPartner, '과', '와')} 겪은 일` : '요즘 마을 일';
+  const canDonateMat =
+    G.artisanMood?.phase === 'need' &&
+    G.artisanMood.specialType === 'matPart' &&
+    !G.artisanMood.specialDone &&
+    n.mat === G.artisanMood.specialMat &&
+    n.id !== G.artisanMood.npcId &&
+    n.job !== '아이' &&
+    intactLimbsOf(n).length > 0 &&
+    !pMonster();
+  const partPrice = matPartPrice(n.mat);
+  const donorOpts: ChoiceOption[] = canDonateMat
+    ? [
+        {
+          label: `${n.mat} 재질(무작위 팔다리 1곳)을 돈으로 산다 (${partPrice}냥)`,
+          disabled: G.money < partPrice,
+          fn: () => { takeMatPartFromNpc(n, partPrice); },
+        },
+        {
+          label: `인연으로 ${n.mat} 부위 1곳을 부탁한다 (${(n.bond ?? 0) >= 45 ? '수락 가능' : '호감 45 이상 필요'})`,
+          disabled: (n.bond ?? 0) < 45,
+          fn: () => { takeMatPartFromNpc(n, 0); },
+        },
+      ]
+    : [];
+  const inInn = bidA[I(P.x, P.y)] === B.indexOf(innH) || bidA[I(n.x, n.y)] === B.indexOf(innH);
+  const innRumorOpts: ChoiceOption[] =
+    inInn && activeSecrets().length > 0 && !pMonster()
+      ? [
+          {
+            label: '여관 손님들의 수상한 수군거림을 엿듣는다',
+            fn: () => {
+              const res = eavesdropInnRumors();
+              choose(res.text, [{ label: '단서를 기억해 둔다', fn: () => {} }], n);
+            },
+          },
+        ]
+      : [];
+  const houseSecret = n.home && n.home !== P.home && !pMonster() ? secretForHouse(n.home) : undefined;
+  const secretOpts: ChoiceOption[] = houseSecret
+    ? [
+        !houseSecret.clues.includes('witness')
+          ? {
+              label: houseSecret.clues.includes('inn') ? '여관에서 들은 수상한 소문을 캐묻는다' : '집 안팎의 수상한 흔적을 캐묻는다',
+              fn: () => {
+                const intro = inspectSecretAtHouse(houseSecret);
+                openSecretResolutionMenu(n, houseSecret, intro);
+              },
+            }
+          : {
+              label: '은닉한 비밀을 두고 담판을 짓는다',
+              fn: () => { openSecretResolutionMenu(n, houseSecret); },
+            },
+      ]
+    : [];
   choose(`“${line}”`, [
+    ...reportOpts,
+    ...donorOpts,
+    ...innRumorOpts,
+    ...secretOpts,
     { label: '길을 묻는다', fn: () => askWay(n) },
     ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
-  // 굶는 집 사람이면 도울지 묻는다
-  if (n.home && !n.home.visitor && n.home !== P.home && n.home.hunger >= 2) {
-    choose(`${n.name}의 집은 며칠째 굶고 있다. 돌 값도 못 냈다.`, [
-      {
+  // 굶거나 겨울 보온석 값을 못 낸 집 사람이면 돈·식량·보온석 대납으로 도울지 묻는다
+  if (n.home && !n.home.visitor && n.home !== P.home && (n.home.hunger >= 2 || n.home.noStone)) {
+    const foodId = (['stew', 'bread', 'meat'] as const).find((id) => countItem(P.inv, id) > 0);
+    const helpOpts: ChoiceOption[] = [];
+    if (n.home.hunger >= 1 && foodId) {
+      const info = GOODS[foodId];
+      helpOpts.push({
+        label: `${info.name} 1${info.unit} 건네주기 (끼니 해결 · 호감 +12)`,
+        fn: () => {
+          const idx = P.inv.findIndex((s) => s.id === foodId);
+          if (idx >= 0) {
+            P.inv[idx]!.n -= 1;
+            if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+          }
+          ensureHouseFields(n.home);
+          n.home.goods![foodId] = (n.home.goods![foodId] ?? 0) + 1;
+          n.home.hunger = Math.max(0, n.home.hunger - 1);
+          refreshVillageShortages();
+          for (const m of family(n.home)) addBond(m, 12);
+          recordPlayerBond(n, `굶주리던 날 주인공에게 ${info.name}을 받아 한숨 돌렸다.`, undefined, true);
+          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 건넸다. 집안 끼니가 풀렸다.`);
+          rumor(`${J(P.name, '이', '가')} ${n.name}네에 음식을 나눠줬대.`);
+        },
+      });
+    }
+    if (n.home.noStone) {
+      helpOpts.push({
+        label: `보온석 값 대신 내주기 (${G.stonePrice}냥 · 호감 +12)`,
+        disabled: G.money < G.stonePrice,
+        fn: () => {
+          G.money -= G.stonePrice;
+          n.home.noStone = false;
+          n.home.coldNights = 0;
+          for (const m of family(n.home)) addBond(m, 12);
+          recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
+          log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
+          rumor(`${J(P.name, '이', '가')} ${n.name}네 보온석 값을 대신 내줬대.`);
+        },
+      });
+    }
+    if (n.home.hunger >= 2) {
+      helpOpts.push({
         label: '20냥을 쥐여준다',
         disabled: G.money < 20,
         fn: () => {
@@ -516,9 +979,11 @@ export function talk() {
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
         },
-      },
-      { label: '그냥 간다', fn: () => {} },
-    ], n);
+      });
+    }
+    helpOpts.push({ label: '그냥 간다', fn: () => {} });
+    const why = n.home.hunger >= 2 && n.home.noStone ? '며칠째 굶고 있고 돌 값도 못 냈다.' : n.home.noStone ? '겨울 보온석 값을 못 내 추위에 떨고 있다.' : '며칠째 굶고 있다.';
+    choose(`${n.name}의 집은 ${why}`, helpOpts, n);
   } else if (n.home === P.home && P.home.hunger >= 1 && G.money >= 10) {
     choose('우리 집 형편이 좋지 않다.', [
       {

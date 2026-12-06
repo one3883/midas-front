@@ -420,6 +420,7 @@ const SOCIAL_COOLDOWN_MINS = 180;
 function placeLabelNear(x: number, y: number): string {
   const nearBuilding = (b: Building) =>
     cheb({ x, y }, { x: b.door[0], y: b.door[1] }) <= 4 || b.floors.some(([fx, fy]) => fx === x && fy === y);
+  if (innH.floors.some(([fx, fy]) => fx === x && fy === y)) return '여관 안';
   if (nearBuilding(innH)) return '여관 앞';
   if (nearBuilding(millH)) return '방앗간 앞';
   if (marketT.some(([mx, my]) => Math.max(Math.abs(mx - x), Math.abs(my - y)) <= 2)) return '장터 좌판 앞';

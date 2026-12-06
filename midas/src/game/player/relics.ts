@@ -38,6 +38,8 @@ export const RELICS: Record<string, Relic> = {
   bracelet: { name: '바람통 팔찌', grade: '일반', useLabel: '공기포', count: () => (P.bracelet ? 1 : 0) },
   wand: { name: '번개 지팡이', grade: '희귀', useLabel: '번개', count: () => P.wand ?? 0 },
   doll: { name: '대역 인형', grade: '희귀', useLabel: '', count: () => P.doll },
+  excalibur: { name: '엑스칼리버', grade: '전설', useLabel: '성검 일격', count: () => P.excalibur ?? 0 },
+  skyCloak: { name: '하늘을 나는 옷', grade: '전설', useLabel: '바람 도약', count: () => P.skyCloak ?? 0 },
 };
 
 /** 가진 유물들 */
@@ -72,8 +74,9 @@ export function relicMenu() {
   const opts = own.map((id) => {
     const r = RELICS[id];
     const on = equipped(id);
+    const crafted = G.craftedRelics[id];
     return {
-      label: `${on ? '빼기' : '끼우기'}: ${r.name} (${r.grade}${r.count() > 1 ? `, ${r.count()}` : ''})`,
+      label: `${on ? '빼기' : '끼우기'}: ${crafted?.name ?? r.name} (${r.grade}${crafted ? ` · ${crafted.maker} 작` : ''}${r.count() > 1 ? `, ${r.count()}` : ''})`,
       fn: () => {
         if (on) return unequip(id);
         if (P.bar.includes(null)) return equipRelic(id);
@@ -104,6 +107,8 @@ export function fireHeldRelic() {
   if (id === 'doll') return log('대역 인형은 지니고만 있으면 된다. 치명상을 한 번 대신 받고 녹아내린다.');
   if (id === 'bracelet') return aim('공기포', 3, '팔찌를 찬 주먹을 겨눈다.');
   if (id === 'wand') return aim('번개 지팡이', 3, '지팡이 끝을 겨눈다.');
+  if (id === 'excalibur') return aim('엑스칼리버 일격', 1, `${G.craftedRelics.excalibur?.name ?? '엑스칼리버'}을(를) 높이 치켜든다.`);
+  if (id === 'skyCloak') return aim('바람 도약', 3, `${G.craftedRelics.skyCloak?.name ?? '하늘을 나는 옷'}이 바람을 머금고 떠오른다.`);
 }
 
 /**

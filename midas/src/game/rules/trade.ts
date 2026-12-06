@@ -5,12 +5,15 @@
 // 씨앗을 되팔면 사는 값의 절반(1냥 아래로는 내리지 않는다)만 받는다.
 
 import { G } from '../core/state';
-import type { Player } from '../core/types';
+import type { Building, Player, SupplyCrisis, SupplyCrisisKind } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, inSeason, type Crop } from '../map/crops';
-import { generalStore } from '../map/map';
+import { generalStore, houses, innH } from '../map/map';
 import { ITEM_NAMES, RELIC_FIRST, addItem, countItem } from '../player/inventory';
 import { GOODS } from '../village/goods';
 import type { Season } from '../core/time';
+
+export const TRACKED_SUPPLY_IDS = ['wheat', 'meat', 'hide', 'flour', 'bread', 'stew', 'egg', 'milk', 'wool', 'cloth', 'tool'] as const;
+const STAPLE_SUPPLY_IDS = new Set<string>(['wheat', 'meat', 'flour', 'bread', 'stew', 'egg', 'milk']);
 
 function addStoreStock(map: Record<string, number>, key: string, delta: number) {
   const next = (map[key] ?? 0) + delta;
@@ -34,28 +37,116 @@ const cropOf = (item: string) => (CROPS[item] ? CROPS[item] : undefined);
 const seedOf = (item: string) =>
   item === 'overnightSeed' ? CROPS[WHEAT_ID].overnightSeedPrice : CROP_IDS.map((id) => CROPS[id]).find((c) => c.seedItem === item)?.seedPrice;
 
-/** 이 물건 하나를 가게에 넘기면 받는 값. 받지 않으면 null */
-export function sellPrice(item: string): number | null {
+/** 마을(모든 가구 + 잡화점 + 여관)에 실제로 돌고 있는 품목 총 재고 */
+export function villageSupplyCount(id: string): number {
+  const seen = new Set<Building>();
+  let total = 0;
+  for (const b of [...houses, generalStore, innH]) {
+    if (seen.has(b)) continue;
+    seen.add(b);
+    total += (b.goods?.[id] ?? 0) + (b.forSale?.[id] ?? 0) + (b.pantry?.[id] ?? 0);
+  }
+  return total;
+}
+
+/** 품목의 현재 품귀 단계 (0=보통, 1=부족 +50%, 2=극심 ×2) */
+export function computeShortageTier(id: string): 0 | 1 | 2 {
+  const total = villageSupplyCount(id);
+  const inCrisis = !!G.crisis?.goods.includes(id);
+  if (STAPLE_SUPPLY_IDS.has(id)) {
+    if (total <= 0) return 2;
+    if (total <= 2 || (inCrisis && total <= 5)) return 1;
+    return 0;
+  }
+  if (total <= 0) return 2;
+  if (total <= 1 || (inCrisis && total <= 3)) return 1;
+  return 0;
+}
+
+/** 마을 전체 실물 재고를 집계해 G.shortage 품귀 시세표를 갱신한다 */
+export function refreshVillageShortages(): Record<string, number> {
+  const next: Record<string, number> = {};
+  for (const id of TRACKED_SUPPLY_IDS) {
+    const tier = computeShortageTier(id);
+    if (tier > 0) next[id] = tier;
+  }
+  // 위기 품목은 재고가 잠시 있어도 최소 1단계 시세를 유지한다
+  if (G.crisis) {
+    for (const id of G.crisis.goods) {
+      next[id] = Math.max(next[id] ?? 0, computeShortageTier(id), 1);
+    }
+  }
+  G.shortage = next;
+  return G.shortage;
+}
+
+/** 현재 item의 품귀 단계. 잡화점/상점 매입·납품 시세에 쓴다 */
+export function shortageTierOf(item: string): 0 | 1 | 2 {
+  if (!cropOf(item) && !GOODS[item]) return 0;
+  const cached = G.shortage[item];
+  if (cached !== undefined) return (cached >= 2 ? 2 : cached >= 1 ? 1 : 0);
+  return computeShortageTier(item);
+}
+
+/** 품귀 없는 기본 매입가 */
+export function baseSellPrice(item: string): number | null {
   if (REFUSED[item]) return null;
   const crop = cropOf(item);
   if (crop) return crop.salePrice;
   const good = GOODS[item];
   if (good) return Math.max(1, Math.floor(good.price / 2));
+  if (item === 'bow') return 17;
   const seed = seedOf(item);
   if (seed !== undefined) return Math.max(1, Math.floor(seed / 2));
   return null;
 }
+
+/** 이 물건 하나를 가게에 넘기면 받는 값 (마을 품귀 시 할증). 받지 않으면 null */
+export function sellPrice(item: string): number | null {
+  const base = baseSellPrice(item);
+  if (base === null) return null;
+  const tier = shortageTierOf(item);
+  if (tier === 2) return Math.max(base + 1, Math.round(base * 2));
+  if (tier === 1) return Math.max(base + 1, Math.round(base * 1.5));
+  return base;
+}
+
+/** UI·대화에 띄울 품귀 시세 꼬리표 */
+export function sellPriceTag(item: string): string | null {
+  const tier = shortageTierOf(item);
+  return tier === 2 ? '급구 ×2' : tier === 1 ? '품귀 +50%' : null;
+}
+
+/** 수요처(여관·공방 등) 직접 납품 시 1단위당 받는 값 (중간 마진 없이 정가 + 품귀 할증) */
+export function directDeliveryPrice(goodId: string): number {
+  const good = GOODS[goodId];
+  if (!good) return 0;
+  const tier = shortageTierOf(goodId);
+  if (tier === 2) return Math.round(good.price * 1.8);
+  if (tier === 1) return Math.round(good.price * 1.5);
+  return good.price;
+}
+
 export const refusedWhy = (item: string) => REFUSED[item] ?? '값을 쳐줄 수 없는 물건이다';
 
 /** 가게에 보여 줄 가방 물건 한 줄 */
-export interface BagLine { item: string; name: string; n: number; unit: string; price: number | null; isCrop: boolean }
+export interface BagLine { item: string; name: string; n: number; unit: string; price: number | null; basePrice: number | null; tag: string | null; isCrop: boolean }
 export function bagLines(actor: Player): BagLine[] {
   return actor.inv
     .filter((s) => s.n > 0)
     .map((s) => {
       const crop = cropOf(s.id);
       const unit = crop ? crop.unit : GOODS[s.id]?.unit ?? '개';
-      return { item: s.id, name: ITEM_NAMES[s.id] ?? s.id, n: s.n, unit, price: sellPrice(s.id), isCrop: !!crop };
+      return {
+        item: s.id,
+        name: ITEM_NAMES[s.id] ?? s.id,
+        n: s.n,
+        unit,
+        price: sellPrice(s.id),
+        basePrice: baseSellPrice(s.id),
+        tag: sellPriceTag(s.id),
+        isCrop: !!crop,
+      };
     });
 }
 
@@ -106,7 +197,48 @@ export function sellItem(actor: Player, item: string, qty: number): TradeResult 
     generalStore.goods ??= {};
     addStoreStock(generalStore.goods, item, qty);
   }
+  refreshVillageShortages();
   return { ok: true, item, qty, money: total };
+}
+
+/**
+ * 여관·대장간·재봉점 등 수요처에 물품(GOODS)을 직접 납품한다.
+ * 가게 금고에서 직접 납품가(directDeliveryPrice)를 지급하고 그 집 goods에 입고한다.
+ */
+export function deliverGoodToHouse(actor: Player, target: Building, goodId: string, qty: number): TradeResult {
+  const good = GOODS[goodId];
+  if (!good) return { ok: false, reason: '납품할 수 없는 품목이다' };
+  const have = countItem(actor.inv, goodId);
+  if (qty <= 0 || qty > have) return { ok: false, reason: `가진 것은 ${have}${good.unit}뿐이다` };
+  const unitPrice = directDeliveryPrice(goodId);
+  const total = unitPrice * qty;
+  if (target.money < total) return { ok: false, reason: `상대 금고가 모자란다 (보유 ${target.money}냥)` };
+  const idx = actor.inv.findIndex((s) => s.id === goodId);
+  const stack = actor.inv[idx]!;
+  stack.n -= qty;
+  if (stack.n <= 0 && idx >= RELIC_FIRST) actor.inv.splice(idx, 1);
+  target.money -= total;
+  target.dailySpent = (target.dailySpent ?? 0) + total;
+  G.money += total;
+  target.goods ??= {};
+  addStoreStock(target.goods, goodId, qty);
+  target.todayLog ??= [];
+  target.todayLog.push(`${good.name} ${qty}${good.unit} 직거래 납품 (-${total}냥)`);
+  G.econStats.tradedGoods += qty;
+  refreshVillageShortages();
+  return { ok: true, item: goodId, qty, money: total };
+}
+
+/**
+ * 진행 중인 공급 위기(kind)를 해소하고 시세표를 새로 고친다.
+ * 해당 위기가 실제로 진행 중이었으면 그 위기 정보를 반환해 호출자가 소문/로그를 낼 수 있게 한다.
+ */
+export function resolveSupplyCrisis(kind: SupplyCrisisKind): SupplyCrisis | null {
+  if (!G.crisis || G.crisis.kind !== kind) return null;
+  const resolved = G.crisis;
+  G.crisis = null;
+  refreshVillageShortages();
+  return resolved;
 }
 
 /** 지금 가진 돈으로 살 수 있는 최대 개수 */

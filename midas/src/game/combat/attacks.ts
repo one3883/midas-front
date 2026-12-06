@@ -4,6 +4,8 @@
 import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
+import { countItem } from '../player/inventory';
+import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
 import { armAttacks } from './rightArm';
@@ -85,6 +87,9 @@ function foeAttacks(r: Foe): Attack[] {
 }
 
 function npcAttacks(r: Npc): Attack[] {
+  if (r.name === IRON_KNIGHT) {
+    return [{ n: '단조 일격', range: 1, dmg: [7, 10], acc: 90, ignore: true }];
+  }
   switch (r.job) {
     case '기사':
       return [{ n: `${r.mat} 일격`, range: 1, dmg: [8, 11], acc: 90, ignore: true, glow: true }];
@@ -145,6 +150,7 @@ function playerAttacks(): Attack[] {
   if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85, bleed: arms > 1 ? 1 : 0 });
   else s.push({ n: '물어뜯기', range: 1, dmg: [1, 2], acc: 75 });
   if (arms) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
+  if (arms && countItem(P.inv, 'bow') > 0) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
   if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
   // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)
@@ -154,6 +160,8 @@ function playerAttacks(): Attack[] {
   if (P.bracelet && arms && equipped('bracelet')) s.push({ n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true });
   if (P.wand && arms && equipped('wand')) s.push({ n: `번개 지팡이 (${P.wand})`, range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' });
   if (G.pdew > 0 && equipped('dew')) s.push({ n: `사흘 이슬 (${G.pdew})`, range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew' });
+  if (P.excalibur && arms && equipped('excalibur')) s.push({ n: '엑스칼리버 일격', range: 1, dmg: [10, 15], acc: 95, ignore: true, glow: true });
+  if (P.skyCloak && arms && equipped('skyCloak')) s.push({ n: '바람 도약', range: 3, dmg: [4, 7], acc: 92, push: true });
   s.push(...armAttacks()); // 오른팔에 묶인 친구의 스킬 (없으면 빈 목록)
   return s;
 }

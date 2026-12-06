@@ -5,18 +5,23 @@
 // 2) 난수는 eventRandom/chance만 사용해 시뮬레이션 재현성을 유지한다.
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 냥이 들어온다.
 
+import { J } from '../core/korean';
 import { chance } from '../core/random';
 import { G } from '../core/state';
 import { seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, generalStore, houses, lordH } from '../map/map';
+import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
-import { PARTS } from '../units/body';
-import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
-import { family } from '../units/people';
+import { hurt, PARTS } from '../units/body';
+import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
+import { addTrauma, family, who } from '../units/people';
+import { log } from '../ui/log';
+import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
+import { rumor } from './rumor';
+import { maybeLeakSecretAtTavern } from './secrets';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -162,12 +167,13 @@ function stepLivestockMorning() {
   }
 }
 
-/** 07:30 숲 사냥꾼 사냥감 수확 (고기·가죽) */
+/** 07:30 숲 사냥꾼 사냥감 수확 (고기·가죽). 곰 위기 중이면 수확이 자주 막힌다 */
 function stepForestHunters(d: number) {
   for (const n of G.npcs) {
     if (n.job !== '숲 사냥꾼' || !canWorkToday(n, d)) continue;
-    if (!chance(0.85)) {
-      addNpcLog(n, '숲을 훑었지만 사냥감을 놓쳤다');
+    const huntOk = G.crisis?.kind === 'bear' ? chance(0.4) : chance(0.85);
+    if (!huntOk) {
+      addNpcLog(n, G.crisis?.kind === 'bear' ? '사나운 곰 때문에 사냥길에서 빈손으로 물러났다' : '숲을 훑었지만 사냥감을 놓쳤다');
       continue;
     }
     addGood(n.home, 'meat', 1);
@@ -228,14 +234,13 @@ function stepMill(d: number) {
   }
 }
 
-/** 10:30 여관 제빵·조리 (밀가루→빵, 고기·달걀·우유→따뜻한 식사) */
+/** 10:30 중앙 여관 제빵·조리 (밀가루→빵, 고기·달걀·우유→따뜻한 식사) */
 function stepInnKitchen(d: number) {
   const innNpc = G.npcs.find((n) => ['여관 주인', '조리사', '제빵사'].includes(n.job) && canWorkToday(n, d));
   if (!innNpc) return;
-  const innH = innNpc.home;
   ensureHouseFields(innH);
 
-  const baker = G.npcs.find((n) => n.job === '제빵사' && n.home === innH && canWorkToday(n, d));
+  const baker = G.npcs.find((n) => n.job === '제빵사' && canWorkToday(n, d));
   if (baker) {
     let flourHave = innH.goods?.flour ?? 0;
     if (flourHave < 2) flourHave += buyGoodFromVillage(innH, 'flour', 2 - flourHave, '여관 납품');
@@ -245,11 +250,12 @@ function stepInnKitchen(d: number) {
       addGood(innH, 'bread', use * 2);
       G.econStats.craftedGoods += use * 2;
       addHouseLog(innH, `${baker.name}: 밀가루 ${use}포대로 빵 ${use * 2}덩이 구움`);
-      addNpcLog(baker, `빵 ${use * 2}덩이를 구워 여관 진열대에 올렸다`);
+      addNpcLog(baker, `중앙 여관 화덕에서 빵 ${use * 2}덩이를 구워 진열대에 올렸다`);
+      if (innH.money >= 16) transferMoney(innH, baker.home, 2, baker);
     }
   }
 
-  const cook = G.npcs.find((n) => n.job === '조리사' && n.home === innH && canWorkToday(n, d));
+  const cook = G.npcs.find((n) => n.job === '조리사' && canWorkToday(n, d));
   if (cook) {
     let made = 0;
     // 고기 우선 조리 (고기 1 → 따뜻한 식사 2그릇)
@@ -275,6 +281,9 @@ function stepInnKitchen(d: number) {
       innH.lastGoodsInfo = `빵·식사 조리 (+${made})`;
       addHouseLog(innH, `${cook.name}: 따뜻한 식사 ${made}그릇 조리`);
       addNpcLog(cook, `여관 주방에서 따뜻한 식사 ${made}그릇을 끓였다`);
+    } else if ((innH.goods?.stew ?? 0) === 0) {
+      innH.lastGoodsInfo = '식재료 부족 (따뜻한 식사 품절)';
+      addHouseLog(innH, `${cook.name}: 고기·식재료가 떨어져 따뜻한 식사를 못 끓임`);
     }
   }
 }
@@ -514,8 +523,8 @@ function stepInnAndExports(d: number) {
   // 1) 여관: 마을 내 외지인의 식사·숙박 (외부 화폐 유입) + 돈 있는 가구 외식/식량 보충
   const innOwner = G.npcs.find((n) => n.job === '여관 주인' && canWorkToday(n, d));
   if (innOwner) {
-    const innH = innOwner.home;
     ensureHouseFields(innH);
+    ensureHouseFields(innOwner.home);
     let innRev = 0;
 
     // 마을에 머무는 외지인(상단·기사·징세관·연방 관리)이 여관 이용
@@ -533,7 +542,7 @@ function stepInnAndExports(d: number) {
         innRev += 2; // 숙박비
         G.econStats.exported += 2;
       }
-      addNpcLog(v, '주택가 여관에서 끼니와 잠자리를 해결했다');
+      addNpcLog(v, '중앙 여관에서 끼니와 잠자리를 해결했다');
     }
     if (innRev > 0) {
       innH.money += innRev;
@@ -565,8 +574,11 @@ function stepInnAndExports(d: number) {
     const totalInn = innRev + localRev;
     if (totalInn > 0) {
       innH.lastGoodsInfo = `여관 매출 +${totalInn}냥`;
-      addHouseLog(innH, `${innOwner.name}: 여관 음식·숙박 +${totalInn}냥`);
-      addNpcLog(innOwner, `여관 영업으로 ${totalInn}냥을 올렸다`);
+      addHouseLog(innH, `${innOwner.name}: 중앙 여관 음식·숙박 +${totalInn}냥`);
+      const share = Math.max(2, Math.floor(totalInn * 0.45));
+      const paidShare = transferMoney(innH, innOwner.home, share, innOwner);
+      if (paidShare > 0) addHouseLog(innOwner.home, `${innOwner.name}: 중앙 여관 운영 몫 +${paidShare}냥`);
+      addNpcLog(innOwner, `중앙 여관 영업으로 ${totalInn}냥을 올렸다`);
     }
   }
 
@@ -725,6 +737,100 @@ function stepPublicPayroll(d: number) {
     G.econStats.stipendPaid += paidTotal;
     addHouseLog(lordH, `공공·치안·학교 봉급 지급 (-${paidTotal}냥)`);
   }
+}
+
+/** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식·술 값을 낸다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
+export function stepTavernVisit(n: Npc, d: number) {
+  if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '기둥') return;
+  const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
+  if (n.tavernSlot === slot) return;
+  n.tavernSlot = slot;
+
+  ensureHouseFields(innH);
+  ensureHouseFields(n.home);
+  if ((n.trauma ?? 0) >= 75) {
+    handleTavernTantrum(n);
+    return;
+  }
+  maybeLeakSecretAtTavern(n);
+  const item =
+    (innH.goods?.stew ?? 0) > 0 && n.home.money >= GOODS.stew.price
+      ? 'stew'
+      : (innH.goods?.bread ?? 0) > 0 && n.home.money >= GOODS.bread.price
+        ? 'bread'
+        : null;
+  if (!item) {
+    addNpcLog(n, '여관 난롯가에 모여 이야기를 나눴다');
+    return;
+  }
+  const price = GOODS[item].price;
+  const reserve = tavernCashReserve(d, n.home);
+  const hasSurplus = n.home.money >= price + reserve;
+  const reckless = isRecklessTavernGoer(n);
+  if (!hasSurplus && !reckless) {
+    addNpcLog(n, '여관에 들러 이웃과 이야기만 나누고 살림 돈은 아꼈다');
+    return;
+  }
+
+  const paid = transferMoney(n.home, innH, price);
+  if (paid <= 0) return;
+  addGood(innH, item, -1);
+  G.econStats.tradedGoods += 1;
+  innH.lastGoodsInfo = `여관 손님 ${GOODS[item].name} 판매`;
+
+  if (reckless && (!hasSurplus || n.home.hunger > 0)) {
+    addHouseLog(n.home, `${n.name}: 살림·보온석 돈도 빠듯한데 여관에서 혼자 ${GOODS[item].name} 사 먹음 (-${paid}냥)`);
+    addNpcLog(n, `집안 사정을 뒤로하고 여관에서 혼자 ${GOODS[item].name}을 ${paid}냥에 사 먹었다`);
+    for (const m of family(n.home)) {
+      if (m !== n && n.life && m.life) {
+        addTrauma(m, 12);
+        recordMutualAction(n, m, {
+          aText: `여관에서 혼자 ${GOODS[item].name}을 사 먹어 ${m.name}의 원성을 샀다.`,
+          bText: `살림이 빠듯한데도 ${n.name}이(가) 여관에서 혼자 돈을 쓰고 왔다.`,
+          tag: 'tavern',
+          deltaA: -4,
+          deltaB: -8,
+        });
+      }
+    }
+    rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 살림도 빠듯한데 여관에서 혼자 돈을 푼대.`);
+    return;
+  }
+
+  addTrauma(n, -4);
+  addHouseLog(n.home, `${n.name}: 여관에서 ${GOODS[item].name} 사 먹음 (-${paid}냥)`);
+  addNpcLog(n, `여관에서 ${GOODS[item].name}을 ${paid}냥에 사 먹고 이야기를 나눴다`);
+}
+
+/** 트라우마가 임계점(75 이상)에 달한 주민이 여관에서 난동을 부리거나 우발적으로 뒤틀린다 */
+function handleTavernTantrum(n: Npc) {
+  if ((n.trauma ?? 0) >= 85 && (n.trauma! >= 95 || chance(0.55))) {
+    twistNpc(n, 'tantrum');
+    return;
+  }
+  const innBid = B.indexOf(innH);
+  const patrons = G.npcs.filter(
+    (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4),
+  );
+  const target = patrons[0];
+  addHouseLog(n.home, `${n.name}: 누적된 분노로 여관에서 난동을 부림`);
+  addNpcLog(n, '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다');
+  log(`${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`);
+  rumor(`${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`);
+  if (target) {
+    hurt(target.body, 2);
+    for (const p of patrons) addTrauma(p, p === target ? 14 : 6);
+    if (n.life && target.life) {
+      recordMutualAction(n, target, {
+        aText: `여관에서 분을 못 이겨 ${target.name}에게 주먹을 휘둘렀다.`,
+        bText: `여관에서 난동 부리던 ${n.name}에게 얻어맞고 큰 충격을 받았다.`,
+        tag: 'tavern',
+        deltaA: -8,
+        deltaB: -15,
+      });
+    }
+  }
+  addTrauma(n, -18);
 }
 
 /** visual/timedEvents 훅: 시각 t에 맞춰 2·3단계 실물/재정 경제 사건을 실행한다 */

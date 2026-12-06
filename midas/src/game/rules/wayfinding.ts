@@ -17,12 +17,57 @@ export const landmark = (name: string) => LANDMARKS.find((l) => l.name === name)
 
 /** 팻말에 새겨진 곳: 누구나 찾아갈 만한 큰 자리 */
 export const SIGN_DEST = ['심판과 축제 광장', '장터', '무상 학교', '경비 초소', '비행선 승강장', '의원', '대장간', '방앗간',
-  '호수 여관', '주택가 여관', '공동 식당', '보온석 창고', '서쪽 교역로', '북쪽 학교길', '남쪽 농지길'];
+  '호수 여관', '중앙 여관', '공동 식당', '보온석 창고', '서쪽 교역로', '북쪽 학교길', '남쪽 농지길'];
 
 const SIGN_PER_WAY = 3;
 
-/** 남의 살림집(이름이 '집'·'농가'로 끝남). 기둥의 집은 마을 사람 모두 아는 곳이라 뺀다 */
-export const isHome = (name: string) => /(집|농가)$/.test(name) && name !== '기둥의 집';
+/** 가게·공방·학교·관공서·창고처럼 자체 기능이 있는 건물 (이름 그대로 적는다) */
+const FUNCTIONAL_BUILDINGS = new Set([
+  '무상 학교', '서쪽 교실', '학교 도서관', '기둥의 집', '경비 초소', '약초 온실',
+  '비행선 매표소', '정거장 창고', '씨앗 저장고', '보온석 창고', '마을 회관',
+  '잡화점', '빵집', '꽃집', '직물점', '씨앗 가게', '도자기점', '교역소', '대장간',
+  '가죽 공방', '서쪽 공방', '호숫가 찻집', '강변 식당', '공동 식당', '목욕탕', '의원',
+  '방앗간', '호수 여관', '중앙 여관',
+]);
+
+/** 기능이 따로 없는 살림집(또는 거처). 길 안내 팻말·지표에서는 뺀다 */
+export const isHome = (name: string) =>
+  !FUNCTIONAL_BUILDINGS.has(name) && LANDMARKS.some((l) => l.name === name && l.kind === 'door');
+
+/** 집에 사는 사람들의 직업에서 지도 표기용 이름('<직업>의 집')을 정한다 */
+export function residentHouseLabel(residents: readonly { job: string }[]): string | null {
+  if (!residents.length) return null;
+  const adults = residents.filter((r) => r.job !== '아이' && r.job !== '학생');
+  const pool = adults.length ? adults : residents;
+  const counts = new Map<string, number>();
+  for (const r of pool) counts.set(r.job, (counts.get(r.job) ?? 0) + 1);
+  let bestJob = pool[0]!.job;
+  let bestCount = 0;
+  for (const [job, count] of counts) {
+    if (count > bestCount) {
+      bestJob = job;
+      bestCount = count;
+    }
+  }
+  return `${bestJob}의 집`;
+}
+
+export interface MapLabelResult { text: string; kind: 'public' | 'mine' | 'home' }
+
+/** 메뉴 [지도]에서 장소에 적을 라벨(기능이 있으면 그대로, 없으면 사는 사람 직업 기준 '<직업>의 집') */
+export function mapPlaceLabel(
+  name: string,
+  type: string,
+  opts: { myHomeName?: string; isHideout?: boolean; residents?: readonly { job: string }[] } = {},
+): MapLabelResult | null {
+  if (type !== 'door') return { text: name, kind: 'public' };
+  const mine = !!opts.myHomeName && name === opts.myHomeName;
+  if (mine) return { text: opts.isHideout ? '움막' : '우리 집', kind: 'mine' };
+  if (name === '주인공 집') return { text: '부모님 집', kind: 'mine' };
+  if (!isHome(name)) return { text: name, kind: 'public' };
+  const jobHome = residentHouseLabel(opts.residents ?? []);
+  return jobHome ? { text: jobHome, kind: 'home' } : null;
+}
 
 /** 마을 구역(지도에 크게 적힌 이름) */
 const DISTRICTS = places.filter((p) => p.type === 'district').map((p) => ({

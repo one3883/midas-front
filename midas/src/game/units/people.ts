@@ -249,6 +249,12 @@ export function removeNpc(n: Npc) {
  */
 export const deathHook: { drop: (n: Npc, cause: string) => void } = { drop: () => {} };
 
+/** NPC의 트라우마·분노 수치를 delta만큼 바꾼다 (0 ~ 100) */
+export function addTrauma(n: Npc, delta: number): number {
+  n.trauma = Math.max(0, Math.min(100, (n.trauma ?? 0) + delta));
+  return n.trauma;
+}
+
 /** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
 export function npcDie(n: Npc, cause: string) {
   removeNpc(n);
@@ -256,6 +262,12 @@ export function npcDie(n: Npc, cause: string) {
   G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
   log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
+  for (const m of family(n.home)) addTrauma(m, 35);
+  for (const other of G.npcs) {
+    if (other.home === n.home) continue;
+    const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;
+    if (closeRel) addTrauma(other, 25);
+  }
 }
 
 // ───────── 겉모습 ─────────

@@ -14,6 +14,12 @@ export default defineConfig({
         observe: resolve(import.meta.dirname, 'observe.html'),
         ferry: resolve(import.meta.dirname, 'ferry.html'),
       },
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/phaser')) return 'phaser';
+          if (id.includes('/art/portraits/') || id.includes('\\art\\portraits\\')) return 'portraits';
+        },
+      },
     },
   },
 })
