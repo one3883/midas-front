@@ -2,7 +2,7 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
 
-- **새 채팅은 여기부터 · 2026-12-07 마지막 상태 · 브랜치 `feature/village-60` · 아래 작업 전부 커밋·푸시됨**
+- **새 채팅은 여기부터 · 2026-12-07 마지막 상태 · 브랜치 `feature/village-60` · 최신 커밋 `0e9157a` 이후 전부 푸시됨**
   - *이번 세션에 끝낸 것*: 이웃에게 정이 드는 구조 다섯 가지를 모두 구현했다. ① 트라우마 버티는 법·위로하기 ② 선물과 취향 ③ 속사정 세 겹 ④ NPC가 먼저 챙겨 주기(말풍선) ⑤ 작은 결점과 반전([village/quirks.ts](../src/game/village/quirks.ts)). 각 항목의 자세한 내용은 아래 기록과 [docs/npc-ai.md](npc-ai.md)에 있다.
   - *Gemini 대사 연결 상태*: `data/dialogue/` 1차 6개(`gifts`·`secrets`·`remarks`·`care`·`quirks`·`coping`)는 **모두 코드에 연결됨**. `coping.json`은 [units/coping.ts](../src/game/units/coping.ts) `COPING`·`griefText`, [units/dialogue.ts](../src/game/units/dialogue.ts) `copingLine`, [village/comfort.ts](../src/game/village/comfort.ts) `comfortText`가 읽는다.
   - *다음 할 일 1순위 · 7장 대사 4개 연결*: Gemini가 [gemini-dialogue-handoff.md](gemini-dialogue-handoff.md) 7장대로 쓴 `lines.json`(직업별 평소 대사, `LINES` 키와 같음), `talk.json`(성향·계절·날씨·때·사이·죽음·함께 겪은 일·연애), `village.json`(공급 위기·뒤틀린 자·들개·장례·금 갑옷 수거·교단·심판·새해·기둥 살해·떠나는 집, 40자), `rumors.json`(소문, 40자)은 **커밋만 되고 아직 코드가 읽지 않는다**. 7장 끝 "이 대사를 쓸 코드" 표대로 붙인다. 계획:
@@ -38,21 +38,21 @@
   - *세계에 미치는 영향*: 밤 나눔과 뉘우치는 날 일하기는 시뮬레이션에도 들어간다. 30일 인구(시작 62) 시드 412: 이전 59 / 지금 59, 413: 59 / 60, 굶는 집 1 → 0.
   - *Gemini 대사*: 6개 모두 연결(`coping.json`은 같은 커밋에서 연결).
   - *확인*: `tsc -b`, `eslint`, `npm test`(1~21번) 통과.
-- **NPC가 먼저 챙겨 주기 · 말풍선 · 며칠 뒤 꺼내는 기억 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+- **NPC가 먼저 챙겨 주기 · 말풍선 · 며칠 뒤 꺼내는 기억 · 2026-12-07 · 커밋됨(`f4de67c`) · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/npcCare.ts](../src/game/village/npcCare.ts) (`stepNpcCare`·`situationOf`), [village/callbacks.ts](../src/game/village/callbacks.ts) (`setCallback`·`takeCallbackLine`. 기억 꺼내기를 `gifts.ts`에서 옮겼다), [render/render.ts](../src/game/render/render.ts) 말풍선, [world.ts](../src/game/world.ts) 3틱마다 호출, [docs/npc-ai.md](npc-ai.md) "NPC가 먼저 챙겨 주기".
   - *정한 것*: 설계의 새 일과 `approach`(걸어서 다가오기)는 만들지 않았다. 3칸 안에 들어온 사람이 그 자리에서 말을 걸고 쥐여 준다. 새 저장 값은 `G.careDay`·`G.careGives`·`G.lastRemarkMins`, `Npc.remarkDay`·`Npc.speech`.
   - *Gemini 대사*: 이제 `gifts`·`secrets`·`remarks`·`care` 4개가 연결됐다. 남은 것은 `quirks`(작은 결점과 반전), `coping`(트라우마 대사 교체).
   - *확인*: `tsc -b`, `eslint`, `npm run build`, `npm test`(1~20번) 통과, 7일 시뮬레이션 재현 해시가 이전과 같음.
-- **속사정 세 겹 · 지켜 주기/돕기/발설 · Gemini 대사 6종 반영 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+- **속사정 세 겹 · 지켜 주기/돕기/발설 · Gemini 대사 6종 반영 · 2026-12-07 · 커밋됨(`b39c4ed`) · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/innerLayers.ts](../src/game/village/innerLayers.ts) (`layerState`·`revealNextLayer`·`chooseSecret`·`playBetrayScene`·`secretLaterLine`·`knownSecretLines`), [data/dialogue/secrets.json](../data/dialogue/secrets.json), [player/actions.ts](../src/game/player/actions.ts) [속사정을 듣는다], [docs/npc-ai.md](npc-ai.md) "속사정 세 겹".
   - *Gemini 대사*: `data/dialogue/` 6개 파일을 Gemini가 다 썼다(앞 커밋 `0bb427a`에 함께 들어감). 빈칸·조사 형식, 말풍선 40자, 금지어 검사 통과. 지금 게임에 연결된 것은 `gifts.json`, `secrets.json`. `remarks`·`care`·`quirks`·`coping`은 아직 코드가 읽지 않는다.
   - *같이 고친 것*: `prologue/ch3.ts`의 쇠 빛깔 상수가 모듈 불러오는 순서에 따라 비어 테스트 번들이 멈추던 문제(쓸 때 읽게 바꿈).
   - *확인*: `tsc -b`, `eslint`, `npm run build`, `npm test`(1~19번) 통과, 7일 시뮬레이션 재현 해시가 이전과 같음(마을 쪽 영향 없음).
-- **선물과 취향 · 선물이 저녁상에 오른다 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+- **선물과 취향 · 선물이 저녁상에 오른다 · 2026-12-07 · 커밋됨(`0bb427a`) · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/gifts.ts](../src/game/village/gifts.ts) (`tasteOf`·`judgeGift`·`giveGift`·`eatDinnerWithGifts`·`takeCallbackLine`·`tasteHintFrom`), [data/dialogue/gifts.json](../data/dialogue/gifts.json) (임시 대사, Gemini가 다시 씀), [core/korean.ts](../src/game/core/korean.ts) `fill()`(`{who:이/가}` 빈칸), [player/actions.ts](../src/game/player/actions.ts) `openGiftMenu`·[선물한다]·[식구 입맛을 묻는다], [village/economy.ts](../src/game/village/economy.ts) `settle()`, [docs/npc-ai.md](npc-ai.md) "선물과 취향".
   - *왜 이 방식인가*: 취향은 저장하지 않고 id로 계산한다. 새 저장 값은 `Building.fromPlayer`, `Npc.callback`, `P.giftLog`, `P.knownTastes`뿐이다. 굶는 집 도움 메뉴의 "음식 건네주기"(호감 +12 고정)는 같은 선물 규칙으로 합쳤다(형편 +8).
   - *확인*: `tsc -b`, `eslint`, `npm test`(1~18번) 통과, `npm run sim -- --days 7 --seeds 412 --verify` 재현 일치(인구 61, 굶는 집 0).
-- **깊이 아는 이웃 · 트라우마 버티는 법(5가지)과 무너지는 모양 · [위로한다] · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+- **깊이 아는 이웃 · 트라우마 버티는 법(5가지)과 무너지는 모양 · [위로한다] · 2026-12-07 · 커밋됨(`30cf1f8`) · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/confidants.ts](../src/game/village/confidants.ts)(12자리 = 고정 4 **비워 둠, 사용자가 나중에 직접 정함** + 시뮬레이션 8), [units/coping.ts](../src/game/units/coping.ts)(순수 함수: `copingOf`·`traumaBand`·`withdrawnToday`·`copingReliefToday`·`breakdownOf`·`griefText`), [village/comfort.ts](../src/game/village/comfort.ts)(`comfortWays`·`comfort`), [village/tradeEconomy.ts](../src/game/village/tradeEconomy.ts)(`handleBreakdown`·`stepCopingRelief`·`stepHomeBreakdowns`), [village/economy.ts](../src/game/village/economy.ts) `twistNpc('tantrumHome')`, [units/people.ts](../src/game/units/people.ts) `addTrauma(n, d, cause, name)` → `Npc.grief`, [player/actions.ts](../src/game/player/actions.ts) `openComfortMenu`, [docs/npc-ai.md](npc-ai.md) "트라우마: 버티는 법과 무너지는 모양".
   - *왜 이 방식인가*: 예전에는 트라우마 75 이상이면 누구나 여관 난동이었다. 이제 성향으로 버티는 법(분노·일에 몰두·술·틀어박힘·털어놓음)이 정해지고 50~74 / 75~94 / 95+ 구간마다 다르게 드러난다. 무조건 난동(-18)이라는 배출구가 사라지자 30일 인구가 58 → 39로 무너져, **제 방식대로 버틴 날 -8 해소**와 비분노형 95+ 뒤틀림 확률 40%로 맞췄다. 위로는 버티는 법에 맞으면 -12, 틀어박힌 사람에게 [들어준다]는 오히려 +2.
   - *같이 고친 버그*: 여관에서 무너져 뒤틀린 NPC가 같은 틱에 계속 움직이다 `retarget`에서 터지던 문제(`npcAI.ts` `stepTavernVisit` 뒤 반환, `world.ts` 루프에서 빠진 사람 건너뜀). 예전 코드에도 있던 구멍이다.
