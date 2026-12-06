@@ -5,6 +5,8 @@
 // 모두 처음 쓸 때 시트에서 잘라 만들고 캐시에 둔다. (시트는 loadWorldAssets가 미리 불러 둔다)
 
 import type { RGB } from '../core/types';
+import { G } from '../core/state';
+import { DOOR_MAX_HP } from '../map/doors';
 import { H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
 import { cropAt, isDead, isWilted, plantStage } from '../map/crops';
@@ -216,8 +218,28 @@ export function groundImg(i: number): HTMLCanvasElement {
         : PLANK[v % 4];
       return base(`floor-${fs}-${v % 4}-${rc}-${rMask}`, sheet, rect, rc ? (g) => paintRug(g, rc, rMask) : undefined);
     }
-    case DOOR:
+    case DOOR: {
+      const dhp = G.doorHp[i] ?? DOOR_MAX_HP;
+      if (dhp <= 0) {
+        return base('door-broken', 'towns', PLANK[0], (g) => {
+          g.fillStyle = '#4e3422';
+          g.fillRect(0, 0, 2, 3);
+          g.fillRect(6, 5, 2, 3);
+          g.fillStyle = '#2d1c12';
+          g.fillRect(2, 2, 1, 1);
+          g.fillRect(5, 6, 1, 1);
+        });
+      }
+      if (dhp < DOOR_MAX_HP) {
+        return base('door-damaged', 'towns', PLANK[0], (g) => {
+          putSmall('townsProps', DOOR_R)(g);
+          g.fillStyle = 'rgba(40,16,8,.65)';
+          g.fillRect(2, 2, 1, 4);
+          g.fillRect(4, 3, 2, 1);
+        });
+      }
       return base('door', 'towns', PLANK[0], putSmall('townsProps', DOOR_R));
+    }
     case STONE:
       // 보온석 더미: 낮의 볕을 머금은 붉은 돌
       return base('stone' + (v % 2), 'towns', PLANK[v % 4], putSmall('desertProps', PEBBLES[v % 2], [232, 96, 52]));

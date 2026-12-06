@@ -14,8 +14,10 @@
 
 | 파일 | 하는 일 |
 | --- | --- |
-| [units/npcAI.ts](../src/game/units/npcAI.ts) | `stepNpc(n, h)`: NPC 한 명의 한 턴. 우선순위 검사 |
-| [units/schedule.ts](../src/game/units/schedule.ts) | `plan(n, h)`: 지금 할 일. 직업표(`baseplan`) → 쉬는 시간이면 `withPastime` |
+| [units/npcAI.ts](../src/game/units/npcAI.ts) | `stepNpc(n, h)`: NPC 한 명의 한 턴. 우선순위 검사, 비상 대피·은신·회피(`bestShelterOption`, `escapeStep`) |
+| [units/foes.ts](../src/game/units/foes.ts) | `updateFoe(f, tick)`: 적 추격(`pickFoeTarget`, `moveFoeToward`) 및 문 파손(`damageDoor`) |
+| [map/doors.ts](../src/game/map/doors.ts) | `DOOR_MAX_HP`, `doorHpAt`, `isDoorBroken`, `foePass`, `damageDoor`: 문 내구도·파손 판정 |
+| [units/schedule.ts](../src/game/units/schedule.ts) | `plan(n, h)`, `retarget`: 지금 할 일 및 목적지 막힘 대체 탐색 |
 | [units/leisure.ts](../src/game/units/leisure.ts) | `choosePastime`: 쉬는 시간에 성향 점수로 할 일 고르기 |
 | [units/relations.ts](../src/game/units/relations.ts) | 인연(`bond`), 욕구 단계(`needStage`), 성향 설명 |
 | [core/types.ts](../src/game/core/types.ts) | `Plan`, `Npc`, `Traits`(연방신뢰·인정·자기보호·야망·의리·사교성, 0~100), `NpcRel` |
@@ -88,11 +90,20 @@ plan(n, h)
 
 ## 비상 반응 (npcAI.ts 4·5번)
 
-| 조건 | 행동 | 결과 |
+위험을 만나면 단순히 `집` 하나로만 달리지 않고, 실행 가능한 후보를 경로 안전성과 6성향으로 비교해 고른다.
+
+| 행동 | 선택 조건·성향 반영 | 결과·예외 처리 |
 | --- | --- | --- |
-| 인정 70 이상(또는 6칸 내 친구·식구 위험 시 의리 60 이상), 자기보호 65 미만, 싸우는 직업 아님, 사나운 적이 가까움 | 초소로 달려가 사람을 부른다 (`alarm = 'foe'`) | 도착하면 가장 가까운 사나운 적에 `hunted = true` → 헌터·경비가 40칸 밖에서도 쫓는다 |
-| 연방신뢰 70 이상(단, 플레이어 인연 35 이상+의리로 눈감아 주지 않을 때), 뒤틀린 플레이어를 봄 (`canSee`) | 초소로 신고하러 달려간다 (`alarm = 'tw'`) | 도착하면 `G.reportUntil` = 지금 + 12시간. 그동안 경비·기사가 20~30칸 밖의 플레이어도 쫓는다 |
-| 사나운 적이 `3 + 자기보호/20`칸(3~8) 안 | 비명을 지르며 집으로 달아난다 | 뒤틀린 플레이어는 그보다 1칸 가까이 와야 달아난다 |
+| 초소·경비 알리기 (`alarm`) | 성인, 비전투, `인정`/`의리`(친지 위협)/`연방신뢰`가 높고 `자기보호` 대비 안전 경로(`guardH` 또는 야외 경비)가 열려 있을 때 | 도착 시 `hunted = true` 또는 `G.reportUntil` 설정. 가는 길이 막히면 `alarm`을 버리고 즉시 대피/도주로 전환한다 |
+| 가까운 건물 대피·은신 (`flee2`→`hide`) | 문이 온전하고 적이 가로막지 않는 가까운 건물(집·여관·회관 등) 중 `자기보호`, 거리, `사교성`(사람 있는 공용 건물 vs 조용한 건물) 점수로 선택 | 안으로 들어가면 문에서 먼 안전 바닥 칸으로 물러나 위협이 가실 때까지 숨는다(`hideUntil`). 적이 문을 두드리면 더 안쪽에 웅크리고, 문이 부서지거나 적이 들어오면 `escapeStep`으로 빠져나온다 |
+| 위험 반대 방향 회피 (`escapeStep`) | 초소·건물 경로가 모두 막혔거나 적과 정면으로 마주칠 때 | 통과 가능한 인접 칸 중 모든 위협에서 가장 멀어지는 칸으로 한 걸음씩 피한다(제자리에 얼어붙지 않는다) |
+
+## 적 추격과 문 부수기 (foes.ts · map/doors.ts)
+
+- **도달 가능 대상 우선(`pickFoeTarget`)**: 시야 안의 사람 중 가장 가까운 후보부터 `bfs(..., foePass)`로 도달 가능 여부를 확인해, 막힌 좁은 틈/벽 뒤 상대 때문에 바로 앞 공격 가능한 상대를 놓치지 않는다.
+- **우회 추격(`moveFoeToward`)**: 적에 경로 캐시(`Foe.path`)와 마지막 목격 위치(`targetPos`, `chaseUntil`)를 두어 벽·울타리 뒤 상대를 돌아서 쫓고, 코너를 돌아도 16분 동안은 끝까지 수색한다.
+- **시야 안 실내 진입 추적·문 파손**: 사람(`Npc`, `P`)이 실외에서 실내로 들어갈 때 `enteredAt`을 남긴다. 사나운 적이 시야 안에서 문 열고 들어가는 것을 보거나 추격 중이었다면 해당 건물 문(`b.door`)까지 쫓아가 `damageDoor`(내구도 `12`)로 두드려 부순다(`들개` 1, `도적` 3, `뒤틀린 자` 4). 문이 부서지면 `foePass`가 열려 건물 안까지 들어와 쫓는다(아침 7시 주변이 안전하면 자동 복구).
+- **닫힌 문 시선 차단**: `map/path.ts clearLine()`은 벽과 온전한 `DOOR`를 모두 시선 차단으로 보아 닫힌 집 안 잠자는 사람을 투시하지 않게 맞췄다.
 
 ## 지켜야 할 것 (어기면 버그가 난다)
 

@@ -1,6 +1,7 @@
 // 길찾기와 거리.
 
 import { H, I, W, pass, tile } from './map';
+import { isClosedDoorTile } from './doors';
 import { WALL } from './tiles';
 
 /** 상하좌우 4방향 */
@@ -73,7 +74,7 @@ export function clearLine(x0: number, y0: number, x1: number, y1: number): boole
       y += sy;
     }
     if (x === x1 && y === y1) break;
-    if (tile[I(x, y)] === WALL) return false;
+    if (tile[I(x, y)] === WALL || isClosedDoorTile(x, y)) return false;
   }
   return true;
 }

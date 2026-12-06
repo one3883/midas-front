@@ -13,7 +13,7 @@ import { J } from './core/korean';
 import { eventRandom, chance } from './core/random';
 import { G, glowers } from './core/state';
 import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
-import { EXIT_E } from './map/map';
+import { B, EXIT_E, I } from './map/map';
 import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
 import { announceHour } from './ui/timeNotices';
@@ -106,6 +106,15 @@ export function stepWorld() {
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
 
   announceHour(h, d);
+  // 아침 7시: 주변에 사나운 적이 없으면 부서지거나 금 간 건물 문을 고친다
+  if (t === 7 * 60 && Object.keys(G.doorHp).length > 0) {
+    for (const b of B) {
+      const idx = I(b.door[0], b.door[1]);
+      if (G.doorHp[idx] === undefined) continue;
+      const nearby = G.foes.some((f) => (f.aggr || f.provoked) && cheb(f, { x: b.door[0], y: b.door[1] }) <= 5);
+      if (!nearby) delete G.doorHp[idx];
+    }
+  }
   // 자정: 오늘 날씨를 정한다. 계절이 바뀌는 날엔 알린다
   if (t === 0) {
     G.weather = pickWeather(d, eventRandom());

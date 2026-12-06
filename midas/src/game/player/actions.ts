@@ -134,8 +134,10 @@ export function move(dx: number, dy: number) {
     shopLockedNotice(locked);
     return;
   }
+  const wasIndoor = indoor(P.x, P.y);
   P.x = nx;
   P.y = ny;
+  if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
   if (it) {

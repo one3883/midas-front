@@ -10,6 +10,7 @@ import { plan } from './units/schedule';
 import { initEconomy } from './village/farmEconomy';
 
 export function initVillage() {
+  G.doorHp = {};
   initPeople();
   initPlayer();
   initEconomy();

@@ -90,9 +90,14 @@ export function saveGame() {
     st.fieldOwner = ownedFields;
     st.laborJobs = G.laborJobs.map((j) => ({ ...j, tiles: [...j.tiles] }));
     st.econStats = { ...G.econStats };
+    st.doorHp = { ...G.doorHp };
     st.npcs = G.npcs.map(ser);
     st.pendingGraves = G.pendingGraves.map((n) => ({ name: n.name, job: n.job, graveDue: n.graveDue }));
-    st.foes = G.foes.map((f) => ({ ...f, originHome: hIdx(f.originHome) }));
+    st.foes = G.foes.map((f) => {
+      const fo: Record<string, unknown> = { ...f, originHome: hIdx(f.originHome) };
+      delete fo.path;
+      return fo;
+    });
     st.corpses = G.corpses.map((c) => ({ ...c, home: hIdx(c.home) }));
     st.items = G.items;
     st.rumors = rumors;
@@ -199,6 +204,7 @@ export function loadGame() {
   G.cmStage = 0;
   G.lastTax = G.lastHunt = -99;
   G.econInit = false;
+  G.doorHp = st.doorHp ? { ...st.doorHp } : {};
   G.laborJobs = [];
   G.nextLaborId = 1;
   G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, exported: 0, taxCollected: 0, stipendPaid: 0 };

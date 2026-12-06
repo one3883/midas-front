@@ -253,6 +253,8 @@ export interface Npc {
   carry?: CarryBundle | null; // 지금 두 팔에 들고 나르는 작물 묶음
   dailyPay?: number; // 오늘 품일·본업으로 번 돈
   todayLog?: string[]; // 오늘 이 사람이 한 실제 일 요약
+  enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
+  hideUntil?: number; // 위협을 피해 건물 안에 숨어 있는 최소 시각
 }
 
 // ───────── 플레이어 ─────────
@@ -319,6 +321,7 @@ export interface Player {
   triedDay?: number;
   lastEnc?: number;
   wand?: number; // 주운 번개 지팡이에 남은 번개
+  enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
 }
 
 /** 사람이면 NPC든 플레이어든 */
@@ -371,6 +374,10 @@ export interface Foe {
   lastVisitMeal?: number; // 황무지에서 마지막으로 작물을 받아먹은 날
   anchor?: Pos; // 이 칸 곁(2칸)을 떠나지 않는다 (마당에 웅크린 뒤틀린 반 친구)
   reported?: boolean;
+  targetKey?: string; // 지금 쫓는 대상 식별키 ('P' 또는 'N:' + id)
+  targetPos?: Pos; // 마지막으로 본 대상 위치 (또는 들어간 문)
+  chaseUntil?: number; // 놓친 뒤에도 계속 추적·수색할 시각 (G.mins)
+  path?: number[]; // 적 추격용 짧은 경로 캐시
 }
 
 /**

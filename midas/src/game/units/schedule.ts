@@ -326,7 +326,21 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
 
 /** 갈 곳을 새로 정하고 길을 찾는다 */
 export function retarget(n: Npc, again: boolean) {
-  const [tx, ty] = resolve(n, n.plan!, again);
+  const p = n.plan!;
+  const [tx, ty] = resolve(n, p, again);
   if (!again) n.anchor = [tx, ty];
-  n.path = bfs(n.x, n.y, tx, ty) || [];
+  let path = bfs(n.x, n.y, tx, ty);
+  if (!path) {
+    // 첫 목표 칸이 막혔으면 같은 구역의 다른 칸을 두 번 더 시도해 제자리에 굳지 않게 한다
+    for (let k = 0; k < 2; k++) {
+      const [fx, fy] = resolve(n, p, false);
+      const fp = bfs(n.x, n.y, fx, fy);
+      if (fp) {
+        if (!again) n.anchor = [fx, fy];
+        path = fp;
+        break;
+      }
+    }
+  }
+  n.path = path || [];
 }

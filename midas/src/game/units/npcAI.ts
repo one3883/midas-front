@@ -11,10 +11,11 @@
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
-import type { Foe, Npc } from '../core/types';
+import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
-import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school } from '../map/map';
+import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
+import { B, EXIT_E, EXIT_W, H, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
 import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
@@ -41,6 +42,7 @@ export const finishWalkingTurn = () => finishWalking(walkTick);
 
 /** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다) */
 function stepTo(n: Npc, c: number) {
+  const wasIn = indoor(n.x, n.y);
   const x = c % W;
   const y = (c / W) | 0;
   const dx = x - n.x;
@@ -48,12 +50,150 @@ function stepTo(n: Npc, c: number) {
   face(n, dx, dy);
   n.x = x;
   n.y = y;
+  if (!wasIn && indoor(n.x, n.y)) n.enteredAt = G.mins;
   // 걸음 박자: 주인공과 같은 방식 (player/actions.ts stepMs). 대각선이 빨라지지 않게 √2배
   // 주인공 곁을 따라오는 사람({친구}, 프롤로그 4장)은 주인공만큼 빠르다
   const pace = n.follow ? PLAYER_STEP_MS : NPC_STEP_MS;
   const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1);
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
+}
+
+function buildingAt(x: number, y: number): Building | null {
+  const bid = bidA[I(x, y)];
+  return bid >= 0 ? B[bid] ?? null : null;
+}
+
+/** 건물 안에서 문에서 가장 먼 안전 바닥 칸을 고른다 */
+function safeIndoorSpot(b: Building): Pos {
+  if (!b.floors.length) return b.door;
+  let best = b.floors[0];
+  let bd = -1;
+  for (const [fx, fy] of b.floors) {
+    if (!pass(fx, fy)) continue;
+    const d = Math.hypot(fx - b.door[0], fy - b.door[1]);
+    if (d > bd) {
+      bd = d;
+      best = [fx, fy];
+    }
+  }
+  return best;
+}
+
+/** 경로의 앞쪽 몇 걸음이 위협에 닿는지 확인한다 */
+function pathMeetsThreat(path: number[], threats: { x: number; y: number }[], curX: number, curY: number): boolean {
+  const limit = Math.min(3, path.length);
+  for (let i = 0; i < limit; i++) {
+    const cx = path[i] % W;
+    const cy = (path[i] / W) | 0;
+    if (indoor(cx, cy)) return false; // 문·실내로 들어서는 칸이면 안전으로 본다
+    for (const th of threats) {
+      const curD = cheb({ x: curX, y: curY }, th);
+      const nextD = cheb({ x: cx, y: cy }, th);
+      if (nextD <= 1 || (nextD < curD && curD <= 3)) return true;
+    }
+  }
+  return false;
+}
+
+/** 길이 막혔거나 건물이 위험할 때, 위협 반대 방향의 통과 가능한 칸으로 한 걸음 피한다 */
+function escapeStep(n: Npc, threats: { x: number; y: number }[]): boolean {
+  if (!threats.length) return false;
+  let best: number | null = null;
+  let bestScore = -1e9;
+  const curMin = Math.min(...threats.map((th) => cheb(n, th)));
+  for (const [dx, dy] of D8) {
+    const x = n.x + dx;
+    const y = n.y + dy;
+    if (x < 0 || y < 0 || x >= W || y >= H || !pass(x, y)) continue;
+    const minD = Math.min(...threats.map((th) => cheb({ x, y }, th)));
+    const euclid = threats.reduce((acc, th) => acc + Math.hypot(x - th.x, y - th.y), 0);
+    // 부서진 문 안쪽은 막다른 골목이 되기 쉬우니 피하고, 멀쩡한 문·열린 길을 선호한다
+    const b = buildingAt(x, y);
+    const brokenPenalty = b && isDoorBroken(b.door[0], b.door[1]) ? -3 : 0;
+    const clearOut = b && !isDoorBroken(b.door[0], b.door[1]) ? 1.5 : 0;
+    const score = minD * 10 + euclid * 0.5 + brokenPenalty + clearOut;
+    if (score > bestScore && minD >= curMin) {
+      bestScore = score;
+      best = I(x, y);
+    }
+  }
+  // 거리를 늘리는 칸이 없으면 최소한 덜 다치는 칸이라도 고른다
+  if (best === null) {
+    for (const [dx, dy] of D8) {
+      const x = n.x + dx;
+      const y = n.y + dy;
+      if (x < 0 || y < 0 || x >= W || y >= H || !pass(x, y)) continue;
+      const minD = Math.min(...threats.map((th) => cheb({ x, y }, th)));
+      const euclid = threats.reduce((acc, th) => acc + Math.hypot(x - th.x, y - th.y), 0);
+      const score = minD * 10 + euclid * 0.5;
+      if (score > bestScore) {
+        bestScore = score;
+        best = I(x, y);
+      }
+    }
+  }
+  if (best === null) return false;
+  n.path = [];
+  stepTo(n, best);
+  return true;
+}
+
+/** 싸우는 NPC가 적 f에게 다가가거나 막히면 비켜 걸어간다 */
+function stepFighterToward(n: Npc, f: Foe, pth: number[] | null) {
+  if (pth && pth.length > 0) {
+    const c = pth[0];
+    if (!G.foes.some((o) => I(o.x, o.y) === c)) {
+      stepTo(n, c);
+      return;
+    }
+  }
+  // 앞 칸이 다른 적으로 막혔으면 옆으로 비켜 목표에 가까워지는 칸을 찾는다
+  let best: number | null = null;
+  let bd = 1e9;
+  for (const [dx, dy] of D8) {
+    const nx = n.x + dx;
+    const ny = n.y + dy;
+    if (nx < 0 || ny < 0 || nx >= W || ny >= H || !pass(nx, ny)) continue;
+    if (G.foes.some((o) => o.x === nx && o.y === ny)) continue;
+    const d = Math.hypot(f.x - nx, f.y - ny);
+    if (d < bd) {
+      bd = d;
+      best = I(nx, ny);
+    }
+  }
+  if (best !== null) stepTo(n, best);
+}
+
+/** 가장 가까운 안전 건물 대피 경로와 점수를 계산한다 */
+function bestShelterOption(n: Npc, threats: { x: number; y: number }[]): { b: Building; path: number[]; score: number } | null {
+  const cands = B.filter((b) => !b.visitor && b.floors.length && !isDoorBroken(b.door[0], b.door[1]))
+    .map((b) => ({ b, d: cheb(n, { x: b.door[0], y: b.door[1] }) }))
+    .filter((o) => o.d <= 28)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 4);
+
+  let best: { b: Building; path: number[]; score: number } | null = null;
+  const lively = (b: Building) =>
+    b === innH || b === lordH || b === guardH || G.npcs.some((o) => o !== n && indoor(o.x, o.y) && bidA[I(o.x, o.y)] === b.id);
+
+  for (const { b } of cands) {
+    const doorPos = { x: b.door[0], y: b.door[1] };
+    const enemyInOrAtDoor = threats.some((th) => buildingAt(th.x, th.y) === b || (cheb(th, doorPos) <= cheb(n, doorPos) && cheb(th, doorPos) <= 2));
+    if (enemyInOrAtDoor) continue;
+    const spot = safeIndoorSpot(b);
+    const pth = bfs(n.x, n.y, spot[0], spot[1]);
+    if (!pth || !pth.length) continue;
+    if (pathMeetsThreat(pth, threats, n.x, n.y)) continue;
+    const score =
+      60 -
+      pth.length * 4 +
+      (b === n.home ? 16 : 0) +
+      (pth.length <= 4 ? n.tr.자기보호 * 0.25 : 0) +
+      (lively(b) ? (n.tr.사교성 - 50) * 0.25 : 0);
+    if (!best || score > best.score) best = { b, path: pth, score };
+  }
+  return best;
 }
 
 /**
@@ -253,18 +393,18 @@ export function stepNpc(n: Npc, h: number) {
   }
 
   // ── 3. 싸움 ──
-  // 가장 가까운 적 (숨은 것은 기사만 찾아낸다)
-  let foe: Foe | null = null;
-  let fd = 1e9;
+  // 가장 가까운 도달 가능한 적 (숨은 것은 기사만 찾아낸다)
+  const myBid = indoor(n.x, n.y) ? bidA[I(n.x, n.y)] : -1;
+  const myB = myBid >= 0 ? B[myBid] : null;
+  const activeFoes: { f: Foe; d: number }[] = [];
   for (const f of G.foes) {
     if (f.follow || (f.hidden && n.job !== '기사')) continue;
     if (f.classmate && !f.hunted && G.cmStage < 3) continue; // 6장 뒤틀린 반 친구: 식구가 주인공을 찾아올 때까지는 아직 아무도 모른다
-    const dd = cheb(n, f);
-    if (dd < fd) {
-      fd = dd;
-      foe = f;
-    }
+    activeFoes.push({ f, d: cheb(n, f) });
   }
+  activeFoes.sort((a, b) => a.d - b.d);
+  const foe: Foe | null = activeFoes[0]?.f ?? null;
+  const fd = activeFoes[0]?.d ?? 1e9;
   const able = n.body.몸통.hp > 6 && n.body.머리.hp > 2 && lostParts(n.body).length < 2;
   const isF = FIGHTERS.includes(n.job) && able; // 싸울 수 있는 사람
   if (pMonster() && !P.gone && pd <= 6 && !isF && !P.seenTwisted) {
@@ -283,23 +423,38 @@ export function stepNpc(n: Npc, h: number) {
     n.path = [];
     return;
   }
-  // 경비병·호위는 분지 안(x >= 8)으로 들어온 적만 상대한다 (헌터를 깨웠으면 예외)
-  const guardOk = !foe || !['경비병', '경비대장', '상단 호위'].includes(n.job) || foe.x >= 8 || foe.hunted;
-  const fighter =
-    isF &&
-    foe &&
-    guardOk &&
-    ((p.duty && !indoor(n.x, n.y) && fd <= (n.job === '헌터' && foe.kind === 'tw' ? 16 : n.job === '기사' ? 40 : 10)) ||
-      (p.duty && n.job !== '헌터' && fd <= 10) ||
-      (foe.hunted && fd <= 40));
-  if (fighter) {
-    const f = foe!;
+  // 싸우는 직업: 실외거나 자기 건물이 침입·공격받는 중일 때 도달 가능한 적을 고른다
+  let fighterPick: { f: Foe; d: number; pth: number[] | null } | null = null;
+  if (isF && activeFoes.length) {
+    const insideThreat = (f: Foe) =>
+      !!myB && (bidA[I(f.x, f.y)] === myBid || (doorHpAt(myB.door[0], myB.door[1]) < DOOR_MAX_HP && cheb(f, { x: myB.door[0], y: myB.door[1] }) <= 2));
+    for (const cand of activeFoes) {
+      const f = cand.f;
+      const guardOk = !['경비병', '경비대장', '상단 호위'].includes(n.job) || f.x >= 8 || f.hunted;
+      if (!guardOk) continue;
+      const maxD = f.hunted ? 40 : n.job === '헌터' && f.kind === 'tw' ? 16 : n.job === '기사' ? 40 : 10;
+      const outdoorEngage = !indoor(n.x, n.y) && p.duty && cand.d <= maxD;
+      const emergencyEngage = insideThreat(f) || (f.hunted && cand.d <= 40);
+      if (!outdoorEngage && !emergencyEngage) continue;
+      if (cand.d <= 1) {
+        fighterPick = { f, d: cand.d, pth: [] };
+        break;
+      }
+      const pth = bfs(n.x, n.y, f.x, f.y);
+      if (pth) {
+        fighterPick = { f, d: cand.d, pth };
+        break;
+      }
+    }
+  }
+  if (fighterPick) {
+    const f = fighterPick.f;
+    const fDist = fighterPick.d;
     n.key = 'fight';
     n.label = f.kind === 'dog' ? '들개와 싸운다' : f.kind === 'bandit' ? '도적과 싸운다' : f.origin ? `${J(f.origin, '이었던', '였던')} 것을 사냥한다` : '뒤틀린 자를 사냥한다';
     n.plan = { wander: 0 };
-    if (n.job === '기사' && fd <= 6) knightGlow(n);
-    if (fd <= 1) {
-      // 헌터는 사흘 이슬부터 쓴다
+    if (n.job === '기사' && fDist <= 6) knightGlow(n);
+    if (fDist <= 1) {
       if (n.dew && f.kind === 'tw' && !f.sleep) {
         n.dew = 0;
         f.sleep = 90;
@@ -310,78 +465,158 @@ export function stepNpc(n: Npc, h: number) {
         humanAttack(n, f);
       }
     } else {
-      const pth = bfs(n.x, n.y, f.x, f.y);
-      if (pth && pth.length > 1) {
-        const c = pth[0];
-        if (!G.foes.some((o) => I(o.x, o.y) === c)) stepTo(n, c);
-      }
+      stepFighterToward(n, f, fighterPick.pth);
     }
     n.path = [];
     return;
   }
 
-  // ── 4. 비상 반응 (성향 + 상대와의 관계) ──
-  // 자기보호가 높을수록 위험을 크게 따져 멀리서부터 달아난다 (3 ~ 8칸)
+  // ── 4. 비상 반응 · 대피 · 은신 (성향 + 도달 가능성 + 경로 안전) ──
   const fleeR = 3 + Math.round(n.tr.자기보호 / 20);
   const angry = !!foe && (foe.aggr || foe.provoked);
+  const threats: { x: number; y: number }[] = [
+    ...G.foes.filter((f) => (f.aggr || f.provoked) && cheb(n, f) <= fleeR + 3),
+    ...(pMonster() && !P.gone && pd <= fleeR + 1 ? [{ x: P.x, y: P.y }] : []),
+  ];
   const adult = n.job !== '아이' && !n.home.visitor && able;
-  // 주변 6칸에 가족·친구가 위험에 빠졌는지 확인
   const nearFriendInDanger = G.npcs.some(
     (other) => other !== n && cheb(other, n) <= 6 && (other.home === n.home || (n.life?.rels?.[other.id]?.score ?? 0) >= 25),
   );
-  // 낯선 이웃을 위해서면 인정, 아는 사람/가족이 곁에 있으면 의리로 신고를 결심 (자기보호가 크면 몸을 사림)
-  const willHelpCallGuard = n.tr.자기보호 < 65 && (n.tr.인정 >= 70 || (nearFriendInDanger && n.tr.의리 >= 60));
-  if (!n.alarm && adult && !isF && angry && fd <= fleeR + 2 && !foe!.hunted && willHelpCallGuard) {
-    n.alarm = 'foe';
-    log(`${J(who(n), '이', '가')} 비명 대신 초소 쪽으로 뛰어간다.`);
-  }
-  // 연방신뢰가 높으면 뒤틀린 너를 신고하러 간다. 단, 오랜 인연·의리가 연방신뢰를 넘으면 눈감아 준다
   const spareByLoyalty = (n.bond ?? 0) >= 35 && n.tr.의리 >= n.tr.연방신뢰 - 10;
-  if (!n.alarm && adult && !isF && pMonster() && !P.gone && pd <= fleeR + 2 && canSee(n, P) && n.tr.연방신뢰 >= 70 && !spareByLoyalty) {
-    n.alarm = 'tw';
-    log(`${J(who(n), '이', '가')} 너를 한참 노려보더니 초소 쪽으로 달려간다.`);
+
+  // 이미 건물 안에 있을 때: 문이 부서지거나 적이 안에 들어왔으면 밖으로/반대쪽으로 피하고, 문만 두드리는 중이면 안쪽 깊숙이 숨는다
+  if (indoor(n.x, n.y) && myB) {
+    const breached =
+      isDoorBroken(myB.door[0], myB.door[1]) ||
+      G.foes.some((f) => (f.aggr || f.provoked) && bidA[I(f.x, f.y)] === myB.id);
+    if (breached) {
+      n.key = 'flee2';
+      n.label = '부서진 문을 피해 달아난다';
+      n.scaredUntil = Math.max(n.scaredUntil ?? 0, G.mins + 1440);
+      n.hideUntil = undefined;
+      if (escapeStep(n, threats.length ? threats : foe ? [{ x: foe.x, y: foe.y }] : [])) return;
+    }
+    const knocking = doorHpAt(myB.door[0], myB.door[1]) < DOOR_MAX_HP && threats.some((th) => cheb(th, { x: myB.door[0], y: myB.door[1] }) <= 3);
+    const dangerOutside = (angry && fd <= fleeR + 4) || (pMonster() && pd <= fleeR + 2);
+    if (knocking || ((n.key === 'hide' || n.key === 'flee2' || (n.hideUntil ?? 0) > G.mins) && dangerOutside)) {
+      n.key = 'hide';
+      n.label = knocking ? '문 앞을 피해 집 안쪽에 웅크린다' : '건물 안에 숨어 숨을 죽인다';
+      n.hideUntil = Math.max(n.hideUntil ?? 0, G.mins + 8);
+      const deep = safeIndoorSpot(myB);
+      if (cheb(n, { x: myB.door[0], y: myB.door[1] }) <= 1 && (n.x !== deep[0] || n.y !== deep[1])) {
+        const pth = bfs(n.x, n.y, deep[0], deep[1]);
+        if (pth && pth.length) stepTo(n, pth[0]);
+      }
+      n.path = [];
+      return;
+    }
+    if (n.key === 'hide' || n.key === 'flee2') {
+      n.key = null;
+      n.hideUntil = undefined;
+    }
   }
+
+  // 이미 초소로 알리러 가는 중
   if (n.alarm) {
     const inPost = guardH.floors.some(([x, y]) => x === n.x && y === n.y);
-    if (inPost) {
+    const nearOutdoorGuard =
+      n.alarm === 'foe' &&
+      G.npcs.some((g) => g !== n && FIGHTERS.includes(g.job) && !indoor(g.x, g.y) && cheb(n, g) <= 2 && g.body.몸통.hp > 6);
+    if (inPost || nearOutdoorGuard) {
       if (n.alarm === 'foe') {
-        // 가장 가까운 사나운 적을 헌터·경비가 멀리서도 쫓게 된다
         const f = G.foes.filter((o) => o.aggr || o.provoked).sort((a, b) => cheb(n, a) - cheb(n, b))[0];
         if (f) f.hunted = true;
-        log(`${J(who(n), '이', '가')} 초소 문을 두드린다. “사람을 덮치고 있어요!”`);
+        log(`${J(who(n), '이', '가')} ${nearOutdoorGuard ? '가까운 경비에게 외친다' : '초소 문을 두드린다'}. “사람을 덮치고 있어요!”`);
       } else {
-        G.reportUntil = G.mins + 720; // 반나절 동안 경비·기사가 너를 멀리서도 쫓는다
+        G.reportUntil = G.mins + 720;
         log(`${J(who(n), '이', '가')} 초소에 뒤틀린 것이 어디 있는지 알렸다.`);
         rumor('누가 초소에 갑옷 두른 것을 신고했대.');
       }
       n.alarm = null;
-      n.key = null; // 일과로 돌아간다
+      n.key = null;
     } else {
       if (n.key !== 'alarm' || !n.path.length) {
-        // 하던 일의 길을 버리고 초소로 새 길을 찾는다
         n.key = 'alarm';
         n.label = n.alarm === 'foe' ? '초소로 달려가 사람을 부른다' : '초소로 신고하러 달려간다';
         n.plan = { zone: 'to', to: guardH };
         retarget(n, false);
       }
-      if (n.path.length) stepTo(n, n.path.shift()!);
-      else n.alarm = null; // 길이 없다
-      return;
+      if (n.path.length && !pathMeetsThreat(n.path, threats, n.x, n.y)) {
+        stepTo(n, n.path.shift()!);
+        return;
+      }
+      // 초소 길이 막혔거나 적이 가로막으면 멈춰 서지 말고 즉시 대피/은신으로 전환한다
+      n.alarm = null;
+      n.key = null;
+      n.path = [];
     }
   }
 
-  // ── 5. 겁먹고 달아남 ──
-  const scary = (foe && fd <= fleeR && angry) || (pMonster() && pd <= fleeR - 1);
-  if (scary && !indoor(n.x, n.y) && n.key !== 'flee2') {
-    n.key = 'flee2';
-    n.label = '비명을 지르며 달아난다';
-    n.plan = { zone: n.home.visitor ? 'market' : 'home', wander: 0 };
-    n.scaredUntil = G.mins + 1440;
-    retarget(n, false);
-  }
-  if (n.key === 'flee2' && (n.path.length || (foe && fd <= fleeR + 2) || (pMonster() && pd <= fleeR + 2))) {
-    if (n.path.length) stepTo(n, n.path.shift()!);
-    return;
+  // ── 5. 위험 감지 시 여러 선택지 비교 (알리기 vs 가까운 건물 은신 vs 위험 반대편 도주) ──
+  const scary = (angry && fd <= fleeR) || (pMonster() && !P.gone && pd <= fleeR - 1);
+  if ((scary || n.key === 'flee2') && !indoor(n.x, n.y)) {
+    const activeThreats = threats.length ? threats : foe ? [{ x: foe.x, y: foe.y }] : P.gone ? [] : [{ x: P.x, y: P.y }];
+    // 기존 달아나는 경로가 적 코앞을 밟거나 비어 있으면 새로 고른다
+    if (n.key !== 'flee2' || !n.path.length || pathMeetsThreat(n.path, activeThreats, n.x, n.y)) {
+      if (scary) {
+        n.scaredUntil = G.mins + 1440;
+        // 1) 신고·알림 후보
+        let alarmPath: number[] | null = null;
+        let alarmScore = -1e9;
+        const canCallFoe = adult && !isF && angry && fd <= fleeR + 2 && !foe!.hunted;
+        const canReportTw = adult && !isF && pMonster() && !P.gone && pd <= fleeR + 2 && canSee(n, P) && n.tr.연방신뢰 >= 70 && !spareByLoyalty;
+        if ((canCallFoe && (n.tr.인정 >= 60 || (nearFriendInDanger && n.tr.의리 >= 55) || n.tr.연방신뢰 >= 75)) || canReportTw) {
+          const postSpot = guardH.floors.length ? safeIndoorSpot(guardH) : guardH.door;
+          const gp = !isDoorBroken(guardH.door[0], guardH.door[1]) ? bfs(n.x, n.y, postSpot[0], postSpot[1]) : null;
+          if (gp && gp.length && !pathMeetsThreat(gp, activeThreats, n.x, n.y)) {
+            alarmPath = gp;
+            alarmScore =
+              35 +
+              n.tr.인정 * 0.35 +
+              (nearFriendInDanger ? n.tr.의리 * 0.45 + 10 : n.tr.의리 * 0.15) +
+              n.tr.연방신뢰 * 0.25 +
+              n.tr.야망 * 0.15 -
+              n.tr.자기보호 * (fd <= 3 ? 0.65 : 0.35) -
+              Math.min(18, gp.length * 0.15);
+          }
+        }
+
+        // 2) 가까운 안전 건물 대피·은신 후보
+        const shelter = bestShelterOption(n, activeThreats);
+        if (alarmPath && (!shelter || alarmScore >= shelter.score)) {
+          n.alarm = canReportTw && !canCallFoe ? 'tw' : 'foe';
+          n.key = 'alarm';
+          n.label = n.alarm === 'foe' ? '초소로 달려가 사람을 부른다' : '초소로 신고하러 달려간다';
+          n.plan = { zone: 'to', to: guardH };
+          n.path = alarmPath;
+          log(n.alarm === 'foe' ? `${J(who(n), '이', '가')} 비명 대신 초소 쪽으로 뛰어간다.` : `${J(who(n), '이', '가')} 너를 한참 노려보더니 초소 쪽으로 달려간다.`);
+          stepTo(n, n.path.shift()!);
+          return;
+        }
+        if (shelter) {
+          n.key = 'flee2';
+          n.label = shelter.b === n.home ? '집 안으로 피해 달아난다' : `가까운 ${shelter.b.name} 안으로 피해 숨는다`;
+          n.plan = { zone: 'to', to: shelter.b };
+          n.path = shelter.path;
+          n.hideUntil = G.mins + 14;
+          stepTo(n, n.path.shift()!);
+          return;
+        }
+      }
+
+      // 건물 길이 모두 막혔거나 주변에 숨을 곳이 없으면 위험 반대 방향으로 직접 피한다 (절대 제자리에 멈추지 않는다)
+      if (scary || (foe && fd <= fleeR + 2) || (pMonster() && pd <= fleeR + 2)) {
+        n.key = 'flee2';
+        n.label = '위험을 피해 달아난다';
+        if (escapeStep(n, activeThreats)) return;
+      } else {
+        n.key = null;
+      }
+    }
+    if (n.key === 'flee2' && n.path.length) {
+      stepTo(n, n.path.shift()!);
+      return;
+    }
   }
 
   // ── 5½. 시신 거두기 (map/corpses.ts가 맡긴 일) ──
@@ -421,6 +656,7 @@ export function stepNpc(n: Npc, h: number) {
     if (n.wait > 0) n.wait--;
     else retarget(n, true);
   } else {
+    if (n.anchor && cheb(n, { x: n.anchor[0], y: n.anchor[1] }) > 3 && G.tick % 8 === 0) retarget(n, false);
     processMarketArrival(n);
   }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {

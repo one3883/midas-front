@@ -84,6 +84,7 @@ export const G = {
   envWarnAt: -999,
   lastDeadName: null as string | null,
   glowKid: null as Person | null, // 지금 심판받으며 빛나는 사람
+  doorHp: {} as Record<number, number>, // 손상·파손된 건물 문 내구도 (타일 인덱스 → HP)
 };
 
 /** 지금 빛나는 사람들 (변환 중) */

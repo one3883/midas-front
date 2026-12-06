@@ -26,11 +26,11 @@
 
 | 상태 | 원본 | 변경 경로 |
 | --- | --- | --- |
-| 지도와 건물 | `등잔주-Tiled/등잔주-광장마을.tmx`의 레이어와 문 표식을 `map/town.ts`에서 읽고 `map/map.ts`가 통행·실내·농사 상태를 만든다. | Phaser와 세계 시뮬레이션이 같은 지도 크기와 좌표를 쓴다. 길찾기는 `map/path.ts`에서 통행 조건을 받는다. |
+| 지도와 건물 | `등잔주-Tiled/등잔주-광장마을.tmx`의 레이어와 문 표식을 `map/town.ts`에서 읽고 `map/map.ts`가 통행·실내·농사 상태를 만든다. `map/doors.ts`가 건물 문 내구도(`G.doorHp`)·파손 여부·적 실내 침입 판정(`foePass`)을 관리한다. | Phaser와 세계 시뮬레이션이 같은 지도 크기와 좌표를 쓴다. 길찾기는 `map/path.ts`에서 통행 조건과 닫힌 문 시야 차단(`isClosedDoorTile`)을 받는다. |
 | 밭과 작물 | `map/traces.ts`의 토양·`fieldOwner`, `map/crops.ts`의 종류·성장도·건조 일수 | 농사 행동과 자정 성장 규칙이 변경한다. 저장 파일이 작물 종류 번호를 쓰므로 작물 데이터는 끝에 추가한다. |
 | 플레이어 | `player/player.ts`의 P, 구조는 `core/types.ts` | 위치·몸·기력·가방은 개인 소유다. 농사는 전달받은 행동자에게만 비용과 보상을 적용한다. 기존 지갑은 `G.money`에 있다. |
 | 시각·날씨·마을 사건 | `core/state.ts`의 G | `world.ts`가 2분씩 진행한다. `village/events.ts`가 정시 사건을 호출한다. 전투 라운드는 `combatClock`으로 시계와 시각 사건을 진행한다. |
-| 주민·적·시체 | `G.npcs`, `G.foes`, `G.corpses` | 주민 판단은 `units/npcAI.ts`, 일과는 `units/schedule.ts`, 적 행동은 `units/foes.ts`, 사후 처리는 `map/corpses.ts`, 인물 기록(`life`, `romanceDone`, `wounds`)은 `village/lifeStories.ts`와 `combat/combat.ts`가 담당한다. |
+| 주민·적·시체 | `G.npcs`, `G.foes`, `G.corpses`, `G.doorHp` | 주민 판단·비상 대피·은신은 `units/npcAI.ts`, 일과는 `units/schedule.ts`, 적 추격·문 파손은 `units/foes.ts`, 사후 처리는 `map/corpses.ts`, 인물 기록(`life`, `romanceDone`, `wounds`)은 `village/lifeStories.ts`와 `combat/combat.ts`가 담당한다. |
 | 가구 경제 | 각 건물의 money·hunger·noStone·tier·livestock·pantry·seeds·forSale·goods | `village/economy.ts`가 21시 결산(보온석 수금 포함)을, `village/farmEconomy.ts`가 품일·장터 매매·곳간 식사를, `village/tradeEconomy.ts`가 가축·전문직 상거래·차등 주세·공공 봉급을 처리한다. 가구 구성은 주민의 home 참조와 `village/households.ts`로 찾는다. |
 | 저장 | `save.ts`, 브라우저 localStorage v7 | v6 기록은 기존 키에 보존한다. 불러올 때 건물·밭 기준으로 새 좌표에 옮기며 길과 계획은 다시 계산한다. |
 | 화면과 입력 | `ui/`, `render/`, Phaser 장면 | 키보드와 터치는 같은 행동을 호출한다. 카메라·보간·메뉴 선택은 표현 상태다. |
