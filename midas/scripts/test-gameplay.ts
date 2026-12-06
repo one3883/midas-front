@@ -509,7 +509,7 @@ assert.equal(mapPlaceLabel('과수원지기 집', 'door', { myHomeName: '주인�
 const innFamilyHome = houses.find((h) => h.name === '남쪽 이층집')!;
 assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 집', residents: family(innFamilyHome) })?.text, '여관 주인의 집');
 assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈 움막은 숨겨야 함');
-assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '움막');
+assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '내 집');
 
 // 15. 건물 벽 완전 봉합(문 이외 출입/대각선 벽 틈 통과 금지) · 확장 중앙 여관 & 실생활 가구 인테리어 검증
 for (const b of B) {
