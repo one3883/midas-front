@@ -6,7 +6,7 @@
 //   - 전투에서도 칸에 끼운 유물만 공격으로 나온다 (combat/attacks.ts)
 //
 // 유물을 얼마나 가졌는지는 예전 자리(G.pdew, P.bracelet, P.wand, P.doll)에 그대로 둔다.
-// 여기서는 "어느 칸에 끼웠나"(P.bar)만 다룬다. 새 유물을 넣으려면 RELICS에 한 줄, ui/pixelIcons.ts에 그림 하나를 더한다.
+// 여기서는 "어느 칸에 끼웠나"(P.bar)만 다룬다. 새 유물을 넣으려면 RELICS에 한 줄, ui/itemIcons.ts에 아이콘 한 줄(Minifantasy 그림이 없으면 ui/pixelIcons.ts에 손그림)을 더한다.
 
 import { RELIC_FIRST } from './inventory';
 import { J } from '../core/korean';

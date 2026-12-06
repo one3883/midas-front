@@ -12,6 +12,24 @@
       ],
       "note": "Grim 스타일. 같은 구성이 색깔별로 5벌 (912px 간격: 갈색, 초록, 청회색, 빨강, 회색). 16x16 조각"
     },
+    "potions": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Craftable_Item_Icons/Minifantasy_CraftingAndProfessionsPotionIcons.png",
+      "out": "ui/potions.png",
+      "size": [216, 152],
+      "note": "8x8 포션·보석 아이콘 (Crafting and Professions)"
+    },
+    "trinkets": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Craftable_Item_Icons/Minifantasy_CraftingAndProfessionsTrinketIcons.png",
+      "out": "ui/trinkets.png",
+      "size": [120, 168],
+      "note": "8x8 반지·목걸이 아이콘"
+    },
+    "weapons": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Craftable_Item_Icons/Minifantasy_CraftingAndProfessionsWeaponIcons.png",
+      "out": "ui/weapons.png",
+      "size": [816, 264],
+      "note": "8x8 무기 아이콘. 단검 (48,24), 지팡이 (400~440,24)"
+    },
     "icons": {
       "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Icons/_Icons.png",
       "out": "ui/icons.png",
@@ -84,6 +102,13 @@
     "itemHoe": { "image": "cursors", "rect": [360, 9, 8, 7], "use": "괭이" },
     "itemSickle": { "image": "cursors", "rect": [328, 8, 8, 8], "use": "낫" },
     "itemCan": { "image": "tools", "rect": [568, 41, 8, 7], "use": "물뿌리개" },
+    "itemDew": { "image": "potions", "rect": [64, 40, 8, 8], "use": "사흘 이슬 (파란 둥근 병)" },
+    "itemKnot": { "image": "potions", "rect": [32, 8, 8, 8], "use": "핵 (붉은 보석)" },
+    "itemBracelet": { "image": "trinkets", "rect": [24, 32, 8, 8], "use": "바람통 팔찌 (금빛 반지로 대신)" },
+    "itemWand": { "image": "weapons", "rect": [424, 24, 8, 8], "use": "번개 지팡이 (흰 보석 지팡이)" },
+    "itemDagger": { "image": "weapons", "rect": [48, 24, 8, 8], "use": "단검" },
+    "iconBag": { "image": "icons", "rect": [496, 24, 8, 8], "use": "소지품 메뉴" },
+    "iconPurse": { "image": "icons", "rect": [384, 24, 8, 8], "use": "돈 (냥)" },
     "panel": {
       "image": "grim",
       "rect": [

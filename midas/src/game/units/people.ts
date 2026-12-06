@@ -5,7 +5,7 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Npc, Person } from '../core/types';
-import { guardH, houses, pillarH } from '../map/map';
+import { generalStore, guardH, houses, pillarH } from '../map/map';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
 import { makeBody } from './body';
@@ -53,16 +53,17 @@ const LAST_NAMES = [
 ];
 /** 이미 쓴 이름 (같은 이름이 두 번 나오지 않게) */
 export const usedNames = new Set<string>();
-export function newName(): string {
+/** pool: 남자·여자가 정해진 사람은 MALE_NAMES / FEMALE_NAMES에서 고른다 */
+export function newName(pool: string[] = FIRST_NAMES): string {
   // 기본 이름 풀을 먼저 쓰고, 방문객 등으로 모두 소진되면 성씨를 붙여 조합한다.
-  const unused = FIRST_NAMES.filter((x) => !usedNames.has(x));
+  const unused = pool.filter((x) => !usedNames.has(x));
   let n: string;
   if (unused.length) {
     n = pick(unused);
   } else {
     let tries = 0;
     do {
-      n = `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`;
+      n = `${pick(pool)} ${pick(LAST_NAMES)}`;
       tries++;
     } while (usedNames.has(n) && tries < 64);
     if (usedNames.has(n)) n = `${n} ${usedNames.size}`;
@@ -100,7 +101,7 @@ export const FIGHTERS = ['경비병', '헌터', '상단 호위', '기사', '경�
 export function mk(job: string, home: Building, age: number, extra: Partial<Npc> = {}): Npc {
   const n: Npc = {
     id: G.nextId++,
-    name: newName(),
+    name: extra.name ?? newName(),
     job,
     home,
     age,
@@ -185,6 +186,21 @@ export function initPeople() {
     k.bond = 15;
     k.met = true;
   }
+
+  // 맨 끝에 만든다: 앞사람들의 이름·재질·성향 난수 순서를 바꾸지 않으려고
+  addShopFamily();
+}
+
+/**
+ * 수레 공방 옆 잡화점 식구. 셋이 새벽·낮·밤으로 나눠 계산대를 지킨다 (units/schedule.ts shopPlan).
+ * 새 판(initPeople)과, 이 식구가 생기기 전에 저장한 판을 불러올 때(save.ts) 부른다.
+ */
+export function addShopFamily(): Npc[] {
+  return [
+    mk('잡화점 주인', generalStore, 60 + R(80), { shift: 'day', name: newName(MALE_NAMES) }),
+    mk('잡화점 안주인', generalStore, 60 + R(80), { shift: 'dawn', name: newName(FEMALE_NAMES) }),
+    mk('잡화점 아들', generalStore, 21 + R(6), { shift: 'night', name: newName(MALE_NAMES) }),
+  ];
 }
 
 // ───────── 공통 도구 ─────────

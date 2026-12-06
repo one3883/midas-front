@@ -15,10 +15,10 @@ import { tile } from '../map/map';
 import { WELL, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
-import { CROPS, isDead } from '../map/crops';
+import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
 import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
-import { pixelIcon } from './pixelIcons';
+import { drawItemIcon } from './itemIcons';
 import { canSleep, sleep } from '../player/stamina';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
@@ -28,7 +28,7 @@ import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awar
 import { who } from '../units/people';
 import { houseName } from '../village/economy';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
-import { type SpriteName, corners, lazyImage, nine, sprite } from './assets';
+import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines } from './log';
 import { objective } from './objective';
@@ -218,18 +218,6 @@ function drawSelection() {
 }
 
 // ───────── 아래 버튼 ─────────
-/** 아이템 아이콘 (8×8). 도구는 UI 시트, 씨앗·작물은 농사 작물 시트에서 자른다 */
-function drawItemIcon(id: string, x: number, y: number) {
-  const tools: Record<string, SpriteName> = { hoe: 'itemHoe', sickle: 'itemSickle', wateringCan: 'itemCan' };
-  if (tools[id]) return sprite(tools[id], x, y);
-  const im = lazyImage('world/crops.png');
-  if (!im) return;
-  const crop = CROPS[id];
-  // 씨앗 = 씨앗 봉투 그림, 거둔 작물 = 그 작물의 다 자란 아이콘
-  const [sx, sy] = crop ? [crop.sprite.harvestX, crop.sprite.y + 8] : [8, 72];
-  ctx.drawImage(im, sx, sy, 8, 8, Math.round(x), Math.round(y), 8, 8);
-}
-
 /** 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸. 칸을 누르거나 숫자 키로 고른다. 돌려주는 값은 줄의 오른쪽 끝 x */
 function drawHotbar(x: number, y: number): number {
   const S = 16; // 칸 크기
@@ -259,7 +247,7 @@ function drawHotbar(x: number, y: number): number {
       n = RELICS[id].count();
       empty = n <= 0; // 다 쓴 유물은 흐리게
       if (empty) ctx.globalAlpha = 0.4;
-      pixelIcon(id, sx + 4, y + 4);
+      drawItemIcon(id, sx + 4, y + 4);
       ctx.globalAlpha = 1;
       showN = id === 'dew' || id === 'wand'; // 병 수, 남은 번개 수
     }

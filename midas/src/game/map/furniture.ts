@@ -2,7 +2,7 @@
 // 침대 위치(beds)는 사람들이 잠자러 가는 자리이자 플레이어 시작 위치라서, 사람보다 먼저 놓아야 한다.
 
 import type { Building, Pos } from '../core/types';
-import { B, H, I, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, school, tile } from './map';
+import { B, H, I, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, school, shopCounter, tile } from './map';
 import { DOOR, FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -282,6 +282,10 @@ for (const b of B) {
     furnishRoom(b, { floor: 2, rugColor: 2, extraBeds: 3, topRow: [F_SHELF, F_WORKBENCH], centerTable: F_TABLE, centerChairs: true, sideItems: [F_PLANT, F_CHEST], corners: [F_PLANT, F_PLANT] });
   } else if (n.includes('꽃집') || n.includes('온실')) {
     furnishRoom(b, { floor: 0, rugColor: 2, topRow: [F_FLOWERBOX, F_WORKBENCH, F_FLOWERBOX], centerTable: F_ROUND_TABLE, centerChairs: true, sideItems: [F_PLANT, F_PLANT, F_FLOWERBOX, F_PLANT], corners: [F_PLANT, F_PLANT, F_FLOWERBOX, F_FLOWERBOX] });
+  } else if (n === '잡화점') {
+    // 벽마다 물건 선반과 자루. 계산대 탁자는 문과 계산대 칸(shopCounter) 사이에 놓는다
+    furnishRoom(b, { floor: 1, rugColor: 1, topRow: [F_SHELF, F_SHELF, F_SACK, F_SHELF], sideItems: [F_SACK, F_CHEST, F_SHELF, F_SACK], corners: [F_CHEST, F_SACK] });
+    putFurn(b, offset(shopCounter, 0, 1), F_TABLE, true);
   } else if (n.includes('방앗간') || n.includes('저장고') || n.includes('창고')) {
     furnishRoom(b, { floor: 1, topRow: [F_SACK, F_CHEST, F_SACK, F_SHELF], centerTable: F_TABLE, sideItems: [F_SACK, F_CHEST, F_SACK], corners: [F_SACK, F_SACK, F_CHEST, F_CHEST], art: false });
   } else {

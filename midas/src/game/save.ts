@@ -22,7 +22,7 @@ import { closeEnding } from './ui/endings';
 import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
-import { usedNames } from './units/people';
+import { addShopFamily, dress, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { rumors, type Rumor } from './village/rumor';
 
@@ -58,6 +58,7 @@ export function saveGame() {
     st.px = P.x;
     st.py = P.y;
     st.used = [...usedNames];
+    st.shopFamily = true; // 잡화점 식구가 있는 판. 없으면 불러올 때 채워 넣는다
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
@@ -251,6 +252,8 @@ export function loadGame() {
 
   const de = (o: any): Npc => ({ ...o, home: hOf(o.home), path: [], plan: null, anchor: null, key: null });
   G.npcs = (st.npcs as any[]).map(de);
+  // 잡화점 식구가 생기기 전에 저장한 판이면 지금 채워 넣는다. 그 뒤 저장한 판은 식구가 죽었어도 되살리지 않는다
+  if (!st.shopFamily) for (const n of addShopFamily()) dress(n);
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);

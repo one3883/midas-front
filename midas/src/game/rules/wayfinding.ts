@@ -32,11 +32,12 @@ export const districtOf = ([x, y]: Pos) => DISTRICTS.find((d) => x >= d.x && x <
 
 // ───────── 팻말 ─────────
 
-/** 길 팻말과 광장 안내판. (x, y)는 2×2 그림의 왼쪽 아래 칸 */
-export interface Signpost { name: string; kind: 'sign' | 'board'; x: number; y: number }
+/** 길 팻말·광장 안내판·가게 영업시간 팻말(hours, 이름 "<가게> 영업시간"). (x, y)는 2×2 그림의 왼쪽 아래 칸 */
+export type SignKind = 'sign' | 'board' | 'hours';
+export interface Signpost { name: string; kind: SignKind; x: number; y: number }
 export const SIGNPOSTS: Signpost[] = places
-  .filter((p) => p.type === 'sign' || p.type === 'board')
-  .map((p) => { const [x, y] = place(p.name); return { name: p.name, kind: p.type as 'sign' | 'board', x, y }; });
+  .filter((p) => p.type === 'sign' || p.type === 'board' || p.type === 'hours')
+  .map((p) => { const [x, y] = place(p.name); return { name: p.name, kind: p.type as SignKind, x, y }; });
 const cellsOf = (s: Signpost): Pos[] => [[s.x, s.y - 1], [s.x + 1, s.y - 1], [s.x, s.y], [s.x + 1, s.y]];
 /** 그 칸에 서 있는 팻말 */
 export const signAt = (x: number, y: number) => SIGNPOSTS.find((s) => cellsOf(s).some(([cx, cy]) => cx === x && cy === y));

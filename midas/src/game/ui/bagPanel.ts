@@ -1,0 +1,101 @@
+// 소지품 창 (메뉴 → 소지품): 가진 것을 칸에 아이콘으로 늘어놓는다.
+// 칸을 누르면 아래에 이름·개수·설명·가게에 넘기면 받는 값을 보여 준다.
+// 보여 주기만 하고 아무것도 바꾸지 않는다 (사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸).
+
+import { J } from '../core/korean';
+import { G } from '../core/state';
+import { CROP_IDS, CROPS } from '../map/crops';
+import { ITEM_NAMES } from '../player/inventory';
+import { P } from '../player/player';
+import { RELICS } from '../player/relics';
+import { refusedWhy, sellPrice } from '../rules/trade';
+import { BASE_H, BASE_W } from '../render/screen';
+import { corners, nine } from './assets';
+import { addHit } from './hits';
+import { drawItemIcon, hasItemIcon } from './itemIcons';
+import { DIM, GOLD, INK, text, textWidth, wrap } from './text';
+import { button } from './widgets';
+
+interface Entry { id: string; name: string; n: number; desc: string }
+
+let picked = '';
+
+const RELIC_DESC: Record<string, string> = {
+  dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
+  bracelet: '주먹을 내지르면 공기포 한 발이 터지고 팔찌는 소모된다.',
+  wand: '끝으로 가리키면 번개가 뻗어 나간다. 다 쓰면 잠든다.',
+  doll: '지닌 사람이 입을 치명상을 한 번 대신 받고 녹아내린다.',
+};
+
+const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
+
+function describe(id: string): string {
+  if (id === 'money') return '연방 통일화폐.';
+  if (id === 'dagger') return '늘 지니고 다니는 단검.';
+  if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
+  if (id === 'hair') return '변환한 머리카락. 다시 자란다.';
+  if (RELICS[id]) return `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
+  if (id === 'overnightSeed') return '철을 가리지 않고 하룻밤에 다 자란다. 씨를 남기지 않는다.';
+  const sc = seedCrop(id);
+  if (sc) return `${sc.sowingSeasons.join('·')}에 심는다. ${sc.growthDays}일이면 거둔다.`;
+  const crop = CROPS[id];
+  if (crop) return `거둔 ${crop.name}. ${J(`한 ${crop.unit}`, '으로', '로')} ${crop.foodMeals}끼를 먹는다.`;
+  return '';
+}
+
+function entries(): Entry[] {
+  const e: Entry[] = [{ id: 'money', name: '냥', n: G.money, desc: '' }, { id: 'dagger', name: '단검', n: 1, desc: '' }];
+  if (G.pknots) e.push({ id: 'knot', name: '핵', n: G.pknots, desc: '' });
+  for (const id of Object.keys(RELICS)) {
+    const n = RELICS[id].count();
+    if (n > 0) e.push({ id, name: RELICS[id].name, n, desc: '' });
+  }
+  if (P.hair) e.push({ id: 'hair', name: '바꾼 머리카락', n: P.hair, desc: '' });
+  for (const s of P.inv) if (s.n > 0) e.push({ id: s.id, name: ITEM_NAMES[s.id] ?? s.id, n: s.n, desc: '' });
+  return e.map((x) => ({ ...x, desc: describe(x.id) }));
+}
+
+export function drawBag(close: () => void) {
+  const x = 6;
+  const y = 4;
+  const W = BASE_W - 12;
+  const H = BASE_H - 8;
+  addHit('bag-bg', 0, 0, BASE_W, BASE_H, () => {});
+  nine('panel', x, y, W, H);
+  text('소지품', x + 10, y + 7, 11, GOLD);
+
+  const list = entries();
+  const S = 20; // 칸 크기
+  const GAP = 3;
+  const cols = Math.max(1, Math.floor((W - 16 + GAP) / (S + GAP)));
+  const gx = x + 8;
+  const gy = y + 24;
+  list.forEach((it, i) => {
+    const sx = gx + (i % cols) * (S + GAP);
+    const sy = gy + Math.floor(i / cols) * (S + GAP);
+    nine('slot', sx, sy, S, S);
+    if (hasItemIcon(it.id)) drawItemIcon(it.id, sx + 6, sy + 6);
+    else text(it.name.slice(0, 1), sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
+    if (it.n !== 1) {
+      const s = it.n > 999 ? '999+' : String(it.n);
+      text(s, sx + S - 1 - textWidth(s, 7), sy + S - 8, 7, INK, '#000000');
+    }
+    if (picked === it.id) corners('White', sx, sy, S, S);
+    addHit(`bag-${it.id}`, sx, sy, S, S, () => (picked = it.id));
+  });
+
+  // 고른 칸 설명
+  const rows = Math.ceil(list.length / cols);
+  const dy = gy + rows * (S + GAP) + 4;
+  const it = list.find((e) => e.id === picked);
+  if (it) {
+    const p = it.id === 'money' ? null : sellPrice(it.id);
+    const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}냥` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
+    text(`${it.name} ×${it.n}${sale}`, x + 12, dy, 9, GOLD);
+    wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
+  } else {
+    text('칸을 누르면 설명이 나온다.', x + 12, dy, 7, DIM);
+  }
+
+  button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
+}
