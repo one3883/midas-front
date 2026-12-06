@@ -17,6 +17,7 @@ import { WELL } from '../map/tiles';
 import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { IRON_KNIGHT } from '../units/dialogue';
+import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 
@@ -564,6 +565,21 @@ export function stepNpcSocial(t: number) {
     ra.lastMins = G.mins;
     rb.lastDay = d;
     rb.lastMins = G.mins;
+
+    // 화로 버티는 사람(트라우마 50 이상)은 만남이 반쯤은 말다툼으로 끝난다 (units/coping.ts)
+    const sharp = [a, partner].find((x) => copingOf(x) === '분노' && traumaBand(x) >= 1);
+    if (sharp && chance(0.5)) {
+      const other = sharp === a ? partner : a;
+      recordMutualAction(sharp, other, {
+        aText: `${place}에서 ${other.name}에게 괜히 날을 세웠다.`,
+        bText: `${place}에서 ${J(sharp.name, '이', '가')} 이유 없이 쏘아붙였다. 요즘 사람이 달라졌다.`,
+        tag: 'quarrel',
+        deltaA: -3,
+        deltaB: -6,
+      });
+      continue;
+    }
+
     ra.score = Math.min(100, ra.score + 4 + Math.round(partner.tr.사교성 / 35));
     rb.score = Math.min(100, rb.score + 4 + Math.round(a.tr.사교성 / 35));
 

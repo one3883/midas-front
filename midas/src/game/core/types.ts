@@ -113,6 +113,7 @@ export interface Building {
   seeds?: Record<string, number>; // 씨앗 보관: seedItem → 보유 수량
   forSale?: Record<string, number>; // 장터에 내놓은 매물 (팔릴 때까지 집 소유)
   goods?: Record<string, number>; // 가축 산물·가공품·공산품 재고 (egg, milk, wool, meat, hide, flour, bread, stew, cloth, tool)
+  fromPlayer?: Record<string, number>; // 주인공이 선물해 이 집 곳간·재고에 든 수량 (저녁에 먹히면 줄어든다. village/gifts.ts)
   mealCredit?: number; // 한 단의 남은 끼니 자투리
   lastMealInfo?: string; // 최근 저녁 식사 결과·이유
   lastGoodsInfo?: string; // 최근 가축·가공·상거래 요약
@@ -210,6 +211,13 @@ export interface NpcRel {
   lastDay?: number;
   lastMins?: number;
   memories: string[];
+  // 주인공과의 속사정 (깊이 아는 이웃만. village/innerLayers.ts). 뒤틀려도 기록과 함께 넘어간다
+  layer?: number; // 털어놓은 겹 0~3
+  layerDay?: number; // 마지막으로 털어놓은 날 (하루 한 겹)
+  secretId?: string; // 3겹에서 털어놓은 비밀 (data/dialogue/secrets.json id)
+  secretWho?: string; // 비밀 속 다른 사람 이름 (숨긴 뒤틀린 식구 등)
+  secretChoice?: 'keep' | 'help' | 'betray'; // 주인공이 고른 것
+  betrayShown?: boolean; // 발설 뒤 마주친 장면을 이미 보여 줬다
 }
 
 export interface LifeRecord {
@@ -226,6 +234,16 @@ export interface LifeRecord {
   events: LifeEvent[];
   romance: LifeRomance;
   rels?: Record<number, NpcRel>;
+}
+
+/** 트라우마의 원인 (units/coping.ts griefText가 말로 바꾼다) */
+export type GriefCause = 'death' | 'friendDeath' | 'corpse' | 'tavern' | 'hunger' | 'cold' | 'brawl' | 'twisted' | 'twistSeen';
+
+export interface Grief {
+  cause: GriefCause;
+  name?: string; // 원인이 된 사람 이름 (죽은 식구, 탕진한 식구 등)
+  day: number;
+  weight: number; // 그때 오른 트라우마 양. 더 큰 일이 오면 바뀐다
 }
 
 // ───────── 사람 (NPC) ─────────
@@ -288,6 +306,18 @@ export interface Npc {
   scaredUntil?: number;
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
+  grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
+  comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
+  callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
+  remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
+  speech?: { text: string; until: number }; // 머리 위 말풍선 (G.mins 기준으로 사라진다)
+  // 작은 결점과 반전 (village/quirks.ts)
+  keepsake?: { item: string; day: number; mentioned?: boolean; caught?: boolean }; // 퉁명한 사람이 간직한 주인공의 선물
+  giverSeen?: number; // 밤에 몰래 나누는 걸 주인공이 본 날
+  giverTalked?: boolean; // 들킨 뒤 둘이 이야기했다
+  remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
+  steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
+  quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
   fetch?: boolean;
@@ -395,6 +425,8 @@ export interface Player {
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
+  giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
+  knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
 }
 
@@ -545,4 +577,21 @@ export interface VillageSecret {
   status: SecretStatus;
   fedMeat: number; // 밤마다 몰래 먹인 고기 누적 수
   starveNights: number; // 고기가 떨어져 굶긴 밤 수
+}
+
+/** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
+export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp';
+export interface NpcCallback {
+  kind: CallbackKind;
+  item?: string; // 물건 id (선물·저녁·먹을 것)
+  who?: string; // 괴로움의 원인이 된 사람 (위로)
+  day: number; // 그 일이 있었던 날
+  after: number; // 이 날부터 꺼낸다
+}
+
+/** 주인공이 알아낸 취향. 선물 반응과 식구의 귀띔으로 채워진다 */
+export interface KnownTaste {
+  loved?: string;
+  liked: string[];
+  disliked: string[];
 }

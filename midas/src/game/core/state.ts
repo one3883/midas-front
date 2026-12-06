@@ -62,6 +62,13 @@ export const G = {
   mysteryEnd: '', // 결말: told(경비대장) | revenge(손자) | silent(입 다묾) | gone(범인이 먼저 사라짐)
   eraseDay: -1, // 이 날 아침 중앙주가 "없던 일"로 만든다
 
+  // ── 깊이 아는 이웃 (village/confidants.ts) ──
+  confidants: [] as number[], // 명단에 든 사람 id (시뮬레이션 자리 8개. 고정 자리 4개는 나중에 정한다)
+  confidantStart: -1, // 마을 생활을 시작한 날. 이날부터 14일 동안 인연을 지켜본다
+  careDay: -1, // NPC가 주인공에게 먹을 것을 쥐여 준 횟수를 센 날 (village/npcCare.ts)
+  careGives: 0, // 그날 마을 전체에서 쥐여 준 횟수 (하루 2번까지)
+  lastRemarkMins: -9999, // 마지막으로 누가 먼저 말을 건 시각 (너무 잦지 않게)
+
   // ── 마을 경제 (village/farmEconomy.ts · tradeEconomy.ts) ──
   laborJobs: [] as LaborJob[],
   nextLaborId: 1,

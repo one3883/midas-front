@@ -12,6 +12,7 @@ import { P } from '../player/player';
 import { CAN_CAPACITY, sickleCropCell, sowCropCell, tillSoilCell, waterSoilCell } from '../rules/farming';
 import { lostParts } from '../units/body';
 import { family } from '../units/people';
+import { withdrawnToday } from '../units/coping';
 import { householdOf, livestockSummary } from './households';
 import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock } from './goods';
 
@@ -369,6 +370,7 @@ export function canWorkNpc(n: Npc): boolean {
   if (n.transforming || n.fugitive || n.leavingWest || n.leaving) return false;
   if (n.body.몸통.hp <= 6 || n.body.머리.hp <= 2 || lostParts(n.body).length >= 2) return false;
   if (n.corpse !== undefined || n.alarm || n.key === 'flee2' || n.key === 'fight') return false;
+  if (withdrawnToday(n, dayOf())) return false; // 트라우마로 틀어박힌 날은 일을 안 나간다 (품삯 0)
   return true;
 }
 

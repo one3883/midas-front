@@ -24,6 +24,7 @@ import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
 import { drawPanels } from '../ui/panels';
 import { corners } from '../ui/assets';
+import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
@@ -39,7 +40,7 @@ function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: n
 // ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────
 // 위치(x, y)는 칸 단위로 뚝뚝 바뀐다. 그대로 그리면 사람도 화면도 한 칸씩 끊겨 보인다.
 // 그래서 칸이 바뀌면 "지금 그려진 자리(px, py)"에서 새 칸까지 dur 밀리초 동안 미끄러지듯 옮겨 그린다.
-// dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.1초마다, NPC는 0.25초마다 한 칸).
+// dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.17초마다, NPC는 0.25초마다 한 칸).
 type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
 const motion = new WeakMap<object, Motion>();
 const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 않고 바로 옮긴다
@@ -273,6 +274,29 @@ export function render() {
     ctx.drawImage(ICONS[k], ix, iy, w, w);
   };
   for (const n of G.npcs) icon(n);
+  // 머리 위 말풍선: 아는 사람이 먼저 건넨 한마디 (village/npcCare.ts). 시간이 지나면 사라진다
+  for (const n of G.npcs) {
+    const sp = n.speech;
+    if (!sp) continue;
+    if (G.mins >= sp.until) {
+      delete n.speech;
+      continue;
+    }
+    if (!vis(n.x, n.y)) continue;
+    const room = bidA[I(n.x, n.y)];
+    if (room >= 0 && room !== inside && tile[I(n.x, n.y)] !== DOOR) continue;
+    const d = drawnPos(n, now);
+    const lines = wrap(sp.text, 7, 96);
+    const lh = lineH(7);
+    const bw = Math.max(...lines.map((l) => textWidth(l, 7))) + 6;
+    const bh = lines.length * lh + 4;
+    const bx = Math.round(Math.min(Math.max(2, d.x * S - camX * S + S / 2 - bw / 2), BASE_W - bw - 2));
+    const by = Math.round(Math.max(2, d.y * S - camY * S - bh - 6));
+    ctx.fillStyle = 'rgba(20,14,10,.82)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillRect(Math.round(d.x * S - camX * S + S / 2) - 1, by + bh, 3, 3); // 꼬리
+    lines.forEach((l, i) => text(l, bx + 3, by + 2 + i * lh, 7, INK));
+  }
   if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
 
   // ── 바라보는 방향·시야, 전투 표시 ──

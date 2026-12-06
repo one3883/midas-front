@@ -4,7 +4,7 @@ import { J } from '../core/korean';
 import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Building, Gender, Npc, Person } from '../core/types';
+import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
 import { generalStore, houses, pillarH } from '../map/map';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
@@ -249,9 +249,18 @@ export function removeNpc(n: Npc) {
  */
 export const deathHook: { drop: (n: Npc, cause: string) => void } = { drop: () => {} };
 
-/** NPC의 트라우마·분노 수치를 delta만큼 바꾼다 (0 ~ 100) */
-export function addTrauma(n: Npc, delta: number): number {
+/**
+ * NPC의 트라우마·분노 수치를 delta만큼 바꾼다 (0 ~ 100).
+ * cause를 주면 가장 크게 아픈 일(n.grief)로 남긴다: 지금 것보다 크거나, 지금 것이 2주 넘게 지났을 때만 바꾼다.
+ * 트라우마가 20 아래로 내려가면 그 일은 잊는다(대사에 더 나오지 않는다).
+ */
+export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: string): number {
   n.trauma = Math.max(0, Math.min(100, (n.trauma ?? 0) + delta));
+  if (delta > 0 && cause) {
+    const g = n.grief;
+    if (!g || delta >= g.weight || dayOf() - g.day > 14) n.grief = { cause, name, day: dayOf(), weight: delta };
+  }
+  if (n.trauma < 20) delete n.grief;
   return n.trauma;
 }
 
@@ -262,11 +271,11 @@ export function npcDie(n: Npc, cause: string) {
   G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
   log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
-  for (const m of family(n.home)) addTrauma(m, 35);
+  for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
   for (const other of G.npcs) {
     if (other.home === n.home) continue;
     const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;
-    if (closeRel) addTrauma(other, 25);
+    if (closeRel) addTrauma(other, 25, 'friendDeath', n.name);
   }
 }
 

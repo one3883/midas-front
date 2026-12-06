@@ -1,6 +1,6 @@
 import type { Npc } from '../core/types';
 
-export const PLAYER_STEP_MS = 200;
+export const PLAYER_STEP_MS = 170;
 export const TURN_MS = 1000;
 const WALK_MS = 50;
 let walked = 0;
@@ -18,6 +18,15 @@ export function advanceWalking(elapsed: number, walk: (now: number) => void) {
 
 export function finishWalking(walk: (now: number) => void) {
   advanceWalking(TURN_MS, walk);
+  walked = 0;
+}
+
+/**
+ * 주인공의 행동(밭일·기다리기)으로 턴이 실제 1초보다 일찍 끝날 때.
+ * 남은 걸음을 한 프레임에 몰아 걸으면 NPC가 몇 칸을 순간이동하듯 미끄러진다.
+ * 그래서 이번 턴에 남은 걸음은 걷지 않고 버린다. 생각(stepNpc)의 한 걸음은 그대로 걷는다.
+ */
+export function dropWalking() {
   walked = 0;
 }
 

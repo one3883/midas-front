@@ -29,6 +29,11 @@ import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/aware
 import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
+import { setCallback } from '../village/callbacks';
+import { canComfortToday, comfort, comfortWays } from '../village/comfort';
+import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
+import { canPointKeepsake, pointKeepsake } from '../village/quirks';
+import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
@@ -849,6 +854,11 @@ export function talk() {
     ], n);
     return;
   }
+  // 비밀을 퍼뜨린 뒤 처음 마주치면 그 장면부터 (village/innerLayers.ts)
+  if (playBetrayScene(n)) {
+    step();
+    return;
+  }
   // 그냥 대화
   const line = talkLine(n);
   if (line === null) {
@@ -924,33 +934,26 @@ export function talk() {
     ...innRumorOpts,
     ...secretOpts,
     { label: '길을 묻는다', fn: () => askWay(n) },
+    ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
+    ...(() => {
+      const ls = pMonster() ? { next: 0, ok: false } : layerState(n);
+      return ls.next ? [{ label: ls.ok ? '속사정을 듣는다' : `속사정을 듣는다 (${ls.reason})`, disabled: !ls.ok, fn: () => revealNextLayer(n) }] : [];
+    })(),
+    ...(canGiftToday(n) && giftableItems().length && !pMonster() ? [{ label: '선물한다', fn: () => openGiftMenu(n) }] : []),
+    ...(canPointKeepsake(n) && !pMonster() ? [{ label: '그거, 내가 준 거지?', fn: () => choose(`“${pointKeepsake(n)}”`, [{ label: '웃고 만다', fn: () => {} }], n) }] : []),
+    ...(canAskTaste(n) && !pMonster() ? [{ label: '식구 입맛을 묻는다', fn: () => {
+      const hint = tasteHintFrom(n);
+      if (hint) choose(`“${hint}”`, [{ label: '기억해 둔다', fn: () => {} }], n);
+    } }] : []),
     ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
   // 굶거나 겨울 보온석 값을 못 낸 집 사람이면 돈·식량·보온석 대납으로 도울지 묻는다
   if (n.home && !n.home.visitor && n.home !== P.home && (n.home.hunger >= 2 || n.home.noStone)) {
-    const foodId = (['stew', 'bread', 'meat'] as const).find((id) => countItem(P.inv, id) > 0);
     const helpOpts: ChoiceOption[] = [];
-    if (n.home.hunger >= 1 && foodId) {
-      const info = GOODS[foodId];
-      helpOpts.push({
-        label: `${info.name} 1${info.unit} 건네주기 (끼니 해결 · 호감 +12)`,
-        fn: () => {
-          const idx = P.inv.findIndex((s) => s.id === foodId);
-          if (idx >= 0) {
-            P.inv[idx]!.n -= 1;
-            if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
-          }
-          ensureHouseFields(n.home);
-          n.home.goods![foodId] = (n.home.goods![foodId] ?? 0) + 1;
-          n.home.hunger = Math.max(0, n.home.hunger - 1);
-          refreshVillageShortages();
-          for (const m of family(n.home)) addBond(m, 12);
-          recordPlayerBond(n, `굶주리던 날 주인공에게 ${info.name}을 받아 한숨 돌렸다.`, undefined, true);
-          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 건넸다. 집안 끼니가 풀렸다.`);
-          rumor(`${J(P.name, '이', '가')} ${n.name}네에 음식을 나눠줬대.`);
-        },
-      });
+    // 먹을 것 건네기는 [선물한다]와 같은 규칙이다 (굶는 집이면 형편 몫이 크게 붙는다. village/gifts.ts)
+    if (n.home.hunger >= 1 && canGiftToday(n) && giftableItems().some(isFoodItem)) {
+      helpOpts.push({ label: '먹을 것을 건넨다', fn: () => openGiftMenu(n, true) });
     }
     if (n.home.noStone) {
       helpOpts.push({
@@ -962,6 +965,7 @@ export function talk() {
           n.home.coldNights = 0;
           for (const m of family(n.home)) addBond(m, 12);
           recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
+          setCallback(n, 'coldHelp');
           log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네 보온석 값을 대신 내줬대.`);
         },
@@ -976,6 +980,7 @@ export function talk() {
           n.home.money += 20;
           for (const m of family(n.home)) addBond(m, 15);
           recordPlayerBond(n, '굶던 날 주인공에게 20냥을 도움받아 급한 불을 껐다.', undefined, true);
+          setCallback(n, 'moneyHelp');
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
         },
@@ -999,6 +1004,48 @@ export function talk() {
     ], P);
   }
   step();
+}
+
+/** 가진 물건 가운데 하나를 골라 선물한다 (규칙: village/gifts.ts). foodOnly = 굶는 집 도움 메뉴에서 열었다 */
+function openGiftMenu(n: Npc, foodOnly = false) {
+  const known = P.knownTastes?.[n.id];
+  const mark = (id: string) =>
+    known?.loved === id ? ' · 아주 좋아함' : known?.liked.includes(id) ? ' · 좋아함' : known?.disliked.includes(id) ? ' · 싫어함' : '';
+  const items = giftableItems().filter((id) => !foodOnly || isFoodItem(id));
+  choose(
+    `${n.name}에게 무엇을 건넬까.`,
+    [
+      ...items.map((id) => ({
+        label: `${itemName(id)} (가진 것 ${countItem(P.inv, id)})${mark(id)}`,
+        fn: () => {
+          const line = giveGift(n, id);
+          if (line) choose(`“${line}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n);
+        },
+      })),
+      { label: '그만둔다', fn: () => {} },
+    ],
+    n,
+  );
+}
+
+/** 트라우마가 쌓인 사람을 위로하는 방법 고르기 (규칙: village/comfort.ts) */
+function openComfortMenu(n: Npc) {
+  const ways = comfortWays(n);
+  choose(
+    `${J(n.name, '이', '가')} 요즘 많이 지쳐 보인다. 어떻게 곁에 있어 줄까.`,
+    [
+      ...ways.map((w) => ({
+        label: w.label,
+        disabled: w.disabled,
+        fn: () => {
+          const r = comfort(n, w.way);
+          log(r.text);
+        },
+      })),
+      { label: '그만둔다', fn: () => {} },
+    ],
+    n,
+  );
 }
 
 /** 친밀도에 따른 속내·다툼·화해·고백 장면 */

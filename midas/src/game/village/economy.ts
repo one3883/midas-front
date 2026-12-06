@@ -23,12 +23,13 @@ import {
   addStock,
   arrivedAtHouse,
   dailyMealsOf,
-  eatDinnerFromPantry,
   ensureHouseFields,
   pantryMealsOf,
   stepTowardHouseDoor,
 } from './farmEconomy';
-import { transferLifeToTwisted } from './lifeStories';
+import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
+import { copingOf, traumaBand } from '../units/coping';
+import { eatDinnerWithGifts } from './gifts';
 import { rumor } from './rumor';
 import { createSecret } from './secrets';
 import { CROPS } from '../map/crops';
@@ -49,7 +50,7 @@ export function settle() {
     }
 
     // 21시 저녁 식사: 냥이 아니라 곳간의 실제 작물·식품을 꺼내 먹는다
-    eatDinnerFromPantry(h);
+    eatDinnerWithGifts(h); // 주인공이 준 것이 식탁에 오르면 식구 마음이 풀린다 (village/gifts.ts)
 
     if (seasonOf(dayOf()) !== '겨울') {
       // 보온석은 겨울밤에만 산다 (하루 안의 혹한은 없다)
@@ -75,9 +76,25 @@ export function settle() {
 
     // 굶주림·겨울 보온석 체납은 식구의 트라우마를 쌓고, 넉넉하고 따뜻하면 조금씩 누그러진다
     for (const m of fam) {
-      if (h.hunger >= 2) addTrauma(m, 8);
-      if (h.noStone) addTrauma(m, 10);
+      if (h.hunger >= 2) addTrauma(m, 8, 'hunger');
+      if (h.noStone) addTrauma(m, 10, 'cold');
       if (h.hunger === 0 && !h.noStone) addTrauma(m, -5);
+    }
+
+    // 일에 파묻혀 버티는 사람(트라우마 75 이상)은 식구 얼굴을 안 본다. 이레에 한 번 식구가 서운해한다
+    if (dayOf() % 7 === 0) {
+      for (const m of fam) {
+        if (copingOf(m) !== '일에 몰두' || traumaBand(m) < 2 || !m.life) continue;
+        const kin = fam.find((k) => k !== m && k.life && k.job !== '아이');
+        if (!kin) continue;
+        recordMutualAction(m, kin, {
+          aText: `괴로움을 잊으려 일에만 매달리다 ${kin.name}의 얼굴을 며칠째 제대로 보지 못했다.`,
+          bText: `${J(m.name, '이', '가')} 요즘 집에 붙어 있질 않는다. 일만 하다 쓰러질 것 같다.`,
+          tag: 'overwork',
+          deltaA: -2,
+          deltaB: -5,
+        });
+      }
     }
   }
 }
@@ -329,20 +346,24 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void): boo
 }
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
-export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' = 'desperate'): Foe {
+export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' = 'desperate'): Foe {
   const h = a.home;
   const m = a.mat;
   const c = MAT_COLOR[m] || [200, 200, 200];
   const hn = houseName(h);
   h.lastName = hn;
   removeNpc(a);
-  const pos = reason === 'tantrum' ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];
-  const isTantrum = reason === 'tantrum';
+  // 무너져서 뒤틀린 경우(여관·집): 쌓인 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓친다.
+  // 뒤틀림은 감정 때문이 아니라 변환 중 신경 제어에 실패해서 일어난다(세계관 3장)
+  const isTantrum = reason === 'tantrum' || reason === 'tantrumHome';
+  const brokeAtHome = reason === 'tantrumHome';
+  const placeName = brokeAtHome ? `${hn} 집` : innH.name;
+  const pos = isTantrum ? [a.x, a.y] : indoor(a.x, a.y) ? [h.door[0], h.door[1] + 1] : [a.x, a.y];
   const f: Foe = {
     kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, color: c, sleep: 0,
     aggr: isTantrum ? true : chance(0.4), sight: 6, slow: true, origin: a.name, originHome: h, born: G.mins, needTier: 0,
     desc: isTantrum
-      ? `여관에서 격분한 끝에 신경 제어에 실패해 온몸이 뒤틀려 버린 ${a.name}. ${J(m, '이', '가')} 팔과 가슴을 덮었다.`
+      ? `${placeName}에서 쌓인 괴로움을 못 이겨 팔을 굳히려다 신경 제어를 놓친 ${a.name}. ${J(m, '이', '가')} 팔과 가슴을 덮었다.`
       : `어제까지 ${J(a.job, '이었던', '였던')} ${a.name}. ${J(m, '이', '가')} 왼팔에서부터 뒤틀려 온몸을 덮었다.`,
   };
   G.foes.push(f);
@@ -350,18 +371,23 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' = 'desperate'):
     a,
     f,
     isTantrum
-      ? `여관 난동 도중 욱해서 변환을 쓰다 신경 제어를 놓쳐 ${m} 갑옷으로 뒤틀렸다.`
+      ? `${placeName}에서 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 신경 제어를 놓쳐 ${m} 갑옷으로 뒤틀렸다.`
       : `굶주림 끝에 변환에 실패해 ${m} 갑옷이 온몸을 뒤덮고 뒤틀렸다.`,
   );
   const fam = family(h);
-  for (const mem of fam) addTrauma(mem, 30);
+  for (const mem of fam) addTrauma(mem, 30, 'twisted', a.name);
   if (isTantrum) {
-    const innBid = B.indexOf(innH);
+    const placeBid = B.indexOf(brokeAtHome ? h : innH);
     for (const witness of G.npcs) {
-      if (bidA[I(witness.x, witness.y)] === innBid || cheb(witness, f) <= 4) addTrauma(witness, 20);
+      if (witness.home === h) continue; // 식구는 위에서 이미 더 크게 받았다
+      if (bidA[I(witness.x, witness.y)] === placeBid || cheb(witness, f) <= 4) addTrauma(witness, 20, 'twistSeen', a.name);
     }
-    log(`${innH.name}에서 고함 소리와 함께 비명이 터진다! 격분한 ${J(a.name, '이', '가')} 1단계 변환을 쓰다 제어를 놓쳐 그 자리에서 뒤틀려 버렸다!`);
-    rumor(`여관에서 ${J(a.name, '이', '가')} 난동을 부리다 그만 뒤틀려 버렸대. 여관 안이 아수라장이 됐대.`);
+    log(`${placeName}에서 고함 소리와 함께 비명이 터진다! ${J(a.name, '이', '가')} 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓쳐 그 자리에서 뒤틀려 버렸다!`);
+    rumor(
+      brokeAtHome
+        ? `${hn} 집에서 ${J(a.name, '이', '가')} 그만 뒤틀려 버렸대. 요즘 통 밖에 안 나오더니.`
+        : `여관에서 ${J(a.name, '이', '가')} 난동을 부리다 그만 뒤틀려 버렸대. 여관 안이 아수라장이 됐대.`,
+    );
     return f;
   }
   const pleader = fam.find((n) => n.job !== '아이') || fam[0];

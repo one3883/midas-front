@@ -95,7 +95,8 @@ export function restoreSchool(state?: SchoolSave) {
 }
 
 const KNIGHT_SPOT: Pos = offset(school.door, 1, -3);
-const IRON = MAT_COLOR['쇠'] ?? [170, 90, 60];
+// 쇠 빛깔. 모듈을 불러오는 순서에 따라 MAT_COLOR가 아직 비어 있을 수 있어 쓸 때 읽는다
+const iron = () => MAT_COLOR['쇠'] ?? [170, 90, 60];
 
 /** 3장을 연다. */
 export function chapter3() {
@@ -138,13 +139,13 @@ function knightGlow(on: boolean) {
   const k = knightOf();
   if (!k) return;
   for (let i = glowers.length - 1; i >= 0; i--) if (glowers[i].n === k) glowers.splice(i, 1);
-  if (on) glowers.push({ n: k, c: IRON, until: Infinity });
+  if (on) glowers.push({ n: k, c: iron(), until: Infinity });
 }
 
 /** 짧게 반짝 (숙련자의 변환) */
 function knightFlash() {
   const k = knightOf();
-  if (k) glowers.push({ n: k, c: IRON, until: G.mins + 1, flash: performance.now() + 500 });
+  if (k) glowers.push({ n: k, c: iron(), until: G.mins + 1, flash: performance.now() + 500 });
 }
 
 // ───────── 말 걸기 (player/actions.ts talk) ─────────

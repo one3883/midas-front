@@ -26,7 +26,7 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, B, I, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, B, I, bidA, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
 import { DOOR, FLOOR, STONE, WALL } from '../src/game/map/tiles';
 import { canStep } from '../src/game/map/path';
 import { move } from '../src/game/player/actions';
@@ -50,6 +50,23 @@ import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
+import { COPING_RELIEF, breakdownOf, copingOf, copingReliefToday } from '../src/game/units/coping';
+import { plan } from '../src/game/units/schedule';
+import { canWorkNpc } from '../src/game/village/farmEconomy';
+import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { canComfortToday, comfort } from '../src/game/village/comfort';
+import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
+import { dayOf } from '../src/game/core/time';
+import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
+import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
+import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRecordLines, remorsefulToday, stepSecretGiving, stepUpFor } from '../src/game/village/quirks';
+import quirkLinesData from '../data/dialogue/quirks.json';
+import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
+import { plan as planOf } from '../src/game/units/schedule';
+import { hourOf } from '../src/game/core/time';
+import { fill } from '../src/game/core/korean';
+import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
+import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 
 seedEvents(412);
 initVillage();
@@ -333,7 +350,12 @@ const [tVictim, tKin] = family(tHouse);
 tKin.trauma = 0;
 npcDie(tVictim, '실험용 사고로');
 assert.ok((tKin.trauma ?? 0) >= 35, '가족 사망 시 남은 식구 트라우마가 크게 쌓여야 함');
+assert.equal(tKin.grief?.cause, 'death', '식구가 죽으면 그 죽음이 가장 아픈 일(grief)로 남아야 함');
+assert.equal(tKin.grief?.name, tVictim.name, 'grief에 죽은 식구 이름이 남아야 함');
 
+// 75~94 난동은 분노형(인정 < 35, 자기보호 < 40)만 확실히 일으킨다 (units/coping.ts)
+tKin.tr.인정 = 20;
+tKin.tr.자기보호 = 20;
 tKin.trauma = 78;
 const innPatron = G.npcs.find((n) => n !== tKin && n.home !== innH && n.job !== '아이')!;
 innPatron.trauma = 0;
@@ -348,6 +370,8 @@ assert.ok((innPatron.trauma ?? 0) >= 12, '여관 난동 피해자도 트라우�
 assert.ok((tKin.trauma ?? 0) < 78, '여관 난동으로 분노를 터뜨리면 일시적으로 트라우마가 내려가야 함');
 
 const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !== innH && n.job !== '아이')!;
+spiralNpc.tr.인정 = 20; // 95 이상 분노형은 반드시 뒤틀린다 (다른 사람은 70%)
+spiralNpc.tr.자기보호 = 20;
 spiralNpc.trauma = 96;
 spiralNpc.x = innH.floors[0][0];
 spiralNpc.y = innH.floors[0][1];
@@ -518,6 +542,441 @@ assert.ok(B.find((b) => b.name === '직물점')!.floors.some(([x, y]) => furn[I(
 assert.ok(B.find((b) => b.name === '대장간')!.floors.some(([x, y]) => furn[I(x, y)] === F_FORGE), '대장간 안에 용광로 가구가 있어야 함');
 assert.ok(B.find((b) => b.name === '의원')!.floors.some(([x, y]) => furn[I(x, y)] === F_ALCHEMY), '의원 안에 약초 조제대 가구가 있어야 함');
 assert.ok(houses.some((h) => h.floors.some(([x, y]) => furn[I(x, y)] === F_KITCHEN_STOVE)), '일반 살림집 안에 부뚜막 화덕이 있어야 함');
+
+// 16. 트라우마 버티는 법: 분노형만 늘 난동 · 다른 사람은 낮은 확률 · 틀어박힘 · 집에서 무너짐 · 위로하기
+G.foes = [];
+const adultsForCoping = G.npcs.filter((n) => n.home !== innH && !['아이', '기둥', '학생'].includes(n.job) && !n.outsider && !n.home.visitor);
+const calmNpc = adultsForCoping[0];
+Object.assign(calmNpc.tr, { 인정: 60, 자기보호: 60, 야망: 30, 사교성: 50, 의리: 70 });
+assert.equal(copingOf(calmNpc), '털어놓음', '두드러진 성향이 없으면 털어놓아 버텨야 함');
+calmNpc.trauma = 80;
+let calmTantrums = 0;
+for (let dd = 0; dd < 400; dd++) if (breakdownOf(calmNpc, dd) === 'tantrum') calmTantrums++;
+assert.ok(calmTantrums > 0 && calmTantrums < 80, `분노형이 아니면 75~94 난동은 낮은 확률(약 10%)이어야 함: ${calmTantrums}/400`);
+assert.equal(breakdownOf(calmNpc, 7), breakdownOf(calmNpc, 7), '같은 날 같은 사람은 늘 같은 결과여야 함');
+const quietDay = [...Array(400).keys()].find((dd) => breakdownOf(calmNpc, dd) === 'none')!;
+calmNpc.x = innH.floors[1][0];
+calmNpc.y = innH.floors[1][1];
+calmNpc.tavernSlot = undefined;
+calmNpc.pastime = { slot: `${quietDay}:eve-calm`, plan: { key: 'tavern', label: '여관 모임', zone: 'inn' } };
+stepTavernVisit(calmNpc, quietDay);
+assert.ok(G.npcs.includes(calmNpc) && (calmNpc.trauma ?? 0) >= 70, '무너지지 않는 날엔 여관에서 평소대로 지내야 함');
+
+const angryNpc = adultsForCoping[1];
+Object.assign(angryNpc.tr, { 인정: 20, 자기보호: 20 });
+angryNpc.trauma = 80;
+assert.equal(copingOf(angryNpc), '분노');
+assert.ok([...Array(50).keys()].every((dd) => breakdownOf(angryNpc, dd) === 'tantrum'), '분노형은 75~84에서 늘 난동이어야 함');
+
+const shutIn = adultsForCoping.find((n) => n.job === '농부' && n !== calmNpc && n !== angryNpc)!;
+Object.assign(shutIn.tr, { 인정: 50, 자기보호: 70, 야망: 30, 사교성: 20, 의리: 50 });
+shutIn.trauma = 80;
+assert.equal(copingOf(shutIn), '틀어박힘');
+assert.equal(plan(shutIn, 10).key, 'withdraw', '틀어박힘형은 트라우마 75 이상이면 낮에도 집에 틀어박혀야 함');
+assert.equal(canWorkNpc(shutIn), false, '틀어박힌 날은 일을 안 나가야 함 (품삯 0)');
+assert.equal(iconFor({ ...shutIn, key: 'withdraw', path: [] }), 'DOTS', '틀어박힘 key에 머리 위 아이콘이 있어야 함');
+
+// 위로하기: 맞는 방법이면 크게, 틀어박힌 사람에게 억지로 말을 걸면 오히려 나빠진다
+calmNpc.trauma = 60;
+calmNpc.comfortDay = undefined;
+assert.equal(canComfortToday(calmNpc), true);
+const listened = comfort(calmNpc, 'listen');
+assert.ok(listened.matched && calmNpc.trauma === 48, `털어놓는 사람은 들어 주면 크게 풀려야 함: ${calmNpc.trauma}`);
+assert.equal(canComfortToday(calmNpc), false, '위로는 한 사람에게 하루 한 번');
+assert.equal(calmNpc.life?.rels?.[-1]?.helped, true, '무너지기 직전(50)에서 내려오면 고마움이 기억에 남아야 함');
+shutIn.trauma = 60;
+shutIn.comfortDay = undefined;
+const pushed = comfort(shutIn, 'listen');
+assert.ok(pushed.worse && shutIn.trauma === 62, '틀어박힌 사람에게 억지로 말을 걸면 더 괴로워해야 함');
+shutIn.comfortDay = undefined;
+addItem(P.inv, 'bread', 1);
+const breadBefore = shutIn.home.goods?.bread ?? 0;
+const leftFood = comfort(shutIn, 'food');
+assert.ok(leftFood.matched && shutIn.trauma === 50, '틀어박힌 사람은 먹을 것을 두고 가면 풀려야 함');
+assert.equal(shutIn.home.goods?.bread, breadBefore + 1, '두고 간 빵은 실제로 그 집 곳간에 들어가야 함');
+
+// 버티는 법대로 지낸 날은 조금 삭는다 (안 하면 그대로)
+shutIn.key = 'withdraw';
+assert.equal(copingReliefToday(shutIn, dayOf()), COPING_RELIEF, '틀어박혀 지낸 날은 트라우마가 조금 삭아야 함');
+const workaholic = adultsForCoping.find((n) => n !== calmNpc && n !== angryNpc && n !== shutIn)!;
+Object.assign(workaholic.tr, { 인정: 50, 자기보호: 50, 야망: 80 });
+workaholic.trauma = 60;
+assert.equal(copingOf(workaholic), '일에 몰두');
+workaholic.otDay = dayOf() - 1;
+assert.equal(copingReliefToday(workaholic, dayOf()), 0, '일에 파묻히지 않은 날은 삭지 않아야 함');
+workaholic.otDay = dayOf();
+assert.equal(copingReliefToday(workaholic, dayOf()), COPING_RELIEF, '쉬는 시간에도 일한 날은 삭아야 함');
+
+// 여관에 안 간 날, 트라우마 95 이상이면 누구든 집에서 무너진다
+shutIn.trauma = 97;
+shutIn.x = shutIn.home.floors[0][0];
+shutIn.y = shutIn.home.floors[0][1];
+shutIn.tavernSlot = undefined;
+const homeDay = dayOf();
+const homeFate = breakdownOf(shutIn, homeDay);
+assert.notEqual(homeFate, 'none', '95 이상은 누구나 무너질 수 있어야 함');
+stepHomeBreakdowns(homeDay);
+if (homeFate === 'twist') {
+  assert.equal(G.npcs.includes(shutIn), false, '집에서 뒤틀리면 마을 사람 명단에서 빠져야 함');
+  assert.ok(G.foes.some((f) => f.origin === shutIn.name), '집 안에 뒤틀린 자가 나타나야 함');
+} else {
+  assert.ok((shutIn.trauma ?? 0) < 97, '집에서 난동을 부리면 트라우마가 잠깐 내려가야 함');
+}
+G.foes = [];
+
+// 17. 깊이 아는 이웃: 인연 25를 넘으면 바로, 14일 뒤엔 점수 순으로 8자리를 채우고, 사라지면 자리를 비운다
+P.story = 'free';
+P.gone = false;
+G.confidants = [];
+G.confidantStart = -1;
+for (const n of G.npcs) n.bond = 0;
+const classmateC = G.npcs.find((n) => n.job === '학생' && canBeConfidant(n))!;
+const neighborC = G.npcs.find((n) => n.job !== '학생' && canBeConfidant(n) && n.home !== P.home)!;
+classmateC.bond = 30;
+neighborC.bond = 30;
+const cDay = dayOf();
+stepConfidantsMidnight(cDay);
+assert.deepEqual([...G.confidants].sort(), [classmateC.id, neighborC.id].sort(), '14일 전에는 인연 25를 넘은 사람만 바로 들어와야 함');
+npcDie(neighborC, '실험용 사고로');
+stepConfidantsMidnight(cDay + 1);
+assert.equal(G.confidants.includes(neighborC.id), false, '죽은 사람은 자정에 자리를 비워야 함');
+stepConfidantsMidnight(cDay + 14);
+assert.equal(G.confidants.length, SIM_SLOTS, '14일이 지나면 남은 자리를 점수 순으로 채워야 함');
+assert.ok(G.confidants.every((id) => G.npcs.some((n) => n.id === id && canBeConfidant(n))), '명단에는 마을에 있는 사람만 있어야 함');
+const savedConfidants = [...G.confidants];
+saveGame();
+loadGame();
+assert.deepEqual(G.confidants, savedConfidants, '저장했다 불러와도 명단이 같아야 함');
+
+// 18. 선물과 취향: 취향은 늘 같은 답, 선물값은 취향·형편·횟수로 갈리고, 준 먹을 것이 저녁상에 오르면 다음 날 그 일을 꺼낸다
+assert.equal(fill('{who:이/가} 좋아해', { who: '엘라' }), '엘라가 좋아해', '받침 없는 이름엔 가');
+assert.equal(fill('{who:이/가} 좋아해', { who: '알릭' }), '알릭이 좋아해', '받침 있는 이름엔 이');
+P.giftLog = {};
+P.knownTastes = {};
+const giftHouseOk = (n: (typeof G.npcs)[number]) => !!n.home && n.home !== P.home && !n.home.visitor && family(n.home).length >= 2;
+const gA = G.npcs.find(giftHouseOk)!;
+const gB = G.npcs.find((n) => giftHouseOk(n) && n.home !== gA.home)!;
+const tA = tasteOf(gA);
+assert.deepEqual(tasteOf(gA), tA, '취향은 몇 번을 계산해도 같아야 함');
+assert.ok(!tA.liked.includes(tA.loved) && !tA.liked.includes(tA.disliked) && tA.loved !== tA.disliked, '좋아함·싫어함이 겹치면 안 됨');
+for (const n of [gA, gB]) {
+  n.bond = 0;
+  n.body.trans = {};
+  n.home.hunger = 0;
+}
+addItem(P.inv, tA.loved);
+const lovedLine = giveGift(gA, tA.loved);
+assert.ok(lovedLine && !lovedLine.includes('{'), '선물 반응 대사가 빈칸 없이 나와야 함');
+assert.equal(gA.bond, 6, '아주 좋아하는 것은 인연 +6');
+assert.equal(P.knownTastes[gA.id]?.loved, tA.loved, '반응을 보고 취향을 알게 돼야 함');
+assert.equal(canGiftToday(gA), false, '같은 사람에게는 하루 한 번만');
+addItem(P.inv, tA.loved);
+assert.equal(giveGift(gA, tA.loved), null, '오늘 이미 받은 사람은 더 받지 않음');
+const tB = tasteOf(gB);
+addItem(P.inv, tB.disliked);
+giveGift(gB, tB.disliked);
+assert.equal(gB.bond, -3, '싫어하는 것은 인연 -3');
+P.giftLog[gA.id] = [dayOf() - 2, dayOf() - 1];
+gA.bond = 0;
+giveGift(gA, tA.loved);
+assert.equal(gA.bond, 1, '이번 주 세 번째 선물은 0.2배로 줄어야 함');
+// 굶는 집에 먹을 것: 형편 몫 +8, 끼니가 풀린다
+P.giftLog = {};
+gB.bond = 0;
+gB.home.hunger = 2;
+addItem(P.inv, 'bread');
+giveGift(gB, 'bread');
+assert.equal(gB.home.hunger, 1, '굶는 집에 먹을 것을 주면 굶주림이 하나 풀려야 함');
+assert.ok(gB.bond >= 5, '굶는 집에 먹을 것은 취향보다 크게 먹혀야 함');
+// 저녁상: 준 빵만 있는 집이 그 빵으로 저녁을 먹는다
+const dinnerH = gA.home;
+P.giftLog = {};
+dinnerH.pantry = {};
+dinnerH.goods = {};
+dinnerH.mealCredit = 0;
+dinnerH.fromPlayer = {};
+addItem(P.inv, 'bread');
+giveGift(gA, 'bread');
+assert.equal(dinnerH.fromPlayer.bread, 1, '먹을 선물은 그 집 선물 몫으로 기록돼야 함');
+for (const m of family(dinnerH)) {
+  m.trauma = 30;
+  delete m.callback;
+}
+eatDinnerWithGifts(dinnerH);
+assert.equal(dinnerH.fromPlayer.bread, undefined, '먹힌 선물 몫은 지워져야 함');
+assert.ok(family(dinnerH).every((m) => (m.trauma ?? 0) <= 27), '준 것으로 저녁을 먹으면 식구 트라우마가 줄어야 함');
+const memoNpc = family(dinnerH).find((m) => m.callback)!;
+assert.equal(memoNpc?.callback?.kind, 'dinner', '대표 한 사람이 그 저녁을 기억해야 함');
+assert.equal(takeCallbackLine(memoNpc), null, '기억은 그날 바로 꺼내지 않음');
+memoNpc.callback!.after = dayOf();
+const memoLine = takeCallbackLine(memoNpc);
+assert.ok(memoLine && !memoLine.includes('{') && !memoNpc.callback, '다음 날 기억을 한 번 꺼내고 지워야 함');
+// 식구에게 입맛 묻기
+P.knownTastes = {};
+gA.bond = 20;
+assert.ok(canAskTaste(gA), '인연 10 이상이면 식구 입맛을 물을 수 있음');
+const hint = tasteHintFrom(gA);
+assert.ok(hint && !hint.includes('{'), '식구 입맛 귀띔 대사');
+assert.ok(family(gA.home).some((m) => m !== gA && P.knownTastes![m.id]?.loved), '귀띔으로 다른 식구의 아주 좋아하는 것을 알게 돼야 함');
+// 저장: 선물 몫이 남는다
+P.giftLog = {};
+addItem(P.inv, 'bread');
+giveGift(gB, 'bread');
+const giftHomeId = gB.id;
+const giftShare = gB.home.fromPlayer?.bread;
+assert.ok((giftShare ?? 0) >= 1, '선물 몫이 쌓여야 함');
+saveGame();
+loadGame();
+assert.equal(G.npcs.find((n) => n.id === giftHomeId)!.home.fromPlayer?.bread, giftShare, '저장했다 불러와도 선물 몫이 남아야 함');
+
+// 19. 속사정 세 겹: 깊이 아는 이웃만, 인연 25·45·70 + 둘만 있을 때, 하루 한 겹. 3겹 뒤 지켜 주기·발설
+/** 대화창을 끝까지 넘긴다. pick이 있으면 선택지에서 그 번호를 고른다 */
+const drainDialog = (pick?: string) => {
+  for (let i = 0; i < 400 && dialogOpen(); i++) {
+    if (pick) dialogKey(pick);
+    dialogKey('Escape');
+  }
+  assert.equal(dialogOpen(), false, '대화창이 닫혀야 함');
+};
+const layerOk = (n: (typeof G.npcs)[number]) => canBeConfidant(n) && !!n.life && !!n.home && n.home !== P.home;
+const [lA, lB, lC] = G.npcs.filter(layerOk);
+G.confidants = [lA.id, lB.id, lC.id];
+G.mins = Math.floor(G.mins / 1440) * 1440 + 22 * 60; // 밤 22시: 밖에서도 둘만 있을 수 있는 때
+const awayKeys = new Map<number, string | null>();
+const goPrivate = (n: (typeof G.npcs)[number]) => {
+  P.x = n.x;
+  P.y = n.y;
+  for (const m of G.npcs) if (m !== n && Math.max(Math.abs(m.x - P.x), Math.abs(m.y - P.y)) <= 5) {
+    if (!awayKeys.has(m.id)) awayKeys.set(m.id, m.key);
+    m.key = 'sleep';
+  }
+};
+for (const n of [lA, lB, lC]) {
+  delete n.life!.rels?.[-1];
+  n.bond = 30;
+}
+goPrivate(lA);
+assert.deepEqual(layerState(lA), { next: 1, ok: true }, '인연 25를 넘고 둘만 있으면 1겹을 들을 수 있음');
+revealNextLayer(lA);
+drainDialog();
+const relA = lA.life!.rels![-1];
+assert.equal(relA.layer, 1, '1겹을 털어놓아야 함');
+assert.equal(layerState(lA).ok, false, '하루에 한 겹만');
+relA.layerDay = -1;
+assert.equal(layerState(lA).next, 0, '인연 45 전에는 2겹이 열리지 않음');
+lA.bond = 50;
+revealNextLayer(lA);
+drainDialog();
+assert.equal(relA.layer, 2, '인연 45를 넘으면 2겹');
+relA.layerDay = -1;
+lA.bond = 75;
+revealNextLayer(lA);
+drainDialog('1');
+assert.equal(relA.layer, 3, '인연 70을 넘으면 3겹 비밀');
+assert.ok(relA.secretId, '털어놓은 비밀 id가 남아야 함');
+assert.equal(relA.secretChoice, 'keep', '선택지 1번은 지켜 주기');
+const secretLines = knownSecretLines(lA);
+assert.equal(secretLines.length, 3, '인물 기록에 세 겹이 보여야 함');
+assert.ok(secretLines.every((l) => !l.includes('{')), '인물 기록 줄에 빈칸이 남으면 안 됨');
+// 깨어 있는 사람이 곁에 있으면 털어놓지 않는다
+goPrivate(lB);
+const bystander = G.npcs.find((m) => m !== lB && awayKeys.has(m.id)) ?? G.npcs.find((m) => m !== lB)!;
+const bystanderAt = [bystander.x, bystander.y, bystander.key] as const;
+bystander.x = P.x;
+bystander.y = P.y;
+bystander.key = 'work';
+assert.equal(isPrivateWith(lB), false, '곁에 깨어 있는 사람이 있으면 둘만이 아님');
+assert.match(layerState(lB).reason ?? '', /둘만/, '왜 못 듣는지 버튼에 보여야 함');
+[bystander.x, bystander.y, bystander.key] = bystanderAt;
+// 발설: 인연 -40, 소문, 다음에 마주치면 차가운 장면 한 번, 그 뒤로 속사정이 닫힘
+goPrivate(lB);
+const relB = (lB.life!.rels ??= {})[-1] = { targetId: -1, name: P.name, score: 75, memories: [], layer: 2 };
+lB.bond = 75;
+revealNextLayer(lB);
+drainDialog('3');
+assert.equal(relB.secretChoice, 'betray', '선택지 3번은 발설');
+assert.equal(lB.bond, 75 + 3 - 40, '발설하면 인연 -40');
+assert.equal(playBetrayScene(lB), true, '발설 뒤 처음 마주치면 장면이 나옴');
+drainDialog();
+assert.equal(playBetrayScene(lB), false, '그 장면은 한 번만');
+assert.equal(layerState(lB).next, 0, '발설한 뒤로는 속사정이 닫힘');
+// 뒤틀린 식구를 숨긴 사람은 그 일을 털어놓고, 퍼뜨리면 여관 소문 단서가 된다
+goPrivate(lC);
+const fakeKin = { id: 9999, kind: 'twistedKin' as const, houseIdx: B.indexOf(lC.home), culpritId: lC.id, culpritName: lC.name, hiddenName: '숨은이', day: dayOf(), clues: [] as ('inn' | 'witness')[], status: 'hidden' as const, fedMeat: 0, starveNights: 0 };
+G.secrets.push(fakeKin);
+(lC.life!.rels ??= {})[-1] = { targetId: -1, name: P.name, score: 75, memories: [], layer: 2 };
+lC.bond = 75;
+revealNextLayer(lC);
+drainDialog('3');
+assert.equal(lC.life!.rels![-1].secretWho, '숨은이', '숨긴 식구 이름이 비밀에 들어가야 함');
+assert.ok(fakeKin.clues.includes('inn'), '숨긴 식구 비밀을 퍼뜨리면 여관 소문 단서가 됨');
+G.secrets.splice(G.secrets.indexOf(fakeKin), 1);
+for (const [id, key] of awayKeys) {
+  const m = G.npcs.find((x) => x.id === id);
+  if (m) m.key = key;
+}
+// 저장: 털어놓은 겹과 고른 것이 남는다
+const lAId = lA.id;
+saveGame();
+loadGame();
+const relAfter = G.npcs.find((n) => n.id === lAId)!.life!.rels![-1];
+assert.equal(relAfter.layer, 3, '저장했다 불러와도 털어놓은 겹이 남아야 함');
+assert.equal(relAfter.secretChoice, 'keep', '저장했다 불러와도 고른 것이 남아야 함');
+
+// 20. NPC가 먼저 챙긴다: 지나가면 하루 한 번 먼저 말을 걸고, 지친 주인공에게 제 집 먹을 것을 쥐여 주고, 며칠 전 일을 먼저 꺼낸다
+P.story = 'free';
+P.gone = false;
+P.home.hunger = 0;
+G.weather = '맑음';
+G.mins = dayOf() * 1440 + 13 * 60;
+for (const [, p] of Object.entries(P.body)) if (p && typeof p === 'object' && 'hp' in p) (p as { hp: number; max: number }).hp = (p as { max: number }).max;
+const careD = dayOf();
+const careOk = (n: (typeof G.npcs)[number]) => !!n.home && n.home !== P.home && !n.outsider && !n.fugitive && !planOf(n, hourOf()).duty && n.key !== 'sleep';
+const [cA, cB] = G.npcs.filter(careOk);
+for (const n of G.npcs) n.remarkDay = careD; // 다른 사람은 오늘 이미 말을 건 것으로
+const careReady = (n: (typeof G.npcs)[number], bond: number) => {
+  n.remarkDay = undefined;
+  n.met = true;
+  n.bond = bond;
+  n.key = 'idle';
+  delete n.callback;
+  delete n.speech;
+  P.x = n.x;
+  P.y = n.y;
+  G.lastRemarkMins = -9999;
+};
+careReady(cA, 35);
+P.stamina = Math.floor(P.maxStamina * 0.1);
+cA.home.goods = { ...(cA.home.goods ?? {}), bread: 2 };
+delete cA.home.goods.stew;
+G.careDay = -1;
+const careBreadBefore = P.inv.find((s) => s.id === 'bread')?.n ?? 0;
+stepNpcCare();
+assert.ok(cA.speech && !cA.speech.text.includes('{'), '지친 주인공에게 말풍선으로 먼저 말을 걸어야 함');
+assert.equal(P.inv.find((s) => s.id === 'bread')?.n, careBreadBefore + 1, '제 집 빵을 쥐여 줘야 함');
+assert.equal(cA.home.goods.bread, 1, '그 집 재고에서 빠져야 함');
+assert.equal(cA.remarkDay, careD, '하루 한 번');
+const spokenAt = cA.speech!.text;
+G.lastRemarkMins = -9999;
+stepNpcCare();
+assert.equal(cA.speech?.text, spokenAt, '같은 날 두 번 말을 걸지 않음');
+// 마을 전체 하루 한도를 넘으면 쥐여 주지 않고 상황 한마디만
+careReady(cB, 35);
+cB.home.goods = { bread: 3 };
+G.careDay = careD;
+G.careGives = CARE_GIVES_PER_DAY;
+stepNpcCare();
+assert.equal(cB.home.goods.bread, 3, '하루 한도를 넘으면 쥐여 주지 않음');
+assert.ok(cB.speech, '대신 지친 모습에 한마디');
+// 말을 건 바로 뒤에는 다른 사람이 줄줄이 말을 걸지 않는다
+careReady(cA, 35);
+G.lastRemarkMins = G.mins;
+stepNpcCare();
+assert.equal(cA.speech, undefined, '방금 누가 말을 걸었으면 잠깐 쉰다');
+// 며칠 전 도움받은 일을 먼저 꺼낸다
+P.stamina = P.maxStamina;
+careReady(cA, 15);
+setCallback(cA, 'coldHelp');
+assert.ok(cA.callback!.after >= careD + 2, '도움 기억은 2~5일 뒤에 꺼냄');
+cA.callback!.after = careD;
+stepNpcCare();
+assert.ok(cA.speech && !cA.speech.text.includes('{') && !cA.callback, '때가 된 기억을 먼저 꺼내고 지워야 함');
+// 상황 고르기
+G.mins = careD * 1440 + 6 * 60;
+assert.equal(situationOf(cA), 'morning', '이른 아침엔 아침 인사');
+P.stamina = Math.floor(P.maxStamina * 0.25);
+assert.equal(situationOf(cA), 'tired', '기력이 바닥이면 걱정이 먼저');
+P.stamina = P.maxStamina;
+// 선물하면 며칠 뒤 꺼낼 기억이 남는다
+P.giftLog = {};
+delete cB.callback;
+cB.home.hunger = 0;
+addItem(P.inv, tasteOf(cB).loved);
+giveGift(cB, tasteOf(cB).loved);
+assert.equal(cB.callback?.kind, 'gift', '선물은 며칠 뒤 꺼낼 기억이 됨');
+
+// 21. 작은 결점과 반전: 겉과 속이 다른 결이 실제 행동과 묶인다
+const qD = dayOf();
+const setTr = (n: (typeof G.npcs)[number], t: Partial<Record<'연방신뢰' | '인정' | '자기보호' | '야망' | '의리' | '사교성', number>>) => {
+  n.tr = { 연방신뢰: 50, 인정: 50, 자기보호: 50, 야망: 50, 의리: 50, 사교성: 50, ...t };
+  n.trauma = 0;
+};
+const qPool = G.npcs.filter((n) => !!n.home && n.home !== P.home && !n.home.visitor && !n.outsider && n.job !== '아이' && family(n.home).length >= 2);
+const [qGruff, qStrict, qSpend, qCoward] = qPool.filter((n, i, a) => a.findIndex((m) => m.home === n.home) === i);
+// 퉁명한데 아낀다: 선물엔 퉁명, 며칠 뒤 간직한 걸 흘리고, 짚으면 얼버무린다
+setTr(qGruff, { 사교성: 20, 의리: 80 });
+assert.equal(quirkOf(qGruff), 'gruffCaring', '사교성 낮고 의리 높으면 퉁명한데 아낀다');
+P.giftLog = {};
+qGruff.home.hunger = 0;
+delete qGruff.keepsake;
+const keepItem = ['cloth', 'tool', 'wool', 'hide'].find((id) => id !== tasteOf(qGruff).disliked)!;
+addItem(P.inv, keepItem);
+const gruffLine = giveGift(qGruff, keepItem);
+const gruffSurface = (quirkLinesData as { gruffCaring: { surface: string[] } }).gruffCaring.surface;
+{
+  assert.ok(gruffSurface.includes(gruffLine!), '선물엔 퉁명한 말만 한다');
+  assert.equal(qGruff.keepsake?.item, keepItem, '받은 물건을 간직한다');
+  assert.equal(quirkLine(qGruff), null, '받은 날엔 티를 내지 않는다');
+  qGruff.keepsake!.day = qD - 2;
+  const keepLine = quirkLine(qGruff);
+  assert.ok(keepLine && !keepLine.includes('{'), '며칠 뒤 간직한 걸 흘린다');
+  assert.ok(canPointKeepsake(qGruff), '흘린 뒤에 짚을 수 있다');
+  pointKeepsake(qGruff);
+  assert.equal(canPointKeepsake(qGruff), false, '한 번만 짚는다');
+  assert.ok(quirkRecordLines(qGruff).some((l) => l.startsWith('[겉과 속]')), '들킨 뒤 인물 기록에 겉과 속이 보인다');
+}
+// 깐깐한데 몰래 나눈다: 밤에 굶는 집 문턱에 제 집 먹을 것을 실제로 두고 온다
+setTr(qStrict, { 인정: 80, 야망: 80 });
+assert.equal(quirkOf(qStrict), 'strictSecretGiver', '인정·야망이 둘 다 높으면 깐깐한데 몰래 나눈다');
+for (const h of houses) h.hunger = 0;
+const needyH = qCoward.home;
+needyH.hunger = 1;
+const needyBread = needyH.goods?.bread ?? 0;
+qStrict.home.goods = { bread: 2 };
+delete qStrict.giverSeen;
+delete qStrict.giverTalked;
+// 그 집 문 가까이 바깥 칸에 선다
+outer: for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+  const x = needyH.door[0] + dx;
+  const y = needyH.door[1] + dy;
+  if (bidA[I(x, y)] < 0) {
+    P.x = x;
+    P.y = y;
+    break outer;
+  }
+}
+stepSecretGiving();
+assert.equal(qStrict.home.goods.bread, 1, '제 집 빵 하나가 빠진다');
+assert.ok((needyH.goods?.bread ?? 0) >= needyBread + 1, '굶는 집에 빵이 들어간다');
+{
+  assert.equal(qStrict.giverSeen, qD, '그 집 가까이 밖에 있으면 주인공이 본다');
+  qStrict.giverSeen = qD - 1;
+  const caughtTalk = quirkLine(qStrict);
+  assert.ok(caughtTalk && qStrict.giverTalked, '다음 날 들킨 이야기를 한다');
+}
+needyH.hunger = 0;
+// 탕진하고 뉘우친다: 다음 날 뉘우치는 말, 식구는 원망
+setTr(qSpend, { 자기보호: 20, 의리: 20 });
+assert.equal(quirkOf(qSpend), 'spenderRemorse', '방탕형은 탕진하고 뉘우친다');
+markSpree(qSpend);
+assert.equal(qSpend.remorseDay, qD + 1, '탕진한 다음 날이 뉘우치는 날');
+qSpend.remorseDay = qD;
+assert.ok(remorsefulToday(qSpend) && quirkLine(qSpend), '뉘우치는 날엔 그 말을 한다');
+const spendKin = family(qSpend.home).find((m) => m !== qSpend)!;
+setTr(spendKin, {});
+let kinLine: string | null = null;
+for (let i = 0; i < 30 && !kinLine; i++) kinLine = quirkLine(spendKin);
+assert.ok(kinLine?.includes(qSpend.name), '식구는 탕진한 사람 이름을 대며 원망한다');
+qSpend.remorseDay = undefined;
+// 겁 많은데 앞에 선다: 식구가 맞을 때 대신 나선다
+setTr(qCoward, { 자기보호: 80, 의리: 80 });
+assert.equal(quirkOf(qCoward), 'cowardFront', '자기보호·의리가 둘 다 높으면 겁 많은데 앞에 선다');
+const cowardKin = family(qCoward.home).find((m) => m !== qCoward)!;
+delete qCoward.steppedUp;
+assert.equal(stepUpFor(cowardKin, [qCoward, cowardKin]), qCoward, '식구가 맞을 때 대신 나선다');
+assert.equal(qCoward.steppedUp?.who, cowardKin.name, '누구를 지켰는지 남는다');
+const afterLine = quirkLine(qCoward);
+assert.ok(afterLine && qCoward.steppedUp?.told, '그 뒤 물으면 그날 이야기를 한다');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

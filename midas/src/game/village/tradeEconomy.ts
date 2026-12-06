@@ -15,12 +15,14 @@ import { CROPS, WHEAT_ID } from '../map/crops';
 import { hurt, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
+import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, traumaBand } from '../units/coping';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
 import { rumor } from './rumor';
+import { markSpree, stepUpFor } from './quirks';
 import { maybeLeakSecretAtTavern } from './secrets';
 
 function addGood(h: Building, id: string, delta: number) {
@@ -748,8 +750,10 @@ export function stepTavernVisit(n: Npc, d: number) {
 
   ensureHouseFields(innH);
   ensureHouseFields(n.home);
-  if ((n.trauma ?? 0) >= 75) {
-    handleTavernTantrum(n);
+  // 트라우마 75 이상이면 오늘 무너지는지 본다 (분노형은 거의 늘, 다른 사람은 낮은 확률로만. units/coping.ts)
+  const fate = breakdownOf(n, d);
+  if (fate !== 'none') {
+    handleBreakdown(n, fate, 'inn');
     return;
   }
   maybeLeakSecretAtTavern(n);
@@ -766,7 +770,8 @@ export function stepTavernVisit(n: Npc, d: number) {
   const price = GOODS[item].price;
   const reserve = tavernCashReserve(d, n.home);
   const hasSurplus = n.home.money >= price + reserve;
-  const reckless = isRecklessTavernGoer(n);
+  // 술로 버티는 사람은 트라우마 75 이상이면 살림이 빠듯해도 술값을 쓴다
+  const reckless = isRecklessTavernGoer(n) || (copingOf(n) === '술' && traumaBand(n) >= 2);
   if (!hasSurplus && !reckless) {
     addNpcLog(n, '여관에 들러 이웃과 이야기만 나누고 살림 돈은 아꼈다');
     return;
@@ -777,13 +782,15 @@ export function stepTavernVisit(n: Npc, d: number) {
   addGood(innH, item, -1);
   G.econStats.tradedGoods += 1;
   innH.lastGoodsInfo = `여관 손님 ${GOODS[item].name} 판매`;
+  // 술로 버티는 사람은 잔을 들면 괴로움이 조금 삭는다 (대가는 살림 돈. units/coping.ts)
+  if (copingOf(n) === '술' && traumaBand(n) >= 1) addTrauma(n, -COPING_RELIEF);
 
   if (reckless && (!hasSurplus || n.home.hunger > 0)) {
     addHouseLog(n.home, `${n.name}: 살림·보온석 돈도 빠듯한데 여관에서 혼자 ${GOODS[item].name} 사 먹음 (-${paid}냥)`);
     addNpcLog(n, `집안 사정을 뒤로하고 여관에서 혼자 ${GOODS[item].name}을 ${paid}냥에 사 먹었다`);
     for (const m of family(n.home)) {
       if (m !== n && n.life && m.life) {
-        addTrauma(m, 12);
+        addTrauma(m, 12, 'tavern', n.name);
         recordMutualAction(n, m, {
           aText: `여관에서 혼자 ${GOODS[item].name}을 사 먹어 ${m.name}의 원성을 샀다.`,
           bText: `살림이 빠듯한데도 ${n.name}이(가) 여관에서 혼자 돈을 쓰고 왔다.`,
@@ -794,6 +801,7 @@ export function stepTavernVisit(n: Npc, d: number) {
       }
     }
     rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 살림도 빠듯한데 여관에서 혼자 돈을 푼대.`);
+    markSpree(n); // 탕진하고 뉘우치는 사람은 다음 날 일로 갚으려 한다 (village/quirks.ts)
     return;
   }
 
@@ -802,28 +810,56 @@ export function stepTavernVisit(n: Npc, d: number) {
   addNpcLog(n, `여관에서 ${GOODS[item].name}을 ${paid}냥에 사 먹고 이야기를 나눴다`);
 }
 
-/** 트라우마가 임계점(75 이상)에 달한 주민이 여관에서 난동을 부리거나 우발적으로 뒤틀린다 */
-function handleTavernTantrum(n: Npc) {
-  if ((n.trauma ?? 0) >= 85 && (n.trauma! >= 95 || chance(0.55))) {
-    twistNpc(n, 'tantrum');
+/**
+ * 쌓인 트라우마로 무너진다: 난동을 부리거나 우발적으로 뒤틀린다.
+ * place = 'inn'(여관 모임에서) 또는 'home'(여관에 안 간 날 21시 집에서. stepHomeBreakdowns)
+ */
+function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
+  if (fate === 'none') return;
+  if (fate === 'twist') {
+    twistNpc(n, place === 'inn' ? 'tantrum' : 'tantrumHome');
     return;
   }
-  const innBid = B.indexOf(innH);
+  const atInn = place === 'inn';
+  const room = atInn ? innH : n.home;
+  const roomBid = B.indexOf(room);
   const patrons = G.npcs.filter(
-    (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4),
+    (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
   );
   const target = patrons[0];
-  addHouseLog(n.home, `${n.name}: 누적된 분노로 여관에서 난동을 부림`);
-  addNpcLog(n, '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다');
-  log(`${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`);
-  rumor(`${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`);
+  const where = atInn ? '여관' : '집';
+  addHouseLog(n.home, `${n.name}: 누적된 분노로 ${where}에서 난동을 부림`);
+  addNpcLog(n, atInn ? '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다' : '쌓인 울분을 참지 못하고 집 안 세간을 집어던지며 난동을 부렸다');
+  log(
+    atInn
+      ? `${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`
+      : `${J(who(n), '이', '가')} 집 안에서 울분을 참지 못하고 세간을 집어던진다!`,
+  );
+  rumor(
+    atInn
+      ? `${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`
+      : `${n.name}네 집에서 밤새 뭐가 깨지는 소리가 났대. 식구들이 얼굴을 못 들고 다녀.`,
+  );
   if (target) {
-    hurt(target.body, 2);
-    for (const p of patrons) addTrauma(p, p === target ? 14 : 6);
-    if (n.life && target.life) {
-      recordMutualAction(n, target, {
-        aText: `여관에서 분을 못 이겨 ${target.name}에게 주먹을 휘둘렀다.`,
-        bText: `여관에서 난동 부리던 ${n.name}에게 얻어맞고 큰 충격을 받았다.`,
+    // 겁 많은데 아는 사람 앞에선 나서는 사람이 곁에 있으면 대신 맞는다 (village/quirks.ts)
+    const shield = stepUpFor(target, patrons);
+    const hit = shield ?? target;
+    hurt(hit.body, 2);
+    for (const p of patrons) addTrauma(p, p === hit ? 14 : 6, 'brawl', n.name);
+    if (shield && shield.life && target.life) {
+      recordMutualAction(shield, target, {
+        aText: `${where}에서 난동 부리던 ${n.name} 앞을 막아서 ${target.name} 대신 맞았다.`,
+        bText: `${where}에서 ${n.name}이(가) 날뛸 때 ${shield.name}이(가) 앞을 막아 대신 맞아 주었다.`,
+        tag: 'help',
+        deltaA: 6,
+        deltaB: 15,
+        helpedB: true,
+      });
+    }
+    if (n.life && hit.life) {
+      recordMutualAction(n, hit, {
+        aText: `${where}에서 분을 못 이겨 ${hit.name}에게 주먹을 휘둘렀다.`,
+        bText: `${where}에서 난동 부리던 ${n.name}에게 얻어맞고 큰 충격을 받았다.`,
         tag: 'tavern',
         deltaA: -8,
         deltaB: -15,
@@ -831,6 +867,29 @@ function handleTavernTantrum(n: Npc) {
     }
   }
   addTrauma(n, -18);
+}
+
+/** 21시 결산 뒤: 오늘 버티는 법대로 지낸 사람은 트라우마가 조금 삭는다 (술은 여관에서 이미 삭았다) */
+export function stepCopingRelief(d: number) {
+  for (const n of G.npcs) {
+    const relief = copingReliefToday(n, d);
+    if (relief > 0) addTrauma(n, -relief);
+  }
+}
+
+/**
+ * 21시 결산 뒤: 오늘 여관에 가지 않은 사람 중 트라우마 95 이상인 사람은 집에서 무너진다.
+ * 여관에 안 가는 사람(틀어박힘 등)도 아무도 돌보지 않으면 결국 터질 수 있게 한다.
+ * 집 안에 있을 때만 본다 (밖에 있으면 다음 날 다시 본다).
+ */
+export function stepHomeBreakdowns(d: number) {
+  for (const n of G.npcs.slice()) {
+    if (traumaBand(n) < 3) continue;
+    if (n.job === '아이' || n.job === '기둥' || n.outsider || n.home.visitor) continue;
+    if (n.tavernSlot?.startsWith(`${d}:`)) continue; // 오늘은 이미 여관에서 판정받았다
+    if (bidA[I(n.x, n.y)] !== B.indexOf(n.home)) continue;
+    handleBreakdown(n, breakdownOf(n, d), 'home');
+  }
 }
 
 /** visual/timedEvents 훅: 시각 t에 맞춰 2·3단계 실물/재정 경제 사건을 실행한다 */

@@ -19,7 +19,7 @@ import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
 import { B, EXIT_E, EXIT_W, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
 import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
-import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
+import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
 import { seen } from '../render/screen';
@@ -44,6 +44,7 @@ const NPC_STEP_MS = 250;
 export const movementView: { step?: (n: Npc, duration: number) => void } = {};
 export const walkUntil = (elapsed: number) => advanceWalking(elapsed, walkTick);
 export const finishWalkingTurn = () => finishWalking(walkTick);
+export const dropWalkingTurn = dropWalking;
 
 /** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다) */
 function stepTo(n: Npc, c: number) {
@@ -673,7 +674,7 @@ export function stepNpc(n: Npc, h: number) {
     const grim = G.corpses.find((c) => c.carrier === undefined && G.mins - c.at >= 180 && cheb(n, c) <= 5);
     if (grim) {
       n.traumaCorpseDay = dayOf();
-      addTrauma(n, 15);
+      addTrauma(n, 15, 'corpse');
     }
   }
 
@@ -697,6 +698,7 @@ export function stepNpc(n: Npc, h: number) {
   if (marketT.some(([x, y]) => x === n.x && y === n.y)) processMarketArrival(n);
   if (bidA[I(n.x, n.y)] === B.indexOf(innH) && (n.key === 'tavern' || (n.key === 'eve' && p.zone === 'inn'))) {
     stepTavernVisit(n, dayOf());
+    if (!G.npcs.includes(n)) return; // 여관에서 무너져 뒤틀렸으면 더 움직이지 않는다
   }
   if (p.key === 'sleep') {
     if (n.plan?.key !== 'sleep') {

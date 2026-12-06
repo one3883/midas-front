@@ -9,6 +9,10 @@ import type { Npc, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { rumors } from '../village/rumor';
 import { lostParts } from './body';
+import { COPING, copingOf, griefText, traumaBand } from './coping';
+import { takeCallbackLine } from '../village/callbacks';
+import { secretLaterLine } from '../village/innerLayers';
+import { quirkLine } from '../village/quirks';
 
 /** 직업·상황별 대사 */
 export const LINES: Record<string, string[]> = {
@@ -132,6 +136,33 @@ const TRAIT_LINE: Record<string, string> = {
 };
 
 /**
+ * 트라우마 50 이상일 때 버티는 법이 묻어나는 말 (units/coping.ts). 없으면 null.
+ * 털어놓는 사람은 늘 속을 꺼내고, 다른 사람은 반쯤만 드러낸다.
+ */
+function copingLine(n: Npc): string | null {
+  if (traumaBand(n) < 1) return null;
+  const grief = griefText(n);
+  const T = COPING.talk;
+  switch (copingOf(n)) {
+    case '털어놓음':
+      // 털어놓는 사람은 괴로운 일을 직접 말하거나, 들어 달라고 한다
+      return grief && chance(0.6) ? grief : rpick(T.털어놓음);
+    case '틀어박힘':
+      if (n.key === 'withdraw') return rpick(T.틀어박힘_집안);
+      return chance(0.5) ? rpick(T.틀어박힘) : null;
+    case '술':
+      if (!chance(0.7)) return null;
+      return grief && chance(0.5) ? `${grief} …한 잔 하면 좀 잊혀.` : rpick(T.술);
+    case '일에 몰두':
+      if (!chance(0.7)) return null;
+      return rpick(T['일에 몰두']);
+    case '분노':
+      if (!chance(0.7)) return null;
+      return rpick(T.분노);
+  }
+}
+
+/**
  * 이 사람이 지금 할 말. null이면 말을 못 하는 상태 (잠, 변환 중).
  * 위에서부터 차례로 검사해서 처음 맞는 것을 말한다 → 순서가 곧 우선순위다.
  */
@@ -142,6 +173,14 @@ export function talkLine(n: Npc): string | null {
   if (n.key === 'transform' && n.glow) return null;
   if (n.fugitive) return '…아무한테도 말하지 마.';
   if (n.key === 'jail') return '배가 고팠어. 그게 다야.';
+  const memory = takeCallbackLine(n); // 며칠 전 주인공이 도와준 일을 먼저 꺼낸다 (village/callbacks.ts)
+  if (memory) return memory;
+  const secretLine = secretLaterLine(n); // 지켜 준 비밀을 둘만 있을 때 은근히 건드린다
+  if (secretLine) return secretLine;
+  const coping = copingLine(n);
+  if (coping) return coping;
+  const quirk = quirkLine(n); // 겉과 속이 다른 결 (village/quirks.ts)
+  if (quirk) return quirk;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return rpick(LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return rpick(LINES.hungry);
   if (n.home === P.home && chance(0.5)) return rpick(LINES['가족']);

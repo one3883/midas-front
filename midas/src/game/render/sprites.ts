@@ -190,6 +190,7 @@ const KEY_ICON: Record<string, string> = {
   // 쉬는 시간에 성향으로 고른 일 (units/leisure.ts)과 비상 반응 (units/npcAI.ts)
   visit: 'CHAT', tavern: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
   mood: 'EXCL',
+  withdraw: 'DOTS', // 트라우마로 집에 틀어박혔다 (units/coping.ts)
   corpse: 'CART', // 시신을 거두러 가거나 끌고 간다 (map/corpses.ts)
 };
 export function iconFor(n: Npc): string | undefined {

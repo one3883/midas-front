@@ -26,7 +26,7 @@ import { log } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
 import { checkDiscovery } from './units/awareness';
-import { finishWalkingTurn, stepNpc } from './units/npcAI';
+import { dropWalkingTurn, finishWalkingTurn, stepNpc } from './units/npcAI';
 import { who } from './units/people';
 import { plan } from './units/schedule';
 import { finishTransform } from './village/economy';
@@ -38,6 +38,8 @@ import { chaseTurn, storyMode } from './prologue/ch4';
 import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
 import { timedEvents } from './village/events';
+import { stepConfidantsMidnight } from './village/confidants';
+import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 
 /**
@@ -57,6 +59,9 @@ export function combatClock() {
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
 }
 
+/** 주인공의 행동 한 번으로 도는 턴 (step). 남은 걸음을 몰아 걷지 않는다 (rules/movement.ts dropWalking) */
+let quickTurn = false;
+
 export function stepWorld() {
   if (G.dead || G.paused) return;
   if (flashback()) return; // 1~3장 회상: 세계 시계가 멈춘다 (prologue/ch1.ts)
@@ -64,7 +69,8 @@ export function stepWorld() {
     G.passOut = false;
     passOut();
   }
-  finishWalkingTurn();
+  if (quickTurn) dropWalkingTurn();
+  else finishWalkingTurn();
   G.mins += 2;
   G.tick++;
   const h = hourOf();
@@ -97,7 +103,9 @@ export function stepWorld() {
   }
 
   // 모두 한 걸음씩
-  for (const n of G.npcs.slice()) stepNpc(n, h);
+  // 앞사람 차례에 죽거나 뒤틀려 빠진 사람은 건너뛴다 (난동·싸움으로 같은 틱에 빠질 수 있다)
+  for (const n of G.npcs.slice()) if (G.npcs.includes(n)) stepNpc(n, h);
+  if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) updateFoe(f, G.tick);
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
   if (G.tick % 30 === 0 && P.hunger < 3) heal(P.body);
@@ -119,6 +127,7 @@ export function stepWorld() {
   // 자정: 오늘 날씨를 정한다. 계절이 바뀌는 날엔 알린다
   if (t === 0) {
     G.weather = pickWeather(d, eventRandom());
+    stepConfidantsMidnight(d); // 깊이 아는 이웃 명단: 사라진 사람 자리 비우기, 빈자리 채우기
     const { wilted, died } = growFarmOvernight(G.weather);
     if (!G.monthRun) {
       if (died) log(`물을 받지 못한 고랑 ${died}칸의 작물이 말라 죽었다. 낫으로 걷어내야 다시 심을 수 있다.`);
@@ -156,6 +165,11 @@ export function stepWorld() {
 
 /** 한 턴 돌리고 화면 그리기 */
 export function step() {
-  stepWorld();
+  quickTurn = true;
+  try {
+    stepWorld();
+  } finally {
+    quickTurn = false;
+  }
   render();
 }
