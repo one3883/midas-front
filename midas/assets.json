@@ -595,6 +595,26 @@
       "src": "Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Props/Minifantasy_TownsProps.png",
       "out": "world/towns_props.png"
     },
+    "towns2Props": {
+      "src": "Minifantasy_Towns2_v1.5/Minifantasy_Towns2_Assets/Props/Minifantasy_TownsIIProps.png",
+      "out": "world/towns2_props.png"
+    },
+    "cityProps": {
+      "src": "Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Props/Props.png",
+      "out": "world/city_props.png"
+    },
+    "cityFloor": {
+      "src": "Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Interior/Separate_Layers/Premade_Interior_f-floor.png",
+      "out": "world/city_floor.png"
+    },
+    "fishingNode": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/Fishing_Spots/Minifantasy_CraftingAndProfessions2FishingNode1.png",
+      "out": "world/fishing_node.png"
+    },
+    "fishIcons": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/Minifantasy_CraftingAndProfessions2Fish.png",
+      "out": "world/fish_icons.png"
+    },
     "crops": {
       "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Crops/Minifantasy_FarmSeedsAndCrops.png",
       "out": "world/crops.png"

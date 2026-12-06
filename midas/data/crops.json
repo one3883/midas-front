@@ -7,6 +7,8 @@
     "seedPrice": 2,
     "overnightSeedPrice": 18,
     "salePrice": 4,
+    "harvestYield": 2,
+    "foodMeals": 3,
     "regrows": false,
     "sowingSeasons": ["봄", "가을"],
     "sprite": {
@@ -25,6 +27,8 @@
     "growthDays": 5,
     "seedPrice": 4,
     "salePrice": 7,
+    "harvestYield": 2,
+    "foodMeals": 5,
     "regrows": false,
     "sowingSeasons": ["여름"],
     "sprite": {
@@ -43,6 +47,8 @@
     "growthDays": 2,
     "seedPrice": 1,
     "salePrice": 2,
+    "harvestYield": 2,
+    "foodMeals": 1,
     "regrows": false,
     "sowingSeasons": ["봄", "가을"],
     "sprite": {
@@ -61,6 +67,8 @@
     "growthDays": 6,
     "seedPrice": 12,
     "salePrice": 3,
+    "harvestYield": 1,
+    "foodMeals": 2,
     "regrows": true,
     "regrowDays": 4,
     "sowingSeasons": ["봄", "여름"],
@@ -80,6 +88,8 @@
     "growthDays": 6,
     "seedPrice": 4,
     "salePrice": 8,
+    "harvestYield": 2,
+    "foodMeals": 6,
     "regrows": false,
     "sowingSeasons": ["겨울"],
     "sprite": {

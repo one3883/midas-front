@@ -1,5 +1,6 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
+import { PLAYER_STEP_MS } from '../rules/movement';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
@@ -11,7 +12,7 @@ import { maybeEncounter } from '../combat/encounters';
 import { H, I, W, bidA, epass, indoor, pass, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, cheb } from '../map/path';
-import { RIVER } from '../map/tiles';
+import { RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
 import { classmateTalk } from '../prologue/classmate';
@@ -71,12 +72,14 @@ export function move(dx: number, dy: number) {
   if (nextStepAt - now > 2000) nextStepAt = 0;
   if (now < nextStepAt) return;
   P.facing = [dx, dy];
-  const nx = P.x + dx;
-  const ny = P.y + dy;
+  let sx = dx;
+  let sy = dy;
+  let nx = P.x + sx;
+  let ny = P.y + sy;
   if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
   if (ch3Blocks(nx, ny)) return; // 3장 수업 중엔 교실 밖으로 못 나간다
   // 적에게 걸어가면 먼저 때린다 (선제공격)
-  const f = G.foes.find((f) => f.x === nx && f.y === ny);
+  const f = G.foes.find((foe) => foe.x === nx && foe.y === ny);
   if (f && !f.follow) {
     if (f.classmate && f.settled && !pMonster()) {
       talk();
@@ -89,12 +92,37 @@ export function move(dx: number, dy: number) {
     playerAttack(f);
     return;
   }
+  const canSlideTo = (tx: number, ty: number) =>
+    tx >= 0 &&
+    ty >= 0 &&
+    tx < W &&
+    ty < H &&
+    !ch3Blocks(tx, ty) &&
+    tile[I(tx, ty)] !== RIVER &&
+    tile[I(tx, ty)] !== LAKE &&
+    pass(tx, ty) &&
+    !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
-  if (t === RIVER) {
-    log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
-    return;
+  if ((t === RIVER || !pass(nx, ny)) && sx !== 0 && sy !== 0) {
+    // 대각선 이동이 모서리에 걸리면 통과 가능한 한 축으로 미끄러진다
+    if (canSlideTo(P.x + sx, P.y)) {
+      sy = 0;
+    } else if (canSlideTo(P.x, P.y + sy)) {
+      sx = 0;
+    } else {
+      if (t === RIVER) log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
+      return;
+    }
+    nx = P.x + sx;
+    ny = P.y + sy;
+    P.facing = [sx, sy];
+  } else {
+    if (t === RIVER) {
+      log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
+      return;
+    }
+    if (!pass(nx, ny)) return;
   }
-  if (!pass(nx, ny)) return;
   P.x = nx;
   P.y = ny;
   // 떨어진 물건 줍기
@@ -111,19 +139,15 @@ export function move(dx: number, dy: number) {
   }
   // 걷는 데는 시간이 들지 않는다. 시간은 가만히 있어도 실제 시간으로 흐른다 (clock.ts)
   // 계속 걷는 중이면 앞 걸음이 끝난 시각부터 센다 (입력을 확인하는 간격만큼 멈칫하지 않게)
-  const from = now - nextStepAt < 50 ? nextStepAt : now;
-  nextStepAt = from + stepMs(dx, dy);
+  const from = now - nextStepAt < 100 ? nextStepAt : now;
+  nextStepAt = from + stepMs(sx, sy);
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
-  render();
   checkDiscovery(); // 적 눈앞으로 걸어 들어가면 바로 싸움
   // 우연한 만남은 걸음마다가 아니라 시간마다 굴린다 (clock.ts)
 }
 
 /** 다음 걸음을 뗄 수 있는 때 (performance.now 기준) */
 let nextStepAt = 0;
-
-/** 곧은 방향 한 칸에 드는 시간 (밀리초) */
-export const STEP_MS = 200; // 140은 조이스틱으로 한 칸씩 맞추기 힘들었다
 
 /**
  * 한 걸음에 드는 시간.
@@ -133,7 +157,7 @@ export const STEP_MS = 200; // 140은 조이스틱으로 한 칸씩 맞추기 �
 function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
-  return STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
+  return PLAYER_STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
@@ -408,9 +432,8 @@ export function talk() {
         fn: () => {
           G.money -= 20;
           n.home.money += 20;
-          n.home.hunger = 0;
           for (const m of family(n.home)) addBond(m, 15);
-          log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다.`);
+          log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
         },
       },
@@ -423,9 +446,8 @@ export function talk() {
         fn: () => {
           P.home.money += G.money;
           G.money = 0;
-          P.home.hunger = 0;
           for (const m of family(P.home)) addBond(m, 10);
-          log('식구가 돈을 받아 말없이 화로 옆에 둔다.');
+          log('식구가 돈을 받아 말없이 화로 옆에 둔다. 이제 장터에서 곡식을 살 수 있을 것이다.');
         },
       },
       { label: '그냥 둔다', fn: () => {} },

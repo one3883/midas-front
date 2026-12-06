@@ -1,6 +1,8 @@
 import type { Player } from '../core/types';
 import { CROP_IDS, CROPS } from '../map/crops';
 
+export const RELIC_FIRST = 4; // 도구 칸 다음은 유물 칸이다.
+
 export const ITEM_NAMES: Record<string, string> = {
   hoe: '괭이',
   wateringCan: '물뿌리개',
@@ -16,10 +18,10 @@ for (const id of CROP_IDS) {
 /** 씨앗 칸 하나에 모아 보여 주는 씨앗 종류들 */
 export const SEED_ITEMS = [...CROP_IDS.map((id) => CROPS[id].seedItem), 'overnightSeed'];
 
-export function addItem(inv: Player['inv'], id: string) {
+export function addItem(inv: Player['inv'], id: string, count = 1) {
   const stack = inv.find((item) => item.id === id);
-  if (stack) stack.n++;
-  else inv.push({ id, n: 1 });
+  if (stack) stack.n += count;
+  else inv.push({ id, n: count });
 }
 
 export function countItem(inv: Player['inv'], id: string) {

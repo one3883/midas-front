@@ -14,7 +14,7 @@
 //   - 굶주림: 쓸 때마다 오른다. 60 이상이면 내 차례마다 몸통을 갉아먹고, 100이면 팔이 아예 멈춘다
 
 import { J } from '../core/korean';
-import { chance, rpick } from '../core/random';
+import { eventRandom, chance, rpick } from '../core/random';
 import { H, W, pass } from '../map/map';
 import { D8 } from '../map/path';
 import { P, pMonster } from '../player/player';
@@ -110,7 +110,7 @@ export function armStrike(a: Attack, at: { x: number; y: number }) {
 
   if (chance(disobeyChance())) {
     // 말을 듣지 않는다: 셋 중 하나
-    const r = Math.random();
+    const r = eventRandom();
     if (r < 0.4) {
       blog(`오른팔의 ${J(friend, '이', '가')} 꿈틀대기만 한다. 말을 듣지 않는다.`);
     } else if (a.arm === 'dash' || r < 0.7) {

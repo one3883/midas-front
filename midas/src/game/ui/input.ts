@@ -2,7 +2,7 @@
 //
 // 손가락을 떼는 순간 판정한다. 버튼 위면 버튼, 아니면 지도.
 // 탐험 중 지도 누르기
-//   - 사람·짐승을 누르면 고른다 (왼쪽 위에 정보). 고른 사람 곁에서 한 번 더 누르면 말 걸기
+//   - 사람·짐승을 누르면 고른다 (왼쪽 위에 정보). 말 걸기는 [말 걸기] 버튼(T)
 //   - 빈 땅을 누르면 그 칸까지 한 걸음씩 걸어간다 (사건이 생기면 멈춘다)
 // 전투 중 지도 누르기: 파란 칸으로 걷기, 적을 누르면 공격 (combatInput.ts)
 // 조이스틱 (왼쪽 아래): 끌면 그쪽으로 계속 걷는다 (ui/joystick.ts)
@@ -14,15 +14,15 @@ import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
-import { act, attackCommand, move, talk, throwDew } from '../player/actions';
+import { act, attackCommand, canStep, move, talk, throwDew } from '../player/actions';
 import { workFarm } from '../player/farming';
+import { farmTarget } from '../rules/farming';
 import { corpseAt, corpseMenu } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { P, pMonster } from '../player/player';
 import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
-import { render } from '../render/render';
 import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
 import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
@@ -75,38 +75,75 @@ function releaseKey(k?: string) {
 }
 
 // ───────── 자동 걷기 ─────────
-let walkTimer: number | null = null;
+type AutoWalk = {
+  target: () => Pos;
+  arrived: () => boolean;
+  then?: () => void;
+  goal?: Pos;
+  path: number[];
+};
+let autoWalk: AutoWalk | null = null;
 
 export function stopWalk() {
-  if (walkTimer) clearTimeout(walkTimer);
-  walkTimer = null;
+  autoWalk = null;
 }
 
 /**
- * 목표까지 한 걸음씩 걷는다 (걸음 박자는 move가 정한다: 곧은 방향 0.2초, 대각선은 √2배).
- * target은 매번 다시 묻는다 (움직이는 사람을 따라갈 수 있게). arrived가 true면 멈추고 then.
+ * 목표까지 한 걸음씩 걷는다 (main.ts update 루프에서 autoWalkTick으로 실행).
+ * 경로를 캐싱해 불필요한 BFS 재계산을 피한다.
  */
 function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void) {
-  stopWalk();
-  const tick = () => {
-    walkTimer = null;
-    if (G.paused || G.dead || P.gone || CB || blocked()) return;
-    if (arrived()) {
-      then?.();
-      return;
-    }
-    const [tx, ty] = target();
-    const path = bfs(P.x, P.y, tx, ty, pass);
-    if (!path || !path.length) return;
-    const c = path[0];
-    const nx = c % W;
-    const ny = (c / W) | 0;
-    // 적이 있는 칸으로는 걸어 들어가지 않는다 (걸어 들어가면 공격이 되므로)
-    if (G.foes.some((f) => f.x === nx && f.y === ny)) return;
-    move(nx - P.x, ny - P.y); // 앞 걸음이 아직 안 끝났으면 move가 그냥 돌아온다 (걸음 박자는 move가 정한다)
-    walkTimer = setTimeout(tick, 16);
-  };
-  tick();
+  autoWalk = { target, arrived, then, path: [] };
+  autoWalkTick();
+}
+
+export function autoWalkTick() {
+  if (!autoWalk) return;
+  if (G.paused || G.dead || P.gone || CB || blocked()) {
+    autoWalk = null;
+    return;
+  }
+  if (autoWalk.arrived()) {
+    const done = autoWalk.then;
+    autoWalk = null;
+    done?.();
+    return;
+  }
+  if (!canStep()) return;
+  const [tx, ty] = autoWalk.target();
+  const nextCell = autoWalk.path[0];
+  const nx0 = nextCell !== undefined ? nextCell % W : -1;
+  const ny0 = nextCell !== undefined ? (nextCell / W) | 0 : -1;
+  const needPath =
+    !autoWalk.path.length ||
+    !autoWalk.goal ||
+    autoWalk.goal[0] !== tx ||
+    autoWalk.goal[1] !== ty ||
+    nextCell === undefined ||
+    Math.max(Math.abs(nx0 - P.x), Math.abs(ny0 - P.y)) !== 1 ||
+    !pass(nx0, ny0);
+  if (needPath) {
+    autoWalk.goal = [tx, ty];
+    autoWalk.path = bfs(P.x, P.y, tx, ty, pass) ?? [];
+  }
+  if (!autoWalk.path.length) {
+    autoWalk = null;
+    return;
+  }
+  const c = autoWalk.path.shift()!;
+  const nx = c % W;
+  const ny = (c / W) | 0;
+  // 적이 있는 칸으로는 걸어 들어가지 않는다 (걸어 들어가면 공격이 되므로)
+  if (G.foes.some((f) => f.x === nx && f.y === ny)) {
+    autoWalk = null;
+    return;
+  }
+  move(nx - P.x, ny - P.y);
+  if (autoWalk && autoWalk.arrived()) {
+    const done = autoWalk.then;
+    autoWalk = null;
+    done?.();
+  }
 }
 
 /** 유닛 곁으로 걸어간 뒤 then */
@@ -134,7 +171,8 @@ export function talkButton() {
   }
   if (!G.sel && P.story === 'ch3') G.sel = knightOf() ?? null;
   const u = G.sel;
-  if (u && !isFoeUnit(u) && cheb(u, P) > 1) walkNextTo(u, talk);
+  const canTalkWalk = u && (!isFoeUnit(u) || (u.classmate && u.settled && !pMonster()));
+  if (canTalkWalk && cheb(u, P) > 1) walkNextTo(u, talk);
   else talk();
 }
 
@@ -149,7 +187,7 @@ export function farmButton() {
   stopWalk();
   // 유물 칸을 들었으면 그 유물을 쓰고, 도구를 들었으면 밭일
   if (heldRelic()) fireHeldRelic();
-  else workFarm();
+  else workFarm(P, farmTarget(P));
 }
 
 /** 기다리기: 제자리 한 턴 (집·학교에선 수련) */
@@ -173,26 +211,19 @@ function tapMap(bx: number, by: number) {
     const member = familyAtHome().find(m => m.x === x && m.y === y);
     if (member) {
       G.sel = null;
-      walkTo(() => [member.x,member.y], () => cheb(member,P) <= 1, () => greetFamily(member));
+      if (cheb(member, P) <= 1) P.facing = [member.x - P.x, member.y - P.y];
+      else walkTo(() => [member.x, member.y], () => cheb(member, P) <= 1, () => { P.facing = [member.x - P.x, member.y - P.y]; });
       return;
     }
   }
   const classmate = G.foes.find((f) => f.classmate && f.settled && f.x === x && f.y === y);
   if (classmate && !pMonster()) {
-    if (cheb(classmate, P) <= 1) talk();
-    else walkNextTo(classmate, () => { if (G.foes.includes(classmate)) talk(); });
+    G.sel = classmate;
     return;
   }
   const unit = G.foes.find((f) => f.x === x && f.y === y && !f.hidden) ?? G.npcs.find((n) => n.x === x && n.y === y);
   if (unit) {
-    if (P.story === 'ch3' && unit === knightOf()) {
-      G.sel = unit;
-      talkButton();
-      return;
-    }
-    // 이미 고른 마을 사람이 곁에 있으면 말 걸기
-    if (unit === G.sel && !isFoeUnit(unit) && cheb(unit, P) <= 1) talk();
-    else G.sel = unit;
+    G.sel = unit;
     return;
   }
   G.sel = null;
@@ -235,7 +266,6 @@ export function setupInput(scene: Phaser.Scene) {
   let downAt: { x: number; y: number; id: number } | null = null;
   const input = scene.input;
   input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-    enterFullscreen();
     if (!blocked() && !joyActive() && onJoystick(p.x, p.y)) {
       stopWalk();
       joyStart(p.id, p.x, p.y);
@@ -243,13 +273,11 @@ export function setupInput(scene: Phaser.Scene) {
       downAt = { x: p.x, y: p.y, id: p.id };
       press.id = hitAt(p.x, p.y)?.id ?? '';
     }
-    render();
   });
   input.on('pointermove', (p: Phaser.Input.Pointer) => {
     if (!joyActive(p.id)) return;
     if (blocked()) joyEnd();
     else joyMove(p.x, p.y);
-    render();
   });
   function release(p: Phaser.Input.Pointer, outside: boolean) {
     if (joyActive(p.id)) joyEnd();
@@ -264,9 +292,12 @@ export function setupInput(scene: Phaser.Scene) {
         else if (!hit && !moved && !blocked()) tapMap(p.x, p.y);
       }
     }
-    render();
   }
-  input.on('pointerup', (p: Phaser.Input.Pointer) => release(p, false));
+  input.on('pointerup', (p: Phaser.Input.Pointer) => {
+    release(p, false);
+    // 전체화면이 버튼 위치를 바꾸기 전에 처음 누른 행동을 끝낸다.
+    enterFullscreen();
+  });
   input.on('pointerupoutside', (p: Phaser.Input.Pointer) => release(p, true));
   cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   const resetInput = () => {
@@ -329,6 +360,5 @@ export function setupInput(scene: Phaser.Scene) {
     else if (k === 'o') toggleObserve();
     else if (k === 'x') transformMenu();
     else if (k === 'v') toggleZoom();
-    render();
   });
 }

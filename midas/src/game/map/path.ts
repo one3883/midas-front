@@ -8,12 +8,15 @@ export const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /** 대각선까지 8방향 */
 export const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+export let pathSearches = 0;
+
 /**
  * 너비 우선 탐색(BFS)으로 (sx,sy) → (tx,ty) 최단 경로를 찾는다.
  * 돌려주는 값: 밟을 칸 번호 배열 (출발 칸 제외). 길이 없으면 null.
  * pf = 지나갈 수 있는 칸인지 판단하는 함수. 도착 칸은 못 지나가는 칸이어도 들어간다 (문, 사람 자리 등).
  */
 export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass): number[] | null {
+  pathSearches++;
   if (sx === tx && sy === ty) return [];
   const prev = new Int32Array(W * H).fill(-1); // 각 칸에 어디서 왔는지 기록
   const s = I(sx, sy);

@@ -2,7 +2,7 @@
 // 지도 위에서 움직이고, 사람에게 다가가 공격한다.
 
 import { J } from '../core/korean';
-import { chance, rpick } from '../core/random';
+import { eventRandom, chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Foe, Person } from '../core/types';
@@ -29,7 +29,7 @@ export const TW_MATS: [string, number[], string, string][] = [
 // ───────── 나타나기 ─────────
 
 export function spawnDogs() {
-  const c = 2 + (Math.random() < 0.4 ? 1 : 0);
+  const c = 2 + (eventRandom() < 0.4 ? 1 : 0);
   for (let k = 0; k < c; k++) {
     G.foes.push({ kind: 'dog', name: '들개', x: k % 2, y: EXIT_W[1] - 2 + k * 2, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, facing: [1, 0], desc: '황무지에서 내려온 굶주린 들개. 몇 마리가 한 무리로 다닌다.' });
   }
@@ -208,7 +208,7 @@ export function updateFoe(f: Foe, tick: number) {
       const c = rottingCorpse();
       if (c && dogAtCorpse(f)) return;
       if (c) stepToward(f, c.x, c.y, epass);
-      else stepToward(f, 9 + Math.random() * 10, EXIT_W[1] + (Math.random() * 8 - 4), epass);
+      else stepToward(f, 9 + eventRandom() * 10, EXIT_W[1] + (eventRandom() * 8 - 4), epass);
     }
     else if (f.kind === 'bandit' || f.kind === 'wandbandit') stepToward(f, 12, EXIT_W[1], epass);
     else if (chance(0.5)) {

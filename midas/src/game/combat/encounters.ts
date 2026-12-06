@@ -3,7 +3,7 @@
 // 여섯다리 짐승 무리는 경계라서 전투가 되지 않는다. 지나치든 먼저 덮치든 플레이어 마음이다.
 
 import { J } from '../core/korean';
-import { chance, rpick } from '../core/random';
+import { eventRandom, chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Foe, Pos } from '../core/types';
@@ -17,7 +17,7 @@ import { CB, startCombat } from './combat';
 
 /** 마주칠 무리 하나 */
 function encounterGroup(night: boolean): Foe[] {
-  const r = Math.random();
+  const r = eventRandom();
   const g: Foe[] = [];
   if (r < (night ? 0.45 : 0.25)) {
     const c = 2 + (chance(0.4) ? 1 : 0);

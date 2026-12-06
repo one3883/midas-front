@@ -12,21 +12,13 @@ import { dayOf, hourOf, seasonOf } from '../core/time';
 import { bidA, I, indoor } from '../map/map';
 import { render } from '../render/render';
 import { log } from '../ui/log';
-import { lostParts } from '../units/body';
+import { handCost, trySpendStamina } from '../rules/stamina';
 import { stepWorld } from '../world';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
 import { flashback } from '../prologue/ch1';
 
 export const MAX_STAMINA = 100;
-
-/** 손일이 얼마나 더 드는지: 잃었거나 굳은 팔 하나마다 1.5배 */
-function handCost(n: number): number {
-  const lost = lostParts(P.body);
-  let bad = 0;
-  for (const arm of ['왼팔', '오른팔'] as const) if (lost.includes(arm) || P.body.trans[arm]) bad++;
-  return Math.round(n * (bad === 0 ? 1 : bad === 1 ? 1.5 : 2.25));
-}
 
 /** 기력이 바닥났는지 (0) */
 export const exhausted = () => P.stamina <= 0;
@@ -36,22 +28,14 @@ export const exhausted = () => P.stamina <= 0;
  * what = 무엇을 하려다 못 했는지 (기록에 남긴다. 하루에 한 번만)
  */
 export function spendStamina(n: number, what: string): boolean {
-  const cost = handCost(n);
-  if (P.stamina < cost) {
-    if (P.tiredLogDay !== dayOf()) {
-      P.tiredLogDay = dayOf();
-      log(`기력이 바닥났다. 더는 ${what}을 할 수 없다. 집에 가서 자야 한다.`);
-    }
-    return false;
-  }
-  P.stamina -= cost;
-  if (P.stamina <= 20 && P.stamina + cost > 20) log('팔다리가 무겁다. 기력이 얼마 남지 않았다.');
-  return true;
+  const result = trySpendStamina(P, n, what);
+  if (result.message) log(result.message);
+  return result.ok;
 }
 
 /** 모자라도 쓴다 (싸움·변환처럼 멈출 수 없는 일). 0 아래로는 안 내려간다 */
 export function drainStamina(n: number) {
-  P.stamina = Math.max(0, P.stamina - handCost(n));
+  P.stamina = Math.max(0, P.stamina - handCost(P, n));
 }
 
 /** 기력을 채운다 (최대를 넘지 않는다) */

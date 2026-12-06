@@ -13,6 +13,10 @@ export interface Crop {
   /** 무역주 상단이 파는 하룻밤 씨앗 값. 없으면 하룻밤 씨앗이 없는 작물이다 */
   overnightSeedPrice?: number;
   salePrice: number;
+  /** 한 칸을 거둘 때 얻는 수확량 (기본 1, 하룻밤 씨앗은 항상 1) */
+  harvestYield?: number;
+  /** 한 단(단위)이 제공하는 끼니 수 */
+  foodMeals: number;
   regrows: boolean;
   /** 다시 자라는 작물이 거둔 뒤 다시 여물기까지 젖은 자정 수 */
   regrowDays?: number;
@@ -85,7 +89,8 @@ export function growAt(i: number, wet: boolean): 'wilt' | 'die' | null {
   const c = cropAt(i);
   if (!c || isDead(i)) return null;
   if (plantStage[i] === OVERNIGHT_SEED) {
-    plantStage[i] = ripeStageOf(c);
+    // 하룻밤 씨앗은 일반 완숙과 구분하기 위해 ripeStageOf + 1로 둔다 (수확량 1)
+    plantStage[i] = ripeStageOf(c) + 1;
     return null;
   }
   // 다 익은 이삭은 물이 없어도 시들지 않는다
@@ -98,6 +103,12 @@ export function growAt(i: number, wet: boolean): 'wilt' | 'die' | null {
   }
   plantDry[i]++;
   return plantDry[i] === DIE_AT ? 'die' : plantDry[i] === WILT_AT ? 'wilt' : null;
+}
+
+export function harvestQtyAt(i: number): number {
+  const c = cropAt(i);
+  if (!c || !isRipe(i)) return 0;
+  return plantStage[i] > ripeStageOf(c) ? 1 : (c.harvestYield ?? 1);
 }
 
 /**

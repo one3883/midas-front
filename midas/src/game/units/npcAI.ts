@@ -14,18 +14,16 @@ import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
-import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school, tile } from '../map/map';
-import { D4, D8, bfs, cheb } from '../map/path';
-import { FIELD } from '../map/tiles';
-import { crop } from '../map/traces';
+import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school } from '../map/map';
+import { D8, bfs, cheb } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
-import { STEP_MS } from '../player/actions';
+import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
-import { moveHint } from '../render/render';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { arrestPlayer, knightGlow } from '../village/federation';
+import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { rumor } from '../village/rumor';
 import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
@@ -37,8 +35,9 @@ import { plan, retarget } from './schedule';
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
 
-/** NPC마다 지금 걸음이 끝나는 시각 (performance.now 기준). 이때까지는 다음 걸음을 떼지 않는다 */
-const stepEnd = new WeakMap<Npc, number>();
+export const movementView: { step?: (n: Npc, duration: number) => void } = {};
+export const walkUntil = (elapsed: number) => advanceWalking(elapsed, walkTick);
+export const finishWalkingTurn = () => finishWalking(walkTick);
 
 /** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다) */
 function stepTo(n: Npc, c: number) {
@@ -50,17 +49,11 @@ function stepTo(n: Npc, c: number) {
   n.x = x;
   n.y = y;
   // 걸음 박자: 주인공과 같은 방식 (player/actions.ts stepMs). 대각선이 빨라지지 않게 √2배
-  const now = performance.now();
-  // 주인공 곁을 따라오는 사람({친구}, 프롤로그 4장)은 주인공만큼 빠르다 (player/actions.ts STEP_MS)
-  const pace = n.follow ? STEP_MS : NPC_STEP_MS;
+  // 주인공 곁을 따라오는 사람({친구}, 프롤로그 4장)은 주인공만큼 빠르다
+  const pace = n.follow ? PLAYER_STEP_MS : NPC_STEP_MS;
   const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1);
-  const prev = stepEnd.get(n) ?? 0;
-  // 앞 걸음이 아직 안 끝났으면(세계 턴의 걸음이 겹침) 그 끝에 이어 붙이고,
-  // 방금 끝났으면 끝난 시각부터 센다(타이머가 늦게 깬 만큼 멈칫하지 않게).
-  // 잠·월 단위처럼 한꺼번에 여러 턴을 돌릴 때 끝없이 밀리지 않도록 1초 넘게 앞서면 지금부터 다시 센다
-  const base = prev > now - 50 && prev < now + 1000 ? prev : now;
-  stepEnd.set(n, base + dur);
-  moveHint(n, Math.min(now, base), base + dur);
+  const displayDuration = scheduleStep(n, dur);
+  movementView.step?.(n, displayDuration);
 }
 
 /**
@@ -69,15 +62,15 @@ function stepTo(n: Npc, c: number) {
  * 그래서 그 사이에 "이미 정해 둔 길"을 걸음 박자대로 더 걷게 한다. 생각(일과·성향)은 stepNpc에서만 한다.
  * 마지막 한 칸은 남겨 둔다: 도착했을 때 할 일(머무르기, 작물 거두기)은 stepNpc가 처리하기 때문이다.
  */
-export function walkTick(now: number) {
+function walkTick(now: number) {
   for (const n of G.npcs) {
     // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
     if (n.follow || n.chaseP || n.watch || n.plead) {
-      if (!n.transforming && (stepEnd.get(n) ?? 0) <= now && cheb(n, P) > 1) pursue(n);
+      if (!n.transforming && readyToWalk(n, now) && cheb(n, P) > 1) pursue(n);
       continue;
     }
     if (n.transforming || legSlow(n.body) || n.path.length < 2) continue;
-    if ((stepEnd.get(n) ?? 0) > now) continue; // 아직 앞 걸음 중
+    if (!readyToWalk(n, now)) continue; // 아직 앞 걸음 중
     stepTo(n, n.path.shift()!);
   }
 }
@@ -389,6 +382,19 @@ export function stepNpc(n: Npc, h: number) {
   if (n.corpse !== undefined && corpseDuty(n)) return;
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
+  if (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부')) {
+    if (p.key !== n.key) {
+      n.key = p.key ?? null;
+      n.label = p.label;
+      n.plan = p;
+      n.path = [];
+    }
+    if (stepFarmOrLabor(n, h, stepTo)) {
+      if (G.tick % 30 === 0) heal(n.body);
+      return;
+    }
+  }
+  if (marketT.some(([x, y]) => x === n.x && y === n.y)) processMarketArrival(n);
   if (p.key !== n.key) {
     // 일이 바뀌었다 → 새 자리로
     n.key = p.key ?? null;
@@ -399,21 +405,17 @@ export function stepNpc(n: Npc, h: number) {
   if (n.path.length) {
     stepTo(n, n.path.shift()!);
     if (!n.path.length) {
-      // 도착: 잠깐 머문다. 농부는 다 익은 작물을 거둔다
+      // 도착: 잠깐 머문다
       n.wait = 3 + R(15);
-      const ci = I(n.x, n.y);
-      if (n.job === '농부' && tile[ci] === FIELD && crop[ci] === 3) {
-        crop[ci] = 0;
-        for (const [dx, dy] of D4) {
-          const j = I(n.x + dx, n.y + dy);
-          if (tile[j] === FIELD && crop[j] === 3) crop[j] = 0;
-        }
-      }
+      processMarketArrival(n);
     }
   } else if (p.wander) {
+    processMarketArrival(n);
     // 서성이는 일: 기다렸다가 근처 다른 자리로
     if (n.wait > 0) n.wait--;
     else retarget(n, true);
+  } else {
+    processMarketArrival(n);
   }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {
     removeNpc(n);

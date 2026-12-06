@@ -2,7 +2,9 @@
 
 이 저장소의 규칙과 세계관은 [CLAUDE.md](CLAUDE.md)에 있다. 어느 AI 도구로 작업하든 작업 전에 반드시 읽고 따른다. `midas/CLAUDE.md`는 같은 내용의 사본이므로, 고칠 때는 두 파일을 똑같이 고친다.
 
-이어서 작업한다면 [midas/docs/HANDOFF.md](midas/docs/HANDOFF.md)부터 읽는다. 지금 구현된 범위, 해결 안 된 문제, 다음 할 일이 정리되어 있다. 프롤로그 이야기는 [midas/prologue.md](midas/prologue.md)에 있다.
+게임 코드를 수정하기 전에 루트의 [월드 아키텍처](ARCHITECTURE.md)를 읽고 상태 소유권·의존 방향·검증 경로를 따른다.
+
+이어서 작업한다면 [인수인계 문서](midas/docs/HANDOFF.md) 맨 위의 요약부터 읽는다. 새 게임 기능을 설계할 때는 [기능 개발과 멀티 대비 기준](midas/docs/feature-design.md)을 참고한다. 프롤로그 이야기는 [midas/prologue.md](midas/prologue.md)에 있다.
 
 - 작업 브랜치: `prologue` (`main`에서 갈라졌다). `git checkout prologue` 후 시작한다
 - 게임 코드: `midas/src/game/` (Phaser 3, TypeScript)

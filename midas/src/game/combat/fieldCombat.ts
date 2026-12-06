@@ -2,7 +2,7 @@
 // 플레이어가 끼면 전투 모드(combat.ts)로 넘어간다.
 
 import { J } from '../core/korean';
-import { R, chance } from '../core/random';
+import { eventRandom, R, chance } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Foe, Person } from '../core/types';
@@ -128,7 +128,7 @@ export function foeAttack(f: Foe, t: Person) {
   }
   // 여기부터 t는 NPC
   if (!chance(f.hit)) return;
-  const dmg = f.dmg + (Math.random() < 0.3 ? 1 : 0);
+  const dmg = f.dmg + (eventRandom() < 0.3 ? 1 : 0);
   const r = hurt(t.body, dmg);
   if (!r.blocked) addDecal(t.x, t.y, 'blood', 2880);
   const verb = f.kind === 'dog' || f.kind === 'sixleg' ? '문다' : f.kind === 'bandit' || f.kind === 'wandbandit' ? '벤다' : '후려친다';

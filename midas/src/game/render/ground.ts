@@ -5,11 +5,12 @@
 // 모두 처음 쓸 때 시트에서 잘라 만들고 캐시에 둔다. (시트는 loadWorldAssets가 미리 불러 둔다)
 
 import type { RGB } from '../core/types';
-import { H, I, W, tile, vari } from '../map/map';
+import { H, I, W, bidA, tile, vari } from '../map/map';
+import { floorStyle, rug, wallDecor } from '../map/furniture';
 import { cropAt, isDead, isWilted, plantStage } from '../map/crops';
 import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
 import { BANK, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from '../map/tiles';
-import { type Rect, canvas, cut, darken, recolor, tint } from './world';
+import { SHEET, type Rect, canvas, cut, darken, recolor, tint } from './world';
 
 /** 8×8 타일 한 장의 시트 위치 */
 const t8 = (x: number, y: number): Rect => [x, y, 8, 8];
@@ -35,11 +36,19 @@ const CROP: (Rect | null)[] = [null, [114, 44, 6, 4], [121, 39, 7, 9], [129, 36,
 // 그래서 Towns II 회벽 타일의 색을 그대로 가져와 윗면 + 앞면을 직접 칠한다.
 const WC = { top: '#e8d588', hi: '#fffefd', shade: '#c7ba68', face: '#a99b63', faceDark: '#7c7148', line: '#33241f' };
 const isWall = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || tile[I(x, y)] === WALL;
-const wallCache: HTMLCanvasElement[] = [];
+const wallCache: Record<string, HTMLCanvasElement> = {};
+const WALL_FRAMES: Rect[] = [
+  [10, 184, 12, 7],
+  [31, 184, 9, 8],
+  [48, 184, 8, 8],
+  [64, 184, 8, 8],
+  [80, 184, 8, 6],
+];
 
 /** mask 비트: 1 = 위가 벽, 2 = 오른쪽, 4 = 아래, 8 = 왼쪽 */
-function wallTile(mask: number): HTMLCanvasElement {
-  if (wallCache[mask]) return wallCache[mask];
+function wallTile(mask: number, decor = 0): HTMLCanvasElement {
+  const key = `${mask}|${decor}`;
+  if (wallCache[key]) return wallCache[key];
   const [c, g] = canvas(8, 8);
   const up = mask & 1;
   const right = mask & 2;
@@ -64,7 +73,33 @@ function wallTile(mask: number): HTMLCanvasElement {
   if (!left) rect(0, 0, 1, 8, WC.line);
   if (!right) rect(7, 0, 1, 8, WC.line);
   if (!down) rect(0, 7, 8, 1, WC.line);
-  return (wallCache[mask] = c);
+  if (!down && decor === 1 && SHEET.towns) {
+    // 실내 북쪽 벽 창문
+    g.drawImage(SHEET.towns, 488, 96, 8, 8, 0, 1, 8, 6);
+  } else if (!down && decor >= 2 && SHEET.townsProps) {
+    const r = WALL_FRAMES[(decor - 2) % WALL_FRAMES.length];
+    const dw = Math.min(6, r[2]);
+    const dh = Math.min(5, r[3]);
+    g.drawImage(SHEET.townsProps, r[0], r[1], r[2], r[3], Math.floor((8 - dw) / 2), 2, dw, dh);
+  }
+  return (wallCache[key] = c);
+}
+
+/** 8×8 양탄자 조각을 바닥 위에 얹는다 (9-slice 4px 테두리) */
+function paintRug(g: CanvasRenderingContext2D, rc: number, mask: number) {
+  const sheet = SHEET.towns2Props;
+  if (!sheet) return;
+  const y0 = 4 + (rc - 1) * 24;
+  g.drawImage(sheet, 144, y0 + 4, 8, 8, 0, 0, 8, 8);
+  const up = mask & 1, right = mask & 2, down = mask & 4, left = mask & 8;
+  if (!up) g.drawImage(sheet, 128, y0, 8, 4, 0, 0, 8, 4);
+  if (!down) g.drawImage(sheet, 128, y0 + 12, 8, 4, 0, 4, 8, 4);
+  if (!left) g.drawImage(sheet, 124, y0 + 4, 4, 8, 0, 0, 4, 8);
+  if (!right) g.drawImage(sheet, 136, y0 + 4, 4, 8, 4, 0, 4, 8);
+  if (!up && !left) g.drawImage(sheet, 124, y0, 4, 4, 0, 0, 4, 4);
+  if (!up && !right) g.drawImage(sheet, 136, y0, 4, 4, 4, 0, 4, 4);
+  if (!down && !left) g.drawImage(sheet, 124, y0 + 12, 4, 4, 0, 4, 4, 4);
+  if (!down && !right) g.drawImage(sheet, 136, y0 + 12, 4, 4, 4, 4, 4, 4);
 }
 
 // ───────── 바닥 ─────────
@@ -96,7 +131,10 @@ export function groundImg(i: number): HTMLCanvasElement {
     case WALL: {
       const x = i % W;
       const y = (i / W) | 0;
-      return wallTile((isWall(x, y - 1) ? 1 : 0) | (isWall(x + 1, y) ? 2 : 0) | (isWall(x, y + 1) ? 4 : 0) | (isWall(x - 1, y) ? 8 : 0));
+      return wallTile(
+        (isWall(x, y - 1) ? 1 : 0) | (isWall(x + 1, y) ? 2 : 0) | (isWall(x, y + 1) ? 4 : 0) | (isWall(x - 1, y) ? 8 : 0),
+        wallDecor[i],
+      );
     }
     case WILD:
       return v < 2 ? base('crack' + v, 'desert', CRACK[v]) : base('sand' + v, 'desert', SAND[v % 4]);
@@ -136,6 +174,19 @@ export function groundImg(i: number): HTMLCanvasElement {
         }
       });
     case FIELD:
+      if (farmSoil[i] > 0) {
+        return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => {
+          if (farmSoil[i] === WATERED) {
+            g.fillStyle = 'rgba(30,22,18,.48)';
+            g.fillRect(0, 0, 8, 8);
+          }
+          if (farmSoil[i] >= TILLED) {
+            g.fillStyle = 'rgba(54,32,18,.56)';
+            g.fillRect(0, 2, 8, 1);
+            g.fillRect(0, 6, 8, 1);
+          }
+        });
+      }
       return base('field' + (v % 3), 'plains', DIRT[v % 3], (g) => {
         // 밭고랑: 흙을 조금 어둡게 하고 가로줄을 긋는다
         g.fillStyle = 'rgba(40,20,10,.25)';
@@ -149,8 +200,22 @@ export function groundImg(i: number): HTMLCanvasElement {
       return base('dirt' + (v % 3), 'plains', DIRT[v % 3]);
     case BANK:
       return base('mud', 'towns', MUD);
-    case FLOOR:
-      return base('plank' + (v % 4), 'towns', PLANK[v % 4]);
+    case FLOOR: {
+      const b = bidA[i];
+      const fs = b >= 0 ? floorStyle[b] : 0;
+      const rc = rug[i];
+      const x = i % W;
+      const y = (i / W) | 0;
+      const rMask = rc
+        ? ((y > 0 && rug[i - W] === rc ? 1 : 0) | (x + 1 < W && rug[i + 1] === rc ? 2 : 0) | (y + 1 < H && rug[i + W] === rc ? 4 : 0) | (x > 0 && rug[i - 1] === rc ? 8 : 0))
+        : 0;
+      const useCity = fs > 0 && SHEET.cityFloor;
+      const sheet = useCity ? 'cityFloor' : 'towns';
+      const rect: Rect = useCity
+        ? [fs === 2 ? 176 + (v % 2) * 8 : 24 + (v % 2) * 8, 48 + ((v >> 1) % 2) * 8, 8, 8]
+        : PLANK[v % 4];
+      return base(`floor-${fs}-${v % 4}-${rc}-${rMask}`, sheet, rect, rc ? (g) => paintRug(g, rc, rMask) : undefined);
+    }
     case DOOR:
       return base('door', 'towns', PLANK[0], putSmall('townsProps', DOOR_R));
     case STONE:
@@ -184,7 +249,7 @@ export function propImg(i: number): HTMLCanvasElement | null {
   }
   if (t === GRAVE) return prop('tomb' + (v % 2), 'plainsProps', TOMB[v % 2]);
   if (t === STALL) return prop('stall', 'townsProps', STALL_R);
-  const planted = t === HOME_FIELD ? cropAt(i) : null;
+  const planted = t === HOME_FIELD || t === FIELD ? cropAt(i) : null;
   if (planted) {
     // 하룻밤 씨앗(-1)은 막 뿌린 씨앗 그림으로 보인다
     const s = planted.sprite;

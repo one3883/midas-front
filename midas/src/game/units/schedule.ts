@@ -4,13 +4,14 @@
 
 import { pick, R } from '../core/random';
 import { G } from '../core/state';
-import { JDAY, dayOf } from '../core/time';
+import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  offset, EXIT_E, EXIT_W, STAGES, bankT, depot, doorsOut, fieldT, frontT, gateT, guardH, indoor, marketT,
+  offset, EXIT_E, EXIT_W, W, bankT, depot, doorsOut, fieldT, gateT, guardH, indoor, marketT,
   near, pass, patrolT, pillarField, pillarSide, porchArea, school, wasteT,
 } from '../map/map';
 import { bfs } from '../map/path';
+import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { family } from './people';
@@ -125,15 +126,18 @@ export function plan(n: Npc, h: number): Plan {
   if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
   if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
-  if (lostParts(n.body).length && n.body.몸통.hp < 6) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
+  if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
   const d = dayOf();
-  // 심판 날 오전: 마을 사람은 학교 앞으로, 심판받을 아이 넷은 단상으로
-  if (d === JDAY && h >= 8 && h < 11.4 && !['경비병', '헌터', '상단 호위', '무역주 상인', '기사', '징세관', '경비대장'].includes(n.job)) {
-    const si = G.students.indexOf(n);
-    if (si >= 0) return { key: 'judg', label: '심판을 받으러 학교 앞에 섰다', zone: 'stage' + si };
-    return { key: 'judg', label: '학교 앞에서 심판을 지켜본다', zone: 'front', wander: 1 };
+  const carryPlan = carryPlanFor(n, h);
+  if (carryPlan) return carryPlan;
+  const job = activeLaborJobOf(n);
+  if (job && h >= 5 && h < 18.5) return { key: 'labor', label: `${job.fieldLabel ?? '남의 밭'} 일손을 돕는다`, zone: 'field' };
+  const base = baseplan(n, h);
+  if (!base.duty && base.key !== 'sleep') {
+    const mp = marketPlanFor(n, h);
+    if (mp) return mp;
   }
-  return withPastime(n, h, d, baseplan(n, h));
+  return withPastime(n, h, d, base);
 }
 
 /** 이 사람의 평소 일 (쉬는 시간에도 일할 때 쓴다). 일이 없으면 null */
@@ -179,14 +183,12 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     pfield: [pillarField],
     porch: porchArea,
     porchArea,
-    front: frontT,
     bank: bankT,
     exitW: [EXIT_W],
     exitE: [EXIT_E],
   };
   const zone = p.zone!;
   if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸
-  if (zone.startsWith('stage')) return STAGES[+zone.slice(5)];
   if (zone === 'play') {
     // 집 문 앞 11×11 안에서 아무 바깥 칸
     const [dx, dy] = [n.home.door[0], n.home.door[1] + 1];
@@ -210,7 +212,8 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     const beds = n.home.beds || n.home.floors;
     return beds[(j < 0 ? f.indexOf(n) : j) % beds.length];
   }
-  const list = Z[zone];
+  const ownField = zone === 'field' && n.job === '농부' ? plotTilesOf(n.home).map((i): Pos => [i % W, (i / W) | 0]) : [];
+  const list = ownField.length ? ownField : Z[zone];
   if (again && !p.free && n.anchor) {
     const c = near(list, n.anchor[0], n.anchor[1], 5);
     if (c.length) return pick(c);

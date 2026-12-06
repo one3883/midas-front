@@ -18,6 +18,7 @@ import { PARTS, lostParts } from '../units/body';
 import { family } from '../units/people';
 import { bondLabel } from '../units/relations';
 import { means } from '../village/economy';
+import { houseEconomySummary } from '../village/farmEconomy';
 import { type SpriteName, nine } from './assets';
 import { addHit } from './hits';
 import { logLines } from './log';
@@ -109,6 +110,7 @@ function statsLines(): string[] {
     .filter(Boolean)
     .join(', ');
   const fam = family(P.home);
+  const homeSum = P.home && !P.home.visitor ? houseEconomySummary(P.home) : null;
   const met = G.npcs.filter((n) => n.met && n.home !== P.home).sort((a, b) => (b.bond || 0) - (a.bond || 0));
   const out = [
     `${pname()} · ${P.age}세 · ${st}`,
@@ -126,6 +128,7 @@ function statsLines(): string[] {
     `[소지품] ${items}`,
     `[농사] ${P.inv.filter((item) => item.n > 0).map((item) => `${ITEM_NAMES[item.id] ?? item.id} ×${item.n}`).join(', ')}`,
     `[집] ${fam.length ? fam.map((n) => `${n.name}(${n.job})`).join(', ') : '식구가 없다'}. 형편: ${means(P.home) || '-'}`,
+    ...(homeSum ? homeSum.lines.map((l) => `  ${l}`) : []),
     G.clues.includes('start') ? `[기둥 살해 사건] ${clueText()}` : '',
     `[인연] ${met.length ? met.map((n) => `${n.name}(${n.job}) ${bondLabel(n.bond)}`).join(', ') : '아직 아는 사람이 없다'}`,
   ];

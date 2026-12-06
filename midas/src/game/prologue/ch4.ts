@@ -62,7 +62,7 @@ export function setupPrologue() {
   P.story = 'ch4';
   const k = knightOf();
   if (k) {
-    k.name = IRON_KNIGHT; // 마을 사람 이름(무슨 도별 등) 대신 늘 "철의 기사"
+    k.name = IRON_KNIGHT; // 마을 사람 이름 대신 늘 "철의 기사"
     k.mat = '쇠 (전직 기사)';
     k.body['왼다리'].hp = 0; // 한쪽 다리가 없다
     k.met = true;

@@ -12,25 +12,33 @@
 //   - 감시꾼: 철의 기사 쪽 헌터가 가끔 밤에 와서 멀리서 지켜본다. 곁에 붙으면 싸움이 된다
 
 import { J } from '../core/korean';
-import { R, chance, rpick } from '../core/random';
+import { R, chance, eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf, hourOf } from '../core/time';
+import { JDAY, dayOf, hourOf, pickWeather } from '../core/time';
 import type { ChoiceOption, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
-import { CROP_IDS, CROPS } from '../map/crops';
-import { VISIT, epass, hideout, houses } from '../map/map';
+import { bindFriend } from '../combat/rightArm';
+import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
+import { I, VISIT, epass, hideout, homePlot, houses, offset, tile } from '../map/map';
 import { cheb } from '../map/path';
-import { addItem, countItem } from '../player/inventory';
+import { HOME_FIELD } from '../map/tiles';
+import { BARE, farmSoil } from '../map/traces';
+import { addItem, countItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
 import { gainStamina } from '../player/stamina';
+import { render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { dress, family, mk, removeNpc, who } from '../units/people';
+import { plan } from '../units/schedule';
+import { judge } from '../village/judgment';
 import { rumor } from '../village/rumor';
-import { planClassmate } from './classmate';
+import { skipChapter3 } from './ch3';
+import { GOLD_RES, friendOf, setupPrologue } from './ch4';
+import { classmateTurn, planClassmate } from './classmate';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
 export const hiding = () => P.story === 'ch6' || P.story === 'main';
@@ -64,6 +72,86 @@ export function startHiding() {
   say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 움막 앞 버려진 밭의 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 움막 앞 버려진 우물에서 긷는다. 움막 안에서 잠잔다.');
   rumor('철의 기사네 집 벽이 무너졌대. 그 금 나온 애가 헌터 셋을 쓰러뜨렸다나. 팔에 뭘 달고 다닌대.');
   planClassmate(); // 사흘 뒤 저녁, 같은 반 친구가 뒤틀린다 (prologue/classmate.ts)
+}
+
+/**
+ * 시작 메뉴에서 학교·심판을 건너뛰고 6장(농사 시작 시점)부터 바로 시작한다.
+ * 1~5장과 심판이 끝난 상태의 플래그·날짜·도구·밭을 세팅한 뒤 startHiding()으로 들어간다.
+ */
+export function startChapter6() {
+  setupPrologue();
+  P.sawPilgrim = true;
+  skipChapter3();
+
+  const f = friendOf();
+  const friendName = f?.name ?? '친구';
+  P.res = GOLD_RES;
+  P.age = 19;
+  P.mat = '금';
+  P.matKind = 'gold';
+  P.registered = false;
+  P.fugitive = true;
+  P.chaseTurn = 0;
+
+  for (const kid of G.students) {
+    if (kid === f) continue;
+    const r = judge();
+    kid.res = r;
+    kid.age = 19;
+    kid.met = true;
+    kid.mat =
+      r.kind === 'gold'
+        ? '금 (금광인 등록)'
+        : r.kind === 'unknown'
+          ? '알 수 없음 (쓸모없음으로 기록)'
+          : r.mat;
+  }
+  if (!G.clues.includes('start')) G.clues.push('start');
+
+  if (f) {
+    f.follow = false;
+    removeNpc(f);
+  }
+  bindFriend(friendName, 0);
+
+  // 심판 다음 날 아침(06:00)
+  G.mins = (JDAY + 1) * 1440 + 6 * 60;
+  G.lastHour = Math.floor(hourOf());
+  G.weather = pickWeather(dayOf(), eventRandom());
+
+  for (const slot of startingInventory()) {
+    const cur = countItem(P.inv, slot.id);
+    if (cur < slot.n) addItem(P.inv, slot.id, slot.n - cur);
+  }
+  P.hand = 0;
+  P.bar = [null, null, null, null];
+  P.canWater = 0;
+  P.stamina = P.maxStamina;
+  P.hunger = 0;
+  P.ateDay = -1;
+  P.stress = 0;
+
+  // 집 앞 밭 12칸을 초기 농사 가능 상태로 보장
+  for (let y = 0; y < 3; y++) {
+    for (let x = 0; x < 4; x++) {
+      const i = I(...offset(homePlot, x, y));
+      tile[i] = HOME_FIELD;
+      farmSoil[i] = BARE;
+      clearPlant(i);
+    }
+  }
+
+  const h = hourOf();
+  for (const n of G.npcs) {
+    n.plan = plan(n, h);
+    n.key = n.plan.key ?? null;
+    n.label = n.plan.label;
+    n.path = [];
+    n.anchor = null;
+  }
+
+  startHiding();
+  render();
 }
 
 // ───────── 먹을 것 (메뉴: ui/panels.ts) ─────────
@@ -270,4 +358,10 @@ export function endPrologue() {
   say('나레이션', `해가 바뀌었다. 스무 살이다. 이제 주 경계를 넘을 수 있다. 오른팔의 ${J(name, '은', '는')} 오늘도 배가 고프다.`);
   say('나레이션', '프롤로그가 끝났다. 여기서부터는 네 인생이다.');
   log(`(지금 시각 ${Math.floor(hourOf())}시. 등잔주를 떠날지, 남을지는 네가 정한다.)`);
+}
+
+export function hiddenLifeTurn(day: number, minute: number) {
+  armDay(minute);
+  hidingTurn(minute);
+  classmateTurn(day, minute);
 }

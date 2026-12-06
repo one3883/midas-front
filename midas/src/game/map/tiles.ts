@@ -19,6 +19,7 @@ export const GRAVE = 13; // 무덤
 export const HOME_FIELD = 14; // 주인공네 밭
 export const WELL = 15;
 export const FIELD_ROCK = 16, FIELD_WEEDS = 17, FIELD_STUMP = 18;
+export const LAKE = 19; // 서쪽 호수 (강물과 달리 위험하지 않다)
 
 export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string }>> = {
   [FIELD_ROCK]: { tool: 'hoe', action: '돌 치우기', hint: '괭이로 박힌 돌을 들어낼 수 있다.' },
@@ -48,6 +49,7 @@ TD[WALL] = { g: ['#'], c: [150, 120, 95], o: 0, d: '흙벽돌 벽.' };
 TD[DOOR] = { g: ['+'], c: [200, 150, 80], o: 0, d: '' };
 TD[FLOOR] = { g: ['.'], c: [95, 80, 65], o: 0, d: '' };
 TD[RIVER] = { g: ['≈'], c: null, o: 1, d: '미다스 강. 끝도 없이 넓다. 정제하지 않은 강물은 상처에 닿는 순간 사람을 터뜨린다.' };
+TD[LAKE] = { g: ['≈'], c: null, o: 1, d: '맑은 호수. 물결 아래로 작은 물고기들이 헤엄친다.' };
 TD[BANK] = { g: [':'], c: [120, 100, 80], o: 1, d: '강가의 진흙. 강꾼들이 돌손을 담그는 자리.' };
 TD[STALL] = { g: ['Π'], c: [215, 175, 95], o: 1, d: '장터 좌판.' };
 TD[STONE] = { g: ['◆'], c: [210, 95, 60], o: 0, d: '보온석 더미. 볕을 먹어 두었다가 겨울밤에 내뿜는다.' };

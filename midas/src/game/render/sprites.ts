@@ -7,7 +7,8 @@
 
 import type { Body, Foe, Npc, Player, RGB } from '../core/types';
 import type { attackPose } from '../combat/effects';
-import { B, bidA } from '../map/map';
+import { CROPS } from '../map/crops';
+import { B, bidA, vari } from '../map/map';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
 import { MAT_COLOR } from '../units/people';
@@ -15,17 +16,74 @@ import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
 // ───────── 가구 ─────────
-// Towns 소품 시트 [x, y, 폭, 높이]. 칸보다 크면 칸 아래 가운데에 맞춰 세운다
-const FURN_R: Record<number, Rect> = {
-  1: [8, 361, 11, 15], // 침대
-  2: [162, 133, 12, 10], // 화로
-  3: [11, 227, 11, 11], // 식탁
-  4: [144, 212, 16, 12], // 책상 (학교)
-  5: [45, 361, 11, 15], // 기둥의 큰 침대
-  6: [113, 125, 15, 14], // 무기 걸이 (경비 초소)
-  7: [8, 347, 16, 8], // 간이침대
-  8: [34, 244, 11, 15], // 찬장
-  9: [121, 369, 6, 6], // 의자
+// Minifantasy 소품 시트 { sheet, rect } (칸보다 크면 칸 아래 가운데에 맞춰 세운다)
+type FurnSpec = { sheet: string; rect: Rect };
+const FURN_R: Record<number, FurnSpec[]> = {
+  1: [{ sheet: 'townsProps', rect: [8, 361, 11, 15] }], // 침대
+  2: [{ sheet: 'townsProps', rect: [162, 133, 12, 10] }], // 화로
+  3: [{ sheet: 'townsProps', rect: [11, 227, 11, 11] }], // 식탁
+  4: [{ sheet: 'townsProps', rect: [144, 212, 16, 12] }], // 책상 (학교)
+  5: [{ sheet: 'townsProps', rect: [45, 361, 11, 15] }], // 기둥의 큰 침대
+  6: [{ sheet: 'townsProps', rect: [113, 125, 15, 14] }], // 무기 걸이 (경비 초소)
+  7: [{ sheet: 'townsProps', rect: [8, 347, 16, 8] }], // 간이침대
+  8: [
+    { sheet: 'townsProps', rect: [34, 244, 11, 15] },
+    { sheet: 'townsProps', rect: [50, 244, 11, 15] },
+    { sheet: 'townsProps', rect: [66, 244, 11, 15] },
+  ], // 찬장
+  9: [
+    { sheet: 'townsProps', rect: [121, 369, 6, 6] },
+    { sheet: 'cityProps', rect: [185, 175, 6, 9] },
+  ], // 의자
+  10: [
+    { sheet: 'townsProps', rect: [36, 51, 9, 12] },
+    { sheet: 'townsProps', rect: [49, 52, 7, 11] },
+    { sheet: 'townsProps', rect: [58, 54, 5, 9] },
+  ], // 꽃 화분
+  11: [
+    { sheet: 'towns2Props', rect: [10, 27, 19, 9] },
+    { sheet: 'towns2Props', rect: [10, 43, 12, 9] },
+  ], // 가죽 소파
+  12: [
+    { sheet: 'cityProps', rect: [216, 21, 16, 16] },
+    { sheet: 'cityProps', rect: [240, 21, 16, 16] },
+    { sheet: 'cityProps', rect: [264, 21, 16, 16] },
+  ], // 옷장
+  13: [
+    { sheet: 'cityProps', rect: [346, 170, 12, 13] },
+    { sheet: 'cityProps', rect: [320, 168, 16, 17] },
+  ], // 둥근 식탁
+  14: [
+    { sheet: 'townsProps', rect: [75, 227, 11, 11] },
+    { sheet: 'townsProps', rect: [91, 227, 11, 11] },
+    { sheet: 'townsProps', rect: [107, 227, 11, 11] },
+    { sheet: 'townsProps', rect: [123, 227, 11, 11] },
+  ], // 음식 차려진 식탁
+  15: [{ sheet: 'townsProps', rect: [35, 120, 18, 24] }], // 용광로
+  16: [{ sheet: 'townsProps', rect: [147, 136, 10, 7] }], // 모루
+  17: [
+    { sheet: 'towns2Props', rect: [232, 39, 6, 9] },
+    { sheet: 'towns2Props', rect: [248, 39, 7, 9] },
+  ], // 곡식 자루
+  18: [
+    { sheet: 'towns2Props', rect: [184, 12, 15, 9] },
+    { sheet: 'towns2Props', rect: [164, 4, 8, 17] },
+  ], // 욕조
+  19: [{ sheet: 'cityProps', rect: [321, 6, 22, 34] }], // 석조 벽난로
+  20: [
+    { sheet: 'townsProps', rect: [128, 340, 16, 15] },
+    { sheet: 'townsProps', rect: [200, 340, 16, 15] },
+    { sheet: 'townsProps', rect: [104, 343, 16, 12] },
+  ], // 책장
+  21: [
+    { sheet: 'cityProps', rect: [200, 93, 16, 11] },
+    { sheet: 'cityProps', rect: [264, 93, 16, 11] },
+  ], // 상자
+  22: [{ sheet: 'townsProps', rect: [12, 164, 19, 12] }], // 작업대
+  23: [
+    { sheet: 'cityProps', rect: [17, 64, 14, 8] },
+    { sheet: 'cityProps', rect: [33, 64, 14, 8] },
+  ], // 꽃 상자
 };
 const furnCache: Record<string, HTMLCanvasElement> = {};
 
@@ -43,9 +101,11 @@ const WIDE_BED: Record<number, Rect> = { 1: [80, 361, 15, 13], 5: [97, 361, 15, 
 export function furnImg(type: number, i: number, wide = false): HTMLCanvasElement {
   const b = bidA[i];
   const bl = (b >= 0 && B[b].blanket) || [150, 60, 50];
-  const key = type + '|' + bl + (wide ? 'w' : '');
+  const list = FURN_R[type];
+  const varIdx = list && !wide ? vari[i] % list.length : 0;
+  const key = type + '|' + varIdx + '|' + bl + (wide ? 'w' : '');
   if (furnCache[key]) return furnCache[key];
-  let c = cut('townsProps', wide ? WIDE_BED[type] : FURN_R[type]);
+  let c = wide ? cut('townsProps', WIDE_BED[type]) : cut(list[varIdx].sheet, list[varIdx].rect);
   if (type === 1 || type === 5) c = blanket(c, bl as RGB);
   return (furnCache[key] = c);
 }
@@ -90,11 +150,14 @@ function fromRows(rows: string[], pal: Record<string, string>): HTMLCanvasElemen
 
 /** 6×6 아이콘 그림들 */
 export const ICONS: Record<string, HTMLCanvasElement> = {};
-for (const k in ICON_ROWS) ICONS[k] = fromRows(ICON_ROWS[k], ICON_PAL);
+export function initIcons() {
+  for (const k in ICON_ROWS) ICONS[k] = fromRows(ICON_ROWS[k], ICON_PAL);
+}
 
 /** 일과 key → 아이콘 */
 const KEY_ICON: Record<string, string> = {
-  sleep: 'Z', cvs: 'Z', f1: 'HOE', f2: 'HOE', c1: 'CART', c2: 'CART', w1: 'DROP', w2: 'DROP', sell: 'COIN', cvt: 'COIN',
+  sleep: 'Z', cvs: 'Z', f1: 'HOE', f2: 'HOE', labor: 'HOE', deliver: 'BAG', carryHome: 'BAG', c1: 'CART', c2: 'CART', w1: 'DROP', w2: 'DROP', sell: 'COIN', cvt: 'COIN',
+  sellCrop: 'COIN', buySeed: 'BAG', buyFood: 'BAG', reclaimFood: 'BAG',
   patrol: 'SPEAR', gate: 'SPEAR', rep: 'SPEAR', rep2: 'SPEAR', cv: 'SPEAR', hunt: 'SPEAR', teach: 'BOOK', study: 'BOOK',
   depot: 'FLAME', round: 'FLAME', transform: 'SPARK', idle: 'DOTS', wait: 'DOTS', fight: 'SWORD', flee: 'EXCL', flee2: 'EXCL',
   noon: 'SUN', eve: 'CHAT', judg: 'EYE', jail: 'BARS', hurt: 'CROSS', exitW: 'BAG', leave: 'BAG', heir: 'EYE', porch: 'EYE',
@@ -418,6 +481,16 @@ export function foeSprite(f: FoeLook): Anim | null {
 export const playerMonsterSprite = () =>
   foeSprite({ kind: 'tw', mat: P.mat || '진흙', color: (MAT_COLOR[P.mat ?? ''] as RGB) || [180, 140, 255], sleep: 0 });
 
+const carryCache: Record<string, HTMLCanvasElement> = {};
+/** 주민이 두 팔에 들고 나르는 수확 작물 묶음 그림 (8×8) */
+export function carriedCropImg(cropId: string): HTMLCanvasElement | null {
+  if (carryCache[cropId]) return carryCache[cropId];
+  const c = CROPS[cropId];
+  if (!c) return null;
+  const s = c.sprite;
+  return (carryCache[cropId] = cut(s.sheet, [s.harvestX, s.y + s.height - 8, 8, 8]));
+}
+
 // ───────── 핵·동전 (땅에 떨어진 것) ─────────
 const KNOT = ['........', '...kk...', '..kAAk..', '.kAaAAk.', '.kAAAAk.', '..kAAk..', '...kk...', '........'];
 const knotSprite: Record<string, HTMLCanvasElement> = {};
@@ -427,4 +500,34 @@ export function knotImg(m?: string): HTMLCanvasElement {
   const c = (MAT_COLOR[key] as RGB) || [220, 200, 140];
   const rgb = (v: RGB) => `rgb(${v.map((x) => Math.min(255, x | 0)).join(',')})`;
   return (knotSprite[key] ||= fromRows(KNOT, { A: rgb(c), a: rgb(c.map((v) => v * 1.25 + 30) as RGB), k: rgb(c.map((v) => v * 0.4) as RGB) }));
+}
+
+// ───────── 호수 물고기 (CraftingAndProfessions2) ─────────
+const FISH_RECTS: Rect[] = [
+  [8, 24, 8, 8],
+  [16, 24, 8, 8],
+  [25, 25, 6, 6],
+  [32, 24, 8, 8],
+  [40, 24, 8, 8],
+];
+const fishIconCache: HTMLCanvasElement[] = [];
+const fishRippleCache: HTMLCanvasElement[] = [];
+
+/** 물속에서 헤엄치는 물고기 실루엣 (물색을 섞어 물 아래 비치는 느낌) */
+export function fishIconImg(kind: number): HTMLCanvasElement {
+  const k = Math.abs(kind) % FISH_RECTS.length;
+  if (!fishIconCache[k]) {
+    fishIconCache[k] = recolor(cut('fishIcons', FISH_RECTS[k]), (r, g, b) => [
+      Math.round(r * 0.45 + 65),
+      Math.round(g * 0.55 + 110),
+      Math.min(255, Math.round(b * 0.65 + 135)),
+    ]);
+  }
+  return fishIconCache[k];
+}
+
+/** 물 위 물고기 파문 애니메이션 프레임 (16×8, 12프레임) */
+export function fishRippleImg(frame: number): HTMLCanvasElement {
+  const f = ((frame % 12) + 12) % 12;
+  return (fishRippleCache[f] ||= cut('fishingNode', [f * 16, 0, 16, 8]));
 }
