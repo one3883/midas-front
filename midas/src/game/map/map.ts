@@ -1,5 +1,5 @@
 import type { Building, Pos } from '../core/types';
-import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
+import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 import { W, H, layer, place, places } from './town';
 
 export { W, H };
@@ -18,7 +18,7 @@ for (let y = 0; y < H; y++) {
   for (let x = 0; x < W; x++) {
     const i = I(x, y);
     vari[i] = ((x * 37 + y * 11) % 7) % 6;
-    tile[i] = water[i] ? RIVER : structures[i] ? WALL : props[i] ? STALL : trunks[i] ? TREE
+    tile[i] = water[i] ? (x >= bank ? RIVER : LAKE) : structures[i] ? WALL : props[i] ? STALL : trunks[i] ? TREE
       : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : x < 8 ? WILD : SOIL;
   }
 }
@@ -27,18 +27,132 @@ export const inBasin = (x: number, y: number) => x >= 8 && x < riverX(y) - 1;
 export const B: Building[] = [];
 export function offset([x, y]: Pos, dx: number, dy: number): Pos { return [x + dx, y + dy]; }
 
-// 문 안쪽에 실내를 둔다. 야외에서는 원래 지붕이 보인다. 앞의 15개 ID는 저장된 가구 순서다.
-function room(name: string, width = 5, height = 5): Building {
-  const door = place(name);
-  const b: Building = { id: B.length, name, door, floors: [], money: 0, hunger: 0 };
-  for (let dy = 1 - height; dy <= 0; dy++) for (let col = 0; col < width; col++) {
-    const pos = offset(door, col - Math.floor(width / 2), dy);
-    const i = I(...pos);
-    bidA[i] = b.id;
-    tile[i] = col === 0 || col === width - 1 || dy === 0 || dy === 1 - height ? WALL : FLOOR;
-    if (tile[i] === FLOOR) b.floors.push(pos);
+// 호수 안쪽 물고기 서식 위치
+export const lakeFish: { x: number; y: number; kind: number }[] = [];
+{
+  const deep: Pos[] = [];
+  for (let y = 2; y < H - 2; y++) {
+    for (let x = 2; x < W - 2; x++) {
+      if (tile[I(x, y)] !== LAKE) continue;
+      if (tile[I(x - 2, y)] === LAKE && tile[I(x + 2, y)] === LAKE && tile[I(x, y - 2)] === LAKE && tile[I(x, y + 2)] === LAKE) {
+        deep.push([x, y]);
+      }
+    }
   }
+  const stride = Math.max(1, Math.floor(deep.length / 12));
+  for (let k = 0; k < deep.length && lakeFish.length < 12; k += stride) {
+    const [x, y] = deep[k];
+    lakeFish.push({ x, y, kind: lakeFish.length % 5 });
+  }
+}
+
+// 건물과 풍차 레이어에서 건물 외형 연결 컴포넌트를 추출한다
+const structComp = new Int16Array(W * H).fill(-1);
+const structCells: Set<number>[] = [];
+for (let y = 0; y < H; y++) {
+  for (let x = 0; x < W; x++) {
+    const start = I(x, y);
+    if (!structures[start] || structComp[start] >= 0) continue;
+    const id = structCells.length;
+    const set = new Set<number>([start]);
+    const q = [start];
+    structComp[start] = id;
+    for (let qi = 0; qi < q.length; qi++) {
+      const c = q[qi], cx = c % W, cy = (c / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = I(nx, ny);
+        if (structures[ni] && structComp[ni] < 0) {
+          structComp[ni] = id;
+          set.add(ni);
+          q.push(ni);
+        }
+      }
+    }
+    structCells.push(set);
+  }
+}
+
+// 실제 건물 외형에 맞춰 넓은 실내를 만들고, 문 그림 칸을 DOOR로 연다. 앞의 15개 ID는 저장된 가구 순서다.
+function room(name: string, fallbackW = 5, fallbackH = 5): Building {
+  const rawDoor = place(name);
+  let doorY = rawDoor[1];
+  for (let dy = 0; dy <= 2; dy++) {
+    if (structures[I(rawDoor[0], rawDoor[1] - dy)]) {
+      doorY = rawDoor[1] - dy;
+      break;
+    }
+  }
+  const door: Pos = [rawDoor[0], doorY];
+  const b: Building = { id: B.length, name, door, floors: [], money: 0, hunger: 0 };
+  const cid = structComp[I(...door)];
+  const comp = cid >= 0 ? new Set(structCells[cid]) : null;
+
+  if (comp && name === '철의 기사 집') {
+    // plazaFamily(6명) 좌석 범위를 포함하도록 상단 지붕 좌우 경계를 보강한다
+    for (let dy = -8; dy <= -1; dy++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        comp.add(I(door[0] + dx, door[1] + dy));
+        if (dy >= -7 && dy <= -1 && dx >= -4 && dx <= 4) tile[I(door[0] + dx, door[1] + dy)] = WALL;
+      }
+    }
+  }
+
+  if (comp) {
+    const cand = new Set<number>();
+    for (const c of comp) {
+      const cx = c % W, cy = (c / W) | 0;
+      if (comp.has(I(cx - 1, cy)) && comp.has(I(cx + 1, cy)) && comp.has(I(cx, cy - 1)) && comp.has(I(cx, cy + 1))) {
+        cand.add(c);
+      }
+    }
+    const entry = I(door[0], door[1] - 1);
+    const seen = new Set<number>();
+    if (cand.has(entry)) {
+      const q = [entry];
+      seen.add(entry);
+      for (let qi = 0; qi < q.length; qi++) {
+        const c = q[qi], cx = c % W, cy = (c / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ni = I(cx + dx, cy + dy);
+          if (cand.has(ni) && !seen.has(ni)) {
+            seen.add(ni);
+            q.push(ni);
+          }
+        }
+      }
+    }
+    for (const c of seen) {
+      const cx = c % W, cy = (c / W) | 0;
+      tile[c] = FLOOR;
+      bidA[c] = b.id;
+      b.floors.push([cx, cy]);
+    }
+    // 실내 바닥·문과 맞닿은 건물 벽에만 건물 ID를 붙여 실내 진입 시 깔끔한 벽 테두리를 그린다
+    for (const c of [...seen, I(...door)]) {
+      const cx = c % W, cy = (c / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const ni = I(cx + dx, cy + dy);
+        if (comp.has(ni) && !seen.has(ni) && tile[ni] === WALL) bidA[ni] = b.id;
+      }
+    }
+  } else {
+    for (let dy = 1 - fallbackH; dy <= 0; dy++) for (let col = 0; col < fallbackW; col++) {
+      const pos = offset(door, col - Math.floor(fallbackW / 2), dy);
+      const i = I(...pos);
+      bidA[i] = b.id;
+      tile[i] = col === 0 || col === fallbackW - 1 || dy === 0 || dy === 1 - fallbackH ? WALL : FLOOR;
+      if (tile[i] === FLOOR) b.floors.push(pos);
+    }
+  }
+
+  bidA[I(...door)] = b.id;
   tile[I(...door)] = DOOR;
+  // 문 바로 앞 바깥 칸이 장애물에 막히지 않도록 보장
+  const frontI = I(door[0], door[1] + 1);
+  if (tile[frontI] === WALL || tile[frontI] === STALL || tile[frontI] === TREE) tile[frontI] = ROAD;
+  b.floors.sort((a, c) => a[1] - c[1] || a[0] - c[0]);
   B.push(b);
   return b;
 }
@@ -48,7 +162,8 @@ export const houses = ['약초꾼의 집', '수레 공방', '목수의 집', '�
 export const familyHouse = houses[3];
 export const hideout = room('나무꾼 집');
 for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
-for (const pos of [depot.floors[0], depot.floors[4]]) tile[I(...pos)] = STONE;
+const stoneSpots = depot.floors.filter(([, y]) => y <= depot.door[1] - 3);
+for (const pos of [stoneSpots[0] ?? depot.floors[0], stoneSpots[1] ?? depot.floors[1]]) tile[I(...pos)] = STONE;
 depot.floors = depot.floors.filter(p => tile[I(...p)] === FLOOR);
 
 // 문과 길을 보존하면서 가까운 밭이나 빈터를 고른다.
@@ -86,7 +201,7 @@ for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
 export const pass = (x: number, y: number) => {
   if (x<0 || x>=W || y<0 || y>=H) return false;
   const t = tile[I(x, y)];
-  return t !== WALL && t !== RIVER && t !== WELL && t !== STONE && t !== STALL && t !== TREE && !fieldDebris[t];
+  return t !== WALL && t !== RIVER && t !== LAKE && t !== WELL && t !== STONE && t !== STALL && t !== TREE && !fieldDebris[t];
 };
 export const indoor = (x: number, y: number) => tile[I(x, y)] === FLOOR || tile[I(x, y)] === DOOR;
 export const epass = (x: number, y: number) => pass(x, y) && !indoor(x, y);

@@ -4,7 +4,9 @@ import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
+import { seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
+import { CROPS, WHEAT_ID } from '../map/crops';
 import { EXIT_W, VISIT, guardH, houses } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
@@ -13,6 +15,7 @@ import { spawnBandits } from '../units/foes';
 import { dress, family, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { houseName } from './economy';
+import { assignHousePlot, dailyMealsOf, ensureHouseFields, releaseHouseEconomy, seasonCropId } from './farmEconomy';
 import { rumor } from './rumor';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
@@ -77,6 +80,7 @@ export function leaveCheck() {
     if ((h.hunger >= 3 && avg('생존') > 45) || (G.pillarDead && avg('야망') > 55 && chance(0.4)) || (h.hunger >= 2 && chance(0.3))) {
       const nm = houseName(h);
       for (const n of fam) n.leavingWest = true;
+      releaseHouseEconomy(h);
       log(`${nm} 식구들이 짐을 지고 서쪽 길로 나선다. 중심 주로 간다고 한다.`);
       rumor(`${nm} 집이 떠났어. 등잔주엔 미래가 없다나.`);
     }
@@ -105,6 +109,11 @@ export function newcomers(d: number) {
     const h = rpick(empty);
     h.money = 4;
     h.hunger = 0;
+    ensureHouseFields(h);
+    h.pantry = {};
+    h.seeds = {};
+    h.forSale = {};
+    h.mealCredit = 0;
     const jobs = ['흙꾼', '농부'];
     const a = mk(rpick(jobs), h, 25 + R(25));
     a.x = 0;
@@ -121,6 +130,14 @@ export function newcomers(d: number) {
       k.x = 0;
       k.y = EXIT_W[1] + 1;
       dress(k);
+    }
+    const need = dailyMealsOf(h);
+    h.pantry[WHEAT_ID] = Math.max(1, Math.ceil((need * 3) / CROPS[WHEAT_ID].foodMeals));
+    if (family(h).some((m) => m.job === '농부')) {
+      h.money = 8;
+      const plot = assignHousePlot(h);
+      const cid = seasonCropId(seasonOf(d));
+      if (plot.length) h.seeds[CROPS[cid].seedItem] = Math.min(plot.length, 16);
     }
     log('잿빛 하류에서 왔다는 식구가 빈집에 짐을 푼다. 기둥이 죽은 줄 모르고 흙 소문만 듣고 왔다고 한다.');
     rumor('빈집에 새 식구가 들었어. 잿빛 하류 출신이래.');

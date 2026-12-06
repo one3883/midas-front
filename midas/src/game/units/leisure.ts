@@ -16,6 +16,7 @@ import type { Building, Npc, Plan, TraitName } from '../core/types';
 import { guardH, houses } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { houseName } from '../village/economy';
+import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
 import { family } from './people';
 
 /** 직업표에서 이 key들이 나오면 "쉬는 시간"이다 */
@@ -122,8 +123,9 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
 
   // ── 굶는 이웃을 돌본다 (양심. 내 집에 여유가 없으면 못 한다) ──
   const hungry = hungryHouse(n);
-  // 남의 집에 돈을 내주는 건 양심이 아주 높은 사람(90 이상)만 한다
-  if (hungry && home.money >= 8 && n.tr.양심 >= 90)
+  // 남의 집에 돈을 내주거나 남은 곡식을 나누는 건 양심이 아주 높은 사람(90 이상)만 한다
+  const hasFoodSpare = pantryMealsOf(home) > dailyMealsOf(home) * 2;
+  if (hungry && (hasFoodSpare || home.money >= 8) && n.tr.양심 >= 90)
     add({ key: 'care', label: `${houseName(hungry)} 집에 먹을 것을 나눠 준다`, zone: 'to', to: hungry }, true, sum(-10, [tr(n, '양심', 0.6)]));
 
   // ── 초소에 들러 마을 소식을 전한다 (세뇌) ──
@@ -154,9 +156,21 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   });
 
   // 고른 일의 효과 (칸마다 한 번)
-  if (best.plan.key === 'care' && best.plan.to && home.money >= 8) {
-    home.money -= 4;
-    best.plan.to.money += 4;
+  if (best.plan.key === 'care' && best.plan.to) {
+    ensureHouseFields(home);
+    ensureHouseFields(best.plan.to);
+    const spareEntry = pantryMealsOf(home) > dailyMealsOf(home) * 2
+      ? Object.entries(home.pantry!).find(([, q]) => q > 0)
+      : undefined;
+    if (spareEntry) {
+      const [cid] = spareEntry;
+      home.pantry![cid]--;
+      if (home.pantry![cid] <= 0) delete home.pantry![cid];
+      best.plan.to.pantry![cid] = (best.plan.to.pantry![cid] ?? 0) + 1;
+    } else if (home.money >= 8) {
+      home.money -= 4;
+      best.plan.to.money += 4;
+    }
   }
   if (work && best.plan.key === work.key) n.otDay = day; // 그날 품삯을 조금 더 받는다 (economy.ts wage)
 

@@ -7,10 +7,12 @@ import { deathHook, dress, initPeople } from './units/people';
 import { dropCorpse } from './map/corpses';
 import { G } from './core/state';
 import { plan } from './units/schedule';
+import { initEconomy } from './village/farmEconomy';
 
 export function initVillage() {
   initPeople();
   initPlayer();
+  initEconomy();
   for (const n of G.npcs) dress(n);
 
   // 모두 지금 시각의 일과로 시작

@@ -34,10 +34,10 @@ try {
   /* 저장 공간을 못 쓰면 켠 채로 */
 }
 
-/** 지금 붙잡은 손가락, 끈 거리, 걷는 방향, 마지막으로 돌아선 때 */
-const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], last: 0, turnAt: 0 };
-/** 농사 도구를 들고 돌아선 뒤 이만큼 계속 밀어야 걷기 시작한다 (밀리초) */
-const TURN_MS = 220;
+/** 지금 붙잡은 손가락, 끈 거리, 걷는 방향, 마지막으로 돌아선 때, 이번 터치에서 걸었는지 */
+const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], last: 0, turnAt: 0, moved: false };
+/** 농사 도구를 들고 멈춘 상태에서 방향만 돌릴 때의 짧은 대기(밀리초) */
+const TURN_MS = 110;
 const FARM_TOOLS = ['hoe', 'wateringCan', 'seed', 'sickle'];
 const holdingFarmTool = () => P.hand < RELIC_FIRST && FARM_TOOLS.includes(P.inv[P.hand]?.id ?? '');
 
@@ -60,10 +60,18 @@ export const onJoystick = (x: number, y: number) => joystickVisible() && Math.hy
 
 export const joyActive = (id?: number) => (id === undefined ? st.id >= 0 : st.id === id);
 
-/** 끈 거리 → 8방향. 가운데 근처(6픽셀)는 멈춤 */
+/** 끈 거리 → 8방향. 가운데 근처(6픽셀)는 멈춤. 이미 방향이 잡혀 있으면 경계선 근처 떨림을 막는다 */
 function dirOf(dx: number, dy: number): [number, number] {
   if (Math.hypot(dx, dy) < 6) return [0, 0];
-  const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  const raw = Math.atan2(dy, dx);
+  const [cdx, cdy] = st.dir;
+  if (cdx || cdy) {
+    const cur = Math.atan2(cdy, cdx);
+    let diff = Math.abs(raw - cur);
+    if (diff > Math.PI) diff = 2 * Math.PI - diff;
+    if (diff < Math.PI / 8 + 0.14) return [cdx, cdy];
+  }
+  const a = Math.round(raw / (Math.PI / 4)) * (Math.PI / 4);
   return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
 }
 
@@ -72,18 +80,23 @@ export function joyWalk() {
   const [dx, dy] = st.dir;
   if (st.id < 0) return;
   if (dialogOpen() || panelOpen() || endingOpen()) return joyEnd();
+  if (!dx && !dy) {
+    st.moved = false;
+    return;
+  }
   const gap = CB ? 250 : 0; // 탐험 중 걸음 박자는 move가 정한다 (player/actions.ts stepMs: 대각선은 √2배)
   const now = performance.now();
-  // 농사 도구를 들고 다른 쪽으로 밀면: 먼저 그쪽으로 돌아서기만 한다. 계속 밀고 있으면(TURN_MS) 그때 걷는다.
-  // 그래야 조이스틱으로도 밭 한 칸을 바라보고 [땅 갈기]·[물 주기]를 누를 수 있다 (바라보는 칸은 흰색: render.ts)
-  if ((dx || dy) && !CB && !G.paused && holdingFarmTool() && (P.facing[0] !== dx || P.facing[1] !== dy)) {
+  // 정지 상태에서 농사 도구를 들고 처음 방향을 밀면: 먼저 제자리에서 돌아선다. 계속 밀면(TURN_MS) 걷기 시작한다.
+  // 이미 걷기 시작한 뒤에는 방향을 꺾어도 멈칫하지 않고 이어서 걷는다.
+  if (!st.moved && !CB && !G.paused && holdingFarmTool() && (P.facing[0] !== dx || P.facing[1] !== dy)) {
     P.facing = [dx, dy];
     st.turnAt = now;
     return;
   }
-  if (!CB && now - st.turnAt < TURN_MS) return;
-  if ((dx || dy) && (CB ? isPlayerTurn() : !G.paused) && now - st.last >= gap) {
+  if (!st.moved && !CB && now - st.turnAt < TURN_MS) return;
+  if ((CB ? isPlayerTurn() : !G.paused) && now - st.last >= gap) {
     st.last = now;
+    st.moved = true;
     move(dx, dy);
   }
 }
@@ -91,6 +104,7 @@ export function joyWalk() {
 export function joyStart(id: number, x: number, y: number) {
   st.id = id;
   st.last = 0;
+  st.moved = false;
   joyMove(x, y);
 }
 
@@ -108,13 +122,13 @@ export function joyMove(x: number, y: number) {
   // 방향이 바뀌면 바로 한 걸음 (기다리지 않게)
   if (nd[0] !== st.dir[0] || nd[1] !== st.dir[1]) st.last = 0;
   st.dir = nd;
-  joyWalk();
 }
 
 export function joyEnd() {
   st.id = -1;
   st.ox = st.oy = 0;
   st.dir = [0, 0];
+  st.moved = false;
 }
 
 /** 픽셀 원 (테두리 두께 ring, ring이 0이면 꽉 찬 원) */

@@ -11,7 +11,7 @@ import type { Building, Corpse, Foe, Npc, PendingGrave, Pos } from './core/types
 import { abandonedFields, B, fieldT, homePlot, I, offset, pass, VISIT, W, H, tile } from './map/map';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
-import { crop, decals, farmSoil, graves, type Decal } from './map/traces';
+import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { startingInventory } from './player/inventory';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELIC_FIRST, ownedRelics } from './player/relics';
@@ -23,6 +23,7 @@ import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { usedNames } from './units/people';
+import { ensureEconomyInitialized } from './village/farmEconomy';
 import { rumors, type Rumor } from './village/rumor';
 
 const SAVE_KEY = 'midas-deungjan-v7';
@@ -34,7 +35,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -65,7 +66,22 @@ export function saveGame() {
     st.plantDry = [...plantDry];
     st.graves = [...graves];
     st.decals = [...decals];
-    st.houses = B.map((b) => ({ money: b.money, hunger: b.hunger, noStone: b.noStone, coldNights: b.coldNights, lastName: b.lastName }));
+    st.houses = B.map((b) => ({
+      money: b.money, hunger: b.hunger, noStone: b.noStone, coldNights: b.coldNights, lastName: b.lastName,
+      pantry: b.pantry ? { ...b.pantry } : undefined,
+      seeds: b.seeds ? { ...b.seeds } : undefined,
+      forSale: b.forSale ? { ...b.forSale } : undefined,
+      mealCredit: b.mealCredit,
+      lastMealInfo: b.lastMealInfo,
+      todayLog: b.todayLog ? [...b.todayLog] : undefined,
+      dailyEarned: b.dailyEarned,
+      dailySpent: b.dailySpent,
+    }));
+    const ownedFields: [number, number][] = [];
+    for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] >= 0) ownedFields.push([i, fieldOwner[i]]);
+    st.fieldOwner = ownedFields;
+    st.laborJobs = G.laborJobs.map((j) => ({ ...j, tiles: [...j.tiles] }));
+    st.econStats = { ...G.econStats };
     st.npcs = G.npcs.map(ser);
     st.pendingGraves = G.pendingGraves.map((n) => ({ name: n.name, job: n.job, graveDue: n.graveDue }));
     st.foes = G.foes.map((f) => ({ ...f, originHome: hIdx(f.originHome) }));
@@ -174,6 +190,10 @@ export function loadGame() {
   G.cmDay = -1;
   G.cmStage = 0;
   G.lastTax = G.lastHunt = -99;
+  G.econInit = false;
+  G.laborJobs = [];
+  G.nextLaborId = 1;
+  G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0 };
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
   P.x = st.px;
   P.y = st.py;
@@ -210,7 +230,24 @@ export function loadGame() {
   }
   decals.clear();
   for (const [i, d] of st.decals as [number, Decal][]) decals.set(i, d);
+  for (const b of B) {
+    b.pantry = undefined;
+    b.seeds = undefined;
+    b.forSale = undefined;
+    b.mealCredit = 0;
+    b.lastMealInfo = undefined;
+    b.todayLog = [];
+    b.dailyEarned = 0;
+    b.dailySpent = 0;
+    b.dailyLabor = 0;
+  }
   (st.houses as Partial<Building>[]).forEach((o, i) => Object.assign(B[i], o));
+  fieldOwner.fill(-1);
+  if (Array.isArray(st.fieldOwner)) {
+    for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
+  }
+  G.laborJobs = Array.isArray(st.laborJobs) ? st.laborJobs.map((j: any) => ({ ...j, tiles: [...(j.tiles ?? [])] })) : [];
+  if (st.econStats) G.econStats = { ...st.econStats };
 
   const de = (o: any): Npc => ({ ...o, home: hOf(o.home), path: [], plan: null, anchor: null, key: null });
   G.npcs = (st.npcs as any[]).map(de);
@@ -262,6 +299,7 @@ export function loadGame() {
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
 
   restoreSchool(st.school);
+  ensureEconomyInitialized();
   clearPersonCache();
   glowers.length = 0;
   G.glowKid = G.students.find((n) => n.glow && G.npcs.includes(n)) ?? (st.playerJudgedNow ? P : null);

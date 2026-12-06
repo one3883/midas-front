@@ -47,6 +47,36 @@ export interface Building {
   desks?: Pos[];
   blanket?: RGB;
   visitor?: boolean; // 장터(외지인 숙소) 표시
+  pantry?: Record<string, number>; // 곳간: 작물 id → 보유 수량
+  seeds?: Record<string, number>; // 씨앗 보관: seedItem → 보유 수량
+  forSale?: Record<string, number>; // 장터에 내놓은 매물 (팔릴 때까지 집 소유)
+  mealCredit?: number; // 한 단의 남은 끼니 자투리
+  lastMealInfo?: string; // 최근 저녁 식사 결과·이유
+  todayLog?: string[]; // 오늘 이 집에서 일어난 생산·품일·매매 기록
+  dailyEarned?: number; // 오늘 판 곡식·품삯 등 수입
+  dailySpent?: number; // 오늘 쓴 품삯·씨앗·곡식 지출
+  dailyLabor?: number; // 오늘 고용한 품일 칸 수
+}
+
+export interface LaborJob {
+  id: number;
+  employerIdx: number; // 고용주 집(B 인덱스)
+  workerId: number; // 일꾼 NPC id
+  tiles: number[]; // 남은 밭 칸 번호 목록
+  done: number; // 완료한 칸 수
+  paid: number; // 지금까지 지급한 품삯(냥)
+  reserved: number; // 고용주 집에서 미리 확보해 둔 남은 예산(냥)
+  rate: number; // 완료 1칸당 품삯(냥)
+  day: number; // 일감이 만들어진 날
+  target?: number; // 지금 작업 중인 칸 번호
+  fieldLabel?: string; // 일터 설명 (예: '동쪽 밭')
+}
+
+export interface CarryBundle {
+  cropId: string;
+  qty: number;
+  purpose: 'harvest' | 'toMarket' | 'fromMarket';
+  targetHouseIdx: number; // harvest: 밭 주인 집, toMarket: 판 집, fromMarket: 산 집
 }
 
 // ───────── 일과 ─────────
@@ -146,6 +176,16 @@ export interface Npc {
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 그 자리에서 태운다)
+
+  // 생계 농사·품일 (village/farmEconomy.ts)
+  canWater?: number; // 물뿌리개 남은 물 (0 ~ CAN_CAPACITY)
+  workTarget?: number; // 지금 처리하려는 밭·우물 칸 번호
+  workAct?: 'harvest' | 'water' | 'clearDead' | 'sow' | 'till'; // 목적지 도착 시 할 일
+  workEmployer?: number; // 현재 일하는 밭의 주인 건물(B 인덱스)
+  workWait?: number; // 칸 하나 작업 대기 턴
+  carry?: CarryBundle | null; // 지금 두 팔에 들고 나르는 작물 묶음
+  dailyPay?: number; // 오늘 품일·본업으로 번 돈
+  todayLog?: string[]; // 오늘 이 사람이 한 실제 일 요약
 }
 
 // ───────── 플레이어 ─────────

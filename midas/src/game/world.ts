@@ -13,11 +13,11 @@ import { J } from './core/korean';
 import { eventRandom, chance } from './core/random';
 import { G, glowers } from './core/state';
 import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
-import { EXIT_E, I, fieldT } from './map/map';
+import { EXIT_E } from './map/map';
 import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
 import { announceHour } from './ui/timeNotices';
-import { crop, decals, digGrave } from './map/traces';
+import { decals, digGrave } from './map/traces';
 import { playerNeeds } from './player/needs';
 import { P, pname } from './player/player';
 import { render } from './render/render';
@@ -130,13 +130,6 @@ export function stepWorld() {
       P.age++;
       log(`해가 바뀌었다. 미다스 ${c.year}년. ${P.age === 20 ? '너는 스무 살이 되었다. 이제 주 경계를 넘고, 계약을 맺고, 연방 직위에 응시할 수 있다.' : `너는 ${P.age}살이 되었다.`}`);
       endPrologue(); // 프롤로그 6장이었으면 본편이 열린다
-    }
-  }
-  // 자정: 작물이 자란다
-  if (t === 0) {
-    for (const [x, y] of fieldT) {
-      const ci = I(x, y);
-      if (crop[ci] < 3 && chance(0.4)) crop[ci]++;
     }
   }
   // 정시: 오래된 흔적이 사라진다

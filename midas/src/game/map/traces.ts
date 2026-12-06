@@ -4,19 +4,20 @@
 import { R } from '../core/random';
 import { G } from '../core/state';
 import { H, I, W, tile } from './map';
-import { FIELD, HOME_FIELD, GRAVE, RIVER, SOIL, WALL } from './tiles';
+import { FIELD, HOME_FIELD, GRAVE, LAKE, RIVER, SOIL, WALL } from './tiles';
 
-/** 밭 칸마다 작물 자란 정도 0~3 (3이면 거둘 때) */
+/** 밭 칸마다 작물 자란 정도 (옛 저장 이관용) */
 export const crop = new Uint8Array(W * H);
-// 집 앞 밭도 예전 지도에서는 농부의 밭이었다. 난수 순서를 보존해 마을 생성 결과를 유지한다.
+// 마을 생성 난수 순서를 보존하기 위해 초기 루프만 유지하고, 실제 작물은 plantKind/plantStage로 자란다.
 for (let i = 0; i < tile.length; i++) {
   if (tile[i] === FIELD || tile[i] === HOME_FIELD) {
-    const growth = R(4);
-    if (tile[i] === FIELD) crop[i] = growth;
+    R(4);
   }
 }
 export const BARE = 0, TILLED = 1, WATERED = 2;
 export const farmSoil = new Uint8Array(W * H);
+/** 마을 밭(FIELD) 칸별 소유 집 번호 (B 인덱스, -1 = 주인 없음) */
+export const fieldOwner = new Int16Array(W * H).fill(-1);
 
 export type DecalKind = 'blood' | 'dog' | 'shell' | 'ash';
 export interface Decal {
@@ -40,7 +41,7 @@ export const DECAL_D: Record<DecalKind, string> = {
 export function addDecal(x: number, y: number, k: DecalKind, dur: number) {
   const i = I(x, y);
   const t = tile[i];
-  if (t === RIVER || t === WALL) return;
+  if (t === RIVER || t === LAKE || t === WALL) return;
   const cur = decals.get(i);
   if (cur && cur.k !== 'blood' && k === 'blood') return;
   decals.set(i, { k, until: G.mins + dur });

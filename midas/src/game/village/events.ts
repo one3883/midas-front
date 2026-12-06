@@ -6,6 +6,9 @@ import { JDAY } from '../core/time';
 import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted } from '../units/foes';
 import { coldNight, desperate, settle } from './economy';
+import { assignLaborJobs, finishDayLabor, releaseHouseEconomy, releaseIdlePlots, resetDailyEconomyLogs } from './farmEconomy';
+import { houses } from '../map/map';
+import { family } from '../units/people';
 import { collectTax, spawnKnight } from './federation';
 import { checkCulprit, mysteryEvents } from './mystery';
 import { rumor } from './rumor';
@@ -19,6 +22,12 @@ export function timedEvents(d: number, t: number) {
   // 기둥 살해 사건 (영주의 방, 중앙주의 지우기)
   mysteryEvents(d, t);
   checkCulprit();
+  // 05:00 하루 일지 초기화
+  if (t === 5 * 60) resetDailyEconomyLogs();
+  // 낮 농사 시간(05:00~17:30): 모자란 일손을 구한다
+  if (t >= 5 * 60 && t <= 17 * 60 + 30 && t % 10 === 0) assignLaborJobs(t / 60);
+  // 18:30 품일 정산 (이후 일꾼이 장터에서 식량을 살 수 있도록 여유를 둔다)
+  if (t === 18 * 60 + 30) finishDayLabor();
   // 06:00 떠나는 집, 숨은 뒤틀린 것이 들킴
   if (t === 6 * 60) {
     leaveCheck();
@@ -59,6 +68,8 @@ export function timedEvents(d: number, t: number) {
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다
   if (t === 21 * 60) {
     settle();
+    for (const h of houses) if (!family(h).length) releaseHouseEconomy(h);
+    releaseIdlePlots();
     for (const n of G.npcs) if (n.attitude === '적대') n.attitude = '경계';
   }
   // 22:00 들개

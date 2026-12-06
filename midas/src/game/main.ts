@@ -19,7 +19,7 @@ import { loadUiAssets } from './ui/assets';
 import { choose, dialogOpen, say } from './ui/choice';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
-import { keyWalk, setupInput } from './ui/input';
+import { autoWalkTick, keyWalk, setupInput } from './ui/input';
 import { joyWalk } from './ui/joystick';
 import { initIcons } from './render/sprites';
 import { CB, startCombat } from './combat/combat';
@@ -33,6 +33,7 @@ import { chapter1, flashbackSeen } from './prologue/ch1';
 import { chapter3, judgmentMorning, skipChapter3 } from './prologue/ch3';
 import { setupPrologue } from './prologue/ch4';
 import { chapter5 } from './prologue/ch5';
+import { startChapter6 } from './prologue/ch6';
 import { stepWorld } from './world';
 
 initScreen();
@@ -54,6 +55,10 @@ choose('어떻게 시작할까?', [
       setupPrologue();
       chapter1(chapter3);
     },
+  },
+  {
+    label: '프롤로그 (학교·심판 건너뛰고 6장 농사부터)',
+    fn: startChapter6,
   },
   ...(canSkip
     ? [
@@ -93,6 +98,7 @@ function update() {
   // 걸음은 그리기 바로 앞에서 정한다 (clock.ts clockFrame 설명)
   keyWalk();
   joyWalk();
+  autoWalkTick();
   clockFrame();
   render();
 }

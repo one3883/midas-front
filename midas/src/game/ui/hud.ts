@@ -26,6 +26,8 @@ import { drawnPos } from '../render/render';
 import { PARTS } from '../units/body';
 import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { who } from '../units/people';
+import { houseName } from '../village/economy';
+import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { type SpriteName, corners, lazyImage, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines } from './log';
@@ -149,19 +151,21 @@ function drawToast(bottom: number) {
   const lx = joystickVisible() ? JOY_W : 2; // 조이스틱이 있으면 그만큼 비켜 쓴다
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
-  const recent = logLines.filter((l) => now - l.at < 6500).slice(-3);
+  const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
   if (!recent.length) return;
+  const maxW = Math.min(lx === 2 ? 170 : 144, BASE_W - lx - 10);
   let lines: { s: string; age: number }[] = [];
-  for (const l of recent) for (const s of wrap(l.t, 9, lx === 2 ? 196 : 170)) lines.push({ s, age: now - l.at });
-  lines = lines.slice(-5);
-  let y = bottom - lines.length * lineH(9);
+  for (const l of recent) for (const s of wrap(l.t, 7, maxW)) lines.push({ s, age: now - l.at });
+  lines = lines.slice(-2);
+  const lh = lineH(7);
+  let y = bottom - lines.length * lh;
   for (const l of lines) {
-    const a = l.age > 5500 ? Math.max(0, 1 - (l.age - 5500) / 1000) : 1;
+    const a = l.age > 3700 ? Math.max(0, 1 - (l.age - 3700) / 800) : 1;
     ctx.globalAlpha = a;
     ctx.fillStyle = 'rgba(12,8,6,.66)';
-    ctx.fillRect(lx, y - 1, textWidth(l.s, 9) + 6, lineH(9));
-    text(l.s, lx + 3, y, 9, INK);
-    y += lineH(9);
+    ctx.fillRect(lx, y - 1, textWidth(l.s, 7) + 5, lh);
+    text(l.s, lx + 2, y, 7, INK);
+    y += lh;
   }
   ctx.globalAlpha = 1;
 }
@@ -172,19 +176,45 @@ function drawSelection() {
   if (!u || CB) return;
   const x = 3;
   const y = 22;
-  const W = 156;
+  const W = 166;
   // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
-  const why = !isFoeUnit(u) && 'why' in u && u.why && u.pastime && u.plan === u.pastime.plan ? `왜: ${u.why.split(' → ')[0]}` : '';
-  const H = why ? 43 : 34;
+  const npc = isFoeUnit(u) ? null : u;
+  const why = npc && 'why' in npc && npc.why && npc.pastime && npc.plan === npc.pastime.plan ? `왜: ${npc.why.split(' → ')[0]}` : '';
+  const hasHome = !!npc && !!npc.home && !npc.home.visitor;
+  const hSum = hasHome ? houseEconomySummary(npc.home) : null;
+  const workNote = npc ? npcWorkSummary(npc) : '';
+  const homeLine = hSum && npc ? `집: 식량 약 ${hSum.days}일분 · ${npc.home.money}냥${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
+  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0);
+  const H = 34 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
   nine('panel', x, y, W, H);
-  text(clip(name, 9, W - 12), x + 6, y + 4, 9, GOLD);
-  text(clip(now, 7, W - 12), x + 6, y + 15, 7, INK);
-  text(clip(aware, 7, W - 12), x + 6, y + 24, 7, DIM);
-  if (why) text(clip(why, 7, W - 12), x + 6, y + 33, 7, DIM);
+  text(clip(name, 9, W - 46), x + 6, y + 4, 9, GOLD);
+  let rowY = y + 15;
+  text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
+  rowY += 9;
+  text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
+  rowY += 9;
+  if (why) {
+    text(clip(why, 7, W - 12), x + 6, rowY, 7, DIM);
+    rowY += 9;
+  }
+  if (homeLine && npc) {
+    text(clip(homeLine, 7, W - 12), x + 6, rowY, 7, npc.home.hunger > 0 ? '#e89070' : INK);
+    rowY += 9;
+  }
+  if (workNote) {
+    text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
+  }
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
+  if (hSum && npc) {
+    const bw = 30;
+    button('sel-house', x + W - bw - 3, y + 2, '사정', () => {
+      const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
+      say(`${houseName(npc.home)} 집 사정`, hSum.lines.join('\n') + wLine);
+    }, {}, bw);
+  }
 }
 
 // ───────── 아래 버튼 ─────────
@@ -343,6 +373,6 @@ export function drawHud() {
   } else if (!P.gone && !G.dead) {
     drawSelection();
     drawExploreBar();
-    drawToast(BASE_H - 2 * BTN_H - 8);
+    drawToast(BASE_H - 2 * BTN_H - 16);
   } else drawToast(BASE_H - 4);
 }

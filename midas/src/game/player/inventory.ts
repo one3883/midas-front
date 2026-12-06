@@ -18,10 +18,10 @@ for (const id of CROP_IDS) {
 /** 씨앗 칸 하나에 모아 보여 주는 씨앗 종류들 */
 export const SEED_ITEMS = [...CROP_IDS.map((id) => CROPS[id].seedItem), 'overnightSeed'];
 
-export function addItem(inv: Player['inv'], id: string) {
+export function addItem(inv: Player['inv'], id: string, count = 1) {
   const stack = inv.find((item) => item.id === id);
-  if (stack) stack.n++;
-  else inv.push({ id, n: 1 });
+  if (stack) stack.n += count;
+  else inv.push({ id, n: count });
 }
 
 export function countItem(inv: Player['inv'], id: string) {

@@ -18,7 +18,9 @@ import { lostParts } from '../units/body';
 import { EARTH, MAT_COLOR, SELLABLE, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
+import { dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { rumor } from './rumor';
+import { CROPS } from '../map/crops';
 
 /**
  * 하루 품삯 (냥).
@@ -28,19 +30,18 @@ import { rumor } from './rumor';
 function wage(n: Npc): number {
   if (n.key === 'hurt' || n.key === 'jail' || n.fugitive) return 0;
   const d = dayOf();
-  const worked = n.otDay === d;
+  const worked = n.otDay === d && n.job !== '농부';
   if (isDayOff(d) && DAYOFF_JOBS.includes(n.job) && !worked) return 0;
   return baseWage(n) + (worked ? 2 : 0);
 }
 
 /**
- * 평일 품삯. 쉬는 날이 있는 직업은 엿새치로 이레를 살도록 예전(괄호)보다 조금 올렸다.
- * 일주일 합계: 농부·상인·관리인 28 → 30, 강꾼 42 → 42, 흙꾼(기둥 죽음) 14 → 12
+ * 평일 품삯(외부 소득). 농부는 자기 밭 수확물 판매대금으로 먹고산다.
  */
 function baseWage(n: Npc): number {
   switch (n.job) {
-    case '농부': return 5; // (4)
-    case '흙꾼': return G.pillarDead ? 2 : G.pillarSkip ? 0 : 5; // (2 / 0 / 4) 기둥이 죽어 흙이 늘지 않는다. 남은 흙만 옮긴다
+    case '농부': return 0;
+    case '흙꾼': return G.pillarDead ? 2 : G.pillarSkip ? 0 : 5; // 기둥이 죽어 흙이 늘지 않는다. 품일로 모자란 몫을 번다
     case '강꾼': return 7; // (6)
     case '상인': return 5; // (4)
     case '경비병': return 5;
@@ -51,9 +52,10 @@ function baseWage(n: Npc): number {
   }
 }
 
-/** 하루 결산 (21시). 벌이 - 식비 - 보온석 값 */
+/** 하루 결산 (21시). 외부 품삯 지급 → 곳간 실제 식량으로 저녁 식사 → 겨울 보온석 지출 */
 export function settle() {
   for (const h of houses) {
+    ensureHouseFields(h);
     const fam = family(h);
     if (!fam.length) continue;
     for (const n of fam) {
@@ -63,30 +65,30 @@ export function settle() {
         n.knots = 0;
       }
     }
-    const withP = h === P.home && !P.gone && !P.nameless && !P.fugitive ? 1 : 0;
     const inc = fam.reduce((s, n) => s + wage(n), 0);
-    const food = fam.reduce((s, n) => s + (n.job === '아이' ? 1 : 2), 0) + withP;
-    h.money += inc - food;
+    h.money += inc;
+    h.dailyEarned = (h.dailyEarned ?? 0) + inc;
+
+    // 21시 저녁 식사: 냥이 아니라 곳간의 실제 작물을 꺼내 먹는다
+    eatDinnerFromPantry(h);
+
     if (seasonOf(dayOf()) !== '겨울') {
       // 보온석은 겨울밤에만 산다 (하루 안의 혹한은 없다)
       h.noStone = false;
       h.coldNights = 0;
     } else if (h.money >= G.stonePrice) {
       h.money -= G.stonePrice;
+      h.dailySpent = (h.dailySpent ?? 0) + G.stonePrice;
       h.noStone = false;
       h.coldNights = 0;
     } else {
       h.noStone = true;
       h.coldNights = (h.coldNights || 0) + 1;
     }
-    if (h.money < 0) {
-      h.money = 0;
-      h.hunger++;
-    } else if (inc >= food) h.hunger = Math.max(0, h.hunger - 1);
   }
 }
 
-/** "도랑네" 처럼 집을 부르는 이름 */
+/** "알릭네" 처럼 집을 부르는 이름 */
 export const houseName = (h: Building) => {
   const f = family(h);
   const a = f.find((n) => n.job !== '아이') || f[0];
@@ -94,14 +96,20 @@ export const houseName = (h: Building) => {
 };
 
 /** 집 형편을 말로 */
-export const means = (h: Building | null | undefined) =>
-  !h || h.visitor ? ''
-  : h.hunger >= 3 ? '며칠째 굶고 있다'
-  : h.hunger >= 1 ? '끼니를 거른다'
-  : h.noStone ? '보온석 값을 못 냈다'
-  : h.money >= 40 ? '넉넉하다'
-  : h.money >= 12 ? '그럭저럭 산다'
-  : '빠듯하다';
+export const means = (h: Building | null | undefined) => {
+  if (!h || h.visitor) return '';
+  const need = dailyMealsOf(h);
+  const meals = pantryMealsOf(h);
+  const days = need > 0 ? Math.floor((meals / need) * 10) / 10 : 0;
+  const base =
+    h.hunger >= 3 ? '며칠째 굶고 있다'
+    : h.hunger >= 1 ? '끼니를 거른다'
+    : h.noStone ? '보온석 값을 못 냈다'
+    : h.money >= 40 ? '넉넉하다'
+    : h.money >= 12 ? '그럭저럭 산다'
+    : '빠듯하다';
+  return need > 0 ? `${base} (식량 약 ${days}일분)` : base;
+};
 
 /**
  * 굶는 집의 어른이 무슨 수를 쓴다 (23시).
@@ -154,25 +162,42 @@ export function finishTransform(a: Npc) {
     rumor(`${J(a.name, '이', '가')} 손을 돌로 굳혔어. 강꾼 품삯이 좋거든. 그 손은 다시 안 돌아와.`);
   } else {
     a.home.money += 40;
-    a.home.hunger = 0;
     log(`${J(a.name, '이', '가')} ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40냥.`);
     rumor(`${J(a.name, '이', '가')} 팔을 팔았대. ${a.mat} 팔은 무역주에서 쓸 데가 있다나.`);
   }
 }
 
-/** 남의 집 곡식을 훔친다. 35% 확률로 잡혀 이틀 갇힌다 */
+/** 남의 집 곡식을 훔친다(실제 곳간/매물에서 옮긴다). 35% 확률로 잡혀 이틀 갇힌다 */
 function steal(a: Npc) {
-  const v = rpick(houses.filter((h) => h !== a.home && family(h).length));
+  ensureHouseFields(a.home);
+  const withFood = houses.filter((h) => h !== a.home && family(h).length && (pantryMealsOf(h) > 0 || Object.values(h.forSale ?? {}).some((q) => q > 0)));
+  const v = rpick(withFood.length ? withFood : houses.filter((h) => h !== a.home && family(h).length));
   if (!v) return;
-  const amt = Math.min(10, v.money);
-  v.money -= amt;
-  a.home.money += amt;
-  a.home.hunger = Math.max(0, a.home.hunger - 1);
+  ensureHouseFields(v);
+  let moved = false;
+  for (const store of [v.pantry!, v.forSale!]) {
+    const entry = Object.entries(store).find(([id, q]) => q > 0 && CROPS[id]);
+    if (!entry) continue;
+    const [cropId, avail] = entry;
+    const take = Math.min(2, avail);
+    store[cropId] -= take;
+    if (store[cropId] <= 0) delete store[cropId];
+    a.home.pantry![cropId] = (a.home.pantry![cropId] ?? 0) + take;
+    moved = true;
+    break;
+  }
+  if (!moved && v.money > 0) {
+    const amt = Math.min(4, v.money);
+    v.money -= amt;
+    a.home.money += amt;
+  }
   if (chance(0.35)) {
     a.jailedUntil = G.mins + 1440 * 2;
     log(`밤사이 ${J(a.name, '이', '가')} 남의 집 곡식 자루를 들고 나오다 경비병에게 잡혔다.`);
     rumor(`${J(a.name, '이', '가')} 도둑질하다 잡혔대. 식구들이 굶는다더니.`);
-  } else rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+  } else if (moved) {
+    rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+  }
 }
 
 /** 마을 사람이 뒤틀린다. 식구가 플레이어에게 도움을 청한다 */

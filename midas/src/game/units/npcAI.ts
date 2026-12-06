@@ -14,10 +14,8 @@ import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
-import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school, tile } from '../map/map';
-import { D4, D8, bfs, cheb } from '../map/path';
-import { FIELD } from '../map/tiles';
-import { crop } from '../map/traces';
+import { EXIT_E, EXIT_W, I, W, epass, guardH, indoor, marketT, school } from '../map/map';
+import { D8, bfs, cheb } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
 import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
@@ -25,6 +23,7 @@ import { nameMoment } from '../player/transform';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { arrestPlayer, knightGlow } from '../village/federation';
+import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { rumor } from '../village/rumor';
 import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
@@ -383,6 +382,19 @@ export function stepNpc(n: Npc, h: number) {
   if (n.corpse !== undefined && corpseDuty(n)) return;
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
+  if (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부')) {
+    if (p.key !== n.key) {
+      n.key = p.key ?? null;
+      n.label = p.label;
+      n.plan = p;
+      n.path = [];
+    }
+    if (stepFarmOrLabor(n, h, stepTo)) {
+      if (G.tick % 30 === 0) heal(n.body);
+      return;
+    }
+  }
+  if (marketT.some(([x, y]) => x === n.x && y === n.y)) processMarketArrival(n);
   if (p.key !== n.key) {
     // 일이 바뀌었다 → 새 자리로
     n.key = p.key ?? null;
@@ -393,21 +405,17 @@ export function stepNpc(n: Npc, h: number) {
   if (n.path.length) {
     stepTo(n, n.path.shift()!);
     if (!n.path.length) {
-      // 도착: 잠깐 머문다. 농부는 다 익은 작물을 거둔다
+      // 도착: 잠깐 머문다
       n.wait = 3 + R(15);
-      const ci = I(n.x, n.y);
-      if (n.job === '농부' && tile[ci] === FIELD && crop[ci] === 3) {
-        crop[ci] = 0;
-        for (const [dx, dy] of D4) {
-          const j = I(n.x + dx, n.y + dy);
-          if (tile[j] === FIELD && crop[j] === 3) crop[j] = 0;
-        }
-      }
+      processMarketArrival(n);
     }
   } else if (p.wander) {
+    processMarketArrival(n);
     // 서성이는 일: 기다렸다가 근처 다른 자리로
     if (n.wait > 0) n.wait--;
     else retarget(n, true);
+  } else {
+    processMarketArrival(n);
   }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {
     removeNpc(n);

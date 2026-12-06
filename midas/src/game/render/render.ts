@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { Npc } from '../core/types';
-import { H, I, W, tile, bidA, abandonedWell } from '../map/map';
+import { H, I, W, tile, bidA, abandonedWell, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -28,7 +28,7 @@ import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, ICONS, corpseImg, drawUnit, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
+import { type Anim, ICONS, carriedCropImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number) {
@@ -61,8 +61,7 @@ function drawnOf(m: Motion, now: number) {
 }
 
 /** 유닛의 움직임 기록을 최신으로 (칸이 바뀌었으면 미끄러지기 시작) */
-function track(u: { x: number; y: number }): Motion {
-  const now = performance.now();
+function track(u: { x: number; y: number }, now: number): Motion {
   let m = motion.get(u);
   if (!m) motion.set(u, (m = { x: u.x, y: u.y, px: u.x, py: u.y, at: 0, dur: 1, row: 0, fx: 0, fy: 0 }));
   if (u.x !== m.x || u.y !== m.y) {
@@ -86,16 +85,14 @@ function track(u: { x: number; y: number }): Motion {
 }
 
 /** 이 유닛을 지금 그릴 자리 (칸 단위, 소수). 체력바처럼 유닛을 따라다니는 것도 이 자리를 쓴다 */
-export function drawnPos(u: { x: number; y: number }) {
-  const m = track(u);
-  const now = performance.now();
+export function drawnPos(u: { x: number; y: number }, now = performance.now()) {
+  const m = track(u, now);
   const pos = drawnOf(m, now);
   return CB ? combatPose(u, pos, now) : pos;
 }
 
-function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }): { row: number; moving: boolean } {
-  const now = performance.now();
-  const m = track(u);
+function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }, now: number): { row: number; moving: boolean } {
+  const m = track(u, now);
   let [fx, fy] = u.facing ?? [0, 0];
   if (now - m.at < 260) {
     fx = m.fx || fx;
@@ -111,6 +108,7 @@ const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id
 
 export function render() {
   if (!stage) return;
+  const now = performance.now();
   const { cols, rows } = cam;
   const h = hourOf();
   light.DL = daylight(h) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1); // 비 오는 날은 어둑하다
@@ -120,15 +118,17 @@ export function render() {
   // 카메라: 지도가 화면보다 작으면 가운데, 크면 플레이어(전투 중엔 지금 차례인 유닛)를 따라간다
   //   칸 단위가 아니라 "그려진 자리"를 따라가서, 걸을 때 화면이 한 칸씩 끊기지 않고 픽셀 단위로 흐른다.
   //   camX·camY = 왼쪽 위 칸(정수), ox·oy = 그 칸에서 더 밀린 픽셀. 지도는 (-ox, -oy)만큼 밀어 그린다
-  const focus = drawnPos(CB && CB.turn ? CB.turn.ref : P);
+  const focus = drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
   const fx = follow(cols, W, focus.x);
   const fy = follow(rows, H, focus.y);
-  cam.camX = Math.floor(fx);
-  cam.camY = Math.floor(fy);
-  cam.ox = Math.round((fx - cam.camX) * S);
-  cam.oy = Math.round((fy - cam.camY) * S);
+  const camPxX = Math.round(fx * S);
+  const camPxY = Math.round(fy * S);
+  cam.camX = Math.floor(camPxX / S);
+  cam.camY = Math.floor(camPxY / S);
+  cam.ox = camPxX - cam.camX * S;
+  cam.oy = camPxY - cam.camY * S;
   const { camX, camY } = cam;
 
   stage.begin();
@@ -165,6 +165,23 @@ export function render() {
       else stage.image(d.img, X, Y, S, S);
     }
   });
+  // ── 1¼) 호수 물고기 애니메이션 (야외일 때만) ──
+  if (inside < 0) {
+    for (const fish of lakeFish) {
+      if (fish.x < camX - 2 || fish.y < camY - 2 || fish.x > camX + cols + 2 || fish.y > camY + rows + 2) continue;
+      const phase = now / 1800 + fish.x * 0.7 + fish.y * 0.3;
+      const fx = fish.x + Math.sin(phase) * 0.65;
+      const fy = fish.y + Math.cos(phase * 0.7) * 0.3;
+      const dir = Math.cos(phase);
+      const X = Math.round((fx - camX) * S);
+      const Y = Math.round((fy - camY) * S);
+      const frame = Math.floor(now / 180 + fish.x + fish.y) % 12;
+      const ripple = fishRippleImg(frame);
+      stage.image(ripple, X - 4 * z, Y, 16 * z, 8 * z).setAlpha(0.75);
+      const icon = fishIconImg(fish.kind);
+      stage.image(icon, X, Y, icon.width * z, icon.height * z).setFlip(dir < 0, false).setAlpha(0.72);
+    }
+  }
   // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
   for (const c of G.corpses) {
     if (c.x < camX - 1 || c.y < camY - 1 || c.x > camX + cols || c.y > camY + rows + 1) continue;
@@ -201,7 +218,7 @@ export function render() {
     const [X, Y] = cellXY(it.x, it.y);
     stage.image(knotImg(it.mat), X, Y, S, S);
   }
-  type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null }; a: Anim | null; still?: boolean };
+  type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean };
   const units: Drawn[] = [];
   if (inFamilyHouse(P.x, P.y)) {
     for (const member of familyAtHome()) units.push({ u: member, a: personSprite({ ...member, job: '가족' }) });
@@ -210,23 +227,28 @@ export function render() {
   for (const f of G.foes) units.push({ u: f, a: foeSprite(f), still: !!f.sleep });
   if (!G.dead && !P.gone) units.push({ u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true) });
   units.sort((a, b) => a.u.y - b.u.y);
-  const now = performance.now();
   const work = !CB ? farmPose(P, now) : undefined;
   for (const { u, a, still } of units) {
     if (!vis(u.x, u.y)) continue;
     const room = bidA[I(u.x,u.y)];
     if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
-    const pose = poseOf(u as never);
+    const pose = poseOf(u as never, now);
     if (!a) continue;
     // 칸 사이를 미끄러지는 중이면 그 사이 자리에 그린다
-    const d = drawnPos(u);
-    const X = Math.round((d.x - camX) * S);
-    const Y = Math.round((d.y - camY) * S);
+    const d = drawnPos(u, now);
+    const X = Math.round(d.x * S) - camX * S;
+    const Y = Math.round(d.y * S) - camY * S;
     const farm = u === P ? work : undefined;
     const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
+    const carry = u.carry ? carriedCropImg(u.carry.cropId) : null;
+    const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
+    const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
+    const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
+    if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, CB ? attackPose(u, now) : undefined);
+    if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
-    if (!CB && !pose.moving && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
+    if (!CB && !pose.moving && !u.carry && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
       const phase = ((now + seedOf(u) * 217) % 1800) / 600;
       if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
     }
@@ -238,9 +260,9 @@ export function render() {
     if (!k || !vis(n.x, n.y)) return;
       const room = bidA[I(n.x,n.y)];
       if (room >= 0 && room !== inside && tile[I(n.x,n.y)] !== DOOR) return;
-    const d = drawnPos(n);
-    const X = Math.round((d.x - camX) * S);
-    const Y = Math.round((d.y - camY) * S);
+    const d = drawnPos(n, now);
+    const X = Math.round(d.x * S) - camX * S;
+    const Y = Math.round(d.y * S) - camY * S;
     // 아이콘은 머리 위 오른쪽에 6×6 (확대와 상관없이 같은 크기라 지도를 가리지 않는다)
     const w = 6;
     const ix = X + S / 2 + 2;
@@ -255,8 +277,8 @@ export function render() {
   // ── 바라보는 방향·시야, 전투 표시 ──
   drawAwareness();
   drawCombatOverlay();
-  if (CB) drawCombatEffects(ctx, camX, camY, S, performance.now());
-  drawBursts(ctx, camX, camY, S, performance.now()); // 한순간 변환의 번쩍임 (전투 밖에서도)
+  if (CB) drawCombatEffects(ctx, camX, camY, S, now);
+  drawBursts(ctx, camX, camY, S, now); // 한순간 변환의 번쩍임 (전투 밖에서도)
 
   // ── 선택 테두리 ──
   const target = farmTarget(P);

@@ -27,7 +27,7 @@ export const WAR: [string, number[]][] = [['불', [255, 120, 40]], ['강철', [1
 const RARE = ['바람을 머금는 수정', '생각을 하는 금속', '무게를 바꾸는 쇠'];
 
 /** 같은 반 아이의 판정: 금 15%, 알 수 없음 20%, 나머지 흔한 재질 */
-function judge(): JudgeResult {
+export function judge(): JudgeResult {
   const r = eventRandom();
   if (r < 0.15) return { mat: '금', c: [255, 210, 80], kind: 'gold' };
   if (r < 0.35) return { mat: '알 수 없음', c: [170, 140, 255], kind: 'unknown' };
@@ -59,9 +59,10 @@ const PTIME = 10 * 60 + 40;
 
 /** 매 턴 불린다. d = 며칠째, t = 그날 몇 분째 */
 export function runJudgment(d: number, t: number) {
+  if (P.gone || (P.story !== 'ch4' && P.story !== 'free')) return;
   if (d === JDAY - 1 && t === 8 * 60) log('내일이 심판 날이다. 학교 앞 공터를 쓰는 사람들이 보인다. 너도 내일 머리카락 한 올을 바꾼다.');
   if (d !== JDAY) return;
-  if (t === 8 * 60) log('오늘은 심판 날이다. 기둥이 죽은 뒤 첫 심판이라, 주 사람 거의 전부가 학교 앞으로 모여든다. 연방 심판관이 도착했다. 너는 맨 마지막 차례다.');
+  if (t === 8 * 60) log('오늘은 심판 날이다. 연방 심판관이 도착했다. 너는 맨 마지막 차례다.');
 
   // ── 같은 반 아이들: 빛이 번지고(start) → 16분 뒤 심판관이 판정 ──
   G.students.forEach((kid, i) => {
