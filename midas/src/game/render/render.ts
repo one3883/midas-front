@@ -29,7 +29,7 @@ import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, ICONS, carriedCropImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
+import { type Anim, ICONS, carriedImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeSprite, furnImg, groundItemImg, iconFor, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -218,7 +218,7 @@ export function render() {
   for (const it of G.items) {
     if (!vis(it.x, it.y)) continue;
     const [X, Y] = cellXY(it.x, it.y);
-    stage.image(knotImg(it.mat), X, Y, S, S);
+    stage.image(groundItemImg(it), X, Y, S, S);
   }
   type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean };
   const units: Drawn[] = [];
@@ -242,7 +242,7 @@ export function render() {
     const Y = Math.round(d.y * S) - camY * S;
     const farm = u === P ? work : undefined;
     const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
-    const carry = u.carry ? carriedCropImg(u.carry.cropId) : null;
+    const carry = u.carry ? carriedImg(u.carry) : null;
     const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);

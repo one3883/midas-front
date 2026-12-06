@@ -1,6 +1,7 @@
 import { G } from '../core/state';
 import { dayStr, seasonOf } from '../core/time';
 import { log } from './log';
+import { notifyPlayerRobbedMorning } from '../village/storage';
 
 const WEATHER_MORNING: Record<string, string> = {
   맑음: '동쪽이 희어진다. 맑은 날이다.',
@@ -16,7 +17,10 @@ export function announceHour(h: number, d: number) {
   G.lastHour = hour;
   if (hour === 0) log(dayStr(d) + '.');
   if (G.monthRun) return;
-  if (hour === 6) log(WEATHER_MORNING[G.weather] ?? '동쪽이 희어진다.');
+  if (hour === 6) {
+    log(WEATHER_MORNING[G.weather] ?? '동쪽이 희어진다.');
+    notifyPlayerRobbedMorning();
+  }
   if (hour === 19) log(seasonOf(d) === '겨울' ? '해가 진다. 집집마다 보온석이 붉게 달아오른다.' : '해가 진다.');
   if (hour === 22) log('밤이 깊었다. 거리가 빈다.');
 }

@@ -26,6 +26,7 @@ import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil } from '../map/traces';
 import { addItem, countItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
+import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { gainStamina } from '../player/stamina';
 import { render } from '../render/render';
 import { choose, say } from '../ui/choice';
@@ -127,6 +128,7 @@ export function startChapter6() {
   P.bar = [null, null, null, null];
   P.canWater = 0;
   P.stamina = P.maxStamina;
+  P.full = 80; // 심판 다음 날 아침: 배부름도 새로 시작한다
   P.hunger = 0;
   P.ateDay = -1;
   P.stress = 0;
@@ -189,11 +191,13 @@ export function foodMenu() {
 }
 
 function eatCrop(id: string) {
+  if (P.full >= TOO_FULL) {
+    log('배가 불러 더 들어가지 않는다.');
+    return;
+  }
   if (!takeCrop(id)) return;
-  P.ateDay = dayOf();
-  P.hunger = 0;
+  eat(CROPS[id].foodMeals * FULL_PER_MEAL, `${J(CROPS[id].name, '을', '를')} 씹어 삼킨다. 배가 조금 찬다.`);
   gainStamina(10, '');
-  log(`${J(CROPS[id].name, '을', '를')} 씹어 삼킨다. 배가 조금 찬다.`);
 }
 
 /** 욕구 단계 이름 (세계관 3장: 생존 → 안전 → 소속 → 존중. 5단계 자아실현은 옛 이름을 알게 되는 순간이라 여기 없다) */

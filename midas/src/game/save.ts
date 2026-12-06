@@ -15,7 +15,7 @@ import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/tr
 import { startingInventory } from './player/inventory';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELIC_FIRST, ownedRelics } from './player/relics';
-import { restoreSchool, saveSchool } from './prologue/ch3';
+import { renameOldNote, restoreSchool, saveSchool } from './prologue/ch3';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
@@ -38,7 +38,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -86,6 +86,10 @@ export function saveGame() {
       todayLog: b.todayLog ? [...b.todayLog] : undefined,
       dailyEarned: b.dailyEarned,
       dailySpent: b.dailySpent,
+      lock: b.lock,
+      chest: b.chest ? { money: b.chest.money, items: { ...b.chest.items } } : undefined,
+      hidden: b.hidden ? { money: b.hidden.money, items: { ...b.hidden.items } } : undefined,
+      robbedLog: b.robbedLog ? b.robbedLog.map((e) => ({ ...e })) : undefined,
     }));
     const ownedFields: [number, number][] = [];
     for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] >= 0) ownedFields.push([i, fieldOwner[i]]);
@@ -217,6 +221,7 @@ export function loadGame() {
   G.careDay = -1; // NPC가 먼저 챙겨 주기 (village/npcCare.ts). 옛 저장에는 없다
   G.careGives = 0;
   G.lastRemarkMins = -9999;
+  G.recent = []; // 옛 저장에는 없다
   G.econInit = false;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
@@ -281,8 +286,17 @@ export function loadGame() {
     b.dailyEarned = 0;
     b.dailySpent = 0;
     b.dailyLabor = 0;
+    b.lock = undefined;
+    b.chest = undefined;
+    b.hidden = undefined;
+    b.robbedLog = undefined;
   }
-  (st.houses as Partial<Building>[]).forEach((o, i) => Object.assign(B[i], o));
+  (st.houses as Partial<Building>[]).forEach((o, i) => {
+    Object.assign(B[i], o);
+    if (o.chest) B[i].chest = { money: o.chest.money ?? 0, items: { ...(o.chest.items ?? {}) } };
+    if (o.hidden) B[i].hidden = { money: o.hidden.money ?? 0, items: { ...(o.hidden.items ?? {}) } };
+    if (o.robbedLog) B[i].robbedLog = o.robbedLog.map((e) => ({ ...e }));
+  });
   fieldOwner.fill(-1);
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
@@ -381,6 +395,7 @@ export function loadGame() {
   P.facing = pd.facing ?? [0, 1];
   P.canWater = pd.canWater ?? 0;
   P.inv = pd.inv ?? startingInventory();
+  if (P.notes) P.notes = P.notes.map(renameOldNote); // 용어를 바꾸기 전 수첩 줄
   // 유물 칸이 생기기 전에 저장한 판: 가진 유물을 빈 칸부터 끼운다
   P.bar = Array.isArray(pd.bar) ? pd.bar : [null, null, null, null];
   if (!Array.isArray(pd.bar)) for (const id of ownedRelics()) if (P.bar.includes(null)) P.bar[P.bar.indexOf(null)] = id;
@@ -391,6 +406,10 @@ export function loadGame() {
   P.body = st.pbody;
   P.maxStamina ??= 100; // 기력이 생기기 전에 저장한 판
   P.stamina ??= P.maxStamina;
+  if (typeof P.full !== 'number') P.full = 70; // 배부름이 생기기 전에 저장한 판
+  P.breakfastDay ??= -1;
+  P.dinnerDay ??= -1;
+  P.fullBandLogged ??= undefined;
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
 
   restoreSchool(st.school);

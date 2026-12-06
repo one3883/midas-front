@@ -1,6 +1,6 @@
 // NPC가 먼저 알아보고 챙겨 준다 (설계: docs/npc-ai.md "NPC가 먼저 챙겨 주기").
 // 주인공이 3칸 안을 지나가면, 주인공을 아는 사람(인연 10 이상)이 하루 한 번 먼저 말을 건다.
-// 먼저 꺼낼 순서: ① 며칠 전 도움받은 기억(callbacks.ts) ② 지친 주인공에게 먹을 것 쥐여 주기 ③ 상황 한마디.
+// 먼저 꺼낼 순서: ① 며칠 전 도움받은 기억(callbacks.ts) ② 지친 주인공에게 먹을 것 쥐여 주기 ③ 상황 한마디 ④ 마을에 난 일(recent.ts).
 // 머리 위 말풍선과 로그 한 줄로 나온다. 창을 띄우지 않으므로 걷는 흐름을 끊지 않는다.
 // 대사: data/dialogue/remarks.json, care.json
 
@@ -24,6 +24,7 @@ import { plan } from '../units/schedule';
 import { callbackDue, takeCallbackLine } from './callbacks';
 import { villageLifeStarted } from './confidants';
 import { itemName, toneOf, type Tone } from './gifts';
+import { villageLine } from './recent';
 
 type Situation = 'hurt' | 'playerHungry' | 'tired' | 'toWasteland' | 'carryingCrop' | 'rainSnow' | 'lateNight' | 'morning';
 type Stage = '아는 사이' | '친한 사이' | '가까운 사람';
@@ -61,7 +62,7 @@ const lowStamina = (ratio: number) => P.stamina <= P.maxStamina * ratio;
 export function situationOf(n: Npc): Situation | null {
   const h = hourOf();
   if (lostParts(P.body).length || Object.values(P.body).some((p) => typeof p === 'object' && p && 'hp' in p && p.hp < p.max)) return 'hurt';
-  if (P.home.hunger >= 1 && n.home !== P.home && n.tr['인정'] >= 60) return 'playerHungry';
+  if ((P.home.hunger >= 1 || P.full < 30) && n.home !== P.home && n.tr['인정'] >= 60) return 'playerHungry';
   if (lowStamina(0.3)) return 'tired';
   if (handId() === 'bow' && P.x <= EXIT_W[0] + 15) return 'toWasteland';
   const held = handId();
@@ -118,6 +119,7 @@ export function stepNpcCare() {
       const s = situationOf(n);
       if (s) line = fill(rpick(REMARKS[s][stageOf(n)]), { item: itemName(handId() ?? '') });
     }
+    line ??= villageLine(n); // 떠올릴 상황이 없으면 마을에 난 일 이야기 (village/recent.ts)
     if (!line) continue;
     n.remarkDay = d;
     n.speech = { text: line, until: G.mins + SPEECH_MINS };

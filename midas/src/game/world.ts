@@ -95,10 +95,10 @@ export function stepWorld() {
   chaseTurn(); // 프롤로그 4장 밤 추격 (추격 중일 때만 무언가 한다)
   if (P.fugitive && !P.gone && !storyMode()) {
     if (P.x === EXIT_E[0] && P.y === EXIT_E[1]) {
-      endPlayer(`강둑길 너머로 빠져나왔다. 잿빛 하류 어딘가에서 이름을 바꾸고 살게 될 것이다. 변환하는 순간의 금빛이 곧 사형선고다. ${J(pname(), '은', '는')} 평생 능력을 쓰지 않는다.`);
+      endPlayer(`강둑길 너머로 빠져나왔다. 잿빛 하류 어딘가에서 이름을 바꾸고 살게 될 것이다. 몸을 바꾸는 순간의 금빛이 곧 사형선고다. ${J(pname(), '은', '는')} 평생 능력을 쓰지 않는다.`);
     } else {
       const g = G.npcs.find((x) => x.job === '경비병' && plan(x, h).duty && cheb(x, P) <= 1);
-      if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 전신 헌신 명령이다. 변환은 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
+      if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 헌신 명령, 온몸을 바꾸라는 명령이다. 바꾸는 건 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
     }
   }
 
@@ -108,7 +108,7 @@ export function stepWorld() {
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) updateFoe(f, G.tick);
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
-  if (G.tick % 30 === 0 && P.hunger < 3) heal(P.body);
+  if (G.tick % 30 === 0 && P.hunger < 3 && P.full > 0) heal(P.body);
   checkIntrusion();
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);

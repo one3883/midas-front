@@ -4,7 +4,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, bidA, fieldT, generalStore, houses, indoor, innH, marketT, outsideOf, tile } from '../map/map';
+import { B, H, I, W, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, tile } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -14,7 +14,8 @@ import { lostParts } from '../units/body';
 import { family } from '../units/people';
 import { withdrawnToday } from '../units/coping';
 import { householdOf, livestockSummary } from './households';
-import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock } from './goods';
+import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOODS } from './goods';
+import { defaultLockOf } from './storage';
 
 export const PLOT_SIZE = 24;
 export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(냥)
@@ -149,6 +150,7 @@ export function ensureHouseFields(h: Building) {
   h.todayLog ??= [];
   h.dailyEarned ??= 0;
   h.dailySpent ??= 0;
+  h.lock ??= defaultLockOf(h);
 }
 
 export function addStock(map: Record<string, number>, key: string, delta: number) {
@@ -241,6 +243,7 @@ export function initEconomy() {
   G.econInit = true;
 
   for (const h of houses) ensureHouseFields(h);
+  ensureHouseFields(hideout);
   ensureHouseFields(generalStore);
   generalStore.householdLabel = '잡화점';
   generalStore.money = STORE_INITIAL_MONEY;
@@ -280,6 +283,7 @@ export function initEconomy() {
 /** 구버전 저장 불러오기 시 경제 필드가 없으면 1회 초기화 (이미 심어진 작물·플레이어 밭 보호) */
 export function ensureEconomyInitialized() {
   for (const h of houses) ensureHouseFields(h);
+  ensureHouseFields(hideout);
   ensureHouseFields(generalStore);
   generalStore.householdLabel ??= '잡화점';
   if (generalStore.money === 0 && !generalStore.dailyEarned && !generalStore.dailySpent && !Object.keys(generalStore.forSale ?? {}).length) {
@@ -788,7 +792,8 @@ export function carryPlanFor(n: Npc, hour: number): Plan | null {
     return { key: 'carryHome', label: `장터에서 가져온 ${name}을 집으로 나른다`, zone: 'home' };
   }
   if (n.carry.purpose === 'steal') {
-    return { key: 'stealReturn', label: `훔친 ${name} 자루를 들고 집으로 돌아간다`, zone: 'home' };
+    const stealNm = n.carry.goodId ? (GOODS[n.carry.goodId]?.name ?? '물품') : c ? c.name : '';
+    return { key: 'stealReturn', label: stealNm ? `훔친 ${stealNm} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다', zone: 'home' };
   }
   if (shouldDeliverHarvest(n, hour)) {
     const h = B[n.carry.targetHouseIdx];

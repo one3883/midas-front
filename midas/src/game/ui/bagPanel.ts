@@ -4,8 +4,8 @@
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
 import { CROP_IDS, CROPS } from '../map/crops';
+import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { ITEM_NAMES, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
@@ -42,7 +42,7 @@ function describe(id: string): string {
   if (id === 'money') return '연방 통일화폐.';
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
-  if (id === 'hair') return '변환한 머리카락. 다시 자란다.';
+  if (id === 'hair') return '재질로 바꾼 머리카락. 다시 자란다.';
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (RELICS[id]) {
@@ -70,13 +70,16 @@ function foodInfo(id: string): { meals: number; unit: string } | null {
   return null;
 }
 
-function eatFromBag(it: Entry) {
+export function eatFromBag(it: { id: string; name: string }) {
   const info = foodInfo(it.id);
-  if (!info || !removeItem(P.inv, it.id, 1)) return;
-  P.ateDay = dayOf();
-  P.hunger = 0;
+  if (!info) return;
+  if (P.full >= TOO_FULL) {
+    log('배가 불러 더 들어가지 않는다.');
+    return;
+  }
+  if (!removeItem(P.inv, it.id, 1)) return;
+  eat(info.meals * FULL_PER_MEAL, `${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
   gainStamina(info.meals * 6, '');
-  log(`${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
 }
 
 function storeAtHome(it: Entry) {

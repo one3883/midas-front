@@ -8,7 +8,7 @@
 
 import { openTownMap } from './townMap';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { fullBand } from '../player/hunger';
 import { ITEM_NAMES } from '../player/inventory';
 import { foodMenu, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
@@ -85,7 +85,7 @@ function drawPlayerPortraitBox(px: number, py: number, size: number) {
 
 function drawMenu() {
   const items: [string, SpriteName, () => void][] = [
-    ['변환', 'iconSpark', run(transformMenu)],
+    ['몸 바꾸기', 'iconSpark', run(transformMenu)],
     ['유물 칸', 'iconShield', run(relicMenu)],
     ...(showFoodMenu() ? ([['먹을 것', 'iconFood', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
     ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
@@ -175,8 +175,8 @@ function statsLines(): string[] {
   const out = [
     `${pname()} · ${P.age}세 · ${st}`,
     `재질 ${P.mat || '아직 모름'}${P.matKind === 'unknown' && !P.revealed ? ' (심판관은 쓸모없다 했다)' : ''} · ${P.stage}단계 · 수련도 ${P.skill.toFixed(1)}/10`,
-    P.mat && !pMonster() ? `변환 실수 위험 약 ${Math.round(transformChance() * 100)}%` : '',
-    `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · ${P.ateDay === dayOf() ? '오늘은 먹었다' : P.hunger ? `${P.hunger}일째 굶었다` : '아직 안 먹었다'}`,
+    P.mat && !pMonster() ? `바꾸다 실수할 위험 약 ${Math.round(transformChance() * 100)}%` : '',
+    `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · 배부름 ${Math.ceil(P.full)} (${fullBand()})${P.hunger ? ` · ${P.hunger}일째 굶었다` : ''}`,
     '',
     '[몸]',
     ...PARTS.map(([k]) => {
@@ -236,7 +236,7 @@ export function drawPanels() {
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null));
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true);
   else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t));
-  else if (panel.kind === 'notes') drawTextPanel('수첩: 변환', noteLines());
+  else if (panel.kind === 'notes') drawTextPanel('수첩: 몸 바꾸기', noteLines());
 }
 
 /** 수첩 '변환' 쪽: 3장 수업에서 적은 줄 (prologue/ch3.ts note) + 방과 후에 고른 태그 */

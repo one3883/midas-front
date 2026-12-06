@@ -26,25 +26,32 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, B, I, bidA, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, W, B, I, bidA, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
 import { DOOR, FLOOR, STONE, WALL } from '../src/game/map/tiles';
 import { canStep } from '../src/game/map/path';
-import { move } from '../src/game/player/actions';
+import { buyLock, move } from '../src/game/player/actions';
 import { F_ALCHEMY, F_FORGE, F_KITCHEN_STOVE, F_LOOM, furn } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
-import { buyFoodAtMarket, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
+import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, stepSecretsNight } from '../src/game/village/secrets';
-import { twistNpc } from '../src/game/village/economy';
+import { stepTheft, twistNpc } from '../src/game/village/economy';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { iconFor } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
-import { IRON_KNIGHT } from '../src/game/units/dialogue';
+import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
+import { renameOldNote } from '../src/game/prologue/ch3';
+import linesJson from '../data/dialogue/lines.json';
+import talkJson from '../data/dialogue/talk.json';
+import villageJson from '../data/dialogue/village.json';
+import rumorsJson from '../data/dialogue/rumors.json';
+import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
+import { idleRumor, rumorOf, rumors } from '../src/game/village/rumor';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
@@ -67,6 +74,13 @@ import { hourOf } from '../src/game/core/time';
 import { fill } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
+import { fullBand, tickFull } from '../src/game/player/hunger';
+import { playerNeeds } from '../src/game/player/needs';
+import { handCost } from '../src/game/rules/stamina';
+import { eatFromBag } from '../src/game/ui/bagPanel';
+import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
+import { logLines } from '../src/game/ui/log';
+import { hideout } from '../src/game/map/map';
 
 seedEvents(412);
 initVillage();
@@ -502,7 +516,7 @@ assert.equal(mapPlaceLabel('과수원지기 집', 'door', { myHomeName: '주인�
 const innFamilyHome = houses.find((h) => h.name === '남쪽 이층집')!;
 assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 집', residents: family(innFamilyHome) })?.text, '여관 주인의 집');
 assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈 움막은 숨겨야 함');
-assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '움막');
+assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '내 집');
 
 // 15. 건물 벽 완전 봉합(문 이외 출입/대각선 벽 틈 통과 금지) · 확장 중앙 여관 & 실생활 가구 인테리어 검증
 for (const b of B) {
@@ -978,7 +992,384 @@ assert.equal(qCoward.steppedUp?.who, cowardKin.name, '누구를 지켰는지 남
 const afterLine = quirkLine(qCoward);
 assert.ok(afterLine && qCoward.steppedUp?.told, '그 뒤 물으면 그날 이야기를 한다');
 
+// 22. 평소 대사(data/dialogue/lines.json·talk.json): 빈칸이 다 채워지고, 상황마다 제 칸의 말을 한다
+const fullVars = { player: '알릭', name: '엘라', mat: '화강암', job: '농부', who: '브로디' };
+const allTemplates = (o: unknown): string[] => (Array.isArray(o) ? o.filter((s) => typeof s === 'string') : o && typeof o === 'object' ? Object.entries(o).filter(([k]) => !k.startsWith('_')).flatMap(([, v]) => allTemplates(v)) : []);
+const tplCount = [linesJson, talkJson].flatMap(allTemplates).map((t) => {
+  const s = fill(t, fullVars);
+  assert.ok(!/[{}]/.test(s), `빈칸이 남는 대사: ${t}`);
+  return s;
+}).length;
+for (const key of Object.keys(linesJson).filter((k) => !k.startsWith('_'))) assert.ok(LINES[key]?.length, `LINES에 ${key} 대사가 있다`);
+// 날씨·시각을 바꿔 가며 모든 주민에게 말을 건다
+G.lastDeadName = '브로디';
+const weathers = ['맑음', '비', '폭풍', '바람', '눈'];
+let talked = 0;
+for (let r = 0; r < 10; r++) {
+  G.weather = weathers[r % weathers.length];
+  G.mins = Math.floor(G.mins / 1440) * 1440 + r * 144;
+  for (const n of G.npcs) {
+    const l = talkLine(n);
+    if (l === null) continue;
+    talked++;
+    assert.ok(l.trim() && !/undefined|[{}]/.test(l), `${n.name}(${n.job})의 대사가 깨졌다: ${l}`);
+  }
+}
+assert.ok(talked > G.npcs.length, '깨어 있는 주민이 말을 한다');
+// 상황마다 제 칸의 말이 나온다 (앞 칸의 확률 때문에 여러 번 말을 건다)
+const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life)!;
+setTr(talkSpeaker, {});
+const heard = (lines: string[], who?: string) => {
+  const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
+  for (let i = 0; i < 200; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true;
+  return false;
+};
+G.lastDeadName = null;
+talkSpeaker.key = 'work';
+talkSpeaker.met = false;
+assert.ok(heard(talkJson.bond['처음']), '처음 말을 섞는 사람은 첫마디를 한다');
+talkSpeaker.met = true;
+talkSpeaker.bond = -20;
+assert.ok(heard(talkJson.bond['껄끄러운 사이']), '사이가 틀어진 사람은 퉁명하게 말한다');
+talkSpeaker.bond = 40;
+assert.ok(heard(talkJson.bond['친한 사이']), '친한 사이면 가끔 그 사이의 말을 한다');
+talkSpeaker.life!.romance = { partnerId: -1, partnerName: P.name, stage: '연인', score: 80 };
+assert.ok(heard(talkJson.romance.playerLover), '주인공과 연인이면 주인공에게 하는 말');
+talkSpeaker.life!.romance = { stage: '없음', score: 0 };
+talkSpeaker.life!.sharedTag = 'forest_hound';
+talkSpeaker.life!.sharedPartner = '브로디';
+assert.ok(heard(talkJson.sharedTag.forest_hound, '브로디'), '함께 겪은 일을 그 사람 이름으로 꺼낸다');
+setTr(talkSpeaker, { 야망: 90 });
+assert.ok(heard(talkJson.trait['야망+']), '성향이 아주 높으면 그 성향의 말');
+
+// 23. 마을에 난 일(data/dialogue/village.json)과 소문(rumors.json): 며칠 동안 이야기하고, 소문은 틀로 퍼진다
+for (const t of [villageJson, rumorsJson].flatMap(allTemplates)) assert.ok(!/[{}]/.test(fill(t, fullVars)), `빈칸이 남는 대사: ${t}`);
+const vSpeaker = talkSpeaker;
+setTr(vSpeaker, {});
+G.recent = [];
+G.crisis = null;
+const vDay = dayOf();
+const topicsNow = () => villageTopics(vSpeaker).map((t) => t.lines);
+// 진행 중인 위기
+G.crisis = { kind: 'bear', untilDay: vDay + 3, reason: '', goods: ['meat'] };
+assert.ok(topicsNow().includes(villageJson.crisis.bear.during), '곰 위기 동안엔 그 이야기를 한다');
+G.crisis = null;
+// 주인공이 뒤틀린 자를 잡았다: 옛 이름이 들어간 말, 같은 날 같은 일은 한 번만 적는다
+noteRecent({ kind: 'twistedKilled', who: '브로디', byPlayer: true });
+noteRecent({ kind: 'twistedKilled', who: '브로디', byPlayer: true });
+assert.equal(G.recent.length, 1, '같은 날 같은 일은 한 번만 적는다');
+assert.ok(topicsNow().includes(villageJson.twistedKilledByPlayer), '주인공이 잡은 일은 그 칸의 말');
+const vWant = new Set(villageJson.twistedKilledByPlayer.map((t) => fill(t, { player: P.name, who: '브로디' })));
+let vHeard = false;
+for (let i = 0; i < 300 && !vHeard; i++) vHeard = vWant.has(talkLine(vSpeaker) ?? '');
+assert.ok(vHeard, '말을 걸면 마을에 난 일을 이야기한다');
+noteRecent({ kind: 'crisisSolved', crisis: 'bandit' });
+assert.ok(topicsNow().includes(villageJson.crisis.bandit.solved), '저절로 풀린 위기는 solved');
+// 저장했다 불러와도 남는다
+saveGame();
+loadGame();
+assert.equal(G.recent.length, 2, '최근 일 기록이 저장된다');
+// 사흘이 지나면 더는 꺼내지 않는다
+for (const e of G.recent) e.day -= RECENT_DAYS;
+assert.ok(!topicsNow().includes(villageJson.twistedKilledByPlayer), '며칠 지난 일은 꺼내지 않는다');
+// 소문 틀: 빈칸이 채워져 로그 소문이 된다
+rumorOf('playerPaidStone', { player: P.name, who: '브로디' });
+const lastRumor = rumors[rumors.length - 1].t;
+assert.ok(rumorsJson.playerPaidStone.map((t) => fill(t, { player: P.name, who: '브로디' })).includes(lastRumor), '소문 틀이 채워진다');
+// 소문 없는 날 밤의 바깥 이야기: 그날 소문이 있으면 내지 않는다
+const before = rumors.length;
+idleRumor(dayOf());
+assert.equal(rumors.length, before, '그날 소문이 이미 있으면 바깥 이야기는 안 돈다');
+G.recent = [];
+// 용어를 바꾸기 전 수첩 줄은 불러올 때 지금 줄로 고친다 (같은 줄이 두 번 적히지 않게)
+assert.equal(renameOldNote('[변환 사다리] 1단계 바꾸기: 바꾼 곳은 기능을 잃고, 바꾼 순간의 모양으로 굳는다. 첫 변환은 심판 날이다.'), '[세 단계] 1단계 바꾸기: 바꾼 곳은 기능을 잃고, 바꾼 순간의 모양으로 굳는다. 처음 바꾸는 날은 심판 날이다.');
+
+// 24. 주인공 배부름 게이지(player/hunger.ts): 시간 감소, [먹기], 아침밥, 구간 효과, 21:30 굶은 날, 저장/불러오기
+G.dead = false;
+G.paused = false;
+G.monthRun = null;
+G.sleeping = false;
+P.gone = false;
+P.jailedUntil = 0;
+P.form = 'human';
+P.story = 'free';
+// (1) 깨어 있는 3시간(90턴) 동안 약 12 감소, 잠든 동안은 약 3 감소
+P.full = 80;
+for (let i = 0; i < 90; i++) tickFull();
+assert.ok(Math.abs(P.full - 68) < 0.01, `깨어 있는 3시간 동안 배부름이 약 12 줄어야 함: ${P.full}`);
+G.sleeping = true;
+const fullBeforeSleep = P.full;
+for (let i = 0; i < 90; i++) tickFull();
+assert.ok(Math.abs(fullBeforeSleep - P.full - 3) < 0.01, `잠든 3시간 동안 배부름이 약 3 줄어야 함: ${fullBeforeSleep - P.full}`);
+G.sleeping = false;
+// (2) 빵 [먹기] -> +40, 95 이상이면 먹지 않고 빵도 줄지 않음
+P.full = 50;
+addItem(P.inv, 'bread', 2);
+const breadBeforeEat = countItem(P.inv, 'bread');
+eatFromBag({ id: 'bread', name: ITEM_NAMES.bread });
+assert.equal(P.full, 90, '빵을 먹으면 배부름이 40 올라야 함');
+assert.equal(countItem(P.inv, 'bread'), breadBeforeEat - 1, '빵 1개가 줄어야 함');
+P.full = 95;
+eatFromBag({ id: 'bread', name: ITEM_NAMES.bread });
+assert.equal(P.full, 95, '배부름 95 이상이면 더 먹지 못해야 함');
+assert.equal(countItem(P.inv, 'bread'), breadBeforeEat - 1, '못 먹었을 땐 빵 개수가 줄지 않아야 함');
+// (3) 아침 7시 집 안 -> 아침밥 +30, 같은 날 두 번은 안 먹음, 집이 굶으면 안 먹음
+const bDay = dayOf();
+P.x = P.home.floors[0][0];
+P.y = P.home.floors[0][1];
+P.home.hunger = 0;
+P.breakfastDay = -1;
+P.full = 40;
+playerNeeds(7, bDay, 7 * 60);
+assert.equal(P.breakfastDay, bDay, '아침 7시 집 안에서는 아침밥을 먹어야 함');
+assert.ok(P.full > 69 && P.full <= 70, `아침밥으로 +30(매 턴 감소 제외) 올라야 함: ${P.full}`);
+const fullAfterBreakfast = P.full;
+playerNeeds(8, bDay, 8 * 60);
+assert.ok(P.full < fullAfterBreakfast, '같은 날 두 번 아침밥을 먹지 않아야 함');
+P.home.hunger = 2;
+P.full = 40;
+playerNeeds(7, bDay + 1, 7 * 60);
+assert.notEqual(P.breakfastDay, bDay + 1, '집이 굶는 날에는 아침밥을 먹지 못해야 함');
+assert.ok(P.full < 40, '집이 굶으면 아침밥이 올라서는 안 됨');
+P.home.hunger = 0;
+// (4) 구간 경계 및 손일 비용 1.2배
+assert.equal(fullBand(30), '보통');
+assert.equal(fullBand(29), '배고픔');
+assert.equal(fullBand(0), '굶주림');
+P.body.trans = {};
+P.full = 30;
+const normalHand = handCost(P, 10);
+P.full = 29;
+assert.equal(handCost(P, 10), Math.round(normalHand * 1.2), '배고픔 구간에서는 손일 비용이 1.2배여야 함');
+// (5) 21:30에 배부름 0 -> P.hunger +1, 배부름 10 -> 그대로
+P.hunger = 0;
+P.full = 0;
+playerNeeds(21, bDay + 2, 21 * 60 + 30);
+assert.equal(P.hunger, 1, '21:30에 배부름이 0이면 굶은 날이 +1 되어야 함');
+P.hunger = 0;
+P.full = 10;
+playerNeeds(21, bDay + 3, 21 * 60 + 30);
+assert.equal(P.hunger, 0, '21:30에 배부름이 남아 있으면 굶은 날이 늘지 않아야 함');
+// (6) 저장/불러오기 보존 및 옛 저장(full 없음) 기본값 70 복구
+P.full = 42;
+saveGame();
+P.full = 99;
+loadGame();
+assert.equal(P.full, 42, '저장 후 불러와도 P.full이 보존되어야 함');
+const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v7')!);
+delete oldRaw.P.full;
+delete oldRaw.P.breakfastDay;
+delete oldRaw.P.dinnerDay;
+localStorage.setItem('midas-deungjan-v7', JSON.stringify(oldRaw));
+loadGame();
+assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
+
+// 25. 곳간·궤짝·숨긴 자리와 도둑 (village/storage.ts)
+for (const h of [...houses, hideout]) {
+  const s1 = houseSpots(h);
+  const s2 = houseSpots(h);
+  assert.deepEqual(s1, s2, `${h.name}: 같은 집을 두 번 물어도 같은 자리여야 함`);
+  const hasPos = (p: [number, number]) => h.floors.some(([fx, fy]) => fx === p[0] && fy === p[1]);
+  assert.ok(hasPos(s1.pantry), `${h.name}: 곳간 칸이 그 집 floors 안에 있어야 함`);
+  assert.ok(hasPos(s1.chest), `${h.name}: 궤짝 칸이 그 집 floors 안에 있어야 함`);
+}
+
+// 9.2 궤짝 저장/불러오기 유지 + 식구 저녁상이 궤짝 빵을 먹지 않음
+P.gone = false;
+G.monthRun = null;
+G.dead = false;
+const pHome = P.home!;
+const pHomeIdx = B.indexOf(pHome);
+assert.ok(pHomeIdx >= 0, '주인공 집이 B에 있어야 함');
+if (dailyMealsOf(pHome) === 0) {
+  const foster = G.npcs.find((n) => n.job !== '아이' && !FIGHTERS.includes(n.job));
+  assert.ok(foster, '실험용 식구가 있어야 함');
+  foster!.home = pHome;
+}
+pHome.goods = {};
+pHome.pantry = {};
+pHome.chest = { money: 5, items: { bread: 1 } };
+saveGame();
+pHome.chest = { money: 0, items: {} };
+loadGame();
+const pHomeAfterLoad = P.home!;
+assert.equal(pHomeAfterLoad.chest?.money, 5, '저장 후 불러와도 궤짝 돈 5냥이 남아야 함');
+assert.equal(pHomeAfterLoad.chest?.items.bread, 1, '저장 후 불러와도 궤짝 빵 1개가 남아야 함');
+pHomeAfterLoad.goods = {};
+pHomeAfterLoad.pantry = {};
+pHomeAfterLoad.mealCredit = 0;
+const dinnerRes = eatDinnerFromPantry(pHomeAfterLoad);
+assert.equal(dinnerRes.fed, 0, '곳간이 비어 있으면 궤짝 빵을 저녁상으로 먹지 않아야 함');
+assert.equal(pHomeAfterLoad.chest?.items.bread, 1, '식구 저녁상 뒤에도 궤짝 빵이 남아 있어야 함');
+
+const stepCell = (npc: (typeof G.npcs)[number], cell: number) => {
+  npc.x = cell % W;
+  npc.y = Math.floor(cell / W);
+};
+const thief = G.npcs.find(
+  (n) => n.home !== pHomeAfterLoad && n.job !== '아이' && n.home.floors.length > 0 && !FIGHTERS.includes(n.job),
+);
+assert.ok(thief, '도둑 테스트용 NPC가 있어야 함');
+const resetThief = () => {
+  thief!.jailedUntil = 0;
+  thief!.fugitive = false;
+  thief!.leaving = false;
+  thief!.leavingWest = false;
+  thief!.theft = null;
+  thief!.carry = null;
+  thief!.path = [];
+};
+
+// 9.3 도둑은 곳에 빵이 있으면 궤짝보다 빵을 먼저 가져간다
+resetThief();
+pHomeAfterLoad.goods = { bread: 2 };
+pHomeAfterLoad.pantry = {};
+pHomeAfterLoad.chest = { money: 10, items: {} };
+pHomeAfterLoad.hidden = { money: 0, items: {} };
+pHomeAfterLoad.lock = 0;
+thief!.x = pHomeAfterLoad.door[0];
+thief!.y = pHomeAfterLoad.door[1];
+thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+for (let i = 0; i < 40 && thief!.theft && thief!.theft.phase !== 'return'; i++) {
+  stepTheft(thief!, stepCell);
+}
+assert.equal(thief!.theft?.phase, 'return', '곳간 빵을 훔쳐 돌아가는 단계여야 함');
+assert.equal(thief!.theft?.goodId, 'bread', '곳간에 빵이 있으면 빵을 먼저 가져가야 함');
+assert.equal(pHomeAfterLoad.goods.bread ?? 0, 0, '곳간 빵 2개가 빠져나가야 함');
+assert.equal(pHomeAfterLoad.chest.money, 10, '곳간을 턴 뒤 궤짝 돈은 그대로여야 함');
+
+// 9.4 곳간이 비고 궤짝이 쇠 자물쇠(2)면 못 가져가고, 자물쇠(0)이면 가져간다
+resetThief();
+pHomeAfterLoad.goods = {};
+pHomeAfterLoad.pantry = {};
+pHomeAfterLoad.money = 0;
+pHomeAfterLoad.chest = { money: 10, items: {} };
+pHomeAfterLoad.hidden = { money: 0, items: {} };
+pHomeAfterLoad.lock = 2;
+thief!.x = pHomeAfterLoad.door[0];
+thief!.y = pHomeAfterLoad.door[1];
+thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+for (let i = 0; i < 40 && thief!.theft; i++) stepTheft(thief!, stepCell);
+assert.equal(thief!.theft, null, '쇠 자물쇠 궤짝이면 포기하고 도둑 상태를 마쳐야 함');
+assert.equal(thief!.carry, null, '쇠 자물쇠면 아무것도 못 들어야 함');
+assert.equal(pHomeAfterLoad.chest.money, 10, '쇠 자물쇠 궤짝의 돈은 줄지 않아야 함');
+
+resetThief();
+pHomeAfterLoad.lock = 0;
+thief!.x = pHomeAfterLoad.door[0];
+thief!.y = pHomeAfterLoad.door[1];
+thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+for (let i = 0; i < 40 && thief!.theft && thief!.theft.phase !== 'return'; i++) {
+  stepTheft(thief!, stepCell);
+}
+assert.equal(thief!.theft?.phase, 'return', '자물쇠가 없으면 궤짝 돈을 가져가야 함');
+assert.equal(thief!.theft?.cash, 4, '궤짝에서 4냥을 훔쳐야 함');
+assert.equal(pHomeAfterLoad.chest.money, 6, '궤짝 돈이 6냥 남아야 함');
+
+// 9.5 나무 빗장(1): 뒤지는 동안 자는 어른 깨우기 확률 1이면 반드시 잡힌다
+resetThief();
+pHomeAfterLoad.goods = {};
+pHomeAfterLoad.pantry = {};
+pHomeAfterLoad.money = 0;
+pHomeAfterLoad.chest = { money: 10, items: {} };
+pHomeAfterLoad.hidden = { money: 0, items: {} };
+pHomeAfterLoad.lock = 1;
+const sleeper = family(pHomeAfterLoad).find((m) => m !== thief && m.job !== '아이');
+assert.ok(sleeper, '주인공 집에 깨어날 어른 NPC가 있어야 함');
+sleeper!.key = 'sleep';
+sleeper!.x = pHomeAfterLoad.floors[0][0];
+sleeper!.y = pHomeAfterLoad.floors[0][1];
+thief!.x = houseSpots(pHomeAfterLoad).chest[0];
+thief!.y = houseSpots(pHomeAfterLoad).chest[1];
+thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+for (let i = 0; i < 10 && thief!.theft; i++) stepTheft(thief!, stepCell, 1);
+assert.equal(thief!.theft, null, '자는 어른이 깨면 도둑질이 즉시 중단되어야 함');
+assert.ok((thief!.jailedUntil ?? 0) > G.mins, '깨어난 식구에게 잡혀 감옥에 가야 함');
+assert.equal(pHomeAfterLoad.chest.money, 10, '잡히면 돈이 줄지 않아야 함');
+
+// 9.6 + 9.9 + 9.7: 앞에서 가져간 게 있으면 숨긴 자리는 건드리지 않고, 들고 문->곳간 칸까지 가서 넣으며, 아침 알림이 뜬다
+resetThief();
+pHomeAfterLoad.goods = { bread: 1 };
+pHomeAfterLoad.pantry = {};
+pHomeAfterLoad.chest = { money: 10, items: {} };
+pHomeAfterLoad.hidden = { money: 20, items: { meat: 3 } };
+pHomeAfterLoad.lock = 0;
+pHomeAfterLoad.robbedLog = [];
+thief!.home.goods = { ...(thief!.home.goods ?? {}), bread: 0 };
+const thiefBreadBefore = thief!.home.goods.bread ?? 0;
+thief!.x = pHomeAfterLoad.door[0];
+thief!.y = pHomeAfterLoad.door[1];
+thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+for (let i = 0; i < 40 && thief!.theft && thief!.theft.phase !== 'return'; i++) {
+  stepTheft(thief!, stepCell);
+}
+assert.equal(thief!.theft?.phase, 'return', '빵 1덩이를 훔쳐 돌아가기 시작해야 함');
+assert.equal(thief!.carry?.goodId, 'bread', '훔친 턴부터 n.carry.goodId === bread 여야 함');
+assert.equal(pHomeAfterLoad.hidden.money, 20, '곳간에서 훔쳤으면 숨긴 자리 돈은 그대로여야 함');
+assert.equal(pHomeAfterLoad.hidden.items.meat, 3, '곳간에서 훔쳤으면 숨긴 자리 고기는 그대로여야 함');
+
+thief!.theft!.caught = false;
+thief!.x = thief!.home.door[0];
+thief!.y = thief!.home.door[1];
+thief!.path = [];
+// 자기 집 문에서 첫 걸음(또는 곳간 칸 도착 전): 아직 자기 집 goods.bread가 늘지 않는다
+stepTheft(thief!, stepCell);
+const thiefSpots = houseSpots(thief!.home);
+if (thief!.x !== thiefSpots.pantry[0] || thief!.y !== thiefSpots.pantry[1]) {
+  assert.equal(thief!.home.goods?.bread ?? 0, thiefBreadBefore, '자기 집 문에 닿은 시점에는 아직 자기 집 goods.bread가 늘지 않아야 함');
+  assert.equal(thief!.carry?.goodId, 'bread', '곳간 칸 전까지는 계속 빵을 들고 있어야 함');
+}
+for (let i = 0; i < 40 && thief!.theft; i++) stepTheft(thief!, stepCell);
+assert.equal(thief!.theft, null, '자기 집 곳간 칸에 넣고 도둑 행동을 마쳐야 함');
+assert.equal(thief!.carry, null, '곳간 칸에 넣은 뒤 n.carry가 비어야 함');
+assert.equal(thief!.home.goods?.bread, thiefBreadBefore + 1, '곳간 칸에 닿은 턴에 자기 집 goods.bread가 1 늘어야 함');
+
+const logsBeforeRobNotice = logLines.length;
+const noticed = notifyPlayerRobbedMorning();
+assert.equal(noticed, true, '주인공 집이 털린 뒤 첫 아침 알림이 떠야 함');
+assert.equal(logLines.length, logsBeforeRobNotice + 1, '아침 알림 로그가 한 줄 나와야 함');
+assert.ok(logLines[logLines.length - 1].t.includes('빵 1덩이'), '아침 알림에 훔쳐간 품목이 포함되어야 함');
+assert.equal(notifyPlayerRobbedMorning(), false, '이미 알린 흔적은 다시 알리지 않아야 함');
+
+// 9.8 대장장이에게 쇠 자물쇠 사기: P.home.lock === 2, 돈 25냥 감소
+const lockSmith = G.npcs.find((n) => n.job === '대장장이');
+assert.ok(lockSmith, '대장장이가 있어야 함');
+pHomeAfterLoad.lock = 0;
+G.money = 30;
+assert.equal(buyLock(lockSmith!, 2), true, '쇠 자물쇠 구매에 성공해야 함');
+assert.equal(pHomeAfterLoad.lock, 2, '구매 후 P.home.lock === 2 여야 함');
+assert.equal(G.money, 5, '쇠 자물쇠 가격 25냥이 차감되어야 함');
+
+// 9.10 돈을 훔친 도둑이 가는 길에 죽으면 그 자리에 coin이 떨어지고 피해 집 돈은 돌아가지 않는다
+resetThief();
+pHomeAfterLoad.goods = {};
+pHomeAfterLoad.pantry = {};
+pHomeAfterLoad.money = 0;
+pHomeAfterLoad.lock = 0;
+pHomeAfterLoad.chest = { money: 10, items: {} };
+pHomeAfterLoad.hidden = { money: 0, items: {} };
+thief!.x = pHomeAfterLoad.door[0];
+thief!.y = pHomeAfterLoad.door[1];
+thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+for (let i = 0; i < 40 && thief!.theft && thief!.theft.phase !== 'return'; i++) {
+  stepTheft(thief!, stepCell);
+}
+assert.equal(thief!.carry?.cash, 4, '돈을 훔친 도둑은 n.carry.cash를 들어야 함');
+assert.equal(pHomeAfterLoad.chest.money, 6, '궤짝 돈 4냥이 빠져나갔어야 함');
+const dropX = thief!.x;
+const dropY = thief!.y;
+const coinsBeforeDeath = G.items
+  .filter((it): it is Extract<typeof it, { kind: 'coin' }> => it.kind === 'coin' && it.x === dropX && it.y === dropY)
+  .reduce((s, it) => s + it.amt, 0);
+npcDie(thief!, '테스트 사망');
+const coinsAfterDeath = G.items
+  .filter((it): it is Extract<typeof it, { kind: 'coin' }> => it.kind === 'coin' && it.x === dropX && it.y === dropY)
+  .reduce((s, it) => s + it.amt, 0);
+assert.equal(coinsAfterDeath, coinsBeforeDeath + 4, '도둑이 죽은 자리에 훔친 4냥 coin이 떨어져야 함');
+assert.equal(pHomeAfterLoad.chest.money, 6, '도둑이 죽어도 피해 집 돈은 돌아가지 않아야 함');
+
 console.log('TEST SUITE PASSED:', {
+  dialogueTemplates: tplCount,
   iconsChecked: allIds.length,
   boughtFromStore: bought.units,
   knightPortraits: ikPortraits.size,

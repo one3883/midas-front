@@ -42,8 +42,9 @@ export function createSecret(params: {
   culprit: Npc;
   hiddenFoe?: Foe;
   hiddenName?: string;
+  lootWhat?: string;
 }): VillageSecret | null {
-  const { kind, house, culprit, hiddenFoe, hiddenName } = params;
+  const { kind, house, culprit, hiddenFoe, hiddenName, lootWhat } = params;
   const idx = B.indexOf(house);
   if (idx < 0 || activeSecrets().length >= MAX_ACTIVE_SECRETS) return null;
   if (secretForHouse(house)) return null;
@@ -55,6 +56,7 @@ export function createSecret(params: {
     culpritId: culprit.id,
     culpritName: culprit.name,
     hiddenName: hiddenName ?? hiddenFoe?.origin,
+    lootWhat,
     day: dayOf(),
     clues: [],
     status: 'hidden',
@@ -201,6 +203,9 @@ export function inspectSecretAtHouse(s: VillageSecret): string {
     return `${hn} 헛간 틈새로 날고기 조각과 쇠붙이 긁힌 자국이 선명하다. 안에 숨겨둔 ${J(s.hiddenName ?? '식구', '이', '가')} 낮게 숨을 고르고 있다.`;
   }
   if (s.kind === 'theftRing') {
+    if (s.lootWhat) {
+      return `${hn} 창고 구석에 남의 집에서 빼돌린 ${J(s.lootWhat, '이', '가')} 천으로 덮여 숨겨져 있다.`;
+    }
     return `${hn} 창고 구석에 남의 집 낙인이 찍힌 곡식 자루와 훔친 잔돈 꾸러미가 천으로 덮여 있다.`;
   }
   return `${hn} 헛간 널빤지 아래에 봉인 도장이 뜯긴 밀수 상자와 상단 쪽지가 숨겨져 있다.`;

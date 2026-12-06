@@ -21,6 +21,7 @@ import { rumor } from '../village/rumor';
 import { act } from './actions';
 import { burst } from '../combat/effects';
 import { P, pMonster } from './player';
+import { fullBand } from './hunger';
 import { drainStamina } from './stamina';
 
 const LIMBS: LimbName[] = ['왼팔', '오른팔', '왼다리', '오른다리'];
@@ -28,7 +29,9 @@ const LIMBS: LimbName[] = ['왼팔', '오른팔', '왼다리', '오른다리'];
 /** 지금 변환하면 실수할 확률. 수련할수록 줄고, 굶거나 크게 다치면 는다 */
 export function transformChance(): number {
   let f = Math.max(0.02, 0.12 - P.skill * 0.01);
-  if (P.hunger >= 2) f += 0.06;
+  const band = fullBand();
+  if (band === '굶주림') f += 0.06;
+  else if (band === '몹시 배고픔') f += 0.03;
   if (P.body.몸통.hp < 6) f += 0.05;
   if (P.tags?.includes('이론숙지')) f *= 0.6; // 3장 방과 후: 변환 안정성 이론을 팠다
   return f;
@@ -53,7 +56,7 @@ export function transformPart(part: LimbName | '머리카락', forced?: boolean)
     return true;
   }
   P.body.trans[part] = true;
-  log(`${J(part, '을', '를')} ${J(P.mat!, '으로', '로')} 바꿨다. 변환한 순간의 모양 그대로 굳었다. ${P.stage >= 2 ? '2단계를 익혀서 되돌릴 수 있다.' : '다시는 움직이지 않는다.'}`);
+  log(`${J(part, '을', '를')} ${J(P.mat!, '으로', '로')} 바꿨다. 바꾼 순간의 모양 그대로 굳었다. ${P.stage >= 2 ? '2단계를 익혀서 되돌릴 수 있다.' : '다시는 움직이지 않는다.'}`);
   drainStamina(10); // 변환은 기력을 크게 쓴다 (player/stamina.ts)
   if (part.includes('팔') && EARTH.includes(P.mat!)) log('돌손이다. 낮에 동쪽 강가에 서 있으면 강꾼 품삯을 받는다.');
   return true;
@@ -63,11 +66,11 @@ export function transformPart(part: LimbName | '머리카락', forced?: boolean)
 export function transformMenu() {
   if (G.dead || G.paused || P.gone) return;
   if (!P.mat) {
-    log('아직 심판 전이다. 생애 첫 변환은 심판 날 머리카락이다.');
+    log('아직 심판 전이다. 생애 처음 바꾸는 것은 심판 날 머리카락이다.');
     return;
   }
   if (pMonster() && !P.pilgrim) {
-    log('뒤틀린 몸은 더 변환하지도 되돌리지도 못한다.');
+    log('뒤틀린 몸은 더 바꾸지도 되돌리지도 못한다.');
     return;
   }
   const pbody = P.body;

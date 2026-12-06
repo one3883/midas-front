@@ -236,9 +236,24 @@ export const family = (h: Building) => G.npcs.filter((n) => n.home === h);
 export const who = (n: Person) =>
   n.isPlayer ? '너' : n.met ? n.name : n.job === '기둥' ? '기둥 어르신' : `이름 모를 ${n.job}`;
 
+/** 들고 있던 훔친 물품·돈을 그 자리 땅에 떨어뜨린다 */
+export function dropCarryItem(n: Npc) {
+  const c = n.carry;
+  if (!c) return;
+  if (c.cash && c.cash > 0) {
+    G.items.push({ x: n.x, y: n.y, kind: 'coin', amt: c.cash });
+  } else {
+    const id = c.goodId || c.cropId;
+    if (id && c.qty > 0) G.items.push({ x: n.x, y: n.y, kind: 'good', id, qty: c.qty });
+  }
+  n.carry = null;
+}
+
 /** 세계에서 NPC를 뺀다 (떠남, 죽음, 붙잡힘) */
 export function removeNpc(n: Npc) {
+  if (n.carry?.purpose === 'steal') dropCarryItem(n);
   n.carry = null;
+  n.theft = null;
   G.npcs = G.npcs.filter((x) => x !== n);
   if (G.sel === n) G.sel = null;
 }

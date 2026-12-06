@@ -44,11 +44,13 @@ import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
-import { rumor } from '../village/rumor';
+import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { P, facingUnit, pMonster } from './player';
+import { nearHomeStorage, openStorageMenu } from './storageMenu';
+import { LOCK_PRICES } from '../village/storage';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
 import { equipRelic, equipped } from './relics';
@@ -156,6 +158,11 @@ export function move(dx: number, dy: number) {
     if (it.kind === 'coin') {
       G.money += it.amt!;
       log(`돈주머니를 주웠다. ${it.amt}냥.`);
+    } else if (it.kind === 'good' && it.id) {
+      const qty = it.qty ?? 1;
+      addItem(P.inv, it.id, qty);
+      const nm = ITEM_NAMES[it.id] ?? it.id;
+      log(`${J(nm, '을', '를')} ${qty}개 주웠다.`);
     } else {
       G.pknots++;
       log(`${it.mat} 빛깔의 핵을 주웠다. 장터 상인에게 넘기면 돈이 된다.`);
@@ -681,8 +688,10 @@ export function talk() {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
     const sign = signNear(P);
+    const storageNear = nearHomeStorage();
     if (cp) corpseMenu(cp, act);
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
+    else if (storageNear) openStorageMenu(storageNear);
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }
@@ -790,11 +799,37 @@ export function talk() {
   if ((n.job === '대장장이' || n.job === '재봉사') && n.key !== 'sleep') {
     const wants = n.job === '대장장이' ? ['hide', 'tool'] : ['hide', 'wool'];
     const deliv = deliveryOptions(n, wants);
-    if (deliv.length) {
+    const curLock = P.home?.lock ?? 0;
+    const lockOpts: ChoiceOption[] =
+      n.job === '대장장이' && P.home && !pMonster() && curLock < 2
+        ? [
+            ...(curLock < 1
+              ? [
+                  {
+                    label: `나무 빗장을 산다 (${LOCK_PRICES[1]}냥)`,
+                    disabled: G.money < LOCK_PRICES[1],
+                    fn: () => {
+                      buyLock(n, 1);
+                    },
+                  },
+                ]
+              : []),
+            {
+              label: `쇠 자물쇠를 산다 (${LOCK_PRICES[2]}냥)`,
+              disabled: G.money < LOCK_PRICES[2],
+              fn: () => {
+                buyLock(n, 2);
+              },
+            },
+          ]
+        : [];
+    if (deliv.length || lockOpts.length) {
       n.met = true;
-      const l = talkLine(n) ?? '재료가 마침 필요했어.';
+      const l = talkLine(n) ?? (lockOpts.length ? '집 궤짝에 채울 자물쇠가 필요해?' : '재료가 마침 필요했어.');
       choose(`“${l}” (가진 돈 ${G.money}냥)`, [
         ...deliv,
+        ...lockOpts,
+        { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
         { label: '길을 묻는다', fn: () => askWay(n) },
         { label: '그만 간다', fn: () => {} },
       ], n);
@@ -860,9 +895,29 @@ export function talk() {
     return;
   }
   // 그냥 대화
+  openNormalTalk(n, reportOpts);
+}
+
+/** 대장장이에게 주인공 집 자물쇠를 산다 (1 나무 빗장, 2 쇠 자물쇠) */
+export function buyLock(smith: Npc, level: 1 | 2): boolean {
+  if (!P.home) return false;
+  const cur = P.home.lock ?? 0;
+  if (cur >= level) return false;
+  const price = LOCK_PRICES[level];
+  if (G.money < price) return false;
+  ensureHouseFields(smith.home);
+  G.money -= price;
+  smith.home.money += price;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + price;
+  P.home.lock = level;
+  log(level === 2 ? `대장장이에게 쇠 자물쇠를 ${price}냥에 맞춰 집 궤짝에 채웠다.` : `대장장이에게 나무 빗장을 ${price}냥에 맞춰 집 궤짝에 달았다.`);
+  return true;
+}
+
+function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
   const line = talkLine(n);
   if (line === null) {
-    log(n.key === 'sleep' ? `${who(n)}: 잠든 숨소리만 들린다.` : `${who(n)}: 빛 속에서 대답이 없다. 변환 중이다.`);
+    log(n.key === 'sleep' ? `${who(n)}: 잠든 숨소리만 들린다.` : `${who(n)}: 빛 속에서 대답이 없다. 몸을 바꾸는 중이다.`);
     step();
     return;
   }
@@ -945,7 +1000,7 @@ export function talk() {
       const hint = tasteHintFrom(n);
       if (hint) choose(`“${hint}”`, [{ label: '기억해 둔다', fn: () => {} }], n);
     } }] : []),
-    ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
+    ...((n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
   // 굶거나 겨울 보온석 값을 못 낸 집 사람이면 돈·식량·보온석 대납으로 도울지 묻는다
@@ -967,7 +1022,7 @@ export function talk() {
           recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
           setCallback(n, 'coldHelp');
           log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
-          rumor(`${J(P.name, '이', '가')} ${n.name}네 보온석 값을 대신 내줬대.`);
+          rumorOf('playerPaidStone', { player: P.name, who: n.name });
         },
       });
     }
@@ -982,7 +1037,7 @@ export function talk() {
           recordPlayerBond(n, '굶던 날 주인공에게 20냥을 도움받아 급한 불을 껐다.', undefined, true);
           setCallback(n, 'moneyHelp');
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
-          rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
+          rumorOf('playerGaveMoney', { player: P.name, who: n.name });
         },
       });
     }

@@ -12,7 +12,7 @@ export const ITEM_NAMES: Record<string, string> = {
   bow: '사냥활',
   excalibur: '엑스칼리버',
   skyCloak: '하늘을 나는 옷',
-  matPart: '변환 재질 조각',
+  matPart: '재질 조각',
 };
 // 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다
 for (const id of CROP_IDS) {

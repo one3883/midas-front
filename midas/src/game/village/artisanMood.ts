@@ -307,7 +307,7 @@ function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
     desc: `모자란 유물 재료를 제 몸에서 떼어내려다 신경 제어를 놓쳐 반쯤 뒤틀려 버린 ${artisan.name}. 먹이나 사흘 이슬로 정신을 차리게 하면 되돌릴 수 있을지 모른다.`,
   };
   G.foes.push(f);
-  transferLifeToTwisted(artisan, f, '유물 재료 기한을 넘겨 자기 몸을 변환해 떼어내려다 공방에서 반쯤 뒤틀려 폭주했다.');
+  transferLifeToTwisted(artisan, f, '유물 재료 기한을 넘겨 자기 몸을 바꿔 떼어내려다 공방에서 반쯤 뒤틀려 폭주했다.');
   for (const m of family(artisan.home)) addTrauma(m, 25);
   G.artisanMood = null;
 

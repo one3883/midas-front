@@ -15,6 +15,7 @@ import { spawnBandits } from '../units/foes';
 import { dress, family, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
+import { noteRecent } from './recent';
 import { rumor } from './rumor';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
@@ -151,4 +152,5 @@ export function cultVisit() {
   if (G.sel === f) G.sel = null;
   log(`새벽, 검은 두건을 쓴 자들이 ${J(f.origin!, '이었던', '였던')} 것에게 무언가를 뿌리고 수레에 실어 간다. 아무도 나와 보지 않았다.`);
   rumor(`환생교단이 다녀갔대. ${J(f.origin!, '을', '를')} 데려갔다나. 안식파는 뒤틀린 것도 사람이라고 한대.`);
+  noteRecent({ kind: 'cultNight' });
 }

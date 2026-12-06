@@ -14,6 +14,7 @@ import { render } from '../render/render';
 import { log } from '../ui/log';
 import { handCost, trySpendStamina } from '../rules/stamina';
 import { stepWorld } from '../world';
+import { FULL_PER_STAMINA, syncFullBandLog } from './hunger';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
 import { flashback } from '../prologue/ch1';
@@ -30,12 +31,16 @@ export const exhausted = () => P.stamina <= 0;
 export function spendStamina(n: number, what: string): boolean {
   const result = trySpendStamina(P, n, what);
   if (result.message) log(result.message);
+  if (result.ok) syncFullBandLog();
   return result.ok;
 }
 
 /** 모자라도 쓴다 (싸움·변환처럼 멈출 수 없는 일). 0 아래로는 안 내려간다 */
 export function drainStamina(n: number) {
-  P.stamina = Math.max(0, P.stamina - handCost(P, n));
+  const cost = handCost(P, n);
+  P.stamina = Math.max(0, P.stamina - cost);
+  P.full = Math.max(0, P.full - cost * FULL_PER_STAMINA);
+  syncFullBandLog();
 }
 
 /** 기력을 채운다 (최대를 넘지 않는다) */
@@ -71,15 +76,15 @@ function sleepUntilMorning(): boolean {
   return !G.dead && !G.paused;
 }
 
-/** 깼을 때 기력이 얼마나 차는지. 늦게 잘수록, 굶었을수록, 겨울에 보온석이 없을수록 덜 찬다 */
-function restAmount(bedHour: number): { amt: number; why: string[] } {
+/** 깼을 때 기력이 얼마나 차는지. 늦게 잘수록, 배가 고팠을수록, 겨울에 보온석이 없을수록 덜 찬다 */
+function restAmount(bedHour: number, bedFull: number): { amt: number; why: string[] } {
   let amt = P.maxStamina;
   const why: string[] = [];
   if (bedHour >= 0 && bedHour < 6) {
     amt -= 25;
     why.push('늦게 잤다');
   }
-  if (P.hunger >= 1) {
+  if (bedFull < 30) {
     amt -= 25;
     why.push('배가 고팠다');
   }
@@ -94,6 +99,7 @@ function restAmount(bedHour: number): { amt: number; why: string[] } {
 export function sleep() {
   if (!canSleep()) return;
   const bedHour = hourOf();
+  const bedFull = P.full;
   const bd = P.home.beds?.[1] ?? P.home.floors[0];
   P.x = bd[0];
   P.y = bd[1];
@@ -103,7 +109,7 @@ export function sleep() {
     render();
     return;
   }
-  const { amt, why } = restAmount(bedHour);
+  const { amt, why } = restAmount(bedHour, bedFull);
   P.stamina = Math.max(P.stamina, amt);
   log(why.length ? `아침이다. ${why.join(', ')}. 기력이 다 차지 않았다.` : '아침이다. 개운하다.');
   render();

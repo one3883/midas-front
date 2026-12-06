@@ -62,7 +62,7 @@ export function mapPlaceLabel(
 ): MapLabelResult | null {
   if (type !== 'door') return { text: name, kind: 'public' };
   const mine = !!opts.myHomeName && name === opts.myHomeName;
-  if (mine) return { text: opts.isHideout ? '움막' : '우리 집', kind: 'mine' };
+  if (mine) return { text: opts.isHideout ? '내 집' : '우리 집', kind: 'mine' };
   if (name === '주인공 집') return { text: '부모님 집', kind: 'mine' };
   if (!isHome(name)) return { text: name, kind: 'public' };
   const jobHome = residentHouseLabel(opts.residents ?? []);
