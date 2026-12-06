@@ -10,11 +10,13 @@ import { chance } from '../core/random';
 import { G } from '../core/state';
 import { seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, generalStore, houses, innH, lordH } from '../map/map';
+import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
-import { PARTS } from '../units/body';
+import { hurt, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
-import { family } from '../units/people';
+import { addTrauma, family, who } from '../units/people';
+import { log } from '../ui/log';
+import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
@@ -742,6 +744,10 @@ export function stepTavernVisit(n: Npc, d: number) {
 
   ensureHouseFields(innH);
   ensureHouseFields(n.home);
+  if ((n.trauma ?? 0) >= 75) {
+    handleTavernTantrum(n);
+    return;
+  }
   const item =
     (innH.goods?.stew ?? 0) > 0 && n.home.money >= GOODS.stew.price
       ? 'stew'
@@ -772,6 +778,7 @@ export function stepTavernVisit(n: Npc, d: number) {
     addNpcLog(n, `집안 사정을 뒤로하고 여관에서 혼자 ${GOODS[item].name}을 ${paid}냥에 사 먹었다`);
     for (const m of family(n.home)) {
       if (m !== n && n.life && m.life) {
+        addTrauma(m, 12);
         recordMutualAction(n, m, {
           aText: `여관에서 혼자 ${GOODS[item].name}을 사 먹어 ${m.name}의 원성을 샀다.`,
           bText: `살림이 빠듯한데도 ${n.name}이(가) 여관에서 혼자 돈을 쓰고 왔다.`,
@@ -785,8 +792,40 @@ export function stepTavernVisit(n: Npc, d: number) {
     return;
   }
 
+  addTrauma(n, -4);
   addHouseLog(n.home, `${n.name}: 여관에서 ${GOODS[item].name} 사 먹음 (-${paid}냥)`);
   addNpcLog(n, `여관에서 ${GOODS[item].name}을 ${paid}냥에 사 먹고 이야기를 나눴다`);
+}
+
+/** 트라우마가 임계점(75 이상)에 달한 주민이 여관에서 난동을 부리거나 우발적으로 뒤틀린다 */
+function handleTavernTantrum(n: Npc) {
+  if ((n.trauma ?? 0) >= 85 && (n.trauma! >= 95 || chance(0.55))) {
+    twistNpc(n, 'tantrum');
+    return;
+  }
+  const innBid = B.indexOf(innH);
+  const patrons = G.npcs.filter(
+    (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4),
+  );
+  const target = patrons[0];
+  addHouseLog(n.home, `${n.name}: 누적된 분노로 여관에서 난동을 부림`);
+  addNpcLog(n, '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다');
+  log(`${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`);
+  rumor(`${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`);
+  if (target) {
+    hurt(target.body, 2);
+    for (const p of patrons) addTrauma(p, p === target ? 14 : 6);
+    if (n.life && target.life) {
+      recordMutualAction(n, target, {
+        aText: `여관에서 분을 못 이겨 ${target.name}에게 주먹을 휘둘렀다.`,
+        bText: `여관에서 난동 부리던 ${n.name}에게 얻어맞고 큰 충격을 받았다.`,
+        tag: 'tavern',
+        deltaA: -8,
+        deltaB: -15,
+      });
+    }
+  }
+  addTrauma(n, -18);
 }
 
 /** visual/timedEvents 훅: 시각 t에 맞춰 2·3단계 실물/재정 경제 사건을 실행한다 */

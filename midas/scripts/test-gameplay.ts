@@ -16,7 +16,7 @@ class FakeImage {
 (globalThis as Record<string, unknown>).HTMLImageElement = FakeImage;
 
 import { initVillage } from '../src/game/initVillage';
-import { G } from '../src/game/core/state';
+import { G, glowers } from '../src/game/core/state';
 import { seedEvents } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
 import { P } from '../src/game/player/player';
@@ -24,7 +24,7 @@ import { addItem, countItem, ITEM_NAMES, removeItem } from '../src/game/player/i
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { makeBear } from '../src/game/units/foes';
-import { FIGHTERS } from '../src/game/units/people';
+import { FIGHTERS, npcDie } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, epass, generalStore, houses, innH, lordH, shopCounter } from '../src/game/map/map';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
@@ -32,7 +32,9 @@ import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
-import { atCounter } from '../src/game/village/shops';
+import { equipRelic } from '../src/game/player/relics';
+import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
+import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { iconFor } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
@@ -123,9 +125,10 @@ const docImg = portraitOf(doc) as FakeImage | null;
 assert.ok(docImg && docImg.src.includes('village_physician'));
 
 // 5. 전 품목 아이콘 + 잡화점 수확물 매입 -> 장터 판매 -> 주민 운반/저녁식사 + 여관/상인 초기 재고
+import { atCounter } from '../src/game/village/shops';
 const allIds = [
   'money', 'dagger', 'knot', 'hair', 'hoe', 'wateringCan', 'sickle', 'overnightSeed', 'bow',
-  'dew', 'bracelet', 'wand', 'doll',
+  'dew', 'bracelet', 'wand', 'doll', 'excalibur', 'skyCloak', 'matPart',
   ...CROP_IDS,
   ...CROP_IDS.map((c) => CROPS[c].seedItem),
   ...Object.keys(GOODS),
@@ -312,4 +315,87 @@ G.foes = [crisisBear];
 killFoe(crisisBear, P);
 assert.equal(G.crisis, null, '곰을 처치해 곰이 남아 있지 않으면 공급 위기가 즉시 해소되어야 함');
 
-console.log('TEST SUITE PASSED:', { iconsChecked: allIds.length, boughtFromStore: bought.units, knightPortraits: ikPortraits.size, meatDelivPay: delivRes.money });
+// 11. 트라우마 누적·여관 난동·우발 뒤틀림 연쇄 검증
+const tHouse = houses.find((h) => h !== innH && h !== P.home && family(h).length >= 2)!;
+const [tVictim, tKin] = family(tHouse);
+tKin.trauma = 0;
+npcDie(tVictim, '실험용 사고로');
+assert.ok((tKin.trauma ?? 0) >= 35, '가족 사망 시 남은 식구 트라우마가 크게 쌓여야 함');
+
+tKin.trauma = 78;
+const innPatron = G.npcs.find((n) => n !== tKin && n.home !== innH && n.job !== '아이')!;
+innPatron.trauma = 0;
+innPatron.x = innH.floors[0][0];
+innPatron.y = innH.floors[0][1];
+tKin.x = innH.floors[0][0];
+tKin.y = innH.floors[0][1];
+tKin.tavernSlot = undefined;
+tKin.pastime = { slot: '2:eve-brawl', plan: { key: 'tavern', label: '여관 모임', zone: 'inn' } };
+stepTavernVisit(tKin, 2);
+assert.ok((innPatron.trauma ?? 0) >= 12, '여관 난동 피해자도 트라우마가 전염되어야 함');
+assert.ok((tKin.trauma ?? 0) < 78, '여관 난동으로 분노를 터뜨리면 일시적으로 트라우마가 내려가야 함');
+
+const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !== innH && n.job !== '아이')!;
+spiralNpc.trauma = 96;
+spiralNpc.x = innH.floors[0][0];
+spiralNpc.y = innH.floors[0][1];
+spiralNpc.tavernSlot = undefined;
+spiralNpc.pastime = { slot: '2:eve-spiral', plan: { key: 'tavern', label: '여관 모임', zone: 'inn' } };
+G.foes = [];
+stepTavernVisit(spiralNpc, 2);
+assert.equal(G.npcs.includes(spiralNpc), false, '트라우마 임계 주민은 여관 난동 중 우발적으로 뒤틀려야 함');
+const spiralTw = G.foes.find((f) => f.kind === 'tw' && f.origin === spiralNpc.name);
+assert.ok(spiralTw && spiralTw.aggr === true, '우발 뒤틀림으로 선공 뒤틀린 자가 여관 안에 나타나야 함');
+
+// 12. 장인 변환 충동(대장장이 엑스칼리버 · 재봉사 하늘을 나는 옷 · 형광빛 · 기한 초과 폭주 및 인간 구출) 검증
+G.artisanMood = null;
+G.lastMoodDay = -99;
+G.craftedRelics = {};
+const smith = G.npcs.find((n) => n.job === '대장장이')!;
+const mood1 = startArtisanMood(smith, 5, 'matPart');
+assert.equal(mood1.relicId, 'excalibur');
+assert.equal(moodBlockedDoor(smithyH), smith, '충동 중 대장간 문에서 장인이 외부 진입을 막아야 함');
+assert.equal(matPartPrice('금'), 600);
+assert.equal(matPartPrice('화강암'), 300);
+const donor = G.npcs.find((n) => n !== smith && n.mat === mood1.specialMat && n.job !== '아이' && n.job !== '학생' && intactLimbsOf(n).length === 4)!;
+donor.bond = 60;
+const severedLimb = takeMatPartFromNpc(donor, 0);
+assert.ok(severedLimb && donor.body[severedLimb].hp === 0 && intactLimbsOf(donor).length === 3, '인연이 높은 주민에게서 무작위 팔다리 1곳을 실제로 떼어 와야 함');
+addItem(P.inv, mood1.trophyId, mood1.trophyQty);
+const sub1 = submitMoodMaterials(smith);
+assert.equal(sub1.startedCrafting, true, '재료를 모두 건네면 crafting 단계로 넘어가야 함');
+glowers.length = 0;
+G.tick = 4;
+stepArtisanMoodTick();
+assert.ok(glowers.some((g) => g.n === smith), '제작 중 장인 위치에서 재질 형광빛이 나와야 함');
+G.mins = mood1.craftUntil!;
+stepArtisanMoodTick();
+assert.equal(P.excalibur, 1, '대장장이 제작 완료 시 엑스칼리버를 받아야 함');
+assert.ok(G.craftedRelics.excalibur?.maker === smith.name);
+assert.ok(attacksOf(pDummy).some((a) => a.n === '엑스칼리버 일격'), '엑스칼리버 장착 시 전용 전투 스킬 해금');
+
+const tailor = G.npcs.find((n) => n.job === '재봉사')!;
+const mood2 = startArtisanMood(tailor, 20, 'knot');
+assert.equal(mood2.relicId, 'skyCloak');
+assert.equal(moodBlockedDoor(tailorShopH), tailor, '재봉사 충동 시 직물점 문 응대가 열려야 함');
+G.mins = mood2.deadline;
+G.foes = [];
+stepArtisanMoodTick();
+assert.equal(G.npcs.includes(tailor), false, '기한 초과 시 장인이 공방 안에서 반쯤 뒤틀려야 함');
+const twistedTailor = G.foes.find((f) => f.origin === tailor.name && !!f.rescueNpc)!;
+assert.ok(twistedTailor, '실패한 장인에게 인간 복귀 스냅샷(rescueNpc)이 남아야 함');
+const rescued = rescueHalfTwisted(twistedTailor);
+assert.ok(rescued && G.npcs.includes(rescued) && rescued.job === '재봉사', '진정 구출 시 원래 인간 NPC로 G.npcs에 복귀해야 함');
+
+P.skyCloak = 1;
+equipRelic('skyCloak');
+assert.ok(attacksOf(pDummy).some((a) => a.n === '바람 도약'), '하늘을 나는 옷 장착 시 전용 전투 스킬 해금');
+
+console.log('TEST SUITE PASSED:', {
+  iconsChecked: allIds.length,
+  boughtFromStore: bought.units,
+  knightPortraits: ikPortraits.size,
+  meatDelivPay: delivRes.money,
+  spiralOrigin: spiralTw.origin,
+  craftedExcalibur: G.craftedRelics.excalibur?.name,
+});

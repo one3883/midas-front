@@ -163,6 +163,7 @@ const KEY_ICON: Record<string, string> = {
   noon: 'SUN', eve: 'CHAT', judg: 'EYE', jail: 'BARS', hurt: 'CROSS', exitW: 'BAG', leave: 'BAG', heir: 'EYE', porch: 'EYE',
   // 쉬는 시간에 성향으로 고른 일 (units/leisure.ts)과 비상 반응 (units/npcAI.ts)
   visit: 'CHAT', tavern: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
+  mood: 'EXCL',
   corpse: 'CART', // 시신을 거두러 가거나 끌고 간다 (map/corpses.ts)
 };
 export function iconFor(n: Npc): string | undefined {

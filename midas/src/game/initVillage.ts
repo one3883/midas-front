@@ -15,6 +15,9 @@ export function initVillage() {
   G.shortage = {};
   G.crisis = null;
   G.lastCrisisDay = -99;
+  G.artisanMood = null;
+  G.lastMoodDay = -99;
+  G.craftedRelics = {};
   initPeople();
   initPlayer();
   initEconomy();

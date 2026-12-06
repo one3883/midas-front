@@ -34,7 +34,7 @@ import { canSee, face } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
 import { heal, legSlow, lostParts } from './body';
-import { FIGHTERS, family, removeNpc, who } from './people';
+import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { plan, retarget } from './schedule';
 
@@ -667,6 +667,15 @@ export function stepNpc(n: Npc, h: number) {
 
   // ── 5½. 시신 거두기 (map/corpses.ts가 맡긴 일) ──
   if (n.corpse !== undefined && corpseDuty(n)) return;
+
+  // 방치된 시신을 가까이에서 목격하면 트라우마가 쌓인다 (하루 1회)
+  if (!indoor(n.x, n.y) && n.job !== '아이' && n.traumaCorpseDay !== dayOf()) {
+    const grim = G.corpses.find((c) => c.carrier === undefined && G.mins - c.at >= 180 && cheb(n, c) <= 5);
+    if (grim) {
+      n.traumaCorpseDay = dayOf();
+      addTrauma(n, 15);
+    }
+  }
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
   if (n.theft && stepTheft(n, stepTo)) {

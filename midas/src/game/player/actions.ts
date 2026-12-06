@@ -10,7 +10,7 @@ import type { Building, ChoiceOption, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
-import { H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
+import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, cheb } from '../map/path';
 import { RIVER, LAKE } from '../map/tiles';
@@ -38,13 +38,14 @@ import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
+import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor } from '../village/rumor';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { P, facingUnit, pMonster } from './player';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
-import { equipRelic } from './relics';
+import { equipRelic, equipped } from './relics';
 
 /** n턴 동안 세계를 돌리고 화면을 그린다 */
 export function act(n: number) {
@@ -137,6 +138,13 @@ export function move(dx: number, dy: number) {
     shopLockedNotice(locked);
     return;
   }
+  if (!indoor(P.x, P.y) && indoor(nx, ny)) {
+    const moodArtisan = moodBlockedDoor(B[bidA[I(nx, ny)]]);
+    if (moodArtisan) {
+      log(`${moodArtisan.name}: “지금은 방해하지 마! 머릿속에 형상이 떠올랐단 말이야!” (문 앞에서 [말 걸기]로 재료를 건넬 수 있다)`);
+      return;
+    }
+  }
   const wasIndoor = indoor(P.x, P.y);
   P.x = nx;
   P.y = ny;
@@ -173,7 +181,8 @@ let nextStepAt = 0;
 function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
-  return PLAYER_STEP_MS * diag * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
+  const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
+  return PLAYER_STEP_MS * diag * cloakBoost * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
@@ -487,6 +496,122 @@ export function talk() {
     return;
   }
 
+  // ── 우발/생활 뒤틀림으로 변한 마을 사람: 5대 욕구(먹이) 길들이기 · 유물 진압 · 합동 사냥 ──
+  const twKin = G.foes.find((f) => !f.follow && f.kind === 'tw' && !!f.origin && cheb(f, P) <= 1);
+  if (twKin) {
+    const feedId = (['meat', 'stew', 'bread', ...CROP_IDS] as const).find((id) => countItem(P.inv, id) > 0);
+    const tier = twKin.needTier ?? 0;
+    const twOpts: ChoiceOption[] = [];
+    if (feedId || G.money >= 10) {
+      const feedLabel = feedId
+        ? `${ITEM_NAMES[feedId] ?? feedId} 1개를 내밀어 달랜다 (5대 욕구 ${tier + 1}/3단계)`
+        : `음식을 사서 내민다 (10냥 · 5대 욕구 ${tier + 1}/3단계)`;
+      twOpts.push({
+        label: feedLabel,
+        fn: () => {
+          if (feedId) {
+            const idx = P.inv.findIndex((s) => s.id === feedId);
+            if (idx >= 0) {
+              P.inv[idx]!.n -= 1;
+              if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+            }
+          } else {
+            G.money -= 10;
+          }
+          twKin.needTier = tier + 1;
+          twKin.aggr = false;
+          twKin.provoked = false;
+          twKin.hunted = false;
+          twKin.sleep = Math.max(twKin.sleep || 0, 12);
+          if (twKin.needTier >= 3) {
+            if (twKin.rescueNpc) {
+              rescueHalfTwisted(twKin);
+            } else {
+              twKin.follow = true;
+              twKin.attitude = '우호';
+              for (const m of twKin.originHome ? family(twKin.originHome) : []) addBond(m, 20);
+              log(`${J(twKin.origin!, '이었던', '였던')} 것이 먹이를 받아 삼키더니 천천히 고개를 숙인다. 이제 너를 따른다.`);
+            }
+          } else {
+            log(`${J(twKin.origin!, '이었던', '였던')} 것이 음식을 뜯어먹으며 날 선 기세를 조금 누그러뜨렸다. (${twKin.needTier}/3단계)`);
+          }
+        },
+      });
+    }
+    if (G.pdew > 0) {
+      twOpts.push({
+        label: twKin.rescueNpc
+          ? `사흘 이슬로 진정시켜 사람으로 되돌린다 (보유 ${G.pdew}병)`
+          : `사흘 이슬로 재워 진압한다 (보유 ${G.pdew}병)`,
+        fn: () => {
+          G.pdew -= 1;
+          if (twKin.rescueNpc) {
+            rescueHalfTwisted(twKin);
+          } else {
+            twKin.sleep = 120;
+            twKin.aggr = false;
+            twKin.provoked = false;
+            log(`사흘 이슬을 뿌리자 ${J(twKin.origin!, '이었던', '였던')} 것이 그 자리에서 무릎을 꿇고 깊게 잠든다.`);
+          }
+        },
+      });
+    }
+    twOpts.push({
+      label: P.bracelet || P.wand ? '유물의 힘으로 제압한다 (선제 전투)' : '마을 경비·사냥꾼과 합동 제압을 요청한다',
+      fn: () => {
+        twKin.hunted = true;
+        if (P.bracelet || P.wand) startCombat([twKin], '선제공격');
+        else log('경비와 사냥꾼들에게 위치를 알렸다. 무장한 사람들이 달려온다.');
+      },
+    });
+    twOpts.push({ label: '물러선다', fn: () => {} });
+    choose(`${J(twKin.origin!, '이었던', '였던')} 것이 ${twKin.mat} 갑옷을 긁어내며 거칠게 숨을 몰아쉰다.`, twOpts, `${J(twKin.origin!, '이었던', '였던')} 것`);
+    return;
+  }
+
+  // ── 장인 충동: 공방 문 밖(1칸) 또는 작업장 곁에서 문 너머로 응대 ──
+  const activeMood = G.artisanMood;
+  const moodArtisan = artisanOfMood(activeMood);
+  const moodWorkB = moodBuilding(activeMood);
+  const nearMoodDoor = !!(activeMood && moodArtisan && moodWorkB && (cheb(moodArtisan, P) <= 1 || cheb({ x: moodWorkB.door[0], y: moodWorkB.door[1] }, P) <= 1));
+  if (nearMoodDoor && activeMood && moodArtisan && moodWorkB) {
+    moodArtisan.met = true;
+    const trophyName = activeMood.trophyId === 'hide' ? `가죽 ${activeMood.trophyQty}장` : `고기 ${activeMood.trophyQty}덩이`;
+    const specialName = activeMood.specialType === 'knot' ? '뒤틀림 핵 1개' : `${activeMood.specialMat} 재질 조각 1개`;
+    if (activeMood.phase === 'crafting') {
+      const remHrs = Math.max(1, Math.ceil(((activeMood.craftUntil ?? G.mins) - G.mins) / 60));
+      choose(`문 틈 사이로 ${activeMood.specialMat} 빛이 새어 나온다. ${moodArtisan.name}: “지금 막 [${activeMood.relicName}]을(를) 깎고 있어! 조금만 기다려! (약 ${remHrs}시간 남음)”`, [{ label: '지켜본다', fn: () => {} }], moodArtisan);
+      return;
+    }
+    const needParts: string[] = [];
+    if (!activeMood.trophyDone) needParts.push(`${trophyName}(보유 ${countItem(P.inv, activeMood.trophyId)})`);
+    if (!activeMood.specialDone) {
+      const haveSpecial = activeMood.specialType === 'knot' ? G.pknots : (P.matParts ?? []).filter((m) => m === activeMood.specialMat).length;
+      needParts.push(`${specialName}(보유 ${haveSpecial})`);
+    }
+    const remHrs = Math.max(1, Math.ceil((activeMood.deadline - G.mins) / 60));
+    const canDeliverTrophy = !activeMood.trophyDone && countItem(P.inv, activeMood.trophyId) >= activeMood.trophyQty;
+    const canDeliverSpecial =
+      !activeMood.specialDone &&
+      (activeMood.specialType === 'knot' ? G.pknots > 0 : (P.matParts ?? []).includes(activeMood.specialMat));
+    choose(
+      `“머릿속에 형상이 떠올랐어… [${activeMood.relicName}]을(를) 빚으려면 ${needParts.join('과 ')}이(가) 꼭 필요해! (남은 시간 약 ${remHrs}시간)”`,
+      [
+        {
+          label: '가진 재료를 건넨다',
+          disabled: !canDeliverTrophy && !canDeliverSpecial,
+          fn: () => {
+            const res = submitMoodMaterials(moodArtisan);
+            if (!res.submitted.length) log('아직 요구한 재료가 모자란다.');
+          },
+        },
+        { label: '재료를 구해 오겠다', fn: () => {} },
+      ],
+      moodArtisan,
+    );
+    return;
+  }
+
   // ── 사람 ──
   // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
   const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
@@ -662,7 +787,32 @@ export function talk() {
   }
   log(`${n.name}: “${line}”`);
   const sharedHint = n.life?.sharedPartner ? `${J(n.life.sharedPartner, '과', '와')} 겪은 일` : '요즘 마을 일';
+  const canDonateMat =
+    G.artisanMood?.phase === 'need' &&
+    G.artisanMood.specialType === 'matPart' &&
+    !G.artisanMood.specialDone &&
+    n.mat === G.artisanMood.specialMat &&
+    n.id !== G.artisanMood.npcId &&
+    n.job !== '아이' &&
+    intactLimbsOf(n).length > 0 &&
+    !pMonster();
+  const partPrice = matPartPrice(n.mat);
+  const donorOpts: ChoiceOption[] = canDonateMat
+    ? [
+        {
+          label: `${n.mat} 재질(무작위 팔다리 1곳)을 돈으로 산다 (${partPrice}냥)`,
+          disabled: G.money < partPrice,
+          fn: () => { takeMatPartFromNpc(n, partPrice); },
+        },
+        {
+          label: `인연으로 ${n.mat} 부위 1곳을 부탁한다 (${(n.bond ?? 0) >= 45 ? '수락 가능' : '호감 45 이상 필요'})`,
+          disabled: (n.bond ?? 0) < 45,
+          fn: () => { takeMatPartFromNpc(n, 0); },
+        },
+      ]
+    : [];
   choose(`“${line}”`, [
+    ...donorOpts,
     { label: '길을 묻는다', fn: () => askWay(n) },
     ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },

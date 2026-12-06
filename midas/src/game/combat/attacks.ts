@@ -160,6 +160,8 @@ function playerAttacks(): Attack[] {
   if (P.bracelet && arms && equipped('bracelet')) s.push({ n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true });
   if (P.wand && arms && equipped('wand')) s.push({ n: `번개 지팡이 (${P.wand})`, range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' });
   if (G.pdew > 0 && equipped('dew')) s.push({ n: `사흘 이슬 (${G.pdew})`, range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew' });
+  if (P.excalibur && arms && equipped('excalibur')) s.push({ n: '엑스칼리버 일격', range: 1, dmg: [10, 15], acc: 95, ignore: true, glow: true });
+  if (P.skyCloak && arms && equipped('skyCloak')) s.push({ n: '바람 도약', range: 3, dmg: [4, 7], acc: 92, push: true });
   s.push(...armAttacks()); // 오른팔에 묶인 친구의 스킬 (없으면 빈 목록)
   return s;
 }

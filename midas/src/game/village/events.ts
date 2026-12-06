@@ -6,7 +6,9 @@ import { JDAY } from '../core/time';
 import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { coldNight, desperate, settle } from './economy';
-import { refreshVillageShortages, resolveSupplyCrisis } from '../rules/trade';
+import { resolveSupplyCrisis } from '../rules/trade';
+import { refreshVillageShortages } from '../rules/trade';
+import { stepArtisanMoodMorning } from './artisanMood';
 import { assignLaborJobs, finishDayLabor, releaseHouseEconomy, releaseIdlePlots, resetDailyEconomyLogs } from './farmEconomy';
 import { houses } from '../map/map';
 import { family } from '../units/people';
@@ -68,8 +70,11 @@ export function timedEvents(d: number, t: number) {
   }
   judgmentEvening(d, t);
   stepNpcSocial(t);
-  // 09:00 여섯다리 짐승 무리 · 야생동물 보충
-  if (t === 9 * 60 && chance(0.5)) spawnHerd();
+  // 09:00 여섯다리 짐승 무리 · 야생동물 보충 · 장인 변환 충동 발동 판정
+  if (t === 9 * 60) {
+    if (chance(0.5)) spawnHerd();
+    stepArtisanMoodMorning(d);
+  }
   if (t === 8 * 60 && chance(0.6)) spawnWildlife(false);
   // 11:00 여관 주방 조리 뒤 품귀 시세표 반영
   if (t === 11 * 60) refreshVillageShortages();

@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { Corpse, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, SupplyCrisis } from './types';
+import type { ArtisanMood, Corpse, CraftedRelic, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, SupplyCrisis } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -69,6 +69,9 @@ export const G = {
   shortage: {} as Record<string, number>, // 품목별 품귀 단계 (0=보통, 1=부족 +50%, 2=극심 ×2)
   crisis: null as SupplyCrisis | null, // 현재 진행 중인 공급 위기 사건
   lastCrisisDay: -99,
+  artisanMood: null as ArtisanMood | null, // 장인 변환 충동 · 유물 제작 상태 머신
+  lastMoodDay: -99,
+  craftedRelics: {} as Record<string, CraftedRelic>,
   econStats: {
     harvested: 0,
     consumedMeals: 0,

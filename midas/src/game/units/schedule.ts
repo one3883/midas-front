@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, forestT, gateT, guardH, indoor, innH,
   lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  tailorShopH, wasteT,
+  tailorShopH, wasteT, B,
 } from '../map/map';
 import { bfs } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -224,6 +224,13 @@ export function plan(n: Npc, h: number): Plan {
   if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
   if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
+  if (G.artisanMood && G.artisanMood.npcId === n.id) {
+    return {
+      key: 'mood',
+      label: G.artisanMood.phase === 'crafting' ? `${G.artisanMood.relicName} 제작에 몰두하고 있다` : '영감에 사로잡혀 공방 안에서 재료를 기다린다',
+      zone: 'moodSpot',
+    };
+  }
   const theftPlan = theftPlanFor(n);
   if (theftPlan) return theftPlan;
   const d = dayOf();
@@ -295,6 +302,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     tailor: tailorShopH.floors,
     clinic: clinicH.floors,
     lord: lordH.floors,
+    moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,
   };
   const zone = p.zone!;
   if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸

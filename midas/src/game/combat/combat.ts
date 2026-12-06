@@ -33,6 +33,7 @@ import { rumor } from '../village/rumor';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
+import { equipped } from '../player/relics';
 import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { addBond } from '../units/relations';
@@ -170,6 +171,11 @@ function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
     f.speed = (isP ? 5 : knight ? 6 : 4) - slow * 2;
     f.moveMax = Math.max(1, (knight ? 5 : 4) - slow);
     f.dodge = Math.max(0, (isP ? 12 : 5) - slow * 6);
+    if (isP && P.skyCloak && equipped('skyCloak')) {
+      f.speed += 2;
+      f.moveMax += 2;
+      f.dodge += 25;
+    }
     f.armor = isP && pMonster() ? 2 : 0;
     if (isP && P.story === 'ch1') {
       // 프롤로그 1장의 장군: 노련한 능력자의 몸

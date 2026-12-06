@@ -32,6 +32,8 @@ const RELIC_DESC: Record<string, string> = {
   bracelet: '주먹을 내지르면 공기포 한 발이 터지고 팔찌는 소모된다.',
   wand: '끝으로 가리키면 번개가 뻗어 나간다. 다 쓰면 잠든다.',
   doll: '지닌 사람이 입을 치명상을 한 번 대신 받고 녹아내린다.',
+  excalibur: '대장장이가 영감 끝에 벼린 성검. 방어를 가르는 일격을 꽂는다.',
+  skyCloak: '재봉사가 바람을 엮어 지은 외투. 걸음과 회피를 크게 끌어올린다.',
 };
 
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
@@ -41,8 +43,12 @@ function describe(id: string): string {
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
   if (id === 'hair') return '변환한 머리카락. 다시 자란다.';
+  if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
-  if (RELICS[id]) return `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
+  if (RELICS[id]) {
+    const crafted = G.craftedRelics[id];
+    return crafted ? `${RELICS[id].grade} 유물(${crafted.maker} 작). ${crafted.story}` : `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
+  }
   if (id === 'overnightSeed') return '철을 가리지 않고 하룻밤에 다 자란다. 씨를 남기지 않는다.';
   const sc = seedCrop(id);
   if (sc) return `${sc.sowingSeasons.join('·')}에 심는다. ${sc.growthDays}일이면 거둔다.`;

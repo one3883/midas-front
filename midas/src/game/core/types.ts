@@ -22,6 +22,52 @@ export interface SupplyCrisis {
   goods: string[];
 }
 
+/** 장인 변환 충동 → 희귀 유물 제작 상태 머신 */
+export interface ArtisanMood {
+  npcId: number;
+  job: '대장장이' | '재봉사';
+  buildingIdx: number;
+  phase: 'need' | 'crafting';
+  relicId: 'excalibur' | 'skyCloak';
+  relicName: string;
+  trophyId: 'meat' | 'hide';
+  trophyQty: number;
+  specialType: 'knot' | 'matPart';
+  specialMat: string;
+  trophyDone: boolean;
+  specialDone: boolean;
+  deadline: number;
+  craftUntil?: number;
+}
+
+export interface CraftedRelic {
+  id: 'excalibur' | 'skyCloak';
+  name: string;
+  maker: string;
+  story: string;
+  mat: string;
+}
+
+export interface RescueNpcSnapshot {
+  id: number;
+  name: string;
+  job: string;
+  homeIdx: number;
+  age: number;
+  mat: string;
+  tr: Traits;
+  gender?: Gender;
+  portraitSeed?: number;
+  body: Body;
+  knots: number;
+  bond?: number;
+  met: boolean;
+  life?: LifeRecord;
+  hair?: RGB;
+  skin?: RGB;
+  cloth?: RGB;
+}
+
 // ───────── 몸 ─────────
 
 export type PartName = '몸통' | '머리' | '왼팔' | '오른팔' | '왼다리' | '오른다리';
@@ -240,6 +286,8 @@ export interface Npc {
   leavingWest?: boolean;
   jailedUntil?: number;
   scaredUntil?: number;
+  trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
+  traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
   fetch?: boolean;
@@ -344,6 +392,9 @@ export interface Player {
   triedDay?: number;
   lastEnc?: number;
   wand?: number; // 주운 번개 지팡이에 남은 번개
+  excalibur?: number; // 대장장이 유물 '엑스칼리버'
+  skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
+  matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
 }
 
@@ -395,6 +446,8 @@ export interface Foe {
   weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
   hunted?: boolean;
   classmate?: boolean; // 6장에 뒤틀린 반 친구 (prologue/classmate.ts)
+  needTier?: number; // 뒤틀린 마을 사람 길들이기 단계 (0~3, 먹이·이름 부르기로 진정)
+  rescueNpc?: RescueNpcSnapshot; // 미완성 폭주 상태 장인: 진정시키면 인간 NPC로 복귀 구출
   lastVisitMeal?: number; // 황무지에서 마지막으로 작물을 받아먹은 날
   anchor?: Pos; // 이 칸 곁(2칸)을 떠나지 않는다 (마당에 웅크린 뒤틀린 반 친구)
   reported?: boolean;
