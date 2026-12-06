@@ -4,7 +4,7 @@
 
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
-import { B, H, I, W, bidA, depot, indoor, pillarH } from '../map/map';
+import { B, H, I, W, bidA, crematorium, depot, indoor, pillarH } from '../map/map';
 import { D4 } from '../map/path';
 import { P } from '../player/player';
 import { stage } from './stage';
@@ -72,6 +72,8 @@ export function computeLight() {
   }
   // 기둥이 흙을 낼 때의 초록빛
   if (G.pillar.glow && G.npcs.includes(G.pillar)) addCircle(G.pillar.x, G.pillar.y, 6, 6.5, 2);
+  // 서쪽 외곽 소각로가 불타는 빛
+  if ((G.crematorUntil ?? -1) > G.mins) addCircle(crematorium[0], crematorium[1], 4, 4.5, 1);
   // 심판받는 아이의 빛
   if (G.glowKid) addCircle(G.glowKid.x, G.glowKid.y, 5, 5.5, 3, G.glowKid.res!.c);
   // 변환 중인 사람들의 빛

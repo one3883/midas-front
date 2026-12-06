@@ -7,11 +7,11 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { Npc } from '../core/types';
-import { H, I, W, tile, bidA, abandonedWell, lakeFish } from '../map/map';
+import { H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
-import { DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
+import { CREMATORIUM, DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
-import { rotOf } from '../map/corpses';
+import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
 import { farmTarget } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { CB } from '../combat/combat';
@@ -157,7 +157,7 @@ export function render() {
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((_x, _y, i, X, Y) => {
     const t = tile[i];
-    if ((inside >= 0 && bidA[i] === inside) || i === I(...abandonedWell) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
+    if ((inside >= 0 && bidA[i] === inside) || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -186,6 +186,7 @@ export function render() {
   }
   // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
   for (const c of G.corpses) {
+    if (c.carrier === PLAYER_CARRIER) continue;
     if (c.x < camX - 1 || c.y < camY - 1 || c.x > camX + cols || c.y > camY + rows + 1) continue;
     const im = c.kind === 'twisted' ? twistedCorpseImg(c.mat, c.color) : corpseImg(c.look, rotOf(c));
     if (!im) continue;
@@ -196,7 +197,7 @@ export function render() {
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
   each((x, _y, i, X, Y) => {
     const t = tile[i];
-    const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || fieldDebris[t] ? propImg(i) : null;
+    const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
     if (p) standProp(p, X, Y, S, z);
     const fu = furn[i];
     if (!fu || inside < 0 || bidA[i] !== inside) return;
@@ -243,11 +244,17 @@ export function render() {
     const farm = u === P ? work : undefined;
     const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
     const carry = u.carry ? carriedImg(u.carry) : null;
+    const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
+    const carryBodyImg = carriedCorpseObj
+      ? (carriedCorpseObj.kind === 'twisted' ? twistedCorpseImg(carriedCorpseObj.mat, carriedCorpseObj.color) : corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj)))
+      : null;
     const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
+    if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
     drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now));
+    if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
     if (!CB && !pose.moving && !u.carry && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
@@ -298,6 +305,16 @@ export function render() {
     lines.forEach((l, i) => text(l, bx + 3, by + 2 + i * lh, 7, INK));
   }
   if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
+  // 서쪽 외곽 소각로가 타는 동안 굴뚝 위로 연기가 피어오른다
+  if ((G.crematorUntil ?? -1) > G.mins && vis(crematorium[0], crematorium[1])) {
+    const sx = Math.round((crematorium[0] - camX) * S + S / 2);
+    const sy = Math.round((crematorium[1] - camY) * S - 15 * z);
+    for (let k = 0; k < 3; k++) {
+      const p = ((now / 700 + k * 0.33) % 1);
+      ctx.fillStyle = `rgba(215,210,204,${(0.55 * (1 - p)).toFixed(2)})`;
+      ctx.fillRect(Math.round(sx + Math.sin(now / 300 + k * 2) * 1.5 * z - z), Math.round(sy - p * 12 * z), Math.max(2, Math.round(2 * z)), Math.max(2, Math.round(2 * z)));
+    }
+  }
 
   // ── 바라보는 방향·시야, 전투 표시 ──
   drawAwareness();

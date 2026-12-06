@@ -3,7 +3,7 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { hideout, houses } from '../map/map';
+import { crematorium, hideout, houses } from '../map/map';
 import { places, W, H, tileSize } from '../map/town';
 import { P } from '../player/player';
 import { mapPlaceLabel } from '../rules/wayfinding';
@@ -69,6 +69,10 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     pct(Number(p.x), Number(p.y) + 10, label);
     map.append(label);
   }
+  const cremLabel = document.createElement('span');
+  cremLabel.textContent = '외곽 소각로';
+  pct(crematorium[0] * tileSize, crematorium[1] * tileSize + 10, cremLabel);
+  map.append(cremLabel);
   const compass = document.createElement('small');
   compass.textContent = '북 ↑';
   map.append(compass);

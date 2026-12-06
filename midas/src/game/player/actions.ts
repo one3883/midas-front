@@ -17,7 +17,7 @@ import { RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
 import { classmateTalk } from '../prologue/classmate';
-import { corpseMenu, corpseNearP } from '../map/corpses';
+import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
 import { ch3Blocks, ch3Talk } from '../prologue/ch3';
 import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
@@ -150,6 +150,7 @@ export function move(dx: number, dy: number) {
   const wasIndoor = indoor(P.x, P.y);
   P.x = nx;
   P.y = ny;
+  syncCarriedCorpse();
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
@@ -189,7 +190,9 @@ function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
   const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
-  return PLAYER_STEP_MS * diag * cloakBoost * (sl === 0 ? 1 : sl === 1 ? 1.5 : 2);
+  const carryCorpse = P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
+  const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : 1;
+  return PLAYER_STEP_MS * diag * cloakBoost * Math.min(2.5, (sl === 0 ? 1 : sl === 1 ? 1.5 : 2) * carryMul);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
@@ -518,6 +521,14 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
 export function talk() {
   if (G.dead || G.paused || G.monthRun || P.gone) return;
 
+  // ── 시신을 들고 있을 때: NPC 대화는 막고, 시신 내려놓기·묻기·소각로 처리만 연다 ──
+  if (P.carryCorpse !== undefined) {
+    const nearbyNpc = G.npcs.some((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
+    if (nearbyNpc) log('시신을 든 채로는 말을 나눌 수 없다. 먼저 내려놓거나 묻어 주자.');
+    carriedCorpseMenu(act);
+    return;
+  }
+
   // ── 뒤틀린 모습일 때: 무리하고만 말이 통한다 ──
   if (pMonster()) {
     const nl = G.foes.find((f) => f.nameless && cheb(f, P) <= 1);
@@ -690,6 +701,7 @@ export function talk() {
     const sign = signNear(P);
     const storageNear = nearHomeStorage();
     if (cp) corpseMenu(cp, act);
+    else if (nearCrematorium()) log('서쪽 무덤 옆 외곽 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
     else if (storageNear) openStorageMenu(storageNear);
     else log('말을 걸 사람이 곁에 없다.');

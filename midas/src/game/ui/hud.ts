@@ -12,6 +12,7 @@ import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
 import { tile } from '../map/map';
+import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
@@ -188,10 +189,15 @@ function drawToast(bottom: number) {
   const now = performance.now();
   const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
   if (!recent.length) return;
-  const maxW = Math.min(lx === 2 ? 170 : 144, BASE_W - lx - 10);
-  let lines: { s: string; age: number }[] = [];
-  for (const l of recent) for (const s of wrap(l.t, 7, maxW)) lines.push({ s, age: now - l.at });
-  lines = lines.slice(-2);
+  const maxW = Math.min(lx === 2 ? 210 : 176, BASE_W - lx - 6);
+  const lines: { s: string; age: number }[] = [];
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const l = recent[i];
+    const wrapped = wrap(l.t, 7, maxW).slice(0, 4);
+    if (lines.length && lines.length + wrapped.length > 4) break;
+    const age = now - l.at;
+    lines.unshift(...wrapped.map((s) => ({ s, age })));
+  }
   const lh = lineH(7) + 3;
   let y = bottom - lines.length * lh;
   for (const l of lines) {
@@ -220,13 +226,13 @@ function drawSelection() {
   const workNote = npc ? npcWorkSummary(npc) : '';
   const homeLine = hSum && npc ? `집: 식량 약 ${hSum.days}일분 · ${npc.home.money}냥${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
   const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0);
-  const H = 34 + extraRows * 9;
+  const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
   nine('panel', x, y, W, H);
   text(clip(name, 9, W - (hSum && npc ? 78 : 50)), x + 6, y + 4, 9, GOLD);
-  let rowY = y + 15;
+  let rowY = y + 18;
   text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
   rowY += 9;
   text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
@@ -351,12 +357,14 @@ function drawHotbar(x: number, y: number): number {
   }
   addHit('slot-bag', bx, y, S, S, openBag);
   // 손에 든 것의 이름 (줄 위에)
+  const carried = carriedCorpse();
   const relic = heldRelic();
   const held = P.hand < RELIC_FIRST ? P.inv[P.hand] : null;
   let name = '';
-  if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
+  if (carried) name = `운반 중: ${corpseName(carried)}`;
+  else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
-  if (name) text(`${P.hand + 1} ${name}`, x + 2, y - 11, 7, INK, SHADOW);
+  if (name) text(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 11, 7, carried ? GOLD : INK, SHADOW);
   return x + w;
 }
 
@@ -374,8 +382,9 @@ function drawExploreBar() {
   };
   const debris = fieldDebris[tile[farmTarget(P)]];
   const relic = heldRelic();
-  // 유물을 들었으면 그 유물의 쓰기 버튼 (지니기만 하는 대역 인형은 없음)
-  const label = relic ? RELICS[relic].useLabel : debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '';
+  // 유물을 들었으면 그 유물의 쓰기 버튼, 시신을 들고 있으면 묻기/태우기/내려놓기 버튼
+  const carryLabel = corpseActionLabel();
+  const label = carryLabel ?? (relic ? RELICS[relic].useLabel : debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '');
   if (!pMonster() && label) {
     const farmText = slotX + buttonWidth(label + ' E', { font: 7 }) < logX - 2 ? label + ' E' : label;
     if (slotX + buttonWidth(farmText, { font: 7 }) < logX - 2) {

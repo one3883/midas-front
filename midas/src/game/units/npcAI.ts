@@ -16,9 +16,9 @@ import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
-import { B, EXIT_E, EXIT_W, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
+import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
 import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
-import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
+import { PLAYER_CARRIER, buryCorpse, burnCorpse, corpseById, corpseName, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
@@ -37,7 +37,7 @@ import { PREDATOR_KINDS } from './foes';
 import { heal, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
-import { plan, retarget } from './schedule';
+import { activePlanLabel, plan, retarget } from './schedule';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -291,13 +291,21 @@ function corpseDuty(n: Npc): boolean {
   // 끌고 가는 중
   if (c.carrier === n.id && c.dest) {
     const [gx, gy] = c.dest;
-    if (cheb(n, { x: gx, y: gy }) <= 1) {
-      buryCorpse(c, n);
+    const atCremator = c.plan === 'burn' && cheb(n, { x: crematorium[0], y: crematorium[1] }) <= 1;
+    if (cheb(n, { x: gx, y: gy }) <= 1 || atCremator) {
+      if (c.plan === 'burn') burnCorpse(c, n, true);
+      else buryCorpse(c, n);
       return true;
     }
     if (G.tick % 2) return true; // 무겁다
     const pth = bfs(n.x, n.y, gx, gy);
-    if (!pth || !pth.length) return quit();
+    if (!pth || !pth.length) {
+      if (c.plan === 'burn') {
+        burnCorpse(c, n, false);
+        return true;
+      }
+      return quit();
+    }
     const [px, py] = [n.x, n.y];
     n.path = [];
     stepTo(n, pth[0]);
@@ -305,12 +313,11 @@ function corpseDuty(n: Npc): boolean {
     c.y = py;
     return true;
   }
-  // 시신 곁에 닿았다
+  // 시신 곁에 닿았다 (태울 시신도 외곽 소각로로 옮긴다)
   if (cheb(n, c) <= 1) {
     n.path = [];
     face(n, c.x - n.x, c.y - n.y);
-    if (c.plan === 'burn') burnCorpse(c, n);
-    else startCarry(c, n);
+    startCarry(c, n);
     return true;
   }
   // 시신 곁으로 걸어간다
@@ -671,6 +678,62 @@ export function stepNpc(n: Npc, h: number) {
   // ── 5½. 시신 거두기 (map/corpses.ts가 맡긴 일) ──
   if (n.corpse !== undefined && corpseDuty(n)) return;
 
+  // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 놀람·회피) ──
+  if (!n.fugitive && !n.outsider && n.key !== 'sleep' && n.key !== 'withdraw') {
+    const seenC = G.corpses.find((c) => {
+      if (c.carrier === n.id) return false;
+      if (n.seenCorpses?.includes(c.id)) return false;
+      if (indoor(n.x, n.y) !== indoor(c.x, c.y)) return false;
+      if (indoor(n.x, n.y) && bidA[I(n.x, n.y)] !== bidA[I(c.x, c.y)]) return false;
+      return cheb(n, c) <= 5;
+    });
+    if (seenC) {
+      n.seenCorpses = [...(n.seenCorpses ?? []).slice(-11), seenC.id];
+      face(n, seenC.x - n.x, seenC.y - n.y);
+      const isKin = !!seenC.home && seenC.home === n.home;
+      const isClose =
+        !isKin &&
+        ((n.life?.rels?.[seenC.look.id]?.score ?? 0) >= 40 || n.life?.romance.partnerId === seenC.look.id);
+      const isWatch = FIGHTERS.includes(n.job) || n.name === IRON_KNIGHT;
+      let speech = '';
+      if (seenC.carrier === PLAYER_CARRIER) {
+        if (isKin) speech = `${J(seenC.name, '을', '를')} 거두어 주는 건가… 고마워.`;
+        else if (isWatch) speech = '시신을 무덤이나 소각로로 옮기는 중인가?';
+        else if (n.job === '아이' || n.tr.자기보호 >= 55) speech = '어, 어라… 시신을 들고 가네…!';
+      } else if (isKin) {
+        speech = `안 돼… ${seenC.name}…!`;
+        if (seenC.handler === undefined && seenC.plan === 'bury' && n.job !== '아이' && lostParts(n.body).length < 2) {
+          seenC.claimAt = Math.min(seenC.claimAt, G.mins);
+        }
+        if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 비명을 삼킨다.`);
+      } else if (isClose) {
+        speech = `세상에… ${J(seenC.name, '이', '가')} 이럴 수가…`;
+        n.wait = Math.max(n.wait, 3);
+      } else if (seenC.plan === 'collect') {
+        speech = isWatch ? '금 갑옷이다. 연방에 알렸으니 손대지 마라.' : '금 갑옷이야… 손대면 큰일 나.';
+        n.wait = Math.max(n.wait, 2);
+      } else if (isWatch) {
+        speech = '여기서 사람이 죽었어… 누가 거둬야겠다.';
+        if (seenC.handler === undefined && seenC.plan === 'burn' && n.job === '경비병') {
+          seenC.claimAt = Math.min(seenC.claimAt, G.mins + 120);
+        }
+      } else if (n.job === '아이' || n.tr.자기보호 >= 55) {
+        speech = (n.id + seenC.id) % 2 === 0 ? '시, 시체다!!' : '사람이 죽어 있어…!';
+        n.scaredUntil = Math.max(n.scaredUntil ?? 0, G.mins + 120);
+        n.speech = { text: speech, until: G.mins + 60 };
+        if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 보고 놀라 뒷걸음친다.`);
+        if (escapeStep(n, [{ x: seenC.x, y: seenC.y }])) return;
+      } else {
+        speech = (n.id + seenC.id) % 2 === 0 ? '누가 여기서 죽은 거야…' : '이대로 두면 들개가 꼬일 텐데…';
+        n.wait = Math.max(n.wait, 2);
+      }
+      if (speech) {
+        n.speech = { text: speech, until: G.mins + 60 };
+        if (seen(n.x, n.y) && !isKin) log(`${who(n)}: “${speech}”`);
+      }
+    }
+  }
+
   // 방치된 시신을 가까이에서 목격하면 트라우마가 쌓인다 (하루 1회)
   if (!indoor(n.x, n.y) && n.job !== '아이' && n.traumaCorpseDay !== dayOf()) {
     const grim = G.corpses.find((c) => c.carrier === undefined && G.mins - c.at >= 180 && cheb(n, c) <= 5);
@@ -724,10 +787,10 @@ export function stepNpc(n: Npc, h: number) {
   if (p.key !== n.key) {
     // 일이 바뀌었다 → 새 자리로
     n.key = p.key ?? null;
-    n.label = p.label;
     n.plan = p;
     retarget(n, false);
   }
+  n.label = activePlanLabel(n, p);
   if (n.path.length) {
     stepTo(n, n.path.shift()!);
     if (!n.path.length) {
@@ -735,6 +798,7 @@ export function stepNpc(n: Npc, h: number) {
       n.wait = 3 + R(15);
       processMarketArrival(n);
     }
+    n.label = activePlanLabel(n, p);
   } else if (p.wander) {
     processMarketArrival(n);
     // 서성이는 일: 기다렸다가 근처 다른 자리로

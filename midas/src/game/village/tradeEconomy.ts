@@ -627,7 +627,7 @@ function stepProvinceTreasury(d: number) {
   if (!family(lordH).length) return;
 
   // 1) 중앙주 행정·무상학교 교부금
-  const grant = 18;
+  const grant = 24;
   lordH.money += grant;
   lordH.dailyEarned = (lordH.dailyEarned ?? 0) + grant;
   G.econStats.exported += grant;

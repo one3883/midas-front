@@ -9,6 +9,7 @@ import { R, chance } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { LimbName, Npc } from '../core/types';
+import { dropCarriedCorpse } from '../map/corpses';
 import { EXIT_W, indoor } from '../map/map';
 import { choose } from '../ui/choice';
 import { die } from '../ui/endings';
@@ -124,6 +125,7 @@ export function transformMenu() {
 
 /** 플레이어가 뒤틀린다: 견딜지 놓아버릴지 */
 export function twistPlayer() {
+  dropCarriedCorpse(true);
   glowers.push({ n: P, c: MAT_COLOR[P.mat ?? ''] || [200, 200, 200], until: G.mins + 60 });
   const canPilgrim = P.stage < 2; // 순례자는 2단계를 익히기 전에만 나온다
   choose(`신경이 끊어진다. 바뀌지 못한 살이 ${P.mat} 사이에 끼어 불타듯 아프다. ${canPilgrim ? '2단계를 모르는 몸은 되돌릴 길이 없다.' : '되돌리려 할수록 고통이 커진다.'} ${P.mat} 갑옷이 온몸으로 번진다.`, [
@@ -214,6 +216,7 @@ export function nameMoment(n: Npc) {
 /** 순례자만: 사람 모습 ↔ 뒤틀린 모습 */
 export function toggleForm() {
   if (!P.pilgrim || G.dead || G.paused || G.monthRun) return;
+  if (P.form === 'human') dropCarriedCorpse(true);
   P.form = P.form === 'twisted' ? 'human' : 'twisted';
   // 순례자도 몸이 본능으로 바꾼다: 기사처럼 잠깐 번쩍이고 끝난다 (57번)
   const c = MAT_COLOR[P.mat ?? ''] ?? [220, 220, 255];

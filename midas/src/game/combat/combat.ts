@@ -20,7 +20,7 @@ import type { Body, Foe, Npc, Person, RGB } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
-import { dropTwistedCorpse } from '../map/corpses';
+import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
 import { addItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { resolveSupplyCrisis } from '../rules/trade';
@@ -205,6 +205,7 @@ function canFight(u: Unit): boolean {
  */
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   if (CB || P.gone || G.dead || !participants.length) return;
+  dropCarriedCorpse(true);
   const near = (u: Unit, list: { x: number; y: number }[]) => list.some((m) => cheb(u, m) <= JOIN_RANGE);
   // 대본 전투면 아무도 끼어들지 않는다 (합류 후보를 비운다)
   const byDist = script ? [] : allUnits().sort((a, b) => cheb(a, P) - cheb(b, P)); // 가까운 순서로 합류

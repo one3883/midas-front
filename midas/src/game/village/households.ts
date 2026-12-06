@@ -181,7 +181,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     label: '영주 집',
     tier: '최상',
     plotSize: 0,
-    initialMoney: 120,
+    initialMoney: 280,
     foodDays: 10,
     livestock: { cow: 1, chicken: 4 },
     adults: [{ job: '영주', gender: 'M' }, { job: '세금 실무자' }],
