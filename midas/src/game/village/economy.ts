@@ -17,62 +17,14 @@ import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { EARTH, MAT_COLOR, SELLABLE, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
-import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
-import { dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, pantryMealsOf } from './farmEconomy';
+import { addHouseLog, dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { transferLifeToTwisted } from './lifeStories';
 import { rumor } from './rumor';
 import { CROPS } from '../map/crops';
 
-/**
- * 하루 품삯 (냥).
- * 쉬는 날(units/leisure.ts DAYOFF_JOBS, 7일에 하루)에는 일을 안 하면 0이다.
- * 쉬는 날에도 일했거나, 평일 쉬는 시간에 일을 더 했으면(otDay) +2.
- */
-function wage(n: Npc): number {
-  if (n.key === 'hurt' || n.key === 'jail' || n.fugitive) return 0;
-  const d = dayOf();
-  const worked = n.otDay === d && n.job !== '농부';
-  if (isDayOff(d) && DAYOFF_JOBS.includes(n.job) && !worked) return 0;
-  return baseWage(n) + (worked ? 2 : 0);
-}
-
-/**
- * 평일 품삯(임시 외부 소득).
- * 농부는 자기 밭 수확물로, 2단계 전문직(방앗간·여관·사냥·재봉·대장간·목수·의원·운반·상인)은 실물 상거래로 먹고산다(tradeEconomy.ts).
- * 3단계에서 세금·봉급·보온석 순환을 붙일 때 공공/치안 직종의 임시 품삯까지 교체한다.
- */
-function baseWage(n: Npc): number {
-  switch (n.job) {
-    case '농부': return 0;
-    case '상인':
-    case '방앗간 주인':
-    case '방앗간 일꾼':
-    case '여관 주인':
-    case '조리사':
-    case '제빵사':
-    case '대장장이':
-    case '목수 겸 수레공':
-    case '재봉사':
-    case '숲 사냥꾼':
-    case '의원':
-    case '운반꾼':
-      return 0;
-    case '농사 품꾼': return 2; // 밭 품일을 못 구한 날을 메우는 소액 잡일
-    case '흙꾼': return G.pillarDead ? 2 : G.pillarSkip ? 0 : 5; // 기둥이 죽어 흙이 늘지 않는다. 품일로 모자란 몫을 번다
-    case '강꾼': return 7;
-    case '보온석 관리인': return 5;
-    case '영주': return 12;
-    case '세금 실무자': return 6;
-    case '경비대장': return 7;
-    case '경비병': return 5;
-    case '교사': return 5;
-    case '헌터': return 2;
-    default: return 0;
-  }
-}
-
-/** 하루 결산 (21시). 외부 품삯 지급 → 곳간 실제 식량으로 저녁 식사 → 겨울 보온석 지출 */
+/** 하루 결산 (21시). 헌터 핵 정산 → 곳간 실제 식량으로 저녁 식사 → 겨울 보온석 지출 및 관리인 수금 */
 export function settle() {
+  const stoneKeeper = G.npcs.find((n) => n.job === '보온석 관리인' && !n.fugitive && !n.jailedUntil && !n.transforming);
   for (const h of houses) {
     ensureHouseFields(h);
     const fam = family(h);
@@ -84,11 +36,8 @@ export function settle() {
         n.knots = 0;
       }
     }
-    const inc = fam.reduce((s, n) => s + wage(n), 0);
-    h.money += inc;
-    h.dailyEarned = (h.dailyEarned ?? 0) + inc;
 
-    // 21시 저녁 식사: 냥이 아니라 곳간의 실제 작물을 꺼내 먹는다
+    // 21시 저녁 식사: 냥이 아니라 곳간의 실제 작물·식품을 꺼내 먹는다
     eatDinnerFromPantry(h);
 
     if (seasonOf(dayOf()) !== '겨울') {
@@ -98,6 +47,14 @@ export function settle() {
     } else if (h.money >= G.stonePrice) {
       h.money -= G.stonePrice;
       h.dailySpent = (h.dailySpent ?? 0) + G.stonePrice;
+      if (stoneKeeper && h !== stoneKeeper.home) {
+        // 보온석 대금 중 1냥은 관리·배달 수수료로 관리인 집(장터 집)에, 나머지는 무역주 원가로 지출
+        stoneKeeper.home.money += 1;
+        stoneKeeper.home.dailyEarned = (stoneKeeper.home.dailyEarned ?? 0) + 1;
+        stoneKeeper.dailyPay = (stoneKeeper.dailyPay ?? 0) + 1;
+        G.econStats.servicePaid += 1;
+        addHouseLog(stoneKeeper.home, `${stoneKeeper.name}: 보온석 배달 수수료 +1냥`);
+      }
       h.noStone = false;
       h.coldNights = 0;
     } else {

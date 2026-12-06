@@ -201,7 +201,7 @@ export function loadGame() {
   G.econInit = false;
   G.laborJobs = [];
   G.nextLaborId = 1;
-  G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, exported: 0 };
+  G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, exported: 0, taxCollected: 0, stipendPaid: 0 };
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
   P.x = st.px;
   P.y = st.py;
@@ -270,6 +270,8 @@ export function loadGame() {
       tradedGoods: 0,
       servicePaid: 0,
       exported: 0,
+      taxCollected: 0,
+      stipendPaid: 0,
       ...st.econStats,
     };
   }

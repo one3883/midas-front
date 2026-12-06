@@ -10,7 +10,7 @@
 | --- | --- |
 | 마을 시작과 시간 진행 | `main.ts`에서 시작해 `initVillage.ts`가 마을을 준비한다. `clock.ts`가 세계 턴을 호출하고 `world.ts`가 처리 순서를 정한다. |
 | 밭일과 작물 성장 | 플레이어의 밭일은 `player/farming.ts → rules/farming.ts`를 따른다. 자정에는 `world.ts → rules/cropGrowth.ts → map/crops.ts` 순서로 전날 물을 기준으로 성장시킨 뒤 새 날씨를 토양에 적용한다. 계절이 바뀌면 철 지난 작물을 처리한다. |
-| 16가구 60명 · 생계 경제 | `village/households.ts`가 16가구(어른 44명 + 학생 15명 + 주인공 1명)의 건물 매핑·빈부 등급·밭 크기·가축·초기 자산을 정의한다. `village/farmEconomy.ts`가 집별 밭 배정, 품일 고용(`assignLaborJobs`), 곡식 운반(`n.carry`), 장터 매매, 21시 곳간 식사(`eatDinnerFromPantry`)를 담당한다. `village/goods.ts`와 `village/tradeEconomy.ts`가 2단계 실물 경제(가축 산물·숲 사냥·방앗간 제분·여관 제빵/조리/숙박·재봉·대장간/목수 수리·의원 진료·운반·장터 중개·수공업 수출)를 처리한다. |
+| 16가구 60명 · 생계 경제 | `village/households.ts`가 16가구(어른 44명 + 학생 15명 + 주인공 1명)의 건물 매핑·빈부 등급·밭 크기·가축·초기 자산을 정의한다. `village/farmEconomy.ts`가 집별 밭 배정, 품일 고용(`assignLaborJobs`), 곡식 운반(`n.carry`), 장터 매매, 21시 곳간 식사(`eatDinnerFromPantry`)를 담당한다. `village/goods.ts`와 `village/tradeEconomy.ts`가 2·3단계 실물/재정 경제(가축 산물·사냥·방앗간·여관·재봉·대장간/목수·의원·운반·상인·흙꾼·강꾼·차등 주세·연방 교부금·공공 봉급)를 처리한다. `village/federation.ts`의 징세관(`collectTax`)과 `village/economy.ts`의 보온석 수수료 정산(`settle`)이 주 재정에 연결된다. |
 | 날씨와 시각 알림 | 날짜·계절·날씨 계산은 `core/time.ts`, 아침 날씨·일몰·심야·날짜 알림은 `ui/timeNotices.ts`, 정해진 시각에 발생하는 마을 사건은 `village/events.ts`가 담당한다. |
 | 지도 위 전투 | `combat/fieldCombat.ts`에서 전투를 진행한다. 전투 입력은 `combat/combatInput.ts`, 표시는 `combat/combatView.ts`에서 찾는다. |
 | 지도와 길 찾기 | 메뉴 [지도]는 `ui/panels.ts → ui/townMap.ts openTownMap()`이 종이 지도 그림(`등잔주-Tiled/등잔주-광장마을-지도.png`, `scripts/build-paper-map.mjs`가 tmx에서 만든다)에 이름을 얹는다. 주인공이 선 칸에 "지금 여기" 점을 찍고, 광장 안내판에서 열 때는 `here`로 안내판 자리를 찍는다. 갈림길 팻말·안내판은 tmx의 type `sign`·`board` 점(`scripts/place-signposts.mjs`가 놓는다)이다. [말 걸기]·땅 누르기(`player/actions.ts talk()`, `ui/input.ts tapMap()`)가 `village/wayfinding.ts readSign()`을 부르고, 마을 사람 대화의 [길을 묻는다]는 `askWay()`다. 방향·거리·구역 계산은 순수 규칙 `rules/wayfinding.ts`(`readSignpost()`, `directionsTo()`)에 있다. |
@@ -30,7 +30,7 @@
 | 플레이어 | `player/player.ts`의 P, 구조는 `core/types.ts` | 위치·몸·기력·가방은 개인 소유다. 농사는 전달받은 행동자에게만 비용과 보상을 적용한다. 기존 지갑은 `G.money`에 있다. |
 | 시각·날씨·마을 사건 | `core/state.ts`의 G | `world.ts`가 2분씩 진행한다. `village/events.ts`가 정시 사건을 호출한다. 전투 라운드는 `combatClock`으로 시계와 시각 사건을 진행한다. |
 | 주민·적·시체 | `G.npcs`, `G.foes`, `G.corpses` | 주민 판단은 `units/npcAI.ts`, 일과는 `units/schedule.ts`, 적 행동은 `units/foes.ts`, 사후 처리는 `map/corpses.ts`, 인물 기록(`life`, `romanceDone`, `wounds`)은 `village/lifeStories.ts`와 `combat/combat.ts`가 담당한다. |
-| 가구 경제 | 각 건물의 money·hunger·noStone·tier·livestock·pantry·seeds·forSale·goods | `village/economy.ts`가 21시 결산을, `village/farmEconomy.ts`가 품일·장터 매매·곳간 식사를, `village/tradeEconomy.ts`가 가축·전문직 가공·서비스 상거래를 처리한다. 가구 구성은 주민의 home 참조와 `village/households.ts`로 찾는다. |
+| 가구 경제 | 각 건물의 money·hunger·noStone·tier·livestock·pantry·seeds·forSale·goods | `village/economy.ts`가 21시 결산(보온석 수금 포함)을, `village/farmEconomy.ts`가 품일·장터 매매·곳간 식사를, `village/tradeEconomy.ts`가 가축·전문직 상거래·차등 주세·공공 봉급을 처리한다. 가구 구성은 주민의 home 참조와 `village/households.ts`로 찾는다. |
 | 저장 | `save.ts`, 브라우저 localStorage v7 | v6 기록은 기존 키에 보존한다. 불러올 때 건물·밭 기준으로 새 좌표에 옮기며 길과 계획은 다시 계산한다. |
 | 화면과 입력 | `ui/`, `render/`, Phaser 장면 | 키보드와 터치는 같은 행동을 호출한다. 카메라·보간·메뉴 선택은 표현 상태다. |
 

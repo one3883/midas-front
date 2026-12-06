@@ -9,12 +9,12 @@ import { chance } from '../core/random';
 import { G } from '../core/state';
 import { seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, houses } from '../map/map';
+import { B, houses, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
 import { family } from '../units/people';
-import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf } from './farmEconomy';
+import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { GOODS } from './goods';
 
 function addGood(h: Building, id: string, delta: number) {
@@ -543,42 +543,176 @@ function stepInnAndExports(d: number) {
     }
   }
 
-  // 2) 외부 수출 (무역주 상단 방문 중 또는 이틀마다 동쪽 상인 경유 소규모 수공업·가축/모피 산물 수출)
+  // 2) 외부 수출 (무역주 상단 방문 중 또는 동쪽 상인 경유 소규모 수공업·가축/모피 산물 수출)
   const hasCaravan = G.npcs.some((n) => n.job === '무역주 상인');
-  if (hasCaravan || d % 2 === 1) {
-    const exportOrder = ['cloth', 'tool', 'flour', 'hide', 'wool', 'egg', 'milk'] as const;
-    let unitsLeft = hasCaravan ? 5 : 3;
-    for (const h of houses) {
-      if (unitsLeft <= 0 || !h.goods) break;
-      for (const id of exportOrder) {
-        if (unitsLeft <= 0) break;
-        const avail = h.goods[id] ?? 0;
-        // 식용 달걀/우유/밀가루는 집 사정에 여유가 있을 때만 수출
-        const minKeep = id === 'egg' || id === 'milk' ? 1 : id === 'flour' ? 2 : 0;
-        const sell = Math.min(avail - minKeep, unitsLeft);
-        if (sell <= 0) continue;
-        const rev = sell * GOODS[id].price;
-        addGood(h, id, -sell);
-        h.money += rev;
-        h.dailyEarned = (h.dailyEarned ?? 0) + rev;
-        G.econStats.exported += rev;
-        unitsLeft -= sell;
-        addHouseLog(h, `${hasCaravan ? '상단' : '행상'}에 ${GOODS[id].name} ${sell}${GOODS[id].unit} 수출 (+${rev}냥)`);
-      }
+  const exportOrder = ['cloth', 'tool', 'flour', 'hide', 'wool', 'egg', 'milk'] as const;
+  let unitsLeft = hasCaravan ? 8 : 4;
+  for (const h of houses) {
+    if (unitsLeft <= 0 || !h.goods) break;
+    for (const id of exportOrder) {
+      if (unitsLeft <= 0) break;
+      const avail = h.goods[id] ?? 0;
+      // 식용 달걀/우유/밀가루는 집 사정에 여유가 있을 때만 수출
+      const minKeep = id === 'egg' || id === 'milk' ? 1 : id === 'flour' ? 2 : 0;
+      const sell = Math.min(avail - minKeep, unitsLeft);
+      if (sell <= 0) continue;
+      const rev = sell * GOODS[id].price;
+      addGood(h, id, -sell);
+      h.money += rev;
+      h.dailyEarned = (h.dailyEarned ?? 0) + rev;
+      G.econStats.exported += rev;
+      unitsLeft -= sell;
+      addHouseLog(h, `${hasCaravan ? '상단' : '행상'}에 ${GOODS[id].name} ${sell}${GOODS[id].unit} 수출 (+${rev}냥)`);
     }
   }
 }
 
-/** visual/timedEvents 훅: 시각 t에 맞춰 2단계 실물 경제 사건을 실행한다 */
+/** 가구별 보유 땅·가축·등급 기반 차등 주세 계산 (판매대금 비과세 원칙) */
+export function assessHouseTax(h: Building): number {
+  if (h === lordH || !family(h).length) return 0;
+  const plots = plotTilesOf(h).length;
+  const livestockVal = (h.livestock?.cow ?? 0) * 2 + (h.livestock?.sheep ?? 0) + (h.livestock?.chicken ?? 0) * 0.5;
+  const tier = h.tier ?? '중';
+  if (tier === '상' || plots >= 36 || livestockVal >= 8) return 10;
+  if (tier === '중상') return 6;
+  if (tier === '중') return 4;
+  if (tier === '중하') return 3;
+  return 1;
+}
+
+/** 08:30 연방 행정·무상학교 교부금 수령 및 5일 주기 세금 실무자 차등 주세 징수 */
+function stepProvinceTreasury(d: number) {
+  ensureHouseFields(lordH);
+  if (!family(lordH).length) return;
+
+  // 1) 중앙주 행정·무상학교 교부금
+  const grant = 18;
+  lordH.money += grant;
+  lordH.dailyEarned = (lordH.dailyEarned ?? 0) + grant;
+  G.econStats.exported += grant;
+  addHouseLog(lordH, `연방 무상학교·행정 교부금 +${grant}냥`);
+
+  // 2) 세금 실무자: 5일마다 보유 땅·살림 기준 차등 주세 징수 (굶는·빈곤 집은 소액만 납부 가능 시 징수)
+  const clerk = G.npcs.find((n) => n.job === '세금 실무자' && canWorkToday(n, d));
+  if (!clerk || d === 0 || d % 5 !== 0) return;
+
+  let totalTax = 0;
+  for (const h of houses) {
+    if (h === lordH || !family(h).length) continue;
+    const due = assessHouseTax(h);
+    if (due <= 0 || h.money < due) continue; // 영주 일상 주세는 낼 형편이 되는 집에서만 현금 수납
+    const paid = transferMoney(h, lordH, due);
+    totalTax += paid;
+    if (paid > 0) addHouseLog(h, `주세 납부 (-${paid}냥)`);
+  }
+  if (totalTax > 0) {
+    G.econStats.taxCollected += totalTax;
+    lordH.lastGoodsInfo = `주세 수납 +${totalTax}냥`;
+    addHouseLog(lordH, `${clerk.name}: 보유 땅·살림 기준 주세 +${totalTax}냥`);
+    addNpcLog(clerk, `집집마다 보유 땅·살림을 살펴 주세 ${totalTax}냥을 거뒀다`);
+  }
+}
+
+/** 14:30 흙꾼(남은 흙 보수)·강꾼(미다스 채취)·농사 품꾼(빈날 잡일) 실물 수입 */
+function stepEarthAndRiverWorkers(d: number) {
+  // 1) 흙꾼: 버려진 땅에서 모은 흙을 농가 밭이나 주 관저에 대고 보수비 수령
+  const earthClients = houses
+    .filter((h) => h !== lordH && plotTilesOf(h).length > 0 && h.money >= 8)
+    .concat(lordH.money >= 20 ? [lordH] : [])
+    .sort((a, b) => b.money - a.money);
+
+  let cursor = 0;
+  for (const n of G.npcs) {
+    if (n.job !== '흙꾼' || !canWorkToday(n, d)) continue;
+    let earned = 0;
+    for (let k = 0; k < 2; k++) {
+      const cli = earthClients[(cursor + k) % (earthClients.length || 1)];
+      if (!cli || cli === n.home || cli.money < 6) break;
+      const pay = transferMoney(cli, n.home, 2, n);
+      earned += pay;
+      if (pay > 0) addHouseLog(cli, `흙 보수·운반비 (-${pay}냥)`);
+    }
+    cursor += 1;
+    if (earned > 0) {
+      G.econStats.servicePaid += earned;
+      addHouseLog(n.home, `${n.name}: 남은 흙 보수 품 +${earned}냥`);
+      addNpcLog(n, `버려진 땅에서 흙을 긁어 날라 ${earned}냥을 받았다`);
+    }
+  }
+
+  // 2) 강꾼: 돌손으로 강물을 떠 미다스 원석 채취·판매
+  for (const n of G.npcs) {
+    if (n.job !== '강꾼' || !canWorkToday(n, d)) continue;
+    const rev = 7;
+    n.home.money += rev;
+    n.home.dailyEarned = (n.home.dailyEarned ?? 0) + rev;
+    n.dailyPay = (n.dailyPay ?? 0) + rev;
+    G.econStats.exported += rev;
+    addHouseLog(n.home, `${n.name}: 강물 채취물 판매 +${rev}냥`);
+    addNpcLog(n, `돌손으로 강에서 원석을 떠내 ${rev}냥을 벌었다`);
+  }
+
+  // 3) 농사 품꾼: 밭 품일을 못 나간 날에는 심부름·약재 손질로 소액 실수령
+  for (const n of G.npcs) {
+    if (n.job !== '농사 품꾼' || !canWorkToday(n, d) || (n.dailyPay ?? 0) >= 2) continue;
+    const sponsor = houses
+      .filter((h) => h !== n.home && h.money >= 14)
+      .sort((a, b) => b.money - a.money)[0];
+    if (!sponsor) continue;
+    const pay = transferMoney(sponsor, n.home, 2, n);
+    if (pay > 0) {
+      G.econStats.servicePaid += pay;
+      addHouseLog(n.home, `${n.name}: 심부름 품삯 +${pay}냥`);
+      addNpcLog(n, `밭 품일이 비어 마을 심부름으로 ${pay}냥을 받았다`);
+    }
+  }
+}
+
+/** 18:00 영주 금고에서 공공·치안·학교·헌터·비수기 보온석 봉급/수당 실지급 */
+function stepPublicPayroll(d: number) {
+  ensureHouseFields(lordH);
+  const winter = seasonOf(d) === '겨울';
+  const rates: Record<string, number> = {
+    '경비대장': 5,
+    '경비병': 4,
+    '교사': 4,
+    '헌터': 1,
+    '보온석 관리인': winter ? 0 : 3, // 겨울엔 집집마다 보온석 배달 수수료(settle)로 받는다
+  };
+
+  let paidTotal = 0;
+  for (const n of G.npcs) {
+    const rate = rates[n.job] ?? 0;
+    if (rate <= 0 || !canWorkToday(n, d)) continue;
+    if (n.home === lordH) continue;
+    const paid = transferMoney(lordH, n.home, rate, n);
+    paidTotal += paid;
+    if (paid > 0) {
+      addHouseLog(n.home, `${n.name}: 주 봉급·수당 +${paid}냥`);
+      addNpcLog(n, `관저에서 ${n.job} 봉급 ${paid}냥을 받았다`);
+    } else {
+      addNpcLog(n, '관저 금고가 비어 오늘 봉급이 밀렸다');
+    }
+  }
+  if (paidTotal > 0) {
+    G.econStats.stipendPaid += paidTotal;
+    addHouseLog(lordH, `공공·치안·학교 봉급 지급 (-${paidTotal}냥)`);
+  }
+}
+
+/** visual/timedEvents 훅: 시각 t에 맞춰 2·3단계 실물/재정 경제 사건을 실행한다 */
 export function stepTradeEconomy(d: number, t: number) {
   if (t === 6 * 60 + 30) stepLivestockMorning();
   else if (t === 7 * 60 + 30) stepForestHunters(d);
+  else if (t === 8 * 60 + 30) stepProvinceTreasury(d);
   else if (t === 9 * 60) stepMill(d);
   else if (t === 10 * 60 + 30) stepInnKitchen(d);
   else if (t === 12 * 60) stepCarriersAndMerchants(d);
   else if (t === 13 * 60 + 30) stepCraftAndRepairs(d);
+  else if (t === 14 * 60 + 30) stepEarthAndRiverWorkers(d);
   else if (t === 16 * 60) stepClinic(d);
   else if (t === 17 * 60 + 30) stepInnAndExports(d);
+  else if (t === 18 * 60) stepPublicPayroll(d);
 }
 
 export { B };

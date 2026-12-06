@@ -5,7 +5,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, outsideOf, pillarH, school } from '../map/map';
+import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, lordH, outsideOf, pillarH, school } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
 import { log } from '../ui/log';
@@ -16,6 +16,7 @@ import { stepWorld } from '../world';
 import { WAR } from './judgment';
 import { rumor } from './rumor';
 import { shopVisit } from './shops';
+import { assessHouseTax } from './tradeEconomy';
 
 /** 기사가 변환하면 빛이 마을 끝에서도 보인다 */
 export function knightGlow(n: Npc) {
@@ -52,14 +53,18 @@ export function spawnKnight(mode: 'tax' | 'hunt') {
   }
 }
 
-/** 주세 (집마다 6냥, 못 내면 곡식을 빼앗겨 굶는다) */
+/** 주세 (집별 보유 땅·살림 기준 차등 징수, 1/4은 연방 몫이고 3/4은 영주 금고로, 못 내면 곡식을 빼앗겨 굶는다) */
 export function collectTax() {
   let paid = 0;
   let taken = 0;
+  let totalCash = 0;
   for (const h of houses) {
-    if (!family(h).length) continue;
-    if (h.money >= 6) {
-      h.money -= 6;
+    if (h === lordH || !family(h).length) continue;
+    const due = Math.max(2, assessHouseTax(h));
+    if (h.money >= due) {
+      h.money -= due;
+      h.dailySpent = (h.dailySpent ?? 0) + due;
+      totalCash += due;
       paid++;
     } else {
       h.money = 0;
@@ -67,7 +72,13 @@ export function collectTax() {
       taken++;
     }
   }
-  log(`징세관이 영주의 이름으로 주세를 걷었다. ${paid}집은 세금을 냈고, ${taken}집은 낼 돈이 없어 곡식 자루를 빼앗겼다.`);
+  const localShare = Math.floor((totalCash * 3) / 4);
+  if (localShare > 0) {
+    lordH.money += localShare;
+    lordH.dailyEarned = (lordH.dailyEarned ?? 0) + localShare;
+    G.econStats.taxCollected += localShare;
+  }
+  log(`징세관이 영주의 이름으로 차등 주세를 걷었다. ${paid}집은 세금(${totalCash}냥, 주 귀속 ${localShare}냥)을 냈고, ${taken}집은 낼 돈이 없어 곡식 자루를 빼앗겼다.`);
   if (taken) rumor(`세금 못 낸 집에서 곡식을 가져갔대. ${taken}집이나.`);
 }
 

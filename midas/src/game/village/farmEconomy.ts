@@ -233,6 +233,8 @@ export function initEconomy() {
     tradedGoods: 0,
     servicePaid: 0,
     exported: 0,
+    taxCollected: 0,
+    stipendPaid: 0,
   };
   G.econInit = true;
 
@@ -272,11 +274,15 @@ export function ensureEconomyInitialized() {
     tradedGoods: 0,
     servicePaid: 0,
     exported: 0,
+    taxCollected: 0,
+    stipendPaid: 0,
   };
   G.econStats.craftedGoods ??= 0;
   G.econStats.tradedGoods ??= 0;
   G.econStats.servicePaid ??= 0;
   G.econStats.exported ??= 0;
+  G.econStats.taxCollected ??= 0;
+  G.econStats.stipendPaid ??= 0;
   if (G.econInit) return;
   G.econInit = true;
 

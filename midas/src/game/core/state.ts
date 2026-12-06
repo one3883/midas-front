@@ -75,6 +75,8 @@ export const G = {
     tradedGoods: 0,
     servicePaid: 0,
     exported: 0,
+    taxCollected: 0,
+    stipendPaid: 0,
   },
 
   // ── 기록용 ──
