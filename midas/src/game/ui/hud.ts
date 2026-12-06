@@ -17,6 +17,7 @@ import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
+import { FULL_MAX } from '../player/hunger';
 import type { Npc } from '../core/types';
 import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
 import { drawItemIcon } from './itemIcons';
@@ -56,13 +57,18 @@ function drawClock() {
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
   const showStam = !P.gone && !CB;
   const stText = String(Math.ceil(P.stamina));
+  const fullText = String(Math.ceil(P.full));
   const stamW = showStam ? 9 + 28 + 2 + textWidth(stText, 7) + 4 : 0;
+  const fullW = showStam ? 9 + 28 + 2 + textWidth(fullText, 7) + 4 : 0;
   const w2 = textWidth(line2, 7);
-  const boxW = Math.max(textWidth(line1, 7), w2 + stamW) + 10;
+  const boxW = Math.max(textWidth(line1, 7), w2 + stamW + fullW) + 10;
   nine('panel', 1, 1, boxW, 22);
   text(line1, 6, 4, 7, INK, SHADOW);
   text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
-  if (showStam) drawStamina(6 + w2 + 4, 14);
+  if (showStam) {
+    drawStamina(6 + w2 + 4, 14);
+    drawFull(6 + w2 + 4 + stamW, 14);
+  }
 }
 
 // ───────── 기력 막대 (player/stamina.ts) ─────────
@@ -74,6 +80,17 @@ function drawStamina(x: number, y: number) {
   const fw = Math.max(0, Math.round((w - 4) * r));
   if (fw) sprite(r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
   text(String(Math.ceil(P.stamina)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
+}
+
+// ───────── 배부름 막대 (player/hunger.ts) ─────────
+function drawFull(x: number, y: number) {
+  const w = 28;
+  const r = Math.max(0, Math.min(1, P.full / FULL_MAX));
+  sprite('iconFood', x, y - 2);
+  nine('hpFrame', x + 9, y, w, 4);
+  const fw = Math.max(0, Math.round((w - 4) * r));
+  if (fw) sprite(P.full > 50 ? 'hpFillGreen' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
+  text(String(Math.ceil(P.full)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
 }
 
 // ───────── 오른쪽 위: 현재 목표 ─────────

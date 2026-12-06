@@ -62,7 +62,7 @@ const lowStamina = (ratio: number) => P.stamina <= P.maxStamina * ratio;
 export function situationOf(n: Npc): Situation | null {
   const h = hourOf();
   if (lostParts(P.body).length || Object.values(P.body).some((p) => typeof p === 'object' && p && 'hp' in p && p.hp < p.max)) return 'hurt';
-  if (P.home.hunger >= 1 && n.home !== P.home && n.tr['인정'] >= 60) return 'playerHungry';
+  if ((P.home.hunger >= 1 || P.full < 30) && n.home !== P.home && n.tr['인정'] >= 60) return 'playerHungry';
   if (lowStamina(0.3)) return 'tired';
   if (handId() === 'bow' && P.x <= EXIT_W[0] + 15) return 'toWasteland';
   const held = handId();

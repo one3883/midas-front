@@ -9,13 +9,14 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Foe, Npc, Plan } from '../core/types';
-import { B, I, bidA, houses, indoor, innH } from '../map/map';
+import { B, I, bidA, hideout, houses, indoor, innH, tile } from '../map/map';
+import { FLOOR } from '../map/tiles';
 import { bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { lostParts } from '../units/body';
-import { EARTH, FIGHTERS, MAT_COLOR, SELLABLE, addTrauma, family, npcDie, removeNpc } from '../units/people';
+import { EARTH, FIGHTERS, MAT_COLOR, SELLABLE, addTrauma, dropCarryItem, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import {
   addHouseLog,
@@ -27,6 +28,9 @@ import {
   pantryMealsOf,
   stepTowardHouseDoor,
 } from './farmEconomy';
+import { GOODS } from './goods';
+import { foodInfoOf, houseSpots } from './storage';
+import { ITEM_NAMES } from '../player/inventory';
 import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
@@ -191,12 +195,38 @@ export function finishTransform(a: Npc) {
   }
 }
 
-/** 남의 집 곡식을 훔치러 출발한다 (밤 23시). 실제로 남의 곳간까지 걸어가 훔친 뒤 자루를 들고 집으로 돌아온다 */
+const THIEF_GOODS_ORDER = ['bread', 'stew', 'meat', 'egg', 'milk'] as const;
+const WAKE_CHANCE_BASE = 0.08;
+const WAKE_CHANCE_LOYAL = 0.12;
+
+function hasPantryFood(h: Building): boolean {
+  if (THIEF_GOODS_ORDER.some((id) => (h.goods?.[id] ?? 0) > 0)) return true;
+  return Object.entries(h.pantry ?? {}).some(([id, q]) => q > 0 && CROPS[id]);
+}
+
+function hasStealableFood(h: Building): boolean {
+  if (hasPantryFood(h)) return true;
+  if (h === P.home && !P.gone && h.chest && Object.entries(h.chest.items).some(([id, q]) => q > 0 && foodInfoOf(id))) return true;
+  return false;
+}
+
+function hasChestStealTarget(h: Building): boolean {
+  if (h.money > 0) return true;
+  if (h === P.home && !P.gone && h.chest) {
+    if (h.chest.money > 0) return true;
+    if (Object.entries(h.chest.items).some(([id, q]) => q > 0 && foodInfoOf(id))) return true;
+  }
+  return false;
+}
+
+/** 남의 집 곳간·궤짝을 훔치러 출발한다 (밤 23시). 목표 자리까지 걸어가 뒤진 뒤 자루를 들고 집으로 돌아온다 */
 function steal(a: Npc) {
   if (a.theft || a.carry) return;
   ensureHouseFields(a.home);
-  const withFood = houses.filter((h) => h !== a.home && family(h).length && (pantryMealsOf(h) > 0 || Object.values(h.forSale ?? {}).some((q) => q > 0)));
-  const v = rpick(withFood.length ? withFood : houses.filter((h) => h !== a.home && family(h).length));
+  const pool = P.home && !P.gone && P.home === hideout ? [...houses, hideout] : houses;
+  const candidates = pool.filter((h) => h !== a.home && (family(h).length > 0 || (h === P.home && !P.gone)));
+  const withFood = candidates.filter(hasStealableFood);
+  const v = rpick(withFood.length ? withFood : candidates);
   if (!v) return;
   a.theft = { victimIdx: B.indexOf(v), phase: 'go', startedAt: G.mins };
   a.path = [];
@@ -206,7 +236,20 @@ function refundStolen(n: Npc, v: Building | undefined) {
   const th = n.theft;
   if (!th || !v) return;
   ensureHouseFields(v);
-  if (th.cropId && th.qty) addStock(v.pantry!, th.cropId, th.qty);
+  if (th.source === 'chest' && v.chest) {
+    if (th.cash) v.chest.money += th.cash;
+    else if (th.goodId && th.qty) addStock(v.chest.items, th.goodId, th.qty);
+    else if (th.cropId && th.qty) addStock(v.chest.items, th.cropId, th.qty);
+    return;
+  }
+  if (th.source === 'hidden' && v.hidden) {
+    if (th.cash) v.hidden.money += th.cash;
+    else if (th.goodId && th.qty) addStock(v.hidden.items, th.goodId, th.qty);
+    else if (th.cropId && th.qty) addStock(v.hidden.items, th.cropId, th.qty);
+    return;
+  }
+  if (th.goodId && th.qty) addStock(v.goods!, th.goodId, th.qty);
+  else if (th.cropId && th.qty) addStock(v.pantry!, th.cropId, th.qty);
   else if (th.cash) v.money += th.cash;
 }
 
@@ -220,9 +263,15 @@ function clearTheft(n: Npc, refundVictim = false) {
 function catchThief(n: Npc, v: Building | undefined) {
   clearTheft(n, true);
   n.jailedUntil = G.mins + 1440 * 2;
-  log(`밤사이 ${J(n.name, '이', '가')} 남의 집 곡식 자루를 들고 나오다 경비병에게 잡혔다.`);
+  log(`밤사이 ${J(n.name, '이', '가')} 남의 집에서 도둑질하다 경비병에게 잡혔다.`);
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대. 식구들이 굶는다더니.`);
-  if (v) addHouseLog(v, `${n.name}이(가) 곡식을 훔치려다 경비병에게 잡혔다`);
+  if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);
+}
+
+function stolenLabelName(th: NonNullable<Npc['theft']>): string {
+  if (th.goodId) return GOODS[th.goodId]?.name ?? ITEM_NAMES[th.goodId] ?? '물품';
+  if (th.cropId) return CROPS[th.cropId]?.name ?? ITEM_NAMES[th.cropId] ?? '곡식';
+  return '';
 }
 
 /** 현재 도둑질 중일 때 따라야 할 일과 반환 */
@@ -230,77 +279,274 @@ export function theftPlanFor(n: Npc): Plan | null {
   const th = n.theft;
   if (!th) return null;
   const v = B[th.victimIdx];
-  if (th.phase === 'go') {
-    return { key: 'steal', label: `${v ? houseName(v) : '남의'} 집 곳간에 몰래 간다`, zone: 'to', to: v };
+  if (th.phase === 'go' || th.phase === 'work') {
+    const spotLabel = th.target === 'chest' ? '궤짝' : '곳간';
+    return { key: 'steal', label: `${v ? houseName(v) : '남의'} 집 ${spotLabel}을 노린다`, zone: 'to', to: v };
   }
-  const c = th.cropId ? CROPS[th.cropId] : undefined;
+  const itemNm = stolenLabelName(th);
   return {
     key: 'stealReturn',
-    label: c ? `훔친 ${c.name} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다',
+    label: itemNm ? `훔친 ${itemNm} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다',
     zone: 'home',
   };
 }
 
-/** 곡식 도둑의 한 턴 이동·훔치기·귀가·적발 처리. 행동을 맡았으면 true */
-export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void): boolean {
+function takeFromPantry(v: Building, th: NonNullable<Npc['theft']>): boolean {
+  ensureHouseFields(v);
+  for (const goodId of THIEF_GOODS_ORDER) {
+    const avail = v.goods?.[goodId] ?? 0;
+    if (avail <= 0) continue;
+    const qty = Math.min(2, avail);
+    addStock(v.goods!, goodId, -qty);
+    th.goodId = goodId;
+    th.qty = qty;
+    th.source = 'goods';
+    return true;
+  }
+  const cropEntry = Object.entries(v.pantry ?? {}).find(([id, q]) => q > 0 && CROPS[id]);
+  if (cropEntry) {
+    const [cropId, avail] = cropEntry;
+    const qty = Math.min(2, avail);
+    addStock(v.pantry!, cropId, -qty);
+    th.cropId = cropId;
+    th.qty = qty;
+    th.source = 'pantry';
+    return true;
+  }
+  return false;
+}
+
+function takeFromChest(v: Building, th: NonNullable<Npc['theft']>): boolean {
+  if ((v.lock ?? 0) >= 2) return false;
+  if (v === P.home && !P.gone && v.chest) {
+    const foodEntry = Object.entries(v.chest.items).find(([id, q]) => q > 0 && foodInfoOf(id));
+    if (foodEntry) {
+      const [id, avail] = foodEntry;
+      const qty = Math.min(2, avail);
+      addStock(v.chest.items, id, -qty);
+      if (GOODS[id]) th.goodId = id;
+      else th.cropId = id;
+      th.qty = qty;
+      th.source = 'chest';
+      return true;
+    }
+  }
+  if (v.money > 0) {
+    const amt = Math.min(4, v.money);
+    v.money -= amt;
+    th.cash = amt;
+    th.source = 'pantry';
+    return true;
+  }
+  if (v === P.home && !P.gone && v.chest && v.chest.money > 0) {
+    const amt = Math.min(4, v.chest.money);
+    v.chest.money -= amt;
+    th.cash = amt;
+    th.source = 'chest';
+    return true;
+  }
+  return false;
+}
+
+function takeFromHidden(v: Building, th: NonNullable<Npc['theft']>): boolean {
+  if (v !== P.home || P.gone || !v.hidden) return false;
+  const hasAny = v.hidden.money > 0 || Object.values(v.hidden.items).some((q) => q > 0);
+  if (!hasAny || !chance(0.2)) return false;
+  const foodEntry = Object.entries(v.hidden.items).find(([id, q]) => q > 0 && foodInfoOf(id));
+  const anyEntry = foodEntry ?? Object.entries(v.hidden.items).find(([, q]) => q > 0);
+  if (anyEntry) {
+    const [id, avail] = anyEntry;
+    const qty = Math.min(2, avail);
+    addStock(v.hidden.items, id, -qty);
+    if (CROPS[id]) th.cropId = id;
+    else th.goodId = id;
+    th.qty = qty;
+    th.source = 'hidden';
+    return true;
+  }
+  if (v.hidden.money > 0) {
+    const amt = Math.min(4, v.hidden.money);
+    v.hidden.money -= amt;
+    th.cash = amt;
+    th.source = 'hidden';
+    return true;
+  }
+  return false;
+}
+
+function stolenWhatText(th: NonNullable<Npc['theft']>): string {
+  if (th.goodId && th.qty) {
+    const info = GOODS[th.goodId];
+    const nm = info ? info.name : ITEM_NAMES[th.goodId] ?? '물품';
+    return `${nm} ${th.qty}${info ? info.unit : '개'}`;
+  }
+  if (th.cropId && th.qty) {
+    const c = CROPS[th.cropId];
+    return `${c ? c.name : '곡식'} ${th.qty}${c ? c.unit : '개'}`;
+  }
+  if (th.cash) return `${th.cash}냥`;
+  return '';
+}
+
+function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
+  ensureHouseFields(n.home);
+  const what = stolenWhatText(th);
+  if (th.goodId && th.qty) {
+    addStock(n.home.goods!, th.goodId, th.qty);
+    addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
+    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
+    rumor(`${houseName(v)} 집 먹을 것이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+  } else if (th.cropId && th.qty) {
+    addStock(n.home.pantry!, th.cropId, th.qty);
+    addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
+    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
+    rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+  } else if (th.cash) {
+    n.home.money += th.cash;
+    addHouseLog(n.home, `${n.name}: 밤사이 ${what}을 가져옴`);
+    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}을 훔쳐 왔다`);
+    rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+  }
+  if (what) {
+    ensureHouseFields(v);
+    const spot: 'pantry' | 'chest' | 'hidden' =
+      th.source === 'chest' ? 'chest' : th.source === 'hidden' ? 'hidden' : 'pantry';
+    v.robbedLog = [...(v.robbedLog ?? []), { day: dayOf(), what, spot }].slice(-5);
+  }
+  if (chance(0.55)) createSecret({ kind: 'theftRing', house: n.home, culprit: n, lootWhat: what || undefined });
+  clearTheft(n);
+}
+
+/** 곡식·물품·돈 도둑의 한 턴 이동·뒤지기·귀가·적발 처리. 행동을 맡았으면 true */
+export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wakeChanceOverride?: number): boolean {
   const th = n.theft;
   if (!th) return false;
   if (!G.npcs.includes(n) || n.fugitive || n.leaving || n.leavingWest || (n.jailedUntil && G.mins < n.jailedUntil)) {
-    clearTheft(n, th.phase === 'return');
+    if (th.phase === 'return') dropCarryItem(n);
+    clearTheft(n, false);
     return false;
   }
   const v = B[th.victimIdx];
-  if (!v || (th.phase === 'go' && G.mins - th.startedAt > 360)) {
-    clearTheft(n, th.phase === 'return');
+  if (!v || G.mins - th.startedAt > 360) {
+    if (th.phase === 'return') dropCarryItem(n);
+    clearTheft(n, false);
     return false;
   }
 
   if (th.phase === 'go') {
-    const insideVictim = indoor(n.x, n.y) && bidA[I(n.x, n.y)] === th.victimIdx;
-    if (!insideVictim) {
-      const spot = v.floors[0] ?? v.door;
+    ensureHouseFields(v);
+    if (!th.target) th.target = hasPantryFood(v) ? 'pantry' : 'chest';
+    const spots = houseSpots(v);
+    const spot = th.target === 'chest' ? spots.chest : spots.pantry;
+    const atSpot = n.x === spot[0] && n.y === spot[1];
+    if (!atSpot) {
       if (!n.path.length) n.path = bfs(n.x, n.y, spot[0], spot[1]) ?? bfs(n.x, n.y, v.door[0], v.door[1]) ?? [];
       if (n.path.length) {
         n.key = 'steal';
-        n.label = `${houseName(v)} 집 곳간에 몰래 간다`;
+        n.label = `${houseName(v)} 집 ${th.target === 'chest' ? '궤짝' : '곳간'}에 몰래 간다`;
         stepTo(n, n.path.shift()!);
         return true;
       }
-      if (cheb(n, { x: v.door[0], y: v.door[1] }) > 1) {
+      const insideVictim = indoor(n.x, n.y) && bidA[I(n.x, n.y)] === th.victimIdx;
+      if (!insideVictim && cheb(n, { x: v.door[0], y: v.door[1] }) > 1) {
         clearTheft(n);
         return false;
       }
     }
 
-    ensureHouseFields(v);
-    let movedCrop: { cropId: string; qty: number } | null = null;
-    for (const store of [v.pantry!, v.forSale!]) {
-      const entry = Object.entries(store).find(([id, q]) => q > 0 && CROPS[id]);
-      if (!entry) continue;
-      const [cropId, avail] = entry;
-      const qty = Math.min(2, avail);
-      store[cropId] -= qty;
-      if (store[cropId] <= 0) delete store[cropId];
-      movedCrop = { cropId, qty };
-      break;
+    // 목표 자리에 도착: 쇠 자물쇠 궤짝이면 열지 못하고 곳간으로 돌아서거나 빈손으로 나간다
+    if (th.target === 'chest' && (v.lock ?? 0) >= 2) {
+      if (hasPantryFood(v)) {
+        th.target = 'pantry';
+        n.path = [];
+        return true;
+      }
+      if (!takeFromHidden(v, th)) {
+        clearTheft(n);
+        return true;
+      }
+      n.carry = {
+        cropId: th.cropId ?? '',
+        goodId: th.goodId,
+        cash: th.cash,
+        qty: th.qty ?? 1,
+        purpose: 'steal',
+        targetHouseIdx: B.indexOf(n.home),
+      };
+      th.phase = 'return';
+      th.caught = chance(0.35);
+      th.catchAfter = th.caught ? 1 + R(2) : undefined;
+      const itemNm = stolenLabelName(th);
+      n.key = 'stealReturn';
+      n.label = itemNm ? `훔친 ${itemNm} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다';
+      n.path = [];
+      return true;
     }
-    if (movedCrop) {
-      th.cropId = movedCrop.cropId;
-      th.qty = movedCrop.qty;
-      n.carry = { cropId: movedCrop.cropId, qty: movedCrop.qty, purpose: 'steal', targetHouseIdx: B.indexOf(n.home) };
-    } else if (v.money > 0) {
-      const amt = Math.min(4, v.money);
-      v.money -= amt;
-      th.cash = amt;
+
+    th.phase = 'work';
+    th.workLeft = th.target === 'chest' && v.lock === 1 ? 3 : 1;
+    n.key = 'steal';
+    n.label = th.target === 'chest' ? `${houseName(v)} 집 궤짝을 살핀다` : `${houseName(v)} 집 곳간을 살핀다`;
+    n.path = [];
+    return true;
+  }
+
+  if (th.phase === 'work') {
+    // 나무 빗장을 비트는 동안 매 턴, 그 집에서 자는 어른이 소리를 듣고 깰 수 있다 (주인공 잠은 끊지 않는다)
+    if (th.target === 'chest' && v.lock === 1) {
+      const sleepers = family(v).filter((m) => m !== n && m.job !== '아이' && m.key === 'sleep');
+      for (const m of sleepers) {
+        const wakeProb = wakeChanceOverride !== undefined ? wakeChanceOverride : m.tr.의리 >= 60 ? WAKE_CHANCE_LOYAL : WAKE_CHANCE_BASE;
+        if (chance(wakeProb)) {
+          log(`${houseName(v)}네 식구가 깨어 소리를 지른다.`);
+          catchThief(n, v);
+          return true;
+        }
+      }
+    }
+
+    th.workLeft = (th.workLeft ?? 1) - 1;
+    if (th.workLeft > 0) {
+      n.key = 'steal';
+      n.label = th.target === 'chest' ? `${houseName(v)} 집 궤짝 빗장을 비튼다` : `${houseName(v)} 집 곳간을 뒤진다`;
+      return true;
+    }
+
+    let stoleOk: boolean;
+    if (th.target === 'pantry') {
+      stoleOk = takeFromPantry(v, th);
+      if (!stoleOk) {
+        if ((v.lock ?? 0) < 2 && hasChestStealTarget(v)) {
+          th.target = 'chest';
+          th.phase = 'go';
+          n.path = [];
+          return true;
+        }
+        stoleOk = takeFromHidden(v, th);
+      }
     } else {
+      stoleOk = takeFromChest(v, th) || takeFromHidden(v, th);
+    }
+
+    if (!stoleOk) {
       clearTheft(n);
       return true;
     }
+
+    n.carry = {
+      cropId: th.cropId ?? '',
+      goodId: th.goodId,
+      cash: th.cash,
+      qty: th.qty ?? 1,
+      purpose: 'steal',
+      targetHouseIdx: B.indexOf(n.home),
+    };
     th.phase = 'return';
     th.caught = chance(0.35);
     th.catchAfter = th.caught ? 1 + R(2) : undefined;
+    const itemNm = stolenLabelName(th);
     n.key = 'stealReturn';
-    n.label = movedCrop ? `훔친 ${CROPS[movedCrop.cropId]?.name ?? '곡식'} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다';
+    n.label = itemNm ? `훔친 ${itemNm} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다';
     n.path = [];
     return true;
   }
@@ -314,35 +560,55 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void): boo
     }
   }
 
-  if (stepTowardHouseDoor(n, n.home, stepTo)) {
-    if (th.caught) {
-      catchThief(n, v);
+  const itemNm = stolenLabelName(th);
+  n.key = 'stealReturn';
+  n.label = itemNm ? `훔친 ${itemNm} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다';
+
+  const homeIdx = B.indexOf(n.home);
+  const spots = houseSpots(n.home);
+  const dest = th.cash ? spots.chest : spots.pantry;
+  const insideHomeFloor = tile[I(n.x, n.y)] === FLOOR && bidA[I(n.x, n.y)] === homeIdx;
+
+  if (!insideHomeFloor) {
+    if (stepTowardHouseDoor(n, n.home, stepTo)) {
+      if (th.caught) {
+        catchThief(n, v);
+        return true;
+      }
+      // 자기 집 문에 닿았으면 집 안 곳간·궤짝 칸으로 들어간다 (문 위에서는 아직 넣지 않는다)
+      const entry = bfs(n.x, n.y, dest[0], dest[1]) ?? bfs(n.x, n.y, n.home.door[0], n.home.door[1] - 1) ?? [];
+      if (entry.length) {
+        n.path = entry;
+        stepTo(n, n.path.shift()!);
+        return true;
+      }
+      // 안쪽으로 길이 전혀 없으면 문 안에서 넣는다
+      storeAtHomeSpot(n, v, th);
       return true;
     }
-    ensureHouseFields(n.home);
-    if (th.cropId && th.qty) {
-      addStock(n.home.pantry!, th.cropId, th.qty);
-      const c = CROPS[th.cropId];
-      addHouseLog(n.home, `${n.name}: 밤사이 ${c ? c.name : '곡식'} ${th.qty}${c ? c.unit : '개'}를 가져옴`);
-      addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${c ? c.name : '곡식'} ${th.qty}${c ? c.unit : '개'}를 훔쳐 왔다`);
-      rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
-    } else if (th.cash) {
-      n.home.money += th.cash;
-      addHouseLog(n.home, `${n.name}: 밤사이 ${th.cash}냥을 가져옴`);
-      addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${th.cash}냥을 훔쳐 왔다`);
-      rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+    if (!n.path.length && !arrivedAtHouse(n, n.home)) {
+      dropCarryItem(n);
+      clearTheft(n, false);
+      return false;
     }
-    if (chance(0.55)) createSecret({ kind: 'theftRing', house: n.home, culprit: n });
-    clearTheft(n);
     return true;
   }
 
-  n.key = 'stealReturn';
-  n.label = th.cropId ? `훔친 ${CROPS[th.cropId]?.name ?? '곡식'} 자루를 들고 집으로 돌아간다` : '훔친 돈을 들고 집으로 돌아간다';
-  if (!n.path.length && !arrivedAtHouse(n, n.home)) {
-    clearTheft(n, true);
-    return false;
+  // 집 안 바닥에 들어섰다: 자기 집 곳간(돈이면 궤짝) 칸에 닿아야 넣는다
+  if (n.x !== dest[0] || n.y !== dest[1]) {
+    if (!n.path.length) n.path = bfs(n.x, n.y, dest[0], dest[1]) ?? [];
+    if (n.path.length) {
+      stepTo(n, n.path.shift()!);
+      return true;
+    }
+    // 곳간·궤짝 칸까지 길이 없으면 문 안 첫 칸에서 넣는다
   }
+
+  if (th.caught) {
+    catchThief(n, v);
+    return true;
+  }
+  storeAtHomeSpot(n, v, th);
   return true;
 }
 

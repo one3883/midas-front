@@ -108,7 +108,7 @@ export function stepWorld() {
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) updateFoe(f, G.tick);
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
-  if (G.tick % 30 === 0 && P.hunger < 3) heal(P.body);
+  if (G.tick % 30 === 0 && P.hunger < 3 && P.full > 0) heal(P.body);
   checkIntrusion();
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);

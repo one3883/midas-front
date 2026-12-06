@@ -4,8 +4,8 @@
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
 import { CROP_IDS, CROPS } from '../map/crops';
+import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { ITEM_NAMES, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
@@ -70,13 +70,16 @@ function foodInfo(id: string): { meals: number; unit: string } | null {
   return null;
 }
 
-function eatFromBag(it: Entry) {
+export function eatFromBag(it: { id: string; name: string }) {
   const info = foodInfo(it.id);
-  if (!info || !removeItem(P.inv, it.id, 1)) return;
-  P.ateDay = dayOf();
-  P.hunger = 0;
+  if (!info) return;
+  if (P.full >= TOO_FULL) {
+    log('배가 불러 더 들어가지 않는다.');
+    return;
+  }
+  if (!removeItem(P.inv, it.id, 1)) return;
+  eat(info.meals * FULL_PER_MEAL, `${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
   gainStamina(info.meals * 6, '');
-  log(`${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
 }
 
 function storeAtHome(it: Entry) {

@@ -86,6 +86,10 @@ export function saveGame() {
       todayLog: b.todayLog ? [...b.todayLog] : undefined,
       dailyEarned: b.dailyEarned,
       dailySpent: b.dailySpent,
+      lock: b.lock,
+      chest: b.chest ? { money: b.chest.money, items: { ...b.chest.items } } : undefined,
+      hidden: b.hidden ? { money: b.hidden.money, items: { ...b.hidden.items } } : undefined,
+      robbedLog: b.robbedLog ? b.robbedLog.map((e) => ({ ...e })) : undefined,
     }));
     const ownedFields: [number, number][] = [];
     for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] >= 0) ownedFields.push([i, fieldOwner[i]]);
@@ -282,8 +286,17 @@ export function loadGame() {
     b.dailyEarned = 0;
     b.dailySpent = 0;
     b.dailyLabor = 0;
+    b.lock = undefined;
+    b.chest = undefined;
+    b.hidden = undefined;
+    b.robbedLog = undefined;
   }
-  (st.houses as Partial<Building>[]).forEach((o, i) => Object.assign(B[i], o));
+  (st.houses as Partial<Building>[]).forEach((o, i) => {
+    Object.assign(B[i], o);
+    if (o.chest) B[i].chest = { money: o.chest.money ?? 0, items: { ...(o.chest.items ?? {}) } };
+    if (o.hidden) B[i].hidden = { money: o.hidden.money ?? 0, items: { ...(o.hidden.items ?? {}) } };
+    if (o.robbedLog) B[i].robbedLog = o.robbedLog.map((e) => ({ ...e }));
+  });
   fieldOwner.fill(-1);
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
@@ -393,6 +406,10 @@ export function loadGame() {
   P.body = st.pbody;
   P.maxStamina ??= 100; // 기력이 생기기 전에 저장한 판
   P.stamina ??= P.maxStamina;
+  if (typeof P.full !== 'number') P.full = 70; // 배부름이 생기기 전에 저장한 판
+  P.breakfastDay ??= -1;
+  P.dinnerDay ??= -1;
+  P.fullBandLogged ??= undefined;
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
 
   restoreSchool(st.school);

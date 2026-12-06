@@ -42,6 +42,9 @@ for (const id of CROP_IDS) {
   CROP_CELL[CROPS[id].seedItem] = [s.harvestX - 56, s.y + 8];
 }
 
+/** 이 아이템에 대응하는 Minifantasy 스프라이트 이름 (없으면 undefined) */
+export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
+
 /** 이 아이템에 그릴 그림이 있나 */
 export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || hasPixelIcon(id);
 

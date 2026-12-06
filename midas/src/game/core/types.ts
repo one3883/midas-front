@@ -131,6 +131,10 @@ export interface Building {
   dailyEarned?: number; // 오늘 판 곡식·품삯 등 수입
   dailySpent?: number; // 오늘 쓴 품삯·씨앗·곡식 지출
   dailyLabor?: number; // 오늘 고용한 품일 칸 수
+  lock?: 0 | 1 | 2; // 궤짝 자물쇠: 0 없음, 1 나무 빗장, 2 쇠 자물쇠
+  chest?: { money: number; items: Record<string, number> }; // 주인공 몫 궤짝 (주인공 집만)
+  hidden?: { money: number; items: Record<string, number> }; // 숨긴 자리 (주인공 집만)
+  robbedLog?: { day: number; what: string; spot?: 'pantry' | 'chest' | 'hidden'; seen?: boolean }[]; // 이 집이 털린 기록 (주인공 집 아침 알림용, 최근 5개)
 }
 
 export interface LaborJob {
@@ -148,7 +152,9 @@ export interface LaborJob {
 }
 
 export interface CarryBundle {
-  cropId: string;
+  cropId: string; // 곡식이 아니면 '' (지금 농사·장터 코드는 그대로 cropId를 쓴다)
+  goodId?: string; // 물품(빵·고기 등). 있으면 이것을 든다
+  cash?: number; // 돈 꾸러미
   qty: number;
   purpose: 'harvest' | 'toMarket' | 'fromMarket' | 'steal';
   targetHouseIdx: number; // harvest: 밭 주인 집, toMarket: 판 집, fromMarket·steal: 내 집
@@ -156,11 +162,15 @@ export interface CarryBundle {
 
 export interface TheftState {
   victimIdx: number; // 훔치러 가는 남의 집(B 인덱스)
-  phase: 'go' | 'return'; // go: 남의 집 곳간으로 이동, return: 훔친 곡식·돈을 들고 집으로 귀가
+  phase: 'go' | 'work' | 'return'; // go: 목표 칸으로 이동, work: 곳간·궤짝 뒤지기, return: 집으로 귀가
   startedAt: number; // 시작한 시각 (G.mins)
+  target?: 'pantry' | 'chest'; // 노리는 자리 (곳간 또는 궤짝)
+  workLeft?: number; // 뒤지는 데 남은 턴
+  goodId?: string; // 훔친 물품 (빵·고기 등)
   cropId?: string;
   qty?: number;
   cash?: number;
+  source?: 'pantry' | 'goods' | 'chest' | 'hidden'; // 어디서 훔쳤는지 (환불·아침 알림용)
   caught?: boolean; // 35% 확률 적발 예정 여부
   catchAfter?: number; // 남의 집 밖을 나선 뒤 잡히기까지 남은 턴
 }
@@ -370,6 +380,8 @@ export interface Npc {
 
 // ───────── 플레이어 ─────────
 
+export type FullBand = '든든함' | '보통' | '배고픔' | '몹시 배고픔' | '굶주림';
+
 export interface Player {
   isPlayer: true;
   name: string;
@@ -398,7 +410,11 @@ export interface Player {
   revealed: boolean;
   bondTalk: Record<number, number>; // 사람 id → 마지막으로 말 건 날
   hunger: number;
+  full: number; // 배부름 0~100 (player/hunger.ts). 0이면 굶주림
   ateDay: number;
+  breakfastDay?: number;
+  dinnerDay?: number;
+  fullBandLogged?: FullBand;
   stress: number;
   affl: string | null;
   offenses: number;
@@ -532,7 +548,9 @@ export interface Corpse {
 export interface Item {
   x: number;
   y: number;
-  kind: 'coin' | 'knot';
+  kind: 'coin' | 'knot' | 'good';
+  id?: string;
+  qty?: number;
   amt?: number;
   mat?: string;
 }
@@ -582,6 +600,7 @@ export interface VillageSecret {
   culpritId: number; // 주동자 NPC id (도둑·밀수꾼·가장)
   culpritName: string;
   hiddenName?: string; // 숨겨진 식구 이름 (twistedKin)
+  lootWhat?: string; // 훔친 품목 (theftRing)
   day: number; // 사건 발생 일차
   clues: SecretClue[]; // 모은 단서 ('inn' = 여관 소문, 'witness' = 집 앞·대화 추궁)
   status: SecretStatus;

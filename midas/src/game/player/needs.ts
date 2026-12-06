@@ -11,6 +11,7 @@ import { die } from '../ui/endings';
 import { log } from '../ui/log';
 import { EARTH } from '../units/people';
 import { P, pMonster } from './player';
+import { BREAKFAST, DINNER, eat, tickFull } from './hunger';
 import { gainStamina, tickStamina, spendStamina } from './stamina';
 import { hiding } from '../prologue/ch6';
 
@@ -67,13 +68,18 @@ export function playerNeeds(h: number, d: number, t: number) {
   }
   playerWork(h, d);
 
+  // 아침밥 (6~9시에 집 안). 집이 굶고 있으면 먹지 못한다
+  if (h >= 6 && h < 9 && P.breakfastDay !== d && atHome() && !pMonster() && !hiding() && P.home.hunger === 0) {
+    P.breakfastDay = d;
+    eat(BREAKFAST, G.monthRun ? '' : '식구들과 아침을 먹었다.');
+  }
+
   // 저녁밥 (18~21시에 집에 있으면). 집이 굶고 있으면 밥상이 빈다
   // 숨어 지내는 움막엔 식구 밥상이 없다 (prologue/ch6.ts: 거둔 것을 먹는다)
-  if (h >= 18 && h < 21 && P.ateDay !== d && atHome() && !pMonster() && !hiding()) {
+  if (h >= 18 && h < 21 && P.dinnerDay !== d && atHome() && !pMonster() && !hiding()) {
     if (P.home.hunger === 0) {
-      P.ateDay = d;
-      P.hunger = 0;
-      if (!G.monthRun) log('식구들과 저녁을 먹었다.');
+      P.dinnerDay = d;
+      eat(DINNER, G.monthRun ? '' : '식구들과 저녁을 먹었다.');
       gainStamina(15, '');
     } else if (P.triedDay !== d) {
       P.triedDay = d;
@@ -81,14 +87,13 @@ export function playerNeeds(h: number, d: number, t: number) {
     }
   }
   // 이름 없는 무리는 먹이를 나눠준다
-  if (P.nameless && h >= 18 && h < 21 && P.ateDay !== d && G.foes.some((f) => f.nameless && cheb(f, P) <= 3)) {
-    P.ateDay = d;
-    P.hunger = 0;
-    log('무리가 먹이를 나눠준다. 말없이.');
+  if (P.nameless && h >= 18 && h < 21 && P.dinnerDay !== d && G.foes.some((f) => f.nameless && cheb(f, P) <= 3)) {
+    P.dinnerDay = d;
+    eat(40, '무리가 먹이를 나눠준다. 말없이.');
   }
-  // 21:30 하루 끼니 결산
+  // 21:30 하루 끼니 결산: 배부름이 0인 채 밤을 맞으면 굶은 날이 쌓인다
   if (t === 21 * 60 + 30) {
-    if (P.ateDay !== d) {
+    if (P.full <= 0) {
       P.hunger++;
       if (P.hunger >= 3) {
         pbody.몸통.hp -= 1;
@@ -97,11 +102,12 @@ export function playerNeeds(h: number, d: number, t: number) {
           die('굶어 죽었다.');
           return;
         }
-      } else log(P.hunger === 1 ? '오늘은 아무것도 먹지 못했다.' : '이틀째 굶었다. 손끝 감각이 흐려진다. 지금 몸을 바꾸면 실수하기 쉽다.');
+      } else log(P.hunger === 1 ? '빈속으로 밤을 맞는다. 오늘은 굶은 날이다.' : '이틀째 굶었다. 손끝 감각이 흐려진다. 지금 몸을 바꾸면 실수하기 쉽다.');
     }
   }
 
-  // 하루 안의 폭염·혹한은 없다 (계절과 날씨: core/time.ts). 기력과 잠: player/stamina.ts
+  // 하루 안의 폭염·혹한은 없다 (계절과 날씨: core/time.ts). 배부름과 기력: player/hunger.ts · stamina.ts
+  tickFull();
   tickStamina(h, t);
 
   // 학교 (심판 전): 수업 시간에 학교에 있으면 수련도가 오르고, 없으면 교사가 찾으러 온다

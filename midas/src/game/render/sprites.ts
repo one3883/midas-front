@@ -5,12 +5,14 @@
 // 적:   짐승·괴물 시트를 쓰고, 뒤틀린 자는 재질 색으로 물들인다.
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
-import type { Body, Foe, Npc, Player, RGB } from '../core/types';
+import type { Body, CarryBundle, Foe, Item, Npc, Player, RGB } from '../core/types';
 import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
 import { B, bidA, vari } from '../map/map';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
+import { spriteRegion } from '../ui/assets';
+import { itemSpriteName } from '../ui/itemIcons';
 import { MAT_COLOR } from '../units/people';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
@@ -541,6 +543,40 @@ export function carriedCropImg(cropId: string): HTMLCanvasElement | null {
   if (!c) return null;
   const s = c.sprite;
   return (carryCache[cropId] = cut(s.sheet, [s.harvestX, s.y + s.height - 8, 8, 8]));
+}
+
+const COIN_PIXELS = ['........', '..yyyy..', '.yYYYYy.', '.yYyyYy.', '.yYyyYy.', '.yYYYYy.', '..yyyy..', '........'];
+let coinFallback: HTMLCanvasElement | null = null;
+function spriteAsCanvas(key: string): HTMLCanvasElement | null {
+  if (carryCache[key]) return carryCache[key];
+  const sp = itemSpriteName(key);
+  const reg = sp ? spriteRegion(sp) : undefined;
+  if (!reg) return null;
+  const [c, g] = canvas(8, 8);
+  const [sx, sy, sw, sh] = reg.rect;
+  g.drawImage(reg.image, sx, sy, sw, sh, 0, 0, 8, 8);
+  return (carryCache[key] = c);
+}
+function coinCanvas(): HTMLCanvasElement {
+  return spriteAsCanvas('money') ?? (coinFallback ??= fromRows(COIN_PIXELS, { y: '#b4821e', Y: '#f2cf58' }));
+}
+
+/** 들고 나르는 물건(작물·가공품·돈) 그림 (8×8) */
+export function carriedImg(carry: CarryBundle): HTMLCanvasElement | null {
+  if (carry.cash && carry.cash > 0) return coinCanvas();
+  if (carry.goodId) return CROPS[carry.goodId] ? carriedCropImg(carry.goodId) : spriteAsCanvas(carry.goodId);
+  if (carry.cropId) return carriedCropImg(carry.cropId);
+  return null;
+}
+
+/** 땅에 떨어진 물건(핵·동전·물품) 그림 (8×8) */
+export function groundItemImg(it: Item): HTMLCanvasElement {
+  if (it.kind === 'coin') return coinCanvas();
+  if (it.kind === 'good' && it.id) {
+    const im = CROPS[it.id] ? carriedCropImg(it.id) : spriteAsCanvas(it.id);
+    if (im) return im;
+  }
+  return knotImg(it.mat);
 }
 
 // ───────── 핵·동전 (땅에 떨어진 것) ─────────

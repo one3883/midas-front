@@ -96,6 +96,7 @@ function monthTick() {
         if (G.monthRun.day >= 28) {
           const m = G.monthRun;
           G.monthRun = null;
+          P.full = 70;
           log(`한 달이 지났다. 번 돈 ${m.earned}냥${m.knots ? `, 핵 ${m.knots}개` : ''}${m.met ? `, 새로 알게 된 사람 ${m.met}명` : ''}${m.hurt ? `, 다친 날 ${m.hurt}번` : ''}. 수련도 ${P.skill.toFixed(1)}.`);
           break;
         }

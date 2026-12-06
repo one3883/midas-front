@@ -8,7 +8,7 @@
 
 import { openTownMap } from './townMap';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { fullBand } from '../player/hunger';
 import { ITEM_NAMES } from '../player/inventory';
 import { foodMenu, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
@@ -176,7 +176,7 @@ function statsLines(): string[] {
     `${pname()} · ${P.age}세 · ${st}`,
     `재질 ${P.mat || '아직 모름'}${P.matKind === 'unknown' && !P.revealed ? ' (심판관은 쓸모없다 했다)' : ''} · ${P.stage}단계 · 수련도 ${P.skill.toFixed(1)}/10`,
     P.mat && !pMonster() ? `바꾸다 실수할 위험 약 ${Math.round(transformChance() * 100)}%` : '',
-    `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · ${P.ateDay === dayOf() ? '오늘은 먹었다' : P.hunger ? `${P.hunger}일째 굶었다` : '아직 안 먹었다'}`,
+    `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · 배부름 ${Math.ceil(P.full)} (${fullBand()})${P.hunger ? ` · ${P.hunger}일째 굶었다` : ''}`,
     '',
     '[몸]',
     ...PARTS.map(([k]) => {
