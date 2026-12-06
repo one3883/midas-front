@@ -23,6 +23,7 @@ import { addBond } from '../units/relations';
 import { ensureHouseFields } from './farmEconomy';
 import { GOODS } from './goods';
 import { recordPlayerBond } from './lifeStories';
+import { setCallback } from './callbacks';
 
 /** 위로하는 방법 */
 export type ComfortWay = 'listen' | 'food' | 'drink' | 'work';
@@ -87,6 +88,7 @@ export function comfort(n: Npc, way: ComfortWay): ComfortResult {
   const before = n.trauma ?? 0;
   const coping = copingOf(n);
   const reason = griefLabel(n); // 트라우마가 20 아래로 내려가면 지워지므로 미리 읽는다
+  const griefWho = n.grief?.name; // 위로로 트라우마가 내려가면 grief가 지워질 수 있어 먼저 잡아 둔다
   n.comfortDay = dayOf();
 
   // 비용: 먹을 것은 실제로 그 집 곳간으로, 술값은 여관 금고로, 일손은 주인공 기력으로
@@ -123,6 +125,7 @@ export function comfort(n: Npc, way: ComfortWay): ComfortResult {
   // 무너지기 직전(50)에서 내려온 날은 고마움으로 기억한다. 며칠 뒤 대사에 나온다 (dialogue.ts helped)
   if (before >= 50 && after < 50) {
     recordPlayerBond(n, `${reason ?? '괴로운 일'}로 힘들던 때 ${J(P.name, '이', '가')} 곁을 지켜 주었다.`, undefined, true);
+    setCallback(n, 'comfort', { who: griefWho }); // 며칠 뒤 그 일을 먼저 꺼낸다 (village/callbacks.ts)
   }
 
   return { matched, worse, text: comfortText(n, coping, matched, worse, foodName), before, after };

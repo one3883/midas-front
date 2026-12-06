@@ -19,15 +19,15 @@ import { addStock, eatDinnerFromPantry, ensureHouseFields } from './farmEconomy'
 import { recordPlayerBond } from './lifeStories';
 import { refreshVillageShortages } from '../rules/trade';
 import { rumor } from './rumor';
+import { setCallback } from './callbacks';
 
-type Tone = 'blunt' | 'plain' | 'warm';
+export type Tone = 'blunt' | 'plain' | 'warm';
 export type TasteKind = 'loved' | 'liked' | 'neutral' | 'disliked';
 type ReactKey = TasteKind | 'needed' | 'warmWinter' | 'tooMany';
 interface GiftLines {
   react: Record<ReactKey, Record<Tone, string[]>>;
   dislikeReason: Record<string, string[]>;
   tasteHint: string[];
-  dinnerMemory: string[];
 }
 const LINES = giftData as unknown as GiftLines;
 
@@ -84,7 +84,7 @@ export function tasteKindOf(n: Npc, id: string): TasteKind {
   return id === t.loved ? 'loved' : id === t.disliked ? 'disliked' : t.liked.includes(id) ? 'liked' : 'neutral';
 }
 
-function toneOf(n: Npc): Tone {
+export function toneOf(n: Npc): Tone {
   const s = n.tr['사교성'];
   return s < 35 ? 'blunt' : s >= 60 ? 'warm' : 'plain';
 }
@@ -166,6 +166,9 @@ export function giveGift(n: Npc, id: string): string | null {
     rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`);
   }
   if (isFood(id) || GOODS[id]) refreshVillageShortages();
+  // 며칠 뒤 그 사람이 먼저 꺼낸다 (village/callbacks.ts). 싫어한 선물은 기억으로 남기지 않는다
+  if (r.needed) setCallback(n, 'hungerHelp', { item: id });
+  else if (r.kind !== 'disliked') setCallback(n, 'gift', { item: id });
 
   const key: ReactKey = r.count >= 2 ? 'tooMany' : r.needed ? 'needed' : r.warmWinter ? 'warmWinter' : r.kind;
   const vars = { item: name, player: P.name, name: n.name };
@@ -232,14 +235,6 @@ export function eatDinnerWithGifts(h: Building) {
   const rep = fam.reduce((a, b) => ((b.bond ?? 0) > (a.bond ?? 0) ? b : a));
   const name = itemName(eaten[0]);
   recordPlayerBond(rep, `${d}일 저녁, ${J(P.name, '이', '가')} 준 ${J(name, '으로', '로')} 식구가 저녁을 먹었다.`);
-  rep.callback ??= { kind: 'dinner', item: eaten[0], day: d, after: d + 1 };
+  setCallback(rep, 'dinner', { item: eaten[0] });
   return result;
-}
-
-/** 꺼낼 때가 된 기억이 있으면 그 말을 하고 지운다 (units/dialogue.ts talkLine) */
-export function takeCallbackLine(n: Npc): string | null {
-  const c = n.callback;
-  if (!c || dayOf() < c.after) return null;
-  delete n.callback;
-  return fill(rpick(LINES.dinnerMemory), { item: itemName(c.item), player: P.name, days: dayOf() - c.day });
 }

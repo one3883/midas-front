@@ -57,7 +57,11 @@ import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { dayOf } from '../src/game/core/time';
-import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf, takeCallbackLine } from '../src/game/village/gifts';
+import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
+import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
+import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
+import { plan as planOf } from '../src/game/units/schedule';
+import { hourOf } from '../src/game/core/time';
 import { fill } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
@@ -816,6 +820,78 @@ loadGame();
 const relAfter = G.npcs.find((n) => n.id === lAId)!.life!.rels![-1];
 assert.equal(relAfter.layer, 3, '저장했다 불러와도 털어놓은 겹이 남아야 함');
 assert.equal(relAfter.secretChoice, 'keep', '저장했다 불러와도 고른 것이 남아야 함');
+
+// 20. NPC가 먼저 챙긴다: 지나가면 하루 한 번 먼저 말을 걸고, 지친 주인공에게 제 집 먹을 것을 쥐여 주고, 며칠 전 일을 먼저 꺼낸다
+P.story = 'free';
+P.gone = false;
+P.home.hunger = 0;
+G.weather = '맑음';
+G.mins = dayOf() * 1440 + 13 * 60;
+for (const [, p] of Object.entries(P.body)) if (p && typeof p === 'object' && 'hp' in p) (p as { hp: number; max: number }).hp = (p as { max: number }).max;
+const careD = dayOf();
+const careOk = (n: (typeof G.npcs)[number]) => !!n.home && n.home !== P.home && !n.outsider && !n.fugitive && !planOf(n, hourOf()).duty && n.key !== 'sleep';
+const [cA, cB] = G.npcs.filter(careOk);
+for (const n of G.npcs) n.remarkDay = careD; // 다른 사람은 오늘 이미 말을 건 것으로
+const careReady = (n: (typeof G.npcs)[number], bond: number) => {
+  n.remarkDay = undefined;
+  n.met = true;
+  n.bond = bond;
+  n.key = 'idle';
+  delete n.callback;
+  delete n.speech;
+  P.x = n.x;
+  P.y = n.y;
+  G.lastRemarkMins = -9999;
+};
+careReady(cA, 35);
+P.stamina = Math.floor(P.maxStamina * 0.1);
+cA.home.goods = { ...(cA.home.goods ?? {}), bread: 2 };
+delete cA.home.goods.stew;
+G.careDay = -1;
+const careBreadBefore = P.inv.find((s) => s.id === 'bread')?.n ?? 0;
+stepNpcCare();
+assert.ok(cA.speech && !cA.speech.text.includes('{'), '지친 주인공에게 말풍선으로 먼저 말을 걸어야 함');
+assert.equal(P.inv.find((s) => s.id === 'bread')?.n, careBreadBefore + 1, '제 집 빵을 쥐여 줘야 함');
+assert.equal(cA.home.goods.bread, 1, '그 집 재고에서 빠져야 함');
+assert.equal(cA.remarkDay, careD, '하루 한 번');
+const spokenAt = cA.speech!.text;
+G.lastRemarkMins = -9999;
+stepNpcCare();
+assert.equal(cA.speech?.text, spokenAt, '같은 날 두 번 말을 걸지 않음');
+// 마을 전체 하루 한도를 넘으면 쥐여 주지 않고 상황 한마디만
+careReady(cB, 35);
+cB.home.goods = { bread: 3 };
+G.careDay = careD;
+G.careGives = CARE_GIVES_PER_DAY;
+stepNpcCare();
+assert.equal(cB.home.goods.bread, 3, '하루 한도를 넘으면 쥐여 주지 않음');
+assert.ok(cB.speech, '대신 지친 모습에 한마디');
+// 말을 건 바로 뒤에는 다른 사람이 줄줄이 말을 걸지 않는다
+careReady(cA, 35);
+G.lastRemarkMins = G.mins;
+stepNpcCare();
+assert.equal(cA.speech, undefined, '방금 누가 말을 걸었으면 잠깐 쉰다');
+// 며칠 전 도움받은 일을 먼저 꺼낸다
+P.stamina = P.maxStamina;
+careReady(cA, 15);
+setCallback(cA, 'coldHelp');
+assert.ok(cA.callback!.after >= careD + 2, '도움 기억은 2~5일 뒤에 꺼냄');
+cA.callback!.after = careD;
+stepNpcCare();
+assert.ok(cA.speech && !cA.speech.text.includes('{') && !cA.callback, '때가 된 기억을 먼저 꺼내고 지워야 함');
+// 상황 고르기
+G.mins = careD * 1440 + 6 * 60;
+assert.equal(situationOf(cA), 'morning', '이른 아침엔 아침 인사');
+P.stamina = Math.floor(P.maxStamina * 0.25);
+assert.equal(situationOf(cA), 'tired', '기력이 바닥이면 걱정이 먼저');
+P.stamina = P.maxStamina;
+// 선물하면 며칠 뒤 꺼낼 기억이 남는다
+P.giftLog = {};
+delete cB.callback;
+cB.home.hunger = 0;
+addItem(P.inv, tasteOf(cB).loved);
+giveGift(cB, tasteOf(cB).loved);
+assert.equal(cB.callback?.kind, 'gift', '선물은 며칠 뒤 꺼낼 기억이 됨');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

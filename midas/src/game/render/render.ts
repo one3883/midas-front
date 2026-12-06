@@ -24,6 +24,7 @@ import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
 import { drawPanels } from '../ui/panels';
 import { corners } from '../ui/assets';
+import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
@@ -273,6 +274,29 @@ export function render() {
     ctx.drawImage(ICONS[k], ix, iy, w, w);
   };
   for (const n of G.npcs) icon(n);
+  // 머리 위 말풍선: 아는 사람이 먼저 건넨 한마디 (village/npcCare.ts). 시간이 지나면 사라진다
+  for (const n of G.npcs) {
+    const sp = n.speech;
+    if (!sp) continue;
+    if (G.mins >= sp.until) {
+      delete n.speech;
+      continue;
+    }
+    if (!vis(n.x, n.y)) continue;
+    const room = bidA[I(n.x, n.y)];
+    if (room >= 0 && room !== inside && tile[I(n.x, n.y)] !== DOOR) continue;
+    const d = drawnPos(n, now);
+    const lines = wrap(sp.text, 7, 96);
+    const lh = lineH(7);
+    const bw = Math.max(...lines.map((l) => textWidth(l, 7))) + 6;
+    const bh = lines.length * lh + 4;
+    const bx = Math.round(Math.min(Math.max(2, d.x * S - camX * S + S / 2 - bw / 2), BASE_W - bw - 2));
+    const by = Math.round(Math.max(2, d.y * S - camY * S - bh - 6));
+    ctx.fillStyle = 'rgba(20,14,10,.82)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillRect(Math.round(d.x * S - camX * S + S / 2) - 1, by + bh, 3, 3); // 꼬리
+    lines.forEach((l, i) => text(l, bx + 3, by + 2 + i * lh, 7, INK));
+  }
   if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
 
   // ── 바라보는 방향·시야, 전투 표시 ──

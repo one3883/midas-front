@@ -15,6 +15,11 @@
   2. **장기 시뮬레이션**: 현재 7일 시뮬레이션(`meanMs 3.36ms`, 굶는 가구 0)까지는 확인했다. 큰 경제/행동 변경 뒤에는 `npm run sim`(1,000일)으로 장기 인구·재정·비밀 은닉 누적을 확인한다.
   3. **다음 기획 후보**: [유물과 변환 능력 설계 초안](relic-design.md)의 기존 유물 제약 개편(바람통 팔찌·번개 지팡이), [기능 개발과 멀티 대비 기준](feature-design.md) 참고.
 
+- **NPC가 먼저 챙겨 주기 · 말풍선 · 며칠 뒤 꺼내는 기억 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
+  - *어디부터 읽나*: [village/npcCare.ts](../src/game/village/npcCare.ts) (`stepNpcCare`·`situationOf`), [village/callbacks.ts](../src/game/village/callbacks.ts) (`setCallback`·`takeCallbackLine`. 기억 꺼내기를 `gifts.ts`에서 옮겼다), [render/render.ts](../src/game/render/render.ts) 말풍선, [world.ts](../src/game/world.ts) 3틱마다 호출, [docs/npc-ai.md](npc-ai.md) "NPC가 먼저 챙겨 주기".
+  - *정한 것*: 설계의 새 일과 `approach`(걸어서 다가오기)는 만들지 않았다. 3칸 안에 들어온 사람이 그 자리에서 말을 걸고 쥐여 준다. 새 저장 값은 `G.careDay`·`G.careGives`·`G.lastRemarkMins`, `Npc.remarkDay`·`Npc.speech`.
+  - *Gemini 대사*: 이제 `gifts`·`secrets`·`remarks`·`care` 4개가 연결됐다. 남은 것은 `quirks`(작은 결점과 반전), `coping`(트라우마 대사 교체).
+  - *확인*: `tsc -b`, `eslint`, `npm run build`, `npm test`(1~20번) 통과, 7일 시뮬레이션 재현 해시가 이전과 같음.
 - **속사정 세 겹 · 지켜 주기/돕기/발설 · Gemini 대사 6종 반영 · 2026-12-07 · 미커밋 · 브랜치 `feature/village-60`**
   - *어디부터 읽나*: [village/innerLayers.ts](../src/game/village/innerLayers.ts) (`layerState`·`revealNextLayer`·`chooseSecret`·`playBetrayScene`·`secretLaterLine`·`knownSecretLines`), [data/dialogue/secrets.json](../data/dialogue/secrets.json), [player/actions.ts](../src/game/player/actions.ts) [속사정을 듣는다], [docs/npc-ai.md](npc-ai.md) "속사정 세 겹".
   - *Gemini 대사*: `data/dialogue/` 6개 파일을 Gemini가 다 썼다(앞 커밋 `0bb427a`에 함께 들어감). 빈칸·조사 형식, 말풍선 40자, 금지어 검사 통과. 지금 게임에 연결된 것은 `gifts.json`, `secrets.json`. `remarks`·`care`·`quirks`·`coping`은 아직 코드가 읽지 않는다.

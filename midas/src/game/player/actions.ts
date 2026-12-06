@@ -29,6 +29,7 @@ import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/aware
 import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
+import { setCallback } from '../village/callbacks';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
@@ -962,6 +963,7 @@ export function talk() {
           n.home.coldNights = 0;
           for (const m of family(n.home)) addBond(m, 12);
           recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
+          setCallback(n, 'coldHelp');
           log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네 보온석 값을 대신 내줬대.`);
         },
@@ -976,6 +978,7 @@ export function talk() {
           n.home.money += 20;
           for (const m of family(n.home)) addBond(m, 15);
           recordPlayerBond(n, '굶던 날 주인공에게 20냥을 도움받아 급한 불을 껐다.', undefined, true);
+          setCallback(n, 'moneyHelp');
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
           rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
         },

@@ -39,6 +39,7 @@ import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
 import { timedEvents } from './village/events';
 import { stepConfidantsMidnight } from './village/confidants';
+import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 
 /**
@@ -100,6 +101,7 @@ export function stepWorld() {
   // 모두 한 걸음씩
   // 앞사람 차례에 죽거나 뒤틀려 빠진 사람은 건너뛴다 (난동·싸움으로 같은 틱에 빠질 수 있다)
   for (const n of G.npcs.slice()) if (G.npcs.includes(n)) stepNpc(n, h);
+  if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) updateFoe(f, G.tick);
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
   if (G.tick % 30 === 0 && P.hunger < 3) heal(P.body);

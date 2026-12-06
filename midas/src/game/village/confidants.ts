@@ -27,7 +27,7 @@ const DIRECT_BOND = 25;
 const WINDOW_DAYS = 14;
 
 /** 마을 생활(본편)이 시작됐는지: 프롤로그 동안 대본으로 오른 인연은 세지 않는다 */
-function villageLifeStarted(): boolean {
+export function villageLifeStarted(): boolean {
   return (P.story === 'free' || P.story === 'main') && !P.gone;
 }
 

@@ -10,7 +10,7 @@ import { P } from '../player/player';
 import { rumors } from '../village/rumor';
 import { lostParts } from './body';
 import { copingOf, griefText, traumaBand } from './coping';
-import { takeCallbackLine } from '../village/gifts';
+import { takeCallbackLine } from '../village/callbacks';
 import { secretLaterLine } from '../village/innerLayers';
 
 /** 직업·상황별 대사 */
@@ -170,7 +170,7 @@ export function talkLine(n: Npc): string | null {
   if (n.key === 'transform' && n.glow) return null;
   if (n.fugitive) return '…아무한테도 말하지 마.';
   if (n.key === 'jail') return '배가 고팠어. 그게 다야.';
-  const memory = takeCallbackLine(n); // 며칠 전 주인공이 준 것으로 저녁을 먹었다 (village/gifts.ts)
+  const memory = takeCallbackLine(n); // 며칠 전 주인공이 도와준 일을 먼저 꺼낸다 (village/callbacks.ts)
   if (memory) return memory;
   const secretLine = secretLaterLine(n); // 지켜 준 비밀을 둘만 있을 때 은근히 건드린다
   if (secretLine) return secretLine;

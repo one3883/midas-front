@@ -308,7 +308,9 @@ export interface Npc {
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
-  callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/gifts.ts 저녁 식사 등)
+  callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
+  remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
+  speech?: { text: string; until: number }; // 머리 위 말풍선 (G.mins 기준으로 사라진다)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
   fetch?: boolean;
@@ -571,9 +573,11 @@ export interface VillageSecret {
 }
 
 /** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
+export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp';
 export interface NpcCallback {
-  kind: 'dinner';
-  item: string; // 물건 id
+  kind: CallbackKind;
+  item?: string; // 물건 id (선물·저녁·먹을 것)
+  who?: string; // 괴로움의 원인이 된 사람 (위로)
   day: number; // 그 일이 있었던 날
   after: number; // 이 날부터 꺼낸다
 }
