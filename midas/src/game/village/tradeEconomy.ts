@@ -16,6 +16,7 @@ import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
 import { family } from '../units/people';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { GOODS } from './goods';
+import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -435,12 +436,12 @@ function stepCraftAndRepairs(d: number) {
   }
 }
 
-/** 16:00 의원 진료 (부상 회복·정기 검진 약값 정산; 양심 높은 의원만 빈곤층 할인·무료 진료) */
+/** 16:00 의원 진료 (인정·의리·자기보호·상대와의 친분·집 형편을 따져 할인/무료/거절 결정) */
 function stepClinic(d: number) {
   const doc = G.npcs.find((n) => n.job === '의원' && canWorkToday(n, d));
   if (!doc) return;
   const dh = doc.home;
-  const highConscience = doc.tr.양심 >= 65;
+  const selfTight = (dh.money < 6 || dh.hunger > 0) && doc.tr.자기보호 >= 55;
   let earned = 0;
   let treated = 0;
 
@@ -449,14 +450,40 @@ function stepClinic(d: number) {
     if (treated >= 3 || p.home === dh) continue;
     const hurtPart = PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
     if (!hurtPart) continue;
-    if (!highConscience && p.home.money < 3) {
+
+    const friend = p.home === dh || getNpcRelScore(doc, p.id) >= 25 || hasNpcTieOrFriend(doc, p.id);
+    const mercyByKindness = doc.tr.인정 >= 65 && !selfTight;
+    const mercyByLoyalty = friend && doc.tr.의리 >= 55 && (doc.tr.자기보호 < 80 || dh.hunger === 0);
+    const allowDiscount = mercyByKindness || mercyByLoyalty;
+
+    if (!allowDiscount && p.home.money < 3) {
       addNpcLog(p, `${doc.name} 의원이 진료비(3냥)가 없다며 돌려보냈다`);
+      if (doc.life && p.life) {
+        recordMutualAction(doc, p, {
+          aText: `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
+          bText: `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
+          tag: 'clinic_refusal',
+          deltaA: 0,
+          deltaB: -4,
+        });
+      }
       continue;
     }
-    const fee = highConscience ? (p.home.money >= 8 ? 3 : p.home.money >= 3 ? 1 : 0) : 3;
+
+    const fee = p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
     p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + 2);
     if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
     treated++;
+
+    if (fee < 3 && doc.life && p.life) {
+      const aMsg = mercyByLoyalty && !mercyByKindness
+        ? `남에게 후한 편은 아니지만 오랜 인연인 ${p.name}을(를) 외면할 수 없어 약값을 받지 않고 ${hurtPart}을(를) 치료했다.`
+        : `형편이 딱한 ${p.name}의 ${hurtPart} 상처를 약값도 제대로 받지 않고 꿰매 주었다.`;
+      const bMsg = mercyByLoyalty && !mercyByKindness
+        ? `약값이 없던 날 ${doc.name} 의원이 의리를 지켜 ${hurtPart}을(를) 치료해 주었다.`
+        : `형편이 어려웠던 날 ${doc.name} 의원이 인정으로 ${hurtPart} 상처를 돌봐 주었다.`;
+      recordMutualAction(doc, p, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 5, deltaB: 12, helpedB: true });
+    }
     addNpcLog(p, fee === 0 ? `${doc.name} 의원이 형편을 봐주어 ${hurtPart} 치료를 해 주었다` : `${doc.name} 의원에게 ${hurtPart} 치료를 받았다`);
   }
 

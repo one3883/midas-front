@@ -120,12 +120,15 @@ function romanceLine(n: Npc): string | null {
 
 /** 성향이 아주 높거나(+) 낮을(-) 때 하는 말 */
 const TRAIT_LINE: Record<string, string> = {
-  '세뇌+': '아이를 바치는 건 나라를 지키는 일이야. 다들 그렇게 배웠잖아.',
-  '세뇌-': '심판 하루로 사람을 어떻게 알아. 다 연방 좋자고 하는 짓이지.',
-  '야망+': '언젠가 이 주를 뜰 거야. 중앙주든 무역주든.',
-  '유대+': '옆집 사정이 말이 아니야. 나까지 잠이 안 와.',
-  '양심+': '황무지 것들도 원래는 사람이었어. 그걸 잊으면 안 돼.',
-  '생존+': '기둥이 쓰러졌을 때 제일 먼저 짐 싼 놈들이 산 거야.',
+  '연방신뢰+': '아이를 바치는 건 연방을 지키는 일이야. 위에서 다 계산이 있겠지.',
+  '연방신뢰-': '심판 하루로 사람을 어떻게 알아. 다 중앙주 좋자고 하는 소리지.',
+  '인정+': '황무지 것들도 원래는 사람이었어. 굶는 사람 보면 그냥 지나치기가 어렵네.',
+  '인정-': '자기 밥그릇부터 챙겨야지. 남 사정 다 봐주다간 우리 집이 먼저 굶어.',
+  '자기보호+': '기둥이 쓰러졌을 때 제일 먼저 조심한 사람들이 살아남은 거야.',
+  '야망+': '언젠가 이 주를 뜰 거야. 중앙주든 무역주든 올라갈 자리가 있을 테니.',
+  '의리+': '한번 정을 준 사람 일이면 손해를 좀 보더라도 모른 척할 수가 없어.',
+  '사교성+': '사람들 얼굴 보고 이야기 좀 나눠야 하루가 풀려.',
+  '사교성-': '낯선 사람 많은 장터보다 조용히 아는 사람 곁에 있는 게 편해.',
 };
 
 /**
@@ -151,6 +154,10 @@ export function talkLine(n: Npc): string | null {
   if (fresh.length && chance(0.4)) return rpick(fresh).t;
   if (G.lastDeadName && chance(0.3)) return rpick(DEAD_LINES)(G.lastDeadName);
   if (n.key === 'noon' && chance(0.6)) return rpick(LINES.noon);
+  // 플레이어에게 실제 도움을 받은 적이 있을 때만 고마움을 말한다
+  if (n.life?.rels?.[-1]?.helped && chance(0.45)) {
+    return '그날 도와줘서 정말 고마웠어. 덕분에 급한 불을 껐어.';
+  }
   // 연애·함께 겪은 사건이 담긴 말
   const rom = romanceLine(n);
   if (rom && chance(0.5)) return rom;
@@ -158,7 +165,7 @@ export function talkLine(n: Npc): string | null {
   if (shared && chance(0.35)) return shared;
   // 성향이 드러나는 말
   if (!['아이', '학생', '기둥 가문', '상단 호위', '무역주 상인'].includes(n.job) && chance(0.3)) {
-    for (const k of ['세뇌', '야망', '유대', '양심', '생존'] as TraitName[]) {
+    for (const k of ['연방신뢰', '인정', '자기보호', '야망', '의리', '사교성'] as TraitName[]) {
       const v = n.tr[k];
       if (v > 75 && TRAIT_LINE[k + '+']) return TRAIT_LINE[k + '+'];
       if (v < 25 && TRAIT_LINE[k + '-']) return TRAIT_LINE[k + '-'];

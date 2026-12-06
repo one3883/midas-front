@@ -7,7 +7,7 @@
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
-import type { Building, Corpse, Foe, Npc, PendingGrave, Pos } from './core/types';
+import type { Building, Corpse, Foe, Npc, PendingGrave, Pos, Traits } from './core/types';
 import { abandonedFields, B, fieldT, homePlot, I, offset, pass, VISIT, W, H, tile } from './map/map';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
@@ -276,8 +276,22 @@ export function loadGame() {
     };
   }
 
+  const migrateTraits = (raw: Record<string, number> | undefined, id: number): Traits => {
+    const r = raw ?? {};
+    const fixedSoc = (Math.imul((id + 1) * 2654435761, 2246822507) >>> 0) % 101;
+    return {
+      연방신뢰: r.연방신뢰 ?? r.세뇌 ?? 50,
+      인정: r.인정 ?? r.양심 ?? 50,
+      자기보호: r.자기보호 ?? r.생존 ?? 50,
+      야망: r.야망 ?? 50,
+      의리: r.의리 ?? r.유대 ?? 50,
+      사교성: r.사교성 ?? fixedSoc,
+    };
+  };
+
   const de = (o: any): Npc => ({
     ...o,
+    tr: migrateTraits(o.tr, o.id ?? 0),
     gender: o.gender ?? inferGender(o.name, o.id ?? 0),
     portraitSeed: o.portraitSeed ?? (o.id ?? 0) * 7919,
     home: hOf(o.home),

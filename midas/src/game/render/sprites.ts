@@ -445,8 +445,8 @@ export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined):
 }
 
 // ───────── 적 ─────────
-/** 뒤틀린 자 모양 셋: 0 = 부푼 거인, 1 = 촉수 돋은 것, 2 = 기는 것 */
-const TW_SHEETS = ['giant', 'observer', 'spider'];
+/** 뒤틀린 자 모양 셋 (모두 Minifantasy Nightmare Creatures): 0 = 변이체(Shifted), 1 = 촉수(Observer), 2 = 기는 것(Stalker) */
+const TW_SHEETS = ['shifted', 'observer', 'stalker'];
 const TW_SHAPE: Record<string, number> = { '화강암': 0, '진흙': 0, '기름': 1, '뼈': 1, '소금': 2, '모래': 2, '석회석': 0, '이끼 낀 돌': 0, '연기': 1, '근육': 0, '잿가루': 2, '점토': 0, '심판관도 몰랐다는 무언가': 1 };
 
 /** 적 그림에 필요한 정보 */
@@ -455,7 +455,7 @@ type FoeLook = Pick<Foe, 'kind' | 'sleep'> & { mat?: string; color?: RGB };
 const foeCache: Record<string, Anim> = {};
 
 /** Nightmare 팩 괴물은 몸이 거의 까맣다. 이런 시트는 어두운 몸까지 재질 색으로 칠한다 */
-const DARK_BODY = new Set(['lobster', 'observer']);
+const DARK_BODY = new Set(['lobster', 'observer', 'shifted', 'stalker']);
 const tintDark = (src: HTMLCanvasElement, col: RGB) =>
   recolor(src, (r, g, b) => {
     if (r > 150 && g < 90 && b < 90) return null; // 빨간 눈

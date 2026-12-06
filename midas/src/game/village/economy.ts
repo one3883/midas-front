@@ -104,9 +104,9 @@ export function desperate(force: boolean, reserved?: Npc) {
       .slice(0, 1);
   for (const h of cands) {
     const adults = candidates(h);
-    // 생존 본능 + 유대가 가장 높은 어른이 나선다
-    const a = adults.sort((x, y) => y.tr.생존 + y.tr.유대 - (x.tr.생존 + x.tr.유대))[0];
-    if (!force && !chance(0.35 + (a.tr.생존 + a.tr.유대) / 400)) continue;
+    // 식구를 지키려는 의리와 자기 생계 위기감이 큰 어른이 나선다
+    const a = adults.sort((x, y) => y.tr.의리 + y.tr.자기보호 - (x.tr.의리 + x.tr.자기보호))[0];
+    if (!force && !chance(0.35 + (a.tr.의리 + a.tr.자기보호) / 400)) continue;
     const m = a.mat;
     const isEarth = EARTH.includes(m);
     const isSell = SELLABLE.includes(m);

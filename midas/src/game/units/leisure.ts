@@ -17,7 +17,9 @@ import { guardH, houses } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
+import { getNpcRelScore, recordMutualAction } from '../village/lifeStories';
 import { family } from './people';
+import { TRAIT_LABEL } from './relations';
 
 /** 직업표에서 이 key들이 나오면 "쉬는 시간"이다 */
 export const FREE_KEYS = ['noon', 'eve', 'rest', 'idle'];
@@ -50,8 +52,8 @@ function strNum(s: string): number {
 }
 
 /** 성향 점수 조각: 값 × 무게. why를 정하려고 어느 성향이 얼마나 올렸는지 함께 돌려준다 */
-const tr = (n: Npc, t: TraitName, w: number): [number, string] => [n.tr[t] * w, `${t} ${n.tr[t]}`];
-const lowTr = (n: Npc, t: TraitName, w: number): [number, string] => [(100 - n.tr[t]) * w, `${t} ${n.tr[t]}(낮음)`];
+const tr = (n: Npc, t: TraitName, w: number): [number, string] => [n.tr[t] * w, `${TRAIT_LABEL[t]} ${n.tr[t]}`];
+const lowTr = (n: Npc, t: TraitName, w: number): [number, string] => [(100 - n.tr[t]) * w, `${TRAIT_LABEL[t]} ${n.tr[t]}(낮음)`];
 
 /** 조각들을 더하고, 가장 크게 더한 조각을 이유로 삼는다 */
 function sum(base: number, parts: [number, string][]): [number, string] {
@@ -64,11 +66,21 @@ function sum(base: number, parts: [number, string][]): [number, string] {
   return [s, best[1]];
 }
 
-/** 이웃집 하나 (내 집이 아니고 사람이 사는 집). 사람·날마다 다른 집이 나온다 */
-function neighborOf(n: Npc, day: number): Building | null {
+/** 이웃집 하나: 친구/연인이 사는 집을 우선 떠올리고, 없으면 날짜 기반 이웃집 */
+function neighborOf(n: Npc, day: number): { house: Building; friend?: Npc } | null {
+  const rels = n.life?.rels;
+  if (rels) {
+    const friends = G.npcs
+      .filter((m) => m !== n && m.home !== n.home && family(m.home).length > 0 && (rels[m.id]?.score ?? 0) >= 20)
+      .sort((a, b) => (rels[b.id]?.score ?? 0) - (rels[a.id]?.score ?? 0));
+    if (friends.length) {
+      const f = friends[Math.floor(hash01(n.id, day, 5) * Math.min(2, friends.length))];
+      return { house: f.home, friend: f };
+    }
+  }
   const list = houses.filter((h) => h !== n.home && family(h).length > 0);
   if (!list.length) return null;
-  return list[Math.floor(hash01(n.id, day, 7) * list.length)];
+  return { house: list[Math.floor(hash01(n.id, day, 7) * list.length)] };
 }
 
 /** 굶는 집 (내 집 빼고 가장 오래 굶은 집) */
@@ -95,22 +107,24 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   const add = (plan: Plan, indoor: boolean, sc: [number, string]) => opts.push({ plan, indoor, score: sc[0], why: sc[1] });
 
   // ── 원래 쉬는 일 (직업표 그대로) ──
-  add(free, free.zone === 'home' || free.zone === 'bed', sum(25, [tr(n, '생존', 0.15)]));
+  add(free, free.zone === 'home' || free.zone === 'bed', sum(25, [tr(n, '자기보호', 0.15)]));
 
   // ── 집에서 쉰다 ──
-  if (free.zone !== 'home') add({ key: 'noon', label: '집에서 쉰다', zone: 'home' }, true, sum(18, [tr(n, '생존', 0.15)]));
+  if (free.zone !== 'home') add({ key: 'noon', label: '집에서 쉰다', zone: 'home' }, true, sum(18, [tr(n, '자기보호', 0.15)]));
 
-  // ── 장터에서 이웃과 수다 ──
-  if (free.key !== 'eve') add({ key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 }, false, sum(10, [tr(n, '유대', 0.3)]));
+  // ── 장터에서 이웃과 수다 (사교성) ──
+  if (free.key !== 'eve') add({ key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 }, false, sum(10, [tr(n, '사교성', 0.35)]));
 
-  // ── 이웃집에 들른다 ──
+  // ── 이웃집에 들른다 (친구면 의리+친밀, 처음이면 사교성) ──
   const nb = neighborOf(n, day);
-  if (nb) add({ key: 'visit', label: `${houseName(nb)} 집에 들러 이야기를 나눈다`, zone: 'to', to: nb }, true, sum(0, [tr(n, '유대', 0.45)]));
+  if (nb) {
+    const scorePart: [number, string] = nb.friend ? tr(n, '의리', 0.45) : tr(n, '사교성', 0.4);
+    add({ key: 'visit', label: `${houseName(nb.house)} 집에 들러 이야기를 나눈다`, zone: 'to', to: nb.house }, true, sum(0, [scorePart]));
+  }
 
-  // ── 플레이어(너)를 찾아온다: 인연이 친한 사이(30) 이상일 때 ──
-  // 도망자(프롤로그 6장 움막 등)일 때는 찾아오지 않는다: 숨은 곳에 사람이 드나들면 안 되고, 부모가 움막에 눌러살게 된다
+  // ── 플레이어(너)를 찾아온다: 인연이 친한 사이(30) 이상일 때 (의리) ──
   if ((n.bond || 0) >= 30 && !P.gone && !pMonster() && !P.fugitive && P.home && P.home !== home)
-    add({ key: 'visit', label: '너의 집에 들른다', zone: 'to', to: P.home }, true, sum(0, [tr(n, '유대', 0.3), [(n.bond || 0) * 0.4, `인연 ${n.bond}`]]));
+    add({ key: 'visit', label: '너의 집에 들른다', zone: 'to', to: P.home }, true, sum(0, [tr(n, '의리', 0.3), [(n.bond || 0) * 0.4, `인연 ${n.bond}`]]));
 
   // ── 쉬는 시간에도 일한다 (야망, 집이 가난하면 더) ──
   if (work) {
@@ -119,23 +133,27 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   }
 
   // ── 연방 직위 시험 공부 (20세부터 응시할 수 있다) ──
-  if (n.age >= 20) add({ key: 'book', label: '연방 직위 시험을 준비한다', zone: 'home' }, true, sum(-10, [tr(n, '야망', 0.4), tr(n, '세뇌', 0.1)]));
+  if (n.age >= 20) add({ key: 'book', label: '연방 직위 시험을 준비한다', zone: 'home' }, true, sum(-10, [tr(n, '야망', 0.4), tr(n, '연방신뢰', 0.15)]));
 
-  // ── 굶는 이웃을 돌본다 (양심. 내 집에 여유가 없으면 못 한다) ──
+  // ── 굶는 이웃을 돌본다 (낯선 집엔 인정, 친구 집엔 의리. 내 집에 여유와 자기보호 확인) ──
   const hungry = hungryHouse(n);
-  // 남의 집에 돈을 내주거나 남은 곡식을 나누는 건 양심이 아주 높은 사람(90 이상)만 한다
   const hasFoodSpare = pantryMealsOf(home) > dailyMealsOf(home) * 2;
-  if (hungry && (hasFoodSpare || home.money >= 8) && n.tr.양심 >= 90)
-    add({ key: 'care', label: `${houseName(hungry)} 집에 먹을 것을 나눠 준다`, zone: 'to', to: hungry }, true, sum(-10, [tr(n, '양심', 0.6)]));
+  const hungryFriend = hungry ? family(hungry).find((m) => getNpcRelScore(n, m.id) >= 25) : undefined;
+  const careByKindness = !!hungry && n.tr.인정 >= 80 && n.tr.자기보호 < 75 && (hasFoodSpare || home.money >= 10);
+  const careByLoyalty = !!hungryFriend && n.tr.의리 >= 70 && (hasFoodSpare || home.money >= 6);
+  if (hungry && (careByKindness || careByLoyalty)) {
+    const reasonPiece = careByLoyalty && !careByKindness ? tr(n, '의리', 0.6) : tr(n, '인정', 0.6);
+    add({ key: 'care', label: `${houseName(hungry)} 집에 먹을 것을 나눠 준다`, zone: 'to', to: hungry }, true, sum(-10, [reasonPiece]));
+  }
 
-  // ── 초소에 들러 마을 소식을 전한다 (세뇌) ──
-  add({ key: 'tell', label: '경비 초소에 들러 마을에서 본 것을 알린다', zone: 'to', to: guardH }, true, sum(-15, [tr(n, '세뇌', 0.45)]));
+  // ── 초소에 들러 마을 소식을 전한다 (연방에 대한 신뢰) ──
+  add({ key: 'tell', label: '경비 초소에 들러 마을에서 본 것을 알린다', zone: 'to', to: guardH }, true, sum(-15, [tr(n, '연방신뢰', 0.45)]));
 
-  // ── 강둑에서 무역주 쪽을 바라본다 (연방을 의심하거나 혼자 움직이는 사람) ──
-  add({ key: 'gaze', label: '강둑에 앉아 무역주 쪽을 오래 바라본다', zone: 'bank', wander: 1 }, false, sum(-15, [lowTr(n, '세뇌', 0.25), lowTr(n, '유대', 0.2), tr(n, '야망', 0.1)]));
+  // ── 강둑에서 무역주 쪽을 바라본다 (연방 의심, 혼자만의 생각) ──
+  add({ key: 'gaze', label: '강둑에 앉아 무역주 쪽을 오래 바라본다', zone: 'bank', wander: 1 }, false, sum(-15, [lowTr(n, '연방신뢰', 0.25), lowTr(n, '사교성', 0.2), tr(n, '야망', 0.1)]));
 
-  // ── 해 지기 전에 문을 걸어 잠근다 (생존. 마을에 위험이 있으면 더) ──
-  if (evening) add({ key: 'lock', label: '해 지기 전에 집에 들어가 문을 걸어 잠근다', zone: 'home' }, true, sum(-10, [tr(n, '생존', 0.4), [danger ? 30 : 0, '마을이 위험하다']]));
+  // ── 해 지기 전에 문을 걸어 잠근다 (자기보호. 마을에 위험이 있으면 더) ──
+  if (evening) add({ key: 'lock', label: '해 지기 전에 집에 들어가 문을 걸어 잠근다', zone: 'home' }, true, sum(-10, [tr(n, '자기보호', 0.4), [danger ? 30 : 0, '마을이 위험하다']]));
 
   // ── 욕구가 급하면 성향보다 먼저 ──
   if (home.hunger >= 2) add({ key: 'scrounge', label: '먹을 것을 구하러 장터를 뒤진다', zone: 'market', wander: 1, free: 1 }, false, [90, '며칠째 굶었다']);
@@ -147,7 +165,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   let bestS = -1e9;
   opts.forEach((o, i) => {
     let s = o.score;
-    if (wet && !o.indoor) s -= 15 + n.tr.생존 * 0.2;
+    if (wet && !o.indoor) s -= 15 + n.tr.자기보호 * 0.2;
     s += hash01(n.id, salt, i) * 15;
     if (s > bestS) {
       bestS = s;
@@ -170,6 +188,17 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
     } else if (home.money >= 8) {
       home.money -= 4;
       best.plan.to.money += 4;
+    }
+    const receiver = family(best.plan.to).find((m) => m.job !== '아이') ?? family(best.plan.to)[0];
+    if (receiver && n.life && receiver.life) {
+      recordMutualAction(n, receiver, {
+        aText: `${houseName(best.plan.to)} 집에 먹을 것을 직접 가져다주었다.`,
+        bText: `굶주리던 날 ${n.name}이(가) 먼저 집에 찾아와 먹을 것을 나눠 주었다.`,
+        tag: 'help',
+        deltaA: 6,
+        deltaB: 15,
+        helpedB: true,
+      });
     }
   }
   if (work && best.plan.key === work.key) n.otDay = day; // 그날 품삯을 조금 더 받는다 (economy.ts wage)

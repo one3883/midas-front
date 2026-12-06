@@ -317,7 +317,7 @@ export function decalImg(k: string, i: number): { img: HTMLCanvasElement; frame:
     return { img: decalCache.dog, frame: true };
   }
   // 뒤틀린 자의 껍데기: 기는 뒤틀린 자 그림을 잿빛으로 비운다
-  if (!decalCache.shell) decalCache.shell = darken(recolor(cut('spider_idle', [0, 0, 32, 32]), (r, g, b) => {
+  if (!decalCache.shell) decalCache.shell = darken(recolor(cut('stalker_idle', [0, 0, 32, 32]), (r, g, b) => {
     const l = (r + g + b) / 3;
     return [l * 0.9 + 40, l * 0.9 + 38, l * 0.9 + 36];
   }), 0.75);

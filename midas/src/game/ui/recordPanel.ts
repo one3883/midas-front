@@ -105,6 +105,14 @@ function buildRecordLines(who: Npc | Foe): string[] {
       if (life.romance.partnerName && t.name === life.romance.partnerName && t.kind === '연인') continue;
       rels.push(`${t.name}(${t.kind}${t.note ? ` · ${t.note}` : ''})`);
     }
+    if (life.rels) {
+      const listed = new Set(life.ties.map((t) => t.targetId));
+      for (const r of Object.values(life.rels)) {
+        if (listed.has(r.targetId)) continue;
+        if (r.score >= 25) rels.push(`${r.name}(친한 사이)`);
+        else if (r.score <= -15) rels.push(`${r.name}(서먹함)`);
+      }
+    }
     if (rels.length) lines.push('', `[가족·인연] ${rels.join(', ')}`);
     if (life.backstory) lines.push('', life.backstory);
 

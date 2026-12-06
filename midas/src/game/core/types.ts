@@ -28,7 +28,7 @@ export type PlayerBody = Body & { trans: Partial<Record<PartName, boolean>> };
 
 // ───────── 성향 ─────────
 
-export type TraitName = '세뇌' | '양심' | '생존' | '야망' | '유대';
+export type TraitName = '연방신뢰' | '인정' | '자기보호' | '야망' | '의리' | '사교성';
 export type Traits = Record<TraitName, number>;
 
 // ───────── 건물 ─────────
@@ -133,6 +133,18 @@ export interface LifeRomance {
   score: number;
 }
 
+export interface NpcRel {
+  targetId: number;
+  name: string;
+  /** 내가 상대에게 느끼는 친밀감 (-50 ~ 100, 비대칭) */
+  score: number;
+  /** 상대에게 도움을 받았는지 (고마움 기억) */
+  helped?: boolean;
+  lastDay?: number;
+  lastMins?: number;
+  memories: string[];
+}
+
 export interface LifeRecord {
   originId: number;
   humanName: string;
@@ -146,6 +158,7 @@ export interface LifeRecord {
   ties: LifeTie[];
   events: LifeEvent[];
   romance: LifeRomance;
+  rels?: Record<number, NpcRel>;
 }
 
 // ───────── 사람 (NPC) ─────────

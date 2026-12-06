@@ -125,7 +125,7 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
     home,
     age,
     mat: job === '아이' || job === '학생' ? '아직 모름 (심판 전)' : pick(MATS),
-    tr: { 세뇌: R(101), 양심: R(101), 생존: R(101), 야망: R(101), 유대: R(101) },
+    tr: { 연방신뢰: R(101), 인정: R(101), 자기보호: R(101), 야망: R(101), 의리: R(101), 사교성: R(101) },
     met: false,
     key: null,
     path: [],

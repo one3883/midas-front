@@ -666,23 +666,23 @@
       "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Walk_Regular_.png",
       "use": "여섯다리 짐승"
     },
-    "giant": {
-      "idle": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantIdle.png",
-      "attack": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantAttack.png",
-      "walk": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Giant/GiantWalk.png",
-      "use": "뒤틀린 자: 부푼 거인"
+    "shifted": {
+      "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Shifted/_Regular/Idle_Regular_.png",
+      "attack": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Shifted/_Regular/Attack_Regular_.png",
+      "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Shifted/_Regular/Walk_Regular_.png",
+      "use": "뒤틀린 자: 변이체(Shifted)"
     },
     "observer": {
       "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Idle_Regular_.png",
       "attack": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Attack_Regular_.png",
       "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Observer/_Regular/Walk_Regular_.png",
-      "use": "뒤틀린 자: 촉수"
+      "use": "뒤틀린 자: 촉수(Observer)"
     },
-    "spider": {
-      "idle": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderIdle.png",
-      "attack": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderAttack.png",
-      "walk": "Minifantasy_Monster_Creatures_v1.0/Minifantasy_Monster_Creatures_Assets/Demon_Spider/DemonSpiderWalk.png",
-      "use": "뒤틀린 자: 기는 것"
+    "stalker": {
+      "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Stalker/_Regular/Idle_Regular_.png",
+      "attack": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Stalker/_Regular/Attack_Regular_.png",
+      "walk": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Stalker/_Regular/Crawl_Regular_.png",
+      "use": "뒤틀린 자: 기는 것(Stalker)"
     }
   },
   "npc": {

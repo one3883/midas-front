@@ -320,18 +320,24 @@ export function stepNpc(n: Npc, h: number) {
     return;
   }
 
-  // ── 4. 비상 반응 (성향) ──
-  // 생존 본능이 높을수록 멀리서부터 달아난다 (3 ~ 8칸)
-  const fleeR = 3 + Math.round(n.tr.생존 / 20);
+  // ── 4. 비상 반응 (성향 + 상대와의 관계) ──
+  // 자기보호가 높을수록 위험을 크게 따져 멀리서부터 달아난다 (3 ~ 8칸)
+  const fleeR = 3 + Math.round(n.tr.자기보호 / 20);
   const angry = !!foe && (foe.aggr || foe.provoked);
   const adult = n.job !== '아이' && !n.home.visitor && able;
-  // 양심 높고 목숨을 덜 아끼는 사람: 달아나는 대신 초소로 달려가 사람을 부른다
-  if (!n.alarm && adult && !isF && angry && fd <= fleeR + 2 && !foe!.hunted && n.tr.양심 >= 70 && n.tr.생존 < 50) {
+  // 주변 6칸에 가족·친구가 위험에 빠졌는지 확인
+  const nearFriendInDanger = G.npcs.some(
+    (other) => other !== n && cheb(other, n) <= 6 && (other.home === n.home || (n.life?.rels?.[other.id]?.score ?? 0) >= 25),
+  );
+  // 낯선 이웃을 위해서면 인정, 아는 사람/가족이 곁에 있으면 의리로 신고를 결심 (자기보호가 크면 몸을 사림)
+  const willHelpCallGuard = n.tr.자기보호 < 65 && (n.tr.인정 >= 70 || (nearFriendInDanger && n.tr.의리 >= 60));
+  if (!n.alarm && adult && !isF && angry && fd <= fleeR + 2 && !foe!.hunted && willHelpCallGuard) {
     n.alarm = 'foe';
     log(`${J(who(n), '이', '가')} 비명 대신 초소 쪽으로 뛰어간다.`);
   }
-  // 세뇌도 높은 사람: 뒤틀린 너를 보면 곧장 신고하러 간다
-  if (!n.alarm && adult && !isF && pMonster() && !P.gone && pd <= fleeR + 2 && canSee(n, P) && n.tr.세뇌 >= 70 && G.reportUntil < G.mins) {
+  // 연방신뢰가 높으면 뒤틀린 너를 신고하러 간다. 단, 오랜 인연·의리가 연방신뢰를 넘으면 눈감아 준다
+  const spareByLoyalty = (n.bond ?? 0) >= 35 && n.tr.의리 >= n.tr.연방신뢰 - 10;
+  if (!n.alarm && adult && !isF && pMonster() && !P.gone && pd <= fleeR + 2 && canSee(n, P) && n.tr.연방신뢰 >= 70 && !spareByLoyalty) {
     n.alarm = 'tw';
     log(`${J(who(n), '이', '가')} 너를 한참 노려보더니 초소 쪽으로 달려간다.`);
   }

@@ -7,14 +7,18 @@
 // 4) 기록 창 열람은 메타 정보 조회이므로 n.met·P.notes·이름 부르기 사건을 건드리지 않는다.
 
 import { J } from '../core/korean';
-import { R, chance, pick, rpick } from '../core/random';
+import { R, chance, pick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
-import type { Foe, Gender, LifeRecord, LifeTie, Npc, RomanceStage } from '../core/types';
-import { houses } from '../map/map';
+import { dayOf, hourOf } from '../core/time';
+import type { Building, Foe, Gender, LifeRecord, LifeTie, Npc, NpcRel, RomanceStage } from '../core/types';
+import { houses, innH, marketT, millH, tile, W } from '../map/map';
+import { cheb } from '../map/path';
+import { WELL } from '../map/tiles';
+import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
+import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 
 const MAX_EVENTS = 24;
 
@@ -40,6 +44,66 @@ export function addLifeTie(life: LifeRecord | undefined, tie: LifeTie) {
   } else {
     life.ties.push({ ...tie });
   }
+}
+
+/** 비대칭 관계 객체 보장 (targetId -1은 플레이어) */
+export function ensureNpcRel(owner: Npc, targetId: number, targetName: string): NpcRel | null {
+  if (!owner.life || targetId === owner.id) return null;
+  owner.life.rels ??= {};
+  let rel = owner.life.rels[targetId];
+  if (!rel) {
+    rel = { targetId, name: targetName, score: 0, memories: [] };
+    owner.life.rels[targetId] = rel;
+  }
+  return rel;
+}
+
+export function getNpcRelScore(owner: Npc, targetId: number): number {
+  return owner.life?.rels?.[targetId]?.score ?? 0;
+}
+
+export function hasNpcTieOrFriend(owner: Npc, targetId: number): boolean {
+  if (getNpcRelScore(owner, targetId) >= 25) return true;
+  return !!owner.life?.ties.some((t) => t.targetId === targetId);
+}
+
+/** 두 주민 사이 실제 도움·양면 사건을 각자의 기록과 관계에 남긴다 */
+export function recordMutualAction(
+  a: Npc,
+  b: Npc,
+  opts: {
+    aText: string;
+    bText: string;
+    tag: string;
+    deltaA?: number;
+    deltaB?: number;
+    helpedB?: boolean;
+    tieKind?: LifeTie['kind'];
+  },
+) {
+  ensureLifeRecords();
+  const ra = ensureNpcRel(a, b.id, b.name);
+  const rb = ensureNpcRel(b, a.id, a.name);
+  const d = dayOf();
+  if (ra) {
+    ra.score = Math.max(-50, Math.min(100, ra.score + (opts.deltaA ?? 0)));
+    ra.lastDay = d;
+    ra.lastMins = G.mins;
+    if (!ra.memories.includes(opts.aText)) ra.memories.push(opts.aText);
+  }
+  if (rb) {
+    rb.score = Math.max(-50, Math.min(100, rb.score + (opts.deltaB ?? 0)));
+    rb.lastDay = d;
+    rb.lastMins = G.mins;
+    if (opts.helpedB) rb.helped = true;
+    if (!rb.memories.includes(opts.bText)) rb.memories.push(opts.bText);
+  }
+  if (opts.tieKind) {
+    addLifeTie(a.life, { targetId: b.id, name: b.name, kind: opts.tieKind, note: b.job });
+    addLifeTie(b.life, { targetId: a.id, name: a.name, kind: opts.tieKind, note: a.job });
+  }
+  addLifeEvent(a, opts.aText, opts.tag, d);
+  addLifeEvent(b, opts.bText, opts.tag, d);
 }
 
 // ───────── 직업별 사연 템플릿 ({name}, {home} 치환) ─────────
@@ -93,7 +157,7 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 동트기 전 활을 메고 숲 가장자리를 돈다. 황무지 괴물들은 헌터에게 맡기고, 당장 식탁에 올릴 짐승 흔적만 쫓는다.',
   ],
   '의원': [
-    '{name}은(는) 다친 경비병과 밭일하다 쓰러진 품꾼을 꿰매며 버틴다. 약값이 없는 집에는 외상 장부 한 줄만 적고 돌려보내곤 한다.',
+    '{name}은(는) 다친 경비병과 밭일하다 쓰러진 품꾼을 꿰매며 버틴다.',
   ],
   '헌터': [
     '{name}은(는) 밤마다 서쪽 황무지의 번쩍이는 빛을 쫓는다. 뒤틀린 자의 갑옷 속에서 핵을 꺼내는 일만이 이 마을에서 한 번에 큰돈을 만지는 길이다.',
@@ -135,17 +199,17 @@ const PAIR_STORIES: PairStory[] = [
     tag: 'mill_cart',
     dayOffset: -12,
     tieKind: '동료',
-    aText: (a, b) => `열흘 남짓 전 비 오는 날, ${a.name}은(는) 진흙길에서 미끄러진 짐수레 밑에 발이 낄 뻔했다. 그때 ${b.name}이(가) 짐 자루를 버리고 먼저 손을 잡아 끌어냈다.`,
-    bText: (a, b) => `열흘 남짓 전 빗길에서 짐수레가 기울었을 때, ${b.name}은(는) 젖은 밀 포대 대신 ${a.name}의 소매를 먼저 붙잡았다. 짐은 망가졌지만 사람은 다치지 않았다.`,
+    aText: (a, b) => `열흘 남짓 전 비 오는 날, ${J(a.name, '은', '는')} 진흙길에서 미끄러진 짐수레 밑에 발이 낄 뻔했다. 그때 ${J(b.name, '이', '가')} 짐 자루를 버리고 먼저 손을 잡아 끌어냈다.`,
+    bText: (a, b) => `열흘 남짓 전 빗길에서 짐수레가 기울었을 때, ${J(b.name, '은', '는')} 젖은 밀 포대 대신 ${a.name}의 소매를 먼저 붙잡았다. 짐은 망가졌지만 사람은 다치지 않았다.`,
     aEvent: (_a, b) => `진흙길 수레 사고에서 ${b.name}에게 구조되었다.`,
-    bEvent: (a) => `수레 사고 때 짐을 포기하고 ${a.name}을(를) 구했다.`,
+    bEvent: (a) => `수레 사고 때 짐을 포기하고 ${J(a.name, '을', '를')} 구했다.`,
   },
   {
     tag: 'winter_stone',
     dayOffset: -20,
     tieKind: '원수',
-    aText: (a, b) => `지난겨울 한파가 들이닥쳤을 때 ${a.name}은(는) 외상으로 보온석을 빌리려다 ${b.name}에게 문전박대를 당했다. 그날 밤 집 식구들이 이불을 껴안고 밤을 샜다.`,
-    bText: (a, b) => `지난겨울 보온석이 바닥날 즈음, ${b.name}은(는) 사정하는 ${a.name}을(를) 매몰차게 돌려세웠다. 장부가 맞지 않으면 자기 집까지 굶는다는 걸 알았기 때문이다.`,
+    aText: (a, b) => `지난겨울 한파가 들이닥쳤을 때 ${J(a.name, '은', '는')} 외상으로 보온석을 빌리려다 ${b.name}에게 문전박대를 당했다. 그날 밤 집 식구들이 이불을 껴안고 밤을 샜다.`,
+    bText: (a, b) => `지난겨울 보온석이 바닥날 즈음, ${J(b.name, '은', '는')} 사정하는 ${J(a.name, '을', '를')} 매몰차게 돌려세웠다. 장부가 맞지 않으면 자기 집까지 굶는다는 걸 알았기 때문이다.`,
     aEvent: (_a, b) => `지난겨울 ${b.name}에게 보온석 외상을 거절당해 밤새 떨었다.`,
     bEvent: (a) => `${a.name}의 보온석 외상 부탁을 끝내 거절했다.`,
   },
@@ -153,16 +217,16 @@ const PAIR_STORIES: PairStory[] = [
     tag: 'forest_hound',
     dayOffset: -8,
     tieKind: '친구',
-    aText: (a, b) => `서쪽 숲 가장자리에서 굶주린 들개 무리를 만났을 때, ${a.name}이(가) 돌팔매로 주의를 끌어 ${b.name}이(가) 빠져나갈 틈을 벌었다.`,
-    bText: (a, b) => `숲길에서 들개 떼에 쫓겼던 날, ${b.name}은(는) 끝까지 뒤처지지 않게 부축해 준 ${a.name}의 얼굴을 잊지 못한다.`,
-    aEvent: (_a, b) => `서쪽 숲에서 들개 무리를 쫓아내며 ${b.name}을(를) 지켰다.`,
+    aText: (a, b) => `서쪽 숲 가장자리에서 굶주린 들개 무리를 만났을 때, ${J(a.name, '이', '가')} 돌팔매로 주의를 끌어 ${J(b.name, '이', '가')} 빠져나갈 틈을 벌었다.`,
+    bText: (a, b) => `숲길에서 들개 떼에 쫓겼던 날, ${J(b.name, '은', '는')} 끝까지 뒤처지지 않게 부축해 준 ${a.name}의 얼굴을 잊지 못한다.`,
+    aEvent: (_a, b) => `서쪽 숲에서 들개 무리를 쫓아내며 ${J(b.name, '을', '를')} 지켰다.`,
     bEvent: (a) => `들개 떼에게 포위됐을 때 ${a.name}의 도움으로 빠져나왔다.`,
   },
   {
     tag: 'lost_purse',
     dayOffset: -5,
     tieKind: '친구',
-    aText: (a, b) => `장터 혼잡 속에서 잃어버렸던 돈주머니를 ${b.name}이(가) 말없이 돌려주었다. ${a.name}은(는) 그날 이후 ${b.name}을(를) 가장 믿을 만한 이웃으로 여긴다.`,
+    aText: (a, b) => `장터 혼잡 속에서 잃어버렸던 돈주머니를 ${J(b.name, '이', '가')} 말없이 돌려주었다. ${J(a.name, '은', '는')} 그날 이후 ${J(b.name, '을', '를')} 가장 믿을 만한 이웃으로 여긴다.`,
     bText: (a) => `길바닥에서 주운 묵직한 돈주머니를 한참 쥐고 고민하다가, 결국 ${a.name}에게 건넸다. 굶주림이 코앞이던 날이라 더 오래 기억에 남았다.`,
     aEvent: (_a, b) => `장터에서 잃어버린 돈주머니를 ${b.name}에게 돌려받았다.`,
     bEvent: (a) => `주운 돈주머니를 주인인 ${a.name}에게 돌려주었다.`,
@@ -180,31 +244,42 @@ function fillTokens(tpl: string, n: Npc): string {
 
 function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
   if (n.name === IRON_KNIGHT || (n.job === '교사' && n.home.name === '철의 기사 집')) {
-    return `${n.name}은(는) 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 등잔주 무상 학교에서 아이들의 첫 변환을 지켜본다.`;
+    return `${J(n.name, '은', '는')} 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 등잔주 무상 학교에서 아이들의 첫 변환을 지켜본다.`;
   }
   if (n === G.students[0]) {
-    return `${n.name}은(는) 늘 교실 앞줄에서 주인공 곁을 지키던 같은 반 친구다. 겉으로는 흔한 흙 재질처럼 보이지만 손끝에 숨은 비밀이 있다.`;
+    return `${J(n.name, '은', '는')} 늘 교실 앞줄에서 주인공 곁을 지키던 같은 반 친구다. 겉으로는 흔한 흙 재질처럼 보이지만 손끝에 숨은 비밀이 있다.`;
   }
   if (n === G.culprit) {
-    return `${n.name}은(는) 여름내 보온석에 볕을 먹여 겨울밤 집마다 돌리는 관리인이다. 몇 해 전 마차 사고로 어린 딸을 잃은 뒤, 기둥의 집 앞을 지날 때마다 발걸음이 느려진다.`;
+    return `${J(n.name, '은', '는')} 여름내 보온석에 볕을 먹여 겨울밤 집마다 돌리는 관리인이다. 몇 해 전 마차 사고로 어린 딸을 잃은 뒤, 기둥의 집 앞을 지날 때마다 발걸음이 느려진다.`;
   }
   if (isPlayerHost) {
     const pName = P?.name ?? PROLOGUE_NAME;
-    return `${n.name}은(는) 부모와 떨어져 지내는 ${pName}에게 작은 잠자리와 저녁밥을 내주며 밭일을 함께 맡기고 있다. 넉넉지 않은 살림에도 일손 하나가 귀한 집이다.`;
+    return `${J(n.name, '은', '는')} 부모와 떨어져 지내는 ${pName}에게 작은 잠자리와 저녁밥을 내주며 밭일을 함께 맡기고 있다. 넉넉지 않은 살림에도 일손 하나가 귀한 집이다.`;
   }
   const pool = JOB_STORIES[n.job] ?? JOB_STORIES['농부'];
-  const base = fillTokens(pool[(n.portraitSeed ?? n.id) % pool.length], n);
+  let base = fillTokens(pool[(n.portraitSeed ?? n.id) % pool.length], n);
+  if (n.job === '의원') {
+    base +=
+      n.tr.인정 >= 65
+        ? ' 약값이 없는 집에는 외상 장부 한 줄만 적고 먼저 붕대를 감아 주곤 한다.'
+        : ' 약재 값이 모자라면 냉정히 문을 닫아걸고 정가만 받는다.';
+  }
+  const mates = family(n.home).filter((m) => m !== n);
+  const younger = mates.find((m) => m.job === '학생' || m.job === '아이' || m.age < n.age - 3);
+  const kinNote = younger ? ` 한집에 사는 ${J(younger.name, '이', '가')} 굶지 않도록 늘 살핀다.` : '';
   const traitNote =
-    n.tr.양심 >= 75
-      ? ' 부당한 일을 보면 입을 다물지 못하는 편이다.'
-      : n.tr.유대 >= 75
-        ? ' 식구와 이웃 안부를 무엇보다 먼저 챙긴다.'
-        : n.tr.생존 >= 75
-          ? ' 무슨 일이 있어도 자기 목숨과 살길부터 계산한다.'
-          : n.tr.야망 >= 75
-            ? ' 언젠가 등잔주를 벗어나 더 큰 주에서 자리를 잡으려 한다.'
-            : '';
-  return base + traitNote;
+    n.tr.의리 >= 75
+      ? ' 맺은 인연 앞에서는 손해를 따지지 않고 끝까지 편을 든다.'
+      : n.tr.인정 >= 75
+        ? ' 낯선 이라도 곤란한 처지를 보면 그냥 지나치지 못한다.'
+        : n.tr.자기보호 >= 75
+          ? ' 무슨 일이 있어도 자기 몸과 생계 위험부터 먼저 계산한다.'
+          : n.tr.사교성 >= 75
+            ? ' 틈만 나면 장터와 여관 앞을 오가며 사람들과 안면을 튼다.'
+            : n.tr.야망 >= 75
+              ? ' 언젠가 등잔주를 벗어나 더 큰 주에서 자리를 잡으려 한다.'
+              : '';
+  return base + kinNote + traitNote;
 }
 
 /** initPeople() 직후 호출해 모든 주민의 초기 사연·가족 인연·양면 사건을 만든다 */
@@ -215,9 +290,12 @@ export function initLifeStories() {
   for (const n of G.npcs) {
     const isHost = n.home === playerHome && n.job !== '학생' && n.job !== '아이';
     const ties: LifeTie[] = [];
+    const rels: Record<number, NpcRel> = {};
     for (const mate of family(n.home)) {
       if (mate === n) continue;
-      ties.push({ targetId: mate.id, name: mate.name, kind: '가족', note: mate.job });
+      const roleNote = mate.age < n.age - 3 || mate.job === '학생' || mate.job === '아이' ? `동생 · ${mate.job}` : mate.job;
+      ties.push({ targetId: mate.id, name: mate.name, kind: '가족', note: roleNote });
+      rels[mate.id] = { targetId: mate.id, name: mate.name, score: 35, memories: [`한집에서 ${mate.job}(으)로 함께 산다.`] };
     }
     const backstory = buildNpcIntro(n, isHost);
     n.life = {
@@ -229,6 +307,7 @@ export function initLifeStories() {
       portraitSeed: n.portraitSeed ?? n.id * 7919,
       backstory,
       ties,
+      rels,
       events: [{ day: Math.max(0, startDay - 2), text: `${n.home.householdLabel ?? n.home.name}에서 ${n.job}(으)로 하루를 시작했다.` }],
       romance: { stage: '없음', score: 0 },
     };
@@ -264,29 +343,57 @@ export function initLifeStories() {
       addLifeTie(b.life, { targetId: a.id, name: a.name, kind: ps.tieKind, note: a.job });
       a.life.events.unshift({ day: evDay, text: ps.aEvent(a, b), tag: ps.tag });
       b.life.events.unshift({ day: evDay, text: ps.bEvent(a, b), tag: ps.tag });
+      const initRel = ps.tieKind === '원수' ? -25 : 30;
+      const ra = ensureNpcRel(a, b.id, b.name);
+      const rb = ensureNpcRel(b, a.id, a.name);
+      if (ra) {
+        ra.score = initRel;
+        ra.memories.push(ps.aEvent(a, b));
+      }
+      if (rb) {
+        rb.score = initRel;
+        rb.memories.push(ps.bEvent(a, b));
+      }
     }
   }
 }
 
-/** 불러오기·신규 방문객 등 life가 비어 있는 NPC·적을 보완한다 */
+/** 불러오기·신규 방문객 등 life/rels가 비어 있는 NPC·적을 보완한다 */
 export function ensureLifeRecords() {
   for (const n of G.npcs) {
-    if (n.life) continue;
-    const gender = n.gender ?? inferGender(n.name, n.id);
-    n.life = {
-      originId: n.id,
-      humanName: n.name,
-      gender,
-      humanJob: n.job,
-      homeName: n.home?.householdLabel ?? n.home?.name ?? '등잔주',
-      portraitSeed: n.portraitSeed ?? n.id * 7919,
-      backstory: buildNpcIntro(n, false),
-      ties: family(n.home)
-        .filter((m) => m !== n)
-        .map((m) => ({ targetId: m.id, name: m.name, kind: '가족' as const, note: m.job })),
-      events: [{ day: dayOf(), text: `${n.job}(으)로 등잔주에서 살아가고 있다.` }],
-      romance: { stage: '없음', score: 0 },
-    };
+    if (!n.life) {
+      const gender = n.gender ?? inferGender(n.name, n.id);
+      const rels: Record<number, NpcRel> = {};
+      for (const m of family(n.home)) {
+        if (m === n) continue;
+        rels[m.id] = { targetId: m.id, name: m.name, score: 35, memories: [`한집에서 ${m.job}(으)로 함께 산다.`] };
+      }
+      n.life = {
+        originId: n.id,
+        humanName: n.name,
+        gender,
+        humanJob: n.job,
+        homeName: n.home?.householdLabel ?? n.home?.name ?? '등잔주',
+        portraitSeed: n.portraitSeed ?? n.id * 7919,
+        backstory: buildNpcIntro(n, false),
+        ties: family(n.home)
+          .filter((m) => m !== n)
+          .map((m) => ({ targetId: m.id, name: m.name, kind: '가족' as const, note: m.job })),
+        rels,
+        events: [{ day: dayOf(), text: `${n.job}(으)로 등잔주에서 살아가고 있다.` }],
+        romance: { stage: '없음', score: 0 },
+      };
+    } else if (!n.life.rels) {
+      n.life.rels = {};
+      for (const t of n.life.ties) {
+        n.life.rels[t.targetId] = {
+          targetId: t.targetId,
+          name: t.name,
+          score: t.kind === '연인' ? 70 : t.kind === '원수' ? -25 : 30,
+          memories: [],
+        };
+      }
+    }
   }
   for (const f of G.foes) {
     if (!f.life && (f.kind === 'tw' || f.kind === 'bandit' || f.kind === 'wandbandit')) {
@@ -296,80 +403,222 @@ export function ensureLifeRecords() {
   }
 }
 
-// ───────── 주민 간 연애 & 플레이어 연애 ─────────
+// ───────── 주민 간 일상 만남 · 우정 · 도움 · 연애 ─────────
 
-const ROMANCE_PLACES = ['여관 앞 불빛 아래', '장터 우물가', '남쪽 돌다리 위', '마을 광장 처마 밑'];
+const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
+const SOCIAL_COOLDOWN_MINS = 180;
 
-/** 매일 저녁(20시) 마을 어른 주민 간 호감·연애가 자연스럽게 자란다 */
-export function stepVillageRomance() {
-  const adults = G.npcs.filter(
-    (n) =>
-      !n.outsider &&
-      !n.fugitive &&
-      n.job !== '학생' &&
-      n.job !== '아이' &&
-      n.job !== '영주' &&
-      n.job !== '기둥' &&
-      n.life &&
-      n.life.romance.stage !== '연인' &&
-      n.life.romance.partnerId !== -1, // 플레이어 연인은 제외
-  );
-  if (adults.length < 2) return;
+function placeLabelNear(x: number, y: number): string {
+  const nearBuilding = (b: Building) =>
+    cheb({ x, y }, { x: b.door[0], y: b.door[1] }) <= 4 || b.floors.some(([fx, fy]) => fx === x && fy === y);
+  if (nearBuilding(innH)) return '여관 앞';
+  if (nearBuilding(millH)) return '방앗간 앞';
+  if (marketT.some(([mx, my]) => Math.max(Math.abs(mx - x), Math.abs(my - y)) <= 2)) return '장터 좌판 앞';
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx >= 0 && ny >= 0 && nx < W && ny < tile.length / W && tile[ny * W + nx] === WELL) return '우물가';
+    }
+  }
+  return '마을 길목';
+}
 
-  // 아직 짝이 없는 사람 중 호감을 쌓고 있는 짝이 있으면 이어가고, 없으면 새 짝 후보 1쌍을 고른다
-  const handled = new Set<number>();
-  for (const a of adults) {
-    if (handled.has(a.id) || !a.life) continue;
-    const pid = a.life.romance.partnerId;
-    if (pid !== undefined && pid >= 0) {
-      const b = G.npcs.find((x) => x.id === pid);
-      if (!b?.life || b.home === a.home || b.life.romance.partnerId === -1) {
-        a.life.romance = { stage: '없음', score: 0 };
-        continue;
-      }
-      handled.add(a.id);
-      handled.add(b.id);
-      if (!chance(0.45 + (a.tr.유대 + b.tr.유대) / 400)) continue;
-      a.life.romance.score += 18;
-      b.life.romance.score += 18;
-      if (a.life.romance.score >= 60) {
-        a.life.romance.stage = '연인';
-        b.life.romance.stage = '연인';
-        addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '연인', note: b.job });
-        addLifeTie(b.life, { targetId: a.id, name: a.name, kind: '연인', note: a.job });
-        const place = rpick(ROMANCE_PLACES);
-        addLifeEvent(a, `${place}에서 ${b.name}와 마음을 확인하고 연인이 되었다.`, 'romance');
-        addLifeEvent(b, `${place}에서 ${a.name}와 마음을 확인하고 연인이 되었다.`, 'romance');
-      } else {
-        addLifeEvent(a, `${b.name}와 저녁 마실을 함께 걸으며 가까운 사이가 되었다.`, 'romance');
-        addLifeEvent(b, `${a.name}와 함께 저녁 거리를 걸으며 오래 이야기를 나눴다.`, 'romance');
-      }
+function canSocializeNow(n: Npc): boolean {
+  if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
+  if (n.job === '아이' || n.job === '기둥') return false;
+  if (['sleep', 'hurt', 'fight', 'flee', 'flee2'].includes(n.key ?? '')) return false;
+  return true;
+}
+
+function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
+  if (a.home === b.home || !a.home || !b.home) return false;
+  const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
+  if (!needHelp) return false;
+  ensureHouseFields(a.home);
+  ensureHouseFields(b.home);
+  if (a.life?.events.some((e) => e.day === dayOf() && e.tag === 'help')) return false;
+  if (a.life?.events.some((e) => e.day === dayOf() && e.tag === 'refusal' && e.text.includes(b.name))) return false;
+
+  const friend = getNpcRelScore(a, b.id) >= 25 || hasNpcTieOrFriend(a, b.id);
+  const grain = Object.entries(a.home.pantry ?? {}).find(([id, q]) => q > 0 && CROPS[id]);
+  const spareFood = pantryMealsOf(a.home) > dailyMealsOf(a.home) * 1.5;
+
+  // 1) 오랜 친구·동료: 인정이 낮아도 의리가 높고 식량/돈이 남으면(또는 의리 극대) 내어준다
+  if (friend && a.tr.의리 >= 60 && (a.home.hunger === 0 || a.tr.의리 >= 75)) {
+    if (grain && (spareFood || a.tr.의리 >= 75)) {
+      const [cid] = grain;
+      const cName = CROPS[cid].name;
+      a.home.pantry![cid]--;
+      if (a.home.pantry![cid] <= 0) delete a.home.pantry![cid];
+      b.home.pantry![cid] = (b.home.pantry![cid] ?? 0) + 1;
+      addHouseLog(a.home, `${a.name}: ${b.name}에게 ${cName} 1자루 건넴`);
+      addHouseLog(b.home, `${a.name}에게서 ${cName} 1자루를 받아 급한 끼니를 이었다`);
+      const aMsg =
+        a.tr.인정 < 50
+          ? `${place}에서 굶주린 옛 친구 ${J(b.name, '을', '를')} 지나칠 수 없어 마지막 ${cName} 자루를 선뜻 내주었다.`
+          : `${place}에서 친구 ${b.name}의 집 사정을 듣고 ${cName} 한 자루를 나눠 주었다.`;
+      const bMsg = `궁하던 날 ${place}에서 ${J(a.name, '이', '가')} 제 집 ${cName} 자루를 내주어 버틸 수 있었다.`;
+      recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      return true;
+    }
+    if (a.home.money >= 6) {
+      a.home.money -= 4;
+      b.home.money += 4;
+      const aMsg = `${place}에서 곤란해하는 친구 ${b.name}에게 4냥을 내어주며 체면을 세워 주었다.`;
+      const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4냥을 도움받았다.`;
+      recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      return true;
     }
   }
 
-  // 새로 호감이 생기는 1쌍 (하루 최대 1쌍)
-  const singles = adults.filter((n) => !handled.has(n.id) && n.life && n.life.romance.partnerId === undefined);
-  if (singles.length >= 2 && chance(0.35)) {
-    const a = rpick(singles);
-    const others = singles.filter((b) => b.home !== a.home && b.gender !== a.gender);
-    const b = others.length ? rpick(others) : singles.find((x) => x.home !== a.home);
-    if (b?.life && a.life) {
-      a.life.romance = { partnerId: b.id, partnerName: b.name, stage: '호감', score: 25 };
-      b.life.romance = { partnerId: a.id, partnerName: a.name, stage: '호감', score: 25 };
-      addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '친구', note: '마음이 끌리는 상대' });
-      addLifeTie(b.life, { targetId: a.id, name: a.name, kind: '친구', note: '마음이 끌리는 상대' });
-      const place = rpick(ROMANCE_PLACES);
-      addLifeEvent(a, `${place}에서 ${b.name}의 이야기를 오래 들어 주며 마음이 끌렸다.`, 'romance');
-      addLifeEvent(b, `${place}에서 ${a.name}와 웃으며 이야기를 나눴다.`, 'romance');
+  // 2) 낯선 사람: 인정이 높고 자기 집 여유가 있어야 돕고, 인정이 낮으면 거절한다
+  if (!friend) {
+    if (a.tr.인정 >= 70 && a.tr.자기보호 < 70 && spareFood && a.home.money >= 8 && grain) {
+      const [cid] = grain;
+      const cName = CROPS[cid].name;
+      a.home.pantry![cid]--;
+      if (a.home.pantry![cid] <= 0) delete a.home.pantry![cid];
+      b.home.pantry![cid] = (b.home.pantry![cid] ?? 0) + 1;
+      recordMutualAction(a, b, {
+        aText: `${place}에서 사정이 딱해 보이는 ${b.name}에게 ${J(cName, '을', '를')} 조금 나눠 주었다.`,
+        bText: `모르는 사이였던 ${J(a.name, '이', '가')} ${place}에서 ${J(cName, '을', '를')} 나눠 주어 살았다.`,
+        tag: 'help',
+        deltaA: 6,
+        deltaB: 14,
+        helpedB: true,
+      });
+      return true;
+    }
+    if (a.tr.인정 < 65) {
+      recordMutualAction(a, b, {
+        aText: `${place}에서 낯선 ${J(b.name, '이', '가')} 곡식을 청했지만 자기 집 사정상 거절했다.`,
+        bText: `곤란한 날 ${place}에서 ${a.name}에게 사정해 보았으나 냉정히 거절당했다.`,
+        tag: 'refusal',
+        deltaA: 0,
+        deltaB: -4,
+      });
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 매 20분(t % 20 === 0) 실제로 가까이 서 있고 여유가 있는 주민 쌍을 찾아 교류·우정·도움·연애를 쌓는다.
+ * - 한 슬롯당 한 사람 1회만 처리해 중복 기록을 막고, 쌍별 3시간 쿨다운을 둬 가만히 서 있어도 무한 누적되지 않게 한다.
+ */
+export function stepNpcSocial(t: number) {
+  if (t % 20 !== 0 || t < 6 * 60 || t > 22 * 60) return;
+  ensureLifeRecords();
+  const h = hourOf();
+  const d = dayOf();
+  const pool = G.npcs.filter(canSocializeNow);
+  if (pool.length < 2) return;
+
+  const handled = new Set<number>();
+  for (let i = 0; i < pool.length; i++) {
+    const a = pool[i];
+    if (handled.has(a.id) || !a.life) continue;
+
+    // 2칸 이내의 인접 상대 중 쿨다운이 지난 1명 찾기
+    const partner = pool.find((b, j) => {
+      if (j <= i || handled.has(b.id) || !b.life) return false;
+      if (cheb(a, b) > 2) return false;
+      const bothWorking = !FREE_SOCIAL_KEYS.has(a.key ?? '') && !FREE_SOCIAL_KEYS.has(b.key ?? '');
+      if (bothWorking && !(h >= 11 && h < 14) && h < 17) return false;
+      const prevMins = a.life!.rels?.[b.id]?.lastMins ?? -9999;
+      return G.mins - prevMins >= SOCIAL_COOLDOWN_MINS;
+    });
+    if (!partner || !partner.life) continue;
+
+    const known = getNpcRelScore(a, partner.id) >= 15 || getNpcRelScore(partner, a.id) >= 15;
+    const initiateChance = known
+      ? 0.55
+      : 0.14 + Math.max(a.tr.사교성, partner.tr.사교성) / 145;
+    if (!chance(initiateChance)) continue;
+
+    handled.add(a.id);
+    handled.add(partner.id);
+    const place = placeLabelNear(a.x, a.y);
+
+    // 곤란한 집 도움/거절 사건 우선 판정 (양방향 순서대로 확인)
+    const helped = maybeHelpInEncounter(a, partner, place) || maybeHelpInEncounter(partner, a, place);
+    if (helped) continue;
+
+    const ra = ensureNpcRel(a, partner.id, partner.name);
+    const rb = ensureNpcRel(partner, a.id, a.name);
+    if (!ra || !rb) continue;
+
+    ra.lastDay = d;
+    ra.lastMins = G.mins;
+    rb.lastDay = d;
+    rb.lastMins = G.mins;
+    ra.score = Math.min(100, ra.score + 4 + Math.round(partner.tr.사교성 / 35));
+    rb.score = Math.min(100, rb.score + 4 + Math.round(a.tr.사교성 / 35));
+
+    // 친구 형성 전환점 (최초 25 이상 도달, 다른 집)
+    if (a.home !== partner.home && ra.score >= 25 && rb.score >= 25 && !a.life.ties.some((x) => x.targetId === partner.id)) {
+      addLifeTie(a.life, { targetId: partner.id, name: partner.name, kind: '친구', note: partner.job });
+      addLifeTie(partner.life, { targetId: a.id, name: a.name, kind: '친구', note: a.job });
+      addLifeEvent(a, `${place}에서 ${partner.name}와 자주 마주치며 이야기를 나눈 끝에 가까운 친구가 되었다.`, 'friendship', d);
+      addLifeEvent(partner, `${place}에서 ${a.name}와 자주 이야기를 나누며 믿을 만한 친구가 되었다.`, 'friendship', d);
+      continue;
+    }
+
+    // 성인·다른 집·미혼 쌍의 연애 발전 (일부 쌍만 연애로, 나머지는 친구로 남는다)
+    const adults =
+      !['학생', '아이', '영주', '기둥'].includes(a.job) &&
+      !['학생', '아이', '영주', '기둥'].includes(partner.job) &&
+      a.home !== partner.home;
+    if (!adults) continue;
+
+    if (
+      a.life.romance.partnerId === partner.id &&
+      partner.life.romance.partnerId === a.id &&
+      a.life.romance.stage === '호감'
+    ) {
+      a.life.romance.score += 18;
+      partner.life.romance.score += 18;
+      if (a.life.romance.score >= 60) {
+        a.life.romance.stage = '연인';
+        partner.life.romance.stage = '연인';
+        addLifeTie(a.life, { targetId: partner.id, name: partner.name, kind: '연인', note: partner.job });
+        addLifeTie(partner.life, { targetId: a.id, name: a.name, kind: '연인', note: a.job });
+        addLifeEvent(a, `${place}에서 ${partner.name}와 마음을 확인하고 연인이 되었다.`, 'romance', d);
+        addLifeEvent(partner, `${place}에서 ${a.name}와 마음을 확인하고 연인이 되었다.`, 'romance', d);
+      }
+      continue;
+    }
+
+    if (
+      a.life.romance.partnerId === undefined &&
+      partner.life.romance.partnerId === undefined &&
+      ra.score >= 45 &&
+      rb.score >= 45 &&
+      chance(a.gender !== partner.gender ? 0.25 : 0.06)
+    ) {
+      a.life.romance = { partnerId: partner.id, partnerName: partner.name, stage: '호감', score: 30 };
+      partner.life.romance = { partnerId: a.id, partnerName: a.name, stage: '호감', score: 30 };
+      addLifeEvent(a, `${place}에서 ${partner.name}와 나란히 이야기를 나누다 문득 마음이 끌렸다.`, 'romance', d);
+      addLifeEvent(partner, `${place}에서 ${a.name}와 오래 웃고 이야기하며 마음이 기울었다.`, 'romance', d);
     }
   }
 }
 
 /** 플레이어와의 관계 변화를 인물 기록에 반영한다 */
-export function recordPlayerBond(n: Npc, text: string, romanceStage?: RomanceStage) {
+export function recordPlayerBond(n: Npc, text: string, romanceStage?: RomanceStage, helped = false) {
   ensureLifeRecords();
-  addLifeEvent(n, text, 'player');
+  addLifeEvent(n, text, helped ? 'player_help' : 'player');
   if (n.life) {
+    const rel = ensureNpcRel(n, -1, P.name);
+    if (rel) {
+      rel.score = Math.max(-50, Math.min(100, n.bond ?? rel.score));
+      rel.lastDay = dayOf();
+      rel.lastMins = G.mins;
+      if (helped) rel.helped = true;
+      if (!rel.memories.includes(text)) rel.memories.push(text);
+    }
     addLifeTie(n.life, { targetId: -1, name: P.name, kind: romanceStage === '연인' ? '연인' : '친구', note: '주인공' });
     if (romanceStage) {
       n.life.romance = {
@@ -389,9 +638,13 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
   ensureLifeRecords();
   const life = npc.life!;
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
+  const copiedRels: Record<number, NpcRel> | undefined = life.rels
+    ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
+    : undefined;
   foe.life = {
     ...life,
     ties: life.ties.map((t) => ({ ...t })),
+    rels: copiedRels,
     events: life.events.map((e) => ({ ...e })),
     romance: { ...life.romance },
   };

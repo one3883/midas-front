@@ -271,7 +271,7 @@ export function placePortraitOverlay(
   h: number,
   zIndex = 5,
 ): boolean {
-  if (typeof document === 'undefined') return false;
+  if (typeof document === 'undefined' || typeof HTMLImageElement === 'undefined') return false;
   let el = portraitOverlays.get(slot);
   const screen = image instanceof HTMLImageElement ? document.querySelector<HTMLCanvasElement>('canvas#screen') : null;
   if (!(image instanceof HTMLImageElement) || !screen) {

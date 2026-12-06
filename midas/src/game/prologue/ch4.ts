@@ -44,11 +44,11 @@ export const friendOf = (): Npc | undefined => G.students[0];
 export const knightOf = (): Npc | undefined => G.npcs.find((n) => n.job === '교사');
 const knightHome = () => houses[3];
 
-/** 아버지: 식구 가운데 생존 본능이 가장 강한 어른 (예전 goldEvening과 같은 사람) */
+/** 아버지: 식구 가운데 자기보호(위험 회피·보존) 성향이 가장 강한 어른 */
 function fatherOf(): Npc | undefined {
   return family(P.home)
     .filter((n) => n.job !== '아이')
-    .sort((a, b) => b.tr.생존 - a.tr.생존)[0];
+    .sort((a, b) => b.tr.자기보호 - a.tr.자기보호)[0];
 }
 
 /** {친구}의 심판 결과: 하늘빛이 번지지만 심판관은 흔한 "점토"로 적는다 */
