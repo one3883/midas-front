@@ -38,7 +38,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -369,6 +369,7 @@ export function loadGame() {
     spawnWildlife(true);
   }
   G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
+  G.crematorUntil ??= -1;
   G.items = st.items;
   rumors.length = 0;
   rumors.push(...(st.rumors as Rumor[]));
@@ -411,6 +412,9 @@ export function loadGame() {
   P.dinnerDay ??= -1;
   P.fullBandLogged ??= undefined;
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
+  if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
+    P.carryCorpse = undefined;
+  }
 
   restoreSchool(st.school);
   ensureEconomyInitialized();

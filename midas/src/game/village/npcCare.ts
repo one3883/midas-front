@@ -107,7 +107,7 @@ function careLine(n: Npc, d: number): string | null {
  * 마을 생활이 시작된 뒤에만, 대화창이 열려 있지 않을 때만.
  */
 export function stepNpcCare() {
-  if (!villageLifeStarted() || pMonster() || dialogOpen()) return;
+  if (!villageLifeStarted() || pMonster() || dialogOpen() || P.carryCorpse !== undefined) return;
   if (G.mins - G.lastRemarkMins < REMARK_GAP) return;
   const d = dayOf();
   const near = G.npcs.filter((n) => canApproach(n, d)).sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0) || a.id - b.id);

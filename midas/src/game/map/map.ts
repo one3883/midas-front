@@ -1,5 +1,5 @@
 import type { Building, Pos } from '../core/types';
-import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
+import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 import { W, H, layer, place, places } from './town';
 
 export { W, H };
@@ -220,6 +220,12 @@ export const homeWell = offset(place('집 앞 우물'), 0, -1);
 tile[I(...homeWell)] = WELL;
 export const abandonedWell = nearestPlot(offset(hideout.door, 3, 1), 1, 1, SOIL);
 tile[I(...abandonedWell)] = WELL;
+/** 서쪽 무덤 구역(12, 21) 남서쪽 외곽 소각로와 앞마당 */
+export const crematorium: Pos = [11, 25];
+export const crematoriumYard: Pos = [11, 26];
+tile[I(...crematorium)] = CREMATORIUM;
+tile[I(...crematoriumYard)] = ROAD;
+export const crematoriumSpot = (): Pos => [crematoriumYard[0], crematoriumYard[1]];
 export const abandonedFields = new Map<number, number>();
 for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
   const start = nearestPlot(offset(hideout.door, dx, dy), width, 4, SOIL);
@@ -233,7 +239,7 @@ for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
 export const pass = (x: number, y: number) => {
   if (x<0 || x>=W || y<0 || y>=H) return false;
   const t = tile[I(x, y)];
-  return t !== WALL && t !== RIVER && t !== LAKE && t !== WELL && t !== STONE && t !== STALL && t !== TREE && !fieldDebris[t];
+  return t !== WALL && t !== RIVER && t !== LAKE && t !== WELL && t !== STONE && t !== STALL && t !== TREE && t !== CREMATORIUM && !fieldDebris[t];
 };
 export const indoor = (x: number, y: number) => tile[I(x, y)] === FLOOR || tile[I(x, y)] === DOOR;
 export const epass = (x: number, y: number) => pass(x, y) && !indoor(x, y);

@@ -2,6 +2,7 @@
 
 import { G } from '../core/state';
 import { dateStr } from '../core/time';
+import { dropCarriedCorpse } from '../map/corpses';
 import { P, pname } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine } from './assets';
@@ -30,6 +31,7 @@ export function die(why: string) {
     return;
   }
   G.dead = true;
+  dropCarriedCorpse(true);
   stopObserve();
   G.monthRun = null;
   ending = { title: '숨이 멎었다', body: `${why}\n${dateStr()}, ${pname()}의 숨이 멎었다.`, canWatch: false };

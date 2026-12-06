@@ -4,15 +4,18 @@
 // 메뉴 [지도]는 주인공 위치를 찍고, 갈림길 팻말·광장 안내판·마을 사람 대답은 어느 길로 갈지를 알려 준다.
 
 import type { Pos } from '../core/types';
-import { B, H, I, W, pass } from '../map/map';
+import { B, H, I, W, crematoriumSpot, pass } from '../map/map';
 import { place, places, tileSize } from '../map/town';
 
 /** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물 */
 export interface Landmark { name: string; kind: string; pos: Pos }
 const LANDMARK_KINDS = ['door', 'square', 'market', 'landing', 'exit', 'well'];
-export const LANDMARKS: Landmark[] = places
-  .filter((p) => LANDMARK_KINDS.includes(p.type))
-  .map((p) => ({ name: p.name, kind: p.type, pos: B.find((b) => b.name === p.name)?.door ?? place(p.name) }));
+export const LANDMARKS: Landmark[] = [
+  ...places
+    .filter((p) => LANDMARK_KINDS.includes(p.type))
+    .map((p) => ({ name: p.name, kind: p.type, pos: B.find((b) => b.name === p.name)?.door ?? place(p.name) })),
+  { name: '외곽 소각로', kind: 'landmark', pos: crematoriumSpot() },
+];
 export const landmark = (name: string) => LANDMARKS.find((l) => l.name === name);
 
 /** 팻말에 새겨진 곳: 누구나 찾아갈 만한 큰 자리 */

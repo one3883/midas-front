@@ -78,7 +78,7 @@ export function spawnHerd() {
   for (let k = 0; k < c; k++) {
     G.foes.push(sixleg(Math.max(0, Math.min(6, cx + (k % 2))), cy + k));
   }
-  log('서쪽 황무지에 여섯다리 짐승 무리가 내려와 풀뿌리를 캔다. 건드리지 않으면 덤비지 않는다고 한다.');
+  log('여섯다리 짐승 무리가 서쪽 황무지에 내려와 풀뿌리를 캔다. 건드리지 않으면 덤비지 않는다.');
 }
 
 export function sixleg(x: number, y: number): Foe {

@@ -12,12 +12,12 @@ import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
-import { H, I, W, pass, tile } from '../map/map';
+import { H, I, W, crematorium, crematoriumSpot, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { act, attackCommand, canStep, move, talk, throwDew } from '../player/actions';
 import { workFarm } from '../player/farming';
 import { farmTarget } from '../rules/farming';
-import { corpseAt, corpseMenu } from '../map/corpses';
+import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
 import { WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { P, pMonster } from '../player/player';
@@ -178,6 +178,10 @@ function greetFamily(member: FamilyMember) {
 }
 
 export function talkButton() {
+  if (P.carryCorpse !== undefined) {
+    talk();
+    return;
+  }
   if (!G.sel && !G.paused && !CB && !P.gone && !G.dead && inFamilyHouse(P.x, P.y)) {
     const nearby = familyAtHome().filter(m => cheb(m,P) <= 1);
     const member = nearby.find(m => m.x === P.x + P.facing[0] && m.y === P.y + P.facing[1]) ?? nearby[0];
@@ -200,6 +204,10 @@ export function attackButton() {
 
 export function farmButton() {
   stopWalk();
+  if (P.carryCorpse !== undefined) {
+    corpseAction(act);
+    return;
+  }
   // 유물 칸을 들었으면 그 유물을 쓰고, 도구를 들었으면 밭일
   if (heldRelic()) fireHeldRelic();
   else workFarm(P, farmTarget(P));
@@ -254,6 +262,17 @@ function tapMap(bx: number, by: number) {
     return;
   }
   G.sel = null;
+  // 외곽 소각로를 누르면 앞으로 걸어가 사용한다 (map/corpses.ts)
+  if (x === crematorium[0] && y === crematorium[1]) {
+    const spot = crematoriumSpot();
+    const openCremator = () => {
+      if (P.carryCorpse !== undefined) carriedCorpseMenu(act);
+      else talk();
+    };
+    if (nearCrematorium()) openCremator();
+    else walkTo(() => spot, () => nearCrematorium(), openCremator);
+    return;
+  }
   // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)
   const cp = corpseAt(x, y);
   if (cp && cp.carrier === undefined) {

@@ -26,10 +26,12 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
-import { DOOR, FLOOR, STONE, WALL } from '../src/game/map/tiles';
+import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, WALL } from '../src/game/map/tiles';
 import { canStep } from '../src/game/map/path';
-import { buyLock, move } from '../src/game/player/actions';
+import { act, buyLock, move, talk } from '../src/game/player/actions';
+import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
+import { decals, graves } from '../src/game/map/traces';
 import { F_ALCHEMY, F_FORGE, F_KITCHEN_STOVE, F_LOOM, furn } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
@@ -69,7 +71,7 @@ import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
 import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRecordLines, remorsefulToday, stepSecretGiving, stepUpFor } from '../src/game/village/quirks';
 import quirkLinesData from '../data/dialogue/quirks.json';
 import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
-import { plan as planOf } from '../src/game/units/schedule';
+import { activePlanLabel, plan as planOf } from '../src/game/units/schedule';
 import { hourOf } from '../src/game/core/time';
 import { fill } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
@@ -1367,6 +1369,198 @@ const coinsAfterDeath = G.items
   .reduce((s, it) => s + it.amt, 0);
 assert.equal(coinsAfterDeath, coinsBeforeDeath + 4, '도둑이 죽은 자리에 훔친 4냥 coin이 떨어져야 함');
 assert.equal(pHomeAfterLoad.chest.money, 6, '도둑이 죽어도 피해 집 돈은 돌아가지 않아야 함');
+
+// 26. 시체 목격 반응, 시체 들기·건물 출입·대화 제한, 서쪽 무덤 묻기·외곽 소각로 태우기
+assert.equal(tile[I(...crematorium)], CREMATORIUM, '서쪽 무덤 옆에 외곽 소각로 타일이 있어야 함');
+assert.equal(pass(...crematorium), false, '소각로 본체 칸은 밟고 지나가지 못해야 함');
+assert.equal(pass(...crematoriumSpot()), true, '소각로 앞마당 칸은 통행 가능해야 함');
+
+P.story = 'free';
+P.gone = false;
+P.form = 'human';
+P.stamina = 100;
+P.carryCorpse = undefined;
+G.paused = false;
+while (dialogOpen()) dialogKey('Escape');
+
+// 26.1 시체를 본 NPC가 즉시 반응(말풍선·식구 즉시 수습·겁많은 주민 회피)한다
+const reactVictim = G.npcs.find((n) => !!n.home && n.home !== P.home && !n.outsider && family(n.home).length >= 2 && n.job !== '아이')!;
+assert.ok(reactVictim, '시체 반응 테스트용 NPC가 있어야 함');
+const reactKin = family(reactVictim.home).find((m) => m !== reactVictim && m.job !== '아이')!;
+const reactTimid = G.npcs.find((n) => n.home !== reactVictim.home && n.job !== '아이' && !FIGHTERS.includes(n.job) && n.name !== IRON_KNIGHT)!;
+reactVictim.x = 30;
+reactVictim.y = 30;
+npcDie(reactVictim, '테스트 사망');
+const c1 = corpseAt(30, 30)!;
+assert.ok(c1, '사망 시 시체가 남아야 함');
+reactKin.x = 28;
+reactKin.y = 30;
+reactKin.corpse = undefined;
+reactKin.key = null;
+delete reactKin.speech;
+delete reactKin.seenCorpses;
+stepNpc(reactKin, hourOf());
+assert.ok(reactKin.speech?.text.includes('안 돼'), '식구가 시체를 보면 즉시 애도 말풍선을 띄워야 함');
+assert.ok(reactKin.seenCorpses?.includes(c1.id), '목격한 시체 ID가 기록되어야 함');
+assert.ok(c1.claimAt <= G.mins, '식구가 시체를 직접 보면 수습 시각이 즉시 앞당겨져야 함');
+
+reactTimid.tr.자기보호 = 85;
+reactTimid.x = 28;
+reactTimid.y = 31;
+reactTimid.corpse = undefined;
+reactTimid.key = null;
+delete reactTimid.speech;
+delete reactTimid.seenCorpses;
+reactTimid.scaredUntil = 0;
+stepNpc(reactTimid, hourOf());
+assert.ok(reactTimid.speech, '겁많은 주민도 시체를 보면 놀라는 말풍선을 띄워야 함');
+assert.ok((reactTimid.scaredUntil ?? 0) > G.mins, '시체를 보고 놀라 scaredUntil이 올라야 함');
+
+// 26.2 시체를 실제로 들고 건물 출입은 되지만 NPC 대화는 차단된다
+P.x = 29;
+P.y = 30;
+assert.equal(pickUpCorpse(c1), true, '시신을 들 수 있어야 함');
+assert.equal(P.carryCorpse, c1.id, 'P.carryCorpse에 시체 ID가 들어가야 함');
+assert.equal(c1.carrier, PLAYER_CARRIER, '시체 carrier가 주인공(-1)이어야 함');
+
+// 건물 문 바로 앞 -> 안으로 걸어 들어가기 허용 + 대화 차단
+const testHouse = houses[0];
+P.x = testHouse.door[0];
+P.y = testHouse.door[1] + 1;
+syncCarriedCorpse();
+awaitWaitForMoveReset();
+move(0, -1);
+assert.equal(P.x, testHouse.door[0], '시신을 든 채로도 건물 문으로 들어갈 수 있어야 함');
+assert.equal(P.y, testHouse.door[1], '시신을 든 채로도 건물 문 타일에 진입해야 함');
+assert.equal(c1.x, P.x, '들고 있는 시체 위치가 주인공을 따라와야 함');
+assert.equal(c1.y, P.y);
+
+const talkNpc = G.npcs.find((n) => n !== reactKin && !n.fugitive)!;
+talkNpc.x = P.x;
+talkNpc.y = P.y - 1;
+talkNpc.met = false;
+talk();
+assert.equal(dialogOpen(), true, '시신을 든 채 말 걸기를 누르면 시신 처리 메뉴가 열려야 함');
+assert.equal(talkNpc.met, false, '시신을 든 채로는 NPC와 대화가 열리지 않아야 함');
+dialogKey('2'); // '계속 들고 간다'
+assert.equal(dialogOpen(), false, '시신 처리 메뉴가 닫혀야 함');
+
+// 저장 후 불러와도 운반 상태 유지
+saveGame();
+loadGame();
+assert.equal(P.carryCorpse, c1.id, '불러온 뒤에도 운반 중인 시체 ID가 유지되어야 함');
+assert.equal(carriedCorpse()?.carrier, PLAYER_CARRIER, '불러온 뒤에도 carrier === -1 유지');
+
+// 26.3 제자리 소각은 불가하고, 서쪽 무덤 터에서 묻을 수 있다
+P.x = 40;
+P.y = 40;
+syncCarriedCorpse();
+assert.equal(burnCarriedCorpse(act), false, '소각로 밖 제자리에서는 시신을 태울 수 없어야 함');
+assert.equal(buryCarriedCorpse(act), false, '무덤 터 밖에서는 묻을 수 없어야 함');
+
+// 서쪽 무덤 터 빈 SOIL 칸 찾아서 묻기
+let graveSoil: [number, number] | null = null;
+for (let gy = 16; gy <= 24 && !graveSoil; gy++) {
+  for (let gx = 9; gx <= 15 && !graveSoil; gx++) {
+    if (tile[I(gx, gy)] === SOIL && !decals.has(I(gx, gy))) graveSoil = [gx, gy];
+  }
+}
+assert.ok(graveSoil, '서쪽 무덤 터에 빈 흙 칸이 있어야 함');
+P.x = graveSoil![0];
+P.y = graveSoil![1];
+P.facing = [0, 1];
+syncCarriedCorpse();
+const expectedGrave = burialSpotForP()!;
+assert.ok(expectedGrave, '묻을 수 있는 빈 흙 칸을 찾아야 함');
+assert.equal(buryCarriedCorpse(act), true, '서쪽 무덤 터에 시신을 묻을 수 있어야 함');
+assert.equal(P.carryCorpse, undefined, '묻은 뒤에는 운반 상태가 비어야 함');
+assert.equal(tile[I(...expectedGrave)], GRAVE, '묻은 칸이 무덤 타일이 되어야 함');
+assert.ok(graves.has(I(...expectedGrave)), '무덤 기록이 남아야 함');
+
+// 26.4 소각로에서 사람 시신은 태우고, 뒤틀린 자 갑옷은 못 태운다
+const burnVictim = G.npcs.find((n) => !!n.home && n.home !== P.home && !n.outsider && n.job !== '아이')!;
+burnVictim.x = 32;
+burnVictim.y = 32;
+npcDie(burnVictim, '소각 테스트');
+const c2 = corpseAt(32, 32)!;
+P.x = 32;
+P.y = 32;
+assert.equal(pickUpCorpse(c2), true, '두 번째 시신을 들 수 있어야 함');
+[P.x, P.y] = crematoriumSpot();
+syncCarriedCorpse();
+assert.equal(nearCrematorium(), true, '소각로 앞마당에서는 소각로에 닿아야 함');
+assert.equal(burnCarriedCorpse(act), true, '외곽 소각로에서 사람 시신을 태울 수 있어야 함');
+assert.equal(P.carryCorpse, undefined, '소각 후 운반 상태가 비어야 함');
+assert.ok((G.crematorUntil ?? -1) > G.mins, '소각 후 소각로 불꽃 타이머가 켜져야 함');
+assert.equal(decals.get(I(...crematoriumYard))?.k, 'ash', '소각로 앞마당에 재 흔적이 남아야 함');
+
+// 뒤틀린 자 시신은 소각로에서 태울 수 없음
+const twFoe = { kind: 'tw' as const, name: '뒤틀린 테스트', x: 33, y: 33, hp: 1, max: 1, armor: 0, dmg: 1, hit: 0.5, sleep: 0, aggr: true, sight: 5, desc: '', origin: '마을사람', originHome: null, mat: '화강암' };
+dropTwistedCorpse(twFoe);
+const twC = corpseAt(33, 33)!;
+assert.ok(twC, '뒤틀린 자 시신이 생성되어야 함');
+P.x = 33;
+P.y = 33;
+assert.equal(pickUpCorpse(twC), true);
+[P.x, P.y] = crematoriumSpot();
+syncCarriedCorpse();
+assert.equal(burnCarriedCorpse(act), false, '뒤틀린 자의 재질 갑옷은 소각로에서 태울 수 없어야 함');
+assert.equal(dropCarriedCorpse(true), true, '내려놓기가 정상 동작해야 함');
+
+// 26.5 경비병도 연고 없는 시신을 외곽 소각로까지 옮겨 태운다
+const guardNpc = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2)!;
+const unclaimedVictim = G.npcs.find((n) => n !== guardNpc && (n.outsider || (n.home !== P.home && family(n.home).length === 1))) ?? G.npcs.find((n) => n !== guardNpc && n.job === '강꾼')!;
+unclaimedVictim.x = 25;
+unclaimedVictim.y = 25;
+npcDie(unclaimedVictim, '연고 없음 테스트');
+const c3 = corpseAt(25, 25)!;
+c3.plan = 'burn';
+c3.handler = guardNpc.id;
+guardNpc.corpse = c3.id;
+guardNpc.x = 25;
+guardNpc.y = 26;
+guardNpc.key = 'corpse';
+guardNpc.alarm = null;
+// 테스트 중 서쪽 황무지 적이 경비병의 시신 운반을 가로막지 않도록 치운다
+G.foes = G.foes.filter((f) => Math.max(Math.abs(f.x - 11), Math.abs(f.y - 26)) > 15 && Math.max(Math.abs(f.x - 25), Math.abs(f.y - 26)) > 15);
+G.crematorUntil = -1;
+G.tick = 0;
+stepNpc(guardNpc, 12);
+assert.equal(c3.carrier, guardNpc.id, '경비병이 시신 곁에서 시신을 들어 옮기기 시작해야 함');
+assert.deepEqual(c3.dest, crematoriumSpot(), '경비병의 목적지가 외곽 소각로여야 함');
+[guardNpc.x, guardNpc.y] = crematoriumSpot();
+stepNpc(guardNpc, 12);
+assert.equal(G.corpses.includes(c3), false, '경비병이 소각로에 닿으면 시신이 소각 완료되어야 함');
+assert.ok((G.crematorUntil ?? -1) > G.mins, '경비병 소각 후에도 소각로 불꽃이 켜져야 함');
+
+// 27. 이동 중 라벨 분리, 영주 사연·동료 관계·초기 자금, 사건 토스트 문장 검증
+const lordNpc = G.npcs.find((n) => n.job === '영주')!;
+const clerkNpc = G.npcs.find((n) => n.job === '세금 실무자')!;
+assert.ok(lordNpc && clerkNpc, '영주와 세금 실무자가 있어야 함');
+assert.equal(lordNpc.life?.backstory.includes('굶지 않도록'), false, '영주 사연에는 가족 굶김 문구가 붙지 않아야 함');
+assert.equal(lordNpc.life?.ties.find((t) => t.targetId === clerkNpc.id)?.kind, '동료', '영주와 세금 실무자 관계는 동료여야 함');
+assert.equal(
+  activePlanLabel(
+    { ...lordNpc, x: 20, y: 20, path: [1] },
+    { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 },
+  ),
+  '여관으로 걸어가고 있다',
+  '여관 밖에서는 이동 중 라벨이 표시되어야 함',
+);
+assert.equal(
+  activePlanLabel(
+    { ...lordNpc, x: innH.floors[0][0], y: innH.floors[0][1], path: [] },
+    { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 },
+  ),
+  '여관에 모여 식사와 이야기를 나눈다',
+  '여관 안에서는 도착 상태 라벨이 표시되어야 함',
+);
+
+function awaitWaitForMoveReset() {
+  // move()의 걸음 박자 제한(performance.now() < nextStepAt)에 걸리지 않도록 앞 테스트 직후라도 여유를 둔다
+  const until = performance.now() + 260;
+  while (performance.now() < until) { /* spin wait for test step */ }
+}
 
 console.log('TEST SUITE PASSED:', {
   dialogueTemplates: tplCount,

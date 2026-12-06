@@ -11,7 +11,7 @@ import { R, chance, pick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Gender, LifeRecord, LifeTie, Npc, NpcRel, RomanceStage } from '../core/types';
-import { houses, innH, marketT, millH, tile, W } from '../map/map';
+import { houses, innH, lordH, marketT, millH, tile, W } from '../map/map';
 import { cheb } from '../map/path';
 import { WELL } from '../map/tiles';
 import { CROPS } from '../map/crops';
@@ -276,7 +276,14 @@ function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
   }
   const mates = family(n.home).filter((m) => m !== n);
   const younger = mates.find((m) => m.job === '학생' || m.job === '아이' || m.age < n.age - 3);
-  const kinNote = younger ? ` 한집에 사는 ${J(younger.name, '이', '가')} 굶지 않도록 늘 살핀다.` : '';
+  const isOfficial = ['영주', '세금 실무자', '교사', '경비대장'].includes(n.job) || n.home === lordH;
+  const affluent = n.home.tier === '상' || n.home.tier === '최상';
+  const kinNote =
+    !isOfficial && !affluent && younger
+      ? ` 한집에 사는 ${J(younger.name, '이', '가')} 굶지 않도록 늘 살핀다.`
+      : !isOfficial && affluent && younger
+        ? ' 곳간이 넉넉한 편이라 식구들이 굶을 걱정은 덜하다.'
+        : '';
   const traitNote =
     n.tr.의리 >= 75
       ? ' 맺은 인연 앞에서는 손해를 따지지 않고 끝까지 편을 든다.'
@@ -303,9 +310,18 @@ export function initLifeStories() {
     const rels: Record<number, NpcRel> = {};
     for (const mate of family(n.home)) {
       if (mate === n) continue;
-      const roleNote = mate.age < n.age - 3 || mate.job === '학생' || mate.job === '아이' ? `동생 · ${mate.job}` : mate.job;
-      ties.push({ targetId: mate.id, name: mate.name, kind: '가족', note: roleNote });
-      rels[mate.id] = { targetId: mate.id, name: mate.name, score: 35, memories: [`한집에서 ${mate.job}(으)로 함께 산다.`] };
+      const officialMate = n.home === lordH && mate.job !== '학생' && n.job !== '학생';
+      const tieKind = officialMate ? ('동료' as const) : ('가족' as const);
+      const roleNote = officialMate
+        ? mate.job
+        : mate.age < n.age - 3 || mate.job === '학생' || mate.job === '아이'
+          ? `동생 · ${mate.job}`
+          : mate.job;
+      const mem = officialMate
+        ? `관저에서 ${mate.job}(으)로 함께 일한다.`
+        : `한집에서 ${mate.job}(으)로 함께 산다.`;
+      ties.push({ targetId: mate.id, name: mate.name, kind: tieKind, note: roleNote });
+      rels[mate.id] = { targetId: mate.id, name: mate.name, score: 35, memories: [mem] };
     }
     const backstory = buildNpcIntro(n, isHost);
     n.life = {

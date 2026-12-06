@@ -9,6 +9,7 @@
 
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
+import { dropCarriedCorpse } from '../map/corpses';
 import { bidA, I, indoor } from '../map/map';
 import { render } from '../render/render';
 import { log } from '../ui/log';
@@ -98,6 +99,10 @@ function restAmount(bedHour: number, bedFull: number): { amt: number; why: strin
 /** 잠자기 (화면 아래 '잠자기' 버튼) */
 export function sleep() {
   if (!canSleep()) return;
+  if (P.carryCorpse !== undefined) {
+    log('시신을 든 채로 잠들 수 없다. 먼저 내려놓자.');
+    return;
+  }
   const bedHour = hourOf();
   const bedFull = P.full;
   const bd = P.home.beds?.[1] ?? P.home.floors[0];
@@ -129,6 +134,7 @@ export function tickStamina(_h: number, t: number) {
 
 /** 쓰러짐 호출 호환용: 강제 귀가 없이 기력 소모만 남긴다 */
 export function passOut() {
+  dropCarriedCorpse(true);
   drainStamina(10);
   log('밤샘 피로가 몰려온다.');
 }

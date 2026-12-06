@@ -7,9 +7,9 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, forestT, gateT, guardH, indoor, innH,
+  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, forestT, gateT, generalStore, guardH, indoor, innH,
   lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  tailorShopH, wasteT, B,
+  tailorShopH, wasteT, B, bidA, I,
 } from '../map/map';
 import { bfs } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -362,12 +362,48 @@ export function retarget(n: Npc, again: boolean) {
   n.path = path || [];
 }
 
+/** 목적지 건물로 걸어가는 중이면 도착 상태 문구 대신 이동 중 문구를 돌려준다 */
+export function activePlanLabel(n: Npc, p: Plan): string {
+  const bId = indoor(n.x, n.y) ? bidA[I(n.x, n.y)] : -1;
+  const targetB =
+    p.zone === 'inn' ? innH
+    : p.zone === 'home' || p.zone === 'bed' ? n.home
+    : p.zone === 'to' ? p.to
+    : p.zone === 'guard' ? guardH
+    : p.zone === 'lord' ? lordH
+    : p.zone === 'smithy' ? smithyH
+    : p.zone === 'tailor' ? tailorShopH
+    : p.zone === 'clinic' ? clinicH
+    : p.zone === 'bakery' ? bakeryH
+    : p.zone === 'mill' ? millH
+    : p.zone === 'shop' ? generalStore
+    : p.zone === 'school' || p.zone === 'desk' || p.zone === 'tdesk' ? school
+    : p.zone === 'depot' ? depot
+    : p.zone === 'moodSpot' && G.artisanMood ? B[G.artisanMood.buildingIdx]
+    : undefined;
+  if (targetB && targetB.floors.length && bId !== B.indexOf(targetB)) {
+    const dest =
+      targetB === n.home ? '집'
+      : targetB === innH ? '여관'
+      : targetB === lordH ? '관저'
+      : targetB.name;
+    return `${dest}으로 걸어가고 있다`;
+  }
+  if (p.zone === 'market' && n.path.length > 0 && !marketT.some(([mx, my]) => Math.max(Math.abs(mx - n.x), Math.abs(my - n.y)) <= 2)) {
+    return '장터로 걸어가고 있다';
+  }
+  if (p.zone === 'bank' && n.path.length > 0 && !bankT.some(([bx, by]) => Math.max(Math.abs(bx - n.x), Math.abs(by - n.y)) <= 2)) {
+    return '강가로 걸어가고 있다';
+  }
+  return p.label ?? '';
+}
+
 /** 모든 주민의 현재 시각 일과와 목표·경로를 초기화한다 (마을 시작·장 전환 시 사용) */
 export function initNpcPlans(h: number) {
   for (const n of G.npcs) {
     n.plan = plan(n, h);
     n.key = n.plan.key ?? null;
-    n.label = n.plan.label;
     retarget(n, false);
+    n.label = activePlanLabel(n, n.plan);
   }
 }

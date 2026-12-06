@@ -49,6 +49,10 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
 
 export function workFarm(actor: Player, i: number) {
   if (CB || actor.hand >= RELIC_FIRST) return;
+  if (actor.carryCorpse !== undefined) {
+    log('시신을 든 채로는 밭일을 할 수 없다.');
+    return;
+  }
   const tool = actor.inv[actor.hand]?.id;
   if (tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle') perform(actor, i, tool);
 }

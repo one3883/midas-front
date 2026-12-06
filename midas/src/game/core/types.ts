@@ -361,7 +361,8 @@ export interface Npc {
   plannedClassmate?: boolean; // 6장 마당 사건에 나올 학생
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
   // 시체 (map/corpses.ts)
-  corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 그 자리에서 태운다)
+  corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 소각로로 옮겨 태운다)
+  seenCorpses?: number[]; // 이미 목격 반응한 시체 번호 (units/npcAI.ts)
 
   // 생계 농사·품일 (village/farmEconomy.ts)
   canWater?: number; // 물뿌리개 남은 물 (0 ~ CAN_CAPACITY)
@@ -451,6 +452,7 @@ export interface Player {
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
+  carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
   knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
@@ -536,7 +538,7 @@ export interface Corpse {
   mat?: string; // 뒤틀린 자의 재질
   color?: RGB;
   handler?: number; // 치우러 오는 NPC id
-  carrier?: number; // 끌고 가는 NPC id
+  carrier?: number; // 끌고 가는 NPC id (-1이면 주인공이 들고 있음)
   dest?: Pos; // 끌고 갈 무덤 자리
   purse: number; // 품에 남은 돈 (뒤지면 나온다)
   searched?: boolean;
