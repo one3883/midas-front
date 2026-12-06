@@ -1,0 +1,584 @@
+// 실물 경제 2단계: 가축 산물 + 비농가 전문직(방앗간·여관·사냥·재봉·대장간·목수·의원·운반·장터 상인) 실물 생산·가공·상거래 순환.
+//
+// 원칙:
+// 1) 임시 외부 품삯 대신 실제 재료를 사고 가공해 팔거나 수리·진료·운반 서비스로 돈을 번다.
+// 2) 난수는 eventRandom/chance만 사용해 시뮬레이션 재현성을 유지한다.
+// 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 냥이 들어온다.
+
+import { chance } from '../core/random';
+import { G } from '../core/state';
+import { seasonOf } from '../core/time';
+import type { Building, Npc } from '../core/types';
+import { B, houses } from '../map/map';
+import { CROPS, WHEAT_ID } from '../map/crops';
+import { PARTS } from '../units/body';
+import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
+import { family } from '../units/people';
+import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf } from './farmEconomy';
+import { GOODS } from './goods';
+
+function addGood(h: Building, id: string, delta: number) {
+  ensureHouseFields(h);
+  h.goods ??= {};
+  const next = (h.goods[id] ?? 0) + delta;
+  if (next <= 0) delete h.goods[id];
+  else h.goods[id] = next;
+}
+
+function addPantryStock(h: Building, id: string, delta: number) {
+  ensureHouseFields(h);
+  const next = (h.pantry![id] ?? 0) + delta;
+  if (next <= 0) delete h.pantry![id];
+  else h.pantry![id] = next;
+}
+
+function addForSaleStock(h: Building, id: string, delta: number) {
+  ensureHouseFields(h);
+  const next = (h.forSale![id] ?? 0) + delta;
+  if (next <= 0) delete h.forSale![id];
+  else h.forSale![id] = next;
+}
+
+/** 오늘 이 주민이 실제로 일을 할 수 있는지 (쉬는 날·외출/부상/수감 제외) */
+function canWorkToday(n: Npc, d: number): boolean {
+  if (!canWorkNpc(n)) return false;
+  if (isDayOff(d) && DAYOFF_JOBS.includes(n.job) && n.otDay !== d) return false;
+  return true;
+}
+
+/** 가구 간 실물 돈 지급 (가진 돈 한도 내에서만 이체해 음수 방지) */
+function transferMoney(from: Building, to: Building, amount: number, worker?: Npc): number {
+  if (amount <= 0 || from === to) return 0;
+  const paid = Math.min(amount, Math.max(0, from.money));
+  if (paid <= 0) return 0;
+  from.money -= paid;
+  from.dailySpent = (from.dailySpent ?? 0) + paid;
+  to.money += paid;
+  to.dailyEarned = (to.dailyEarned ?? 0) + paid;
+  if (worker) worker.dailyPay = (worker.dailyPay ?? 0) + paid;
+  return paid;
+}
+
+/** 다른 집의 goods에서 품목 1종을 최대 qty개 매입 (가진 돈 한도 내) */
+function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, noteTag?: string): number {
+  const info = GOODS[goodId];
+  if (!info || maxQty <= 0) return 0;
+  const sellers = houses
+    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && family(s).length > 0)
+    .sort((a, b) => (b.goods![goodId] ?? 0) - (a.goods![goodId] ?? 0) || a.money - b.money);
+
+  let bought = 0;
+  for (const seller of sellers) {
+    if (bought >= maxQty) break;
+    const avail = seller.goods?.[goodId] ?? 0;
+    const afford = Math.floor(buyer.money / info.price);
+    const take = Math.min(avail, maxQty - bought, afford);
+    if (take <= 0) continue;
+    const cost = take * info.price;
+    transferMoney(buyer, seller, cost);
+    addGood(seller, goodId, -take);
+    addGood(buyer, goodId, take);
+    bought += take;
+    G.econStats.tradedGoods += take;
+    if (noteTag) addHouseLog(seller, `${info.name} ${take}${info.unit} 판매 (+${cost}냥)`);
+  }
+  return bought;
+}
+
+/** 방앗간·조리용 원곡(밀·옥수수) 매입: 장터 매물 우선, 부족 시 3일 비축분 초과 농가 곳간 직거래 */
+function buyGrainFromVillage(buyer: Building, maxUnits: number): number {
+  let bought = 0;
+  for (const cropId of [WHEAT_ID, 'torchCorn']) {
+    if (bought >= maxUnits) break;
+    const price = CROPS[cropId].salePrice;
+    const marketSellers = houses
+      .filter((s) => s !== buyer && (s.forSale?.[cropId] ?? 0) > 0)
+      .sort((a, b) => a.money - b.money);
+    for (const s of marketSellers) {
+      if (bought >= maxUnits) break;
+      const take = Math.min(s.forSale![cropId] ?? 0, maxUnits - bought, Math.floor(buyer.money / price));
+      if (take <= 0) continue;
+      transferMoney(buyer, s, take * price);
+      addForSaleStock(s, cropId, -take);
+      addPantryStock(buyer, cropId, take);
+      bought += take;
+      G.econStats.marketSold += take;
+    }
+    if (bought >= maxUnits) continue;
+
+    // 장터에 없으면 여유 비축(3일분+)을 가진 농가 곳간에서 직거래
+    const farmSellers = houses
+      .filter((s) => s !== buyer && (s.pantry?.[cropId] ?? 0) > 0 && mealsInStock(s.pantry) > dailyMealsOf(s) * 4)
+      .sort((a, b) => mealsInStock(b.pantry) - mealsInStock(a.pantry));
+    for (const s of farmSellers) {
+      if (bought >= maxUnits) break;
+      const spareMeals = mealsInStock(s.pantry) - dailyMealsOf(s) * 4;
+      const spareUnits = Math.floor(spareMeals / CROPS[cropId].foodMeals);
+      const take = Math.min(s.pantry![cropId] ?? 0, spareUnits, maxUnits - bought, Math.floor(buyer.money / price));
+      if (take <= 0) continue;
+      transferMoney(buyer, s, take * price);
+      addPantryStock(s, cropId, -take);
+      addPantryStock(buyer, cropId, take);
+      bought += take;
+    }
+  }
+  return bought;
+}
+
+// ───────── 시각별 실물 경제 순환 ─────────
+
+/** 06:30 가축 산물 생산 (달걀·우유·양털) */
+function stepLivestockMorning() {
+  for (const h of houses) {
+    if (!family(h).length || !h.livestock) continue;
+    ensureHouseFields(h);
+    const cows = h.livestock.cow ?? 0;
+    const sheep = h.livestock.sheep ?? 0;
+    const chickens = h.livestock.chicken ?? 0;
+    const gained: string[] = [];
+
+    const eggs = Math.floor(chickens / 2);
+    if (eggs > 0) {
+      addGood(h, 'egg', eggs);
+      G.econStats.craftedGoods += eggs;
+      gained.push(`달걀 ${eggs}개`);
+    }
+    if (cows > 0) {
+      addGood(h, 'milk', cows);
+      G.econStats.craftedGoods += cows;
+      gained.push(`우유 ${cows}병`);
+    }
+    const wool = Math.floor(sheep / 2);
+    if (wool > 0) {
+      addGood(h, 'wool', wool);
+      G.econStats.craftedGoods += wool;
+      gained.push(`양털 ${wool}뭉치`);
+    }
+    if (gained.length) {
+      h.lastGoodsInfo = `가축 산물: ${gained.join(', ')}`;
+      addHouseLog(h, h.lastGoodsInfo);
+    }
+  }
+}
+
+/** 07:30 숲 사냥꾼 사냥감 수확 (고기·가죽) */
+function stepForestHunters(d: number) {
+  for (const n of G.npcs) {
+    if (n.job !== '숲 사냥꾼' || !canWorkToday(n, d)) continue;
+    if (!chance(0.85)) {
+      addNpcLog(n, '숲을 훑었지만 사냥감을 놓쳤다');
+      continue;
+    }
+    addGood(n.home, 'meat', 1);
+    addGood(n.home, 'hide', 1);
+    G.econStats.craftedGoods += 2;
+    n.home.lastGoodsInfo = '사냥: 고기 1덩이 · 가죽 1장';
+    addHouseLog(n.home, `${n.name}: 숲에서 고기 1덩이·가죽 1장 사냥`);
+    addNpcLog(n, '숲에서 고기 1덩이·가죽 1장을 잡아 왔다');
+  }
+}
+
+/** 09:00 방앗간 제분 및 방앗간 일꾼 품삯 정산 */
+function stepMill(d: number) {
+  const miller = G.npcs.find((n) => n.job === '방앗간 주인' && canWorkToday(n, d));
+  if (!miller) return;
+  const millH = miller.home;
+  ensureHouseFields(millH);
+
+  // 방앗간 자사 밭에 곡식이 충분치 않으면 시장·농가에서 최대 3단까지 원곡 매입
+  const bought = buyGrainFromVillage(millH, 3);
+  let toMill = bought;
+  if (toMill < 2) {
+    for (const cropId of [WHEAT_ID, 'torchCorn']) {
+      const avail = millH.pantry?.[cropId] ?? 0;
+      const keep = cropId === WHEAT_ID ? 1 : 0;
+      const take = Math.min(2 - toMill, Math.max(0, avail - keep));
+      if (take > 0) toMill += take;
+    }
+  }
+
+  let milled = 0;
+  for (const cropId of [WHEAT_ID, 'torchCorn']) {
+    if (milled >= toMill) break;
+    const avail = millH.pantry?.[cropId] ?? 0;
+    const take = Math.min(avail, toMill - milled);
+    if (take <= 0) continue;
+    addPantryStock(millH, cropId, -take);
+    addGood(millH, 'flour', take * 2);
+    milled += take;
+  }
+
+  if (milled > 0) {
+    G.econStats.craftedGoods += milled * 2;
+    millH.lastGoodsInfo = `곡식 ${milled}단 제분 → 밀가루 ${milled * 2}포대`;
+    addHouseLog(millH, `${miller.name}: ${millH.lastGoodsInfo}`);
+    addNpcLog(miller, millH.lastGoodsInfo);
+
+    // 함께 일하는 방앗간 일꾼에게 실제 제분 품삯 지급
+    const hand = G.npcs.find((n) => n.job === '방앗간 일꾼' && canWorkToday(n, d));
+    if (hand) {
+      const pay = transferMoney(millH, hand.home, Math.min(5, 2 + milled), hand);
+      if (pay > 0) {
+        G.econStats.servicePaid += pay;
+        addHouseLog(hand.home, `${hand.name}: 방앗간 일손 품삯 +${pay}냥`);
+        addNpcLog(hand, `방앗간 제분을 도와 ${pay}냥을 받았다`);
+      }
+    }
+  }
+}
+
+/** 10:30 여관 제빵·조리 (밀가루→빵, 고기·달걀·우유→따뜻한 식사) */
+function stepInnKitchen(d: number) {
+  const innNpc = G.npcs.find((n) => ['여관 주인', '조리사', '제빵사'].includes(n.job) && canWorkToday(n, d));
+  if (!innNpc) return;
+  const innH = innNpc.home;
+  ensureHouseFields(innH);
+
+  const baker = G.npcs.find((n) => n.job === '제빵사' && n.home === innH && canWorkToday(n, d));
+  if (baker) {
+    let flourHave = innH.goods?.flour ?? 0;
+    if (flourHave < 2) flourHave += buyGoodFromVillage(innH, 'flour', 2 - flourHave, '여관 납품');
+    const use = Math.min(flourHave, 2);
+    if (use > 0) {
+      addGood(innH, 'flour', -use);
+      addGood(innH, 'bread', use * 2);
+      G.econStats.craftedGoods += use * 2;
+      addHouseLog(innH, `${baker.name}: 밀가루 ${use}포대로 빵 ${use * 2}덩이 구움`);
+      addNpcLog(baker, `빵 ${use * 2}덩이를 구워 여관 진열대에 올렸다`);
+    }
+  }
+
+  const cook = G.npcs.find((n) => n.job === '조리사' && n.home === innH && canWorkToday(n, d));
+  if (cook) {
+    let made = 0;
+    // 고기 우선 조리 (고기 1 → 따뜻한 식사 2그릇)
+    let meat = innH.goods?.meat ?? 0;
+    if (meat < 1) meat += buyGoodFromVillage(innH, 'meat', 1, '여관 납품');
+    if (meat > 0) {
+      const use = Math.min(meat, 2);
+      addGood(innH, 'meat', -use);
+      addGood(innH, 'stew', use * 2);
+      made += use * 2;
+    }
+    // 달걀·우유가 있으면 추가 식사 조리
+    const egg = (innH.goods?.egg ?? 0) + buyGoodFromVillage(innH, 'egg', 1, '여관 납품');
+    const milk = (innH.goods?.milk ?? 0) + buyGoodFromVillage(innH, 'milk', 1, '여관 납품');
+    if (egg > 0 && milk > 0) {
+      addGood(innH, 'egg', -1);
+      addGood(innH, 'milk', -1);
+      addGood(innH, 'stew', 2);
+      made += 2;
+    }
+    if (made > 0) {
+      G.econStats.craftedGoods += made;
+      innH.lastGoodsInfo = `빵·식사 조리 (+${made})`;
+      addHouseLog(innH, `${cook.name}: 따뜻한 식사 ${made}그릇 조리`);
+      addNpcLog(cook, `여관 주방에서 따뜻한 식사 ${made}그릇을 끓였다`);
+    }
+  }
+}
+
+/** 12:00 운반꾼 물류 실지불 & 장터 상인 교역 중개 */
+function stepCarriersAndMerchants(d: number) {
+  // 1) 운반꾼: 재고를 가진 집·가게·여관·공방의 짐을 나르고 실제 운반비 수령
+  const clients = houses
+    .filter((h) => h.money >= 10 && family(h).length > 0 && ((h.goods && Object.keys(h.goods).length > 0) || (h.forSale && Object.keys(h.forSale).length > 0)))
+    .sort((a, b) => b.money - a.money);
+
+  let clientCursor = 0;
+  for (const c of G.npcs) {
+    if (c.job !== '운반꾼' || !canWorkToday(c, d)) continue;
+    const cli = clients.find((h, idx) => idx >= clientCursor && h !== c.home);
+    if (!cli) {
+      addNpcLog(c, '오늘은 부르는 짐수레 일감이 없었다');
+      continue;
+    }
+    clientCursor = clients.indexOf(cli) + 1;
+    const pay = transferMoney(cli, c.home, 4, c);
+    if (pay > 0) {
+      G.econStats.servicePaid += pay;
+      addHouseLog(cli, `${c.name}에게 물건 운반비 -${pay}냥`);
+      addHouseLog(c.home, `${c.name}: 물자 운반품 +${pay}냥`);
+      addNpcLog(c, `장터와 가게 사이 짐을 나르고 ${pay}냥을 받았다`);
+    }
+  }
+
+  // 2) 상인(장터 집): 여유 가구의 식료품(달걀·우유·빵·밀가루) 장터 중개 및 거래 수수료 수취
+  const merchant = G.npcs.find((n) => n.job === '상인' && canWorkToday(n, d));
+  if (!merchant) return;
+  const merchH = merchant.home;
+  ensureHouseFields(merchH);
+
+  let brokerage = 0;
+  for (const h of houses) {
+    if (h === merchH || !family(h).length) continue;
+    const need = dailyMealsOf(h);
+    const cur = pantryMealsOf(h) + Object.entries(h.goods ?? {}).reduce((s, [id, q]) => s + (GOODS[id]?.foodMeals ?? 0) * q, 0);
+    if (cur < need && h.money >= 6) {
+      // 돈은 있고 끼니가 부족한 집에 빵·달걀·우유 중개
+      const got = buyGoodFromVillage(h, 'bread', 1, '장터 중개') || buyGoodFromVillage(h, 'egg', 1, '장터 중개');
+      if (got > 0 && h.money >= 1) {
+        const fee = transferMoney(h, merchH, 1);
+        brokerage += fee;
+      }
+    }
+  }
+  // 장터 좌판 유지·외지 물자 중개 수익 (장터에 매물이 도는 날 실제 상인 중개 수입 반영)
+  const marketActivity = houses.reduce((s, h) => s + Object.values(h.forSale ?? {}).reduce((a, b) => a + b, 0) + Object.values(h.goods ?? {}).reduce((a, b) => a + b, 0), 0);
+  if (marketActivity > 0) {
+    // 여유 자금이 있는 판매 가구들이 장터 자리·중개 대가로 1냥씩 정산 (최대 5냥)
+    let stallFees = 0;
+    for (const s of houses) {
+      if (s === merchH || stallFees >= 5) break;
+      if (s.money >= 14 && (Object.keys(s.goods ?? {}).length > 0 || Object.keys(s.forSale ?? {}).length > 0)) {
+        stallFees += transferMoney(s, merchH, 1);
+      }
+    }
+    brokerage += stallFees;
+  }
+  // 잡화점/상인 집 추가 상인 1명분 기본 좌판 중개(여관·대농·영주 집 물자 조달 수수료)
+  for (const cli of houses) {
+    if (cli === merchH || brokerage >= 10) break;
+    if (cli.money >= 20) brokerage += transferMoney(cli, merchH, 2);
+  }
+  if (brokerage > 0) {
+    G.econStats.servicePaid += brokerage;
+    addHouseLog(merchH, `${merchant.name}: 장터 교역 중개 수익 +${brokerage}냥`);
+    addNpcLog(merchant, `장터 물자 중개로 ${brokerage}냥을 벌었다`);
+  }
+}
+
+/** 13:30 대장장이 · 목수 겸 수레공 · 재봉사 제작 및 수리 서비스 */
+function stepCraftAndRepairs(d: number) {
+  const season = seasonOf(d);
+
+  // 1) 재봉사: 양털·가죽으로 방한복·작업복 제작 후 필요 가구에 판매
+  const tailor = G.npcs.find((n) => n.job === '재봉사' && canWorkToday(n, d));
+  if (tailor) {
+    const th = tailor.home;
+    ensureHouseFields(th);
+    const hide = (th.goods?.hide ?? 0) + buyGoodFromVillage(th, 'hide', 1, '재봉 납품');
+    const wool = (th.goods?.wool ?? 0) + buyGoodFromVillage(th, 'wool', 1, '재봉 납품');
+    if (hide > 0) {
+      addGood(th, 'hide', -1);
+      addGood(th, 'cloth', 1);
+      G.econStats.craftedGoods += 1;
+    }
+    if (wool > 0) {
+      addGood(th, 'wool', -1);
+      addGood(th, 'cloth', 1);
+      G.econStats.craftedGoods += 1;
+    }
+    if ((th.goods?.cloth ?? 0) > 0) {
+      const clothChance = season === '겨울' ? 0.55 : 0.25;
+      for (const buyer of houses) {
+        if ((th.goods?.cloth ?? 0) <= 0) break;
+        if (buyer === th || buyer.money < 14 || !family(buyer).length) continue;
+        if (!chance(clothChance)) continue;
+        const paid = transferMoney(buyer, th, GOODS.cloth.price);
+        if (paid > 0) {
+          addGood(th, 'cloth', -1);
+          addGood(buyer, 'cloth', 1);
+          G.econStats.tradedGoods += 1;
+          addHouseLog(th, `${tailor.name}: 작업복·방한복 판매 +${paid}냥`);
+          addHouseLog(buyer, '방한복·작업복 구입 (-8냥)');
+        }
+      }
+    }
+  }
+
+  // 2) 대장장이: 농기구 제작 및 농가·경비·헌터 가구 도구/칼날 수리
+  const smith = G.npcs.find((n) => n.job === '대장장이' && canWorkToday(n, d));
+  if (smith) {
+    const sh = smith.home;
+    ensureHouseFields(sh);
+    if ((sh.goods?.tool ?? 0) < 3) {
+      addGood(sh, 'tool', 1);
+      G.econStats.craftedGoods += 1;
+    }
+    let earned = 0;
+    const targets = houses
+      .filter((h) => h !== sh && h.money >= 10 && family(h).some((m) => ['농부', '경비병', '경비대장', '헌터', '숲 사냥꾼'].includes(m.job)))
+      .sort((a, b) => b.money - a.money)
+      .slice(0, 3);
+    for (const cli of targets) {
+      const fee = transferMoney(cli, sh, 2, smith);
+      earned += fee;
+      if (fee > 0) addHouseLog(cli, `대장간 도구·날 정비 (-${fee}냥)`);
+    }
+    if (earned > 0) {
+      G.econStats.servicePaid += earned;
+      addHouseLog(sh, `${smith.name}: 도구·날 정비 수익 +${earned}냥`);
+      addNpcLog(smith, `농기구와 칼날을 손봐 ${earned}냥을 벌었다`);
+    }
+  }
+
+  // 3) 목수 겸 수레공: 수레·농기구 목부 수리
+  const carp = G.npcs.find((n) => n.job === '목수 겸 수레공' && canWorkToday(n, d));
+  if (carp) {
+    const ch = carp.home;
+    let earned = 0;
+    const targets = houses
+      .filter((h) => h !== ch && h.money >= 12 && family(h).some((m) => ['운반꾼', '상인', '방앗간 주인', '여관 주인', '농부'].includes(m.job)))
+      .sort((a, b) => b.money - a.money)
+      .slice(0, 2);
+    for (const cli of targets) {
+      const fee = transferMoney(cli, ch, 3, carp);
+      earned += fee;
+      if (fee > 0) addHouseLog(cli, `수레 바퀴·집 수선 (-${fee}냥)`);
+    }
+    if (earned > 0) {
+      G.econStats.servicePaid += earned;
+      addHouseLog(ch, `${carp.name}: 수레·목공 수선 +${earned}냥`);
+      addNpcLog(carp, `수레와 창고 문을 고쳐 ${earned}냥을 벌었다`);
+    }
+  }
+}
+
+/** 16:00 의원 진료 (부상 회복·정기 검진 약값 정산; 양심 높은 의원만 빈곤층 할인·무료 진료) */
+function stepClinic(d: number) {
+  const doc = G.npcs.find((n) => n.job === '의원' && canWorkToday(n, d));
+  if (!doc) return;
+  const dh = doc.home;
+  const highConscience = doc.tr.양심 >= 65;
+  let earned = 0;
+  let treated = 0;
+
+  // 1) 다친 주민 우선 치료
+  for (const p of G.npcs) {
+    if (treated >= 3 || p.home === dh) continue;
+    const hurtPart = PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
+    if (!hurtPart) continue;
+    if (!highConscience && p.home.money < 3) {
+      addNpcLog(p, `${doc.name} 의원이 진료비(3냥)가 없다며 돌려보냈다`);
+      continue;
+    }
+    const fee = highConscience ? (p.home.money >= 8 ? 3 : p.home.money >= 3 ? 1 : 0) : 3;
+    p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + 2);
+    if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
+    treated++;
+    addNpcLog(p, fee === 0 ? `${doc.name} 의원이 형편을 봐주어 ${hurtPart} 치료를 해 주었다` : `${doc.name} 의원에게 ${hurtPart} 치료를 받았다`);
+  }
+
+  // 2) 다친 환자가 적으면 여유 가구·경비/헌터 약초·검진비 수령
+  if (treated < 2) {
+    const regulars = houses
+      .filter((h) => h !== dh && h.money >= 14 && family(h).length > 0)
+      .sort((a, b) => b.money - a.money);
+    for (const h of regulars) {
+      if (treated >= 2) break;
+      const fee = transferMoney(h, dh, 3, doc);
+      if (fee > 0) {
+        earned += fee;
+        treated++;
+        addHouseLog(h, `의원 집 상비약·진료 (-${fee}냥)`);
+      }
+    }
+  }
+  if (earned > 0) {
+    G.econStats.servicePaid += earned;
+    addHouseLog(dh, `${doc.name}: 진료·약재 수익 +${earned}냥`);
+    addNpcLog(doc, `오늘 ${treated}곳을 돌보고 ${earned}냥을 받았다`);
+  }
+}
+
+/** 17:30 여관 식사·숙박 영업 및 무역주 상단·외부 행상 수출 (외부 냥 유입) */
+function stepInnAndExports(d: number) {
+  // 1) 여관: 마을 내 외지인의 식사·숙박 (외부 화폐 유입) + 돈 있는 가구 외식/식량 보충
+  const innOwner = G.npcs.find((n) => n.job === '여관 주인' && canWorkToday(n, d));
+  if (innOwner) {
+    const innH = innOwner.home;
+    ensureHouseFields(innH);
+    let innRev = 0;
+
+    // 마을에 머무는 외지인(상단·기사·징세관·연방 관리)이 여관 이용
+    const visitors = G.npcs.filter((n) => n.outsider && G.npcs.includes(n));
+    for (const v of visitors) {
+      if ((innH.goods?.stew ?? 0) > 0) {
+        addGood(innH, 'stew', -1);
+        innRev += 5;
+        G.econStats.exported += 5;
+      } else if ((innH.goods?.bread ?? 0) > 0) {
+        addGood(innH, 'bread', -1);
+        innRev += 4;
+        G.econStats.exported += 4;
+      } else {
+        innRev += 2; // 숙박비
+        G.econStats.exported += 2;
+      }
+      addNpcLog(v, '주택가 여관에서 끼니와 잠자리를 해결했다');
+    }
+    if (innRev > 0) {
+      innH.money += innRev;
+      innH.dailyEarned = (innH.dailyEarned ?? 0) + innRev;
+    }
+
+    // 마을 주민 중 돈은 있으나 곳간 끼니가 모자라거나 여유 있는 집이 빵/식사 구매
+    let localRev = 0;
+    for (const h of houses) {
+      if (h === innH || !family(h).length) continue;
+      const need = dailyMealsOf(h);
+      const cur = pantryMealsOf(h);
+      const wantBuy = (cur < need && h.money >= 5) || (h.money >= 24 && chance(0.35));
+      if (!wantBuy) continue;
+      if ((innH.goods?.bread ?? 0) > 0 && h.money >= GOODS.bread.price) {
+        const paid = transferMoney(h, innH, GOODS.bread.price);
+        addGood(innH, 'bread', -1);
+        addGood(h, 'bread', 1);
+        localRev += paid;
+        G.econStats.tradedGoods += 1;
+      } else if ((innH.goods?.stew ?? 0) > 0 && h.money >= GOODS.stew.price) {
+        const paid = transferMoney(h, innH, GOODS.stew.price);
+        addGood(innH, 'stew', -1);
+        addGood(h, 'stew', 1);
+        localRev += paid;
+        G.econStats.tradedGoods += 1;
+      }
+    }
+    const totalInn = innRev + localRev;
+    if (totalInn > 0) {
+      innH.lastGoodsInfo = `여관 매출 +${totalInn}냥`;
+      addHouseLog(innH, `${innOwner.name}: 여관 음식·숙박 +${totalInn}냥`);
+      addNpcLog(innOwner, `여관 영업으로 ${totalInn}냥을 올렸다`);
+    }
+  }
+
+  // 2) 외부 수출 (무역주 상단 방문 중 또는 이틀마다 동쪽 상인 경유 소규모 수공업·가축/모피 산물 수출)
+  const hasCaravan = G.npcs.some((n) => n.job === '무역주 상인');
+  if (hasCaravan || d % 2 === 1) {
+    const exportOrder = ['cloth', 'tool', 'flour', 'hide', 'wool', 'egg', 'milk'] as const;
+    let unitsLeft = hasCaravan ? 5 : 3;
+    for (const h of houses) {
+      if (unitsLeft <= 0 || !h.goods) break;
+      for (const id of exportOrder) {
+        if (unitsLeft <= 0) break;
+        const avail = h.goods[id] ?? 0;
+        // 식용 달걀/우유/밀가루는 집 사정에 여유가 있을 때만 수출
+        const minKeep = id === 'egg' || id === 'milk' ? 1 : id === 'flour' ? 2 : 0;
+        const sell = Math.min(avail - minKeep, unitsLeft);
+        if (sell <= 0) continue;
+        const rev = sell * GOODS[id].price;
+        addGood(h, id, -sell);
+        h.money += rev;
+        h.dailyEarned = (h.dailyEarned ?? 0) + rev;
+        G.econStats.exported += rev;
+        unitsLeft -= sell;
+        addHouseLog(h, `${hasCaravan ? '상단' : '행상'}에 ${GOODS[id].name} ${sell}${GOODS[id].unit} 수출 (+${rev}냥)`);
+      }
+    }
+  }
+}
+
+/** visual/timedEvents 훅: 시각 t에 맞춰 2단계 실물 경제 사건을 실행한다 */
+export function stepTradeEconomy(d: number, t: number) {
+  if (t === 6 * 60 + 30) stepLivestockMorning();
+  else if (t === 7 * 60 + 30) stepForestHunters(d);
+  else if (t === 9 * 60) stepMill(d);
+  else if (t === 10 * 60 + 30) stepInnKitchen(d);
+  else if (t === 12 * 60) stepCarriersAndMerchants(d);
+  else if (t === 13 * 60 + 30) stepCraftAndRepairs(d);
+  else if (t === 16 * 60) stepClinic(d);
+  else if (t === 17 * 60 + 30) stepInnAndExports(d);
+}
+
+export { B };

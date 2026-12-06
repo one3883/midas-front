@@ -62,11 +62,20 @@ export const G = {
   mysteryEnd: '', // 결말: told(경비대장) | revenge(손자) | silent(입 다묾) | gone(범인이 먼저 사라짐)
   eraseDay: -1, // 이 날 아침 중앙주가 "없던 일"로 만든다
 
-  // ── 마을 경제 (village/farmEconomy.ts) ──
+  // ── 마을 경제 (village/farmEconomy.ts · tradeEconomy.ts) ──
   laborJobs: [] as LaborJob[],
   nextLaborId: 1,
   econInit: false,
-  econStats: { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0 },
+  econStats: {
+    harvested: 0,
+    consumedMeals: 0,
+    marketSold: 0,
+    laborPaid: 0,
+    craftedGoods: 0,
+    tradedGoods: 0,
+    servicePaid: 0,
+    exported: 0,
+  },
 
   // ── 기록용 ──
   glowLoggedDay: -1,

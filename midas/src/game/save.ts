@@ -77,8 +77,10 @@ export function saveGame() {
       pantry: b.pantry ? { ...b.pantry } : undefined,
       seeds: b.seeds ? { ...b.seeds } : undefined,
       forSale: b.forSale ? { ...b.forSale } : undefined,
+      goods: b.goods ? { ...b.goods } : undefined,
       mealCredit: b.mealCredit,
       lastMealInfo: b.lastMealInfo,
+      lastGoodsInfo: b.lastGoodsInfo,
       todayLog: b.todayLog ? [...b.todayLog] : undefined,
       dailyEarned: b.dailyEarned,
       dailySpent: b.dailySpent,
@@ -199,7 +201,7 @@ export function loadGame() {
   G.econInit = false;
   G.laborJobs = [];
   G.nextLaborId = 1;
-  G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0 };
+  G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, exported: 0 };
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
   P.x = st.px;
   P.y = st.py;
@@ -243,8 +245,10 @@ export function loadGame() {
     b.pantry = undefined;
     b.seeds = undefined;
     b.forSale = undefined;
+    b.goods = undefined;
     b.mealCredit = 0;
     b.lastMealInfo = undefined;
+    b.lastGoodsInfo = undefined;
     b.todayLog = [];
     b.dailyEarned = 0;
     b.dailySpent = 0;
@@ -256,7 +260,19 @@ export function loadGame() {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
   }
   G.laborJobs = Array.isArray(st.laborJobs) ? st.laborJobs.map((j: any) => ({ ...j, tiles: [...(j.tiles ?? [])] })) : [];
-  if (st.econStats) G.econStats = { ...st.econStats };
+  if (st.econStats) {
+    G.econStats = {
+      harvested: 0,
+      consumedMeals: 0,
+      marketSold: 0,
+      laborPaid: 0,
+      craftedGoods: 0,
+      tradedGoods: 0,
+      servicePaid: 0,
+      exported: 0,
+      ...st.econStats,
+    };
+  }
 
   const de = (o: any): Npc => ({
     ...o,

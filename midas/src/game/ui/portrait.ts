@@ -6,6 +6,7 @@ import ironKnightPortraitUrl from './iron-knight-portrait.png';
 import type { Foe, Gender, Npc, Player, RGB } from '../core/types';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
+import { BASE_H, BASE_W } from '../render/screen';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { inferGender } from '../units/people';
 import { lazyImage, portraitCfg as C } from './assets';
@@ -208,7 +209,7 @@ function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolea
   } else {
     if (opt?.item === '바람통 팔찌') keys.push('braceletMage');
     if (opt?.mat?.includes('냉기') || opt?.mat?.includes('얼음')) keys.push('frostMage');
-    if ((opt?.age ?? 0) > 360 && job !== '영주') keys.push('elder');
+    if ((opt?.age ?? 0) > 55 && job !== '영주') keys.push('elder');
     keys.push(...(JOB_POOLS[job] ?? ['farmer', 'artisan']));
   }
 
@@ -253,6 +254,59 @@ function loadImageUrl(url: string): HTMLImageElement | null {
     urlImages.set(url, img);
   }
   return img.complete && img.naturalWidth ? img : null;
+}
+
+const portraitOverlays = new Map<string, HTMLImageElement>();
+
+/**
+ * 320×180 픽셀 캔버스에 고해상도 일러스트를 그대로 줄여 찍으면 도트가 깨지므로,
+ * 대화창(`choice.ts`)처럼 캔버스 위 정확한 화면 좌표에 DOM `<img>` 오버레이를 올린다.
+ */
+export function placePortraitOverlay(
+  slot: string,
+  image: HTMLImageElement | HTMLCanvasElement | null | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  zIndex = 5,
+): boolean {
+  if (typeof document === 'undefined') return false;
+  let el = portraitOverlays.get(slot);
+  const screen = image instanceof HTMLImageElement ? document.querySelector<HTMLCanvasElement>('canvas#screen') : null;
+  if (!(image instanceof HTMLImageElement) || !screen) {
+    if (el) el.hidden = true;
+    return false;
+  }
+  const bounds = screen.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) {
+    if (el) el.hidden = true;
+    return false;
+  }
+  const scaleX = bounds.width / BASE_W;
+  const scaleY = bounds.height / BASE_H;
+  if (!el) {
+    el = document.createElement('img');
+    el.alt = '';
+    Object.assign(el.style, {
+      position: 'fixed',
+      pointerEvents: 'none',
+      imageRendering: 'auto',
+      objectFit: 'contain',
+      zIndex: String(zIndex),
+    });
+    document.body.append(el);
+    portraitOverlays.set(slot, el);
+  }
+  if (el.src !== image.src) el.src = image.src;
+  Object.assign(el.style, {
+    left: `${bounds.left + x * scaleX}px`,
+    top: `${bounds.top + y * scaleY}px`,
+    width: `${w * scaleX}px`,
+    height: `${h * scaleY}px`,
+  });
+  el.hidden = false;
+  return true;
 }
 
 function pickPortraitFor(cacheKey: string, candidates: string[], seed: number): HTMLImageElement | null {

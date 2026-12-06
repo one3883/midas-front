@@ -38,28 +38,29 @@ function wage(n: Npc): number {
 
 /**
  * 평일 품삯(임시 외부 소득).
- * 농부는 자기 밭 수확물 판매대금으로 먹고산다.
- * 2·3단계에서 상거래·세금·봉급 순환을 붙일 때 비농가 임시 품삯을 순차적으로 교체한다.
+ * 농부는 자기 밭 수확물로, 2단계 전문직(방앗간·여관·사냥·재봉·대장간·목수·의원·운반·상인)은 실물 상거래로 먹고산다(tradeEconomy.ts).
+ * 3단계에서 세금·봉급·보온석 순환을 붙일 때 공공/치안 직종의 임시 품삯까지 교체한다.
  */
 function baseWage(n: Npc): number {
   switch (n.job) {
     case '농부': return 0;
+    case '상인':
+    case '방앗간 주인':
+    case '방앗간 일꾼':
+    case '여관 주인':
+    case '조리사':
+    case '제빵사':
+    case '대장장이':
+    case '목수 겸 수레공':
+    case '재봉사':
+    case '숲 사냥꾼':
+    case '의원':
+    case '운반꾼':
+      return 0;
     case '농사 품꾼': return 2; // 밭 품일을 못 구한 날을 메우는 소액 잡일
     case '흙꾼': return G.pillarDead ? 2 : G.pillarSkip ? 0 : 5; // 기둥이 죽어 흙이 늘지 않는다. 품일로 모자란 몫을 번다
     case '강꾼': return 7;
-    case '상인': return 6;
     case '보온석 관리인': return 5;
-    case '방앗간 주인': return 6;
-    case '방앗간 일꾼': return 4;
-    case '여관 주인': return 6;
-    case '조리사': return 5;
-    case '제빵사': return 5;
-    case '대장장이': return 6;
-    case '목수 겸 수레공': return 5;
-    case '재봉사': return 5;
-    case '숲 사냥꾼': return 5;
-    case '의원': return 5;
-    case '운반꾼': return 4;
     case '영주': return 12;
     case '세금 실무자': return 6;
     case '경비대장': return 7;

@@ -13,6 +13,7 @@ import { CAN_CAPACITY, sickleCropCell, sowCropCell, tillSoilCell, waterSoilCell 
 import { lostParts } from '../units/body';
 import { family } from '../units/people';
 import { householdOf, livestockSummary } from './households';
+import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock } from './goods';
 
 export const PLOT_SIZE = 24;
 export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(냥)
@@ -133,14 +134,15 @@ export function mealsInStock(stock: Record<string, number> | undefined): number 
 }
 
 export function pantryMealsOf(h: Building): number {
-  return mealsInStock(h.pantry) + (h.mealCredit ?? 0);
+  return mealsInStock(h.pantry) + edibleGoodsMealsOf(h) + (h.mealCredit ?? 0);
 }
 
-/** 한 집의 빈 곳간·씨앗·매물 구조 보장 */
+/** 한 집의 빈 곳간·씨앗·매물·생산품 구조 보장 */
 export function ensureHouseFields(h: Building) {
   h.pantry ??= {};
   h.seeds ??= {};
   h.forSale ??= {};
+  h.goods ??= {};
   h.mealCredit ??= 0;
   h.todayLog ??= [];
   h.dailyEarned ??= 0;
@@ -222,7 +224,16 @@ export function initEconomy() {
   fieldOwner.fill(-1);
   G.laborJobs = [];
   G.nextLaborId = 1;
-  G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0 };
+  G.econStats = {
+    harvested: 0,
+    consumedMeals: 0,
+    marketSold: 0,
+    laborPaid: 0,
+    craftedGoods: 0,
+    tradedGoods: 0,
+    servicePaid: 0,
+    exported: 0,
+  };
   G.econInit = true;
 
   for (const h of houses) ensureHouseFields(h);
@@ -252,7 +263,20 @@ export function ensureEconomyInitialized() {
   for (const h of houses) ensureHouseFields(h);
   G.laborJobs ??= [];
   G.nextLaborId ??= 1;
-  G.econStats ??= { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0 };
+  G.econStats ??= {
+    harvested: 0,
+    consumedMeals: 0,
+    marketSold: 0,
+    laborPaid: 0,
+    craftedGoods: 0,
+    tradedGoods: 0,
+    servicePaid: 0,
+    exported: 0,
+  };
+  G.econStats.craftedGoods ??= 0;
+  G.econStats.tradedGoods ??= 0;
+  G.econStats.servicePaid ??= 0;
+  G.econStats.exported ??= 0;
   if (G.econInit) return;
   G.econInit = true;
 
@@ -1166,6 +1190,9 @@ export function eatDinnerFromPantry(h: Building): { need: number; fed: number; r
       fed = total;
     }
   }
+  if (fed < need) {
+    fed += consumeEdibleGoodsForDinner(h, need - fed);
+  }
 
   G.econStats.consumedMeals += fed;
   if (fed >= need) {
@@ -1219,10 +1246,12 @@ export function houseEconomySummary(h: Building): { days: number; meals: number;
   const lines = [
     ...(label ? [`${label}${tier ? ` (${tier})` : ''} · 밭 ${plotCount}칸 · 가축 ${livestockSummary(h)}`] : []),
     `재산 ${h.money}냥 · 하루 필요 ${need}끼`,
-    `곳간: ${pText} (총 ${meals}끼, 약 ${days}일분)`,
+    `곳간: ${pText} (식량 총 ${meals}끼, 약 ${days}일분)`,
+    `생산품: ${formatGoodsStock(h.goods)}`,
     `장터 출품: ${sText}`,
     `씨앗: ${seedText}`,
   ];
+  if (h.lastGoodsInfo) lines.push(`거래: ${h.lastGoodsInfo}`);
   if (h.lastMealInfo) lines.push(`식사: ${h.lastMealInfo}`);
   if (h.todayLog?.length) lines.push(`오늘: ${h.todayLog.slice(-3).join(' / ')}`);
   return { days, meals, lines };
@@ -1254,6 +1283,7 @@ export function releaseHouseEconomy(h: Building) {
     if (n.carry && n.carry.targetHouseIdx === idx) n.carry = null;
   }
   if (h.forSale) h.forSale = {};
+  if (h.goods) h.goods = {};
   for (let i = 0; i < fieldOwner.length; i++) {
     if (fieldOwner[i] === idx) fieldOwner[i] = -1;
   }

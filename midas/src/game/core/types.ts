@@ -56,8 +56,10 @@ export interface Building {
   pantry?: Record<string, number>; // 곳간: 작물 id → 보유 수량
   seeds?: Record<string, number>; // 씨앗 보관: seedItem → 보유 수량
   forSale?: Record<string, number>; // 장터에 내놓은 매물 (팔릴 때까지 집 소유)
+  goods?: Record<string, number>; // 가축 산물·가공품·공산품 재고 (egg, milk, wool, meat, hide, flour, bread, stew, cloth, tool)
   mealCredit?: number; // 한 단의 남은 끼니 자투리
   lastMealInfo?: string; // 최근 저녁 식사 결과·이유
+  lastGoodsInfo?: string; // 최근 가축·가공·상거래 요약
   todayLog?: string[]; // 오늘 이 집에서 일어난 생산·품일·매매 기록
   dailyEarned?: number; // 오늘 판 곡식·품삯 등 수입
   dailySpent?: number; // 오늘 쓴 품삯·씨앗·곡식 지출

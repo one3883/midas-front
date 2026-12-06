@@ -24,6 +24,7 @@ import { houseEconomySummary } from '../village/farmEconomy';
 import { type SpriteName, nine } from './assets';
 import { drawBag } from './bagPanel';
 import { closeStore, drawStore, storeOpen } from './storePanel';
+import { placePortraitOverlay } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { addHit } from './hits';
 import { logLines } from './log';
@@ -172,6 +173,7 @@ function drawTextPanel(title: string, raw: string[]) {
 }
 
 export function drawPanels() {
+  if (!recordOpen()) placePortraitOverlay('record', null, 0, 0, 0, 0);
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();

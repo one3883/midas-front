@@ -17,6 +17,7 @@ import { pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
 import { judgmentEvening, runJudgment } from './judgment';
 import { stepVillageRomance } from './lifeStories';
+import { stepTradeEconomy } from './tradeEconomy';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -25,6 +26,7 @@ export function timedEvents(d: number, t: number) {
   checkCulprit();
   // 05:00 하루 일지 초기화
   if (t === 5 * 60) resetDailyEconomyLogs();
+  stepTradeEconomy(d, t);
   // 낮 농사 시간(05:00~17:30): 모자란 일손을 구한다
   if (t >= 5 * 60 && t <= 17 * 60 + 30 && t % 10 === 0) assignLaborJobs(t / 60);
   // 18:30 품일 정산 (이후 일꾼이 장터에서 식량을 살 수 있도록 여유를 둔다)

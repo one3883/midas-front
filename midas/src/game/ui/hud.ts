@@ -20,7 +20,7 @@ import { P, pMonster } from '../player/player';
 import type { Npc } from '../core/types';
 import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
 import { drawItemIcon } from './itemIcons';
-import { portraitOf } from './portrait';
+import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
 import { canSleep, sleep } from '../player/stamina';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
@@ -38,7 +38,8 @@ import { objective } from './objective';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
-import { openLog, openMenu } from './panels';
+import { openLog, openMenu, panelOpen } from './panels';
+import { endingOpen } from './endings';
 import { DARK, DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
 
@@ -232,10 +233,16 @@ function drawSelection() {
 
 /** 전투 중 현재 주시 중인 적 초상화 카드: 한 번 누르면 인물 기록 창을 연다 */
 function drawCombatTargetCard() {
-  if (!CB) return;
+  if (!CB || panelOpen() || dialogOpen() || endingOpen()) {
+    placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
+    return;
+  }
   const enemies = CB.fighters.filter((f) => f.side === 'e' && !f.dead && !f.fled);
   const target = (CB.inspected && !CB.inspected.dead && !CB.inspected.fled && CB.inspected.side === 'e' ? CB.inspected : enemies[0]) ?? null;
-  if (!target || target.isP) return;
+  if (!target || target.isP) {
+    placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
+    return;
+  }
 
   const ref = target.ref as Npc | Foe;
   const x = 3;
@@ -249,10 +256,13 @@ function drawCombatTargetCard() {
   ctx.fillStyle = 'rgba(18, 14, 12, 0.9)';
   ctx.fillRect(x + 4, y + 4, ps, ps);
   const img = portraitOf(ref);
-  if (img) ctx.drawImage(img, x + 5, y + 5, ps - 2, ps - 2);
-  else {
-    const ic = fighterSprite(target);
-    if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
+  const overlaid = placePortraitOverlay('combatTarget', img, x + 5, y + 5, ps - 2, ps - 2, 4);
+  if (!overlaid) {
+    if (img) ctx.drawImage(img, x + 5, y + 5, ps - 2, ps - 2);
+    else {
+      const ic = fighterSprite(target);
+      if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
+    }
   }
   corners('White', x + 4, y + 4, ps, ps);
 
@@ -407,9 +417,12 @@ export function drawHud() {
     drawCombatTargetCard();
     drawCombatBar();
     drawToast(BASE_H - 2 * (BTN_H + 2) - 14);
-  } else if (!P.gone && !G.dead) {
-    drawSelection();
-    drawExploreBar();
-    drawToast(BASE_H - 2 * BTN_H - 16);
-  } else drawToast(BASE_H - 4);
+  } else {
+    placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
+    if (!P.gone && !G.dead) {
+      drawSelection();
+      drawExploreBar();
+      drawToast(BASE_H - 2 * BTN_H - 16);
+    } else drawToast(BASE_H - 4);
+  }
 }

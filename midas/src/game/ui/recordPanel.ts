@@ -13,9 +13,11 @@ import { traitText } from '../units/relations';
 import { houseName } from '../village/economy';
 import { ensureLifeRecords } from '../village/lifeStories';
 import { corners, nine } from './assets';
+import { dialogOpen } from './choice';
+import { endingOpen } from './endings';
 import { addHit } from './hits';
-import { portraitOf } from './portrait';
-import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
+import { placePortraitOverlay, portraitOf } from './portrait';
+import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 
 let target: Npc | Foe | null = null;
@@ -32,6 +34,7 @@ export function openRecord(who: Npc | Foe) {
 export function closeRecord() {
   target = null;
   page = 0;
+  placePortraitOverlay('record', null, 0, 0, 0, 0);
 }
 
 export function recordKey(k: string): boolean {
@@ -135,18 +138,20 @@ export function drawRecordPanel() {
   addHit('rp-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('panel', x, y, W, H);
 
-  // 왼쪽 위 초상화
+  // 왼쪽 위 초상화 (고해상도 이미지는 DOM 오버레이로 선명하게 표시)
   const px = x + 8;
   const py = y + 7;
   const ps = 38;
   ctx.fillStyle = 'rgba(18, 14, 12, 0.9)';
   ctx.fillRect(px, py, ps, ps);
   const img = portraitOf(target);
-  if (img) {
-    ctx.drawImage(img, px + 1, py + 1, ps - 2, ps - 2);
-  } else if (isFoeUnit(target)) {
-    const ic = foeSprite(target)?.icon;
-    if (ic) ctx.drawImage(ic, px + 3, py + 3, ps - 6, ps - 6);
+  const overlaid = !dialogOpen() && !endingOpen() && placePortraitOverlay('record', img, px + 1, py + 1, ps - 2, ps - 2, 6);
+  if (!overlaid) {
+    if (img) ctx.drawImage(img, px + 1, py + 1, ps - 2, ps - 2);
+    else if (isFoeUnit(target)) {
+      const ic = foeSprite(target)?.icon;
+      if (ic) ctx.drawImage(ic, px + 3, py + 3, ps - 6, ps - 6);
+    }
   }
   corners('White', px, py, ps, ps);
 
@@ -178,9 +183,9 @@ export function drawRecordPanel() {
     note = `${target.mat && !target.mat.startsWith('아직') ? `${target.mat} · ` : ''}호감 ${bond >= 0 ? `+${bond}` : bond}${rom}`;
   }
 
-  text(title, hx, y + 7, 11, GOLD);
-  text(wrap(sub, 7, hw)[0] ?? '', hx, y + 21, 7, INK);
-  text(wrap(note, 7, hw)[0] ?? '', hx, y + 32, 7, DIM);
+  text(clip(title, 11, hw), hx, y + 7, 11, GOLD);
+  text(clip(sub, 7, hw), hx, y + 21, 7, INK);
+  text(clip(note, 7, hw), hx, y + 32, 7, DIM);
 
   // 본문 (사연 + 사건 연표)
   const bodyY = py + ps + 5;
