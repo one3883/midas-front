@@ -29,6 +29,8 @@ import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
+import { askWay, readSign } from '../village/wayfinding';
+import { signNear } from '../rules/wayfinding';
 import { mysteryTalk } from '../village/mystery';
 import { rumor } from '../village/rumor';
 import { step, stepWorld } from '../world';
@@ -333,7 +335,9 @@ export function talk() {
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
+    const sign = signNear(P);
     if (cp) corpseMenu(cp, act);
+    else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }
@@ -422,7 +426,10 @@ export function talk() {
     addBond(n, 2);
   }
   log(`${n.name}: “${line}”`);
-  say(n, `“${line}”`);
+  choose(`“${line}”`, [
+    { label: '길을 묻는다', fn: () => askWay(n) },
+    { label: '그만 간다', fn: () => {} },
+  ], n);
   // 굶는 집 사람이면 도울지 묻는다
   if (n.home && !n.home.visitor && n.home !== P.home && n.home.hunger >= 2) {
     choose(`${n.name}의 집은 며칠째 굶고 있다. 돌 값도 못 냈다.`, [

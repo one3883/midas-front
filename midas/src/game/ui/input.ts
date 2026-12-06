@@ -27,6 +27,8 @@ import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../v
 import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { dialogKey, dialogOpen, say } from './choice';
+import { signAt, signFront, signNear } from '../rules/wayfinding';
+import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
 import { hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
@@ -232,6 +234,14 @@ function tapMap(bx: number, by: number) {
   if (cp && cp.carrier === undefined) {
     if (cheb(cp, P) <= 1) corpseMenu(cp, act);
     else walkTo(() => [cp.x, cp.y], () => cheb(cp, P) <= 1, () => { P.facing = [cp.x - P.x, cp.y - P.y]; if (G.corpses.includes(cp)) corpseMenu(cp, act); });
+    return;
+  }
+  // 길 팻말·광장 안내판을 누르면 앞으로 걸어가 읽는다 (village/wayfinding.ts)
+  const sign = signAt(x, y);
+  const front = sign && signFront(sign);
+  if (sign && front) {
+    if (signNear(P) === sign) readSign(sign);
+    else walkTo(() => front, () => signNear(P) === sign, () => readSign(sign));
     return;
   }
   if (x === P.x && y === P.y) return;
