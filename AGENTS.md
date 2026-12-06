@@ -6,11 +6,12 @@
 
 이어서 작업한다면 [인수인계 문서](midas/docs/HANDOFF.md) 맨 위의 요약부터 읽는다. 새 게임 기능을 설계할 때는 [기능 개발과 멀티 대비 기준](midas/docs/feature-design.md)을 참고한다. 프롤로그 이야기는 [midas/prologue.md](midas/prologue.md)에 있다.
 
-- 작업 브랜치: `prologue` (`main`에서 갈라졌다). `git checkout prologue` 후 시작한다
+- 작업 브랜치: `feature/village-economy` (2026-12-06 최신 `main`에서 갈라졌다. `prologue`는 이미 `main`에 합쳐졌다). `git checkout feature/village-economy` 후 시작한다
 - 게임 코드: `midas/src/game/` (Phaser 3, TypeScript)
 - 확인: `cd midas && npx tsc -b && npx eslint src/game`
 - 사용자와는 한국어로 이야기한다
 - 커밋은 사용자가 요청할 때만 한다
+- **작업 하나를 끝낼 때마다 문서를 반드시 갱신한다.** 문서를 고쳐야 작업이 끝난 것이다. [인수인계 문서](midas/docs/HANDOFF.md) 맨 위 요약은 "넘겨줄 때" 형식에 맞춰 고친다. 파일 구조나 상태 소유권이 바뀌었다면 [ARCHITECTURE.md](ARCHITECTURE.md)도 고친다. 관련 기능 문서(`midas/docs/*.md`, `midas/prologue.md`)도 함께 맞춘다
 
 ## 지금의 작업 방식 (CLAUDE.md "개발 방식"보다 우선)
 

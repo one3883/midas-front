@@ -12,6 +12,7 @@
 | 밭일과 작물 성장 | 플레이어의 밭일은 `player/farming.ts → rules/farming.ts`를 따른다. 자정에는 `world.ts → rules/cropGrowth.ts → map/crops.ts` 순서로 전날 물을 기준으로 성장시킨 뒤 새 날씨를 토양에 적용한다. 계절이 바뀌면 철 지난 작물을 처리한다. |
 | 날씨와 시각 알림 | 날짜·계절·날씨 계산은 `core/time.ts`, 아침 날씨·일몰·심야·날짜 알림은 `ui/timeNotices.ts`, 정해진 시각에 발생하는 마을 사건은 `village/events.ts`가 담당한다. |
 | 지도 위 전투 | `combat/fieldCombat.ts`에서 전투를 진행한다. 전투 입력은 `combat/combatInput.ts`, 표시는 `combat/combatView.ts`에서 찾는다. |
+| 지도와 길 찾기 | 메뉴 [지도]는 `ui/panels.ts → ui/townMap.ts openTownMap()`이 종이 지도 그림(`등잔주-Tiled/등잔주-광장마을-지도.png`, `scripts/build-paper-map.mjs`가 tmx에서 만든다)에 이름을 얹는다. 주인공이 선 칸에 "지금 여기" 점을 찍고, 광장 안내판에서 열 때는 `here`로 안내판 자리를 찍는다. 갈림길 팻말·안내판은 tmx의 type `sign`·`board` 점(`scripts/place-signposts.mjs`가 놓는다)이다. [말 걸기]·땅 누르기(`player/actions.ts talk()`, `ui/input.ts tapMap()`)가 `village/wayfinding.ts readSign()`을 부르고, 마을 사람 대화의 [길을 묻는다]는 `askWay()`다. 방향·거리·구역 계산은 순수 규칙 `rules/wayfinding.ts`(`readSignpost()`, `directionsTo()`)에 있다. |
 | 프롤로그 | 장별 진행은 `prologue/ch1.ts`(1·2장)와 `prologue/ch3.ts`부터 `ch6.ts`에 있다. |
 
 ## 상태와 변경 경로

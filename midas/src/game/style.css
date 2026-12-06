@@ -35,12 +35,20 @@ canvas#screen {
 .plaza-overview { background: #211e18; color: white; padding: 8px; border: 1px solid #978970; }
 .plaza-overview::backdrop { background: #18130dcb; }
 .plaza-overview div { position: relative; margin-top: 5px; width: max-content; }
-.plaza-overview img { display: block; max-width: 90vw; max-height: 78dvh; }
-.plaza-overview span, .plaza-overview i {
-  position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+.plaza-overview header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plaza-overview header b { color: #ffdb89; font: 600 15px serif; letter-spacing: 1px; }
+.plaza-overview img { display: block; max-width: 90vw; max-height: calc(100dvh - 90px); image-rendering: pixelated; }
+.plaza-overview span, .plaza-overview i, .plaza-overview em, .plaza-overview small {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
 }
+/* 종이에 먹으로 적은 글씨 */
 .plaza-overview span {
-  background: #211e18dc; color: #fff4d9; padding: 2px 4px;
-  font: 600 clamp(9px, 1.4vw, 15px) sans-serif; white-space: nowrap;
+  color: #3b2b1a; font: 600 clamp(7px, 0.85vw, 11px) serif;
+  text-shadow: 0 0 2px #efe2bd, 0 0 2px #efe2bd, 0 0 3px #efe2bd;
 }
-.plaza-overview i { width: 9px; height: 9px; border-radius: 50%; background: #ff5843; border: 2px solid white; }
+.plaza-overview span.mine { color: #7a1d12; text-decoration: underline; }
+.plaza-overview em {
+  color: #5a4630b0; font: italic 600 clamp(9px, 1.3vw, 16px) serif; letter-spacing: 2px;
+}
+.plaza-overview small { left: auto !important; right: 2%; top: 5%; transform: none; color: #3b2b1a; font: 600 clamp(9px, 1.1vw, 14px) serif; }
+.plaza-overview i { width: 9px; height: 9px; border-radius: 50%; background: #c8311f; border: 2px solid #fff4d9; box-shadow: 0 0 0 2px #3b2b1a; }
