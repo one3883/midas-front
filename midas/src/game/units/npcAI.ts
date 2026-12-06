@@ -27,6 +27,7 @@ import { log } from '../ui/log';
 import { arrestPlayer, knightGlow } from '../village/federation';
 import { stepTheft } from '../village/economy';
 import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
+import { noteRecent } from '../village/recent';
 import { rumor } from '../village/rumor';
 import { stepTavernVisit } from '../village/tradeEconomy';
 import { fugitiveMeet } from '../village/visitors';
@@ -425,6 +426,7 @@ export function stepNpc(n: Npc, h: number) {
   if (pMonster() && !P.gone && pd <= 6 && !isF && !P.seenTwisted) {
     P.seenTwisted = true;
     rumor('마을에 갑옷 두른 것이 나타났대. 사람처럼 서 있었다나.');
+    noteRecent({ kind: 'twistedSeen' });
   }
   // 뒤틀린 플레이어를 사냥한다 (누가 초소에 신고했으면 반나절 동안 멀리서도 쫓는다)
   const reported = G.reportUntil > G.mins && n.job !== '헌터';

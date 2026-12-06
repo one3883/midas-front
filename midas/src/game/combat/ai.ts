@@ -178,7 +178,7 @@ export function walkPath(f: Fighter, path: number[], done: () => void) {
 }
 
 /** 전신 헌신 (반경 2칸 모두, 쓴 자는 죽는다). 숙련자도 전신은 한 차례 걸린다 */
-const DEVOTE: Attack = { n: '전신 헌신', range: 0, dmg: [15, 25], acc: 100, ignore: true, devote: true };
+const DEVOTE: Attack = { n: '온몸 바꾸기', range: 0, dmg: [15, 25], acc: 100, ignore: true, devote: true };
 
 /**
  * 헌신하라는 외침 (docs/combat.md 4번).

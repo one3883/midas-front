@@ -30,6 +30,7 @@ import {
 import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
+import { noteRecent } from './recent';
 import { rumor } from './rumor';
 import { createSecret } from './secrets';
 import { CROPS } from '../map/crops';
@@ -353,6 +354,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   const hn = houseName(h);
   h.lastName = hn;
   removeNpc(a);
+  noteRecent({ kind: 'twistedSeen' });
   // 무너져서 뒤틀린 경우(여관·집): 쌓인 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓친다.
   // 뒤틀림은 감정 때문이 아니라 변환 중 신경 제어에 실패해서 일어난다(세계관 3장)
   const isTantrum = reason === 'tantrum' || reason === 'tantrumHome';
@@ -372,7 +374,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
     f,
     isTantrum
       ? `${placeName}에서 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 신경 제어를 놓쳐 ${m} 갑옷으로 뒤틀렸다.`
-      : `굶주림 끝에 변환에 실패해 ${m} 갑옷이 온몸을 뒤덮고 뒤틀렸다.`,
+      : `굶주림 끝에 몸을 바꾸다 실수해 ${m} 갑옷이 온몸을 뒤덮고 뒤틀렸다.`,
   );
   const fam = family(h);
   for (const mem of fam) addTrauma(mem, 30, 'twisted', a.name);
@@ -408,7 +410,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
       return f;
     }
   }
-  log(`${hn} 집에서 비명이 터진다. ${J(a.name, '이', '가')} 변환에 실패했다. ${m} 갑옷이 온몸을 뒤덮는다.`);
+  log(`${hn} 집에서 비명이 터진다. ${J(a.name, '이', '가')} 몸을 바꾸다 실수했다. ${m} 갑옷이 온몸을 뒤덮는다.`);
   rumor(`${J(a.name, '이', '가')} 뒤틀렸어. 굶다가 손가락 하나 팔려던 거래.`);
   const atHome = !P.fugitive && indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
   const nearP = cheb(P, f) <= 12;

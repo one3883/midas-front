@@ -29,7 +29,8 @@ import { canSee } from '../units/awareness';
 import { lostParts } from '../units/body';
 import { dress, family, mk, removeNpc, who } from '../units/people';
 import { addBond } from '../units/relations';
-import { rumor } from '../village/rumor';
+import { noteRecent } from '../village/recent';
+import { rumor, rumorOf } from '../village/rumor';
 import { EXIT_W, I, VISIT } from './map';
 import { cheb } from './path';
 import { addDecal, digGrave, graveSpot } from './traces';
@@ -230,8 +231,10 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
     removeNpc(by);
     log(`연방 관리의 수레가 서쪽 길 너머로 사라진다. ${J(c.name, '은', '는')} 무덤도 없이 연방 장부에 한 줄로 남는다.`);
     rumor(`${c.name}네는 무덤도 못 만들었대. ${c.mat} 갑옷은 연방 거라고 관리가 실어 갔어.`);
+    noteRecent({ kind: 'goldCorpse', who: c.name });
     return;
   }
+  noteRecent({ kind: 'burial', who: c.name });
   digGrave(c.kind === 'twisted' ? `${c.name} (뒤틀린 채)` : `${c.job} ${c.name}`, c.dest ?? graveSpot());
   removeCorpse(c);
   if (by) {
@@ -312,7 +315,7 @@ function playerBury(c: Corpse, act: (n: number) => void) {
     ? `${J(corpseName(c), '을', '를')} 밧줄로 묶어 분지 서쪽까지 끌고 갔다. 갑옷은 무겁고, 흙은 부드럽다. 흙을 덮는 동안 아무도 오지 않았다.`
     : `${J(corpseName(c), '을', '를')} 분지 서쪽까지 끌고 가 기둥의 흙에 묻었다.`);
   for (const m of c.home ? family(c.home) : []) addBond(m, 15);
-  if (c.home && family(c.home).length) rumor(`누가 ${J(c.name, '을', '를')} 묻어 줬대. ${P.fugitive ? '팔에 뭘 단 그 애였다나.' : ''}`);
+  if (c.home && family(c.home).length) rumorOf('playerBuried', { who: c.name }, P.fugitive ? ' 팔에 뭘 단 그 애였다나.' : '');
   act(c.kind === 'twisted' ? 60 : 45);
 }
 
@@ -322,7 +325,7 @@ function playerBurn(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
   log(`마른 풀을 긁어모아 ${J(corpseName(c), '을', '를')} 덮고 불을 붙였다. 연기가 낮게 깔린다.`);
   if (kinLeft) {
     for (const m of family(c.home!)) addBond(m, -15);
-    rumor(`${c.name}네 식구가 묻으려던 시신을 누가 태워 버렸대.`);
+    rumorOf('corpseBurned', { who: c.name });
   }
   act(30);
 }
@@ -337,7 +340,8 @@ function playerSearch(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
   if (w) {
     P.offenses++;
     log(`${J(who(w), '이', '가')} 너를 보고 있었다.`);
-    rumor(`${J(P.name, '이', '가')} ${c.known ? c.name : '죽은 사람'}의 품을 뒤지더래.`);
+    if (c.known) rumorOf('playerLooted', { player: P.name, who: c.name });
+    else rumor(`${J(P.name, '이', '가')} 죽은 사람의 품을 뒤지더래.`);
     if (kinLeft) for (const m of family(c.home!)) addBond(m, -20);
   }
   act(2);

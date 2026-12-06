@@ -29,7 +29,8 @@ import { render } from '../render/render';
 import { die } from '../ui/endings';
 import { log } from '../ui/log';
 import { stopObserve } from '../ui/observe';
-import { rumor } from '../village/rumor';
+import { noteRecent } from '../village/recent';
+import { rumor, rumorOf } from '../village/rumor';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
@@ -356,7 +357,7 @@ export function beginCharge(f: Fighter, c: Omit<Charge, 'due'>) {
   f.charge = { ...c, due: false };
   glowers.push({ n: f.ref, c: glowColor(f), until: Infinity });
   const where = c.arm ? J(c.arm, '이', '가') : '손끝이';
-  blog(`${f.name}의 ${where} 빛나기 시작한다. ${f.isP ? '다음 차례에 변환이 끝난다.' : '무언가 온다.'}`);
+  blog(`${f.name}의 ${where} 빛나기 시작한다. ${f.isP ? '다음 차례에 다 바뀐다.' : '무언가 온다.'}`);
 }
 
 /** 모으던 변환이 끝나거나 흩어졌다: 빛을 끈다 */
@@ -375,7 +376,7 @@ export function endTurn(delay = 450) {
   if (!CB || CB.ended) return;
   // 터뜨릴 차례에 쓰지 않은 변환은 흩어진다
   const t = CB.turn;
-  if (t?.charge?.due) endCharge(t, `${t.name}의 빛이 흩어진다. 모으던 변환을 놓쳤다.`);
+  if (t?.charge?.due) endCharge(t, `${t.name}의 빛이 흩어진다. 바꾸던 것을 놓쳤다.`);
   CB.pending = null;
   CB.turn = null;
   render();
@@ -445,7 +446,7 @@ function nextTurn() {
     if (f.charge.arm) finishHarden(f); // 팔 굳히기는 저절로 끝나고, 차례는 그대로 이어진다
     else if (f.isP && f.charge.atk) {
       CB.pending = f.charge.atk;
-      blog('모아 둔 변환이 손끝에서 떨린다. 걸어간 뒤 대상을 골라라. 다른 행동을 하면 빛이 흩어진다.');
+      blog('다 바뀐 손끝에서 빛이 떨린다. 걸어간 뒤 대상을 골라라. 다른 행동을 하면 빛이 흩어진다.');
     }
   }
   render();
@@ -462,13 +463,13 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (c.charge?.atk && c.charge.atk.n === atk.n) {
     // 모아 둔 변환이 끝나며 들어간다: 빛이 꺼진다
     endCharge(c);
-    blog(`${c.name}의 변환이 끝났다.`);
+    blog(`${J(c.name, '이', '가')} 다 바꿨다.`);
   } else if (atk.glow || atk.charge || instinct(c)) {
     // 숙련자(또는 모을 필요 없는 변환), 본능으로 변환하는 몸: 잠깐 반짝
     flashGlow(c);
     if (!c.glowed) {
       c.glowed = true;
-      blog(instinct(c) ? `${J(c.name, '이', '가')} 몸이 시키는 대로 변환한다. 빛이 번쩍였다 꺼진다. 모으는 틈이 없다.` : `${J(c.name, '이', '가')} 변환한다. 빛이 번쩍였다 꺼진다.`);
+      blog(instinct(c) ? `${J(c.name, '이', '가')} 몸이 시키는 대로 바꾼다. 빛이 번쩍였다 꺼진다. 모으는 틈이 없다.` : `${J(c.name, '이', '가')} 몸을 바꾼다. 빛이 번쩍였다 꺼진다.`);
     }
   }
   const targets =
@@ -587,7 +588,7 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
     addDecal(f.x, f.y, 'blood', 2880);
     if (f.hp <= 0) {
       t.dead = true;
-      endCharge(t, t.charge ? `${t.name}의 빛이 꺼진다. 변환은 끝나지 못했다.` : undefined);
+      endCharge(t, t.charge ? `${t.name}의 빛이 꺼진다. 끝내 다 바꾸지 못했다.` : undefined);
       blog(`${J(t.name, '이', '가')} 쓰러진다.`);
       G.foes = G.foes.filter((x) => x !== f); // 지도에서 바로 치운다 (자리가 빈다)
       if (G.sel === f) G.sel = null;
@@ -605,7 +606,7 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
     if (chance(0.33)) {
       t.dead = true;
       t.killer = src ? src.name : '출혈';
-      endCharge(t, t.charge ? `${t.name}의 빛이 꺼진다. 변환은 끝나지 못했다.` : undefined);
+      endCharge(t, t.charge ? `${t.name}의 빛이 꺼진다. 끝내 다 바꾸지 못했다.` : undefined);
       blog(`${J(t.name, '이', '가')} 죽음의 문턱을 넘는다.`);
       if (!t.isP) {
         personDied(t, src);
@@ -645,7 +646,7 @@ function personDied(t: Fighter, src: Fighter | null) {
   npcDie(n, byPlayer ? (pMonster() ? '뒤틀린 것(너)에게 당해' : '너와 싸우다') : `${src ? src.name : '피를 흘리다'}에게 당해`);
   if (byPlayer && !pMonster()) {
     for (const m of family(n.home)) addBond(m, -60);
-    rumor(`${J(P.name, '이', '가')} ${n.name}을(를) 죽였대.`);
+    rumorOf('playerKilled', { player: P.name, who: n.name });
   }
 }
 
@@ -720,7 +721,7 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
   }
   const charged = t.charge.atk;
   const what = charged?.finisher ? '팔' : '손가락';
-  endCharge(t, `${c.name}의 칼이 빛나던 ${J(what, '을', '를')} 잘라 낸다. 빛이 꺼진다. 변환은 끝나지 못했다.`);
+  endCharge(t, `${c.name}의 칼이 빛나던 ${J(what, '을', '를')} 잘라 낸다. 빛이 꺼진다. 끝내 다 바꾸지 못했다.`);
   // 잘린 부위로 하던 공격은 다시 못 쓴다 (잘린 부위는 변환할 수 없다, 4번)
   if (t.isFoe && charged) {
     const r = t.ref as Foe;
@@ -880,16 +881,19 @@ export function endCombat(res: CombatResult) {
         dropTwistedCorpse(r); // 갑옷째 몸이 그 자리에 남는다 (map/corpses.ts)
         for (const m of family(r.originHome!)) addBond(m, -40);
         rumor(`${J(r.origin, '이', '가')} 결국 핵이 됐대. ${P.name}의 칼에.`);
+        noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: true });
       }
     }
   }
   if (B0.kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
     log('사나운 곰을 쓰러뜨려 숲 사냥길이 다시 열렸다!');
-    rumor('숲의 곰을 잡아 사냥길이 트였다더라.');
+    noteRecent({ kind: 'crisisSolved', crisis: 'bear', byPlayer: true });
+    rumorOf('bearSolved');
   }
   if (B0.kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
     log('길목 도적들을 물리쳐 교역로가 다시 열렸다!');
-    rumor('도적을 쳐서 물자 길이 뚫렸다더라.');
+    noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
+    rumorOf('banditSolved');
   }
   // 살아남은 사람·적
   // 달아났거나(flee), 대본 판이 쓰러짐·탈출로 끝났으면 적이 곧바로 다시 덤비지 않게 한다

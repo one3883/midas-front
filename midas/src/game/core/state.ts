@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { ArtisanMood, Corpse, CraftedRelic, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, SupplyCrisis, VillageSecret } from './types';
+import type { ArtisanMood, Corpse, CraftedRelic, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -68,6 +68,7 @@ export const G = {
   careDay: -1, // NPC가 주인공에게 먹을 것을 쥐여 준 횟수를 센 날 (village/npcCare.ts)
   careGives: 0, // 그날 마을 전체에서 쥐여 준 횟수 (하루 2번까지)
   lastRemarkMins: -9999, // 마지막으로 누가 먼저 말을 건 시각 (너무 잦지 않게)
+  recent: [] as RecentEvent[], // 마을에 최근 일어난 일 (village/recent.ts). 며칠 동안 대사·말풍선이 된다
 
   // ── 마을 경제 (village/farmEconomy.ts · tradeEconomy.ts) ──
   laborJobs: [] as LaborJob[],

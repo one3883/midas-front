@@ -97,7 +97,7 @@ export function playerNeeds(h: number, d: number, t: number) {
           die('굶어 죽었다.');
           return;
         }
-      } else log(P.hunger === 1 ? '오늘은 아무것도 먹지 못했다.' : '이틀째 굶었다. 손끝 감각이 흐려진다. 변환하면 실수하기 쉽다.');
+      } else log(P.hunger === 1 ? '오늘은 아무것도 먹지 못했다.' : '이틀째 굶었다. 손끝 감각이 흐려진다. 지금 몸을 바꾸면 실수하기 쉽다.');
     }
   }
 

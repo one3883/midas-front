@@ -13,7 +13,8 @@ import { addItem } from '../player/inventory';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
-import { rumor } from '../village/rumor';
+import { noteRecent } from '../village/recent';
+import { rumor, rumorOf } from '../village/rumor';
 import { armDmg, hurt } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { family, npcDie, who } from '../units/people';
@@ -151,7 +152,8 @@ export function killFoe(f: Foe, by: Person) {
     if (f.kind === 'bear' && !G.foes.some((o) => o.kind === 'bear')) {
       if (resolveSupplyCrisis('bear')) {
         log('사나운 곰이 쓰러져 숲 사냥길이 다시 열렸다!');
-        rumor('숲의 곰을 잡아 사냥길이 트였다더라.');
+        noteRecent({ kind: 'crisisSolved', crisis: 'bear', byPlayer: by.isPlayer });
+        rumorOf('bearSolved');
       }
     }
     return;
@@ -166,7 +168,8 @@ export function killFoe(f: Foe, by: Person) {
     if (!G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit')) {
       if (resolveSupplyCrisis('bandit')) {
         log('길목 도적들이 물러나 상단 교역로가 다시 열렸다!');
-        rumor('도적을 쳐서 물자 길이 뚫렸다더라.');
+        noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: by.isPlayer });
+        rumorOf('banditSolved');
       }
     }
     return;
@@ -187,6 +190,7 @@ export function killFoe(f: Foe, by: Person) {
   if (f.origin) {
     const fam = family(f.originHome!);
     rumor(`${J(f.origin, '이', '가')} 결국 핵이 됐대. 그 집 식구들은 문을 닫아걸었어.`);
+    noteRecent({ kind: 'twistedKilled', who: f.origin, byPlayer: by.isPlayer });
     if (by.isPlayer) {
       log(`핵은 ${f.origin}의 것이다. 그 집 창에 불이 꺼진다.`);
       for (const m of fam) addBond(m, -40);

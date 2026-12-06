@@ -53,7 +53,7 @@ export function transformPart(part: LimbName | '머리카락', forced?: boolean)
     return true;
   }
   P.body.trans[part] = true;
-  log(`${J(part, '을', '를')} ${J(P.mat!, '으로', '로')} 바꿨다. 변환한 순간의 모양 그대로 굳었다. ${P.stage >= 2 ? '2단계를 익혀서 되돌릴 수 있다.' : '다시는 움직이지 않는다.'}`);
+  log(`${J(part, '을', '를')} ${J(P.mat!, '으로', '로')} 바꿨다. 바꾼 순간의 모양 그대로 굳었다. ${P.stage >= 2 ? '2단계를 익혀서 되돌릴 수 있다.' : '다시는 움직이지 않는다.'}`);
   drainStamina(10); // 변환은 기력을 크게 쓴다 (player/stamina.ts)
   if (part.includes('팔') && EARTH.includes(P.mat!)) log('돌손이다. 낮에 동쪽 강가에 서 있으면 강꾼 품삯을 받는다.');
   return true;
@@ -63,11 +63,11 @@ export function transformPart(part: LimbName | '머리카락', forced?: boolean)
 export function transformMenu() {
   if (G.dead || G.paused || P.gone) return;
   if (!P.mat) {
-    log('아직 심판 전이다. 생애 첫 변환은 심판 날 머리카락이다.');
+    log('아직 심판 전이다. 생애 처음 바꾸는 것은 심판 날 머리카락이다.');
     return;
   }
   if (pMonster() && !P.pilgrim) {
-    log('뒤틀린 몸은 더 변환하지도 되돌리지도 못한다.');
+    log('뒤틀린 몸은 더 바꾸지도 되돌리지도 못한다.');
     return;
   }
   const pbody = P.body;

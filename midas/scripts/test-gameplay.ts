@@ -44,7 +44,14 @@ import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { iconFor } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
-import { IRON_KNIGHT } from '../src/game/units/dialogue';
+import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
+import { renameOldNote } from '../src/game/prologue/ch3';
+import linesJson from '../data/dialogue/lines.json';
+import talkJson from '../data/dialogue/talk.json';
+import villageJson from '../data/dialogue/village.json';
+import rumorsJson from '../data/dialogue/rumors.json';
+import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
+import { idleRumor, rumorOf, rumors } from '../src/game/village/rumor';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
@@ -978,7 +985,100 @@ assert.equal(qCoward.steppedUp?.who, cowardKin.name, '누구를 지켰는지 남
 const afterLine = quirkLine(qCoward);
 assert.ok(afterLine && qCoward.steppedUp?.told, '그 뒤 물으면 그날 이야기를 한다');
 
+// 22. 평소 대사(data/dialogue/lines.json·talk.json): 빈칸이 다 채워지고, 상황마다 제 칸의 말을 한다
+const fullVars = { player: '알릭', name: '엘라', mat: '화강암', job: '농부', who: '브로디' };
+const allTemplates = (o: unknown): string[] => (Array.isArray(o) ? o.filter((s) => typeof s === 'string') : o && typeof o === 'object' ? Object.entries(o).filter(([k]) => !k.startsWith('_')).flatMap(([, v]) => allTemplates(v)) : []);
+const tplCount = [linesJson, talkJson].flatMap(allTemplates).map((t) => {
+  const s = fill(t, fullVars);
+  assert.ok(!/[{}]/.test(s), `빈칸이 남는 대사: ${t}`);
+  return s;
+}).length;
+for (const key of Object.keys(linesJson).filter((k) => !k.startsWith('_'))) assert.ok(LINES[key]?.length, `LINES에 ${key} 대사가 있다`);
+// 날씨·시각을 바꿔 가며 모든 주민에게 말을 건다
+G.lastDeadName = '브로디';
+const weathers = ['맑음', '비', '폭풍', '바람', '눈'];
+let talked = 0;
+for (let r = 0; r < 10; r++) {
+  G.weather = weathers[r % weathers.length];
+  G.mins = Math.floor(G.mins / 1440) * 1440 + r * 144;
+  for (const n of G.npcs) {
+    const l = talkLine(n);
+    if (l === null) continue;
+    talked++;
+    assert.ok(l.trim() && !/undefined|[{}]/.test(l), `${n.name}(${n.job})의 대사가 깨졌다: ${l}`);
+  }
+}
+assert.ok(talked > G.npcs.length, '깨어 있는 주민이 말을 한다');
+// 상황마다 제 칸의 말이 나온다 (앞 칸의 확률 때문에 여러 번 말을 건다)
+const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life)!;
+setTr(talkSpeaker, {});
+const heard = (lines: string[], who?: string) => {
+  const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
+  for (let i = 0; i < 200; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true;
+  return false;
+};
+G.lastDeadName = null;
+talkSpeaker.key = 'work';
+talkSpeaker.met = false;
+assert.ok(heard(talkJson.bond['처음']), '처음 말을 섞는 사람은 첫마디를 한다');
+talkSpeaker.met = true;
+talkSpeaker.bond = -20;
+assert.ok(heard(talkJson.bond['껄끄러운 사이']), '사이가 틀어진 사람은 퉁명하게 말한다');
+talkSpeaker.bond = 40;
+assert.ok(heard(talkJson.bond['친한 사이']), '친한 사이면 가끔 그 사이의 말을 한다');
+talkSpeaker.life!.romance = { partnerId: -1, partnerName: P.name, stage: '연인', score: 80 };
+assert.ok(heard(talkJson.romance.playerLover), '주인공과 연인이면 주인공에게 하는 말');
+talkSpeaker.life!.romance = { stage: '없음', score: 0 };
+talkSpeaker.life!.sharedTag = 'forest_hound';
+talkSpeaker.life!.sharedPartner = '브로디';
+assert.ok(heard(talkJson.sharedTag.forest_hound, '브로디'), '함께 겪은 일을 그 사람 이름으로 꺼낸다');
+setTr(talkSpeaker, { 야망: 90 });
+assert.ok(heard(talkJson.trait['야망+']), '성향이 아주 높으면 그 성향의 말');
+
+// 23. 마을에 난 일(data/dialogue/village.json)과 소문(rumors.json): 며칠 동안 이야기하고, 소문은 틀로 퍼진다
+for (const t of [villageJson, rumorsJson].flatMap(allTemplates)) assert.ok(!/[{}]/.test(fill(t, fullVars)), `빈칸이 남는 대사: ${t}`);
+const vSpeaker = talkSpeaker;
+setTr(vSpeaker, {});
+G.recent = [];
+G.crisis = null;
+const vDay = dayOf();
+const topicsNow = () => villageTopics(vSpeaker).map((t) => t.lines);
+// 진행 중인 위기
+G.crisis = { kind: 'bear', untilDay: vDay + 3, reason: '', goods: ['meat'] };
+assert.ok(topicsNow().includes(villageJson.crisis.bear.during), '곰 위기 동안엔 그 이야기를 한다');
+G.crisis = null;
+// 주인공이 뒤틀린 자를 잡았다: 옛 이름이 들어간 말, 같은 날 같은 일은 한 번만 적는다
+noteRecent({ kind: 'twistedKilled', who: '브로디', byPlayer: true });
+noteRecent({ kind: 'twistedKilled', who: '브로디', byPlayer: true });
+assert.equal(G.recent.length, 1, '같은 날 같은 일은 한 번만 적는다');
+assert.ok(topicsNow().includes(villageJson.twistedKilledByPlayer), '주인공이 잡은 일은 그 칸의 말');
+const vWant = new Set(villageJson.twistedKilledByPlayer.map((t) => fill(t, { player: P.name, who: '브로디' })));
+let vHeard = false;
+for (let i = 0; i < 300 && !vHeard; i++) vHeard = vWant.has(talkLine(vSpeaker) ?? '');
+assert.ok(vHeard, '말을 걸면 마을에 난 일을 이야기한다');
+noteRecent({ kind: 'crisisSolved', crisis: 'bandit' });
+assert.ok(topicsNow().includes(villageJson.crisis.bandit.solved), '저절로 풀린 위기는 solved');
+// 저장했다 불러와도 남는다
+saveGame();
+loadGame();
+assert.equal(G.recent.length, 2, '최근 일 기록이 저장된다');
+// 사흘이 지나면 더는 꺼내지 않는다
+for (const e of G.recent) e.day -= RECENT_DAYS;
+assert.ok(!topicsNow().includes(villageJson.twistedKilledByPlayer), '며칠 지난 일은 꺼내지 않는다');
+// 소문 틀: 빈칸이 채워져 로그 소문이 된다
+rumorOf('playerPaidStone', { player: P.name, who: '브로디' });
+const lastRumor = rumors[rumors.length - 1].t;
+assert.ok(rumorsJson.playerPaidStone.map((t) => fill(t, { player: P.name, who: '브로디' })).includes(lastRumor), '소문 틀이 채워진다');
+// 소문 없는 날 밤의 바깥 이야기: 그날 소문이 있으면 내지 않는다
+const before = rumors.length;
+idleRumor(dayOf());
+assert.equal(rumors.length, before, '그날 소문이 이미 있으면 바깥 이야기는 안 돈다');
+G.recent = [];
+// 용어를 바꾸기 전 수첩 줄은 불러올 때 지금 줄로 고친다 (같은 줄이 두 번 적히지 않게)
+assert.equal(renameOldNote('[변환 사다리] 1단계 바꾸기: 바꾼 곳은 기능을 잃고, 바꾼 순간의 모양으로 굳는다. 첫 변환은 심판 날이다.'), '[세 단계] 1단계 바꾸기: 바꾼 곳은 기능을 잃고, 바꾼 순간의 모양으로 굳는다. 처음 바꾸는 날은 심판 날이다.');
+
 console.log('TEST SUITE PASSED:', {
+  dialogueTemplates: tplCount,
   iconsChecked: allIds.length,
   boughtFromStore: bought.units,
   knightPortraits: ikPortraits.size,

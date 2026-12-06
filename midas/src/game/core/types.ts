@@ -15,6 +15,16 @@ export type RGB = number[];
 /** 마을 공급 위기 유형 (실물 경제 병목 · 동적 시세 연동) */
 export type SupplyCrisisKind = 'bear' | 'bandit' | 'drought';
 
+/** 마을에 최근 일어난 일. 며칠 동안 이야깃거리가 된다 (village/recent.ts) */
+export type RecentKind = 'twistedSeen' | 'twistedKilled' | 'dogsNight' | 'goldCorpse' | 'burial' | 'cultNight' | 'crisisSolved';
+export interface RecentEvent {
+  kind: RecentKind;
+  day: number;
+  who?: string; // 이야기 속 사람 (죽은 사람, 뒤틀렸던 사람의 옛 이름)
+  crisis?: SupplyCrisisKind; // crisisSolved: 어떤 위기가 풀렸나
+  byPlayer?: boolean; // 주인공이 한 일인가 (뒤틀린 자를 잡음, 곰·도적을 침)
+}
+
 export interface SupplyCrisis {
   kind: SupplyCrisisKind;
   untilDay: number;

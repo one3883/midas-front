@@ -44,7 +44,7 @@ import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
-import { rumor } from '../village/rumor';
+import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
@@ -862,7 +862,7 @@ export function talk() {
   // 그냥 대화
   const line = talkLine(n);
   if (line === null) {
-    log(n.key === 'sleep' ? `${who(n)}: 잠든 숨소리만 들린다.` : `${who(n)}: 빛 속에서 대답이 없다. 변환 중이다.`);
+    log(n.key === 'sleep' ? `${who(n)}: 잠든 숨소리만 들린다.` : `${who(n)}: 빛 속에서 대답이 없다. 몸을 바꾸는 중이다.`);
     step();
     return;
   }
@@ -967,7 +967,7 @@ export function talk() {
           recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
           setCallback(n, 'coldHelp');
           log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
-          rumor(`${J(P.name, '이', '가')} ${n.name}네 보온석 값을 대신 내줬대.`);
+          rumorOf('playerPaidStone', { player: P.name, who: n.name });
         },
       });
     }
@@ -982,7 +982,7 @@ export function talk() {
           recordPlayerBond(n, '굶던 날 주인공에게 20냥을 도움받아 급한 불을 껐다.', undefined, true);
           setCallback(n, 'moneyHelp');
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
-          rumor(`${J(P.name, '이', '가')} ${n.name}네에 돈을 쥐여줬대.`);
+          rumorOf('playerGaveMoney', { player: P.name, who: n.name });
         },
       });
     }

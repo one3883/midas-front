@@ -159,7 +159,7 @@ function fight1() {
     name: '적장', hp: 14, armor: 1, desc: '맞은편 군대의 장수. 투구에 깃털이 꽂혀 있다.',
     attacks: [{ n: '장검 베기', range: 1, dmg: [3, 5], acc: 75, bleed: 1 }],
   });
-  log('장군의 변환은 한순간에 끝난다. 빛은 쓰는 순간 잠깐 반짝이고 꺼진다. 병사들은 미리 피할 틈이 없다.');
+  log('장군은 한순간에 몸을 바꿔 버린다. 빛은 쓰는 순간 잠깐 반짝이고 꺼진다. 병사들은 미리 피할 틈이 없다.');
   startCombat([...actors], '대본', { noDeath: true, noFlee: true, noTwist: true, onEnd: after1 });
 }
 

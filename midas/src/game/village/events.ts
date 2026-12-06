@@ -14,7 +14,8 @@ import { houses } from '../map/map';
 import { family } from '../units/people';
 import { collectTax, spawnKnight } from './federation';
 import { checkCulprit, mysteryEvents } from './mystery';
-import { rumor } from './rumor';
+import { noteRecent } from './recent';
+import { idleRumor, rumor } from './rumor';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
 import { pendingClassmate } from '../prologue/classmate';
@@ -94,7 +95,12 @@ export function timedEvents(d: number, t: number) {
   }
   // 22:00 들개
   // 썩는 시체가 있으면 냄새를 맡고 더 자주 내려온다 (map/corpses.ts)
-  if (t === 22 * 60 && (d === JDAY || chance(rottingCorpse() ? 0.8 : 0.4))) spawnDogs();
+  if (t === 22 * 60 && (d === JDAY || chance(rottingCorpse() ? 0.8 : 0.4))) {
+    spawnDogs();
+    noteRecent({ kind: 'dogsNight' });
+  }
+  // 20:00 그날 소문이 없었으면 바깥 이야기 (village/rumor.ts)
+  if (t === 20 * 60) idleRumor(d);
   // 22:00 깐깐한 사람이 아무도 안 볼 때 굶는 집 문턱에 먹을 것을 두고 온다 (village/quirks.ts)
   if (t === 22 * 60) stepSecretGiving();
   // 23:00 보온석 없는 겨울밤, 궁여지책, 도망친 아이
@@ -124,6 +130,7 @@ function stepSupplyCrisis(d: number) {
   if (G.crisis && d > G.crisis.untilDay) {
     const kind = G.crisis.kind;
     if (resolveSupplyCrisis(kind)) {
+      noteRecent({ kind: 'crisisSolved', crisis: kind });
       log('며칠 이어지던 마을 물자 부족이 조금씩 풀리기 시작했다.');
       rumor('이제 물자 값이 좀 진정된다더라.');
     }

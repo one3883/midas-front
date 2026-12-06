@@ -1,62 +1,47 @@
 // 말 걸기 대사.
 // 그 사람의 형편(굶주림, 다침, 기둥 사건, 소문)이 먼저 말이 되고, 없으면 직업 대사를 한다.
 
-import { J } from '../core/korean';
+import linesData from '../../../data/dialogue/lines.json';
+import talkData from '../../../data/dialogue/talk.json';
+import { fill } from '../core/korean';
 import { chance, rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { dayOf, hourOf, seasonOf, type Season, type Weather } from '../core/time';
 import type { Npc, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { rumors } from '../village/rumor';
 import { lostParts } from './body';
+import { bondLabel } from './relations';
 import { COPING, copingOf, griefText, traumaBand } from './coping';
 import { takeCallbackLine } from '../village/callbacks';
 import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
+import { villageLine } from '../village/recent';
 
-/** 직업·상황별 대사 */
-export const LINES: Record<string, string[]> = {
-  '농부': ['집 앞에서 큰길 따라 남쪽으로 내려가 봐. 떠난 집들 밭이 길 양쪽에 있어. 풀은 낫으로 베고 돌이랑 그루터기는 괭이로 들어내면 돼.', '깔아둔 흙이 남아 있을 때 갈아둬야 해. 더는 안 늘어.', '어르신 가신 뒤로 흙값이 올랐어. 내다 팔 게 줄었으니 우리 손엔 남는 게 없지만.', '경계 너머는 한 발짝만 나가도 갈라진 땅이야. 여기만 초록이지.'],
-  '잡화점 주인': ['물건은 무역주 상단이 올 때 들여와. 요즘은 들어오는 게 줄었어.', '흙값이 내리니 다들 지갑을 닫아. 문은 열어 둬도 손님이 없지.', '셋이 번갈아 계산대를 봐. 문을 닫는 건 자정 무렵뿐이야.'],
-  '잡화점 안주인': ['새벽엔 흙꾼들이 끈이랑 자루를 찾으러 와. 그 사람들도 요새는 뜸해.', '수레 공방에서 망치 소리가 나기 시작하면 내 교대도 반쯤 지난 거야.', '우리 애는 밤 계산대를 봐. 낮엔 잠만 자.'],
-  '잡화점 아들': ['밤엔 손님이 거의 없어. 등잔 기름만 닳지.', '심판 날 나도 학교 앞에 서 있었어. 별 빛은 안 났지.', '아버지는 무역주로 가자는 말만 나오면 입을 닫아.'],
-  '흙꾼': ['아침마다 어르신 밭에서 흙을 받아 나르던 때가 있었지.', '흙꾼 일이 제일 흔해. 재질이 뭐든 상관없으니까.', '이젠 남은 흙을 긁어모아 옮기는 게 다야. 품삯도 반이야.'],
-  '흙꾼실직': ['흙이 안 늘면 흙꾼은 할 게 없어. 수레만 닦는다.', '다음 기둥이 나와야 우리도 먹는데.', '무역주로 갈까 생각 중이야. 거긴 몸 쓰는 일이 많대.'],
-  '강꾼': ['이 손은 이제 돌이야. 대신 매달 품삯이 나와.', '강물이 상처에 닿으면 끝이야. 돌손엔 체온도 상처도 없으니까 사는 거지.', '손 하나로 식구가 먹고 살아. 싸게 판 건지 비싸게 판 건지 모르겠어.'],
-  '상인': ['무역주 상단이 오면 곡식 값이 정해지지.', '보온석 값이 또 올랐어. 흙 팔아 돌 사던 주가 이제 팔 흙도 줄었어.', '핵 있으면 가져와. 하나에 150냥 쳐준다.'],
-  '방앗간 주인': ['풍차가 돌아가는 동안엔 그래도 마을이 살아 있는 것 같아.', '농가 곡식이 들어와야 우리도 밀가루를 내지.', '요즘은 밭이 줄어서 방앗간도 예전만 못해.'],
-  '방앗간 일꾼': ['밀 포대 하나 메고 나르면 하루가 금방 가.', '방앗간 옆 농가 식구들도 바쁠 땐 서로 손 거들고 살지.'],
-  '여관 주인': ['먼 길 온 상단이나 손님들이 여기 묵어. 돈이 돌려면 외지인이 와야 해.', '경비대 친구들이 저녁마다 들러서 그나마 버틴다.'],
-  '조리사': ['고기와 곡식이 제때 들어와야 저녁 상을 차리지.', '사냥꾼이 숲에서 고기 한 덩이 들고 오면 주방이 살지.'],
-  '제빵사': ['새벽부터 화덕에 불을 지펴야 아침 빵이 나와.', '밀가루 값이 들쭉날쭉해서 빵 값 맞추기가 쉽지 않아.'],
-  '대장장이': ['호미며 낫이며 자꾸 닳아서 농부들이 찾아와야 불을 때지.', '경비병들 칼날 갈아 주는 것도 내 몫이야.'],
-  '목수 겸 수레공': ['대농 집 바퀴 하나 손보고 나면 해가 기울어.', '빈집들이 늘어가는 걸 보면 목수 일감도 예전 같지 않아.'],
-  '재봉사': ['양털이나 가죽이 들어와야 방한복을 짓지. 겨울 오기 전에 바빠.', '운반꾼 장갑은 두껍게 기워 줘야 오래 버텨.'],
-  '숲 사냥꾼': ['황무지까지 안 가도 숲 가장자리에 짐승 흔적이 내려와.', '뒤틀린 놈들 상대는 헌터 몫이고, 나는 짐승만 쫓아.'],
-  '의원': ['다친 경비병이랑 품꾼들이 제일 자주 들르지.', '약값이 부담되니 아파도 참다가 늦게 오는 사람이 많아.'],
-  '운반꾼': ['수레 바퀴가 삐걱대는데 수리할 돈부터 아껴야지.', '방앗간에서 장터까지 하루에 몇 번을 오가는지 몰라.'],
-  '농사 품꾼': ['내 밭은 없어도 남의 집 일손 도우면서 입에 풀칠은 해.', '대농 집에서 불러 줄 때 한 칸이라도 더 해야지.'],
-  '영주': ['연방이 맡긴 주다. 기둥이 떠났다고 무너지게 둘 수는 없지.', '한 달에 한 번 세금을 걷어야 경비대와 학교를 유지한다.'],
-  '세금 실무자': ['장부에 적힌 집 형편이 제각각이라 세금 맞추기가 만만치 않소.', '판매대금엔 세금을 안 붙이니 집집마다 보유한 땅과 살림 기준으로 살피고 있소.'],
-  '경비병': ['밤엔 분지 밖으로 나가지 마. 들개가 내려온다.', '어제 서쪽 황무지에서 빛이 보였다는 놈이 있었어. 헛것이었으면 좋겠군.', '경비대장은 연방에서 내려보낸 사람이야. 우리 병사는 주가 뽑았고. 말을 잘 안 섞지.'],
-  '교사': ['너희는 4년 동안 감각만 익혔다. 첫 변환은 심판 날이야.', '올해는 주 사람이 다 학교 앞에 모일 거다. 기둥이 죽은 뒤 첫 심판이니까.', '심판관도 모르는 재질이 수두룩해. 쓸모없다고 찍힌 아이가 다 쓸모없는 건 아니야.', '학교는 공짜야. 빈민층 애들은 밥도 옷도 여기서 받아. 1단계까지만.'],
-  '학생심판전': ['곧 심판이야. 무슨 빛이든 나왔으면 좋겠어.', '엄마가 그러는데, 돌이 나와도 괜찮대. 그냥 살면 된대.', '어른들이 다 우리 머리카락만 쳐다볼 거래. 다음 기둥이 나오나 하고.'],
-  '학생심판후': ['이제 알았으니까 됐어. 그냥 사는 거지.', '심판관 아저씨 얼굴 봤어? 우리 같은 건 하루에 백 명은 볼걸.', '해가 바뀌면 스물이야. 그때부턴 계약도 하고 주 밖으로도 나갈 수 있대.'],
-  '아이': ['난 아직 멀었어.', '수련은 지루해. 눈 감고 손끝만 느끼는 거야.', '강에 손 넣으면 터져 죽는대. 진짜야?'],
-  '헌터': ['핵 하나면 한 달은 먹고 산다.', '황무지 것들이 다 덤비진 않아. 덤비는 놈이 무서운 거지.', '내 재질은 쓸모없어. 대신 {item}이 있지.'],
-  '보온석 관리인': ['여름내 볕을 먹여둬야 겨울밤을 버틴다.', '겨울엔 저녁마다 집집마다 돌을 돌려. 돈 못 낸 집은 빼라는데, 그게 쉽나.', '무역주에서 돌 값을 올리면 여기선 사람이 죽어.', '기둥의 집에도 돌을 넣었지. 겨울마다 매일 저녁. 이젠 손자 하나 몫이야.'],
-  '기둥 가문': ['할아버지가 살아 계실 땐 너희가 다 길을 비켰지. 이젠 눈도 안 마주쳐.', '범인은 이 분지 안에 있어. 냄새가 나.', '영주 놈들은 방 한 장 붙이고 끝이야. 중앙주는 묻지도 않고.', '흙은 남았어. 근데 이제 아무도 이 집에 머리를 숙이지 않아.'],
-  '상단 호위': ['길목엔 늘 도적이 있어. 등잔주는 경비가 얇다고 소문났거든.', '무역주에선 이 정도 마을은 마을 축에도 안 껴.', '짐에 손대지 마. 농담 아니야.'],
-  '무역주 상인': ['보온석은 무역주 값이야. 싫으면 얼어 죽든가.', '유물이 필요하면 말해. 일반부터 희귀까지 있지.', '기둥 하나 잃은 주에 오래 있을 생각은 없어. 무역주에선 다들 등잔주 끝났다고 해.'],
-  '가족': ['오늘 집안 밭일 거들어 줄 거지? 밥은 챙겨 먹어.', '요즘 형편이 만만치 않으니 일손이 하나라도 아쉽다.', '잠자리랑 끼니는 걱정 마. 대신 네 몫은 해 줘야지.'],
-  noon: ['점심은 집에서 먹어야 힘이 나지.', '좀 쉬었다가 다시 나간다.', '물 좀 마셔. 오후 일이 길어.'],
-  hurt: ['밤에 그것들이 왔어. 이 팔은 이제 내 것이 아니야.', '움직일 만해지면 다시 나가야지. 일은 안 기다려.', '살았으면 된 거야.'],
-  hungry: ['며칠째 제대로 못 먹었어. 애들 먼저 먹이고.', '돌 값 낼 돈이 없어. 오늘 밤이 걱정이야.', '무슨 수를 써야지. 손가락 하나쯤은… 아니야, 아무것도.'],
-  '기사': ['연방의 일로 왔다. 길을 비켜라.', '뒤틀린 것은 하나도 남기지 않는다. 그게 내 일이다.', '이 작은 주에서 쓸 만한 재질이 나오면 중앙주로 보내라.'],
-  '징세관': ['주세다. 기둥이 죽었다고 세금이 줄진 않아.', '장부에 적힌 대로 걷을 뿐이다.', '못 내면 곡식으로 가져간다.'],
-  '경비대장': ['나는 연방이 보낸 사람이다. 이 주 사람이 아니지.', '도둑질, 무단 침입, 금광인 도주. 다 내 장부에 남는다.', '병사들은 주가 뽑지만, 나는 중앙주가 뽑았다.'],
-  nameless: ['여기선 아무도 옛날을 묻지 않아. 너도 묻지 마.', '이름을 알면 우리는 끝나. 돌아가는 건 지금의 우리가 죽는 거야.', '배고프면 말해. 먹이를 나누는 게 여기 법이야.', '네가 누구였는지 궁금하지? 다들 그래. 참는 거야.'],
-};
+// ───────── 대사 데이터 (Gemini 작성, docs/gemini-dialogue-handoff.md 7장) ─────────
+// lines.json = 직업별 평소 대사, talk.json = 성향·계절·날씨·때·사이·죽음·함께 겪은 일·연애.
+// 문장 속 {player} {name} {mat} {job} {who}는 say()가 fill()로 채운다.
+
+/** 직업·상황별 대사. 키는 직업 이름(학생은 학생심판전/후), noon·hurt·hungry·가족·nameless */
+export const LINES = linesData as unknown as Record<string, string[]>;
+
+type Pm = '+' | '-';
+interface TalkLines {
+  trait: Record<`${TraitName}${Pm}`, string[]>;
+  season: Record<Season, string[]>;
+  weather: Record<Weather, string[]>;
+  time: Record<'새벽' | '아침' | '낮' | '저녁' | '밤', string[]>;
+  bond: Record<'처음' | '아는 사이' | '친한 사이' | '가까운 사람' | '껄끄러운 사이', string[]>;
+  dead: string[];
+  sharedTag: Record<string, string[]>;
+  romance: Record<'playerLover' | 'playerCrush' | 'otherLover' | 'otherCrush', string[]>;
+}
+const TALK = talkData as unknown as TalkLines;
+
+/** 틀 하나를 골라 말하는 사람(n) 기준으로 빈칸을 채운다. who는 이야기 속 다른 사람 */
+function say(n: Npc, lines: readonly string[], who?: string): string {
+  return fill(rpick(lines), { player: P.name, name: n.name, mat: n.mat, job: n.job, who });
+}
 
 /** 프롤로그의 담임 (prologue/ch4.ts setupPrologue가 이 이름으로 고정한다) */
 export const IRON_KNIGHT = '철의 기사';
@@ -81,59 +66,42 @@ function knightLine(): string {
   );
 }
 
-/** 누가 죽은 뒤 사람들이 하는 말 (죽은 사람 이름이 들어간다) */
-const DEAD_LINES = [(d: string) => `${J(d, '이', '가')} 죽었어. 어젯밤까지 같이 밥 먹었는데.`, (d: string) => `${d} 장례는 내일이래. 남은 흙에 묻어준대.`];
-
 /** 같이 겪은 과거 사건(양면 사연)이 있을 때 비치는 말 */
 function sharedTagLine(n: Npc): string | null {
   const tag = n.life?.sharedTag;
   const partner = n.life?.sharedPartner;
-  if (!tag || !partner) return null;
-  if (tag === 'mill_cart') return `${partner} 말이야, 그날 빗길 수레 밑에서 손 안 내밀었으면 진짜 크게 다칠 뻔했지.`;
-  if (tag === 'winter_stone') return `지난겨울 ${partner} 이야기만 나오면 아직도 속이 쓰려. 그때 기억이 너무 선명해서.`;
-  if (tag === 'forest_hound') return `서쪽 숲에서 들개 떼 만났을 때 ${J(partner, '이', '가')} 옆에 있었어서 다행이었지.`;
-  if (tag === 'lost_purse') return `장터 돈주머니 일 겪고 나서 ${J(partner, '을', '를')} 전보다 훨씬 믿게 됐어.`;
-  return null;
+  const lines = tag && TALK.sharedTag[tag];
+  if (!lines || !partner) return null;
+  return say(n, lines, partner);
 }
 
-/** 연애 감정·연인 관계일 때 나오는 대사 */
+/** 연애 감정·연인 관계일 때 나오는 대사. 상대가 주인공이면 주인공에게, 아니면 그 사람 이야기를 한다 */
 function romanceLine(n: Npc): string | null {
   const rom = n.life?.romance;
-  if (!rom || rom.stage === '없음' || !rom.partnerName) return null;
-  if (rom.partnerId === -1) {
-    if (rom.stage === '연인') {
-      return rpick([
-        `요즘 일손이 모자라 정신없지? 밤엔 잠깐이라도 등잔불 옆에 같이 앉자, ${P.name}.`,
-        `무슨 일이 터져도 등잔주 안에 네 편은 하나 확실히 있다고 생각해 줘.`,
-        `${P.name}, 다치지 말고 들어가. 오늘 저녁엔 내가 먼저 기다릴게.`,
-      ]);
-    }
-    return rpick([
-      `요즘은 이상하게 네 발소리만 들려도 고개가 먼저 돌아가네.`,
-      `시간 날 때 잠깐 얘기 좀 할 수 있을까? 요즘 할 말이 좀 있어.`,
-    ]);
-  }
-  if (rom.stage === '연인') {
-    return rpick([
-      `요즘 ${rom.partnerName} 생각하느라 일손이 잠깐씩 멈춘다니까.`,
-      `어제 저녁에 ${J(rom.partnerName, '과', '와')} 보온석 앞에서 한참 이야기 나눴어.`,
-    ]);
-  }
-  return `요즘 ${J(rom.partnerName, '이', '가')} 자꾸 눈에 밟히네.`;
+  if (!rom || rom.stage === '없음' || rom.stage === '결별' || !rom.partnerName) return null;
+  const lover = rom.stage === '연인';
+  if (rom.partnerId === -1) return say(n, TALK.romance[lover ? 'playerLover' : 'playerCrush']);
+  return say(n, TALK.romance[lover ? 'otherLover' : 'otherCrush'], rom.partnerName);
 }
 
-/** 성향이 아주 높거나(+) 낮을(-) 때 하는 말 */
-const TRAIT_LINE: Record<string, string> = {
-  '연방신뢰+': '아이를 바치는 건 연방을 지키는 일이야. 위에서 다 계산이 있겠지.',
-  '연방신뢰-': '심판 하루로 사람을 어떻게 알아. 다 중앙주 좋자고 하는 소리지.',
-  '인정+': '황무지 것들도 원래는 사람이었어. 굶는 사람 보면 그냥 지나치기가 어렵네.',
-  '인정-': '자기 밥그릇부터 챙겨야지. 남 사정 다 봐주다간 우리 집이 먼저 굶어.',
-  '자기보호+': '기둥이 쓰러졌을 때 제일 먼저 조심한 사람들이 살아남은 거야.',
-  '야망+': '언젠가 이 주를 뜰 거야. 중앙주든 무역주든 올라갈 자리가 있을 테니.',
-  '의리+': '한번 정을 준 사람 일이면 손해를 좀 보더라도 모른 척할 수가 없어.',
-  '사교성+': '사람들 얼굴 보고 이야기 좀 나눠야 하루가 풀려.',
-  '사교성-': '낯선 사람 많은 장터보다 조용히 아는 사람 곁에 있는 게 편해.',
-};
+/** 지금 시각의 때 (새벽 4~6, 아침 6~11, 낮 11~17, 저녁 17~21, 밤 21~4) */
+function timeBand(): keyof TalkLines['time'] {
+  const h = hourOf();
+  return h >= 4 && h < 6 ? '새벽' : h >= 6 && h < 11 ? '아침' : h >= 11 && h < 17 ? '낮' : h >= 17 && h < 21 ? '저녁' : '밤';
+}
+
+/**
+ * 계절·날씨·때·사이 가운데 하나를 골라 하는 말. 직업 대사만 되풀이되지 않게 가끔 섞는다.
+ * 사이 말은 주인공과 쌓인 인연(bondLabel)이 '아는 사이' 이상일 때만 후보에 든다.
+ */
+function ambientLine(n: Npc): string {
+  const pools: string[][] = [TALK.season[seasonOf(dayOf())], TALK.weather[G.weather as Weather] ?? TALK.weather['맑음'], TALK.time[timeBand()]];
+  const label = bondLabel(n.bond);
+  if (label === '아는 사이' || label === '친한 사이' || label === '가까운 사람') pools.push(TALK.bond[label]);
+  return say(n, rpick(pools));
+}
+
+
 
 /**
  * 트라우마 50 이상일 때 버티는 법이 묻어나는 말 (units/coping.ts). 없으면 null.
@@ -181,18 +149,27 @@ export function talkLine(n: Npc): string | null {
   if (coping) return coping;
   const quirk = quirkLine(n); // 겉과 속이 다른 결 (village/quirks.ts)
   if (quirk) return quirk;
-  if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return rpick(LINES.hurt);
-  if (n.home && n.home.hunger >= 2 && chance(0.6)) return rpick(LINES.hungry);
-  if (n.home === P.home && chance(0.5)) return rpick(LINES['가족']);
+  if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return say(n, LINES.hurt);
+  if (n.home && n.home.hunger >= 2 && chance(0.6)) return say(n, LINES.hungry);
+  const family = n.home === P.home;
+  if (family && chance(0.5)) return say(n, LINES['가족']);
+  // 처음 말을 섞는 사람의 첫마디, 주인공과 사이가 틀어진 사람의 퉁명한 말 (같은 반 친구와 식구는 이미 아는 사이)
+  if (!n.met && !family && n.job !== '학생' && chance(0.7)) return say(n, TALK.bond['처음']);
+  if (bondLabel(n.bond) === '원수' && chance(0.5)) return say(n, TALK.bond['껄끄러운 사이']);
   if (G.clues.includes('erased') && (n.job === '경비대장' || chance(0.15))) return n.job === '경비대장' ? '기둥은 병으로 죽었다. 장부에 그렇게 적혀 있다. 다른 말은 하지 마라.' : '기둥 어르신은 병으로 가셨대. …그렇다니까 그런 거지.';
   if (n.job === '기사' && P.matKind === 'war' && P.stage < 2) return '너, 전쟁 재질이라지. 중앙주로 와라. 기사단은 늘 사람이 모자라.';
-  if (n.job === '기사' || n.job === '징세관' || n.job === '경비대장') return rpick(LINES[n.job]);
-  if (n.job === '흙꾼' && (G.pillarSkip || G.pillarDead)) return rpick(LINES['흙꾼실직']);
+  if (n.job === '기사' || n.job === '징세관' || n.job === '경비대장') return say(n, LINES[n.job]);
+  if (n.job === '흙꾼' && (G.pillarSkip || G.pillarDead)) return say(n, LINES['흙꾼실직']);
+  // 마을에 난 일 (공급 위기, 최근 며칠의 사건, 심판 앞뒤, 새해, 기둥 살해·떠나는 집)
+  if (chance(0.35)) {
+    const v = villageLine(n);
+    if (v) return v;
+  }
   // 최근 이틀 안의 소문
   const fresh = rumors.filter((r) => dayOf() - r.day <= 2);
   if (fresh.length && chance(0.4)) return rpick(fresh).t;
-  if (G.lastDeadName && chance(0.3)) return rpick(DEAD_LINES)(G.lastDeadName);
-  if (n.key === 'noon' && chance(0.6)) return rpick(LINES.noon);
+  if (G.lastDeadName && chance(0.3)) return say(n, TALK.dead, G.lastDeadName);
+  if (n.key === 'noon' && chance(0.6)) return say(n, LINES.noon);
   // 플레이어에게 실제 도움을 받은 적이 있을 때만 고마움을 말한다
   if (n.life?.rels?.[-1]?.helped && chance(0.45)) {
     return '그날 도와줘서 정말 고마웠어. 덕분에 급한 불을 껐어.';
@@ -202,15 +179,17 @@ export function talkLine(n: Npc): string | null {
   if (rom && chance(0.5)) return rom;
   const shared = sharedTagLine(n);
   if (shared && chance(0.35)) return shared;
-  // 성향이 드러나는 말
+  // 계절·날씨·때·사이 이야기
+  if (chance(0.25)) return ambientLine(n);
+  // 성향이 드러나는 말 (가장 먼저 걸리는 성향 하나)
   if (!['아이', '학생', '기둥 가문', '상단 호위', '무역주 상인'].includes(n.job) && chance(0.3)) {
     for (const k of ['연방신뢰', '인정', '자기보호', '야망', '의리', '사교성'] as TraitName[]) {
       const v = n.tr[k];
-      if (v > 75 && TRAIT_LINE[k + '+']) return TRAIT_LINE[k + '+'];
-      if (v < 25 && TRAIT_LINE[k + '-']) return TRAIT_LINE[k + '-'];
+      if (v > 75) return say(n, TALK.trait[`${k}+`]);
+      if (v < 25) return say(n, TALK.trait[`${k}-`]);
     }
   }
   // 직업 대사
   const key = n.job === '학생' ? (n.mat.startsWith('아직') ? '학생심판전' : '학생심판후') : n.job;
-  return rpick(LINES[key] || LINES['농부']).replace('{item}', n.item || '');
+  return say(n, LINES[key] || LINES['농부']);
 }

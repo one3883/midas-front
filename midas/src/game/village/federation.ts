@@ -23,7 +23,7 @@ export function knightGlow(n: Npc) {
   glowers.push({ n, c: MAT_COLOR[n.mat] || [220, 220, 255], until: G.mins + 4 });
   if (!n.glowLogged) {
     n.glowLogged = true;
-    log(`${J(who(n), '이', '가')} 변환한다. ${n.mat} 빛이 마을 끝에서도 보일 만큼 번진다.`);
+    log(`${J(who(n), '이', '가')} 몸을 바꾼다. ${n.mat} 빛이 마을 끝에서도 보일 만큼 번진다.`);
   }
 }
 
