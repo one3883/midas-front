@@ -29,6 +29,7 @@ import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/aware
 import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
+import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
@@ -924,6 +925,7 @@ export function talk() {
     ...innRumorOpts,
     ...secretOpts,
     { label: '길을 묻는다', fn: () => askWay(n) },
+    ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
     ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
@@ -999,6 +1001,26 @@ export function talk() {
     ], P);
   }
   step();
+}
+
+/** 트라우마가 쌓인 사람을 위로하는 방법 고르기 (규칙: village/comfort.ts) */
+function openComfortMenu(n: Npc) {
+  const ways = comfortWays(n);
+  choose(
+    `${J(n.name, '이', '가')} 요즘 많이 지쳐 보인다. 어떻게 곁에 있어 줄까.`,
+    [
+      ...ways.map((w) => ({
+        label: w.label,
+        disabled: w.disabled,
+        fn: () => {
+          const r = comfort(n, w.way);
+          log(r.text);
+        },
+      })),
+      { label: '그만둔다', fn: () => {} },
+    ],
+    n,
+  );
 }
 
 /** 친밀도에 따른 속내·다툼·화해·고백 장면 */

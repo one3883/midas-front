@@ -673,7 +673,7 @@ export function stepNpc(n: Npc, h: number) {
     const grim = G.corpses.find((c) => c.carrier === undefined && G.mins - c.at >= 180 && cheb(n, c) <= 5);
     if (grim) {
       n.traumaCorpseDay = dayOf();
-      addTrauma(n, 15);
+      addTrauma(n, 15, 'corpse');
     }
   }
 
@@ -697,6 +697,7 @@ export function stepNpc(n: Npc, h: number) {
   if (marketT.some(([x, y]) => x === n.x && y === n.y)) processMarketArrival(n);
   if (bidA[I(n.x, n.y)] === B.indexOf(innH) && (n.key === 'tavern' || (n.key === 'eve' && p.zone === 'inn'))) {
     stepTavernVisit(n, dayOf());
+    if (!G.npcs.includes(n)) return; // 여관에서 무너져 뒤틀렸으면 더 움직이지 않는다
   }
   if (p.key === 'sleep') {
     if (n.plan?.key !== 'sleep') {

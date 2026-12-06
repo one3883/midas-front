@@ -228,6 +228,16 @@ export interface LifeRecord {
   rels?: Record<number, NpcRel>;
 }
 
+/** 트라우마의 원인 (units/coping.ts griefText가 말로 바꾼다) */
+export type GriefCause = 'death' | 'friendDeath' | 'corpse' | 'tavern' | 'hunger' | 'cold' | 'brawl' | 'twisted' | 'twistSeen';
+
+export interface Grief {
+  cause: GriefCause;
+  name?: string; // 원인이 된 사람 이름 (죽은 식구, 탕진한 식구 등)
+  day: number;
+  weight: number; // 그때 오른 트라우마 양. 더 큰 일이 오면 바뀐다
+}
+
 // ───────── 사람 (NPC) ─────────
 
 export type Gender = 'M' | 'F';
@@ -288,6 +298,8 @@ export interface Npc {
   scaredUntil?: number;
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
+  grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
+  comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
   fetch?: boolean;

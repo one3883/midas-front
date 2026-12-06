@@ -50,6 +50,13 @@ import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
+import { COPING_RELIEF, breakdownOf, copingOf, copingReliefToday } from '../src/game/units/coping';
+import { plan } from '../src/game/units/schedule';
+import { canWorkNpc } from '../src/game/village/farmEconomy';
+import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { canComfortToday, comfort } from '../src/game/village/comfort';
+import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
+import { dayOf } from '../src/game/core/time';
 
 seedEvents(412);
 initVillage();
@@ -333,7 +340,12 @@ const [tVictim, tKin] = family(tHouse);
 tKin.trauma = 0;
 npcDie(tVictim, '실험용 사고로');
 assert.ok((tKin.trauma ?? 0) >= 35, '가족 사망 시 남은 식구 트라우마가 크게 쌓여야 함');
+assert.equal(tKin.grief?.cause, 'death', '식구가 죽으면 그 죽음이 가장 아픈 일(grief)로 남아야 함');
+assert.equal(tKin.grief?.name, tVictim.name, 'grief에 죽은 식구 이름이 남아야 함');
 
+// 75~94 난동은 분노형(인정 < 35, 자기보호 < 40)만 확실히 일으킨다 (units/coping.ts)
+tKin.tr.인정 = 20;
+tKin.tr.자기보호 = 20;
 tKin.trauma = 78;
 const innPatron = G.npcs.find((n) => n !== tKin && n.home !== innH && n.job !== '아이')!;
 innPatron.trauma = 0;
@@ -348,6 +360,8 @@ assert.ok((innPatron.trauma ?? 0) >= 12, '여관 난동 피해자도 트라우�
 assert.ok((tKin.trauma ?? 0) < 78, '여관 난동으로 분노를 터뜨리면 일시적으로 트라우마가 내려가야 함');
 
 const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !== innH && n.job !== '아이')!;
+spiralNpc.tr.인정 = 20; // 95 이상 분노형은 반드시 뒤틀린다 (다른 사람은 70%)
+spiralNpc.tr.자기보호 = 20;
 spiralNpc.trauma = 96;
 spiralNpc.x = innH.floors[0][0];
 spiralNpc.y = innH.floors[0][1];
@@ -518,6 +532,111 @@ assert.ok(B.find((b) => b.name === '직물점')!.floors.some(([x, y]) => furn[I(
 assert.ok(B.find((b) => b.name === '대장간')!.floors.some(([x, y]) => furn[I(x, y)] === F_FORGE), '대장간 안에 용광로 가구가 있어야 함');
 assert.ok(B.find((b) => b.name === '의원')!.floors.some(([x, y]) => furn[I(x, y)] === F_ALCHEMY), '의원 안에 약초 조제대 가구가 있어야 함');
 assert.ok(houses.some((h) => h.floors.some(([x, y]) => furn[I(x, y)] === F_KITCHEN_STOVE)), '일반 살림집 안에 부뚜막 화덕이 있어야 함');
+
+// 16. 트라우마 버티는 법: 분노형만 늘 난동 · 다른 사람은 낮은 확률 · 틀어박힘 · 집에서 무너짐 · 위로하기
+G.foes = [];
+const adultsForCoping = G.npcs.filter((n) => n.home !== innH && !['아이', '기둥', '학생'].includes(n.job) && !n.outsider && !n.home.visitor);
+const calmNpc = adultsForCoping[0];
+Object.assign(calmNpc.tr, { 인정: 60, 자기보호: 60, 야망: 30, 사교성: 50, 의리: 70 });
+assert.equal(copingOf(calmNpc), '털어놓음', '두드러진 성향이 없으면 털어놓아 버텨야 함');
+calmNpc.trauma = 80;
+let calmTantrums = 0;
+for (let dd = 0; dd < 400; dd++) if (breakdownOf(calmNpc, dd) === 'tantrum') calmTantrums++;
+assert.ok(calmTantrums > 0 && calmTantrums < 80, `분노형이 아니면 75~94 난동은 낮은 확률(약 10%)이어야 함: ${calmTantrums}/400`);
+assert.equal(breakdownOf(calmNpc, 7), breakdownOf(calmNpc, 7), '같은 날 같은 사람은 늘 같은 결과여야 함');
+const quietDay = [...Array(400).keys()].find((dd) => breakdownOf(calmNpc, dd) === 'none')!;
+calmNpc.x = innH.floors[1][0];
+calmNpc.y = innH.floors[1][1];
+calmNpc.tavernSlot = undefined;
+calmNpc.pastime = { slot: `${quietDay}:eve-calm`, plan: { key: 'tavern', label: '여관 모임', zone: 'inn' } };
+stepTavernVisit(calmNpc, quietDay);
+assert.ok(G.npcs.includes(calmNpc) && (calmNpc.trauma ?? 0) >= 70, '무너지지 않는 날엔 여관에서 평소대로 지내야 함');
+
+const angryNpc = adultsForCoping[1];
+Object.assign(angryNpc.tr, { 인정: 20, 자기보호: 20 });
+angryNpc.trauma = 80;
+assert.equal(copingOf(angryNpc), '분노');
+assert.ok([...Array(50).keys()].every((dd) => breakdownOf(angryNpc, dd) === 'tantrum'), '분노형은 75~84에서 늘 난동이어야 함');
+
+const shutIn = adultsForCoping.find((n) => n.job === '농부' && n !== calmNpc && n !== angryNpc)!;
+Object.assign(shutIn.tr, { 인정: 50, 자기보호: 70, 야망: 30, 사교성: 20, 의리: 50 });
+shutIn.trauma = 80;
+assert.equal(copingOf(shutIn), '틀어박힘');
+assert.equal(plan(shutIn, 10).key, 'withdraw', '틀어박힘형은 트라우마 75 이상이면 낮에도 집에 틀어박혀야 함');
+assert.equal(canWorkNpc(shutIn), false, '틀어박힌 날은 일을 안 나가야 함 (품삯 0)');
+assert.equal(iconFor({ ...shutIn, key: 'withdraw', path: [] }), 'DOTS', '틀어박힘 key에 머리 위 아이콘이 있어야 함');
+
+// 위로하기: 맞는 방법이면 크게, 틀어박힌 사람에게 억지로 말을 걸면 오히려 나빠진다
+calmNpc.trauma = 60;
+calmNpc.comfortDay = undefined;
+assert.equal(canComfortToday(calmNpc), true);
+const listened = comfort(calmNpc, 'listen');
+assert.ok(listened.matched && calmNpc.trauma === 48, `털어놓는 사람은 들어 주면 크게 풀려야 함: ${calmNpc.trauma}`);
+assert.equal(canComfortToday(calmNpc), false, '위로는 한 사람에게 하루 한 번');
+assert.equal(calmNpc.life?.rels?.[-1]?.helped, true, '무너지기 직전(50)에서 내려오면 고마움이 기억에 남아야 함');
+shutIn.trauma = 60;
+shutIn.comfortDay = undefined;
+const pushed = comfort(shutIn, 'listen');
+assert.ok(pushed.worse && shutIn.trauma === 62, '틀어박힌 사람에게 억지로 말을 걸면 더 괴로워해야 함');
+shutIn.comfortDay = undefined;
+addItem(P.inv, 'bread', 1);
+const breadBefore = shutIn.home.goods?.bread ?? 0;
+const leftFood = comfort(shutIn, 'food');
+assert.ok(leftFood.matched && shutIn.trauma === 50, '틀어박힌 사람은 먹을 것을 두고 가면 풀려야 함');
+assert.equal(shutIn.home.goods?.bread, breadBefore + 1, '두고 간 빵은 실제로 그 집 곳간에 들어가야 함');
+
+// 버티는 법대로 지낸 날은 조금 삭는다 (안 하면 그대로)
+shutIn.key = 'withdraw';
+assert.equal(copingReliefToday(shutIn, dayOf()), COPING_RELIEF, '틀어박혀 지낸 날은 트라우마가 조금 삭아야 함');
+const workaholic = adultsForCoping.find((n) => n !== calmNpc && n !== angryNpc && n !== shutIn)!;
+Object.assign(workaholic.tr, { 인정: 50, 자기보호: 50, 야망: 80 });
+workaholic.trauma = 60;
+assert.equal(copingOf(workaholic), '일에 몰두');
+workaholic.otDay = dayOf() - 1;
+assert.equal(copingReliefToday(workaholic, dayOf()), 0, '일에 파묻히지 않은 날은 삭지 않아야 함');
+workaholic.otDay = dayOf();
+assert.equal(copingReliefToday(workaholic, dayOf()), COPING_RELIEF, '쉬는 시간에도 일한 날은 삭아야 함');
+
+// 여관에 안 간 날, 트라우마 95 이상이면 누구든 집에서 무너진다
+shutIn.trauma = 97;
+shutIn.x = shutIn.home.floors[0][0];
+shutIn.y = shutIn.home.floors[0][1];
+shutIn.tavernSlot = undefined;
+const homeDay = dayOf();
+const homeFate = breakdownOf(shutIn, homeDay);
+assert.notEqual(homeFate, 'none', '95 이상은 누구나 무너질 수 있어야 함');
+stepHomeBreakdowns(homeDay);
+if (homeFate === 'twist') {
+  assert.equal(G.npcs.includes(shutIn), false, '집에서 뒤틀리면 마을 사람 명단에서 빠져야 함');
+  assert.ok(G.foes.some((f) => f.origin === shutIn.name), '집 안에 뒤틀린 자가 나타나야 함');
+} else {
+  assert.ok((shutIn.trauma ?? 0) < 97, '집에서 난동을 부리면 트라우마가 잠깐 내려가야 함');
+}
+G.foes = [];
+
+// 17. 깊이 아는 이웃: 인연 25를 넘으면 바로, 14일 뒤엔 점수 순으로 8자리를 채우고, 사라지면 자리를 비운다
+P.story = 'free';
+P.gone = false;
+G.confidants = [];
+G.confidantStart = -1;
+for (const n of G.npcs) n.bond = 0;
+const classmateC = G.npcs.find((n) => n.job === '학생' && canBeConfidant(n))!;
+const neighborC = G.npcs.find((n) => n.job !== '학생' && canBeConfidant(n) && n.home !== P.home)!;
+classmateC.bond = 30;
+neighborC.bond = 30;
+const cDay = dayOf();
+stepConfidantsMidnight(cDay);
+assert.deepEqual([...G.confidants].sort(), [classmateC.id, neighborC.id].sort(), '14일 전에는 인연 25를 넘은 사람만 바로 들어와야 함');
+npcDie(neighborC, '실험용 사고로');
+stepConfidantsMidnight(cDay + 1);
+assert.equal(G.confidants.includes(neighborC.id), false, '죽은 사람은 자정에 자리를 비워야 함');
+stepConfidantsMidnight(cDay + 14);
+assert.equal(G.confidants.length, SIM_SLOTS, '14일이 지나면 남은 자리를 점수 순으로 채워야 함');
+assert.ok(G.confidants.every((id) => G.npcs.some((n) => n.id === id && canBeConfidant(n))), '명단에는 마을에 있는 사람만 있어야 함');
+const savedConfidants = [...G.confidants];
+saveGame();
+loadGame();
+assert.deepEqual(G.confidants, savedConfidants, '저장했다 불러와도 명단이 같아야 함');
 
 console.log('TEST SUITE PASSED:', {
   iconsChecked: allIds.length,

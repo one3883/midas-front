@@ -38,7 +38,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -211,6 +211,8 @@ export function loadGame() {
   G.lastTax = G.lastHunt = G.lastCrisisDay = G.lastMoodDay = -99;
   G.nextSecretId = 1;
   G.smuggleFavor = 0;
+  G.confidants = []; // 옛 저장에는 없다: 다음 자정에 그때의 인연으로 고른다
+  G.confidantStart = -1;
   G.econInit = false;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
@@ -222,6 +224,8 @@ export function loadGame() {
   G.nextLaborId = 1;
   G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, exported: 0, taxCollected: 0, stipendPaid: 0 };
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
+  G.confidants = Array.isArray(st.confidants) ? [...st.confidants] : [];
+  if (st.confidantStart === undefined) G.confidantStart = -2; // 옛 저장: 지켜보는 기간이 이미 지난 것으로 본다
   P.x = st.px;
   P.y = st.py;
   usedNames.clear();

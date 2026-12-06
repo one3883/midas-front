@@ -17,6 +17,7 @@ import { theftPlanFor } from '../village/economy';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
+import { withdrawnToday } from './coping';
 import { family } from './people';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
@@ -234,6 +235,8 @@ export function plan(n: Npc, h: number): Plan {
   const theftPlan = theftPlanFor(n);
   if (theftPlan) return theftPlan;
   const d = dayOf();
+  // 트라우마로 틀어박힌 날: 일도 쉬는 일도 없이 집 안에만 있는다 (잠은 평소대로. units/coping.ts)
+  if (withdrawnToday(n, d) && baseplan(n, h).key !== 'sleep') return { key: 'withdraw', label: '집에 틀어박혀 나오지 않는다', zone: 'home' };
   const carryPlan = carryPlanFor(n, h);
   if (carryPlan) return carryPlan;
   const job = activeLaborJobOf(n);

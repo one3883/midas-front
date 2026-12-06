@@ -10,6 +10,8 @@ import { foeSprite } from '../render/sprites';
 import { PARTS, lostParts } from '../units/body';
 import { isFoeUnit } from '../units/awareness';
 import { traitText } from '../units/relations';
+import { COPING_TEXT, copingOf, griefLabel } from '../units/coping';
+import { isConfidant } from '../village/confidants';
 import { houseName } from '../village/economy';
 import { ensureLifeRecords } from '../village/lifeStories';
 import { corners, nine } from './assets';
@@ -94,8 +96,12 @@ function buildRecordLines(who: Npc | Foe): string[] {
     lines.push(...foeStatusLines(who));
   } else {
     lines.push(...npcBodyLines(who));
+    if (isConfidant(who)) lines.push('[깊이 아는 사이] 자주 마주치며 마음을 쌓아 온 사람이다');
     if ((who.trauma ?? 0) >= 40) {
-      lines.push(`[심신] ${who.trauma! >= 75 ? '격분 임계' : '불안 누적'} (트라우마 ${who.trauma})`);
+      const t = who.trauma!;
+      const state = t >= 95 ? '무너지기 직전' : t >= 75 ? '격분 임계' : t >= 50 ? '버티는 중' : '불안 누적';
+      const cause = griefLabel(who);
+      lines.push(`[심신] ${state} (트라우마 ${t}) · ${COPING_TEXT[copingOf(who)]}${cause ? ` · 원인: ${cause}` : ''}`);
     }
   }
 

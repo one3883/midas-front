@@ -39,3 +39,14 @@ export const rpick = <T>(a: readonly T[]): T => a[Math.floor(eventRandom() * a.l
 
 /** a 이상 b 이하 정수 (매번 다른 난수) */
 export const rint = (a: number, b: number) => a + Math.floor(eventRandom() * (b - a + 1));
+
+/**
+ * (a, b, c)로 0 이상 1 미만의 고정된 값. 같은 입력이면 늘 같은 값.
+ * 저장했다 불러와도 같은 답이 나와야 하는 판정(쉬는 시간 고르기, 트라우마 반응 등)에 쓴다.
+ */
+export function hash01(a: number, b: number, c: number): number {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}

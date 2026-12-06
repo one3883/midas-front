@@ -10,6 +10,7 @@
 //
 // 고른 이유는 n.why에 남는다. 고른 사람을 누르면 화면 왼쪽 위 정보창에 보인다 (ui/hud.ts).
 
+import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { isWet, seasonOf } from '../core/time';
 import type { Building, Npc, Plan, TraitName } from '../core/types';
@@ -18,6 +19,7 @@ import { P, pMonster } from '../player/player';
 import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
 import { getNpcRelScore, recordMutualAction } from '../village/lifeStories';
+import { copingOf, traumaBand } from './coping';
 import { family } from './people';
 import { TRAIT_LABEL } from './relations';
 
@@ -36,13 +38,6 @@ interface Option {
   why: string; // 점수를 가장 많이 올린 이유 (예: '유대 82')
 }
 
-/** (a, b, c)로 0 이상 1 미만의 고정된 값. 같은 입력이면 늘 같은 값 */
-function hash01(a: number, b: number, c: number): number {
-  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
 
 /** 문자열 → 숫자 (칸 이름을 hash01에 넣으려고) */
 function strNum(s: string): number {
@@ -113,6 +108,10 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   const danger = G.foes.some((f) => f.aggr && !f.follow) || (n.scaredUntil || 0) > G.mins || pMonster();
   const opts: Option[] = [];
   const add = (plan: Plan, indoor: boolean, sc: [number, string]) => opts.push({ plan, indoor, score: sc[0], why: sc[1] });
+  // 트라우마 50 이상이면 버티는 법(units/coping.ts)이 쉬는 시간을 끌어당긴다. 75 이상이면 더 세게
+  const coping = copingOf(n);
+  const band = traumaBand(n);
+  const griefPull = band >= 2 ? 60 : band === 1 ? 30 : 0;
 
   // ── 원래 쉬는 일 (직업표 그대로) ──
   add(free, free.zone === 'home' || free.zone === 'bed', sum(25, [tr(n, '자기보호', 0.15)]));
@@ -133,11 +132,13 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
     ).length;
     const friendPart: [number, string] = [Math.min(18, innFriends * 6), '여관의 친구'];
     const weatherPart: [number, string] = [wet ? 14 : 0, '비·눈 피해 실내'];
-    const tavernScore = reckless
+    const baseTavern = reckless
       ? sum(evening ? 26 : 12, [lowTr(n, '자기보호', 0.25), lowTr(n, '의리', 0.25), tr(n, '사교성', 0.25), weatherPart])
       : hasSurplus
         ? sum(evening ? 20 : 4, [tr(n, '사교성', 0.42), friendPart, weatherPart])
         : sum(evening ? 6 : -6, [tr(n, '사교성', 0.35), friendPart, weatherPart]);
+    const tavernScore: [number, string] =
+      coping === '술' && griefPull > 0 ? [baseTavern[0] + griefPull, '괴로움을 술로 달랜다'] : baseTavern;
     add(
       {
         key: 'tavern',
@@ -154,7 +155,9 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   const nb = neighborOf(n, day);
   if (nb) {
     const scorePart: [number, string] = nb.friend ? tr(n, '의리', 0.45) : tr(n, '사교성', 0.4);
-    add({ key: 'visit', label: `${houseName(nb.house)} 집에 들러 이야기를 나눈다`, zone: 'to', to: nb.house }, true, sum(0, [scorePart]));
+    // 털어놓아 버티는 사람은 트라우마 75 이상이면 친구를 찾아가 속을 털어놓는다
+    const confide: [number, string] = [coping === '털어놓음' && band >= 2 && nb.friend ? 40 : 0, '털어놓을 사람을 찾는다'];
+    add({ key: 'visit', label: `${houseName(nb.house)} 집에 들러 이야기를 나눈다`, zone: 'to', to: nb.house }, true, sum(0, [scorePart, confide]));
   }
 
   // ── 플레이어(너)를 찾아온다: 인연이 친한 사이(30) 이상일 때 (의리) ──
@@ -164,8 +167,12 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   // ── 쉬는 시간에도 일한다 (야망, 집이 가난하면 더) ──
   if (work) {
     const poor: [number, string] = [home.money < 12 ? 15 : 0, '집이 가난하다'];
-    add({ ...work, label: `${dayOff ? '쉬는 날인데도' : '쉬는 시간에도'} ${work.label}` }, work.zone === 'tdesk' || work.zone === 'home', sum(-15, [tr(n, '야망', 0.45), poor]));
+    const bury: [number, string] = [coping === '일에 몰두' ? griefPull : 0, '일로 잊으려 한다'];
+    add({ ...work, label: `${dayOff ? '쉬는 날인데도' : '쉬는 시간에도'} ${work.label}` }, work.zone === 'tdesk' || work.zone === 'home', sum(-15, [tr(n, '야망', 0.45), poor, bury]));
   }
+
+  // ── 집에 틀어박힌다 (틀어박혀 버티는 사람, 트라우마 50 이상. 75 이상이면 schedule.ts가 하루 종일 붙잡는다) ──
+  if (coping === '틀어박힘' && band >= 1) add({ key: 'withdraw', label: '집에 틀어박혀 나오지 않는다', zone: 'home' }, true, [80, '혼자 있고 싶다']);
 
   // ── 연방 직위 시험 공부 (20세부터 응시할 수 있다) ──
   if (n.age >= 20) add({ key: 'book', label: '연방 직위 시험을 준비한다', zone: 'home' }, true, sum(-10, [tr(n, '야망', 0.4), tr(n, '연방신뢰', 0.15)]));

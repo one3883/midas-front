@@ -9,6 +9,7 @@ import type { Npc, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { rumors } from '../village/rumor';
 import { lostParts } from './body';
+import { copingOf, griefText, traumaBand } from './coping';
 
 /** 직업·상황별 대사 */
 export const LINES: Record<string, string[]> = {
@@ -132,6 +133,31 @@ const TRAIT_LINE: Record<string, string> = {
 };
 
 /**
+ * 트라우마 50 이상일 때 버티는 법이 묻어나는 말 (units/coping.ts). 없으면 null.
+ * 털어놓는 사람은 늘 속을 꺼내고, 다른 사람은 반쯤만 드러낸다.
+ */
+function copingLine(n: Npc): string | null {
+  if (traumaBand(n) < 1) return null;
+  const grief = griefText(n);
+  switch (copingOf(n)) {
+    case '털어놓음':
+      return grief ?? '요즘 잠을 통 못 자. 누가 내 얘기 좀 들어 줬으면 좋겠어.';
+    case '틀어박힘':
+      if (n.key === 'withdraw') return '…혼자 있게 해 줘. 오늘은 아무도 보고 싶지 않아.';
+      return chance(0.5) ? '…응. 할 말 없으면 그만 가 볼게.' : null;
+    case '술':
+      if (!chance(0.7)) return null;
+      return grief && chance(0.5) ? `${grief} …한 잔 하면 좀 잊혀.` : '저녁에 여관 가면 좀 나아. 잔 들고 있으면 아무도 안 물어보거든.';
+    case '일에 몰두':
+      if (!chance(0.7)) return null;
+      return rpick(['일이라도 해야 생각이 안 나.', '바빠. 손을 멈추면 자꾸 그 생각이 나서.']);
+    case '분노':
+      if (!chance(0.7)) return null;
+      return rpick(['뭘 봐. 할 말 없으면 가.', '다들 자기 일 아니라고 쉽게 말하지.', '건드리지 마. 오늘은 참을 기분이 아니야.']);
+  }
+}
+
+/**
  * 이 사람이 지금 할 말. null이면 말을 못 하는 상태 (잠, 변환 중).
  * 위에서부터 차례로 검사해서 처음 맞는 것을 말한다 → 순서가 곧 우선순위다.
  */
@@ -142,6 +168,8 @@ export function talkLine(n: Npc): string | null {
   if (n.key === 'transform' && n.glow) return null;
   if (n.fugitive) return '…아무한테도 말하지 마.';
   if (n.key === 'jail') return '배가 고팠어. 그게 다야.';
+  const coping = copingLine(n);
+  if (coping) return coping;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return rpick(LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return rpick(LINES.hungry);
   if (n.home === P.home && chance(0.5)) return rpick(LINES['가족']);

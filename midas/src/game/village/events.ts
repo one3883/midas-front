@@ -21,7 +21,7 @@ import { pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
 import { judgmentEvening, runJudgment } from './judgment';
 import { stepNpcSocial } from './lifeStories';
-import { stepTradeEconomy } from './tradeEconomy';
+import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -84,6 +84,8 @@ export function timedEvents(d: number, t: number) {
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다
   if (t === 21 * 60) {
     settle();
+    stepCopingRelief(d); // 버티는 법대로 지낸 사람은 조금 삭는다 (units/coping.ts)
+    stepHomeBreakdowns(d); // 여관에 안 간 날, 트라우마 95 이상이면 집에서 무너진다
     for (const h of houses) if (!family(h).length) releaseHouseEconomy(h);
     releaseIdlePlots();
     for (const n of G.npcs) if (n.attitude === '적대') n.attitude = '경계';
