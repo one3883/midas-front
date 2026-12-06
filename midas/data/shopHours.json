@@ -1,0 +1,21 @@
+[
+  { "name": "잡화점", "open": 5, "close": 23, "note": "새벽에는 안주인, 낮에는 주인, 밤에는 아들이 계산대를 봅니다." },
+  { "name": "빵집", "open": 5, "close": 14, "note": "빵이 떨어지면 일찍 닫습니다." },
+  { "name": "꽃집", "open": 8, "close": 18 },
+  { "name": "직물점", "open": 9, "close": 18 },
+  { "name": "씨앗 가게", "open": 6, "close": 17 },
+  { "name": "도자기점", "open": 9, "close": 17 },
+  { "name": "교역소", "open": 7, "close": 20 },
+  { "name": "대장간", "open": 7, "close": 18 },
+  { "name": "가죽 공방", "open": 8, "close": 18 },
+  { "name": "서쪽 공방", "open": 8, "close": 18 },
+  { "name": "호숫가 찻집", "open": 9, "close": 21 },
+  { "name": "강변 식당", "open": 11, "close": 22 },
+  { "name": "공동 식당", "open": 6, "close": 20 },
+  { "name": "목욕탕", "open": 10, "close": 22 },
+  { "name": "의원", "open": 8, "close": 20, "note": "급한 환자는 뒷문을 두드리십시오." },
+  { "name": "방앗간", "open": 6, "close": 18 },
+  { "name": "비행선 매표소", "open": 7, "close": 19 },
+  { "name": "호수 여관", "open": 0, "close": 24 },
+  { "name": "주택가 여관", "open": 0, "close": 24 }
+]

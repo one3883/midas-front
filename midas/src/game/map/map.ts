@@ -162,6 +162,13 @@ export const houses = ['약초꾼의 집', '수레 공방', '목수의 집', '�
 export const familyHouse = houses[3];
 export const hideout = room('나무꾼 집');
 for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
+/** 수레 공방 동쪽 잡화점. 주인 식구 셋이 살며 번갈아 계산대를 지킨다 (사고팔기는 아직 없다) */
+export const generalStore = B.find(b => b.name === '잡화점')!;
+/** 계산대 뒤 서는 칸: 문에서 안쪽으로 세 칸. 바로 앞 칸(문 -2)에 계산대 탁자가 놓인다 (map/furniture.ts) */
+export const shopCounter: Pos = (() => {
+  const [dx, dy] = generalStore.door;
+  return generalStore.floors.find(([x, y]) => x === dx && y === dy - 3) ?? generalStore.floors[0];
+})();
 const stoneSpots = depot.floors.filter(([, y]) => y <= depot.door[1] - 3);
 for (const pos of [stoneSpots[0] ?? depot.floors[0], stoneSpots[1] ?? depot.floors[1]]) tile[I(...pos)] = STONE;
 depot.floors = depot.floors.filter(p => tile[I(...p)] === FLOOR);

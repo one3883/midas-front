@@ -48,6 +48,8 @@ plan(n, h)
 
 `Plan`은 `{ key, label, zone, wander, free, duty, to }`다. `zone`은 갈 구역 이름이고, `resolve()`가 실제 칸으로 바꾼다. 특정 건물로 가려면 `zone: 'to'`, `to: 건물`을 쓴다.
 
+**교대 근무 (잡화점).** 수레 공방 동쪽 잡화점(`map.ts generalStore`)에 주인(`shift: 'day'`)·안주인(`'dawn'`)·아들(`'night'`)이 산다. `schedule.ts shopPlan()`이 영업시간(`data/shopHours.json`)을 셋으로 나눈 `rules/shops.ts SHOP_SHIFTS`대로 새벽 5~11시, 낮 11~17시, 밤 17~23시에 한 사람씩 계산대 칸(`shopCounter`, zone `shop`, `duty`)에 세운다. 23~5시에는 문을 닫는다. 잠드는 시각은 `SHOP_SLEEP`에 있다. 교대 밖은 `rest`(쉬는 시간 → 성향대로 할 일 고르기)와 잠이다. 계산대 칸이 하나라 `workPlanOf()`는 이들에게 일을 더 주지 않는다. 계산대에 선 사람(key `shop`)과는 주인공이 거래할 수 있다(`village/shops.ts storeMenu()`). 다만 가게 돈 주머니가 없어서 판 돈이 식구 살림으로 가지 않고 품삯도 없다. 잡화점은 `houses`에 들지 않아 21시 결산(돈·끼니)도 받지 않는다. 가게 돈을 넣을 때 가계도 함께 연결한다.
+
 ## 쉬는 시간 고르기 (leisure.ts)
 
 후보마다 점수를 매기고 가장 높은 것을 고른다.

@@ -4,7 +4,7 @@ import { PLAYER_STEP_MS } from '../rules/movement';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf, seasonOf } from '../core/time';
+import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { ChoiceOption, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
@@ -31,6 +31,8 @@ import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
+import { lockedShopDoor } from '../rules/shops';
+import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { mysteryTalk } from '../village/mystery';
 import { rumor } from '../village/rumor';
 import { step, stepWorld } from '../world';
@@ -124,6 +126,12 @@ export function move(dx: number, dy: number) {
       return;
     }
     if (!pass(nx, ny)) return;
+  }
+  // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
+  const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf());
+  if (locked) {
+    shopLockedNotice(locked);
+    return;
   }
   P.x = nx;
   P.y = ny;
@@ -331,7 +339,8 @@ export function talk() {
   }
 
   // ── 사람 ──
-  const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1);
+  // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
+  const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
@@ -368,6 +377,12 @@ export function talk() {
       { label: P.age < 20 ? '복무 계약은 스무 살부터 맺을 수 있다' : ok ? '헌터 복무 계약으로 간다 (2년)' : '복무 계약은 쓸 만한 재질만 받는다', disabled: !ok || P.age < 20, fn: () => twoYears('contract') },
       { label: '그만둔다', fn: () => {} },
     ], n);
+    return;
+  }
+  if (atCounter(n)) {
+    // 영업시간에 깨어 있는 잡화점 식구: 씨앗을 팔고 작물·물건을 사들인다 (village/shops.ts atCounter)
+    n.met = true;
+    storeMenu(n);
     return;
   }
   if (n.job === '상인' && n.key === 'sell') {

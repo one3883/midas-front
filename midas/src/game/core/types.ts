@@ -139,7 +139,7 @@ export interface Npc {
   cloth?: RGB;
 
   // 직업별 정보
-  shift?: 'day' | 'night';
+  shift?: 'dawn' | 'day' | 'night'; // 경비병은 day/night, 잡화점 식구는 셋 다
   item?: string;
   dew?: number;
   mode?: string; // 기사: 'tax' | 'hunt'

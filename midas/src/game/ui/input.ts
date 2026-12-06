@@ -28,6 +28,9 @@ import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { dialogKey, dialogOpen, say } from './choice';
 import { signAt, signFront, signNear } from '../rules/wayfinding';
+import { lockedShopDoor } from '../rules/shops';
+import { hourOf } from '../core/time';
+import { atCounter, counterReach, shopLockedNotice } from '../village/shops';
 import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
 import { hitAt, press } from './hits';
@@ -116,6 +119,9 @@ export function autoWalkTick() {
   const nextCell = autoWalk.path[0];
   const nx0 = nextCell !== undefined ? nextCell % W : -1;
   const ny0 = nextCell !== undefined ? (nextCell / W) | 0 : -1;
+  // 닫힌 가게 문으로는 길을 잡지 않는다 (rules/shops.ts). 문은 밖에서 들어올 때만 잠기므로 지금 선 자리 기준이다
+  const h = hourOf();
+  const walkable = (x: number, y: number) => pass(x, y) && !lockedShopDoor(x, y, P.x, P.y, h);
   const needPath =
     !autoWalk.path.length ||
     !autoWalk.goal ||
@@ -123,10 +129,15 @@ export function autoWalkTick() {
     autoWalk.goal[1] !== ty ||
     nextCell === undefined ||
     Math.max(Math.abs(nx0 - P.x), Math.abs(ny0 - P.y)) !== 1 ||
-    !pass(nx0, ny0);
+    !walkable(nx0, ny0);
   if (needPath) {
     autoWalk.goal = [tx, ty];
-    autoWalk.path = bfs(P.x, P.y, tx, ty, pass) ?? [];
+    autoWalk.path = bfs(P.x, P.y, tx, ty, walkable) ?? [];
+    if (!autoWalk.path.length) {
+      // 문이 잠겨서 못 가는 거라면 그렇다고 알린다
+      const shut = (bfs(P.x, P.y, tx, ty, pass) ?? []).map((c) => lockedShopDoor(c % W, (c / W) | 0, P.x, P.y, h)).find((s) => s);
+      if (shut) shopLockedNotice(shut);
+    }
   }
   if (!autoWalk.path.length) {
     autoWalk = null;
@@ -174,7 +185,8 @@ export function talkButton() {
   if (!G.sel && P.story === 'ch3') G.sel = knightOf() ?? null;
   const u = G.sel;
   const canTalkWalk = u && (!isFoeUnit(u) || (u.classmate && u.settled && !pMonster()));
-  if (canTalkWalk && cheb(u, P) > 1) walkNextTo(u, talk);
+  const inReach = !!u && G.npcs.some((n) => n === u && counterReach(n, P)); // 계산대 너머 두 칸
+  if (canTalkWalk && cheb(u, P) > 1 && !inReach) walkNextTo(u, talk);
   else talk();
 }
 
@@ -224,6 +236,14 @@ function tapMap(bx: number, by: number) {
     return;
   }
   const unit = G.foes.find((f) => f.x === x && f.y === y && !f.hidden) ?? G.npcs.find((n) => n.x === x && n.y === y);
+  // 영업시간에 깨어 있는 잡화점 식구를 누르면 말이 닿는 데까지 걸어가 바로 거래 창을 연다 (village/shops.ts)
+  const keeper = G.npcs.find((n) => n === unit && atCounter(n));
+  if (keeper) {
+    G.sel = keeper;
+    if (counterReach(keeper, P)) talk();
+    else walkTo(() => [keeper.x, keeper.y], () => counterReach(keeper, P) || cheb(keeper, P) <= 1, talk);
+    return;
+  }
   if (unit) {
     G.sel = unit;
     return;

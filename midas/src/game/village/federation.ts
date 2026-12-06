@@ -15,6 +15,7 @@ import { addBond } from '../units/relations';
 import { stepWorld } from '../world';
 import { WAR } from './judgment';
 import { rumor } from './rumor';
+import { shopVisit } from './shops';
 
 /** 기사가 변환하면 빛이 마을 끝에서도 보인다 */
 export function knightGlow(n: Npc) {
@@ -115,6 +116,15 @@ export function checkIntrusion() {
     bl === guardH
       ? G.npcs.filter((n) => (n.job === '경비병' || n.job === '경비대장' || n.job === '기사') && bidA[I(n.x, n.y)] === b)
       : G.npcs.filter((n) => (n.home === bl || (bl === pillarH && n === G.pillar)) && bidA[I(n.x, n.y)] === b);
+  // 가게: 연 시간에는 손님이라 침입이 아니다. 닫은 뒤 남아 있으면 식구가 내보낸다 (village/shops.ts)
+  const shop = shopVisit(bl, res);
+  if (shop === 'welcome') return;
+  if (shop === 'closed') {
+    const [x, y] = outsideOf(bl);
+    P.x = x;
+    P.y = y;
+    return;
+  }
   if (!res.length) {
     if (houses.includes(bl) && !family(bl).length && P.squatLog !== b) {
       P.squatLog = b;

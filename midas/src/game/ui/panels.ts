@@ -1,5 +1,7 @@
 // 휴대폰으로도 모든 기능을 쓸 수 있게 하는 창들.
-//   메뉴: 변환, 이슬, 모습 바꾸기, 시간 흐르기, 내 정보, 기록, 저장, 불러오기
+//   메뉴: 변환, 이슬, 모습 바꾸기, 시간 흐르기, 소지품, 내 정보, 기록, 저장, 불러오기
+//   소지품: 가진 것을 아이콘 칸으로 (ui/bagPanel.ts)
+//   잡화점 진열대: 계산대에서 열린다 (ui/storePanel.ts)
 //   내 정보: 능력·몸·소지품·집·인연 (예전 "내 정보" 창의 내용)
 //   기록: 지나간 글 다시 읽기
 // 창이 떠 있는 동안에는 지도를 누를 수 없다.
@@ -20,6 +22,8 @@ import { bondLabel } from '../units/relations';
 import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
 import { type SpriteName, nine } from './assets';
+import { drawBag } from './bagPanel';
+import { closeStore, drawStore, storeOpen } from './storePanel';
 import { addHit } from './hits';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
@@ -27,8 +31,9 @@ import { observing, toggleObserve } from './observe';
 import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes', page: 0 };
-export const panelOpen = () => panel.kind !== null;
+export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag', page: 0 };
+/** 창이 떠 있나 (잡화점 진열대 창도 친다) */
+export const panelOpen = () => panel.kind !== null || storeOpen();
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
@@ -40,6 +45,7 @@ export function openLog() {
 }
 export function closePanel() {
   panel.kind = null;
+  closeStore();
 }
 
 /** 메뉴 항목을 고르면 메뉴를 닫고 실행 */
@@ -58,6 +64,7 @@ function drawMenu() {
     ['지도', 'iconInfo', run(() => openTownMap())],
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconInfo', run(toggleZoom)],
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconPlay', run(toggleJoystick)],
+    ['소지품', 'iconBag', () => (panel.kind = 'bag')],
     ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],
     ['기록', 'iconBook', () => ((panel.kind = 'log'), (panel.page = -1))],
     ...(P.notes?.length ? ([['수첩', 'iconBook', () => ((panel.kind = 'notes'), (panel.page = 0))]] as [string, SpriteName, () => void][]) : []),
@@ -163,7 +170,9 @@ function drawTextPanel(title: string, raw: string[]) {
 }
 
 export function drawPanels() {
+  if (storeOpen()) return drawStore();
   if (panel.kind === 'menu') drawMenu();
+  else if (panel.kind === 'bag') drawBag(() => (panel.kind = null));
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines());
   else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t));
   else if (panel.kind === 'notes') drawTextPanel('수첩: 변환', noteLines());

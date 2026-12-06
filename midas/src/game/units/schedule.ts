@@ -8,9 +8,10 @@ import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bankT, depot, doorsOut, fieldT, gateT, guardH, indoor, marketT,
-  near, pass, patrolT, pillarField, pillarSide, porchArea, school, wasteT,
+  near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, wasteT,
 } from '../map/map';
 import { bfs } from '../map/path';
+import { SHOP_SHIFTS } from '../rules/shops';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
@@ -111,6 +112,10 @@ function baseplan(n: Npc, h: number): Plan {
       if (n.arrest) return { key: 'arrest', label: '무단 침입자를 잡으러 간다', zone: 'guard' };
       if (h >= 7 && h < 19) return { key: 'patrol', label: '경비대를 감독하며 마을을 돈다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
       return SLEEP;
+    case '잡화점 주인':
+    case '잡화점 안주인':
+    case '잡화점 아들':
+      return shopPlan(n, h);
     case '기둥 가문':
       if (h >= 7 && h < 11) return { key: 'heir', label: '기둥의 집을 지킨다. 아무에게도 머리를 숙이지 않는다', zone: 'home' };
       if (h >= 11 && h < 17) return NOON;
@@ -118,6 +123,27 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
   }
   return SLEEP;
+}
+
+/**
+ * 잡화점 세 식구의 교대. 계산대를 지키는 시간은 영업시간을 셋으로 나눈 SHOP_SHIFTS(rules/shops.ts)이고,
+ * 지금 시간표(5~23시)로는 새벽(dawn) 5~11시 · 낮(day) 11~17시 · 밤(night) 17~23시다.
+ * SHOP_SLEEP = [잠드는 시각, 깨는 시각]. 잠은 자정을 넘길 수 있어서 따로 검사한다.
+ */
+const SHOP_SLEEP = {
+  dawn: [21, 5],
+  day: [23, 7],
+  night: [1, 10],
+} as const;
+
+function shopPlan(n: Npc, h: number): Plan {
+  const shift = n.shift ?? 'day';
+  const [start, end] = SHOP_SHIFTS[shift];
+  const [sleepAt, wakeAt] = SHOP_SLEEP[shift];
+  if (h >= start && h < end) return { key: 'shop', label: '잡화점 계산대를 지킨다', zone: 'shop', duty: 1 };
+  const asleep = sleepAt < wakeAt ? h >= sleepAt && h < wakeAt : h >= sleepAt || h < wakeAt;
+  if (asleep) return SLEEP;
+  return { key: 'rest', label: '가게 안쪽에서 쉰다', zone: 'home' }; // rest = 쉬는 시간. 성향대로 할 일을 고른다 (leisure.ts)
 }
 
 /** 직업 일과보다 먼저 오는 사정들 (떠남, 도망, 갇힘, 다침, 심판 날) */
@@ -143,6 +169,7 @@ export function plan(n: Npc, h: number): Plan {
 /** 이 사람의 평소 일 (쉬는 시간에도 일할 때 쓴다). 일이 없으면 null */
 function workPlanOf(n: Npc): Plan | null {
   if (n.job === '교사') return { key: 'teach', label: '빈 교실에서 다음 수업을 준비한다', zone: 'school' };
+  if (n.job.startsWith('잡화점')) return null; // 계산대 칸은 하나라 교대 밖에서 거들러 나오지 않는다
   const w = baseplan(n, 9);
   return w.key && w.key !== 'sleep' && !FREE_KEYS.includes(w.key) ? w : null;
 }
@@ -186,6 +213,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     bank: bankT,
     exitW: [EXIT_W],
     exitE: [EXIT_E],
+    shop: [shopCounter],
   };
   const zone = p.zone!;
   if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸
