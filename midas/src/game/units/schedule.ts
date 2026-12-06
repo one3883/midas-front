@@ -7,8 +7,9 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  offset, EXIT_E, EXIT_W, W, bankT, depot, doorsOut, fieldT, gateT, guardH, indoor, marketT,
-  near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, wasteT,
+  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, gateT, guardH, indoor, innH,
+  lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
+  tailorShopH, wasteT,
 } from '../map/map';
 import { bfs } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -54,7 +55,74 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 14 && h < 18) return { key: 'w2', label: '돌손을 강물에 담가 미다스를 떠낸다', zone: 'bank', wander: 1 };
       return SLEEP;
     case '상인':
+      if (n.shift) return shopPlan(n, h);
       if (h >= 6 && h < 20) return { key: 'sell', label: '장터에서 물건을 판다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '방앗간 주인':
+    case '방앗간 일꾼':
+      if (h >= 6 && h < 11) return { key: 'mill1', label: '방앗간에서 곡식을 빻는다', zone: 'mill', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'mill2', label: '방앗간에서 자루를 정리한다', zone: 'mill', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '여관 주인':
+    case '조리사':
+      if (h >= 6 && h < 14) return { key: 'inn1', label: '여관 주방과 객실을 돌본다', zone: 'inn', wander: 1 };
+      if (h >= 14 && h < 16) return { key: 'rest', label: '잠시 숨을 돌린다', zone: 'inn' };
+      if (h >= 16 && h < 22) return { key: 'inn2', label: '여관 손님에게 식사를 내온다', zone: 'inn', wander: 1 };
+      return SLEEP;
+    case '제빵사':
+      if (h >= 5 && h < 14) return { key: 'bake', label: '빵집 화덕에서 빵을 굽는다', zone: 'bakery', wander: 1 };
+      if (h >= 14 && h < 18) return { key: 'rest', label: '여관 집에서 재료 장부를 본다', zone: 'home' };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '여관 손님과 이야기를 나눈다', zone: 'inn', wander: 1 };
+      return SLEEP;
+    case '대장장이':
+      if (h >= 7 && h < 12) return { key: 'forge1', label: '대장간에서 농기구와 쇠를 두드린다', zone: 'smithy', wander: 1 };
+      if (h >= 12 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'forge2', label: '대장간 모루 앞에서 수리한다', zone: 'smithy', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 하루를 푼다', zone: 'inn', wander: 1 };
+      return SLEEP;
+    case '목수 겸 수레공':
+      if (h >= 7 && h < 11) return { key: 'wood1', label: '집 앞 마당에서 수레와 나무를 깎는다', zone: 'home', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'wood2', label: '마을 집과 울타리를 살펴본다', zone: 'houses', wander: 1, free: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '재봉사':
+      if (h >= 9 && h < 12) return { key: 'sew1', label: '직물점에서 옷과 가방을 짓는다', zone: 'tailor', wander: 1 };
+      if (h >= 12 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'sew2', label: '직물점에서 천과 가죽을 마름질한다', zone: 'tailor', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '숲 사냥꾼':
+      if (h >= 6 && h < 12) return { key: 'forage1', label: '숲과 외곽을 돌며 짐승 흔적을 찾는다', zone: 'waste', wander: 1 };
+      if (h >= 12 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'forage2', label: '여관과 장터에 사냥감을 넘긴다', zone: 'market', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 이야기를 듣는다', zone: 'inn', wander: 1 };
+      return SLEEP;
+    case '의원':
+      if (h >= 8 && h < 12) return { key: 'med1', label: '의원에서 약초를 달이고 환자를 본다', zone: 'clinic', wander: 1 };
+      if (h >= 12 && h < 14) return NOON;
+      if (h >= 14 && h < 20) return { key: 'med2', label: '의원 문을 열고 아픈 사람을 맞는다', zone: 'clinic', wander: 1 };
+      return SLEEP;
+    case '운반꾼':
+      if (h >= 6 && h < 11) return { key: 'haul1', label: '방앗간과 장터 사이 짐을 나른다', zone: 'market', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'haul2', label: '들판과 가게의 짐수레를 민다', zone: 'patrol', wander: 1, free: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 소식을 듣는다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '농사 품꾼':
+      if (h >= 6 && h < 11) return { key: 'idle', label: '품일할 밭을 찾아 장터와 밭가를 돈다', zone: 'market', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'idle', label: '일손이 모자란 농가를 찾는다', zone: 'field', wander: 1, free: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '영주':
+    case '세금 실무자':
+      if (h >= 8 && h < 12) return { key: 'lord1', label: n.job === '영주' ? '관저에서 주 정무를 본다' : '세금 장부와 봉급 내역을 정리한다', zone: 'lord', wander: 1 };
+      if (h >= 12 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'lord2', label: n.job === '영주' ? '마을을 둘러보며 민심을 살핀다' : '관저와 장터 시세를 살핀다', zone: n.job === '영주' ? 'patrol' : 'lord', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'rest', label: '영주 집에서 저녁을 보낸다', zone: 'home' };
       return SLEEP;
     case '경비병':
       if (n.shift === 'day') {
@@ -214,6 +282,13 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     exitW: [EXIT_W],
     exitE: [EXIT_E],
     shop: [shopCounter],
+    mill: millH.floors,
+    inn: innH.floors,
+    bakery: bakeryH.floors,
+    smithy: smithyH.floors,
+    tailor: tailorShopH.floors,
+    clinic: clinicH.floors,
+    lord: lordH.floors,
   };
   const zone = p.zone!;
   if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸

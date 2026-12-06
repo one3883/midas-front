@@ -12,10 +12,11 @@ import { family } from '../units/people';
 import { collectTax, spawnKnight } from './federation';
 import { checkCulprit, mysteryEvents } from './mystery';
 import { rumor } from './rumor';
-import { caravan, cultVisit, leaveCheck, makeFugitive, newcomers, spawnFugitive } from './visitors';
+import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
 import { pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
 import { judgmentEvening, runJudgment } from './judgment';
+import { stepVillageRomance } from './lifeStories';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -28,9 +29,8 @@ export function timedEvents(d: number, t: number) {
   if (t >= 5 * 60 && t <= 17 * 60 + 30 && t % 10 === 0) assignLaborJobs(t / 60);
   // 18:30 품일 정산 (이후 일꾼이 장터에서 식량을 살 수 있도록 여유를 둔다)
   if (t === 18 * 60 + 30) finishDayLabor();
-  // 06:00 떠나는 집, 숨은 뒤틀린 것이 들킴
+  // 06:00 숨은 뒤틀린 것이 들킴 (이주는 일어나지 않는다)
   if (t === 6 * 60) {
-    leaveCheck();
     for (const f of G.foes) {
       if (f.settled && f.hidden && !f.nameless && chance(0.2)) {
         f.hidden = false;
@@ -63,6 +63,7 @@ export function timedEvents(d: number, t: number) {
     }
   }
   judgmentEvening(d, t);
+  if (t === 20 * 60) stepVillageRomance();
   // 09:00 여섯다리 짐승 무리
   if (t === 9 * 60 && chance(0.5)) spawnHerd();
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다

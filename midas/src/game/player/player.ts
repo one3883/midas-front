@@ -5,7 +5,7 @@ import { G } from '../core/state';
 import type { Player, PlayerBody } from '../core/types';
 import { houses, indoor } from '../map/map';
 import { makeBody } from '../units/body';
-import { newName } from '../units/people';
+import { inferGender, newName } from '../units/people';
 
 /** 플레이어. initPlayer()가 만든다 */
 export let P: Player;
@@ -16,10 +16,12 @@ export function initPlayer() {
   const body = makeBody() as PlayerBody;
   body.trans = {}; // 변환으로 굳은 부위 기록
   const home = houses[5]; // h6
+  const name = newName();
   P = {
     isPlayer: true,
     body,
-    name: newName(),
+    name,
+    gender: inferGender(name),
     age: 19,
     home,
     x: 0,

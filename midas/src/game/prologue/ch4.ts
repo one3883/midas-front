@@ -59,10 +59,12 @@ export const GOLD_RES: JudgeResult = { mat: '금', c: [255, 210, 80], kind: 'gol
 /** 새 게임에서 프롤로그를 고르면 한 번: 담임을 철의 기사로, {친구}와의 인연을 깊게 */
 export function setupPrologue() {
   P.name = PROLOGUE_NAME;
+  P.gender = 'M';
   P.story = 'ch4';
   const k = knightOf();
   if (k) {
     k.name = IRON_KNIGHT; // 마을 사람 이름 대신 늘 "철의 기사"
+    k.gender = 'M';
     k.mat = '쇠 (전직 기사)';
     k.body['왼다리'].hp = 0; // 한쪽 다리가 없다
     k.met = true;

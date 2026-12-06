@@ -17,8 +17,11 @@ import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
+import type { Npc } from '../core/types';
 import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
 import { drawItemIcon } from './itemIcons';
+import { portraitOf } from './portrait';
+import { openRecord } from './recordPanel';
 import { canSleep, sleep } from '../player/stamina';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
@@ -105,9 +108,16 @@ function drawOrderBar() {
     const face = fighterSprite(f);
     if (face) ctx.drawImage(face, sx + 1, y + 2, 12, 12);
     if (f === CB!.turn) corners('White', sx + 1, y + 2, 12, 12);
+    else if (f === CB!.inspected) corners('Red', sx + 1, y + 2, 12, 12);
     else if (f.side === 'e') {
       ctx.fillStyle = '#c83828';
       ctx.fillRect(sx + 3, y + 14, 8, 1);
+    }
+    if (!f.isP) {
+      addHit(`ord-${i}`, sx, y + 1, slot, 14, () => {
+        CB!.inspected = f;
+        openRecord(f.ref as Npc | Foe);
+      });
     }
   });
   text(`라운드 ${CB.round}`, x, y + 17, 7, INK, SHADOW);
@@ -176,7 +186,7 @@ function drawSelection() {
   if (!u || CB) return;
   const x = 3;
   const y = 22;
-  const W = 166;
+  const W = 178;
   // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
   const npc = isFoeUnit(u) ? null : u;
   const why = npc && 'why' in npc && npc.why && npc.pastime && npc.plan === npc.pastime.plan ? `왜: ${npc.why.split(' → ')[0]}` : '';
@@ -190,7 +200,7 @@ function drawSelection() {
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
   nine('panel', x, y, W, H);
-  text(clip(name, 9, W - 46), x + 6, y + 4, 9, GOLD);
+  text(clip(name, 9, W - (hSum && npc ? 78 : 50)), x + 6, y + 4, 9, GOLD);
   let rowY = y + 15;
   text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
   rowY += 9;
@@ -208,13 +218,51 @@ function drawSelection() {
     text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
   }
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
+  const recW = 42;
+  const recX = hSum && npc ? x + W - recW - 33 : x + W - recW - 3;
+  button('sel-rec', recX, y + 2, '인물 기록', () => openRecord(u as Npc | Foe), {}, recW);
   if (hSum && npc) {
-    const bw = 30;
+    const bw = 28;
     button('sel-house', x + W - bw - 3, y + 2, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
       say(`${houseName(npc.home)} 집 사정`, hSum.lines.join('\n') + wLine);
     }, {}, bw);
   }
+}
+
+/** 전투 중 현재 주시 중인 적 초상화 카드: 한 번 누르면 인물 기록 창을 연다 */
+function drawCombatTargetCard() {
+  if (!CB) return;
+  const enemies = CB.fighters.filter((f) => f.side === 'e' && !f.dead && !f.fled);
+  const target = (CB.inspected && !CB.inspected.dead && !CB.inspected.fled && CB.inspected.side === 'e' ? CB.inspected : enemies[0]) ?? null;
+  if (!target || target.isP) return;
+
+  const ref = target.ref as Npc | Foe;
+  const x = 3;
+  const y = 22;
+  const W = 112;
+  const H = 34;
+  nine('panel', x, y, W, H);
+  addHit('cb-target', x, y, W, H, () => openRecord(ref));
+
+  const ps = 26;
+  ctx.fillStyle = 'rgba(18, 14, 12, 0.9)';
+  ctx.fillRect(x + 4, y + 4, ps, ps);
+  const img = portraitOf(ref);
+  if (img) ctx.drawImage(img, x + 5, y + 5, ps - 2, ps - 2);
+  else {
+    const ic = fighterSprite(target);
+    if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
+  }
+  corners('White', x + 4, y + 4, ps, ps);
+
+  const tx = x + 34;
+  const title = isFoeUnit(ref) && ref.kind === 'tw' && ref.life ? `${ref.life.humanName} · 뒤틀림` : isFoeUnit(ref) && ref.life ? ref.life.humanName : target.name;
+  const hpTxt = isFoeUnit(ref) ? `HP ${Math.max(0, ref.hp)}/${ref.max}` : '전투 중';
+  const woundCount = isFoeUnit(ref) ? ref.wounds?.length ?? 0 : 0;
+  text(clip(title, 7, W - 38), tx, y + 5, 7, GOLD);
+  text(clip(woundCount ? `${hpTxt} · 부상 ${woundCount}` : hpTxt, 7, W - 38), tx, y + 14, 7, INK);
+  text('눌러서 기록 읽기', tx, y + 23, 7, DIM);
 }
 
 // ───────── 아래 버튼 ─────────
@@ -356,6 +404,7 @@ export function drawHud() {
   drawObjective();
   drawOrderBar();
   if (CB) {
+    drawCombatTargetCard();
     drawCombatBar();
     drawToast(BASE_H - 2 * (BTN_H + 2) - 14);
   } else if (!P.gone && !G.dead) {

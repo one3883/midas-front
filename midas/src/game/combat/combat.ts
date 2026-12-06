@@ -28,6 +28,7 @@ import { die } from '../ui/endings';
 import { log } from '../ui/log';
 import { stopObserve } from '../ui/observe';
 import { rumor } from '../village/rumor';
+import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
 import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
@@ -117,6 +118,7 @@ interface Combat {
   pc: Fighter; // 플레이어
   kills: Foe[]; // 쓰러뜨린 적 (전리품 계산용)
   script: ScriptOpts | null; // 대본 전투면 그 규칙
+  inspected?: Fighter | null; // 전투 중 인물 기록으로 확인 중인 전투원
 }
 
 /** 지금 진행 중인 전투 (없으면 null) */
@@ -235,7 +237,9 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     f.surprised = surprised.has(f.ref as Unit);
   }
   const order = fighters.slice().sort((a, b) => b.init - a.init);
-  CB = { fighters, order, idx: -1, round: 1, reason, turn: null, movesLeft: 0, pending: null, busy: false, log: [], ended: false, pc, kills: [], script: script ?? null };
+  CB = { fighters, order, idx: -1, round: 1, reason, turn: null, movesLeft: 0, pending: null, busy: false, log: [], ended: false, pc, kills: [], script: script ?? null, inspected: null };
+
+  recordCombatEncounter(enemies.filter(isFoeUnit));
 
   G.paused = true;
   stopObserve();
@@ -547,6 +551,24 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
   if (t.isFoe) {
     const f = t.ref as Foe;
     f.hp = Math.max(0, f.hp - d);
+    // 전투 중 입은 피해 정도에 따라 부위·갑옷 손상 기록을 남긴다 (기록 창 표시용)
+    if (d > 0) {
+      f.wounds ??= [];
+      const ratio = f.max > 0 ? f.hp / f.max : 0;
+      const note =
+        f.kind === 'tw'
+          ? ratio <= 0.35
+            ? '몸통 갑옷 균열 · 속살 드러남'
+            : ratio <= 0.7
+              ? '왼팔 갑옷 금감'
+              : '다리·어깨 타박'
+          : ratio <= 0.35
+            ? '깊은 상처 · 비틀거림'
+            : ratio <= 0.7
+              ? '팔·어깨 베임'
+              : '얕은 상처';
+      if (!f.wounds.includes(note)) f.wounds.push(note);
+    }
     addDecal(f.x, f.y, 'blood', 2880);
     if (f.hp <= 0) {
       t.dead = true;

@@ -1,0 +1,209 @@
+// 인물 기록 창: 마을 주민과 전투 중인 적의 사연·관계·날짜순 사건·부상 상태를 보여 준다.
+// 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
+
+import { CB } from '../combat/combat';
+import { calOf, dayOf } from '../core/time';
+import type { Foe, LifeRecord, Npc } from '../core/types';
+import { P } from '../player/player';
+import { BASE_H, BASE_W, ctx } from '../render/screen';
+import { foeSprite } from '../render/sprites';
+import { PARTS, lostParts } from '../units/body';
+import { isFoeUnit } from '../units/awareness';
+import { traitText } from '../units/relations';
+import { houseName } from '../village/economy';
+import { ensureLifeRecords } from '../village/lifeStories';
+import { corners, nine } from './assets';
+import { addHit } from './hits';
+import { portraitOf } from './portrait';
+import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
+import { button } from './widgets';
+
+let target: Npc | Foe | null = null;
+let page = 0;
+
+export const recordOpen = () => target !== null;
+
+export function openRecord(who: Npc | Foe) {
+  ensureLifeRecords();
+  target = who;
+  page = 0;
+}
+
+export function closeRecord() {
+  target = null;
+  page = 0;
+}
+
+export function recordKey(k: string): boolean {
+  if (!target) return false;
+  if (k === 'Escape' || k === 'Backspace') {
+    closeRecord();
+    return true;
+  }
+  if (k === 'ArrowLeft' || k === 'a' || k === 'PageUp') {
+    page = Math.max(0, page - 1);
+    return true;
+  }
+  if (k === 'ArrowRight' || k === 'd' || k === 'PageDown') {
+    page += 1;
+    return true;
+  }
+  return true;
+}
+
+function fmtDay(d: number): string {
+  const c = calOf(d);
+  return `${c.month}월 ${c.day}일`;
+}
+
+function npcBodyLines(n: Npc): string[] {
+  const hurt: string[] = [];
+  const lost = lostParts(n.body);
+  const tr = n.body.trans ?? {};
+  for (const [part] of PARTS) {
+    const p = n.body[part];
+    if (lost.includes(part) && part !== '머리' && part !== '몸통') hurt.push(`${part}(잃음)`);
+    else if (tr[part]) hurt.push(`${part}(${n.mat} 굳음 ${Math.max(0, p.hp)}/${p.max})`);
+    else if (p.hp < p.max) hurt.push(`${part}(${Math.max(0, p.hp)}/${p.max})`);
+  }
+  if (!hurt.length) return ['[몸 상태] 상처 없이 멀쩡하다.'];
+  return [`[몸 상태] ${hurt.join(', ')}`];
+}
+
+function foeStatusLines(f: Foe): string[] {
+  const fi = CB?.fighters.find((x) => x.ref === f);
+  const conds = [
+    `체력 ${Math.max(0, f.hp)}/${f.max}`,
+    `방어 ${f.armor}`,
+    fi?.status.bleed.length ? '출혈' : '',
+    fi && fi.status.stun > 0 ? '기절' : '',
+    f.sleep > 0 || (fi?.status.sleep ?? 0) > 0 ? '수면' : '',
+  ].filter(Boolean);
+  const wounds = f.wounds?.length ? f.wounds.join(', ') : '뚜렷한 새 부상 없음';
+  return [`[현재 상태] ${conds.join(' · ')}`, `[부상 부위] ${wounds}`];
+}
+
+function buildRecordLines(who: Npc | Foe): string[] {
+  const lines: string[] = [];
+  const life: LifeRecord | undefined = who.life;
+
+  if (isFoeUnit(who)) {
+    lines.push(...foeStatusLines(who));
+  } else {
+    lines.push(...npcBodyLines(who));
+  }
+
+  if (life) {
+    const rels: string[] = [];
+    if (life.romance.stage !== '없음' && life.romance.partnerName) {
+      rels.push(`${life.romance.stage}: ${life.romance.partnerName}`);
+    }
+    for (const t of life.ties) {
+      if (life.romance.partnerName && t.name === life.romance.partnerName && t.kind === '연인') continue;
+      rels.push(`${t.name}(${t.kind}${t.note ? ` · ${t.note}` : ''})`);
+    }
+    if (rels.length) lines.push('', `[가족·인연] ${rels.join(', ')}`);
+    if (life.backstory) lines.push('', life.backstory);
+
+    const inCombatNow = !!CB && CB.fighters.some((fi) => fi.ref === who && !fi.dead);
+    const today = dayOf();
+    const sorted = [...life.events].sort((a, b) => a.day - b.day);
+    if (sorted.length) {
+      lines.push('');
+      sorted.forEach((ev, idx) => {
+        const isLiveEncounter = inCombatNow && ev.tag === 'encounter' && ev.day === today && idx === sorted.length - 1;
+        const head = isLiveEncounter ? `${fmtDay(ev.day)} · 현재` : fmtDay(ev.day);
+        lines.push(`${head}  ${ev.text}`);
+      });
+    } else if (inCombatNow) {
+      const where = who.x < 8 ? '서쪽 황무지' : '등잔주 들판';
+      lines.push('', `${fmtDay(today)} · 현재  ${where}에서 ${P.name} 일행과 마주쳤다.`);
+    }
+  } else if (isFoeUnit(who)) {
+    lines.push('', who.desc);
+  }
+
+  return lines;
+}
+
+export function drawRecordPanel() {
+  if (!target) return;
+  const x = 6;
+  const y = 4;
+  const W = BASE_W - 12;
+  const H = BASE_H - 8;
+  addHit('rp-bg', 0, 0, BASE_W, BASE_H, () => {});
+  nine('panel', x, y, W, H);
+
+  // 왼쪽 위 초상화
+  const px = x + 8;
+  const py = y + 7;
+  const ps = 38;
+  ctx.fillStyle = 'rgba(18, 14, 12, 0.9)';
+  ctx.fillRect(px, py, ps, ps);
+  const img = portraitOf(target);
+  if (img) {
+    ctx.drawImage(img, px + 1, py + 1, ps - 2, ps - 2);
+  } else if (isFoeUnit(target)) {
+    const ic = foeSprite(target)?.icon;
+    if (ic) ctx.drawImage(ic, px + 3, py + 3, ps - 6, ps - 6);
+  }
+  corners('White', px, py, ps, ps);
+
+  // 오른쪽 위 제목·요약
+  const hx = px + ps + 6;
+  const hw = x + W - hx - 8;
+  const life = target.life;
+  let title: string;
+  let sub: string;
+  let note: string;
+
+  if (isFoeUnit(target)) {
+    if (target.kind === 'tw') {
+      const hName = life?.humanName ?? target.origin ?? target.name;
+      title = `${hName} · ${target.nameless ? '이름 없는 자' : '뒤틀린 자'}`;
+      sub = life ? `사람이었을 때  ${life.homeName} ${life.humanJob}` : target.desc;
+      note = `체력 ${Math.max(0, target.hp)}/${target.max} · 방어 ${target.armor}${target.mat ? ` · ${target.mat}` : ''}`;
+    } else {
+      title = life ? `${life.humanName} · ${life.humanJob}` : target.name;
+      sub = life ? `${life.homeName} · ${target.name}` : target.desc;
+      note = `체력 ${Math.max(0, target.hp)}/${target.max} · 방어 ${target.armor}`;
+    }
+  } else {
+    title = `${target.name} · ${target.job} · ${target.age}살`;
+    const homeLabel = target.home && !target.home.visitor ? houseName(target.home) : '외지인';
+    sub = `${homeLabel} · ${traitText(target)}`;
+    const rom = life?.romance.stage && life.romance.stage !== '없음' ? ` · ${life.romance.stage}(${life.romance.partnerName})` : '';
+    const bond = target.bond ?? 0;
+    note = `${target.mat && !target.mat.startsWith('아직') ? `${target.mat} · ` : ''}호감 ${bond >= 0 ? `+${bond}` : bond}${rom}`;
+  }
+
+  text(title, hx, y + 7, 11, GOLD);
+  text(wrap(sub, 7, hw)[0] ?? '', hx, y + 21, 7, INK);
+  text(wrap(note, 7, hw)[0] ?? '', hx, y + 32, 7, DIM);
+
+  // 본문 (사연 + 사건 연표)
+  const bodyY = py + ps + 5;
+  const bodyH = y + H - 26 - bodyY;
+  const wrapped = buildRecordLines(target).flatMap((l) => (l ? wrap(l, 9, W - 22) : ['']));
+  const per = Math.max(1, Math.floor(bodyH / lineH(9)));
+  const pages = Math.max(1, Math.ceil(wrapped.length / per));
+  if (page >= pages) page = pages - 1;
+  if (page < 0) page = 0;
+
+  wrapped.slice(page * per, page * per + per).forEach((l, i) => {
+    text(l, x + 11, bodyY + i * lineH(9), 9, INK);
+  });
+
+  // 바닥 버튼
+  const by = y + H - 22;
+  text(`${page + 1}/${pages}`, x + 12, by + 4, 7, DIM);
+  let bx = x + W - 10;
+  const closeTxt = '닫기';
+  bx -= textWidth(closeTxt) + 10;
+  button('rp-close', bx, by, closeTxt, closeRecord);
+  bx -= 46;
+  button('rp-next', bx, by, '다음', () => (page = Math.min(pages - 1, page + 1)), { disabled: page >= pages - 1 }, 42);
+  bx -= 46;
+  button('rp-prev', bx, by, '이전', () => (page = Math.max(0, page - 1)), { disabled: page <= 0 }, 42);
+}

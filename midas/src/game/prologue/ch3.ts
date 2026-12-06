@@ -118,11 +118,14 @@ export function chapter3() {
     seat(k, KNIGHT_SPOT);
     k.facing = [0, 1];
   }
-  // 주인공은 뒷줄 왼쪽, {친구}는 그 옆 책상, 나머지 아이들은 앞줄
+  // 주인공은 뒷줄 왼쪽, {친구}는 그 옆 책상, 나머지 학생은 앞줄 책상과 교실 빈 자리에 나눠 앉는다
   [P.x, P.y] = desks[3] ?? school.door;
   P.facing = [0, -1];
   if (f) seat(f, desks[4] ?? school.door);
-  G.students.filter((s) => s !== f).forEach((s, i) => seat(s, desks[[0, 1, 2, 5][i] ?? 5] ?? school.door));
+  const used = new Set(desks.map(([x, y]) => `${x},${y}`));
+  const extraSeats = school.floors.filter(([x, y]) => y < school.door[1] - 1 && !used.has(`${x},${y}`));
+  const restSeats = [0, 1, 2, 5].map((idx) => desks[idx]).filter(Boolean).concat(extraSeats);
+  G.students.filter((s) => s !== f).forEach((s, i) => seat(s, restSeats[i] ?? desks[5] ?? school.door));
 
   say('나레이션', '열 달 전. 미다스 412년 새해 첫날. 마지막 해 반에 새 담임이 온다.');
   say('나레이션', '한쪽 다리가 없다. 목발 대신 쇠막대 하나를 짚는다. 전직 기사라고 했다. 재질은 쇠. 아이들은 그를 철의 기사라 부른다.');

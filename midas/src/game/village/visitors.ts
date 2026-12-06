@@ -1,4 +1,4 @@
-// 드나드는 사람들: 도망친 금광인 아이, 떠나는 식구, 새로 오는 식구, 무역주 상단, 교단.
+// 드나드는 사람들: 도망친 금광인 아이, 새로 오는 식구, 무역주 상단, 교단.
 
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
@@ -14,8 +14,7 @@ import { log } from '../ui/log';
 import { spawnBandits } from '../units/foes';
 import { dress, family, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
-import { houseName } from './economy';
-import { assignHousePlot, dailyMealsOf, ensureHouseFields, releaseHouseEconomy, seasonCropId } from './farmEconomy';
+import { assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
 import { rumor } from './rumor';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
@@ -69,22 +68,6 @@ export function fugitiveMeet(n: Npc) {
       },
     },
   ], n);
-}
-
-/** 형편이 나쁜 집은 주를 떠난다 (아침 6시). 식구들 성향의 평균으로 정한다 */
-export function leaveCheck() {
-  for (const h of houses) {
-    const fam = family(h);
-    if (!fam.length || h === P.home || fam.some((n) => n === G.culprit || n.leaving || (n.jailedUntil || 0) > G.mins)) continue;
-    const avg = (k: '생존' | '야망') => fam.reduce((s, n) => s + n.tr[k], 0) / fam.length;
-    if ((h.hunger >= 3 && avg('생존') > 45) || (G.pillarDead && avg('야망') > 55 && chance(0.4)) || (h.hunger >= 2 && chance(0.3))) {
-      const nm = houseName(h);
-      for (const n of fam) n.leavingWest = true;
-      releaseHouseEconomy(h);
-      log(`${nm} 식구들이 짐을 지고 서쪽 길로 나선다. 중심 주로 간다고 한다.`);
-      rumor(`${nm} 집이 떠났어. 등잔주엔 미래가 없다나.`);
-    }
-  }
 }
 
 /** 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사, 빈집에 드는 식구 */

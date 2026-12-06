@@ -33,6 +33,9 @@ export type Traits = Record<TraitName, number>;
 
 // ───────── 건물 ─────────
 
+export type LivestockKind = 'cow' | 'sheep' | 'chicken';
+export type WealthTier = '최상' | '상' | '중상' | '중' | '중하' | '하';
+
 export interface Building {
   id: number;
   name: string;
@@ -47,6 +50,9 @@ export interface Building {
   desks?: Pos[];
   blanket?: RGB;
   visitor?: boolean; // 장터(외지인 숙소) 표시
+  householdLabel?: string; // 16가구 별칭 (예: 대농 집, 강둑집)
+  tier?: WealthTier; // 가구 형편 등급
+  livestock?: Partial<Record<LivestockKind, number>>; // 가구 보유 가축 (소·양·닭)
   pantry?: Record<string, number>; // 곳간: 작물 id → 보유 수량
   seeds?: Record<string, number>; // 씨앗 보관: seedItem → 보유 수량
   forSale?: Record<string, number>; // 장터에 내놓은 매물 (팔릴 때까지 집 소유)
@@ -100,7 +106,49 @@ export interface JudgeResult {
   kind: string; // 'gold' | 'unknown' | 'common' | 'war' | 'sell' | 'earth'
 }
 
+// ───────── 인물 기록 · 연애 ─────────
+
+export type TieKind = '가족' | '연인' | '친구' | '원수' | '동료';
+export type RomanceStage = '없음' | '호감' | '연인' | '결별';
+
+export interface LifeTie {
+  targetId: number;
+  name: string;
+  kind: TieKind;
+  note?: string;
+}
+
+export interface LifeEvent {
+  day: number;
+  text: string;
+  tag?: string;
+}
+
+export interface LifeRomance {
+  partnerId?: number;
+  partnerName?: string;
+  stage: RomanceStage;
+  score: number;
+}
+
+export interface LifeRecord {
+  originId: number;
+  humanName: string;
+  gender: Gender;
+  humanJob: string;
+  homeName: string;
+  portraitSeed: number;
+  backstory: string;
+  sharedTag?: string;
+  sharedPartner?: string;
+  ties: LifeTie[];
+  events: LifeEvent[];
+  romance: LifeRomance;
+}
+
 // ───────── 사람 (NPC) ─────────
+
+export type Gender = 'M' | 'F';
 
 export interface Npc {
   isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)
@@ -134,9 +182,13 @@ export interface Npc {
   glow: boolean;
 
   // 겉모습
+  gender?: Gender;
+  portraitSeed?: number;
   hair?: RGB;
   skin?: RGB;
   cloth?: RGB;
+  life?: LifeRecord;
+  romanceDone?: boolean; // 플레이어와의 핵심 관계 장면 진행 여부
 
   // 직업별 정보
   shift?: 'dawn' | 'day' | 'night'; // 경비병은 day/night, 잡화점 식구는 셋 다
@@ -193,6 +245,7 @@ export interface Npc {
 export interface Player {
   isPlayer: true;
   name: string;
+  gender?: Gender;
   age: number;
   home: Building;
   x: number;
@@ -244,6 +297,8 @@ export interface Player {
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
   notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
   tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)
+  partnerId?: number; // 플레이어의 연인 NPC id
+  romanceStage?: RomanceStage;
   workDay?: number;
   workPay?: number;
   triedDay?: number;
@@ -284,6 +339,8 @@ export interface Foe {
   origin?: string; // 마을 사람이 뒤틀렸다면 그 이름
   originHome?: Building | null;
   born?: number;
+  life?: LifeRecord;
+  wounds?: string[]; // 전투 중 누적된 부위·갑옷 손상 메모
   follow?: boolean;
   provoked?: boolean;
   fleeing?: boolean;

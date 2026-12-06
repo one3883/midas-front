@@ -96,7 +96,7 @@ export function mysteryTalk(n: Npc): boolean {
   }
 
   // ── 2. 옛일 (오래 산 마을 어른) ──
-  const elder = !n.outsider && n.age >= 30 && n !== G.culprit && n !== G.heir && ['농부', '흙꾼', '교사', '상인', '경비병', '헌터'].includes(n.job);
+  const elder = !n.outsider && n.age >= 30 && n !== G.culprit && n !== G.heir && n.job !== '학생' && n.job !== '아이' && n.job !== '기둥';
   if (has('scene') && !has('grudge') && elder) {
     n.met = true;
     choose(`${who(n)}에게 보온석 궤짝 이야기를 꺼낸다. ${J(n.name, '이', '가')} 주위를 한 번 둘러본다.`, [

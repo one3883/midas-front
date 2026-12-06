@@ -163,13 +163,15 @@ function furnishRoom(b: Building, opts: {
   decorateNorthWall(b, opts.art ?? true);
 }
 
-// ── 1. 주거용 집 10채 (houses): 침대 2칸 유지 + 넓은 실내 리모델링 ──
+// ── 1. 주거용 집 10채 + 추가 주택 3채: 침대 2칸 유지 + 넓은 실내 리모델링 ──
+const THEME_HOMES = new Set(['주택가 여관', '마을 회관', '정거장 숙소']);
 houses.forEach((h, k) => {
+  h.blanket = BLANKETS[k % BLANKETS.length];
+  if (THEME_HOMES.has(h.name)) return; // 여관·회관·숙소는 아래 7번 테마 장식을 유지하고 침대만 연결한다
   const f = h.floors.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   h.beds = [f[0], f[1]];
   furn[I(...f[0])] = F_BED;
   furn[I(...f[1])] = F_BED;
-  h.blanket = BLANKETS[k];
   if (h === familyHouse) {
     // 철의 기사 집: plazaFamily(6명) 좌석과 기존 작업대·책상·식탁·잠자리 유지 + 양탄자·화분 보강
     floorStyle[h.id] = 1;
@@ -264,7 +266,7 @@ furnishRoom(depot, {
 });
 
 // ── 7. 나머지 모든 마을 건물(28개) 테마별 리모델링 ──
-const decorated = new Set<Building>([pillarH, school, guardH, depot, hideout, ...houses]);
+const decorated = new Set<Building>([pillarH, school, guardH, depot, hideout, ...houses.filter((h) => !THEME_HOMES.has(h.name))]);
 for (const b of B) {
   if (decorated.has(b)) continue;
   const n = b.name;
@@ -290,6 +292,20 @@ for (const b of B) {
     furnishRoom(b, { floor: 1, topRow: [F_SACK, F_CHEST, F_SACK, F_SHELF], centerTable: F_TABLE, sideItems: [F_SACK, F_CHEST, F_SACK], corners: [F_SACK, F_SACK, F_CHEST, F_CHEST], art: false });
   } else {
     furnishRoom(b, { floor: 1, rugColor: 1, topRow: [F_SHELF, F_STOVE, F_WARDROBE], centerTable: F_ROUND_TABLE, centerChairs: true, sideItems: [F_WORKBENCH, F_CHEST, F_PLANT], corners: [F_PLANT, F_SACK, F_PLANT] });
+  }
+}
+
+// 여관·회관·숙소 등 테마 건물이 주거지로 쓰일 때도 잠잘 침대 좌표를 보장한다
+for (const h of houses) {
+  if (h.beds?.length) continue;
+  const f = h.floors.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const cots = f.filter((p) => furn[I(...p)] === F_COT);
+  if (cots.length >= 2) h.beds = [cots[0], cots[1]];
+  else {
+    const free = f.filter((p) => !furn[I(...p)]);
+    const picked = (free.length >= 2 ? free : f).slice(0, 2);
+    h.beds = picked;
+    for (const p of picked) if (!furn[I(...p)]) furn[I(...p)] = F_COT;
   }
 }
 

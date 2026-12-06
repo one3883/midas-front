@@ -4,14 +4,16 @@ import { J } from '../core/korean';
 import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Building, Npc, Person } from '../core/types';
-import { generalStore, guardH, houses, pillarH } from '../map/map';
+import type { Building, Gender, Npc, Person } from '../core/types';
+import { generalStore, houses, pillarH } from '../map/map';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
+import { HOUSEHOLDS } from '../village/households';
+import { initLifeStories } from '../village/lifeStories';
 import { makeBody } from './body';
 
 // ───────── 이름 ─────────
-const MALE_NAMES = [
+export const MALE_NAMES = [
   '가렌', '가브리', '가웨인', '개럿', '개빈', '고드릭', '고드윈', '그랜트', '그레고르', '기데온',
   '길버트', '길리엄', '나단', '네이선', '노아', '닐', '다몬', '다미안', '다린', '달튼',
   '대런', '데릭', '데이먼', '도리안', '도미닉', '드레이크', '디트릭', '라몬', '라일', '라파엘',
@@ -28,7 +30,7 @@ const MALE_NAMES = [
   '제프리', '줄리안', '카스퍼', '카엘', '카일', '칼렙', '케인', '코너', '코린', '콘라드',
   '클로드', '테오', '토마스', '토빈', '트리스탄', '패트릭', '페린', '펠릭스', '하란', '휴고',
 ];
-const FEMALE_NAMES = [
+export const FEMALE_NAMES = [
   '가브리엘라', '갈리아', '그레이스', '그레타', '글로리아', '나디아', '나탈리', '노라', '니나', '니콜',
   '다나', '다리아', '다프네', '델라', '도라', '도로시', '라라', '라니아', '라비나', '라이아',
   '레나', '레베카', '레이나', '레이첼', '레아', '레티시아', '로라', '로레나', '로리', '로사',
@@ -51,6 +53,19 @@ const LAST_NAMES = [
   '애쉬', '우드', '스톤', '힐', '브룩', '리드', '그린', '그레이', '블랙', '화이트',
   '호크', '울프', '크로우', '스펜서',
 ];
+const MALE_SET = new Set(MALE_NAMES);
+const FEMALE_SET = new Set(FEMALE_NAMES);
+
+/** 이름 또는 ID로 성별을 판별한다 (이름이 없으면 남성/여성 반반) */
+export function inferGender(name?: string, fallbackId = 0): Gender {
+  if (name) {
+    const first = name.split(' ')[0];
+    if (MALE_SET.has(first)) return 'M';
+    if (FEMALE_SET.has(first)) return 'F';
+  }
+  return fallbackId % 2 === 0 ? 'M' : 'F';
+}
+
 /** 이미 쓴 이름 (같은 이름이 두 번 나오지 않게) */
 export const usedNames = new Set<string>();
 /** pool: 남자·여자가 정해진 사람은 MALE_NAMES / FEMALE_NAMES에서 고른다 */
@@ -99,9 +114,13 @@ export const FIGHTERS = ['경비병', '헌터', '상단 호위', '기사', '경�
  * ※ 씨앗 난수를 쓰는 순서: 이름 → 재질 → 성향 다섯 → 집 안 자리. 순서를 바꾸면 마을이 달라진다.
  */
 export function mk(job: string, home: Building, age: number, extra: Partial<Npc> = {}): Npc {
+  const gender: Gender = extra.gender ?? (extra.name ? inferGender(extra.name, G.nextId) : R(2) ? 'M' : 'F');
+  const pool = gender === 'M' ? MALE_NAMES : FEMALE_NAMES;
   const n: Npc = {
     id: G.nextId++,
-    name: extra.name ?? newName(),
+    name: extra.name ?? newName(pool),
+    gender,
+    portraitSeed: extra.portraitSeed ?? R(1000000),
     job,
     home,
     age,
@@ -128,67 +147,71 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
 const ad = () => 22 + R(40);
 
 /**
- * 게임 시작 때 마을 사람들을 만든다.
- * 집 h1~h10에 누가 사는지가 여기 적혀 있다. h6이 플레이어 집.
+ * 게임 시작 때 16가구 60명(어른 44명 + 학생 15명 + 주인공 1명)을 만든다.
+ * 기둥의 집은 기둥 일가가 살해된 빈집으로 비워 둔다.
  */
 export function initPeople() {
-  const [h1, h2, h3, h4, h5, h6, h7, h8, h9, h10] = houses;
-  mk('농부', h1, ad());
-  mk('농부', h1, ad());
-  const kidA = mk('학생', h1, 19);
-  mk('상인', h2, ad());
-  mk('상인', h2, ad());
-  const kidC = mk('학생', h2, 19);
-  mk('흙꾼', h3, ad());
-  mk('농부', h3, ad());
-  const kidB = mk('학생', h3, 19);
-  mk('경비병', h4, ad(), { shift: 'day' });
-  mk('교사', h4, ad());
-  mk('헌터', h5, ad()); // 하급 헌터: 사흘 이슬(희귀)은 없다
-  const kidD = mk('학생', h5, 19);
-  mk('농부', h6, ad());
-  mk('농부', h6, ad());
-  mk('경비병', h7, ad(), { shift: 'night' });
-  G.culprit = mk('보온석 관리인', h7, 30 + R(30)); // 기둥 살해 사건의 진범 (village/mystery.ts)
-  mk('상인', h8, ad());
-  mk('흙꾼', h9, ad());
-  mk('농부', h9, ad());
-  mk('헌터', h10, ad(), { item: '바람통 팔찌' });
-  // 기둥은 심판 몇 달 전 살해당했다. 세계에서 빼고 분지 서쪽에 묻어 둔다
+  const byName = new Map(houses.map((h) => [h.name, h]));
+  const students: Npc[] = [];
+  let friendKid: Npc | null = null;
+  G.captain = null;
+  G.culprit = null as unknown as Npc;
+
+  for (const spec of HOUSEHOLDS) {
+    const h = byName.get(spec.buildingName);
+    if (!h) throw new Error(`가구에 연결할 건물을 찾을 수 없다: ${spec.buildingName}`);
+    h.money = spec.initialMoney;
+    h.hunger = 0;
+    h.noStone = false;
+    h.tier = spec.tier;
+    h.householdLabel = spec.label;
+    h.livestock = { ...spec.livestock };
+
+    for (const a of spec.adults) {
+      const age = a.culprit ? 30 + R(30) : a.captain ? 46 : a.job === '영주' ? 370 + R(30) : ad();
+      const extra: Partial<Npc> = {};
+      if (a.gender) extra.gender = a.gender;
+      if (a.shift) extra.shift = a.shift;
+      if (a.item) extra.item = a.item;
+      if (a.captain) extra.mat = '강철 (2단계)';
+      const n = mk(a.job, h, age, extra);
+      if (a.culprit) G.culprit = n;
+      if (a.captain) G.captain = n;
+    }
+
+    if (!spec.playerAsStudent) {
+      const kid = mk('학생', h, 19);
+      if (!friendKid && spec.buildingName === '농가') friendKid = kid;
+      students.push(kid);
+    }
+  }
+
+  // 기둥 일가는 심판 몇 달 전 살해당했다. 기둥과 손자 기록은 남기되 빈집(0명)으로 둔다
   G.pillar = mk('기둥', pillarH, 298, { mat: '기름진 흙' });
   removeNpc(G.pillar);
   digGrave(`기둥 ${G.pillar.name}`);
-  // 기둥의 집에는 손자(기둥 가문)만 남았다
   G.heir = mk('기둥 가문', pillarH, 74 + R(40));
-
-  // 집집마다 처음 가진 돈
-  for (const h of houses) {
-    h.money = 6 + R(14);
-    h.hunger = 0;
-    h.noStone = false;
-  }
-  h5.money = 10;
-  h6.money = 4;
-  pillarH.money = 9999;
+  removeNpc(G.heir);
+  digGrave(`기둥 가문 ${G.heir.name}`);
+  pillarH.money = 0;
   pillarH.hunger = 0;
+  pillarH.householdLabel = '기둥 일가 빈집';
 
-  // 플레이어 식구는 처음부터 아는 사이
-  for (const n of family(h6)) {
-    n.bond = 40;
+  // 주인공이 얹혀사는 농가 식구 2명은 처음부터 아는 사이
+  const playerHome = houses[5];
+  for (const n of family(playerHome)) {
+    n.bond = 30;
     n.met = true;
     n.attitude = '우호';
   }
-  G.captain = mk('경비대장', guardH, 46, { mat: '강철 (2단계)' });
 
-  // 같은 반 아이 넷
-  G.students = [kidA, kidB, kidC, kidD];
+  // {친구}가 G.students[0]에 오도록 정렬한다 (방앗간 옆 농가 학생 우선)
+  G.students = friendKid ? [friendKid, ...students.filter((s) => s !== friendKid)] : students;
   for (const k of G.students) {
     k.bond = 15;
     k.met = true;
   }
-
-  // 맨 끝에 만든다: 앞사람들의 이름·재질·성향 난수 순서를 바꾸지 않으려고
-  addShopFamily();
+  initLifeStories();
 }
 
 /**

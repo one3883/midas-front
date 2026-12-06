@@ -32,6 +32,7 @@ import { log } from '../ui/log';
 import { MAT_COLOR, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { rumor } from '../village/rumor';
+import { transferLifeToTwisted } from '../village/lifeStories';
 import { friendOf } from './ch4';
 
 /** 이 사건이 일어날 날: 숨어 지내기 시작한 날에서 사흘 뒤 (prologue/ch6.ts startHiding이 정한다) */
@@ -105,6 +106,7 @@ function twist() {
     desc: `사흘 전까지 같은 반이던 ${name}. ${J(mat, '이', '가')} 손끝에서부터 뒤틀려 온몸을 덮었다. 마당에 웅크린 채 움직이지 않는다.`,
   };
   G.foes.push(f);
+  transferLifeToTwisted(kid, f, why);
   // 뒤틀리는 그 순간에는 온몸이 빛난다 (57번). 건물 밖에서도 보일 만큼
   glowers.push({ n: f, c: col, until: G.mins + 6 });
   G.cmStage = 1;

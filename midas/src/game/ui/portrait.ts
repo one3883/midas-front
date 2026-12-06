@@ -1,22 +1,156 @@
-// 초상화: Minifantasy Portrait Generator 조각(32×32)을 겹쳐 사람마다 얼굴을 만든다.
-// 같은 사람은 늘 같은 얼굴이 나오도록, 무작위 대신 사람 번호(id)로 고른다.
-// 피부·머리색은 지도 위 그림(dress)과 맞추고, 옷은 직업으로 정한다.
+// 초상화: art/portraits/ 아래 미드저니 초상화를 문서(midjourney-prompts.md)와 파일명·성별에 맞춰 배정한다.
+// 같은 직업/비슷한 초상화 풀에서는 성별을 구분한 뒤, 시드 기반 무작위(중복 최소화)로 골라 고정한다.
+// 1장 회상(노란 장군)만 기존 32×32 픽셀 초상화를 유지한다.
 
 import ironKnightPortraitUrl from './iron-knight-portrait.png';
-import type { Npc, Player, RGB } from '../core/types';
+import type { Foe, Gender, Npc, Player, RGB } from '../core/types';
 import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
+import { IRON_KNIGHT } from '../units/dialogue';
+import { inferGender } from '../units/people';
 import { lazyImage, portraitCfg as C } from './assets';
 
 const DIR = `${C.out}/`;
 
-/** 직업 → 옷 */
-const CLOTHES: Record<string, string> = {
-  '농부': 'green_vest', '흙꾼': 'brown_leather_vest', '강꾼': 'grey_vest', '상인': 'yellow_doublet',
-  '경비병': 'iron_breastplate', '경비대장': 'silver_breastplate', '기사': 'silver_breastplate', '교사': 'purple_robe',
-  '학생': 'grey_vest', '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '기둥': 'green_robe',
-  '징세관': 'purple_doublet', '잡화점 주인': 'yellow_doublet', '잡화점 안주인': 'orange_vest', '잡화점 아들': 'brown_leather_doublet', '상단 호위': 'grey_brute', '무역주 상인': 'pink_doublet', '기둥 가문': 'green_robe',
+type PoolKey =
+  | 'lord'
+  | 'blacksmith'
+  | 'tailor'
+  | 'innkeeper'
+  | 'teacherKnight'
+  | 'knight'
+  | 'physician'
+  | 'miller'
+  | 'guard'
+  | 'stoneKeeper'
+  | 'official'
+  | 'forestHunter'
+  | 'scout'
+  | 'merchant'
+  | 'hunter'
+  | 'braceletMage'
+  | 'wandMage'
+  | 'frostMage'
+  | 'youth'
+  | 'elder'
+  | 'riverWorker'
+  | 'scholar'
+  | 'earthWorker'
+  | 'carrier'
+  | 'artisan'
+  | 'merchantNpc'
+  | 'farmer';
+
+const rawPortraitUrls = import.meta.glob(
+  [
+    '../../../art/portraits/**/*.png',
+    '!../../../art/portraits/out/**',
+    '!../../../art/portraits/src/**',
+    '!../../../art/portraits/**/* (1).png',
+  ],
+  { eager: true, import: 'default' },
+) as Record<string, string>;
+
+const POOLS: Record<PoolKey, Record<Gender, string[]>> = {
+  lord: { M: [], F: [] },
+  blacksmith: { M: [], F: [] },
+  tailor: { M: [], F: [] },
+  innkeeper: { M: [], F: [] },
+  teacherKnight: { M: [], F: [] },
+  knight: { M: [], F: [] },
+  physician: { M: [], F: [] },
+  miller: { M: [], F: [] },
+  guard: { M: [], F: [] },
+  stoneKeeper: { M: [], F: [] },
+  official: { M: [], F: [] },
+  forestHunter: { M: [], F: [] },
+  scout: { M: [], F: [] },
+  merchant: { M: [], F: [] },
+  hunter: { M: [], F: [] },
+  braceletMage: { M: [], F: [] },
+  wandMage: { M: [], F: [] },
+  frostMage: { M: [], F: [] },
+  youth: { M: [], F: [] },
+  elder: { M: [], F: [] },
+  riverWorker: { M: [], F: [] },
+  scholar: { M: [], F: [] },
+  earthWorker: { M: [], F: [] },
+  carrier: { M: [], F: [] },
+  artisan: { M: [], F: [] },
+  merchantNpc: { M: [], F: [] },
+  farmer: { M: [], F: [] },
 };
+
+function detectGenderFromFile(file: string): Gender | null {
+  if (file.includes('young_woman') || file.includes('old_woman')) return 'F';
+  if (file.includes('young_man') || file.includes('old_man') || file.includes('마을 영주 남작')) return 'M';
+  return null;
+}
+
+function classifyPortrait(relPath: string): PoolKey | null {
+  const slash = relPath.indexOf('/');
+  const folder = slash >= 0 ? relPath.slice(0, slash) : '';
+  const file = slash >= 0 ? relPath.slice(slash + 1) : relPath;
+
+  if (!folder) {
+    if (file.includes('마을 영주 남작')) return 'lord';
+    if (file.includes('blacksmith')) return 'blacksmith';
+    if (file.includes('village_tailor')) return 'tailor';
+    if (file.includes('innkeeper')) return 'innkeeper';
+    if (file.includes('knight_turned_schoolteacher')) return 'teacherKnight';
+    if (file.includes('knight')) return 'knight';
+    if (file.includes('village_physician')) return 'physician';
+    if (file.includes('miller')) return 'miller';
+    return null;
+  }
+
+  if (folder === '경비병' || folder === '궁수,성 벽파수꾼') return 'guard';
+  if (folder === '교사·보온석 관리인·징세관') return file.includes('_orange_') ? 'stoneKeeper' : 'official';
+  if (folder === '궁수.숲 사냥꾼') return 'forestHunter';
+  if (folder === '궁수,길잡이') return 'scout';
+  if (folder === '상인,행상') return 'merchant';
+  if (folder === '헌터,호위') return 'hunter';
+  if (folder === '마법사,유물팔찌') return 'braceletMage';
+  if (folder === '마법사,유물지팡이') return 'wandMage';
+  if (folder === '마법사 · 냉기 변환') return 'frostMage';
+  if (folder.startsWith('미형 캐릭터')) return 'youth';
+  if (folder.startsWith('옛 세대')) return 'elder';
+
+  if (folder === 'npc') {
+    if (file.includes('one_forearm_and_hand_turn')) return 'riverWorker';
+    if (file.includes('bbdf89ed') || file.includes('d3bba67f')) return 'scholar';
+    if (file.includes('58bc7d13') || file.includes('afb9b1c2') || file.includes('3e02dfa3-c106-4fb2-bf6d-f8ef0ab420bc_1') || file.includes('53aa4ec4-c3cc-426f-b0bd-85f2da412259_3')) {
+      return 'earthWorker';
+    }
+    if (file.includes('bcd94e88') || file.includes('7922401f-7bef-48d0-8e85-fcfa0fad7e16_3') || file.includes('62ed4a3f-f4bd-4c93-a986-cf800026fbf6_1') || file.includes('b92f79aa-bfda-4625-9f56-daa54e106bcd_2')) {
+      return 'carrier';
+    }
+    if (file.includes('cdbf0b0a')) return 'hunter';
+    if (file.includes('25829fb4') || file.includes('b92f79aa-bfda-4625-9f56-daa54e106bcd_3') || file.includes('a1e1c93f')) return 'merchantNpc';
+    if (
+      file.includes('3e02dfa3-c106-4fb2-bf6d-f8ef0ab420bc_0') ||
+      file.includes('3e02dfa3-c106-4fb2-bf6d-f8ef0ab420bc_2') ||
+      file.includes('0ec967f4') ||
+      file.includes('b805e5fa') ||
+      file.includes('58e55043') ||
+      file.includes('53aa4ec4-c3cc-426f-b0bd-85f2da412259_1') ||
+      file.includes('8f9f5501') ||
+      file.includes('15e79c67') ||
+      file.includes('ae65abe5')
+    ) {
+      return 'artisan';
+    }
+    return 'farmer';
+  }
+  return null;
+}
+
+for (const [rawPath, url] of Object.entries(rawPortraitUrls).sort(([a], [b]) => a.localeCompare(b))) {
+  const rel = rawPath.replace(/^.*\/art\/portraits\//, '');
+  const key = classifyPortrait(rel);
+  const gender = detectGenderFromFile(rel);
+  if (key && gender) POOLS[key][gender].push(url);
+}
 
 /** 정수 하나에서 여러 선택을 뽑는 간단한 섞기 */
 function hash(n: number, salt: number): number {
@@ -26,14 +160,130 @@ function hash(n: number, salt: number): number {
   h ^= h >>> 13;
   return h >>> 0;
 }
+
+const JOB_POOLS: Record<string, PoolKey[]> = {
+  '영주': ['lord', 'elder', 'official'],
+  '대장장이': ['blacksmith', 'artisan'],
+  '재봉사': ['tailor', 'artisan'],
+  '의원': ['physician', 'scholar'],
+  '방앗간 주인': ['miller', 'artisan'],
+  '방앗간 일꾼': ['miller', 'artisan', 'farmer'],
+  '여관 주인': ['innkeeper', 'merchant', 'merchantNpc'],
+  '조리사': ['innkeeper', 'artisan', 'merchantNpc'],
+  '제빵사': ['innkeeper', 'artisan', 'merchantNpc'],
+  '목수 겸 수레공': ['artisan', 'blacksmith', 'farmer'],
+  '운반꾼': ['carrier', 'scout', 'farmer'],
+  '흙꾼': ['earthWorker', 'farmer'],
+  '농부': ['farmer', 'artisan'],
+  '농사 품꾼': ['farmer', 'artisan'],
+  '강꾼': ['riverWorker'],
+  '숲 사냥꾼': ['forestHunter', 'scout'],
+  '헌터': ['hunter', 'scout'],
+  '상단 호위': ['hunter', 'guard'],
+  '도적': ['hunter'],
+  '지팡이 도적': ['wandMage', 'hunter'],
+  '경비병': ['guard'],
+  '경비대장': ['guard'],
+  '기사': ['knight'],
+  '교사': ['teacherKnight', 'official', 'scholar'],
+  '세금 실무자': ['official', 'scholar'],
+  '징세관': ['official', 'scholar'],
+  '연방 관리': ['official', 'scholar'],
+  '보온석 관리인': ['stoneKeeper'],
+  '상인': ['merchant', 'merchantNpc'],
+  '잡화점 주인': ['merchant', 'merchantNpc'],
+  '잡화점 안주인': ['merchant', 'merchantNpc'],
+  '무역주 상인': ['merchant', 'merchantNpc'],
+  '학생': ['youth'],
+  '아이': ['youth'],
+  '잡화점 아들': ['youth'],
+  '기둥 가문': ['youth'],
+  '기둥': ['elder'],
+};
+
+function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number }): string[] {
+  const keys: PoolKey[] = [];
+  if (opt?.isPlayer) {
+    keys.push('youth');
+  } else {
+    if (opt?.item === '바람통 팔찌') keys.push('braceletMage');
+    if (opt?.mat?.includes('냉기') || opt?.mat?.includes('얼음')) keys.push('frostMage');
+    if ((opt?.age ?? 0) > 360 && job !== '영주') keys.push('elder');
+    keys.push(...(JOB_POOLS[job] ?? ['farmer', 'artisan']));
+  }
+
+  // 기본 역할 풀을 우선 사용하고, 인원이 많아 부족하면 다음 보조 풀까지 이어 붙인다
+  const ordered: string[] = [];
+  const seen = new Set<string>();
+  for (const k of keys) {
+    for (const u of POOLS[k][gender]) {
+      if (!seen.has(u)) {
+        seen.add(u);
+        ordered.push(u);
+      }
+    }
+  }
+  if (!ordered.length) {
+    for (const k of ['farmer', 'youth', 'merchant'] as PoolKey[]) {
+      for (const u of POOLS[k][gender]) {
+        if (!seen.has(u)) {
+          seen.add(u);
+          ordered.push(u);
+        }
+      }
+    }
+  }
+  return ordered;
+}
+
+const chosenUrls = new Map<string, string>();
+const urlImages = new Map<string, HTMLImageElement>();
+
+/** 새 게임·불러오기 시 배정 캐시를 비워 인물 간 중복 배정을 초기화한다 */
+export function clearPortraitCache() {
+  chosenUrls.clear();
+}
+
+function loadImageUrl(url: string): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  let img = urlImages.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    urlImages.set(url, img);
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+function pickPortraitFor(cacheKey: string, candidates: string[], seed: number): HTMLImageElement | null {
+  if (!candidates.length) return null;
+  let url = chosenUrls.get(cacheKey);
+  if (!url || !candidates.includes(url)) {
+    const used = new Set(chosenUrls.values());
+    const fresh = candidates.filter((u) => !used.has(u));
+    const pool = fresh.length ? fresh : candidates;
+    url = pool[hash(seed, 41) % pool.length];
+    chosenUrls.set(cacheKey, url);
+  }
+  return loadImageUrl(url);
+}
+
+// ───────── 1장 회상(노란 장군) 및 옛 폴백 32×32 초상화 ─────────
+
+const CLOTHES: Record<string, string> = {
+  '농부': 'green_vest', '흙꾼': 'brown_leather_vest', '강꾼': 'grey_vest', '상인': 'yellow_doublet',
+  '경비병': 'iron_breastplate', '경비대장': 'silver_breastplate', '기사': 'silver_breastplate', '교사': 'purple_robe',
+  '학생': 'grey_vest', '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '기둥': 'green_robe',
+  '징세관': 'purple_doublet', '잡화점 주인': 'yellow_doublet', '잡화점 안주인': 'orange_vest', '잡화점 아들': 'brown_leather_doublet',
+  '상단 호위': 'grey_brute', '무역주 상인': 'pink_doublet', '기둥 가문': 'green_robe',
+};
+
 const pickH = <T>(arr: readonly T[], n: number, salt: number) => arr[hash(n, salt) % arr.length];
 
-/** 지도 그림의 피부색 → 초상화 피부 */
 function skinOf(rgb?: RGB): string {
   const r = rgb ? rgb[0] : 214;
   return r >= 225 ? 'white' : r >= 200 ? 'pale' : r >= 170 ? 'brown' : 'black';
 }
-/** 지도 그림의 머리색 → 초상화 머리색 */
 function hairOf(rgb?: RGB): string {
   if (!rgb) return 'brown';
   const [r, g] = rgb;
@@ -64,13 +314,12 @@ const storyFaces: Record<Exclude<ReturnType<typeof storyAppearance>, 'ironKnight
 };
 
 function faceOf(who: Npc): Face {
-  const n = who;
-  const id = n.id + 1;
-  const old = n.age > 55;
-  const adult = n.age >= 25;
+  const id = who.id + 1;
+  const old = who.age > 55;
+  const adult = who.age >= 25;
   return {
-    skin: skinOf(n.skin),
-    hair: hairOf(n.hair),
+    skin: skinOf(who.skin),
+    hair: hairOf(who.hair),
     style: old && hash(id, 1) % 3 === 0 ? 'bald' : pickH(C.hairStyles.filter((s) => s !== 'bald'), id, 2),
     brows: pickH(C.brows, id, 3),
     beard: adult && hash(id, 4) % 3 === 0 ? pickH(C.beards, id, 5) : undefined,
@@ -78,13 +327,12 @@ function faceOf(who: Npc): Face {
     eyes: pickH(C.eyes, id, 8),
     nose: pickH(C.noses, id, 9),
     mouth: pickH(C.mouths, id, 10),
-    clothes: CLOTHES[n.job] ?? 'brown_leather_vest',
-    hat: n.job === '헌터' ? 'brown_leather_hood' : undefined,
-    bg: n.outsider ? 'marine' : 'khaki',
+    clothes: CLOTHES[who.job] ?? 'brown_leather_vest',
+    hat: who.job === '헌터' ? 'brown_leather_hood' : undefined,
+    bg: who.outsider ? 'marine' : 'khaki',
   };
 }
 
-/** 겹칠 조각 파일들 (assets.json layerOrder 순서) */
 function layers(f: Face): string[] {
   const L = [
     `common_bg_${f.bg}.png`,
@@ -104,17 +352,8 @@ function layers(f: Face): string[] {
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
-let ironKnightImage: HTMLImageElement | undefined;
 
-function loadIronKnightPortrait(): HTMLImageElement | null {
-  if (!ironKnightImage) {
-    ironKnightImage = new Image();
-    ironKnightImage.src = ironKnightPortraitUrl;
-  }
-  return ironKnightImage.complete && ironKnightImage.naturalWidth ? ironKnightImage : null;
-}
-
-const familyUrls = import.meta.glob('./family-portraits/*.png', { eager: true, import: 'default' }) as Record<string,string>;
+const familyUrls = import.meta.glob('./family-portraits/*.png', { eager: true, import: 'default' }) as Record<string, string>;
 const familyImages = new Map<string, HTMLImageElement>();
 export function familyPortrait(speaker: string) {
   const name = speaker.split(' · ')[0];
@@ -124,26 +363,65 @@ export function familyPortrait(speaker: string) {
   if (!image) {
     image = new Image();
     image.src = url;
-    familyImages.set(name,image);
+    familyImages.set(name, image);
   }
   return image.complete && image.naturalWidth ? image : null;
 }
 
-/** 픽셀 초상화는 합성한 캔버스, 철의 기사는 원본 이미지로 돌려준다. */
-export function portraitOf(who: Npc | Player | '철의 기사'): HTMLCanvasElement | HTMLImageElement | null {
-  const look = who === '철의 기사' ? 'ironKnight' : storyAppearance(P.story, !!who.isPlayer, 'job' in who ? who.job : undefined);
-  if (look === 'ironKnight') return loadIronKnightPortrait();
-  const npc = typeof who !== 'string' && !who.isPlayer ? who : undefined;
-  const key = look ?? `n${npc!.id}|${npc!.job}`;
-  const hit = cache.get(key);
+/** 캐릭터·직업·성별에 맞는 초상화를 돌려준다 (철의 기사는 전용 이미지, 1장 노란 장군은 픽셀 합성, 적은 인간 시절 기록 기준). */
+export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanvasElement | HTMLImageElement | null {
+  if (who === '철의 기사' || (!('kind' in who) && !who.isPlayer && who.name === IRON_KNIGHT)) {
+    return loadImageUrl(ironKnightPortraitUrl);
+  }
+  if ('kind' in who) {
+    if (!who.life) return null;
+    const prefix = `n${who.life.originId}|`;
+    for (const [k, u] of chosenUrls) {
+      if (k.startsWith(prefix)) return loadImageUrl(u);
+    }
+    const candidates = candidatesForJob(who.life.humanJob, who.life.gender, { mat: who.mat });
+    const cacheKey = `foe|${who.life.originId}|${who.life.humanJob}|${who.life.gender}|${who.life.portraitSeed}`;
+    return pickPortraitFor(cacheKey, candidates, who.life.portraitSeed);
+  }
+
+  const look = storyAppearance(P.story, !!who.isPlayer, 'job' in who ? who.job : undefined);
+  if (who.isPlayer && look === 'general') {
+    const hit = cache.get('general');
+    if (hit) return hit;
+    const imgs = layers(storyFaces.general).map((f) => lazyImage(DIR + f));
+    if (imgs.some((i) => !i)) return null;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const g = c.getContext('2d')!;
+    for (const im of imgs) g.drawImage(im!, 0, 0);
+    cache.set('general', c);
+    return c;
+  }
+
+  const gender: Gender = who.gender ?? inferGender(who.name, who.isPlayer ? 0 : who.id);
+  const candidates = candidatesForJob(who.isPlayer ? '학생' : who.job, gender, {
+    isPlayer: who.isPlayer,
+    item: who.isPlayer ? undefined : who.item ?? undefined,
+    mat: who.mat ?? undefined,
+    age: who.isPlayer ? undefined : who.age,
+  });
+  const seed = who.isPlayer ? hash(P.name.charCodeAt(0) || 1, 7) : (who.portraitSeed ?? who.id * 7919);
+  const cacheKey = who.isPlayer ? `p|${gender}|${P.name}|${seed}` : `n${who.id}|${who.job}|${gender}|${who.item ?? ''}|${seed}`;
+  const img = pickPortraitFor(cacheKey, candidates, seed);
+  if (img || candidates.length) return img;
+
+  const npc = !who.isPlayer ? who : undefined;
+  const fallbackKey = npc ? `fb${npc.id}|${npc.job}` : 'hero';
+  const hit = cache.get(fallbackKey);
   if (hit) return hit;
-  const imgs = layers(look ? storyFaces[look] : faceOf(npc!)).map((f) => lazyImage(DIR + f));
+  const imgs = layers(npc ? faceOf(npc) : storyFaces.hero).map((f) => lazyImage(DIR + f));
   if (imgs.some((i) => !i)) return null;
   const c = document.createElement('canvas');
   c.width = 32;
   c.height = 32;
   const g = c.getContext('2d')!;
   for (const im of imgs) g.drawImage(im!, 0, 0);
-  cache.set(key, c);
+  cache.set(fallbackKey, c);
   return c;
 }

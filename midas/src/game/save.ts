@@ -19,11 +19,13 @@ import { restoreSchool, saveSchool } from './prologue/ch3';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
+import { clearPortraitCache } from './ui/portrait';
 import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
-import { addShopFamily, dress, usedNames } from './units/people';
+import { addShopFamily, dress, inferGender, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
+import { ensureLifeRecords } from './village/lifeStories';
 import { rumors, type Rumor } from './village/rumor';
 
 const SAVE_KEY = 'midas-deungjan-v7';
@@ -69,6 +71,9 @@ export function saveGame() {
     st.decals = [...decals];
     st.houses = B.map((b) => ({
       money: b.money, hunger: b.hunger, noStone: b.noStone, coldNights: b.coldNights, lastName: b.lastName,
+      householdLabel: b.householdLabel,
+      tier: b.tier,
+      livestock: b.livestock ? { ...b.livestock } : undefined,
       pantry: b.pantry ? { ...b.pantry } : undefined,
       seeds: b.seeds ? { ...b.seeds } : undefined,
       forSale: b.forSale ? { ...b.forSale } : undefined,
@@ -232,6 +237,9 @@ export function loadGame() {
   decals.clear();
   for (const [i, d] of st.decals as [number, Decal][]) decals.set(i, d);
   for (const b of B) {
+    b.householdLabel = undefined;
+    b.tier = undefined;
+    b.livestock = undefined;
     b.pantry = undefined;
     b.seeds = undefined;
     b.forSale = undefined;
@@ -250,7 +258,16 @@ export function loadGame() {
   G.laborJobs = Array.isArray(st.laborJobs) ? st.laborJobs.map((j: any) => ({ ...j, tiles: [...(j.tiles ?? [])] })) : [];
   if (st.econStats) G.econStats = { ...st.econStats };
 
-  const de = (o: any): Npc => ({ ...o, home: hOf(o.home), path: [], plan: null, anchor: null, key: null });
+  const de = (o: any): Npc => ({
+    ...o,
+    gender: o.gender ?? inferGender(o.name, o.id ?? 0),
+    portraitSeed: o.portraitSeed ?? (o.id ?? 0) * 7919,
+    home: hOf(o.home),
+    path: [],
+    plan: null,
+    anchor: null,
+    key: null,
+  });
   G.npcs = (st.npcs as any[]).map(de);
   // 잡화점 식구가 생기기 전에 저장한 판이면 지금 채워 넣는다. 그 뒤 저장한 판은 식구가 죽었어도 되살리지 않는다
   if (!st.shopFamily) for (const n of addShopFamily()) dress(n);
@@ -280,11 +297,19 @@ export function loadGame() {
   }
   for (const k of Object.keys(pd)) if (k !== 'home' && k !== 'feeder') (P as any)[k] = pd[k];
   P.story = pd.story;
-  if (P.story && P.story !== 'free' && P.story !== 'ch1') P.name = PROLOGUE_NAME;
+  if (P.story && P.story !== 'free' && P.story !== 'ch1') {
+    P.name = PROLOGUE_NAME;
+    P.gender = 'M';
+  } else {
+    P.gender = pd.gender ?? inferGender(P.name);
+  }
   // 프롤로그 담임은 늘 "철의 기사" (이름을 고정하기 전에 저장한 판도 고친다)
   if (P.story && P.story !== 'free') {
     const k = G.npcs.find((n) => n.job === '교사');
-    if (k) k.name = IRON_KNIGHT;
+    if (k) {
+      k.name = IRON_KNIGHT;
+      k.gender = 'M';
+    }
   }
   P.facing = pd.facing ?? [0, 1];
   P.canWater = pd.canWater ?? 0;
@@ -303,7 +328,9 @@ export function loadGame() {
 
   restoreSchool(st.school);
   ensureEconomyInitialized();
+  ensureLifeRecords();
   clearPersonCache();
+  clearPortraitCache();
   glowers.length = 0;
   G.glowKid = G.students.find((n) => n.glow && G.npcs.includes(n)) ?? (st.playerJudgedNow ? P : null);
   G.sel = null;

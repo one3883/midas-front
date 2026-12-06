@@ -27,6 +27,7 @@ import { SELLABLE, family, who } from '../units/people';
 import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
 import { addBond } from '../units/relations';
 import { skipJail } from '../village/federation';
+import { recordPlayerBond } from '../village/lifeStories';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
@@ -441,8 +442,10 @@ export function talk() {
     addBond(n, 2);
   }
   log(`${n.name}: “${line}”`);
+  const sharedHint = n.life?.sharedPartner ? `${J(n.life.sharedPartner, '과', '와')} 겪은 일` : '요즘 마을 일';
   choose(`“${line}”`, [
     { label: '길을 묻는다', fn: () => askWay(n) },
+    ...( (n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
   // 굶는 집 사람이면 도울지 묻는다
@@ -476,6 +479,78 @@ export function talk() {
     ], P);
   }
   step();
+}
+
+/** 친밀도에 따른 속내·다툼·화해·고백 장면 */
+function heartTalk(n: Npc, sharedHint: string) {
+  const rom = n.life?.romance;
+  const blockedOther = !!rom?.partnerId && rom.partnerId > 0;
+  const eligible = !n.outsider && n.job !== '영주' && n.job !== '아이' && !blockedOther;
+
+  // 1) 고백 순간: 이미 호감이 쌓였고 다른 연인이 없을 때
+  if (eligible && !n.romanceDone && (n.bond ?? 0) >= 60 && (!P.partnerId || P.partnerId === n.id)) {
+    const past = n.life?.events.find((e) => e.tag === 'player')?.text ?? '같이 버텨 온 지난 며칠';
+    choose(
+      `${J(n.name, '이', '가')} 한동안 말없이 등잔불 쪽을 보더니 입을 연다. “${past}… 그때부터 네가 유독 눈에 밟혔어. 이 험한 주에서 나랑 같이 버텨 보지 않을래?”`,
+      [
+        {
+          label: '마음을 받아들이고 함께한다',
+          fn: () => {
+            n.romanceDone = true;
+            P.partnerId = n.id;
+            P.romanceStage = '연인';
+            addBond(n, 20);
+            recordPlayerBond(n, `${past} 끝에 ${P.name}에게 진심을 전하고 연인이 되었다.`, '연인');
+            log(`${J(n.name, '과', '와')} 마음을 확인했다. 이제 서로의 가장 가까운 사람이 되었다.`);
+            rumor(`${n.name}하고 ${J(P.name, '이', '가')} 요새 늘 붙어 다닌다던데.`);
+          },
+        },
+        {
+          label: '지금은 동료로 남고 싶다고 말한다',
+          fn: () => {
+            n.romanceDone = true;
+            addBond(n, -5);
+            recordPlayerBond(n, `${P.name}에게 마음을 전했지만 서로를 위해 거리를 두기로 했다.`, '없음');
+            log(`${J(n.name, '이', '가')} 잠깐 고개를 끄덕이더니 작게 웃어 보인다. “알겠어. 그래도 이웃으론 남는 거지.”`);
+          },
+        },
+      ],
+      n,
+    );
+    return;
+  }
+
+  // 2) 다툼과 화해 순간: 호감이 35 이상 쌓였을 때 한 번 감정이 부딪힌다
+  if (eligible && !n.romanceDone && (n.bond ?? 0) >= 35 && (!rom || rom.stage === '없음') && !P.partnerId) {
+    choose(
+      `${J(n.name, '이', '가')} 낮게 한숨을 내쉰다. “${sharedHint} 때문에 나도 예민했어. 네가 요즘 너무 위험한 일에만 뛰어드는 것 같아서 자꾸 화가 난다.”`,
+      [
+        {
+          label: '내 걱정을 해 준 거란 걸 안다고 답한다',
+          fn: () => {
+            addBond(n, 15);
+            if (!P.partnerId) P.romanceStage = '호감';
+            recordPlayerBond(n, `위험한 일로 다투었지만, 서로 걱정하는 마음을 확인하고 화해했다.`, '호감');
+            log(`${J(n.name, '과', '와')} 서운했던 감정을 풀고 한층 가까워졌다.`);
+          },
+        },
+        {
+          label: '내 방식대로 살 뿐이라며 돌아선다',
+          fn: () => {
+            addBond(n, -5);
+            recordPlayerBond(n, `서로 고집을 꺾지 못해 말다툼 끝에 돌아섰다.`);
+            log(`${J(n.name, '은', '는')} 입을 다문 채 한동안 자리를 떠나지 않았다.`);
+          },
+        },
+      ],
+      n,
+    );
+    return;
+  }
+
+  // 3) 평소 깊은 속내 한 마디
+  const deep = n.life?.backstory || `${J(n.name, '은', '는')} 요즘 마을 사정 때문에 걱정이 많아 보인다.`;
+  say(n, `${deep}\n\n“그래도 네가 말을 건네 주니 마음이 조금 놓인다.”`);
 }
 
 /** 두 칸 안의 적에게 사흘 이슬을 뿌린다 (오래 잠든다) */

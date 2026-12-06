@@ -24,6 +24,7 @@ import { houseEconomySummary } from '../village/farmEconomy';
 import { type SpriteName, nine } from './assets';
 import { drawBag } from './bagPanel';
 import { closeStore, drawStore, storeOpen } from './storePanel';
+import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { addHit } from './hits';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
@@ -32,8 +33,8 @@ import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
 
 export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag', page: 0 };
-/** 창이 떠 있나 (잡화점 진열대 창도 친다) */
-export const panelOpen = () => panel.kind !== null || storeOpen();
+/** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
+export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen();
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
@@ -46,6 +47,7 @@ export function openLog() {
 export function closePanel() {
   panel.kind = null;
   closeStore();
+  closeRecord();
 }
 
 /** 메뉴 항목을 고르면 메뉴를 닫고 실행 */
@@ -171,6 +173,7 @@ function drawTextPanel(title: string, raw: string[]) {
 
 export function drawPanels() {
   if (storeOpen()) return drawStore();
+  if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null));
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines());

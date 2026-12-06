@@ -10,12 +10,15 @@
 | --- | --- |
 | 마을 시작과 시간 진행 | `main.ts`에서 시작해 `initVillage.ts`가 마을을 준비한다. `clock.ts`가 세계 턴을 호출하고 `world.ts`가 처리 순서를 정한다. |
 | 밭일과 작물 성장 | 플레이어의 밭일은 `player/farming.ts → rules/farming.ts`를 따른다. 자정에는 `world.ts → rules/cropGrowth.ts → map/crops.ts` 순서로 전날 물을 기준으로 성장시킨 뒤 새 날씨를 토양에 적용한다. 계절이 바뀌면 철 지난 작물을 처리한다. |
+| 16가구 60명 · 생계 경제 | `village/households.ts`가 16가구(어른 44명 + 학생 15명 + 주인공 1명)의 건물 매핑·빈부 등급·밭 크기·가축·초기 자산을 정의한다. `village/farmEconomy.ts`가 집별 밭 배정, 품일 고용(`assignLaborJobs`), 곡식 운반(`n.carry`), 장터 매매, 21시 곳간 식사(`eatDinnerFromPantry`)를 담당한다. |
 | 날씨와 시각 알림 | 날짜·계절·날씨 계산은 `core/time.ts`, 아침 날씨·일몰·심야·날짜 알림은 `ui/timeNotices.ts`, 정해진 시각에 발생하는 마을 사건은 `village/events.ts`가 담당한다. |
 | 지도 위 전투 | `combat/fieldCombat.ts`에서 전투를 진행한다. 전투 입력은 `combat/combatInput.ts`, 표시는 `combat/combatView.ts`에서 찾는다. |
 | 지도와 길 찾기 | 메뉴 [지도]는 `ui/panels.ts → ui/townMap.ts openTownMap()`이 종이 지도 그림(`등잔주-Tiled/등잔주-광장마을-지도.png`, `scripts/build-paper-map.mjs`가 tmx에서 만든다)에 이름을 얹는다. 주인공이 선 칸에 "지금 여기" 점을 찍고, 광장 안내판에서 열 때는 `here`로 안내판 자리를 찍는다. 갈림길 팻말·안내판은 tmx의 type `sign`·`board` 점(`scripts/place-signposts.mjs`가 놓는다)이다. [말 걸기]·땅 누르기(`player/actions.ts talk()`, `ui/input.ts tapMap()`)가 `village/wayfinding.ts readSign()`을 부르고, 마을 사람 대화의 [길을 묻는다]는 `askWay()`다. 방향·거리·구역 계산은 순수 규칙 `rules/wayfinding.ts`(`readSignpost()`, `directionsTo()`)에 있다. |
 | 가게와 영업시간 | 가게 목록·여는 시각·닫는 시각은 `data/shopHours.json` 하나다. 시간 규칙(`isOpenAt`, 닫힌 문 `lockedShopDoor`, 잡화점 교대 `SHOP_SHIFTS`)은 `rules/shops.ts`에 있다. 문 곁 팻말은 `scripts/place-shop-hours.mjs`가 tmx에 type `hours` 점과 그림으로 놓는다. [말 걸기]·누르기는 `village/wayfinding.ts readSign()`을 거쳐 `village/shops.ts readHoursSign()`이 읽는다. 닫힌 문은 `player/actions.ts move()`와 `ui/input.ts autoWalkTick()`에서 밖에서 들어올 때만 막는다. 안에 들어온 주인공은 `village/federation.ts checkIntrusion()` → `village/shops.ts shopVisit()`이 처리한다. 영업 중이면 손님이고, 닫은 뒤면 식구가 내보낸다. |
 | 잡화점 (교대 근무) | 건물은 tmx 문 표식 `잡화점`을 `map/map.ts`가 읽어 `generalStore`·`shopCounter`를 만든다. 식구 셋은 `units/people.ts initPeople()` 끝에서 만들고, 교대는 `units/schedule.ts shopPlan()`, 가구는 `map/furniture.ts`의 `잡화점` 갈래가 맡는다. 영업시간에 깨어 있는 잡화점 식구(당번이 아니어도, `village/shops.ts atCounter()`)에게 [말 걸기]하면 `player/actions.ts talk()` → `village/shops.ts storeMenu()` → `ui/storePanel.ts openStore()`가 진열대 창([사기]·[팔기] 목록, 떠 있는 동안 `G.paused`)을 연다. 값과 사고팔기 규칙은 `rules/trade.ts`(`buySeeds`, `sellItem`, `sellPrice`)에 있고 `G.money`와 가방만 바꾼다. 가게 돈과 재고는 아직 없다. |
 | 아이템 아이콘과 소지품 창 | 아이템 8×8 아이콘은 `ui/itemIcons.ts drawItemIcon()` 한 곳에서 그린다(핫바, 잡화점 창, 소지품 창이 같이 쓴다). 도구·유물·핵·단검·돈은 `assets.json` sprites, 씨앗·작물은 `world/crops.png` 작물 시트, 그림이 없는 대역 인형은 `ui/pixelIcons.ts` 손그림이다. 메뉴 [소지품]은 `ui/bagPanel.ts drawBag()`이 가진 것을 칸으로 늘어놓고, 칸을 누르면 설명과 잡화점 값을 보여 준다(보기만 한다). |
+| 초상화 배정 | `units/people.ts`가 성별(`gender`)과 일치하는 이름을 고르고 `portraitSeed`를 붙인다. `ui/portrait.ts portraitOf()`가 `art/portraits/`(유료 외부 에셋이 아닌 저장소 내부 이미지)를 `midjourney-prompts.md`와 파일명·성별 기준으로 분류해 직업 풀 안에서 중복을 피하며 무작위 고정 배정하며(`철의 기사`는 `iron-knight-portrait.png`, 1장 장군은 32×32 픽셀 합성), 적(`Foe.life`)도 인간 시절 직업·성별·시드 기준으로 같은 초상화를 보여 준다. |
+| 인물 기록 · 연애 | `village/lifeStories.ts`가 주민별 사연·양면 사건(`PAIR_STORIES`)·날짜순 사건을 생성하고 20시 자연 연애(`stepVillageRomance`)와 뒤틀림 기록 이전(`transferLifeToTwisted`), 야생 뒤틀린 자/도적의 인간 시절 기록 부여(`attachWildTwistedLife`, `attachBanditLife`)를 담당한다. `ui/recordPanel.ts`가 탐험(`[인물 기록]`)과 전투(적 초상화·순서 표시줄 클릭)에서 턴·행동 소모 없이 사연·관계·부상 부위(`Npc.body`, `Foe.wounds`)를 표시한다. 대화(`units/dialogue.ts`, `player/actions.ts heartTalk`)가 성향·공유 사건·다툼·화해·고백 장면을 잇는다. |
 | 프롤로그 | 장별 진행은 `prologue/ch1.ts`(1·2장)와 `prologue/ch3.ts`부터 `ch6.ts`에 있다. |
 
 ## 상태와 변경 경로
@@ -23,11 +26,11 @@
 | 상태 | 원본 | 변경 경로 |
 | --- | --- | --- |
 | 지도와 건물 | `등잔주-Tiled/등잔주-광장마을.tmx`의 레이어와 문 표식을 `map/town.ts`에서 읽고 `map/map.ts`가 통행·실내·농사 상태를 만든다. | Phaser와 세계 시뮬레이션이 같은 지도 크기와 좌표를 쓴다. 길찾기는 `map/path.ts`에서 통행 조건을 받는다. |
-| 밭과 작물 | `map/traces.ts`의 토양, `map/crops.ts`의 종류·성장도·건조 일수 | 농사 행동과 자정 성장 규칙이 변경한다. 저장 파일이 작물 종류 번호를 쓰므로 작물 데이터는 끝에 추가한다. |
+| 밭과 작물 | `map/traces.ts`의 토양·`fieldOwner`, `map/crops.ts`의 종류·성장도·건조 일수 | 농사 행동과 자정 성장 규칙이 변경한다. 저장 파일이 작물 종류 번호를 쓰므로 작물 데이터는 끝에 추가한다. |
 | 플레이어 | `player/player.ts`의 P, 구조는 `core/types.ts` | 위치·몸·기력·가방은 개인 소유다. 농사는 전달받은 행동자에게만 비용과 보상을 적용한다. 기존 지갑은 `G.money`에 있다. |
 | 시각·날씨·마을 사건 | `core/state.ts`의 G | `world.ts`가 2분씩 진행한다. `village/events.ts`가 정시 사건을 호출한다. 전투 라운드는 `combatClock`으로 시계와 시각 사건을 진행한다. |
-| 주민·적·시체 | `G.npcs`, `G.foes`, `G.corpses` | 주민 판단은 `units/npcAI.ts`, 일과는 `units/schedule.ts`, 적 행동은 `units/foes.ts`, 사후 처리는 `map/corpses.ts`가 담당한다. |
-| 가구 경제 | 각 건물의 money·hunger·noStone | `village/economy.ts`가 21시 결산을 처리한다. 가구 구성은 주민의 home 참조로 찾는다. |
+| 주민·적·시체 | `G.npcs`, `G.foes`, `G.corpses` | 주민 판단은 `units/npcAI.ts`, 일과는 `units/schedule.ts`, 적 행동은 `units/foes.ts`, 사후 처리는 `map/corpses.ts`, 인물 기록(`life`, `romanceDone`, `wounds`)은 `village/lifeStories.ts`와 `combat/combat.ts`가 담당한다. |
+| 가구 경제 | 각 건물의 money·hunger·noStone·tier·livestock·pantry·seeds·forSale | `village/economy.ts`가 21시 결산을, `village/farmEconomy.ts`가 품일·장터 매매·곳간 식사를 처리한다. 가구 구성은 주민의 home 참조와 `village/households.ts`로 찾는다. |
 | 저장 | `save.ts`, 브라우저 localStorage v7 | v6 기록은 기존 키에 보존한다. 불러올 때 건물·밭 기준으로 새 좌표에 옮기며 길과 계획은 다시 계산한다. |
 | 화면과 입력 | `ui/`, `render/`, Phaser 장면 | 키보드와 터치는 같은 행동을 호출한다. 카메라·보간·메뉴 선택은 표현 상태다. |
 

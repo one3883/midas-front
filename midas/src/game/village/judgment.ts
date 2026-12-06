@@ -52,8 +52,12 @@ function judgePlayer(): JudgeResult {
   return { mat: m, c: MAT_COLOR[m], kind: 'earth' };
 }
 
-/** 아이 넷이 심판받는 시각 (분) */
-const JTIMES = [9 * 60 + 20, 9 * 60 + 40, 10 * 60, 10 * 60 + 20];
+/** 학생 한 명당 심판 시각 (분). 오전 8:20부터 차례로 부른다 */
+function judgeTimeFor(index: number, total: number): number {
+  const span = 120; // 08:20 ~ 10:20 사이 (PTIME 10:40 전까지 마침)
+  const step = Math.max(2, Math.floor(span / Math.max(1, total) / 2) * 2);
+  return 8 * 60 + 20 + index * step;
+}
 /** 플레이어 차례 */
 const PTIME = 10 * 60 + 40;
 
@@ -66,7 +70,7 @@ export function runJudgment(d: number, t: number) {
 
   // ── 같은 반 아이들: 빛이 번지고(start) → 16분 뒤 심판관이 판정 ──
   G.students.forEach((kid, i) => {
-    const start = JTIMES[i];
+    const start = judgeTimeFor(i, G.students.length);
     if (!G.npcs.includes(kid)) return;
     const isFriend = inPrologue() && kid === friendOf(); // 프롤로그의 {친구}: 하늘빛, "점토"로 적힌다
     if (t === start) {

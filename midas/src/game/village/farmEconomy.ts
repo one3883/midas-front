@@ -12,6 +12,7 @@ import { P } from '../player/player';
 import { CAN_CAPACITY, sickleCropCell, sowCropCell, tillSoilCell, waterSoilCell } from '../rules/farming';
 import { lostParts } from '../units/body';
 import { family } from '../units/people';
+import { householdOf, livestockSummary } from './households';
 
 export const PLOT_SIZE = 24;
 export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(냥)
@@ -226,17 +227,19 @@ export function initEconomy() {
 
   for (const h of houses) ensureHouseFields(h);
 
-  // 농부가 사는 집(h1, h3, h6, h9 등)에 경작지 배정 + 첫 파종 씨앗 지급
+  // 16가구 정의(households.ts)에 맞춰 초기 식량 일수와 집별 밭 크기를 차등 배정한다
   for (const h of houses) {
     const fam = family(h);
     if (!fam.length) continue;
+    const spec = householdOf(h);
     const need = dailyMealsOf(h);
-    // 첫 수확(4~5일 뒤)까지 버틸 식량 지급
-    const initialWheat = Math.max(1, Math.ceil((need * 5) / CROPS[WHEAT_ID].foodMeals));
+    const days = spec?.foodDays ?? 5;
+    const initialWheat = Math.max(1, Math.ceil((need * days) / CROPS[WHEAT_ID].foodMeals));
     addStock(h.pantry!, WHEAT_ID, initialWheat);
 
-    if (fam.some((n) => n.job === '농부')) {
-      const plot = assignHousePlot(h);
+    const plotSize = spec?.plotSize ?? PLOT_SIZE;
+    if (plotSize > 0 && fam.some((n) => n.job === '농부')) {
+      const plot = assignHousePlot(h, plotSize);
       if (plot.length) {
         addStock(h.seeds!, CROPS[WHEAT_ID].seedItem, plot.length);
       }
@@ -256,12 +259,15 @@ export function ensureEconomyInitialized() {
   for (const h of houses) {
     const fam = family(h);
     if (!fam.length) continue;
+    const spec = householdOf(h);
     const need = dailyMealsOf(h);
+    const days = spec?.foodDays ?? 5;
     if (pantryMealsOf(h) === 0 && need > 0) {
-      addStock(h.pantry!, WHEAT_ID, Math.max(1, Math.ceil((need * 5) / CROPS[WHEAT_ID].foodMeals)));
+      addStock(h.pantry!, WHEAT_ID, Math.max(1, Math.ceil((need * days) / CROPS[WHEAT_ID].foodMeals)));
     }
-    if (fam.some((n) => n.job === '농부') && plotTilesOf(h).length === 0) {
-      const plot = assignHousePlot(h);
+    const plotSize = spec?.plotSize ?? PLOT_SIZE;
+    if (plotSize > 0 && fam.some((n) => n.job === '농부') && plotTilesOf(h).length === 0) {
+      const plot = assignHousePlot(h, plotSize);
       const season = seasonOf(dayOf());
       const cropId = seasonCropId(season);
       if (plot.length && inSeasonSeedCount(h, season) === 0) {
@@ -601,12 +607,14 @@ export function isFreeForLabor(n: Npc, hour: number, day: number): boolean {
   if (hour >= 11 && hour < 14 && pantryMealsOf(n.home) < dailyMealsOf(n.home) && marketOffersFor(n.home).some((o) => o.price <= n.home.money)) {
     return false;
   }
+  if (n.job === '농사 품꾼') return true; // 낮 내내 품일을 찾아 돕는다
   const off = day % 7 === 6 && ['흙꾼', '강꾼', '상인', '보온석 관리인'].includes(n.job);
   if (off) return hour >= 6 && hour < 18.5;
   if (n.job === '흙꾼') return hour >= 11 && hour < 18.5; // 6~11시 본업 외 시간
   if (n.job === '교사') return hour >= 15 && hour < 18.5;
   if (n.job === '경비병' && n.shift === 'day') return hour >= 18 && hour < 18.5;
   if (n.job === '헌터') return hour >= 17 && hour < 18.5;
+  if (n.job === '제빵사') return hour >= 14 && hour < 18.5;
   if (n.job === '기둥 가문') return hour >= 11 && hour < 17;
   return false;
 }
@@ -645,12 +653,12 @@ export function assignLaborJobs(hour: number) {
     const count = Math.min(leftQuota, 8, maxPayable);
     if (count <= 0) continue;
 
-    // 후보: 빈 시간인 마을 어른 (흙꾼 우선, 그다음 배고프거나 가난한 집 어른)
+    // 후보: 빈 시간인 마을 어른 (농사 품꾼·흙꾼 우선, 그다음 배고프거나 가난한 집 어른)
     const cands = G.npcs
       .filter((n) => n.home !== h && isFreeForLabor(n, hour, d))
       .sort((a, b) => {
-        const ae = a.job === '흙꾼' ? 0 : 1;
-        const be = b.job === '흙꾼' ? 0 : 1;
+        const ae = a.job === '농사 품꾼' ? 0 : a.job === '흙꾼' ? 1 : 2;
+        const be = b.job === '농사 품꾼' ? 0 : b.job === '흙꾼' ? 1 : 2;
         if (ae !== be) return ae - be;
         return a.home.money - b.home.money;
       });
@@ -1205,7 +1213,11 @@ export function houseEconomySummary(h: Building): { days: number; meals: number;
     })
     .join(', ') || '없음';
 
+  const label = h.householdLabel ?? householdOf(h)?.label;
+  const tier = h.tier ?? householdOf(h)?.tier;
+  const plotCount = plotTilesOf(h).length;
   const lines = [
+    ...(label ? [`${label}${tier ? ` (${tier})` : ''} · 밭 ${plotCount}칸 · 가축 ${livestockSummary(h)}`] : []),
     `재산 ${h.money}냥 · 하루 필요 ${need}끼`,
     `곳간: ${pText} (총 ${meals}끼, 약 ${days}일분)`,
     `장터 출품: ${sText}`,

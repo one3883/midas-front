@@ -1,0 +1,226 @@
+// 등잔주 16가구(어른 44명 + 학생 16명 = 60명, 주인공 포함) 설계 표.
+// 지도 건물 매핑, 빈부 등급, 배정 밭 칸 수, 가축, 초기 자금·식량 일수를 한곳에서 관리한다.
+
+import type { Building, Gender, LivestockKind, WealthTier } from '../core/types';
+
+export interface AdultSpec {
+  job: string;
+  gender?: Gender;
+  shift?: 'dawn' | 'day' | 'night';
+  item?: string;
+  culprit?: boolean;
+  captain?: boolean;
+}
+
+export interface HouseholdSpec {
+  /** 지도 건물 이름 (map.ts houses 배열의 building.name) */
+  buildingName: string;
+  /** 가구 별칭 */
+  label: string;
+  /** 가구 형편 등급 */
+  tier: WealthTier;
+  /** 배정할 경작지 칸 수 (0이면 밭 없음) */
+  plotSize: number;
+  /** 시작 자금 (냥) */
+  initialMoney: number;
+  /** 시작 곳간 식량 목표 일수 */
+  foodDays: number;
+  /** 보유 가축 수 */
+  livestock: Partial<Record<LivestockKind, number>>;
+  /** 어른 구성원 목록 */
+  adults: AdultSpec[];
+  /** 주인공 본인이 이 집의 학생(1명)인지 여부 */
+  playerAsStudent?: boolean;
+}
+
+export const LIVESTOCK_LABELS: Record<LivestockKind, string> = {
+  cow: '소',
+  sheep: '양',
+  chicken: '닭',
+};
+
+/** 16가구 정의 (어른 44명 + NPC 학생 15명 + 주인공 1명 = 60명) */
+export const HOUSEHOLDS: HouseholdSpec[] = [
+  {
+    buildingName: '과수원지기 집',
+    label: '대농 집',
+    tier: '상',
+    plotSize: 48,
+    initialMoney: 45,
+    foodDays: 8,
+    livestock: { cow: 2, sheep: 4, chicken: 6 },
+    adults: [{ job: '농부' }, { job: '농부' }, { job: '농부' }, { job: '목수 겸 수레공' }],
+  },
+  {
+    buildingName: '주인공 집',
+    label: '주인공이 얹혀사는 농가',
+    tier: '중',
+    plotSize: 24,
+    initialMoney: 12,
+    foodDays: 5,
+    livestock: { chicken: 3 },
+    adults: [{ job: '농부' }, { job: '농부' }],
+    playerAsStudent: true,
+  },
+  {
+    buildingName: '농가',
+    label: '방앗간 옆 농가',
+    tier: '중',
+    plotSize: 24,
+    initialMoney: 16,
+    foodDays: 5,
+    livestock: { chicken: 3 },
+    adults: [{ job: '농부' }, { job: '농부' }, { job: '방앗간 일꾼' }],
+  },
+  {
+    buildingName: '남문 농가',
+    label: '개간농 집',
+    tier: '중하',
+    plotSize: 16,
+    initialMoney: 14,
+    foodDays: 5,
+    livestock: { chicken: 2 },
+    adults: [{ job: '농부' }, { job: '농부' }, { job: '경비병', shift: 'day' }],
+  },
+  {
+    buildingName: '강둑집',
+    label: '강둑집',
+    tier: '하',
+    plotSize: 12,
+    initialMoney: 6,
+    foodDays: 3,
+    livestock: {},
+    adults: [{ job: '농부' }, { job: '농부' }, { job: '운반꾼' }],
+  },
+  {
+    buildingName: '골목 서쪽 집',
+    label: '방앗간 집',
+    tier: '중상',
+    plotSize: 12,
+    initialMoney: 26,
+    foodDays: 6,
+    livestock: { chicken: 2 },
+    adults: [{ job: '방앗간 주인' }, { job: '농부' }],
+  },
+  {
+    buildingName: '주택가 여관',
+    label: '여관 집',
+    tier: '상',
+    plotSize: 0,
+    initialMoney: 38,
+    foodDays: 7,
+    livestock: { chicken: 4 },
+    adults: [{ job: '여관 주인' }, { job: '조리사' }, { job: '제빵사' }],
+  },
+  {
+    buildingName: '수레 공방',
+    label: '장터 집',
+    tier: '중상',
+    plotSize: 0,
+    initialMoney: 30,
+    foodDays: 6,
+    livestock: {},
+    adults: [
+      { job: '상인', shift: 'day' },
+      { job: '상인', shift: 'dawn' },
+      { job: '보온석 관리인', culprit: true },
+    ],
+  },
+  {
+    buildingName: '목수의 집',
+    label: '대장간 집',
+    tier: '중',
+    plotSize: 12,
+    initialMoney: 20,
+    foodDays: 5,
+    livestock: {},
+    adults: [{ job: '대장장이' }, { job: '경비병', shift: 'night' }, { job: '농부' }],
+  },
+  {
+    buildingName: '재봉사 집',
+    label: '사냥·재봉 집',
+    tier: '중',
+    plotSize: 0,
+    initialMoney: 18,
+    foodDays: 5,
+    livestock: { sheep: 2 },
+    adults: [{ job: '숲 사냥꾼' }, { job: '재봉사' }, { job: '운반꾼' }],
+  },
+  {
+    buildingName: '약초꾼의 집',
+    label: '의원 집',
+    tier: '중하',
+    plotSize: 0,
+    initialMoney: 15,
+    foodDays: 4,
+    livestock: {},
+    adults: [{ job: '의원' }, { job: '농사 품꾼' }],
+  },
+  {
+    buildingName: '창고지기의 집',
+    label: '흙꾼 집',
+    tier: '하',
+    plotSize: 0,
+    initialMoney: 4,
+    foodDays: 2,
+    livestock: {},
+    adults: [{ job: '흙꾼' }, { job: '흙꾼' }],
+  },
+  {
+    buildingName: '골목 동쪽 집',
+    label: '헌터 집',
+    tier: '중',
+    plotSize: 10,
+    initialMoney: 22,
+    foodDays: 5,
+    livestock: {},
+    adults: [{ job: '헌터', item: '바람통 팔찌' }, { job: '숲 사냥꾼' }, { job: '농부' }],
+  },
+  {
+    buildingName: '마을 회관',
+    label: '영주 집',
+    tier: '최상',
+    plotSize: 0,
+    initialMoney: 120,
+    foodDays: 10,
+    livestock: { cow: 1, chicken: 4 },
+    adults: [{ job: '영주', gender: 'M' }, { job: '세금 실무자' }],
+  },
+  {
+    buildingName: '철의 기사 집',
+    label: '교사 집',
+    tier: '중상',
+    plotSize: 12,
+    initialMoney: 24,
+    foodDays: 6,
+    livestock: {},
+    adults: [{ job: '교사', gender: 'M' }, { job: '헌터' }, { job: '농부' }],
+  },
+  {
+    buildingName: '정거장 숙소',
+    label: '경비대장 집',
+    tier: '중상',
+    plotSize: 12,
+    initialMoney: 26,
+    foodDays: 6,
+    livestock: {},
+    adults: [{ job: '경비대장', captain: true }, { job: '교사' }, { job: '농부' }],
+  },
+];
+
+const BY_NAME = new Map<string, HouseholdSpec>(HOUSEHOLDS.map((h) => [h.buildingName, h]));
+
+/** 건물에 연결된 16가구 정의를 돌려준다 (없으면 undefined) */
+export function householdOf(b: Building | null | undefined): HouseholdSpec | undefined {
+  return b ? BY_NAME.get(b.name) : undefined;
+}
+
+/** 가구의 가축 보유 현황을 짧은 문자열로 반환한다 */
+export function livestockSummary(b: Building | null | undefined): string {
+  const stock = b?.livestock;
+  if (!stock) return '없음';
+  const parts = (Object.keys(LIVESTOCK_LABELS) as LivestockKind[])
+    .filter((k) => (stock[k] ?? 0) > 0)
+    .map((k) => `${LIVESTOCK_LABELS[k]} ${stock[k]}`);
+  return parts.length ? parts.join(', ') : '없음';
+}

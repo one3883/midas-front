@@ -42,10 +42,11 @@ export function shopLockedNotice(s: Shop) {
 
 /**
  * 이 사람에게 말을 걸면 거래 창이 열리나.
- * 잡화점 영업시간이고 잡화점 식구가 깨어 있으면 누구든(계산대 당번이 아니어도, 가게 밖에서 만나도) 판다.
+ * 잡화점 영업시간이고 잡화점 식구(또는 교대 상인)가 깨어 있으면 누구든 판다.
  */
 export function atCounter(n: Npc) {
-  if (n.home.name !== '잡화점' || n.key === 'sleep') return false;
+  const isStoreStaff = n.home.name === '잡화점' || (n.job === '상인' && !!n.shift);
+  if (!isStoreStaff || n.key === 'sleep') return false;
   const shop = shopNamed('잡화점');
   return !!shop && isOpenAt(shop, hourOf());
 }

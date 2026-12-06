@@ -36,6 +36,7 @@ import { endingOpen } from './endings';
 import { hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, openMenu, panelOpen } from './panels';
+import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
 
 const KEYS: Record<string, [number, number]> = {
@@ -364,6 +365,10 @@ export function setupInput(scene: Phaser.Scene) {
       return;
     }
     if (panelOpen()) {
+      if (recordOpen()) {
+        if (recordKey(k)) e.preventDefault();
+        return;
+      }
       if (k === 'Escape' || k === 'm') closePanel();
       return;
     }

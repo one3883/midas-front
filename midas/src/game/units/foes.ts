@@ -15,6 +15,7 @@ import { log } from '../ui/log';
 import { rumor } from '../village/rumor';
 import { face } from './awareness';
 import { MAT_COLOR } from './people';
+import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
 import { dogAtCorpse, rottingCorpse } from '../map/corpses';
 
 /** 뒤틀린 자 종류: [재질, 색, 뒤틀린 부위, 생김새]. 재질과 부위에 따라 모습이 다르다 */
@@ -38,13 +39,17 @@ export function spawnDogs() {
 export function spawnTwisted() {
   const [m, c, part, desc] = rpick(TW_MATS);
   const pos = rpick(wasteT);
-  G.foes.push({ kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` });
+  const tw: Foe = { kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` };
+  attachWildTwistedLife(tw);
+  G.foes.push(tw);
   log('서쪽 황무지에 뒤틀린 자가 어슬렁거린다는 말이 돈다. 헌터들이 채비를 한다.');
 }
 
 export function spawnBandits() {
   for (let k = 0; k < 3; k++) {
-    G.foes.push({ leaveAt: G.mins + 240, kind: 'bandit', name: '도적', x: 2 + k, y: EXIT_W[1] - 2 + k, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0], desc: '상단을 노리고 길목에 숨어 있던 도적. 칼과 돌팔매를 들었다.' });
+    const b: Foe = { leaveAt: G.mins + 240, kind: 'bandit', name: '도적', x: 2 + k, y: EXIT_W[1] - 2 + k, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0], desc: '상단을 노리고 길목에 숨어 있던 도적. 칼과 돌팔매를 들었다.' };
+    attachBanditLife(b);
+    G.foes.push(b);
   }
   G.foes.push(wandBandit(2, EXIT_W[1], G.mins + 240));
   log('서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
@@ -55,7 +60,9 @@ export function spawnBandits() {
  * 유물은 변환이 아니라서 쏘아도 빛이 나지 않는다.
  */
 export function wandBandit(x: number, y: number, leaveAt?: number): Foe {
-  return { leaveAt, kind: 'wandbandit', name: '번개 지팡이 도적', x, y, hp: 10, max: 10, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 12, facing: [1, 0], charges: 3, desc: '도적 무리의 우두머리. 어디서 훔쳤는지 모를 번개 지팡이(희귀 유물)를 들었다. 거리를 두고 쏜다.' };
+  const b: Foe = { leaveAt, kind: 'wandbandit', name: '번개 지팡이 도적', x, y, hp: 10, max: 10, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 12, facing: [1, 0], charges: 3, desc: '도적 무리의 우두머리. 어디서 훔쳤는지 모를 번개 지팡이(희귀 유물)를 들었다. 거리를 두고 쏜다.' };
+  attachBanditLife(b);
+  return b;
 }
 
 /**
@@ -82,7 +89,9 @@ export function spawnNameless() {
   const mats = ['진흙', '뼈', '잿가루'];
   for (let k = 0; k < 3; k++) {
     const m = mats[k];
-    G.foes.push({ kind: 'tw', name: '이름 없는 자', mat: m, x: 1 + k, y: 29 + k, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, color: MAT_COLOR[m], sleep: 0, aggr: false, sight: 0, slow: true, settled: true, hidden: true, nameless: true, desc: `사람의 머리를 되찾은 뒤틀린 자. ${J(m, '이', '가')} 몸을 덮었다. 옛 이름은 묻지 않는다.` });
+    const nl: Foe = { kind: 'tw', name: '이름 없는 자', mat: m, x: 1 + k, y: 29 + k, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, color: MAT_COLOR[m], sleep: 0, aggr: false, sight: 0, slow: true, settled: true, hidden: true, nameless: true, desc: `사람의 머리를 되찾은 뒤틀린 자. ${J(m, '이', '가')} 몸을 덮었다. 옛 이름은 묻지 않는다.` };
+    attachWildTwistedLife(nl);
+    G.foes.push(nl);
   }
 }
 
