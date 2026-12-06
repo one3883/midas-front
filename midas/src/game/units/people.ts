@@ -105,7 +105,7 @@ export const EARTH = ['화강암', '모래', '진흙', '석회석', '이끼 낀 
 /** 굳힌 몸을 잘라 팔 수 있는 재질 */
 export const SELLABLE = ['기름', '소금', '뼈', '근육'];
 /** 싸울 줄 아는 직업 */
-export const FIGHTERS = ['경비병', '헌터', '상단 호위', '기사', '경비대장'];
+export const FIGHTERS = ['경비병', '헌터', '숲 사냥꾼', '상단 호위', '기사', '경비대장'];
 
 // ───────── 사람 만들기 ─────────
 
@@ -211,6 +211,7 @@ export function initPeople() {
     k.bond = 15;
     k.met = true;
   }
+  addShopFamily();
   initLifeStories();
 }
 
@@ -220,9 +221,9 @@ export function initPeople() {
  */
 export function addShopFamily(): Npc[] {
   return [
-    mk('잡화점 주인', generalStore, 60 + R(80), { shift: 'day', name: newName(MALE_NAMES) }),
-    mk('잡화점 안주인', generalStore, 60 + R(80), { shift: 'dawn', name: newName(FEMALE_NAMES) }),
-    mk('잡화점 아들', generalStore, 21 + R(6), { shift: 'night', name: newName(MALE_NAMES) }),
+    mk('잡화점 주인', generalStore, 60 + R(80), { shift: 'day', gender: 'M', name: newName(MALE_NAMES) }),
+    mk('잡화점 안주인', generalStore, 60 + R(80), { shift: 'dawn', gender: 'F', name: newName(FEMALE_NAMES) }),
+    mk('잡화점 아들', generalStore, 21 + R(6), { shift: 'night', gender: 'M', name: newName(MALE_NAMES) }),
   ];
 }
 

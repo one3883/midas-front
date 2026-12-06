@@ -16,7 +16,7 @@ import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
 import { B, EXIT_E, EXIT_W, H, I, W, bidA, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
-import { D8, bfs, cheb } from '../map/path';
+import { D8, bfs, cheb, clearLine } from '../map/path';
 import { buryCorpse, burnCorpse, corpseById, startCarry } from '../map/corpses';
 import { advanceWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
@@ -24,10 +24,12 @@ import { nameMoment } from '../player/transform';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
 import { arrestPlayer, knightGlow } from '../village/federation';
+import { stepTheft } from '../village/economy';
 import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { rumor } from '../village/rumor';
 import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
+import { PREDATOR_KINDS } from './foes';
 import { heal, legSlow, lostParts } from './body';
 import { FIGHTERS, family, removeNpc, who } from './people';
 import { addBond } from './relations';
@@ -428,15 +430,33 @@ export function stepNpc(n: Npc, h: number) {
   if (isF && activeFoes.length) {
     const insideThreat = (f: Foe) =>
       !!myB && (bidA[I(f.x, f.y)] === myBid || (doorHpAt(myB.door[0], myB.door[1]) < DOOR_MAX_HP && cheb(f, { x: myB.door[0], y: myB.door[1] }) <= 2));
-    for (const cand of activeFoes) {
+    const hunterBow = n.job === '숲 사냥꾼' || n.job === '헌터';
+    // 숲 사냥꾼은 곰·독사 등 선공 짐승을 가장 먼저 사냥한다
+    const sortedCands =
+      n.job === '숲 사냥꾼'
+        ? activeFoes.slice().sort((a, b) => {
+            const pa = PREDATOR_KINDS.has(a.f.kind) ? 0 : 1;
+            const pb = PREDATOR_KINDS.has(b.f.kind) ? 0 : 1;
+            return pa - pb || a.d - b.d;
+          })
+        : activeFoes;
+    for (const cand of sortedCands) {
       const f = cand.f;
+      const predator = PREDATOR_KINDS.has(f.kind);
+      if (!(f.aggr || f.provoked || f.hunted || insideThreat(f))) continue;
+      if (n.job === '숲 사냥꾼' && f.kind === 'tw' && cand.d > 4 && !insideThreat(f)) continue;
       const guardOk = !['경비병', '경비대장', '상단 호위'].includes(n.job) || f.x >= 8 || f.hunted;
       if (!guardOk) continue;
-      const maxD = f.hunted ? 40 : n.job === '헌터' && f.kind === 'tw' ? 16 : n.job === '기사' ? 40 : 10;
+      const maxD =
+        f.hunted ? 40
+        : n.job === '숲 사냥꾼' && predator ? 65
+        : n.job === '헌터' && (f.kind === 'tw' || predator) ? 24
+        : n.job === '기사' ? 40
+        : 10;
       const outdoorEngage = !indoor(n.x, n.y) && p.duty && cand.d <= maxD;
       const emergencyEngage = insideThreat(f) || (f.hunted && cand.d <= 40);
       if (!outdoorEngage && !emergencyEngage) continue;
-      if (cand.d <= 1) {
+      if (cand.d <= 1 || (hunterBow && cand.d <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y))) {
         fighterPick = { f, d: cand.d, pth: [] };
         break;
       }
@@ -450,12 +470,22 @@ export function stepNpc(n: Npc, h: number) {
   if (fighterPick) {
     const f = fighterPick.f;
     const fDist = fighterPick.d;
+    const hunterBow = n.job === '숲 사냥꾼' || n.job === '헌터';
     n.key = 'fight';
-    n.label = f.kind === 'dog' ? '들개와 싸운다' : f.kind === 'bandit' ? '도적과 싸운다' : f.origin ? `${J(f.origin, '이었던', '였던')} 것을 사냥한다` : '뒤틀린 자를 사냥한다';
+    n.label =
+      f.kind === 'bear' ? '곰을 사냥한다'
+      : f.kind === 'snake' ? '독사를 잡는다'
+      : f.kind === 'dog' ? '들개와 싸운다'
+      : f.kind === 'beast' ? `${J(f.name, '을', '를')} 사냥한다`
+      : f.kind === 'bandit' || f.kind === 'wandbandit' ? '도적과 싸운다'
+      : f.origin ? `${J(f.origin, '이었던', '였던')} 것을 사냥한다`
+      : '뒤틀린 자를 사냥한다';
     n.plan = { wander: 0 };
     if (n.job === '기사' && fDist <= 6) knightGlow(n);
-    if (fDist <= 1) {
-      if (n.dew && f.kind === 'tw' && !f.sleep) {
+    const inBowRange = hunterBow && fDist <= 4 && !indoor(n.x, n.y) && clearLine(n.x, n.y, f.x, f.y);
+    if (fDist <= 1 || inBowRange) {
+      face(n, f.x - n.x, f.y - n.y);
+      if (n.dew && f.kind === 'tw' && !f.sleep && fDist <= 1) {
         n.dew = 0;
         f.sleep = 90;
         f.provoked = true;
@@ -623,6 +653,10 @@ export function stepNpc(n: Npc, h: number) {
   if (n.corpse !== undefined && corpseDuty(n)) return;
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
+  if (n.theft && stepTheft(n, stepTo)) {
+    if (G.tick % 30 === 0) heal(n.body);
+    return;
+  }
   if (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부')) {
     if (p.key !== n.key) {
       n.key = p.key ?? null;
@@ -656,7 +690,7 @@ export function stepNpc(n: Npc, h: number) {
     if (n.wait > 0) n.wait--;
     else retarget(n, true);
   } else {
-    if (n.anchor && cheb(n, { x: n.anchor[0], y: n.anchor[1] }) > 3 && G.tick % 8 === 0) retarget(n, false);
+    if ((!n.anchor || cheb(n, { x: n.anchor[0], y: n.anchor[1] }) > 3) && G.tick % 8 === 0) retarget(n, false);
     processMarketArrival(n);
   }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {

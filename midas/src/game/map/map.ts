@@ -234,12 +234,19 @@ function area(pos: Pos, radius: number): Pos[] {
 }
 export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD);
 export const VISIT: Building = { id:-1, name:'장터', floors:marketT, door:place('장터'), visitor:true, money:0, hunger:0 };
-export const fieldT: Pos[] = [], wasteT: Pos[] = [], bankT: Pos[] = [];
+export const fieldT: Pos[] = [], wasteT: Pos[] = [], bankT: Pos[] = [], forestT: Pos[] = [], wildT: Pos[] = [];
 for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
   const t = tile[I(x, y)];
   if (t===FIELD) fieldT.push([x, y]);
   if (t===BANK) bankT.push([x, y]);
-  if (t===WILD && Math.abs(y-EXIT_W[1])<10) wasteT.push([x, y]);
+  if (t===WILD && epass(x, y)) {
+    wildT.push([x, y]);
+    if (Math.abs(y-EXIT_W[1])<10) wasteT.push([x, y]);
+  }
+  if ((t===SOIL || t===WILD) && epass(x, y)) {
+    const nearTree = (x>0 && tile[I(x-1,y)]===TREE) || (x+1<W && tile[I(x+1,y)]===TREE) || (y>0 && tile[I(x,y-1)]===TREE) || (y+1<H && tile[I(x,y+1)]===TREE);
+    if (nearTree) forestT.push([x, y]);
+  }
 }
 export const EXIT_E = bankT.reduce((a, b) => Math.abs(b[1]-170)<Math.abs(a[1]-170)?b:a);
 export const gateT = area(offset(EXIT_W, 6, 0), 2);

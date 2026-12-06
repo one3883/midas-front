@@ -83,8 +83,19 @@ export interface LaborJob {
 export interface CarryBundle {
   cropId: string;
   qty: number;
-  purpose: 'harvest' | 'toMarket' | 'fromMarket';
-  targetHouseIdx: number; // harvest: 밭 주인 집, toMarket: 판 집, fromMarket: 산 집
+  purpose: 'harvest' | 'toMarket' | 'fromMarket' | 'steal';
+  targetHouseIdx: number; // harvest: 밭 주인 집, toMarket: 판 집, fromMarket·steal: 내 집
+}
+
+export interface TheftState {
+  victimIdx: number; // 훔치러 가는 남의 집(B 인덱스)
+  phase: 'go' | 'return'; // go: 남의 집 곳간으로 이동, return: 훔친 곡식·돈을 들고 집으로 귀가
+  startedAt: number; // 시작한 시각 (G.mins)
+  cropId?: string;
+  qty?: number;
+  cash?: number;
+  caught?: boolean; // 35% 확률 적발 예정 여부
+  catchAfter?: number; // 남의 집 밖을 나선 뒤 잡히기까지 남은 턴
 }
 
 // ───────── 일과 ─────────
@@ -251,6 +262,7 @@ export interface Npc {
   workEmployer?: number; // 현재 일하는 밭의 주인 건물(B 인덱스)
   workWait?: number; // 칸 하나 작업 대기 턴
   carry?: CarryBundle | null; // 지금 두 팔에 들고 나르는 작물 묶음
+  theft?: TheftState | null; // 밤 23시 남의 집 곡식을 훔치러 갔다가 들고 오는 상태
   dailyPay?: number; // 오늘 품일·본업으로 번 돈
   todayLog?: string[]; // 오늘 이 사람이 한 실제 일 요약
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
@@ -331,7 +343,8 @@ export type Person = Npc | Player;
 
 export interface Foe {
   // tw = 뒤틀린 자, sixleg = 여섯다리 짐승(무리, 경계), wandbandit = 번개 지팡이 도적(원거리)
-  kind: 'dog' | 'tw' | 'bandit' | 'beast' | 'sixleg' | 'wandbandit';
+  // bear/snake = 선공 야생동물, moose/fox/badger/squirrel = 비선공 야생동물
+  kind: 'dog' | 'tw' | 'bandit' | 'beast' | 'sixleg' | 'wandbandit' | 'bear' | 'snake' | 'moose' | 'fox' | 'badger' | 'squirrel';
   name: string;
   x: number;
   y: number;

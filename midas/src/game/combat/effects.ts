@@ -1,13 +1,13 @@
 // 전투 좌표는 그대로 두고, 화면에 그릴 때만 칸 단위로 몸을 움직인다.
 type Point = { x: number; y: number };
-export type AttackMotion = 'strike' | 'throw' | 'sweep' | 'spikes';
+export type AttackMotion = 'strike' | 'throw' | 'sweep' | 'spikes' | 'bow';
 type Outcome = 'hit' | 'miss' | 'block';
-type Weapon = 'sword' | 'dagger' | 'longsword' | 'spear' | 'shield';
+type Weapon = 'sword' | 'dagger' | 'longsword' | 'spear' | 'shield' | 'bow';
 // 저장된 대본 적의 공격에도 같은 이름이 들어 있다.
 const weapons: Readonly<Partial<Record<string, Weapon>>> = {
   '베기': 'sword', '칼 베기': 'sword', '장검 베기': 'longsword',
   '단검': 'dagger', '단검 찌르기': 'dagger', '갑옷 틈 찌르기': 'dagger', '빛나는 부위 베기': 'dagger',
-  '창 찌르기': 'spear', '방패 밀기': 'shield',
+  '창 찌르기': 'spear', '방패 밀기': 'shield', '활 쏘기': 'bow',
 };
 const TAU = Math.PI * 2;
 
@@ -46,24 +46,31 @@ export function startSwing(kind: AttackMotion, actor: Point, aim: Point, attackN
     const dy = target.y - origin.y;
     if (kind === 'sweep') return 90 + 180 * ((Math.atan2(dy, dx) - angle + TAU) % TAU) / TAU;
     if (kind === 'spikes') return 80 + 70 * Math.max(Math.abs(dx), Math.abs(dy));
+    if (kind === 'bow') return 295;
     return kind === 'throw' ? 190 : 110;
   };
 }
 
-/** 무기를 쥔 손이 닿는 프레임을 기본 공격의 명중 시점(110ms)에 맞춘다. */
+/** 무기를 쥔 손이 닿는 프레임을 기본 공격의 명중 시점에 맞춘다. */
 export function attackPose(actor: Point, now: number) {
   if (swing?.actor !== actor) return;
   const { weapon, origin, aim, at } = swing;
   const age = now - at;
-  if (age >= 285) return;
+  const dur = weapon === 'bow' ? 320 : 285;
+  if (age >= dur) return;
+  const dx = aim.x - origin.x, dy = aim.y - origin.y;
+  const row = (dy < 0 ? 2 : 0) + (dx < 0 ? 1 : 0);
+  if (weapon === 'bow') {
+    const frame = age < 175 ? Math.floor((age / 175) * 5) : 5 + Math.floor(((age - 175) / 145) * 3);
+    const weaponRow = Math.abs(dx) >= Math.abs(dy) ? Number(dx < 0) : dy > 0 ? 2 : 3;
+    return { weapon, frame: Math.min(7, frame), row, weaponRow, progress: age / dur };
+  }
   const frames = weapon === 'longsword' ? 6 : weapon === 'spear' ? 3 : 4;
   const contact = weapon === 'longsword' ? 3 : 2;
   const frame = age < 110 ? Math.floor(age / 110 * contact) : contact + Math.floor((age - 110) / 175 * (frames - contact));
-  const dx = aim.x - origin.x, dy = aim.y - origin.y;
-  const row = (dy < 0 ? 2 : 0) + (dx < 0 ? 1 : 0);
   // 창 시트만 오른쪽·왼쪽·아래·위 순서다.
   const weaponRow = weapon === 'spear' ? (Math.abs(dx) >= Math.abs(dy) ? Number(dx < 0) : dy > 0 ? 2 : 3) : row;
-  return { weapon, frame, row, weaponRow, progress: age / 285 };
+  return { weapon, frame, row, weaponRow, progress: age / dur };
 }
 
 // ───────── 번쩍임: 숙련자·뒤틀린 자·순례자·오른팔이 한순간에 변환할 때 (58번) ─────────
@@ -161,8 +168,8 @@ export function combatPose(unit: Point, pos: Point, now: number): Point {
   let x = pos.x, y = pos.y;
   if (swing?.actor === unit) {
     const t = now - swing.at;
-    // 살짝 몸을 당겼다가 내딛고 제자리로 돌아온다.
-    const reach = swing.kind === 'strike' ? 0.42 : 0.16;
+    // 살짝 몸을 당겼다가 내딛고 제자리로 돌아온다. 활은 당길 때만 살짝 물러선다.
+    const reach = swing.kind === 'strike' ? 0.42 : swing.kind === 'bow' ? 0 : 0.16;
     const step = t < 55 ? -0.10 * t / 55 : t < 110 ? -0.10 + (reach + 0.10) * (t - 55) / 55 : reach * Math.max(0, 1 - (t - 110) / 145);
     x += Math.cos(swing.angle) * step;
     y += Math.sin(swing.angle) * step;
@@ -179,7 +186,7 @@ export function combatPose(unit: Point, pos: Point, now: number): Point {
   return { x, y };
 }
 
-export function drawCombatEffects(g: CanvasRenderingContext2D, camX: number, camY: number, cell: number, now: number) {
+export function drawCombatEffects(g: CanvasRenderingContext2D, camX: number, camY: number, cell: number, now: number, arrowImg?: HTMLImageElement) {
   g.save();
   g.scale(cell, cell);
   g.translate(0.5 - camX, 0.4 - camY);
@@ -212,8 +219,26 @@ export function drawCombatEffects(g: CanvasRenderingContext2D, camX: number, cam
       const y = origin.y + (aim.y - origin.y) * t - 0.35 * Math.sin(Math.PI * t);
       g.fillStyle = '#dbccad';
       g.fillRect(x - 0.11, y - 0.11, 0.22, 0.22);
+    } else if (kind === 'bow' && age >= 175 && age < 310) {
+      const t = (age - 175) / 135;
+      const x = origin.x + (aim.x - origin.x) * t;
+      const y = origin.y + (aim.y - origin.y) * t - 0.12 * Math.sin(Math.PI * t);
+      if (arrowImg) {
+        g.save();
+        g.translate(x, y);
+        g.rotate(angle);
+        g.drawImage(arrowImg, 64, 32, 32, 32, -1.35, -1.94, 4, 4);
+        g.restore();
+      } else {
+        g.save();
+        g.translate(x, y);
+        g.rotate(angle);
+        g.fillStyle = '#ffe394';
+        g.fillRect(-0.35, -0.05, 0.7, 0.1);
+        g.restore();
+      }
     }
-    if (age >= 310) swing = undefined;
+    if (age >= (kind === 'bow' ? 320 : 310)) swing = undefined;
   }
   g.globalAlpha = 1;
   impacts = impacts.filter(fx => now - fx.at < 175);

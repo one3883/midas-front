@@ -9,7 +9,7 @@ import { chance } from '../core/random';
 import { G } from '../core/state';
 import { seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, houses, lordH } from '../map/map';
+import { B, generalStore, houses, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff } from '../units/leisure';
@@ -64,8 +64,8 @@ function transferMoney(from: Building, to: Building, amount: number, worker?: Np
 function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, noteTag?: string): number {
   const info = GOODS[goodId];
   if (!info || maxQty <= 0) return 0;
-  const sellers = houses
-    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && family(s).length > 0)
+  const sellers = [...houses, generalStore]
+    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && (s === generalStore || family(s).length > 0))
     .sort((a, b) => (b.goods![goodId] ?? 0) - (a.goods![goodId] ?? 0) || a.money - b.money);
 
   let bought = 0;
@@ -92,7 +92,7 @@ function buyGrainFromVillage(buyer: Building, maxUnits: number): number {
   for (const cropId of [WHEAT_ID, 'torchCorn']) {
     if (bought >= maxUnits) break;
     const price = CROPS[cropId].salePrice;
-    const marketSellers = houses
+    const marketSellers = [...houses, generalStore]
       .filter((s) => s !== buyer && (s.forSale?.[cropId] ?? 0) > 0)
       .sort((a, b) => a.money - b.money);
     for (const s of marketSellers) {

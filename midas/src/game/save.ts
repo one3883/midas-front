@@ -23,6 +23,7 @@ import { clearPortraitCache } from './ui/portrait';
 import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
+import { spawnWildlife } from './units/foes';
 import { addShopFamily, dress, inferGender, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -307,8 +308,12 @@ export function loadGame() {
     key: null,
   });
   G.npcs = (st.npcs as any[]).map(de);
-  // 잡화점 식구가 생기기 전에 저장한 판이면 지금 채워 넣는다. 그 뒤 저장한 판은 식구가 죽었어도 되살리지 않는다
-  if (!st.shopFamily) for (const n of addShopFamily()) dress(n);
+  // 잡화점 식구가 생기기 전에 저장한 판이나 수레 공방 상인만 교대하던 판을 불러오면 세 식구를 채워 넣는다
+  const shiftedMerchants = G.npcs.filter((n) => n.job === '상인' && n.shift);
+  for (const m of shiftedMerchants) delete m.shift;
+  if (!st.shopFamily || (shiftedMerchants.length > 0 && !G.npcs.some((n) => n.job.startsWith('잡화점')))) {
+    for (const n of addShopFamily()) dress(n);
+  }
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);
@@ -325,6 +330,9 @@ export function loadGame() {
   }
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
+  if (!G.foes.some((f) => ['bear', 'snake', 'moose', 'fox', 'badger', 'squirrel'].includes(f.kind))) {
+    spawnWildlife(true);
+  }
   G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
   G.items = st.items;
   rumors.length = 0;

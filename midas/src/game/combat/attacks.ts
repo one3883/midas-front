@@ -64,6 +64,17 @@ function foeAttacks(r: Foe): Attack[] {
       return [{ n: '들이받기', range: 1, dmg: [3, 5], acc: 80, stun: 0.25 }];
     case 'sixleg':
       return [{ n: '물어뜯기', range: 1, dmg: [3, 5], acc: 85 }];
+    case 'bear':
+      return [{ n: '앞발 후려치기', range: 1, dmg: [4, 7], acc: 82, bleed: 1, stun: 0.2 }];
+    case 'snake':
+      return [{ n: '독니 물기', range: 1, dmg: [2, 4], acc: 88, bleed: 2 }];
+    case 'moose':
+      return [{ n: '뿔 들이받기', range: 1, dmg: [3, 5], acc: 80, stun: 0.25 }];
+    case 'fox':
+    case 'badger':
+      return [{ n: '물어뜯기', range: 1, dmg: [2, 3], acc: 85 }];
+    case 'squirrel':
+      return [{ n: '할퀴기', range: 1, dmg: [1, 2], acc: 85 }];
     default: // 뒤틀린 자
       return [
         { n: '후려치기', range: 1, dmg: [4, 6], acc: 80 },
@@ -77,8 +88,14 @@ function npcAttacks(r: Npc): Attack[] {
   switch (r.job) {
     case '기사':
       return [{ n: `${r.mat} 일격`, range: 1, dmg: [8, 11], acc: 90, ignore: true, glow: true }];
+    case '숲 사냥꾼':
+      return [
+        { n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' },
+        { n: '단검', range: 1, dmg: [2, 4], acc: 82 },
+      ];
     case '헌터':
       return [
+        { n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' },
         ...(r.item === '바람통 팔찌' ? [{ n: '공기포', range: 3, dmg: [4, 6], acc: 85, ignore: true, push: true } as Attack] : [{ n: '갑옷 틈 찌르기', range: 1, dmg: [2, 4], acc: 85, ignore: true } as Attack]),
         ...(r.dew ? [{ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'ndew' } as Attack] : []),
       ];

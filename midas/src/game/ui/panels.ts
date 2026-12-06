@@ -14,23 +14,25 @@ import { foodMenu, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
 import { relicMenu } from '../player/relics';
 import { toggleForm, transformChance, transformMenu } from '../player/transform';
-import { BASE_H, BASE_W, zoomEnlarged, toggleZoom } from '../render/screen';
+import { BASE_H, BASE_W, ctx, zoomEnlarged, toggleZoom } from '../render/screen';
 import { loadGame, saveGame } from '../save';
 import { PARTS, lostParts } from '../units/body';
 import { family } from '../units/people';
 import { bondLabel } from '../units/relations';
 import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
-import { type SpriteName, nine } from './assets';
+import { type SpriteName, corners, nine, sprite } from './assets';
 import { drawBag } from './bagPanel';
+import { dialogOpen } from './choice';
+import { endingOpen } from './endings';
 import { closeStore, drawStore, storeOpen } from './storePanel';
-import { placePortraitOverlay } from './portrait';
+import { placePortraitOverlay, portraitOf } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { addHit } from './hits';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
 import { observing, toggleObserve } from './observe';
-import { DIM, GOLD, INK, lineH, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
 
 export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag', page: 0 };
@@ -47,6 +49,7 @@ export function openLog() {
 }
 export function closePanel() {
   panel.kind = null;
+  placePortraitOverlay('menu', null, 0, 0, 0, 0);
   closeStore();
   closeRecord();
 }
@@ -57,16 +60,36 @@ const run = (fn: () => void) => () => {
   fn();
 };
 
+function playerStatusLabel(): string {
+  return P.gone ? '이야기 끝'
+    : P.nameless ? '4단계 뒤틀린 것'
+    : P.pilgrim ? `순례자 (${P.form === 'twisted' ? '뒤틀림' : '사람'})`
+    : P.fugitive ? '도망친 금광인'
+    : P.registered ? '금광인'
+    : P.title || (P.mat ? `${P.stage}단계 능력자` : '심판 전');
+}
+
+function drawPlayerPortraitBox(px: number, py: number, size: number) {
+  nine('panelOrnate', px, py, size, size);
+  const img = portraitOf(P);
+  const overlaid = !dialogOpen() && !endingOpen() && placePortraitOverlay('menu', img, px + 3, py + 3, size - 6, size - 6, 6);
+  if (!overlaid) {
+    if (img) ctx.drawImage(img, px + 3, py + 3, size - 6, size - 6);
+    else sprite('iconBody', px + Math.floor((size - 8) / 2), py + Math.floor((size - 8) / 2));
+  }
+  corners('White', px + 2, py + 2, size - 4, size - 4);
+}
+
 function drawMenu() {
   const items: [string, SpriteName, () => void][] = [
     ['변환', 'iconSpark', run(transformMenu)],
     ['유물 칸', 'iconShield', run(relicMenu)],
-    ...(showFoodMenu() ? ([['먹을 것', 'iconStamina', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
+    ...(showFoodMenu() ? ([['먹을 것', 'iconFood', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
     ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
     [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
-    ['지도', 'iconInfo', run(() => openTownMap())],
-    [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconInfo', run(toggleZoom)],
-    [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconPlay', run(toggleJoystick)],
+    ['지도', 'iconMap', run(() => openTownMap())],
+    [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', run(toggleZoom)],
+    [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconGamepad', run(toggleJoystick)],
     ['소지품', 'iconBag', () => (panel.kind = 'bag')],
     ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],
     ['기록', 'iconBook', () => ((panel.kind = 'log'), (panel.page = -1))],
@@ -75,19 +98,43 @@ function drawMenu() {
     ['불러오기', 'iconLoad', run(loadGame)],
     ['닫기', 'iconCross', run(() => {})],
   ];
-  const colW = 110;
+  const leftW = 72;
+  const colW = 104;
   const rows = Math.ceil(items.length / 2);
-  const W = colW * 2 + 18;
-  const H = 26 + rows * (BTN_H + 3) + 6;
-  const x = (BASE_W - W) / 2;
-  const y = (BASE_H - H) / 2;
+  const rowStep = BTN_H + 2;
+  const W = leftW + colW * 2 + 12;
+  const H = Math.max(134, 24 + rows * rowStep + 4);
+  const x = Math.round((BASE_W - W) / 2);
+  const y = Math.round((BASE_H - H) / 2);
   addHit('menu-bg', 0, 0, BASE_W, BASE_H, () => (panel.kind = null)); // 바깥을 누르면 닫힌다
   nine('panel', x, y, W, H);
   addHit('menu-in', x, y, W, H, () => {});
   text('메뉴', x + 10, y + 7, 11, GOLD);
+
+  // 왼쪽: 주인공 초상화 카드 + 핵심 상태
+  const cardX = x + 8;
+  const cardY = y + 23;
+  const cardW = leftW - 6;
+  const pSize = 48;
+  const px = cardX + Math.floor((cardW - pSize) / 2);
+  drawPlayerPortraitBox(px, cardY, pSize);
+  const nameTxt = clip(pname(), 9, cardW);
+  text(nameTxt, cardX + Math.floor((cardW - textWidth(nameTxt, 9)) / 2), cardY + pSize + 4, 9, GOLD);
+  const stTxt = clip(playerStatusLabel(), 7, cardW);
+  text(stTxt, cardX + Math.floor((cardW - textWidth(stTxt, 7)) / 2), cardY + pSize + 15, 7, INK);
+  const matTxt = clip(P.mat ? `${P.mat} ${P.stage}단계` : `${P.age}세`, 7, cardW);
+  text(matTxt, cardX + Math.floor((cardW - textWidth(matTxt, 7)) / 2), cardY + pSize + 24, 7, DIM);
+  const moneyTxt = `${G.money}냥`;
+  const mw = 10 + textWidth(moneyTxt, 7);
+  const mx = cardX + Math.floor((cardW - mw) / 2);
+  sprite('iconPurse', mx, cardY + pSize + 34);
+  text(moneyTxt, mx + 10, cardY + pSize + 33, 7, GOLD);
+
+  // 오른쪽: 2열 메뉴 버튼
+  const gx = x + leftW + 4;
   items.forEach(([label, icon, fn], i) => {
-    const bx = x + 8 + (i % 2) * (colW + 2);
-    const by = y + 24 + Math.floor(i / 2) * (BTN_H + 3);
+    const bx = gx + (i % 2) * (colW + 2);
+    const by = y + 23 + Math.floor(i / 2) * rowStep;
     button(`menu-${i}`, bx, by, label, fn, { icon }, colW);
   });
 }
@@ -146,7 +193,7 @@ function statsLines(): string[] {
 }
 
 /** 글 창 (내 정보, 기록): 쪽 넘김 버튼과 닫기 */
-function drawTextPanel(title: string, raw: string[]) {
+function drawTextPanel(title: string, raw: string[], showPortrait = false) {
   const x = 6;
   const y = 4;
   const W = BASE_W - 12;
@@ -154,7 +201,10 @@ function drawTextPanel(title: string, raw: string[]) {
   addHit('tp-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('panel', x, y, W, H);
   text(title, x + 10, y + 7, 11, GOLD);
-  const lines = raw.flatMap((l) => (l ? wrap(l, 9, W - 24) : ['']));
+  const pSize = 36;
+  if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);
+  const textW = showPortrait ? W - 24 - pSize - 6 : W - 24;
+  const lines = raw.flatMap((l) => (l ? wrap(l, 9, textW) : ['']));
   const per = Math.floor((H - 46) / lineH(9));
   const pages = Math.max(1, Math.ceil(lines.length / per));
   if (panel.page < 0 || panel.page >= pages) panel.page = pages - 1; // 기록은 마지막 쪽부터
@@ -174,11 +224,14 @@ function drawTextPanel(title: string, raw: string[]) {
 
 export function drawPanels() {
   if (!recordOpen()) placePortraitOverlay('record', null, 0, 0, 0, 0);
+  if (storeOpen() || recordOpen() || (panel.kind !== 'menu' && panel.kind !== 'stats')) {
+    placePortraitOverlay('menu', null, 0, 0, 0, 0);
+  }
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null));
-  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines());
+  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true);
   else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t));
   else if (panel.kind === 'notes') drawTextPanel('수첩: 변환', noteLines());
 }

@@ -7,12 +7,13 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, gateT, guardH, indoor, innH,
+  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, forestT, gateT, guardH, indoor, innH,
   lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
   tailorShopH, wasteT,
 } from '../map/map';
 import { bfs } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
+import { theftPlanFor } from '../village/economy';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
@@ -95,9 +96,9 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
       return SLEEP;
     case '숲 사냥꾼':
-      if (h >= 6 && h < 12) return { key: 'forage1', label: '숲과 외곽을 돌며 짐승 흔적을 찾는다', zone: 'waste', wander: 1 };
+      if (h >= 6 && h < 12) return { key: 'forage1', label: '숲과 외곽을 돌며 사나운 짐승을 사냥한다', zone: 'forest', wander: 1, duty: 1 };
       if (h >= 12 && h < 14) return NOON;
-      if (h >= 14 && h < 18) return { key: 'forage2', label: '여관과 장터에 사냥감을 넘긴다', zone: 'market', wander: 1 };
+      if (h >= 14 && h < 18) return { key: 'forage2', label: '여관과 장터에 사냥감을 넘긴다', zone: 'market', wander: 1, duty: 1 };
       if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 이야기를 듣는다', zone: 'inn', wander: 1 };
       return SLEEP;
     case '의원':
@@ -211,6 +212,7 @@ function shopPlan(n: Npc, h: number): Plan {
   if (h >= start && h < end) return { key: 'shop', label: '잡화점 계산대를 지킨다', zone: 'shop', duty: 1 };
   const asleep = sleepAt < wakeAt ? h >= sleepAt && h < wakeAt : h >= sleepAt || h < wakeAt;
   if (asleep) return SLEEP;
+  if (h >= start - 2.5 && h < start) return { key: 'prep', label: '교대를 앞두고 가게 안에서 쉰다', zone: 'home' };
   return { key: 'rest', label: '가게 안쪽에서 쉰다', zone: 'home' }; // rest = 쉬는 시간. 성향대로 할 일을 고른다 (leisure.ts)
 }
 
@@ -221,6 +223,8 @@ export function plan(n: Npc, h: number): Plan {
   if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
   if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
+  const theftPlan = theftPlanFor(n);
+  if (theftPlan) return theftPlan;
   const d = dayOf();
   const carryPlan = carryPlanFor(n, h);
   if (carryPlan) return carryPlan;
@@ -273,6 +277,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     gate: gateT,
     patrol: patrolT,
     waste: wasteT,
+    forest: forestT.length ? forestT : wasteT,
     houses: doorsOut,
     pside: pillarSide,
     pfield: [pillarField],
@@ -343,4 +348,14 @@ export function retarget(n: Npc, again: boolean) {
     }
   }
   n.path = path || [];
+}
+
+/** 모든 주민의 현재 시각 일과와 목표·경로를 초기화한다 (마을 시작·장 전환 시 사용) */
+export function initNpcPlans(h: number) {
+  for (const n of G.npcs) {
+    n.plan = plan(n, h);
+    n.key = n.plan.key ?? null;
+    n.label = n.plan.label;
+    retarget(n, false);
+  }
 }

@@ -134,6 +134,12 @@ const FOE_STATS: Record<Foe['kind'], [number, number, number]> = {
   tw: [3, 3, 5],
   beast: [6, 5, 10],
   sixleg: [8, 6, 15],
+  bear: [4, 4, 5],
+  snake: [8, 5, 20],
+  moose: [5, 5, 10],
+  fox: [8, 6, 22],
+  badger: [5, 4, 10],
+  squirrel: [9, 6, 28],
 };
 
 function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
@@ -846,10 +852,12 @@ export function endCombat(res: CombatResult) {
         equipRelic('wand');
         loot.push(`번개 지팡이 (남은 번개 ${r.charges}번)`);
       }
-    } else if (r.kind === 'beast' || r.kind === 'sixleg') {
-      addDecal(r.x, r.y, 'dog', 600);
-      G.money += 4;
-      loot.push(`${r.name}의 가죽 (4냥에 넘겼다)`);
+    } else if (r.kind === 'beast' || r.kind === 'sixleg' || r.kind === 'bear' || r.kind === 'snake' || r.kind === 'moose' || r.kind === 'fox' || r.kind === 'badger' || r.kind === 'squirrel') {
+      const decalKind = r.kind === 'beast' || r.kind === 'sixleg' ? 'dog' : r.kind;
+      const bounty = r.kind === 'bear' ? 8 : r.kind === 'moose' ? 6 : r.kind === 'snake' || r.kind === 'squirrel' ? 2 : 4;
+      addDecal(r.x, r.y, decalKind, 600);
+      G.money += bounty;
+      loot.push(`${r.name}의 고기와 가죽 (${bounty}냥에 넘겼다)`);
     } else {
       G.pknots++;
       loot.push(`${r.mat} 빛깔의 핵`);

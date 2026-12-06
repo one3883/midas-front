@@ -150,18 +150,17 @@ export function drawRecordPanel() {
   const px = x + 8;
   const py = y + 7;
   const ps = 38;
-  ctx.fillStyle = 'rgba(18, 14, 12, 0.9)';
-  ctx.fillRect(px, py, ps, ps);
+  nine('panelOrnate', px, py, ps, ps);
   const img = portraitOf(target);
-  const overlaid = !dialogOpen() && !endingOpen() && placePortraitOverlay('record', img, px + 1, py + 1, ps - 2, ps - 2, 6);
+  const overlaid = !dialogOpen() && !endingOpen() && placePortraitOverlay('record', img, px + 2, py + 2, ps - 4, ps - 4, 6);
   if (!overlaid) {
-    if (img) ctx.drawImage(img, px + 1, py + 1, ps - 2, ps - 2);
+    if (img) ctx.drawImage(img, px + 2, py + 2, ps - 4, ps - 4);
     else if (isFoeUnit(target)) {
       const ic = foeSprite(target)?.icon;
       if (ic) ctx.drawImage(ic, px + 3, py + 3, ps - 6, ps - 6);
     }
   }
-  corners('White', px, py, ps, ps);
+  corners('White', px + 1, py + 1, ps - 2, ps - 2);
 
   // 오른쪽 위 제목·요약
   const hx = px + ps + 6;

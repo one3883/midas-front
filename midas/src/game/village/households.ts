@@ -121,8 +121,8 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     foodDays: 6,
     livestock: {},
     adults: [
-      { job: '상인', shift: 'day' },
-      { job: '상인', shift: 'dawn' },
+      { job: '상인' },
+      { job: '상인' },
       { job: '보온석 관리인', culprit: true },
     ],
   },
@@ -154,7 +154,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     initialMoney: 15,
     foodDays: 4,
     livestock: {},
-    adults: [{ job: '의원' }, { job: '농사 품꾼' }],
+    adults: [{ job: '의원', gender: 'F' }, { job: '농사 품꾼' }],
   },
   {
     buildingName: '창고지기의 집',

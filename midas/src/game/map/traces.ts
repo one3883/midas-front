@@ -19,7 +19,7 @@ export const farmSoil = new Uint8Array(W * H);
 /** 마을 밭(FIELD) 칸별 소유 집 번호 (B 인덱스, -1 = 주인 없음) */
 export const fieldOwner = new Int16Array(W * H).fill(-1);
 
-export type DecalKind = 'blood' | 'dog' | 'shell' | 'ash';
+export type DecalKind = 'blood' | 'dog' | 'shell' | 'ash' | 'bear' | 'snake' | 'moose' | 'fox' | 'badger' | 'squirrel';
 export interface Decal {
   k: DecalKind;
   until: number; // 이 시각(G.mins)이 지나면 사라진다
@@ -33,6 +33,12 @@ export const graves = new Map<number, string>();
 export const DECAL_D: Record<DecalKind, string> = {
   blood: '마른 핏자국. 무언가 여기서 다쳤다.',
   dog: '들개 사체. 아침이면 누군가 치울 것이다.',
+  bear: '쓰러진 곰 사체. 사냥꾼이 손질할 만한 두꺼운 가죽이 남았다.',
+  snake: '죽은 독사. 덤불 아래 축 늘어져 있다.',
+  moose: '쓰러진 큰사슴. 뿔과 고기가 남았다.',
+  fox: '여우 사체. 붉은 털이 흙에 묻었다.',
+  badger: '오소리 사체.',
+  squirrel: '작은 다람쥐 사체.',
   shell: '뒤틀린 자의 갑옷 껍데기. 핵은 이미 꺼내 갔다.',
   ash: '검게 그을린 땅에 흰 재가 남았다. 누군가 여기서 태워졌다.',
 };

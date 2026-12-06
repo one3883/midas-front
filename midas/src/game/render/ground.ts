@@ -338,6 +338,15 @@ export function decalImg(k: string, i: number): { img: HTMLCanvasElement; frame:
     if (!decalCache.dog) decalCache.dog = cut('hyena_die', [256, 0, 32, 32]);
     return { img: decalCache.dog, frame: true };
   }
+  if (k === 'bear' || k === 'snake' || k === 'moose' || k === 'fox' || k === 'badger' || k === 'squirrel') {
+    if (!decalCache[k]) {
+      const sheet = SHEET[`${k}_die`];
+      const lastX = sheet ? Math.max(0, sheet.width - 32) : 0;
+      const frame = cut(`${k}_die`, [lastX, 0, 32, 32]);
+      decalCache[k] = k === 'bear' ? tint(frame, [145, 95, 58]) : frame;
+    }
+    return { img: decalCache[k], frame: true };
+  }
   // 뒤틀린 자의 껍데기: 기는 뒤틀린 자 그림을 잿빛으로 비운다
   if (!decalCache.shell) decalCache.shell = darken(recolor(cut('stalker_idle', [0, 0, 32, 32]), (r, g, b) => {
     const l = (r + g + b) / 3;

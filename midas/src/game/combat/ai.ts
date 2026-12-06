@@ -63,7 +63,7 @@ export function aiTurn(f: Fighter) {
   // 1. 달아나기
   if (f.isFoe) {
     const r = f.ref as Foe;
-    if (['dog', 'bandit', 'wandbandit', 'sixleg', 'beast'].includes(r.kind) && r.hp < r.max * 0.3 && chance(0.3)) {
+    if (['dog', 'bandit', 'wandbandit', 'sixleg', 'beast', 'snake', 'moose', 'fox', 'badger', 'squirrel'].includes(r.kind) && r.hp < r.max * 0.3 && chance(0.3)) {
       f.fled = true;
       r.fleeing = true;
       blog(`${J(f.name, '이', '가')} 꼬리를 말고 달아난다.`);

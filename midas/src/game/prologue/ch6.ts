@@ -33,7 +33,7 @@ import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { dress, family, mk, removeNpc, who } from '../units/people';
-import { plan } from '../units/schedule';
+import { initNpcPlans } from '../units/schedule';
 import { judge } from '../village/judgment';
 import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
@@ -141,14 +141,7 @@ export function startChapter6() {
     }
   }
 
-  const h = hourOf();
-  for (const n of G.npcs) {
-    n.plan = plan(n, h);
-    n.key = n.plan.key ?? null;
-    n.label = n.plan.label;
-    n.path = [];
-    n.anchor = null;
-  }
+  initNpcPlans(hourOf());
 
   startHiding();
   render();

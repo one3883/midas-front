@@ -491,6 +491,10 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'dog') return (foeCache[key] = creature('hyena', undefined, k));
   if (f.kind === 'beast') return (foeCache[key] = creature('wolf', f.color, k));
   if (f.kind === 'sixleg') return (foeCache[key] = creature('lobster', f.color || [150, 120, 90], k));
+  if (f.kind === 'bear') return (foeCache[key] = creature('bear', f.color || [145, 95, 58], k));
+  if (f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
+    return (foeCache[key] = creature(f.kind, f.color, k));
+  }
   return (foeCache[key] = creature(TW_SHEETS[TW_SHAPE[f.mat!] ?? 0], f.color, k));
 }
 

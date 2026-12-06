@@ -110,25 +110,18 @@ export function sleep() {
 }
 
 /**
- * 새벽 2시까지 안 자고 있으면 쓰러진다 (매 턴 needs.ts에서 부른다).
- * 여기서 바로 시간을 흘리면 stepWorld 안에서 stepWorld를 부르게 되므로,
- * 표시만 해 두고 다음 stepWorld 맨 앞에서 passOut()을 부른다 (world.ts)
+ * 새벽 2시까지 안 자고 있으면 수면 부족으로 기력이 조금 빠진다 (집으로 강제 워프하지 않음).
+ * (매 턴 needs.ts에서 부른다)
  */
 export function tickStamina(_h: number, t: number) {
   if (G.sleeping || G.monthRun || t !== 2 * 60) return;
   if (P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return;
-  G.passOut = true;
+  drainStamina(10);
+  log('밤이 깊어 눈꺼풀이 무겁다. 쉬지 않으면 기력이 더디게 찬다.');
 }
 
-/** 쓰러짐: 누군가 집에 데려다 놓는다. 그동안 주머니에서 몇 냥이 사라진다 */
+/** 쓰러짐 호출 호환용: 강제 귀가 없이 기력 소모만 남긴다 */
 export function passOut() {
-  const lost = Math.min(G.money, Math.max(1, Math.floor(G.money * 0.1)));
-  G.money -= lost;
-  const bd = P.home.beds?.[1] ?? P.home.floors[0];
-  P.x = bd[0];
-  P.y = bd[1];
-  log(`눈앞이 캄캄해진다. 그 자리에 쓰러졌다.${lost ? ` 누군가 너를 집에 데려다 놓았다. 주머니에서 ${lost}냥이 비었다.` : ' 누군가 너를 집에 데려다 놓았다.'}`);
-  if (!sleepUntilMorning()) return;
-  P.stamina = Math.max(P.stamina, Math.round(P.maxStamina / 2));
-  log('아침이다. 몸이 천근만근이다. 기력이 반밖에 차지 않았다.');
+  drainStamina(10);
+  log('밤샘 피로가 몰려온다.');
 }

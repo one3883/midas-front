@@ -29,6 +29,7 @@ import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, ICONS, carriedCropImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeSprite, furnImg, iconFor, knotImg, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
+import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number) {
@@ -245,7 +246,7 @@ export function render() {
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
-    drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, CB ? attackPose(u, now) : undefined);
+    drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now));
     if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
     if (!CB && !pose.moving && !u.carry && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
@@ -277,7 +278,7 @@ export function render() {
   // ── 바라보는 방향·시야, 전투 표시 ──
   drawAwareness();
   drawCombatOverlay();
-  if (CB) drawCombatEffects(ctx, camX, camY, S, now);
+  drawCombatEffects(ctx, camX, camY, S, now, SHEET.bowArrow);
   drawBursts(ctx, camX, camY, S, now); // 한순간 변환의 번쩍임 (전투 밖에서도)
 
   // ── 선택 테두리 ──

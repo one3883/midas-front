@@ -52,21 +52,28 @@ function drawClock() {
   const hh = String(Math.floor(h)).padStart(2, '0');
   const mm = String(G.mins % 60).padStart(2, '0');
   const date = dayStr(dayOf()).replace(/^미다스 \d+년 /, '');
-  text(`${date} ${hh}:${mm}`, 3, 3, 7, INK, SHADOW);
+  const line1 = `${date} ${hh}:${mm}`;
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
-  text(line2, 3, 12, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
-  if (!P.gone) drawStamina(3 + textWidth(line2, 7) + 6, 13);
+  const showStam = !P.gone && !CB;
+  const stText = String(Math.ceil(P.stamina));
+  const stamW = showStam ? 9 + 28 + 2 + textWidth(stText, 7) + 4 : 0;
+  const w2 = textWidth(line2, 7);
+  const boxW = Math.max(textWidth(line1, 7), w2 + stamW) + 10;
+  nine('panel', 1, 1, boxW, 22);
+  text(line1, 6, 4, 7, INK, SHADOW);
+  text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
+  if (showStam) drawStamina(6 + w2 + 4, 14);
 }
 
 // ───────── 기력 막대 (player/stamina.ts) ─────────
 function drawStamina(x: number, y: number) {
-  const w = 40;
+  const w = 28;
   const r = Math.max(0, Math.min(1, P.stamina / P.maxStamina));
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(x, y, w + 2, 6);
-  ctx.fillStyle = r > 0.5 ? '#7fd36a' : r > 0.2 ? '#e8c24a' : '#e0604a';
-  ctx.fillRect(x + 1, y + 1, Math.round(w * r), 4);
-  text(`기력 ${Math.ceil(P.stamina)}`, x + w + 5, y - 1, 7, INK, SHADOW);
+  sprite('iconStamina', x, y - 2);
+  nine('hpFrame', x + 9, y, w, 4);
+  const fw = Math.max(0, Math.round((w - 4) * r));
+  if (fw) sprite(r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
+  text(String(Math.ceil(P.stamina)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
 }
 
 // ───────── 오른쪽 위: 현재 목표 ─────────
@@ -168,14 +175,14 @@ function drawToast(bottom: number) {
   let lines: { s: string; age: number }[] = [];
   for (const l of recent) for (const s of wrap(l.t, 7, maxW)) lines.push({ s, age: now - l.at });
   lines = lines.slice(-2);
-  const lh = lineH(7);
+  const lh = lineH(7) + 3;
   let y = bottom - lines.length * lh;
   for (const l of lines) {
     const a = l.age > 3700 ? Math.max(0, 1 - (l.age - 3700) / 800) : 1;
     ctx.globalAlpha = a;
-    ctx.fillStyle = 'rgba(12,8,6,.66)';
-    ctx.fillRect(lx, y - 1, textWidth(l.s, 7) + 5, lh);
-    text(l.s, lx + 2, y, 7, INK);
+    const bw = Math.max(36, textWidth(l.s, 7) + 12);
+    nine('panelBar', lx, y - 2, bw, 13);
+    text(l.s, lx + 6, y + 1, 7, INK);
     y += lh;
   }
   ctx.globalAlpha = 1;
@@ -186,7 +193,7 @@ function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
   const x = 3;
-  const y = 22;
+  const y = 25;
   const W = 178;
   // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
   const npc = isFoeUnit(u) ? null : u;
@@ -246,15 +253,14 @@ function drawCombatTargetCard() {
 
   const ref = target.ref as Npc | Foe;
   const x = 3;
-  const y = 22;
+  const y = 25;
   const W = 112;
   const H = 34;
   nine('panel', x, y, W, H);
   addHit('cb-target', x, y, W, H, () => openRecord(ref));
 
   const ps = 26;
-  ctx.fillStyle = 'rgba(18, 14, 12, 0.9)';
-  ctx.fillRect(x + 4, y + 4, ps, ps);
+  nine('panelOrnate', x + 4, y + 4, ps, ps);
   const img = portraitOf(ref);
   const overlaid = placePortraitOverlay('combatTarget', img, x + 5, y + 5, ps - 2, ps - 2, 4);
   if (!overlaid) {
@@ -264,7 +270,7 @@ function drawCombatTargetCard() {
       if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
     }
   }
-  corners('White', x + 4, y + 4, ps, ps);
+  corners('Red', x + 4, y + 4, ps, ps);
 
   const tx = x + 34;
   const title = isFoeUnit(ref) && ref.kind === 'tw' && ref.life ? `${ref.life.humanName} · 뒤틀림` : isFoeUnit(ref) && ref.life ? ref.life.humanName : target.name;

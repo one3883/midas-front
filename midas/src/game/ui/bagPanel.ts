@@ -4,15 +4,19 @@
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
+import { dayOf } from '../core/time';
 import { CROP_IDS, CROPS } from '../map/crops';
-import { ITEM_NAMES } from '../player/inventory';
+import { ITEM_NAMES, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
+import { gainStamina } from '../player/stamina';
+import { GOODS } from '../village/goods';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { BASE_H, BASE_W } from '../render/screen';
 import { corners, nine } from './assets';
 import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
+import { log } from './log';
 import { DIM, GOLD, INK, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 
@@ -40,7 +44,29 @@ function describe(id: string): string {
   if (sc) return `${sc.sowingSeasons.join('·')}에 심는다. ${sc.growthDays}일이면 거둔다.`;
   const crop = CROPS[id];
   if (crop) return `거둔 ${crop.name}. ${J(`한 ${crop.unit}`, '으로', '로')} ${crop.foodMeals}끼를 먹는다.`;
+  const good = GOODS[id];
+  if (good) {
+    if (good.foodMeals > 0) return `상인이나 여관에서 구한 ${good.name}. 먹으면 배고픔을 달래고 기력을 회복한다 (${good.foodMeals}끼분).`;
+    return `마을 장터에서 쓰이는 ${good.name}. 잡화점이나 거래에 쓸 수 있다.`;
+  }
   return '';
+}
+
+function foodInfo(id: string): { meals: number; unit: string } | null {
+  const good = GOODS[id];
+  if (good && good.foodMeals > 0) return { meals: good.foodMeals, unit: good.unit };
+  const crop = CROPS[id];
+  if (crop && crop.foodMeals > 0) return { meals: crop.foodMeals, unit: crop.unit };
+  return null;
+}
+
+function eatFromBag(it: Entry) {
+  const info = foodInfo(it.id);
+  if (!info || !removeItem(P.inv, it.id, 1)) return;
+  P.ateDay = dayOf();
+  P.hunger = 0;
+  gainStamina(info.meals * 6, '');
+  log(`${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
 }
 
 function entries(): Entry[] {
@@ -93,6 +119,9 @@ export function drawBag(close: () => void) {
     const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}냥` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
     text(`${it.name} ×${it.n}${sale}`, x + 12, dy, 9, GOLD);
     wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
+    if (foodInfo(it.id)) {
+      button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
+    }
   } else {
     text('칸을 누르면 설명이 나온다.', x + 12, dy, 7, DIM);
   }

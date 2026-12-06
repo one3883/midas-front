@@ -21,6 +21,16 @@ const SPRITE_OF: Record<string, SpriteName> = {
   knot: 'itemKnot',
   dagger: 'itemDagger',
   money: 'iconPurse',
+  bread: 'itemBread',
+  stew: 'itemStew',
+  egg: 'itemEgg',
+  milk: 'itemMilk',
+  meat: 'itemMeat',
+  flour: 'itemFlour',
+  wool: 'itemWool',
+  hide: 'itemHide',
+  cloth: 'itemCloth',
+  tool: 'itemTool',
 };
 
 /** 작물 시트(world/crops.png)에서 자를 자리. 씨앗 → 씨앗 봉투, 작물 → 다 자란 아이콘 */

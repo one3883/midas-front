@@ -12,24 +12,32 @@ import { D8 } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
 import { face } from '../units/awareness';
-import { TW_MATS, sixleg, wandBandit } from '../units/foes';
+import { TW_MATS, makeBear, makeFox, makeSnake, sixleg, wandBandit } from '../units/foes';
 import { CB, startCombat } from './combat';
 
 /** 마주칠 무리 하나 */
 function encounterGroup(night: boolean): Foe[] {
   const r = eventRandom();
   const g: Foe[] = [];
-  if (r < (night ? 0.45 : 0.25)) {
+  if (r < (night ? 0.38 : 0.2)) {
     const c = 2 + (chance(0.4) ? 1 : 0);
     for (let k = 0; k < c; k++) g.push({ kind: 'dog', name: '들개', x: 0, y: 0, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, desc: '황무지의 굶주린 들개. 몇 마리가 한 무리로 다닌다.' });
-  } else if (r < (night ? 0.65 : 0.45)) {
+  } else if (r < (night ? 0.52 : 0.34)) {
+    g.push(makeBear(0, 0));
+  } else if (r < (night ? 0.62 : 0.44)) {
+    const c = 1 + (chance(0.4) ? 1 : 0);
+    for (let k = 0; k < c; k++) g.push(makeSnake(0, 0));
+  } else if (r < (night ? 0.72 : 0.56)) {
     const c = 1 + (chance(0.5) ? 1 : 0);
     for (let k = 0; k < c; k++)
       g.push({ kind: 'beast', name: '가시등 도마뱀', x: 0, y: 0, hp: 10, max: 10, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [150, 110, 80], desc: '알둥지 기둥이 빚다 버린 생물이 황무지에서 야생화했다. 대륙 생물 도감에도 없는 모양이다.' });
-  } else if (r < (night ? 0.72 : 0.7)) {
-    const c = 2 + (chance(0.5) ? 1 : 0);
-    for (let k = 0; k < c; k++) g.push(sixleg(0, 0));
-  } else if (r < 0.88) {
+  } else if (r < (night ? 0.78 : 0.74)) {
+    if (chance(0.45)) g.push(makeFox(0, 0));
+    else {
+      const c = 2 + (chance(0.5) ? 1 : 0);
+      for (let k = 0; k < c; k++) g.push(sixleg(0, 0));
+    }
+  } else if (r < 0.89) {
     g.push({ kind: 'bandit', name: '도적', x: 0, y: 0, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '황무지 길목을 지키는 도적. 칼과 돌팔매를 들었다.' });
     g.push(wandBandit(0, 0));
   } else {
@@ -59,7 +67,7 @@ export function maybeEncounter(force: boolean) {
       if (epass(x, y) && !G.foes.some((f) => f.x === x && f.y === y) && !spots.some((s) => s[0] === x && s[1] === y)) spots.push([x, y]);
     }
   }
-  const hostile = g[0].kind !== 'sixleg';
+  const hostile = g[0].kind !== 'sixleg' && g[0].kind !== 'fox';
   g.forEach((f, i) => {
     const s = spots[i] || [P.x + 1, P.y];
     f.x = s[0];
@@ -69,11 +77,17 @@ export function maybeEncounter(force: boolean) {
     G.foes.push(f);
   });
   if (!hostile) {
-    log('바위 너머에서 여섯다리 짐승 무리가 풀뿌리를 캐다 고개를 든다. 경계하는 눈치다. 건드리지 않으면 덤비지 않는다.');
+    log(
+      g[0].kind === 'fox'
+        ? '바위 틈에서 붉은 여우가 고개를 내민다. 경계하는 눈치다. 건드리지 않으면 덤비지 않는다.'
+        : '바위 너머에서 여섯다리 짐승 무리가 풀뿌리를 캐다 고개를 든다. 경계하는 눈치다. 건드리지 않으면 덤비지 않는다.',
+    );
     return;
   }
   log(
     g[0].kind === 'dog' ? '황무지 어둠 속에서 들개들이 이빨을 드러낸다.'
+    : g[0].kind === 'bear' ? '덤불을 헤치며 커다란 곰이 앞을 가로막는다!'
+    : g[0].kind === 'snake' ? '풀숲에서 독사가 몸을 일으키며 쉬익거린다.'
     : g[0].kind === 'beast' ? `바위 틈에서 ${J(g[0].name, '이', '가')} 튀어나온다.`
     : g[0].kind === 'bandit' ? '바위 뒤에서 도적 둘이 길을 막는다. 하나는 지팡이를 들었다.'
     : '갈라진 땅 저편에서 뒤틀린 자가 몸을 일으킨다.',

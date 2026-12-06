@@ -146,10 +146,20 @@ function classifyPortrait(relPath: string): PoolKey | null {
   return null;
 }
 
+const PLAYER_PORTRAIT_FILES: Record<Gender, string> = {
+  M: 'cece1e86-33aa-4a03-a4dd-1a0f988ea67b_0.png',
+  F: 'ec43d765-8e91-44de-b563-e3a455d6b505_0.png',
+};
+const PLAYER_PORTRAIT_URLS: Partial<Record<Gender, string>> = {};
+
 for (const [rawPath, url] of Object.entries(rawPortraitUrls).sort(([a], [b]) => a.localeCompare(b))) {
   const rel = rawPath.replace(/^.*\/art\/portraits\//, '');
-  const key = classifyPortrait(rel);
   const gender = detectGenderFromFile(rel);
+  if (gender && rel.endsWith(PLAYER_PORTRAIT_FILES[gender])) {
+    PLAYER_PORTRAIT_URLS[gender] = url;
+    continue; // 주인공 전용 초상화는 학생·주민 풀에서 빼서 겹치지 않게 한다
+  }
+  const key = classifyPortrait(rel);
   if (key && gender) POOLS[key][gender].push(url);
 }
 
@@ -209,7 +219,7 @@ function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolea
   } else {
     if (opt?.item === '바람통 팔찌') keys.push('braceletMage');
     if (opt?.mat?.includes('냉기') || opt?.mat?.includes('얼음')) keys.push('frostMage');
-    if ((opt?.age ?? 0) > 55 && job !== '영주') keys.push('elder');
+    if ((opt?.age ?? 0) > 55 && job !== '영주' && job !== '의원') keys.push('elder');
     keys.push(...(JOB_POOLS[job] ?? ['farmer', 'artisan']));
   }
 
@@ -454,6 +464,9 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
   }
 
   const gender: Gender = who.gender ?? inferGender(who.name, who.isPlayer ? 0 : who.id);
+  if (who.isPlayer && PLAYER_PORTRAIT_URLS[gender]) {
+    return loadImageUrl(PLAYER_PORTRAIT_URLS[gender]!);
+  }
   const candidates = candidatesForJob(who.isPlayer ? '학생' : who.job, gender, {
     isPlayer: who.isPlayer,
     item: who.isPlayer ? undefined : who.item ?? undefined,

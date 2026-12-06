@@ -4,7 +4,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, bidA, fieldT, houses, indoor, marketT, outsideOf, tile } from '../map/map';
+import { B, H, I, W, bidA, fieldT, generalStore, houses, indoor, marketT, outsideOf, tile } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -22,6 +22,7 @@ export const CARRY_CAP = 4; // 두 팔에 한 번에 안아 나르는 최대 수
 export const MARKET_CARRY_CAP = 8; // 한 번에 집과 장터 사이를 나르는 최대 곡식 수량
 export const FOOD_RESERVE_DAYS = 3; // 장터 출품 전 집에 남기는 식량 일수
 export const MARKET_TARGET_DAYS = 2; // 장터에서 식량 구매 시 채우는 목표 일수
+export const STORE_INITIAL_MONEY = 60; // 잡화점이 수확물을 사들이는 초기 운영 자금
 
 export type FarmAct = 'harvest' | 'water' | 'clearDead' | 'sow' | 'till';
 
@@ -78,7 +79,7 @@ function nearestMarketTile(x: number, y: number): number {
   return I(best[0], best[1]);
 }
 
-function arrivedAtHouse(n: Npc, h: Building): boolean {
+export function arrivedAtHouse(n: Npc, h: Building): boolean {
   const idx = B.indexOf(h);
   return cheb(n, { x: h.door[0], y: h.door[1] }) <= 1 || (indoor(n.x, n.y) && bidA[I(n.x, n.y)] === idx);
 }
@@ -149,7 +150,7 @@ export function ensureHouseFields(h: Building) {
   h.dailySpent ??= 0;
 }
 
-function addStock(map: Record<string, number>, key: string, delta: number) {
+export function addStock(map: Record<string, number>, key: string, delta: number) {
   const next = (map[key] ?? 0) + delta;
   if (next <= 0) delete map[key];
   else map[key] = next;
@@ -239,6 +240,9 @@ export function initEconomy() {
   G.econInit = true;
 
   for (const h of houses) ensureHouseFields(h);
+  ensureHouseFields(generalStore);
+  generalStore.householdLabel = '잡화점';
+  generalStore.money = STORE_INITIAL_MONEY;
 
   // 16가구 정의(households.ts)에 맞춰 초기 식량 일수와 집별 밭 크기를 차등 배정한다
   for (const h of houses) {
@@ -263,6 +267,11 @@ export function initEconomy() {
 /** 구버전 저장 불러오기 시 경제 필드가 없으면 1회 초기화 (이미 심어진 작물·플레이어 밭 보호) */
 export function ensureEconomyInitialized() {
   for (const h of houses) ensureHouseFields(h);
+  ensureHouseFields(generalStore);
+  generalStore.householdLabel ??= '잡화점';
+  if (generalStore.money === 0 && !generalStore.dailyEarned && !generalStore.dailySpent && !Object.keys(generalStore.forSale ?? {}).length) {
+    generalStore.money = STORE_INITIAL_MONEY;
+  }
   G.laborJobs ??= [];
   G.nextLaborId ??= 1;
   G.econStats ??= {
@@ -421,7 +430,7 @@ export function surplusCropsOf(h: Building): { cropId: string; qty: number }[] {
 /** 장터에 남아 있는 매물 중 다른 집이 살 수 있는 목록 */
 export function marketOffersFor(buyer: Building): { seller: Building; cropId: string; qty: number; price: number; meals: number }[] {
   const offers: { seller: Building; cropId: string; qty: number; price: number; meals: number }[] = [];
-  for (const seller of houses) {
+  for (const seller of [...houses, generalStore]) {
     if (seller === buyer || !seller.forSale) continue;
     for (const [cropId, qty] of Object.entries(seller.forSale)) {
       if (qty > 0 && CROPS[cropId]) {
@@ -756,6 +765,9 @@ export function carryPlanFor(n: Npc, hour: number): Plan | null {
   if (n.carry.purpose === 'fromMarket') {
     return { key: 'carryHome', label: `장터에서 가져온 ${name}을 집으로 나른다`, zone: 'home' };
   }
+  if (n.carry.purpose === 'steal') {
+    return { key: 'stealReturn', label: `훔친 ${name} 자루를 들고 집으로 돌아간다`, zone: 'home' };
+  }
   if (shouldDeliverHarvest(n, hour)) {
     const h = B[n.carry.targetHouseIdx];
     return { key: 'deliver', label: `${h ? houseLabel(h) : '집'} 곳간에 ${name}을 나른다`, zone: 'home' };
@@ -885,7 +897,7 @@ export function processMarketArrival(n: Npc) {
 }
 
 /** 집 문 앞까지 걸어가기 헬퍼 */
-function stepTowardHouseDoor(n: Npc, h: Building, stepTo: (npc: Npc, cell: number) => void): boolean {
+export function stepTowardHouseDoor(n: Npc, h: Building, stepTo: (npc: Npc, cell: number) => void): boolean {
   if (arrivedAtHouse(n, h)) return true;
   const [dx, dy] = h.door;
   if (!n.path.length) {
@@ -1287,6 +1299,7 @@ export function releaseHouseEconomy(h: Building) {
   }
   for (const n of G.npcs) {
     if (n.carry && n.carry.targetHouseIdx === idx) n.carry = null;
+    if (n.theft && (B.indexOf(n.home) === idx || n.theft.victimIdx === idx)) n.theft = null;
   }
   if (h.forSale) h.forSale = {};
   if (h.goods) h.goods = {};

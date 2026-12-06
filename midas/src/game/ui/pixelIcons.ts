@@ -69,6 +69,17 @@ const ART: Record<string, string[]> = {
     '.kwkkwk.',
     '.kk..kk.',
   ],
+  // 바꾼 머리카락: 실처럼 묶인 금·갈색 머리카락 다발
+  hair: [
+    '...kk...',
+    '..kYYk..',
+    '.kYyyYk.',
+    '.kYrrYk.',
+    '..kYYk..',
+    '..kYyk..',
+    '.kY..Yk.',
+    '.kk..kk.',
+  ],
 };
 
 const cache: Record<string, HTMLCanvasElement> = {};

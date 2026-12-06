@@ -6,7 +6,7 @@
 
 이어서 작업한다면 [인수인계 문서](midas/docs/HANDOFF.md) 맨 위의 요약부터 읽는다. 새 게임 기능을 설계할 때는 [기능 개발과 멀티 대비 기준](midas/docs/feature-design.md)을 참고한다. 프롤로그 이야기는 [midas/prologue.md](midas/prologue.md)에 있다.
 
-- 작업 브랜치: `feature/village-economy` (2026-12-06 최신 `main`에서 갈라졌다. `prologue`는 이미 `main`에 합쳐졌다). `git checkout feature/village-economy` 후 시작한다
+- 작업 브랜치는 `feature/village-60`이다. `git branch --show-current`로 확인하고, 다른 브랜치에 있으면 `git switch feature/village-60` 후 시작한다.
 - 게임 코드: `midas/src/game/` (Phaser 3, TypeScript)
 - 확인: `cd midas && npx tsc -b && npx eslint src/game`
 - 사용자와는 한국어로 이야기한다

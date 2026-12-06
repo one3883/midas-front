@@ -31,9 +31,17 @@ export function factionOf(u: Unit): string {
   switch (u.kind) {
     case 'dog':
       return 'dogs';
+    case 'bear':
+      return 'bears';
+    case 'snake':
+      return 'snakes';
     case 'beast':
       return 'beasts';
     case 'sixleg':
+    case 'moose':
+    case 'fox':
+    case 'badger':
+    case 'squirrel':
       return 'herd';
     case 'bandit':
     case 'wandbandit':

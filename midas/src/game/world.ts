@@ -59,10 +59,8 @@ export function stepWorld() {
   if (G.dead || G.paused) return;
   if (flashback()) return; // 1~3장 회상: 세계 시계가 멈춘다 (prologue/ch1.ts)
   if (G.passOut) {
-    // 새벽 2시에 쓰러졌다 (player/stamina.ts). 아침까지 시간을 흘린다
     G.passOut = false;
     passOut();
-    return;
   }
   finishWalkingTurn();
   G.mins += 2;

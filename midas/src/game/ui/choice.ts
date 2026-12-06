@@ -9,7 +9,7 @@ import { G } from '../core/state';
 import type { ChoiceOption, Npc, Player } from '../core/types';
 import { CB } from '../combat/combat';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
-import { nine, sprite } from './assets';
+import { corners, nine, sprite } from './assets';
 import { endingOpen } from './endings';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
@@ -165,11 +165,12 @@ export function drawDialog() {
   const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : typeof e.speaker === 'string' ? familyPortrait(e.speaker) : null;
   const illustration = sp instanceof HTMLImageElement ? sp : undefined;
   const overlaid = placePortraitOverlay(endingOpen() ? undefined : illustration);
-  nine('panel', PX + 4, D.PY + 6, 40, 40);
+  nine('panelOrnate', PX + 4, D.PY + 6, 40, 40);
   if (!overlaid) {
     if (sp) ctx.drawImage(sp, PX + 8, D.PY + 10, PORTRAIT_SIZE, PORTRAIT_SIZE);
     else sprite('iconInfo', PX + 20, D.PY + 22);
   }
+  corners('White', PX + 5, D.PY + 7, 38, 38);
   // 이름과 글
   const name = nameOf(e.speaker);
   if (name) text(name, TX, D.PY + 5, 11, GOLD);

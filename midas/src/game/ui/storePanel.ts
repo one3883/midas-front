@@ -7,6 +7,7 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
+import { generalStore } from '../map/map';
 import { ITEM_NAMES, countItem } from '../player/inventory';
 import { P } from '../player/player';
 import { STORE_SEEDS, affordable, bagLines, buySeeds, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare } from '../rules/trade';
@@ -65,19 +66,24 @@ function sellRows(): Row[] {
   const lines = bagLines(P);
   // 받는 물건 먼저, 거둔 작물 먼저
   lines.sort((a, b) => Number(a.price === null) - Number(b.price === null) || Number(b.isCrop) - Number(a.isCrop));
-  return lines.map((l: BagLine) => ({
-    id: l.item,
-    item: l.item,
-    name: `${l.name} ×${l.n}`,
-    info: l.price === null ? refusedWhy(l.item) : l.isCrop ? `거둔 것 · ${l.unit}` : '되팔면 반값',
-    price: l.price === null ? '' : `${l.price}`,
-    dim: l.price === null,
-    one: () => sell(l, 1),
-    many: l.price === null ? [] : [
-      ['×5', () => sell(l, 5), l.n < 5],
-      ['전부', () => sell(l, l.n)],
-    ],
-  }));
+  return lines.map((l: BagLine) => {
+    const unitPrice = l.price;
+    const maxQty = unitPrice === null ? 0 : Math.min(l.n, Math.floor(generalStore.money / unitPrice));
+    const storeBroke = unitPrice !== null && maxQty < 1;
+    return {
+      id: l.item,
+      item: l.item,
+      name: `${l.name} ×${l.n}`,
+      info: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}냥)` : l.isCrop ? `거둔 것 · ${l.unit} · 장터 판매` : '되팔면 반값',
+      price: unitPrice === null ? '' : `${unitPrice}`,
+      dim: unitPrice === null || storeBroke,
+      one: () => sell(l, 1),
+      many: unitPrice === null ? [] : [
+        ['×5', () => sell(l, 5), maxQty < 5],
+        ['전부', () => sell(l, maxQty), maxQty < 1],
+      ],
+    };
+  });
 }
 
 function buy(w: SeedWare, q: number) {
@@ -89,16 +95,21 @@ function buy(w: SeedWare, q: number) {
 
 function sell(l: BagLine, q: number) {
   const r = sellItem(P, l.item, q);
-  store.msg = r.ok ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}냥을 받았다.` : `${r.reason}.`;
+  store.msg = r.ok
+    ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}냥을 받았다.${l.isCrop ? ' (장터 매물로 진열)' : ''}`
+    : `${r.reason}.`;
   if (r.ok) log(store.msg);
 }
 
 function sellAllCrops() {
   const got = bagLines(P)
     .filter((l) => l.isCrop && l.price !== null)
-    .map((l) => sellItem(P, l.item, l.n))
+    .map((l) => {
+      const maxQ = Math.min(l.n, Math.floor(generalStore.money / l.price!));
+      return maxQ > 0 ? sellItem(P, l.item, maxQ) : { ok: false as const, reason: '' };
+    })
     .reduce((s, r) => s + (r.ok ? r.money : 0), 0);
-  store.msg = `거둔 것을 모두 넘기고 ${got}냥을 받았다.`;
+  store.msg = got > 0 ? `거둔 것을 넘기고 ${got}냥을 받았다. (장터 매물로 진열)` : `잡화점 금고가 모자란다 (보유 ${generalStore.money}냥).`;
   log(store.msg);
 }
 
@@ -118,7 +129,7 @@ export function drawStore() {
   const H = BASE_H - 8;
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('panel', x, y, W, H);
-  text(`잡화점 · ${store.keeper}`, x + 10, y + 7, 11, GOLD);
+  text(`잡화점 · ${store.keeper} (금고 ${generalStore.money}냥)`, x + 10, y + 7, 11, GOLD);
   money(x + W - 10, y + 8, G.money);
 
   // 탭

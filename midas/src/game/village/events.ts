@@ -4,7 +4,7 @@ import { chance } from '../core/random';
 import { G } from '../core/state';
 import { JDAY } from '../core/time';
 import { log } from '../ui/log';
-import { spawnDogs, spawnHerd, spawnTwisted } from '../units/foes';
+import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { coldNight, desperate, settle } from './economy';
 import { assignLaborJobs, finishDayLabor, releaseHouseEconomy, releaseIdlePlots, resetDailyEconomyLogs } from './farmEconomy';
 import { houses } from '../map/map';
@@ -66,8 +66,9 @@ export function timedEvents(d: number, t: number) {
   }
   judgmentEvening(d, t);
   stepNpcSocial(t);
-  // 09:00 여섯다리 짐승 무리
+  // 09:00 여섯다리 짐승 무리 · 야생동물 보충
   if (t === 9 * 60 && chance(0.5)) spawnHerd();
+  if (t === 8 * 60 && chance(0.6)) spawnWildlife(false);
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다
   if (t === 21 * 60) {
     settle();
