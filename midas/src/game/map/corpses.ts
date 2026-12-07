@@ -137,7 +137,7 @@ export const corpseName = (c: Corpse) => (c.kind === 'twisted' ? `${J(c.name, '�
 export const rottingCorpse = () => G.corpses.find((c) => rotOf(c) >= 1 && rotOf(c) < 3 && c.carrier === undefined);
 
 /** 지금 이 시체 곁이 무서워서 아무도 다가가지 못하나 */
-const guarded = (c: Corpse) => G.foes.some((f) => !f.follow && !f.settled && (f.kind === 'tw' || f.aggr || f.provoked) && cheb(f, c) <= 6);
+const guarded = (c: Corpse) => G.foes.some((f) => !f.follow && !f.settled && !f.aquatic && (f.kind === 'tw' || f.aggr || f.provoked) && cheb(f, c) <= 6);
 
 function describe(c: Corpse): string {
   const d = Math.floor(ageDays(c));

@@ -42,6 +42,7 @@ import { closePanel, openBag, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
 import { unlockSfx } from './sfx';
+import { log } from './log';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -126,7 +127,9 @@ export function autoWalkTick() {
   const ny0 = nextCell !== undefined ? (nextCell / W) | 0 : -1;
   // 닫힌 가게 문으로는 길을 잡지 않는다 (rules/shops.ts). 문은 밖에서 들어올 때만 잠기므로 지금 선 자리 기준이다
   const h = hourOf();
-  const walkable = (x: number, y: number) => pass(x, y) && !lockedShopDoor(x, y, P.x, P.y, h);
+  // 헤엄치는 중이면 물 위로도 길을 잡는다 (물가에서 누르면 낚시이므로 뭍에서는 물로 길을 잡지 않는다)
+  const swimNow = tile[I(P.x, P.y)] === LAKE;
+  const walkable = (x: number, y: number) => (pass(x, y) || (swimNow && tile[I(x, y)] === LAKE)) && !lockedShopDoor(x, y, P.x, P.y, h);
   const needPath =
     !autoWalk.path.length ||
     !autoWalk.goal ||
@@ -214,6 +217,10 @@ export function farmButton() {
   }
   if (P.carryCorpse !== undefined) {
     corpseAction(act);
+    return;
+  }
+  if (tile[I(P.x, P.y)] === LAKE) {
+    log('헤엄치는 중에는 손일을 할 수 없다. 물가로 나가야 한다.');
     return;
   }
   // 유물 칸을 들었으면 그 유물을 쓰고, 호수 물가면 낚시, 곁에 수확할 가축이 있으면 수확, 도구를 들었으면 밭일
@@ -320,7 +327,7 @@ function tapMap(bx: number, by: number) {
   }
   if (fishing.phase === 'reel') return;
   // 호수 수면 타일을 눌렀고 낚싯대가 있으면 호숫가로 걸어가 낚시를 시작한다
-  if (tile[I(x, y)] === LAKE && !pMonster() && P.carryCorpse === undefined && bestRodOf(P)) {
+  if (tile[I(x, y)] === LAKE && tile[I(P.x, P.y)] !== LAKE && !pMonster() && P.carryCorpse === undefined && bestRodOf(P)) {
     const faceAndFish = () => {
       P.facing = [Math.sign(x - P.x), Math.sign(y - P.y)];
       startFishing();

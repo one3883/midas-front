@@ -44,7 +44,10 @@ import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
-import { CB, checkEnd, hit, startCombat } from '../src/game/combat/combat';
+import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
+import { walkable } from '../src/game/combat/grid';
+import type { Foe } from '../src/game/core/types';
+import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
@@ -2140,6 +2143,93 @@ assert.ok(wRumor.heardBy.includes(rThird.id), '소문이 만남을 타고 전파
 assert.ok(getNpcRelScore(rThird, dA.id) < 0, '왜곡(distortion 2) 소문을 들은 제3자는 당사자에 대한 호감이 내려가야 함');
 assert.ok(typeof rumorLineForNpc(rThird, dayOf()) === 'string', '들은 소문 구전 대사를 꺼낼 수 있어야 함');
 assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인');
+
+// 45. 호수 생물: 호수 밖으로 못 나오고, 주인공이 물에 들어와야만 싸움이 난다. 헤엄치면 기력이 든다
+{
+  if (CB) endCombat('flee');
+  G.paused = false;
+  P.form = 'human';
+  P.carryCorpse = undefined;
+  P.gone = false;
+  G.foes = G.foes.filter((f) => !f.aquatic);
+  spawnLakeLife(true);
+  const lake = G.foes.filter((f) => f.aquatic);
+  for (const k of ['shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter'] as const) {
+    assert.ok(lake.some((f) => f.kind === k), `호수에 ${k}가 있어야 함`);
+  }
+  assert.ok(lake.some((f) => f.kind === 'tw' && f.mat === '물'), '호수에 물 재질 뒤틀린 자가 있어야 함');
+  assert.ok(lake.every((f) => tile[I(f.x, f.y)] === LAKE), '호수 생물은 모두 호수 칸에 있어야 함');
+
+  // 주인공이 물가에 서 있으면: 사나운 것도 덤비지 않고, 아무리 돌아도 호수를 벗어나지 않는다
+  const [sx, sy] = lakeShoreT.find(([x, y]) => !G.foes.some((f) => f.x === x && f.y === y))!;
+  P.x = sx;
+  P.y = sy;
+  const shark = lake.find((f) => f.kind === 'shark')!;
+  assert.equal(attitudeOf(shark), '중립', '주인공이 물 밖에 있으면 상어는 덤비지 않아야 함');
+  assert.equal(attitudeOf(lake.find((f) => f.kind === 'dolphin')!), '우호', '돌고래는 우호');
+  assert.equal(walkable(shark, sx, sy), false, '호수 생물은 전투 중에도 뭍 칸을 밟지 못해야 함');
+  for (let i = 0; i < 300; i++) {
+    G.tick++;
+    for (const f of G.foes.slice()) if (f.aquatic) updateAquatic(f, G.tick);
+  }
+  assert.equal(CB, null, '물가에 서 있으면 호수 생물과 싸움이 나지 않아야 함');
+  assert.ok(G.foes.filter((f) => f.aquatic).every((f) => tile[I(f.x, f.y)] === LAKE), '돌아다녀도 호수 칸을 벗어나지 않아야 함');
+
+  // 물로 걸어 들어가면 헤엄친다 (사나운 것은 잠시 치워 두고 확인)
+  const saved = G.foes;
+  G.foes = G.foes.filter((f) => !f.aquatic);
+  const into = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => tile[I(sx + dx, sy + dy)] === LAKE)!;
+  awaitWaitForMoveReset();
+  move(into[0], into[1]);
+  assert.equal(tile[I(P.x, P.y)], LAKE, '주인공은 호수에 헤엄쳐 들어갈 수 있어야 함');
+  assert.equal(attitudeOf(shark), '적대', '물에 들어오면 상어가 덤벼야 함');
+  P.stamina = 30;
+  for (let i = 0; i < 10; i++) {
+    G.tick++;
+    stepSwim();
+  }
+  assert.ok(P.stamina < 30, '헤엄치면 기력이 줄어야 함');
+  P.stamina = 1;
+  for (let i = 0; i < 4 && tile[I(P.x, P.y)] === LAKE; i++) {
+    G.tick++;
+    stepSwim();
+  }
+  assert.ok(tile[I(P.x, P.y)] !== LAKE && pass(P.x, P.y), '기력이 바닥나면 물가로 끌려 나와야 함');
+  G.foes = saved;
+
+  // 물속 싸움: 돌고래가 곁에 서고, 마을 사람은 끼어들지 않으며, 활은 쓰지 못한다. 뭍으로 올라서면 끝
+  P.stamina = 80;
+  const water = lakeShoreT
+    .flatMap(([x, y]) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as [number, number][])
+    .find(([x, y]) => tile[I(x, y)] === LAKE && !G.foes.some((f) => f.x === x && f.y === y))!;
+  P.x = water[0];
+  P.y = water[1];
+  const shoreNext = lakeShoreT.find(([x, y]) => Math.max(Math.abs(x - P.x), Math.abs(y - P.y)) === 1)!;
+  const spot = (avoid: Foe[]) =>
+    [[1, 1], [1, -1], [-1, 1], [-1, -1], [2, 0], [0, 2], [-2, 0], [0, -2]]
+      .map(([dx, dy]) => [P.x + dx, P.y + dy])
+      .find(([x, y]) => tile[I(x, y)] === LAKE && !G.foes.some((f) => !avoid.includes(f) && f.x === x && f.y === y))!;
+  const [hx, hy] = spot([shark]);
+  shark.x = hx;
+  shark.y = hy;
+  const dolphin = G.foes.find((f) => f.kind === 'dolphin')!;
+  const [dx2, dy2] = spot([dolphin, shark].concat(G.foes.filter((f) => f.x === hx && f.y === hy)));
+  dolphin.x = dx2;
+  dolphin.y = dy2;
+  addItem(P.inv, 'bow', 1);
+  startCombat([shark], '발견');
+  assert.ok(CB, '물속에서 상어와 싸움이 시작되어야 함');
+  assert.ok(CB.fighters.some((f) => f.ref === dolphin && f.side === 'p'), '돌고래가 우리 편으로 끼어들어야 함');
+  assert.ok(!CB.fighters.some((f) => f.side === 'p' && !f.isP && !f.isFoe), '마을 사람은 물속 싸움에 끼어들지 않아야 함');
+  assert.ok(!attacksOf(CB.pc).some((a) => a.n === '활 쏘기'), '헤엄치는 중에는 활을 쏠 수 없어야 함');
+  P.x = shoreNext[0];
+  P.y = shoreNext[1];
+  assert.equal(checkEnd(), true, '뭍으로 올라서면 물속 것들과의 싸움이 끝나야 함');
+  assert.equal(CB, null);
+  assert.ok(tile[I(shark.x, shark.y)] === LAKE, '상어는 여전히 호수에 있어야 함');
+  removeItem(P.inv, 'bow', 1);
+  G.paused = false;
+}
 
 function awaitWaitForMoveReset() {
   // move()의 걸음 박자 제한(performance.now() < nextStepAt)에 걸리지 않도록 앞 테스트 직후라도 여유를 둔다

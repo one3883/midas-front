@@ -969,6 +969,54 @@
       "die": "Minifantasy_Wildlife_v1.0/Minifantasy_Wildlife_Assets/Non-Aggressive/Squirrel/SquirrelDie.png",
       "use": "다람쥐 (비선공 야생동물)"
     },
+    "shark": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Shark/Base_Water/Base_Swim.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Shark/Base_Water/Base_Swim.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Shark/Base_Water/Base_Attack.png",
+      "use": "호수 상어 (알둥지에서 나와 야생이 된 짐승)"
+    },
+    "kraken": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Kraken/Kraken_Body/Base_Water/Base_Idle.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Kraken/Kraken_Body/Base_Water/Base_Swim.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Kraken/Kraken_Body/Base_Water/Base_Attack.png",
+      "use": "호수 큰문어 몸통"
+    },
+    "tentacle": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Kraken/Kraken_Tentacles/Base_Water/Base_Idle.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Kraken/Kraken_Tentacles/Base_Water/Base_Idle.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Kraken/Kraken_Tentacles/Base_Water/Base_Attack.png",
+      "use": "호수 큰문어 다리 (1줄 시트)"
+    },
+    "frogfolk": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Frogfolk/In_Water_Animations/Base_Water/Base_Swim.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Frogfolk/In_Water_Animations/Base_Water/Base_Swim.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Frogfolk/In_Water_Animations/Base_Water/Base_Attack.png",
+      "use": "호수 개구리 짐승 (말을 못 한다)"
+    },
+    "waterTw": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Water_Elemental/Base_Water/Base_Idle.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Water_Elemental/Base_Water/Base_Idle.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Water_Elemental/Base_Water/Base_Attack.png",
+      "use": "물 재질 뒤틀린 자 (호수)"
+    },
+    "dolphin": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Dolphin/Base_Water/Base_Swim.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Dolphin/Base_Water/Base_Swim.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Dolphin/Base_Water/Base_Attack.png",
+      "use": "호수 돌고래 (우호)"
+    },
+    "otter": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Otter/In_Water_Animations/Base_Water/Base_Idle.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Otter/In_Water_Animations/Base_Water/Base_Swim.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Creatures/Otter/In_Water_Animations/Base_Water/Base_Attack.png",
+      "use": "호수 수달 (우호, 해롭지 않다)"
+    },
+    "humanSwim": {
+      "idle": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Base_Characters/Human/Base_Water/Base_Swim.png",
+      "walk": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Base_Characters/Human/Base_Water/Base_Swim.png",
+      "attack": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Base_Characters/Human/Base_Water/Base_Attack.png",
+      "use": "헤엄치는 주인공"
+    },
     "lobster": {
       "idle": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Idle_Regular_.png",
       "attack": "Minifantasy_Nightmare_Creatures_v1.1/Nightmare_Creatures/Lobster/_Regular/Attack_Regular_.png",

@@ -27,6 +27,7 @@ import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
+import { spawnLakeLife } from './units/lakeLife';
 import { addFisherFamily, addShopFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -389,6 +390,7 @@ export function loadGame() {
   if (!G.foes.some((f) => ['bear', 'snake', 'moose', 'fox', 'badger', 'squirrel'].includes(f.kind))) {
     spawnWildlife(true);
   }
+  if (!G.foes.some((f) => f.aquatic)) spawnLakeLife(true); // 호수 생물이 생기기 전에 저장한 판
   G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
   G.crematorUntil ??= -1;
   G.items = st.items;

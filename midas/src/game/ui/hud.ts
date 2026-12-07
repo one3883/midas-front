@@ -11,7 +11,7 @@ import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { B, H, W, tile } from '../map/map';
+import { B, H, I, W, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
@@ -94,54 +94,42 @@ function drawClock() {
   const date = dayStr(dayOf()).replace(/^미다스 \d+년 /, '');
   const line1 = `${date} ${hh}:${mm}`;
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
-  const boxW = Math.max(textWidth(line1, 7), textWidth(line2, 7)) + 10;
+  // 날짜 판 둘째 줄 끝에 기력·배부름 막대 (탐험 중에만)
+  const showStam = !P.gone && !CB && !G.dead;
+  const stamW = showStam ? 9 + 28 + 2 + textWidth(String(Math.ceil(P.stamina)), 7) + 4 : 0;
+  const fullW = showStam ? 9 + 28 + 2 + textWidth(String(Math.ceil(P.full)), 7) + 4 : 0;
+  const w2 = textWidth(line2, 7);
+  const boxW = Math.max(textWidth(line1, 7), w2 + stamW + fullW) + 10;
   nine('panel', 1, 1, boxW, 22);
   text(line1, 6, 4, 7, INK, SHADOW);
   text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
+  if (showStam) {
+    drawStamina(6 + w2 + 4, 14);
+    drawFull(6 + w2 + 4 + stamW, 14);
+    addHit('hud-top-stats', 1, 1, boxW, 22, openStats);
+  }
 }
 
-// ───────── 왼쪽 아래: 3줄 세로 게이지 (Mock_Up_3 그대로) ─────────
-// 목업 좌표(320×180)에서: 받침 판 (5, 162), 관 x 10·25·40, y 121 (7×46), 관 안쪽 1픽셀(x+3)의 y 125~162를 채운다
-const TUBE_IN = 38; // 관 안쪽 높이
-/** 관 안쪽 줄마다의 색 (0 = 맨 위). 목업처럼 양 끝은 짙고 가운데는 밝다 */
-function tubeShade(i: number, pal: readonly [string, string, string, string, string]): string {
-  const d = Math.min(i, TUBE_IN - 1 - i); // 끝에서 떨어진 거리
-  return d === 0 ? pal[0] : d <= 5 ? pal[1] : d === 6 ? pal[2] : d <= 8 ? pal[3] : pal[4];
+// ───────── 기력 막대 (player/stamina.ts) ─────────
+function drawStamina(x: number, y: number) {
+  const w = 28;
+  const r = Math.max(0, Math.min(1, P.stamina / P.maxStamina));
+  sprite('iconStamina', x, y - 2);
+  nine('hpFrame', x + 9, y, w, 4);
+  const fw = Math.max(0, Math.round((w - 4) * r));
+  if (fw) sprite(r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
+  text(String(Math.ceil(P.stamina)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
 }
-const GAUGES = [
-  // 배부름: 닭다리, 초록
-  { icon: 'iconFood', ix: 11, iy: 170, pal: ['#159738', '#17b81e', '#42cd3b', '#6cdf53', '#a1ec70'] },
-  // 평정(스트레스의 반대): 물방울, 파랑
-  { icon: 'iconWater', ix: 24, iy: 170, pal: ['#3c53bc', '#4779d5', '#66a0dc', '#81bce8', '#93d4ef'] },
-  // 기력: 장화, 노랑
-  { icon: 'iconStamina', ix: 40, iy: 169, pal: ['#d1a82b', '#ffb500', '#ffcd51', '#ffdc86', '#ffedc1'] },
-] as const;
 
-function drawLeftGauges() {
-  // 조이스틱(화면 아래 28~68픽셀)이 왼쪽 아래를 쓰면 그 위로 올리고, 받침 판 아래 테두리도 보이게 닫는다
-  const joy = joystickVisible();
-  const oy = (joy ? BASE_H - 70 : BASE_H) - 180;
-  nine('gaugeBase', 5, oy + 162, 48, joy ? 18 : 24);
-  const ratios = [P.full / FULL_MAX, Math.max(0, 100 - P.stress) / 100, P.stamina / P.maxStamina];
-  GAUGES.forEach((g, k) => {
-    const tx = 10 + k * 15;
-    const ty = oy + 121;
-    sprite('hudTube', tx, ty);
-    const r = Math.max(0, Math.min(1, ratios[k]));
-    const fh = Math.round(TUBE_IN * r);
-    const top = TUBE_IN - fh;
-    for (let i = top; i < TUBE_IN; i++) {
-      ctx.fillStyle = tubeShade(i, g.pal);
-      ctx.fillRect(tx + 3, ty + 4 + i, 1, 1);
-    }
-    // 덜 찬 관은 채운 곳 바로 위에 검은 금을 하나 긋는다 (목업처럼)
-    if (fh > 0 && top > 0) {
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(tx + 3, ty + 3 + top, 1, 1);
-    }
-    sprite(g.icon, g.ix, oy + g.iy);
-  });
-  addHit('hud-left-gauges', 5, oy + 121, 48, 59, openStats);
+// ───────── 배부름 막대 (player/hunger.ts) ─────────
+function drawFull(x: number, y: number) {
+  const w = 28;
+  const r = Math.max(0, Math.min(1, P.full / FULL_MAX));
+  sprite('iconFood', x, y - 2);
+  nine('hpFrame', x + 9, y, w, 4);
+  const fw = Math.max(0, Math.round((w - 4) * r));
+  if (fw) sprite(P.full > 50 ? 'hpFillBlue' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
+  text(String(Math.ceil(P.full)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
 }
 
 // ───────── 오른쪽 상단 맨 위: 둥근 팔각 나무 미니맵 + 현재 목표 ─────────
@@ -350,14 +338,15 @@ function drawHpBars() {
     for (const f of CB.fighters) if (!f.dead && !f.fled) hpBar(f.ref, f.side === 'p');
     return;
   }
-  // 탐험 중: 다친 주민·적만 머리 위에 표시 (주인공 체력은 왼쪽 위 HUD에 표시)
+  // 탐험 중: 다친 것만 머리 위에 표시 (주인공은 초록 막대)
+  if (!P.gone && !G.dead && hpOf(P) < 1) hpBar(P, true);
   for (const n of G.npcs) if (hpOf(n) < 1) hpBar(n, attitudeOf(n) !== '적대');
   for (const f of G.foes) if (!f.hidden && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
 // ───────── 왼쪽 아래: 최근 기록 ─────────
 function drawToast(bottom: number) {
-  const lx = joystickVisible() ? JOY_W : CB ? 2 : 56; // 세로 게이지·조이스틱 비켜 쓰기
+  const lx = joystickVisible() ? JOY_W : 2; // 조이스틱이 있으면 그만큼 비켜 쓴다
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
   const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
@@ -627,7 +616,6 @@ function drawScrollDock() {
 }
 
 function drawExploreBar() {
-  drawLeftGauges();
   drawScrollDock();
 
   const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - HOTBAR_W) / 2)) : Math.round((BASE_W - HOTBAR_W) / 2);
@@ -672,8 +660,8 @@ function drawExploreBar() {
     ? (nearAni.kind === 'cow' ? '우유 짜기' : nearAni.kind === 'sheep' ? '양털 깎기' : '달걀 줍기')
     : '';
   const label = carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
-  if (!pMonster() && label) {
-    const fx = Math.max(joystickVisible() ? JOY_W + 2 : 56, hotX);
+  if (!pMonster() && label && tile[I(P.x, P.y)] !== LAKE) { // 헤엄치는 중에는 손일을 못 한다
+    const fx = Math.max(joystickVisible() ? JOY_W + 2 : 2, hotX);
     const farmText = fx + buttonWidth(label + ' E', { font: 7 }) < rx - 2 ? label + ' E' : label;
     if (fx + buttonWidth(farmText, { font: 7 }) < rx - 2) {
       button('farm', fx, actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });

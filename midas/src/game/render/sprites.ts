@@ -262,7 +262,7 @@ export function emotionFallbackImg(e: EmotionKey): HTMLCanvasElement {
   return (emotionFallbackCache[e] ??= fromRows(EMOTION_ROWS[e], ICON_PAL));
 }
 
-const ANIMAL_FOE_KINDS = new Set(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']);
+const ANIMAL_FOE_KINDS = new Set(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel', 'shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter']);
 const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'FLAME', 'CROSS', 'BARS', 'SWORD']);
 
 /** 주민 머리 위 말풍선 내용 (전달할 감정·비상 사건이 있을 때만 표시) */
@@ -674,11 +674,20 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'beast') return (foeCache[key] = creature('wolf', f.color, k));
   if (f.kind === 'sixleg') return (foeCache[key] = creature('lobster', f.color || [150, 120, 90], k));
   if (f.kind === 'bear') return (foeCache[key] = creature('bear', f.color || [145, 95, 58], k));
+  // 호수 생물 (Aquatic Adventures). 물 재질 뒤틀린 자는 물 정령 모습
+  if (f.kind === 'shark' || f.kind === 'kraken' || f.kind === 'tentacle' || f.kind === 'frogfolk' || f.kind === 'dolphin' || f.kind === 'otter') {
+    return (foeCache[key] = creature(f.kind, undefined, k));
+  }
+  if (f.kind === 'tw' && f.mat === '물') return (foeCache[key] = creature('waterTw', undefined, k));
   if (f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
     return (foeCache[key] = creature(f.kind, f.color, k));
   }
   return (foeCache[key] = creature(TW_SHEETS[TW_SHAPE[f.mat!] ?? 0], f.color, k));
 }
+
+/** 헤엄치는 주인공 그림 (머리만 물 위로 나온다) */
+let swimAnim: Anim | null = null;
+export const playerSwimSprite = (): Anim | null => (SHEET.humanSwim_idle ? (swimAnim ??= creature('humanSwim')) : null);
 
 /** 뒤틀린 모습의 플레이어 그림 */
 export const playerMonsterSprite = () =>
