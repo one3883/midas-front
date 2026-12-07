@@ -59,7 +59,8 @@ import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startA
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
 import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
 import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepRoadGuardProximity } from '../src/game/combat/encounters';
-import { storeOpen, closeStore } from '../src/game/ui/storePanel';
+import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { stepTheft, twistNpc } from '../src/game/village/economy';
 import { onPlayerMurder } from '../src/game/village/federation';
@@ -2581,7 +2582,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.form = 'human';
   talk();
   assert.equal(dialogOpen(), true, '여관 주인 대화창이 열려야 함');
-  dialogKey('3'); // [요즘 마을 돌아가는 일을 묻는다]
+  dialogKey('2'); // [요즘 마을 돌아가는 일을 묻는다]
   assert.equal(dialogOpen(), true, '여관 주인에게서 마을 브리핑이 열려야 함');
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
   assert.equal(dialogOpen(), false, '여관 주인 브리핑 창이 닫혀야 함');
@@ -3026,6 +3027,70 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
   assert.equal(G.lastRoadVisitorDay, -99, '구 세이브 로드 시 lastRoadVisitorDay 기본값 -99가 채워져야 함');
   assert.equal(G.lastRoadTraceMins, -9999, '구 세이브 로드 시 lastRoadTraceMins 기본값 -9999가 채워져야 함');
+}
+
+// ───────── 52. 전 상점·거래 아이콘 UI · 클릭 설명 · 신규 도트 아이콘 검증 ─────────
+{
+  seedEvents(412);
+  initVillage();
+  G.paused = false;
+  G.money = 1000;
+  while (dialogOpen()) dialogKey('Escape');
+  if (storeOpen()) closeStore();
+
+  for (const id of ['woodenLock', 'ironLock', 'chicken', 'sheep', 'cow', 'rareSeedBundle']) {
+    assert.equal(hasItemIcon(id), true, `신규 거래 아이콘 ${id}가 등록되어야 함`);
+  }
+
+  // 장터 상인 말 걸기 시 텍스트 선택지가 아니라 아이콘 격자 상점이 바로 열려야 함 (미스터리 완료 상태)
+  G.mysteryEnd = 'silent';
+  const merch = G.npcs.find((n) => n.job === '상인')!;
+  merch.key = 'sell';
+  merch.x = P.x + 1;
+  merch.y = P.y;
+  G.sel = merch;
+  talk();
+  assert.equal(storeOpen(), true, '장터 상인 거래 시 아이콘 상점 창이 열려야 함');
+  const snapM = storeSnapshot();
+  assert.ok(snapM.entries.length > 0 && snapM.picked && snapM.picked.desc.length > 0, '아이콘 선택 품목 설명이 비어 있지 않아야 함');
+  for (const e of snapM.entries) {
+    assert.equal(hasItemIcon(e.icon), true, `상점 품목 ${e.name}(${e.icon})의 아이콘이 있어야 함`);
+    assert.ok(e.desc.length > 0, `상점 품목 ${e.name}의 설명이 있어야 함`);
+  }
+  closeStore();
+
+  // 낚시꾼 · 제빵사/여관 · 대장장이 · 사냥꾼 아이콘 상점 검증
+  const fisher = G.npcs.find((n) => n.job === '낚시꾼')!;
+  openFisherStore(fisher);
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `낚시 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  const baker = G.npcs.find((n) => n.job === '제빵사' || n.job === '여관 주인')!;
+  openBakeryInnStore(baker, 'buy');
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `빵집/여관 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  openArtisanStore(smith);
+  assert.equal(storeOpen(), true);
+  const smithSnap = storeSnapshot();
+  assert.ok(smithSnap.entries.some((e) => e.icon === 'woodenLock' && e.desc.length > 0));
+  for (const e of smithSnap.entries) assert.equal(hasItemIcon(e.icon), true, `대장간 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  const hunter = G.npcs.find((n) => n.job === '숲 사냥꾼')!;
+  openHunterStore(hunter);
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `사냥꾼 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  // 무역주 상단
+  openMerchantStore(merch, true);
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `상단 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
 }
 
 function awaitWaitForMoveReset() {

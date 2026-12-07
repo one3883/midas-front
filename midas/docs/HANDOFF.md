@@ -23,7 +23,13 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
 
-- **상황 선택형 길 위 조우 3종 · 뒤틀린 식구 야간 배식 일과(방식 A) · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+- **모든 상점·거래를 아이템 아이콘 격자 + 클릭 설명 UI로 통합 · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+  - 무엇을 했는가:
+    1. [storePanel.ts](../src/game/ui/storePanel.ts) `openCatalogStore()`·`openStore()`·`openWholesaleStore()`를 양피지 **아이콘 격자(2줄 × 12칸) + 클릭 시 하단 상세 설명·시세·재고 출력 + `[1개]/[×5]/[최대·전부]` 실행 버튼** UI로 개편해 오클릭 없이 모든 품목 아이콘과 설명을 보고 거래할 수 있게 함.
+    2. [pixelIcons.ts](../src/game/ui/pixelIcons.ts)에 `woodenLock`·`ironLock`·`chicken`·`sheep`·`cow`·`rareSeedBundle` 8×8 도트 아이콘을 추가하고 [bagPanel.ts](../src/game/ui/bagPanel.ts) `describeItem()`을 공용화함.
+    3. [npcStores.ts](../src/game/village/npcStores.ts)·[actions.ts](../src/game/player/actions.ts)·[storage.ts](../src/game/village/storage.ts)·[roadside.ts](../src/game/village/roadside.ts)로 장터 상인(`사기`·`팔기`·`가축`), 무역주 상단(도매 묶음·사냥활·유물·특가), 낚시꾼, 제빵사·여관 주인·조리사(음식·납품), 대장장이·재봉사(자물쇠·따개·납품), 숲 사냥꾼, 외지 행상인 도매를 모두 텍스트 선택지 대신 아이콘 상점 창으로 통합하고 [test-gameplay.ts](../scripts/test-gameplay.ts) 52번 테스트로 검증함.
+
+- **상황 선택형 길 위 조우 3종 · 뒤틀린 식구 야간 배식 일과(방식 A) · Antigravity · 2026-12-07 · 커밋됨 (`d0f7c50`) · 브랜치 `feature/village-60`**
   - 무엇을 했는가:
     1. **마을 위기·강가 연동 로드사이드 조우**: [encounters.ts](../src/game/combat/encounters.ts) `maybeEncounter()`·`stepRoadGuardProximity()`와 [awareness.ts](../src/game/units/awareness.ts)를 확장해 공통 24시간(1,440분) 쿨타임(`G.lastRoadEncounterMins`)·연속 중복 금지(`G.lastRoadEncounterKind`)·턴당 2.5%(위기 시 4%) 상한으로 진행 방향 8~12칸 앞 나무·바위 뒤편에 위기(`bandit`·`bear`) 및 강가 안개 뒤틀린 자(반경 25칸 내 기존 배회 개체 유도 우선, 없을 시 사연 `Foe.life` 부여 생성)를 배치하며, 6~7칸 이내 접근 시 전투 전 선제 선택창(`숨기`/`먹이 던지기`/`맞서기`)과 [pacify.ts](../src/game/combat/pacify.ts) 옛 이름 부르기(`isNamedTwistedEnemy`)를 연결함.
     2. **길 위 외지인(행상인 수레 · 다친 사냥꾼/여행자)**: [events.ts](../src/game/village/events.ts) 08:00(`!P.gone`) `maybeMorningRoadVisitor()`로 하루 1회 35% 확률·최대 1팀(`G.lastRoadVisitorDay`)만 배치하고, [roadside.ts](../src/game/village/roadside.ts) `spawnRoadVisitor()`·`openRoadVisitorMenu()`·[storePanel.ts](../src/game/ui/storePanel.ts) `openWholesaleStore()`·[trade.ts](../src/game/rules/trade.ts)로 서쪽 큰길·강변길의 바퀴 부러진 행상인(기력 10 수리 → 30% 할인 도매 상점·계절 외 씨앗 묶음)과 숲/황무지의 다친 사냥꾼/여행자(응급처치 또는 `follow` 의원·여관 부축 호송 → 사례금 닢·헌터 인연·단서, 해 질 녘 퇴장)를 구현함(마을 주민 워프 없음).
