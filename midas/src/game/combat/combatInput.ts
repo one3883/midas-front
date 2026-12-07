@@ -15,6 +15,7 @@ import { H, I, W } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { P } from '../player/player';
 import { render } from '../render/render';
+import { playSfx } from '../ui/sfx';
 import { walkPath } from './ai';
 import { type Attack, attacksOf, defaultMelee, glowingNear, playerSelfActions } from './attacks';
 import { CB, beginCharge, blog, breath, checkEnd, cutGlowing, doAttack, endTurn, fighterAt, harden, isPlayerTurn, needsCharge, opponents, tryFlee, type Fighter } from './combat';
@@ -257,6 +258,7 @@ export function combatStep(dx: number, dy: number) {
   P.x = nx;
   P.y = ny;
   CB.movesLeft--;
+  playSfx('step');
   render();
   checkEnd(); // 탈출 칸에 섰는지
 }

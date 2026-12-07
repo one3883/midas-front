@@ -35,6 +35,7 @@ import { joystickOn, toggleJoystick } from './joystick';
 import { observing, toggleObserve } from './observe';
 import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
+import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
 export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag', page: 0 };
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
@@ -42,20 +43,25 @@ export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen(
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
+  playSfx('panel_open');
 }
 export function openStats() {
   panel.kind = 'stats';
   panel.page = 0;
+  playSfx('panel_open');
 }
 export function openBag() {
   panel.kind = panel.kind === 'bag' ? null : 'bag';
+  playSfx('panel_open');
 }
 /** 기록 창 (지나간 글 다시 읽기, 마지막 쪽부터) */
 export function openLog() {
   panel.kind = 'log';
   panel.page = -1;
+  playSfx('panel_open');
 }
 export function closePanel() {
+  if (panel.kind !== null || storeOpen() || recordOpen()) playSfx('panel_open');
   panel.kind = null;
   placePortraitOverlay('menu', null, 0, 0, 0, 0);
   closeStore();
@@ -78,7 +84,7 @@ function playerStatusLabel(): string {
 }
 
 function drawPlayerPortraitBox(px: number, py: number, size: number) {
-  nine('panelOrnate', px, py, size, size);
+  nine('grimOrnate', px, py, size, size);
   const img = portraitOf(P);
   const overlaid = !dialogOpen() && !endingOpen() && placePortraitOverlay('menu', img, px + 3, py + 3, size - 6, size - 6, 6);
   if (!overlaid) {
@@ -98,10 +104,11 @@ function drawMenu() {
     ['지도', 'iconMap', run(() => openTownMap())],
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', run(toggleZoom)],
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconGamepad', run(toggleJoystick)],
-    ['소지품', 'iconBag', () => (panel.kind = 'bag')],
-    ['내 정보', 'iconBody', () => ((panel.kind = 'stats'), (panel.page = 0))],
-    ['기록', 'iconBook', () => ((panel.kind = 'log'), (panel.page = -1))],
-    ...(P.notes?.length ? ([['수첩', 'iconBook', () => ((panel.kind = 'notes'), (panel.page = 0))]] as [string, SpriteName, () => void][]) : []),
+    [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconInfo', () => toggleSfx()],
+    ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; }],
+    ['내 정보', 'iconBody', () => { playSfx('panel_open'); panel.kind = 'stats'; panel.page = 0; }],
+    ['기록', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'log'; panel.page = -1; }],
+    ...(P.notes?.length ? ([['수첩', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'notes'; panel.page = 0; }]] as [string, SpriteName, () => void][]) : []),
     ['저장', 'iconSave', run(saveGame)],
     ['불러오기', 'iconLoad', run(loadGame)],
     ['닫기', 'iconCross', run(() => {})],
@@ -115,7 +122,7 @@ function drawMenu() {
   const x = Math.round((BASE_W - W) / 2);
   const y = Math.round((BASE_H - H) / 2);
   addHit('menu-bg', 0, 0, BASE_W, BASE_H, () => (panel.kind = null)); // 바깥을 누르면 닫힌다
-  nine('panel', x, y, W, H);
+  nine('grimPanel', x, y, W, H);
   addHit('menu-in', x, y, W, H, () => {});
   text('메뉴', x + 10, y + 7, 11, GOLD);
 
@@ -220,15 +227,45 @@ function statsLines(): string[] {
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');
 }
 
+function switchGrimTab(tab: 'bag' | 'stats' | 'log') {
+  if (tab === 'stats') openStats();
+  else if (tab === 'log') openLog();
+  else {
+    panel.kind = 'bag';
+    playSfx('panel_open');
+  }
+}
+
 /** 글 창 (내 정보, 기록): 쪽 넘김 버튼과 닫기 */
-function drawTextPanel(title: string, raw: string[], showPortrait = false) {
+function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: 'stats' | 'log') {
   const x = 6;
-  const y = 4;
+  const y = activeTab ? 14 : 4;
   const W = BASE_W - 12;
-  const H = BASE_H - 8;
+  const H = activeTab ? BASE_H - 18 : BASE_H - 8;
   addHit('tp-bg', 0, 0, BASE_W, BASE_H, () => {});
-  nine('panel', x, y, W, H);
-  text(title, x + 10, y + 7, 11, GOLD);
+
+  if (activeTab) {
+    const tabs: { id: 'stats' | 'log' | 'bag'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' }[] = [
+      { id: 'stats', label: '내 정보', icon: 'iconBody' },
+      { id: 'log', label: '기록', icon: 'iconBook' },
+      { id: 'bag', label: '소지품', icon: 'iconBag' },
+    ];
+    tabs.forEach((t, idx) => {
+      const tw = 50;
+      const tx = x + 12 + idx * (tw + 3);
+      const active = t.id === activeTab;
+      const ty = active ? y - 12 : y - 10;
+      if (!active) ctx.globalAlpha = 0.72;
+      nine('tabGrim', tx, ty, tw, 15);
+      sprite(t.icon, tx + 6, ty + 4);
+      text(t.label, tx + 16, ty + 4, 7, active ? GOLD : INK);
+      ctx.globalAlpha = 1;
+      if (!active) addHit(`tp-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); switchGrimTab(t.id); });
+    });
+  }
+
+  nine('grimPanel', x, y, W, H);
+  text(title, x + 12, y + 6, 11, GOLD);
   const pSize = 36;
   if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);
   const textW = showPortrait ? W - 24 - pSize - 6 : W - 24;
@@ -258,9 +295,9 @@ export function drawPanels() {
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();
-  else if (panel.kind === 'bag') drawBag(() => (panel.kind = null));
-  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true);
-  else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t));
+  else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
+  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats');
+  else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t), false, 'log');
   else if (panel.kind === 'notes') drawTextPanel('수첩: 몸 바꾸기', noteLines());
 }
 

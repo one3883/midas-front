@@ -53,7 +53,38 @@ import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
 
-// ───────── 왼쪽 위: 날짜 ─────────
+// ───────── 왼쪽 위: 체력·기력 카드 + 날짜 ─────────
+function drawPlayerTopHud(rHp: number, rSt: number) {
+  const x = 2;
+  const y = 2;
+  nine('panel', x, y, 88, 26);
+  // 빨간 체력 바
+  sprite('iconHeart', x + 4, y + 4);
+  nine('hudBarWide', x + 15, y + 2, 69, 12);
+  ctx.fillStyle = '#24140d';
+  ctx.fillRect(x + 19, y + 6, 61, 4);
+  const hpW = Math.max(0, Math.round(61 * rHp));
+  if (hpW) {
+    ctx.fillStyle = '#d43b30';
+    ctx.fillRect(x + 19, y + 6, hpW, 4);
+    ctx.fillStyle = '#ff6b57';
+    ctx.fillRect(x + 19, y + 6, hpW, 1);
+  }
+  // 파란 보조(기력) 바
+  sprite('iconStamina', x + 4, y + 15);
+  nine('hudBarThin', x + 15, y + 15, 57, 9);
+  ctx.fillStyle = '#181d29';
+  ctx.fillRect(x + 19, y + 18, 49, 3);
+  const stW = Math.max(0, Math.round(49 * rSt));
+  if (stW) {
+    ctx.fillStyle = rSt > 0.3 ? '#3b8fe0' : '#e0a93b';
+    ctx.fillRect(x + 19, y + 18, stW, 3);
+    ctx.fillStyle = rSt > 0.3 ? '#7ac0ff' : '#ffe078';
+    ctx.fillRect(x + 19, y + 18, stW, 1);
+  }
+  addHit('hud-top-stats', x, y, 88, 26, openStats);
+}
+
 function drawClock() {
   const h = hourOf();
   const t = tempAt(h);
@@ -62,49 +93,52 @@ function drawClock() {
   const date = dayStr(dayOf()).replace(/^미다스 \d+년 /, '');
   const line1 = `${date} ${hh}:${mm}`;
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
-  const showStam = !P.gone && !CB;
-  const stText = String(Math.ceil(P.stamina));
-  const fullText = String(Math.ceil(P.full));
-  const stamW = showStam ? 9 + 28 + 2 + textWidth(stText, 7) + 4 : 0;
-  const fullW = showStam ? 9 + 28 + 2 + textWidth(fullText, 7) + 4 : 0;
-  const w2 = textWidth(line2, 7);
-  const boxW = Math.max(textWidth(line1, 7), w2 + stamW + fullW) + 10;
+  if (!P.gone && !CB && !G.dead) {
+    drawPlayerTopHud(Math.max(0, Math.min(1, hpOf(P))), Math.max(0, Math.min(1, P.stamina / P.maxStamina)));
+    text(line1, 5, 30, 7, INK, SHADOW);
+    text(line2, 5, 39, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
+    return;
+  }
+  const boxW = Math.max(textWidth(line1, 7), textWidth(line2, 7)) + 10;
   nine('panel', 1, 1, boxW, 22);
   text(line1, 6, 4, 7, INK, SHADOW);
   text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
-  if (showStam) {
-    drawStamina(6 + w2 + 4, 14);
-    drawFull(6 + w2 + 4 + stamW, 14);
-  }
 }
 
-// ───────── 기력 막대 (player/stamina.ts) ─────────
-function drawStamina(x: number, y: number) {
-  const w = 28;
-  const r = Math.max(0, Math.min(1, P.stamina / P.maxStamina));
-  sprite('iconStamina', x, y - 2);
-  nine('hpFrame', x + 9, y, w, 4);
-  const fw = Math.max(0, Math.round((w - 4) * r));
-  if (fw) sprite(r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
-  text(String(Math.ceil(P.stamina)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
+// ───────── 왼쪽 아래: 3줄 세로 게이지 (Mock_Up_3) ─────────
+function drawLeftGauges() {
+  const gx = 2;
+  const gy = joystickVisible() ? BASE_H - 96 : BASE_H - 46;
+  nine('panel', gx, gy, 38, 44);
+  const cols: { r: number; fill: string; hi: string; icon: 'iconFood' | 'iconStamina' | 'iconHeart' }[] = [
+    { r: P.full / FULL_MAX, fill: '#4db346', hi: '#8be072', icon: 'iconFood' },
+    { r: P.stamina / P.maxStamina, fill: '#3d8ee0', hi: '#7ec4ff', icon: 'iconStamina' },
+    { r: Math.max(0, 100 - P.stress) / 100, fill: '#dba038', hi: '#ffd46b', icon: 'iconHeart' },
+  ];
+  cols.forEach((c, idx) => {
+    const bx = gx + 4 + idx * 11;
+    const by = gy + 3;
+    const bh = 28;
+    ctx.fillStyle = '#1f150f';
+    ctx.fillRect(bx + 3, by + 3, 3, bh - 6);
+    const ratio = Math.max(0, Math.min(1, c.r));
+    const fh = Math.round((bh - 6) * ratio);
+    if (fh > 0) {
+      ctx.fillStyle = c.fill;
+      ctx.fillRect(bx + 3, by + bh - 3 - fh, 3, fh);
+      ctx.fillStyle = c.hi;
+      ctx.fillRect(bx + 3, by + bh - 3 - fh, 1, fh);
+    }
+    nine('hudBarVert', bx, by, 9, bh);
+    sprite(c.icon, bx, gy + 33);
+  });
+  addHit('hud-left-gauges', gx, gy, 38, 44, openStats);
 }
 
-// ───────── 배부름 막대 (player/hunger.ts) ─────────
-function drawFull(x: number, y: number) {
-  const w = 28;
-  const r = Math.max(0, Math.min(1, P.full / FULL_MAX));
-  sprite('iconFood', x, y - 2);
-  nine('hpFrame', x + 9, y, w, 4);
-  const fw = Math.max(0, Math.round((w - 4) * r));
-  if (fw) sprite(P.full > 50 ? 'hpFillBlue' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
-  text(String(Math.ceil(P.full)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
-}
-
-// ───────── 오른쪽 위: 현재 목표 ─────────
-// ───────── 오른쪽 상단 맨 위: 미니맵 + 현재 목표 ─────────
-const MINIMAP_SIZE = 54;
-const MINIMAP_VIEW = 44;
-const MINIMAP_SPAN = 88; // 미니맵에 보이는 타일 폭 (주변 88×88칸)
+// ───────── 오른쪽 상단 맨 위: 원형 미니맵 + 현재 목표 ─────────
+const MINIMAP_SIZE = 46;
+const MINIMAP_VIEW = 36;
+const MINIMAP_SPAN = 84; // 미니맵에 보이는 타일 폭 (주변 84×84칸)
 let mmCanvas: HTMLCanvasElement | null = null;
 let mmSeason: Season | null = null;
 let mmBuildings = -1;
@@ -155,11 +189,19 @@ function ensureMinimapTerrain(): HTMLCanvasElement {
 function drawMinimap() {
   const mx = BASE_W - MINIMAP_SIZE - 2;
   const my = 2;
-  const vx = mx + 5;
-  const vy = my + 5;
+  const cx = mx + MINIMAP_SIZE / 2;
+  const cy = my + MINIMAP_SIZE / 2;
+  const r = MINIMAP_VIEW / 2;
+  const vx = cx - r;
+  const vy = cy - r;
   const ter = ensureMinimapTerrain();
   const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, P.x - Math.floor(MINIMAP_SPAN / 2)));
   const sy = Math.max(0, Math.min(H - MINIMAP_SPAN, P.y - Math.floor(MINIMAP_SPAN / 2)));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
   ctx.fillStyle = '#24150d';
   ctx.fillRect(vx - 1, vy - 1, MINIMAP_VIEW + 2, MINIMAP_VIEW + 2);
   ctx.drawImage(ter, sx, sy, MINIMAP_SPAN, MINIMAP_SPAN, vx, vy, MINIMAP_VIEW, MINIMAP_VIEW);
@@ -202,9 +244,32 @@ function drawMinimap() {
   ctx.fillRect(px - 1, py - 1, 3, 3);
   ctx.fillStyle = '#ffe24d';
   ctx.fillRect(px, py, 2, 2);
+  ctx.restore();
 
-  nine('minimapFrame', mx, my, MINIMAP_SIZE, MINIMAP_SIZE);
-  sprite('iconMap', mx + 3, my + 2);
+  // 원형 나무·황동 테두리 (Mock_Up_3)
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#180d07';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#733f22';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#d49a52';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 2, Math.PI * 0.85, Math.PI * 1.85);
+  ctx.stroke();
+  ctx.strokeStyle = '#26130a';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  sprite('iconMap', mx, my);
   addHit('minimap', mx, my, MINIMAP_SIZE, MINIMAP_SIZE, openTownMap);
 }
 
@@ -215,7 +280,7 @@ function drawObjective() {
   const s = clip(full, 9, maxW);
   const w = textWidth(s, 9) + 22;
   const x = CB ? 3 : BASE_W - w - 2;
-  const y = CB ? 62 : MINIMAP_SIZE + 4;
+  const y = CB ? 62 : MINIMAP_SIZE + 5;
   nine('tag', x, y, w, 12);
   sprite('iconScroll', x + 5, y + 2);
   text(s, x + 15, y + 2, 9, DARK);
@@ -291,15 +356,14 @@ function drawHpBars() {
     for (const f of CB.fighters) if (!f.dead && !f.fled) hpBar(f.ref, f.side === 'p');
     return;
   }
-  // 탐험 중: 다친 것만
-  if (!P.gone && hpOf(P) < 1) hpBar(P, true);
+  // 탐험 중: 다친 주민·적만 머리 위에 표시 (주인공 체력은 왼쪽 위 HUD에 표시)
   for (const n of G.npcs) if (hpOf(n) < 1) hpBar(n, attitudeOf(n) !== '적대');
   for (const f of G.foes) if (!f.hidden && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
 // ───────── 왼쪽 아래: 최근 기록 ─────────
 function drawToast(bottom: number) {
-  const lx = joystickVisible() ? JOY_W : 2; // 조이스틱이 있으면 그만큼 비켜 쓴다
+  const lx = joystickVisible() ? JOY_W : CB ? 2 : 42; // 세로 게이지·조이스틱 비켜 쓰기
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
   const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
@@ -331,7 +395,7 @@ function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
   const x = 3;
-  const y = 25;
+  const y = 49;
   const W = 178;
   // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
   const npc = isFoeUnit(u) ? null : u;
@@ -512,7 +576,7 @@ function drawHotbar(x: number, y: number): number {
       showN = id === 'dew' || id === 'wand'; // 병 수, 남은 번개 수
     }
     if (showN) text(String(n), sx + S - textWidth(String(n), 7), y + S - 7, 7, empty ? DIM : INK, SHADOW);
-    if (P.hand === i) corners('White', sx, y, S, S);
+    if (P.hand === i) sprite('selectGreen', sx - 1, y - 1);
     addHit(`slot-${i}`, sx, y, S, S, () => { P.hand = i; });
   }
   // 소지품 빠른 칸 (빵·음식·작물·활 등 4칸 밖 물건 표시 + 클릭 시 소지품 창 열기)
@@ -536,18 +600,53 @@ function drawHotbar(x: number, y: number): number {
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
-  if (name) text(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 11, 7, carried ? GOLD : INK, SHADOW);
+  if (name) text(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 12, 7, carried ? GOLD : INK, SHADOW);
   return x + w;
 }
 
+/** 오른쪽 아래 세로 양피지 두루마리 독 (메뉴·지도·소지품·내 정보·기록) */
+function drawScrollDock() {
+  const dx = BASE_W - 18;
+  const dy = BASE_H - 64;
+  nine('scrollVert', dx, dy, 16, 62);
+  const quick: { id: string; icon: 'iconMenu' | 'iconMap' | 'iconBag' | 'iconBody' | 'iconBook'; fn: () => void }[] = [
+    { id: 'dock-menu', icon: 'iconMenu', fn: openMenu },
+    { id: 'dock-map', icon: 'iconMap', fn: openTownMap },
+    { id: 'dock-bag', icon: 'iconBag', fn: openBag },
+    { id: 'dock-stats', icon: 'iconBody', fn: openStats },
+    { id: 'dock-log', icon: 'iconBook', fn: openLog },
+  ];
+  quick.forEach((q, idx) => {
+    const ix = dx + 4;
+    const iy = dy + 5 + idx * 11;
+    sprite(q.icon, ix, iy);
+    addHit(q.id, dx + 1, iy - 1, 14, 10, q.fn);
+  });
+}
+
 function drawExploreBar() {
-  const y = BASE_H - BTN_H - 2;
-  let slotX = joystickVisible() ? JOY_W : 2;
-  slotX = drawHotbar(slotX, y - BTN_H - 2) + 3;
-  // 기다리기 위: 조이스틱 위에 잠깐 떴다 사라지는 글을 다시 읽는 [기록]
-  const lo = { icon: 'iconBook' } as const;
-  const logX = BASE_W - 2 - buttonWidth('기록', lo);
-  button('log', logX, y - BTN_H - 2, '기록', openLog, lo);
+  drawLeftGauges();
+  drawScrollDock();
+
+  const barW = 174;
+  const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - barW) / 2)) : Math.round((BASE_W - barW) / 2);
+  const hotY = BASE_H - 19;
+  drawHotbar(hotX, hotY);
+
+  const actY = hotY - BTN_H - 3;
+  const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
+    ['talk', '말 걸기', talkButton, { icon: 'iconMessage', font: 7 }],
+    ['atk', '공격', attackButton, { icon: 'iconSwords', font: 7 }],
+    ['wait', '기다리기', waitButton, { icon: 'iconCheck', font: 7 }],
+  ];
+  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', font: 7 }]);
+  let rx = BASE_W - 20;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const [id, label, fn, o] = items[i];
+    rx -= buttonWidth(label, o) + 2;
+    button(id, rx, actY, label, fn, o);
+  }
+
   const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
   const labels: Record<string, string> = {
     hoe: '땅 갈기', wateringCan: tile[farmTarget(P)] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget(P)) ? '걷어내기' : '수확',
@@ -573,25 +672,12 @@ function drawExploreBar() {
     : '';
   const label = carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
   if (!pMonster() && label) {
-    const farmText = slotX + buttonWidth(label + ' E', { font: 7 }) < logX - 2 ? label + ' E' : label;
-    if (slotX + buttonWidth(farmText, { font: 7 }) < logX - 2) {
-      button('farm', slotX, y - BTN_H - 2, farmText, farmButton, { font: 7 });
+    const fx = Math.max(joystickVisible() ? JOY_W + 2 : 42, hotX);
+    const farmText = fx + buttonWidth(label + ' E', { font: 7 }) < rx - 2 ? label + ' E' : label;
+    if (fx + buttonWidth(farmText, { font: 7 }) < rx - 2) {
+      button('farm', fx, actY - BTN_H - 1, farmText, farmButton, { font: 7 });
     }
   }
-  button('menu', 2, y, '메뉴', openMenu, { icon: 'iconMenu' });
-  const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
-    ['talk', '말 걸기', talkButton, { icon: 'iconMessage' }],
-    ['atk', '공격', attackButton, { icon: 'iconSwords' }],
-    ['wait', '기다리기', waitButton, { icon: 'iconCheck' }],
-  ];
-  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina' }]);
-  let x = BASE_W - 2;
-  for (let i = items.length - 1; i >= 0; i--) {
-    const [id, label, fn, o] = items[i];
-    x -= buttonWidth(label, o) + 2;
-    button(id, x, y, label, fn, o);
-  }
-  // 기다리기 위: 조이스틱 위에 잠깐 떴다 사라지는 글을 다시 읽는 [기록] — 위에서 그림
 }
 
 function drawCombatBar() {
@@ -741,7 +827,7 @@ export function drawHud() {
     if (!P.gone && !G.dead) {
       drawSelection();
       drawExploreBar();
-      drawToast(BASE_H - 2 * BTN_H - 16);
+      drawToast(BASE_H - 2 * BTN_H - 22);
     } else drawToast(BASE_H - 4);
   }
 }

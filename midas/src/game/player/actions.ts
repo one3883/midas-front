@@ -13,7 +13,7 @@ import { maybeEncounter } from '../combat/encounters';
 import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
-import { RIVER, LAKE } from '../map/tiles';
+import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
 import { classmateTalk } from '../prologue/classmate';
@@ -22,6 +22,7 @@ import { ch3Blocks, ch3Talk } from '../prologue/ch3';
 import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { legSlow } from '../units/body';
 import { LINES, talkLine } from '../units/dialogue';
 import { SELLABLE, family, who } from '../units/people';
@@ -155,10 +156,13 @@ export function move(dx: number, dy: number) {
   P.y = ny;
   syncCarriedCorpse();
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
+  if (wasIndoor !== indoor(P.x, P.y) || t === DOOR) playSfx('door');
+  else playSfx('step');
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
   if (it) {
     G.items = G.items.filter((i) => i !== it);
+    playSfx('coin');
     if (it.kind === 'coin') {
       G.money += it.amt!;
       log(`돈주머니를 주웠다. ${it.amt}냥.`);
@@ -1462,6 +1466,7 @@ export function throwDew() {
   G.pdew--;
   f.sleep = 300;
   f.provoked = true;
+  playSfx('relic_use');
   log(`사흘 이슬을 뿌렸다. ${J(f.name, '이', '가')} 비틀거리다 쓰러져 잠든다. 잠든 몸은 칼이 두 배로 든다.`);
   step();
 }

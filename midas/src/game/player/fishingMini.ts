@@ -9,6 +9,7 @@ import { addItem, countItem, removeItem } from './inventory';
 import { P, pMonster } from './player';
 import { spendStamina } from './stamina';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import {
   FISH_TABLE,
   OLD_BOOT_ID,
@@ -205,6 +206,7 @@ function finishReel(success: boolean, now: number) {
   addItem(P.inv, f.id, 1);
   P.fishSkill = (P.fishSkill ?? 0) + 1;
   fishing.catchFlashUntil = now + 800;
+  playSfx('coin');
   spendStamina(4, '낚시');
   let extra = '';
   if (fishing.treasure?.got) {

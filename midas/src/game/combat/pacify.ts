@@ -16,6 +16,7 @@ import { equipped, equipRelic } from '../player/relics';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { addBond } from '../units/relations';
 import { who } from '../units/people';
 import { GOODS } from '../village/goods';
@@ -122,6 +123,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
       noteMinorCrime('무력 제압 후 금품 탈취', 15);
     }
     G.money += silver;
+    if (silver > 0 || wands > 0) playSfx('coin');
     if (bandits.length && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
       noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
       rumorOf('banditSolved');
@@ -141,6 +143,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
     }
     if (bounty > 0) {
       G.money += bounty;
+      playSfx('coin');
       for (const g of G.npcs) {
         if (g.job === '경비병' || g.job === '경비대장') addBond(g, 4);
       }

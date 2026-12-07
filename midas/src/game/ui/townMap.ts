@@ -8,6 +8,7 @@ import { places, W, H, tileSize } from '../map/town';
 import { P } from '../player/player';
 import { mapPlaceLabel } from '../rules/wayfinding';
 import { householdOf } from '../village/households';
+import { playSfx } from './sfx';
 
 const districts = places.filter(o => o.type === 'district').map(o => ({
   name: o.name, x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Number(o.height),
@@ -16,8 +17,9 @@ const districts = places.filter(o => o.type === 'district').map(o => ({
 const PUBLIC_KINDS = ['door', 'square', 'market', 'landing', 'exit'];
 
 export function openTownMap(opts: { here?: Pos } = {}) {
+  playSfx('panel_open');
   const panel = document.createElement('dialog');
-  panel.addEventListener('close', () => panel.remove());
+  panel.addEventListener('close', () => { playSfx('panel_open'); panel.remove(); });
   panel.className = 'plaza-overview';
   panel.setAttribute('aria-label', '등잔주 광장마을 지도');
   const head = document.createElement('header');

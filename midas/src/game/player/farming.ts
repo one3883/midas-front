@@ -7,6 +7,7 @@ import { farmAction } from '../render/farmAction';
 import { applyFarm, type FarmTool } from '../rules/farming';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { step } from '../world';
 import { RELIC_FIRST } from './relics';
 
@@ -43,6 +44,7 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
   }
   if (result.warning) log(result.warning);
   farmAction(actor, result.work, { x: i % W, y: Math.floor(i / W) });
+  playSfx(result.work === 'hoe' ? 'hoe' : result.work === 'wateringCan' ? 'water' : 'harvest');
   log(result.message);
   step();
 }

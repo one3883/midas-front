@@ -3,6 +3,7 @@
 import { ctx } from '../render/screen';
 import { type SpriteName, nine, sprite } from './assets';
 import { addHit, press } from './hits';
+import { playSfx } from './sfx';
 import { type FontKey, INK, text, textWidth } from './text';
 
 export interface ButtonOpts {
@@ -34,6 +35,6 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
   }
   if (label) text(label, tx, y + (o.font === 7 ? 4 : 3), o.font ?? 9, INK);
   ctx.globalAlpha = 1;
-  if (!o.disabled) addHit(id, x, y, bw, BTN_H, fn);
+  if (!o.disabled) addHit(id, x, y, bw, BTN_H, () => { playSfx('click'); fn(); });
   return bw;
 }

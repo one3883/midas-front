@@ -13,6 +13,7 @@ import { addItem } from '../player/inventory';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { armDmg, hurt } from '../units/body';
@@ -70,6 +71,7 @@ export function humanAttack(a: Person, f: Foe) {
   }
   const landed = chance(hitP);
   if (useBow && !G.monthRun && (seen(a.x, a.y) || seen(f.x, f.y))) {
+    playSfx('bow');
     startSwing('bow', a, f, '활 쏘기');
     impact(a, f, landed ? 'hit' : 'miss');
   }
@@ -87,6 +89,10 @@ export function humanAttack(a: Person, f: Foe) {
   }
   f.hp -= dmg;
   addDecal(f.x, f.y, 'blood', 2880);
+  if (!G.monthRun && (a.isPlayer || seen(f.x, f.y))) {
+    if (!useBow) playSfx(job === '기사' || job === '경비대장' ? 'hit_slash' : 'hit_blunt');
+    if (f.hp <= 0) playSfx('hurt');
+  }
   if (a.isPlayer || seen(f.x, f.y)) {
     if (a.isPlayer && pMonster()) txt = `갑옷 덮인 팔로 ${J(f.name, '을', '를')} 짓이긴다.`;
     else if (a.isPlayer && P.bracelet) txt = '팔찌에서 공기가 대포처럼 터져 나간다.';

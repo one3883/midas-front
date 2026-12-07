@@ -16,6 +16,7 @@ import { stopObserve } from './observe';
 import { familyPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, lineH, text, wrap } from './text';
 import { BTN_H, button } from './widgets';
+import { playDialogueBlips, playSfx } from './sfx';
 
 /** 말하는 사람: 마을 사람·플레이어면 초상화가 나오고, 글자면 이름만 */
 export type Speaker = Npc | Player | string;
@@ -37,6 +38,8 @@ function open(e: Entry) {
     view.page = 0;
     view.optPage = 0;
     view.focus = 0;
+    playSfx('panel_open');
+    playDialogueBlips(e.text.length);
   }
   G.paused = true;
   stopObserve();
@@ -57,7 +60,12 @@ function close(fn?: () => void) {
   view.page = 0;
   view.optPage = 0;
   view.focus = 0;
-  if (!queue.length && !CB) G.paused = false;
+  if (!queue.length) {
+    playSfx('panel_open');
+    if (!CB) G.paused = false;
+  } else {
+    playDialogueBlips(queue[0]!.text.length);
+  }
   if (fn) fn();
 }
 
@@ -103,19 +111,24 @@ function visibleOpts(e: Entry): { o: ChoiceOption; more?: boolean }[] {
 
 function pick(e: Entry, item: { o: ChoiceOption; more?: boolean }) {
   if (item.more) {
+    playSfx('click');
     const n = Math.ceil((e.opts!.length) / (OPT_PER_PAGE - 1));
     view.optPage = (view.optPage + 1) % n;
     view.focus = 0;
     return;
   }
   if (item.o.disabled) return;
+  playSfx('click');
   close(item.o.fn);
 }
 
 /** 누르거나 Enter: 다음 쪽 / 닫기 */
 function advance(e: Entry, pages: string[][]) {
-  if (view.page < pages.length - 1) view.page++;
-  else if (!e.opts) close();
+  if (view.page < pages.length - 1) {
+    view.page++;
+    playSfx('click');
+    playDialogueBlips(pages[view.page]?.join('').length ?? 20);
+  } else if (!e.opts) close();
 }
 
 // ───────── 그리기 ─────────

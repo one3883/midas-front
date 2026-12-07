@@ -12,6 +12,7 @@ const SPRITES = cfg.sprites as Record<string, SpriteDef>;
 export type SpriteName = keyof typeof cfg.sprites;
 
 const images: Record<string, HTMLImageElement> = {};
+const loadingImg: Record<string, boolean> = {};
 const loose: Record<string, HTMLImageElement> = {}; // 그때그때 불러오는 그림 (초상화 조각)
 
 function loadImage(url: string): Promise<HTMLImageElement> {
@@ -47,11 +48,27 @@ export function lazyImage(path: string): HTMLImageElement | null {
 
 const ready = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
 
+function getSheetImage(key: string): HTMLImageElement | undefined {
+  let im = images[key];
+  if (!im && !loadingImg[key]) {
+    const def = (cfg.images as Record<string, { out: string }>)[key];
+    if (def) {
+      loadingImg[key] = true;
+      void loadImage(BASE + def.out).then((loaded) => {
+        images[key] = loaded;
+        loadingImg[key] = false;
+      });
+    }
+  }
+  im = images[key];
+  return ready(im) ? im : undefined;
+}
+
 /** 조각 하나를 그대로 그린다 */
 export function sprite(name: SpriteName, x: number, y: number, w?: number, h?: number) {
   const d = SPRITES[name];
-  const im = images[d.image];
-  if (!ready(im)) return;
+  const im = getSheetImage(d.image);
+  if (!im) return;
   const [sx, sy, sw, sh] = d.rect;
   ctx.drawImage(im, sx, sy, sw, sh, Math.round(x), Math.round(y), w ?? sw, h ?? sh);
 }
@@ -62,8 +79,8 @@ export const spriteSize = (name: SpriteName) => SPRITES[name].rect.slice(2) as [
 /** Phaser 지도 위에서 휘두를 장비의 원본 시트와 영역. */
 export function spriteRegion(name: SpriteName) {
   const def = SPRITES[name];
-  const image = images[def.image];
-  if (ready(image)) return { image, rect: def.rect };
+  const image = getSheetImage(def.image);
+  if (image) return { image, rect: def.rect };
 }
 
 /**
@@ -72,8 +89,8 @@ export function spriteRegion(name: SpriteName) {
  */
 export function nine(name: SpriteName, x: number, y: number, w: number, h: number) {
   const d = SPRITES[name];
-  const im = images[d.image];
-  if (!ready(im)) return;
+  const im = getSheetImage(d.image);
+  if (!im) return;
   const [sx, sy, sw, sh] = d.rect;
   const c = d.slice ?? 0;
   x = Math.round(x);

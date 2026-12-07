@@ -41,6 +41,7 @@ import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, openBag, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
+import { unlockSfx } from './sfx';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -369,6 +370,7 @@ export function setupInput(scene: Phaser.Scene) {
   let downAt: { x: number; y: number; id: number } | null = null;
   const input = scene.input;
   input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    unlockSfx();
     if (!blocked() && (fishing.phase === 'reel' || fishing.phase === 'cast')) {
       setFishingHold(true);
     }
@@ -438,6 +440,7 @@ export function setupInput(scene: Phaser.Scene) {
   });
 
   input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+    unlockSfx();
     if (document.querySelector('.plaza-overview[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen()) return;
