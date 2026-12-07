@@ -194,6 +194,10 @@ const KEY_ICON: Record<string, string> = {
   mood: 'EXCL',
   withdraw: 'DOTS', // 트라우마로 집에 틀어박혔다 (units/coping.ts)
   corpse: 'CART', // 시신을 거두러 가거나 끌고 간다 (map/corpses.ts)
+  peddle: 'CART',
+  roadHurt: 'CROSS',
+  roadAid: 'BAG',
+  feedKin: 'BAG',
 };
 export function iconFor(n: Npc): string | undefined {
   if (n.transforming) return 'SPARK';
@@ -382,6 +386,8 @@ const PREMADE_ROLE: Record<string, { key: string; dieFrame: number }> = {
   '방앗간 주인': { key: 'butcher', dieFrame: 6 },
   '방앗간 일꾼': { key: 'butcher', dieFrame: 6 },
   '무역주 상인': { key: 'jeweller', dieFrame: 6 },
+  '외지 행상인': { key: 'jeweller', dieFrame: 6 },
+  '다친 사냥꾼': { key: 'ranger', dieFrame: 10 },
   '잡화점 주인': { key: 'dyer', dieFrame: 6 },
   상인: { key: 'dyer', dieFrame: 6 },
   '보온석 관리인': { key: 'furrier', dieFrame: 6 },
@@ -428,6 +434,9 @@ const OUTFIT: Record<string, string[]> = {
   현자: ['Shoes_brownleather', 'Shirt_white', 'Toga_green'],
   도적: ['Trousers_black', 'Shoes_black', 'Shirt_blackleather', 'Hat_Hood_black'],
   '지팡이 도적': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_Hood_purple'],
+  '외지 행상인': ['Shoes_black', 'Doublet_magenta', 'Toga_magenta', 'Hat_FedoraHat_magenta'],
+  '다친 사냥꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Jacket_blackleather', 'Hat_RangerHat_yellow'],
+  '다친 여행자': ['Trousers_brownleather', 'Shoes_brownleather', 'Jacket_brownleather', 'Hat_Bandana_brownleather'],
 };
 /** 아이 옷 색 (dress()가 고른 색과 가장 가까운 것) */
 const KID_SHIRTS: [RGB, string][] = [[[196, 186, 164], 'whiteleather'], [[150, 170, 190], 'blue'], [[190, 150, 140], 'orange'], [[170, 180, 130], 'lime']];

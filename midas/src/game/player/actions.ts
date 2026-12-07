@@ -9,7 +9,7 @@ import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { Building, ChoiceOption, FarmAnimal, LivestockKind, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
-import { maybeEncounter } from '../combat/encounters';
+import { maybeEncounter, stepRoadGuardProximity } from '../combat/encounters';
 import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, pillarH, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
@@ -48,7 +48,8 @@ import { LIVESTOCK_LABELS } from '../village/households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, animalNearP, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse } from '../village/livestock';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor, rumorOf } from '../village/rumor';
-import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
+import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel, secretResolutionHook } from '../village/secrets';
+import { openRoadVisitorMenu, stepNightWitness, stepRoadsideWorldEffects } from '../village/roadside';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST, removeItem } from './inventory';
@@ -207,7 +208,10 @@ export function move(dx: number, dy: number) {
   const from = now - nextStepAt < 100 ? nextStepAt : now;
   nextStepAt = from + stepMs(sx, sy);
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
-  checkDiscovery(); // 적 눈앞으로 걸어 들어가면 바로 싸움
+  stepRoadGuardProximity();
+  stepNightWitness();
+  stepRoadsideWorldEffects();
+  if (!G.paused) checkDiscovery(); // 적 눈앞으로 걸어 들어가면 바로 싸움
   // 우연한 만남은 걸음마다가 아니라 시간마다 굴린다 (clock.ts)
 }
 
@@ -708,6 +712,7 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
     n,
   );
 }
+secretResolutionHook.open = openSecretResolutionMenu;
 
 /** 시장 가축 거래: 주인공 집 마굿간·닭장에 소·양·닭 사기/팔기 */
 function livestockShop(n: Npc) {
@@ -971,6 +976,8 @@ export function talk() {
   if (ch3Talk(n)) return; // 프롤로그 3장 교실 (철의 기사, 친구, 반 아이들)
   // 현자 살해 사건(4단계 대면)
   if (mysteryTalk(n)) return;
+  // 길 위 외지인 방문객 (행상인 수레 · 다친 사냥꾼/여행자)
+  if (n.roadRole && openRoadVisitorMenu(n)) return;
   if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
   if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
   const reportableSecrets =
@@ -1284,11 +1291,20 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
         ]
       : [];
   const houseSecret = n.home && n.home !== P.home && !pMonster() ? secretForHouse(n.home) : undefined;
+  const traceOnly = !!houseSecret && houseSecret.traceHint && !houseSecret.clues.includes('inn') && !houseSecret.clues.includes('witness');
+  const aloneForSecret = !traceOnly || !G.npcs.some((o) => o !== n && o.key !== 'sleep' && cheb(o, P) <= 5);
   const secretOpts: ChoiceOption[] = houseSecret
     ? [
         !houseSecret.clues.includes('witness')
           ? {
-              label: houseSecret.clues.includes('inn') ? '여관에서 들은 수상한 소문을 캐묻는다' : '집 안팎의 수상한 흔적을 캐묻는다',
+              label: traceOnly
+                ? aloneForSecret
+                  ? '외곽 헛간에서 본 피 묻은 고기 보자기 흔적을 추궁한다'
+                  : '외곽 헛간 흔적을 추궁한다 (둘만 있을 때 가능)'
+                : houseSecret.clues.includes('inn')
+                  ? '여관에서 들은 수상한 소문을 캐묻는다'
+                  : '집 안팎의 수상한 흔적을 캐묻는다',
+              disabled: !aloneForSecret,
               fn: () => {
                 const intro = inspectSecretAtHouse(houseSecret);
                 openSecretResolutionMenu(n, houseSecret, intro);

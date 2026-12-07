@@ -4,11 +4,11 @@
 // - 3가지 결말: 협박 갈취(extorted) / 고기·돌값 은폐 조력(covered -> smuggleFavor) / 경비대장 고발(reported -> 포상금·체포/토벌)
 
 import { J } from '../core/korean';
-import { chance, rpick } from '../core/random';
+import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
-import type { Building, Foe, Npc, SecretClue, SecretKind, VillageSecret } from '../core/types';
-import { B, houses, innH, lordH, generalStore } from '../map/map';
+import { dayOf, hourOf } from '../core/time';
+import type { Building, Foe, Npc, Plan, SecretClue, SecretKind, VillageSecret } from '../core/types';
+import { B, epass, forestT, hideout, houses, innH, lordH, generalStore } from '../map/map';
 import { log } from '../ui/log';
 import { addTrauma, family } from '../units/people';
 import { addBond } from '../units/relations';
@@ -17,6 +17,78 @@ import { addChronicle } from './chronicle';
 import { rumor } from './rumor';
 
 const MAX_ACTIVE_SECRETS = 3;
+
+export const secretResolutionHook: { open?: (n: Npc, s: VillageSecret, intro?: string) => void } = {};
+
+/** twistedKin 뒤틀린 식구가 밤에 배식을 받으러 나오는 외곽 폐헛간·숲 가장자리 지정 칸 */
+export function ensureTwistedFeedPos(s: VillageSecret): [number, number] | undefined {
+  if (s.kind !== 'twistedKin') return undefined;
+  if (s.feedPos && epass(s.feedPos[0], s.feedPos[1])) return s.feedPos;
+  const baseH = B[s.houseIdx];
+  const outer = forestT.filter(
+    ([x, y]) =>
+      epass(x, y) &&
+      houses.every((h) => h === hideout || Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) >= 13),
+  );
+  const nearHideout: [number, number][] = [];
+  for (let dy = -6; dy <= 6; dy++) {
+    for (let dx = -6; dx <= 6; dx++) {
+      const tx = hideout.door[0] + dx;
+      const ty = hideout.door[1] + dy;
+      if (epass(tx, ty)) nearHideout.push([tx, ty]);
+    }
+  }
+  const pool = nearHideout.length ? [...nearHideout, ...outer] : outer.length ? outer : forestT;
+  if (!pool.length) {
+    if (baseH) s.feedPos = [baseH.door[0], baseH.door[1] + 2];
+    return s.feedPos;
+  }
+  const idx = Math.floor(hash01(s.id, s.houseIdx, 71) * pool.length);
+  const picked = pool[idx] ?? pool[0]!;
+  s.feedPos = [picked[0], picked[1]];
+  return s.feedPos;
+}
+
+/** 뒤틀린 식구의 Foe.life가 비어 있으면 식구 이름·가문 기록으로 채워 넣는다 */
+export function ensureTwistedKinLife(s: VillageSecret, f: Foe) {
+  if (f.life) return;
+  const h = B[s.houseIdx];
+  const nm = s.hiddenName ?? f.origin ?? '식구';
+  f.life = {
+    originId: f.origin ? -Math.abs(s.id * 100 + 1) : -s.id,
+    humanName: nm,
+    gender: 'M',
+    humanJob: h ? `${secretHouseLabel(h)} 식구` : '마을 사람',
+    homeName: secretHouseLabel(h),
+    portraitSeed: Math.floor(hash01(s.id, s.culpritId, 37) * 900000),
+    backstory: `${secretHouseLabel(h)} 식구들이 밤몰래 먹이를 대어 주며 숨겨 온 ${nm}.`,
+    ties: [],
+    events: [{ day: s.day, text: `몸 바꾸기 실수로 뒤틀린 뒤 ${secretHouseLabel(h)} 식구들이 외곽 은신처에 숨겼다.`, tag: 'twist' }],
+    romance: { stage: '없음', score: 0 },
+  };
+}
+
+/** 사흘에 한 번 새벽 00:00~02:00에 당사자가 외곽 은신처로 고기를 들고 배식하러 간다 */
+export function twistedFeedPlanFor(n: Npc, h = hourOf(), d = dayOf()): Plan | null {
+  if (h < 0 || h >= 2) return null;
+  const s = G.secrets.find((sec) => sec.status === 'hidden' && sec.kind === 'twistedKin' && sec.culpritId === n.id);
+  if (!s) return null;
+  const dueByCycle = s.lastFeedDay === undefined ? d > s.day && (d - s.day) % 3 === 0 : s.lastFeedDay === d || d - s.lastFeedDay >= 3;
+  if (!dueByCycle) return null;
+  const house = B[s.houseIdx];
+  if (!house) return null;
+  ensureHouseFields(house);
+  const goods = house.goods!;
+  const hasFood = (goods.meat ?? 0) > 0 || (goods.stew ?? 0) > 0 || (goods.bread ?? 0) > 0;
+  if (!hasFood && s.lastFeedDay !== d) return null;
+  ensureTwistedFeedPos(s);
+  return { key: 'feedKin', label: '새벽길에 몰래 고기를 싸 들고 바깥 헛간으로 향한다', zone: 'feedSpot' };
+}
+
+export function feedSpotFor(n: Npc): [number, number] | undefined {
+  const s = G.secrets.find((sec) => sec.status === 'hidden' && sec.kind === 'twistedKin' && sec.culpritId === n.id);
+  return s ? ensureTwistedFeedPos(s) : undefined;
+}
 
 export function secretHouseLabel(h: Building | undefined): string {
   if (!h) return '어느 집';
@@ -67,6 +139,7 @@ export function createSecret(params: {
     starveNights: 0,
   };
   G.secrets.push(s);
+  if (kind === 'twistedKin') ensureTwistedFeedPos(s);
   return s;
 }
 
@@ -90,6 +163,15 @@ export function stepSecretsNight(d: number) {
     const f = hiddenFoeOfSecret(s);
     if (!f) {
       s.status = 'reported';
+      continue;
+    }
+    ensureTwistedFeedPos(s);
+    ensureTwistedKinLife(s, f);
+    // 다음 날 새벽(00:00~02:00)이 사흘 주기 외곽 배식일이면 자정 직전 집 안 급식은 미루어 새벽 동선과 겹치지 않게 한다
+    const nextDay = d + 1;
+    const nextFeedDue =
+      s.lastFeedDay === undefined ? (nextDay - s.day) % 3 === 0 : nextDay - s.lastFeedDay >= 3;
+    if (nextFeedDue && ((h.goods?.meat ?? 0) > 0 || (h.goods?.stew ?? 0) > 0 || (h.goods?.bread ?? 0) > 0)) {
       continue;
     }
 

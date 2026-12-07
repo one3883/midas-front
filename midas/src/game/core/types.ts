@@ -391,6 +391,11 @@ export interface Npc {
   dramaState?: DramaState; // 1단계 창발: 최근 시비/편들기/누설 감정 말풍선 표시용
   dramaTraumaDay?: number; // 1단계 창발: 소문/시비로 하루에 누적되는 트라우마 상한 추적
   dramaTraumaAmt?: number;
+  roadRole?: 'peddler' | 'wounded'; // 길 위 외지인 역할 (방문자 전용)
+  roadSolved?: boolean; // 길 위 부탁·거래 완료 여부
+  roadAid?: boolean; // 다쳐서 마을 의원·여관까지 부축받는 중
+  hurtRoad?: boolean; // 길 위 부상 상태
+  witnessCooldownDay?: number; // 야간 범행·앙갚음 목격 중복 방지
 }
 
 // ───────── 플레이어 ─────────
@@ -542,6 +547,10 @@ export interface Foe {
   chaseUntil?: number; // 놓친 뒤에도 계속 추적·수색할 시각 (G.mins)
   path?: number[]; // 적 추격용 짧은 경로 캐시
   aquatic?: boolean; // 호수 생물: 호수(LAKE) 칸만 다닌다. 주인공이 물에 들어와야만 싸움이 난다 (units/lakeLife.ts)
+  roadGuard?: boolean; // 길 위 로드사이드 조우: 거리 6~7칸에 닿으면 전투 전 선제 선택창을 띄운다
+  roadPrompted?: boolean; // 이미 거리 선제 선택을 마쳤는지
+  feedingSecretId?: number; // 뒤틀린 식구 야간 배식 중 잠깐 모습을 드러낸 비밀 번호
+  feedRevealUntil?: number; // 배식 후 다시 은신처로 숨는 시각
 }
 
 /**
@@ -654,6 +663,9 @@ export interface VillageSecret {
   status: SecretStatus;
   fedMeat: number; // 밤마다 몰래 먹인 고기 누적 수
   starveNights: number; // 고기가 떨어져 굶긴 밤 수
+  feedPos?: [number, number]; // 뒤틀린 식구 야간 배식 외곽 은신처 좌표
+  lastFeedDay?: number; // 마지막 야간 배식일 (사흘 주기)
+  traceHint?: boolean; // 외곽에서 피 묻은 고기 보자기·발자국 흔적 발견 여부
 }
 
 /** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */

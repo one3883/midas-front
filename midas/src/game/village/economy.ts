@@ -259,7 +259,7 @@ function refundStolen(n: Npc, v: Building | undefined) {
   else if (th.cash) v.money += th.cash;
 }
 
-function clearTheft(n: Npc, refundVictim = false) {
+export function clearTheft(n: Npc, refundVictim = false) {
   if (refundVictim && n.theft) refundStolen(n, B[n.theft.victimIdx]);
   if (n.carry?.purpose === 'steal') n.carry = null;
   n.theft = null;

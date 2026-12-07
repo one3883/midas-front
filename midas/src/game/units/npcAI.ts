@@ -39,6 +39,8 @@ import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
 import { stepConfront } from '../village/socialDrama';
+import { resolveTwistedFeedArrival } from '../village/roadside';
+import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -424,6 +426,12 @@ export function stepNpc(n: Npc, h: number) {
   if (legSlow(n.body) && G.tick % 2 && !meleeStand) return;
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
+  if (n.roadRole && p.key !== 'exitW') {
+    n.key = p.key ?? null;
+    n.label = p.label;
+    n.plan = p;
+    return;
+  }
 
   // ── 1. 도망자 아이 ──
   if (n.fugitive) {
@@ -934,6 +942,23 @@ export function stepNpc(n: Npc, h: number) {
   if (n.theft && stepTheft(n, stepTo)) {
     if (G.tick % 30 === 0) heal(n.body);
     return;
+  }
+  if (p.key === 'feedKin') {
+    const sec = activeSecrets().find((s) => s.kind === 'twistedKin' && s.culpritId === n.id);
+    const pos = sec ? ensureTwistedFeedPos(sec) : undefined;
+    if (sec && pos) {
+      n.key = 'feedKin';
+      n.label = p.label;
+      if (cheb(n, { x: pos[0], y: pos[1] }) > 1) {
+        if (!n.path.length || G.tick % 4 === 0) n.path = bfs(n.x, n.y, pos[0], pos[1]) ?? [];
+        if (n.path.length) {
+          stepTo(n, n.path.shift()!);
+          return;
+        }
+      }
+      resolveTwistedFeedArrival(n, sec, pos);
+      return;
+    }
   }
   if (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부')) {
     if (p.key !== n.key) {

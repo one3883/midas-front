@@ -22,6 +22,7 @@ import { checkCulprit, mysteryEvents } from './mystery';
 import { noteRecent } from './recent';
 import { idleRumor, rumor } from './rumor';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
+import { maybeMorningRoadVisitor } from './roadside';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
 import { pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
@@ -76,6 +77,7 @@ export function timedEvents(d: number, t: number) {
     }
     stepSupplyCrisis(d);
     maybeStartSmuggleSecret(d);
+    if (!P.gone) maybeMorningRoadVisitor(d);
   }
   // 16:00 세금
   if (t === 16 * 60) {
