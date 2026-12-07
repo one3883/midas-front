@@ -91,7 +91,9 @@ function hudArtImage(): HTMLImageElement | null {
   return hudArt.complete && hudArt.naturalWidth ? hudArt : null;
 }
 
-// ───────── 왼쪽 위: 날짜·시각 ─────────
+// ───────── 왼쪽 위: 날짜·시각 (배부름·기력 세로 2줄 배치로 오른쪽 사건 텍스트 공간 확보) ─────────
+let clockRightX = 140;
+
 function drawClock() {
   const h = hourOf();
   const t = tempAt(h);
@@ -100,18 +102,21 @@ function drawClock() {
   const date = dayStr(dayOf()).replace(/^미다스 \d+년 /, '');
   const line1 = `${date} ${hh}:${mm}`;
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
-  // 날짜 판 둘째 줄 끝에 기력·배부름 막대 (탐험 중에만)
+  // 배부름(위)과 기력(아래)을 세로로 쌓아 날짜 패널 가로 폭을 줄인다
   const showStam = !P.gone && !CB && !G.dead;
   const stamW = showStam ? 9 + 28 + 2 + textWidth(String(Math.ceil(P.stamina)), 7) + 4 : 0;
   const fullW = showStam ? 9 + 28 + 2 + textWidth(String(Math.ceil(P.full)), 7) + 4 : 0;
-  const w2 = textWidth(line2, 7);
-  const boxW = Math.max(textWidth(line1, 7), w2 + stamW + fullW) + 10;
+  const textMaxW = Math.max(textWidth(line1, 7), textWidth(line2, 7));
+  const gaugeW = Math.max(stamW, fullW);
+  const boxW = textMaxW + (showStam ? 4 + gaugeW : 0) + 10;
+  clockRightX = 1 + boxW;
   nine('panel', 1, 1, boxW, 22);
   text(line1, 6, 4, 7, INK, SHADOW);
   text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
   if (showStam) {
-    drawStamina(6 + w2 + 4, 14);
-    drawFull(6 + w2 + 4 + stamW, 14);
+    const gx = 6 + textMaxW + 4;
+    drawFull(gx, 5);
+    drawStamina(gx, 14);
     addHit('hud-top-stats', 1, 1, boxW, 22, openStats);
   }
 }
@@ -350,14 +355,14 @@ function drawHpBars() {
   for (const f of G.foes) if (!f.hidden && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
-// ───────── 미니맵 왼쪽: 최근 사건 기록 ─────────
+// ───────── 미니맵 왼쪽 맨 위: 최근 사건 기록 ─────────
 function drawToast() {
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
   const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
   if (!recent.length) return;
   const rightEdge = BASE_W - MINIMAP_SIZE - 4;
-  const leftLimit = CB ? 118 : G.sel ? 184 : 128;
+  const leftLimit = CB ? 118 : G.sel ? Math.max(clockRightX + 4, 184) : clockRightX + 4;
   const maxW = Math.max(64, rightEdge - leftLimit - 12);
   const maxLines = CB ? 2 : 4;
   const lines: { s: string; age: number }[] = [];
@@ -369,7 +374,7 @@ function drawToast() {
     lines.unshift(...wrapped.map((s) => ({ s, age })));
   }
   const lh = lineH(7) + 3;
-  let y = CB ? 27 : 25;
+  let y = CB ? 27 : 3;
   for (const l of lines) {
     const a = l.age > 3700 ? Math.max(0, 1 - (l.age - 3700) / 800) : 1;
     ctx.globalAlpha = a;

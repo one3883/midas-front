@@ -869,6 +869,11 @@
       "out": "world/wild_west_store.png",
       "note": "Wild West Town Store 외형 (잡화점)"
     },
+    "centralInn": {
+      "generated": true,
+      "out": "world/central_inn.png",
+      "note": "Minifantasy Medieval City 2층 중앙 여관 외형"
+    },
     "farmBarn": {
       "generated": true,
       "out": "world/farm_barn.png",

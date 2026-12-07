@@ -119,7 +119,7 @@ class VillageStage {
   }
 
   /** 화면에 보이는 우듬지·건물·울타리 타일을 기준 y(baseY) 깊이로 그린다 */
-  drawOverhead(camX: number, camY: number, cols: number, rows: number, S: number, inside: number, tintOf: (i: number) => number) {
+  drawOverhead(camX: number, camY: number, cols: number, rows: number, S: number, inside: number, tintOf: (i: number) => number, skipBid = -1) {
     const startX = Math.max(0, camX - 2);
     const endX = Math.min(W - 1, camX + cols + 2);
     const startY = Math.max(0, camY - 2);
@@ -133,7 +133,7 @@ class VillageStage {
         const wx = x * S;
         const wy = y * S;
         for (const ot of list) {
-          if (ot.isStruct && inside >= 0 && structBid[i] === inside) continue;
+          if (ot.isStruct && ((inside >= 0 && structBid[i] === inside) || (skipBid >= 0 && structBid[i] === skipBid))) continue;
           const ts = this.tilesetFor(ot.gid);
           const tex = ts?.image;
           if (!ts || !tex) continue;

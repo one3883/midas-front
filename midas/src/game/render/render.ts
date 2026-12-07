@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
+import { B, BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -218,10 +218,15 @@ export function render() {
       stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
     }
   }
-  // ── 1⅞) 잡화점 (Wild West Town STORE) ──
+  // ── 1⅞) 잡화점 (Wild West Town STORE) & 중앙 여관 (Medieval City 2층 여관) ──
   if (inside < 0 && SHEET.wildWestStore && 49 >= camX - 2 && 178 >= camY - 2 && 39 <= camX + cols + 2 && 164 <= camY + rows + 2) {
     stage.setDepth(0.1 + 177 * 0.001 + 0.0002);
     stage.image(SHEET.wildWestStore, (39 - camX) * S, (164 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(44, 177)));
+  }
+  const drawCentralInn = inside < 0 && !!SHEET.centralInn;
+  if (drawCentralInn && 169.5 >= camX - 2 && 131 >= camY - 2 && 147.5 <= camX + cols + 2 && 115 <= camY + rows + 2) {
+    stage.setDepth(0.1 + 130 * 0.001 + 0.0002);
+    stage.image(SHEET.centralInn, (147.5 - camX) * S, (115 - camY) * S, 176 * z, 128 * z).setTint(overheadTintOf(I(158, 130)));
   }
   // ── 1⁹) 가축 축사 (Minifantasy Farm). 밖에서는 빨간 축사 건물, 안에 들어가면 짚 깔린 바닥과 가축 ──
   for (const barn of G.barns) {
@@ -411,7 +416,7 @@ export function render() {
     }
   }
   // ── 4½) 나무 우듬지·건물 지붕·장터 천막 Y-정렬 전경 ──
-  stage.drawOverhead(camX, camY, cols, rows, S, inside, overheadTintOf);
+  stage.drawOverhead(camX, camY, cols, rows, S, inside, overheadTintOf, drawCentralInn ? innH.id : -1);
   // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
   const imgOk = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
   const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent) => {
