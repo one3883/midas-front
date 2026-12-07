@@ -37,6 +37,7 @@ import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
+import { addChronicle } from './chronicle';
 import { rumor } from './rumor';
 import { createSecret } from './secrets';
 import { CROPS } from '../map/crops';
@@ -79,6 +80,9 @@ export function settle() {
     } else {
       h.noStone = true;
       h.coldNights = (h.coldNights || 0) + 1;
+      if (h.coldNights === 1) {
+        addChronicle({ kind: 'noStone', text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [B.indexOf(h)] });
+      }
     }
 
     // 굶주림·겨울 보온석 체납은 식구의 트라우마를 쌓고, 넉넉하고 따뜻하면 조금씩 누그러진다
@@ -266,6 +270,7 @@ function catchThief(n: Npc, v: Building | undefined) {
   clearTheft(n, true);
   n.jailedUntil = G.mins + 1440 * 2;
   log(`밤사이 ${J(n.name, '이', '가')} 남의 집에서 도둑질하다 경비병에게 잡혔다.`);
+  addChronicle({ kind: 'theft', text: `${J(n.name, '이', '가')} ${v ? houseName(v) + ' 집에서 ' : ''}도둑질하다 붙잡혔다.`, who: [n.id], houses: [B.indexOf(n.home), v ? B.indexOf(v) : -1] });
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대. 식구들이 굶는다더니.`);
   if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);
 }

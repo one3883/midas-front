@@ -37,6 +37,8 @@ export function initVillage() {
   G.secrets = [];
   G.nextSecretId = 1;
   G.rumorFeed = [];
+  G.chronicle = []; // 옛 저장에는 없다
+  G.nextChronicleId = 1;
   G.nextRumorId = 1;
   rumors.length = 0;
   G.smuggleFavor = 0;

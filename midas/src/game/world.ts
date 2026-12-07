@@ -40,6 +40,7 @@ import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
 import { timedEvents } from './village/events';
 import { stepConfidantsMidnight } from './village/confidants';
+import { stepScars } from './village/chronicle';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
@@ -137,6 +138,7 @@ export function stepWorld() {
   if (t === 0) {
     G.weather = pickWeather(d, eventRandom());
     stepConfidantsMidnight(d); // 깊이 아는 이웃 명단: 사라진 사람 자리 비우기, 빈자리 채우기
+    stepScars(); // 새로 잃은 몸을 흉터와 사연으로 남긴다 (village/chronicle.ts)
     const { wilted, died } = growFarmOvernight(G.weather);
     if (!G.monthRun) {
       if (died) log(`물을 받지 못한 고랑 ${died}칸의 작물이 말라 죽었다. 낫으로 걷어내야 다시 심을 수 있다.`);

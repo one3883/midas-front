@@ -18,6 +18,7 @@ import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
+import { panel } from './ui/panels';
 import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
@@ -134,6 +135,6 @@ new Phaser.Game({
 // 개발 서버(npm run dev)에서만: 브라우저 콘솔에서 window.__midas로 상태를 보고 장면을 만들 수 있다
 if (import.meta.env.DEV) {
   Object.assign(window, {
-    __midas: { G, player: () => P, combat: () => CB, startCombat, testScript, chapter5, move, attackCommand, sixleg, wandBandit, stepWorld, render, choose, say, die },
+    __midas: { G, panel, player: () => P, combat: () => CB, startCombat, testScript, chapter5, move, attackCommand, sixleg, wandBandit, stepWorld, render, choose, say, die },
   });
 }

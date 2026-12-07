@@ -75,6 +75,7 @@ import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { emitWitnessedRumor, idleRumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
+import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
@@ -2344,6 +2345,42 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   at(g46, 3);
   const by46 = resolveBystanders(jealousL, rival, '장터 앞', dayOf(), false);
   assert.ok(by46.mediator && by46.mediator.speech?.text, '말리는 구경꾼은 말풍선 대사를 해야 함');
+}
+
+// 47. 3단계 창발: 마을 연대기 원인 → 결과 사슬 · 흉터 내력 · 연대기 창 · 유물 내력
+{
+  initVillage();
+  assert.equal(G.chronicle.length, 0, '새 게임은 연대기가 비어 있어야 함');
+  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+  const ca = ppl[0];
+  const cb = ppl.find((n) => n.home !== ca.home)!;
+  const cHouse = B.indexOf(ca.home);
+  const e1 = addChronicle({ kind: 'noStone', text: `${ca.home.name} 집이 냉골에서 밤을 났다.`, who: family(ca.home).map((m) => m.id), houses: [cHouse] });
+  const e2 = addChronicle({ kind: 'theft', text: `${ca.name}이(가) 도둑질하다 붙잡혔다.`, who: [ca.id] });
+  assert.equal(e2.causeId, e1.id, '같은 집 사람의 일은 앞선 일과 원인으로 이어져야 함');
+  const e3 = addChronicle({ kind: 'brawl', text: `${ca.name}와 ${cb.name}가 몸싸움을 했다.`, who: [ca.id, cb.id] });
+  assert.equal(e3.causeId, e2.id);
+  const loneE = addChronicle({ kind: 'other', text: '아무와도 얽히지 않은 일', who: [] });
+  assert.equal(loneE.causeId, undefined, '얽힌 사람이 없으면 원인이 없어야 함');
+  ca.body['왼팔'].hp = 0;
+  stepScars();
+  assert.equal(ca.scars?.[0]?.part, '왼팔', '잃은 몸은 흉터로 남아야 함');
+  assert.equal(ca.scars?.[0]?.cause, e3.text, '흉터 사연은 그 사람이 얽힌 최근 일이어야 함');
+  const scarE = G.chronicle[G.chronicle.length - 1];
+  assert.equal(scarE.kind, 'scar');
+  assert.deepEqual(chainOf(scarE).map((c) => c.id), [e1.id, e2.id, e3.id, scarE.id], '연대기 사슬이 냉골 → 도둑질 → 몸싸움 → 흉터로 이어져야 함');
+  stepScars();
+  assert.equal(ca.scars!.length, 1, '같은 흉터는 두 번 남지 않아야 함');
+  const lines47 = chronicleLines();
+  assert.ok(lines47.some((l) => l.includes('사슬 4')) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 사슬을 화살표로 보여 줘야 함');
+  assert.ok(npcHistoryLines(ca).some((l) => l.startsWith('[흉터]')), '인물 기록에 흉터 내력이 보여야 함');
+  npcDie(cb, '시험 중에');
+  assert.equal(G.chronicle[G.chronicle.length - 1].kind, 'death', '죽음은 연대기에 남아야 함');
+  assert.equal(G.chronicle[G.chronicle.length - 1].causeId, e3.id, '죽음은 그 사람이 얽힌 앞선 몸싸움과 이어져야 함');
+  saveGame();
+  const n47 = G.chronicle.length;
+  loadGame();
+  assert.equal(G.chronicle.length, n47, '연대기는 저장·불러오기 뒤에도 남아야 함');
 }
 
 function awaitWaitForMoveReset() {

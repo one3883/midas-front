@@ -22,6 +22,7 @@ import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, me
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
+import { addChronicle } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { markSpree, stepUpFor } from './quirks';
 import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
@@ -815,6 +816,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const target = pickBreakdownTarget(n, patrons);
   const where = atInn ? '여관' : '집';
   addHouseLog(n.home, `${n.name}: 누적된 분노로 ${where}에서 난동을 부림`);
+  addChronicle({ kind: 'rampage', text: `${J(n.name, '이', '가')} 쌓인 울분을 못 참고 ${where}에서 난동을 부렸다.`, who: [n.id, ...(target ? [target.id] : [])], houses: [B.indexOf(n.home)] });
   addNpcLog(n, atInn ? '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다' : '쌓인 울분을 참지 못하고 집 안 세간을 집어던지며 난동을 부렸다');
   log(
     atInn

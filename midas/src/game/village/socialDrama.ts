@@ -26,6 +26,7 @@ import {
   placeLabelNear,
   recordMutualAction,
 } from './lifeStories';
+import { addChronicle } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, reportSecretToCaptain, secretHouseLabel } from './secrets';
 
@@ -214,6 +215,7 @@ function playConflict(
     });
     actor.speech = { text: lines[0], until: G.mins + 30 };
     target.speech = { text: lines[1], until: G.mins + 30 };
+    addChronicle({ kind: 'brawl', text: `${place}에서 ${actor.name}와 ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
     feudSpreads(actor, target, d, 5);
     resolveBystanders(actor, target, place, d, true);
     return 'brawl';
@@ -386,29 +388,37 @@ const npcById = (id: number | undefined) => (id === undefined ? undefined : G.np
 /** 주인공이 곁(같은 공간, 10칸 안)에서 보고 있는가 */
 const playerSees = (n: Npc) => !P.gone && cheb(P, n) <= 10 && bidA[I(P.x, P.y)] === bidA[I(n.x, n.y)];
 
-function shiftRel(owner: Npc, other: Npc, delta: number, memory: string) {
+/** 관계를 바꾼다. 이번에 처음 원수가 되었으면 true */
+function shiftRel(owner: Npc, other: Npc, delta: number, memory: string): boolean {
   const rel = ensureNpcRel(owner, other.id, other.name);
-  if (!rel) return;
+  if (!rel) return false;
   rel.score = Math.max(-50, Math.min(100, rel.score + delta));
   if (!rel.memories.includes(memory)) rel.memories.push(memory);
   if (rel.memories.length > 6) rel.memories.shift();
   if (rel.score <= -30 && owner.life && !owner.life.ties.some((t) => t.targetId === other.id && t.kind === '원수')) {
     addLifeTie(owner.life, { targetId: other.id, name: other.name, kind: '원수', note: '집안 다툼' });
+    return true;
   }
+  return false;
 }
 
 /** 몸싸움이 나면 두 집 식구들이 제 식구 편을 들며 상대 쪽을 미워하게 된다 (집안 반목의 씨앗) */
 function feudSpreads(actor: Npc, target: Npc, d: number, amount: number) {
   if (actor.home === target.home) return;
+  let sworn = false;
   for (const m of family(target.home)) {
     if (m === target || !m.life || m.job === '아이') continue;
-    shiftRel(m, actor, -amount, `${J(actor.name, '이', '가')} 우리 ${target.name}에게 손을 댔다.`);
+    if (shiftRel(m, actor, -amount, `${J(actor.name, '이', '가')} 우리 ${target.name}에게 손을 댔다.`)) sworn = true;
   }
   for (const m of family(actor.home)) {
     if (m === actor || !m.life || m.job === '아이') continue;
     // 제 식구가 먼저 시비를 걸었어도 식구는 대개 제 식구 편이다. 다만 원칙파는 덜 미워한다
     const k = m.tr.연방신뢰 >= 65 ? 0.4 : 1;
-    shiftRel(m, target, -Math.round(amount * 0.6 * k), `${target.name} 쪽과 우리 ${actor.name} 사이에 몸싸움이 있었다.`);
+    if (shiftRel(m, target, -Math.round(amount * 0.6 * k), `${target.name} 쪽과 우리 ${actor.name} 사이에 몸싸움이 있었다.`)) sworn = true;
+  }
+  const hn = (n: Npc) => n.home?.householdLabel ?? n.home?.name ?? '어느 집';
+  if (sworn) {
+    addChronicle({ kind: 'feud', text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
   }
   if (playerSees(actor) && hash01(actor.id, target.id, d + 503) < 0.5) {
     log(`이 일로 ${actor.home?.householdLabel ?? actor.home?.name ?? '두 집'}과 ${target.home?.householdLabel ?? target.home?.name ?? '상대 집'} 사이가 서먹해질 것이다.`);
@@ -515,6 +525,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
         r.distortion = 0;
         r.t = `${a.name} 이야기는 ${J(b.name, '이', '가')} 부풀린 헛소문이었대. 사과까지 했다더라.`;
       }
+      addChronicle({ kind: 'apology', text: `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`, who: [a.id, b.id] });
       if (playerSees(a)) log(`${place}에서 ${J(who(b), '이', '가')} ${who(a)}에게 고개를 숙인다. 부풀린 소문을 사과하는 모양이다.`);
       return;
     }
@@ -577,6 +588,7 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
     jealous.life.romance.stage = '결별';
     addLifeEvent(x, `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 거는 걸 보고 마음이 식어 헤어졌다.`, 'romance', d);
     addLifeEvent(jealous, `${rival.name} 일로 다투다 ${x.name}와 헤어졌다.`, 'romance', d);
+    addChronicle({ kind: 'breakup', text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${x.name}와 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
     shiftRel(jealous, rival, -12, `${rival.name} 때문에 ${x.name}와 헤어졌다.`);
     addDramaTrauma(jealous, 6, d);
     if (rival.life && rival.life.romance.partnerId === undefined && getNpcRelScore(rival, x.id) >= 40) {

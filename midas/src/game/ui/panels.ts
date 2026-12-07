@@ -22,6 +22,7 @@ import { family } from '../units/people';
 import { bondLabel } from '../units/relations';
 import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
+import { chronicleLines } from '../village/chronicle';
 import { type SpriteName, corners, nine, sprite } from './assets';
 import { drawBag } from './bagPanel';
 import { dialogOpen } from './choice';
@@ -37,7 +38,7 @@ import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag', page: 0 };
+export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle', page: 0 };
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
 export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen();
 
@@ -227,9 +228,14 @@ function statsLines(): string[] {
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');
 }
 
-function switchGrimTab(tab: 'bag' | 'stats' | 'log') {
+function switchGrimTab(tab: 'bag' | 'stats' | 'log' | 'chronicle') {
   if (tab === 'stats') openStats();
   else if (tab === 'log') openLog();
+  else if (tab === 'chronicle') {
+    panel.kind = 'chronicle';
+    panel.page = 0;
+    playSfx('panel_open');
+  }
   else {
     panel.kind = 'bag';
     playSfx('panel_open');
@@ -237,7 +243,7 @@ function switchGrimTab(tab: 'bag' | 'stats' | 'log') {
 }
 
 /** 글 창 (내 정보, 기록): 쪽 넘김 버튼과 닫기 */
-function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: 'stats' | 'log') {
+function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: 'stats' | 'log' | 'chronicle', fromTop = false) {
   const x = 6;
   const y = activeTab ? 14 : 4;
   const W = BASE_W - 12;
@@ -245,9 +251,10 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
   addHit('tp-bg', 0, 0, BASE_W, BASE_H, () => {});
 
   if (activeTab) {
-    const tabs: { id: 'stats' | 'log' | 'bag'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' }[] = [
+    const tabs: { id: 'stats' | 'log' | 'bag' | 'chronicle'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' | 'iconScroll' }[] = [
       { id: 'stats', label: '내 정보', icon: 'iconBody' },
       { id: 'log', label: '기록', icon: 'iconBook' },
+      { id: 'chronicle', label: '연대기', icon: 'iconScroll' },
       { id: 'bag', label: '소지품', icon: 'iconBag' },
     ];
     tabs.forEach((t, idx) => {
@@ -272,7 +279,7 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
   const lines = raw.flatMap((l) => (l ? wrap(l, 9, textW) : ['']));
   const per = Math.floor((H - 46) / lineH(9));
   const pages = Math.max(1, Math.ceil(lines.length / per));
-  if (panel.page < 0 || panel.page >= pages) panel.page = pages - 1; // 기록은 마지막 쪽부터
+  if (panel.page < 0 || panel.page >= pages) panel.page = fromTop ? 0 : pages - 1; // 기록은 마지막 쪽부터, 연대기는 맨 앞(최근)부터
   lines.slice(panel.page * per, panel.page * per + per).forEach((l, i) => text(l, x + 12, y + 24 + i * lineH(9), 9, INK));
   const by = y + H - 22;
   const pageTxt = `${panel.page + 1}/${pages}`;
@@ -298,6 +305,7 @@ export function drawPanels() {
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats');
   else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t), false, 'log');
+  else if (panel.kind === 'chronicle') drawTextPanel('마을 연대기', chronicleLines(), false, 'chronicle', true);
   else if (panel.kind === 'notes') drawTextPanel('수첩: 몸 바꾸기', noteLines());
 }
 
