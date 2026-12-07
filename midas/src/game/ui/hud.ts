@@ -258,15 +258,15 @@ function drawMinimap() {
 function drawObjective() {
   const full = objective();
   if (!full) return;
-  const maxW = CB ? 104 : 150;
-  const s = clip(full, 9, maxW);
-  const w = textWidth(s, 9) + 22;
-  const x = CB ? 3 : BASE_W - w - 2;
-  const y = CB ? 62 : MINIMAP_SIZE + 5;
-  darkBox(x, y, w, 12);
-  sprite('iconScroll', x + 5, y + 2);
-  text(s, x + 15, y + 2, 9, INK);
-  addHit('objective', x, y, w, 12, () => say('현재 목표', full));
+  // 화면을 덜 가리게 작은 [목표] 단추만 둔다. 누르면 목표 전문을 대화창으로 보여 준다
+  const label = '목표';
+  const w = textWidth(label, 7) + 18;
+  const x = CB ? 3 : BASE_W - 2 - Math.round((MINIMAP_SIZE + w) / 2);
+  const y = CB ? 62 : MINIMAP_SIZE + 4;
+  darkBox(x, y, w, 11);
+  sprite('iconScroll', x + 3, y + 2);
+  text(label, x + 13, y + 2, 7, INK);
+  addHit('objective', x, y, w, 11, () => say('현재 목표', full));
 }
 
 // ───────── 위 가운데: 전투 순서 ─────────
@@ -630,6 +630,7 @@ function drawExploreBar() {
   ];
   if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', font: 7, dark: true }]);
   let rx = BASE_W - 26; // 두루마리 독 왼쪽
+  const waitRight = rx - 2; // 기다리기 버튼 오른쪽 끝 (밭일 버튼을 그 밑에 붙인다)
   for (let i = items.length - 1; i >= 0; i--) {
     const [id, label, fn, o] = items[i];
     rx -= buttonWidth(label, o) + 2;
@@ -661,11 +662,12 @@ function drawExploreBar() {
     : '';
   const label = carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
   if (!pMonster() && label && tile[I(P.x, P.y)] !== LAKE) { // 헤엄치는 중에는 손일을 못 한다
-    const fx = Math.max(joystickVisible() ? JOY_W + 2 : 2, hotX);
-    const farmText = fx + buttonWidth(label + ' E', { font: 7 }) < rx - 2 ? label + ' E' : label;
-    if (fx + buttonWidth(farmText, { font: 7 }) < rx - 2) {
-      button('farm', fx, actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });
-    }
+    // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다
+    const farmText = label + ' E';
+    const fw = buttonWidth(farmText, { font: 7 });
+    const fx = waitRight - fw;
+    const below = fx >= hotX + HOTBAR_W + 2;
+    button('farm', fx, below ? actY + BTN_H + 1 : actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });
   }
 }
 

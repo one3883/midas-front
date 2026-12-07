@@ -1,6 +1,6 @@
 import type { Building, Pos } from '../core/types';
 import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
-import { W, H, layer, place, places } from './town';
+import { W, H, layer, place, places, tilesets } from './town';
 
 export { W, H };
 export const I = (x: number, y: number) => y * W + x;
@@ -10,6 +10,17 @@ export const bidA = new Int8Array(W * H).fill(-1);
 export const EXIT_W = place('서쪽 교역로');
 const water = layer('미다스 강과 강기슭'), dirt = layer('흙길'), court = layer('광장과 뜰');
 const fields = layer('경작지'), structures = layer('건물과 풍차'), props = layer('울타리·우물·장터'), trunks = layer('충돌');
+// '충돌' 레이어가 빠뜨린 나무도 막도록, 나무 그림의 줄기 칸(숲과 꽃밭 시트)을 직접 찾아 충돌로 친다.
+// 시트 (열, 줄): 큰 나무 9~10×21~22, 중간 나무 23~24×21~22, 작은 나무 33~34×22, 가장 작은 나무 40×22.
+// 마른 나무는 같은 자리에서 10줄 아래에 있다. 우듬지는 막지 않아 나무 뒤로 지나갈 수 있다.
+const treeSheet = tilesets.find(t => t.name === '숲과 꽃밭');
+const TRUNK_IDS = new Set<number>();
+if (treeSheet) {
+  const cells: [number, number][] = [[9, 21], [10, 21], [9, 22], [10, 22], [23, 21], [24, 21], [23, 22], [24, 22], [33, 22], [34, 22], [40, 22]];
+  for (const [c, r] of cells) for (const dr of [0, 10]) TRUNK_IDS.add(treeSheet.firstgid + (r + dr) * treeSheet.columns + c);
+}
+const treeLayers = ['나무와 들꽃', '숲 뒤줄', '숲 가운데줄', '숲 앞줄'].map(layer);
+const trunkAt = (i: number) => trunks[i] > 0 || treeLayers.some(l => TRUNK_IDS.has(l[i] & 0x1fffffff));
 const shoreline = new Int32Array(H);
 for (let y = 0; y < H; y++) {
   let bank = W;
@@ -18,7 +29,7 @@ for (let y = 0; y < H; y++) {
   for (let x = 0; x < W; x++) {
     const i = I(x, y);
     vari[i] = ((x * 37 + y * 11) % 7) % 6;
-    tile[i] = water[i] ? (x >= bank ? RIVER : LAKE) : structures[i] ? WALL : props[i] ? STALL : trunks[i] ? TREE
+    tile[i] = water[i] ? (x >= bank ? RIVER : LAKE) : structures[i] ? WALL : props[i] ? STALL : trunkAt(i) ? TREE
       : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : x < 8 ? WILD : SOIL;
   }
 }
@@ -207,9 +218,17 @@ export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: nu
 ];
 
 /** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
+/** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
+export const dynamicGround = new Map<number, number>();
+
 export function resetDynamicBuildings() {
   B.length = BASE_B_COUNT;
   houses.length = BASE_HOUSES_COUNT;
+  for (const [i, t] of dynamicGround) {
+    tile[i] = t;
+    bidA[i] = -1;
+  }
+  dynamicGround.clear();
   for (const lot of SOUTH_BUILD_LOTS) {
     for (let dy = 0; dy < lot.h; dy++) {
       for (let dx = 0; dx < lot.w; dx++) {

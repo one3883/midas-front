@@ -752,6 +752,7 @@
     ]
   },
   "world": {
+    "lakeWater": { "src": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Tilesets/Forgotten_Plains_Tileset/Plains_Tileset.png", "out": "world/lake_plains.png" },
     "swordBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Sword/Slash_sword_b.png", "out": "actions/swordBack.png" },
     "swordFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Sword/Slash_sword_f.png", "out": "actions/swordFront.png" },
     "daggerBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Dagger/Slash_dagger_b.png", "out": "actions/daggerBack.png" },

@@ -135,6 +135,7 @@ export interface Building {
   chest?: { money: number; items: Record<string, number> }; // 주인공 몫 궤짝 (주인공 집만)
   hidden?: { money: number; items: Record<string, number> }; // 숨긴 자리 (주인공 집만)
   robbedLog?: { day: number; what: string; spot?: 'pantry' | 'chest' | 'hidden'; seen?: boolean }[]; // 이 집이 털린 기록 (주인공 집 아침 알림용, 최근 5개)
+  barnFor?: number; // 축사면 주인 집 B 인덱스 (village/livestock.ts)
 }
 
 export interface LaborJob {
@@ -677,6 +678,8 @@ export interface BarnSite {
   h: number;
   /** 소/양이 있으면 큰 마굿간, 닭만 있으면 작은 닭장 */
   big: boolean;
+  /** 축사 건물의 B 인덱스 (저장 불러오기 때 같은 순서로 다시 세운다) */
+  bid?: number;
 }
 
 /** 마을에 실제로 배치되어 거닐고 번식하며 산물을 내는 가축 한 마리 */

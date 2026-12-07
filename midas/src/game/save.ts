@@ -11,7 +11,7 @@ import type { Building, Corpse, Foe, Npc, PendingGrave, Pos, Traits } from './co
 import { abandonedFields, B, fieldT, homePlot, I, offset, pass, resetDynamicBuildings, VISIT, W, H, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { applyBuiltHouse } from './village/construction';
-import { initLivestock } from './village/livestock';
+import { applyBarnBuilding, initLivestock, rebuildOldBarns } from './village/livestock';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
@@ -284,9 +284,14 @@ export function loadGame() {
   G.barns = Array.isArray(st.barns) ? (st.barns as any[]).map((b) => ({ ...b })) : [];
   G.animals = Array.isArray(st.animals) ? (st.animals as any[]).map((a) => ({ ...a })) : [];
   G.nextAnimalId ??= G.animals.reduce((m, a) => Math.max(m, a.id + 1), 1);
-  for (const site of G.constructions) {
-    if (site.status === 'done') applyBuiltHouse(site);
-  }
+  // 새로 지은 집과 축사를 처음 세운 순서(B 인덱스) 그대로 다시 세워야 집 번호가 어긋나지 않는다
+  const oldBarns = G.barns.filter((b) => b.bid === undefined); // 옛 저장의 울타리 우리 → 아래에서 축사로 새로 세운다
+  G.barns = G.barns.filter((b) => b.bid !== undefined);
+  const rebuild = [
+    ...G.constructions.filter((s) => s.status === 'done').map((s) => ({ at: s.houseIdx ?? Infinity, run: () => applyBuiltHouse(s) })),
+    ...G.barns.map((b) => ({ at: b.bid!, run: () => { b.bid = undefined; applyBarnBuilding(b); } })),
+  ].sort((a, b) => a.at - b.at);
+  for (const r of rebuild) r.run();
   for (const b of B) {
     b.householdLabel = undefined;
     b.tier = undefined;
@@ -315,7 +320,8 @@ export function loadGame() {
     if (o.hidden) B[i].hidden = { money: o.hidden.money ?? 0, items: { ...(o.hidden.items ?? {}) } };
     if (o.robbedLog) B[i].robbedLog = o.robbedLog.map((e) => ({ ...e }));
   });
-  if (!G.barns.length) initLivestock();
+  if (oldBarns.length) rebuildOldBarns();
+  else if (!G.barns.length) initLivestock();
   fieldOwner.fill(-1);
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
