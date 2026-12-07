@@ -214,7 +214,7 @@ function finishReel(success: boolean, now: number) {
     const bonusMoney = 12 + Math.floor(Math.random() * 14);
     G.money += bonusMoney;
     addItem(P.inv, 'bait', 3);
-    extra = ` 보물 상자에서 ${bonusMoney}냥과 미끼 3개도 건졌다!`;
+    extra = ` 보물 상자에서 ${bonusMoney}닢과 미끼 3개도 건졌다!`;
   }
   log(`호수에서 ${J(f.name, '을', '를')}(${size}cm) 낚았다!${extra}`);
 }

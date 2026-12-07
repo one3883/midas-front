@@ -113,14 +113,14 @@ export function recordMutualAction(
 
 const JOB_STORIES: Record<string, string[]> = {
   '농부': [
-    '{name}은(는) {home}의 밭고랑을 쥐고 평생을 버텨 왔다. 기둥이 살았을 때는 흙이 마르지 않았지만, 이제는 손톱 밑에 남은 흙마저 아껴 쓴다.',
+    '{name}은(는) {home}의 밭고랑을 쥐고 평생을 버텨 왔다. 현자가 살았을 때는 흙이 마르지 않았지만, 이제는 손톱 밑에 남은 흙마저 아껴 쓴다.',
     '{name}은(는) 새벽 우물물 길어 나르는 소리로 하루를 연다. 풍년에도 큰소리 한 번 못 내고 곳간 자루만 헤아리는 버릇이 배었다.',
   ],
   '농사 품꾼': [
-    '{name}은(는) 제 밭 한 평 없이 남의 밭 품일을 돌며 산다. 해가 지고 품삯 몇 냥을 손에 쥐어야 그제야 숨을 고른다.',
+    '{name}은(는) 제 밭 한 평 없이 남의 밭 품일을 돌며 산다. 해가 지고 품삯 몇 닢을 손에 쥐어야 그제야 숨을 고른다.',
   ],
   '흙꾼': [
-    '{name}은(는) 기둥의 집 앞마당에서 기름진 흙을 퍼 나르던 일꾼이었다. 기둥이 칼에 찔린 뒤부터는 버려진 밭 가장자리를 긁어 근근이 버틴다.',
+    '{name}은(는) 현자의 집 앞마당에서 기름진 흙을 퍼 나르던 일꾼이었다. 현자가 칼에 찔린 뒤부터는 버려진 밭 가장자리를 긁어 근근이 버틴다.',
     '몇 달 전까지 {name}의 수레에는 늘 검은 기름진 흙이 차 있었다. 요즘은 빈 수레를 닦는 날이 더 많다.',
   ],
   '방앗간 주인': [
@@ -160,7 +160,7 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 닳아빠진 괭이와 경비대의 이 빠진 칼날을 두드리며 살아왔다. 불꽃이 튀는 모루 앞에서는 아무 생각도 하지 않는다.',
   ],
   '목수 겸 수레공': [
-    '{name}은(는) 대농 집 바퀴와 낡은 문짝을 고치며 손마디가 굵어졌다. 기둥 사후 빈집이 늘어갈수록 고칠 문짝보다 닫힌 문이 많아졌다.',
+    '{name}은(는) 대농 집 바퀴와 낡은 문짝을 고치며 손마디가 굵어졌다. 현자 사후 빈집이 늘어갈수록 고칠 문짝보다 닫힌 문이 많아졌다.',
   ],
   '재봉사': [
     '{name}은(는) 거친 삼베와 양털을 기워 작업복과 겨울 방한복을 짓는다. 바늘에 찔린 손끝마다 오래된 굳은살이 박여 있다.',
@@ -175,7 +175,7 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 밤마다 서쪽 황무지의 번쩍이는 빛을 쫓는다. 뒤틀린 자의 갑옷 속에서 핵을 꺼내는 일만이 이 마을에서 한 번에 큰돈을 만지는 길이다.',
   ],
   '영주': [
-    '{name}은(는) 연방이 등잔주에 내려보낸 노검사다. 기둥을 잃고 서서히 메말라 가는 주를 세금과 칼끝으로 간신히 붙들고 있다.',
+    '{name}은(는) 연방이 등잔주에 내려보낸 노검사다. 현자를 잃고 서서히 메말라 가는 주를 세금과 칼끝으로 간신히 붙들고 있다.',
   ],
   '세금 실무자': [
     '{name}은(는) 영주 곁에서 집집마다의 밭과 식구 수를 장부에 적는다. 굶는 집을 보면 붓끝이 망설여지지만, 경비대 봉급 날짜는 기다려 주지 않는다.',
@@ -184,7 +184,7 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 무상 학교에서 열다섯부터 열아홉까지 아이들에게 손끝 감각을 가르친다. 심판 날이면 늘 뒷줄 끝까지 남는 아이들을 지켜본다.',
   ],
   '경비대장': [
-    '{name}은(는) 중앙주가 임명한 경비대장이다. 주가 뽑은 병사들과 거리를 둔 채 도둑과 금광인 도주, 기둥 사건 장부를 혼자 쥔다.',
+    '{name}은(는) 중앙주가 임명한 경비대장이다. 주가 뽑은 병사들과 거리를 둔 채 도둑과 금광인 도주, 현자 사건 장부를 혼자 쥔다.',
   ],
   '경비병': [
     '{name}은(는) 하루 종일 성문과 들판 경계를 순찰한다. 밤만 되면 서쪽 황무지 쪽에서 들려오는 들개 울음소리에 칼자루를 고쳐 쥔다.',
@@ -261,8 +261,8 @@ function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
   if (n === G.students[0]) {
     return `${J(n.name, '은', '는')} 늘 교실 앞줄에서 주인공 곁을 지키던 같은 반 친구다. 겉으로는 흔한 흙 재질처럼 보이지만 손끝에 숨은 비밀이 있다.`;
   }
-  if (n === G.culprit) {
-    return `${J(n.name, '은', '는')} 여름내 보온석에 볕을 먹여 겨울밤 집마다 돌리는 관리인이다. 몇 해 전 마차 사고로 어린 딸을 잃은 뒤, 기둥의 집 앞을 지날 때마다 발걸음이 느려진다.`;
+  if (n.job === '보온석 관리인') {
+    return `${J(n.name, '은', '는')} 여름내 보온석에 볕을 먹여 겨울밤 집마다 돌리는 관리인이다. 몇 해 전 마차 사고로 어린 딸을 잃은 뒤, 현자의 집 앞을 지날 때마다 발걸음이 느려진다.`;
   }
   if (isPlayerHost) {
     const pName = P?.name ?? PROLOGUE_NAME;
@@ -455,7 +455,7 @@ export function placeLabelNear(x: number, y: number): string {
 
 export function canSocializeNow(n: Npc): boolean {
   if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
-  if (n.job === '아이' || n.job === '기둥') return false;
+  if (n.job === '아이' || n.job === '현자') return false;
   if (['sleep', 'hurt', 'fight', 'flee', 'flee2'].includes(n.key ?? '')) return false;
   return true;
 }
@@ -494,8 +494,8 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
     if (a.home.money >= 6) {
       a.home.money -= 4;
       b.home.money += 4;
-      const aMsg = `${place}에서 곤란해하는 친구 ${b.name}에게 4냥을 내어주며 체면을 세워 주었다.`;
-      const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4냥을 도움받았다.`;
+      const aMsg = `${place}에서 곤란해하는 친구 ${b.name}에게 4닢을 내어주며 체면을 세워 주었다.`;
+      const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4닢을 도움받았다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
       return true;
     }
@@ -619,8 +619,8 @@ export function stepNpcSocial(t: number) {
 
     // 성인·다른 집·미혼 쌍의 연애 발전 (일부 쌍만 연애로, 나머지는 친구로 남는다)
     const adults =
-      !['학생', '아이', '영주', '기둥'].includes(a.job) &&
-      !['학생', '아이', '영주', '기둥'].includes(partner.job) &&
+      !['학생', '아이', '영주', '현자'].includes(a.job) &&
+      !['학생', '아이', '영주', '현자'].includes(partner.job) &&
       a.home !== partner.home;
     if (!adults) continue;
 

@@ -80,7 +80,7 @@ export function makeShark(x: number, y: number): Foe {
 export function makeKraken(x: number, y: number): Foe {
   return {
     kind: 'kraken', name: '큰문어', x, y, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.55, sleep: 0, aggr: false, sight: 6, aquatic: true, anchor: [x, y], facing: facing(),
-    desc: '호수 깊은 곳에 몸을 묻은 큰문어. 알둥지 기둥이 장난삼아 빚었다가 내다 버린 것이라는 말이 있다. 다리 둘이 따로 물을 휘젓는다.',
+    desc: '호수 깊은 곳에 몸을 묻은 큰문어. 알둥지 현자가 장난삼아 빚었다가 내다 버린 것이라는 말이 있다. 다리 둘이 따로 물을 휘젓는다.',
   };
 }
 

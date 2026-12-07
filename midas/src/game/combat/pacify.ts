@@ -1,6 +1,6 @@
 // 전투 중 비살상 해결 루트:
 //   ② 생포(기절·포박·수면) 후 처분 선택 (돈만 챙기기 / 경비 초소 인계 / 그대로 떠나기)
-//   ③ 대화·설득·거래 (Foe.tr / Npc.tr 6성향과 체력·인연·냥·음식 협상)
+//   ③ 대화·설득·거래 (Foe.tr / Npc.tr 6성향과 체력·인연·닢·음식 협상)
 //   ④ 야생동물 먹이 투척 & 위협 추방 (횃불·바람통 팔찌 공기포)
 
 import { J } from '../core/korean';
@@ -25,6 +25,8 @@ import { rumor, rumorOf } from '../village/rumor';
 import { takePocketCash } from '../village/storage';
 import { CB, addStress, blog, checkEnd, endTurn, hpRatio, opponents, type Fighter } from './combat';
 import { unitAt, walkable } from './grid';
+
+export const mysteryCombatHook: { onResolved?: (n: Npc) => void } = {};
 
 const WILDLIFE_KINDS = new Set<Foe['kind']>([
   'bear', 'snake', 'dog', 'moose', 'fox', 'badger', 'squirrel', 'beast', 'sixleg',
@@ -129,7 +131,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
       rumorOf('banditSolved');
     }
     log(
-      `제압한 상대의 돈·소지품만 챙겨 놓아주었다.${silver ? ` (${silver}냥 획득` : ''}${wands ? ', 번개 지팡이 회수' : ''}${silver ? ')' : ''}`,
+      `제압한 상대의 돈·소지품만 챙겨 놓아주었다.${silver ? ` (${silver}닢 획득` : ''}${wands ? ', 번개 지팡이 회수' : ''}${silver ? ')' : ''}`,
     );
     return;
   }
@@ -155,7 +157,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
         rumorOf('banditSolved');
       }
       rumor(`${P.name}이(가) 서쪽 길목 도적을 산 채로 잡아 경비 초소에 넘겼다.`);
-      log(`제압한 도적 ${bandits.length}명을 경비 초소에 인계해 현상금 ${bounty}냥을 받았다.`);
+      log(`제압한 도적 ${bandits.length}명을 경비 초소에 인계해 현상금 ${bounty}닢을 받았다.`);
     }
     for (const n of villagers) {
       n.attitude = '경계';
@@ -186,6 +188,17 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
 export function handleCapturedEnemies(captured: Fighter[]) {
   const valid = captured.filter((e) => !e.dead && !e.fled && isHumanEnemy(e));
   if (!valid.length) return;
+  const culpritCap = valid.find(
+    (e) => !e.isFoe && G.mystery?.stage === 4 && !G.mysteryEnd && (e.ref as Npc).id === G.mystery.culpritId,
+  );
+  if (culpritCap) {
+    const culpritNpc = culpritCap.ref as Npc;
+    culpritNpc.attitude = '중립';
+    culpritNpc.key = null;
+    culpritNpc.path = [];
+    mysteryCombatHook.onResolved?.(culpritNpc);
+    return;
+  }
   const names = valid.map((e) => e.name).join(', ');
   const hasBandit = valid.some((e) => e.isFoe);
   const expectedBounty = valid.reduce((s, e) => s + (e.isFoe ? ((e.ref as Foe).kind === 'wandbandit' ? 45 : 25) : 0), 0);
@@ -195,7 +208,7 @@ export function handleCapturedEnemies(captured: Fighter[]) {
       fn: () => resolveCapturedChoice(valid, 'loot'),
     },
     {
-      label: hasBandit ? `② 경비 초소에 넘겨 현상금 받기 (+${expectedBounty}냥)` : '② 경비 초소에 사정을 알리고 인계하기',
+      label: hasBandit ? `② 경비 초소에 넘겨 현상금 받기 (+${expectedBounty}닢)` : '② 경비 초소에 사정을 알리고 인계하기',
       fn: () => resolveCapturedChoice(valid, 'bounty'),
     },
     {
@@ -245,6 +258,9 @@ function finishPeacefulExit(t: Fighter, line: string) {
   blog(line);
   addStress(-3);
   if (!checkEnd()) endTurn();
+  else if (!t.isFoe && G.mystery?.stage === 4 && !G.mysteryEnd && (t.ref as Npc).id === G.mystery.culpritId) {
+    mysteryCombatHook.onResolved?.(t.ref as Npc);
+  }
 }
 
 export function negotiateSurrender(t: Fighter): boolean {
@@ -274,7 +290,7 @@ export function negotiateBribeSilver(t: Fighter): boolean {
   const cost = bribeSilverCost(t);
   if (G.money < cost) return false;
   G.money -= cost;
-  finishPeacefulExit(t, `${cost}냥을 건네자 ${J(t.name, '이', '가')} 고개를 끄덕이고 물러난다.`);
+  finishPeacefulExit(t, `${cost}닢을 건네자 ${J(t.name, '이', '가')} 고개를 끄덕이고 물러난다.`);
   return true;
 }
 
@@ -315,7 +331,7 @@ function openNegotiateTarget(t: Fighter) {
       fn: () => negotiateBond(t),
     },
     {
-      label: `${cost}냥을 건네고 싸움을 멈춘다 (가진 돈 ${G.money}냥)`,
+      label: `${cost}닢을 건네고 싸움을 멈춘다 (가진 돈 ${G.money}닢)`,
       disabled: G.money < cost,
       fn: () => negotiateBribeSilver(t),
     },

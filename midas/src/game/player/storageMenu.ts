@@ -144,23 +144,23 @@ function openChestPut(h: Building, target: 'chest' | 'hidden', nearPantry: boole
 
   const opts: ChoiceOption[] = [
     {
-      label: `5냥 ${target === 'chest' ? '넣기' : '숨기기'} (지갑 ${G.money}냥)`,
+      label: `5닢 ${target === 'chest' ? '넣기' : '숨기기'} (지갑 ${G.money}닢)`,
       disabled: G.money < 5,
       fn: () => {
         G.money -= 5;
         box.money += 5;
-        log(`${title}에 5냥을 두었다.`);
+        log(`${title}에 5닢을 두었다.`);
         openChestPut(h, target, nearPantry);
       },
     },
     {
-      label: `가진 돈 전부 ${target === 'chest' ? '넣기' : '숨기기'} (${G.money}냥)`,
+      label: `가진 돈 전부 ${target === 'chest' ? '넣기' : '숨기기'} (${G.money}닢)`,
       disabled: G.money <= 0,
       fn: () => {
         const amt = G.money;
         G.money = 0;
         box.money += amt;
-        log(`${title}에 ${amt}냥을 두었다.`);
+        log(`${title}에 ${amt}닢을 두었다.`);
         openChestPut(h, target, nearPantry);
       },
     },
@@ -191,23 +191,23 @@ function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: bool
 
   const opts: ChoiceOption[] = [
     {
-      label: `5냥 꺼내기 (보관 ${box.money}냥)`,
+      label: `5닢 꺼내기 (보관 ${box.money}닢)`,
       disabled: box.money < 5,
       fn: () => {
         box.money -= 5;
         G.money += 5;
-        log(`${title}에서 5냥을 꺼냈다.`);
+        log(`${title}에서 5닢을 꺼냈다.`);
         openChestTake(h, target, nearPantry);
       },
     },
     {
-      label: `돈 전부 꺼내기 (${box.money}냥)`,
+      label: `돈 전부 꺼내기 (${box.money}닢)`,
       disabled: box.money <= 0,
       fn: () => {
         const amt = box.money;
         box.money = 0;
         G.money += amt;
-        log(`${title}에서 ${amt}냥을 꺼냈다.`);
+        log(`${title}에서 ${amt}닢을 꺼냈다.`);
         openChestTake(h, target, nearPantry);
       },
     },
@@ -240,7 +240,7 @@ function openChestMenu(h: Building, nearPantry: boolean) {
   if (nearPantry) opts.push({ label: '곳간을 본다', fn: () => openPantryMenu(h, true) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(
-    `내 몫 궤짝이다. ${lockDesc(h.lock)}\n궤짝: ${chest.money}냥 · ${stockSummary(chest.items)}\n마룻장 밑 숨긴 자리: ${hidden.money}냥 · ${stockSummary(hidden.items)} (${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})`,
+    `내 몫 궤짝이다. ${lockDesc(h.lock)}\n궤짝: ${chest.money}닢 · ${stockSummary(chest.items)}\n마룻장 밑 숨긴 자리: ${hidden.money}닢 · ${stockSummary(hidden.items)} (${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})`,
     opts,
     '나레이션',
   );
@@ -256,11 +256,11 @@ function takeFromNpcSafe(h: Building, amt: number) {
   h.money -= taken;
   if (h.chest) h.chest.money = h.money;
   G.money += taken;
-  log(`${h.name} 금고에서 ${taken}냥을 꺼냈다.`);
+  log(`${h.name} 금고에서 ${taken}닢을 꺼냈다.`);
   const fam = family(h);
   if (fam.length > 0) {
     for (const m of fam) addBond(m, -20);
-    addHouseLog(h, `금고에서 ${taken}냥을 도둑맞았다`);
+    addHouseLog(h, `금고에서 ${taken}닢을 도둑맞았다`);
     noteMinorCrime(`${h.name} 금고의 돈이 감쪽같이 사라졌대.`, Math.min(40, Math.max(15, taken)));
   }
 }
@@ -272,14 +272,14 @@ function showNpcSafeMoney(h: Building) {
   const opts: ChoiceOption[] = [];
   if (h.money > 0) {
     const chunk = Math.min(10, h.money);
-    opts.push({ label: `${chunk}냥 꺼낸다`, fn: () => { takeFromNpcSafe(h, chunk); showNpcSafeMoney(h); } });
+    opts.push({ label: `${chunk}닢 꺼낸다`, fn: () => { takeFromNpcSafe(h, chunk); showNpcSafeMoney(h); } });
     if (h.money > chunk) {
-      opts.push({ label: `전부 꺼낸다 (${h.money}냥)`, fn: () => { takeFromNpcSafe(h, h.money); showNpcSafeMoney(h); } });
+      opts.push({ label: `전부 꺼낸다 (${h.money}닢)`, fn: () => { takeFromNpcSafe(h, h.money); showNpcSafeMoney(h); } });
     }
   }
   opts.push({ label: '닫는다', fn: () => {} });
   const emptyNote = famCount === 0 ? ' 집을 지키는 식구가 남아 있지 않다.' : '';
-  choose(`${h.name}의 금고다. 안에 ${h.money}냥이 들어 있다.${emptyNote}`, opts, '나레이션');
+  choose(`${h.name}의 금고다. 안에 ${h.money}닢이 들어 있다.${emptyNote}`, opts, '나레이션');
 }
 
 function wakeSleeperOnLock(h: Building, prob: number): boolean {

@@ -61,8 +61,8 @@ export function timedEvents(d: number, t: number) {
   if (t === 8 * 60) {
     if (d === JDAY + 1 || (chance(0.15) && G.stonePrice < 6)) {
       G.stonePrice++;
-      log(`무역주에서 보온석 값을 올렸다는 소식이 온다. 이제 하룻밤 ${G.stonePrice}냥.`);
-      rumor(`돌 값이 ${G.stonePrice}냥이 됐대. 못 사는 집이 나올 거야.`);
+      log(`무역주에서 보온석 값을 올렸다는 소식이 온다. 이제 하룻밤 ${G.stonePrice}닢.`);
+      rumor(`돌 값이 ${G.stonePrice}닢이 됐대. 못 사는 집이 나올 거야.`);
     }
     if (d >= 4 && (d === 4 || (d - G.lastCaravan >= 5 && chance(0.5)))) caravan();
     const hasK = G.npcs.some((n) => n.job === '기사');
@@ -171,7 +171,7 @@ export function maybeIntroVisitor(d: number, t: number) {
     !n.glow &&
     !BUSY_VISITOR.has(n.key ?? '') &&
     n.job !== '아이' &&
-    n.job !== '기둥' &&
+    n.job !== '현자' &&
     !n.job.startsWith('잡화점') &&
     (!n.outsider || n.job === '무역주 상인');
   const pool = G.npcs.filter((n) => okBase(n) && n.home !== P.home && !n.home?.visitor);
@@ -226,11 +226,11 @@ export function maybeIntroVisitor(d: number, t: number) {
           ? '“서쪽 길목에 도적들이 뻗쳐서 장터 도구랑 밀가루 값이 들썩이고 있더군.”'
           : '“마른 바람이 이어져서 밀이랑 빵 값이 크게 치솟고 있어.”';
   } else if (G.clues.includes('start') && !G.mysteryEnd) {
-    topic = `“기둥 어르신이 떠나신 뒤 ${pillarH.name}엔 손자만 남았는데, 장터에 영주의 방까지 붙어 뒤숭숭하더군.”`;
+    topic = `“현자 어르신이 떠나신 뒤 ${pillarH.name}엔 손자만 남았는데, 장터에 영주의 방까지 붙어 뒤숭숭하더군.”`;
   } else if (shortageLine) {
     topic = `“요즘 잡화점 시세를 보니 ${shortageLine} 물건이 귀해져서 값을 꽤 쳐준다더라.”`;
   } else {
-    topic = '“해 질 무렵이면 광장 장터나 중앙 여관에 사람들이 모여 소식을 나누곤 해. 기둥의 빈집 얘기며 장터 물가며 들을 게 많아.”';
+    topic = '“해 질 무렵이면 광장 장터나 중앙 여관에 사람들이 모여 소식을 나누곤 해. 현자의 빈집 얘기며 장터 물가며 들을 게 많아.”';
   }
   const guide = '“밭일 끝나면 집에만 있지 말고 광장 안내판이나 중앙 여관 쪽에도 들러 봐. 마을 돌아가는 일을 한눈에 들을 수 있을 거야.”';
   visitor.speech = { text: '밭일 끝나면 광장이나 여관에도 들러 봐.', until: G.mins + 40 };

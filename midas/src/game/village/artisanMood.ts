@@ -171,12 +171,12 @@ export function intactLimbsOf(n: Npc): LimbName[] {
   return LIMB_NAMES.filter((l) => n.body[l].hp > 0);
 }
 
-/** 재질 희귀도에 따른 팔다리/파편 매입가 (금·귀금속·특수 재질 600냥, 화강암 등 일반 재질 300냥) */
+/** 재질 희귀도에 따른 팔다리/파편 매입가 (금·귀금속·특수 재질 600닢, 화강암 등 일반 재질 300닢) */
 export function matPartPrice(mat: string): number {
   return /금|은|백금|보석|루비|진주|강철|제트점토|심판관/.test(mat) ? 600 : 300;
 }
 
-/** 주민에게서 무작위 팔다리 1곳을 떼어 변환 재질 조각을 돈(300/600냥)이나 인연으로 받아낸다 */
+/** 주민에게서 무작위 팔다리 1곳을 떼어 변환 재질 조각을 돈(300/600닢)이나 인연으로 받아낸다 */
 export function takeMatPartFromNpc(donor: Npc, paySilver: number): LimbName | null {
   const limbs = intactLimbsOf(donor);
   if (!limbs.length) return null;
@@ -201,7 +201,7 @@ export function takeMatPartFromNpc(donor: Npc, paySilver: number): LimbName | nu
       tag: 'moodPart',
     });
   }
-  log(`${J(donor.name, '이', '가')} 굳힌 ${severed}(${donor.mat})을 떼어 건넸다.${paySilver > 0 ? ` (-${paySilver}냥)` : ' (인연으로 수락)'}`);
+  log(`${J(donor.name, '이', '가')} 굳힌 ${severed}(${donor.mat})을 떼어 건넸다.${paySilver > 0 ? ` (-${paySilver}닢)` : ' (인연으로 수락)'}`);
   rumor(`${J(donor.name, '이', '가')} ${J(P.name, '에게', '에게')} 자기 ${J(severed, '을', '를')} 떼어 줬대…`);
   return severed;
 }

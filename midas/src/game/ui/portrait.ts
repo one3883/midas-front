@@ -209,8 +209,8 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '학생': ['youth'],
   '아이': ['youth'],
   '잡화점 아들': ['youth'],
-  '기둥 가문': ['youth'],
-  '기둥': ['elder'],
+  '현자 가문': ['youth'],
+  '현자': ['elder'],
 };
 
 function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number; name?: string }): string[] {
@@ -340,9 +340,9 @@ function pickPortraitFor(cacheKey: string, candidates: string[], seed: number): 
 const CLOTHES: Record<string, string> = {
   '농부': 'green_vest', '흙꾼': 'brown_leather_vest', '강꾼': 'grey_vest', '상인': 'yellow_doublet',
   '경비병': 'iron_breastplate', '경비대장': 'silver_breastplate', '기사': 'silver_breastplate', '교사': 'purple_robe',
-  '학생': 'grey_vest', '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '기둥': 'green_robe',
+  '학생': 'grey_vest', '아이': 'brown_leather_doublet', '헌터': 'red_brute', '보온석 관리인': 'orange_vest', '현자': 'green_robe',
   '징세관': 'purple_doublet', '잡화점 주인': 'yellow_doublet', '잡화점 안주인': 'orange_vest', '잡화점 아들': 'brown_leather_doublet',
-  '상단 호위': 'grey_brute', '무역주 상인': 'pink_doublet', '기둥 가문': 'green_robe',
+  '상단 호위': 'grey_brute', '무역주 상인': 'pink_doublet', '현자 가문': 'green_robe',
 };
 
 const pickH = <T>(arr: readonly T[], n: number, salt: number) => arr[hash(n, salt) % arr.length];

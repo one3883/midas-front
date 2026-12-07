@@ -109,7 +109,7 @@ export interface Building {
   name: string;
   floors: Pos[]; // 안쪽 바닥 칸들
   door: Pos;
-  money: number; // 집의 냥 (집이 아니면 쓰지 않음)
+  money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
   coldNights?: number; // 보온석 없이 보낸 밤 수
@@ -146,9 +146,9 @@ export interface LaborJob {
   workerId: number; // 일꾼 NPC id
   tiles: number[]; // 남은 밭 칸 번호 목록
   done: number; // 완료한 칸 수
-  paid: number; // 지금까지 지급한 품삯(냥)
-  reserved: number; // 고용주 집에서 미리 확보해 둔 남은 예산(냥)
-  rate: number; // 완료 1칸당 품삯(냥)
+  paid: number; // 지금까지 지급한 품삯(닢)
+  reserved: number; // 고용주 집에서 미리 확보해 둔 남은 예산(닢)
+  rate: number; // 완료 1칸당 품삯(닢)
   day: number; // 일감이 만들어진 날
   target?: number; // 지금 작업 중인 칸 번호
   fieldLabel?: string; // 일터 설명 (예: '동쪽 밭')
@@ -436,7 +436,7 @@ export interface Player {
   jailedUntil: number;
   murders?: number; // 발각된 살인 건수
   hiddenMurders?: number; // 목격자 없이 저지른 은밀한 살인 건수
-  bounty?: number; // 걸린 벌금·현상금 (냥)
+  bounty?: number; // 걸린 벌금·현상금 (닢)
   wantedLevel?: 0 | 1 | 2; // 0 무죄, 1 수배(벌금·구금 가능), 2 중범죄 지명수배(적대·상점 거부·연방 토벌)
   seenTwisted: boolean;
   envAcc: number;
@@ -734,6 +734,29 @@ export interface DramaState {
   kind: DramaKind;
   otherId: number;
   until: number;
+}
+
+export type MysteryArchetype = 'grudge' | 'ambition' | 'secret';
+
+export interface MysteryState {
+  stage: 0 | 1 | 2 | 3 | 4;
+  archetype: MysteryArchetype;
+  culpritId: number;
+  motive: string;
+  weaponTrace: string;
+  alibiGap: string;
+  suspectIds: number[];
+  falseSuspectId?: number;
+  nearNoticed: boolean;
+  enteredPrompted?: boolean;
+  inspectedScene: boolean;
+  askedSmithOrDepot: boolean;
+  askedInn: boolean;
+  stage3At?: number;
+  agitated: boolean;
+  evidenceName?: string;
+  foreignPlotClue: boolean;
+  confessedInCombat?: boolean;
 }
 
 export type RumorTopic = 'brawl' | 'quarrel' | 'secretLeak' | 'theft' | 'twistedKin' | 'smuggle' | 'other';

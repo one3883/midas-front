@@ -321,7 +321,7 @@ export function leakSecretToNpc(
   d = dayOf(),
 ): boolean {
   if (!speaker.life || !listener.life || speaker === listener) return false;
-  if (listener.job === '아이' || listener.job === '기둥') return false;
+  if (listener.job === '아이' || listener.job === '현자') return false;
   speaker.dramaState = { kind: 'leaked', otherId: listener.id, until: G.mins + 20 };
   addNpcLog(speaker, `${place}에서 참지 못하고 ${listener.name}에게 ${secretHouseLabel(B[secret.houseIdx])} 이야기를 털어놓았다`);
   reactToLeakedSecret(listener, secret, speaker, d);

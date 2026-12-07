@@ -30,7 +30,7 @@ function encounterGroup(night: boolean): Foe[] {
   } else if (r < (night ? 0.72 : 0.56)) {
     const c = 1 + (chance(0.5) ? 1 : 0);
     for (let k = 0; k < c; k++)
-      g.push({ kind: 'beast', name: '가시등 도마뱀', x: 0, y: 0, hp: 10, max: 10, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [150, 110, 80], desc: '알둥지 기둥이 빚다 버린 생물이 황무지에서 야생화했다. 대륙 생물 도감에도 없는 모양이다.' });
+      g.push({ kind: 'beast', name: '가시등 도마뱀', x: 0, y: 0, hp: 10, max: 10, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [150, 110, 80], desc: '알둥지 현자가 빚다 버린 생물이 황무지에서 야생화했다. 대륙 생물 도감에도 없는 모양이다.' });
   } else if (r < (night ? 0.78 : 0.74)) {
     if (chance(0.45)) g.push(makeFox(0, 0));
     else {

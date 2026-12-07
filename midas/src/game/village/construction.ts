@@ -1,6 +1,6 @@
 // 남쪽 농지길 아래 새 집 짓기 · 무일푼 이주민 처리.
 //
-// - 새 식구·새 경비병은 기존 빈집에 들어가지 않고, 목수(목수 겸 수레공)에게 큰돈(60냥)을 내고
+// - 새 식구·새 경비병은 기존 빈집에 들어가지 않고, 목수(목수 겸 수레공)에게 큰돈(60닢)을 내고
 //   남쪽 농지길 아래 새터에 며칠(3일)에 걸쳐 새 집을 지어 완공 뒤 입주한다.
 // - 목수에게 줄 돈이 없거나 목수·부지가 없으면 밖을 배회하다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
 
@@ -20,7 +20,7 @@ import { addTrauma } from '../units/people';
 import { assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
 import { rumor } from './rumor';
 
-/** 목수에게 집 한 채를 짓는 데 내는 비용 (냥) */
+/** 목수에게 집 한 채를 짓는 데 내는 비용 (닢) */
 export const HOUSE_BUILD_COST = 60;
 /** 집이 완공되기까지 걸리는 시간 (3일 = 4320분) */
 export const HOUSE_BUILD_MINS = 3 * 1440;
@@ -143,7 +143,7 @@ export function startHouseConstruction(
     s.buildSiteId = site.id;
     s.path = [];
   }
-  log(`${J(who(carp), '에게', '에게')} ${HOUSE_BUILD_COST}냥을 치르고 남쪽 새터에 ${J(site.name, '을', '를')} 짓기 시작했다. 완공까지는 사흘 걸린다.`);
+  log(`${J(who(carp), '에게', '에게')} ${HOUSE_BUILD_COST}닢을 치르고 남쪽 새터에 ${J(site.name, '을', '를')} 짓기 시작했다. 완공까지는 사흘 걸린다.`);
   rumor(`남쪽 농지길 아래에 ${site.name} 터를 닦는 망치 소리가 울린다.`);
   return site;
 }

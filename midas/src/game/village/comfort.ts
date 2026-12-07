@@ -71,7 +71,7 @@ export function comfortWays(n: Npc): { way: ComfortWay; label: string; disabled:
       disabled: !food,
     },
   ];
-  if (bothInInn(n)) ways.push({ way: 'drink', label: `곁에 앉아 잔을 채워 준다 (${DRINK_PRICE}냥)`, disabled: G.money < DRINK_PRICE });
+  if (bothInInn(n)) ways.push({ way: 'drink', label: `곁에 앉아 잔을 채워 준다 (${DRINK_PRICE}닢)`, disabled: G.money < DRINK_PRICE });
   ways.push({ way: 'work', label: `대신 일을 거든다 (기력 ${WORK_STAMINA})`, disabled: P.stamina < WORK_STAMINA });
   return ways;
 }

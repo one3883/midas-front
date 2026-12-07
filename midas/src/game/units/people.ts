@@ -198,16 +198,16 @@ export function initPeople() {
     }
   }
 
-  // 기둥 일가는 심판 몇 달 전 살해당했다. 기둥과 손자 기록은 남기되 빈집(0명)으로 둔다
-  G.pillar = mk('기둥', pillarH, 298, { mat: '기름진 흙' });
+  // 현자 일가는 심판 몇 달 전 살해당했다. 현자와 손자 기록은 남기되 빈집(0명)으로 둔다
+  G.pillar = mk('현자', pillarH, 298, { mat: '기름진 흙' });
   removeNpc(G.pillar);
-  digGrave(`기둥 ${G.pillar.name}`);
-  G.heir = mk('기둥 가문', pillarH, 74 + R(40));
+  digGrave(`현자 ${G.pillar.name}`);
+  G.heir = mk('현자 가문', pillarH, 74 + R(40));
   removeNpc(G.heir);
-  digGrave(`기둥 가문 ${G.heir.name}`);
+  digGrave(`현자 가문 ${G.heir.name}`);
   pillarH.money = 0;
   pillarH.hunger = 0;
-  pillarH.householdLabel = '기둥 일가 빈집';
+  pillarH.householdLabel = '현자 일가 빈집';
 
   // 주인공이 얹혀사는 농가 식구 2명은 처음부터 아는 사이
   const playerHome = houses[5];
@@ -264,7 +264,7 @@ export const family = (h: Building) => G.npcs.filter((n) => n.home === h);
 
 /** 글에 쓸 이름. 이름을 모르면 "이름 모를 농부"처럼 부른다 */
 export const who = (n: Person) =>
-  n.isPlayer ? '너' : n.met ? n.name : n.job === '기둥' ? '기둥 어르신' : `이름 모를 ${n.job}`;
+  n.isPlayer ? '너' : n.met ? n.name : n.job === '현자' ? '현자 어르신' : `이름 모를 ${n.job}`;
 
 /** 들고 있던 훔친 물품·돈을 그 자리 땅에 떨어뜨린다 */
 export function dropCarryItem(n: Npc) {
@@ -338,7 +338,7 @@ const SKINS = [[232, 196, 160], [214, 170, 128], [186, 140, 100], [150, 108, 76]
 /** 머리색·피부색·(아이는) 옷 색을 정한다. 그림 그릴 때 쓴다 */
 export function dress(n: Npc) {
   n.hair =
-    n.job === '기둥' ? [236, 236, 228]
+    n.job === '현자' ? [236, 236, 228]
     : n.job === '기사' ? [168, 174, 188]
     : n.job === '경비병' || n.job === '경비대장' ? [150, 156, 166]
     : n.age > 360 ? [170, 166, 160] // 아무도 늙지 않는다. 연방이 서기 전 늙은 채 미다스를 받은 옛 세대만 머리가 희다

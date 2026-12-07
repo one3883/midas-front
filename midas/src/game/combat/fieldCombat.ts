@@ -139,7 +139,7 @@ export function killFoe(f: Foe, by: Person) {
       }
       if (drop.silver) {
         G.money += drop.silver;
-        got.push(`${drop.silver}냥`);
+        got.push(`${drop.silver}닢`);
       }
       log(`${J(f.name, '이', '가')} 쓰러진다.${got.length ? ` ${got.join(', ')}을(를) 챙겼다.` : ''}`);
     } else {
@@ -150,7 +150,7 @@ export function killFoe(f: Foe, by: Person) {
       if (seen(f.x, f.y) || f.kind === 'bear') {
         log(
           by.job === '숲 사냥꾼' || by.job === '헌터'
-            ? `${J(who(by), '이', '가')} ${J(f.name, '을', '를')} 활로 쓰러뜨렸다. (+${drop.hunterBounty}냥)`
+            ? `${J(who(by), '이', '가')} ${J(f.name, '을', '를')} 활로 쓰러뜨렸다. (+${drop.hunterBounty}닢)`
             : `${J(who(by), '이', '가')} ${J(f.name, '을', '를')} 쓰러뜨렸다.`,
         );
       }

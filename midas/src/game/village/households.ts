@@ -21,7 +21,7 @@ export interface HouseholdSpec {
   tier: WealthTier;
   /** 배정할 경작지 칸 수 (0이면 밭 없음) */
   plotSize: number;
-  /** 시작 자금 (냥) */
+  /** 시작 자금 (닢) */
   initialMoney: number;
   /** 시작 곳간 식량 목표 일수 */
   foodDays: number;

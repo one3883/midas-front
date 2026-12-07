@@ -80,7 +80,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     if (tool !== debris.tool) return fail(debris.hint);
     if (!pay(3, '밭일')) return fail(warning);
     tile[i] = HOME_FIELD;
-    return done('걸리던 것을 걷어냈다. 그 아래 기둥이 남긴 흙이 드러났다.');
+    return done('걸리던 것을 걷어냈다. 그 아래 현자가 남긴 흙이 드러났다.');
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
     actor.canWater = CAN_CAPACITY;

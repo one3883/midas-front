@@ -98,7 +98,7 @@ function sellRows(): Row[] {
       id: l.item,
       item: l.item,
       name: l.tag ? `${l.name} ×${l.n} [${l.tag}]` : `${l.name} ×${l.n}`,
-      info: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}냥)` : l.tag ? `시세 상승 (평소 ${l.basePrice}냥)` : baseNote,
+      info: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}닢)` : l.tag ? `시세 상승 (평소 ${l.basePrice}닢)` : baseNote,
       price: unitPrice === null ? '' : `${unitPrice}`,
       dim: unitPrice === null || storeBroke,
       one: () => sell(l, 1),
@@ -113,21 +113,21 @@ function sellRows(): Row[] {
 function buy(w: SeedWare, q: number) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
   const r = buySeeds(P, w, q);
-  store.msg = r.ok ? `${ITEM_NAMES[w.item]} ${q}개를 ${r.money}냥에 샀다.` : `${r.reason}.`;
+  store.msg = r.ok ? `${ITEM_NAMES[w.item]} ${q}개를 ${r.money}닢에 샀다.` : `${r.reason}.`;
   if (r.ok) { playSfx('coin'); log(store.msg); }
 }
 
 function buyOther(s: SupplyWare, q: number) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
   const r = buySupply(P, s, q);
-  store.msg = r.ok ? `${s.name} ${q}개를 ${r.money}냥에 샀다.` : `${r.reason}.`;
+  store.msg = r.ok ? `${s.name} ${q}개를 ${r.money}닢에 샀다.` : `${r.reason}.`;
   if (r.ok) { playSfx('coin'); log(store.msg); }
 }
 
 function sell(l: BagLine, q: number) {
   const r = sellItem(P, l.item, q);
   store.msg = r.ok
-    ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}냥을 받았다.${l.isCrop ? ' (장터 매물로 진열)' : ''}`
+    ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}닢을 받았다.${l.isCrop ? ' (장터 매물로 진열)' : ''}`
     : `${r.reason}.`;
   if (r.ok) { playSfx('coin'); log(store.msg); }
 }
@@ -140,14 +140,14 @@ function sellAllCrops() {
       return maxQ > 0 ? sellItem(P, l.item, maxQ) : { ok: false as const, reason: '' };
     })
     .reduce((s, r) => s + (r.ok ? r.money : 0), 0);
-  store.msg = got > 0 ? `거둔 것을 넘기고 ${got}냥을 받았다. (장터 매물로 진열)` : `잡화점 금고가 모자란다 (보유 ${generalStore.money}냥).`;
+  store.msg = got > 0 ? `거둔 것을 넘기고 ${got}닢을 받았다. (장터 매물로 진열)` : `잡화점 금고가 모자란다 (보유 ${generalStore.money}닢).`;
   if (got > 0) playSfx('coin');
   log(store.msg);
 }
 
-/** 돈 표시: 주머니 아이콘 + 냥 (오른쪽 끝을 rx에 맞춘다) */
+/** 돈 표시: 주머니 아이콘 + 닢 (오른쪽 끝을 rx에 맞춘다) */
 function money(rx: number, y: number, n: number, color = PARCH_GOLD) {
-  const s = `${n}냥`;
+  const s = `${n}닢`;
   const w = textWidth(s, 9);
   sprite('iconPurse', rx - w - 11, y + 2);
   text(s, rx - w, y, 9, color);
@@ -161,7 +161,7 @@ export function drawStore() {
   const H = BASE_H - 8;
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('classicPanel', x, y, W, H);
-  text(`잡화점 장부 · ${store.keeper} (금고 ${generalStore.money}냥)`, x + 10, y + 7, 11, PARCH_TITLE);
+  text(`잡화점 장부 · ${store.keeper} (금고 ${generalStore.money}닢)`, x + 10, y + 7, 11, PARCH_TITLE);
   money(x + W - 10, y + 8, G.money);
 
   // 탭

@@ -947,11 +947,11 @@ export function endCombat(res: CombatResult) {
     else if (r.kind === 'bandit') {
       const m = 10 + R(20);
       G.money += m;
-      loot.push(`${m}냥`);
+      loot.push(`${m}닢`);
     } else if (r.kind === 'wandbandit') {
       const m = 10 + R(20);
       G.money += m;
-      loot.push(`${m}냥`);
+      loot.push(`${m}닢`);
       if (r.charges) {
         P.wand = (P.wand || 0) + r.charges;
         equipRelic('wand');
@@ -966,7 +966,7 @@ export function endCombat(res: CombatResult) {
       const silver = r.kind === 'bear' || r.kind === 'moose' || r.kind === 'snake' ? 2 : r.kind === 'beast' || r.kind === 'sixleg' ? 1 : 0;
       if (meatN) { addItem(P.inv, 'meat', meatN); got.push(`고기 ${meatN}덩이`); }
       if (hideN) { addItem(P.inv, 'hide', hideN); got.push(`가죽 ${hideN}장`); }
-      if (silver) { G.money += silver; got.push(`${silver}냥`); }
+      if (silver) { G.money += silver; got.push(`${silver}닢`); }
       loot.push(`${r.name}: ${got.join(', ')}`);
     } else if (r.kind !== 'tw') {
       // 호수 짐승: 몸은 물속으로 가라앉고, 건질 수 있는 것만 건진다

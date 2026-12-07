@@ -52,7 +52,7 @@ export function traumaBand(n: Npc): 0 | 1 | 2 | 3 {
 
 /** 틀어박힘이 적용되지 않는 사람 (일과가 따로 정해진 사람) */
 function exemptFromWithdraw(n: Npc): boolean {
-  return n.job === '아이' || n.job === '기둥' || !!n.outsider || !!n.home.visitor;
+  return n.job === '아이' || n.job === '현자' || !!n.outsider || !!n.home.visitor;
 }
 
 /**

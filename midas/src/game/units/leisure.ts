@@ -123,7 +123,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   if (free.key !== 'eve') add({ key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 }, false, sum(10, [tr(n, '사교성', 0.35)]));
 
   // ── 여관 모임 (드워프 포트리스식 선술집): 일 후 저녁·비 오는 날 모여 먹고 이야기한다 ──
-  if (n.home !== innH && n.job !== '아이' && n.job !== '기둥' && free.zone !== 'inn') {
+  if (n.home !== innH && n.job !== '아이' && n.job !== '현자' && free.zone !== 'inn') {
     const reckless = isRecklessTavernGoer(n);
     const reserve = tavernCashReserve(day, home);
     const hasSurplus = home.money >= reserve + 4;

@@ -28,9 +28,10 @@ export interface ObjectiveSummary {
 }
 
 const MYSTERY_END_LABELS: Record<string, string> = {
-  told: '범인을 경비대장에게 넘겼다',
-  revenge: '범인을 기둥 손자에게 알렸다',
-  silent: '범인을 알았으나 입을 다물었다',
+  told: '진범을 경비대장에게 고발해 초소에 구금했다',
+  revenge: '범인을 현자 손자에게 알렸다',
+  silent: '진범이 잿빛 하류로 도주하도록 눈감아 주었다',
+  blackmail: '약점 거래로 이웃 주 밀정 배후 단서를 손에 넣었다',
   gone: '범인이 먼저 사라져 진실이 묻혔다',
 };
 
@@ -135,19 +136,20 @@ export function objectiveSummary(): ObjectiveSummary {
       ? `집 식량 ${homeMeals}끼(약 ${Math.floor((homeMeals / homeNeed) * 10) / 10}일분)${P.home.hunger > 0 ? ` · ${P.home.hunger}일째 끼니 부족` : ''}`
       : `곳간 ${homeMeals}끼 · 가방 먹을 것 ${bagFoods}개`;
   const notePart = P.notes?.length ? ` · 수첩 ${P.notes.length}줄` : '';
-  const statusLine = `소지금 ${G.money}냥 · 배부름 ${Math.ceil(P.full)}(${fullBand()}) · ${foodPart}${notePart}`;
+  const statusLine = `소지금 ${G.money}닢 · 배부름 ${Math.ceil(P.full)}(${fullBand()}) · ${foodPart}${notePart}`;
   const personal = `${sit}\n${statusLine}`;
 
   // ③ 마을의 의문과 소문
-  const clueCount = ['scene', 'grudge', 'chisel'].filter((k) => G.clues.includes(k)).length;
+  const mo = mysteryObjective();
   let mysteryLine: string;
   if (G.mysteryEnd) {
     const endDesc = MYSTERY_END_LABELS[G.mysteryEnd] ?? '사건이 마무리되었다';
-    mysteryLine = `${pillarH.name}: ${endDesc}${G.clues.includes('erased') ? ' (중앙주가 병사로 지웠다)' : ''}`;
-  } else if (G.clues.includes('start')) {
-    mysteryLine = `${pillarH.name} 단서 ${clueCount}/3: ${mysteryObjective() ?? '단서를 더 모아 보라'}`;
+    const extra = G.mystery?.foreignPlotClue ? ' · [배후 추적: 이웃 주 밀정 단서 확보]' : '';
+    mysteryLine = `${pillarH.name}: ${endDesc}${G.clues.includes('erased') ? ' (중앙주가 병사로 지웠다)' : ''}${extra}`;
+  } else if (mo) {
+    mysteryLine = `${pillarH.name} 사건(${mo})`;
   } else {
-    mysteryLine = `${pillarH.name}: 기둥 어르신이 살해된 채 손자만 남았다. 아직 영주의 방이 붙기 전이다.`;
+    mysteryLine = `${pillarH.name}: 0단계 — ${pillarH.name} 문 앞을 지나가거나 경비대장에게 말을 걸어 보라.`;
   }
   const latestChronicle = recentChronicleLines(1);
   const chronicleLine = latestChronicle.length

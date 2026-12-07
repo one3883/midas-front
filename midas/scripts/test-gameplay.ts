@@ -105,13 +105,14 @@ import { handCost } from '../src/game/rules/stamina';
 import { eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { logLines } from '../src/game/ui/log';
-import { hideout } from '../src/game/map/map';
+import { hideout, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
 import { maybeIntroVisitor } from '../src/game/village/events';
 import { villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
 import { SIGNPOSTS } from '../src/game/rules/wayfinding';
+import { inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, stepMysteryProximity } from '../src/game/village/mystery';
 
 seedEvents(412);
 initVillage();
@@ -181,7 +182,7 @@ for (let i = 0; i < 15; i++) {
   if (!G.foes.includes(bear)) { killed = true; break; }
 }
 assert.equal(killed, true, '숲 사냥꾼이 곰을 사냥해야 함');
-assert.equal(fh.home.money - money0, 4, '곰 사냥 포상금은 균형 있게 4냥이어야 함');
+assert.equal(fh.home.money - money0, 4, '곰 사냥 포상금은 균형 있게 4닢이어야 함');
 
 const pBear = makeBear(sx + 1, sy);
 G.foes.push(pBear);
@@ -269,7 +270,7 @@ assert.equal(cautiousH.money, 6, '건실한 주민은 살림 여유가 부족하
 
 const recklessNpc = family(cautiousH).find((m) => m !== cautiousNpc && m.job !== '아이') ?? cautiousNpc;
 const innBeforeReckless = innH.money;
-cautiousH.money = 5; // 딱 stew 5냥만 있음 -> 써 버리면 빈털터리
+cautiousH.money = 5; // 딱 stew 5닢만 있음 -> 써 버리면 빈털터리
 recklessNpc.tr.자기보호 = 15;
 recklessNpc.tr.의리 = 15;
 recklessNpc.tavernSlot = undefined;
@@ -363,8 +364,8 @@ for (const b of [...houses, generalStore, innH]) {
 refreshVillageShortages();
 assert.equal(shortageTierOf('meat'), 2, '마을에 고기가 바닥나면 극심한 품귀(2단계)여야 함');
 assert.equal(sellPriceTag('meat'), '급구 ×2');
-assert.equal(sellPrice('meat'), 4, '고기가 급구 상태일 때 잡화점 매입가가 2배(2->4냥)여야 함');
-assert.equal(directDeliveryPrice('meat'), 7, '고기가 급구 상태일 때 여관 직납가는 7냥이어야 함');
+assert.equal(sellPrice('meat'), 4, '고기가 급구 상태일 때 잡화점 매입가가 2배(2->4닢)여야 함');
+assert.equal(directDeliveryPrice('meat'), 7, '고기가 급구 상태일 때 여관 직납가는 7닢이어야 함');
 
 G.crisis = { kind: 'bear', untilDay: 20, reason: '사나운 곰으로 사냥길 막힘', goods: ['meat', 'hide'] };
 innH.goods = { ...innH.goods, meat: 1 };
@@ -592,7 +593,7 @@ assert.ok(houses.some((h) => h.floors.some(([x, y]) => furn[I(x, y)] === F_KITCH
 
 // 16. 트라우마 버티는 법: 분노형만 늘 난동 · 다른 사람은 낮은 확률 · 틀어박힘 · 집에서 무너짐 · 위로하기
 G.foes = [];
-const adultsForCoping = G.npcs.filter((n) => n.home !== innH && !['아이', '기둥', '학생'].includes(n.job) && !n.outsider && !n.home.visitor);
+const adultsForCoping = G.npcs.filter((n) => n.home !== innH && !['아이', '현자', '학생'].includes(n.job) && !n.outsider && !n.home.visitor);
 const calmNpc = adultsForCoping[0];
 Object.assign(calmNpc.tr, { 인정: 60, 자기보호: 60, 야망: 30, 사교성: 50, 의리: 70 });
 assert.equal(copingOf(calmNpc), '털어놓음', '두드러진 성향이 없으면 털어놓아 버텨야 함');
@@ -1226,7 +1227,7 @@ saveGame();
 pHome.chest = { money: 0, items: {} };
 loadGame();
 const pHomeAfterLoad = P.home!;
-assert.equal(pHomeAfterLoad.chest?.money, 5, '저장 후 불러와도 궤짝 돈 5냥이 남아야 함');
+assert.equal(pHomeAfterLoad.chest?.money, 5, '저장 후 불러와도 궤짝 돈 5닢이 남아야 함');
 assert.equal(pHomeAfterLoad.chest?.items.bread, 1, '저장 후 불러와도 궤짝 빵 1개가 남아야 함');
 pHomeAfterLoad.goods = {};
 pHomeAfterLoad.pantry = {};
@@ -1296,8 +1297,8 @@ for (let i = 0; i < 40 && thief!.theft && thief!.theft.phase !== 'return'; i++) 
   stepTheft(thief!, stepCell);
 }
 assert.equal(thief!.theft?.phase, 'return', '자물쇠가 없으면 궤짝 돈을 가져가야 함');
-assert.equal(thief!.theft?.cash, 4, '궤짝에서 4냥을 훔쳐야 함');
-assert.equal(pHomeAfterLoad.chest.money, 6, '궤짝 돈이 6냥 남아야 함');
+assert.equal(thief!.theft?.cash, 4, '궤짝에서 4닢을 훔쳐야 함');
+assert.equal(pHomeAfterLoad.chest.money, 6, '궤짝 돈이 6닢 남아야 함');
 
 // 9.5 나무 빗장(1): 뒤지는 동안 자는 어른 깨우기 확률 1이면 반드시 잡힌다
 resetThief();
@@ -1364,14 +1365,14 @@ assert.equal(logLines.length, logsBeforeRobNotice + 1, '아침 알림 로그가 
 assert.ok(logLines[logLines.length - 1].t.includes('빵 1덩이'), '아침 알림에 훔쳐간 품목이 포함되어야 함');
 assert.equal(notifyPlayerRobbedMorning(), false, '이미 알린 흔적은 다시 알리지 않아야 함');
 
-// 9.8 대장장이에게 쇠 자물쇠 사기: P.home.lock === 2, 돈 25냥 감소
+// 9.8 대장장이에게 쇠 자물쇠 사기: P.home.lock === 2, 돈 25닢 감소
 const lockSmith = G.npcs.find((n) => n.job === '대장장이');
 assert.ok(lockSmith, '대장장이가 있어야 함');
 pHomeAfterLoad.lock = 0;
 G.money = 30;
 assert.equal(buyLock(lockSmith!, 2), true, '쇠 자물쇠 구매에 성공해야 함');
 assert.equal(pHomeAfterLoad.lock, 2, '구매 후 P.home.lock === 2 여야 함');
-assert.equal(G.money, 5, '쇠 자물쇠 가격 25냥이 차감되어야 함');
+assert.equal(G.money, 5, '쇠 자물쇠 가격 25닢이 차감되어야 함');
 
 // 9.10 돈을 훔친 도둑이 가는 길에 죽으면 그 자리에 coin이 떨어지고 피해 집 돈은 돌아가지 않는다
 resetThief();
@@ -1388,7 +1389,7 @@ for (let i = 0; i < 40 && thief!.theft && thief!.theft.phase !== 'return'; i++) 
   stepTheft(thief!, stepCell);
 }
 assert.equal(thief!.carry?.cash, 4, '돈을 훔친 도둑은 n.carry.cash를 들어야 함');
-assert.equal(pHomeAfterLoad.chest.money, 6, '궤짝 돈 4냥이 빠져나갔어야 함');
+assert.equal(pHomeAfterLoad.chest.money, 6, '궤짝 돈 4닢이 빠져나갔어야 함');
 const dropX = thief!.x;
 const dropY = thief!.y;
 const coinsBeforeDeath = G.items
@@ -1398,7 +1399,7 @@ npcDie(thief!, '테스트 사망');
 const coinsAfterDeath = G.items
   .filter((it): it is Extract<typeof it, { kind: 'coin' }> => it.kind === 'coin' && it.x === dropX && it.y === dropY)
   .reduce((s, it) => s + it.amt, 0);
-assert.equal(coinsAfterDeath, coinsBeforeDeath + 4, '도둑이 죽은 자리에 훔친 4냥 coin이 떨어져야 함');
+assert.equal(coinsAfterDeath, coinsBeforeDeath + 4, '도둑이 죽은 자리에 훔친 4닢 coin이 떨어져야 함');
 assert.equal(pHomeAfterLoad.chest.money, 6, '도둑이 죽어도 피해 집 돈은 돌아가지 않아야 함');
 
 // 26. 시체 목격 반응, 시체 들기·건물 출입·대화 제한, 서쪽 무덤 묻기·외곽 소각로 태우기
@@ -1681,8 +1682,8 @@ assert.ok(safeHit && !safeHit.isOwn && safeHit.home === safeHome, '남의 집 �
 const moneyBeforeSafe = G.money;
 openAnyStorageMenu(safeHit!);
 assert.equal(dialogOpen(), true, '금고 선택창이 열려야 함');
-dialogKey('1'); // '10냥 꺼낸다'
-assert.equal(G.money, moneyBeforeSafe + 10, '남의 집 금고에서 10냥을 꺼낼 수 있어야 함');
+dialogKey('1'); // '10닢 꺼낸다'
+assert.equal(G.money, moneyBeforeSafe + 10, '남의 집 금고에서 10닢을 꺼낼 수 있어야 함');
 assert.equal(safeHome.money, 110, '금고 잔고가 정확히 차감되어야 함');
 dialogKey('3'); // '닫는다'
 assert.equal(dialogOpen(), false, '금고 창이 닫혀야 함');
@@ -1759,7 +1760,7 @@ onPlayerMurder(publicVictim, [streetWitness]);
 assert.equal(P.wantedLevel, 2, '2건 이상 목격 살인은 중범죄 지명수배 2단계여야 함');
 assert.equal(attitudeOf(patrolGuard), '적대', '지명수배 2단계에서는 경비병 태도가 즉시 적대여야 함');
 
-// 33. 남쪽 새터 집 건설(목수 60냥 지급·완공 후 정착) + 무일푼 떠돌이 이탈/뒤틀림
+// 33. 남쪽 새터 집 건설(목수 60닢 지급·완공 후 정착) + 무일푼 떠돌이 이탈/뒤틀림
 initVillage();
 const housesBeforeBuild = houses.length;
 const carpenter0 = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
@@ -1783,7 +1784,7 @@ assert.ok(freeLot0, '남쪽 새터에 빈 건축 부지가 있어야 함');
 const site = startHouseConstruction([settler], false);
 assert.ok(site, '목수가 비용을 받고 남쪽 새터 집 공사를 시작해야 함');
 assert.equal(site.status, 'building');
-assert.equal(carpenter0.home.money, carpHomeMoney0 + HOUSE_BUILD_COST, '목수 집 금고에 건축비 60냥이 들어가야 함');
+assert.equal(carpenter0.home.money, carpHomeMoney0 + HOUSE_BUILD_COST, '목수 집 금고에 건축비 60닢이 들어가야 함');
 assert.equal(settler.buildSiteId, site.id);
 G.mins = site.finishAt;
 stepConstructions();
@@ -1959,10 +1960,10 @@ assert.equal(capBandit.hp, 1, '힘 조절 타격은 체력 1에서 멈춰야 함
 assert.equal(bFighter.status.subdued, true, '비살상 타격 후 기절(subdued) 상태가 되어야 함');
 assert.equal(checkEnd(), true, '모든 적이 제압되면 살생 없이 전투가 끝나야 함');
 assert.equal(CB, null);
-// 직후 생포 선택지 ② 경비 초소 인계로 현상금 45냥 수령 확인
+// 직후 생포 선택지 ② 경비 초소 인계로 현상금 45닢 수령 확인
 const moneyBeforeBounty = G.money;
 drainDialog('2');
-assert.equal(G.money, moneyBeforeBounty + 45, '지팡이 도적 경비 초소 인계 시 현상금 45냥을 받아야 함');
+assert.equal(G.money, moneyBeforeBounty + 45, '지팡이 도적 경비 초소 인계 시 현상금 45닢을 받아야 함');
 assert.equal(G.foes.includes(capBandit), false, '인계한 도적은 필드에서 정리되어야 함');
 
 // 고무줄 포박 · 힘 씻는 비누 직접 적용 검증
@@ -2007,7 +2008,7 @@ assert.equal(negotiateSurrender(nF), true);
 assert.equal(CB, null, '항복이 성사되면 전투가 끝나야 함');
 assert.equal(attitudeOf(negBandit), '중립', '항복한 도적은 더 이상 적대하지 않아야 함');
 
-// 냥 거래 + 음식 건네기 + 인연 NPC 설득
+// 닢 거래 + 음식 건네기 + 인연 NPC 설득
 G.money = 100;
 const greedyBandit = { ...negBandit, name: '욕심쟁이 도적', hp: 12, max: 12, calmUntil: undefined, tr: { 연방신뢰: 10, 인정: 40, 자기보호: 20, 야망: 40, 의리: 30, 사교성: 40 } };
 G.foes.push(greedyBandit);
@@ -2112,7 +2113,7 @@ assert.deepEqual(foeBubbleOf(bubbleBandit, G.mins), { kind: 'emotion', emotion: 
 // 42. 1단계 창발: 원한 NPC 대면 시비/난투 · 구경꾼 편들기 · 여관 표적 난동 · 말풍선
 initVillage();
 ensureLifeRecords();
-const dNpcs = G.npcs.filter((n) => n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+const dNpcs = G.npcs.filter((n) => n.job !== '아이' && n.job !== '현자' && !n.outsider);
 const dA = dNpcs[0];
 const dB = dNpcs.find((n) => n.home !== dA.home)!;
 const dFriend = dNpcs.find((n) => n !== dA && n !== dB && n.home !== dB.home)!;
@@ -2263,7 +2264,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   initVillage();
   ensureLifeRecords();
   G.mins = dayOf() * 1440 + 10 * 60;
-  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '현자' && !n.outsider);
   const homesOf = new Set<unknown>();
   const pickNew = () => {
     const n = ppl.find((x) => !homesOf.has(x.home));
@@ -2357,7 +2358,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 {
   initVillage();
   assert.equal(G.chronicle.length, 0, '새 게임은 연대기가 비어 있어야 함');
-  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '현자' && !n.outsider);
   const ca = ppl[0];
   const cb = ppl.find((n) => n.home !== ca.home)!;
   const cHouse = B.indexOf(ca.home);
@@ -2395,7 +2396,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   ensureLifeRecords();
   for (const n of G.npcs) if (n.life) n.life.ties = n.life.ties.filter((t) => t.kind !== '원수'); // 다른 원수 사이가 끼지 않게
   G.mins = dayOf() * 1440 + 10 * 60;
-  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '현자' && !n.outsider);
   const homes48 = new Set<unknown>();
   const pick48 = () => {
     const n = ppl.find((x) => !homes48.has(x.home))!;
@@ -2510,8 +2511,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const sumFree = objectiveSummary();
   assert.ok(sumFree.village.includes('곰 출몰 위기') && sumFree.village.includes('고기(급구 ×2)'), '① 지금 마을의 일에 위기와 품귀가 보여야 함');
   assert.ok(sumFree.village.includes('굶는 집 1가구') && sumFree.village.includes('보온석 부족 1가구'), '① 지금 마을의 일에 굶거나 보온석 부족 가구 수가 보여야 함');
-  assert.ok(sumFree.personal.includes('77냥') && sumFree.personal.includes('점토') && sumFree.personal.includes('수첩 1줄'), '② 내 앞가림에 재질 목표·소지금·수첩 정보가 보여야 함');
-  assert.ok(sumFree.mystery.includes('단서 1/3') && sumFree.mystery.includes('장터 앞에서 둘이') && sumFree.mystery.includes('곰 고기 값'), '③ 마을의 의문과 소문에 기둥 단서·연대기·소문이 보여야 함');
+  assert.ok(sumFree.personal.includes('77닢') && sumFree.personal.includes('점토') && sumFree.personal.includes('수첩 1줄'), '② 내 앞가림에 재질 목표·소지금·수첩 정보가 보여야 함');
+  assert.ok(sumFree.mystery.includes('현자의 집') && sumFree.mystery.includes('장터 앞에서 둘이') && sumFree.mystery.includes('곰 고기 값'), '③ 마을의 의문과 소문에 현자의 집 단서·연대기·소문이 보여야 함');
+  assert.equal(sumFree.text.includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
 
   P.story = 'ch6';
   const sumCh6 = objectiveSummary();
@@ -2596,6 +2598,187 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   loadGame();
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
+}
+
+// 50. 등잔주 현자 살해 미스터리: 판마다 달라지는 범인 · 0~4단계 꼬리물기 수사 · [목표] 연동 · 비살상 자백 · 3가지 결말 · 구 세이브 호환
+{
+  const closeAll = () => {
+    for (let i = 0; i < 40 && dialogOpen(); i++) {
+      dialogKey('1');
+      dialogKey('Escape');
+    }
+    while (dialogOpen()) dialogKey('Escape');
+    G.paused = false;
+  };
+
+  // (1) 판마다 달라지는 범인 배정 확인
+  const seenCulprits = new Set<number>();
+  for (const s of [412, 413, 414, 415, 417, 419]) {
+    seedEvents(s);
+    initVillage();
+    assert.ok(G.mystery && G.culprit, '새 게임 시작 시 G.mystery와 G.culprit가 초기화되어야 함');
+    assert.equal(G.mystery.culpritId, G.culprit.id);
+    assert.ok(G.mystery.suspectIds.includes(G.culprit.id) && G.mystery.suspectIds.length >= 2 && G.mystery.suspectIds.length <= 3, '용의자 후보는 진범 포함 2~3명이어야 함');
+    assert.ok(G.mystery.motive && G.mystery.weaponTrace && G.mystery.alibiGap, '범행 동기·흉기 흔적·알리바이 공백이 생성되어야 함');
+    seenCulprits.add(G.mystery.culpritId);
+  }
+  assert.ok(seenCulprits.size >= 2, `시드마다 범인이 달라져야 함: ${seenCulprits.size}`);
+
+  // (2) P.gone 관찰 모드에서는 자동 유입/동요가 작동하지 않아야 함
+  seedEvents(412);
+  initVillage();
+  G.paused = false;
+  while (dialogOpen()) dialogKey('Escape');
+  P.story = 'free';
+  P.gone = true;
+  P.x = pillarH.door[0];
+  P.y = pillarH.door[1] + 1;
+  stepMysteryProximity();
+  assert.equal(G.mystery!.nearNoticed, false, '관찰 모드(P.gone)에서는 근접 안내가 뜨지 않아야 함');
+
+  // (3) 0단계 유입 -> 1단계 현장 감식 -> 2단계 대장간/창고 & 저녁 여관 알리바이 -> 3단계 동요 & 추궁 -> 4단계 결말
+  P.gone = false;
+  P.form = 'human';
+  stepMysteryProximity();
+  assert.equal(G.mystery!.nearNoticed, true, '현자의 빈집 근처에서 문단속 이상 징후가 떠야 함');
+  assert.ok(objectiveSummary().mystery.includes('0단계'), '[목표] ③이 0단계 안내를 표시해야 함');
+  closeAll();
+
+  // 문 앞 [말 걸기] -> 방 안 감식 (1단계 완료 -> 2단계)
+  P.x = pillarH.door[0];
+  P.y = pillarH.door[1] + 1;
+  inspectPillarMenu();
+  assert.equal(dialogOpen(), true);
+  dialogKey('1'); // 안으로 들어가 방 안을 감식한다
+  closeAll();
+  assert.equal(G.mystery!.inspectedScene, true);
+  assert.equal(G.mystery!.stage, 2);
+  assert.ok(mysteryObjective()!.includes('2단계') && mysteryObjective()!.includes('대장간'), '1단계 감식 후 대장간/창고 힌트가 떠야 함');
+
+  // 2단계a: 대장간(대장장이)에게 그을음 묻기
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const sOpt = mysteryOptions(smith).find((o) => o.label.includes('그을음'));
+  assert.ok(sOpt, '대장장이에게 그을음을 묻는 선택지가 있어야 함');
+  sOpt!.fn!();
+  closeAll();
+  assert.equal(G.mystery!.askedSmithOrDepot, true);
+  assert.ok(mysteryObjective()!.includes('17:00~21:00'), '대장간 탐문 후 저녁 여관 시간대 힌트가 떠야 함');
+
+  // 2단계b: 저녁 여관(17:00~21:00)에서 탐문
+  const innKeeper = G.npcs.find((n) => n.job === '여관 주인')!;
+  innKeeper.x = innH.floors[0][0];
+  innKeeper.y = innH.floors[0][1];
+  P.x = innKeeper.x;
+  P.y = innKeeper.y + 1;
+  G.mins = dayOf() * 1440 + 18 * 60;
+  const innOpt = mysteryOptions(innKeeper).find((o) => o.label.includes('여관 뒷문'));
+  assert.ok(innOpt, '여관 주인에게 뒷문 그림자를 묻는 선택지가 있어야 함');
+  innOpt!.fn!();
+  closeAll();
+  assert.equal(G.mystery!.askedInn, true);
+  assert.equal(G.mystery!.stage, 3);
+  assert.ok(mysteryObjective()!.includes('3단계'), '[목표] ③이 3단계 힌트를 표시해야 함');
+
+  // 3단계: 일정 시간 후 범인의 동요 (광장 누명 시비) + 단둘이 추궁으로 물증 확보
+  G.mins = (G.mystery!.stage3At ?? G.mins) + 120;
+  G.mins = (dayOf() + 1) * 1440 + 14 * 60;
+  const culprit50 = G.npcs.find((n) => n.id === G.mystery!.culpritId)!;
+  culprit50.key = 'noon';
+  culprit50.jailedUntil = undefined;
+  mysteryEvents(dayOf(), 14 * 60);
+  assert.equal(G.mystery!.agitated, true, '3단계에서 일정 시간이 지나면 범인이 동요해 누명 소문을 내야 함');
+
+  // 무고한 용의자 소명 -> 진범 단둘이 추궁
+  for (const n of G.npcs) if (n !== culprit50) n.y = Math.max(2, n.y - 30);
+  P.x = culprit50.x;
+  P.y = culprit50.y + 1;
+  const qOpt = mysteryOptions(culprit50).find((o) => o.label.includes('알리바이'));
+  assert.ok(qOpt, '용의자 추궁 선택지가 열려야 함');
+  qOpt!.fn!();
+  assert.equal(G.mystery!.stage, 4);
+  assert.ok(G.mystery!.evidenceName === '그림자 단검 조각' || G.mystery!.evidenceName === '배후 밀서', '물증이 확보되어야 함');
+  closeAll();
+  assert.equal(objectiveSummary().text.includes('기둥'), false, '미스터리 진행 중에도 [목표]에 기둥 단어가 없어야 함');
+
+  // (4) 비살상 제압을 통한 자백 + 결말 1(고발)·결말 2(도주 방조)·결말 3(약점 거래) 검증
+  // 4-A. 전투 중 비살상 제압 후 처분 연결 확인
+  G.mysteryEnd = '';
+  G.mystery!.confessedInCombat = false;
+  culprit50.x = P.x + 1;
+  culprit50.y = P.y;
+  startCombat([culprit50], '선제공격');
+  assert.ok(CB);
+  const cFighter = CB!.fighters.find((f) => f.ref === culprit50)!;
+  cFighter.status.subdued = true;
+  checkEnd();
+  assert.equal(CB, null, '진범 비살상 제압 시 전투가 종료되어야 함');
+  assert.equal(G.mystery!.confessedInCombat, true, '비살상 제압 시 자백 플래그가 서고 결말 창이 열려야 함');
+  assert.equal(dialogOpen(), true);
+  // 결말 ① 경비대장에게 고발 (+120닢 · 구금)
+  const moneyBefore50 = G.money;
+  const cap50 = G.npcs.find((n) => n.job === '경비대장')!;
+  const capBondBefore = cap50.bond ?? 0;
+  dialogKey('1'); // say
+  dialogKey('1'); // 결말 ① 선택
+  closeAll();
+  assert.equal(G.mysteryEnd, 'told');
+  assert.equal(G.money, moneyBefore50 + 120, '결말 ① 고발 시 포상금 120닢을 받아야 함');
+  assert.ok((cap50.bond ?? 0) >= capBondBefore + 20, '결말 ① 고발 시 경비대장 신뢰가 올라야 함');
+  assert.ok((culprit50.jailedUntil ?? 0) > G.mins, '결말 ① 고발 시 진범이 구금되어야 함');
+  assert.equal(canWorkNpc(culprit50), false, '구금된 범인은 일과·역할을 수행할 수 없어야 함');
+
+  // 4-B. 결말 ② 침묵하고 도주 방조 (가족 인연 +40 · LifeRecord)
+  seedEvents(413);
+  initVillage();
+  G.paused = false;
+  while (dialogOpen()) dialogKey('Escape');
+  const famCulprit = G.npcs.find((n) => n.home && n.home !== P.home && !n.home.visitor && family(n.home).length >= 2 && !['영주', '경비대장', '교사', '아이', '학생'].includes(n.job))!;
+  G.culprit = famCulprit;
+  G.mystery!.culpritId = famCulprit.id;
+  G.mystery!.stage = 4;
+  G.mystery!.evidenceName = '그림자 단검 조각';
+  G.mystery!.confessedInCombat = true;
+  G.mysteryEnd = '';
+  const famMember = family(famCulprit.home).find((m) => m !== famCulprit)!;
+  const famBondBefore = famMember.bond ?? 0;
+  G.sel = famCulprit;
+  P.x = famCulprit.x;
+  P.y = famCulprit.y + 1;
+  talk();
+  dialogKey('Enter');
+  dialogKey('Enter');
+  dialogKey('2'); // ② 침묵하고 도주 방조
+  closeAll();
+  assert.equal(G.mysteryEnd, 'silent');
+  assert.equal(G.npcs.includes(famCulprit), false, '결말 ② 도주 방조 시 범인이 마을에서 떠나야 함');
+  assert.ok((famMember.bond ?? 0) >= famBondBefore + 40, '결말 ② 시 범인 가족 인연이 +40 올라야 함');
+  assert.ok(famMember.life?.rels?.[-1]?.memories.some((m) => m.includes('잿빛 하류')), '결말 ② 시 가족 LifeRecord 양면 기억이 남아야 함');
+
+  // 4-C. 결말 ③ 약점 거래 및 배후 추적 + 구 세이브 호환
+  G.mysteryEnd = '';
+  G.mystery!.foreignPlotClue = false;
+  G.culprit = famMember;
+  G.mystery!.culpritId = famMember.id;
+  G.mystery!.confessedInCombat = true;
+  G.sel = famMember;
+  P.x = famMember.x;
+  P.y = famMember.y + 1;
+  talk();
+  dialogKey('Enter');
+  dialogKey('Enter');
+  dialogKey('3'); // ③ 약점 거래 및 배후 추적
+  closeAll();
+  assert.equal(G.mysteryEnd, 'blackmail');
+  assert.equal(G.mystery!.foreignPlotClue, true, '결말 ③ 시 이웃 주 밀정 배후 단서 플래그가 열려야 함');
+
+  // save/load 호환 검증 (구 세이브 mystery 누락 복구 + 신 세이브 유지)
+  saveGame();
+  const savedM = JSON.parse(storage.get('midas-deungjan-v7')!);
+  assert.ok(savedM.mystery && savedM.mystery.foreignPlotClue === true);
+  delete savedM.mystery;
+  storage.set('midas-deungjan-v7', JSON.stringify(savedM));
+  loadGame();
+  assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
 }
 
 function awaitWaitForMoveReset() {

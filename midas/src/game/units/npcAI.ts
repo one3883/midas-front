@@ -11,12 +11,12 @@
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
-import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
+import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, pillarH, school } from '../map/map';
 import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
@@ -911,6 +911,26 @@ export function stepNpc(n: Npc, h: number) {
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
   if (n.confront && stepConfront(n, stepTo)) return; // 왜곡 소문 출처·질투 상대에게 따지러 간다 (village/socialDrama.ts)
+  // 현자 사건 3단계: 심야(23:00~02:00) 증거 인멸을 위해 현자의 빈집·자기 집 근처로 움직인다 (!P.gone 전용)
+  if (!P.gone && G.mystery?.stage === 3 && !G.mystery.evidenceName && n.id === G.mystery.culpritId) {
+    const mh = hourOf();
+    if (mh >= 23 || mh < 2) {
+      const target = mh < 1 ? pillarH.door : n.home.door;
+      if (cheb(n, { x: target[0], y: target[1] }) > 1) {
+        n.key = 'mysterySneak';
+        n.label = '어두운 골목을 조심스레 살핀다';
+        if (!n.path.length || G.tick % 4 === 0) n.path = bfs(n.x, n.y, target[0], target[1]) ?? [];
+        if (n.path.length) {
+          stepTo(n, n.path.shift()!);
+          return;
+        }
+      } else {
+        n.key = 'mysterySneak';
+        n.label = '문 앞에서 무언가를 숨기려 서성인다';
+        return;
+      }
+    }
+  }
   if (n.theft && stepTheft(n, stepTo)) {
     if (G.tick % 30 === 0) heal(n.body);
     return;
@@ -979,6 +999,6 @@ export function stepNpc(n: Npc, h: number) {
     removeNpc(n);
     return;
   }
-  if (n.job === '기둥') n.glow = n.key === 'transform' && !n.path.length;
+  if (n.job === '현자') n.glow = n.key === 'transform' && !n.path.length;
   if (G.tick % 30 === 0) heal(n.body);
 }

@@ -59,7 +59,7 @@ function describe(id: string): string {
   const rod = RODS.find((r) => r.id === id);
   if (rod) return rod.desc;
   const fish = FISH_MAP.get(id);
-  if (fish) return `호수에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}냥에 팔 수 있다.`;
+  if (fish) return `호수에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}닢에 팔 수 있다.`;
   if (RELICS[id]) {
     const crafted = G.craftedRelics[id];
     return crafted
@@ -112,7 +112,7 @@ function storeAtHome(it: Entry) {
 }
 
 function entries(): Entry[] {
-  const e: Entry[] = [{ id: 'money', name: '냥', n: G.money, desc: '' }, { id: 'dagger', name: '단검', n: 1, desc: '' }];
+  const e: Entry[] = [{ id: 'money', name: '닢', n: G.money, desc: '' }, { id: 'dagger', name: '단검', n: 1, desc: '' }];
   if (G.pknots) e.push({ id: 'knot', name: '핵', n: G.pknots, desc: '' });
   for (const id of Object.keys(RELICS)) {
     const n = RELICS[id].count();
@@ -154,7 +154,7 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
 
   nine('grimPanel', x, y, W, H);
   text('소지품', x + 12, y + 6, 11, GOLD);
-  const cashTxt = `${G.money}냥`;
+  const cashTxt = `${G.money}닢`;
   const cw = textWidth(cashTxt, 9);
   sprite('iconPurse', x + W - cw - 24, y + 8);
   text(cashTxt, x + W - cw - 12, y + 7, 9, GOLD);
@@ -219,7 +219,7 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   const it = list.find((e) => e.id === picked);
   if (it) {
     const p = it.id === 'money' ? null : sellPrice(it.id);
-    const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}냥` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
+    const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
     text(`${it.name} ×${it.n}${sale}`, x + 12, dy, 9, GOLD);
     wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
     if (foodInfo(it.id)) {

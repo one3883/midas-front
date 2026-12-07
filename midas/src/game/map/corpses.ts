@@ -329,7 +329,7 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
     by.corpse = undefined;
     by.key = null;
     by.wait = 20;
-    log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 기둥의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
+    log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 현자의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
     if (c.kind === 'twisted') rumor(`${c.name}네 식구가 그걸 묻어 줬대. 갑옷째로.`);
   }
 }
@@ -478,8 +478,8 @@ export function buryCarriedCorpse(act: (n: number) => void): boolean {
   buryCorpse(c, null);
   log(
     c.kind === 'twisted'
-      ? `${J(corpseName(c), '을', '를')} 분지 서쪽 기둥의 흙에 갑옷째 묻었다.`
-      : `${J(corpseName(c), '을', '를')} 분지 서쪽 기둥의 흙에 묻었다.`,
+      ? `${J(corpseName(c), '을', '를')} 분지 서쪽 현자의 흙에 갑옷째 묻었다.`
+      : `${J(corpseName(c), '을', '를')} 분지 서쪽 현자의 흙에 묻었다.`,
   );
   for (const m of c.home ? family(c.home) : []) addBond(m, 15);
   if (c.home && family(c.home).length) rumorOf('playerBuried', { who: c.name }, P.fugitive ? ' 팔에 뭘 단 그 애였다나.' : '');
@@ -601,7 +601,7 @@ function playerSearch(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
   c.searched = true;
   if (c.purse > 0) {
     G.money += c.purse;
-    log(`품에서 ${c.purse}냥이 나왔다.`);
+    log(`품에서 ${c.purse}닢이 나왔다.`);
   } else log('품에는 아무것도 없다.');
   const w = watcher();
   if (w) {

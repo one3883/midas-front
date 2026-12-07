@@ -31,6 +31,8 @@ import { spawnLakeLife } from './units/lakeLife';
 import { addFisherFamily, addShopFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
+import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
+import { mysteryCombatHook } from './combat/pacify';
 import { rumors, type Rumor } from './village/rumor';
 
 const SAVE_KEY = 'midas-deungjan-v7';
@@ -133,6 +135,7 @@ export function saveGame() {
     st.heir = ser(G.heir);
     st.culprit = ser(G.culprit);
     st.clues = G.clues;
+    st.mystery = G.mystery ? { ...G.mystery, suspectIds: [...G.mystery.suspectIds] } : null;
     localStorage.setItem(SAVE_KEY, JSON.stringify(st));
     log(`저장했다. (${dateStr()})`);
   } catch {
@@ -320,6 +323,7 @@ export function loadGame() {
   (st.houses as Partial<Building>[]).forEach((o, i) => {
     if (!B[i]) return;
     Object.assign(B[i], o);
+    if (o.householdLabel === '기둥 일가 빈집') B[i].householdLabel = '현자 일가 빈집';
     if (o.chest) B[i].chest = { money: o.chest.money ?? 0, items: { ...(o.chest.items ?? {}) } };
     if (o.hidden) B[i].hidden = { money: o.hidden.money ?? 0, items: { ...(o.hidden.items ?? {}) } };
     if (o.robbedLog) B[i].robbedLog = o.robbedLog.map((e) => ({ ...e }));
@@ -362,6 +366,7 @@ export function loadGame() {
 
   const de = (o: any): Npc => ({
     ...o,
+    job: o.job === '기둥' ? '현자' : o.job === '기둥 가문' ? '현자 가문' : o.job,
     tr: migrateTraits(o.tr, o.id ?? 0),
     gender: o.gender ?? inferGender(o.name, o.id ?? 0),
     portraitSeed: o.portraitSeed ?? (o.id ?? 0) * 7919,
@@ -390,6 +395,9 @@ export function loadGame() {
   G.captain = st.captain ? restoreRole(st.captain)
     : G.npcs.find((n) => n.job === '경비대장') ?? null;
   G.clues = [...st.clues];
+  G.mystery = st.mystery ? { ...st.mystery, suspectIds: [...(st.mystery.suspectIds ?? [])] } : null;
+  ensureMysteryState();
+  mysteryCombatHook.onResolved = onMysteryCombatResolved;
   G.students = st.students ? st.students.map(restoreRole)
     : (st.ids as number[]).map((id) => residents.get(id) ?? de({ id, leaving: false, body: makeBody(), home: null }));
   for (const student of G.students) {
