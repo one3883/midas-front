@@ -96,6 +96,77 @@ for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_') && !img
   n++;
 }
 
+// Minifantasy Medieval City 2층 중앙 여관 (central_inn.png 176x128) 합성
+{
+  const mcDir = join(src, 'Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Exterior/Separate_Layers');
+  const mcLayerNames = [
+    'Premade_Exterior_n-fences.png',
+    'Premade_Exterior_m-walls_1.png',
+    'Premade_Exterior_l-stairs_and_terraces_1.png',
+    'Premade_Exterior_k-walls_2.png',
+    'Premade_Exterior_j-stairs_and_terraces_2.png',
+    'Premade_Exterior_i-props.png',
+    'Premade_Exterior_h-roof.png',
+    'Premade_Exterior_g-turrets_and_annexes.png',
+    'Premade_Exterior_f-chimneys.png',
+  ];
+  const mcLayers = mcLayerNames.map((name) => {
+    const p = join(mcDir, name);
+    return existsSync(p) ? PNG.sync.read(readFileSync(p)) : null;
+  });
+  const W_INN = 176;
+  const H_INN = 128;
+  const innPng = new PNG({ width: W_INN, height: H_INN });
+  const blitMc = (im, sx, sy, dx, dy) => {
+    if (!im || sx < 0 || sy < 0 || sx >= im.width || sy >= im.height || dx < 0 || dy < 0 || dx >= W_INN || dy >= H_INN) return;
+    const si = (sy * im.width + sx) * 4;
+    const sa = im.data[si + 3] / 255;
+    if (sa <= 0) return;
+    const di = (dy * W_INN + dx) * 4;
+    const da = innPng.data[di + 3] / 255;
+    const oa = sa + da * (1 - sa);
+    if (oa > 0) {
+      for (let c = 0; c < 3; c++) {
+        innPng.data[di + c] = Math.round((im.data[si + c] * sa + innPng.data[di + c] * da * (1 - sa)) / oa);
+      }
+      innPng.data[di + 3] = Math.round(oa * 255);
+    }
+  };
+  const stampMc = (sx0, sy0, sw, sh, dx0, dy0, opts = {}) => {
+    const skipIdx = opts.skipIdx || new Set();
+    const skipEdgeX = opts.skipEdgeX || new Set();
+    mcLayers.forEach((im, idx) => {
+      if (!im || skipIdx.has(idx)) return;
+      for (let y = 0; y < sh; y++) {
+        const sy = sy0 + y;
+        if (opts.onlyTurretTop && sy < 200 && idx !== 7) continue;
+        for (let x = 0; x < sw; x++) {
+          const sx = sx0 + x;
+          if (skipEdgeX.has(sx) && (idx === 1 || idx === 3 || idx === 6)) continue;
+          blitMc(im, sx, sy, dx0 + x, dy0 + y);
+        }
+      }
+    });
+  };
+  // 왼쪽·오른쪽 2층 날개 + 가운데 쌍첨탑 본관 (정문 중앙 x=88이 여관 문 [158,130]에 맞음)
+  stampMc(528, 208, 8, 96, 4, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(584, 208, 16, 96, 12, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(584, 208, 16, 96, 28, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(584, 208, 16, 96, 44, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(584, 208, 16, 96, 132, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(584, 208, 16, 96, 148, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(600, 208, 8, 96, 164, 32, { skipIdx: new Set([5, 7, 8]) });
+  stampMc(528, 176, 80, 128, 56, 0, { onlyTurretTop: true, skipEdgeX: new Set([528, 607]) });
+  stampMc(520, 224, 8, 80, 0, 48, { skipIdx: new Set([0, 1, 2, 3, 4, 6, 7, 8]) });
+  stampMc(608, 224, 8, 80, 168, 48, { skipIdx: new Set([0, 1, 2, 3, 4, 6, 7, 8]) });
+  stampMc(536, 296, 16, 10, 20, 120, { skipIdx: new Set([0, 1, 2, 3, 4, 6, 7, 8]) });
+  stampMc(592, 292, 16, 14, 152, 116, { skipIdx: new Set([0, 1, 2, 3, 4, 6, 7, 8]) });
+  const innDest = join(out, 'world/central_inn.png');
+  mkdirSync(dirname(innDest), { recursive: true });
+  writeFileSync(innDest, PNG.sync.write(innPng));
+  n++;
+}
+
 // Minifantasy Farm 외양간(farm_barn.png 58x54) & 작은 닭장(farm_coop.png 34x44) 합성
 {
   const ft = PNG.sync.read(readFileSync(join(src, 'Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Tileset/Minifantasy_FarmTileset.png')));

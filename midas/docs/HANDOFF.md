@@ -2,7 +2,7 @@
 
 ## 이어서 작업할 남은 할 일 (2026-12-07 기준 · 다음 AI / Claude 인계용)
 
-> 현재 브랜치는 `feature/village-60`, 최근 원격 푸시 완료 커밋은 `b5bbf85`이며, 현재 워킹 트리에는 **농부·농사 품꾼 외형 조합 다양화(`sprites.ts`)**가 반영되어 있습니다(미커밋 상태, `GEMINI.md`는 커밋 제외 유지).
+> 현재 브랜치는 `feature/village-60`, 최근 원격 푸시 완료 커밋은 `1e4cc80`이며, 현재 워킹 트리에는 **중앙 여관 2층 대형 건물(`central_inn.png`) 외형 교체 및 상단 배부름/기력 세로 배치·사건 텍스트 맨 위 이동**이 반영되어 있습니다(미커밋 상태, `GEMINI.md`는 커밋 제외 유지).
 
 1. **실게임 브라우저 육안 확인**
    - `320×180` 및 확대 창에서 `choice.ts`·`panels.ts`·`bagPanel.ts`·`storePanel.ts`·`recordPanel.ts`·`hud.ts`(`pillText`·`drawToast`·`drawSelection`)·`widgets.ts`(`button` `clipRect`/`maxW`)가 창·버튼·화면 밖으로 삐져나오지 않는지 확인.
@@ -13,14 +13,17 @@
 
 ---
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-07 (농부 외형 다양화 + UI 클리핑 + 나무·건물 Y-정렬 및 충돌)
+## 다음 AI가 먼저 읽을 요약 · 2026-12-07 (중앙 여관 2층 외형 교체 + 농부 외형 다양화 + UI 클리핑)
 
+- **중앙 여관 2층 대형 건물 교체**:
+  - `assets.json`·`scripts/copy-assets.mjs`: `Minifantasy Medieval City` 외벽·지붕·쌍첨탑·창문·등불·벤치 레이어를 합성한 `world/central_inn.png`(`176×128`)를 생성(`SHEET.centralInn`).
+  - `render/render.ts`·`render/stage.ts`: 야외에서 `중앙 여관`(`innH`, `147.5..169.5 × 115..131`) 위에 `SHEET.centralInn`을 Y-정렬(`baseY = 130`)로 그리고 기존 박스형 TMX 지붕 타일(`skipBid = innH.id`)은 숨기며, 실내 진입 시에는 기존 `19×12` 내부 홀과 가구가 그대로 보이도록 유지.
 - **농부·농사 품꾼 외형 다양화**:
   - `render/sprites.ts`: `farmerOutfitOf()` 및 `layersOf()`/`SpriteSubject.gender` 확장을 통해 `농부`와 `농사 품꾼`마다 ID·성별 기준으로 A Myriad of NPCs `Generic_NPCs`의 셔츠·블라우스·조끼(`Doublet`)·재킷·바지·신발·작업 장갑·밀짚모자(`RangerHat`)·카우보이모자·비니·반다나·맨머리 및 머리색(`blonde` 포함)/머리 스타일/수염(여성 제외) 조합이 서로 다르게 생성되도록 수정(`test-gameplay.ts` 54번 시나리오 검증).
 - **UI 텍스트 삐져나옴 수정**:
   - `ui/text.ts`: `clipRect(x, y, w, h, fn)` 추가, `wrap()` 최소 폭·빈 줄 방어, `clip()` 음수/0 폭 방어.
   - `ui/widgets.ts`: `ButtonOpts.maxW` 추가 및 `button()` 내부 텍스트 `clip` + `clipRect` 적용.
-  - `ui/choice.ts`·`ui/hud.ts`·`ui/panels.ts`·`ui/bagPanel.ts`·`ui/storePanel.ts`·`ui/recordPanel.ts`: 화자명·본문·선택지 최대 폭, `pillText` 화면 좌우 경계 클램프·클립, 사건 기록(`drawToast`) 미니맵 왼쪽 배치, 선택 카드(버튼 `'정보'`/`'사정'`)·그리무아르 탭·상세 설명·소지품 헤더 `clip`/`clipRect` 적용.
+  - `ui/choice.ts`·`ui/hud.ts`·`ui/panels.ts`·`ui/bagPanel.ts`·`ui/storePanel.ts`·`ui/recordPanel.ts`: 화자명·본문·선택지 최대 폭, `pillText` 화면 좌우 경계 클램프·클립, 날짜 패널 배부름(`drawFull`)·기력(`drawStamina`) 2단 세로 배치 및 사건 기록(`drawToast`) 미니맵 왼쪽 맨 위 배치, 선택 카드(버튼 `'정보'`/`'사정'`)·그리무아르 탭·상세 설명·소지품 헤더 `clip`/`clipRect` 적용.
   - `render/render.ts`: 캐릭터 감정 말풍선(`drawBubble`)을 캐릭터 오른쪽에서 왼쪽으로 이동(꼬리 좌우 반전)하고 상태 꼬리표(`b.tag`)도 왼쪽 우선 배치.
 - **나무·건물 충돌 및 Y-정렬 전경 가림 수정**:
   - `map/map.ts`: 잊힌 평원 나무 줄기 `(20, 3)` 및 숲과 꽃밭 큰/중간 나무 하단 밑동 `(9..10, 23)`·`(23..24, 23)`을 `TRUNK_IDS`에 추가해 누락된 나무 줄기 통과를 막고, `structBid`로 건물 외형·지붕 타일과 건물 ID를 연결.
