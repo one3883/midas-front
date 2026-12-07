@@ -304,6 +304,27 @@
       "slice": 3,
       "use": "MockUp3 왼쪽 하단 세로 게이지 틀"
     },
+    "hudTube": {
+      "image": "stylized",
+      "rect": [748, 241, 7, 46],
+      "use": "Mock_Up_3 왼쪽 아래 가는 세로 게이지 관 (안쪽 1픽셀을 채운다)"
+    },
+    "gaugeBase": {
+      "image": "classic",
+      "rect": [64, 160, 48, 48],
+      "slice": 8,
+      "use": "Mock_Up_3 게이지 아래 황토색 받침 판"
+    },
+    "iconGear": {
+      "image": "icons",
+      "rect": [16, 16, 8, 8],
+      "use": "두루마리 독: 메뉴 (톱니바퀴)"
+    },
+    "iconMapScroll": {
+      "image": "icons",
+      "rect": [384, 24, 8, 8],
+      "use": "두루마리 독: 지도 (펼친 양피지 지도)"
+    },
     "tabWood": {
       "image": "stylized",
       "rect": [543, 755, 50, 17],

@@ -48,18 +48,41 @@ import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
 import { openBag, openLog, openMenu, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
-import { DARK, DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
+const DARK_BG = 'rgba(0,0,0,.72)';
+
+/** 글자가 들어가는 HUD 상자: 반투명 검은 바탕 (왼쪽 위 날짜 패널만 나무 판을 쓴다) */
+function darkBox(x: number, y: number, w: number, h: number) {
+  x = Math.round(x);
+  y = Math.round(y);
+  ctx.fillStyle = DARK_BG;
+  ctx.fillRect(x + 1, y, w - 2, h);
+  ctx.fillRect(x, y + 1, 1, h - 2);
+  ctx.fillRect(x + w - 1, y + 1, 1, h - 2);
+}
 
 /** 지도 위에 그대로 뜨는 글자 뒤에 반투명 검은 배경을 깔아 가독성을 높인다 */
 function pillText(s: string, x: number, y: number, size: 7 | 9 | 11 = 7, color = INK) {
   const w = textWidth(s, size);
   const h = lineH(size);
-  ctx.fillStyle = 'rgba(0,0,0,.68)';
+  ctx.fillStyle = DARK_BG;
   ctx.fillRect(Math.round(x) - 2, Math.round(y) - 1, w + 4, h + 1);
   text(s, x, y, size, color, SHADOW);
+}
+
+// Mock_Up_3에서 잘라 둔 핫바 판과 선택 모서리 (scripts/build-hud-art.mjs)
+const HUD_ART_URL = new URL('../../../art/ui/hud_mock3.png', import.meta.url).href;
+let hudArt: HTMLImageElement | null = null;
+function hudArtImage(): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  if (!hudArt) {
+    hudArt = new Image();
+    hudArt.src = HUD_ART_URL;
+  }
+  return hudArt.complete && hudArt.naturalWidth ? hudArt : null;
 }
 
 // ───────── 왼쪽 위: 날짜·시각 ─────────
@@ -77,34 +100,48 @@ function drawClock() {
   text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
 }
 
-// ───────── 왼쪽 아래: 3줄 세로 게이지 (Mock_Up_3) ─────────
+// ───────── 왼쪽 아래: 3줄 세로 게이지 (Mock_Up_3 그대로) ─────────
+// 목업 좌표(320×180)에서: 받침 판 (5, 162), 관 x 10·25·40, y 121 (7×46), 관 안쪽 1픽셀(x+3)의 y 125~162를 채운다
+const TUBE_IN = 38; // 관 안쪽 높이
+/** 관 안쪽 줄마다의 색 (0 = 맨 위). 목업처럼 양 끝은 짙고 가운데는 밝다 */
+function tubeShade(i: number, pal: readonly [string, string, string, string, string]): string {
+  const d = Math.min(i, TUBE_IN - 1 - i); // 끝에서 떨어진 거리
+  return d === 0 ? pal[0] : d <= 5 ? pal[1] : d === 6 ? pal[2] : d <= 8 ? pal[3] : pal[4];
+}
+const GAUGES = [
+  // 배부름: 닭다리, 초록
+  { icon: 'iconFood', ix: 11, iy: 170, pal: ['#159738', '#17b81e', '#42cd3b', '#6cdf53', '#a1ec70'] },
+  // 평정(스트레스의 반대): 물방울, 파랑
+  { icon: 'iconWater', ix: 24, iy: 170, pal: ['#3c53bc', '#4779d5', '#66a0dc', '#81bce8', '#93d4ef'] },
+  // 기력: 장화, 노랑
+  { icon: 'iconStamina', ix: 40, iy: 169, pal: ['#d1a82b', '#ffb500', '#ffcd51', '#ffdc86', '#ffedc1'] },
+] as const;
+
 function drawLeftGauges() {
-  const gx = 2;
-  const gy = joystickVisible() ? BASE_H - 96 : BASE_H - 46;
-  nine('panel', gx, gy, 38, 44);
-  const cols: { r: number; fill: string; hi: string; icon: 'iconFood' | 'iconStamina' | 'iconHeart' }[] = [
-    { r: P.full / FULL_MAX, fill: '#4db346', hi: '#8be072', icon: 'iconFood' },
-    { r: P.stamina / P.maxStamina, fill: '#3d8ee0', hi: '#7ec4ff', icon: 'iconStamina' },
-    { r: Math.max(0, 100 - P.stress) / 100, fill: '#dba038', hi: '#ffd46b', icon: 'iconHeart' },
-  ];
-  cols.forEach((c, idx) => {
-    const bx = gx + 4 + idx * 11;
-    const by = gy + 3;
-    const bh = 28;
-    ctx.fillStyle = '#1f150f';
-    ctx.fillRect(bx + 3, by + 3, 3, bh - 6);
-    const ratio = Math.max(0, Math.min(1, c.r));
-    const fh = Math.round((bh - 6) * ratio);
-    if (fh > 0) {
-      ctx.fillStyle = c.fill;
-      ctx.fillRect(bx + 3, by + bh - 3 - fh, 3, fh);
-      ctx.fillStyle = c.hi;
-      ctx.fillRect(bx + 3, by + bh - 3 - fh, 1, fh);
+  // 조이스틱(화면 아래 28~68픽셀)이 왼쪽 아래를 쓰면 그 위로 올리고, 받침 판 아래 테두리도 보이게 닫는다
+  const joy = joystickVisible();
+  const oy = (joy ? BASE_H - 70 : BASE_H) - 180;
+  nine('gaugeBase', 5, oy + 162, 48, joy ? 18 : 24);
+  const ratios = [P.full / FULL_MAX, Math.max(0, 100 - P.stress) / 100, P.stamina / P.maxStamina];
+  GAUGES.forEach((g, k) => {
+    const tx = 10 + k * 15;
+    const ty = oy + 121;
+    sprite('hudTube', tx, ty);
+    const r = Math.max(0, Math.min(1, ratios[k]));
+    const fh = Math.round(TUBE_IN * r);
+    const top = TUBE_IN - fh;
+    for (let i = top; i < TUBE_IN; i++) {
+      ctx.fillStyle = tubeShade(i, g.pal);
+      ctx.fillRect(tx + 3, ty + 4 + i, 1, 1);
     }
-    nine('hudBarVert', bx, by, 9, bh);
-    sprite(c.icon, bx, gy + 33);
+    // 덜 찬 관은 채운 곳 바로 위에 검은 금을 하나 긋는다 (목업처럼)
+    if (fh > 0 && top > 0) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(tx + 3, ty + 3 + top, 1, 1);
+    }
+    sprite(g.icon, g.ix, oy + g.iy);
   });
-  addHit('hud-left-gauges', gx, gy, 38, 44, openStats);
+  addHit('hud-left-gauges', 5, oy + 121, 48, 59, openStats);
 }
 
 // ───────── 오른쪽 상단 맨 위: 둥근 팔각 나무 미니맵 + 현재 목표 ─────────
@@ -238,9 +275,9 @@ function drawObjective() {
   const w = textWidth(s, 9) + 22;
   const x = CB ? 3 : BASE_W - w - 2;
   const y = CB ? 62 : MINIMAP_SIZE + 5;
-  nine('tag', x, y, w, 12);
+  darkBox(x, y, w, 12);
   sprite('iconScroll', x + 5, y + 2);
-  text(s, x + 15, y + 2, 9, DARK);
+  text(s, x + 15, y + 2, 9, INK);
   addHit('objective', x, y, w, 12, () => say('현재 목표', full));
 }
 
@@ -320,7 +357,7 @@ function drawHpBars() {
 
 // ───────── 왼쪽 아래: 최근 기록 ─────────
 function drawToast(bottom: number) {
-  const lx = joystickVisible() ? JOY_W : CB ? 2 : 42; // 세로 게이지·조이스틱 비켜 쓰기
+  const lx = joystickVisible() ? JOY_W : CB ? 2 : 56; // 세로 게이지·조이스틱 비켜 쓰기
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
   const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
@@ -340,7 +377,7 @@ function drawToast(bottom: number) {
     const a = l.age > 3700 ? Math.max(0, 1 - (l.age - 3700) / 800) : 1;
     ctx.globalAlpha = a;
     const bw = Math.max(36, textWidth(l.s, 7) + 12);
-    nine('panelBar', lx, y - 2, bw, 13);
+    darkBox(lx, y - 2, bw, 13);
     text(l.s, lx + 6, y + 1, 7, INK);
     y += lh;
   }
@@ -366,7 +403,7 @@ function drawSelection() {
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
-  nine('panel', x, y, W, H);
+  darkBox(x, y, W, H);
   text(clip(name, 9, W - (hSum && npc ? 78 : 50)), x + 6, y + 4, 9, GOLD);
   let rowY = y + 18;
   text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
@@ -387,13 +424,13 @@ function drawSelection() {
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   const recW = 42;
   const recX = hSum && npc ? x + W - recW - 33 : x + W - recW - 3;
-  button('sel-rec', recX, y + 2, '인물 기록', () => openRecord(u as Npc | Foe), {}, recW);
+  button('sel-rec', recX, y + 2, '인물 기록', () => openRecord(u as Npc | Foe), { dark: true }, recW);
   if (hSum && npc) {
     const bw = 28;
     button('sel-house', x + W - bw - 3, y + 2, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
       say(`${houseName(npc.home)} 집 사정`, hSum.lines.join('\n') + wLine);
-    }, {}, bw);
+    }, { dark: true }, bw);
   }
 }
 
@@ -415,7 +452,7 @@ function drawCombatTargetCard() {
   const y = 25;
   const W = 112;
   const H = 34;
-  nine('panel', x, y, W, H);
+  darkBox(x, y, W, H);
   addHit('cb-target', x, y, W, H, () => openRecord(ref));
 
   const ps = 26;
@@ -451,7 +488,7 @@ function drawCombatPlayerCard() {
   const y = MINIMAP_SIZE + 4;
   const W = 116;
   const H = 43;
-  nine('panel', x, y, W, H);
+  darkBox(x, y, W, H);
   addHit('cb-player', x, y, W, H, openStats);
 
   const ps = 26;
@@ -498,19 +535,25 @@ function drawCombatPlayerCard() {
 }
 
 // ───────── 아래 버튼 ─────────
-/** 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸 + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다. 돌려주는 값은 줄의 오른쪽 끝 x */
+/** 핫바 판 크기 (Mock_Up_3: 152×20, 칸 9개가 16픽셀 간격) */
+const HOTBAR_W = 152;
+const HOTBAR_H = 20;
+
+/**
+ * 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸 + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다.
+ * (x, y)는 판의 왼쪽 위. 돌려주는 값은 줄의 오른쪽 끝 x
+ */
 function drawHotbar(x: number, y: number): number {
-  const S = 14; // Mock_Up_3 오목 칸 크기 (14×14)
-  const GAP = 3;
-  const SPLIT = 3; // 도구 칸과 유물 칸 사이 틈
+  const S = 14; // 칸 상자 14×14
   const slots = RELIC_FIRST + RELIC_SLOTS;
-  const bagSlots = 1;
-  const w = (slots + bagSlots) * (S + GAP) - GAP + 14 + SPLIT * 2;
-  nine('hotbarPanel', x, y - 3, w, S + 6);
-  const slotX = (i: number) => x + 7 + i * (S + GAP) + (i >= RELIC_FIRST ? SPLIT : 0) + (i >= slots ? SPLIT : 0);
+  const art = hudArtImage();
+  if (art) ctx.drawImage(art, 0, 0, HOTBAR_W, HOTBAR_H, x, y, HOTBAR_W, HOTBAR_H);
+  else nine('hotbarPanel', x, y, HOTBAR_W, HOTBAR_H + 4);
+  const slotX = (i: number) => x + 5 + i * 16;
+  y += 5;
   for (let i = 0; i < slots; i++) {
     const sx = slotX(i);
-    nine('hotbarSlot', sx, y, S, S);
+    if (!art) nine('hotbarSlot', sx, y, S, S);
     let n = 0;
     let showN = false;
     let empty = false;
@@ -534,12 +577,15 @@ function drawHotbar(x: number, y: number): number {
       }
     }
     if (showN) text(String(n), sx + S - textWidth(String(n), 7), y + S - 7, 7, empty ? DIM : INK, SHADOW);
-    if (P.hand === i) sprite('selectGreen', sx - 2, y - 2);
+    if (P.hand === i) {
+      if (art) ctx.drawImage(art, 0, HOTBAR_H, 18, 18, sx - 2, y - 2, 18, 18);
+      else sprite('selectGreen', sx - 2, y - 2);
+    }
     addHit(`slot-${i}`, sx, y, S, S, () => { P.hand = i; });
   }
   // 소지품 빠른 칸 (빵·음식·작물·활 등 4칸 밖 물건 표시 + 클릭 시 소지품 창 열기)
   const bx = slotX(slots);
-  nine('hotbarSlot', bx, y, S, S);
+  if (!art) nine('hotbarSlot', bx, y, S, S);
   const extra = P.inv.slice(RELIC_FIRST).filter((it) => it.n > 0);
   const topExtra = extra[extra.length - 1];
   const extraTotal = extra.reduce((s, it) => s + it.n, 0);
@@ -558,47 +604,44 @@ function drawHotbar(x: number, y: number): number {
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
-  if (name) pillText(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 13, 7, carried ? GOLD : INK);
-  return x + w;
+  if (name) pillText(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 18, 7, carried ? GOLD : INK);
+  return x + HOTBAR_W;
 }
 
-/** 오른쪽 아래 세로 말린 양피지 두루마리 독 (메뉴·지도·소지품·내 정보·기록) */
+/** 오른쪽 아래 세로 말린 양피지 두루마리 독. Mock_Up_3 좌표: (296, 112), 아이콘 톱니·지도·책·얼굴·주머니 */
 function drawScrollDock() {
-  const dx = BASE_W - 18;
-  const dy = BASE_H - 70;
+  const dx = BASE_W - 24;
+  const dy = BASE_H - 68;
   nine('scrollVert', dx, dy, 16, 80);
-  const quick: { id: string; icon: 'iconMenu' | 'iconMap' | 'iconBag' | 'iconBody' | 'iconBook'; fn: () => void }[] = [
-    { id: 'dock-menu', icon: 'iconMenu', fn: openMenu },
-    { id: 'dock-map', icon: 'iconMap', fn: openTownMap },
-    { id: 'dock-bag', icon: 'iconBag', fn: openBag },
-    { id: 'dock-stats', icon: 'iconBody', fn: openStats },
-    { id: 'dock-log', icon: 'iconBook', fn: openLog },
+  const quick: { id: string; icon: 'iconGear' | 'iconMapScroll' | 'iconBook' | 'iconBody' | 'iconBag'; ox: number; oy: number; fn: () => void }[] = [
+    { id: 'dock-menu', icon: 'iconGear', ox: 3, oy: 11, fn: openMenu },
+    { id: 'dock-map', icon: 'iconMapScroll', ox: 4, oy: 20, fn: openTownMap },
+    { id: 'dock-log', icon: 'iconBook', ox: 4, oy: 32, fn: openLog },
+    { id: 'dock-stats', icon: 'iconBody', ox: 4, oy: 44, fn: openStats },
+    { id: 'dock-bag', icon: 'iconBag', ox: 4, oy: 57, fn: openBag },
   ];
-  quick.forEach((q, idx) => {
-    const ix = dx + 4;
-    const iy = dy + 12 + idx * 11;
-    sprite(q.icon, ix, iy);
-    addHit(q.id, dx + 1, iy - 1, 14, 10, q.fn);
-  });
+  for (const q of quick) {
+    sprite(q.icon, dx + q.ox, dy + q.oy);
+    addHit(q.id, dx + 1, dy + q.oy - 2, 14, 12, q.fn);
+  }
 }
 
 function drawExploreBar() {
   drawLeftGauges();
   drawScrollDock();
 
-  const barW = 170;
-  const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - barW) / 2)) : Math.round((BASE_W - barW) / 2);
-  const hotY = BASE_H - 18;
+  const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - HOTBAR_W) / 2)) : Math.round((BASE_W - HOTBAR_W) / 2);
+  const hotY = BASE_H - HOTBAR_H;
   drawHotbar(hotX, hotY);
 
-  const actY = hotY - BTN_H - 3;
+  const actY = hotY - BTN_H - 14; // 핫바 위 손에 든 물건 이름 줄 위
   const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
-    ['talk', '말 걸기', talkButton, { icon: 'iconMessage', font: 7 }],
-    ['atk', '공격', attackButton, { icon: 'iconSwords', font: 7 }],
-    ['wait', '기다리기', waitButton, { icon: 'iconCheck', font: 7 }],
+    ['talk', '말 걸기', talkButton, { icon: 'iconMessage', font: 7, dark: true }],
+    ['atk', '공격', attackButton, { icon: 'iconSwords', font: 7, dark: true }],
+    ['wait', '기다리기', waitButton, { icon: 'iconCheck', font: 7, dark: true }],
   ];
-  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', font: 7 }]);
-  let rx = BASE_W - 20;
+  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', font: 7, dark: true }]);
+  let rx = BASE_W - 26; // 두루마리 독 왼쪽
   for (let i = items.length - 1; i >= 0; i--) {
     const [id, label, fn, o] = items[i];
     rx -= buttonWidth(label, o) + 2;
@@ -630,10 +673,10 @@ function drawExploreBar() {
     : '';
   const label = carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
   if (!pMonster() && label) {
-    const fx = Math.max(joystickVisible() ? JOY_W + 2 : 42, hotX);
+    const fx = Math.max(joystickVisible() ? JOY_W + 2 : 56, hotX);
     const farmText = fx + buttonWidth(label + ' E', { font: 7 }) < rx - 2 ? label + ' E' : label;
     if (fx + buttonWidth(farmText, { font: 7 }) < rx - 2) {
-      button('farm', fx, actY - BTN_H - 1, farmText, farmButton, { font: 7 });
+      button('farm', fx, actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });
     }
   }
 }
@@ -686,7 +729,7 @@ function drawCombatBar() {
       x = BASE_W - 2;
     }
     x -= w + 2;
-    button(it.id, x, BASE_H - BTN_H - 2 - row * (BTN_H + 2), it.label, it.fn, it.o);
+    button(it.id, x, BASE_H - BTN_H - 2 - row * (BTN_H + 2), it.label, it.fn, { ...it.o, dark: true });
   }
   const aimHint: Record<string, string> = {
     target: '적을 눌러 대상 바꾸기',

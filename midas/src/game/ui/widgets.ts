@@ -12,6 +12,7 @@ export interface ButtonOpts {
   on?: boolean; // 골라 둔 상태
   font?: FontKey;
   minW?: number;
+  dark?: boolean; // 지도 위 HUD 버튼: 나무 테두리 안쪽에 반투명 검은 바탕을 깔아 글자를 읽기 쉽게
 }
 
 export const BTN_H = 16;
@@ -27,6 +28,10 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
   const bw = w ?? buttonWidth(label, o);
   const down = press.id === id && !o.disabled;
   nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, BTN_H);
+  if (o.dark) {
+    ctx.fillStyle = 'rgba(0,0,0,.62)';
+    ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, bw - 4, BTN_H - 4);
+  }
   if (o.disabled) ctx.globalAlpha = 0.45;
   let tx = x + 5;
   if (o.icon) {

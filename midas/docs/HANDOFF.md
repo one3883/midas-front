@@ -1,6 +1,38 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 이어서 작업할 남은 할 일 (2026-12-07 기준 · 다음 AI / Claude 인계용)
+
+> 현재 브랜치는 `feature/village-60`, 원격 푸시 완료된 최신 커밋은 `ed39d91`입니다. (루트 `GEMINI.md`는 커밋 제외 유지)
+
+1. **창발 서사 2·3단계 구현 (1단계 `ed39d91` 후속)**
+   - **2단계 · 연쇄 드라마 확장 & NPC 간 실시간 반응 중계**:
+     - [socialDrama.ts](file:///C:/midas-front/midas/src/game/village/socialDrama.ts)와 [rumor.ts](file:///C:/midas-front/midas/src/game/village/rumor.ts)를 확장해 **누명/왜곡 소문(`distortion === 2`)의 역추적 갈등**(피해자가 유포자나 소문 근원지에 따지러 감), **연애(`romance`) 질투·삼각관계·파벌 연쇄**, **구경꾼 편들기 시 여관/광장 실시간 `speech` 말풍선 중계** 연결.
+     - 반드시 1단계 규칙(`eventRandom()` 미소비 · `hash01(...)` 순수 결정성 · `몸통 hp >= 2` 비치명 하한 · `npm run sim -- --days 1 --seeds 412,413 --verify` 해시 불변) 유지.
+   - **3단계 · 마을 연대기(Legends/Chronicle) & 사물·흉터 이력**:
+     - 주요 사건의 **원인 → 결과 사슬**(예: 보온석 체납 → 도둑질 → 난투 → 비밀 밀고 → 유물 제작)을 `G.chronicle`에 기록하고 [recordPanel.ts](file:///C:/midas-front/midas/src/game/ui/recordPanel.ts)나 [panels.ts](file:///C:/midas-front/midas/src/game/ui/panels.ts)(또는 여관 게시판)에서 연대기로 열람할 수 있게 추가.
+     - [artisanMood.ts](file:///C:/midas-front/midas/src/game/village/artisanMood.ts)의 `craftedRelics`·무기·영구 부상에 서사 이력(제작자·사건·죽은 식구의 유품 반응) 연결.
+2. **Vercel 배포 시 에셋(`public/assets/minifantasy/`) 누락 방지 점검**
+   - `midas/.gitignore`에 `assets/`가 포함되어 있어 GitHub 연동 Vercel 원격 빌드 서버(`../Minifantasy-as` 없음)에서는 [copy-assets.mjs](file:///C:/midas-front/midas/scripts/copy-assets.mjs)가 복사를 건너뜀.
+   - 최근 추가한 `ui/stylized_ui.png`, `ui/classic_ui.png`, `ui/grim_ui.png`, `world/bubble.png`, `world/emotions.png`, `world/cow_*`, `world/sheep_*`, `world/hen_*`, `world/farm_*`, `world/fishing_*` 등이 배포본에 누락되지 않도록 **로컬에서 `cd midas && npm run build` 후 CLI로 배포(`vercel --prod`)하거나 배포 파이프라인의 정적 에셋 포함 방식을 확정**할 것.
+3. **실게임 브라우저 UI·해상도 최종 육안 확인**
+   - PC/모바일(조이스틱 표시 시 포함) 화면에서 아래 신규 HUD·창 배치에 겹침·잘림·클릭 영역 오류가 없는지 실제 브라우저로 최종 확인:
+     - 왼쪽 위: 날짜·시각 패널(`drawClock`)만 유지 (상단 HP/기력 바는 제거 완료)
+     - 오른쪽 위: 팔각 나무 미니맵(`minimapFrame` `[560,160]`) + 목표 꼬리표
+     - 왼쪽 아래: 3줄 세로 게이지(`drawLeftGauges`)
+     - 아래 중앙: `hotbarPanel` + 오목 `hotbarSlot` + 초록 선택틀(`selectGreen`) + 반투명 검은 배경(`pillText`) 아이템명
+     - 오른쪽 아래: 말린 세로 양피지 두루마리 독(`scrollVert` `[864,48]`)
+     - 창 분리: 소지품·내 정보·기록(다크 Grim) vs 잡화점 장부(양피지 Classic)
+     - 말풍선: 동물 제외, 실제 렌더된 사람/인간적에게만 감정·비상 시 한글 상태 꼬리표와 함께 표시
+
+---
+
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
+
+- **탐험 HUD를 UI Overhaul `Mock_Up_3` 좌표대로 맞춤 · HUD 글자 검은 바탕 · Claude · 2026-12-07 · 브랜치 `feature/village-60`**
+  - 왼쪽 아래 게이지: 가는 관(`hudTube` stylized `[748,241,7,46]`) 3개 + 황토 받침 판(`gaugeBase` classic `[64,160,48,48]`). 배부름(닭다리·초록)·평정(물방울·파랑)·기력(장화·노랑). 예전에는 채움 색이 틀 그림 밑에 깔려 관이 비어 보였다. 조이스틱이 켜져 있으면 그 위(화면 아래 70픽셀 위)로 올린다.
+  - 핫바: 시트에 낱장이 없어 목업에서 잘라 낸 `art/ui/hud_mock3.png`(152×20 판 + 초록 선택 모서리)를 쓴다. 다시 만들 때 `node scripts/build-hud-art.mjs`. Vite가 번들에 넣으므로 Vercel 에셋 누락과 무관하다.
+  - 두루마리 독: `(BASE_W-24, BASE_H-68)`, 아이콘 톱니(메뉴)·지도·책(기록)·얼굴(내 정보)·주머니(소지품).
+  - 왼쪽 위 날짜 패널만 나무 판으로 두고, 지도 위 HUD 글자(최근 기록·목표 꼬리표·고른 인물 카드·전투 카드·HUD 버튼 `dark` 옵션)는 반투명 검은 바탕을 깐다. 메뉴·대화창은 그대로.
 
 - **1단계 드워프 포트리스형 창발 서사 · HUD 텍스트 배경 가독성 · 말풍선 버그 4종 수정 · Gemini · 2026-12-07 · 커밋됨 · 브랜치 `feature/village-60`**
   - 무엇을 했는가:
