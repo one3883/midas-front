@@ -27,7 +27,7 @@ import {
   recordMutualAction,
 } from './lifeStories';
 import { addChronicle } from './chronicle';
-import { emitWitnessedRumor, rumor } from './rumor';
+import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, reportSecretToCaptain, secretHouseLabel } from './secrets';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
@@ -483,7 +483,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
     return true;
   }
   n.key = 'confront';
-  n.label = c.why === 'jealous' ? `${target.name}에게 다가간다` : `${target.name}에게 따지러 간다`;
+  n.label = c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
   if (!n.path.length || G.tick % 4 === 0) {
     const pth = bfs(n.x, n.y, target.x, target.y) ?? [];
     pth.pop(); // 상대 바로 앞에서 멈춘다
@@ -502,6 +502,10 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
   b.dramaState = { kind: 'confront', otherId: a.id, until: G.mins + 20 };
   if (c.why === 'jealous') {
     resolveJealousy(a, b, place, d);
+    return;
+  }
+  if (c.why === 'revenge') {
+    resolveRevenge(a, b, place, d);
     return;
   }
   const r = G.rumorFeed.find((x) => x.id === c.rumorId);
@@ -604,4 +608,134 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
   x.life.romance.score += 5;
   jealous.life.romance.score += 5;
   x.speech = { text: `${jealous.name}, 그만해. 가자.`, until: G.mins + 30 };
+}
+
+// ───────── 4단계 창발: 앙갚음과 화해 ─────────
+// 원수 인연은 그대로 굳지 않는다. 앙심을 품은 쪽은 뒤에서 험한 말을 퍼뜨리거나(→ 2단계 귀띔·역추적) 직접 찾아가고(→ 몸싸움·집안 편가르기),
+// 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 둘을 불러 앉혀 원한을 풀어 주기도 한다. 판정은 hash01만 쓴다.
+
+const REVENGE_COOLDOWN = 3; // 한 번 앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않는다
+const REVENGE_MINS = 5 * 60;
+
+const SLANDERS = [
+  (f: string) => `${f}네 곳간 곡식, 어디서 났는지 아무도 모른대.`,
+  (f: string) => `${J(f, '이', '가')} 밤마다 경계 밖을 드나든다더라. 무슨 볼일인지는 몰라도.`,
+  (f: string) => `${f}, 앞에선 웃어도 뒤에선 남의 밭 말뚝을 옮긴다던데.`,
+  (f: string) => `${f}네 보온석, 값을 다 치른 게 아니라던데.`,
+];
+
+/** 원수에게 앙심을 품은 사람이 앙갚음을 꾀한다 (events.ts 10:00·15:00). 꾀했으면 그 사람 수를 돌려준다 */
+export function stepRevenge(d = dayOf()): number {
+  let acted = 0;
+  const pool = G.npcs.filter((n) => n.life && canSocializeNow(n)).sort((a, b) => a.id - b.id);
+  for (const n of pool) {
+    if (n.confront || (n.revengeDay !== undefined && d - n.revengeDay < REVENGE_COOLDOWN)) continue;
+    // 앙심은 야망이 크거나 화로 버티는 사람이 품는다. 원칙파(연방신뢰 70 이상)는 법에 맡긴다
+    if (!(n.tr.야망 >= 55 || copingOf(n) === '분노') || n.tr.연방신뢰 >= 70) continue;
+    const foe = n
+      .life!.ties.filter((t) => t.kind === '원수')
+      .map((t) => npcById(t.targetId))
+      .find((f): f is Npc => !!f?.life && f.home !== n.home && getNpcRelScore(n, f.id) <= -30 && hash01(n.id, f.id, d * 24 + hourOf() + 601) < 0.3);
+    if (!foe) continue;
+    n.revengeDay = d;
+    acted++;
+    if (n.tr.자기보호 >= 55 || hash01(n.id, foe.id, d + 607) < 0.35) {
+      // 몸을 사리는 사람은 뒤에서 험한 말을 퍼뜨린다
+      const line = SLANDERS[Math.floor(hash01(n.id, foe.id, d + 613) * SLANDERS.length)](foe.name);
+      emitSlander(n, foe, line, d);
+      addNpcLog(n, `원수 ${foe.name}에 대한 험한 말을 뒤에서 퍼뜨렸다`);
+      n.speech = { text: line, until: G.mins + 30 };
+      if (playerSees(n)) log(`${J(who(n), '이', '가')} 목소리를 낮춰 ${foe.name} 이야기를 한다.`);
+      continue;
+    }
+    n.confront = { targetId: foe.id, why: 'revenge', hops: 0, until: G.mins + REVENGE_MINS };
+    n.dramaState = { kind: 'confront', otherId: foe.id, until: G.mins + 30 };
+    n.speech = { text: `${foe.name}… 오늘은 끝을 봐야겠다.`, until: G.mins + 30 };
+    addNpcLog(n, `원수 ${foe.name}을 찾아 나섰다`);
+    if (playerSees(n)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${foe.name}을 찾아 나선다.`);
+  }
+  return acted;
+}
+
+/** 앙갚음하러 간 사람이 원수와 마주쳤을 때 */
+function resolveRevenge(a: Npc, b: Npc, place: string, d: number) {
+  addChronicle({
+    kind: 'revenge',
+    text: `${J(a.name, '이', '가')} 묵은 원한으로 ${place}에서 ${b.name}을 찾아갔다.`,
+    who: [a.id, b.id],
+    houses: [B.indexOf(a.home), B.indexOf(b.home)],
+  });
+  // 상대가 겁 많고 마음 약하면 먼저 고개를 숙인다. 그래도 원한은 조금밖에 풀리지 않는다
+  if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && hash01(b.id, a.id, d + 617) < 0.5) {
+    a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 20 };
+    b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 20 };
+    a.speech = { text: '지난 일, 잊은 줄 알았어?', until: G.mins + 30 };
+    b.speech = { text: '…내가 잘못했다. 그만하자.', until: G.mins + 30 };
+    shiftRel(a, b, 8, `${J(b.name, '이', '가')} 내 앞에서 고개를 숙였다.`);
+    addDramaTrauma(b, 4, d);
+    if (playerSees(a)) log(`${place}에서 ${J(who(b), '이', '가')} ${who(a)} 앞에서 고개를 숙인다.`);
+    return;
+  }
+  const brawl = (copingOf(a) === '분노' || a.tr.자기보호 < 40) && hash01(a.id, b.id, d + 619) < 0.6;
+  if (playerSees(a)) log(`${place}에서 ${J(who(a), '이', '가')} ${who(b)}의 앞을 막아선다.`);
+  playConflict(a, b, place, d, brawl ? 'brawl' : 'quarrel', ['지난 일, 잊은 줄 알았냐.', '또 그 얘기야? 끝났잖아.']);
+}
+
+/** 원수 사이를 두 사람 모두와 가까운 이웃이 저녁에 불러 앉힌다 (events.ts 18:00). 화해시킨 쌍의 수 */
+export function stepReconcile(d = dayOf()): number {
+  let made = 0;
+  const live = G.npcs.filter((n) => n.life && canSocializeNow(n)).sort((a, b) => a.id - b.id);
+  const used = new Set<number>();
+  for (const a of live) {
+    if (used.has(a.id) || a.confront) continue;
+    for (const tie of a.life!.ties) {
+      if (tie.kind !== '원수') continue;
+      const b = live.find((x) => x.id === tie.targetId);
+      if (!b || used.has(b.id) || b.confront || a.lastConflictDay === d || b.lastConflictDay === d) continue; // 오늘 싸운 사이는 아직 이르다
+      const m = live.find(
+        (x) => x !== a && x !== b && !used.has(x.id) && !x.confront && x.tr.인정 >= 65 && getNpcRelScore(x, a.id) >= 25 && getNpcRelScore(x, b.id) >= 25,
+      );
+      if (!m) continue;
+      const p = 0.3 + (a.tr.의리 >= 60 ? 0.1 : 0) + (b.tr.의리 >= 60 ? 0.1 : 0) - (copingOf(a) === '분노' || copingOf(b) === '분노' ? 0.15 : 0);
+      if (hash01(a.id, b.id, d + 701) >= p) continue;
+      used.add(a.id).add(b.id).add(m.id);
+      reconcile(a, b, m, d);
+      made++;
+      break;
+    }
+  }
+  return made;
+}
+
+/** 관계가 -10 위로 올라왔으면 원수 인연을 지운다 */
+function dropFoeTie(owner: Npc, other: Npc) {
+  if (!owner.life || getNpcRelScore(owner, other.id) <= -10) return;
+  owner.life.ties = owner.life.ties.filter((t) => !(t.targetId === other.id && t.kind === '원수'));
+}
+
+function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
+  shiftRel(a, b, 15, `${m.name}의 주선으로 ${b.name}와 마주 앉아 묵은 일을 털었다.`);
+  shiftRel(b, a, 15, `${m.name}의 주선으로 ${a.name}와 마주 앉아 묵은 일을 털었다.`);
+  shiftRel(a, m, 4, `${J(m.name, '이', '가')} ${b.name}와의 일을 풀어 주려 애썼다.`);
+  shiftRel(b, m, 4, `${J(m.name, '이', '가')} ${a.name}와의 일을 풀어 주려 애썼다.`);
+  dropFoeTie(a, b);
+  dropFoeTie(b, a);
+  // 양쪽 모두 원수 인연이 지워져야 원한을 푼 것이다. 한쪽만 풀리면 앙금은 남은 쪽에 남는다
+  const isFoe = (x: Npc, y: Npc) => !!x.life?.ties.some((t) => t.targetId === y.id && t.kind === '원수');
+  const freed = !isFoe(a, b) && !isFoe(b, a);
+  for (const n of [a, b, m]) n.dramaState = { kind: 'reconcile', otherId: n === m ? a.id : n === a ? b.id : a.id, until: G.mins + 40 };
+  m.speech = { text: '한 마을 사는 사람끼리 언제까지 이럴 거야.', until: G.mins + 40 };
+  a.speech = { text: freed ? '…그래, 지난 일이다.' : '이번 한 번만 넘어가지.', until: G.mins + 40 };
+  addLifeEvent(a, `${m.name}의 주선으로 ${b.name}와 ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
+  addLifeEvent(b, `${m.name}의 주선으로 ${a.name}와 ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
+  addLifeEvent(m, `${a.name}와 ${b.name} 사이의 원한을 풀어 주려 두 사람을 불러 앉혔다.`, 'social', d);
+  addChronicle({
+    kind: 'reconcile',
+    text: freed
+      ? `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 원한을 풀었다.`
+      : `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`,
+    who: [a.id, b.id, m.id],
+    houses: [B.indexOf(a.home), B.indexOf(b.home)],
+  });
+  if (playerSees(a) || playerSees(b) || playerSees(m)) log(`${J(who(m), '이', '가')} ${who(a)}와 ${who(b)}를 불러 앉힌다. 오래 묵은 일을 풀 모양이다.`);
 }

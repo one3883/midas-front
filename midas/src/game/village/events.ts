@@ -25,7 +25,7 @@ import { judgmentEvening, runJudgment } from './judgment';
 import { stepNpcSocial } from './lifeStories';
 import { stepSecretGiving } from './quirks';
 import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
-import { stepSocialDrama } from './socialDrama';
+import { stepReconcile, stepRevenge, stepSocialDrama } from './socialDrama';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -84,6 +84,9 @@ export function timedEvents(d: number, t: number) {
   judgmentEvening(d, t);
   stepSocialDrama(t);
   stepNpcSocial(t);
+  // 10:00·15:00 원수에게 앙갚음 · 18:00 이웃의 화해 주선 (4단계 창발, village/socialDrama.ts)
+  if (t === 10 * 60 || t === 15 * 60) stepRevenge();
+  if (t === 18 * 60) stepReconcile();
   // 09:00 여섯다리 짐승 무리 · 야생동물 보충 · 장인 변환 충동 발동 판정
   if (t === 9 * 60) {
     if (chance(0.5)) spawnHerd();

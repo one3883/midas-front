@@ -387,6 +387,7 @@ export interface Npc {
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
+  revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
   dramaState?: DramaState; // 1단계 창발: 최근 시비/편들기/누설 감정 말풍선 표시용
   dramaTraumaDay?: number; // 1단계 창발: 소문/시비로 하루에 누적되는 트라우마 상한 추적
   dramaTraumaAmt?: number;
@@ -700,7 +701,7 @@ export interface FarmAnimal {
   fedDay?: number;
 }
 
-export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology';
+export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile';
 /** 잃은 몸 한 군데와 그렇게 된 사연 */
 export interface Scar {
   part: string;
@@ -722,7 +723,7 @@ export interface ChronicleEntry {
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
 export interface Confront {
   targetId: number;
-  why: 'rumor' | 'jealous';
+  why: 'rumor' | 'jealous' | 'revenge';
   rumorId?: number;
   /** 소문을 거슬러 올라간 횟수 (엉뚱한 사람을 찾아가면 한 칸 더 거슬러 간다) */
   hops: number;

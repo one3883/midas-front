@@ -6,8 +6,8 @@ import { J, fill } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Npc, RumorTopic, VillageRumor } from '../core/types';
-import { bidA, I } from '../map/map';
+import type { ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
+import { B, bidA, I } from '../map/map';
 import { cheb } from '../map/path';
 
 export interface Rumor {
@@ -139,11 +139,52 @@ export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | n
   return trySpread(a, b) ?? trySpread(b, a);
 }
 
-/** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 전역 소문) */
+/**
+ * 4단계 창발: 원수가 뒤에서 퍼뜨리는 흉흉한 말. 처음부터 부풀린 말(distortion 2)이고 부풀린 사람이 남아서,
+ * 2단계의 귀띔 → 출처 역추적으로 그대로 이어진다. 당사자는 처음엔 듣지 못한다.
+ */
+export function emitSlander(speaker: Npc, target: Npc, t: string, d = dayOf()): VillageRumor {
+  const room = bidA[I(speaker.x, speaker.y)];
+  const heard = [speaker.id];
+  const toldBy: Record<number, number> = {};
+  for (const n of [...G.npcs].sort((a, b) => a.id - b.id)) {
+    if (n === speaker || n === target || n.key === 'sleep' || bidA[I(n.x, n.y)] !== room || cheb(n, speaker) > 5) continue;
+    heard.push(n.id);
+    toldBy[n.id] = speaker.id;
+    // 처음 들은 사람은 당사자를 조금 꺼리게 된다 (이미 가까운 사이면 흘려듣는다)
+    if (n.life && n.home !== target.home) {
+      n.life.rels ??= {};
+      const prev = n.life.rels[target.id] ?? { targetId: target.id, name: target.name, score: 0, memories: [] };
+      if (prev.score < 25) {
+        prev.score = Math.max(-50, prev.score - 4);
+        prev.memories.push(`${speaker.name}에게서 ${target.name}에 대한 험한 말을 들었다.`);
+        if (prev.memories.length > 6) prev.memories.shift();
+        n.life.rels[target.id] = prev;
+      }
+    }
+  }
+  return pushFeed({ day: d, mins: G.mins, topic: 'other', actorId: target.id, distortion: 2, distortedBy: speaker.id, toldBy, heardBy: heard, t });
+}
+
+/** 연대기의 최근 큰일을 사람들이 입에 올리는 말로 바꾼다 (4단계 창발: 연대기 뒷말) */
+function gossipOf(e: ChronicleEntry, d: number): string {
+  const when = d === e.day ? '오늘' : d - e.day === 1 ? '어제' : '며칠 전';
+  const cause = e.causeId !== undefined ? G.chronicle.find((c) => c.id === e.causeId) : undefined;
+  return cause ? `${when} 일 들었어? ${e.text} 그 앞에 ${cause.text.replace(/다\.$/, '던')} 일이 있었다잖아.` : `${when} 일 들었어? ${e.text}`;
+}
+
+/** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
 export function rumorLineForNpc(n: Npc, d = dayOf()): string | null {
   const heard = G.rumorFeed.filter((r) => d - r.day <= 2 && r.heardBy.includes(n.id));
   if (heard.length) {
     return heard[Math.floor(hash01(n.id, d, G.mins) * heard.length)].t;
+  }
+  // 마을에 드러난 큰일(연대기)은 누구나 입에 올린다. 제 이야기나 제 식구 이야기는 꺼내지 않는다
+  const told = G.chronicle.filter(
+    (e) => d - e.day <= 3 && !e.who.includes(n.id) && !(n.home && e.houses.includes(B.indexOf(n.home))) && e.kind !== 'scar',
+  );
+  if (told.length && hash01(n.id, d, G.mins + 23) < 0.6) {
+    return gossipOf(told[Math.floor(hash01(n.id, d, G.mins + 29) * told.length)], d);
   }
   const fresh = rumors.filter((r) => d - r.day <= 2);
   if (!fresh.length) return null;

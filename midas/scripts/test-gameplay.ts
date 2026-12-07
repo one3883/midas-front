@@ -74,9 +74,9 @@ import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { emitWitnessedRumor, idleRumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
-import { ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
+import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
@@ -2381,6 +2381,100 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const n47 = G.chronicle.length;
   loadGame();
   assert.equal(G.chronicle.length, n47, '연대기는 저장·불러오기 뒤에도 남아야 함');
+}
+
+// 48. 4단계 창발: 원수의 앙갚음(뒤에서 험한 말 → 2단계 귀띔 / 찾아가 시비) · 이웃의 화해 주선 · 연대기 뒷말
+{
+  initVillage();
+  ensureLifeRecords();
+  for (const n of G.npcs) if (n.life) n.life.ties = n.life.ties.filter((t) => t.kind !== '원수'); // 다른 원수 사이가 끼지 않게
+  G.mins = dayOf() * 1440 + 10 * 60;
+  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+  const homes48 = new Set<unknown>();
+  const pick48 = () => {
+    const n = ppl.find((x) => !homes48.has(x.home))!;
+    homes48.add(n.home);
+    return n;
+  };
+  const av = pick48();
+  const foe = pick48();
+  const friend = pick48();
+  const mid = pick48();
+  const gossiper = pick48();
+  for (const n of [av, foe, friend, mid, gossiper]) n.key = 'noon';
+  let row: [number, number] | undefined;
+  for (let y = 120; y < 200 && !row; y++) for (let x = 60; x < 240 && !row; x++) {
+    let ok = true;
+    for (let k = 0; k < 9 && ok; k++) ok = epass(x + k, y) && bidA[I(x + k, y)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row);
+  const at = (n: Npc, k: number) => { n.x = row![0] + k; n.y = row![1]; n.path = []; };
+  const walk = (n: Npc, c: number) => { n.x = c % W; n.y = Math.floor(c / W); };
+  const setFoe = (x: Npc, y: Npc, score: number) => {
+    ensureNpcRel(x, y.id, y.name)!.score = score;
+    addLifeTie(x.life, { targetId: y.id, name: y.name, kind: '원수' });
+  };
+  setFoe(av, foe, -40);
+  setFoe(foe, av, -35);
+  av.tr.야망 = 80; av.tr.연방신뢰 = 30; av.tr.자기보호 = 80;
+  foe.tr.야망 = 10; foe.tr.연방신뢰 = 90; foe.tr.자기보호 = 30; // 당한 쪽은 앙갚음에 나서지 않게
+  ensureNpcRel(friend, foe.id, foe.name)!.score = 40;
+
+  // 몸 사리는 원수는 뒤에서 험한 말을 퍼뜨린다 → 곁에서 들은 당사자 친구가 귀띔 → 당사자가 따지러 간다 (2단계로 이어짐)
+  at(av, 0); at(friend, 2); at(foe, 8); foe.y -= 40;
+  let d48 = dayOf();
+  while (hash01(av.id, foe.id, d48 * 24 + hourOf() + 601) >= 0.3) d48++;
+  assert.equal(stepRevenge(d48), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
+  const sl = G.rumorFeed[G.rumorFeed.length - 1];
+  assert.equal(sl.distortedBy, av.id, '험한 말은 퍼뜨린 사람이 남아야 함');
+  assert.equal(sl.actorId, foe.id);
+  assert.ok(sl.heardBy.includes(friend.id) && !sl.heardBy.includes(foe.id), '곁에 있던 사람만 듣고 당사자는 처음엔 못 들어야 함');
+  assert.equal(sl.toldBy?.[friend.id], av.id);
+  tipOffDistortedRumors(d48);
+  assert.equal(foe.confront?.targetId, av.id, '귀띔받은 당사자는 험한 말의 출처를 찾아가야 함');
+  foe.confront = undefined;
+  const feedLen = G.rumorFeed.length;
+  stepRevenge(d48 + 1);
+  assert.ok(G.rumorFeed.length === feedLen && !av.confront, '앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않아야 함');
+
+  // 몸 사리지 않는 원수는 직접 찾아가 시비를 건다. 연대기에 앙갚음 → 다툼이 이어진다
+  av.tr.자기보호 = 20;
+  let d48b = d48 + 5;
+  while (hash01(av.id, foe.id, d48b * 24 + hourOf() + 601) >= 0.3 || hash01(av.id, foe.id, d48b + 607) < 0.35) d48b++;
+  stepRevenge(d48b);
+  assert.equal(av.confront?.why, 'revenge', '원수를 직접 찾아가야 함');
+  foe.y = row![1];
+  at(av, 0); at(foe, 1);
+  av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
+  assert.equal(stepConfront(av, walk), true);
+  assert.equal(av.confront, undefined);
+  assert.ok(G.chronicle.some((e) => e.kind === 'revenge' && e.who.includes(av.id)), '앙갚음은 연대기에 남아야 함');
+  assert.equal(av.lastConflictDay, dayOf(), '찾아간 사람은 원수와 시비가 붙어야 함');
+
+  // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 불러 앉혀 원한을 풀어 준다
+  mid.tr.인정 = 90;
+  ensureNpcRel(mid, av.id, av.name)!.score = 40;
+  ensureNpcRel(mid, foe.id, foe.name)!.score = 40;
+  ensureNpcRel(av, foe.id, foe.name)!.score = -20;
+  ensureNpcRel(foe, av.id, av.name)!.score = -20;
+  av.tr.의리 = 80; foe.tr.의리 = 80;
+  av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
+  const [lo48, hi48] = av.id < foe.id ? [av.id, foe.id] : [foe.id, av.id];
+  let d48c = dayOf();
+  while (hash01(lo48, hi48, d48c + 701) >= 0.35) d48c++;
+  assert.equal(stepReconcile(d48c), 1, '이웃이 원수 사이를 화해시켜야 함');
+  assert.ok(!av.life!.ties.some((t) => t.targetId === foe.id && t.kind === '원수') && !foe.life!.ties.some((t) => t.targetId === av.id && t.kind === '원수'), '화해하면 원수 인연이 지워져야 함');
+  const rc = G.chronicle[G.chronicle.length - 1];
+  assert.equal(rc.kind, 'reconcile');
+  assert.ok(chainOf(rc).some((e) => e.kind === 'revenge'), '화해는 앞선 앙갚음과 사슬로 이어져야 함');
+  assert.equal(av.dramaState?.kind, 'reconcile');
+
+  // 연대기 뒷말: 얽히지 않은 주민은 최근 큰일을 입에 올린다
+  for (const r of G.rumorFeed) r.heardBy = r.heardBy.filter((id) => id !== gossiper.id);
+  while (hash01(gossiper.id, dayOf(), G.mins + 23) >= 0.6) G.mins += 1;
+  const gl = rumorLineForNpc(gossiper, dayOf());
+  assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
 function awaitWaitForMoveReset() {
