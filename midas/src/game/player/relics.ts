@@ -35,11 +35,14 @@ interface Relic {
 
 export const RELICS: Record<string, Relic> = {
   dew: { name: '사흘 이슬', grade: '희귀', useLabel: '이슬 뿌리기', count: () => G.pdew },
+  soap: { name: '힘 씻는 비누', grade: '일반', useLabel: '비누 씻기', count: () => P.soap ?? 0 },
+  rubberBand: { name: '늘어나는 고무줄', grade: '희귀', useLabel: '고무줄 포박', count: () => P.rubberBand ?? 0 },
   bracelet: { name: '바람통 팔찌', grade: '일반', useLabel: '공기포', count: () => (P.bracelet ? 1 : 0) },
   wand: { name: '번개 지팡이', grade: '희귀', useLabel: '번개', count: () => P.wand ?? 0 },
   doll: { name: '대역 인형', grade: '희귀', useLabel: '', count: () => P.doll },
   excalibur: { name: '엑스칼리버', grade: '전설', useLabel: '성검 일격', count: () => P.excalibur ?? 0 },
   skyCloak: { name: '하늘을 나는 옷', grade: '전설', useLabel: '바람 도약', count: () => P.skyCloak ?? 0 },
+  skeletonKey: { name: '만능 열쇠', grade: '희귀', useLabel: '', count: () => P.skeletonKey ?? 0 },
 };
 
 /** 가진 유물들 */
@@ -104,7 +107,10 @@ export function fireHeldRelic() {
   const r = RELICS[id];
   if (r.count() <= 0) return log(id === 'wand' ? '번개 지팡이에 남은 번개가 없다.' : `${J(r.name, '이', '가')} 다 떨어졌다.`);
   if (id === 'dew') return throwDew();
+  if (id === 'soap') return aim('비누 씻기', 2, '힘 씻는 비누에서 하얀 거품 기운이 피어오른다.');
+  if (id === 'rubberBand') return aim('고무줄 포박', 3, '늘어나는 고무줄을 손가락에 팽팽히 걸어 겨눈다.');
   if (id === 'doll') return log('대역 인형은 지니고만 있으면 된다. 치명상을 한 번 대신 받고 녹아내린다.');
+  if (id === 'skeletonKey') return log('만능 열쇠는 지니고만 있으면 된다. 잠긴 남의 집 금고 곁에서 소모 없이 열 수 있다.');
   if (id === 'bracelet') return aim('공기포', 3, '팔찌를 찬 주먹을 겨눈다.');
   if (id === 'wand') return aim('번개 지팡이', 3, '지팡이 끝을 겨눈다.');
   if (id === 'excalibur') return aim('엑스칼리버 일격', 1, `${G.craftedRelics.excalibur?.name ?? '엑스칼리버'}을(를) 높이 치켜든다.`);

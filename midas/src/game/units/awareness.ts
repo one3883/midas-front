@@ -58,10 +58,13 @@ export function attitudeOf(u: Unit): Attitude {
     if (u.follow) return '우호'; // 먹이를 준 플레이어를 따른다
     if (u.nameless) return pMonster() ? '우호' : '중립';
     if (u.settled) return '중립';
+    if (u.calmUntil !== undefined && G.mins < u.calmUntil) return '중립';
     return u.aggr || u.provoked ? '적대' : '경계';
   }
   // 뒤틀린 모습의 플레이어는 싸울 줄 아는 마을 사람에게 사냥감이다
   if (pMonster() && FIGHTERS.includes(u.job)) return '적대';
+  // 중범죄 지명수배(2단계) 상태의 플레이어에게는 마을 경비·전투원이 모두 적대한다
+  if (!pMonster() && (P.wantedLevel ?? 0) >= 2 && (FIGHTERS.includes(u.job) || u.name === '철의 기사')) return '적대';
   return u.attitude ?? '중립';
 }
 

@@ -19,6 +19,7 @@ import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
+import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
 import { rumor } from './rumor';
@@ -135,38 +136,9 @@ function buyGrainFromVillage(buyer: Building, maxUnits: number): number {
 
 // ───────── 시각별 실물 경제 순환 ─────────
 
-/** 06:30 가축 산물 생산 (달걀·우유·양털) */
+/** 06:30 가축 산물 준비 · 번식 (village/livestock.ts) */
 function stepLivestockMorning() {
-  for (const h of houses) {
-    if (!family(h).length || !h.livestock) continue;
-    ensureHouseFields(h);
-    const cows = h.livestock.cow ?? 0;
-    const sheep = h.livestock.sheep ?? 0;
-    const chickens = h.livestock.chicken ?? 0;
-    const gained: string[] = [];
-
-    const eggs = Math.floor(chickens / 2);
-    if (eggs > 0) {
-      addGood(h, 'egg', eggs);
-      G.econStats.craftedGoods += eggs;
-      gained.push(`달걀 ${eggs}개`);
-    }
-    if (cows > 0) {
-      addGood(h, 'milk', cows);
-      G.econStats.craftedGoods += cows;
-      gained.push(`우유 ${cows}병`);
-    }
-    const wool = Math.floor(sheep / 2);
-    if (wool > 0) {
-      addGood(h, 'wool', wool);
-      G.econStats.craftedGoods += wool;
-      gained.push(`양털 ${wool}뭉치`);
-    }
-    if (gained.length) {
-      h.lastGoodsInfo = `가축 산물: ${gained.join(', ')}`;
-      addHouseLog(h, h.lastGoodsInfo);
-    }
-  }
+  stepAnimalsMorning();
 }
 
 /** 07:30 숲 사냥꾼 사냥감 수확 (고기·가죽). 곰 위기 중이면 수확이 자주 막힌다 */
@@ -898,7 +870,10 @@ export function stepTradeEconomy(d: number, t: number) {
   else if (t === 7 * 60 + 30) stepForestHunters(d);
   else if (t === 8 * 60 + 30) stepProvinceTreasury(d);
   else if (t === 9 * 60) stepMill(d);
-  else if (t === 10 * 60 + 30) stepInnKitchen(d);
+  else if (t === 10 * 60 + 30) {
+    collectNpcLivestockMorning();
+    stepInnKitchen(d);
+  }
   else if (t === 12 * 60) stepCarriersAndMerchants(d);
   else if (t === 13 * 60 + 30) stepCraftAndRepairs(d);
   else if (t === 14 * 60 + 30) stepEarthAndRiverWorkers(d);

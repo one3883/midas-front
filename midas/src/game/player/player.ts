@@ -53,6 +53,10 @@ export function initPlayer() {
     affl: null,
     offenses: 0,
     jailedUntil: 0,
+    murders: 0,
+    hiddenMurders: 0,
+    bounty: 0,
+    wantedLevel: 0,
     seenTwisted: false,
     envAcc: 0,
     squatLog: -1,
@@ -66,6 +70,10 @@ export function initPlayer() {
     maxStamina: 100,
     excalibur: 0,
     skyCloak: 0,
+    skeletonKey: 0,
+    soap: 0,
+    rubberBand: 0,
+    fishSkill: 0,
     matParts: [],
   };
   [P.x, P.y] = home.beds![1];

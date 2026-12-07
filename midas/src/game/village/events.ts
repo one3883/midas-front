@@ -61,7 +61,13 @@ export function timedEvents(d: number, t: number) {
     if (d >= 4 && (d === 4 || (d - G.lastCaravan >= 5 && chance(0.5)))) caravan();
     const hasK = G.npcs.some((n) => n.job === '기사');
     if (!hasK && (d === 6 || (d > 6 && d - G.lastTax >= 10))) spawnKnight('tax');
-    else if (!hasK && d - G.lastHunt >= 3 && (G.foes.some((f) => f.origin || (f.settled && !f.nameless)) || P.seenTwisted)) spawnKnight('hunt');
+    else if (
+      !hasK &&
+      d - G.lastHunt >= ((P.wantedLevel ?? 0) >= 2 ? 1 : 3) &&
+      ((P.wantedLevel ?? 0) >= 2 || G.foes.some((f) => f.origin || (f.settled && !f.nameless)) || P.seenTwisted)
+    ) {
+      spawnKnight('hunt');
+    }
     stepSupplyCrisis(d);
     maybeStartSmuggleSecret(d);
   }
@@ -90,7 +96,7 @@ export function timedEvents(d: number, t: number) {
     stepHomeBreakdowns(d); // 여관에 안 간 날, 트라우마 95 이상이면 집에서 무너진다
     for (const h of houses) if (!family(h).length) releaseHouseEconomy(h);
     releaseIdlePlots();
-    for (const n of G.npcs) if (n.attitude === '적대') n.attitude = '경계';
+    for (const n of G.npcs) if (n.attitude === '적대' && (P.wantedLevel ?? 0) < 2) n.attitude = '경계';
     refreshVillageShortages();
   }
   // 22:00 들개

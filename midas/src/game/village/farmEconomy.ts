@@ -1290,7 +1290,7 @@ export function houseEconomySummary(h: Building): { days: number; meals: number;
   const plotCount = plotTilesOf(h).length;
   const lines = [
     ...(label ? [`${label}${tier ? ` (${tier})` : ''} · 밭 ${plotCount}칸 · 가축 ${livestockSummary(h)}`] : []),
-    `재산 ${h.money}냥 · 하루 필요 ${need}끼`,
+    `집 금고 ${h.money}냥 · 하루 필요 ${need}끼`,
     `곳간: ${pText} (식량 총 ${meals}끼, 약 ${days}일분)`,
     `생산품: ${formatGoodsStock(h.goods)}`,
     `장터 출품: ${sText}`,

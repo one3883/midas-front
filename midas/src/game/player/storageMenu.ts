@@ -1,27 +1,51 @@
 // 주인공 집 안의 곳간·궤짝·숨긴 자리 메뉴 (player/actions.ts talk()에서 부른다).
 
 import { J } from '../core/korean';
+import { chance } from '../core/random';
 import { G } from '../core/state';
 import type { Building, ChoiceOption } from '../core/types';
-import { bidA, I, indoor } from '../map/map';
+import { B, bidA, I, indoor } from '../map/map';
 import { cheb } from '../map/path';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
-import { family } from '../units/people';
+import { canSee } from '../units/awareness';
+import { family, who } from '../units/people';
 import { addBond } from '../units/relations';
-import { addStock, dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
-import { HIDDEN_ITEM_CAP, foodInfoOf, houseSpots, lockDesc } from '../village/storage';
-import { ITEM_NAMES, addItem, removeItem } from './inventory';
+import { addHouseLog, addStock, dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
+import { noteMinorCrime } from '../village/federation';
+import { HIDDEN_ITEM_CAP, foodInfoOf, hasHouseSafe, houseSpots, lockDesc } from '../village/storage';
+import { ITEM_NAMES, addItem, countItem, removeItem } from './inventory';
 import { P } from './player';
+
+export interface StorageHit {
+  home: Building;
+  isOwn: boolean;
+  nearPantry: boolean;
+  nearChest: boolean;
+}
+
+/** 지금 주인공이 자기 집 곳간/궤짝, 또는 남의 집 금고(궤짝) 1칸 안에 서 있는가 */
+export function nearAnyStorage(): StorageHit | null {
+  if (!indoor(P.x, P.y)) return null;
+  const bid = bidA[I(P.x, P.y)];
+  const h = bid >= 0 ? B[bid] : null;
+  if (!h) return null;
+  const spots = houseSpots(h);
+  const nearChest = cheb(P, { x: spots.chest[0], y: spots.chest[1] }) <= 1;
+  if (h === P.home) {
+    const nearPantry = cheb(P, { x: spots.pantry[0], y: spots.pantry[1] }) <= 1;
+    if (!nearPantry && !nearChest) return null;
+    return { home: h, isOwn: true, nearPantry, nearChest };
+  }
+  if (!hasHouseSafe(h) || !nearChest) return null;
+  return { home: h, isOwn: false, nearPantry: false, nearChest: true };
+}
 
 /** 지금 주인공이 자기 집 곳간이나 궤짝 위·곁(1칸)에 서 있는가 */
 export function nearHomeStorage(): { nearPantry: boolean; nearChest: boolean } | null {
-  if (!P.home || !indoor(P.x, P.y) || bidA[I(P.x, P.y)] !== P.home.id) return null;
-  const spots = houseSpots(P.home);
-  const nearPantry = cheb(P, { x: spots.pantry[0], y: spots.pantry[1] }) <= 1;
-  const nearChest = cheb(P, { x: spots.chest[0], y: spots.chest[1] }) <= 1;
-  if (!nearPantry && !nearChest) return null;
-  return { nearPantry, nearChest };
+  const hit = nearAnyStorage();
+  if (!hit || !hit.isOwn) return null;
+  return { nearPantry: hit.nearPantry, nearChest: hit.nearChest };
 }
 
 function ensureChest(h: Building) {
@@ -220,6 +244,109 @@ function openChestMenu(h: Building, nearPantry: boolean) {
     opts,
     '나레이션',
   );
+}
+
+function safeWitness(h: Building) {
+  return G.npcs.find((n) => n.key !== 'sleep' && (bidA[I(n.x, n.y)] === h.id || (cheb(n, P) <= 5 && canSee(n, P))));
+}
+
+function takeFromNpcSafe(h: Building, amt: number) {
+  const taken = Math.min(h.money, Math.max(0, amt));
+  if (taken <= 0) return;
+  h.money -= taken;
+  if (h.chest) h.chest.money = h.money;
+  G.money += taken;
+  log(`${h.name} 금고에서 ${taken}냥을 꺼냈다.`);
+  const fam = family(h);
+  if (fam.length > 0) {
+    for (const m of fam) addBond(m, -20);
+    addHouseLog(h, `금고에서 ${taken}냥을 도둑맞았다`);
+    noteMinorCrime(`${h.name} 금고의 돈이 감쪽같이 사라졌대.`, Math.min(40, Math.max(15, taken)));
+  }
+}
+
+function showNpcSafeMoney(h: Building) {
+  h.chest ??= { money: h.money, items: {} };
+  h.chest.money = h.money;
+  const famCount = family(h).length;
+  const opts: ChoiceOption[] = [];
+  if (h.money > 0) {
+    const chunk = Math.min(10, h.money);
+    opts.push({ label: `${chunk}냥 꺼낸다`, fn: () => { takeFromNpcSafe(h, chunk); showNpcSafeMoney(h); } });
+    if (h.money > chunk) {
+      opts.push({ label: `전부 꺼낸다 (${h.money}냥)`, fn: () => { takeFromNpcSafe(h, h.money); showNpcSafeMoney(h); } });
+    }
+  }
+  opts.push({ label: '닫는다', fn: () => {} });
+  const emptyNote = famCount === 0 ? ' 집을 지키는 식구가 남아 있지 않다.' : '';
+  choose(`${h.name}의 금고다. 안에 ${h.money}냥이 들어 있다.${emptyNote}`, opts, '나레이션');
+}
+
+function wakeSleeperOnLock(h: Building, prob: number): boolean {
+  const sleepers = G.npcs.filter((n) => bidA[I(n.x, n.y)] === h.id && n.key === 'sleep');
+  if (!sleepers.length || !chance(prob)) return false;
+  const n = sleepers[0];
+  n.key = null;
+  n.speech = { text: '도둑이야!!', until: G.mins + 80 };
+  for (const m of family(h)) addBond(m, -15);
+  log(`금고 빗장을 만지다 ${J(who(n), '을', '를')} 깨웠다! “도둑이야!”`);
+  noteMinorCrime(`${h.name} 집에서 도둑이 들켰대.`, 15);
+  return true;
+}
+
+function openNpcSafeMenu(h: Building) {
+  ensureHouseFields(h);
+  h.chest ??= { money: h.money, items: {} };
+  h.chest.money = h.money;
+  const w = safeWitness(h);
+  if (w) {
+    log(`${J(who(w), '이', '가')} 보고 있어 남의 집 금고에 손댈 수 없다.`);
+    return;
+  }
+  const lock = h.lock ?? 0;
+  if (lock === 0) {
+    showNpcSafeMoney(h);
+    return;
+  }
+  const hasKeyRelic = (P.skeletonKey ?? 0) > 0;
+  const pickCount = countItem(P.inv, 'lockpick');
+  const opts: ChoiceOption[] = [];
+  if (hasKeyRelic) {
+    opts.push({
+      label: '만능 열쇠로 연다 (소모 없음)',
+      fn: () => {
+        h.lock = 0;
+        log(`만능 열쇠가 소리 없이 돌아가며 ${h.name} 금고가 열렸다.`);
+        showNpcSafeMoney(h);
+      },
+    });
+  } else if (pickCount > 0) {
+    opts.push({
+      label: `자물쇠 따개로 딴다 (보유 ${pickCount}개)`,
+      fn: () => {
+        removeItem(P.inv, 'lockpick', 1);
+        if (wakeSleeperOnLock(h, lock === 1 ? 0.15 : 0.3)) return;
+        h.lock = 0;
+        log(`자물쇠 따개 하나로 ${h.name} 금고의 자물쇠를 열었다.`);
+        showNpcSafeMoney(h);
+      },
+    });
+  }
+  opts.push({ label: '물러선다', fn: () => {} });
+  const needHint =
+    !hasKeyRelic && pickCount <= 0
+      ? ' 대장장이에게서 자물쇠 따개를 구하거나 만능 열쇠 유물이 있어야 열 수 있다.'
+      : '';
+  choose(`${h.name}의 금고다. ${lockDesc(lock)}${needHint}`, opts, '나레이션');
+}
+
+/** 내 집 곳간·궤짝, 또는 남의 집 금고 메뉴를 연다 */
+export function openAnyStorageMenu(hit: StorageHit) {
+  if (!hit.isOwn) {
+    openNpcSafeMenu(hit.home);
+    return;
+  }
+  openStorageMenu({ nearPantry: hit.nearPantry, nearChest: hit.nearChest });
 }
 
 /** 곳간·궤짝 메뉴를 연다 */

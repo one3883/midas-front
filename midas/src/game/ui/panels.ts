@@ -7,6 +7,7 @@
 // 창이 떠 있는 동안에는 지도를 누를 수 없다.
 
 import { openTownMap } from './townMap';
+import { CB } from '../combat/combat';
 import { G } from '../core/state';
 import { fullBand } from '../player/hunger';
 import { ITEM_NAMES } from '../player/inventory';
@@ -41,6 +42,10 @@ export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen(
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
+}
+export function openStats() {
+  panel.kind = 'stats';
+  panel.page = 0;
 }
 export function openBag() {
   panel.kind = panel.kind === 'bag' ? null : 'bag';
@@ -172,11 +177,31 @@ function statsLines(): string[] {
   const fam = family(P.home);
   const homeSum = P.home && !P.home.visitor ? houseEconomySummary(P.home) : null;
   const met = G.npcs.filter((n) => n.met && n.home !== P.home).sort((a, b) => (b.bond || 0) - (a.bond || 0));
+  const cbPc = CB?.pc;
+  const cbTags = cbPc
+    ? [
+        cbPc.door ? '죽음의 문턱' : '',
+        cbPc.status.bleed.length ? `출혈(${cbPc.status.bleed.reduce((s, b) => s + b.d, 0)})` : '',
+        cbPc.status.stun > 0 ? '기절' : '',
+        cbPc.status.sleep > 0 ? '수면' : '',
+        cbPc.status.guard > 0 ? `방어막(${cbPc.status.guard})` : '',
+        cbPc.charge ? `변환 중(${cbPc.charge.arm ?? cbPc.charge.atk?.n ?? ''})` : '',
+      ].filter(Boolean)
+    : [];
+  const cbLine = cbPc
+    ? `[전투 상태] 방어 ${cbPc.armor} · 회피 ${cbPc.dodge}% · 속도 ${cbPc.speed} · 남은 이동 ${CB?.turn === cbPc ? CB.movesLeft : cbPc.moveMax}${cbTags.length ? ` · ${cbTags.join(', ')}` : ''}`
+    : '';
   const out = [
+    ...(cbLine ? [cbLine, ''] : []),
     `${pname()} · ${P.age}세 · ${st}`,
     `재질 ${P.mat || '아직 모름'}${P.matKind === 'unknown' && !P.revealed ? ' (심판관은 쓸모없다 했다)' : ''} · ${P.stage}단계 · 수련도 ${P.skill.toFixed(1)}/10`,
     P.mat && !pMonster() ? `바꾸다 실수할 위험 약 ${Math.round(transformChance() * 100)}%` : '',
     `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · 배부름 ${Math.ceil(P.full)} (${fullBand()})${P.hunger ? ` · ${P.hunger}일째 굶었다` : ''}`,
+    ...((P.wantedLevel ?? 0) > 0 || P.offenses > 0 || (P.murders ?? 0) > 0
+      ? [
+          `[치안·전과] ${(P.wantedLevel ?? 0) >= 2 ? '중범죄 지명수배' : (P.wantedLevel ?? 0) === 1 ? '수배 중' : '경범죄 누적'} · 현상금 ${P.bounty ?? 0}냥 · 전과 ${P.offenses}회${(P.murders ?? 0) ? ` · 살인 ${P.murders}건` : ''}`,
+        ]
+      : []),
     '',
     '[몸]',
     ...PARTS.map(([k]) => {

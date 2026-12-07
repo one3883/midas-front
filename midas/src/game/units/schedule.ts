@@ -7,13 +7,14 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, forestT, gateT, generalStore, guardH, indoor, innH,
-  lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
+  offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
+  lakeShoreT, lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
   tailorShopH, wasteT, B, bidA, I,
 } from '../map/map';
 import { bfs } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
+import { buildSiteById } from '../village/construction';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
@@ -192,6 +193,11 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 11 && h < 17) return NOON;
       if (h >= 17 && h < 20) return { key: 'porch', label: '할아버지가 앉던 자리에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
+    case '낚시꾼':
+      if (h >= 6 && h < 11) return { key: 'fish1', label: '호숫가에서 낚싯대를 드리운다', zone: 'lakeShore', wander: 1 };
+      if (h >= 11 && h < 13) return NOON;
+      if (h >= 13 && h < 20) return { key: 'fishShop', label: '낚시꾼의 집에서 낚시 용품을 손보고 손님을 맞는다', zone: 'fishHouse', wander: 1 };
+      return SLEEP;
   }
   return SLEEP;
 }
@@ -231,6 +237,22 @@ export function plan(n: Npc, h: number): Plan {
       label: G.artisanMood.phase === 'crafting' ? `${G.artisanMood.relicName} 제작에 몰두하고 있다` : '영감에 사로잡혀 공방 안에서 재료를 기다린다',
       zone: 'moodSpot',
     };
+  }
+  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19) {
+    const site = G.constructions.find((s) => s.status === 'building' && (s.carpenterId === n.id || !s.carpenterId))
+      ?? G.constructions.find((s) => s.status === 'building');
+    if (site) return { key: 'build', label: `남쪽 새터에 ${site.name}을 짓는다`, zone: 'buildSite' };
+  }
+  if (n.buildSiteId !== undefined) {
+    const site = buildSiteById(n.buildSiteId);
+    if (site && site.status === 'building') {
+      return h >= 6 && h < 20
+        ? { key: 'build', label: `${site.name} 공사를 거든다`, zone: 'buildSite' }
+        : { key: 'rest', label: `${site.name} 공사장 곁에서 밤을 난다`, zone: 'buildSite' };
+    }
+  }
+  if (n.nomad) {
+    return { key: 'nomad', label: '집 지을 돈이 없어 바깥을 배회한다', zone: h % 2 < 1 ? 'market' : 'patrol', wander: 1 };
   }
   const theftPlan = theftPlanFor(n);
   if (theftPlan) return theftPlan;
@@ -305,7 +327,16 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     tailor: tailorShopH.floors,
     clinic: clinicH.floors,
     lord: lordH.floors,
+    fishHouse: fishHouse?.floors ?? marketT,
+    lakeShore: lakeShoreT.length ? lakeShoreT : marketT,
     moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,
+    buildSite: (() => {
+      const s =
+        buildSiteById(n.buildSiteId) ??
+        G.constructions.find((c) => c.status === 'building' && c.carpenterId === n.id) ??
+        G.constructions.find((c) => c.status === 'building');
+      return s ? [[s.doorX, s.doorY + 1], [Math.max(0, s.doorX - 1), s.doorY + 1], [s.doorX + 1, s.doorY + 1]] : marketT;
+    })(),
   };
   const zone = p.zone!;
   if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸

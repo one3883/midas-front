@@ -14,6 +14,7 @@ import { family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
+import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
 import { BASE_H, BASE_W } from '../render/screen';
 import { corners, nine } from './assets';
@@ -29,11 +30,14 @@ let picked = '';
 
 const RELIC_DESC: Record<string, string> = {
   dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
+  soap: '거품에 닿으면 변환과 살기가 씻겨 힘을 잃고 주저앉는다.',
+  rubberBand: '팔다리를 찰나에 휘감아 움직이지 못하게 묶어 둔다.',
   bracelet: '주먹을 내지르면 공기포 한 발이 터지고 팔찌는 소모된다.',
   wand: '끝으로 가리키면 번개가 뻗어 나간다. 다 쓰면 잠든다.',
   doll: '지닌 사람이 입을 치명상을 한 번 대신 받고 녹아내린다.',
   excalibur: '대장장이가 영감 끝에 벼린 성검. 방어를 가르는 일격을 꽂는다.',
   skyCloak: '재봉사가 바람을 엮어 지은 외투. 걸음과 회피를 크게 끌어올린다.',
+  skeletonKey: '어느 집 자물쇠든 소리 없이 여는 고대 열쇠. 잠긴 금고를 소모 없이 열 수 있다.',
 };
 
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
@@ -45,6 +49,15 @@ function describe(id: string): string {
   if (id === 'hair') return '재질로 바꾼 머리카락. 다시 자란다.';
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
+  if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
+  if (id === 'lockpick') return '대장간에서 맞춘 얇은 자물쇠 따개. 잠긴 남의 집 금고를 한 번 열 때 쓰인다.';
+  if (id === 'bait') return '낚시 미끼. 유리섬유·명품 낚싯대로 낚시할 때 입질이 빨라지고 좋은 물고기가 잘 문다.';
+  if (id === 'trapBobber') return '함정 찌. 명품 낚싯대에 달면 물고기가 초록 막대 밖으로 벗어나도 쉽게 놓치지 않는다.';
+  if (id === OLD_BOOT_ID) return '호수 밑바닥에서 건져 올린 낡은 장화. 쓸모가 없다.';
+  const rod = RODS.find((r) => r.id === id);
+  if (rod) return rod.desc;
+  const fish = FISH_MAP.get(id);
+  if (fish) return `호수에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}냥에 팔 수 있다.`;
   if (RELICS[id]) {
     const crafted = G.craftedRelics[id];
     return crafted ? `${RELICS[id].grade} 유물(${crafted.maker} 작). ${crafted.story}` : `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
@@ -67,6 +80,8 @@ function foodInfo(id: string): { meals: number; unit: string } | null {
   if (good && good.foodMeals > 0) return { meals: good.foodMeals, unit: good.unit };
   const crop = CROPS[id];
   if (crop && crop.foodMeals > 0) return { meals: crop.foodMeals, unit: crop.unit };
+  const fish = FISH_MAP.get(id);
+  if (fish && fish.foodMeals > 0) return { meals: fish.foodMeals, unit: fish.unit };
   return null;
 }
 

@@ -4,6 +4,8 @@ import { eventRandom } from '../core/random';
 
 import type { Body, PartName } from '../core/types';
 
+export type BodyTier = 'normal' | 'guard' | 'elite';
+
 /** [부위 이름, 최대 체력, 맞을 확률 가중치]. 몸통이 가장 잘 맞는다 */
 export const PARTS: [PartName, number, number][] = [
   ['몸통', 12, 35],
@@ -14,10 +16,34 @@ export const PARTS: [PartName, number, number][] = [
   ['오른다리', 7, 13],
 ];
 
-export function makeBody(): Body {
+const TIER_HP: Record<BodyTier, Record<PartName, number>> = {
+  normal: { 몸통: 12, 머리: 5, 왼팔: 7, 오른팔: 7, 왼다리: 7, 오른다리: 7 },
+  guard: { 몸통: 18, 머리: 7, 왼팔: 10, 오른팔: 10, 왼다리: 10, 오른다리: 10 },
+  elite: { 몸통: 26, 머리: 10, 왼팔: 14, 오른팔: 14, 왼다리: 14, 오른다리: 14 },
+};
+
+export function makeBody(tier: BodyTier = 'normal'): Body {
   const b = {} as Body;
-  for (const [n, hp] of PARTS) b[n] = { hp, max: hp };
+  const map = TIER_HP[tier];
+  for (const [n] of PARTS) {
+    const hp = map[n];
+    b[n] = { hp, max: hp };
+  }
   return b;
+}
+
+/** 구 저장이나 직책 변경(철의 기사 등) 시 전투원 등급에 맞게 부위 최대 체력을 보강한다 */
+export function upgradeBody(body: Body, tier: BodyTier) {
+  const map = TIER_HP[tier];
+  for (const [n] of PARTS) {
+    const target = map[n];
+    const p = body[n];
+    if (p.max < target) {
+      const diff = target - p.max;
+      p.max = target;
+      if (p.hp > 0) p.hp += diff;
+    }
+  }
 }
 
 /** 체력이 0이 된(잃은) 부위 이름들 */

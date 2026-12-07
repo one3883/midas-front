@@ -4,17 +4,15 @@ import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import { seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { CROPS, WHEAT_ID } from '../map/crops';
-import { EXIT_W, VISIT, guardH, houses } from '../map/map';
+import { EXIT_W, VISIT, guardH, lordH } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { spawnBandits } from '../units/foes';
-import { dress, family, mk, removeNpc } from '../units/people';
+import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
-import { assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
+import { HOUSE_BUILD_COST, activeCarpenter, freeBuildLot, startHouseConstruction } from './construction';
 import { noteRecent } from './recent';
 import { rumor } from './rumor';
 
@@ -71,60 +69,66 @@ export function fugitiveMeet(n: Npc) {
   ], n);
 }
 
-/** 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사, 빈집에 드는 식구 */
+/**
+ * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사, 남쪽 새터에 집을 지어 정착할 새 식구.
+ * 기존 빈집에는 들어가지 못한다. 목수(목수 겸 수레공)에게 건축비(60냥)를 낼 수 있으면 며칠에 걸쳐 남쪽 새터에 집을 짓고,
+ * 돈·목수·부지가 없으면 바깥을 배회하다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
+ */
 export function newcomers(d: number) {
-  const empty = houses.filter((h) => !family(h).length && h !== P.home);
-  if (G.npcs.filter((n) => n.job === '경비병').length < 2 && d - G.guardLostDay >= 2) {
-    const home = empty[0] || guardH;
-    const g = mk('경비병', home, 24 + R(15), { shift: G.npcs.some((n) => n.job === '경비병' && n.shift === 'night') ? 'day' : 'night' });
+  const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.buildSiteId !== undefined || n.nomad !== undefined));
+  if (G.npcs.filter((n) => n.job === '경비병').length < 2 && d - G.guardLostDay >= 2 && !buildingGuard) {
+    const canPay = lordH.money >= HOUSE_BUILD_COST && !!freeBuildLot() && !!activeCarpenter();
+    const g = mk('경비병', canPay ? guardH : VISIT, 24 + R(15), {
+      shift: G.npcs.some((n) => n.job === '경비병' && n.shift === 'night') ? 'day' : 'night',
+    });
     g.x = 0;
     g.y = EXIT_W[1];
     dress(g);
-    if (home !== guardH) {
-      home.money = 10;
-      home.hunger = 0;
-    }
     G.guardLostDay = 99999;
-    log('영주가 잿빛 하류에서 새 경비병을 뽑아 왔다. 죽은 자리를 메우러 서쪽 길로 들어온다. 병사는 주가 뽑는다.');
-    rumor('새 경비병이 왔대. 앞사람 무덤엔 가보지도 않더라.');
+    if (canPay && startHouseConstruction([g], true, lordH)) {
+      log('영주가 잿빛 하류에서 새 경비병을 뽑고 목수에게 집값을 치렀다. 남쪽 새터에 경비병 집을 짓는다.');
+      rumor('새 경비병이 왔대. 기존 빈집 대신 남쪽 농지길 아래에 새집을 짓는다나 봐.');
+    } else {
+      g.home = VISIT;
+      g.nomad = { arrivedAt: G.mins, leaveAt: G.mins + 2 * 1440 };
+      log('새 경비병이 잿빛 하류에서 왔지만 집 지을 돈이 모자라 거리를 떠돌고 있다.');
+      rumor('새 경비병이 왔는데 집 지을 돈이 없어 밖을 배회한대.');
+    }
     return;
   }
-  if (empty.length && chance(0.35)) {
-    const h = rpick(empty);
-    h.money = 4;
-    h.hunger = 0;
-    ensureHouseFields(h);
-    h.pantry = {};
-    h.seeds = {};
-    h.forSale = {};
-    h.mealCredit = 0;
+
+  const activeSettlers = G.npcs.filter((n) => n.buildSiteId !== undefined || n.nomad !== undefined).length;
+  if (activeSettlers < 4 && chance(0.35)) {
+    const canBuild = chance(0.6) && !!freeBuildLot() && !!activeCarpenter();
     const jobs = ['흙꾼', '농부'];
-    const a = mk(rpick(jobs), h, 25 + R(25));
+    const a = mk(rpick(jobs), VISIT, 25 + R(25));
     a.x = 0;
     a.y = EXIT_W[1];
     dress(a);
+    const members: Npc[] = [a];
     if (chance(0.6)) {
-      const b = mk(rpick(jobs), h, 25 + R(25));
+      const b = mk(rpick(jobs), VISIT, 25 + R(25));
       b.x = 1;
       b.y = EXIT_W[1];
       dress(b);
+      members.push(b);
     }
     if (chance(0.4)) {
-      const k = mk('아이', h, 8 + R(3));
+      const k = mk('아이', VISIT, 8 + R(3));
       k.x = 0;
       k.y = EXIT_W[1] + 1;
       dress(k);
+      members.push(k);
     }
-    const need = dailyMealsOf(h);
-    h.pantry[WHEAT_ID] = Math.max(1, Math.ceil((need * 3) / CROPS[WHEAT_ID].foodMeals));
-    if (family(h).some((m) => m.job === '농부')) {
-      h.money = 8;
-      const plot = assignHousePlot(h);
-      const cid = seasonCropId(seasonOf(d));
-      if (plot.length) h.seeds[CROPS[cid].seedItem] = Math.min(plot.length, 16);
+    if (canBuild && startHouseConstruction(members, false)) {
+      log('잿빛 하류에서 온 식구가 목수에게 큰돈을 건네고 남쪽 농지길 아래에 새집을 짓기 시작했다.');
+      rumor('남쪽 농지길 아래에서 며칠째 집 짓는 소리가 난대. 새 식구가 들어오나 봐.');
+    } else {
+      const leaveAt = G.mins + (1 + R(2)) * 1440;
+      for (const m of members) m.nomad = { arrivedAt: G.mins, leaveAt };
+      log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈이 없어 마을 바깥을 배회하고 있다.');
+      rumor('돈 없이 정착하러 온 이주민들이 빈집에도 못 들어가고 밖을 떠돈대.');
     }
-    log('잿빛 하류에서 왔다는 식구가 빈집에 짐을 푼다. 기둥이 죽은 줄 모르고 흙 소문만 듣고 왔다고 한다.');
-    rumor('빈집에 새 식구가 들었어. 잿빛 하류 출신이래.');
   }
 }
 

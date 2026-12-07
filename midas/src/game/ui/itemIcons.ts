@@ -8,8 +8,16 @@
 
 import { CROP_IDS, CROPS } from '../map/crops';
 import { ctx } from '../render/screen';
+import { FISH_MAP } from '../village/fishing';
+import { SHEET } from '../render/world';
 import { lazyImage, sprite, type SpriteName } from './assets';
 import { hasPixelIcon, pixelIcon } from './pixelIcons';
+
+const FISH_SHEET_RECTS: Record<string, [number, number, number, number]> = {
+  bait: [8, 8, 8, 8],
+  oldBoot: [8, 56, 8, 8],
+};
+for (const [id, spec] of FISH_MAP) FISH_SHEET_RECTS[id] = spec.rect;
 
 const SPRITE_OF: Record<string, SpriteName> = {
   hoe: 'itemHoe',
@@ -46,11 +54,17 @@ for (const id of CROP_IDS) {
 export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
 
 /** 이 아이템에 그릴 그림이 있나 */
-export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || hasPixelIcon(id);
+export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || hasPixelIcon(id);
 
 /** 아이템 아이콘을 (x, y)에 8×8로 그린다. 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
   if (SPRITE_OF[id]) return sprite(SPRITE_OF[id], x, y);
+  const fRect = FISH_SHEET_RECTS[id];
+  if (fRect) {
+    const im = SHEET.fishIcons ?? lazyImage('world/fish_icons.png');
+    if (im) ctx.drawImage(im, fRect[0], fRect[1], fRect[2], fRect[3], Math.round(x), Math.round(y), 8, 8);
+    return;
+  }
   const cell = CROP_CELL[id];
   if (cell) {
     const im = lazyImage('world/crops.png');

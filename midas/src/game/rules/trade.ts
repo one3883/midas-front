@@ -24,6 +24,11 @@ function addStoreStock(map: Record<string, number>, key: string, delta: number) 
 /** 잡화점 씨앗 진열대: 다섯 작물 씨앗을 철과 상관없이 판다. 하룻밤 씨앗은 무역주 상단만 들고 온다 */
 export interface SeedWare { item: string; crop: Crop; price: number }
 export const STORE_SEEDS: SeedWare[] = CROP_IDS.map((id) => ({ item: CROPS[id].seedItem, crop: CROPS[id], price: CROPS[id].seedPrice }));
+export interface SupplyWare { item: string; name: string; desc: string; price: number }
+export const STORE_SUPPLIES: SupplyWare[] = [
+  { item: 'torch', name: '횃불', desc: '야생동물 위협 추방용', price: 12 },
+];
+
 export const isFreshSeed = (w: SeedWare, season: Season) => inSeason(w.crop, season);
 
 /** 가게가 받지 않는 물건과 그 까닭. 농사 도구는 다시 살 곳이 없어 받지 않는다 */
@@ -96,6 +101,7 @@ export function baseSellPrice(item: string): number | null {
   const good = GOODS[item];
   if (good) return Math.max(1, Math.floor(good.price / 2));
   if (item === 'bow') return 17;
+  if (item === 'torch') return 6;
   const seed = seedOf(item);
   if (seed !== undefined) return Math.max(1, Math.floor(seed / 2));
   return null;
@@ -156,6 +162,18 @@ export type TradeResult =
 
 /** 씨앗 qty개를 산다. 지갑(G.money)이 모자라면 아무것도 바꾸지 않는다 */
 export function buySeeds(actor: Player, w: SeedWare, qty: number): TradeResult {
+  if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
+  const cost = w.price * qty;
+  if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}냥 필요)` };
+  G.money -= cost;
+  generalStore.money += cost;
+  generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
+  addItem(actor.inv, w.item, qty);
+  return { ok: true, item: w.item, qty, money: cost };
+}
+
+/** 잡화점에서 일반 소모품·도구 qty개를 산다 */
+export function buySupply(actor: Player, w: SupplyWare, qty: number): TradeResult {
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
   const cost = w.price * qty;
   if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}냥 필요)` };

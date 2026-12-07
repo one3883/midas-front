@@ -257,43 +257,70 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
 // ───────── 사람 ─────────
 // 조각 파일: npc/<Idle|Walk>/Minifantasy_NPCs<Idle|Walk>_<조각>.png
 
+/** 직업 → 전용 Premade_NPCs / True Heroes 시트 (갑옷 경비·장인 등) */
+const PREMADE_ROLE: Record<string, { key: string; dieFrame: number }> = {
+  경비병: { key: 'guardian', dieFrame: 11 }, // True Heroes V - Guardian (방패 중갑)
+  경비대장: { key: 'paladin', dieFrame: 6 }, // True Heroes II - Paladin (은빛 갑옷 대장)
+  기사: { key: 'paladin', dieFrame: 6 },
+  '상단 호위': { key: 'fighter', dieFrame: 7 }, // True Heroes III - Fighter
+  헌터: { key: 'ranger', dieFrame: 10 }, // True Heroes III - Ranger
+  '숲 사냥꾼': { key: 'ranger', dieFrame: 10 },
+  대장장이: { key: 'blacksmith', dieFrame: 6 }, // A Myriad Of NPCs Premade_NPCs
+  '목수 겸 수레공': { key: 'carpenter', dieFrame: 6 },
+  의원: { key: 'alchemist', dieFrame: 6 },
+  약초꾼: { key: 'alchemist', dieFrame: 6 },
+  조리사: { key: 'cooker', dieFrame: 6 },
+  제빵사: { key: 'cooker', dieFrame: 6 },
+  '여관 주인': { key: 'cooker', dieFrame: 6 },
+  재봉사: { key: 'tailor', dieFrame: 6 },
+  '방앗간 주인': { key: 'butcher', dieFrame: 6 },
+  '방앗간 일꾼': { key: 'butcher', dieFrame: 6 },
+  '무역주 상인': { key: 'jeweller', dieFrame: 6 },
+  '잡화점 주인': { key: 'dyer', dieFrame: 6 },
+  상인: { key: 'dyer', dieFrame: 6 },
+  '보온석 관리인': { key: 'furrier', dieFrame: 6 },
+  운반꾼: { key: 'furrier', dieFrame: 6 },
+};
+
 /** 직업 → 옷 조각들 (아래에서 위 순서) */
 const OUTFIT: Record<string, string[]> = {
-  '기사': ['Trousers_grey', 'Shoes_black', 'Doublet_grey', 'ShoulderPads_grey', 'Gloves_grey'],
-  '경비대장': ['Trousers_black', 'Shoes_black', 'Doublet_blue', 'ShoulderPads_blackleather'],
-  '경비병': ['Trousers_blue', 'Shoes_brownleather', 'Doublet_blue', 'ShoulderPads_grey'],
-  '징세관': ['Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_LongHat_purple'],
+  기사: ['Trousers_grey', 'Shoes_black', 'Doublet_grey', 'ShoulderPads_grey', 'Gloves_grey'],
+  경비대장: ['Trousers_black', 'Shoes_black', 'Doublet_blue', 'ShoulderPads_blackleather'],
+  경비병: ['Trousers_blue', 'Shoes_brownleather', 'Doublet_blue', 'ShoulderPads_grey'],
+  징세관: ['Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_LongHat_purple'],
   '연방 관리': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_blue', 'Hat_LongHat_blue'],
-  '강꾼': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey'],
+  강꾼: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey', 'Hat_Bandana_blue'],
   '상단 호위': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Jacket_blackleather', 'Hat_Bandana_black'],
   '무역주 상인': ['Shoes_black', 'Doublet_magenta', 'Toga_magenta', 'Hat_FedoraHat_magenta'],
   '기둥 가문': ['Shoes_black', 'Doublet_green', 'Toga_green'],
-  '학생': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white'],
-  '농부': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Hat_RangerHat_yellow'],
-  '흙꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_brownleather', 'Hat_Bandana_orange'],
-  '상인': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
-  '교사': ['Shoes_brownleather', 'Shirt_white', 'Toga_purple'],
-  '잡화점 주인': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Doublet_green'],
-  '잡화점 안주인': ['Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
+  학생: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white'],
+  농부: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Hat_RangerHat_yellow'],
+  흙꾼: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_brownleather', 'Hat_Bandana_orange'],
+  상인: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
+  교사: ['Shoes_brownleather', 'Shirt_white', 'Toga_purple'],
+  '잡화점 주인': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Doublet_green', 'Hat_FedoraHat_brownleather'],
+  '잡화점 안주인': ['Shoes_brownleather', 'Shirt_white', 'Blouse_yellow', 'Hat_Bandana_white'],
   '잡화점 아들': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_orange'],
-  '헌터': ['Trousers_blackleather', 'Shoes_blackleather', 'Shirt_blackleather', 'Jacket_red', 'Gloves_blackleather'],
+  헌터: ['Trousers_blackleather', 'Shoes_blackleather', 'Shirt_blackleather', 'Jacket_red', 'Gloves_blackleather'],
   '숲 사냥꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Jacket_blackleather', 'Hat_RangerHat_yellow'],
   '보온석 관리인': ['Trousers_brownleather', 'Shoes_black', 'Shirt_orange', 'Gloves_blackleather'],
   '방앗간 주인': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Doublet_green'],
   '방앗간 일꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Hat_Bandana_orange'],
   '여관 주인': ['Trousers_black', 'Shoes_black', 'Shirt_white', 'Doublet_blue'],
-  '조리사': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
-  '제빵사': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Hat_Bandana_orange'],
-  '대장장이': ['Trousers_blackleather', 'Shoes_black', 'Shirt_blackleather', 'Gloves_blackleather'],
+  조리사: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
+  제빵사: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Hat_Bandana_orange'],
+  대장장이: ['Trousers_blackleather', 'Shoes_black', 'Shirt_blackleather', 'Gloves_blackleather'],
   '목수 겸 수레공': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_brownleather', 'Gloves_grey'],
-  '재봉사': ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
-  '의원': ['Shoes_black', 'Shirt_white', 'Toga_blue'],
-  '운반꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey'],
+  재봉사: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
+  의원: ['Shoes_black', 'Shirt_white', 'Toga_blue'],
+  운반꾼: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey'],
   '농사 품꾼': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green'],
-  '영주': ['Shoes_black', 'Doublet_magenta', 'Toga_purple', 'Hat_FedoraHat_magenta'],
+  낚시꾼: ['Trousers_blue', 'Shoes_brownleather', 'Doublet_green', 'Hat_TrapperHat_brownleather'],
+  이주민: ['Trousers_brownleather', 'Shoes_brownleather', 'Jacket_brownleather', 'Hat_Bandana_brownleather'],
+  영주: ['Shoes_black', 'Doublet_magenta', 'Toga_purple', 'ShoulderPads_yellow', 'Gloves_yellow', 'Hat_FedoraHat_magenta'],
   '세금 실무자': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_blue'],
-  '기둥': ['Shoes_brownleather', 'Shirt_white', 'Toga_green'],
-  '도적': ['Trousers_black', 'Shoes_black', 'Shirt_blackleather', 'Hat_Hood_black'],
+  기둥: ['Shoes_brownleather', 'Shirt_white', 'Toga_green'],
+  도적: ['Trousers_black', 'Shoes_black', 'Shirt_blackleather', 'Hat_Hood_black'],
   '지팡이 도적': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_Hood_purple'],
 };
 /** 아이 옷 색 (dress()가 고른 색과 가장 가까운 것) */
@@ -407,13 +434,20 @@ async function composite(anim: 'Idle' | 'Walk' | 'Die', list: string[], tinted: 
  */
 export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim | null {
   const look = storyAppearance(P.story, isPlayer, 'job' in o ? o.job : undefined);
+  const premade = !look && !isPlayer ? PREMADE_ROLE[(o as SpriteSubject).job] : undefined;
   let key: string;
   if (isPlayer) {
     const tr = o.body?.trans || {};
     key = look + '|' + Object.keys(tr).filter((k) => tr[k as keyof typeof tr]).join('') + (P.mat ?? '');
-  } else key = look ?? String((o as SpriteSubject).id);
+  } else key = look ?? (premade ? `role:${premade.key}` : String((o as SpriteSubject).id));
   if (personCache.has(key)) return personCache.get(key)!;
   personCache.set(key, null);
+  if (premade) {
+    Promise.all([loadImg(`npc_roles/${premade.key}_idle.png`), loadImg(`npc_roles/${premade.key}_walk.png`)]).then(([idle, walk]) => {
+      if (idle && walk) personCache.set(key, makeAnim(toCanvas(idle), toCanvas(walk)));
+    });
+    return null;
+  }
   const { list, tinted, tintCol } = layersOf(o, look);
   Promise.all([composite('Idle', list, tinted, tintCol), composite('Walk', list, tinted, tintCol)]).then(([idle, walk]) =>
     personCache.set(key, makeAnim(idle, walk)),
@@ -454,6 +488,17 @@ export function corpseImg(o: { id: number; job: string; age: number; skin?: RGB;
   if (corpseCache.has(key)) return corpseCache.get(key)!;
   corpseCache.set(key, null);
   const look = storyAppearance(P.story, false, o.job);
+  const premade = !look ? PREMADE_ROLE[o.job] : undefined;
+  if (premade) {
+    loadImg(`npc_roles/${premade.key}_die.png`).then((im) => {
+      if (!im) return;
+      const last = Math.min(premade.dieFrame, Math.floor(im.width / FR) - 1);
+      const [c, g] = canvas(FR, FR);
+      g.drawImage(im, last * FR, 0, FR, FR, 0, 0, FR, FR);
+      corpseCache.set(key, rotten(c, rot));
+    });
+    return null;
+  }
   const { list, tinted, tintCol } = layersOf({ ...o, body: P.body }, look);
   composite('Die', list, tinted, tintCol).then((sheet) => {
     const last = Math.min(DIE_LYING, Math.floor(sheet.width / FR) - 1);

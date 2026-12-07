@@ -5,12 +5,12 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { generalStore, houses, pillarH } from '../map/map';
+import { fishHouse, generalStore, houses, pillarH } from '../map/map';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
 import { initLifeStories } from '../village/lifeStories';
-import { makeBody } from './body';
+import { makeBody, upgradeBody, type BodyTier } from './body';
 
 // ───────── 이름 ─────────
 export const MALE_NAMES = [
@@ -107,6 +107,17 @@ export const SELLABLE = ['기름', '소금', '뼈', '근육'];
 /** 싸울 줄 아는 직업 */
 export const FIGHTERS = ['경비병', '헌터', '숲 사냥꾼', '상단 호위', '기사', '경비대장'];
 
+/** 전투 병력 등급: 일반 주민 < 경비·헌터·호위 < 기사·철의 기사·경비대장 */
+export function fighterBodyTier(job: string, name?: string): BodyTier {
+  if (name === '철의 기사' || job === '기사' || job === '경비대장') return 'elite';
+  if (['경비병', '상단 호위', '헌터', '숲 사냥꾼'].includes(job)) return 'guard';
+  return 'normal';
+}
+
+export function syncFighterBody(n: Npc) {
+  upgradeBody(n.body, fighterBodyTier(n.job, n.name));
+}
+
 // ───────── 사람 만들기 ─────────
 
 /**
@@ -132,7 +143,7 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
     wait: 0,
     anchor: null,
     glow: false,
-    body: makeBody(),
+    body: makeBody(fighterBodyTier(job, extra.name)),
     knots: 0,
     x: 0,
     y: 0,
@@ -212,6 +223,7 @@ export function initPeople() {
     k.met = true;
   }
   addShopFamily();
+  addFisherFamily();
   initLifeStories();
 }
 
@@ -224,6 +236,23 @@ export function addShopFamily(): Npc[] {
     mk('잡화점 주인', generalStore, 60 + R(80), { shift: 'day', gender: 'M', name: newName(MALE_NAMES) }),
     mk('잡화점 안주인', generalStore, 60 + R(80), { shift: 'dawn', gender: 'F', name: newName(FEMALE_NAMES) }),
     mk('잡화점 아들', generalStore, 21 + R(6), { shift: 'night', gender: 'M', name: newName(MALE_NAMES) }),
+  ];
+}
+
+/**
+ * 서쪽 호숫가 낚시꾼의 집에 새로 추가되는 낚시꾼 가족 (기존 16가구 60명과 별도).
+ * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
+ */
+export function addFisherFamily(): Npc[] {
+  if (!fishHouse) return [];
+  fishHouse.money = Math.max(fishHouse.money, 45);
+  fishHouse.hunger = 0;
+  fishHouse.tier = '중';
+  fishHouse.householdLabel = '호숫가 낚시꾼의 집';
+  return [
+    mk('낚시꾼', fishHouse, 34 + R(12), { gender: 'M', name: newName(MALE_NAMES) }),
+    mk('낚시꾼', fishHouse, 30 + R(12), { gender: 'F', name: newName(FEMALE_NAMES) }),
+    mk('아이', fishHouse, 10 + R(3)),
   ];
 }
 
@@ -263,6 +292,8 @@ export function removeNpc(n: Npc) {
  * (이 파일이 corpses.ts를 바로 import하면 corpses → 기력 → 프롤로그 → 이 파일로 모듈이 돌고 돌아 MAT_COLOR를 쓰기 전에 읽게 된다)
  */
 export const deathHook: { drop: (n: Npc, cause: string) => void } = { drop: () => {} };
+/** 플레이어 살인 목격 판정 훅 (initVillage.ts가 village/federation.ts 함수를 연결) */
+export const crimeHook: { onMurder?: (victim: Npc, combatSurvivors: Npc[]) => void } = {};
 
 /**
  * NPC의 트라우마·분노 수치를 delta만큼 바꾼다 (0 ~ 100).

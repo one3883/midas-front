@@ -3,6 +3,18 @@
   "sourceRoot": "../Minifantasy-as",
   "outRoot": "public/assets/minifantasy",
   "images": {
+    "stylized": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/Stylized_Minifantasy_UI/Stylized_UI.png",
+      "out": "ui/stylized_ui.png",
+      "size": [4528, 1952],
+      "note": "UI Overhaul Stylized 스타일 (나무·황동 테두리). 16x16 9-slice"
+    },
+    "classic": {
+      "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/Classic_Minifantasy_UI/_Classic_UI.png",
+      "out": "ui/classic_ui.png",
+      "size": [1872, 848],
+      "note": "UI Overhaul Classic 스타일 (양피지·미니맵 액자)"
+    },
     "grim": {
       "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/Grim_Minifantasy_UI/_Grim_UI.png",
       "out": "ui/grim_ui.png",
@@ -112,10 +124,10 @@
   },
   "sprites": {
     "slot": {
-      "image": "grids",
-      "rect": [114, 338, 12, 12],
-      "slice": 4,
-      "use": "아이템 칸 (점선 모서리 상자, 9-slice로 늘린다)"
+      "image": "stylized",
+      "rect": [32, 496, 16, 16],
+      "slice": 5,
+      "use": "나무 아이템 칸 (UI Overhaul Stylized)"
     },
     "itemHoe": { "image": "cursors", "rect": [360, 9, 8, 7], "use": "괭이" },
     "itemSickle": { "image": "cursors", "rect": [328, 8, 8, 8], "use": "낫" },
@@ -136,104 +148,77 @@
     "itemHide": { "image": "leatherwork", "rect": [8, 32, 8, 8], "use": "가죽" },
     "itemCloth": { "image": "leatherwork", "rect": [24, 80, 8, 8], "use": "방한복·작업복" },
     "itemTool": { "image": "tools", "rect": [64, 8, 8, 8], "use": "농기구·날" },
-    "iconBag": { "image": "icons", "rect": [496, 24, 8, 8], "use": "소지품 메뉴" },
-    "iconPurse": { "image": "icons", "rect": [384, 24, 8, 8], "use": "돈 (냥)" },
+    "iconBag": { "image": "icons", "rect": [456, 40, 8, 8], "use": "소지품 가방" },
+    "iconMap": { "image": "icons", "rect": [384, 24, 8, 8], "use": "지도·미니맵" },
+    "iconCompass": { "image": "icons", "rect": [400, 24, 8, 8], "use": "나침반" },
+    "iconPurse": { "image": "icons", "rect": [488, 24, 8, 8], "use": "돈 (냥)" },
     "panel": {
-      "image": "grim",
-      "rect": [
-        112,
-        160,
-        48,
-        48
-      ],
+      "image": "stylized",
+      "rect": [112, 160, 48, 48],
       "slice": 16,
-      "use": "검은 창 (대화창, 메뉴, 엔딩, 정보)"
+      "use": "UI Overhaul Stylized 나무 창"
     },
     "panelBar": {
-      "image": "grim",
-      "rect": [
-        112,
-        112,
-        48,
-        16
-      ],
+      "image": "stylized",
+      "rect": [112, 112, 48, 16],
       "slice": 16,
-      "use": "가로 띠 3-slice (전투 순서 표시줄)"
+      "use": "가로 띠 3-slice (UI Overhaul Stylized)"
     },
     "panelOrnate": {
-      "image": "grim",
-      "rect": [208, 160, 48, 48],
+      "image": "stylized",
+      "rect": [209, 160, 46, 48],
       "slice": 16,
-      "use": "장식 테두리 패널 (초상화 액자·프로필 카드)"
+      "use": "장식 나무 테두리 패널 (초상화 액자·프로필 카드)"
+    },
+    "minimapFrame": {
+      "image": "classic",
+      "rect": [496, 160, 48, 48],
+      "slice": 16,
+      "use": "오른쪽 상단 미니맵 나무 액자 (UI Overhaul Classic)"
     },
     "button": {
-      "image": "grim",
-      "rect": [
-        80,
-        496,
-        48,
-        16
-      ],
+      "image": "stylized",
+      "rect": [80, 496, 48, 16],
       "slice": 16,
       "use": "버튼 3-slice (보통)"
     },
     "buttonOn": {
-      "image": "grim",
-      "rect": [
-        208,
-        496,
-        48,
-        16
-      ],
+      "image": "stylized",
+      "rect": [208, 496, 48, 16],
       "slice": 16,
       "use": "버튼 (골랐을 때)"
     },
     "buttonDown": {
-      "image": "grim",
-      "rect": [
-        336,
-        496,
-        48,
-        16
-      ],
+      "image": "stylized",
+      "rect": [336, 496, 48, 16],
       "slice": 16,
       "use": "버튼 (누르는 중)"
     },
     "hpFrame": {
       "image": "bars",
-      "rect": [
-        201,
-        118,
-        30,
-        4
-      ],
+      "rect": [201, 118, 30, 4],
       "slice": 2,
-      "use": "머리 위 체력바 틀 3-slice (검정, 안쪽 2px)"
+      "use": "체력바 틀 3-slice"
     },
     "hpFillRed": {
-      "image": "grim",
-      "rect": [
-        68,
-        1887,
-        40,
-        2
-      ],
+      "image": "stylized",
+      "rect": [69, 1887, 38, 2],
       "use": "적 체력 채움"
     },
     "hpFillGreen": {
-      "image": "grim",
-      "rect": [
-        2804,
-        1887,
-        40,
-        2
-      ],
+      "image": "stylized",
+      "rect": [2805, 1887, 38, 2],
       "use": "우리 편 체력·넉넉한 기력 채움"
     },
     "hpFillYellow": {
-      "image": "grim",
-      "rect": [1892, 1887, 40, 2],
+      "image": "stylized",
+      "rect": [1893, 1887, 38, 2],
       "use": "중간 기력 채움 (노랑)"
+    },
+    "hpFillBlue": {
+      "image": "stylized",
+      "rect": [981, 1887, 38, 2],
+      "use": "배부름·물 채움 (파랑)"
     },
     "tag": {
       "image": "labels",
@@ -726,6 +711,78 @@
     "alcProps": {
       "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Alchemy/Minifantasy_CraftingAndProfessionsLaboratoryProp.png",
       "out": "world/alc_props.png"
+    },
+    "buildersBuilding": {
+      "src": "Minifantasy_RTS_Humans_v1.0/RTS_Humans/Buildings/Farm/Farm_farm.png",
+      "out": "world/builders_building.png"
+    },
+    "buildersHammer": {
+      "src": "Minifantasy_RTS_Humans_v1.0/RTS_Humans/Units/Worker/Attack_Hammer/Attack_Hammer_brown.png",
+      "out": "world/builders_hammer.png"
+    },
+    "fishingCast": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/_Characters/Casting_Rod/Minifantasy_CraftingAndProfessions2CastingRod_human.png",
+      "out": "world/fishing_cast.png"
+    },
+    "fishingIdle": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/_Characters/Idle/Minifantasy_CraftingAndProfessions2FishingIdle_human.png",
+      "out": "world/fishing_idle.png"
+    },
+    "fishingBite": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/_Characters/Biting/Minifantasy_CraftingAndProfessions2FishingBite_human.png",
+      "out": "world/fishing_bite.png"
+    },
+    "fishingPull": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/_Characters/Pulling/Minifantasy_CraftingAndProfessions2FishingPulling_human.png",
+      "out": "world/fishing_pull.png"
+    },
+    "fishingCatch": {
+      "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/_Characters/Catching/Minifantasy_CraftingAndProfessions2FishingCatching_human.png",
+      "out": "world/fishing_catch.png"
+    },
+    "wildWestStore": {
+      "generated": true,
+      "out": "world/wild_west_store.png",
+      "note": "Wild West Town Store 외형 (잡화점)"
+    },
+    "farmBarn": {
+      "generated": true,
+      "out": "world/farm_barn.png",
+      "note": "Minifantasy Farm 빨간 외양간·마굿간"
+    },
+    "farmCoop": {
+      "generated": true,
+      "out": "world/farm_coop.png",
+      "note": "Minifantasy Farm 작은 닭장"
+    },
+    "farmProps": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Props/Minifantasy_FarmProps.png",
+      "out": "world/farm_props.png",
+      "note": "건초더미·여물통·농장 소품"
+    },
+    "cowIdle": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Farm_Animals/Cow/Minifantasy_FarmCowIdle.png",
+      "out": "world/cow_idle.png"
+    },
+    "cowWalk": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Farm_Animals/Cow/Minifantasy_FarmCowWalk.png",
+      "out": "world/cow_walk.png"
+    },
+    "sheepIdle": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Farm_Animals/Sheep/Minifantasy_FarmSheepIdle.png",
+      "out": "world/sheep_idle.png"
+    },
+    "sheepWalk": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Farm_Animals/Sheep/Minifantasy_FarmSheepWalk.png",
+      "out": "world/sheep_walk.png"
+    },
+    "henIdle": {
+      "src": "Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Animations/Minifantasy_TownsHenIdle.png",
+      "out": "world/hen_idle.png"
+    },
+    "henWalk": {
+      "src": "Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Animations/Minifantasy_TownsHenWalk.png",
+      "out": "world/hen_walk.png"
     }
   },
   "creatures": {

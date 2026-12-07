@@ -6,14 +6,15 @@
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
-import type { Npc } from '../core/types';
-import { H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
+import type { FarmAnimal, Npc } from '../core/types';
+import { BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
 import { farmTarget } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
+import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
@@ -157,7 +158,8 @@ export function render() {
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((_x, _y, i, X, Y) => {
     const t = tile[i];
-    if ((inside >= 0 && bidA[i] === inside) || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
+    const dynB = bidA[i] >= BASE_B_COUNT;
+    if ((inside >= 0 && bidA[i] === inside) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -194,6 +196,49 @@ export function render() {
     const Y = (c.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
   }
+  // ── 1¾) 남쪽 새터 건설 중인 집 (Minifantasy Builders) ──
+  if (inside < 0 && SHEET.buildersBuilding) {
+    const BUILD_RECTS: readonly [number, number, number, number][] = [
+      [96, 34, 32, 30],
+      [160, 28, 32, 36],
+      [224, 25, 32, 39],
+    ];
+    for (const site of G.constructions) {
+      if (site.status !== 'building') continue;
+      if (site.x + site.w < camX - 2 || site.y + site.h < camY - 2 || site.x > camX + cols + 2 || site.y > camY + rows + 2) continue;
+      const pct = Math.max(0, Math.min(1, (G.mins - site.startedAt) / Math.max(1, site.finishAt - site.startedAt)));
+      const [rx, ry, rw, rh] = BUILD_RECTS[pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2];
+      const dw = site.w * S;
+      const dh = Math.round((rh / rw) * dw);
+      const X = (site.x - camX) * S;
+      const Y = (site.y + site.h - camY) * S - dh;
+      stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh);
+    }
+  }
+  // ── 1⅞) 잡화점 (Wild West Town STORE) ──
+  if (inside < 0 && SHEET.wildWestStore && 49 >= camX - 2 && 178 >= camY - 2 && 39 <= camX + cols + 2 && 164 <= camY + rows + 2) {
+    stage.image(SHEET.wildWestStore, (39 - camX) * S, (164 - camY) * S, 80 * z, 112 * z);
+  }
+  // ── 1⁹) 가축 마굿간·닭장 (Minifantasy Farm) ──
+  if (inside < 0) {
+    for (const barn of G.barns) {
+      if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
+      // 우리 땅바닥에 짚과 여물통을 깐다
+      if (SHEET.farmProps) {
+        stage.image(SHEET.farmProps, Math.round((barn.x + 0.1 - camX) * S), Math.round((barn.y + barn.h - 1.1 - camY) * S), 14 * z, 6 * z, 121, 17, 14, 6);
+        stage.image(SHEET.farmProps, Math.round((barn.x + barn.w - 1.1 - camX) * S), Math.round((barn.y + barn.h - 1 - camY) * S), 8 * z, 7 * z, 56, 49, 8, 7);
+      }
+      if (barn.big && SHEET.farmBarn) {
+        const dw = Math.round(barn.w * S);
+        const dh = Math.round((54 / 58) * dw);
+        stage.image(SHEET.farmBarn, Math.round((barn.x - camX) * S), Math.round((barn.y + 1.4 - camY) * S - dh * 0.55), dw, dh);
+      } else if (SHEET.farmCoop) {
+        const dw = Math.round(3.4 * S);
+        const dh = Math.round((44 / 34) * dw);
+        stage.image(SHEET.farmCoop, Math.round((barn.x + 0.8 - camX) * S), Math.round((barn.y + 1.2 - camY) * S - dh * 0.45), dw, dh);
+      }
+    }
+  }
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
   each((x, _y, i, X, Y) => {
     const t = tile[i];
@@ -221,17 +266,70 @@ export function render() {
     const [X, Y] = cellXY(it.x, it.y);
     stage.image(groundItemImg(it), X, Y, S, S);
   }
-  type Drawn = { u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean };
+  if ((fishing.phase === 'wait' || fishing.phase === 'bite' || fishing.phase === 'reel') && vis(fishing.water[0], fishing.water[1])) {
+    const rip = fishRippleImg(Math.floor(now / (fishing.phase === 'bite' ? 90 : 180)));
+    if (rip) {
+      const [X, Y] = cellXY(fishing.water[0], fishing.water[1]);
+      stage.image(rip, X, Y, S, S);
+    }
+  }
+  type Drawn =
+    | { kind: 'unit'; u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean; y: number }
+    | { kind: 'animal'; animal: FarmAnimal; y: number };
   const units: Drawn[] = [];
   if (inFamilyHouse(P.x, P.y)) {
-    for (const member of familyAtHome()) units.push({ u: member, a: personSprite({ ...member, job: '가족' }) });
+    for (const member of familyAtHome()) units.push({ kind: 'unit', u: member, a: personSprite({ ...member, job: '가족' }), y: member.y });
   }
-  for (const n of G.npcs) units.push({ u: n, a: personSprite(n) });
-  for (const f of G.foes) units.push({ u: f, a: foeSprite(f), still: !!f.sleep });
-  if (!G.dead && !P.gone) units.push({ u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true) });
-  units.sort((a, b) => a.u.y - b.u.y);
+  for (const n of G.npcs) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y });
+  for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y });
+  if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true), y: P.y });
+  if (inside < 0) {
+    for (const animal of G.animals) units.push({ kind: 'animal', animal, y: animal.y });
+  }
+  units.sort((a, b) => a.y - b.y);
   const work = !CB ? farmPose(P, now) : undefined;
-  for (const { u, a, still } of units) {
+  for (const item of units) {
+    if (item.kind === 'animal') {
+      const animal = item.animal;
+      if (!vis(animal.x, animal.y)) continue;
+      const pose = poseOf(animal as never, now);
+      const d = drawnPos(animal, now);
+      const X = Math.round(d.x * S) - camX * S;
+      const Y = Math.round(d.y * S) - camY * S;
+      const moving = pose.moving;
+      const row = animal.facing > 0 ? 0 : 1;
+      if (animal.kind === 'chicken') {
+        const sheet = moving ? SHEET.henWalk : SHEET.henIdle;
+        const colsHen = moving ? 2 : 19;
+        const f = Math.floor((now + animal.id * 97) / (moving ? 140 : 190)) % colsHen;
+        if (sheet) stage.image(sheet, X, Y, 8 * z, 8 * z, f * 8, row * 8, 8, 8);
+        if (animal.hasProduct) {
+          ctx.fillStyle = '#3b2416';
+          ctx.fillRect(X + 6 * z - 1, Y + 4 * z - 1, 3 * z + 1, 4 * z + 1);
+          ctx.fillStyle = '#fff3d1';
+          ctx.fillRect(X + 6 * z, Y + 4 * z, Math.max(2, 2 * z), Math.max(3, 3 * z));
+        }
+      } else {
+        const isCow = animal.kind === 'cow';
+        const sheet = isCow ? (moving ? SHEET.cowWalk : SHEET.cowIdle) : (moving ? SHEET.sheepWalk : SHEET.sheepIdle);
+        const colsAnim = moving ? 4 : 12;
+        const f = Math.floor((now + animal.id * 113) / (moving ? 150 : 180)) % colsAnim;
+        if (sheet) {
+          stage.image(sheet, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 20 * z), 32 * z, 32 * z, f * 32, row * 32, 32, 32);
+        }
+        if (animal.hasProduct && Math.max(Math.abs(animal.x - P.x), Math.abs(animal.y - P.y)) <= 5) {
+          const bx = Math.round(X + S / 2 - 2);
+          const by = Math.round(Y - 6);
+          ctx.fillStyle = '#2d1c10';
+          ctx.fillRect(bx - 1, by - 1, 5, 5);
+          ctx.fillStyle = isCow ? '#ffffff' : '#f7e5b4';
+          ctx.fillRect(bx, by, 3, 3);
+        }
+      }
+      overlay(I(animal.x, animal.y), X, Y, S, false, true);
+      continue;
+    }
+    const { u, a, still } = item;
     if (!vis(u.x, u.y)) continue;
     const room = bidA[I(u.x,u.y)];
     if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
@@ -253,7 +351,29 @@ export function render() {
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
-    drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now));
+    const fishSheetInfo =
+      u === P && !CB && (fishingActive() || now < fishing.catchFlashUntil)
+        ? fishing.phase === 'cast'
+          ? { sheet: SHEET.fishingCast, cols: 10, ms: 90 }
+          : fishing.phase === 'wait'
+            ? { sheet: SHEET.fishingIdle, cols: 16, ms: 140 }
+            : fishing.phase === 'bite'
+              ? { sheet: SHEET.fishingBite, cols: 8, ms: 100 }
+              : fishing.phase === 'reel'
+                ? { sheet: SHEET.fishingPull, cols: 6, ms: 95 }
+                : { sheet: SHEET.fishingCatch, cols: 5, ms: 140 }
+        : null;
+    if (fishSheetInfo?.sheet) {
+      const f = Math.floor(now / fishSheetInfo.ms) % fishSheetInfo.cols;
+      const r = Math.min(pose.row, 3);
+      stage.image(fishSheetInfo.sheet, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
+    } else if (!CB && !pose.moving && u.key === 'build' && SHEET.buildersHammer) {
+      const f = Math.floor((now + seedOf(u) * 137) / 130) % 6;
+      const r = Math.min(pose.row, 3);
+      stage.image(SHEET.buildersHammer, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
+    } else {
+      drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now));
+    }
     if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);

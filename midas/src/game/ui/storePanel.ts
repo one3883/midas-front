@@ -10,7 +10,7 @@ import type { Npc } from '../core/types';
 import { generalStore } from '../map/map';
 import { ITEM_NAMES, countItem } from '../player/inventory';
 import { P } from '../player/player';
-import { STORE_SEEDS, affordable, bagLines, buySeeds, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare } from '../rules/trade';
+import { STORE_SEEDS, STORE_SUPPLIES, affordable, bagLines, buySeeds, buySupply, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare, type SupplyWare } from '../rules/trade';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine, sprite } from './assets';
 import { addHit } from './hits';
@@ -42,7 +42,7 @@ interface Row { id: string; item: string; name: string; info: string; price: str
 
 function buyRows(): Row[] {
   const season = seasonOf(dayOf());
-  return STORE_SEEDS.map((w: SeedWare) => {
+  const seedRows: Row[] = STORE_SEEDS.map((w: SeedWare) => {
     const most = affordable(w);
     const have = countItem(P.inv, w.item);
     const when = isFreshSeed(w, season) ? `제철 · ${w.crop.growthDays}일` : `${w.crop.sowingSeasons.join('·')}에 심음`;
@@ -60,6 +60,21 @@ function buyRows(): Row[] {
       ],
     };
   });
+  const supplyRows: Row[] = STORE_SUPPLIES.map((s: SupplyWare) => {
+    const most = Math.floor(G.money / s.price);
+    const have = countItem(P.inv, s.item);
+    return {
+      id: s.item,
+      item: s.item,
+      name: s.name,
+      info: `${s.desc} · 가진 것 ${have}`,
+      price: `${s.price}`,
+      dim: most < 1,
+      one: () => buyOther(s, 1),
+      many: [['×3', () => buyOther(s, 3), most < 3]],
+    };
+  });
+  return [...seedRows, ...supplyRows];
 }
 
 function sellRows(): Row[] {
@@ -91,6 +106,13 @@ function buy(w: SeedWare, q: number) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
   const r = buySeeds(P, w, q);
   store.msg = r.ok ? `${ITEM_NAMES[w.item]} ${q}개를 ${r.money}냥에 샀다.` : `${r.reason}.`;
+  if (r.ok) log(store.msg);
+}
+
+function buyOther(s: SupplyWare, q: number) {
+  if (q < 1) return void (store.msg = '돈이 모자란다.');
+  const r = buySupply(P, s, q);
+  store.msg = r.ok ? `${s.name} ${q}개를 ${r.money}냥에 샀다.` : `${r.reason}.`;
   if (r.ok) log(store.msg);
 }
 

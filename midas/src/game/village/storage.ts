@@ -2,10 +2,23 @@
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import type { Building, Pos } from '../core/types';
+import type { Building, Npc, Pos } from '../core/types';
 import { CROPS } from '../map/crops';
 import { F_BARREL, F_CHEST, F_KITCHEN_PREP, F_KITCHEN_STOVE, F_SACK, F_WARDROBE, furn } from '../map/furniture';
-import { I, hideout } from '../map/map';
+import {
+  I,
+  bakeryH,
+  clinicH,
+  generalStore,
+  hideout,
+  houses,
+  innH,
+  lordH,
+  millH,
+  pillarH,
+  smithyH,
+  tailorShopH,
+} from '../map/map';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { GOODS } from './goods';
@@ -13,6 +26,68 @@ import { householdOf } from './households';
 
 export const HIDDEN_ITEM_CAP = 5;
 export const LOCK_PRICES: Record<1 | 2, number> = { 1: 8, 2: 25 };
+
+const HIGH_POCKET_JOBS = new Set([
+  '영주',
+  '세금 실무자',
+  '경비대장',
+  '상인',
+  '여관 주인',
+  '잡화점 주인',
+  '잡화점 안주인',
+  '잡화점 아들',
+  '대장장이',
+  '의원',
+  '방앗간 주인',
+]);
+
+/** 금고(궤짝)를 두는 마을 건물인지 확인한다 */
+export function hasHouseSafe(b: Building): boolean {
+  return (
+    b === lordH ||
+    b === innH ||
+    b === bakeryH ||
+    b === smithyH ||
+    b === tailorShopH ||
+    b === millH ||
+    b === clinicH ||
+    b === generalStore ||
+    b === pillarH ||
+    houses.includes(b)
+  );
+}
+
+/** 가계 재산은 집 금고에 두고, NPC 본인이 평소 품에 넣고 다니는 적정 현금을 계산한다 */
+export function pocketCashOf(n: Npc): number {
+  if (n.outsider) {
+    if (n.job === '무역주 상인') return 35 + (n.id % 20);
+    if (n.job === '기사') return 25 + (n.id % 15);
+    return 8 + (n.id % 12);
+  }
+  const h = n.home;
+  if (!h || h.visitor || h.money <= 0) return 0;
+  if (n.job === '아이') return Math.min(h.money, 1 + (n.id % 2));
+  if (n.job === '학생') {
+    const target = Math.min(20, Math.round(h.money * 0.06) + (n.id % 3));
+    return Math.min(h.money, Math.max(Math.min(h.money, 2), target));
+  }
+  if (HIGH_POCKET_JOBS.has(n.job)) {
+    const target = Math.min(35, Math.round(h.money * 0.12) + (n.id % 5));
+    return Math.min(h.money, Math.max(Math.min(h.money, 4), target));
+  }
+  const target = Math.min(18, Math.round(h.money * 0.08) + (n.id % 4));
+  return Math.min(h.money, Math.max(Math.min(h.money, 3), target));
+}
+
+/** 사망 시 품에 있던 돈만큼 가계 금고에서 실제로 덜어내어 시신 소지금으로 넘긴다 */
+export function takePocketCash(n: Npc): number {
+  const amt = pocketCashOf(n);
+  if (!n.outsider && n.home && !n.home.visitor && amt > 0) {
+    n.home.money = Math.max(0, n.home.money - amt);
+    if (n.home !== P?.home && n.home.chest) n.home.chest.money = n.home.money;
+  }
+  return amt;
+}
 
 export interface HouseSpots {
   pantry: Pos;

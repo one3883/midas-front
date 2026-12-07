@@ -18,6 +18,7 @@ import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
+import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
 import { autoWalkTick, keyWalk, setupInput } from './ui/input';
@@ -93,9 +94,10 @@ choose('어떻게 시작할까?', [
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);
 function update() {
-  // 멈춤(G.paused)은 대화창·잡화점 진열대가 열렸거나 전투 중일 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
+  // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
   // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
-  if (G.paused && !dialogOpen() && !CB && !storeOpen()) G.paused = false;
+  if (G.paused && !dialogOpen() && !CB && !storeOpen() && !fishingMinigameOpen()) G.paused = false;
+  tickFishing();
   // 걸음은 그리기 바로 앞에서 정한다 (clock.ts clockFrame 설명)
   keyWalk();
   joyWalk();
