@@ -167,5 +167,6 @@ export function clip(s: string, f: FontKey, maxW: number): string {
   if (textWidth(s, f) <= maxW) return s;
   let t = s;
   while (t && textWidth(t + '…', f) > maxW) t = t.slice(0, -1);
-  return t ? t + '…' : '';
+  if (t) return t + '…';
+  return s[0] && textWidth(s[0], f) <= maxW ? s[0] : '';
 }

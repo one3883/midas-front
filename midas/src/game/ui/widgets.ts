@@ -42,7 +42,7 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
   }
   if (label) {
     const f = o.font ?? 9;
-    const availW = Math.max(4, bw - (tx - x) - 4);
+    const availW = Math.max(4, bw - (tx - x) - 3);
     const shown = clip(label, f, availW);
     clipRect(x + 2, y + 1, bw - 4, BTN_H - 2, () => {
       text(shown, tx, y + (f === 7 ? 4 : 3), f, INK);

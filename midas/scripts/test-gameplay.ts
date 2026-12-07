@@ -37,6 +37,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { canStep } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
+import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, structBid } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
@@ -3140,6 +3141,24 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     }
   }
   assert.equal(canopyChecked, true, '나무 우듬지가 아래 줄기 기준 baseY(> y)를 가져 뒤로 걸을 때 가려져야 함');
+}
+
+// 54. 농부·농사 품꾼 외형 다양화 (A Myriad of NPCs 조합) 검증
+{
+  const farmers = G.npcs.filter((n) => n.job === '농부' || n.job === '농사 품꾼');
+  assert.ok(farmers.length >= 10, `농부 계열 주민이 충분해야 함 (현재 ${farmers.length})`);
+  const outfits = farmers.map((f) => layersOf(f, undefined).list.join('|'));
+  const uniqueCount = new Set(outfits).size;
+  assert.equal(uniqueCount, farmers.length, `모든 농부(${farmers.length}명)의 옷·모자·머리 조합이 서로 달라야 함 (고유 ${uniqueCount})`);
+  for (const f of farmers) {
+    if (f.gender === 'F') {
+      assert.equal(
+        layersOf(f, undefined).list.some((l) => l.startsWith('FacialHair_')),
+        false,
+        '여성 농부에게 수염 조각이 붙지 않아야 함',
+      );
+    }
+  }
 }
 
 function awaitWaitForMoveReset() {
