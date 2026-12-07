@@ -196,14 +196,14 @@ function playConflict(
     addDramaTrauma(target, 6, d);
     addDramaTrauma(actor, 3, d);
     recordMutualAction(actor, target, {
-      aText: `${place}에서 감정이 폭발해 ${target.name}와 주먹다짐까지 벌였다.`,
+      aText: `${place}에서 감정이 폭발해 ${J(target.name, '과', '와')} 주먹다짐까지 벌였다.`,
       bText: `${place}에서 ${J(actor.name, '이', '가')} 멱살을 잡아 몸싸움이 났다.`,
       tag: 'brawl',
       deltaA: -10,
       deltaB: -14,
     });
     if (!P.gone && Math.hypot(P.x - actor.x, P.y - actor.y) <= 10) {
-      log(`${place}에서 ${who(actor)}와 ${J(who(target), '이', '가')} 감정을 참지 못하고 멱살을 잡는다!`);
+      log(`${place}에서 ${J(who(actor), '과', '와')} ${J(who(target), '이', '가')} 감정을 참지 못하고 멱살을 잡는다!`);
     }
     emitWitnessedRumor({
       x: actor.x,
@@ -211,11 +211,11 @@ function playConflict(
       topic: 'brawl',
       actorId: actor.id,
       targetId: target.id,
-      t: `${place}에서 ${actor.name}와 ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.`,
+      t: `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.`,
     });
     actor.speech = { text: lines[0], until: G.mins + 30 };
     target.speech = { text: lines[1], until: G.mins + 30 };
-    addChronicle({ kind: 'brawl', text: `${place}에서 ${actor.name}와 ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
+    addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
     feudSpreads(actor, target, d, 5);
     resolveBystanders(actor, target, place, d, true);
     return 'brawl';
@@ -570,7 +570,7 @@ export function maybeJealousy(x: Npc, y: Npc, d: number): boolean {
   lover.confront = { targetId: y.id, why: 'jealous', hops: 0, until: G.mins + JEALOUS_MINS };
   lover.dramaState = { kind: 'jealous', otherId: y.id, until: G.mins + 30 };
   lover.speech = { text: `…${x.name}, 저 사람은 누구야.`, until: G.mins + 30 };
-  addNpcLog(lover, `${J(x.name, '이', '가')} ${y.name}와 다정하게 이야기하는 걸 보고 속이 뒤집혔다`);
+  addNpcLog(lover, `${J(x.name, '이', '가')} ${J(y.name, '과', '와')} 다정하게 이야기하는 걸 보고 속이 뒤집혔다`);
   if (playerSees(lover)) log(`${J(who(lover), '이', '가')} ${who(x)} 곁의 ${who(y)}를 노려본다.`);
   return true;
 }
@@ -591,20 +591,20 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
     x.life.romance.stage = '결별';
     jealous.life.romance.stage = '결별';
     addLifeEvent(x, `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 거는 걸 보고 마음이 식어 헤어졌다.`, 'romance', d);
-    addLifeEvent(jealous, `${rival.name} 일로 다투다 ${x.name}와 헤어졌다.`, 'romance', d);
-    addChronicle({ kind: 'breakup', text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${x.name}와 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
-    shiftRel(jealous, rival, -12, `${rival.name} 때문에 ${x.name}와 헤어졌다.`);
+    addLifeEvent(jealous, `${rival.name} 일로 다투다 ${J(x.name, '과', '와')} 헤어졌다.`, 'romance', d);
+    addChronicle({ kind: 'breakup', text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${J(x.name, '과', '와')} 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
+    shiftRel(jealous, rival, -12, `${rival.name} 때문에 ${J(x.name, '과', '와')} 헤어졌다.`);
     addDramaTrauma(jealous, 6, d);
     if (rival.life && rival.life.romance.partnerId === undefined && getNpcRelScore(rival, x.id) >= 40) {
       rival.life.romance = { partnerId: x.id, partnerName: x.name, stage: '호감', score: 30 };
       x.life.romance = { partnerId: rival.id, partnerName: rival.name, stage: '호감', score: 30 };
-      addLifeEvent(rival, `${place}의 소동 뒤로 ${x.name}와 가까워졌다.`, 'romance', d);
+      addLifeEvent(rival, `${place}의 소동 뒤로 ${J(x.name, '과', '와')} 가까워졌다.`, 'romance', d);
     }
     if (playerSees(x)) log(`${J(who(x), '이', '가')} ${who(jealous)}에게서 등을 돌린다.`);
     return;
   }
   // 연인이 질투한 쪽 편을 든다: 경쟁자와는 멀어지고 둘은 오히려 단단해진다
-  shiftRel(x, rival, -6, `${rival.name} 때문에 ${jealous.name}와 다툼이 났다.`);
+  shiftRel(x, rival, -6, `${rival.name} 때문에 ${J(jealous.name, '과', '와')} 다툼이 났다.`);
   x.life.romance.score += 5;
   jealous.life.romance.score += 5;
   x.speech = { text: `${jealous.name}, 그만해. 가자.`, until: G.mins + 30 };
@@ -714,10 +714,10 @@ function dropFoeTie(owner: Npc, other: Npc) {
 }
 
 function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
-  shiftRel(a, b, 15, `${m.name}의 주선으로 ${b.name}와 마주 앉아 묵은 일을 털었다.`);
-  shiftRel(b, a, 15, `${m.name}의 주선으로 ${a.name}와 마주 앉아 묵은 일을 털었다.`);
-  shiftRel(a, m, 4, `${J(m.name, '이', '가')} ${b.name}와의 일을 풀어 주려 애썼다.`);
-  shiftRel(b, m, 4, `${J(m.name, '이', '가')} ${a.name}와의 일을 풀어 주려 애썼다.`);
+  shiftRel(a, b, 15, `${m.name}의 주선으로 ${J(b.name, '과', '와')} 마주 앉아 묵은 일을 털었다.`);
+  shiftRel(b, a, 15, `${m.name}의 주선으로 ${J(a.name, '과', '와')} 마주 앉아 묵은 일을 털었다.`);
+  shiftRel(a, m, 4, `${J(m.name, '이', '가')} ${J(b.name, '과', '와')}의 일을 풀어 주려 애썼다.`);
+  shiftRel(b, m, 4, `${J(m.name, '이', '가')} ${J(a.name, '과', '와')}의 일을 풀어 주려 애썼다.`);
   dropFoeTie(a, b);
   dropFoeTie(b, a);
   // 양쪽 모두 원수 인연이 지워져야 원한을 푼 것이다. 한쪽만 풀리면 앙금은 남은 쪽에 남는다
@@ -726,9 +726,9 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   for (const n of [a, b, m]) n.dramaState = { kind: 'reconcile', otherId: n === m ? a.id : n === a ? b.id : a.id, until: G.mins + 40 };
   m.speech = { text: '한 마을 사는 사람끼리 언제까지 이럴 거야.', until: G.mins + 40 };
   a.speech = { text: freed ? '…그래, 지난 일이다.' : '이번 한 번만 넘어가지.', until: G.mins + 40 };
-  addLifeEvent(a, `${m.name}의 주선으로 ${b.name}와 ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
-  addLifeEvent(b, `${m.name}의 주선으로 ${a.name}와 ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
-  addLifeEvent(m, `${a.name}와 ${b.name} 사이의 원한을 풀어 주려 두 사람을 불러 앉혔다.`, 'social', d);
+  addLifeEvent(a, `${m.name}의 주선으로 ${J(b.name, '과', '와')} ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
+  addLifeEvent(b, `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
+  addLifeEvent(m, `${J(a.name, '과', '와')} ${b.name} 사이의 원한을 풀어 주려 두 사람을 불러 앉혔다.`, 'social', d);
   addChronicle({
     kind: 'reconcile',
     text: freed
@@ -737,5 +737,5 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
     who: [a.id, b.id, m.id],
     houses: [B.indexOf(a.home), B.indexOf(b.home)],
   });
-  if (playerSees(a) || playerSees(b) || playerSees(m)) log(`${J(who(m), '이', '가')} ${who(a)}와 ${who(b)}를 불러 앉힌다. 오래 묵은 일을 풀 모양이다.`);
+  if (playerSees(a) || playerSees(b) || playerSees(m)) log(`${J(who(m), '이', '가')} ${J(who(a), '과', '와')} ${who(b)}를 불러 앉힌다. 오래 묵은 일을 풀 모양이다.`);
 }

@@ -12,6 +12,7 @@ import { mk } from '../src/game/units/people';
 import { advanceClock } from '../src/game/clock';
 import { verifyFarm } from './verify-farm';
 import { stepWorld } from '../src/game/world';
+import { chainOf } from '../src/game/village/chronicle';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
@@ -55,6 +56,15 @@ for (let day = 1; day <= days; day++) {
   }
   if (process.argv[6] === 'true') console.log(JSON.stringify({ seed, day, population: G.npcs.length,
     hungry, money: houses.map(h => h.money), paths: pathSearches - paths, p99 }));
+}
+if (mode === 'report') {
+  // 창발 서사 요약: 연대기에 남은 큰일 종류별 수, 지금 남은 원수 인연 수, 흉터 수, 가장 긴 원인 → 결과 사슬
+  const byKind: Record<string, number> = {};
+  for (const e of G.chronicle) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
+  const longest = G.chronicle.map(chainOf).sort((x, y) => y.length - x.length)[0] ?? [];
+  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
+    scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
+    longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
 if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, population: G.npcs.length, paths: pathSearches,
   minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length, econStats: G.econStats }));

@@ -22,6 +22,10 @@ const shares = (a: readonly number[], b: readonly number[]) => a.some((x) => b.i
 /** 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 사람·집이 얽힌 가장 가까운 앞의 일과 잇는다 */
 export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number }): ChronicleEntry {
   const d = dayOf();
+  // 같은 날 똑같은 일(같은 문장)은 한 줄로 친다. 하루에 여러 번 난동을 부려도 연대기에는 한 번만 남는다
+  for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].day === d; i--) {
+    if (G.chronicle[i].text === e.text) return G.chronicle[i];
+  }
   const who = [...new Set(e.who ?? [])];
   const houses = [...new Set((e.houses ?? []).filter((h) => h >= 0))];
   let causeId = e.causeId;
