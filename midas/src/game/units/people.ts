@@ -5,7 +5,7 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, fishHouse, generalStore, houses, pillarH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, houses, pass, pillarH } from '../map/map';
 import { addChronicle } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
@@ -150,7 +150,8 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
     y: 0,
     ...extra,
   };
-  [n.x, n.y] = pick(home.floors);
+  const openFloors = home.floors.filter(([x, y]) => pass(x, y));
+  [n.x, n.y] = openFloors.length ? pick(openFloors) : firstOpenFloor(home);
   G.npcs.push(n);
   return n;
 }

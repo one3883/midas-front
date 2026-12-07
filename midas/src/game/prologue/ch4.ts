@@ -18,7 +18,7 @@ import { hourOf, dayOf } from '../core/time';
 import type { JudgeResult, Npc } from '../core/types';
 import { CB, type CombatResult, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
-import { doorsOut, epass, houses } from '../map/map';
+import { doorsOut, epass, firstOpenFloor, houses } from '../map/map';
 import { cheb } from '../map/path';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
@@ -161,7 +161,7 @@ function startChase(fa: Npc | undefined, f: Npc | undefined) {
   // 아버지는 집 안에서 잠깐 머뭇거리다 뛰쳐나온다 (chaseTurn FATHER_OUT)
   if (fa) {
     fa.path = [];
-    [fa.x, fa.y] = P.home.floors[0];
+    [fa.x, fa.y] = firstOpenFloor(P.home);
   }
   log('스무 살 전에는 주 경계를 넘을 수 없다. 갈 곳은 하나뿐이다. 철의 기사, 담임의 집. 학교 앞 공터 바로 옆이다.');
   rumor(`${J(P.name, '이', '가')} 도망쳤대. 등록도 안 된 금이래.`);
@@ -294,8 +294,11 @@ function knightDoor() {
   for (const n of G.npcs) if (n.chaseP) n.chaseP = false;
   // 집 안으로
   const kh = knightHome();
-  [P.x, P.y] = kh.floors[0];
-  if (f && G.npcs.includes(f)) [f.x, f.y] = kh.floors[1] ?? kh.floors[0];
+  [P.x, P.y] = firstOpenFloor(kh);
+  if (f && G.npcs.includes(f)) {
+    const open = kh.floors.filter(([x, y]) => epass(x, y) && (x !== P.x || y !== P.y));
+    [f.x, f.y] = open[0] ?? [P.x, P.y];
+  }
   say('나레이션', '문을 두드리기도 전에 문이 열린다. 철의 기사가 한쪽 다리로 문틀을 짚고 서 있다. 피 묻은 소매를 한 번 보고, 길 쪽을 한 번 본다.');
   say('철의 기사', '“들어와라. 피부터 닦자.”');
   say('나레이션', `따뜻한 물이 나온다. 그가 팔의 상처를 감아 준다. ${f ? J(f.name, '은', '는') : '친구는'} 물그릇을 쥔 채 꾸벅 존다. 철의 기사는 등잔 심지를 낮추고 말없이 앉아 있다.`);

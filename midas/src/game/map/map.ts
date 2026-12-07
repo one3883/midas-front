@@ -193,12 +193,12 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
   return b;
 }
 export const pillarH = room('기둥의 집', 9, 6), school = room('무상 학교', 9, 5);
-pillarH.name = '현자의 집';
 export const depot = room('보온석 창고', 7, 5), guardH = room('경비 초소');
 export const houses = ['약초꾼의 집', '수레 공방', '목수의 집', '철의 기사 집', '농가', '주인공 집', '재봉사 집', '골목 동쪽 집', '골목 서쪽 집', '강둑집'].map(name => name === '철의 기사 집' ? room(name, 11, 10) : room(name));
 export const familyHouse = houses[3];
 export const hideout = room('나무꾼 집');
 for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
+pillarH.name = '현자의 집'; // '기둥의 집' 중복 room() 생성을 막기 위해 루프 뒤에 표시 이름만 바꾼다
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
 for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '정거장 숙소']) {
   const b = B.find(x => x.name === name);
@@ -301,11 +301,25 @@ for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
     tile[i] = kind;
   }
 }
+let solidFurnCheck: ((i: number) => boolean) | null = null;
+/** 순환 참조를 피하기 위해 map/furniture.ts가 초기화 시 고형 가구 충돌 판정을 등록한다 */
+export function registerSolidFurniture(fn: (i: number) => boolean) {
+  solidFurnCheck = fn;
+}
+
 export const pass = (x: number, y: number) => {
   if (x<0 || x>=W || y<0 || y>=H) return false;
-  const t = tile[I(x, y)];
-  return t !== WALL && t !== RIVER && t !== LAKE && t !== WELL && t !== STONE && t !== STALL && t !== TREE && t !== CREMATORIUM && !fieldDebris[t];
+  const i = I(x, y);
+  const t = tile[i];
+  if (t === WALL || t === RIVER || t === LAKE || t === WELL || t === STONE || t === STALL || t === TREE || t === CREMATORIUM || fieldDebris[t]) return false;
+  if (t === FLOOR && solidFurnCheck?.(i)) return false;
+  return true;
 };
+
+/** 건물 안에서 고형 가구에 막히지 않는 첫 실내 바닥 칸 */
+export function firstOpenFloor(b: Building): Pos {
+  return b.floors.find(([x, y]) => pass(x, y)) ?? (pass(b.door[0], b.door[1] - 1) ? [b.door[0], b.door[1] - 1] : b.door);
+}
 export const indoor = (x: number, y: number) => tile[I(x, y)] === FLOOR || tile[I(x, y)] === DOOR;
 export const epass = (x: number, y: number) => pass(x, y) && !indoor(x, y);
 function area(pos: Pos, radius: number): Pos[] {

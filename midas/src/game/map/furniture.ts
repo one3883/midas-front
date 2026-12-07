@@ -3,7 +3,7 @@
 
 import type { Building, Pos } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, school, shopCounter, tile } from './map';
+import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, registerSolidFurniture, school, shopCounter, tile } from './map';
 import { FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -49,10 +49,47 @@ export const F_ALCHEMY = 31;
 export const F_QUENCH_TUB = 32;
 export const F_ARMOR_STAND = 33;
 
+/** 침대·의자·소파·학교 책상처럼 NPC/주인공이 올라설 수 있는 가구를 제외한 고형(통과 불가) 가구 목록 */
+const PASSABLE_FURNITURE = new Set([0, F_BED, F_DESK, F_BIGBED, F_COT, F_CHAIR, F_SOFA]);
+
+/** 해당 가구 번호가 이동을 막는 고형 장애물인지 반환한다 */
+export function isSolidFurniture(id: number): boolean {
+  return id > 0 && !PASSABLE_FURNITURE.has(id);
+}
+
 /** 집마다 이불 색 */
 const BLANKETS = [[150, 60, 50], [60, 90, 140], [90, 120, 60], [140, 110, 60], [110, 70, 120], [60, 110, 110], [150, 120, 90], [100, 100, 100], [130, 80, 60], [80, 60, 90]];
 
-/** 해당 건물의 빈 바닥 칸에만 가구를 놓는다 (문 바로 위 통로는 피한다) */
+const D4_LOCAL = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const D8_LOCAL = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+
+/** 문 바로 안쪽에서 4방향으로 닿을 수 있는 실내 빈 바닥(비고형 가구 포함) 집합 */
+function reachableOpenSet(b: Building): Set<number> {
+  const seen = new Set<number>();
+  const ex = b.door[0];
+  const ey = b.door[1] - 1;
+  const start = tile[I(ex, ey)] === FLOOR && bidA[I(ex, ey)] === b.id ? I(ex, ey) : b.floors[0] ? I(...b.floors[0]) : -1;
+  if (start < 0 || isSolidFurniture(furn[start])) return seen;
+  seen.add(start);
+  const q = [start];
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h];
+    const cx = c % W;
+    const cy = (c / W) | 0;
+    for (const [dx, dy] of D4_LOCAL) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const ni = I(nx, ny);
+      if (seen.has(ni) || bidA[ni] !== b.id || tile[ni] !== FLOOR || isSolidFurniture(furn[ni])) continue;
+      seen.add(ni);
+      q.push(ni);
+    }
+  }
+  return seen;
+}
+
+/** 해당 건물의 빈 바닥 칸에만 가구를 놓는다 (문 바로 위 통로와 동선·곳간 접근을 막는 배치는 피한다) */
 function putFurn(b: Building, pos: Pos | undefined, kind: number, allowNearDoor = false): boolean {
   if (!pos) return false;
   const [x, y] = pos;
@@ -60,7 +97,32 @@ function putFurn(b: Building, pos: Pos | undefined, kind: number, allowNearDoor 
   const i = I(x, y);
   if (tile[i] !== FLOOR || bidA[i] !== b.id || furn[i]) return false;
   if (!allowNearDoor && Math.abs(x - b.door[0]) <= 1 && y >= b.door[1] - 1) return false;
+  if (!isSolidFurniture(kind)) {
+    furn[i] = kind;
+    return true;
+  }
+  const before = reachableOpenSet(b);
   furn[i] = kind;
+  const after = reachableOpenSet(b);
+  for (const openIdx of before) {
+    if (openIdx !== i && !after.has(openIdx)) {
+      furn[i] = 0;
+      return false;
+    }
+  }
+  for (const [fx, fy] of b.floors) {
+    const fi = I(fx, fy);
+    if (!isSolidFurniture(furn[fi])) continue;
+    const hasAdj = D8_LOCAL.some(([ox, oy]) => {
+      const ax = fx + ox;
+      const ay = fy + oy;
+      return ax >= 0 && ay >= 0 && ax < W && ay < H && after.has(I(ax, ay));
+    });
+    if (!hasAdj) {
+      furn[i] = 0;
+      return false;
+    }
+  }
   return true;
 }
 
@@ -698,3 +760,16 @@ export const FURN_D: Record<number, string> = {
   32: '달군 쇠를 식히는 담금질 물통.',
   33: '방패와 장비를 걸어 둔 거치대.',
 };
+
+// 모든 건물(기존·신축)의 문 칸과 문 바로 안쪽 1칸은 가구 충돌에서 예외로 보호한다
+registerSolidFurniture((i) => {
+  const fu = furn[i];
+  if (!isSolidFurniture(fu)) return false;
+  const b = bidA[i] >= 0 ? B[bidA[i]] : undefined;
+  if (b) {
+    const x = i % W;
+    const y = (i / W) | 0;
+    if ((x === b.door[0] && y === b.door[1]) || (x === b.door[0] && y === b.door[1] - 1)) return false;
+  }
+  return true;
+});

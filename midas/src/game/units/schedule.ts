@@ -2,7 +2,7 @@
 //
 // 흐름: plan(n, 시각) → { key, label, zone } → resolve()가 zone을 실제 칸으로 바꿈 → retarget()이 길을 찾음
 
-import { pick, R } from '../core/random';
+import { pick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
@@ -20,7 +20,6 @@ import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
-import { family } from './people';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
@@ -356,33 +355,13 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
       return s ? [[s.doorX, s.doorY + 1], [Math.max(0, s.doorX - 1), s.doorY + 1], [s.doorX + 1, s.doorY + 1]] : marketT;
     })(),
   };
-  const zone = p.zone!;
-  if (zone === 'to' && p.to) return pick(p.to.floors); // 이웃집·플레이어 집·초소 안 아무 칸
-  if (zone === 'play') {
-    // 집 문 앞 11×11 안에서 아무 바깥 칸
-    const [dx, dy] = [n.home.door[0], n.home.door[1] + 1];
-    for (let k = 0; k < 30; k++) {
-      const x = dx + R(11) - 5;
-      const y = dy + R(11) - 5;
-      if (pass(x, y) && !indoor(x, y)) return [x, y];
-    }
-    return [dx, dy];
-  }
-  if (zone === 'desk') {
-    const all = G.npcs.filter((k) => k.job === '아이' || k.job === '학생');
-    const j = all.indexOf(n);
-    const desks = school.desks!;
-    return desks[(j < 0 ? 0 : j) % desks.length];
-  }
-  if (zone === 'bed') {
-    // 어른은 침대를 순서대로 나눠 쓴다
-    const f = family(n.home);
-    const j = f.filter((m) => m.job !== '아이').indexOf(n);
-    const beds = n.home.beds || n.home.floors;
-    return beds[(j < 0 ? f.indexOf(n) : j) % beds.length];
-  }
+  const zone = p.zone ?? 'home';
   const ownField = zone === 'field' && n.job === '농부' ? plotTilesOf(n.home).map((i): Pos => [i % W, (i / W) | 0]) : [];
-  const list = ownField.length ? ownField : Z[zone];
+  const rawList: Pos[] = (zone === 'to' && p.to ? p.to.floors : ownField.length ? ownField : Z[zone]) ?? n.home.floors;
+  const needOpen = zone !== 'pfield' && zone !== 'exitW' && zone !== 'exitE' && zone !== 'shop';
+  const openList = needOpen ? rawList.filter(([x, y]) => pass(x, y)) : rawList;
+  const list = openList.length ? openList : rawList;
+  if (zone === 'to' && p.to) return pick(list); // 이웃집·플레이어 집·초소 안 빈 바닥 칸
   if (again && !p.free && n.anchor) {
     const c = near(list, n.anchor[0], n.anchor[1], 5);
     if (c.length) return pick(c);

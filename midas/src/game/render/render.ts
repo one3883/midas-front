@@ -427,8 +427,8 @@ export function render() {
 
     const bw = 14;
     const bh = 16;
-    const bx = Math.max(2, Math.round(ux * S) - camX * S + Math.round(S / 2) - bw - 1);
-    const by = Math.max(2, Math.round(uy * S) - camY * S - 12);
+    const bx = Math.max(2, Math.round(ux * S) - camX * S + Math.round(S / 2) - bw);
+    const by = Math.max(2, Math.round(uy * S) - camY * S - bh - 6);
     if (imgOk(SHEET.bubble)) {
       // 캐릭터 왼쪽에 띄우므로 말풍선 꼬리가 오른쪽 아래(캐릭터 머리)를 향하게 좌우 반전한다
       ctx.save();
