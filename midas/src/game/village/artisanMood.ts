@@ -13,7 +13,7 @@ import { chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { ArtisanMood, Building, Foe, LimbName, Npc } from '../core/types';
-import { B, smithyH, tailorShopH } from '../map/map';
+import { B, firstOpenFloor, smithyH, tailorShopH } from '../map/map';
 import { addItem, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { log } from '../ui/log';
@@ -285,7 +285,7 @@ function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
     cloth: artisan.cloth ? [...artisan.cloth] : undefined,
   };
   removeNpc(artisan);
-  const spot = workB?.floors[0] ?? [artisan.x, artisan.y];
+  const spot = workB ? firstOpenFloor(workB) : [artisan.x, artisan.y];
   const f: Foe = {
     kind: 'tw',
     name: '뒤틀린 장인',

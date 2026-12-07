@@ -8,10 +8,10 @@ import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
-import type { Building, Foe, Npc, Plan } from '../core/types';
-import { B, I, bidA, hideout, houses, indoor, innH, tile } from '../map/map';
+import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
+import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
-import { bfs, cheb } from '../map/path';
+import { D8, bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
@@ -424,6 +424,20 @@ function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
   clearTheft(n);
 }
 
+/** 고형 가구(자루·궤짝) 위가 막혀 있으므로 바로 인접한 실내 바닥 칸을 목표로 고른다 */
+function adjacentSpotFor(b: Building, spot: Pos, from: { x: number; y: number }): Pos {
+  if (pass(spot[0], spot[1])) return spot;
+  const cands: Pos[] = [];
+  for (const [dx, dy] of D8) {
+    const x = spot[0] + dx;
+    const y = spot[1] + dy;
+    if (bidA[I(x, y)] === b.id && tile[I(x, y)] === FLOOR && pass(x, y)) cands.push([x, y]);
+  }
+  if (!cands.length) return [b.door[0], b.door[1] - 1];
+  cands.sort((a, c) => (Math.abs(a[0] - from.x) + Math.abs(a[1] - from.y)) - (Math.abs(c[0] - from.x) + Math.abs(c[1] - from.y)));
+  return cands[0]!;
+}
+
 /** 곡식·물품·돈 도둑의 한 턴 이동·뒤지기·귀가·적발 처리. 행동을 맡았으면 true */
 export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wakeChanceOverride?: number): boolean {
   const th = n.theft;
@@ -445,9 +459,10 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
     if (!th.target) th.target = hasPantryFood(v) ? 'pantry' : 'chest';
     const spots = houseSpots(v);
     const spot = th.target === 'chest' ? spots.chest : spots.pantry;
-    const atSpot = n.x === spot[0] && n.y === spot[1];
+    const atSpot = tile[I(n.x, n.y)] === FLOOR && bidA[I(n.x, n.y)] === th.victimIdx && cheb(n, { x: spot[0], y: spot[1] }) <= 1;
     if (!atSpot) {
-      if (!n.path.length) n.path = bfs(n.x, n.y, spot[0], spot[1]) ?? bfs(n.x, n.y, v.door[0], v.door[1]) ?? [];
+      const targetPos = adjacentSpotFor(v, spot, n);
+      if (!n.path.length) n.path = bfs(n.x, n.y, targetPos[0], targetPos[1]) ?? bfs(n.x, n.y, v.door[0], v.door[1]) ?? [];
       if (n.path.length) {
         n.key = 'steal';
         n.label = `${houseName(v)} 집 ${th.target === 'chest' ? '궤짝' : '곳간'}에 몰래 간다`;
@@ -574,6 +589,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
   const homeIdx = B.indexOf(n.home);
   const spots = houseSpots(n.home);
   const dest = th.cash ? spots.chest : spots.pantry;
+  const homeSpot = adjacentSpotFor(n.home, dest, n);
   const insideHomeFloor = tile[I(n.x, n.y)] === FLOOR && bidA[I(n.x, n.y)] === homeIdx;
 
   if (!insideHomeFloor) {
@@ -582,8 +598,8 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
         catchThief(n, v);
         return true;
       }
-      // 자기 집 문에 닿았으면 집 안 곳간·궤짝 칸으로 들어간다 (문 위에서는 아직 넣지 않는다)
-      const entry = bfs(n.x, n.y, dest[0], dest[1]) ?? bfs(n.x, n.y, n.home.door[0], n.home.door[1] - 1) ?? [];
+      // 자기 집 문에 닿았으면 집 안 곳간·궤짝 곁 바닥 칸으로 들어간다 (문 위에서는 아직 넣지 않는다)
+      const entry = bfs(n.x, n.y, homeSpot[0], homeSpot[1]) ?? bfs(n.x, n.y, n.home.door[0], n.home.door[1] - 1) ?? [];
       if (entry.length) {
         n.path = entry;
         stepTo(n, n.path.shift()!);
@@ -601,9 +617,9 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
     return true;
   }
 
-  // 집 안 바닥에 들어섰다: 자기 집 곳간(돈이면 궤짝) 칸에 닿아야 넣는다
-  if (n.x !== dest[0] || n.y !== dest[1]) {
-    if (!n.path.length) n.path = bfs(n.x, n.y, dest[0], dest[1]) ?? [];
+  // 집 안 바닥에 들어섰다: 자기 집 곳간(돈이면 궤짝) 곁 칸에 닿아야 넣는다
+  if (cheb(n, { x: dest[0], y: dest[1] }) > 1) {
+    if (!n.path.length) n.path = bfs(n.x, n.y, homeSpot[0], homeSpot[1]) ?? [];
     if (n.path.length) {
       stepTo(n, n.path.shift()!);
       return true;
@@ -673,8 +689,9 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   if (pleader && h !== innH && h !== P.home && avgLoyalty >= 60 && avgCred < 50) {
     const hidden = createSecret({ kind: 'twistedKin', house: h, culprit: pleader, hiddenFoe: f, hiddenName: a.name });
     if (hidden) {
-      f.x = h.floors[0][0];
-      f.y = h.floors[0][1];
+      const safeSpot = firstOpenFloor(h);
+      f.x = safeSpot[0];
+      f.y = safeSpot[1];
       f.hidden = true;
       f.settled = true;
       f.aggr = false;

@@ -5,7 +5,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, lordH, outsideOf, pillarH, school } from '../map/map';
+import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, firstOpenFloor, guardH, houses, indoor, lordH, outsideOf, pillarH, school } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
@@ -167,7 +167,7 @@ export function confrontCriminal(guard: Npc, onResist: () => void) {
           : `벌금을 내고 잡혀간다 (${paid}닢 · 구금 12시간)`,
         fn: () => {
           G.money -= paid;
-          const f = guardH.floors[0];
+          const f = firstOpenFloor(guardH);
           P.x = f[0];
           P.y = f[1];
           P.jailedUntil = G.mins + jailMins;

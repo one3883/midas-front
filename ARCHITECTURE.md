@@ -31,7 +31,7 @@
 
 | 상태 | 원본 | 변경 경로 |
 | --- | --- | --- |
-| 지도와 건물 | `등잔주-Tiled/등잔주-광장마을.tmx`의 레이어와 문 표식을 `map/town.ts`에서 읽고 `map/map.ts`가 통행·실내·농사·나무 줄기(`TRUNK_IDS`, 숲과 꽃밭 + 잊힌 평원 줄기)·건물 컴포넌트(`structBid`) 상태를 만든다(모든 실내 8이웃은 `WALL`·`DOOR`로 완전 봉합). `map/furniture.ts`·`render/sprites.ts`가 Minifantasy 소품·Crafting 시트(`kitchenProps`·`tailorProps`·`blacksmithProps`·`woodworkProps`·`alcProps` 포함)로 거주자 직업·형편·용도별 실내 인테리어를 채운다. `map/doors.ts`가 건물 문 내구도(`G.doorHp`)·파손 여부·적 실내 침입 판정(`foePass`)을 관리한다. | Phaser와 세계 시뮬레이션이 같은 지도 크기와 좌표를 쓴다. 길찾기와 이동(`map/path.ts canStep`)은 대각선 벽 모서리 끼워걷기와 문 없는 실내외 통과를 차단한다. |
+| 지도와 건물 | `등잔주-Tiled/등잔주-광장마을.tmx`의 레이어와 문 표식을 `map/town.ts`에서 읽고 `map/map.ts`가 통행·실내·농사·나무 줄기(`TRUNK_IDS`, 숲과 꽃밭 + 잊힌 평원 줄기)·건물 컴포넌트(`structBid`) 상태를 만든다(모든 실내 8이웃은 `WALL`·`DOOR`로 완전 봉합). `map/furniture.ts`(`isSolidFurniture`·`registerSolidFurniture`)·`render/sprites.ts`가 Minifantasy 소품·Crafting 시트로 거주자 직업·형편·용도별 실내 인테리어를 채우며, 침대·의자·소파·학교 책상·문/문 안쪽 1칸을 제외한 고형 가구는 `pass()`가 이동을 막고 `firstOpenFloor()`·인접 칸 탐색(`village/economy.ts stepTheft`·`player/storageMenu.ts`)과 함께 쓴다. `map/doors.ts`가 건물 문 내구도(`G.doorHp`)·파손 여부·적 실내 침입 판정(`foePass`)을 관리한다. | Phaser와 세계 시뮬레이션이 같은 지도 크기와 좌표를 쓴다. 길찾기와 이동(`map/path.ts canStep`)은 대각선 벽 모서리 끼워걷기와 문 없는 실내외 통과를 차단한다. |
 | 밭과 작물 | `map/traces.ts`의 토양·`fieldOwner`, `map/crops.ts`의 종류·성장도·건조 일수 | 농사 행동과 자정 성장 규칙이 변경한다. 저장 파일이 작물 종류 번호를 쓰므로 작물 데이터는 끝에 추가한다. |
 | 플레이어 | `player/player.ts`의 P, 구조는 `core/types.ts` | 위치·몸·기력·가방은 개인 소유다. 농사는 전달받은 행동자에게만 비용과 보상을 적용한다. 기존 지갑은 `G.money`에 있다. |
 | 시각·날씨·마을 사건 | `core/state.ts`의 G (`G.artisanMood`·`G.craftedRelics`·`G.secrets`·`G.rumorFeed`·`G.smuggleFavor`·`G.introVisitorDone`·`G.mystery`·`G.lastRoadEncounterMins`·`G.lastRoadEncounterKind`·`G.lastRoadVisitorDay`·`G.lastRoadTraceMins` 포함) | `world.ts`가 2분씩 진행하며 `stepRoadGuardProximity`, `stepNightWitness`, `stepRoadsideWorldEffects`, `stepMysteryProximity`를 부른다. `village/events.ts`가 정시 사건(`stepSocialDrama`, `stepArtisanMoodMorning`, `stepSecretsNight`, `maybeStartSmuggleSecret`, `maybeMorningRoadVisitor`, `maybeIntroVisitor`, `mysteryEvents` 포함)을 호출한다. 전투 라운드는 `combatClock`으로 시계와 시각 사건을 진행한다. |
@@ -39,7 +39,7 @@
 | 주민·적·시체 | `G.npcs`, `G.foes`, `G.corpses`, `G.crematorUntil`, `G.doorHp`, `P.carryCorpse` | 주민 판단·비상 대피·은신·시체 목격 반응(`seenCorpses`)은 `units/npcAI.ts`, 일과는 `units/schedule.ts`, 적 추격·문 파손은 `units/foes.ts`, 시체 들기·서쪽 무덤 묻기·서쪽 무덤 옆 외곽 소각로(`map/map.ts crematorium`, `map/tiles.ts CREMATORIUM`) 소각 및 경비병 소각로 운반은 `map/corpses.ts`와 `render/render.ts`·`render/ground.ts`·`render/light.ts`, 인물 기록(`life`, `romanceDone`, `wounds`)은 `village/lifeStories.ts`와 `combat/combat.ts`가 담당한다. |
 | 가구 경제 | 각 건물의 money·hunger·noStone·tier·livestock·pantry·seeds·forSale·goods·lock·chest·hidden·robbedLog | `village/economy.ts`가 21시 결산(보온석 수금 포함)과 23시 `desperate()`(먹을 것·돈 도둑의 자리 이동·자물쇠·실제 `n.carry` 운반 `stepTheft()`)을, `village/storage.ts`·`player/storageMenu.ts`가 집 안 곳간·궤짝 자리·주인공 궤짝·숨긴 자리·NPC 개인 소지금/남의 집 금고 열기(대장장이 `lockpick`/상단 유물 `skeletonKey`)·아침 도둑맞은 흔적 알림을, `village/farmEconomy.ts`가 품일·장터 매매·곳간 식사를, `village/tradeEconomy.ts`가 가축·전문직 상거래·차등 주세·공공 봉급을, `village/federation.ts`가 무단침입·목격 기반 살인/경범죄 수배(`wantedLevel`)·체포 대면(`confrontCriminal`)·기사 파견을 처리한다. 가구 구성은 주민의 home 참조와 `village/households.ts`로 찾는다. |
 | 저장 | `save.ts`, 브라우저 localStorage v7 | v6 기록은 기존 키에 보존한다. 불러올 때 건물·밭 기준으로 새 좌표에 옮기며 길과 계획은 다시 계산한다. |
-| 화면과 입력 | `ui/`, `render/`, Phaser 장면 | 키보드와 터치는 같은 행동을 호출한다. 카메라·보간·메뉴 선택은 표현 상태다. |
+| 화면과 입력 | `ui/`, `render/`, Phaser 장면 | 키보드와 터치는 같은 행동을 호출한다(`ui/input.ts`는 `[기다리기]` 버튼 꾹 누르기 70ms 연속 진행을 지원하고, `render/render.ts` `drawBubble`은 왼쪽 말풍선 꼬리가 캐릭터 머리·체력바 위에 오도록 배치한다). 카메라·보간·메뉴 선택은 표현 상태다. |
 
 ## 규칙과 화면의 경계
 
@@ -57,7 +57,7 @@
 
 | 명령 | 확인하는 것 |
 | --- | --- |
-| `npm run test` | `scripts/run-tests.mjs → scripts/test-gameplay.ts`로 1~45번 통합 시나리오(호수 생물·헤엄·물속 싸움·농사·가게·초상화·공급 위기·트라우마/속사정·시체 처리·가계 소지금/금고/범죄 수배·남쪽 이주 건축·낚시꾼의 집 낚시·계절/에셋/Farm 마굿간·가축·번식·시장 매매·비살상 생포·6성향 협상·야생동물 먹이·위협 추방·16종 효과음·UI 스타일·감정 말풍선·NPC 시비/편들기·비밀 누설·소문 왜곡 전파)를 일괄 검증한다. |
+| `npm run test` | `scripts/run-tests.mjs → scripts/test-gameplay.ts`로 1~55번 통합 시나리오(호수 생물·헤엄·물속 싸움·농사·가게·초상화·공급 위기·트라우마/속사정·시체 처리·가계 소지금/금고/범죄 수배·남쪽 이주 건축·낚시꾼의 집 낚시·계절/에셋/Farm 마굿간·가축·번식·시장 매매·비살상 생포·6성향 협상·야생동물 먹이·위협 추방·16종 효과음·UI 스타일·감정 말풍선·NPC 시비/편들기·비밀 누설·소문 왜곡 전파·고형 가구 충돌 및 전 건물 길찾기)를 일괄 검증한다. |
 | `npm run sim -- --days 1 --seeds 412 --verify` | 두 행동자의 중복 수확·파종과 거리·기력 검사. 같은 초기 마을의 프레임식 진행과 일괄 진행에서 주민 위치·몸·가계·작물 등 하루 뒤 상태의 해시를 비교한다. |
 | `npm run sim` | 시드 412·413 각각 1,000일. 기본 마을에서 실제 주민·적·방문객·경제가 변하도록 두고 매 턴 시계, 매일 가계와 가방을 검사한다. |
 | `npm run sim -- --days 1 --seeds 412 --npcs 23,100,300 --daily` | 시작 주민 수에 맞춰 기존 가구에 농부를 더한다. 매 24시간의 주민 수·굶는 가구·가구별 재산·BFS 호출 수·턴 처리시간 99백분위를 출력한다. |

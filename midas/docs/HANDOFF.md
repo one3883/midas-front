@@ -2,18 +2,29 @@
 
 ## 이어서 작업할 남은 할 일 (2026-12-07 기준 · 다음 AI / Claude 인계용)
 
-> 현재 브랜치는 `feature/village-60`, 최근 원격 푸시 완료 커밋은 `1e4cc80`이며, 현재 워킹 트리에는 **중앙 여관 2층 대형 건물(`central_inn.png`) 외형 교체 및 상단 배부름/기력 세로 배치·사건 텍스트 맨 위 이동**이 반영되어 있습니다(미커밋 상태, `GEMINI.md`는 커밋 제외 유지).
+> 현재 브랜치는 `feature/village-60`이며, **실내 고형 가구 충돌·전 건물 45채 동선 보장·`기둥의 집`/`현자의 집` 중복 방 수정·`기다리기` 버튼 꾹 누르기·왼쪽 말풍선 꼬리 높이 조정**까지 구현 및 `tsc`/`eslint`/`npm test`(1~55번)/7일 시뮬레이션 검증을 마쳐 커밋·푸시합니다(`GEMINI.md`는 커밋 제외 유지).
 
 1. **실게임 브라우저 육안 확인**
-   - `320×180` 및 확대 창에서 `choice.ts`·`panels.ts`·`bagPanel.ts`·`storePanel.ts`·`recordPanel.ts`·`hud.ts`(`pillText`·`drawToast`·`drawSelection`)·`widgets.ts`(`button` `clipRect`/`maxW`)가 창·버튼·화면 밖으로 삐져나오지 않는지 확인.
-   - 숲/평원 나무 뒤(우듬지 아래) 및 `잡화점(wildWestStore)`·`축사(farmBarn)`·TMX 건물 처마 뒤로 걸을 때 전경 타일이 캐릭터 위에 그려져 가려지는지, 나무 밑동(`TRUNK_IDS`)을 뚫고 걷지 못하는지 확인.
+   - `320×180` 및 확대 창에서 `choice.ts`·`panels.ts`·`bagPanel.ts`·`storePanel.ts`·`recordPanel.ts`·`hud.ts` 텍스트 클리핑, 왼쪽 감정 말풍선 꼬리가 캐릭터·머리 위 체력바 위에 자연스럽게 놓이는지, `[기다리기]` 버튼을 꾹 누를 때 빠르게 시간이 흐르고 떼면 멈추는지 확인.
+   - 실내에서 탁자·주점 바·옷장·궤짝·통·자루·작업대 등은 막히고 침대·의자·소파·학교 책상·문 안쪽 1칸은 통과되며, 옆 칸(`cheb <= 1`)에서 곳간·궤짝 상호작용이 정상 동작하는지 확인.
 2. **Vercel 배포 시 에셋(`public/assets/minifantasy/`) 누락 방지 점검**
    - `midas/.gitignore`에 `assets/`가 포함되어 있어 GitHub 연동 Vercel 원격 빌드 서버(`../Minifantasy-as` 없음)에서는 [copy-assets.mjs](file:///C:/midas-front/midas/scripts/copy-assets.mjs)가 복사를 건너뜀.
    - 로컬 `cd midas && npm run build` 후 CLI 배포(`vercel --prod`) 또는 정적 에셋 포함 방식을 확정할 것.
 
 ---
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-07 (중앙 여관 2층 외형 교체 + 농부 외형 다양화 + UI 클리핑)
+## 다음 AI가 먼저 읽을 요약 · 2026-12-07 (실내 고형 가구 충돌 + 기다리기 꾹 누르기 + 말풍선 꼬리)
+
+- **실내 고형 가구 충돌 + NPC 갇힘 방지 + 45채 전 건물 길찾기 보장** (무엇을 왜: 실내 탁자·작업대·궤짝 위를 그냥 밟고 다니던 현상을 막되 침대·의자·학교 책상·문 통로와 곳간/궤짝 인접 상호작용은 유지):
+  - `map/furniture.ts`: `isSolidFurniture(id)` 정의(0·`F_BED`·`F_BIGBED`·`F_COT`·`F_CHAIR`·`F_SOFA`·`F_DESK` 통과 허용, 나머지 27종 장애물 차단), `registerSolidFurniture()`로 `b.door` 및 문 안쪽 1칸 `(door[0], door[1] - 1)` 예외 등록, `putFurn()`에 `reachableOpenSet(b)` 동선/고형 가구 인접 빈 바닥 검증을 추가해 45채 모두에서 침대·곳간·궤짝 접근을 차단하는 배치를 자동 회피.
+  - `map/map.ts`: `registerSolidFurniture()` 및 `pass(x, y)` 연결, 열린 바닥 안전 좌표 `firstOpenFloor(b)` 추가, `pillarH.name = '현자의 집'` 변경 시점을 `places` 루프 뒤로 옮겨 `기둥의 집` 중복 방 생성(`bidA` 불일치) 제거.
+  - `units/schedule.ts`·`units/people.ts`·`village/economy.ts`·`village/federation.ts`·`village/mystery.ts`·`village/artisanMood.ts`·`village/roadside.ts`·`prologue/ch4.ts`: 실내 목적지·도둑 목표(`adjacentSpotFor`)·초기 스폰·강제 이동이 고형 가구 위를 피하도록 수정.
+  - `scripts/test-gameplay.ts`: 55번 시나리오(전 건물 45채 문·안쪽 1칸·침대·장터 계산대·학교 책상·곳간/궤짝 인접 BFS + `move()` 차단) 추가 및 `npm test` · `npm run sim -- --days 7 --seeds 412,413`(`hungry: 0`) 통과.
+- **`기다리기` 버튼 꾹 누르기 & 말풍선 꼬리 위치**:
+  - `ui/input.ts`: `'wait'` 버튼을 포인터로 200ms 이상 누르고 있으면 70ms 간격으로 `waitButton()`을 연속 호출해 시간이 빠르게 흐르며, 버튼 밖으로 밀거나 떼거나 대화창·전투·정지가 열리면 즉시 멈추도록 구현.
+  - `render/render.ts`: `drawBubble`의 `by`를 `uy * S - camY * S - bh - 6`으로 올려 왼쪽 말풍선의 밑쪽 꼬리가 캐릭터 머리 및 `hpBar`(`Y - 5`) 바로 위에 걸치지 않고 얹히도록 수정.
+
+## 이전 요약 · 2026-12-07 (중앙 여관 2층 외형 교체 + 농부 외형 다양화 + UI 클리핑)
 
 - **중앙 여관 2층 대형 건물 교체**:
   - `assets.json`·`scripts/copy-assets.mjs`: `Minifantasy Medieval City` 외벽·지붕·쌍첨탑·창문·등불·벤치 레이어를 합성한 `world/central_inn.png`(`176×128`)를 생성(`SHEET.centralInn`).

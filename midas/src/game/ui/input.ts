@@ -60,9 +60,26 @@ const blocked = () => dialogOpen() || panelOpen() || endingOpen();
 // 그래서 누르고 있는 방향키를 기억해 두고, 매 프레임 그리기 직전에 move를 부른다(main.ts 루프). 실제 걸음 박자는 move가 정한다.
 // 두 키를 같이 누르면(W+D) 대각선으로 걷는다.
 const held = new Set<string>();
+const WAIT_HOLD_DELAY = 200; // 꾹 누르기 시작 판정 (짧은 클릭과 구분)
+const WAIT_HOLD_GAP = 70; // 꾹 누르는 동안 시간 진행 간격 (observe와 같은 속도)
+let waitHold: { id: number; nextAt: number; fired: boolean } | null = null;
 
-/** 누르고 있는 방향키로 걷는다 (매 프레임) */
+function waitHoldTick() {
+  if (!waitHold) return;
+  if (blocked() || CB || G.dead || G.paused || G.monthRun || P.gone) {
+    waitHold = null;
+    return;
+  }
+  const now = performance.now();
+  if (now < waitHold.nextAt) return;
+  waitHold.fired = true;
+  waitHold.nextAt = now + WAIT_HOLD_GAP;
+  waitButton();
+}
+
+/** 누르고 있는 방향키로 걷고, 기다리기 꾹 누르기를 처리한다 (매 프레임) */
 export function keyWalk() {
+  waitHoldTick();
   if (!held.size || CB || blocked()) return;
   let dx = 0;
   let dy = 0;
@@ -390,10 +407,18 @@ export function setupInput(scene: Phaser.Scene) {
       joyStart(p.id, p.x, p.y);
     } else if (!downAt) {
       downAt = { x: p.x, y: p.y, id: p.id };
-      press.id = hitAt(p.x, p.y)?.id ?? '';
+      const hit = hitAt(p.x, p.y);
+      press.id = hit?.id ?? '';
+      if (hit?.id === 'wait' && !blocked() && !CB && !G.dead && !G.paused && !G.monthRun && !P.gone) {
+        waitHold = { id: p.id, nextAt: performance.now() + WAIT_HOLD_DELAY, fired: false };
+      }
     }
   });
   input.on('pointermove', (p: Phaser.Input.Pointer) => {
+    if (waitHold?.id === p.id && hitAt(p.x, p.y)?.id !== 'wait') {
+      waitHold = null;
+      press.id = '';
+    }
     if (!joyActive(p.id)) return;
     if (blocked()) joyEnd();
     else joyMove(p.x, p.y);
@@ -401,12 +426,14 @@ export function setupInput(scene: Phaser.Scene) {
   function release(p: Phaser.Input.Pointer, outside: boolean) {
     if (fishing.phase === 'reel' || fishing.phase === 'cast') setFishingHold(false);
     if (joyActive(p.id)) joyEnd();
+    const wasHold = waitHold?.id === p.id && waitHold.fired;
+    if (waitHold?.id === p.id) waitHold = null;
     if (downAt?.id === p.id) {
       const downId = press.id;
       const moved = Math.hypot(p.x - downAt.x, p.y - downAt.y) > 6;
       downAt = null;
       press.id = '';
-      if (!outside && !p.wasCanceled) {
+      if (!outside && !p.wasCanceled && !wasHold) {
         const hit = hitAt(p.x, p.y);
         if (hit && hit.id === downId) hit.fn();
         else if (!hit && !moved && !blocked()) tapMap(p.x, p.y);
@@ -427,6 +454,7 @@ export function setupInput(scene: Phaser.Scene) {
     stopWalk();
     for (const pointer of input.manager.pointers) pointer.reset();
     downAt = null;
+    waitHold = null;
     press.id = '';
   };
   addEventListener('blur', resetInput);

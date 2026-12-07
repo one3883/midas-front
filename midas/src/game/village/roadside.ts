@@ -15,7 +15,7 @@ import {
   markRoadEncounter,
   roadsideCombatHooks,
 } from '../combat/encounters';
-import { B, EXIT_W, I, VISIT, bankT, bidA, clinicH, epass, forestT, guardH, houses, indoor, innH, wasteT } from '../map/map';
+import { B, EXIT_W, I, VISIT, bankT, bidA, clinicH, epass, firstOpenFloor, forestT, guardH, houses, indoor, innH, wasteT } from '../map/map';
 import { cheb, clearLine } from '../map/path';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
@@ -443,8 +443,9 @@ export function stepRoadsideWorldEffects() {
       f.feedRevealUntil = undefined;
       f.aggr = false;
       if (f.originHome?.floors.length) {
-        f.x = f.originHome.floors[0][0];
-        f.y = f.originHome.floors[0][1];
+        const safe = firstOpenFloor(f.originHome);
+        f.x = safe[0];
+        f.y = safe[1];
       }
     }
   }

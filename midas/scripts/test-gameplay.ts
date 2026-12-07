@@ -27,14 +27,14 @@ import { mkFighter } from '../src/game/combat/combat';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, fishHouse, generalStore, houses, innH, lakeShoreT, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, generalStore, houses, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
-import { canStep } from '../src/game/map/path';
+import { D8, bfs, canStep, cheb } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { layersOf } from '../src/game/render/sprites';
@@ -42,7 +42,7 @@ import { TRUNK_IDS, structBid } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
-import { F_ALCHEMY, F_FORGE, F_KITCHEN_STOVE, F_LOOM, furn } from '../src/game/map/furniture';
+import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
@@ -983,6 +983,7 @@ const gruffSurface = (quirkLinesData as { gruffCaring: { surface: string[] } }).
   assert.ok(quirkRecordLines(qGruff).some((l) => l.startsWith('[겉과 속]')), '들킨 뒤 인물 기록에 겉과 속이 보인다');
 }
 // 깐깐한데 몰래 나눈다: 밤에 굶는 집 문턱에 제 집 먹을 것을 실제로 두고 온다
+for (const m of family(qStrict.home)) if (m !== qStrict) setTr(m, {});
 setTr(qStrict, { 인정: 80, 야망: 80 });
 assert.equal(quirkOf(qStrict), 'strictSecretGiver', '인정·야망이 둘 다 높으면 깐깐한데 몰래 나눈다');
 for (const h of houses) h.hunger = 0;
@@ -3159,6 +3160,88 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
       );
     }
   }
+}
+
+// 55. 실내 고형 가구 충돌 판정 및 전 건물 길찾기·상호작용 인접 칸 검증
+{
+  // 침대·의자·소파·학교 책상은 통과 가능, 탁자·주점 바·옷장·궤짝·통·자루·책장·화덕·용광로·작업대는 통과 불가
+  for (const passId of [0, F_BED, F_BIGBED, F_COT, F_CHAIR, F_SOFA, F_DESK]) {
+    assert.equal(isSolidFurniture(passId), false, `가구 ID ${passId}는 통과 가능해야 함`);
+  }
+  for (const solidId of [
+    F_TABLE, F_BAR_COUNTER, F_WARDROBE, F_CHEST, F_BARREL,
+    F_SACK, F_BOOKSHELF, F_KITCHEN_STOVE, F_FORGE, F_LOOM, F_ALCHEMY,
+  ]) {
+    assert.equal(isSolidFurniture(solidId), true, `고형 가구 ID ${solidId}는 통과 불가해야 함`);
+  }
+
+  // 모든 건물의 문·문 안쪽 1칸·침대·장터/학교 좌석·곳간/궤짝 인접 칸이 막히지 않고 BFS로 닿아야 한다
+  assert.ok(B.length >= 45, `건물 수가 45채 이상이어야 함 (현재 ${B.length})`);
+  const indoorIssues: string[] = [];
+  for (const b of B) {
+    const [dx, dy] = b.door;
+    const entryX = dx;
+    const entryY = dy - 1;
+    if (!pass(dx, dy)) indoorIssues.push(`${b.name} 문(${dx},${dy}) 막힘`);
+    if (!pass(entryX, entryY)) indoorIssues.push(`${b.name} 문 바로 안쪽(${entryX},${entryY}) 막힘`);
+    if (b.floors.length > 0) {
+      const open = firstOpenFloor(b);
+      if (!pass(open[0], open[1])) indoorIssues.push(`${b.name} firstOpenFloor 막힘`);
+    }
+    for (const [bx, by] of b.beds ?? []) {
+      if (!pass(bx, by)) indoorIssues.push(`${b.name} 침대(${bx},${by}) 막힘`);
+      else if (bfs(entryX, entryY, bx, by) === null) indoorIssues.push(`${b.name} 침대(${bx},${by}) 길찾기 실패`);
+    }
+    if (b.id === generalStore.id) {
+      if (!pass(shopCounter[0], shopCounter[1])) indoorIssues.push('잡화점 계산대 앞 칸 막힘');
+      else if (bfs(entryX, entryY, shopCounter[0], shopCounter[1]) === null) indoorIssues.push('잡화점 계산대 길찾기 실패');
+    }
+    if (b.id === school.id) {
+      for (const [sx, sy] of school.desks) {
+        if (!pass(sx, sy)) indoorIssues.push(`학교 책상(${sx},${sy}) 막힘`);
+        else if (bfs(entryX, entryY, sx, sy) === null) indoorIssues.push(`학교 책상(${sx},${sy}) 길찾기 실패`);
+      }
+    }
+      if (b.floors.length > 0 && !b.barnFor) {
+      const spots = houseSpots(b);
+      for (const [label, spot] of [['곳간', spots.pantry], ['궤짝', spots.chest]] as const) {
+        const adjOpen = D8
+          .map(([ox, oy]) => [spot[0] + ox, spot[1] + oy] as const)
+          .filter(([ax, ay]) => bidA[I(ax, ay)] === b.id && pass(ax, ay));
+        if (!adjOpen.some(([ax, ay]) => cheb({ x: ax, y: ay }, { x: spot[0], y: spot[1] }) <= 1 && bfs(entryX, entryY, ax, ay) !== null)) {
+          indoorIssues.push(`${b.name} ${label}(${spot[0]},${spot[1]}) 인접 도달 불가 (door=${dx},${dy})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(indoorIssues, [], `실내 가구 배치/길찾기 오류:\n${indoorIssues.join('\n')}`);
+
+  // 실제 move() 호출이 고형 가구 타일 진입을 차단하는지 확인
+  let solidSpot: { sx: number; sy: number; fx: number; fy: number } | undefined;
+  outer: for (const b of B) {
+    if (b.barnFor) continue;
+    for (const [fx, fy] of b.floors) {
+      if (!isSolidFurniture(furn[I(fx, fy)]) || pass(fx, fy)) continue;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const sx = fx + ox;
+        const sy = fy + oy;
+        if (bidA[I(sx, sy)] === b.id && pass(sx, sy)) {
+          solidSpot = { sx, sy, fx, fy };
+          break outer;
+        }
+      }
+    }
+  }
+  assert.ok(solidSpot !== undefined, '빈 바닥과 맞닿은 실내 고형 가구 칸이 있어야 함');
+  const prevPx = P.x;
+  const prevPy = P.y;
+  P.x = solidSpot!.sx;
+  P.y = solidSpot!.sy;
+  awaitWaitForMoveReset();
+  move(solidSpot!.fx - solidSpot!.sx, solidSpot!.fy - solidSpot!.sy);
+  assert.deepEqual([P.x, P.y], [solidSpot!.sx, solidSpot!.sy], '플레이어 move()가 고형 가구 타일 진입을 막아야 함');
+  P.x = prevPx;
+  P.y = prevPy;
 }
 
 function awaitWaitForMoveReset() {

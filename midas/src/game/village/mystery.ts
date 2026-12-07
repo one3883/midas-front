@@ -16,7 +16,7 @@ import { G } from '../core/state';
 import { JDAY, dayOf, hourOf } from '../core/time';
 import type { ChoiceOption, MysteryArchetype, MysteryState, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
-import { B, I, bidA, depot, guardH, innH, pillarH, smithyH } from '../map/map';
+import { B, I, bidA, depot, firstOpenFloor, guardH, innH, pillarH, smithyH } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { flashback } from '../prologue/ch1';
@@ -241,7 +241,7 @@ export function inspectPillarMenu() {
         {
           label: '안으로 들어가 방 안을 감식한다',
           fn: () => {
-            if (pillarH.floors[0]) [P.x, P.y] = pillarH.floors[0];
+            if (pillarH.floors[0]) [P.x, P.y] = firstOpenFloor(pillarH);
             inspectPillarScene();
           },
         },
@@ -634,8 +634,9 @@ export function openMysteryResolution(k: Npc) {
         k.path = [];
         k.attitude = '경계';
         if (guardH.floors[0]) {
-          k.x = guardH.floors[0][0];
-          k.y = guardH.floors[0][1];
+          const f = firstOpenFloor(guardH);
+          k.x = f[0];
+          k.y = f[1];
         }
         for (const n of G.npcs) {
           if (n.job === '영주' || n.job === '경비대장') addBond(n, 20);
