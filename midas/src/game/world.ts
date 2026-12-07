@@ -28,7 +28,7 @@ import { updateFoe } from './units/foes';
 import { stepSwim, updateAquatic } from './units/lakeLife';
 import { checkDiscovery } from './units/awareness';
 import { dropWalkingTurn, finishWalkingTurn, stepNpc } from './units/npcAI';
-import { who } from './units/people';
+import { addTrauma, who } from './units/people';
 import { plan } from './units/schedule';
 import { finishTransform } from './village/economy';
 import { checkIntrusion } from './village/federation';
@@ -139,6 +139,8 @@ export function stepWorld() {
     G.weather = pickWeather(d, eventRandom());
     stepConfidantsMidnight(d); // 깊이 아는 이웃 명단: 사라진 사람 자리 비우기, 빈자리 채우기
     stepScars(); // 새로 잃은 몸을 흉터와 사연으로 남긴다 (village/chronicle.ts)
+    // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
+    for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);
     const { wilted, died } = growFarmOvernight(G.weather);
     if (!G.monthRun) {
       if (died) log(`물을 받지 못한 고랑 ${died}칸의 작물이 말라 죽었다. 낫으로 걷어내야 다시 심을 수 있다.`);

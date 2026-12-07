@@ -2424,7 +2424,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // 몸 사리는 원수는 뒤에서 험한 말을 퍼뜨린다 → 곁에서 들은 당사자 친구가 귀띔 → 당사자가 따지러 간다 (2단계로 이어짐)
   at(av, 0); at(friend, 2); at(foe, 8); foe.y -= 40;
   let d48 = dayOf();
-  while (hash01(av.id, foe.id, d48 * 24 + hourOf() + 601) >= 0.3) d48++;
+  while (hash01(av.id, foe.id, d48 * 24 + hourOf() + 601) >= 0.45) d48++;
   assert.equal(stepRevenge(d48), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
   const sl = G.rumorFeed[G.rumorFeed.length - 1];
   assert.equal(sl.distortedBy, av.id, '험한 말은 퍼뜨린 사람이 남아야 함');
@@ -2441,7 +2441,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // 몸 사리지 않는 원수는 직접 찾아가 시비를 건다. 연대기에 앙갚음 → 다툼이 이어진다
   av.tr.자기보호 = 20;
   let d48b = d48 + 5;
-  while (hash01(av.id, foe.id, d48b * 24 + hourOf() + 601) >= 0.3 || hash01(av.id, foe.id, d48b + 607) < 0.35) d48b++;
+  while (hash01(av.id, foe.id, d48b * 24 + hourOf() + 601) >= 0.45 || hash01(av.id, foe.id, d48b + 607) < 0.35) d48b++;
   stepRevenge(d48b);
   assert.equal(av.confront?.why, 'revenge', '원수를 직접 찾아가야 함');
   foe.y = row![1];

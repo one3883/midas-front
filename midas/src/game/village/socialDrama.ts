@@ -635,7 +635,7 @@ export function stepRevenge(d = dayOf()): number {
     const foe = n
       .life!.ties.filter((t) => t.kind === '원수')
       .map((t) => npcById(t.targetId))
-      .find((f): f is Npc => !!f?.life && f.home !== n.home && getNpcRelScore(n, f.id) <= -30 && hash01(n.id, f.id, d * 24 + hourOf() + 601) < 0.3);
+      .find((f): f is Npc => !!f?.life && f.home !== n.home && getNpcRelScore(n, f.id) <= -30 && hash01(n.id, f.id, d * 24 + hourOf() + 601) < 0.45);
     if (!foe) continue;
     n.revengeDay = d;
     acted++;
