@@ -225,42 +225,87 @@ export const EMOTION_COORDS: Record<EmotionKey, [number, number]> = {
 };
 
 export type BubbleContent =
-  | { kind: 'emotion'; emotion: EmotionKey }
-  | { kind: 'icon'; icon: string };
+  | { kind: 'emotion'; emotion: EmotionKey; tag?: string }
+  | { kind: 'icon'; icon: string; tag?: string };
 
-/** 주민 머리 위 말풍선 내용 (사건·감정 우선, 평소엔 지금 하는 행동 아이콘) */
-export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
-  if (n.speech) return null;
-  if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return { kind: 'emotion', emotion: 'ko' };
-  if (n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return { kind: 'emotion', emotion: 'shock' };
-  if (n.alarm === 'corpse' || n.key === 'flee' || n.key === 'flee2' || ((n.scaredUntil ?? 0) > nowMins && n.path.length > 0)) {
-    return { kind: 'emotion', emotion: 'fear' };
-  }
-  if (n.attitude === '적대' || n.key === 'fight' || n.chaseP) return { kind: 'emotion', emotion: 'angry' };
-  if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat' };
-  if ((n.trauma ?? 0) >= 65 || n.key === 'withdraw') return { kind: 'emotion', emotion: 'cry' };
-  if (n.key === 'hurt' || n.body.몸통.hp < n.body.몸통.max * 0.45) return { kind: 'emotion', emotion: 'sad' };
-  if ((n.key === 'sleep' || n.key === 'cvs') && n.path.length === 0) return { kind: 'emotion', emotion: 'sleepy' };
-  if ((n.life?.romance.stage === '연인' && (n.bond ?? 0) >= 35) || n.key === 'care') return { kind: 'emotion', emotion: 'love' };
-  if (n.key === 'tavern') return { kind: 'emotion', emotion: 'music' };
-  if ((n.key === 'eve' || n.key === 'visit') && (n.bond ?? 0) >= 15) return { kind: 'emotion', emotion: 'happy' };
+const EMOTION_TAG: Partial<Record<EmotionKey, string>> = {
+  shock: '비상!',
+  fear: '겁먹음',
+  angry: '다툼!',
+  sweat: '긴장',
+  cry: '울음',
+  ko: '쓰러짐',
+  sad: '아픔',
+  sleepy: '수면',
+  love: '호감',
+  music: '여관',
+  happy: '기쁨',
+};
 
-  const ic = iconFor(n);
-  return ic ? { kind: 'icon', icon: ic } : null;
+const EMOTION_ROWS: Record<EmotionKey, string[]> = {
+  angry: ['r....r', '.r..r.', '..rr..', '..rr..', '.r..r.', 'r....r'],
+  shock: ['..yy..', '..yy..', '..yy..', '......', '..yy..', '......'],
+  fear: ['..cc..', '..cc..', '..cc..', '......', '..cc..', '......'],
+  sweat: ['...c..', '..cc..', '.cccc.', '.cccc.', '..cc..', '......'],
+  cry: ['.c..c.', '.c..c.', 'cc..cc', 'c....c', '......', '......'],
+  sad: ['......', '.k..k.', '......', '..kk..', '.k..k.', '......'],
+  ko: ['k....k', '.k..k.', '..kk..', '.k..k.', 'k....k', '......'],
+  sleepy: ['sssss.', '...s..', '..s...', '.s....', 'sssss.', '......'],
+  love: ['.r..r.', 'rrrrrr', 'rrrrrr', '.rrrr.', '..rr..', '......'],
+  music: ['..ss..', '..s.s.', '..s...', '.ss...', 'ss....', '......'],
+  happy: ['......', '.k..k.', 'k....k', '......', '.kkkk.', '......'],
+  dots: ['......', '......', 'k.kk.k', '......', '......', '......'],
+};
+
+const emotionFallbackCache: Partial<Record<EmotionKey, HTMLCanvasElement>> = {};
+export function emotionFallbackImg(e: EmotionKey): HTMLCanvasElement {
+  return (emotionFallbackCache[e] ??= fromRows(EMOTION_ROWS[e], ICON_PAL));
 }
 
-/** 적·야생동물 머리 위 말풍선 내용 (상태/감정 및 경계·휴식 표시) */
-export function foeBubbleOf(f: Foe, nowMins = 0): BubbleContent | null {
-  if (f.hidden) return null;
-  if (f.sleep > 0) return { kind: 'emotion', emotion: 'sleepy' };
-  if (f.fleeing) return { kind: 'emotion', emotion: 'fear' };
-  if ((f.calmUntil ?? 0) > nowMins || f.follow || (f.needTier ?? 0) >= 3) return { kind: 'emotion', emotion: 'love' };
-  if (f.hp <= f.max * 0.4) return { kind: 'emotion', emotion: 'sweat' };
-  if ((f.chaseUntil ?? 0) > nowMins || f.provoked) return { kind: 'emotion', emotion: 'angry' };
-  if (f.aggr || f.kind === 'bandit' || f.kind === 'wandbandit' || f.kind === 'tw') {
-    return { kind: 'emotion', emotion: 'dots' };
+const ANIMAL_FOE_KINDS = new Set(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']);
+const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'FLAME', 'CROSS', 'BARS', 'SWORD']);
+
+/** 주민 머리 위 말풍선 내용 (전달할 감정·비상 사건이 있을 때만 표시) */
+export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
+  if (n.speech) return null;
+  const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
+  if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return e('ko');
+  if (n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return e('shock');
+  if (n.alarm === 'corpse' || n.key === 'flee' || n.key === 'flee2' || ((n.scaredUntil ?? 0) > nowMins && n.path.length > 0)) {
+    return e('fear');
   }
-  return { kind: 'emotion', emotion: 'happy' };
+  if (n.dramaState && n.dramaState.until > nowMins) {
+    if (n.dramaState.kind === 'brawl' || n.dramaState.kind === 'quarrel') return e('angry');
+    if (n.dramaState.kind === 'sided') return e('shock');
+    if (n.dramaState.kind === 'leaked') return e('sweat');
+  }
+  if (n.attitude === '적대' || n.key === 'fight' || n.chaseP) return e('angry');
+  if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '변환' };
+  if ((n.trauma ?? 0) >= 65 || n.key === 'withdraw') return e('cry');
+  if (n.key === 'hurt' || n.body.몸통.hp < n.body.몸통.max * 0.45) return e('sad');
+  if ((n.key === 'sleep' || n.key === 'cvs') && n.path.length === 0) return e('sleepy');
+  if ((n.life?.romance.stage === '연인' && (n.bond ?? 0) >= 35) || n.key === 'care') return e('love');
+  if (n.key === 'tavern') return e('music');
+  if ((n.key === 'eve' || n.key === 'visit') && (n.bond ?? 0) >= 25) return e('happy');
+
+  const ic = iconFor(n);
+  if (ic && URGENT_ICONS.has(ic)) {
+    const tag = ic === 'SPARK' ? '변환' : ic === 'EXCL' ? '주의' : ic === 'CROSS' ? '치료' : ic === 'SWORD' ? '전투' : undefined;
+    return { kind: 'icon', icon: ic, tag };
+  }
+  return null;
+}
+
+/** 적 머리 위 말풍선 내용 (동물 제외, 인간·뒤틀린 적의 명확한 상태만 표시) */
+export function foeBubbleOf(f: Foe, nowMins = 0): BubbleContent | null {
+  if (f.hidden || ANIMAL_FOE_KINDS.has(f.kind)) return null;
+  const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
+  if (f.sleep > 0) return e('sleepy');
+  if (f.fleeing) return e('fear');
+  if ((f.calmUntil ?? 0) > nowMins || f.follow || (f.needTier ?? 0) >= 3) return e('love');
+  if (f.hp <= f.max * 0.4) return e('sweat');
+  if ((f.chaseUntil ?? 0) > nowMins || f.provoked) return e('angry');
+  return null;
 }
 
 // ───────── 움직이는 그림 (사람·적 공통) ─────────

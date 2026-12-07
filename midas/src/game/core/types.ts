@@ -381,6 +381,10 @@ export interface Npc {
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   hideUntil?: number; // 위협을 피해 건물 안에 숨어 있는 최소 시각
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
+  lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
+  dramaState?: DramaState; // 1단계 창발: 최근 시비/편들기/누설 감정 말풍선 표시용
+  dramaTraumaDay?: number; // 1단계 창발: 소문/시비로 하루에 누적되는 트라우마 상한 추적
+  dramaTraumaAmt?: number;
 }
 
 // ───────── 플레이어 ─────────
@@ -685,4 +689,26 @@ export interface FarmAnimal {
   readyDay: number;
   hasProduct: boolean;
   fedDay?: number;
+}
+
+export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided';
+export interface DramaState {
+  kind: DramaKind;
+  otherId: number;
+  until: number;
+}
+
+export type RumorTopic = 'brawl' | 'quarrel' | 'secretLeak' | 'theft' | 'twistedKin' | 'smuggle' | 'other';
+export interface VillageRumor {
+  id: number;
+  day: number;
+  mins: number;
+  topic: RumorTopic;
+  actorId?: number;
+  targetId?: number;
+  houseIdx?: number;
+  secretId?: number;
+  distortion: 0 | 1 | 2;
+  heardBy: number[];
+  t: string;
 }

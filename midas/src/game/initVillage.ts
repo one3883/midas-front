@@ -13,6 +13,7 @@ import { initNpcPlans } from './units/schedule';
 import { spawnWildlife } from './units/foes';
 import { initEconomy } from './village/farmEconomy';
 import { initLivestock } from './village/livestock';
+import { rumors } from './village/rumor';
 
 export function initVillage() {
   G.npcs = [];
@@ -34,6 +35,9 @@ export function initVillage() {
   G.craftedRelics = {};
   G.secrets = [];
   G.nextSecretId = 1;
+  G.rumorFeed = [];
+  G.nextRumorId = 1;
+  rumors.length = 0;
   G.smuggleFavor = 0;
   initPeople();
   initPlayer();

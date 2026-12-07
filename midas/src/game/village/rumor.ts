@@ -2,22 +2,149 @@
 // 정해진 틀은 data/dialogue/rumors.json (Gemini 작성, docs/gemini-dialogue-handoff.md 7장 J).
 
 import rumorData from '../../../data/dialogue/rumors.json';
-import { fill } from '../core/korean';
+import { J, fill } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
+import type { Npc, RumorTopic, VillageRumor } from '../core/types';
+import { bidA, I } from '../map/map';
+import { cheb } from '../map/path';
 
 export interface Rumor {
   t: string;
   day: number;
 }
 
-/** 최근 소문 12개까지 */
+/** 최근 소문 12개까지 (전역 구전) */
 export const rumors: Rumor[] = [];
 
+const MAX_FEED = 16;
+
+function pushFeed(entry: Omit<VillageRumor, 'id'>): VillageRumor {
+  const item: VillageRumor = { id: G.nextRumorId++, ...entry };
+  G.rumorFeed.push(item);
+  if (G.rumorFeed.length > MAX_FEED) G.rumorFeed.shift();
+  return item;
+}
+
 export function rumor(t: string) {
-  rumors.push({ t, day: dayOf() });
+  const d = dayOf();
+  rumors.push({ t, day: d });
   if (rumors.length > 12) rumors.shift();
+  pushFeed({ day: d, mins: G.mins, topic: 'other', distortion: 0, heardBy: [], t });
+}
+
+/** 특정 좌표 사건을 목격한 주민들만 처음 알게 되는 국지 소문 생성 */
+export function emitWitnessedRumor(params: {
+  x: number;
+  y: number;
+  topic: RumorTopic;
+  t: string;
+  actorId?: number;
+  targetId?: number;
+  houseIdx?: number;
+  secretId?: number;
+  seedIds?: number[];
+}): VillageRumor {
+  const room = bidA[I(params.x, params.y)];
+  const heard = new Set<number>(params.seedIds ?? []);
+  if (params.actorId !== undefined) heard.add(params.actorId);
+  if (params.targetId !== undefined) heard.add(params.targetId);
+  const sorted = [...G.npcs].sort((a, b) => a.id - b.id);
+  for (const n of sorted) {
+    if (n.key === 'sleep') continue;
+    const nRoom = bidA[I(n.x, n.y)];
+    if (room >= 0 && nRoom !== room) continue;
+    if (cheb(n, { x: params.x, y: params.y }) <= 7) heard.add(n.id);
+  }
+  return pushFeed({
+    day: dayOf(),
+    mins: G.mins,
+    topic: params.topic,
+    actorId: params.actorId,
+    targetId: params.targetId,
+    houseIdx: params.houseIdx,
+    secretId: params.secretId,
+    distortion: 0,
+    heardBy: [...heard],
+    t: params.t,
+  });
+}
+
+function addBoundedDramaTrauma(n: Npc, amount: number, d: number) {
+  if (n.dramaTraumaDay !== d) {
+    n.dramaTraumaDay = d;
+    n.dramaTraumaAmt = 0;
+  }
+  const used = n.dramaTraumaAmt ?? 0;
+  const allow = Math.min(amount, Math.max(0, 8 - used));
+  if (allow <= 0) return;
+  n.dramaTraumaAmt = used + allow;
+  n.trauma = Math.min(100, (n.trauma ?? 0) + allow);
+}
+
+function distortRumor(speaker: Npc, r: VillageRumor, d: number) {
+  if (r.distortion >= 2) return;
+  const actor = r.actorId !== undefined ? G.npcs.find((x) => x.id === r.actorId) : undefined;
+  const actorName = actor?.name ?? '어느 주민';
+  const scoreToActor = r.actorId !== undefined ? (speaker.life?.rels?.[r.actorId]?.score ?? 0) : 0;
+  const malicious = speaker.tr.야망 >= 65 || scoreToActor <= -15;
+  if (malicious && hash01(speaker.id, r.id, d + 7) < 0.65) {
+    r.distortion = 2;
+    if (r.topic === 'brawl' || r.topic === 'quarrel') {
+      r.t = `${J(actorName, '이', '가')} 아예 작정하고 사람에게 달려들었대. 제정신이 아닌 모양이야.`;
+    } else if (r.topic === 'secretLeak' || r.topic === 'twistedKin') {
+      r.t = `${actorName} 쪽 집이 밤마다 뒤틀린 것과 내통하는 게 틀림없다더군.`;
+    } else {
+      r.t = `${J(actorName, '이', '가')} 뒤에서 큰 사고를 쳤다는 말이 파다해.`;
+    }
+    return;
+  }
+  if (r.distortion === 0 && speaker.tr.자기보호 >= 65 && speaker.tr.사교성 >= 55 && hash01(speaker.id, r.id, d + 13) < 0.55) {
+    r.distortion = 1;
+    r.t = `${r.t} …곧 마을 전체가 험악해질 거라더라.`;
+  }
+}
+
+/** 두 주민이 마주칠 때 한쪽만 아는 최신 소문을 건네고 성향에 따라 왜곡 */
+export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | null {
+  const trySpread = (speaker: Npc, listener: Npc): VillageRumor | null => {
+    for (let i = G.rumorFeed.length - 1; i >= 0; i--) {
+      const r = G.rumorFeed[i];
+      if (d - r.day > 3 || !r.heardBy.length) continue;
+      if (!r.heardBy.includes(speaker.id) || r.heardBy.includes(listener.id)) continue;
+      r.heardBy.push(listener.id);
+      distortRumor(speaker, r, d);
+      if (r.distortion === 2 && r.actorId !== undefined && r.actorId !== listener.id && r.actorId !== speaker.id) {
+        const actor = G.npcs.find((x) => x.id === r.actorId);
+        if (actor && listener.home !== actor.home && listener.life) {
+          listener.life.rels ??= {};
+          const prev = listener.life.rels[actor.id] ?? { targetId: actor.id, name: actor.name, score: 0, memories: [] };
+          if ((prev.score ?? 0) < 25) {
+            prev.score = Math.max(-50, prev.score - 6);
+            prev.memories.push(`${speaker.name}에게 ${actor.name}에 대한 흉흉한 소문을 들었다.`);
+            if (prev.memories.length > 6) prev.memories.shift();
+            listener.life.rels[actor.id] = prev;
+            addBoundedDramaTrauma(listener, 3, d);
+          }
+        }
+      }
+      return r;
+    }
+    return null;
+  };
+  return trySpread(a, b) ?? trySpread(b, a);
+}
+
+/** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 전역 소문) */
+export function rumorLineForNpc(n: Npc, d = dayOf()): string | null {
+  const heard = G.rumorFeed.filter((r) => d - r.day <= 2 && r.heardBy.includes(n.id));
+  if (heard.length) {
+    return heard[Math.floor(hash01(n.id, d, G.mins) * heard.length)].t;
+  }
+  const fresh = rumors.filter((r) => d - r.day <= 2);
+  if (!fresh.length) return null;
+  return fresh[Math.floor(hash01(n.id, d, G.mins + 19) * fresh.length)].t;
 }
 
 export type RumorKey = 'idle' | 'playerKilled' | 'playerPaidStone' | 'playerGaveMoney' | 'playerBuried' | 'playerLooted' | 'corpseBurned' | 'bearSolved' | 'banditSolved';

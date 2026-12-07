@@ -24,6 +24,7 @@ import { judgmentEvening, runJudgment } from './judgment';
 import { stepNpcSocial } from './lifeStories';
 import { stepSecretGiving } from './quirks';
 import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
+import { stepSocialDrama } from './socialDrama';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -80,6 +81,7 @@ export function timedEvents(d: number, t: number) {
     }
   }
   judgmentEvening(d, t);
+  stepSocialDrama(t);
   stepNpcSocial(t);
   // 09:00 여섯다리 짐승 무리 · 야생동물 보충 · 장인 변환 충동 발동 판정
   if (t === 9 * 60) {
