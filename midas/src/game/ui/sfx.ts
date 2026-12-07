@@ -1,0 +1,260 @@
+// Web Audio API 기반 16종 효과음 합성기 (외부 오디오 파일 없음).
+// Node(npm test, simulate.mjs) 환경에서는 아무 동작도 하지 않으며 난수(core/random)를 건드리지 않는다.
+
+export type SfxId =
+  | 'click'
+  | 'panel_open'
+  | 'blip'
+  | 'coin'
+  | 'step'
+  | 'hoe'
+  | 'water'
+  | 'harvest'
+  | 'door'
+  | 'hit_blunt'
+  | 'hit_slash'
+  | 'bow'
+  | 'hurt'
+  | 'transform'
+  | 'twist_roar'
+  | 'relic_use';
+
+const MUTE_KEY = 'midas_sfx_mute';
+let ac: AudioContext | null = null;
+let noiseBuf: AudioBuffer | null = null;
+let muted = false;
+try {
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') muted = localStorage.getItem(MUTE_KEY) === '1';
+} catch {
+  muted = false;
+}
+
+const lastPlayed: Partial<Record<SfxId, number>> = {};
+let blipTimer: ReturnType<typeof setTimeout>[] = [];
+
+export const isSfxMuted = () => muted;
+
+export function toggleSfx(): boolean {
+  muted = !muted;
+  try {
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  } catch { /* ignore */ }
+  if (!muted) playSfx('click');
+  return muted;
+}
+
+function getCtx(): AudioContext | null {
+  if (muted || typeof window === 'undefined') return null;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  if (!ac) ac = new Ctor();
+  if (ac.state === 'suspended') void ac.resume().catch(() => {});
+  return ac;
+}
+
+export function unlockSfx() {
+  getCtx();
+}
+
+function getNoise(ctx: AudioContext): AudioBuffer {
+  if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
+  const len = Math.floor(ctx.sampleRate * 0.6);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  noiseBuf = buf;
+  return buf;
+}
+
+function tone(
+  ctx: AudioContext,
+  type: OscillatorType,
+  f0: number,
+  f1: number,
+  dur: number,
+  gainPeak: number,
+  delay = 0,
+  filterHz?: number,
+) {
+  const t = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(20, f0), t);
+  if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gainPeak, t + Math.min(0.012, dur * 0.25));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+  if (filterHz) {
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.setValueAtTime(filterHz, t);
+    osc.connect(flt);
+    flt.connect(g);
+  } else {
+    osc.connect(g);
+  }
+  g.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+function noise(
+  ctx: AudioContext,
+  filterType: BiquadFilterType,
+  freq0: number,
+  freq1: number,
+  dur: number,
+  gainPeak: number,
+  delay = 0,
+  q = 1.2,
+) {
+  const t = ctx.currentTime + delay;
+  const src = ctx.createBufferSource();
+  src.buffer = getNoise(ctx);
+  const flt = ctx.createBiquadFilter();
+  flt.type = filterType;
+  flt.Q.value = q;
+  flt.frequency.setValueAtTime(Math.max(40, freq0), t);
+  if (freq1 !== freq0) flt.frequency.exponentialRampToValueAtTime(Math.max(40, freq1), t + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(gainPeak, t + Math.min(0.01, dur * 0.25));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(flt);
+  flt.connect(g);
+  g.connect(ctx.destination);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+
+/** 16종 게임 효과음 재생 */
+export function playSfx(id: SfxId) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const now = performance.now();
+  const minGap = id === 'blip' ? 35 : id === 'step' ? 85 : id === 'click' ? 40 : 50;
+  if (now - (lastPlayed[id] ?? 0) < minGap) return;
+  lastPlayed[id] = now;
+
+  const jit = 1 + (Math.random() - 0.5) * 0.08;
+
+  switch (id) {
+    case 'click':
+      tone(ctx, 'sine', 880 * jit, 560 * jit, 0.038, 0.09);
+      break;
+    case 'panel_open':
+      tone(ctx, 'triangle', 310, 470, 0.085, 0.08, 0, 1200);
+      noise(ctx, 'bandpass', 700, 1100, 0.07, 0.035);
+      break;
+    case 'blip':
+      tone(ctx, 'triangle', 175 * jit, 150 * jit, 0.028, 0.055, 0, 800);
+      break;
+    case 'coin':
+      tone(ctx, 'sine', 988, 988, 0.06, 0.08, 0);
+      tone(ctx, 'sine', 1319, 1319, 0.13, 0.09, 0.055);
+      break;
+    case 'step':
+      noise(ctx, 'bandpass', 360 * jit, 240, 0.055, 0.055, 0, 1.5);
+      tone(ctx, 'sine', 95 * jit, 52, 0.05, 0.05);
+      break;
+    case 'hoe':
+      noise(ctx, 'bandpass', 780 * jit, 320, 0.08, 0.09, 0, 1.4);
+      tone(ctx, 'triangle', 190 * jit, 72, 0.075, 0.08);
+      break;
+    case 'water':
+      noise(ctx, 'bandpass', 1400, 580, 0.15, 0.075, 0, 2.0);
+      tone(ctx, 'sine', 520, 840, 0.06, 0.04, 0.03);
+      tone(ctx, 'sine', 640, 980, 0.06, 0.035, 0.07);
+      break;
+    case 'harvest':
+      noise(ctx, 'highpass', 1500, 2600, 0.09, 0.06);
+      tone(ctx, 'triangle', 430 * jit, 660, 0.09, 0.065, 0.02, 1800);
+      break;
+    case 'door':
+      tone(ctx, 'triangle', 150, 205, 0.08, 0.075, 0, 650);
+      tone(ctx, 'triangle', 180, 125, 0.07, 0.06, 0.065, 650);
+      tone(ctx, 'square', 780, 620, 0.025, 0.03, 0.1, 1400);
+      break;
+    case 'hit_blunt':
+      tone(ctx, 'sine', 140 * jit, 42, 0.13, 0.14);
+      noise(ctx, 'lowpass', 380, 140, 0.11, 0.1);
+      break;
+    case 'hit_slash':
+      noise(ctx, 'highpass', 1700, 820, 0.085, 0.09);
+      tone(ctx, 'sawtooth', 720 * jit, 260, 0.08, 0.07, 0, 1900);
+      break;
+    case 'bow':
+      tone(ctx, 'triangle', 295 * jit, 145, 0.11, 0.09);
+      noise(ctx, 'bandpass', 2200, 1050, 0.12, 0.07, 0.01, 1.8);
+      break;
+    case 'hurt':
+      tone(ctx, 'sawtooth', 215 * jit, 74, 0.18, 0.11, 0, 720);
+      noise(ctx, 'lowpass', 460, 120, 0.14, 0.085);
+      break;
+    case 'transform': {
+      // 전류가 흐르듯 형광 빛이 발현하며 웅웅거리는 화음
+      const t = ctx.currentTime;
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
+      const lfo = ctx.createOscillator();
+      const lfoG = ctx.createGain();
+      const flt = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      o1.type = 'sawtooth';
+      o2.type = 'sine';
+      o1.frequency.setValueAtTime(112, t);
+      o1.frequency.linearRampToValueAtTime(148, t + 0.36);
+      o2.frequency.setValueAtTime(224, t);
+      o2.frequency.linearRampToValueAtTime(298, t + 0.36);
+      lfo.frequency.value = 16;
+      lfoG.gain.value = 0.04;
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(480, t);
+      flt.frequency.exponentialRampToValueAtTime(1600, t + 0.32);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.095, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      lfo.connect(lfoG);
+      lfoG.connect(g.gain);
+      o1.connect(flt);
+      o2.connect(flt);
+      flt.connect(g);
+      g.connect(ctx.destination);
+      lfo.start(t);
+      o1.start(t);
+      o2.start(t);
+      lfo.stop(t + 0.4);
+      o1.stop(t + 0.4);
+      o2.stop(t + 0.4);
+      tone(ctx, 'sine', 660, 990, 0.26, 0.035, 0.06);
+      break;
+    }
+    case 'twist_roar':
+      tone(ctx, 'sawtooth', 94, 42, 0.46, 0.14, 0, 520);
+      tone(ctx, 'sawtooth', 138, 56, 0.42, 0.09, 0.02, 680);
+      noise(ctx, 'bandpass', 520, 170, 0.44, 0.11, 0, 1.6);
+      break;
+    case 'relic_use':
+      tone(ctx, 'sine', 523.25, 659.25, 0.18, 0.075, 0);
+      tone(ctx, 'triangle', 783.99, 1046.5, 0.24, 0.075, 0.05, 2400);
+      tone(ctx, 'sine', 1046.5, 1318.5, 0.26, 0.05, 0.1);
+      break;
+  }
+}
+
+/** 대화창이 열리거나 쪽이 넘어갈 때 짧고 낮은 타닥임 몇 음을 재생 */
+export function playDialogueBlips(textLen = 24) {
+  for (const id of blipTimer) clearTimeout(id);
+  blipTimer = [];
+  if (!getCtx()) return;
+  const count = Math.max(2, Math.min(4, Math.ceil(textLen / 18)));
+  for (let i = 0; i < count; i++) {
+    blipTimer.push(
+      setTimeout(() => {
+        playSfx('blip');
+      }, i * 48),
+    );
+  }
+}

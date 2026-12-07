@@ -24,6 +24,7 @@ import { addHit } from './hits';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { button } from './widgets';
+import { playSfx } from './sfx';
 
 let target: Npc | Foe | null = null;
 let page = 0;
@@ -34,9 +35,11 @@ export function openRecord(who: Npc | Foe) {
   ensureLifeRecords();
   target = who;
   page = 0;
+  playSfx('panel_open');
 }
 
 export function closeRecord() {
+  if (target !== null) playSfx('panel_open');
   target = null;
   page = 0;
   placePortraitOverlay('record', null, 0, 0, 0, 0);

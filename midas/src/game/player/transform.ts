@@ -14,6 +14,7 @@ import { EXIT_W, indoor } from '../map/map';
 import { choose } from '../ui/choice';
 import { die } from '../ui/endings';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { PARTS } from '../units/body';
 import { spawnNameless } from '../units/foes';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
@@ -43,6 +44,7 @@ export function transformChance(): number {
  * forced = 실수 판정은 하되 뒤틀리지 않는다 (금 손을 내놓는 장면)
  */
 export function transformPart(part: LimbName | '머리카락', forced?: boolean): boolean {
+  playSfx('transform');
   const glowC = MAT_COLOR[P.mat ?? ''] || (P.res && P.res.c) || [200, 200, 200];
   glowers.push({ n: P, c: glowC, until: G.mins + 20 });
   if (!indoor(P.x, P.y)) log(`네 몸에서 ${P.mat} 빛이 뿜어져 나온다. 건물 밖에서도 보일 것이다.`);
@@ -125,6 +127,7 @@ export function transformMenu() {
 
 /** 플레이어가 뒤틀린다: 견딜지 놓아버릴지 */
 export function twistPlayer() {
+  playSfx('twist_roar');
   dropCarriedCorpse(true);
   glowers.push({ n: P, c: MAT_COLOR[P.mat ?? ''] || [200, 200, 200], until: G.mins + 60 });
   const canPilgrim = P.stage < 2; // 순례자는 2단계를 익히기 전에만 나온다
@@ -216,6 +219,7 @@ export function nameMoment(n: Npc) {
 /** 순례자만: 사람 모습 ↔ 뒤틀린 모습 */
 export function toggleForm() {
   if (!P.pilgrim || G.dead || G.paused || G.monthRun) return;
+  playSfx('transform');
   if (P.form === 'human') dropCarriedCorpse(true);
   P.form = P.form === 'twisted' ? 'human' : 'twisted';
   // 순례자도 몸이 본능으로 바꾼다: 기사처럼 잠깐 번쩍이고 끝난다 (57번)

@@ -30,7 +30,7 @@ import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, ICONS, carriedImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeSprite, furnImg, groundItemImg, iconFor, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -292,11 +292,11 @@ export function render() {
     if (item.kind === 'animal') {
       const animal = item.animal;
       if (!vis(animal.x, animal.y)) continue;
-      const pose = poseOf(animal as never, now);
+      const m = track(animal, now);
       const d = drawnPos(animal, now);
       const X = Math.round(d.x * S) - camX * S;
       const Y = Math.round(d.y * S) - camY * S;
-      const moving = pose.moving;
+      const moving = now - m.at < 260;
       const row = animal.facing > 0 ? 0 : 1;
       if (animal.kind === 'chicken') {
         const sheet = moving ? SHEET.henWalk : SHEET.henIdle;
@@ -383,24 +383,41 @@ export function render() {
     }
     overlay(I(u.x, u.y), X, Y, S, false, true);
   }
-  // 머리 위 아이콘 (오른쪽 위 구석)
-  const icon = (n: Npc) => {
-    const k = iconFor(n);
-    if (!k || !vis(n.x, n.y)) return;
-      const room = bidA[I(n.x,n.y)];
-      if (room >= 0 && room !== inside && tile[I(n.x,n.y)] !== DOOR) return;
-    const d = drawnPos(n, now);
-    const X = Math.round(d.x * S) - camX * S;
-    const Y = Math.round(d.y * S) - camY * S;
-    // 아이콘은 머리 위 오른쪽에 6×6 (확대와 상관없이 같은 크기라 지도를 가리지 않는다)
-    const w = 6;
-    const ix = X + S / 2 + 2;
-    const iy = Y - 4;
-    ctx.fillStyle = 'rgba(0,0,0,.55)';
-    ctx.fillRect(ix - 1, iy - 1, w + 2, w + 2);
-    ctx.drawImage(ICONS[k], ix, iy, w, w);
+  // 머리 위 감정·행동 말풍선 (_Bubble.png + _Emotions.png / 일과 아이콘, 오른쪽 위)
+  const drawBubble = (ux: number, uy: number, b: BubbleContent | null) => {
+    if (!b || !vis(ux, uy)) return;
+    const room = bidA[I(ux, uy)];
+    if (room >= 0 && room !== inside && tile[I(ux, uy)] !== DOOR) return;
+    const bx = Math.round(ux * S) - camX * S + Math.round(S / 2) + 1;
+    const by = Math.round(uy * S) - camY * S - 10;
+    const bw = 12;
+    const bh = 15;
+    if (SHEET.bubble) {
+      ctx.drawImage(SHEET.bubble, 30, 6, bw, bh, bx, by, bw, bh);
+    } else {
+      ctx.fillStyle = '#f2e2c4';
+      ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 4);
+      ctx.strokeStyle = '#1c1009';
+      ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 3);
+    }
+    const ix = bx + 2;
+    const iy = by + 2;
+    if (b.kind === 'emotion' && SHEET.emotions) {
+      const [col, row] = EMOTION_COORDS[b.emotion];
+      ctx.drawImage(SHEET.emotions, 8 + col * 16, 8 + row * 16, 8, 8, ix, iy, 8, 8);
+    } else if (b.kind === 'icon' && ICONS[b.icon]) {
+      ctx.drawImage(ICONS[b.icon], ix, iy, 8, 8);
+    }
   };
-  for (const n of G.npcs) icon(n);
+  for (const n of G.npcs) {
+    const d = drawnPos(n, now);
+    drawBubble(d.x, d.y, npcBubbleOf(n, G.mins));
+  }
+  for (const f of G.foes) {
+    if (f.hidden) continue;
+    const d = drawnPos(f, now);
+    drawBubble(d.x, d.y, foeBubbleOf(f, G.mins));
+  }
   // 머리 위 말풍선: 아는 사람이 먼저 건넨 한마디 (village/npcCare.ts). 시간이 지나면 사라진다
   for (const n of G.npcs) {
     const sp = n.speech;

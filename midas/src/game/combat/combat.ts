@@ -28,6 +28,7 @@ import { transformChance, twistPlayer } from '../player/transform';
 import { render } from '../render/render';
 import { die } from '../ui/endings';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { stopObserve } from '../ui/observe';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
@@ -352,12 +353,14 @@ function glowColor(f: Fighter): number[] {
 
 /** 숙련자·본능의 변환: 쓰는 순간 잠깐 반짝이고 끝 (빛 + 번쩍임 이펙트) */
 export function flashGlow(f: Fighter, c = glowColor(f)) {
+  playSfx('transform');
   glowers.push({ n: f.ref, c: c as RGB, until: G.mins + 2, flash: performance.now() + 700 });
   burst(f.ref, c);
 }
 
 /** 서툰 자의 변환 시작: 빛이 켜지고, 다음 자기 차례까지 꺼지지 않는다 */
 export function beginCharge(f: Fighter, c: Omit<Charge, 'due'>) {
+  playSfx('transform');
   f.charge = { ...c, due: false };
   glowers.push({ n: f.ref, c: glowColor(f), until: Infinity });
   const where = c.arm ? J(c.arm, '이', '가') : '손끝이';
@@ -487,6 +490,11 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
     : atk.area === 'near2' ? opponents(c).filter((o) => cheb(o.ref, c.ref) <= 2)
     : [t];
   const battle = CB;
+  if (atk.uses || atk.sleep || atk.wash || atk.bind || atk.n.includes('공기포') || atk.n.includes('엑스칼리버') || atk.n.includes('바람 도약')) {
+    playSfx('relic_use');
+  } else if (atk.motion === 'bow' || atk.motion === 'throw' || atk.n.includes('활') || atk.n.includes('돌') || atk.n.includes('쏘기')) {
+    playSfx('bow');
+  }
   const contactDelay = startSwing(atk.motion ?? 'strike', c.ref, t.ref, atk.n);
   for (const tg of targets) {
     setTimeout(() => {
@@ -560,6 +568,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   }
   if (d <= 0) {
     impact(c.ref, t.ref, 'block');
+    playSfx('hit_blunt');
     blog(`${c.name}의 ${atk.n}, ${t.name}의 갑옷에 튕긴다.`);
     return;
   }
@@ -568,8 +577,14 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     if (t.isP) addStress(12);
     if (c.isP) addStress(-8);
   }
+  const isSlash = /단검|베기|창|할퀴기|물어뜯기|일격|엑스칼리버/.test(atk.n);
   const blocked = applyDmg(t, d, c, !!atk.nonlethal);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
+  if (blocked) playSfx('hit_blunt');
+  else {
+    playSfx(isSlash ? 'hit_slash' : 'hit_blunt');
+    if (t.isP || t.dead) playSfx('hurt');
+  }
   if (t.dead || t.status.subdued) return;
   const bleedAmt = atk.nonlethal ? 0 : atk.bleed || (crit && atk.n.includes('단검') ? 1 : 0);
   if (bleedAmt && !(t.isP && CB?.script?.noHurt) && (!t.armor || d >= 2)) t.status.bleed.push({ d: bleedAmt, n: 3 });
@@ -790,6 +805,7 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
 
 /** 적이 그 자리에서 뒤틀린다: 온몸이 빛나며 갑옷을 두르고(57번), 더 강해져 다시 덤빈다. 이제부터는 본능으로 쓰는 변환마다 잠깐 번쩍인다 */
 function twistFoe(t: Fighter) {
+  playSfx('twist_roar');
   const r = t.ref as Foe;
   flashGlow(t);
   blog(`끊긴 신경에서 ${J(t.name, '이', '가')} 비명을 지른다. 온몸이 번쩍이며 ${r.mat ?? '재질'} 갑옷으로 뒤덮인다. 빛이 꺼진다.`);
@@ -969,6 +985,7 @@ export function endCombat(res: CombatResult) {
   }
   G.paused = false;
   if (res === 'defeat') {
+    playSfx('hurt');
     die('전투에서 쓰러졌다.');
     return;
   }
@@ -977,7 +994,10 @@ export function endCombat(res: CombatResult) {
     ? B0.fighters.filter((e) => e.side === 'e' && !e.dead && !e.fled && isHumanEnemy(e) && (e.status.subdued || e.status.bound > 0 || e.status.sleep > 0))
     : [];
   const capNote = captured.length && !loot.length ? ' 상대를 살생 없이 제압했다.' : '';
-  if (res === 'win') log(`전투가 끝났다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : capNote}${P.stress >= 50 ? ` 마음이 무겁다 (스트레스 ${P.stress}).` : ''}`);
+  if (res === 'win') {
+    if (loot.length) playSfx('coin');
+    log(`전투가 끝났다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : capNote}${P.stress >= 50 ? ` 마음이 무겁다 (스트레스 ${P.stress}).` : ''}`);
+  }
   if (res === 'flee') {
     // 적들 한가운데서 가장 먼 쪽으로 네 걸음
     const es = B0.fighters.filter((f) => f.side === 'e' && !f.dead);

@@ -33,7 +33,7 @@ import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstructio
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { canStep } from '../src/game/map/path';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
@@ -49,6 +49,7 @@ import { playerSelfActions } from '../src/game/combat/attacks';
 import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
+import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '../src/game/ui/sfx';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
@@ -60,7 +61,7 @@ import { pocketCashOf } from '../src/game/village/storage';
 import { nearAnyStorage, openAnyStorageMenu } from '../src/game/player/storageMenu';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
-import { iconFor } from '../src/game/render/sprites';
+import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
 import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
 import { renameOldNote } from '../src/game/prologue/ch3';
@@ -2026,6 +2027,53 @@ for (let k = 0; k < 5 && !scared && CB; k++) {
 assert.equal(scared, true, '횃불로 위협해 들개를 도망치게 할 수 있어야 함');
 assert.equal(dogFoe.fleeing, true);
 assert.equal(CB, null);
+
+// 40. Web Audio API 16종 효과음 무음 토글 및 헤드리스 안전 호출
+const sfxAll: SfxId[] = [
+  'click', 'panel_open', 'blip', 'coin',
+  'step', 'hoe', 'water', 'harvest', 'door',
+  'hit_blunt', 'hit_slash', 'bow', 'hurt',
+  'transform', 'twist_roar', 'relic_use',
+];
+const mute0 = isSfxMuted();
+for (const id of sfxAll) playSfx(id);
+playDialogueBlips(30);
+assert.equal(toggleSfx(), !mute0, '효과음 음소거 토글이 반영되어야 함');
+assert.equal(toggleSfx(), mute0);
+
+// 41. UI 스타일·에셋 정의(Grim/Classic/MockUp3/체력바/지갑) & NPC·적 감정·행동 말풍선
+const assetsRaw = JSON.parse(readFileSync('assets.json', 'utf8')) as {
+  sprites: Record<string, { image: string; rect: number[] }>;
+  world: Record<string, { out: string }>;
+};
+assert.equal(assetsRaw.sprites.hpFillRed.image, 'grim', '머리 위 빨간 체력바는 원래 grim 시트여야 함');
+assert.equal(assetsRaw.sprites.hpFillGreen.image, 'grim', '머리 위 초록 체력바는 원래 grim 시트여야 함');
+assert.deepEqual(assetsRaw.sprites.iconPurse.rect, [496, 24, 8, 8], '돈 주머니 아이콘 좌표가 빈 칸이 아니어야 함');
+assert.ok(assetsRaw.sprites.grimPanel && assetsRaw.sprites.classicPanel && assetsRaw.sprites.scrollVert && assetsRaw.sprites.selectGreen, '다크/양피지/두루마리/초록 선택틀 정의가 있어야 함');
+assert.ok(existsSync('public/assets/minifantasy/world/bubble.png') && existsSync('public/assets/minifantasy/world/emotions.png'), '감정 말풍선 시트가 복사되어 있어야 함');
+
+const bubbleNpc = G.npcs[0];
+const origBState = { key: bubbleNpc.key, alarm: bubbleNpc.alarm, speech: bubbleNpc.speech, trauma: bubbleNpc.trauma, att: bubbleNpc.attitude, path: [...bubbleNpc.path] };
+bubbleNpc.speech = undefined;
+bubbleNpc.alarm = 'foe';
+assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'emotion', emotion: 'shock' }, '적 목격 비상 시 놀람 말풍선');
+bubbleNpc.alarm = null;
+bubbleNpc.key = 'f1';
+bubbleNpc.path = [];
+bubbleNpc.attitude = '중립';
+bubbleNpc.trauma = 0;
+assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'icon', icon: 'HOE' }, '평소 농사 중에는 괭이 행동 말풍선');
+Object.assign(bubbleNpc, origBState);
+
+const bubbleFoe = makeBear(P.x + 2, P.y);
+assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'dots' }, '평소 선공 적은 경계(...) 말풍선');
+bubbleFoe.provoked = true;
+assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'angry' }, '자극받은 적은 분노 말풍선');
+bubbleFoe.fleeing = true;
+assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'fear' }, '도망치는 적은 두려움 말풍선');
+bubbleFoe.fleeing = false;
+bubbleFoe.calmUntil = G.mins + 30;
+assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'love' }, '먹이로 진정된 야생동물은 애정 말풍선');
 
 function awaitWaitForMoveReset() {
   // move()의 걸음 박자 제한(performance.now() < nextStepAt)에 걸리지 않도록 앞 테스트 직후라도 여유를 둔다

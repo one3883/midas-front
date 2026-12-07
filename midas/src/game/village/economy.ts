@@ -15,6 +15,8 @@ import { bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
+import { seen } from '../render/screen';
 import { lostParts } from '../units/body';
 import { EARTH, FIGHTERS, MAT_COLOR, SELLABLE, addTrauma, dropCarryItem, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
@@ -614,6 +616,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 
 /** 마을 사람이 뒤틀린다 (배고픔 변환 실패 또는 여관 난동 우발 폭주). 식구가 플레이어에게 도움을 청한다 */
 export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' = 'desperate'): Foe {
+  if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
   const h = a.home;
   const m = a.mat;
   const c = MAT_COLOR[m] || [200, 200, 200];

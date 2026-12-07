@@ -14,6 +14,7 @@ import { addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
 import { log } from '../ui/log';
+import { playSfx } from '../ui/sfx';
 import { canSee } from '../units/awareness';
 import { family, who } from '../units/people';
 import { addBond } from '../units/relations';
@@ -302,17 +303,20 @@ export function harvestAnimalByPlayer(a: FarmAnimal): boolean {
     a.hasProduct = false;
     a.readyDay = d + 1;
     addItem(P.inv, 'milk', 1);
+    playSfx('harvest');
     log('암소 젖을 짜서 신선한 우유 1병을 얻었다.');
   } else if (a.kind === 'sheep') {
     if (!spendStamina(1, '양털 깎기')) return false;
     a.hasProduct = false;
     a.readyDay = d + 2;
     addItem(P.inv, 'wool', 1);
+    playSfx('harvest');
     log('복슬복슬한 양의 털을 깎아 양털 1뭉치를 얻었다.');
   } else {
     a.hasProduct = false;
     a.readyDay = d + 1;
     addItem(P.inv, 'egg', 1);
+    playSfx('harvest');
     log('암탉이 낳은 따뜻한 달걀 1개를 주웠다.');
   }
 

@@ -16,17 +16,19 @@ import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
-import { BASE_H, BASE_W } from '../render/screen';
-import { corners, nine } from './assets';
+import { BASE_H, BASE_W, ctx } from '../render/screen';
+import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
+import { playSfx } from './sfx';
 import { DIM, GOLD, INK, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 
 interface Entry { id: string; name: string; n: number; desc: string }
 
 let picked = '';
+let bagRowOffset = 0;
 
 const RELIC_DESC: Record<string, string> = {
   dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
@@ -119,38 +121,98 @@ function entries(): Entry[] {
   return e.map((x) => ({ ...x, desc: describe(x.id) }));
 }
 
-export function drawBag(close: () => void) {
+export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log') => void) {
   const x = 6;
-  const y = 4;
+  const y = 14;
   const W = BASE_W - 12;
-  const H = BASE_H - 8;
+  const H = BASE_H - 18;
   addHit('bag-bg', 0, 0, BASE_W, BASE_H, () => {});
-  nine('panel', x, y, W, H);
-  text('소지품', x + 10, y + 7, 11, GOLD);
+
+  // Grim 상단 탭 ([내 정보] · [기록] · [소지품])
+  if (onTab) {
+    const tabs: { id: 'stats' | 'log' | 'bag'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' }[] = [
+      { id: 'stats', label: '내 정보', icon: 'iconBody' },
+      { id: 'log', label: '기록', icon: 'iconBook' },
+      { id: 'bag', label: '소지품', icon: 'iconBag' },
+    ];
+    tabs.forEach((t, idx) => {
+      const tw = 50;
+      const tx = x + 12 + idx * (tw + 3);
+      const active = t.id === 'bag';
+      const ty = active ? y - 12 : y - 10;
+      if (!active) ctx.globalAlpha = 0.72;
+      nine('tabGrim', tx, ty, tw, 15);
+      sprite(t.icon, tx + 6, ty + 4);
+      text(t.label, tx + 16, ty + 4, 7, active ? GOLD : INK);
+      ctx.globalAlpha = 1;
+      if (!active) addHit(`bag-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
+    });
+  }
+
+  nine('grimPanel', x, y, W, H);
+  text('소지품', x + 12, y + 6, 11, GOLD);
+  const cashTxt = `${G.money}냥`;
+  const cw = textWidth(cashTxt, 9);
+  sprite('iconPurse', x + W - cw - 24, y + 8);
+  text(cashTxt, x + W - cw - 12, y + 7, 9, GOLD);
+
+  // 가로 점선 구분선 (Grim_UI 스타일)
+  ctx.fillStyle = '#524034';
+  for (let dx = x + 10; dx < x + W - 12; dx += 4) ctx.fillRect(dx, y + 20, 2, 1);
 
   const list = entries();
   const S = 20; // 칸 크기
   const GAP = 3;
-  const cols = Math.max(1, Math.floor((W - 16 + GAP) / (S + GAP)));
-  const gx = x + 8;
+  const barW = 14;
+  const cols = Math.max(1, Math.floor((W - 22 - barW + GAP) / (S + GAP)));
+  const totalRows = Math.max(1, Math.ceil(list.length / cols));
+  const visRows = Math.min(3, totalRows);
+  const maxOffset = Math.max(0, totalRows - visRows);
+  if (bagRowOffset > maxOffset) bagRowOffset = maxOffset;
+
+  const gx = x + 12 + barW;
   const gy = y + 24;
-  list.forEach((it, i) => {
+
+  // 왼쪽 세로 스크롤 바 장식 (Grim_UI 스타일)
+  const sbX = x + 12;
+  const sbY = gy + 2;
+  const sbH = Math.max(36, visRows * (S + GAP) - GAP - 4);
+  ctx.fillStyle = '#47362b';
+  ctx.fillRect(sbX + 3, sbY + 4, 1, sbH - 8);
+  ctx.fillStyle = '#9c8a78';
+  ctx.fillRect(sbX + 2, sbY + 1, 3, 1);
+  ctx.fillRect(sbX + 1, sbY + 2, 5, 1);
+  ctx.fillRect(sbX + 1, sbY + sbH - 3, 5, 1);
+  ctx.fillRect(sbX + 2, sbY + sbH - 2, 3, 1);
+  const knobY = maxOffset > 0 ? sbY + 7 + Math.round(((sbH - 18) * bagRowOffset) / maxOffset) : sbY + 7;
+  ctx.fillStyle = '#d4c3aa';
+  ctx.fillRect(sbX + 2, knobY, 3, 4);
+  if (maxOffset > 0) {
+    addHit('bag-up', sbX - 2, sbY - 2, 12, Math.floor(sbH / 2), () => { bagRowOffset = Math.max(0, bagRowOffset - 1); });
+    addHit('bag-dn', sbX - 2, sbY + Math.floor(sbH / 2), 12, Math.ceil(sbH / 2), () => { bagRowOffset = Math.min(maxOffset, bagRowOffset + 1); });
+  }
+
+  const startIdx = bagRowOffset * cols;
+  const shown = list.slice(startIdx, startIdx + visRows * cols);
+  shown.forEach((it, i) => {
     const sx = gx + (i % cols) * (S + GAP);
     const sy = gy + Math.floor(i / cols) * (S + GAP);
-    nine('slot', sx, sy, S, S);
+    nine('grimSlot', sx, sy, S, S);
     if (hasItemIcon(it.id)) drawItemIcon(it.id, sx + 6, sy + 6);
     else text(it.name.slice(0, 1), sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
     if (it.n !== 1) {
       const s = it.n > 999 ? '999+' : String(it.n);
       text(s, sx + S - 1 - textWidth(s, 7), sy + S - 8, 7, INK, '#000000');
     }
-    if (picked === it.id) corners('White', sx, sy, S, S);
-    addHit(`bag-${it.id}`, sx, sy, S, S, () => (picked = it.id));
+    if (picked === it.id) {
+      nine('selectWhite', sx - 1, sy - 1, S + 2, S + 2);
+      corners('White', sx, sy, S, S);
+    }
+    addHit(`bag-${it.id}`, sx, sy, S, S, () => { playSfx('click'); picked = it.id; });
   });
 
   // 고른 칸 설명
-  const rows = Math.ceil(list.length / cols);
-  const dy = gy + rows * (S + GAP) + 4;
+  const dy = gy + visRows * (S + GAP) + 5;
   const it = list.find((e) => e.id === picked);
   if (it) {
     const p = it.id === 'money' ? null : sellPrice(it.id);

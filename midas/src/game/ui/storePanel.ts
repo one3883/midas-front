@@ -13,11 +13,17 @@ import { P } from '../player/player';
 import { STORE_SEEDS, STORE_SUPPLIES, affordable, bagLines, buySeeds, buySupply, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare, type SupplyWare } from '../rules/trade';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine, sprite } from './assets';
-import { addHit } from './hits';
+import { addHit, press } from './hits';
 import { drawItemIcon } from './itemIcons';
 import { log } from './log';
-import { DIM, GOLD, INK, clip, text, textWidth } from './text';
+import { clip, text, textWidth } from './text';
 import { BTN_H, button } from './widgets';
+import { playSfx } from './sfx';
+
+const PARCH_TITLE = '#5c1e0c';
+const PARCH_INK = '#2c180c';
+const PARCH_DIM = '#6e4c34';
+const PARCH_GOLD = '#7a3b08';
 
 const store = { open: false, tab: 'buy' as 'buy' | 'sell', page: 0, keeper: '', msg: '' };
 
@@ -27,12 +33,14 @@ export const storeOpen = () => store.open;
 export function openStore(n: Npc, greeting: string) {
   Object.assign(store, { open: true, tab: 'buy', page: 0, keeper: n.name, msg: `${n.name}: “${greeting}”` });
   G.paused = true;
+  playSfx('panel_open');
 }
 
 export function closeStore() {
   if (!store.open) return;
   store.open = false;
   G.paused = false;
+  playSfx('panel_open');
 }
 
 const ROW_H = 20;
@@ -106,14 +114,14 @@ function buy(w: SeedWare, q: number) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
   const r = buySeeds(P, w, q);
   store.msg = r.ok ? `${ITEM_NAMES[w.item]} ${q}개를 ${r.money}냥에 샀다.` : `${r.reason}.`;
-  if (r.ok) log(store.msg);
+  if (r.ok) { playSfx('coin'); log(store.msg); }
 }
 
 function buyOther(s: SupplyWare, q: number) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
   const r = buySupply(P, s, q);
   store.msg = r.ok ? `${s.name} ${q}개를 ${r.money}냥에 샀다.` : `${r.reason}.`;
-  if (r.ok) log(store.msg);
+  if (r.ok) { playSfx('coin'); log(store.msg); }
 }
 
 function sell(l: BagLine, q: number) {
@@ -121,7 +129,7 @@ function sell(l: BagLine, q: number) {
   store.msg = r.ok
     ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}냥을 받았다.${l.isCrop ? ' (장터 매물로 진열)' : ''}`
     : `${r.reason}.`;
-  if (r.ok) log(store.msg);
+  if (r.ok) { playSfx('coin'); log(store.msg); }
 }
 
 function sellAllCrops() {
@@ -133,11 +141,12 @@ function sellAllCrops() {
     })
     .reduce((s, r) => s + (r.ok ? r.money : 0), 0);
   store.msg = got > 0 ? `거둔 것을 넘기고 ${got}냥을 받았다. (장터 매물로 진열)` : `잡화점 금고가 모자란다 (보유 ${generalStore.money}냥).`;
+  if (got > 0) playSfx('coin');
   log(store.msg);
 }
 
 /** 돈 표시: 주머니 아이콘 + 냥 (오른쪽 끝을 rx에 맞춘다) */
-function money(rx: number, y: number, n: number, color = GOLD) {
+function money(rx: number, y: number, n: number, color = PARCH_GOLD) {
   const s = `${n}냥`;
   const w = textWidth(s, 9);
   sprite('iconPurse', rx - w - 11, y + 2);
@@ -151,8 +160,8 @@ export function drawStore() {
   const W = BASE_W - 12;
   const H = BASE_H - 8;
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
-  nine('panel', x, y, W, H);
-  text(`잡화점 · ${store.keeper} (금고 ${generalStore.money}냥)`, x + 10, y + 7, 11, GOLD);
+  nine('classicPanel', x, y, W, H);
+  text(`잡화점 장부 · ${store.keeper} (금고 ${generalStore.money}냥)`, x + 10, y + 7, 11, PARCH_TITLE);
   money(x + W - 10, y + 8, G.money);
 
   // 탭
@@ -166,6 +175,8 @@ export function drawStore() {
     const bw = textWidth(label, 9) + 10;
     button('st-allcrops', x + W - 8 - bw, ty, label, sellAllCrops, {}, bw);
   }
+  ctx.fillStyle = '#9c7146';
+  ctx.fillRect(x + 8, ty + BTN_H + 1, W - 16, 1);
 
   // 목록
   const rows = store.tab === 'buy' ? buyRows() : sellRows();
@@ -174,7 +185,7 @@ export function drawStore() {
   const per = Math.max(1, Math.floor((footY - 12 - listY) / ROW_H));
   const pages = Math.max(1, Math.ceil(rows.length / per));
   store.page = Math.min(store.page, pages - 1);
-  if (!rows.length) text(store.tab === 'buy' ? '진열대가 비었다.' : '내놓을 물건이 없다.', x + 12, listY + 6, 9, DIM);
+  if (!rows.length) text(store.tab === 'buy' ? '진열대가 비었다.' : '내놓을 물건이 없다.', x + 12, listY + 6, 9, PARCH_DIM);
   rows.slice(store.page * per, store.page * per + per).forEach((r, i) => {
     const ry = listY + i * ROW_H;
     const rw = W - 16;
@@ -190,19 +201,20 @@ export function drawStore() {
     const priceR = bx - 4;
     // 줄 전체를 누르면 하나 (버튼보다 먼저 등록해 버튼이 위에 온다). 흐린 줄도 누르면 못 하는 까닭을 아래에 적는다
     addHit(`st-row-${r.id}`, rx, ry, priceR - rx, ROW_H - 2, r.one);
-    if (r.dim) ctx.globalAlpha = 0.5;
-    nine('slot', rx, ry, 16, 16);
+    if (r.dim) ctx.globalAlpha = 0.55;
+    nine('classicSlot', rx, ry, 16, 16);
     drawItemIcon(r.item, rx + 4, ry + 4);
-    text(clip(r.name, 9, priceR - rx - 60), rx + 20, ry, 9, INK);
-    text(clip(r.info, 7, priceR - rx - 50), rx + 20, ry + 11, 7, DIM);
-    if (r.price) money(priceR, ry + 3, Number(r.price), INK);
+    if (press.id === `st-row-${r.id}`) sprite('selectGreen', rx - 1, ry - 1);
+    text(clip(r.name, 9, priceR - rx - 60), rx + 20, ry, 9, PARCH_INK);
+    text(clip(r.info, 7, priceR - rx - 50), rx + 20, ry + 11, 7, PARCH_DIM);
+    if (r.price) money(priceR, ry + 3, Number(r.price), PARCH_INK);
     ctx.globalAlpha = 1;
     for (const [bxx, label, fn, off] of btns) button(`st-${r.id}-${label}`, bxx, ry, label, fn, { font: 7, disabled: r.dim || off }, textWidth(label, 7) + 10);
   });
 
   // 아래: 마지막 한 일, 공급 위기 안내, 쪽, 닫기
   const footNote = store.tab === 'sell' && G.crisis && store.msg.startsWith(store.keeper) ? `지금 시세: ${G.crisis.reason}` : store.msg;
-  text(clip(footNote, 7, W - 24), x + 12, footY - 10, 7, store.tab === 'sell' && G.crisis ? GOLD : DIM);
+  text(clip(footNote, 7, W - 24), x + 12, footY - 10, 7, store.tab === 'sell' && G.crisis ? PARCH_GOLD : PARCH_DIM);
   let fx = x + W - 10;
   fx -= 40;
   button('st-close', fx, footY, '닫기', closeStore, {}, 40);
@@ -211,8 +223,8 @@ export function drawStore() {
     button('st-next', fx, footY, '다음', () => (store.page = Math.min(pages - 1, store.page + 1)), { disabled: store.page >= pages - 1 }, 32);
     fx -= 34;
     button('st-prev', fx, footY, '이전', () => (store.page = Math.max(0, store.page - 1)), { disabled: store.page <= 0 }, 32);
-    text(`${store.page + 1}/${pages}`, x + 12, footY + 4, 7, DIM);
+    text(`${store.page + 1}/${pages}`, x + 12, footY + 4, 7, PARCH_DIM);
   } else {
-    text('줄을 누르면 하나씩', x + 12, footY + 4, 7, DIM);
+    text('줄을 누르면 하나씩', x + 12, footY + 4, 7, PARCH_DIM);
   }
 }
