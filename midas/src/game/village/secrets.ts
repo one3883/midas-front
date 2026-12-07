@@ -13,6 +13,7 @@ import { log } from '../ui/log';
 import { addTrauma, family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addHouseLog, addNpcLog, addStock, ensureHouseFields } from './farmEconomy';
+import { addChronicle } from './chronicle';
 import { rumor } from './rumor';
 
 const MAX_ACTIVE_SECRETS = 3;
@@ -271,6 +272,12 @@ export function reportSecretToCaptain(s: VillageSecret): { reward: number; house
   const reward = s.kind === 'twistedKin' ? 45 : 30;
   G.money += reward;
   s.status = 'reported';
+  addChronicle({
+    kind: 'report',
+    text: `${hn}의 ${s.kind === 'twistedKin' ? '뒤틀린 식구를 숨긴' : s.kind === 'theftRing' ? '도둑질' : '밀수'} 일이 경비 초소에 알려졌다.`,
+    who: s.culpritId !== undefined ? [s.culpritId] : [],
+    houses: [s.houseIdx],
+  });
   const f = hiddenFoeOfSecret(s);
   if (f) {
     f.hidden = false;

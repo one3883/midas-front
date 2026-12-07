@@ -62,7 +62,9 @@ function describe(id: string): string {
   if (fish) return `호수에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}냥에 팔 수 있다.`;
   if (RELICS[id]) {
     const crafted = G.craftedRelics[id];
-    return crafted ? `${RELICS[id].grade} 유물(${crafted.maker} 작). ${crafted.story}` : `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
+    return crafted
+      ? `${RELICS[id].grade} 유물(${crafted.maker} 작). ${crafted.story}${crafted.history?.length ? ` 내력: ${crafted.history.join(' → ')}` : ''}`
+      : `${RELICS[id].grade} 유물. ${RELIC_DESC[id] ?? ''}`;
   }
   if (id === 'overnightSeed') return '철을 가리지 않고 하룻밤에 다 자란다. 씨를 남기지 않는다.';
   const sc = seedCrop(id);
@@ -121,7 +123,7 @@ function entries(): Entry[] {
   return e.map((x) => ({ ...x, desc: describe(x.id) }));
 }
 
-export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log') => void) {
+export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log' | 'chronicle') => void) {
   const x = 6;
   const y = 14;
   const W = BASE_W - 12;
@@ -130,9 +132,10 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
 
   // Grim 상단 탭 ([내 정보] · [기록] · [소지품])
   if (onTab) {
-    const tabs: { id: 'stats' | 'log' | 'bag'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' }[] = [
+    const tabs: { id: 'stats' | 'log' | 'bag' | 'chronicle'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' | 'iconScroll' }[] = [
       { id: 'stats', label: '내 정보', icon: 'iconBody' },
       { id: 'log', label: '기록', icon: 'iconBook' },
+      { id: 'chronicle', label: '연대기', icon: 'iconScroll' },
       { id: 'bag', label: '소지품', icon: 'iconBag' },
     ];
     tabs.forEach((t, idx) => {

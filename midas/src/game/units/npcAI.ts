@@ -38,6 +38,7 @@ import { heal, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
+import { stepConfront } from '../village/socialDrama';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -909,6 +910,7 @@ export function stepNpc(n: Npc, h: number) {
   }
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──
+  if (n.confront && stepConfront(n, stepTo)) return; // 왜곡 소문 출처·질투 상대에게 따지러 간다 (village/socialDrama.ts)
   if (n.theft && stepTheft(n, stepTo)) {
     if (G.tick % 30 === 0) heal(n.body);
     return;

@@ -20,6 +20,7 @@ import { log } from '../ui/log';
 import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { transferLifeToTwisted } from './lifeStories';
+import { addChronicle, chainOf } from './chronicle';
 import { rumor } from './rumor';
 
 const MOOD_COOLDOWN_DAYS = 10;
@@ -236,12 +237,14 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
     mood.relicId === 'excalibur'
       ? `${artisan.name}이(가) ${mood.specialMat}과 야수의 가죽을 두드려 벼린 성검.`
       : `${artisan.name}이(가) ${mood.specialMat}의 기운과 바람을 엮어 지은 비상의 외투.`;
+  const made = addChronicle({ kind: 'relic', text: `${J(artisan.name, '이', '가')} 전설 유물 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚었다.`, who: [artisan.id], houses: [B.indexOf(artisan.home)] });
   G.craftedRelics[mood.relicId] = {
     id: mood.relicId,
     name: mood.relicName,
     maker: artisan.name,
     story,
     mat: mood.specialMat,
+    history: chainOf(made).slice(0, -1).map((c) => c.text), // 이 유물에 이르기까지 마을에 있었던 일
   };
   if (mood.relicId === 'excalibur') P.excalibur = 1;
   else P.skyCloak = 1;

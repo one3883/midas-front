@@ -105,13 +105,15 @@ export function breakdownOf(n: Npc, d: number): Breakdown {
   const band = traumaBand(n);
   if (band < 2) return 'none';
   const roll = hash01(n.id, d, 41);
+  // 심판 전(재질 '아직 모름')에는 몸을 바꿀 수 없으므로 뒤틀리지 않는다. 무너지면 난동으로 터진다 (세계관 핵심 규칙 3·18)
+  if (n.mat.startsWith('아직')) return band === 3 || copingOf(n) === '분노' || roll < 0.06 ? 'tantrum' : 'none';
   if (copingOf(n) === '분노') {
-    if (band === 3) return 'twist';
-    if ((n.trauma ?? 0) >= 85) return roll < 0.55 ? 'twist' : 'tantrum';
+    if (band === 3) return roll < 0.5 ? 'twist' : 'tantrum';
+    if ((n.trauma ?? 0) >= 85) return roll < 0.2 ? 'twist' : 'tantrum';
     return 'tantrum';
   }
-  if (band === 3) return roll < 0.4 ? 'twist' : 'tantrum';
-  return roll < 0.1 ? 'tantrum' : 'none';
+  if (band === 3) return roll < 0.2 ? 'twist' : 'tantrum';
+  return roll < 0.06 ? 'tantrum' : 'none';
 }
 
 /** 가장 크게 아픈 일을 그 사람 입으로 (대사·인물 기록용) */

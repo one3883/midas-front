@@ -17,6 +17,7 @@ import { knownSecretLines } from '../village/innerLayers';
 import { quirkRecordLines } from '../village/quirks';
 import { houseName } from '../village/economy';
 import { ensureLifeRecords } from '../village/lifeStories';
+import { npcHistoryLines } from '../village/chronicle';
 import { corners, nine } from './assets';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
@@ -107,6 +108,8 @@ function buildRecordLines(who: Npc | Foe): string[] {
     if (taste) lines.push(taste);
     lines.push(...knownSecretLines(who));
     lines.push(...quirkRecordLines(who));
+    const hist = npcHistoryLines(who);
+    if (hist.length) lines.push('', '[내력]', ...hist);
     if ((who.trauma ?? 0) >= 40) {
       const t = who.trauma!;
       const state = t >= 95 ? '무너지기 직전' : t >= 75 ? '격분 임계' : t >= 50 ? '버티는 중' : '불안 누적';

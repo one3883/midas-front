@@ -5,7 +5,8 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { fishHouse, generalStore, houses, pillarH } from '../map/map';
+import { B, fishHouse, generalStore, houses, pillarH } from '../map/map';
+import { addChronicle } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
@@ -318,6 +319,11 @@ export function npcDie(n: Npc, cause: string) {
   log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
   for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
+  addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [B.indexOf(n.home)] });
+  // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
+  for (const r of Object.values(G.craftedRelics)) {
+    if (r.maker === n.name) log(`손에 쥔 [${r.name}]${J(r.name, '이', '가').slice(r.name.length)} 문득 무겁다. 이것을 빚은 ${J(n.name, '은', '는')} 이제 없다.`);
+  }
   for (const other of G.npcs) {
     if (other.home === n.home) continue;
     const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;

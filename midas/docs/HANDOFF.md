@@ -4,13 +4,8 @@
 
 > 현재 브랜치는 `feature/village-60`, 원격 푸시 완료된 최신 커밋은 `ed39d91`입니다. (루트 `GEMINI.md`는 커밋 제외 유지)
 
-1. **창발 서사 2·3단계 구현 (1단계 `ed39d91` 후속)**
-   - **2단계 · 연쇄 드라마 확장 & NPC 간 실시간 반응 중계**:
-     - [socialDrama.ts](file:///C:/midas-front/midas/src/game/village/socialDrama.ts)와 [rumor.ts](file:///C:/midas-front/midas/src/game/village/rumor.ts)를 확장해 **누명/왜곡 소문(`distortion === 2`)의 역추적 갈등**(피해자가 유포자나 소문 근원지에 따지러 감), **연애(`romance`) 질투·삼각관계·파벌 연쇄**, **구경꾼 편들기 시 여관/광장 실시간 `speech` 말풍선 중계** 연결.
-     - 반드시 1단계 규칙(`eventRandom()` 미소비 · `hash01(...)` 순수 결정성 · `몸통 hp >= 2` 비치명 하한 · `npm run sim -- --days 1 --seeds 412,413 --verify` 해시 불변) 유지.
-   - **3단계 · 마을 연대기(Legends/Chronicle) & 사물·흉터 이력**:
-     - 주요 사건의 **원인 → 결과 사슬**(예: 보온석 체납 → 도둑질 → 난투 → 비밀 밀고 → 유물 제작)을 `G.chronicle`에 기록하고 [recordPanel.ts](file:///C:/midas-front/midas/src/game/ui/recordPanel.ts)나 [panels.ts](file:///C:/midas-front/midas/src/game/ui/panels.ts)(또는 여관 게시판)에서 연대기로 열람할 수 있게 추가.
-     - [artisanMood.ts](file:///C:/midas-front/midas/src/game/village/artisanMood.ts)의 `craftedRelics`·무기·영구 부상에 서사 이력(제작자·사건·죽은 식구의 유품 반응) 연결.
+1. **창발 서사 다음 단계** (2·3·4단계는 끝남, 아래 2026-12-07 항목)
+   - 시뮬레이션 검증은 사용자가 시킬 때만 돌린다. 2·3·4단계 모두 판정에 `hash01`만 쓰고 `eventRandom()`을 쓰지 않으므로 `npm run sim -- --days 1 --seeds 412,413 --verify`의 재현 일치는 유지되어야 하지만 아직 돌려 보지 않았다.
 2. **Vercel 배포 시 에셋(`public/assets/minifantasy/`) 누락 방지 점검**
    - `midas/.gitignore`에 `assets/`가 포함되어 있어 GitHub 연동 Vercel 원격 빌드 서버(`../Minifantasy-as` 없음)에서는 [copy-assets.mjs](file:///C:/midas-front/midas/scripts/copy-assets.mjs)가 복사를 건너뜀.
    - 최근 추가한 `ui/stylized_ui.png`, `ui/classic_ui.png`, `ui/grim_ui.png`, `world/bubble.png`, `world/emotions.png`, `world/cow_*`, `world/sheep_*`, `world/hen_*`, `world/farm_*`, `world/fishing_*` 등이 배포본에 누락되지 않도록 **로컬에서 `cd midas && npm run build` 후 CLI로 배포(`vercel --prod`)하거나 배포 파이프라인의 정적 에셋 포함 방식을 확정**할 것.
@@ -27,6 +22,12 @@
 ---
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
+
+- **창발 서사 2·3단계 · Claude · 2026-12-07 · 브랜치 `feature/village-60`**
+  - 2단계(`village/socialDrama.ts`): 흉흉하게 부풀린 소문(`VillageRumor.distortion 2`)은 누가 누구에게서 들었는지(`toldBy`)와 부풀린 사람(`distortedBy`)을 남긴다. 당사자와 가까운 사람(같은 집·친밀 25 이상)이 들으면 당사자에게 귀띔하고(`tipOffDistortedRumors`, 20분마다), 당사자는 출처로 짚은 사람(절반은 바로 앞 사람으로 오해)에게 실제로 걸어가 따진다(`Npc.confront`, `stepConfront`: `npcAI.ts` 평소 일과 맨 앞, 상대가 남의 집 안이면 기다림). 엉뚱한 사람이면 누구에게서 들었는지 캐물어 최대 2번 더 거슬러 가고(의리 70·친밀 40이면 출처를 감쌈), 장본인은 의리·인정·겁에 따라 사과(소문이 바로잡힘)하거나 맞서 시비·몸싸움이 된다. 연인(호감·연인)이 다른 집 사람과 다정하면 질투해 다가가 시비(`maybeJealousy`), 연인이 경쟁자 편이면 결별하고 경쟁자와 새 호감, 아니면 둘이 단단해진다. 몸싸움 뒤 두 집 식구가 상대를 미워하고 -30 아래면 `원수`(`feudSpreads`). 편드는 이·말리는 이·못 본 척하는 이가 말풍선 대사를 하고 주인공이 곁이면 한 줄로 중계. 공통 시비 처리는 `playConflict`.
+  - 3단계(`village/chronicle.ts`): `G.chronicle`(240줄)에 마을에 드러난 큰일을 남기고, 같은 사람·집이 얽힌 5일 안의 앞선 일과 `causeId`로 잇는다. 남기는 곳: 몸싸움·원수 집안·사과·결별(socialDrama), 보온석 첫 냉골 밤·도둑 적발(economy), 비밀 고발(secrets), 죽음(people `npcDie`, 그 사람이 빚은 유물을 지닌 주인공에게 한 줄), 여관·집 난동(tradeEconomy), 뒤틀림(lifeStories `transferLifeToTwisted`), 전설 유물(artisanMood, `CraftedRelic.history`에 그 앞의 사슬). 자정 `stepScars()`가 새로 잃은 몸을 `Npc.scars`에 사연과 함께 남긴다. 보는 곳: 내 정보·기록·소지품 위 탭 줄의 [연대기](사슬을 화살표로), 인물 기록의 [내력], 소지품의 유물 설명 `내력:`.
+  - 테스트 46(2단계)·47(3단계). 개발용 `window.__midas.panel` 추가.
+  - 4단계(`village/socialDrama.ts` 끝, `events.ts`에서 호출): **앙갚음** `stepRevenge`(10:00·15:00) — 원수 인연이 있고 관계 -30 이하이며 야망 55 이상이거나 화로 버티는 사람(연방신뢰 70 이상은 빼고)이 사흘에 한 번까지 앙갚음을 꾀한다(`Npc.revengeDay`). 몸 사리는 사람(자기보호 55 이상, 아니면 35%)은 곁 사람들에게 험한 말을 퍼뜨리고(`rumor.ts emitSlander`: 처음부터 부풀린 말, 당사자는 못 들음 → 2단계 귀띔·역추적으로 이어짐), 아니면 직접 찾아가(`Confront.why 'revenge'`) 시비·몸싸움(겁 많고 마음 약한 상대는 고개를 숙임). **화해** `stepReconcile`(18:00) — 두 사람 모두와 친밀 25 이상인 인정 65 이상 이웃이 원수 둘을 불러 앉힌다(의리가 높으면 잘 되고 화로 버티는 사람이 끼면 덜 됨). 관계 +15, -10 위로 올라오면 원수 인연을 지움. 연대기 `revenge`·`reconcile`. **연대기 뒷말** — `rumorLineForNpc`가 직접 들은 소문이 없으면 3일 안의 연대기 큰일(제 일·제 집 일·흉터 빼고)을 "그 앞에 … 일이 있었다잖아"처럼 원인까지 붙여 말한다. 말풍선 감정 `reconcile` = 기쁨. 테스트 48.
 
 - **들어가 볼 수 있는 축사 · 나무 줄기 충돌 · 어긋난 문 11곳 · 호수 바닥 타일 · 목표 버튼 · Claude · 2026-12-07 · 브랜치 `feature/village-60`**
   - 축사(`village/livestock.ts`): 가축 있는 집 옆 7×6(안 되면 6×5) 터에 벽·문·바닥이 있는 진짜 건물(`Building.barnFor` = 주인 집, `BarnSite.bid`)을 세운다. 밖에서는 Farm 빨간 축사 그림(`farm_barn.png`) 한 장, 안에 들어가면 바닥·짚더미·여물통과 가축이 보인다. 가축은 축사 안 바닥에서만 거닐고 밖에서는 안 보인다. 축사가 덮은 땅은 `map.ts dynamicGround`에 적어 두었다가 새 게임·불러오기 때 되돌린다. 불러오기는 새집과 축사를 처음 세운 B 번호 순서대로 다시 세운다(`save.ts`). 옛 저장의 울타리 우리(`bid` 없음)는 `rebuildOldBarns()`가 축사로 다시 세우고 가축을 안으로 옮긴다. 닭만 있는 집도 같은 축사 그림을 쓴다(`farm_coop.png`은 이제 안 씀).
