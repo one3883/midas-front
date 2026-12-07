@@ -275,7 +275,8 @@ export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
     return e('fear');
   }
   if (n.dramaState && n.dramaState.until > nowMins) {
-    if (n.dramaState.kind === 'brawl' || n.dramaState.kind === 'quarrel') return e('angry');
+    if (n.dramaState.kind === 'brawl' || n.dramaState.kind === 'quarrel' || n.dramaState.kind === 'confront' || n.dramaState.kind === 'jealous') return e('angry');
+    if (n.dramaState.kind === 'apology') return e('sweat');
     if (n.dramaState.kind === 'sided') return e('shock');
     if (n.dramaState.kind === 'leaked') return e('sweat');
   }

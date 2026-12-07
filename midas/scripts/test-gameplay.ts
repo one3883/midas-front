@@ -46,7 +46,7 @@ import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { walkable } from '../src/game/combat/grid';
-import type { Foe } from '../src/game/core/types';
+import type { Foe, Npc } from '../src/game/core/types';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
@@ -75,7 +75,7 @@ import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { emitWitnessedRumor, idleRumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
-import { leakSecretToNpc, maybeConflictInEncounter, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders } from '../src/game/village/socialDrama';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
@@ -2249,6 +2249,101 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(tile[I(shark.x, shark.y)] === LAKE, '상어는 여전히 호수에 있어야 함');
   removeItem(P.inv, 'bow', 1);
   G.paused = false;
+}
+
+// 46. 2단계 창발: 왜곡 소문 귀띔 → 출처 역추적(엉뚱한 사람 → 한 칸 더) → 사과 · 질투와 삼각관계 · 구경꾼 대사
+{
+  initVillage();
+  ensureLifeRecords();
+  G.mins = dayOf() * 1440 + 10 * 60;
+  const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+  const homesOf = new Set<unknown>();
+  const pickNew = () => {
+    const n = ppl.find((x) => !homesOf.has(x.home));
+    homesOf.add(n!.home);
+    return n!;
+  };
+  const victim = pickNew();
+  const twister = pickNew();
+  const relay = pickNew();
+  const tipster = pickNew();
+  const jealousL = pickNew();
+  const lover = pickNew();
+  const rival = pickNew();
+  for (const n of [victim, twister, relay, tipster, jealousL, lover, rival]) n.key = 'noon';
+  // 넓은 바깥 한 줄 (9칸이 다 걸을 수 있는 칸)
+  let row: [number, number] | undefined;
+  for (let y = 120; y < 200 && !row; y++) for (let x = 60; x < 240 && !row; x++) {
+    let ok = true;
+    for (let k = 0; k < 9 && ok; k++) ok = epass(x + k, y) && bidA[I(x + k, y)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '시험용 바깥 칸을 찾아야 함');
+  const at = (n: Npc, k: number) => { n.x = row![0] + k; n.y = row![1]; n.path = []; };
+  const walk = (n: Npc, c: number) => { n.x = c % W; n.y = Math.floor(c / W); };
+
+  // 귀띔: 당사자 친구(tipster)가 relay에게서 들었고, 부풀린 건 twister
+  ensureNpcRel(tipster, victim.id, victim.name)!.score = 40;
+  victim.tr.자기보호 = 30;
+  const r46 = emitWitnessedRumor({ x: 2, y: 2, topic: 'quarrel', actorId: victim.id, t: `${victim.name}이(가) 다퉜대.` });
+  r46.distortion = 2;
+  r46.distortedBy = twister.id;
+  r46.heardBy.push(twister.id, relay.id, tipster.id);
+  r46.toldBy = { [relay.id]: twister.id, [tipster.id]: relay.id };
+  tipOffDistortedRumors(dayOf());
+  assert.equal(r46.traced, true, '왜곡 소문은 당사자와 가까운 사람이 귀띔해야 함');
+  assert.ok(victim.confront && [twister.id, relay.id].includes(victim.confront.targetId), '당사자는 출처로 짚은 사람에게 따지러 가야 함');
+
+  // 엉뚱한 사람(relay)을 찾아가면 그 사람이 들은 곳(twister)으로 한 칸 더 거슬러 간다
+  victim.confront = { targetId: relay.id, why: 'rumor', rumorId: r46.id, hops: 0, until: G.mins + 300 };
+  relay.tr.의리 = 20;
+  at(victim, 0); at(relay, 1);
+  assert.equal(stepConfront(victim, walk), true);
+  assert.equal(victim.confront?.targetId, twister.id, '억울한 사람은 누구에게서 들었는지 말해 주고, 당사자는 다시 찾아가야 함');
+  assert.equal(victim.confront?.hops, 1);
+  assert.ok(getNpcRelScore(relay, victim.id) < 0, '헛소문 퍼뜨린 사람으로 몰린 쪽은 서운해해야 함');
+
+  // 멀리 있으면 걸어서 다가간다
+  at(twister, 6); at(relay, 3);
+  relay.x = row![0] + 3; relay.y = row![1] - 3;
+  const before = victim.x;
+  assert.equal(stepConfront(victim, walk), true, '따지러 가는 중에는 걸음을 옮겨야 함');
+  assert.ok(victim.x > before && victim.key === 'confront', '상대 쪽으로 한 걸음 다가가야 함');
+
+  // 마주치면: 의리·인정 깊은 장본인은 사과하고, 소문이 바로잡힌다
+  twister.tr.의리 = 90; twister.tr.인정 = 90;
+  while (hash01(twister.id, victim.id, G.mins + 307) >= 0.6) G.mins += 1;
+  at(victim, 5); at(twister, 6);
+  stepConfront(victim, walk);
+  assert.equal(victim.confront, undefined);
+  assert.equal(twister.dramaState?.kind, 'apology', '부풀린 장본인이 사과해야 함');
+  assert.equal(r46.distortion, 0, '사과 뒤 소문이 바로잡혀야 함');
+
+  // 질투와 삼각관계: lover가 rival과 다정한 걸 본 jealousL이 다가가 시비 → lover가 rival 편이면 헤어진다
+  jealousL.life!.romance = { partnerId: lover.id, partnerName: lover.name, stage: '연인', score: 10 };
+  lover.life!.romance = { partnerId: jealousL.id, partnerName: jealousL.name, stage: '연인', score: 10 };
+  rival.life!.romance = { stage: '없음', score: 0 };
+  ensureNpcRel(lover, rival.id, rival.name)!.score = 90;
+  ensureNpcRel(lover, jealousL.id, jealousL.name)!.score = -20;
+  ensureNpcRel(rival, lover.id, lover.name)!.score = 60;
+  jealousL.tr.자기보호 = 20; jealousL.tr.야망 = 80;
+  jealousL.lastConflictDay = undefined;
+  at(lover, 0); at(rival, 1); at(jealousL, 4);
+  while (hash01(jealousL.id, rival.id, G.mins + 401) >= 0.24) G.mins += 1;
+  assert.equal(maybeJealousy(lover, rival, dayOf()), true, '연인이 다른 집 사람과 다정하면 질투가 나야 함');
+  assert.equal(jealousL.confront?.why, 'jealous');
+  at(jealousL, 2);
+  stepConfront(jealousL, walk);
+  assert.equal(lover.life!.romance.stage, '호감', '연인이 경쟁자 편을 들면 헤어지고, 경쟁자와 새 호감이 시작되어야 함');
+  assert.equal(lover.life!.romance.partnerId, rival.id);
+  assert.equal(jealousL.life!.romance.stage, '결별');
+
+  // 구경꾼 대사: 중재자는 말리는 말을 한다
+  const g46 = G.npcs.find((n) => n.job === '경비병')!;
+  g46.key = 'patrol';
+  at(g46, 3);
+  const by46 = resolveBystanders(jealousL, rival, '장터 앞', dayOf(), false);
+  assert.ok(by46.mediator && by46.mediator.speech?.text, '말리는 구경꾼은 말풍선 대사를 해야 함');
 }
 
 function awaitWaitForMoveReset() {

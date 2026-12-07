@@ -91,6 +91,7 @@ function distortRumor(speaker: Npc, r: VillageRumor, d: number) {
   const malicious = speaker.tr.야망 >= 65 || scoreToActor <= -15;
   if (malicious && hash01(speaker.id, r.id, d + 7) < 0.65) {
     r.distortion = 2;
+    r.distortedBy = speaker.id;
     if (r.topic === 'brawl' || r.topic === 'quarrel') {
       r.t = `${J(actorName, '이', '가')} 아예 작정하고 사람에게 달려들었대. 제정신이 아닌 모양이야.`;
     } else if (r.topic === 'secretLeak' || r.topic === 'twistedKin') {
@@ -114,6 +115,8 @@ export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | n
       if (d - r.day > 3 || !r.heardBy.length) continue;
       if (!r.heardBy.includes(speaker.id) || r.heardBy.includes(listener.id)) continue;
       r.heardBy.push(listener.id);
+      r.toldBy ??= {};
+      r.toldBy[listener.id] = speaker.id;
       distortRumor(speaker, r, d);
       if (r.distortion === 2 && r.actorId !== undefined && r.actorId !== listener.id && r.actorId !== speaker.id) {
         const actor = G.npcs.find((x) => x.id === r.actorId);

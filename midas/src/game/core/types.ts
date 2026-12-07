@@ -383,6 +383,7 @@ export interface Npc {
   hideUntil?: number; // 위협을 피해 건물 안에 숨어 있는 최소 시각
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
+  confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   dramaState?: DramaState; // 1단계 창발: 최근 시비/편들기/누설 감정 말풍선 표시용
   dramaTraumaDay?: number; // 1단계 창발: 소문/시비로 하루에 누적되는 트라우마 상한 추적
   dramaTraumaAmt?: number;
@@ -696,7 +697,17 @@ export interface FarmAnimal {
   fedDay?: number;
 }
 
-export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided';
+export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology';
+/** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
+export interface Confront {
+  targetId: number;
+  why: 'rumor' | 'jealous';
+  rumorId?: number;
+  /** 소문을 거슬러 올라간 횟수 (엉뚱한 사람을 찾아가면 한 칸 더 거슬러 간다) */
+  hops: number;
+  until: number;
+}
+
 export interface DramaState {
   kind: DramaKind;
   otherId: number;
@@ -714,6 +725,12 @@ export interface VillageRumor {
   houseIdx?: number;
   secretId?: number;
   distortion: 0 | 1 | 2;
+  /** 누가 누구에게서 들었나: 듣는 이 id → 건넨 이 id (2단계: 왜곡 역추적) */
+  toldBy?: Record<number, number>;
+  /** 이 소문을 흉흉하게 부풀린 사람 */
+  distortedBy?: number;
+  /** 당사자가 이미 귀띔을 받아 출처를 캐기 시작했다 */
+  traced?: boolean;
   heardBy: number[];
   t: string;
 }
