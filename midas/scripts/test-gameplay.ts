@@ -2049,7 +2049,9 @@ const assetsRaw = JSON.parse(readFileSync('assets.json', 'utf8')) as {
 assert.equal(assetsRaw.sprites.hpFillRed.image, 'grim', '머리 위 빨간 체력바는 원래 grim 시트여야 함');
 assert.equal(assetsRaw.sprites.hpFillGreen.image, 'grim', '머리 위 초록 체력바는 원래 grim 시트여야 함');
 assert.deepEqual(assetsRaw.sprites.iconPurse.rect, [496, 24, 8, 8], '돈 주머니 아이콘 좌표가 빈 칸이 아니어야 함');
-assert.ok(assetsRaw.sprites.grimPanel && assetsRaw.sprites.classicPanel && assetsRaw.sprites.scrollVert && assetsRaw.sprites.selectGreen, '다크/양피지/두루마리/초록 선택틀 정의가 있어야 함');
+assert.ok(assetsRaw.sprites.grimPanel && assetsRaw.sprites.classicPanel && assetsRaw.sprites.scrollVert && assetsRaw.sprites.selectGreen && assetsRaw.sprites.hotbarPanel && assetsRaw.sprites.hotbarSlot, '다크/양피지/두루마리/초록 선택틀/핫바 정의가 있어야 함');
+assert.deepEqual(assetsRaw.sprites.minimapFrame.rect, [560, 160, 48, 48], '미니맵 프레임이 둥근 팔각 나무 액자여야 함');
+assert.deepEqual(assetsRaw.sprites.scrollVert.rect, [864, 48, 16, 48], '오른쪽 하단 독이 말린 세로 양피지 두루마리여야 함');
 assert.ok(existsSync('public/assets/minifantasy/world/bubble.png') && existsSync('public/assets/minifantasy/world/emotions.png'), '감정 말풍선 시트가 복사되어 있어야 함');
 
 const bubbleNpc = G.npcs[0];
