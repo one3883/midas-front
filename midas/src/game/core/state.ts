@@ -75,6 +75,7 @@ export const G = {
   careGives: 0, // 그날 마을 전체에서 쥐여 준 횟수 (하루 2번까지)
   lastRemarkMins: -9999, // 마지막으로 누가 먼저 말을 건 시각 (너무 잦지 않게)
   recent: [] as RecentEvent[], // 마을에 최근 일어난 일 (village/recent.ts). 며칠 동안 대사·말풍선이 된다
+  introVisitorDone: false, // 시작 직후 소식 전하는 이웃 방문 이벤트 완료 여부 (village/events.ts)
 
   // ── 마을 경제 (village/farmEconomy.ts · tradeEconomy.ts) ──
   laborJobs: [] as LaborJob[],

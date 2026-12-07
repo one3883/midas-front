@@ -42,7 +42,7 @@ import { pocketCashOf } from '../village/storage';
 import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines } from './log';
-import { objective } from './objective';
+import { objective, openObjectiveDialog } from './objective';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
@@ -266,7 +266,7 @@ function drawObjective() {
   darkBox(x, y, w, 11);
   sprite('iconScroll', x + 3, y + 2);
   text(label, x + 13, y + 2, 7, INK);
-  addHit('objective', x, y, w, 11, () => say('현재 목표', full));
+  addHit('objective', x, y, w, 11, openObjectiveDialog);
 }
 
 // ───────── 위 가운데: 전투 순서 ─────────
