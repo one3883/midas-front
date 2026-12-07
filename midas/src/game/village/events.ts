@@ -1,18 +1,22 @@
-import { P } from '../player/player';
+import { P, pMonster } from '../player/player';
 import { J } from '../core/korean';
 import { chance } from '../core/random';
 import { G } from '../core/state';
-import { JDAY } from '../core/time';
+import { JDAY, calOf } from '../core/time';
+import type { Npc } from '../core/types';
+import { CB } from '../combat/combat';
+import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { spawnLakeLife } from '../units/lakeLife';
 import { coldNight, desperate, settle } from './economy';
-import { resolveSupplyCrisis } from '../rules/trade';
-import { refreshVillageShortages } from '../rules/trade';
+import { resolveSupplyCrisis, refreshVillageShortages } from '../rules/trade';
 import { stepArtisanMoodMorning } from './artisanMood';
+import { formatShortageSummary } from './briefing';
 import { assignLaborJobs, finishDayLabor, releaseHouseEconomy, releaseIdlePlots, resetDailyEconomyLogs } from './farmEconomy';
-import { houses } from '../map/map';
-import { family } from '../units/people';
+import { I, bidA, houses, pass, pillarH } from '../map/map';
+import { cheb } from '../map/path';
+import { family, who } from '../units/people';
 import { collectTax, spawnKnight } from './federation';
 import { checkCulprit, mysteryEvents } from './mystery';
 import { noteRecent } from './recent';
@@ -135,7 +139,103 @@ export function timedEvents(d: number, t: number) {
   }
   // 황무지에 뒤틀린 자가 없으면 새로 나타난다
   if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless && !f.aquatic) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();
+  maybeIntroVisitor(d, t);
   runJudgment(d, t);
+}
+
+const BUSY_VISITOR = new Set(['sleep', 'withdraw', 'hurt', 'flee', 'flee2', 'fight', 'alarm', 'corpse', 'transform']);
+
+/** 자유 시작('free') 또는 본편('main') 초반에 깨어 있는 이웃이 다가와 첫 외출 동선을 열어 준다 */
+export function maybeIntroVisitor(d: number, t: number) {
+  if (P.gone || G.introVisitorDone || G.dead || G.paused || G.monthRun || G.sleeping || CB || pMonster()) return;
+  if (P.story !== 'free' && P.story !== 'main') return;
+  const isAfternoon = t === 17 * 60 + 30;
+  const isMorning = t === 8 * 60 + 30;
+  if (!isAfternoon && !isMorning) return;
+  if (P.story === 'free') {
+    const okAfternoon = isAfternoon && (d === 1 || d === JDAY);
+    const okMorning = isMorning && (d === JDAY + 1 || (d === 2 && !!P.mat));
+    if (!okAfternoon && !okMorning) return;
+  } else {
+    const c = calOf(d);
+    const okAfternoon = isAfternoon && ((c.month === 1 && c.day === 1) || d === 1 || d === JDAY);
+    const okMorning = isMorning && ((c.month === 1 && c.day === 2) || d === 2 || d === JDAY + 1);
+    if (!okAfternoon && !okMorning) return;
+  }
+
+  const okBase = (n: Npc) =>
+    !n.fugitive &&
+    !n.leaving &&
+    !n.leavingWest &&
+    (n.jailedUntil ?? 0) <= G.mins &&
+    !n.glow &&
+    !BUSY_VISITOR.has(n.key ?? '') &&
+    n.job !== '아이' &&
+    n.job !== '기둥' &&
+    !n.job.startsWith('잡화점') &&
+    (!n.outsider || n.job === '무역주 상인');
+  const pool = G.npcs.filter((n) => okBase(n) && n.home !== P.home && !n.home?.visitor);
+  const list = pool.length ? pool : G.npcs.filter(okBase);
+  if (!list.length) return;
+  list.sort((a, b) => cheb(a, P) - cheb(b, P) || a.id - b.id);
+  const visitor = list[0];
+
+  const pRoom = bidA[I(P.x, P.y)];
+  const occupied = (x: number, y: number) =>
+    (x === P.x && y === P.y) || G.npcs.some((o) => o !== visitor && o.x === x && o.y === y) || G.foes.some((f) => f.x === x && f.y === y);
+  let spot: [number, number] | null = null;
+  for (let r = 1; r <= 3 && !spot; r++) {
+    for (let dy = -r; dy <= r && !spot; dy++) {
+      for (let dx = -r; dx <= r && !spot; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const sx = P.x + dx;
+        const sy = P.y + dy;
+        if (pass(sx, sy) && bidA[I(sx, sy)] === pRoom && !occupied(sx, sy)) spot = [sx, sy];
+      }
+    }
+  }
+  if (!spot) {
+    for (let r = 1; r <= 4 && !spot; r++) {
+      for (let dy = -r; dy <= r && !spot; dy++) {
+        for (let dx = -r; dx <= r && !spot; dx++) {
+          const sx = P.x + dx;
+          const sy = P.y + dy;
+          if (pass(sx, sy) && !occupied(sx, sy)) spot = [sx, sy];
+        }
+      }
+    }
+  }
+  if (spot && (cheb(visitor, P) > 2 || bidA[I(visitor.x, visitor.y)] !== pRoom)) {
+    visitor.x = spot[0];
+    visitor.y = spot[1];
+    visitor.path = [];
+  }
+  const fdx = Math.sign(P.x - visitor.x);
+  const fdy = Math.sign(P.y - visitor.y);
+  visitor.facing = fdx || fdy ? [fdx, fdy] : [0, 1];
+  visitor.met = true;
+  G.introVisitorDone = true;
+
+  const shortageLine = formatShortageSummary(3);
+  let topic: string;
+  if (G.crisis) {
+    topic =
+      G.crisis.kind === 'bear'
+        ? '“요즘 숲에 곰이 늘어서 여관이고 잡화점이고 고기랑 가죽을 급하게 구하고 있어.”'
+        : G.crisis.kind === 'bandit'
+          ? '“서쪽 길목에 도적들이 뻗쳐서 장터 도구랑 밀가루 값이 들썩이고 있더군.”'
+          : '“마른 바람이 이어져서 밀이랑 빵 값이 크게 치솟고 있어.”';
+  } else if (G.clues.includes('start') && !G.mysteryEnd) {
+    topic = `“기둥 어르신이 떠나신 뒤 ${pillarH.name}엔 손자만 남았는데, 장터에 영주의 방까지 붙어 뒤숭숭하더군.”`;
+  } else if (shortageLine) {
+    topic = `“요즘 잡화점 시세를 보니 ${shortageLine} 물건이 귀해져서 값을 꽤 쳐준다더라.”`;
+  } else {
+    topic = '“해 질 무렵이면 광장 장터나 중앙 여관에 사람들이 모여 소식을 나누곤 해. 기둥의 빈집 얘기며 장터 물가며 들을 게 많아.”';
+  }
+  const guide = '“밭일 끝나면 집에만 있지 말고 광장 안내판이나 중앙 여관 쪽에도 들러 봐. 마을 돌아가는 일을 한눈에 들을 수 있을 거야.”';
+  visitor.speech = { text: '밭일 끝나면 광장이나 여관에도 들러 봐.', until: G.mins + 40 };
+  log(`${J(who(visitor), '이', '가')} 다가와 마을 소식을 건네며 광장과 여관에 들러 보라 일러주었다.`);
+  say(visitor, `${topic}\n${guide}`);
 }
 
 /** 아침 08:00 마을 실물 공급 위기(곰·도적·가뭄) 시작/해제 및 품귀 시세 갱신 */

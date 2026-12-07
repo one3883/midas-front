@@ -49,6 +49,7 @@ import { LIVESTOCK_CAP, LIVESTOCK_PRICES, animalNearP, buyLivestockForHouse, car
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
+import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST, removeItem } from './inventory';
 import { BAIT_PRICE, FISH_MAP, RODS, TRAP_BOBBER_PRICE, payFisherHouse } from '../village/fishing';
@@ -1039,6 +1040,10 @@ export function talk() {
             const res = buyVillageOrCaravanGood('stew', false, [innH, n.home]);
             if (res.ok) log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}냥에 사서 소지품에 넣었다.`);
           },
+        },
+        {
+          label: '요즘 마을 돌아가는 일을 묻는다',
+          fn: () => say(n, villageBriefingText('inn')),
         },
         ...deliveryOptions(n, ['meat', 'flour', 'egg', 'milk'], reopenInn),
         ...(activeSecrets().length > 0 && !pMonster()

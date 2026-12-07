@@ -42,7 +42,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent', 'chronicle', 'nextChronicleId'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -231,6 +231,7 @@ export function loadGame() {
   G.careGives = 0;
   G.lastRemarkMins = -9999;
   G.recent = []; // 옛 저장에는 없다
+  G.introVisitorDone = false; // 옛 저장에는 없다
   G.econInit = false;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
@@ -244,6 +245,7 @@ export function loadGame() {
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
   G.confidants = Array.isArray(st.confidants) ? [...st.confidants] : [];
   if (st.confidantStart === undefined) G.confidantStart = -2; // 옛 저장: 지켜보는 기간이 이미 지난 것으로 본다
+  G.introVisitorDone = st.introVisitorDone ?? false;
   P.x = st.px;
   P.y = st.py;
   usedNames.clear();

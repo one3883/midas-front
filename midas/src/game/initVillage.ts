@@ -40,6 +40,7 @@ export function initVillage() {
   G.chronicle = []; // 옛 저장에는 없다
   G.nextChronicleId = 1;
   G.nextRumorId = 1;
+  G.introVisitorDone = false;
   rumors.length = 0;
   G.smuggleFavor = 0;
   initPeople();

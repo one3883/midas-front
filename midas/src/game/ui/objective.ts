@@ -1,12 +1,38 @@
-// 현재 목표: 지금 상태에서 플레이어가 무엇을 하면 좋을지 한 줄로.
-// 위에서부터 처음 맞는 것을 고른다 → 순서가 곧 우선순위다.
+// 현재 목표: 지금 상태에서 플레이어가 무엇을 하면 좋을지 한 줄(objective)과
+// [목표] 대화창용 3갈래 동적 요약(objectiveSummary / openObjectiveDialog)을 만든다.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { JDAY, dayOf } from '../core/time';
 import { CB } from '../combat/combat';
+import { pillarH } from '../map/map';
+import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
+import {
+  crisisLabel,
+  formatShortageSummary,
+  neighborDistressCounts,
+  recentChronicleLines,
+  recentRumorLines,
+} from '../village/briefing';
+import { dailyMealsOf, pantryMealsOf } from '../village/farmEconomy';
 import { mysteryObjective } from '../village/mystery';
+import { foodInfoOf } from '../village/storage';
+import { say } from './choice';
+
+export interface ObjectiveSummary {
+  village: string;
+  personal: string;
+  mystery: string;
+  text: string;
+}
+
+const MYSTERY_END_LABELS: Record<string, string> = {
+  told: '범인을 경비대장에게 넘겼다',
+  revenge: '범인을 기둥 손자에게 알렸다',
+  silent: '범인을 알았으나 입을 다물었다',
+  gone: '범인이 먼저 사라져 진실이 묻혔다',
+};
 
 export function objective(): string {
   if (G.dead) return '';
@@ -44,4 +70,104 @@ export function objective(): string {
   if (P.hiddenMat && !P.revealed) return '집이나 학교에서 수련해 진짜 재질을 찾아라';
   if (P.mat && P.stage < 2) return '2단계를 배울 길을 찾아라 (경비대장에게 묻기)';
   return '등잔주에서 살아남아라';
+}
+
+function personalSituationLine(): string {
+  if (CB) return `전투: ${objective()}`;
+  if (P.gone) return '관찰 중: 주인공 없이 마을이 스스로 굴러가는 모습을 지켜본다.';
+  if (P.nameless || (P.pilgrim && pMonster()) || (P.wantedLevel ?? 0) >= 1 || P.jailedUntil > G.mins) {
+    return `당장 할 일: ${objective()}`;
+  }
+  if (P.story === 'ch1' || P.story === 'ch2' || P.story === 'ch3' || P.story === 'ch4chase') {
+    return `${objective()}${P.notes?.length ? ` (수첩 ${P.notes.length}줄)` : ''}`;
+  }
+  if (P.story === 'ch6') {
+    const urgent = P.arm && P.arm.hunger >= 60 ? `오른팔의 ${P.arm.name}에게 먹을 것부터 줘라. ` : '';
+    return `6장 은신 생존: ${urgent}움막 앞 버려진 밭을 일궈 작물을 모으고, 해가 바뀌어 스무 살이 될 때까지 버텨라.`;
+  }
+  if (P.story === 'main') {
+    const urgent = P.arm && P.arm.hunger >= 60 ? `오른팔의 ${P.arm.name}에게 먹을 것부터 줘라. ` : '';
+    return `본편 생존: ${urgent}스무 살이 되었다. 오른팔을 먹이면서 등잔주에서 살아갈 길을 찾아라.`;
+  }
+  if (P.fugitive) return `도주 중: ${objective()}`;
+  if (!P.mat) return `심판 전: ${objective()}${P.notes?.length ? ` (수첩 ${P.notes.length}줄)` : ''}`;
+
+  if (P.registered || P.matKind === 'gold') {
+    return `금광인(${P.mat}): 연방이 지킨다. 집에서 살림을 꾸리며 거두는 날과 2단계를 대비하라.`;
+  }
+  if (P.matKind === 'war') {
+    return `전쟁 재질(${P.mat}): 수련을 쌓고 경비대장이나 연방 기관을 통해 2단계를 배울 길을 찾아라.`;
+  }
+  if (P.matKind === 'unknown' && !P.revealed) {
+    return '알 수 없음 판정: 심판관이 못 알아봤을 뿐이다. 집이나 학교에서 몸 바꾸기 수련(6 이상)으로 진짜 재질을 밝혀라.';
+  }
+  if (P.revealed || P.matKind === 'rare') {
+    return `숨겨진 재질(${P.mat}): 진짜 힘을 찾았다. 수련을 이어 가고 경비대장에게 2단계를 물어보라.`;
+  }
+  if (P.matKind === 'sell') {
+    return `거래 재질(${P.mat}): 농사·품일·장터 납품으로 밑천을 모아 2단계 수련을 노려보라.`;
+  }
+  return `생활 재질(${P.mat}): 밭일·품일·장터 거래로 집 살림을 꾸리고, 뜻이 있으면 2단계 배울 돈을 모아라.`;
+}
+
+/** 현재 세계 상태를 ① 지금 마을의 일 / ② 내 앞가림 / ③ 마을의 의문과 소문 3갈래로 동적 요약한다 */
+export function objectiveSummary(): ObjectiveSummary {
+  // ① 지금 마을의 일
+  const crisisTxt = G.crisis
+    ? `${crisisLabel(G.crisis.kind)}: ${G.crisis.reason}`
+    : '진행 중인 큰 공급 위기는 없다.';
+  const shortageTxt = formatShortageSummary(4);
+  const shortageLine = shortageTxt ? `품귀·급구: ${shortageTxt}` : '품귀·급구 품목 없이 장터 시세가 고르다.';
+  const { hungry, noStone } = neighborDistressCounts();
+  const neighborLine =
+    hungry > 0 || noStone > 0
+      ? `이웃 가구: 굶는 집 ${hungry}가구 · 보온석 부족 ${noStone}가구`
+      : '이웃 가구: 굶거나 보온석이 모자란 집은 아직 없다.';
+  const village = [crisisTxt, shortageLine, neighborLine].join('\n');
+
+  // ② 내 앞가림
+  const sit = personalSituationLine();
+  const homeMeals = P.home ? pantryMealsOf(P.home) : 0;
+  const homeNeed = P.home ? dailyMealsOf(P.home) : 0;
+  const bagFoods = P.inv.filter((s) => s.n > 0 && foodInfoOf(s.id)).reduce((sum, s) => sum + s.n, 0);
+  const foodPart =
+    homeNeed > 0
+      ? `집 식량 ${homeMeals}끼(약 ${Math.floor((homeMeals / homeNeed) * 10) / 10}일분)${P.home.hunger > 0 ? ` · ${P.home.hunger}일째 끼니 부족` : ''}`
+      : `곳간 ${homeMeals}끼 · 가방 먹을 것 ${bagFoods}개`;
+  const notePart = P.notes?.length ? ` · 수첩 ${P.notes.length}줄` : '';
+  const statusLine = `소지금 ${G.money}냥 · 배부름 ${Math.ceil(P.full)}(${fullBand()}) · ${foodPart}${notePart}`;
+  const personal = `${sit}\n${statusLine}`;
+
+  // ③ 마을의 의문과 소문
+  const clueCount = ['scene', 'grudge', 'chisel'].filter((k) => G.clues.includes(k)).length;
+  let mysteryLine: string;
+  if (G.mysteryEnd) {
+    const endDesc = MYSTERY_END_LABELS[G.mysteryEnd] ?? '사건이 마무리되었다';
+    mysteryLine = `${pillarH.name}: ${endDesc}${G.clues.includes('erased') ? ' (중앙주가 병사로 지웠다)' : ''}`;
+  } else if (G.clues.includes('start')) {
+    mysteryLine = `${pillarH.name} 단서 ${clueCount}/3: ${mysteryObjective() ?? '단서를 더 모아 보라'}`;
+  } else {
+    mysteryLine = `${pillarH.name}: 기둥 어르신이 살해된 채 손자만 남았다. 아직 영주의 방이 붙기 전이다.`;
+  }
+  const latestChronicle = recentChronicleLines(1);
+  const chronicleLine = latestChronicle.length
+    ? `최근 연대기: ${latestChronicle[0]}`
+    : '최근 연대기: 아직 크게 기록된 사건이 없다.';
+  const rumorLines = recentRumorLines(2);
+  const rumorLine = rumorLines.length
+    ? `여관·마을 소문: ${rumorLines.map((l) => `“${l}”`).join(' / ')}`
+    : '여관·마을 소문: 아직 떠도는 소문이 없다.';
+  const mystery = [mysteryLine, chronicleLine, rumorLine].join('\n');
+
+  const text = `① [지금 마을의 일]\n${village}\n\n② [내 앞가림]\n${personal}\n\n③ [마을의 의문과 소문]\n${mystery}`;
+  return { village, personal, mystery, text };
+}
+
+/** 미니맵 아래 [목표] 버튼 클릭 시 3갈래 동적 요약을 대화창으로 차례로 보여 준다 */
+export function openObjectiveDialog() {
+  if (!objective()) return;
+  const s = objectiveSummary();
+  say('① 지금 마을의 일', s.village);
+  say('② 내 앞가림', s.personal);
+  say('③ 마을의 의문과 소문', s.mystery);
 }

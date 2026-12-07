@@ -73,7 +73,7 @@ import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitWitnessedRumor, idleRumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { emitWitnessedRumor, idleRumor, rumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
@@ -106,6 +106,12 @@ import { eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { logLines } from '../src/game/ui/log';
 import { hideout } from '../src/game/map/map';
+import { JDAY } from '../src/game/core/time';
+import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
+import { maybeIntroVisitor } from '../src/game/village/events';
+import { villageBriefingText } from '../src/game/village/briefing';
+import { readSign } from '../src/game/village/wayfinding';
+import { SIGNPOSTS } from '../src/game/rules/wayfinding';
 
 seedEvents(412);
 initVillage();
@@ -2475,6 +2481,121 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   while (hash01(gossiper.id, dayOf(), G.mins + 23) >= 0.6) G.mins += 1;
   const gl = rumorLineForNpc(gossiper, dayOf());
   assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
+}
+
+// 49. 실시간 [목표] 3갈래 요약 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
+{
+  initVillage();
+  G.paused = false;
+  while (dialogOpen()) dialogKey('Escape');
+
+  // (1) 실시간 [목표] 3갈래 요약
+  P.story = 'free';
+  P.gone = false;
+  P.mat = '점토';
+  P.matKind = 'earth';
+  P.notes = ['몸 바꾸기는 자기 몸을 자기 재질로 바꾸는 것이다.'];
+  G.money = 77;
+  G.crisis = { kind: 'bear', untilDay: dayOf() + 2, reason: '숲에 곰이 늘어 고기 공급이 막혔다', goods: ['meat', 'hide'] };
+  G.shortage = { meat: 2, wheat: 1 };
+  const nHouseA = houses.find((h) => h !== P.home && !h.visitor && family(h).length > 0)!;
+  const nHouseB = houses.find((h) => h !== P.home && h !== nHouseA && !h.visitor && family(h).length > 0)!;
+  nHouseA.hunger = 2;
+  nHouseB.noStone = true;
+  G.clues = ['start', 'scene'];
+  G.mysteryEnd = '';
+  addChronicle({ kind: 'brawl', text: '장터 앞에서 둘이 주먹을 주고받았다.', who: [] });
+  rumor('중앙 여관에 곰 고기 값이 뛰었다는 말이 돈다.');
+
+  const sumFree = objectiveSummary();
+  assert.ok(sumFree.village.includes('곰 출몰 위기') && sumFree.village.includes('고기(급구 ×2)'), '① 지금 마을의 일에 위기와 품귀가 보여야 함');
+  assert.ok(sumFree.village.includes('굶는 집 1가구') && sumFree.village.includes('보온석 부족 1가구'), '① 지금 마을의 일에 굶거나 보온석 부족 가구 수가 보여야 함');
+  assert.ok(sumFree.personal.includes('77냥') && sumFree.personal.includes('점토') && sumFree.personal.includes('수첩 1줄'), '② 내 앞가림에 재질 목표·소지금·수첩 정보가 보여야 함');
+  assert.ok(sumFree.mystery.includes('단서 1/3') && sumFree.mystery.includes('장터 앞에서 둘이') && sumFree.mystery.includes('곰 고기 값'), '③ 마을의 의문과 소문에 기둥 단서·연대기·소문이 보여야 함');
+
+  P.story = 'ch6';
+  const sumCh6 = objectiveSummary();
+  assert.ok(sumCh6.personal.includes('6장 은신 생존'), '6장에서는 ② 내 앞가림에 6장 은신 생존이 안내되어야 함');
+
+  openObjectiveDialog();
+  assert.equal(dialogOpen(), true, '[목표] 열기 시 대화창이 열려야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+  assert.equal(dialogOpen(), false, '[목표] 대화창이 깔끔히 닫혀야 함');
+
+  // (2) 시작 직후 '소식 전하는 이웃' 방문 이벤트 (P.gone=true는 무시, 중복 발동 금지)
+  P.story = 'free';
+  P.gone = true;
+  G.introVisitorDone = false;
+  G.mins = JDAY * 1440 + 17 * 60 + 30;
+  maybeIntroVisitor(JDAY, 17 * 60 + 30);
+  assert.equal(G.introVisitorDone, false, '관찰 모드(P.gone)에서는 방문 이벤트가 돌지 않아야 함');
+  assert.equal(dialogOpen(), false);
+
+  P.gone = false;
+  P.x = 20;
+  P.y = 20;
+  for (const n of G.npcs) if (n.key === 'sleep') n.key = 'noon';
+  maybeIntroVisitor(JDAY, 17 * 60 + 30);
+  assert.equal(G.introVisitorDone, true, '자유 시작 1일 차 17:30에 방문 이벤트가 완료되어야 함');
+  assert.equal(dialogOpen(), true, '방문자가 다가와 대화를 걸어야 함');
+  assert.ok(G.npcs.some((n) => n.speech?.text.includes('광장') && Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 3), '방문자가 주인공 곁에서 광장/여관을 안내해야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+
+  // 중복 발동 방지 확인 & main 2일 차 08:30 동작 확인
+  maybeIntroVisitor(JDAY + 1, 8 * 60 + 30);
+  assert.equal(dialogOpen(), false, '이미 introVisitorDone이면 중복 발동하지 않아야 함');
+
+  G.introVisitorDone = false;
+  P.story = 'main';
+  maybeIntroVisitor(61, 8 * 60 + 30); // 새해 1월 2일 08:30 (본편 2일 차)
+  assert.equal(G.introVisitorDone, true, '본편 2일 차 08:30에도 방문 이벤트가 작동해야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+
+  // (3) 광장 안내판 & 중앙 여관 주인 브리핑
+  const brBoard = villageBriefingText('board');
+  assert.ok(brBoard.includes('고기(급구 ×2)') && brBoard.includes('곰 출몰 위기') && brBoard.includes('장터 앞에서 둘이'), '브리핑에 품귀·위기·최근 연대기가 모두 포함되어야 함');
+  const boardSign = SIGNPOSTS.find((s) => s.kind === 'board')!;
+  assert.ok(boardSign, '광장 안내판 좌표가 존재해야 함');
+  readSign(boardSign);
+  assert.equal(dialogOpen(), true);
+  dialogKey('2'); // [요즘 마을 돌아가는 일을 묻는다]
+  assert.equal(dialogOpen(), true, '광장 안내판에서 마을 브리핑 대화창이 열려야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+
+  const innOwner = G.npcs.find((n) => n.job === '여관 주인')!;
+  G.mysteryEnd = 'silent'; // 기둥 사건 추궁 대신 여관 주인 상점·브리핑 메뉴가 열리도록 마무리 상태
+  G.sel = innOwner;
+  innOwner.key = 'inn';
+  innOwner.x = innH.floors[0][0];
+  innOwner.y = innH.floors[0][1];
+  P.x = innOwner.x;
+  P.y = innOwner.y + 1;
+  P.facing = [0, -1];
+  P.wantedLevel = 0;
+  P.form = 'human';
+  talk();
+  assert.equal(dialogOpen(), true, '여관 주인 대화창이 열려야 함');
+  dialogKey('3'); // [요즘 마을 돌아가는 일을 묻는다]
+  assert.equal(dialogOpen(), true, '여관 주인에게서 마을 브리핑이 열려야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+  assert.equal(dialogOpen(), false, '여관 주인 브리핑 창이 닫혀야 함');
+
+  // (4) save.ts 구 세이브 호환성: introVisitorDone 누락 시 false, 저장 시 보존
+  assert.equal(G.paused, false, '저장 전 paused=false여야 함');
+  assert.equal(G.monthRun, null, '저장 전 monthRun=null이어야 함');
+  saveGame();
+  const rawSave = JSON.parse(storage.get('midas-deungjan-v7')!);
+  assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
+  delete rawSave.introVisitorDone;
+  storage.set('midas-deungjan-v7', JSON.stringify(rawSave));
+  loadGame();
+  assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
+  G.introVisitorDone = true;
+  saveGame();
+  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v7')!);
+  assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
+  loadGame();
+  assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
 }
 
 function awaitWaitForMoveReset() {

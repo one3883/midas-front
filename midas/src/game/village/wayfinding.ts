@@ -10,6 +10,7 @@ import {
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { openTownMap } from '../ui/townMap';
+import { villageBriefingText } from './briefing';
 import { readHoursSign } from './shops';
 
 const SPOKEN = ['바로 저기야', '조금만 가면 돼', '꽤 걸어야 해', '한참 가야 해'];
@@ -24,6 +25,7 @@ export function readSign(s: Signpost) {
   if (s.kind === 'board') {
     choose('광장 안내판이다. 마을 지도가 그려져 있고, 붉은 점 곁에 “지금 여기”라고 적혀 있다.', [
       { label: '지도를 들여다본다', fn: () => openTownMap({ here: [s.x, s.y] }) },
+      { label: '요즘 마을 돌아가는 일을 묻는다', fn: () => say('광장 안내판', villageBriefingText('board')) },
       { label: '그만 본다', fn: () => {} },
     ], '광장 안내판');
     return;
