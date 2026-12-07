@@ -97,7 +97,7 @@ export function nine(name: SpriteName, x: number, y: number, w: number, h: numbe
   y = Math.round(y);
   w = Math.round(w);
   h = Math.round(h);
-  const cy = sh === h || sh <= c * 2 ? 0 : c; // 높이를 안 늘리면 위아래 조각 없이 가로 3-slice
+  const cy = sh === h || sh <= c * 2 ? 0 : Math.min(c, Math.floor(h / 2)); // 높이를 안 늘리면 위아래 조각 없이 가로 3-slice
   const cx = Math.min(c, Math.floor(w / 2));
   const midSW = sw - cx * 2;
   const midSH = sh - cy * 2;

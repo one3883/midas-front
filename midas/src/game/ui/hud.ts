@@ -135,9 +135,9 @@ function drawLeftGauges() {
   addHit('hud-left-gauges', gx, gy, 38, 44, openStats);
 }
 
-// ───────── 오른쪽 상단 맨 위: 원형 미니맵 + 현재 목표 ─────────
-const MINIMAP_SIZE = 46;
-const MINIMAP_VIEW = 36;
+// ───────── 오른쪽 상단 맨 위: 둥근 팔각 나무 미니맵 + 현재 목표 ─────────
+const MINIMAP_SIZE = 50;
+const MINIMAP_VIEW = 42;
 const MINIMAP_SPAN = 84; // 미니맵에 보이는 타일 폭 (주변 84×84칸)
 let mmCanvas: HTMLCanvasElement | null = null;
 let mmSeason: Season | null = null;
@@ -189,18 +189,26 @@ function ensureMinimapTerrain(): HTMLCanvasElement {
 function drawMinimap() {
   const mx = BASE_W - MINIMAP_SIZE - 2;
   const my = 2;
-  const cx = mx + MINIMAP_SIZE / 2;
-  const cy = my + MINIMAP_SIZE / 2;
-  const r = MINIMAP_VIEW / 2;
-  const vx = cx - r;
-  const vy = cy - r;
+  const vx = mx + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
+  const vy = my + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const ter = ensureMinimapTerrain();
   const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, P.x - Math.floor(MINIMAP_SPAN / 2)));
   const sy = Math.max(0, Math.min(H - MINIMAP_SPAN, P.y - Math.floor(MINIMAP_SPAN / 2)));
 
+  // 팔각 나무 액자([560, 160, 48, 48]) 안쪽 모양에 맞춰 클리핑
+  const cr = 11;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.moveTo(vx + cr, vy);
+  ctx.lineTo(vx + MINIMAP_VIEW - cr, vy);
+  ctx.arcTo(vx + MINIMAP_VIEW, vy, vx + MINIMAP_VIEW, vy + cr, cr);
+  ctx.lineTo(vx + MINIMAP_VIEW, vy + MINIMAP_VIEW - cr);
+  ctx.arcTo(vx + MINIMAP_VIEW, vy + MINIMAP_VIEW, vx + MINIMAP_VIEW - cr, vy + MINIMAP_VIEW, cr);
+  ctx.lineTo(vx + cr, vy + MINIMAP_VIEW);
+  ctx.arcTo(vx, vy + MINIMAP_VIEW, vx, vy + MINIMAP_VIEW - cr, cr);
+  ctx.lineTo(vx, vy + cr);
+  ctx.arcTo(vx, vy, vx + cr, vy, cr);
+  ctx.closePath();
   ctx.clip();
   ctx.fillStyle = '#24150d';
   ctx.fillRect(vx - 1, vy - 1, MINIMAP_VIEW + 2, MINIMAP_VIEW + 2);
@@ -246,30 +254,7 @@ function drawMinimap() {
   ctx.fillRect(px, py, 2, 2);
   ctx.restore();
 
-  // 원형 나무·황동 테두리 (Mock_Up_3)
-  ctx.save();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = '#180d07';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 3.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = '#733f22';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = '#d49a52';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 2, Math.PI * 0.85, Math.PI * 1.85);
-  ctx.stroke();
-  ctx.strokeStyle = '#26130a';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r + 0.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-
-  sprite('iconMap', mx, my);
+  nine('minimapFrame', mx, my, MINIMAP_SIZE, MINIMAP_SIZE);
   addHit('minimap', mx, my, MINIMAP_SIZE, MINIMAP_SIZE, openTownMap);
 }
 
@@ -543,50 +528,51 @@ function drawCombatPlayerCard() {
 // ───────── 아래 버튼 ─────────
 /** 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸 + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다. 돌려주는 값은 줄의 오른쪽 끝 x */
 function drawHotbar(x: number, y: number): number {
-  const S = 16; // 칸 크기
-  const GAP = 2;
-  const SPLIT = 4; // 도구 칸과 유물 칸 사이 틈
+  const S = 14; // Mock_Up_3 오목 칸 크기 (14×14)
+  const GAP = 3;
+  const SPLIT = 3; // 도구 칸과 유물 칸 사이 틈
   const slots = RELIC_FIRST + RELIC_SLOTS;
   const bagSlots = 1;
-  const w = (slots + bagSlots) * (S + GAP) + GAP + 2 + SPLIT * 2;
-  nine('panelBar', x, y - 2, w, S + 4);
-  const slotX = (i: number) => x + 1 + GAP + i * (S + GAP) + (i >= RELIC_FIRST ? SPLIT : 0) + (i >= slots ? SPLIT : 0);
+  const w = (slots + bagSlots) * (S + GAP) - GAP + 14 + SPLIT * 2;
+  nine('hotbarPanel', x, y - 3, w, S + 6);
+  const slotX = (i: number) => x + 7 + i * (S + GAP) + (i >= RELIC_FIRST ? SPLIT : 0) + (i >= slots ? SPLIT : 0);
   for (let i = 0; i < slots; i++) {
     const sx = slotX(i);
-    nine('slot', sx, y, S, S);
-    let n: number;
-    let showN: boolean;
+    nine('hotbarSlot', sx, y, S, S);
+    let n = 0;
+    let showN = false;
     let empty = false;
     if (i < RELIC_FIRST) {
       const item = P.inv[i];
-      if (!item) continue;
-      drawItemIcon(item.id, sx + 4, y + 4);
-      // 씨앗 칸은 가진 씨앗을 종류와 상관없이 모두 더해 보여 준다 (뿌릴 때 종류를 고른다)
-      const seeds = item.id === 'seed' ? SEED_ITEMS.reduce((s, id) => s + countItem(P.inv, id), 0) : 0;
-      n = item.id === 'seed' ? seeds : item.id === 'wateringCan' ? P.canWater : item.n;
-      showN = n !== 1 || item.id === 'wateringCan';
+      if (item) {
+        drawItemIcon(item.id, sx + 3, y + 3);
+        const seeds = item.id === 'seed' ? SEED_ITEMS.reduce((s, id) => s + countItem(P.inv, id), 0) : 0;
+        n = item.id === 'seed' ? seeds : item.id === 'wateringCan' ? P.canWater : item.n;
+        showN = n !== 1 || item.id === 'wateringCan';
+      }
     } else {
       const id = P.bar[i - RELIC_FIRST];
-      if (!id) continue;
-      n = RELICS[id].count();
-      empty = n <= 0; // 다 쓴 유물은 흐리게
-      if (empty) ctx.globalAlpha = 0.4;
-      drawItemIcon(id, sx + 4, y + 4);
-      ctx.globalAlpha = 1;
-      showN = id === 'dew' || id === 'wand'; // 병 수, 남은 번개 수
+      if (id) {
+        n = RELICS[id].count();
+        empty = n <= 0; // 다 쓴 유물은 흐리게
+        if (empty) ctx.globalAlpha = 0.4;
+        drawItemIcon(id, sx + 3, y + 3);
+        ctx.globalAlpha = 1;
+        showN = id === 'dew' || id === 'wand'; // 병 수, 남은 번개 수
+      }
     }
     if (showN) text(String(n), sx + S - textWidth(String(n), 7), y + S - 7, 7, empty ? DIM : INK, SHADOW);
-    if (P.hand === i) sprite('selectGreen', sx - 1, y - 1);
+    if (P.hand === i) sprite('selectGreen', sx - 2, y - 2);
     addHit(`slot-${i}`, sx, y, S, S, () => { P.hand = i; });
   }
   // 소지품 빠른 칸 (빵·음식·작물·활 등 4칸 밖 물건 표시 + 클릭 시 소지품 창 열기)
   const bx = slotX(slots);
-  nine('slot', bx, y, S, S);
+  nine('hotbarSlot', bx, y, S, S);
   const extra = P.inv.slice(RELIC_FIRST).filter((it) => it.n > 0);
   const topExtra = extra[extra.length - 1];
   const extraTotal = extra.reduce((s, it) => s + it.n, 0);
-  if (topExtra) drawItemIcon(topExtra.id, bx + 4, y + 4);
-  else sprite('iconBag', bx + 4, y + 4);
+  if (topExtra) drawItemIcon(topExtra.id, bx + 3, y + 3);
+  else sprite('iconBag', bx + 3, y + 3);
   if (extraTotal > 0) {
     const cnt = extraTotal > 99 ? '99+' : String(extraTotal);
     text(cnt, bx + S - textWidth(cnt, 7), y + S - 7, 7, GOLD, SHADOW);
@@ -600,15 +586,15 @@ function drawHotbar(x: number, y: number): number {
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
-  if (name) text(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 12, 7, carried ? GOLD : INK, SHADOW);
+  if (name) text(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 13, 7, carried ? GOLD : INK, SHADOW);
   return x + w;
 }
 
-/** 오른쪽 아래 세로 양피지 두루마리 독 (메뉴·지도·소지품·내 정보·기록) */
+/** 오른쪽 아래 세로 말린 양피지 두루마리 독 (메뉴·지도·소지품·내 정보·기록) */
 function drawScrollDock() {
   const dx = BASE_W - 18;
-  const dy = BASE_H - 64;
-  nine('scrollVert', dx, dy, 16, 62);
+  const dy = BASE_H - 70;
+  nine('scrollVert', dx, dy, 16, 80);
   const quick: { id: string; icon: 'iconMenu' | 'iconMap' | 'iconBag' | 'iconBody' | 'iconBook'; fn: () => void }[] = [
     { id: 'dock-menu', icon: 'iconMenu', fn: openMenu },
     { id: 'dock-map', icon: 'iconMap', fn: openTownMap },
@@ -618,7 +604,7 @@ function drawScrollDock() {
   ];
   quick.forEach((q, idx) => {
     const ix = dx + 4;
-    const iy = dy + 5 + idx * 11;
+    const iy = dy + 12 + idx * 11;
     sprite(q.icon, ix, iy);
     addHit(q.id, dx + 1, iy - 1, 14, 10, q.fn);
   });
@@ -628,9 +614,9 @@ function drawExploreBar() {
   drawLeftGauges();
   drawScrollDock();
 
-  const barW = 174;
+  const barW = 170;
   const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - barW) / 2)) : Math.round((BASE_W - barW) / 2);
-  const hotY = BASE_H - 19;
+  const hotY = BASE_H - 18;
   drawHotbar(hotX, hotY);
 
   const actY = hotY - BTN_H - 3;

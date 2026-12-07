@@ -172,9 +172,21 @@
     },
     "minimapFrame": {
       "image": "classic",
-      "rect": [496, 160, 48, 48],
+      "rect": [560, 160, 48, 48],
       "slice": 16,
-      "use": "오른쪽 상단 미니맵 나무 액자 (UI Overhaul Classic)"
+      "use": "오른쪽 상단 둥근 팔각 미니맵 나무 액자 (UI Overhaul Classic)"
+    },
+    "hotbarPanel": {
+      "image": "stylized",
+      "rect": [112, 704, 48, 48],
+      "slice": 8,
+      "use": "하단 핫바 패널 틀 (하늘색 모서리 장식)"
+    },
+    "hotbarSlot": {
+      "image": "stylized",
+      "rect": [33, 225, 14, 14],
+      "slice": 4,
+      "use": "하단 핫바 오목 나무 슬롯"
     },
     "button": {
       "image": "stylized",
@@ -270,9 +282,9 @@
     },
     "scrollVert": {
       "image": "classic",
-      "rect": [32, 272, 16, 48],
-      "slice": 6,
-      "use": "Classic 세로 두루마리 독 (오른쪽 아래 단축키)"
+      "rect": [864, 48, 16, 48],
+      "slice": 11,
+      "use": "Classic 말린 세로 양피지 두루마리 독 (오른쪽 아래 단축키)"
     },
     "hudBarWide": {
       "image": "stylized",
