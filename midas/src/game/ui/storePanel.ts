@@ -30,7 +30,7 @@ import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
 import { BTN_H, button } from './widgets';
-import { clip, text, textWidth, wrap } from './text';
+import { clip, clipRect, text, textWidth, wrap } from './text';
 
 const PARCH_TITLE = '#5c1e0c';
 const PARCH_INK = '#2c180c';
@@ -454,22 +454,28 @@ export function drawStore() {
   ctx.fillRect(x + 8, dy - 2, W - 16, 1);
 
   const footY = y + H - 22;
+  const notice = store.msg || (picked && picked.maxQty <= 0 ? picked.disabledReason ?? '' : '');
 
   if (picked) {
-    if (hasItemIcon(picked.icon)) drawItemIcon(picked.icon, x + 10, dy + 2);
-    const priceTxt = picked.price !== null ? `${picked.price}닢` : '거래 불가';
-    const headerTxt = `${picked.name} · ${priceTxt}${picked.meta ? ` · ${picked.meta}` : ''}`;
-    text(clip(headerTxt, 9, W - 30), x + 22, dy + 1, 9, PARCH_TITLE);
-    wrap(picked.desc, 7, W - 24).slice(0, 3).forEach((line, idx) => {
-      text(line, x + 12, dy + 14 + idx * 9, 7, PARCH_INK);
+    clipRect(x + 8, dy - 1, W - 16, Math.max(0, footY - dy - (notice ? 10 : 2)), () => {
+      if (hasItemIcon(picked.icon)) drawItemIcon(picked.icon, x + 10, dy + 2);
+      const priceTxt = picked.price !== null ? `${picked.price}닢` : '거래 불가';
+      const headerTxt = `${picked.name} · ${priceTxt}${picked.meta ? ` · ${picked.meta}` : ''}`;
+      text(clip(headerTxt, 9, W - 32), x + 22, dy + 1, 9, PARCH_TITLE);
+      wrap(picked.desc, 7, W - 24).slice(0, 3).forEach((line, idx) => {
+        text(line, x + 12, dy + 14 + idx * 9, 7, PARCH_INK);
+      });
     });
   } else {
-    text('아이템 아이콘을 누르면 자세한 설명이 나온다.', x + 12, dy + 4, 7, PARCH_DIM);
+    clipRect(x + 8, dy - 1, W - 16, Math.max(0, footY - dy - 2), () => {
+      text('아이템 아이콘을 누르면 자세한 설명이 나온다.', x + 12, dy + 4, 7, PARCH_DIM);
+    });
   }
 
-  const notice = store.msg || (picked && picked.maxQty <= 0 ? picked.disabledReason ?? '' : '');
   if (notice) {
-    text(clip(notice, 7, W - 24), x + 12, footY - 10, 7, notice.includes('모자란') || notice.includes('없다') ? PARCH_TITLE : PARCH_GOLD);
+    clipRect(x + 8, footY - 11, W - 16, 10, () => {
+      text(clip(notice, 7, W - 24), x + 12, footY - 10, 7, notice.includes('모자란') || notice.includes('없다') ? PARCH_TITLE : PARCH_GOLD);
+    });
   }
 
   // 거래 버튼 줄

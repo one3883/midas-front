@@ -22,7 +22,7 @@ import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
-import { DIM, GOLD, INK, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 
 interface Entry { id: string; name: string; n: number; desc: string }
@@ -152,7 +152,9 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
       if (!active) ctx.globalAlpha = 0.72;
       nine('tabGrim', tx, ty, tw, 15);
       sprite(t.icon, tx + 6, ty + 4);
-      text(t.label, tx + 16, ty + 4, 7, active ? GOLD : INK);
+      clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
+        text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, active ? GOLD : INK);
+      });
       ctx.globalAlpha = 1;
       if (!active) addHit(`bag-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
     });
@@ -226,8 +228,11 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   if (it) {
     const p = it.id === 'money' ? null : sellPrice(it.id);
     const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
-    text(`${it.name} ×${it.n}${sale}`, x + 12, dy, 9, GOLD);
-    wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
+    const head = clip(`${it.name} ×${it.n}${sale}`, 9, W - 24);
+    clipRect(x + 8, dy - 1, W - 16, Math.max(0, y + H - 24 - dy), () => {
+      text(head, x + 12, dy, 9, GOLD);
+      wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
+    });
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
       if (!P.gone && !P.fugitive && P.home) {

@@ -2,26 +2,29 @@
 
 ## 이어서 작업할 남은 할 일 (2026-12-07 기준 · 다음 AI / Claude 인계용)
 
-> 현재 브랜치는 `feature/village-60`, 원격 푸시 완료된 최신 커밋은 `ed39d91`입니다. (루트 `GEMINI.md`는 커밋 제외 유지)
+> 현재 브랜치는 `feature/village-60`, 최근 원격 푸시 완료 커밋은 `476a41c`이며, 현재 워킹 트리에는 **UI 삐져나옴 클리핑·줄바꿈 및 나무/건물 충돌·Y-정렬 가림 수정**이 반영되어 있습니다(미커밋 상태, `GEMINI.md`는 커밋 제외 유지).
 
-1. **창발 서사 다음 단계** (2·3·4단계는 끝남, 아래 2026-12-07 항목)
-   - 시뮬레이션 검증은 사용자가 시킬 때만 돌린다. 2·3·4단계 모두 판정에 `hash01`만 쓰고 `eventRandom()`을 쓰지 않으므로 `npm run sim -- --days 1 --seeds 412,413 --verify`의 재현 일치는 유지되어야 하지만 아직 돌려 보지 않았다.
+1. **실게임 브라우저 육안 확인**
+   - `320×180` 및 확대 창에서 `choice.ts`·`panels.ts`·`bagPanel.ts`·`storePanel.ts`·`recordPanel.ts`·`hud.ts`(`pillText`·`drawToast`·`drawSelection`)·`widgets.ts`(`button` `clipRect`/`maxW`)가 창·버튼·화면 밖으로 삐져나오지 않는지 확인.
+   - 숲/평원 나무 뒤(우듬지 아래) 및 `잡화점(wildWestStore)`·`축사(farmBarn)`·TMX 건물 처마 뒤로 걸을 때 전경 타일이 캐릭터 위에 그려져 가려지는지, 나무 밑동(`TRUNK_IDS`)을 뚫고 걷지 못하는지 확인.
 2. **Vercel 배포 시 에셋(`public/assets/minifantasy/`) 누락 방지 점검**
    - `midas/.gitignore`에 `assets/`가 포함되어 있어 GitHub 연동 Vercel 원격 빌드 서버(`../Minifantasy-as` 없음)에서는 [copy-assets.mjs](file:///C:/midas-front/midas/scripts/copy-assets.mjs)가 복사를 건너뜀.
-   - 최근 추가한 `ui/stylized_ui.png`, `ui/classic_ui.png`, `ui/grim_ui.png`, `world/bubble.png`, `world/emotions.png`, `world/cow_*`, `world/sheep_*`, `world/hen_*`, `world/farm_*`, `world/fishing_*` 등이 배포본에 누락되지 않도록 **로컬에서 `cd midas && npm run build` 후 CLI로 배포(`vercel --prod`)하거나 배포 파이프라인의 정적 에셋 포함 방식을 확정**할 것.
-3. **실게임 브라우저 UI·해상도 최종 육안 확인**
-   - PC/모바일(조이스틱 표시 시 포함) 화면에서 아래 신규 HUD·창 배치에 겹침·잘림·클릭 영역 오류가 없는지 실제 브라우저로 최종 확인:
-     - 왼쪽 위: 날짜·시각 패널(`drawClock`)만 유지 (상단 HP/기력 바는 제거 완료)
-     - 오른쪽 위: 팔각 나무 미니맵(`minimapFrame` `[560,160]`) + 목표 꼬리표
-     - 왼쪽 아래: 3줄 세로 게이지(`drawLeftGauges`)
-     - 아래 중앙: `hotbarPanel` + 오목 `hotbarSlot` + 초록 선택틀(`selectGreen`) + 반투명 검은 배경(`pillText`) 아이템명
-     - 오른쪽 아래: 말린 세로 양피지 두루마리 독(`scrollVert` `[864,48]`)
-     - 창 분리: 소지품·내 정보·기록(다크 Grim) vs 잡화점 장부(양피지 Classic)
-     - 말풍선: 동물 제외, 실제 렌더된 사람/인간적에게만 감정·비상 시 한글 상태 꼬리표와 함께 표시
+   - 로컬 `cd midas && npm run build` 후 CLI 배포(`vercel --prod`) 또는 정적 에셋 포함 방식을 확정할 것.
 
 ---
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-07
+## 다음 AI가 먼저 읽을 요약 · 2026-12-07 (UI 클리핑 + 나무·건물 Y-정렬 및 충돌)
+
+- **UI 텍스트 삐져나옴 수정**:
+  - `ui/text.ts`: `clipRect(x, y, w, h, fn)` 추가, `wrap()` 최소 폭·빈 줄 방어, `clip()` 음수/0 폭 방어.
+  - `ui/widgets.ts`: `ButtonOpts.maxW` 추가 및 `button()` 내부 텍스트 `clip` + `clipRect` 적용.
+  - `ui/choice.ts`·`ui/hud.ts`·`ui/panels.ts`·`ui/bagPanel.ts`·`ui/storePanel.ts`·`ui/recordPanel.ts`: 화자명·본문·선택지 최대 폭, `pillText` 화면 좌우 경계 클램프·클립, 사건 기록(`drawToast`) 미니맵 왼쪽 배치, 선택 카드·그리무아르 탭·상세 설명·소지품 헤더 `clip`/`clipRect` 적용.
+  - `render/render.ts`: 캐릭터 감정 말풍선(`drawBubble`)을 캐릭터 오른쪽에서 왼쪽으로 이동(꼬리 좌우 반전)하고 상태 꼬리표(`b.tag`)도 왼쪽 우선 배치.
+- **나무·건물 충돌 및 Y-정렬 전경 가림 수정**:
+  - `map/map.ts`: 잊힌 평원 나무 줄기 `(20, 3)` 및 숲과 꽃밭 큰/중간 나무 하단 밑동 `(9..10, 23)`·`(23..24, 23)`을 `TRUNK_IDS`에 추가해 누락된 나무 줄기 통과를 막고, `structBid`로 건물 외형·지붕 타일과 건물 ID를 연결.
+  - `render/overhead.ts`·`render/stage.ts`·`render/render.ts`·`render/light.ts`: TMX `나무와 들꽃`·`숲 뒤줄`·`숲 가운데줄`·`숲 앞줄`의 우듬지/나무 및 `건물과 풍차`·`울타리·우물·장터` 타일을 `baseY` 기준 Y-정렬 전경으로 분리(`drawOverhead`)하고, `wildWestStore`·`farmBarn`·`buildersBuilding`·가구/비석·유닛·야간 색조(`overheadTintOf`) 깊이를 통일(실내 진입 시 `structBid === inside` 지붕 숨김).
+
+## 이전 요약 · 2026-12-07 (상점 UI 통일 + 길 위 조우)
 
 - **모든 상점·거래를 아이템 아이콘 격자 + 클릭 설명 UI로 통합 · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
   - 무엇을 했는가:

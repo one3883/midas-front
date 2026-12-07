@@ -4,7 +4,7 @@ import { ctx } from '../render/screen';
 import { type SpriteName, nine, sprite } from './assets';
 import { addHit, press } from './hits';
 import { playSfx } from './sfx';
-import { type FontKey, INK, text, textWidth } from './text';
+import { type FontKey, INK, clip, clipRect, text, textWidth } from './text';
 
 export interface ButtonOpts {
   icon?: SpriteName; // 왼쪽 8×8 아이콘
@@ -12,6 +12,7 @@ export interface ButtonOpts {
   on?: boolean; // 골라 둔 상태
   font?: FontKey;
   minW?: number;
+  maxW?: number; // 지정하면 버튼 최대 폭을 이 값으로 제한
   dark?: boolean; // 지도 위 HUD 버튼: 나무 테두리 안쪽에 반투명 검은 바탕을 깔아 글자를 읽기 쉽게
 }
 
@@ -20,7 +21,8 @@ export const BTN_H = 16;
 /** 버튼 폭 (그리기 전에 줄 맞추기용) */
 export function buttonWidth(label: string, o: ButtonOpts = {}): number {
   const tw = label ? textWidth(label, o.font ?? 9) : 0;
-  return Math.max(o.minW ?? 0, tw + (o.icon ? 12 : 0) + (label ? 10 : 8) + (o.icon && !label ? 0 : 0));
+  const raw = Math.max(o.minW ?? 0, tw + (o.icon ? 12 : 0) + (label ? 10 : 8) + (o.icon && !label ? 0 : 0));
+  return o.maxW ? Math.min(raw, o.maxW) : raw;
 }
 
 /** 버튼을 그리고 누르면 fn. 돌려주는 값은 버튼 폭 */
@@ -30,7 +32,7 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
   nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, BTN_H);
   if (o.dark) {
     ctx.fillStyle = 'rgba(0,0,0,.62)';
-    ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, bw - 4, BTN_H - 4);
+    ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, Math.max(0, bw - 4), BTN_H - 4);
   }
   if (o.disabled) ctx.globalAlpha = 0.45;
   let tx = x + 5;
@@ -38,7 +40,14 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
     sprite(o.icon, x + 4, y + 4);
     tx = x + 14;
   }
-  if (label) text(label, tx, y + (o.font === 7 ? 4 : 3), o.font ?? 9, INK);
+  if (label) {
+    const f = o.font ?? 9;
+    const availW = Math.max(4, bw - (tx - x) - 4);
+    const shown = clip(label, f, availW);
+    clipRect(x + 2, y + 1, bw - 4, BTN_H - 2, () => {
+      text(shown, tx, y + (f === 7 ? 4 : 3), f, INK);
+    });
+  }
   ctx.globalAlpha = 1;
   if (!o.disabled) addHit(id, x, y, bw, BTN_H, () => { playSfx('click'); fn(); });
   return bw;

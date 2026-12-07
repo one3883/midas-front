@@ -27,14 +27,15 @@ import { drawPanels } from '../ui/panels';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { decalImg, propImg, groundImg } from './ground';
-import { computeLight, light, overlay } from './light';
+import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, twistedCorpseImg } from './sprites';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
-function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number) {
+function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number, depth?: number) {
+  if (depth !== undefined) stage.setDepth(depth);
   stage.image(img, Math.round(X + (S - img.width * z) / 2), Y + S - img.height * z, img.width * z, img.height * z);
 }
 
@@ -155,6 +156,7 @@ export function render() {
   };
 
   const inside = bidA[I(P.x, P.y)];
+  stage.setDepth(0.01);
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((_x, _y, i, X, Y) => {
     const t = tile[i];
@@ -212,18 +214,21 @@ export function render() {
       const dh = Math.round((rh / rw) * dw);
       const X = (site.x - camX) * S;
       const Y = (site.y + site.h - camY) * S - dh;
-      stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh);
+      stage.setDepth(0.1 + (site.y + site.h - 1) * 0.001);
+      stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
     }
   }
   // ── 1⅞) 잡화점 (Wild West Town STORE) ──
   if (inside < 0 && SHEET.wildWestStore && 49 >= camX - 2 && 178 >= camY - 2 && 39 <= camX + cols + 2 && 164 <= camY + rows + 2) {
-    stage.image(SHEET.wildWestStore, (39 - camX) * S, (164 - camY) * S, 80 * z, 112 * z);
+    stage.setDepth(0.1 + 177 * 0.001 + 0.0002);
+    stage.image(SHEET.wildWestStore, (39 - camX) * S, (164 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(44, 177)));
   }
   // ── 1⁹) 가축 축사 (Minifantasy Farm). 밖에서는 빨간 축사 건물, 안에 들어가면 짚 깔린 바닥과 가축 ──
   for (const barn of G.barns) {
     if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
     if (barn.bid !== undefined && barn.bid === inside) {
       if (!SHEET.farmProps) continue;
+      stage.setDepth(0.015);
       // 안쪽: 구석마다 짚더미, 문 옆에 여물통
       const fx = barn.x + 1;
       const fy = barn.y + 1;
@@ -237,29 +242,36 @@ export function render() {
       // 밖: 축사 그림 한 장을 터 전체에 맞춰 세운다 (아래 벽 가운데가 문)
       const dw = Math.round(barn.w * S * (58 / 56));
       const dh = Math.round((54 / 58) * dw);
-      stage.image(SHEET.farmBarn, Math.round((barn.x + (barn.w >> 1) + 0.5 - camX) * S - dw / 2), Math.round((barn.y + barn.h - camY) * S - dh), dw, dh);
+      stage.setDepth(0.1 + (barn.y + barn.h - 1) * 0.001 + 0.0002);
+      stage.image(SHEET.farmBarn, Math.round((barn.x + (barn.w >> 1) + 0.5 - camX) * S - dw / 2), Math.round((barn.y + barn.h - camY) * S - dh), dw, dh)
+        .setTint(overheadTintOf(I(barn.x + (barn.w >> 1), barn.y + barn.h - 1)));
     }
   }
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
-  each((x, _y, i, X, Y) => {
+  each((x, py, i, X, Y) => {
     const t = tile[i];
     const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
-    if (p) standProp(p, X, Y, S, z);
+    if (p) {
+      const propDepth = t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001;
+      standProp(p, X, Y, S, z, propDepth);
+    }
     const fu = furn[i];
     if (!fu || inside < 0 || bidA[i] !== inside) return;
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다
     const isBed = fu === F_BED || fu === F_BIGBED;
     if (isBed && x > 0 && furn[i - 1] === fu) return;
-    if (isBed && x < W - 1 && furn[i + 1] === fu) standProp(furnImg(fu, i, true), X + S / 2, Y, S, z);
-    else standProp(furnImg(fu, i), X, Y, S, z);
+    if (isBed && x < W - 1 && furn[i + 1] === fu) standProp(furnImg(fu, i, true), X + S / 2, Y, S, z, 0.1 + py * 0.001);
+    else standProp(furnImg(fu, i), X, Y, S, z, 0.1 + py * 0.001);
   });
   // ── 3) 어둠·더위·빛 ──
+  stage.setDepth(0.05);
   each((_x, _y, i, X, Y) => {
     const tt = tile[i];
     overlay(i, X, Y, S, tt !== FLOOR && tt !== WALL && tt !== DOOR && tt !== RIVER, false);
   });
 
   // ── 4) 물건, 사람, 적, 플레이어 (위에 선 것부터 그려 아래에 선 것이 앞에 온다) ──
+  stage.setDepth(0.06);
   const vis = (x: number, y: number) => x >= camX - 1 && y >= camY - 1 && x <= camX + cols && y <= camY + rows;
   const cellXY = (x: number, y: number) => [(x - camX) * S, (y - camY) * S];
   for (const it of G.items) {
@@ -299,6 +311,8 @@ export function render() {
       const d = drawnPos(animal, now);
       const X = Math.round(d.x * S) - camX * S;
       const Y = Math.round(d.y * S) - camY * S;
+      const ad = 0.1 + (d.y + 0.5) * 0.001;
+      stage.setDepth(ad);
       const moving = now - m.at < 260;
       const row = animal.facing > 0 ? 0 : 1;
       if (animal.kind === 'chicken') {
@@ -329,6 +343,7 @@ export function render() {
           ctx.fillRect(bx, by, 3, 3);
         }
       }
+      stage.setDepth(ad + 0.00005);
       overlay(I(animal.x, animal.y), X, Y, S, false, true);
       continue;
     }
@@ -340,6 +355,7 @@ export function render() {
     if (!a) continue;
     // 칸 사이를 미끄러지는 중이면 그 사이 자리에 그린다
     const d = drawnPos(u, now);
+    const ud = 0.1 + (d.y + 0.5) * 0.001;
     const X = Math.round(d.x * S) - camX * S;
     const Y = Math.round(d.y * S) - camY * S;
     const farm = u === P ? work : undefined;
@@ -352,8 +368,10 @@ export function render() {
     const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
+    stage.setDepth(ud - 0.00002);
     if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
+    stage.setDepth(ud);
     const fishSheetInfo =
       u === P && !CB && (fishingActive() || now < fishing.catchFlashUntil)
         ? fishing.phase === 'cast'
@@ -377,6 +395,7 @@ export function render() {
     } else {
       drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now));
     }
+    stage.setDepth(ud + 0.00002);
     if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
@@ -384,12 +403,15 @@ export function render() {
       const phase = ((now + seedOf(u) * 217) % 1800) / 600;
       if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
     }
+    stage.setDepth(ud + 0.00005);
     overlay(I(u.x, u.y), X, Y, S, false, true);
     if (item.bubble) {
       const content = item.bubble.kind === 'npc' ? npcBubbleOf(item.bubble.ref, G.mins) : foeBubbleOf(item.bubble.ref, G.mins);
       if (content) queuedBubbles.push({ x: d.x, y: d.y, ref: item.bubble.ref, content });
     }
   }
+  // ── 4½) 나무 우듬지·건물 지붕·장터 천막 Y-정렬 전경 ──
+  stage.drawOverhead(camX, camY, cols, rows, S, inside, overheadTintOf);
   // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
   const imgOk = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
   const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent) => {
@@ -398,16 +420,21 @@ export function render() {
     const iconCanvas = b.kind === 'icon' ? ICONS[b.icon] : null;
     if (!useEmotionSheet && !fallbackEmotion && !iconCanvas) return;
 
-    const bx = Math.round(ux * S) - camX * S + Math.round(S / 2) + 1;
-    const by = Math.round(uy * S) - camY * S - 12;
     const bw = 14;
     const bh = 16;
+    const bx = Math.max(2, Math.round(ux * S) - camX * S + Math.round(S / 2) - bw - 1);
+    const by = Math.max(2, Math.round(uy * S) - camY * S - 12);
     if (imgOk(SHEET.bubble)) {
-      ctx.drawImage(SHEET.bubble, 30, 6, 12, 15, bx, by, bw, bh);
+      // 캐릭터 왼쪽에 띄우므로 말풍선 꼬리가 오른쪽 아래(캐릭터 머리)를 향하게 좌우 반전한다
+      ctx.save();
+      ctx.translate(bx + bw, by);
+      ctx.scale(-1, 1);
+      ctx.drawImage(SHEET.bubble, 30, 6, 12, 15, 0, 0, bw, bh);
+      ctx.restore();
     } else {
       ctx.fillStyle = '#fff5d6';
       ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 4);
-      ctx.fillRect(bx + 3, by + bh - 3, 2, 2);
+      ctx.fillRect(bx + bw - 5, by + bh - 3, 2, 2);
       ctx.strokeStyle = '#1c1009';
       ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 3);
     }
@@ -423,8 +450,9 @@ export function render() {
     }
     if (b.tag && (G.sel === ref || (Math.hypot(ref.x - P.x, ref.y - P.y) <= 5 && z >= 2))) {
       const tw = textWidth(b.tag, 7);
-      const tx = Math.min(BASE_W - tw - 4, bx + bw + 1);
-      const ty = Math.max(2, by + 1);
+      const fitsLeft = bx - tw - 3 >= 2;
+      const tx = fitsLeft ? bx - tw - 3 : Math.max(2, Math.min(BASE_W - tw - 4, bx));
+      const ty = fitsLeft ? Math.max(2, by + 1) : Math.max(2, by - lineH(7) - 2);
       ctx.fillStyle = 'rgba(20,14,10,.78)';
       ctx.fillRect(tx - 2, ty - 1, tw + 4, lineH(7) + 1);
       text(b.tag, tx, ty, 7, INK);

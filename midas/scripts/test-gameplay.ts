@@ -28,13 +28,16 @@ import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, fishHouse, generalStore, houses, innH, lakeShoreT, lordH, pass, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, WALL } from '../src/game/map/tiles';
+import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
 import { canStep } from '../src/game/map/path';
+import { buildOverheadMap } from '../src/game/render/overhead';
+import { clip, textWidth, wrap } from '../src/game/ui/text';
+import { TRUNK_IDS, structBid } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
@@ -3091,6 +3094,52 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(storeOpen(), true);
   for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `상단 품목 ${e.icon} 아이콘 필수`);
   closeStore();
+}
+
+// 53. UI 폭 제한 줄바꿈/자르기 · 나무·건물 충돌 및 Y-정렬 전경 맵 분리 검증
+{
+  const longTxt = '등잔주의 모든 대화와 상점 설명과 소지품 안내 문구가 지정한 폭 안에서 깔끔하게 줄바꿈되거나 말줄임표로 잘려야 한다.';
+  for (const maxW of [48, 96, 160, 240]) {
+    const lines = wrap(longTxt, 9, maxW);
+    assert.ok(lines.length > 0 && lines.every((l) => textWidth(l, 9) <= maxW), `wrap(${maxW})가 폭을 넘기면 안 됨`);
+    const clipped = clip(longTxt, 9, maxW);
+    assert.ok(textWidth(clipped, 9) <= maxW, `clip(${maxW})가 폭을 넘기면 안 됨`);
+  }
+
+  // 잊힌 평원·숲 나무 줄기 충돌 타일 등록과 이동 차단 검증
+  assert.ok(TRUNK_IDS.size >= 20, '나무 줄기 충돌 GID 집합이 비어 있지 않아야 함');
+  const treeCells = tile.reduce((acc, t, idx) => {
+    if (t === TREE) acc.push(idx);
+    return acc;
+  }, [] as number[]);
+  assert.ok(treeCells.length >= 250, 'TREE 충돌 타일이 충분히 등록되어야 함');
+  const treeIdx = treeCells.find((idx) => {
+    const x = idx % W;
+    const y = (idx / W) | 0;
+    return x > 1 && pass(x - 1, y);
+  })!;
+  assert.ok(treeIdx !== undefined, '진입 직전 인접 칸이 있는 나무 줄기 칸이 있어야 함');
+  P.x = (treeIdx % W) - 1;
+  P.y = (treeIdx / W) | 0;
+  awaitWaitForMoveReset();
+  move(1, 0);
+  assert.equal(P.x, (treeIdx % W) - 1, '나무 줄기 칸으로 이동이 차단되어야 함');
+
+  // 건물 지붕 컴포넌트 ID 매핑 & Y-정렬 전경 맵 검증
+  assert.equal(structBid[I(...houses[0].door)], houses[0].id, '건물 문이 건물 지붕 컴포넌트 ID에 매핑되어야 함');
+  const oh = buildOverheadMap();
+  assert.ok((oh.removedByLayer.get('건물과 풍차')?.length ?? 0) > 1000, '건물과 풍차 타일이 Y-정렬 전경으로 분리되어야 함');
+  let canopyChecked = false;
+  for (let i = 0; i < oh.byCell.length; i++) {
+    const bucket = oh.byCell[i];
+    if (!bucket) continue;
+    const y = (i / W) | 0;
+    for (const ot of bucket) {
+      assert.ok(ot.baseY >= y, `전경 타일의 기준 baseY(${ot.baseY})가 자기 행(${y}) 이상이어야 함`);
+      if (!ot.isStruct && ot.baseY > y) canopyChecked = true;
+    }
+  }
+  assert.equal(canopyChecked, true, '나무 우듬지가 아래 줄기 기준 baseY(> y)를 가져 뒤로 걸을 때 가려져야 함');
 }
 
 function awaitWaitForMoveReset() {

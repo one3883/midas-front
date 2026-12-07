@@ -85,6 +85,24 @@ export function computeLight() {
   }
 }
 
+/** 전경 타일·큰 건물 스프라이트에 밤 어둠·불빛 색조를 계산한다 (낮에는 0xffffff) */
+export function overheadTintOf(i: number): number {
+  const night = 1 - light.DL;
+  if (night <= 0.05 && light.HEAT <= 0.02) return 0xffffff;
+  const a = la[i];
+  const dark = night * 0.66 * (1 - (lk[i] === 1 || lk[i] === 4 ? a : a * 0.6));
+  const mul = Math.max(0.28, 1 - dark);
+  let r = Math.round(255 * mul * (dark > 0.08 ? 0.92 : 1));
+  let g = Math.round(255 * mul * (dark > 0.08 ? 0.94 : 1));
+  const b = Math.round(255 * mul);
+  if (a > 0.05 && lk[i] === 1 && night > 0.05) {
+    const warm = Math.min(0.45, a * night * 0.5);
+    r = Math.min(255, Math.round(r + 120 * warm));
+    g = Math.min(255, Math.round(g + 55 * warm));
+  }
+  return (r << 16) | (g << 8) | b;
+}
+
 /** 칸 하나 위에 어둠·더위·빛을 덮는다. actorPass = 사람·적 그림 위 (어둠을 덜 덮는다) */
 export function overlay(i: number, sx: number, sy: number, S: number, outdoor: boolean, actorPass: boolean) {
   const night = 1 - light.DL;
