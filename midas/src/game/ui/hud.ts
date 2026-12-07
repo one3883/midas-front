@@ -53,38 +53,7 @@ import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
 
-// ───────── 왼쪽 위: 체력·기력 카드 + 날짜 ─────────
-function drawPlayerTopHud(rHp: number, rSt: number) {
-  const x = 2;
-  const y = 2;
-  nine('panel', x, y, 88, 26);
-  // 빨간 체력 바
-  sprite('iconHeart', x + 4, y + 4);
-  nine('hudBarWide', x + 15, y + 2, 69, 12);
-  ctx.fillStyle = '#24140d';
-  ctx.fillRect(x + 19, y + 6, 61, 4);
-  const hpW = Math.max(0, Math.round(61 * rHp));
-  if (hpW) {
-    ctx.fillStyle = '#d43b30';
-    ctx.fillRect(x + 19, y + 6, hpW, 4);
-    ctx.fillStyle = '#ff6b57';
-    ctx.fillRect(x + 19, y + 6, hpW, 1);
-  }
-  // 파란 보조(기력) 바
-  sprite('iconStamina', x + 4, y + 15);
-  nine('hudBarThin', x + 15, y + 15, 57, 9);
-  ctx.fillStyle = '#181d29';
-  ctx.fillRect(x + 19, y + 18, 49, 3);
-  const stW = Math.max(0, Math.round(49 * rSt));
-  if (stW) {
-    ctx.fillStyle = rSt > 0.3 ? '#3b8fe0' : '#e0a93b';
-    ctx.fillRect(x + 19, y + 18, stW, 3);
-    ctx.fillStyle = rSt > 0.3 ? '#7ac0ff' : '#ffe078';
-    ctx.fillRect(x + 19, y + 18, stW, 1);
-  }
-  addHit('hud-top-stats', x, y, 88, 26, openStats);
-}
-
+// ───────── 왼쪽 위: 날짜·시각 ─────────
 function drawClock() {
   const h = hourOf();
   const t = tempAt(h);
@@ -93,12 +62,6 @@ function drawClock() {
   const date = dayStr(dayOf()).replace(/^미다스 \d+년 /, '');
   const line1 = `${date} ${hh}:${mm}`;
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
-  if (!P.gone && !CB && !G.dead) {
-    drawPlayerTopHud(Math.max(0, Math.min(1, hpOf(P))), Math.max(0, Math.min(1, P.stamina / P.maxStamina)));
-    text(line1, 5, 30, 7, INK, SHADOW);
-    text(line2, 5, 39, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
-    return;
-  }
   const boxW = Math.max(textWidth(line1, 7), textWidth(line2, 7)) + 10;
   nine('panel', 1, 1, boxW, 22);
   text(line1, 6, 4, 7, INK, SHADOW);
@@ -380,7 +343,7 @@ function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
   const x = 3;
-  const y = 49;
+  const y = 25;
   const W = 178;
   // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
   const npc = isFoeUnit(u) ? null : u;
