@@ -16,6 +16,7 @@ import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
 import { buildSiteById } from '../village/construction';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
+import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
@@ -227,6 +228,17 @@ function shopPlan(n: Npc, h: number): Plan {
 /** 직업 일과보다 먼저 오는 사정들 (떠남, 도망, 갇힘, 다침, 심판 날) */
 export function plan(n: Npc, h: number): Plan {
   if (n.leavingWest) return { key: 'exitW', label: '짐을 지고 서쪽 길로 떠난다', zone: 'exitW' };
+  if (n.roadRole) {
+    if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '해가 저물어 서쪽 길로 돌아간다', zone: 'exitW' };
+    if (n.roadRole === 'peddler') {
+      return n.roadSolved
+        ? { key: 'cvt', label: '수리한 수레 옆에서 도매 물건을 펼쳐 둔다', zone: 'exitW' }
+        : { key: 'peddle', label: '부러진 수레 바퀴를 붙들고 곤란해한다', zone: 'exitW' };
+    }
+    return n.roadAid
+      ? { key: 'roadAid', label: '부축을 받으며 마을 의원·여관으로 걷는다', zone: 'clinic' }
+      : { key: 'roadHurt', label: '다리를 붙들고 길가에 주저앉아 있다', zone: 'exitW' };
+  }
   if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
   if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '현자 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
@@ -257,6 +269,8 @@ export function plan(n: Npc, h: number): Plan {
   const theftPlan = theftPlanFor(n);
   if (theftPlan) return theftPlan;
   const d = dayOf();
+  const feedPlan = twistedFeedPlanFor(n, h, d);
+  if (feedPlan) return feedPlan;
   // 트라우마로 틀어박힌 날: 일도 쉬는 일도 없이 집 안에만 있는다 (잠은 평소대로. units/coping.ts)
   if (withdrawnToday(n, d) && baseplan(n, h).key !== 'sleep') return { key: 'withdraw', label: '집에 틀어박혀 나오지 않는다', zone: 'home' };
   const carryPlan = carryPlanFor(n, h);
@@ -327,6 +341,10 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     tailor: tailorShopH.floors,
     clinic: clinicH.floors,
     lord: lordH.floors,
+    feedSpot: (() => {
+      const fp = feedSpotFor(n);
+      return fp ? [fp] : forestT.length ? forestT : [n.home.door];
+    })(),
     fishHouse: fishHouse?.floors ?? marketT,
     lakeShore: lakeShoreT.length ? lakeShoreT : marketT,
     moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,

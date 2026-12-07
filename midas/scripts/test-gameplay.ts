@@ -56,7 +56,11 @@ import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '.
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
-import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, stepSecretsNight } from '../src/game/village/secrets';
+import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
+import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
+import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepRoadGuardProximity } from '../src/game/combat/encounters';
+import { storeOpen, closeStore } from '../src/game/ui/storePanel';
+import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { stepTheft, twistNpc } from '../src/game/village/economy';
 import { onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
@@ -2779,6 +2783,249 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   storage.set('midas-deungjan-v7', JSON.stringify(savedM));
   loadGame();
   assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
+}
+
+// ───────── 51. 상황 선택형 길 위 조우 3종 · 뒤틀린 식구 야간 배식 일과 (방식 A) · 저장 호환 ─────────
+{
+  seedEvents(412);
+  initVillage();
+  G.paused = false;
+  while (dialogOpen()) dialogKey('Escape');
+
+  const closeRoadDialogs = () => {
+    let guard = 0;
+    while (dialogOpen() && guard++ < 20) {
+      dialogKey('Enter');
+    }
+    if (storeOpen()) closeStore();
+    G.paused = false;
+  };
+
+  // (1) 위기 연동 8~12칸 앞 스폰 + 거리 6~7칸 선제 선택 + 강가 안개 사연 뒤틀린 자 + 옛 이름 부르기(pacify)
+  G.crisis = { kind: 'bandit', reason: '서쪽 도적', goods: ['wheat'], day: 1, ttl: 3 };
+  G.lastRoadEncounterMins = -9999;
+  P.lastEnc = -999;
+  const wp = wasteT[Math.floor(wasteT.length / 2)]!;
+  P.x = wp[0];
+  P.y = wp[1];
+  P.facing = [1, 0];
+  addItem(P.inv, 'bread', 2);
+
+  // force=false로도 외곽 위기 스폰 가능하도록 쿨타임/지역 확인
+  G.lastRoadEncounterKind = '';
+  for (let tries = 0; tries < 250 && !G.foes.some((f) => f.roadGuard); tries++) {
+    G.lastRoadEncounterMins = -9999;
+    G.lastRoadEncounterKind = '';
+    maybeEncounter(false);
+  }
+  const banditGuard = G.foes.find((f) => f.roadGuard && f.kind === 'bandit');
+  assert.ok(banditGuard, '도적 위기 시 외곽 진행 방향 앞쪽 나무·바위 뒤편에 도적이 스폰되어야 함');
+  assert.equal(G.lastRoadEncounterKind, 'crisisBandit', '도적 위기 조우 시 직전 유형이 crisisBandit으로 기록되어야 함');
+  assert.equal(canTriggerRoadEncounter(), false, '조우 직후에는 24시간(1440분) 공통 쿨타임이 잠겨야 함');
+  assert.equal(ROAD_ENCOUNTER_COOLDOWN, 1440);
+  // 23시간 뒤(1380분)에도 잠겨 있어야 하며, 24시간 이후 crisisBandit 연속 중복이 금지되어야 함
+  G.foes = G.foes.filter((f) => !f.roadGuard);
+  G.mins += 1380;
+  for (let i = 0; i < 40; i++) maybeEncounter(false);
+  assert.equal(G.foes.some((f) => f.roadGuard), false, '1440분 경과 전에는 어떤 길 위 조우도 발동하지 않아야 함');
+  G.mins += 100;
+  for (let tries = 0; tries < 250 && !G.foes.some((f) => f.roadGuard); tries++) {
+    G.lastRoadEncounterMins = -9999;
+    maybeEncounter(false);
+  }
+  assert.notEqual(G.lastRoadEncounterKind, 'crisisBandit', '직전과 같은 조우 유형(crisisBandit)은 두 번 연속 걸리지 않아야 함');
+  G.foes = G.foes.filter((f) => !f.roadGuard);
+  G.lastRoadEncounterKind = '';
+  G.lastRoadEncounterMins = -9999;
+  for (let tries = 0; tries < 250 && !G.foes.some((f) => f.roadGuard); tries++) {
+    G.lastRoadEncounterMins = -9999;
+    G.lastRoadEncounterKind = '';
+    maybeEncounter(false);
+  }
+  const banditGuard2 = G.foes.find((f) => f.roadGuard && f.kind === 'bandit')!;
+  const spawnDist = Math.max(Math.abs(banditGuard2.x - P.x), Math.abs(banditGuard2.y - P.y));
+  assert.ok(spawnDist >= 6 && spawnDist <= 15, `스폰 거리가 8~12칸대여야 함 (실제 ${spawnDist})`);
+
+  // 거리 6칸으로 접근 시 전투 전 선택창 발동
+  banditGuard2.x = P.x - 6;
+  banditGuard2.y = P.y;
+  for (const o of G.foes) if (o.roadGuard && o !== banditGuard2) { o.x = banditGuard2.x; o.y = banditGuard2.y; }
+  assert.equal(stepRoadGuardProximity(), true, '거리 6~7칸 이내 접근 시 선제 선택창이 열려야 함');
+  assert.equal(dialogOpen(), true);
+  assert.equal(CB, null, '선제 선택창 단계에서는 곧바로 전투에 돌입하지 않아야 함');
+  dialogKey('3'); // ③ 다가가 맞선다 -> 전투 진입
+  assert.ok(CB, '맞서기 선택 시 전투에 돌입해야 함');
+  endCombat(true);
+  closeRoadDialogs();
+
+  // 미다스 강가 안개 근처에서 Foe.life 가진 뒤틀린 자 생성 및 전투 중 옛 이름 부르기(pacify) 확인
+  G.crisis = null;
+  const bp = bankT[Math.floor(bankT.length / 2)]!;
+  P.x = bp[0] - 2;
+  P.y = bp[1];
+  P.facing = [-1, 0];
+  G.foes = G.foes.filter((f) => f.kind !== 'tw' || f.aquatic);
+  for (let tries = 0; tries < 250 && !G.foes.some((f) => f.roadGuard && f.kind === 'tw'); tries++) {
+    G.lastRoadEncounterMins = -9999;
+    G.lastRoadEncounterKind = '';
+    maybeEncounter(false);
+  }
+  const mistTw = G.foes.find((f) => f.roadGuard && f.kind === 'tw');
+  assert.ok(mistTw && mistTw.life?.humanName, '강가 안개 근처에서는 사람 시절 사연(Foe.life)을 가진 뒤틀린 자가 등장해야 함');
+  mistTw!.roadGuard = false;
+  mistTw!.hp = Math.floor(mistTw!.max * 0.5);
+  startCombat([mistTw!], '선제공격');
+  assert.ok(CB);
+  assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(옛 이름 부르기)가 열려야 함');
+  endCombat(true);
+  closeRoadDialogs();
+
+  // (2) 외지인 방문객: 바퀴 부러진 행상인(기력 10 수리 -> 30% 도매 상점) · 다친 사냥꾼 부축(의원/여관 호송 완료)
+  G.npcs = G.npcs.filter((n) => !n.roadRole);
+  P.x = EXIT_W[0] + 10;
+  P.y = EXIT_W[1];
+  P.facing = [1, 0];
+  P.stamina = 40;
+  G.money = 100;
+  G.lastRoadEncounterMins = -9999;
+  G.lastRoadEncounterKind = 'wounded';
+  G.lastRoadVisitorDay = -99;
+  assert.equal(spawnRoadVisitor(true), true, '서쪽 큰길 외곽에 외지인 방문객이 배치되어야 함');
+  const roadNpc = G.npcs.find((n) => !!n.roadRole)!;
+  assert.equal(roadNpc.roadRole, 'peddler', '직전이 wounded이면 외지인은 peddler가 나와 연속 중복을 피해야 함');
+  assert.equal(maybeMorningRoadVisitor(dayOf()), false, '하루 최대 1팀 이상 아침 방문객이 중복 생성되지 않아야 함');
+  assert.ok(roadNpc.outsider, '길 위 방문객은 외지인이어야 함 (마을 주민 워프 금지)');
+  if (roadNpc.roadRole === 'peddler') {
+    P.x = roadNpc.x;
+    P.y = roadNpc.y + 1;
+    assert.equal(openRoadVisitorMenu(roadNpc), true);
+    dialogKey('1'); // 기력 10 수레 수리
+    assert.equal(roadNpc.roadSolved, true, '수레 수리 후 완료 표시되어야 함');
+    assert.equal(P.stamina, 30, '수레 수리 시 기력 10이 소모되어야 함');
+    dialogKey('1'); // 도매 상점 열기
+    assert.equal(storeOpen(), true, '수리 보답으로 도매 상점 창이 열려야 함');
+    closeStore();
+    closeRoadDialogs();
+    // 다친 사냥꾼 별도 배치 & 의원 부축 완료 테스트
+    G.npcs = G.npcs.filter((n) => !n.roadRole);
+    const hunterBefore = G.npcs.find((n) => n.job === '숲 사냥꾼' || n.job === '헌터');
+    const hunterBondBefore = hunterBefore?.bond ?? 0;
+    const wounded: Npc = {
+      ...roadNpc,
+      id: G.nextId++,
+      job: '다친 사냥꾼',
+      roadRole: 'wounded',
+      hurtRoad: true,
+      roadSolved: false,
+      roadAid: false,
+      follow: false,
+      x: P.x + 1,
+      y: P.y,
+    };
+    G.npcs.push(wounded);
+    P.x = wounded.x;
+    P.y = wounded.y + 1;
+    assert.equal(openRoadVisitorMenu(wounded), true);
+    dialogKey('2'); // 부축해서 데려다주기
+    assert.equal(wounded.follow, true);
+    assert.equal(wounded.roadAid, true);
+    wounded.x = clinicH.door[0];
+    wounded.y = clinicH.door[1] + 1;
+    const moneyBeforeEscort = G.money;
+    stepRoadsideWorldEffects();
+    assert.equal(wounded.roadSolved, true);
+    assert.equal(wounded.follow, false);
+    assert.equal(G.money, moneyBeforeEscort + 35, '부축 호송 완료 시 사례금 35닢을 받아야 함');
+    if (hunterBefore) assert.ok((hunterBefore.bond ?? 0) > hunterBondBefore, '헌터 인연이 올라야 함');
+    closeRoadDialogs();
+  } else {
+    P.x = roadNpc.x;
+    P.y = roadNpc.y + 1;
+    assert.equal(openRoadVisitorMenu(roadNpc), true);
+    dialogKey('2');
+    roadNpc.x = clinicH.door[0];
+    roadNpc.y = clinicH.door[1] + 1;
+    stepRoadsideWorldEffects();
+    assert.equal(roadNpc.roadSolved, true);
+    closeRoadDialogs();
+  }
+
+  // (3) 야간 도둑 목격 & 뒤틀린 식구 야간 배식 일과(방식 A) & 물리적 흔적 & 구 세이브 호환
+  const thief = G.npcs.find((n) => !n.outsider && n.home && n.home !== P.home && !n.home.visitor && n.job !== '아이' && n.job !== '학생')!;
+  const targetHome = houses.find((h) => h !== thief.home && h !== P.home && !h.visitor)!;
+  thief.theft = { victimIdx: B.indexOf(targetHome), phase: 'return', startedAt: G.mins };
+  thief.x = thief.home.door[0];
+  thief.y = thief.home.door[1] + 1;
+  G.mins = dayOf() * 1440 + 23 * 60;
+  P.x = thief.x;
+  P.y = thief.y + 1;
+  thief.witnessCooldownDay = undefined;
+  assert.equal(stepNightWitness(), true, '밤 22:00~04:00 시야 7칸 내 실제 도둑 이동 목격 시 선택창이 떠야 함');
+  assert.equal(dialogOpen(), true);
+  dialogKey('3'); // 경비대에 알린다
+  assert.ok((thief.jailedUntil ?? 0) > G.mins, '경비대에 알리면 도둑이 구금되어야 함');
+  thief.jailedUntil = undefined;
+  closeRoadDialogs();
+
+  // 뒤틀린 식구 야간 배식 일과 (방식 A)
+  const kinHouse = houses.find((h) => h !== P.home && h !== thief.home && !h.visitor && family(h).length >= 2)!;
+  const [kinMember, feederNpc] = family(kinHouse);
+  const hiddenTw = twistNpc(kinMember, 'desperate');
+  hiddenTw.hidden = true;
+  hiddenTw.settled = true;
+  if (!secretForHouse(kinHouse)) {
+    createSecret({ kind: 'twistedKin', house: kinHouse, culprit: feederNpc, hiddenFoe: hiddenTw, hiddenName: kinMember.name });
+  }
+  const kinSecret = secretForHouse(kinHouse)!;
+  kinHouse.goods ??= {};
+  kinHouse.goods.meat = 2;
+  G.mins = (kinSecret.day + 3) * 1440 + 30; // 사흘 뒤 00:30
+  const feedPlan = plan(feederNpc, 0);
+  assert.equal(feedPlan.key, 'feedKin', '사흘 주기 새벽 00:00~02:00에 당사자에게 야간 배식 일과가 열려야 함');
+  assert.ok(kinSecret.feedPos, '외곽 배식 지정 좌표(feedPos)가 설정되어야 함');
+
+  // 도착 연출 & 깨어 있는 다른 주민 목격 소문 + 플레이어 목격 연결 + 이후 다시 은신
+  feederNpc.x = kinSecret.feedPos![0];
+  feederNpc.y = kinSecret.feedPos![1];
+  P.x = feederNpc.x + (epass(feederNpc.x + 1, feederNpc.y) ? 1 : 0);
+  P.y = feederNpc.y + (P.x === feederNpc.x ? 1 : 0);
+  resolveTwistedFeedArrival(feederNpc, kinSecret, kinSecret.feedPos!);
+  assert.equal(hiddenTw.hidden, false, '배식 순간 뒤틀린 식구가 은신처에서 잠깐 나와야 함');
+  assert.ok(hiddenTw.life?.humanName === kinMember.name, '배식 시 Foe.life에 식구 이름·사연이 연결되어야 함');
+  assert.ok(kinSecret.clues.includes('witness'), '시야 7칸 내 목격 시 비밀 witness 단서가 기록되어야 함');
+  for (let g = 0; dialogOpen() && g < 20; g++) {
+    dialogKey('4'); // 마지막 페이지에서 4번(일단은 모른 척 물러난다) 선택
+    if (dialogOpen()) dialogKey('Enter');
+  }
+  G.paused = false;
+  assert.equal(kinSecret.status, 'hidden');
+  G.mins += 10;
+  stepRoadsideWorldEffects();
+  assert.equal(hiddenTw.hidden, true, '배식 종료 후에는 경비·사냥꾼에게 맞지 않도록 다시 숨겨져야 함');
+
+  // 물리적 흔적 발견 & 구 세이브 호환
+  kinSecret.traceHint = false;
+  G.lastRoadEncounterMins = -9999;
+  G.lastRoadEncounterKind = '';
+  G.lastRoadTraceMins = -9999;
+  P.x = kinSecret.feedPos![0];
+  P.y = kinSecret.feedPos![1];
+  assert.equal(tryDiscoverRoadTrace(), true, '외곽 흔적 발견 시 비밀 traceHint가 기록되어야 함');
+  assert.equal(kinSecret.traceHint, true);
+  assert.equal(G.lastRoadEncounterKind, 'trace');
+
+  saveGame();
+  const saved51 = JSON.parse(storage.get('midas-deungjan-v7')!);
+  delete saved51.lastRoadEncounterMins;
+  delete saved51.lastRoadEncounterKind;
+  delete saved51.lastRoadVisitorDay;
+  delete saved51.lastRoadTraceMins;
+  storage.set('midas-deungjan-v7', JSON.stringify(saved51));
+  loadGame();
+  assert.equal(G.lastRoadEncounterMins, -9999, '구 세이브 로드 시 lastRoadEncounterMins 기본값 -9999가 채워져야 함');
+  assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
+  assert.equal(G.lastRoadVisitorDay, -99, '구 세이브 로드 시 lastRoadVisitorDay 기본값 -99가 채워져야 함');
+  assert.equal(G.lastRoadTraceMins, -9999, '구 세이브 로드 시 lastRoadTraceMins 기본값 -9999가 채워져야 함');
 }
 
 function awaitWaitForMoveReset() {

@@ -23,6 +23,8 @@ import { noteMinorCrime } from '../village/federation';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { takePocketCash } from '../village/storage';
+import { addChronicle } from '../village/chronicle';
+import { rescueHalfTwisted } from '../village/artisanMood';
 import { CB, addStress, blog, checkEnd, endTurn, hpRatio, opponents, type Fighter } from './combat';
 import { unitAt, walkable } from './grid';
 
@@ -38,6 +40,13 @@ export function isHumanEnemy(f: Fighter): boolean {
   if (!f.isFoe) return true;
   const k = (f.ref as Foe).kind;
   return k === 'bandit' || k === 'wandbandit';
+}
+
+/** 인간 시절 이름·사연이 남아 있는 뒤틀린 자 여부 (옛 이름 부르기 대상) */
+export function isNamedTwistedEnemy(f: Fighter): boolean {
+  if (!f.isFoe) return false;
+  const r = f.ref as Foe;
+  return r.kind === 'tw' && !!(r.rescueNpc || r.origin || r.life?.humanName);
 }
 
 /** 야생동물 적 여부 */
@@ -351,13 +360,84 @@ function openNegotiateTarget(t: Fighter) {
 /** 전투 턴 [말 걸기]: 인간 적에게 설득·인연·거래 협상을 건다 */
 export function openCombatTalkMenu() {
   if (!CB) return;
-  const targets = opponents(CB.pc).filter(isHumanEnemy);
+  const humanTargets = opponents(CB.pc).filter(isHumanEnemy);
+  const twTargets = opponents(CB.pc).filter(isNamedTwistedEnemy);
+  const targets = [...humanTargets, ...twTargets];
   if (!targets.length) return blog('말이 통할 만한 인간 상대가 없다.');
-  if (targets.length === 1) return openNegotiateTarget(targets[0]!);
+  const openOne = (t: Fighter) => (isNamedTwistedEnemy(t) ? openTwistedTalkTarget(t) : openNegotiateTarget(t));
+  if (targets.length === 1) return openOne(targets[0]!);
   choose('누구에게 말을 걸까?', [
-    ...targets.map((t) => ({ label: `${t.name} (체력 ${Math.round(hpRatio(t) * 100)}%)`, fn: () => openNegotiateTarget(t) })),
+    ...targets.map((t) => ({
+      label: isNamedTwistedEnemy(t)
+        ? `${(t.ref as Foe).origin ?? (t.ref as Foe).life?.humanName ?? t.name} (뒤틀린 자 · 체력 ${Math.round(hpRatio(t) * 100)}%)`
+        : `${t.name} (체력 ${Math.round(hpRatio(t) * 100)}%)`,
+      fn: () => openOne(t),
+    })),
     { label: '그만둔다', fn: () => {} },
   ]);
+}
+
+function openTwistedTalkTarget(t: Fighter) {
+  const r = t.ref as Foe;
+  const oldName = r.rescueNpc?.name ?? r.origin ?? r.life?.humanName ?? '옛 이름';
+  const foods = negotiateFoodsInBag();
+  const opts: ChoiceOption[] = [
+    {
+      label: `옛 이름 ‘${oldName}’을 조심스레 부른다`,
+      fn: () => {
+        if (r.rescueNpc) {
+          rescueHalfTwisted(r);
+          t.fled = true;
+          blog(`네가 ‘${oldName}’의 이름을 부르자 폭주하던 빛이 잦아들며 사람 모습으로 돌아온다!`);
+          addStress(-3);
+          if (!checkEnd()) endTurn();
+          return;
+        }
+        const ok = hpRatio(t) <= 0.65 || (r.needTier ?? 0) >= 1 || chance(0.55);
+        if (ok) {
+          r.calmUntil = G.mins + 360;
+          r.aggr = false;
+          r.provoked = false;
+          r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
+          r.fleeing = !r.origin;
+          t.fled = true;
+          pushUnitAway(r, 3);
+          blog(`네가 ‘${oldName}’을 부르자 ${J(r.name, '이', '가')} 멈칫하더니 떨리는 시선으로 뒤로 물러난다.`);
+          addChronicle({
+            kind: 'rescue',
+            text: `${P.name}이(가) 뒤틀린 ${oldName}의 옛 이름을 불러 싸움을 멈췄다.`,
+            who: [],
+          });
+          addStress(-3);
+          if (!checkEnd()) endTurn();
+        } else {
+          t.status.stun = Math.max(t.status.stun, 1);
+          blog(`‘${oldName}’이란 부름에 순간 고개를 저었지만 이내 갑옷을 긁으며 포효한다.`);
+          endTurn();
+        }
+      },
+    },
+  ];
+  if (foods.length > 0) {
+    const fId = foods[0]!;
+    const fName = ITEM_NAMES[fId] ?? GOODS[fId]?.name ?? fId;
+    opts.push({
+      label: `${fName} 1개를 던져 진정시킨다 (가진 것 ${countItem(P.inv, fId)}개)`,
+      fn: () => {
+        if (!removeItem(P.inv, fId, 1)) return;
+        r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
+        r.calmUntil = G.mins + 360;
+        r.aggr = false;
+        r.provoked = false;
+        t.fled = true;
+        pushUnitAway(r, 2);
+        blog(`${J(fName, '을', '를')} 내밀자 ${J(oldName, '이었던', '였던')} 것이 허겁지겁 받아먹고 발길을 돌린다.`);
+        if (!checkEnd()) endTurn();
+      },
+    });
+  }
+  opts.push({ label: '다른 행동 고르기', fn: () => {} });
+  choose(`${r.mat ?? ''} 갑옷으로 덮인 ${r.name}(옛 이름: ${oldName})에게 어떻게 말을 걸까?`, opts);
 }
 
 // ───────── ④ 먹이 투척 & 위협 추방 (야생동물 공존 루트) ─────────

@@ -8,7 +8,7 @@ import { countItem } from '../player/inventory';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
-import { baitInBag, isHumanEnemy, isWildlifeEnemy } from './pacify';
+import { baitInBag, isHumanEnemy, isNamedTwistedEnemy, isWildlifeEnemy } from './pacify';
 import { armAttacks } from './rightArm';
 import { CB, type Fighter } from './combat';
 import { cheb } from '../map/path';
@@ -209,7 +209,7 @@ export function playerSelfActions(): SelfAction[] {
   if (canHarden() && !P.nameless && !pMonster() && freeArms() > 0 && !CB?.pc.charge) s.push({ n: '팔을 굳혀 막기', id: 'harden' }); // 굳히는 중엔 또 못 한다
   s.push({ n: '숨 고르기', id: 'breath' });
   if (CB && !CB.script?.noFlee) {
-    if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isHumanEnemy(o))) {
+    if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && (isHumanEnemy(o) || isNamedTwistedEnemy(o)))) {
       s.push({ n: '말 걸기', id: 'talk' });
     }
     if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isWildlifeEnemy(o))) {

@@ -24,6 +24,7 @@ import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
 import { P, pMonster } from '../player/player';
+import { wireRoadsideHooks } from '../village/roadside';
 import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
 import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
@@ -98,6 +99,9 @@ let autoWalk: AutoWalk | null = null;
 export function stopWalk() {
   autoWalk = null;
 }
+wireRoadsideHooks(stopWalk);
+
+export { stopWalk as stopAutoWalk };
 
 /**
  * 목표까지 한 걸음씩 걷는다 (main.ts update 루프에서 autoWalkTick으로 실행).

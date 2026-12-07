@@ -7,10 +7,11 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
+import { CROPS, WHEAT_ID } from '../map/crops';
 import { generalStore } from '../map/map';
 import { ITEM_NAMES, countItem } from '../player/inventory';
 import { P } from '../player/player';
-import { STORE_SEEDS, STORE_SUPPLIES, affordable, bagLines, buySeeds, buySupply, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare, type SupplyWare } from '../rules/trade';
+import { STORE_SEEDS, STORE_SUPPLIES, bagLines, buySeeds, buySupply, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare, type SupplyWare } from '../rules/trade';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine, sprite } from './assets';
 import { addHit, press } from './hits';
@@ -25,13 +26,20 @@ const PARCH_INK = '#2c180c';
 const PARCH_DIM = '#6e4c34';
 const PARCH_GOLD = '#7a3b08';
 
-const store = { open: false, tab: 'buy' as 'buy' | 'sell', page: 0, keeper: '', msg: '' };
+const store = { open: false, tab: 'buy' as 'buy' | 'sell', page: 0, keeper: '', msg: '', discount: 1, wholesale: false };
 
 export const storeOpen = () => store.open;
 
 /** 계산대 앞에서 진열대를 연다 */
 export function openStore(n: Npc, greeting: string) {
-  Object.assign(store, { open: true, tab: 'buy', page: 0, keeper: n.name, msg: `${n.name}: “${greeting}”` });
+  Object.assign(store, { open: true, tab: 'buy', page: 0, keeper: n.name, msg: `${n.name}: “${greeting}”`, discount: 1, wholesale: false });
+  G.paused = true;
+  playSfx('panel_open');
+}
+
+/** 길 위 외지 행상인의 30% 할인 도매 상점을 연다 (계절 외 씨앗 + 하룻밤 씨앗 포함) */
+export function openWholesaleStore(n: Npc, greeting: string, discount = 0.7) {
+  Object.assign(store, { open: true, tab: 'buy', page: 0, keeper: n.name, msg: `${n.name}: “${greeting}”`, discount, wholesale: true });
   G.paused = true;
   playSfx('panel_open');
 }
@@ -48,38 +56,54 @@ const ROW_H = 20;
 /** 한 줄: 칸 + 아이콘, 이름, 작은 설명, 값. 오른쪽에 여러 개 버튼. 줄을 누르면 하나 */
 interface Row { id: string; item: string; name: string; info: string; price: string; dim: boolean; one: () => void; many: [string, () => void, boolean?][] }
 
+function unitDiscountPrice(base: number): number {
+  return store.wholesale ? Math.max(1, Math.round(base * store.discount)) : base;
+}
+
 function buyRows(): Row[] {
   const season = seasonOf(dayOf());
-  const seedRows: Row[] = STORE_SEEDS.map((w: SeedWare) => {
-    const most = affordable(w);
+  const seedList: SeedWare[] = store.wholesale
+    ? [
+        ...STORE_SEEDS.slice().sort((a, b) => Number(isFreshSeed(a, season)) - Number(isFreshSeed(b, season))),
+        { item: 'overnightSeed', crop: CROPS[WHEAT_ID], price: CROPS[WHEAT_ID].overnightSeedPrice ?? 25 },
+      ]
+    : STORE_SEEDS;
+  const seedRows: Row[] = seedList.map((w: SeedWare) => {
+    const unitPrice = unitDiscountPrice(w.price);
+    const most = Math.floor(G.money / unitPrice);
     const have = countItem(P.inv, w.item);
-    const when = isFreshSeed(w, season) ? `제철 · ${w.crop.growthDays}일` : `${w.crop.sowingSeasons.join('·')}에 심음`;
+    const when = w.item === 'overnightSeed'
+      ? '특수 · 다음 날 바로 여뭄'
+      : isFreshSeed(w, season)
+        ? `제철 · ${w.crop.growthDays}일`
+        : `${w.crop.sowingSeasons.join('·')} 씨앗`;
     return {
       id: w.item,
       item: w.item,
       name: ITEM_NAMES[w.item],
-      info: `${when} · 가진 것 ${have}`,
-      price: `${w.price}`,
+      info: `${when}${store.wholesale ? ` · 정가 ${w.price}닢→30%↓` : ''} · 가진 것 ${have}`,
+      price: `${unitPrice}`,
       dim: most < 1,
-      one: () => buy(w, 1),
+      one: () => buy(w, 1, unitPrice),
       many: [
-        ['×5', () => buy(w, 5), most < 5],
-        ['최대', () => buy(w, most), most < 1],
+        ['×5', () => buy(w, 5, unitPrice), most < 5],
+        ['최대', () => buy(w, most, unitPrice), most < 1],
       ],
     };
   });
   const supplyRows: Row[] = STORE_SUPPLIES.map((s: SupplyWare) => {
-    const most = Math.floor(G.money / s.price);
+    const unitPrice = unitDiscountPrice(s.price);
+    const most = Math.floor(G.money / unitPrice);
     const have = countItem(P.inv, s.item);
     return {
       id: s.item,
       item: s.item,
       name: s.name,
-      info: `${s.desc} · 가진 것 ${have}`,
-      price: `${s.price}`,
+      info: `${s.desc}${store.wholesale ? ` · 정가 ${s.price}닢→30%↓` : ''} · 가진 것 ${have}`,
+      price: `${unitPrice}`,
       dim: most < 1,
-      one: () => buyOther(s, 1),
-      many: [['×3', () => buyOther(s, 3), most < 3]],
+      one: () => buyOther(s, 1, unitPrice),
+      many: [['×3', () => buyOther(s, 3, unitPrice), most < 3]],
     };
   });
   return [...seedRows, ...supplyRows];
@@ -110,16 +134,16 @@ function sellRows(): Row[] {
   });
 }
 
-function buy(w: SeedWare, q: number) {
+function buy(w: SeedWare, q: number, unitPrice = w.price) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
-  const r = buySeeds(P, w, q);
+  const r = buySeeds(P, w, q, unitPrice, !store.wholesale);
   store.msg = r.ok ? `${ITEM_NAMES[w.item]} ${q}개를 ${r.money}닢에 샀다.` : `${r.reason}.`;
   if (r.ok) { playSfx('coin'); log(store.msg); }
 }
 
-function buyOther(s: SupplyWare, q: number) {
+function buyOther(s: SupplyWare, q: number, unitPrice = s.price) {
   if (q < 1) return void (store.msg = '돈이 모자란다.');
-  const r = buySupply(P, s, q);
+  const r = buySupply(P, s, q, unitPrice, !store.wholesale);
   store.msg = r.ok ? `${s.name} ${q}개를 ${r.money}닢에 샀다.` : `${r.reason}.`;
   if (r.ok) { playSfx('coin'); log(store.msg); }
 }
@@ -161,7 +185,15 @@ export function drawStore() {
   const H = BASE_H - 8;
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('classicPanel', x, y, W, H);
-  text(`잡화점 장부 · ${store.keeper} (금고 ${generalStore.money}닢)`, x + 10, y + 7, 11, PARCH_TITLE);
+  text(
+    store.wholesale
+      ? `행상인 도매 장부 · ${store.keeper} (전 품목 30% 할인)`
+      : `잡화점 장부 · ${store.keeper} (금고 ${generalStore.money}닢)`,
+    x + 10,
+    y + 7,
+    11,
+    PARCH_TITLE,
+  );
   money(x + W - 10, y + 8, G.money);
 
   // 탭

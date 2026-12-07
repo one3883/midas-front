@@ -40,6 +40,8 @@ import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
 import { timedEvents } from './village/events';
 import { stepMysteryProximity } from './village/mystery';
+import { stepRoadGuardProximity } from './combat/encounters';
+import { stepNightWitness, stepRoadsideWorldEffects } from './village/roadside';
 import { stepConfidantsMidnight } from './village/confidants';
 import { stepScars } from './village/chronicle';
 import { stepNpcCare } from './village/npcCare';
@@ -115,9 +117,12 @@ export function stepWorld() {
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
   stepSwim(); // 헤엄치면 기력이 든다
+  stepRoadGuardProximity(); // 길 위 로드사이드 조우 6~7칸 선제 선택 (combat/encounters.ts)
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
   if (G.tick % 30 === 0 && P.hunger < 3 && P.full > 0) heal(P.body);
   checkIntrusion();
+  stepNightWitness();
+  stepRoadsideWorldEffects();
   stepMysteryProximity();
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);

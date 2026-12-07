@@ -33,6 +33,7 @@ import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
 import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
+import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
 
 const SAVE_KEY = 'midas-deungjan-v7';
@@ -44,7 +45,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -107,7 +108,7 @@ export function saveGame() {
     st.crisis = G.crisis ? { ...G.crisis, goods: [...G.crisis.goods] } : null;
     st.artisanMood = G.artisanMood ? { ...G.artisanMood } : null;
     st.craftedRelics = { ...G.craftedRelics };
-    st.secrets = G.secrets.map((s) => ({ ...s, clues: [...s.clues] }));
+    st.secrets = G.secrets.map((s) => ({ ...s, clues: [...s.clues], feedPos: s.feedPos ? [...s.feedPos] : undefined }));
     st.doorHp = { ...G.doorHp };
     st.npcs = G.npcs.map(ser);
     st.pendingGraves = G.pendingGraves.map((n) => ({ name: n.name, job: n.job, graveDue: n.graveDue }));
@@ -233,6 +234,10 @@ export function loadGame() {
   G.careDay = -1; // NPC가 먼저 챙겨 주기 (village/npcCare.ts). 옛 저장에는 없다
   G.careGives = 0;
   G.lastRemarkMins = -9999;
+  G.lastRoadEncounterMins = -9999;
+  G.lastRoadEncounterKind = '';
+  G.lastRoadVisitorDay = -99;
+  G.lastRoadTraceMins = -9999;
   G.recent = []; // 옛 저장에는 없다
   G.introVisitorDone = false; // 옛 저장에는 없다
   G.econInit = false;
@@ -240,12 +245,16 @@ export function loadGame() {
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
   G.artisanMood = st.artisanMood ? { ...st.artisanMood } : null;
   G.craftedRelics = st.craftedRelics ? { ...st.craftedRelics } : {};
-  G.secrets = Array.isArray(st.secrets) ? st.secrets.map((s: any) => ({ ...s, clues: [...(s.clues ?? [])] })) : [];
+  G.secrets = Array.isArray(st.secrets) ? st.secrets.map((s: any) => ({ ...s, clues: [...(s.clues ?? [])], feedPos: Array.isArray(s.feedPos) ? [s.feedPos[0], s.feedPos[1]] : undefined })) : [];
   G.doorHp = st.doorHp ? { ...st.doorHp } : {};
   G.laborJobs = [];
   G.nextLaborId = 1;
   G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, exported: 0, taxCollected: 0, stipendPaid: 0 };
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
+  G.lastRoadEncounterMins = st.lastRoadEncounterMins ?? -9999;
+  G.lastRoadEncounterKind = st.lastRoadEncounterKind ?? '';
+  G.lastRoadVisitorDay = st.lastRoadVisitorDay ?? -99;
+  G.lastRoadTraceMins = st.lastRoadTraceMins ?? -9999;
   G.confidants = Array.isArray(st.confidants) ? [...st.confidants] : [];
   if (st.confidantStart === undefined) G.confidantStart = -2; // 옛 저장: 지켜보는 기간이 이미 지난 것으로 본다
   G.introVisitorDone = st.introVisitorDone ?? false;
@@ -398,6 +407,7 @@ export function loadGame() {
   G.mystery = st.mystery ? { ...st.mystery, suspectIds: [...(st.mystery.suspectIds ?? [])] } : null;
   ensureMysteryState();
   mysteryCombatHook.onResolved = onMysteryCombatResolved;
+  wireRoadsideHooks();
   G.students = st.students ? st.students.map(restoreRole)
     : (st.ids as number[]).map((id) => residents.get(id) ?? de({ id, leaving: false, body: makeBody(), home: null }));
   for (const student of G.students) {

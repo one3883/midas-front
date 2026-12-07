@@ -16,6 +16,7 @@ import { initEconomy } from './village/farmEconomy';
 import { initLivestock } from './village/livestock';
 import { initMysteryCase, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
+import { wireRoadsideHooks } from './village/roadside';
 import { rumors } from './village/rumor';
 
 export function initVillage() {
@@ -43,6 +44,10 @@ export function initVillage() {
   G.nextChronicleId = 1;
   G.nextRumorId = 1;
   G.introVisitorDone = false;
+  G.lastRoadEncounterMins = -9999;
+  G.lastRoadEncounterKind = '';
+  G.lastRoadVisitorDay = -99;
+  G.lastRoadTraceMins = -9999;
   rumors.length = 0;
   G.smuggleFavor = 0;
   G.clues = [];
@@ -63,4 +68,5 @@ export function initVillage() {
   deathHook.drop = dropCorpse;
   crimeHook.onMurder = onPlayerMurder;
   mysteryCombatHook.onResolved = onMysteryCombatResolved;
+  wireRoadsideHooks();
 }

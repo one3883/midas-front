@@ -161,25 +161,29 @@ export type TradeResult =
   | { ok: false; reason: string };
 
 /** 씨앗 qty개를 산다. 지갑(G.money)이 모자라면 아무것도 바꾸지 않는다 */
-export function buySeeds(actor: Player, w: SeedWare, qty: number): TradeResult {
+export function buySeeds(actor: Player, w: SeedWare, qty: number, unitPrice = w.price, toGeneralStore = true): TradeResult {
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
-  const cost = w.price * qty;
+  const cost = unitPrice * qty;
   if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}닢 필요)` };
   G.money -= cost;
-  generalStore.money += cost;
-  generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
+  if (toGeneralStore) {
+    generalStore.money += cost;
+    generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
+  }
   addItem(actor.inv, w.item, qty);
   return { ok: true, item: w.item, qty, money: cost };
 }
 
 /** 잡화점에서 일반 소모품·도구 qty개를 산다 */
-export function buySupply(actor: Player, w: SupplyWare, qty: number): TradeResult {
+export function buySupply(actor: Player, w: SupplyWare, qty: number, unitPrice = w.price, toGeneralStore = true): TradeResult {
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
-  const cost = w.price * qty;
+  const cost = unitPrice * qty;
   if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}닢 필요)` };
   G.money -= cost;
-  generalStore.money += cost;
-  generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
+  if (toGeneralStore) {
+    generalStore.money += cost;
+    generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
+  }
   addItem(actor.inv, w.item, qty);
   return { ok: true, item: w.item, qty, money: cost };
 }

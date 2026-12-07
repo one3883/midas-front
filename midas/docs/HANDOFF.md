@@ -23,7 +23,14 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
 
-- **게임 내 화폐 단위 `냥` → `닢` 일괄 교체 · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+- **상황 선택형 길 위 조우 3종 · 뒤틀린 식구 야간 배식 일과(방식 A) · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+  - 무엇을 했는가:
+    1. **마을 위기·강가 연동 로드사이드 조우**: [encounters.ts](../src/game/combat/encounters.ts) `maybeEncounter()`·`stepRoadGuardProximity()`와 [awareness.ts](../src/game/units/awareness.ts)를 확장해 공통 24시간(1,440분) 쿨타임(`G.lastRoadEncounterMins`)·연속 중복 금지(`G.lastRoadEncounterKind`)·턴당 2.5%(위기 시 4%) 상한으로 진행 방향 8~12칸 앞 나무·바위 뒤편에 위기(`bandit`·`bear`) 및 강가 안개 뒤틀린 자(반경 25칸 내 기존 배회 개체 유도 우선, 없을 시 사연 `Foe.life` 부여 생성)를 배치하며, 6~7칸 이내 접근 시 전투 전 선제 선택창(`숨기`/`먹이 던지기`/`맞서기`)과 [pacify.ts](../src/game/combat/pacify.ts) 옛 이름 부르기(`isNamedTwistedEnemy`)를 연결함.
+    2. **길 위 외지인(행상인 수레 · 다친 사냥꾼/여행자)**: [events.ts](../src/game/village/events.ts) 08:00(`!P.gone`) `maybeMorningRoadVisitor()`로 하루 1회 35% 확률·최대 1팀(`G.lastRoadVisitorDay`)만 배치하고, [roadside.ts](../src/game/village/roadside.ts) `spawnRoadVisitor()`·`openRoadVisitorMenu()`·[storePanel.ts](../src/game/ui/storePanel.ts) `openWholesaleStore()`·[trade.ts](../src/game/rules/trade.ts)로 서쪽 큰길·강변길의 바퀴 부러진 행상인(기력 10 수리 → 30% 할인 도매 상점·계절 외 씨앗 묶음)과 숲/황무지의 다친 사냥꾼/여행자(응급처치 또는 `follow` 의원·여관 부축 호송 → 사례금 닢·헌터 인연·단서, 해 질 녘 퇴장)를 구현함(마을 주민 워프 없음).
+    3. **야간 비밀 목격 · 뒤틀린 식구 배식 일과(방식 A) · 흔적 단서 · 저장 호환**: [roadside.ts](../src/game/village/roadside.ts) `stepNightWitness()`(밤 22~04시 `n.theft`/`n.confront` 시야 7칸 목격)·`resolveTwistedFeedArrival()`·`stepRoadsideWorldEffects()`·`tryDiscoverRoadTrace()`와 [secrets.ts](../src/game/village/secrets.ts) `twistedFeedPlanFor()`·[schedule.ts](../src/game/units/schedule.ts)·[npcAI.ts](../src/game/units/npcAI.ts)·[actions.ts](../src/game/player/actions.ts)·[save.ts](../src/game/save.ts)로 사흘 주기 00~02시 실제 외곽 배식 일과, 잠깐 등장 후 재은신(경비/사냥꾼 낮 사살 방지), 목격 소문/비밀 메뉴 연결, 외곽 흔적 후 낮 둘만 추궁 및 구 세이브 `lastRoadEncounterMins ?? -9999` 호환을 완성함.
+    4. **회귀 테스트**: [test-gameplay.ts](../scripts/test-gameplay.ts) 51번 테스트 추가 (`P.gone` 분기에서 시뮬레이션 하루 해시 보존).
+
+- **게임 내 화폐 단위 `냥` → `닢` 일괄 교체 · Antigravity · 2026-12-07 · 커밋됨 (`559ce96`) · 브랜치 `feature/village-60`**
   - 무엇을 했는가:
     1. `midas/src/game/` 플레이어 노출 문자열(UI·대사·상점·금고·경제·미스터리 보상 등), `midas/data/dialogue/*.json`, [CLAUDE.md](../../CLAUDE.md)·[midas/CLAUDE.md](../CLAUDE.md) 화폐 규칙, `midas/scripts/test-gameplay.ts` 단언 문자열에서 화폐 단위 `냥`을 `닢`으로 일괄 교체함(`사냥*`·`그냥`·`고양*`·`겨냥*` 일반 단어와 영어 식별자·과거 `HANDOFF.md` 기록은 보존).
   - 다음에 이어 할 것:
