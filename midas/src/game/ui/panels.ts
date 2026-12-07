@@ -34,7 +34,7 @@ import { addHit } from './hits';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
 import { observing, toggleObserve } from './observe';
-import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
@@ -274,22 +274,29 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
       if (!active) ctx.globalAlpha = 0.72;
       nine('tabGrim', tx, ty, tw, 15);
       sprite(t.icon, tx + 6, ty + 4);
-      text(t.label, tx + 16, ty + 4, 7, active ? GOLD : INK);
+      clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
+        text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, active ? GOLD : INK);
+      });
       ctx.globalAlpha = 1;
       if (!active) addHit(`tp-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); switchGrimTab(t.id); });
     });
   }
 
   nine('grimPanel', x, y, W, H);
-  text(title, x + 12, y + 6, 11, GOLD);
   const pSize = 36;
+  const titleW = showPortrait ? W - 28 - pSize - 6 : W - 24;
+  text(clip(title, 11, titleW), x + 12, y + 6, 11, GOLD);
   if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);
   const textW = showPortrait ? W - 24 - pSize - 6 : W - 24;
+  const bodyTop = y + 24;
+  const bodyBottom = y + H - 25;
   const lines = raw.flatMap((l) => (l ? wrap(l, 9, textW) : ['']));
-  const per = Math.floor((H - 46) / lineH(9));
+  const per = Math.max(1, Math.floor((bodyBottom - bodyTop) / lineH(9)));
   const pages = Math.max(1, Math.ceil(lines.length / per));
   if (panel.page < 0 || panel.page >= pages) panel.page = fromTop ? 0 : pages - 1; // 기록은 마지막 쪽부터, 연대기는 맨 앞(최근)부터
-  lines.slice(panel.page * per, panel.page * per + per).forEach((l, i) => text(l, x + 12, y + 24 + i * lineH(9), 9, INK));
+  clipRect(x + 8, bodyTop - 1, textW + 6, bodyBottom - bodyTop + 1, () => {
+    lines.slice(panel.page * per, panel.page * per + per).forEach((l, i) => text(l, x + 12, bodyTop + i * lineH(9), 9, INK));
+  });
   const by = y + H - 22;
   const pageTxt = `${panel.page + 1}/${pages}`;
   text(pageTxt, x + 12, by + 4, 7, DIM);

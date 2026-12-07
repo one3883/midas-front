@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
 import { dayOf, seasonOf, type Season } from '../core/time';
+import { I, structBid } from '../map/map';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
+import { buildOverheadMap, type OverheadMap } from './overhead';
 import { recolorSeason } from './seasons';
 import { LAKE_SHEET, LAKE_SHEET_URL, lakeTileIds, lakeTileset, secondFrame } from './lakeTiles';
 import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
@@ -44,6 +46,9 @@ class VillageStage {
   private readonly lakeCells: [number, number, number][] = []; // 호수 칸 (x, y, 첫째 물결 장 gid)
   private readonly waterLayer: Phaser.Tilemaps.TilemapLayer | null;
   private lakeWave = 0;
+  private readonly overhead: OverheadMap;
+  private readonly tsByGid: Phaser.Tilemaps.Tileset[];
+  private curDepth = 0.01;
 
   constructor(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
     this.blends = blends;
@@ -62,6 +67,14 @@ class VillageStage {
     const sheets = data.tilesets.map(s => map.addTilesetImage(s.name, s.name)!);
     this.tiles = data.layers.map((l, index) => map.createLayer(l.name, sheets)!.setDepth(index - data.layers.length));
     this.waterLayer = this.tiles[data.layers.findIndex(l => l.name === WATER_LAYER)] ?? null;
+    this.tsByGid = [...map.tilesets].sort((a, b) => b.firstgid - a.firstgid);
+    this.overhead = buildOverheadMap();
+    // 나무 우듬지·건물 지붕·장터 천막은 정적 레이어에서 빼고 Y-정렬 전경으로 그린다
+    for (const [layerName, cells] of this.overhead.removedByLayer) {
+      const l = this.tiles[data.layers.findIndex((x) => x.name === layerName)];
+      if (!l) continue;
+      for (const idx of cells) l.removeTileAt(idx % W, (idx / W) | 0, true, false);
+    }
     this.hud = scene.textures.addCanvas('village-ui', uiCanvas)!;
     this.hudImage = scene.add.image(0, 0, this.hud).setOrigin(0).setScrollFactor(0).setDepth(1);
     this.applySeason(seasonOf(dayOf()));
@@ -96,9 +109,56 @@ class VillageStage {
     }
   }
 
+  setDepth(depth: number) {
+    this.curDepth = depth;
+  }
+
+  private tilesetFor(gid: number): Phaser.Tilemaps.Tileset | undefined {
+    for (const ts of this.tsByGid) if (gid >= ts.firstgid) return ts;
+    return undefined;
+  }
+
+  /** 화면에 보이는 우듬지·건물·울타리 타일을 기준 y(baseY) 깊이로 그린다 */
+  drawOverhead(camX: number, camY: number, cols: number, rows: number, S: number, inside: number, tintOf: (i: number) => number) {
+    const startX = Math.max(0, camX - 2);
+    const endX = Math.min(W - 1, camX + cols + 2);
+    const startY = Math.max(0, camY - 2);
+    const endY = Math.min(H - 1, camY + rows + 7);
+    for (let y = startY; y <= endY; y++) {
+      for (let x = startX; x <= endX; x++) {
+        const i = I(x, y);
+        const list = this.overhead.byCell[i];
+        if (!list) continue;
+        const tint = tintOf(i);
+        const wx = x * S;
+        const wy = y * S;
+        for (const ot of list) {
+          if (ot.isStruct && inside >= 0 && structBid[i] === inside) continue;
+          const ts = this.tilesetFor(ot.gid);
+          const tex = ts?.image;
+          if (!ts || !tex) continue;
+          const local = ot.gid - ts.firstgid;
+          const frame = String(local);
+          if (!tex.has(frame)) {
+            const imgW = tex.source[0]?.width ?? 0;
+            const colsTs = Math.max(1, ts.columns || Math.floor(imgW / tileSize));
+            tex.add(frame, 0, (local % colsTs) * tileSize, Math.floor(local / colsTs) * tileSize, tileSize, tileSize);
+          }
+          let image = this.pictures[this.used++];
+          if (!image) this.pictures.push(image = this.scene.add.image(0, 0, tex.key, frame));
+          image.setTexture(tex.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
+            .setPosition(wx, wy).setDisplaySize(S, S)
+            .setBlendMode('NORMAL').setAlpha(1).setTint(tint)
+            .setDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001);
+        }
+      }
+    }
+  }
+
   begin() {
     this.applySeason(seasonOf(dayOf()));
     this.waveLake();
+    this.curDepth = 0.01;
     this.used = 0;
     this.frame++;
     this.hud.setSize(BASE_W, BASE_H);
@@ -127,7 +187,7 @@ class VillageStage {
     if (!image) this.pictures.push(image = this.scene.add.image(0, 0, texture, frame));
     image.setTexture(texture.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
       .setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w, h)
-      .setBlendMode('NORMAL').setAlpha(1);
+      .setBlendMode('NORMAL').setAlpha(1).setTint(0xffffff).setDepth(this.curDepth);
     return image;
   }
 
@@ -145,6 +205,7 @@ class VillageStage {
     const previous = this.pictures[this.used - 1];
     // 가로로 붙은 같은 농도의 밤 그림자는 한 장으로 늘린다.
     if (previous && previous.texture.getSourceImage() === pixel && previous.alpha === alpha && previous.blendMode === blend
+      && previous.depth === this.curDepth
       && previous.y === cam.camY * cam.cell + y && previous.x + previous.displayWidth === cam.camX * cam.cell + x) {
       previous.displayWidth += size;
       return;

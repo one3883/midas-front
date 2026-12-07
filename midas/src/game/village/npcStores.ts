@@ -1,0 +1,1075 @@
+// 장터 상인·무역주 상단·낚시꾼·빵집/여관·대장간/직물점·사냥꾼·가축 거래를
+// 모두 ui/storePanel.ts의 아이콘 격자 + 클릭 설명 UI로 통합한다.
+
+import { J } from '../core/korean';
+import { G } from '../core/state';
+import { dayOf, seasonOf } from '../core/time';
+import type { Building, LivestockKind, Npc } from '../core/types';
+import { CROPS, CROP_IDS, inSeason, wheat } from '../map/crops';
+import { generalStore, houses, innH } from '../map/map';
+import { ITEM_NAMES, RELIC_FIRST, addItem, countItem, removeItem } from '../player/inventory';
+import { P } from '../player/player';
+import { equipRelic } from '../player/relics';
+import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag } from '../rules/trade';
+import { describeItem } from '../ui/bagPanel';
+import { openCatalogStore, type ShopEntry } from '../ui/storePanel';
+import { SELLABLE } from '../units/people';
+import { addBond } from '../units/relations';
+import { addStock, ensureHouseFields } from './farmEconomy';
+import { BAIT_PRICE, FISH_MAP, RODS, TRAP_BOBBER_PRICE, payFisherHouse } from './fishing';
+import { GOODS } from './goods';
+import { LIVESTOCK_LABELS } from './households';
+import { LIVESTOCK_CAP, LIVESTOCK_PRICES, buyLivestockForHouse, sellLivestockFromHouse } from './livestock';
+import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
+
+/** 마을 공동 물품 재고 조회 */
+export function villageGoodStock(id: string, priority: Building[]): { seller: Building | null; total: number } {
+  const seen = new Set<Building>();
+  const list: Building[] = [];
+  for (const b of [...priority, generalStore, innH, ...houses]) {
+    if (seen.has(b)) continue;
+    seen.add(b);
+    list.push(b);
+  }
+  let seller: Building | null = null;
+  let total = 0;
+  for (const b of list) {
+    const q = b.goods?.[id] ?? 0;
+    if (q > 0) {
+      if (!seller) seller = b;
+      total += q;
+    }
+  }
+  return { seller, total };
+}
+
+/** 마을 재고 또는 무역주 상단 물품 1개 이상 구매 */
+export function buyVillageOrCaravanGood(
+  id: string,
+  isCaravan: boolean,
+  priority: Building[],
+  qty = 1,
+): { ok: boolean; reason?: string; seller?: Building; bought: number } {
+  const info = GOODS[id];
+  if (!info || qty <= 0) return { ok: false, reason: '살 물건이 없다', bought: 0 };
+  if (isCaravan) {
+    const total = info.price * qty;
+    if (G.money < total) return { ok: false, reason: `돈이 모자란다 (${total}닢 필요)`, bought: 0 };
+    G.money -= total;
+    addItem(P.inv, id, qty);
+    return { ok: true, bought: qty };
+  }
+  let bought = 0;
+  for (let i = 0; i < qty; i++) {
+    if (G.money < info.price) break;
+    const { seller } = villageGoodStock(id, priority);
+    if (!seller) break;
+    ensureHouseFields(seller);
+    addStock(seller.goods!, id, -1);
+    G.money -= info.price;
+    seller.money += info.price;
+    seller.dailyEarned = (seller.dailyEarned ?? 0) + info.price;
+    addItem(P.inv, id, 1);
+    bought++;
+  }
+  if (bought > 0) refreshVillageShortages();
+  if (bought <= 0) {
+    return {
+      ok: false,
+      reason: G.money < info.price ? `돈이 모자란다 (${info.price}닢 필요)` : '지금 마을에 재고가 없다',
+      bought: 0,
+    };
+  }
+  return { ok: true, bought };
+}
+
+function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
+  const entries: ShopEntry[] = [];
+  const priority = [n.home, innH];
+  const season = seasonOf(dayOf());
+
+  // 1) 식량·생활 물품
+  for (const id of ['bread', 'meat', 'milk', 'egg', 'flour'] as const) {
+    const info = GOODS[id];
+    const stock = isCaravan ? null : villageGoodStock(id, priority).total;
+    const have = countItem(P.inv, id);
+    const affordable = Math.floor(G.money / info.price);
+    const maxQty = stock === null ? affordable : Math.min(stock, affordable);
+    entries.push({
+      key: `good:${id}`,
+      icon: id,
+      name: info.name,
+      unit: info.unit,
+      price: info.price,
+      desc: describeItem(id) || info.name,
+      meta: `${stock !== null ? `재고 ${stock} · ` : ''}가진 것 ${have}`,
+      countLabel: `${info.price}`,
+      maxQty,
+      bulkStep: 5,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: stock !== null && stock <= 0 ? '지금 마을에 재고가 없다' : `돈이 모자란다 (${info.price}닢 필요)`,
+      onTrade: (q) => {
+        const res = buyVillageOrCaravanGood(id, isCaravan, priority, q);
+        return {
+          ok: res.ok,
+          msg: res.ok
+            ? `${J(`${info.name} ${res.bought}${info.unit}`, '을', '를')} ${info.price * res.bought}닢에 샀다.`
+            : res.reason ?? '사지 못했다.',
+        };
+      },
+    });
+  }
+
+  // 2) 제철 씨앗 (+ 상단 하룻밤 씨앗)
+  for (const id of CROP_IDS.filter((cid) => inSeason(CROPS[cid], season))) {
+    const c = CROPS[id];
+    const seedId = c.seedItem;
+    const have = countItem(P.inv, seedId);
+    const most = Math.floor(G.money / c.seedPrice);
+    entries.push({
+      key: `seed:${seedId}`,
+      icon: seedId,
+      name: ITEM_NAMES[seedId] ?? `${c.name} 씨앗`,
+      unit: '개',
+      price: c.seedPrice,
+      desc: `${describeItem(seedId)} (${season} 제철)`,
+      meta: `가진 것 ${have}`,
+      countLabel: `${c.seedPrice}`,
+      maxQty: most,
+      bulkStep: 5,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: most < 1 ? `돈이 모자란다 (${c.seedPrice}닢 필요)` : undefined,
+      onTrade: (q) => {
+        const cost = c.seedPrice * q;
+        if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
+        G.money -= cost;
+        addItem(P.inv, seedId, q);
+        return { ok: true, msg: `${ITEM_NAMES[seedId]} ${q}개를 ${cost}닢에 샀다.` };
+      },
+    });
+  }
+
+  if (isCaravan && wheat.overnightSeedPrice) {
+    const p = wheat.overnightSeedPrice;
+    const most = Math.floor(G.money / p);
+    entries.push({
+      key: 'seed:overnightSeed',
+      icon: 'overnightSeed',
+      name: '하룻밤 씨앗',
+      unit: '개',
+      price: p,
+      desc: describeItem('overnightSeed'),
+      meta: `가진 것 ${countItem(P.inv, 'overnightSeed')}`,
+      countLabel: `${p}`,
+      maxQty: most,
+      bulkStep: 5,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: most < 1 ? `돈이 모자란다 (${p}닢 필요)` : undefined,
+      onTrade: (q) => {
+        const cost = p * q;
+        if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
+        G.money -= cost;
+        addItem(P.inv, 'overnightSeed', q);
+        return { ok: true, msg: `하룻밤 씨앗 ${q}개를 ${cost}닢에 샀다.` };
+      },
+    });
+  }
+
+  // 3) 무역주 상단 도매·장비·유물
+  if (isCaravan) {
+    entries.push({
+      key: 'bundle:bread3',
+      icon: 'bread',
+      name: '구호 빵 3덩이 묶음',
+      unit: '묶음',
+      price: 9,
+      desc: '무역주 상단 도매 묶음. 중개나 굶는 이웃 구휼에 유용한 빵 3덩이를 싸게 구한다.',
+      meta: `가진 빵 ${countItem(P.inv, 'bread')}덩이`,
+      badge: '×3',
+      countLabel: '9',
+      maxQty: Math.floor(G.money / 9),
+      actionLabel: '묶음 사기',
+      disabledReason: G.money < 9 ? '돈이 모자란다 (9닢 필요)' : undefined,
+      onTrade: () => {
+        if (G.money < 9) return { ok: false, msg: '돈이 모자란다 (9닢 필요).' };
+        G.money -= 9;
+        addItem(P.inv, 'bread', 3);
+        return { ok: true, msg: '무역주 상단에게 구호 빵 3덩이를 9닢에 구했다.' };
+      },
+    });
+
+    entries.push({
+      key: 'bundle:hide2',
+      icon: 'hide',
+      name: '수입 가죽 2장 묶음',
+      unit: '묶음',
+      price: 4,
+      desc: '대장간·직물점에 납품하거나 장인 영감 재료로 쓸 수 있는 수입 가죽 2장 묶음.',
+      meta: `가진 가죽 ${countItem(P.inv, 'hide')}장`,
+      badge: '×2',
+      countLabel: '4',
+      maxQty: Math.floor(G.money / 4),
+      actionLabel: '묶음 사기',
+      disabledReason: G.money < 4 ? '돈이 모자란다 (4닢 필요)' : undefined,
+      onTrade: () => {
+        if (G.money < 4) return { ok: false, msg: '돈이 모자란다 (4닢 필요).' };
+        G.money -= 4;
+        addItem(P.inv, 'hide', 2);
+        return { ok: true, msg: '수입 가죽 2장을 4닢에 구했다.' };
+      },
+    });
+
+    entries.push({
+      key: 'caravan:tool',
+      icon: 'tool',
+      name: '수입 작업 도구',
+      unit: '점',
+      price: 5,
+      desc: describeItem('tool'),
+      meta: `가진 것 ${countItem(P.inv, 'tool')}`,
+      countLabel: '5',
+      maxQty: Math.floor(G.money / 5),
+      bulkStep: 3,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: G.money < 5 ? '돈이 모자란다 (5닢 필요)' : undefined,
+      onTrade: (q) => {
+        const cost = 5 * q;
+        if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
+        G.money -= cost;
+        addItem(P.inv, 'tool', q);
+        return { ok: true, msg: `수입 작업 도구 ${q}점을 ${cost}닢에 구했다.` };
+      },
+    });
+
+    const equipItems: {
+      id: string;
+      name: string;
+      price: number;
+      owned: boolean;
+      bulk?: boolean;
+      buy: (q: number) => string;
+    }[] = [
+      {
+        id: 'bow',
+        name: '사냥활',
+        price: 35,
+        owned: countItem(P.inv, 'bow') > 0,
+        buy: () => {
+          addItem(P.inv, 'bow', 1);
+          return '붉은 느릅나무 사냥활을 35닢에 샀다. 전투에서 [활 쏘기]를 쓸 수 있다.';
+        },
+      },
+      {
+        id: 'torch',
+        name: '횃불',
+        price: 12,
+        owned: false,
+        bulk: true,
+        buy: (q) => {
+          addItem(P.inv, 'torch', q);
+          return `횃불 ${q}개를 ${12 * q}닢에 샀다. 야생동물 [위협 추방]에 쓸 수 있다.`;
+        },
+      },
+      {
+        id: 'bracelet',
+        name: '바람통 팔찌',
+        price: 150,
+        owned: !!P.bracelet,
+        buy: () => {
+          P.bracelet = 1;
+          equipRelic('bracelet');
+          return '바람통 팔찌를 찼다. 주먹을 내지르면 공기포가 터져 방어를 뚫는다.';
+        },
+      },
+      {
+        id: 'soap',
+        name: '힘 씻는 비누',
+        price: 180,
+        owned: !!(P.soap ?? 0),
+        buy: () => {
+          P.soap = (P.soap ?? 0) + 1;
+          equipRelic('soap');
+          return '힘 씻는 비누를 샀다. 적의 기세와 살기를 씻어 무력화한다.';
+        },
+      },
+      {
+        id: 'rubberBand',
+        name: '늘어나는 고무줄',
+        price: 320,
+        owned: !!(P.rubberBand ?? 0),
+        buy: () => {
+          P.rubberBand = (P.rubberBand ?? 0) + 1;
+          equipRelic('rubberBand');
+          return '늘어나는 고무줄을 구했다. 전투에서 상대를 묶어 생포할 수 있다.';
+        },
+      },
+      {
+        id: 'skeletonKey',
+        name: '만능 열쇠',
+        price: 350,
+        owned: !!P.skeletonKey,
+        buy: () => {
+          P.skeletonKey = 1;
+          equipRelic('skeletonKey');
+          return '만능 열쇠를 구했다. 잠긴 금고도 소모 없이 열 수 있다.';
+        },
+      },
+      {
+        id: 'dew',
+        name: '사흘 이슬',
+        price: 500,
+        owned: false,
+        bulk: true,
+        buy: (q) => {
+          G.pdew += q;
+          equipRelic('dew');
+          return `사흘 이슬 ${q}병을 ${500 * q}닢에 샀다. 한 방울이면 뒤틀린 자도 잠든다.`;
+        },
+      },
+      {
+        id: 'doll',
+        name: '대역 인형',
+        price: 800,
+        owned: !!P.doll,
+        buy: () => {
+          P.doll = 1;
+          equipRelic('doll');
+          return '대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.';
+        },
+      },
+    ];
+
+    for (const eq of equipItems) {
+      const most = eq.owned ? 0 : eq.bulk ? Math.floor(G.money / eq.price) : G.money >= eq.price ? 1 : 0;
+      entries.push({
+        key: `caravan:${eq.id}`,
+        icon: eq.id,
+        name: eq.name,
+        unit: '개',
+        price: eq.price,
+        desc: describeItem(eq.id),
+        meta: eq.owned ? '이미 보유 중' : eq.id === 'dew' ? `보유 ${G.pdew}병` : undefined,
+        badge: eq.owned ? '보유' : undefined,
+        countLabel: `${eq.price}`,
+        maxQty: most,
+        bulkStep: eq.bulk ? 3 : undefined,
+        actionLabel: '사기',
+        disabledReason: eq.owned ? '이미 지니고 있다' : `돈이 모자란다 (${eq.price}닢 필요)`,
+        onTrade: (q) => {
+          const cost = eq.price * q;
+          if (eq.owned || G.money < cost) return { ok: false, msg: eq.owned ? '이미 보유 중이다.' : `돈이 모자란다 (${cost}닢 필요).` };
+          G.money -= cost;
+          return { ok: true, msg: eq.buy(q) };
+        },
+      });
+    }
+
+    if (G.smuggleFavor > 0) {
+      entries.push({
+        key: 'smuggle:dew',
+        icon: 'dew',
+        name: '사흘 이슬 [은폐 특가]',
+        unit: '병',
+        price: 350,
+        desc: `은폐 조력 신뢰(${G.smuggleFavor}회)로 몰래 건네받는 사흘 이슬 특가.`,
+        meta: `보유 ${G.pdew}병`,
+        badge: '특가',
+        countLabel: '350',
+        maxQty: Math.floor(G.money / 350),
+        actionLabel: '사기',
+        disabledReason: G.money < 350 ? '돈이 모자란다 (350닢 필요)' : undefined,
+        onTrade: () => {
+          if (G.money < 350) return { ok: false, msg: '돈이 모자란다 (350닢 필요).' };
+          G.money -= 350;
+          G.pdew++;
+          equipRelic('dew');
+          return { ok: true, msg: '상인이 몰래 꺼낸 사흘 이슬을 350닢에 넘겨받았다.' };
+        },
+      });
+      entries.push({
+        key: 'smuggle:bread3',
+        icon: 'bread',
+        name: '암시장 구호 빵 3덩이',
+        unit: '묶음',
+        price: 6,
+        desc: `은폐 조력 신뢰로 빼돌려 받는 비축 빵 3덩이 묶음.`,
+        meta: `가진 빵 ${countItem(P.inv, 'bread')}덩이`,
+        badge: '×3',
+        countLabel: '6',
+        maxQty: Math.floor(G.money / 6),
+        actionLabel: '묶음 사기',
+        disabledReason: G.money < 6 ? '돈이 모자란다 (6닢 필요)' : undefined,
+        onTrade: () => {
+          if (G.money < 6) return { ok: false, msg: '돈이 모자란다 (6닢 필요).' };
+          G.money -= 6;
+          addItem(P.inv, 'bread', 3);
+          return { ok: true, msg: '구호용 비축 빵 3덩이를 6닢에 빼돌려 받았다.' };
+        },
+      });
+    }
+  }
+
+  return entries;
+}
+
+function makeMerchantSellEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
+  const entries: ShopEntry[] = [];
+  if (G.pknots > 0) {
+    const per = isCaravan ? 180 : 150;
+    entries.push({
+      key: 'sell:knot',
+      icon: 'knot',
+      name: '뒤틀림 핵',
+      unit: '개',
+      price: per,
+      desc: describeItem('knot'),
+      meta: `보유 ${G.pknots}개 · ${isCaravan ? '상단 우대가' : '마을 시세'}`,
+      countLabel: `×${G.pknots}`,
+      maxQty: G.pknots,
+      bulkStep: 5,
+      bulkLabel: '전부',
+      actionLabel: '팔기',
+      onTrade: (q) => {
+        const amt = Math.min(q, G.pknots);
+        if (amt <= 0) return { ok: false, msg: '팔 핵이 없다.' };
+        G.pknots -= amt;
+        const pay = per * amt;
+        G.money += pay;
+        return { ok: true, msg: `${J(n.name, '이', '가')} 핵 ${amt}개를 감정하고 ${pay}닢을 치렀다.` };
+      },
+    });
+  }
+
+  if (P.hair > 0) {
+    const v = P.mat === '금' ? 30 : SELLABLE.includes(P.mat ?? '') || P.revealed ? 4 : 0;
+    if (v > 0) {
+      entries.push({
+        key: 'sell:hair',
+        icon: 'hair',
+        name: '바꾼 머리카락',
+        unit: '묶음',
+        price: v,
+        desc: describeItem('hair'),
+        meta: `보유 ${P.hair}`,
+        countLabel: `×${P.hair}`,
+        maxQty: P.hair,
+        bulkStep: 5,
+        bulkLabel: '전부',
+        actionLabel: '팔기',
+        onTrade: (q) => {
+          const amt = Math.min(q, P.hair);
+          if (amt <= 0) return { ok: false, msg: '팔 머리카락이 없다.' };
+          P.hair -= amt;
+          G.money += v * amt;
+          return { ok: true, msg: `바꾼 머리카락 ${amt}묶음을 ${v * amt}닢에 팔았다.` };
+        },
+      });
+    }
+  }
+
+  for (const id of Object.keys(GOODS)) {
+    const cnt = countItem(P.inv, id);
+    if (cnt <= 0) continue;
+    const unit = sellPrice(id) ?? Math.max(1, Math.floor(GOODS[id].price / 2));
+    const tag = sellPriceTag(id);
+    const maxQty = isCaravan ? cnt : Math.min(cnt, Math.floor(n.home.money / unit));
+    entries.push({
+      key: `sellGood:${id}`,
+      icon: id,
+      name: GOODS[id].name,
+      unit: GOODS[id].unit,
+      price: unit,
+      desc: `${describeItem(id)}${tag ? ` (${tag})` : ''}`,
+      meta: `보유 ${cnt}${GOODS[id].unit}${!isCaravan && maxQty < 1 ? ` · 상인 금고 부족(${n.home.money}닢)` : ''}`,
+      badge: tag ? (tag.startsWith('급구') ? '×2' : '+50%') : undefined,
+      countLabel: `×${cnt}`,
+      maxQty,
+      bulkStep: 5,
+      bulkLabel: '전부',
+      actionLabel: '팔기',
+      disabledReason: !isCaravan ? `상인 금고가 모자란다 (보유 ${n.home.money}닢)` : undefined,
+      onTrade: (q) => {
+        const pay = unit * q;
+        if (!isCaravan) {
+          ensureHouseFields(n.home);
+          if (n.home.money < pay) return { ok: false, msg: `상인 금고가 모자란다 (${n.home.money}닢).` };
+          n.home.money -= pay;
+          n.home.dailySpent = (n.home.dailySpent ?? 0) + pay;
+          addStock(n.home.goods!, id, q);
+        }
+        removeItem(P.inv, id, q);
+        G.money += pay;
+        refreshVillageShortages();
+        return { ok: true, msg: `${J(`${GOODS[id].name} ${q}${GOODS[id].unit}`, '을', '를')} 넘기고 ${pay}닢을 받았다.` };
+      },
+    });
+  }
+
+  for (const id of CROP_IDS) {
+    const cnt = countItem(P.inv, id);
+    if (cnt <= 0) continue;
+    const c = CROPS[id];
+    const unit = sellPrice(id) ?? c.salePrice;
+    const tag = sellPriceTag(id);
+    const maxQty = isCaravan ? cnt : Math.min(cnt, Math.floor(n.home.money / unit));
+    entries.push({
+      key: `sellCrop:${id}`,
+      icon: id,
+      name: c.name,
+      unit: c.unit,
+      price: unit,
+      desc: `${describeItem(id)}${tag ? ` (${tag})` : ''}`,
+      meta: `보유 ${cnt}${c.unit}`,
+      badge: tag ? (tag.startsWith('급구') ? '×2' : '+50%') : undefined,
+      countLabel: `×${cnt}`,
+      maxQty,
+      bulkStep: 5,
+      bulkLabel: '전부',
+      actionLabel: '팔기',
+      disabledReason: !isCaravan ? `상인 금고가 모자란다 (보유 ${n.home.money}닢)` : undefined,
+      onTrade: (q) => {
+        const pay = unit * q;
+        if (!isCaravan) {
+          ensureHouseFields(n.home);
+          if (n.home.money < pay) return { ok: false, msg: `상인 금고가 모자란다 (${n.home.money}닢).` };
+          n.home.money -= pay;
+          n.home.dailySpent = (n.home.dailySpent ?? 0) + pay;
+          addStock(n.home.pantry!, id, q);
+        }
+        removeItem(P.inv, id, q);
+        G.money += pay;
+        refreshVillageShortages();
+        return { ok: true, msg: `${J(`${c.name} ${q}${c.unit}`, '을', '를')} 넘기고 ${pay}닢을 받았다.` };
+      },
+    });
+  }
+
+  return entries;
+}
+
+function makeLivestockEntries(n: Npc): ShopEntry[] {
+  const entries: ShopEntry[] = [];
+  for (const k of ['chicken', 'sheep', 'cow'] as LivestockKind[]) {
+    const cur = G.animals.filter((a) => a.homeIdx === P.home.id && a.kind === k).length;
+    const price = LIVESTOCK_PRICES[k];
+    const cap = LIVESTOCK_CAP[k];
+    entries.push({
+      key: `liveBuy:${k}`,
+      icon: k,
+      name: `${LIVESTOCK_LABELS[k]} 사기`,
+      unit: '마리',
+      price,
+      desc: `${describeItem(k)} 우리 집 현재 ${cur}/${cap}마리.`,
+      meta: `${cur}/${cap}마리`,
+      countLabel: `${price}`,
+      maxQty: cur < cap && G.money >= price ? 1 : 0,
+      actionLabel: '들이기',
+      disabledReason: cur >= cap ? '우리 집 축사가 가득 찼다' : `돈이 모자란다 (${price}닢 필요)`,
+      onTrade: () => {
+        const ok = buyLivestockForHouse(P.home, k, n.home, true);
+        return { ok, msg: ok ? `${J(LIVESTOCK_LABELS[k], '을', '를')} ${price}닢에 데려왔다.` : '데려오지 못했다.' };
+      },
+    });
+    if (cur > 0) {
+      const refund = Math.round(price * 0.65);
+      entries.push({
+        key: `liveSell:${k}`,
+        icon: k,
+        name: `${LIVESTOCK_LABELS[k]} 팔기`,
+        unit: '마리',
+        price: refund,
+        desc: `집 축사에 기르던 ${LIVESTOCK_LABELS[k]} 1마리를 장터에 넘긴다.`,
+        meta: `우리 집 ${cur}/${cap}마리`,
+        badge: '매입',
+        countLabel: `+${refund}`,
+        maxQty: 1,
+        actionLabel: '팔기',
+        onTrade: () => {
+          const ok = sellLivestockFromHouse(P.home, k, n.home, true);
+          return { ok, msg: ok ? `${J(LIVESTOCK_LABELS[k], '을', '를')} ${refund}닢에 팔았다.` : '팔지 못했다.' };
+        },
+      });
+    }
+  }
+  return entries;
+}
+
+/** 장터 상인 · 무역주 상단 통합 아이콘 상점 열기 */
+export function openMerchantStore(n: Npc, isCaravan: boolean) {
+  const tabs = [
+    { id: 'buy', label: '사기', build: () => makeMerchantBuyEntries(n, isCaravan) },
+    {
+      id: 'sell',
+      label: '팔기',
+      build: () => makeMerchantSellEntries(n, isCaravan),
+      bulkAll: () => {
+        const sellGoods = Object.keys(GOODS).filter((id) => countItem(P.inv, id) > 0);
+        const sellCrops = CROP_IDS.filter((id) => countItem(P.inv, id) > 0);
+        if (!sellGoods.length && !sellCrops.length) return null;
+        return {
+          label: '물품 전부 넘기기',
+          fn: () => {
+            let total = 0;
+            for (const id of sellGoods) {
+              const cnt = countItem(P.inv, id);
+              const unit = sellPrice(id) ?? Math.max(1, Math.floor(GOODS[id].price / 2));
+              total += cnt * unit;
+            }
+            for (const id of sellCrops) {
+              const cnt = countItem(P.inv, id);
+              const unit = sellPrice(id) ?? CROPS[id].salePrice;
+              total += cnt * unit;
+            }
+            if (!isCaravan && n.home.money < total) {
+              return `상인 금고가 모자란다 (${total}닢 필요, 보유 ${n.home.money}닢).`;
+            }
+            if (!isCaravan) {
+              ensureHouseFields(n.home);
+              n.home.money -= total;
+              n.home.dailySpent = (n.home.dailySpent ?? 0) + total;
+            }
+            for (const id of sellGoods) {
+              const st = P.inv.find((item) => item.id === id);
+              const q = st?.n ?? 0;
+              if (st) st.n = 0;
+              if (!isCaravan && q > 0) addStock(n.home.goods!, id, q);
+            }
+            for (const id of sellCrops) {
+              const st = P.inv.find((item) => item.id === id);
+              const q = st?.n ?? 0;
+              if (st) st.n = 0;
+              if (!isCaravan && q > 0) addStock(n.home.pantry!, id, q);
+            }
+            P.inv = P.inv.filter((item, idx) => idx < RELIC_FIRST || item.n > 0);
+            G.money += total;
+            refreshVillageShortages();
+            return `가진 물품을 모두 넘기고 ${total}닢을 받았다.`;
+          },
+        };
+      },
+    },
+  ];
+  if (!isCaravan) {
+    tabs.push({ id: 'livestock', label: '가축', build: () => makeLivestockEntries(n) });
+  }
+  openCatalogStore({
+    title: isCaravan ? '무역주 상단' : '장터 좌판',
+    keeper: n.name,
+    greeting: isCaravan ? '무역주 물건이야. 유물도 있지.' : '필요한 물건이 있으면 찬찬히 살펴봐.',
+    vaultLabel: isCaravan ? undefined : () => `금고 ${n.home.money}닢`,
+    tabs,
+  });
+}
+
+/** 호숫가 낚시꾼 상점 아이콘 창 열기 */
+export function openFisherStore(n: Npc) {
+  const buildBuy = (): ShopEntry[] => {
+    const entries: ShopEntry[] = RODS.map((rod) => {
+      const owned = countItem(P.inv, rod.id) > 0;
+      return {
+        key: `rod:${rod.id}`,
+        icon: rod.id,
+        name: rod.name,
+        unit: '대',
+        price: rod.price,
+        desc: rod.desc,
+        meta: owned ? '보유 중' : undefined,
+        badge: owned ? '보유' : undefined,
+        countLabel: `${rod.price}`,
+        maxQty: owned || G.money < rod.price ? 0 : 1,
+        actionLabel: '사기',
+        disabledReason: owned ? '이미 지니고 있다' : `돈이 모자란다 (${rod.price}닢 필요)`,
+        onTrade: () => {
+          if (owned || G.money < rod.price) return { ok: false, msg: owned ? '이미 보유 중이다.' : '돈이 모자란다.' };
+          G.money -= rod.price;
+          addItem(P.inv, rod.id, 1);
+          payFisherHouse(rod.price, `${rod.name} 판매 +${rod.price}닢`);
+          return { ok: true, msg: `${J(rod.name, '을', '를')} ${rod.price}닢에 샀다.` };
+        },
+      };
+    });
+    entries.push({
+      key: 'fish:bait',
+      icon: 'bait',
+      name: '지렁이 미끼',
+      unit: '개',
+      price: BAIT_PRICE,
+      desc: describeItem('bait'),
+      meta: `가진 것 ${countItem(P.inv, 'bait')}개`,
+      countLabel: `${BAIT_PRICE}`,
+      maxQty: Math.floor(G.money / BAIT_PRICE),
+      bulkStep: 5,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: G.money < BAIT_PRICE ? `돈이 모자란다 (${BAIT_PRICE}닢 필요)` : undefined,
+      onTrade: (q) => {
+        const total = BAIT_PRICE * q;
+        if (G.money < total) return { ok: false, msg: `돈이 모자란다 (${total}닢 필요).` };
+        G.money -= total;
+        addItem(P.inv, 'bait', q);
+        payFisherHouse(total, `미끼 ${q}개 판매 +${total}닢`);
+        return { ok: true, msg: `지렁이 미끼 ${q}개를 ${total}닢에 샀다.` };
+      },
+    });
+    entries.push({
+      key: 'fish:trapBobber',
+      icon: 'trapBobber',
+      name: '함정 찌',
+      unit: '개',
+      price: TRAP_BOBBER_PRICE,
+      desc: describeItem('trapBobber'),
+      meta: `가진 것 ${countItem(P.inv, 'trapBobber')}개`,
+      countLabel: `${TRAP_BOBBER_PRICE}`,
+      maxQty: Math.floor(G.money / TRAP_BOBBER_PRICE),
+      bulkStep: 3,
+      actionLabel: '사기',
+      disabledReason: G.money < TRAP_BOBBER_PRICE ? `돈이 모자란다 (${TRAP_BOBBER_PRICE}닢 필요)` : undefined,
+      onTrade: (q) => {
+        const total = TRAP_BOBBER_PRICE * q;
+        if (G.money < total) return { ok: false, msg: `돈이 모자란다 (${total}닢 필요).` };
+        G.money -= total;
+        addItem(P.inv, 'trapBobber', q);
+        payFisherHouse(total, `함정 찌 ${q}개 판매 +${total}닢`);
+        return { ok: true, msg: `함정 찌 ${q}개를 ${total}닢에 샀다.` };
+      },
+    });
+    return entries;
+  };
+
+  const buildSell = (): ShopEntry[] => {
+    const entries: ShopEntry[] = [];
+    for (const f of FISH_MAP.values()) {
+      const cnt = countItem(P.inv, f.id);
+      if (cnt <= 0) continue;
+      entries.push({
+        key: `sellFish:${f.id}`,
+        icon: f.id,
+        name: f.name,
+        unit: f.unit,
+        price: f.price,
+        desc: describeItem(f.id),
+        meta: `가진 것 ${cnt}${f.unit}`,
+        countLabel: `×${cnt}`,
+        maxQty: cnt,
+        bulkStep: 5,
+        bulkLabel: '전부',
+        actionLabel: '팔기',
+        onTrade: (q) => {
+          if (!removeItem(P.inv, f.id, q)) return { ok: false, msg: '팔 물고기가 없다.' };
+          const pay = f.price * q;
+          G.money += pay;
+          return { ok: true, msg: `${J(`${f.name} ${q}${f.unit}`, '을', '를')} ${pay}닢에 팔았다.` };
+        },
+      });
+    }
+    return entries;
+  };
+
+  openCatalogStore({
+    title: '낚시꾼의 집',
+    keeper: n.name,
+    greeting: '호수 냄새가 아주 좋구먼! 낚싯대나 미끼를 살펴보게.',
+    tabs: [
+      { id: 'buy', label: '사기', build: buildBuy },
+      {
+        id: 'sell',
+        label: '물고기 팔기',
+        build: buildSell,
+        bulkAll: () => {
+          const list = [...FISH_MAP.values()].filter((f) => countItem(P.inv, f.id) > 0);
+          if (!list.length) return null;
+          return {
+            label: '물고기 전부 팔기',
+            fn: () => {
+              let pay = 0;
+              let cntAll = 0;
+              for (const f of list) {
+                const c = countItem(P.inv, f.id);
+                if (c > 0 && removeItem(P.inv, f.id, c)) {
+                  pay += f.price * c;
+                  cntAll += c;
+                }
+              }
+              G.money += pay;
+              return `물고기 ${cntAll}마리를 넘기고 ${pay}닢을 받았다.`;
+            },
+          };
+        },
+      },
+    ],
+  });
+}
+
+/** 제빵사·여관 주인·조리사 통합 음식 사기 · 재료 납품 아이콘 상점 */
+export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy') {
+  const buildBuy = (): ShopEntry[] => {
+    const items = n.job === '제빵사' ? (['bread', 'flour'] as const) : (['bread', 'stew', 'milk'] as const);
+    return items.map((id) => {
+      const info = GOODS[id];
+      const stock = villageGoodStock(id, [innH, n.home]).total;
+      const have = countItem(P.inv, id);
+      const maxQty = Math.min(stock, Math.floor(G.money / info.price));
+      return {
+        key: `innBuy:${id}`,
+        icon: id,
+        name: info.name,
+        unit: info.unit,
+        price: info.price,
+        desc: describeItem(id),
+        meta: `재고 ${stock} · 가진 것 ${have}`,
+        countLabel: `${info.price}`,
+        maxQty,
+        bulkStep: 3,
+        bulkLabel: '최대',
+        actionLabel: '사기',
+        disabledReason: stock <= 0 ? '지금 가게에 재고가 없다' : `돈이 모자란다 (${info.price}닢 필요)`,
+        onTrade: (q) => {
+          const res = buyVillageOrCaravanGood(id, false, [innH, n.home], q);
+          return {
+            ok: res.ok,
+            msg: res.ok
+              ? `${J(`${info.name} ${res.bought}${info.unit}`, '을', '를')} ${info.price * res.bought}닢에 샀다.`
+              : res.reason ?? '사지 못했다.',
+          };
+        },
+      };
+    });
+  };
+
+  const buildDeliver = (): ShopEntry[] => {
+    return (['meat', 'flour', 'egg', 'milk'] as const).map((id) => {
+      const info = GOODS[id];
+      const have = countItem(P.inv, id);
+      const unitPrice = directDeliveryPrice(id);
+      const tag = sellPriceTag(id);
+      const maxQty = Math.min(have, Math.floor(n.home.money / unitPrice));
+      return {
+        key: `innDeliv:${id}`,
+        icon: id,
+        name: `${info.name} 납품`,
+        unit: info.unit,
+        price: unitPrice,
+        desc: `${describeItem(id)} 직거래 납품가 ${unitPrice}닢${tag ? ` (${tag})` : ''}.`,
+        meta: `가진 것 ${have}${info.unit} · 가게 금고 ${n.home.money}닢`,
+        badge: tag ? (tag.startsWith('급구') ? '×2' : '+50%') : '납품',
+        countLabel: `×${have}`,
+        maxQty,
+        bulkStep: 5,
+        bulkLabel: '전부',
+        actionLabel: '납품',
+        disabledReason: have <= 0 ? `가진 ${info.name}이(가) 없다` : `상대 금고가 모자란다 (${n.home.money}닢)`,
+        onTrade: (q) => {
+          const res = deliverGoodToHouse(P, n.home, id, q);
+          if (res.ok) addBond(n, 4 * res.qty);
+          return {
+            ok: res.ok,
+            msg: res.ok ? `${info.name} ${res.qty}${info.unit}을(를) 직접 대고 ${res.money}닢을 받았다.` : res.reason,
+          };
+        },
+      };
+    });
+  };
+
+  openCatalogStore({
+    title: n.job === '제빵사' ? '빵집 매대' : '중앙 여관 매대',
+    keeper: n.name,
+    greeting: G.crisis?.kind === 'bear' ? '곰 때문에 고기 구하기가 하늘의 별 따기야.' : '갓 구운 빵이나 따뜻한 식사가 필요해?',
+    vaultLabel: () => `금고 ${n.home.money}닢`,
+    initialTab,
+    tabs: [
+      { id: 'buy', label: '사기', build: buildBuy },
+      { id: 'deliver', label: '재료 납품', build: buildDeliver },
+    ],
+  });
+}
+
+/** 대장장이·재봉사 공방 거래 아이콘 상점 */
+export function openArtisanStore(n: Npc) {
+  const isSmith = n.job === '대장장이';
+  const wants = isSmith ? (['hide', 'tool'] as const) : (['hide', 'wool'] as const);
+
+  const buildDeliver = (): ShopEntry[] =>
+    wants.map((id) => {
+      const info = GOODS[id];
+      const have = countItem(P.inv, id);
+      const unitPrice = directDeliveryPrice(id);
+      const tag = sellPriceTag(id);
+      const maxQty = Math.min(have, Math.floor(n.home.money / unitPrice));
+      return {
+        key: `artDeliv:${id}`,
+        icon: id,
+        name: `${info.name} 납품`,
+        unit: info.unit,
+        price: unitPrice,
+        desc: `${describeItem(id)} 직거래 납품가 ${unitPrice}닢${tag ? ` (${tag})` : ''}.`,
+        meta: `가진 것 ${have}${info.unit} · 공방 금고 ${n.home.money}닢`,
+        badge: tag ? (tag.startsWith('급구') ? '×2' : '+50%') : '납품',
+        countLabel: `×${have}`,
+        maxQty,
+        bulkStep: 5,
+        bulkLabel: '전부',
+        actionLabel: '납품',
+        disabledReason: have <= 0 ? `가진 ${info.name}이(가) 없다` : `상대 금고가 모자란다 (${n.home.money}닢)`,
+        onTrade: (q) => {
+          const res = deliverGoodToHouse(P, n.home, id, q);
+          if (res.ok) addBond(n, 4 * res.qty);
+          return {
+            ok: res.ok,
+            msg: res.ok ? `${info.name} ${res.qty}${info.unit}을(를) 직접 대고 ${res.money}닢을 받았다.` : res.reason,
+          };
+        },
+      };
+    });
+
+  const buildSmithGear = (): ShopEntry[] => {
+    const curLock = P.home?.lock ?? 0;
+    const entries: ShopEntry[] = [
+      {
+        key: 'lock:woodenLock',
+        icon: 'woodenLock',
+        name: '나무 빗장 (1단계)',
+        unit: '개',
+        price: LOCK_PRICES[1],
+        desc: describeItem('woodenLock'),
+        meta: curLock >= 1 ? '이미 장착됨' : undefined,
+        badge: curLock >= 1 ? '장착' : undefined,
+        countLabel: `${LOCK_PRICES[1]}`,
+        maxQty: P.home && curLock < 1 && G.money >= LOCK_PRICES[1] ? 1 : 0,
+        actionLabel: '맞추기',
+        disabledReason: curLock >= 1 ? '집 궤짝에 이미 달려 있다' : `돈이 모자란다 (${LOCK_PRICES[1]}닢 필요)`,
+        onTrade: () => {
+          const ok = buyLock(n, 1);
+          return { ok, msg: ok ? `나무 빗장을 ${LOCK_PRICES[1]}닢에 맞춰 집 궤짝에 달았다.` : '맞추지 못했다.' };
+        },
+      },
+      {
+        key: 'lock:ironLock',
+        icon: 'ironLock',
+        name: '쇠 자물쇠 (2단계)',
+        unit: '개',
+        price: LOCK_PRICES[2],
+        desc: describeItem('ironLock'),
+        meta: curLock >= 2 ? '이미 장착됨' : undefined,
+        badge: curLock >= 2 ? '장착' : undefined,
+        countLabel: `${LOCK_PRICES[2]}`,
+        maxQty: P.home && curLock < 2 && G.money >= LOCK_PRICES[2] ? 1 : 0,
+        actionLabel: '맞추기',
+        disabledReason: curLock >= 2 ? '집 궤짝에 이미 쇠 자물쇠가 있다' : `돈이 모자란다 (${LOCK_PRICES[2]}닢 필요)`,
+        onTrade: () => {
+          const ok = buyLock(n, 2);
+          return { ok, msg: ok ? `쇠 자물쇠를 ${LOCK_PRICES[2]}닢에 맞춰 집 궤짝에 채웠다.` : '맞추지 못했다.' };
+        },
+      },
+      {
+        key: 'smith:lockpick',
+        icon: 'lockpick',
+        name: '자물쇠 따개',
+        unit: '개',
+        price: LOCKPICK_PRICE,
+        desc: describeItem('lockpick'),
+        meta: `보유 ${countItem(P.inv, 'lockpick')}개`,
+        countLabel: `${LOCKPICK_PRICE}`,
+        maxQty: Math.floor(G.money / LOCKPICK_PRICE),
+        bulkStep: 3,
+        actionLabel: '사기',
+        disabledReason: G.money < LOCKPICK_PRICE ? `돈이 모자란다 (${LOCKPICK_PRICE}닢 필요)` : undefined,
+        onTrade: (q) => {
+          let made = 0;
+          for (let i = 0; i < q; i++) if (buyLockpick(n)) made++;
+          return {
+            ok: made > 0,
+            msg: made > 0 ? `자물쇠 따개 ${made}개를 ${made * LOCKPICK_PRICE}닢에 맞췄다.` : '돈이 모자란다.',
+          };
+        },
+      },
+    ];
+    return entries;
+  };
+
+  const tabs = isSmith
+    ? [
+        { id: 'buy', label: '장비·자물쇠', build: buildSmithGear },
+        { id: 'deliver', label: '재료 납품', build: buildDeliver },
+      ]
+    : [{ id: 'deliver', label: '재료 납품', build: buildDeliver }];
+
+  openCatalogStore({
+    title: isSmith ? '대장간 장부' : '직물점 장부',
+    keeper: n.name,
+    greeting: isSmith ? '자물쇠나 따개, 쓸 만한 가죽·도구가 있어?' : '질 좋은 천과 가죽, 양털이 마침 필요했어.',
+    vaultLabel: () => `금고 ${n.home.money}닢`,
+    tabs,
+  });
+}
+
+/** 숲 사냥꾼 장비 아이콘 상점 */
+export function openHunterStore(n: Npc) {
+  openCatalogStore({
+    title: '사냥꾼 장비',
+    keeper: n.name,
+    greeting: '숲 가장자리 짐승을 상대하려면 손에 익은 활이나 횃불이 든든하지.',
+    vaultLabel: () => `금고 ${n.home.money}닢`,
+    tabs: [
+      {
+        id: 'buy',
+        label: '사기',
+        build: () => {
+          const hasBow = countItem(P.inv, 'bow') > 0;
+          return [
+            {
+              key: 'hunter:bow',
+              icon: 'bow',
+              name: '사냥활',
+              unit: '자루',
+              price: 35,
+              desc: describeItem('bow'),
+              meta: hasBow ? '보유 중' : undefined,
+              badge: hasBow ? '보유' : undefined,
+              countLabel: '35',
+              maxQty: !hasBow && G.money >= 35 ? 1 : 0,
+              actionLabel: '사기',
+              disabledReason: hasBow ? '이미 사냥활을 지니고 있다' : '돈이 모자란다 (35닢 필요)',
+              onTrade: () => {
+                if (hasBow || G.money < 35) return { ok: false, msg: '사지 못했다.' };
+                ensureHouseFields(n.home);
+                G.money -= 35;
+                n.home.money += 35;
+                n.home.dailyEarned = (n.home.dailyEarned ?? 0) + 35;
+                addItem(P.inv, 'bow');
+                return { ok: true, msg: `${n.name}에게서 사냥활을 35닢에 구했다.` };
+              },
+            },
+            {
+              key: 'hunter:torch',
+              icon: 'torch',
+              name: '횃불',
+              unit: '개',
+              price: 12,
+              desc: describeItem('torch'),
+              meta: `가진 것 ${countItem(P.inv, 'torch')}개`,
+              countLabel: '12',
+              maxQty: Math.floor(G.money / 12),
+              bulkStep: 3,
+              actionLabel: '사기',
+              disabledReason: G.money < 12 ? '돈이 모자란다 (12닢 필요)' : undefined,
+              onTrade: (q) => {
+                const cost = 12 * q;
+                if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
+                ensureHouseFields(n.home);
+                G.money -= cost;
+                n.home.money += cost;
+                n.home.dailyEarned = (n.home.dailyEarned ?? 0) + cost;
+                addItem(P.inv, 'torch', q);
+                return { ok: true, msg: `횃불 ${q}개를 ${cost}닢에 구했다.` };
+              },
+            },
+          ];
+        },
+      },
+    ],
+  });
+}

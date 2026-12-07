@@ -7,17 +7,27 @@ export const I = (x: number, y: number) => y * W + x;
 export const tile = new Uint8Array(W * H);
 export const vari = new Uint8Array(W * H);
 export const bidA = new Int8Array(W * H).fill(-1);
+/** 건물 외형 연결 컴포넌트(지붕·처마 포함) → 건물 ID (실내 진입 시 해당 건물 지붕을 숨기는 데 쓴다) */
+export const structBid = new Int16Array(W * H).fill(-1);
 export const EXIT_W = place('서쪽 교역로');
 const water = layer('미다스 강과 강기슭'), dirt = layer('흙길'), court = layer('광장과 뜰');
 const fields = layer('경작지'), structures = layer('건물과 풍차'), props = layer('울타리·우물·장터'), trunks = layer('충돌');
-// '충돌' 레이어가 빠뜨린 나무도 막도록, 나무 그림의 줄기 칸(숲과 꽃밭 시트)을 직접 찾아 충돌로 친다.
-// 시트 (열, 줄): 큰 나무 9~10×21~22, 중간 나무 23~24×21~22, 작은 나무 33~34×22, 가장 작은 나무 40×22.
-// 마른 나무는 같은 자리에서 10줄 아래에 있다. 우듬지는 막지 않아 나무 뒤로 지나갈 수 있다.
+// '충돌' 레이어가 빠뜨린 나무도 막도록, 나무 그림의 줄기 칸(숲과 꽃밭·잊힌 평원 시트)을 직접 찾아 충돌로 친다.
+// 시트 (열, 줄): 큰 나무 9~10×21~23, 중간 나무 23~24×21~23, 작은 나무 33~34×22, 가장 작은 나무 40×22.
+// 마른 나무는 같은 자리에서 10줄 아래에 있다. 잊힌 평원 나무 줄기는 (20, 3)이다. 우듬지는 막지 않아 나무 뒤로 지나갈 수 있다.
 const treeSheet = tilesets.find(t => t.name === '숲과 꽃밭');
-const TRUNK_IDS = new Set<number>();
+const plainsPropSheet = tilesets.find(t => t.name === 'Minifantasy_ForgottenPlainsProps');
+export const TRUNK_IDS = new Set<number>();
 if (treeSheet) {
-  const cells: [number, number][] = [[9, 21], [10, 21], [9, 22], [10, 22], [23, 21], [24, 21], [23, 22], [24, 22], [33, 22], [34, 22], [40, 22]];
+  const cells: [number, number][] = [
+    [9, 21], [10, 21], [9, 22], [10, 22], [9, 23], [10, 23],
+    [23, 21], [24, 21], [23, 22], [24, 22], [23, 23], [24, 23],
+    [33, 22], [34, 22], [40, 22],
+  ];
   for (const [c, r] of cells) for (const dr of [0, 10]) TRUNK_IDS.add(treeSheet.firstgid + (r + dr) * treeSheet.columns + c);
+}
+if (plainsPropSheet) {
+  TRUNK_IDS.add(plainsPropSheet.firstgid + 3 * plainsPropSheet.columns + 20);
 }
 const treeLayers = ['나무와 들꽃', '숲 뒤줄', '숲 가운데줄', '숲 앞줄'].map(layer);
 const trunkAt = (i: number) => trunks[i] > 0 || treeLayers.some(l => TRUNK_IDS.has(l[i] & 0x1fffffff));
@@ -140,6 +150,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
       bidA[c] = b.id;
       b.floors.push([cx, cy]);
     }
+    for (const c of comp) structBid[c] = b.id;
     // 실내 바닥·문과 맞닿은 건물 벽에만 건물 ID를 붙여 실내 진입 시 깔끔한 벽 테두리를 그린다
     for (const c of [...seen, I(...door)]) {
       const cx = c % W, cy = (c / W) | 0;
@@ -153,6 +164,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
       const pos = offset(door, col - Math.floor(fallbackW / 2), dy);
       const i = I(...pos);
       bidA[i] = b.id;
+      structBid[i] = b.id;
       tile[i] = col === 0 || col === fallbackW - 1 || dy === 0 || dy === 1 - fallbackH ? WALL : FLOOR;
       if (tile[i] === FLOOR) b.floors.push(pos);
     }

@@ -48,7 +48,7 @@ import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
 import { openBag, openLog, openMenu, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
-import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
@@ -64,13 +64,19 @@ function darkBox(x: number, y: number, w: number, h: number) {
   ctx.fillRect(x + w - 1, y + 1, 1, h - 2);
 }
 
-/** 지도 위에 그대로 뜨는 글자 뒤에 반투명 검은 배경을 깔아 가독성을 높인다 */
-function pillText(s: string, x: number, y: number, size: 7 | 9 | 11 = 7, color = INK) {
-  const w = textWidth(s, size);
+/** 지도 위에 그대로 뜨는 글자 뒤에 반투명 검은 배경을 깔아 가독성을 높인다 (화면 폭 밖으로 삐져나오지 않게 자름) */
+function pillText(s: string, x: number, y: number, size: 7 | 9 | 11 = 7, color = INK, maxW?: number) {
+  const rx = Math.max(2, Math.min(Math.round(x), BASE_W - 12));
+  const ry = Math.round(y);
+  const avail = Math.max(8, Math.min(maxW ?? BASE_W - 4, BASE_W - 2 - rx));
+  const shown = clip(s, size, avail);
+  const w = Math.min(textWidth(shown, size), avail);
   const h = lineH(size);
   ctx.fillStyle = DARK_BG;
-  ctx.fillRect(Math.round(x) - 2, Math.round(y) - 1, w + 4, h + 1);
-  text(s, x, y, size, color, SHADOW);
+  ctx.fillRect(rx - 2, ry - 1, w + 4, h + 1);
+  clipRect(rx - 1, ry - 1, w + 2, h + 2, () => {
+    text(shown, rx, ry, size, color, SHADOW);
+  });
 }
 
 // Mock_Up_3에서 잘라 둔 핫바 판과 선택 모서리 (scripts/build-hud-art.mjs)
@@ -344,30 +350,35 @@ function drawHpBars() {
   for (const f of G.foes) if (!f.hidden && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
-// ───────── 왼쪽 아래: 최근 기록 ─────────
-function drawToast(bottom: number) {
-  const lx = joystickVisible() ? JOY_W : 2; // 조이스틱이 있으면 그만큼 비켜 쓴다
+// ───────── 미니맵 왼쪽: 최근 사건 기록 ─────────
+function drawToast() {
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
   const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
   if (!recent.length) return;
-  const maxW = Math.min(lx === 2 ? 210 : 176, BASE_W - lx - 6);
+  const rightEdge = BASE_W - MINIMAP_SIZE - 4;
+  const leftLimit = CB ? 118 : G.sel ? 184 : 128;
+  const maxW = Math.max(64, rightEdge - leftLimit - 12);
+  const maxLines = CB ? 2 : 4;
   const lines: { s: string; age: number }[] = [];
   for (let i = recent.length - 1; i >= 0; i--) {
     const l = recent[i];
-    const wrapped = wrap(l.t, 7, maxW).slice(0, 4);
-    if (lines.length && lines.length + wrapped.length > 4) break;
+    const wrapped = wrap(l.t, 7, maxW).slice(0, maxLines);
+    if (lines.length && lines.length + wrapped.length > maxLines) break;
     const age = now - l.at;
     lines.unshift(...wrapped.map((s) => ({ s, age })));
   }
   const lh = lineH(7) + 3;
-  let y = bottom - lines.length * lh;
+  let y = CB ? 27 : 25;
   for (const l of lines) {
     const a = l.age > 3700 ? Math.max(0, 1 - (l.age - 3700) / 800) : 1;
     ctx.globalAlpha = a;
-    const bw = Math.max(36, textWidth(l.s, 7) + 12);
-    darkBox(lx, y - 2, bw, 13);
-    text(l.s, lx + 6, y + 1, 7, INK);
+    const bw = Math.min(maxW + 12, Math.max(36, textWidth(l.s, 7) + 12));
+    const bx = rightEdge - bw;
+    darkBox(bx, y - 2, bw, 13);
+    clipRect(bx + 4, y, bw - 8, 10, () => {
+      text(clip(l.s, 7, bw - 12), bx + 6, y + 1, 7, INK);
+    });
     y += lh;
   }
   ctx.globalAlpha = 1;
@@ -393,23 +404,25 @@ function drawSelection() {
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
   darkBox(x, y, W, H);
-  text(clip(name, 9, W - (hSum && npc ? 78 : 50)), x + 6, y + 4, 9, GOLD);
-  let rowY = y + 18;
-  text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
-  rowY += 9;
-  text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
-  rowY += 9;
-  if (why) {
-    text(clip(why, 7, W - 12), x + 6, rowY, 7, DIM);
+  clipRect(x + 2, y + 2, W - 4, H - 4, () => {
+    text(clip(name, 9, W - (hSum && npc ? 78 : 50)), x + 6, y + 4, 9, GOLD);
+    let rowY = y + 18;
+    text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
     rowY += 9;
-  }
-  if (homeLine && npc) {
-    text(clip(homeLine, 7, W - 12), x + 6, rowY, 7, npc.home.hunger > 0 ? '#e89070' : INK);
+    text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
     rowY += 9;
-  }
-  if (workNote) {
-    text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
-  }
+    if (why) {
+      text(clip(why, 7, W - 12), x + 6, rowY, 7, DIM);
+      rowY += 9;
+    }
+    if (homeLine && npc) {
+      text(clip(homeLine, 7, W - 12), x + 6, rowY, 7, npc.home.hunger > 0 ? '#e89070' : INK);
+      rowY += 9;
+    }
+    if (workNote) {
+      text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
+    }
+  });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   const recW = 42;
   const recX = hSum && npc ? x + W - recW - 33 : x + W - recW - 3;
@@ -794,7 +807,7 @@ function drawFishingHud() {
     ctx.fillStyle = fishing.progress > 0.7 ? '#7af25a' : fishing.progress > 0.35 ? '#e7c645' : '#e05848';
     ctx.fillRect(pxX + 1, trackY + trackH - 1 - progH, 6, progH);
     const title = `${fishing.fish.name} · 클릭/스페이스 꾹 누르기`;
-    pillText(title, Math.round(BASE_W / 2 - textWidth(title, 7) / 2), by + barBoxH + 16, 7, GOLD);
+    pillText(title, Math.max(4, Math.round(BASE_W / 2 - textWidth(title, 7) / 2)), by + barBoxH + 16, 7, GOLD, BASE_W - 8);
   }
 }
 
@@ -811,14 +824,14 @@ export function drawHud() {
     drawCombatTargetCard();
     drawCombatPlayerCard();
     drawCombatBar();
-    drawToast(BASE_H - 2 * (BTN_H + 2) - 14);
+    drawToast();
   } else {
     placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
     placePortraitOverlay('combatPlayer', null, 0, 0, 0, 0);
     if (!P.gone && !G.dead) {
       drawSelection();
       drawExploreBar();
-      drawToast(BASE_H - 2 * BTN_H - 22);
-    } else drawToast(BASE_H - 4);
+    }
+    drawToast();
   }
 }

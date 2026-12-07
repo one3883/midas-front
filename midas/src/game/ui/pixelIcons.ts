@@ -210,6 +210,72 @@ const ART: Record<string, string[]> = {
     '...kck..',
     '...kk...',
   ],
+  // 나무 빗장: 문·궤짝에 다는 나무 잠금장치
+  woodenLock: [
+    '........',
+    '.kkkkkk.',
+    'kCCCCcck',
+    'kcckkcck',
+    'kCCkkCCk',
+    '.kkkkkk.',
+    '........',
+    '........',
+  ],
+  // 쇠 자물쇠: 단단한 강철 자물쇠
+  ironLock: [
+    '..kkkk..',
+    '.kS..Sk.',
+    '.kS..Sk.',
+    'kkSSSSkk',
+    'ksSkkSsk',
+    'ksskkssk',
+    'kssssssk',
+    '.kkkkkk.',
+  ],
+  // 닭: 붉은 벼슬과 흰 깃털
+  chicken: [
+    '..krrk..',
+    '.kwwwwk.',
+    'kwwkwwyk',
+    'kwwwwwwk',
+    '.kwwwwk.',
+    '..kwwk..',
+    '..ky.yk.',
+    '........',
+  ],
+  // 양: 보송한 흰 양털과 검은 다리
+  sheep: [
+    '.kkkkkk.',
+    'kWWWWWWk',
+    'kWkkWWwk',
+    'kWWWWwwk',
+    'kwwwwwwk',
+    '.kkkkkk.',
+    '..kk.kk.',
+    '........',
+  ],
+  // 소: 갈색 얼룩 젖소
+  cow: [
+    'k.kkkk.k',
+    'kwkcckwk',
+    'kwwwwwwk',
+    'kwwccwwk',
+    'kwwccwwk',
+    '.kwwwwk.',
+    '..kk.kk.',
+    '........',
+  ],
+  // 계절 외 희귀 씨앗 묶음: 붉은 리본으로 묶은 씨앗 꾸러미
+  rareSeedBundle: [
+    '...kk...',
+    '..kYYk..',
+    '.kkrrkk.',
+    'kCCwwCCk',
+    'kCgYYgCk',
+    'kCCCCCCk',
+    '.kcccck.',
+    '..kkkk..',
+  ],
 };
 
 const cache: Record<string, HTMLCanvasElement> = {};

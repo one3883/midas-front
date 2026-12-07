@@ -23,7 +23,7 @@ import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
 import { addHit } from './hits';
 import { placePortraitOverlay, portraitOf } from './portrait';
-import { DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 import { playSfx } from './sfx';
 
@@ -225,8 +225,10 @@ export function drawRecordPanel() {
   if (page >= pages) page = pages - 1;
   if (page < 0) page = 0;
 
-  wrapped.slice(page * per, page * per + per).forEach((l, i) => {
-    text(l, x + 11, bodyY + i * lineH(9), 9, INK);
+  clipRect(x + 8, bodyY - 1, W - 16, bodyH + 1, () => {
+    wrapped.slice(page * per, page * per + per).forEach((l, i) => {
+      text(l, x + 11, bodyY + i * lineH(9), 9, INK);
+    });
   });
 
   // 바닥 버튼

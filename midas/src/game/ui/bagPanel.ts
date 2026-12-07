@@ -22,7 +22,7 @@ import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
-import { DIM, GOLD, INK, text, textWidth, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
 
 interface Entry { id: string; name: string; n: number; desc: string }
@@ -44,7 +44,7 @@ const RELIC_DESC: Record<string, string> = {
 
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
 
-function describe(id: string): string {
+export function describeItem(id: string): string {
   if (id === 'money') return '연방 통일화폐.';
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
@@ -53,6 +53,12 @@ function describe(id: string): string {
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
   if (id === 'lockpick') return '대장간에서 맞춘 얇은 자물쇠 따개. 잠긴 남의 집 금고를 한 번 열 때 쓰인다.';
+  if (id === 'woodenLock') return '집 궤짝에 다는 1단계 나무 빗장. 엉성한 밤 도둑을 막아 준다.';
+  if (id === 'ironLock') return '대장장이가 벼린 2단계 쇠 자물쇠. 어지간한 도둑은 열지 못한다.';
+  if (id === 'chicken') return '주인공 집 닭장에 들이는 닭. 매일 아침 달걀을 낳고 번식할 수 있다.';
+  if (id === 'sheep') return '주인공 집 축사에 들이는 양. 양털을 깎아 장터나 직물점에 팔 수 있다.';
+  if (id === 'cow') return '주인공 집 축사에 들이는 젖소. 매일 아침 우유를 짤 수 있다.';
+  if (id === 'rareSeedBundle') return '계절을 가리지 않고 심을 수 있는 작물 씨앗과 하룻밤 밀 씨앗이 함께 든 희귀 묶음.';
   if (id === 'bait') return '낚시 미끼. 유리섬유·명품 낚싯대로 낚시할 때 입질이 빨라지고 좋은 물고기가 잘 문다.';
   if (id === 'trapBobber') return '함정 찌. 명품 낚싯대에 달면 물고기가 초록 막대 밖으로 벗어나도 쉽게 놓치지 않는다.';
   if (id === OLD_BOOT_ID) return '호수 밑바닥에서 건져 올린 낡은 장화. 쓸모가 없다.';
@@ -120,7 +126,7 @@ function entries(): Entry[] {
   }
   if (P.hair) e.push({ id: 'hair', name: '바꾼 머리카락', n: P.hair, desc: '' });
   for (const s of P.inv) if (s.n > 0) e.push({ id: s.id, name: ITEM_NAMES[s.id] ?? s.id, n: s.n, desc: '' });
-  return e.map((x) => ({ ...x, desc: describe(x.id) }));
+  return e.map((x) => ({ ...x, desc: describeItem(x.id) }));
 }
 
 export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log' | 'chronicle') => void) {
@@ -146,7 +152,9 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
       if (!active) ctx.globalAlpha = 0.72;
       nine('tabGrim', tx, ty, tw, 15);
       sprite(t.icon, tx + 6, ty + 4);
-      text(t.label, tx + 16, ty + 4, 7, active ? GOLD : INK);
+      clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
+        text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, active ? GOLD : INK);
+      });
       ctx.globalAlpha = 1;
       if (!active) addHit(`bag-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
     });
@@ -220,8 +228,11 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   if (it) {
     const p = it.id === 'money' ? null : sellPrice(it.id);
     const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
-    text(`${it.name} ×${it.n}${sale}`, x + 12, dy, 9, GOLD);
-    wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
+    const head = clip(`${it.name} ×${it.n}${sale}`, 9, W - 24);
+    clipRect(x + 8, dy - 1, W - 16, Math.max(0, y + H - 24 - dy), () => {
+      text(head, x + 12, dy, 9, GOLD);
+      wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
+    });
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
       if (!P.gone && !P.fugitive && P.home) {

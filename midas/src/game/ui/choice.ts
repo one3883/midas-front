@@ -14,7 +14,7 @@ import { endingOpen } from './endings';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
 import { familyPortrait, portraitOf } from './portrait';
-import { DIM, GOLD, INK, clip, lineH, text, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, lineH, text, wrap } from './text';
 import { BTN_H, button } from './widgets';
 import { playDialogueBlips, playSfx } from './sfx';
 
@@ -184,11 +184,13 @@ export function drawDialog() {
     else sprite('iconInfo', PX + 20, D.PY + 22);
   }
   corners('White', PX + 5, D.PY + 7, 38, 38);
-  // 이름과 글
+  // 이름과 글 (대화창 내부 영역으로 잘라 삐져나오지 않게 한다)
   const name = nameOf(e.speaker);
-  if (name) text(name, TX, D.PY + 5, 11, GOLD);
   const body = pages[Math.min(view.page, pages.length - 1)];
-  body.forEach((l, i) => text(l, TX, D.PY + 20 + i * lineH(9), 9, INK));
+  clipRect(TX - 1, D.PY + 3, D.TW + 2, D.PH - 6, () => {
+    if (name) text(clip(name, 11, D.TW), TX, D.PY + 5, 11, GOLD);
+    body.forEach((l, i) => text(l, TX, D.PY + 20 + i * lineH(9), 9, INK));
+  });
   // 다음 쪽 표시
   if (!last || !e.opts) {
     if ((performance.now() / 400) % 2 < 1.4) sprite('arrowRight', PX + D.PW - 12, D.PY + D.PH - 13);
@@ -197,12 +199,13 @@ export function drawDialog() {
   // 선택지: 마지막 쪽에서 대화창 위로 쌓는다
   if (last && e.opts) {
     const items = visibleOpts(e);
-    let y = D.PY - 2 - items.length * (BTN_H + 1);
+    const maxOptW = Math.max(60, BASE_W - TX - 6);
+    let y = Math.max(2, D.PY - 2 - items.length * (BTN_H + 1));
     items.forEach((it, i) => {
-      const label = clip(it.o.label, 9, D.PW - (TX - PX) - 24);
+      const label = clip(it.o.label, 9, maxOptW - 12);
       const focused = i === view.focus;
       if (focused) sprite('arrowRight', TX - 8, y + 4);
-      button(`dlg-opt-${i}`, TX, y, label, () => queue[0] === e && pick(e, it), { disabled: it.o.disabled, on: focused });
+      button(`dlg-opt-${i}`, TX, y, label, () => queue[0] === e && pick(e, it), { disabled: it.o.disabled, on: focused, maxW: maxOptW });
       y += BTN_H + 1;
     });
   }

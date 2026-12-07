@@ -19,6 +19,7 @@ import {
   smithyH,
   tailorShopH,
 } from '../map/map';
+import { addItem } from '../player/inventory';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { GOODS } from './goods';
@@ -26,6 +27,7 @@ import { householdOf } from './households';
 
 export const HIDDEN_ITEM_CAP = 5;
 export const LOCK_PRICES: Record<1 | 2, number> = { 1: 8, 2: 25 };
+export const LOCKPICK_PRICE = 15;
 
 const HIGH_POCKET_JOBS = new Set([
   '영주',
@@ -159,5 +161,31 @@ export function notifyPlayerRobbedMorning(): boolean {
   } else {
     log(`곳간 자루 입구가 풀려 있다. ${J(what, '이', '가')} 없다.`);
   }
+  return true;
+}
+
+/** 대장장이에게 남의 집 잠긴 금고·궤짝을 따는 자물쇠 따개를 산다 */
+export function buyLockpick(smith: Npc): boolean {
+  if (G.money < LOCKPICK_PRICE) return false;
+  G.money -= LOCKPICK_PRICE;
+  smith.home.money += LOCKPICK_PRICE;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + LOCKPICK_PRICE;
+  addItem(P.inv, 'lockpick', 1);
+  log(`대장장이에게 자물쇠 따개를 ${LOCKPICK_PRICE}닢에 맞췄다.`);
+  return true;
+}
+
+/** 대장장이에게 주인공 집 자물쇠를 산다 (1 나무 빗장, 2 쇠 자물쇠) */
+export function buyLock(smith: Npc, level: 1 | 2): boolean {
+  if (!P.home) return false;
+  const cur = P.home.lock ?? 0;
+  if (cur >= level) return false;
+  const price = LOCK_PRICES[level];
+  if (G.money < price) return false;
+  G.money -= price;
+  smith.home.money += price;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + price;
+  P.home.lock = level;
+  log(level === 2 ? `대장장이에게 쇠 자물쇠를 ${price}닢에 맞춰 집 궤짝에 채웠다.` : `대장장이에게 나무 빗장을 ${price}닢에 맞춰 집 궤짝에 달았다.`);
   return true;
 }

@@ -17,10 +17,9 @@ import {
 } from '../combat/encounters';
 import { B, EXIT_W, I, VISIT, bankT, bidA, clinicH, epass, forestT, guardH, houses, indoor, innH, wasteT } from '../map/map';
 import { cheb, clearLine } from '../map/path';
-import { ITEM_NAMES, addItem, countItem, removeItem } from '../player/inventory';
+import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
-import { CROPS, CROP_IDS, inSeason } from '../map/crops';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { openWholesaleStore } from '../ui/storePanel';
@@ -138,23 +137,6 @@ export function spawnRoadVisitor(nearMist: boolean, skipRules = false): boolean 
   return true;
 }
 
-function buyOutOfSeasonBundle(n: Npc) {
-  const season = hourOf() >= 0 ? (['봄', '여름', '가을', '겨울'] as const) : null;
-  void season;
-  const offSeeds = CROP_IDS.filter((id) => !inSeason(CROPS[id], '봄') || id !== 'lampWheat').slice(0, 3);
-  const price = 15;
-  if (G.money < price) {
-    log(`희귀 씨앗 묶음 값이 모자란다 (${price}닢 필요).`);
-    return;
-  }
-  G.money -= price;
-  for (const id of offSeeds) addItem(P.inv, CROPS[id].seedItem, 1);
-  addItem(P.inv, 'overnightSeed', 1);
-  addBond(n, 6);
-  const names = [...offSeeds.map((id) => CROPS[id].name), '하룻밤 밀'].join(', ');
-  log(`${n.name}에게 계절 외 희귀 씨앗 묶음(${names} 각 1개)을 30% 넘게 깎아 ${price}닢에 샀다.`);
-}
-
 function grantRoadCrisisOrHuntClue(): string {
   if (G.crisis?.kind === 'bandit') return '“서쪽 황무지 바위 틈에서 횃불 숨긴 도적패가 오가는 걸 봤소. 조심하시오.”';
   if (G.crisis?.kind === 'bear') return '“숲 북쪽 덤불 아래 큰 곰 발자국이 어지럽게 찍혀 있더군. 먹이를 노리고 내려온 모양이오.”';
@@ -213,16 +195,11 @@ export function openRoadVisitorMenu(n: Npc): boolean {
               addBond(n, 20);
               log(`${n.name}의 수레 바퀴를 바로 끼워 주었다. 행상인이 반색하며 도매 상자를 연다.`);
               choose(
-                `${n.name}: “고맙소! 약속대로 30% 깎은 도매 장부를 열지. 철 지난 희귀 씨앗 묶음도 따로 있소.”`,
+                `${n.name}: “고맙소! 약속대로 30% 깎은 도매 장부를 열지. 철 지난 희귀 씨앗 묶음도 안에 넣어 두었소.”`,
                 [
                   {
-                    label: '도매 상점 창 열기 (30% 할인)',
-                    fn: () => openWholesaleStore(n, '시세보다 30% 싸게 떼어 가시오! 철 지난 씨앗도 있소.', 0.7),
-                  },
-                  {
-                    label: '계절 외 희귀 씨앗 묶음 사기 (15닢 · 4종)',
-                    disabled: G.money < 15,
-                    fn: () => buyOutOfSeasonBundle(n),
+                    label: '도매 상점 창 열기 (30% 할인 · 희귀 씨앗)',
+                    fn: () => openWholesaleStore(n, '시세보다 30% 싸게 떼어 가시오! 철 지난 씨앗 묶음도 있소.', 0.7),
                   },
                   { label: '나중에 산다', fn: () => {} },
                 ],
@@ -237,22 +214,7 @@ export function openRoadVisitorMenu(n: Npc): boolean {
       return true;
     }
 
-    choose(
-      `${n.name}: “아까 고마웠소. 해 지기 전까지는 여기서 장부를 펼쳐 두고 있겠소.”`,
-      [
-        {
-          label: '도매 상점 창 열기 (30% 할인)',
-          fn: () => openWholesaleStore(n, '시세보다 30% 싸게 떼어 가시오!', 0.7),
-        },
-        {
-          label: '계절 외 희귀 씨앗 묶음 사기 (15닢 · 4종)',
-          disabled: G.money < 15,
-          fn: () => buyOutOfSeasonBundle(n),
-        },
-        { label: '인사하고 떠난다', fn: () => {} },
-      ],
-      n,
-    );
+    openWholesaleStore(n, '아까 고마웠소. 시세보다 30% 싸게 떼어 가시오!', 0.7);
     return true;
   }
 

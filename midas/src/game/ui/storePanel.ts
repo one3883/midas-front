@@ -1,117 +1,239 @@
-// 잡화점 진열대 창 (스타듀밸리식 가게 목록).
-//   [사기] 씨앗 다섯 가지. 줄을 누르면 하나, ×5 / 최대 버튼으로 여러 개
-//   [팔기] 가방 물건. 줄을 누르면 하나, ×5 / 전부 버튼. 받지 않는 물건은 흐리게 까닭을 적는다
-// 창이 떠 있는 동안 세계는 멈춘다 (G.paused). 값과 계산은 rules/trade.ts, 여는 곳은 village/shops.ts storeMenu.
+// 통합 상점·거래 장부 창: 모든 팔고 사는 품목을 아이템 아이콘 슬롯으로 보여 주고,
+// 아이템을 누르면 아래에 상세 설명·가격·재고가 나오며 [사기]/[팔기]/[납품] 버튼으로 거래한다.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { CROPS, WHEAT_ID } from '../map/crops';
+import { CROPS, CROP_IDS, WHEAT_ID, inSeason } from '../map/crops';
 import { generalStore } from '../map/map';
-import { ITEM_NAMES, countItem } from '../player/inventory';
+import { ITEM_NAMES, addItem, countItem } from '../player/inventory';
 import { P } from '../player/player';
-import { STORE_SEEDS, STORE_SUPPLIES, bagLines, buySeeds, buySupply, isFreshSeed, refusedWhy, sellItem, type BagLine, type SeedWare, type SupplyWare } from '../rules/trade';
+import {
+  STORE_SEEDS,
+  STORE_SUPPLIES,
+  bagLines,
+  buySeeds,
+  buySupply,
+  isFreshSeed,
+  refusedWhy,
+  sellItem,
+  type BagLine,
+  type SeedWare,
+} from '../rules/trade';
+import { addBond } from '../units/relations';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
-import { nine, sprite } from './assets';
-import { addHit, press } from './hits';
-import { drawItemIcon } from './itemIcons';
+import { corners, nine, sprite } from './assets';
+import { describeItem } from './bagPanel';
+import { addHit } from './hits';
+import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
-import { clip, text, textWidth } from './text';
-import { BTN_H, button } from './widgets';
 import { playSfx } from './sfx';
+import { BTN_H, button } from './widgets';
+import { clip, clipRect, text, textWidth, wrap } from './text';
 
 const PARCH_TITLE = '#5c1e0c';
 const PARCH_INK = '#2c180c';
 const PARCH_DIM = '#6e4c34';
 const PARCH_GOLD = '#7a3b08';
 
-const store = { open: false, tab: 'buy' as 'buy' | 'sell', page: 0, keeper: '', msg: '', discount: 1, wholesale: false };
+export interface ShopEntry {
+  key: string;
+  icon: string;
+  name: string;
+  unit?: string;
+  price: number | null;
+  desc: string;
+  meta?: string;
+  badge?: string;
+  countLabel?: string;
+  maxQty: number;
+  bulkStep?: number;
+  bulkLabel?: string;
+  actionLabel?: string;
+  disabledReason?: string;
+  onTrade: (qty: number) => { ok: boolean; msg: string; switchToKey?: string };
+}
+
+export interface ShopTabConfig {
+  id: string;
+  label: string;
+  build: () => ShopEntry[];
+  bulkAll?: () => { label: string; fn: () => string } | null;
+}
+
+export interface CatalogStoreConfig {
+  title: string;
+  keeper: string;
+  greeting: string;
+  vaultLabel?: () => string;
+  tabs: ShopTabConfig[];
+  initialTab?: string;
+}
+
+const store: {
+  open: boolean;
+  cfg: CatalogStoreConfig | null;
+  tab: string;
+  page: number;
+  pickedKey: string;
+  msg: string;
+} = {
+  open: false,
+  cfg: null,
+  tab: 'buy',
+  page: 0,
+  pickedKey: '',
+  msg: '',
+};
 
 export const storeOpen = () => store.open;
-
-/** 계산대 앞에서 진열대를 연다 */
-export function openStore(n: Npc, greeting: string) {
-  Object.assign(store, { open: true, tab: 'buy', page: 0, keeper: n.name, msg: `${n.name}: “${greeting}”`, discount: 1, wholesale: false });
-  G.paused = true;
-  playSfx('panel_open');
-}
-
-/** 길 위 외지 행상인의 30% 할인 도매 상점을 연다 (계절 외 씨앗 + 하룻밤 씨앗 포함) */
-export function openWholesaleStore(n: Npc, greeting: string, discount = 0.7) {
-  Object.assign(store, { open: true, tab: 'buy', page: 0, keeper: n.name, msg: `${n.name}: “${greeting}”`, discount, wholesale: true });
-  G.paused = true;
-  playSfx('panel_open');
-}
 
 export function closeStore() {
   if (!store.open) return;
   store.open = false;
+  store.cfg = null;
   G.paused = false;
   playSfx('panel_open');
 }
 
-const ROW_H = 20;
-
-/** 한 줄: 칸 + 아이콘, 이름, 작은 설명, 값. 오른쪽에 여러 개 버튼. 줄을 누르면 하나 */
-interface Row { id: string; item: string; name: string; info: string; price: string; dim: boolean; one: () => void; many: [string, () => void, boolean?][] }
-
-function unitDiscountPrice(base: number): number {
-  return store.wholesale ? Math.max(1, Math.round(base * store.discount)) : base;
+/** 통합 아이콘 격자 상점을 연다 */
+export function openCatalogStore(cfg: CatalogStoreConfig) {
+  const firstTab = cfg.initialTab && cfg.tabs.some((t) => t.id === cfg.initialTab) ? cfg.initialTab : cfg.tabs[0]?.id ?? 'buy';
+  const entries = cfg.tabs.find((t) => t.id === firstTab)?.build() ?? [];
+  store.open = true;
+  store.cfg = cfg;
+  store.tab = firstTab;
+  store.page = 0;
+  store.pickedKey = entries[0]?.key ?? '';
+  store.msg = `${cfg.keeper}: “${cfg.greeting}”`;
+  G.paused = true;
+  playSfx('panel_open');
 }
 
-function buyRows(): Row[] {
+/** 테스트·디버깅용 현재 상점 상태 조회 */
+export function storeSnapshot() {
+  const tabCfg = store.cfg?.tabs.find((t) => t.id === store.tab);
+  const entries = tabCfg?.build() ?? [];
+  const picked = entries.find((e) => e.key === store.pickedKey) ?? entries[0] ?? null;
+  return {
+    open: store.open,
+    title: store.cfg?.title ?? '',
+    tab: store.tab,
+    entries,
+    picked,
+    msg: store.msg,
+  };
+}
+
+function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): ShopEntry[] {
   const season = seasonOf(dayOf());
-  const seedList: SeedWare[] = store.wholesale
+  const unitDiscountPrice = (base: number) => (wholesale ? Math.max(1, Math.round(base * discount)) : base);
+  const seedList: SeedWare[] = wholesale
     ? [
         ...STORE_SEEDS.slice().sort((a, b) => Number(isFreshSeed(a, season)) - Number(isFreshSeed(b, season))),
         { item: 'overnightSeed', crop: CROPS[WHEAT_ID], price: CROPS[WHEAT_ID].overnightSeedPrice ?? 25 },
       ]
     : STORE_SEEDS;
-  const seedRows: Row[] = seedList.map((w: SeedWare) => {
+
+  const entries: ShopEntry[] = seedList.map((w: SeedWare) => {
     const unitPrice = unitDiscountPrice(w.price);
     const most = Math.floor(G.money / unitPrice);
     const have = countItem(P.inv, w.item);
-    const when = w.item === 'overnightSeed'
-      ? '특수 · 다음 날 바로 여뭄'
-      : isFreshSeed(w, season)
-        ? `제철 · ${w.crop.growthDays}일`
-        : `${w.crop.sowingSeasons.join('·')} 씨앗`;
+    const name = ITEM_NAMES[w.item] ?? w.item;
+    const when =
+      w.item === 'overnightSeed'
+        ? '특수 · 하룻밤 여뭄'
+        : isFreshSeed(w, season)
+          ? `제철 · ${w.crop.growthDays}일`
+          : `${w.crop.sowingSeasons.join('·')} 씨앗`;
     return {
-      id: w.item,
-      item: w.item,
-      name: ITEM_NAMES[w.item],
-      info: `${when}${store.wholesale ? ` · 정가 ${w.price}닢→30%↓` : ''} · 가진 것 ${have}`,
-      price: `${unitPrice}`,
-      dim: most < 1,
-      one: () => buy(w, 1, unitPrice),
-      many: [
-        ['×5', () => buy(w, 5, unitPrice), most < 5],
-        ['최대', () => buy(w, most, unitPrice), most < 1],
-      ],
+      key: `seed:${w.item}`,
+      icon: w.item,
+      name,
+      unit: '개',
+      price: unitPrice,
+      desc: `${describeItem(w.item)} (${when})`,
+      meta: `가진 것 ${have}${wholesale ? ` · 정가 ${w.price}닢→30%↓` : ''}`,
+      badge: wholesale ? '30%↓' : undefined,
+      countLabel: `${unitPrice}`,
+      maxQty: most,
+      bulkStep: 5,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: most < 1 ? `돈이 모자란다 (${unitPrice}닢 필요)` : undefined,
+      onTrade: (q) => {
+        const r = buySeeds(P, w, q, unitPrice, !wholesale);
+        if (r.ok && wholesale && peddler) addBond(peddler, 1);
+        return {
+          ok: r.ok,
+          msg: r.ok ? `${name} ${q}개를 ${r.money}닢에 샀다.` : r.reason,
+        };
+      },
     };
   });
-  const supplyRows: Row[] = STORE_SUPPLIES.map((s: SupplyWare) => {
+
+  if (wholesale) {
+    const offSeeds = CROP_IDS.filter((id) => !inSeason(CROPS[id], season) || id !== WHEAT_ID).slice(0, 3);
+    const bundlePrice = 15;
+    const names = [...offSeeds.map((id) => CROPS[id].name), '하룻밤 밀'].join(', ');
+    entries.push({
+      key: 'bundle:rareSeedBundle',
+      icon: 'rareSeedBundle',
+      name: '계절 외 희귀 씨앗 묶음',
+      unit: '묶음',
+      price: bundlePrice,
+      desc: `${describeItem('rareSeedBundle')} 구성: ${names} 씨앗 각 1개.`,
+      meta: '특별 묶음 4종',
+      badge: '×4',
+      countLabel: `${bundlePrice}`,
+      maxQty: G.money >= bundlePrice ? 1 : 0,
+      actionLabel: '묶음 사기',
+      disabledReason: G.money < bundlePrice ? `돈이 모자란다 (${bundlePrice}닢 필요)` : undefined,
+      onTrade: () => {
+        if (G.money < bundlePrice) return { ok: false, msg: `돈이 모자란다 (${bundlePrice}닢 필요).` };
+        G.money -= bundlePrice;
+        for (const id of offSeeds) addItem(P.inv, CROPS[id].seedItem, 1);
+        addItem(P.inv, 'overnightSeed', 1);
+        if (peddler) addBond(peddler, 6);
+        return { ok: true, msg: `희귀 씨앗 묶음(${names})을 ${bundlePrice}닢에 샀다.` };
+      },
+    });
+  }
+
+  for (const s of STORE_SUPPLIES) {
     const unitPrice = unitDiscountPrice(s.price);
     const most = Math.floor(G.money / unitPrice);
     const have = countItem(P.inv, s.item);
-    return {
-      id: s.item,
-      item: s.item,
+    entries.push({
+      key: `sup:${s.item}`,
+      icon: s.item,
       name: s.name,
-      info: `${s.desc}${store.wholesale ? ` · 정가 ${s.price}닢→30%↓` : ''} · 가진 것 ${have}`,
-      price: `${unitPrice}`,
-      dim: most < 1,
-      one: () => buyOther(s, 1, unitPrice),
-      many: [['×3', () => buyOther(s, 3, unitPrice), most < 3]],
-    };
-  });
-  return [...seedRows, ...supplyRows];
+      unit: '개',
+      price: unitPrice,
+      desc: describeItem(s.item) || s.desc,
+      meta: `가진 것 ${have}${wholesale ? ` · 정가 ${s.price}닢→30%↓` : ''}`,
+      badge: wholesale ? '30%↓' : undefined,
+      countLabel: `${unitPrice}`,
+      maxQty: most,
+      bulkStep: 3,
+      bulkLabel: '최대',
+      actionLabel: '사기',
+      disabledReason: most < 1 ? `돈이 모자란다 (${unitPrice}닢 필요)` : undefined,
+      onTrade: (q) => {
+        const r = buySupply(P, s, q, unitPrice, !wholesale);
+        return {
+          ok: r.ok,
+          msg: r.ok ? `${s.name} ${q}개를 ${r.money}닢에 샀다.` : r.reason,
+        };
+      },
+    });
+  }
+  return entries;
 }
 
-function sellRows(): Row[] {
+function makeGeneralSellEntries(): ShopEntry[] {
   const lines = bagLines(P);
-  // 받는 물건 먼저, 품귀 물건·거둔 작물 먼저
   lines.sort((a, b) => Number(a.price === null) - Number(b.price === null) || Number(!!b.tag) - Number(!!a.tag) || Number(b.isCrop) - Number(a.isCrop));
   return lines.map((l: BagLine) => {
     const unitPrice = l.price;
@@ -119,54 +241,78 @@ function sellRows(): Row[] {
     const storeBroke = unitPrice !== null && maxQty < 1;
     const baseNote = l.isCrop ? `거둔 것 · ${l.unit} · 장터 판매` : '되팔면 반값';
     return {
-      id: l.item,
-      item: l.item,
-      name: l.tag ? `${l.name} ×${l.n} [${l.tag}]` : `${l.name} ×${l.n}`,
-      info: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}닢)` : l.tag ? `시세 상승 (평소 ${l.basePrice}닢)` : baseNote,
-      price: unitPrice === null ? '' : `${unitPrice}`,
-      dim: unitPrice === null || storeBroke,
-      one: () => sell(l, 1),
-      many: unitPrice === null ? [] : [
-        ['×5', () => sell(l, 5), maxQty < 5],
-        ['전부', () => sell(l, maxQty), maxQty < 1],
-      ],
+      key: `sell:${l.item}`,
+      icon: l.item,
+      name: l.name,
+      unit: l.unit,
+      price: unitPrice,
+      desc: `${describeItem(l.item) || l.name}${l.tag ? ` (${l.tag}, 평소 ${l.basePrice}닢)` : ''}`,
+      meta: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (보유 ${generalStore.money}닢)` : `보유 ${l.n}${l.unit} · ${baseNote}`,
+      badge: l.tag ? (l.tag.startsWith('급구') ? '×2' : '+50%') : undefined,
+      countLabel: `×${l.n}`,
+      maxQty,
+      bulkStep: 5,
+      bulkLabel: '전부',
+      actionLabel: '팔기',
+      disabledReason: unitPrice === null ? refusedWhy(l.item) : storeBroke ? `잡화점 금고 부족 (${generalStore.money}닢)` : undefined,
+      onTrade: (q) => {
+        const r = sellItem(P, l.item, q);
+        return {
+          ok: r.ok,
+          msg: r.ok
+            ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}닢을 받았다.${l.isCrop ? ' (장터 매물로 진열)' : ''}`
+            : r.reason,
+        };
+      },
     };
   });
 }
 
-function buy(w: SeedWare, q: number, unitPrice = w.price) {
-  if (q < 1) return void (store.msg = '돈이 모자란다.');
-  const r = buySeeds(P, w, q, unitPrice, !store.wholesale);
-  store.msg = r.ok ? `${ITEM_NAMES[w.item]} ${q}개를 ${r.money}닢에 샀다.` : `${r.reason}.`;
-  if (r.ok) { playSfx('coin'); log(store.msg); }
+/** 계산대 앞에서 잡화점 진열대를 연다 */
+export function openStore(n: Npc, greeting: string) {
+  openCatalogStore({
+    title: '잡화점 장부',
+    keeper: n.name,
+    greeting,
+    vaultLabel: () => `금고 ${generalStore.money}닢`,
+    tabs: [
+      { id: 'buy', label: '사기', build: () => makeGeneralBuyEntries(1, false) },
+      {
+        id: 'sell',
+        label: '팔기',
+        build: makeGeneralSellEntries,
+        bulkAll: () => {
+          const sellable = bagLines(P).filter((l) => l.isCrop && l.price !== null);
+          if (!sellable.length) return null;
+          return {
+            label: '거둔 것 전부 팔기',
+            fn: () => {
+              const got = sellable
+                .map((l) => {
+                  const maxQ = Math.min(l.n, Math.floor(generalStore.money / l.price!));
+                  return maxQ > 0 ? sellItem(P, l.item, maxQ) : { ok: false as const, reason: '' };
+                })
+                .reduce((s, r) => s + (r.ok ? r.money : 0), 0);
+              return got > 0
+                ? `거둔 것을 넘기고 ${got}닢을 받았다. (장터 매물로 진열)`
+                : `잡화점 금고가 모자란다 (보유 ${generalStore.money}닢).`;
+            },
+          };
+        },
+      },
+    ],
+  });
 }
 
-function buyOther(s: SupplyWare, q: number, unitPrice = s.price) {
-  if (q < 1) return void (store.msg = '돈이 모자란다.');
-  const r = buySupply(P, s, q, unitPrice, !store.wholesale);
-  store.msg = r.ok ? `${s.name} ${q}개를 ${r.money}닢에 샀다.` : `${r.reason}.`;
-  if (r.ok) { playSfx('coin'); log(store.msg); }
-}
-
-function sell(l: BagLine, q: number) {
-  const r = sellItem(P, l.item, q);
-  store.msg = r.ok
-    ? `${J(`${l.name} ${q}${l.unit}`, '을', '를')} 넘기고 ${r.money}닢을 받았다.${l.isCrop ? ' (장터 매물로 진열)' : ''}`
-    : `${r.reason}.`;
-  if (r.ok) { playSfx('coin'); log(store.msg); }
-}
-
-function sellAllCrops() {
-  const got = bagLines(P)
-    .filter((l) => l.isCrop && l.price !== null)
-    .map((l) => {
-      const maxQ = Math.min(l.n, Math.floor(generalStore.money / l.price!));
-      return maxQ > 0 ? sellItem(P, l.item, maxQ) : { ok: false as const, reason: '' };
-    })
-    .reduce((s, r) => s + (r.ok ? r.money : 0), 0);
-  store.msg = got > 0 ? `거둔 것을 넘기고 ${got}닢을 받았다. (장터 매물로 진열)` : `잡화점 금고가 모자란다 (보유 ${generalStore.money}닢).`;
-  if (got > 0) playSfx('coin');
-  log(store.msg);
+/** 길 위 외지 행상인의 30% 할인 도매 상점을 연다 (계절 외 씨앗 + 하룻밤 씨앗 + 희귀 묶음) */
+export function openWholesaleStore(n: Npc, greeting: string, discount = 0.7) {
+  openCatalogStore({
+    title: '행상인 도매 장부',
+    keeper: n.name,
+    greeting,
+    vaultLabel: () => '30% 할인',
+    tabs: [{ id: 'buy', label: '사기', build: () => makeGeneralBuyEntries(discount, true, n) }],
+  });
 }
 
 /** 돈 표시: 주머니 아이콘 + 닢 (오른쪽 끝을 rx에 맞춘다) */
@@ -177,86 +323,216 @@ function money(rx: number, y: number, n: number, color = PARCH_GOLD) {
   text(s, rx - w, y, 9, color);
 }
 
+function executeEntryTrade(entry: ShopEntry, qty: number) {
+  const q = Math.max(1, Math.min(qty, entry.maxQty));
+  const res = entry.onTrade(q);
+  store.msg = res.msg;
+  if (res.ok) {
+    playSfx('coin');
+    log(res.msg);
+    if (res.switchToKey) store.pickedKey = res.switchToKey;
+  }
+}
+
 export function drawStore() {
-  if (!store.open) return;
+  if (!store.open || !store.cfg) return;
+  const cfg = store.cfg;
   const x = 6;
   const y = 4;
   const W = BASE_W - 12;
   const H = BASE_H - 8;
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('classicPanel', x, y, W, H);
-  text(
-    store.wholesale
-      ? `행상인 도매 장부 · ${store.keeper} (전 품목 30% 할인)`
-      : `잡화점 장부 · ${store.keeper} (금고 ${generalStore.money}닢)`,
-    x + 10,
-    y + 7,
-    11,
-    PARCH_TITLE,
-  );
+
+  const vault = cfg.vaultLabel ? ` (${cfg.vaultLabel()})` : '';
+  text(clip(`${cfg.title} · ${cfg.keeper}${vault}`, 11, W - 82), x + 10, y + 7, 11, PARCH_TITLE);
   money(x + W - 10, y + 8, G.money);
 
-  // 탭
+  // 탭 줄
   const ty = y + 22;
-  const tab = (id: 'buy' | 'sell', label: string, tx: number) =>
-    button(`st-tab-${id}`, tx, ty, label, () => Object.assign(store, { tab: id, page: 0 }), { on: store.tab === id }, 44);
-  tab('buy', '사기', x + 8);
-  tab('sell', '팔기', x + 56);
-  if (store.tab === 'sell' && bagLines(P).some((l) => l.isCrop && l.price !== null)) {
-    const label = '거둔 것 전부 팔기';
-    const bw = textWidth(label, 9) + 10;
-    button('st-allcrops', x + W - 8 - bw, ty, label, sellAllCrops, {}, bw);
+  let tx = x + 8;
+  for (const t of cfg.tabs) {
+    const tw = Math.max(38, textWidth(t.label, 9) + 14);
+    button(
+      `st-tab-${t.id}`,
+      tx,
+      ty,
+      t.label,
+      () => {
+        playSfx('click');
+        store.tab = t.id;
+        store.page = 0;
+        const first = t.build()[0];
+        store.pickedKey = first?.key ?? '';
+      },
+      { on: store.tab === t.id },
+      tw,
+    );
+    tx += tw + 4;
   }
+
+  const activeTab = cfg.tabs.find((t) => t.id === store.tab) ?? cfg.tabs[0]!;
+  const entries = activeTab.build();
+  const bulk = activeTab.bulkAll?.();
+  if (bulk) {
+    const bw = textWidth(bulk.label, 7) + 12;
+    button(
+      'st-bulk-all',
+      x + W - 8 - bw,
+      ty,
+      bulk.label,
+      () => {
+        const msg = bulk.fn();
+        store.msg = msg;
+        if (!msg.includes('모자란다') && !msg.includes('없다')) playSfx('coin');
+        log(msg);
+      },
+      { font: 7 },
+      bw,
+    );
+  }
+
   ctx.fillStyle = '#9c7146';
   ctx.fillRect(x + 8, ty + BTN_H + 1, W - 16, 1);
 
-  // 목록
-  const rows = store.tab === 'buy' ? buyRows() : sellRows();
-  const listY = ty + BTN_H + 4;
-  const footY = y + H - 22;
-  const per = Math.max(1, Math.floor((footY - 12 - listY) / ROW_H));
-  const pages = Math.max(1, Math.ceil(rows.length / per));
+  // 아이콘 격자 (2줄 × 12칸 = 페이지당 24개)
+  const S = 20;
+  const GAP = 3;
+  const cols = 12;
+  const visRows = 2;
+  const perPage = cols * visRows;
+  const pages = Math.max(1, Math.ceil(entries.length / perPage));
   store.page = Math.min(store.page, pages - 1);
-  if (!rows.length) text(store.tab === 'buy' ? '진열대가 비었다.' : '내놓을 물건이 없다.', x + 12, listY + 6, 9, PARCH_DIM);
-  rows.slice(store.page * per, store.page * per + per).forEach((r, i) => {
-    const ry = listY + i * ROW_H;
-    const rw = W - 16;
-    const rx = x + 8;
-    // 오른쪽 버튼들
-    let bx = rx + rw;
-    const btns: [number, string, () => void, boolean][] = [];
-    for (const [label, fn, off] of [...r.many].reverse()) {
-      const bw = textWidth(label, 7) + 10;
-      bx -= bw + 2;
-      btns.push([bx, label, fn, !!off]);
-    }
-    const priceR = bx - 4;
-    // 줄 전체를 누르면 하나 (버튼보다 먼저 등록해 버튼이 위에 온다). 흐린 줄도 누르면 못 하는 까닭을 아래에 적는다
-    addHit(`st-row-${r.id}`, rx, ry, priceR - rx, ROW_H - 2, r.one);
-    if (r.dim) ctx.globalAlpha = 0.55;
-    nine('classicSlot', rx, ry, 16, 16);
-    drawItemIcon(r.item, rx + 4, ry + 4);
-    if (press.id === `st-row-${r.id}`) sprite('selectGreen', rx - 1, ry - 1);
-    text(clip(r.name, 9, priceR - rx - 60), rx + 20, ry, 9, PARCH_INK);
-    text(clip(r.info, 7, priceR - rx - 50), rx + 20, ry + 11, 7, PARCH_DIM);
-    if (r.price) money(priceR, ry + 3, Number(r.price), PARCH_INK);
+  const gx = x + Math.floor((W - (cols * S + (cols - 1) * GAP)) / 2);
+  const gy = ty + BTN_H + 5;
+
+  const pageEntries = entries.slice(store.page * perPage, store.page * perPage + perPage);
+  if (!entries.length) {
+    text('여기에 놓인 물건이 없다.', x + 14, gy + 12, 9, PARCH_DIM);
+  }
+
+  let picked = entries.find((e) => e.key === store.pickedKey);
+  if (!picked && pageEntries.length) {
+    picked = pageEntries[0];
+    store.pickedKey = picked.key;
+  }
+
+  pageEntries.forEach((entry, i) => {
+    const sx = gx + (i % cols) * (S + GAP);
+    const sy = gy + Math.floor(i / cols) * (S + GAP);
+    const selected = picked?.key === entry.key;
+
+    addHit(`st-slot-${entry.key}`, sx, sy, S, S, () => {
+      playSfx('click');
+      store.pickedKey = entry.key;
+      store.msg = '';
+    });
+
+    if (entry.maxQty <= 0) ctx.globalAlpha = 0.62;
+    nine('classicSlot', sx, sy, S, S);
+    if (hasItemIcon(entry.icon)) drawItemIcon(entry.icon, sx + 6, sy + 6);
+    else text(entry.name.slice(0, 1), sx + 6, sy + 5, 9, PARCH_INK);
     ctx.globalAlpha = 1;
-    for (const [bxx, label, fn, off] of btns) button(`st-${r.id}-${label}`, bxx, ry, label, fn, { font: 7, disabled: r.dim || off }, textWidth(label, 7) + 10);
+
+    if (entry.badge) {
+      text(entry.badge, sx + 1, sy + 1, 7, PARCH_GOLD);
+    }
+    const rightTxt = entry.countLabel ?? (entry.price !== null ? String(entry.price) : '');
+    if (rightTxt) {
+      const rw = textWidth(rightTxt, 7);
+      text(rightTxt, sx + S - 1 - rw, sy + S - 8, 7, PARCH_INK);
+    }
+    if (selected) {
+      nine('selectGreen', sx - 1, sy - 1, S + 2, S + 2);
+      corners('White', sx, sy, S, S);
+    }
   });
 
-  // 아래: 마지막 한 일, 공급 위기 안내, 쪽, 닫기
-  const footNote = store.tab === 'sell' && G.crisis && store.msg.startsWith(store.keeper) ? `지금 시세: ${G.crisis.reason}` : store.msg;
-  text(clip(footNote, 7, W - 24), x + 12, footY - 10, 7, store.tab === 'sell' && G.crisis ? PARCH_GOLD : PARCH_DIM);
+  // 하단 선택 아이템 상세 설명 + 거래 버튼
+  const dy = gy + visRows * (S + GAP) + 4;
+  ctx.fillStyle = '#c49d72';
+  ctx.fillRect(x + 8, dy - 2, W - 16, 1);
+
+  const footY = y + H - 22;
+  const notice = store.msg || (picked && picked.maxQty <= 0 ? picked.disabledReason ?? '' : '');
+
+  if (picked) {
+    clipRect(x + 8, dy - 1, W - 16, Math.max(0, footY - dy - (notice ? 10 : 2)), () => {
+      if (hasItemIcon(picked.icon)) drawItemIcon(picked.icon, x + 10, dy + 2);
+      const priceTxt = picked.price !== null ? `${picked.price}닢` : '거래 불가';
+      const headerTxt = `${picked.name} · ${priceTxt}${picked.meta ? ` · ${picked.meta}` : ''}`;
+      text(clip(headerTxt, 9, W - 32), x + 22, dy + 1, 9, PARCH_TITLE);
+      wrap(picked.desc, 7, W - 24).slice(0, 3).forEach((line, idx) => {
+        text(line, x + 12, dy + 14 + idx * 9, 7, PARCH_INK);
+      });
+    });
+  } else {
+    clipRect(x + 8, dy - 1, W - 16, Math.max(0, footY - dy - 2), () => {
+      text('아이템 아이콘을 누르면 자세한 설명이 나온다.', x + 12, dy + 4, 7, PARCH_DIM);
+    });
+  }
+
+  if (notice) {
+    clipRect(x + 8, footY - 11, W - 16, 10, () => {
+      text(clip(notice, 7, W - 24), x + 12, footY - 10, 7, notice.includes('모자란') || notice.includes('없다') ? PARCH_TITLE : PARCH_GOLD);
+    });
+  }
+
+  // 거래 버튼 줄
+  let bx = x + 10;
+  if (picked) {
+    const actName = picked.actionLabel ?? (store.tab === 'sell' ? '팔기' : '사기');
+    const oneLabel = picked.bulkStep ? `1${picked.unit ?? '개'} ${actName}` : actName;
+    const oneW = Math.max(46, textWidth(oneLabel, 7) + 12);
+    button(
+      'st-act-1',
+      bx,
+      footY,
+      oneLabel,
+      () => executeEntryTrade(picked!, 1),
+      { font: 7, disabled: picked.maxQty < 1 },
+      oneW,
+    );
+    bx += oneW + 4;
+
+    if (picked.bulkStep && picked.maxQty >= 1) {
+      const stepLabel = `×${picked.bulkStep}`;
+      const stepW = Math.max(28, textWidth(stepLabel, 7) + 10);
+      button(
+        'st-act-step',
+        bx,
+        footY,
+        stepLabel,
+        () => executeEntryTrade(picked!, picked!.bulkStep!),
+        { font: 7, disabled: picked.maxQty < picked.bulkStep },
+        stepW,
+      );
+      bx += stepW + 4;
+
+      if (picked.bulkLabel) {
+        const maxW = Math.max(32, textWidth(picked.bulkLabel, 7) + 10);
+        button(
+          'st-act-max',
+          bx,
+          footY,
+          picked.bulkLabel,
+          () => executeEntryTrade(picked!, picked!.maxQty),
+          { font: 7, disabled: picked.maxQty < 1 },
+          maxW,
+        );
+      }
+    }
+  }
+
+  // 닫기 & 페이지 넘김
   let fx = x + W - 10;
   fx -= 40;
   button('st-close', fx, footY, '닫기', closeStore, {}, 40);
   if (pages > 1) {
-    fx -= 34;
-    button('st-next', fx, footY, '다음', () => (store.page = Math.min(pages - 1, store.page + 1)), { disabled: store.page >= pages - 1 }, 32);
-    fx -= 34;
-    button('st-prev', fx, footY, '이전', () => (store.page = Math.max(0, store.page - 1)), { disabled: store.page <= 0 }, 32);
-    text(`${store.page + 1}/${pages}`, x + 12, footY + 4, 7, PARCH_DIM);
-  } else {
-    text('줄을 누르면 하나씩', x + 12, footY + 4, 7, PARCH_DIM);
+    fx -= 32;
+    button('st-next', fx, footY, '다음', () => (store.page = Math.min(pages - 1, store.page + 1)), { font: 7, disabled: store.page >= pages - 1 }, 30);
+    fx -= 32;
+    button('st-prev', fx, footY, '이전', () => (store.page = Math.max(0, store.page - 1)), { font: 7, disabled: store.page <= 0 }, 30);
+    text(`${store.page + 1}/${pages}`, fx - 24, footY + 4, 7, PARCH_DIM);
   }
 }

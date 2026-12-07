@@ -121,21 +121,36 @@ export function text(s: string, x: number, y: number, f: FontKey = 9, color = IN
   ctx.drawImage(render(s, f, color), Math.round(x), Math.round(y));
 }
 
+/** 캔버스 그리기 영역을 사각형 안으로 잘라(clip) 글자가 창 밖으로 삐져나오지 않게 한다 */
+export function clipRect(x: number, y: number, w: number, h: number, fn: () => void) {
+  if (!ctx || w <= 0 || h <= 0) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  ctx.clip();
+  try {
+    fn();
+  } finally {
+    ctx.restore();
+  }
+}
+
 /** 폭 maxW 안에 들어가게 줄을 나눈다. 띄어쓰기에서 먼저 나누고, 긴 낱말은 글자 단위로 */
 export function wrap(s: string, f: FontKey, maxW: number): string[] {
+  const safeMaxW = Math.max(4, Math.floor(maxW));
   const out: string[] = [];
   for (const para of s.split('\n')) {
     let line = '';
     for (const word of para.split(' ')) {
       const tryLine = line ? `${line} ${word}` : word;
-      if (textWidth(tryLine, f) <= maxW) {
+      if (textWidth(tryLine, f) <= safeMaxW) {
         line = tryLine;
         continue;
       }
       if (line) out.push(line);
       line = '';
       for (const ch of word) {
-        if (textWidth(line + ch, f) > maxW) {
+        if (line && textWidth(line + ch, f) > safeMaxW) {
           out.push(line);
           line = ch;
         } else line += ch;
@@ -148,8 +163,9 @@ export function wrap(s: string, f: FontKey, maxW: number): string[] {
 
 /** 폭을 넘으면 뒤를 …로 자른다 */
 export function clip(s: string, f: FontKey, maxW: number): string {
+  if (maxW <= 0) return '';
   if (textWidth(s, f) <= maxW) return s;
   let t = s;
   while (t && textWidth(t + '…', f) > maxW) t = t.slice(0, -1);
-  return t + '…';
+  return t ? t + '…' : '';
 }

@@ -28,13 +28,16 @@ import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, fishHouse, generalStore, houses, innH, lakeShoreT, lordH, pass, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, WALL } from '../src/game/map/tiles';
+import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
 import { canStep } from '../src/game/map/path';
+import { buildOverheadMap } from '../src/game/render/overhead';
+import { clip, textWidth, wrap } from '../src/game/ui/text';
+import { TRUNK_IDS, structBid } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
@@ -59,7 +62,8 @@ import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startA
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
 import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
 import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepRoadGuardProximity } from '../src/game/combat/encounters';
-import { storeOpen, closeStore } from '../src/game/ui/storePanel';
+import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { stepTheft, twistNpc } from '../src/game/village/economy';
 import { onPlayerMurder } from '../src/game/village/federation';
@@ -2581,7 +2585,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.form = 'human';
   talk();
   assert.equal(dialogOpen(), true, '여관 주인 대화창이 열려야 함');
-  dialogKey('3'); // [요즘 마을 돌아가는 일을 묻는다]
+  dialogKey('2'); // [요즘 마을 돌아가는 일을 묻는다]
   assert.equal(dialogOpen(), true, '여관 주인에게서 마을 브리핑이 열려야 함');
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
   assert.equal(dialogOpen(), false, '여관 주인 브리핑 창이 닫혀야 함');
@@ -3026,6 +3030,116 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
   assert.equal(G.lastRoadVisitorDay, -99, '구 세이브 로드 시 lastRoadVisitorDay 기본값 -99가 채워져야 함');
   assert.equal(G.lastRoadTraceMins, -9999, '구 세이브 로드 시 lastRoadTraceMins 기본값 -9999가 채워져야 함');
+}
+
+// ───────── 52. 전 상점·거래 아이콘 UI · 클릭 설명 · 신규 도트 아이콘 검증 ─────────
+{
+  seedEvents(412);
+  initVillage();
+  G.paused = false;
+  G.money = 1000;
+  while (dialogOpen()) dialogKey('Escape');
+  if (storeOpen()) closeStore();
+
+  for (const id of ['woodenLock', 'ironLock', 'chicken', 'sheep', 'cow', 'rareSeedBundle']) {
+    assert.equal(hasItemIcon(id), true, `신규 거래 아이콘 ${id}가 등록되어야 함`);
+  }
+
+  // 장터 상인 말 걸기 시 텍스트 선택지가 아니라 아이콘 격자 상점이 바로 열려야 함 (미스터리 완료 상태)
+  G.mysteryEnd = 'silent';
+  const merch = G.npcs.find((n) => n.job === '상인')!;
+  merch.key = 'sell';
+  merch.x = P.x + 1;
+  merch.y = P.y;
+  G.sel = merch;
+  talk();
+  assert.equal(storeOpen(), true, '장터 상인 거래 시 아이콘 상점 창이 열려야 함');
+  const snapM = storeSnapshot();
+  assert.ok(snapM.entries.length > 0 && snapM.picked && snapM.picked.desc.length > 0, '아이콘 선택 품목 설명이 비어 있지 않아야 함');
+  for (const e of snapM.entries) {
+    assert.equal(hasItemIcon(e.icon), true, `상점 품목 ${e.name}(${e.icon})의 아이콘이 있어야 함`);
+    assert.ok(e.desc.length > 0, `상점 품목 ${e.name}의 설명이 있어야 함`);
+  }
+  closeStore();
+
+  // 낚시꾼 · 제빵사/여관 · 대장장이 · 사냥꾼 아이콘 상점 검증
+  const fisher = G.npcs.find((n) => n.job === '낚시꾼')!;
+  openFisherStore(fisher);
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `낚시 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  const baker = G.npcs.find((n) => n.job === '제빵사' || n.job === '여관 주인')!;
+  openBakeryInnStore(baker, 'buy');
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `빵집/여관 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  openArtisanStore(smith);
+  assert.equal(storeOpen(), true);
+  const smithSnap = storeSnapshot();
+  assert.ok(smithSnap.entries.some((e) => e.icon === 'woodenLock' && e.desc.length > 0));
+  for (const e of smithSnap.entries) assert.equal(hasItemIcon(e.icon), true, `대장간 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  const hunter = G.npcs.find((n) => n.job === '숲 사냥꾼')!;
+  openHunterStore(hunter);
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `사냥꾼 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+
+  // 무역주 상단
+  openMerchantStore(merch, true);
+  assert.equal(storeOpen(), true);
+  for (const e of storeSnapshot().entries) assert.equal(hasItemIcon(e.icon), true, `상단 품목 ${e.icon} 아이콘 필수`);
+  closeStore();
+}
+
+// 53. UI 폭 제한 줄바꿈/자르기 · 나무·건물 충돌 및 Y-정렬 전경 맵 분리 검증
+{
+  const longTxt = '등잔주의 모든 대화와 상점 설명과 소지품 안내 문구가 지정한 폭 안에서 깔끔하게 줄바꿈되거나 말줄임표로 잘려야 한다.';
+  for (const maxW of [48, 96, 160, 240]) {
+    const lines = wrap(longTxt, 9, maxW);
+    assert.ok(lines.length > 0 && lines.every((l) => textWidth(l, 9) <= maxW), `wrap(${maxW})가 폭을 넘기면 안 됨`);
+    const clipped = clip(longTxt, 9, maxW);
+    assert.ok(textWidth(clipped, 9) <= maxW, `clip(${maxW})가 폭을 넘기면 안 됨`);
+  }
+
+  // 잊힌 평원·숲 나무 줄기 충돌 타일 등록과 이동 차단 검증
+  assert.ok(TRUNK_IDS.size >= 20, '나무 줄기 충돌 GID 집합이 비어 있지 않아야 함');
+  const treeCells = tile.reduce((acc, t, idx) => {
+    if (t === TREE) acc.push(idx);
+    return acc;
+  }, [] as number[]);
+  assert.ok(treeCells.length >= 250, 'TREE 충돌 타일이 충분히 등록되어야 함');
+  const treeIdx = treeCells.find((idx) => {
+    const x = idx % W;
+    const y = (idx / W) | 0;
+    return x > 1 && pass(x - 1, y);
+  })!;
+  assert.ok(treeIdx !== undefined, '진입 직전 인접 칸이 있는 나무 줄기 칸이 있어야 함');
+  P.x = (treeIdx % W) - 1;
+  P.y = (treeIdx / W) | 0;
+  awaitWaitForMoveReset();
+  move(1, 0);
+  assert.equal(P.x, (treeIdx % W) - 1, '나무 줄기 칸으로 이동이 차단되어야 함');
+
+  // 건물 지붕 컴포넌트 ID 매핑 & Y-정렬 전경 맵 검증
+  assert.equal(structBid[I(...houses[0].door)], houses[0].id, '건물 문이 건물 지붕 컴포넌트 ID에 매핑되어야 함');
+  const oh = buildOverheadMap();
+  assert.ok((oh.removedByLayer.get('건물과 풍차')?.length ?? 0) > 1000, '건물과 풍차 타일이 Y-정렬 전경으로 분리되어야 함');
+  let canopyChecked = false;
+  for (let i = 0; i < oh.byCell.length; i++) {
+    const bucket = oh.byCell[i];
+    if (!bucket) continue;
+    const y = (i / W) | 0;
+    for (const ot of bucket) {
+      assert.ok(ot.baseY >= y, `전경 타일의 기준 baseY(${ot.baseY})가 자기 행(${y}) 이상이어야 함`);
+      if (!ot.isStruct && ot.baseY > y) canopyChecked = true;
+    }
+  }
+  assert.equal(canopyChecked, true, '나무 우듬지가 아래 줄기 기준 baseY(> y)를 가져 뒤로 걸을 때 가려져야 함');
 }
 
 function awaitWaitForMoveReset() {
