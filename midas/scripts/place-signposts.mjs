@@ -13,7 +13,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const TMX = join(here, '..', '..', '등잔주-Tiled', '등잔주-광장마을.tmx');
 const dry = process.argv.includes('--dry');
 let src = readFileSync(TMX, 'utf8');
-const W = 304, H = 216, RING = 6, MIN_GAP = 22, ARC_MIN = 4;
+const [W, H] = src.match(/<map\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"/).slice(1).map(Number);
+const RING = 6, MIN_GAP = 22, ARC_MIN = 4;
 const L = {};
 for (const m of src.matchAll(/<layer id="[0-9]+" name="([^"]+)"[^>]*><data encoding="csv">([^]*?)<\/data>/g)) {
   L[m[1]] = m[2].trim().split(/[^0-9]+/).map(Number);
