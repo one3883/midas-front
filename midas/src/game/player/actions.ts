@@ -501,6 +501,21 @@ export function talk() {
     say(n, '“초소 철창 안에서는 아무것도 할 수 없다.”');
     return;
   }
+  const wantedTradeRefusal = (npc: Npc): boolean => {
+    if ((P.wantedLevel ?? 0) < 2 || pMonster()) return false;
+    if (npc.job === '무역주 상인' && G.smuggleFavor > 0) return false;
+    log(`${who(npc)}: “지명수배범과는 거래 못 해. 당장 비켜!”`);
+    say(npc, '“지명수배범과는 거래 못 해. 당장 비켜!”');
+    return true;
+  };
+  if (atCounter(n)) {
+    if (wantedTradeRefusal(n)) return;
+    // 깨어 있는 잡화점 식구: 씨앗을 팔고 작물·물건을 사들인다 (village/shops.ts atCounter).
+    // 어느 시작 방식이든, 프롤로그 숨어 지내기(6장) 중이든 쓸 수 있게 이야기 대화보다 먼저 본다
+    n.met = true;
+    storeMenu(n);
+    return;
+  }
   if (n.fugitive && !n.asked) {
     fugitiveMeet(n);
     return;
@@ -537,20 +552,6 @@ export function talk() {
       { label: P.age < 20 ? '복무 계약은 스무 살부터 맺을 수 있다' : ok ? '헌터 복무 계약으로 간다 (2년)' : '복무 계약은 쓸 만한 재질만 받는다', disabled: !ok || P.age < 20, fn: () => twoYears('contract') },
       { label: '그만둔다', fn: () => {} },
     ], n);
-    return;
-  }
-  const wantedTradeRefusal = (npc: Npc): boolean => {
-    if ((P.wantedLevel ?? 0) < 2 || pMonster()) return false;
-    if (npc.job === '무역주 상인' && G.smuggleFavor > 0) return false;
-    log(`${who(npc)}: “지명수배범과는 거래 못 해. 당장 비켜!”`);
-    say(npc, '“지명수배범과는 거래 못 해. 당장 비켜!”');
-    return true;
-  };
-  if (atCounter(n)) {
-    if (wantedTradeRefusal(n)) return;
-    // 영업시간에 깨어 있는 잡화점 식구: 씨앗을 팔고 작물·물건을 사들인다 (village/shops.ts atCounter)
-    n.met = true;
-    storeMenu(n);
     return;
   }
   if (n.job === '상인' && n.key === 'sell') {
