@@ -179,8 +179,8 @@ function after1(res: CombatResult) {
 
 // ───────── 2장: 뒷골목과 순례자 ─────────
 
-/** 2장의 골목: 셋째 집과 넷째 집 사이 두 칸짜리 틈 (x 14~15, y 17~20) */
-const ALLEY: Pos = [217, 173];
+/** 2장의 골목: 씨앗 저장고와 교역소 사이 세 칸짜리 골목 (x 110~112, y 164~173. scripts/compact-village.mjs 배치) */
+const ALLEY: Pos = [110, 172];
 let onDone2: () => void = () => {};
 let thugs: Foe[] = [];
 

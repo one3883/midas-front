@@ -8,12 +8,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inReserve } from './village-reserves.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TMX = join(here, '..', '..', '등잔주-Tiled', '등잔주-광장마을.tmx');
 const dry = process.argv.includes('--dry');
 let src = readFileSync(TMX, 'utf8');
-const W = 304, H = 216, RING = 6, MIN_GAP = 22, ARC_MIN = 4;
+const [W, H] = src.match(/<map\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"/).slice(1).map(Number);
+const RING = 6, MIN_GAP = 22, ARC_MIN = 4;
 const L = {};
 for (const m of src.matchAll(/<layer id="[0-9]+" name="([^"]+)"[^>]*><data encoding="csv">([^]*?)<\/data>/g)) {
   L[m[1]] = m[2].trim().split(/[^0-9]+/).map(Number);
@@ -84,6 +86,7 @@ function spotNear(cx, cy) {
     const touches = walkway(x, y + 1) || walkway(x + 1, y + 1) || walkway(x - 1, y) || walkway(x + 2, y);
     if (!touches) continue;
     if (avoid.some((a) => Math.abs(a.x - x) + Math.abs(a.y - y) < 30)) continue;
+    if ([[0, -1], [1, -1], [0, 0], [1, 0]].some(([dx, dy]) => inReserve(x + dx, y + dy, 1))) continue; // 축사 터·묵은 밭 자리
     if (objects.some((o) => o.type === 'door' && Math.abs(o.x - x) <= 2 && Math.abs(o.y - y) <= 3)) continue;
     const d = Math.abs(x - cx) + Math.abs(y - cy);
     if (d < bestD) { bestD = d; best = [x, y]; }

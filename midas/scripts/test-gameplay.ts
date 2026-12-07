@@ -50,7 +50,8 @@ import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { walkable } from '../src/game/combat/grid';
-import type { Foe, Npc } from '../src/game/core/types';
+import type { Foe, Npc, Pos } from '../src/game/core/types';
+import { place } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
@@ -69,6 +70,7 @@ import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { stepTheft, twistNpc } from '../src/game/village/economy';
 import { onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
+import { lostParts } from '../src/game/units/body';
 import { pocketCashOf } from '../src/game/village/storage';
 import { nearAnyStorage, openAnyStorageMenu } from '../src/game/player/storageMenu';
 import { smithyH, tailorShopH } from '../src/game/map/map';
@@ -114,7 +116,7 @@ import { handCost } from '../src/game/rules/stamina';
 import { eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { logLines } from '../src/game/ui/log';
-import { hideout, pillarH } from '../src/game/map/map';
+import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
 import { maybeIntroVisitor } from '../src/game/village/events';
@@ -206,7 +208,9 @@ assert.equal(doc.gender, 'F');
 doc.age = 60;
 clearPortraitCache();
 const docImg = portraitOf(doc) as FakeImage | null;
-assert.ok(docImg && docImg.src.includes('village_physician'));
+// 의원 풀은 의원 그림과 학자 그림(ui/portrait.ts JOB_POOLS '의원')이고 그중 하나를 씨앗으로 고른다. 늙은이 그림이 아니면 된다
+const docSrc = docImg ? decodeURIComponent(docImg.src) : '';
+assert.ok(/village_physician|bbdf89ed|d3bba67f/.test(docSrc) && !docSrc.includes('옛 세대'), `55세가 넘은 의원도 의원·학자 초상화여야 함: ${docSrc}`);
 
 // 5. 전 품목 아이콘 + 잡화점 수확물 매입 -> 장터 판매 -> 주민 운반/저녁식사 + 여관/상인 초기 재고
 import { atCounter } from '../src/game/village/shops';
@@ -1061,7 +1065,8 @@ for (let r = 0; r < 10; r++) {
 }
 assert.ok(talked > G.npcs.length, '깨어 있는 주민이 말을 한다');
 // 상황마다 제 칸의 말이 나온다 (앞 칸의 확률 때문에 여러 번 말을 건다)
-const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life)!;
+// 다친 사람은 절반 넘게 다친 말을 하므로(dialogue.ts), 사이에 따른 말을 보려면 몸이 성한 농부를 고른다
+const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life && !lostParts(n.body).length)!;
 setTr(talkSpeaker, {});
 const heard = (lines: string[], who?: string) => {
   const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
@@ -1200,11 +1205,11 @@ saveGame();
 P.full = 99;
 loadGame();
 assert.equal(P.full, 42, '저장 후 불러와도 P.full이 보존되어야 함');
-const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v7')!);
+const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v8')!);
 delete oldRaw.P.full;
 delete oldRaw.P.breakfastDay;
 delete oldRaw.P.dinnerDay;
-localStorage.setItem('midas-deungjan-v7', JSON.stringify(oldRaw));
+localStorage.setItem('midas-deungjan-v8', JSON.stringify(oldRaw));
 loadGame();
 assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
 
@@ -2596,15 +2601,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.paused, false, '저장 전 paused=false여야 함');
   assert.equal(G.monthRun, null, '저장 전 monthRun=null이어야 함');
   saveGame();
-  const rawSave = JSON.parse(storage.get('midas-deungjan-v7')!);
+  const rawSave = JSON.parse(storage.get('midas-deungjan-v8')!);
   assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   delete rawSave.introVisitorDone;
-  storage.set('midas-deungjan-v7', JSON.stringify(rawSave));
+  storage.set('midas-deungjan-v8', JSON.stringify(rawSave));
   loadGame();
   assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
   G.introVisitorDone = true;
   saveGame();
-  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v7')!);
+  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v8')!);
   assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   loadGame();
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
@@ -2783,10 +2788,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // save/load 호환 검증 (구 세이브 mystery 누락 복구 + 신 세이브 유지)
   saveGame();
-  const savedM = JSON.parse(storage.get('midas-deungjan-v7')!);
+  const savedM = JSON.parse(storage.get('midas-deungjan-v8')!);
   assert.ok(savedM.mystery && savedM.mystery.foreignPlotClue === true);
   delete savedM.mystery;
-  storage.set('midas-deungjan-v7', JSON.stringify(savedM));
+  storage.set('midas-deungjan-v8', JSON.stringify(savedM));
   loadGame();
   assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
 }
@@ -3021,12 +3026,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, 'trace');
 
   saveGame();
-  const saved51 = JSON.parse(storage.get('midas-deungjan-v7')!);
+  const saved51 = JSON.parse(storage.get('midas-deungjan-v8')!);
   delete saved51.lastRoadEncounterMins;
   delete saved51.lastRoadEncounterKind;
   delete saved51.lastRoadVisitorDay;
   delete saved51.lastRoadTraceMins;
-  storage.set('midas-deungjan-v7', JSON.stringify(saved51));
+  storage.set('midas-deungjan-v8', JSON.stringify(saved51));
   loadGame();
   assert.equal(G.lastRoadEncounterMins, -9999, '구 세이브 로드 시 lastRoadEncounterMins 기본값 -9999가 채워져야 함');
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
@@ -3215,6 +3220,29 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     }
   }
   assert.deepEqual(indoorIssues, [], `실내 가구 배치/길찾기 오류:\n${indoorIssues.join('\n')}`);
+
+  // 광장에서 모든 건물 문 앞 칸까지 걸어서 닿아야 한다(scripts/compact-village.mjs로 옮긴 뒤 골목이 막히지 않았는지)
+  const [plazaX, plazaY] = patrolT[2];
+  const unreachableDoors = B.filter((b) => !b.barnFor)
+    .filter((b) => !pass(b.door[0], b.door[1] + 1) || bfs(plazaX, plazaY, b.door[0], b.door[1] + 1) === null)
+    .map((b) => `${b.name} (${b.door[0]},${b.door[1]})`);
+  assert.equal(B.filter((b) => !b.barnFor).length >= 45, true, '마을 건물이 45채 이상이어야 함');
+  assert.deepEqual(unreachableDoors, [], `광장에서 닿지 않는 문:\n${unreachableDoors.join('\n')}`);
+
+  // 바깥 탐험 구역(scripts/build-outskirts.mjs): 입구와 가장 안쪽 자리까지 광장에서 걸어서 닿는다
+  const deepSpots: Record<string, Pos[]> = {
+    '지하 균전 동굴': [[107, 11], [84, 21], [111, 22]], // 북동쪽 큰 방, 서쪽 방, 동쪽 막다른 방
+    '갈라진 황무지 폐허': [[33, 212]], // 무너진 옛 초소 안
+    '안개 습지 유적': [[264, 21], [271, 27]], // 옛 돌바닥 광장 (가운데 무너진 돌덩이 양옆)
+  };
+  for (const [name, spots] of Object.entries(deepSpots)) {
+    const entry = place(name);
+    assert.ok(pass(...entry) && bfs(plazaX, plazaY, ...entry) !== null, `광장에서 ${name} 입구에 닿아야 함`);
+    for (const s of spots) assert.ok(pass(...s) && bfs(...entry, ...s) !== null, `${name} 입구에서 (${s}) 까지 닿아야 함`);
+  }
+  // 동굴 지름길: 입구 홀(98,21)에서 북동쪽 큰 방(107,11)까지 가는 길이 서쪽으로 도는 길보다 짧다
+  const shortcut = bfs(98, 21, 107, 11)!;
+  assert.ok(shortcut.length < 30, `동굴 지름길이 있어야 함 (${shortcut.length}걸음)`);
 
   // 실제 move() 호출이 고형 가구 타일 진입을 차단하는지 확인
   let solidSpot: { sx: number; sy: number; fx: number; fy: number } | undefined;

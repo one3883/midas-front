@@ -42,11 +42,12 @@ export function shopLockedNotice(s: Shop) {
 
 /**
  * 이 사람에게 말을 걸면 거래 창이 열리나.
- * 잡화점 영업시간이고 잡화점 식구(또는 교대 상인)가 깨어 있으면 누구든 판다.
+ * 잡화점 영업시간(지금은 24시간)이고 잡화점 식구(또는 교대 상인)가 깨어 있으면 누구든(계산대 당번이 아니어도, 가게 밖에서 만나도) 판다.
+ * 시작 방식(프롤로그·자유 시작)이나 이야기 진행과 상관없이 같다 (player/actions.ts talk에서 이야기 대화보다 먼저 본다).
  */
 export function atCounter(n: Npc) {
   const isStoreStaff = n.home.name === '잡화점' || (n.job === '상인' && !!n.shift);
-  if (!isStoreStaff || n.key === 'sleep') return false;
+  if (!isStoreStaff || n.key === 'sleep' || n.fugitive) return false;
   const shop = shopNamed('잡화점');
   return !!shop && isOpenAt(shop, hourOf());
 }

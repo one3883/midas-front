@@ -36,7 +36,8 @@ import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
 
-const SAVE_KEY = 'midas-deungjan-v7';
+// v8: 건물 45채를 남쪽 중앙 생활권으로 옮겼다(scripts/compact-village.mjs). 좌표가 달라진 v7 저장은 읽지 않는다
+const SAVE_KEY = 'midas-deungjan-v8';
 const OLD_SAVE_KEY = 'midas-deungjan-v6';
 
 /** 집 → 저장용 번호 ('V' = 장터) */

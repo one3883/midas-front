@@ -9,9 +9,9 @@ import { place, places, tileSize } from '../map/town';
 
 const displayPlaceName = (raw: string) => (raw === '기둥의 집' ? '현자의 집' : raw);
 
-/** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물 */
+/** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물, 바깥 탐험 구역 입구 */
 export interface Landmark { name: string; kind: string; pos: Pos }
-const LANDMARK_KINDS = ['door', 'square', 'market', 'landing', 'exit', 'well'];
+const LANDMARK_KINDS = ['door', 'square', 'market', 'landing', 'exit', 'well', 'dungeon'];
 export const LANDMARKS: Landmark[] = [
   ...places
     .filter((p) => LANDMARK_KINDS.includes(p.type))
@@ -25,7 +25,8 @@ export const landmark = (name: string) => LANDMARKS.find((l) => l.name === name)
 
 /** 팻말에 새겨진 곳: 누구나 찾아갈 만한 큰 자리 */
 export const SIGN_DEST = ['심판과 축제 광장', '장터', '무상 학교', '경비 초소', '비행선 승강장', '의원', '대장간', '방앗간',
-  '낚시꾼의 집', '중앙 여관', '공동 식당', '보온석 창고', '서쪽 교역로', '북쪽 학교길', '남쪽 농지길'];
+  '낚시꾼의 집', '중앙 여관', '공동 식당', '보온석 창고', '서쪽 교역로', '북쪽 학교길', '남쪽 농지길',
+  '지하 균전 동굴', '갈라진 황무지 폐허', '안개 습지 유적'];
 
 const SIGN_PER_WAY = 3;
 

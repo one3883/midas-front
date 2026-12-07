@@ -54,6 +54,7 @@ export function lockedShopDoor(x: number, y: number, fromX: number, fromY: numbe
 /**
  * 잡화점 세 식구가 계산대를 지키는 시간. 영업시간을 셋으로 나눠 새벽·낮·밤 순서로 맡는다.
  * 시간표(shopHours.json)의 잡화점 줄을 고치면 교대도 함께 바뀐다 (units/schedule.ts shopPlan)
+ * 지금은 4시부터 다음 날 4시(28)까지 24시간이라 [4,12] · [12,20] · [20,28]이다. 28은 자정을 넘긴 새벽 4시다.
  */
 const store = byName.get('잡화점')!;
 const third = (store.close - store.open) / 3;
