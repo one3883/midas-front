@@ -1842,6 +1842,26 @@ assert.equal(existsSync('public/assets/minifantasy/world/sheep_idle.png'), true,
 assert.equal(existsSync('public/assets/minifantasy/world/hen_idle.png'), true, 'Towns 닭 스프라이트가 복사되어야 함');
 assert.ok(G.barns.length >= 4, '가축 보유 가구 옆에 마굿간/닭장이 배치되어야 함');
 assert.ok(G.animals.length >= 8, '소·양·닭 실제 개체가 생성되어야 함');
+// 축사는 벽·문·바닥이 있는 건물이고, 가축은 그 안 바닥에만 있다
+for (const barn of G.barns) {
+  const bb = B[barn.bid!];
+  assert.ok(bb && bb.barnFor === barn.homeIdx, '축사는 B에 등록된 건물이어야 함');
+  assert.equal(tile[I(...bb.door)], DOOR, '축사에는 문이 있어야 함');
+  assert.equal(pass(bb.door[0], bb.door[1] + 1), true, '축사 문 앞은 걸어서 닿아야 함');
+}
+for (const a of G.animals) {
+  const barn = G.barns.find((b) => b.homeIdx === a.homeIdx)!;
+  assert.equal(tile[I(a.x, a.y)], FLOOR, '가축은 축사 바닥에 있어야 함');
+  assert.equal(bidA[I(a.x, a.y)], barn.bid, '가축은 제 집 축사 안에 있어야 함');
+}
+{
+  const before = G.barns.map((b) => [b.homeIdx, b.bid]);
+  const nB = B.length;
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.barns.map((b) => [b.homeIdx, b.bid]), before, '불러오기 뒤에도 축사 번호가 같아야 함');
+  assert.equal(B.length, nB, '불러오기 뒤 건물 수가 같아야 함');
+}
 
 const milk0 = countItem(P.inv, 'milk');
 const wool0 = countItem(P.inv, 'wool');

@@ -584,7 +584,7 @@
  </layer>
 <objectgroup id="11" name="장소와 출입구" visible="0">
 <object id="1" name="무상 학교" type="door" x="1180" y="292"><point/></object>
-<object id="2" name="서쪽 교실" type="door" x="860" y="340"><point/></object>
+<object id="2" name="서쪽 교실" type="door" x="868" y="340"><point/></object>
 <object id="3" name="학교 도서관" type="door" x="1380" y="356"><point/></object>
 <object id="4" name="기둥의 집" type="door" x="868" y="532"><point/></object>
 <object id="5" name="경비 초소" type="door" x="1484" y="188"><point/></object>
@@ -592,38 +592,38 @@
 <object id="7" name="약초 온실" type="door" x="508" y="188"><point/></object>
 <object id="8" name="목욕탕" type="door" x="156" y="180"><point/></object>
 <object id="9" name="호숫가 찻집" type="door" x="108" y="628"><point/></object>
-<object id="10" name="약초꾼의 집" type="door" x="404" y="828"><point/></object>
+<object id="10" name="약초꾼의 집" type="door" x="396" y="828"><point/></object>
 <object id="11" name="비행선 매표소" type="door" x="1628" y="292"><point/></object>
 <object id="12" name="정거장 창고" type="door" x="2084" y="300"><point/></object>
-<object id="13" name="정거장 숙소" type="door" x="1836" y="484"><point/></object>
+<object id="13" name="정거장 숙소" type="door" x="1844" y="484"><point/></object>
 <object id="14" name="철의 기사 집" type="door" x="828" y="764"><point/></object>
 <object id="15" name="마을 회관" type="door" x="1236" y="628"><point/></object>
 <object id="16" name="꽃집" type="door" x="1444" y="724"><point/></object>
 <object id="17" name="직물점" type="door" x="1644" y="668"><point/></object>
-<object id="18" name="씨앗 가게" type="door" x="1780" y="700"><point/></object>
-<object id="19" name="빵집" type="door" x="1932" y="708"><point/></object>
+<object id="18" name="씨앗 가게" type="door" x="1796" y="700"><point/></object>
+<object id="19" name="빵집" type="door" x="1940" y="708"><point/></object>
 <object id="20" name="도자기점" type="door" x="2004" y="916"><point/></object>
 <object id="21" name="창고지기의 집" type="door" x="2164" y="812"><point/></object>
 <object id="22" name="서쪽 공방" type="door" x="196" y="1108"><point/></object>
 <object id="23" name="대장간" type="door" x="356" y="1148"><point/></object>
 <object id="24" name="가죽 공방" type="door" x="508" y="1124"><point/></object>
 <object id="25" name="수레 공방" type="door" x="196" y="1428"><point/></object>
-<object id="26" name="나무꾼 집" type="door" x="556" y="1484"><point/></object>
-<object id="27" name="교역소" type="door" x="108" y="964"><point/></object>
-<object id="28" name="주인공 집" type="door" x="900" y="1148"><point/></object>
+<object id="26" name="나무꾼 집" type="door" x="548" y="1484"><point/></object>
+<object id="27" name="교역소" type="door" x="116" y="964"><point/></object>
+<object id="28" name="주인공 집" type="door" x="892" y="1148"><point/></object>
 <object id="29" name="방앗간" type="door" x="1052" y="1316"><point/></object>
 <object id="30" name="씨앗 저장고" type="door" x="764" y="1404"><point/></object>
 <object id="31" name="농가" type="door" x="1260" y="1212"><point/></object>
-<object id="32" name="과수원지기 집" type="door" x="916" y="1612"><point/></object>
+<object id="32" name="과수원지기 집" type="door" x="932" y="1612"><point/></object>
 <object id="33" name="공동 식당" type="door" x="1508" y="1116"><point/></object>
 <object id="34" name="재봉사 집" type="door" x="1692" y="1076"><point/></object>
 <object id="35" name="의원" type="door" x="1820" y="1244"><point/></object>
 <object id="36" name="남쪽 이층집" type="door" x="1652" y="1308"><point/></object>
-<object id="37" name="골목 동쪽 집" type="door" x="1964" y="1300"><point/></object>
+<object id="37" name="골목 동쪽 집" type="door" x="1956" y="1300"><point/></object>
 <object id="38" name="골목 서쪽 집" type="door" x="1396" y="1396"><point/></object>
 <object id="39" name="목수의 집" type="door" x="1668" y="1572"><point/></object>
 <object id="40" name="보온석 창고" type="door" x="1924" y="1564"><point/></object>
-<object id="41" name="강변 식당" type="door" x="2116" y="1148"><point/></object>
+<object id="41" name="강변 식당" type="door" x="2132" y="1148"><point/></object>
 <object id="42" name="강둑집" type="door" x="2180" y="1372"><point/></object>
 <object id="43" name="남문 농가" type="door" x="1332" y="1612"><point/></object>
 <object id="105" name="잡화점" type="door" x="356" y="1428"><point/></object>

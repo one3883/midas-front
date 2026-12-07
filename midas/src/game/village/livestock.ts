@@ -6,9 +6,9 @@ import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
-import { B, H, I, W, crematorium, houses, indoor, pass, tile } from '../map/map';
+import { B, H, I, W, bidA, crematorium, dynamicGround, houses, indoor, pass, tile } from '../map/map';
 import { cheb } from '../map/path';
-import { SOIL, WILD } from '../map/tiles';
+import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
 import { addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
@@ -49,7 +49,7 @@ export function syncHouseLivestock(h: Building) {
 }
 
 function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
-  if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= H - 2) return false;
+  if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= H - 3) return false;
   if (Math.max(Math.abs(bx + w / 2 - crematorium[0]), Math.abs(by + h / 2 - crematorium[1])) <= 4) return false;
   for (const other of G.barns) {
     if (bx < other.x + other.w + 1 && bx + w + 1 > other.x && by < other.y + other.h + 1 && by + h + 1 > other.y) return false;
@@ -69,50 +69,119 @@ function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
       if (B.some((b) => Math.max(Math.abs(b.door[0] - x), Math.abs(b.door[1] - y)) <= 1)) return false;
     }
   }
-  return true;
+  // 축사 문 앞 칸은 걸어서 드나들 수 있어야 한다
+  const [fx, fy] = [bx + (w >> 1), by + h];
+  return pass(fx, fy) && !indoor(fx, fy);
 }
 
-/** 집 h 옆 빈 잔디/터에 마굿간(또는 닭장) 울타리 구역을 배정한다 */
+/** 축사 크기 후보 (벽 포함). 안쪽 바닥은 가로·세로 2칸씩 작다 */
+const BARN_SIZES: readonly [number, number][] = [
+  [7, 6],
+  [6, 5],
+];
+
+/** 축사 문 칸: 아래 벽 가운데 */
+export const barnDoor = (s: BarnSite): [number, number] => [s.x + (s.w >> 1), s.y + s.h - 1];
+
+/** 축사 부지를 벽·문·바닥이 있는 실제 건물로 세운다 (새로 지을 때 & 저장 불러오기 때) */
+export function applyBarnBuilding(site: BarnSite): Building {
+  if (site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx) return B[site.bid];
+  const bid = B.length;
+  const [doorX, doorY] = barnDoor(site);
+  const floors: [number, number][] = [];
+  for (let dy = 0; dy < site.h; dy++) {
+    for (let dx = 0; dx < site.w; dx++) {
+      const x = site.x + dx;
+      const y = site.y + dy;
+      const i = I(x, y);
+      if (!dynamicGround.has(i)) dynamicGround.set(i, tile[i]);
+      bidA[i] = bid;
+      const edge = dx === 0 || dy === 0 || dx === site.w - 1 || dy === site.h - 1;
+      if (x === doorX && y === doorY) tile[i] = DOOR;
+      else if (edge) tile[i] = WALL;
+      else {
+        tile[i] = FLOOR;
+        floors.push([x, y]);
+      }
+    }
+  }
+  const owner = B[site.homeIdx];
+  const b: Building = { id: bid, name: (owner?.name ?? '농가') + ' 축사', door: [doorX, doorY], floors, money: 0, hunger: 0, barnFor: site.homeIdx };
+  B.push(b);
+  site.bid = bid;
+  return b;
+}
+
+/** 축사 건물 (없으면 undefined) */
+export const barnBuilding = (site: BarnSite): Building | undefined =>
+  site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx ? B[site.bid] : undefined;
+
+/** 집 h 옆 빈 잔디/터에 들어가 볼 수 있는 축사를 세운다 */
 export function ensureBarnForHouse(h: Building): BarnSite | null {
   const existing = G.barns.find((b) => b.homeIdx === h.id);
   if (existing) {
     existing.big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
     return existing;
   }
-  const w = 5;
-  const bh = 4;
   const [dx, dy] = h.door;
-  let bestX = -1;
-  let bestY = -1;
-  let bestDist = Infinity;
-  for (let r = 2; r <= 18; r++) {
-    for (let oy = -r; oy <= r; oy++) {
-      for (let ox = -r; ox <= r; ox++) {
-        if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
-        const bx = dx + ox;
-        const by = dy + oy;
-        if (!spotFitsBarn(bx, by, w, bh)) continue;
-        const dist = Math.hypot(bx + w / 2 - dx, by + bh / 2 - dy);
-        if (dist < bestDist) {
-          bestX = bx;
-          bestY = by;
-          bestDist = dist;
+  for (const [w, bh] of BARN_SIZES) {
+    let bestX = -1;
+    let bestY = -1;
+    let bestDist = Infinity;
+    for (let r = 2; r <= 18; r++) {
+      for (let oy = -r; oy <= r; oy++) {
+        for (let ox = -r; ox <= r; ox++) {
+          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+          const bx = dx + ox;
+          const by = dy + oy;
+          if (!spotFitsBarn(bx, by, w, bh)) continue;
+          const dist = Math.hypot(bx + w / 2 - dx, by + bh / 2 - dy);
+          if (dist < bestDist) {
+            bestX = bx;
+            bestY = by;
+            bestDist = dist;
+          }
         }
       }
+      if (bestX >= 0) break;
     }
-    if (bestX >= 0) break;
+    if (bestX < 0) continue;
+    const big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
+    const site: BarnSite = { homeIdx: h.id, x: bestX, y: bestY, w, h: bh, big };
+    G.barns.push(site);
+    applyBarnBuilding(site);
+    return site;
   }
-  if (bestX < 0) return null;
-  const big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
-  const site: BarnSite = { homeIdx: h.id, x: bestX, y: bestY, w, h: bh, big };
-  G.barns.push(site);
-  return site;
+  return null;
 }
 
+/** 축사 안 바닥 칸 하나 (seed로 고른다) */
 function paddockCell(barn: BarnSite, idxSeed: number): [number, number] {
-  const px = barn.x + 1 + (idxSeed % Math.max(1, barn.w - 2));
-  const py = barn.y + 1 + (Math.floor(idxSeed / Math.max(1, barn.w - 2)) % Math.max(1, barn.h - 1));
-  return [px, py];
+  const floors = barnBuilding(barn)?.floors ?? [];
+  if (!floors.length) return [barn.x + 1, barn.y + 1];
+  // 다른 가축이 서 있지 않은 칸을 먼저 고른다
+  for (let k = 0; k < floors.length; k++) {
+    const [x, y] = floors[(idxSeed + k) % floors.length];
+    if (!G.animals.some((a) => a.x === x && a.y === y)) return [x, y];
+  }
+  const [x, y] = floors[idxSeed % floors.length];
+  return [x, y];
+}
+
+/** 옛 저장(울타리 우리)을 불러왔을 때: 축사를 새로 세우고 가축을 그 안으로 옮긴다 */
+export function rebuildOldBarns() {
+  const owners = [...new Set(G.animals.map((a) => a.homeIdx))];
+  for (const id of owners) {
+    const h = B[id];
+    if (!h) continue;
+    const barn = ensureBarnForHouse(h);
+    if (!barn) continue;
+    G.animals
+      .filter((a) => a.homeIdx === id)
+      .forEach((a, k) => {
+        [a.x, a.y] = paddockCell(barn, k);
+      });
+  }
 }
 
 /** 집 h의 마굿간에 실제 가축 한 마리를 추가한다 */
@@ -170,7 +239,7 @@ export const animalNearP = (): FarmAnimal | undefined =>
     .filter((a) => Math.max(Math.abs(a.x - P.x), Math.abs(a.y - P.y)) <= 1)
     .sort((a, b) => (b.hasProduct ? 1 : 0) - (a.hasProduct ? 1 : 0) || cheb(a, P) - cheb(b, P))[0];
 
-/** 매 몇 턴마다 가축들이 마굿간 울타리 안을 천천히 거닌다 */
+/** 매 몇 턴마다 가축들이 축사 안을 천천히 거닌다 */
 export function stepAnimals() {
   if (G.tick % 4 !== 0 || !G.animals.length) return;
   const dirs: [number, number][] = [
@@ -184,8 +253,9 @@ export function stepAnimals() {
     if (!dx && !dy) continue;
     const nx = a.x + dx;
     const ny = a.y + dy;
-    if (nx < barn.x || nx >= barn.x + barn.w || ny < barn.y + 1 || ny >= barn.y + barn.h) continue;
-    if (!pass(nx, ny)) continue;
+    // 축사 안 바닥에서만 거닌다 (문 칸으로는 나가지 않는다)
+    if (barn.bid === undefined || tile[I(nx, ny)] !== FLOOR || bidA[I(nx, ny)] !== barn.bid) continue;
+    if ((P.x === nx && P.y === ny) || animalAt(nx, ny)) continue;
     a.x = nx;
     a.y = ny;
     if (dx !== 0) a.facing = dx > 0 ? 1 : -1;

@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { dayOf, seasonOf, type Season } from '../core/time';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
 import { recolorSeason } from './seasons';
+import { LAKE_SHEET, LAKE_SHEET_URL, lakeTileIds, lakeTileset, secondFrame } from './lakeTiles';
 import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
 
 const SEASONAL_SETS = new Set([
@@ -9,11 +10,15 @@ const SEASONAL_SETS = new Set([
   'Minifantasy_ForgottenPlainsProps',
   '숲과 꽃밭',
   'Minifantasy_FarmTileset',
+  LAKE_SHEET,
 ]);
-const SEASONAL_FULL_ENV = new Set(['Minifantasy_ForgottenPlainsTiles']);
+const SEASONAL_FULL_ENV = new Set(['Minifantasy_ForgottenPlainsTiles', LAKE_SHEET]);
+const WATER_LAYER = '미다스 강과 강기슭';
+const LAKE_WAVE_MS = 400; // 호수 물결 두 장을 번갈아 보이는 간격
 
 export function preloadTown(scene: Phaser.Scene) {
   for (const set of tilesets) scene.load.image(set.name, import.meta.env.BASE_URL + 'assets/minifantasy/plaza/' + set.image.replace('../Minifantasy-as/', ''));
+  scene.load.image(LAKE_SHEET, import.meta.env.BASE_URL + LAKE_SHEET_URL); // 호수 바닥 (render/lakeTiles.ts)
 }
 
 type Source = HTMLCanvasElement | HTMLImageElement;
@@ -36,17 +41,27 @@ class VillageStage {
   private readonly map: Phaser.Tilemaps.Tilemap;
   private readonly seasonTextures = new Map<string, Phaser.Textures.Texture>();
   private appliedSeason: Season | null = null;
+  private readonly lakeCells: [number, number, number][] = []; // 호수 칸 (x, y, 첫째 물결 장 gid)
+  private readonly waterLayer: Phaser.Tilemaps.TilemapLayer | null;
+  private lakeWave = 0;
 
   constructor(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
     this.blends = blends;
     this.scene = scene;
+    // 호수 칸은 물 레이어의 밋밋한 물 대신 Aquatic Adventures 물 타일로 바꿔 깐다 (render/lakeTiles.ts)
+    const lakeGid = Math.max(...tilesets.map(t => t.firstgid + t.tilecount));
+    const lakeIds = lakeTileIds();
+    const shown = layers.filter(l => l.visible).map(l => l.name !== WATER_LAYER ? l
+      : { ...l, data: l.data.map((g, i) => lakeIds[i] >= 0 ? lakeGid + lakeIds[i] : g) });
+    lakeIds.forEach((id, i) => { if (id >= 0) this.lakeCells.push([i % W, (i / W) | 0, lakeGid + id]); });
     const data = { width: W, height: H, tilewidth: tileSize, tileheight: tileSize, orientation: 'orthogonal',
-      version: 1.1, renderorder: 'right-down', layers: layers.filter(l => l.visible), tilesets };
+      version: 1.1, renderorder: 'right-down', layers: shown, tilesets: [...tilesets, lakeTileset(lakeGid)] };
     scene.cache.tilemap.add('town', { format: 1, data });
     const map = scene.make.tilemap({ key: 'town', insertNull: true });
     this.map = map;
-    const sheets = tilesets.map(s => map.addTilesetImage(s.name, s.name)!);
+    const sheets = data.tilesets.map(s => map.addTilesetImage(s.name, s.name)!);
     this.tiles = data.layers.map((l, index) => map.createLayer(l.name, sheets)!.setDepth(index - data.layers.length));
+    this.waterLayer = this.tiles[data.layers.findIndex(l => l.name === WATER_LAYER)] ?? null;
     this.hud = scene.textures.addCanvas('village-ui', uiCanvas)!;
     this.hudImage = scene.add.image(0, 0, this.hud).setOrigin(0).setScrollFactor(0).setDepth(1);
     this.applySeason(seasonOf(dayOf()));
@@ -70,8 +85,20 @@ class VillageStage {
     }
   }
 
+  /** 호수 물결: 두 장을 번갈아 보인다 */
+  private waveLake() {
+    const wave = Math.floor(performance.now() / LAKE_WAVE_MS) % 2;
+    if (wave === this.lakeWave || !this.waterLayer) return;
+    this.lakeWave = wave;
+    for (const [x, y, gid] of this.lakeCells) {
+      const t = this.waterLayer.getTileAt(x, y);
+      if (t) t.index = wave ? secondFrame(gid) : gid;
+    }
+  }
+
   begin() {
     this.applySeason(seasonOf(dayOf()));
+    this.waveLake();
     this.used = 0;
     this.frame++;
     this.hud.setSize(BASE_W, BASE_H);

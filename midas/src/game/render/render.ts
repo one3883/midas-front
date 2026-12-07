@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
+import { B, BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -158,7 +158,7 @@ export function render() {
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((_x, _y, i, X, Y) => {
     const t = tile[i];
-    const dynB = bidA[i] >= BASE_B_COUNT;
+    const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || bidA[i] === inside); // 축사는 안에 들어갔을 때만 바닥을 그린다
     if ((inside >= 0 && bidA[i] === inside) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
       stage.image(groundImg(i), X, Y, S, S);
     }
@@ -219,24 +219,25 @@ export function render() {
   if (inside < 0 && SHEET.wildWestStore && 49 >= camX - 2 && 178 >= camY - 2 && 39 <= camX + cols + 2 && 164 <= camY + rows + 2) {
     stage.image(SHEET.wildWestStore, (39 - camX) * S, (164 - camY) * S, 80 * z, 112 * z);
   }
-  // ── 1⁹) 가축 마굿간·닭장 (Minifantasy Farm) ──
-  if (inside < 0) {
-    for (const barn of G.barns) {
-      if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
-      // 우리 땅바닥에 짚과 여물통을 깐다
-      if (SHEET.farmProps) {
-        stage.image(SHEET.farmProps, Math.round((barn.x + 0.1 - camX) * S), Math.round((barn.y + barn.h - 1.1 - camY) * S), 14 * z, 6 * z, 121, 17, 14, 6);
-        stage.image(SHEET.farmProps, Math.round((barn.x + barn.w - 1.1 - camX) * S), Math.round((barn.y + barn.h - 1 - camY) * S), 8 * z, 7 * z, 56, 49, 8, 7);
+  // ── 1⁹) 가축 축사 (Minifantasy Farm). 밖에서는 빨간 축사 건물, 안에 들어가면 짚 깔린 바닥과 가축 ──
+  for (const barn of G.barns) {
+    if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
+    if (barn.bid !== undefined && barn.bid === inside) {
+      if (!SHEET.farmProps) continue;
+      // 안쪽: 구석마다 짚더미, 문 옆에 여물통
+      const fx = barn.x + 1;
+      const fy = barn.y + 1;
+      const iw = barn.w - 2;
+      const ih = barn.h - 2;
+      for (const [cx, cy] of [[fx, fy], [fx + iw - 2, fy], [fx, fy + ih - 1]]) {
+        stage.image(SHEET.farmProps, Math.round((cx + 0.1 - camX) * S), Math.round((cy + 0.3 - camY) * S), 14 * z, 6 * z, 121, 17, 14, 6);
       }
-      if (barn.big && SHEET.farmBarn) {
-        const dw = Math.round(barn.w * S);
-        const dh = Math.round((54 / 58) * dw);
-        stage.image(SHEET.farmBarn, Math.round((barn.x - camX) * S), Math.round((barn.y + 1.4 - camY) * S - dh * 0.55), dw, dh);
-      } else if (SHEET.farmCoop) {
-        const dw = Math.round(3.4 * S);
-        const dh = Math.round((44 / 34) * dw);
-        stage.image(SHEET.farmCoop, Math.round((barn.x + 0.8 - camX) * S), Math.round((barn.y + 1.2 - camY) * S - dh * 0.45), dw, dh);
-      }
+      stage.image(SHEET.farmProps, Math.round((fx + iw - 1 - camX) * S), Math.round((fy + ih - 1 - camY) * S), 8 * z, 7 * z, 56, 49, 8, 7);
+    } else if (inside < 0 && SHEET.farmBarn) {
+      // 밖: 축사 그림 한 장을 터 전체에 맞춰 세운다 (아래 벽 가운데가 문)
+      const dw = Math.round(barn.w * S * (58 / 56));
+      const dh = Math.round((54 / 58) * dw);
+      stage.image(SHEET.farmBarn, Math.round((barn.x + (barn.w >> 1) + 0.5 - camX) * S - dw / 2), Math.round((barn.y + barn.h - camY) * S - dh), dw, dh);
     }
   }
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
@@ -283,8 +284,9 @@ export function render() {
   for (const n of G.npcs) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
   for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
   if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
-  if (inside < 0) {
-    for (const animal of G.animals) units.push({ kind: 'animal', animal, y: animal.y });
+  if (inside >= 0 && B[inside]?.barnFor !== undefined) {
+    // 가축은 축사 안에 있으므로 그 축사에 들어갔을 때만 보인다
+    for (const animal of G.animals) if (B[inside].barnFor === animal.homeIdx) units.push({ kind: 'animal', animal, y: animal.y });
   }
   units.sort((a, b) => a.y - b.y);
   const work = !CB ? farmPose(P, now) : undefined;
