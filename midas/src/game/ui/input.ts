@@ -14,12 +14,15 @@ import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, crematorium, crematoriumSpot, pass, tile } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
-import { act, attackCommand, canStep, move, talk, throwDew } from '../player/actions';
+import { act, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
+import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
 import { workFarm } from '../player/farming';
 import { farmTarget } from '../rules/farming';
 import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
-import { WELL, fieldDebris } from '../map/tiles';
+import { LAKE, WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
+import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
+import { bestRodOf } from '../village/fishing';
 import { P, pMonster } from '../player/player';
 import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
@@ -204,13 +207,25 @@ export function attackButton() {
 
 export function farmButton() {
   stopWalk();
+  if (fishingActive()) {
+    fishingTap();
+    return;
+  }
   if (P.carryCorpse !== undefined) {
     corpseAction(act);
     return;
   }
-  // 유물 칸을 들었으면 그 유물을 쓰고, 도구를 들었으면 밭일
+  // 유물 칸을 들었으면 그 유물을 쓰고, 호수 물가면 낚시, 곁에 수확할 가축이 있으면 수확, 도구를 들었으면 밭일
   if (heldRelic()) fireHeldRelic();
-  else workFarm(P, farmTarget(P));
+  else {
+    const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
+    const nearAni = animalNearP();
+    if (fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || !tool)) {
+      startFishing();
+    } else if (nearAni?.hasProduct) {
+      harvestAnimalByPlayer(nearAni);
+    } else workFarm(P, farmTarget(P));
+  }
 }
 
 /** 기다리기·밭일 키를 누르고 있을 때 반복 간격 (밀리초) */
@@ -288,6 +303,40 @@ function tapMap(bx: number, by: number) {
     else walkTo(() => front, () => signNear(P) === sign, () => readSign(sign));
     return;
   }
+  const ani = animalAt(x, y);
+  if (ani && !pMonster()) {
+    const interactAni = () => {
+      P.facing = [Math.sign(ani.x - P.x), Math.sign(ani.y - P.y)];
+      openAnimalMenu(ani);
+    };
+    if (cheb(ani, P) <= 1) interactAni();
+    else walkTo(() => [ani.x, ani.y], () => cheb(ani, P) <= 1, interactAni);
+    return;
+  }
+  if (fishing.phase === 'bite') {
+    fishingTap();
+    return;
+  }
+  if (fishing.phase === 'reel') return;
+  // 호수 수면 타일을 눌렀고 낚싯대가 있으면 호숫가로 걸어가 낚시를 시작한다
+  if (tile[I(x, y)] === LAKE && !pMonster() && P.carryCorpse === undefined && bestRodOf(P)) {
+    const faceAndFish = () => {
+      P.facing = [Math.sign(x - P.x), Math.sign(y - P.y)];
+      startFishing();
+    };
+    if (cheb({ x, y }, P) <= 1 && pass(P.x, P.y)) {
+      faceAndFish();
+      return;
+    }
+    const shores = D8.map(([dx, dy]) => [x + dx, y + dy] as Pos).filter(([ax, ay]) => pass(ax, ay));
+    if (shores.length) {
+      const shore = shores.sort((a, b) => cheb({ x: a[0], y: a[1] }, P) - cheb({ x: b[0], y: b[1] }, P))[0];
+      cancelFishing(true);
+      walkTo(() => shore, () => P.x === shore[0] && P.y === shore[1], faceAndFish);
+      return;
+    }
+  }
+  if (fishingActive()) cancelFishing(true);
   if (x === P.x && y === P.y) return;
   // 들어갈 수 없는 칸이면 가장 가까운 들어갈 수 있는 칸으로
   let goal: Pos = [x, y];
@@ -320,6 +369,9 @@ export function setupInput(scene: Phaser.Scene) {
   let downAt: { x: number; y: number; id: number } | null = null;
   const input = scene.input;
   input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    if (!blocked() && (fishing.phase === 'reel' || fishing.phase === 'cast')) {
+      setFishingHold(true);
+    }
     if (!blocked() && !joyActive() && onJoystick(p.x, p.y)) {
       stopWalk();
       joyStart(p.id, p.x, p.y);
@@ -334,6 +386,7 @@ export function setupInput(scene: Phaser.Scene) {
     else joyMove(p.x, p.y);
   });
   function release(p: Phaser.Input.Pointer, outside: boolean) {
+    if (fishing.phase === 'reel' || fishing.phase === 'cast') setFishingHold(false);
     if (joyActive(p.id)) joyEnd();
     if (downAt?.id === p.id) {
       const downId = press.id;
@@ -356,6 +409,7 @@ export function setupInput(scene: Phaser.Scene) {
   cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   const resetInput = () => {
     releaseKey();
+    setFishingHold(false);
     joyEnd();
     stopWalk();
     for (const pointer of input.manager.pointers) pointer.reset();
@@ -377,7 +431,11 @@ export function setupInput(scene: Phaser.Scene) {
   });
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  input.keyboard!.on('keyup', (e: KeyboardEvent) => releaseKey(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  input.keyboard!.on('keyup', (e: KeyboardEvent) => {
+    const lk = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    releaseKey(lk);
+    if (lk === ' ' || lk === 'Enter' || lk === 'e' || lk === 'ArrowUp' || lk === 'w') setFishingHold(false);
+  });
 
   input.keyboard!.on('keydown', (e: KeyboardEvent) => {
     if (document.querySelector('.plaza-overview[open]')) return;
@@ -401,6 +459,25 @@ export function setupInput(scene: Phaser.Scene) {
       }
       if (k === 'Escape' || k === 'm' || k === 'i') closePanel();
       return;
+    }
+    if (fishingActive()) {
+      if (k === 'Escape') {
+        cancelFishing();
+        return;
+      }
+      if (fishing.phase === 'reel' || fishing.phase === 'cast') {
+        if (k === ' ' || k === 'Enter' || k === 'e' || k === 'ArrowUp' || k === 'w') {
+          e.preventDefault();
+          setFishingHold(true);
+        }
+        return;
+      }
+      if ((fishing.phase === 'wait' || fishing.phase === 'bite') && (k === ' ' || k === 'Enter' || k === 'e')) {
+        e.preventDefault();
+        fishingTap();
+        return;
+      }
+      if (KEYS[k]) cancelFishing(true);
     }
     // 1~4 도구 칸, 5~8 유물 칸 (빈 칸은 고를 수 없다)
     if (!CB && !G.dead && !P.gone && /^[1-8]$/.test(k) && (Number(k) <= RELIC_FIRST ? Number(k) <= P.inv.length : !!P.bar[Number(k) - RELIC_FIRST - 1])) {

@@ -1,0 +1,392 @@
+// 가구별 마굿간·닭장 배치, 실제 가축(소·양·닭) 생성·배회·번식,
+// 시장 매매 및 주인공의 우유 짜기·양털 깎기·달걀 줍기·돌보기.
+
+import { J } from '../core/korean';
+import { chance, R } from '../core/random';
+import { G } from '../core/state';
+import { dayOf } from '../core/time';
+import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
+import { B, H, I, W, crematorium, houses, indoor, pass, tile } from '../map/map';
+import { cheb } from '../map/path';
+import { SOIL, WILD } from '../map/tiles';
+import { fieldOwner } from '../map/traces';
+import { addItem } from '../player/inventory';
+import { P, pMonster } from '../player/player';
+import { spendStamina } from '../player/stamina';
+import { log } from '../ui/log';
+import { canSee } from '../units/awareness';
+import { family, who } from '../units/people';
+import { addBond } from '../units/relations';
+import { addStock, ensureHouseFields } from './farmEconomy';
+import { noteMinorCrime } from './federation';
+import { LIVESTOCK_LABELS } from './households';
+
+/** 시장에서 가축을 사고팔 때의 기준 값 (냥) */
+export const LIVESTOCK_PRICES: Record<LivestockKind, number> = {
+  chicken: 22,
+  sheep: 55,
+  cow: 110,
+};
+
+/** 가구 마굿간/닭장 한 종류당 최대 수용 마릿수 */
+export const LIVESTOCK_CAP: Record<LivestockKind, number> = {
+  chicken: 6,
+  sheep: 4,
+  cow: 4,
+};
+
+/** 집 h의 보유 가축 수를 실제 G.animals 개체 수에 맞춘다 */
+export function syncHouseLivestock(h: Building) {
+  const counts: Partial<Record<LivestockKind, number>> = {};
+  for (const a of G.animals) {
+    if (a.homeIdx !== h.id) continue;
+    counts[a.kind] = (counts[a.kind] ?? 0) + 1;
+  }
+  h.livestock = counts;
+  const barn = G.barns.find((b) => b.homeIdx === h.id);
+  if (barn) barn.big = (counts.cow ?? 0) > 0 || (counts.sheep ?? 0) > 0;
+}
+
+function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
+  if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= H - 2) return false;
+  if (Math.max(Math.abs(bx + w / 2 - crematorium[0]), Math.abs(by + h / 2 - crematorium[1])) <= 4) return false;
+  for (const other of G.barns) {
+    if (bx < other.x + other.w + 1 && bx + w + 1 > other.x && by < other.y + other.h + 1 && by + h + 1 > other.y) return false;
+  }
+  for (const c of G.constructions) {
+    if (bx < c.x + c.w + 1 && bx + w + 1 > c.x && by < c.y + c.h + 1 && by + h + 1 > c.y) return false;
+  }
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      const x = bx + dx;
+      const y = by + dy;
+      const i = I(x, y);
+      if (!pass(x, y) || indoor(x, y)) return false;
+      const t = tile[i];
+      if (t !== SOIL && t !== WILD) return false;
+      if (fieldOwner[i] >= 0) return false;
+      if (B.some((b) => Math.max(Math.abs(b.door[0] - x), Math.abs(b.door[1] - y)) <= 1)) return false;
+    }
+  }
+  return true;
+}
+
+/** 집 h 옆 빈 잔디/터에 마굿간(또는 닭장) 울타리 구역을 배정한다 */
+export function ensureBarnForHouse(h: Building): BarnSite | null {
+  const existing = G.barns.find((b) => b.homeIdx === h.id);
+  if (existing) {
+    existing.big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
+    return existing;
+  }
+  const w = 5;
+  const bh = 4;
+  const [dx, dy] = h.door;
+  let bestX = -1;
+  let bestY = -1;
+  let bestDist = Infinity;
+  for (let r = 2; r <= 18; r++) {
+    for (let oy = -r; oy <= r; oy++) {
+      for (let ox = -r; ox <= r; ox++) {
+        if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
+        const bx = dx + ox;
+        const by = dy + oy;
+        if (!spotFitsBarn(bx, by, w, bh)) continue;
+        const dist = Math.hypot(bx + w / 2 - dx, by + bh / 2 - dy);
+        if (dist < bestDist) {
+          bestX = bx;
+          bestY = by;
+          bestDist = dist;
+        }
+      }
+    }
+    if (bestX >= 0) break;
+  }
+  if (bestX < 0) return null;
+  const big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
+  const site: BarnSite = { homeIdx: h.id, x: bestX, y: bestY, w, h: bh, big };
+  G.barns.push(site);
+  return site;
+}
+
+function paddockCell(barn: BarnSite, idxSeed: number): [number, number] {
+  const px = barn.x + 1 + (idxSeed % Math.max(1, barn.w - 2));
+  const py = barn.y + 1 + (Math.floor(idxSeed / Math.max(1, barn.w - 2)) % Math.max(1, barn.h - 1));
+  return [px, py];
+}
+
+/** 집 h의 마굿간에 실제 가축 한 마리를 추가한다 */
+export function addAnimalToHouse(h: Building, kind: LivestockKind, readyNow = false): FarmAnimal | null {
+  const curCount = G.animals.filter((a) => a.homeIdx === h.id && a.kind === kind).length;
+  if (curCount >= LIVESTOCK_CAP[kind]) return null;
+  const barn = ensureBarnForHouse(h);
+  if (!barn) return null;
+  const inBarn = G.animals.filter((a) => a.homeIdx === h.id).length;
+  const [ax, ay] = paddockCell(barn, inBarn + G.nextAnimalId);
+  const d = dayOf();
+  const animal: FarmAnimal = {
+    id: G.nextAnimalId++,
+    homeIdx: h.id,
+    kind,
+    x: ax,
+    y: ay,
+    facing: inBarn % 2 === 0 ? 1 : -1,
+    bornDay: d,
+    readyDay: readyNow ? d : d + 1,
+    hasProduct: readyNow,
+  };
+  G.animals.push(animal);
+  syncHouseLivestock(h);
+  return animal;
+}
+
+/** 새 게임 시작 시 가축 보유 가구에 마굿간과 실제 소·양·닭을 배치한다 */
+export function initLivestock() {
+  G.barns = [];
+  G.animals = [];
+  G.nextAnimalId = 1;
+  for (const h of houses) {
+    const stock = h.livestock;
+    if (!stock) continue;
+    const kinds: LivestockKind[] = ['cow', 'sheep', 'chicken'];
+    if (!kinds.some((k) => (stock[k] ?? 0) > 0)) continue;
+    const saved = { cow: stock.cow ?? 0, sheep: stock.sheep ?? 0, chicken: stock.chicken ?? 0 };
+    const barn = ensureBarnForHouse(h);
+    if (!barn) continue;
+    for (const k of kinds) {
+      for (let i = 0; i < saved[k]; i++) {
+        // 첫날부터 우유·양털·달걀 상호작용을 바로 볼 수 있도록 개체 절반은 준비된 상태로 시작
+        addAnimalToHouse(h, k, i % 2 === 0);
+      }
+    }
+  }
+}
+
+export const animalAt = (x: number, y: number): FarmAnimal | undefined =>
+  G.animals.find((a) => a.x === x && a.y === y);
+
+export const animalNearP = (): FarmAnimal | undefined =>
+  G.animals
+    .filter((a) => Math.max(Math.abs(a.x - P.x), Math.abs(a.y - P.y)) <= 1)
+    .sort((a, b) => (b.hasProduct ? 1 : 0) - (a.hasProduct ? 1 : 0) || cheb(a, P) - cheb(b, P))[0];
+
+/** 매 몇 턴마다 가축들이 마굿간 울타리 안을 천천히 거닌다 */
+export function stepAnimals() {
+  if (G.tick % 4 !== 0 || !G.animals.length) return;
+  const dirs: [number, number][] = [
+    [1, 0], [-1, 0], [0, 1], [0, -1], [0, 0], [0, 0],
+  ];
+  for (const a of G.animals) {
+    if (!chance(0.45)) continue;
+    const barn = G.barns.find((b) => b.homeIdx === a.homeIdx);
+    if (!barn) continue;
+    const [dx, dy] = dirs[R(dirs.length)];
+    if (!dx && !dy) continue;
+    const nx = a.x + dx;
+    const ny = a.y + dy;
+    if (nx < barn.x || nx >= barn.x + barn.w || ny < barn.y + 1 || ny >= barn.y + barn.h) continue;
+    if (!pass(nx, ny)) continue;
+    a.x = nx;
+    a.y = ny;
+    if (dx !== 0) a.facing = dx > 0 ? 1 : -1;
+  }
+}
+
+/** 06:30 아침: 닭 알 낳기 · 소 우유 차오름 · 양 털 자람 + 한 쌍 이상일 때 번식 */
+export function stepAnimalsMorning() {
+  const d = dayOf();
+  for (const a of G.animals) {
+    if (!a.hasProduct && d >= a.readyDay) {
+      a.hasProduct = true;
+    }
+  }
+
+  for (const h of houses) {
+    if (!family(h).length) continue;
+    ensureHouseFields(h);
+    const cows = G.animals.filter((a) => a.homeIdx === h.id && a.kind === 'cow');
+    const sheep = G.animals.filter((a) => a.homeIdx === h.id && a.kind === 'sheep');
+    const chickens = G.animals.filter((a) => a.homeIdx === h.id && a.kind === 'chicken');
+
+    if (h === P.home && !P.gone) {
+      const readyMilk = cows.filter((a) => a.hasProduct).length;
+      const readyWool = sheep.filter((a) => a.hasProduct).length;
+      const readyEggs = chickens.filter((a) => a.hasProduct).length;
+      const parts: string[] = [];
+      if (readyEggs > 0) parts.push(`달걀 ${readyEggs}개`);
+      if (readyMilk > 0) parts.push(`소 젖 ${readyMilk}번`);
+      if (readyWool > 0) parts.push(`양털 ${readyWool}마리분`);
+      if (parts.length && !G.monthRun) {
+        log(`아침 마굿간에 ${parts.join(', ')} 수확 거리가 생겼다.`);
+      }
+    }
+
+    // 번식: 같은 종류 2마리 이상이고 굶는 집이 아니며 수용 한도 미만일 때 확률적으로 새끼 탄생
+    if ((h.hunger ?? 0) === 0) {
+      const specs: [LivestockKind, FarmAnimal[], number, string][] = [
+        ['chicken', chickens, 0.22, '병아리'],
+        ['sheep', sheep, 0.14, '새끼 양'],
+        ['cow', cows, 0.1, '송아지'],
+      ];
+      for (const [kind, list, baseP, babyName] of specs) {
+        if (list.length < 2 || list.length >= LIVESTOCK_CAP[kind]) continue;
+        const cared = list.some((a) => (a.fedDay ?? -9) >= d - 1);
+        if (chance(cared ? Math.min(0.45, baseP * 2) : baseP)) {
+          addAnimalToHouse(h, kind, false);
+          if (!G.monthRun && (h === P.home || family(h).some((n) => cheb(n, P) <= 10))) {
+            log(`${h.householdLabel ?? h.name} 마굿간에서 귀여운 ${J(babyName, '이', '가')} 태어나 식구가 늘었다!`);
+          }
+        }
+      }
+    }
+  }
+}
+
+/** 10:30 NPC 가구는 아직 남아 있는 가축 산물을 집 곳간·상품으로 거둬 마을 경제를 유지한다 */
+export function collectNpcLivestockMorning() {
+  const d = dayOf();
+  for (const h of houses) {
+    if (!family(h).length) continue;
+    // 플레이어가 직접 집에서 플레이 중일 때는 주인공 집 산물을 NPC가 가로채지 않고 남겨둔다
+    if (h === P.home && !P.gone && !G.monthRun) continue;
+    ensureHouseFields(h);
+    let eggs = 0;
+    let milk = 0;
+    let wool = 0;
+    for (const a of G.animals) {
+      if (a.homeIdx !== h.id || !a.hasProduct) continue;
+      if (a.kind === 'chicken') {
+        eggs++;
+        a.hasProduct = false;
+        a.readyDay = d + 1;
+      } else if (a.kind === 'cow') {
+        milk++;
+        a.hasProduct = false;
+        a.readyDay = d + 1;
+      } else if (a.kind === 'sheep') {
+        wool++;
+        a.hasProduct = false;
+        a.readyDay = d + 2;
+      }
+    }
+    const gained: string[] = [];
+    if (eggs > 0) {
+      addStock(h.goods!, 'egg', eggs);
+      G.econStats.craftedGoods += eggs;
+      gained.push(`달걀 ${eggs}개`);
+    }
+    if (milk > 0) {
+      addStock(h.goods!, 'milk', milk);
+      G.econStats.craftedGoods += milk;
+      gained.push(`우유 ${milk}병`);
+    }
+    if (wool > 0) {
+      addStock(h.goods!, 'wool', wool);
+      G.econStats.craftedGoods += wool;
+      gained.push(`양털 ${wool}뭉치`);
+    }
+    if (gained.length) {
+      h.lastGoodsInfo = `가축 산물: ${gained.join(', ')}`;
+      h.todayLog = h.todayLog ?? [];
+      h.todayLog.push(h.lastGoodsInfo);
+    }
+  }
+}
+
+/** 주인공이 가축에서 우유 짜기 / 양털 깎기 / 달걀 줍기 */
+export function harvestAnimalByPlayer(a: FarmAnimal): boolean {
+  if (!a.hasProduct) return false;
+  const h = B[a.homeIdx];
+  const d = dayOf();
+  if (a.kind === 'cow') {
+    if (!spendStamina(1, '소 젖 짜기')) return false;
+    a.hasProduct = false;
+    a.readyDay = d + 1;
+    addItem(P.inv, 'milk', 1);
+    log('암소 젖을 짜서 신선한 우유 1병을 얻었다.');
+  } else if (a.kind === 'sheep') {
+    if (!spendStamina(1, '양털 깎기')) return false;
+    a.hasProduct = false;
+    a.readyDay = d + 2;
+    addItem(P.inv, 'wool', 1);
+    log('복슬복슬한 양의 털을 깎아 양털 1뭉치를 얻었다.');
+  } else {
+    a.hasProduct = false;
+    a.readyDay = d + 1;
+    addItem(P.inv, 'egg', 1);
+    log('암탉이 낳은 따뜻한 달걀 1개를 주웠다.');
+  }
+
+  if (h && h !== P.home && !pMonster()) {
+    const witnesses = family(h).filter((m) => (m.bond ?? 0) < 20 && canSee(m, P));
+    if (witnesses.length > 0) {
+      for (const w of witnesses) {
+        addBond(w, -6);
+        log(`${who(w)}: “남의 집 가축에서 몰래 챙기면 어떡해!”`);
+      }
+      noteMinorCrime('남의 집 가축 산물 무단 수거', 12);
+    }
+  }
+  return true;
+}
+
+/** 주인공이 가축을 쓰다듬고 먹이를 챙겨 돌본다 */
+export function careAnimalByPlayer(a: FarmAnimal): boolean {
+  const d = dayOf();
+  if (a.fedDay === d) {
+    log(`${LIVESTOCK_LABELS[a.kind]}는 오늘 이미 잘 돌보아 주었다.`);
+    return false;
+  }
+  a.fedDay = d;
+  const h = B[a.homeIdx];
+  if (h && h !== P.home) {
+    for (const m of family(h)) if (cheb(m, P) <= 6) addBond(m, 1);
+  }
+  log(`${LIVESTOCK_LABELS[a.kind]}에게 먹이를 주며 쓰다듬었다. 기분이 좋아 보여 번식에 도움이 될 듯하다.`);
+  return true;
+}
+
+/** 시장에서 가축을 사서 가구 마굿간에 들인다 */
+export function buyLivestockForHouse(h: Building, kind: LivestockKind, sellerHome?: Building, isPlayerPay = false): boolean {
+  const price = LIVESTOCK_PRICES[kind];
+  const cur = G.animals.filter((a) => a.homeIdx === h.id && a.kind === kind).length;
+  if (cur >= LIVESTOCK_CAP[kind]) return false;
+  if (isPlayerPay) {
+    if (G.money < price) return false;
+    G.money -= price;
+  } else {
+    if (h.money < price) return false;
+    h.money -= price;
+    h.dailySpent = (h.dailySpent ?? 0) + price;
+  }
+  if (sellerHome) {
+    ensureHouseFields(sellerHome);
+    sellerHome.money += price;
+    sellerHome.dailyEarned = (sellerHome.dailyEarned ?? 0) + price;
+  }
+  const spawned = addAnimalToHouse(h, kind, false);
+  if (!spawned) return false;
+  if (!G.monthRun) {
+    log(`시장에서 ${LIVESTOCK_LABELS[kind]} 1마리를 ${price}냥에 들여와 ${h.householdLabel ?? h.name} 마굿간에 놓았다.`);
+  }
+  return true;
+}
+
+/** 마굿간의 가축 한 마리를 시장에 판다 */
+export function sellLivestockFromHouse(h: Building, kind: LivestockKind, buyerHome?: Building, creditPlayer = false): boolean {
+  const idx = G.animals.findIndex((a) => a.homeIdx === h.id && a.kind === kind);
+  if (idx < 0) return false;
+  const refund = Math.round(LIVESTOCK_PRICES[kind] * 0.65);
+  G.animals.splice(idx, 1);
+  syncHouseLivestock(h);
+  if (creditPlayer) G.money += refund;
+  else {
+    h.money += refund;
+    h.dailyEarned = (h.dailyEarned ?? 0) + refund;
+  }
+  if (buyerHome) {
+    ensureHouseFields(buyerHome);
+    buyerHome.money = Math.max(0, buyerHome.money - Math.min(buyerHome.money, refund));
+  }
+  log(`${LIVESTOCK_LABELS[kind]} 1마리를 시장에 넘기고 ${refund}냥을 받았다.`);
+  return true;
+}

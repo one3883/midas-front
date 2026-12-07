@@ -18,13 +18,13 @@ import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
 import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, school } from '../map/map';
 import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
-import { PLAYER_CARRIER, buryCorpse, burnCorpse, corpseById, corpseName, startCarry } from '../map/corpses';
+import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
-import { arrestPlayer, knightGlow } from '../village/federation';
+import { arrestPlayer, confrontCriminal, knightGlow } from '../village/federation';
 import { stepTheft } from '../village/economy';
 import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { noteRecent } from '../village/recent';
@@ -331,6 +331,85 @@ function corpseDuty(n: Npc): boolean {
   return true;
 }
 
+/** 같은 공간(둘 다 실외이거나 같은 건물 실내)인지 판별한다 */
+function sameSpace(ax: number, ay: number, bx: number, by: number): boolean {
+  const inA = indoor(ax, ay);
+  return inA === indoor(bx, by) && (!inA || bidA[I(ax, ay)] === bidA[I(bx, by)]);
+}
+
+/** 일반 주민의 시신 신고를 받은 경비병·경비대장이 시신 곁으로 걸어가 확인한다 */
+function inspectCorpseDuty(n: Npc): boolean {
+  const c = corpseById(n.inspectCorpse);
+  const quit = () => {
+    n.inspectCorpse = undefined;
+    n.key = null;
+    n.path = [];
+    return false;
+  };
+  if (!c || c.carrier !== undefined || c.handler !== undefined) return quit();
+  if (cheb(n, c) <= 1) {
+    n.inspectCorpse = undefined;
+    n.path = [];
+    n.key = null;
+    face(n, c.x - n.x, c.y - n.y);
+    n.seenCorpses = [...(n.seenCorpses ?? []).slice(-11), c.id];
+    if (c.plan === 'bury') {
+      c.claimAt = Math.min(c.claimAt, G.mins);
+      n.speech = { text: '여기서 변을 당했군… 식구에게 알린다.', until: G.mins + 80 };
+      if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 살핀 뒤 식구에게 부고를 보낸다.`);
+    } else if (c.plan === 'burn') {
+      n.speech = { text: '주변이 잠잠해지면 바로 치워야겠다.', until: G.mins + 80 };
+    } else {
+      n.speech = { text: '황무지 쪽에서 변을 당했군…', until: G.mins + 80 };
+    }
+    n.wait = Math.max(n.wait, 10);
+    return true;
+  }
+  if (!n.path.length) {
+    const pth = bfs(n.x, n.y, c.x, c.y);
+    if (!pth) return quit();
+    n.path = pth.slice(0, -1);
+    n.key = 'corpse';
+    n.label = '신고를 받고 시신 현장을 확인하러 간다';
+  }
+  if (n.path.length) stepTo(n, n.path.shift()!);
+  return true;
+}
+
+/** 시신 신고를 위해 가장 가까운 경비병·경비대장 또는 초소로 향하는 경로를 고른다 */
+function stepCorpseAlarm(n: Npc, threats: { x: number; y: number }[], guards: Npc[]): boolean {
+  if (n.key !== 'alarm' || !n.path.length) {
+    n.key = 'alarm';
+    n.label = '경비병을 부르러 간다';
+    n.plan = { zone: 'to', to: guardH };
+    let best: number[] | null = null;
+    const targets: Pos[] = guards
+      .slice()
+      .sort((a, b) => cheb(n, a) - cheb(n, b))
+      .slice(0, 3)
+      .map((g) => [g.x, g.y] as Pos);
+    if (!isDoorBroken(guardH.door[0], guardH.door[1])) {
+      targets.push(guardH.floors.length ? safeIndoorSpot(guardH) : guardH.door);
+    }
+    for (const [tx, ty] of targets) {
+      const pth = bfs(n.x, n.y, tx, ty);
+      if (pth && pth.length && !pathMeetsThreat(pth, threats, n.x, n.y) && (!best || pth.length < best.length)) {
+        best = pth;
+      }
+    }
+    n.path = best ?? [];
+  }
+  if (n.path.length && !pathMeetsThreat(n.path, threats, n.x, n.y)) {
+    stepTo(n, n.path.shift()!);
+    return true;
+  }
+  n.alarm = null;
+  n.alarmCorpse = undefined;
+  n.key = null;
+  n.path = [];
+  return false;
+}
+
 /** h = 지금 시각 */
 export function stepNpc(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
@@ -401,14 +480,25 @@ export function stepNpc(n: Npc, h: number) {
     n.label = '수업에 안 온 너를 찾으러 다닌다';
     return;
   }
-  // 경비대장이 무단 침입한 플레이어를 잡으러 온다
-  if (n.arrest && !P.gone) {
+  // 경비대장·경비병이 수배자·무단침입자를 잡으러 온다
+  if (
+    !P.gone &&
+    !pMonster() &&
+    (n.arrest ||
+      ((P.wantedLevel ?? 0) === 1 &&
+        (n.job === '경비대장' || n.job === '경비병') &&
+        pd <= 10 &&
+        canSee(n, P)))
+  ) {
     if (pd <= 1) {
       n.arrest = false;
-      arrestPlayer(n);
+      if ((P.wantedLevel ?? 0) >= 1) confrontCriminal(n, () => startCombat([n], '대화'));
+      else arrestPlayer(n);
       return;
     }
     chase(n, P.x, P.y);
+    n.key = 'arrest';
+    n.label = '범죄 혐의자를 쫓는다';
     return;
   }
 
@@ -434,6 +524,17 @@ export function stepNpc(n: Npc, h: number) {
     P.seenTwisted = true;
     rumor('마을에 갑옷 두른 것이 나타났대. 사람처럼 서 있었다나.');
     noteRecent({ kind: 'twistedSeen' });
+  }
+  // 중범죄 지명수배범(너)을 추적한다
+  if (isF && !pMonster() && !P.gone && (P.wantedLevel ?? 0) >= 2 && (pd <= 16 && (p.duty || canSee(n, P))) && pd <= fd) {
+    if (n.job === '기사') knightGlow(n);
+    n.key = 'fight';
+    n.label = '지명수배범(너)을 추적한다';
+    n.plan = { wander: 0 };
+    if (pd <= 1) startCombat([n], '발견');
+    else chase(n, P.x, P.y, 2);
+    n.path = [];
+    return;
   }
   // 뒤틀린 플레이어를 사냥한다 (누가 초소에 신고했으면 반나절 동안 멀리서도 쫓는다)
   const reported = G.reportUntil > G.mins && n.job !== '헌터';
@@ -575,36 +676,58 @@ export function stepNpc(n: Npc, h: number) {
   // 이미 초소로 알리러 가는 중
   if (n.alarm) {
     const inPost = guardH.floors.some(([x, y]) => x === n.x && y === n.y);
-    const nearOutdoorGuard =
-      n.alarm === 'foe' &&
-      G.npcs.some((g) => g !== n && FIGHTERS.includes(g.job) && !indoor(g.x, g.y) && cheb(n, g) <= 2 && g.body.몸통.hp > 6);
-    if (inPost || nearOutdoorGuard) {
-      if (n.alarm === 'foe') {
-        const f = G.foes.filter((o) => o.aggr || o.provoked).sort((a, b) => cheb(n, a) - cheb(n, b))[0];
-        if (f) f.hunted = true;
-        log(`${J(who(n), '이', '가')} ${nearOutdoorGuard ? '가까운 경비에게 외친다' : '초소 문을 두드린다'}. “사람을 덮치고 있어요!”`);
+    if (n.alarm === 'corpse') {
+      const c = corpseById(n.alarmCorpse);
+      if (!c || c.carrier !== undefined || c.handler !== undefined) {
+        n.alarm = null;
+        n.alarmCorpse = undefined;
+        n.key = null;
+        n.path = [];
       } else {
-        G.reportUntil = G.mins + 720;
-        log(`${J(who(n), '이', '가')} 초소에 뒤틀린 것이 어디 있는지 알렸다.`);
-        rumor('누가 초소에 갑옷 두른 것을 신고했대.');
+        const guards = callableGuards();
+        const metGuard = guards.find((g) => g !== n && cheb(n, g) <= 2 && sameSpace(n.x, n.y, g.x, g.y));
+        if (inPost || metGuard) {
+          reportCorpse(c, n, metGuard);
+          n.alarm = null;
+          n.alarmCorpse = undefined;
+          n.key = null;
+          n.path = [];
+          return;
+        }
+        if (stepCorpseAlarm(n, threats, guards)) return;
       }
-      n.alarm = null;
-      n.key = null;
     } else {
-      if (n.key !== 'alarm' || !n.path.length) {
-        n.key = 'alarm';
-        n.label = n.alarm === 'foe' ? '초소로 달려가 사람을 부른다' : '초소로 신고하러 달려간다';
-        n.plan = { zone: 'to', to: guardH };
-        retarget(n, false);
+      const nearOutdoorGuard =
+        n.alarm === 'foe' &&
+        G.npcs.some((g) => g !== n && FIGHTERS.includes(g.job) && !indoor(g.x, g.y) && cheb(n, g) <= 2 && g.body.몸통.hp > 6);
+      if (inPost || nearOutdoorGuard) {
+        if (n.alarm === 'foe') {
+          const f = G.foes.filter((o) => o.aggr || o.provoked).sort((a, b) => cheb(n, a) - cheb(n, b))[0];
+          if (f) f.hunted = true;
+          log(`${J(who(n), '이', '가')} ${nearOutdoorGuard ? '가까운 경비에게 외친다' : '초소 문을 두드린다'}. “사람을 덮치고 있어요!”`);
+        } else {
+          G.reportUntil = G.mins + 720;
+          log(`${J(who(n), '이', '가')} 초소에 뒤틀린 것이 어디 있는지 알렸다.`);
+          rumor('누가 초소에 갑옷 두른 것을 신고했대.');
+        }
+        n.alarm = null;
+        n.key = null;
+      } else {
+        if (n.key !== 'alarm' || !n.path.length) {
+          n.key = 'alarm';
+          n.label = n.alarm === 'foe' ? '초소로 달려가 사람을 부른다' : '초소로 신고하러 달려간다';
+          n.plan = { zone: 'to', to: guardH };
+          retarget(n, false);
+        }
+        if (n.path.length && !pathMeetsThreat(n.path, threats, n.x, n.y)) {
+          stepTo(n, n.path.shift()!);
+          return;
+        }
+        // 초소 길이 막혔거나 적이 가로막으면 멈춰 서지 말고 즉시 대피/은신으로 전환한다
+        n.alarm = null;
+        n.key = null;
+        n.path = [];
       }
-      if (n.path.length && !pathMeetsThreat(n.path, threats, n.x, n.y)) {
-        stepTo(n, n.path.shift()!);
-        return;
-      }
-      // 초소 길이 막혔거나 적이 가로막으면 멈춰 서지 말고 즉시 대피/은신으로 전환한다
-      n.alarm = null;
-      n.key = null;
-      n.path = [];
     }
   }
 
@@ -675,16 +798,16 @@ export function stepNpc(n: Npc, h: number) {
     }
   }
 
-  // ── 5½. 시신 거두기 (map/corpses.ts가 맡긴 일) ──
+  // ── 5½. 시신 거두기 · 신고 현장 확인 (map/corpses.ts) ──
   if (n.corpse !== undefined && corpseDuty(n)) return;
+  if (n.inspectCorpse !== undefined && inspectCorpseDuty(n)) return;
 
-  // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 놀람·회피) ──
+  // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 일반 주민 경비 호출) ──
   if (!n.fugitive && !n.outsider && n.key !== 'sleep' && n.key !== 'withdraw') {
     const seenC = G.corpses.find((c) => {
       if (c.carrier === n.id) return false;
       if (n.seenCorpses?.includes(c.id)) return false;
-      if (indoor(n.x, n.y) !== indoor(c.x, c.y)) return false;
-      if (indoor(n.x, n.y) && bidA[I(n.x, n.y)] !== bidA[I(c.x, c.y)]) return false;
+      if (!sameSpace(n.x, n.y, c.x, c.y)) return false;
       return cheb(n, c) <= 5;
     });
     if (seenC) {
@@ -695,6 +818,23 @@ export function stepNpc(n: Npc, h: number) {
         !isKin &&
         ((n.life?.rels?.[seenC.look.id]?.score ?? 0) >= 40 || n.life?.romance.partnerId === seenC.look.id);
       const isWatch = FIGHTERS.includes(n.job) || n.name === IRON_KNIGHT;
+      const guards = !isKin && !isWatch ? callableGuards() : [];
+      const canCallGuard =
+        !isKin &&
+        !isWatch &&
+        n.job !== '아이' &&
+        !n.home.visitor &&
+        able &&
+        !n.leaving &&
+        !n.leavingWest &&
+        (n.jailedUntil ?? 0) <= G.mins &&
+        !n.alarm &&
+        seenC.carrier === undefined &&
+        seenC.handler === undefined &&
+        seenC.plan !== 'collect' &&
+        guards.length > 0 &&
+        (seenC.reportedAt === undefined || G.mins - seenC.reportedAt >= 120) &&
+        !G.npcs.some((o) => o !== n && o.alarm === 'corpse' && o.alarmCorpse === seenC.id);
       let speech = '';
       if (seenC.carrier === PLAYER_CARRIER) {
         if (isKin) speech = `${J(seenC.name, '을', '를')} 거두어 주는 건가… 고마워.`;
@@ -706,12 +846,32 @@ export function stepNpc(n: Npc, h: number) {
           seenC.claimAt = Math.min(seenC.claimAt, G.mins);
         }
         if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 비명을 삼킨다.`);
-      } else if (isClose) {
-        speech = `세상에… ${J(seenC.name, '이', '가')} 이럴 수가…`;
-        n.wait = Math.max(n.wait, 3);
       } else if (seenC.plan === 'collect') {
         speech = isWatch ? '금 갑옷이다. 연방에 알렸으니 손대지 마라.' : '금 갑옷이야… 손대면 큰일 나.';
         n.wait = Math.max(n.wait, 2);
+      } else if (canCallGuard) {
+        speech = isClose
+          ? `세상에… ${J(seenC.name, '이', '가')}…! 경비병을 불러야 해!`
+          : n.tr.자기보호 >= 55
+            ? '시, 시체다!! 경비병!!'
+            : '사람이 죽었어! 경비병을 불러야 해!';
+        if (n.tr.자기보호 >= 55) n.scaredUntil = Math.max(n.scaredUntil ?? 0, G.mins + 120);
+        n.speech = { text: speech, until: G.mins + 60 };
+        const nearG = guards.find((g) => cheb(n, g) <= 4 && sameSpace(n.x, n.y, g.x, g.y));
+        if (nearG) {
+          reportCorpse(seenC, n, nearG);
+          return;
+        }
+        n.alarm = 'corpse';
+        n.alarmCorpse = seenC.id;
+        n.key = 'alarm';
+        n.label = '경비병을 부르러 간다';
+        n.path = [];
+        if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 경비병을 부르러 달려간다.`);
+        if (stepCorpseAlarm(n, threats, guards)) return;
+      } else if (isClose) {
+        speech = `세상에… ${J(seenC.name, '이', '가')} 이럴 수가…`;
+        n.wait = Math.max(n.wait, 3);
       } else if (isWatch) {
         speech = '여기서 사람이 죽었어… 누가 거둬야겠다.';
         if (seenC.handler === undefined && seenC.plan === 'burn' && n.job === '경비병') {
@@ -724,7 +884,12 @@ export function stepNpc(n: Npc, h: number) {
         if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 보고 놀라 뒷걸음친다.`);
         if (escapeStep(n, [{ x: seenC.x, y: seenC.y }])) return;
       } else {
-        speech = (n.id + seenC.id) % 2 === 0 ? '누가 여기서 죽은 거야…' : '이대로 두면 들개가 꼬일 텐데…';
+        speech =
+          seenC.reportedAt !== undefined
+            ? '누가 벌써 경비병을 부르러 갔나 봐…'
+            : (n.id + seenC.id) % 2 === 0
+              ? '누가 여기서 죽은 거야…'
+              : '이대로 두면 들개가 꼬일 텐데…';
         n.wait = Math.max(n.wait, 2);
       }
       if (speech) {

@@ -1,6 +1,16 @@
 import type Phaser from 'phaser';
+import { dayOf, seasonOf, type Season } from '../core/time';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
+import { recolorSeason } from './seasons';
 import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
+
+const SEASONAL_SETS = new Set([
+  'Minifantasy_ForgottenPlainsTiles',
+  'Minifantasy_ForgottenPlainsProps',
+  '숲과 꽃밭',
+  'Minifantasy_FarmTileset',
+]);
+const SEASONAL_FULL_ENV = new Set(['Minifantasy_ForgottenPlainsTiles']);
 
 export function preloadTown(scene: Phaser.Scene) {
   for (const set of tilesets) scene.load.image(set.name, import.meta.env.BASE_URL + 'assets/minifantasy/plaza/' + set.image.replace('../Minifantasy-as/', ''));
@@ -23,6 +33,9 @@ class VillageStage {
   private readonly scene: Phaser.Scene;
 
   private readonly blends: typeof Phaser.BlendModes;
+  private readonly map: Phaser.Tilemaps.Tilemap;
+  private readonly seasonTextures = new Map<string, Phaser.Textures.Texture>();
+  private appliedSeason: Season | null = null;
 
   constructor(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
     this.blends = blends;
@@ -31,13 +44,34 @@ class VillageStage {
       version: 1.1, renderorder: 'right-down', layers: layers.filter(l => l.visible), tilesets };
     scene.cache.tilemap.add('town', { format: 1, data });
     const map = scene.make.tilemap({ key: 'town', insertNull: true });
+    this.map = map;
     const sheets = tilesets.map(s => map.addTilesetImage(s.name, s.name)!);
     this.tiles = data.layers.map((l, index) => map.createLayer(l.name, sheets)!.setDepth(index - data.layers.length));
     this.hud = scene.textures.addCanvas('village-ui', uiCanvas)!;
     this.hudImage = scene.add.image(0, 0, this.hud).setOrigin(0).setScrollFactor(0).setDepth(1);
+    this.applySeason(seasonOf(dayOf()));
+  }
+
+  private applySeason(season: Season) {
+    if (this.appliedSeason === season) return;
+    this.appliedSeason = season;
+    for (const ts of this.map.tilesets) {
+      if (!SEASONAL_SETS.has(ts.name)) continue;
+      const cacheKey = `season|${season}|${ts.name}`;
+      let tex = this.seasonTextures.get(cacheKey);
+      if (!tex) {
+        const baseImg = this.scene.textures.get(ts.name)?.getSourceImage() as HTMLImageElement | HTMLCanvasElement | undefined;
+        if (!baseImg) continue;
+        const recolored = recolorSeason(baseImg, season, SEASONAL_FULL_ENV.has(ts.name));
+        tex = this.scene.textures.addCanvas(cacheKey, recolored) ?? undefined;
+        if (tex) this.seasonTextures.set(cacheKey, tex);
+      }
+      if (tex) ts.setImage(tex);
+    }
   }
 
   begin() {
+    this.applySeason(seasonOf(dayOf()));
     this.used = 0;
     this.frame++;
     this.hud.setSize(BASE_W, BASE_H);

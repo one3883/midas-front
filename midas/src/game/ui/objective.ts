@@ -32,6 +32,8 @@ export function objective(): string {
   }
   if (P.story === 'ch4' && P.registered) return '저녁 7시, 집으로 돌아간다';
   if (P.fugitive) return '동쪽 강둑길 남쪽 끝까지 달아나라';
+  if ((P.wantedLevel ?? 0) >= 2) return '동쪽 강둑길 너머로 달아나라 (중범죄 지명수배)';
+  if ((P.wantedLevel ?? 0) === 1) return '경비대의 눈을 피해 벌금을 마련하거나 자수하라';
   if (P.jailedUntil > G.mins) return '초소에서 밤을 보낸다';
   const d = dayOf();
   const t = G.mins - d * 1440;

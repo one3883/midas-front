@@ -29,8 +29,10 @@ import { canSee } from '../units/awareness';
 import { lostParts } from '../units/body';
 import { dress, family, mk, removeNpc, who } from '../units/people';
 import { addBond } from '../units/relations';
+import { noteMinorCrime } from '../village/federation';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
+import { takePocketCash } from '../village/storage';
 import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, tile } from './map';
 import { cheb } from './path';
 import { SOIL } from './tiles';
@@ -86,7 +88,7 @@ export function dropCorpse(n: Npc, cause: string) {
     home: n.home ?? null,
     known: n.met,
     look: { id: n.id, job: n.job, age: n.age, skin: n.skin, hair: n.hair, cloth: n.cloth },
-    purse: n.outsider ? 5 + R(20) : R(6),
+    purse: takePocketCash(n),
   });
 }
 
@@ -146,7 +148,9 @@ function describe(c: Corpse): string {
   }
   const look = ['아직 살갗에 핏기가 남았다.', '몸이 부풀었다. 단내가 난다.', '살이 무너져 내린다. 냄새가 숨을 막는다.', '뼈만 남았다. 옷이 흙빛이 되었다.'][rotOf(c)];
   const dog = c.gnawed ? ' 들개 이빨 자국이 있다.' : '';
-  return `${corpseName(c)}의 시신. ${c.cause} 숨이 멎었다. ${when} 일이다. ${look}${dog}`;
+  const meta = `${c.job}${c.look.age > 0 ? ` · ${c.look.age}세` : ''}`;
+  const pouch = c.searched ? ' 이미 품을 뒤진 흔적이 있다.' : c.purse > 0 ? ' 품속에 동전이 만져진다.' : ' 품은 비어 있는 듯하다.';
+  return `${corpseName(c)}의 시신 (${meta}). ${c.cause} 숨이 멎었다. ${when} 일이다. ${look}${dog}${pouch}`;
 }
 
 // ───────── 매 턴 (world.ts) ─────────
@@ -190,7 +194,7 @@ function assign(c: Corpse) {
     sendOfficer(c);
     return;
   }
-  const busy = (n: Npc) => n.corpse !== undefined || n.follow || n.chaseP || n.watch || n.plead || n.alarm || n.transforming || n.key === 'fight';
+  const busy = (n: Npc) => n.corpse !== undefined || n.inspectCorpse !== undefined || n.follow || n.chaseP || n.watch || n.plead || n.alarm || n.transforming || n.key === 'fight';
   const pool = (c.plan === 'bury' ? kin(c) : G.npcs.filter((n) => n.job === '경비병')).filter((n) => !busy(n));
   const n = pool.sort((a, b) => cheb(a, c) - cheb(b, c))[0];
   if (!n) return;
@@ -200,6 +204,74 @@ function assign(c: Corpse) {
   c.handler = n.id;
   n.label = c.plan === 'bury' ? `${corpseName(c)}의 시신을 거두러 간다` : '연고 없는 시신을 태우러 간다';
   if (c.plan === 'bury' && c.known && seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${corpseName(c)} 쪽으로 걸어간다.`);
+}
+
+const isGuard = (n: Npc) => n.job === '경비병' || n.job === '경비대장';
+const canActGuard = (n: Npc) =>
+  isGuard(n) &&
+  n.body.몸통.hp > 6 &&
+  n.body.머리.hp > 2 &&
+  lostParts(n.body).length < 2 &&
+  !n.leaving &&
+  !n.leavingWest &&
+  (n.jailedUntil ?? 0) <= G.mins;
+const busyGuard = (n: Npc) =>
+  n.corpse !== undefined ||
+  n.inspectCorpse !== undefined ||
+  n.follow ||
+  n.chaseP ||
+  n.watch ||
+  n.plead ||
+  n.alarm ||
+  n.transforming ||
+  n.key === 'fight' ||
+  n.arrest;
+
+/** 지금 시신 신고를 받고 출동할 수 있는 경비병·경비대장 목록 */
+export const callableGuards = (): Npc[] => G.npcs.filter(canActGuard);
+
+/** 일반 주민이 시신을 발견해 경비병(또는 초소)에 알렸을 때 출동시킨다 */
+export function reportCorpse(c: Corpse, by: Npc, directGuard?: Npc) {
+  c.reportedAt = G.mins;
+  if (c.carrier !== undefined || c.handler !== undefined) {
+    if (seen(by.x, by.y)) log(`${J(who(by), '이', '가')} ${directGuard ? `${who(directGuard)}에게` : '초소에'} 시신 발견을 알렸다.`);
+    return;
+  }
+  const resp =
+    directGuard && canActGuard(directGuard) && !busyGuard(directGuard)
+      ? directGuard
+      : callableGuards()
+          .filter((g) => !busyGuard(g))
+          .sort(
+            (a, b) =>
+              (a.job === '경비병' ? 0 : 1) - (b.job === '경비병' ? 0 : 1) ||
+              (a.key === 'sleep' ? 1 : 0) - (b.key === 'sleep' ? 1 : 0) ||
+              cheb(a, c) - cheb(b, c),
+          )[0];
+  by.speech = { text: '저쪽에 시체가 있어요!', until: G.mins + 60 };
+  if (seen(by.x, by.y) || seen(c.x, c.y) || (resp && seen(resp.x, resp.y))) {
+    log(`${J(who(by), '이', '가')} ${directGuard ? `${who(directGuard)}에게` : '초소에'} ${corpseName(c)}의 시신을 발견했다고 알렸다.`);
+  }
+  if (!resp) return;
+  resp.speech = { text: '알았다. 즉시 가 보지.', until: G.mins + 60 };
+  if (c.plan === 'bury' && !kin(c).length) {
+    c.plan = c.kind === 'person' && c.x >= 8 ? 'burn' : 'none';
+  }
+  if (c.plan === 'burn' && c.x >= 8 && !guarded(c)) {
+    c.claimAt = Math.min(c.claimAt, G.mins);
+    resp.inspectCorpse = undefined;
+    resp.corpse = c.id;
+    resp.path = [];
+    resp.key = 'corpse';
+    c.handler = resp.id;
+    resp.label = '신고를 받고 시신을 거두러 간다';
+    return;
+  }
+  if (c.plan === 'bury') c.claimAt = Math.min(c.claimAt, G.mins + 15);
+  resp.inspectCorpse = c.id;
+  resp.path = [];
+  resp.key = 'corpse';
+  resp.label = '신고를 받고 시신 현장을 확인하러 간다';
 }
 
 /** 연방 관리가 서쪽 길로 와서 귀금속 갑옷을 두른 몸을 거두러 간다 */
@@ -266,7 +338,7 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
 export function burnCorpse(c: Corpse, by: Npc | null, atCrematorium = true) {
   const [ax, ay] = atCrematorium ? crematoriumYard : [c.x, c.y];
   addDecal(ax, ay, 'ash', 1440 * 4);
-  if (atCrematorium) G.crematorUntil = Math.max(G.crematorUntil ?? -1, G.mins + 60);
+  if (atCrematorium) G.crematorUntil = Math.max(G.crematorUntil ?? -1, G.mins + (by ? 60 : 90));
   removeCorpse(c);
   if (by) {
     by.corpse = undefined;
@@ -287,6 +359,19 @@ function removeCorpse(c: Corpse) {
   if (n && n.corpse === c.id) {
     n.corpse = undefined;
     n.key = null;
+  }
+  for (const o of G.npcs) {
+    if (o.alarm === 'corpse' && o.alarmCorpse === c.id) {
+      o.alarm = null;
+      o.alarmCorpse = undefined;
+      if (o.key === 'alarm') o.key = null;
+      o.path = [];
+    }
+    if (o.inspectCorpse === c.id) {
+      o.inspectCorpse = undefined;
+      if (o.key === 'corpse') o.key = null;
+      o.path = [];
+    }
   }
 }
 
@@ -520,10 +605,10 @@ function playerSearch(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
   } else log('품에는 아무것도 없다.');
   const w = watcher();
   if (w) {
-    P.offenses++;
     log(`${J(who(w), '이', '가')} 너를 보고 있었다.`);
     if (c.known) rumorOf('playerLooted', { player: P.name, who: c.name });
     else rumor(`${J(P.name, '이', '가')} 죽은 사람의 품을 뒤지더래.`);
+    noteMinorCrime(undefined, 15);
     if (kinLeft) for (const m of family(c.home!)) addBond(m, -20);
   }
   act(2);

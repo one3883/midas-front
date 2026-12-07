@@ -20,6 +20,7 @@ import { type Attack, attacksOf, defaultMelee, glowingNear, playerSelfActions } 
 import { CB, beginCharge, blog, breath, checkEnd, cutGlowing, doAttack, endTurn, fighterAt, harden, isPlayerTurn, needsCharge, opponents, tryFlee, type Fighter } from './combat';
 import { inRange, pathTo, reachable, unitAt, walkable } from './grid';
 import { SLAM_R, armStrike, dashLine, dashTargets } from './rightArm';
+import { openCombatTalkMenu, openFeedWildlifeMenu, openScareWildlifeMenu } from './pacify';
 
 export type Cell = { x: number; y: number };
 type AimKind = 'target' | 'dir' | 'spot' | 'self';
@@ -309,6 +310,9 @@ export function chooseAction(key: string) {
   if (self) {
     if (self.id === 'harden') harden();
     else if (self.id === 'breath') breath();
+    else if (self.id === 'talk') openCombatTalkMenu();
+    else if (self.id === 'feed') openFeedWildlifeMenu();
+    else if (self.id === 'scare') openScareWildlifeMenu();
     else if (self.id === 'flee') tryFlee();
     else {
       blog('차례를 넘긴다.');

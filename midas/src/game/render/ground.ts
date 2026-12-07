@@ -6,6 +6,8 @@
 
 import type { RGB } from '../core/types';
 import { G } from '../core/state';
+import { dayOf, seasonOf, type Season } from '../core/time';
+import { recolorSeason } from './seasons';
 import { DOOR_MAX_HP } from '../map/doors';
 import { H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
@@ -106,12 +108,25 @@ function paintRug(g: CanvasRenderingContext2D, rc: number, mask: number) {
 
 // ───────── 바닥 ─────────
 const groundCache = new Map<string, HTMLCanvasElement>();
+let cachedGroundSeason: Season | null = null;
+const propCache = new Map<string, HTMLCanvasElement>();
+
+function syncGroundSeason() {
+  const s = seasonOf(dayOf());
+  if (cachedGroundSeason === s) return s;
+  cachedGroundSeason = s;
+  groundCache.clear();
+  propCache.clear();
+  return s;
+}
 
 /** 바닥 타일 하나 (+ 그 위에 얹는 작은 것) */
 function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+  const season = syncGroundSeason();
   let c = groundCache.get(key);
   if (!c) {
     c = cut(sheet, r);
+    if (sheet === 'plains') c = recolorSeason(c, season, true);
     if (extra) extra(c.getContext('2d')!);
     groundCache.set(key, c);
   }
@@ -255,10 +270,14 @@ export function groundImg(i: number): HTMLCanvasElement {
 }
 
 // ───────── 소품 ─────────
-const propCache = new Map<string, HTMLCanvasElement>();
 const prop = (key: string, sheet: string, r: Rect) => {
+  const season = syncGroundSeason();
   let c = propCache.get(key);
-  if (!c) propCache.set(key, (c = cut(sheet, r)));
+  if (!c) {
+    c = cut(sheet, r);
+    if (sheet === 'plainsProps') c = recolorSeason(c, season, false);
+    propCache.set(key, c);
+  }
   return c;
 };
 

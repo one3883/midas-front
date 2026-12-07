@@ -1,16 +1,30 @@
 import './map/map';
 import './map/traces';
 import './map/furniture';
+import { resetDynamicBuildings } from './map/map';
+import { resetDynamicFurniture } from './map/furniture';
 import { hourOf } from './core/time';
 import { initPlayer } from './player/player';
-import { deathHook, dress, initPeople } from './units/people';
+import { crimeHook, deathHook, dress, initPeople } from './units/people';
 import { dropCorpse } from './map/corpses';
+import { onPlayerMurder } from './village/federation';
 import { G } from './core/state';
 import { initNpcPlans } from './units/schedule';
 import { spawnWildlife } from './units/foes';
 import { initEconomy } from './village/farmEconomy';
+import { initLivestock } from './village/livestock';
 
 export function initVillage() {
+  G.npcs = [];
+  G.foes = [];
+  G.corpses = [];
+  G.items = [];
+  G.pendingGraves = [];
+  G.nextId = 1;
+  resetDynamicBuildings();
+  resetDynamicFurniture();
+  G.constructions = [];
+  G.nextSiteId = 1;
   G.doorHp = {};
   G.shortage = {};
   G.crisis = null;
@@ -24,10 +38,12 @@ export function initVillage() {
   initPeople();
   initPlayer();
   initEconomy();
+  initLivestock();
   spawnWildlife(true);
   for (const n of G.npcs) dress(n);
 
   // 모두 지금 시각의 일과와 목표·경로로 시작
   initNpcPlans(hourOf());
   deathHook.drop = dropCorpse;
+  crimeHook.onMurder = onPlayerMurder;
 }

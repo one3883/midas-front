@@ -8,6 +8,7 @@ import { countItem } from '../player/inventory';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
+import { baitInBag, isHumanEnemy, isWildlifeEnemy } from './pacify';
 import { armAttacks } from './rightArm';
 import { CB, type Fighter } from './combat';
 import { cheb } from '../map/path';
@@ -22,6 +23,9 @@ export interface Attack {
   bleed?: number; // 출혈 (3차례)
   stun?: number; // 기절 확률
   sleep?: boolean; // 잠재우기 (사흘 이슬)
+  nonlethal?: boolean; // 비살상 제압 (체력 1에서 멈추고 기절)
+  bind?: boolean; // 결박 (늘어나는 고무줄)
+  wash?: boolean; // 변환·기세 씻기 (힘 씻는 비누)
   ignore?: boolean; // 갑옷 무시
   push?: boolean; // 맞은 상대를 한 칸 밀어낸다
   area?: 'adjacent' | 'near2'; // 붙어 있는 적 모두 / 2칸 안 적 모두
@@ -31,13 +35,13 @@ export interface Attack {
   devote?: boolean; // 전신 헌신: 반경 2칸 모두(같은 편 포함), 쓴 자는 죽는다
   finisher?: boolean; // 팔 내리치기 (필살기)
   cut?: boolean; // 빛나는 부위 베기 (서툰 적이 변환 중인 부위를 자른다)
-  uses?: 'dew' | 'ndew' | 'wand' | 'charges'; // 쓰면 줄어드는 것
+  uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand'; // 쓰면 줄어드는 것
 }
 
 /** 공격 말고 플레이어만 하는 행동 */
 export interface SelfAction {
   n: string;
-  id: 'harden' | 'breath' | 'flee' | 'wait';
+  id: 'harden' | 'breath' | 'talk' | 'feed' | 'scare' | 'flee' | 'wait';
 }
 
 /** 이 전투원이 가진 공격들 */
@@ -88,11 +92,11 @@ function foeAttacks(r: Foe): Attack[] {
 
 function npcAttacks(r: Npc): Attack[] {
   if (r.name === IRON_KNIGHT) {
-    return [{ n: '단조 일격', range: 1, dmg: [7, 10], acc: 90, ignore: true }];
+    return [{ n: '단조 일격', range: 1, dmg: [7, 10], acc: 92, ignore: true, stun: 0.25 }];
   }
   switch (r.job) {
     case '기사':
-      return [{ n: `${r.mat} 일격`, range: 1, dmg: [8, 11], acc: 90, ignore: true, glow: true }];
+      return [{ n: `${r.mat} 일격`, range: 1, dmg: [8, 11], acc: 92, ignore: true, glow: true }];
     case '숲 사냥꾼':
       return [
         { n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' },
@@ -104,14 +108,18 @@ function npcAttacks(r: Npc): Attack[] {
         ...(r.item === '바람통 팔찌' ? [{ n: '공기포', range: 3, dmg: [4, 6], acc: 85, ignore: true, push: true } as Attack] : [{ n: '갑옷 틈 찌르기', range: 1, dmg: [2, 4], acc: 85, ignore: true } as Attack]),
         ...(r.dew ? [{ n: '사흘 이슬', range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'ndew' } as Attack] : []),
       ];
-    case '경비병':
     case '경비대장':
       return [
-        { n: '창 찌르기', range: 2, dmg: [3, 5], acc: 85 }, // 창이라 한 칸 떨어져서도 찌른다
-        { n: '방패 밀기', range: 1, dmg: [1, 2], acc: 85, stun: 0.5 },
+        { n: '창 찌르기', range: 2, dmg: [5, 7], acc: 88 },
+        { n: '방패 치기', range: 1, dmg: [2, 4], acc: 88, stun: 0.5 },
+      ];
+    case '경비병':
+      return [
+        { n: '창 찌르기', range: 2, dmg: [4, 6], acc: 85 }, // 창이라 한 칸 떨어져서도 찌른다
+        { n: '방패 밀기', range: 1, dmg: [1, 3], acc: 85, stun: 0.45 },
       ];
     case '상단 호위':
-      return [{ n: '베기', range: 1, dmg: [3, 5], acc: 80 }];
+      return [{ n: '베기', range: 1, dmg: [4, 6], acc: 84 }];
     default:
       return [{ n: '주먹질', range: 1, dmg: [1, 2], acc: 80 }];
   }
@@ -147,8 +155,11 @@ function playerAttacks(): Attack[] {
   const arms = freeArms();
   const ad = armDmg(P.body);
   const s: Attack[] = [];
-  if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85, bleed: arms > 1 ? 1 : 0 });
+  if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85 });
   else s.push({ n: '물어뜯기', range: 1, dmg: [1, 2], acc: 75 });
+  if (arms && CB?.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isHumanEnemy(o))) {
+    s.push({ n: '힘 조절', range: 1, dmg: [Math.max(1, 2 + Math.floor(ad / 2)), Math.max(2, 4 + Math.floor(ad / 2))], acc: 92, nonlethal: true, stun: 0.35 });
+  }
   if (arms) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
   if (arms && countItem(P.inv, 'bow') > 0) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
@@ -160,6 +171,8 @@ function playerAttacks(): Attack[] {
   if (P.bracelet && arms && equipped('bracelet')) s.push({ n: '공기포', range: 3, dmg: [4, 6], acc: 90, ignore: true, push: true });
   if (P.wand && arms && equipped('wand')) s.push({ n: `번개 지팡이 (${P.wand})`, range: 3, dmg: [5, 8], acc: 85, ignore: true, uses: 'wand' });
   if (G.pdew > 0 && equipped('dew')) s.push({ n: `사흘 이슬 (${G.pdew})`, range: 2, dmg: [0, 0], acc: 95, sleep: true, uses: 'dew' });
+  if ((P.soap ?? 0) > 0 && arms && equipped('soap')) s.push({ n: `비누 씻기 (${P.soap})`, range: 2, dmg: [0, 0], acc: 95, wash: true, nonlethal: true, uses: 'soap' });
+  if ((P.rubberBand ?? 0) > 0 && arms && equipped('rubberBand')) s.push({ n: `고무줄 포박 (${P.rubberBand})`, range: 3, dmg: [0, 0], acc: 92, bind: true, nonlethal: true, uses: 'rubberBand' });
   if (P.excalibur && arms && equipped('excalibur')) s.push({ n: '엑스칼리버 일격', range: 1, dmg: [10, 15], acc: 95, ignore: true, glow: true });
   if (P.skyCloak && arms && equipped('skyCloak')) s.push({ n: '바람 도약', range: 3, dmg: [4, 7], acc: 92, push: true });
   s.push(...armAttacks()); // 오른팔에 묶인 친구의 스킬 (없으면 빈 목록)
@@ -171,13 +184,24 @@ export function playerSelfActions(): SelfAction[] {
   const s: SelfAction[] = [];
   if (canHarden() && !P.nameless && !pMonster() && freeArms() > 0 && !CB?.pc.charge) s.push({ n: '팔을 굳혀 막기', id: 'harden' }); // 굳히는 중엔 또 못 한다
   s.push({ n: '숨 고르기', id: 'breath' });
+  if (CB && !CB.script?.noFlee) {
+    if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isHumanEnemy(o))) {
+      s.push({ n: '말 걸기', id: 'talk' });
+    }
+    if (CB.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isWildlifeEnemy(o))) {
+      if (baitInBag().length > 0) s.push({ n: '먹이 투척', id: 'feed' });
+      if (countItem(P.inv, 'torch') > 0 || (P.bracelet > 0 && equipped('bracelet'))) {
+        s.push({ n: '위협 추방', id: 'scare' });
+      }
+    }
+  }
   if (!CB?.script?.noFlee) s.push({ n: '도망치기', id: 'flee' }); // 대본 전투는 도망을 막을 수 있다
   s.push({ n: '차례 넘기기', id: 'wait' });
   return s;
 }
 
 /** 걸어 들어가며 때릴 때 쓰는 기본 공격 (붙어서 하는 첫 공격) */
-export const defaultMelee = (f: Fighter) => attacksOf(f).find((a) => a.range === 1 && !a.area && !a.sleep);
+export const defaultMelee = (f: Fighter) => attacksOf(f).find((a) => a.range === 1 && !a.area && !a.sleep && !a.nonlethal && !a.bind && !a.wash);
 
 /**
  * 굳혀 막기·무기 팔을 쓸 수 있는 재질인지 (docs/combat.md 1번).

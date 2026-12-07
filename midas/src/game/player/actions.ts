@@ -6,7 +6,7 @@ import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
-import type { Building, ChoiceOption, Npc, VillageSecret } from '../core/types';
+import type { Building, ChoiceOption, FarmAnimal, LivestockKind, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
@@ -43,13 +43,16 @@ import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { mysteryTalk } from '../village/mystery';
+import { LIVESTOCK_LABELS } from '../village/households';
+import { LIVESTOCK_CAP, LIVESTOCK_PRICES, animalNearP, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse } from '../village/livestock';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel } from '../village/secrets';
 import { step, stepWorld } from '../world';
-import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
+import { addItem, countItem, ITEM_NAMES, RELIC_FIRST, removeItem } from './inventory';
+import { BAIT_PRICE, FISH_MAP, RODS, TRAP_BOBBER_PRICE, payFisherHouse } from '../village/fishing';
 import { P, facingUnit, pMonster } from './player';
-import { nearHomeStorage, openStorageMenu } from './storageMenu';
+import { nearAnyStorage, openAnyStorageMenu } from './storageMenu';
 import { LOCK_PRICES } from '../village/storage';
 import { exhausted } from './stamina';
 import { nameMoment } from './transform';
@@ -418,6 +421,35 @@ function shop(n: Npc, isCaravan: boolean) {
         log('붉은 느릅나무 사냥활을 35냥에 샀다. 전투에서 사거리 4칸 [활 쏘기]를 쓸 수 있다.');
       },
     });
+    opts.push({
+      label: `횃불 (12냥 · 가진 것 ${countItem(P.inv, 'torch')}개)`,
+      disabled: G.money < 12,
+      fn: () => {
+        G.money -= 12;
+        addItem(P.inv, 'torch');
+        log('횃불 1개를 12냥에 샀다. 전투 중 야생동물에게 [위협 추방]으로 쓸 수 있다.');
+      },
+    });
+    opts.push({
+      label: '힘 씻는 비누 (일반 유물, 180냥)',
+      disabled: G.money < 180 || !!(P.soap ?? 0),
+      fn: () => {
+        G.money -= 180;
+        P.soap = (P.soap ?? 0) + 1;
+        equipRelic('soap');
+        log('힘 씻는 비누를 샀다. 전투에서 적의 변환과 살기를 씻어 무력화한다.');
+      },
+    });
+    opts.push({
+      label: '늘어나는 고무줄 (희귀 유물, 320냥)',
+      disabled: G.money < 320 || !!(P.rubberBand ?? 0),
+      fn: () => {
+        G.money -= 320;
+        P.rubberBand = (P.rubberBand ?? 0) + 1;
+        equipRelic('rubberBand');
+        log('늘어나는 고무줄을 구했다. 전투에서 상대를 묶어 생포할 수 있다.');
+      },
+    });
     // 사흘 이슬은 희귀 유물: 마을 장터에는 없고 무역주 상단만 가끔 들고 온다
     opts.push({
       label: '사흘 이슬 (희귀, 500냥)',
@@ -449,6 +481,16 @@ function shop(n: Npc, isCaravan: boolean) {
         log('대역 인형을 목에 걸었다. 치명상을 한 번 대신 받는다.');
       },
     });
+    opts.push({
+      label: '만능 열쇠 (희귀, 350냥)',
+      disabled: G.money < 350 || !!P.skeletonKey,
+      fn: () => {
+        G.money -= 350;
+        P.skeletonKey = 1;
+        equipRelic('skeletonKey');
+        log('만능 열쇠를 구했다. 잠긴 남의 집 금고도 소모 없이 열 수 있다.');
+      },
+    });
     if (G.smuggleFavor > 0) {
       opts.push({
         label: `사흘 이슬 [밀수·은폐 특가] (350냥 · 신뢰 ${G.smuggleFavor}회)`,
@@ -471,9 +513,128 @@ function shop(n: Npc, isCaravan: boolean) {
       });
     }
   }
+  if (!isCaravan) {
+    opts.push({ label: '가축 거래 (소·양·닭 사기/팔기)', fn: () => livestockShop(n) });
+  }
   opts.push({ label: '곡식과 씨앗 거래', fn: () => farmShop(n, isCaravan) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}냥)`, opts, n);
+}
+
+/** 호숫가 낚시꾼의 집 상점: 낚싯대·미끼·찌 판매 및 물고기 매입 */
+function fisherShop(n: Npc) {
+  const opts: ChoiceOption[] = [];
+  for (const rod of RODS) {
+    const owned = countItem(P.inv, rod.id) > 0;
+    opts.push({
+      label: owned ? `${rod.name} (보유 중)` : `${rod.name} 사기 (${rod.price}냥 — ${rod.desc})`,
+      disabled: owned || G.money < rod.price,
+      fn: () => {
+        if (owned || G.money < rod.price) return;
+        G.money -= rod.price;
+        addItem(P.inv, rod.id, 1);
+        payFisherHouse(rod.price, `${rod.name} 판매 +${rod.price}냥`);
+        log(`${J(rod.name, '을', '를')} ${rod.price}냥에 샀다. 호수 물가에서 낚시할 수 있다.`);
+        fisherShop(n);
+      },
+    });
+  }
+  opts.push({
+    label: `지렁이 미끼 1개 사기 (${BAIT_PRICE}냥, 가진 것 ${countItem(P.inv, 'bait')})`,
+    disabled: G.money < BAIT_PRICE,
+    fn: () => {
+      if (G.money < BAIT_PRICE) return;
+      G.money -= BAIT_PRICE;
+      addItem(P.inv, 'bait', 1);
+      payFisherHouse(BAIT_PRICE, `미끼 판매 +${BAIT_PRICE}냥`);
+      log(`지렁이 미끼 1개를 ${BAIT_PRICE}냥에 샀다.`);
+      fisherShop(n);
+    },
+  });
+  opts.push({
+    label: `지렁이 미끼 5개 묶음 사기 (${BAIT_PRICE * 5}냥)`,
+    disabled: G.money < BAIT_PRICE * 5,
+    fn: () => {
+      const total = BAIT_PRICE * 5;
+      if (G.money < total) return;
+      G.money -= total;
+      addItem(P.inv, 'bait', 5);
+      payFisherHouse(total, `미끼 5개 판매 +${total}냥`);
+      log(`지렁이 미끼 5개를 ${total}냥에 샀다.`);
+      fisherShop(n);
+    },
+  });
+  opts.push({
+    label: `함정 찌 사기 (${TRAP_BOBBER_PRICE}냥, 가진 것 ${countItem(P.inv, 'trapBobber')} — 초록 막대 밖에서 게이지 감소 완화)`,
+    disabled: G.money < TRAP_BOBBER_PRICE,
+    fn: () => {
+      if (G.money < TRAP_BOBBER_PRICE) return;
+      G.money -= TRAP_BOBBER_PRICE;
+      addItem(P.inv, 'trapBobber', 1);
+      payFisherHouse(TRAP_BOBBER_PRICE, `함정 찌 판매 +${TRAP_BOBBER_PRICE}냥`);
+      log(`함정 찌를 ${TRAP_BOBBER_PRICE}냥에 샀다. (명품 낚싯대에 자동 장착)`);
+      fisherShop(n);
+    },
+  });
+
+  const caughtFish = [...FISH_MAP.values()].filter((f) => countItem(P.inv, f.id) > 0);
+  if (caughtFish.length > 0) {
+    let totalPay = 0;
+    let totalCount = 0;
+    for (const f of caughtFish) {
+      const cnt = countItem(P.inv, f.id);
+      totalPay += f.price * cnt;
+      totalCount += cnt;
+    }
+    opts.push({
+      label: `잡은 물고기 전부 팔기 (${totalCount}마리, ${totalPay}냥)`,
+      fn: () => {
+        for (const f of caughtFish) {
+          const cnt = countItem(P.inv, f.id);
+          if (cnt > 0) removeItem(P.inv, f.id, cnt);
+        }
+        G.money += totalPay;
+        log(`${J(n.name, '이', '가')} 낚은 물고기 ${totalCount}마리를 사들여 ${totalPay}냥을 받았다.`);
+        fisherShop(n);
+      },
+    });
+    for (const f of caughtFish) {
+      const cnt = countItem(P.inv, f.id);
+      opts.push({
+        label: `${f.name} 1${f.unit} 팔기 (${f.price}냥, 가진 것 ${cnt})`,
+        fn: () => {
+          if (!removeItem(P.inv, f.id, 1)) return;
+          G.money += f.price;
+          log(`${J(f.name, '을', '를')} ${f.price}냥에 팔았다.`);
+          fisherShop(n);
+        },
+      });
+    }
+  }
+  opts.push({
+    label: '호수 낚시 요령을 듣는다',
+    fn: () => {
+      choose(
+        '“호수 물가에 서서 E 키(또는 호수 타일 클릭)를 꾹 누르면 투척 힘이 차올라.\n' +
+          '찌를 던지고 기다리다 머리 위에 ! 가 뜨면 바로 당겨 올려!\n' +
+          '초록 막대 안에 물고기가 머물게 누르고 떼면서 오른쪽 게이지를 끝까지 채우면 낚는 거지.”',
+        [{ label: '고맙다', fn: () => fisherShop(n) }],
+        n,
+      );
+    },
+  });
+  opts.push({
+    label: '그냥 이야기한다',
+    fn: () => {
+      const l = talkLine(n);
+      if (l) {
+        log(`${n.name}: “${l}”`);
+        say(n, `“${l}”`);
+      }
+    },
+  });
+  opts.push({ label: '그만 물러난다', fn: () => {} });
+  choose(`“호수 냄새가 아주 좋구먼! 낚싯대나 미끼가 필요한가, 아니면 낚은 놈을 팔러 왔나?” (가진 돈 ${G.money}냥)`, opts, n);
 }
 
 function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
@@ -514,6 +675,60 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
       { label: '일단은 모른 척 물러난다', fn: () => {} },
     ],
     n,
+  );
+}
+
+/** 시장 가축 거래: 주인공 집 마굿간·닭장에 소·양·닭 사기/팔기 */
+function livestockShop(n: Npc) {
+  const opts: ChoiceOption[] = [];
+  const kinds: LivestockKind[] = ['chicken', 'sheep', 'cow'];
+  for (const k of kinds) {
+    const cur = G.animals.filter((a) => a.homeIdx === P.home.id && a.kind === k).length;
+    const price = LIVESTOCK_PRICES[k];
+    const refund = Math.round(price * 0.65);
+    opts.push({
+      label: `${LIVESTOCK_LABELS[k]} 사기 (${price}냥 · 우리 집 ${cur}/${LIVESTOCK_CAP[k]}마리)`,
+      disabled: cur >= LIVESTOCK_CAP[k] || G.money < price,
+      fn: () => {
+        buyLivestockForHouse(P.home, k, n.home, true);
+        livestockShop(n);
+      },
+    });
+    if (cur > 0) {
+      opts.push({
+        label: `${LIVESTOCK_LABELS[k]} 팔기 (+${refund}냥)`,
+        fn: () => {
+          sellLivestockFromHouse(P.home, k, n.home, true);
+          livestockShop(n);
+        },
+      });
+    }
+  }
+  opts.push({ label: '돌아간다', fn: () => shop(n, false) });
+  choose(`“튼튼한 가축들이야. 우리 집 마굿간에 들이거나 내다 팔 수 있지.” (가진 돈 ${G.money}냥)`, opts, n);
+}
+
+/** 곁에 있는 가축(소·양·닭)과 상호작용한다 */
+export function openAnimalMenu(a: FarmAnimal) {
+  const ownerHouse = B[a.homeIdx];
+  const ownerLabel = ownerHouse ? (ownerHouse === P.home ? '우리 집' : ownerHouse.householdLabel ?? ownerHouse.name) : '마을';
+  const harvestLabel = a.kind === 'cow' ? '우유를 짠다' : a.kind === 'sheep' ? '양털을 깎는다' : '달걀을 줍는다';
+  const sameKindCount = G.animals.filter((x) => x.homeIdx === a.homeIdx && x.kind === a.kind).length;
+  const caredToday = a.fedDay === dayOf();
+  const opts: ChoiceOption[] = [
+    a.hasProduct
+      ? { label: `${harvestLabel} (${ownerLabel})`, fn: () => harvestAnimalByPlayer(a) }
+      : { label: `${LIVESTOCK_LABELS[a.kind]}: 아직 내놓을 산물이 없다`, disabled: true, fn: () => {} },
+    {
+      label: caredToday ? '오늘 이미 쓰다듬고 먹이를 주었다' : '먹이를 주고 쓰다듬는다 (번식·호감 ↑)',
+      disabled: caredToday,
+      fn: () => careAnimalByPlayer(a),
+    },
+    { label: '그만둔다', fn: () => {} },
+  ];
+  choose(
+    `${ownerLabel} ${LIVESTOCK_LABELS[a.kind]} (같은 종류 ${sameKindCount}마리${sameKindCount >= 2 ? ' · 아침 번식 가능' : ''})`,
+    opts,
   );
 }
 
@@ -699,11 +914,12 @@ export function talk() {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
     const sign = signNear(P);
-    const storageNear = nearHomeStorage();
+    const storageNear = nearAnyStorage();
     if (cp) corpseMenu(cp, act);
     else if (nearCrematorium()) log('서쪽 무덤 옆 외곽 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
-    else if (storageNear) openStorageMenu(storageNear);
+    else if (storageNear) openAnyStorageMenu(storageNear);
+    else if (animalNearP()) openAnimalMenu(animalNearP()!);
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }
@@ -745,23 +961,34 @@ export function talk() {
     ], n);
     return;
   }
+  const wantedTradeRefusal = (npc: Npc): boolean => {
+    if ((P.wantedLevel ?? 0) < 2 || pMonster()) return false;
+    if (npc.job === '무역주 상인' && G.smuggleFavor > 0) return false;
+    log(`${who(npc)}: “지명수배범과는 거래 못 해. 당장 비켜!”`);
+    say(npc, '“지명수배범과는 거래 못 해. 당장 비켜!”');
+    return true;
+  };
   if (atCounter(n)) {
+    if (wantedTradeRefusal(n)) return;
     // 영업시간에 깨어 있는 잡화점 식구: 씨앗을 팔고 작물·물건을 사들인다 (village/shops.ts atCounter)
     n.met = true;
     storeMenu(n);
     return;
   }
   if (n.job === '상인' && n.key === 'sell') {
+    if (wantedTradeRefusal(n)) return;
     n.met = true;
     shop(n, false);
     return;
   }
   if (n.job === '무역주 상인' && n.key === 'cvt') {
+    if (wantedTradeRefusal(n)) return;
     n.met = true;
     shop(n, true);
     return;
   }
   if ((n.job === '제빵사' || n.job === '여관 주인' || n.job === '조리사') && n.key !== 'sleep') {
+    if (wantedTradeRefusal(n)) return;
     n.met = true;
     const reopenInn = () => {
       const breadStock = villageGoodStock('bread', [innH, n.home]).total;
@@ -808,14 +1035,21 @@ export function talk() {
     reopenInn();
     return;
   }
+  if (n.job === '낚시꾼' && n.key !== 'sleep') {
+    if (wantedTradeRefusal(n)) return;
+    n.met = true;
+    fisherShop(n);
+    return;
+  }
   if ((n.job === '대장장이' || n.job === '재봉사') && n.key !== 'sleep') {
+    if (wantedTradeRefusal(n)) return;
     const wants = n.job === '대장장이' ? ['hide', 'tool'] : ['hide', 'wool'];
     const deliv = deliveryOptions(n, wants);
     const curLock = P.home?.lock ?? 0;
     const lockOpts: ChoiceOption[] =
-      n.job === '대장장이' && P.home && !pMonster() && curLock < 2
+      n.job === '대장장이' && !pMonster()
         ? [
-            ...(curLock < 1
+            ...(P.home && curLock < 1
               ? [
                   {
                     label: `나무 빗장을 산다 (${LOCK_PRICES[1]}냥)`,
@@ -826,18 +1060,29 @@ export function talk() {
                   },
                 ]
               : []),
+            ...(P.home && curLock < 2
+              ? [
+                  {
+                    label: `쇠 자물쇠를 산다 (${LOCK_PRICES[2]}냥)`,
+                    disabled: G.money < LOCK_PRICES[2],
+                    fn: () => {
+                      buyLock(n, 2);
+                    },
+                  },
+                ]
+              : []),
             {
-              label: `쇠 자물쇠를 산다 (${LOCK_PRICES[2]}냥)`,
-              disabled: G.money < LOCK_PRICES[2],
+              label: `자물쇠 따개를 산다 (${LOCKPICK_PRICE}냥, 보유 ${countItem(P.inv, 'lockpick')}개)`,
+              disabled: G.money < LOCKPICK_PRICE,
               fn: () => {
-                buyLock(n, 2);
+                buyLockpick(n);
               },
             },
           ]
         : [];
     if (deliv.length || lockOpts.length) {
       n.met = true;
-      const l = talkLine(n) ?? (lockOpts.length ? '집 궤짝에 채울 자물쇠가 필요해?' : '재료가 마침 필요했어.');
+      const l = talkLine(n) ?? (lockOpts.length ? '자물쇠나 따개가 필요해?' : '재료가 마침 필요했어.');
       choose(`“${l}” (가진 돈 ${G.money}냥)`, [
         ...deliv,
         ...lockOpts,
@@ -849,6 +1094,7 @@ export function talk() {
     }
   }
   if (n.job === '숲 사냥꾼' && countItem(P.inv, 'bow') === 0 && !pMonster()) {
+    if (wantedTradeRefusal(n)) return;
     n.met = true;
     const l = talkLine(n);
     choose(`“${l ?? '숲 가장자리 짐승은 내가 쫓아.'}” (가진 돈 ${G.money}냥)`, [
@@ -908,6 +1154,20 @@ export function talk() {
   }
   // 그냥 대화
   openNormalTalk(n, reportOpts);
+}
+
+export const LOCKPICK_PRICE = 15;
+
+/** 대장장이에게 남의 집 잠긴 금고·궤짝을 따는 자물쇠 따개를 산다 */
+export function buyLockpick(smith: Npc): boolean {
+  if (G.money < LOCKPICK_PRICE) return false;
+  ensureHouseFields(smith.home);
+  G.money -= LOCKPICK_PRICE;
+  smith.home.money += LOCKPICK_PRICE;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + LOCKPICK_PRICE;
+  addItem(P.inv, 'lockpick', 1);
+  log(`대장장이에게 자물쇠 따개를 ${LOCKPICK_PRICE}냥에 맞췄다.`);
+  return true;
 }
 
 /** 대장장이에게 주인공 집 자물쇠를 산다 (1 나무 빗장, 2 쇠 자물쇠) */

@@ -23,13 +23,19 @@ import { P } from '../src/game/player/player';
 import { addItem, countItem, ITEM_NAMES, removeItem } from '../src/game/player/inventory';
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
+import { mkFighter } from '../src/game/combat/combat';
 import { makeBear } from '../src/game/units/foes';
-import { FIGHTERS, npcDie } from '../src/game/units/people';
+import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, generalStore, houses, innH, lordH, pass, shopCounter, tile } from '../src/game/map/map';
-import { CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, WALL } from '../src/game/map/tiles';
+import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, fishHouse, generalStore, houses, innH, lakeShoreT, lordH, pass, shopCounter, tile } from '../src/game/map/map';
+import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, WALL } from '../src/game/map/tiles';
+import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
+import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
+import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
+import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
+import { existsSync } from 'node:fs';
 import { canStep } from '../src/game/map/path';
-import { act, buyLock, move, talk } from '../src/game/player/actions';
+import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
 import { F_ALCHEMY, F_FORGE, F_KITCHEN_STOVE, F_LOOM, furn } from '../src/game/map/furniture';
@@ -37,11 +43,21 @@ import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
+import { LIVESTOCK_PRICES, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
+import { CB, checkEnd, hit, startCombat } from '../src/game/combat/combat';
+import { playerSelfActions } from '../src/game/combat/attacks';
+import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
+import { STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
+import { attachBanditLife } from '../src/game/village/lifeStories';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, stepSecretsNight } from '../src/game/village/secrets';
 import { stepTheft, twistNpc } from '../src/game/village/economy';
+import { onPlayerMurder } from '../src/game/village/federation';
+import { attitudeOf } from '../src/game/units/awareness';
+import { pocketCashOf } from '../src/game/village/storage';
+import { nearAnyStorage, openAnyStorageMenu } from '../src/game/player/storageMenu';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { iconFor } from '../src/game/render/sprites';
@@ -173,7 +189,9 @@ assert.ok(docImg && docImg.src.includes('village_physician'));
 import { atCounter } from '../src/game/village/shops';
 const allIds = [
   'money', 'dagger', 'knot', 'hair', 'hoe', 'wateringCan', 'sickle', 'overnightSeed', 'bow',
-  'dew', 'bracelet', 'wand', 'doll', 'excalibur', 'skyCloak', 'matPart',
+  'dew', 'soap', 'rubberBand', 'bracelet', 'wand', 'doll', 'excalibur', 'skyCloak', 'skeletonKey', 'lockpick', 'torch', 'matPart',
+  'bambooRod', 'fiberglassRod', 'iridiumRod', 'bait', 'trapBobber', 'oldBoot',
+  ...FISH_TABLE.map((f) => f.id),
   ...CROP_IDS,
   ...CROP_IDS.map((c) => CROPS[c].seedItem),
   ...Object.keys(GOODS),
@@ -1555,6 +1573,459 @@ assert.equal(
   '여관에 모여 식사와 이야기를 나눈다',
   '여관 안에서는 도착 상태 라벨이 표시되어야 함',
 );
+
+// 28. 전투 병력(경비병·경비대장·철의 기사) 체력·장갑·공격 밸런스
+const guardB = G.npcs.find((n) => n.job === '경비병')!;
+const captainB = G.npcs.find((n) => n.job === '경비대장')!;
+const teacherB = G.npcs.find((n) => n.job === '교사')!;
+assert.ok(guardB && captainB && teacherB, '경비병·경비대장·교사가 있어야 함');
+assert.equal(guardB.body.몸통.max, 18, '경비병 몸통 체력이 보강되어야 함');
+assert.equal(guardB.body.머리.max, 7, '경비병 머리 체력이 보강되어야 함');
+assert.equal(captainB.body.몸통.max, 26, '경비대장 몸통 체력이 정예 등급이어야 함');
+teacherB.name = IRON_KNIGHT;
+syncFighterBody(teacherB);
+assert.equal(teacherB.body.몸통.max, 26, '철의 기사 몸통 체력이 정예 등급이어야 함');
+const fGuard = mkFighter(guardB, 'e');
+const fCaptain = mkFighter(captainB, 'e');
+const fIron = mkFighter(teacherB, 'e');
+assert.equal(fGuard.armor, 1, '경비병 장갑은 1이어야 함');
+assert.equal(fCaptain.armor, 2, '경비대장 장갑은 2이어야 함');
+assert.equal(fIron.armor, 3, '철의 기사 장갑은 3이어야 함');
+const fPlayer = mkFighter(P, 'p');
+const pDagger = attacksOf(fPlayer).find((a) => a.n === '단검 찌르기')!;
+const gSpear = attacksOf(fGuard).find((a) => a.n === '창 찌르기')!;
+assert.ok(pDagger && !pDagger.bleed, '주인공 단검 평타에는 상시 출혈이 없어야 함');
+assert.deepEqual(gSpear.dmg, [4, 6], '경비병 창 공격력이 주인공 단검보다 우위여야 함');
+
+// 29. 가족이 아닌 일반 주민이 시신을 발견하면 경비병을 부른다
+const familyVictim = G.npcs.find((n) => !!n.home && !n.home.visitor && n.home !== P.home && !FIGHTERS.includes(n.job) && family(n.home).some((m) => m !== n && m.job !== '아이'))!;
+const kinWitness = family(familyVictim.home).find((m) => m !== familyVictim && m.job !== '아이')!;
+const townWitness = G.npcs.find((n) => !!n.home && !n.home.visitor && n.home !== familyVictim.home && n.home !== P.home && !FIGHTERS.includes(n.job) && n.job !== '아이')!;
+const patrolGuard = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2)!;
+assert.ok(familyVictim && kinWitness && townWitness && patrolGuard, '가족·일반 주민·경비병 대상이 모두 있어야 함');
+familyVictim.x = 26;
+familyVictim.y = 26;
+npcDie(familyVictim, '목격 신고 테스트');
+const c4 = corpseAt(26, 26)!;
+assert.ok(c4, '테스트용 시신이 생성되어야 함');
+// 가족은 직접 애도만 하고 경비병 호출(alarm='corpse')을 하지 않는다
+kinWitness.x = 26;
+kinWitness.y = 27;
+kinWitness.seenCorpses = [];
+kinWitness.alarm = null;
+kinWitness.corpse = undefined;
+stepNpc(kinWitness, 12);
+assert.notEqual(kinWitness.alarm, 'corpse', '가족은 경비병을 부르는 알람으로 전환되지 않아야 함');
+// 일반 주민이 시신을 발견하면 경비병을 부르러 간다
+townWitness.x = 26;
+townWitness.y = 25;
+townWitness.seenCorpses = [];
+townWitness.alarm = null;
+townWitness.corpse = undefined;
+townWitness.key = null;
+patrolGuard.x = 26;
+patrolGuard.y = 14;
+patrolGuard.corpse = undefined;
+patrolGuard.inspectCorpse = undefined;
+patrolGuard.alarm = null;
+patrolGuard.key = null;
+stepNpc(townWitness, 12);
+assert.equal(townWitness.alarm, 'corpse', '일반 주민이 시신을 발견하면 경비병을 부르러 나서야 함');
+assert.equal(townWitness.alarmCorpse, c4.id, '호출 대상 시신 ID가 일치해야 함');
+// 경비병 곁에 닿으면 즉시 알리고 경비병이 시신 확인으로 출동한다
+townWitness.x = patrolGuard.x;
+townWitness.y = patrolGuard.y + 1;
+stepNpc(townWitness, 12);
+assert.equal(townWitness.alarm, null, '경비병에게 알린 뒤에는 alarm이 해제되어야 함');
+assert.ok(c4.reportedAt !== undefined, '시신에 신고 시각이 기록되어야 함');
+assert.ok(patrolGuard.inspectCorpse === c4.id || patrolGuard.corpse === c4.id, '알림을 받은 경비병이 해당 시신으로 출동해야 함');
+
+// 30. 집 금고와 NPC 개인 소지금 분리 · 남의 집 금고 열기
+lordH.money = 220;
+const pocketEst = pocketCashOf(lordNpc);
+assert.ok(pocketEst >= 20 && pocketEst <= 35, '부유한 영주라도 몸에는 적정 소지금만 지니고 있어야 함');
+lordNpc.x = 30;
+lordNpc.y = 30;
+npcDie(lordNpc, '소지금 분리 테스트');
+const lordCorpse = corpseAt(30, 30)!;
+assert.equal(lordCorpse.purse, pocketEst, '시신 품의 돈이 평소 소지 추정치와 일치해야 함');
+assert.equal(lordH.money, 220 - pocketEst, '나머지 재산은 집 금고(h.money)에 그대로 남아 있어야 함');
+// 남의 집 금고(궤짝) 칸에 서면 금고를 열어 돈을 꺼낼 수 있다 (목격자가 없을 때)
+const safeHome = houses.find((h) => h !== P.home && h !== lordH && h.floors.length > 0)!;
+safeHome.money = 120;
+safeHome.lock = 0;
+for (const m of G.npcs) {
+  if (bidA[I(m.x, m.y)] === safeHome.id || Math.max(Math.abs(m.x - safeHome.floors[0][0]), Math.abs(m.y - safeHome.floors[0][1])) <= 6) {
+    m.x = 10;
+    m.y = 10;
+  }
+}
+const safePos = houseSpots(safeHome).chest;
+P.x = safePos[0];
+P.y = safePos[1];
+const safeHit = nearAnyStorage();
+assert.ok(safeHit && !safeHit.isOwn && safeHit.home === safeHome, '남의 집 금고 곁에서 금고 상호작용이 잡혀야 함');
+const moneyBeforeSafe = G.money;
+openAnyStorageMenu(safeHit!);
+assert.equal(dialogOpen(), true, '금고 선택창이 열려야 함');
+dialogKey('1'); // '10냥 꺼낸다'
+assert.equal(G.money, moneyBeforeSafe + 10, '남의 집 금고에서 10냥을 꺼낼 수 있어야 함');
+assert.equal(safeHome.money, 110, '금고 잔고가 정확히 차감되어야 함');
+dialogKey('3'); // '닫는다'
+assert.equal(dialogOpen(), false, '금고 창이 닫혀야 함');
+
+// 31. 학생 소지금 가계 형편 연동 & 자물쇠 따개/만능 열쇠 유물 전용 잠금 해제
+const testStudent = G.npcs.find((n) => n.job === '학생')!;
+testStudent.home.money = 10;
+const poorStudentPocket = pocketCashOf(testStudent);
+testStudent.home.money = 250;
+const richStudentPocket = pocketCashOf(testStudent);
+assert.ok(richStudentPocket >= 10 && richStudentPocket > poorStudentPocket * 2, '부유한 집 학생은 가난한 집 학생보다 훨씬 많은 용돈을 지녀야 함');
+
+safeHome.lock = 2;
+P.skeletonKey = 0;
+while (removeItem(P.inv, 'lockpick', 1)) { /* empty lockpicks */ }
+openAnyStorageMenu(safeHit!);
+assert.equal(dialogOpen(), true, '잠긴 금고 안내창이 열려야 함');
+dialogKey('1'); // 도구·유물이 없으므로 1번은 '물러선다'
+assert.equal(dialogOpen(), false);
+assert.equal(safeHome.lock, 2, '도구·유물 없이는 잠긴 금고 자물쇠를 딸 수 없어야 함');
+
+G.money = Math.max(G.money, 50);
+const smithNpc = G.npcs.find((n) => n.job === '대장장이')!;
+assert.equal(buyLockpick(smithNpc), true, '대장장이에게 자물쇠 따개를 살 수 있어야 함');
+openAnyStorageMenu(safeHit!);
+dialogKey('1'); // '자물쇠 따개로 딴다'
+assert.equal(safeHome.lock, 0, '자물쇠 따개로 금고 잠금이 풀려야 함');
+assert.equal(countItem(P.inv, 'lockpick'), 0, '자물쇠 따개는 1회 소모되어야 함');
+dialogKey('3'); // '닫는다'
+assert.equal(dialogOpen(), false);
+
+// 만능 열쇠 유물은 소모 없이 잠긴 금고를 연다
+safeHome.lock = 2;
+P.skeletonKey = 1;
+openAnyStorageMenu(safeHit!);
+dialogKey('1'); // '만능 열쇠로 연다 (소모 없음)'
+assert.equal(safeHome.lock, 0, '만능 열쇠 유물로 금고가 열려야 함');
+assert.equal(P.skeletonKey, 1, '만능 열쇠 유물은 소모되지 않아야 함');
+dialogKey('3'); // '닫는다'
+assert.equal(dialogOpen(), false);
+
+// 32. 주인공 살인·범죄: 은밀 살인 vs 목격 수배·지명수배 적대
+P.wantedLevel = 0;
+P.murders = 0;
+P.hiddenMurders = 0;
+P.bounty = 0;
+const hiddenVictim = G.npcs.find((n) => !FIGHTERS.includes(n.job) && n.job !== '아이' && n.job !== '학생' && !n.home.visitor)!;
+hiddenVictim.x = 45;
+hiddenVictim.y = 45;
+for (const w of G.npcs) {
+  if (w !== hiddenVictim && Math.max(Math.abs(w.x - 45), Math.abs(w.y - 45)) <= 10) {
+    w.x = 12;
+    w.y = 12;
+  }
+}
+onPlayerMurder(hiddenVictim, []);
+assert.equal(P.hiddenMurders, 1, '목격자가 없으면 은밀 살해로 기록되어야 함');
+assert.equal(P.wantedLevel, 0, '목격자가 없으면 수배령이 내려지지 않아야 함');
+
+const publicVictim = G.npcs.find((n) => n !== hiddenVictim && !FIGHTERS.includes(n.job) && n.job !== '아이' && !n.home.visitor)!;
+const streetWitness = G.npcs.find((n) => n !== hiddenVictim && n !== publicVictim && !n.home.visitor && n.key !== 'sleep')!;
+publicVictim.x = 28;
+publicVictim.y = 28;
+streetWitness.x = 28;
+streetWitness.y = 26;
+streetWitness.facing = [0, 1];
+streetWitness.key = null;
+P.x = 27;
+P.y = 28;
+onPlayerMurder(publicVictim, [streetWitness]);
+assert.equal(P.murders, 1, '목격자가 있으면 살인 건수가 올라야 함');
+assert.equal(P.wantedLevel, 1, '일반 주민 1건 목격 살인은 수배 1단계여야 함');
+onPlayerMurder(publicVictim, [streetWitness]);
+assert.equal(P.wantedLevel, 2, '2건 이상 목격 살인은 중범죄 지명수배 2단계여야 함');
+assert.equal(attitudeOf(patrolGuard), '적대', '지명수배 2단계에서는 경비병 태도가 즉시 적대여야 함');
+
+// 33. 남쪽 새터 집 건설(목수 60냥 지급·완공 후 정착) + 무일푼 떠돌이 이탈/뒤틀림
+initVillage();
+const housesBeforeBuild = houses.length;
+const carpenter0 = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
+const carpHomeMoney0 = carpenter0.home.money;
+const settler = {
+  ...G.npcs[0],
+  id: 9901,
+  name: '새식구',
+  job: '이주민',
+  home: houses[0],
+  x: 155,
+  y: 224,
+  path: [],
+  plan: null,
+  anchor: null,
+  key: null,
+};
+G.npcs.push(settler);
+const freeLot0 = freeBuildLot();
+assert.ok(freeLot0, '남쪽 새터에 빈 건축 부지가 있어야 함');
+const site = startHouseConstruction([settler], false);
+assert.ok(site, '목수가 비용을 받고 남쪽 새터 집 공사를 시작해야 함');
+assert.equal(site.status, 'building');
+assert.equal(carpenter0.home.money, carpHomeMoney0 + HOUSE_BUILD_COST, '목수 집 금고에 건축비 60냥이 들어가야 함');
+assert.equal(settler.buildSiteId, site.id);
+G.mins = site.finishAt;
+stepConstructions();
+assert.equal(site.status, 'done', '공사 기간(3일)이 지나면 집이 완공되어야 함');
+assert.equal(houses.length, housesBeforeBuild + 1, '완공 후 새 집이 마을 집 목록에 추가되어야 함');
+assert.equal(settler.home, B[site.houseIdx!], '이주민이 빈 기존 집이 아니라 새로 지은 남쪽 집에 들어가 살아야 함');
+assert.equal(settler.buildSiteId, undefined);
+
+// 돈 없는 정착 시도자 -> 밖 배회하다 떠나거나 뒤틀린 자로 변모
+const nomadLeave = { ...settler, id: 9902, name: '떠돌이1', nomad: { since: 0, leaveAt: G.mins - 1 }, tr: { ...settler.tr, 자기보호: 90 } };
+const nomadTwist = { ...settler, id: 9903, name: '떠돌이2', nomad: { since: 0, leaveAt: G.mins - 1 }, tr: { ...settler.tr, 자기보호: 10 } };
+G.npcs.push(nomadLeave, nomadTwist);
+const foesBeforeNomad = G.foes.length;
+stepNomads();
+assert.equal(G.npcs.includes(nomadLeave), false, '돈 없는 정착자는 일정 시간 뒤 마을 정착을 마감해야 함');
+assert.equal(G.npcs.includes(nomadTwist), false, '버티던 정착자가 무너지면 NPC에서 빠져야 함');
+assert.ok(G.foes.length >= foesBeforeNomad + 1 && G.foes.some((f) => f.origin === '떠돌이2'), '무너진 정착자는 뒤틀린 자로 변해야 함');
+
+// 34. 호수 여관 -> 낚시꾼의 집 교체 · 별도 낚시꾼 가족 · 호수 낚시 어획
+initVillage();
+assert.ok(fishHouse, '낚시꾼의 집 건물이 존재해야 함');
+assert.equal(fishHouse.name, '낚시꾼의 집');
+const fisherFam = G.npcs.filter((n) => n.home === fishHouse);
+assert.equal(fisherFam.filter((n) => n.job === '낚시꾼').length, 2, '낚시꾼의 집에 낚시꾼 어른 2명이 새로 추가되어야 함');
+assert.equal(fisherFam.filter((n) => n.job === '아이').length, 1, '낚시꾼의 집에 아이 1명이 새로 추가되어야 함');
+addItem(P.inv, RODS[0].id, 1);
+addItem(P.inv, 'bait', 2);
+payFisherHouse(RODS[0].price, '대나무 낚싯대 테스트 판매');
+assert.equal(bestRodOf(P)?.id, 'bambooRod', '대나무 낚싯대 보유가 인식되어야 함');
+const shorePt = lakeShoreT[0];
+assert.ok(shorePt, '호숫가 낚시 포인트가 존재해야 함');
+[P.x, P.y] = shorePt;
+let adjLake: [number, number] | null = null;
+for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+  if (tile[I(P.x + dx, P.y + dy)] === LAKE) { adjLake = [dx, dy]; break; }
+}
+if (adjLake) P.facing = adjLake;
+assert.ok(fishingSpot(), '호수 물가에서 낚시 가능한 수면 칸을 찾아야 함');
+assert.equal(startFishing(), true, '낚싯대와 호수 물가에서 낚시 투척이 시작되어야 함');
+assert.equal(fishingActive(), true);
+const targetFish = FISH_TABLE[0];
+const fishSkill0 = P.fishSkill ?? 0;
+resolveFishCatchForTest(targetFish);
+assert.equal(fishingActive(), false);
+assert.equal(countItem(P.inv, targetFish.id) >= 1, true, '낚은 물고기가 소지품에 들어와야 함');
+assert.equal(P.fishSkill, fishSkill0 + 1, '물고기를 낚으면 낚시 숙련이 올라야 함');
+
+// 35. 계절 팔레트·Wild West Store·True Heroes 경비·Premade NPC 에셋 파일 확인
+assert.notEqual(MINIMAP_SEASON_COLORS['봄'].grass, MINIMAP_SEASON_COLORS['가을'].grass, '계절마다 지형/미니맵 색이 달라져야 함');
+assert.notEqual(MINIMAP_SEASON_COLORS['봄'].grass, MINIMAP_SEASON_COLORS['겨울'].grass, '겨울 지형/미니맵 색이 구분되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/world/wild_west_store.png'), true, 'Wild West Town Store 스프라이트가 생성되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/npc_roles/guardian_idle.png'), true, '경비병 True Heroes Guardian 에셋이 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/npc_roles/paladin_idle.png'), true, '경비대장/기사 True Heroes Paladin 에셋이 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/npc_roles/blacksmith_idle.png'), true, '대장장이 A Myriad of NPCs 에셋이 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/ui/stylized_ui.png'), true, 'UI Overhaul Stylized 시트가 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/ui/classic_ui.png'), true, 'UI Overhaul Classic 시트가 복사되어야 함');
+
+// 36. Minifantasy Farm 마굿간·실제 가축·우유/양털/달걀 수확·시장 매매·번식
+assert.equal(existsSync('public/assets/minifantasy/world/farm_barn.png'), true, 'Farm 외양간 에셋이 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/world/farm_coop.png'), true, 'Farm 닭장 에셋이 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/world/cow_idle.png'), true, 'Farm 소 스프라이트가 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/world/sheep_idle.png'), true, 'Farm 양 스프라이트가 복사되어야 함');
+assert.equal(existsSync('public/assets/minifantasy/world/hen_idle.png'), true, 'Towns 닭 스프라이트가 복사되어야 함');
+assert.ok(G.barns.length >= 4, '가축 보유 가구 옆에 마굿간/닭장이 배치되어야 함');
+assert.ok(G.animals.length >= 8, '소·양·닭 실제 개체가 생성되어야 함');
+
+const milk0 = countItem(P.inv, 'milk');
+const wool0 = countItem(P.inv, 'wool');
+const egg0 = countItem(P.inv, 'egg');
+const testCow = G.animals.find((a) => a.kind === 'cow')!;
+const testSheep = G.animals.find((a) => a.kind === 'sheep')!;
+const testHen = G.animals.find((a) => a.kind === 'chicken')!;
+testCow.hasProduct = true;
+testSheep.hasProduct = true;
+testHen.hasProduct = true;
+P.stamina = 10;
+assert.equal(harvestAnimalByPlayer(testCow), true);
+assert.equal(harvestAnimalByPlayer(testSheep), true);
+assert.equal(harvestAnimalByPlayer(testHen), true);
+assert.equal(countItem(P.inv, 'milk'), milk0 + 1, '소에서 우유 1병을 짜야 함');
+assert.equal(countItem(P.inv, 'wool'), wool0 + 1, '양에서 양털 1뭉치를 깎아야 함');
+assert.equal(countItem(P.inv, 'egg'), egg0 + 1, '닭에서 달걀 1개를 주워야 함');
+assert.equal(testCow.hasProduct, false);
+
+// 아침이 오면 readyDay가 찬 가축은 다시 산물이 준비된다
+testCow.readyDay = Math.floor(G.mins / 1440) + 1;
+G.mins += 1440;
+stepAnimalsMorning();
+assert.equal(testCow.hasProduct, true, '아침이 되면 소 우유가 다시 차올라야 함');
+
+// 시장 가축 사기/팔기: 주인공 집 마굿간 확장(닭장 -> 큰 마굿간) 및 잔액 반영
+const pBarn = G.barns.find((b) => b.homeIdx === P.home.id);
+assert.ok(pBarn && !pBarn.big, '닭만 키우는 주인공 집은 처음엔 작은 닭장이어야 함');
+G.money = 500;
+const boughtCow = buyLivestockForHouse(P.home, 'cow', innH, true);
+assert.equal(boughtCow, true, '시장에서 소를 살 수 있어야 함');
+assert.equal(G.money, 500 - LIVESTOCK_PRICES.cow, '소 가격만큼 돈이 줄어야 함');
+assert.equal(pBarn.big, true, '소를 들이면 큰 마굿간으로 바뀌어야 함');
+assert.equal(careAnimalByPlayer(testHen), true, '가축 쓰다듬기·먹이 주기가 동작해야 함');
+const soldCow = sellLivestockFromHouse(P.home, 'cow', innH, true);
+assert.equal(soldCow, true, '가축을 시장에 다시 팔 수 있어야 함');
+assert.equal(pBarn.big, false, '소를 팔고 큰 가축이 없으면 닭장으로 돌아와야 함');
+
+// 같은 종류 한 쌍 이상일 때 번식 동작 확인 (기르던 닭 짝 + 돌봄)
+addAnimalToHouse(P.home, 'chicken', false);
+const hensBefore = G.animals.filter((a) => a.homeIdx === P.home.id && a.kind === 'chicken').length;
+let bred = false;
+for (let tries = 0; tries < 25 && !bred; tries++) {
+  G.mins += 1440;
+  for (const a of G.animals) if (a.homeIdx === P.home.id && a.kind === 'chicken') a.fedDay = Math.floor(G.mins / 1440);
+  stepAnimalsMorning();
+  if (G.animals.filter((a) => a.homeIdx === P.home.id && a.kind === 'chicken').length > hensBefore) bred = true;
+}
+assert.equal(bred, true, '암수 짝이 있는 가축은 아침에 번식해 마릿수가 늘어야 함');
+
+// 37. 비살상 제압·포박·비누 유물 & 생포 후 처분 선택 (돈만 챙기기 / 경비 초소 현상금 / 떠나기)
+initVillage();
+P.gone = false;
+P.soap = 1;
+P.rubberBand = 1;
+equipRelic('soap');
+equipRelic('rubberBand');
+const capBandit = {
+  kind: 'wandbandit' as const,
+  name: '우두머리 도적',
+  x: P.x + 1,
+  y: P.y,
+  hp: 3,
+  max: 12,
+  armor: 1,
+  dmg: 3,
+  hit: 0.6,
+  sleep: 0,
+  aggr: true,
+  sight: 8,
+  desc: '생포 테스트 도적',
+  charges: 2,
+};
+attachBanditLife(capBandit);
+assert.ok(capBandit.tr && typeof capBandit.tr.자기보호 === 'number', '도적에게 6성향(Foe.tr)이 부여되어야 함');
+G.foes.push(capBandit);
+startCombat([capBandit], '선제공격');
+assert.ok(CB);
+const pcAtks = attacksOf(CB.pc);
+const gentleAtk = pcAtks.find((a) => a.n === '힘 조절')!;
+const soapAtk = pcAtks.find((a) => a.n.startsWith('비누 씻기'))!;
+const bandAtk = pcAtks.find((a) => a.n.startsWith('고무줄 포박'))!;
+assert.ok(gentleAtk && soapAtk && bandAtk, '전투 중 힘 조절·비누 씻기·고무줄 포박 행동이 모두 열려야 함');
+const bFighter = CB.fighters.find((f) => f.ref === capBandit)!;
+// 힘 조절로 HP 1에서 멈춰 기절 제압되는지 검증
+hit(CB.pc, { ...gentleAtk, dmg: [10, 10], acc: 999 }, bFighter);
+assert.equal(capBandit.hp, 1, '힘 조절 타격은 체력 1에서 멈춰야 함');
+assert.equal(bFighter.status.subdued, true, '비살상 타격 후 기절(subdued) 상태가 되어야 함');
+assert.equal(checkEnd(), true, '모든 적이 제압되면 살생 없이 전투가 끝나야 함');
+assert.equal(CB, null);
+// 직후 생포 선택지 ② 경비 초소 인계로 현상금 45냥 수령 확인
+const moneyBeforeBounty = G.money;
+drainDialog('2');
+assert.equal(G.money, moneyBeforeBounty + 45, '지팡이 도적 경비 초소 인계 시 현상금 45냥을 받아야 함');
+assert.equal(G.foes.includes(capBandit), false, '인계한 도적은 필드에서 정리되어야 함');
+
+// 고무줄 포박 · 힘 씻는 비누 직접 적용 검증
+const bindBandit = { ...capBandit, kind: 'bandit' as const, name: '졸개 도적', hp: 10, max: 10, charges: 0, life: undefined, tr: undefined };
+attachBanditLife(bindBandit);
+G.foes.push(bindBandit);
+startCombat([bindBandit], '선제공격');
+assert.ok(CB);
+const b2 = CB.fighters.find((f) => f.ref === bindBandit)!;
+hit(CB.pc, { ...bandAtk, acc: 999 }, b2);
+assert.equal(b2.status.bound, 4, '고무줄 포박 시 결박 턴이 적용되어야 함');
+assert.equal(checkEnd(), true, '결박만으로도 인간 적 전투가 종료되어야 함');
+drainDialog('3'); // ③ 그대로 두고 떠나기
+assert.equal(G.foes.includes(bindBandit), true, '그대로 두고 떠나기를 고르면 도적이 수면/제압 상태로 남음');
+assert.ok(bindBandit.sleep >= 40 && (bindBandit.calmUntil ?? 0) > G.mins);
+G.foes = G.foes.filter((f) => f !== bindBandit);
+
+// 38. 대화 · 설득 · 거래 (6성향 협상 루트)
+const negBandit = {
+  kind: 'bandit' as const,
+  name: '겁쟁이 도적',
+  x: P.x + 1,
+  y: P.y,
+  hp: 5,
+  max: 12,
+  armor: 0,
+  dmg: 3,
+  hit: 0.5,
+  sleep: 0,
+  aggr: true,
+  sight: 8,
+  desc: '협상 테스트 도적',
+  tr: { 연방신뢰: 10, 인정: 50, 자기보호: 80, 야망: 60, 의리: 40, 사교성: 50 },
+};
+G.foes.push(negBandit);
+startCombat([negBandit], '발견');
+assert.ok(CB);
+assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '인간 적 앞에서 전투 [말 걸기] 행동이 노출되어야 함');
+const nF = CB.fighters.find((f) => f.ref === negBandit)!;
+assert.equal(surrenderChance(nF), 1, '체력 절반 이하 + 자기보호 높은 적은 항복 설득 100%여야 함');
+assert.equal(negotiateSurrender(nF), true);
+assert.equal(CB, null, '항복이 성사되면 전투가 끝나야 함');
+assert.equal(attitudeOf(negBandit), '중립', '항복한 도적은 더 이상 적대하지 않아야 함');
+
+// 냥 거래 + 음식 건네기 + 인연 NPC 설득
+G.money = 100;
+const greedyBandit = { ...negBandit, name: '욕심쟁이 도적', hp: 12, max: 12, calmUntil: undefined, tr: { 연방신뢰: 10, 인정: 40, 자기보호: 20, 야망: 40, 의리: 30, 사교성: 40 } };
+G.foes.push(greedyBandit);
+startCombat([greedyBandit], '발견');
+const gF = CB!.fighters.find((f) => f.ref === greedyBandit)!;
+assert.equal(negotiateBribeSilver(gF), true);
+assert.ok(G.money < 100 && CB === null, '돈 거래로 도적을 물러나게 할 수 있어야 함');
+
+addItem(P.inv, 'bread', 1);
+const hungryBandit = { ...greedyBandit, name: '배고픈 도적', calmUntil: undefined };
+G.foes.push(hungryBandit);
+startCombat([hungryBandit], '발견');
+const hF = CB!.fighters.find((f) => f.ref === hungryBandit)!;
+assert.equal(negotiateBribeFood(hF, 'bread'), true);
+assert.equal(countItem(P.inv, 'bread'), 0, '음식 거래 시 음식 1개가 소비되어야 함');
+assert.equal(CB, null);
+
+const friendGuard = G.npcs.find((n) => n.job === '경비병')!;
+friendGuard.bond = 30;
+friendGuard.attitude = '적대';
+startCombat([friendGuard], '대화');
+const fgF = CB!.fighters.find((f) => f.ref === friendGuard)!;
+assert.equal(negotiateBond(fgF), true, '인연이 높은 NPC는 설득으로 무기를 거두어야 함');
+assert.equal(friendGuard.attitude, '중립');
+assert.equal(CB, null);
+
+// 39. 먹이 투척 & 위협 추방 (야생동물 공존 루트)
+const torchBuy = buySupply(P, STORE_SUPPLIES[0], 1);
+assert.equal(torchBuy.ok, true, '잡화점에서 횃불을 살 수 있어야 함');
+assert.ok(countItem(P.inv, 'torch') >= 1);
+addItem(P.inv, 'meat', 1);
+const bearFoe = makeBear(P.x + 1, P.y);
+G.foes.push(bearFoe);
+startCombat([bearFoe], '발견');
+assert.ok(playerSelfActions().some((a) => a.id === 'feed') && playerSelfActions().some((a) => a.id === 'scare'), '야생동물 전투에서 먹이 투척과 위협 추방이 열려야 함');
+const bAnimal = CB!.fighters.find((f) => f.ref === bearFoe)!;
+assert.equal(throwFoodAtWildlife(bAnimal, 'meat'), true, '고기를 던져 곰의 시선을 돌려 이탈할 수 있어야 함');
+assert.equal(CB, null);
+assert.equal(attitudeOf(bearFoe), '중립', '먹이를 먹은 야생동물은 일정 시간 중립이 되어야 함');
+
+const dogFoe = { kind: 'dog' as const, name: '들개', x: P.x + 1, y: P.y, hp: 5, max: 5, armor: 0, dmg: 2, hit: 0.6, sleep: 0, aggr: true, sight: 8, desc: '들개 테스트' };
+G.foes.push(dogFoe);
+startCombat([dogFoe], '발견');
+const dAnimal = CB!.fighters.find((f) => f.ref === dogFoe)!;
+let scared = false;
+for (let k = 0; k < 5 && !scared && CB; k++) {
+  if (scareWildlife(dAnimal, 'torch')) scared = true;
+}
+assert.equal(scared, true, '횃불로 위협해 들개를 도망치게 할 수 있어야 함');
+assert.equal(dogFoe.fleeing, true);
+assert.equal(CB, null);
 
 function awaitWaitForMoveReset() {
   // move()의 걸음 박자 제한(performance.now() < nextStepAt)에 걸리지 않도록 앞 테스트 직후라도 여유를 둔다

@@ -1,8 +1,9 @@
 // assets.json에 적힌 Minifantasy 파일만 public/assets/minifantasy/로 복사한다.
 // 원본(../Minifantasy-as)은 읽기만 한다. 복사본 폴더는 .gitignore의 assets/에 걸려 깃에 올라가지 않는다.
 // 원본 폴더가 없는 컴퓨터에서는 건너뛴다 (그러면 게임 그림이 비어 보인다).
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { PNG } from 'pngjs';
 
 const root = join(import.meta.dirname, '..');
 const cfg = JSON.parse(readFileSync(join(root, 'assets.json'), 'utf8'));
@@ -48,7 +49,95 @@ for (const k of p.bgs) files.push(`common/common_bg_${k}.png`);
 for (const f of files) copy(join(p.srcDir, f), join(p.out, f.split('/').pop()));
 
 // 지도 그림
-for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_')) copy(img.src, img.out);
+for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_') && !img.generated) copy(img.src, img.out);
+
+// Wild West Town Store (잡화점 외형): 투명 배경 레이어들을 80x112 로 합성
+{
+  const layerDir = join(src, 'Minifantasy_Wild_West_Town_v1.0/Minifantasy_Wild_West_Town_Assets/Premade/Premade_Exterior/Separate_Layers');
+  const layerNames = [
+    'Premade_Exterior_g-shadows_1.png',
+    'Premade_Exterior_l-floor.png',
+    'Premade_Exterior_k-walls.png',
+    'Premade_Exterior_j-doors_windows.png',
+    'Premade_Exterior_i-props.png',
+    'Premade_Exterior_h-frame.png',
+    'Premade_Exterior_f-porch.png',
+    'Premade_Exterior_e-railing.png',
+    'Premade_Exterior_d-roof.png',
+    'Premade_Exterior_c-facade.png',
+    'Premade_Exterior_b-signs.png',
+  ];
+  const sx = 166, sy = 49, cw = 76, w = 80, h = 112, padX = 2;
+  const outPng = new PNG({ width: w, height: h });
+  for (const name of layerNames) {
+    const p = join(layerDir, name);
+    if (!existsSync(p)) continue;
+    const im = PNG.sync.read(readFileSync(p));
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < cw; x++) {
+        const si = ((sy + y) * im.width + (sx + x)) * 4;
+        const sa = im.data[si + 3] / 255;
+        if (sa <= 0) continue;
+        const di = (y * w + (x + padX)) * 4;
+        const da = outPng.data[di + 3] / 255;
+        const oa = sa + da * (1 - sa);
+        if (oa > 0) {
+          for (let c = 0; c < 3; c++) {
+            outPng.data[di + c] = Math.round((im.data[si + c] * sa + outPng.data[di + c] * da * (1 - sa)) / oa);
+          }
+          outPng.data[di + 3] = Math.round(oa * 255);
+        }
+      }
+    }
+  }
+  const dest = join(out, 'world/wild_west_store.png');
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, PNG.sync.write(outPng));
+  n++;
+}
+
+// Minifantasy Farm 외양간(farm_barn.png 58x54) & 작은 닭장(farm_coop.png 34x44) 합성
+{
+  const ft = PNG.sync.read(readFileSync(join(src, 'Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Tileset/Minifantasy_FarmTileset.png')));
+  const blit = (dst, sx, sy, sw, sh, dx, dy) => {
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        const si = ((sy + y) * ft.width + (sx + x)) * 4;
+        const sa = ft.data[si + 3] / 255;
+        if (sa <= 0) continue;
+        const tx = dx + x, ty = dy + y;
+        if (tx < 0 || ty < 0 || tx >= dst.width || ty >= dst.height) continue;
+        const di = (ty * dst.width + tx) * 4;
+        const da = dst.data[di + 3] / 255;
+        const oa = sa + da * (1 - sa);
+        if (oa > 0) {
+          for (let c = 0; c < 3; c++) dst.data[di + c] = Math.round((ft.data[si + c] * sa + dst.data[di + c] * da * (1 - sa)) / oa);
+          dst.data[di + 3] = Math.round(oa * 255);
+        }
+      }
+    }
+  };
+  // 큰 빨간 외양간 (58x54): 뒷벽·창문·문 위에 지붕 얹기
+  const barn = new PNG({ width: 58, height: 54 });
+  blit(barn, 224, 112, 24, 16, 17, 20); // 박공 윗벽
+  blit(barn, 224, 72, 24, 8, 17, 14);
+  blit(barn, 160, 112, 16, 16, 5, 36); // 왼쪽 벽
+  blit(barn, 168, 112, 16, 16, 37, 36); // 오른쪽 벽
+  blit(barn, 256, 104, 32, 24, 13, 28); // 중앙 X자 마굿간 큰 문
+  blit(barn, 192, 64, 8, 8, 9, 34); // 왼쪽 창
+  blit(barn, 208, 64, 8, 8, 41, 34); // 오른쪽 창
+  blit(barn, 227, 12, 58, 38, 0, 0); // 지붕
+  writeFileSync(join(out, 'world/farm_barn.png'), PNG.sync.write(barn));
+  n++;
+
+  // 작은 닭장 (34x44)
+  const coop = new PNG({ width: 34, height: 44 });
+  blit(coop, 160, 112, 24, 16, 5, 24);
+  blit(coop, 224, 112, 24, 16, 5, 24);
+  blit(coop, 163, 12, 34, 40, 0, 0);
+  writeFileSync(join(out, 'world/farm_coop.png'), PNG.sync.write(coop));
+  n++;
+}
 
 // Tiled 마을이 참조하는 시트만 게임 자산으로 복사한다.
 const townDir = join(root, '..', '등잔주-Tiled');
@@ -79,6 +168,42 @@ for (const anim of cfg.npc.anims) {
     if (/_(Elf|Orc)_/.test(name)) return;
     copy(relative(src, p), join(cfg.npc.out, anim, name.replace(/ /g, '')));
   });
+}
+
+// 직업별 전용 NPC (A Myriad of NPCs Premade_NPCs) + 갑옷 경비·전사 (True Heroes)
+const premadeRoles = ['Alchemist', 'Blacksmith', 'Butcher', 'Carpenter', 'Cooker', 'Dyer', 'Furrier', 'Jeweller', 'Tailor'];
+for (const r of premadeRoles) {
+  const dir = `Minifantasy_AMyriadOfNPCs_v.1.0/Minifantasy_NPCs_Assets/Premade_NPCs/${r}`;
+  for (const a of ['Idle', 'Walk', 'Die']) {
+    copy(`${dir}/Minifantasy_NPCs${r}${a}.png`, `npc_roles/${r.toLowerCase()}_${a.toLowerCase()}.png`);
+  }
+}
+const heroRoles = {
+  guardian: {
+    idle: 'Minifantasy_True_Heroes_V_v1.0/Minifantasy_True_Heroes_V_Assets/Guardian/General_Animations/1_Shield/Idle_1_Shield.png',
+    walk: 'Minifantasy_True_Heroes_V_v1.0/Minifantasy_True_Heroes_V_Assets/Guardian/General_Animations/1_Shield/Walk_1_Shield.png',
+    die: 'Minifantasy_True_Heroes_V_v1.0/Minifantasy_True_Heroes_V_Assets/Guardian/General_Animations/1_Shield/Die_1_Shield.png',
+  },
+  paladin: {
+    idle: 'Minifantasy_True_Heroes_II_v1.0/Minifantasy_True_Heroes_II_Assets/Paladin/General_Animations/PaladinIdle.png',
+    walk: 'Minifantasy_True_Heroes_II_v1.0/Minifantasy_True_Heroes_II_Assets/Paladin/General_Animations/PaladinWalk.png',
+    die: 'Minifantasy_True_Heroes_II_v1.0/Minifantasy_True_Heroes_II_Assets/Paladin/General_Animations/PaladinDie.png',
+  },
+  fighter: {
+    idle: 'Minifantasy_True_Heroes_III_v1.1/Minifantasy_True_Heroes_III_Assets/Fighter/General_Animations/Figther_Idle.png',
+    walk: 'Minifantasy_True_Heroes_III_v1.1/Minifantasy_True_Heroes_III_Assets/Fighter/General_Animations/Figther_walk.png',
+    die: 'Minifantasy_True_Heroes_III_v1.1/Minifantasy_True_Heroes_III_Assets/Fighter/General_Animations/Figther_Die.png',
+  },
+  ranger: {
+    idle: 'Minifantasy_True_Heroes_III_v1.1/Minifantasy_True_Heroes_III_Assets/Ranger/General_Animations/Ranger_Idle.png',
+    walk: 'Minifantasy_True_Heroes_III_v1.1/Minifantasy_True_Heroes_III_Assets/Ranger/General_Animations/Ranger_walk.png',
+    die: 'Minifantasy_True_Heroes_III_v1.1/Minifantasy_True_Heroes_III_Assets/Ranger/General_Animations/Ranger_Die.png',
+  },
+};
+for (const [k, files] of Object.entries(heroRoles)) {
+  copy(files.idle, `npc_roles/${k}_idle.png`);
+  copy(files.walk, `npc_roles/${k}_walk.png`);
+  copy(files.die, `npc_roles/${k}_die.png`);
 }
 
 console.log(`[assets] ${n}개 복사 → ${cfg.outRoot}`);

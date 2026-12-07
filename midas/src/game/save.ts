@@ -8,7 +8,10 @@ import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Pos, Traits } from './core/types';
-import { abandonedFields, B, fieldT, homePlot, I, offset, pass, VISIT, W, H, tile } from './map/map';
+import { abandonedFields, B, fieldT, homePlot, I, offset, pass, resetDynamicBuildings, VISIT, W, H, tile } from './map/map';
+import { resetDynamicFurniture } from './map/furniture';
+import { applyBuiltHouse } from './village/construction';
+import { initLivestock } from './village/livestock';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
@@ -24,7 +27,7 @@ import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
-import { addShopFamily, dress, inferGender, usedNames } from './units/people';
+import { addFisherFamily, addShopFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
 import { rumors, type Rumor } from './village/rumor';
@@ -38,7 +41,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'recent'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -62,6 +65,7 @@ export function saveGame() {
     st.py = P.y;
     st.used = [...usedNames];
     st.shopFamily = true; // 잡화점 식구가 있는 판. 없으면 불러올 때 채워 넣는다
+    st.fisherFamily = true; // 낚시꾼 가족이 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
@@ -270,6 +274,16 @@ export function loadGame() {
   }
   decals.clear();
   for (const [i, d] of st.decals as [number, Decal][]) decals.set(i, d);
+  resetDynamicBuildings();
+  resetDynamicFurniture();
+  G.constructions = Array.isArray(st.constructions) ? (st.constructions as any[]).map((s) => ({ ...s, settlerIds: [...(s.settlerIds ?? [])] })) : [];
+  G.nextSiteId ??= G.constructions.reduce((m, s) => Math.max(m, s.id + 1), 1);
+  G.barns = Array.isArray(st.barns) ? (st.barns as any[]).map((b) => ({ ...b })) : [];
+  G.animals = Array.isArray(st.animals) ? (st.animals as any[]).map((a) => ({ ...a })) : [];
+  G.nextAnimalId ??= G.animals.reduce((m, a) => Math.max(m, a.id + 1), 1);
+  for (const site of G.constructions) {
+    if (site.status === 'done') applyBuiltHouse(site);
+  }
   for (const b of B) {
     b.householdLabel = undefined;
     b.tier = undefined;
@@ -292,11 +306,13 @@ export function loadGame() {
     b.robbedLog = undefined;
   }
   (st.houses as Partial<Building>[]).forEach((o, i) => {
+    if (!B[i]) return;
     Object.assign(B[i], o);
     if (o.chest) B[i].chest = { money: o.chest.money ?? 0, items: { ...(o.chest.items ?? {}) } };
     if (o.hidden) B[i].hidden = { money: o.hidden.money ?? 0, items: { ...(o.hidden.items ?? {}) } };
     if (o.robbedLog) B[i].robbedLog = o.robbedLog.map((e) => ({ ...e }));
   });
+  if (!G.barns.length) initLivestock();
   fieldOwner.fill(-1);
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
@@ -349,6 +365,9 @@ export function loadGame() {
   if (!st.shopFamily || (shiftedMerchants.length > 0 && !G.npcs.some((n) => n.job.startsWith('잡화점')))) {
     for (const n of addShopFamily()) dress(n);
   }
+  if (!st.fisherFamily && !G.npcs.some((n) => n.job === '낚시꾼')) {
+    for (const n of addFisherFamily()) dress(n);
+  }
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);
@@ -393,6 +412,7 @@ export function loadGame() {
       k.gender = 'M';
     }
   }
+  for (const n of G.npcs) syncFighterBody(n);
   P.facing = pd.facing ?? [0, 1];
   P.canWater = pd.canWater ?? 0;
   P.inv = pd.inv ?? startingInventory();
@@ -412,6 +432,14 @@ export function loadGame() {
   P.dinnerDay ??= -1;
   P.fullBandLogged ??= undefined;
   P.arm ??= null; // 오른팔이 생기기 전에 저장한 판
+  P.murders ??= 0;
+  P.hiddenMurders ??= 0;
+  P.bounty ??= 0;
+  P.wantedLevel ??= 0;
+  P.skeletonKey ??= 0;
+  P.soap ??= 0;
+  P.rubberBand ??= 0;
+  P.fishSkill ??= 0;
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;
   }

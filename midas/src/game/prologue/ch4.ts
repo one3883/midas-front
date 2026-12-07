@@ -24,7 +24,7 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
-import { family, removeNpc, who } from '../units/people';
+import { family, removeNpc, syncFighterBody, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
@@ -66,6 +66,7 @@ export function setupPrologue() {
     k.name = IRON_KNIGHT; // 마을 사람 이름 대신 늘 "철의 기사"
     k.gender = 'M';
     k.mat = '쇠 (전직 기사)';
+    syncFighterBody(k);
     k.body['왼다리'].hp = 0; // 한쪽 다리가 없다
     k.met = true;
   }

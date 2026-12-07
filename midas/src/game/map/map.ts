@@ -187,6 +187,39 @@ export const bakeryH = B.find(b => b.name === '빵집')!;
 export const clinicH = B.find(b => b.name === '의원')!;
 export const tailorShopH = B.find(b => b.name === '직물점')!;
 export const innH = B.find(b => b.name === '중앙 여관')!;
+/** 호숫가 낚시꾼의 집 (예전 호수 여관) */
+export const fishHouse = B.find(b => b.name === '낚시꾼의 집')!;
+if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);
+/** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
+export const BASE_B_COUNT = B.length;
+export const BASE_HOUSES_COUNT = houses.length;
+
+/** 농지길 아래 남쪽 새터의 새집 부지 목록 (7×6 칸) */
+export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: number }[] = [
+  { x: 120, y: 220, w: 7, h: 6 },
+  { x: 136, y: 220, w: 7, h: 6 },
+  { x: 166, y: 220, w: 7, h: 6 },
+  { x: 182, y: 220, w: 7, h: 6 },
+  { x: 120, y: 234, w: 7, h: 6 },
+  { x: 136, y: 234, w: 7, h: 6 },
+  { x: 166, y: 234, w: 7, h: 6 },
+  { x: 182, y: 234, w: 7, h: 6 },
+];
+
+/** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
+export function resetDynamicBuildings() {
+  B.length = BASE_B_COUNT;
+  houses.length = BASE_HOUSES_COUNT;
+  for (const lot of SOUTH_BUILD_LOTS) {
+    for (let dy = 0; dy < lot.h; dy++) {
+      for (let dx = 0; dx < lot.w; dx++) {
+        const i = I(lot.x + dx, lot.y + dy);
+        tile[i] = SOIL;
+        bidA[i] = -1;
+      }
+    }
+  }
+}
 /** 수레 공방 동쪽 잡화점. 주인 식구 셋이 살며 번갈아 계산대를 지킨다 (사고팔기는 아직 없다) */
 export const generalStore = B.find(b => b.name === '잡화점')!;
 /** 계산대 뒤 서는 칸: 문에서 안쪽으로 세 칸. 바로 앞 칸(문 -2)에 계산대 탁자가 놓인다 (map/furniture.ts) */
@@ -253,11 +286,14 @@ function area(pos: Pos, radius: number): Pos[] {
 }
 export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD);
 export const VISIT: Building = { id:-1, name:'장터', floors:marketT, door:place('장터'), visitor:true, money:0, hunger:0 };
-export const fieldT: Pos[] = [], wasteT: Pos[] = [], bankT: Pos[] = [], forestT: Pos[] = [], wildT: Pos[] = [];
+export const fieldT: Pos[] = [], wasteT: Pos[] = [], bankT: Pos[] = [], forestT: Pos[] = [], wildT: Pos[] = [], lakeShoreT: Pos[] = [];
 for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
   const t = tile[I(x, y)];
   if (t===FIELD) fieldT.push([x, y]);
   if (t===BANK) bankT.push([x, y]);
+  if (epass(x, y) && ((x>0 && tile[I(x-1,y)]===LAKE) || (x+1<W && tile[I(x+1,y)]===LAKE) || (y>0 && tile[I(x,y-1)]===LAKE) || (y+1<H && tile[I(x,y+1)]===LAKE))) {
+    lakeShoreT.push([x, y]);
+  }
   if (t===WILD && epass(x, y)) {
     wildT.push([x, y]);
     if (Math.abs(y-EXIT_W[1])<10) wasteT.push([x, y]);

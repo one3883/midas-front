@@ -22,6 +22,8 @@ const PALETTE: Record<string, string> = {
   Y: '#fffbd0', // 번개 돌 밝은 면
   r: '#b03030', // 붉은 끈
   g: '#c8b898', // 밀랍 그늘
+  s: '#8a94a6', // 강철
+  S: '#d2dae6', // 강철 밝은 면
 };
 
 const ART: Record<string, string[]> = {
@@ -112,6 +114,101 @@ const ART: Record<string, string[]> = {
     '..kkkk..',
     '........',
     '........',
+  ],
+  // 자물쇠 따개: 얇은 강철 갈고리
+  lockpick: [
+    '.....kk.',
+    '....kSSk',
+    '...kSk..',
+    '..ksk...',
+    '.ksk....',
+    'kSk.....',
+    'kk......',
+    '........',
+  ],
+  // 만능 열쇠: 고풍스러운 금빛 열쇠
+  skeletonKey: [
+    '..kkkk..',
+    '.kMYYMk.',
+    '.kY..Yk.',
+    '.kMYYMk.',
+    '..kMMk..',
+    '..kYk...',
+    '..kYYk..',
+    '..kYk...',
+  ],
+  bambooRod: [
+    '......kk',
+    '.....kcS',
+    '....kck.',
+    '...kck..',
+    '..kck...',
+    '.kck....',
+    'kck.....',
+    'kk......',
+  ],
+  fiberglassRod: [
+    '......kk',
+    '.....kbS',
+    '....kbk.',
+    '...kbk..',
+    '..kbk...',
+    '.kck....',
+    'kck.....',
+    'kk......',
+  ],
+  iridiumRod: [
+    '......kk',
+    '.....kYS',
+    '....kYk.',
+    '...kMk..',
+    '..kMk...',
+    '.kbk....',
+    'kbk.....',
+    'kk......',
+  ],
+  trapBobber: [
+    '...kk...',
+    '..kwwk..',
+    '.krrrrk.',
+    '.krrrrk.',
+    '.kwwwwk.',
+    '..kSSk..',
+    '...kk...',
+    '........',
+  ],
+  // 힘 씻는 비누: 맑은 거품을 띤 부드러운 푸른빛 비누
+  soap: [
+    '........',
+    '..kkkk..',
+    '.kBWWBk.',
+    'kBbbbbBk',
+    'kbbwwbbk',
+    '.kbbbbk.',
+    '..kkkk..',
+    '........',
+  ],
+  // 늘어나는 고무줄: 여러 번 감겨 팽팽한 붉고 노란 끈 고리
+  rubberBand: [
+    '........',
+    '..kkkk..',
+    '.krYYrk.',
+    'krk..krk',
+    'kYk..kYk',
+    '.krYYrk.',
+    '..kkkk..',
+    '........',
+  ],
+  // 횃불: 주황 불꽃이 타오르는 나무 몽둥이
+  torch: [
+    '...ky...',
+    '..krYr..',
+    '..kYYk..',
+    '..kcck..',
+    '...kck..',
+    '...kck..',
+    '...kck..',
+    '...kk...',
   ],
 };
 

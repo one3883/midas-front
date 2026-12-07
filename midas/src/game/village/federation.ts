@@ -6,15 +6,18 @@ import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
 import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, lordH, outsideOf, pillarH, school } from '../map/map';
+import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
+import { choose } from '../ui/choice';
 import { log } from '../ui/log';
-import { PARTS } from '../units/body';
-import { MAT_COLOR, dress, family, mk, who } from '../units/people';
+import { canSee } from '../units/awareness';
+import { PARTS, lostParts } from '../units/body';
+import { FIGHTERS, MAT_COLOR, dress, family, mk, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { stepWorld } from '../world';
 import { WAR } from './judgment';
-import { rumor } from './rumor';
+import { rumor, rumorOf } from './rumor';
 import { shopVisit } from './shops';
 import { assessHouseTax } from './tradeEconomy';
 
@@ -82,6 +85,119 @@ export function collectTax() {
   if (taken) rumor(`세금 못 낸 집에서 곡식을 가져갔대. ${taken}집이나.`);
 }
 
+/** 체포 담당(경비대장 우선, 없으면 가까운 경비병)를 보낸다 */
+export function dispatchArrest() {
+  const ableGuard = (n: Npc) =>
+    (n.job === '경비대장' || n.job === '경비병') &&
+    n.body.몸통.hp > 4 &&
+    n.body.머리.hp > 1 &&
+    lostParts(n.body).length < 2;
+  const target =
+    (G.captain && G.npcs.includes(G.captain) && ableGuard(G.captain) ? G.captain : null) ??
+    G.npcs.filter(ableGuard).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
+  if (target) target.arrest = true;
+}
+
+/** 경범죄(무단침입·품 뒤지기·금고 절도) 기록. 2회 이상이면 수배 1단계로 올려 추격한다 */
+export function noteMinorCrime(rumorText?: string, fine = 15) {
+  P.offenses++;
+  P.bounty = (P.bounty ?? 0) + fine;
+  if (rumorText) rumor(rumorText);
+  if (P.offenses >= 2) {
+    if ((P.wantedLevel ?? 0) < 1) P.wantedLevel = 1;
+    dispatchArrest();
+  }
+}
+
+/** 플레이어가 마을 사람을 죽였을 때: 목격자 유무로 발각(수배)과 완전 범죄(은밀 살해)를 가른다 */
+export function onPlayerMurder(victim: Npc, combatSurvivors: Npc[]) {
+  if (pMonster()) return;
+  const sameRoom = (w: Npc) =>
+    indoor(w.x, w.y) === indoor(victim.x, victim.y) &&
+    (!indoor(w.x, w.y) || bidA[I(w.x, w.y)] === bidA[I(victim.x, victim.y)]);
+  const witness =
+    combatSurvivors.find((w) => w !== victim && G.npcs.includes(w) && w.key !== 'sleep') ??
+    G.npcs.find(
+      (w) =>
+        w !== victim &&
+        w.key !== 'sleep' &&
+        !w.fugitive &&
+        sameRoom(w) &&
+        cheb(w, victim) <= 8 &&
+        (canSee(w, P) || canSee(w, victim)),
+    );
+  if (!witness) {
+    P.hiddenMurders = (P.hiddenMurders ?? 0) + 1;
+    log(`주변에 보는 눈은 없었다. ${J(victim.name, '은', '는')} 소리 없이 쓰러졌다.`);
+    return;
+  }
+  P.murders = (P.murders ?? 0) + 1;
+  const highProfile = victim.job === '영주' || victim.job === '경비대장' || victim.job === '기사';
+  const addBounty = highProfile ? 150 : victim.job === '경비병' ? 100 : 80;
+  P.bounty = (P.bounty ?? 0) + addBounty;
+  P.wantedLevel = highProfile || (P.murders ?? 0) >= 2 ? 2 : (Math.max(P.wantedLevel ?? 0, 1) as 0 | 1 | 2);
+  rumorOf('playerKilled', { player: P.name, who: victim.name });
+  if (P.wantedLevel === 2) {
+    G.reportUntil = Math.max(G.reportUntil ?? -1, G.mins + 1440);
+    log(`${J(who(witness), '이', '가')} 살인을 목격했다! ${highProfile ? `${victim.job} 시해` : '연쇄 살인'} 중범죄 지명수배가 내려졌다. (현상금 ${P.bounty}냥)`);
+    rumor(`${J(P.name, '이', '가')} 사람을 죽여 중범죄 지명수배가 떨어졌대!`);
+    for (const f of G.npcs) if (FIGHTERS.includes(f.job)) f.attitude = '적대';
+  } else {
+    dispatchArrest();
+    log(`${J(who(witness), '이', '가')} 살인 현장을 보고 경비대에 알렸다! 수배령이 내려졌다. (현상금 ${P.bounty}냥)`);
+  }
+}
+
+/** 수배 1단계(또는 전과 누적) 대면: 벌금·구금 수용 vs 저항(지명수배 2단계 + 전투) */
+export function confrontCriminal(guard: Npc, onResist: () => void) {
+  if (G.paused) return;
+  const fine = Math.max(15, P.bounty ?? 15);
+  const hasMurder = (P.murders ?? 0) > 0;
+  const jailMins = hasMurder ? 1440 : 720;
+  const paid = Math.min(G.money, fine);
+  const titleMsg = hasMurder
+    ? `${J(who(guard), '이', '가')} 칼자루를 쥔 채 앞을 막아선다. “살인 용의자다. ${fine}냥을 배상하고 사법 처분을 받겠나?”`
+    : `${J(who(guard), '이', '가')} 앞을 막아선다. “전과가 쌓였다. 벌금 ${paid}냥을 내고 초소에서 자숙하라.”`;
+  choose(
+    titleMsg,
+    [
+      {
+        label: hasMurder
+          ? `순응하고 배상한다 (${paid}냥 · 구금 ${jailMins / 60}시간)`
+          : `벌금을 내고 잡혀간다 (${paid}냥 · 구금 12시간)`,
+        fn: () => {
+          G.money -= paid;
+          const f = guardH.floors[0];
+          P.x = f[0];
+          P.y = f[1];
+          P.jailedUntil = G.mins + jailMins;
+          P.offenses = 0;
+          P.bounty = 0;
+          P.wantedLevel = 0;
+          for (const g of G.npcs) {
+            if (FIGHTERS.includes(g.job)) g.arrest = false;
+            if (g.attitude === '적대') g.attitude = '경계';
+          }
+          log(`${J(who(guard), '에게', '에게')} ${paid}냥을 내고 초소에 갇혔다. 형기를 마치면 수배가 풀린다.`);
+          setTimeout(skipJail, 800);
+        },
+      },
+      {
+        label: '맞서 싸운다 (중범죄 지명수배)',
+        fn: () => {
+          P.wantedLevel = 2;
+          P.bounty = (P.bounty ?? 0) + 80;
+          G.reportUntil = Math.max(G.reportUntil ?? -1, G.mins + 1440);
+          log(`체포를 거부해 중범죄 지명수배범이 되었다! 경비대가 적으로 돌아선다.`);
+          rumor(`${J(P.name, '이', '가')} 경비대를 베고 달아나 지명수배가 붙었대!`);
+          onResist();
+        },
+      },
+    ],
+    guard,
+  );
+}
+
 /** 경비대장이 플레이어를 잡아 초소에 하룻밤 가둔다 */
 export function arrestPlayer(cap: Npc) {
   log(`${J(who(cap), '이', '가')} 네 팔을 비틀어 잡는다. “남의 집에 숨어들어? 초소에서 하룻밤 자라.” 벌금으로 ${Math.min(G.money, 15)}냥을 빼앗긴다.`);
@@ -90,6 +206,9 @@ export function arrestPlayer(cap: Npc) {
   P.x = f[0];
   P.y = f[1];
   P.jailedUntil = G.mins + 720;
+  P.offenses = 0;
+  P.bounty = 0;
+  P.wantedLevel = 0;
   for (const m of family(P.home)) addBond(m, -5);
   rumor(`${J(P.name, '이', '가')} 남의 집에 숨어들었다가 초소에 갇혔대.`);
   setTimeout(skipJail, 800);
@@ -153,10 +272,8 @@ export function checkIntrusion() {
     const n = awake[0];
     if (bl === pillarH) {
       log(`${who(n)}: “기둥의 집에 함부로 들어오다니.” 너는 문밖으로 쫓겨난다.`);
-      P.offenses++;
       out();
-      rumor(`${J(P.name, '이', '가')} 기둥의 집에 함부로 들어갔대.`);
-      if (P.offenses >= 2 && G.captain && G.npcs.includes(G.captain)) G.captain.arrest = true;
+      noteMinorCrime(`${J(P.name, '이', '가')} 기둥의 집에 함부로 들어갔대.`);
       return;
     }
     if (bl === guardH) {
@@ -175,9 +292,7 @@ export function checkIntrusion() {
     n.key = null;
     log(`${J(who(n), '이', '가')} 잠에서 깨 비명을 지른다. “도둑이야!”`);
     for (const m of family(bl)) addBond(m, -15);
-    P.offenses++;
     out();
-    rumor(`${J(P.name, '이', '가')} 밤에 남의 집에 숨어들었대.`);
-    if (P.offenses >= 2 && G.captain && G.npcs.includes(G.captain)) G.captain.arrest = true;
+    noteMinorCrime(`${J(P.name, '이', '가')} 밤에 남의 집에 숨어들었대.`);
   }
 }

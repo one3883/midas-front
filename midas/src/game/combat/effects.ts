@@ -7,7 +7,7 @@ type Weapon = 'sword' | 'dagger' | 'longsword' | 'spear' | 'shield' | 'bow';
 const weapons: Readonly<Partial<Record<string, Weapon>>> = {
   '베기': 'sword', '칼 베기': 'sword', '장검 베기': 'longsword',
   '단검': 'dagger', '단검 찌르기': 'dagger', '갑옷 틈 찌르기': 'dagger', '빛나는 부위 베기': 'dagger',
-  '창 찌르기': 'spear', '방패 밀기': 'shield', '활 쏘기': 'bow',
+  '창 찌르기': 'spear', '방패 밀기': 'shield', '방패 치기': 'shield', '활 쏘기': 'bow',
 };
 const TAU = Math.PI * 2;
 

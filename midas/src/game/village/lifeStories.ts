@@ -774,6 +774,14 @@ export function attachBanditLife(foe: Foe) {
     events: [{ day: dayOf(), text: '상단 짐수레를 노리고 서쪽 길목에 매복했다.' }],
     romance: { stage: '없음', score: 0 },
   };
+  foe.tr ??= {
+    연방신뢰: 5 + R(25),
+    인정: 15 + R(45),
+    자기보호: 45 + R(45),
+    야망: 50 + R(45),
+    의리: 20 + R(50),
+    사교성: 20 + R(45),
+  };
   foe.wounds = [];
 }
 

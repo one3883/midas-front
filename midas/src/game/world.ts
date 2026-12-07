@@ -41,6 +41,8 @@ import { timedEvents } from './village/events';
 import { stepConfidantsMidnight } from './village/confidants';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
+import { stepConstructions, stepNomads } from './village/construction';
+import { stepAnimals } from './village/livestock';
 
 /**
  * 전투 중의 시간 (1라운드마다 한 번).
@@ -100,6 +102,8 @@ export function stepWorld() {
       const g = G.npcs.find((x) => x.job === '경비병' && plan(x, h).duty && cheb(x, P) <= 1);
       if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 헌신 명령, 온몸을 바꾸라는 명령이다. 바꾸는 건 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
     }
+  } else if ((P.wantedLevel ?? 0) >= 2 && !P.gone && !storyMode() && P.x === EXIT_E[0] && P.y === EXIT_E[1]) {
+    endPlayer(`피가 마르지 않은 손을 감춘 채 동쪽 강둑길 너머로 달아났다. 등잔주에 걸린 현상금 ${P.bounty ?? 0}냥과 죄명은 강물 너머 소문으로 남았다.`);
   }
 
   // 모두 한 걸음씩
@@ -113,6 +117,9 @@ export function stepWorld() {
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
+  stepConstructions(); // 남쪽 새터 새집 완공 처리 (village/construction.ts)
+  stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)
+  stepAnimals(); // 마굿간 가축 배회 (village/livestock.ts)
 
   announceHour(h, d);
   // 아침 7시: 주변에 사나운 적이 없으면 부서지거나 금 간 건물 문을 고친다

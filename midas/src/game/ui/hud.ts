@@ -6,15 +6,17 @@
 //   아래: 탐험 중 [메뉴] … [말 걸기][공격][기다리기] / 전투 중 공격·행동 버튼과 [턴 종료]
 
 import { G } from '../core/state';
-import { dayOf, dayStr, hourOf, seasonOf, tempAt } from '../core/time';
+import { dayOf, dayStr, hourOf, seasonOf, tempAt, type Season } from '../core/time';
 import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { tile } from '../map/map';
+import { B, H, W, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
-import { WELL, fieldDebris } from '../map/tiles';
+import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
+import { fishing, fishingActive, fishingSpot } from '../player/fishingMini';
+import { bestRodOf } from '../village/fishing';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
@@ -26,13 +28,17 @@ import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
 import { canSleep, sleep } from '../player/stamina';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
+import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
+import { openTownMap } from './townMap';
 import { drawnPos } from '../render/render';
 import { PARTS } from '../units/body';
 import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { who } from '../units/people';
 import { houseName } from '../village/economy';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
+import { animalNearP } from '../village/livestock';
+import { pocketCashOf } from '../village/storage';
 import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines } from './log';
@@ -40,7 +46,7 @@ import { objective } from './objective';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
-import { openBag, openLog, openMenu, panelOpen } from './panels';
+import { openBag, openLog, openMenu, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DARK, DIM, GOLD, INK, clip, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
@@ -90,19 +96,126 @@ function drawFull(x: number, y: number) {
   sprite('iconFood', x, y - 2);
   nine('hpFrame', x + 9, y, w, 4);
   const fw = Math.max(0, Math.round((w - 4) * r));
-  if (fw) sprite(P.full > 50 ? 'hpFillGreen' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
+  if (fw) sprite(P.full > 50 ? 'hpFillBlue' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed', x + 11, y + 1, fw, 2);
   text(String(Math.ceil(P.full)), x + 9 + w + 2, y - 1, 7, INK, SHADOW);
 }
 
 // ───────── 오른쪽 위: 현재 목표 ─────────
+// ───────── 오른쪽 상단 맨 위: 미니맵 + 현재 목표 ─────────
+const MINIMAP_SIZE = 54;
+const MINIMAP_VIEW = 44;
+const MINIMAP_SPAN = 88; // 미니맵에 보이는 타일 폭 (주변 88×88칸)
+let mmCanvas: HTMLCanvasElement | null = null;
+let mmSeason: Season | null = null;
+let mmBuildings = -1;
+let mmConstructions = -1;
+
+function ensureMinimapTerrain(): HTMLCanvasElement {
+  const s = seasonOf(dayOf());
+  const activeBuild = G.constructions.filter((c) => c.status === 'building').length;
+  if (mmCanvas && mmSeason === s && mmBuildings === B.length && mmConstructions === activeBuild) return mmCanvas;
+  mmSeason = s;
+  mmBuildings = B.length;
+  mmConstructions = activeBuild;
+  if (!mmCanvas) {
+    mmCanvas = document.createElement('canvas');
+    mmCanvas.width = W;
+    mmCanvas.height = H;
+  }
+  const g = mmCanvas.getContext('2d')!;
+  const pal = MINIMAP_SEASON_COLORS[s];
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const t = tile[y * W + x];
+      g.fillStyle =
+        t === RIVER || t === LAKE || t === WELL
+          ? pal.water
+          : t === ROAD || t === STALL || t === BANK
+            ? pal.road
+            : t === FIELD || t === HOME_FIELD
+              ? '#8c5d2b'
+              : t === WALL || t === DOOR || t === FLOOR
+                ? '#784624'
+                : t === WILD || t === ROCK
+                  ? '#b88f50'
+                  : t === TREE || t === GRAVE
+                    ? pal.tree
+                    : pal.grass;
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  // 남쪽 새터 건설 중인 집 표시
+  g.fillStyle = '#e0aa42';
+  for (const c of G.constructions) {
+    if (c.status === 'building') g.fillRect(c.x, c.y, c.w, c.h);
+  }
+  return mmCanvas;
+}
+
+function drawMinimap() {
+  const mx = BASE_W - MINIMAP_SIZE - 2;
+  const my = 2;
+  const vx = mx + 5;
+  const vy = my + 5;
+  const ter = ensureMinimapTerrain();
+  const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, P.x - Math.floor(MINIMAP_SPAN / 2)));
+  const sy = Math.max(0, Math.min(H - MINIMAP_SPAN, P.y - Math.floor(MINIMAP_SPAN / 2)));
+  ctx.fillStyle = '#24150d';
+  ctx.fillRect(vx - 1, vy - 1, MINIMAP_VIEW + 2, MINIMAP_VIEW + 2);
+  ctx.drawImage(ter, sx, sy, MINIMAP_SPAN, MINIMAP_SPAN, vx, vy, MINIMAP_VIEW, MINIMAP_VIEW);
+  const scale = MINIMAP_VIEW / MINIMAP_SPAN;
+  // 마굿간·가축 점
+  for (const b of G.barns) {
+    const dx = Math.round((b.x - sx) * scale);
+    const dy = Math.round((b.y - sy) * scale);
+    if (dx < 0 || dy < 0 || dx >= MINIMAP_VIEW || dy >= MINIMAP_VIEW) continue;
+    ctx.fillStyle = b.big ? '#9b5835' : '#b77d49';
+    ctx.fillRect(vx + dx, vy + dy, Math.max(1, Math.round(b.w * scale * 0.7)), Math.max(1, Math.round(b.h * scale * 0.7)));
+  }
+  for (const a of G.animals) {
+    const dx = Math.round((a.x - sx) * scale);
+    const dy = Math.round((a.y - sy) * scale);
+    if (dx < 0 || dy < 0 || dx >= MINIMAP_VIEW || dy >= MINIMAP_VIEW) continue;
+    ctx.fillStyle = a.kind === 'cow' ? '#f5efe6' : a.kind === 'sheep' ? '#ffe5a3' : '#ffd26a';
+    ctx.fillRect(vx + dx, vy + dy, 1, 1);
+  }
+  // 주민·경비·적 점
+  for (const n of G.npcs) {
+    const dx = Math.round((n.x - sx) * scale);
+    const dy = Math.round((n.y - sy) * scale);
+    if (dx < 0 || dy < 0 || dx >= MINIMAP_VIEW || dy >= MINIMAP_VIEW) continue;
+    ctx.fillStyle = n.job === '경비병' || n.job === '경비대장' ? '#6cb8ff' : n.job === '낚시꾼' ? '#6ef2d6' : '#a8f078';
+    ctx.fillRect(vx + dx, vy + dy, 1, 1);
+  }
+  for (const f of G.foes) {
+    if (f.hidden) continue;
+    const dx = Math.round((f.x - sx) * scale);
+    const dy = Math.round((f.y - sy) * scale);
+    if (dx < 0 || dy < 0 || dx >= MINIMAP_VIEW || dy >= MINIMAP_VIEW) continue;
+    ctx.fillStyle = '#ff4a4a';
+    ctx.fillRect(vx + dx, vy + dy, 1, 1);
+  }
+  // 플레이어 위치
+  const px = vx + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((P.x - sx) * scale)));
+  const py = vy + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((P.y - sy) * scale)));
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(px - 1, py - 1, 3, 3);
+  ctx.fillStyle = '#ffe24d';
+  ctx.fillRect(px, py, 2, 2);
+
+  nine('minimapFrame', mx, my, MINIMAP_SIZE, MINIMAP_SIZE);
+  sprite('iconMap', mx + 3, my + 2);
+  addHit('minimap', mx, my, MINIMAP_SIZE, MINIMAP_SIZE, openTownMap);
+}
+
 function drawObjective() {
   const full = objective();
   if (!full) return;
-  const maxW = CB ? 84 : 150;
+  const maxW = CB ? 104 : 150;
   const s = clip(full, 9, maxW);
   const w = textWidth(s, 9) + 22;
-  const x = BASE_W - w - 2;
-  const y = 2;
+  const x = CB ? 3 : BASE_W - w - 2;
+  const y = CB ? 62 : MINIMAP_SIZE + 4;
   nine('tag', x, y, w, 12);
   sprite('iconScroll', x + 5, y + 2);
   text(s, x + 15, y + 2, 9, DARK);
@@ -139,12 +252,14 @@ function drawOrderBar() {
       ctx.fillStyle = '#c83828';
       ctx.fillRect(sx + 3, y + 14, 8, 1);
     }
-    if (!f.isP) {
-      addHit(`ord-${i}`, sx, y + 1, slot, 14, () => {
+    addHit(`ord-${i}`, sx, y + 1, slot, 14, () => {
+      if (f.isP) {
+        openStats();
+      } else {
         CB!.inspected = f;
         openRecord(f.ref as Npc | Foe);
-      });
-    }
+      }
+    });
   });
   text(`라운드 ${CB.round}`, x, y + 17, 7, INK, SHADOW);
 }
@@ -224,7 +339,7 @@ function drawSelection() {
   const hasHome = !!npc && !!npc.home && !npc.home.visitor;
   const hSum = hasHome ? houseEconomySummary(npc.home) : null;
   const workNote = npc ? npcWorkSummary(npc) : '';
-  const homeLine = hSum && npc ? `집: 식량 약 ${hSum.days}일분 · ${npc.home.money}냥${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
+  const homeLine = hSum && npc ? `금고 ${npc.home.money}냥 · 품 ${pocketCashOf(npc)}냥 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
   const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0);
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
@@ -302,6 +417,63 @@ function drawCombatTargetCard() {
   text(clip(title, 7, W - 38), tx, y + 5, 7, GOLD);
   text(clip(woundCount ? `${hpTxt} · 부상 ${woundCount}` : hpTxt, 7, W - 38), tx, y + 14, 7, INK);
   text('눌러서 기록 읽기', tx, y + 23, 7, DIM);
+}
+
+/** 전투 중 내 상태 카드: 오른쪽 위 아래에 부위 체력·방어·회피·상태이상·기력을 표시한다 */
+function drawCombatPlayerCard() {
+  if (!CB || panelOpen() || dialogOpen() || endingOpen()) {
+    placePortraitOverlay('combatPlayer', null, 0, 0, 0, 0);
+    return;
+  }
+  const pc = CB.pc;
+  const x = BASE_W - 119;
+  const y = MINIMAP_SIZE + 4;
+  const W = 116;
+  const H = 43;
+  nine('panel', x, y, W, H);
+  addHit('cb-player', x, y, W, H, openStats);
+
+  const ps = 26;
+  nine('panelOrnate', x + 4, y + 4, ps, ps);
+  const img = portraitOf(P);
+  const overlaid = placePortraitOverlay('combatPlayer', img, x + 5, y + 5, ps - 2, ps - 2, 4);
+  if (!overlaid) {
+    if (img) ctx.drawImage(img, x + 5, y + 5, ps - 2, ps - 2);
+    else {
+      const ic = fighterSprite(pc);
+      if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
+    }
+  }
+  corners(pc.door ? 'Red' : 'White', x + 4, y + 4, ps, ps);
+
+  const tx = x + 34;
+  const tw = W - 38;
+  const b = P.body;
+  const hurtLimbs = (['왼팔', '오른팔', '왼다리', '오른다리'] as const)
+    .filter((k) => b[k].hp < b[k].max)
+    .map((k) => `${k[0]}${k[1]}${b[k].hp <= 0 ? 'X' : `${b[k].hp}`}`);
+  const tags = [
+    pc.door ? '문턱!' : '',
+    pc.status.bleed.length ? '출혈' : '',
+    pc.status.stun > 0 ? '기절' : '',
+    pc.status.sleep > 0 ? '수면' : '',
+    pc.status.guard > 0 ? `막기${pc.status.guard}` : '',
+    pc.charge ? '변환중' : '',
+  ].filter(Boolean);
+
+  const title = pc.door ? `${pc.name} (문턱)` : pc.name;
+  const bodyTxt = `몸 ${b.몸통.hp}/${b.몸통.max} · 머 ${b.머리.hp}/${b.머리.max}`;
+  const statTxt = `방 ${pc.armor} · 회 ${pc.dodge} · 스 ${P.stress}${P.affl ? `(${P.affl})` : ''}`;
+  const extraTxt = tags.length
+    ? tags.join('·')
+    : hurtLimbs.length
+      ? hurtLimbs.join(' ')
+      : `기 ${Math.ceil(P.stamina)} · 배 ${Math.ceil(P.full)} · 눌러서 상세`;
+
+  text(clip(title, 7, tw), tx, y + 4, 7, pc.door ? '#ff7060' : GOLD);
+  text(clip(bodyTxt, 7, tw), tx, y + 13, 7, b.몸통.hp <= b.몸통.max / 2 || b.머리.hp <= 2 ? '#ff9070' : INK);
+  text(clip(statTxt, 7, tw), tx, y + 22, 7, DIM);
+  text(clip(extraTxt, 7, tw + 26), x + 5, y + 32, 7, tags.length ? '#ffb870' : DIM);
 }
 
 // ───────── 아래 버튼 ─────────
@@ -382,9 +554,24 @@ function drawExploreBar() {
   };
   const debris = fieldDebris[tile[farmTarget(P)]];
   const relic = heldRelic();
-  // 유물을 들었으면 그 유물의 쓰기 버튼, 시신을 들고 있으면 묻기/태우기/내려놓기 버튼
+  // 유물을 들었으면 그 유물의 쓰기 버튼, 시신을 들고 있으면 묻기/태우기/내려놓기 버튼, 호숫가면 낚시 버튼
   const carryLabel = corpseActionLabel();
-  const label = carryLabel ?? (relic ? RELICS[relic].useLabel : debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '');
+  const fishLabel = fishingActive()
+    ? fishing.phase === 'bite'
+      ? '당겨!'
+      : fishing.phase === 'reel'
+        ? '당기기'
+        : fishing.phase === 'cast'
+          ? '던지기'
+          : '걷기'
+    : fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || (!tool && !relic))
+      ? '낚시'
+      : '';
+  const nearAni = animalNearP();
+  const animalLabel = nearAni?.hasProduct
+    ? (nearAni.kind === 'cow' ? '우유 짜기' : nearAni.kind === 'sheep' ? '양털 깎기' : '달걀 줍기')
+    : '';
+  const label = carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
   if (!pMonster() && label) {
     const farmText = slotX + buttonWidth(label + ' E', { font: 7 }) < logX - 2 ? label + ' E' : label;
     if (slotX + buttonWidth(farmText, { font: 7 }) < logX - 2) {
@@ -417,12 +604,24 @@ function drawCombatBar() {
       id: `ca-${k}`,
       label: a.n,
       fn: () => chooseAction(String(k)),
-      o: { font: 7, disabled: !canUse(a), on: cb.pending?.n === a.n, icon: a.sleep ? 'iconWater' : a.range > 1 ? 'iconLightning' : 'iconSwords' },
+      o: { font: 7, disabled: !canUse(a), on: cb.pending?.n === a.n, icon: a.sleep || a.wash ? 'iconWater' : a.bind ? 'iconSpark' : a.nonlethal ? 'iconShield' : a.range > 1 ? 'iconLightning' : 'iconSwords' },
     });
   });
   for (const s of playerSelfActions()) {
     if (s.id === 'wait') continue;
-    items.push({ id: `cs-${s.id}`, label: s.n, fn: () => chooseAction(s.id), o: { font: 7, icon: s.id === 'harden' ? 'iconShield' : s.id === 'breath' ? 'iconStamina' : 'iconArrowLeft' } });
+    const selfIcon =
+      s.id === 'harden'
+        ? 'iconShield'
+        : s.id === 'breath'
+          ? 'iconStamina'
+          : s.id === 'talk'
+            ? 'iconMessage'
+            : s.id === 'feed'
+              ? 'iconFood'
+              : s.id === 'scare'
+                ? 'iconLightning'
+                : 'iconArrowLeft';
+    items.push({ id: `cs-${s.id}`, label: s.n, fn: () => chooseAction(s.id), o: { font: 7, icon: selfIcon } });
   }
   items.push({ id: 'cs-log', label: '기록', fn: openLog, o: { font: 7, icon: 'iconBook' } });
   // 공격을 골랐으면: 범위를 보고 칸을 눌러 대상·방향을 정한 뒤 [확인]. 아니면 [턴 종료]
@@ -457,19 +656,88 @@ function drawCombatBar() {
   text(hint, left + 1, BASE_H - BTN_H - 2 - (row + 1) * (BTN_H + 2) + 6, 7, INK, SHADOW);
 }
 
+function drawFishingHud() {
+  if (!fishingActive()) return;
+  const S = cam.cell;
+  const d = drawnPos(P);
+  const sx = Math.round((d.x - cam.camX) * S) - cam.ox + Math.round(S / 2);
+  const sy = Math.round((d.y - cam.camY) * S) - cam.oy;
+  if (fishing.phase === 'cast') {
+    const gx = Math.max(8, Math.min(BASE_W - 44, sx - 18));
+    const gy = Math.max(26, sy - 14);
+    nine('panel', gx, gy, 36, 9);
+    ctx.fillStyle = '#2e221a';
+    ctx.fillRect(gx + 3, gy + 3, 30, 3);
+    const fillW = Math.round(30 * fishing.castPower);
+    ctx.fillStyle = fishing.castPower > 0.78 ? '#6fe364' : fishing.castPower > 0.45 ? '#e7d052' : '#d6604d';
+    ctx.fillRect(gx + 3, gy + 3, fillW, 3);
+    text('투척 힘 (떼면 던짐)', gx - 12, gy - 9, 7, INK, SHADOW);
+    return;
+  }
+  if (fishing.phase === 'bite') {
+    text('!', sx - 2, sy - 16, 11, '#ffeb59', SHADOW);
+    text('입질! 지금 E/클릭', Math.max(8, sx - 32), Math.max(26, sy - 26), 7, GOLD, SHADOW);
+    return;
+  }
+  if (fishing.phase === 'reel' && fishing.rod && fishing.fish) {
+    const barBoxH = 100;
+    const bx = Math.round(BASE_W / 2) - 18;
+    const by = 28;
+    nine('panel', bx, by, 38, barBoxH + 14);
+    const trackX = bx + 6;
+    const trackY = by + 7;
+    const trackH = barBoxH;
+    // 물기둥 배경
+    ctx.fillStyle = '#1b3554';
+    ctx.fillRect(trackX, trackY, 12, trackH);
+    ctx.fillStyle = '#31628f';
+    ctx.fillRect(trackX + 1, trackY + 1, 10, trackH - 2);
+    // 초록 막대 (barY는 0=아래 .. 100=위)
+    const barTop = trackY + Math.round(trackH - ((fishing.barY + fishing.rod.barH) / 100) * trackH);
+    const barPxH = Math.max(4, Math.round((fishing.rod.barH / 100) * trackH));
+    const hitFish = fishing.fishY >= fishing.barY - 3 && fishing.fishY <= fishing.barY + fishing.rod.barH + 3;
+    ctx.fillStyle = hitFish ? '#77eb5d' : '#4fa84b';
+    ctx.fillRect(trackX + 1, barTop, 10, barPxH);
+    // 보물 상자
+    if (fishing.treasure && !fishing.treasure.got) {
+      const ty = trackY + Math.round(trackH - (fishing.treasure.y / 100) * trackH) - 3;
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(trackX + 3, ty, 6, 6);
+      ctx.fillStyle = '#ffe585';
+      ctx.fillRect(trackX + 5, ty + 2, 2, 2);
+    }
+    // 물고기 위치
+    const fy = trackY + Math.round(trackH - (fishing.fishY / 100) * trackH) - 4;
+    drawItemIcon(fishing.fish.id, trackX + 2, fy);
+    // 오른쪽 포획 진행 게이지
+    const pxX = bx + 22;
+    ctx.fillStyle = '#241c17';
+    ctx.fillRect(pxX, trackY, 8, trackH);
+    const progH = Math.round(Math.max(0, Math.min(1, fishing.progress)) * (trackH - 2));
+    ctx.fillStyle = fishing.progress > 0.7 ? '#7af25a' : fishing.progress > 0.35 ? '#e7c645' : '#e05848';
+    ctx.fillRect(pxX + 1, trackY + trackH - 1 - progH, 6, progH);
+    const title = `${fishing.fish.name} · 클릭/스페이스 꾹 누르기`;
+    text(title, Math.round(BASE_W / 2 - textWidth(title, 7) / 2), by + barBoxH + 16, 7, GOLD, SHADOW);
+  }
+}
+
 /** 지도 위 정보 전부 */
 export function drawHud() {
   drawHpBars();
   if (!dialogOpen()) drawJoystick();
   drawClock();
+  drawMinimap();
   drawObjective();
   drawOrderBar();
+  drawFishingHud();
   if (CB) {
     drawCombatTargetCard();
+    drawCombatPlayerCard();
     drawCombatBar();
     drawToast(BASE_H - 2 * (BTN_H + 2) - 14);
   } else {
     placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
+    placePortraitOverlay('combatPlayer', null, 0, 0, 0, 0);
     if (!P.gone && !G.dead) {
       drawSelection();
       drawExploreBar();

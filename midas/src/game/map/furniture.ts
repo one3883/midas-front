@@ -3,7 +3,7 @@
 
 import type { Building, Pos } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, school, shopCounter, tile } from './map';
+import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, school, shopCounter, tile } from './map';
 import { FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -13,7 +13,7 @@ export const rug = new Uint8Array(W * H);
 /** 북쪽 내벽 장식 (0 = 없음, 1=창문, 2..6=액자) */
 export const wallDecor = new Uint8Array(W * H);
 /** 건물별 실내 바닥 스타일 (0=따뜻한 판자, 1=중세 나무, 2=석조 타일) */
-export const floorStyle = new Uint8Array(B.length);
+export const floorStyle: number[] = new Array(B.length).fill(0);
 
 export const F_BED = 1;
 export const F_STOVE = 2;
@@ -466,17 +466,17 @@ for (const b of B) {
     putFurn(b, [minX, maxY], F_SACK);
     putFurn(b, [maxX, maxY], F_CHEST);
     decorateNorthWall(b, true);
-  } else if (n.includes('여관') || n.includes('숙소')) {
+  } else if (n === '낚시꾼의 집' || n.includes('여관') || n.includes('숙소')) {
     furnishRoom(b, {
       floor: 1,
-      rugColor: 4,
-      rugSize: [7, 5],
-      extraBeds: 2,
-      topRow: [F_FIREPLACE, F_KITCHEN_STOVE, F_BAR_COUNTER, F_SHELF],
-      centerTable: F_FEAST_TABLE,
+      rugColor: n === '낚시꾼의 집' ? 3 : 4,
+      rugSize: [6, 4],
+      extraBeds: n === '낚시꾼의 집' ? 2 : 2,
+      topRow: n === '낚시꾼의 집' ? [F_KITCHEN_STOVE, F_WORKBENCH, F_BAR_COUNTER, F_SHELF] : [F_FIREPLACE, F_KITCHEN_STOVE, F_BAR_COUNTER, F_SHELF],
+      centerTable: F_ROUND_TABLE,
       centerChairs: true,
-      extraTables: [{ kind: F_ROUND_TABLE, chairs: true }],
-      sideItems: [F_SOFA, F_BARREL, F_BOOKSHELF, F_WARDROBE],
+      extraTables: n === '낚시꾼의 집' ? [] : [{ kind: F_ROUND_TABLE, chairs: true }],
+      sideItems: n === '낚시꾼의 집' ? [F_BARREL, F_BARREL, F_CHEST, F_WARDROBE] : [F_SOFA, F_BARREL, F_BOOKSHELF, F_WARDROBE],
       corners: [F_PLANT, F_PLANT, F_BARREL, F_CHEST],
     });
   } else if (n.includes('식당') || n.includes('찻집') || n.includes('빵집')) {
@@ -619,6 +619,47 @@ for (const b of B) {
   rug[di] = 0;
   const entry = I(b.door[0], b.door[1] - 1);
   if (tile[entry] === FLOOR) furn[entry] = 0;
+}
+
+/** 남쪽 새터에 새로 지어진 집 내부에 침대·화덕·상자·가구를 놓는다 */
+export function furnishNewHouse(b: Building) {
+  floorStyle[b.id] = 0;
+  b.blanket = BLANKETS[b.id % BLANKETS.length];
+  const sorted = b.floors.slice().sort((a, c) => a[1] - c[1] || a[0] - c[0]);
+  b.beds = [sorted[0], sorted[1]];
+  furn[I(...sorted[0])] = F_BED;
+  furn[I(...sorted[1])] = F_BED;
+  const xs = sorted.map(([x]) => x);
+  const ys = sorted.map(([, y]) => y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs);
+  const minY = Math.min(...ys), maxY = Math.max(...ys);
+  putFurn(b, [maxX, minY], F_KITCHEN_STOVE);
+  putFurn(b, [maxX - 1, minY], F_SHELF);
+  putFurn(b, [minX, maxY], F_CHEST);
+  putFurn(b, [maxX, maxY], F_SACK);
+  putFurn(b, [b.door[0], minY + 1], F_ROUND_TABLE);
+  putFurn(b, [b.door[0] - 1, minY + 1], F_CHAIR);
+  decorateNorthWall(b, true);
+  const di = I(...b.door);
+  furn[di] = 0;
+  rug[di] = 0;
+  const entry = I(b.door[0], b.door[1] - 1);
+  if (tile[entry] === FLOOR) furn[entry] = 0;
+}
+
+/** 남쪽 새터 동적 집의 가구·장식을 지운다 */
+export function resetDynamicFurniture() {
+  floorStyle.length = B.length;
+  for (const lot of SOUTH_BUILD_LOTS) {
+    for (let dy = 0; dy < lot.h; dy++) {
+      for (let dx = 0; dx < lot.w; dx++) {
+        const i = I(lot.x + dx, lot.y + dy);
+        furn[i] = 0;
+        rug[i] = 0;
+        wallDecor[i] = 0;
+      }
+    }
+  }
 }
 
 /** 가구를 눌렀을 때 설명 */

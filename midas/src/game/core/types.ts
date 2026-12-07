@@ -295,7 +295,8 @@ export interface Npc {
   pastime?: { slot: string; plan: Plan } | null; // 쉬는 시간에 고른 일 (units/leisure.ts). 칸이 끝날 때까지 유지
   why?: string; // 그 일을 고른 이유 (예: '유대 82 → 이웃집에 들른다')
   otDay?: number; // 쉬는 시간에도 일한 날 (그날 품삯 +2)
-  alarm?: 'foe' | 'tw' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다)
+  alarm?: 'foe' | 'tw' | 'corpse' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다, corpse = 시체 발견)
+  alarmCorpse?: number; // 경비병에게 알리러 가는 시체 번호 (units/npcAI.ts)
   path: number[]; // 앞으로 밟을 칸 번호들
   wait: number;
   anchor: Pos | null;
@@ -362,6 +363,9 @@ export interface Npc {
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 소각로로 옮겨 태운다)
+  inspectCorpse?: number; // 일반 주민 신고를 받고 확인하러 가는 시체 번호 (경비병·경비대장)
+  buildSiteId?: number; // 남쪽 새터에 집을 짓고 있는 건설 부지 번호 (village/construction.ts)
+  nomad?: { arrivedAt: number; leaveAt: number }; // 돈 없이 정착하려다 밖을 배회 중인 이주민
   seenCorpses?: number[]; // 이미 목격 반응한 시체 번호 (units/npcAI.ts)
 
   // 생계 농사·품일 (village/farmEconomy.ts)
@@ -420,6 +424,10 @@ export interface Player {
   affl: string | null;
   offenses: number;
   jailedUntil: number;
+  murders?: number; // 발각된 살인 건수
+  hiddenMurders?: number; // 목격자 없이 저지른 은밀한 살인 건수
+  bounty?: number; // 걸린 벌금·현상금 (냥)
+  wantedLevel?: 0 | 1 | 2; // 0 무죄, 1 수배(벌금·구금 가능), 2 중범죄 지명수배(적대·상점 거부·연방 토벌)
   seenTwisted: boolean;
   envAcc: number;
   squatLog: number;
@@ -451,6 +459,10 @@ export interface Player {
   wand?: number; // 주운 번개 지팡이에 남은 번개
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
+  skeletonKey?: number; // 잠긴 금고·궤짝을 소모 없이 따는 유물 '만능 열쇠'
+  soap?: number; // 변환·기세를 씻어내는 유물 '힘 씻는 비누'
+  rubberBand?: number; // 상대를 묶어 두는 유물 '늘어나는 고무줄'
+  fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
@@ -493,6 +505,9 @@ export interface Foe {
   originHome?: Building | null;
   born?: number;
   life?: LifeRecord;
+  tr?: Traits; // 도적·적대 인물 6성향 (협상·항복 판정용)
+  calmUntil?: number; // 먹이 투척·위협 추방으로 잠시 공격하지 않는 시각 (G.mins)
+  scares?: number; // 위협 추방 누적 횟수
   wounds?: string[]; // 전투 중 누적된 부위·갑옷 손상 메모
   follow?: boolean;
   provoked?: boolean;
@@ -544,6 +559,25 @@ export interface Corpse {
   searched?: boolean;
   gnawed?: boolean; // 들개가 뜯었다
   smeltDay?: number; // 주인공이 마지막으로 냄새를 맡은 날
+  reportedAt?: number; // 일반 주민이 경비병에게 발견을 알린 시각 (G.mins)
+}
+
+export interface ConstructionSite {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  doorX: number;
+  doorY: number;
+  name: string;
+  forGuard?: boolean;
+  settlerIds: number[];
+  startedAt: number;
+  finishAt: number;
+  carpenterId?: number;
+  status: 'building' | 'done';
+  houseIdx?: number;
 }
 
 /** 지도에 떨어진 물건 */
@@ -625,4 +659,30 @@ export interface KnownTaste {
   loved?: string;
   liked: string[];
   disliked: string[];
+}
+
+
+/** 가축 보유 가구 옆에 지어지는 마굿간·닭장 구역 */
+export interface BarnSite {
+  homeIdx: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 소/양이 있으면 큰 마굿간, 닭만 있으면 작은 닭장 */
+  big: boolean;
+}
+
+/** 마을에 실제로 배치되어 거닐고 번식하며 산물을 내는 가축 한 마리 */
+export interface FarmAnimal {
+  id: number;
+  homeIdx: number;
+  kind: LivestockKind;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  bornDay: number;
+  readyDay: number;
+  hasProduct: boolean;
+  fedDay?: number;
 }

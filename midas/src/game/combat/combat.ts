@@ -35,7 +35,7 @@ import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
-import { FIGHTERS, MAT_COLOR, family, npcDie, who } from '../units/people';
+import { FIGHTERS, MAT_COLOR, crimeHook, family, npcDie, who } from '../units/people';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { addBond } from '../units/relations';
 import { combatClock } from '../world';
@@ -46,6 +46,7 @@ import { unitAt, walkable } from './grid';
 import { equipRelic } from '../player/relics';
 import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
+import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -87,7 +88,7 @@ export interface Fighter {
   moveMax: number; // 한 차례에 걸을 수 있는 칸 수
   dodge: number;
   armor: number;
-  status: { bleed: { d: number; n: number }[]; stun: number; sleep: number; guard: number };
+  status: { bleed: { d: number; n: number }[]; stun: number; sleep: number; guard: number; bound: number; subdued?: boolean };
   surprised: boolean; // 기습당함 → 첫 라운드 쉰다
   door: boolean; // 죽음의 문턱
   dead: boolean;
@@ -147,12 +148,12 @@ const FOE_STATS: Record<Foe['kind'], [number, number, number]> = {
   squirrel: [9, 6, 28],
 };
 
-function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
+export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
   const isP = ref === P;
   const isFoe = !isP && 'kind' in ref;
   const f: Fighter = {
     ref, side, isP, isFoe, name: '', init: 0, speed: 0, moveMax: 0, dodge: 0, armor: 0,
-    status: { bleed: [], stun: 0, sleep: 0, guard: 0 },
+    status: { bleed: [], stun: 0, sleep: 0, guard: 0, bound: 0 },
     surprised: false, door: false, dead: false, fled: false, charge: null,
   };
   if (isFoe) {
@@ -167,17 +168,19 @@ function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
   } else {
     const p = ref as Person;
     const slow = legSlow(p.body);
-    const knight = !isP && ((p as Npc).job === '기사' || p.name === IRON_KNIGHT);
+    const npc = !isP ? (p as Npc) : null;
+    const elite = !!npc && (npc.job === '기사' || npc.job === '경비대장' || npc.name === IRON_KNIGHT);
+    const guard = !!npc && !elite && FIGHTERS.includes(npc.job);
     f.name = isP ? pname() : who(p);
-    f.speed = (isP ? 5 : knight ? 6 : 4) - slow * 2;
-    f.moveMax = Math.max(1, (knight ? 5 : 4) - slow);
-    f.dodge = Math.max(0, (isP ? 12 : 5) - slow * 6);
+    f.speed = (isP ? 5 : elite ? 7 : guard ? 5 : 4) - slow * 2;
+    f.moveMax = Math.max(1, (elite ? 5 : 4) - slow);
+    f.dodge = Math.max(0, (isP ? 12 : elite ? 18 : guard ? 10 : 5) - slow * 6);
     if (isP && P.skyCloak && equipped('skyCloak')) {
       f.speed += 2;
       f.moveMax += 2;
       f.dodge += 25;
     }
-    f.armor = isP && pMonster() ? 2 : 0;
+    f.armor = isP && pMonster() ? 2 : elite ? (npc!.job === '경비대장' ? 2 : 3) : guard ? (npc!.job === '숲 사냥꾼' ? 0 : 1) : 0;
     if (isP && P.story === 'ch1') {
       // 프롤로그 1장의 장군: 노련한 능력자의 몸
       f.speed = 9;
@@ -304,9 +307,9 @@ export function blog(t: string) {
   log(t);
 }
 
-export const aliveOf = (side: 'p' | 'e') => (CB ? CB.fighters.filter((f) => f.side === side && !f.dead && !f.fled) : []);
+export const aliveOf = (side: 'p' | 'e') => (CB ? CB.fighters.filter((f) => f.side === side && !f.dead && !f.fled && !f.status.subdued && f.status.bound <= 0) : []);
 export const opponents = (f: Fighter) => aliveOf(f.side === 'p' ? 'e' : 'p');
-export const fighterAt = (x: number, y: number) => CB?.fighters.find((f) => !f.dead && !f.fled && f.ref.x === x && f.ref.y === y);
+export const fighterAt = (x: number, y: number) => CB?.fighters.find((f) => !f.dead && !f.fled && !f.status.subdued && f.ref.x === x && f.ref.y === y);
 export const isPlayerTurn = () => !!CB && !CB.ended && !CB.busy && CB.turn === CB.pc;
 
 /** 체력 비율 (AI가 약한 상대를 고를 때) */
@@ -426,6 +429,12 @@ function nextTurn() {
       return endTurn(500);
     }
   }
+  if (f.status.subdued) return endTurn(200);
+  if (f.status.bound > 0) {
+    f.status.bound--;
+    blog(`${J(f.name, '은', '는')} 고무줄에 묶여 꼼짝 못 한다.`);
+    return endTurn(450);
+  }
   if (f.status.sleep > 0) {
     f.status.sleep--;
     blog(`${J(f.name, '은', '는')} 잠들어 있다.`);
@@ -485,6 +494,8 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
     }, contactDelay(tg.ref));
   }
   if (atk.uses === 'dew') G.pdew--;
+  if (atk.uses === 'soap') P.soap = Math.max(0, (P.soap || 1) - 1);
+  if (atk.uses === 'rubberBand') P.rubberBand = Math.max(0, (P.rubberBand || 1) - 1);
   if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
   if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
   if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
@@ -502,7 +513,28 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   }
   if (atk.sleep) {
     t.status.sleep = 3;
+    endCharge(t);
     blog(`${J(c.name, '이', '가')} 이슬을 뿌린다. ${J(t.name, '이', '가')} 무릎을 꿇고 잠든다.`);
+    return;
+  }
+  if (atk.wash) {
+    endCharge(t, t.charge ? `${J(t.name, '의', '의')} 변환 빛이 비누 거품에 씻겨 꺼진다!` : undefined);
+    t.armor = 0;
+    t.status.guard = 0;
+    t.status.stun = Math.max(t.status.stun, 2);
+    if (isHumanEnemy(t) && (!t.isFoe || (t.ref as Foe).hp <= Math.ceil((t.ref as Foe).max * 0.75))) {
+      t.status.subdued = true;
+      blog(`${J(c.name, '이', '가')} 힘 씻는 비누를 튕겨 ${J(t.name, '의', '의')} 힘을 씻어낸다. ${J(t.name, '이', '가')} 주저앉는다!`);
+    } else {
+      blog(`${J(c.name, '이', '가')} 힘 씻는 비누로 ${J(t.name, '의', '의')} 갑옷과 기세를 씻어낸다!`);
+    }
+    return;
+  }
+  if (atk.bind) {
+    endCharge(t);
+    t.status.bound = 4;
+    t.status.stun = Math.max(t.status.stun, 1);
+    blog(`${J(c.name, '이', '가')} 늘어나는 고무줄로 ${J(t.name, '을', '를')} 단단히 묶어 제압한다!`);
     return;
   }
   // 피해 없는 기절 공격 (포효)
@@ -536,10 +568,11 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     if (t.isP) addStress(12);
     if (c.isP) addStress(-8);
   }
-  const blocked = applyDmg(t, d, c);
+  const blocked = applyDmg(t, d, c, !!atk.nonlethal);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
-  if (t.dead) return;
-  if (atk.bleed && !(t.isP && CB?.script?.noHurt)) t.status.bleed.push({ d: atk.bleed, n: 3 });
+  if (t.dead || t.status.subdued) return;
+  const bleedAmt = atk.nonlethal ? 0 : atk.bleed || (crit && atk.n.includes('단검') ? 1 : 0);
+  if (bleedAmt && !(t.isP && CB?.script?.noHurt) && (!t.armor || d >= 2)) t.status.bleed.push({ d: bleedAmt, n: 3 });
   if (atk.stun && chance(atk.stun)) {
     t.status.stun = 1;
     blog(`${J(t.name, '이', '가')} 휘청인다.`);
@@ -563,10 +596,17 @@ function pushAway(c: Fighter, t: Fighter) {
  * 적은 hp가 줄고, 사람은 몸의 한 부위가 다친다. 머리·몸통이 0이 되면 "죽음의 문턱"에 서고,
  * 문턱에서 또 맞으면 1/3 확률로 죽는다.
  */
-function applyDmg(t: Fighter, d: number, src: Fighter | null) {
+function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false) {
   if (!CB) return;
   if (t.isFoe) {
     const f = t.ref as Foe;
+    if (nonlethal && f.hp - d <= 1) {
+      f.hp = 1;
+      t.status.subdued = true;
+      endCharge(t);
+      blog(`${J(t.name, '이', '가')} 힘을 조절한 타격에 정신을 잃고 쓰러진다! (생포 제압)`);
+      return;
+    }
     f.hp = Math.max(0, f.hp - d);
     // 전투 중 입은 피해 정도에 따라 부위·갑옷 손상 기록을 남긴다 (기록 창 표시용)
     if (d > 0) {
@@ -617,6 +657,16 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null) {
     return;
   }
   const body: Body = (t.ref as Person).body;
+  if (nonlethal) {
+    const nextHp = Math.max(1, body['몸통'].hp - d);
+    body['몸통'].hp = nextHp;
+    if (nextHp <= 2 || (d >= 2 && nextHp <= Math.ceil(body['몸통'].max * 0.45))) {
+      t.status.subdued = true;
+      endCharge(t);
+      blog(`${J(t.name, '이', '가')} 급소를 피한 일격에 기절해 쓰러진다!`);
+    }
+    return;
+  }
   const r = hurt(body, d);
   if (r.blocked) {
     blog(`굳은 ${J(r.part, '이', '가')} 막아낸다.`);
@@ -647,7 +697,10 @@ function personDied(t: Fighter, src: Fighter | null) {
   npcDie(n, byPlayer ? (pMonster() ? '뒤틀린 것(너)에게 당해' : '너와 싸우다') : `${src ? src.name : '피를 흘리다'}에게 당해`);
   if (byPlayer && !pMonster()) {
     for (const m of family(n.home)) addBond(m, -60);
-    rumorOf('playerKilled', { player: P.name, who: n.name });
+    const survivors = CB
+      ? CB.fighters.filter((f) => !f.isP && !f.dead && !f.fled && f !== t && !isFoeUnit(f.ref)).map((f) => f.ref as Npc)
+      : [];
+    crimeHook.onMurder?.(n, survivors);
   }
 }
 
@@ -830,7 +883,9 @@ export function checkEnd(): boolean {
     endCombat('escape');
     return true;
   }
-  if (!aliveOf('e').length) {
+  const remaining = aliveOf('e');
+  const capturedAll = !CB.script && remaining.length > 0 && remaining.every((e) => e.status.sleep > 0 && isHumanEnemy(e));
+  if (!remaining.length || capturedAll) {
     endCombat('win');
     return true;
   }
@@ -918,7 +973,11 @@ export function endCombat(res: CombatResult) {
     return;
   }
   for (const k of ['몸통', '머리'] as const) if (P.body[k].hp <= 0) P.body[k].hp = 1;
-  if (res === 'win') log(`전투가 끝났다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : ''}${P.stress >= 50 ? ` 마음이 무겁다 (스트레스 ${P.stress}).` : ''}`);
+  const captured = res === 'win' && !B0.script
+    ? B0.fighters.filter((e) => e.side === 'e' && !e.dead && !e.fled && isHumanEnemy(e) && (e.status.subdued || e.status.bound > 0 || e.status.sleep > 0))
+    : [];
+  const capNote = captured.length && !loot.length ? ' 상대를 살생 없이 제압했다.' : '';
+  if (res === 'win') log(`전투가 끝났다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : capNote}${P.stress >= 50 ? ` 마음이 무겁다 (스트레스 ${P.stress}).` : ''}`);
   if (res === 'flee') {
     // 적들 한가운데서 가장 먼 쪽으로 네 걸음
     const es = B0.fighters.filter((f) => f.side === 'e' && !f.dead);
@@ -950,6 +1009,7 @@ export function endCombat(res: CombatResult) {
   render();
   // 대본 전투: 끝난 결과를 다음 장면으로 넘긴다
   armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (진 판은 위에서 이미 끝났다)
+  if (captured.length > 0) handleCapturedEnemies(captured);
   B0.script?.onEnd?.(res);
 }
 

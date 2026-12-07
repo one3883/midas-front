@@ -109,10 +109,10 @@ function render(s: string, f: FontKey, color: string): HTMLCanvasElement {
   return c;
 }
 
-export const INK = '#ece0c4'; // 검은 창 위 기본 글씨
-export const GOLD = '#e8b85a'; // 이름
-export const DIM = '#a89880'; // 흐린 글씨
-export const DARK = '#3a2418'; // 밝은 꼬리표 위 글씨
+export const INK = '#f4ead2'; // UI Overhaul 창 위 기본 글씨
+export const GOLD = '#ffd068'; // 이름·강조
+export const DIM = '#d4c2a6'; // 보조 설명 글씨
+export const DARK = '#3a2418'; // 밝은 꼬리표·양피지 위 글씨
 
 /** 글씨 한 줄 (x, y = 줄의 왼쪽 위). shadow를 주면 오른쪽 아래로 한 칸 그림자 (지도 위에서 읽히게) */
 export function text(s: string, x: number, y: number, f: FontKey = 9, color = INK, shadow?: string) {
