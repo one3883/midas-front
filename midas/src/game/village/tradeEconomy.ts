@@ -6,9 +6,9 @@
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 냥이 들어온다.
 
 import { J } from '../core/korean';
-import { chance } from '../core/random';
+import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
-import { seasonOf } from '../core/time';
+import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
 import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
@@ -22,9 +22,10 @@ import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, me
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
-import { rumor } from './rumor';
+import { emitWitnessedRumor, rumor } from './rumor';
 import { markSpree, stepUpFor } from './quirks';
-import { maybeLeakSecretAtTavern } from './secrets';
+import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
+import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -728,7 +729,20 @@ export function stepTavernVisit(n: Npc, d: number) {
     handleBreakdown(n, fate, 'inn');
     return;
   }
-  maybeLeakSecretAtTavern(n);
+  const leakedGlobal = maybeLeakSecretAtTavern(n);
+  if (!leakedGlobal) {
+    const secs = activeSecrets();
+    if (secs.length && hash01(n.id, d, G.mins + 17) < 0.25) {
+      const innBid = B.indexOf(innH);
+      const mate = [...G.npcs]
+        .filter((o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === innBid || Math.hypot(o.x - n.x, o.y - n.y) <= 4))
+        .sort((a, b) => a.id - b.id)[0];
+      if (mate) {
+        const sec = secs.find((s) => B[s.houseIdx] !== mate.home) ?? secs[0];
+        if (sec) leakSecretToNpc(n, mate, sec, innH.name, d);
+      }
+    }
+  }
   const item =
     (innH.goods?.stew ?? 0) > 0 && n.home.money >= GOODS.stew.price
       ? 'stew'
@@ -798,7 +812,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const patrons = G.npcs.filter(
     (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
   );
-  const target = patrons[0];
+  const target = pickBreakdownTarget(n, patrons);
   const where = atInn ? '여관' : '집';
   addHouseLog(n.home, `${n.name}: 누적된 분노로 ${where}에서 난동을 부림`);
   addNpcLog(n, atInn ? '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다' : '쌓인 울분을 참지 못하고 집 안 세간을 집어던지며 난동을 부렸다');
@@ -817,6 +831,19 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     const shield = stepUpFor(target, patrons);
     const hit = shield ?? target;
     hurt(hit.body, 2);
+    n.dramaState = { kind: 'brawl', otherId: hit.id, until: G.mins + 20 };
+    hit.dramaState = { kind: 'brawl', otherId: n.id, until: G.mins + 20 };
+    emitWitnessedRumor({
+      x: n.x,
+      y: n.y,
+      topic: 'brawl',
+      actorId: n.id,
+      targetId: hit.id,
+      t: atInn
+        ? `${innH.name}에서 ${J(n.name, '이', '가')} ${J(hit.name, '을', '를')} 노려 행패를 부렸대.`
+        : `${n.name}네 집 안에서 ${hit.name}와 크게 충돌해 난리가 났대.`,
+    });
+    resolveBystanders(n, hit, where, dayOf(), true);
     for (const p of patrons) addTrauma(p, p === hit ? 14 : 6, 'brawl', n.name);
     if (shield && shield.life && target.life) {
       recordMutualAction(shield, target, {

@@ -17,7 +17,7 @@ class FakeImage {
 
 import { initVillage } from '../src/game/initVillage';
 import { G, glowers } from '../src/game/core/state';
-import { seedEvents } from '../src/game/core/random';
+import { seedEvents, hash01 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
 import { P } from '../src/game/player/player';
 import { addItem, countItem, ITEM_NAMES, removeItem } from '../src/game/player/inventory';
@@ -70,7 +70,9 @@ import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { idleRumor, rumorOf, rumors } from '../src/game/village/rumor';
+import { emitWitnessedRumor, idleRumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
+import { leakSecretToNpc, maybeConflictInEncounter, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { saveGame, loadGame } from '../src/game/save';
@@ -2058,24 +2060,86 @@ const bubbleNpc = G.npcs[0];
 const origBState = { key: bubbleNpc.key, alarm: bubbleNpc.alarm, speech: bubbleNpc.speech, trauma: bubbleNpc.trauma, att: bubbleNpc.attitude, path: [...bubbleNpc.path] };
 bubbleNpc.speech = undefined;
 bubbleNpc.alarm = 'foe';
-assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'emotion', emotion: 'shock' }, '적 목격 비상 시 놀람 말풍선');
+assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '적 목격 비상 시 놀람 말풍선');
 bubbleNpc.alarm = null;
 bubbleNpc.key = 'f1';
 bubbleNpc.path = [];
 bubbleNpc.attitude = '중립';
 bubbleNpc.trauma = 0;
-assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'icon', icon: 'HOE' }, '평소 농사 중에는 괭이 행동 말풍선');
+assert.equal(npcBubbleOf(bubbleNpc, G.mins), null, '평소 특이사항 없는 일과 중엔 불필요한 말풍선을 띄우지 않아야 함');
 Object.assign(bubbleNpc, origBState);
 
-const bubbleFoe = makeBear(P.x + 2, P.y);
-assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'dots' }, '평소 선공 적은 경계(...) 말풍선');
-bubbleFoe.provoked = true;
-assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'angry' }, '자극받은 적은 분노 말풍선');
-bubbleFoe.fleeing = true;
-assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'fear' }, '도망치는 적은 두려움 말풍선');
-bubbleFoe.fleeing = false;
-bubbleFoe.calmUntil = G.mins + 30;
-assert.deepEqual(foeBubbleOf(bubbleFoe, G.mins), { kind: 'emotion', emotion: 'love' }, '먹이로 진정된 야생동물은 애정 말풍선');
+const bubbleBear = makeBear(P.x + 2, P.y);
+assert.equal(foeBubbleOf(bubbleBear, G.mins), null, '동물 위에는 말풍선 상자를 띄우지 않아야 함');
+const bubbleBandit = { ...bubbleBear, kind: 'bandit' as const, name: '도적', provoked: true };
+assert.deepEqual(foeBubbleOf(bubbleBandit, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '자극받은 인간 적은 분노 말풍선');
+bubbleBandit.fleeing = true;
+assert.deepEqual(foeBubbleOf(bubbleBandit, G.mins), { kind: 'emotion', emotion: 'fear', tag: '겁먹음' }, '도망치는 인간 적은 두려움 말풍선');
+bubbleBandit.fleeing = false;
+bubbleBandit.calmUntil = G.mins + 30;
+assert.deepEqual(foeBubbleOf(bubbleBandit, G.mins), { kind: 'emotion', emotion: 'love', tag: '호감' }, '협상으로 진정된 적은 호감 말풍선');
+
+// 42. 1단계 창발: 원한 NPC 대면 시비/난투 · 구경꾼 편들기 · 여관 표적 난동 · 말풍선
+initVillage();
+ensureLifeRecords();
+const dNpcs = G.npcs.filter((n) => n.job !== '아이' && n.job !== '기둥' && !n.outsider);
+const dA = dNpcs[0];
+const dB = dNpcs.find((n) => n.home !== dA.home)!;
+const dFriend = dNpcs.find((n) => n !== dA && n !== dB && n.home !== dB.home)!;
+const dGuard = G.npcs.find((n) => n.job === '경비병') ?? dNpcs[dNpcs.length - 1];
+dA.x = 20; dA.y = 20; dB.x = 21; dB.y = 20;
+dFriend.x = 22; dFriend.y = 20; dFriend.tr.의리 = 85;
+ensureNpcRel(dA, dB.id, dB.name)!.score = -35;
+ensureNpcRel(dB, dA.id, dA.name)!.score = -35;
+ensureNpcRel(dFriend, dA.id, dA.name)!.score = 55;
+ensureNpcRel(dFriend, dB.id, dB.name)!.score = -5;
+const [loId, hiId] = dA.id < dB.id ? [dA.id, dB.id] : [dB.id, dA.id];
+while (hash01(loId, hiId, G.mins + 101) >= 0.48) G.mins += 20;
+const cRes = maybeConflictInEncounter(dA, dB, '장터 앞', dayOf());
+assert.ok(cRes === 'quarrel' || cRes === 'brawl', '원한 관계가 대면하면 결정적으로 시비 또는 난투가 벌어져야 함');
+assert.equal(dA.dramaState?.kind, cRes, '시비/난투 dramaState가 남아야 함');
+dA.speech = undefined;
+assert.deepEqual(npcBubbleOf(dA, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '시비 직후 분노 감정 말풍선이 떠야 함');
+const byRes = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
+dGuard.x = 20; dGuard.y = 21; dGuard.key = 'patrol';
+const byGuard = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
+assert.ok(byRes.supportersA.length >= 0 && !!byGuard.mediator, '경비병이 곁에 있으면 다툼 중재자로 기록되어야 함');
+assert.equal(pickBreakdownTarget(dA, [dFriend, dB]), dB, '여관 난동 표적은 친구보다 원수를 먼저 골라야 함');
+
+// 43. 1단계 창발: 성향 기반 1:1 비밀 누설 (원칙파 밀고 vs 의리파 은폐)
+const secHouse = houses.find((h) => !h.visitor && h !== P.home && family(h).length >= 1)!;
+const secCulprit = family(secHouse)[0];
+const leakSec = createSecret({ kind: 'theftRing', house: secHouse, culprit: secCulprit, lootWhat: '등잔밀' })!;
+const speaker = dNpcs.find((n) => n.home !== secHouse && n !== dGuard)!;
+const snitch = dNpcs.find((n) => n !== speaker && n.home !== secHouse)!;
+const loyalist = dNpcs.find((n) => n !== speaker && n !== snitch && n.home !== secHouse)!;
+snitch.tr.연방신뢰 = 80; snitch.tr.의리 = 20;
+loyalist.tr.연방신뢰 = 30; loyalist.tr.의리 = 85;
+assert.equal(reactToLeakedSecret(loyalist, leakSec, speaker, dayOf()), 'covered', '의리 높은 청자는 비밀을 덮어 주어야 함');
+assert.ok(leakSec.status === 'hidden');
+assert.equal(reactToLeakedSecret(snitch, leakSec, speaker, dayOf()), 'reported', '연방신뢰 높은 청자는 비밀을 자율 고발해야 함');
+assert.equal(leakSec.status, 'reported');
+leakSecretToNpc(speaker, loyalist, leakSec, '우물가', dayOf());
+assert.equal(speaker.dramaState?.kind, 'leaked');
+
+// 44. 1단계 창발: 목격자 소문 전파 · 야망/원한 왜곡 · 제3자 평판 하락 + 구전 대사
+const rWitness = dNpcs[1];
+const rAmbitious = dNpcs.find((n) => n !== dA && n !== rWitness && n.home !== dA.home)!;
+const rThird = dNpcs.find((n) => n !== dA && n !== rWitness && n !== rAmbitious && n.home !== dA.home)!;
+rWitness.x = 30; rWitness.y = 30; rWitness.key = 'noon'; dA.x = 30; dA.y = 30;
+rAmbitious.x = 5; rAmbitious.y = 5; rAmbitious.key = 'noon'; rThird.x = 5; rThird.y = 5; rThird.key = 'noon';
+rAmbitious.tr.야망 = 85;
+const wRumor = emitWitnessedRumor({ x: 30, y: 30, topic: 'brawl', actorId: dA.id, targetId: dB.id, t: `${dA.name}이(가) 멱살을 잡았대.` });
+assert.ok(wRumor.heardBy.includes(rWitness.id) && !wRumor.heardBy.includes(rThird.id), '초기 소문은 현장 목격자만 알아야 함');
+spreadRumorOnMeet(rWitness, rAmbitious, dayOf());
+assert.ok(wRumor.heardBy.includes(rAmbitious.id));
+ensureNpcRel(rThird, dA.id, dA.name)!.score = 0;
+wRumor.distortion = 2;
+spreadRumorOnMeet(rAmbitious, rThird, dayOf());
+assert.ok(wRumor.heardBy.includes(rThird.id), '소문이 만남을 타고 전파되어야 함');
+assert.ok(getNpcRelScore(rThird, dA.id) < 0, '왜곡(distortion 2) 소문을 들은 제3자는 당사자에 대한 호감이 내려가야 함');
+assert.ok(typeof rumorLineForNpc(rThird, dayOf()) === 'string', '들은 소문 구전 대사를 꺼낼 수 있어야 함');
+assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인');
 
 function awaitWaitForMoveReset() {
   // move()의 걸음 박자 제한(performance.now() < nextStepAt)에 걸리지 않도록 앞 테스트 직후라도 여유를 둔다

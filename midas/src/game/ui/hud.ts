@@ -53,6 +53,15 @@ import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
 
+/** 지도 위에 그대로 뜨는 글자 뒤에 반투명 검은 배경을 깔아 가독성을 높인다 */
+function pillText(s: string, x: number, y: number, size: 7 | 9 | 11 = 7, color = INK) {
+  const w = textWidth(s, size);
+  const h = lineH(size);
+  ctx.fillStyle = 'rgba(0,0,0,.68)';
+  ctx.fillRect(Math.round(x) - 2, Math.round(y) - 1, w + 4, h + 1);
+  text(s, x, y, size, color, SHADOW);
+}
+
 // ───────── 왼쪽 위: 날짜·시각 ─────────
 function drawClock() {
   const h = hourOf();
@@ -274,7 +283,7 @@ function drawOrderBar() {
       }
     });
   });
-  text(`라운드 ${CB.round}`, x, y + 17, 7, INK, SHADOW);
+  pillText(`라운드 ${CB.round}`, x, y + 17, 7, INK);
 }
 
 // ───────── 유닛 머리 위 체력바 ─────────
@@ -549,7 +558,7 @@ function drawHotbar(x: number, y: number): number {
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
-  if (name) text(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 13, 7, carried ? GOLD : INK, SHADOW);
+  if (name) pillText(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 13, 7, carried ? GOLD : INK);
   return x + w;
 }
 
@@ -688,7 +697,7 @@ function drawCombatBar() {
   const hint = cb.pending
     ? `${cb.pending.n} · 빨간 칸이 맞는다 · ${aimHint[aimKind(cb.pending)]} · [확인]으로 쓴다`
     : `이동 ${cb.movesLeft}칸 남음 · 파란 칸을 눌러 걷기, 적을 눌러 겨냥${P.arm ? ` · 오른팔 굶주림 ${P.arm.hunger}` : ''}`;
-  text(hint, left + 1, BASE_H - BTN_H - 2 - (row + 1) * (BTN_H + 2) + 6, 7, INK, SHADOW);
+  pillText(hint, left + 1, BASE_H - BTN_H - 2 - (row + 1) * (BTN_H + 2) + 6, 7, INK);
 }
 
 function drawFishingHud() {
@@ -706,12 +715,12 @@ function drawFishingHud() {
     const fillW = Math.round(30 * fishing.castPower);
     ctx.fillStyle = fishing.castPower > 0.78 ? '#6fe364' : fishing.castPower > 0.45 ? '#e7d052' : '#d6604d';
     ctx.fillRect(gx + 3, gy + 3, fillW, 3);
-    text('투척 힘 (떼면 던짐)', gx - 12, gy - 9, 7, INK, SHADOW);
+    pillText('투척 힘 (떼면 던짐)', gx - 12, gy - 9, 7, INK);
     return;
   }
   if (fishing.phase === 'bite') {
-    text('!', sx - 2, sy - 16, 11, '#ffeb59', SHADOW);
-    text('입질! 지금 E/클릭', Math.max(8, sx - 32), Math.max(26, sy - 26), 7, GOLD, SHADOW);
+    pillText('!', sx - 2, sy - 16, 11, '#ffeb59');
+    pillText('입질! 지금 E/클릭', Math.max(8, sx - 32), Math.max(26, sy - 26), 7, GOLD);
     return;
   }
   if (fishing.phase === 'reel' && fishing.rod && fishing.fish) {
@@ -752,7 +761,7 @@ function drawFishingHud() {
     ctx.fillStyle = fishing.progress > 0.7 ? '#7af25a' : fishing.progress > 0.35 ? '#e7c645' : '#e05848';
     ctx.fillRect(pxX + 1, trackY + trackH - 1 - progH, 6, progH);
     const title = `${fishing.fish.name} · 클릭/스페이스 꾹 누르기`;
-    text(title, Math.round(BASE_W / 2 - textWidth(title, 7) / 2), by + barBoxH + 16, 7, GOLD, SHADOW);
+    pillText(title, Math.round(BASE_W / 2 - textWidth(title, 7) / 2), by + barBoxH + 16, 7, GOLD);
   }
 }
 

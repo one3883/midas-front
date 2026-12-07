@@ -6,7 +6,7 @@
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
-import type { FarmAnimal, Npc } from '../core/types';
+import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
@@ -30,7 +30,7 @@ import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -274,20 +274,21 @@ export function render() {
     }
   }
   type Drawn =
-    | { kind: 'unit'; u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean; y: number }
+    | { kind: 'unit'; u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean; y: number; bubble?: { kind: 'npc'; ref: Npc } | { kind: 'foe'; ref: Foe } }
     | { kind: 'animal'; animal: FarmAnimal; y: number };
   const units: Drawn[] = [];
   if (inFamilyHouse(P.x, P.y)) {
     for (const member of familyAtHome()) units.push({ kind: 'unit', u: member, a: personSprite({ ...member, job: '가족' }), y: member.y });
   }
-  for (const n of G.npcs) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y });
-  for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y });
+  for (const n of G.npcs) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
+  for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
   if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true), y: P.y });
   if (inside < 0) {
     for (const animal of G.animals) units.push({ kind: 'animal', animal, y: animal.y });
   }
   units.sort((a, b) => a.y - b.y);
   const work = !CB ? farmPose(P, now) : undefined;
+  const queuedBubbles: { x: number; y: number; ref: Npc | Foe; content: BubbleContent }[] = [];
   for (const item of units) {
     if (item.kind === 'animal') {
       const animal = item.animal;
@@ -382,42 +383,52 @@ export function render() {
       if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
     }
     overlay(I(u.x, u.y), X, Y, S, false, true);
+    if (item.bubble) {
+      const content = item.bubble.kind === 'npc' ? npcBubbleOf(item.bubble.ref, G.mins) : foeBubbleOf(item.bubble.ref, G.mins);
+      if (content) queuedBubbles.push({ x: d.x, y: d.y, ref: item.bubble.ref, content });
+    }
   }
-  // 머리 위 감정·행동 말풍선 (_Bubble.png + _Emotions.png / 일과 아이콘, 오른쪽 위)
-  const drawBubble = (ux: number, uy: number, b: BubbleContent | null) => {
-    if (!b || !vis(ux, uy)) return;
-    const room = bidA[I(ux, uy)];
-    if (room >= 0 && room !== inside && tile[I(ux, uy)] !== DOOR) return;
+  // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
+  const imgOk = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
+  const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent) => {
+    const useEmotionSheet = b.kind === 'emotion' && imgOk(SHEET.emotions);
+    const fallbackEmotion = b.kind === 'emotion' && !useEmotionSheet ? emotionFallbackImg(b.emotion) : null;
+    const iconCanvas = b.kind === 'icon' ? ICONS[b.icon] : null;
+    if (!useEmotionSheet && !fallbackEmotion && !iconCanvas) return;
+
     const bx = Math.round(ux * S) - camX * S + Math.round(S / 2) + 1;
-    const by = Math.round(uy * S) - camY * S - 10;
-    const bw = 12;
-    const bh = 15;
-    if (SHEET.bubble) {
-      ctx.drawImage(SHEET.bubble, 30, 6, bw, bh, bx, by, bw, bh);
+    const by = Math.round(uy * S) - camY * S - 12;
+    const bw = 14;
+    const bh = 16;
+    if (imgOk(SHEET.bubble)) {
+      ctx.drawImage(SHEET.bubble, 30, 6, 12, 15, bx, by, bw, bh);
     } else {
-      ctx.fillStyle = '#f2e2c4';
+      ctx.fillStyle = '#fff5d6';
       ctx.fillRect(bx + 1, by + 1, bw - 2, bh - 4);
+      ctx.fillRect(bx + 3, by + bh - 3, 2, 2);
       ctx.strokeStyle = '#1c1009';
       ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 3);
     }
     const ix = bx + 2;
     const iy = by + 2;
-    if (b.kind === 'emotion' && SHEET.emotions) {
+    if (useEmotionSheet && b.kind === 'emotion') {
       const [col, row] = EMOTION_COORDS[b.emotion];
-      ctx.drawImage(SHEET.emotions, 8 + col * 16, 8 + row * 16, 8, 8, ix, iy, 8, 8);
-    } else if (b.kind === 'icon' && ICONS[b.icon]) {
-      ctx.drawImage(ICONS[b.icon], ix, iy, 8, 8);
+      ctx.drawImage(SHEET.emotions, 8 + col * 16, 8 + row * 16, 8, 8, ix + 1, iy + 1, 8, 8);
+    } else if (fallbackEmotion) {
+      ctx.drawImage(fallbackEmotion, ix + 1, iy + 1, 8, 8);
+    } else if (iconCanvas) {
+      ctx.drawImage(iconCanvas, ix + 1, iy + 1, 8, 8);
+    }
+    if (b.tag && (G.sel === ref || (Math.hypot(ref.x - P.x, ref.y - P.y) <= 5 && z >= 2))) {
+      const tw = textWidth(b.tag, 7);
+      const tx = Math.min(BASE_W - tw - 4, bx + bw + 1);
+      const ty = Math.max(2, by + 1);
+      ctx.fillStyle = 'rgba(20,14,10,.78)';
+      ctx.fillRect(tx - 2, ty - 1, tw + 4, lineH(7) + 1);
+      text(b.tag, tx, ty, 7, INK);
     }
   };
-  for (const n of G.npcs) {
-    const d = drawnPos(n, now);
-    drawBubble(d.x, d.y, npcBubbleOf(n, G.mins));
-  }
-  for (const f of G.foes) {
-    if (f.hidden) continue;
-    const d = drawnPos(f, now);
-    drawBubble(d.x, d.y, foeBubbleOf(f, G.mins));
-  }
+  for (const qb of queuedBubbles) drawBubble(qb.x, qb.y, qb.ref, qb.content);
   // 머리 위 말풍선: 아는 사람이 먼저 건넨 한마디 (village/npcCare.ts). 시간이 지나면 사라진다
   for (const n of G.npcs) {
     const sp = n.speech;

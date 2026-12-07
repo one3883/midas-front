@@ -20,6 +20,7 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
+import { spreadRumorOnMeet } from './rumor';
 
 const MAX_EVENTS = 24;
 
@@ -434,7 +435,7 @@ export function ensureLifeRecords() {
 const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
 const SOCIAL_COOLDOWN_MINS = 180;
 
-function placeLabelNear(x: number, y: number): string {
+export function placeLabelNear(x: number, y: number): string {
   const nearBuilding = (b: Building) =>
     cheb({ x, y }, { x: b.door[0], y: b.door[1] }) <= 4 || b.floors.some(([fx, fy]) => fx === x && fy === y);
   if (innH.floors.some(([fx, fy]) => fx === x && fy === y)) return '여관 안';
@@ -451,7 +452,7 @@ function placeLabelNear(x: number, y: number): string {
   return '마을 길목';
 }
 
-function canSocializeNow(n: Npc): boolean {
+export function canSocializeNow(n: Npc): boolean {
   if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
   if (n.job === '아이' || n.job === '기둥') return false;
   if (['sleep', 'hurt', 'fight', 'flee', 'flee2'].includes(n.key ?? '')) return false;
@@ -558,6 +559,12 @@ export function stepNpcSocial(t: number) {
       return G.mins - prevMins >= SOCIAL_COOLDOWN_MINS;
     });
     if (!partner || !partner.life) continue;
+    if (
+      (a.lastConflictDay === d && a.dramaState?.otherId === partner.id) ||
+      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id)
+    ) {
+      continue;
+    }
 
     const known = getNpcRelScore(a, partner.id) >= 15 || getNpcRelScore(partner, a.id) >= 15;
     const initiateChance = known
@@ -598,6 +605,7 @@ export function stepNpcSocial(t: number) {
 
     ra.score = Math.min(100, ra.score + 4 + Math.round(partner.tr.사교성 / 35));
     rb.score = Math.min(100, rb.score + 4 + Math.round(a.tr.사교성 / 35));
+    spreadRumorOnMeet(a, partner, d);
 
     // 친구 형성 전환점 (최초 25 이상 도달, 다른 집)
     if (a.home !== partner.home && ra.score >= 25 && rb.score >= 25 && !a.life.ties.some((x) => x.targetId === partner.id)) {

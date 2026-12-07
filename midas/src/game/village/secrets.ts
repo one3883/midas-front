@@ -32,9 +32,11 @@ export function secretForHouse(h: Building | undefined): VillageSecret | undefin
   return G.secrets.find((s) => s.status === 'hidden' && s.houseIdx === idx);
 }
 
-function addClue(s: VillageSecret, clue: SecretClue) {
+export function addSecretClue(s: VillageSecret, clue: SecretClue) {
   if (!s.clues.includes(clue)) s.clues.push(clue);
 }
+
+const addClue = addSecretClue;
 
 export function createSecret(params: {
   kind: SecretKind;
