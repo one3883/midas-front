@@ -78,6 +78,7 @@ export const fishingMinigameOpen = () => fishing.phase === 'reel';
 /** 플레이어가 호수 물가에서 낚시할 수 있는 수면 칸을 찾는다 (바라보는 방향 우선) */
 export function fishingSpot(): Pos | null {
   if (P.gone || G.dead || pMonster() || P.carryCorpse !== undefined || P.jailedUntil > G.mins) return null;
+  if (tile[I(P.x, P.y)] === LAKE) return null; // 헤엄치는 중에는 낚시하지 못한다
   const fx = P.x + (P.facing?.[0] ?? 0);
   const fy = P.y + (P.facing?.[1] ?? 0);
   if (fx >= 0 && fx < W && fy >= 0 && fy < H && tile[I(fx, fy)] === LAKE) return [fx, fy];

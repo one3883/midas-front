@@ -11,6 +11,7 @@ import { onPlayerMurder } from './village/federation';
 import { G } from './core/state';
 import { initNpcPlans } from './units/schedule';
 import { spawnWildlife } from './units/foes';
+import { spawnLakeLife } from './units/lakeLife';
 import { initEconomy } from './village/farmEconomy';
 import { initLivestock } from './village/livestock';
 import { rumors } from './village/rumor';
@@ -44,6 +45,7 @@ export function initVillage() {
   initEconomy();
   initLivestock();
   spawnWildlife(true);
+  spawnLakeLife(true); // 서쪽 호수의 생물 (units/lakeLife.ts)
   for (const n of G.npcs) dress(n);
 
   // 모두 지금 시각의 일과와 목표·경로로 시작

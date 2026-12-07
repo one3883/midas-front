@@ -25,6 +25,7 @@ import { endPlayer } from './ui/endings';
 import { log } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
+import { stepSwim, updateAquatic } from './units/lakeLife';
 import { checkDiscovery } from './units/awareness';
 import { dropWalkingTurn, finishWalkingTurn, stepNpc } from './units/npcAI';
 import { who } from './units/people';
@@ -110,7 +111,8 @@ export function stepWorld() {
   // 앞사람 차례에 죽거나 뒤틀려 빠진 사람은 건너뛴다 (난동·싸움으로 같은 틱에 빠질 수 있다)
   for (const n of G.npcs.slice()) if (G.npcs.includes(n)) stepNpc(n, h);
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
-  for (const f of G.foes.slice()) updateFoe(f, G.tick);
+  for (const f of G.foes.slice()) (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
+  stepSwim(); // 헤엄치면 기력이 든다
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
   if (G.tick % 30 === 0 && P.hunger < 3 && P.full > 0) heal(P.body);
   checkIntrusion();

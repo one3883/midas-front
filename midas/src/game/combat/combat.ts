@@ -17,7 +17,8 @@ import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Body, Foe, Npc, Person, RGB } from '../core/types';
-import { pass } from '../map/map';
+import { H, I, W, pass, tile } from '../map/map';
+import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
 import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
@@ -128,6 +129,9 @@ interface Combat {
   inspected?: Fighter | null; // 전투 중 인물 기록으로 확인 중인 전투원
 }
 
+/** (x, y)가 호수 물인지 (헤엄치는 칸) */
+const inLakeTile = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && tile[I(x, y)] === LAKE;
+
 /** 지금 진행 중인 전투 (없으면 null) */
 export let CB: Combat | null = null;
 
@@ -147,6 +151,13 @@ const FOE_STATS: Record<Foe['kind'], [number, number, number]> = {
   fox: [8, 6, 22],
   badger: [5, 4, 10],
   squirrel: [9, 6, 28],
+  // 호수 생물 (units/lakeLife.ts). 큰문어 다리는 제자리에서 휘두르기만 한다
+  shark: [7, 5, 12],
+  kraken: [3, 1, 0],
+  tentacle: [6, 0, 5],
+  frogfolk: [7, 4, 18],
+  dolphin: [8, 6, 25],
+  otter: [8, 5, 25],
 };
 
 export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
@@ -230,10 +241,15 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
 
   // 2) 우리 편: 플레이어나 처음 참가자 근처 8칸 안의 우호 유닛, 그리고 짐승·도적과 싸울 땐 마을 경비
   const allies: Unit[] = script?.allies ? [...script.allies] : [];
+  // 물속 싸움: 마을 사람은 헤엄치지 않으니 끼어들지 못하고, 돌고래는 주인공이 물에 있을 때만 곁에 선다
+  const lakeFight = enemies.every((u) => isFoeUnit(u) && u.aquatic);
+  const swimming = inLakeTile(P.x, P.y);
   for (const u of byDist) {
     if (allies.length >= MAX_ALLY) break;
     if (enemies.includes(u) || !canFight(u)) continue;
     if (!near(u, [P, ...participants])) continue;
+    if (isFoeUnit(u) && u.aquatic && !swimming) continue;
+    if (!isFoeUnit(u) && lakeFight) continue;
     const a = attitudeOf(u);
     const guard = !isFoeUnit(u) && !villageFight && !pMonster() && a !== '적대';
     if (a === '우호' || guard) allies.push(u);
@@ -413,6 +429,7 @@ function nextTurn() {
   if (f.dead || f.fled) return nextTurn();
   CB.turn = f;
   CB.movesLeft = f.moveMax;
+  if (f.isP && inLakeTile(P.x, P.y)) CB.movesLeft = Math.max(1, f.moveMax - 1); // 헤엄치면 한 칸 덜 간다
   CB.pending = null;
 
   // 출혈
@@ -900,6 +917,12 @@ export function checkEnd(): boolean {
     return true;
   }
   const remaining = aliveOf('e');
+  // 물 밖으로 올라서면 물속 것들은 따라오지 못한다: 남은 적이 모두 호수 생물이면 싸움이 끝난다
+  if (!s && remaining.length && !inLakeTile(P.x, P.y) && remaining.every((e) => e.isFoe && (e.ref as Foe).aquatic)) {
+    blog('물 밖으로 올라섰다. 물속 것들은 뭍으로 따라오지 못한다.');
+    endCombat('escape');
+    return true;
+  }
   const capturedAll = !CB.script && remaining.length > 0 && remaining.every((e) => e.status.sleep > 0 && isHumanEnemy(e));
   if (!remaining.length || capturedAll) {
     endCombat('win');
@@ -945,6 +968,18 @@ export function endCombat(res: CombatResult) {
       if (hideN) { addItem(P.inv, 'hide', hideN); got.push(`가죽 ${hideN}장`); }
       if (silver) { G.money += silver; got.push(`${silver}냥`); }
       loot.push(`${r.name}: ${got.join(', ')}`);
+    } else if (r.kind !== 'tw') {
+      // 호수 짐승: 몸은 물속으로 가라앉고, 건질 수 있는 것만 건진다
+      const meatN = r.kind === 'shark' || r.kind === 'kraken' ? 2 : r.kind === 'frogfolk' || r.kind === 'dolphin' ? 1 : 0;
+      const hideN = r.kind === 'shark' ? 1 : 0;
+      if (meatN) addItem(P.inv, 'meat', meatN);
+      if (hideN) addItem(P.inv, 'hide', hideN);
+      const got = [meatN ? `고기 ${meatN}덩이` : '', hideN ? `가죽 ${hideN}장` : ''].filter(Boolean);
+      loot.push(got.length ? `${r.name}: ${got.join(', ')}` : `${r.name}: 가라앉았다`);
+      if (r.kind === 'kraken') {
+        // 몸통이 죽으면 다리도 함께 가라앉는다
+        G.foes = G.foes.filter((o) => o.kind !== 'tentacle');
+      }
     } else {
       G.pknots++;
       loot.push(`${r.mat} 빛깔의 핵`);

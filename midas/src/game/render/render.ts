@@ -9,7 +9,7 @@ import { daylight, hourOf, isWet } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
-import { CREMATORIUM, DOOR, FIELD, GRAVE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
+import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
 import { farmTarget } from '../rules/farming';
@@ -30,7 +30,7 @@ import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, twistedCorpseImg } from './sprites';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -282,7 +282,7 @@ export function render() {
   }
   for (const n of G.npcs) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
   for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
-  if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : personSprite(P, true), y: P.y });
+  if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
   if (inside < 0) {
     for (const animal of G.animals) units.push({ kind: 'animal', animal, y: animal.y });
   }

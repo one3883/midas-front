@@ -53,6 +53,8 @@ import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST, removeItem } from './inventory';
 import { BAIT_PRICE, FISH_MAP, RODS, TRAP_BOBBER_PRICE, payFisherHouse } from '../village/fishing';
 import { P, facingUnit, pMonster } from './player';
+import { cancelFishing, fishingActive } from './fishingMini';
+import { inLake, noteWaterEdge } from '../units/lakeLife';
 import { nearAnyStorage, openAnyStorageMenu } from './storageMenu';
 import { LOCK_PRICES } from '../village/storage';
 import { exhausted } from './stamina';
@@ -64,6 +66,9 @@ export function act(n: number) {
   for (let k = 0; k < n; k++) stepWorld();
   render();
 }
+
+/** 호수에 헤엄쳐 들어갈 수 있는지 (뒤틀린 갑옷 몸은 가라앉고, 시체를 진 채로는 못 헤엄친다) */
+const canSwim = () => !pMonster() && P.carryCorpse === undefined;
 
 /** 한 칸 걷기. (0, 0)이면 제자리 (집·학교에서는 수련). 전투 중이면 전투 이동 */
 export function move(dx: number, dy: number) {
@@ -101,6 +106,17 @@ export function move(dx: number, dy: number) {
   if (ch3Blocks(nx, ny)) return; // 3장 수업 중엔 교실 밖으로 못 나간다
   // 적에게 걸어가면 먼저 때린다 (선제공격)
   const f = G.foes.find((foe) => foe.x === nx && foe.y === ny);
+  if (f?.aquatic) {
+    // 호수 생물: 순한 것은 곁을 스칠 뿐이고, 사나운 것도 물에 들어가 있어야 닿는다
+    if (attitudeOf(f) !== '적대' && f.attitude) {
+      log(f.kind === 'dolphin' ? '돌고래가 코끝으로 네 어깨를 툭 건드리고 물러난다.' : `${J(f.name, '이', '가')} 슬쩍 물러난다.`);
+      return;
+    }
+    if (!inLake(P.x, P.y)) {
+      log(`${J(f.name, '은', '는')} 물속에 있다. 물에 들어가야 닿는다.`);
+      return;
+    }
+  }
   if (f && !f.follow) {
     if (f.classmate && f.settled && !pMonster()) {
       talk();
@@ -115,7 +131,7 @@ export function move(dx: number, dy: number) {
   }
   const isDirectStepOk = (tx: number, ty: number) =>
     !ch3Blocks(tx, ty) &&
-    canStepCell(P.x, P.y, tx, ty, (cx, cy) => pass(cx, cy) && tile[I(cx, cy)] !== RIVER && tile[I(cx, cy)] !== LAKE) &&
+    canStepCell(P.x, P.y, tx, ty, (cx, cy) => (pass(cx, cy) || (tile[I(cx, cy)] === LAKE && canSwim())) && tile[I(cx, cy)] !== RIVER) &&
     !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
   if (!isDirectStepOk(nx, ny) && sx !== 0 && sy !== 0) {
@@ -136,7 +152,11 @@ export function move(dx: number, dy: number) {
       log('정제하지 않은 강물이다. 상처 하나만 닿아도 터져 죽는다.');
       return;
     }
-    if (!canStepCell(P.x, P.y, nx, ny, pass)) return;
+    if (t === LAKE && !canSwim()) {
+      log(pMonster() ? '갑옷 몸으로는 가라앉는다. 물에 들어갈 수 없다.' : '시체를 진 채로는 헤엄칠 수 없다.');
+      return;
+    }
+    if (!canStepCell(P.x, P.y, nx, ny, (cx, cy) => pass(cx, cy) || (inLake(cx, cy) && canSwim()))) return;
   }
   // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
   const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf());
@@ -152,8 +172,13 @@ export function move(dx: number, dy: number) {
     }
   }
   const wasIndoor = indoor(P.x, P.y);
+  const wasSwimming = inLake(P.x, P.y);
   P.x = nx;
   P.y = ny;
+  if (wasSwimming !== inLake(P.x, P.y)) {
+    noteWaterEdge(wasSwimming, inLake(P.x, P.y));
+    if (fishingActive()) cancelFishing(true);
+  }
   syncCarriedCorpse();
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
   if (wasIndoor !== indoor(P.x, P.y) || t === DOOR) playSfx('door');

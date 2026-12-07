@@ -8,7 +8,6 @@ import { R, chance } from '../core/random';
 import { G } from '../core/state';
 import type { ChoiceOption, Foe, Npc, Person, Traits } from '../core/types';
 import { CROP_IDS } from '../map/crops';
-import { pass } from '../map/map';
 import { D8 } from '../map/path';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
@@ -29,6 +28,7 @@ import { unitAt, walkable } from './grid';
 
 const WILDLIFE_KINDS = new Set<Foe['kind']>([
   'bear', 'snake', 'dog', 'moose', 'fox', 'badger', 'squirrel', 'beast', 'sixleg',
+  'shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter', // 호수 짐승 (알둥지 출신)
 ]);
 
 /** 인간(도적·경비·주민) 적 여부 */
@@ -66,7 +66,7 @@ function pushUnitAway(u: Person | Foe, steps: number) {
     for (const [dx, dy] of D8) {
       const nx = u.x + dx;
       const ny = u.y + dy;
-      if (!walkable(u, nx, ny) || !pass(nx, ny) || unitAt(nx, ny, u)) continue;
+      if (!walkable(u, nx, ny) || unitAt(nx, ny, u)) continue; // walkable이 땅·호수를 가린다 (호수 생물은 물에서만)
       const d = Math.hypot(nx - P.x, ny - P.y);
       if (d > bd) {
         bd = d;

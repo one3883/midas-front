@@ -2,8 +2,9 @@
 
 import { G } from '../core/state';
 import type { Foe, Person } from '../core/types';
-import { H, I, W, epass, pass } from '../map/map';
+import { H, I, W, epass, pass, tile } from '../map/map';
 import { D8, cheb, clearLine } from '../map/path';
+import { LAKE } from '../map/tiles';
 import { P } from '../player/player';
 
 type Spot = { x: number; y: number };
@@ -14,8 +15,14 @@ export function unitAt(x: number, y: number, except?: Person | Foe): Person | Fo
   return G.foes.find((f) => f !== except && f.x === x && f.y === y) ?? G.npcs.find((n) => n !== except && n.x === x && n.y === y);
 }
 
-/** 이 유닛이 걸어 들어갈 수 있는 땅인지 (짐승·뒤틀린 자는 건물에 못 들어간다) */
-export const walkable = (ref: Person | Foe, x: number, y: number) => ('kind' in ref ? epass(x, y) : pass(x, y));
+const isLake = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && tile[I(x, y)] === LAKE;
+
+/**
+ * 이 유닛이 걸어 들어갈 수 있는 땅인지 (짐승·뒤틀린 자는 건물에 못 들어간다).
+ * 호수 생물은 호수 칸만, 주인공은 호수에도 헤엄쳐 들어간다. 마을 사람은 헤엄치지 않는다
+ */
+export const walkable = (ref: Person | Foe, x: number, y: number) =>
+  'kind' in ref ? (ref.aquatic ? isLake(x, y) : epass(x, y)) : ref === P ? pass(x, y) || isLake(x, y) : pass(x, y);
 
 export interface ReachInfo {
   cost: number; // 몇 걸음

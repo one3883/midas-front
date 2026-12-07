@@ -12,7 +12,9 @@
 import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Attitude, Foe, Npc, Player } from '../core/types';
+import { I, tile } from '../map/map';
 import { clearLine } from '../map/path';
+import { LAKE } from '../map/tiles';
 import { P, pMonster } from '../player/player';
 import { startCombat } from '../combat/combat';
 import { FIGHTERS } from './people';
@@ -47,6 +49,7 @@ export function factionOf(u: Unit): string {
     case 'wandbandit':
       return 'bandits';
     default:
+      if (u.aquatic) return 'lake'; // 호수 생물 (물 재질 뒤틀린 자 포함): 함께 덤빈다
       return u.nameless ? 'nameless' : 'twisted';
   }
 }
@@ -59,6 +62,8 @@ export function attitudeOf(u: Unit): Attitude {
     if (u.nameless) return pMonster() ? '우호' : '중립';
     if (u.settled) return '중립';
     if (u.calmUntil !== undefined && G.mins < u.calmUntil) return '중립';
+    // 호수 생물: 주인공이 물에 들어와 헤엄칠 때만 덤빈다. 물가에 서 있으면 상관하지 않는다 (units/lakeLife.ts)
+    if (u.aquatic) return !P.gone && tile[I(P.x, P.y)] === LAKE ? '적대' : '중립';
     return u.aggr || u.provoked ? '적대' : '경계';
   }
   // 뒤틀린 모습의 플레이어는 싸울 줄 아는 마을 사람에게 사냥감이다

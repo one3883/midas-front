@@ -12,6 +12,8 @@ import { baitInBag, isHumanEnemy, isWildlifeEnemy } from './pacify';
 import { armAttacks } from './rightArm';
 import { CB, type Fighter } from './combat';
 import { cheb } from '../map/path';
+import { I, tile } from '../map/map';
+import { LAKE } from '../map/tiles';
 import type { AttackMotion } from './effects';
 
 export interface Attack {
@@ -81,6 +83,25 @@ function foeAttacks(r: Foe): Attack[] {
       return [{ n: '물어뜯기', range: 1, dmg: [2, 3], acc: 85 }];
     case 'squirrel':
       return [{ n: '할퀴기', range: 1, dmg: [1, 2], acc: 85 }];
+    // 호수 생물 (units/lakeLife.ts). 짐승이라 빛나지 않는다
+    case 'shark':
+      return [{ n: '물어뜯기', range: 1, dmg: [4, 6], acc: 82, bleed: 2 }];
+    case 'kraken':
+      return [
+        { n: '휘감아 조이기', range: 1, dmg: [4, 6], acc: 80, stun: 0.3 },
+        { n: '먹물 뿜기', range: 3, dmg: [1, 2], acc: 80, stun: 0.35 },
+      ];
+    case 'tentacle':
+      return [{ n: '다리 후려치기', range: 2, dmg: [2, 4], acc: 80, push: true }];
+    case 'frogfolk':
+      return [
+        { n: '혀 채기', range: 2, dmg: [1, 3], acc: 85 },
+        { n: '물어뜯기', range: 1, dmg: [2, 3], acc: 85 },
+      ];
+    case 'dolphin':
+      return [{ n: '주둥이 들이받기', range: 1, dmg: [3, 5], acc: 85, push: true }];
+    case 'otter':
+      return [{ n: '물어뜯기', range: 1, dmg: [1, 2], acc: 80 }];
     default: // 뒤틀린 자
       return [
         { n: '후려치기', range: 1, dmg: [4, 6], acc: 80 },
@@ -125,6 +146,9 @@ function npcAttacks(r: Npc): Attack[] {
   }
 }
 
+/** 주인공이 호수에서 헤엄치는 중인지 (물속에서는 활을 당기거나 돌을 주워 던지지 못한다) */
+const swimming = () => tile[I(P.x, P.y)] === LAKE;
+
 /** 성한(잃지도 굳지도 않은) 팔 수 */
 const freeArms = () => (['왼팔', '오른팔'] as const).filter((a) => !lostParts(P.body).includes(a) && !P.body.trans[a]).length;
 
@@ -160,8 +184,8 @@ function playerAttacks(): Attack[] {
   if (arms && CB?.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isHumanEnemy(o))) {
     s.push({ n: '힘 조절', range: 1, dmg: [Math.max(1, 2 + Math.floor(ad / 2)), Math.max(2, 4 + Math.floor(ad / 2))], acc: 92, nonlethal: true, stun: 0.35 });
   }
-  if (arms) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
-  if (arms && countItem(P.inv, 'bow') > 0) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
+  if (arms && !swimming()) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
+  if (arms && countItem(P.inv, 'bow') > 0 && !swimming()) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
   if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
   // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)

@@ -482,7 +482,8 @@ export type Person = Npc | Player;
 export interface Foe {
   // tw = 뒤틀린 자, sixleg = 여섯다리 짐승(무리, 경계), wandbandit = 번개 지팡이 도적(원거리)
   // bear/snake = 선공 야생동물, moose/fox/badger/squirrel = 비선공 야생동물
-  kind: 'dog' | 'tw' | 'bandit' | 'beast' | 'sixleg' | 'wandbandit' | 'bear' | 'snake' | 'moose' | 'fox' | 'badger' | 'squirrel';
+  // shark·kraken·tentacle·frogfolk·dolphin·otter = 호수 생물 (units/lakeLife.ts, 호수 밖으로 못 나온다)
+  kind: 'dog' | 'tw' | 'bandit' | 'beast' | 'sixleg' | 'wandbandit' | 'bear' | 'snake' | 'moose' | 'fox' | 'badger' | 'squirrel' | 'shark' | 'kraken' | 'tentacle' | 'frogfolk' | 'dolphin' | 'otter';
   name: string;
   x: number;
   y: number;
@@ -534,6 +535,7 @@ export interface Foe {
   targetPos?: Pos; // 마지막으로 본 대상 위치 (또는 들어간 문)
   chaseUntil?: number; // 놓친 뒤에도 계속 추적·수색할 시각 (G.mins)
   path?: number[]; // 적 추격용 짧은 경로 캐시
+  aquatic?: boolean; // 호수 생물: 호수(LAKE) 칸만 다닌다. 주인공이 물에 들어와야만 싸움이 난다 (units/lakeLife.ts)
 }
 
 /**
