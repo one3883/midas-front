@@ -39,6 +39,7 @@ import { chaseTurn, storyMode } from './prologue/ch4';
 import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
 import { timedEvents } from './village/events';
+import { stepMysteryProximity } from './village/mystery';
 import { stepConfidantsMidnight } from './village/confidants';
 import { stepScars } from './village/chronicle';
 import { stepNpcCare } from './village/npcCare';
@@ -105,7 +106,7 @@ export function stepWorld() {
       if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 헌신 명령, 온몸을 바꾸라는 명령이다. 바꾸는 건 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
     }
   } else if ((P.wantedLevel ?? 0) >= 2 && !P.gone && !storyMode() && P.x === EXIT_E[0] && P.y === EXIT_E[1]) {
-    endPlayer(`피가 마르지 않은 손을 감춘 채 동쪽 강둑길 너머로 달아났다. 등잔주에 걸린 현상금 ${P.bounty ?? 0}냥과 죄명은 강물 너머 소문으로 남았다.`);
+    endPlayer(`피가 마르지 않은 손을 감춘 채 동쪽 강둑길 너머로 달아났다. 등잔주에 걸린 현상금 ${P.bounty ?? 0}닢과 죄명은 강물 너머 소문으로 남았다.`);
   }
 
   // 모두 한 걸음씩
@@ -117,6 +118,7 @@ export function stepWorld() {
   checkDiscovery(); // 적대 유닛이 주인공 일행을 보면 전투 (발견)
   if (G.tick % 30 === 0 && P.hunger < 3 && P.full > 0) heal(P.body);
   checkIntrusion();
+  stepMysteryProximity();
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
@@ -149,7 +151,7 @@ export function stepWorld() {
     if (d > 0 && seasonOf(d) !== seasonOf(d - 1)) {
       const ended = endGrowingSeason(seasonOf(d));
       if (!G.monthRun) {
-        log(`${seasonOf(d)}이 왔다. 사철원 기둥의 막 아래, 연방 어디나 같은 날 같은 계절이 온다.`);
+        log(`${seasonOf(d)}이 왔다. 사철원 현자의 막 아래, 연방 어디나 같은 날 같은 계절이 온다.`);
         if (ended) log(`철이 지나 덜 자란 작물 ${ended}칸이 말라 죽었다.`);
       }
     }
@@ -171,7 +173,7 @@ export function stepWorld() {
     if (n.graveDue !== undefined && G.mins >= n.graveDue) {
       G.pendingGraves.splice(G.pendingGraves.indexOf(n), 1);
       digGrave(`${n.job} ${n.name}`);
-      log(`${n.job} ${J(n.name, '이', '가')} 기둥의 흙에 묻혔다. 분지 서쪽에 무덤이 하나 늘었다.`);
+      log(`${n.job} ${J(n.name, '이', '가')} 현자의 흙에 묻혔다. 분지 서쪽에 무덤이 하나 늘었다.`);
     }
   }
 }

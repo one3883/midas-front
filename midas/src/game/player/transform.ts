@@ -95,7 +95,7 @@ export function transformMenu() {
         });
       if (SELLABLE.includes(mat) || mat === '금' || P.revealed)
         opts.push({
-          label: `굳은 ${J(part, '을', '를')} 잘라 판다 (${mat === '금' ? 600 : P.revealed ? 300 : 40}냥)`,
+          label: `굳은 ${J(part, '을', '를')} 잘라 판다 (${mat === '금' ? 600 : P.revealed ? 300 : 40}닢)`,
           fn: () => {
             pbody[part].hp = 0;
             pbody.trans[part] = false;

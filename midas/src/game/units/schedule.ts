@@ -47,7 +47,7 @@ function baseplan(n: Npc, h: number): Plan {
         if (h >= 7 && h < 19) return { key: 'idle', label: '오늘은 흙이 없다. 장터를 서성인다', zone: 'market', wander: 1 };
         return SLEEP;
       }
-      if (h >= 6 && h < 8) return { key: 'wait', label: '기둥의 흙을 기다린다', zone: 'pside', wander: 1 };
+      if (h >= 6 && h < 8) return { key: 'wait', label: '현자의 흙을 기다린다', zone: 'pside', wander: 1 };
       if (h >= 8 && h < 11) return { key: 'c1', label: '기름진 흙을 수레로 나른다', zone: 'field', wander: 1, free: 1 };
       if (h >= 11 && h < 14) return NOON;
       if (h >= 14 && h < 18) return { key: 'c2', label: '기름진 흙을 수레로 나른다', zone: 'field', wander: 1, free: 1 };
@@ -155,10 +155,10 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 7 && h < 17) return { key: 'depot', label: '겨울에 쓸 보온석에 볕을 먹인다', zone: 'depot', wander: 1 };
       if (h >= 17 && h < 21) return { key: 'round', label: '집집마다 보온석을 돌린다', zone: 'houses', wander: 1, free: 1 };
       return SLEEP;
-    case '기둥':
+    case '현자':
       if (h >= 6 && h < 7.5 && !G.pillarSkip) return { key: 'transform', label: '세포를 기름진 흙으로 바꾼다', zone: 'pfield' };
       if ((h >= 7.5 && h < 17) || (h >= 6 && h < 7.5))
-        return { key: 'rest', label: G.pillarSkip ? '기둥의 집에 누워 있다. 오늘은 흙이 나오지 않았다' : '기둥의 집에서 쉰다', zone: 'home' };
+        return { key: 'rest', label: G.pillarSkip ? '현자의 집에 누워 있다. 오늘은 흙이 나오지 않았다' : '현자의 집에서 쉰다', zone: 'home' };
       if (h >= 17 && h < 19 && !G.pillarSkip) return { key: 'porch', label: '집 앞에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
     case '상단 호위':
@@ -188,8 +188,8 @@ function baseplan(n: Npc, h: number): Plan {
     case '잡화점 안주인':
     case '잡화점 아들':
       return shopPlan(n, h);
-    case '기둥 가문':
-      if (h >= 7 && h < 11) return { key: 'heir', label: '기둥의 집을 지킨다. 아무에게도 머리를 숙이지 않는다', zone: 'home' };
+    case '현자 가문':
+      if (h >= 7 && h < 11) return { key: 'heir', label: '현자의 집을 지킨다. 아무에게도 머리를 숙이지 않는다', zone: 'home' };
       if (h >= 11 && h < 17) return NOON;
       if (h >= 17 && h < 20) return { key: 'porch', label: '할아버지가 앉던 자리에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
@@ -228,7 +228,7 @@ function shopPlan(n: Npc, h: number): Plan {
 export function plan(n: Npc, h: number): Plan {
   if (n.leavingWest) return { key: 'exitW', label: '짐을 지고 서쪽 길로 떠난다', zone: 'exitW' };
   if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
-  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
+  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '현자 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
   if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
   if (G.artisanMood && G.artisanMood.npcId === n.id) {
@@ -284,7 +284,7 @@ function workPlanOf(n: Npc): Plan | null {
  * 아이·외지인·기둥은 직업표 그대로 움직인다.
  */
 function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
-  if (n.job === '아이' || n.job === '학생' || n.job === '기둥' || n.home.visitor || n.outsider) return base;
+  if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.home.visitor || n.outsider) return base;
   const key = base.key ?? '';
   const off = isDayOff(d) && DAYOFF_JOBS.includes(n.job) && key !== 'sleep' && !FREE_KEYS.includes(key);
   if (!off && !FREE_KEYS.includes(key)) return base;

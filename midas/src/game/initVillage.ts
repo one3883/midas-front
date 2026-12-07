@@ -14,6 +14,8 @@ import { spawnWildlife } from './units/foes';
 import { spawnLakeLife } from './units/lakeLife';
 import { initEconomy } from './village/farmEconomy';
 import { initLivestock } from './village/livestock';
+import { initMysteryCase, onMysteryCombatResolved } from './village/mystery';
+import { mysteryCombatHook } from './combat/pacify';
 import { rumors } from './village/rumor';
 
 export function initVillage() {
@@ -43,8 +45,13 @@ export function initVillage() {
   G.introVisitorDone = false;
   rumors.length = 0;
   G.smuggleFavor = 0;
+  G.clues = [];
+  G.mysteryEnd = '';
+  G.eraseDay = -1;
+  G.mystery = null;
   initPeople();
   initPlayer();
+  initMysteryCase();
   initEconomy();
   initLivestock();
   spawnWildlife(true);
@@ -55,4 +62,5 @@ export function initVillage() {
   initNpcPlans(hourOf());
   deathHook.drop = dropCorpse;
   crimeHook.onMurder = onPlayerMurder;
+  mysteryCombatHook.onResolved = onMysteryCombatResolved;
 }

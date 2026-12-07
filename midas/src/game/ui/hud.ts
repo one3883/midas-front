@@ -386,7 +386,7 @@ function drawSelection() {
   const hasHome = !!npc && !!npc.home && !npc.home.visitor;
   const hSum = hasHome ? houseEconomySummary(npc.home) : null;
   const workNote = npc ? npcWorkSummary(npc) : '';
-  const homeLine = hSum && npc ? `금고 ${npc.home.money}냥 · 품 ${pocketCashOf(npc)}냥 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
+  const homeLine = hSum && npc ? `금고 ${npc.home.money}닢 · 품 ${pocketCashOf(npc)}닢 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
   const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0);
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);

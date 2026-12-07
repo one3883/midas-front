@@ -81,7 +81,7 @@ export function collectTax() {
     lordH.dailyEarned = (lordH.dailyEarned ?? 0) + localShare;
     G.econStats.taxCollected += localShare;
   }
-  log(`징세관이 영주의 이름으로 차등 주세를 걷었다. ${paid}집은 세금(${totalCash}냥, 주 귀속 ${localShare}냥)을 냈고, ${taken}집은 낼 돈이 없어 곡식 자루를 빼앗겼다.`);
+  log(`징세관이 영주의 이름으로 차등 주세를 걷었다. ${paid}집은 세금(${totalCash}닢, 주 귀속 ${localShare}닢)을 냈고, ${taken}집은 낼 돈이 없어 곡식 자루를 빼앗겼다.`);
   if (taken) rumor(`세금 못 낸 집에서 곡식을 가져갔대. ${taken}집이나.`);
 }
 
@@ -139,12 +139,12 @@ export function onPlayerMurder(victim: Npc, combatSurvivors: Npc[]) {
   rumorOf('playerKilled', { player: P.name, who: victim.name });
   if (P.wantedLevel === 2) {
     G.reportUntil = Math.max(G.reportUntil ?? -1, G.mins + 1440);
-    log(`${J(who(witness), '이', '가')} 살인을 목격했다! ${highProfile ? `${victim.job} 시해` : '연쇄 살인'} 중범죄 지명수배가 내려졌다. (현상금 ${P.bounty}냥)`);
+    log(`${J(who(witness), '이', '가')} 살인을 목격했다! ${highProfile ? `${victim.job} 시해` : '연쇄 살인'} 중범죄 지명수배가 내려졌다. (현상금 ${P.bounty}닢)`);
     rumor(`${J(P.name, '이', '가')} 사람을 죽여 중범죄 지명수배가 떨어졌대!`);
     for (const f of G.npcs) if (FIGHTERS.includes(f.job)) f.attitude = '적대';
   } else {
     dispatchArrest();
-    log(`${J(who(witness), '이', '가')} 살인 현장을 보고 경비대에 알렸다! 수배령이 내려졌다. (현상금 ${P.bounty}냥)`);
+    log(`${J(who(witness), '이', '가')} 살인 현장을 보고 경비대에 알렸다! 수배령이 내려졌다. (현상금 ${P.bounty}닢)`);
   }
 }
 
@@ -156,15 +156,15 @@ export function confrontCriminal(guard: Npc, onResist: () => void) {
   const jailMins = hasMurder ? 1440 : 720;
   const paid = Math.min(G.money, fine);
   const titleMsg = hasMurder
-    ? `${J(who(guard), '이', '가')} 칼자루를 쥔 채 앞을 막아선다. “살인 용의자다. ${fine}냥을 배상하고 사법 처분을 받겠나?”`
-    : `${J(who(guard), '이', '가')} 앞을 막아선다. “전과가 쌓였다. 벌금 ${paid}냥을 내고 초소에서 자숙하라.”`;
+    ? `${J(who(guard), '이', '가')} 칼자루를 쥔 채 앞을 막아선다. “살인 용의자다. ${fine}닢을 배상하고 사법 처분을 받겠나?”`
+    : `${J(who(guard), '이', '가')} 앞을 막아선다. “전과가 쌓였다. 벌금 ${paid}닢을 내고 초소에서 자숙하라.”`;
   choose(
     titleMsg,
     [
       {
         label: hasMurder
-          ? `순응하고 배상한다 (${paid}냥 · 구금 ${jailMins / 60}시간)`
-          : `벌금을 내고 잡혀간다 (${paid}냥 · 구금 12시간)`,
+          ? `순응하고 배상한다 (${paid}닢 · 구금 ${jailMins / 60}시간)`
+          : `벌금을 내고 잡혀간다 (${paid}닢 · 구금 12시간)`,
         fn: () => {
           G.money -= paid;
           const f = guardH.floors[0];
@@ -178,7 +178,7 @@ export function confrontCriminal(guard: Npc, onResist: () => void) {
             if (FIGHTERS.includes(g.job)) g.arrest = false;
             if (g.attitude === '적대') g.attitude = '경계';
           }
-          log(`${J(who(guard), '에게', '에게')} ${paid}냥을 내고 초소에 갇혔다. 형기를 마치면 수배가 풀린다.`);
+          log(`${J(who(guard), '에게', '에게')} ${paid}닢을 내고 초소에 갇혔다. 형기를 마치면 수배가 풀린다.`);
           setTimeout(skipJail, 800);
         },
       },
@@ -200,7 +200,7 @@ export function confrontCriminal(guard: Npc, onResist: () => void) {
 
 /** 경비대장이 플레이어를 잡아 초소에 하룻밤 가둔다 */
 export function arrestPlayer(cap: Npc) {
-  log(`${J(who(cap), '이', '가')} 네 팔을 비틀어 잡는다. “남의 집에 숨어들어? 초소에서 하룻밤 자라.” 벌금으로 ${Math.min(G.money, 15)}냥을 빼앗긴다.`);
+  log(`${J(who(cap), '이', '가')} 네 팔을 비틀어 잡는다. “남의 집에 숨어들어? 초소에서 하룻밤 자라.” 벌금으로 ${Math.min(G.money, 15)}닢을 빼앗긴다.`);
   G.money -= Math.min(G.money, 15);
   const f = guardH.floors[0];
   P.x = f[0];
@@ -271,9 +271,9 @@ export function checkIntrusion() {
   if (awake.length) {
     const n = awake[0];
     if (bl === pillarH) {
-      log(`${who(n)}: “기둥의 집에 함부로 들어오다니.” 너는 문밖으로 쫓겨난다.`);
+      log(`${who(n)}: “현자의 집에 함부로 들어오다니.” 너는 문밖으로 쫓겨난다.`);
       out();
-      noteMinorCrime(`${J(P.name, '이', '가')} 기둥의 집에 함부로 들어갔대.`);
+      noteMinorCrime(`${J(P.name, '이', '가')} 현자의 집에 함부로 들어갔대.`);
       return;
     }
     if (bl === guardH) {

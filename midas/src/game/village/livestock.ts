@@ -22,7 +22,7 @@ import { addStock, ensureHouseFields } from './farmEconomy';
 import { noteMinorCrime } from './federation';
 import { LIVESTOCK_LABELS } from './households';
 
-/** 시장에서 가축을 사고팔 때의 기준 값 (냥) */
+/** 시장에서 가축을 사고팔 때의 기준 값 (닢) */
 export const LIVESTOCK_PRICES: Record<LivestockKind, number> = {
   chicken: 22,
   sheep: 55,
@@ -440,7 +440,7 @@ export function buyLivestockForHouse(h: Building, kind: LivestockKind, sellerHom
   const spawned = addAnimalToHouse(h, kind, false);
   if (!spawned) return false;
   if (!G.monthRun) {
-    log(`시장에서 ${LIVESTOCK_LABELS[kind]} 1마리를 ${price}냥에 들여와 ${h.householdLabel ?? h.name} 마굿간에 놓았다.`);
+    log(`시장에서 ${LIVESTOCK_LABELS[kind]} 1마리를 ${price}닢에 들여와 ${h.householdLabel ?? h.name} 마굿간에 놓았다.`);
   }
   return true;
 }
@@ -461,6 +461,6 @@ export function sellLivestockFromHouse(h: Building, kind: LivestockKind, buyerHo
     ensureHouseFields(buyerHome);
     buyerHome.money = Math.max(0, buyerHome.money - Math.min(buyerHome.money, refund));
   }
-  log(`${LIVESTOCK_LABELS[kind]} 1마리를 시장에 넘기고 ${refund}냥을 받았다.`);
+  log(`${LIVESTOCK_LABELS[kind]} 1마리를 시장에 넘기고 ${refund}닢을 받았다.`);
   return true;
 }

@@ -140,7 +140,7 @@ function drawMenu() {
   text(stTxt, cardX + Math.floor((cardW - textWidth(stTxt, 7)) / 2), cardY + pSize + 15, 7, INK);
   const matTxt = clip(P.mat ? `${P.mat} ${P.stage}단계` : `${P.age}세`, 7, cardW);
   text(matTxt, cardX + Math.floor((cardW - textWidth(matTxt, 7)) / 2), cardY + pSize + 24, 7, DIM);
-  const moneyTxt = `${G.money}냥`;
+  const moneyTxt = `${G.money}닢`;
   const mw = 10 + textWidth(moneyTxt, 7);
   const mx = cardX + Math.floor((cardW - mw) / 2);
   sprite('iconPurse', mx, cardY + pSize + 34);
@@ -155,16 +155,24 @@ function drawMenu() {
   });
 }
 
-/** 기둥 살해 사건에서 알아낸 것 */
+/** 현자 살해 사건에서 알아낸 것 */
 function clueText(): string {
   const c = G.clues;
+  const m = G.mystery;
   const a: string[] = [];
-  if (c.includes('scene')) a.push('그날 밤 기둥의 방에 들어간 것은 사람이 들어갈 만한 보온석 궤짝뿐이었다');
-  if (c.includes('grudge')) a.push('기둥 손자가 몇 해 전 보온석 관리인의 딸을 마차로 깔아 죽였고, 기둥이 덮었다');
-  if (c.includes('chisel')) a.push('보온석 관리인이 겨울에 좁고 긴 정을 강에 버리고 새로 샀다');
-  const end: Record<string, string> = { told: '범인을 경비대장에게 넘겼다', revenge: '범인을 기둥 손자에게 알렸다', silent: '범인을 알지만 입을 다물었다', gone: '범인은 물어보기 전에 사라졌다' };
-  if (G.mysteryEnd) a.push(end[G.mysteryEnd]);
-  if (c.includes('erased')) a.push('중앙주는 기둥이 병으로 죽었다고 적었다');
+  if (m?.inspectedScene || c.includes('scene')) a.push('현자의 방에서 빛을 반사하지 않는 기이한 칼자국과 붉은 흙 보온석 그을음을 발견했다');
+  if (m?.askedSmithOrDepot) a.push('사건 당일 밤 중앙 여관 뒷문으로 그림자가 드나들었다는 증언을 얻었다');
+  if (m?.askedInn || c.includes('grudge')) a.push('저녁 여관 탐문으로 알리바이가 빈 용의자 후보를 좁혔다');
+  if (m?.evidenceName || c.includes('chisel')) a.push(`결정적 물증 [${m?.evidenceName ?? '증거'}]을(를) 손에 넣었다`);
+  const end: Record<string, string> = {
+    told: '진범을 경비대장에게 고발해 구금했다',
+    revenge: '범인을 현자 손자에게 알렸다',
+    silent: '진범의 잿빛 하류 도주를 눈감아 주었다',
+    blackmail: '약점 거래로 이웃 주 밀정 배후 단서를 확보했다',
+    gone: '범인은 물어보기 전에 사라졌다',
+  };
+  if (G.mysteryEnd) a.push(end[G.mysteryEnd] ?? '사건이 마무리되었다');
+  if (c.includes('erased')) a.push('중앙주는 현자가 병으로 죽었다고 적었다');
   return a.length ? a.join('. ') + '.' : '아직 아는 것이 없다.';
 }
 
@@ -179,7 +187,7 @@ function statsLines(): string[] {
     : P.title || (P.mat ? `${P.stage}단계 능력자` : '심판 전');
   const L = lostParts(pbody);
   const T = pbody.trans || {};
-  const items = [`${G.money}냥`, '단검 한 자루', G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? `번개 지팡이 (번개 ${P.wand}번)` : '']
+  const items = [`${G.money}닢`, '단검 한 자루', G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? `번개 지팡이 (번개 ${P.wand}번)` : '']
     .filter(Boolean)
     .join(', ');
   const fam = family(P.home);
@@ -207,7 +215,7 @@ function statsLines(): string[] {
     `스트레스 ${P.stress || 0}/200${P.affl ? ` (${P.affl})` : ''} · 배부름 ${Math.ceil(P.full)} (${fullBand()})${P.hunger ? ` · ${P.hunger}일째 굶었다` : ''}`,
     ...((P.wantedLevel ?? 0) > 0 || P.offenses > 0 || (P.murders ?? 0) > 0
       ? [
-          `[치안·전과] ${(P.wantedLevel ?? 0) >= 2 ? '중범죄 지명수배' : (P.wantedLevel ?? 0) === 1 ? '수배 중' : '경범죄 누적'} · 현상금 ${P.bounty ?? 0}냥 · 전과 ${P.offenses}회${(P.murders ?? 0) ? ` · 살인 ${P.murders}건` : ''}`,
+          `[치안·전과] ${(P.wantedLevel ?? 0) >= 2 ? '중범죄 지명수배' : (P.wantedLevel ?? 0) === 1 ? '수배 중' : '경범죄 누적'} · 현상금 ${P.bounty ?? 0}닢 · 전과 ${P.offenses}회${(P.murders ?? 0) ? ` · 살인 ${P.murders}건` : ''}`,
         ]
       : []),
     '',
@@ -222,7 +230,8 @@ function statsLines(): string[] {
     `[농사] ${P.inv.filter((item) => item.n > 0).map((item) => `${ITEM_NAMES[item.id] ?? item.id} ×${item.n}`).join(', ')}`,
     `[집] ${fam.length ? fam.map((n) => `${n.name}(${n.job})`).join(', ') : '식구가 없다'}. 형편: ${means(P.home) || '-'}`,
     ...(homeSum ? homeSum.lines.map((l) => `  ${l}`) : []),
-    G.clues.includes('start') ? `[기둥 살해 사건] ${clueText()}` : '',
+    G.clues.includes('start') || (G.mystery && G.mystery.stage > 0) ? `[현자 살해 사건] ${clueText()}` : '',
+    G.mystery?.foreignPlotClue ? '[외부 배후] 이웃 주 밀정이 등잔주 현자 암살 흉기를 댔다는 단서를 추적 중이다' : '',
     `[인연] ${met.length ? met.map((n) => `${n.name}(${n.job}) ${bondLabel(n.bond)}`).join(', ') : '아직 아는 사람이 없다'}`,
   ];
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');

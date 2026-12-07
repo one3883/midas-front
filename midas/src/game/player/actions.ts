@@ -10,7 +10,7 @@ import type { Building, ChoiceOption, FarmAnimal, LivestockKind, Npc, VillageSec
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter } from '../combat/encounters';
-import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, school, tile } from '../map/map';
+import { B, H, I, W, bidA, epass, generalStore, houses, indoor, innH, pass, pillarH, school, tile } from '../map/map';
 import { CROP_IDS, CROPS, inSeason, wheat } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
@@ -43,7 +43,7 @@ import { lockedShopDoor } from '../rules/shops';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
-import { mysteryTalk } from '../village/mystery';
+import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, animalNearP, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse } from '../village/livestock';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
@@ -191,7 +191,7 @@ export function move(dx: number, dy: number) {
     playSfx('coin');
     if (it.kind === 'coin') {
       G.money += it.amt!;
-      log(`돈주머니를 주웠다. ${it.amt}냥.`);
+      log(`돈주머니를 주웠다. ${it.amt}닢.`);
     } else if (it.kind === 'good' && it.id) {
       const qty = it.qty ?? 1;
       addItem(P.inv, it.id, qty);
@@ -244,22 +244,22 @@ function farmShop(n: Npc, isCaravan: boolean) {
     const payment = owned.reduce((s, o) => s + o.stack!.n * o.c.salePrice, 0);
     const what = owned.map((o) => `${o.c.name} ${o.stack!.n}${o.c.unit}`).join(', ');
     opts.push({
-      label: `거둔 것 전부 팔기: ${what} (${payment}냥)`,
+      label: `거둔 것 전부 팔기: ${what} (${payment}닢)`,
       fn: () => {
         G.money += payment;
-        log(`${J(what, '을', '를')} 넘기고 ${payment}냥을 받았다.`);
+        log(`${J(what, '을', '를')} 넘기고 ${payment}닢을 받았다.`);
         for (const o of owned) o.stack!.n = 0;
       },
     });
   }
   function offerSeed(id: string, price: number) {
     opts.push({
-      label: `${ITEM_NAMES[id]} 1개 사기 (${price}냥, 가진 것 ${countItem(P.inv, id)})`,
+      label: `${ITEM_NAMES[id]} 1개 사기 (${price}닢, 가진 것 ${countItem(P.inv, id)})`,
       disabled: G.money < price,
       fn: () => {
         G.money -= price;
         addItem(P.inv, id);
-        log(`${ITEM_NAMES[id]} 한 개를 ${price}냥에 샀다.`);
+        log(`${ITEM_NAMES[id]} 한 개를 ${price}닢에 샀다.`);
         farmShop(n, isCaravan);
       },
     });
@@ -268,8 +268,8 @@ function farmShop(n: Npc, isCaravan: boolean) {
   for (const id of fresh) offerSeed(CROPS[id].seedItem, CROPS[id].seedPrice);
   if (isCaravan && wheat.overnightSeedPrice) offerSeed('overnightSeed', wheat.overnightSeedPrice);
   opts.push({ label: '그만둔다' });
-  const prices = fresh.map((id) => `${CROPS[id].name} 한 ${CROPS[id].unit} ${CROPS[id].salePrice}냥`).join(', ');
-  choose(`${season} 씨앗만 판다. 사들이는 값은 ${prices}. 가진 돈 ${G.money}냥.` +
+  const prices = fresh.map((id) => `${CROPS[id].name} 한 ${CROPS[id].unit} ${CROPS[id].salePrice}닢`).join(', ');
+  choose(`${season} 씨앗만 판다. 사들이는 값은 ${prices}. 가진 돈 ${G.money}닢.` +
     (isCaravan ? ' 씨앗창고의 하룻밤 씨앗은 어느 철에 심어도 다음 날 등잔밀로 여문다.' : ''), opts, n);
 }
 
@@ -302,13 +302,13 @@ function deliveryOptions(n: Npc, wants: readonly string[], reopen?: () => void):
     const unitPrice = directDeliveryPrice(id);
     const tag = sellPriceTag(id);
     opts.push({
-      label: `${info.name} 1${info.unit} 직접 납품 (+${unitPrice}냥${tag ? ` · ${tag}` : ''}, 금고 ${n.home.money}냥)`,
+      label: `${info.name} 1${info.unit} 직접 납품 (+${unitPrice}닢${tag ? ` · ${tag}` : ''}, 금고 ${n.home.money}닢)`,
       disabled: n.home.money < unitPrice,
       fn: () => {
         const res = deliverGoodToHouse(P, n.home, id, 1);
         if (res.ok) {
           addBond(n, 4);
-          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 직접 대고 ${res.money}냥을 받았다.${tag ? ' (품귀 할증)' : ''}`);
+          log(`${J(n.name, '에게', '에게')} ${info.name} 1${info.unit}을(를) 직접 대고 ${res.money}닢을 받았다.${tag ? ' (품귀 할증)' : ''}`);
           if (reopen) reopen();
         } else if (res.reason) {
           log(res.reason);
@@ -344,7 +344,7 @@ function shop(n: Npc, isCaravan: boolean) {
   const opts: ChoiceOption[] = [];
   if (G.pknots > 0)
     opts.push({
-      label: `핵 ${G.pknots}개를 판다 (${per * G.pknots}냥)`,
+      label: `핵 ${G.pknots}개를 판다 (${per * G.pknots}닢)`,
       fn: () => {
         G.money += per * G.pknots;
         G.pknots = 0;
@@ -355,7 +355,7 @@ function shop(n: Npc, isCaravan: boolean) {
     const v = P.mat === '금' ? 30 : SELLABLE.includes(P.mat ?? '') || P.revealed ? 4 : 0;
     if (v)
       opts.push({
-        label: `바꾼 머리카락을 판다 (${v * P.hair}냥)`,
+        label: `바꾼 머리카락을 판다 (${v * P.hair}닢)`,
         fn: () => {
           G.money += v * P.hair;
           P.hair = 0;
@@ -367,12 +367,12 @@ function shop(n: Npc, isCaravan: boolean) {
     const stock = isCaravan ? null : villageGoodStock(id, [n.home, innH]).total;
     const outOfStock = stock !== null && stock <= 0;
     opts.push({
-      label: `${info.name} 1${info.unit} 사기 (${info.price}냥${stock !== null ? `, 재고 ${stock}` : ''}, 가진 것 ${countItem(P.inv, id)})`,
+      label: `${info.name} 1${info.unit} 사기 (${info.price}닢${stock !== null ? `, 재고 ${stock}` : ''}, 가진 것 ${countItem(P.inv, id)})`,
       disabled: G.money < info.price || outOfStock,
       fn: () => {
         const res = buyVillageOrCaravanGood(id, isCaravan, [n.home, innH]);
         if (res.ok) {
-          log(`${J(`${info.name} 1${info.unit}`, '을', '를')} ${info.price}냥에 사서 소지품에 넣었다.`);
+          log(`${J(`${info.name} 1${info.unit}`, '을', '를')} ${info.price}닢에 사서 소지품에 넣었다.`);
         } else if (res.reason) {
           log(res.reason);
         }
@@ -390,7 +390,7 @@ function shop(n: Npc, isCaravan: boolean) {
     }).join(', ');
     const canPay = isCaravan || n.home.money >= total;
     opts.push({
-      label: `가진 물건 넘기기: ${what} (${total}냥${!isCaravan ? `, 상인 금고 ${n.home.money}냥` : ''})`,
+      label: `가진 물건 넘기기: ${what} (${total}닢${!isCaravan ? `, 상인 금고 ${n.home.money}닢` : ''})`,
       disabled: !canPay,
       fn: () => {
         if (!isCaravan) {
@@ -407,61 +407,61 @@ function shop(n: Npc, isCaravan: boolean) {
         P.inv = P.inv.filter((item, idx) => idx < RELIC_FIRST || item.n > 0);
         G.money += total;
         refreshVillageShortages();
-        log(`${J(what, '을', '를')} 넘기고 ${total}냥을 받았다.`);
+        log(`${J(what, '을', '를')} 넘기고 ${total}닢을 받았다.`);
       },
     });
   }
   if (isCaravan) {
     opts.push({
-      label: '상단 도매: 구호 빵 3덩이 묶음 (9냥 · 중개/구휼용)',
+      label: '상단 도매: 구호 빵 3덩이 묶음 (9닢 · 중개/구휼용)',
       disabled: G.money < 9,
       fn: () => {
         G.money -= 9;
         addItem(P.inv, 'bread', 3);
-        log('무역주 상단에게 빵 3덩이를 9냥(도매가)에 구했다.');
+        log('무역주 상단에게 빵 3덩이를 9닢(도매가)에 구했다.');
         shop(n, isCaravan);
       },
     });
     opts.push({
-      label: '상단 도매: 수입 가죽 2장 묶음 (4냥 · 공방 납품용)',
+      label: '상단 도매: 수입 가죽 2장 묶음 (4닢 · 공방 납품용)',
       disabled: G.money < 4,
       fn: () => {
         G.money -= 4;
         addItem(P.inv, 'hide', 2);
-        log('수입 가죽 2장을 4냥에 구했다.');
+        log('수입 가죽 2장을 4닢에 구했다.');
         shop(n, isCaravan);
       },
     });
     opts.push({
-      label: '상단 도매: 작업 도구 1점 (5냥)',
+      label: '상단 도매: 작업 도구 1점 (5닢)',
       disabled: G.money < 5,
       fn: () => {
         G.money -= 5;
         addItem(P.inv, 'tool', 1);
-        log('수입 작업 도구 1점을 5냥에 구했다.');
+        log('수입 작업 도구 1점을 5닢에 구했다.');
         shop(n, isCaravan);
       },
     });
     opts.push({
-      label: `사냥활 (35냥${countItem(P.inv, 'bow') > 0 ? ' · 이미 가짐' : ''})`,
+      label: `사냥활 (35닢${countItem(P.inv, 'bow') > 0 ? ' · 이미 가짐' : ''})`,
       disabled: G.money < 35 || countItem(P.inv, 'bow') > 0,
       fn: () => {
         G.money -= 35;
         addItem(P.inv, 'bow');
-        log('붉은 느릅나무 사냥활을 35냥에 샀다. 전투에서 사거리 4칸 [활 쏘기]를 쓸 수 있다.');
+        log('붉은 느릅나무 사냥활을 35닢에 샀다. 전투에서 사거리 4칸 [활 쏘기]를 쓸 수 있다.');
       },
     });
     opts.push({
-      label: `횃불 (12냥 · 가진 것 ${countItem(P.inv, 'torch')}개)`,
+      label: `횃불 (12닢 · 가진 것 ${countItem(P.inv, 'torch')}개)`,
       disabled: G.money < 12,
       fn: () => {
         G.money -= 12;
         addItem(P.inv, 'torch');
-        log('횃불 1개를 12냥에 샀다. 전투 중 야생동물에게 [위협 추방]으로 쓸 수 있다.');
+        log('횃불 1개를 12닢에 샀다. 전투 중 야생동물에게 [위협 추방]으로 쓸 수 있다.');
       },
     });
     opts.push({
-      label: '힘 씻는 비누 (일반 유물, 180냥)',
+      label: '힘 씻는 비누 (일반 유물, 180닢)',
       disabled: G.money < 180 || !!(P.soap ?? 0),
       fn: () => {
         G.money -= 180;
@@ -471,7 +471,7 @@ function shop(n: Npc, isCaravan: boolean) {
       },
     });
     opts.push({
-      label: '늘어나는 고무줄 (희귀 유물, 320냥)',
+      label: '늘어나는 고무줄 (희귀 유물, 320닢)',
       disabled: G.money < 320 || !!(P.rubberBand ?? 0),
       fn: () => {
         G.money -= 320;
@@ -482,7 +482,7 @@ function shop(n: Npc, isCaravan: boolean) {
     });
     // 사흘 이슬은 희귀 유물: 마을 장터에는 없고 무역주 상단만 가끔 들고 온다
     opts.push({
-      label: '사흘 이슬 (희귀, 500냥)',
+      label: '사흘 이슬 (희귀, 500닢)',
       disabled: G.money < 500,
       fn: () => {
         G.money -= 500;
@@ -492,7 +492,7 @@ function shop(n: Npc, isCaravan: boolean) {
       },
     });
     opts.push({
-      label: '바람통 팔찌 (일반, 150냥)',
+      label: '바람통 팔찌 (일반, 150닢)',
       disabled: G.money < 150 || !!P.bracelet,
       fn: () => {
         G.money -= 150;
@@ -502,7 +502,7 @@ function shop(n: Npc, isCaravan: boolean) {
       },
     });
     opts.push({
-      label: '대역 인형 (희귀, 800냥)',
+      label: '대역 인형 (희귀, 800닢)',
       disabled: G.money < 800 || !!P.doll,
       fn: () => {
         G.money -= 800;
@@ -512,7 +512,7 @@ function shop(n: Npc, isCaravan: boolean) {
       },
     });
     opts.push({
-      label: '만능 열쇠 (희귀, 350냥)',
+      label: '만능 열쇠 (희귀, 350닢)',
       disabled: G.money < 350 || !!P.skeletonKey,
       fn: () => {
         G.money -= 350;
@@ -523,32 +523,33 @@ function shop(n: Npc, isCaravan: boolean) {
     });
     if (G.smuggleFavor > 0) {
       opts.push({
-        label: `사흘 이슬 [밀수·은폐 특가] (350냥 · 신뢰 ${G.smuggleFavor}회)`,
+        label: `사흘 이슬 [밀수·은폐 특가] (350닢 · 신뢰 ${G.smuggleFavor}회)`,
         disabled: G.money < 350,
         fn: () => {
           G.money -= 350;
           G.pdew++;
           equipRelic('dew');
-          log('상인이 몰래 꺼낸 사흘 이슬을 350냥에 넘겨받았다.');
+          log('상인이 몰래 꺼낸 사흘 이슬을 350닢에 넘겨받았다.');
         },
       });
       opts.push({
-        label: '암시장 구호 빵 3덩이 [뒷거래] (6냥)',
+        label: '암시장 구호 빵 3덩이 [뒷거래] (6닢)',
         disabled: G.money < 6,
         fn: () => {
           G.money -= 6;
           for (let i = 0; i < 3; i++) addItem(P.inv, 'bread');
-          log('구호용 비축 빵 3덩이를 6냥에 빼돌려 받았다.');
+          log('구호용 비축 빵 3덩이를 6닢에 빼돌려 받았다.');
         },
       });
     }
   }
   if (!isCaravan) {
     opts.push({ label: '가축 거래 (소·양·닭 사기/팔기)', fn: () => livestockShop(n) });
+    opts.push(...mysteryOptions(n));
   }
   opts.push({ label: '곡식과 씨앗 거래', fn: () => farmShop(n, isCaravan) });
   opts.push({ label: '그만둔다', fn: () => {} });
-  choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}냥)`, opts, n);
+  choose(`“${isCaravan ? '무역주 물건이야. 유물도 있지.' : '뭐가 필요해?'}” (가진 돈 ${G.money}닢)`, opts, n);
 }
 
 /** 호숫가 낚시꾼의 집 상점: 낚싯대·미끼·찌 판매 및 물고기 매입 */
@@ -557,52 +558,52 @@ function fisherShop(n: Npc) {
   for (const rod of RODS) {
     const owned = countItem(P.inv, rod.id) > 0;
     opts.push({
-      label: owned ? `${rod.name} (보유 중)` : `${rod.name} 사기 (${rod.price}냥 — ${rod.desc})`,
+      label: owned ? `${rod.name} (보유 중)` : `${rod.name} 사기 (${rod.price}닢 — ${rod.desc})`,
       disabled: owned || G.money < rod.price,
       fn: () => {
         if (owned || G.money < rod.price) return;
         G.money -= rod.price;
         addItem(P.inv, rod.id, 1);
-        payFisherHouse(rod.price, `${rod.name} 판매 +${rod.price}냥`);
-        log(`${J(rod.name, '을', '를')} ${rod.price}냥에 샀다. 호수 물가에서 낚시할 수 있다.`);
+        payFisherHouse(rod.price, `${rod.name} 판매 +${rod.price}닢`);
+        log(`${J(rod.name, '을', '를')} ${rod.price}닢에 샀다. 호수 물가에서 낚시할 수 있다.`);
         fisherShop(n);
       },
     });
   }
   opts.push({
-    label: `지렁이 미끼 1개 사기 (${BAIT_PRICE}냥, 가진 것 ${countItem(P.inv, 'bait')})`,
+    label: `지렁이 미끼 1개 사기 (${BAIT_PRICE}닢, 가진 것 ${countItem(P.inv, 'bait')})`,
     disabled: G.money < BAIT_PRICE,
     fn: () => {
       if (G.money < BAIT_PRICE) return;
       G.money -= BAIT_PRICE;
       addItem(P.inv, 'bait', 1);
-      payFisherHouse(BAIT_PRICE, `미끼 판매 +${BAIT_PRICE}냥`);
-      log(`지렁이 미끼 1개를 ${BAIT_PRICE}냥에 샀다.`);
+      payFisherHouse(BAIT_PRICE, `미끼 판매 +${BAIT_PRICE}닢`);
+      log(`지렁이 미끼 1개를 ${BAIT_PRICE}닢에 샀다.`);
       fisherShop(n);
     },
   });
   opts.push({
-    label: `지렁이 미끼 5개 묶음 사기 (${BAIT_PRICE * 5}냥)`,
+    label: `지렁이 미끼 5개 묶음 사기 (${BAIT_PRICE * 5}닢)`,
     disabled: G.money < BAIT_PRICE * 5,
     fn: () => {
       const total = BAIT_PRICE * 5;
       if (G.money < total) return;
       G.money -= total;
       addItem(P.inv, 'bait', 5);
-      payFisherHouse(total, `미끼 5개 판매 +${total}냥`);
-      log(`지렁이 미끼 5개를 ${total}냥에 샀다.`);
+      payFisherHouse(total, `미끼 5개 판매 +${total}닢`);
+      log(`지렁이 미끼 5개를 ${total}닢에 샀다.`);
       fisherShop(n);
     },
   });
   opts.push({
-    label: `함정 찌 사기 (${TRAP_BOBBER_PRICE}냥, 가진 것 ${countItem(P.inv, 'trapBobber')} — 초록 막대 밖에서 게이지 감소 완화)`,
+    label: `함정 찌 사기 (${TRAP_BOBBER_PRICE}닢, 가진 것 ${countItem(P.inv, 'trapBobber')} — 초록 막대 밖에서 게이지 감소 완화)`,
     disabled: G.money < TRAP_BOBBER_PRICE,
     fn: () => {
       if (G.money < TRAP_BOBBER_PRICE) return;
       G.money -= TRAP_BOBBER_PRICE;
       addItem(P.inv, 'trapBobber', 1);
-      payFisherHouse(TRAP_BOBBER_PRICE, `함정 찌 판매 +${TRAP_BOBBER_PRICE}냥`);
-      log(`함정 찌를 ${TRAP_BOBBER_PRICE}냥에 샀다. (명품 낚싯대에 자동 장착)`);
+      payFisherHouse(TRAP_BOBBER_PRICE, `함정 찌 판매 +${TRAP_BOBBER_PRICE}닢`);
+      log(`함정 찌를 ${TRAP_BOBBER_PRICE}닢에 샀다. (명품 낚싯대에 자동 장착)`);
       fisherShop(n);
     },
   });
@@ -617,25 +618,25 @@ function fisherShop(n: Npc) {
       totalCount += cnt;
     }
     opts.push({
-      label: `잡은 물고기 전부 팔기 (${totalCount}마리, ${totalPay}냥)`,
+      label: `잡은 물고기 전부 팔기 (${totalCount}마리, ${totalPay}닢)`,
       fn: () => {
         for (const f of caughtFish) {
           const cnt = countItem(P.inv, f.id);
           if (cnt > 0) removeItem(P.inv, f.id, cnt);
         }
         G.money += totalPay;
-        log(`${J(n.name, '이', '가')} 낚은 물고기 ${totalCount}마리를 사들여 ${totalPay}냥을 받았다.`);
+        log(`${J(n.name, '이', '가')} 낚은 물고기 ${totalCount}마리를 사들여 ${totalPay}닢을 받았다.`);
         fisherShop(n);
       },
     });
     for (const f of caughtFish) {
       const cnt = countItem(P.inv, f.id);
       opts.push({
-        label: `${f.name} 1${f.unit} 팔기 (${f.price}냥, 가진 것 ${cnt})`,
+        label: `${f.name} 1${f.unit} 팔기 (${f.price}닢, 가진 것 ${cnt})`,
         fn: () => {
           if (!removeItem(P.inv, f.id, 1)) return;
           G.money += f.price;
-          log(`${J(f.name, '을', '를')} ${f.price}냥에 팔았다.`);
+          log(`${J(f.name, '을', '를')} ${f.price}닢에 팔았다.`);
           fisherShop(n);
         },
       });
@@ -664,7 +665,7 @@ function fisherShop(n: Npc) {
     },
   });
   opts.push({ label: '그만 물러난다', fn: () => {} });
-  choose(`“호수 냄새가 아주 좋구먼! 낚싯대나 미끼가 필요한가, 아니면 낚은 놈을 팔러 왔나?” (가진 돈 ${G.money}냥)`, opts, n);
+  choose(`“호수 냄새가 아주 좋구먼! 낚싯대나 미끼가 필요한가, 아니면 낚은 놈을 팔러 왔나?” (가진 돈 ${G.money}닢)`, opts, n);
 }
 
 function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
@@ -677,7 +678,7 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
     prompt,
     [
       {
-        label: '약점을 잡아 입막음 값을 뜯어낸다 (+15~40냥)',
+        label: '약점을 잡아 입막음 값을 뜯어낸다 (+15~40닢)',
         fn: () => { extortSecret(s); },
       },
       hasMeat
@@ -693,12 +694,12 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
             },
           }
         : {
-            label: '5냥을 보태 은폐를 돕는다 (호감 +25 · 밀수·교단 특혜)',
+            label: '5닢을 보태 은폐를 돕는다 (호감 +25 · 밀수·교단 특혜)',
             disabled: G.money < 5,
             fn: () => { coverSecretWithAid(s, 'silver'); },
           },
       {
-        label: captainAlive ? `경비대장에게 고발한다 (+${reward}냥)` : '경비대장이 자리에 없다',
+        label: captainAlive ? `경비대장에게 고발한다 (+${reward}닢)` : '경비대장이 자리에 없다',
         disabled: !captainAlive,
         fn: () => { reportSecretToCaptain(s); },
       },
@@ -717,7 +718,7 @@ function livestockShop(n: Npc) {
     const price = LIVESTOCK_PRICES[k];
     const refund = Math.round(price * 0.65);
     opts.push({
-      label: `${LIVESTOCK_LABELS[k]} 사기 (${price}냥 · 우리 집 ${cur}/${LIVESTOCK_CAP[k]}마리)`,
+      label: `${LIVESTOCK_LABELS[k]} 사기 (${price}닢 · 우리 집 ${cur}/${LIVESTOCK_CAP[k]}마리)`,
       disabled: cur >= LIVESTOCK_CAP[k] || G.money < price,
       fn: () => {
         buyLivestockForHouse(P.home, k, n.home, true);
@@ -726,7 +727,7 @@ function livestockShop(n: Npc) {
     });
     if (cur > 0) {
       opts.push({
-        label: `${LIVESTOCK_LABELS[k]} 팔기 (+${refund}냥)`,
+        label: `${LIVESTOCK_LABELS[k]} 팔기 (+${refund}닢)`,
         fn: () => {
           sellLivestockFromHouse(P.home, k, n.home, true);
           livestockShop(n);
@@ -735,7 +736,7 @@ function livestockShop(n: Npc) {
     }
   }
   opts.push({ label: '돌아간다', fn: () => shop(n, false) });
-  choose(`“튼튼한 가축들이야. 우리 집 마굿간에 들이거나 내다 팔 수 있지.” (가진 돈 ${G.money}냥)`, opts, n);
+  choose(`“튼튼한 가축들이야. 우리 집 마굿간에 들이거나 내다 팔 수 있지.” (가진 돈 ${G.money}닢)`, opts, n);
 }
 
 /** 곁에 있는 가축(소·양·닭)과 상호작용한다 */
@@ -830,7 +831,7 @@ export function talk() {
     if (feedId || G.money >= 10) {
       const feedLabel = feedId
         ? `${ITEM_NAMES[feedId] ?? feedId} 1개를 내밀어 달랜다 (5대 욕구 ${tier + 1}/3단계)`
-        : `음식을 사서 내민다 (10냥 · 5대 욕구 ${tier + 1}/3단계)`;
+        : `음식을 사서 내민다 (10닢 · 5대 욕구 ${tier + 1}/3단계)`;
       twOpts.push({
         label: feedLabel,
         fn: () => {
@@ -950,18 +951,25 @@ export function talk() {
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
     else if (storageNear) openAnyStorageMenu(storageNear);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
+    else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }
   // 지도에서 고른 사람이 곁에 있으면 그 사람, 아니면 바라보는 칸의 사람(흰 테두리: render.ts), 아니면 곁의 아무나
   const n = c.find((x) => x === G.sel) || facingUnit(c) || c[0];
   G.sel = n;
+  if (n.jailedUntil && n.jailedUntil > G.mins) {
+    n.met = true;
+    if (mysteryTalk(n)) return;
+    say(n, '“초소 철창 안에서는 아무것도 할 수 없다.”');
+    return;
+  }
   if (n.fugitive && !n.asked) {
     fugitiveMeet(n);
     return;
   }
   if (ch3Talk(n)) return; // 프롤로그 3장 교실 (철의 기사, 친구, 반 아이들)
-  // 기둥 살해 사건의 단서를 쥔 사람이면 그 이야기부터
+  // 현자 살해 사건(4단계 대면)
   if (mysteryTalk(n)) return;
   if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
   if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
@@ -970,7 +978,7 @@ export function talk() {
       ? G.secrets.filter((s) => s.status === 'hidden' && s.clues.includes('witness'))
       : [];
   const reportOpts: ChoiceOption[] = reportableSecrets.map((s) => ({
-    label: `${secretHouseLabel(B[s.houseIdx])}의 비밀 은닉을 고발한다 (+${s.kind === 'twistedKin' ? 45 : 30}냥)`,
+    label: `${secretHouseLabel(B[s.houseIdx])}의 비밀 은닉을 고발한다 (+${s.kind === 'twistedKin' ? 45 : 30}닢)`,
     fn: () => { reportSecretToCaptain(s); },
   }));
   if (n.job === '경비대장' && P.mat && P.stage < 2 && !P.fugitive) {
@@ -978,8 +986,9 @@ export function talk() {
     const ok = ['war', 'sell', 'rare'].includes(P.matKind ?? '');
     choose(`“2단계? 연방 기관에서만 가르친다. 중앙주까지 가서 2년이다. 학비를 내든가, 쓸 만한 재질이면 복무 계약을 하든가.”`, [
       ...reportOpts,
+      ...mysteryOptions(n),
       {
-        label: '학비를 내고 간다 (3000냥, 2년)',
+        label: '학비를 내고 간다 (3000닢, 2년)',
         disabled: G.money < 3000,
         fn: () => {
           G.money -= 3000;
@@ -1024,21 +1033,21 @@ export function talk() {
       const breadStock = villageGoodStock('bread', [innH, n.home]).total;
       const stewStock = villageGoodStock('stew', [innH, n.home]).total;
       const urgent = G.crisis?.kind === 'bear' ? ' 곰 때문에 고기 구하기가 하늘의 별 따기야.' : '';
-      choose(`“갓 구운 빵이나 따뜻한 식사가 필요해?${urgent}” (가진 돈 ${G.money}냥)`, [
+      choose(`“갓 구운 빵이나 따뜻한 식사가 필요해?${urgent}” (가진 돈 ${G.money}닢)`, [
         {
-          label: `빵 1덩이 사기 (${GOODS.bread.price}냥, 재고 ${breadStock}, 가진 것 ${countItem(P.inv, 'bread')})`,
+          label: `빵 1덩이 사기 (${GOODS.bread.price}닢, 재고 ${breadStock}, 가진 것 ${countItem(P.inv, 'bread')})`,
           disabled: G.money < GOODS.bread.price || breadStock <= 0,
           fn: () => {
             const res = buyVillageOrCaravanGood('bread', false, [innH, n.home]);
-            if (res.ok) log(`빵 1덩이를 ${GOODS.bread.price}냥에 사서 소지품에 넣었다.`);
+            if (res.ok) log(`빵 1덩이를 ${GOODS.bread.price}닢에 사서 소지품에 넣었다.`);
           },
         },
         {
-          label: `따뜻한 식사 1그릇 사기 (${GOODS.stew.price}냥, 재고 ${stewStock}, 가진 것 ${countItem(P.inv, 'stew')})`,
+          label: `따뜻한 식사 1그릇 사기 (${GOODS.stew.price}닢, 재고 ${stewStock}, 가진 것 ${countItem(P.inv, 'stew')})`,
           disabled: G.money < GOODS.stew.price || stewStock <= 0,
           fn: () => {
             const res = buyVillageOrCaravanGood('stew', false, [innH, n.home]);
-            if (res.ok) log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}냥에 사서 소지품에 넣었다.`);
+            if (res.ok) log(`따뜻한 식사 1그릇을 ${GOODS.stew.price}닢에 사서 소지품에 넣었다.`);
           },
         },
         {
@@ -1046,6 +1055,7 @@ export function talk() {
           fn: () => say(n, villageBriefingText('inn')),
         },
         ...deliveryOptions(n, ['meat', 'flour', 'egg', 'milk'], reopenInn),
+        ...mysteryOptions(n),
         ...(activeSecrets().length > 0 && !pMonster()
           ? [
               {
@@ -1086,7 +1096,7 @@ export function talk() {
             ...(P.home && curLock < 1
               ? [
                   {
-                    label: `나무 빗장을 산다 (${LOCK_PRICES[1]}냥)`,
+                    label: `나무 빗장을 산다 (${LOCK_PRICES[1]}닢)`,
                     disabled: G.money < LOCK_PRICES[1],
                     fn: () => {
                       buyLock(n, 1);
@@ -1097,7 +1107,7 @@ export function talk() {
             ...(P.home && curLock < 2
               ? [
                   {
-                    label: `쇠 자물쇠를 산다 (${LOCK_PRICES[2]}냥)`,
+                    label: `쇠 자물쇠를 산다 (${LOCK_PRICES[2]}닢)`,
                     disabled: G.money < LOCK_PRICES[2],
                     fn: () => {
                       buyLock(n, 2);
@@ -1106,7 +1116,7 @@ export function talk() {
                 ]
               : []),
             {
-              label: `자물쇠 따개를 산다 (${LOCKPICK_PRICE}냥, 보유 ${countItem(P.inv, 'lockpick')}개)`,
+              label: `자물쇠 따개를 산다 (${LOCKPICK_PRICE}닢, 보유 ${countItem(P.inv, 'lockpick')}개)`,
               disabled: G.money < LOCKPICK_PRICE,
               fn: () => {
                 buyLockpick(n);
@@ -1117,9 +1127,10 @@ export function talk() {
     if (deliv.length || lockOpts.length) {
       n.met = true;
       const l = talkLine(n) ?? (lockOpts.length ? '자물쇠나 따개가 필요해?' : '재료가 마침 필요했어.');
-      choose(`“${l}” (가진 돈 ${G.money}냥)`, [
+      choose(`“${l}” (가진 돈 ${G.money}닢)`, [
         ...deliv,
         ...lockOpts,
+        ...mysteryOptions(n),
         { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
         { label: '길을 묻는다', fn: () => askWay(n) },
         { label: '그만 간다', fn: () => {} },
@@ -1131,9 +1142,9 @@ export function talk() {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     const l = talkLine(n);
-    choose(`“${l ?? '숲 가장자리 짐승은 내가 쫓아.'}” (가진 돈 ${G.money}냥)`, [
+    choose(`“${l ?? '숲 가장자리 짐승은 내가 쫓아.'}” (가진 돈 ${G.money}닢)`, [
       {
-        label: '사냥활 한 자루를 맞춘다 (35냥)',
+        label: '사냥활 한 자루를 맞춘다 (35닢)',
         disabled: G.money < 35,
         fn: () => {
           ensureHouseFields(n.home);
@@ -1141,7 +1152,7 @@ export function talk() {
           n.home.money += 35;
           n.home.dailyEarned = (n.home.dailyEarned ?? 0) + 35;
           addItem(P.inv, 'bow');
-          log(`${J(n.name, '에게서', '에게서')} 사냥활을 35냥에 구했다. 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.`);
+          log(`${J(n.name, '에게서', '에게서')} 사냥활을 35닢에 구했다. 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.`);
         },
       },
       { label: '길을 묻는다', fn: () => askWay(n) },
@@ -1200,7 +1211,7 @@ export function buyLockpick(smith: Npc): boolean {
   smith.home.money += LOCKPICK_PRICE;
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + LOCKPICK_PRICE;
   addItem(P.inv, 'lockpick', 1);
-  log(`대장장이에게 자물쇠 따개를 ${LOCKPICK_PRICE}냥에 맞췄다.`);
+  log(`대장장이에게 자물쇠 따개를 ${LOCKPICK_PRICE}닢에 맞췄다.`);
   return true;
 }
 
@@ -1216,7 +1227,7 @@ export function buyLock(smith: Npc, level: 1 | 2): boolean {
   smith.home.money += price;
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + price;
   P.home.lock = level;
-  log(level === 2 ? `대장장이에게 쇠 자물쇠를 ${price}냥에 맞춰 집 궤짝에 채웠다.` : `대장장이에게 나무 빗장을 ${price}냥에 맞춰 집 궤짝에 달았다.`);
+  log(level === 2 ? `대장장이에게 쇠 자물쇠를 ${price}닢에 맞춰 집 궤짝에 채웠다.` : `대장장이에게 나무 빗장을 ${price}닢에 맞춰 집 궤짝에 달았다.`);
   return true;
 }
 
@@ -1248,7 +1259,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
   const donorOpts: ChoiceOption[] = canDonateMat
     ? [
         {
-          label: `${n.mat} 재질(무작위 팔다리 1곳)을 돈으로 산다 (${partPrice}냥)`,
+          label: `${n.mat} 재질(무작위 팔다리 1곳)을 돈으로 산다 (${partPrice}닢)`,
           disabled: G.money < partPrice,
           fn: () => { takeMatPartFromNpc(n, partPrice); },
         },
@@ -1291,6 +1302,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     : [];
   choose(`“${line}”`, [
     ...reportOpts,
+    ...mysteryOptions(n),
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,
@@ -1318,7 +1330,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     }
     if (n.home.noStone) {
       helpOpts.push({
-        label: `보온석 값 대신 내주기 (${G.stonePrice}냥 · 호감 +12)`,
+        label: `보온석 값 대신 내주기 (${G.stonePrice}닢 · 호감 +12)`,
         disabled: G.money < G.stonePrice,
         fn: () => {
           G.money -= G.stonePrice;
@@ -1327,20 +1339,20 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
           for (const m of family(n.home)) addBond(m, 12);
           recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
           setCallback(n, 'coldHelp');
-          log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}냥을 대신 치러 주었다.`);
+          log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
           rumorOf('playerPaidStone', { player: P.name, who: n.name });
         },
       });
     }
     if (n.home.hunger >= 2) {
       helpOpts.push({
-        label: '20냥을 쥐여준다',
+        label: '20닢을 쥐여준다',
         disabled: G.money < 20,
         fn: () => {
           G.money -= 20;
           n.home.money += 20;
           for (const m of family(n.home)) addBond(m, 15);
-          recordPlayerBond(n, '굶던 날 주인공에게 20냥을 도움받아 급한 불을 껐다.', undefined, true);
+          recordPlayerBond(n, '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
           setCallback(n, 'moneyHelp');
           log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
           rumorOf('playerGaveMoney', { player: P.name, who: n.name });

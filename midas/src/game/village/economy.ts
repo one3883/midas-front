@@ -57,7 +57,7 @@ export function settle() {
       }
     }
 
-    // 21시 저녁 식사: 냥이 아니라 곳간의 실제 작물·식품을 꺼내 먹는다
+    // 21시 저녁 식사: 닢이 아니라 곳간의 실제 작물·식품을 꺼내 먹는다
     eatDinnerWithGifts(h); // 주인공이 준 것이 식탁에 오르면 식구 마음이 풀린다 (village/gifts.ts)
 
     if (seasonOf(dayOf()) !== '겨울') {
@@ -68,12 +68,12 @@ export function settle() {
       h.money -= G.stonePrice;
       h.dailySpent = (h.dailySpent ?? 0) + G.stonePrice;
       if (stoneKeeper && h !== stoneKeeper.home) {
-        // 보온석 대금 중 1냥은 관리·배달 수수료로 관리인 집(장터 집)에, 나머지는 무역주 원가로 지출
+        // 보온석 대금 중 1닢은 관리·배달 수수료로 관리인 집(장터 집)에, 나머지는 무역주 원가로 지출
         stoneKeeper.home.money += 1;
         stoneKeeper.home.dailyEarned = (stoneKeeper.home.dailyEarned ?? 0) + 1;
         stoneKeeper.dailyPay = (stoneKeeper.dailyPay ?? 0) + 1;
         G.econStats.servicePaid += 1;
-        addHouseLog(stoneKeeper.home, `${stoneKeeper.name}: 보온석 배달 수수료 +1냥`);
+        addHouseLog(stoneKeeper.home, `${stoneKeeper.name}: 보온석 배달 수수료 +1닢`);
       }
       h.noStone = false;
       h.coldNights = 0;
@@ -196,7 +196,7 @@ export function finishTransform(a: Npc) {
     rumor(`${J(a.name, '이', '가')} 손을 돌로 굳혔어. 강꾼 품삯이 좋거든. 그 손은 다시 안 돌아와.`);
   } else {
     a.home.money += 40;
-    log(`${J(a.name, '이', '가')} ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40냥.`);
+    log(`${J(a.name, '이', '가')} ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40닢.`);
     rumor(`${J(a.name, '이', '가')} 팔을 팔았대. ${a.mat} 팔은 무역주에서 쓸 데가 있다나.`);
   }
 }
@@ -391,7 +391,7 @@ function stolenWhatText(th: NonNullable<Npc['theft']>): string {
     const c = CROPS[th.cropId];
     return `${c ? c.name : '곡식'} ${th.qty}${c ? c.unit : '개'}`;
   }
-  if (th.cash) return `${th.cash}냥`;
+  if (th.cash) return `${th.cash}닢`;
   return '';
 }
 
@@ -692,7 +692,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   if (pleader && !P.gone && !pMonster() && (atHome || nearP)) {
     choose(`${pleader.name}(${a.name}의 식구)가 ${atHome ? '네 집 문을 두드린다' : '달려와 네 소매를 붙잡는다'}. “저 안에 아직 ${a.name}이 있어. 헌터들이 깨기 전에… 제발.”`, [
       {
-        label: '먹을 것을 쥐여주고 황무지로 데려간다 (10냥)',
+        label: '먹을 것을 쥐여주고 황무지로 데려간다 (10닢)',
         disabled: G.money < 10,
         fn: () => {
           // 먹이를 준 사람을 따른다 (욕구 3단계 소속)

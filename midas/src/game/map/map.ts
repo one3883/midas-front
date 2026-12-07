@@ -181,6 +181,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
   return b;
 }
 export const pillarH = room('기둥의 집', 9, 6), school = room('무상 학교', 9, 5);
+pillarH.name = '현자의 집';
 export const depot = room('보온석 창고', 7, 5), guardH = room('경비 초소');
 export const houses = ['약초꾼의 집', '수레 공방', '목수의 집', '철의 기사 집', '농가', '주인공 집', '재봉사 집', '골목 동쪽 집', '골목 서쪽 집', '강둑집'].map(name => name === '철의 기사 집' ? room(name, 11, 10) : room(name));
 export const familyHouse = houses[3];

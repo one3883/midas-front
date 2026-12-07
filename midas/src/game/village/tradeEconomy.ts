@@ -3,7 +3,7 @@
 // 원칙:
 // 1) 임시 외부 품삯 대신 실제 재료를 사고 가공해 팔거나 수리·진료·운반 서비스로 돈을 번다.
 // 2) 난수는 eventRandom/chance만 사용해 시뮬레이션 재현성을 유지한다.
-// 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 냥이 들어온다.
+// 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
 import { J } from '../core/korean';
 import { chance, hash01 } from '../core/random';
@@ -91,7 +91,7 @@ function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, not
     addGood(buyer, goodId, take);
     bought += take;
     G.econStats.tradedGoods += take;
-    if (noteTag) addHouseLog(seller, `${info.name} ${take}${info.unit} 판매 (+${cost}냥)`);
+    if (noteTag) addHouseLog(seller, `${info.name} ${take}${info.unit} 판매 (+${cost}닢)`);
   }
   return bought;
 }
@@ -203,8 +203,8 @@ function stepMill(d: number) {
       const pay = transferMoney(millH, hand.home, Math.min(5, 2 + milled), hand);
       if (pay > 0) {
         G.econStats.servicePaid += pay;
-        addHouseLog(hand.home, `${hand.name}: 방앗간 일손 품삯 +${pay}냥`);
-        addNpcLog(hand, `방앗간 제분을 도와 ${pay}냥을 받았다`);
+        addHouseLog(hand.home, `${hand.name}: 방앗간 일손 품삯 +${pay}닢`);
+        addNpcLog(hand, `방앗간 제분을 도와 ${pay}닢을 받았다`);
       }
     }
   }
@@ -283,9 +283,9 @@ function stepCarriersAndMerchants(d: number) {
     const pay = transferMoney(cli, c.home, 4, c);
     if (pay > 0) {
       G.econStats.servicePaid += pay;
-      addHouseLog(cli, `${c.name}에게 물건 운반비 -${pay}냥`);
-      addHouseLog(c.home, `${c.name}: 물자 운반품 +${pay}냥`);
-      addNpcLog(c, `장터와 가게 사이 짐을 나르고 ${pay}냥을 받았다`);
+      addHouseLog(cli, `${c.name}에게 물건 운반비 -${pay}닢`);
+      addHouseLog(c.home, `${c.name}: 물자 운반품 +${pay}닢`);
+      addNpcLog(c, `장터와 가게 사이 짐을 나르고 ${pay}닢을 받았다`);
     }
   }
 
@@ -312,7 +312,7 @@ function stepCarriersAndMerchants(d: number) {
   // 장터 좌판 유지·외지 물자 중개 수익 (장터에 매물이 도는 날 실제 상인 중개 수입 반영)
   const marketActivity = houses.reduce((s, h) => s + Object.values(h.forSale ?? {}).reduce((a, b) => a + b, 0) + Object.values(h.goods ?? {}).reduce((a, b) => a + b, 0), 0);
   if (marketActivity > 0) {
-    // 여유 자금이 있는 판매 가구들이 장터 자리·중개 대가로 1냥씩 정산 (최대 5냥)
+    // 여유 자금이 있는 판매 가구들이 장터 자리·중개 대가로 1닢씩 정산 (최대 5닢)
     let stallFees = 0;
     for (const s of houses) {
       if (s === merchH || stallFees >= 5) break;
@@ -329,8 +329,8 @@ function stepCarriersAndMerchants(d: number) {
   }
   if (brokerage > 0) {
     G.econStats.servicePaid += brokerage;
-    addHouseLog(merchH, `${merchant.name}: 장터 교역 중개 수익 +${brokerage}냥`);
-    addNpcLog(merchant, `장터 물자 중개로 ${brokerage}냥을 벌었다`);
+    addHouseLog(merchH, `${merchant.name}: 장터 교역 중개 수익 +${brokerage}닢`);
+    addNpcLog(merchant, `장터 물자 중개로 ${brokerage}닢을 벌었다`);
   }
 }
 
@@ -366,8 +366,8 @@ function stepCraftAndRepairs(d: number) {
           addGood(th, 'cloth', -1);
           addGood(buyer, 'cloth', 1);
           G.econStats.tradedGoods += 1;
-          addHouseLog(th, `${tailor.name}: 작업복·방한복 판매 +${paid}냥`);
-          addHouseLog(buyer, '방한복·작업복 구입 (-8냥)');
+          addHouseLog(th, `${tailor.name}: 작업복·방한복 판매 +${paid}닢`);
+          addHouseLog(buyer, '방한복·작업복 구입 (-8닢)');
         }
       }
     }
@@ -390,12 +390,12 @@ function stepCraftAndRepairs(d: number) {
     for (const cli of targets) {
       const fee = transferMoney(cli, sh, 2, smith);
       earned += fee;
-      if (fee > 0) addHouseLog(cli, `대장간 도구·날 정비 (-${fee}냥)`);
+      if (fee > 0) addHouseLog(cli, `대장간 도구·날 정비 (-${fee}닢)`);
     }
     if (earned > 0) {
       G.econStats.servicePaid += earned;
-      addHouseLog(sh, `${smith.name}: 도구·날 정비 수익 +${earned}냥`);
-      addNpcLog(smith, `농기구와 칼날을 손봐 ${earned}냥을 벌었다`);
+      addHouseLog(sh, `${smith.name}: 도구·날 정비 수익 +${earned}닢`);
+      addNpcLog(smith, `농기구와 칼날을 손봐 ${earned}닢을 벌었다`);
     }
   }
 
@@ -411,12 +411,12 @@ function stepCraftAndRepairs(d: number) {
     for (const cli of targets) {
       const fee = transferMoney(cli, ch, 3, carp);
       earned += fee;
-      if (fee > 0) addHouseLog(cli, `수레 바퀴·집 수선 (-${fee}냥)`);
+      if (fee > 0) addHouseLog(cli, `수레 바퀴·집 수선 (-${fee}닢)`);
     }
     if (earned > 0) {
       G.econStats.servicePaid += earned;
-      addHouseLog(ch, `${carp.name}: 수레·목공 수선 +${earned}냥`);
-      addNpcLog(carp, `수레와 창고 문을 고쳐 ${earned}냥을 벌었다`);
+      addHouseLog(ch, `${carp.name}: 수레·목공 수선 +${earned}닢`);
+      addNpcLog(carp, `수레와 창고 문을 고쳐 ${earned}닢을 벌었다`);
     }
   }
 }
@@ -442,7 +442,7 @@ function stepClinic(d: number) {
     const allowDiscount = mercyByKindness || mercyByLoyalty;
 
     if (!allowDiscount && p.home.money < 3) {
-      addNpcLog(p, `${doc.name} 의원이 진료비(3냥)가 없다며 돌려보냈다`);
+      addNpcLog(p, `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
       if (doc.life && p.life) {
         recordMutualAction(doc, p, {
           aText: `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
@@ -483,18 +483,18 @@ function stepClinic(d: number) {
       if (fee > 0) {
         earned += fee;
         treated++;
-        addHouseLog(h, `의원 집 상비약·진료 (-${fee}냥)`);
+        addHouseLog(h, `의원 집 상비약·진료 (-${fee}닢)`);
       }
     }
   }
   if (earned > 0) {
     G.econStats.servicePaid += earned;
-    addHouseLog(dh, `${doc.name}: 진료·약재 수익 +${earned}냥`);
-    addNpcLog(doc, `오늘 ${treated}곳을 돌보고 ${earned}냥을 받았다`);
+    addHouseLog(dh, `${doc.name}: 진료·약재 수익 +${earned}닢`);
+    addNpcLog(doc, `오늘 ${treated}곳을 돌보고 ${earned}닢을 받았다`);
   }
 }
 
-/** 17:30 여관 식사·숙박 영업 및 무역주 상단·외부 행상 수출 (외부 냥 유입) */
+/** 17:30 여관 식사·숙박 영업 및 무역주 상단·외부 행상 수출 (외부 닢 유입) */
 function stepInnAndExports(d: number) {
   // 1) 여관: 마을 내 외지인의 식사·숙박 (외부 화폐 유입) + 돈 있는 가구 외식/식량 보충
   const innOwner = G.npcs.find((n) => n.job === '여관 주인' && canWorkToday(n, d));
@@ -549,12 +549,12 @@ function stepInnAndExports(d: number) {
     }
     const totalInn = innRev + localRev;
     if (totalInn > 0) {
-      innH.lastGoodsInfo = `여관 매출 +${totalInn}냥`;
-      addHouseLog(innH, `${innOwner.name}: 중앙 여관 음식·숙박 +${totalInn}냥`);
+      innH.lastGoodsInfo = `여관 매출 +${totalInn}닢`;
+      addHouseLog(innH, `${innOwner.name}: 중앙 여관 음식·숙박 +${totalInn}닢`);
       const share = Math.max(2, Math.floor(totalInn * 0.45));
       const paidShare = transferMoney(innH, innOwner.home, share, innOwner);
-      if (paidShare > 0) addHouseLog(innOwner.home, `${innOwner.name}: 중앙 여관 운영 몫 +${paidShare}냥`);
-      addNpcLog(innOwner, `중앙 여관 영업으로 ${totalInn}냥을 올렸다`);
+      if (paidShare > 0) addHouseLog(innOwner.home, `${innOwner.name}: 중앙 여관 운영 몫 +${paidShare}닢`);
+      addNpcLog(innOwner, `중앙 여관 영업으로 ${totalInn}닢을 올렸다`);
     }
   }
 
@@ -577,7 +577,7 @@ function stepInnAndExports(d: number) {
       h.dailyEarned = (h.dailyEarned ?? 0) + rev;
       G.econStats.exported += rev;
       unitsLeft -= sell;
-      addHouseLog(h, `${hasCaravan ? '상단' : '행상'}에 ${GOODS[id].name} ${sell}${GOODS[id].unit} 수출 (+${rev}냥)`);
+      addHouseLog(h, `${hasCaravan ? '상단' : '행상'}에 ${GOODS[id].name} ${sell}${GOODS[id].unit} 수출 (+${rev}닢)`);
     }
   }
 }
@@ -605,7 +605,7 @@ function stepProvinceTreasury(d: number) {
   lordH.money += grant;
   lordH.dailyEarned = (lordH.dailyEarned ?? 0) + grant;
   G.econStats.exported += grant;
-  addHouseLog(lordH, `연방 무상학교·행정 교부금 +${grant}냥`);
+  addHouseLog(lordH, `연방 무상학교·행정 교부금 +${grant}닢`);
 
   // 2) 세금 실무자: 5일마다 보유 땅·살림 기준 차등 주세 징수 (굶는·빈곤 집은 소액만 납부 가능 시 징수)
   const clerk = G.npcs.find((n) => n.job === '세금 실무자' && canWorkToday(n, d));
@@ -618,13 +618,13 @@ function stepProvinceTreasury(d: number) {
     if (due <= 0 || h.money < due) continue; // 영주 일상 주세는 낼 형편이 되는 집에서만 현금 수납
     const paid = transferMoney(h, lordH, due);
     totalTax += paid;
-    if (paid > 0) addHouseLog(h, `주세 납부 (-${paid}냥)`);
+    if (paid > 0) addHouseLog(h, `주세 납부 (-${paid}닢)`);
   }
   if (totalTax > 0) {
     G.econStats.taxCollected += totalTax;
-    lordH.lastGoodsInfo = `주세 수납 +${totalTax}냥`;
-    addHouseLog(lordH, `${clerk.name}: 보유 땅·살림 기준 주세 +${totalTax}냥`);
-    addNpcLog(clerk, `집집마다 보유 땅·살림을 살펴 주세 ${totalTax}냥을 거뒀다`);
+    lordH.lastGoodsInfo = `주세 수납 +${totalTax}닢`;
+    addHouseLog(lordH, `${clerk.name}: 보유 땅·살림 기준 주세 +${totalTax}닢`);
+    addNpcLog(clerk, `집집마다 보유 땅·살림을 살펴 주세 ${totalTax}닢을 거뒀다`);
   }
 }
 
@@ -645,13 +645,13 @@ function stepEarthAndRiverWorkers(d: number) {
       if (!cli || cli === n.home || cli.money < 6) break;
       const pay = transferMoney(cli, n.home, 2, n);
       earned += pay;
-      if (pay > 0) addHouseLog(cli, `흙 보수·운반비 (-${pay}냥)`);
+      if (pay > 0) addHouseLog(cli, `흙 보수·운반비 (-${pay}닢)`);
     }
     cursor += 1;
     if (earned > 0) {
       G.econStats.servicePaid += earned;
-      addHouseLog(n.home, `${n.name}: 남은 흙 보수 품 +${earned}냥`);
-      addNpcLog(n, `버려진 땅에서 흙을 긁어 날라 ${earned}냥을 받았다`);
+      addHouseLog(n.home, `${n.name}: 남은 흙 보수 품 +${earned}닢`);
+      addNpcLog(n, `버려진 땅에서 흙을 긁어 날라 ${earned}닢을 받았다`);
     }
   }
 
@@ -663,8 +663,8 @@ function stepEarthAndRiverWorkers(d: number) {
     n.home.dailyEarned = (n.home.dailyEarned ?? 0) + rev;
     n.dailyPay = (n.dailyPay ?? 0) + rev;
     G.econStats.exported += rev;
-    addHouseLog(n.home, `${n.name}: 강물 채취물 판매 +${rev}냥`);
-    addNpcLog(n, `돌손으로 강에서 원석을 떠내 ${rev}냥을 벌었다`);
+    addHouseLog(n.home, `${n.name}: 강물 채취물 판매 +${rev}닢`);
+    addNpcLog(n, `돌손으로 강에서 원석을 떠내 ${rev}닢을 벌었다`);
   }
 
   // 3) 농사 품꾼: 밭 품일을 못 나간 날에는 심부름·약재 손질로 소액 실수령
@@ -677,8 +677,8 @@ function stepEarthAndRiverWorkers(d: number) {
     const pay = transferMoney(sponsor, n.home, 2, n);
     if (pay > 0) {
       G.econStats.servicePaid += pay;
-      addHouseLog(n.home, `${n.name}: 심부름 품삯 +${pay}냥`);
-      addNpcLog(n, `밭 품일이 비어 마을 심부름으로 ${pay}냥을 받았다`);
+      addHouseLog(n.home, `${n.name}: 심부름 품삯 +${pay}닢`);
+      addNpcLog(n, `밭 품일이 비어 마을 심부름으로 ${pay}닢을 받았다`);
     }
   }
 }
@@ -703,21 +703,21 @@ function stepPublicPayroll(d: number) {
     const paid = transferMoney(lordH, n.home, rate, n);
     paidTotal += paid;
     if (paid > 0) {
-      addHouseLog(n.home, `${n.name}: 주 봉급·수당 +${paid}냥`);
-      addNpcLog(n, `관저에서 ${n.job} 봉급 ${paid}냥을 받았다`);
+      addHouseLog(n.home, `${n.name}: 주 봉급·수당 +${paid}닢`);
+      addNpcLog(n, `관저에서 ${n.job} 봉급 ${paid}닢을 받았다`);
     } else {
       addNpcLog(n, '관저 금고가 비어 오늘 봉급이 밀렸다');
     }
   }
   if (paidTotal > 0) {
     G.econStats.stipendPaid += paidTotal;
-    addHouseLog(lordH, `공공·치안·학교 봉급 지급 (-${paidTotal}냥)`);
+    addHouseLog(lordH, `공공·치안·학교 봉급 지급 (-${paidTotal}닢)`);
   }
 }
 
 /** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식·술 값을 낸다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
 export function stepTavernVisit(n: Npc, d: number) {
-  if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '기둥') return;
+  if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '현자') return;
   const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
   if (n.tavernSlot === slot) return;
   n.tavernSlot = slot;
@@ -773,8 +773,8 @@ export function stepTavernVisit(n: Npc, d: number) {
   if (copingOf(n) === '술' && traumaBand(n) >= 1) addTrauma(n, -COPING_RELIEF);
 
   if (reckless && (!hasSurplus || n.home.hunger > 0)) {
-    addHouseLog(n.home, `${n.name}: 살림·보온석 돈도 빠듯한데 여관에서 혼자 ${GOODS[item].name} 사 먹음 (-${paid}냥)`);
-    addNpcLog(n, `집안 사정을 뒤로하고 여관에서 혼자 ${GOODS[item].name}을 ${paid}냥에 사 먹었다`);
+    addHouseLog(n.home, `${n.name}: 살림·보온석 돈도 빠듯한데 여관에서 혼자 ${GOODS[item].name} 사 먹음 (-${paid}닢)`);
+    addNpcLog(n, `집안 사정을 뒤로하고 여관에서 혼자 ${GOODS[item].name}을 ${paid}닢에 사 먹었다`);
     for (const m of family(n.home)) {
       if (m !== n && n.life && m.life) {
         addTrauma(m, 12, 'tavern', n.name);
@@ -793,8 +793,8 @@ export function stepTavernVisit(n: Npc, d: number) {
   }
 
   addTrauma(n, -4);
-  addHouseLog(n.home, `${n.name}: 여관에서 ${GOODS[item].name} 사 먹음 (-${paid}냥)`);
-  addNpcLog(n, `여관에서 ${GOODS[item].name}을 ${paid}냥에 사 먹고 이야기를 나눴다`);
+  addHouseLog(n.home, `${n.name}: 여관에서 ${GOODS[item].name} 사 먹음 (-${paid}닢)`);
+  addNpcLog(n, `여관에서 ${GOODS[item].name}을 ${paid}닢에 사 먹고 이야기를 나눴다`);
 }
 
 /**
@@ -886,7 +886,7 @@ export function stepCopingRelief(d: number) {
 export function stepHomeBreakdowns(d: number) {
   for (const n of G.npcs.slice()) {
     if (traumaBand(n) < 3) continue;
-    if (n.job === '아이' || n.job === '기둥' || n.outsider || n.home.visitor) continue;
+    if (n.job === '아이' || n.job === '현자' || n.outsider || n.home.visitor) continue;
     if (n.tavernSlot?.startsWith(`${d}:`)) continue; // 오늘은 이미 여관에서 판정받았다
     if (bidA[I(n.x, n.y)] !== B.indexOf(n.home)) continue;
     handleBreakdown(n, breakdownOf(n, d), 'home');

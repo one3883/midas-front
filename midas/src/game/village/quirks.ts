@@ -35,14 +35,14 @@ const Q = quirkData as unknown as {
 /** 인물 기록에 보이는 이름 (주인공이 속을 본 뒤에만) */
 export const QUIRK_TEXT: Record<Quirk, string> = {
   gruffCaring: '퉁명하지만 받은 것은 아낀다',
-  strictSecretGiver: '값은 한 냥도 안 깎지만 밤에 몰래 나눈다',
+  strictSecretGiver: '값은 한 닢도 안 깎지만 밤에 몰래 나눈다',
   cowardFront: '겁이 많지만 아는 사람 앞에선 나선다',
   spenderRemorse: '여관에서 탕진하고 다음 날 뉘우친다',
 };
 
 /** 이 사람의 반전. 없으면 null. 위에서부터 먼저 맞는 것 하나 */
 export function quirkOf(n: Npc): Quirk | null {
-  if (n.job === '아이' || n.job === '기둥' || n.outsider || n.home?.visitor) return null;
+  if (n.job === '아이' || n.job === '현자' || n.outsider || n.home?.visitor) return null;
   const t = n.tr;
   if (t.사교성 < 35 && t.의리 >= 65) return 'gruffCaring';
   if (t.인정 >= 65 && t.야망 >= 65) return 'strictSecretGiver';

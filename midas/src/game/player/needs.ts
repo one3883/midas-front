@@ -16,8 +16,8 @@ import { gainStamina, tickStamina, spendStamina } from './stamina';
 import { hiding } from '../prologue/ch6';
 
 /**
- * 일하는 시간에 강가(돌손) 또는 밭에 서 있으면 품삯을 받는다. 하루 최대 6냥.
- * 품삯 1냥마다 기력 5가 든다. 기력이 모자라면 일을 못 한다 (player/stamina.ts)
+ * 일하는 시간에 강가(돌손) 또는 밭에 서 있으면 품삯을 받는다. 하루 최대 6닢.
+ * 품삯 1닢마다 기력 5가 든다. 기력이 모자라면 일을 못 한다 (player/stamina.ts)
  */
 function playerWork(h: number, d: number) {
   if (P.gone || pMonster() || P.fugitive || !P.mat || P.jailedUntil > G.mins) return;

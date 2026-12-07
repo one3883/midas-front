@@ -7,13 +7,18 @@ import type { Pos } from '../core/types';
 import { B, H, I, W, crematoriumSpot, pass } from '../map/map';
 import { place, places, tileSize } from '../map/town';
 
+const displayPlaceName = (raw: string) => (raw === '기둥의 집' ? '현자의 집' : raw);
+
 /** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물 */
 export interface Landmark { name: string; kind: string; pos: Pos }
 const LANDMARK_KINDS = ['door', 'square', 'market', 'landing', 'exit', 'well'];
 export const LANDMARKS: Landmark[] = [
   ...places
     .filter((p) => LANDMARK_KINDS.includes(p.type))
-    .map((p) => ({ name: p.name, kind: p.type, pos: B.find((b) => b.name === p.name)?.door ?? place(p.name) })),
+    .map((p) => {
+      const name = displayPlaceName(p.name);
+      return { name, kind: p.type, pos: B.find((b) => b.name === name)?.door ?? place(p.name) };
+    }),
   { name: '외곽 소각로', kind: 'landmark', pos: crematoriumSpot() },
 ];
 export const landmark = (name: string) => LANDMARKS.find((l) => l.name === name);
@@ -26,7 +31,7 @@ const SIGN_PER_WAY = 3;
 
 /** 가게·공방·학교·관공서·창고처럼 자체 기능이 있는 건물 (이름 그대로 적는다) */
 const FUNCTIONAL_BUILDINGS = new Set([
-  '무상 학교', '서쪽 교실', '학교 도서관', '기둥의 집', '경비 초소', '약초 온실',
+  '무상 학교', '서쪽 교실', '학교 도서관', '현자의 집', '경비 초소', '약초 온실',
   '비행선 매표소', '정거장 창고', '씨앗 저장고', '보온석 창고', '마을 회관',
   '잡화점', '빵집', '꽃집', '직물점', '씨앗 가게', '도자기점', '교역소', '대장간',
   '가죽 공방', '서쪽 공방', '호숫가 찻집', '강변 식당', '공동 식당', '목욕탕', '의원',
@@ -63,11 +68,12 @@ export function mapPlaceLabel(
   type: string,
   opts: { myHomeName?: string; isHideout?: boolean; residents?: readonly { job: string }[] } = {},
 ): MapLabelResult | null {
-  if (type !== 'door') return { text: name, kind: 'public' };
-  const mine = !!opts.myHomeName && name === opts.myHomeName;
+  const labelName = displayPlaceName(name);
+  if (type !== 'door') return { text: labelName, kind: 'public' };
+  const mine = !!opts.myHomeName && labelName === opts.myHomeName;
   if (mine) return { text: opts.isHideout ? '내 집' : '우리 집', kind: 'mine' };
-  if (name === '주인공 집') return { text: '부모님 집', kind: 'mine' };
-  if (!isHome(name)) return { text: name, kind: 'public' };
+  if (labelName === '주인공 집') return { text: '부모님 집', kind: 'mine' };
+  if (!isHome(labelName)) return { text: labelName, kind: 'public' };
   const jobHome = residentHouseLabel(opts.residents ?? []);
   return jobHome ? { text: jobHome, kind: 'home' } : null;
 }

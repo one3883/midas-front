@@ -228,14 +228,14 @@ export function extortSecret(s: VillageSecret): { gain: number; houseName: strin
       addBond(m, -35);
       addTrauma(m, 20);
     }
-    addHouseLog(h, `비밀이 탄로나 입막음 값으로 ${gain}냥을 빼앗겼다`);
+    addHouseLog(h, `비밀이 탄로나 입막음 값으로 ${gain}닢을 빼앗겼다`);
   }
-  log(`${hn}의 약점을 쥐고 입을 다무는 대가로 ${gain}냥을 뜯어냈다.`);
+  log(`${hn}의 약점을 쥐고 입을 다무는 대가로 ${gain}닢을 뜯어냈다.`);
   rumor(`${hn} 식구들 안색이 잿빛이 됐대. 누가 약점을 잡아 돈을 뜯었다나 봐.`);
   return { gain, houseName: hn };
 }
 
-/** 결말 2: 고기나 돌값(5냥)을 보태 은폐를 돕고 교단·밀수 루트를 연다 */
+/** 결말 2: 고기나 돌값(5닢)을 보태 은폐를 돕고 교단·밀수 루트를 연다 */
 export function coverSecretWithAid(s: VillageSecret, payment: 'meat' | 'silver' | 'free'): { houseName: string; meatGiven: boolean } {
   const h = B[s.houseIdx];
   const hn = secretHouseLabel(h);
@@ -302,7 +302,7 @@ export function reportSecretToCaptain(s: VillageSecret): { reward: number; house
     }
     addHouseLog(h, `비밀 은닉이 경비대장에게 고발되어 집안이 발칵 뒤집혔다`);
   }
-  log(`경비대장에게 ${hn}의 비밀을 고발해 포상금 ${reward}냥을 받았다. 경비대가 즉시 출동한다.`);
+  log(`경비대장에게 ${hn}의 비밀을 고발해 포상금 ${reward}닢을 받았다. 경비대가 즉시 출동한다.`);
   rumor(`${hn}의 비밀이 경비대장 귀에 들어가서 온 동네가 뒤집혔대! 고발한 사람에게 포상금이 떨어졌다나 봐.`);
   return { reward, houseName: hn };
 }

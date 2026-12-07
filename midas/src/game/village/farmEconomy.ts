@@ -18,7 +18,7 @@ import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOOD
 import { defaultLockOf } from './storage';
 
 export const PLOT_SIZE = 24;
-export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(냥)
+export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(닢)
 export const FARMER_DAY_CAPACITY = 12; // 농부 1명이 하루에 혼자 처리하는 기준 작업량
 export const CARRY_CAP = 4; // 두 팔에 한 번에 안아 나르는 최대 수확량
 export const MARKET_CARRY_CAP = 8; // 한 번에 집과 장터 사이를 나르는 최대 곡식 수량
@@ -369,7 +369,7 @@ export function inSeasonSeedCount(h: Building, season: Season): number {
 /** 일할 수 있는 건강한 주민인지 */
 export function canWorkNpc(n: Npc): boolean {
   if (!G.npcs.includes(n) || n.outsider || n.home.visitor) return false;
-  if (n.job === '아이' || n.job === '학생' || n.job === '기둥' || n.job === '경비대장') return false;
+  if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.job === '경비대장') return false;
   if (n.jailedUntil && G.mins < n.jailedUntil) return false;
   if (n.transforming || n.fugitive || n.leavingWest || n.leaving) return false;
   if (n.body.몸통.hp <= 6 || n.body.머리.hp <= 2 || lostParts(n.body).length >= 2) return false;
@@ -462,7 +462,7 @@ export function marketOffersFor(buyer: Building): { seller: Building; cropId: st
       }
     }
   }
-  // 1냥당 끼니 효율이 높은 작물 우선, 같은 조건이면 재고가 많고 돈이 적은 농가 매물 우선
+  // 1닢당 끼니 효율이 높은 작물 우선, 같은 조건이면 재고가 많고 돈이 적은 농가 매물 우선
   offers.sort((a, b) => (
     b.meals / b.price - a.meals / a.price
     || a.price - b.price
@@ -499,8 +499,8 @@ export function buySeedsAtMarket(h: Building, actor?: Npc): number {
   generalStore.money += cost;
   generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
   addStock(h.seeds!, c.seedItem, buyQty);
-  addHouseLog(h, `${c.name} 씨앗 ${buyQty}개 구입 (-${cost}냥)`);
-  if (actor) addNpcLog(actor, `장터에서 ${c.name} 씨앗 ${buyQty}개를 ${cost}냥에 샀다`);
+  addHouseLog(h, `${c.name} 씨앗 ${buyQty}개 구입 (-${cost}닢)`);
+  if (actor) addNpcLog(actor, `장터에서 ${c.name} 씨앗 ${buyQty}개를 ${cost}닢에 샀다`);
   return buyQty;
 }
 
@@ -572,12 +572,12 @@ export function buyFoodAtMarket(buyer: Building, actor?: Npc, targetDays = MARKE
     totalSpent += cost;
     const c = CROPS[o.cropId];
     boughtParts.push(`${c.name} ${qty}${c.unit}`);
-    addHouseLog(o.seller, `장터에서 ${c.name} ${qty}${c.unit} 판매 (+${cost}냥)`);
+    addHouseLog(o.seller, `장터에서 ${c.name} ${qty}${c.unit} 판매 (+${cost}닢)`);
     if (actor) break; // 실제 운반 시 한 번에 한 품목 묶음을 들고 집으로 간다
   }
   if (totalUnits > 0) {
-    addHouseLog(buyer, `장터에서 ${boughtParts.join(', ')} 구입 (-${totalSpent}냥)`);
-    if (actor) addNpcLog(actor, `장터에서 ${boughtParts.join(', ')}을 ${totalSpent}냥에 사서 들고 간다`);
+    addHouseLog(buyer, `장터에서 ${boughtParts.join(', ')} 구입 (-${totalSpent}닢)`);
+    if (actor) addNpcLog(actor, `장터에서 ${boughtParts.join(', ')}을 ${totalSpent}닢에 사서 들고 간다`);
   }
   return { units: totalUnits, spent: totalSpent };
 }
@@ -654,9 +654,9 @@ export function closeLaborJob(job: LaborJob) {
       worker.workWait = 0;
     }
     if (job.done > 0) {
-      const msg = `${job.fieldLabel ?? '마을 밭'}에서 밭일 ${job.done}칸을 도와 ${job.paid}냥을 받았다`;
+      const msg = `${job.fieldLabel ?? '마을 밭'}에서 밭일 ${job.done}칸을 도와 ${job.paid}닢을 받았다`;
       addNpcLog(worker, msg);
-      if (emp) addHouseLog(emp, `${worker.name}에게 밭일 품삯 ${job.paid}냥 지급 (${job.done}칸)`);
+      if (emp) addHouseLog(emp, `${worker.name}에게 밭일 품삯 ${job.paid}닢 지급 (${job.done}칸)`);
     }
   }
   G.laborJobs = G.laborJobs.filter((j) => j !== job);
@@ -680,7 +680,7 @@ export function isFreeForLabor(n: Npc, hour: number, day: number): boolean {
   if (n.job === '경비병' && n.shift === 'day') return hour >= 18 && hour < 18.5;
   if (n.job === '헌터') return hour >= 17 && hour < 18.5;
   if (n.job === '제빵사') return hour >= 14 && hour < 18.5;
-  if (n.job === '기둥 가문') return hour >= 11 && hour < 17;
+  if (n.job === '현자 가문') return hour >= 11 && hour < 17;
   return false;
 }
 
@@ -1093,7 +1093,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
         }
         // 진행 중인 오늘 기록 최신화
         n.todayLog = (n.todayLog ?? []).filter((l) => !l.startsWith(`${periodWord(hour)}에 ${job.fieldLabel}`));
-        addNpcLog(n, `${periodWord(hour)}에 ${job.fieldLabel}에서 ${actWord(task.act)}을 도와 ${job.paid}냥을 받았다`);
+        addNpcLog(n, `${periodWord(hour)}에 ${job.fieldLabel}에서 ${actWord(task.act)}을 도와 ${job.paid}닢을 받았다`);
         n.workWait = 1;
         n.path = [];
         if (!job.tiles.length || job.reserved < job.rate) closeLaborJob(job);
@@ -1290,7 +1290,7 @@ export function houseEconomySummary(h: Building): { days: number; meals: number;
   const plotCount = plotTilesOf(h).length;
   const lines = [
     ...(label ? [`${label}${tier ? ` (${tier})` : ''} · 밭 ${plotCount}칸 · 가축 ${livestockSummary(h)}`] : []),
-    `집 금고 ${h.money}냥 · 하루 필요 ${need}끼`,
+    `집 금고 ${h.money}닢 · 하루 필요 ${need}끼`,
     `곳간: ${pText} (식량 총 ${meals}끼, 약 ${days}일분)`,
     `생산품: ${formatGoodsStock(h.goods)}`,
     `장터 출품: ${sText}`,
@@ -1311,9 +1311,9 @@ export function npcWorkSummary(n: Npc): string {
     return `운반 중: ${what} → ${dest}`;
   }
   if (n.todayLog?.length) return n.todayLog[n.todayLog.length - 1];
-  if (n.dailyPay) return `오늘 품삯 ${n.dailyPay}냥`;
+  if (n.dailyPay) return `오늘 품삯 ${n.dailyPay}닢`;
   const j = activeLaborJobOf(n);
-  if (j) return `${j.fieldLabel ?? '밭'} 일손 돕는 중 (${j.done}칸, ${j.paid}냥)`;
+  if (j) return `${j.fieldLabel ?? '밭'} 일손 돕는 중 (${j.done}칸, ${j.paid}닢)`;
   return '';
 }
 

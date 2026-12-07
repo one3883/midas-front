@@ -23,6 +23,24 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-07
 
+- **게임 내 화폐 단위 `냥` → `닢` 일괄 교체 · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+  - 무엇을 했는가:
+    1. `midas/src/game/` 플레이어 노출 문자열(UI·대사·상점·금고·경제·미스터리 보상 등), `midas/data/dialogue/*.json`, [CLAUDE.md](../../CLAUDE.md)·[midas/CLAUDE.md](../CLAUDE.md) 화폐 규칙, `midas/scripts/test-gameplay.ts` 단언 문자열에서 화폐 단위 `냥`을 `닢`으로 일괄 교체함(`사냥*`·`그냥`·`고양*`·`겨냥*` 일반 단어와 영어 식별자·과거 `HANDOFF.md` 기록은 보존).
+  - 다음에 이어 할 것:
+    - 사용자 요청 시 위 변경과 미스터리·호칭 변경을 함께 커밋·푸시한다.
+
+- **등잔주 현자 살해 미스터리 0~4단계 꼬리물기 수사 · 동적 범인 · 3가지 결말 · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+  - 무엇을 했는가:
+    1. [types.ts](../src/game/core/types.ts)·[state.ts](../src/game/core/state.ts)·[mystery.ts](../src/game/village/mystery.ts)·[initVillage.ts](../src/game/initVillage.ts)·[save.ts](../src/game/save.ts): `G.mystery`(`MysteryState`)를 신설해 새 게임마다 범인 후보(`grudge` 현자 가문 원한 / `ambition` 야망 높고 의리 낮은 관리·상인 / `secret` 비밀 정체) 중 1명을 진범으로 배정하고 동기·흉기 흔적·알리바이 공백·용의자 2~3명·누명 대상을 생성·저장 복원함(구 세이브 호환 포함).
+    2. [world.ts](../src/game/world.ts)·[actions.ts](../src/game/player/actions.ts)·[events.ts](../src/game/village/events.ts)·[npcAI.ts](../src/game/units/npcAI.ts)·[schedule.ts](../src/game/units/schedule.ts): 0단계 `pillarH` 근접 이상 징후·경비대장/문 조사 → 1단계 현장 감식(`빛을 반사하지 않는 기이한 칼자국`·`붉은 흙이 섞인 보온석 그을음`) → 2단계 대장간/창고 탐문 + 17:00~21:00 여관(`innH`) 알리바이 압축 → 3단계 광장 누명 시비 또는 23:00~02:00 증거 은닉 동선 목격·단둘 추궁으로 물증(`그림자 단검 조각`/`배후 밀서`) 확보 → 4단계 진범 대면([pacify.ts](../src/game/combat/pacify.ts) `mysteryCombatHook` 비살상 제압·설득 자백 포함) 및 3갈래 결말(`told` 120닢·구금 / `silent` 잿빛 하류 도피·가족 bond+40 / `blackmail` 이웃 주 밀정 `foreignPlotClue` 개방)을 구현함.
+    3. [objective.ts](../src/game/ui/objective.ts)·[panels.ts](../src/game/ui/panels.ts)·[test-gameplay.ts](../scripts/test-gameplay.ts): 실시간 `[목표]` ③ 항목에 0~4단계 다음 목적지·시간대 힌트를 연동하고 회귀 테스트 50번을 추가함(`P.gone` 분기에서 시뮬레이션 해시 영향 없음).
+
+- **인게임 인물 호칭 `기둥` → `현자` 통일 · Antigravity · 2026-12-07 · 커밋 전 · 브랜치 `feature/village-60`**
+  - 무엇을 했는가:
+    1. 인게임 대사·문서·로그·소문·사연·직업명·건물 표시명에서 인물 호칭 `기둥`/`기둥의 집`/`기둥 가문`을 `현자`/`현자의 집`/`현자 가문`으로 일괄 변경하고 조사(`이/가`·`을/를`·`은/는`)를 맞춤(물리적 구조물인 `장터 기둥`·`나무 기둥`·`묶인 기둥`과 코드 식별자 `pillarH`/`pillarDead`·TMX 원본 키는 유지).
+    2. [map.ts](../src/game/map/map.ts)·[wayfinding.ts](../src/game/rules/wayfinding.ts)에서 TMX `기둥의 집` 좌표를 읽어 `현자의 집`으로 표시하도록 연결하고, [save.ts](../src/game/save.ts)에서 구 세이브 `job`/`householdLabel`을 `현자`/`현자 가문`/`현자 일가 빈집`으로 호환 이관함.
+    3. [CLAUDE.md](../../CLAUDE.md)와 [midas/CLAUDE.md](../CLAUDE.md)에 용어 규칙 추가.
+
 - **실시간 [목표] 안내 창 개편 · 시작 직후 소식 방문자 · 광장/여관 마을 브리핑 · Antigravity · 2026-12-07 · 커밋됨 · 브랜치 `feature/village-60`**
   - 무엇을 했는가:
     1. **마을 정세 공용 도우미 신설**: [briefing.ts](../src/game/village/briefing.ts)에 `crisisLabel`·`shortageEntries`·`formatShortageSummary`·`neighborDistressCounts`·`recentChronicleLines`·`recentRumorLines`·`villageBriefingText`를 두고, [목표] 대화창·광장 안내판·여관 주인·방문자 이벤트가 같은 요약 로직을 재사용하도록 통합함.

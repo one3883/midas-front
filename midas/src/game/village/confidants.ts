@@ -34,7 +34,7 @@ export function villageLifeStarted(): boolean {
 /** 명단에 오를 수 있는 사람인지 */
 export function canBeConfidant(n: Npc): boolean {
   if (n.outsider || n.home.visitor) return false;
-  return !['아이', '기둥', '영주'].includes(n.job);
+  return !['아이', '현자', '영주'].includes(n.job);
 }
 
 /** 이 사람이 깊이 아는 이웃인지 */

@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { ArtisanMood, BarnSite, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, Glow, Item, LaborJob, MonthRun, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, BarnSite, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -14,7 +14,7 @@ export const G = {
   lastHour: 5, // 시각 알림을 마지막으로 띄운 시
 
   // ── 플레이어 소지품 ──
-  money: 20, // 냥
+  money: 20, // 닢
   pknots: 0, // 가진 핵
   pdew: 0, // 가진 사흘 이슬 (희귀 유물. 처음엔 없다)
 
@@ -61,12 +61,13 @@ export const G = {
   cmStage: 0, // 0 아직, 1 뒤틀렸다, 2 식구가 찾아왔다, 3 끝
   reportUntil: -1, // 이 시각까지 경비·기사가 뒤틀린 너를 멀리서도 쫓는다 (누가 초소에 신고했다)
 
-  // ── 기둥 살해 사건 (village/mystery.ts) ──
-  heir: null as unknown as Npc, // 기둥의 손자 (기둥 가문)
-  culprit: null as unknown as Npc, // 진짜 범인 (보온석 관리인)
-  clues: [] as string[], // 모은 단서: start, scene, grudge, chisel
-  mysteryEnd: '', // 결말: told(경비대장) | revenge(손자) | silent(입 다묾) | gone(범인이 먼저 사라짐)
+  // ── 현자 살해 사건 (village/mystery.ts) ──
+  heir: null as unknown as Npc, // 현자의 손자 (현자 가문)
+  culprit: null as unknown as Npc, // 진범 NPC
+  clues: [] as string[], // 모은 단서: start, scene, grudge, chisel, erased
+  mysteryEnd: '', // 결말: told(경비대장 고발) | revenge(손자) | silent(도주 방조) | blackmail(약점 거래·배후 추적) | gone(범인이 먼저 사라짐)
   eraseDay: -1, // 이 날 아침 중앙주가 "없던 일"로 만든다
+  mystery: null as MysteryState | null, // 판마다 달라지는 범인·단서·4단계 수사 상태
 
   // ── 깊이 아는 이웃 (village/confidants.ts) ──
   confidants: [] as number[], // 명단에 든 사람 id (시뮬레이션 자리 8개. 고정 자리 4개는 나중에 정한다)

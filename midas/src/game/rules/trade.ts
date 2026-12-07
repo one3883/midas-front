@@ -2,7 +2,7 @@
 // 화면과 대화는 village/shops.ts가 맡는다. 여기서는 가방과 지갑을 바꾸고 결과만 돌려준다.
 //
 // 값의 원본은 data/crops.json이다. 씨앗은 seedPrice에 팔고, 거둔 작물은 salePrice에 사들인다(장터와 같은 값).
-// 씨앗을 되팔면 사는 값의 절반(1냥 아래로는 내리지 않는다)만 받는다.
+// 씨앗을 되팔면 사는 값의 절반(1닢 아래로는 내리지 않는다)만 받는다.
 
 import { G } from '../core/state';
 import type { Building, Player, SupplyCrisis, SupplyCrisisKind } from '../core/types';
@@ -164,7 +164,7 @@ export type TradeResult =
 export function buySeeds(actor: Player, w: SeedWare, qty: number): TradeResult {
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
   const cost = w.price * qty;
-  if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}냥 필요)` };
+  if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}닢 필요)` };
   G.money -= cost;
   generalStore.money += cost;
   generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
@@ -176,7 +176,7 @@ export function buySeeds(actor: Player, w: SeedWare, qty: number): TradeResult {
 export function buySupply(actor: Player, w: SupplyWare, qty: number): TradeResult {
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
   const cost = w.price * qty;
-  if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}냥 필요)` };
+  if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}닢 필요)` };
   G.money -= cost;
   generalStore.money += cost;
   generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + cost;
@@ -194,7 +194,7 @@ export function sellItem(actor: Player, item: string, qty: number): TradeResult 
   const have = countItem(actor.inv, item);
   if (qty <= 0 || qty > have) return { ok: false, reason: `가진 것은 ${have}개뿐이다` };
   const total = price * qty;
-  if (generalStore.money < total) return { ok: false, reason: `잡화점 금고가 모자란다 (보유 ${generalStore.money}냥)` };
+  if (generalStore.money < total) return { ok: false, reason: `잡화점 금고가 모자란다 (보유 ${generalStore.money}닢)` };
   const idx = actor.inv.findIndex((s) => s.id === item);
   const stack = actor.inv[idx]!;
   stack.n -= qty;
@@ -207,7 +207,7 @@ export function sellItem(actor: Player, item: string, qty: number): TradeResult 
     generalStore.forSale ??= {};
     addStoreStock(generalStore.forSale, item, qty);
     generalStore.todayLog ??= [];
-    generalStore.todayLog.push(`${crop.name} ${qty}${crop.unit} 매입 (-${total}냥, 장터 진열)`);
+    generalStore.todayLog.push(`${crop.name} ${qty}${crop.unit} 매입 (-${total}닢, 장터 진열)`);
   } else if (seedOf(item) !== undefined) {
     generalStore.seeds ??= {};
     addStoreStock(generalStore.seeds, item, qty);
@@ -230,7 +230,7 @@ export function deliverGoodToHouse(actor: Player, target: Building, goodId: stri
   if (qty <= 0 || qty > have) return { ok: false, reason: `가진 것은 ${have}${good.unit}뿐이다` };
   const unitPrice = directDeliveryPrice(goodId);
   const total = unitPrice * qty;
-  if (target.money < total) return { ok: false, reason: `상대 금고가 모자란다 (보유 ${target.money}냥)` };
+  if (target.money < total) return { ok: false, reason: `상대 금고가 모자란다 (보유 ${target.money}닢)` };
   const idx = actor.inv.findIndex((s) => s.id === goodId);
   const stack = actor.inv[idx]!;
   stack.n -= qty;
@@ -241,7 +241,7 @@ export function deliverGoodToHouse(actor: Player, target: Building, goodId: stri
   target.goods ??= {};
   addStoreStock(target.goods, goodId, qty);
   target.todayLog ??= [];
-  target.todayLog.push(`${good.name} ${qty}${good.unit} 직거래 납품 (-${total}냥)`);
+  target.todayLog.push(`${good.name} ${qty}${good.unit} 직거래 납품 (-${total}닢)`);
   G.econStats.tradedGoods += qty;
   refreshVillageShortages();
   return { ok: true, item: goodId, qty, money: total };

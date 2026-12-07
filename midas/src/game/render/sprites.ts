@@ -398,7 +398,7 @@ const OUTFIT: Record<string, string[]> = {
   강꾼: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey', 'Hat_Bandana_blue'],
   '상단 호위': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Jacket_blackleather', 'Hat_Bandana_black'],
   '무역주 상인': ['Shoes_black', 'Doublet_magenta', 'Toga_magenta', 'Hat_FedoraHat_magenta'],
-  '기둥 가문': ['Shoes_black', 'Doublet_green', 'Toga_green'],
+  '현자 가문': ['Shoes_black', 'Doublet_green', 'Toga_green'],
   학생: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white'],
   농부: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Hat_RangerHat_yellow'],
   흙꾼: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_brownleather', 'Hat_Bandana_orange'],
@@ -425,7 +425,7 @@ const OUTFIT: Record<string, string[]> = {
   이주민: ['Trousers_brownleather', 'Shoes_brownleather', 'Jacket_brownleather', 'Hat_Bandana_brownleather'],
   영주: ['Shoes_black', 'Doublet_magenta', 'Toga_purple', 'ShoulderPads_yellow', 'Gloves_yellow', 'Hat_FedoraHat_magenta'],
   '세금 실무자': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_blue'],
-  기둥: ['Shoes_brownleather', 'Shirt_white', 'Toga_green'],
+  현자: ['Shoes_brownleather', 'Shirt_white', 'Toga_green'],
   도적: ['Trousers_black', 'Shoes_black', 'Shirt_blackleather', 'Hat_Hood_black'],
   '지팡이 도적': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Toga_purple', 'Hat_Hood_purple'],
 };
@@ -503,13 +503,13 @@ function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof storyAppear
   // 머리 모양: 모자(두건·긴 모자)를 쓰면 머리는 짧게
   const hatted = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat'));
   const styles = kid ? ['Short', 'Long', 'PonyTail', 'Bubble'] : ['Short', 'Short', 'Long', 'PonyTail', 'Mane', 'Bubble', 'Toupee', 'Bold'];
-  const style = s.job === '기둥' ? 'Bold' : hatted ? 'Short' : pickH(styles, id, 3);
+  const style = s.job === '현자' ? 'Bold' : hatted ? 'Short' : pickH(styles, id, 3);
   const hairLayer = `HumanHair_${style}_${hc}`;
   // 모자는 머리 위에 와야 하므로 잠깐 빼 두었다가 마지막에
   const hats = list.filter((l) => l.startsWith('Hat_'));
   const body = list.filter((l) => !l.startsWith('Hat_'));
   body.push(hairLayer);
-  if (s.job === '기둥') body.push('FacialHair_LongBeard_white');
+  if (s.job === '현자') body.push('FacialHair_LongBeard_white');
   else if (!kid && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
   return { list: [...body, ...hats], tinted };
 }
