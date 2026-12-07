@@ -451,6 +451,40 @@ function hash(n: number, salt: number): number {
 }
 const pickH = <T>(arr: readonly T[], n: number, salt: number) => arr[hash(n, salt) % arr.length];
 
+/** 농부·농사 품꾼: ID·성별 기준으로 민판타지 Generic_NPCs 모자·상의·바지·신발·장갑 조합을 다르게 입힌다 */
+const FARMER_TROUSERS = ['Trousers_brownleather', 'Trousers_blue', 'Trousers_green', 'Trousers_grey', 'Trousers_blackleather', 'Trousers_orange', 'Trousers_whiteleather'] as const;
+const FARMER_SHOES = ['Shoes_brownleather', 'Shoes_blackleather', 'Shoes_black', 'Shoes_grey'] as const;
+const FARMER_TOPS_M = [
+  'Shirt_green', 'Shirt_brownleather', 'Shirt_orange', 'Shirt_blue', 'Shirt_lime',
+  'Shirt_yellow', 'Shirt_white', 'Shirt_grey', 'Shirt_turquoise',
+  'Doublet_brownleather', 'Doublet_green', 'Doublet_orange', 'Doublet_blue', 'Doublet_grey',
+  'Jacket_brownleather', 'Jacket_green', 'Jacket_orange',
+] as const;
+const FARMER_TOPS_F = [
+  'Blouse_green', 'Blouse_yellow', 'Blouse_orange', 'Blouse_blue', 'Blouse_white',
+  'Blouse_turquoise', 'Blouse_brownleather', 'Blouse_red', 'Blouse_lime',
+  'Shirt_white', 'Shirt_lime', 'Shirt_orange', 'Shirt_blue',
+  'Doublet_green', 'Doublet_brownleather',
+] as const;
+const FARMER_GLOVES = ['Gloves_brownleather', 'Gloves_grey', 'Gloves_whiteleather'] as const;
+const FARMER_RANGER_HATS = ['Hat_RangerHat_yellow', 'Hat_RangerHat_brownleather', 'Hat_RangerHat_green', 'Hat_RangerHat_orange', 'Hat_RangerHat_whiteleather'] as const;
+const FARMER_BANDANAS = ['Hat_Bandana_orange', 'Hat_Bandana_red', 'Hat_Bandana_blue', 'Hat_Bandana_green', 'Hat_Bandana_white', 'Hat_Bandana_yellow', 'Hat_Bandana_brownleather'] as const;
+const FARMER_WORK_HATS = ['Hat_CowboyHat_brownleather', 'Hat_CowboyHat_yellow', 'Hat_CowboyHat_orange', 'Hat_PompomBeanie_brownleather', 'Hat_PompomBeanie_green', 'Hat_PompomBeanie_orange', 'Hat_PompomBeanie_grey'] as const;
+
+function farmerOutfitOf(id: number, isFemale: boolean): string[] {
+  const out: string[] = [
+    pickH(FARMER_TROUSERS, id, 11),
+    pickH(FARMER_SHOES, id, 13),
+    pickH(isFemale ? FARMER_TOPS_F : FARMER_TOPS_M, id, 17),
+  ];
+  if (hash(id, 19) % 3 === 0) out.push(pickH(FARMER_GLOVES, id, 23));
+  const hatKind = hash(id, 29) % 5;
+  if (hatKind === 2) out.push(pickH(FARMER_RANGER_HATS, id, 31));
+  else if (hatKind === 3) out.push(pickH(FARMER_BANDANAS, id, 37));
+  else if (hatKind === 4) out.push(pickH(FARMER_WORK_HATS, id, 41));
+  return out;
+}
+
 /** 피부색 → 조각 이름 */
 function skinOf(rgb?: RGB): string {
   const r = rgb ? rgb[0] : 214;
@@ -459,7 +493,8 @@ function skinOf(rgb?: RGB): string {
 /** 머리색 → 조각 색 이름 */
 function hairOf(rgb?: RGB): string {
   if (!rgb) return 'brown';
-  const [r, g] = rgb;
+  const [r, g, b] = rgb;
+  if (r > 180 && g > 140 && b < 110) return 'blonde';
   if (r > 140 && g > 140) return 'white';
   if (r >= 100 && g < 70) return 'red';
   if (r < 35) return 'black';
@@ -469,8 +504,9 @@ const nearest = (c: RGB, list: [RGB, string][]) =>
   list.reduce((a, b) => (Math.hypot(...(b[0].map((v, k) => v - c[k]) as RGB)) < Math.hypot(...(a[0].map((v, k) => v - c[k]) as RGB)) ? b : a))[1];
 
 /** 사람 그림에 필요한 정보 (NPC, 또는 도적처럼 즉석에서 만든 사람) */
-interface SpriteSubject {
+export interface SpriteSubject {
   id: number | string;
+  gender?: 'M' | 'F';
   body?: Body;
   layers?: readonly string[];
   job: string;
@@ -481,7 +517,7 @@ interface SpriteSubject {
 }
 
 /** 한 사람의 조각 목록. tinted = 재질 색으로 물들일 조각 */
-function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof storyAppearance>): { list: string[]; tinted: Set<string>; tintCol?: RGB } {
+export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof storyAppearance>): { list: string[]; tinted: Set<string>; tintCol?: RGB } {
   const tinted = new Set<string>();
   if (look === 'general') {
     return { list: ['Human_brownskin', 'Trousers_black', 'Shoes_black', 'Doublet_yellow', 'Toga_red', 'ShoulderPads_yellow', 'Gloves_yellow', 'HumanHair_Mane_blonde', 'FacialHair_Moustache_blonde'], tinted };
@@ -505,21 +541,32 @@ function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof storyAppear
   if (s.layers) return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_brownleather', ...s.layers], tinted };
   const id = typeof s.id === 'number' ? s.id : [...s.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const kid = s.job === '아이';
+  const isFemale = s.gender === 'F';
   const hc = hairOf(s.hair);
   const list = [`Human_${skinOf(s.skin)}`];
   if (kid) list.push('Trousers_brownleather', 'Shoes_brownleather', `Shirt_${nearest(s.cloth ?? [196, 186, 164], KID_SHIRTS)}`);
+  else if (s.job === '농부' || s.job === '농사 품꾼') list.push(...farmerOutfitOf(id, isFemale));
   else list.push(...(OUTFIT[s.job] ?? ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey']));
-  // 머리 모양: 모자(두건·긴 모자)를 쓰면 머리는 짧게
-  const hatted = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat'));
-  const styles = kid ? ['Short', 'Long', 'PonyTail', 'Bubble'] : ['Short', 'Short', 'Long', 'PonyTail', 'Mane', 'Bubble', 'Toupee', 'Bold'];
-  const style = s.job === '현자' ? 'Bold' : hatted ? 'Short' : pickH(styles, id, 3);
+  // 머리 모양: 모자를 쓰면 모자 테두리에 맞게 단정한 머리로
+  const anyHat = list.some((l) => l.startsWith('Hat_'));
+  const tightHat = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat') || l.startsWith('Hat_PompomBeanie'));
+  const styles = kid
+    ? ['Short', 'Long', 'PonyTail', 'Bubble']
+    : tightHat
+      ? ['Short']
+      : anyHat
+        ? isFemale ? ['Long', 'PonyTail', 'Short'] : ['Short', 'Long', 'PonyTail']
+        : isFemale
+          ? ['Long', 'PonyTail', 'Bubble', 'Mane', 'Short']
+          : ['Short', 'Short', 'Long', 'PonyTail', 'Mane', 'Toupee', 'Bold'];
+  const style = s.job === '현자' ? 'Bold' : pickH(styles, id, 3);
   const hairLayer = `HumanHair_${style}_${hc}`;
   // 모자는 머리 위에 와야 하므로 잠깐 빼 두었다가 마지막에
   const hats = list.filter((l) => l.startsWith('Hat_'));
   const body = list.filter((l) => !l.startsWith('Hat_'));
   body.push(hairLayer);
   if (s.job === '현자') body.push('FacialHair_LongBeard_white');
-  else if (!kid && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
+  else if (!kid && !isFemale && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
   return { list: [...body, ...hats], tinted };
 }
 
@@ -598,7 +645,7 @@ function rotten(src: HTMLCanvasElement, rot: number): HTMLCanvasElement {
 }
 
 /** 쓰러진 사람 그림 (32×32 한 프레임). 조각을 다 불러오기 전에는 null */
-export function corpseImg(o: { id: number; job: string; age: number; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
+export function corpseImg(o: { id: number; job: string; age: number; gender?: 'M' | 'F'; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
   const key = `${o.id}|${rot}`;
   if (corpseCache.has(key)) return corpseCache.get(key)!;
   corpseCache.set(key, null);

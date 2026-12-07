@@ -403,9 +403,12 @@ function drawSelection() {
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
+  const recW = Math.max(30, buttonWidth('정보', { dark: true }));
+  const houseW = hSum && npc ? Math.max(30, buttonWidth('사정', { dark: true })) : 0;
+  const recX = hSum && npc ? x + W - houseW - recW - 6 : x + W - recW - 3;
   darkBox(x, y, W, H);
   clipRect(x + 2, y + 2, W - 4, H - 4, () => {
-    text(clip(name, 9, W - (hSum && npc ? 78 : 50)), x + 6, y + 4, 9, GOLD);
+    text(clip(name, 9, Math.max(24, recX - (x + 6) - 4)), x + 6, y + 4, 9, GOLD);
     let rowY = y + 18;
     text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
     rowY += 9;
@@ -424,15 +427,12 @@ function drawSelection() {
     }
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
-  const recW = 42;
-  const recX = hSum && npc ? x + W - recW - 33 : x + W - recW - 3;
-  button('sel-rec', recX, y + 2, '인물 기록', () => openRecord(u as Npc | Foe), { dark: true }, recW);
+  button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
   if (hSum && npc) {
-    const bw = 28;
-    button('sel-house', x + W - bw - 3, y + 2, '사정', () => {
+    button('sel-house', x + W - houseW - 3, y + 2, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
       say(`${houseName(npc.home)} 집 사정`, hSum.lines.join('\n') + wLine);
-    }, { dark: true }, bw);
+    }, { dark: true }, houseW);
   }
 }
 
