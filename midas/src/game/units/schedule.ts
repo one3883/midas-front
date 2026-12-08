@@ -8,10 +8,10 @@ import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
-  lakeShoreT, lordH, marketT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
+  lakeShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
   tailorShopH, wasteT, B, bidA, I,
 } from '../map/map';
-import { bfs } from '../map/path';
+import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
 import { buildSiteById } from '../village/construction';
@@ -332,6 +332,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     bed: n.home.beds || n.home.floors,
     field: fieldT,
     market: marketT,
+    square: squareT.length ? squareT : marketT,
     school: school.floors,
     desk: school.desks!,
     tdesk: [offset(school.door, 0, -3)],
@@ -391,12 +392,12 @@ export function retarget(n: Npc, again: boolean) {
   const p = n.plan!;
   const [tx, ty] = resolve(n, p, again);
   if (!again) n.anchor = [tx, ty];
-  let path = bfs(n.x, n.y, tx, ty);
+  let path = roadPath(n.x, n.y, tx, ty);
   if (!path) {
     // 첫 목표 칸이 막혔으면 같은 구역의 다른 칸을 두 번 더 시도해 제자리에 굳지 않게 한다
     for (let k = 0; k < 2; k++) {
       const [fx, fy] = resolve(n, p, false);
-      const fp = bfs(n.x, n.y, fx, fy);
+      const fp = roadPath(n.x, n.y, fx, fy);
       if (fp) {
         if (!again) n.anchor = [fx, fy];
         path = fp;

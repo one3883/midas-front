@@ -38,9 +38,10 @@ import { rumors, type Rumor } from './village/rumor';
 
 // v9: 성벽 마을(416×340, scripts/build-walled-town.mjs)로 지도를 새로 지었다.
 // v10: 성 안을 팔각 성벽·구역(영주 성, 현대·서부·바이킹·중세)으로 다시 지었다.
-const SAVE_KEY = 'midas-deungjan-v10';
-/** 팔각 성벽 마을 이전 지도의 기록(v9 첫 성벽 마을, v8 남쪽 압축 마을, v7 광장마을, v6). 좌표가 맞지 않아 불러오지 않고 안내만 한다 */
-const OLD_SAVE_KEYS = ['midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
+// v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다. 좌표가 모두 바뀌어 v10 이전 기록은 불러오지 않는다.
+const SAVE_KEY = 'midas-deungjan-v11';
+/** 지금 지도(320×240) 이전의 기록(v10 416×340 팔각 성벽 마을, v9 첫 성벽 마을, v8 남쪽 압축 마을, v7 광장마을, v6). 좌표가 맞지 않아 불러오지 않고 안내만 한다 */
+const OLD_SAVE_KEYS = ['midas-deungjan-v10', 'midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
 
 /** 집 → 저장용 번호 ('V' = 장터) */
 const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.indexOf(h) : null);
@@ -162,7 +163,7 @@ export function loadGame() {
   try {
     const current = localStorage.getItem(SAVE_KEY);
     if (!current && OLD_SAVE_KEYS.some((k) => localStorage.getItem(k))) {
-      log('지도가 성벽 마을로 새로 지어져서 예전 기록은 불러올 수 없다. 새로 시작해 주세요.');
+      log('지도가 새로 지어져서 예전 기록은 불러올 수 없다. 새로 시작해 주세요.');
       return;
     }
     st = JSON.parse(current!);

@@ -2,7 +2,7 @@
 
 import { H, I, W, pass, tile } from './map';
 import { isClosedDoorTile } from './doors';
-import { DOOR, FLOOR, WALL } from './tiles';
+import { DOOR, FLOOR, SOIL, WALL, WILD } from './tiles';
 
 /** 상하좌우 4방향 */
 export const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -48,6 +48,75 @@ export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass): 
     p.push(c);
     c = prev[c];
   }
+  return p.reverse();
+}
+
+// ───────── 길 우선 가중치 탐색 (평소 이동용) ─────────
+// bfs는 흙길과 빈 풀밭을 똑같이 1로 쳐서, 주민이 큰길·광장을 두고 건물 뒤 풀밭을 가로질렀다.
+// 평소 일과 이동은 풀밭(SOIL·WILD)을 3, 나머지(흙길·광장 돌바닥·실내 바닥·문·밭 등)를 1로 쳐서 길을 따라가게 한다.
+// 한 걸음 비용이 1~3뿐이라 우선순위 큐 대신 버킷 4개를 돌려 쓰는 Dial 방식으로 충분하다(비용 d인 칸은 버킷 d % 4).
+// 비상 이동(도망·대피·추격·적)은 반응이 늦어지지 않게 그대로 bfs를 쓴다.
+
+/** 칸에 들어갈 때 드는 비용 */
+export const stepCost = (i: number) => (tile[i] === SOIL || tile[i] === WILD ? 3 : 1);
+
+const N = W * H;
+const dist = new Int32Array(N);
+const prevC = new Int32Array(N);
+const mark = new Int32Array(N); // 이번 탐색에서 dist가 유효한 칸 (회차 번호로 표시해 매번 지우지 않는다)
+let round = 0;
+const buckets: number[][] = [[], [], [], []];
+
+/**
+ * 가중치 최단 경로: (sx,sy) → (tx,ty). 돌려주는 값과 pf 규칙은 bfs와 같다.
+ * 같은 입력이면 늘 같은 길이 나온다 (탐색 순서가 고정이라 난수가 없다).
+ */
+export function roadPath(sx: number, sy: number, tx: number, ty: number, pf = pass): number[] | null {
+  pathSearches++;
+  if (sx === tx && sy === ty) return [];
+  round++;
+  const s = I(sx, sy);
+  const t = I(tx, ty);
+  for (const b of buckets) b.length = 0;
+  mark[s] = round;
+  dist[s] = 0;
+  prevC[s] = s;
+  buckets[0].push(s);
+  let cur = 0;
+  let empty = 0;
+  let found = false;
+  while (empty < 4 && !found) {
+    const b = buckets[cur & 3];
+    if (!b.length) { empty++; cur++; continue; }
+    empty = 0;
+    // 비용이 1 이상이라 지금 버킷을 도는 동안 같은 버킷에 새 칸이 들어오지 않는다
+    for (let k = 0; k < b.length; k++) {
+      const c = b[k];
+      if (dist[c] !== cur) continue; // 더 싼 길로 이미 다시 넣은 칸
+      if (c === t) { found = true; break; }
+      const cx = c % W;
+      const cy = (c / W) | 0;
+      for (const [dx, dy] of D4) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = I(nx, ny);
+        const goal = ni === t;
+        if (!goal && !pf(nx, ny)) continue;
+        const nd = cur + (goal ? 1 : stepCost(ni));
+        if (mark[ni] === round && dist[ni] <= nd) continue;
+        mark[ni] = round;
+        dist[ni] = nd;
+        prevC[ni] = c;
+        buckets[nd & 3].push(ni);
+      }
+    }
+    b.length = 0;
+    cur++;
+  }
+  if (mark[t] !== round) return null;
+  const p: number[] = [];
+  for (let c = t; c !== s; c = prevC[c]) p.push(c);
   return p.reverse();
 }
 

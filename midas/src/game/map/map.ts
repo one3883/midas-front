@@ -399,6 +399,9 @@ export const gateT = (() => {
   return spots.length ? spots : area(offset(EXIT_W, 6, 0), 2);
 })();
 export const patrolT = [gateT[0], school.door, place('심판과 축제 광장'), VISIT.door, guardH.door, EXIT_E];
+/** 마을 허브: 심판과 축제 광장 한가운데 + 바로 남쪽 중앙 여관 앞마당의 길 칸. 쉬는 시간에 사람들이 모이는 자리 (units/leisure.ts 'square') */
+export const squareT: Pos[] = [...area(place('심판과 축제 광장'), 9), ...area(offset(innH.door, 0, 3), 3)]
+  .filter(p => tile[I(...p)] === ROAD);
 export const doorsOut = houses.map(b => offset(b.door, 0, 1));
 export const porchArea = area(offset(pillarH.door, 0, 2), 2);
 export const judgmentSpot = offset(school.door, 0, 2);

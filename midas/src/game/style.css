@@ -48,8 +48,9 @@ canvas#screen {
 }
 .plaza-overview span.mine { color: #7a1d12; text-decoration: underline; }
 .plaza-overview span.home { color: #523e28; font-weight: 500; }
+/* 구역 이름: 건물 이름보다 작고 옅게, 바탕에 깔린 글씨처럼 */
 .plaza-overview em {
-  color: #5a4630b0; font: italic 600 clamp(9px, 1.3vw, 16px) serif; letter-spacing: 2px;
+  color: #5a463078; font: italic 500 clamp(7px, 0.95vw, 12px) serif; letter-spacing: 1px;
 }
 .plaza-overview small { left: auto !important; right: 2%; top: 5%; transform: none; color: #3b2b1a; font: 600 clamp(9px, 1.1vw, 14px) serif; }
 .plaza-overview i { width: 9px; height: 9px; border-radius: 50%; background: #c8311f; border: 2px solid #fff4d9; box-shadow: 0 0 0 2px #3b2b1a; }

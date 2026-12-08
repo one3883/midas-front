@@ -13,8 +13,19 @@ import { playSfx } from './sfx';
 const districts = places.filter(o => o.type === 'district').map(o => ({
   name: o.name, x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Number(o.height),
 }));
-/** 지도에 이름을 적는 곳: 가게·공방·공공 건물과 큰 자리. 남의 살림집은 적지 않는다 */
+/** 지도에 이름을 적는 곳: 가게·공방·공공 건물과 큰 자리 */
 const PUBLIC_KINDS = ['door', 'square', 'market', 'landing', 'exit'];
+/** 종이 지도에서만 따로 다루는 건물: 낚시꾼의 집은 살림집처럼 이름을 숨기고(팻말에는 남는다), 마법사 저택은 살림집이어도 이름을 적는다 */
+const MAP_HIDDEN = new Set(['낚시꾼의 집']);
+const MAP_SHOWN = new Set(['마법사 저택']);
+/** 성 안 구역(건물 문이 있는 구역)은 건물 이름만으로 충분해 구역 이름을 적지 않는다. 성 밖 지대 이름만 적는다 */
+const doorsIn = (d: { x: number; y: number; width: number; height: number }) => places.filter((p) => p.type === 'door'
+  && Number(p.x) >= d.x && Number(p.x) < d.x + d.width && Number(p.y) >= d.y && Number(p.y) < d.y + d.height).length;
+/** 이름표끼리 띄울 여백(px). 글자 상자를 이만큼 부풀려 겹침을 잰다 */
+const LABEL_GAP = 4;
+
+/** 이름표 하나: 지도 좌표(px) 후보 자리들. 앞 후보부터 시도해 이미 적힌 글자와 겹치지 않는 첫 자리에 둔다 */
+interface Label { el: HTMLElement; spots: [number, number][]; edge: boolean }
 
 export function openTownMap(opts: { here?: Pos } = {}) {
   playSfx('panel_open');
@@ -40,20 +51,15 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     const px = x / width * 100, py = y / height * 100;
     el.style.left = (edge ? clamp(px, 1, 99) : px) + '%';
     el.style.top = (edge ? clamp(py, 3, 97) : py) + '%';
+    el.style.transform = '';
     if (edge && px < 8) el.style.transform = 'translate(0, -50%)';
     else if (edge && px > 92) el.style.transform = 'translate(-100%, -50%)';
   };
-  const labelled = new Set<string>();
-  for (const d of districts) {
-    if (labelled.has(d.name)) continue;
-    labelled.add(d.name);
-    const label = document.createElement('em');
-    label.textContent = d.name;
-    pct(d.x + d.width / 2, d.y + 24, label);
-    map.append(label);
-  }
-  // 기능이 있는 건물은 그대로 적고, 살림집은 사는 사람 직업 기준('<직업>의 집')으로 적는다
+
+  // 건물 이름표: 공공 건물·가게·광장·여관·우리 집·부모님 집만 적는다. 남의 살림집('<직업>의 집')은 지도에서 숨긴다
+  const nameLabels: Label[] = [];
   const myHome = P.home?.name;
+  const T = tileSize;
   for (const p of places) {
     if (!PUBLIC_KINDS.includes(p.type)) continue;
     const homeObj = houses.find((h) => h.name === p.name);
@@ -64,17 +70,42 @@ export function openTownMap(opts: { here?: Pos } = {}) {
       isHideout: P.home === hideout,
       residents,
     });
-    if (!info) continue;
+    if (MAP_SHOWN.has(p.name) && p.name !== myHome) {
+      const label = document.createElement('span');
+      label.textContent = p.name;
+      const x = Number(p.x), y = Number(p.y);
+      nameLabels.push({ el: label, edge: true, spots: [[x, y + 10], [x, y + 10 + 2 * T], [x, y - 3 * T], [x - 6 * T, y + 10], [x + 6 * T, y + 10]] });
+      continue;
+    }
+    if (!info || info.kind === 'home') continue;
+    if (info.kind === 'public' && MAP_HIDDEN.has(p.name)) continue;
     const label = document.createElement('span');
     label.textContent = info.text;
     if (info.kind !== 'public') label.className = info.kind;
-    pct(Number(p.x), Number(p.y) + 10, label);
-    map.append(label);
+    const x = Number(p.x), y = Number(p.y);
+    // 문 바로 아래가 먼저, 겹치면 조금 더 아래·문 위(지붕)·옆으로
+    nameLabels.push({ el: label, edge: true, spots: [[x, y + 10], [x, y + 10 + 2 * T], [x, y - 3 * T], [x, y + 10 + 4 * T], [x - 6 * T, y + 10], [x + 6 * T, y + 10]] });
   }
-  const cremLabel = document.createElement('span');
-  cremLabel.textContent = '외곽 소각로';
-  pct(crematorium[0] * tileSize, crematorium[1] * tileSize + 10, cremLabel);
-  map.append(cremLabel);
+  nameLabels.push({ el: Object.assign(document.createElement('span'), { textContent: '외곽 소각로' }), edge: true,
+    spots: [[crematorium[0] * T, crematorium[1] * T + 10], [crematorium[0] * T, crematorium[1] * T - 2 * T]] });
+
+  // 구역 이름: 작고 옅게, 구역 안에서 건물 이름표와 겹치지 않는 여백을 고른다
+  const districtLabels: Label[] = [];
+  const labelled = new Set<string>();
+  for (const d of districts) {
+    if (labelled.has(d.name) || doorsIn(d) > 0) continue;
+    labelled.add(d.name);
+    const label = document.createElement('em');
+    label.textContent = d.name;
+    const cx = d.x + d.width / 2, top = d.y + 3 * T, bottom = d.y + d.height - 3 * T, mid = d.y + d.height / 2;
+    districtLabels.push({ el: label, edge: true, spots: [
+      [cx, top], [cx, mid], [cx, bottom], [d.x + d.width * 0.25, top], [d.x + d.width * 0.75, top],
+      [d.x + d.width * 0.25, bottom], [d.x + d.width * 0.75, bottom], [d.x + d.width * 0.25, mid], [d.x + d.width * 0.75, mid],
+    ] });
+  }
+  // 구역 이름을 먼저 깔고(아래), 건물 이름을 그 위에 얹는다
+  for (const l of [...districtLabels, ...nameLabels]) { pct(...l.spots[0], l.el, l.edge); map.append(l.el); }
+
   const compass = document.createElement('small');
   compass.textContent = '북 ↑';
   map.append(compass);
@@ -87,6 +118,26 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   map.append(pin);
   panel.append(head, map);
   document.body.append(panel);
+
+  // 그림 크기가 정해진 뒤 실제 글자 상자를 재서 겹침을 푼다. 건물 이름이 먼저 자리를 잡고, 구역 이름은 남은 여백으로 간다
+  const settle = () => {
+    const taken: DOMRect[] = [pin.getBoundingClientRect()];
+    const g = LABEL_GAP;
+    const overlap = (r: DOMRect) => taken.reduce((s, o) =>
+      s + Math.max(0, Math.min(r.right + g, o.right + g) - Math.max(r.left - g, o.left - g)) * Math.max(0, Math.min(r.bottom + g, o.bottom + g) - Math.max(r.top - g, o.top - g)), 0);
+    for (const l of [...nameLabels, ...districtLabels]) {
+      let best = l.spots[0], bestHit = Infinity;
+      for (const s of l.spots) {
+        pct(...s, l.el, l.edge);
+        const hit = overlap(l.el.getBoundingClientRect());
+        if (hit < bestHit) { best = s; bestHit = hit; }
+        if (hit === 0) break;
+      }
+      pct(...best, l.el, l.edge);
+      taken.push(l.el.getBoundingClientRect());
+    }
+  };
+  image.addEventListener('load', () => requestAnimationFrame(settle), { once: true });
   image.src = paperUrl;
   panel.showModal();
 }

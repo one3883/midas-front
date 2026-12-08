@@ -198,6 +198,7 @@ const KEY_ICON: Record<string, string> = {
   roadHurt: 'CROSS',
   roadAid: 'BAG',
   feedKin: 'BAG',
+  square: 'CHAT', // 광장·여관 앞마당에 나가 사람들과 어울린다 (units/leisure.ts)
 };
 export function iconFor(n: Npc): string | undefined {
   if (n.transforming) return 'SPARK';
@@ -292,7 +293,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
   if ((n.key === 'sleep' || n.key === 'cvs') && n.path.length === 0) return e('sleepy');
   if ((n.life?.romance.stage === '연인' && (n.bond ?? 0) >= 35) || n.key === 'care') return e('love');
   if (n.key === 'tavern') return e('music');
-  if ((n.key === 'eve' || n.key === 'visit') && (n.bond ?? 0) >= 25) return e('happy');
+  if ((n.key === 'eve' || n.key === 'visit' || n.key === 'square') && (n.bond ?? 0) >= 25) return e('happy');
 
   const ic = iconFor(n);
   if (ic && URGENT_ICONS.has(ic)) {

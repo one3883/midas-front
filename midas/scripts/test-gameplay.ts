@@ -127,19 +127,24 @@ import { inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, ste
 
 seedEvents(412);
 initVillage();
+// 빈 풀밭 시험터: 시신·목격·결투처럼 자리만 있으면 되는 시험은 이 칸을 기준으로 놓는다.
+// 지도 북서쪽 구석(0,0~)은 호수·폭포·단풍 숲이 차지하므로, 북쪽 성벽 밖 승강장 길 둘레의 풀밭(47×47칸)을 쓴다
+const TX = 153, TY = 0;
 
 // 1. 새벽 2~4시 강제 귀가 워프 제거 & 시간별 수면 부족 피로 검증
 P.story = 'free';
-P.x = 20;
-P.y = 20;
+// 집에서 먼 성 안 광장 (성 밖 풀밭은 밤에 길 위 조우로 싸움이 나 시간이 멈출 수 있다)
+const [awakeX, awakeY] = patrolT[2];
+P.x = awakeX;
+P.y = awakeY;
 P.stamina = 100;
 G.mins = 24 * 60 + 60 + 50; // 01:50
 for (let i = 0; i < 80; i++) {
   for (let f = 0; f < 60; f++) advanceClock(16);
   advanceClock(40);
 }
-assert.equal(P.x, 20, '02~04시에도 플레이어가 집으로 워프되지 않아야 함');
-assert.equal(P.y, 20);
+assert.equal(P.x, awakeX, '02~04시에도 플레이어가 집으로 워프되지 않아야 함');
+assert.equal(P.y, awakeY);
 assert.equal(G.passOut, false);
 assert.ok(P.stamina <= 88, `02:00·03:00 두 차례 피로가 누적되어야 함: ${P.stamina}`);
 
@@ -308,8 +313,8 @@ G.corpses = [];
 G.mins = 24 * 60 + 12 * 60;
 initVillage();
 G.monthRun = false;
-P.x = 1;
-P.y = 1;
+P.x = TX + 1;
+P.y = TY + 1;
 const ik = G.npcs.find((n) => n.job === '교사')!;
 ik.name = IRON_KNIGHT;
 ik.body.왼다리.hp = 0; // 프롤로그 4장~6장과 똑같이 한쪽 다리가 없는 상태에서도 맞서 이겨야 함
@@ -1205,11 +1210,11 @@ saveGame();
 P.full = 99;
 loadGame();
 assert.equal(P.full, 42, '저장 후 불러와도 P.full이 보존되어야 함');
-const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v10')!);
+const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v11')!);
 delete oldRaw.P.full;
 delete oldRaw.P.breakfastDay;
 delete oldRaw.P.dinnerDay;
-localStorage.setItem('midas-deungjan-v10', JSON.stringify(oldRaw));
+localStorage.setItem('midas-deungjan-v11', JSON.stringify(oldRaw));
 loadGame();
 assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
 
@@ -1435,13 +1440,13 @@ const reactVictim = G.npcs.find((n) => !!n.home && n.home !== P.home && !n.outsi
 assert.ok(reactVictim, '시체 반응 테스트용 NPC가 있어야 함');
 const reactKin = family(reactVictim.home).find((m) => m !== reactVictim && m.job !== '아이')!;
 const reactTimid = G.npcs.find((n) => n.home !== reactVictim.home && n.job !== '아이' && !FIGHTERS.includes(n.job) && n.name !== IRON_KNIGHT)!;
-reactVictim.x = 30;
-reactVictim.y = 30;
+reactVictim.x = TX + 30;
+reactVictim.y = TY + 30;
 npcDie(reactVictim, '테스트 사망');
-const c1 = corpseAt(30, 30)!;
+const c1 = corpseAt(TX + 30, TY + 30)!;
 assert.ok(c1, '사망 시 시체가 남아야 함');
-reactKin.x = 28;
-reactKin.y = 30;
+reactKin.x = TX + 28;
+reactKin.y = TY + 30;
 reactKin.corpse = undefined;
 reactKin.key = null;
 delete reactKin.speech;
@@ -1452,8 +1457,8 @@ assert.ok(reactKin.seenCorpses?.includes(c1.id), '목격한 시체 ID가 기록�
 assert.ok(c1.claimAt <= G.mins, '식구가 시체를 직접 보면 수습 시각이 즉시 앞당겨져야 함');
 
 reactTimid.tr.자기보호 = 85;
-reactTimid.x = 28;
-reactTimid.y = 31;
+reactTimid.x = TX + 28;
+reactTimid.y = TY + 31;
 reactTimid.corpse = undefined;
 reactTimid.key = null;
 delete reactTimid.speech;
@@ -1464,8 +1469,8 @@ assert.ok(reactTimid.speech, '겁많은 주민도 시체를 보면 놀라는 말
 assert.ok((reactTimid.scaredUntil ?? 0) > G.mins, '시체를 보고 놀라 scaredUntil이 올라야 함');
 
 // 26.2 시체를 실제로 들고 건물 출입은 되지만 NPC 대화는 차단된다
-P.x = 29;
-P.y = 30;
+P.x = TX + 29;
+P.y = TY + 30;
 assert.equal(pickUpCorpse(c1), true, '시신을 들 수 있어야 함');
 assert.equal(P.carryCorpse, c1.id, 'P.carryCorpse에 시체 ID가 들어가야 함');
 assert.equal(c1.carrier, PLAYER_CARRIER, '시체 carrier가 주인공(-1)이어야 함');
@@ -1499,8 +1504,8 @@ assert.equal(P.carryCorpse, c1.id, '불러온 뒤에도 운반 중인 시체 ID�
 assert.equal(carriedCorpse()?.carrier, PLAYER_CARRIER, '불러온 뒤에도 carrier === -1 유지');
 
 // 26.3 제자리 소각은 불가하고, 서쪽 무덤 터에서 묻을 수 있다
-P.x = 40;
-P.y = 40;
+P.x = TX + 40;
+P.y = TY + 40;
 syncCarriedCorpse();
 assert.equal(burnCarriedCorpse(act), false, '소각로 밖 제자리에서는 시신을 태울 수 없어야 함');
 assert.equal(buryCarriedCorpse(act), false, '무덤 터 밖에서는 묻을 수 없어야 함');
@@ -1526,12 +1531,12 @@ assert.ok(graves.has(I(...expectedGrave)), '무덤 기록이 남아야 함');
 
 // 26.4 소각로에서 사람 시신은 태우고, 뒤틀린 자 갑옷은 못 태운다
 const burnVictim = G.npcs.find((n) => !!n.home && n.home !== P.home && !n.outsider && n.job !== '아이')!;
-burnVictim.x = 32;
-burnVictim.y = 32;
+burnVictim.x = TX + 32;
+burnVictim.y = TY + 32;
 npcDie(burnVictim, '소각 테스트');
-const c2 = corpseAt(32, 32)!;
-P.x = 32;
-P.y = 32;
+const c2 = corpseAt(TX + 32, TY + 32)!;
+P.x = TX + 32;
+P.y = TY + 32;
 assert.equal(pickUpCorpse(c2), true, '두 번째 시신을 들 수 있어야 함');
 [P.x, P.y] = crematoriumSpot();
 syncCarriedCorpse();
@@ -1542,12 +1547,12 @@ assert.ok((G.crematorUntil ?? -1) > G.mins, '소각 후 소각로 불꽃 타이�
 assert.equal(decals.get(I(...crematoriumYard))?.k, 'ash', '소각로 앞마당에 재 흔적이 남아야 함');
 
 // 뒤틀린 자 시신은 소각로에서 태울 수 없음
-const twFoe = { kind: 'tw' as const, name: '뒤틀린 테스트', x: 33, y: 33, hp: 1, max: 1, armor: 0, dmg: 1, hit: 0.5, sleep: 0, aggr: true, sight: 5, desc: '', origin: '마을사람', originHome: null, mat: '화강암' };
+const twFoe = { kind: 'tw' as const, name: '뒤틀린 테스트', x: TX + 33, y: TY + 33, hp: 1, max: 1, armor: 0, dmg: 1, hit: 0.5, sleep: 0, aggr: true, sight: 5, desc: '', origin: '마을사람', originHome: null, mat: '화강암' };
 dropTwistedCorpse(twFoe);
-const twC = corpseAt(33, 33)!;
+const twC = corpseAt(TX + 33, TY + 33)!;
 assert.ok(twC, '뒤틀린 자 시신이 생성되어야 함');
-P.x = 33;
-P.y = 33;
+P.x = TX + 33;
+P.y = TY + 33;
 assert.equal(pickUpCorpse(twC), true);
 [P.x, P.y] = crematoriumSpot();
 syncCarriedCorpse();
@@ -1557,15 +1562,15 @@ assert.equal(dropCarriedCorpse(true), true, '내려놓기가 정상 동작해야
 // 26.5 경비병도 연고 없는 시신을 외곽 소각로까지 옮겨 태운다
 const guardNpc = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2)!;
 const unclaimedVictim = G.npcs.find((n) => n !== guardNpc && (n.outsider || (n.home !== P.home && family(n.home).length === 1))) ?? G.npcs.find((n) => n !== guardNpc && n.job === '강꾼')!;
-unclaimedVictim.x = 25;
-unclaimedVictim.y = 25;
+unclaimedVictim.x = TX + 25;
+unclaimedVictim.y = TY + 25;
 npcDie(unclaimedVictim, '연고 없음 테스트');
-const c3 = corpseAt(25, 25)!;
+const c3 = corpseAt(TX + 25, TY + 25)!;
 c3.plan = 'burn';
 c3.handler = guardNpc.id;
 guardNpc.corpse = c3.id;
-guardNpc.x = 25;
-guardNpc.y = 26;
+guardNpc.x = TX + 25;
+guardNpc.y = TY + 26;
 guardNpc.key = 'corpse';
 guardNpc.alarm = null;
 // 테스트 중 서쪽 황무지 적이 경비병의 시신 운반을 가로막지 않도록 치운다
@@ -1588,7 +1593,7 @@ assert.equal(lordNpc.life?.backstory.includes('굶지 않도록'), false, '영�
 assert.equal(lordNpc.life?.ties.find((t) => t.targetId === clerkNpc.id)?.kind, '동료', '영주와 세금 실무자 관계는 동료여야 함');
 assert.equal(
   activePlanLabel(
-    { ...lordNpc, x: 20, y: 20, path: [1] },
+    { ...lordNpc, x: TX + 20, y: TY + 20, path: [1] },
     { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 },
   ),
   '여관으로 걸어가고 있다',
@@ -1632,28 +1637,28 @@ const kinWitness = family(familyVictim.home).find((m) => m !== familyVictim && m
 const townWitness = G.npcs.find((n) => !!n.home && !n.home.visitor && n.home !== familyVictim.home && n.home !== P.home && !FIGHTERS.includes(n.job) && n.job !== '아이')!;
 const patrolGuard = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2)!;
 assert.ok(familyVictim && kinWitness && townWitness && patrolGuard, '가족·일반 주민·경비병 대상이 모두 있어야 함');
-familyVictim.x = 26;
-familyVictim.y = 26;
+familyVictim.x = TX + 26;
+familyVictim.y = TY + 26;
 npcDie(familyVictim, '목격 신고 테스트');
-const c4 = corpseAt(26, 26)!;
+const c4 = corpseAt(TX + 26, TY + 26)!;
 assert.ok(c4, '테스트용 시신이 생성되어야 함');
 // 가족은 직접 애도만 하고 경비병 호출(alarm='corpse')을 하지 않는다
-kinWitness.x = 26;
-kinWitness.y = 27;
+kinWitness.x = TX + 26;
+kinWitness.y = TY + 27;
 kinWitness.seenCorpses = [];
 kinWitness.alarm = null;
 kinWitness.corpse = undefined;
 stepNpc(kinWitness, 12);
 assert.notEqual(kinWitness.alarm, 'corpse', '가족은 경비병을 부르는 알람으로 전환되지 않아야 함');
 // 일반 주민이 시신을 발견하면 경비병을 부르러 간다
-townWitness.x = 26;
-townWitness.y = 25;
+townWitness.x = TX + 26;
+townWitness.y = TY + 25;
 townWitness.seenCorpses = [];
 townWitness.alarm = null;
 townWitness.corpse = undefined;
 townWitness.key = null;
-patrolGuard.x = 26;
-patrolGuard.y = 14;
+patrolGuard.x = TX + 26;
+patrolGuard.y = TY + 14;
 patrolGuard.corpse = undefined;
 patrolGuard.inspectCorpse = undefined;
 patrolGuard.alarm = null;
@@ -1673,10 +1678,10 @@ assert.ok(patrolGuard.inspectCorpse === c4.id || patrolGuard.corpse === c4.id, '
 lordH.money = 220;
 const pocketEst = pocketCashOf(lordNpc);
 assert.ok(pocketEst >= 20 && pocketEst <= 35, '부유한 영주라도 몸에는 적정 소지금만 지니고 있어야 함');
-lordNpc.x = 30;
-lordNpc.y = 30;
+lordNpc.x = TX + 30;
+lordNpc.y = TY + 30;
 npcDie(lordNpc, '소지금 분리 테스트');
-const lordCorpse = corpseAt(30, 30)!;
+const lordCorpse = corpseAt(TX + 30, TY + 30)!;
 assert.equal(lordCorpse.purse, pocketEst, '시신 품의 돈이 평소 소지 추정치와 일치해야 함');
 assert.equal(lordH.money, 220 - pocketEst, '나머지 재산은 집 금고(h.money)에 그대로 남아 있어야 함');
 // 남의 집 금고(궤짝) 칸에 서면 금고를 열어 돈을 꺼낼 수 있다 (목격자가 없을 때)
@@ -1685,8 +1690,8 @@ safeHome.money = 120;
 safeHome.lock = 0;
 for (const m of G.npcs) {
   if (bidA[I(m.x, m.y)] === safeHome.id || Math.max(Math.abs(m.x - safeHome.floors[0][0]), Math.abs(m.y - safeHome.floors[0][1])) <= 6) {
-    m.x = 10;
-    m.y = 10;
+    m.x = TX + 10;
+    m.y = TY + 10;
   }
 }
 const safePos = houseSpots(safeHome).chest;
@@ -1746,12 +1751,12 @@ P.murders = 0;
 P.hiddenMurders = 0;
 P.bounty = 0;
 const hiddenVictim = G.npcs.find((n) => !FIGHTERS.includes(n.job) && n.job !== '아이' && n.job !== '학생' && !n.home.visitor)!;
-hiddenVictim.x = 45;
-hiddenVictim.y = 45;
+hiddenVictim.x = TX + 45;
+hiddenVictim.y = TY + 45;
 for (const w of G.npcs) {
   if (w !== hiddenVictim && Math.max(Math.abs(w.x - 45), Math.abs(w.y - 45)) <= 10) {
-    w.x = 12;
-    w.y = 12;
+    w.x = TX + 12;
+    w.y = TY + 12;
   }
 }
 onPlayerMurder(hiddenVictim, []);
@@ -1760,14 +1765,14 @@ assert.equal(P.wantedLevel, 0, '목격자가 없으면 수배령이 내려지지
 
 const publicVictim = G.npcs.find((n) => n !== hiddenVictim && !FIGHTERS.includes(n.job) && n.job !== '아이' && !n.home.visitor)!;
 const streetWitness = G.npcs.find((n) => n !== hiddenVictim && n !== publicVictim && !n.home.visitor && n.key !== 'sleep')!;
-publicVictim.x = 28;
-publicVictim.y = 28;
-streetWitness.x = 28;
-streetWitness.y = 26;
+publicVictim.x = TX + 28;
+publicVictim.y = TY + 28;
+streetWitness.x = TX + 28;
+streetWitness.y = TY + 26;
 streetWitness.facing = [0, 1];
 streetWitness.key = null;
-P.x = 27;
-P.y = 28;
+P.x = TX + 27;
+P.y = TY + 28;
 onPlayerMurder(publicVictim, [streetWitness]);
 assert.equal(P.murders, 1, '목격자가 있으면 살인 건수가 올라야 함');
 assert.equal(P.wantedLevel, 1, '일반 주민 1건 목격 살인은 수배 1단계여야 함');
@@ -2133,8 +2138,8 @@ const dA = dNpcs[0];
 const dB = dNpcs.find((n) => n.home !== dA.home)!;
 const dFriend = dNpcs.find((n) => n !== dA && n !== dB && n.home !== dB.home)!;
 const dGuard = G.npcs.find((n) => n.job === '경비병') ?? dNpcs[dNpcs.length - 1];
-dA.x = 20; dA.y = 20; dB.x = 21; dB.y = 20;
-dFriend.x = 22; dFriend.y = 20; dFriend.tr.의리 = 85;
+dA.x = TX + 20; dA.y = TY + 20; dB.x = TX + 21; dB.y = TY + 20;
+dFriend.x = TX + 22; dFriend.y = TY + 20; dFriend.tr.의리 = 85;
 ensureNpcRel(dA, dB.id, dB.name)!.score = -35;
 ensureNpcRel(dB, dA.id, dA.name)!.score = -35;
 ensureNpcRel(dFriend, dA.id, dA.name)!.score = 55;
@@ -2147,7 +2152,7 @@ assert.equal(dA.dramaState?.kind, cRes, '시비/난투 dramaState가 남아야 �
 dA.speech = undefined;
 assert.deepEqual(npcBubbleOf(dA, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '시비 직후 분노 감정 말풍선이 떠야 함');
 const byRes = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
-dGuard.x = 20; dGuard.y = 21; dGuard.key = 'patrol';
+dGuard.x = TX + 20; dGuard.y = TY + 21; dGuard.key = 'patrol';
 const byGuard = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
 assert.ok(byRes.supportersA.length >= 0 && !!byGuard.mediator, '경비병이 곁에 있으면 다툼 중재자로 기록되어야 함');
 assert.equal(pickBreakdownTarget(dA, [dFriend, dB]), dB, '여관 난동 표적은 친구보다 원수를 먼저 골라야 함');
@@ -2172,10 +2177,10 @@ assert.equal(speaker.dramaState?.kind, 'leaked');
 const rWitness = dNpcs[1];
 const rAmbitious = dNpcs.find((n) => n !== dA && n !== rWitness && n.home !== dA.home)!;
 const rThird = dNpcs.find((n) => n !== dA && n !== rWitness && n !== rAmbitious && n.home !== dA.home)!;
-rWitness.x = 30; rWitness.y = 30; rWitness.key = 'noon'; dA.x = 30; dA.y = 30;
-rAmbitious.x = 5; rAmbitious.y = 5; rAmbitious.key = 'noon'; rThird.x = 5; rThird.y = 5; rThird.key = 'noon';
+rWitness.x = TX + 30; rWitness.y = TY + 30; rWitness.key = 'noon'; dA.x = TX + 30; dA.y = TY + 30;
+rAmbitious.x = TX + 5; rAmbitious.y = TY + 5; rAmbitious.key = 'noon'; rThird.x = TX + 5; rThird.y = TY + 5; rThird.key = 'noon';
 rAmbitious.tr.야망 = 85;
-const wRumor = emitWitnessedRumor({ x: 30, y: 30, topic: 'brawl', actorId: dA.id, targetId: dB.id, t: `${dA.name}이(가) 멱살을 잡았대.` });
+const wRumor = emitWitnessedRumor({ x: TX + 30, y: TY + 30, topic: 'brawl', actorId: dA.id, targetId: dB.id, t: `${dA.name}이(가) 멱살을 잡았대.` });
 assert.ok(wRumor.heardBy.includes(rWitness.id) && !wRumor.heardBy.includes(rThird.id), '초기 소문은 현장 목격자만 알아야 함');
 spreadRumorOnMeet(rWitness, rAmbitious, dayOf());
 assert.ok(wRumor.heardBy.includes(rAmbitious.id));
@@ -2549,8 +2554,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(dialogOpen(), false);
 
   P.gone = false;
-  P.x = 20;
-  P.y = 20;
+  P.x = TX + 20;
+  P.y = TY + 20;
   for (const n of G.npcs) if (n.key === 'sleep') n.key = 'noon';
   maybeIntroVisitor(JDAY, 17 * 60 + 30);
   assert.equal(G.introVisitorDone, true, '자유 시작 1일 차 17:30에 방문 이벤트가 완료되어야 함');
@@ -2601,15 +2606,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.paused, false, '저장 전 paused=false여야 함');
   assert.equal(G.monthRun, null, '저장 전 monthRun=null이어야 함');
   saveGame();
-  const rawSave = JSON.parse(storage.get('midas-deungjan-v10')!);
+  const rawSave = JSON.parse(storage.get('midas-deungjan-v11')!);
   assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   delete rawSave.introVisitorDone;
-  storage.set('midas-deungjan-v10', JSON.stringify(rawSave));
+  storage.set('midas-deungjan-v11', JSON.stringify(rawSave));
   loadGame();
   assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
   G.introVisitorDone = true;
   saveGame();
-  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v10')!);
+  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v11')!);
   assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   loadGame();
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
@@ -2789,10 +2794,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // save/load 호환 검증 (구 세이브 mystery 누락 복구 + 신 세이브 유지)
   saveGame();
-  const savedM = JSON.parse(storage.get('midas-deungjan-v10')!);
+  const savedM = JSON.parse(storage.get('midas-deungjan-v11')!);
   assert.ok(savedM.mystery && savedM.mystery.foreignPlotClue === true);
   delete savedM.mystery;
-  storage.set('midas-deungjan-v10', JSON.stringify(savedM));
+  storage.set('midas-deungjan-v11', JSON.stringify(savedM));
   loadGame();
   assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
 }
@@ -3027,12 +3032,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, 'trace');
 
   saveGame();
-  const saved51 = JSON.parse(storage.get('midas-deungjan-v10')!);
+  const saved51 = JSON.parse(storage.get('midas-deungjan-v11')!);
   delete saved51.lastRoadEncounterMins;
   delete saved51.lastRoadEncounterKind;
   delete saved51.lastRoadVisitorDay;
   delete saved51.lastRoadTraceMins;
-  storage.set('midas-deungjan-v10', JSON.stringify(saved51));
+  storage.set('midas-deungjan-v11', JSON.stringify(saved51));
   loadGame();
   assert.equal(G.lastRoadEncounterMins, -9999, '구 세이브 로드 시 lastRoadEncounterMins 기본값 -9999가 채워져야 함');
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
@@ -3243,7 +3248,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
       if (!reach[ni] && epass(nx, ny)) { reach[ni] = 1; queue.push(ni); }
     }
   }
-  for (const zone of ['산악 요새', '채석장', '서쪽 사막', '죽은 숲 묘지', '강 건너 수정 지대', '발광 버섯 숲']) {
+  for (const zone of ['산악 요새', '단풍 숲 호숫가', '서쪽 사막', '안개 숲 묘지', '변이 지대', '남문 밖 밭']) {
     const d = places.find((p) => p.type === 'district' && p.name === zone);
     assert.ok(d, `지도에 ${zone} 구역이 있어야 함`);
     const x0 = Math.floor(Number(d!.x) / 8), y0 = Math.floor(Number(d!.y) / 8);

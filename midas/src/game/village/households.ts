@@ -93,7 +93,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '농부' }, { job: '농부' }, { job: '운반꾼' }],
   },
   {
-    buildingName: '골목 서쪽 집',
+    buildingName: '재봉사 집',
     label: '방앗간 집',
     tier: '중상',
     plotSize: 12,
@@ -137,7 +137,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '대장장이' }, { job: '경비병', shift: 'night' }, { job: '농부' }],
   },
   {
-    buildingName: '재봉사 집',
+    buildingName: '골목 서쪽 집',
     label: '사냥·재봉 집',
     tier: '중',
     plotSize: 0,

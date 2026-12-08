@@ -120,7 +120,10 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   if (free.zone !== 'home') add({ key: 'noon', label: '집에서 쉰다', zone: 'home' }, true, sum(18, [tr(n, '자기보호', 0.15)]));
 
   // ── 장터에서 이웃과 수다 (사교성) ──
-  if (free.key !== 'eve') add({ key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 }, false, sum(10, [tr(n, '사교성', 0.35)]));
+  if (free.key !== 'eve') add({ key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 }, false, sum(14, [tr(n, '사교성', 0.35)]));
+
+  // ── 광장·여관 앞마당에 나간다: 마을 한가운데라 한낮엔 볕 쬐러, 저녁엔 소식 들으러 모인다 (map.ts squareT) ──
+  if (free.zone !== 'square') add({ key: 'square', label: evening ? '광장에 나가 오늘 소식을 듣는다' : '광장 우물가에서 볕을 쬐며 쉰다', zone: 'square', wander: 1 }, false, sum(evening ? 12 : 16, [tr(n, '사교성', 0.3)]));
 
   // ── 여관 모임 (드워프 포트리스식 선술집): 일 후 저녁·비 오는 날 모여 먹고 이야기한다 ──
   if (n.home !== innH && n.job !== '아이' && n.job !== '현자' && free.zone !== 'inn') {

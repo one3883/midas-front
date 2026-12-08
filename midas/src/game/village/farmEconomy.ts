@@ -5,7 +5,7 @@ import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
 import { B, H, I, W, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, tile } from '../map/map';
-import { bfs, cheb } from '../map/path';
+import { cheb, roadPath } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import { P } from '../player/player';
@@ -582,10 +582,10 @@ export function buyFoodAtMarket(buyer: Building, actor?: Npc, targetDays = MARKE
   return { units: totalUnits, spent: totalSpent };
 }
 
-/** 집에서 가장 가까운 우물 옆 칸까지 BFS 경로 */
+/** 집에서 가장 가까운 우물 옆 칸까지 길 우선 경로 (map/path.ts roadPath) */
 function pathToTile(n: Npc, targetTile: number, adjacentOnly: boolean): number[] | null {
   const [tx, ty] = posOf(targetTile);
-  const p = bfs(n.x, n.y, tx, ty);
+  const p = roadPath(n.x, n.y, tx, ty);
   if (!p) return null;
   return adjacentOnly && p.length > 0 ? p.slice(0, -1) : p;
 }
@@ -931,7 +931,7 @@ export function stepTowardHouseDoor(n: Npc, h: Building, stepTo: (npc: Npc, cell
     n.path = pathToTile(n, I(dx, dy), false) ?? [];
     if (!n.path.length) {
       const out = outsideOf(h);
-      n.path = bfs(n.x, n.y, out[0], out[1]) ?? [];
+      n.path = roadPath(n.x, n.y, out[0], out[1]) ?? [];
     }
   }
   if (n.path.length) {

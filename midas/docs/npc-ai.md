@@ -15,7 +15,7 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | [units/npcAI.ts](../src/game/units/npcAI.ts) | `stepNpc(n, h)`: NPC 한 명의 한 턴. 우선순위 검사, 비상 대피·은신·회피(`bestShelterOption`, `escapeStep` + `canStep` 벽 틈 차단) |
-| [map/path.ts](../src/game/map/path.ts) | `D4`·`D8`·`bfs`·`clearLine`·`canStep(fx, fy, tx, ty, pf)`: 대각선 벽 모서리 끼워걷기 및 비문(`DOOR` 외) 실내외 통과 금지 |
+| [map/path.ts](../src/game/map/path.ts) | `D4`·`D8`·`bfs`(비상 대피·적 추격, 칸마다 같은 값)·`roadPath`(일과 이동용 Dial 버킷 큐: 길·뜰·실내 1, 풀밭 3. 같은 탐색 한도·캐시)·`clearLine`·`canStep(fx, fy, tx, ty, pf)`: 대각선 벽 모서리 끼워걷기 및 비문(`DOOR` 외) 실내외 통과 금지 |
 | [units/foes.ts](../src/game/units/foes.ts) | `updateFoe(f, tick)`: 적 추격(`pickFoeTarget`, `moveFoeToward`) 및 문 파손(`damageDoor`) |
 | [map/doors.ts](../src/game/map/doors.ts) | `DOOR_MAX_HP`, `doorHpAt`, `isDoorBroken`, `foePass`, `damageDoor`: 문 내구도·파손 판정 |
 | [units/schedule.ts](../src/game/units/schedule.ts) | `plan(n, h)`, `retarget`: 지금 할 일 및 목적지 막힘 대체 탐색 (`mood` 장인 충동·`중앙 여관` 모임 포함) |
@@ -69,7 +69,9 @@ plan(n, h)
 | --- | --- | --- | --- |
 | (원래) | 직업표의 쉬는 일 | 25 + 자기보호×0.15 | |
 | noon | 집에서 쉰다 | 18 + 자기보호×0.15 | |
-| eve | 장터에서 수다 | 10 + 사교성×0.35 | |
+| eve | 장터에서 수다 | 14 + 사교성×0.35 | |
+| square | 광장·여관 앞마당에 나간다 (zone `square` = map.ts `squareT`) | 한낮 16 / 저녁 12 + 사교성×0.3 | 허브에 사람이 모여 `stepNpcSocial` 만남·소문이 광장에서 난다 |
+| tavern | 여관 모임 (여유금이 있으면) | 저녁 20 / 한낮 4 + 사교성×0.42 + 여관의 친구 (여유 없으면 저녁 6 / 한낮 -6) | `tradeEconomy.ts stepTavernVisit`. 올리면 여관 탕진·울분 난동이 크게 늘어 그대로 둔다 (2026-12-08 30일 시험: 난동 50 → 101건, 인구 64 → 58) |
 | visit | 이웃집 방문 | 사교성×0.4 (친구면 의리×0.45) | `rels` 친구 집 우선 방문 |
 | visit | 플레이어 집 방문 (인연 30 이상) | 의리×0.3 + 인연×0.4 | |
 | (일 key) | 쉬는 시간에도 일한다 | -15 + 야망×0.45 (+15 집이 가난) | 그날 품삯 +2 (`otDay`) |
