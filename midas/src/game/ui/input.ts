@@ -19,7 +19,7 @@ import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livesto
 import { workFarm } from '../player/farming';
 import { farmTarget } from '../rules/farming';
 import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
-import { LAKE, WELL, fieldDebris } from '../map/tiles';
+import { LAKE, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
 import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
@@ -249,7 +249,7 @@ export function farmButton() {
   else {
     const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
     const nearAni = animalNearP();
-    if (fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || !tool)) {
+    if (fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || tile[farmTarget(P)] === RIVER || !tool)) {
       startFishing();
     } else if (nearAni?.hasProduct) {
       harvestAnimalByPlayer(nearAni);
@@ -347,8 +347,8 @@ function tapMap(bx: number, by: number) {
     return;
   }
   if (fishing.phase === 'reel') return;
-  // 호수 수면 타일을 눌렀고 낚싯대가 있으면 호숫가로 걸어가 낚시를 시작한다
-  if (tile[I(x, y)] === LAKE && tile[I(P.x, P.y)] !== LAKE && !pMonster() && P.carryCorpse === undefined && bestRodOf(P)) {
+  // 호수·강 수면 타일을 눌렀고 낚싯대가 있으면 물가로 걸어가 낚시를 시작한다
+  if ((tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER) && tile[I(P.x, P.y)] !== LAKE && !pMonster() && P.carryCorpse === undefined && bestRodOf(P)) {
     const faceAndFish = () => {
       P.facing = [Math.sign(x - P.x), Math.sign(y - P.y)];
       startFishing();

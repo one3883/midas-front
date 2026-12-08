@@ -41,10 +41,12 @@ const district = (name: string) => {
   return p ? rectOf(p) : null;
 };
 // 호수: '호수' 오브젝트가 놓인 물 덩어리. 나머지 물은 모두 미다스 강이다.
+// 지금 지도(성벽 마을)에는 호수가 없다. 오브젝트가 없으면 호수 칸도 없고, 호수 생물·호수 타일도 생기지 않는다.
 const lakeCells = new Set<number>();
 {
-  const [lx, ly] = place('호수');
-  const q = water[I(lx, ly)] ? [I(lx, ly)] : [];
+  const lakeObj = places.find(p => p.name === '호수');
+  const [lx, ly] = lakeObj ? place('호수') : [-1, -1];
+  const q = lakeObj && water[I(lx, ly)] ? [I(lx, ly)] : [];
   for (const c of q) lakeCells.add(c);
   for (let qi = 0; qi < q.length; qi++) {
     const cx = q[qi] % W, cy = (q[qi] / W) | 0;
@@ -66,8 +68,8 @@ for (let y = 0; y < H; y++) if (shoreline[y] < 0) {
   while (d < H && (y - d < 0 || shoreline[y - d] < 0) && (y + d >= H || shoreline[y + d] < 0)) d++;
   shoreline[y] = y - d >= 0 && shoreline[y - d] >= 0 ? shoreline[y - d] : y + d < H && shoreline[y + d] >= 0 ? shoreline[y + d] : W;
 }
-// 서쪽 사막(분지 밖 황무지). 서쪽 교역로가 이 안으로 나 있다.
-const desert = district('서쪽 사막') ?? { x: 0, y: 0, w: 8, h: H };
+// 서쪽 폐허(분지 밖 갈라진 암반 황무지). 서쪽 교역로가 이 안으로 나 있다.
+const desert = district('서쪽 폐허') ?? { x: 0, y: 0, w: 8, h: H };
 const inDesert = (x: number, y: number) => x >= desert.x && x < desert.x + desert.w && y >= desert.y && y < desert.y + desert.h;
 for (let y = 0; y < H; y++) {
   const bank = shoreline[y];
@@ -79,9 +81,9 @@ for (let y = 0; y < H; y++) {
   }
 }
 export const riverX = (y: number) => shoreline[y];
-// 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·사막·묘지·채석장·강 건너)은 외곽이다.
+// 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·폐허·묘지·채석장·강 건너)은 외곽이다.
 const townArea = (() => {
-  const a = [district('바이킹 구역'), district('현대 구역'), district('남문 밖 밭')].filter(Boolean) as { x: number; y: number; w: number; h: number }[];
+  const a = [district('북서 구역'), district('북동 구역'), district('남문 밖 밭')].filter(Boolean) as { x: number; y: number; w: number; h: number }[];
   if (!a.length) return { x0: 8, x1: W, y0: 0 };
   return { x0: Math.min(...a.map(r => r.x)) - 6, x1: Math.max(...a.map(r => r.x + r.w)) + 6, y0: Math.min(...a.map(r => r.y)) - 12 };
 })();
@@ -388,6 +390,11 @@ for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
     if (nearTree) forestT.push([x, y]);
   }
 }
+/** 낚시 잔교: 강 위로 난 나무 부두에서 강물에 닿은 칸 (지도의 type 'pier' 오브젝트 둘레) */
+export const pierT: Pos[] = places.filter(p => p.type === 'pier').flatMap(p => area(place(p.name), 3)
+  .filter(([x, y]) => tile[I(x, y)] === ROAD && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tile[I(x + dx, y + dy)] === RIVER)));
+/** 낚시하는 물가: 호수가 있으면 호숫가, 없으면 강의 낚시 잔교 */
+export const fishingShoreT: Pos[] = lakeShoreT.length ? lakeShoreT : pierT;
 /** 동쪽 출구: 강 건너 철교 끝 (지도의 '동쪽 철교' 오브젝트) */
 export const EXIT_E: Pos = place('동쪽 철교');
 /** 서문 경비 자리: 서쪽 교역로 줄을 따라 성벽 바로 바깥 */

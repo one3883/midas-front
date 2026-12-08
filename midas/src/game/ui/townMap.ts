@@ -23,9 +23,22 @@ const doorsIn = (d: { x: number; y: number; width: number; height: number }) => 
   && Number(p.x) >= d.x && Number(p.x) < d.x + d.width && Number(p.y) >= d.y && Number(p.y) < d.y + d.height).length;
 /** 이름표끼리 띄울 여백(px). 글자 상자를 이만큼 부풀려 겹침을 잰다 */
 const LABEL_GAP = 4;
+/** 가까이 붙어 서로 겹치던 이름표: 여백을 더 넓게 잡고 더 먼 후보 자리까지 본다 */
+const WIDE_GAP: Record<string, number> = { '경비 초소': 12, '약초 온실': 12 };
+/** 남의 살림집 이름('~의 집')은 숨긴다. 현자의 집처럼 이야기에 나오는 집은 남긴다 */
+const ordinaryHome = (name: string) => /의 집$/.test(name) && !/현자|기둥/.test(name);
+/** 성벽 안(문이 있는 구역들을 감싼 사각형 + 성벽 두께). 성 밖 지대 이름이 이 안에 걸치면 그 자리는 쓰지 않는다 */
+const townBox = (() => {
+  const inner = districts.filter((d) => doorsIn(d) > 0);
+  if (!inner.length) return null;
+  const pad = 6 * tileSize;
+  return { x0: Math.min(...inner.map((d) => d.x)) - pad, y0: Math.min(...inner.map((d) => d.y)) - pad,
+    x1: Math.max(...inner.map((d) => d.x + d.width)) + pad, y1: Math.max(...inner.map((d) => d.y + d.height)) + pad };
+})();
+const inTownBox = ([x, y]: [number, number]) => !!townBox && x >= townBox.x0 && x < townBox.x1 && y >= townBox.y0 && y < townBox.y1;
 
 /** 이름표 하나: 지도 좌표(px) 후보 자리들. 앞 후보부터 시도해 이미 적힌 글자와 겹치지 않는 첫 자리에 둔다 */
-interface Label { el: HTMLElement; spots: [number, number][]; edge: boolean }
+interface Label { el: HTMLElement; spots: [number, number][]; edge: boolean; gap?: number }
 
 export function openTownMap(opts: { here?: Pos } = {}) {
   playSfx('panel_open');
@@ -78,13 +91,15 @@ export function openTownMap(opts: { here?: Pos } = {}) {
       continue;
     }
     if (!info || info.kind === 'home') continue;
-    if (info.kind === 'public' && MAP_HIDDEN.has(p.name)) continue;
+    if (info.kind === 'public' && (MAP_HIDDEN.has(p.name) || ordinaryHome(info.text))) continue;
     const label = document.createElement('span');
     label.textContent = info.text;
     if (info.kind !== 'public') label.className = info.kind;
     const x = Number(p.x), y = Number(p.y);
     // 문 바로 아래가 먼저, 겹치면 조금 더 아래·문 위(지붕)·옆으로
-    nameLabels.push({ el: label, edge: true, spots: [[x, y + 10], [x, y + 10 + 2 * T], [x, y - 3 * T], [x, y + 10 + 4 * T], [x - 6 * T, y + 10], [x + 6 * T, y + 10]] });
+    const gap = WIDE_GAP[p.name];
+    const far = gap ? [[x, y - 6 * T], [x - 10 * T, y + 10], [x + 10 * T, y + 10], [x, y + 10 + 7 * T]] as [number, number][] : [];
+    nameLabels.push({ el: label, edge: true, gap, spots: [[x, y + 10], [x, y + 10 + 2 * T], [x, y - 3 * T], [x, y + 10 + 4 * T], [x - 6 * T, y + 10], [x + 6 * T, y + 10], ...far] });
   }
   nameLabels.push({ el: Object.assign(document.createElement('span'), { textContent: '외곽 소각로' }), edge: true,
     spots: [[crematorium[0] * T, crematorium[1] * T + 10], [crematorium[0] * T, crematorium[1] * T - 2 * T]] });
@@ -98,10 +113,12 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     const label = document.createElement('em');
     label.textContent = d.name;
     const cx = d.x + d.width / 2, top = d.y + 3 * T, bottom = d.y + d.height - 3 * T, mid = d.y + d.height / 2;
-    districtLabels.push({ el: label, edge: true, spots: [
+    const spots = ([
       [cx, top], [cx, mid], [cx, bottom], [d.x + d.width * 0.25, top], [d.x + d.width * 0.75, top],
       [d.x + d.width * 0.25, bottom], [d.x + d.width * 0.75, bottom], [d.x + d.width * 0.25, mid], [d.x + d.width * 0.75, mid],
-    ] });
+    ] as [number, number][]).filter((s) => !inTownBox(s)); // 성 안 지붕·성벽 위에 큰 글씨가 걸치지 않게
+    if (!spots.length) continue;
+    districtLabels.push({ el: label, edge: true, spots });
   }
   // 구역 이름을 먼저 깔고(아래), 건물 이름을 그 위에 얹는다
   for (const l of [...districtLabels, ...nameLabels]) { pct(...l.spots[0], l.el, l.edge); map.append(l.el); }
@@ -122,10 +139,11 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   // 그림 크기가 정해진 뒤 실제 글자 상자를 재서 겹침을 푼다. 건물 이름이 먼저 자리를 잡고, 구역 이름은 남은 여백으로 간다
   const settle = () => {
     const taken: DOMRect[] = [pin.getBoundingClientRect()];
-    const g = LABEL_GAP;
+    let g = LABEL_GAP;
     const overlap = (r: DOMRect) => taken.reduce((s, o) =>
       s + Math.max(0, Math.min(r.right + g, o.right + g) - Math.max(r.left - g, o.left - g)) * Math.max(0, Math.min(r.bottom + g, o.bottom + g) - Math.max(r.top - g, o.top - g)), 0);
     for (const l of [...nameLabels, ...districtLabels]) {
+      g = l.gap ?? LABEL_GAP;
       let best = l.spots[0], bestHit = Infinity;
       for (const s of l.spots) {
         pct(...s, l.el, l.edge);

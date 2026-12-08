@@ -8,7 +8,7 @@ import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
-  lakeShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
+  fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
   tailorShopH, wasteT, B, bidA, I,
 } from '../map/map';
 import { roadPath } from '../map/path';
@@ -205,7 +205,7 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 13 && h < 18) return { key: 'errand', label: '스승 심부름으로 마을을 돈다', zone: 'houses', wander: 1, free: 1 };
       return SLEEP;
     case '낚시꾼':
-      if (h >= 6 && h < 11) return { key: 'fish1', label: '호숫가에서 낚싯대를 드리운다', zone: 'lakeShore', wander: 1 };
+      if (h >= 6 && h < 11) return { key: 'fish1', label: '물가 잔교에서 낚싯대를 드리운다', zone: 'lakeShore', wander: 1 };
       if (h >= 11 && h < 13) return NOON;
       if (h >= 13 && h < 20) return { key: 'fishShop', label: '낚시꾼의 집에서 낚시 용품을 손보고 손님을 맞는다', zone: 'fishHouse', wander: 1 };
       return SLEEP;
@@ -363,7 +363,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
       return fp ? [fp] : forestT.length ? forestT : [n.home.door];
     })(),
     fishHouse: fishHouse?.floors ?? marketT,
-    lakeShore: lakeShoreT.length ? lakeShoreT : marketT,
+    lakeShore: fishingShoreT.length ? fishingShoreT : marketT,
     moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,
     buildSite: (() => {
       const s =
