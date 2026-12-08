@@ -1,6 +1,6 @@
 // 전투 좌표는 그대로 두고, 화면에 그릴 때만 칸 단위로 몸을 움직인다.
 type Point = { x: number; y: number };
-export type AttackMotion = 'strike' | 'throw' | 'sweep' | 'spikes' | 'bow';
+export type AttackMotion = 'strike' | 'throw' | 'sweep' | 'spikes' | 'bow' | 'bolt' | 'cannon';
 type Outcome = 'hit' | 'miss' | 'block';
 type Weapon = 'sword' | 'dagger' | 'longsword' | 'spear' | 'shield' | 'bow';
 // 저장된 대본 적의 공격에도 같은 이름이 들어 있다.
@@ -47,6 +47,8 @@ export function startSwing(kind: AttackMotion, actor: Point, aim: Point, attackN
     if (kind === 'sweep') return 90 + 180 * ((Math.atan2(dy, dx) - angle + TAU) % TAU) / TAU;
     if (kind === 'spikes') return 80 + 70 * Math.max(Math.abs(dx), Math.abs(dy));
     if (kind === 'bow') return 295;
+    if (kind === 'bolt') return 170; // 석궁 의수: 곧고 빠른 쇠살
+    if (kind === 'cannon') return 215; // 대포 의수: 쇠공이 닿는 순간 터진다
     return kind === 'throw' ? 190 : 110;
   };
 }
@@ -219,6 +221,50 @@ export function drawCombatEffects(g: CanvasRenderingContext2D, camX: number, cam
       const y = origin.y + (aim.y - origin.y) * t - 0.35 * Math.sin(Math.PI * t);
       g.fillStyle = '#dbccad';
       g.fillRect(x - 0.11, y - 0.11, 0.22, 0.22);
+    } else if (kind === 'bolt' && age >= 60 && age < 170) {
+      // 석궁 의수: 거의 휘지 않고 곧게 날아가는 쇠살 (짙은 자루 + 밝은 쇠 촉)
+      const t = (age - 60) / 110;
+      const x = origin.x + (aim.x - origin.x) * t;
+      const y = origin.y + (aim.y - origin.y) * t;
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      g.fillStyle = '#3a2c22';
+      g.fillRect(-0.45, -0.045, 0.7, 0.09);
+      g.fillStyle = '#d2dae6';
+      g.fillRect(0.25, -0.08, 0.2, 0.16);
+      g.restore();
+    } else if (kind === 'cannon' && age < 330) {
+      // 대포 의수: 포구 섬광 → 쇠공 → 맞은 자리 둘레 한 칸까지 번지는 폭발
+      if (age < 90) {
+        g.globalAlpha = 1 - age / 90;
+        g.fillStyle = '#ffd070';
+        g.beginPath();
+        g.arc(origin.x + Math.cos(angle) * 0.6, origin.y + Math.sin(angle) * 0.6, 0.35 + age / 300, 0, TAU);
+        g.fill();
+        g.globalAlpha = 1;
+      }
+      if (age >= 40 && age < 215) {
+        const t = (age - 40) / 175;
+        const x = origin.x + (aim.x - origin.x) * t;
+        const y = origin.y + (aim.y - origin.y) * t - 0.25 * Math.sin(Math.PI * t);
+        g.fillStyle = '#26221e';
+        g.beginPath();
+        g.arc(x, y, 0.16, 0, TAU);
+        g.fill();
+      }
+      if (age >= 215) {
+        const t = (age - 215) / 115;
+        g.globalAlpha = 1 - t;
+        g.fillStyle = '#ff9a3a';
+        g.beginPath();
+        g.arc(aim.x, aim.y, 0.4 + t * 1.1, 0, TAU);
+        g.fill();
+        g.strokeStyle = '#fff0b0';
+        g.lineWidth = 0.12;
+        g.stroke();
+        g.globalAlpha = 1;
+      }
     } else if (kind === 'bow' && age >= 175 && age < 310) {
       const t = (age - 175) / 135;
       const x = origin.x + (aim.x - origin.x) * t;
@@ -238,7 +284,7 @@ export function drawCombatEffects(g: CanvasRenderingContext2D, camX: number, cam
         g.restore();
       }
     }
-    if (age >= (kind === 'bow' ? 320 : 310)) swing = undefined;
+    if (age >= (kind === 'bow' ? 320 : kind === 'cannon' ? 330 : 310)) swing = undefined;
   }
   g.globalAlpha = 1;
   impacts = impacts.filter(fx => now - fx.at < 175);

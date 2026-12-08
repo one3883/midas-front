@@ -14,7 +14,7 @@ import { bidA, I, indoor } from '../map/map';
 import { render } from '../render/render';
 import { log } from '../ui/log';
 import { handCost, trySpendStamina } from '../rules/stamina';
-import { stepWorld } from '../world';
+import { sleepRunning, startSleepRun } from './sleepRun';
 import { FULL_PER_STAMINA, syncFullBandLog } from './hunger';
 import { P, pMonster } from './player';
 import { hiding } from '../prologue/ch6';
@@ -55,26 +55,27 @@ const atHome = () => indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
 
 /** 집에서는 정오 전이나 저녁 6시부터 잘 수 있다. 기력이 낮으면 오후에도 잔다. */
 export function canSleep(): boolean {
-  if (G.dead || G.paused || G.monthRun || flashback() || P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return false;
+  if (sleepRunning() || G.dead || G.paused || G.monthRun || flashback() || P.gone || pMonster() || (P.fugitive && !hiding()) || P.jailedUntil > G.mins) return false;
   const h = hourOf();
   return atHome() && (h >= 18 || h < 12 || P.stamina <= 20);
 }
 
 /**
  * 아침 6시까지 시간을 흘린다. 중간에 싸움이 붙거나 죽으면 멈춘다.
- * 돌아오는 값: 무사히 아침을 맞았는지
+ * 한 프레임에 다 돌리면 화면이 몇 초 얼어서, 여러 프레임에 나눠 돌린다(player/sleepRun.ts).
+ * done(무사히 아침을 맞았는지)은 밤이 다 지나간 뒤에 불린다
  */
-function sleepUntilMorning(): boolean {
+function sleepUntilMorning(done: (ok: boolean) => void) {
   G.sleeping = true;
   const start = dayOf();
   const wakeDay = hourOf() < 6 ? start : start + 1;
-  for (let k = 0; k < 1000; k++) {
-    if (G.dead || G.paused) break;
-    if (dayOf() >= wakeDay && hourOf() >= 6) break;
-    stepWorld();
-  }
-  G.sleeping = false;
-  return !G.dead && !G.paused;
+  startSleepRun(
+    () => dayOf() >= wakeDay && hourOf() >= 6,
+    (ok) => {
+      G.sleeping = false;
+      done(ok && !G.dead && !G.paused);
+    },
+  );
 }
 
 /** 깼을 때 기력이 얼마나 차는지. 늦게 잘수록, 배가 고팠을수록, 겨울에 보온석이 없을수록 덜 찬다 */
@@ -109,15 +110,17 @@ export function sleep() {
   P.x = bd[0];
   P.y = bd[1];
   log('잠자리에 든다.');
-  if (!sleepUntilMorning()) {
-    if (!G.dead) log('잠결에 무언가 다가왔다. 눈을 떴다.');
+  sleepUntilMorning((ok) => {
+    if (!ok) {
+      if (!G.dead) log('잠결에 무언가 다가왔다. 눈을 떴다.');
+      render();
+      return;
+    }
+    const { amt, why } = restAmount(bedHour, bedFull);
+    P.stamina = Math.max(P.stamina, amt);
+    log(why.length ? `아침이다. ${why.join(', ')}. 기력이 다 차지 않았다.` : '아침이다. 개운하다.');
     render();
-    return;
-  }
-  const { amt, why } = restAmount(bedHour, bedFull);
-  P.stamina = Math.max(P.stamina, amt);
-  log(why.length ? `아침이다. ${why.join(', ')}. 기력이 다 차지 않았다.` : '아침이다. 개운하다.');
-  render();
+  });
 }
 
 /**

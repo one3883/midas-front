@@ -121,6 +121,31 @@ function syncGroundSeason() {
 }
 
 /** 바닥 타일 하나 (+ 그 위에 얹는 작은 것) */
+/**
+ * 간 흙과 물 준 흙을 한눈에 가르게 그린다.
+ * 간 흙(TILLED): 마른 흙빛 그대로, 밝은 두둑과 옅은 고랑 그림자만. 물을 준 것처럼 보이면 안 된다.
+ * 물 준 흙(WATERED): 흙 전체가 짙게 젖고, 고랑이 더 깊고, 물기가 반짝인다.
+ */
+function drawSoil(g: CanvasRenderingContext2D, soil: number) {
+  if (soil === WATERED) {
+    g.fillStyle = 'rgba(34,20,14,.6)';
+    g.fillRect(0, 0, 8, 8);
+    g.fillStyle = 'rgba(16,9,5,.6)';
+    g.fillRect(0, 3, 8, 1);
+    g.fillRect(0, 7, 8, 1);
+    g.fillStyle = 'rgba(170,190,215,.35)';
+    g.fillRect(1, 2, 2, 1);
+    g.fillRect(5, 6, 2, 1);
+  } else if (soil >= TILLED) {
+    g.fillStyle = 'rgba(255,228,175,.3)';
+    g.fillRect(0, 2, 8, 1);
+    g.fillRect(0, 6, 8, 1);
+    g.fillStyle = 'rgba(80,48,24,.4)';
+    g.fillRect(0, 3, 8, 1);
+    g.fillRect(0, 7, 8, 1);
+  }
+}
+
 function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   const season = syncGroundSeason();
   let c = groundCache.get(key);
@@ -186,30 +211,10 @@ export function groundImg(i: number): HTMLCanvasElement {
         g.fillRect(1, 5, 6, 2);
       });
     case HOME_FIELD:
-      return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => {
-        if (farmSoil[i] === WATERED) {
-          g.fillStyle = 'rgba(30,22,18,.48)';
-          g.fillRect(0, 0, 8, 8);
-        }
-        if (farmSoil[i] >= TILLED) {
-          g.fillStyle = 'rgba(54,32,18,.56)';
-          g.fillRect(0, 2, 8, 1);
-          g.fillRect(0, 6, 8, 1);
-        }
-      });
+      return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => drawSoil(g, farmSoil[i]));
     case FIELD:
       if (farmSoil[i] > 0) {
-        return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => {
-          if (farmSoil[i] === WATERED) {
-            g.fillStyle = 'rgba(30,22,18,.48)';
-            g.fillRect(0, 0, 8, 8);
-          }
-          if (farmSoil[i] >= TILLED) {
-            g.fillStyle = 'rgba(54,32,18,.56)';
-            g.fillRect(0, 2, 8, 1);
-            g.fillRect(0, 6, 8, 1);
-          }
-        });
+        return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => drawSoil(g, farmSoil[i]));
       }
       return base('field' + (v % 3), 'plains', DIRT[v % 3], (g) => {
         // 밭고랑: 흙을 조금 어둡게 하고 가로줄을 긋는다

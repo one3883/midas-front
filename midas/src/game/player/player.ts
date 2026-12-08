@@ -73,6 +73,8 @@ export function initPlayer() {
     skeletonKey: 0,
     soap: 0,
     rubberBand: 0,
+    limbs: [],
+    limb: null,
     fishSkill: 0,
     matParts: [],
   };

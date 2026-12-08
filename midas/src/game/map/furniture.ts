@@ -48,6 +48,12 @@ export const F_CARPENTER = 30;
 export const F_ALCHEMY = 31;
 export const F_QUENCH_TUB = 32;
 export const F_ARMOR_STAND = 33;
+/** 투구까지 갖춘 갑옷 한 벌을 세워 둔 갑옷 받침 (의수상점) */
+export const F_ARMOR_SUIT = 34;
+/** 톱니와 도면이 펼쳐진 의수 작업대 (의수상점) */
+export const F_GEAR_BENCH = 35;
+/** 피스톤이 달린 증기 기관 (의수상점) */
+export const F_ENGINE = 36;
 
 /** 침대·의자·소파·학교 책상처럼 NPC/주인공이 올라설 수 있는 가구를 제외한 고형(통과 불가) 가구 목록 */
 const PASSABLE_FURNITURE = new Set([0, F_BED, F_DESK, F_BIGBED, F_COT, F_CHAIR, F_SOFA]);
@@ -291,7 +297,7 @@ function furnishRoom(b: Building, opts: {
 }
 
 // ── 1. 주거용 16가구 집: 사는 사람들의 직업·형편에 맞춰 생활감 있게 꾸민다 ──
-const THEME_HOMES = new Set(['마을 회관', '정거장 숙소']);
+const THEME_HOMES = new Set(['마을 회관', '정거장 숙소', '의수상점']);
 houses.forEach((h, k) => {
   h.blanket = BLANKETS[k % BLANKETS.length];
   if (THEME_HOMES.has(h.name)) return;
@@ -573,6 +579,26 @@ for (const b of B) {
       sideItems: [F_SPINNING, F_SACK, F_CHEST],
       corners: [F_PLANT, F_FLOWERBOX, F_SACK, F_CHEST],
     });
+  } else if (n === '의수상점') {
+    // 좁은 가게라 범용 배치기(furnishRoom) 대신 직접 놓는다.
+    // 가운데 톱니·도면 작업대, 윗벽 양 끝에 증기 기관, 그리고 벽에 붙은 칸마다 갑옷 받침을 빽빽이 세운다.
+    // putFurn이 문에서 모든 빈 바닥으로 가는 길을 막는 자리는 알아서 건너뛴다. 주인 침상은 아래 '침대 좌표 보장'이 빈 칸에 깐다
+    floorStyle[b.id] = 2;
+    const f = b.floors;
+    const mx = f.reduce((a, p) => a + p[0], 0) / f.length;
+    const my = f.reduce((a, p) => a + p[1], 0) / f.length;
+    const byDist = f.slice().sort((p, q) => Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my));
+    byDist.some((p) => putFurn(b, p, F_GEAR_BENCH));
+    const ys = [...new Set(f.map((p) => p[1]))].sort((a, c) => a - c);
+    const topY = ys.find((y) => f.filter((p) => p[1] === y).length >= 4) ?? ys[0];
+    const top = f.filter((p) => p[1] === topY).sort((p, q) => p[0] - q[0]);
+    putFurn(b, top[0], F_ENGINE);
+    putFurn(b, top[top.length - 1], F_ENGINE);
+    const isWall = (x: number, y: number) => bidA[I(x, y)] !== b.id || tile[I(x, y)] !== FLOOR;
+    const edge = f
+      .filter(([x, y]) => D4_LOCAL.some(([dx, dy]) => isWall(x + dx, y + dy)))
+      .sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    edge.forEach((p, k) => putFurn(b, p, k === 3 ? F_ARMOR_STAND : F_ARMOR_SUIT));
   } else if (n.includes('공방')) {
     furnishRoom(b, {
       floor: 2,
@@ -759,6 +785,9 @@ export const FURN_D: Record<number, string> = {
   31: '약병과 약초가 늘어서 있는 조제대.',
   32: '달군 쇠를 식히는 담금질 물통.',
   33: '방패와 장비를 걸어 둔 거치대.',
+  34: '투구까지 갖춘 갑옷 한 벌이 받침에 서 있다. 소매 끝에 쇠 손이 달려 있다.',
+  35: '톱니와 도면이 펼쳐진 작업대. 쇠 손가락 마디가 굴러다닌다.',
+  36: '증기로 피스톤을 밀고 당기는 기관. 쇠 팔 관절을 시험할 때 돌린다.',
 };
 
 // 모든 건물(기존·신축)의 문 칸과 문 바로 안쪽 1칸은 가구 충돌에서 예외로 보호한다

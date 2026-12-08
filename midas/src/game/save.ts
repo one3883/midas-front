@@ -28,7 +28,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { spawnLakeLife } from './units/lakeLife';
-import { addFisherFamily, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
+import { addFisherFamily, addProstheticMaker, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
 import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
@@ -75,6 +75,7 @@ export function saveGame() {
     st.shopFamily = true; // 잡화점 식구가 있는 판. 없으면 불러올 때 채워 넣는다
     st.fisherFamily = true; // 낚시꾼 가족이 있는 판
     st.wizardFamily = true; // 마법사 가족이 있는 판
+    st.prostheticMaker = true; // 의수상점 주인이 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
@@ -352,6 +353,9 @@ export function loadGame() {
   if (!st.wizardFamily && !G.npcs.some((n) => n.job === '마법사')) {
     for (const n of addWizardFamily()) dress(n);
   }
+  if (!st.prostheticMaker && !G.npcs.some((n) => n.job === '의수 장인')) {
+    for (const n of addProstheticMaker()) dress(n);
+  }
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);
@@ -428,6 +432,8 @@ export function loadGame() {
   P.skeletonKey ??= 0;
   P.soap ??= 0;
   P.rubberBand ??= 0;
+  P.limbs ??= []; // 의수가 생기기 전에 저장한 판
+  P.limb ??= null;
   P.fishSkill ??= 0;
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;

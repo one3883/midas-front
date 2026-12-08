@@ -592,7 +592,7 @@ const GAP = 3;
 /** 은신처(나무꾼 집)의 버려진 밭 자리: 게임(map.ts abandonedFields)이 문에서 (5,3)·(12,8) 떨어진 풀밭에 6×4·5×4 묵은 밭을 깐다.
  *  문 오른쪽 아래 15×12칸을 비워 두어 묵은 밭이 남의 문 앞 골목을 막지 않게 한다 */
 const fallowOf = (b, x, y) => ({ x: x + b.door[0] + 4, y: y + b.door[1] + 2, w: 15, h: 12 });
-function fit(b, hx, hy, extra = BARN_HOUSES.has(b.name) ? 9 : 0, gap = GAP) {
+function fit(b, hx, hy, extra = BARN_HOUSES.has(b.name) ? 9 : 0, gap = GAP, tight = false) {
   const ok = (x, y) => {
     if (b.fallow) {
       const r = fallowOf(b, x, y);
@@ -609,7 +609,7 @@ function fit(b, hx, hy, extra = BARN_HOUSES.has(b.name) ? 9 : 0, gap = GAP) {
       const X = x + i, Y = y + j;
       if (!inTown(X, Y) || occ[I(X, Y)]) return false;
       if (streetCells.has(I(X, Y)) && !(b.field ? j < 0 || j >= b.h || i < 0 || i >= b.w : j >= b.h && i >= 0 && i < b.w)) return false; // 길은 문 앞(아래)에서만 닿아도 된다
-      if (used[I(X, Y)] && !streetCells.has(I(X, Y))) return false;
+      if (used[I(X, Y)] && !streetCells.has(I(X, Y)) && !(tight && (j < 0 || j > b.h || i < 0 || i >= b.w + extra))) return false;
     }
     return true;
   };
@@ -682,9 +682,12 @@ const placeNew = [
   // 새터 부지: 중세 동편 맨 아랫줄 여섯, 광장 남서 귀퉁이 하나, 중세 서편 아래 하나
   ...[0, 1, 2, 3, 4, 5].map((k) => [lot(), EX0 + k * 10, IN.y1 - 8]), [lot(), PLAZA.x + 2, PLAZA_B - 8], [lot(), WX + 4, IN.y1 - 10],
   [field(12, 5), EX1 - 14, ROW_B + 16], // 성안 밭 둘째 (남는 자리)
+  // 약초 온실 바로 서쪽 틈(수레 공방과 온실 사이 11칸): 의수상점. 다른 건물 자리를 밀어내지 않게 맨 마지막에 놓고,
+  // 양옆 골목을 1칸만 남기고 끼운다(gap 0, tight: 이웃 건물 둘레 여백 칸에 닿아도 된다)
+  [MCB('의수상점', 3), PLAZA.x - 22, PLAZA_B + 3, 0, true],
 ];
 for (const [b, hx, hy] of plan) fit(b, ...at(hx, hy));
-for (const [b, hx, hy] of placeNew) fit(b, hx, hy);
+for (const [b, hx, hy, gap, tight] of placeNew) fit(b, hx, hy, undefined, gap, tight);
 
 // 문·새터·밭 앞에서 가장 가까운 길까지 골목을 낸다 (건물·축사 터·밭을 피해 가장 짧게)
 const unreached = [];

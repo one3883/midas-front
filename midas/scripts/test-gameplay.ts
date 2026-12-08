@@ -54,6 +54,8 @@ import type { Foe, Npc, Pos } from '../src/game/core/types';
 import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
+import { LIMBS, limbAttacks, ownsLimb, wornLimb } from '../src/game/player/limbs';
+import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
 import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
@@ -3296,6 +3298,40 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual([P.x, P.y], [solidSpot!.sx, solidSpot!.sy], '플레이어 move()가 고형 가구 타일 진입을 막아야 함');
   P.x = prevPx;
   P.y = prevPy;
+}
+
+// 의수상점: 돈이 모자라면 못 사고, 사면 왼팔에 끼워 원거리 기술이 생긴다
+{
+  const keeper = G.npcs.find((n) => n.job === '의수 장인');
+  assert.ok(keeper, '의수 장인이 마을에 있어야 함');
+  const prevMoney = G.money;
+  const prevLimbs = P.limbs;
+  const prevLimb = P.limb;
+  P.limbs = [];
+  P.limb = null;
+  openLimbShop(keeper!);
+  assert.ok(limbShopOpen() && G.paused, '의수 진열대를 열면 시간이 멈춰야 함');
+  assert.equal(limbShopPicked(), 'crossbow');
+  G.money = LIMBS.crossbow.price - 1;
+  assert.equal(buyPickedLimb().ok, false, '돈이 모자라면 의수를 못 사야 함');
+  G.money = LIMBS.crossbow.price + LIMBS.cannon.price;
+  assert.equal(buyPickedLimb().ok, true);
+  assert.equal(G.money, LIMBS.cannon.price, '석궁 의수 값만큼 돈이 줄어야 함');
+  assert.equal(buyPickedLimb().ok, false, '이미 가진 의수는 다시 못 사야 함');
+  assert.ok(ownsLimb('crossbow') && wornLimb()?.id === 'crossbow', '산 의수를 왼팔에 끼워야 함');
+  assert.equal(limbAttacks(false)[0]?.n, LIMBS.crossbow.attack.n, '석궁 의수 쏘기가 기술 목록에 있어야 함');
+  assert.ok((limbAttacks(false)[0]?.range ?? 0) > 1, '의수 기술은 원거리여야 함');
+  assert.equal(limbAttacks(true).length, 0, '헤엄칠 때는 의수 기술을 못 써야 함');
+  limbShopStep(1);
+  assert.equal(limbShopPicked(), 'cannon');
+  assert.equal(buyPickedLimb().ok, true);
+  assert.equal(G.money, 0);
+  assert.ok(wornLimb()?.id === 'cannon' && limbAttacks(false)[0]?.blast, '대포 의수로 바꿔 끼우고 둘레 폭발 기술이 생겨야 함');
+  closeLimbShop();
+  assert.ok(!limbShopOpen(), '나가면 진열대가 닫혀야 함');
+  G.money = prevMoney;
+  P.limbs = prevLimbs;
+  P.limb = prevLimb;
 }
 
 function awaitWaitForMoveReset() {

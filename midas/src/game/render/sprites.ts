@@ -112,6 +112,14 @@ const FURN_R: Record<number, FurnSpec[]> = {
     { sheet: 'blacksmithProps', rect: [3, 36, 13, 12] },
     { sheet: 'blacksmithProps', rect: [19, 36, 13, 12] },
   ], // 방패·장비 거치대
+  34: [
+    { sheet: 'castleProps', rect: [72, 204, 8, 12] },
+    { sheet: 'castleProps', rect: [88, 204, 8, 12] },
+    { sheet: 'castleProps', rect: [104, 204, 8, 12] },
+    { sheet: 'castleProps', rect: [120, 204, 8, 12] },
+  ], // 갑옷 받침 (투구 쓴 갑옷 한 벌)
+  35: [{ sheet: 'dwarfProps', rect: [384, 179, 16, 13] }], // 톱니·도면 작업대
+  36: [{ sheet: 'dwarfEngine', rect: [8, 60, 8, 33] }], // 세로 피스톤 증기 기관 (한 칸 폭, 벽난로만큼 높다)
 };
 const furnCache: Record<string, HTMLCanvasElement> = {};
 
@@ -423,6 +431,7 @@ const OUTFIT: Record<string, string[]> = {
   조리사: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
   제빵사: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_white', 'Hat_Bandana_orange'],
   대장장이: ['Trousers_blackleather', 'Shoes_black', 'Shirt_blackleather', 'Gloves_blackleather'],
+  '의수 장인': ['Trousers_blackleather', 'Shoes_black', 'Shirt_grey', 'Jacket_blackleather', 'Gloves_grey'],
   '목수 겸 수레공': ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_brownleather', 'Gloves_grey'],
   재봉사: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white', 'Blouse_yellow'],
   의원: ['Shoes_black', 'Shirt_white', 'Toga_blue'],
@@ -567,6 +576,7 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   const body = list.filter((l) => !l.startsWith('Hat_'));
   body.push(hairLayer);
   if (s.job === '현자') body.push('FacialHair_LongBeard_white');
+  else if (s.job === '의수 장인') body.push(`FacialHair_LongBeard_${hc}`); // 의수상점 주인은 늘 수염이 덥수룩하다
   else if (!kid && !isFemale && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
   return { list: [...body, ...hats], tinted };
 }

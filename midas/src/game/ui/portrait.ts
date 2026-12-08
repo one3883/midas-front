@@ -176,6 +176,7 @@ function hash(n: number, salt: number): number {
 const JOB_POOLS: Record<string, PoolKey[]> = {
   '영주': ['lord', 'elder', 'official'],
   '대장장이': ['blacksmith', 'artisan'],
+  '의수 장인': ['blacksmith', 'artisan'],
   '재봉사': ['tailor', 'artisan'],
   '의원': ['physician', 'scholar'],
   '방앗간 주인': ['miller', 'artisan'],
@@ -382,7 +383,7 @@ function faceOf(who: Npc): Face {
     hair: hairOf(who.hair),
     style: old && hash(id, 1) % 3 === 0 ? 'bald' : pickH(C.hairStyles.filter((s) => s !== 'bald'), id, 2),
     brows: pickH(C.brows, id, 3),
-    beard: adult && hash(id, 4) % 3 === 0 ? pickH(C.beards, id, 5) : undefined,
+    beard: who.job === '의수 장인' || (adult && hash(id, 4) % 3 === 0) ? pickH(C.beards, id, 5) : undefined,
     moustache: adult && hash(id, 6) % 5 === 1 ? pickH(C.moustaches, id, 7) : undefined,
     eyes: pickH(C.eyes, id, 8),
     nose: pickH(C.noses, id, 9),

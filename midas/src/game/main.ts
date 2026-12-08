@@ -18,12 +18,14 @@ import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
+import { limbShopOpen } from './ui/limbShop';
 import { panel } from './ui/panels';
 import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
 import { autoWalkTick, keyWalk, setupInput } from './ui/input';
 import { farmWorkTick } from './player/farming';
+import { sleepRunTick } from './player/sleepRun';
 import { joyWalk } from './ui/joystick';
 import { initIcons } from './render/sprites';
 import { CB, startCombat } from './combat/combat';
@@ -99,7 +101,12 @@ function update() {
   try {
     // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
     // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
-    if (G.paused && !dialogOpen() && !CB && !storeOpen() && !fishingMinigameOpen()) G.paused = false;
+    if (G.paused && !dialogOpen() && !CB && !storeOpen() && !limbShopOpen() && !fishingMinigameOpen()) G.paused = false;
+    // 잠자는 중: 이 프레임에 밤을 조금 흘리고 그리기만 한다 (걷기·시계는 쉰다. player/sleepRun.ts)
+    if (sleepRunTick()) {
+      render();
+      return;
+    }
     tickFishing();
     farmWorkTick(); // 0.5초 밭일 동작이 끝났으면 결과를 낸다 (player/farming.ts)
     // 걸음은 그리기 바로 앞에서 정한다 (clock.ts clockFrame 설명)
