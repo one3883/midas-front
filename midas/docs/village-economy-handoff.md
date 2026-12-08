@@ -106,7 +106,7 @@
 ## 6. 바꿀 때 주의할 점
 - **굶주림이 사건 엔진이다.** `hunger` → `desperate()`(몸 팔기·도둑질·뒤틀림)이 마을 사건의 핵심이다([npc-ai.md](npc-ai.md) "쉬는 날과 품삯"). 결산을 바꾸면 굶는 집 수와 사건 빈도가 바뀐다. 사흘째 밤의 강제 사건(`force`)과 프롤로그 흐름(`prologue/`)이 이 경로에 기대므로 깨지지 않게 한다.
 - 여가 행동 `care`(굶는 집에 4냥 나눔)와 `scrounge`(장터 뒤지기)도 돈과 hunger를 기준으로 판단한다([units/leisure.ts](../src/game/units/leisure.ts)).
-- **저장:** 키는 `midas-deungjan-v9`(성벽 마을 이전의 `v6`·`v7`·`v8`은 불러오지 않는다)이고 `G_KEYS`는 [save.ts](../src/game/save.ts)에 있다. 새 상태(집 곡식, 밭 소유)를 넣으면 옛 저장을 불러올 때의 기본값을 준다.
+- **저장:** 키는 `midas-deungjan-v10`(팔각 성벽 마을 이전의 `v6`~`v9`는 불러오지 않는다)이고 `G_KEYS`는 [save.ts](../src/game/save.ts)에 있다. 새 상태(집 곡식, 밭 소유)를 넣으면 옛 저장을 불러올 때의 기본값을 준다.
 - **멀티 대비:** [feature-design.md](feature-design.md) 기준으로 밭·주민·마을 경제는 세계 소유이고, 가방·지갑은 플레이어 소유다. 농사 규칙은 행동자를 전달받아 적용한다.
 - 엔진 규칙은 React를 import하지 않는다.
 

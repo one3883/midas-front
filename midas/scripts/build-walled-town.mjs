@@ -388,159 +388,291 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
   L[LAYER.grass][I(x, y)] = GRASS[(((x * 73856093) ^ (y * 19349663)) >>> 0) % GRASS.length]; void ox; void oy;
 }
 
-// ───────────────────────── 2. 성곽 ─────────────────────────
-const TOWN = { x0: 100, x1: 316, top: 76, bottom: 262 }; // 성벽 바깥 테두리
-const IN = { x0: 105, x1: 311, y0: 86, y1: 254 }; // 성 안 (x1·y1 미포함)
+// ───────────────────────── 2. 성곽 (팔각형) ─────────────────────────
+// 모서리 K칸을 비스듬히 잘라낸 팔각형. 대각선 성벽 조각이 없으므로 가로 성벽 토막을 계단처럼 엇갈려 잇는다.
+const TOWN = { x0: 112, x1: 304, top: 78, bottom: 254 }; // 성벽 바깥 테두리
+const IN = { x0: 117, x1: 300, y0: 87, y1: 252 }; // 성 안 (x1·y1 미포함)
+const K = 20, STEP = 4; // 모서리를 잘라낸 길이, 계단 한 칸
 const P_HSEG = { x: 64, y: 424, w: 16, h: 64 }, P_HSEG2 = { x: 112, y: 424, w: 16, h: 64 };
 const P_CTOWER = { x: 24, y: 416, w: 40, h: 80 }, P_GATE = { x: 280, y: 376, w: 128, h: 120 };
 const P_VSEG = { x: 32, y: 96, w: 24, h: 16 }, P_STOWER = { x: 24, y: 128, w: 40, h: 80 };
-const GATE_N = { x: 146 }, GATE_S = { x: 200 }, GATE_SIDE_Y = 158; // 옆 성문 틈: y 158..166
+const GATE_N = { x: 168 }, GATE_S = { x: 200 }, GATE_SIDE_Y = 154; // 옆 성문 틈: y 154..162
+/** 성 안(팔각형) 칸인가. 모서리 대각선과 성벽 두께를 뺀다 */
+function inTown(x, y) {
+  if (x < IN.x0 || x >= IN.x1 || y < IN.y0 || y >= IN.y1) return false;
+  const l = x - TOWN.x0, r = TOWN.x1 - x, t = y - TOWN.top, b = TOWN.bottom - y;
+  return l + t >= K + 10 && r + t >= K + 10 && l + b >= K + 4 && r + b >= K + 4;
+}
+function hSeg(x, y) { artBlock('solid', MCW, (x / 2) % 5 === 0 ? P_HSEG2 : P_HSEG, x, y); }
 function hWall(topY, gateX) {
-  for (let x = TOWN.x0 + 5; x < TOWN.x1 - 4; x += 2) {
+  for (let x = TOWN.x0 + K; x < TOWN.x1 - K; x += 2) {
     if (x + 2 > gateX && x < gateX + 16) continue;
-    artBlock('solid', MCW, (x / 2) % 5 === 0 ? P_HSEG2 : P_HSEG, x, topY);
+    hSeg(x, topY);
   }
   artBlock('solid', MCW, P_GATE, gateX, topY - 6);
   const pass = gateX + 6;
   for (let y = topY - 6; y < topY + 9; y++) for (let x = pass; x < pass + 3; x++) { forceSolid[I(x, y)] = 0; }
   movePixels('solid', 'decor', pass, topY - 6, 3, 15);
-  for (const tx of [TOWN.x0, TOWN.x1 - 4]) artBlock('solid', MCW, P_CTOWER, tx, topY - 1);
-  for (const tx of [TOWN.x0 + 50, TOWN.x0 + 166]) if (Math.abs(tx - gateX) > 18) artBlock('solid', MCW, P_CTOWER, tx, topY - 1);
+  for (const tx of [TOWN.x0 + 64, TOWN.x1 - 70]) if (Math.abs(tx - gateX) > 18) artBlock('solid', MCW, P_CTOWER, tx, topY - 1);
   return pass;
 }
 function vWall(x) {
-  for (let y = TOWN.top + 8; y < TOWN.bottom; y += 2) {
+  for (let y = TOWN.top + K - 2; y < TOWN.bottom - K + 4; y += 2) {
     if (y + 2 > GATE_SIDE_Y && y < GATE_SIDE_Y + 9) continue;
     artBlock('solid', MCW, P_VSEG, x + 1, y);
   }
-  for (const ty of [GATE_SIDE_Y - 10, GATE_SIDE_Y + 9, TOWN.top + 30, TOWN.bottom - 42]) artBlock('solid', MCW, P_STOWER, x, ty);
+  for (const ty of [GATE_SIDE_Y - 10, GATE_SIDE_Y + 9, TOWN.top + K + 14, TOWN.bottom - K - 18]) artBlock('solid', MCW, P_STOWER, x, ty);
+}
+/** 모서리 계단 성벽. dx·dy = 모서리 쪽 방향(-1 왼쪽/위, +1 오른쪽/아래) */
+function diagWall(dx, dy) {
+  const n = K / STEP;
+  for (let s = 0; s < n; s++) {
+    const x = dx < 0 ? TOWN.x0 + s * STEP : TOWN.x1 - (s + 1) * STEP;
+    const y = dy < 0 ? TOWN.top + K - (s + 1) * STEP : TOWN.bottom - K + s * STEP;
+    for (let k = 0; k < STEP; k += 2) hSeg(x + k, y);
+  }
+  // 꺾이는 자리마다 망루
+  const tx = dx < 0 ? TOWN.x0 + K - 3 : TOWN.x1 - K - 2, ty = dy < 0 ? TOWN.top - 1 : TOWN.bottom - 1;
+  artBlock('solid', MCW, P_CTOWER, tx, ty);
+  artBlock('solid', MCW, P_CTOWER, dx < 0 ? TOWN.x0 : TOWN.x1 - 4, dy < 0 ? TOWN.top + K - 9 : TOWN.bottom - K - 5);
 }
 vWall(TOWN.x0); vWall(TOWN.x1 - 4);
+for (const dx of [-1, 1]) for (const dy of [-1, 1]) diagWall(dx, dy);
 const passN = hWall(TOWN.top, GATE_N.x), passS = hWall(TOWN.bottom, GATE_S.x);
-mark(TOWN.x0, TOWN.top - 6, TOWN.x1 - TOWN.x0 + 1, 15); mark(TOWN.x0, TOWN.bottom - 6, TOWN.x1 - TOWN.x0 + 1, 15);
-mark(TOWN.x0, TOWN.top, 5, TOWN.bottom - TOWN.top + 9); mark(TOWN.x1 - 4, TOWN.top, 5, TOWN.bottom - TOWN.top + 9);
+// 성벽 둘레와 잘려 나간 모서리 바깥은 아무것도 놓지 않는다
+for (let y = TOWN.top - 6; y < TOWN.bottom + 9; y++) for (let x = TOWN.x0; x <= TOWN.x1; x++) if (!inTown(x, y)) used[I(x, y)] = 1;
 
 // ───────────────────────── 3. 성 안 ─────────────────────────
 const objects = []; // {name,type,x,y,(w,h)} 픽셀 좌표
 const obj = (name, type, tx, ty, sub = [4, 4]) => objects.push({ name, type, x: tx * T + sub[0], y: ty * T + sub[1] });
 const roadCells = new Set(), courtCells = new Set(), fieldCells = new Set(), waterCells = new Set(), lakeCells = new Set();
 const road = (x, y, w, h) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (inMap(x + i, y + j)) roadCells.add(I(x + i, y + j)); };
+/** 성 안 길: 그 구역 바닥 그림(돌길·흙·아스팔트)을 깔고, 굽고 나서 '광장과 뜰'에 같은 조각을 얹어 길(ROAD)로 만든다 */
+const streetCells = new Set();
+const street = (x, y, w, h) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (inMap(x + i, y + j)) streetCells.add(I(x + i, y + j)); };
+/** 건물·축사 터·새터·밭이 실제로 차지한 칸 (골목 찾기에서 피한다) */
+const occ = new Uint8Array(W * H);
+const occupy = (x, y, w, h, v = 1) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (inMap(x + i, y + j)) occ[I(x + i, y + j)] = v; };
+const doorFronts = [];
 function placeBuilding(b, ox, oy) {
   b.stamp(ox, oy);
   mark(ox - 1, oy - 1, b.w + 2, b.h + 2);
+  occupy(ox, oy, b.w, b.h);
   const dx = ox + b.door[0], dy = oy + b.door[1];
   obj(b.name, 'door', dx, dy, b.sub);
-  road(dx, dy + 1, 1, 2);
+  doorFronts.push([dx, dy + 1]);
+  if (!inTown(dx, dy + 1)) road(dx, dy + 1, 1, 2);
   return { x: ox, y: oy, dx, dy };
 }
 
 // 옛 광장(분수·수반·천막)과 장터 거리를 통째로 옮긴다
 const sq = oldObj('심판과 축제 광장'), mk = oldObj('장터');
 const sqBox = bboxOf(compAt(OL[LAYER.court], sq.x, sq.y)), mkBox = bboxOf(compAt(OL[LAYER.court], mk.x, mk.y));
-const PLAZA = { x: 208 - (sqBox.w >> 1), y: 146 };
+const AVE_Y = GATE_SIDE_Y + 3;
+const PLAZA = { x: 208 - (sqBox.w >> 1), y: AVE_Y - 26 };
 copyOldRect(sqBox, PLAZA.x, PLAZA.y);
+occupy(PLAZA.x, PLAZA.y, sqBox.w, sqBox.h, 2);
 obj('심판과 축제 광장', 'square', PLAZA.x + sq.x - sqBox.x, PLAZA.y + sq.y - sqBox.y);
 const plazaR = { x: PLAZA.x, y: PLAZA.y, w: sqBox.w, h: sqBox.h };
 console.log('광장', plazaR, '장터 거리', mkBox);
-
-// 큰길: 서문 ─ 광장 ─ 동문, 광장 ─ 남문, 북문 ─ 서쪽 큰길, 영주 저택 ─ 광장
-const AVE_Y = GATE_SIDE_Y + 3;
-road(TOWN.x0, AVE_Y, plazaR.x - TOWN.x0 + 1, 3);
-road(plazaR.x + plazaR.w - 1, AVE_Y, TOWN.x1 - plazaR.x - plazaR.w + 2, 3);
-road(passS, plazaR.y + plazaR.h - 1, 3, TOWN.bottom + 9 - plazaR.y - plazaR.h + 1);
-road(passN, TOWN.top - 6, 3, AVE_Y - TOWN.top + 6);
-// 장터 거리: 광장 동쪽 큰길 남쪽에 붙인다
 const MARKET = { x: plazaR.x + plazaR.w + 2, y: AVE_Y + 4 };
 copyOldRect(mkBox, MARKET.x, MARKET.y);
+occupy(MARKET.x, MARKET.y, mkBox.w, mkBox.h, 2);
 obj('장터', 'market', MARKET.x + mk.x - mkBox.x, MARKET.y + mk.y - mkBox.y);
-road(MARKET.x - 2, AVE_Y + 3, 2, mkBox.h + 1);
+
+// 큰길: 서문 ─ 광장 ─ 동문(3칸), 북문 ─ 큰길, 광장 ─ 남문, 남쪽 가로길
+street(IN.x0, AVE_Y, plazaR.x - IN.x0 + 1, 3);
+street(plazaR.x + plazaR.w - 1, AVE_Y, IN.x1 - plazaR.x - plazaR.w + 1, 3);
+road(TOWN.x0 - 1, AVE_Y, IN.x0 - TOWN.x0 + 1, 3); road(IN.x1, AVE_Y, TOWN.x1 - IN.x1 + 2, 3);
+street(passN, IN.y0, 3, AVE_Y - IN.y0); road(passN, TOWN.top - 6, 3, IN.y0 - TOWN.top + 6);
+street(passS, plazaR.y + plazaR.h - 1, 3, IN.y1 - plazaR.y - plazaR.h + 1); road(passS, IN.y1, 3, TOWN.bottom + 9 - IN.y1);
+street(MARKET.x - 2, AVE_Y + 3, 2, mkBox.h + 1);
+const SOUTH_Y = 214; // 남쪽 가로길
+street(262, 124, IN.x1 - 262, 2); // 현대 거리 가로길
+street(IN.x0 + 6, SOUTH_Y, IN.x1 - IN.x0 - 12, 2);
+for (const i of streetCells) used[i] = 1;
+
+// 구역 바닥: 서쪽 흙먼지(서부), 북동 아스팔트(현대). 나머지는 풀밭에 돌길
+const westR = { x0: IN.x0, y0: AVE_Y + 3, x1: plazaR.x - 1, y1: 204 };
+const modernR = { x0: 230, y0: IN.y0, x1: IN.x1, y1: AVE_Y };
+tilePaint('ground', WW_DESERT, { x: 0, y: 0, w: 64, h: 64 }, westR.x0, westR.y0, westR.x1 - westR.x0, westR.y1 - westR.y0);
+const MT_ASPHALT = img(join(MT, 'Premade_Exterior_h-road.png'));
+const ASPHALT = patch(MT_ASPHALT, 32);
+tilePaint('ground', MT_ASPHALT, ASPHALT, modernR.x0, modernR.y0, modernR.x1 - modernR.x0, modernR.y1 - modernR.y0);
+const inRect = (r, x, y) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1;
 
 // 그림 건물 준비
 const vk = blobs(VK_HOUSES, 48, 48), ww = blobs(WW_HOUSES, 56, 80), mt = blobs(MT_HOUSES, 56, 48), mc = blobs(MC_HOUSES, 56, 40);
 console.log('조각 수 — 바이킹', vk.length, '서부', ww.length, '현대', mt.length, '중세', mc.length);
 const pickBlob = (list, i) => list[i % list.length];
 const CS_PRE = img('Minifantasy_CastlesAndStrongholds_v.2.0/Minifantasy_CastlesAndStrongholds_Assets/Premades/Outdoor/Premades.png');
-const csKeep = blobs(CS_PRE, 100, 120).filter((r) => r.x > 340).sort((a, b) => a.y - b.y)[0];
+const castleR = blobs(CS_PRE, 200, 200).filter((r) => r.x < 340).sort((a, b) => b.w * b.h - a.w * a.h)[0];
 const wizR = blobs(WZ_HOUSE, 120, 120).sort((a, b) => b.w * b.h - a.w * a.h)[0];
-if (process.argv.includes('--blobs')) { for (const [n, l] of Object.entries({ vk, ww, mt, mc })) console.log(n, l.map((r, i) => i + ':' + r.x + ',' + r.y + ' ' + r.w + 'x' + r.h).join('  ')); console.log('keep', csKeep, 'wiz', wizR, 'cs', blobs(CS_PRE, 30, 30).map(r=>JSON.stringify(r)).join(' '), CS_ALL.width); process.exit(0); }
+if (process.argv.includes('--blobs')) { for (const [n, l] of Object.entries({ vk, ww, mt, mc })) console.log(n, l.map((r, i) => i + ':' + r.x + ',' + r.y + ' ' + r.w + 'x' + r.h).join('  ')); console.log('castle', castleR, 'wiz', wizR); process.exit(0); }
 
-// 구역 채우기: 줄마다 건물을 세우고(문은 아래), 그 아래 2칸 길을 낸다. 가축 있는 집 오른쪽은 축사 터로 비운다.
-const BARN_HOUSES = new Set(['과수원지기 집', '주인공 집', '농가', '남문 농가', '골목 서쪽 집', '남쪽 이층집', '재봉사 집', '마을 회관']);
+// 가축 있는 집은 오른쪽에 축사 터(9칸)를 비운다 (village/livestock.ts가 그 자리에 축사를 세운다)
+const BARN_HOUSES = new Set(['과수원지기 집', '주인공 집', '농가', '남문 농가', '골목 서쪽 집', '남쪽 이층집', '재봉사 집']);
 const lots = [];
-function district(name, r, items, opt = {}) {
-  const gap = opt.gap ?? 3;
-  road(r.x0, r.y0, 2, r.y1 - r.y0); road(r.x1 - 2, r.y0, 2, r.y1 - r.y0);
-  let y = r.y0 + (opt.top ?? 0), k = 0;
-  while (k < items.length) {
-    let x = r.x0 + 3, rowH = 0; const row = [];
-    while (k < items.length) {
-      const b = items[k], extra = BARN_HOUSES.has(b.name) ? 9 : 0;
-      if (x + b.w + extra > r.x1 - 3) break;
-      row.push([b, x]); x += b.w + extra + gap; rowH = Math.max(rowH, b.h); k++;
+/** (hx, hy) 근처에서 건물이 들어갈 가장 가까운 빈자리를 찾아 놓는다. 둘레 1칸과 문 앞 2칸까지 비어 있어야 한다 */
+function fit(b, hx, hy, extra = BARN_HOUSES.has(b.name) ? 9 : 0) {
+  const ok = (x, y) => {
+    for (let j = -1; j <= b.h + 1; j++) for (let i = -1; i <= b.w + extra; i++) {
+      const X = x + i, Y = y + j;
+      if (!inTown(X, Y) || occ[I(X, Y)]) return false;
+      if (streetCells.has(I(X, Y)) && !(j >= b.h && i >= 0 && i < b.w)) return false; // 길은 문 앞(아래)에서만 닿아도 된다
+      if (used[I(X, Y)] && !streetCells.has(I(X, Y))) return false;
     }
-    if (!row.length) throw new Error(`${name}: ${items[k].name}(${items[k].w}×${items[k].h})이 들어갈 폭이 없다`);
-    if (y + rowH + 2 > r.y1) throw new Error(`${name}: 높이가 모자란다 (${items.slice(k - row.length).map((b) => b.name).join(', ')})`);
-    for (const [b, bx] of row) {
-      if (b.lot) { lots.push({ x: bx, y: y + rowH - b.h, w: b.w, h: b.h }); mark(bx, y + rowH - b.h, b.w, b.h); road(bx + (b.w >> 1), y + rowH, 1, 1); }
-      else placeBuilding(b, bx, y + rowH - b.h);
-    }
-    road(r.x0, y + rowH, r.x1 - r.x0, 2);
-    y += rowH + 2 + (opt.rowGap ?? 2);
+    return true;
+  };
+  for (let r = 0; r < 60; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+    const x = hx + dx, y = hy + dy;
+    if (!ok(x, y)) continue;
+    if (b.lot) { lots.push({ x, y, w: b.w, h: b.h }); occupy(x, y, b.w, b.h, 3); mark(x, y, b.w, b.h); doorFronts.push([x + (b.w >> 1), y + b.h]); return; }
+    if (b.field) { for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) fieldCells.add(I(x + i, y + j)); occupy(x, y, b.w, b.h, 4); mark(x - 1, y - 1, b.w + 2, b.h + 2); doorFronts.push([x + (b.w >> 1), y + b.h]); return; }
+    placeBuilding(b, x, y);
+    if (extra) { occupy(x + b.w + 1, y + b.h - 6, extra - 2, 6, 3); mark(x + b.w + 1, y + b.h - 6, extra - 2, 6); }
+    return;
   }
-  objects.push({ name, type: 'district', x: r.x0 * T, y: r.y0 * T, w: (r.x1 - r.x0) * T, h: (r.y1 - r.y0) * T });
+  throw new Error(`자리 없음: ${b.name} (${b.w}×${b.h}) 근처 ${hx},${hy}`);
 }
 const O = (n) => oldBuilding(n);
 const lot = () => ({ lot: true, w: 7, h: 6, name: '새터 부지' });
+const field = (w, h) => ({ field: true, w, h, name: '성안 밭' });
 
-// 북쪽 가운데: 영주 저택(성채) — 마을 회관. 앞뜰 중정에 지하 계단 자리
-const keep = artBuilding('마을 회관', CS_PRE, csKeep);
-const keepX = 208 - (keep.w >> 1), keepY = IN.y0 + 1;
+// 북쪽 가운데: 영주 성(Castles & Strongholds 완성 성채: 해자·안쪽 성벽·네 망루·본성) — 마을 회관
+const keep = artBuilding('마을 회관', CS_PRE, castleR, { doorTol: 3 });
+const keepX = 208 - (keep.w >> 1), keepY = IN.y0;
 const kp = placeBuilding(keep, keepX, keepY);
-for (let y = kp.dy + 1; y < plazaR.y; y++) for (let x = kp.dx - 4; x <= kp.dx + 4; x++) courtCells.add(I(x, y));
-road(kp.dx - 1, kp.dy + 1, 3, plazaR.y - kp.dy);
-obj('영주 저택 지하 계단', 'stairs', kp.dx + 3, kp.dy + 3);
-// 마법사 저택: 영주 저택 바로 오른쪽
+street(kp.dx - 1, kp.dy + 1, 3, plazaR.y - kp.dy);
+for (let y = kp.dy + 1; y < plazaR.y; y++) for (let x = kp.dx - 1; x <= kp.dx + 1; x++) used[I(x, y)] = 1;
+obj('영주 저택 지하 계단', 'stairs', kp.dx + 4, kp.dy - 7);
+// 오른쪽: 보랏빛 첨탑의 마법사 저택
 const wiz = artBuilding('마법사 저택', WZ_HOUSE, wizR, { doorTol: 3 });
-const wz = placeBuilding(wiz, keepX + keep.w + 3, IN.y0 + 1);
-road(wz.dx, wz.dy + 1, 1, AVE_Y - wz.dy);
-objects.push({ name: '영주 저택과 마법사 저택', type: 'district', x: keepX * T, y: IN.y0 * T, w: (wz.x + wiz.w - keepX + 1) * T, h: (plazaR.y - IN.y0) * T });
+fit(wiz, keepX + keep.w + 2, IN.y0);
 
-// 북서 바이킹 구역
-district('바이킹 구역', { x0: IN.x0, y0: IN.y0, x1: passN - 1, y1: AVE_Y - 1 }, [
-  artBuilding('목욕탕', VK_HOUSES, pickBlob(vk, 4)), artBuilding('낚시꾼의 집', VK_HOUSES, pickBlob(vk, 5)), artBuilding('나무꾼 집', VK_HOUSES, pickBlob(vk, 3)),
-  artBuilding('약초꾼의 집', VK_HOUSES, pickBlob(vk, 6)),
-  O('호숫가 찻집'), O('약초 온실'),
-]);
-// 북쪽 가운데 서편: 학교와 현자의 집
-district('학교 언덕', { x0: passN + 4, y0: IN.y0, x1: keepX - 1, y1: AVE_Y - 1 }, [O('경비 초소'), O('기둥의 집'), O('서쪽 교실'), O('철의 기사 집')], { gap: 2 });
-// 북동 현대 구역(아스팔트)
-const modernR = { x0: wz.x + wiz.w + 3, y0: IN.y0, x1: IN.x1, y1: AVE_Y - 1 };
-const MT_ASPHALT = img(join(MT, 'Premade_Exterior_h-road.png'));
-tilePaint('ground', MT_ASPHALT, patch(MT_ASPHALT, 32), modernR.x0, modernR.y0, modernR.x1 - modernR.x0, modernR.y1 - modernR.y0);
-district('현대 구역', modernR, [
-  artBuilding('비행선 매표소', MT_HOUSES, { x: 44, y: 16, w: 68, h: 148 }), artBuilding('직물점', MT_HOUSES, { x: 112, y: 16, w: 66, h: 148 }), artBuilding('꽃집', MT_HOUSES, { x: 178, y: 16, w: 86, h: 148 }),
-  O('정거장 창고'), O('정거장 숙소'), O('씨앗 가게'),
-], { gap: 2 });
-// 서쪽 서부 구역(흙먼지 판자 거리)
-const westR = { x0: IN.x0, y0: AVE_Y + 4, x1: plazaR.x - 2, y1: AVE_Y + 44 };
-tilePaint('ground', WW_DESERT, { x: 0, y: 0, w: 64, h: 64 }, westR.x0, westR.y0, westR.x1 - westR.x0, westR.y1 - westR.y0);
-district('서부 구역', westR, [
-  O('잡화점'), artBuilding('교역소', WW_HOUSES, pickBlob(ww, 0)), artBuilding('서쪽 공방', WW_HOUSES, pickBlob(ww, 3)),
-  artBuilding('가죽 공방', WW_HOUSES, pickBlob(ww, 4)), artBuilding('수레 공방', WW_HOUSES, pickBlob(ww, 5)), artBuilding('대장간', WW_HOUSES, pickBlob(ww, 7)),
-], { gap: 2 });
-// 광장 남동: 중앙 여관, 학교 본관·도서관
-district('축제 광장 동쪽', { x0: MARKET.x - 2, y0: MARKET.y + mkBox.h + 1, x1: IN.x1, y1: AVE_Y + 50 }, [O('중앙 여관'), O('무상 학교'), O('학교 도서관'), O('강둑집')], { gap: 2 });
-// 남쪽 중세 구역: 반목조 집·대장간·화단, 축사 터, 새터 부지
+// 건물 자리: [건물, 바라는 왼쪽 위]. 큰 것부터 놓는다
+const plan = [
+  // 북서 바이킹 마을 + 학교 언덕 (북문 서쪽)
+  [artBuilding('목욕탕', VK_HOUSES, pickBlob(vk, 4)), 126, 104], [O('기둥의 집'), 146, 96], [artBuilding('낚시꾼의 집', VK_HOUSES, pickBlob(vk, 5)), 160, 98],
+  [O('철의 기사 집'), 146, 114], [O('서쪽 교실'), 158, 120], [O('경비 초소'), 179, 100],
+  [artBuilding('나무꾼 집', VK_HOUSES, pickBlob(vk, 3)), 121, 130], [artBuilding('약초꾼의 집', VK_HOUSES, pickBlob(vk, 6)), 132, 132],
+  [O('호숫가 찻집'), 143, 135], [O('약초 온실'), 156, 135],
+  // 북동 현대 거리
+  [artBuilding('비행선 매표소', MT_HOUSES, { x: 44, y: 16, w: 68, h: 148 }), 264, 92], [artBuilding('직물점', MT_HOUSES, { x: 112, y: 16, w: 66, h: 148 }), 274, 96],
+  [artBuilding('꽃집', MT_HOUSES, { x: 178, y: 16, w: 86, h: 148 }), 284, 104],
+  [O('무상 학교'), 233, 130], [O('학교 도서관'), 252, 136], [O('정거장 창고'), 274, 126], [O('정거장 숙소'), 286, 128], [O('씨앗 가게'), 274, 141], [O('강둑집'), 288, 142],
+  // 서쪽 흙먼지 거리
+  [artBuilding('대장간', WW_HOUSES, pickBlob(ww, 7)), 121, 163], [artBuilding('교역소', WW_HOUSES, pickBlob(ww, 0)), 133, 163], [artBuilding('가죽 공방', WW_HOUSES, pickBlob(ww, 4)), 145, 163],
+  [artBuilding('수레 공방', WW_HOUSES, pickBlob(ww, 5)), 157, 163], [artBuilding('서쪽 공방', WW_HOUSES, pickBlob(ww, 3)), 169, 166],
+  [O('잡화점'), 124, 188], [O('방앗간'), 136, 186],
+  // 광장 동쪽: 여관
+  [O('중앙 여관'), 276, 163],
+  // 남쪽 중세 마을 (서편: 농가와 밭, 동편: 반목조 거리)
+  [O('주인공 집'), 140, 194], [field(14, 6), 158, 196], [O('씨앗 저장고'), 175, 190], [O('농가'), 122, 202],
+  [O('과수원지기 집'), 124, 220], [O('남문 농가'), 150, 222], [O('골목 서쪽 집'), 176, 222],
+  [O('목수의 집'), 136, 236], [O('보온석 창고'), 158, 236], [field(12, 5), 172, 238],
+  [artBuilding('공동 식당', MC_HOUSES, pickBlob(mc, 7)), 214, 188], [artBuilding('남쪽 이층집', MC_HOUSES, pickBlob(mc, 8)), 230, 184],
+  [artBuilding('의원', MC_HOUSES, pickBlob(mc, 6)), 254, 184], [artBuilding('빵집', MC_HOUSES, pickBlob(mc, 0)), 268, 188], [O('골목 동쪽 집'), 284, 186],
+  [O('재봉사 집'), 214, 220], [O('도자기점'), 236, 220], [O('창고지기의 집'), 248, 220], [O('강변 식당'), 262, 222],
+  [lot(), 280, 220], [lot(), 214, 236], [lot(), 226, 236], [lot(), 238, 236], [lot(), 250, 236], [lot(), 262, 236], [lot(), 274, 236], [lot(), 190, 236],
+];
+for (const [b, hx, hy] of plan) fit(b, hx, hy);
 
-district('중세 구역 서편', { x0: IN.x0, y0: westR.y1 + 2, x1: passS - 1, y1: IN.y1 }, [
-  O('주인공 집'), O('방앗간'), O('농가'), O('씨앗 저장고'), O('과수원지기 집'), O('남문 농가'),
-  O('골목 서쪽 집'), O('목수의 집'), O('보온석 창고'), lot(), lot(), lot(), lot(),
-], { gap: 2, rowGap: 1 });
-district('중세 구역 동편', { x0: passS + 4, y0: AVE_Y + 52, x1: IN.x1, y1: IN.y1 }, [
-  artBuilding('공동 식당', MC_HOUSES, pickBlob(mc, 7)), artBuilding('남쪽 이층집', MC_HOUSES, pickBlob(mc, 8)), artBuilding('의원', MC_HOUSES, pickBlob(mc, 6)),
-  artBuilding('빵집', MC_HOUSES, pickBlob(mc, 0)), O('재봉사 집'), O('골목 동쪽 집'), O('도자기점'), O('창고지기의 집'), O('강변 식당'),
-  lot(), lot(), lot(), lot(),
-], { gap: 2, rowGap: 1 });
+// 문·새터·밭 앞에서 가장 가까운 길까지 골목을 낸다 (건물·축사 터·밭을 피해 가장 짧게)
+const unreached = [];
+function alley([sx, sy]) {
+  // 그림 아래쪽 투명 여백이 건물 칸으로 잡혀 문 앞을 덮으면, 여백을 벗어날 때까지 곧장 내려가며 길을 깐다
+  while (inTown(sx, sy + 1) && occ[I(sx, sy + 1)] === 1 && occ[I(sx, sy)] === 1) {
+    streetCells.add(I(sx, sy)); used[I(sx, sy)] = 1; sy++;
+  }
+  if (occ[I(sx, sy)] === 1 && inTown(sx, sy + 1) && !occ[I(sx, sy + 1)]) { streetCells.add(I(sx, sy)); used[I(sx, sy)] = 1; sy++; }
+  const s = I(sx, sy);
+  const prev = new Int32Array(W * H).fill(-1), q = [s];
+  prev[s] = s;
+  let hit = -1;
+  for (let h = 0; h < q.length && hit < 0; h++) {
+    const c = q[h], x = c % W, y = (c / W) | 0;
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, n = I(nx, ny);
+      if (!inTown(nx, ny) || prev[n] >= 0 || occ[n]) continue;
+      prev[n] = c;
+      if (streetCells.has(n) && c !== s) { hit = n; break; }
+      q.push(n);
+    }
+  }
+  if (hit < 0) { console.log(`!! 길에 닿지 않는 문: ${sx},${sy}`); unreached.push([sx, sy]); return; }
+  for (let c = prev[hit]; c !== s; c = prev[c]) { streetCells.add(c); used[c] = 1; }
+  streetCells.add(s); used[s] = 1;
+}
+for (const d of doorFronts) if (inTown(...d)) alley(d);
+if (unreached.length) throw new Error(`길에 닿지 않는 문 ${unreached.length}곳`);
+// 골목은 두 칸 폭으로 넓힌다 (빈 칸일 때만)
+for (const i of [...streetCells]) {
+  const x = i % W, y = (i / W) | 0;
+  for (const [dx, dy] of [[1, 0], [0, 1]]) {
+    const n = I(x + dx, y + dy);
+    if (inTown(x + dx, y + dy) && !occ[n] && !used[n]) { streetCells.add(n); used[n] = 1; }
+  }
+}
+
+// 성 안 장식: 가로등·화분·통·수레(구역별 소품), 정원, 나무는 아래 숲 단계에서
+const MC_IPROPS = img(join(MC, 'Premade_Exterior_i-props.png'));
+const WW_IPROPS = img(join(WW, 'Premade_Exterior_i-props.png'));
+const decorFree = (x, y) => inTown(x, y) && !used[I(x, y)] && !occ[I(x, y)] && !streetCells.has(I(x, y));
+function sprinkle(src, list, r, n, sd, needStreet = true) {
+  let q = sd;
+  const rn = () => ((q = (q * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let k = 0; k < n * 30 && n > 0; k++) {
+    const b = list[Math.floor(rn() * list.length)], w = Math.ceil(b.w / T), h = Math.ceil(b.h / T);
+    const tx = Math.floor(r.x0 + rn() * (r.x1 - r.x0 - w)), ty = Math.floor(r.y0 + rn() * (r.y1 - r.y0 - h));
+    let free = true, nearStreet = false;
+    for (let y = -1; y <= h && free; y++) for (let x = -1; x <= w; x++) {
+      const X = tx + x, Y = ty + y;
+      if (y >= 0 && y < h && x >= 0 && x < w) { if (!decorFree(X, Y)) { free = false; break; } }
+      else if (streetCells.has(I(X, Y))) nearStreet = true;
+      if (fieldCells.has(I(X, Y))) { free = false; break; }
+    }
+    if (!free || (needStreet && !nearStreet)) continue;
+    artBlock('prop', src, b, tx, ty, 6);
+    mark(tx - 1, ty - 1, w + 2, h + 2);
+    n--;
+  }
+}
+const mcProps = blobs(MC_IPROPS, 6, 6).filter((b) => b.w <= 32 && b.h <= 32);
+const wwProps = blobs(WW_IPROPS, 6, 6).filter((b) => b.w <= 32 && b.h <= 32);
+const vkProps = blobs(VK_PROPS, 6, 6).filter((b) => b.w <= 32 && b.h <= 32);
+const mtProps = blobs(MT_PROPS, 6, 6).filter((b) => b.w <= 32 && b.h <= 32);
+console.log('소품 — 중세', mcProps.length, '서부', wwProps.length, '바이킹', vkProps.length, '현대', mtProps.length);
+// 산울타리 정원 (Medieval City 바닥 가운데의 네모 정원 넷)
+const GARDEN = { x: 304, y: 212, w: 124, h: 124 };
+const MC_GARDEN = stack(MC, ['Premade_Exterior_o-floor.png', 'Premade_Exterior_n-fences.png', 'Premade_Exterior_i-props.png']);
+{
+  const gw = Math.ceil(GARDEN.w / T), gh = Math.ceil(GARDEN.h / T);
+  let spot = null;
+  for (let r = 0; r < 30 && !spot; r++) for (let dy = -r; dy <= r && !spot; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = 190 + dx, y = 190 + dy;
+    let ok = true;
+    for (let j = -1; j <= gh && ok; j++) for (let i = -1; i <= gw; i++) if (!decorFree(x + i, y + j)) { ok = false; break; }
+    if (ok) { spot = [x, y]; break; }
+  }
+  if (spot) { artBlock('prop', MC_GARDEN, GARDEN, spot[0], spot[1], 20); mark(spot[0] - 1, spot[1] - 1, gw + 2, gh + 2); console.log('정원', spot); }
+}
+sprinkle(WW_IPROPS, wwProps, westR, 14, 3);
+sprinkle(VK_PROPS, vkProps, { x0: IN.x0, y0: IN.y0, x1: passN, y1: AVE_Y }, 12, 5);
+sprinkle(MT_PROPS, mtProps, modernR, 14, 9);
+sprinkle(MC_IPROPS, mcProps, modernR, 16, 31);
+sprinkle(MC_IPROPS, mcProps, { x0: IN.x0, y0: 186, x1: IN.x1, y1: IN.y1 }, 40, 17);
+sprinkle(MC_IPROPS, mcProps, { x0: 180, y0: IN.y0, x1: 232, y1: AVE_Y + 30 }, 6, 21);
+
+objects.push({ name: '영주 성과 마법사 저택', type: 'district', x: keepX * T, y: IN.y0 * T, w: 80 * T, h: (plazaR.y - IN.y0) * T });
+objects.push({ name: '바이킹 구역', type: 'district', x: IN.x0 * T, y: IN.y0 * T, w: (passN - IN.x0) * T, h: (AVE_Y - IN.y0) * T });
+objects.push({ name: '현대 구역', type: 'district', x: modernR.x0 * T, y: modernR.y0 * T, w: (modernR.x1 - modernR.x0) * T, h: (modernR.y1 - modernR.y0) * T });
+objects.push({ name: '서부 구역', type: 'district', x: westR.x0 * T, y: westR.y0 * T, w: (westR.x1 - westR.x0) * T, h: (westR.y1 - westR.y0) * T });
+objects.push({ name: '축제 광장 동쪽', type: 'district', x: MARKET.x * T, y: AVE_Y * T, w: (IN.x1 - MARKET.x) * T, h: 26 * T });
+objects.push({ name: '중세 구역 서편', type: 'district', x: IN.x0 * T, y: 204 * T, w: (passS - IN.x0) * T, h: (IN.y1 - 204) * T });
+objects.push({ name: '중세 구역 동편', type: 'district', x: (passS + 3) * T, y: 184 * T, w: (IN.x1 - passS - 3) * T, h: (IN.y1 - 184) * T });
+
 
 // ───────────────────────── 4. 성 밖 ─────────────────────────
 // 남문 밖 밭 (철도 아래)
@@ -744,6 +876,7 @@ forest({ x0: 180, y0: 0, x1: 236, y1: TOWN.top - 8 }, 0.07, [0, 1, 2, 3]); // �
 forest({ x0: 96, y0: TOWN.bottom + 14, x1: 148, y1: H }, 0.07, [0, 1, 2, 3]); // 남서 밭 바깥
 forest({ x0: 270, y0: TOWN.bottom + 14, x1: 340, y1: H }, 0.07, [0, 1, 2, 3]); // 남동
 forest({ x0: TOWN.x1 + 1, y0: 96, x1: 340, y1: AVE_Y - 12 }, 0.07, [1, 2, 3]); // 동쪽 성벽 밖 북편
+forest({ x0: IN.x0, y0: IN.y0, x1: IN.x1, y1: IN.y1 }, 0.035, [2, 2, 3, 1]); // 성 안 빈터의 나무
 
 // ───────────────────────── 6. 타일 깔기 ─────────────────────────
 for (const i of courtCells) roadCells.delete(i);
@@ -756,6 +889,15 @@ apply(LAYER.water, T_RIVER, [...waterCells, ...lakeCells].map((i) => [i % W, (i 
 for (let i = 0; i < W * H; i++) if (roadCells.has(i) || courtCells.has(i) || fieldCells.has(i) || waterCells.has(i) || lakeCells.has(i)) {
   for (const n of [...TREE_LAYERS, LAYER.shadow, LAYER.block]) L[n][i] = 0;
 }
+
+// 성 안 길: 구역 바닥 그림을 깐다 (서부·현대는 이미 흙·아스팔트)
+const COBBLE = patch(MC_GROUND, 64, [150, 230]);
+for (const i of streetCells) {
+  const x = i % W, y = (i / W) | 0;
+  if (inRect(westR, x, y) || inRect(modernR, x, y)) continue;
+  over(C.ground, MC_GROUND, COBBLE.x + ((x * T) % 64), COBBLE.y + ((y * T) % 64), T, T, x * T, y * T);
+}
+for (const i of streetCells) for (const n of [...TREE_LAYERS, LAYER.shadow, LAYER.block]) L[n][i] = 0;
 
 // 화폭 → 아틀라스
 const LAST_GID = Math.max(...oldSets.map((s) => s.firstgid + s.tilecount));
@@ -796,8 +938,10 @@ bake('ground', '성곽마을 지형', LAYER.grass, 1);
 bake('decor', '성곽마을 장식', LAYER.crop, 3);
 bake('prop', '성곽마을 소품', LAYER.prop, 10, forceProp);
 bake('solid', '성곽마을 구조물', LAYER.struct, 10, forceSolid);
+// 성 안 길은 바닥 조각을 '광장과 뜰'에도 얹어 길로 만든다
+for (const i of streetCells) if (!L[LAYER.court][i]) L[LAYER.court][i] = L[LAYER.grass][i];
 // 막지 않아야 할 칸(성문 통로·길)의 구조물·소품은 장식으로 옮겨졌다. 길 위에 남은 막힘은 지운다
-for (const i of [...roadCells, ...courtCells]) {
+for (const i of [...roadCells, ...courtCells, ...streetCells]) {
   const x = i % W, y = (i / W) | 0;
   if (L[LAYER.struct][i] && !forceSolid[i] && !(x >= TOWN.x0 && x <= TOWN.x1 + 1 && (Math.abs(y - TOWN.top) < 10 || Math.abs(y - TOWN.bottom) < 10))) L[LAYER.struct][i] = 0;
 }

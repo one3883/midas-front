@@ -18,7 +18,7 @@
 - **무엇을 왜:** 구상도대로 지도를 성벽 마을(416×340칸)로 새로 지었다. 집은 모두 성벽 안, 밭은 남문 밖, 철길은 성벽 밖으로만 지난다. 큰길은 네 성문에서 가운데 십자 분수 광장(`심판과 축제 광장`)으로 모인다.
 - **생성기:** `midas/scripts/build-walled-town.mjs`(Node 전용, pngjs). 옛 지도(b7ab70c)의 건물 묶음·광장·장터·승강장을 그대로 옮기고, Minifantasy 그림(성곽·바이킹·서부·현대·중세·마법사 학원·성채·산악 요새·사막·네크로폴리스·Fae·Gloom·기차 등)을 지도 크기 캔버스에 칠한 뒤 8×8로 잘라 아틀라스 넷(`Minifantasy-as/_midas_map/{ground,decor,prop,solid}.png`, tmx 타일셋 `성곽마을 지형·장식·소품·구조물`)을 만든다. 그 뒤 `remove-overlapping-trees` → `place-signposts` → `place-shop-hours` → `build-paper-map` → `npm run assets`를 돌린다. 지도를 바꾸면 main에 합치기 전에 `npm run deploy:assets`.
 - **구역:** 북쪽 가운데 영주 저택(`마을 회관`, 뜰에 `영주 저택 지하 계단` type stairs)·바로 오른쪽 마법사 저택, 북서 바이킹, 학교 언덕, 북동 현대 구역, 서쪽 서부 구역, 광장 동쪽(여관·학교), 남쪽 중세 구역 동·서편(축사 자리 포함), 새터 부지 8곳(type lot).
-- **코드:** `map/map.ts`가 호수(`호수` 오브젝트가 놓인 물 덩어리)와 강, `동쪽 철교`·`외곽 소각로`·`무덤 터`·새터 부지를 지도에서 읽는다. 실내는 문 줄보다 위만 잡는다. 마법사 가족은 `units/people.ts addWizardFamily()`, 일과는 `units/schedule.ts`. 프롤로그 1·2장 자리는 `ch1.ts openSpot()`으로 찾는다. 저장 키는 `midas-deungjan-v9`(v6~v8은 불러오지 않는다).
+- **코드:** `map/map.ts`가 호수(`호수` 오브젝트가 놓인 물 덩어리)와 강, `동쪽 철교`·`외곽 소각로`·`무덤 터`·새터 부지를 지도에서 읽는다. 실내는 문 줄보다 위만 잡는다. 마법사 가족은 `units/people.ts addWizardFamily()`, 일과는 `units/schedule.ts`. 프롤로그 1·2장 자리는 `ch1.ts openSpot()`으로 찾는다. 저장 키는 `midas-deungjan-v10`(v6~v9는 불러오지 않는다).
 - **남은 일:** 주민이 꼭 광장을 지나게 강제하지는 않았다(길만 광장으로 모았다). 성 밖 지대에 탐험 사건이 없다. 브라우저에서 잡화점·여관 덧그림 위치와 큰 그림 건물의 Y 정렬을 눈으로 확인해야 한다.
 
 ## (대체됨) 2026-12-07 생활권 테두리 밭 확장 + 바깥 탐험 구역 세 곳 — 성벽 마을로 바뀌며 걷어냈다
@@ -552,7 +552,7 @@ Claude Code든 GPT(Codex 등)든 이 문서 하나로 이어서 작업할 수 �
 
 ## 저장 호환성과 에셋
 
-- [저장 코드](../src/game/save.ts)는 localStorage의 `midas-deungjan-v9` 키를 쓴다. 성벽 마을 지도 이전의 `v6`·`v7`·`v8` 기록은 좌표가 맞지 않아 불러오지 않고 안내만 한다([월드 아키텍처](../../ARCHITECTURE.md) 저장 줄). 작물은 `plantKind`(0 빈 칸, n = `CROP_IDS[n-1]`)와 `plantStage`(1부터 완숙, -1 하룻밤 씨앗)로 저장한다. 옛 저장의 `wheatStage`는 불러올 때 양수를 등잔밀 성장도로, -1을 하룻밤 씨앗으로 복원한다. 농사 필드가 없는 초기 저장도 지원한다. `plantKind`가 `crops.json`의 순서 번호를 쓰므로 새 작물은 맨 뒤에 붙인다.
+- [저장 코드](../src/game/save.ts)는 localStorage의 `midas-deungjan-v10` 키를 쓴다. 팔각 성벽 마을 이전의 `v6`~`v9` 기록은 좌표가 맞지 않아 불러오지 않고 안내만 한다([월드 아키텍처](../../ARCHITECTURE.md) 저장 줄). 작물은 `plantKind`(0 빈 칸, n = `CROP_IDS[n-1]`)와 `plantStage`(1부터 완숙, -1 하룻밤 씨앗)로 저장한다. 옛 저장의 `wheatStage`는 불러올 때 양수를 등잔밀 성장도로, -1을 하룻밤 씨앗으로 복원한다. 농사 필드가 없는 초기 저장도 지원한다. `plantKind`가 `crops.json`의 순서 번호를 쓰므로 새 작물은 맨 뒤에 붙인다.
 - (옛 기록) 예전 생성 지도는 64칸 너비였고 칸 번호가 `y * 64 + x`였다. 그 뒤 광장마을 tmx(304×216칸)를 거쳐, 지금은 성벽 마을 tmx(416×340칸)를 쓴다. `clearedFields`는 개간된 칸 번호 목록이다.
 - Minifantasy 원본은 저장소 루트의 `Minifantasy-as/`에 있다. [에셋 목록](../assets.json)의 `world.crops`가 Farm v3.0의 `Minifantasy_FarmSeedsAndCrops.png`를 가리킨다. 원본과 같은 폴더의 `Info.txt`에 15종 배치가 있다. 개발 서버 시작 시 필요한 파일을 `public/assets/minifantasy/`로 복사한다. 기존 작업에서 서비스용 PNG와 원본의 SHA-256 일치, 등잔밀 네 단계가 실제 캔버스에 그려지는 것까지 확인했다.
 
