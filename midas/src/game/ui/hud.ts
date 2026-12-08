@@ -671,7 +671,7 @@ function drawExploreBar() {
         : fishing.phase === 'cast'
           ? '던지기'
           : '걷기'
-    : fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || (!tool && !relic))
+    : fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || tile[farmTarget(P)] === RIVER || (!tool && !relic))
       ? '낚시'
       : '';
   const nearAni = animalNearP();

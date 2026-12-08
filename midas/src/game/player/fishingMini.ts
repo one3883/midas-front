@@ -1,9 +1,12 @@
-// 스타듀밸리식 호수 낚시 미니게임 상태기:
+// 스타듀밸리식 낚시 미니게임 상태기 (호수가 있으면 호숫가, 지금 지도는 강가 낚시 잔교):
 //   투척(cast) -> 입질 대기(wait) -> 입질!(bite) -> 낚시 바 미니게임(reel) -> 어획/놓침
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import { LAKE } from '../map/tiles';
+import { LAKE, RIVER } from '../map/tiles';
+
+/** 찌를 던질 수 있는 물 칸 (호수·강) */
+const fishable = (x: number, y: number) => x >= 0 && x < W && y >= 0 && y < H && (tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER);
 import { I, H, W, tile } from '../map/map';
 import { addItem, countItem, removeItem } from './inventory';
 import { P, pMonster } from './player';
@@ -75,17 +78,17 @@ export const fishing: FishingState = {
 export const fishingActive = () => fishing.phase !== 'none';
 export const fishingMinigameOpen = () => fishing.phase === 'reel';
 
-/** 플레이어가 호수 물가에서 낚시할 수 있는 수면 칸을 찾는다 (바라보는 방향 우선) */
+/** 플레이어가 물가(호숫가·강가 잔교)에서 낚시할 수 있는 수면 칸을 찾는다 (바라보는 방향 우선) */
 export function fishingSpot(): Pos | null {
   if (P.gone || G.dead || pMonster() || P.carryCorpse !== undefined || P.jailedUntil > G.mins) return null;
   if (tile[I(P.x, P.y)] === LAKE) return null; // 헤엄치는 중에는 낚시하지 못한다
   const fx = P.x + (P.facing?.[0] ?? 0);
   const fy = P.y + (P.facing?.[1] ?? 0);
-  if (fx >= 0 && fx < W && fy >= 0 && fy < H && tile[I(fx, fy)] === LAKE) return [fx, fy];
+  if (fishable(fx, fy)) return [fx, fy];
   for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const wx = P.x + dx;
     const wy = P.y + dy;
-    if (wx >= 0 && wx < W && wy >= 0 && wy < H && tile[I(wx, wy)] === LAKE) return [wx, wy];
+    if (fishable(wx, wy)) return [wx, wy];
   }
   return null;
 }
@@ -103,12 +106,12 @@ export function startFishing(): boolean {
   if (fishing.phase !== 'none') return false;
   const rod = bestRodOf(P);
   if (!rod) {
-    log('낚싯대가 없다. 호수 서쪽 [낚시꾼의 집]에서 낚싯대를 살 수 있다.');
+    log('낚싯대가 없다. [낚시꾼의 집]에서 낚싯대를 살 수 있다.');
     return false;
   }
   const spot = fishingSpot();
   if (!spot) {
-    log('호수 물가에 바짝 서서 수면을 바라봐야 낚싯대를 던질 수 있다.');
+    log('물가나 잔교 끝에 바짝 서서 수면을 바라봐야 낚싯대를 던질 수 있다.');
     return false;
   }
   P.facing = [Math.sign(spot[0] - P.x), Math.sign(spot[1] - P.y)];
@@ -131,7 +134,7 @@ function enterWaitPhase(now: number) {
   const waitMs = fishing.hasBait ? baseWait * 0.55 : baseWait;
   fishing.phase = 'wait';
   fishing.waitUntil = now + waitMs;
-  log(`호수에 ${fishing.rod?.name ?? '낚싯대'} 찌를 던졌다.${fishing.hasBait ? ' (미끼 사용)' : ''}`);
+  log(`물에 ${fishing.rod?.name ?? '낚싯대'} 찌를 던졌다.${fishing.hasBait ? ' (미끼 사용)' : ''}`);
 }
 
 function enterReelMinigame(now: number) {
@@ -200,7 +203,7 @@ function finishReel(success: boolean, now: number) {
   fishing.hold = false;
   if (!success || !f) {
     spendStamina(2, '낚시');
-    log('아깝다! 물고기가 바늘을 털고 호수 속으로 달아났다.');
+    log('아깝다! 물고기가 바늘을 털고 물속으로 달아났다.');
     return;
   }
   const size = f.minSize + Math.round(Math.random() * (f.maxSize - f.minSize));
@@ -216,7 +219,7 @@ function finishReel(success: boolean, now: number) {
     addItem(P.inv, 'bait', 3);
     extra = ` 보물 상자에서 ${bonusMoney}닢과 미끼 3개도 건졌다!`;
   }
-  log(`호수에서 ${J(f.name, '을', '를')}(${size}cm) 낚았다!${extra}`);
+  log(`물에서 ${J(f.name, '을', '를')}(${size}cm) 낚았다!${extra}`);
 }
 
 /** 테스트나 시뮬레이션에서 낚시 결과를 바로 확정할 때 쓸 수 있는 어획 헬퍼 */

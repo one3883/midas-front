@@ -27,8 +27,8 @@ import { mkFighter } from '../src/game/combat/combat';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, generalStore, houses, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
+import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
@@ -128,7 +128,7 @@ import { inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, ste
 seedEvents(412);
 initVillage();
 // 빈 풀밭 시험터: 시신·목격·결투처럼 자리만 있으면 되는 시험은 이 칸을 기준으로 놓는다.
-// 지도 북서쪽 구석(0,0~)은 호수·폭포·단풍 숲이 차지하므로, 북쪽 성벽 밖 승강장 길 둘레의 풀밭(47×47칸)을 쓴다
+// 지도 북서쪽 구석(0,0~)은 채석장 바위 턱·광차 레일이 차지하므로, 북쪽 성벽 밖 승강장 길 둘레의 풀밭(47×47칸)을 쓴다
 const TX = 153, TY = 0;
 
 // 1. 새벽 2~4시 강제 귀가 워프 제거 & 시간별 수면 부족 피로 검증
@@ -1823,7 +1823,7 @@ assert.equal(G.npcs.includes(nomadLeave), false, '돈 없는 정착자는 일정
 assert.equal(G.npcs.includes(nomadTwist), false, '버티던 정착자가 무너지면 NPC에서 빠져야 함');
 assert.ok(G.foes.length >= foesBeforeNomad + 1 && G.foes.some((f) => f.origin === '떠돌이2'), '무너진 정착자는 뒤틀린 자로 변해야 함');
 
-// 34. 호수 여관 -> 낚시꾼의 집 교체 · 별도 낚시꾼 가족 · 호수 낚시 어획
+// 34. 낚시꾼의 집 · 별도 낚시꾼 가족 · 강가 낚시 잔교에서 낚시 어획 (성벽 마을에는 호수가 없다)
 initVillage();
 assert.ok(fishHouse, '낚시꾼의 집 건물이 존재해야 함');
 assert.equal(fishHouse.name, '낚시꾼의 집');
@@ -1834,16 +1834,19 @@ addItem(P.inv, RODS[0].id, 1);
 addItem(P.inv, 'bait', 2);
 payFisherHouse(RODS[0].price, '대나무 낚싯대 테스트 판매');
 assert.equal(bestRodOf(P)?.id, 'bambooRod', '대나무 낚싯대 보유가 인식되어야 함');
-const shorePt = lakeShoreT[0];
-assert.ok(shorePt, '호숫가 낚시 포인트가 존재해야 함');
+assert.equal(places.filter((p) => p.type === 'pier').length, 2, '강가 낚시 잔교가 두 곳 있어야 함');
+assert.equal(lakeShoreT.length, 0, '성벽 마을 지도에는 호수가 없어야 함');
+const shorePt = fishingShoreT[0];
+assert.ok(shorePt, '잔교 위 낚시 포인트가 존재해야 함');
 [P.x, P.y] = shorePt;
 let adjLake: [number, number] | null = null;
 for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-  if (tile[I(P.x + dx, P.y + dy)] === LAKE) { adjLake = [dx, dy]; break; }
+  const t = tile[I(P.x + dx, P.y + dy)];
+  if (t === LAKE || t === RIVER) { adjLake = [dx, dy]; break; }
 }
 if (adjLake) P.facing = adjLake;
-assert.ok(fishingSpot(), '호수 물가에서 낚시 가능한 수면 칸을 찾아야 함');
-assert.equal(startFishing(), true, '낚싯대와 호수 물가에서 낚시 투척이 시작되어야 함');
+assert.ok(fishingSpot(), '잔교 끝에서 낚시 가능한 수면 칸을 찾아야 함');
+assert.equal(startFishing(), true, '낚싯대와 잔교 끝에서 낚시 투척이 시작되어야 함');
 assert.equal(fishingActive(), true);
 const targetFish = FISH_TABLE[0];
 const fishSkill0 = P.fishSkill ?? 0;
@@ -2193,6 +2196,7 @@ assert.ok(typeof rumorLineForNpc(rThird, dayOf()) === 'string', '들은 소문 �
 assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인');
 
 // 45. 호수 생물: 호수 밖으로 못 나오고, 주인공이 물에 들어와야만 싸움이 난다. 헤엄치면 기력이 든다
+//     지금 지도(성벽 마을)에는 호수가 없다. 그때는 호수 생물이 하나도 생기지 않고 헤엄 처리도 오류 없이 지나가야 한다
 {
   if (CB) endCombat('flee');
   G.paused = false;
@@ -2202,6 +2206,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.foes = G.foes.filter((f) => !f.aquatic);
   spawnLakeLife(true);
   const lake = G.foes.filter((f) => f.aquatic);
+  if (!lakeShoreT.length) {
+    assert.equal(lake.length, 0, '호수가 없으면 호수 생물도 생기지 않아야 함');
+    stepSwim();
+    for (let i = 0; i < 5; i++) spawnLakeLife(false);
+    assert.equal(G.foes.filter((f) => f.aquatic).length, 0, '하루 중에도 호수 생물이 생기지 않아야 함');
+  } else {
   for (const k of ['shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter'] as const) {
     assert.ok(lake.some((f) => f.kind === k), `호수에 ${k}가 있어야 함`);
   }
@@ -2277,6 +2287,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(tile[I(shark.x, shark.y)] === LAKE, '상어는 여전히 호수에 있어야 함');
   removeItem(P.inv, 'bow', 1);
   G.paused = false;
+  }
 }
 
 // 46. 2단계 창발: 왜곡 소문 귀띔 → 출처 역추적(엉뚱한 사람 → 한 칸 더) → 사과 · 질투와 삼각관계 · 구경꾼 대사
@@ -3125,7 +3136,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     if (t === TREE) acc.push(idx);
     return acc;
   }, [] as number[]);
-  assert.ok(treeCells.length >= 250, 'TREE 충돌 타일이 충분히 등록되어야 함');
+  // 성벽 마을 지도는 북서 호숫가 숲을 걷어내고 채석장을 깔아 숲이 줄었다(죽은 숲 나무는 밑동이 1칸). 밑동 인식 여부만 본다
+  assert.ok(treeCells.length >= 200, 'TREE 충돌 타일이 충분히 등록되어야 함');
   const treeIdx = treeCells.find((idx) => {
     const x = idx % W;
     const y = (idx / W) | 0;
@@ -3248,7 +3260,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
       if (!reach[ni] && epass(nx, ny)) { reach[ni] = 1; queue.push(ni); }
     }
   }
-  for (const zone of ['산악 요새', '단풍 숲 호숫가', '서쪽 사막', '안개 숲 묘지', '변이 지대', '남문 밖 밭']) {
+  for (const zone of ['산악 요새', '북쪽 채석장', '서쪽 폐허', '안개 숲 묘지', '변이 지대', '남문 밖 밭', '동쪽 기차역']) {
     const d = places.find((p) => p.type === 'district' && p.name === zone);
     assert.ok(d, `지도에 ${zone} 구역이 있어야 함`);
     const x0 = Math.floor(Number(d!.x) / 8), y0 = Math.floor(Number(d!.y) / 8);
