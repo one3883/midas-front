@@ -50,7 +50,9 @@ for (const shop of SHOPS) {
   for (let k = 0; k <= 2; k++) if (L['건물과 풍차'][I(d.x, d.y - k)]) { dy = d.y - k; break; }
   const door = { x: d.x, y: dy };
   let best = null, bestD = Infinity;
-  for (let y = door.y - 2; y <= door.y + REACH; y++) for (let x = door.x - REACH; x <= door.x + REACH; x++) {
+  // 문 둘레가 흙길·골목으로 꽉 찬 가게는 조금 더 멀리 본다 (골목에 세우면 폭 3칸이 좁아진다)
+  for (let reach = REACH; reach <= REACH + 6 && !best; reach += 2)
+  for (let y = door.y - 2; y <= door.y + reach; y++) for (let x = door.x - reach; x <= door.x + reach; x++) {
     // (x, y) = 팻말 왼쪽 아래 칸. 그림은 (x..x+1, y-1..y)
     const cells = [[x, y - 1], [x + 1, y - 1], [x, y], [x + 1, y]];
     if (!cells.every(([cx, cy]) => free(cx, cy) || court(cx, cy))) continue;

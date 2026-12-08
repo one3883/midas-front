@@ -9,9 +9,9 @@ import { place, places, tileSize } from '../map/town';
 
 const displayPlaceName = (raw: string) => (raw === '기둥의 집' ? '현자의 집' : raw);
 
-/** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물 */
+/** 이름이 붙은 곳: 건물 문, 광장, 장터, 승강장, 마을 출구, 우물, 바깥 탐험 구역 입구(type dungeon, 지금 지도에는 없다) */
 export interface Landmark { name: string; kind: string; pos: Pos }
-const LANDMARK_KINDS = ['door', 'square', 'market', 'landing', 'exit', 'well'];
+const LANDMARK_KINDS = ['door', 'square', 'market', 'landing', 'exit', 'well', 'dungeon'];
 export const LANDMARKS: Landmark[] = [
   ...places
     .filter((p) => LANDMARK_KINDS.includes(p.type))

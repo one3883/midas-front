@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="416" height="340" tilewidth="8" tileheight="8" infinite="0" nextlayerid="17" nextobjectid="106">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="416" height="340" tilewidth="8" tileheight="8" infinite="0" nextlayerid="17" nextobjectid="128">
 <tileset firstgid="1" name="Minifantasy_ForgottenPlainsTiles" tilewidth="8" tileheight="8" tilecount="1587" columns="69"><image source="../Minifantasy-as/Minifantasy_ForgottenPlains_v3.6_Commercial_Version/Minifantasy_ForgottenPlains_Assets/Tileset/Minifantasy_ForgottenPlainsTiles.png" width="552" height="184"/></tileset>
 <tileset firstgid="1588" name="Minifantasy_DesolateDesertTiles" tilewidth="8" tileheight="8" tilecount="812" columns="28"><image source="../Minifantasy-as/Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Tileset/Minifantasy_DesolateDesertTiles.png" width="224" height="232"/></tileset>
 <tileset firstgid="2400" name="Minifantasy_TownsTileset" tilewidth="8" tileheight="8" tilecount="1748" columns="76"><image source="../Minifantasy-as/Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Tileset/Minifantasy_TownsTileset.png" width="608" height="184"/></tileset>
@@ -4895,28 +4895,28 @@
 <object id="64" name="새터 부지 6" type="lot" x="2064" y="1880" width="56" height="48"/>
 <object id="65" name="새터 부지 7" type="lot" x="2136" y="1880" width="56" height="48"/>
 <object id="66" name="새터 부지 8" type="lot" x="2208" y="1880" width="56" height="48"/>
-<object id="84" name="갈림길 팻말 1" type="sign" x="1628" y="1532"><point/></object>
-<object id="85" name="갈림길 팻말 2" type="sign" x="1700" y="1868"><point/></object>
-<object id="86" name="광장 안내판" type="board" x="1660" y="1468"><point/></object>
-<object id="87" name="잡화점 영업시간" type="hours" x="868" y="1500"><point/></object>
-<object id="88" name="빵집 영업시간" type="hours" x="2124" y="1852"><point/></object>
-<object id="89" name="꽃집 영업시간" type="hours" x="2244" y="828"><point/></object>
-<object id="90" name="직물점 영업시간" type="hours" x="2204" y="828"><point/></object>
-<object id="91" name="씨앗 가게 영업시간" type="hours" x="2188" y="980"><point/></object>
-<object id="92" name="도자기점 영업시간" type="hours" x="1708" y="1956"><point/></object>
-<object id="93" name="교역소 영업시간" type="hours" x="940" y="1460"><point/></object>
-<object id="94" name="대장간 영업시간" type="hours" x="1348" y="1468"><point/></object>
-<object id="95" name="가죽 공방 영업시간" type="hours" x="1148" y="1500"><point/></object>
-<object id="96" name="서쪽 공방 영업시간" type="hours" x="1052" y="1500"><point/></object>
-<object id="97" name="호숫가 찻집 영업시간" type="hours" x="956" y="1004"><point/></object>
-<object id="98" name="강변 식당 영업시간" type="hours" x="1916" y="1956"><point/></object>
-<object id="99" name="공동 식당 영업시간" type="hours" x="1732" y="1852"><point/></object>
-<object id="100" name="목욕탕 영업시간" type="hours" x="892" y="860"><point/></object>
-<object id="101" name="의원 영업시간" type="hours" x="2020" y="1852"><point/></object>
-<object id="102" name="방앗간 영업시간" type="hours" x="1028" y="1748"><point/></object>
-<object id="103" name="비행선 매표소 영업시간" type="hours" x="2060" y="836"><point/></object>
-<object id="104" name="낚시꾼의 집 영업시간" type="hours" x="1012" y="892"><point/></object>
-<object id="105" name="중앙 여관 영업시간" type="hours" x="1932" y="1644"><point/></object>
+<object id="106" name="갈림길 팻말 1" type="sign" x="1628" y="1532"><point/></object>
+<object id="107" name="갈림길 팻말 2" type="sign" x="1700" y="1868"><point/></object>
+<object id="108" name="광장 안내판" type="board" x="1660" y="1468"><point/></object>
+<object id="109" name="잡화점 영업시간" type="hours" x="868" y="1500"><point/></object>
+<object id="110" name="빵집 영업시간" type="hours" x="2124" y="1852"><point/></object>
+<object id="111" name="꽃집 영업시간" type="hours" x="2244" y="828"><point/></object>
+<object id="112" name="직물점 영업시간" type="hours" x="2204" y="828"><point/></object>
+<object id="113" name="씨앗 가게 영업시간" type="hours" x="2188" y="980"><point/></object>
+<object id="114" name="도자기점 영업시간" type="hours" x="1708" y="1956"><point/></object>
+<object id="115" name="교역소 영업시간" type="hours" x="940" y="1460"><point/></object>
+<object id="116" name="대장간 영업시간" type="hours" x="1348" y="1468"><point/></object>
+<object id="117" name="가죽 공방 영업시간" type="hours" x="1148" y="1500"><point/></object>
+<object id="118" name="서쪽 공방 영업시간" type="hours" x="1052" y="1500"><point/></object>
+<object id="119" name="호숫가 찻집 영업시간" type="hours" x="956" y="1004"><point/></object>
+<object id="120" name="강변 식당 영업시간" type="hours" x="1916" y="1956"><point/></object>
+<object id="121" name="공동 식당 영업시간" type="hours" x="1732" y="1852"><point/></object>
+<object id="122" name="목욕탕 영업시간" type="hours" x="892" y="860"><point/></object>
+<object id="123" name="의원 영업시간" type="hours" x="2020" y="1852"><point/></object>
+<object id="124" name="방앗간 영업시간" type="hours" x="1028" y="1748"><point/></object>
+<object id="125" name="비행선 매표소 영업시간" type="hours" x="2060" y="836"><point/></object>
+<object id="126" name="낚시꾼의 집 영업시간" type="hours" x="1012" y="892"><point/></object>
+<object id="127" name="중앙 여관 영업시간" type="hours" x="1932" y="1644"><point/></object>
 </objectgroup><objectgroup id="12" name="마을 구역" visible="0">
 <object id="67" name="영주 저택과 마법사 저택" type="district" x="1600" y="688" width="408" height="480"/>
 <object id="68" name="바이킹 구역" type="district" x="840" y="688" width="368" height="592"/>

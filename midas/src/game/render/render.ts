@@ -219,12 +219,14 @@ export function render() {
     }
   }
   // ── 1⅞) 잡화점 (Wild West Town STORE) & 중앙 여관 (Medieval City 2층 여관) ──
-  // 두 그림은 문 위치를 기준으로 놓는다 (잡화점 그림 왼쪽 위 = 문 −5, −14 / 여관 그림 = 문 −10.5, −15)
+  // 두 그림 모두 건물 문 칸 기준으로 놓는다 (지도에서 건물을 옮겨도 따라간다: scripts/compact-village.mjs)
+  // 잡화점 그림: 문 왼쪽 5칸·위 13칸에서 10×14칸
   const [sdx, sdy] = generalStore.door;
-  if (inside < 0 && SHEET.wildWestStore && sdx + 5 >= camX - 2 && sdy >= camY - 2 && sdx - 5 <= camX + cols + 2 && sdy - 14 <= camY + rows + 2) {
-    stage.setDepth(0.1 + (sdy - 1) * 0.001 + 0.0002);
-    stage.image(SHEET.wildWestStore, (sdx - 5 - camX) * S, (sdy - 14 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(sdx, sdy - 1)));
+  if (inside < 0 && SHEET.wildWestStore && sdx + 5 >= camX - 2 && sdy + 1 >= camY - 2 && sdx - 5 <= camX + cols + 2 && sdy - 13 <= camY + rows + 2) {
+    stage.setDepth(0.1 + sdy * 0.001 + 0.0002);
+    stage.image(SHEET.wildWestStore, (sdx - 5 - camX) * S, (sdy - 13 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(sdx, sdy)));
   }
+  // 중앙 여관 그림: 문 왼쪽 10.5칸·위 15칸에서 22×16칸
   const drawCentralInn = inside < 0 && !!SHEET.centralInn;
   const [idx, idy] = innH.door;
   if (drawCentralInn && idx + 11.5 >= camX - 2 && idy + 1 >= camY - 2 && idx - 10.5 <= camX + cols + 2 && idy - 15 <= camY + rows + 2) {

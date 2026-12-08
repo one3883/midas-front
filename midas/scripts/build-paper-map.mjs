@@ -20,7 +20,17 @@ const PLAINS = gid('숲과 꽃밭'), PROPS = gid('Minifantasy_ForgottenPlainsPro
 const SMALL_TREE = new Set([19, 20, 21, 41, 42, 43, 63, 64, 65].map((t) => PROPS + t)); // 잎 부분만
 
 // 칸 종류
-const K = { GRASS: 0, WILD: 1, WATER: 2, ROAD: 3, COURT: 4, FIELD: 5, BUILDING: 6, PROP: 7, TREE: 8 };
+const K = { GRASS: 0, WILD: 1, WATER: 2, ROAD: 3, COURT: 4, FIELD: 5, BUILDING: 6, PROP: 7, TREE: 8, ROCK: 9, CAVE: 10, HILL: 11, WASTE: 12, SWAMP: 13, POOL: 14 };
+// 바깥 탐험 구역(scripts/build-outskirts.mjs)의 땅: 바위·동굴 바닥·언덕·갈라진 땅·늪
+const setRange = (name) => {
+  const m = src.match(new RegExp(`<tileset firstgid="([0-9]+)" name="${name}"[^>]*tilecount="([0-9]+)"`));
+  return m ? [Number(m[1]), Number(m[1]) + Number(m[2])] : [0, 0];
+};
+const inRange = (g, [a, b]) => g >= a && g < b;
+const DESERT = setRange('Minifantasy_DesolateDesertTiles'), SWAMPSET = setRange('늪');
+const CAVE_FLOOR = new Set([77, 78, 79]); // 잊힌 평원 맨 흙 (동굴 바닥)
+// 잊힌 평원 돌 절벽 판(열 24~30, 줄 15~21)
+const isHill = (g) => g > 0 && g < 1588 && (g - 1) % 69 >= 24 && (g - 1) % 69 <= 30 && Math.floor((g - 1) / 69) >= 15;
 const kind = new Uint8Array(W * H);
 const isTree = (g) => {
   if (SMALL_TREE.has(g)) return true;
@@ -32,13 +42,20 @@ const isTree = (g) => {
 for (let i = 0; i < W * H; i++) {
   const x = i % W;
   const tree = ['숲 뒤줄', '숲 가운데줄', '숲 앞줄', '나무와 들꽃'].some((n) => isTree(L[n][i]));
+  const ground = L['초지'][i], court = L['광장과 뜰'][i], blocked = L['충돌'][i] > 0 && !tree;
   kind[i] = L['미다스 강과 강기슭'][i] ? K.WATER
     : L['건물과 풍차'][i] ? K.BUILDING
     : L['울타리·우물·장터'][i] ? K.PROP
     : L['경작지'][i] ? K.FIELD
-    : L['광장과 뜰'][i] ? K.COURT
+    : blocked && inRange(ground, SWAMPSET) ? K.POOL
+    : blocked && court ? K.ROCK
+    : CAVE_FLOOR.has(ground) ? K.CAVE
+    : isHill(court) ? K.HILL
+    : court ? K.COURT
     : L['흙길'][i] ? K.ROAD
     : tree ? K.TREE
+    : inRange(ground, SWAMPSET) ? K.SWAMP
+    : inRange(ground, DESERT) && x >= 8 ? K.WASTE
     : x < 8 ? K.WILD : K.GRASS;
 }
 const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : kind[y * W + x]);
@@ -68,6 +85,7 @@ const C = {
   water: [136, 166, 170], waterDeep: [112, 144, 152], road: [176, 128, 82], roadEdge: [128, 88, 54],
   court: [200, 186, 152], field: [190, 160, 104], fieldLine: [140, 104, 60], building: [150, 82, 62],
   roof: [176, 104, 76], prop: [120, 92, 64], tree: [118, 140, 86], treeDark: [84, 106, 62],
+  rock: [92, 84, 78], cave: [150, 112, 78], hill: [176, 178, 140], waste: [214, 170, 112], swamp: [146, 160, 116], pool: [118, 126, 88],
 };
 const img = new PNG({ width: W * S, height: H * S });
 const put = (px, py, c, a = 1) => {
@@ -109,6 +127,23 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     } else if (k === K.BUILDING) {
       put(px, py, (py % 4 === 0) ? C.building : C.roof, 1);
       if (border(K.BUILDING)) put(px, py, C.ink, 1);
+    } else if (k === K.ROCK) {
+      put(px, py, (px - py) % 3 === 0 ? C.ink : C.rock, 0.85);
+      if (border(K.ROCK)) put(px, py, C.ink, 0.9);
+    } else if (k === K.CAVE) {
+      put(px, py, C.cave, 0.85);
+    } else if (k === K.HILL) {
+      put(px, py, C.hill, 0.8);
+      if (border(K.HILL) && border(K.ROCK)) put(px, py, C.ink, 0.6);
+    } else if (k === K.WASTE) {
+      put(px, py, C.waste, 0.75);
+      if (noise(px >> 1, py >> 1, 3) < 0.12) put(px, py, C.roadEdge, 0.6); // 갈라진 금
+    } else if (k === K.SWAMP) {
+      put(px, py, C.swamp, 0.8);
+      if (n < 0.08) put(px, py, C.treeDark, 0.5);
+    } else if (k === K.POOL) {
+      put(px, py, (py + Math.floor(px / 5)) % 6 === 0 ? C.swamp : C.pool, 0.9);
+      if (border(K.POOL)) put(px, py, C.ink, 0.7);
     } else if (k === K.PROP) {
       put(px, py, C.grass, 0.55);
       if (n < 0.5) put(px, py, C.prop, 0.8);

@@ -36,9 +36,10 @@ import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
 
-const SAVE_KEY = 'midas-deungjan-v8';
-/** 성벽 마을(416×340)로 지도를 새로 짓기 전의 기록. 좌표가 맞지 않아 불러오지 않고 안내만 한다 */
-const OLD_SAVE_KEYS = ['midas-deungjan-v7', 'midas-deungjan-v6'];
+// v9: 성벽 마을(416×340, scripts/build-walled-town.mjs)로 지도를 새로 지었다.
+const SAVE_KEY = 'midas-deungjan-v9';
+/** 성벽 마을 이전 지도의 기록(v8 남쪽 압축 마을, v7 광장마을, v6). 좌표가 맞지 않아 불러오지 않고 안내만 한다 */
+const OLD_SAVE_KEYS = ['midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
 
 /** 집 → 저장용 번호 ('V' = 장터) */
 const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.indexOf(h) : null);

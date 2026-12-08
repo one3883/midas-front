@@ -214,24 +214,30 @@ function baseplan(n: Npc, h: number): Plan {
 }
 
 /**
- * 잡화점 세 식구의 교대. 계산대를 지키는 시간은 영업시간을 셋으로 나눈 SHOP_SHIFTS(rules/shops.ts)이고,
- * 지금 시간표(5~23시)로는 새벽(dawn) 5~11시 · 낮(day) 11~17시 · 밤(night) 17~23시다.
- * SHOP_SLEEP = [잠드는 시각, 깨는 시각]. 잠은 자정을 넘길 수 있어서 따로 검사한다.
+ * 잡화점 세 식구의 교대. 가게는 밤낮 없이 열고, 계산대는 셋이 번갈아 지킨다.
+ * 지키는 시간은 영업시간을 셋으로 나눈 SHOP_SHIFTS(rules/shops.ts)다.
+ * 지금 시간표(4시~다음 날 4시)로는 안주인 새벽(dawn) 4~12시 · 주인 낮(day) 12~20시 · 아들 밤(night) 20~4시다.
+ * SHOP_SLEEP = [잠드는 시각, 깨는 시각]. 제 차례가 아닐 때 잔다. 잠과 밤 교대는 자정을 넘길 수 있어서 둘레(24시간)로 잰다.
  */
 const SHOP_SLEEP = {
-  dawn: [21, 5],
-  day: [23, 7],
-  night: [1, 10],
+  dawn: [20, 4],
+  day: [0, 8],
+  night: [8, 16],
 } as const;
+
+/** h가 [from, to) 사이인가. to가 24를 넘거나 from보다 작으면 자정을 넘긴 구간이다 */
+const inSpan = (h: number, from: number, to: number) => {
+  const len = (((to - from) % 24) + 24) % 24 || 24;
+  return (((h - from) % 24) + 24) % 24 < len;
+};
 
 function shopPlan(n: Npc, h: number): Plan {
   const shift = n.shift ?? 'day';
   const [start, end] = SHOP_SHIFTS[shift];
   const [sleepAt, wakeAt] = SHOP_SLEEP[shift];
-  if (h >= start && h < end) return { key: 'shop', label: '잡화점 계산대를 지킨다', zone: 'shop', duty: 1 };
-  const asleep = sleepAt < wakeAt ? h >= sleepAt && h < wakeAt : h >= sleepAt || h < wakeAt;
-  if (asleep) return SLEEP;
-  if (h >= start - 2.5 && h < start) return { key: 'prep', label: '교대를 앞두고 가게 안에서 쉰다', zone: 'home' };
+  if (inSpan(h, start, end)) return { key: 'shop', label: '잡화점 계산대를 지킨다', zone: 'shop', duty: 1 };
+  if (inSpan(h, sleepAt, wakeAt)) return SLEEP;
+  if (inSpan(h, start - 2.5, start)) return { key: 'prep', label: '교대를 앞두고 가게 안에서 쉰다', zone: 'home' };
   return { key: 'rest', label: '가게 안쪽에서 쉰다', zone: 'home' }; // rest = 쉬는 시간. 성향대로 할 일을 고른다 (leisure.ts)
 }
 
