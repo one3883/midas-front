@@ -28,6 +28,7 @@ import { drawBag } from './bagPanel';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
 import { closeStore, drawStore, storeOpen } from './storePanel';
+import { closeLimbShop, drawLimbShop, limbShopOpen } from './limbShop';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { addHit } from './hits';
@@ -40,7 +41,7 @@ import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
 export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle', page: 0 };
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
-export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen();
+export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen();
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
@@ -66,6 +67,7 @@ export function closePanel() {
   panel.kind = null;
   placePortraitOverlay('menu', null, 0, 0, 0, 0);
   closeStore();
+  closeLimbShop();
   closeRecord();
 }
 
@@ -312,9 +314,10 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
 
 export function drawPanels() {
   if (!recordOpen()) placePortraitOverlay('record', null, 0, 0, 0, 0);
-  if (storeOpen() || recordOpen() || (panel.kind !== 'menu' && panel.kind !== 'stats')) {
+  if (storeOpen() || recordOpen() || limbShopOpen() || (panel.kind !== 'menu' && panel.kind !== 'stats')) {
     placePortraitOverlay('menu', null, 0, 0, 0, 0);
   }
+  if (limbShopOpen()) return drawLimbShop(); // 의수 구매 화면은 화면을 꽉 채운다
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();

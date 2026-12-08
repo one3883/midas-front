@@ -204,6 +204,13 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 12 && h < 13) return NOON;
       if (h >= 13 && h < 18) return { key: 'errand', label: '스승 심부름으로 마을을 돈다', zone: 'houses', wander: 1, free: 1 };
       return SLEEP;
+    case '의수 장인':
+      if (h >= 7 && h < 8) return { key: 'prep', label: '의수상점 문을 열기 전에 증기 기관에 불을 넣는다', zone: 'home' };
+      if (h >= 8 && h < 12) return { key: 'limb1', label: '의수상점 작업대에서 쇠 손가락 마디를 맞춘다', zone: 'home', wander: 1 };
+      if (h >= 12 && h < 13) return NOON;
+      if (h >= 13 && h < 19) return { key: 'limb2', label: '갑옷 받침 사이에서 쇠 팔 관절을 손본다', zone: 'home', wander: 1 };
+      if (h >= 19 && h < 21) return { key: 'eve', label: '여관에서 기름 묻은 손을 닦으며 하루를 푼다', zone: 'inn', wander: 1 };
+      return SLEEP;
     case '낚시꾼':
       if (h >= 6 && h < 11) return { key: 'fish1', label: '물가 잔교에서 낚싯대를 드리운다', zone: 'lakeShore', wander: 1 };
       if (h >= 11 && h < 13) return NOON;

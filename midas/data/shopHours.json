@@ -8,6 +8,7 @@
   { "name": "교역소", "open": 7, "close": 20 },
   { "name": "대장간", "open": 7, "close": 18 },
   { "name": "가죽 공방", "open": 8, "close": 18 },
+  { "name": "의수상점", "open": 8, "close": 19, "note": "쇠 팔과 쇠 손가락을 맞춥니다. 왼팔에 덧씌우는 석궁 의수와 대포 의수를 팝니다." },
   { "name": "서쪽 공방", "open": 8, "close": 18 },
   { "name": "호숫가 찻집", "open": 9, "close": 21 },
   { "name": "강변 식당", "open": 11, "close": 22 },

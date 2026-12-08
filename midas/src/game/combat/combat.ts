@@ -49,6 +49,7 @@ import { equipRelic } from '../player/relics';
 import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
+import { limbFired } from '../player/limbs';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -505,11 +506,14 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   const targets =
     atk.area === 'adjacent' ? opponents(c).filter((o) => cheb(o.ref, c.ref) <= 1)
     : atk.area === 'near2' ? opponents(c).filter((o) => cheb(o.ref, c.ref) <= 2)
+    : atk.blast ? [t, ...opponents(c).filter((o) => o !== t && cheb(o.ref, t.ref) <= 1)]
     : [t];
   const battle = CB;
-  if (atk.uses || atk.sleep || atk.wash || atk.bind || atk.n.includes('공기포') || atk.n.includes('엑스칼리버') || atk.n.includes('바람 도약')) {
+  if (atk.motion === 'cannon') {
+    playSfx('hit_blunt');
+  } else if (atk.uses || atk.sleep || atk.wash || atk.bind || atk.n.includes('공기포') || atk.n.includes('엑스칼리버') || atk.n.includes('바람 도약')) {
     playSfx('relic_use');
-  } else if (atk.motion === 'bow' || atk.motion === 'throw' || atk.n.includes('활') || atk.n.includes('돌') || atk.n.includes('쏘기')) {
+  } else if (atk.motion === 'bow' || atk.motion === 'bolt' || atk.motion === 'throw' || atk.n.includes('활') || atk.n.includes('돌') || atk.n.includes('쏘기')) {
     playSfx('bow');
   }
   const contactDelay = startSwing(atk.motion ?? 'strike', c.ref, t.ref, atk.n);
@@ -524,6 +528,7 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
   if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
   if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
+  if (c.isP) limbFired(atk); // 대포 의수는 쏜 뒤 포신을 식힌다
 }
 
 /** 한 대상에게 한 번: 명중 → 피해 계산 → 부가 효과 */

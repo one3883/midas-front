@@ -49,6 +49,7 @@ import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel, secretResolutionHook } from '../village/secrets';
 import { openRoadVisitorMenu, stepNightWitness, stepRoadsideWorldEffects } from '../village/roadside';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../village/npcStores';
+import { openLimbShop } from '../ui/limbShop';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
@@ -655,6 +656,18 @@ export function talk() {
       ],
       n,
     );
+    return;
+  }
+  if (n.job === '의수 장인' && n.key !== 'sleep') {
+    if (wantedTradeRefusal(n)) return;
+    n.met = true;
+    choose(`“${talkLine(n) ?? '쇠 팔을 보러 왔나. 구경은 공짜다.'}”`, [
+      { label: '의수 진열대를 본다 (대포 의수 · 석궁 의수)', fn: () => openLimbShop(n) },
+      ...mysteryOptions(n),
+      { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
+      { label: '길을 묻는다', fn: () => askWay(n) },
+      { label: '그만 간다', fn: () => {} },
+    ], n);
     return;
   }
   if ((n.job === '대장장이' || n.job === '재봉사') && n.key !== 'sleep') {

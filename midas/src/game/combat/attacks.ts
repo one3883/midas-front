@@ -8,6 +8,7 @@ import { countItem } from '../player/inventory';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
+import { limbAttacks } from '../player/limbs';
 import { baitInBag, isHumanEnemy, isNamedTwistedEnemy, isWildlifeEnemy } from './pacify';
 import { armAttacks } from './rightArm';
 import { CB, type Fighter } from './combat';
@@ -31,13 +32,14 @@ export interface Attack {
   ignore?: boolean; // 갑옷 무시
   push?: boolean; // 맞은 상대를 한 칸 밀어낸다
   area?: 'adjacent' | 'near2'; // 붙어 있는 적 모두 / 2칸 안 적 모두
+  blast?: boolean; // 맞은 상대 둘레 한 칸의 적까지 함께 맞는다 (대포 의수)
   glow?: boolean; // 변환 빛이 난다 (기사)
   charge?: boolean; // 변환을 모아야 쓴다: 서툰 자는 한 차례 빛난 뒤 다음 차례에 들어간다 (숙련자는 바로)
   arm?: 'dash' | 'slam'; // 오른팔(뒤틀린 친구)의 스킬: 모으지 않고 잠깐 번쩍임(본능), 지시 실패, 굶주림 (combat/rightArm.ts)
   devote?: boolean; // 전신 헌신: 반경 2칸 모두(같은 편 포함), 쓴 자는 죽는다
   finisher?: boolean; // 팔 내리치기 (필살기)
   cut?: boolean; // 빛나는 부위 베기 (서툰 적이 변환 중인 부위를 자른다)
-  uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand'; // 쓰면 줄어드는 것
+  uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand' | 'cannon'; // 쓰면 줄어드는 것 (cannon: 쏜 뒤 포신을 식힌다, player/limbs.ts)
 }
 
 /** 공격 말고 플레이어만 하는 행동 */
@@ -186,6 +188,7 @@ function playerAttacks(): Attack[] {
   }
   if (arms && !swimming()) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
   if (arms && countItem(P.inv, 'bow') > 0 && !swimming()) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
+  s.push(...limbAttacks(swimming())); // 왼팔에 끼운 의수의 원거리 기술 (player/limbs.ts)
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
   if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
   // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)

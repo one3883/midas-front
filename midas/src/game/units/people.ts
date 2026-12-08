@@ -5,7 +5,7 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, pass, pillarH, wizardH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, houses, pass, pillarH, prostheticH, wizardH } from '../map/map';
 import { addChronicle } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
@@ -227,6 +227,7 @@ export function initPeople() {
   addShopFamily();
   addFisherFamily();
   addWizardFamily();
+  addProstheticMaker();
   initLifeStories();
 }
 
@@ -276,6 +277,20 @@ export function addWizardFamily(): Npc[] {
     mk('마법사 제자', wizardH, 21 + R(4)),
     mk('아이', wizardH, 11 + R(3)),
   ];
+}
+
+/**
+ * 약초 온실 서쪽 의수상점의 주인. 수염이 덥수룩한 아저씨 장인 혼자 가게 안쪽 침상에서 먹고 잔다.
+ * 쇠 팔·쇠 손가락을 맞춰 주는 가게지만 아직 파는 물건은 없다.
+ * 새 판(initPeople)과 이 주인이 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
+ */
+export function addProstheticMaker(): Npc[] {
+  if (!prostheticH) return [];
+  prostheticH.money = Math.max(prostheticH.money, 70);
+  prostheticH.hunger = 0;
+  prostheticH.tier = '중';
+  prostheticH.householdLabel = '의수상점';
+  return [mk('의수 장인', prostheticH, 46 + R(12), { gender: 'M', name: newName(MALE_NAMES) })];
 }
 
 // ───────── 공통 도구 ─────────

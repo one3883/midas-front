@@ -270,6 +270,9 @@ if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);
 /** 영주 저택 동쪽 보랏빛 첨탑의 마법사 저택. 마법사 가족이 산다 */
 export const wizardH = B.find(b => b.name === '마법사 저택');
 if (wizardH && !houses.includes(wizardH)) houses.push(wizardH);
+/** 약초 온실 서쪽 의수상점. 수염 난 의수 장인이 가게 안쪽 침상에서 먹고 잔다 */
+export const prostheticH = B.find(b => b.name === '의수상점');
+if (prostheticH && !houses.includes(prostheticH)) houses.push(prostheticH);
 /** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
 export const BASE_B_COUNT = B.length;
 export const BASE_HOUSES_COUNT = houses.length;

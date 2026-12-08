@@ -832,6 +832,18 @@
       "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Woodwork/Minifantasy_CraftingAndProfessionsWoodworkProps.png",
       "out": "world/woodwork_props.png"
     },
+    "castleProps": {
+      "src": "Minifantasy_CastlesAndStrongholds_v.2.0/Minifantasy_CastlesAndStrongholds_Assets/Props/Props.png",
+      "out": "world/castle_props.png"
+    },
+    "dwarfProps": {
+      "src": "Minifantasy_Dwarven_Workshop_v1.0/Minifantasy_Dwarven_Workshop_Assets/Props/Props.png",
+      "out": "world/dwarf_props.png"
+    },
+    "dwarfEngine": {
+      "src": "Minifantasy_Dwarven_Workshop_v1.0/Minifantasy_Dwarven_Workshop_Assets/Props/Animated_Props/Dwarven_Engines/Engine_bronze.png",
+      "out": "world/dwarf_engine.png"
+    },
     "alcProps": {
       "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Alchemy/Minifantasy_CraftingAndProfessionsLaboratoryProp.png",
       "out": "world/alc_props.png"

@@ -27,6 +27,7 @@ import { drawPanels, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
+import { sleepRunning } from '../player/sleepRun';
 import { decalImg, propImg, groundImg } from './ground';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
@@ -550,6 +551,15 @@ export function render() {
   const sel = G.sel;
   if (sel && vis(sel.x, sel.y) && !CB) corners('White', (sel.x - camX) * S, (sel.y - camY) * S, S, S);
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
+
+  // 자는 동안(player/sleepRun.ts): 지도를 어둡게 덮고 가운데에 'Z'를 띄운다. 위 HUD 시계는 밤이 흐르는 대로 돈다
+  if (sleepRunning()) {
+    ctx.fillStyle = 'rgba(6,8,20,.82)';
+    ctx.fillRect(0, 0, BASE_W, BASE_H);
+    const dots = '.'.repeat(1 + (Math.floor(performance.now() / 400) % 3));
+    const msg = `잠든다${dots}`;
+    text(msg, Math.round((BASE_W - textWidth('잠든다...')) / 2), Math.round(BASE_H / 2) - 4, 9, '#c8cce8');
+  }
 
   // ── 지도 위 정보와 창들 (나중에 그린 것이 위에 온다) ──
   drawHud();

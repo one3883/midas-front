@@ -45,6 +45,7 @@ import { toggleObserve } from './observe';
 import { unlockSfx } from './sfx';
 import { log } from './log';
 import { markMove, moveMark } from './moveMark';
+import { sleepRunning } from '../player/sleepRun';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -54,7 +55,7 @@ const KEYS: Record<string, [number, number]> = {
 };
 
 /** 화면 위에 무언가 떠서 지도를 막고 있는지 */
-const blocked = () => dialogOpen() || panelOpen() || endingOpen();
+const blocked = () => dialogOpen() || panelOpen() || endingOpen() || sleepRunning();
 
 // ───────── 키보드 걷기 ─────────
 // 운영체제의 키 반복(처음 한 번 → 잠깐 멈춤 → 빠르게 반복)에 맡기면 걸음이 들쭉날쭉하다.
@@ -448,6 +449,7 @@ export function setupInput(scene: Phaser.Scene) {
       press.id = '';
       if (!outside && !p.wasCanceled && !wasHold) {
         const hit = hitAt(p.x, p.y);
+        if (sleepRunning()) return; // 자는 동안에는 버튼도 받지 않는다
         if (hit && hit.id === downId) hit.fn();
         else if (!hit && !moved && !blocked()) tapMap(p.x, p.y);
       }
@@ -495,7 +497,7 @@ export function setupInput(scene: Phaser.Scene) {
     unlockSfx();
     if (document.querySelector('.plaza-overview[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (endingOpen()) return;
+    if (endingOpen() || sleepRunning()) return;
     // 기다리기·밭일을 누르고 있으면 키가 1초에 30번쯤 반복돼 턴이 그만큼 돈다. 그러면 NPC가 날아다닌다.
     // 누르고 있는 동안은 REPEAT_GAP마다 한 번만 받는다
     if (e.repeat && !dialogOpen() && ((KEYS[k]?.[0] === 0 && KEYS[k]?.[1] === 0) || k === 'e')) {
