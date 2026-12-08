@@ -237,8 +237,32 @@ function oldBuilding(name) {
   return { name, w: b.w, h: b.h, door: [d.x - b.x, d.y - b.y], sub: [d.px % T, d.py % T], kind: 'old', old: b,
     stamp(ox, oy) { for (const c of cells) { const x = c % W0, y = (c / W0) | 0; L[LAYER.struct][I(ox + x - b.x, oy + y - b.y)] = oldStruct[c]; } } };
 }
+/** 그림 r 안에서 본체와 이어지지 않은 작은 조각(가장 큰 덩어리의 15% 미만)을 지운 새 그림. 사각 범위에 딸려 온 남의 굴뚝·돌 조각이 홀로 떠 보이지 않게 한다 */
+function mainPart(im, r) {
+  const out = new PNG({ width: r.w, height: r.h }), lab = new Int32Array(r.w * r.h).fill(-1), sizes = [];
+  const A = (x, y) => im.data[((r.y + y) * im.width + r.x + x) * 4 + 3] > 40;
+  for (let i = 0; i < r.w * r.h; i++) {
+    if (lab[i] >= 0 || !A(i % r.w, (i / r.w) | 0)) continue;
+    const id = sizes.length, q = [i]; lab[i] = id;
+    for (let k = 0; k < q.length; k++) {
+      const c = q[k], x = c % r.w, y = (c / r.w) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, n = ny * r.w + nx;
+        if (nx >= 0 && ny >= 0 && nx < r.w && ny < r.h && lab[n] < 0 && A(nx, ny)) { lab[n] = id; q.push(n); }
+      }
+    }
+    sizes.push(q.length);
+  }
+  const big = Math.max(0, ...sizes) * 0.15;
+  for (let i = 0; i < r.w * r.h; i++) if (lab[i] >= 0 && sizes[lab[i]] >= big) {
+    const s = ((r.y + ((i / r.w) | 0)) * im.width + r.x + (i % r.w)) * 4;
+    for (let c = 0; c < 4; c++) out.data[i * 4 + c] = im.data[s + c];
+  }
+  return out;
+}
 /** 그림 건물: 그림의 불투명 칸이 건물 덩어리가 되고, 아래 줄 가운데가 문이다 */
-function artBuilding(name, im, r, opt = {}) {
+function artBuilding(name, im0, r0, opt = {}) {
+  const im = mainPart(im0, r0), r = { x: 0, y: 0, w: r0.w, h: r0.h };
   const w = Math.ceil(r.w / T), h = Math.ceil(r.h / T);
   const solid = new Uint8Array(w * h);
   for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
@@ -485,6 +509,10 @@ console.log('광장', plazaR, '장터 거리', mkBox);
 const MARKET = { x: plazaR.x + plazaR.w + 2, y: AVE_Y + 4 };
 copyOldRect(mkBox, MARKET.x, MARKET.y);
 occupy(MARKET.x, MARKET.y, mkBox.w, mkBox.h, 2);
+// 옮겨 온 광장·장터 사각형 귀퉁이에 잘린 채 딸려 온 옛 흙길(바닥 뜰 밖)은 모서리가 뜯긴 깨진 바닥처럼 보이므로 지운다
+for (const [box, nx, ny] of [[sqBox, PLAZA.x, PLAZA.y], [mkBox, MARKET.x, MARKET.y]]) {
+  for (let y = ny; y < ny + box.h; y++) for (let x = nx; x < nx + box.w; x++) if (!L[LAYER.court][I(x, y)]) L[LAYER.dirt][I(x, y)] = 0;
+}
 obj('장터', 'market', MARKET.x + mk.x - mkBox.x, MARKET.y + mk.y - mkBox.y);
 // 중앙 여관: 옛 지도처럼 광장 바로 아래(남쪽 변). 옮겨 온 광장 덩어리 안에 여관 자리와 앞마당 뜰이 그대로 남아 있으므로
 // 옛 상대 위치에 놓으면 광장 ─ 여관 앞마당 ─ 남문 길이 한 허브로 이어진다
@@ -590,7 +618,7 @@ function fit(b, hx, hy, extra = BARN_HOUSES.has(b.name) ? 9 : 0, gap = GAP) {
     const x = hx + dx, y = hy + dy;
     if (!ok(x, y)) continue;
     if (b.lot) { lots.push({ x, y, w: b.w, h: b.h }); occupy(x, y, b.w, b.h, 3); mark(x, y, b.w, b.h); doorFronts.push([x + (b.w >> 1), y + b.h]); return; }
-    if (b.field) { for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) fieldCells.add(I(x + i, y + j)); occupy(x, y, b.w, b.h, 4); mark(x - 1, y - 1, b.w + 2, b.h + 2); doorFronts.push([x + (b.w >> 1), y + b.h]); return; }
+    if (b.field) { for (let j = b.top; j < b.h; j++) for (let i = 0; i < b.w; i++) fieldCells.add(I(x + i, y + j)); occupy(x, y, b.w, b.h, 4); mark(x - 1, y - 1, b.w + 2, b.h + 2); doorFronts.push([x + (b.w >> 1), y + b.h]); return; }
     placeBuilding(b, x, y);
     if (b.fallow) { const r = fallowOf(b, x, y); occupy(r.x, r.y, r.w, r.h, 3); mark(r.x, r.y, r.w, r.h); }
     if (extra) { occupy(x + b.w + 1, y + b.h - 6, extra - 2, 6, 3); mark(x + b.w + 1, y + b.h - 6, extra - 2, 6); }
@@ -601,7 +629,8 @@ function fit(b, hx, hy, extra = BARN_HOUSES.has(b.name) ? 9 : 0, gap = GAP) {
 }
 const O = (n) => oldBuilding(n);
 const lot = () => ({ lot: true, w: 7, h: 6, name: '새터 부지' });
-const field = (w, h) => ({ field: true, w, h, name: '성안 밭' });
+/** 성안 밭. top칸만큼 윗줄은 풀밭으로 비워 둔다(집 문에서 내려온 길과 밭 사이 한 칸 띄우기) */
+const field = (w, h, top = 0) => ({ field: true, w, h, top, name: '성안 밭' });
 
 // 북쪽 가운데: 영주 성(Castles & Strongholds 완성 성채: 해자·안쪽 성벽·네 망루·본성) — 마을 회관
 const keep = artBuilding('마을 회관', CS_PRE, castleR, { doorTol: 3 });
@@ -636,11 +665,11 @@ const WX = IN.x0 + 1, ROW_A = PLAZA_B + 3, ROW_B = SOUTH_Y + 3, EX0 = passS + 5,
 const heroB = O('주인공 집');
 const placeNew = [
   // 서쪽 공방 거리: 공방 셋은 3칸 골목을 두고 앞벽(아래 줄)을 2칸씩 엇갈린다
-  [MCB('대장간', 6), WX, AVE_Y + 5], [MCB('교역소', 0), WX + 13, AVE_Y + 7], [MCB('가죽 공방', 11), WX + 26, AVE_Y + 5],
+  [MCB('대장간', 6), WX, AVE_Y + 5], [MCB('교역소', 0), WX + 13, AVE_Y + 7], [O('잡화점'), WX + 26, AVE_Y + 5],
   // 광장 남서 귀퉁이(여관 서쪽): 찻집과 약초 온실
   [O('호숫가 찻집'), PLAZA.x + 2, PLAZA_B - 22], [O('약초 온실'), PLAZA.x + 2, PLAZA_B - 11],
   // 중세 서편 A줄: 축사 있는 농가 셋 (주인공 집은 오른쪽 축사 터, 문 앞(아래) 가로길 건너 성안 밭)
-  [heroB, WX, ROW_A], [field(14, 6), WX + heroB.door[0] - 7, SOUTH_Y + 3], [O('과수원지기 집'), WX + 24, ROW_A], [O('농가'), WX + 48, ROW_A],
+  [heroB, WX, ROW_A], [field(14, 6, 1), WX + heroB.door[0] - 7, SOUTH_Y + 3], [O('과수원지기 집'), WX + 24, ROW_A], [O('농가'), WX + 48, ROW_A],
   // 중세 동편 A줄: 광장·여관 바로 아래 반목조 거리
   [O('골목 동쪽 집'), EX0, ROW_A], [MCB('의원', 7), INN_LINK_X + 3, ROW_A - 2], [MCB('빵집', 0), INN_LINK_X + 17, ROW_A - 2],
   [O('재봉사 집'), INN_LINK_X + 31, ROW_A - 2], [O('도자기점'), INN_LINK_X + 52, ROW_A - 2],
@@ -649,7 +678,7 @@ const placeNew = [
   [O('목수의 집'), WX + 44, ROW_B], [O('방앗간'), WX + 58, ROW_B],
   [MCB('공동 식당', 4), EX0, ROW_B], [MCB('남쪽 이층집', 8), EX0 + 16, ROW_B],
   [O('창고지기의 집'), EX0 + 40, ROW_B], [O('강변 식당'), EX0 + 52, ROW_B], [O('씨앗 저장고'), EX0 + 67, ROW_B], [O('보온석 창고'), EX1 - 9, ROW_A],
-  [O('잡화점'), WX + 14, ROW_B + 17], [O('남문 농가'), WX + 26, ROW_B + 16], [O('골목 서쪽 집'), WX + 47, ROW_B + 16],
+  [MCB('가죽 공방', 11), WX + 14, ROW_B + 17], [O('남문 농가'), WX + 26, ROW_B + 16], [O('골목 서쪽 집'), WX + 47, ROW_B + 16],
   // 새터 부지: 중세 동편 맨 아랫줄 여섯, 광장 남서 귀퉁이 하나, 중세 서편 아래 하나
   ...[0, 1, 2, 3, 4, 5].map((k) => [lot(), EX0 + k * 10, IN.y1 - 8]), [lot(), PLAZA.x + 2, PLAZA_B - 8], [lot(), WX + 4, IN.y1 - 10],
   [field(12, 5), EX1 - 14, ROW_B + 16], // 성안 밭 둘째 (남는 자리)
@@ -703,6 +732,20 @@ for (const i of [...streetCells]) {
   }
 }
 
+// 오른쪽·아래가 막혀 한 칸으로 남은 골목은 반대쪽으로라도 한 칸 더 넓힌다 (주인공 움막 앞 길 등).
+// 건물 사이 여백(used)과 은신처 묵은 밭 예약 가장자리(occ 3, 게임은 그 안쪽 한 칸 뒤부터 밭을 깐다)는 써도 된다
+for (const i of [...streetCells]) {
+  const x = i % W, y = (i / W) | 0;
+  const S_ = (X, Y) => streetCells.has(I(X, Y));
+  const vert = (S_(x, y - 1) || S_(x, y + 1)) && !S_(x - 1, y) && !S_(x + 1, y);
+  const horz = (S_(x - 1, y) || S_(x + 1, y)) && !S_(x, y - 1) && !S_(x, y + 1);
+  const sides = vert ? [[-1, 0], [1, 0]] : horz ? [[0, -1], [0, 1]] : [];
+  for (const [dx, dy] of sides) {
+    const n = I(x + dx, y + dy);
+    if (inTown(x + dx, y + dy) && (!occ[n] || occ[n] === 3) && !fieldCells.has(n)) { streetCells.add(n); used[n] = 1; break; }
+  }
+}
+
 // 성 안 장식: 가로등·화분·통·수레(구역별 소품), 정원, 나무는 아래 숲 단계에서
 const MC_IPROPS = img(join(MC, 'Premade_Exterior_i-props.png'));
 const decorFree = (x, y) => inTown(x, y) && !used[I(x, y)] && !occ[I(x, y)] && !streetCells.has(I(x, y));
@@ -721,11 +764,35 @@ function sprinkle(src, list, r, n, sd, needStreet = true) {
     }
     if (!free || (needStreet && !nearStreet)) continue;
     artBlock('prop', src, b, tx, ty, 6);
+    // 기둥 달린 가로등(높이 24px 이상, 불빛 있음)은 맨 아랫줄(받침)만 막는다. 윗부분은 type walk 오브젝트로 적어
+    // 게임(map.ts)이 지나갈 수 있는 칸으로 되돌린다. 그리기는 소품층 그대로라 뒤에 서면 가로등에 가려진다
+    if (b.h >= 24 && hasLampLight(src, b)) {
+      objects.push({ name: '가로등', type: 'walk', x: tx * T, y: ty * T, w: w * T, h: (h - 1) * T });
+      // 맨 아랫줄도 받침 그림이 가장 많이 걸친 한 칸만 막는다 (12px 너비라 두 칸에 걸친다)
+      const cnt = [...Array(w)].map((_, cx) => {
+        let n = 0;
+        for (let y = (h - 1) * T; y < b.h; y++) for (let x = cx * T; x < Math.min(b.w, cx * T + T); x++) if (src.data[((b.y + y) * src.width + b.x + x) * 4 + 3] > 40) n++;
+        return n;
+      });
+      const keep = cnt.indexOf(Math.max(...cnt));
+      for (let cx = 0; cx < w; cx++) if (cx !== keep) objects.push({ name: '가로등', type: 'walk', x: (tx + cx) * T, y: (ty + h - 1) * T, w: T, h: T });
+    }
     mark(tx - 1, ty - 1, w + 2, h + 2);
     n--;
   }
 }
-const mcProps = blobs(MC_IPROPS, 6, 6).filter((b) => b.w <= 32 && b.h <= 32);
+/** 소품 조각 안에 가로등 불빛(밝은 노랑) 픽셀이 있는가 */
+const hasLampLight = (im, r) => {
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+    const k = (y * im.width + x) * 4, d = im.data;
+    if (d[k + 3] > 200 && d[k] > 230 && d[k + 1] > 140 && d[k + 1] < 190 && d[k + 2] < 40) return true; // 불빛 255,167,0 (꽃의 노랑보다 붉다)
+  }
+  return false;
+};
+// 벽에 거는 등(기둥 없이 머리와 받침 팔만 있는 12×16 조각)은 빈터에 세우면 기둥 없는 가로등처럼 보이므로 뺀다.
+// 기둥 달린 가로등(12×32)과 화분·통·수레 등은 그대로 쓴다
+// 8×8 이하 조각은 벽걸이 등에서 떨어진 받침 팔뿐이라 함께 뺀다
+const mcProps = blobs(MC_IPROPS, 6, 6).filter((b) => b.w <= 32 && b.h <= 32 && !(b.w <= 8 && b.h <= 8) && !(b.h < 24 && hasLampLight(MC_IPROPS, b)));
 console.log('소품 — 중세', mcProps.length);
 // 산울타리 정원 (Medieval City 바닥 가운데의 네모 정원 넷)
 const GARDEN = { x: 304, y: 212, w: 124, h: 124 };
@@ -768,7 +835,10 @@ for (let fy = FIELDS.y0; fy + 7 <= FIELDS.y1; fy += 9) for (let fx = FIELDS.x0; 
 road(passS, TOWN.bottom + 9, 3, H - TOWN.bottom - 9);
 road(FIELDS.x0 - 2, FIELDS.y0 - 2, FIELDS.x1 - FIELDS.x0 + 4, 2);
 for (let fy = FIELDS.y0 + 7; fy + 7 <= FIELDS.y1; fy += 9) road(FIELDS.x0 - 2, fy, FIELDS.x1 - FIELDS.x0 + 4, 2);
-obj('집 앞 우물', 'well', passS - 4, FIELDS.y0 - 3);
+// 우물(게임은 오브젝트 한 칸 위를 우물 칸으로 쓴다)은 남문 문루 서쪽, 성벽 아래 풀밭 줄에 둔다. 밭 위 길에 바로 붙는다.
+// (passS - 4는 문루 그림 안이라 농부가 물 길으러 가지 못하고 길찾기를 매 틱 되풀이했다)
+const WELL_AT = [passS - 7, FIELDS.y0 - 2];
+obj('집 앞 우물', 'well', ...WELL_AT);
 obj('남쪽 농지길', 'exit', passS + 1, H - 1);
 objects.push({ name: '남문 밖 밭', type: 'district', x: FIELDS.x0 * T, y: (TOWN.bottom + 9) * T, w: (FIELDS.x1 - FIELDS.x0) * T, h: (RAIL_Y - TOWN.bottom - 9) * T });
 
@@ -994,10 +1064,11 @@ for (let i = 0; i < W * H; i++) if (roadCells.has(i) || courtCells.has(i) || fie
 }
 
 // 성 안 길: Medieval City 돌길 바닥을 깐다
-const COBBLE = patch(MC_GROUND, 64, [150, 230]);
+// 배수로(밝은 띠)가 없는 민 돌길 조각. 64px 조각을 쓰면 밝은 띠가 깨진 칸처럼 되풀이된다
+const COBBLE = { x: 96, y: 208, w: 32, h: 24 };
 for (const i of streetCells) {
   const x = i % W, y = (i / W) | 0;
-  over(C.ground, MC_GROUND, COBBLE.x + ((x * T) % 64), COBBLE.y + ((y * T) % 64), T, T, x * T, y * T);
+  over(C.ground, MC_GROUND, COBBLE.x + ((x * T) % COBBLE.w), COBBLE.y + ((y * T) % COBBLE.h), T, T, x * T, y * T);
 }
 for (const i of streetCells) for (const n of [...TREE_LAYERS, LAYER.shadow, LAYER.block]) L[n][i] = 0;
 
@@ -1036,8 +1107,18 @@ function bake(key, title, layerName, minPx, force) {
   for (let i = 0; i < W * H; i++) if (cellGid[i] >= 0) L[layerName][i] = firstgid + cellGid[i];
   console.log(`아틀라스 ${title}: 조각 ${tiles.length}`);
 }
+// 구조물·소품 화폭에서 픽셀이 너무 적어 막는 칸이 되지 못하는 조각(가로등 기둥·지붕 끝·굴뚝 끝 등)은 버리지 않고
+// 걸을 수 있는 장식 화폭으로 옮긴다. 예전에는 이런 조각을 버려서 가로등 기둥이 끊기고 그림 가장자리가 깨져 보였다
+for (const [key, minPx, force] of [['prop', 10, forceProp], ['solid', 10, forceSolid]]) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (force[I(x, y)]) continue;
+    let n = 0;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (C[key].data[((y * T + py) * PW + x * T + px) * 4 + 3] > 40) n++;
+    if (n && n < minPx) movePixels(key, 'decor', x, y, 1, 1);
+  }
+}
 bake('ground', '성곽마을 지형', LAYER.grass, 1);
-bake('decor', '성곽마을 장식', LAYER.crop, 3);
+bake('decor', '성곽마을 장식', LAYER.crop, 1);
 bake('prop', '성곽마을 소품', LAYER.prop, 10, forceProp);
 bake('solid', '성곽마을 구조물', LAYER.struct, 10, forceSolid);
 // 성 안 길은 바닥 조각을 '광장과 뜰'에도 얹어 길로 만든다
@@ -1046,6 +1127,11 @@ for (const i of streetCells) if (!L[LAYER.court][i]) L[LAYER.court][i] = L[LAYER
 for (const i of [...roadCells, ...courtCells, ...streetCells]) {
   const x = i % W, y = (i / W) | 0;
   if (L[LAYER.struct][i] && !forceSolid[i] && !(x >= TOWN.x0 && x <= TOWN.x1 + 1 && (Math.abs(y - TOWN.top) < 10 || Math.abs(y - TOWN.bottom) < 10))) L[LAYER.struct][i] = 0;
+}
+// 우물 칸(오브젝트 한 칸 위)은 성벽·건물·소품에 막히지 않은 땅이어야 농부가 물을 길으러 간다
+{
+  const i = I(WELL_AT[0], WELL_AT[1] - 1);
+  if (L[LAYER.struct][i] || L[LAYER.prop][i] || roadCells.has(i)) throw new Error(`집 앞 우물이 막힌 칸에 있다: ${WELL_AT[0]},${WELL_AT[1] - 1}`);
 }
 // 문 앞 한 칸은 무조건 길
 for (const o of objects.filter((o) => o.type === 'door')) {

@@ -80,6 +80,15 @@ for (let y = 0; y < H; y++) {
       : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
   }
 }
+// 가로등 윗부분(생성기가 type walk 오브젝트로 적는다)은 소품층에 그려져 있어도 지나갈 수 있다. 받침(맨 아랫줄)만 막힌다
+for (const o of places) {
+  if (o.type !== 'walk') continue;
+  const r = rectOf(o);
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+    const i = I(x, y);
+    if (tile[i] === STALL) tile[i] = trunkAt(i) ? TREE : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : SOIL;
+  }
+}
 export const riverX = (y: number) => shoreline[y];
 // 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·폐허·묘지·채석장·강 건너)은 외곽이다.
 const townArea = (() => {

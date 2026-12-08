@@ -19,6 +19,11 @@ export function handCost(actor: Player, n: number): number {
   return Math.round(n * (bad === 0 ? 1 : bad === 1 ? 1.5 : 2.25) * hungerCostMul(actor.full));
 }
 
+/** 기력을 쓰지 않고, 이 손일을 할 만큼 남아 있는지만 본다 (밭일을 시작하기 전 확인용) */
+export function canSpendStamina(actor: Player, n: number): boolean {
+  return actor.stamina >= handCost(actor, n);
+}
+
 export function trySpendStamina(actor: Player, n: number, what: string) {
   const cost = handCost(actor, n);
   if (actor.stamina < cost) {

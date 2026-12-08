@@ -2,11 +2,12 @@ import { spriteRegion } from '../ui/assets';
 import { stage } from './stage';
 import { ctx } from './screen';
 import { SHEET } from './world';
+import { FARM_WORK_MS } from '../player/farmWork';
 
 type Work = 'hoe' | 'sickle' | 'wateringCan' | 'seed' | 'refill';
 type Point = { x: number; y: number };
 const rows: Record<Work, number> = { hoe: 1, wateringCan: 2, sickle: 3, seed: 4, refill: 8 };
-const duration = 480;
+const duration = FARM_WORK_MS; // 밭일 한 번(0.5초) 동안 도구를 휘두른다
 let last: { actor: Point; origin: Point; target: Point; work: Work; at: number } | undefined;
 
 export function farmAction(actor: Point, work: Work, target: Point) {
