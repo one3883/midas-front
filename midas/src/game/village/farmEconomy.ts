@@ -37,6 +37,11 @@ for (let y = 0; y < H; y++) {
 }
 
 const posOf = (i: number): Pos => [i % W, (i / W) | 0];
+/**
+ * 자기 밭 일에서 길찾기에 실패하면 이만큼 걸음(틱) 쉬었다가 다시 찾는다.
+ * 닿을 수 없는 목표(벽 속 우물 등)를 매 틱 지도 전체로 다시 뒤지면 게임이 끊긴다.
+ */
+const PATH_RETRY_WAIT = 20;
 const nearestWell = (x: number, y: number): number => {
   let best = WELLS[0];
   let bd = Infinity;
@@ -1155,6 +1160,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
     else {
       n.workTarget = undefined;
       n.workAct = undefined;
+      n.workWait = PATH_RETRY_WAIT; // 우물에 못 닿으면 잠깐 쉬었다 다시 찾는다
     }
     return true;
   }
@@ -1179,6 +1185,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
   else {
     n.workTarget = undefined;
     n.workAct = undefined;
+    n.workWait = PATH_RETRY_WAIT; // 밭 칸에 못 닿으면 잠깐 쉬었다 다시 찾는다
   }
   return true;
 }

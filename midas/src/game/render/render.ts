@@ -12,18 +12,19 @@ import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
-import { farmTarget } from '../rules/farming';
+import { farmTarget, ownFarmCell } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
-import { drawDialog } from '../ui/choice';
-import { drawEnding } from '../ui/endings';
+import { dialogOpen, drawDialog } from '../ui/choice';
+import { drawEnding, endingOpen } from '../ui/endings';
 import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
-import { drawPanels } from '../ui/panels';
+import { drawPanels, panelOpen } from '../ui/panels';
+import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { decalImg, propImg, groundImg } from './ground';
@@ -510,10 +511,27 @@ export function render() {
   drawCombatEffects(ctx, camX, camY, S, now, SHEET.bowArrow);
   drawBursts(ctx, camX, camY, S, now); // 한순간 변환의 번쩍임 (전투 밖에서도)
 
+  // ── 클릭 이동 표시 (ui/moveMark.ts): 누른 칸이 갈 수 있으면 녹색, 갈 수 없으면 붉은색 ──
+  if (!CB && !G.dead && !P.gone && !G.paused && !dialogOpen() && !panelOpen() && !endingOpen()) {
+    const paint = (x: number, y: number, ok: boolean, alpha: number) => {
+      if (!vis(x, y) || alpha <= 0) return;
+      const X = (x - camX) * S, Y = (y - camY) * S;
+      ctx.fillStyle = ok ? `rgba(80,230,110,${0.3 * alpha})` : `rgba(240,70,60,${0.3 * alpha})`;
+      ctx.fillRect(X, Y, S, S);
+      ctx.strokeStyle = ok ? `rgba(120,255,140,${0.9 * alpha})` : `rgba(255,100,90,${0.9 * alpha})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(X + 0.5, Y + 0.5, S - 1, S - 1);
+    };
+    // 누른 칸: 걷는 동안은 녹색 불이 은은하게 깜빡이며 켜져 있고, 멈춘 뒤(또는 갈 수 없으면) 0.6초에 걸쳐 꺼진다
+    const since = now - moveMark.at;
+    const glow = moveMark.walking ? 0.75 + 0.25 * Math.sin(now / 150) : 1 - since / 600;
+    if (moveMark.x >= 0 && (moveMark.walking || since < 600)) paint(moveMark.x, moveMark.y, moveMark.ok, glow);
+  }
+
   // ── 선택 테두리 ──
   const target = farmTarget(P);
   const tool = P.hand < 4 ? P.inv[P.hand]?.id : undefined; // 4~7은 유물 칸
-  const usable = fieldDebris[tile[target]] || tile[target] === HOME_FIELD || (tool === 'wateringCan' && tile[target] === WELL);
+  const usable = fieldDebris[tile[target]] || ownFarmCell(P, target) || (tool === 'wateringCan' && tile[target] === WELL);
   const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';
   if (target >= 0 && !CB && !G.dead && !P.gone && !pMonster() && (usable || farmTool)) {
     const [x, y] = cellXY(target % W, Math.floor(target / W));

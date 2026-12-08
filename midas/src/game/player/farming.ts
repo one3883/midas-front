@@ -10,6 +10,7 @@ import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { step } from '../world';
 import { RELIC_FIRST } from './relics';
+import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
 
 function sowMenu(actor: Player, i: number) {
   const season = seasonOf(dayOf());
@@ -35,16 +36,51 @@ function sowMenu(actor: Player, i: number) {
   choose(`어떤 씨를 뿌릴까? 지금은 ${season}이다. 하룻밤 씨앗은 어느 철에나 다음 날 여물고 씨를 남기지 않는다.`, opts);
 }
 
+/** 0.5초 동작이 끝나면 할 밭일 (선 자리·바라보는 쪽이 그대로여야 한다) */
+let pending: { actor: Player; i: number; tool: FarmTool; x: number; y: number; fx: number; fy: number } | null = null;
+
 function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void {
-  const result = applyFarm(actor, i, tool, seed);
-  if (result.status === 'seeds') return sowMenu(actor, i);
-  if (result.status === 'failed') {
-    if (result.message) log(result.message);
+  if (farmBusy()) return; // 앞의 밭일이 끝나기 전에는 손을 못 쓴다
+  // 씨 뿌리기는 한 줌 던지면 끝이라 바로 한다
+  if (tool === 'seed') {
+    const result = applyFarm(actor, i, tool, seed);
+    if (result.status === 'seeds') return sowMenu(actor, i);
+    if (result.status === 'failed') {
+      if (result.message) log(result.message);
+      return;
+    }
+    if (result.warning) log(result.warning);
+    farmAction(actor, result.work, { x: i % W, y: Math.floor(i / W) });
+    playSfx('harvest');
+    log(result.message);
+    step();
+    return;
+  }
+  // 괭이질·낫질·수확·물 주기(물 긷기 포함): 먼저 할 수 있는지만 보고(dry), 동작을 시작한다. 결과는 0.5초 뒤 farmWorkTick에서
+  const check = applyFarm(actor, i, tool, undefined, true);
+  if (check.status !== 'done') {
+    if (check.status === 'failed' && check.message) log(check.message);
+    return;
+  }
+  farmAction(actor, check.work, { x: i % W, y: Math.floor(i / W) });
+  playSfx(check.work === 'hoe' ? 'hoe' : check.work === 'wateringCan' || check.work === 'refill' ? 'water' : 'harvest');
+  farmWork.until = performance.now() + FARM_WORK_MS;
+  pending = { actor, i, tool, x: actor.x, y: actor.y, fx: actor.facing[0], fy: actor.facing[1] };
+}
+
+/** 매 프레임(main.ts update): 밭일 동작이 끝났으면 실제로 흙을 갈고·풀을 베고·거두고·물을 준다 */
+export function farmWorkTick() {
+  if (!pending || farmBusy()) return;
+  const p = pending;
+  pending = null;
+  // 그사이 싸움이 났거나, 자리를 옮겼거나, 돌아섰으면 하던 일은 없던 것이 된다
+  if (CB || p.actor.x !== p.x || p.actor.y !== p.y || p.actor.facing[0] !== p.fx || p.actor.facing[1] !== p.fy) return;
+  const result = applyFarm(p.actor, p.i, p.tool);
+  if (result.status !== 'done') {
+    if (result.status === 'failed' && result.message) log(result.message);
     return;
   }
   if (result.warning) log(result.warning);
-  farmAction(actor, result.work, { x: i % W, y: Math.floor(i / W) });
-  playSfx(result.work === 'hoe' ? 'hoe' : result.work === 'wateringCan' ? 'water' : 'harvest');
   log(result.message);
   step();
 }

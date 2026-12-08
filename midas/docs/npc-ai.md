@@ -27,6 +27,8 @@
 | [render/sprites.ts](../src/game/render/sprites.ts) | `KEY_ICON`: 일 key → 머리 위 아이콘, 뒤틀린 자(`Nightmare_Creatures` 3종) |
 | [ui/hud.ts](../src/game/ui/hud.ts) | `drawSelection`: 고른 NPC의 지금 일과 고른 이유(`왜: 의리 82`) · `[인물 기록]` |
 
+> 길찾기 실패 처리: 실패한 목표로 매 틱 다시 찾으면 지도 전체를 뒤지느라 게임이 끊긴다. 자기 밭 일(`village/farmEconomy.ts`)은 우물·밭 칸 길찾기가 실패하면 `PATH_RETRY_WAIT`(20걸음) 쉬었다 다시 찾고, 품일·장터·집 가는 길은 실패하면 일을 접거나 다른 길로 돌아간다. 새 일과를 만들 때도 실패 뒤 바로 다시 찾지 않게 한다.
+
 ## 한 턴의 우선순위 (npcAI.ts `stepNpc`)
 
 위에서부터 검사하고, 해당하면 그 행동을 하고 끝난다. 순서가 곧 우선순위다.

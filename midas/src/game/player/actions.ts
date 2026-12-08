@@ -1,5 +1,6 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
+import { farmBusy } from './farmWork';
 import { PLAYER_STEP_MS } from '../rules/movement';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
@@ -97,8 +98,11 @@ export function move(dx: number, dy: number) {
   const now = performance.now();
   // 한 걸음은 길어야 0.4초 남짓이다. 그보다 훨씬 뒤로 잡혀 있으면 시계가 튄 것(아이폰은 홈에 다녀오면 performance.now가 어긋날 때가 있다)이므로 풀어 준다
   if (nextStepAt - now > 2000) nextStepAt = 0;
-  if (now < nextStepAt) return;
+  if (farmBusy()) return; // 밭일 동작(0.5초) 중에는 걷지도 돌아서지도 않는다 (player/farmWork.ts)
+  // 앞 걸음이 끝나기 전에 누른 방향도 바라보는 쪽에는 바로 반영한다.
+  // 그래야 막 걸어온 뒤 돌·잡초 쪽으로 짧게 눌러도 그쪽을 보고, 이어서 누른 [E]가 그 칸에 간다
   P.facing = [dx, dy];
+  if (now < nextStepAt) return;
   let sx = dx;
   let sy = dy;
   let nx = P.x + sx;
@@ -232,7 +236,7 @@ function stepMs(dx: number, dy: number) {
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
-export const canStep = () => performance.now() >= nextStepAt;
+export const canStep = () => performance.now() >= nextStepAt && !farmBusy();
 
 function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
   const hn = secretHouseLabel(B[s.houseIdx]);

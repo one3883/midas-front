@@ -2,12 +2,12 @@ import { G } from '../core/state';
 import { J } from '../core/korean';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import { CROP_IDS, CROPS, WHEAT_ID, clearPlant, cropAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind } from '../map/crops';
-import { H, I, W, tile } from '../map/map';
-import { HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
-import { BARE, TILLED, WATERED, farmSoil } from '../map/traces';
+import { B, H, I, W, tile } from '../map/map';
+import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
+import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import type { Player } from '../core/types';
 import { addItem, RELIC_FIRST } from '../player/inventory';
-import { trySpendStamina } from './stamina';
+import { canSpendStamina, trySpendStamina } from './stamina';
 
 export const CAN_CAPACITY = 6;
 export type FarmTool = 'hoe' | 'wateringCan' | 'seed' | 'sickle';
@@ -55,19 +55,34 @@ export function sickleCropCell(i: number, season: Season): { kind: 'harvested'; 
   return harvested ? { kind: 'harvested', cropId: harvested, qty } : null;
 }
 
+/**
+ * 이 사람이 일굴 수 있는 밭 칸인가: 주인공 몫 고랑(HOME_FIELD)과, 같은 집 식구 몫으로 잡힌 성안 밭(FIELD, fieldOwner).
+ * 이웃집 밭은 남의 것이라 손대지 않는다
+ */
+export function ownFarmCell(actor: Player, i: number): boolean {
+  if (i < 0) return false;
+  if (tile[i] === HOME_FIELD) return true;
+  return tile[i] === FIELD && fieldOwner[i] >= 0 && B[fieldOwner[i]] === actor.home;
+}
+
 export function farmTarget(actor: Player) {
   const x = actor.x + actor.facing[0];
   const y = actor.y + actor.facing[1];
   return x < 0 || y < 0 || x >= W || y >= H ? -1 : I(x, y);
 }
 
-export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: string): FarmResult {
+/**
+ * 밭일 한 번. dry = true면 아무것도 바꾸지 않고(기력도 쓰지 않고) 할 수 있는지만 본다.
+ * 플레이어는 먼저 dry로 확인하고, 0.5초 동작(player/farmWork.ts) 뒤에 진짜로 한다 (player/farming.ts)
+ */
+export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: string, dry = false): FarmResult {
   const fail = (message: string): FarmResult => ({ status: 'failed', message });
   if (G.dead || G.paused || G.monthRun || actor.gone || actor.jailedUntil > G.mins || actor.form === 'twisted') return fail('');
   if (actor.hand >= RELIC_FIRST || actor.inv[actor.hand]?.id !== tool) return fail('');
   if (i < 0 || i !== farmTarget(actor)) return fail('일굴 수 있는 밭을 향해 서야 한다.');
   let warning = '';
   function pay(n: number, task: string) {
+    if (dry && canSpendStamina(actor, n)) return true; // 확인만 할 때는 쓰지 않는다
     const result = trySpendStamina(actor, n, task);
     warning = result.message;
     return result.ok;
@@ -79,15 +94,17 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
   if (debris) {
     if (tool !== debris.tool) return fail(debris.hint);
     if (!pay(3, '밭일')) return fail(warning);
+    if (dry) return done('');
     tile[i] = HOME_FIELD;
     return done('걸리던 것을 걷어냈다. 그 아래 현자가 남긴 흙이 드러났다.');
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
+    if (dry) return done('');
     actor.canWater = CAN_CAPACITY;
     return done('두레박을 끌어올려 물뿌리개를 채웠다.');
   } else {
     if (tile[i] === RIVER) return fail('강물에는 미다스가 섞여 있다. 밭에 줄 물은 집 앞 우물에서 긷는다.');
-    if (tile[i] !== HOME_FIELD) return fail('일굴 수 있는 밭을 향해 서야 한다.');
+    if (!ownFarmCell(actor, i)) return fail(tile[i] === FIELD ? '이웃집 밭이다. 우리 집 밭에서 일하자.' : '일굴 수 있는 밭을 향해 서야 한다.');
     const season = seasonOf(dayOf());
     if (tool === 'seed') {
       if (farmSoil[i] === BARE) return fail('먼저 괭이로 흙을 갈아야 한다.');
@@ -98,6 +115,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       const stack = actor.inv.find(slot => slot.id === seedItem);
       if (!id || !stack || stack.n <= 0) return fail('남은 씨앗이 없다.');
       const c = CROPS[id];
+      if (dry) return overnight || c.sowingSeasons.includes(season) ? done('') : fail(`${J(c.name, '은', '는')} ${c.sowingSeasons.join('과 ')}에 파종한다.`);
       if (!sowCropCell(i, id, overnight, season)) return fail(`${J(c.name, '은', '는')} ${c.sowingSeasons.join('과 ')}에 파종한다.`);
       stack.n--;
       return done(overnight ? '씨앗창고의 하룻밤 씨앗을 뿌렸다.' : `고랑에 ${c.name} 씨를 뿌렸다.`);
@@ -105,6 +123,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       const c = cropAt(i);
       if (!c) return fail('거둘 작물이 없다.');
       if (isWilted(i)) return fail(`${J(c.name, '이', '가')} 시들어 간다. 오늘 안에 물을 줘야 한다.`);
+      if (dry) return isDead(i) || isRipe(i) ? done('') : fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);
       const res = sickleCropCell(i, season);
       if (!res) return fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);
       if (res.kind === 'cleared') return done(`말라 죽은 ${J(c.name, '을', '를')} 뽑아냈다. 고랑은 다시 심을 수 있다.`);
@@ -115,6 +134,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     } else if (tool === 'hoe') {
       if (farmSoil[i] !== BARE) return fail('이미 갈아 놓은 땅이다.');
       if (!pay(2, '밭일')) return fail(warning);
+      if (dry) return done('');
       tillSoilCell(i, G.weather);
       return done('괭이로 흙을 뒤집어 고랑을 냈다.');
     } else {
@@ -122,6 +142,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       if (farmSoil[i] === WATERED) return fail('흙에 물기가 충분하다.');
       if (!actor.canWater) return fail('물뿌리개가 비었다. 우물을 바라보고 물을 긷자.');
       if (!pay(1, '물 주는 일')) return fail(warning);
+      if (dry) return done('');
       actor.canWater--;
       const wasWilted = isWilted(i);
       waterSoilCell(i);

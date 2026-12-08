@@ -17,7 +17,7 @@ import { D8, bfs, cheb } from '../map/path';
 import { act, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
 import { workFarm } from '../player/farming';
-import { farmTarget } from '../rules/farming';
+import { farmTarget, ownFarmCell } from '../rules/farming';
 import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
 import { LAKE, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
@@ -44,6 +44,7 @@ import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
 import { unlockSfx } from './sfx';
 import { log } from './log';
+import { markMove, moveMark } from './moveMark';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -130,7 +131,10 @@ function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void) {
 }
 
 export function autoWalkTick() {
-  if (!autoWalk) return;
+  if (!autoWalk) {
+    moveMark.walking = false; // 목적지 녹색 불은 걷기가 끝나면 꺼진다
+    return;
+  }
   if (G.paused || G.dead || P.gone || CB || blocked()) {
     autoWalk = null;
     return;
@@ -268,9 +272,13 @@ export function waitButton() {
 }
 
 // ───────── 지도 누르기 ─────────
+/** 화면 좌표 → 지도 칸 (카메라가 칸 사이에 걸친 만큼 더한다) */
+function cellAt(bx: number, by: number): Pos {
+  return [cam.camX + Math.floor((bx + cam.ox) / cam.cell), cam.camY + Math.floor((by + cam.oy) / cam.cell)];
+}
+
 function tapMap(bx: number, by: number) {
-  const x = cam.camX + Math.floor((bx + cam.ox) / cam.cell); // 카메라가 칸 사이에 걸친 만큼 더한다
-  const y = cam.camY + Math.floor((by + cam.oy) / cam.cell);
+  const [x, y] = cellAt(bx, by);
   if (x < 0 || y < 0 || x >= W || y >= H) return;
   if (CB) {
     combatClick(x, y);
@@ -278,6 +286,8 @@ function tapMap(bx: number, by: number) {
   }
   if (P.gone || G.dead || G.paused) return;
   stopWalk();
+  // 누른 칸에 불을 켠다: 갈 수 있으면 녹색, 없으면 붉은색 (ui/moveMark.ts)
+  if (fishing.phase !== 'bite' && fishing.phase !== 'reel') markMove([x, y]);
   if (inFamilyHouse(P.x, P.y)) {
     const member = familyAtHome().find(m => m.x === x && m.y === y);
     if (member) {
@@ -367,9 +377,12 @@ function tapMap(bx: number, by: number) {
   }
   if (fishingActive()) cancelFishing(true);
   if (x === P.x && y === P.y) return;
-  // 들어갈 수 없는 칸이면 가장 가까운 들어갈 수 있는 칸으로
+  // 들어갈 수 없는 칸이면 가장 가까운 들어갈 수 있는 칸으로.
+  // 농사 도구를 들고 내 밭 칸을 눌렀을 때도 그 칸에 올라서지 않고 옆에 서서 바라본다 (이어서 [E]가 그 칸에 간다)
+  const heldTool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
+  const farmTap = (heldTool === 'hoe' || heldTool === 'wateringCan' || heldTool === 'seed' || heldTool === 'sickle') && ownFarmCell(P, I(x, y));
   let goal: Pos = [x, y];
-  if (!pass(x, y)) {
+  if (!pass(x, y) || farmTap) {
     const alt = D8.map(([dx, dy]) => [x + dx, y + dy] as Pos).filter(([ax, ay]) => pass(ax, ay));
     if (!alt.length) return;
     goal = alt.sort((a, b) => cheb({ x: a[0], y: a[1] }, P) - cheb({ x: b[0], y: b[1] }, P))[0];
@@ -377,7 +390,7 @@ function tapMap(bx: number, by: number) {
   walkTo(
     () => goal,
     () => P.x === goal[0] && P.y === goal[1],
-    () => { if (tile[I(x, y)] === WELL || fieldDebris[tile[I(x, y)]]) P.facing = [x - P.x, y - P.y]; },
+    () => { if (tile[I(x, y)] === WELL || fieldDebris[tile[I(x, y)]] || farmTap) P.facing = [x - P.x, y - P.y]; },
   );
 }
 

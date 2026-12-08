@@ -23,6 +23,7 @@ import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
 import { die } from './ui/endings';
 import { loadFonts } from './ui/text';
 import { autoWalkTick, keyWalk, setupInput } from './ui/input';
+import { farmWorkTick } from './player/farming';
 import { joyWalk } from './ui/joystick';
 import { initIcons } from './render/sprites';
 import { CB, startCombat } from './combat/combat';
@@ -100,6 +101,7 @@ function update() {
     // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
     if (G.paused && !dialogOpen() && !CB && !storeOpen() && !fishingMinigameOpen()) G.paused = false;
     tickFishing();
+    farmWorkTick(); // 0.5초 밭일 동작이 끝났으면 결과를 낸다 (player/farming.ts)
     // 걸음은 그리기 바로 앞에서 정한다 (clock.ts clockFrame 설명)
     keyWalk();
     joyWalk();
