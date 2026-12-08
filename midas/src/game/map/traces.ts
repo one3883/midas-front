@@ -3,7 +3,7 @@
 
 import { R } from '../core/random';
 import { G } from '../core/state';
-import { H, I, W, tile } from './map';
+import { H, I, W, graveCenter, tile } from './map';
 import { FIELD, HOME_FIELD, GRAVE, LAKE, RIVER, SOIL, WALL } from './tiles';
 
 /** 밭 칸마다 작물 자란 정도 (옛 저장 이관용) */
@@ -53,15 +53,15 @@ export function addDecal(x: number, y: number, k: DecalKind, dur: number) {
   decals.set(i, { k, until: G.mins + dur });
 }
 
-/** 무덤 자리: 분지 서쪽(12, 21)에서 가장 가까운 빈 흙 칸. skip = 이미 다른 시신을 끌고 가기로 한 칸 */
+/** 무덤 자리: 남서쪽 묘지(지도의 '무덤 터')에서 가장 가까운 빈 흙 칸. skip = 이미 다른 시신을 끌고 가기로 한 칸 */
 export function graveSpot(skip: (i: number) => boolean = () => false): [number, number] {
-  let best: [number, number] = [12, 21];
+  let best: [number, number] = [graveCenter[0], graveCenter[1]];
   let bd = 1e9;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = I(x, y);
       if (tile[i] !== SOIL || decals.has(i) || skip(i)) continue;
-      const d = Math.hypot(x - 12, y - 21);
+      const d = Math.hypot(x - graveCenter[0], y - graveCenter[1]);
       if (d < bd) {
         bd = d;
         best = [x, y];

@@ -1,6 +1,6 @@
 import type { Building, Pos } from '../core/types';
 import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
-import { W, H, layer, place, places, tilesets } from './town';
+import { W, H, layer, place, places, tilesets, tileSize } from './town';
 
 export { W, H };
 export const I = (x: number, y: number) => y * W + x;
@@ -31,20 +31,61 @@ if (plainsPropSheet) {
 }
 const treeLayers = ['나무와 들꽃', '숲 뒤줄', '숲 가운데줄', '숲 앞줄'].map(layer);
 const trunkAt = (i: number) => trunks[i] > 0 || treeLayers.some(l => TRUNK_IDS.has(l[i] & 0x1fffffff));
-const shoreline = new Int32Array(H);
+/** 지도 오브젝트 사각형(칸 단위). 구역(district)·새터 부지(lot)에 쓴다 */
+const rectOf = (p: Record<string, string>) => ({
+  x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize),
+  w: Math.round(Number(p.width ?? 0) / tileSize), h: Math.round(Number(p.height ?? 0) / tileSize),
+});
+const district = (name: string) => {
+  const p = places.find(o => o.type === 'district' && o.name === name);
+  return p ? rectOf(p) : null;
+};
+// 호수: '호수' 오브젝트가 놓인 물 덩어리. 나머지 물은 모두 미다스 강이다.
+const lakeCells = new Set<number>();
+{
+  const [lx, ly] = place('호수');
+  const q = water[I(lx, ly)] ? [I(lx, ly)] : [];
+  for (const c of q) lakeCells.add(c);
+  for (let qi = 0; qi < q.length; qi++) {
+    const cx = q[qi] % W, cy = (q[qi] / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const ni = I(nx, ny);
+      if (water[ni] && !lakeCells.has(ni)) { lakeCells.add(ni); q.push(ni); }
+    }
+  }
+}
+// 줄마다 강의 서쪽 기슭(처음 만나는 강물 칸). 철교 줄처럼 물이 없는 줄은 가까운 줄의 값을 쓴다.
+const shoreline = new Int32Array(H).fill(-1);
 for (let y = 0; y < H; y++) {
-  let bank = W;
-  while (bank && water[I(bank - 1, y)]) bank--;
-  shoreline[y] = bank;
+  for (let x = 0; x < W; x++) if (water[I(x, y)] && !lakeCells.has(I(x, y))) { shoreline[y] = x; break; }
+}
+for (let y = 0; y < H; y++) if (shoreline[y] < 0) {
+  let d = 1;
+  while (d < H && (y - d < 0 || shoreline[y - d] < 0) && (y + d >= H || shoreline[y + d] < 0)) d++;
+  shoreline[y] = y - d >= 0 && shoreline[y - d] >= 0 ? shoreline[y - d] : y + d < H && shoreline[y + d] >= 0 ? shoreline[y + d] : W;
+}
+// 서쪽 사막(분지 밖 황무지). 서쪽 교역로가 이 안으로 나 있다.
+const desert = district('서쪽 사막') ?? { x: 0, y: 0, w: 8, h: H };
+const inDesert = (x: number, y: number) => x >= desert.x && x < desert.x + desert.w && y >= desert.y && y < desert.y + desert.h;
+for (let y = 0; y < H; y++) {
+  const bank = shoreline[y];
   for (let x = 0; x < W; x++) {
     const i = I(x, y);
     vari[i] = ((x * 37 + y * 11) % 7) % 6;
-    tile[i] = water[i] ? (x >= bank ? RIVER : LAKE) : structures[i] ? WALL : props[i] ? STALL : trunkAt(i) ? TREE
-      : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : x < 8 ? WILD : SOIL;
+    tile[i] = water[i] ? (lakeCells.has(i) ? LAKE : RIVER) : structures[i] ? WALL : props[i] ? STALL : trunkAt(i) ? TREE
+      : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
   }
 }
 export const riverX = (y: number) => shoreline[y];
-export const inBasin = (x: number, y: number) => x >= 8 && x < riverX(y) - 1;
+// 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·사막·묘지·채석장·강 건너)은 외곽이다.
+const townArea = (() => {
+  const a = [district('바이킹 구역'), district('현대 구역'), district('남문 밖 밭')].filter(Boolean) as { x: number; y: number; w: number; h: number }[];
+  if (!a.length) return { x0: 8, x1: W, y0: 0 };
+  return { x0: Math.min(...a.map(r => r.x)) - 6, x1: Math.max(...a.map(r => r.x + r.w)) + 6, y0: Math.min(...a.map(r => r.y)) - 12 };
+})();
+export const inBasin = (x: number, y: number) => x >= townArea.x0 && x < townArea.x1 && y >= townArea.y0 && x < riverX(y) - 1;
 export const B: Building[] = [];
 export function offset([x, y]: Pos, dx: number, dy: number): Pos { return [x + dx, y + dy]; }
 
@@ -124,7 +165,8 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     const cand = new Set<number>();
     for (const c of comp) {
       const cx = c % W, cy = (c / W) | 0;
-      if (comp.has(I(cx - 1, cy)) && comp.has(I(cx + 1, cy)) && comp.has(I(cx, cy - 1)) && comp.has(I(cx, cy + 1))) {
+      // 실내는 문 줄보다 위에만 둔다. 문 옆 칸이 실내면 문 앞길과 대각선으로 붙어 벽 틈이 생긴다
+      if (cy < door[1] && comp.has(I(cx - 1, cy)) && comp.has(I(cx + 1, cy)) && comp.has(I(cx, cy - 1)) && comp.has(I(cx, cy + 1))) {
         cand.add(c);
       }
     }
@@ -214,21 +256,16 @@ export const innH = B.find(b => b.name === '중앙 여관')!;
 /** 호숫가 낚시꾼의 집 (예전 호수 여관) */
 export const fishHouse = B.find(b => b.name === '낚시꾼의 집')!;
 if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);
+/** 영주 저택 동쪽 보랏빛 첨탑의 마법사 저택. 마법사 가족이 산다 */
+export const wizardH = B.find(b => b.name === '마법사 저택');
+if (wizardH && !houses.includes(wizardH)) houses.push(wizardH);
 /** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
 export const BASE_B_COUNT = B.length;
 export const BASE_HOUSES_COUNT = houses.length;
 
-/** 농지길 아래 남쪽 새터의 새집 부지 목록 (7×6 칸) */
-export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: number }[] = [
-  { x: 120, y: 220, w: 7, h: 6 },
-  { x: 136, y: 220, w: 7, h: 6 },
-  { x: 166, y: 220, w: 7, h: 6 },
-  { x: 182, y: 220, w: 7, h: 6 },
-  { x: 120, y: 234, w: 7, h: 6 },
-  { x: 136, y: 234, w: 7, h: 6 },
-  { x: 166, y: 234, w: 7, h: 6 },
-  { x: 182, y: 234, w: 7, h: 6 },
-];
+/** 새집 부지 목록 (7×6 칸). 지도의 '새터 부지 N'(type lot) 오브젝트에서 읽는다 */
+export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
+  places.filter(p => p.type === 'lot').map(rectOf);
 
 /** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
 /** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
@@ -285,9 +322,11 @@ export const homeWell = offset(place('집 앞 우물'), 0, -1);
 tile[I(...homeWell)] = WELL;
 export const abandonedWell = nearestPlot(offset(hideout.door, 3, 1), 1, 1, SOIL);
 tile[I(...abandonedWell)] = WELL;
-/** 서쪽 무덤 구역(12, 21) 남서쪽 외곽 소각로와 앞마당 */
-export const crematorium: Pos = [11, 25];
-export const crematoriumYard: Pos = [11, 26];
+/** 남서쪽 묘지 곁 외곽 소각로와 앞마당 (지도의 '외곽 소각로' 오브젝트) */
+export const crematorium: Pos = place('외곽 소각로');
+export const crematoriumYard: Pos = [crematorium[0], crematorium[1] + 1];
+/** 무덤을 파는 자리의 중심 (지도의 '무덤 터' 오브젝트) */
+export const graveCenter: Pos = place('무덤 터');
 tile[I(...crematorium)] = CREMATORIUM;
 tile[I(...crematoriumYard)] = ROAD;
 export const crematoriumSpot = (): Pos => [crematoriumYard[0], crematoriumYard[1]];
@@ -349,8 +388,16 @@ for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
     if (nearTree) forestT.push([x, y]);
   }
 }
-export const EXIT_E = bankT.reduce((a, b) => Math.abs(b[1]-170)<Math.abs(a[1]-170)?b:a);
-export const gateT = area(offset(EXIT_W, 6, 0), 2);
+/** 동쪽 출구: 강 건너 철교 끝 (지도의 '동쪽 철교' 오브젝트) */
+export const EXIT_E: Pos = place('동쪽 철교');
+/** 서문 경비 자리: 서쪽 교역로 줄을 따라 성벽 바로 바깥 */
+export const gateT = (() => {
+  const y = EXIT_W[1];
+  let x = EXIT_W[0];
+  while (x < W - 1 && !(tile[I(x + 1, y)] === WALL || (tile[I(x + 1, y)] === ROAD && x >= townArea.x0))) x++;
+  const spots = area([Math.max(0, x - 2), y], 2);
+  return spots.length ? spots : area(offset(EXIT_W, 6, 0), 2);
+})();
 export const patrolT = [gateT[0], school.door, place('심판과 축제 광장'), VISIT.door, guardH.door, EXIT_E];
 export const doorsOut = houses.map(b => offset(b.door, 0, 1));
 export const porchArea = area(offset(pillarH.door, 0, 2), 2);

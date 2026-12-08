@@ -193,6 +193,17 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 11 && h < 17) return NOON;
       if (h >= 17 && h < 20) return { key: 'porch', label: '할아버지가 앉던 자리에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
+    case '마법사':
+      if (h >= 6 && h < 11) return { key: 'study', label: '첨탑 서재에서 낯선 재질의 기록을 들여다본다', zone: 'home' };
+      if (h >= 11 && h < 13) return NOON;
+      if (h >= 13 && h < 17) return { key: 'relicTalk', label: '장터에서 유물과 낯선 빛깔의 소문을 묻는다', zone: 'market', wander: 1, free: 1 };
+      if (h >= 17 && h < 22) return { key: 'study', label: '저택 등불 아래에서 기록을 정리한다', zone: 'home' };
+      return SLEEP;
+    case '마법사 제자':
+      if (h >= 6 && h < 12) return { key: 'study', label: '스승의 기록을 베껴 쓴다', zone: 'home' };
+      if (h >= 12 && h < 13) return NOON;
+      if (h >= 13 && h < 18) return { key: 'errand', label: '스승 심부름으로 마을을 돈다', zone: 'houses', wander: 1, free: 1 };
+      return SLEEP;
     case '낚시꾼':
       if (h >= 6 && h < 11) return { key: 'fish1', label: '호숫가에서 낚싯대를 드리운다', zone: 'lakeShore', wander: 1 };
       if (h >= 11 && h < 13) return NOON;

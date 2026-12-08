@@ -19,7 +19,7 @@ import type { Foe, Npc, PlayerBody, Pos } from '../core/types';
 import { type CombatResult, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
 import { burst } from '../combat/effects';
-import { pass } from '../map/map';
+import { EXIT_W, epass, houses, pass } from '../map/map';
 import { D8 } from '../map/path';
 import { P } from '../player/player';
 import { choose, say } from '../ui/choice';
@@ -127,8 +127,21 @@ function put(x: number, y: number, o: Partial<Foe> & { name: string; hp: number 
 
 // ───────── 1장: 전쟁터의 노란 섬광 ─────────
 
-/** 1장의 들판: 서쪽 아래 황무지 (분지 밖이라 넓게 비어 있다) */
-const FIELD: Pos = [14, 126];
+/** origin에서 가장 가까운, offsets 칸이 모두 바깥 통행 칸인 자리 (장면 배치가 지도에 따라 막히지 않게) */
+function openSpot(origin: Pos, offsets: Pos[]): Pos {
+  for (let r = 0; r < 40; r++) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      const x = origin[0] + dx, y = origin[1] + dy;
+      if (offsets.every(([ox, oy]) => epass(x + ox, y + oy))) return [x, y];
+    }
+  }
+  return origin;
+}
+/** 1장 싸움에서 장군·창병·적장이 서는 칸 (장군 기준) */
+const FIELD_CAST: Pos[] = [[0, 0], [-2, -1], [-2, 1], [-3, 0], [-1, -2], [-1, 2], [-6, 0], [-1, 0], [-4, 0], [-5, 0], [1, 0]];
+/** 1장의 들판: 서쪽 교역로 안쪽 사막 (분지 밖이라 넓게 비어 있다) */
+const FIELD: Pos = openSpot([EXIT_W[0] + 14, EXIT_W[1]], FIELD_CAST);
 /** 2장 여행자(순례자)의 빛: 심판관도 모를 낯선 빛깔 */
 const PILGRIM_C = [190, 120, 255];
 let onDone1: () => void = () => {};
@@ -179,8 +192,8 @@ function after1(res: CombatResult) {
 
 // ───────── 2장: 뒷골목과 순례자 ─────────
 
-/** 2장의 골목: 셋째 집과 넷째 집 사이 두 칸짜리 틈 (x 14~15, y 17~20) */
-const ALLEY: Pos = [217, 173];
+/** 2장의 골목: 골목 동쪽 집 곁. 주인공·친구·불량배 둘이 설 칸이 모두 비어 있는 가장 가까운 자리 */
+const ALLEY: Pos = openSpot([houses[7].door[0] - 3, houses[7].door[1] + 2], [[0, 0], [1, -3], [0, -2], [1, -2], [0, -1], [1, -1]]);
 let onDone2: () => void = () => {};
 let thugs: Foe[] = [];
 

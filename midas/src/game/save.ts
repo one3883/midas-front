@@ -7,8 +7,8 @@
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
-import type { Building, Corpse, Foe, Npc, PendingGrave, Pos, Traits } from './core/types';
-import { abandonedFields, B, fieldT, homePlot, I, offset, pass, resetDynamicBuildings, VISIT, W, H, tile } from './map/map';
+import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
+import { abandonedFields, B, resetDynamicBuildings, VISIT, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { applyBuiltHouse } from './village/construction';
 import { applyBarnBuilding, initLivestock, rebuildOldBarns } from './village/livestock';
@@ -28,7 +28,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { spawnLakeLife } from './units/lakeLife';
-import { addFisherFamily, addShopFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
+import { addFisherFamily, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
 import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
@@ -36,8 +36,9 @@ import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
 
-const SAVE_KEY = 'midas-deungjan-v7';
-const OLD_SAVE_KEY = 'midas-deungjan-v6';
+const SAVE_KEY = 'midas-deungjan-v8';
+/** 성벽 마을(416×340)로 지도를 새로 짓기 전의 기록. 좌표가 맞지 않아 불러오지 않고 안내만 한다 */
+const OLD_SAVE_KEYS = ['midas-deungjan-v7', 'midas-deungjan-v6'];
 
 /** 집 → 저장용 번호 ('V' = 장터) */
 const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.indexOf(h) : null);
@@ -70,6 +71,7 @@ export function saveGame() {
     st.used = [...usedNames];
     st.shopFamily = true; // 잡화점 식구가 있는 판. 없으면 불러올 때 채워 넣는다
     st.fisherFamily = true; // 낚시꾼 가족이 있는 판
+    st.wizardFamily = true; // 마법사 가족이 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
@@ -145,60 +147,6 @@ export function saveGame() {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 저장 파일은 모양을 믿고 읽는다 */
-function migrateVillage(st: any) {
-  if (st.crop?.length === W * H) return;
-  const doors: Pos[] = [[31,21],[17,14],[16,28],[46,28],[24,12],[34,11],[11,20],[17,20],
-    [22,29],[27,30],[35,30],[40,22],[46,22],[39,35],[20,47],[42,15]];
-  function move(x: number, y: number): Pos {
-    let nearest = 0;
-    doors.forEach(([dx,dy], i) => {
-      if (Math.hypot(x-dx,y-dy) < Math.hypot(x-doors[nearest][0],y-doors[nearest][1])) nearest = i;
-    });
-    const dest = nearest === 15 ? VISIT.door : B[nearest].door;
-    const [ox,oy] = doors[nearest];
-    const target = offset(dest, x-ox, nearest === 2 || nearest === 3 ? oy-y : y-oy);
-    return pass(...target) ? target : [...dest];
-  }
-  [st.px,st.py] = move(st.px,st.py);
-  const entities = [...st.npcs,...(st.students ?? []),st.captain,st.pillar,st.heir,st.culprit,
-    ...st.foes,...(st.corpses ?? []),...st.items,...(st.school?.seats ?? [])];
-  for (const o of entities) {
-    if (!o) continue;
-    [o.x,o.y] = move(o.x,o.y);
-    if (o.dest) o.dest = move(o.dest[0],o.dest[1]);
-    if (o.anchor) o.anchor = move(o.anchor[0],o.anchor[1]);
-    if (o.path) o.path = [];
-  }
-  if (st.school) st.school.savedP = move(st.school.savedP[0],st.school.savedP[1]);
-  const farmCells = new Map<number,number>();
-  for (let y=0;y<3;y++) for(let x=0;x<4;x++) farmCells.set((32+y)*64+26+x, I(...offset(homePlot,x,y)));
-  const debris = [...abandonedFields.keys()];
-  let next = 0;
-  for (const [left,top,width] of [[24,44,6],[33,47,5]]) {
-    for (let y=0;y<4;y++) for(let x=0;x<width;x++) farmCells.set((top+y)*64+left+x,debris[next++]);
-  }
-  for (const key of ['plantKind','plantStage','plantDry','wheatStage','farmSoil']) {
-    if (!st[key]) continue;
-    const values = new Int16Array(W * H);
-    for (const [from,to] of farmCells) values[to] = st[key][from] ?? 0;
-    st[key] = values;
-  }
-  st.clearedFields = (st.clearedFields ?? []).map((i: number) => farmCells.get(i));
-  const growth = crop.slice();
-  let n = 0;
-  for (const value of st.crop) if (value && n < fieldT.length) growth[I(...fieldT[n++])] = value;
-  st.crop = growth;
-  const mapped = (i: number) => I(...move(i % 64, Math.floor(i / 64)));
-  st.decals = st.decals.map(([i,d]: [number,Decal]) => [mapped(i),d]);
-  const occupied = new Set<number>();
-  st.graves = st.graves.map(([i,name]: [number,string]) => {
-    let j = mapped(i);
-    while (tile[j] !== SOIL || occupied.has(j)) j = (j + 1) % tile.length;
-    occupied.add(j);
-    return [j,name];
-  });
-}
-
 export function loadGame() {
   if (G.monthRun) {
     log('한 달을 보내는 중에는 불러올 수 없다.');
@@ -211,8 +159,11 @@ export function loadGame() {
   let st: any;
   try {
     const current = localStorage.getItem(SAVE_KEY);
-    st = JSON.parse(current ?? localStorage.getItem(OLD_SAVE_KEY)!);
-    if (!current && st) migrateVillage(st);
+    if (!current && OLD_SAVE_KEYS.some((k) => localStorage.getItem(k))) {
+      log('지도가 성벽 마을로 새로 지어져서 예전 기록은 불러올 수 없다. 새로 시작해 주세요.');
+      return;
+    }
+    st = JSON.parse(current!);
   } catch {
     st = null;
   }
@@ -394,6 +345,9 @@ export function loadGame() {
   }
   if (!st.fisherFamily && !G.npcs.some((n) => n.job === '낚시꾼')) {
     for (const n of addFisherFamily()) dress(n);
+  }
+  if (!st.wizardFamily && !G.npcs.some((n) => n.job === '마법사')) {
+    for (const n of addWizardFamily()) dress(n);
   }
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);

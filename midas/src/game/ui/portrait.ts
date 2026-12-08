@@ -216,7 +216,8 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '현자': ['elder'],
 };
 
-function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number; name?: string }): string[] {
+/** 직업에 맞는 초상화 후보. 앞 묶음(기본 역할)부터 쓰고, 그 묶음이 다 배정됐을 때만 뒤 묶음(보조 역할)으로 넘어간다 */
+function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number; name?: string }): string[][] {
   const keys: PoolKey[] = [];
   if (opt?.isPlayer) {
     keys.push('youth');
@@ -229,28 +230,17 @@ function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolea
     keys.push(...(JOB_POOLS[job] ?? ['farmer', 'artisan']));
   }
 
-  // 기본 역할 풀을 우선 사용하고, 인원이 많아 부족하면 다음 보조 풀까지 이어 붙인다
-  const ordered: string[] = [];
+  // 기본 역할 풀을 우선 사용하고, 인원이 많아 부족하면 다음 보조 풀로 넘어간다
+  const tiers: string[][] = [];
   const seen = new Set<string>();
-  for (const k of keys) {
-    for (const u of POOLS[k][gender]) {
-      if (!seen.has(u)) {
-        seen.add(u);
-        ordered.push(u);
-      }
-    }
-  }
-  if (!ordered.length) {
-    for (const k of ['farmer', 'youth', 'merchant'] as PoolKey[]) {
-      for (const u of POOLS[k][gender]) {
-        if (!seen.has(u)) {
-          seen.add(u);
-          ordered.push(u);
-        }
-      }
-    }
-  }
-  return ordered;
+  const addTier = (k: PoolKey) => {
+    const tier = POOLS[k][gender].filter((u) => !seen.has(u));
+    for (const u of tier) seen.add(u);
+    if (tier.length) tiers.push(tier);
+  };
+  keys.forEach(addTier);
+  if (!tiers.length) (['farmer', 'youth', 'merchant'] as PoolKey[]).forEach(addTier);
+  return tiers;
 }
 
 const chosenUrls = new Map<string, string>();
@@ -325,13 +315,13 @@ export function placePortraitOverlay(
   return true;
 }
 
-function pickPortraitFor(cacheKey: string, candidates: string[], seed: number): HTMLImageElement | null {
-  if (!candidates.length) return null;
+function pickPortraitFor(cacheKey: string, tiers: string[][], seed: number): HTMLImageElement | null {
+  if (!tiers.length) return null;
   let url = chosenUrls.get(cacheKey);
-  if (!url || !candidates.includes(url)) {
+  if (!url || !tiers.some((t) => t.includes(url!))) {
     const used = new Set(chosenUrls.values());
-    const fresh = candidates.filter((u) => !used.has(u));
-    const pool = fresh.length ? fresh : candidates;
+    // 아직 아무도 쓰지 않은 그림이 남은 첫 묶음에서 고른다. 모두 쓰였으면 기본 묶음에서 겹쳐 쓴다
+    const pool = tiers.map((t) => t.filter((u) => !used.has(u))).find((t) => t.length) ?? tiers[0];
     url = pool[hash(seed, 41) % pool.length];
     chosenUrls.set(cacheKey, url);
   }

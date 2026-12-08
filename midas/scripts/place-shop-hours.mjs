@@ -14,7 +14,7 @@ const TMX = join(here, '..', '..', '등잔주-Tiled', '등잔주-광장마을.tm
 const SHOPS = JSON.parse(readFileSync(join(here, '..', 'data', 'shopHours.json'), 'utf8'));
 const dry = process.argv.includes('--dry');
 let src = readFileSync(TMX, 'utf8');
-const W = 304, H = 216, REACH = 6;
+const W = Number(src.match(/<map\b[^>]*\bwidth="(\d+)"/)[1]), H = Number(src.match(/<map\b[^>]*\bheight="(\d+)"/)[1]), REACH = 6;
 const L = {};
 for (const m of src.matchAll(/<layer id="[0-9]+" name="([^"]+)"[^>]*><data encoding="csv">([^]*?)<\/data>/g)) {
   L[m[1]] = m[2].trim().split(/[^0-9]+/).map(Number);

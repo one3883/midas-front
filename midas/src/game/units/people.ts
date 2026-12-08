@@ -5,7 +5,7 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, pass, pillarH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, houses, pass, pillarH, wizardH } from '../map/map';
 import { addChronicle } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
@@ -226,6 +226,7 @@ export function initPeople() {
   }
   addShopFamily();
   addFisherFamily();
+  addWizardFamily();
   initLifeStories();
 }
 
@@ -255,6 +256,25 @@ export function addFisherFamily(): Npc[] {
     mk('낚시꾼', fishHouse, 34 + R(12), { gender: 'M', name: newName(MALE_NAMES) }),
     mk('낚시꾼', fishHouse, 30 + R(12), { gender: 'F', name: newName(FEMALE_NAMES) }),
     mk('아이', fishHouse, 10 + R(3)),
+  ];
+}
+
+/**
+ * 영주 저택 동쪽 마법사 저택의 마법사 가족 (기존 16가구 60명과 별도).
+ * 마을 사람들이 '마법사'라 부를 뿐, 실제로는 심판관도 모르는 재질과 유물을 파고드는 학자 집안이다.
+ * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
+ */
+export function addWizardFamily(): Npc[] {
+  if (!wizardH) return [];
+  wizardH.money = Math.max(wizardH.money, 160);
+  wizardH.hunger = 0;
+  wizardH.tier = '상';
+  wizardH.householdLabel = '첨탑의 마법사 저택';
+  return [
+    mk('마법사', wizardH, 90 + R(200), { gender: 'M', name: newName(MALE_NAMES), mat: '심판관도 몰랐다는 무언가' }),
+    mk('마법사', wizardH, 60 + R(120), { gender: 'F', name: newName(FEMALE_NAMES), mat: '심판관도 몰랐다는 무언가' }),
+    mk('마법사 제자', wizardH, 21 + R(4)),
+    mk('아이', wizardH, 11 + R(3)),
   ];
 }
 

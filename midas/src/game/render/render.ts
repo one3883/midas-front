@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
+import { B, BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, generalStore, innH, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -219,14 +219,17 @@ export function render() {
     }
   }
   // ── 1⅞) 잡화점 (Wild West Town STORE) & 중앙 여관 (Medieval City 2층 여관) ──
-  if (inside < 0 && SHEET.wildWestStore && 49 >= camX - 2 && 178 >= camY - 2 && 39 <= camX + cols + 2 && 164 <= camY + rows + 2) {
-    stage.setDepth(0.1 + 177 * 0.001 + 0.0002);
-    stage.image(SHEET.wildWestStore, (39 - camX) * S, (164 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(44, 177)));
+  // 두 그림은 문 위치를 기준으로 놓는다 (잡화점 그림 왼쪽 위 = 문 −5, −14 / 여관 그림 = 문 −10.5, −15)
+  const [sdx, sdy] = generalStore.door;
+  if (inside < 0 && SHEET.wildWestStore && sdx + 5 >= camX - 2 && sdy >= camY - 2 && sdx - 5 <= camX + cols + 2 && sdy - 14 <= camY + rows + 2) {
+    stage.setDepth(0.1 + (sdy - 1) * 0.001 + 0.0002);
+    stage.image(SHEET.wildWestStore, (sdx - 5 - camX) * S, (sdy - 14 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(sdx, sdy - 1)));
   }
   const drawCentralInn = inside < 0 && !!SHEET.centralInn;
-  if (drawCentralInn && 169.5 >= camX - 2 && 131 >= camY - 2 && 147.5 <= camX + cols + 2 && 115 <= camY + rows + 2) {
-    stage.setDepth(0.1 + 130 * 0.001 + 0.0002);
-    stage.image(SHEET.centralInn, (147.5 - camX) * S, (115 - camY) * S, 176 * z, 128 * z).setTint(overheadTintOf(I(158, 130)));
+  const [idx, idy] = innH.door;
+  if (drawCentralInn && idx + 11.5 >= camX - 2 && idy + 1 >= camY - 2 && idx - 10.5 <= camX + cols + 2 && idy - 15 <= camY + rows + 2) {
+    stage.setDepth(0.1 + idy * 0.001 + 0.0002);
+    stage.image(SHEET.centralInn, (idx - 10.5 - camX) * S, (idy - 15 - camY) * S, 176 * z, 128 * z).setTint(overheadTintOf(I(idx, idy)));
   }
   // ── 1⁹) 가축 축사 (Minifantasy Farm). 밖에서는 빨간 축사 건물, 안에 들어가면 짚 깔린 바닥과 가축 ──
   for (const barn of G.barns) {

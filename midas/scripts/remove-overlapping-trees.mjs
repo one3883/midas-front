@@ -15,9 +15,9 @@ const repo = join(here, '..', '..');
 const TMX = join(repo, '등잔주-Tiled', '등잔주-광장마을.tmx');
 const ART = join(repo, 'Minifantasy-as');
 const dry = process.argv.includes('--dry');
-const W = 304, H = 216;
 
 let src = readFileSync(TMX, 'utf8');
+const W = Number(src.match(/<map\b[^>]*\bwidth="(\d+)"/)[1]), H = Number(src.match(/<map\b[^>]*\bheight="(\d+)"/)[1]);
 const L = {};
 for (const m of src.matchAll(/<layer id="[0-9]+" name="([^"]+)"[^>]*><data encoding="csv">([^]*?)<\/data>/g)) {
   L[m[1]] = m[2].trim().split(/[^0-9]+/).map(Number);
