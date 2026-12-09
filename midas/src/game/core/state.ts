@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { ArtisanMood, BarnSite, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, Expedition, FestivalState, BarnSite, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -92,6 +92,10 @@ export const G = {
   artisanMood: null as ArtisanMood | null, // 장인 변환 충동 · 유물 제작 상태 머신
   lastMoodDay: -99,
   craftedRelics: {} as Record<string, CraftedRelic>,
+  festival: null as FestivalState | null, // 계절 축제 품평회 (village/festival.ts)
+  expedition: null as Expedition | null, // 헌터·경비병 바깥 원정 (village/expedition.ts)
+  lastExpeditionDay: 0,
+  outerGathered: {} as Record<string, number>, // 바깥 지대별 주인공이 마지막으로 재료를 뒤진 날 (village/outerZones.ts)
   chronicle: [] as ChronicleEntry[], // 마을 연대기: 원인 → 결과 사슬 (village/chronicle.ts)
   nextChronicleId: 1,
   secrets: [] as VillageSecret[], // 4번: 마을 내 비밀 은닉 · 여관 소문 수사 사건

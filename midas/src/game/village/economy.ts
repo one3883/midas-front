@@ -9,7 +9,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
-import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, pass, tile } from '../map/map';
+import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
 import { D8, bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
@@ -40,6 +40,7 @@ import { noteRecent } from './recent';
 import { addChronicle } from './chronicle';
 import { rumor } from './rumor';
 import { createSecret } from './secrets';
+import { leaveAftermath, reportDisturbance } from './disturbance';
 import { CROPS } from '../map/crops';
 
 /** 하루 결산 (21시). 헌터 핵 정산 → 곳간 실제 식량으로 저녁 식사 → 겨울 보온석 지출 및 관리인 수금 */
@@ -270,6 +271,8 @@ function catchThief(n: Npc, v: Building | undefined) {
   clearTheft(n, true);
   n.jailedUntil = G.mins + 1440 * 2;
   log(`밤사이 ${J(n.name, '이', '가')} 남의 집에서 도둑질하다 경비병에게 잡혔다.`);
+  reportDisturbance('theft', n.x, n.y, `${J(n.name, '이', '가')} 도둑질하다 경비병에게 붙잡혔다`);
+  if (v) leaveAftermath(...outsideOf(v), 'repair'); // 비집고 들어가려던 문을 아침에 덧대 고친다
   addChronicle({ kind: 'theft', text: `${J(n.name, '이', '가')} ${v ? houseName(v) + ' 집에서 ' : ''}도둑질하다 붙잡혔다.`, who: [n.id], houses: [B.indexOf(n.home), v ? B.indexOf(v) : -1] });
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대. 식구들이 굶는다더니.`);
   if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);
@@ -419,6 +422,7 @@ function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
     const spot: 'pantry' | 'chest' | 'hidden' =
       th.source === 'chest' ? 'chest' : th.source === 'hidden' ? 'hidden' : 'pantry';
     v.robbedLog = [...(v.robbedLog ?? []), { day: dayOf(), what, spot }].slice(-5);
+    leaveAftermath(...outsideOf(v), 'crate'); // 아침에 문 앞에 뒤집힌 상자와 쏟아진 짐이 남는다
   }
   if (chance(0.55)) createSecret({ kind: 'theftRing', house: n.home, culprit: n, lootWhat: what || undefined });
   clearTheft(n);

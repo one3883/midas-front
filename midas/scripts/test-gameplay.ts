@@ -97,6 +97,9 @@ import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
 import { COPING_RELIEF, breakdownOf, copingOf, copingReliefToday } from '../src/game/units/coping';
 import { plan } from '../src/game/units/schedule';
+import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
+import { expeditionEvents } from '../src/game/village/expedition';
+import { OUTER_ZONES } from '../src/game/village/outerZones';
 import { canWorkNpc } from '../src/game/village/farmEconomy';
 import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
@@ -806,6 +809,64 @@ const drainDialog = (pick?: string) => {
   }
   assert.equal(dialogOpen(), false, '대화창이 닫혀야 함');
 };
+
+// 18-1. 계절 축제: 412년 12월 10일(39일째) 겨울 잔치. 영주가 심사대를 지키고, 1등이면 상금 30닢
+{
+  const fd = 39;
+  assert.equal(festivalOf(fd)?.season, '겨울', '12월 10일은 겨울 축제 날이어야 함');
+  assert.equal(festivalOf(fd - 1), null, '축제 날이 아닌 날에는 축제가 없어야 함');
+  G.festival = null;
+  G.mins = fd * 1440 + FEST_OPEN;
+  festivalEvents(fd, FEST_OPEN);
+  assert.ok(G.festival?.d === fd && G.festival.entries.length > 0, '축제가 열리면 마을 사람이 물건을 내야 함');
+  const lordNpc = G.npcs.find((n) => n.job === '영주')!;
+  assert.equal(plan(lordNpc, 12).key, 'festJudge', '축제 시간에 영주는 심사대를 지켜야 함');
+  G.festival!.entries.push({ name: P.name, item: 'stew', score: 9999, player: true });
+  const money0 = G.money;
+  G.mins = fd * 1440 + FEST_JUDGE;
+  festivalEvents(fd, FEST_JUDGE);
+  assert.ok(G.festival!.judged, '15시에 심사해야 함');
+  assert.equal(G.money - money0, 30, '1등 상금은 30닢');
+  drainDialog();
+  G.paused = false;
+  G.festival = null;
+}
+
+// 18-1b. 성 안 포장도로: 광장(축제 자리)은 포장도로이고, 성 밖 흙길은 포장도로가 아니다
+{
+  const { festivalSpot, pavedAt } = await import('../src/game/map/map');
+  const { ROAD } = await import('../src/game/map/tiles');
+  assert.ok(pavedAt(...festivalSpot), '광장 한가운데는 성 안 포장도로여야 함');
+  let paved = 0, dirt = 0;
+  for (let i = 0; i < tile.length; i++) if (pavedAt(i % W, Math.floor(i / W))) paved++; else if (tile[i] === ROAD) dirt++;
+  assert.ok(dirt > 200, `성 밖 흙길까지 포장도로로 잡혔다 (흙길 ${dirt}칸)`);
+  assert.ok(paved > 500, `성 안 포장도로 칸이 너무 적다: ${paved}`);
+}
+
+// 18-2. 바깥 원정: 헌터·경비병이 07:00에 모여 나가고, 17:00에 돌아와 장인이 기다리던 지대 재료를 건넨다
+{
+  const ed = 60;
+  G.expedition = null;
+  G.lastExpeditionDay = 0;
+  G.mins = ed * 1440 + 7 * 60;
+  expeditionEvents(ed, 7 * 60);
+  const ex = G.expedition!;
+  assert.ok(ex && ex.members.length >= 2, '원정대는 두 사람 이상이어야 함');
+  const member = G.npcs.find((n) => n.id === ex.members[0])!;
+  G.mins = ed * 1440 + 10 * 60;
+  assert.equal(plan(member, 10).key, 'expField', '원정 날 낮에는 바깥 지대에 나가 있어야 함');
+  G.artisanMood = null;
+  G.lastMoodDay = -99;
+  const smithNow = G.npcs.find((n) => n.job === '대장장이')!;
+  const moodEx = startArtisanMood(smithNow, ed, 'knot');
+  moodEx.rareId = OUTER_ZONES.find((z) => z.zone === ex.zone)!.mat;
+  G.mins = ed * 1440 + 17 * 60;
+  expeditionEvents(ed, 17 * 60);
+  assert.ok(ex.done, '17시에 원정을 정산해야 함');
+  assert.ok(moodEx.trophyDone, '원정대가 장인이 기다리던 지대 재료를 건네야 함');
+  G.artisanMood = null;
+  G.expedition = null;
+}
 const layerOk = (n: (typeof G.npcs)[number]) => canBeConfidant(n) && !!n.life && !!n.home && n.home !== P.home;
 const [lA, lB, lC] = G.npcs.filter(layerOk);
 G.confidants = [lA.id, lB.id, lC.id];
@@ -3138,8 +3199,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     if (t === TREE) acc.push(idx);
     return acc;
   }, [] as number[]);
-  // 성벽 마을 지도는 북서 호숫가 숲을 걷어내고 채석장을 깔아 숲이 줄었다(죽은 숲 나무는 밑동이 1칸). 밑동 인식 여부만 본다
-  assert.ok(treeCells.length >= 200, 'TREE 충돌 타일이 충분히 등록되어야 함');
+  // 성벽 마을 지도는 북서 호숫가 숲을 걷어내고 채석장을 깔아 숲이 줄었다. 남서 단풍 숲은 통째로 막는 소품 그림(STALL)이라 나무 칸에 들지 않는다. 밑동 인식 여부만 본다
+  assert.ok(treeCells.length >= 100, `TREE 충돌 타일이 충분히 등록되어야 함 (${treeCells.length})`);
   const treeIdx = treeCells.find((idx) => {
     const x = idx % W;
     const y = (idx / W) | 0;
@@ -3262,7 +3323,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
       if (!reach[ni] && epass(nx, ny)) { reach[ni] = 1; queue.push(ni); }
     }
   }
-  for (const zone of ['산악 요새', '북쪽 채석장', '서쪽 폐허', '안개 숲 묘지', '변이 지대', '남문 밖 밭', '동쪽 기차역']) {
+  for (const zone of ['산악 요새', '북쪽 채석장', '서쪽 폐허', '단풍 거석 성소', '변이 지대', '남문 밖 밭', '동쪽 기차역']) {
     const d = places.find((p) => p.type === 'district' && p.name === zone);
     assert.ok(d, `지도에 ${zone} 구역이 있어야 함`);
     const x0 = Math.floor(Number(d!.x) / 8), y0 = Math.floor(Number(d!.y) / 8);

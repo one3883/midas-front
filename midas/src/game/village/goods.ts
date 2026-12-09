@@ -8,6 +8,10 @@ export interface GoodInfo {
   unit: string;
   price: number;
   foodMeals: number; // 0이면 비식량, 양수면 1단위당 식사 끼니 수
+  /** 바깥 지대의 드문 재료: 선물 취향표에 넣지 않는다 */
+  rare?: boolean;
+  /** 소지품 설명 (없으면 기본 문장) */
+  desc?: string;
 }
 
 export const GOODS: Record<string, GoodInfo> = {
@@ -21,6 +25,11 @@ export const GOODS: Record<string, GoodInfo> = {
   stew: { name: '따뜻한 식사', unit: '그릇', price: 5, foodMeals: 4 },
   cloth: { name: '방한복·작업복', unit: '벌', price: 8, foodMeals: 0 },
   tool: { name: '농기구·날', unit: '점', price: 6, foodMeals: 0 },
+  // 바깥 지대의 드문 재료 (village/outerZones.ts). 장인의 영감 재료가 되고, 원정대가 잡화점에 넘긴다
+  fortIron: { name: '요새 녹쇠', unit: '덩이', price: 12, foodMeals: 0, rare: true, desc: '산악 요새 무너진 성채에서 뜯어 온 오래된 쇳덩이. 녹 속이 아직 단단해 대장장이가 탐낸다.' },
+  ruinStone: { name: '신전 돌조각', unit: '조각', price: 12, foodMeals: 0, rare: true, desc: '서쪽 폐허 무너진 신전에서 주운 돌조각. 옛 무늬가 새겨져 있다.' },
+  mapleResin: { name: '붉은 단풍 진', unit: '병', price: 10, foodMeals: 0, rare: true, desc: '단풍 거석 성소의 붉은 단풍에서 받은 끈끈한 진. 굳으면 가죽과 천을 질기게 붙인다.' },
+  mutantScale: { name: '변이 비늘', unit: '장', price: 16, foodMeals: 0, rare: true, desc: '철교 건너 변이 지대 짐승에게서 벗긴 비늘. 가볍고 칼이 잘 들지 않는다.' },
 };
 
 /** 21시 저녁 식사로 곧바로 먹을 수 있는 완성 식품·유제품 우선순위 */

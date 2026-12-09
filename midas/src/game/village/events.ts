@@ -21,6 +21,8 @@ import { collectTax, spawnKnight } from './federation';
 import { checkCulprit, mysteryEvents } from './mystery';
 import { noteRecent } from './recent';
 import { idleRumor, rumor } from './rumor';
+import { festivalEvents } from './festival';
+import { expeditionEvents } from './expedition';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
@@ -40,6 +42,10 @@ export function timedEvents(d: number, t: number) {
   // 05:00 하루 일지 초기화
   if (t === 5 * 60) resetDailyEconomyLogs();
   stepTradeEconomy(d, t);
+  // 계절 축제 (3·6·9·12월 10일 11:00~16:00 광장 품평회)
+  festivalEvents(d, t);
+  // 헌터·경비병 바깥 원정 (07:00 출발, 17:00 정산)
+  expeditionEvents(d, t);
   // 낮 농사 시간(05:00~17:30): 모자란 일손을 구한다
   if (t >= 5 * 60 && t <= 17 * 60 + 30 && t % 10 === 0) assignLaborJobs(t / 60);
   // 18:30 품일 정산 (이후 일꾼이 장터에서 식량을 살 수 있도록 여유를 둔다)

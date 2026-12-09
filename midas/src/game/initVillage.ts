@@ -37,6 +37,10 @@ export function initVillage() {
   G.artisanMood = null;
   G.lastMoodDay = -99;
   G.craftedRelics = {};
+  G.festival = null;
+  G.expedition = null;
+  G.lastExpeditionDay = 0;
+  G.outerGathered = {};
   G.secrets = [];
   G.nextSecretId = 1;
   G.rumorFeed = [];

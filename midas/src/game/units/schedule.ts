@@ -8,13 +8,15 @@ import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
-  fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
+  festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
   tailorShopH, wasteT, B, bidA, I,
 } from '../map/map';
 import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
 import { buildSiteById } from '../village/construction';
+import { festivalPlanFor } from '../village/festival';
+import { expeditionPlanFor, expeditionSpots } from '../village/expedition';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { lostParts } from './body';
@@ -289,6 +291,9 @@ export function plan(n: Npc, h: number): Plan {
   if (n.nomad) {
     return { key: 'nomad', label: '집 지을 돈이 없어 바깥을 배회한다', zone: h % 2 < 1 ? 'market' : 'patrol', wander: 1 };
   }
+  // 바깥 지대 원정 날과 이튿날 의원 걸음 (village/expedition.ts)
+  const exPlan = expeditionPlanFor(n, dayOf(), h);
+  if (exPlan) return exPlan;
   const theftPlan = theftPlanFor(n);
   if (theftPlan) return theftPlan;
   const d = dayOf();
@@ -301,6 +306,8 @@ export function plan(n: Npc, h: number): Plan {
   const job = activeLaborJobOf(n);
   if (job && h >= 5 && h < 18.5) return { key: 'labor', label: `${job.fieldLabel ?? '남의 밭'} 일손을 돕는다`, zone: 'field' };
   const base = baseplan(n, h);
+  const fest = festivalPlanFor(n, d, h, base);
+  if (fest) return fest;
   if (!base.duty && base.key !== 'sleep') {
     const mp = marketPlanFor(n, h);
     if (mp) return mp;
@@ -340,6 +347,15 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     field: fieldT,
     market: marketT,
     square: squareT.length ? squareT : marketT,
+    expRally: (() => {
+      const s = expeditionSpots('expRally');
+      return s.length ? s : gateT;
+    })(),
+    expField: (() => {
+      const s = expeditionSpots('expField');
+      return s.length ? s : gateT;
+    })(),
+    festJudge: festivalJudgeT.length ? festivalJudgeT : squareT.length ? squareT : marketT,
     school: school.floors,
     desk: school.desks!,
     tdesk: [offset(school.door, 0, -3)],

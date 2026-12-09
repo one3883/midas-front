@@ -24,9 +24,61 @@ const PALETTE: Record<string, string> = {
   g: '#c8b898', // 밀랍 그늘
   s: '#8a94a6', // 강철
   S: '#d2dae6', // 강철 밝은 면
+  o: '#7a3e22', // 녹
+  O: '#b8683a', // 녹 밝은 면
+  t: '#7e786c', // 옛 돌
+  T: '#c6bea8', // 옛 돌 밝은 면
+  q: '#d07a1e', // 단풍 진
+  Q: '#f4b04a', // 단풍 진 밝은 면
+  v: '#3e7a5e', // 변이 비늘
+  V: '#8fd6a6', // 변이 비늘 밝은 면
 };
 
 const ART: Record<string, string[]> = {
+  // 요새 녹쇠: 녹이 슨 쇳덩이
+  fortIron: [
+    '........',
+    '..kkkk..',
+    '.kOOosk.',
+    'kOoosSsk',
+    'kooOossk',
+    'kosoooOk',
+    '.kkoook.',
+    '...kkk..',
+  ],
+  // 신전 돌조각: 무늬가 남은 깨진 돌
+  ruinStone: [
+    '........',
+    '...kkk..',
+    '..kTTtk.',
+    '.kTtTTtk',
+    'kTtkkTtk',
+    'kTtTtttk',
+    '.kttttk.',
+    '..kkkk..',
+  ],
+  // 붉은 단풍 진: 마개 막은 작은 병에 든 호박빛 진
+  mapleResin: [
+    '...kk...',
+    '..kcck..',
+    '..kwwk..',
+    '.kqQqqk.',
+    'kqQqqrqk',
+    'kqqqqqqk',
+    '.kqqqqk.',
+    '..kkkk..',
+  ],
+  // 변이 비늘: 초록빛 겹비늘 한 장
+  mutantScale: [
+    '...kk...',
+    '..kVVk..',
+    '.kVvvVk.',
+    'kVvVVvVk',
+    'kvVvvVvk',
+    '.kvVVvk.',
+    '..kvvk..',
+    '...kk...',
+  ],
   // 사흘 이슬: 코르크로 막은 작은 병에 든 푸른 이슬
   dew: [
     '...kk...',

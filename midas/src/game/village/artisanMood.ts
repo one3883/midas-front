@@ -9,7 +9,8 @@
 //   4) 기한 내 실패 시 모자란 재료를 자기 몸 변환으로 메우려다 반쯤 뒤틀려 폭주 → 5대 욕구(먹이)·사흘 이슬 진정 시 인간 구출 가능
 
 import { J } from '../core/korean';
-import { chance, rpick } from '../core/random';
+import { reportDisturbance } from './disturbance';
+import { chance, hash01, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { ArtisanMood, Building, Foe, LimbName, Npc } from '../core/types';
@@ -22,6 +23,8 @@ import { addBond } from '../units/relations';
 import { transferLifeToTwisted } from './lifeStories';
 import { addChronicle, chainOf } from './chronicle';
 import { rumor } from './rumor';
+import { OUTER_ZONES, outerZoneOfMat } from './outerZones';
+import { ITEM_NAMES } from '../player/inventory';
 
 const MOOD_COOLDOWN_DAYS = 10;
 const MOOD_FORCE_DAYS = 14;
@@ -88,6 +91,9 @@ export function startArtisanMood(
   );
   const specialType: 'knot' | 'matPart' = forceSpecial ?? (donors.length && chance(0.55) ? 'matPart' : 'knot');
   const specialMat = specialType === 'matPart' && donors.length ? rpick(donors).mat : artisan.mat;
+  // 가죽·고기 대신 받아 주는 바깥 지대 재료: 대장장이는 쇠·돌·비늘, 재봉사는 진·비늘 쪽을 떠올린다 (해시라 사건 난수를 건드리지 않는다)
+  const rarePool = OUTER_ZONES.filter((z) => (isSmith ? z.mat !== 'mapleResin' : z.mat !== 'fortIron'));
+  const rareId = rarePool[Math.floor(hash01(d, artisan.id, 5) * rarePool.length)].mat;
 
   const mood: ArtisanMood = {
     npcId: artisan.id,
@@ -102,6 +108,7 @@ export function startArtisanMood(
     specialMat,
     trophyDone: false,
     specialDone: false,
+    rareId,
     deadline: G.mins + NEED_HOURS * 60,
   };
   G.artisanMood = mood;
@@ -110,7 +117,7 @@ export function startArtisanMood(
   artisan.key = 'mood';
   artisan.label = `${relicId === 'excalibur' ? '성검' : '비상의 옷'} 구상에 사로잡혀 작업장을 지킨다`;
 
-  const reqText = `${trophyId === 'hide' ? '가죽 2장' : '고기 2덩이'}과 ${specialType === 'knot' ? '뒤틀림 핵 1개' : `${specialMat} 재질 조각`}`;
+  const reqText = `${trophyId === 'hide' ? '가죽 2장' : '고기 2덩이'}(또는 ${outerZoneOfMat(rareId)?.zone ?? '바깥'}의 ${ITEM_NAMES[rareId] ?? rareId} 1개)과 ${specialType === 'knot' ? '뒤틀림 핵 1개' : `${specialMat} 재질 조각`}`;
   log(`${workB.name} 안으로 ${J(artisan.name, '이', '가')} 틀어박혔다. 영감에 사로잡혀 ${reqText}을(를) 찾고 있다.`);
   rumor(`${artisan.name}이(가) ${workB.name}에 틀어박혀 아무도 못 들어오게 한대. ${reqText}만 구해 오면 전설을 빚겠대.`);
   return mood;
@@ -129,6 +136,9 @@ export function submitMoodMaterials(artisan: Npc): { submitted: string[]; starte
     if (countItem(P.inv, mood.trophyId) >= mood.trophyQty && removeItem(P.inv, mood.trophyId, mood.trophyQty)) {
       mood.trophyDone = true;
       submitted.push(`${label} ${mood.trophyQty}${mood.trophyId === 'hide' ? '장' : '덩이'}`);
+    } else if (mood.rareId && countItem(P.inv, mood.rareId) > 0 && removeItem(P.inv, mood.rareId, 1)) {
+      mood.trophyDone = true;
+      submitted.push(`${ITEM_NAMES[mood.rareId] ?? mood.rareId} 1개`);
     }
   }
 
@@ -153,15 +163,35 @@ export function submitMoodMaterials(artisan: Npc): { submitted: string[]; starte
     log(`${J(artisan.name, '에게', '에게')} ${J(submitted.join(', '), '을', '를')} 공방 문 너머로 건넸다.`);
   }
 
+  if (startCraftingIfReady(mood, artisan)) return { submitted, startedCrafting: true };
+  return { submitted, startedCrafting: false };
+}
+
+/** 두 재료가 다 모였으면 제작을 시작한다 */
+function startCraftingIfReady(mood: ArtisanMood, artisan: Npc): boolean {
   if (mood.trophyDone && mood.specialDone) {
     mood.phase = 'crafting';
     mood.craftUntil = G.mins + CRAFT_HOURS * 60;
     artisan.label = `${mood.relicName} 제작에 몰두하고 있다`;
     log(`${J(artisan.name, '이', '가')} 재료를 받아 들자 공방 화덕과 작업대에서 영롱한 빛이 새어 나오기 시작한다! (6시간 소요)`);
     rumor(`${moodBuilding(mood)?.name ?? '공방'} 창문에서 ${mood.specialMat} 빛깔 광채가 새어 나온대.`);
-    return { submitted, startedCrafting: true };
+    return true;
   }
-  return { submitted, startedCrafting: false };
+  return false;
+}
+
+/**
+ * 원정대가 장인이 떠올린 바깥 지대 재료를 가져왔을 때 (village/expedition.ts).
+ * 가죽·고기 몫을 채웠으면 true
+ */
+export function deliverRareToMood(mat: string, from: string): boolean {
+  const mood = G.artisanMood;
+  const artisan = artisanOfMood(mood);
+  if (!mood || !artisan || mood.phase !== 'need' || mood.trophyDone || mood.rareId !== mat) return false;
+  mood.trophyDone = true;
+  log(`${from} ${J(artisan.name, '에게', '에게')} ${ITEM_NAMES[mat] ?? mat}를 공방 문 너머로 건넸다.`);
+  startCraftingIfReady(mood, artisan);
+  return true;
 }
 
 const LIMB_NAMES: LimbName[] = ['왼팔', '오른팔', '왼다리', '오른다리'];
@@ -314,6 +344,7 @@ function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
   for (const m of family(artisan.home)) addTrauma(m, 25);
   G.artisanMood = null;
 
+  reportDisturbance('artisan', f.x, f.y, `${workB?.name ?? '공방'}에서 ${J(artisan.name, '이', '가')} 반쯤 뒤틀려 날뛴다`, 240);
   log(`${workB?.name ?? '공방'} 안에서 둔탁한 비명이 울린다! ${J(artisan.name, '이', '가')} 제 몸을 떼어내려다 제어를 놓쳐 반쯤 뒤틀려 버렸다! (먹이·사흘 이슬로 진정시켜 구출 가능)`);
   rumor(`${J(artisan.name, '이', '가')} 공방에서 미쳐 날뛰다 반쯤 뒤틀렸대. 아직 완전히 넘어간 건 아니라던데…`);
 }

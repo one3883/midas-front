@@ -79,6 +79,7 @@ export function describeItem(id: string): string {
   if (crop) return `거둔 ${crop.name}. ${J(`한 ${crop.unit}`, '으로', '로')} ${crop.foodMeals}끼를 먹는다.`;
   const good = GOODS[id];
   if (good) {
+    if (good.desc) return good.desc;
     if (good.foodMeals > 0) return `상인이나 여관에서 구한 ${good.name}. 먹으면 배고픔을 달래고 기력을 회복한다 (${good.foodMeals}끼분).`;
     return `마을 장터에서 쓰이는 ${good.name}. 잡화점이나 거래에 쓸 수 있다.`;
   }

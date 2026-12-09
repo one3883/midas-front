@@ -6,7 +6,7 @@
 //   - 성 안: 영주 저택(Castles & Strongholds)·마법사 저택(Wizards Academy)·바이킹·서부·현대·중세 구역
 //   - 성 밖(민가 없음): 남문 밖 밭, 철도(서쪽 터널 → 남문 건널목 → 동쪽 기차역 → 강 철교),
 //            북서 단풍 숲·폭포·거석 성소·호수, 북쪽 산악 요새·던전 입구, 북동 비행선 승강장,
-//            서쪽 사막 유적, 남서 안개 숲·묘지·소각로, 강 건너 변이 지대·감시탑
+//            서쪽 사막 유적, 남서 단풍 숲·거석 성소(무덤 터)·숲속 돌 가마(소각로), 강 건너 변이 지대·감시탑
 // 프리메이드 그림은 8×8 조각으로 잘라 같은 조각을 하나로 합친 아틀라스 4장(Minifantasy-as/_midas_map/)으로 만든다.
 //   지형(걸을 수 있음, '초지') · 구조물(막힘, '건물과 풍차') · 소품(막힘, '울타리·우물·장터') · 장식(걸을 수 있음, '작물')
 // 끝나면: remove-overlapping-trees → place-signposts → place-shop-hours → build-paper-map 순서로 돌린다.
@@ -376,15 +376,6 @@ const MS_GROUND = stack(MS, ['Premade_Exterior_l-bg.png', 'Premade_Exterior_a-sh
 const MS_SOLID = stack(MS, ['Premade_Exterior_k-jagged_cliffs.png', 'Premade_Exterior_j-snow_1.png', 'Premade_Exterior_i-structures_built_into_cliffs.png',
   'Premade_Exterior_f-battlements_and_rooftops.png', 'Premade_Exterior_e-snow_2.png', 'Premade_Exterior_d-doors_windows.png']);
 const MS_PROPS = img(join(MS, 'Premade_Exterior_h-props.png'));
-const GH = 'Minifantasy_Gloom_Hollows_v1.0/Minifantasy_Gloom_Hollows_Assets/Premade/_Separate_Layers';
-const GH_GROUND = stack(GH, ['Premade_o-ground.png', 'Premade_n-ruins_floor.png', 'Premade_b-shadows.png', 'Premade_f-bioluminescent_lichen.png', 'Premade_i-stairs.png']);
-const GH_MUSH = img(join(GH, 'Premade_e-mushrooms.png'));
-const GH_CRYSTAL = img(join(GH, 'Premade_g-crystals_and_rocks.png'));
-const GH_RUINS = stack(GH, ['Premade_l-other_walls.png', 'Premade_h-ruins.png', 'Premade_d-ruins_debris.png']);
-const NC = 'Minifantasy_Necropolis_v1.0/Minifantasy_Necropolis_Assets/PremadeScenes/Exterior/SeparateLayers';
-const NC_FENCE = img(join(NC, 'Premade_i-perimeter.png'));
-const NC_PROPS = stack(NC, ['Premade_c-props.png', 'Premade_j-bonepiles.png']);
-const NC_GROUND = stack(NC, ['Premade_m-bg.png', 'Premade_l-corruptedland.png']);
 const TW = img('Minifantasy_Towers_v1.0/Towers/Meadow_Towers_Mockup.png', 10);
 const RAIL = img('Minifantasy_Trains_v1.0/Minifantasy_Trains_Assets/_Railways/Railway/Railway.png');
 const TRAIN = img('Minifantasy_Trains_v1.0/Minifantasy_Trains_Assets/Steam Trains/__Premades/Premades.png');
@@ -817,6 +808,51 @@ sprinkle(MC_IPROPS, mcProps, modernR, 16, 31);
 sprinkle(MC_IPROPS, mcProps, { x0: IN.x0, y0: WEST_HEDGE_Y, x1: IN.x1, y1: IN.y1 }, 30, 17);
 sprinkle(MC_IPROPS, mcProps, { x0: plazaR.x - 4, y0: IN.y0, x1: plazaR.x + plazaR.w, y1: AVE_Y + 30 }, 6, 21);
 
+// 광장 축제 장터 (Medieval Carnival 모형 장면의 천막·좌판·진열 상자): 광장 윗변 양쪽과 네 귀퉁이에 앉힌다.
+// 성에서 내려오는 가운데 길(분수 세로줄 ±4칸)과 분수 둘레, 축제 때 쓰는 천막 자리(render/festivalProps.ts)는 비운다
+{
+  const CDIR = 'Minifantasy_Medieval_Carnival_v1.1/Minifantasy_Medieval_Carnival_Assets/_Premade Scene/Separate Layers';
+  const CARN = stack(CDIR, ['Premade_h-shadows.png', 'Premade_b-attractions.png', 'Premade_c-props.png', 'Premade_d-tents.png', 'Premade_g-propsintents.png']);
+  const R = { // 모형 장면 속 그림 자리 (픽셀)
+    redTent: { x: 135, y: 72, w: 30, h: 33 }, blueTent: { x: 215, y: 88, w: 26, h: 33 }, sunTent: { x: 167, y: 120, w: 27, h: 33 },
+    redStall: { x: 33, y: 81, w: 23, h: 29 }, greenStall: { x: 65, y: 89, w: 31, h: 29 }, lilacStall: { x: 353, y: 74, w: 22, h: 28 },
+    skyStall: { x: 105, y: 161, w: 37, h: 32 }, orangeStall: { x: 58, y: 168, w: 37, h: 32 },
+    shelf: { x: 36, y: 36, w: 47, h: 45 }, crates1: { x: 269, y: 189, w: 29, h: 12 }, crates2: { x: 301, y: 189, w: 29, h: 12 }, crates3: { x: 333, y: 189, w: 29, h: 12 },
+  };
+  const fx = plazaR.x + Math.floor(plazaR.w / 2) - 1; // 분수 세로줄
+  const hasPx = (tx, ty) => ['prop', 'solid'].some((l) => { for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (C[l].data[((ty * T + y) * PW + tx * T + x) * 4 + 3]) return true; return false; });
+  const ok = (tx, ty, w, h) => {
+    for (let y = 0; y <= h; y++) for (let x = 0; x < w; x++) { // 아랫줄 한 칸은 비워 앞으로 지나갈 수 있게
+      const X = tx + x, Y = ty + y, i = I(X, Y);
+      if (!L[LAYER.court][i] || L[LAYER.prop][i] || L[LAYER.struct][i] || hasPx(X, Y) || forceProp[i] || forceSolid[i]) return false;
+      if (Math.abs(X - fx) <= 4 || (Y >= AVE_Y - 4 && Y < AVE_Y + 3)) return false; // 가운데 길·큰길 어귀
+      if (Math.abs(X - fx) <= 9 && Y >= plazaR.y + 12 && Y <= plazaR.y + 27) return false; // 분수 둘레·축제 천막 자리
+    }
+    return true;
+  };
+  const place = (b, x0, y0, x1, y1) => { // (x0,y0)부터 x1 쪽으로, 다음 줄로 훑어 처음 맞는 자리
+    const w = Math.ceil(b.w / T), h = Math.ceil(b.h / T), sx = Math.sign(x1 - x0) || 1, sy = Math.sign(y1 - y0) || 1;
+    for (let y = y0; sy > 0 ? y <= y1 : y >= y1; y += sy) for (let x = x0; sx > 0 ? x <= x1 : x >= x1; x += sx) if (ok(x, y, w, h)) {
+      artBlock('prop', CARN, b, x, y, 12); return [x, y];
+    }
+    return null;
+  };
+  const top = plazaR.y + 1, L0 = plazaR.x + 6, R0 = plazaR.x + plazaR.w - 7;
+  const P = plazaR, cy = P.y + 18; // 분수 줄
+  const placed = [
+    // 윗변: 왼쪽 붉은 줄무늬 둥근 천막·초록 좌판·붉은 좌판, 오른쪽 푸른 둥근 천막·점술 천막·보라 좌판
+    place(R.redTent, fx - 5, top, L0, top + 2), place(R.greenStall, fx - 5, top, L0, top + 3), place(R.redStall, fx - 5, top, L0, top + 3),
+    place(R.blueTent, fx + 5, top, R0, top + 2), place(R.lilacStall, fx + 5, top, R0, top + 3),
+    // 분수 북쪽 대각선 양옆: 진열 상자
+    place(R.crates1, fx - 8, P.y + 9, P.x + 4, P.y + 11), place(R.crates2, fx + 5, P.y + 9, R0, P.y + 11),
+    // 양옆 가운데: 왼쪽 나무 진열대·하늘색 긴 좌판, 오른쪽 해무늬 둥근 천막·주황 좌판
+    place(R.shelf, P.x + 2, P.y + 9, fx - 10, cy), place(R.skyStall, P.x + 2, P.y + 9, fx - 10, cy + 2),
+    place(R.sunTent, P.x + P.w - 6, P.y + 9, fx + 10, cy), place(R.orangeStall, P.x + P.w - 7, P.y + 9, fx + 10, cy + 2),
+    place(R.crates3, P.x + 2, cy - 2, fx - 10, cy + 2),
+  ];
+  console.log('광장 축제 소품', placed.map((p) => p ? p.join(',') : '자리없음').join(' '));
+}
+
 objects.push({ name: '영주 성과 마법사 저택', type: 'district', x: keepX * T, y: IN.y0 * T, w: (keep.w + wiz.w + 2) * T, h: (plazaR.y - IN.y0) * T });
 objects.push({ name: '북서 구역', type: 'district', x: IN.x0 * T, y: IN.y0 * T, w: (passN - IN.x0) * T, h: (AVE_Y - IN.y0) * T });
 objects.push({ name: '북동 구역', type: 'district', x: modernR.x0 * T, y: modernR.y0 * T, w: (modernR.x1 - modernR.x0) * T, h: (modernR.y1 - modernR.y0) * T });
@@ -887,6 +923,8 @@ movePixels('prop', 'decor', passN - 1, 0, 5, TOWN.top - 6);
 // 성채 아래 아치문(그림 262,398px) 앞에 던전 입구를 두고 북문 길에서 잇는다
 const DUNGEON = [MSX + 32, MSY + Math.floor((398 - MS_CUT.y) / T) + 2];
 obj('산악 요새 던전 입구', 'dungeon', DUNGEON[0], DUNGEON[1]);
+// 북문 초소: 성벽 북문 바로 바깥. 바깥 지대로 나가는 원정대가 모이는 자리 (village/expedition.ts)
+obj('북문 초소', 'outpost', passN + 1, TOWN.top - 3);
 
 // 북서: 계단식 절벽 채석장. 갈라진 암반 바닥, 세 단의 바위 턱(경사로로 오르내림), 광차 레일, 용광로
 const QUARRY = { x: 0, y: 0, w: MSX, h: TOWN.top + 14 };
@@ -934,38 +972,139 @@ road(0, AVE_Y, TOWN.x0 + 1, 3);
 for (let x = 0; x <= TOWN.x0; x++) for (let y = AVE_Y; y < AVE_Y + 3; y++) { forceSolid[I(x, y)] = 0; forceProp[I(x, y)] = 0; }
 road(shrineX + 5, shrineY + 16, 2, AVE_Y - shrineY - 16); // 신전 앞 ─ 서쪽 교역로
 
-// 남서: 안개 낀 죽은 숲(Gloom Hollows) + 철제 대문 묘지 + 외곽 소각로
+// 남서: 단풍 숲 + 거석 성소(선돌 무리 안이 무덤 터) + 숲속 돌 가마(외곽 소각로)
+/** 색상(hue)이 [h0, h1]도 안이고 채도가 minS 이상인 픽셀만 골라 색을 바꾼 새 그림. to(h) = 새 색상, satMul = 채도 배율 (흙·돌·줄기는 그대로) */
+function recolor(im, h0, h1, to, satMul = 1, minS = 0.12) {
+  const o = new PNG({ width: im.width, height: im.height });
+  im.data.copy(o.data);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const r = im.data[i] / 255, g = im.data[i + 1] / 255, b = im.data[i + 2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) continue;
+    let s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    let h = (mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+    if (h < 0) h += 360;
+    if (h < h0 || h > h1 || s < minS) continue;
+    h = to(h); s = Math.min(1, s * satMul);
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = (t) => { t = ((t % 360) + 360) % 360 / 360; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    o.data[i] = Math.round(f(h + 120) * 255); o.data[i + 1] = Math.round(f(h) * 255); o.data[i + 2] = Math.round(f(h - 120) * 255);
+  }
+  return o;
+}
 const GLOOM = { x: 0, y: RUINS.y + RUINS.h, w: TOWN.x0 - 4, h: H - RUINS.y - RUINS.h };
-tilePaint('ground', GH_GROUND, patch(GH_GROUND, 64), GLOOM.x, GLOOM.y, GLOOM.w, GLOOM.h);
+const MOS = 'Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons';
+const MOS_PROPS = stack(join(MOS, 'Props'), ['Props_Shadows.png', 'Props.png']);
+// 바닥: Meadow of Seasons 가을 모형(Premade_1 왼쪽 아래 4분면)의 띠무늬 풀밭. 물이 없는 232×168px을 칸 좌표 그대로 이어 붙여 이음매가 없다
+const MOS_GROUND = img(join(MOS, 'Premade/Premade_1/_Separate_Layers/e-ground.png'));
+const AUTUMN_FLOOR = { x: 8, y: 260, w: 232, h: 168 };
+const autumnTile = (x, y) => over(C.ground, MOS_GROUND, AUTUMN_FLOOR.x + ((x * T) % AUTUMN_FLOOR.w), AUTUMN_FLOOR.y + ((y * T) % AUTUMN_FLOOR.h), T, T, x * T, y * T);
+const BLEND = 4; // 경계 안쪽 몇 칸도 섞는다 (바깥 풀밭이 숲 안으로 조금 스며든다)
+for (let y = GLOOM.y; y < H; y++) for (let x = 0; x < GLOOM.w - BLEND; x++) autumnTile(x, y);
+// 동쪽 가장자리는 몇 칸에 걸쳐 풀밭과 섞이게 칸을 듬성듬성 칠한다 (성 아래쪽은 더 멀리 번진다)
+const h01 = (a, b, c) => { let v = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; v = Math.imul(v ^ (v >>> 13), 1274126177); v ^= v >>> 16; return (v >>> 0) / 4294967296; };
+for (let y = GLOOM.y; y < H; y++) {
+  const x0 = GLOOM.w - BLEND, reach = BLEND + (y > TOWN.bottom + 1 ? 9 : Math.max(0, TOWN.x0 - 1 - GLOOM.w));
+  for (let py = y * T; py < y * T + T; py += 2) for (let px = x0 * T; px < (x0 + reach) * T; px += 2) { // 2픽셀 알갱이로 흩뿌려 칸 모서리가 드러나지 않게
+    const k = (px - x0 * T) / (reach * T);
+    if (h01(px >> 1, py >> 1, 5) * 0.6 + h01(px >> 4, py >> 4, 6) * 0.4 > 1 - k) continue;
+    over(C.ground, MOS_GROUND, AUTUMN_FLOOR.x + (px % AUTUMN_FLOOR.w), AUTUMN_FLOOR.y + (py % AUTUMN_FLOOR.h), 2, 2, px, py);
+  }
+}
 const CEM = { x: 20, y: GLOOM.y + 46 };
-artBlock('prop', NC_FENCE, { x: 64, y: 56, w: 232, h: 248 }, CEM.x - 14, CEM.y - 14, 30);
 obj('무덤 터', 'grave', CEM.x, CEM.y);
 obj('외곽 소각로', 'crematorium', CEM.x + 22, CEM.y - 4);
+// 거석 성소: 무덤 터 둘레에 Meadow of Seasons 가을 선돌(키 큰 돌 셋·낮은 돌 넷)을 번갈아 둥글게 세우고,
+// 남쪽 입구 양옆에는 가는 돌기둥을 세운다
+const TALL_STONES = [{ x: 56, y: 260, w: 16, h: 28 }, { x: 80, y: 260, w: 16, h: 28 }, { x: 104, y: 260, w: 16, h: 28 }];
+const LOW_STONES = [0, 1, 2, 3].map((k) => ({ x: 128 + k * 16, y: 268, w: 16, h: 20 }));
+const PILLAR = { x: 296, y: 240, w: 8, h: 48 };
+const RING = { rx: 12, ry: 9 };
+for (let k = 0; k < 16; k++) {
+  const a = (k / 16) * Math.PI * 2; // 0 = 동쪽, π/2 = 남쪽
+  if (Math.abs(a - Math.PI / 2) < 0.5) continue; // 남쪽 입구 (묘지 길)
+  const [im, r] = [MOS_PROPS, k % 2 ? LOW_STONES[(k >> 1) % LOW_STONES.length] : TALL_STONES[(k >> 1) % TALL_STONES.length]];
+  const bx = Math.round(CEM.x + Math.cos(a) * RING.rx) - (Math.ceil(r.w / T) >> 1), by = Math.round(CEM.y + Math.sin(a) * RING.ry);
+  artBlock('solid', im, r, bx, by - Math.ceil(r.h / T) + 1, 12);
+}
+for (const dx of [-3, 2]) artBlock('solid', MOS_PROPS, PILLAR, CEM.x + dx, CEM.y + RING.ry - 4, 12);
+mark(CEM.x - 14, CEM.y - 16, 29, 28); // 선돌 안쪽과 둘레 길은 무덤 자리로 비워 둔다 (나무 없음)
+// 숲속 돌 가마: 소각로 오브젝트 바로 뒤(북쪽)에 앉힌다
+artBlock('solid', FURNACE, { x: 0, y: 0, w: 32, h: 32 }, CEM.x + 21, CEM.y - 8, 20);
 road(CEM.x + 2, CEM.y + 18, TOWN.x0 - CEM.x - 2, 2);
 road(TOWN.x0 - 12, AVE_Y, 2, CEM.y + 18 - AVE_Y);
 road(CEM.x + 22, CEM.y - 3, 2, 21); // 소각로 앞마당 ─ 묘지 남쪽 길
+// 거석 둘레 흙길(두 칸 폭 타원)과, 그 북쪽 머리에서 서쪽 폐허로 올라가는 오솔길
+for (let k = 0; k < 160; k++) {
+  const a = (k / 160) * Math.PI * 2, x = Math.round(CEM.x + Math.cos(a) * (RING.rx + 3)), y = Math.round(CEM.y + Math.sin(a) * (RING.ry + 3));
+  if (x >= 0) road(x, y, 2, 1);
+}
+road(CEM.x - 1, GLOOM.y, 2, CEM.y - RING.ry - 3 - GLOOM.y);
+// 소각로 앞마당: 가마 뒤(북쪽)와 동쪽에 낮은 돌담(바위 줄), 가마 양옆에 장작더미, 뒤에 그루터기
+const yard = { x: CEM.x + 21, y: CEM.y - 8 }; // 가마 왼쪽 위 칸
+const ROCK_ROW = { x: 356, y: 272, w: 52, h: 16 };
+artBlock('prop', MOS_PROPS, ROCK_ROW, yard.x - 3, yard.y - 3, 10);
+artBlock('prop', MOS_PROPS, ROCK_ROW, yard.x + 4, yard.y - 3, 10);
+artBlock('prop', MOS_PROPS, ROCK_ROW, yard.x + 7, yard.y + 1, 10);
+const LOGS = [0, 1, 2, 3, 4].map((k) => ({ x: 472 + k * 16, y: 280, w: 8, h: 8 }));
+[[yard.x - 3, yard.y + 4], [yard.x - 2, yard.y + 5], [yard.x + 5, yard.y + 4], [yard.x + 6, yard.y + 5], [yard.x - 3, yard.y + 7], [yard.x + 5, yard.y + 7]]
+  .forEach(([x, y], k) => { paint('decor', MOS_PROPS, LOGS[k % LOGS.length], x, y); paint('decor', MOS_PROPS, LOGS[(k + 2) % LOGS.length], x, y, { px: 4, py: 3 }); });
+artBlock('prop', MOS_PROPS, { x: 448, y: 272, w: 16, h: 16 }, yard.x - 4, yard.y, 10); // 그루터기
+mark(yard.x - 5, yard.y - 4, 20, 13);
 // 무덤 터 ─ 안쪽 울타리 문 ─ 묘지 남쪽 길: 문 칸에 걸린 울타리 그림 조각이 길을 막지 않게 비운다
 for (let y = CEM.y + 1; y < CEM.y + 18; y++) { const i = I(CEM.x, y); roadCells.add(i); forceProp[i] = 0; forceSolid[i] = 0; used[i] = 1; }
 movePixels('prop', 'decor', CEM.x, CEM.y + 1, 1, 17);
-objects.push({ name: '안개 숲 묘지', type: 'district', x: GLOOM.x * T, y: GLOOM.y * T, w: GLOOM.w * T, h: GLOOM.h * T });
+movePixels('solid', 'decor', CEM.x, CEM.y + 1, 1, 17);
+objects.push({ name: '단풍 거석 성소', type: 'district', x: GLOOM.x * T, y: GLOOM.y * T, w: GLOOM.w * T, h: GLOOM.h * T });
+// 단풍나무: Ancient Forests 가을 숲 소품(황금빛 원본 + 붉게 물든 변종)과 Meadow of Seasons 가을 나무
+const AF_AUTUMN = stack('Minifantasy_Ancient_Forests/Minifantasy_Ancient_Forests_Assets/Autumn Forest/Props', ['Props_shadows.png', 'Props_autumn.png']);
+// 잎은 색상 15~41도·채도 0.34 이상, 줄기는 채도 0.2 언저리라 채도 0.3으로 가른다
+const AF_GOLD = recolor(AF_AUTUMN, 10, 45, (h) => 36 + (h - 28) * 0.6, 1.5, 0.3), AF_RED = recolor(AF_AUTUMN, 10, 45, (h) => h - 24, 1.45, 0.3);
+const autumnTrees = blobs(AF_AUTUMN, 24, 40).filter((b) => b.y < 90); // 첫 줄(잎 달린 단풍)만. 둘째 줄은 잎 없는 나무
+const MOS_TREES = [{ x: 16, y: 264, w: 24, h: 28 }, { x: 20, y: 296, w: 24, h: 36 }];
 
-function scatter(layer, src, list, r, n, sd) {
+function scatter(layer, src, list, r, n, sd, gap = 1) {
   let q = sd;
   const rn = () => ((q = (q * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   for (let k = 0; k < n * 4 && n > 0; k++) {
     const b = list[Math.floor(rn() * list.length)], w = Math.ceil(b.w / T), h = Math.ceil(b.h / T);
     const tx = Math.floor(r.x0 + rn() * (r.x1 - r.x0 - w)), ty = Math.floor(r.y0 + rn() * (r.y1 - r.y0 - h));
     let free = true;
-    for (let y = -1; y <= h && free; y++) for (let x = -1; x <= w; x++) if (!inMap(tx + x, ty + y) || used[I(tx + x, ty + y)] || roadCells.has(I(tx + x, ty + y)) || waterCells.has(I(tx + x, ty + y))) { free = false; break; }
+    for (let y = -gap; y < h + gap && free; y++) for (let x = -gap; x < w + gap; x++) if (!inMap(tx + x, ty + y) || used[I(tx + x, ty + y)] || roadCells.has(I(tx + x, ty + y)) || waterCells.has(I(tx + x, ty + y))) { free = false; break; }
     if (!free) continue;
     artBlock(layer, src, b, tx, ty, 20);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) used[I(tx + x, ty + y)] = 2;
     n--;
   }
 }
-const crys0 = blobs(GH_CRYSTAL, 8, 12), mush0 = blobs(GH_MUSH, 12, 16);
-scatter('prop', GH_MUSH, mush0, { x0: 0, y0: GLOOM.y + 2, x1: GLOOM.w, y1: RAIL_Y - 2 }, 14, 11);
-scatter('prop', GH_CRYSTAL, crys0, { x0: 0, y0: GLOOM.y + 2, x1: GLOOM.w, y1: RAIL_Y - 2 }, 6, 13);
+const AUTUMN_R = { x0: 0, y0: GLOOM.y + 1, x1: GLOOM.w, y1: RAIL_Y - 1 };
+// 흙길 둘레를 몇 픽셀 흙빛으로 번지게 해 가을 바닥과 길 그림의 경계를 무른다 (길 칸 그림은 6. 타일 깔기에서 가운데 그림만 쓴다)
+for (let y = GLOOM.y; y < H; y++) for (let x = 0; x < TOWN.x0 - 1; x++) {
+  if (roadCells.has(I(x, y))) continue;
+  const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => roadCells.has(I(x + dx, y + dy)));
+  for (const [dx, dy] of near) for (let k = 0; k < T; k++) for (let d = 0; d < 4; d++) {
+    if (h01(x * T + k, y * T + d, dx * 3 + dy + 9) > 0.75 - d * 0.18) continue;
+    const px = dx ? (dx > 0 ? x * T + T - 1 - d : x * T + d) : x * T + k, py = dy ? (dy > 0 ? y * T + T - 1 - d : y * T + d) : y * T + k;
+    const o = (py * PW + px) * 4;
+    C.ground.data[o] = (C.ground.data[o] + 122) >> 1; C.ground.data[o + 1] = (C.ground.data[o + 1] + 84) >> 1; C.ground.data[o + 2] = (C.ground.data[o + 2] + 52) >> 1;
+  }
+}
+for (let k = 0; k < 16; k++) { // 황금빛·붉은·주황 단풍을 번갈아 촘촘히 심어 한쪽이 자리를 다 차지하지 않게 한다
+  scatter('prop', AF_GOLD, autumnTrees, AUTUMN_R, 12, 11 + k * 7, 0);
+  scatter('prop', AF_RED, autumnTrees, AUTUMN_R, 10, 13 + k * 7, 0);
+  scatter('prop', MOS_PROPS, MOS_TREES, AUTUMN_R, 10, 17 + k * 7, 0);
+}
+// 바닥 장식(걸을 수 있다): 마른 풀·붉은 풀 포기, 잔돌. 길과 막힌 칸은 피한다
+{
+  const TUFTS = [0, 1, 2, 3, 4].flatMap((k) => [{ x: 560 + k * 16, y: 236, w: 16, h: 20 }, { x: 560 + k * 16, y: 292, w: 16, h: 20 }, { x: 648 + k * 16, y: 292, w: 16, h: 20 }]);
+  const STONES = [{ x: 320, y: 280, w: 32, h: 8 }, { x: 196, y: 272, w: 8, h: 16 }, { x: 208, y: 276, w: 16, h: 12 }];
+  for (let y = GLOOM.y; y < RAIL_Y - 1; y++) for (let x = 0; x < GLOOM.w; x++) {
+    const i = I(x, y), v = h01(x, y, 41);
+    if (roadCells.has(i) || used[i] || v > 0.14) continue;
+    const pick = v < 0.03 ? STONES[Math.floor(h01(x, y, 43) * STONES.length)] : TUFTS[Math.floor(h01(x, y, 47) * TUFTS.length)];
+    paint('decor', MOS_PROPS, { ...pick, w: Math.min(pick.w, 16), h: Math.min(pick.h, 16), y: pick.y + Math.max(0, pick.h - 16) }, x, y, { px: -4, py: -6 });
+  }
+}
 
 // 강 건너: 변이 지대(Warp Lands) + 경비 망루
 const WP = 'Minifantasy_Warp_Lands_v1.0/Minifantasy_ Warp_Lands_Assets/Premade/_Separate_Layers';
@@ -1036,6 +1175,33 @@ function plantTree(t, ax, ay) {
 }
 let seed = 412;
 const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+// 원정 야영지 (RTS Orcs 사냥꾼 야영지: 천막·모닥불·통나무 + Medieval City 짐수레·통): 북문 초소 옆 산악 요새 들머리에 헌터 야영지,
+// 동쪽 기차역 아래 철교 쪽 풀밭에 경비대 야영지. 원정대가 모이고 돌아오는 자리(village/expedition.ts)를 그림으로 보여 준다
+{
+  const CAMP = stack('Minifantasy_RTS_Orcs_v1.0/RTS_Orcs/Buildings/Hunters_Camp', ['Hunters_Camp_shadow.png', 'Hunters_Camp_hunters_camp.png']);
+  const CART = { x: 440, y: 264, w: 36, h: 24 }, BARRELS = { x: 596, y: 288, w: 24, h: 24 };
+  const anyPx = (tx, ty) => ['prop', 'solid'].some((l) => { for (let y = 0; y < T; y += 2) for (let x = 0; x < T; x += 2) if (C[l].data[((ty * T + y) * PW + tx * T + x) * 4 + 3]) return true; return false; });
+  const free = (tx, ty, w, h, allowUsed) => { for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) { const X = tx + x, Y = ty + y, i = I(X, Y);
+    if (!inMap(X, Y) || (used[i] && !allowUsed) || roadCells.has(i) || streetCells.has(i) || courtCells.has(i) || fieldCells.has(i) || waterCells.has(i) || L[LAYER.struct][i] || L[LAYER.prop][i] || anyPx(X, Y)) return false; } return true; };
+  /** parts = [그림, 자리, 칸 dx, 칸 dy]: 묶음 전체가 들어갈 빈자리 가운데 near에 가장 가까운 곳에 앉힌다 */
+  const camp = (name, parts, r, near, allowUsed = false) => {
+    const w = Math.max(...parts.map(([, b, dx]) => dx + Math.ceil(b.w / T))), h = Math.max(...parts.map(([, b, , dy]) => dy + Math.ceil(b.h / T)));
+    let best = null, bd = 1e9;
+    for (let y = r.y0; y <= r.y1 - h; y++) for (let x = r.x0; x <= r.x1 - w; x++) {
+      const d = Math.abs(x + w / 2 - near[0]) + Math.abs(y + h / 2 - near[1]);
+      if (d < bd && free(x, y, w, h, allowUsed)) { bd = d; best = [x, y]; }
+    }
+    if (!best) { console.log(name, '자리 없음'); return; }
+    for (const [im, b, dx, dy] of parts) artBlock('prop', im, b, best[0] + dx, best[1] + dy, 12);
+    mark(best[0] - 1, best[1] - 1, w + 2, h + 2);
+    console.log(name, best);
+  };
+  // 헌터 야영지: 성벽 바깥 띠가 6칸뿐이라 야영지 그림의 윗부분(천막 둘·모닥불)만 쓴다
+  camp('헌터 야영지', [[CAMP, { x: 1872, y: 44, w: 40, h: 33 }, 0, 0], [MC_IPROPS, BARRELS, 5, 2], [MC_IPROPS, CART, 8, 2]],
+    { x0: passN + 4, y0: TOWN.top - 8, x1: passN + 40, y1: TOWN.top }, [passN + 10, TOWN.top - 4], true);
+  camp('경비대 야영지', [[CAMP, { x: 432, y: 44, w: 48, h: 52 }, 0, 0], [MC_IPROPS, CART, 0, 7], [MC_IPROPS, BARRELS, 5, 7]],
+    { x0: TOWN.x1 + 2, y0: AVE_Y + 12, x1: riverX0(AVE_Y + 30) - 2, y1: AVE_Y + 45 }, [TOWN.x1 + 12, AVE_Y + 24]);
+}
 function forest(r, density, sizes, dryRate = 0) {
   const tries = Math.round(((r.x1 - r.x0) * (r.y1 - r.y0)) * density);
   for (let k = 0; k < tries; k++) {
@@ -1044,7 +1210,6 @@ function forest(r, density, sizes, dryRate = 0) {
     plantTree(t, Math.floor(r.x0 + rnd() * (r.x1 - r.x0 - t.w)), Math.floor(r.y0 + rnd() * (r.y1 - r.y0 - t.h)));
   }
 }
-forest({ x0: 0, y0: GLOOM.y, x1: GLOOM.w, y1: RAIL_Y }, 0.1, [1, 2, 3], 0.85); // 남서 안개 낀 죽은 숲
 forest({ x0: 0, y0: RUINS.y, x1: RUINS.w, y1: RUINS.y + RUINS.h }, 0.025, [2, 3], 0.6); // 서쪽 폐허의 마른 나무
 forest({ x0: RUINS.w, y0: RUINS.y, x1: TOWN.x0, y1: TOWN.bottom }, 0.06, [1, 2, 3]); // 서쪽 성벽 밖
 // 산 동편: 요새 바로 동쪽(x 147~204)은 승강장 길 둘레의 빈 풀밭으로 남긴다 (test-gameplay.ts의 시험터 TX·TY)
@@ -1057,6 +1222,10 @@ forest({ x0: IN.x0, y0: IN.y0, x1: IN.x1, y1: IN.y1 }, 0.035, [2, 2, 3, 1]); // 
 // ───────────────────────── 6. 타일 깔기 ─────────────────────────
 for (const i of courtCells) roadCells.delete(i);
 apply(LAYER.dirt, T_DIRT, [...roadCells].map((i) => [i % W, (i / W) | 0]));
+{ // 단풍 숲 흙길: 가장자리 그림의 초록 풀 테두리가 가을 바닥과 어긋나므로 가운데(사방이 길) 그림만 쓴다
+  const mid = T_DIRT.get(255)?.[0][0];
+  if (mid) for (const i of roadCells) if (i % W < TOWN.x0 - 1 && i >= GLOOM.y * W) L[LAYER.dirt][i] = mid;
+}
 for (const i of courtCells) if (!L[LAYER.court][i]) L[LAYER.court][i] = 0; // 아래에서 채운다
 apply(LAYER.court, T_COURT, [...courtCells].filter((i) => !L[LAYER.court][i]).map((i) => [i % W, (i / W) | 0]));
 apply(LAYER.field, T_FIELD, [...fieldCells].map((i) => [i % W, (i / W) | 0]));

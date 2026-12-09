@@ -23,12 +23,14 @@ import { dialogOpen, drawDialog } from '../ui/choice';
 import { drawEnding, endingOpen } from '../ui/endings';
 import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
+import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
 import { drawPanels, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { decalImg, propImg, groundImg } from './ground';
+import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
@@ -124,7 +126,8 @@ export function render() {
   // 카메라: 지도가 화면보다 작으면 가운데, 크면 플레이어(전투 중엔 지금 차례인 유닛)를 따라간다
   //   칸 단위가 아니라 "그려진 자리"를 따라가서, 걸을 때 화면이 한 칸씩 끊기지 않고 픽셀 단위로 흐른다.
   //   camX·camY = 왼쪽 위 칸(정수), ox·oy = 그 칸에서 더 밀린 픽셀. 지도는 (-ox, -oy)만큼 밀어 그린다
-  const focus = drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
+  //   소란 알림을 눌렀으면(ui/disturbanceAlert.ts) 3초 동안 그 자리를 비춘다
+  const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
   const fx = follow(cols, W, focus.x);
@@ -173,6 +176,8 @@ export function render() {
       else stage.image(d.img, X, Y, S, S);
     }
   });
+  // ── 1⅛) 축제 날 광장의 천막·심사대 (render/festivalProps.ts) ──
+  if (inside < 0) drawFestivalProps();
   // ── 1¼) 호수 물고기 애니메이션 (야외일 때만) ──
   if (inside < 0) {
     for (const fish of lakeFish) {
@@ -562,6 +567,7 @@ export function render() {
   }
 
   // ── 지도 위 정보와 창들 (나중에 그린 것이 위에 온다) ──
+  if (!CB && !sleepRunning()) drawDisturbanceAlerts();
   drawHud();
   drawPanels();
   drawDialog();

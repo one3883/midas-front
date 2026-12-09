@@ -5,6 +5,7 @@
 // - 프레임식(advanceClock)과 일괄(stepWorld --verify) 실행에서 항상 같은 결과를 보장한다.
 
 import { J } from '../core/korean';
+import { leaveAftermath, reportDisturbance } from './disturbance';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
@@ -216,6 +217,8 @@ function playConflict(
     actor.speech = { text: lines[0], until: G.mins + 30 };
     target.speech = { text: lines[1], until: G.mins + 30 };
     addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
+    reportDisturbance('brawl', actor.x, actor.y, `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다`, 40);
+    leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다
     feudSpreads(actor, target, d, 5);
     resolveBystanders(actor, target, place, d, true);
     return 'brawl';

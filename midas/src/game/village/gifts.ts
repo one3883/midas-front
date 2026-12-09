@@ -33,7 +33,7 @@ interface GiftLines {
 const LINES = giftData as unknown as GiftLines;
 
 /** 선물할 수 있는 물건: 작물 5종 + 가축 산물·가공품·공산품 */
-export const GIFT_ITEMS: string[] = [...CROP_IDS, ...Object.keys(GOODS)];
+export const GIFT_ITEMS: string[] = [...CROP_IDS, ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
 
 /** 직업마다 반기는 것 (일감이 되거나, 몸 쓰는 일에 든든한 것) */
 const JOB_LIKES: Record<string, string[]> = {

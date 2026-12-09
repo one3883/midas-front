@@ -33,6 +33,29 @@ export interface SupplyCrisis {
 }
 
 /** 장인 변환 충동 → 희귀 유물 제작 상태 머신 */
+/** 계절 축제 품평회 (village/festival.ts). 축제 날 하루만 쓰고 다음 축제가 덮어쓴다 */
+export interface FestivalEntry {
+  name: string; // 낸 사람 이름 (주인공이면 P.name)
+  item: string; // 소지품 id
+  score: number;
+  player?: boolean;
+}
+export interface FestivalState {
+  d: number; // 열린 날
+  entries: FestivalEntry[];
+  judged: boolean;
+}
+
+/** 쉬는 헌터·경비병의 바깥 지대 원정 (village/expedition.ts) */
+export interface Expedition {
+  day: number; // 떠난 날
+  zone: string; // 간 곳 (산악 요새·서쪽 폐허·단풍 거석 성소·변이 지대)
+  outpost: string; // 모이는 초소 (북문 초소·동쪽 철교)
+  members: number[]; // 간 사람 id
+  hurt: number[]; // 다쳐 돌아온 사람 id (이튿날 의원에 간다)
+  done: boolean; // 17:00에 돌아와 정산했나
+}
+
 export interface ArtisanMood {
   npcId: number;
   job: '대장장이' | '재봉사';
@@ -46,6 +69,8 @@ export interface ArtisanMood {
   specialMat: string;
   trophyDone: boolean;
   specialDone: boolean;
+  /** 가죽·고기 대신 받는 바깥 지대 재료 한 개 (village/outerZones.ts). 옛 저장에는 없다 */
+  rareId?: string;
   deadline: number;
   craftUntil?: number;
 }

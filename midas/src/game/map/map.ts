@@ -97,6 +97,15 @@ const townArea = (() => {
   return { x0: Math.min(...a.map(r => r.x)) - 6, x1: Math.max(...a.map(r => r.x + r.w)) + 6, y0: Math.min(...a.map(r => r.y)) - 12 };
 })();
 export const inBasin = (x: number, y: number) => x >= townArea.x0 && x < townArea.x1 && y >= townArea.y0 && x < riverX(y) - 1;
+// 성벽 안: 성 안 구역 넷(북서·북동·중세 서편·동편)을 다 덮는 사각형
+const wallArea = (() => {
+  const a = [district('북서 구역'), district('북동 구역'), district('중세 구역 서편'), district('중세 구역 동편')].filter(Boolean) as { x: number; y: number; w: number; h: number }[];
+  if (!a.length) return { x0: 0, y0: 0, x1: 0, y1: 0 };
+  return { x0: Math.min(...a.map(r => r.x)), y0: Math.min(...a.map(r => r.y)), x1: Math.max(...a.map(r => r.x + r.w)), y1: Math.max(...a.map(r => r.y + r.h)) };
+})();
+/** 성 안 포장도로(광장·돌길): 길(ROAD) 칸 가운데 '광장과 뜰' 그림이 깔린 성벽 안 칸. 성 밖 흙길은 아니다 */
+export const pavedAt = (x: number, y: number) =>
+  x >= wallArea.x0 && x < wallArea.x1 && y >= wallArea.y0 && y < wallArea.y1 && tile[I(x, y)] === ROAD && court[I(x, y)] > 0;
 export const B: Building[] = [];
 export function offset([x, y]: Pos, dx: number, dy: number): Pos { return [x + dx, y + dy]; }
 
@@ -375,7 +384,7 @@ export function firstOpenFloor(b: Building): Pos {
 }
 export const indoor = (x: number, y: number) => tile[I(x, y)] === FLOOR || tile[I(x, y)] === DOOR;
 export const epass = (x: number, y: number) => pass(x, y) && !indoor(x, y);
-function area(pos: Pos, radius: number): Pos[] {
+export function area(pos: Pos, radius: number): Pos[] {
   const result: Pos[] = [];
   for (let dy=-radius;dy<=radius;dy++) for (let dx=-radius;dx<=radius;dx++) {
     const p = offset(pos, dx, dy);
@@ -421,6 +430,9 @@ export const patrolT = [gateT[0], school.door, place('심판과 축제 광장'),
 /** 마을 허브: 심판과 축제 광장 한가운데 + 바로 남쪽 중앙 여관 앞마당의 길 칸. 쉬는 시간에 사람들이 모이는 자리 (units/leisure.ts 'square') */
 export const squareT: Pos[] = [...area(place('심판과 축제 광장'), 9), ...area(offset(innH.door, 0, 3), 3)]
   .filter(p => tile[I(...p)] === ROAD);
+/** 축제 날 심사대 자리 (village/festival.ts): 광장 한가운데. 심사하는 영주와 장인은 그 바로 북쪽에 선다 */
+export const festivalSpot: Pos = place('심판과 축제 광장');
+export const festivalJudgeT: Pos[] = area(offset(festivalSpot, 0, -2), 1).filter(p => tile[I(...p)] === ROAD);
 export const doorsOut = houses.map(b => offset(b.door, 0, 1));
 export const porchArea = area(offset(pillarH.door, 0, 2), 2);
 export const judgmentSpot = offset(school.door, 0, 2);

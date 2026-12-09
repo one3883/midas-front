@@ -371,11 +371,46 @@ function ash(v: number): HTMLCanvasElement {
   return c;
 }
 
+/** 소란 뒤 부서진 상자: 무너진 상자, 비스듬히 선 널빤지, 쏟아진 곡식 */
+function brokenCrate(v: number): HTMLCanvasElement {
+  const [c, g] = canvas(8, 8);
+  g.fillStyle = '#6b4a2a';
+  g.fillRect(1, 4, 4, 2);
+  g.fillStyle = '#8a6438';
+  g.fillRect(1, 4, 4, 1);
+  g.fillRect(5 - v, 2, 1, 3);
+  g.fillRect(6, 6, 2, 1);
+  g.fillStyle = '#d8c48a';
+  for (const [x, y] of [[2, 6], [4, 6], [5, 7], [3, 7], [6, 5]]) g.fillRect(x, y, 1, 1);
+  return c;
+}
+
+/** 부서진 문을 덧댄 자국: 새 판자 두 장과 못, 떨어진 나뭇조각 */
+function repairMark(): HTMLCanvasElement {
+  const [c, g] = canvas(8, 8);
+  g.fillStyle = '#c9a26a';
+  g.fillRect(1, 2, 6, 1);
+  g.fillRect(1, 5, 6, 1);
+  g.fillStyle = '#9c7a48';
+  g.fillRect(1, 3, 6, 1);
+  g.fillRect(1, 6, 6, 1);
+  g.fillStyle = '#3a3a40';
+  for (const [x, y] of [[1, 2], [6, 2], [1, 5], [6, 5]]) g.fillRect(x, y, 1, 1);
+  g.fillStyle = '#5a4630';
+  g.fillRect(3, 7, 2, 1);
+  return c;
+}
+
 /**
  * 흔적 그림. 핏자국은 8×8, 사체와 껍데기는 32×32 프레임 (짐승 그림과 같은 자리에 맞춘다).
  * frame = true면 32×32 프레임이다.
  */
 export function decalImg(k: string, i: number): { img: HTMLCanvasElement; frame: boolean } {
+  if (k === 'crate') {
+    const key = 'crate' + (i % 2);
+    return { img: decalCache[key] || (decalCache[key] = brokenCrate(i % 2)), frame: false };
+  }
+  if (k === 'repair') return { img: decalCache.repair || (decalCache.repair = repairMark()), frame: false };
   if (k === 'ash') {
     const key = 'ash' + (i % 2);
     return { img: decalCache[key] || (decalCache[key] = ash(i % 2)), frame: false };

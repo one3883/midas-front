@@ -10,13 +10,15 @@ import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter, stepRoadGuardProximity } from '../combat/encounters';
-import { B, H, I, W, bidA, epass, indoor, innH, pass, pillarH, school, tile } from '../map/map';
+import { B, H, I, W, bidA, epass, indoor, innH, pass, pavedAt, pillarH, school, tile } from '../map/map';
 import { CROP_IDS } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
 import { classmateTalk } from '../prologue/classmate';
+import { festivalTalk } from '../village/festival';
+import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
 import { ch3Blocks, ch3Talk } from '../prologue/ch3';
 import { moveHint, render } from '../render/render';
@@ -226,14 +228,17 @@ let nextStepAt = 0;
  * 한 걸음에 드는 시간.
  *   대각선 한 칸은 실제 거리가 √2배라 시간도 √2배 (안 그러면 대각선으로 걸을 때 빨라진다)
  *   다리를 하나 잃었거나 기력이 바닥나면 1.5배, 둘 다면 2배
+ *   성 안 포장도로(광장·돌길)를 밟으면 PAVED_STEP배 (흙길·풀밭은 그대로)
  */
+const PAVED_STEP = 0.8; // 걸음 시간 0.8배 = 걷기 속도 25% 빠르게
 function stepMs(dx: number, dy: number) {
   const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
   const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
   const carryCorpse = P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
   const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : 1;
-  return PLAYER_STEP_MS * diag * cloakBoost * Math.min(2.5, (sl === 0 ? 1 : sl === 1 ? 1.5 : 2) * carryMul);
+  const paved = pavedAt(P.x, P.y) ? PAVED_STEP : 1;
+  return PLAYER_STEP_MS * diag * cloakBoost * paved * Math.min(2.5, (sl === 0 ? 1 : sl === 1 ? 1.5 : 2) * carryMul);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
@@ -348,6 +353,9 @@ export function talk() {
   // ── 마당에 웅크린 뒤틀린 반 친구 (prologue/classmate.ts) ──
   if (classmateTalk()) return;
 
+  // ── 축제 날 심사대: 영주·장인 곁에서 물건을 낸다 (village/festival.ts) ──
+  if (festivalTalk((n) => cheb(n, P) <= 2)) return;
+
   // ── 따라오는 뒤틀린 마을 사람 ──
   const fw = G.foes.find((f) => f.follow && cheb(f, P) <= 1);
   if (fw) {
@@ -444,7 +452,9 @@ export function talk() {
   const nearMoodDoor = !!(activeMood && moodArtisan && moodWorkB && (cheb(moodArtisan, P) <= 1 || cheb({ x: moodWorkB.door[0], y: moodWorkB.door[1] }, P) <= 1));
   if (nearMoodDoor && activeMood && moodArtisan && moodWorkB) {
     moodArtisan.met = true;
-    const trophyName = activeMood.trophyId === 'hide' ? `가죽 ${activeMood.trophyQty}장` : `고기 ${activeMood.trophyQty}덩이`;
+    const rareName = activeMood.rareId ? `${ITEM_NAMES[activeMood.rareId] ?? activeMood.rareId}(${outerZoneOfMat(activeMood.rareId)?.zone ?? '바깥'}) 1개` : '';
+    const trophyName = (activeMood.trophyId === 'hide' ? `가죽 ${activeMood.trophyQty}장` : `고기 ${activeMood.trophyQty}덩이`) + (rareName ? ` 또는 ${rareName}` : '');
+    const haveRare = activeMood.rareId ? countItem(P.inv, activeMood.rareId) : 0;
     const specialName = activeMood.specialType === 'knot' ? '뒤틀림 핵 1개' : `${activeMood.specialMat} 재질 조각 1개`;
     if (activeMood.phase === 'crafting') {
       const remHrs = Math.max(1, Math.ceil(((activeMood.craftUntil ?? G.mins) - G.mins) / 60));
@@ -452,13 +462,13 @@ export function talk() {
       return;
     }
     const needParts: string[] = [];
-    if (!activeMood.trophyDone) needParts.push(`${trophyName}(보유 ${countItem(P.inv, activeMood.trophyId)})`);
+    if (!activeMood.trophyDone) needParts.push(`${trophyName}(보유 ${countItem(P.inv, activeMood.trophyId)}${activeMood.rareId ? ` · ${haveRare}` : ''})`);
     if (!activeMood.specialDone) {
       const haveSpecial = activeMood.specialType === 'knot' ? G.pknots : (P.matParts ?? []).filter((m) => m === activeMood.specialMat).length;
       needParts.push(`${specialName}(보유 ${haveSpecial})`);
     }
     const remHrs = Math.max(1, Math.ceil((activeMood.deadline - G.mins) / 60));
-    const canDeliverTrophy = !activeMood.trophyDone && countItem(P.inv, activeMood.trophyId) >= activeMood.trophyQty;
+    const canDeliverTrophy = !activeMood.trophyDone && (countItem(P.inv, activeMood.trophyId) >= activeMood.trophyQty || haveRare > 0);
     const canDeliverSpecial =
       !activeMood.specialDone &&
       (activeMood.specialType === 'knot' ? G.pknots > 0 : (P.matParts ?? []).includes(activeMood.specialMat));
@@ -494,6 +504,7 @@ export function talk() {
     else if (storageNear) openAnyStorageMenu(storageNear);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
     else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
+    else if (!pMonster() && tryGatherOuter()) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }
