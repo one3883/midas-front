@@ -307,8 +307,9 @@ const FD_DIR = 'Minifantasy_Fae_Depths_v1.0/Fae_Depths/Premade/_Separate_Layers'
 const FD_GROUND = stack(FD_DIR, ['Premade_p-bg.png', 'Premade_o-ground.png', 'Premade_l-unevenness_terrain.png']);
 const FD_WATER = stack(FD_DIR, ['Premade_n-pond.png', 'Premade_m-water_reflections.png']);
 const FD_SOLID = stack(FD_DIR, ['Premade_j-tree_wall.png', 'Premade_k-waterfal.png', 'Premade_h-rocks.png']);
-const FD_PROP = stack(FD_DIR, ['Premade_e-trees.png', 'Premade_f-treewall_tops.png', 'Premade_d-plants.png', 'Premade_i-hanging_plants.png']);
-const FD_DECOR = stack(FD_DIR, ['Premade_c-shadows.png', 'Premade_b-fae_dust.png', 'Premade_a-sun_rays.png']);
+const FD_PROP = stack(FD_DIR, ['Premade_e-trees.png', 'Premade_f-treewall_tops.png']);
+// 작은 풀·늘어진 덩굴은 걸어서 지나갈 수 있게 장식층에 둔다 (소품층에 두면 호숫가 바닥이 잘게 막힌다)
+const FD_DECOR = stack(FD_DIR, ['Premade_i-hanging_plants.png', 'Premade_d-plants.png', 'Premade_c-shadows.png', 'Premade_b-fae_dust.png', 'Premade_a-sun_rays.png']);
 
 const MS_PRE2 = 'Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Premade/Premade_2/_Separate_Layers';
 const MS_PRE3 = 'Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Premade/Premade_3/_Separate_Layers';
@@ -507,11 +508,77 @@ for (let y = 70; y < 114; y++) {
   }
 }
 
-// [북동] Fae Depths 보라 숲 (x: 140..319, y: 0..122) — 네모 크롭·직선 절단 지우개 제거, 온전한 보라 나무·바위·호수 배치
-const FD_SOLID_C = outerBlackToClear(FD_SOLID);
-const FD_PROP_C = outerBlackToClear(FD_PROP);
+// [북동] Fae Depths 완성본(Premade)을 통째로 붙인다 (x: 187..319, y: 0..122).
+//   - 완성본 바깥은 같은 완성본의 보라 캐노피 질감 + 큰 보라 나무로 빽빽한 숲(막힌 칸)을 채운다 (midas-map.png 북동처럼 숲이 꽉 찬 모습)
+//   - 완성본 숲 벽 안쪽의 검은 칠(treewall_tops)은 같은 캐노피 질감으로 메워 검은 띠를 없앤다
+//   - 완성본은 숲 벽으로 닫혀 있으므로 동쪽 쪽문·북문 초소에서 안쪽 공터로 숲길을 뚫고, 호수가 있는 오른쪽 공터도 잇는다 (호숫가·던전 입구에 걸어서 닿게)
+const FD_TOPS = img(join(FD_DIR, 'Premade_f-treewall_tops.png'));
+// 캐노피만으로 꽉 찬 32px 정사각형들 (바깥 숲 질감과 검은 칠 메우기에 쓴다)
+const canopySquares = (() => {
+  const w = FD_TOPS.width, h = FD_TOPS.height, dp = new Uint16Array(w * h), out = [];
+  const ok = (i) => FD_TOPS.data[i * 4 + 3] > 250 && FD_TOPS.data[i * 4] + FD_TOPS.data[i * 4 + 1] + FD_TOPS.data[i * 4 + 2] > 24;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (ok(i)) dp[i] = x && y ? 1 + Math.min(dp[i - 1], dp[i - w], dp[i - w - 1]) : 1;
+    if (dp[i] >= 32) {
+      const sx = x - 31, sy = y - 31;
+      if (!out.some((q) => Math.abs(q.x - sx) < 32 && Math.abs(q.y - sy) < 32)) out.push({ x: sx, y: sy });
+    }
+  }
+  return out;
+})();
+const darkToShade = (im) => {
+  const o = outerBlackToClear(im), sq = canopySquares[0];
+  for (let i = 0; i < o.data.length; i += 4) {
+    if (!o.data[i + 3] || o.data[i] + o.data[i + 1] + o.data[i + 2] > 24) continue;
+    const p = i >> 2, x = p % o.width, y = (p / o.width) | 0;
+    const k = ((sq.y + (y & 31)) * FD_TOPS.width + sq.x + (x & 31)) * 4;
+    for (let c = 0; c < 3; c++) o.data[i + c] = FD_TOPS.data[k + c];
+  }
+  return o;
+};
+const FD_SOLID_C = darkToShade(FD_SOLID);
+const FD_PROP_C = darkToShade(FD_PROP);
+const FD_FLOOR = stack(FD_DIR, ['Premade_o-ground.png', 'Premade_l-unevenness_terrain.png']);
 const clipTown = (_r, _g, _b, dx, dy) => !inCastleOrTown((dx / T) | 0, (dy / T) | 0);
 const FD_X = 187, FD_Y = 0;
+const inFaeZone = (x, y) => inOut(x, y) && x >= faeLeftX(y) && y < faeBotY(x) && !inCastleOrTown(x, y);
+// 완성본 칸별 덮임: 바닥(o-ground) 또는 숲 벽·나무 그림이 칸의 절반 이상이면 완성본 안쪽
+const fdCount = (im, x, y) => {
+  let n = 0;
+  for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+    const sx = (x - FD_X) * T + px, sy = (y - FD_Y) * T + py;
+    if (sx < 0 || sy < 0 || sx >= im.width || sy >= im.height) continue;
+    if (im.data[(sy * im.width + sx) * 4 + 3] > 40) n++;
+  }
+  return n;
+};
+const fdCover = (x, y) => fdCount(FD_FLOOR, x, y) >= 32 || fdCount(FD_PROP_C, x, y) >= 32 || fdCount(FD_SOLID_C, x, y) >= 32;
+// 걸을 수 있는 완성본 안쪽 공터: 바닥이 깔려 있고 숲 벽·나무·물이 거의 없는 칸
+const fdOpen = (x, y) => fdCount(FD_FLOOR, x, y) >= 56 && fdCount(FD_PROP_C, x, y) < 10 && fdCount(FD_SOLID_C, x, y) < 10 && fdCount(FD_WATER, x, y) < 10;
+
+// 숲길: 시작점에서 한 방향으로 나아가다 막힌 칸을 지난 뒤 완성본 안쪽 공터에 두 칸 연달아 들어서면 멈춘다 (폭 3칸)
+const faePathCells = new Set();
+function faeTrail(x0, y0, dx, dy, max) {
+  let x = x0, y = y0, openRun = 0, crossed = false;
+  for (let k = 0; k < max && openRun < 2; k++, x += dx, y += dy) {
+    let open = true;
+    for (let w = 0; w < 3; w++) {
+      const X = dx ? x : x + w, Y = dx ? y + w : y;
+      if (!inOut(X, Y) || inCastleOrTown(X, Y)) continue;
+      faePathCells.add(I(X, Y));
+      if (!fdOpen(X, Y)) open = false;
+    }
+    if (!open) crossed = true;
+    openRun = open && crossed ? openRun + 1 : 0;
+  }
+}
+faeTrail(206, 121, 0, -1, 40); // 동쪽 쪽문 앞 → 북쪽 아래 덩어리 공터
+faeTrail(118, 45, 1, 0, 110); // 북문 초소 → 동쪽 위 덩어리 공터
+faeTrail(258, 52, 1, 0, 30); // 가운데 공터 → 오른쪽
+faeTrail(276, 46, 1, 0, 24); // → 호수가 있는 오른쪽 공터
+
+// 완성본 붙이기
 paint('ground', FD_GROUND, { x: 0, y: 0, w: FD_GROUND.width, h: FD_GROUND.height }, FD_X, FD_Y, { keep: (r, g, b, dx, dy) => (r + g + b > 18) && clipTown(r, g, b, dx, dy) });
 paint('ground', FD_WATER, { x: 0, y: 0, w: FD_WATER.width, h: FD_WATER.height }, FD_X, FD_Y, { keep: clipTown });
 for (const [layer, src, minPx] of [['solid', FD_SOLID_C, 16], ['prop', FD_PROP_C, 16]]) {
@@ -520,6 +587,46 @@ for (const [layer, src, minPx] of [['solid', FD_SOLID_C, 16], ['prop', FD_PROP_C
   artBlock(layer, tmp, { x: 0, y: 0, w: src.width, h: src.height }, FD_X, FD_Y, minPx);
 }
 paint('decor', FD_DECOR, { x: 0, y: 0, w: FD_DECOR.width, h: FD_DECOR.height }, FD_X, FD_Y, { keep: clipTown });
+
+// 완성본 바깥 숲: 캐노피만으로 꽉 찬 정사각형들에서 8칸 단위로 질감을 떠 와 깐다
+// 성채 북쪽 숲가 빈터는 숲을 채우지 않는다 (테스트의 빈 풀밭 시험터 TX=116,TY=6 기준 46칸이 여기에 걸친다)
+const inFaeGlade = (x, y) => x < 166 && y < 48;
+const forestCells = [];
+for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
+  if (!inFaeZone(x, y) || fdCover(x, y) || faePathCells.has(I(x, y)) || inFaeGlade(x, y)) continue;
+  const s = canopySquares[Math.floor(h01(x, y, 131) * canopySquares.length)];
+  const ox = Math.floor(h01(x, y, 132) * 4) * T, oy = Math.floor(h01(x, y, 133) * 4) * T;
+  over(C.ground, FD_TOPS, s.x + ox, s.y + oy, T, T, x * T, y * T);
+  forestCells.push(I(x, y));
+  forceProp[I(x, y)] = 1; used[I(x, y)] = 1;
+}
+// 캐노피 위에 큰 보라 나무·캐노피 덩어리를 찍어 평평한 질감을 깬다 (숲 칸 밖으로는 그리지 않는다)
+{
+  const forestSet = new Set(forestCells);
+  const keepForest = (_r, _g, _b, dx, dy) => forestSet.has(I((dx / T) | 0, (dy / T) | 0));
+  const FD_TREES_ONLY = outerBlackToClear(img(join(FD_DIR, 'Premade_e-trees.png')));
+  const trees = blobs(FD_TREES_ONLY, 60, 60);
+  const tops = blobs(darkToShade(FD_TOPS), 24, 24).filter((b) => b.w <= 72 && b.h <= 72);
+  const pieces = [...trees.map((r) => [FD_TREES_ONLY, r]), ...tops.map((r) => [darkToShade(FD_TOPS), r])];
+  for (let gy = -4; gy < 124; gy += 6) for (let gx = 136; gx < W; gx += 7) {
+    const k = gx * 131 + gy;
+    const [src, r] = pieces[Math.floor(h01(k, 1, 134) * pieces.length)];
+    const px = gx + Math.floor(h01(k, 2, 134) * 5) - 2, py = gy + Math.floor(h01(k, 3, 134) * 4) - 2;
+    const cx = px + (r.w >> 4), cy = py + (r.h >> 4);
+    if (!forestSet.has(I(Math.min(W - 1, Math.max(0, cx)), Math.min(OUTDOOR_H - 1, Math.max(0, cy))))) continue;
+    over(C.prop, src, r.x, r.y, r.w, r.h, px * T, py * T, keepForest);
+  }
+  paint('decor', FD_DECOR, { x: 240, y: 40, w: 320, h: 320 }, 144, 0, { keep: (r, g, b, dx, dy) => keepForest(r, g, b, dx, dy) });
+}
+// 숲길 뚫기: 숲 벽·나무 그림을 지우고 완성본 바닥 질감을 깐 뒤 남색 흙길로 칠한다
+for (const i of [...faePathCells]) {
+  const x = i % W, y = (i / W) | 0;
+  forceSolid[i] = 0; forceProp[i] = 0;
+  clearPixels('solid', x, y, 1, 1); clearPixels('prop', x, y, 1, 1);
+  if (inFaeZone(x, y)) over(C.ground, FD_GROUND, 744, 104, T, T, x * T, y * T);
+  else { faePathCells.delete(i); vkPathCells.add(i); } // 바이킹 초지 쪽 구간은 바이킹 흙길로 그린다
+  biomeRoadCells.add(i); roadCells.add(i); used[i] = 1;
+}
 // Fae Depths 연못(호수) 칸 기록 (고유 어두운 인디고 물 색 보존)
 for (let y = 0; y < Math.floor(FD_WATER.height / T); y++) for (let x = 0; x < Math.floor(FD_WATER.width / T); x++) {
   let n = 0;
@@ -529,55 +636,6 @@ for (let y = 0; y < Math.floor(FD_WATER.height / T); y++) for (let x = 0; x < Ma
     waterCells.add(I(mx, my)); lakeCells.add(I(mx, my));
     forceSolid[I(mx, my)] = 0; clearPixels('solid', mx, my, 1, 1);
   }
-}
-// Fae Depths 자연 공터를 따라 통행 오솔길 연결 (숲 위를 칼로 자르지 않음)
-const markFaePath = (x0, y0, w, h) => {
-  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
-    if (!inOut(x, y) || inCastleOrTown(x, y) || waterCells.has(I(x, y)) || forceSolid[I(x, y)] || forceProp[I(x, y)]) continue;
-    biomeRoadCells.add(I(x, y)); roadCells.add(I(x, y)); used[I(x, y)] = 1;
-  }
-};
-markFaePath(142, 46, 84, 14);
-markFaePath(204, 106, 56, 14);
-markFaePath(192, 54, 12, 58);
-// 왼쪽·아래 경계에는 온전한 개별 보라 나무(Premade_e-trees)·버섯 바위(Premade_h-rocks)를 길·성벽 피해서 통째로 심어 직선 경계를 없앤다
-{
-  const FD_TREES_ONLY = outerBlackToClear(img(join(FD_DIR, 'Premade_e-trees.png')));
-  const fTrees = blobs(FD_TREES_ONLY, 32, 32);
-  const FD_ROCKS = outerBlackToClear(img(join(FD_DIR, 'Premade_h-rocks.png')));
-  const fRocks = blobs(FD_ROCKS, 24, 24).filter((b) => b.w <= 64 && b.h <= 64);
-  for (let k = 0; k < 34; k++) {
-    const r = fTrees[k % fTrees.length], tw = Math.ceil(r.w / T), th = Math.ceil(r.h / T);
-    const gx = Math.floor(142 + h01(k, 1, 105) * (194 - tw - 142));
-    const gy = Math.floor(2 + h01(k, 2, 105) * (54 - th));
-    let free = true;
-    for (let y = 0; y < th && free; y++) for (let x = 0; x < tw; x++) {
-      const X = gx + x, Y = gy + y;
-      if (!inOut(X, Y) || inCastleOrTown(X, Y) || waterCells.has(I(X, Y)) || roadCells.has(I(X, Y)) || forceSolid[I(X, Y)]) { free = false; break; }
-    }
-    if (free) { artBlock('prop', FD_TREES_ONLY, r, gx, gy, 16); mark(gx, gy, tw, th); }
-  }
-  for (let k = 0; k < 18; k++) {
-    const r = fTrees[k % fTrees.length], tw = Math.ceil(r.w / T), th = Math.ceil(r.h / T);
-    const gx = Math.floor(182 + h01(k, 3, 106) * 80), gy = Math.floor(104 + h01(k, 4, 106) * (122 - th - 104));
-    let free = true;
-    for (let y = 0; y < th && free; y++) for (let x = 0; x < tw; x++) {
-      const X = gx + x, Y = gy + y;
-      if (!inOut(X, Y) || inCastleOrTown(X, Y) || waterCells.has(I(X, Y)) || roadCells.has(I(X, Y)) || forceSolid[I(X, Y)]) { free = false; break; }
-    }
-    if (free) { artBlock('prop', FD_TREES_ONLY, r, gx, gy, 16); }
-  }
-  for (let k = 0; k < 22; k++) {
-    const r = fRocks[k % fRocks.length], tw = Math.ceil(r.w / T), th = Math.ceil(r.h / T);
-    const gx = Math.floor(142 + h01(k, 5, 107) * 56), gy = Math.floor(8 + h01(k, 6, 107) * 60);
-    let free = true;
-    for (let y = 0; y < th && free; y++) for (let x = 0; x < tw; x++) {
-      const X = gx + x, Y = gy + y;
-      if (!inOut(X, Y) || inCastleOrTown(X, Y) || waterCells.has(I(X, Y)) || roadCells.has(I(X, Y)) || forceProp[I(X, Y)] || forceSolid[I(X, Y)]) { free = false; break; }
-    }
-    if (free) artBlock('prop', FD_ROCKS, r, gx, gy, 14);
-  }
-  paint('decor', FD_DECOR, { x: 240, y: 40, w: 320, h: 320 }, 144, 0, { keep: clipTown });
 }
 for (const i of lakeCells) { obj('호수', 'lake', i % W, (i / W) | 0); break; }
 
@@ -949,7 +1007,7 @@ obj('동쪽 철교', 'exit', W - 1, 196);
 obj('북쪽 학교길', 'exit', 110, 0);
 obj('남쪽 농지길', 'exit', passS + 1, OUTDOOR_H - 1);
 obj('북문 초소', 'outpost', 116, 46);
-obj('산악 요새 던전 입구', 'dungeon', 228, 66);
+obj('산악 요새 던전 입구', 'dungeon', 220, 72); // 요정의 심연 완성본의 요정 문(아치) 바로 앞
 
 // 구역 오브젝트
 objects.push({ name: '바이킹 영지', type: 'district', x: 0, y: 0, w: 136 * T, h: 112 * T });
@@ -1249,6 +1307,7 @@ for (const b of buildings) {
 renderFeatheredPaths(vkPathCells, [96, 72, 60], [78, 58, 48]);
 renderFeatheredPaths(swPathCells, [188, 92, 34], [160, 68, 24]);
 renderFeatheredPaths(sePathCells, [124, 104, 89], [102, 84, 72]);
+renderFeatheredPaths(faePathCells, [46, 66, 116], [34, 52, 100]);
 
 for (const i of courtCells) roadCells.delete(i);
 apply(LAYER.dirt, T_DIRT, [...roadCells].filter((i) => !biomeRoadCells.has(i)).map((i) => [i % W, (i / W) | 0]));
@@ -1342,6 +1401,26 @@ for (const i of streetCells) if (!L[LAYER.court][i] && L[LAYER.grass][i]) L[LAYE
 for (const i of sePathCells) if (!L[LAYER.court][i] && L[LAYER.grass][i]) L[LAYER.court][i] = L[LAYER.grass][i];
 for (const i of [...roadCells, ...courtCells]) {
   if (L[LAYER.struct][i] && !forceSolid[i]) L[LAYER.struct][i] = 0;
+}
+// 요정의 심연 완성본 안에서 숲길로 이어지지 않는 외딴 빈칸(호숫가 위쪽 틈 등)은 나무 충돌로 막는다.
+// 막지 않으면 걸어서 못 가는 호숫가가 낚시·호수 생물 자리로 뽑힌다
+{
+  const open = (i) => !L[LAYER.struct][i] && !L[LAYER.prop][i] && !L[LAYER.water][i] && !L[LAYER.block][i];
+  const seen = new Uint8Array(W * H), q = [...faePathCells].filter(open);
+  for (const i of q) seen[i] = 1;
+  for (let k = 0; k < q.length; k++) {
+    const x = q[k] % W, y = (q[k] / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, n = I(nx, ny);
+      if (inFaeZone(nx, ny) && !seen[n] && open(n)) { seen[n] = 1; q.push(n); }
+    }
+  }
+  let sealed = 0;
+  for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
+    const i = I(x, y);
+    if (inFaeZone(x, y) && !seen[i] && open(i)) { L[LAYER.block][i] = T_CLEAR; sealed++; }
+  }
+  console.log(`요정의 심연: 숲길 ${faePathCells.size}칸, 외딴 빈칸 ${sealed}칸 막음`);
 }
 for (const b of buildings) {
   const i = I(b.dx, b.dy + 1);
