@@ -479,7 +479,7 @@ const FARMER_TOPS_F = [
 const FARMER_GLOVES = ['Gloves_brownleather', 'Gloves_grey', 'Gloves_whiteleather'] as const;
 const FARMER_RANGER_HATS = ['Hat_RangerHat_yellow', 'Hat_RangerHat_brownleather', 'Hat_RangerHat_green', 'Hat_RangerHat_orange', 'Hat_RangerHat_whiteleather'] as const;
 const FARMER_BANDANAS = ['Hat_Bandana_orange', 'Hat_Bandana_red', 'Hat_Bandana_blue', 'Hat_Bandana_green', 'Hat_Bandana_white', 'Hat_Bandana_yellow', 'Hat_Bandana_brownleather'] as const;
-const FARMER_WORK_HATS = ['Hat_CowboyHat_brownleather', 'Hat_CowboyHat_yellow', 'Hat_CowboyHat_orange', 'Hat_PompomBeanie_brownleather', 'Hat_PompomBeanie_green', 'Hat_PompomBeanie_orange', 'Hat_PompomBeanie_grey'] as const;
+const FARMER_WORK_HATS = ['Hat_CowboyHat_brownleather', 'Hat_CowboyHat_yellow', 'Hat_CowboyHat_orange', 'Hat_PomPomBeanie_brownleather', 'Hat_PomPomBeanie_green', 'Hat_PomPomBeanie_orange', 'Hat_PomPomBeanie_grey'] as const;
 
 function farmerOutfitOf(id: number, isFemale: boolean): string[] {
   const out: string[] = [
@@ -559,7 +559,7 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   else list.push(...(OUTFIT[s.job] ?? ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey']));
   // 머리 모양: 모자를 쓰면 모자 테두리에 맞게 단정한 머리로
   const anyHat = list.some((l) => l.startsWith('Hat_'));
-  const tightHat = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat') || l.startsWith('Hat_PompomBeanie'));
+  const tightHat = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat') || l.startsWith('Hat_PomPomBeanie'));
   const styles = kid
     ? ['Short', 'Long', 'PonyTail', 'Bubble']
     : tightHat

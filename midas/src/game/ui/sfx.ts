@@ -43,8 +43,17 @@ export function toggleSfx(): boolean {
   return muted;
 }
 
+// 브라우저는 사람이 화면을 한 번 누르거나 키를 치기 전에는 소리를 못 내게 막는다.
+// 그 전에 AudioContext를 만들면 콘솔에 경고가 줄줄이 쌓이므로, 첫 입력(unlockSfx) 전에는 만들지 않는다.
+let unlocked = false;
+function userActivated(): boolean {
+  if (unlocked) return true;
+  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  return ua?.hasBeenActive === true;
+}
+
 function getCtx(): AudioContext | null {
-  if (muted || typeof window === 'undefined') return null;
+  if (muted || typeof window === 'undefined' || !userActivated()) return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!ac) ac = new Ctor();
@@ -53,6 +62,7 @@ function getCtx(): AudioContext | null {
 }
 
 export function unlockSfx() {
+  unlocked = true;
   getCtx();
 }
 
