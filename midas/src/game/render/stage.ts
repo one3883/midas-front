@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { dayOf, seasonOf, type Season } from '../core/time';
-import { I, structBid } from '../map/map';
+import { I, OUTDOOR_H, structBid } from '../map/map';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
 import { buildOverheadMap, type OverheadMap } from './overhead';
 import { recolorSeason } from './seasons';
@@ -133,7 +133,7 @@ class VillageStage {
         const wx = x * S;
         const wy = y * S;
         for (const ot of list) {
-          if (ot.isStruct && ((inside >= 0 && structBid[i] === inside) || (skipBid >= 0 && structBid[i] === skipBid))) continue;
+          if (ot.isStruct && y < OUTDOOR_H && ((inside >= 0 && structBid[i] === inside) || (skipBid >= 0 && structBid[i] === skipBid))) continue;
           const ts = this.tilesetFor(ot.gid);
           const tex = ts?.image;
           if (!ts || !tex) continue;

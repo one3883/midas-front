@@ -3,7 +3,7 @@
 
 import type { Building, Pos } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, registerSolidFurniture, school, shopCounter, tile } from './map';
+import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
 import { FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -298,8 +298,20 @@ function furnishRoom(b: Building, opts: {
 
 // ── 1. 주거용 16가구 집: 사는 사람들의 직업·형편에 맞춰 생활감 있게 꾸민다 ──
 const THEME_HOMES = new Set(['마을 회관', '정거장 숙소', '의수상점']);
+/** 워프 실내 방(Premade_Interior)은 에셋 원화 자체가 가구를 포함하므로, 침대·책상 논리 좌표만 빈 바닥에서 잡는다 */
+const pickBedSpots = (b: Building, count = 2): Pos[] => {
+  const f = b.floors.slice().sort((a, c) => a[1] - c[1] || a[0] - c[0]);
+  const exitY = b.warp ? b.warp.exit[1] : b.door[1];
+  const away = f.filter(([, y]) => y < exitY - 2);
+  const pool = away.length >= count ? away : f;
+  return pool.slice(0, count);
+};
 houses.forEach((h, k) => {
   h.blanket = BLANKETS[k % BLANKETS.length];
+  if (h.warp) {
+    h.beds = pickBedSpots(h, 2);
+    return;
+  }
   if (THEME_HOMES.has(h.name)) return;
   const f = h.floors.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   h.beds = [f[0], f[1]];
@@ -377,82 +389,104 @@ houses.forEach((h, k) => {
 });
 
 // ── 2. 버려진 움막 (프롤로그 6장 숨을 곳): 거적 하나 + 소박한 낡은 가구 ──
-hideout.beds = [offset(hideout.door, 0, -2)];
-furn[I(...offset(hideout.door, 0, -2))] = F_COT;
 hideout.blanket = [90, 80, 60];
-furnishRoom(hideout, {
-  floor: 0,
-  topRow: [F_STOVE, F_CHEST, F_SACK],
-  centerTable: F_TABLE,
-  centerChairs: true,
-  sideItems: [F_SACK, F_BARREL],
-  corners: [F_SACK, F_CHEST, F_SACK],
-  art: false,
-});
+if (hideout.warp) {
+  hideout.beds = pickBedSpots(hideout, 1);
+} else {
+  hideout.beds = [offset(hideout.door, 0, -2)];
+  furn[I(...offset(hideout.door, 0, -2))] = F_COT;
+  furnishRoom(hideout, {
+    floor: 0,
+    topRow: [F_STOVE, F_CHEST, F_SACK],
+    centerTable: F_TABLE,
+    centerChairs: true,
+    sideItems: [F_SACK, F_BARREL],
+    corners: [F_SACK, F_CHEST, F_SACK],
+    art: false,
+  });
+}
 
 // ── 3. 기둥의 집 ──
-pillarH.beds = [offset(pillarH.door, -4, -6), offset(pillarH.door, -3, -6)];
-for (const [x, y] of pillarH.beds) furn[I(x, y)] = F_BIGBED;
 pillarH.blanket = [70, 140, 80];
-furnishRoom(pillarH, {
-  floor: 2,
-  rugColor: 4,
-  rugSize: [7, 5],
-  topRow: [F_FIREPLACE, F_KITCHEN_STOVE, F_BOOKSHELF, F_WARDROBE],
-  centerTable: F_FEAST_TABLE,
-  centerChairs: true,
-  extraTables: [{ kind: F_ROUND_TABLE, chairs: true }],
-  sideItems: [F_SOFA, F_BOOKSHELF, F_ALCHEMY, F_SHELF],
-  corners: [F_PLANT, F_PLANT, F_CHEST, F_FLOWERBOX],
-});
+if (pillarH.warp) {
+  pillarH.beds = pickBedSpots(pillarH, 2);
+} else {
+  pillarH.beds = [offset(pillarH.door, -4, -6), offset(pillarH.door, -3, -6)];
+  for (const [x, y] of pillarH.beds) furn[I(x, y)] = F_BIGBED;
+  furnishRoom(pillarH, {
+    floor: 2,
+    rugColor: 4,
+    rugSize: [7, 5],
+    topRow: [F_FIREPLACE, F_KITCHEN_STOVE, F_BOOKSHELF, F_WARDROBE],
+    centerTable: F_FEAST_TABLE,
+    centerChairs: true,
+    extraTables: [{ kind: F_ROUND_TABLE, chairs: true }],
+    sideItems: [F_SOFA, F_BOOKSHELF, F_ALCHEMY, F_SHELF],
+    corners: [F_PLANT, F_PLANT, F_CHEST, F_FLOWERBOX],
+  });
+}
 
 // ── 4. 무상 학교 (ch3 책상 6개 + 교탁 유지 + 도서·난방 강당 가구) ──
 school.desks = [];
-for (const dy of [-2, -1]) {
-  for (const dx of [-2, 0, 2]) {
-    const pos = offset(school.door, dx, dy);
-    furn[I(...pos)] = F_DESK;
-    school.desks.push(pos);
+if (school.warp) {
+  const f = school.floors.slice().sort((a, c) => a[1] - c[1] || a[0] - c[0]);
+  const mid = f.filter(([, y]) => y <= school.warp!.exit[1] - 2);
+  const pool = mid.length >= 6 ? mid : f;
+  const step = Math.max(1, Math.floor(pool.length / 6));
+  for (let k = 0; k < 6 && k * step < pool.length; k++) school.desks.push(pool[k * step]!);
+} else {
+  for (const dy of [-2, -1]) {
+    for (const dx of [-2, 0, 2]) {
+      const pos = offset(school.door, dx, dy);
+      furn[I(...pos)] = F_DESK;
+      school.desks.push(pos);
+    }
   }
+  furn[I(...offset(school.door, 0, -3))] = F_TABLE;
+  furn[I(...offset(school.door, 3, -3))] = F_SHELF;
+  furnishRoom(school, {
+    floor: 2,
+    rugColor: 3,
+    rugSize: [9, 6],
+    topRow: [F_BOOKSHELF, F_FIREPLACE, F_BOOKSHELF, F_FIREPLACE, F_BOOKSHELF, F_SHELF],
+    sideItems: [F_BOOKSHELF, F_DESK, F_SOFA, F_BOOKSHELF, F_FLOWERBOX, F_PLANT],
+    corners: [F_PLANT, F_PLANT, F_CHEST, F_PLANT],
+  });
 }
-furn[I(...offset(school.door, 0, -3))] = F_TABLE;
-furn[I(...offset(school.door, 3, -3))] = F_SHELF;
-furnishRoom(school, {
-  floor: 2,
-  rugColor: 3,
-  rugSize: [9, 6],
-  topRow: [F_BOOKSHELF, F_FIREPLACE, F_BOOKSHELF, F_FIREPLACE, F_BOOKSHELF, F_SHELF],
-  sideItems: [F_BOOKSHELF, F_DESK, F_SOFA, F_BOOKSHELF, F_FLOWERBOX, F_PLANT],
-  corners: [F_PLANT, F_PLANT, F_CHEST, F_PLANT],
-});
 
 // ── 5. 경비 초소 ──
-furn[I(...offset(guardH.door, -1, -3))] = F_ARMOR_STAND;
-furn[I(...offset(guardH.door, 1, -2))] = F_COT;
-guardH.beds = [offset(guardH.door, 1, -2)];
-furnishRoom(guardH, {
-  floor: 2,
-  rugColor: 5,
-  topRow: [F_RACK, F_FIREPLACE, F_ARMOR_STAND, F_CHEST],
-  centerTable: F_DESK,
-  centerChairs: true,
-  sideItems: [F_RACK, F_SHELF, F_BARREL],
-  corners: [F_CHEST, F_SACK],
-});
+if (guardH.warp) {
+  guardH.beds = pickBedSpots(guardH, 1);
+} else {
+  furn[I(...offset(guardH.door, -1, -3))] = F_ARMOR_STAND;
+  furn[I(...offset(guardH.door, 1, -2))] = F_COT;
+  guardH.beds = [offset(guardH.door, 1, -2)];
+  furnishRoom(guardH, {
+    floor: 2,
+    rugColor: 5,
+    topRow: [F_RACK, F_FIREPLACE, F_ARMOR_STAND, F_CHEST],
+    centerTable: F_DESK,
+    centerChairs: true,
+    sideItems: [F_RACK, F_SHELF, F_BARREL],
+    corners: [F_CHEST, F_SACK],
+  });
+}
 
 // ── 6. 보온석 창고 ──
-furnishRoom(depot, {
-  floor: 1,
-  topRow: [F_SHELF, F_CHEST, F_SACK, F_BARREL],
-  sideItems: [F_SACK, F_CHEST, F_BARREL, F_SACK],
-  corners: [F_CHEST, F_SACK, F_BARREL],
-  art: false,
-});
+if (!depot.warp) {
+  furnishRoom(depot, {
+    floor: 1,
+    topRow: [F_SHELF, F_CHEST, F_SACK, F_BARREL],
+    sideItems: [F_SACK, F_CHEST, F_BARREL, F_SACK],
+    corners: [F_CHEST, F_SACK, F_BARREL],
+    art: false,
+  });
+}
 
 // ── 7. 중앙 여관 (228칸 대홀) 및 나머지 모든 마을 건물 맞춤 인테리어 ──
 const decorated = new Set<Building>([pillarH, school, guardH, depot, hideout, ...houses.filter((h) => !THEME_HOMES.has(h.name))]);
 for (const b of B) {
-  if (decorated.has(b)) continue;
+  if (decorated.has(b) || b.warp) continue;
   const n = b.name;
   if (n === '중앙 여관') {
     // 마을 중심부 큰 2층 여관(19×12):
@@ -686,9 +720,46 @@ for (const b of B) {
   }
 }
 
+// 마법사 저택은 바깥 그림(Wizards Academy)과 같은 팩의 붉은 마루를 깐다 (워프 방이면 원화 그대로 사용)
+if (wizardH && !wizardH.warp) {
+  floorStyle[wizardH.id] = 3;
+  // 넓은 방이 비지 않게 벽을 따라 책장을 잇고, 방 안쪽에 물약 솥과 약초 화분 무리를 둔다.
+  // 그림은 render/sprites.ts WIZ_R가 Wizards Academy 소품으로 바꾼다. putFurn이 길 막힘을 막는다.
+  const w = wizardH;
+  const isFloor = (x: number, y: number) => bidA[I(x, y)] === w.id && tile[I(x, y)] === FLOOR;
+  const byRow = w.floors.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  let n = 0;
+  for (const [x, y] of byRow) {
+    // 북쪽 벽에 붙은 칸: 책장 둘 뒤에 한 칸 비우기
+    if (!isFloor(x, y - 1) && n++ % 3 !== 2) putFurn(w, [x, y], n % 2 ? F_SHELF : F_BOOKSHELF);
+  }
+  for (const [x, y] of byRow) {
+    // 서쪽·동쪽 벽에 붙은 칸: 네 칸마다 책장 하나
+    if ((!isFloor(x - 1, y) || !isFloor(x + 1, y)) && y % 4 === 0) putFurn(w, [x, y], F_BOOKSHELF);
+  }
+  const xs = w.floors.map(([x]) => x);
+  const ys = w.floors.map(([, y]) => y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // 방을 3×3 구역으로 나눠 구역마다 솥 하나와 화분 둘 (가운데 줄은 문에서 들어오는 길이라 비운다)
+  for (let gy = 0; gy < 3; gy++) {
+    for (let gx = 0; gx < 3; gx++) {
+      if (gx === 1) continue;
+      const cx = Math.round(x0 + ((x1 - x0) * (gx * 2 + 1)) / 6);
+      const cy = Math.round(y0 + ((y1 - y0) * (gy * 2 + 1)) / 6);
+      putFurn(w, [cx, cy], F_ALCHEMY);
+      putFurn(w, [cx + 1, cy], F_PLANT);
+      putFurn(w, [cx - 1, cy + 1], F_PLANT);
+    }
+  }
+}
+
 // 여관·회관·숙소 등 테마 건물이 주거지로 쓰일 때도 잠잘 침대 좌표를 보장한다
 for (const h of houses) {
   if (h.beds?.length) continue;
+  if (h.warp) {
+    h.beds = pickBedSpots(h, 2);
+    continue;
+  }
   const f = h.floors.slice().sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   const cots = f.filter((p) => furn[I(...p)] === F_COT || furn[I(...p)] === F_BED);
   if (cots.length >= 2) h.beds = [cots[0], cots[1]];

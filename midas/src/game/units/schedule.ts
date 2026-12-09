@@ -25,7 +25,8 @@ import { withdrawnToday } from './coping';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
-const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - innH.door[0]) + Math.abs(y - innH.door[1]) >= 2);
+const tavernDoor = innH.warp ? innH.warp.exit : innH.door;
+const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - tavernDoor[0]) + Math.abs(y - tavernDoor[1]) >= 2);
 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {

@@ -9,7 +9,7 @@ import { G } from '../core/state';
 import { dayOf, seasonOf, type Season } from '../core/time';
 import { recolorSeason } from './seasons';
 import { DOOR_MAX_HP } from '../map/doors';
-import { H, I, W, bidA, tile, vari } from '../map/map';
+import { B, H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
 import { cropAt, isDead, isWilted, plantStage } from '../map/crops';
 import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
@@ -35,10 +35,20 @@ const TOMB: Rect[] = [[67, 16, 11, 13], [82, 16, 11, 13]]; // 들판 소품: 비
 const STALL_R: Rect = [107, 90, 18, 13]; // 마을 소품: 물건 올린 좌판
 const CROP: (Rect | null)[] = [null, [114, 44, 6, 4], [121, 39, 7, 9], [129, 36, 7, 12]]; // 작물 0~3단계
 
-// ───────── 벽: 흙벽돌(회벽) 윗면을 이웃에 맞춰 잇는다 ─────────
-// Minifantasy 벽은 정면에서 본 3/4 시점이라, 한 칸 두께 테두리 벽에는 그대로 못 쓴다.
-// 그래서 Towns II 회벽 타일의 색을 그대로 가져와 윗면 + 앞면을 직접 칠한다.
-const WC = { top: '#e8d588', hi: '#fffefd', shade: '#c7ba68', face: '#a99b63', faceDark: '#7c7148', line: '#33241f' };
+// ───────── 벽: 건물 팩의 실내 벽 그림(윗면 띠·바깥 테두리·앞면)으로 이웃에 맞춰 잇는다 ─────────
+// Minifantasy 실내 벽은 8px 두께 윗면 띠 + 그 아래 2칸 높이 앞면이다. 게임 벽은 한 칸 두께라,
+// 팩 그림에서 윗면 띠 결(5줄)·바깥 테두리 두 줄(검정·밤색)·앞면 윗부분(3줄)을 잘라 칸마다 다시 짠다.
+type WallStyle = { sheet: string; tex: [number, number]; face: [number, number]; outer: string; edge: string };
+const WALL_STYLES: WallStyle[] = [
+  { sheet: 'cityWalls', tex: [24, 10], face: [24, 16], outer: '#000000', edge: '#8e533e' }, // 0 Medieval City 반목조 회벽
+  { sheet: 'cityWalls', tex: [168, 10], face: [168, 16], outer: '#000000', edge: '#8e533e' }, // 1 Medieval City 돌벽
+  { sheet: 'wizWalls', tex: [32, 34], face: [32, 41], outer: '#000000', edge: '#5f504f' }, // 2 Wizards Academy 사암 벽돌
+];
+/** 건물마다 바깥 그림과 같은 팩의 벽: 영주 성(마을 회관)은 돌벽, 마법사 저택은 사암 벽돌, 나머지는 반목조 회벽 */
+const wallStyleOf = (bid: number) => {
+  const n = bid >= 0 ? B[bid]?.name : undefined;
+  return n === '마을 회관' ? 1 : n === '마법사 저택' ? 2 : 0;
+};
 const isWall = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || tile[I(x, y)] === WALL;
 const wallCache: Record<string, HTMLCanvasElement> = {};
 const WALL_FRAMES: Rect[] = [
@@ -50,10 +60,12 @@ const WALL_FRAMES: Rect[] = [
 ];
 
 /** mask 비트: 1 = 위가 벽, 2 = 오른쪽, 4 = 아래, 8 = 왼쪽 */
-function wallTile(mask: number, decor = 0): HTMLCanvasElement {
-  const key = `${mask}|${decor}`;
+function wallTile(mask: number, decor = 0, style = 0): HTMLCanvasElement {
+  const key = `${mask}|${decor}|${style}`;
   if (wallCache[key]) return wallCache[key];
   const [c, g] = canvas(8, 8);
+  const st = WALL_STYLES[style] ?? WALL_STYLES[0];
+  const sheet = SHEET[st.sheet];
   const up = mask & 1;
   const right = mask & 2;
   const down = mask & 4;
@@ -62,21 +74,18 @@ function wallTile(mask: number, decor = 0): HTMLCanvasElement {
     g.fillStyle = col;
     g.fillRect(x, y, w, h);
   };
-  rect(0, 0, 8, 8, WC.top);
-  // 아래가 트였으면 앞면(세로 벽)이 보인다
-  if (!down) {
-    rect(0, 5, 8, 3, WC.face);
-    rect(0, 7, 8, 1, WC.faceDark);
-    rect(0, 4, 8, 1, WC.shade);
-  }
-  if (!up) {
-    rect(0, 0, 8, 1, WC.line);
-    const x0 = left ? 0 : 1;
-    rect(x0, 1, (right ? 8 : 7) - x0, 1, WC.hi);
-  }
-  if (!left) rect(0, 0, 1, 8, WC.line);
-  if (!right) rect(7, 0, 1, 8, WC.line);
-  if (!down) rect(0, 7, 8, 1, WC.line);
+  // 윗면 띠 결: 팩 윗면 띠의 가운데 5줄을 위아래로 이어 칸을 채운다
+  if (sheet) {
+    g.drawImage(sheet, st.tex[0], st.tex[1], 8, 5, 0, 0, 8, 5);
+    g.drawImage(sheet, st.tex[0], st.tex[1], 8, 3, 0, 5, 8, 3);
+  } else rect(0, 0, 8, 8, '#edcba8');
+  // 아래가 트였으면 앞면(세로 벽) 윗부분 3줄이 보인다
+  if (!down && sheet) g.drawImage(sheet, st.face[0], st.face[1], 8, 3, 0, 5, 8, 3);
+  // 벽이 이어지지 않는 쪽: 팩처럼 바깥 검은 선 + 안쪽 밤색 선
+  if (!up) { rect(0, 0, 8, 1, st.outer); rect(left ? 0 : 1, 1, (right ? 8 : 7) - (left ? 0 : 1), 1, st.edge); }
+  if (!left) { rect(0, 0, 1, 8, st.outer); rect(1, up ? 0 : 1, 1, down ? 8 : 4, st.edge); }
+  if (!right) { rect(7, 0, 1, 8, st.outer); rect(6, up ? 0 : 1, 1, down ? 8 : 4, st.edge); }
+  if (!down) rect(0, 7, 8, 1, st.outer);
   if (!down && decor === 1 && SHEET.towns) {
     // 실내 북쪽 벽 창문
     g.drawImage(SHEET.towns, 488, 96, 8, 8, 0, 1, 8, 6);
@@ -176,6 +185,7 @@ export function groundImg(i: number): HTMLCanvasElement {
       return wallTile(
         (isWall(x, y - 1) ? 1 : 0) | (isWall(x + 1, y) ? 2 : 0) | (isWall(x, y + 1) ? 4 : 0) | (isWall(x - 1, y) ? 8 : 0),
         wallDecor[i],
+        wallStyleOf(bidA[i]),
       );
     }
     case WILD:
@@ -238,11 +248,14 @@ export function groundImg(i: number): HTMLCanvasElement {
       const rMask = rc
         ? ((y > 0 && rug[i - W] === rc ? 1 : 0) | (x + 1 < W && rug[i + 1] === rc ? 2 : 0) | (y + 1 < H && rug[i + W] === rc ? 4 : 0) | (x > 0 && rug[i - 1] === rc ? 8 : 0))
         : 0;
-      const useCity = fs > 0 && SHEET.cityFloor;
-      const sheet = useCity ? 'cityFloor' : 'towns';
-      const rect: Rect = useCity
-        ? [fs === 2 ? 176 + (v % 2) * 8 : 24 + (v % 2) * 8, 48 + ((v >> 1) % 2) * 8, 8, 8]
-        : PLANK[v % 4];
+      const useWiz = fs === 3 && SHEET.wizFloor;
+      const useCity = !useWiz && SHEET.cityFloor;
+      const sheet = useWiz ? 'wizFloor' : useCity ? 'cityFloor' : 'towns';
+      const rect: Rect = useWiz
+        ? [216 + (v % 2) * 8, 192 + ((v >> 1) % 2) * 8, 8, 8]
+        : useCity
+          ? [fs === 2 ? 176 + (v % 2) * 8 : 24 + (v % 2) * 8, 48 + ((v >> 1) % 2) * 8, 8, 8]
+          : PLANK[v % 4];
       return base(`floor-${fs}-${v % 4}-${rc}-${rMask}`, sheet, rect, rc ? (g) => paintRug(g, rc, rMask) : undefined);
     }
     case DOOR: {

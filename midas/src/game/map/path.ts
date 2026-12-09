@@ -1,6 +1,6 @@
 // 길찾기와 거리.
 
-import { H, I, W, pass, tile } from './map';
+import { H, I, W, pass, tile, warpIn, warpOut } from './map';
 import { isClosedDoorTile } from './doors';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from './tiles';
 
@@ -38,6 +38,15 @@ export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass): 
       if (nx < 0 || ny < 0 || nx >= W || ny >= H || prev[ni] !== -1) continue;
       prev[ni] = c;
       q.push(ni);
+    }
+    const warpTo = warpIn.get(c) ?? warpOut.get(c);
+    if (warpTo) {
+      const [wx, wy] = warpTo;
+      const wi = I(wx, wy);
+      if ((wi === t || pf(wx, wy)) && prev[wi] === -1) {
+        prev[wi] = c;
+        q.push(wi);
+      }
     }
   }
   if (prev[t] === -1) return null;
@@ -109,6 +118,21 @@ export function roadPath(sx: number, sy: number, tx: number, ty: number, pf = pa
         dist[ni] = nd;
         prevC[ni] = c;
         buckets[nd & 3].push(ni);
+      }
+      const warpTo = warpIn.get(c) ?? warpOut.get(c);
+      if (warpTo) {
+        const [wx, wy] = warpTo;
+        const wi = I(wx, wy);
+        const goal = wi === t;
+        if (goal || pf(wx, wy)) {
+          const nd = cur + 1;
+          if (!(mark[wi] === round && dist[wi] <= nd)) {
+            mark[wi] = round;
+            dist[wi] = nd;
+            prevC[wi] = c;
+            buckets[nd & 3].push(wi);
+          }
+        }
       }
     }
     b.length = 0;

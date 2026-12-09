@@ -12,7 +12,7 @@ import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
-import { H, I, W, crematorium, crematoriumSpot, pass, tile } from '../map/map';
+import { H, I, W, crematorium, crematoriumSpot, pass, tile, warpIn, warpOut } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { act, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
@@ -148,6 +148,8 @@ export function autoWalkTick() {
   }
   if (!canStep()) return;
   const [tx, ty] = autoWalk.target();
+  // 직전 걸음이 워프 문을 통해 이동해 path[0]이 이미 현재 위치라면 건너뛴다
+  while (autoWalk.path.length && autoWalk.path[0] === I(P.x, P.y)) autoWalk.path.shift();
   const nextCell = autoWalk.path[0];
   const nx0 = nextCell !== undefined ? nextCell % W : -1;
   const ny0 = nextCell !== undefined ? (nextCell / W) | 0 : -1;
@@ -156,13 +158,17 @@ export function autoWalkTick() {
   // 헤엄치는 중이면 물 위로도 길을 잡는다 (물가에서 누르면 낚시이므로 뭍에서는 물로 길을 잡지 않는다)
   const swimNow = tile[I(P.x, P.y)] === LAKE;
   const walkable = (x: number, y: number) => (pass(x, y) || (swimNow && tile[I(x, y)] === LAKE)) && !lockedShopDoor(x, y, P.x, P.y, h);
+  const warpAdj = (px: number, py: number, qx: number, qy: number) => {
+    const wt = warpIn.get(I(px, py)) ?? warpOut.get(I(px, py));
+    return !!wt && wt[0] === qx && wt[1] === qy;
+  };
   const needPath =
     !autoWalk.path.length ||
     !autoWalk.goal ||
     autoWalk.goal[0] !== tx ||
     autoWalk.goal[1] !== ty ||
     nextCell === undefined ||
-    Math.max(Math.abs(nx0 - P.x), Math.abs(ny0 - P.y)) !== 1 ||
+    (Math.max(Math.abs(nx0 - P.x), Math.abs(ny0 - P.y)) !== 1 && !warpAdj(P.x, P.y, nx0, ny0)) ||
     !walkable(nx0, ny0);
   if (needPath) {
     autoWalk.goal = [tx, ty];

@@ -11,7 +11,7 @@ import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { B, H, I, W, tile } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
@@ -162,11 +162,11 @@ function ensureMinimapTerrain(): HTMLCanvasElement {
   if (!mmCanvas) {
     mmCanvas = document.createElement('canvas');
     mmCanvas.width = W;
-    mmCanvas.height = H;
+    mmCanvas.height = OUTDOOR_H;
   }
   const g = mmCanvas.getContext('2d')!;
   const pal = MINIMAP_SEASON_COLORS[s];
-  for (let y = 0; y < H; y++) {
+  for (let y = 0; y < OUTDOOR_H; y++) {
     for (let x = 0; x < W; x++) {
       const t = tile[y * W + x];
       g.fillStyle =
@@ -200,8 +200,10 @@ function drawMinimap() {
   const vx = mx + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const vy = my + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const ter = ensureMinimapTerrain();
-  const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, P.x - Math.floor(MINIMAP_SPAN / 2)));
-  const sy = Math.max(0, Math.min(H - MINIMAP_SPAN, P.y - Math.floor(MINIMAP_SPAN / 2)));
+  const pb = bidA[I(P.x, P.y)];
+  const pOut = P.y >= OUTDOOR_H && pb >= 0 ? B[pb].door : [P.x, P.y];
+  const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, pOut[0] - Math.floor(MINIMAP_SPAN / 2)));
+  const sy = Math.max(0, Math.min(OUTDOOR_H - MINIMAP_SPAN, pOut[1] - Math.floor(MINIMAP_SPAN / 2)));
 
   // 팔각 나무 액자([560, 160, 48, 48]) 안쪽 모양에 맞춰 클리핑
   const cr = 11;
@@ -237,16 +239,18 @@ function drawMinimap() {
     ctx.fillStyle = a.kind === 'cow' ? '#f5efe6' : a.kind === 'sheep' ? '#ffe5a3' : '#ffd26a';
     ctx.fillRect(vx + dx, vy + dy, 1, 1);
   }
-  // 주민·경비·적 점
+  // 주민·경비·적 점 (워프 실내에 있는 사람은 건물 바깥 문 자리에 표시)
   for (const n of G.npcs) {
-    const dx = Math.round((n.x - sx) * scale);
-    const dy = Math.round((n.y - sy) * scale);
+    const nb = bidA[I(n.x, n.y)];
+    const [nx, ny] = n.y >= OUTDOOR_H && nb >= 0 ? B[nb].door : [n.x, n.y];
+    const dx = Math.round((nx - sx) * scale);
+    const dy = Math.round((ny - sy) * scale);
     if (dx < 0 || dy < 0 || dx >= MINIMAP_VIEW || dy >= MINIMAP_VIEW) continue;
     ctx.fillStyle = n.job === '경비병' || n.job === '경비대장' ? '#6cb8ff' : n.job === '낚시꾼' ? '#6ef2d6' : '#a8f078';
     ctx.fillRect(vx + dx, vy + dy, 1, 1);
   }
   for (const f of G.foes) {
-    if (f.hidden) continue;
+    if (f.hidden || f.y >= OUTDOOR_H) continue;
     const dx = Math.round((f.x - sx) * scale);
     const dy = Math.round((f.y - sy) * scale);
     if (dx < 0 || dy < 0 || dx >= MINIMAP_VIEW || dy >= MINIMAP_VIEW) continue;
@@ -254,8 +258,8 @@ function drawMinimap() {
     ctx.fillRect(vx + dx, vy + dy, 1, 1);
   }
   // 플레이어 위치
-  const px = vx + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((P.x - sx) * scale)));
-  const py = vy + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((P.y - sy) * scale)));
+  const px = vx + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((pOut[0] - sx) * scale)));
+  const py = vy + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((pOut[1] - sy) * scale)));
   ctx.fillStyle = '#000000';
   ctx.fillRect(px - 1, py - 1, 3, 3);
   ctx.fillStyle = '#ffe24d';

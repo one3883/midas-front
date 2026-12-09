@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const TMX = join(here, '..', '..', '등잔주-Tiled', '등잔주-광장마을.tmx');
 const dry = process.argv.includes('--dry');
 let src = readFileSync(TMX, 'utf8');
-const W = Number(src.match(/<map\b[^>]*\bwidth="(\d+)"/)[1]), H = Number(src.match(/<map\b[^>]*\bheight="(\d+)"/)[1]), RING = 6, MIN_GAP = 22, ARC_MIN = 4;
+const W = Number(src.match(/<map\b[^>]*\bwidth="(\d+)"/)[1]), H = Math.min(Number(src.match(/<map\b[^>]*\bheight="(\d+)"/)[1]), 240), RING = 6, MIN_GAP = 22, ARC_MIN = 3;
 const L = {};
 for (const m of src.matchAll(/<layer id="[0-9]+" name="([^"]+)"[^>]*><data encoding="csv">([^]*?)<\/data>/g)) {
   L[m[1]] = m[2].trim().split(/[^0-9]+/).map(Number);
@@ -97,12 +97,16 @@ for (const c of centers.sort((a, b) => b.size - a.size)) {
   if (s) placed.push({ x: s[0], y: s[1], jx: c.x, jy: c.y });
 }
 
-// 3) 광장 안내판: 광장 남쪽 출입구 곁
+// 3) 광장 안내판: 광장 남쪽 출입구 곁 (광장 바닥 위에도 세울 수 있다)
+const freeOrCourt = (x, y) => free(x, y) || (inMap(x, y) && court(x, y) && ['미다스 강과 강기슭', '흙길', '경작지', '건물과 풍차', '울타리·우물·장터', '충돌', '숲 뒤줄', '숲 가운데줄', '숲 앞줄', '나무와 들꽃'].every((n) => !L[n][I(x, y)]));
 const square = objects.find((o) => o.type === 'square');
 let board = null;
-for (let r = 0; r < 40 && !board; r++) for (let y = square.y + r; y >= square.y - r && !board; y--) for (let x = square.x - r; x <= square.x + r && !board; x++) {
+for (let r = 3; r < 40 && !board; r++) for (let y = square.y + r; y >= square.y - r && !board; y--) for (let x = square.x - r; x <= square.x + r && !board; x++) {
   if (Math.abs(x - square.x) + Math.abs(y - square.y) !== r) continue;
-  if ([[0, -1], [1, -1], [0, 0], [1, 0]].every(([dx, dy]) => free(x + dx, y + dy)) && (walkway(x, y + 1) || walkway(x + 1, y + 1) || walkway(x - 1, y) || walkway(x + 2, y))) board = { x, y };
+  if ([[0, -1], [1, -1], [0, 0], [1, 0]].every(([dx, dy]) =>
+    freeOrCourt(x + dx, y + dy) && !(Math.abs(x + dx - square.x) <= 1 && y + dy >= square.y - 3 && y + dy <= square.y + 1))
+    && !objects.some((o) => o.type === 'door' && Math.abs(o.x - x) <= 2 && Math.abs(o.y - y) <= 3)
+    && (walkway(x, y + 1) || walkway(x + 1, y + 1) || walkway(x - 1, y) || walkway(x + 2, y))) board = { x, y };
 }
 
 console.log(`갈림길 ${centers.length}곳, 팻말 ${placed.length}개, 광장 안내판 ${board ? `(${board.x},${board.y})` : '없음'}`);

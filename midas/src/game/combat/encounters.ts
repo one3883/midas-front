@@ -10,7 +10,7 @@ import type { ChoiceOption, Foe, Pos } from '../core/types';
 import { CROP_IDS } from '../map/crops';
 import { I, W, epass, forestT, hideout, houses, inBasin, indoor, riverX, tile } from '../map/map';
 import { bfs, cheb, D8 } from '../map/path';
-import { FIELD_ROCK, TREE, WALL, WILD } from '../map/tiles';
+import { FIELD_ROCK, RIVER, STALL, TREE, WALL, WILD } from '../map/tiles';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
@@ -39,7 +39,8 @@ export const roadsideCombatHooks: {
 
 /** 미다스 강가 안개 인접 여부 */
 export function nearMidasMist(x = P.x, y = P.y): boolean {
-  return riverX(y) - 1 - x <= 8;
+  const rx = riverX(y);
+  return rx < W && tile[I(rx, y)] === RIVER && Math.abs(rx - 1 - x) <= 8;
 }
 
 /** 마을 바깥 외곽(숲·강가·서쪽 황무지·버려진 밭)인지 판별 */
@@ -59,7 +60,7 @@ export function isOutskirtSpot(x: number, y: number): boolean {
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= W) continue;
       const t = tile[I(nx, ny)];
-      if (t === TREE || t === FIELD_ROCK) return true;
+      if (t === TREE || t === FIELD_ROCK || t === STALL) return true;
     }
   }
   return forestT.some(([fx, fy]) => Math.max(Math.abs(fx - x), Math.abs(fy - y)) <= 2);
@@ -89,7 +90,7 @@ export function findAheadCoverSpot(minD = 8, maxD = 12): Pos | null {
           const ty = cy + dy;
           if (tx < 0 || ty < 0 || tx >= W) continue;
           const t = tile[I(tx, ty)];
-          if (t === TREE || t === FIELD_ROCK || t === WALL) cover += 12;
+          if (t === TREE || t === FIELD_ROCK || t === WALL || t === STALL) cover += 12;
           else if (t === WILD) cover += 3;
         }
         const distPenalty = Math.abs(lat) * 2 + Math.abs(d - 10);
@@ -363,7 +364,7 @@ function hasCoverNearPlayer(): boolean {
       const ny = P.y + dy;
       if (nx < 0 || ny < 0 || nx >= W) continue;
       const t = tile[I(nx, ny)];
-      if (t === TREE || t === FIELD_ROCK) return true;
+      if (t === TREE || t === FIELD_ROCK || t === STALL) return true;
     }
   }
   return false;

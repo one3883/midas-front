@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, '..', '..', '등잔주-Tiled');
 const src = readFileSync(join(dir, '등잔주-광장마을.tmx'), 'utf8');
 const [, mw, mh] = src.match(/<map\b[^>]*\bwidth="(\d+)"[^>]*\bheight="(\d+)"/);
-const W = Number(mw), H = Number(mh), S = 4; // 지도 한 칸 = 그림 4px
+const W = Number(mw), H = Math.min(Number(mh), 240), S = 4; // 지도 한 칸 = 그림 4px (야외 0..239만 그린다)
 const L = {};
 for (const m of src.matchAll(/<layer id="[0-9]+" name="([^"]+)"[^>]*><data encoding="csv">([^]*?)<\/data>/g)) {
   L[m[1]] = m[2].trim().split(/[^0-9]+/).map(Number);

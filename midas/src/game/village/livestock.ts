@@ -6,7 +6,7 @@ import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
-import { B, H, I, W, bidA, crematorium, dynamicGround, houses, indoor, pass, tile } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, crematorium, dynamicGround, houses, indoor, pass, tile } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
@@ -49,7 +49,7 @@ export function syncHouseLivestock(h: Building) {
 }
 
 function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
-  if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= H - 3) return false;
+  if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= OUTDOOR_H - 3) return false;
   if (Math.max(Math.abs(bx + w / 2 - crematorium[0]), Math.abs(by + h / 2 - crematorium[1])) <= 4) return false;
   for (const other of G.barns) {
     if (bx < other.x + other.w + 1 && bx + w + 1 > other.x && by < other.y + other.h + 1 && by + h + 1 > other.y) return false;
@@ -78,6 +78,7 @@ function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
 const BARN_SIZES: readonly [number, number][] = [
   [7, 6],
   [6, 5],
+  [5, 4],
 ];
 
 /** 축사 문 칸: 아래 벽 가운데 */
@@ -128,7 +129,7 @@ export function ensureBarnForHouse(h: Building): BarnSite | null {
     let bestX = -1;
     let bestY = -1;
     let bestDist = Infinity;
-    for (let r = 2; r <= 18; r++) {
+    for (let r = 2; r <= 65; r++) {
       for (let oy = -r; oy <= r; oy++) {
         for (let ox = -r; ox <= r; ox++) {
           if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;

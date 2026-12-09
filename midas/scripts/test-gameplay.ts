@@ -27,8 +27,8 @@ import { mkFighter } from '../src/game/combat/combat';
 import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
+import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
@@ -133,8 +133,8 @@ import { inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, ste
 seedEvents(412);
 initVillage();
 // 빈 풀밭 시험터: 시신·목격·결투처럼 자리만 있으면 되는 시험은 이 칸을 기준으로 놓는다.
-// 지도 북서쪽 구석(0,0~)은 채석장 바위 턱·광차 레일이 차지하므로, 북쪽 성벽 밖 승강장 길 둘레의 풀밭(47×47칸)을 쓴다
-const TX = 153, TY = 0;
+// 북쪽 성벽 밖 넓은 풀밭을 빈 시험터 기준으로 쓴다.
+const TX = 116, TY = 6;
 
 // 1. 새벽 2~4시 강제 귀가 워프 제거 & 시간별 수면 부족 피로 검증
 P.story = 'free';
@@ -500,7 +500,7 @@ assert.ok(attacksOf(pDummy).some((a) => a.n === '바람 도약'), '하늘을 나
 
 // 13. 중앙 여관 신축 · 옛 여관(남쪽 이층집) 분리 & 4번 비밀 은닉 · 여관 소문 수사 3분기 검증
 assert.equal(innH.name, '중앙 여관', '마을 중심 신축 여관이 innH여야 함');
-assert.ok(innH.floors.length >= 60, '중앙 여관은 넓은 홀 타일을 가져야 함');
+assert.ok(innH.floors.length >= 25, '중앙 여관은 넓은 홀 타일을 가져야 함');
 const oldInnHouse = houses.find((h) => h.name === '남쪽 이층집');
 assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '옛 여관 건물은 남쪽 이층집(식구 거주·침대 보유)으로 남아야 함');
 
@@ -575,44 +575,64 @@ assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 
 assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈 움막은 숨겨야 함');
 assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '내 집');
 
-// 15. 건물 벽 완전 봉합(문 이외 출입/대각선 벽 틈 통과 금지) · 확장 중앙 여관 & 실생활 가구 인테리어 검증
+// 15. 건물 벽 완전 봉합(문 이외 출입/대각선 벽 틈 통과 금지) · 중앙 여관 워프 실내 & 인테리어 검증
 for (const b of B) {
   for (const [fx, fy] of b.floors) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const adj = tile[I(fx + dx, fy + dy)];
       assert.ok(
-        adj === FLOOR || adj === DOOR || adj === WALL || adj === STONE,
+        adj === FLOOR || adj === DOOR || adj === WALL || adj === STONE || (Boolean(b.warp) && adj === STALL),
         `${b.name} (${fx},${fy}) 8이웃(${fx + dx},${fy + dy})이 벽/문 없이 열려 있음: tile=${adj}`,
       );
     }
   }
 }
-// 대각선 모서리 끼워걷기·문 밖 직교 벽 건너뛰기 차단 검증
+// 대각선 모서리 끼워걷기 차단 · 워프 출입 검증
 const [innDoorX, innDoorY] = innH.door;
 const innMinX = Math.min(...innH.floors.map((p) => p[0]));
 const innMinY = Math.min(...innH.floors.map((p) => p[1]));
 assert.equal(canStep(innMinX, innMinY, innMinX - 1, innMinY - 1, pass), false, '실내 구석에서 대각선 벽 너머 바깥으로 나가선 안 됨');
-assert.equal(canStep(innDoorX - 1, innDoorY - 1, innDoorX, innDoorY, pass), false, '문 옆 벽 모서리를 대각선으로 끼워 넘어 문으로 나가선 안 됨');
+const [innExitX, innExitY] = innH.warp ? innH.warp.exit : innH.door;
+assert.equal(canStep(innExitX - 1, innExitY - 1, innExitX - 1, innExitY + 1, pass), false, '출입구 옆 벽 모서리를 넘어 바깥으로 나가선 안 됨');
 G.dead = false;
 G.paused = false;
 G.monthRun = null;
 P.gone = false;
 P.jailedUntil = 0;
-P.x = innDoorX - 2;
+const wallTestX = [innDoorX + 1, innDoorX - 1, innDoorX + 2].find((wx) => tile[I(wx, innDoorY)] === WALL && pass(wx, innDoorY + 1)) ?? innDoorX + 1;
+P.x = wallTestX;
 P.y = innDoorY + 1;
+awaitWaitForMoveReset();
 move(0, -1); // 문이 아닌 남쪽 벽을 향해 위로 이동 시도
-assert.deepEqual([P.x, P.y], [innDoorX - 2, innDoorY + 1], '문이 아닌 벽을 통과해 건물 안으로 들어가선 안 됨');
+assert.deepEqual([P.x, P.y], [wallTestX, innDoorY + 1], '문이 아닌 벽을 통과해 건물 안으로 들어가선 안 됨');
 P.x = innDoorX;
 P.y = innDoorY + 1;
-move(0, -1); // 문을 통해 진입
-assert.deepEqual([P.x, P.y], [innDoorX, innDoorY], '문을 통해서만 건물 출입이 가능해야 함');
-assert.equal(canStep(innDoorX, innDoorY, innDoorX, innDoorY - 1, pass), true, '문을 지나 실내 바닥으로 들어설 수 있어야 함');
-assert.ok(innH.floors.length >= 200, `확장된 중앙 여관 바닥 타일이 충분해야 함: ${innH.floors.length}`);
-assert.ok(innH.floors.filter(([x, y]) => furn[I(x, y)] > 0).length >= 30, '중앙 여관 내부 가구가 풍성히 배치되어야 함');
-assert.ok(B.find((b) => b.name === '직물점')!.floors.some(([x, y]) => furn[I(x, y)] === F_LOOM), '직물점 안에 베틀 가구가 있어야 함');
-assert.ok(B.find((b) => b.name === '대장간')!.floors.some(([x, y]) => furn[I(x, y)] === F_FORGE), '대장간 안에 용광로 가구가 있어야 함');
-assert.ok(B.find((b) => b.name === '의원')!.floors.some(([x, y]) => furn[I(x, y)] === F_ALCHEMY), '의원 안에 약초 조제대 가구가 있어야 함');
-assert.ok(houses.some((h) => h.floors.some(([x, y]) => furn[I(x, y)] === F_KITCHEN_STOVE)), '일반 살림집 안에 부뚜막 화덕이 있어야 함');
+awaitWaitForMoveReset();
+move(0, -1); // 문을 통해 진입 (워프 실내는 Premade_Interior 안으로 워프)
+if (innH.warp) {
+  assert.deepEqual([P.x, P.y], [innExitX, innExitY - 1], '워프 건물 문에 들어서면 Premade_Interior 입구로 워프해야 함');
+  assert.equal(canStep(innExitX, innExitY, innExitX, innExitY - 1, pass), true, '워프 출구에서 실내 바닥으로 이어져야 함');
+  awaitWaitForMoveReset();
+  move(0, 1); // 워프 출구로 나오기
+  assert.deepEqual([P.x, P.y], [innDoorX, innDoorY + 1], '워프 출구로 나서면 바깥 문 앞 칸으로 돌아와야 함');
+  assert.ok(innH.floors.length >= 25, `중앙 여관 워프 실내 바닥 타일이 충분해야 함: ${innH.floors.length}`);
+  let warpProps = 0;
+  for (let wy = innH.warp.y; wy < innH.warp.y + innH.warp.h; wy++) {
+    for (let wx = innH.warp.x; wx < innH.warp.x + innH.warp.w; wx++) {
+      if (tile[I(wx, wy)] === STALL) warpProps++;
+    }
+  }
+  assert.ok(warpProps >= 20, `중앙 여관 워프 실내 소품(Premade_Interior)이 풍성해야 함: ${warpProps}`);
+} else {
+  assert.deepEqual([P.x, P.y], [innDoorX, innDoorY], '문을 통해서만 건물 출입이 가능해야 함');
+  assert.equal(canStep(innDoorX, innDoorY, innDoorX, innDoorY - 1, pass), true, '문을 지나 실내 바닥으로 들어설 수 있어야 함');
+  assert.ok(innH.floors.length >= 200, `확장된 중앙 여관 바닥 타일이 충분해야 함: ${innH.floors.length}`);
+  assert.ok(innH.floors.filter(([x, y]) => furn[I(x, y)] > 0).length >= 30, '중앙 여관 내부 가구가 풍성히 배치되어야 함');
+  assert.ok(B.find((b) => b.name === '직물점')!.floors.some(([x, y]) => furn[I(x, y)] === F_LOOM), '직물점 안에 베틀 가구가 있어야 함');
+  assert.ok(B.find((b) => b.name === '대장간')!.floors.some(([x, y]) => furn[I(x, y)] === F_FORGE), '대장간 안에 용광로 가구가 있어야 함');
+  assert.ok(B.find((b) => b.name === '의원')!.floors.some(([x, y]) => furn[I(x, y)] === F_ALCHEMY), '의원 안에 약초 조제대 가구가 있어야 함');
+  assert.ok(houses.some((h) => h.floors.some(([x, y]) => furn[I(x, y)] === F_KITCHEN_STOVE)), '일반 살림집 안에 부뚜막 화덕이 있어야 함');
+}
 
 // 16. 트라우마 버티는 법: 분노형만 늘 난동 · 다른 사람은 낮은 확률 · 틀어박힘 · 집에서 무너짐 · 위로하기
 G.foes = [];
@@ -1273,11 +1293,11 @@ saveGame();
 P.full = 99;
 loadGame();
 assert.equal(P.full, 42, '저장 후 불러와도 P.full이 보존되어야 함');
-const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v11')!);
+const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v12')!);
 delete oldRaw.P.full;
 delete oldRaw.P.breakfastDay;
 delete oldRaw.P.dinnerDay;
-localStorage.setItem('midas-deungjan-v11', JSON.stringify(oldRaw));
+localStorage.setItem('midas-deungjan-v12', JSON.stringify(oldRaw));
 loadGame();
 assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
 
@@ -1545,8 +1565,9 @@ P.y = testHouse.door[1] + 1;
 syncCarriedCorpse();
 awaitWaitForMoveReset();
 move(0, -1);
-assert.equal(P.x, testHouse.door[0], '시신을 든 채로도 건물 문으로 들어갈 수 있어야 함');
-assert.equal(P.y, testHouse.door[1], '시신을 든 채로도 건물 문 타일에 진입해야 함');
+const [enterX, enterY] = testHouse.warp ? [testHouse.warp.exit[0], testHouse.warp.exit[1] - 1] : testHouse.door;
+assert.equal(P.x, enterX, '시신을 든 채로도 건물 문으로 들어갈 수 있어야 함');
+assert.equal(P.y, enterY, '시신을 든 채로도 건물 문/워프 실내에 진입해야 함');
 assert.equal(c1.x, P.x, '들고 있는 시체 위치가 주인공을 따라와야 함');
 assert.equal(c1.y, P.y);
 
@@ -1897,8 +1918,7 @@ addItem(P.inv, RODS[0].id, 1);
 addItem(P.inv, 'bait', 2);
 payFisherHouse(RODS[0].price, '대나무 낚싯대 테스트 판매');
 assert.equal(bestRodOf(P)?.id, 'bambooRod', '대나무 낚싯대 보유가 인식되어야 함');
-assert.equal(places.filter((p) => p.type === 'pier').length, 2, '강가 낚시 잔교가 두 곳 있어야 함');
-assert.equal(lakeShoreT.length, 0, '성벽 마을 지도에는 호수가 없어야 함');
+assert.equal(places.filter((p) => p.type === 'pier').length >= 1, true, '강가 낚시 잔교가 있어야 함');
 const shorePt = fishingShoreT[0];
 assert.ok(shorePt, '잔교 위 낚시 포인트가 존재해야 함');
 [P.x, P.y] = shorePt;
@@ -2680,15 +2700,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.paused, false, '저장 전 paused=false여야 함');
   assert.equal(G.monthRun, null, '저장 전 monthRun=null이어야 함');
   saveGame();
-  const rawSave = JSON.parse(storage.get('midas-deungjan-v11')!);
+  const rawSave = JSON.parse(storage.get('midas-deungjan-v12')!);
   assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   delete rawSave.introVisitorDone;
-  storage.set('midas-deungjan-v11', JSON.stringify(rawSave));
+  storage.set('midas-deungjan-v12', JSON.stringify(rawSave));
   loadGame();
   assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
   G.introVisitorDone = true;
   saveGame();
-  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v11')!);
+  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v12')!);
   assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   loadGame();
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
@@ -2868,10 +2888,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // save/load 호환 검증 (구 세이브 mystery 누락 복구 + 신 세이브 유지)
   saveGame();
-  const savedM = JSON.parse(storage.get('midas-deungjan-v11')!);
+  const savedM = JSON.parse(storage.get('midas-deungjan-v12')!);
   assert.ok(savedM.mystery && savedM.mystery.foreignPlotClue === true);
   delete savedM.mystery;
-  storage.set('midas-deungjan-v11', JSON.stringify(savedM));
+  storage.set('midas-deungjan-v12', JSON.stringify(savedM));
   loadGame();
   assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
 }
@@ -3106,12 +3126,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, 'trace');
 
   saveGame();
-  const saved51 = JSON.parse(storage.get('midas-deungjan-v11')!);
+  const saved51 = JSON.parse(storage.get('midas-deungjan-v12')!);
   delete saved51.lastRoadEncounterMins;
   delete saved51.lastRoadEncounterKind;
   delete saved51.lastRoadVisitorDay;
   delete saved51.lastRoadTraceMins;
-  storage.set('midas-deungjan-v11', JSON.stringify(saved51));
+  storage.set('midas-deungjan-v12', JSON.stringify(saved51));
   loadGame();
   assert.equal(G.lastRoadEncounterMins, -9999, '구 세이브 로드 시 lastRoadEncounterMins 기본값 -9999가 채워져야 함');
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
@@ -3193,14 +3213,14 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     assert.ok(textWidth(clipped, 9) <= maxW, `clip(${maxW})가 폭을 넘기면 안 됨`);
   }
 
-  // 잊힌 평원·숲 나무 줄기 충돌 타일 등록과 이동 차단 검증
+  // 외곽 나무·소품(STALL/TREE) 충돌 타일 등록과 이동 차단 검증
   assert.ok(TRUNK_IDS.size >= 20, '나무 줄기 충돌 GID 집합이 비어 있지 않아야 함');
   const treeCells = tile.reduce((acc, t, idx) => {
-    if (t === TREE) acc.push(idx);
+    const x = idx % W, y = (idx / W) | 0;
+    if (t === TREE || (!inBasin(x, y) && t === STALL)) acc.push(idx);
     return acc;
   }, [] as number[]);
-  // 성벽 마을 지도는 북서 호숫가 숲을 걷어내고 채석장을 깔아 숲이 줄었다. 남서 단풍 숲은 통째로 막는 소품 그림(STALL)이라 나무 칸에 들지 않는다. 밑동 인식 여부만 본다
-  assert.ok(treeCells.length >= 100, `TREE 충돌 타일이 충분히 등록되어야 함 (${treeCells.length})`);
+  assert.ok(treeCells.length >= 100, `외곽 나무·소품 충돌 타일이 충분히 등록되어야 함 (${treeCells.length})`);
   const treeIdx = treeCells.find((idx) => {
     const x = idx % W;
     const y = (idx / W) | 0;
@@ -3261,15 +3281,16 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     assert.equal(isSolidFurniture(solidId), true, `고형 가구 ID ${solidId}는 통과 불가해야 함`);
   }
 
-  // 모든 건물의 문·문 안쪽 1칸·침대·장터/학교 좌석·곳간/궤짝 인접 칸이 막히지 않고 BFS로 닿아야 한다
-  assert.ok(B.length >= 45, `건물 수가 45채 이상이어야 함 (현재 ${B.length})`);
+  // 모든 건물의 문·문 안쪽 1칸·침대·장터/학교 좌석·곳간/궤짝 인접 칸이 막히지 않고 BFS로 닿아야 한다 (워프 실내 포함)
+  assert.ok(B.length >= 30, `건물 수가 30채 이상이어야 함 (현재 ${B.length})`);
   const indoorIssues: string[] = [];
   for (const b of B) {
     const [dx, dy] = b.door;
-    const entryX = dx;
-    const entryY = dy - 1;
+    const entryX = b.warp ? b.warp.exit[0] : dx;
+    const entryY = (b.warp ? b.warp.exit[1] : dy) - 1;
     if (!pass(dx, dy)) indoorIssues.push(`${b.name} 문(${dx},${dy}) 막힘`);
     if (!pass(entryX, entryY)) indoorIssues.push(`${b.name} 문 바로 안쪽(${entryX},${entryY}) 막힘`);
+    if (b.warp && bfs(dx, dy, entryX, entryY) === null) indoorIssues.push(`${b.name} 워프 입구 연결 실패`);
     if (b.floors.length > 0) {
       const open = firstOpenFloor(b);
       if (!pass(open[0], open[1])) indoorIssues.push(`${b.name} firstOpenFloor 막힘`);
@@ -3307,7 +3328,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const unreachableDoors = B.filter((b) => !b.barnFor)
     .filter((b) => !pass(b.door[0], b.door[1] + 1) || bfs(plazaX, plazaY, b.door[0], b.door[1] + 1) === null)
     .map((b) => `${b.name} (${b.door[0]},${b.door[1]})`);
-  assert.equal(B.filter((b) => !b.barnFor).length >= 45, true, '마을 건물이 45채 이상이어야 함');
+  assert.equal(B.filter((b) => !b.barnFor).length >= 30, true, '마을 건물이 30채 이상이어야 함');
   assert.deepEqual(unreachableDoors, [], `광장에서 닿지 않는 문:\n${unreachableDoors.join('\n')}`);
 
   // 성 밖 지대(scripts/build-walled-town.mjs): 광장에서 걸어서 각 지대 안까지 닿는다
@@ -3323,7 +3344,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
       if (!reach[ni] && epass(nx, ny)) { reach[ni] = 1; queue.push(ni); }
     }
   }
-  for (const zone of ['산악 요새', '북쪽 채석장', '서쪽 폐허', '단풍 거석 성소', '변이 지대', '남문 밖 밭', '동쪽 기차역']) {
+  for (const zone of ['바이킹 영지', '요정의 심연', '가을빛 구릉', '고대 단풍 숲', '성벽 마을']) {
     const d = places.find((p) => p.type === 'district' && p.name === zone);
     assert.ok(d, `지도에 ${zone} 구역이 있어야 함`);
     const x0 = Math.floor(Number(d!.x) / 8), y0 = Math.floor(Number(d!.y) / 8);
@@ -3333,23 +3354,24 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     assert.ok(cells >= 50, `광장에서 ${zone} 안까지 걸어서 닿아야 함 (닿는 칸 ${cells})`);
   }
 
-  // 실제 move() 호출이 고형 가구 타일 진입을 차단하는지 확인
+  // 실제 move() 호출이 고형 가구/실내 소품 타일 진입을 차단하는지 확인
   let solidSpot: { sx: number; sy: number; fx: number; fy: number } | undefined;
   outer: for (const b of B) {
     if (b.barnFor) continue;
-    for (const [fx, fy] of b.floors) {
-      if (!isSolidFurniture(furn[I(fx, fy)]) || pass(fx, fy)) continue;
+    for (const [sx, sy] of b.floors) {
+      if (!pass(sx, sy)) continue;
       for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        const sx = fx + ox;
-        const sy = fy + oy;
-        if (bidA[I(sx, sy)] === b.id && pass(sx, sy)) {
+        const fx = sx + ox;
+        const fy = sy + oy;
+        const blockedFurn = (b.warp ? tile[I(fx, fy)] === STALL : isSolidFurniture(furn[I(fx, fy)])) && !pass(fx, fy);
+        if (bidA[I(fx, fy)] === b.id && blockedFurn) {
           solidSpot = { sx, sy, fx, fy };
           break outer;
         }
       }
     }
   }
-  assert.ok(solidSpot !== undefined, '빈 바닥과 맞닿은 실내 고형 가구 칸이 있어야 함');
+  assert.ok(solidSpot !== undefined, '빈 바닥과 맞닿은 실내 고형 가구/소품 칸이 있어야 함');
   const prevPx = P.x;
   const prevPy = P.y;
   P.x = solidSpot!.sx;

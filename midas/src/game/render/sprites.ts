@@ -21,9 +21,9 @@ import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, to
 // Minifantasy 소품 시트 { sheet, rect } (칸보다 크면 칸 아래 가운데에 맞춰 세운다)
 type FurnSpec = { sheet: string; rect: Rect };
 const FURN_R: Record<number, FurnSpec[]> = {
-  1: [{ sheet: 'townsProps', rect: [8, 361, 11, 15] }], // 침대
+  1: [{ sheet: 'cityProps', rect: [179, 112, 13, 16] }, { sheet: 'cityProps', rect: [224, 112, 13, 16] }], // 침대 (Medieval City, 회갈색 이불을 집마다 물들인다)
   2: [{ sheet: 'townsProps', rect: [162, 133, 12, 10] }], // 화로
-  3: [{ sheet: 'townsProps', rect: [11, 227, 11, 11] }], // 식탁
+  3: [{ sheet: 'cityProps', rect: [371, 171, 10, 11] }], // 식탁 (Medieval City 둥근 나무 탁자)
   4: [{ sheet: 'townsProps', rect: [144, 212, 16, 12] }], // 책상 (학교)
   5: [{ sheet: 'townsProps', rect: [45, 361, 11, 15] }], // 기둥의 큰 침대
   6: [{ sheet: 'townsProps', rect: [113, 125, 15, 14] }], // 무기 걸이 (경비 초소)
@@ -121,6 +121,24 @@ const FURN_R: Record<number, FurnSpec[]> = {
   35: [{ sheet: 'dwarfProps', rect: [384, 179, 16, 13] }], // 톱니·도면 작업대
   36: [{ sheet: 'dwarfEngine', rect: [8, 60, 8, 33] }], // 세로 피스톤 증기 기관 (한 칸 폭, 벽난로만큼 높다)
 };
+/**
+ * 마법사 저택은 바깥 그림과 같은 Wizards Academy 소품으로 갈아입힌다.
+ * 자리·종류(막힘 여부)는 그대로, 그림만 바뀐다. 여기 없는 종류는 FURN_R을 쓴다.
+ */
+const WIZ_R: Record<number, FurnSpec[]> = {
+  2: [{ sheet: 'wizProps', rect: [562, 330, 12, 13] }], // 화로 → 초록 물약 솥
+  8: [{ sheet: 'wizProps', rect: [536, 421, 16, 25] }, { sheet: 'wizProps', rect: [558, 421, 12, 25] }], // 찬장 → 높은 책장
+  10: [
+    { sheet: 'wizProps', rect: [536, 334, 8, 10] },
+    { sheet: 'wizProps', rect: [536, 349, 8, 11] },
+    { sheet: 'wizProps', rect: [537, 366, 7, 10] },
+    { sheet: 'wizProps', rect: [536, 380, 7, 12] },
+  ], // 화분 → 약초 화분
+  12: [{ sheet: 'wizProps', rect: [536, 421, 16, 25] }], // 옷장 → 높은 책장
+  20: [{ sheet: 'wizProps', rect: [456, 445, 16, 17] }, { sheet: 'wizProps', rect: [478, 445, 12, 17] }], // 책장
+  26: [{ sheet: 'wizProps', rect: [562, 362, 12, 13] }], // 부엌 화덕 → 붉은 물약 솥
+  31: [{ sheet: 'wizProps', rect: [562, 346, 12, 13] }, { sheet: 'wizProps', rect: [562, 378, 12, 13] }], // 연금술대 → 솥
+};
 const furnCache: Record<string, HTMLCanvasElement> = {};
 
 /** 침대 이불(빨간 부분)을 집마다 다른 색으로 */
@@ -128,7 +146,14 @@ const blanket = (c: HTMLCanvasElement, col: RGB) =>
   recolor(c, (r, g, b) => (r > 120 && r > g * 1.5 && r > b * 1.3 ? [col[0] * (r / 190), col[1] * (r / 190), col[2] * (r / 190)] : null));
 
 /** 나란히 놓인 침대 두 칸을 한 장으로 그리는 가로 침대 (15×13, 두 칸 16픽셀 안에 들어간다) */
-const WIDE_BED: Record<number, Rect> = { 1: [80, 361, 15, 13], 5: [97, 361, 15, 13] };
+const WIDE_BED: Record<number, FurnSpec> = {
+  1: { sheet: 'cityProps', rect: [200, 140, 16, 14] }, // Medieval City 2인 침대
+  5: { sheet: 'townsProps', rect: [97, 361, 15, 13] },
+};
+
+/** Medieval City 침대의 회갈색 이불(나무 틀·흰 베개 제외)을 집 이불 색으로 */
+const cityBlanket = (c: HTMLCanvasElement, col: RGB) =>
+  recolor(c, (r, g, b) => (r > 100 && r < 200 && r - b < 60 && g > b ? [col[0] * (r / 135), col[1] * (r / 135), col[2] * (r / 135)] : null));
 
 /**
  * 가구 그림. 침대 이불은 집마다 색이 다르다 (i = 칸 번호로 어느 집인지 찾는다).
@@ -137,12 +162,14 @@ const WIDE_BED: Record<number, Rect> = { 1: [80, 361, 15, 13], 5: [97, 361, 15, 
 export function furnImg(type: number, i: number, wide = false): HTMLCanvasElement {
   const b = bidA[i];
   const bl = (b >= 0 && B[b].blanket) || [150, 60, 50];
-  const list = FURN_R[type];
+  const wiz = b >= 0 && B[b].name === '마법사 저택' && !!WIZ_R[type];
+  const list = wiz ? WIZ_R[type] : FURN_R[type];
   const varIdx = list && !wide ? vari[i] % list.length : 0;
-  const key = type + '|' + varIdx + '|' + bl + (wide ? 'w' : '');
+  const key = type + '|' + varIdx + '|' + bl + (wide ? 'w' : '') + (wiz ? 'z' : '');
   if (furnCache[key]) return furnCache[key];
-  let c = wide ? cut('townsProps', WIDE_BED[type]) : cut(list[varIdx].sheet, list[varIdx].rect);
-  if (type === 1 || type === 5) c = blanket(c, bl as RGB);
+  const spec = wide ? WIDE_BED[type] : list[varIdx];
+  let c = cut(spec.sheet, spec.rect);
+  if (type === 1 || type === 5) c = spec.sheet === 'cityProps' ? cityBlanket(c, bl as RGB) : blanket(c, bl as RGB);
   return (furnCache[key] = c);
 }
 

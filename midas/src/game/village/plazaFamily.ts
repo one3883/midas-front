@@ -43,8 +43,19 @@ export const inFamilyHouse = (x: number, y: number) => bidA[I(x,y)] === familyHo
 export function familyAtHome() {
   const minute = G.mins % 1440;
   const asleep = minute < 360 || minute >= 1320;
+  const floors = familyHouse.floors;
   familyMembers.forEach((member, i) => {
-    const beat = (Math.floor(minute / 2) + 7*i) % 34;
+    const beat = (Math.floor(minute / 2) + 7 * i) % 34;
+    if (familyHouse.warp && floors.length) {
+      const idx = Math.min(floors.length - 1, Math.floor((floors.length * (i + 0.5)) / familyMembers.length));
+      const base = floors[idx] ?? familyHouse.warp.exit;
+      const step = asleep ? 0 : beat % 3 === 0 ? 1 : 0;
+      const alt = floors.find(([fx, fy]) => fy === base[1] && fx === base[0] + step) ?? base;
+      member.x = alt[0];
+      member.y = alt[1];
+      member.facing = [step ? 1 : -1, beat < 25 ? -1 : 1];
+      return;
+    }
     const dx = asleep ? 0 : beat < 13 ? 1 : beat === 13 || beat === 33 ? 2 : 3;
     member.x = familyHouse.door[0] + member.spot[0] + dx;
     member.y = familyHouse.door[1] + member.spot[1];

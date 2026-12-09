@@ -24,10 +24,10 @@ export interface OuterZone {
 }
 
 export const OUTER_ZONES: OuterZone[] = [
-  { zone: '산악 요새', mat: 'fortIron', outpost: '북문 초소', trip: '던전 입구 토벌', find: '무너진 성채 벽 틈에서 녹슨 쇳덩이를 뜯어냈다.' },
-  { zone: '서쪽 폐허', mat: 'ruinStone', outpost: '북문 초소', trip: '폐허 순찰', find: '쓰러진 돌기둥 밑에서 무늬가 남은 돌조각을 주웠다.' },
-  { zone: '단풍 거석 성소', mat: 'mapleResin', outpost: '북문 초소', trip: '거석 성소 순찰', find: '붉은 단풍 줄기를 그어 끈끈한 진을 병에 받았다.' },
-  { zone: '변이 지대', mat: 'mutantScale', outpost: '동쪽 철교', trip: '변이 지대 토벌', find: '망루 아래 쓰러진 짐승 사체에서 비늘 한 장을 벗겼다.' },
+  { zone: '바이킹 영지', mat: 'fortIron', outpost: '북문 초소', trip: '영지 순찰', find: '바이킹 목책 너머 모닥불 터에서 단단한 고철 조각을 주웠다.' },
+  { zone: '가을빛 구릉', mat: 'ruinStone', outpost: '북문 초소', trip: '구릉 순찰', find: '무너진 바위 턱 밑에서 옛 무늬가 남은 돌조각을 주웠다.' },
+  { zone: '고대 단풍 숲', mat: 'mapleResin', outpost: '북문 초소', trip: '고목 숲 순찰', find: '고대 숲의 붉은 줄기를 그어 끈끈한 진을 병에 받았다.' },
+  { zone: '요정의 심연', mat: 'mutantScale', outpost: '동쪽 철교', trip: '심연 토벌', find: '보랏빛 연못가에서 기묘하게 빛나는 비늘 한 장을 벗겼다.' },
 ];
 
 const DISTRICTS = places
@@ -64,8 +64,8 @@ export const zoneSpots: Record<string, Pos[]> = (() => {
   for (const z of OUTER_ZONES) {
     const d = DISTRICTS.find((r) => r.name === z.zone);
     const mark: Pos | null =
-      z.zone === '산악 요새' && hasPlace('산악 요새 던전 입구') ? place('산악 요새 던전 입구')
-        : z.zone === '단풍 거석 성소' && hasPlace('무덤 터') ? place('무덤 터')
+      z.zone === '요정의 심연' && hasPlace('산악 요새 던전 입구') ? place('산악 요새 던전 입구')
+        : z.zone === '고대 단풍 숲' && hasPlace('무덤 터') ? place('무덤 터')
           : d ? [d.x + (d.w >> 1), d.y + (d.h >> 1)] : null;
     out[z.zone] = mark ? walkableNear(mark, 10) : [];
   }

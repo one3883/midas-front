@@ -3,14 +3,18 @@ import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, f
 import { W, H, layer, place, places, tilesets, tileSize } from './town';
 
 export { W, H };
+export const OUTDOOR_H = Math.min(H, 240);
 export const I = (x: number, y: number) => y * W + x;
 export const tile = new Uint8Array(W * H);
 export const vari = new Uint8Array(W * H);
 export const bidA = new Int8Array(W * H).fill(-1);
 /** 건물 외형 연결 컴포넌트(지붕·처마 포함) → 건물 ID (실내 진입 시 해당 건물 지붕을 숨기는 데 쓴다) */
 export const structBid = new Int16Array(W * H).fill(-1);
+/** 바깥 문 칸(I) → 워프 실내 진입 칸(Pos), 실내 출구 칸(I) → 바깥 문 앞 칸(Pos) */
+export const warpIn = new Map<number, Pos>();
+export const warpOut = new Map<number, Pos>();
 export const EXIT_W = place('서쪽 교역로');
-const water = layer('미다스 강과 강기슭'), dirt = layer('흙길'), court = layer('광장과 뜰');
+const grass = layer('초지'), water = layer('미다스 강과 강기슭'), dirt = layer('흙길'), court = layer('광장과 뜰');
 const fields = layer('경작지'), structures = layer('건물과 풍차'), props = layer('울타리·우물·장터'), trunks = layer('충돌');
 // '충돌' 레이어가 빠뜨린 나무도 막도록, 나무 그림의 줄기 칸(숲과 꽃밭·잊힌 평원 시트)을 직접 찾아 충돌로 친다.
 // 시트 (열, 줄): 큰 나무 9~10×21~23, 중간 나무 23~24×21~23, 작은 나무 33~34×22, 가장 작은 나무 40×22.
@@ -58,24 +62,29 @@ const lakeCells = new Set<number>();
     }
   }
 }
-// 줄마다 강의 서쪽 기슭(처음 만나는 강물 칸). 철교 줄처럼 물이 없는 줄은 가까운 줄의 값을 쓴다.
-const shoreline = new Int32Array(H).fill(-1);
-for (let y = 0; y < H; y++) {
+// 줄마다 강의 서쪽 기슭(처음 만나는 강물 칸, 야외 0..OUTDOOR_H 기준).
+const shoreline = new Int32Array(H).fill(W);
+for (let y = 0; y < OUTDOOR_H; y++) {
+  shoreline[y] = -1;
   for (let x = 0; x < W; x++) if (water[I(x, y)] && !lakeCells.has(I(x, y))) { shoreline[y] = x; break; }
 }
-for (let y = 0; y < H; y++) if (shoreline[y] < 0) {
+for (let y = 0; y < OUTDOOR_H; y++) if (shoreline[y] < 0) {
   let d = 1;
-  while (d < H && (y - d < 0 || shoreline[y - d] < 0) && (y + d >= H || shoreline[y + d] < 0)) d++;
-  shoreline[y] = y - d >= 0 && shoreline[y - d] >= 0 ? shoreline[y - d] : y + d < H && shoreline[y + d] >= 0 ? shoreline[y + d] : W;
+  while (d <= 6 && (y - d < 0 || shoreline[y - d] < 0) && (y + d >= OUTDOOR_H || shoreline[y + d] < 0)) d++;
+  shoreline[y] = d <= 6 && y - d >= 0 && shoreline[y - d] >= 0 ? shoreline[y - d] : d <= 6 && y + d < OUTDOOR_H && shoreline[y + d] >= 0 ? shoreline[y + d] : W;
 }
-// 서쪽 폐허(분지 밖 갈라진 암반 황무지). 서쪽 교역로가 이 안으로 나 있다.
-const desert = district('서쪽 폐허') ?? { x: 0, y: 0, w: 8, h: H };
-const inDesert = (x: number, y: number) => x >= desert.x && x < desert.x + desert.w && y >= desert.y && y < desert.y + desert.h;
+// 서남 가을빛 구릉(분지 밖 황무지·구릉). 서쪽 교역로가 이 안으로 나 있다.
+const desert = district('가을빛 구릉') ?? district('서쪽 폐허') ?? { x: 0, y: 112, w: 150, h: OUTDOOR_H - 112 };
+const inDesert = (x: number, y: number) => y < OUTDOOR_H && x >= desert.x && x < desert.x + desert.w && y >= desert.y && y < desert.y + desert.h;
 for (let y = 0; y < H; y++) {
   const bank = shoreline[y];
   for (let x = 0; x < W; x++) {
     const i = I(x, y);
     vari[i] = ((x * 37 + y * 11) % 7) % 6;
+    if (y >= OUTDOOR_H) {
+      tile[i] = WALL;
+      continue;
+    }
     tile[i] = water[i] ? (lakeCells.has(i) ? LAKE : RIVER) : structures[i] ? WALL : props[i] ? STALL : trunkAt(i) ? TREE
       : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
   }
@@ -89,16 +98,20 @@ for (const o of places) {
     if (tile[i] === STALL) tile[i] = trunkAt(i) ? TREE : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : SOIL;
   }
 }
-export const riverX = (y: number) => shoreline[y];
-// 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·폐허·묘지·채석장·강 건너)은 외곽이다.
+export const riverX = (y: number) => shoreline[y] ?? W;
+// 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·구릉·강 건너)은 외곽이다.
 const townArea = (() => {
+  const w = district('성벽 마을');
+  if (w) return { x0: w.x - 4, x1: w.x + w.w + 4, y0: w.y - 16, y1: Math.min(OUTDOOR_H, w.y + w.h + 40) };
   const a = [district('북서 구역'), district('북동 구역'), district('남문 밖 밭')].filter(Boolean) as { x: number; y: number; w: number; h: number }[];
-  if (!a.length) return { x0: 8, x1: W, y0: 0 };
-  return { x0: Math.min(...a.map(r => r.x)) - 6, x1: Math.max(...a.map(r => r.x + r.w)) + 6, y0: Math.min(...a.map(r => r.y)) - 12 };
+  if (!a.length) return { x0: 84, x1: 218, y0: 50, y1: 224 };
+  return { x0: Math.min(...a.map(r => r.x)) - 6, x1: Math.max(...a.map(r => r.x + r.w)) + 6, y0: Math.min(...a.map(r => r.y)) - 12, y1: OUTDOOR_H };
 })();
-export const inBasin = (x: number, y: number) => x >= townArea.x0 && x < townArea.x1 && y >= townArea.y0 && x < riverX(y) - 1;
-// 성벽 안: 성 안 구역 넷(북서·북동·중세 서편·동편)을 다 덮는 사각형
+export const inBasin = (x: number, y: number) => y < OUTDOOR_H && x >= townArea.x0 && x < townArea.x1 && y >= townArea.y0 && y < (townArea.y1 ?? OUTDOOR_H);
+// 성벽 안: 성벽 마을 구역
 const wallArea = (() => {
+  const w = district('성벽 마을');
+  if (w) return { x0: w.x, y0: w.y, x1: w.x + w.w, y1: w.y + w.h };
   const a = [district('북서 구역'), district('북동 구역'), district('중세 구역 서편'), district('중세 구역 동편')].filter(Boolean) as { x: number; y: number; w: number; h: number }[];
   if (!a.length) return { x0: 0, y0: 0, x1: 0, y1: 0 };
   return { x0: Math.min(...a.map(r => r.x)), y0: Math.min(...a.map(r => r.y)), x1: Math.max(...a.map(r => r.x + r.w)), y1: Math.max(...a.map(r => r.y + r.h)) };
@@ -113,7 +126,7 @@ export function offset([x, y]: Pos, dx: number, dy: number): Pos { return [x + d
 export const lakeFish: { x: number; y: number; kind: number }[] = [];
 {
   const deep: Pos[] = [];
-  for (let y = 2; y < H - 2; y++) {
+  for (let y = 2; y < OUTDOOR_H - 2; y++) {
     for (let x = 2; x < W - 2; x++) {
       if (tile[I(x, y)] !== LAKE) continue;
       if (tile[I(x - 2, y)] === LAKE && tile[I(x + 2, y)] === LAKE && tile[I(x, y - 2)] === LAKE && tile[I(x, y + 2)] === LAKE) {
@@ -156,7 +169,10 @@ for (let y = 0; y < H; y++) {
   }
 }
 
-// 실제 건물 외형에 맞춰 넓은 실내를 만들고, 문 그림 칸을 DOOR로 연다. 앞의 15개 ID는 저장된 가구 순서다.
+// 실제 건물 외형에 맞춰 실내를 만들거나(워프 실내 우선), 문 그림 칸을 DOOR로 연다.
+const warpByName = new Map(places.filter((p) => p.type === 'warp').map((p) => [p.name, rectOf(p)]));
+const warpExitByName = new Map(places.filter((p) => p.type === 'warpExit').map((p) => [p.name, [Math.floor(Number(p.x) / tileSize), Math.floor(Number(p.y) / tileSize)] as Pos]));
+
 function room(name: string, fallbackW = 5, fallbackH = 5): Building {
   const rawDoor = place(name);
   let doorY = rawDoor[1];
@@ -170,18 +186,52 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
   const b: Building = { id: B.length, name, door, floors: [], money: 0, hunger: 0 };
   const cid = structComp[I(...door)];
   const comp = cid >= 0 ? new Set(structCells[cid]) : null;
+  const warpR = warpByName.get(name);
+  const warpEx = warpExitByName.get(`${name} 출구`);
 
-  if (comp && name === '철의 기사 집') {
-    // plazaFamily(6명) 좌석 범위를 포함하도록 상단 지붕 좌우 경계를 보강한다
-    for (let dy = -8; dy <= -1; dy++) {
-      for (let dx = -5; dx <= 5; dx++) {
-        comp.add(I(door[0] + dx, door[1] + dy));
-        if (dy >= -7 && dy <= -1 && dx >= -4 && dx <= 4) tile[I(door[0] + dx, door[1] + dy)] = WALL;
+  if (warpR && warpEx) {
+    // 워프 실내: 바깥 건물 외형은 WALL/지붕으로 유지하고, y >= OUTDOOR_H의 Premade_Interior 방을 실내로 연결한다
+    if (comp) for (const c of comp) structBid[c] = b.id;
+    const [ex, ey] = warpEx;
+    const seen = new Set<number>();
+    const start = I(ex, ey - 1);
+    const inWarp = (cx: number, cy: number) => cx >= warpR.x && cx < warpR.x + warpR.w && cy >= warpR.y && cy < warpR.y + warpR.h;
+    if (inWarp(ex, ey - 1) && grass[start] && !structures[start] && !props[start]) {
+      seen.add(start);
+      const q = [start];
+      for (let qi = 0; qi < q.length; qi++) {
+        const c = q[qi], cx = c % W, cy = (c / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = cx + dx, ny = cy + dy;
+          if (!inWarp(nx, ny)) continue;
+          const ni = I(nx, ny);
+          if (seen.has(ni) || !grass[ni] || structures[ni] || props[ni] || (nx === ex && ny === ey)) continue;
+          seen.add(ni);
+          q.push(ni);
+        }
       }
     }
-  }
-
-  if (comp) {
+    for (let cy = warpR.y; cy < warpR.y + warpR.h; cy++) {
+      for (let cx = warpR.x; cx < warpR.x + warpR.w; cx++) {
+        const i = I(cx, cy);
+        bidA[i] = b.id;
+        structBid[i] = b.id;
+        if (seen.has(i)) {
+          tile[i] = FLOOR;
+          b.floors.push([cx, cy]);
+        } else if (props[i]) {
+          tile[i] = STALL;
+        } else {
+          tile[i] = WALL;
+        }
+      }
+    }
+    tile[I(ex, ey)] = DOOR;
+    bidA[I(ex, ey)] = b.id;
+    b.warp = { x: warpR.x, y: warpR.y, w: warpR.w, h: warpR.h, exit: [ex, ey] };
+    warpIn.set(I(...door), [ex, ey - 1]);
+    warpOut.set(I(ex, ey), [door[0], door[1] + 1]);
+  } else if (comp) {
     const cand = new Set<number>();
     for (const c of comp) {
       const cx = c % W, cy = (c / W) | 0;
@@ -232,15 +282,17 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     }
   }
 
-  // 모든 실내 바닥 칸의 8방향 이웃 중 실내(FLOOR)·문(DOOR)·강이 아닌 칸을 WALL로 봉합해 틈새 출입을 막는다
-  for (const [fx, fy] of b.floors) {
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const nx = fx + dx, ny = fy + dy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const ni = I(nx, ny);
-      if (tile[ni] !== FLOOR && tile[ni] !== DOOR && tile[ni] !== RIVER) {
-        tile[ni] = WALL;
-        bidA[ni] = b.id;
+  // 모든 실내 바닥 칸의 8방향 이웃 중 실내(FLOOR)·문(DOOR)·강이 아닌 칸을 WALL로 봉합해 틈새 출입을 막는다 (워프 방 제외)
+  if (!b.warp) {
+    for (const [fx, fy] of b.floors) {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = fx + dx, ny = fy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = I(nx, ny);
+        if (tile[ni] !== FLOOR && tile[ni] !== DOOR && tile[ni] !== RIVER) {
+          tile[ni] = WALL;
+          bidA[ni] = b.id;
+        }
       }
     }
   }
@@ -314,20 +366,22 @@ export function resetDynamicBuildings() {
 }
 /** 수레 공방 동쪽 잡화점. 주인 식구 셋이 살며 번갈아 계산대를 지킨다 (사고팔기는 아직 없다) */
 export const generalStore = B.find(b => b.name === '잡화점')!;
-/** 계산대 뒤 서는 칸: 문에서 안쪽으로 세 칸. 바로 앞 칸(문 -2)에 계산대 탁자가 놓인다 (map/furniture.ts) */
+/** 계산대 뒤 서는 칸: 문(또는 워프 출구)에서 안쪽으로 세 칸 */
 export const shopCounter: Pos = (() => {
-  const [dx, dy] = generalStore.door;
-  return generalStore.floors.find(([x, y]) => x === dx && y === dy - 3) ?? generalStore.floors[0];
+  const [dx, dy] = generalStore.warp ? generalStore.warp.exit : generalStore.door;
+  return generalStore.floors.find(([x, y]) => x === dx && y === dy - 3)
+    ?? generalStore.floors.find(([x, y]) => Math.abs(x - dx) <= 1 && y <= dy - 2)
+    ?? generalStore.floors[0];
 })();
-const stoneSpots = depot.floors.filter(([, y]) => y <= depot.door[1] - 3);
+const stoneSpots = depot.floors.filter(([, y]) => y <= (depot.warp ? depot.warp.exit[1] : depot.door[1]) - 3);
 for (const pos of [stoneSpots[0] ?? depot.floors[0], stoneSpots[1] ?? depot.floors[1]]) tile[I(...pos)] = STONE;
 depot.floors = depot.floors.filter(p => tile[I(...p)] === FLOOR);
 
-// 문과 길을 보존하면서 가까운 밭이나 빈터를 고른다.
+// 문과 길을 보존하면서 가까운 밭이나 빈터를 고른다 (야외 0..OUTDOOR_H 범위에서만 찾는다).
 function nearestPlot(origin: Pos, width: number, height: number, terrain: number): Pos {
   let best: Pos | undefined;
   let distance = Infinity;
-  for (let y = 0; y <= H - height; y++) for (let x = 0; x <= W - width; x++) {
+  for (let y = 0; y <= OUTDOOR_H - height; y++) for (let x = 0; x <= W - width; x++) {
     const d = Math.abs(x - origin[0]) + Math.abs(y - origin[1]);
     if (d >= distance || tile[I(x, y)] !== terrain) continue;
     let fits = true;
@@ -395,11 +449,11 @@ export function area(pos: Pos, radius: number): Pos[] {
 export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD);
 export const VISIT: Building = { id:-1, name:'장터', floors:marketT, door:place('장터'), visitor:true, money:0, hunger:0 };
 export const fieldT: Pos[] = [], wasteT: Pos[] = [], bankT: Pos[] = [], forestT: Pos[] = [], wildT: Pos[] = [], lakeShoreT: Pos[] = [];
-for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+for (let y=0;y<OUTDOOR_H;y++) for (let x=0;x<W;x++) {
   const t = tile[I(x, y)];
   if (t===FIELD) fieldT.push([x, y]);
   if (t===BANK) bankT.push([x, y]);
-  if (epass(x, y) && ((x>0 && tile[I(x-1,y)]===LAKE) || (x+1<W && tile[I(x+1,y)]===LAKE) || (y>0 && tile[I(x,y-1)]===LAKE) || (y+1<H && tile[I(x,y+1)]===LAKE))) {
+  if (epass(x, y) && ((x>0 && tile[I(x-1,y)]===LAKE) || (x+1<W && tile[I(x+1,y)]===LAKE) || (y>0 && tile[I(x,y-1)]===LAKE) || (y+1<OUTDOOR_H && tile[I(x,y+1)]===LAKE))) {
     lakeShoreT.push([x, y]);
   }
   if (t===WILD && epass(x, y)) {
@@ -407,7 +461,13 @@ for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
     if (Math.abs(y-EXIT_W[1])<10) wasteT.push([x, y]);
   }
   if ((t===SOIL || t===WILD) && epass(x, y)) {
-    const nearTree = (x>0 && tile[I(x-1,y)]===TREE) || (x+1<W && tile[I(x+1,y)]===TREE) || (y>0 && tile[I(x,y-1)]===TREE) || (y+1<H && tile[I(x,y+1)]===TREE);
+    const hasWood = (nx: number, ny: number) =>
+      tile[I(nx, ny)] === TREE || (!inBasin(nx, ny) && tile[I(nx, ny)] === STALL);
+    const nearTree =
+      (x > 0 && hasWood(x - 1, y)) ||
+      (x + 1 < W && hasWood(x + 1, y)) ||
+      (y > 0 && hasWood(x, y - 1)) ||
+      (y + 1 < OUTDOOR_H && hasWood(x, y + 1));
     if (nearTree) forestT.push([x, y]);
   }
 }

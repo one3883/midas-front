@@ -3,8 +3,8 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { crematorium, hideout, houses } from '../map/map';
-import { places, W, H, tileSize } from '../map/town';
+import { B, I, OUTDOOR_H, bidA, crematorium, hideout, houses } from '../map/map';
+import { places, W, tileSize } from '../map/town';
 import { P } from '../player/player';
 import { mapPlaceLabel } from '../rules/wayfinding';
 import { householdOf } from '../village/households';
@@ -57,7 +57,7 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   const image = document.createElement('img');
   image.alt = '광장마을 지도: 길, 건물, 물, 숲';
   map.append(image);
-  const width = W * tileSize, height = H * tileSize;
+  const width = W * tileSize, height = OUTDOOR_H * tileSize;
   // 가장자리(마을 출구) 이름이 지도 밖으로 잘리지 않게 안쪽으로 당긴다
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   const pct = (x: number, y: number, el: HTMLElement, edge = true) => {
@@ -108,7 +108,7 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   const districtLabels: Label[] = [];
   const labelled = new Set<string>();
   for (const d of districts) {
-    if (labelled.has(d.name) || doorsIn(d) > 0) continue;
+    if (labelled.has(d.name) || d.name === '성벽 마을') continue;
     labelled.add(d.name);
     const label = document.createElement('em');
     label.textContent = d.name;
@@ -126,8 +126,10 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   const compass = document.createElement('small');
   compass.textContent = '북 ↑';
   map.append(compass);
-  // 지금 여기: 안내판에서 열면 안내판 자리(2×2 그림 가운데), 아니면 주인공이 선 칸
-  const [hx, hy] = opts.here ? [opts.here[0] + 1, opts.here[1]] : [P.x + 0.5, P.y + 0.5];
+  // 지금 여기: 안내판에서 열면 안내판 자리, 워프 실내에 있으면 바깥 건물 문 자리, 아니면 주인공이 선 칸
+  const pb = bidA[I(P.x, P.y)];
+  const pOut = P.y >= OUTDOOR_H && pb >= 0 ? B[pb].door : [P.x, P.y];
+  const [hx, hy] = opts.here ? [opts.here[0] + 1, opts.here[1]] : [pOut[0] + 0.5, pOut[1] + 0.5];
   const pin = document.createElement('i');
   pin.setAttribute('aria-label', '지금 여기');
   pin.title = '지금 여기';

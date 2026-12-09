@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, H, I, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, generalStore, innH, lakeFish } from '../map/map';
+import { B, BASE_B_COUNT, H, I, OUTDOOR_H, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -123,15 +123,13 @@ export function render() {
   light.HEAT = 0; // 하루 안의 폭염은 없다 (계절과 날씨: core/time.ts)
   computeLight();
 
-  // 카메라: 지도가 화면보다 작으면 가운데, 크면 플레이어(전투 중엔 지금 차례인 유닛)를 따라간다
-  //   칸 단위가 아니라 "그려진 자리"를 따라가서, 걸을 때 화면이 한 칸씩 끊기지 않고 픽셀 단위로 흐른다.
-  //   camX·camY = 왼쪽 위 칸(정수), ox·oy = 그 칸에서 더 밀린 픽셀. 지도는 (-ox, -oy)만큼 밀어 그린다
-  //   소란 알림을 눌렀으면(ui/disturbanceAlert.ts) 3초 동안 그 자리를 비춘다
+  const inside = bidA[I(P.x, P.y)];
+  const warpRoom = inside >= 0 ? B[inside]?.warp : undefined;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
-  const fx = follow(cols, W, focus.x);
-  const fy = follow(rows, H, focus.y);
+  const fx = warpRoom ? warpRoom.x + follow(cols, warpRoom.w, focus.x - warpRoom.x) : follow(cols, W, focus.x);
+  const fy = warpRoom ? warpRoom.y + follow(rows, warpRoom.h, focus.y - warpRoom.y) : follow(rows, OUTDOOR_H, focus.y);
   const camPxX = Math.round(fx * S);
   const camPxY = Math.round(fy * S);
   cam.camX = Math.floor(camPxX / S);
@@ -155,18 +153,18 @@ export function render() {
         const x = camX + sx;
         const y = camY + sy;
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        if (warpRoom && (x < warpRoom.x || x >= warpRoom.x + warpRoom.w || y < warpRoom.y || y >= warpRoom.y + warpRoom.h)) continue;
         fn(x, y, I(x, y), sx * S, sy * S);
       }
     }
   };
 
-  const inside = bidA[I(P.x, P.y)];
   stage.setDepth(0.01);
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((_x, _y, i, X, Y) => {
     const t = tile[i];
     const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || bidA[i] === inside); // 축사는 안에 들어갔을 때만 바닥을 그린다
-    if ((inside >= 0 && bidA[i] === inside) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t]) {
+    if (((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -225,21 +223,19 @@ export function render() {
       stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
     }
   }
-  // ── 1⅞) 잡화점 (Wild West Town STORE) & 중앙 여관 (Medieval City 2층 여관) ──
-  // 두 그림 모두 건물 문 칸 기준으로 놓는다 (지도에서 건물을 옮겨도 따라간다: scripts/compact-village.mjs)
-  // 잡화점 그림: 문 왼쪽 5칸·위 13칸에서 10×14칸
-  const [sdx, sdy] = generalStore.door;
-  if (inside < 0 && SHEET.wildWestStore && sdx + 5 >= camX - 2 && sdy + 1 >= camY - 2 && sdx - 5 <= camX + cols + 2 && sdy - 13 <= camY + rows + 2) {
-    stage.setDepth(0.1 + sdy * 0.001 + 0.0002);
-    stage.image(SHEET.wildWestStore, (sdx - 5 - camX) * S, (sdy - 13 - camY) * S, 80 * z, 112 * z).setTint(overheadTintOf(I(sdx, sdy)));
+  // 워프 실내 방 바깥 여백은 검게 가려 옆 방이 보이지 않게 한다
+  if (warpRoom) {
+    stage.setDepth(0.95);
+    for (let sy = -1; sy <= rows + 1; sy++) {
+      for (let sx = -1; sx <= cols; sx++) {
+        const x = camX + sx, y = camY + sy;
+        if (x < warpRoom.x || x >= warpRoom.x + warpRoom.w || y < warpRoom.y || y >= warpRoom.y + warpRoom.h) {
+          stage.shade(0x000000, 1, sx * S, sy * S, S);
+        }
+      }
+    }
   }
-  // 중앙 여관 그림: 문 왼쪽 10.5칸·위 15칸에서 22×16칸
-  const drawCentralInn = inside < 0 && !!SHEET.centralInn;
-  const [idx, idy] = innH.door;
-  if (drawCentralInn && idx + 11.5 >= camX - 2 && idy + 1 >= camY - 2 && idx - 10.5 <= camX + cols + 2 && idy - 15 <= camY + rows + 2) {
-    stage.setDepth(0.1 + idy * 0.001 + 0.0002);
-    stage.image(SHEET.centralInn, (idx - 10.5 - camX) * S, (idy - 15 - camY) * S, 176 * z, 128 * z).setTint(overheadTintOf(I(idx, idy)));
-  }
+  const drawCentralInn = false;
   // ── 1⁹) 가축 축사 (Minifantasy Farm). 밖에서는 빨간 축사 건물, 안에 들어가면 짚 깔린 바닥과 가축 ──
   for (const barn of G.barns) {
     if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;

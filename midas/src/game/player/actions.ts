@@ -10,7 +10,7 @@ import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter, stepRoadGuardProximity } from '../combat/encounters';
-import { B, H, I, W, bidA, epass, indoor, innH, pass, pavedAt, pillarH, school, tile } from '../map/map';
+import { B, H, I, W, bidA, epass, indoor, innH, pass, pavedAt, pillarH, school, tile, warpIn, warpOut } from '../map/map';
 import { CROP_IDS } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
@@ -181,6 +181,11 @@ export function move(dx: number, dy: number) {
   }
   const wasIndoor = indoor(P.x, P.y);
   const wasSwimming = inLake(P.x, P.y);
+  const warpTo = warpIn.get(I(nx, ny)) ?? warpOut.get(I(nx, ny));
+  if (warpTo) {
+    nx = warpTo[0];
+    ny = warpTo[1];
+  }
   P.x = nx;
   P.y = ny;
   if (wasSwimming !== inLake(P.x, P.y)) {
@@ -189,7 +194,7 @@ export function move(dx: number, dy: number) {
   }
   syncCarriedCorpse();
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
-  if (wasIndoor !== indoor(P.x, P.y) || t === DOOR) playSfx('door');
+  if (wasIndoor !== indoor(P.x, P.y) || t === DOOR || warpTo) playSfx('door');
   else playSfx('step');
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);

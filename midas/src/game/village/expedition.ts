@@ -67,8 +67,8 @@ function settle(d: number) {
     return;
   }
 
-  // 다침: 변이 지대가 가장 험하다
-  const risk = z.zone === '변이 지대' ? 0.4 : z.zone === '산악 요새' ? 0.32 : 0.22;
+  // 다침: 요정의 심연이 가장 험하다
+  const risk = z.zone === '요정의 심연' ? 0.4 : z.zone === '바이킹 영지' ? 0.32 : 0.22;
   for (const n of back) {
     if (hash01(d, n.id, 17) >= risk) continue;
     const limbs = LIMBS.filter((l) => n.body[l].hp > 1);

@@ -3,7 +3,7 @@
 //  - 걸어가는 동안은 목적지에 녹색 불이 켜져 있고, 갈 수 없는 곳을 누르면 붉은색으로 잠깐 깜빡인다
 import type { Pos } from '../core/types';
 import { hourOf } from '../core/time';
-import { H, I, W, indoor, pass, tile } from '../map/map';
+import { H, I, W, indoor, pass, tile, warpIn, warpOut } from '../map/map';
 import { D8 } from '../map/path';
 import { DOOR, FLOOR, LAKE } from '../map/tiles';
 import { lockedShopDoor } from '../rules/shops';
@@ -50,6 +50,14 @@ function refresh() {
       if ((ft === FLOOR) !== (tt === FLOOR) && ft !== DOOR && tt !== DOOR) continue;
       reach[n] = 1;
       q.push(n);
+    }
+    const warpTo = warpIn.get(c) ?? warpOut.get(c);
+    if (warpTo) {
+      const wi = I(warpTo[0], warpTo[1]);
+      if (!reach[wi] && walk[wi]) {
+        reach[wi] = 1;
+        q.push(wi);
+      }
     }
   }
 }

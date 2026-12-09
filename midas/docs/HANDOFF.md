@@ -2,7 +2,7 @@
 
 ## 이어서 작업할 남은 할 일 (2026-12-07 기준 · 다음 AI / Claude 인계용)
 
-> 현재 브랜치는 `feature/village-60`이며, **실내 고형 가구 충돌·전 건물 45채 동선 보장·`기둥의 집`/`현자의 집` 중복 방 수정·`기다리기` 버튼 꾹 누르기·왼쪽 말풍선 꼬리 높이 조정**까지 구현 및 `tsc`/`eslint`/`npm test`(1~55번)/7일 시뮬레이션 검증을 마쳐 커밋·푸시합니다(`GEMINI.md`는 커밋 제외 유지).
+> 현재 브랜치는 `feature/village-60`이며, **`midas-map.png` 구도 전면 재구축(4대 외곽 지대·사각 성벽 마을)·32개 `Premade_Interior` 워프 실내 및 이동·렌더링·UI·테스트 통합 검증**까지 완료한 상태입니다.
 
 1. **실게임 브라우저 육안 확인**
    - `320×180` 및 확대 창에서 `choice.ts`·`panels.ts`·`bagPanel.ts`·`storePanel.ts`·`recordPanel.ts`·`hud.ts` 텍스트 클리핑, 왼쪽 감정 말풍선 꼬리가 캐릭터·머리 위 체력바 위에 자연스럽게 놓이는지, `[기다리기]` 버튼을 꾹 누를 때 빠르게 시간이 흐르고 떼면 멈추는지 확인.
@@ -12,6 +12,25 @@
    - 로컬 `cd midas && npm run build` 후 CLI 배포(`vercel --prod`) 또는 정적 에셋 포함 방식을 확정할 것.
 
 ---
+
+## 다음 AI가 먼저 읽을 요약 · 2026-12-09 (midas-map.png 전면 재구축 · 4대 외곽 지대 · Premade_Interior 워프 실내)
+
+- **배경:** 기존 팔각 성벽 마을을 걷어내고 `midas/midas-map.png` 구도에 맞춰 `Minifantasy` 분리 레이어 에셋을 직접 붙여 넣는 **320×432** 지도(`OUTDOOR_H=240` 야외 + `y=248..431` 워프 실내 32방)로 재구축했다(`scripts/build-walled-town.mjs`).
+- **4대 외곽 지대 및 중앙 성벽 마을 (`midas-map.png` 비례·심리스 재정비):**
+  - 구역 간 경계 `2×2` 디더링 모자이크와 `16×16` 타일 반복 격자 길(`SE_STONE` 등)을 제거하고 곡선 경계 + `renderFeatheredPaths()` 페더드 자연 오솔길로 바꿨으며, `Premade` 수관·절벽을 칼로 자르는 대신 온전한 원형 거대 수관(`AF_FOREST_C` 2종)·폐쇄형 구릉(`FP_AUTUMN`)·개별 보라 나무(`Premade_e-trees`)·끝마감 곡선 강(`NW_RIVER`)만 배치했다.
+  - 북서 `바이킹 영지`(`Viking_Village` 바탕 초지 통일·그림자 테두리 제거, 동쪽 곡선 강·목교 둘·`강변 낚시 잔교`, `바이킹 회관`, `낚시꾼의 집`) / 북동 `요정의 심연`(`Fae_Depths` `outerBlackToClear`로 거대 보라 수관 보존, `T_CLEAR` 마커로 어두운 인디고 발광 `호수` `LAKE` 원색 유지) / 남서 `가을빛 구릉`(`Meadow_Of_Seasons` 단색 황금 바탕·`FP_AUTUMN` 폐쇄형 구릉·단풍나무·페더드 모래길) / 남동 `고대 단풍 숲`(`Ancient_Forests` 단색 붉은 바탕·온전한 거대 단풍 수관 군락·페더드 돌길·`무덤 터`·`외곽 소각로`·`나무꾼 집`). `village/outerZones.ts`·`expedition.ts`·`goods.ts`·`rules/wayfinding.ts`·`data/shopHours.json`(9개 상점)도 새 구역·재료에 맞춰 갱신했다.
+  - 중앙 `성벽 마을`: `Medieval_City` 사각 석조 성벽(`104×100`칸, 내벽 전체 `HUB_STONE` 통일)과 4대문, 북쪽 중앙 `마을 회관`(`CastlesAndStrongholds`), 동편 `마법사 저택`(`Wizards_Academy` 본관 `28×33` 크롭), 중앙 분수 광장(`심판과 축제 광장` `(152,100)` 및 `place-signposts.mjs`의 광장 안내판 `(152,103)` `r >= 3` 회피)·4분면 정원·`Premade_Exterior_h-roof` 기반 15종 개별 건물로 꽉 채운 29개 건물(중심부 보라 대저택·거대 빨강 쌍첨탑 여관 포함), 남문 밖 `주인공 밭`·`새터 부지` 4곳.
+- **워프 실내 시스템 (`Premade_Interior` 32개 방):**
+  - `map/map.ts`: `Building.warp`·`warpIn`·`warpOut` 도입. TMX `'초지'` 바닥 레이어 경계를 함께 검사해 32개 방 모두 외곽 여백 누수 없이 실내(`FLOOR`/`DOOR`/`STALL`)를 닫았다(`WIZARD` 아트리움 통로 `[32,40,4,6]`·`[32,30,4,8]` 개방 포함).
+  - 이동·길찾기·렌더·UI: `player/actions.ts move()`, `map/path.ts bfs`/`roadPath`, `ui/input.ts autoWalkTick()`, `ui/moveMark.ts canWalkTo()`가 문↔출구 워프 간선을 통과한다. `render/render.ts`·`stage.ts`·`light.ts`는 워프 실내 카메라 고정·바깥 검은 마스크·야간 조명을 처리하고, `map/furniture.ts`·`village/plazaFamily.ts`는 `STALL` 소품과 겹치는 절차 가구를 건너뛰고 침대·책상 위치만 등록했다. `ui/hud.ts`·`townMap.ts`·`scripts/build-paper-map.mjs`는 `OUTDOOR_H`까지만 그리고 실내 좌표는 건물 `door`로 사영했다. `save.ts` 키는 `midas-deungjan-v12`로 올렸다.
+- **지형 연계 보완 & 테스트 통과:** `map.ts`에서 분지 밖(`!inBasin`) `STALL` 인접 빈터를 `forestT`에 포함하고, 강이 없는 행으로 `bankT`/`shoreline`이 번지지 않게 `d <= 6`으로 제한했다. `combat/encounters.ts nearMidasMist()`가 실제 `RIVER` 행 거리(`Math.abs(rx - 1 - x) <= 8`)를 보도록 고쳤다. `village/livestock.ts`가 `OUTDOOR_H`·`[5,4]` 크기·반경 65 탐색으로 가축 축사를 모두 배치하게 했다. `scripts/test-gameplay.ts`도 새 구역·워프 출입·`Premade_Interior` 소품 충돌·`v12` 키에 맞춰 갱신했고 `npx tsc -b`, `npx eslint src/game`, `npm test`, `npm run sim -- --days 1 --seeds 412,413 --verify` 모두 통과했다.
+
+## 다음 AI가 먼저 읽을 요약 · 2026-12-09 (북서 채석장·남서 단풍 숲·성 안 바닥 타일 정리)
+
+- **북서 채석장·산악 요새 바닥(`scripts/build-walled-town.mjs`):** `ICY_TILES` 흰 눈 바닥은 산악 요새 동쪽 최상단 절벽 위(`y <= 14`)에만 남기고, 채석장(`x: 0..QUARRY.w`)은 `MS_SOLID` 순수 회색 석조 바닥(`{ x: 256, y: 232, w: 128, h: 24 }`, 눈 절벽 테두리를 뺀 구간)과 `L['흙길']` 광산 길로 채웠으며, 요새 아래 소나무 숲(`y: 15..44`)은 기본 초록 풀밭(`GRASS`) 그대로 뒀다. `snowZones`를 채석장 내부로 좁혀 풀밭 위 `L['흙길']` 테두리를 살렸다.
+- **남서 단풍 거석 숲 바닥:** `MOS_GROUND`(`AUTUMN_FLOOR`) 반복 타일 채우기와 경계 덧칠을 제거해 가로 줄무늬를 없애고 `GRASS` + `L['흙길']` 바닥으로 되돌렸다. 그 위 `decor` 층에 `MOS_PROPS` 주황·붉은 가을 풀·낙엽 장식(`y: 236, 256, 292, 312`) 밀도를 높였다(`v <= 0.24`). 기존 거석 원형 성소(`무덤 터`·`외곽 소각로`)와 단풍나무 군락·서쪽 폐허 구조물은 유지했다.
+- **성 안 허브·마당·큰길:** 영주 성 앞마당·중앙 광장(옛 분수 테두리 `gid > 360` 유지)·중앙 여관 앞 허브를 `MC_GROUND` 순수 회색 돌바닥(`{ x: 256, y: 192, w: 48, h: 48 }`, 정원 테두리 제외)으로 잇고, 서쪽 공방 거리·장터 마당은 `MC_GROUND` 순수 황토 흙마당(`{ x: 512, y: 104, w: 48, h: 32 }`, 위쪽 흰 테두리 제외)으로 깔았다. 성 안 주요 가로·세로 길(`mainStreet`)은 `FP_TILES` 회색 석판 3×3 오토타일(`{ x: 128, y: 24, w: 24, h: 24 }`, 내부 변형 `{ x: 96..112, y: 8 }`·`{ x: 136, y: 32 }`)로 통일하고, `L['광장과 뜰']`에 얹어 `pavedAt` 이동 보정을 유지했다.
+- **검증:** `build-walled-town.mjs --preview` 시각 대조 → `remove-overlapping-trees` → `place-signposts` → `place-shop-hours` → `build-paper-map` → `npm run assets` → `npx tsc -b` → `npx eslint src/game` → `npm test` → `npm run sim -- --days 1 --seeds 412,413 --verify` 모두 통과.
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-09 (단풍 거석 성소 · 소란 알림과 흔적 · 계절 축제 · 바깥 원정)
 

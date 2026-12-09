@@ -134,6 +134,8 @@ export interface Building {
   name: string;
   floors: Pos[]; // 안쪽 바닥 칸들
   door: Pos;
+  /** 워프 실내 방 정보 (바깥 문 → 아래쪽 Premade_Interior 방) */
+  warp?: { x: number; y: number; w: number; h: number; exit: Pos };
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다

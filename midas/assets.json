@@ -804,6 +804,22 @@
       "src": "Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Interior/Separate_Layers/Premade_Interior_f-floor.png",
       "out": "world/city_floor.png"
     },
+    "cityWalls": {
+      "src": "Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Interior/Separate_Layers/Premade_Interior_e-walls.png",
+      "out": "world/city_walls.png"
+    },
+    "wizWalls": {
+      "src": "Minifantasy_Wizards_Academy_v1.0/Minifantasy_Wizards_Academy_Assets/Premade/Premade_Interior/Separate_Layers/j-walls.png",
+      "out": "world/wiz_walls.png"
+    },
+    "wizFloor": {
+      "src": "Minifantasy_Wizards_Academy_v1.0/Minifantasy_Wizards_Academy_Assets/Premade/Premade_Interior/Separate_Layers/m-floor.png",
+      "out": "world/wiz_floor.png"
+    },
+    "wizProps": {
+      "src": "Minifantasy_Wizards_Academy_v1.0/Minifantasy_Wizards_Academy_Assets/Props/Props.png",
+      "out": "world/wiz_props.png"
+    },
     "fishingNode": {
       "src": "Minifantasy_CraftingAndProfessions2_v1.0/Minifantasy_CraftingAndProfessions2_Assets/Gathering_Professions/Fishing/Fishing_Spots/Minifantasy_CraftingAndProfessions2FishingNode1.png",
       "out": "world/fishing_node.png"
