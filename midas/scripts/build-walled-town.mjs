@@ -569,20 +569,18 @@ street(MODERN_LINK_X, MODERN_Y, IN.x1 - MODERN_LINK_X, 2);
 street(MODERN_LINK_X, MODERN_Y + 2, 2, AVE_Y - MODERN_Y - 2);
 for (const i of streetCells) used[i] = 1;
 
-// 구역 경계 산울타리(Medieval City 산울타리 조각, '울타리·우물·장터' = STALL로 막힌다).
+// 구역 경계 줄: 예전엔 산울타리로 막았지만 지금은 그리지도 막지도 않는다. 건물이 이 줄을 피하는 배치만 남긴다.
 // 서부·중세 서편·중세 동편·장터 동쪽 사이의 풀밭 틈과 성벽 안쪽 우회 길을 끊어, 구역을 건너는 걸음이
 // 광장 ─ 여관 앞마당 ─ 남문 길 허브를 지나게 한다. 건물·새터·축사 터·골목보다 먼저 깔아 모두 이 줄을 피한다
-const MC_FENCES = img(join(MC, 'Premade_Exterior_n-fences.png'));
-const HEDGE_H = { x: 325, y: 224, w: 8, h: 8 }, HEDGE_V = { x: 312, y: 232, w: 8, h: 8 };
 const HEDGE = 5; // occ 값: 산울타리
 function hedge(x0, y0, x1, y1) { // 가로 또는 세로 한 줄 (끝 칸 포함). 성벽 그림 칸만 건너뛴다
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     // 성벽 그림과 성 안(inTown) 사이에 한 칸짜리 빈 틈이 있어 그대로 두면 성벽을 따라 돌아가는 길이 된다. 성벽 칸까지 잇는다
     const i = I(x, y);
     if (x < TOWN.x0 || x > TOWN.x1 || y > TOWN.bottom || forceSolid[i]) continue;
+    // 산울타리 그림·막힘은 없앴다(풀밭 그대로, 걸을 수 있음). 자리만 비워 두어 건물 배치는 예전과 같다
     streetCells.delete(i);
-    occ[i] = HEDGE; used[i] = 1; forceProp[i] = 1;
-    paint('prop', MC_FENCES, y0 === y1 ? HEDGE_H : HEDGE_V, x, y);
+    occ[i] = HEDGE; used[i] = 1;
   }
 }
 const WEST_HEDGE_Y = PLAZA_B + 1, EAST_HEDGE_Y = PLAZA_B - 3;
@@ -873,10 +871,10 @@ const MC_GARDEN = stack(MC, ['Premade_Exterior_o-floor.png', 'Premade_Exterior_n
   }
   console.log('대장간 용광로·모루', spot);
 }
-sprinkle(MC_IPROPS, mcProps, westR, 14, 3);
-sprinkle(MC_IPROPS, mcProps, { x0: IN.x0, y0: IN.y0, x1: passN, y1: AVE_Y }, 12, 5);
-sprinkle(MC_IPROPS, mcProps, modernR, 16, 31);
-sprinkle(MC_IPROPS, mcProps, { x0: IN.x0, y0: WEST_HEDGE_Y, x1: IN.x1, y1: IN.y1 }, 30, 17);
+sprinkle(MC_IPROPS, mcProps, westR, 22, 3);
+sprinkle(MC_IPROPS, mcProps, { x0: IN.x0, y0: IN.y0, x1: passN, y1: AVE_Y }, 20, 5);
+sprinkle(MC_IPROPS, mcProps, modernR, 24, 31);
+sprinkle(MC_IPROPS, mcProps, { x0: IN.x0, y0: WEST_HEDGE_Y, x1: IN.x1, y1: IN.y1 }, 46, 17);
 sprinkle(MC_IPROPS, mcProps, { x0: plazaR.x - 4, y0: IN.y0, x1: plazaR.x + plazaR.w, y1: AVE_Y + 30 }, 6, 21);
 
 // 광장 축제 장터 (Medieval Carnival 모형 장면의 천막·좌판·진열 상자): 광장 윗변 양쪽과 네 귀퉁이에 앉힌다.
@@ -948,6 +946,15 @@ for (let fy = FIELDS.y0; fy + 7 <= FIELDS.y1; fy += 9) for (let fx = FIELDS.x0; 
   for (let y = 0; y < 7; y++) for (let x = 0; x < 16; x++) fieldCells.add(I(fx + x, fy + y));
   mark(fx - 1, fy - 1, 18, 9);
 }
+// 밭 사이 3칸 둑에 짚단·볏단(Farm 소품)을 세운다. 둑은 길이 아니라 원래 비어 있던 풀 줄이다
+{ const FARM_P = img('Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Props/Minifantasy_FarmProps.png');
+  const HAY = [{ x: 80, y: 12, w: 24, h: 28 }, { x: 56, y: 8, w: 16, h: 24 }];
+  let k = 0;
+  for (let fy = FIELDS.y0; fy + 7 <= FIELDS.y1; fy += 9) for (let fx = FIELDS.x0; fx + 16 + 19 <= FIELDS.x1; fx += 19) {
+    if (Math.abs(fx + 8 - (passS + 1)) < 12 || Math.abs(fx + 27 - (passS + 1)) < 12) continue;
+    const r = HAY[k++ % 2];
+    artBlock('prop', FARM_P, r, fx + 16 + (r.w === 16 ? 1 : 0), fy + 1 + (k % 3), 20);
+  } }
 road(passS, TOWN.bottom + 9, 3, H - TOWN.bottom - 9);
 road(FIELDS.x0 - 2, FIELDS.y0 - 2, FIELDS.x1 - FIELDS.x0 + 4, 2);
 for (let fy = FIELDS.y0 + 7; fy + 7 <= FIELDS.y1; fy += 9) road(FIELDS.x0 - 2, fy, FIELDS.x1 - FIELDS.x0 + 4, 2);
@@ -1022,20 +1029,40 @@ for (let y = 0; y < SNOW_Y1 + 4; y++) for (let x = 0; x < SNOW_X1 + 12; x++) {
   }
 }
 snowZones.push({ x0: 0, y0: 0, x1: SNOW_X1 + 12, y1: SNOW_Y1 + 4 });
-const LEDGE = { x: 8, y: 432, w: 48, h: 24 }; // 바위 절벽 턱 한 토막 (6×3칸, Mountain Stronghold 벼랑 면)
+const MS_SOLID_C = blackToClear(snowify(MS_SOLID)); // 바위 턱용: 아래 검은 틈은 물이 아니라 투명으로
+const LEDGE_BAND = { x: 8, y: 418, w: 344, h: 38 }; // 바위 절벽 턱 띠 (43×5칸, Mountain Stronghold 아랫단 벼랑 면. 오른쪽 망루 앞에서 자른다)
 const H_RAIL = { x: 88, y: 104, w: 16, h: 16 }, V_RAIL = { x: 104, y: 88, w: 16, h: 16 };
 const QROAD_Y = TOWN.top - 4; // 채석장 아랫길 (북문 길에서 서쪽으로)
 road(4, QROAD_Y, passN - 4, 2);
 [[6, 0], [20, 1], [34, 0]].forEach(([ty, k]) => { // 단마다 경사로 자리를 엇갈린다
   const rampX = k ? 10 : QUARRY.w - 16;
-  for (let x = 2; x + 6 <= QUARRY.w - 2; x += 6) if (x + 6 <= rampX - 1 || x >= rampX + 4) artBlock('solid', MS_SOLID_S, LEDGE, x, ty);
+  // 바위 턱: Mountain Stronghold 아랫단의 들쭉날쭉한 긴 벼랑 띠(43칸)를 단마다 다른 자리부터 이어 붙인다(짧은 조각 반복 무늬가 보이지 않게)
+  const BW = LEDGE_BAND.w / T, runs = [[2, rampX - 1], [rampX + 4, QUARRY.w - 2]];
+  for (const [r0, r1] of runs) for (let x = r0; x < r1;) {
+    const off = (x + ty * 7 + k * 13) % BW, n = Math.min(BW - off, r1 - x);
+    artBlock('solid', MS_SOLID_C, { x: LEDGE_BAND.x + off * T, y: LEDGE_BAND.y, w: n * T, h: LEDGE_BAND.h }, x, ty - 2);
+    x += n;
+  }
   road(rampX, ty, 3, 4); // 경사로
   for (let x = 2; x < QUARRY.w - 2; x += 2) if (x + 2 <= rampX || x >= rampX + 3) paint('decor', RAIL, H_RAIL, x, ty + 5); // 광차 레일 (단 아래 바닥)
   mark(2, ty + 5, QUARRY.w - 4, 2);
 });
 for (let y = 12; y < QROAD_Y; y += 2) paint('decor', RAIL, V_RAIL, QUARRY.w - 6, y); // 단을 잇는 세로 레일
 mark(QUARRY.w - 6, 12, 2, QROAD_Y - 12);
-for (const [fx, fy] of [[QUARRY.w - 12, 28], [14, 14], [40, 42]]) artBlock('solid', FURNACE, { x: 0, y: 0, w: 32, h: 32 }, fx, fy, 20); // 용광로
+// 바위 턱 벽에 뚫린 갱도 입구 둘 (Deep Caves 돌 동굴 입구 24×32)
+{ const ENT = img('Minifantasy_DeepCaves_v2.0/Minifantasy_DeepCaves_Assets/Tileset/Cave Entrances/Minifantasy_DeepCavesEntrances.png');
+  for (const [x, ty] of [[36, 20], [58, 6]]) artBlock('solid', ENT, { x: 88, y: 8, w: 24, h: 32 }, x, ty - 1, 4); }
+// 둘째 단 아래 작업 마당: 눈을 걷어낸 흙바닥(Medieval City 흙 마당 그림)에 용광로 둘. 가장자리는 덩이 무늬로 눈과 섞는다
+const YARD = { x0: 4, y0: 27, x1: 44, y1: 33 }, YARD_DIRT = { x: 448, y: 248, w: 32, h: 32 };
+for (let y = YARD.y0 - 2; y <= YARD.y1 + 1; y++) for (let x = YARD.x0 - 3; x <= YARD.x1 + 3; x++) {
+  const e = Math.max((YARD.x0 - x) / 3, (x - YARD.x1) / 3, (YARD.y0 - y) / 2, (y - YARD.y1) / 1.5, 0);
+  for (let py = y * T; py < y * T + T; py += 2) for (let px = x * T; px < x * T + T; px += 2) {
+    if (e > 0 && h01(px >> 2, py >> 2, 91) * 0.4 + h01(px >> 4, py >> 4, 93) * 0.6 < e) continue;
+    over(C.ground, MC_GROUND, YARD_DIRT.x + (px % YARD_DIRT.w), YARD_DIRT.y + (py % YARD_DIRT.h), 2, 2, px, py);
+  }
+}
+mark(YARD.x0, YARD.y0, YARD.x1 - YARD.x0 + 1, YARD.y1 - YARD.y0 + 1); // 마당엔 소나무·바위를 심지 않는다
+for (const [fx, fy] of [[QUARRY.w - 12, 28], [10, 28], [18, 28]]) artBlock('solid', FURNACE, { x: 0, y: 0, w: 32, h: 32 }, fx, fy, 20); // 용광로
 // 눈 덮인 소나무와 바위를 단 사이 빈 눈밭과 요새 동쪽 눈 띠에 심는다
 const PINES = [0, 1, 2].map((k) => ({ x: 72, y: 4 + k * 40, w: 24, h: 40 })).concat([0, 1, 2].map((k) => ({ x: 40, y: 4 + k * 40, w: 24, h: 40 })));
 const SNOW_ROCKS = [{ x: 84, y: 32, w: 22, h: 16 }, { x: 108, y: 24, w: 22, h: 24 }, { x: 52, y: 32, w: 12, h: 16 }];
@@ -1316,7 +1343,13 @@ road(RX - 1 - stW, ST_Y + stH, stW, 2); road(TOWN.x1 + 1, AVE_Y + 3, 2, ST_Y + s
 const p2 = pier('기차역 낚시 잔교', ST_Y + stH + 1);
 road(RX, ST_Y + stH + 2, p2 - RX, 1);
 objects.push({ name: '동쪽 기차역', type: 'district', x: TOWN.x1 * T, y: (AVE_Y - 10) * T, w: (riverX0(AVE_Y) - TOWN.x1) * T, h: (RAIL_Y - AVE_Y + 6) * T });
-artBlock('solid', MS_SOLID, { x: 0, y: 470, w: 64, h: 90 }, 0, RAIL_Y - 9); // 서쪽 암벽 철도 터널 어귀
+// 서쪽 암벽 철도 터널 어귀: 큰 잿빛 바위 더미(Mountain Stronghold 소품) 앞에 풀 덮인 돌 동굴 입구(Deep Caves)를 세운다
+{
+  const CAVE_ENT = img('Minifantasy_DeepCaves_v2.0/Minifantasy_DeepCaves_Assets/Tileset/Cave Entrances/Minifantasy_DeepCavesEntrances.png');
+  artBlock('solid', MS_PROPS, { x: 356, y: 520, w: 64, h: 56 }, 0, RAIL_Y - 9, 20); // 큰 바위 더미
+  artBlock('solid', MS_PROPS, { x: 444, y: 544, w: 36, h: 40 }, 7, RAIL_Y - 7, 20);
+  artBlock('solid', CAVE_ENT, { x: 56, y: 8, w: 24, h: 32 }, 0, RAIL_Y - 2, 4); // 동굴 입구 (아래 두 줄로 레일이 들어간다)
+}
 for (let x = 0; x < 8; x++) for (let y = RAIL_Y; y < RAIL_Y + 2; y++) forceSolid[I(x, y)] = 1; // 터널 안은 들어가지 못한다
 
 // ───────────────────────── 5. 숲 (나무 도장) ─────────────────────────
@@ -1393,7 +1426,17 @@ forest({ x0: 205, y0: 0, x1: W - 56, y1: TOWN.top - 9 }, 0.1, [1, 2, 3]); // 산
 forest({ x0: GLOOM.w, y0: TOWN.bottom + 14, x1: FIELDS.x0 - 2, y1: RAIL_Y }, 0.1, [1, 2, 3]); // 남서 밭 바깥
 forest({ x0: FIELDS.x1 + 2, y0: TOWN.bottom + 14, x1: riverX0(H - 1) - 1, y1: RAIL_Y }, 0.1, [1, 2, 3]); // 남동
 forest({ x0: TOWN.x1 + 1, y0: TOWN.top - 6, x1: riverX0(60) - 1, y1: AVE_Y - 12 }, 0.07, [1, 2, 3]); // 동쪽 성벽 밖 북편
-forest({ x0: IN.x0, y0: IN.y0, x1: IN.x1, y1: IN.y1 }, 0.09, [2, 2, 3, 1]); // 성 안 빈터의 나무 (초안처럼 집 사이 빈터를 나무로 채운다)
+forest({ x0: IN.x0, y0: IN.y0, x1: IN.x1, y1: IN.y1 }, 0.15, [2, 2, 3, 1]); // 성 안 빈터의 나무 (초안처럼 집 사이 빈터를 나무로 채운다)
+{ // 성 안 빈 풀밭: 여름 풀 포기·들꽃(Meadow Of Seasons 여름 줄)을 듬성듬성 깐다. 장식층이라 걸을 수 있고, 길·마당·건물 둘레는 피한다
+  const MOSP = stack('Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Props', ['Props_Shadows.png', 'Props.png']);
+  const GRASS = [0, 1, 2, 3].map((k) => ({ x: 560 + k * 16, y: 124, w: 16, h: 16 }));
+  for (let y = IN.y0; y <= IN.y1; y++) for (let x = IN.x0; x <= IN.x1; x++) {
+    const i = I(x, y);
+    if (!inTown(x, y) || used[i] || occ[i] || roadCells.has(i) || streetCells.has(i) || courtCells.has(i) || fieldCells.has(i) || L[LAYER.court][i]) continue;
+    if (h01(x, y, 131) > 0.07) continue;
+    paint('decor', MOSP, GRASS[Math.floor(h01(x, y, 137) * GRASS.length)], x, y, { px: -4, py: -6 });
+  }
+}
 
 // ───────────────────────── 6. 타일 깔기 ─────────────────────────
 for (const i of courtCells) roadCells.delete(i);
