@@ -13,6 +13,15 @@
 
 ---
 
+## 다음 AI가 먼저 읽을 요약 · 2026-12-11 (가을빛 구릉 다시 짜기 · 고원 나무집 · 계절마다 바뀌는 남서·남동 · 쪽문 막기)
+
+- 남서 `가을빛 구릉`(`build-walled-town.mjs`): Meadow 가을 바닥, 큰 단풍나무 군락(밑동만 막고 그늘 밑은 `나무 그늘` walk), 계단 하나로 오르는 3배 바위고원(빈 사냥터, 절벽 벽은 `swCliffBlock`). 남서 길은 모두 남긴다.
+- `고원 나무집`: 고원 꼭대기에 `Elven_Kingdom` Premades의 가장 큰 나무집(21×38칸). 계절 짝은 봄 A·여름 B·가을 E·겨울 D. 실내는 `IndoorMockup1` 방 넷을 계절마다 통째로 바꾸는 `TPL.ELF`(7×11). 지금은 빈집이고, 나중에 현자 가족이 산다(사람 배치는 사용자가 정함).
+- 계절 아틀라스: 생성기가 `SEASON_GROUP`(1 남서·2 남동·3 나무집) 칸을 따로 구워 `_midas_map/season_{sw,se,elf}.png`(가을 원본)와 `-spring/-summer/-winter` 짝 파일을 쓴다. 남서는 Meadow 계절 쌍에서 뽑은 색 대응표, 남동은 HSL 색조 돌리기(`seHueShift`). 게임은 `render/stage.ts`가 `계절 ` 타일셋의 짝 파일을 미리 읽고 계절이 바뀌면 `setImage`로 갈아 끼운다. `copy-assets.mjs`가 짝 파일을 복사하고 `check-plaza-assets.mjs`가 짝 파일까지 검사한다.
+- 나무집 방 가구 칸: `seasonBlock` 점 객체(이름 = 계절) → `map.ts applySeasonRooms`(그 계절만 STALL). `world.ts`가 매 걸음 부른다. 나무집 그림의 Y-정렬 기준은 문 줄(`overhead.ts isElfHouse`).
+- 동·서 쪽문을 성벽으로 막았다(성 안 큰길은 성벽 앞에서 끝남). 남문 아래 지도 끝까지 곧던 길을 지웠다. 바이킹 들길은 서쪽 성벽 밑을 따라 남서 오솔길에 잇는다.
+- 저장 키 v15(건물 34채). 확인: tsc·eslint·`npm test`, 광장→서쪽 교역로·동쪽 철교·바이킹 회관·낚시 잔교·북문 초소·무덤 터·남쪽 농지길·나무집 문 앞 걸어서 닿음, 나무집 방 네 계절 모두 열린 칸에 닿음.
+
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-10 (한 계절 작물 5종: 비율 2.0)
 
 - `data/crops.json` 맨 뒤에 `whiteBellflower` 백도라지(봄)·`honeyMelon` 꿀수박(여름)·`basinSongi` 분지송이(가을)·`snowGinseng` 눈인삼(겨울)·`goldSunflower` 금빛해바라기(여름·가을, 170일)를 붙였다. 값은 사용자 표 그대로이고 표·근거는 `docs/player-day.md` 경제 균형 항목.

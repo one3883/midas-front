@@ -17,6 +17,12 @@ const files = [...tmx.matchAll(/<image\b[^>]*\bsource="([^"]+)"/g)].map(([, sour
   return 'plaza/' + path.slice('../Minifantasy-as/'.length);
 });
 if (!files.length) throw new Error('[plaza] 지도에서 타일셋을 찾지 못했다');
+// 계절 타일셋(이름이 '계절 '로 시작)은 가을 원본 옆의 -spring/-summer/-winter 짝 파일도 있어야 한다 (render/stage.ts)
+for (const [, attrs, source] of tmx.matchAll(/<tileset\b([^>]*)>\s*<image\b[^>]*\bsource="([^"]+)"/g)) {
+  if (!/\bname="계절 /.test(attrs)) continue;
+  const file = 'plaza/' + source.replaceAll('&amp;', '&').slice('../Minifantasy-as/'.length);
+  for (const suf of ['-spring', '-summer', '-winter']) files.push(file.replace(/\.png$/, suf + '.png'));
+}
 
 let missing;
 let where;

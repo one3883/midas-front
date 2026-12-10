@@ -3,7 +3,7 @@
 // 앞쪽에 서 있을 때는 캐릭터가 전경 위로 그려진다.
 
 import { TRUNK_IDS } from '../map/map';
-import { H, W, layers, tilesets } from '../map/town';
+import { H, W, layers, places, tileSize, tilesets } from '../map/town';
 
 export const TREE_OVERHEAD_LAYERS = ['나무와 들꽃', '숲 뒤줄', '숲 가운데줄', '숲 앞줄'] as const;
 export const STRUCT_LAYER_NAME = '건물과 풍차';
@@ -35,6 +35,14 @@ const forestSet = tilesets.find((t) => t.name === '숲과 꽃밭');
 const plainsPropSet = tilesets.find((t) => t.name === 'Minifantasy_ForgottenPlainsProps');
 const farmPropSet = tilesets.find((t) => t.name === 'Minifantasy_FarmProps');
 const tentSet = tilesets.find((t) => t.name === '장터 천막');
+// 고원 나무집은 38줄 높이에 잎 사이가 비어 세로 줄이 끊긴다. 집 그림 칸은 모두 문 줄을 기준 y로 쓴다
+const elfSet = tilesets.find((t) => t.name === '계절 나무집');
+const elfDoor = places.find((o) => o.type === 'door' && o.name === '고원 나무집');
+const elfDoorY = elfDoor ? Math.floor(Number(elfDoor.y) / tileSize) : -1;
+const isElfHouse = (rawGid: number, y: number) => {
+  const g = rawGid & GID_MASK;
+  return !!elfSet && elfDoorY >= 0 && y <= elfDoorY && g >= elfSet.firstgid && g < elfSet.firstgid + elfSet.tilecount;
+};
 
 function inSet(g: number, ts?: { firstgid: number; tilecount: number }) {
   return !!ts && g >= ts.firstgid && g < ts.firstgid + ts.tilecount;
@@ -116,7 +124,7 @@ export function buildOverheadMap(): OverheadMap {
           let yy = y;
           const maxScan = Math.min(H - 1, y + 18);
           while (yy < maxScan && data[(yy + 1) * W + x]! > 0) yy++;
-          baseY = yy;
+          baseY = isElfHouse(gid, y) ? elfDoorY : yy;
         }
 
         let bucket = byCell[idx];

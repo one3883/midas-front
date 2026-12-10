@@ -318,6 +318,11 @@ for (const [, image] of townXml.matchAll(/<image\b[^>]*\bsource="([^"]+)"/g)) {
   const file = relative(src, resolve(townDir, image.replaceAll('&amp;', '&')));
   if (file.startsWith('..' + sep)) throw new Error('마을 타일셋 경로 확인: ' + file);
   copy(file, join('plaza', file));
+  // 계절마다 따로 그린 아틀라스(-spring/-summer/-winter)는 tmx가 가을 원본만 가리키므로 짝 파일도 함께 복사한다
+  for (const suf of ['-spring', '-summer', '-winter']) {
+    const sib = file.replace(/\.png$/, suf + '.png');
+    if (existsSync(join(src, sib))) copy(sib, join('plaza', sib));
+  }
 }
 
 // 적 그림: creatures/<이름>_<idle|walk|die>.png

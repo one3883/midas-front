@@ -13,7 +13,7 @@ import { J } from './core/korean';
 import { eventRandom, chance } from './core/random';
 import { G, glowers } from './core/state';
 import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
-import { B, EXIT_E, I } from './map/map';
+import { applySeasonRooms, B, EXIT_E, I } from './map/map';
 import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
 import { announceHour } from './ui/timeNotices';
@@ -60,6 +60,7 @@ export function combatClock() {
   G.tick++;
   const d = dayOf();
   const t = G.mins - d * 1440;
+  applySeasonRooms(seasonOf(d)); // 고원 나무집 방: 계절마다 가구 칸이 바뀐다 (불러온 직후에도 맞춘다)
   timedEvents(d, t);
   for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
   stepArtisanMoodTick();
@@ -84,6 +85,7 @@ export function stepWorld() {
   const d = dayOf();
   const t = G.mins - d * 1440;
 
+  applySeasonRooms(seasonOf(d)); // 고원 나무집 방: 계절마다 가구 칸이 바뀐다 (불러온 직후에도 맞춘다)
   timedEvents(d, t);
 
   // 심판관이 몰랐던 재질이 수련으로 드러난다

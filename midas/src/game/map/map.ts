@@ -358,6 +358,21 @@ for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)
 pillarH.name = '현자의 집'; // '기둥의 집' 중복 room() 생성을 막기 위해 루프 뒤에 표시 이름만 바꾼다
 /** 부모님 집: 6장부터 주인공 부모가 옮겨 가 사는 성 안 서쪽 작은 집 (prologue/ch6.ts moveParentsOut). 없는 지도면 움막 */
 export const parentsH = B.find(b => b.name === '부모님 집') ?? hideout;
+/** 계절마다 통째로 바뀌는 방(고원 나무집)에서 그 계절 가구가 놓인 칸. 생성기의 seasonBlock 점 객체 (이름 = 계절) */
+const seasonBlocks = new Map<string, number[]>();
+for (const p of places) if (p.type === 'seasonBlock') {
+  const list = seasonBlocks.get(p.name) ?? [];
+  list.push(I(Math.floor(Number(p.x) / tileSize), Math.floor(Number(p.y) / tileSize)));
+  seasonBlocks.set(p.name, list);
+}
+let roomSeason = '';
+/** 지금 계절의 가구 칸만 막고(STALL) 다른 계절 가구 칸은 바닥(FLOOR)으로 연다. 같은 계절이면 아무것도 하지 않는다 */
+export function applySeasonRooms(season: string) {
+  if (roomSeason === season) return;
+  roomSeason = season;
+  for (const [name, cells] of seasonBlocks) if (name !== season) for (const i of cells) tile[i] = FLOOR;
+  for (const i of seasonBlocks.get(season) ?? []) tile[i] = STALL;
+}
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
 for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '정거장 숙소']) {
   const b = B.find(x => x.name === name);

@@ -16,10 +16,19 @@ const SEASONAL_SETS = new Set([
 ]);
 const SEASONAL_FULL_ENV = new Set(['Minifantasy_ForgottenPlainsTiles', LAKE_SHEET]);
 const WATER_LAYER = '미다스 강과 강기슭';
+/** 생성기가 계절마다 따로 그려 둔 아틀라스(남서 구릉·남동 숲·고원 나무집). 원본 파일이 가을이고, 나머지 계절은 같은 폴더의 -spring/-summer/-winter 파일이다 */
+const SWAP_PREFIX = '계절 ';
+const SWAP_SUFFIX: Record<Season, string> = { 봄: '-spring', 여름: '-summer', 가을: '', 겨울: '-winter' };
+const swapKey = (name: string, season: Season) => SWAP_SUFFIX[season] ? name + SWAP_SUFFIX[season] : name;
 const LAKE_WAVE_MS = 400; // 호수 물결 두 장을 번갈아 보이는 간격
 
 export function preloadTown(scene: Phaser.Scene) {
-  for (const set of tilesets) scene.load.image(set.name, import.meta.env.BASE_URL + 'assets/minifantasy/plaza/' + set.image.replace('../Minifantasy-as/', ''));
+  for (const set of tilesets) {
+    const url = import.meta.env.BASE_URL + 'assets/minifantasy/plaza/' + set.image.replace('../Minifantasy-as/', '');
+    scene.load.image(set.name, url);
+    if (!set.name.startsWith(SWAP_PREFIX)) continue;
+    for (const season of ['봄', '여름', '겨울'] as Season[]) scene.load.image(swapKey(set.name, season), url.replace(/\.png$/, SWAP_SUFFIX[season] + '.png'));
+  }
   scene.load.image(LAKE_SHEET, import.meta.env.BASE_URL + LAKE_SHEET_URL); // 호수 바닥 (render/lakeTiles.ts)
 }
 
@@ -84,6 +93,11 @@ class VillageStage {
     if (this.appliedSeason === season) return;
     this.appliedSeason = season;
     for (const ts of this.map.tilesets) {
+      if (ts.name.startsWith(SWAP_PREFIX)) {
+        const key = swapKey(ts.name, season);
+        if (this.scene.textures.exists(key)) ts.setImage(this.scene.textures.get(key));
+        continue;
+      }
       if (!SEASONAL_SETS.has(ts.name)) continue;
       const cacheKey = `season|${season}|${ts.name}`;
       let tex = this.seasonTextures.get(cacheKey);
