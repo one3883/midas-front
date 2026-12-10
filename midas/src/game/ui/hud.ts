@@ -53,6 +53,8 @@ import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
 const DARK_BG = 'rgba(0,0,0,.72)';
+/** 손가락으로 누르는 화면(휴대폰·태블릿)인가. 아니면(PC 마우스) 행동 버튼을 그리지 않고 키로 한다 */
+const TOUCH_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 /** 글자가 들어가는 HUD 상자: 반투명 검은 바탕 (왼쪽 위 날짜 패널만 나무 판을 쓴다) */
 function darkBox(x: number, y: number, w: number, h: number) {
@@ -645,6 +647,14 @@ function drawExploreBar() {
   drawHotbar(hotX, hotY);
 
   const actY = hotY - BTN_H - 14; // 핫바 위 손에 든 물건 이름 줄 위
+  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일)은 터치 화면에서만 그린다. PC는 키로 한다
+  // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일). 상황 따라 바뀌는 잠자기·밭일만 누를 수 없는 글자로 알려 준다
+  if (!TOUCH_UI) {
+    const farm = farmActionLabel();
+    const hints = [canSleep() ? 'R 잠자기' : '', farm ? `E ${farm}` : ''].filter(Boolean).join('  ·  ');
+    if (hints) pillText(hints, BASE_W - 28 - textWidth(hints, 7), actY + 4, 7, INK);
+    return;
+  }
   const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
     ['talk', '말 걸기', talkButton, { icon: 'iconMessage', font: 7, dark: true }],
     ['atk', '공격', attackButton, { icon: 'iconSwords', font: 7, dark: true }],
@@ -659,6 +669,20 @@ function drawExploreBar() {
     button(id, rx, actY, label, fn, o);
   }
 
+  const label = farmActionLabel();
+  if (label) {
+    // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다
+    const farmText = label + ' E';
+    const fw = buttonWidth(farmText, { font: 7 });
+    const fx = waitRight - fw;
+    const below = fx >= hotX + HOTBAR_W + 2;
+    button('farm', fx, below ? actY + BTN_H + 1 : actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });
+  }
+}
+
+/** 지금 E(밭일 버튼)로 할 수 있는 일의 이름. 없으면 빈 문자열. 헤엄치는 중이거나 뒤틀린 몸이면 손일을 못 한다 */
+function farmActionLabel(): string {
+  if (pMonster() || tile[I(P.x, P.y)] === LAKE) return '';
   const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
   const labels: Record<string, string> = {
     hoe: '땅 갈기', wateringCan: tile[farmTarget(P)] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget(P)) ? '걷어내기' : '수확',
@@ -682,15 +706,7 @@ function drawExploreBar() {
   const animalLabel = nearAni?.hasProduct
     ? (nearAni.kind === 'cow' ? '우유 짜기' : nearAni.kind === 'sheep' ? '양털 깎기' : '달걀 줍기')
     : '';
-  const label = carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
-  if (!pMonster() && label && tile[I(P.x, P.y)] !== LAKE) { // 헤엄치는 중에는 손일을 못 한다
-    // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다
-    const farmText = label + ' E';
-    const fw = buttonWidth(farmText, { font: 7 });
-    const fx = waitRight - fw;
-    const below = fx >= hotX + HOTBAR_W + 2;
-    button('farm', fx, below ? actY + BTN_H + 1 : actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });
-  }
+  return carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
 }
 
 function drawCombatBar() {

@@ -6,7 +6,7 @@
 //   - 빈 땅을 누르면 그 칸까지 한 걸음씩 걸어간다 (사건이 생기면 멈춘다)
 // 전투 중 지도 누르기: 파란 칸으로 걷기, 적을 누르면 공격 (combatInput.ts)
 // 조이스틱 (왼쪽 아래): 끌면 그쪽으로 계속 걷는다 (ui/joystick.ts)
-// 키보드: 방향키·WASD 걷기, 스페이스 기다리기/턴 종료, T 말 걸기, F 공격, Z 이슬, X 변환, O 시간 흐르기, M 메뉴, Esc 닫기
+// 키보드: 방향키·WASD 걷기, 스페이스 기다리기/턴 종료, R 잠자기, E 밭일, T 말 걸기, F 공격, Z 이슬, X 변환, O 시간 흐르기, M 메뉴, Esc 닫기
 
 import { G } from '../core/state';
 import type { Pos } from '../core/types';
@@ -46,6 +46,7 @@ import { unlockSfx } from './sfx';
 import { log } from './log';
 import { markMove, moveMark } from './moveMark';
 import { sleepRunning } from '../player/sleepRun';
+import { canSleep, sleep } from '../player/stamina';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -559,6 +560,7 @@ export function setupInput(scene: Phaser.Scene) {
       G.sel = null;
     } else if (k === 'm') openMenu();
     else if (k === 'i' && !CB && !G.dead && !P.gone) openBag();
+    else if (k === 'r' && !CB && canSleep()) sleep();
     else if (k === 't') talkButton();
     else if (k === 'e') farmButton();
     else if (k === 'f') attackButton();
