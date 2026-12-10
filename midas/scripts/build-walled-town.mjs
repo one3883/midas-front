@@ -1018,6 +1018,7 @@ putB(MCB('빵집', 13, 'MC_R'), 167, 124);
 putB(MCB('보온석 창고', 0, 'BANK'), 167, 134);
 
 // 남쪽 성벽 위 두 줄 빼곡한 살림집 (y=132..166)
+putB(MCB('주인공 집', 12, 'MC_L'), 104, 132);
 putB(MCB('골목 서쪽 집', 5, 'MC_L'), 104, 145);
 putB(MCB('약초꾼의 집', 4, 'MC_L'), 104, 156);
 putB(MCB('농가', 14, 'MC_L'), 119, 136);
@@ -1026,14 +1027,6 @@ putB(MCB('재봉사 집', 3, 'MC_L'), 133, 145);
 putB(MCB('창고지기의 집', 9, 'MC_L'), 133, 156);
 putB(MCB('골목 동쪽 집', 1, 'MC_L'), 156, 142);
 putB(MCB('강둑집', 14, 'MC_L'), 156, 156);
-
-// 주인공 집 + 집 앞 밭 (성 안 남동쪽 빈터, 4분면 정원 아래).
-// 밭 전체를 FIELD로 깔면 게임(map.ts)이 문에서 가장 가까운 4×3칸만 일궈진 주인공 고랑(HOME_FIELD)으로 두고,
-// 나머지는 돌·잡초·그루터기가 덮인 버려진 밭으로 바꾼다. 주인공이 하나씩 걷어내며 넓힌다
-putB(MCB('주인공 집', 12, 'MC_L'), 178, 143);
-const HOME_FARM = { x: 171, y: 155, w: 28, h: 11 };
-for (let y = HOME_FARM.y; y < HOME_FARM.y + HOME_FARM.h; y++) for (let x = HOME_FARM.x; x < HOME_FARM.x + HOME_FARM.w; x++) fieldCells.add(I(x, y));
-const WELL_AT = [192, 151];
 
 // 성 밖 특수 건물 (바이킹 회관 · 낚시꾼의 집 · 나무꾼 집)
 buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_HALL_DOOR[1], tpl: 'VIKING' });
@@ -1051,9 +1044,10 @@ buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_H
   addSePath(192, 208, 2, 10);
 }
 
-// 남문 밖 이웃 농가 밭 + 집 앞 우물 + 새터 부지
-const NEIGHBOR_F = { x: 118, y: 192, w: 12, h: 6 };
-for (let y = NEIGHBOR_F.y; y < NEIGHBOR_F.y + NEIGHBOR_F.h; y++) for (let x = NEIGHBOR_F.x; x < NEIGHBOR_F.x + NEIGHBOR_F.w; x++) fieldCells.add(I(x, y));
+// 남문 밖 밭 + 주인공 집 앞 밭 + 우물 + 새터 부지
+const HOME_F = { x: 118, y: 192, w: 12, h: 6 };
+for (let y = HOME_F.y; y < HOME_F.y + HOME_F.h; y++) for (let x = HOME_F.x; x < HOME_F.x + HOME_F.w; x++) fieldCells.add(I(x, y));
+const WELL_AT = [136, 190];
 obj('집 앞 우물', 'well', ...WELL_AT);
 const lots = [
   { x: 158, y: 184, w: 7, h: 6 },

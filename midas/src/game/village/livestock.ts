@@ -210,26 +210,15 @@ export function addAnimalToHouse(h: Building, kind: LivestockKind, readyNow = fa
   return animal;
 }
 
-/** 새 게임 시작 시 가축 보유 가구에 마굿간과 실제 소·양·닭을 배치한다 */
+/**
+ * 새 게임 시작: 어느 집에도 가축과 축사가 없다 (2026-12-10 결정: 집 양옆에 서던 축사를 모두 없앴다).
+ * 가구 정의(households.ts)의 가축 수는 쓰지 않고 비운다. 장터에서 가축을 사면(buyLivestockForHouse) 그때 그 집 옆에 축사를 세운다
+ */
 export function initLivestock() {
   G.barns = [];
   G.animals = [];
   G.nextAnimalId = 1;
-  for (const h of houses) {
-    const stock = h.livestock;
-    if (!stock) continue;
-    const kinds: LivestockKind[] = ['cow', 'sheep', 'chicken'];
-    if (!kinds.some((k) => (stock[k] ?? 0) > 0)) continue;
-    const saved = { cow: stock.cow ?? 0, sheep: stock.sheep ?? 0, chicken: stock.chicken ?? 0 };
-    const barn = ensureBarnForHouse(h);
-    if (!barn) continue;
-    for (const k of kinds) {
-      for (let i = 0; i < saved[k]; i++) {
-        // 첫날부터 우유·양털·달걀 상호작용을 바로 볼 수 있도록 개체 절반은 준비된 상태로 시작
-        addAnimalToHouse(h, k, i % 2 === 0);
-      }
-    }
-  }
+  for (const h of houses) h.livestock = {};
 }
 
 export const animalAt = (x: number, y: number): FarmAnimal | undefined =>

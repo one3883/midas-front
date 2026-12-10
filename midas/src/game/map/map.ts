@@ -420,28 +420,6 @@ for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
     tile[i] = kind;
   }
 }
-// 주인공 집 앞 밭: 일궈진 고랑(homePlot 4×3)과 이어진 밭 덩어리의 나머지는 돌·잡초·그루터기에 덮여 있다.
-// 연장으로 하나씩 걷어내면 주인공 고랑(HOME_FIELD)이 된다 (rules/farming.ts applyFarm). 이웃 농가가 가져가지 않도록 FIELD로 두지 않는다
-{
-  const q = [I(...homePlot)];
-  const seen = new Set(q);
-  for (let k = 0; k < q.length; k++) {
-    const x = q[k] % W, y = (q[k] / W) | 0;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const n = I(x + dx, y + dy);
-      if (x + dx < 0 || x + dx >= W || y + dy < 0 || y + dy >= OUTDOOR_H || seen.has(n)) continue;
-      if (tile[n] !== FIELD && tile[n] !== HOME_FIELD) continue;
-      seen.add(n);
-      q.push(n);
-    }
-  }
-  for (const i of q) {
-    if (tile[i] !== FIELD) continue;
-    const kind = [FIELD_ROCK, FIELD_WEEDS, FIELD_STUMP][vari[i] % 3];
-    abandonedFields.set(i, kind);
-    tile[i] = kind;
-  }
-}
 let solidFurnCheck: ((i: number) => boolean) | null = null;
 /** 순환 참조를 피하기 위해 map/furniture.ts가 초기화 시 고형 가구 충돌 판정을 등록한다 */
 export function registerSolidFurniture(fn: (i: number) => boolean) {
