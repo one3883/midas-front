@@ -14,7 +14,7 @@ import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, crematorium, crematoriumSpot, pass, tile, warpIn, warpOut } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
-import { act, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
+import { act, animalHandWork, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
 import { workFarm } from '../player/farming';
 import { farmTarget, ownFarmCell } from '../rules/farming';
@@ -264,7 +264,7 @@ export function farmButton() {
     if (fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || tile[farmTarget(P)] === RIVER || !tool)) {
       startFishing();
     } else if (nearAni?.hasProduct) {
-      harvestAnimalByPlayer(nearAni);
+      animalHandWork(harvestAnimalByPlayer(nearAni));
     } else workFarm(P, farmTarget(P));
   }
 }

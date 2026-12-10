@@ -52,13 +52,17 @@ export const lostParts = (b: Body) => PARTS.map((p) => p[0]).filter((n) => b[n].
 export interface HurtResult {
   part: PartName;
   blocked?: boolean; // 변환으로 굳은 부위가 막았다
+  prosthetic?: boolean; // 잃은 자리에 낀 의수를 맞았다 (살은 다치지 않는다. 부르는 쪽이 의수를 부순다)
   lost: boolean; // 팔다리를 잃었다
   dead: boolean; // 머리나 몸통이 0이 되었다
 }
 
-/** 몸에 dmg만큼 상처를 준다. 맞는 부위는 가중치에 따라 무작위로 고른다 */
-export function hurt(body: Body, dmg: number): HurtResult {
-  const alive = PARTS.filter((p) => body[p[0]].hp > 0);
+/**
+ * 몸에 dmg만큼 상처를 준다. 맞는 부위는 가중치에 따라 무작위로 고른다.
+ * limbs = 잃었지만 의수를 낀 자리들. 이 자리도 맞을 수 있고, 맞으면 prosthetic으로 알린다
+ */
+export function hurt(body: Body, dmg: number, limbs: PartName[] = []): HurtResult {
+  const alive = PARTS.filter((p) => body[p[0]].hp > 0 || limbs.includes(p[0]));
   const tot = alive.reduce((s, p) => s + p[2], 0);
   let r = eventRandom() * tot;
   let part = alive[0][0];
@@ -68,6 +72,7 @@ export function hurt(body: Body, dmg: number): HurtResult {
       break;
     }
   }
+  if (body[part].hp <= 0 && limbs.includes(part)) return { part, prosthetic: true, lost: false, dead: false };
   if (body.trans && body.trans[part]) return { part, blocked: true, lost: false, dead: false };
   body[part].hp -= dmg;
   let lost = false;

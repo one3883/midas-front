@@ -1,7 +1,7 @@
 import { G } from '../core/state';
 import { J } from '../core/korean';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
-import { CROP_IDS, CROPS, WHEAT_ID, clearPlant, cropAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind } from '../map/crops';
+import { CROP_IDS, CROPS, WHEAT_ID, clearPlant, cropAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind, plantStage, ripeStageOf } from '../map/crops';
 import { B, H, I, W, tile } from '../map/map';
 import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -49,7 +49,7 @@ export function sickleCropCell(i: number, season: Season): { kind: 'harvested'; 
     clearPlant(i);
     return { kind: 'cleared', cropId: id };
   }
-  if (isWilted(i) || !isRipe(i)) return null;
+  if (isWilted(i) || !isRipe(i) || c.sky) return null; // 하늘줄기는 거두지 않고 타고 오른다
   const qty = harvestQtyAt(i);
   const harvested = harvestAt(i, season);
   return harvested ? { kind: 'harvested', cropId: harvested, qty } : null;
@@ -122,6 +122,11 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     } else if (tool === 'sickle') {
       const c = cropAt(i);
       if (!c) return fail('거둘 작물이 없다.');
+      if (c.sky) {
+        return fail(isRipe(i)
+          ? `${J(c.name, '은', '는')} 낫으로 베지 않는다. 줄기 옆에서 [하늘줄기를 타고 오른다]를 고르자.`
+          : `${J(c.name, '이', '가')} 아직 하늘에 닿지 않았다. ${ripeStageOf(c) - plantStage[i]}일 더 자라야 한다.`);
+      }
       if (isWilted(i)) return fail(`${J(c.name, '이', '가')} 시들어 간다. 오늘 안에 물을 줘야 한다.`);
       if (dry) return isDead(i) || isRipe(i) ? done('') : fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);
       const res = sickleCropCell(i, season);

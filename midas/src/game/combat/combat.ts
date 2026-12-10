@@ -36,6 +36,8 @@ import { rumor, rumorOf } from '../village/rumor';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
+import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
+import { missingLegs } from '../player/limbLoss';
 import { equipped } from '../player/relics';
 import { FIGHTERS, MAT_COLOR, crimeHook, family, npcDie, who } from '../units/people';
 import { IRON_KNIGHT } from '../units/dialogue';
@@ -49,7 +51,6 @@ import { equipRelic } from '../player/relics';
 import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
-import { limbFired } from '../player/limbs';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -180,7 +181,8 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
     if (r.sleep > 0) f.status.sleep = 3;
   } else {
     const p = ref as Person;
-    const slow = legSlow(p.body);
+    // 주인공은 다리 의수를 낀 다리를 잃은 다리로 치지 않는다 (player/limbLoss.ts missingLegs)
+    const slow = isP ? missingLegs(P) : legSlow(p.body);
     const npc = !isP ? (p as Npc) : null;
     const elite = !!npc && (npc.job === '기사' || npc.job === '경비대장' || npc.name === IRON_KNIGHT);
     const guard = !!npc && !elite && FIGHTERS.includes(npc.job);
@@ -188,6 +190,7 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
     f.speed = (isP ? 5 : elite ? 7 : guard ? 5 : 4) - slow * 2;
     f.moveMax = Math.max(1, (elite ? 5 : 4) - slow);
     f.dodge = Math.max(0, (isP ? 12 : elite ? 18 : guard ? 10 : 5) - slow * 6);
+    if (isP) f.moveMax += springMoveBonus(); // 용수철 다리 +1칸
     if (isP && P.skyCloak && equipped('skyCloak')) {
       f.speed += 2;
       f.moveMax += 2;
@@ -528,7 +531,6 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
   if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
   if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
-  if (c.isP) limbFired(atk); // 대포 의수는 쏜 뒤 포신을 식힌다
 }
 
 /** 한 대상에게 한 번: 명중 → 피해 계산 → 부가 효과 */
@@ -610,15 +612,25 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   if (t.dead || t.status.subdued) return;
   const bleedAmt = atk.nonlethal ? 0 : atk.bleed || (crit && atk.n.includes('단검') ? 1 : 0);
   if (bleedAmt && !(t.isP && CB?.script?.noHurt) && (!t.armor || d >= 2)) t.status.bleed.push({ d: bleedAmt, n: 3 });
-  if (atk.stun && chance(atk.stun)) {
+  if (atk.stun && chance(atk.stun) && !(t.isP && ironLegHolds())) {
     t.status.stun = 1;
     blog(`${J(t.name, '이', '가')} 휘청인다.`);
   }
   if (atk.push) pushAway(c, t);
 }
 
+/** 주인공의 쇠받침 다리가 밀림·휘청임을 버틴다. 버티면 내구도 -5 (player/limbs.ts) */
+function ironLegHolds(): boolean {
+  const l = holdingIronLeg();
+  if (!l) return false;
+  blog('쇠받침 다리가 땅에 박힌다. 밀려나지도 휘청이지도 않는다.');
+  wearDown(l, 5);
+  return true;
+}
+
 /** 맞은 상대를 공격한 쪽 반대로 한 칸 민다 */
 function pushAway(c: Fighter, t: Fighter) {
+  if (t.isP && ironLegHolds()) return;
   const x = t.ref.x + Math.sign(t.ref.x - c.ref.x);
   const y = t.ref.y + Math.sign(t.ref.y - c.ref.y);
   if (walkable(t.ref, x, y) && !unitAt(x, y, t.ref)) {
@@ -704,7 +716,13 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
     }
     return;
   }
-  const r = hurt(body, d);
+  // 주인공의 의수 자리(잃은 팔다리에 낀 의수)도 맞을 수 있다. 맞으면 살 대신 의수가 부서진다
+  const r = hurt(body, d, t.isP ? limbTargets() : []);
+  if (r.prosthetic) {
+    const l = breakLimbAt(r.part);
+    blog(l ? `${r.part}의 ${J(LIMBS[l.id as LimbId].name, '이', '가')} 맞아 부서진다. 쇠가 꺾였다. 의수상점에서 고쳐야 한다.` : `${r.part}의 의수가 맞는다.`);
+    return true;
+  }
   if (r.blocked) {
     blog(`굳은 ${J(r.part, '이', '가')} 막아낸다.`);
     return true;
@@ -891,7 +909,7 @@ export function breath() {
 
 export function tryFlee() {
   if (CB?.script?.noFlee) return; // 버튼도 없지만, 단축키로 불려도 막는다
-  const p = 0.6 - legSlow(P.body) * 0.2;
+  const p = 0.6 - missingLegs(P) * 0.2;
   if (chance(p)) {
     blog('등을 돌려 달아난다.');
     endCombat('flee');

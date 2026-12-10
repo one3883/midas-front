@@ -131,10 +131,12 @@ function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): 
   const unitDiscountPrice = (base: number) => (wholesale ? Math.max(1, Math.round(base * discount)) : base);
   const seedList: SeedWare[] = wholesale
     ? [
-        ...STORE_SEEDS.slice().sort((a, b) => Number(isFreshSeed(a, season)) - Number(isFreshSeed(b, season))),
+        // 한 계절 작물(premium)은 행상이 다루지 않는다: 30%를 깎으면 비율 2.0이 2.86으로 뛴다. 잡화점 정가로만 판다
+        ...STORE_SEEDS.filter((w) => !w.crop.premium).sort((a, b) => Number(isFreshSeed(a, season)) - Number(isFreshSeed(b, season))),
         { item: 'overnightSeed', crop: CROPS[WHEAT_ID], price: CROPS[WHEAT_ID].overnightSeedPrice ?? 25 },
       ]
-    : STORE_SEEDS;
+    : // 제철 씨앗을 앞에 둔다 (작물이 10종이 넘어 철 지난 씨앗이 첫 쪽을 차지하지 않게)
+      STORE_SEEDS.slice().sort((a, b) => Number(isFreshSeed(b, season)) - Number(isFreshSeed(a, season)));
 
   const entries: ShopEntry[] = seedList.map((w: SeedWare) => {
     const unitPrice = unitDiscountPrice(w.price);
@@ -174,7 +176,7 @@ function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): 
   });
 
   if (wholesale) {
-    const offSeeds = CROP_IDS.filter((id) => !inSeason(CROPS[id], season) || id !== WHEAT_ID).slice(0, 3);
+    const offSeeds = CROP_IDS.filter((id) => !CROPS[id].premium && (!inSeason(CROPS[id], season) || id !== WHEAT_ID)).slice(0, 3);
     const bundlePrice = 15;
     const names = [...offSeeds.map((id) => CROPS[id].name), '하룻밤 밀'].join(', ');
     entries.push({

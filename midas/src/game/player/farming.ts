@@ -11,6 +11,7 @@ import { playSfx } from '../ui/sfx';
 import { step } from '../world';
 import { RELIC_FIRST } from './relics';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
+import { armWorkExtra, armWorkMul } from './limbLoss';
 
 function sowMenu(actor: Player, i: number) {
   const season = seasonOf(dayOf());
@@ -36,6 +37,16 @@ function sowMenu(actor: Player, i: number) {
   choose(`어떤 씨를 뿌릴까? 지금은 ${season}이다. 하룻밤 씨앗은 어느 철에나 다음 날 여물고 씨를 남기지 않는다.`, opts);
 }
 
+/** 팔 불이익 기록창 문구에 쓰는 일 이름 */
+const WORK_NAME: Record<FarmTool, string> = { hoe: '괭이질', wateringCan: '물 주기', seed: '씨 뿌리기', sickle: '낫질' };
+
+/** 밭일 한 번은 세계 한 턴(2분). 못 쓰는 팔이 있으면 armWorkExtra만큼 턴을 더 흘린다 (한 팔 3배, 두 팔 5배) */
+function farmTurns(actor: Player, tool: FarmTool) {
+  const extra = armWorkExtra(actor, WORK_NAME[tool]);
+  step();
+  for (let k = 0; k < extra; k++) step();
+}
+
 /** 0.5초 동작이 끝나면 할 밭일 (선 자리·바라보는 쪽이 그대로여야 한다) */
 let pending: { actor: Player; i: number; tool: FarmTool; x: number; y: number; fx: number; fy: number } | null = null;
 
@@ -53,7 +64,7 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
     farmAction(actor, result.work, { x: i % W, y: Math.floor(i / W) });
     playSfx('harvest');
     log(result.message);
-    step();
+    farmTurns(actor, tool);
     return;
   }
   // 괭이질·낫질·수확·물 주기(물 긷기 포함): 먼저 할 수 있는지만 보고(dry), 동작을 시작한다. 결과는 0.5초 뒤 farmWorkTick에서
@@ -64,7 +75,7 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
   }
   farmAction(actor, check.work, { x: i % W, y: Math.floor(i / W) });
   playSfx(check.work === 'hoe' ? 'hoe' : check.work === 'wateringCan' || check.work === 'refill' ? 'water' : 'harvest');
-  farmWork.until = performance.now() + FARM_WORK_MS;
+  farmWork.until = performance.now() + FARM_WORK_MS * armWorkMul(actor); // 한 팔이면 동작도 그만큼 오래 붙잡힌다
   pending = { actor, i, tool, x: actor.x, y: actor.y, fx: actor.facing[0], fy: actor.facing[1] };
 }
 
@@ -82,7 +93,7 @@ export function farmWorkTick() {
   }
   if (result.warning) log(result.warning);
   log(result.message);
-  step();
+  farmTurns(p.actor, p.tool);
 }
 
 export function workFarm(actor: Player, i: number) {

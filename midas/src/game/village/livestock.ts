@@ -6,7 +6,7 @@ import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
-import { B, I, OUTDOOR_H, W, bidA, crematorium, dynamicGround, houses, indoor, pass, tile } from '../map/map';
+import { B, BARN_LOTS, I, OUTDOOR_H, W, bidA, crematorium, dynamicGround, houses, indoor, pass, tile, underArt } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
@@ -64,7 +64,7 @@ function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
       const i = I(x, y);
       if (!pass(x, y) || indoor(x, y)) return false;
       const t = tile[i];
-      if (t !== SOIL && t !== WILD) return false;
+      if ((t !== SOIL && t !== WILD) || underArt.has(i)) return false;
       if (fieldOwner[i] >= 0) return false;
       if (B.some((b) => Math.max(Math.abs(b.door[0] - x), Math.abs(b.door[1] - y)) <= 1)) return false;
     }
@@ -125,6 +125,14 @@ export function ensureBarnForHouse(h: Building): BarnSite | null {
     return existing;
   }
   const [dx, dy] = h.door;
+  // 지도에 정해 둔 축사 터가 문에서 30칸 안에 비어 있으면 거기에 먼저 세운다
+  for (const lot of BARN_LOTS) {
+    if (Math.hypot(lot.x + lot.w / 2 - dx, lot.y + lot.h / 2 - dy) > 30 || !spotFitsBarn(lot.x, lot.y, lot.w, lot.h)) continue;
+    const site: BarnSite = { homeIdx: h.id, x: lot.x, y: lot.y, w: lot.w, h: lot.h, big: (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0 };
+    G.barns.push(site);
+    applyBarnBuilding(site);
+    return site;
+  }
   for (const [w, bh] of BARN_SIZES) {
     let bestX = -1;
     let bestY = -1;

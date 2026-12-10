@@ -19,10 +19,15 @@ export const dayOf = () => Math.floor(G.mins / 1440);
 export type Season = '봄' | '여름' | '가을' | '겨울';
 export type Weather = '맑음' | '비' | '폭풍' | '바람' | '눈';
 
-/** d일의 계절. 3~5월 봄, 6~8월 여름, 9~11월 가을, 12~2월 겨울 */
+/** 한 해의 달 순서 = 계절 순서. 한 달(30일)이 곧 한 계절이다 (1달 봄, 2달 여름, 3달 가을, 4달 겨울) */
+export const SEASONS: Season[] = ['봄', '여름', '가을', '겨울'];
+/** 한 계절(= 한 달)의 날 수, 한 해의 날 수 */
+export const SEASON_DAYS = 30;
+export const YEAR_DAYS = SEASON_DAYS * SEASONS.length;
+
+/** d일의 계절 */
 export function seasonOf(d: number): Season {
-  const m = calOf(d).month;
-  return m >= 3 && m <= 5 ? '봄' : m >= 6 && m <= 8 ? '여름' : m >= 9 && m <= 11 ? '가을' : '겨울';
+  return SEASONS[calOf(d).month - 1];
 }
 
 /** 계절마다 날씨가 나올 확률 (나머지는 맑음) */
@@ -63,19 +68,27 @@ export function daylight(h: number): number {
 }
 
 /**
- * 달력. 게임 첫날(0일)은 미다스 412년 11월 1일이다 (심판은 11월 JDAY일).
- * 한 달 = 30일, 한 해 = 12달. 해가 바뀌면 모두 함께 한 살 먹는다 (world.ts 자정).
+ * 달력. 한 해는 네 달이고 한 달(30일)이 곧 한 계절이다: 봄 → 여름 → 가을 → 겨울.
+ * 게임 첫날(0일)은 미다스 412년 가을 1일이다 (심판은 가을 JDAY일). 겨울 30일이 지나면 새해 봄 1일(60일째).
+ * 해가 바뀌면 모두 함께 한 살 먹는다 (world.ts 자정).
  */
 const START_YEAR = 412;
-const START_MONTH = 11;
+const START_MONTH = 3; // 가을
 export function calOf(d: number) {
-  const m = START_MONTH - 1 + Math.floor(d / 30); // 412년 1월부터 센 달 (0부터)
-  return { year: START_YEAR + Math.floor(m / 12), month: (m % 12) + 1, day: (d % 30) + 1 };
+  const m = START_MONTH - 1 + Math.floor(d / SEASON_DAYS); // 412년 봄부터 센 달 (0부터)
+  const n = SEASONS.length;
+  return { year: START_YEAR + Math.floor(m / n), month: (m % n) + 1, day: (d % SEASON_DAYS) + 1, season: SEASONS[m % n] };
 }
+
+/** "가을 3일" (해 없이) */
+export const dayLabel = (d: number) => {
+  const c = calOf(d);
+  return `${c.season} ${c.day}일`;
+};
 
 export const dayStr = (d: number) => {
   const c = calOf(d);
-  return `미다스 ${c.year}년 ${c.month}월 ${c.day}일`;
+  return `미다스 ${c.year}년 ${c.season} ${c.day}일`;
 };
 
 export function dateStr(): string {

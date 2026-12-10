@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { daylight, hourOf, isWet } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, H, I, OUTDOOR_H, W, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
+import { B, BASE_B_COUNT, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -123,8 +123,13 @@ export function render() {
   light.HEAT = 0; // 하루 안의 폭염은 없다 (계절과 날씨: core/time.ts)
   computeLight();
 
-  const inside = bidA[I(P.x, P.y)];
-  const warpRoom = inside >= 0 ? B[inside]?.warp : undefined;
+  // 워프 건물의 바깥 문 칸에 서 있어도 건물 번호가 붙어 있다. 그때는 아직 바깥이다(지붕을 그대로 그리고 바깥 카메라를 쓴다)
+  const pb = bidA[I(P.x, P.y)];
+  const insideWarp = pb >= 0 ? B[pb]?.warp : undefined;
+  // 하늘섬(map.ts SKY)도 워프 방처럼 그 사각형 안에서만 카메라가 움직인다
+  const warpRoom = insideWarp && P.x >= insideWarp.x && P.x < insideWarp.x + insideWarp.w && P.y >= insideWarp.y && P.y < insideWarp.y + insideWarp.h ? insideWarp
+    : SKY && onSky(P.x, P.y) ? SKY : undefined;
+  const inside = insideWarp && !warpRoom ? -1 : pb;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));

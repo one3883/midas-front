@@ -10,7 +10,10 @@ export const vari = new Uint8Array(W * H);
 export const bidA = new Int8Array(W * H).fill(-1);
 /** 건물 외형 연결 컴포넌트(지붕·처마 포함) → 건물 ID (실내 진입 시 해당 건물 지붕을 숨기는 데 쓴다) */
 export const structBid = new Int16Array(W * H).fill(-1);
-/** 바깥 문 칸(I) → 워프 실내 진입 칸(Pos), 실내 출구 칸(I) → 바깥 문 앞 칸(Pos) */
+/**
+ * 워프 문 짝. 바깥 문 칸(I) → 실내 출구 칸(Pos), 실내 출구 칸(I) → 바깥 문 칸(Pos).
+ * 문 칸에는 그대로 올라선다(캐릭터가 문 그림과 겹쳐 선다). 문 칸에 선 채 건물 쪽(바깥 문은 위, 실내 출구는 아래)으로 한 걸음 더 가면 짝 문 칸으로 넘어간다
+ */
 export const warpIn = new Map<number, Pos>();
 export const warpOut = new Map<number, Pos>();
 export const EXIT_W = place('서쪽 교역로');
@@ -89,13 +92,34 @@ for (let y = 0; y < H; y++) {
       : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
   }
 }
-// 가로등 윗부분(생성기가 type walk 오브젝트로 적는다)은 소품층에 그려져 있어도 지나갈 수 있다. 받침(맨 아랫줄)만 막힌다
+// 생성기가 type walk 오브젝트로 적은 칸은 소품·구조물 그림이 걸쳐 있어도 지나갈 수 있다.
+// 기둥·가로등·탁자처럼 서 있는 물건은 바닥에 닿는 맨 아랫줄(받침)만 막고, 그 위로 겹친 칸은 뒤로 지나간다
+export const walkCells = new Set<number>();
 for (const o of places) {
   if (o.type !== 'walk') continue;
   const r = rectOf(o);
-  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-    const i = I(x, y);
-    if (tile[i] === STALL) tile[i] = trunkAt(i) ? TREE : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : SOIL;
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) walkCells.add(I(x, y));
+}
+// 지나갈 수는 있지만 건물 그림(지붕·성문 문루·덤불 기둥)에 덮인 칸. 사람은 그림 뒤에 가려진다.
+// 축사·시신·흔적처럼 땅에 무엇을 놓는 일은 이 칸을 피한다
+export const underArt = new Set<number>();
+for (const i of walkCells) {
+  if (i >= OUTDOOR_H * W) continue; // 워프 실내는 room()이 바닥을 이을 때 쓴다
+  if (structures[i]) underArt.add(i);
+  if (tile[i] === STALL || tile[i] === WALL) tile[i] = trunkAt(i) ? TREE : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : SOIL;
+}
+// 하늘섬 (player/skyIsland.ts): 다 자란 하늘줄기를 타고 오르면 닿는 빈 섬. 생성기가 적은 섬 땅(walk)만 걷고 나머지 하늘은 막는다
+const skyObj = places.find((p) => p.type === 'sky');
+export const SKY = skyObj ? rectOf(skyObj) : null;
+export const SKY_LAND: Pos | null = places.some((p) => p.type === 'skyLand') ? place('하늘섬 도착') : null;
+export const onSky = (x: number, y: number) => !!SKY && x >= SKY.x && x < SKY.x + SKY.w && y >= SKY.y && y < SKY.y + SKY.h;
+if (SKY) for (let y = SKY.y; y < SKY.y + SKY.h; y++) for (let x = SKY.x; x < SKY.x + SKY.w; x++) tile[I(x, y)] = walkCells.has(I(x, y)) ? SOIL : WALL;
+// 길가 팻말(Towns 소품 2×2)은 윗줄 판자만 걸치고 아랫줄 기둥만 막는다
+{
+  const townProps = tilesets.find((t) => t.name === 'Minifantasy_TownsProps');
+  if (townProps) {
+    const top = new Set([16 + 11 * 28, 17 + 11 * 28].map((t) => townProps.firstgid + t));
+    for (let i = 0; i < OUTDOOR_H * W; i++) if (tile[i] === STALL && top.has(props[i] & 0x1fffffff)) tile[i] = court[i] || dirt[i] ? ROAD : SOIL;
   }
 }
 export const riverX = (y: number) => shoreline[y] ?? W;
@@ -186,6 +210,17 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     }
   }
   const door: Pos = [rawDoor[0], doorY];
+  // 워프 건물 문은 한 칸이다. 생성기가 그림 속 문짝 가운데를 문 칸에 맞춰 두었고(build-walled-town.mjs doorDelta),
+  // 문 줄 양옆에 남은 빈틈(정면 벽 사이로 뚫린 칸)은 벽으로 막아 문 말고는 드나들 곳이 없게 한다
+  const gapWalls: number[] = [];
+  if (warpByName.has(name)) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const x = door[0] + dx;
+      if (!dx) continue;
+      const wallSide = (dir: number) => [1, 2, 3].some((k) => structures[I(x + dir * k, doorY)]);
+      if (!structures[I(x, doorY)] && structures[I(x, doorY - 1)] && structures[I(x, doorY - 2)] && wallSide(-1) && wallSide(1)) gapWalls.push(I(x, doorY));
+    }
+  }
   const b: Building = { id: B.length, name, door, floors: [], money: 0, hunger: 0 };
   const cid = structComp[I(...door)];
   const comp = cid >= 0 ? new Set(structCells[cid]) : null;
@@ -199,7 +234,8 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     const seen = new Set<number>();
     const start = I(ex, ey - 1);
     const inWarp = (cx: number, cy: number) => cx >= warpR.x && cx < warpR.x + warpR.w && cy >= warpR.y && cy < warpR.y + warpR.h;
-    if (inWarp(ex, ey - 1) && grass[start] && !structures[start] && !props[start]) {
+    const open = (i: number) => grass[i] && ((!structures[i] && !props[i]) || walkCells.has(i));
+    if (inWarp(ex, ey - 1) && open(start)) {
       seen.add(start);
       const q = [start];
       for (let qi = 0; qi < q.length; qi++) {
@@ -208,7 +244,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
           const nx = cx + dx, ny = cy + dy;
           if (!inWarp(nx, ny)) continue;
           const ni = I(nx, ny);
-          if (seen.has(ni) || !grass[ni] || structures[ni] || props[ni] || (nx === ex && ny === ey)) continue;
+          if (seen.has(ni) || !open(ni) || (nx === ex && ny === ey)) continue;
           seen.add(ni);
           q.push(ni);
         }
@@ -232,8 +268,8 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     tile[I(ex, ey)] = DOOR;
     bidA[I(ex, ey)] = b.id;
     b.warp = { x: warpR.x, y: warpR.y, w: warpR.w, h: warpR.h, exit: [ex, ey] };
-    warpIn.set(I(...door), [ex, ey - 1]);
-    warpOut.set(I(ex, ey), [door[0], door[1] + 1]);
+    warpIn.set(I(...door), [ex, ey]);
+    warpOut.set(I(ex, ey), [door[0], door[1]]);
   } else if (comp) {
     const cand = new Set<number>();
     for (const c of comp) {
@@ -302,6 +338,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
 
   bidA[I(...door)] = b.id;
   tile[I(...door)] = DOOR;
+  for (const i of gapWalls) { tile[i] = WALL; structBid[i] = b.id; }
   // 문 바로 앞 바깥 칸이 장애물에 막히지 않도록 보장
   const frontI = I(door[0], door[1] + 1);
   if (tile[frontI] === WALL || tile[frontI] === STALL || tile[frontI] === TREE) tile[frontI] = ROAD;
@@ -344,6 +381,10 @@ export const BASE_HOUSES_COUNT = houses.length;
 /** 새집 부지 목록 (7×6 칸). 지도의 '새터 부지 N'(type lot) 오브젝트에서 읽는다 */
 export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'lot').map(rectOf);
+
+/** 축사 터 (지도의 '축사 터'(type barnLot) 오브젝트). 가까운 집의 축사를 여기에 먼저 세운다 (village/livestock.ts) */
+export const BARN_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
+  places.filter(p => p.type === 'barnLot').map(rectOf);
 
 /** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
 /** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
@@ -485,7 +526,7 @@ for (let y=0;y<OUTDOOR_H;y++) for (let x=0;x<W;x++) {
     wildT.push([x, y]);
     if (Math.abs(y-EXIT_W[1])<10) wasteT.push([x, y]);
   }
-  if ((t===SOIL || t===WILD) && epass(x, y)) {
+  if ((t===SOIL || t===WILD) && epass(x, y) && !underArt.has(I(x, y))) {
     const hasWood = (nx: number, ny: number) =>
       tile[I(nx, ny)] === TREE || (!inBasin(nx, ny) && tile[I(nx, ny)] === STALL);
     const nearTree =

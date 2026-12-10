@@ -8,7 +8,6 @@ import { countItem } from '../player/inventory';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
-import { limbAttacks } from '../player/limbs';
 import { baitInBag, isHumanEnemy, isNamedTwistedEnemy, isWildlifeEnemy } from './pacify';
 import { armAttacks } from './rightArm';
 import { CB, type Fighter } from './combat';
@@ -188,7 +187,6 @@ function playerAttacks(): Attack[] {
   }
   if (arms && !swimming()) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
   if (arms && countItem(P.inv, 'bow') > 0 && !swimming()) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
-  s.push(...limbAttacks(swimming())); // 왼팔에 끼운 의수의 원거리 기술 (player/limbs.ts)
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
   if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
   // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)

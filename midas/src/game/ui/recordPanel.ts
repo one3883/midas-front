@@ -2,7 +2,7 @@
 // 플레이어가 세계를 들여다보는 메타 창이므로 열고 닫아도 행동·턴·대화 기억을 건드리지 않는다.
 
 import { CB } from '../combat/combat';
-import { calOf, dayOf } from '../core/time';
+import { dayLabel, dayOf } from '../core/time';
 import type { Foe, LifeRecord, Npc } from '../core/types';
 import { P } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
@@ -64,8 +64,7 @@ export function recordKey(k: string): boolean {
 }
 
 function fmtDay(d: number): string {
-  const c = calOf(d);
-  return `${c.month}월 ${c.day}일`;
+  return dayLabel(d);
 }
 
 function npcBodyLines(n: Npc): string[] {

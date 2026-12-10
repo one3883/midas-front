@@ -84,7 +84,7 @@ const GATHER_STAMINA = 8;
  * 주인공이 바깥 지대에서 주변을 뒤진다 (player/actions.ts talk: 곁에 아무도 없을 때).
  * 지대 밖이면 false
  */
-export function tryGatherOuter(): boolean {
+export function tryGatherOuter(afterGather?: () => void): boolean {
   const z = outerZoneAt(P.x, P.y);
   if (!z) return false;
   const d = dayOf();
@@ -96,5 +96,6 @@ export function tryGatherOuter(): boolean {
   G.outerGathered[z.zone] = d;
   addItem(P.inv, z.mat, 1);
   log(`${z.find} (${ITEM_NAMES[z.mat] ?? z.mat} +1)`);
+  afterGather?.(); // 손으로 뒤지는 일이라 팔 불이익 시간을 부르는 쪽이 더한다 (player/actions.ts)
   return true;
 }

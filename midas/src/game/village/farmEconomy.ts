@@ -493,6 +493,8 @@ export function buySeedsAtMarket(h: Building, actor?: Npc): number {
 
   const cropId = seasonCropId(season, h.money);
   const c = CROPS[cropId];
+  // 한 계절 작물(premium)은 씨앗값이 품삯 몇 달치라 NPC 농가는 사지 않는다
+  if (c.premium) return 0;
   const winterReserve = season === '겨울' && h.money >= c.seedPrice + G.stonePrice ? G.stonePrice : 0;
   const usable = Math.max(0, h.money - winterReserve);
   const buyQty = Math.min(need - have, Math.floor(usable / c.seedPrice));

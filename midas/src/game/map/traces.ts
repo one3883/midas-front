@@ -3,7 +3,7 @@
 
 import { R } from '../core/random';
 import { G } from '../core/state';
-import { H, I, W, graveCenter, tile } from './map';
+import { H, I, W, graveCenter, tile, underArt } from './map';
 import { FIELD, HOME_FIELD, GRAVE, LAKE, RIVER, SOIL, WALL } from './tiles';
 
 /** 밭 칸마다 작물 자란 정도 (옛 저장 이관용) */
@@ -62,7 +62,7 @@ export function graveSpot(skip: (i: number) => boolean = () => false): [number, 
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = I(x, y);
-      if (tile[i] !== SOIL || decals.has(i) || skip(i)) continue;
+      if (tile[i] !== SOIL || decals.has(i) || underArt.has(i) || skip(i)) continue;
       const d = Math.hypot(x - graveCenter[0], y - graveCenter[1]);
       if (d < bd) {
         bd = d;

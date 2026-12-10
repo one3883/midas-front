@@ -5,6 +5,9 @@ import { GOODS } from '../village/goods';
 export const RELIC_FIRST = 4; // 도구 칸 다음은 유물 칸이다.
 
 export const ITEM_NAMES: Record<string, string> = {
+  crossbowBolt: '쇠뇌 화살',
+  gunpowder: '화약 봉지',
+  limbOil: '의수 기름',
   hoe: '괭이',
   wateringCan: '물뿌리개',
   sickle: '낫',

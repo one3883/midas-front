@@ -136,8 +136,10 @@ const C = { ground: canvas(), solid: canvas(), prop: canvas(), decor: canvas() }
 const forceSolid = new Uint8Array(W * H), forceProp = new Uint8Array(W * H);
 const used = new Uint8Array(W * H);
 const mark = (x, y, w, h, v = 1) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (inMap(x + i, y + j)) used[I(x + i, y + j)] = v; };
+// 워프 실내 방 그림을 통째로 몇 px 옆으로 밀어 그릴 때 쓴다(TPL.px). 방 템플릿 draw() 동안만 0이 아니다
+let DRAW_PX = 0;
 function paint(layer, src, r, tx, ty, opt = {}) {
-  over(C[layer], src, r.x, r.y, r.w, r.h, tx * T + (opt.px ?? 0), ty * T + (opt.py ?? 0), opt.keep);
+  over(C[layer], src, r.x, r.y, r.w, r.h, tx * T + (opt.px ?? 0) + DRAW_PX, ty * T + (opt.py ?? 0), opt.keep);
 }
 function tilePaint(layer, src, r, x0, y0, w, h) {
   for (let y = 0; y < h * T; y += r.h) for (let x = 0; x < w * T; x += r.w) {
@@ -163,12 +165,13 @@ function clearPixels(layer, x, y, w, h) {
 }
 function artBlock(layer, im, r, tx, ty, minPx = 14, markUsed = true) {
   paint(layer, im, r, tx, ty);
-  const w = Math.ceil(r.w / T), h = Math.ceil(r.h / T);
-  for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+  const h = Math.ceil(r.h / T), cx0 = Math.floor(DRAW_PX / T), cx1 = Math.ceil((r.w + DRAW_PX) / T);
+  for (let cy = 0; cy < h; cy++) for (let cx = cx0; cx < cx1; cx++) {
     if (!inMap(tx + cx, ty + cy)) continue;
     let n = 0;
-    for (let y = cy * T; y < cy * T + T && y < r.h; y++) for (let x = cx * T; x < cx * T + T && x < r.w; x++) {
-      if (im.data[((r.y + y) * im.width + r.x + x) * 4 + 3] > 40) n++;
+    for (let y = cy * T; y < cy * T + T && y < r.h; y++) for (let X = cx * T; X < cx * T + T; X++) {
+      const x = X - DRAW_PX;
+      if (x >= 0 && x < r.w && im.data[((r.y + y) * im.width + r.x + x) * 4 + 3] > 40) n++;
     }
     if (n >= minPx && (layer === 'solid' || layer === 'prop')) (layer === 'solid' ? forceSolid : forceProp)[I(tx + cx, ty + cy)] = 1;
     if (n && markUsed) used[I(tx + cx, ty + cy)] = 1;
@@ -287,6 +290,8 @@ const MC_HOUSES = stack(MC, ['Premade_Exterior_n-fences.png', 'Premade_Exterior_
   'Premade_Exterior_f-chimneys.png']);
 // 집 벽 레이어만(문은 여기 그려져 있다). 울타리·덤불·뾰족탑 없이 나무문을 찾을 때 쓴다
 const MC_WALLS_ONLY = stack(MC, ['Premade_Exterior_m-walls_1.png', 'Premade_Exterior_k-walls_2.png']);
+// 집 모서리 덤불 기둥·울타리 층. 이 층만 걸친 칸은 지나간다 (artBuilding opt.passLayer)
+const MC_FENCES = img(join(MC, 'Premade_Exterior_n-fences.png'));
 const MC_ROOF_LAYER = img(join(MC, 'Premade_Exterior_h-roof.png'));
 const MC_GROUND = img(join(MC, 'Premade_Exterior_o-floor.png'));
 const MC_IPROPS = img(join(MC, 'Premade_Exterior_i-props.png'));
@@ -427,23 +432,42 @@ function renderFeatheredPaths(set, rgb, sprinkleRgb) {
 
 // [북서] 바이킹 마을 (1..83, 1..70) + 곡선 강 + 나무 다리 2개
 const VK_X = 1, VK_Y = 1;
+// 바이킹 영지 완성본은 통째로 4px 오른쪽으로 밀어 그린다: 바이킹 회관 둥근 쌍문 가운데가 문 칸 가운데에 오게 한다
+DRAW_PX = 4;
 paint('ground', VK_GROUND, { x: 0, y: 0, w: VK_GROUND.width, h: VK_GROUND.height }, VK_X, VK_Y);
 paint('ground', VK_PLAT, { x: 0, y: 0, w: VK_PLAT.width, h: VK_PLAT.height }, VK_X, VK_Y);
 paint('ground', VK_STAIRS, { x: 0, y: 0, w: VK_STAIRS.width, h: VK_STAIRS.height }, VK_X, VK_Y);
 artBlock('solid', VK_SOLID, { x: 0, y: 0, w: VK_SOLID.width, h: VK_SOLID.height }, VK_X, VK_Y, 18);
 artBlock('prop', VK_PROPS, { x: 0, y: 0, w: VK_PROPS.width, h: VK_PROPS.height }, VK_X, VK_Y, 14);
 paint('decor', VK_DECOR, { x: 0, y: 0, w: VK_DECOR.width, h: VK_DECOR.height }, VK_X, VK_Y);
-for (let y = VK_Y + 60; y <= VK_Y + 70; y++) for (let x = VK_X + 38; x <= VK_X + 44; x++) {
+DRAW_PX = 0;
+// 바이킹 영지 남쪽 울타리 문: 그림은 그대로(사람 위 Y-정렬) 두고 아치 구멍 3칸만 연다. 양옆 문기둥은 막는다
+for (let y = VK_Y + 60; y <= VK_Y + 70; y++) for (let x = VK_X + 40; x <= VK_X + 42; x++) {
   forceSolid[I(x, y)] = 0; forceProp[I(x, y)] = 0;
-  movePixels('solid', 'decor', x, y, 1, 1);
-  movePixels('prop', 'decor', x, y, 1, 1);
 }
+objects.push({ name: '바이킹 남쪽 문 통로', type: 'walk', x: (VK_X + 40) * T, y: (VK_Y + 60) * T, w: 3 * T, h: 11 * T });
 for (let y = VK_Y + 35; y <= VK_Y + 38; y++) for (let x = VK_X + 75; x <= VK_X + 83; x++) {
   forceSolid[I(x, y)] = 0; forceProp[I(x, y)] = 0;
   clearPixels('solid', x, y, 1, 1);
   clearPixels('prop', x, y, 1, 1);
 }
-const VIKING_HALL_DOOR = [VK_X + 41, VK_Y + 25];
+// 바이킹 집 지붕 통과: 지붕 층(1·2층 지붕) 픽셀이 칸의 절반 넘게 덮은 칸부터 위로 연다 (roofWalk). 그림은 4px 밀려 있다
+{
+  const VK_ROOF = stack(VK, ['Premade_Exterior_g-roof.png', 'Premade_Exterior_d-roof_2nd_floor.png']);
+  const cw = Math.ceil((VK_SOLID.width + 4) / T), ch = Math.ceil(VK_SOLID.height / T);
+  const roofAt = (cx, cy) => {
+    let n = 0, roof = 0;
+    for (let y = cy * T; y < cy * T + T && y < VK_SOLID.height; y++) for (let X = cx * T; X < cx * T + T; X++) {
+      const x = X - 4;
+      if (x < 0 || x >= VK_SOLID.width || VK_SOLID.data[(y * VK_SOLID.width + x) * 4 + 3] <= 40) continue;
+      n++;
+      if (VK_ROOF.data[(y * VK_ROOF.width + x) * 4 + 3] > 40) roof++;
+    }
+    return roof >= 14 && roof * 2 >= n;
+  };
+  roofWalk('바이킹 집', VK_X, VK_Y, cw, ch, (x, y) => !!forceSolid[I(VK_X + x, VK_Y + y)], roofAt);
+}
+const VIKING_HALL_DOOR = [VK_X + 51, VK_Y + 27];
 forceSolid[I(VIKING_HALL_DOOR[0], VIKING_HALL_DOOR[1])] = 0;
 forceProp[I(VIKING_HALL_DOOR[0], VIKING_HALL_DOOR[1])] = 0;
 obj('바이킹 회관', 'door', VIKING_HALL_DOOR[0], VIKING_HALL_DOOR[1]);
@@ -807,10 +831,18 @@ for (const ty of [TOWN.top + 30, TOWN.top + 66]) {
 }
 artBlock('solid', MCW, P_GATE, GATE_S_X, TOWN.bottom - 6);
 const passS = GATE_S_X + 6;
+// 성문 통로: 성문 그림은 구조물 층(사람보다 위, Y-정렬)에 그대로 두고 칸만 walk로 연다.
+// 예전에는 그림을 바닥 장식 층으로 옮겨서 사람이 성문 꼭대기 위를 걸어 넘는 것처럼 보였다.
+// 이제는 문루 아래를 지나는 동안 사람이 성문 그림 뒤에 가려지고, 아치 문(내리닫이 쇠창살)으로 나온다
 for (let y = TOWN.bottom - 6; y < TOWN.bottom + 10; y++) for (let x = passS; x < passS + 3; x++) {
-  forceSolid[I(x, y)] = 0; movePixels('solid', 'decor', x, y, 1, 1);
+  forceSolid[I(x, y)] = 0;
   streetCells.add(I(x, y));
 }
+objects.push({ name: '남문 통로', type: 'walk', x: passS * T, y: (TOWN.bottom - 6) * T, w: 3 * T, h: 16 * T });
+// 남문 기둥: 아치 양옆의 가는 기둥 두 줄도 지나간다(사람은 기둥 그림 뒤에 가려진다). 그 바깥은 탑 몸통이라 막힌 채로 둔다
+for (const x of [passS - 1, passS + 3]) objects.push({ name: '남문 기둥', type: 'walk', x: x * T, y: (TOWN.bottom - 6) * T, w: T, h: 16 * T });
+// 남문 탑 지붕: 성벽 줄 위로(성 안쪽) 솟은 두 탑 꼭대기는 그림만 있고 땅이 아니다. 지붕처럼 그 뒤로 지나간다
+for (let y = TOWN.bottom - 6; y < TOWN.bottom; y++) objects.push({ name: '남문 탑 지붕', type: 'walk', x: GATE_S_X * T, y: y * T, w: 16 * T, h: T });
 // 동·서 작은 쪽문 통로
 const SIDE_Y = 122;
 for (const sx of [TOWN.x0, TOWN.x1 - 5]) {
@@ -892,6 +924,8 @@ function extractRoofHouses() {
 const mc = extractRoofHouses();
 // 큰 빨간 쌍첨탑 저택(idx 6)은 아래 이웃 건물(idx 9) 지붕과 겹치지 않도록 148px로 자른다
 mc[6] = { ...mc[6], h: Math.min(mc[6].h, 148) };
+// 초록 지붕 집(idx 1) 조각은 아래 이웃 건물의 빨간 뾰족탑이 오른쪽 아래 모서리에 붙어 함께 잘려 들어온다(골목 동쪽 집 옆 외딴 기둥). 집 몸체 바닥(80px)에서 자른다
+mc[1] = { ...mc[1], h: Math.min(mc[1].h, 80) };
 const castleR = blobs(CS_PRE, 200, 200).filter((r) => r.x < 340).sort((a, b) => b.w * b.h - a.w * a.h)[0];
 const wizR = { x: 48, y: 16, w: 224, h: 264 }; // Wizards Academy 본관 28×33칸(빈 풀밭 테두리 제거)
 
@@ -933,41 +967,129 @@ function artBuilding(name, im0, r0, opt = {}) {
     }
   }
   if (!door) throw new Error('문 자리 없음: ' + name);
+  // 그림 속 문짝 하나가 타일 한 칸에 겹치도록 건물 그림을 가로로 몇 픽셀(0~7) 민다.
+  // opt.doorDelta = 찾은 문 칸 왼쪽 끝에서 그림 속 문짝 가운데까지의 픽셀(그림마다 확대해서 잰 값, DOOR_ART 표).
+  // 문짝 가운데가 칸 가운데에 오도록 밀면, 8px 문은 칸과 꼭 겹치고 더 넓은 문은 가운데가 그 칸에 온다
+  if (opt.doorRow) door = [door[0], door[1] + opt.doorRow];
+  let shift = 0, sw = w, sSolid = solid, lead = 0, sWalk = null;
+  if (opt.doorDelta !== undefined) {
+    const c = door[0] * T + opt.doorDelta;
+    shift = (((Math.round(T / 2 - c) % T) + T) % T);
+    sw = Math.ceil((r.w + shift) / T);
+    sSolid = new Uint8Array(sw * h);
+    // opt.passLayer(울타리·덤불 기둥 층)만 걸친 칸은 막지 않고 지나가게 한다(walk 오브젝트). 집 벽·지붕 픽셀이 14px 넘는 칸만 막는다
+    const P = opt.passLayer;
+    if (P) sWalk = new Uint8Array(sw * h);
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < sw; cx++) {
+      let n = 0, body = 0;
+      for (let y = cy * T; y < cy * T + T && y < r.h; y++) for (let X = cx * T; X < cx * T + T; X++) {
+        const x = X - shift;
+        if (x >= 0 && x < r.w && im.data[(y * im.width + x) * 4 + 3] > 40) {
+          n++;
+          if (!P || P.data[((r0.y + y) * P.width + r0.x + x) * 4 + 3] <= 40) body++;
+        }
+      }
+      sSolid[cy * sw + cx] = (P ? body : n) >= 14 ? 1 : 0;
+      if (P && n >= 14 && body < 14) sWalk[cy * sw + cx] = 1;
+    }
+    door = [Math.floor((c + shift) / T), door[1]];
+    // opt.preferLeft: 반 칸 넘게 오른쪽으로 밀어야 하면 대신 왼쪽으로 민다(한 칸 왼쪽에서 오른쪽으로 민 것과 같다). 집이 제자리에 가깝게 남는다
+    if (opt.preferLeft && shift >= T / 2) { lead = -1; door = [door[0] - 1, door[1]]; }
+    if (process.env.DOOR_DEBUG) console.log(`문 맞춤 ${name}: ${lead ? `${T - shift}px 왼쪽으로` : `${shift}px`} 밀어 ${door[0]}번째 칸`);
+  }
+  // opt.roofLayer(지붕 층 그림): 칸 픽셀의 절반 넘게, 14px 넘게 지붕이면 지붕 칸이다 (roofWalk가 쓴다)
+  const sRoof = new Uint8Array(sw * h);
+  if (opt.roofLayer) {
+    const R = opt.roofLayer;
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < sw; cx++) {
+      let n = 0, roof = 0;
+      for (let y = cy * T; y < cy * T + T && y < r.h; y++) for (let X = cx * T; X < cx * T + T; X++) {
+        const x = X - shift;
+        if (x < 0 || x >= r.w || im.data[(y * im.width + x) * 4 + 3] <= 40) continue;
+        n++;
+        if (R.data[((r0.y + y) * R.width + r0.x + x) * 4 + 3] > 40) roof++;
+      }
+      sRoof[cy * sw + cx] = roof >= 14 && roof * 2 >= n ? 1 : 0;
+    }
+  }
+  if (process.env.DOOR_DEBUG) {
+      // 확인용: 문 둘레를 8배로 키우고 타일 칸 금(흰 줄)·문 칸(빨간 테)을 그린 그림
+      const Z = 8, cx0 = door[0] - 3, cy0 = door[1] - 3, cw = 7, ch = 5, o = new PNG({ width: cw * T * Z, height: ch * T * Z });
+      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
+        const X = cx0 * T + Math.floor(x / Z) - shift - lead * T, Y = cy0 * T + Math.floor(y / Z), d = (y * o.width + x) * 4;
+        const inArt = X >= 0 && Y >= 0 && X < r.w && Y < r.h, si = (Y * im.width + X) * 4;
+        const gridL = x % (T * Z) === 0 || y % (T * Z) === 0;
+        const doorBox = Math.floor(x / (T * Z)) === 3 && Math.floor(y / (T * Z)) === 3 && (x % (T * Z) < 3 || x % (T * Z) > T * Z - 4 || y % (T * Z) < 3 || y % (T * Z) > T * Z - 4);
+        const a = inArt ? im.data[si + 3] / 255 : 0;
+        for (let c = 0; c < 3; c++) o.data[d + c] = doorBox ? (c === 0 ? 255 : 0) : gridL ? 255 : Math.round((inArt ? im.data[si + c] : 0) * a + 40 * (1 - a));
+        o.data[d + 3] = 255;
+      }
+      writeFileSync(join(process.env.DOOR_DEBUG, `${name}.png`), PNG.sync.write(o));
+    }
   return {
-    name, w, h, door, tpl: opt.tpl ?? 'MC_L',
+    name, w: sw, h, door, shift, lead, tpl: opt.tpl ?? 'MC_L',
     stamp(ox, oy) {
-      paint('solid', im, r, ox, oy);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid[y * w + x]) forceSolid[I(ox + x, oy + y)] = 1;
+      paint('solid', im, r, ox + lead, oy, { px: shift });
+      // 다른 구조물(성벽 등)이 이미 막고 있던 칸은 지붕이라도 열지 않는다
+      const before = new Set();
+      for (let y = 0; y < h; y++) for (let x = 0; x < sw; x++) if (forceSolid[I(ox + lead + x, oy + y)]) before.add(I(ox + lead + x, oy + y));
+      for (let y = 0; y < h; y++) for (let x = 0; x < sw; x++) if (sSolid[y * sw + x]) forceSolid[I(ox + lead + x, oy + y)] = 1;
+      if (opt.roofLayer) roofWalk(name, ox + lead, oy, sw, h, (x, y) => !!sSolid[y * sw + x], (x, y) => !!sRoof[y * sw + x], (X, Y) => !before.has(I(X, Y)));
+      if (sWalk) for (let y = 0; y < h; y++) for (let x = 0; x < sw; x++) if (sWalk[y * sw + x]) objects.push({ name: `${name} 기둥`, type: 'walk', x: (ox + lead + x) * T, y: (oy + y) * T, w: T, h: T });
     },
   };
 }
-const MCB = (name, k, tpl) => artBuilding(name, MC_HOUSES, mc[k % mc.length], { tpl, findDoor: MC_WALLS_ONLY });
+// 지붕 통과: 칸마다 아래에서 위로 훑어 '막힌 칸이 이어지는 동안 지붕 칸을 만난 뒤'의 칸(지붕 칸 포함)을 walk로 연다.
+// 앞벽·문·창이 있는 아랫줄은 그대로 막고, 지붕(과 그 위 굴뚝·뾰족탑)은 지나간다. 구조물 층은 Y-정렬 전경이라
+// 지붕 칸에 선 사람은 건물 뒤에 가려진다(render/overhead.ts baseY = 그 열 맨 아래 칸)
+function roofWalk(name, x0, y0, w, h, solidAt, roofAt, allow = () => true) {
+  for (let x = 0; x < w; x++) {
+    let above = false;
+    for (let y = h - 1; y >= 0; y--) {
+      if (!solidAt(x, y)) { above = false; continue; }
+      if (roofAt(x, y)) above = true;
+      if (above && allow(x0 + x, y0 + y)) objects.push({ name: `${name} 지붕`, type: 'walk', x: (x0 + x) * T, y: (y0 + y) * T, w: T, h: T });
+    }
+  }
+}
+// 중세 집 그림별 문짝 가운데(찾은 문 칸 왼쪽 끝에서 픽셀). 돌벽 뾰족 나무문(3·4·5·12)은 나무문이 오른쪽으로 4px 밀려 있고,
+// 회벽 테두리 문(0·1·2·9·13·14)은 문짝 8px이 오른쪽으로 6px 밀려 있고, 10은 아치 통로다. 7·11(바깥 계단 집)은 찾은 문 칸이 계단 받침 벽이라 1층 나무문(오른쪽 40px, 한 줄 위)으로 옮긴다
+const MC_DOOR = { 0: 10, 1: 10, 2: 16, 3: 8, 4: 8, 5: 8, 7: 40, 9: 10, 10: 12, 11: 40, 12: 8, 13: 10, 14: 10 };
+const MC_DOOR_ROW = { 7: -1, 11: -1 };
+const MCB = (name, k, tpl) => artBuilding(name, MC_HOUSES, mc[k % mc.length], { tpl, findDoor: MC_WALLS_ONLY, doorDelta: MC_DOOR[k % mc.length], doorRow: MC_DOOR_ROW[k % mc.length], preferLeft: true, passLayer: MC_FENCES, roofLayer: MC_ROOF_LAYER });
 
 // Wild West Town 상점 4채 (바깥 완성본 그대로 + 짝이 맞는 Wild West 실내 워프 방).
 // 건물 몸체(벽·문창·틀·현관·난간·지붕·정면·간판)는 구조물층, 둘레 판자 보도와 계단은 바닥층(걸을 수 있음)에 깐다
 const WW_EX = 'Minifantasy_Wild_West_Town_v1.0/Minifantasy_Wild_West_Town_Assets/Premade/Premade_Exterior/Separate_Layers';
 const WW_BODY = stack(WW_EX, ['Premade_Exterior_k-walls.png', 'Premade_Exterior_j-doors_windows.png', 'Premade_Exterior_i-props.png', 'Premade_Exterior_h-frame.png',
   'Premade_Exterior_f-porch.png', 'Premade_Exterior_e-railing.png', 'Premade_Exterior_d-roof.png', 'Premade_Exterior_c-facade.png', 'Premade_Exterior_b-signs.png']);
+const WW_ROOF = img(join(WW_EX, 'Premade_Exterior_d-roof.png'));
 const WW_WALK = stack(WW_EX, ['Premade_Exterior_m-walkway.png', 'Premade_Exterior_l-floor.png']);
 // 건물 몸체 덩어리(px)와 문 칸(몸체 왼쪽에서 센 칸). 문은 HOTEL·BARBER가 오른쪽, STORE·SALOON이 가운데다
+// doorDelta: 찾은 문 칸 왼쪽 끝에서 문짝 가운데까지 픽셀. 이발소 문은 8px, 잡화점 덧문 사이 12px, 살롱 쌍여닫이 16px, 호텔 쌍문 18px.
+// doorRow: 살롱·호텔은 문이 현관 바닥보다 한 줄 위에 있다
 const WW_SHOP = {
-  HOTEL: { r: { x: 70, y: 40, w: 76, h: 122 }, doorX: 7 },
-  STORE: { r: { x: 166, y: 56, w: 76, h: 106 }, doorX: 5 },
-  SALOON: { r: { x: 262, y: 32, w: 76, h: 130 }, doorX: 5 },
-  BARBER: { r: { x: 358, y: 64, w: 76, h: 96 }, doorX: 7 },
+  HOTEL: { r: { x: 70, y: 40, w: 76, h: 122 }, doorX: 7, doorDelta: 10, doorRow: -1 },
+  STORE: { r: { x: 166, y: 56, w: 76, h: 106 }, doorX: 5, doorDelta: -2 },
+  SALOON: { r: { x: 262, y: 32, w: 76, h: 130 }, doorX: 5, doorDelta: -9, doorRow: -1 },
+  BARBER: { r: { x: 358, y: 64, w: 76, h: 96 }, doorX: 7, doorDelta: 4 },
 };
 const wwWalks = [];
 // 원래 자리의 아랫단(bottom)에 맞춰 위로 세운다. 판자 보도는 도로 포장 뒤에 다시 깔도록 기록해 둔다
 function putWW(name, kind, tpl, ox, bottom) {
-  const { r, doorX } = WW_SHOP[kind];
-  const b = artBuilding(name, WW_BODY, r, { tpl, doorX });
+  const { r, doorX, doorDelta, doorRow } = WW_SHOP[kind];
+  const b = artBuilding(name, WW_BODY, r, { tpl, doorX, doorDelta, doorRow, roofLayer: WW_ROOF });
   const oy = bottom - b.h + 1;
   const pos = putB(b, ox, oy);
   const wr = { x: r.x - 8, y: r.y, w: r.w + 16, h: r.h + 16 };
-  wwWalks.push({ wr, ox: ox - 1, oy });
-  for (let y = 0; y < wr.h / T; y++) for (let x = 0; x < wr.w / T; x++) {
+  // 판자 보도도 건물 그림과 같은 픽셀만큼 민다 (문짝을 타일 칸에 맞춘 만큼)
+  wwWalks.push({ wr, ox: ox - 1, oy, px: b.shift });
+  for (let y = 0; y < wr.h / T; y++) for (let x = 0; x <= wr.w / T; x++) {
     let n = 0;
-    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (WW_WALK.data[((wr.y + y * T + py) * WW_WALK.width + wr.x + x * T + px) * 4 + 3] > 40) n++;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const sx = x * T + px - b.shift;
+      if (sx >= 0 && sx < wr.w && WW_WALK.data[((wr.y + y * T + py) * WW_WALK.width + wr.x + sx) * 4 + 3] > 40) n++;
+    }
     const i = I(ox - 1 + x, oy + y);
     if (n >= 32 && !forceSolid[i]) streetCells.add(i);
   }
@@ -977,8 +1099,8 @@ function putWW(name, kind, tpl, ox, bottom) {
 const buildings = [];
 function putB(b, ox, oy) {
   b.stamp(ox, oy);
-  occupy(ox, oy, b.w, b.h);
-  mark(ox, oy, b.w, b.h);
+  occupy(ox + (b.lead ?? 0), oy, b.w, b.h);
+  mark(ox + (b.lead ?? 0), oy, b.w, b.h);
   const dx = ox + b.door[0], dy = oy + b.door[1];
   obj(b.name, 'door', dx, dy);
   forceSolid[I(dx, dy + 1)] = 0;
@@ -988,8 +1110,8 @@ function putB(b, ox, oy) {
 }
 
 // 영주 성 (북쪽 성벽 중앙) + 마법사 저택 (북동 성 안, 본관만 깔끔히)
-putB(artBuilding('마을 회관', CS_PRE, castleR, { tpl: 'CASTLE' }), CX - (Math.ceil(castleR.w / T) >> 1), TOWN.top - 22);
-putB(artBuilding('마법사 저택', WZ_HOUSE, wizR, { tpl: 'WIZARD' }), 173, 74);
+putB(artBuilding('마을 회관', CS_PRE, castleR, { tpl: 'CASTLE', doorDelta: 8, preferLeft: true }), CX - (Math.ceil(castleR.w / T) >> 1), TOWN.top - 22);
+putB(artBuilding('마법사 저택', WZ_HOUSE, wizR, { tpl: 'WIZARD', doorDelta: 8, preferLeft: true, roofLayer: img(join(WZ, 'i-roof.png')) }), 173, 74);
 
 // 성 안 북서 (영주 성 왼쪽, y=75..106)
 putB(MCB('기둥의 집', 4, 'MC_L'), 104, 75);
@@ -1031,6 +1153,10 @@ putB(MCB('강둑집', 14, 'MC_L'), 156, 156);
 // 밭 전체를 FIELD로 깔면 게임(map.ts)이 문에서 가장 가까운 4×3칸만 일궈진 주인공 고랑(HOME_FIELD)으로 두고,
 // 나머지는 돌·잡초·그루터기가 덮인 버려진 밭으로 바꾼다. 주인공이 하나씩 걷어내며 넓힌다
 putB(MCB('주인공 집', 12, 'MC_L'), 178, 143);
+// 주인공 집 왼쪽 축사 터(7×6). 골목·소품이 지나가지 않게 비워 두고, 게임(village/livestock.ts)은 가까운 집 축사를 여기에 먼저 세운다
+const BARN_LOT = { x: 170, y: 144, w: 7, h: 6 };
+occupy(BARN_LOT.x, BARN_LOT.y, BARN_LOT.w, BARN_LOT.h);
+objects.push({ name: '축사 터', type: 'barnLot', x: BARN_LOT.x * T, y: BARN_LOT.y * T, w: BARN_LOT.w * T, h: BARN_LOT.h * T });
 const HOME_FARM = { x: 171, y: 155, w: 28, h: 11 };
 for (let y = HOME_FARM.y; y < HOME_FARM.y + HOME_FARM.h; y++) for (let x = HOME_FARM.x; x < HOME_FARM.x + HOME_FARM.w; x++) fieldCells.add(I(x, y));
 const WELL_AT = [192, 151];
@@ -1144,7 +1270,7 @@ function paveTownRoads() {
     n++;
   }
   console.log(`성 안 포장길 ${n}칸`);
-  for (const w of wwWalks) paint('ground', WW_WALK, w.wr, w.ox, w.oy);
+  for (const w of wwWalks) paint('ground', WW_WALK, w.wr, w.ox, w.oy, { px: w.px });
 }
 paveTownRoads();
 
@@ -1206,8 +1332,9 @@ const WWI_D = img(join(WW_I, 'Premade_Interior_a-shadows.png'));
 
 // 실내 방 템플릿 정의: 각 방의 원형 픽셀 + 통로/출구 문 위치
 const TPL = {
+  // px: 방 그림을 옆으로 미는 픽셀. 출구 문 그림 가운데가 출구 칸 가운데에 오게 한다
   WIZARD: {
-    w: 67, h: 46, exit: [33, 44],
+    w: 67, h: 46, exit: [33, 44], px: -4,
     draw(ox, oy) {
       paint('ground', WZI_G, { x: 0, y: 0, w: 536, h: 368 }, ox, oy);
       artBlock('solid', WZI_W, { x: 0, y: 0, w: 536, h: 368 }, ox, oy, 12, false);
@@ -1228,7 +1355,7 @@ const TPL = {
     },
   },
   VIKING: {
-    w: 32, h: 24, exit: [15, 21],
+    w: 32, h: 24, exit: [15, 21], px: -4,
     draw(ox, oy) {
       const r = { x: 0, y: 192, w: 256, h: 192 };
       paint('ground', VKI_G, r, ox, oy);
@@ -1243,7 +1370,7 @@ const TPL = {
     },
   },
   CASTLE: {
-    w: 14, h: 18, exit: [6, 16],
+    w: 14, h: 18, exit: [6, 16], px: -4,
     draw(ox, oy) {
       const r = { x: 0, y: 0, w: 112, h: 144 };
       paint('ground', CSI_G, r, ox, oy);
@@ -1261,7 +1388,7 @@ const TPL = {
     },
   },
   MC_L: {
-    w: 17, h: 17, exit: [11, 14],
+    w: 17, h: 17, exit: [11, 15], px: -4, // 출구는 아래 벽 나무문 칸
     draw(ox, oy) {
       const r = { x: 0, y: 0, w: 136, h: 136 };
       paint('ground', MCI_G, r, ox, oy);
@@ -1280,7 +1407,7 @@ const TPL = {
     },
   },
   MC_R: {
-    w: 17, h: 17, exit: [8, 14],
+    w: 17, h: 17, exit: [8, 15], // 출구는 아래 벽 나무문 칸
     draw(ox, oy) {
       const r = { x: 144, y: 0, w: 136, h: 136 };
       paint('ground', MCI_G, r, ox, oy);
@@ -1288,8 +1415,8 @@ const TPL = {
       artBlock('prop', MCI_P, r, ox, oy, 16, false);
       paint('decor', MCI_DR, r, ox, oy);
       paint('decor', MCI_D, r, ox, oy);
-      // 윗방↔아랫방 두 문(2..4,9..11 및 12..14,9..11) + 가운데 복도 출구(7..9,12..15)
-      for (const [rx, ry, rw, rh] of [[3, 9, 2, 3], [12, 9, 2, 3], [7, 12, 3, 4]]) {
+      // 윗방↔아랫방 두 아치 통로(3..4, 12..13 열의 7..11줄: 윗방 아래 띠벽과 아치까지) + 가운데 복도 출구(7..9,12..15)
+      for (const [rx, ry, rw, rh] of [[3, 7, 2, 5], [12, 7, 2, 5], [11, 7, 1, 1], [7, 12, 3, 4]]) { // (11,7): 오른쪽 아치 바로 위를 탁자가 막아 옆으로 돌아 들어간다
         for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) {
           forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
           movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
@@ -1332,7 +1459,7 @@ const TPL = {
     },
   },
   SALOON: {
-    w: 12, h: 15, exit: [5, 13],
+    w: 12, h: 15, exit: [5, 13], px: -4,
     draw(ox, oy) {
       const r = { x: 128, y: 8, w: 96, h: 120 };
       paint('ground', WWI_G, r, ox, oy);
@@ -1415,8 +1542,37 @@ const TPL = {
   },
 };
 
+// 실내에서 서 있는 물건(벽 기둥·칸막이 끝·탁자·화분 등)은 바닥에 닿는 맨 아랫줄(받침)만 막는다.
+// 그림이 한 칸에 조금만 걸쳐도(12~16px) 막힌 칸이 되던 탓에 방이 둘로 갈라지거나 옆방으로 못 가던 것을 푼다.
+// 그 위로 겹친 칸은 바닥이 깔려 있으면 type walk 오브젝트로 적어, 게임(map/map.ts)이 지나갈 수 있는 바닥으로 잇는다
+function roomWalkCells(rx, ry, w, h) {
+  const alphaAt = (layer, px, py) => C[layer].data[(py * PW + px) * 4 + 3] > 40;
+  const count = (layer, cx, cy, y0 = 0, y1 = T) => {
+    let n = 0;
+    for (let py = cy * T + y0; py < cy * T + y1; py++) for (let px = cx * T; px < cx * T + T; px++) if (alphaAt(layer, px, py)) n++;
+    return n;
+  };
+  const runs = [];
+  for (let y = ry; y < ry + h; y++) {
+    let start = -1;
+    for (let x = rx; x <= rx + w; x++) {
+      let walk = false;
+      // 벽(구조물)이 반 칸 넘게 찬 칸은 그대로 막는다. 벽 모서리에 몇 픽셀 걸친 칸과 소품 칸만 본다
+      if (x < rx + w && count('ground', x, y) >= 32 && count('solid', x, y) < 24 && count('solid', x, y) + count('prop', x, y) >= 10) {
+        // 소품 받침: 아래 칸에는 소품 그림이 거의 없고, 이 칸 아랫부분(아래 3줄)이 꽉 차 있다
+        const foot = count('prop', x, y + 1) < 10 && count('prop', x, y, T - 3, T) >= 8;
+        walk = !foot;
+      }
+      if (walk && start < 0) start = x;
+      if (!walk && start >= 0) { runs.push([start, y, x - start]); start = -1; }
+    }
+  }
+  for (const [x, y, n] of runs) objects.push({ name: '실내 통로', type: 'walk', x: x * T, y: y * T, w: n * T, h: T });
+  return runs.reduce((a, r) => a + r[2], 0);
+}
+
 // 워프 방들을 y >= 248 영역에 빈틈없이(각 방 사이 16칸 검은 여백) 배치
-let rx = 8, ry = WARP_Y0, rowH = 0;
+let rx = 8, ry = WARP_Y0, rowH = 0, roomWalked = 0;
 for (const b of buildings) {
   const t = TPL[b.tpl] ?? TPL.MC_L;
   if (rx + t.w + 8 > W) {
@@ -1425,7 +1581,10 @@ for (const b of buildings) {
     rowH = 0;
   }
   if (ry + t.h >= H) throw new Error(`워프 실내 공간 부족: ${b.name} ry=${ry} h=${t.h} H=${H}`);
+  DRAW_PX = t.px ?? 0;
   t.draw(rx, ry);
+  DRAW_PX = 0;
+  roomWalked += roomWalkCells(rx, ry, t.w, t.h);
   const ex = rx + t.exit[0], ey = ry + t.exit[1];
   forceSolid[I(ex, ey)] = 0; forceProp[I(ex, ey)] = 0;
   forceSolid[I(ex, ey - 1)] = 0; forceProp[I(ex, ey - 1)] = 0;
@@ -1433,6 +1592,53 @@ for (const b of buildings) {
   obj(`${b.name} 출구`, 'warpExit', ex, ey);
   rx += t.w + 16;
   rowH = Math.max(rowH, t.h);
+}
+
+console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸`);
+
+// 하늘섬: 다 자란 하늘줄기를 타고 오르면 닿는 곳 (게임 player/skyIsland.ts). 아직 아무것도 없다.
+// 워프 방들 뒤 빈자리에 하늘빛 바탕을 깔고, 가운데에 봄 풀밭 섬 하나를 띄운다. 섬 땅만 walk로 연다
+{
+  const SW = 36, SH = 22;
+  let sx = rx, sy = ry;
+  if (sx + SW + 8 > W) { sx = 8; sy = ry + rowH + 14; }
+  if (sy + SH >= H) throw new Error(`하늘섬 자리 부족: sy=${sy}`);
+  // 바탕: 위는 짙고 아래는 옅은 하늘, 군데군데 구름
+  for (let py = sy * T; py < (sy + SH) * T; py++) for (let px = sx * T; px < (sx + SW) * T; px++) {
+    const k = (py * PW + px) * 4, f = (py - sy * T) / (SH * T);
+    const cloud = h01(Math.floor(px / 12), Math.floor(py / 6), 977) > 0.93;
+    const [r, g, b] = cloud ? [236, 242, 252] : [Math.round(96 + 90 * f), Math.round(150 + 70 * f), Math.round(222 + 26 * f)];
+    C.ground.data[k] = r; C.ground.data[k + 1] = g; C.ground.data[k + 2] = b; C.ground.data[k + 3] = 255;
+  }
+  const cx = sx + SW / 2, cy = sy + SH / 2 - 1;
+  const onIsland = (x, y) => ((x + 0.5 - cx) / 13) ** 2 + ((y + 0.5 - cy) / 6.5) ** 2 + (h01(x, y, 981) - 0.5) * 0.18 <= 1;
+  const runs = [];
+  for (let y = sy; y < sy + SH; y++) {
+    let start = -1;
+    for (let x = sx; x <= sx + SW; x++) {
+      const land = x < sx + SW && onIsland(x, y);
+      if (land) {
+        const [gx, gy] = MS_TOWN_GRASS[Math.floor(h01(x, y, 983) * MS_TOWN_GRASS.length)];
+        over(C.ground, MS_SPRING, gx, gy, T, T, x * T, y * T);
+        if (start < 0) start = x;
+      } else {
+        // 섬 밑동: 땅 바로 아래 두 칸은 흙과 돌이 드러난 절벽 (걷지 못한다)
+        const under = onIsland(x, y - 1) ? 1 : onIsland(x, y - 2) ? 2 : 0;
+        if (under && x < sx + SW) for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+          const k = ((y * T + py) * PW + x * T + px) * 4, dark = under === 2 ? 0.7 : 1, rock = h01(x * T + px, y * T + py, 985) > 0.85;
+          const fade = under === 2 && py > 4 ? 0.6 : 1;
+          C.ground.data[k] = Math.round((rock ? 120 : 110) * dark * fade + (1 - fade) * 200);
+          C.ground.data[k + 1] = Math.round((rock ? 112 : 78) * dark * fade + (1 - fade) * 220);
+          C.ground.data[k + 2] = Math.round((rock ? 104 : 52) * dark * fade + (1 - fade) * 246);
+        }
+        if (start >= 0) { runs.push([start, y, x - start]); start = -1; }
+      }
+    }
+  }
+  for (const [x, y, n] of runs) objects.push({ name: '하늘섬 땅', type: 'walk', x: x * T, y: y * T, w: n * T, h: T });
+  objects.push({ name: '하늘섬', type: 'sky', x: sx * T, y: sy * T, w: SW * T, h: SH * T });
+  obj('하늘섬 도착', 'skyLand', Math.floor(cx), Math.floor(cy) + 2);
+  console.log(`하늘섬: (${sx}, ${sy}) ${SW}×${SH}칸, 땅 ${runs.reduce((a, r) => a + r[2], 0)}칸`);
 }
 
 // ───────────────────────── 6. 타일 깔기 & 화폭 → 아틀라스 ─────────────────────────
@@ -1557,6 +1763,67 @@ for (const i of [...roadCells, ...courtCells]) {
 for (const b of buildings) {
   const i = I(b.dx, b.dy + 1);
   for (const n of [LAYER.struct, LAYER.prop, LAYER.block]) L[n][i] = 0;
+}
+
+// 확인용(EXIT_DEBUG=<폴더>): 바깥 문 칸과 실내 출구 칸 둘레를 완성된 그림으로 8배 확대해 남긴다(흰 줄 = 타일 금, 빨간 테 = 문·출구 칸)
+if (process.env.EXIT_DEBUG) {
+  const walkDbg = new Set();
+  for (const o of objects) if (o.type === 'walk') for (let y = 0; y < o.h / T; y++) for (let x = 0; x < o.w / T; x++) walkDbg.add(I(o.x / T + x, o.y / T + y));
+  const blockedDbg = (x, y) => { const i = I(x, y); return !!(L[LAYER.struct][i] || L[LAYER.prop][i] || L[LAYER.block][i]) && !walkDbg.has(i); };
+  const shot = (file, cx, cy, cw = 9, ch = 7, x0 = cx - 4, y0 = cy - 4, Z = 8, tint = false) => {
+    const o = new PNG({ width: cw * T * Z, height: ch * T * Z });
+    for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
+      const X = x0 * T + Math.floor(x / Z), Y = y0 * T + Math.floor(y / Z), d = (y * o.width + x) * 4;
+      let rgb = [40, 40, 40];
+      if (X >= 0 && Y >= 0 && X < PW && Y < PH) for (const l of ['ground', 'solid', 'prop', 'decor']) {
+        const si = (Y * PW + X) * 4, a = C[l].data[si + 3] / 255;
+        rgb = rgb.map((v, c) => v * (1 - a) + C[l].data[si + c] * a);
+      }
+      const tx = Math.floor(x / (T * Z)), ty = Math.floor(y / (T * Z)), mx = x % (T * Z), my = y % (T * Z);
+      const box = tx === cx - x0 && ty === cy - y0 && (mx < 3 || mx > T * Z - 4 || my < 3 || my > T * Z - 4);
+      const grid = mx === 0 || my === 0;
+      if (tint && blockedDbg(x0 + tx, y0 + ty) && (mx + my) % 6 < 2) rgb = [0, 160, 255];
+      for (let c = 0; c < 3; c++) o.data[d + c] = box ? (c === 0 ? 255 : 0) : grid ? 255 : Math.round(rgb[c]);
+      o.data[d + 3] = 255;
+    }
+    writeFileSync(join(process.env.EXIT_DEBUG, file), PNG.sync.write(o));
+  };
+  // 막힌 칸을 붉게 칠한 확인 그림: 남문, 성 안 건물 몇 채
+  shot('block_남문.png', -1, -1, 22, 20, GATE_S_X - 3, TOWN.bottom - 8, 4, true);
+  shot('block_바이킹 남쪽 통로.png', -1, -1, 20, 20, VK_X + 32, VK_Y + 54, 4, true);
+  for (const o of objects) if (o.type === 'door') { const cx = Math.floor(o.x / T), cy = Math.floor(o.y / T); shot(`block_${o.name}.png`, cx, cy, 25, 19, cx - 12, cy - 15, 3, true); }
+  for (const o of objects) {
+    const cx = Math.floor(o.x / T), cy = Math.floor(o.y / T);
+    if (o.type === 'warpExit') shot(`in_${o.name.replace(/ 출구$/, '')}.png`, cx, cy);
+    if (o.type === 'warp') shot(`room_${o.name}.png`, -1, -1, Math.round(o.w / T) + 2, Math.round(o.h / T) + 2, Math.floor(o.x / T) - 1, Math.floor(o.y / T) - 1, 4);
+    else if (o.type === 'door') shot(`out_${o.name}.png`, cx, cy);
+    if (o.type === 'door') shot(`wide_${o.name}.png`, cx, cy, 25, 19, cx - 12, cy - 13, 3);
+  }
+}
+
+// 확인용(LEAK_CHECK=1): 성문·쪽문 통로를 막고 성 한가운데서 걸어 퍼졌을 때 성 밖(남문 아래)에 닿는지 본다
+if (process.env.LEAK_CHECK) {
+  const walk = new Set();
+  for (const o of objects) if (o.type === 'walk') for (let y = o.y / T; y < (o.y + o.h) / T; y++) for (let x = o.x / T; x < (o.x + o.w) / T; x++) walk.add(I(x, y));
+  const shut = (x, y) => (x >= passS - 1 && x < passS + 4 && y >= TOWN.bottom - 6) || (y >= SIDE_Y && y < SIDE_Y + 3 && (x < TOWN.x0 + 6 || x >= TOWN.x1 - 6));
+  const open = (x, y) => { const i = I(x, y); return inOut(x, y) && !shut(x, y) && !L[LAYER.water][i] && (!(L[LAYER.struct][i] || L[LAYER.prop][i] || L[LAYER.block][i]) || walk.has(i)); };
+  const seen = new Uint8Array(W * H), q = [I(CX, 120)];
+  seen[q[0]] = 1;
+  let out = null;
+  for (let k = 0; k < q.length && !out; k++) {
+    const x = q[k] % W, y = (q[k] / W) | 0;
+    if (y > TOWN.bottom + 9) out = [x, y]; // 성벽 두께(남문 그림 아래 끝 +8) 너머
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (open(nx, ny) && !seen[I(nx, ny)]) { seen[I(nx, ny)] = 1; q.push(I(nx, ny)); }
+    }
+  }
+  console.log(out ? `성 밖으로 새는 길 있음: ${out}` : `성 밖으로 새는 길 없음 (성 안 ${q.length}칸)`);
+  if (process.env.LEAK_CHECK === 'map') for (let y = TOWN.bottom - 8; y < TOWN.bottom + 6; y++) {
+    let row = '';
+    for (let x = GATE_S_X - 4; x < GATE_S_X + 20; x++) { const i = I(x, y); row += seen[i] ? '.' : walk.has(i) ? 'w' : open(x, y) ? 'o' : '#'; }
+    console.log(String(y).padStart(3), row);
+  }
 }
 
 // ───────────────────────── 7. TMX 내보내기 & 미리보기 ─────────────────────────

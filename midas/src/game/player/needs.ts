@@ -14,6 +14,7 @@ import { P, pMonster } from './player';
 import { BREAKFAST, DINNER, eat, tickFull } from './hunger';
 import { gainStamina, tickStamina, spendStamina } from './stamina';
 import { hiding } from '../prologue/ch6';
+import { armWorkMul } from './limbLoss';
 
 /**
  * 일하는 시간에 강가(돌손) 또는 밭에 서 있으면 품삯을 받는다. 하루 최대 6닢.
@@ -37,6 +38,9 @@ function playerWork(h: number, d: number) {
     G.econStats.exported++;
     if (P.workPay === 1) log('돌손을 강물에 담가 미다스를 떠낸다. 강꾼들 틈에 끼어 원석을 건져 팔았다.');
   } else if (t === FIELD && (G.pillarDead || !G.pillarSkip)) {
+    // 밭일 거들기는 손일이다. 못 쓰는 팔이 있으면 일이 더뎌 품삯을 덜 자주 받는다 (한 팔 3배 간격. player/limbLoss.ts)
+    // 강꾼 일은 굳힌 돌손 자체가 도구라 이 불이익이 없다
+    if (G.tick % (15 * armWorkMul(P)) !== 0) return;
     const oi = fieldOwner[I(P.x, P.y)];
     const payer = (oi >= 0 ? B[oi] : null) ?? lordH;
     if (payer.money <= 0) return;

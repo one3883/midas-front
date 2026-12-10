@@ -108,6 +108,14 @@ export interface RescueNpcSnapshot {
 // ───────── 몸 ─────────
 
 export type PartName = '몸통' | '머리' | '왼팔' | '오른팔' | '왼다리' | '오른다리';
+
+/** 산 의수 한 점 (player/limbs.ts). 같은 종류를 둘 가질 수 있다(두 다리) */
+export interface OwnedLimb {
+  id: string; // LimbId
+  dur: number; // 내구도 0~100. 0이면 기능이 멈춘다 (기름으로 되찾는다)
+  broken?: boolean; // 싸움에서 그 부위를 맞아 부서졌다 (가게 수리로만 고친다)
+  on?: PartName | null; // 끼운 자리. 없으면 가방에 들어 있다
+}
 export type LimbName = '왼팔' | '오른팔' | '왼다리' | '오른다리';
 
 export interface Part {
@@ -504,8 +512,9 @@ export interface Player {
   skeletonKey?: number; // 잠긴 금고·궤짝을 소모 없이 따는 유물 '만능 열쇠'
   soap?: number; // 변환·기세를 씻어내는 유물 '힘 씻는 비누'
   rubberBand?: number; // 상대를 묶어 두는 유물 '늘어나는 고무줄'
-  limbs?: string[]; // 산 의수들 (player/limbs.ts LimbId)
-  limb?: string | null; // 왼팔에 끼운 의수
+  limbs?: OwnedLimb[]; // 산 의수들, 한 점씩 (player/limbs.ts)
+  /** 하늘섬에 올라가 있을 때, 타고 올라온 하늘줄기 옆 칸 (player/skyIsland.ts) */
+  skyFrom?: Pos | null;
   fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)

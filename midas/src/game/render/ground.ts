@@ -11,7 +11,7 @@ import { recolorSeason } from './seasons';
 import { DOOR_MAX_HP } from '../map/doors';
 import { B, H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
-import { cropAt, isDead, isWilted, plantStage } from '../map/crops';
+import { cropAt, growthFrame, isDead, isWilted, plantStage, ripeStageOf, type Crop } from '../map/crops';
 import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
 import { BANK, CREMATORIUM, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from '../map/tiles';
 import { SHEET, type Rect, canvas, cut, darken, recolor, tint } from './world';
@@ -337,9 +337,12 @@ export function propImg(i: number): HTMLCanvasElement | null {
   if (t === STALL) return prop('stall', 'townsProps', STALL_R);
   const planted = t === HOME_FIELD || t === FIELD ? cropAt(i) : null;
   if (planted) {
+    // 다 자란 하늘줄기는 구름까지 뻗은 긴 줄기로 그린다
+    if (planted.sky && plantStage[i] >= ripeStageOf(planted)) return skyStalkImg(planted);
     // 하룻밤 씨앗(-1)은 막 뿌린 씨앗 그림으로 보인다
     const s = planted.sprite;
-    const x = s.growthX[Math.min(s.growthX.length, Math.max(1, plantStage[i])) - 1];
+    // 그림 수가 자라는 날보다 적은 작물(한 계절 작물)은 성장도를 그림 수에 비율로 나눈다 (map/crops.ts growthFrame)
+    const x = s.growthX[growthFrame(planted, plantStage[i])];
     const key = `plant${x},${s.y}`;
     // 시든 작물은 누렇게, 말라 죽은 작물은 갈색으로 물들인다
     const look = isDead(i) ? 'dead' : isWilted(i) ? 'wilt' : '';
@@ -353,6 +356,35 @@ export function propImg(i: number): HTMLCanvasElement | null {
     return r ? prop('crop' + crop[i], 'crops', r) : null;
   }
   return null;
+}
+
+/** 다 자란 하늘줄기: 맨 아래는 작물 그림, 그 위로 잎 달린 줄기가 위로 뻗고 꼭대기는 구름에 묻힌다 */
+const SKY_STALK_H = 15; // 칸
+function skyStalkImg(c: Crop): HTMLCanvasElement {
+  const key = 'skyStalkTall';
+  const img = propCache.get(key);
+  if (img) return img;
+  const s = c.sprite;
+  const h = SKY_STALK_H * 8;
+  const [cv, g] = canvas(16, h);
+  g.drawImage(cut(s.sheet, [s.growthX[s.growthX.length - 1], s.y, s.width, s.height]), 4, h - 16);
+  for (let y = h - 12; y >= 6; y--) {
+    const sway = Math.round(Math.sin(y / 9) * 1.5);
+    g.fillStyle = y % 5 === 0 ? '#3f8f86' : '#4fa79a';
+    g.fillRect(7 + sway, y, 2, 1);
+    if (y % 9 === 0) {
+      // 잎: 양쪽으로 번갈아
+      const left = (y / 9) % 2 === 0;
+      g.fillStyle = '#6cc4a8';
+      g.fillRect(left ? 4 + sway : 9 + sway, y - 1, 3, 1);
+      g.fillRect(left ? 3 + sway : 11 + sway, y - 2, 2, 1);
+    }
+  }
+  // 꼭대기 구름
+  g.fillStyle = 'rgba(236,244,255,0.92)';
+  for (const [x, y, w] of [[2, 4, 12], [0, 6, 16], [3, 2, 8], [1, 8, 14]] as const) g.fillRect(x, y, w, 2);
+  propCache.set(key, cv);
+  return cv;
 }
 
 // ───────── 흔적 ─────────

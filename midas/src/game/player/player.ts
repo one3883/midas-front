@@ -74,7 +74,6 @@ export function initPlayer() {
     soap: 0,
     rubberBand: 0,
     limbs: [],
-    limb: null,
     fishSkill: 0,
     matParts: [],
   };

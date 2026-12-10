@@ -6,7 +6,7 @@
 // 판정에 난수를 쓰지 않는다. 사슬은 기록 순서와 얽힌 사람만으로 정해진다.
 
 import { J } from '../core/korean';
-import { calOf, dayOf } from '../core/time';
+import { dayLabel, dayOf } from '../core/time';
 import { G } from '../core/state';
 import type { ChronicleEntry, Npc } from '../core/types';
 import { lostParts } from '../units/body';
@@ -70,8 +70,7 @@ export function latestAbout(id: number, days = 3): ChronicleEntry | undefined {
 }
 
 const fmt = (d: number) => {
-  const c = calOf(d);
-  return `${c.month}월 ${c.day}일`;
+  return dayLabel(d);
 };
 
 /**

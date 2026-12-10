@@ -21,6 +21,7 @@ import { type Attack, attacksOf, defaultMelee, glowingNear, playerSelfActions } 
 import { CB, beginCharge, blog, breath, checkEnd, cutGlowing, doAttack, endTurn, fighterAt, harden, isPlayerTurn, needsCharge, opponents, tryFlee, type Fighter } from './combat';
 import { inRange, pathTo, reachable, unitAt, walkable } from './grid';
 import { SLAM_R, armStrike, dashLine, dashTargets } from './rightArm';
+import { springCombatStep } from '../player/limbs';
 import { openCombatTalkMenu, openFeedWildlifeMenu, openScareWildlifeMenu } from './pacify';
 
 export type Cell = { x: number; y: number };
@@ -258,6 +259,7 @@ export function combatStep(dx: number, dy: number) {
   P.x = nx;
   P.y = ny;
   CB.movesLeft--;
+  springCombatStep(); // 용수철 다리는 한 칸마다 내구도 -1 (player/limbs.ts)
   playSfx('step');
   render();
   checkEnd(); // 탈출 칸에 섰는지

@@ -25,7 +25,6 @@ import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
-import { legSlow } from '../units/body';
 import { LINES, talkLine } from '../units/dialogue';
 import { family, who } from '../units/people';
 import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
@@ -61,6 +60,9 @@ import { inLake, noteWaterEdge } from '../units/lakeLife';
 import { nearAnyStorage, openAnyStorageMenu } from './storageMenu';
 import { LOCKPICK_PRICE, buyLock, buyLockpick } from '../village/storage';
 import { exhausted } from './stamina';
+import { skyTalk } from './skyIsland';
+import { armWorkExtra, legStepMul, noteLegSlow } from './limbLoss';
+import { SPRING_STEP_MUL, springLegs, springVillageStep } from './limbs';
 import { nameMoment } from './transform';
 import { equipped } from './relics';
 
@@ -70,6 +72,11 @@ export { LOCKPICK_PRICE, buyLock, buyLockpick };
 export function act(n: number) {
   for (let k = 0; k < n; k++) stepWorld();
   render();
+}
+
+/** 가축 일(젖 짜기·털 깎기·달걀 줍기·먹이 주기)을 했으면 못 쓰는 팔만큼 시간을 더 흘린다 (player/limbLoss.ts) */
+export function animalHandWork(done: boolean) {
+  if (done) act(armWorkExtra(P, '가축 일'));
 }
 
 /** 호수에 헤엄쳐 들어갈 수 있는지 (뒤틀린 갑옷 몸은 가라앉고, 시체를 진 채로는 못 헤엄친다) */
@@ -104,12 +111,17 @@ export function move(dx: number, dy: number) {
   if (farmBusy()) return; // 밭일 동작(0.5초) 중에는 걷지도 돌아서지도 않는다 (player/farmWork.ts)
   // 앞 걸음이 끝나기 전에 누른 방향도 바라보는 쪽에는 바로 반영한다.
   // 그래야 막 걸어온 뒤 돌·잡초 쪽으로 짧게 눌러도 그쪽을 보고, 이어서 누른 [E]가 그 칸에 간다
-  P.facing = [dx, dy];
+  P.facing = [Math.sign(dx), Math.sign(dy)];
   if (now < nextStepAt) return;
+  // 워프 문: 문 칸에 선 채 건물 쪽(바깥 문은 위, 실내 출구는 아래)으로 가면 짝 문 칸으로 넘어간다.
+  // 자동 걷기는 짝 문 칸까지의 차이를 그대로 넘기므로 그것도 넘어가기로 본다 (map/map.ts warpIn·warpOut)
+  const here = I(P.x, P.y);
+  const pair = warpIn.get(here) ?? warpOut.get(here);
+  const warpThrough = !!pair && ((pair[0] === P.x + dx && pair[1] === P.y + dy) || (dx === 0 && (warpIn.has(here) ? dy < 0 : dy > 0)));
   let sx = dx;
   let sy = dy;
-  let nx = P.x + sx;
-  let ny = P.y + sy;
+  let nx = warpThrough ? pair![0] : P.x + sx;
+  let ny = warpThrough ? pair![1] : P.y + sy;
   if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
   if (ch3Blocks(nx, ny)) return; // 3장 수업 중엔 교실 밖으로 못 나간다
   // 적에게 걸어가면 먼저 때린다 (선제공격)
@@ -142,7 +154,9 @@ export function move(dx: number, dy: number) {
     canStepCell(P.x, P.y, tx, ty, (cx, cy) => (pass(cx, cy) || (tile[I(cx, cy)] === LAKE && canSwim())) && tile[I(cx, cy)] !== RIVER) &&
     !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
-  if (!isDirectStepOk(nx, ny) && sx !== 0 && sy !== 0) {
+  if (warpThrough) {
+    // 짝 문 칸으로 바로 넘어간다 (벽 검사 없음)
+  } else if (!isDirectStepOk(nx, ny) && sx !== 0 && sy !== 0) {
     // 대각선 이동이 모서리·벽 틈에 걸리면 통과 가능한 한 축으로 미끄러진다
     if (isDirectStepOk(P.x + sx, P.y)) {
       sy = 0;
@@ -181,11 +195,6 @@ export function move(dx: number, dy: number) {
   }
   const wasIndoor = indoor(P.x, P.y);
   const wasSwimming = inLake(P.x, P.y);
-  const warpTo = warpIn.get(I(nx, ny)) ?? warpOut.get(I(nx, ny));
-  if (warpTo) {
-    nx = warpTo[0];
-    ny = warpTo[1];
-  }
   P.x = nx;
   P.y = ny;
   if (wasSwimming !== inLake(P.x, P.y)) {
@@ -194,7 +203,7 @@ export function move(dx: number, dy: number) {
   }
   syncCarriedCorpse();
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
-  if (wasIndoor !== indoor(P.x, P.y) || t === DOOR || warpTo) playSfx('door');
+  if (wasIndoor !== indoor(P.x, P.y) || t === DOOR || warpThrough) playSfx('door');
   else playSfx('step');
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
@@ -218,6 +227,7 @@ export function move(dx: number, dy: number) {
   // 계속 걷는 중이면 앞 걸음이 끝난 시각부터 센다 (입력을 확인하는 간격만큼 멈칫하지 않게)
   const from = now - nextStepAt < 100 ? nextStepAt : now;
   nextStepAt = from + stepMs(sx, sy);
+  springVillageStep(); // 용수철 다리는 20걸음마다 기력 1
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
   stepRoadGuardProximity();
   stepNightWitness();
@@ -237,13 +247,15 @@ let nextStepAt = 0;
  */
 const PAVED_STEP = 0.8; // 걸음 시간 0.8배 = 걷기 속도 25% 빠르게
 function stepMs(dx: number, dy: number) {
-  const sl = legSlow(P.body) + (exhausted() ? 1 : 0); // 기력이 바닥나면 걸음도 무겁다
+  noteLegSlow(P); // 다리 불이익이 있으면 하루 한 번 이유를 띄운다
+  const legMul = legStepMul(P) * (springLegs().length ? SPRING_STEP_MUL : 1); // 못 쓰는 다리: 한 다리 2배, 두 다리 3배. 용수철 다리는 조금 빠르다
+  const tired = exhausted() ? 1.5 : 1; // 기력이 바닥나면 걸음도 무겁다
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
   const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
   const carryCorpse = P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
   const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : 1;
   const paved = pavedAt(P.x, P.y) ? PAVED_STEP : 1;
-  return PLAYER_STEP_MS * diag * cloakBoost * paved * Math.min(2.5, (sl === 0 ? 1 : sl === 1 ? 1.5 : 2) * carryMul);
+  return PLAYER_STEP_MS * diag * cloakBoost * paved * Math.min(4, legMul * tired * carryMul);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */
@@ -300,12 +312,12 @@ export function openAnimalMenu(a: FarmAnimal) {
   const caredToday = a.fedDay === dayOf();
   const opts: ChoiceOption[] = [
     a.hasProduct
-      ? { label: `${harvestLabel} (${ownerLabel})`, fn: () => harvestAnimalByPlayer(a) }
+      ? { label: `${harvestLabel} (${ownerLabel})`, fn: () => animalHandWork(harvestAnimalByPlayer(a)) }
       : { label: `${LIVESTOCK_LABELS[a.kind]}: 아직 내놓을 산물이 없다`, disabled: true, fn: () => {} },
     {
       label: caredToday ? '오늘 이미 쓰다듬고 먹이를 주었다' : '먹이를 주고 쓰다듬는다 (번식·호감 ↑)',
       disabled: caredToday,
-      fn: () => careAnimalByPlayer(a),
+      fn: () => animalHandWork(careAnimalByPlayer(a)),
     },
     { label: '그만둔다', fn: () => {} },
   ];
@@ -360,6 +372,9 @@ export function talk() {
 
   // ── 축제 날 심사대: 영주·장인 곁에서 물건을 낸다 (village/festival.ts) ──
   if (festivalTalk((n) => cheb(n, P) <= 2)) return;
+
+  // ── 하늘줄기 곁·하늘섬 위: 오르내리기 (player/skyIsland.ts) ──
+  if (skyTalk(act)) return;
 
   // ── 따라오는 뒤틀린 마을 사람 ──
   const fw = G.foes.find((f) => f.follow && cheb(f, P) <= 1);
@@ -509,7 +524,7 @@ export function talk() {
     else if (storageNear) openAnyStorageMenu(storageNear);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
     else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
-    else if (!pMonster() && tryGatherOuter()) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
+    else if (!pMonster() && tryGatherOuter(() => act(armWorkExtra(P, '뒤지기')))) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }
@@ -678,7 +693,7 @@ export function talk() {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     choose(`“${talkLine(n) ?? '쇠 팔을 보러 왔나. 구경은 공짜다.'}”`, [
-      { label: '의수 진열대를 본다 (대포 의수 · 석궁 의수)', fn: () => openLimbShop(n) },
+      { label: '의수 진열대를 본다 (다리 · 팔 · 화살 · 기름 · 수리)', fn: () => openLimbShop(n) },
       ...mysteryOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
       { label: '길을 묻는다', fn: () => askWay(n) },

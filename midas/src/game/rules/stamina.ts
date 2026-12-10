@@ -1,6 +1,6 @@
 import type { Player } from '../core/types';
 import { dayOf } from '../core/time';
-import { lostParts } from '../units/body';
+import { missingArms } from '../player/limbLoss';
 
 export const FULL_PER_STAMINA = 0.2; // 손일로 기력 1을 쓸 때마다 더 줄어드는 배부름 양
 
@@ -11,11 +11,9 @@ export function hungerCostMul(full: number): number {
   return 1;
 }
 
-/** 손일이 얼마나 더 드는지: 잃었거나 굳은 팔 하나마다 1.5배, 배고프면 더 든다 */
+/** 손일이 얼마나 더 드는지: 못 쓰는 팔 하나마다 1.5배(오른팔 친구가 배부르면 팔로 친다. player/limbLoss.ts), 배고프면 더 든다 */
 export function handCost(actor: Player, n: number): number {
-  const lost = lostParts(actor.body);
-  let bad = 0;
-  for (const arm of ['왼팔', '오른팔'] as const) if (lost.includes(arm) || actor.body.trans[arm]) bad++;
+  const bad = missingArms(actor);
   return Math.round(n * (bad === 0 ? 1 : bad === 1 ? 1.5 : 2.25) * hungerCostMul(actor.full));
 }
 

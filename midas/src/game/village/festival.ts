@@ -38,15 +38,17 @@ export interface FestivalInfo {
   jobs: readonly string[];
 }
 
-const SEEDS = CROP_IDS.map((id) => CROPS[id].seedItem);
+// 하늘줄기는 거둘 것이 없고 씨앗이 1만 닢이라 품평회에 내지 않는다
+const GROWN = CROP_IDS.filter((id) => !CROPS[id].sky);
+const SEEDS = GROWN.map((id) => CROPS[id].seedItem);
 const FISH = FISH_TABLE.map((f) => f.id);
 const COOKED = ['stew', 'bread', 'meat', 'milk', 'egg'] as const;
 
 const FESTIVALS: Record<number, FestivalInfo> = {
-  3: { season: '봄', name: '꽃씨 축제', what: '봄 씨앗과 첫 소출', items: [...SEEDS, ...CROP_IDS, 'egg', 'milk'], jobs: ['농부', '흙꾼', '농사 품꾼'] },
-  6: { season: '여름', name: '강가 낚시 축제', what: '동쪽 강에서 낚은 물고기', items: FISH, jobs: ['낚시꾼'] },
-  9: { season: '가을', name: '수확 감사제', what: '올해 거둔 곡식과 잔칫상 음식', items: [...CROP_IDS, 'bread', 'stew', 'meat', 'flour'], jobs: ['농부', '제빵사', '조리사', '방앗간 주인'] },
-  12: { season: '겨울', name: '보온석 나눔 잔치', what: '겨울 잔칫상에 올릴 음식', items: [...COOKED, ...FISH], jobs: ['제빵사', '조리사', '여관 주인'] },
+  1: { season: '봄', name: '꽃씨 축제', what: '봄 씨앗과 첫 소출', items: [...SEEDS, ...GROWN, 'egg', 'milk'], jobs: ['농부', '흙꾼', '농사 품꾼'] },
+  2: { season: '여름', name: '강가 낚시 축제', what: '동쪽 강에서 낚은 물고기', items: FISH, jobs: ['낚시꾼'] },
+  3: { season: '가을', name: '수확 감사제', what: '올해 거둔 곡식과 잔칫상 음식', items: [...GROWN, 'bread', 'stew', 'meat', 'flour'], jobs: ['농부', '제빵사', '조리사', '방앗간 주인'] },
+  4: { season: '겨울', name: '보온석 나눔 잔치', what: '겨울 잔칫상에 올릴 음식', items: [...COOKED, ...FISH], jobs: ['제빵사', '조리사', '여관 주인'] },
 };
 
 export const FEST_OPEN = 11 * 60;

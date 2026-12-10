@@ -33,7 +33,7 @@ interface GiftLines {
 const LINES = giftData as unknown as GiftLines;
 
 /** 선물할 수 있는 물건: 작물 5종 + 가축 산물·가공품·공산품 */
-export const GIFT_ITEMS: string[] = [...CROP_IDS, ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
+export const GIFT_ITEMS: string[] = [...CROP_IDS.filter((id) => !CROPS[id].sky), ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
 
 /** 직업마다 반기는 것 (일감이 되거나, 몸 쓰는 일에 든든한 것) */
 const JOB_LIKES: Record<string, string[]> = {
@@ -72,7 +72,7 @@ export function tasteOf(n: Npc): Taste {
   const add = (id: string) => {
     if (id !== disliked && !liked.includes(id)) liked.push(id);
   };
-  add(pickBy(CROP_IDS, n, 2)); // 고향 작물 하나
+  add(pickBy(CROP_IDS.filter((id) => !CROPS[id].sky), n, 2)); // 고향 작물 하나
   for (const id of JOB_LIKES[n.job] ?? []) add(id);
   for (let k = 3; liked.length < 2 && k < 20; k++) add(pickBy(GIFT_ITEMS, n, k));
   liked.length = Math.min(liked.length, 3);
@@ -177,7 +177,7 @@ export function giveGift(n: Npc, id: string): string | null {
   if (r.kind === 'disliked' && key === 'disliked') line += ' ' + fill(rpick(LINES.dislikeReason[tasteOf(n).dislikeWhy]), vars);
   // 퉁명한데 아끼는 사람은 퉁명하게만 받는다 (속은 village/quirks.ts가 며칠 뒤 드러낸다)
   const gruff = gruffGiftLine(n, id, r.kind === 'disliked');
-  if (gruff && key !== 'tooMany' && key !== 'needed') line = gruff;
+  if (gruff && key !== 'tooMany' && key !== 'needed') line = fill(gruff, vars);
   log(`${J(n.name, '에게', '에게')} ${J(name, '을', '를')} 건넸다.`);
   return line;
 }

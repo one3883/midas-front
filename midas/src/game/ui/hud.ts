@@ -53,8 +53,6 @@ import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
 const DARK_BG = 'rgba(0,0,0,.72)';
-/** 손가락으로 누르는 화면(휴대폰·태블릿)인가. 아니면(PC 마우스) 행동 버튼을 그리지 않고 키로 한다 */
-const TOUCH_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
 /** 글자가 들어가는 HUD 상자: 반투명 검은 바탕 (왼쪽 위 날짜 패널만 나무 판을 쓴다) */
 function darkBox(x: number, y: number, w: number, h: number) {
@@ -647,14 +645,8 @@ function drawExploreBar() {
   drawHotbar(hotX, hotY);
 
   const actY = hotY - BTN_H - 14; // 핫바 위 손에 든 물건 이름 줄 위
-  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일)은 터치 화면에서만 그린다. PC는 키로 한다
-  // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일). 상황 따라 바뀌는 잠자기·밭일만 누를 수 없는 글자로 알려 준다
-  if (!TOUCH_UI) {
-    const farm = farmActionLabel();
-    const hints = [canSleep() ? 'R 잠자기' : '', farm ? `E ${farm}` : ''].filter(Boolean).join('  ·  ');
-    if (hints) pillText(hints, BASE_W - 28 - textWidth(hints, 7), actY + 4, 7, INK);
-    return;
-  }
+  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일)은 PC와 터치 화면 모두 그린다. 키로도 된다
+  // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일)
   const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
     ['talk', '말 걸기', talkButton, { icon: 'iconMessage', font: 7, dark: true }],
     ['atk', '공격', attackButton, { icon: 'iconSwords', font: 7, dark: true }],

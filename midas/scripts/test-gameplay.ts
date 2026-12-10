@@ -28,7 +28,7 @@ import { makeBear } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
@@ -44,6 +44,7 @@ import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, c
 import { decals, graves } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
+import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
@@ -54,10 +55,13 @@ import type { Foe, Npc, Pos } from '../src/game/core/types';
 import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
-import { LIMBS, limbAttacks, ownsLimb, wornLimb } from '../src/game/player/limbs';
+import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
+import { hurt } from '../src/game/units/body';
+import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
+import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
 import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
-import { STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
+import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
 import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '../src/game/ui/sfx';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
@@ -104,7 +108,10 @@ import { canWorkNpc } from '../src/game/village/farmEconomy';
 import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
-import { dayOf } from '../src/game/core/time';
+import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
+import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
+import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
+import { applyFarm } from '../src/game/rules/farming';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
 import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRecordLines, remorsefulToday, stepSecretGiving, stepUpFor } from '../src/game/village/quirks';
@@ -117,8 +124,7 @@ import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNex
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
-import { handCost } from '../src/game/rules/stamina';
-import { eatFromBag } from '../src/game/ui/bagPanel';
+import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { logLines } from '../src/game/ui/log';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
@@ -608,13 +614,19 @@ assert.deepEqual([P.x, P.y], [wallTestX, innDoorY + 1], '문이 아닌 벽을 �
 P.x = innDoorX;
 P.y = innDoorY + 1;
 awaitWaitForMoveReset();
-move(0, -1); // 문을 통해 진입 (워프 실내는 Premade_Interior 안으로 워프)
+move(0, -1); // 문 칸에 올라선다 (워프 실내는 문 칸에서 한 걸음 더 들어가면 Premade_Interior 안으로 워프)
 if (innH.warp) {
-  assert.deepEqual([P.x, P.y], [innExitX, innExitY - 1], '워프 건물 문에 들어서면 Premade_Interior 입구로 워프해야 함');
+  assert.deepEqual([P.x, P.y], [innDoorX, innDoorY], '워프 건물 문 칸에는 그대로 올라서서 문 그림과 겹쳐 서야 함');
+  awaitWaitForMoveReset();
+  move(0, -1);
+  assert.deepEqual([P.x, P.y], [innExitX, innExitY], '문 칸에서 안쪽으로 한 걸음 더 가면 실내 출구 칸(문)에 서야 함');
   assert.equal(canStep(innExitX, innExitY, innExitX, innExitY - 1, pass), true, '워프 출구에서 실내 바닥으로 이어져야 함');
   awaitWaitForMoveReset();
   move(0, 1); // 워프 출구로 나오기
-  assert.deepEqual([P.x, P.y], [innDoorX, innDoorY + 1], '워프 출구로 나서면 바깥 문 앞 칸으로 돌아와야 함');
+  assert.deepEqual([P.x, P.y], [innDoorX, innDoorY], '실내 출구 칸에서 바깥으로 가면 바깥 문 칸에 서야 함');
+  awaitWaitForMoveReset();
+  move(0, 1);
+  assert.deepEqual([P.x, P.y], [innDoorX, innDoorY + 1], '바깥 문 칸에서 한 걸음 더 나가면 문 앞 길에 서야 함');
   assert.ok(innH.floors.length >= 25, `중앙 여관 워프 실내 바닥 타일이 충분해야 함: ${innH.floors.length}`);
   let warpProps = 0;
   for (let wy = innH.warp.y; wy < innH.warp.y + innH.warp.h; wy++) {
@@ -622,7 +634,8 @@ if (innH.warp) {
       if (tile[I(wx, wy)] === STALL) warpProps++;
     }
   }
-  assert.ok(warpProps >= 20, `중앙 여관 워프 실내 소품(Premade_Interior)이 풍성해야 함: ${warpProps}`);
+  // 소품은 받침 칸만 막으므로(그 위 칸은 지나간다) 막힌 소품 칸 수로 센다
+  assert.ok(warpProps >= 12, `중앙 여관 워프 실내 소품(Premade_Interior)이 풍성해야 함: ${warpProps}`);
 } else {
   assert.deepEqual([P.x, P.y], [innDoorX, innDoorY], '문을 통해서만 건물 출입이 가능해야 함');
   assert.equal(canStep(innDoorX, innDoorY, innDoorX, innDoorY - 1, pass), true, '문을 지나 실내 바닥으로 들어설 수 있어야 함');
@@ -830,10 +843,10 @@ const drainDialog = (pick?: string) => {
   assert.equal(dialogOpen(), false, '대화창이 닫혀야 함');
 };
 
-// 18-1. 계절 축제: 412년 12월 10일(39일째) 겨울 잔치. 영주가 심사대를 지키고, 1등이면 상금 30닢
+// 18-1. 계절 축제: 412년 겨울 10일(39일째) 겨울 잔치. 영주가 심사대를 지키고, 1등이면 상금 30닢
 {
   const fd = 39;
-  assert.equal(festivalOf(fd)?.season, '겨울', '12월 10일은 겨울 축제 날이어야 함');
+  assert.equal(festivalOf(fd)?.season, '겨울', '겨울 10일은 겨울 축제 날이어야 함');
   assert.equal(festivalOf(fd - 1), null, '축제 날이 아닌 날에는 축제가 없어야 함');
   G.festival = null;
   G.mins = fd * 1440 + FEST_OPEN;
@@ -1565,7 +1578,12 @@ P.y = testHouse.door[1] + 1;
 syncCarriedCorpse();
 awaitWaitForMoveReset();
 move(0, -1);
-const [enterX, enterY] = testHouse.warp ? [testHouse.warp.exit[0], testHouse.warp.exit[1] - 1] : testHouse.door;
+if (testHouse.warp) {
+  // 워프 건물은 문 칸에 먼저 올라서고, 한 걸음 더 가야 실내 출구 칸으로 넘어간다
+  awaitWaitForMoveReset();
+  move(0, -1);
+}
+const [enterX, enterY] = testHouse.warp ? testHouse.warp.exit : testHouse.door;
 assert.equal(P.x, enterX, '시신을 든 채로도 건물 문으로 들어갈 수 있어야 함');
 assert.equal(P.y, enterY, '시신을 든 채로도 건물 문/워프 실내에 진입해야 함');
 assert.equal(c1.x, P.x, '들고 있는 시체 위치가 주인공을 따라와야 함');
@@ -2663,7 +2681,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   G.introVisitorDone = false;
   P.story = 'main';
-  maybeIntroVisitor(61, 8 * 60 + 30); // 새해 1월 2일 08:30 (본편 2일 차)
+  maybeIntroVisitor(61, 8 * 60 + 30); // 새해 봄 2일 08:30 (본편 2일 차)
   assert.equal(G.introVisitorDone, true, '본편 2일 차 08:30에도 방문 이벤트가 작동해야 함');
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
 
@@ -3383,38 +3401,251 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.y = prevPy;
 }
 
-// 의수상점: 돈이 모자라면 못 사고, 사면 왼팔에 끼워 원거리 기술이 생긴다
+// 의수상점: 돈이 모자라면 못 사고, 사면 의수가 한 점씩(내구도 100) 가방에 들어오고, 소모품은 수만큼 들어오고, 부서진 의수는 고친다
 {
   const keeper = G.npcs.find((n) => n.job === '의수 장인');
   assert.ok(keeper, '의수 장인이 마을에 있어야 함');
   const prevMoney = G.money;
   const prevLimbs = P.limbs;
-  const prevLimb = P.limb;
   P.limbs = [];
-  P.limb = null;
   openLimbShop(keeper!);
   assert.ok(limbShopOpen() && G.paused, '의수 진열대를 열면 시간이 멈춰야 함');
-  assert.equal(limbShopPicked(), 'crossbow');
-  G.money = LIMBS.crossbow.price - 1;
+  assert.equal(limbShopPicked(), 'ironLeg', '진열대 첫 칸은 쇠받침 다리');
+  G.money = LIMBS.ironLeg.price - 1;
   assert.equal(buyPickedLimb().ok, false, '돈이 모자라면 의수를 못 사야 함');
-  G.money = LIMBS.crossbow.price + LIMBS.cannon.price;
+  G.money = LIMBS.ironLeg.price * 2;
   assert.equal(buyPickedLimb().ok, true);
-  assert.equal(G.money, LIMBS.cannon.price, '석궁 의수 값만큼 돈이 줄어야 함');
-  assert.equal(buyPickedLimb().ok, false, '이미 가진 의수는 다시 못 사야 함');
-  assert.ok(ownsLimb('crossbow') && wornLimb()?.id === 'crossbow', '산 의수를 왼팔에 끼워야 함');
-  assert.equal(limbAttacks(false)[0]?.n, LIMBS.crossbow.attack.n, '석궁 의수 쏘기가 기술 목록에 있어야 함');
-  assert.ok((limbAttacks(false)[0]?.range ?? 0) > 1, '의수 기술은 원거리여야 함');
-  assert.equal(limbAttacks(true).length, 0, '헤엄칠 때는 의수 기술을 못 써야 함');
-  limbShopStep(1);
-  assert.equal(limbShopPicked(), 'cannon');
+  assert.equal(buyPickedLimb().ok, true, '같은 다리 의수를 둘 살 수 있어야 함(두 다리)');
+  assert.equal(G.money, 0, '쇠받침 다리 두 점 값만큼 돈이 줄어야 함');
+  assert.equal(P.limbs!.length, 2);
+  assert.ok(P.limbs!.every((l) => l.id === 'ironLeg' && l.dur === LIMB_MAX_DUR && !l.broken && !l.on), '산 의수는 내구도 가득, 끼우지 않은 채 가방에');
+  assert.ok(describeItem('limb:0').includes('내구도 100/100') && describeItem('limb:0').startsWith(LIMBS.ironLeg.desc), '가방 설명에 상점 설명과 내구도가 보여야 함');
+  // 소모품: 화살 묶음은 5발, 값 10닢
+  while (limbShopPicked() !== 'crossbowBolt') limbShopStep(1);
+  G.money = 10;
+  const bolts = countItem(P.inv, 'crossbowBolt');
   assert.equal(buyPickedLimb().ok, true);
+  assert.equal(countItem(P.inv, 'crossbowBolt'), bolts + 5, '쇠뇌 화살 묶음은 5발이 들어와야 함');
   assert.equal(G.money, 0);
-  assert.ok(wornLimb()?.id === 'cannon' && limbAttacks(false)[0]?.blast, '대포 의수로 바꿔 끼우고 둘레 폭발 기술이 생겨야 함');
+  assert.equal(describeItem('crossbowBolt'), '쇠뇌 팔에 맞게 짧게 깎은 화살이다.');
+  // 수리: 부서진 의수만, 의수 값의 1/5
+  while (limbShopPicked() !== 'repair') limbShopStep(1);
+  G.money = 1000;
+  assert.equal(buyPickedLimb().ok, false, '부서진 의수가 없으면 고칠 것이 없다');
+  P.limbs![1].broken = true;
+  assert.equal(buyPickedLimb().ok, true);
+  assert.ok(!P.limbs![1].broken && G.money === 1000 - LIMBS.ironLeg.price / 5, '수리 값은 의수 값의 1/5');
+  // 옛 저장의 석궁·대포 의수는 쇠뇌 팔·화포 팔로 옮긴다
+  assert.deepEqual(migrateLimbs(['crossbow', 'cannon']).map((l) => l.id), ['crossbowArm', 'cannonArm']);
   closeLimbShop();
   assert.ok(!limbShopOpen(), '나가면 진열대가 닫혀야 함');
   G.money = prevMoney;
   P.limbs = prevLimbs;
-  P.limb = prevLimb;
+}
+
+// 팔다리를 잃은 불이익: 한 팔 손일 3배·두 팔 5배, 한 다리 걸음 2배·두 다리 3배. 오른팔 친구는 배부르면 팔로 친다
+{
+  const prevBody = JSON.parse(JSON.stringify(P.body));
+  const prevArm = P.arm ? { ...P.arm } : null;
+  const reset = () => { for (const k of ['왼팔', '오른팔', '왼다리', '오른다리'] as const) { P.body[k].hp = P.body[k].max; P.body.trans[k] = false; } P.arm = null; };
+  reset();
+  assert.equal(missingArms(P), 0);
+  assert.equal(armWorkExtra(P, '괭이질'), 0, '멀쩡하면 손일에 시간이 더 들지 않는다');
+  P.body['왼팔'].hp = 0;
+  assert.equal(missingArms(P), 1);
+  assert.equal(armWorkMul(P), 3, '한 팔이면 손일 3배');
+  assert.equal(armWorkExtra(P, '괭이질'), 2, '밭일 한 턴에 두 턴이 더 든다');
+  assert.equal(armWorkExtra(P, '땅 파기', 45), 90, '시신 묻기 45턴이면 90턴이 더 든다');
+  assert.ok(armWorkWhy(P, '괭이질')?.includes('한 팔로 괭이질을'), '이유 문구가 있어야 함');
+  assert.equal(handCost(P, 10), Math.round(10 * 1.5 * hungerCostMul(P.full)), '한 팔이면 손일 기력 1.5배');
+  P.body.trans['오른팔'] = true;
+  assert.equal(armWorkMul(P), 5, '두 팔(굳힌 팔 포함)이면 손일 5배');
+  reset();
+  // 오른팔 친구: 잘린 오른팔 자리에 묶였다. 배부르면 팔 노릇, 굶주리면(60 이상) 잃은 팔
+  P.body['오른팔'].hp = 0;
+  P.arm = { name: '친구', hunger: 10 };
+  assert.equal(missingArms(P), 0, '배부른 친구 팔은 팔로 친다');
+  P.arm.hunger = FRIEND_ARM_HUNGRY;
+  assert.equal(missingArms(P), 1, '굶주린 친구 팔은 잃은 팔로 친다');
+  assert.ok(armWorkWhy(P, '물 주기')?.includes('굶주려 말을 듣지 않는다'), '친구가 굶주린 이유를 알려야 함');
+  reset();
+  P.body['왼다리'].hp = 0;
+  assert.equal(legStepMul(P), 2, '한 다리면 걸음 2배');
+  P.body['오른다리'].hp = 0;
+  assert.equal(legStepMul(P), 3, '두 다리면 걸음 3배');
+  for (const k of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body[k] = prevBody[k];
+  P.body.trans = prevBody.trans;
+  P.arm = prevArm;
+}
+
+// 4단계 다리 의수: 잃은 다리에만 끼우고, 끼우면 그 다리 불이익이 사라진다. 닳으면(0) 불이익이 돌아오고, 맞으면 부서져 수리해야 한다
+{
+  const prevBody = JSON.parse(JSON.stringify(P.body));
+  const prevLimbs = P.limbs;
+  const prevInv = JSON.parse(JSON.stringify(P.inv));
+  const prevArm = P.arm ? { ...P.arm } : null;
+  for (const k of ['왼팔', '오른팔', '왼다리', '오른다리'] as const) { P.body[k].hp = P.body[k].max; P.body.trans[k] = false; }
+  P.arm = null;
+  P.limbs = [];
+  const iron = gainLimb('ironLeg');
+  assert.ok(wearLimb(iron), '다리가 멀쩡하면 다리 의수를 못 낀다');
+  P.body['왼다리'].hp = 0;
+  assert.equal(missingLegs(P), 1);
+  assert.equal(wearLimb(iron), null, '잃은 왼다리에는 낀다');
+  assert.equal(iron.on, '왼다리');
+  assert.equal(missingLegs(P), 0, '움직이는 다리 의수를 끼우면 그 다리 불이익이 없다');
+  assert.equal(legStepMul(P), 1);
+  assert.ok(wearLimb(gainLimb('springLeg')), '빈 잃은 다리가 없으면 두 번째 다리 의수는 못 낀다');
+  // 쇠받침: 밀림·휘청임을 버티고 그때마다 -5
+  assert.equal(holdingIronLeg(), iron);
+  wearDown(iron, 5);
+  assert.equal(iron.dur, 95, '한 번 버티면 내구도 -5');
+  wearDown(iron, 200);
+  assert.equal(iron.dur, 0);
+  assert.ok(!working(iron) && !holdingIronLeg(), '내구도 0이면 버티지 못한다');
+  assert.equal(missingLegs(P), 1, '내구도 0이면 다리 불이익이 돌아온다');
+  assert.ok(logLines.some((l) => l.t.includes('쇠받침이 닳아')), '닳은 이유가 기록창에 나와야 함');
+  // 기름: +50, 최대 100, 기름이 없으면 못 먹인다
+  assert.ok(oilLimb(iron), '기름이 없으면 못 먹인다');
+  addItem(P.inv, 'limbOil', 3);
+  assert.equal(oilLimb(iron), null);
+  assert.equal(iron.dur, 50);
+  oilLimb(iron);
+  assert.equal(iron.dur, 100, '기름 두 번이면 가득');
+  assert.ok(oilLimb(iron), '가득이면 기름을 먹이지 않는다');
+  // 용수철: 오른다리를 잃고 끼우면 전투 이동 +1, 한 칸마다 -1
+  P.body['오른다리'].hp = 0;
+  const spring = P.limbs!.find((l) => l.id === 'springLeg')!;
+  assert.equal(springMoveBonus(), 0);
+  assert.equal(wearLimb(spring), null);
+  assert.equal(spring.on, '오른다리');
+  assert.equal(springMoveBonus(), 1, '용수철 다리는 전투 이동 +1');
+  springCombatStep();
+  springCombatStep();
+  assert.equal(spring.dur, 98, '전투에서 한 칸 걸을 때마다 -1');
+  // 싸움에서 의수 자리를 맞으면 살 대신 의수가 부서진다. 기름은 안 듣고 수리해야 한다
+  assert.deepEqual(limbTargets().sort(), ['오른다리', '왼다리'].sort());
+  let r = hurt(P.body, 3, ['왼다리']);
+  for (let i = 0; i < 500 && !r.prosthetic; i++) r = hurt(P.body, 0, ['왼다리']);
+  assert.ok(r.prosthetic && r.part === '왼다리', '의수 자리도 맞을 수 있어야 함');
+  assert.equal(breakLimbAt('왼다리'), iron);
+  assert.ok(iron.broken && !working(iron) && missingLegs(P) === 1, '부서지면 불이익이 돌아온다');
+  assert.ok(oilLimb(iron)?.includes('고쳐야'), '부서진 의수는 기름으로 안 된다');
+  assert.ok(!limbTargets().includes('왼다리'), '부서진 의수는 더 맞지 않는다');
+  takeOffLimb(spring);
+  assert.equal(spring.on, null);
+  for (const k of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body[k] = prevBody[k];
+  P.body.trans = prevBody.trans;
+  P.limbs = prevLimbs;
+  P.inv = prevInv;
+  P.arm = prevArm;
+}
+
+// ───────── 한 계절 작물 5종 (비율 2.0 · 27/57일 · 하루 더 버팀) ─────────
+// 한 계절이 30일이 되면서(core/time.ts) 80일·170일이던 것을 일수·값 모두 1/3로 줄였다 (하루 이익은 그대로)
+{
+  const PREMIUM = ['whiteBellflower', 'honeyMelon', 'basinSongi', 'snowGinseng', 'goldSunflower'];
+  assert.deepEqual(CROP_IDS.slice(-6, -1), PREMIUM, '한 계절 작물은 crops.json 뒤에 붙는다 (저장이 순서 번호를 쓴다)');
+  assert.equal(CROP_IDS.at(-1), 'skyStalk', '하늘줄기는 맨 뒤');
+  const dayProfit = (c: (typeof CROPS)[string]) => ((c.harvestYield ?? 1) * c.salePrice - c.seedPrice) / c.growthDays;
+  const bestNormal = Math.max(...CROP_IDS.map((id) => CROPS[id]).filter((c) => !c.premium && !c.regrows).map(dayProfit));
+  for (const id of PREMIUM) assert.ok(CROPS[id].growthDays < 30 || id === 'goldSunflower', `${CROPS[id].name}는 한 계절(30일) 안에 여문다`);
+  assert.ok(CROPS.goldSunflower.growthDays < 60, '금빛해바라기는 두 계절(60일) 안에 여문다');
+  for (const id of PREMIUM) {
+    const c = CROPS[id];
+    const ratio = ((c.harvestYield ?? 1) * c.salePrice) / c.seedPrice;
+    assert.ok(c.premium && Math.abs(ratio - 2) < 0.01, `${c.name} 비율 2.0 (지금 ${ratio.toFixed(3)})`);
+    const vs = dayProfit(c) / bestNormal;
+    assert.ok(vs >= 1.5, `${c.name} 하루 이익이 일반 작물 최고의 1.5배 이상 (지금 ${vs.toFixed(2)})`);
+    assert.ok(c.desc.includes('초에 심어야'), `${c.name} 설명에 철 초에 심으라는 말`);
+  }
+  // 빈 칸 하나를 빌려 규칙만 시험한다
+  const i = cropRules.plantKind.findIndex((k, j) => !k && j > 0);
+  const reset = () => cropRules.clearPlant(i);
+  // 금빛해바라기: 젖은 자정 growthDays번이면 여문다
+  cropRules.plant(i, 'goldSunflower', false);
+  for (let d = 0; d < CROPS.goldSunflower.growthDays; d++) cropRules.growAt(i, true);
+  assert.equal(cropRules.plantStage[i], CROPS.goldSunflower.growthDays + 1);
+  assert.ok(cropRules.isRipe(i), 'growthDays번 젖은 자정이 지나면 여문다');
+  assert.equal(cropRules.seasonTurnAt(i, '겨울'), false, '다 익은 작물은 철이 바뀌어도 죽지 않는다');
+  reset();
+  // 27일 작물: 철 4일째에 심어도 철 바뀌는 자정(성장이 먼저)에 여물어 살아남는다
+  const bellDays = CROPS.whiteBellflower.growthDays;
+  cropRules.plant(i, 'whiteBellflower', false);
+  for (let d = 0; d < bellDays; d++) cropRules.growAt(i, true);
+  assert.ok(cropRules.isRipe(i) && !cropRules.seasonTurnAt(i, '여름'));
+  reset();
+  cropRules.plant(i, 'whiteBellflower', false);
+  for (let d = 0; d < bellDays - 1; d++) cropRules.growAt(i, true);
+  assert.ok(!cropRules.isRipe(i) && cropRules.seasonTurnAt(i, '여름') && cropRules.isDead(i), '하루 모자라면 철이 바뀔 때 말라 죽는다');
+  reset();
+  // 하루 더 버팀: 일반 작물은 마른 자정 2번에 시들고 3번에 죽는다. 한 계절 작물은 3번에 시들고 4번에 죽는다
+  const dryNights = (id: string, n: number) => {
+    cropRules.plant(i, id, false);
+    for (let d = 0; d < n; d++) cropRules.growAt(i, false);
+    const s = cropRules.isDead(i) ? 'dead' : cropRules.isWilted(i) ? 'wilt' : 'ok';
+    reset();
+    return s;
+  };
+  assert.deepEqual([2, 3].map((n) => dryNights(WHEAT_ID, n)), ['wilt', 'dead']);
+  assert.deepEqual([2, 3, 4].map((n) => dryNights('snowGinseng', n)), ['ok', 'wilt', 'dead']);
+  // 그림: 4장을 자라는 날에 비율로 펼친다. 완숙은 마지막 그림, 기존 작물은 성장도마다 한 칸 그대로
+  const ginseng = CROPS.snowGinseng;
+  const gRipe = cropRules.ripeStageOf(ginseng);
+  const frames = Array.from({ length: gRipe }, (_, k) => cropRules.growthFrame(ginseng, k + 1));
+  assert.deepEqual([frames[0], frames[gRipe - 1]], [0, 3]);
+  assert.ok(frames.every((f, k) => k === 0 || f >= frames[k - 1]), '자라는 그림은 뒤로 가지 않는다');
+  assert.deepEqual(new Set(frames).size, 4, '네 그림을 모두 쓴다');
+  const wheat = CROPS[WHEAT_ID];
+  for (let s = 1; s <= cropRules.ripeStageOf(wheat); s++) assert.equal(cropRules.growthFrame(wheat, s), s - 1, '기존 작물 그림은 그대로');
+  assert.equal(cropRules.growthFrame(wheat, cropRules.OVERNIGHT_SEED), 0, '하룻밤 씨앗은 씨앗 그림');
+}
+
+// ───────── 달력: 한 해 = 네 달, 한 달(30일) = 한 계절 ─────────
+{
+  assert.equal(YEAR_DAYS, 120);
+  assert.deepEqual(calOf(0), { year: 412, month: 3, day: 1, season: '가을' }, '첫날은 412년 가을 1일');
+  assert.equal(seasonOf(29), '가을');
+  assert.equal(seasonOf(30), '겨울', '30일 뒤 겨울');
+  assert.deepEqual(calOf(60), { year: 413, month: 1, day: 1, season: '봄' }, '60일째가 새해 봄 1일');
+  assert.equal(seasonOf(90), '여름');
+  assert.equal(seasonOf(180), '봄', '한 해(120일) 뒤 다시 봄');
+  assert.equal(dayLabel(39), '겨울 10일');
+  for (const id of ['springShepherd', 'fieldPea', 'basinPotato', 'dewPeony', 'vineBean']) assert.equal(CROPS[id].growthDays, 25, `${CROPS[id].name}는 25일`);
+  for (const id of CROP_IDS) assert.ok(CROPS[id].seedDesc && describeItem(CROPS[id].seedItem).startsWith(CROPS[id].seedDesc), `${CROPS[id].name} 씨앗 설명`);
+}
+
+// ───────── 하늘줄기: 1만 닢, 한 해(120일) 동안 물 없이 자라고, 다 자라면 타고 올라 빈 하늘섬에 간다 ─────────
+{
+  const sky = CROPS.skyStalk;
+  assert.ok(sky.sky && sky.noWater && sky.premium && sky.seedPrice === 10000 && sky.growthDays === YEAR_DAYS, '하늘줄기 값·자람');
+  assert.ok(STORE_SEEDS.some((w) => w.item === 'skyStalkSeed' && w.price === 10000), '잡화점이 하늘줄기 씨앗을 판다');
+  assert.ok(SKY && SKY_LAND && onSky(...SKY_LAND) && pass(...SKY_LAND), '하늘섬 땅에 설 수 있다');
+  // 집 앞 밭 빈 고랑을 빌린다
+  const i = tile.findIndex((t, j) => t === HOME_FIELD && !cropRules.plantKind[j]);
+  assert.ok(i >= 0);
+  const fx = i % W, fy = Math.floor(i / W);
+  cropRules.plant(i, 'skyStalk', false);
+  for (let d = 0; d < YEAR_DAYS - 1; d++) cropRules.growAt(i, false); // 물을 한 번도 안 줘도
+  assert.ok(!cropRules.isRipe(i) && !cropRules.isWilted(i) && !cropRules.isDead(i), '물 없이 자라고 마르지 않는다');
+  for (const s of ['봄', '여름', '가을', '겨울'] as const) assert.equal(cropRules.seasonTurnAt(i, s), false, '철이 바뀌어도 죽지 않는다');
+  cropRules.growAt(i, false);
+  assert.ok(cropRules.isRipe(i), '120번째 자정에 다 자란다');
+  // 낫으로 베지 않는다
+  const prev = { x: P.x, y: P.y, facing: P.facing, stamina: P.stamina, skyFrom: P.skyFrom };
+  P.x = fx; P.y = fy + 1; P.facing = [0, -1]; P.stamina = 100;
+  const r = applyFarm(P, i, 'sickle');
+  assert.ok(r.status === 'failed' && cropRules.isRipe(i), '다 자란 하늘줄기는 낫으로 거두지 않는다');
+  // 타고 오르고 내려온다
+  assert.equal(ripeStalkNear(), i);
+  let turns = 0;
+  const fakeAct = (n: number) => { turns += n; };
+  assert.equal(climbUp(fakeAct), null);
+  assert.ok(onSkyIsland() && P.x === SKY_LAND![0] && P.y === SKY_LAND![1] && turns === 30, '한 시간 걸려 하늘섬에 닿는다');
+  climbDown(fakeAct);
+  assert.ok(!onSkyIsland() && P.x === fx && P.y === fy + 1 && !P.skyFrom, '오른 자리로 내려온다');
+  cropRules.clearPlant(i);
+  Object.assign(P, prev);
 }
 
 function awaitWaitForMoveReset() {

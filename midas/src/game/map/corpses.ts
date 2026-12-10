@@ -22,6 +22,7 @@ import { dayOf, hourOf } from '../core/time';
 import type { Corpse, Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
+import { armWorkExtra } from '../player/limbLoss';
 import { seen } from '../render/screen';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
@@ -33,7 +34,7 @@ import { noteMinorCrime } from '../village/federation';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { takePocketCash } from '../village/storage';
-import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, tile } from './map';
+import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, tile, underArt } from './map';
 import { cheb } from './path';
 import { SOIL } from './tiles';
 import { addDecal, decals, digGrave, graveSpot } from './traces';
@@ -393,7 +394,7 @@ export function burialSpotForP(): [number, number] | null {
     if (x < 8 || y < 0 || x >= W || y >= H) continue;
     if (Math.hypot(x - 12, y - 21) > 10) continue;
     const i = I(x, y);
-    if (tile[i] === SOIL && !decals.has(i)) return [x, y];
+    if (tile[i] === SOIL && !decals.has(i) && !underArt.has(i)) return [x, y];
   }
   return null;
 }
@@ -483,7 +484,8 @@ export function buryCarriedCorpse(act: (n: number) => void): boolean {
   );
   for (const m of c.home ? family(c.home) : []) addBond(m, 15);
   if (c.home && family(c.home).length) rumorOf('playerBuried', { who: c.name }, P.fugitive ? ' 팔에 뭘 단 그 애였다나.' : '');
-  act(c.kind === 'twisted' ? 60 : 45);
+  const dig = c.kind === 'twisted' ? 60 : 45;
+  act(dig + armWorkExtra(P, '땅 파기', dig)); // 한 팔로 삽질하면 3배 (player/limbLoss.ts)
   return true;
 }
 
@@ -507,7 +509,7 @@ export function burnCarriedCorpse(act: (n: number) => void): boolean {
     for (const m of family(c.home!)) addBond(m, -15);
     rumorOf('corpseBurned', { who: c.name });
   }
-  act(30);
+  act(30 + armWorkExtra(P, '시신 태우기', 30));
   return true;
 }
 

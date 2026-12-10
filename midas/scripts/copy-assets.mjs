@@ -210,6 +210,107 @@ for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_') && !img
   n++;
 }
 
+// 작물 시트 넓히기: 원본 crops.png(240×88) 아래에 색만 바꾼 작물 줄을 붙인다.
+// 한 줄은 원본 한 작물 줄(그룹 너비 80, 높이 16)을 같은 x 자리에 그대로 옮긴 것이라
+// crops.json의 growthX·harvestX는 원본 작물과 같은 값을 쓰고 y만 새 줄을 가리킨다.
+// 새 줄 y = 88, 104, 120, … (CROP_EXTRA 순서). 줄을 끼워 넣지 말고 끝에만 붙인다.
+{
+  const sheet = PNG.sync.read(readFileSync(join(out, 'world/crops.png')));
+  // from: [그룹 x0, 원본 y], hue: [바꿀 색상 범위 시작°, 끝°] → to°, sat·lit는 채도·밝기 곱
+  // headIcon: 다 자란 그림의 윗부분(꽃)을 거둔 것 아이콘 칸에 복사한다
+  const CROP_EXTRA = [
+    { name: '봄냉이(상추)', from: [80, 64], hue: [60, 200], to: 85, sat: 0.85, lit: 0.82 },
+    { name: '들완두(가지)', from: [0, 16], hue: [250, 330], to: 95, sat: 0.9, lit: 1.35 },
+    { name: '이슬작약(해바라기)', from: [80, 16], hue: [25, 65], to: 335, sat: 0.95, lit: 1.1, minSat: 0.45, headIcon: [128, 4] },
+    { name: '덩굴콩(딸기)', from: [0, 32], hue: [330, 25], to: 280, sat: 0.7, lit: 1.0 },
+    // 한 계절 작물(비율 2.0). 원본 호박·토마토·고추·상추 줄은 나중 여름·가을 작물 몫으로 남긴다
+    { name: '꿀수박(호박)', from: [0, 0], hue: [10, 50], to: 105, sat: 0.85, lit: 0.85 },
+    { name: '백도라지(비트)', from: [0, 48], hue: [300, 20], to: 275, sat: 0.3, lit: 1.7 },
+    // 마늘은 흰빛이라 채도가 거의 없다: minSat 0으로 흰 부분까지 잡고 satAdd로 누런 기를 더한다. 잎(초록)은 그대로
+    { name: '눈인삼(마늘)', from: [160, 32], hue: [170, 75], to: 38, sat: 1, satAdd: 0.45, lit: 0.95, minSat: 0 },
+    // 하룻밤 씨앗 아이콘이 원본 해바라기 씨앗 봉투를 빌려 쓰므로, 금빛해바라기는 따로 진한 금빛 줄을 둔다
+    { name: '금빛해바라기(해바라기)', from: [80, 16], hue: [15, 70], to: 36, sat: 1.5, satAdd: 0.2, lit: 0.95, minSat: 0.08 },
+    // 원본 시트에 버섯이 없다: 감자 줄에서 씨앗 칸만 빌리고, 자람·거둔 것 칸은 Gloom Hollows 소품의
+    // 작은 보라 버섯을 줄여 붙인 뒤 갈색(송이)으로 칠한다. box는 Props.png 안 [x, y, w, h], shrink는 줄이는 배수
+    {
+      name: '분지송이(버섯 소품)', from: [160, 0], hue: [270, 345], to: 26, sat: 1.1, satAdd: 0.1, lit: 1.05,
+      clear: [32, 40, 48, 64],
+      paste: [
+        { box: [929, 112, 15, 8], shrink: 2, cell: 32 },
+        { box: [876, 102, 14, 18], shrink: 2, cell: 40 },
+        { box: [853, 97, 16, 23], shrink: 2, cell: 48 },
+        { box: [904, 101, 14, 19], shrink: 3, cell: 64 },
+      ],
+    },
+    // 하늘줄기(y 232): 옥수수 줄기를 하늘빛으로. 다 자란 줄기는 게임이 위로 길게 이어 그린다 (render/ground.ts skyStalkImg)
+    { name: '하늘줄기(옥수수)', from: [80, 32], hue: [40, 170], to: 185, sat: 0.8, lit: 1.15 },
+  ];
+  const gloomProps = PNG.sync.read(readFileSync(join(src, 'Minifantasy_Gloom_Hollows_v1.0/Minifantasy_Gloom_Hollows_Assets/Props/Props.png')));
+  const H0 = sheet.height;
+  const big = new PNG({ width: sheet.width, height: H0 + CROP_EXTRA.length * 16 });
+  sheet.data.copy(big.data, 0, 0, sheet.data.length);
+  const rgb2hsl = (r, g, b) => {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    if (!d) return [0, 0, l];
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [h * 60, s, l];
+  };
+  const hsl2rgb = (h, s, l) => {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return [r, g, b].map((v) => Math.round((v + m) * 255));
+  };
+  const inHue = (h, [a, b]) => (a <= b ? h >= a && h <= b : h >= a || h <= b);
+  CROP_EXTRA.forEach((e, k) => {
+    const [x0, sy] = e.from, dy = H0 + k * 16;
+    const px = (x, y) => (y * big.width + x) * 4;
+    for (let y = 0; y < 16; y++) for (let x = x0; x < x0 + 80; x++) big.data.copy(big.data, px(x, dy + y), px(x, sy + y), px(x, sy + y) + 4);
+    // clear: 빌려 온 줄에서 쓰지 않을 칸(그룹 안 x)을 투명하게 비운다
+    for (const cx of e.clear ?? []) for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) big.data.fill(0, px(x0 + cx + x, dy + y), px(x0 + cx + x, dy + y) + 4);
+    // paste: 다른 시트의 그림을 shrink배 줄여 칸 아래·가운데에 붙인다.
+    // 줄일 때 shrink×shrink 칸에서 가장 많이 나온 불투명 색을 골라 원래 팔레트를 지킨다
+    for (const p of e.paste ?? []) {
+      const [bx, by, bw, bh] = p.box, k = p.shrink;
+      const w = Math.ceil(bw / k), h = Math.ceil(bh / k);
+      const ox = x0 + p.cell + Math.floor((8 - w) / 2), oy = dy + 16 - h;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const votes = new Map();
+        for (let yy = 0; yy < k; yy++) for (let xx = 0; xx < k; xx++) {
+          const sx = bx + x * k + xx, sy2 = by + y * k + yy;
+          if (sx >= bx + bw || sy2 >= by + bh) continue;
+          const si = (sy2 * gloomProps.width + sx) * 4;
+          if (gloomProps.data[si + 3] < 128) continue;
+          const key = gloomProps.data.readUInt32BE(si);
+          votes.set(key, (votes.get(key) ?? 0) + 1);
+        }
+        if (!votes.size) continue;
+        const best = [...votes].sort((a, b) => b[1] - a[1])[0][0];
+        big.data.writeUInt32BE(best, px(ox + x, oy + y));
+      }
+    }
+    if (e.headIcon) {
+      // 거둔 것 칸(x0+64)의 아래 8줄을 비우고, 다 자란 그림 윗부분 8줄을 넣는다
+      const [hx, hy] = e.headIcon;
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        const d = px(x0 + 64 + x, dy + 8 + y);
+        big.data.copy(big.data, d, px(hx + x, dy + hy + y), px(hx + x, dy + hy + y) + 4);
+      }
+    }
+    for (let y = 0; y < 16; y++) for (let x = x0; x < x0 + 80; x++) {
+      const i = px(x, dy + y);
+      if (!big.data[i + 3]) continue;
+      const [h, s, l] = rgb2hsl(big.data[i], big.data[i + 1], big.data[i + 2]);
+      if (s < (e.minSat ?? 0.2) || !inHue(h, e.hue)) continue;
+      const [r, g, b] = hsl2rgb(e.to, Math.min(1, s * e.sat + (e.satAdd ?? 0)), Math.min(0.92, l * e.lit));
+      big.data[i] = r; big.data[i + 1] = g; big.data[i + 2] = b;
+    }
+  });
+  writeFileSync(join(out, 'world/crops.png'), PNG.sync.write(big));
+  n++;
+}
+
 // Tiled 마을이 참조하는 시트만 게임 자산으로 복사한다.
 const townDir = join(root, '..', '등잔주-Tiled');
 const townXml = readFileSync(join(townDir, '등잔주-광장마을.tmx'), 'utf8');

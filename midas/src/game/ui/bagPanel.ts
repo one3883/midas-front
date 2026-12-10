@@ -6,7 +6,8 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { CROP_IDS, CROPS } from '../map/crops';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
-import { ITEM_NAMES, removeItem } from '../player/inventory';
+import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
+import { LIMBS, LIMB_SUPPLIES, durLabel, freeSlots, oilLimb, ownedLimbs, takeOffLimb, wearLimb, type LimbId } from '../player/limbs';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
 import { gainStamina } from '../player/stamina';
@@ -45,6 +46,13 @@ const RELIC_DESC: Record<string, string> = {
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
 
 export function describeItem(id: string): string {
+  // 가진 의수 한 점: 'limb:<번호>' (P.limbs 위치). 상점 설명 + 내구도
+  if (id.startsWith('limb:')) {
+    const l = ownedLimbs()[Number(id.slice(5))];
+    return l ? `${LIMBS[l.id as LimbId].desc} ${durLabel(l)}${l.on ? ` · ${l.on}에 끼움` : ''}.` : '';
+  }
+  const supply = LIMB_SUPPLIES.find((s) => s.item === id);
+  if (supply) return supply.desc;
   if (id === 'money') return '연방 통일화폐.';
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
@@ -74,9 +82,9 @@ export function describeItem(id: string): string {
   }
   if (id === 'overnightSeed') return '철을 가리지 않고 하룻밤에 다 자란다. 씨를 남기지 않는다.';
   const sc = seedCrop(id);
-  if (sc) return `${sc.sowingSeasons.join('·')}에 심는다. ${sc.growthDays}일이면 거둔다.`;
+  if (sc) return `${sc.seedDesc} ${sc.sowingSeasons.length === 4 ? '아무 철에나' : `${sc.sowingSeasons.join('·')}에`} 심는다. ${sc.growthDays}일이면 ${sc.sky ? '다 자란다' : '거둔다'}.`;
   const crop = CROPS[id];
-  if (crop) return `거둔 ${crop.name}. ${J(`한 ${crop.unit}`, '으로', '로')} ${crop.foodMeals}끼를 먹는다.`;
+  if (crop) return `${crop.desc} ${J(`한 ${crop.unit}`, '으로', '로')} ${crop.foodMeals}끼를 먹는다.`;
   const good = GOODS[id];
   if (good) {
     if (good.desc) return good.desc;
@@ -127,6 +135,10 @@ function entries(): Entry[] {
   }
   if (P.hair) e.push({ id: 'hair', name: '바꾼 머리카락', n: P.hair, desc: '' });
   for (const s of P.inv) if (s.n > 0) e.push({ id: s.id, name: ITEM_NAMES[s.id] ?? s.id, n: s.n, desc: '' });
+  // 의수는 내구도가 저마다 달라서 한 점씩 칸을 차지한다. 끼운 것도 여기서 보고 빼거나 기름을 먹인다
+  ownedLimbs().forEach((l, i) => {
+    e.push({ id: `limb:${i}`, name: `${LIMBS[l.id as LimbId].name}${l.on ? `(${l.on})` : ''}`, n: 1, desc: '' });
+  });
   return e.map((x) => ({ ...x, desc: describeItem(x.id) }));
 }
 
@@ -234,6 +246,13 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
       text(head, x + 12, dy, 9, GOLD);
       wrap(it.desc, 7, W - 24).slice(0, 3).forEach((l, i) => text(l, x + 12, dy + 12 + i * 9, 7, DIM));
     });
+    const limb = it.id.startsWith('limb:') ? ownedLimbs()[Number(it.id.slice(5))] : null;
+    if (limb) {
+      // 의수: 끼우기(잃은 자리가 있을 때)·빼기, 의수 기름 먹이기
+      if (limb.on) button('bag-limb-off', x + W - 98, y + H - 22, '빼기', () => takeOffLimb(limb), {}, 42);
+      else button('bag-limb-on', x + W - 98, y + H - 22, '끼우기', () => { const why = wearLimb(limb); if (why) log(why); }, { disabled: !freeSlots(limb).length }, 42);
+      button('bag-limb-oil', x + W - 170, y + H - 22, '기름 먹이기', () => { const why = oilLimb(limb); if (why) log(why); }, { disabled: countItem(P.inv, 'limbOil') <= 0 }, 68);
+    }
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
       if (!P.gone && !P.fugitive && P.home) {

@@ -16,6 +16,7 @@ import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { startingInventory } from './player/inventory';
+import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELIC_FIRST, ownedRelics } from './player/relics';
 import { renameOldNote, restoreSchool, saveSchool } from './prologue/ch3';
@@ -432,8 +433,9 @@ export function loadGame() {
   P.skeletonKey ??= 0;
   P.soap ??= 0;
   P.rubberBand ??= 0;
-  P.limbs ??= []; // 의수가 생기기 전에 저장한 판
-  P.limb ??= null;
+  // 의수가 생기기 전 판은 빈 목록, 옛 석궁·대포 의수 판은 쇠뇌 팔·화포 팔 한 점씩으로 옮긴다
+  P.limbs = migrateLimbs(P.limbs);
+  delete (P as { limb?: unknown }).limb;
   P.fishSkill ??= 0;
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;

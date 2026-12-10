@@ -3,7 +3,7 @@
 //   중앙 여관 주인 브리핑(player/actions.ts), 시작 직후 소식 방문자(village/events.ts)가 함께 쓴다.
 
 import { G } from '../core/state';
-import { calOf } from '../core/time';
+import { dayLabel } from '../core/time';
 import type { SupplyCrisisKind } from '../core/types';
 import { CROPS } from '../map/crops';
 import { houses } from '../map/map';
@@ -68,8 +68,7 @@ export function recentChronicleLines(limit = 3): string[] {
     .slice(-limit)
     .reverse()
     .map((e) => {
-      const c = calOf(e.day);
-      return `[${c.month}월 ${c.day}일] ${e.text}`;
+      return `[${dayLabel(e.day)}] ${e.text}`;
     });
 }
 
