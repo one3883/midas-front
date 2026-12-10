@@ -1076,7 +1076,9 @@ addItem(P.inv, keepItem);
 const gruffLine = giveGift(qGruff, keepItem);
 const gruffSurface = (quirkLinesData as { gruffCaring: { surface: string[] } }).gruffCaring.surface;
 {
-  assert.ok(gruffSurface.includes(gruffLine!), '선물엔 퉁명한 말만 한다');
+  // 대사 틀의 {item} 같은 빈칸은 채워져 나오므로, 빈칸 자리는 아무 글자나 맞는 것으로 본다
+  const fromTemplate = (t: string) => new RegExp('^' + t.split(/\{\w+\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+') + '$');
+  assert.ok(gruffSurface.some((t) => fromTemplate(t).test(gruffLine!)), '선물엔 퉁명한 말만 한다');
   assert.equal(qGruff.keepsake?.item, keepItem, '받은 물건을 간직한다');
   assert.equal(quirkLine(qGruff), null, '받은 날엔 티를 내지 않는다');
   qGruff.keepsake!.day = qD - 2;
@@ -1306,11 +1308,11 @@ saveGame();
 P.full = 99;
 loadGame();
 assert.equal(P.full, 42, '저장 후 불러와도 P.full이 보존되어야 함');
-const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v13')!);
+const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v14')!);
 delete oldRaw.P.full;
 delete oldRaw.P.breakfastDay;
 delete oldRaw.P.dinnerDay;
-localStorage.setItem('midas-deungjan-v13', JSON.stringify(oldRaw));
+localStorage.setItem('midas-deungjan-v14', JSON.stringify(oldRaw));
 loadGame();
 assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
 
@@ -2718,15 +2720,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.paused, false, '저장 전 paused=false여야 함');
   assert.equal(G.monthRun, null, '저장 전 monthRun=null이어야 함');
   saveGame();
-  const rawSave = JSON.parse(storage.get('midas-deungjan-v13')!);
+  const rawSave = JSON.parse(storage.get('midas-deungjan-v14')!);
   assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   delete rawSave.introVisitorDone;
-  storage.set('midas-deungjan-v13', JSON.stringify(rawSave));
+  storage.set('midas-deungjan-v14', JSON.stringify(rawSave));
   loadGame();
   assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
   G.introVisitorDone = true;
   saveGame();
-  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v13')!);
+  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v14')!);
   assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   loadGame();
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
@@ -2906,10 +2908,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // save/load 호환 검증 (구 세이브 mystery 누락 복구 + 신 세이브 유지)
   saveGame();
-  const savedM = JSON.parse(storage.get('midas-deungjan-v13')!);
+  const savedM = JSON.parse(storage.get('midas-deungjan-v14')!);
   assert.ok(savedM.mystery && savedM.mystery.foreignPlotClue === true);
   delete savedM.mystery;
-  storage.set('midas-deungjan-v13', JSON.stringify(savedM));
+  storage.set('midas-deungjan-v14', JSON.stringify(savedM));
   loadGame();
   assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
 }
@@ -3144,12 +3146,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, 'trace');
 
   saveGame();
-  const saved51 = JSON.parse(storage.get('midas-deungjan-v13')!);
+  const saved51 = JSON.parse(storage.get('midas-deungjan-v14')!);
   delete saved51.lastRoadEncounterMins;
   delete saved51.lastRoadEncounterKind;
   delete saved51.lastRoadVisitorDay;
   delete saved51.lastRoadTraceMins;
-  storage.set('midas-deungjan-v13', JSON.stringify(saved51));
+  storage.set('midas-deungjan-v14', JSON.stringify(saved51));
   loadGame();
   assert.equal(G.lastRoadEncounterMins, -9999, '구 세이브 로드 시 lastRoadEncounterMins 기본값 -9999가 채워져야 함');
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');

@@ -3,7 +3,7 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { B, I, OUTDOOR_H, bidA, crematorium, hideout, houses } from '../map/map';
+import { B, I, OUTDOOR_H, bidA, crematorium, hideout, houses, parentsH } from '../map/map';
 import { places, W, tileSize } from '../map/town';
 import { P } from '../player/player';
 import { mapPlaceLabel } from '../rules/wayfinding';
@@ -81,8 +81,8 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     const info = mapPlaceLabel(p.name, p.type, {
       myHomeName: myHome,
       isHideout: P.home === hideout,
-      // 6장부터 부모는 남문 밖 움막에 산다 (prologue/ch6.ts moveParentsOut)
-      parentsHomeName: P.home !== hideout && G.npcs.some((n) => n.home === hideout) ? hideout.name : undefined,
+      // 6장부터 부모는 성 안 서쪽 부모님 집에 산다 (prologue/ch6.ts moveParentsOut)
+      parentsHomeName: P.home !== parentsH && G.npcs.some((n) => n.home === parentsH) ? parentsH.name : undefined,
       residents,
     });
     if (MAP_SHOWN.has(p.name) && p.name !== myHome) {

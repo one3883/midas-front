@@ -148,7 +148,7 @@ function afterFight(res: CombatResult) {
   }
   clearHunters();
   if (res === 'escape' || res === 'win') {
-    // 6장: 새벽, 남쪽 버려진 밭 옆 움막에 숨어든다 (prologue/ch6.ts). 대본 시험(__midas.chapter5)으로 열었으면 건너뛴다
+    // 6장: 새벽, 성 안 남동쪽 제 집에 숨어든다 (prologue/ch6.ts). 대본 시험(__midas.chapter5)으로 열었으면 건너뛴다
     log(`무너진 담장을 넘었다. 등 뒤에서 철의 기사의 목소리가 들린다. “어디까지 가나 보자.”`);
     if (inPrologue()) startHiding();
   }

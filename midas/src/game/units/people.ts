@@ -244,7 +244,7 @@ export function addShopFamily(): Npc[] {
 }
 
 /**
- * 서쪽 호숫가 낚시꾼의 집에 새로 추가되는 낚시꾼 가족 (기존 16가구 60명과 별도).
+ * 성 안 주인공 집 오른쪽 낚시꾼의 집에 사는 낚시꾼 가족(아빠·엄마·아이. 해자에서 고기를 잡는다) (기존 16가구 60명과 별도).
  * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
  */
 export function addFisherFamily(): Npc[] {
@@ -252,7 +252,7 @@ export function addFisherFamily(): Npc[] {
   fishHouse.money = Math.max(fishHouse.money, 45);
   fishHouse.hunger = 0;
   fishHouse.tier = '중';
-  fishHouse.householdLabel = '호숫가 낚시꾼의 집';
+  fishHouse.householdLabel = '해자 낚시꾼의 집';
   return [
     mk('낚시꾼', fishHouse, 34 + R(12), { gender: 'M', name: newName(MALE_NAMES) }),
     mk('낚시꾼', fishHouse, 30 + R(12), { gender: 'F', name: newName(FEMALE_NAMES) }),

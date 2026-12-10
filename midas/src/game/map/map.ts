@@ -47,13 +47,15 @@ const district = (name: string) => {
   const p = places.find(o => o.type === 'district' && o.name === name);
   return p ? rectOf(p) : null;
 };
-// 호수: '호수' 오브젝트가 놓인 물 덩어리. 나머지 물은 모두 미다스 강이다.
-// 지금 지도(성벽 마을)에는 호수가 없다. 오브젝트가 없으면 호수 칸도 없고, 호수 생물·호수 타일도 생기지 않는다.
+// 호수: type 'lake' 오브젝트('호수' = 요정의 심연 호수, '해자' = 영주 성 해자)가 놓인 물 덩어리. 나머지 물은 모두 미다스 강이다.
+// 호수와 해자는 같은 물로 다룬다(호수 생물·헤엄·낚시). 해자 칸은 moatCells에도 적어, 그림은 성 완성본의 해자 그대로 둔다.
 const lakeCells = new Set<number>();
-{
-  const lakeObj = places.find(p => p.name === '호수');
-  const [lx, ly] = lakeObj ? place('호수') : [-1, -1];
-  const q = lakeObj && water[I(lx, ly)] ? [I(lx, ly)] : [];
+/** 영주 성 해자 칸 (호수 칸의 일부). 호수 바닥 타일로 다시 칠하지 않는다 (render/lakeTiles.ts) */
+export const moatCells = new Set<number>();
+for (const lakeObj of places.filter(p => p.type === 'lake')) {
+  const lx = Math.floor(Number(lakeObj.x) / tileSize), ly = Math.floor(Number(lakeObj.y) / tileSize);
+  const before = new Set(lakeCells);
+  const q = water[I(lx, ly)] && !lakeCells.has(I(lx, ly)) ? [I(lx, ly)] : [];
   for (const c of q) lakeCells.add(c);
   for (let qi = 0; qi < q.length; qi++) {
     const cx = q[qi] % W, cy = (q[qi] / W) | 0;
@@ -64,6 +66,7 @@ const lakeCells = new Set<number>();
       if (water[ni] && !lakeCells.has(ni)) { lakeCells.add(ni); q.push(ni); }
     }
   }
+  if (lakeObj.name === '해자') for (const c of lakeCells) if (!before.has(c)) moatCells.add(c);
 }
 // 줄마다 강의 서쪽 기슭(처음 만나는 강물 칸, 야외 0..OUTDOOR_H 기준).
 const shoreline = new Int32Array(H).fill(W);
@@ -353,6 +356,8 @@ export const familyHouse = houses[3];
 export const hideout = room('나무꾼 집');
 for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
 pillarH.name = '현자의 집'; // '기둥의 집' 중복 room() 생성을 막기 위해 루프 뒤에 표시 이름만 바꾼다
+/** 부모님 집: 6장부터 주인공 부모가 옮겨 가 사는 성 안 서쪽 작은 집 (prologue/ch6.ts moveParentsOut). 없는 지도면 움막 */
+export const parentsH = B.find(b => b.name === '부모님 집') ?? hideout;
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
 for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '정거장 숙소']) {
   const b = B.find(x => x.name === name);
@@ -365,7 +370,7 @@ export const bakeryH = B.find(b => b.name === '빵집')!;
 export const clinicH = B.find(b => b.name === '의원')!;
 export const tailorShopH = B.find(b => b.name === '직물점')!;
 export const innH = B.find(b => b.name === '중앙 여관')!;
-/** 호숫가 낚시꾼의 집 (예전 호수 여관) */
+/** 낚시꾼의 집 (성 안 주인공 집 오른쪽. 낚시꾼은 해자에서 고기를 잡는다) */
 export const fishHouse = B.find(b => b.name === '낚시꾼의 집')!;
 if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);
 /** 영주 저택 동쪽 보랏빛 첨탑의 마법사 저택. 마법사 가족이 산다 */
@@ -441,6 +446,9 @@ export const homePlot = nearestPlot(houses[5].door, 4, 3, FIELD);
 for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) tile[I(...offset(homePlot, x, y))] = HOME_FIELD;
 export const homeWell = offset(place('집 앞 우물'), 0, -1);
 tile[I(...homeWell)] = WELL;
+/** 마을 우물: 성 안 남서쪽 마을 밭 곁. 농부들과 주인공이 여기서도 물을 긷는다 (지도의 type 'well' 오브젝트 바로 위 칸) */
+export const villageWells: Pos[] = places.filter(p => p.type === 'well' && p.name !== '집 앞 우물').map(p => offset(place(p.name), 0, -1));
+for (const w of villageWells) tile[I(...w)] = WELL;
 export const abandonedWell = nearestPlot(offset(hideout.door, 3, 1), 1, 1, SOIL);
 tile[I(...abandonedWell)] = WELL;
 /** 남서쪽 묘지 곁 외곽 소각로와 앞마당 (지도의 '외곽 소각로' 오브젝트) */
@@ -537,11 +545,18 @@ for (let y=0;y<OUTDOOR_H;y++) for (let x=0;x<W;x++) {
     if (nearTree) forestT.push([x, y]);
   }
 }
+/** 남서 가을빛 구릉의 숲가 칸: 숲 사냥꾼이 혼자 사냥하러 나가는 곳 (성 밖은 위험해 다른 사람은 나가지 않는다) */
+export const swHuntT: Pos[] = (() => {
+  const d = district('가을빛 구릉');
+  return d ? forestT.filter(([x, y]) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) : [];
+})();
 /** 낚시 잔교: 강 위로 난 나무 부두에서 강물에 닿은 칸 (지도의 type 'pier' 오브젝트 둘레) */
 export const pierT: Pos[] = places.filter(p => p.type === 'pier').flatMap(p => area(place(p.name), 3)
   .filter(([x, y]) => tile[I(x, y)] === ROAD && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => tile[I(x + dx, y + dy)] === RIVER)));
-/** 낚시하는 물가: 호수가 있으면 호숫가, 없으면 강의 낚시 잔교 */
-export const fishingShoreT: Pos[] = lakeShoreT.length ? lakeShoreT : pierT;
+/** 해자 물가: 성 안에서 걸어서 닿는, 해자 물에 붙은 칸 */
+export const moatShoreT: Pos[] = lakeShoreT.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => moatCells.has(I(x + dx, y + dy))));
+/** 낚시꾼이 고기 잡는 물가: 성 밖은 위험하므로 해자 물가가 먼저, 없으면 호숫가, 그것도 없으면 강의 낚시 잔교 */
+export const fishingShoreT: Pos[] = moatShoreT.length ? moatShoreT : lakeShoreT.length ? lakeShoreT : pierT;
 /** 동쪽 출구: 강 건너 철교 끝 (지도의 '동쪽 철교' 오브젝트) */
 export const EXIT_E: Pos = place('동쪽 철교');
 /** 서문 경비 자리: 서쪽 교역로 줄을 따라 성벽 바로 바깥 */

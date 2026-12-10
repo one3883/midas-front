@@ -1,4 +1,5 @@
-// 서쪽 호수의 생물: 상어·큰문어(다리 둘)·개구리 짐승·돌고래·수달, 그리고 물 재질 뒤틀린 자.
+// 호수와 해자의 생물: 상어·큰문어(다리 둘)·개구리 짐승·돌고래·수달, 그리고 물 재질 뒤틀린 자.
+// 요정의 심연 호수와 영주 성 해자는 따로 떨어진 물이라, 물마다 정해 둔 수만큼 따로 채운다.
 //
 // 규칙
 //   1. 호수 생물은 호수(LAKE) 칸만 다닌다. 뭍으로는 한 칸도 나오지 않는다 (inLake로만 걷는다).
@@ -12,7 +13,7 @@
 import { chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import type { Foe, Pos } from '../core/types';
-import { H, I, W, lakeShoreT, tile } from '../map/map';
+import { H, I, W, lakeShoreT, moatCells, tile } from '../map/map';
 import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
 import { P } from '../player/player';
@@ -35,34 +36,48 @@ export const AQUATIC_KINDS = new Set<Foe['kind']>(['shark', 'kraken', 'tentacle'
 
 // ───────── 호수 칸 ─────────
 
-let lakeCells: Pos[] | null = null;
-let deepCells: Pos[] | null = null;
-/** 호수의 모든 칸 (처음 부를 때 한 번 센다) */
-function lakeT(): Pos[] {
-  if (!lakeCells) {
-    lakeCells = [];
-    deepCells = [];
+/** 물 하나(호수 또는 해자)의 칸과 깊은 칸, 채울 생물 수 */
+interface Body {
+  name: '호수' | '해자';
+  cells: Pos[];
+  deep: Pos[];
+  set: Set<number>;
+  /** 종류별 수 [상어, 개구리 짐승, 돌고래, 수달] */
+  counts: [number, number, number, number];
+}
+let bodies: Body[] | null = null;
+/** 물마다 칸을 나눈다 (처음 부를 때 한 번 센다) */
+function bodiesT(): Body[] {
+  if (!bodies) {
+    const lake: Body = { name: '호수', cells: [], deep: [], set: new Set(), counts: [2, 3, 2, 2] };
+    const moat: Body = { name: '해자', cells: [], deep: [], set: new Set(), counts: [1, 2, 1, 1] };
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         if (!inLake(x, y)) continue;
-        lakeCells.push([x, y]);
+        const b = moatCells.has(I(x, y)) ? moat : lake;
+        b.cells.push([x, y]);
+        b.set.add(I(x, y));
         // 사방 2칸이 다 물이면 깊은 물
-        if (inLake(x - 2, y) && inLake(x + 2, y) && inLake(x, y - 2) && inLake(x, y + 2)) deepCells.push([x, y]);
+        if (inLake(x - 2, y) && inLake(x + 2, y) && inLake(x, y - 2) && inLake(x, y + 2)) b.deep.push([x, y]);
       }
     }
+    // 해자는 폭이 좁아 깊은 물이 없다. 둘레 8칸 가운데 물이 가장 많은 칸들(물길이 넓은 모퉁이)을 깊은 물로 본다
+    for (const b of [lake, moat]) {
+      if (b.deep.length || !b.cells.length) continue;
+      const wet = (x: number, y: number) => D8.filter(([dx, dy]) => inLake(x + dx, y + dy)).length;
+      const best = Math.max(...b.cells.map(([x, y]) => wet(x, y)));
+      b.deep = b.cells.filter(([x, y]) => wet(x, y) >= best);
+    }
+    bodies = [lake, moat].filter((b) => b.cells.length);
   }
-  return lakeCells;
-}
-function deepT(): Pos[] {
-  lakeT();
-  return deepCells!;
+  return bodies;
 }
 
 const occupied = (x: number, y: number) => G.foes.some((f) => f.x === x && f.y === y) || (P.x === x && P.y === y);
 
-/** 빈 호수 칸 하나. far면 주인공에게서 그만큼 떨어진 칸만 */
-function lakeSpot(deep: boolean, far = 0): Pos | null {
-  const pool = (deep ? deepT() : lakeT()).filter(([x, y]) => !occupied(x, y) && (!far || P.gone || cheb({ x, y }, P) >= far));
+/** 그 물의 빈 칸 하나. far면 주인공에게서 그만큼 떨어진 칸만 */
+function lakeSpot(b: Body, deep: boolean, far = 0): Pos | null {
+  const pool = (deep ? b.deep : b.cells).filter(([x, y]) => !occupied(x, y) && (!far || P.gone || cheb({ x, y }, P) >= far));
   return pool.length ? rpick(pool) : null;
 }
 
@@ -132,21 +147,25 @@ export function makeWaterTwisted(x: number, y: number): Foe {
 
 // ───────── 채우기 ─────────
 
-/** 호수 생물을 정해 둔 수까지 채운다. initial이면 한 번에 다, 아니면 하루 한 마리씩만 */
+/** 호수 생물을 물마다 정해 둔 수까지 채운다. initial이면 한 번에 다, 아니면 물마다 하루 한 마리씩만 */
 export function spawnLakeLife(initial = false) {
-  if (!lakeT().length) return;
+  for (const b of bodiesT()) spawnBody(b, initial);
+}
+
+function spawnBody(b: Body, initial: boolean) {
   const far = initial ? 0 : 10; // 하루 중에 새로 오는 것은 헤엄치는 주인공 눈앞에 갑자기 나타나지 않는다
-  const count = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k && f.aquatic).length;
+  const inBody = (f: Foe) => f.aquatic && b.set.has(I(f.x, f.y));
+  const count = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k && inBody(f)).length;
   let added = 0;
   const targets: [Foe['kind'], (x: number, y: number) => Foe, number, boolean][] = [
-    ['shark', makeShark, 2, true],
-    ['frogfolk', makeFrogfolk, 3, false],
-    ['dolphin', makeDolphin, 2, false],
-    ['otter', makeOtter, 2, false],
+    ['shark', makeShark, b.counts[0], true],
+    ['frogfolk', makeFrogfolk, b.counts[1], false],
+    ['dolphin', makeDolphin, b.counts[2], false],
+    ['otter', makeOtter, b.counts[3], false],
   ];
   for (const [k, mk, n, deep] of targets) {
     while (count(k) < n && (initial || added < 1)) {
-      const p = lakeSpot(deep, far);
+      const p = lakeSpot(b, deep, far) ?? (deep ? lakeSpot(b, false, far) : null);
       if (!p) break;
       G.foes.push(mk(p[0], p[1]));
       added++;
@@ -154,7 +173,7 @@ export function spawnLakeLife(initial = false) {
   }
   // 큰문어는 깊은 물 한가운데에 하나, 다리 둘은 몸통 곁에
   if (!count('kraken') && (initial || added < 1)) {
-    const deep = deepT().filter(([x, y]) => !occupied(x, y));
+    const deep = b.deep.filter(([x, y]) => !occupied(x, y));
     if (deep.length) {
       // 깊은 물의 한가운데에 가장 가까운 칸
       const cx = deep.reduce((s, p) => s + p[0], 0) / deep.length;
@@ -171,12 +190,12 @@ export function spawnLakeLife(initial = false) {
     }
   }
   // 물 재질 뒤틀린 자: 처음에 하나. 죽고 나면 드물게 다시 나타난다
-  const hasWaterTw = G.foes.some((f) => f.kind === 'tw' && f.aquatic);
+  const hasWaterTw = G.foes.some((f) => f.kind === 'tw' && inBody(f));
   if (!hasWaterTw && (initial || (added < 1 && chance(0.1)))) {
-    const p = lakeSpot(true, far);
+    const p = lakeSpot(b, true, far) ?? lakeSpot(b, false, far); // 좁은 해자는 깊은 칸이 차 있으면 아무 칸에
     if (p) {
       G.foes.push(makeWaterTwisted(p[0], p[1]));
-      if (!initial) log('호숫가 사람들이 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.');
+      if (!initial) log(b.name === '해자' ? '성 앞 사람들이 해자 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.' : '호숫가 사람들이 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.');
     }
   }
 }
@@ -214,13 +233,14 @@ export function updateAquatic(f: Foe, tick: number) {
     return;
   }
   // 몸통 잃은 다리는 가라앉는다
-  if (f.kind === 'tentacle' && !G.foes.some((o) => o.kind === 'kraken' && o.aquatic)) {
+  // 다리는 제 몸통(닻 자리가 3칸 안인 큰문어)이 죽으면 가라앉는다. 호수와 해자에 큰문어가 하나씩 있다
+  if (f.kind === 'tentacle' && !G.foes.some((o) => o.kind === 'kraken' && o.aquatic && (!o.anchor || !f.anchor || Math.max(Math.abs(o.anchor[0] - f.anchor[0]), Math.abs(o.anchor[1] - f.anchor[1])) <= 3))) {
     removeFoe(f);
     return;
   }
   // 어쩌다 뭍에 놓였으면(옛 저장 등) 가장 가까운 물로 돌려놓는다
   if (!inLake(f.x, f.y)) {
-    const back = lakeT().slice().sort((a, b) => Math.hypot(a[0] - f.x, a[1] - f.y) - Math.hypot(b[0] - f.x, b[1] - f.y))[0];
+    const back = bodiesT().flatMap((b) => b.cells).sort((a, b) => Math.hypot(a[0] - f.x, a[1] - f.y) - Math.hypot(b[0] - f.x, b[1] - f.y))[0];
     if (back) [f.x, f.y] = back;
     return;
   }

@@ -73,7 +73,7 @@ export function describeItem(id: string): string {
   const rod = RODS.find((r) => r.id === id);
   if (rod) return rod.desc;
   const fish = FISH_MAP.get(id);
-  if (fish) return `호수에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}닢에 팔 수 있다.`;
+  if (fish) return `물에서 낚은 ${fish.name}. 먹으면 ${fish.foodMeals}끼를 채우고, 낚시꾼의 집에 ${fish.price}닢에 팔 수 있다.`;
   if (RELICS[id]) {
     const crafted = G.craftedRelics[id];
     return crafted

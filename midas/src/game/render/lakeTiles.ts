@@ -7,7 +7,7 @@
 // 세 가지 모두 시트에서 같은 모양으로 놓여 있다: 3×3 테두리 + 그 아래 2×2 안쪽 모서리.
 // 물결은 두 장(오른쪽으로 6칸 떨어진 곳이 둘째 장)이라 시간이 지나면 번갈아 바꾼다.
 
-import { H, I, W, tile } from '../map/map';
+import { H, I, W, moatCells, tile } from '../map/map';
 import { LAKE } from '../map/tiles';
 
 /** 시트 (public/assets/minifantasy/world/lake_plains.png, 200×416, 8×8 칸 25열) */
@@ -85,7 +85,7 @@ export function lakeTileIds(): Int32Array {
   const ids = new Int32Array(W * H).fill(-1);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      if (!lake(x, y)) continue;
+      if (!lake(x, y) || moatCells.has(I(x, y))) continue; // 해자는 성 완성본 그림 그대로
       const depth = d[I(x, y)];
       const [cx, cy] = depth >= 5 ? autotile(deep, x, y, MEDIUM_TO_DEEP) : depth >= 3 ? autotile(medium, x, y, SHALLOW_TO_MEDIUM) : autotile(lake, x, y, SHORE);
       ids[I(x, y)] = cy * COLS + cx;

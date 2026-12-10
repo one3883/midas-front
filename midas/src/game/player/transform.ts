@@ -61,7 +61,7 @@ export function transformPart(part: LimbName | '머리카락', forced?: boolean)
   P.body.trans[part] = true;
   log(`${J(part, '을', '를')} ${J(P.mat!, '으로', '로')} 바꿨다. 바꾼 순간의 모양 그대로 굳었다. ${P.stage >= 2 ? '2단계를 익혀서 되돌릴 수 있다.' : '다시는 움직이지 않는다.'}`);
   drainStamina(10); // 변환은 기력을 크게 쓴다 (player/stamina.ts)
-  if (part.includes('팔') && EARTH.includes(P.mat!)) log('돌손이다. 낮에 동쪽 강가에 서 있으면 강꾼 품삯을 받는다.');
+  if (part.includes('팔') && EARTH.includes(P.mat!)) log('돌손이다. 강가에 서 있으면 강꾼 품삯을 받는다. 마을 강꾼들은 해마다 여름 끝에 원정대와 함께 강에 나간다.');
   return true;
 }
 

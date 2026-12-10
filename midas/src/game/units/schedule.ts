@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
   festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  tailorShopH, wasteT, B, bidA, I,
+  swHuntT, tailorShopH, wasteT, B, bidA, I,
 } from '../map/map';
 import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -57,9 +57,10 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
       return SLEEP;
     case '강꾼':
-      if (h >= 6 && h < 11) return { key: 'w1', label: '돌손을 강물에 담가 미다스를 떠낸다', zone: 'bank', wander: 1 };
+      // 강에는 해마다 여름 끝 강 원정 날에만 간다 (village/expedition.ts). 다른 날에는 성 안에서 돌손으로 짐을 나르는 품일을 한다
+      if (h >= 6 && h < 11) return { key: 'w1', label: '돌손으로 성 안 밭에 흙짐을 나르는 품일을 한다', zone: 'field', wander: 1, free: 1 };
       if (h >= 11 && h < 14) return NOON;
-      if (h >= 14 && h < 18) return { key: 'w2', label: '돌손을 강물에 담가 미다스를 떠낸다', zone: 'bank', wander: 1 };
+      if (h >= 14 && h < 18) return { key: 'w2', label: '돌손으로 성 안 밭에 흙짐을 나르는 품일을 한다', zone: 'field', wander: 1, free: 1 };
       return SLEEP;
     case '상인':
       if (n.shift) return shopPlan(n, h);
@@ -102,7 +103,7 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
       return SLEEP;
     case '숲 사냥꾼':
-      if (h >= 6 && h < 12) return { key: 'forage1', label: '숲과 외곽을 돌며 사나운 짐승을 사냥한다', zone: 'forest', wander: 1, duty: 1 };
+      if (h >= 6 && h < 12) return { key: 'forage1', label: '혼자 남서쪽 가을빛 구릉을 돌며 사나운 짐승을 사냥한다', zone: 'swHunt', wander: 1, duty: 1 };
       if (h >= 12 && h < 14) return NOON;
       if (h >= 14 && h < 18) return { key: 'forage2', label: '여관과 장터에 사냥감을 넘긴다', zone: 'market', wander: 1, duty: 1 };
       if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 이야기를 듣는다', zone: 'inn', wander: 1 };
@@ -366,6 +367,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     patrol: patrolT,
     waste: wasteT,
     forest: forestT.length ? forestT : wasteT,
+    swHunt: swHuntT.length ? swHuntT : forestT.length ? forestT : wasteT,
     houses: doorsOut,
     pside: pillarSide,
     pfield: [pillarField],

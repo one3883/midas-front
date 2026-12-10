@@ -49,7 +49,7 @@ function askable(): Landmark[] {
 }
 /** 지도 데이터의 '주인공 집'은 플레이어 쪽에선 우리 집, 마을 사람 입에선 너희 집이다 */
 const HERO_HOME = '주인공 집';
-// 6장부터 부모가 남문 밖 움막으로 옮겨 가면 '주인공 집'에는 주인공만 산다 (prologue/ch6.ts moveParentsOut)
+// 6장부터 부모가 성 안 서쪽 부모님 집으로 옮겨 가면 '주인공 집'에는 주인공만 산다 (prologue/ch6.ts moveParentsOut)
 const askLabel = (l: Landmark) => (l.name === HERO_HOME ? (family(houses[5]).length ? '우리 집 (부모님 집)' : '우리 집') : l.name);
 const spoken = (l: Landmark) => (l.name === HERO_HOME ? '너희 집' : l.name);
 

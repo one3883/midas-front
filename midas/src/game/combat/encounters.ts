@@ -264,9 +264,12 @@ export function maybeEncounter(force: boolean) {
 
   const h = hourOf();
   const night = h >= 21 || h < 5;
+  // 남문 밖 빈 움막: 아무도 살지 않는 집에는 떠도는 것들이 드나들어, 곁을 지나면 길 위 조우가 두 배로 잦다
+  const nearEmptyHut = P.home !== hideout && !G.npcs.some((n) => n.home === hideout) && Math.max(Math.abs(P.x - hideout.door[0]), Math.abs(P.y - hideout.door[1])) <= 10;
   if (!force) {
     if (!canTriggerRoadEncounter()) return;
-    if (!chance(G.crisis ? 0.04 : 0.025)) return;
+    if (!chance((G.crisis ? 0.04 : 0.025) * (nearEmptyHut ? 2 : 1))) return;
+    if (nearEmptyHut) log('비어 있는 움막 쪽에서 인기척이 난다. 빈집에는 떠도는 것들이 드나든다.');
   }
 
   const mist = nearMidasMist();

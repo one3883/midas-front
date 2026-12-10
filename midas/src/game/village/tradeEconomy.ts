@@ -628,7 +628,7 @@ function stepProvinceTreasury(d: number) {
   }
 }
 
-/** 14:30 흙꾼(남은 흙 보수)·강꾼(미다스 채취)·농사 품꾼(빈날 잡일) 실물 수입 */
+/** 14:30 흙꾼(남은 흙 보수)·강꾼(성 안 품일)·농사 품꾼(빈날 잡일) 실물 수입 */
 function stepEarthAndRiverWorkers(d: number) {
   // 1) 흙꾼: 버려진 땅에서 모은 흙을 농가 밭이나 주 관저에 대고 보수비 수령
   const earthClients = houses
@@ -655,21 +655,11 @@ function stepEarthAndRiverWorkers(d: number) {
     }
   }
 
-  // 2) 강꾼: 돌손으로 강물을 떠 미다스 원석 채취·판매
+  // 2) 강꾼·농사 품꾼: 성 안 품일 (강꾼은 강에 해마다 한 번, 여름 끝 강 원정 날에만 간다. village/expedition.ts)
+  //    농사 품꾼은 밭 품일을 못 나간 날에만 심부름·약재 손질로 소액 실수령
   for (const n of G.npcs) {
-    if (n.job !== '강꾼' || !canWorkToday(n, d)) continue;
-    const rev = 7;
-    n.home.money += rev;
-    n.home.dailyEarned = (n.home.dailyEarned ?? 0) + rev;
-    n.dailyPay = (n.dailyPay ?? 0) + rev;
-    G.econStats.exported += rev;
-    addHouseLog(n.home, `${n.name}: 강물 채취물 판매 +${rev}닢`);
-    addNpcLog(n, `돌손으로 강에서 원석을 떠내 ${rev}닢을 벌었다`);
-  }
-
-  // 3) 농사 품꾼: 밭 품일을 못 나간 날에는 심부름·약재 손질로 소액 실수령
-  for (const n of G.npcs) {
-    if (n.job !== '농사 품꾼' || !canWorkToday(n, d) || (n.dailyPay ?? 0) >= 2) continue;
+    if ((n.job !== '농사 품꾼' && n.job !== '강꾼') || !canWorkToday(n, d) || (n.dailyPay ?? 0) >= 2) continue;
+    if (n.job === '강꾼' && G.expedition && G.expedition.day === d && G.expedition.members.includes(n.id)) continue;
     const sponsor = houses
       .filter((h) => h !== n.home && h.money >= 14)
       .sort((a, b) => b.money - a.money)[0];
@@ -677,8 +667,8 @@ function stepEarthAndRiverWorkers(d: number) {
     const pay = transferMoney(sponsor, n.home, 2, n);
     if (pay > 0) {
       G.econStats.servicePaid += pay;
-      addHouseLog(n.home, `${n.name}: 심부름 품삯 +${pay}닢`);
-      addNpcLog(n, `밭 품일이 비어 마을 심부름으로 ${pay}닢을 받았다`);
+      addHouseLog(n.home, `${n.name}: ${n.job === '강꾼' ? '성 안 품일' : '심부름'} 품삯 +${pay}닢`);
+      addNpcLog(n, n.job === '강꾼' ? `돌손으로 성 안 흙짐을 날라 ${pay}닢을 받았다` : `밭 품일이 비어 마을 심부름으로 ${pay}닢을 받았다`);
     }
   }
 }

@@ -9,12 +9,19 @@
 //          - 다친 사람은 잡화점에서 천을 사 감고, 이튿날 의원에 간다 (의원은 16:00에 다친 사람을 본다. village/tradeEconomy.ts)
 //
 // 누가 가는지·무엇을 가져오는지·누가 다치는지는 날짜와 사람 id로 정하는 해시라 사건 난수 흐름을 건드리지 않는다.
+//
+// 강 원정 (해마다 여름 27일): 성 밖은 위험해서 강꾼은 혼자 강에 나가지 않는다. 한 해 한 번, 싸울 수 있는 사람
+// (경비대장·경비병·헌터·숲 사냥꾼)이 모두 강꾼을 데리고 바이킹 영지 미다스 강에 나가 한 해 몫 구슬을 떠 온다.
+//   07:00 북문 초소에 모인다 → 08:00~16:00 강가 (강꾼은 돌손으로 구슬을 뜨고, 나머지는 둘레를 지킨다) → 17:00 정산
+//   - 구슬은 영주 관저가 연방 수매값으로 사 간다(바깥에서 들어오는 돈). 강꾼 집이 받고, 지킨 사람은 호위 품삯을 받는다
+//   - 마을에 강꾼이 없으면 그해 강 원정은 없다. 강꾼은 다른 날에는 성 안에서 품일을 한다 (village/tradeEconomy.ts)
 
 import { J } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import type { Npc, Plan, Pos } from '../core/types';
-import { generalStore } from '../map/map';
+import { bankT, generalStore, lordH, pass, pierT } from '../map/map';
+import { calOf } from '../core/time';
 import { ITEM_NAMES } from '../player/inventory';
 import { log } from '../ui/log';
 import { PARTS } from '../units/body';
@@ -40,8 +47,86 @@ function fit(n: Npc): boolean {
 /** 다음 원정까지 쉬는 날 수: 2일 또는 3일 */
 const restDays = () => (hash01(G.lastExpeditionDay, 3, 77) < 0.5 ? 2 : 3);
 
+// ───────── 강 원정 ─────────
+
+export const RIVER_TRIP = '미다스 강';
+const RIVER_FIGHTERS = ['경비대장', '경비병', '헌터', '숲 사냥꾼'];
+/** 강꾼 한 사람이 하루에 떠 오는 구슬 수와 연방 수매값 (닢) */
+export const RIVER_BEADS_PER_WORKER = 30;
+export const RIVER_BEAD_PRICE = 10;
+/** 지킨 사람 한 사람의 호위 품삯 (영주 관저가 낸다) */
+const RIVER_ESCORT_PAY = 15;
+const RIVER_RISK = 0.25;
+
+/** 강 원정 날: 해마다 여름 27일 (여름 끝 무렵) */
+export const isRiverTripDay = (d: number) => {
+  const c = calOf(d);
+  return c.season === '여름' && c.day === 27;
+};
+
+/** 강 원정대가 머무는 강가 칸: 바이킹 영지 미다스 강의 낚시 잔교와 강가 (성 북서쪽) */
+const riverSpots: Pos[] = (() => {
+  const nw = [...pierT, ...bankT].filter(([x, y]) => x < 120 && y < 70 && pass(x, y));
+  return nw.length ? nw : pierT;
+})();
+
+function formRiver(d: number) {
+  const workers = G.npcs.filter((n) => n.job === '강꾼' && fit(n));
+  if (!workers.length) {
+    rumor('여름이 끝나 가는데 올해는 강 원정이 없대. 마을에 강꾼이 하나도 없으니까.');
+    return;
+  }
+  const guards = G.npcs.filter((n) => RIVER_FIGHTERS.includes(n.job) && fit(n));
+  const members = [...workers, ...guards];
+  G.expedition = { day: d, zone: RIVER_TRIP, outpost: '북문 초소', members: members.map((n) => n.id), hurt: [], done: false };
+  G.lastExpeditionDay = d;
+  log(`해마다 여름 끝의 강 원정. 강꾼 ${workers.length}명과 싸울 사람 ${guards.length}명이 북문 초소에 모여 ${RIVER_TRIP}으로 나선다.`);
+  rumor(`오늘은 강 원정 날이야. 성 안에 칼 든 사람이 거의 없으니 밤엔 문 단단히 걸어.`);
+}
+
+function settleRiver(d: number) {
+  const ex = G.expedition!;
+  ex.done = true;
+  const back = ex.members.map(byId).filter((n): n is Npc => !!n);
+  const workers = back.filter((n) => n.job === '강꾼');
+  const guards = back.filter((n) => n.job !== '강꾼');
+  for (const n of back) {
+    if (hash01(d, n.id, 117) >= RIVER_RISK) continue;
+    const limbs = LIMBS.filter((l) => n.body[l].hp > 1);
+    if (!limbs.length) continue;
+    const l = limbs[Math.floor(hash01(d, n.id, 119) * limbs.length)];
+    n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(hash01(d, n.id, 123) * 3)));
+    ex.hurt.push(n.id);
+    log(`${J(n.name, '이', '가')} 강가에서 ${J(l, '을', '를')} 다쳐 부축을 받으며 돌아왔다.`);
+  }
+  if (!workers.length) {
+    log(`${RIVER_TRIP}에 나갔던 원정대가 구슬 없이 돌아왔다. 강꾼이 아무도 돌아오지 못했다.`);
+    return;
+  }
+  ensureHouseFields(lordH);
+  const beads = workers.length * RIVER_BEADS_PER_WORKER;
+  for (const n of workers) {
+    const pay = RIVER_BEADS_PER_WORKER * RIVER_BEAD_PRICE;
+    n.home.money += pay;
+    n.home.dailyEarned = (n.home.dailyEarned ?? 0) + pay;
+    G.econStats.exported += pay;
+  }
+  let escort = 0;
+  for (const n of guards) {
+    const pay = Math.min(RIVER_ESCORT_PAY, Math.max(0, lordH.money));
+    if (!pay) break;
+    lordH.money -= pay;
+    n.home.money += pay;
+    n.home.dailyEarned = (n.home.dailyEarned ?? 0) + pay;
+    escort += pay;
+  }
+  log(`강 원정대가 돌아왔다. 강꾼들이 미다스 구슬 ${beads}알을 떠 와 연방 수매로 ${beads * RIVER_BEAD_PRICE}닢을 받았다.${escort ? ` 지킨 사람들은 영주 관저에서 호위 품삯 ${escort}닢을 나눠 받았다.` : ''}`);
+  rumor(`강 원정대가 돌아왔대. 구슬 ${beads}알. 올해 강꾼네는 겨울 걱정 없겠어.`);
+}
+
 function form(d: number) {
   if (G.expedition && !G.expedition.done) return;
+  if (isRiverTripDay(d)) return formRiver(d);
   if (d < 3 || d - G.lastExpeditionDay < restDays() || festivalOf(d)) return;
   const byHash = (a: Npc, b: Npc) => hash01(d, a.id, 61) - hash01(d, b.id, 61);
   const hunters = G.npcs.filter((n) => (n.job === '헌터' || n.job === '숲 사냥꾼') && fit(n)).sort(byHash);
@@ -59,6 +144,7 @@ function form(d: number) {
 function settle(d: number) {
   const ex = G.expedition;
   if (!ex || ex.done || ex.day !== d) return;
+  if (ex.zone === RIVER_TRIP) return settleRiver(d);
   ex.done = true;
   const z = OUTER_ZONES.find((o) => o.zone === ex.zone)!;
   const back = ex.members.map(byId).filter((n): n is Npc => !!n);
@@ -131,8 +217,12 @@ export function expeditionPlanFor(n: Npc, d: number, h: number): Plan | null {
   if (!ex) return null;
   if (ex.day === d && !ex.done && ex.members.includes(n.id)) {
     const z = OUTER_ZONES.find((o) => o.zone === ex.zone);
+    const river = ex.zone === RIVER_TRIP;
     if (h >= 7 && h < 8) return { key: 'expRally', label: `${ex.outpost}에서 원정 채비를 한다`, zone: 'expRally', duty: 1 };
-    if (h >= 8 && h < 16) return { key: 'expField', label: `${ex.zone} ${z?.trip ?? '순찰'}에 나가 있다`, zone: 'expField', wander: 1, free: 1, duty: 1 };
+    if (h >= 8 && h < 16) {
+      const label = !river ? `${ex.zone} ${z?.trip ?? '순찰'}에 나가 있다` : n.job === '강꾼' ? '돌손을 미다스 강에 담가 구슬을 떠낸다' : '강꾼들이 구슬을 뜨는 강가 둘레를 지킨다';
+      return { key: 'expField', label, zone: 'expField', wander: 1, free: 1, duty: 1 };
+    }
     if (h >= 16 && h < 17) return { key: 'expBack', label: `원정에서 돌아와 ${ex.outpost}에서 짐을 푼다`, zone: 'expRally', duty: 1 };
     return null;
   }
@@ -147,5 +237,6 @@ export function expeditionPlanFor(n: Npc, d: number, h: number): Plan | null {
 export function expeditionSpots(kind: 'expRally' | 'expField'): Pos[] {
   const ex = G.expedition;
   if (!ex) return [];
-  return kind === 'expRally' ? (outpostSpots[ex.outpost as keyof typeof outpostSpots] ?? []) : (zoneSpots[ex.zone] ?? []);
+  if (kind === 'expRally') return outpostSpots[ex.outpost as keyof typeof outpostSpots] ?? [];
+  return ex.zone === RIVER_TRIP ? riverSpots : (zoneSpots[ex.zone] ?? []);
 }

@@ -602,7 +602,7 @@ function faeTrail(x0, y0, dx, dy, max) {
   }
 }
 faeTrail(206, 121, 0, -1, 40); // 동쪽 쪽문 앞 → 북쪽 아래 덩어리 공터
-faeTrail(118, 45, 1, 0, 110); // 북문 초소 → 동쪽 위 덩어리 공터
+faeTrail(118, 43, 1, 0, 110); // 북문 초소 → 동쪽 위 덩어리 공터 (영주 성 꼭대기(y=46)에 걸리지 않게 그 위 43..45줄로)
 faeTrail(258, 52, 1, 0, 30); // 가운데 공터 → 오른쪽
 faeTrail(276, 46, 1, 0, 24); // → 호수가 있는 오른쪽 공터
 
@@ -720,7 +720,11 @@ for (let k = 0; k < 48; k++) {
   }
 }
 
-// [남동] Ancient Forests 가을 고목 숲 (x: 152..319, y: 122..239) — 잘림 없는 완전한 수관 군락만 선별 + 매끄러운 돌길
+// [남동] Ancient Forests 가을 고목 숲 (x: 152..319, y: 122..239) — outdoor-map-study/미리보기.png 시안 구도
+// 시안처럼 Ancient Forests 그림을 3배(거대 수관)·2배(고목·잔가지)로 키워서 빽빽한 숲을 만든다. 바닥도 3배 질감이다.
+// 던전 같은 숲이라 길은 그리지 않는다. sePathCells는 그림 없는 통로로만 남아, 동문·동쪽 철교·무덤 터·나무꾼 집으로 가는 줄을 나무 밑동이 막지 않게 한다.
+// 거대 수관과 고목은 구조물 층(Y-정렬 전경)에 그리고 맨 아래 밑동 줄만 막는다. 나머지 칸은 walk로 열어 나무 그늘 밑을 걷는다(사람은 수관 뒤에 가려진다).
+// 무덤 터·외곽 소각로 좌표는 예전 그대로 둔다. 나무꾼 집·새터 부지·남문 길 자리는 비워 둔다.
 const addSePath = (x0, y0, w, h) => {
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
     if (!inOut(x, y) || inCastleOrTown(x, y)) continue;
@@ -737,11 +741,84 @@ for (let y = 122; y <= 198; y++) {
 }
 addSePath(204, 122, 48, 3);
 
-// 16×16 잘림 없는 두 개의 완전 원형 거대 수관만 사용, 길/공터에 걸리면 잘라내지 않고 통째 건너뜀
-const GIANT_CANOPIES = [
-  { x: 12, y: 8, w: 124, h: 98 },
-  { x: 140, y: 18, w: 136, h: 116 },
+/** 그림 한 조각을 s배로 키운 새 그림 (픽셀을 그대로 늘린다) */
+const scaledArt = (im, r, s) => {
+  const o = new PNG({ width: r.w * s, height: r.h * s });
+  for (let y = 0; y < r.h * s; y++) for (let x = 0; x < r.w * s; x++) {
+    const i = ((r.y + ((y / s) | 0)) * im.width + r.x + ((x / s) | 0)) * 4, j = (y * r.w * s + x) * 4;
+    for (let c = 0; c < 4; c++) o.data[j + c] = im.data[i + c];
+  }
+  return o;
+};
+const inSEZone = (x, y) => inOut(x, y) && !inCastleOrTown(x, y) && !(y < swTopY(x) && x < faeLeftX(y)) && !(x >= faeLeftX(y) && y < faeBotY(x)) && x >= seLeftX(y);
+
+// 바닥: 붉은 흙 타일 4가지를 3배로 키워 3×3칸 덩어리마다 하나씩, 낮은 주파수 얼룩 자리는 낙엽 깔린 흙(6,20)으로
+const SE_FLOOR = [[1, 1], [1, 3], [2, 3], [1, 5], [2, 5]].map(([tx, ty]) => scaledArt(AF_GROUND_T, { x: tx * T, y: ty * T, w: T, h: T }, 3));
+const SE_LEAVES = [[6, 20], [7, 20], [6, 21]].map(([tx, ty]) => scaledArt(AF_GROUND_T, { x: tx * T, y: ty * T, w: T, h: T }, 3));
+const leafPatch = (bx, by) => {
+  // 6블록 격자 값 노이즈를 이웃과 섞어 얼룩 모양을 만든다
+  const gx = bx / 6, gy = by / 6, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
+  const v = (a, b) => h01(a, b, 881);
+  const top = v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx, bot = v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx;
+  return top * (1 - fy) + bot * fy;
+};
+const seFloorAt = (x, y) => {
+  const bx = (x / 3) | 0, by = (y / 3) | 0;
+  const leaf = leafPatch(bx, by) > 0.7 && h01(bx, by, 882) < 0.7;
+  const set = leaf ? SE_LEAVES : SE_FLOOR;
+  const im = set[Math.floor(h01(bx, by, 883) * set.length)];
+  over(C.ground, im, (x % 3) * T, (y % 3) * T, T, T, x * T, y * T);
+};
+for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) if (inSEZone(x, y)) seFloorAt(x, y);
+
+// 비워 둘 자리: 나무꾼 집과 집 앞 길, 무덤 터·소각로 공터, 새터 부지, 남문에서 내려가는 길, 성벽 밑
+const SE_KEEP = [
+  { x: 183, y: 195, w: 23, h: 25 }, // 나무꾼 집 (185..203 × 198..214) + 집 앞 길 (192..193 × 208..218)
+  { x: 221, y: 169, w: 35, h: 29 }, // 무덤 터·외곽 소각로 공터 (224..251 × 172..192)
+  { x: 156, y: 182, w: 21, h: 20 }, // 새터 부지 4곳 (158..174 × 184..199)
+  { x: 144, y: 166, w: 15, h: 74 }, // 남문 길
 ];
+const keepCell = (x, y) => SE_KEEP.some((k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h)
+  || (x < 207 && y < 171); // 성벽과 모서리 탑 둘레
+const nearPath = (x, y) => {
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const i = I(x + dx, y + dy);
+    if (inOut(x + dx, y + dy) && (sePathCells.has(i) || roadCells.has(i))) return true;
+  }
+  return false;
+};
+const seBig = new Uint8Array(W * H); // 거대 수관이 덮은 칸 (고목이 겹치지 않게)
+const seWalk = new Set(), seBase = new Set(); // 나무 그늘 밑으로 걷는 칸 / 막는 밑동 칸
+/** 그림 im을 (gx, gy)에 놓을 수 있으면 놓는다. 그림이 지도 오른쪽·아래로 넘치는 것은 괜찮다(시안처럼 가장자리에서 잘린다) */
+const placeSE = (im, gx, gy, { minPx = 18, big = false, avoidBig = false } = {}) => {
+  const cw = Math.ceil(im.width / T), ch = Math.ceil(im.height / T);
+  for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
+    const X = gx + cx, Y = gy + cy;
+    if (X >= W || Y >= OUTDOOR_H) continue;
+    let n = 0;
+    for (let y = cy * T; y < cy * T + T && y < im.height; y++) for (let x = cx * T; x < cx * T + T && x < im.width; x++) if (im.data[(y * im.width + x) * 4 + 3] > 40) n++;
+    if (!n) continue;
+    if (!inSEZone(X, Y) || keepCell(X, Y) || nearPath(X, Y) || (avoidBig && seBig[I(X, Y)])) return false;
+  }
+  paint('solid', im, { x: 0, y: 0, w: im.width, h: im.height }, gx, gy);
+  let lastY = 0; // 그림의 맨 아래 불투명 줄 = 밑동이 땅에 닿는 줄
+  for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (im.data[(y * im.width + x) * 4 + 3] > 40) { lastY = y; break; }
+  for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
+    const X = gx + cx, Y = gy + cy;
+    if (!inOut(X, Y)) continue;
+    let n = 0;
+    for (let y = cy * T; y < cy * T + T && y < im.height; y++) for (let x = cx * T; x < cx * T + T && x < im.width; x++) if (im.data[(y * im.width + x) * 4 + 3] > 40) n++;
+    if (!n) continue;
+    const i = I(X, Y);
+    used[i] = 1; forceSolid[i] = 1;
+    // 밑동 줄(맨 아래 12px에 걸친 칸)에서 그림이 minPx 넘게 찬 칸만 막고, 나머지는 지나간다
+    if (cy * T + T > lastY - 12 && n >= minPx) { seBase.add(i); seWalk.delete(i); }
+    else if (!seBase.has(i)) seWalk.add(i);
+  }
+  if (big) for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) if (inOut(gx + cx, gy + cy)) seBig[I(gx + cx, gy + cy)] = 1;
+  return true;
+};
+
 const whiteToClear = (im) => {
   const o = new PNG({ width: im.width, height: im.height });
   im.data.copy(o.data);
@@ -749,43 +826,79 @@ const whiteToClear = (im) => {
   return o;
 };
 const AF_FOREST_C = whiteToClear(AF_PRE_FOREST);
-for (const [idx, gx, gy] of [
-  [0, 206, 128], [1, 256, 124], [0, 298, 126],
-  [0, 296, 148], [1, 260, 154], [0, 214, 152],
-  [0, 286, 174], [1, 212, 208], [0, 262, 208], [1, 292, 210],
+// 프리메이드 숲의 거대 수관 세 가지 (실측: 평평한 수관 / 층진 수관 / 넓은 수관)
+const CANOPY = [
+  { x: 12, y: 2, w: 120, h: 102 },
+  { x: 140, y: 18, w: 137, h: 122 },
+  { x: 268, y: 155, w: 137, h: 101 },
+];
+const canopy = (k, s) => scaledArt(AF_FOREST_C, CANOPY[k], s);
+// 위에서 아래로 놓아야 아래 수관이 위 수관 밑동을 덮는다
+for (const [k, s, gx, gy] of [
+  [0, 2, 208, 128], // 동문 길 아래, 성벽 옆 평평한 수관
+  [1, 3, 270, 121], // 동쪽 위 큰 층진 수관 (오른쪽 가장자리에서 잘림)
+  [2, 2, 288, 159],
+  [0, 2, 256, 163],
+  [0, 3, 206, 206], // 동서 길 아래 큰 수관들 (아래 가장자리에서 잘림)
+  [1, 3, 256, 207],
+  [2, 2, 300, 212],
 ]) {
-  const r = GIANT_CANOPIES[idx], cw = Math.ceil(r.w / T), ch = Math.ceil(r.h / T);
-  let free = true;
-  for (let y = 0; y < ch && free; y++) for (let x = 0; x < cw; x++) {
-    const X = gx + x, Y = gy + y;
-    if (!inOut(X, Y) || inCastleOrTown(X, Y) || roadCells.has(I(X, Y)) || sePathCells.has(I(X, Y)) || (X >= 184 && X < 206 && Y >= 196 && Y < 216) || (X >= 222 && X < 254 && Y >= 170 && Y < 196)) { free = false; break; }
-  }
-  if (free) { artBlock('prop', AF_FOREST_C, r, gx, gy, 18); mark(gx, gy, cw, ch); }
+  if (!placeSE(canopy(k, s), gx, gy, { big: true })) console.warn(`남동 거대 수관 ${k}×${s} (${gx},${gy}) 자리가 막혀 건너뜀`);
 }
-const AF_TREE_BLOBS = blobs(AF_PROPS, 28, 32);
-const AF_SMALL_BLOBS = blobs(AF_PROPS, 10, 10).filter((b) => b.h <= 22);
-for (let k = 0; k < 160; k++) {
-  const b = AF_TREE_BLOBS[k % AF_TREE_BLOBS.length], tw = Math.ceil(b.w / T), th = Math.ceil(b.h / T);
-  const tx = Math.floor(154 + h01(k, 7, 19) * (W - 154 - tw - 1));
-  const ty = Math.floor(124 + h01(k, 8, 19) * (OUTDOOR_H - 124 - th - 1));
-  let free = true;
-  for (let y = 0; y < th && free; y++) for (let x = 0; x < tw; x++) {
+
+// 고목·잎 달린 나무·마른 나무 (Props_autumn 실측 덩어리, 2배)
+// 잎 달린 나무(시트 윗줄)를 주로, 마른 나무(아랫줄)는 다섯 그루에 하나꼴로
+const AF_TREE_SRC = blobs(AF_PROPS, 28, 32);
+const AF_LEAFY2 = AF_TREE_SRC.filter((b) => b.y < 95).map((b) => scaledArt(AF_PROPS, b, 2));
+const AF_DEAD2 = AF_TREE_SRC.filter((b) => b.y >= 95).map((b) => scaledArt(AF_PROPS, b, 2));
+const seTreeCells = new Uint8Array(W * H); // 고목끼리 겹치지 않게 (한 칸 띄움)
+let seTrees = 0;
+for (let k = 0; k < 4000 && seTrees < 40; k++) {
+  const pool = h01(k, 6, 23) < 0.2 ? AF_DEAD2 : AF_LEAFY2;
+  const im = pool[Math.floor(h01(k, 7, 23) * pool.length)];
+  const tx = Math.floor(152 + h01(k, 8, 23) * (W - 152 - 4));
+  const ty = Math.floor(121 + h01(k, 9, 23) * (OUTDOOR_H - 121 - 4));
+  const cw = Math.ceil(im.width / T), ch = Math.ceil(im.height / T);
+  let clash = false;
+  for (let y = 0; y < ch && !clash; y++) for (let x = 0; x < cw; x++) if (inOut(tx + x, ty + y) && seTreeCells[I(tx + x, ty + y)]) { clash = true; break; }
+  if (clash || !placeSE(im, tx, ty, { minPx: 16, avoidBig: true })) continue;
+  seTrees++;
+  mark(tx, ty, cw, ch);
+  for (let y = -1; y <= ch; y++) for (let x = -1; x <= cw; x++) if (inOut(tx + x, ty + y)) seTreeCells[I(tx + x, ty + y)] = 1;
+}
+console.log(`남동 고목 ${seTrees}그루`);
+// 땅에 떨어진 잔가지·돌 (2배, 막지 않는 장식층)
+const AF_BITS2 = blobs(AF_PROPS, 10, 10).filter((b) => b.h <= 22).map((b) => scaledArt(AF_PROPS, b, 2));
+for (let k = 0; k < 260; k++) {
+  const im = AF_BITS2[k % AF_BITS2.length];
+  const tx = Math.floor(152 + h01(k, 9, 31) * (W - 152 - 4)), ty = Math.floor(121 + h01(k, 10, 31) * (OUTDOOR_H - 121 - 3));
+  const cw = Math.ceil(im.width / T), ch = Math.ceil(im.height / T);
+  let ok = true;
+  for (let y = 0; y < ch && ok; y++) for (let x = 0; x < cw; x++) {
     const X = tx + x, Y = ty + y;
-    if (!inOut(X, Y) || inCastleOrTown(X, Y) || roadCells.has(I(X, Y)) || sePathCells.has(I(X, Y)) || forceProp[I(X, Y)] || forceSolid[I(X, Y)] || used[I(X, Y)] || (X >= 184 && X < 206 && Y >= 196 && Y < 216) || (X >= 222 && X < 254 && Y >= 170 && Y < 196)) { free = false; break; }
+    if (!inSEZone(X, Y) || keepCell(X, Y) || seBig[I(X, Y)] || used[I(X, Y)] || sePathCells.has(I(X, Y)) || roadCells.has(I(X, Y))) { ok = false; break; }
   }
-  if (free) { artBlock('prop', AF_PROPS, b, tx, ty, 16); mark(tx, ty, tw, th); }
+  if (ok) paint('decor', im, { x: 0, y: 0, w: im.width, h: im.height }, tx, ty);
 }
-for (let k = 0; k < 120; k++) {
-  const b = AF_SMALL_BLOBS[k % AF_SMALL_BLOBS.length], tw = Math.ceil(b.w / T), th = Math.ceil(b.h / T);
-  const tx = Math.floor(152 + h01(k, 9, 29) * (W - 152 - tw - 1));
-  const ty = Math.floor(124 + h01(k, 10, 29) * (OUTDOOR_H - 124 - th - 1));
-  if (!inCastleOrTown(tx, ty) && !roadCells.has(I(tx, ty)) && !sePathCells.has(I(tx, ty)) && !forceProp[I(tx, ty)] && !forceSolid[I(tx, ty)]) artBlock('prop', AF_PROPS, b, tx, ty, 10);
+
+// 나무 그늘 칸을 줄 단위 walk 오브젝트로 적는다
+{
+  let runs = 0;
+  for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
+    if (!seWalk.has(I(x, y)) || (x > 0 && seWalk.has(I(x - 1, y)))) continue;
+    let n = 1;
+    while (x + n < W && seWalk.has(I(x + n, y))) n++;
+    objects.push({ name: '나무 그늘', type: 'walk', x: x * T, y: y * T, w: n * T, h: T });
+    runs++;
+  }
+  console.log(`남동 나무 그늘 ${seWalk.size}칸(${runs}줄), 밑동 ${seBase.size}칸`);
 }
+
 // 묘지·외곽 소각로 공터 (x: 224..250, y: 172..192)
 for (let y = 172; y < 193; y++) for (let x = 224; x < 252; x++) {
   forceSolid[I(x, y)] = 0; forceProp[I(x, y)] = 0;
   clearPixels('solid', x, y, 1, 1); clearPixels('prop', x, y, 1, 1);
-  over(C.ground, AF_GROUND_T, 8, 8, T, T, x * T, y * T);
+  seFloorAt(x, y);
   used[I(x, y)] = 1;
 }
 obj('무덤 터', 'grave', 232, 184);
@@ -830,6 +943,21 @@ for (const ty of [TOWN.top + 30, TOWN.top + 66]) {
   artBlock('solid', MCW, P_STOWER, TOWN.x1 - 5, ty);
 }
 artBlock('solid', MCW, P_GATE, GATE_S_X, TOWN.bottom - 6);
+// 남쪽 성벽 안쪽 띠: 성벽 그림 윗부분이 비어 있어 바깥 지대 바닥(남서 가을 들판·남동 붉은 땅)과 낙엽·덤불이 비쳐 보였다.
+// 성벽 줄(TOWN.bottom..+7)에 뿌려진 바깥 지대 장식·소품을 지우고, 성벽 그림 아래 바닥을 성 안 풀밭으로 덮는다.
+// 남문 서쪽에서 성벽 그림이 거의 없는 띠 칸은 마을 농가 밭으로 쓴다 (TOWN_FIELDS처럼 농부 집마다 나눠 준다)
+const WALL_BAND_FIELD = [];
+for (let y = TOWN.bottom; y < TOWN.bottom + 8; y++) for (let x = TOWN.x0; x < TOWN.x1; x++) {
+  const i = I(x, y);
+  clearPixels('decor', x, y, 1, 1);
+  if (forceProp[i]) { forceProp[i] = 0; clearPixels('prop', x, y, 1, 1); }
+  if (x < TOWN.x0 + 2 || x >= TOWN.x1 - 2 || y > TOWN.bottom + 4) continue;
+  const [sx, sy] = MS_TOWN_GRASS[Math.floor(h01(x, y, 141) * MS_TOWN_GRASS.length)];
+  over(C.ground, MS_SPRING, sx, sy, T, T, x * T, y * T);
+  let n = 0;
+  for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (C.solid.data[((y * T + py) * PW + x * T + px) * 4 + 3] > 40) n++;
+  if (!forceSolid[i] && n < 10 && x >= IN.x0 && x < GATE_S_X) WALL_BAND_FIELD.push(i);
+}
 const passS = GATE_S_X + 6;
 // 성문 통로: 성문 그림은 구조물 층(사람보다 위, Y-정렬)에 그대로 두고 칸만 walk로 연다.
 // 예전에는 그림을 바닥 장식 층으로 옮겨서 사람이 성문 꼭대기 위를 걸어 넘는 것처럼 보였다.
@@ -1111,6 +1239,38 @@ function putB(b, ox, oy) {
 
 // 영주 성 (북쪽 성벽 중앙) + 마법사 저택 (북동 성 안, 본관만 깔끔히)
 putB(artBuilding('마을 회관', CS_PRE, castleR, { tpl: 'CASTLE', doorDelta: 8, preferLeft: true }), CX - (Math.ceil(castleR.w / T) >> 1), TOWN.top - 22);
+// 해자: 영주 성 완성본에서 푸른 물이 반 칸 넘게 찬 칸을 진짜 물(호수와 같은 물)로 바꾼다. 북쪽 탑 사이 물길도 포함한다.
+// 다리 칸은 파랗지 않아 그대로 건넌다. 게임은 '해자' 오브젝트에서 물을 채워 호수 생물·헤엄·낚시를 그대로 쓰고,
+// 그림은 성 완성본의 해자 그대로 둔다(map.ts moatCells). 성 지하 비밀 던전으로 가는 물길이 될 자리다
+const moatCells = new Set();
+{
+  const cb = buildings.find((b) => b.name === '마을 회관');
+  const cw = Math.ceil(castleR.w / T), chh = Math.ceil(castleR.h / T), d = C.solid.data;
+  for (let y = cb.oy; y < cb.oy + chh; y++) for (let x = cb.ox; x < cb.ox + cw; x++) {
+    let n = 0;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const k = ((y * T + py) * PW + x * T + px) * 4;
+      if (d[k + 3] > 200 && d[k + 2] > 150 && d[k + 2] > d[k] + 60 && d[k + 2] > d[k + 1] + 25) n++;
+    }
+    if (n < 32) continue;
+    const i = I(x, y);
+    movePixels('solid', 'ground', x, y, 1, 1);
+    forceSolid[i] = 0;
+    waterCells.add(i); lakeCells.add(i); moatCells.add(i);
+  }
+  // 다리와 탑이 물길을 끊으므로 이어진 물 덩어리마다 '해자' 오브젝트를 하나씩 둔다 (게임은 오브젝트마다 물을 채운다)
+  const seen = new Set();
+  let parts = 0;
+  for (const c of [...moatCells].sort((p, q) => p - q)) {
+    if (seen.has(c)) continue;
+    obj('해자', 'lake', c % W, (c / W) | 0);
+    parts++;
+    const q = [c];
+    seen.add(c);
+    for (let k = 0; k < q.length; k++) for (const n of [q[k] + 1, q[k] - 1, q[k] + W, q[k] - W]) if (moatCells.has(n) && !seen.has(n)) { seen.add(n); q.push(n); }
+  }
+  console.log(`해자 물 ${moatCells.size}칸, 물 덩어리 ${parts}`);
+}
 putB(artBuilding('마법사 저택', WZ_HOUSE, wizR, { tpl: 'WIZARD', doorDelta: 8, preferLeft: true, roofLayer: img(join(WZ, 'i-roof.png')) }), 173, 74);
 
 // 성 안 북서 (영주 성 왼쪽, y=75..106)
@@ -1120,7 +1280,7 @@ putB(MCB('의원', 2, 'MC_L'), 104, 86);
 putB(MCB('무상 학교', 13, 'SCHOOL'), 117, 86);
 putB(MCB('방앗간', 12, 'MC_R'), 104, 96);
 const smPos = putB(MCB('대장간', 5, 'MC_R'), 117, 97);
-artBlock('solid', FURNACE, { x: 0, y: 0, w: 32, h: 32 }, smPos.ox + 9, smPos.oy + 2, 20);
+// 지붕 위에 얹던 화로 그림은 뺐다 (집 위에 화로가 떠 있는 것처럼 보였다)
 artBlock('solid', ANVIL, { x: 8, y: 10, w: 16, h: 16 }, smPos.ox + 12, smPos.oy + 4, 20);
 
 // 중앙 광장 아래 중추 대저택 & 상점 (y=107..128)
@@ -1161,13 +1321,10 @@ const HOME_FARM = { x: 171, y: 155, w: 28, h: 11 };
 for (let y = HOME_FARM.y; y < HOME_FARM.y + HOME_FARM.h; y++) for (let x = HOME_FARM.x; x < HOME_FARM.x + HOME_FARM.w; x++) fieldCells.add(I(x, y));
 const WELL_AT = [192, 151];
 
-// 성 밖 특수 건물 (바이킹 회관 · 낚시꾼의 집 · 나무꾼 집)
+// 낚시꾼의 집: 성 안 주인공 집 오른쪽 빈터. 낚시꾼 식구는 해자에서 고기를 잡는다 (성 밖은 위험하다)
+// 건물 ID 순서를 지키려고 바이킹 회관 다음, 나무꾼 집 앞에 그대로 둔다
 buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_HALL_DOOR[1], tpl: 'VIKING' });
-{
-  const fb = MCB('낚시꾼의 집', 3, 'MC_L');
-  putB(fb, 108, 28);
-  addVkTrail(104, 34, 12, 3);
-}
+putB(MCB('낚시꾼의 집', 3, 'MC_L'), 190, 141);
 {
   const hb = MCB('나무꾼 집', 12, 'MC_L');
   for (let y = 198; y < 214; y++) for (let x = 185; x < 203; x++) {
@@ -1176,10 +1333,22 @@ buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_H
   putB(hb, 187, 200);
   addSePath(192, 208, 2, 10);
 }
+// 부모님 집: 6장부터 부모가 옮겨 가 사는 작은 집 (성 안 서쪽, 목수의 집과 골목 서쪽 집 사이). 주인공 집과 같은 모양
+putB(MCB('부모님 집', 12, 'MC_L'), 105, 130);
 
-// 남문 밖 이웃 농가 밭 + 집 앞 우물 + 새터 부지
-const NEIGHBOR_F = { x: 118, y: 192, w: 12, h: 6 };
-for (let y = NEIGHBOR_F.y; y < NEIGHBOR_F.y + NEIGHBOR_F.h; y++) for (let x = NEIGHBOR_F.x; x < NEIGHBOR_F.x + NEIGHBOR_F.w; x++) fieldCells.add(I(x, y));
+// 마을 밭 (성 안 남서쪽 빈터 두 곳). 성 밖은 위험해서 농가는 모두 성 안에서 짓는다.
+// 게임(village/farmEconomy.ts)은 농부 집마다 가까운 밭 칸을 나눠 준다. 주인공 집 앞 밭과는 이어지지 않는다
+const TOWN_FIELDS = [
+  { x: 116, y: 157, w: 15, h: 9 }, // 남문 농가 아래 (약초꾼의 집과 창고지기의 집 사이)
+  { x: 104, y: 140, w: 11, h: 3 }, // 부모님 집 아래
+];
+for (const r of TOWN_FIELDS) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) fieldCells.add(I(x, y));
+for (const i of WALL_BAND_FIELD) fieldCells.add(i); // 남문 서쪽 성벽 안쪽 띠
+// 마을 우물: 남서쪽 마을 밭 왼쪽 아래 (약초꾼의 집과 밭 사이). 우물 그림은 게임이 그린다(map.ts villageWells: 오브젝트 바로 위 칸)
+const VILLAGE_WELL_AT = [115, 166];
+occupy(VILLAGE_WELL_AT[0], VILLAGE_WELL_AT[1] - 1, 1, 1);
+obj('마을 우물', 'well', ...VILLAGE_WELL_AT);
+// 집 앞 우물 + 새터 부지
 obj('집 앞 우물', 'well', ...WELL_AT);
 const lots = [
   { x: 158, y: 184, w: 7, h: 6 },
@@ -1644,7 +1813,6 @@ console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸`);
 // ───────────────────────── 6. 타일 깔기 & 화폭 → 아틀라스 ─────────────────────────
 renderFeatheredPaths(vkPathCells, [96, 72, 60], [78, 58, 48]);
 renderFeatheredPaths(swPathCells, [188, 92, 34], [160, 68, 24]);
-renderFeatheredPaths(sePathCells, [124, 104, 89], [102, 84, 72]);
 renderFeatheredPaths(faePathCells, [46, 66, 116], [34, 52, 100]);
 
 for (const i of courtCells) roadCells.delete(i);
@@ -1688,6 +1856,48 @@ for (const [key, minPx, force] of [['prop', 10, forceProp], ['solid', 10, forceS
       C.ground.data[d + 3] = 255;
     }
   }
+}
+
+// 미다스 강: 강 타일 그림을 바닥 화폭에 옮겨 그리며 물빛을 무지개로 바꾼다(밝기는 그대로, 흐름 따라 색이 돈다).
+// 물 층에는 투명 표시 타일만 남겨 칸의 성질(RIVER)은 그대로다. 호수와 해자는 푸른 물 그대로 둔다
+const riverCells = [...waterCells].filter((i) => !lakeCells.has(i) && L[LAYER.water][i]);
+{
+  const srcs = tilesetXml.map((x) => x.match(/source="([^"]+)"/)[1].replace(/^\.\.\/Minifantasy-as\//, ''));
+  const hsl2rgb = (h, s, l) => {
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return [f(h + 1 / 3), f(h), f(h - 1 / 3)].map((v) => Math.round(v * 255));
+  };
+  for (const i of riverCells) {
+    const x = i % W, y = (i / W) | 0, raw = L[LAYER.water][i] >>> 0, gid = raw & 0x1fffffff;
+    const fh = raw & 0x80000000, fv = raw & 0x40000000, fd = raw & 0x20000000;
+    let k = -1;
+    for (let s2 = 0; s2 < oldSets.length; s2++) if (oldSets[s2].firstgid <= gid) k = s2;
+    if (k < 0) continue;
+    const im = img(srcs[k]), local = gid - oldSets[k].firstgid, sx = (local % oldSets[k].columns) * T, sy = Math.floor(local / oldSets[k].columns) * T;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      let u = px, v = py;
+      if (fd) [u, v] = [v, u];
+      if (fh) u = T - 1 - u;
+      if (fv) v = T - 1 - v;
+      const sk = ((sy + v) * im.width + sx + u) * 4, a = im.data[sk + 3] / 255;
+      if (!a) continue;
+      let [r, g, b] = [im.data[sk], im.data[sk + 1], im.data[sk + 2]];
+      if (b > r + 20 && b >= g) { // 물빛 픽셀만 (기슭 모래·풀은 그대로)
+        const wx = x * T + px, wy = y * T + py;
+        const l = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+        const hue = ((wy * 0.9 + wx * 0.35 + 18 * Math.sin(wx / 23)) % 360) / 360;
+        const ripple = 0.07 * Math.sin(wx * 0.9 + wy * 0.35) * Math.sin(wy * 0.5 - wx * 0.2) + (h01(wx, wy, 977) < 0.03 ? 0.12 : 0);
+        [r, g, b] = hsl2rgb(hue, 0.5, Math.max(0.15, Math.min(0.8, 0.22 + l * 0.75 + ripple)));
+      }
+      const d = ((y * T + py) * PW + x * T + px) * 4, da = C.ground.data[d + 3] / 255, na = a + da * (1 - a);
+      C.ground.data[d] = Math.round((r * a + C.ground.data[d] * da * (1 - a)) / na);
+      C.ground.data[d + 1] = Math.round((g * a + C.ground.data[d + 1] * da * (1 - a)) / na);
+      C.ground.data[d + 2] = Math.round((b * a + C.ground.data[d + 2] * da * (1 - a)) / na);
+      C.ground.data[d + 3] = Math.round(na * 255);
+    }
+  }
+  console.log(`무지개 미다스 강 ${riverCells.length}칸`);
 }
 
 const LAST_GID = Math.max(...oldSets.map((s) => s.firstgid + s.tilecount));
@@ -1734,9 +1944,9 @@ const T_CLEAR = atlases[0].firstgid;
 // 외곽 자연 오솔길과 요정의 심연 호수에는 투명이되 논리 판정이 살아 있는 마커 GID를 써서 원색 아트를 가리지 않는다
 for (const i of biomeRoadCells) L[LAYER.dirt][i] = T_CLEAR;
 for (const i of lakeCells) L[LAYER.water][i] = T_CLEAR;
-// 성 안 길 바닥과 남동 돌길을 '광장과 뜰'에도 얹어 포장도로(ROAD)로 만든다
+for (const i of riverCells) L[LAYER.water][i] = T_CLEAR;
+// 성 안 길 바닥을 '광장과 뜰'에도 얹어 포장도로(ROAD)로 만든다
 for (const i of streetCells) if (!L[LAYER.court][i] && L[LAYER.grass][i]) L[LAYER.court][i] = L[LAYER.grass][i];
-for (const i of sePathCells) if (!L[LAYER.court][i] && L[LAYER.grass][i]) L[LAYER.court][i] = L[LAYER.grass][i];
 for (const i of [...roadCells, ...courtCells]) {
   if (L[LAYER.struct][i] && !forceSolid[i]) L[LAYER.struct][i] = 0;
 }

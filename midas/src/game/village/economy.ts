@@ -9,7 +9,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
-import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, pass, tile } from '../map/map';
+import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
 import { D8, bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
@@ -230,8 +230,10 @@ function hasChestStealTarget(h: Building): boolean {
 function steal(a: Npc) {
   if (a.theft || a.carry) return;
   ensureHouseFields(a.home);
-  // 움막에 누가 살면(주인공이 숨어 살던 옛 판, 또는 6장부터 옮겨 간 부모) 움막도 털 집 후보다
-  const pool = (P.home === hideout && !P.gone) || family(hideout).length ? [...houses, hideout] : houses;
+  // 움막에 누가 살면(주인공이 숨어 살던 옛 판) 움막도, 6장부터 부모가 옮겨 간 부모님 집도 털 집 후보다
+  const pool = [...houses];
+  if ((P.home === hideout && !P.gone) || family(hideout).length) pool.push(hideout);
+  if (parentsH !== hideout && family(parentsH).length) pool.push(parentsH);
   const candidates = pool.filter((h) => h !== a.home && (family(h).length > 0 || (h === P.home && !P.gone)));
   const withFood = candidates.filter(hasStealableFood);
   const v = rpick(withFood.length ? withFood : candidates);

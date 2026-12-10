@@ -79,7 +79,7 @@ export function playerNeeds(h: number, d: number, t: number) {
   }
 
   // 저녁밥 (18~21시에 집에 있으면). 집이 굶고 있으면 밥상이 빈다
-  // 숨어 지내는 움막엔 식구 밥상이 없다 (prologue/ch6.ts: 거둔 것을 먹는다)
+  // 숨어 지내는 집엔 식구 밥상이 없다 (prologue/ch6.ts: 거둔 것을 먹는다)
   if (h >= 18 && h < 21 && P.dinnerDay !== d && atHome() && !pMonster() && !hiding()) {
     if (P.home.hunger === 0) {
       P.dinnerDay = d;

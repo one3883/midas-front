@@ -4,7 +4,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, tile } from '../map/map';
+import { B, H, I, W, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, parentsH, tile } from '../map/map';
 import { cheb, roadPath } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -249,6 +249,7 @@ export function initEconomy() {
 
   for (const h of houses) ensureHouseFields(h);
   ensureHouseFields(hideout);
+  ensureHouseFields(parentsH);
   ensureHouseFields(generalStore);
   generalStore.householdLabel = '잡화점';
   generalStore.money = STORE_INITIAL_MONEY;
@@ -289,6 +290,7 @@ export function initEconomy() {
 export function ensureEconomyInitialized() {
   for (const h of houses) ensureHouseFields(h);
   ensureHouseFields(hideout);
+  ensureHouseFields(parentsH);
   ensureHouseFields(generalStore);
   generalStore.householdLabel ??= '잡화점';
   if (generalStore.money === 0 && !generalStore.dailyEarned && !generalStore.dailySpent && !Object.keys(generalStore.forSale ?? {}).length) {

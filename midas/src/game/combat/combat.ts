@@ -1001,7 +1001,8 @@ export function endCombat(res: CombatResult) {
       loot.push(got.length ? `${r.name}: ${got.join(', ')}` : `${r.name}: 가라앉았다`);
       if (r.kind === 'kraken') {
         // 몸통이 죽으면 다리도 함께 가라앉는다
-        G.foes = G.foes.filter((o) => o.kind !== 'tentacle');
+        // 몸통 곁(닻 자리 3칸 안)의 다리만. 호수와 해자에 큰문어가 따로 있다
+        G.foes = G.foes.filter((o) => o.kind !== 'tentacle' || (!!r.anchor && !!o.anchor && Math.max(Math.abs(o.anchor[0] - r.anchor[0]), Math.abs(o.anchor[1] - r.anchor[1])) > 3));
       }
     } else {
       G.pknots++;

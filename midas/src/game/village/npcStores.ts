@@ -665,7 +665,7 @@ export function openMerchantStore(n: Npc, isCaravan: boolean) {
   });
 }
 
-/** 호숫가 낚시꾼 상점 아이콘 창 열기 */
+/** 낚시꾼의 집 상점 아이콘 창 열기 */
 export function openFisherStore(n: Npc) {
   const buildBuy = (): ShopEntry[] => {
     const entries: ShopEntry[] = RODS.map((rod) => {

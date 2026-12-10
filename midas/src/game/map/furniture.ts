@@ -3,7 +3,7 @@
 
 import type { Building, Pos } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
+import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
 import { FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -388,7 +388,7 @@ houses.forEach((h, k) => {
   });
 });
 
-// ── 2. 버려진 움막 (프롤로그 6장부터 주인공 부모가 옮겨 가 사는 곳): 거적 둘 + 소박한 낡은 가구 ──
+// ── 2. 버려진 움막 (남문 밖. 아무도 살지 않아 떠도는 것들이 드나든다): 거적 둘 + 소박한 낡은 가구 ──
 hideout.blanket = [90, 80, 60];
 if (hideout.warp) {
   hideout.beds = pickBedSpots(hideout, 2);
@@ -404,6 +404,12 @@ if (hideout.warp) {
     corners: [F_SACK, F_CHEST, F_SACK],
     art: false,
   });
+}
+
+// 부모님 집 (6장부터 주인공 부모가 사는 성 안 작은 집): 원화 가구 위에 침대 둘
+if (parentsH !== hideout) {
+  parentsH.blanket = [150, 110, 80];
+  parentsH.beds = pickBedSpots(parentsH, 2);
 }
 
 // ── 3. 기둥의 집 ──
