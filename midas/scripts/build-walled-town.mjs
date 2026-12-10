@@ -799,6 +799,19 @@ for (let y = TOWN.top + 8; y < TOWN.bottom; y += 2) {
   artBlock('solid', MCW, P_VSEG, TOWN.x0 + 1, y);
   artBlock('solid', MCW, P_VSEG, TOWN.x1 - 4, y);
 }
+// 탑·성문 지붕은 지나가는 칸으로 둔다(roofWalk 오브젝트 → map.ts). 그림은 건물층에 그대로 있어 캐릭터가 지붕 뒤로 가려진다.
+// 성벽 조각이 막는 칸(wallOnly)은 그대로 막고, 탑 지붕 줄 가운데 탑 그림 때문에 새로 막힌 칸만 푼다. 돌 몸통은 계속 막는다
+const wallOnly = forceSolid.slice();
+const roofWalk = new Set();
+const markRoof = (r, tx, ty, roofRows) => {
+  for (let cy = 0; cy < roofRows; cy++) for (let cx = 0; cx < Math.ceil(r.w / T); cx++) {
+    const x = tx + cx, y = ty + cy;
+    // 남쪽 모서리 탑의 성벽 선(y >= bottom) 칸은 성벽 바깥쪽을 막아 둔다. 풀면 성벽 밑 띠가 성 밖으로 이어져 성문 없이 나간다
+    if (y >= TOWN.bottom && (x < TOWN.x0 + 2 || x > TOWN.x1 - 3)) continue;
+    if (inMap(x, y) && forceSolid[I(x, y)] && !wallOnly[I(x, y)]) roofWalk.add(I(x, y));
+  }
+};
+const TOWER_ROOF = 4, GATE_ROOF = 7; // 모서리·옆 탑은 빨간 지붕 4줄, 성문 두 탑은 원뿔 지붕 7줄
 for (const tx of [TOWN.x0, TOWN.x0 + 26, TOWN.x1 - 31, TOWN.x1 - 5]) artBlock('solid', MCW, P_CTOWER, tx, TOWN.top - 1);
 for (const tx of [TOWN.x0, TOWN.x0 + 26, TOWN.x1 - 31, TOWN.x1 - 5]) artBlock('solid', MCW, P_CTOWER, tx, TOWN.bottom - 1);
 for (const ty of [TOWN.top + 30, TOWN.top + 66]) {
@@ -806,6 +819,22 @@ for (const ty of [TOWN.top + 30, TOWN.top + 66]) {
   artBlock('solid', MCW, P_STOWER, TOWN.x1 - 5, ty);
 }
 artBlock('solid', MCW, P_GATE, GATE_S_X, TOWN.bottom - 6);
+for (const tx of [TOWN.x0, TOWN.x0 + 26, TOWN.x1 - 31, TOWN.x1 - 5]) {
+  markRoof(P_CTOWER, tx, TOWN.top - 1, TOWER_ROOF);
+  markRoof(P_CTOWER, tx, TOWN.bottom - 1, TOWER_ROOF);
+}
+for (const ty of [TOWN.top + 30, TOWN.top + 66]) {
+  markRoof(P_STOWER, TOWN.x0, ty, TOWER_ROOF);
+  markRoof(P_STOWER, TOWN.x1 - 5, ty, TOWER_ROOF);
+}
+markRoof(P_GATE, GATE_S_X, TOWN.bottom - 6, GATE_ROOF);
+// 가로줄로 이어진 지붕 칸을 한 오브젝트(type roofWalk)로 묶어 적는다
+for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
+  if (!roofWalk.has(I(x, y)) || roofWalk.has(I(x - 1, y))) continue;
+  let w = 1;
+  while (roofWalk.has(I(x + w, y))) w++;
+  objects.push({ name: '탑 지붕', type: 'roofWalk', x: x * T, y: y * T, w: w * T, h: T });
+}
 const passS = GATE_S_X + 6;
 for (let y = TOWN.bottom - 6; y < TOWN.bottom + 10; y++) for (let x = passS; x < passS + 3; x++) {
   forceSolid[I(x, y)] = 0; movePixels('solid', 'decor', x, y, 1, 1);
@@ -1019,6 +1048,9 @@ putB(MCB('보온석 창고', 0, 'BANK'), 167, 134);
 
 // 남쪽 성벽 위 두 줄 빼곡한 살림집 (y=132..166)
 putB(MCB('주인공 집', 12, 'MC_L'), 104, 132);
+// 주인공 집 문(108,139) 왼쪽 아래 작은 텃밭 3×3 (문 앞 길은 막지 않는다). 게임(map.ts yardPlot)이 주인공 밭(HOME_FIELD)으로 잡는다
+const YARD_F = { x: 105, y: 141, w: 3, h: 3 };
+for (let y = YARD_F.y; y < YARD_F.y + YARD_F.h; y++) for (let x = YARD_F.x; x < YARD_F.x + YARD_F.w; x++) fieldCells.add(I(x, y));
 putB(MCB('골목 서쪽 집', 5, 'MC_L'), 104, 145);
 putB(MCB('약초꾼의 집', 4, 'MC_L'), 104, 156);
 putB(MCB('농가', 14, 'MC_L'), 119, 136);

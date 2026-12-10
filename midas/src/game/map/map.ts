@@ -89,6 +89,17 @@ for (let y = 0; y < H; y++) {
       : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
   }
 }
+// 성벽 탑·성문 탑의 지붕 칸(생성기가 type roofWalk 오브젝트로 적는다)은 건물층에 그려져 있어도 지나갈 수 있다.
+// 그림은 건물층 그대로라 캐릭터가 지붕 뒤(북쪽)에 서면 지붕에 가려진다 (render/overhead.ts). 돌 몸통은 계속 막힌다
+for (const o of places) {
+  if (o.type !== 'roofWalk') continue;
+  const r = rectOf(o);
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+    const i = I(x, y);
+    if (tile[i] !== WALL) continue;
+    tile[i] = props[i] ? STALL : trunkAt(i) ? TREE : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : inDesert(x, y) ? WILD : SOIL;
+  }
+}
 // 가로등 윗부분(생성기가 type walk 오브젝트로 적는다)은 소품층에 그려져 있어도 지나갈 수 있다. 받침(맨 아랫줄)만 막힌다
 for (const o of places) {
   if (o.type !== 'walk') continue;
@@ -398,6 +409,9 @@ function nearestPlot(origin: Pos, width: number, height: number, terrain: number
 }
 export const homePlot = nearestPlot(houses[5].door, 4, 3, FIELD);
 for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) tile[I(...offset(homePlot, x, y))] = HOME_FIELD;
+/** 주인공 집 바로 아래 작은 텃밭 3×3 (생성기 YARD_F). 남문 밖 주인공 밭(homePlot)과 함께 주인공 몫이다 */
+export const yardPlot = nearestPlot(houses[5].door, 3, 3, FIELD);
+for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) tile[I(...offset(yardPlot, x, y))] = HOME_FIELD;
 export const homeWell = offset(place('집 앞 우물'), 0, -1);
 tile[I(...homeWell)] = WELL;
 export const abandonedWell = nearestPlot(offset(hideout.door, 3, 1), 1, 1, SOIL);

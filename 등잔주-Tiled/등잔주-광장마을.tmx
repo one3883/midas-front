@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="320" height="432" tilewidth="8" tileheight="8" infinite="0" nextlayerid="17" nextobjectid="143">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="320" height="432" tilewidth="8" tileheight="8" infinite="0" nextlayerid="17" nextobjectid="209">
 <tileset firstgid="1" name="Minifantasy_ForgottenPlainsTiles" tilewidth="8" tileheight="8" tilecount="1587" columns="69"><image source="../Minifantasy-as/Minifantasy_ForgottenPlains_v3.6_Commercial_Version/Minifantasy_ForgottenPlains_Assets/Tileset/Minifantasy_ForgottenPlainsTiles.png" width="552" height="184"/></tileset>
 <tileset firstgid="1588" name="Minifantasy_DesolateDesertTiles" tilewidth="8" tileheight="8" tilecount="812" columns="28"><image source="../Minifantasy-as/Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Tileset/Minifantasy_DesolateDesertTiles.png" width="224" height="232"/></tileset>
 <tileset firstgid="2400" name="Minifantasy_TownsTileset" tilewidth="8" tileheight="8" tilecount="1748" columns="76"><image source="../Minifantasy-as/Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Tileset/Minifantasy_TownsTileset.png" width="608" height="184"/></tileset>
@@ -1908,9 +1908,9 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7905,7905,7905,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7905,7905,7905,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7905,7905,7905,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -6122,142 +6122,208 @@
 <object id="3" name="호수" type="lake" x="2316" y="164"><point/></object>
 <object id="4" name="무덤 터" type="grave" x="1860" y="1476"><point/></object>
 <object id="5" name="외곽 소각로" type="crematorium" x="1956" y="1460"><point/></object>
-<object id="6" name="심판과 축제 광장" type="square" x="1220" y="804"><point/></object>
-<object id="7" name="장터" type="market" x="1268" y="780"><point/></object>
-<object id="8" name="마을 회관" type="door" x="1212" y="668"><point/></object>
-<object id="9" name="마법사 저택" type="door" x="1492" y="852"><point/></object>
-<object id="10" name="기둥의 집" type="door" x="868" y="660"><point/></object>
-<object id="11" name="경비 초소" type="door" x="972" y="668"><point/></object>
-<object id="12" name="의원" type="door" x="868" y="740"><point/></object>
-<object id="13" name="무상 학교" type="door" x="980" y="748"><point/></object>
-<object id="14" name="방앗간" type="door" x="868" y="828"><point/></object>
-<object id="15" name="대장간" type="door" x="988" y="836"><point/></object>
-<object id="16" name="직물점" type="door" x="876" y="924"><point/></object>
-<object id="17" name="철의 기사 집" type="door" x="964" y="964"><point/></object>
-<object id="18" name="중앙 여관" type="door" x="1140" y="988"><point/></object>
-<object id="19" name="잡화점" type="door" x="1260" y="956"><point/></object>
-<object id="20" name="의수상점" type="door" x="1404" y="972"><point/></object>
-<object id="21" name="정거장 숙소" type="door" x="1524" y="980"><point/></object>
-<object id="22" name="목수의 집" type="door" x="868" y="1012"><point/></object>
-<object id="23" name="수레 공방" type="door" x="980" y="1052"><point/></object>
-<object id="24" name="과수원지기 집" type="door" x="1084" y="1132"><point/></object>
-<object id="25" name="남쪽 이층집" type="door" x="1252" y="1100"><point/></object>
-<object id="26" name="빵집" type="door" x="1380" y="1052"><point/></object>
-<object id="27" name="보온석 창고" type="door" x="1380" y="1132"><point/></object>
-<object id="28" name="주인공 집" type="door" x="868" y="1116"><point/></object>
-<object id="29" name="골목 서쪽 집" type="door" x="884" y="1220"><point/></object>
-<object id="30" name="약초꾼의 집" type="door" x="868" y="1308"><point/></object>
-<object id="31" name="농가" type="door" x="996" y="1148"><point/></object>
-<object id="32" name="남문 농가" type="door" x="988" y="1236"><point/></object>
-<object id="33" name="재봉사 집" type="door" x="1100" y="1220"><point/></object>
-<object id="34" name="창고지기의 집" type="door" x="1108" y="1324"><point/></object>
-<object id="35" name="골목 동쪽 집" type="door" x="1292" y="1212"><point/></object>
-<object id="36" name="강둑집" type="door" x="1292" y="1308"><point/></object>
-<object id="37" name="낚시꾼의 집" type="door" x="900" y="284"><point/></object>
-<object id="38" name="나무꾼 집" type="door" x="1532" y="1660"><point/></object>
-<object id="39" name="집 앞 우물" type="well" x="1092" y="1524"><point/></object>
-<object id="40" name="새터 부지 1" type="lot" x="1264" y="1472" width="56" height="48"/>
-<object id="41" name="새터 부지 2" type="lot" x="1344" y="1472" width="56" height="48"/>
-<object id="42" name="새터 부지 3" type="lot" x="1264" y="1552" width="56" height="48"/>
-<object id="43" name="새터 부지 4" type="lot" x="1344" y="1552" width="56" height="48"/>
-<object id="44" name="서쪽 교역로" type="exit" x="4" y="1204"><point/></object>
-<object id="45" name="동쪽 철교" type="exit" x="2556" y="1572"><point/></object>
-<object id="46" name="북쪽 학교길" type="exit" x="884" y="4"><point/></object>
-<object id="47" name="남쪽 농지길" type="exit" x="1212" y="1916"><point/></object>
-<object id="48" name="북문 초소" type="outpost" x="932" y="372"><point/></object>
-<object id="49" name="산악 요새 던전 입구" type="dungeon" x="1764" y="580"><point/></object>
-<object id="50" name="가로등" type="walk" x="1168" y="736" width="16" height="24"/>
-<object id="51" name="가로등" type="walk" x="1248" y="736" width="16" height="24"/>
-<object id="52" name="가로등" type="walk" x="1168" y="816" width="16" height="24"/>
-<object id="53" name="가로등" type="walk" x="1248" y="816" width="16" height="24"/>
-<object id="54" name="가로등" type="walk" x="920" y="768" width="16" height="24"/>
-<object id="55" name="가로등" type="walk" x="1408" y="864" width="16" height="24"/>
-<object id="56" name="가로등" type="walk" x="1312" y="1072" width="16" height="24"/>
-<object id="57" name="마을 회관" type="warp" x="64" y="1984" width="112" height="144"/>
-<object id="58" name="마을 회관 출구" type="warpExit" x="116" y="2116"><point/></object>
-<object id="59" name="마법사 저택" type="warp" x="304" y="1984" width="536" height="368"/>
-<object id="60" name="마법사 저택 출구" type="warpExit" x="572" y="2340"><point/></object>
-<object id="61" name="기둥의 집" type="warp" x="968" y="1984" width="136" height="136"/>
-<object id="62" name="기둥의 집 출구" type="warpExit" x="1060" y="2100"><point/></object>
-<object id="63" name="경비 초소" type="warp" x="1232" y="1984" width="96" height="104"/>
-<object id="64" name="경비 초소 출구" type="warpExit" x="1268" y="2076"><point/></object>
-<object id="65" name="의원" type="warp" x="1456" y="1984" width="136" height="136"/>
-<object id="66" name="의원 출구" type="warpExit" x="1548" y="2100"><point/></object>
-<object id="67" name="무상 학교" type="warp" x="1720" y="1984" width="160" height="136"/>
-<object id="68" name="무상 학교 출구" type="warpExit" x="1804" y="2100"><point/></object>
-<object id="69" name="방앗간" type="warp" x="2008" y="1984" width="136" height="136"/>
-<object id="70" name="방앗간 출구" type="warpExit" x="2076" y="2100"><point/></object>
-<object id="71" name="대장간" type="warp" x="2272" y="1984" width="136" height="136"/>
-<object id="72" name="대장간 출구" type="warpExit" x="2340" y="2100"><point/></object>
-<object id="73" name="직물점" type="warp" x="64" y="2464" width="136" height="136"/>
-<object id="74" name="직물점 출구" type="warpExit" x="156" y="2580"><point/></object>
-<object id="75" name="철의 기사 집" type="warp" x="328" y="2464" width="136" height="136"/>
-<object id="76" name="철의 기사 집 출구" type="warpExit" x="396" y="2580"><point/></object>
-<object id="77" name="중앙 여관" type="warp" x="592" y="2464" width="96" height="120"/>
-<object id="78" name="중앙 여관 출구" type="warpExit" x="636" y="2572"><point/></object>
-<object id="79" name="잡화점" type="warp" x="816" y="2464" width="96" height="104"/>
-<object id="80" name="잡화점 출구" type="warpExit" x="860" y="2556"><point/></object>
-<object id="81" name="의수상점" type="warp" x="1040" y="2464" width="96" height="104"/>
-<object id="82" name="의수상점 출구" type="warpExit" x="1068" y="2556"><point/></object>
-<object id="83" name="정거장 숙소" type="warp" x="1264" y="2464" width="96" height="112"/>
-<object id="84" name="정거장 숙소 출구" type="warpExit" x="1308" y="2564"><point/></object>
-<object id="85" name="목수의 집" type="warp" x="1488" y="2464" width="136" height="136"/>
-<object id="86" name="목수의 집 출구" type="warpExit" x="1580" y="2580"><point/></object>
-<object id="87" name="수레 공방" type="warp" x="1752" y="2464" width="136" height="136"/>
-<object id="88" name="수레 공방 출구" type="warpExit" x="1844" y="2580"><point/></object>
-<object id="89" name="과수원지기 집" type="warp" x="2016" y="2464" width="136" height="136"/>
-<object id="90" name="과수원지기 집 출구" type="warpExit" x="2084" y="2580"><point/></object>
-<object id="91" name="남쪽 이층집" type="warp" x="2280" y="2464" width="136" height="136"/>
-<object id="92" name="남쪽 이층집 출구" type="warpExit" x="2348" y="2580"><point/></object>
-<object id="93" name="빵집" type="warp" x="64" y="2712" width="136" height="136"/>
-<object id="94" name="빵집 출구" type="warpExit" x="132" y="2828"><point/></object>
-<object id="95" name="보온석 창고" type="warp" x="328" y="2712" width="112" height="120"/>
-<object id="96" name="보온석 창고 출구" type="warpExit" x="380" y="2820"><point/></object>
-<object id="97" name="주인공 집" type="warp" x="568" y="2712" width="136" height="136"/>
-<object id="98" name="주인공 집 출구" type="warpExit" x="660" y="2828"><point/></object>
-<object id="99" name="골목 서쪽 집" type="warp" x="832" y="2712" width="136" height="136"/>
-<object id="100" name="골목 서쪽 집 출구" type="warpExit" x="924" y="2828"><point/></object>
-<object id="101" name="약초꾼의 집" type="warp" x="1096" y="2712" width="136" height="136"/>
-<object id="102" name="약초꾼의 집 출구" type="warpExit" x="1188" y="2828"><point/></object>
-<object id="103" name="농가" type="warp" x="1360" y="2712" width="136" height="136"/>
-<object id="104" name="농가 출구" type="warpExit" x="1452" y="2828"><point/></object>
-<object id="105" name="남문 농가" type="warp" x="1624" y="2712" width="136" height="136"/>
-<object id="106" name="남문 농가 출구" type="warpExit" x="1716" y="2828"><point/></object>
-<object id="107" name="재봉사 집" type="warp" x="1888" y="2712" width="136" height="136"/>
-<object id="108" name="재봉사 집 출구" type="warpExit" x="1980" y="2828"><point/></object>
-<object id="109" name="창고지기의 집" type="warp" x="2152" y="2712" width="136" height="136"/>
-<object id="110" name="창고지기의 집 출구" type="warpExit" x="2244" y="2828"><point/></object>
-<object id="111" name="골목 동쪽 집" type="warp" x="64" y="2960" width="136" height="136"/>
-<object id="112" name="골목 동쪽 집 출구" type="warpExit" x="156" y="3076"><point/></object>
-<object id="113" name="강둑집" type="warp" x="328" y="2960" width="136" height="136"/>
-<object id="114" name="강둑집 출구" type="warpExit" x="420" y="3076"><point/></object>
-<object id="115" name="바이킹 회관" type="warp" x="592" y="2960" width="256" height="192"/>
-<object id="116" name="바이킹 회관 출구" type="warpExit" x="716" y="3132"><point/></object>
-<object id="117" name="낚시꾼의 집" type="warp" x="976" y="2960" width="136" height="136"/>
-<object id="118" name="낚시꾼의 집 출구" type="warpExit" x="1068" y="3076"><point/></object>
-<object id="119" name="나무꾼 집" type="warp" x="1240" y="2960" width="136" height="136"/>
-<object id="120" name="나무꾼 집 출구" type="warpExit" x="1332" y="3076"><point/></object>
-<object id="126" name="갈림길 팻말 1" type="sign" x="1228" y="1532"><point/></object>
-<object id="127" name="갈림길 팻말 2" type="sign" x="292" y="1340"><point/></object>
-<object id="128" name="갈림길 팻말 3" type="sign" x="676" y="292"><point/></object>
-<object id="129" name="갈림길 팻말 4" type="sign" x="740" y="972"><point/></object>
-<object id="130" name="갈림길 팻말 5" type="sign" x="1676" y="972"><point/></object>
-<object id="131" name="갈림길 팻말 6" type="sign" x="340" y="892"><point/></object>
-<object id="132" name="갈림길 팻말 7" type="sign" x="2260" y="364"><point/></object>
-<object id="133" name="광장 안내판" type="board" x="1220" y="828"><point/></object>
-<object id="134" name="잡화점 영업시간" type="hours" x="1236" y="972"><point/></object>
-<object id="135" name="빵집 영업시간" type="hours" x="1356" y="1068"><point/></object>
-<object id="136" name="직물점 영업시간" type="hours" x="852" y="940"><point/></object>
-<object id="137" name="대장간 영업시간" type="hours" x="964" y="852"><point/></object>
-<object id="138" name="의수상점 영업시간" type="hours" x="1420" y="972"><point/></object>
-<object id="139" name="의원 영업시간" type="hours" x="844" y="756"><point/></object>
-<object id="140" name="방앗간 영업시간" type="hours" x="884" y="844"><point/></object>
-<object id="141" name="낚시꾼의 집 영업시간" type="hours" x="876" y="308"><point/></object>
-<object id="142" name="중앙 여관 영업시간" type="hours" x="1116" y="1004"><point/></object>
+<object id="6" name="탑 지붕" type="roofWalk" x="816" y="536" width="8" height="8"/>
+<object id="7" name="탑 지붕" type="roofWalk" x="1024" y="536" width="8" height="8"/>
+<object id="8" name="탑 지붕" type="roofWalk" x="1400" y="536" width="8" height="8"/>
+<object id="9" name="탑 지붕" type="roofWalk" x="1608" y="536" width="8" height="8"/>
+<object id="10" name="탑 지붕" type="roofWalk" x="800" y="544" width="40" height="8"/>
+<object id="11" name="탑 지붕" type="roofWalk" x="1008" y="544" width="40" height="8"/>
+<object id="12" name="탑 지붕" type="roofWalk" x="1384" y="544" width="40" height="8"/>
+<object id="13" name="탑 지붕" type="roofWalk" x="1592" y="544" width="40" height="8"/>
+<object id="14" name="탑 지붕" type="roofWalk" x="800" y="552" width="40" height="8"/>
+<object id="15" name="탑 지붕" type="roofWalk" x="1008" y="552" width="40" height="8"/>
+<object id="16" name="탑 지붕" type="roofWalk" x="1384" y="552" width="40" height="8"/>
+<object id="17" name="탑 지붕" type="roofWalk" x="1592" y="552" width="40" height="8"/>
+<object id="18" name="탑 지붕" type="roofWalk" x="800" y="560" width="40" height="8"/>
+<object id="19" name="탑 지붕" type="roofWalk" x="1008" y="560" width="40" height="8"/>
+<object id="20" name="탑 지붕" type="roofWalk" x="1384" y="560" width="40" height="8"/>
+<object id="21" name="탑 지붕" type="roofWalk" x="1592" y="560" width="40" height="8"/>
+<object id="22" name="탑 지붕" type="roofWalk" x="800" y="792" width="16" height="8"/>
+<object id="23" name="탑 지붕" type="roofWalk" x="824" y="792" width="16" height="8"/>
+<object id="24" name="탑 지붕" type="roofWalk" x="1592" y="792" width="16" height="8"/>
+<object id="25" name="탑 지붕" type="roofWalk" x="1616" y="792" width="16" height="8"/>
+<object id="26" name="탑 지붕" type="roofWalk" x="800" y="800" width="16" height="8"/>
+<object id="27" name="탑 지붕" type="roofWalk" x="824" y="800" width="16" height="8"/>
+<object id="28" name="탑 지붕" type="roofWalk" x="1592" y="800" width="16" height="8"/>
+<object id="29" name="탑 지붕" type="roofWalk" x="1616" y="800" width="16" height="8"/>
+<object id="30" name="탑 지붕" type="roofWalk" x="800" y="808" width="16" height="8"/>
+<object id="31" name="탑 지붕" type="roofWalk" x="824" y="808" width="16" height="8"/>
+<object id="32" name="탑 지붕" type="roofWalk" x="1592" y="808" width="16" height="8"/>
+<object id="33" name="탑 지붕" type="roofWalk" x="1616" y="808" width="16" height="8"/>
+<object id="34" name="탑 지붕" type="roofWalk" x="800" y="1080" width="16" height="8"/>
+<object id="35" name="탑 지붕" type="roofWalk" x="824" y="1080" width="16" height="8"/>
+<object id="36" name="탑 지붕" type="roofWalk" x="1592" y="1080" width="16" height="8"/>
+<object id="37" name="탑 지붕" type="roofWalk" x="1616" y="1080" width="16" height="8"/>
+<object id="38" name="탑 지붕" type="roofWalk" x="800" y="1088" width="16" height="8"/>
+<object id="39" name="탑 지붕" type="roofWalk" x="824" y="1088" width="16" height="8"/>
+<object id="40" name="탑 지붕" type="roofWalk" x="1592" y="1088" width="16" height="8"/>
+<object id="41" name="탑 지붕" type="roofWalk" x="1616" y="1088" width="16" height="8"/>
+<object id="42" name="탑 지붕" type="roofWalk" x="800" y="1096" width="16" height="8"/>
+<object id="43" name="탑 지붕" type="roofWalk" x="824" y="1096" width="16" height="8"/>
+<object id="44" name="탑 지붕" type="roofWalk" x="1592" y="1096" width="16" height="8"/>
+<object id="45" name="탑 지붕" type="roofWalk" x="1616" y="1096" width="16" height="8"/>
+<object id="46" name="탑 지붕" type="roofWalk" x="1168" y="1304" width="8" height="8"/>
+<object id="47" name="탑 지붕" type="roofWalk" x="1248" y="1304" width="8" height="8"/>
+<object id="48" name="탑 지붕" type="roofWalk" x="1160" y="1312" width="24" height="8"/>
+<object id="49" name="탑 지붕" type="roofWalk" x="1240" y="1312" width="24" height="8"/>
+<object id="50" name="탑 지붕" type="roofWalk" x="1160" y="1320" width="24" height="8"/>
+<object id="51" name="탑 지붕" type="roofWalk" x="1240" y="1320" width="24" height="8"/>
+<object id="52" name="탑 지붕" type="roofWalk" x="1152" y="1328" width="40" height="8"/>
+<object id="53" name="탑 지붕" type="roofWalk" x="1232" y="1328" width="40" height="8"/>
+<object id="54" name="탑 지붕" type="roofWalk" x="1024" y="1336" width="8" height="8"/>
+<object id="55" name="탑 지붕" type="roofWalk" x="1152" y="1336" width="40" height="8"/>
+<object id="56" name="탑 지붕" type="roofWalk" x="1232" y="1336" width="40" height="8"/>
+<object id="57" name="탑 지붕" type="roofWalk" x="1400" y="1336" width="8" height="8"/>
+<object id="58" name="탑 지붕" type="roofWalk" x="816" y="1344" width="24" height="8"/>
+<object id="59" name="탑 지붕" type="roofWalk" x="1008" y="1344" width="40" height="8"/>
+<object id="60" name="탑 지붕" type="roofWalk" x="1152" y="1344" width="40" height="8"/>
+<object id="61" name="탑 지붕" type="roofWalk" x="1232" y="1344" width="40" height="8"/>
+<object id="62" name="탑 지붕" type="roofWalk" x="1384" y="1344" width="40" height="8"/>
+<object id="63" name="탑 지붕" type="roofWalk" x="1592" y="1344" width="24" height="8"/>
+<object id="64" name="탑 지붕" type="roofWalk" x="816" y="1352" width="24" height="8"/>
+<object id="65" name="탑 지붕" type="roofWalk" x="1008" y="1352" width="40" height="8"/>
+<object id="66" name="탑 지붕" type="roofWalk" x="1384" y="1352" width="40" height="8"/>
+<object id="67" name="탑 지붕" type="roofWalk" x="1592" y="1352" width="24" height="8"/>
+<object id="68" name="탑 지붕" type="roofWalk" x="816" y="1360" width="24" height="8"/>
+<object id="69" name="탑 지붕" type="roofWalk" x="1008" y="1360" width="40" height="8"/>
+<object id="70" name="탑 지붕" type="roofWalk" x="1384" y="1360" width="40" height="8"/>
+<object id="71" name="탑 지붕" type="roofWalk" x="1592" y="1360" width="24" height="8"/>
+<object id="72" name="심판과 축제 광장" type="square" x="1220" y="804"><point/></object>
+<object id="73" name="장터" type="market" x="1268" y="780"><point/></object>
+<object id="74" name="마을 회관" type="door" x="1212" y="668"><point/></object>
+<object id="75" name="마법사 저택" type="door" x="1492" y="852"><point/></object>
+<object id="76" name="기둥의 집" type="door" x="868" y="660"><point/></object>
+<object id="77" name="경비 초소" type="door" x="972" y="668"><point/></object>
+<object id="78" name="의원" type="door" x="868" y="740"><point/></object>
+<object id="79" name="무상 학교" type="door" x="980" y="748"><point/></object>
+<object id="80" name="방앗간" type="door" x="868" y="828"><point/></object>
+<object id="81" name="대장간" type="door" x="988" y="836"><point/></object>
+<object id="82" name="직물점" type="door" x="876" y="924"><point/></object>
+<object id="83" name="철의 기사 집" type="door" x="964" y="964"><point/></object>
+<object id="84" name="중앙 여관" type="door" x="1140" y="988"><point/></object>
+<object id="85" name="잡화점" type="door" x="1260" y="956"><point/></object>
+<object id="86" name="의수상점" type="door" x="1404" y="972"><point/></object>
+<object id="87" name="정거장 숙소" type="door" x="1524" y="980"><point/></object>
+<object id="88" name="목수의 집" type="door" x="868" y="1012"><point/></object>
+<object id="89" name="수레 공방" type="door" x="980" y="1052"><point/></object>
+<object id="90" name="과수원지기 집" type="door" x="1084" y="1132"><point/></object>
+<object id="91" name="남쪽 이층집" type="door" x="1252" y="1100"><point/></object>
+<object id="92" name="빵집" type="door" x="1380" y="1052"><point/></object>
+<object id="93" name="보온석 창고" type="door" x="1380" y="1132"><point/></object>
+<object id="94" name="주인공 집" type="door" x="868" y="1116"><point/></object>
+<object id="95" name="골목 서쪽 집" type="door" x="884" y="1220"><point/></object>
+<object id="96" name="약초꾼의 집" type="door" x="868" y="1308"><point/></object>
+<object id="97" name="농가" type="door" x="996" y="1148"><point/></object>
+<object id="98" name="남문 농가" type="door" x="988" y="1236"><point/></object>
+<object id="99" name="재봉사 집" type="door" x="1100" y="1220"><point/></object>
+<object id="100" name="창고지기의 집" type="door" x="1108" y="1324"><point/></object>
+<object id="101" name="골목 동쪽 집" type="door" x="1292" y="1212"><point/></object>
+<object id="102" name="강둑집" type="door" x="1292" y="1308"><point/></object>
+<object id="103" name="낚시꾼의 집" type="door" x="900" y="284"><point/></object>
+<object id="104" name="나무꾼 집" type="door" x="1532" y="1660"><point/></object>
+<object id="105" name="집 앞 우물" type="well" x="1092" y="1524"><point/></object>
+<object id="106" name="새터 부지 1" type="lot" x="1264" y="1472" width="56" height="48"/>
+<object id="107" name="새터 부지 2" type="lot" x="1344" y="1472" width="56" height="48"/>
+<object id="108" name="새터 부지 3" type="lot" x="1264" y="1552" width="56" height="48"/>
+<object id="109" name="새터 부지 4" type="lot" x="1344" y="1552" width="56" height="48"/>
+<object id="110" name="서쪽 교역로" type="exit" x="4" y="1204"><point/></object>
+<object id="111" name="동쪽 철교" type="exit" x="2556" y="1572"><point/></object>
+<object id="112" name="북쪽 학교길" type="exit" x="884" y="4"><point/></object>
+<object id="113" name="남쪽 농지길" type="exit" x="1212" y="1916"><point/></object>
+<object id="114" name="북문 초소" type="outpost" x="932" y="372"><point/></object>
+<object id="115" name="산악 요새 던전 입구" type="dungeon" x="1764" y="580"><point/></object>
+<object id="116" name="가로등" type="walk" x="1168" y="736" width="16" height="24"/>
+<object id="117" name="가로등" type="walk" x="1248" y="736" width="16" height="24"/>
+<object id="118" name="가로등" type="walk" x="1168" y="816" width="16" height="24"/>
+<object id="119" name="가로등" type="walk" x="1248" y="816" width="16" height="24"/>
+<object id="120" name="가로등" type="walk" x="920" y="768" width="16" height="24"/>
+<object id="121" name="가로등" type="walk" x="1408" y="864" width="16" height="24"/>
+<object id="122" name="가로등" type="walk" x="1312" y="1072" width="16" height="24"/>
+<object id="123" name="마을 회관" type="warp" x="64" y="1984" width="112" height="144"/>
+<object id="124" name="마을 회관 출구" type="warpExit" x="116" y="2116"><point/></object>
+<object id="125" name="마법사 저택" type="warp" x="304" y="1984" width="536" height="368"/>
+<object id="126" name="마법사 저택 출구" type="warpExit" x="572" y="2340"><point/></object>
+<object id="127" name="기둥의 집" type="warp" x="968" y="1984" width="136" height="136"/>
+<object id="128" name="기둥의 집 출구" type="warpExit" x="1060" y="2100"><point/></object>
+<object id="129" name="경비 초소" type="warp" x="1232" y="1984" width="96" height="104"/>
+<object id="130" name="경비 초소 출구" type="warpExit" x="1268" y="2076"><point/></object>
+<object id="131" name="의원" type="warp" x="1456" y="1984" width="136" height="136"/>
+<object id="132" name="의원 출구" type="warpExit" x="1548" y="2100"><point/></object>
+<object id="133" name="무상 학교" type="warp" x="1720" y="1984" width="160" height="136"/>
+<object id="134" name="무상 학교 출구" type="warpExit" x="1804" y="2100"><point/></object>
+<object id="135" name="방앗간" type="warp" x="2008" y="1984" width="136" height="136"/>
+<object id="136" name="방앗간 출구" type="warpExit" x="2076" y="2100"><point/></object>
+<object id="137" name="대장간" type="warp" x="2272" y="1984" width="136" height="136"/>
+<object id="138" name="대장간 출구" type="warpExit" x="2340" y="2100"><point/></object>
+<object id="139" name="직물점" type="warp" x="64" y="2464" width="136" height="136"/>
+<object id="140" name="직물점 출구" type="warpExit" x="156" y="2580"><point/></object>
+<object id="141" name="철의 기사 집" type="warp" x="328" y="2464" width="136" height="136"/>
+<object id="142" name="철의 기사 집 출구" type="warpExit" x="396" y="2580"><point/></object>
+<object id="143" name="중앙 여관" type="warp" x="592" y="2464" width="96" height="120"/>
+<object id="144" name="중앙 여관 출구" type="warpExit" x="636" y="2572"><point/></object>
+<object id="145" name="잡화점" type="warp" x="816" y="2464" width="96" height="104"/>
+<object id="146" name="잡화점 출구" type="warpExit" x="860" y="2556"><point/></object>
+<object id="147" name="의수상점" type="warp" x="1040" y="2464" width="96" height="104"/>
+<object id="148" name="의수상점 출구" type="warpExit" x="1068" y="2556"><point/></object>
+<object id="149" name="정거장 숙소" type="warp" x="1264" y="2464" width="96" height="112"/>
+<object id="150" name="정거장 숙소 출구" type="warpExit" x="1308" y="2564"><point/></object>
+<object id="151" name="목수의 집" type="warp" x="1488" y="2464" width="136" height="136"/>
+<object id="152" name="목수의 집 출구" type="warpExit" x="1580" y="2580"><point/></object>
+<object id="153" name="수레 공방" type="warp" x="1752" y="2464" width="136" height="136"/>
+<object id="154" name="수레 공방 출구" type="warpExit" x="1844" y="2580"><point/></object>
+<object id="155" name="과수원지기 집" type="warp" x="2016" y="2464" width="136" height="136"/>
+<object id="156" name="과수원지기 집 출구" type="warpExit" x="2084" y="2580"><point/></object>
+<object id="157" name="남쪽 이층집" type="warp" x="2280" y="2464" width="136" height="136"/>
+<object id="158" name="남쪽 이층집 출구" type="warpExit" x="2348" y="2580"><point/></object>
+<object id="159" name="빵집" type="warp" x="64" y="2712" width="136" height="136"/>
+<object id="160" name="빵집 출구" type="warpExit" x="132" y="2828"><point/></object>
+<object id="161" name="보온석 창고" type="warp" x="328" y="2712" width="112" height="120"/>
+<object id="162" name="보온석 창고 출구" type="warpExit" x="380" y="2820"><point/></object>
+<object id="163" name="주인공 집" type="warp" x="568" y="2712" width="136" height="136"/>
+<object id="164" name="주인공 집 출구" type="warpExit" x="660" y="2828"><point/></object>
+<object id="165" name="골목 서쪽 집" type="warp" x="832" y="2712" width="136" height="136"/>
+<object id="166" name="골목 서쪽 집 출구" type="warpExit" x="924" y="2828"><point/></object>
+<object id="167" name="약초꾼의 집" type="warp" x="1096" y="2712" width="136" height="136"/>
+<object id="168" name="약초꾼의 집 출구" type="warpExit" x="1188" y="2828"><point/></object>
+<object id="169" name="농가" type="warp" x="1360" y="2712" width="136" height="136"/>
+<object id="170" name="농가 출구" type="warpExit" x="1452" y="2828"><point/></object>
+<object id="171" name="남문 농가" type="warp" x="1624" y="2712" width="136" height="136"/>
+<object id="172" name="남문 농가 출구" type="warpExit" x="1716" y="2828"><point/></object>
+<object id="173" name="재봉사 집" type="warp" x="1888" y="2712" width="136" height="136"/>
+<object id="174" name="재봉사 집 출구" type="warpExit" x="1980" y="2828"><point/></object>
+<object id="175" name="창고지기의 집" type="warp" x="2152" y="2712" width="136" height="136"/>
+<object id="176" name="창고지기의 집 출구" type="warpExit" x="2244" y="2828"><point/></object>
+<object id="177" name="골목 동쪽 집" type="warp" x="64" y="2960" width="136" height="136"/>
+<object id="178" name="골목 동쪽 집 출구" type="warpExit" x="156" y="3076"><point/></object>
+<object id="179" name="강둑집" type="warp" x="328" y="2960" width="136" height="136"/>
+<object id="180" name="강둑집 출구" type="warpExit" x="420" y="3076"><point/></object>
+<object id="181" name="바이킹 회관" type="warp" x="592" y="2960" width="256" height="192"/>
+<object id="182" name="바이킹 회관 출구" type="warpExit" x="716" y="3132"><point/></object>
+<object id="183" name="낚시꾼의 집" type="warp" x="976" y="2960" width="136" height="136"/>
+<object id="184" name="낚시꾼의 집 출구" type="warpExit" x="1068" y="3076"><point/></object>
+<object id="185" name="나무꾼 집" type="warp" x="1240" y="2960" width="136" height="136"/>
+<object id="186" name="나무꾼 집 출구" type="warpExit" x="1332" y="3076"><point/></object>
+<object id="192" name="갈림길 팻말 1" type="sign" x="1228" y="1532"><point/></object>
+<object id="193" name="갈림길 팻말 2" type="sign" x="292" y="1340"><point/></object>
+<object id="194" name="갈림길 팻말 3" type="sign" x="676" y="292"><point/></object>
+<object id="195" name="갈림길 팻말 4" type="sign" x="740" y="972"><point/></object>
+<object id="196" name="갈림길 팻말 5" type="sign" x="1676" y="972"><point/></object>
+<object id="197" name="갈림길 팻말 6" type="sign" x="340" y="892"><point/></object>
+<object id="198" name="갈림길 팻말 7" type="sign" x="2260" y="364"><point/></object>
+<object id="199" name="광장 안내판" type="board" x="1220" y="828"><point/></object>
+<object id="200" name="잡화점 영업시간" type="hours" x="1236" y="972"><point/></object>
+<object id="201" name="빵집 영업시간" type="hours" x="1356" y="1068"><point/></object>
+<object id="202" name="직물점 영업시간" type="hours" x="852" y="940"><point/></object>
+<object id="203" name="대장간 영업시간" type="hours" x="964" y="852"><point/></object>
+<object id="204" name="의수상점 영업시간" type="hours" x="1420" y="972"><point/></object>
+<object id="205" name="의원 영업시간" type="hours" x="844" y="756"><point/></object>
+<object id="206" name="방앗간 영업시간" type="hours" x="884" y="844"><point/></object>
+<object id="207" name="낚시꾼의 집 영업시간" type="hours" x="876" y="308"><point/></object>
+<object id="208" name="중앙 여관 영업시간" type="hours" x="1116" y="1004"><point/></object>
 </objectgroup><objectgroup id="12" name="마을 구역" visible="0">
-<object id="121" name="바이킹 영지" type="district" x="0" y="0" width="1088" height="896"/>
-<object id="122" name="요정의 심연" type="district" x="1136" y="0" width="1424" height="992"/>
-<object id="123" name="가을빛 구릉" type="district" x="0" y="896" width="1200" height="1024"/>
-<object id="124" name="고대 단풍 숲" type="district" x="1200" y="960" width="1360" height="960"/>
-<object id="125" name="성벽 마을" type="district" x="800" y="544" width="832" height="800"/>
+<object id="187" name="바이킹 영지" type="district" x="0" y="0" width="1088" height="896"/>
+<object id="188" name="요정의 심연" type="district" x="1136" y="0" width="1424" height="992"/>
+<object id="189" name="가을빛 구릉" type="district" x="0" y="896" width="1200" height="1024"/>
+<object id="190" name="고대 단풍 숲" type="district" x="1200" y="960" width="1360" height="960"/>
+<object id="191" name="성벽 마을" type="district" x="800" y="544" width="832" height="800"/>
 </objectgroup></map>
