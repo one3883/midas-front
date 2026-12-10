@@ -526,11 +526,17 @@ for (let y = 70; y < 114; y++) {
     }
     if (free) artBlock('prop', plains, r, tx, ty, 16);
   }
-  const BUSH_RS = [{ x: 384, y: 160, w: 32, h: 24 }, { x: 416, y: 160, w: 32, h: 24 }, { x: 352, y: 160, w: 32, h: 24 }];
+  // 덤불: 시트 왼쪽 위 초록 덤불(작은 것·큰 것)과 가끔 붉은 꽃 덤불. 예전 자리(352..448 × 160)는 풀밭 바닥 타일 조각이라 연두 네모로 찍혔다
+  const BUSH_RS = [{ x: 10, y: 48, w: 20, h: 16 }, { x: 42, y: 48, w: 28, h: 16 }, { x: 42, y: 48, w: 28, h: 16 }, { x: 354, y: 47, w: 28, h: 18 }];
   for (let k = 0; k < 36; k++) {
     const r = BUSH_RS[k % BUSH_RS.length];
     const tx = Math.floor(3 + h01(k, 3, 79) * 86), ty = Math.floor(73 + h01(k, 4, 79) * 34);
-    if (!roadCells.has(I(tx, ty)) && !forceProp[I(tx, ty)] && !waterCells.has(I(tx, ty)) && !inCastleOrTown(tx, ty)) {
+    let free = true; // 덤불이 덮는 칸 모두(둘레 1칸 포함)가 길·물·다른 소품에 닿지 않아야 한다
+    for (let y = -1; y <= Math.ceil(r.h / T) && free; y++) for (let x = -1; x <= Math.ceil(r.w / T); x++) {
+      const j = I(tx + x, ty + y);
+      if (roadCells.has(j) || forceProp[j] || waterCells.has(j) || inCastleOrTown(tx + x, ty + y)) { free = false; break; }
+    }
+    if (free) {
       artBlock('prop', plains, r, tx, ty, 12);
     }
   }
@@ -585,26 +591,36 @@ const fdCover = (x, y) => fdCount(FD_FLOOR, x, y) >= 32 || fdCount(FD_PROP_C, x,
 // 걸을 수 있는 완성본 안쪽 공터: 바닥이 깔려 있고 숲 벽·나무·물이 거의 없는 칸
 const fdOpen = (x, y) => fdCount(FD_FLOOR, x, y) >= 56 && fdCount(FD_PROP_C, x, y) < 10 && fdCount(FD_SOLID_C, x, y) < 10 && fdCount(FD_WATER, x, y) < 10;
 
-// 숲길: 시작점에서 한 방향으로 나아가다 막힌 칸을 지난 뒤 완성본 안쪽 공터에 두 칸 연달아 들어서면 멈춘다 (폭 3칸)
+// 숲길: 시작점에서 한 방향으로 나아가다 막힌 칸을 지난 뒤 완성본 안쪽 공터에 두 칸 연달아 들어서면 멈춘다
+// 자로 그은 띠가 되지 않게 off(k)만큼 옆으로 휜다. 먼저 휘지 않은 길로 길이(len)를 재고, 휨을 sin(π·k/len)으로 감싸
+// 양 끝(출발점과 도착 공터)에서는 원래 자리 그대로 닿게 한다(길이 휘어 공터 옆 나무에 막히면 공터가 끊긴다).
+// 한 걸음에 1칸 넘게 옆으로 움직이지 않아 길이 끊기지 않는다. 폭은 3칸이 기본이고 군데군데 4칸(넓어지는 줄은 -1쪽: 가로 길은 위, 세로 길은 왼쪽)
 const faePathCells = new Set();
-function faeTrail(x0, y0, dx, dy, max) {
-  let x = x0, y = y0, openRun = 0, crossed = false;
-  for (let k = 0; k < max && openRun < 2; k++, x += dx, y += dy) {
-    let open = true;
-    for (let w = 0; w < 3; w++) {
-      const X = dx ? x : x + w, Y = dx ? y + w : y;
-      if (!inOut(X, Y) || inCastleOrTown(X, Y)) continue;
-      faePathCells.add(I(X, Y));
-      if (!fdOpen(X, Y)) open = false;
+function faeTrail(x0, y0, dx, dy, max, off = () => 0) {
+  const walk = (lenFor, add) => {
+    let x = x0, y = y0, openRun = 0, crossed = false, k = 0;
+    for (; k < max && openRun < 2; k++, x += dx, y += dy) {
+      let open = true;
+      const o = lenFor ? Math.round(off(k) * Math.sin(Math.PI * Math.min(k, lenFor) / lenFor)) : 0;
+      const wide = lenFor && Math.sin(k / 8 + x0 + y0) > 0.55;
+      for (let w = wide ? -1 : 0; w < 3; w++) {
+        const X = dx ? x : x + o + w, Y = dx ? y + o + w : y;
+        if (!inOut(X, Y) || inCastleOrTown(X, Y)) continue;
+        if (add) faePathCells.add(I(X, Y));
+        if (!fdOpen(X, Y)) open = false;
+      }
+      if (!open) crossed = true;
+      openRun = open && crossed ? openRun + 1 : 0;
     }
-    if (!open) crossed = true;
-    openRun = open && crossed ? openRun + 1 : 0;
-  }
+    return k;
+  };
+  walk(walk(0, false), true);
 }
-faeTrail(206, 121, 0, -1, 40); // 동쪽 쪽문 앞 → 북쪽 아래 덩어리 공터
-faeTrail(118, 43, 1, 0, 110); // 북문 초소 → 동쪽 위 덩어리 공터 (영주 성 꼭대기(y=46)에 걸리지 않게 그 위 43..45줄로)
-faeTrail(258, 52, 1, 0, 30); // 가운데 공터 → 오른쪽
-faeTrail(276, 46, 1, 0, 24); // → 호수가 있는 오른쪽 공터
+faeTrail(206, 121, 0, -1, 40, (k) => 2 * Math.sin(k / 7)); // 동쪽 성벽 앞 → 북쪽 아래 덩어리 공터
+// 북문 초소 → 동쪽 위 덩어리 공터. 영주 성 꼭대기(y=46)에 걸리지 않게 43..45줄에서 위로만 휜다(넓어지는 줄도 위쪽)
+faeTrail(118, 43, 1, 0, 110, () => -3);
+faeTrail(258, 52, 1, 0, 30, (k) => 1.5 * Math.sin(k / 6)); // 가운데 공터 → 오른쪽
+faeTrail(276, 46, 1, 0, 24, (k) => 1.5 * Math.sin(k / 6)); // → 호수가 있는 오른쪽 공터
 
 // 완성본 붙이기
 paint('ground', FD_GROUND, { x: 0, y: 0, w: FD_GROUND.width, h: FD_GROUND.height }, FD_X, FD_Y, { keep: (r, g, b, dx, dy) => (r + g + b > 18) && clipTown(r, g, b, dx, dy) });
@@ -1438,6 +1454,19 @@ function putB(b, ox, oy) {
 
 // 영주 성 (북쪽 성벽 중앙) + 마법사 저택 (북동 성 안, 본관만 깔끔히)
 putB(artBuilding('마을 회관', CS_PRE, castleR, { tpl: 'CASTLE', doorDelta: 8, preferLeft: true }), CX - (Math.ceil(castleR.w / T) >> 1), TOWN.top - 22);
+// 성 오른쪽 탑은 성 터(y >= 50)보다 위로 솟아 요정의 심연 숲 칸에 걸린다. 숲 나무 그림은 소품 층이라 성(구조물 층)을 덮어
+// 탑 가운데가 뚫려 보였다. 성 그림이 있는 숲 칸에서는 나무 그림을 걷어 낸다
+{
+  const cb = buildings.find((b) => b.name === '마을 회관');
+  for (let y = cb.oy; y < cb.oy + Math.ceil(castleR.h / T); y++) for (let x = cb.ox; x < cb.ox + Math.ceil(castleR.w / T); x++) {
+    if (!inFaeZone(x, y)) continue;
+    let n = 0;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (C.solid.data[((y * T + py) * PW + x * T + px) * 4 + 3] > 40) n++;
+    if (!n) continue;
+    clearPixels('prop', x, y, 1, 1);
+    forceProp[I(x, y)] = 0;
+  }
+}
 // 해자: 영주 성 완성본에서 푸른 물이 반 칸 넘게 찬 칸을 진짜 물(호수와 같은 물)로 바꾼다. 북쪽 탑 사이 물길도 포함한다.
 // 다리 칸은 파랗지 않아 그대로 건넌다. 게임은 '해자' 오브젝트에서 물을 채워 호수 생물·헤엄·낚시를 그대로 쓰고,
 // 그림은 성 완성본의 해자 그대로 둔다(map.ts moatCells). 성 지하 비밀 던전으로 가는 물길이 될 자리다
@@ -2062,6 +2091,62 @@ console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸`);
 renderFeatheredPaths(vkPathCells, [96, 72, 60], [78, 58, 48]);
 renderFeatheredPaths(swPathCells, [214, 178, 122], [186, 148, 98]); // 가을 땅 위에서 보이도록 옅은 모래빛
 renderFeatheredPaths(faePathCells, [46, 66, 116], [34, 52, 100]);
+// 숲길 가장자리 깎기: 숲을 칸 단위로 지운 자리는 칼로 자른 직선이 된다.
+// 숲(벽)과 맞닿은 길 칸 안쪽으로 캐노피 질감을 둥근 혹 모양으로 조금(최대 6px) 덮어 덩어리 윤곽을 만들고, 그 경계에 검은 윤곽선을 1px 두른다.
+// 그림만 바꾼다. 길 칸(걷는 칸)은 그대로다
+{
+  const forestSet = new Set(forestCells);
+  const cellPx = (x, y) => {
+    let n = 0;
+    for (const im of [C.solid, C.prop]) for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (im.data[((y * T + py) * PW + x * T + px) * 4 + 3] > 40) n++;
+    return n;
+  };
+  const wallMemo = new Map();
+  const wall = (x, y) => {
+    const i = I(x, y);
+    if (!inFaeZone(x, y) || faePathCells.has(i)) return false;
+    if (!wallMemo.has(i)) wallMemo.set(i, forestSet.has(i) || cellPx(x, y) >= 24);
+    return wallMemo.get(i);
+  };
+  // 경계를 따라 9px 간격으로 놓인 반지름 4~8px 원들의 윗부분 = 캐노피 덩어리처럼 둥근 혹
+  const bump = (t, side) => {
+    let d = 0;
+    const k0 = Math.floor(t / 9);
+    for (let k = k0 - 1; k <= k0 + 1; k++) {
+      const c = k * 9 + h01(k, side, 701) * 5, R = 4 + h01(k, side, 702) * 4, u = t - c;
+      if (Math.abs(u) < R) d = Math.max(d, Math.sqrt(R * R - u * u) - R * 0.25);
+    }
+    return Math.min(6, d);
+  };
+  const sq = (x, y) => canopySquares[Math.floor(h01(x, y, 131) * canopySquares.length)];
+  const cover = new Set(); // 캐노피로 덮을 픽셀 (화폭 픽셀 번호)
+  for (const i of faePathCells) {
+    const x = i % W, y = (i / W) | 0;
+    const u = wall(x, y - 1), d = wall(x, y + 1), l = wall(x - 1, y), r = wall(x + 1, y);
+    if (!u && !d && !l && !r) continue;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const gx = x * T + px, gy = y * T + py;
+      if ((u && py < bump(gx, 1)) || (d && T - 1 - py < bump(gx, 2)) || (l && px < bump(gy, 3)) || (r && T - 1 - px < bump(gy, 4))) cover.add(gy * PW + gx);
+    }
+  }
+  for (const p of cover) {
+    const gx = p % PW, gy = (p / PW) | 0, s = sq((gx / T) | 0, (gy / T) | 0);
+    const k = ((s.y + (gy & 31)) * FD_TOPS.width + s.x + (gx & 31)) * 4, d = p * 4;
+    for (let c = 0; c < 3; c++) C.ground.data[d + c] = FD_TOPS.data[k + c];
+    C.ground.data[d + 3] = 255;
+  }
+  // 덮인 픽셀과 맞닿은 길 픽셀에 윤곽선
+  for (const p of cover) {
+    for (const q of [p - 1, p + 1, p - PW, p + PW]) {
+      if (cover.has(q)) continue;
+      const qx = q % PW, qy = (q / PW) | 0;
+      if (!faePathCells.has(I((qx / T) | 0, (qy / T) | 0))) continue;
+      const d = q * 4;
+      C.ground.data[d] = 14; C.ground.data[d + 1] = 10; C.ground.data[d + 2] = 28; C.ground.data[d + 3] = 255;
+    }
+  }
+  console.log(`숲길 가장자리: 캐노피 ${cover.size}px 덮음`);
+}
 
 for (const i of courtCells) roadCells.delete(i);
 apply(LAYER.dirt, T_DIRT, [...roadCells].filter((i) => !biomeRoadCells.has(i)).map((i) => [i % W, (i / W) | 0]));
