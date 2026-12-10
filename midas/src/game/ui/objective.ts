@@ -55,7 +55,7 @@ export function objective(): string {
   if (P.story === 'main') return '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
   if (P.story === 'ch6') {
     if (P.arm && P.arm.hunger >= 60) return `오른팔의 ${P.arm.name}에게 먹을 것을 줘라 (메뉴 → 먹을 것)`;
-    return '움막 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
+    return '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
   }
   if (P.story === 'ch4' && P.registered) return '저녁 7시, 집으로 돌아간다';
   if (P.fugitive) return '동쪽 강둑길 남쪽 끝까지 달아나라';
@@ -84,7 +84,7 @@ function personalSituationLine(): string {
   }
   if (P.story === 'ch6') {
     const urgent = P.arm && P.arm.hunger >= 60 ? `오른팔의 ${P.arm.name}에게 먹을 것부터 줘라. ` : '';
-    return `6장 은신 생존: ${urgent}움막 앞 버려진 밭을 일궈 작물을 모으고, 해가 바뀌어 스무 살이 될 때까지 버텨라.`;
+    return `6장 은신 생존: ${urgent}집 앞 버려진 밭을 일궈 작물을 모으고, 해가 바뀌어 스무 살이 될 때까지 버텨라.`;
   }
   if (P.story === 'main') {
     const urgent = P.arm && P.arm.hunger >= 60 ? `오른팔의 ${P.arm.name}에게 먹을 것부터 줘라. ` : '';

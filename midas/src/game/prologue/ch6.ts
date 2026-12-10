@@ -1,6 +1,6 @@
 // 프롤로그 6장: 숨어 지내는 두 달 (prologue.md 6장).
 //
-// 5장 탈출 뒤 새벽, 주인공은 남쪽 버려진 밭 옆 움막(map.ts hideout)에 숨어든다.
+// 5장 탈출 뒤 새벽, 주인공은 성 안 남동쪽 제 집(주인공 집)에 숨어 산다. 부모는 집을 비우고 남문 밖 움막(map.ts hideout)으로 옮겨 갔다.
 // 해가 바뀌어 스무 살이 되는 자정(world.ts 새해)까지 여기서 산다. 그 자정에 본편('main')이 열린다.
 //
 // 이 장에서 돌아가는 것 (P.story === 'ch6', 본편 'main'에서도 계속)
@@ -15,15 +15,15 @@ import { J } from '../core/korean';
 import { R, chance, eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY, dayOf, hourOf, pickWeather } from '../core/time';
-import type { ChoiceOption, Npc } from '../core/types';
+import type { Building, ChoiceOption, Npc } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
 import { bindFriend } from '../combat/rightArm';
 import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
-import { I, VISIT, epass, hideout, homePlot, houses, offset, tile } from '../map/map';
+import { B, I, VISIT, epass, hideout, homePlot, houses, offset, tile } from '../map/map';
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
-import { BARE, farmSoil } from '../map/traces';
+import { BARE, farmSoil, fieldOwner } from '../map/traces';
 import { addItem, countItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
@@ -44,19 +44,56 @@ import { classmateTurn, planClassmate } from './classmate';
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
 export const hiding = () => P.story === 'ch6' || P.story === 'main';
 
-/** 주인공네 원래 집 (h6). 숨어 지내는 동안 P.home은 움막이다 */
+/** 주인공네 집 (h6, 성 안 남동쪽 '주인공 집'). 숨어 지내는 동안에도 주인공은 여기 산다 */
 const oldHome = () => houses[5];
-const parents = () => family(oldHome()).filter((n) => n.job !== '아이');
+/**
+ * 부모가 사는 집. 그날 밤 뒤로 부모는 집을 비우고 남문 밖 움막(map.ts hideout)으로 옮겨 간다 (moveParentsOut).
+ * 이 판이 만들어지기 전 저장(주인공이 움막에 숨어 살던 판)에서는 부모가 그대로 원래 집에 있다
+ */
+export const parentsHome = () => (family(hideout).length && P.home !== hideout ? hideout : oldHome());
+const parents = () => family(parentsHome()).filter((n) => n.job !== '아이');
+
+/**
+ * 부모가 집을 비우고 움막으로 나간다. 집 살림(돈·곳간·씨앗·물건)과 부모 몫 밭도 함께 가져간다.
+ * 주인공 집에는 집 앞 밭(homePlot)과 닭만 남는다. 숨어 지내는 동안 식구 밥상은 없다
+ */
+function moveParentsOut(home: Building) {
+  const out = family(home);
+  if (!out.length) return;
+  for (const n of out) {
+    n.home = hideout;
+    const floors = hideout.floors.filter(([x, y]) => epass(x, y) && !unitAt(x, y));
+    [n.x, n.y] = floors.length ? rpick(floors) : hideout.floors[0];
+    n.path = [];
+  }
+  hideout.money = home.money;
+  hideout.hunger = 0;
+  hideout.tier = home.tier;
+  hideout.householdLabel = '주인공 부모가 옮겨 간 움막';
+  hideout.pantry = home.pantry ?? {};
+  hideout.seeds = home.seeds ?? {};
+  hideout.goods = home.goods ?? {};
+  hideout.forSale = home.forSale ?? {};
+  home.money = 0;
+  home.hunger = 0;
+  home.pantry = {};
+  home.seeds = {};
+  home.goods = {};
+  home.forSale = {};
+  const from = B.indexOf(home), to = B.indexOf(hideout);
+  for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] === from) fieldOwner[i] = to;
+}
 
 // ───────── 시작 ─────────
 
 /** 5장을 빠져나온 직후 (prologue/ch5.ts afterFight) */
 export function startHiding() {
   P.story = 'ch6';
-  P.home = hideout;
-  hideout.money = 0;
-  hideout.hunger = 0;
-  const bed = hideout.beds![0];
+  const home = oldHome();
+  P.home = home;
+  moveParentsOut(home);
+  initNpcPlans(hourOf());
+  const bed = home.beds?.[1] ?? home.floors[0];
   [P.x, P.y] = bed;
   // 움막 구석에 지난해 거두다 만 분지무 몇 뿌리 (첫 며칠을 버틸 먹을 것)
   for (let i = 0; i < 4; i++) addItem(P.inv, 'basinRadish');
@@ -66,11 +103,12 @@ export function startHiding() {
     P.arm.fed ??= 0;
   }
   const name = P.arm?.name ?? '친구';
-  say('나레이션', '새벽, 분지 가장자리. 돌과 잡초에 덮인 버려진 밭 옆에 지붕이 반쯤 내려앉은 움막이 있다. 문을 밀자 마른 흙냄새가 난다.');
+  say('나레이션', '새벽, 성 안 남동쪽 우리 집. 문이 열려 있다. 부엌의 솥도, 곳간의 자루도 비었다.');
+  say('나레이션', '부모님은 그날 밤 뒤로 집을 비우고 남문 밖 움막으로 옮겨 갔다고 한다. 팔에 뒤틀린 것을 단 자식과 한 지붕 아래 있을 수 없다고.');
   say('나레이션', `구석에 누가 거두다 만 분지무 몇 뿌리가 굴러다닌다. 오른팔의 ${J(name, '이', '가')} 그쪽으로 머리를 튼다.`);
   say('나레이션', '이제 나는 도망친 금광인이다. 해가 바뀌어 스무 살이 될 때까지 두 달 남짓, 주 경계를 넘을 수 없다. 그때까지 여기서 버틴다.');
   say('나레이션', `${J(name, '은', '는')} 날마다 먹어야 한다. 굶기면 살을 파먹고, 싸움에서 말을 듣지 않는다. 내가 할 줄 아는 건 농사뿐이다.`);
-  say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 움막 앞 버려진 밭의 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 움막 앞 버려진 우물에서 긷는다. 움막 안에서 잠잔다.');
+  say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 집 앞 밭은 일궈 둔 열두 칸 말고는 버려져 있다. 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 집 앞 우물에서 긷는다. 집 안에서 잠잔다.');
   rumor('철의 기사네 집 벽이 무너졌대. 그 금 나온 애가 헌터 셋을 쓰러뜨렸다나. 팔에 뭘 달고 다닌대.');
   planClassmate(); // 사흘 뒤 저녁, 같은 반 친구가 뒤틀린다 (prologue/classmate.ts)
 }
@@ -223,7 +261,7 @@ function feedArm(id: string) {
 
 function stageUp(stage: number, name: string) {
   if (stage === 2)
-    say('나레이션', `오른팔이 움막 구석을 자꾸 더듬는다. 거적 밑에 흙을 긁어모아 둔다. ${J(name, '이', '가')} 이 움막을 제 자리로 여기기 시작했다. (안전 단계)`);
+    say('나레이션', `오른팔이 움막 구석을 자꾸 더듬는다. 거적 밑에 흙을 긁어모아 둔다. ${J(name, '이', '가')} 이 집을 제 자리로 여기기 시작했다. (안전 단계)`);
   if (stage === 3)
     say('나레이션', '먹을 것을 내밀자 오른팔이 손등을 한 번 툭 친다. 이제 내 살을 물지 않는다. 시키는 대로 움직이는 일도 늘었다. (소속 단계: 지시가 덜 엇나간다)');
   if (stage === 4) {
@@ -278,7 +316,7 @@ export function hidingTurn(t: number) {
   const w = G.npcs.find((n) => n.watch);
   if (w && t === 5 * 60) {
     removeNpc(w);
-    log('밤새 언덕 위에 서 있던 그림자가 동이 트자 사라졌다.');
+    log('밤새 골목 끝에 서 있던 그림자가 동이 트자 사라졌다.');
   } else if (w && cheb(w, P) <= 1) confront(w);
 }
 
@@ -288,7 +326,7 @@ export function hidingTurn(t: number) {
  */
 function parentLine(pa: Npc): string {
   const b = pa.bond ?? 0;
-  if (chance(0.3)) return rpick(['“철의 기사가 네 얘길 묻고 다닌다더라. 조심해라.”', '“빚쟁이가 집에 눌러앉았다.”', '“학교 앞에서 사람들이 네 팔 얘기만 한다.”']);
+  if (chance(0.3)) return rpick(['“철의 기사가 네 얘길 묻고 다닌다더라. 조심해라.”', '“빚쟁이가 움막까지 찾아왔다.”', '“학교 앞에서 사람들이 네 팔 얘기만 한다.”']);
   if (b < 0) return rpick(['“네가 도망친 뒤로 빚쟁이가 날마다 온다. 그 팔로 무슨 짓을 하고 다니는 거냐.”', '“금이 나왔으면 집을 살렸어야지. 넌 집을 버렸다.”']);
   return rpick(['“그날 밤엔… 우리도 어쩔 수 없었다. 빚이 너무 많았어.”', '“도끼를 들 생각은 없었다. 정말이다.”']);
 }
@@ -296,10 +334,10 @@ function parentLine(pa: Npc): string {
 /** 철의 기사 쪽 하급 헌터 하나가 밤에 와서 멀리서 지켜본다 */
 function spawnWatcher() {
   const w = mk('헌터', VISIT, 22 + R(30), { outsider: true, watch: true, mat: '쇠' });
-  // 움막에서 북쪽으로 여덟 칸쯤 떨어진 빈 칸
+  // 주인공이 사는 집에서 북쪽으로 여덟 칸쯤 떨어진 빈 칸
   for (let d = 8; d <= 14; d++) {
-    const x = hideout.door[0] + R(5) - 2;
-    const y = hideout.door[1] - d;
+    const x = P.home.door[0] + R(5) - 2;
+    const y = P.home.door[1] - d;
     if (epass(x, y) && !unitAt(x, y)) {
       [w.x, w.y] = [x, y];
       break;
@@ -308,7 +346,7 @@ function spawnWatcher() {
   dress(w);
   w.cloth = [60, 60, 70];
   w.label = '멀리서 지켜본다';
-  log('언덕 위에 그림자 하나가 선다. 다가오지는 않는다. 철의 기사 쪽 사람이다. 지금의 너는 셋을 쓰러뜨린 금광인이고, 팔에 뒤틀린 것을 달고 있다.');
+  log('골목 끝에 그림자 하나가 선다. 다가오지는 않는다. 철의 기사 쪽 사람이다. 지금의 너는 셋을 쓰러뜨린 금광인이고, 팔에 뒤틀린 것을 달고 있다.');
 }
 
 /** 감시꾼 곁에 붙었다 → 싸움 (죽지 않는 판: 프롤로그가 여기서 끝나지 않게) */

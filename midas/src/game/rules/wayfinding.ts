@@ -64,12 +64,13 @@ export interface MapLabelResult { text: string; kind: 'public' | 'mine' | 'home'
 export function mapPlaceLabel(
   name: string,
   type: string,
-  opts: { myHomeName?: string; isHideout?: boolean; residents?: readonly { job: string }[] } = {},
+  opts: { myHomeName?: string; isHideout?: boolean; parentsHomeName?: string; residents?: readonly { job: string }[] } = {},
 ): MapLabelResult | null {
   const labelName = displayPlaceName(name);
   if (type !== 'door') return { text: labelName, kind: 'public' };
   const mine = !!opts.myHomeName && labelName === opts.myHomeName;
   if (mine) return { text: opts.isHideout ? '내 집' : '우리 집', kind: 'mine' };
+  if (opts.parentsHomeName && labelName === displayPlaceName(opts.parentsHomeName)) return { text: '부모님 집', kind: 'mine' };
   if (labelName === '주인공 집') return { text: '부모님 집', kind: 'mine' };
   if (!isHome(labelName)) return { text: labelName, kind: 'public' };
   const jobHome = residentHouseLabel(opts.residents ?? []);

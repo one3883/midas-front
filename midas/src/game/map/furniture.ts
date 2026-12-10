@@ -388,10 +388,10 @@ houses.forEach((h, k) => {
   });
 });
 
-// ── 2. 버려진 움막 (프롤로그 6장 숨을 곳): 거적 하나 + 소박한 낡은 가구 ──
+// ── 2. 버려진 움막 (프롤로그 6장부터 주인공 부모가 옮겨 가 사는 곳): 거적 둘 + 소박한 낡은 가구 ──
 hideout.blanket = [90, 80, 60];
 if (hideout.warp) {
-  hideout.beds = pickBedSpots(hideout, 1);
+  hideout.beds = pickBedSpots(hideout, 2);
 } else {
   hideout.beds = [offset(hideout.door, 0, -2)];
   furn[I(...offset(hideout.door, 0, -2))] = F_COT;

@@ -81,6 +81,8 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     const info = mapPlaceLabel(p.name, p.type, {
       myHomeName: myHome,
       isHideout: P.home === hideout,
+      // 6장부터 부모는 남문 밖 움막에 산다 (prologue/ch6.ts moveParentsOut)
+      parentsHomeName: P.home !== hideout && G.npcs.some((n) => n.home === hideout) ? hideout.name : undefined,
       residents,
     });
     if (MAP_SHOWN.has(p.name) && p.name !== myHome) {

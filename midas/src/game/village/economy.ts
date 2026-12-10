@@ -230,7 +230,8 @@ function hasChestStealTarget(h: Building): boolean {
 function steal(a: Npc) {
   if (a.theft || a.carry) return;
   ensureHouseFields(a.home);
-  const pool = P.home && !P.gone && P.home === hideout ? [...houses, hideout] : houses;
+  // 움막에 누가 살면(주인공이 숨어 살던 옛 판, 또는 6장부터 옮겨 간 부모) 움막도 털 집 후보다
+  const pool = (P.home === hideout && !P.gone) || family(hideout).length ? [...houses, hideout] : houses;
   const candidates = pool.filter((h) => h !== a.home && (family(h).length > 0 || (h === P.home && !P.gone)));
   const withFood = candidates.filter(hasStealableFood);
   const v = rpick(withFood.length ? withFood : candidates);
