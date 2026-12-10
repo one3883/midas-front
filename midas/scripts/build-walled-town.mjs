@@ -1,5 +1,5 @@
 // 등잔주 성곽 마을 지도(tmx)를 midas-map.png 구도 + 워프 실내(Premade_Interior) 구조로 새로 만든다.
-// 사용: node scripts/build-walled-town.mjs [--preview]
+// 사용: node scripts/build-walled-town.mjs [--preview | --preview-all]
 //
 // 지도 크기: 320×420칸 (한 칸 8×8px)
 //   - 바깥 세계(0..319, 0..239): 2560×1920px (midas-map.png와 동일한 4:3 구도)
@@ -285,6 +285,8 @@ const MCW = stack(MC, ['Premade_Exterior_e-city_walls.png', 'Premade_Exterior_d-
 const MC_HOUSES = stack(MC, ['Premade_Exterior_n-fences.png', 'Premade_Exterior_m-walls_1.png', 'Premade_Exterior_l-stairs_and_terraces_1.png',
   'Premade_Exterior_k-walls_2.png', 'Premade_Exterior_j-stairs_and_terraces_2.png', 'Premade_Exterior_h-roof.png', 'Premade_Exterior_g-turrets_and_annexes.png',
   'Premade_Exterior_f-chimneys.png']);
+// 집 벽 레이어만(문은 여기 그려져 있다). 울타리·덤불·뾰족탑 없이 나무문을 찾을 때 쓴다
+const MC_WALLS_ONLY = stack(MC, ['Premade_Exterior_m-walls_1.png', 'Premade_Exterior_k-walls_2.png']);
 const MC_ROOF_LAYER = img(join(MC, 'Premade_Exterior_h-roof.png'));
 const MC_GROUND = img(join(MC, 'Premade_Exterior_o-floor.png'));
 const MC_IPROPS = img(join(MC, 'Premade_Exterior_i-props.png'));
@@ -325,6 +327,8 @@ const MS_P3_PROPS = stack(MS_PRE3, ['a-shadows.png', 'b-props.png']);
 const MS_P1_CLIFFS = img(join(MS_PRE1, 'd-cliffs.png'));
 const MS_P1_TREES = img(join(MS_PRE1, 'c-forest.png'));
 const MS_P1_PROPS = stack(MS_PRE1, ['a-shadows.png', 'b-props.png']);
+// 봄 타일셋: 게임이 봄 팔레트를 기준으로 계절 색을 바꾼다(render/seasons.ts)
+const MS_SPRING = img('Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Tileset/Meadow_Of_Seasons/Meadow_Spring_Tileset.png');
 const MS_AUTUMN = img('Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Tileset/Meadow_Of_Seasons/Meadow_Autumn_Tileset.png');
 const FP_AUTUMN = img('Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Tileset/Forgotten_Plains_Of_Seasons/FP_Autumn_Tileset.png');
 const MOS_PROPS = stack('Minifantasy_Meadow_Of_Seasons_v1.0/Meadow_Of_Seasons/Props', ['Props_Shadows.png', 'Props.png']);
@@ -773,11 +777,14 @@ const P_VSEG = { x: 32, y: 96, w: 24, h: 16 }, P_GATE = { x: 280, y: 376, w: 128
 const GATE_S_X = CX - 8;
 const inTown = (x, y) => x >= IN.x0 && x < IN.x1 && y >= IN.y0 && y < IN.y1;
 
-// 성 안쪽 바닥은 모두 Medieval City 돌바닥(HUB_STONE)으로 통일해 노란 네모나 바깥 돌출이 없게 한다
+// 성 안쪽 바닥은 Meadow of Seasons 봄 풀밭(기본 바닥 줄 팔레트 1, 무늬 2·3의 8칸)을 깔고, 큰길·광장·골목만 Medieval City 돌바닥(HUB_STONE)으로 포장한다 (포장은 건물을 다 놓은 뒤 paveTownRoads에서)
+// 풀밭은 SOIL, 포장한 칸만 ROAD가 되어 NPC 길찾기(map/path.ts roadPath)가 포장길을 따라 걷는다
 const HUB_STONE = { x: 256, y: 192, w: 48, h: 48 };
+const MS_TOWN_GRASS = [[120, 48], [128, 48], [120, 56], [128, 56], [176, 48], [184, 48], [176, 56], [184, 56]];
+const inTownFloor = (x, y) => x >= TOWN.x0 + 2 && x < TOWN.x1 - 2 && y >= TOWN.top + 4 && y < TOWN.bottom;
 for (let y = TOWN.top + 4; y < TOWN.bottom; y++) for (let x = TOWN.x0 + 2; x < TOWN.x1 - 2; x++) {
-  over(C.ground, MC_GROUND, HUB_STONE.x + ((x * T) % HUB_STONE.w), HUB_STONE.y + ((y * T) % HUB_STONE.h), T, T, x * T, y * T);
-  streetCells.add(I(x, y));
+  const [sx, sy] = MS_TOWN_GRASS[Math.floor(h01(x, y, 141) * MS_TOWN_GRASS.length)];
+  over(C.ground, MS_SPRING, sx, sy, T, T, x * T, y * T);
 }
 // 영주 성은 Castle 자체 푸른 해자·녹지 테두리만 쓰고 인위적 초록 박스 덧칠을 하지 않는다
 // 직사각형 성벽 그리기
@@ -898,13 +905,31 @@ function artBuilding(name, im0, r0, opt = {}) {
     solid[cy * w + cx] = n >= 14 ? 1 : 0;
   }
   let door = null;
+  // 중세 집 그림(opt.findDoor = 벽 레이어 그림)은 그림 속 나무문을 찾는다. 조각에 담장 덤불·옆 건물 뾰족탑이 함께 잘려 들어오므로
+  // 맨 아랫줄이 아니라 '아래에서부터 올라가며 나무문 픽셀(두 줄 16px 창에 16개 이상)이 처음 나오는 줄'을 문 줄로 삼는다.
+  // 나무문 색: 갈색(G가 R의 45~70%). 지붕·뾰족탑의 빨강은 G가 더 낮아 빠지고, 창틀은 땅에 닿지 않아 적게 잡힌다
+  if (opt.findDoor) {
+    const wood = (cx, y) => {
+      let n = 0;
+      for (let py = (y - 1) * T; py < (y + 1) * T && py < r.h; py++) for (let px = cx * T; px < cx * T + T && px < r.w; px++) {
+        const d = opt.findDoor.data, i = ((r0.y + py) * opt.findDoor.width + r0.x + px) * 4, R = d[i], G = d[i + 1], Bc = d[i + 2];
+        if (d[i + 3] > 40 && R >= 0x60 && R <= 0xb0 && G >= R * 0.45 && G <= R * 0.7 && Bc <= G * 1.05) n++;
+      }
+      return n;
+    };
+    for (let y = h - 1; y >= 2 && !door; y--) {
+      const best = [];
+      for (let x = 1; x < w - 1; x++) if (solid[y * w + x] && solid[(y - 1) * w + x]) best.push([x, wood(x, y)]);
+      best.sort((a, b) => b[1] - a[1]);
+      if (best.length && best[0][1] >= 16) door = [best[0][0], y];
+    }
+  }
   for (let y = h - 1; y >= 2 && !door; y--) {
     const xs = [];
     for (let x = 1; x < w - 1; x++) if (solid[y * w + x] && solid[(y - 1) * w + x]) xs.push(x);
     if (xs.length) {
       const want = opt.doorX ?? (w - 1) / 2;
-      const x = xs.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
-      door = [x, y];
+      door = [xs.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0], y];
     }
   }
   if (!door) throw new Error('문 자리 없음: ' + name);
@@ -916,7 +941,38 @@ function artBuilding(name, im0, r0, opt = {}) {
     },
   };
 }
-const MCB = (name, k, tpl) => artBuilding(name, MC_HOUSES, mc[k % mc.length], { tpl });
+const MCB = (name, k, tpl) => artBuilding(name, MC_HOUSES, mc[k % mc.length], { tpl, findDoor: MC_WALLS_ONLY });
+
+// Wild West Town 상점 4채 (바깥 완성본 그대로 + 짝이 맞는 Wild West 실내 워프 방).
+// 건물 몸체(벽·문창·틀·현관·난간·지붕·정면·간판)는 구조물층, 둘레 판자 보도와 계단은 바닥층(걸을 수 있음)에 깐다
+const WW_EX = 'Minifantasy_Wild_West_Town_v1.0/Minifantasy_Wild_West_Town_Assets/Premade/Premade_Exterior/Separate_Layers';
+const WW_BODY = stack(WW_EX, ['Premade_Exterior_k-walls.png', 'Premade_Exterior_j-doors_windows.png', 'Premade_Exterior_i-props.png', 'Premade_Exterior_h-frame.png',
+  'Premade_Exterior_f-porch.png', 'Premade_Exterior_e-railing.png', 'Premade_Exterior_d-roof.png', 'Premade_Exterior_c-facade.png', 'Premade_Exterior_b-signs.png']);
+const WW_WALK = stack(WW_EX, ['Premade_Exterior_m-walkway.png', 'Premade_Exterior_l-floor.png']);
+// 건물 몸체 덩어리(px)와 문 칸(몸체 왼쪽에서 센 칸). 문은 HOTEL·BARBER가 오른쪽, STORE·SALOON이 가운데다
+const WW_SHOP = {
+  HOTEL: { r: { x: 70, y: 40, w: 76, h: 122 }, doorX: 7 },
+  STORE: { r: { x: 166, y: 56, w: 76, h: 106 }, doorX: 5 },
+  SALOON: { r: { x: 262, y: 32, w: 76, h: 130 }, doorX: 5 },
+  BARBER: { r: { x: 358, y: 64, w: 76, h: 96 }, doorX: 7 },
+};
+const wwWalks = [];
+// 원래 자리의 아랫단(bottom)에 맞춰 위로 세운다. 판자 보도는 도로 포장 뒤에 다시 깔도록 기록해 둔다
+function putWW(name, kind, tpl, ox, bottom) {
+  const { r, doorX } = WW_SHOP[kind];
+  const b = artBuilding(name, WW_BODY, r, { tpl, doorX });
+  const oy = bottom - b.h + 1;
+  const pos = putB(b, ox, oy);
+  const wr = { x: r.x - 8, y: r.y, w: r.w + 16, h: r.h + 16 };
+  wwWalks.push({ wr, ox: ox - 1, oy });
+  for (let y = 0; y < wr.h / T; y++) for (let x = 0; x < wr.w / T; x++) {
+    let n = 0;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (WW_WALK.data[((wr.y + y * T + py) * WW_WALK.width + wr.x + x * T + px) * 4 + 3] > 40) n++;
+    const i = I(ox - 1 + x, oy + y);
+    if (n >= 32 && !forceSolid[i]) streetCells.add(i);
+  }
+  return pos;
+}
 
 const buildings = [];
 function putB(b, ox, oy) {
@@ -938,7 +994,7 @@ putB(artBuilding('마법사 저택', WZ_HOUSE, wizR, { tpl: 'WIZARD' }), 173, 74
 // 성 안 북서 (영주 성 왼쪽, y=75..106)
 putB(MCB('기둥의 집', 4, 'MC_L'), 104, 75);
 putB(MCB('경비 초소', 3, 'SHERIFF'), 117, 76);
-putB(MCB('의원', 2, 'CLINIC'), 104, 86);
+putB(MCB('의원', 2, 'MC_L'), 104, 86);
 putB(MCB('무상 학교', 13, 'SCHOOL'), 117, 86);
 putB(MCB('방앗간', 12, 'MC_R'), 104, 96);
 const smPos = putB(MCB('대장간', 5, 'MC_R'), 117, 97);
@@ -948,10 +1004,10 @@ artBlock('solid', ANVIL, { x: 8, y: 10, w: 16, h: 16 }, smPos.ox + 12, smPos.oy 
 // 중앙 광장 아래 중추 대저택 & 상점 (y=107..128)
 putB(MCB('직물점', 0, 'MC_L'), 104, 108);
 putB(MCB('철의 기사 집', 7, 'MC_R'), 119, 107); // 보라 큰 첨탑 저택
-putB(MCB('중앙 여관', 6, 'SALOON'), 135, 106); // 거대 빨강 쌍첨탑 저택
-putB(MCB('잡화점', 9, 'STORE'), 151, 111);
-putB(MCB('의수상점', 8, 'MC_R'), 167, 109);
-putB(MCB('정거장 숙소', 1, 'INN'), 183, 109);
+putWW('중앙 여관', 'SALOON', 'SALOON', 136, 124);
+putWW('잡화점', 'STORE', 'STORE', 152, 120);
+putWW('의수상점', 'BARBER', 'BARBER', 168, 121);
+putWW('정거장 숙소', 'HOTEL', 'INN', 184, 123);
 
 // 중하단부 & 정원 왼쪽 (y=121..145)
 putB(MCB('목수의 집', 2, 'MC_L'), 104, 120);
@@ -962,7 +1018,6 @@ putB(MCB('빵집', 13, 'MC_R'), 167, 124);
 putB(MCB('보온석 창고', 0, 'BANK'), 167, 134);
 
 // 남쪽 성벽 위 두 줄 빼곡한 살림집 (y=132..166)
-putB(MCB('주인공 집', 12, 'MC_L'), 104, 132);
 putB(MCB('골목 서쪽 집', 5, 'MC_L'), 104, 145);
 putB(MCB('약초꾼의 집', 4, 'MC_L'), 104, 156);
 putB(MCB('농가', 14, 'MC_L'), 119, 136);
@@ -971,6 +1026,14 @@ putB(MCB('재봉사 집', 3, 'MC_L'), 133, 145);
 putB(MCB('창고지기의 집', 9, 'MC_L'), 133, 156);
 putB(MCB('골목 동쪽 집', 1, 'MC_L'), 156, 142);
 putB(MCB('강둑집', 14, 'MC_L'), 156, 156);
+
+// 주인공 집 + 집 앞 밭 (성 안 남동쪽 빈터, 4분면 정원 아래).
+// 밭 전체를 FIELD로 깔면 게임(map.ts)이 문에서 가장 가까운 4×3칸만 일궈진 주인공 고랑(HOME_FIELD)으로 두고,
+// 나머지는 돌·잡초·그루터기가 덮인 버려진 밭으로 바꾼다. 주인공이 하나씩 걷어내며 넓힌다
+putB(MCB('주인공 집', 12, 'MC_L'), 178, 143);
+const HOME_FARM = { x: 171, y: 155, w: 28, h: 11 };
+for (let y = HOME_FARM.y; y < HOME_FARM.y + HOME_FARM.h; y++) for (let x = HOME_FARM.x; x < HOME_FARM.x + HOME_FARM.w; x++) fieldCells.add(I(x, y));
+const WELL_AT = [192, 151];
 
 // 성 밖 특수 건물 (바이킹 회관 · 낚시꾼의 집 · 나무꾼 집)
 buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_HALL_DOOR[1], tpl: 'VIKING' });
@@ -988,10 +1051,9 @@ buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_H
   addSePath(192, 208, 2, 10);
 }
 
-// 남문 밖 밭 + 주인공 집 앞 밭 + 우물 + 새터 부지
-const HOME_F = { x: 118, y: 192, w: 12, h: 6 };
-for (let y = HOME_F.y; y < HOME_F.y + HOME_F.h; y++) for (let x = HOME_F.x; x < HOME_F.x + HOME_F.w; x++) fieldCells.add(I(x, y));
-const WELL_AT = [136, 190];
+// 남문 밖 이웃 농가 밭 + 집 앞 우물 + 새터 부지
+const NEIGHBOR_F = { x: 118, y: 192, w: 12, h: 6 };
+for (let y = NEIGHBOR_F.y; y < NEIGHBOR_F.y + NEIGHBOR_F.h; y++) for (let x = NEIGHBOR_F.x; x < NEIGHBOR_F.x + NEIGHBOR_F.w; x++) fieldCells.add(I(x, y));
 obj('집 앞 우물', 'well', ...WELL_AT);
 const lots = [
   { x: 158, y: 184, w: 7, h: 6 },
@@ -1016,6 +1078,76 @@ objects.push({ name: '가을빛 구릉', type: 'district', x: 0, y: 112 * T, w: 
 objects.push({ name: '고대 단풍 숲', type: 'district', x: 150 * T, y: 120 * T, w: (W - 150) * T, h: (OUTDOOR_H - 120) * T });
 objects.push({ name: '성벽 마을', type: 'district', x: TOWN.x0 * T, y: TOWN.top * T, w: (TOWN.x1 - TOWN.x0) * T, h: (TOWN.bottom - TOWN.top) * T });
 
+// 성 안 포장길: 광장을 돌로 깔고, 광장에서 남문·서문·동문까지 큰길(3칸 폭)을, 집 문마다 가장 가까운 포장길까지 골목(1칸 폭)을 잇는다
+function paveTownRoads() {
+  const inRect = (x, y) => x >= TOWN.x0 - 2 && x < TOWN.x1 + 2 && y >= TOWN.top + 4 && y <= TOWN.bottom + 2;
+  const blocked = (x, y) => {
+    if (!inRect(x, y)) return true;
+    const i = I(x, y);
+    return !!(occ[i] || forceSolid[i] || forceProp[i] || fieldCells.has(i)) || (x === WELL_AT[0] && y === WELL_AT[1] - 1);
+  };
+  const nearWall = (x, y) => blocked(x - 1, y) || blocked(x + 1, y) || blocked(x, y - 1) || blocked(x, y + 1);
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  // 방향 상태를 둔 다익스트라: 꺾을 때 비용을 더해 곧게 뻗은 길을 고르고, 건물 벽에 붙은 칸은 꺼린다
+  function route(from, isGoal) {
+    const N = W * H * 4, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), heap = [];
+    const push = (d, s) => { heap.push([d, s]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    for (let d = 0; d < 4; d++) { const s = I(...from) * 4 + d; dist[s] = 0; push(0, s); }
+    while (heap.length) {
+      const [d, s] = pop();
+      if (d > dist[s]) continue;
+      const c = s >> 2, dir = s & 3, x = c % W, y = (c / W) | 0;
+      if (isGoal(x, y)) {
+        const path = [];
+        for (let t = s; t >= 0; t = prev[t]) path.push(t >> 2);
+        return path;
+      }
+      for (let nd = 0; nd < 4; nd++) {
+        const nx = x + DIRS[nd][0], ny = y + DIRS[nd][1];
+        if (blocked(nx, ny)) continue;
+        const ns = I(nx, ny) * 4 + nd, cost = d + 1 + (nd !== dir ? 3 : 0) + (nearWall(nx, ny) ? 2 : 0) - (streetCells.has(I(nx, ny)) ? 0.5 : 0);
+        if (cost < dist[ns]) { dist[ns] = cost; prev[ns] = s; push(cost, ns); }
+      }
+    }
+    return [];
+  }
+  const main = new Set();
+  // 광장: 영주 성 문 앞부터 여관·잡화점 지붕 위까지 비어 있는 칸을 모두 포장
+  for (let y = 85; y <= 105; y++) for (let x = 130; x <= 171; x++) if (!blocked(x, y)) main.add(I(x, y));
+  const PLAZA = [PLAZA_CX, PLAZA_CY + 4];
+  const gates = [
+    (x, y) => x >= passS && x < passS + 3 && y >= TOWN.bottom - 2, // 남문
+    (x, y) => x <= TOWN.x0 + 4 && y >= SIDE_Y && y < SIDE_Y + 3, // 서쪽 쪽문
+    (x, y) => x >= TOWN.x1 - 5 && y >= SIDE_Y && y < SIDE_Y + 3, // 동쪽 쪽문
+  ];
+  for (const g of gates) for (const c of route(PLAZA, g)) main.add(c);
+  // 동서 쪽문을 곧게 잇는 길
+  for (const c of route([TOWN.x0 + 3, SIDE_Y + 1], gates[2])) main.add(c);
+  // 큰길은 3칸 폭으로 넓힌다
+  for (const c of [...main]) {
+    const x = c % W, y = (c / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!blocked(x + dx, y + dy) && inTownFloor(x + dx, y + dy)) main.add(I(x + dx, y + dy));
+  }
+  for (const c of main) streetCells.add(c);
+  // 골목: 성 안 집 문 앞에서 가장 가까운 포장길까지
+  for (const b of buildings) {
+    if (!b.w || !inTownFloor(b.dx, b.dy + 1)) continue;
+    for (const c of route([b.dx, b.dy + 1], (x, y) => main.has(I(x, y)))) { main.add(c); streetCells.add(c); }
+  }
+  // 포장: 성 안 바닥에서 길로 잡힌 칸(성문 통로·문 앞 포함)만 돌을 깐다
+  let n = 0;
+  for (const c of streetCells) {
+    const x = c % W, y = (c / W) | 0;
+    if (!inTownFloor(x, y)) continue;
+    over(C.ground, MC_GROUND, HUB_STONE.x + ((x * T) % HUB_STONE.w), HUB_STONE.y + ((y * T) % HUB_STONE.h), T, T, x * T, y * T);
+    n++;
+  }
+  console.log(`성 안 포장길 ${n}칸`);
+  for (const w of wwWalks) paint('ground', WW_WALK, w.wr, w.ox, w.oy);
+}
+paveTownRoads();
+
 // 성 안 가로등·작은 소품
 const mcLamp = { x: 264, y: 152, w: 12, h: 32 };
 for (const [lx, ly] of [[146, 92], [156, 92], [146, 102], [156, 102], [115, 96], [176, 108], [164, 134]]) {
@@ -1032,7 +1164,7 @@ for (let k = 0; k < 22; k++) {
   let ok = true;
   for (let y = -1; y <= th && ok; y++) for (let x = -1; x <= tw; x++) {
     const i = I(px + x, py + y);
-    if (!inTown(px + x, py + y) || occ[i] || forceSolid[i] || forceProp[i] || roadCells.has(i) || L[LAYER.prop][i]) ok = false;
+    if (!inTown(px + x, py + y) || occ[i] || forceSolid[i] || forceProp[i] || roadCells.has(i) || streetCells.has(i) || fieldCells.has(i) || L[LAYER.prop][i]) ok = false;
   }
   if (ok) artBlock('prop', MC_IPROPS, b, px, py, 8);
 }
@@ -1265,7 +1397,7 @@ const TPL = {
       }
     },
   },
-  CLINIC: {
+  BARBER: {
     w: 12, h: 13, exit: [3, 11],
     draw(ox, oy) {
       const r = { x: 136, y: 224, w: 96, h: 104 };
@@ -1444,17 +1576,19 @@ const xml = [
 writeFileSync(TMX, xml);
 console.log(`지도 ${W}×${H} (외곽 ${W}×${OUTDOOR_H}), 건물 ${buildings.length}채, 새터 부지 ${lots.length}, 워프 실내 ${buildings.length}개`);
 
-if (process.argv.includes('--preview')) {
+if (process.argv.includes('--preview') || process.argv.includes('--preview-all')) {
+  // --preview-all은 워프 실내(y >= 248)까지 그린다
+  const PREV_H = process.argv.includes('--preview-all') ? H : OUTDOOR_H;
   const sets = tsXml.map((x) => ({
     first: Number(x.match(/firstgid="(\d+)"/)[1]), cols: Number(x.match(/columns="(\d+)"/)[1]),
     im: img(x.match(/source="([^"]+)"/)[1].replace(/^\.\.\/Minifantasy-as\//, '').replaceAll('&amp;', '&')),
   })).sort((a, b) => a.first - b.first);
-  const out = new PNG({ width: PW, height: OUTDOOR_H * T });
+  const out = new PNG({ width: PW, height: PREV_H * T });
   for (const l of layerDefs) {
     if (/visible="0"/.test(l.extra)) continue;
     const op = Number(l.extra.match(/opacity="([\d.]+)"/)?.[1] ?? 1);
     const data = L[l.name];
-    for (let y0 = 0; y0 < OUTDOOR_H; y0++) for (let x0 = 0; x0 < W; x0++) {
+    for (let y0 = 0; y0 < PREV_H; y0++) for (let x0 = 0; x0 < W; x0++) {
       const i = y0 * W + x0;
       const raw = data[i] >>> 0;
       if (!raw) continue;

@@ -38,9 +38,10 @@ import { rumors, type Rumor } from './village/rumor';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
 // v12: midas-map.png 구도(바이킹 영지·요정의 심연·가을빛 구릉·고대 단풍 숲·성벽 마을) + 워프 실내(Premade_Interior)로 재구성.
-const SAVE_KEY = 'midas-deungjan-v12';
+// v13: 주인공 집을 성 안 남동쪽으로 옮기고 집 앞 밭(대부분 버려진 밭)을 새로 냈다. 성 안 바닥을 풀밭 + 포장길로 바꿨다.
+const SAVE_KEY = 'midas-deungjan-v13';
 /** 이전 구도 기록. 좌표·건물 번호가 달라 불러오지 않고 안내만 한다 */
-const OLD_SAVE_KEYS = ['midas-deungjan-v11', 'midas-deungjan-v10', 'midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
+const OLD_SAVE_KEYS = ['midas-deungjan-v12', 'midas-deungjan-v11', 'midas-deungjan-v10', 'midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
 
 /** 집 → 저장용 번호 ('V' = 장터) */
 const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.indexOf(h) : null);

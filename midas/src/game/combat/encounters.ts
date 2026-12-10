@@ -8,7 +8,7 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { ChoiceOption, Foe, Pos } from '../core/types';
 import { CROP_IDS } from '../map/crops';
-import { I, W, epass, forestT, hideout, houses, inBasin, indoor, riverX, tile } from '../map/map';
+import { I, W, epass, forestT, hideout, houses, inBasin, inWalls, indoor, riverX, tile } from '../map/map';
 import { bfs, cheb, D8 } from '../map/path';
 import { FIELD_ROCK, RIVER, STALL, TREE, WALL, WILD } from '../map/tiles';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
@@ -54,6 +54,8 @@ export function isOutskirtSpot(x: number, y: number): boolean {
   if (nearTownDoor) return false;
   const nearHideoutArea = Math.max(Math.abs(x - hideout.door[0]), Math.abs(y - hideout.door[1])) <= 18;
   if (nearHideoutArea) return true;
+  // 성벽 안은 경비가 도는 마을이다. 광장 무대·진열대나 정원 나무가 있어도 길 위 매복 자리가 아니다
+  if (inWalls(x, y)) return false;
   for (let dy = -3; dy <= 3; dy++) {
     for (let dx = -3; dx <= 3; dx++) {
       const nx = x + dx;
