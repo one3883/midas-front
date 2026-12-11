@@ -6,12 +6,12 @@
 import { G } from '../core/state';
 import { P } from '../player/player';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
+import { HEAR } from '../village/awareness';
 import { activeDisturbances, type DisturbKind } from '../village/disturbance';
 import { addHit } from './hits';
 import { log } from './log';
 import { text } from './text';
 
-const HEAR = 60; // 이만큼(칸) 안의 소란만 들린다
 const SPECTATE_MS = 3000;
 const COLOR: Record<DisturbKind, [number, number, number]> = {
   brawl: [255, 90, 74],

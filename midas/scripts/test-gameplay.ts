@@ -38,7 +38,7 @@ import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { layersOf } from '../src/game/render/sprites';
-import { TRUNK_IDS, structBid, workFloors } from '../src/game/map/map';
+import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
@@ -130,7 +130,7 @@ import { buyLordHouse, checkInMigrants, lordHouseForSale, stepLodging } from '..
 import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
 import { LODGE_NIGHT } from '../src/game/rules/lodging';
 import { hourOf } from '../src/game/core/time';
-import { fill } from '../src/game/core/korean';
+import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 import { fullBand, tickFull } from '../src/game/player/hunger';
@@ -138,6 +138,8 @@ import { playerNeeds } from '../src/game/player/needs';
 import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { log, logLines, toastLines } from '../src/game/ui/log';
+import { stopObserve, toggleObserve } from '../src/game/ui/observe';
+import { awareOf, HEAR } from '../src/game/village/awareness';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
@@ -4210,6 +4212,77 @@ function awaitWaitForMoveReset() {
   assert.equal(objectiveFeed.playerHeard, undefined, '목표의 앞쪽 안내가 열릴 때는 소문을 기록하지 않는다');
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
   assert.deepEqual(objectiveFeed.playerHeard, { day: dayOf() });
+}
+
+// 같은 도둑 적발이라도 플레이어가 아는 만큼만 기록한다.
+{
+  const resident = G.npcs[0];
+  const victim = houses.find((h) => h.warp && h !== P.home && h !== resident.home && !indoor(...outsideOf(h)))!;
+  const [x, y] = outsideOf(victim);
+  const robber: Npc = { ...resident, x, y, name: '밤손님', fugitive: false, leaving: false, leavingWest: false, path: [] };
+  if (robber.home === P.home) robber.home = houses.find((h) => h !== P.home && h !== victim)!;
+  G.npcs = [robber];
+  G.dead = false;
+  G.paused = false;
+  G.monthRun = null;
+  P.gone = false;
+  G.mins = dayOf() * 1440 + 23 * 60;
+
+  const caughtLine = `밤사이 ${J(robber.name, '이', '가')} 남의 집에서 도둑질하다 경비병에게 잡혔다.`;
+  const logCount = () => logLines.filter((l) => l.t === caughtLine).length;
+  const catchRobber = () => {
+    const nextRumorId = G.nextRumorId;
+    robber.jailedUntil = undefined;
+    robber.theft = { victimIdx: victim.id, phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
+    assert.ok(stepTheft(robber, () => {}));
+    assert.equal(robber.theft, null);
+    assert.ok(robber.jailedUntil > G.mins);
+    assert.equal(G.nextRumorId, nextRumorId + 1, '기존 적발 소문을 한 번만 남긴다');
+    assert.ok(G.rumorFeed.at(-1)?.t.includes(`${robber.name}이 도둑질하다 잡혔대.`));
+  };
+
+  P.x = x > HEAR + 8 ? x - HEAR - 8 : x + HEAR + 8;
+  P.y = y;
+  cam.camX = P.x;
+  cam.camY = y;
+  assert.equal(awareOf(x, y, 'sound'), null);
+  const before = logCount();
+  const lastLine = logLines.at(-1);
+  seedEvents(412);
+  catchRobber();
+  assert.equal(logLines.at(-1), lastLine, '보지도 듣지도 못한 도둑 적발은 기록창에 바로 남지 않는다');
+
+  toggleObserve();
+  try {
+    catchRobber();
+    assert.equal(logCount(), before + 1, '관찰 중에는 화면 밖의 적발도 기록한다');
+  } finally {
+    stopObserve();
+  }
+  P.x = x;
+  cam.camX = x;
+  catchRobber();
+  assert.equal(logCount(), before + 2);
+  assert.equal(logLines.at(-1)?.t, caughtLine, '화면 안에서는 기존 문장 그대로 기록한다');
+  assert.equal(eventRandom(), mulberry32(412)(), '인지 여부가 사건 난수 순서를 바꾸지 않는다');
+
+  const [ix, iy] = firstOpenFloor(victim);
+  const [doorX, doorY] = victim.door;
+  const direction = doorX > 56 ? -1 : 1;
+  P.x = doorX + direction * HEAR;
+  P.y = doorY;
+  cam.camX = P.x;
+  cam.camY = P.y;
+  const distressed: Npc = { ...robber, id: G.nextId++, name: '비명 당사자', x: ix, y: iy, home: victim, theft: null };
+  G.npcs.push(distressed);
+  assert.equal(awareOf(ix, iy, 'sight'), null, '다른 실내의 일은 직접 보이지 않는다');
+  assert.equal(awareOf(ix, iy, 'sound'), 'heard', '실내 소리는 바깥 문에서 실제 거리로 잰다');
+  assert.equal(awareOf(ix, iy, 'light'), indoor(P.x, P.y) ? null : 'seen');
+  const notices = logLines.filter((l) => l.t === `멀리서 ${victim.name} 쪽 비명이 들린다.`).length;
+  twistNpc(distressed, 'tantrumHome');
+  assert.equal(logLines.filter((l) => l.t === `멀리서 ${victim.name} 쪽 비명이 들린다.`).length, notices + 1);
+  assert.ok(!logLines.some((l) => l.t.includes(distressed.name)), '비명만 들으면 당사자의 이름은 공개하지 않는다');
+  assert.ok(G.rumorFeed.at(-1)?.t.includes(distressed.name), '자세한 뒤틀림 소식은 소문에 남는다');
 }
 
 console.log('TEST SUITE PASSED:', {

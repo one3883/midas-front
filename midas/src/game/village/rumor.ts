@@ -206,7 +206,9 @@ function gossipOf(e: ChronicleEntry, d: number): string {
 
 /** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
 export function rumorForNpc(n: Npc, d = dayOf()): RumorSelection | null {
-  const heard = G.rumorFeed.filter((r) => d - r.day <= 2 && r.heardBy.includes(n.id));
+  // 제 집 이야기는 남의 소문처럼 꺼내지 않는다 (연대기 길과 같은 규칙)
+  const ownHouse = n.home ? B.indexOf(n.home) : -2;
+  const heard = G.rumorFeed.filter((r) => d - r.day <= 2 && r.heardBy.includes(n.id) && r.houseIdx !== ownHouse);
   if (heard.length) {
     const feed = heard[Math.floor(hash01(n.id, d, G.mins) * heard.length)];
     return { text: feed.t, feed };
