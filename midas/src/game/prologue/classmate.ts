@@ -55,7 +55,7 @@ export function pendingClassmate(): Npc | undefined {
 }
 
 const twistedKid = () => G.foes.find((f) => f.classmate);
-const pleader = () => G.npcs.find((n) => n.plead);
+const pleader = () => G.npcs.find((n) => n.plead && !n.seekKid); // seekKid는 클라라의 부모 (claraParents.ts)
 
 /** 매 턴 (world.ts) */
 export function classmateTurn(d: number, t: number) {
@@ -218,7 +218,7 @@ export function classmateTalk(): boolean {
     label: `“${kidName}.” 이름을 부른다`,
     fn: () => {
       say('나레이션', `${J(kidName, '은', '는')} 고개를 들지 않는다. 이름은 아무것도 열지 못한다. 지금 이것은 먹을 것과 위협밖에 모른다.`);
-      say('나레이션', '사람의 말을 되찾는 것은 한참 뒤의 일이다. 그때 옛 이름을 들으면, 그날의 그것은 사라진다.');
+      say('나레이션', '사람의 말을 되찾는 것은 한참 뒤의 일이다. 그때가 와도 옛 이름은 그것을 사람으로 되돌리지 못한다.');
     },
   });
   opts.push({ label: '여기서 끝낸다 (전투)', fn: () => startCombat([f], '선제공격') });

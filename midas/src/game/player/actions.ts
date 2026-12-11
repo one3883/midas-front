@@ -16,6 +16,7 @@ import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk } from '../prologue/ch6';
+import { claraParentsTalk } from '../prologue/claraParents';
 import { classmateTalk } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
@@ -67,7 +68,6 @@ import { exhausted } from './stamina';
 import { skyTalk } from './skyIsland';
 import { armWorkExtra, legStepMul, noteLegSlow } from './limbLoss';
 import { SPRING_STEP_MUL, springLegs, springVillageStep } from './limbs';
-import { nameMoment } from './transform';
 import { equipped } from './relics';
 
 export { LOCKPICK_PRICE, buyLock, buyLockpick };
@@ -372,9 +372,9 @@ export function talk() {
     const c = G.npcs.filter((n) => cheb(n, P) <= 1);
     if (c.length) {
       if (P.nameless && P.feeder && c.includes(P.feeder)) {
-        P.feeder.namedTried = false;
-        nameMoment(P.feeder);
-        P.feeder.namedTried = true;
+        // 먹여 살린 식구는 옛 이름을 불러 보지만, 이름은 아무것도 되돌리지 못한다 (세계관 44번)
+        log(`${J(P.feeder.name, '이', '가')} 떨리는 목소리로 어떤 이름을 부른다. 너를 부르는 소리인 줄은 안다. 아무것도 돌아오지 않는다.`);
+        step();
         return;
       } else {
         log(`${J(who(c[0]), '이', '가')} 비명을 지르며 물러선다. 네 목소리는 갑옷에 막혀 짐승 소리로 들린다.`);
@@ -386,6 +386,9 @@ export function talk() {
       return;
     }
   }
+
+  // ── 딸을 찾아온 클라라의 부모 (prologue/claraParents.ts) ──
+  if (claraParentsTalk()) return;
 
   // ── 마당에 웅크린 뒤틀린 반 친구 (prologue/classmate.ts) ──
   if (classmateTalk()) return;

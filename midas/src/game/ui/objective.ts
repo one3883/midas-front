@@ -46,7 +46,7 @@ export function objective(): string {
     if (g?.kind === 'reach') return '초록 칸(출구)까지 달아나라';
     return '살아남아라';
   }
-  if (P.nameless) return P.feeder ? `${J(P.feeder.name, '을', '를')} 찾아가 옛 이름을 들을지 정하라` : '무리 곁에서 오늘을 버텨라';
+  if (P.nameless) return P.feeder ? `${J(P.feeder.name, '이', '가')} 가져다주는 먹이로 오늘을 버텨라` : '무리 곁에서 오늘을 버텨라';
   if (P.pilgrim && pMonster()) return '아무에게도 들키지 마라. 모습을 바꿔 사람 틈에 섞여라';
   // 프롤로그 (prologue/ch1.ts, ch3.ts, ch4.ts)
   if (P.story === 'ch1') return '노란 장군으로 맞은편 군대를 쓸어버려라';

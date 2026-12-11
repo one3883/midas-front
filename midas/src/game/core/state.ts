@@ -61,6 +61,8 @@ export const G = {
   crematorUntil: -1, // 서쪽 외곽 소각로가 불타고 있는 끝 시각 (G.mins)
   cmDay: -1, // 프롤로그 6장: 반 친구가 뒤틀리는 날 (prologue/classmate.ts)
   cmStage: 0, // 0 아직, 1 뒤틀렸다, 2 식구가 찾아왔다, 3 끝
+  claraDay: -1, // 프롤로그 6장: 클라라의 부모가 찾아오는 날 (prologue/claraParents.ts)
+  claraStage: 0, // 0 아직, 1 찾아오는 중, 2 끝
   reportUntil: -1, // 이 시각까지 경비·기사가 뒤틀린 너를 멀리서도 쫓는다 (누가 초소에 신고했다)
 
   // ── 현자 살해 사건 (village/mystery.ts) ──

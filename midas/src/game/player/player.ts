@@ -9,7 +9,7 @@ import { inferGender, newName } from '../units/people';
 
 /** 플레이어. initPlayer()가 만든다 */
 export let P: Player;
-export const PROLOGUE_NAME = '카시안';
+export const PROLOGUE_NAME = '미카';
 
 /** 마을 사람들을 다 만든 다음에 부른다 (이름도 씨앗 난수로 뽑기 때문) */
 export function initPlayer() {

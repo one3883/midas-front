@@ -32,6 +32,10 @@ const queue: Entry[] = [];
 const view = { page: 0, optPage: 0, focus: 0 };
 
 export const dialogOpen = () => queue.length > 0;
+/** 맨 뒤에 쌓인 선택지 창의 단추 글 (테스트용) */
+export const lastChoiceLabels = (): string[] => queue[queue.length - 1]?.opts?.map((o) => o.label) ?? [];
+/** 지금 떠 있는 창의 단추 글. 한마디 창이면 빈 배열 (테스트용) */
+export const frontChoiceLabels = (): string[] => queue[0]?.opts?.map((o) => o.label) ?? [];
 
 function open(e: Entry) {
   queue.push(e);

@@ -402,7 +402,6 @@ export interface Npc {
   asked?: boolean;
   fedByPlayer?: boolean;
   stole?: boolean;
-  namedTried?: boolean;
   joinAsked?: boolean;
   glowLogged?: boolean;
   taxed?: boolean;
@@ -417,6 +416,7 @@ export interface Npc {
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
   plannedClassmate?: boolean; // 6장 마당 사건에 나올 학생
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
+  seekKid?: boolean; // plead와 함께: 사라진 딸 클라라를 찾아 주인공에게 오는 어른 (prologue/claraParents.ts)
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 소각로로 옮겨 태운다)
   inspectCorpse?: number; // 일반 주민 신고를 받고 확인하러 가는 시체 번호 (경비병·경비대장)
@@ -507,7 +507,7 @@ export interface Player {
   bar: (string | null)[]; // 유물 칸 4개에 끼운 유물 (player/relics.ts)
   // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
   // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
-  arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number } | null;
+  arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number; potion?: boolean; bites?: number } | null; // potion: 사람 마음을 키우는 약을 먹었다(8장), bites: 허기로 살을 갉은 횟수 (prologue/ch6.ts armDay)
   facing: Pos;
   canWater: number;
   stamina: number; // 기력 (player/stamina.ts). 손일에 들고 잠으로 찬다

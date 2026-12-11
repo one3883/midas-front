@@ -12,7 +12,7 @@
 // 자유 시작(P.story === 'free')이면 이 파일은 아무것도 하지 않고, 예전 무작위 심판·금광인 밤(goldEvening)이 돈다.
 
 import { J } from '../core/korean';
-import { chance } from '../core/random';
+import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { hourOf, dayOf } from '../core/time';
 import type { JudgeResult, Npc } from '../core/types';
@@ -24,7 +24,7 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
-import { family, removeNpc, syncFighterBody, who } from '../units/people';
+import { FEMALE_NAMES, family, removeNpc, syncFighterBody, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
@@ -39,6 +39,9 @@ export const inPrologue = () => storyMode() && P.story !== 'main';
 
 /** {친구}: 같은 반 첫째 아이. 심판을 가장 먼저 받는다 */
 export const friendOf = (): Npc | undefined => G.students[0];
+
+/** 프롤로그의 {친구} 이름. 오른팔에 묶이는 아이 (prologue.md 6~10장) */
+export const FRIEND_NAME = '클라라';
 
 /** 철의 기사: 한쪽 다리가 없는 전직 기사, 마지막 해 담임 (집 h4) */
 export const knightOf = (): Npc | undefined => G.npcs.find((n) => n.job === '교사');
@@ -72,6 +75,16 @@ export function setupPrologue() {
   }
   const f = friendOf();
   if (f) {
+    f.name = FRIEND_NAME;
+    f.gender = 'F';
+    // 같은 이름의 다른 주민은 겹치지 않는 이름으로 바꾼다 (난수 대신 hash01이라 다른 난수 순서를 밀지 않는다)
+    const used = new Set([...G.npcs, ...G.students].map((n) => n.name));
+    for (const n of [...G.npcs, ...G.students]) {
+      if (n === f || n.name !== FRIEND_NAME) continue;
+      const free = FEMALE_NAMES.filter((x) => !used.has(x));
+      n.name = free[Math.floor(hash01(n.id, 7, 11) * free.length)] ?? n.name;
+      used.add(n.name);
+    }
     f.bond = 60;
     f.met = true;
     f.attitude = '우호';
