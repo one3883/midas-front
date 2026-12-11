@@ -68,7 +68,7 @@ import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade'
 import { attachBanditLife } from '../src/game/village/lifeStories';
 import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '../src/game/ui/sfx';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
-import { equipRelic } from '../src/game/player/relics';
+import { equipRelic, RELIC_FIRST } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
 import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
@@ -77,7 +77,7 @@ import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel'
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { stepTheft, twistNpc } from '../src/game/village/economy';
-import { onPlayerMurder } from '../src/game/village/federation';
+import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
 import { pocketCashOf } from '../src/game/village/storage';
@@ -93,7 +93,7 @@ import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitWitnessedRumor, idleRumor, notePlayerHeard, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam } from '../src/game/render/screen';
 import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLayout';
@@ -145,7 +145,9 @@ import { doorHpAt, DOOR_MAX_HP } from '../src/game/map/doors';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
-import { maybeIntroVisitor } from '../src/game/village/events';
+import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
+import { runJudgment } from '../src/game/village/judgment';
+import { makeFugitive } from '../src/game/village/visitors';
 import { villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
 import { SIGNPOSTS } from '../src/game/rules/wayfinding';
@@ -1932,8 +1934,14 @@ assert.equal(site.status, 'building');
 assert.equal(carpenter0.home.money, carpHomeMoney0 + HOUSE_BUILD_COST, '목수 집 금고에 건축비 60닢이 들어가야 함');
 assert.equal(settler.buildSiteId, site.id);
 G.mins = site.finishAt;
+const previousBuildCamera = { x: cam.camX, y: cam.camY };
+cam.camX = site.doorX - 5;
+cam.camY = site.doorY - 5;
 stepConstructions();
+cam.camX = previousBuildCamera.x;
+cam.camY = previousBuildCamera.y;
 assert.equal(site.status, 'done', '공사 기간(3일)이 지나면 집이 완공되어야 함');
+assert.equal(logLines.at(-1)?.t, `사흘 공사를 마치고 남쪽 새터에 ${J(site.name, '이', '가')} 완공되었다! 새 식구가 짐을 푼다.`);
 assert.equal(houses.length, housesBeforeBuild + 1, '완공 후 새 집이 마을 집 목록에 추가되어야 함');
 assert.equal(settler.home, B[site.houseIdx!], '이주민이 빈 기존 집이 아니라 새로 지은 남쪽 집에 들어가 살아야 함');
 assert.equal(settler.buildSiteId, undefined);
@@ -4363,6 +4371,7 @@ function awaitWaitForMoveReset() {
     assert.equal(G.rumorFeed.at(-1)?.topic, 'brawl');
   }
 
+  const reportsBefore = G.rumorFeed.filter((r) => r.day === dayOf() && r.t === '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.').length;
   for (const mode of ['far', 'heard', 'seen'] as const) {
     setView(mode);
     const witness = resident('목격자');
@@ -4379,6 +4388,7 @@ function awaitWaitForMoveReset() {
     if (mode === 'seen') assert.equal(snapshot()?.t, '목격자가 가까운 경비에게 외친다. “사람을 덮치고 있어요!”');
     if (mode !== 'seen') assert.equal(G.rumorFeed.at(-1)?.t, '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.');
   }
+  assert.equal(G.rumorFeed.filter((r) => r.day === dayOf() && r.t === '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.').length, reportsBefore + 1);
 
   G.npcs = [];
   cam.camX = W;
@@ -4445,6 +4455,221 @@ function awaitWaitForMoveReset() {
   assert.equal(awareOf(wounded.x, wounded.y, 'sound'), 'heard');
   assert.equal(snapshot()?.t, '멀리서 길가 바위 쪽 신음이 들린다.');
   assert.ok(G.rumorFeed.at(-1)?.t.includes(wounded.job));
+}
+
+// 두 번째 묶음의 기록과 소문, 직접 경험 예외를 실제 세계 사건으로 확인한다.
+{
+  initVillage();
+  const remote = () => { cam.camX = W; cam.camY = 0; };
+  const look = (x: number, y: number) => { cam.camX = x - 3; cam.camY = y - 3; };
+  const last = () => logLines.at(-1);
+  G.dead = false;
+  G.paused = false;
+  G.monthRun = null;
+  P.gone = false;
+  P.story = 'free';
+
+  const student = G.students.find((n) => n.home !== P.home)!;
+  G.students = [student];
+  [student.x, student.y] = place('심판과 축제 광장');
+  [P.x, P.y] = [student.x, student.y];
+  remote();
+  seedEvents(1); // 흔한 재질
+  runJudgment(JDAY, 500);
+  assert.equal(last()?.t, '학교 앞에서 흐린 빛이 번진다.');
+  const beforeVerdict = last();
+  runJudgment(JDAY, 516);
+  assert.equal(last(), beforeVerdict);
+  assert.ok(G.rumorFeed.at(-1)?.t.includes(student.name));
+  look(student.x, student.y);
+  runJudgment(JDAY, 516);
+  assert.equal(last()?.t, `심판관이 머리카락을 자른다. “${student.mat}.” 현자가 될 빛은 아니다. 한숨이 흩어진다.`);
+
+  const culprit = G.npcs.find((n) => n.id === G.mystery!.culpritId)!;
+  culprit.key = 'noon';
+  culprit.jailedUntil = undefined;
+  G.mins = (JDAY + 1) * 1440 + 23 * 60;
+  Object.assign(G.mystery!, { stage: 3, stage3At: G.mins - 120, agitated: false, suspectIds: [culprit.id] });
+  const initialMystery = structuredClone(G.mystery!);
+  const initialClues = [...G.clues];
+  remote();
+  const beforeSneak = last();
+  mysteryEvents(dayOf(), 23 * 60);
+  assert.equal(last(), beforeSneak, '화면 밖 동요를 바로 목격한 것처럼 적지 않는다');
+  const nightRumor = G.rumorFeed.at(-1)!;
+  assert.ok(!nightRumor.t.includes(culprit.name) && !nightRumor.heardBy.includes(culprit.id));
+  assert.ok(villageBriefingText('board').includes(nightRumor.t), '동요 단서는 안내판으로도 들을 수 있다');
+  assert.ok(mysteryObjective()?.includes('용의자 집 근처를 살펴라'));
+  const unseenMystery = structuredClone(G.mystery!);
+  Object.assign(G.mystery!, initialMystery);
+  [P.x, P.y] = [culprit.x, culprit.y];
+  look(culprit.x, culprit.y);
+  mysteryEvents(dayOf(), 23 * 60);
+  assert.ok(last()?.t.includes('증거를 치우려'));
+  assert.deepEqual(G.mystery, unseenMystery, '목격 여부와 관계없이 미스터리 진행 상태가 같다');
+  assert.deepEqual(G.clues, initialClues);
+
+  remote();
+  const beforeEscape = last();
+  makeFugitive(student);
+  assert.equal(last(), beforeEscape);
+  assert.ok(G.rumorFeed.at(-1)?.t.includes(student.name));
+  [P.x, P.y] = [student.x, student.y];
+  look(student.x, student.y);
+  makeFugitive(student);
+  assert.equal(last()?.t, `새벽, ${J(student.name, '이', '가')} 집을 빠져나왔다.`);
+
+  const deceased = mkNpc('농부', culprit.home, 26, { met: true });
+  const prevRelic = G.craftedRelics.excalibur;
+  const prevBar0 = P.bar[0];
+  G.craftedRelics.excalibur = { id: 'excalibur', name: '시험 성검', maker: deceased.name, story: '', mat: '쇠' };
+  P.bar[0] = 'excalibur';
+  P.hand = RELIC_FIRST;
+  const rumorId = G.nextRumorId;
+  remote();
+  npcDie(deceased, '보온석 없는 겨울밤에');
+  assert.equal(last()?.t, '손에 쥔 [시험 성검]이 문득 무겁다.');
+  assert.ok(G.chronicle.at(-1)?.text.includes(deceased.name));
+  assert.equal(G.nextRumorId, rumorId, '추위 사망에서 별도 소문을 만들지 않는다');
+  const relative = mkNpc('농부', P.home, 26);
+  npcDie(relative, '추운 밤에');
+  assert.equal(last()?.t, `농부 ${J(relative.name, '이', '가')} 추운 밤에 숨이 멎었다.`);
+  P.hand = 0;
+  // 시험용 유물을 걷어 뒤 테스트와 요약에 남지 않게 한다
+  if (prevRelic) G.craftedRelics.excalibur = prevRelic;
+  else delete G.craftedRelics.excalibur;
+  P.bar[0] = prevBar0;
+
+  const livestockHome = houses.find((h) => h !== P.home && family(h).length && G.barns.some((b) => b.homeIdx === h.id))!;
+  G.animals = [];
+  const hen = addAnimalToHouse(livestockHome, 'chicken')!;
+  const rooster = addAnimalToHouse(livestockHome, 'chicken')!;
+  assert.ok(hen && rooster);
+  G.animals = [hen, rooster];
+  livestockHome.hunger = 0;
+  const beforeBirth = last();
+  seedEvents(7);
+  stepAnimalsMorning();
+  assert.equal(G.animals.length, 3);
+  assert.equal(last(), beforeBirth);
+  const birth = G.rumorFeed.at(-1)!;
+  assert.equal(birth.houseIdx, livestockHome.id);
+  [P.x, P.y] = [hen.x, hen.y];
+  look(hen.x, hen.y);
+  G.animals = [hen, rooster];
+  seedEvents(7);
+  stepAnimalsMorning();
+  assert.ok(last()?.t.includes('병아리가 태어나'));
+
+  const nomad = mkNpc('흙꾼', culprit.home, 26);
+  [nomad.x, nomad.y] = outsideOf(culprit.home);
+  [P.x, P.y] = [nomad.x + 1, nomad.y];
+  nomad.nomad = { arrivedAt: G.mins - 5, leaveAt: G.mins };
+  remote();
+  seedEvents(7);
+  stepNomads();
+  assert.equal(last()?.t, '멀리서 길가 쪽 비명이 들린다.');
+  assert.match(G.rumorFeed.at(-1)!.t, /이주민 하나가.*뒤틀렸대/);
+
+  const artisan = G.npcs.find((n) => n.job === '대장장이' && n.home !== P.home)!;
+  [P.x, P.y] = outsideOf(smithyH);
+  remote();
+  const beforeMood = last();
+  const mood = startArtisanMood(artisan, dayOf(), 'knot');
+  assert.equal(last(), beforeMood);
+  G.mins = mood.deadline;
+  stepArtisanMoodTick();
+  assert.equal(last()?.t, `멀리서 ${smithyH.name} 쪽 비명이 들린다.`);
+  assert.equal(disturbances.findLast((d) => d.kind === 'artisan')?.text, `${smithyH.name} 쪽에 소란이 있다`);
+  assert.ok(G.rumorFeed.at(-1)?.t.includes(artisan.name));
+
+  const hidden: Foe = { ...makeBear(student.x, student.y), kind: 'tw', settled: true, hidden: true, origin: '시험 은신자' };
+  G.foes = [hidden];
+  G.npcs = [];
+  G.mins = 360;
+  const beforeHunter = last();
+  seedEvents(7);
+  timedEvents(0, 360);
+  assert.equal(hidden.hidden, false);
+  assert.equal(last(), beforeHunter);
+  assert.ok(G.rumorFeed.some((r) => r.t.includes('시험 은신자였던 것을 찾아냈대')));
+}
+
+// 기사의 몸 바꾸는 빛: 눈앞이면 누군지, 멀리 바깥(60칸)이면 빛만, 그 밖이면 소문으로 안다
+{
+  initVillage();
+  const last = () => logLines.at(-1);
+  P.gone = false;
+  const knight = mkNpc('기사', VISIT_H, 30, { mat: '강철' });
+  const glow = () => { knight.glowLogged = false; knightGlow(knight); };
+  [knight.x, knight.y] = [20, 20];
+
+  [P.x, P.y] = [22, 22];
+  cam.camX = 17; cam.camY = 17;
+  glow();
+  assert.ok(last()?.t.includes('몸을 바꾼다. 강철 빛이 마을 끝에서도'), '눈앞이면 누가 바꾸는지까지 기록한다');
+
+  cam.camX = W; cam.camY = 0;
+  [P.x, P.y] = [60, 20];
+  glow();
+  assert.equal(last()?.t, '멀리서 강철 빛이 크게 번진다. 누군가 몸을 바꾸고 있다.');
+
+  const before = last();
+  [P.x, P.y] = [200, 200];
+  glow();
+  assert.equal(last(), before, '빛도 안 보이면 기록하지 않는다');
+  assert.ok(G.rumorFeed.at(-1)?.t.includes('몸을 바꿨는데 강철 빛이'), '대신 소문으로 남는다');
+}
+
+// 소문 ③ 엿듣기: 주민이 소문을 옮길 때 주인공이 2칸 안·같은 방이면 함께 듣는다
+{
+  initVillage();
+  P.gone = false;
+  const rumorLines = () => logLines.filter((l) => l.kind === 'rumor').length;
+  const others = houses.filter((h) => h !== P.home);
+  const a = mkNpc('농부', others[0], 30, { met: true });
+  const b = mkNpc('농부', others[1], 30, { met: true });
+  [a.x, a.y] = [40, 40];
+  [b.x, b.y] = [41, 40];
+  a.speech = undefined;
+  const seed = (t: string, houseIdx?: number) =>
+    emitWitnessedRumor({ x: 0, y: 0, topic: 'other', t, houseIdx, seedIds: [a.id] });
+
+  // 3칸 떨어지면 못 듣는다
+  const far = seed('시험: 멀어서 못 들은 말이래.');
+  [P.x, P.y] = [43, 40];
+  const passedFar = spreadRumorOnMeet(a, b);
+  assert.equal(passedFar, far);
+  assert.equal(overhearRumor(far, a, b), false);
+  assert.equal(far.playerHeard, undefined);
+
+  // 2칸 안이면 듣고, 말한 사람 머리 위에 그 말이 뜬다
+  const near = seed('시험: 가까이서 엿들은 말이래.');
+  [P.x, P.y] = [42, 41];
+  const before = rumorLines();
+  assert.equal(overhearRumor(near, a, b), true);
+  assert.equal(near.playerHeard?.from, a.id, '엿들은 소문도 누가 한 말인지 남는다');
+  assert.equal(a.speech?.text, near.t);
+  assert.equal(rumorLines(), before + 1);
+  assert.ok(logLines.at(-1)!.t.includes(`${b.name}에게 하는 말을 엿들었다`));
+  assert.equal(overhearRumor(near, a, b), true);
+  assert.equal(rumorLines(), before + 1, '같은 소문은 두 번 기록하지 않는다');
+
+  // 다른 방이면 못 듣는다
+  const inside = seed('시험: 벽 너머 말이래.');
+  [P.x, P.y] = firstOpenFloor(others[2]);
+  assert.equal(overhearRumor(inside, a, b), false);
+
+  // 제 집 이야기는 남의 소문처럼 하지 않는다
+  [P.x, P.y] = [42, 40];
+  const own = seed('시험: 그 집 이야기래.', B.indexOf(a.home));
+  assert.equal(overhearRumor(own, a, b), false);
+
+  // 주인공 이야기면 표시한다
+  a.speech = undefined;
+  const mine = seed(`시험: ${P.name} 이야기래.`);
+  overhearRumor(mine, a, b);
+  assert.ok(logLines.at(-1)!.t.endsWith('내 이야기다.'));
 }
 
 console.log('TEST SUITE PASSED:', {

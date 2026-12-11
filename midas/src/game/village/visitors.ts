@@ -16,6 +16,7 @@ import { HOUSE_BUILD_COST, activeCarpenter, freeBuildLot, startHouseConstruction
 import { buyLordHouse, checkInMigrants, lendLordHouse } from './lodging';
 import { migrantPurse } from '../rules/lodging';
 import { noteRecent } from './recent';
+import { awareOf } from './awareness';
 import { rumor } from './rumor';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
@@ -25,14 +26,15 @@ export function spawnFugitive() {
   n.y = EXIT_W[1] + 1;
   dress(n);
   n.cloth = [110, 96, 80];
-  log('자정 무렵, 남서쪽 황무지에서 맨발의 아이 하나가 비틀거리며 분지로 들어온다.');
+  if (awareOf(n.x, n.y, 'sight')) log('자정 무렵, 남서쪽 황무지에서 맨발의 아이 하나가 비틀거리며 분지로 들어온다.');
+  else rumor('남서쪽 황무지에서 맨발의 아이 하나가 분지로 들어왔대.');
 }
 
 /** 금이 나온 같은 반 아이가 집에서 도망친다 (부모가 손발을 내놓으라 해서) */
 export function makeFugitive(kid: Npc) {
   kid.fugitive = true;
   kid.leaving = false;
-  log(`새벽, ${J(kid.name, '이', '가')} 집을 빠져나왔다. 부모가 손발을 내놓으라고 했다는 말이 나중에 돈다.`);
+  if (kid.home === P.home || awareOf(kid.x, kid.y, 'sight')) log(`새벽, ${J(kid.name, '이', '가')} 집을 빠져나왔다.`);
   rumor(`${kid.name}네가 애한테 손을 내놓으라 했대. 애가 도망쳤어.`);
 }
 
@@ -98,11 +100,13 @@ export function newcomers(d: number) {
       g.home = VISIT;
       g.purse = migrantPurse(R(1000) / 1000);
       if (checkInMigrants([g])) {
-        log('새 경비병이 잿빛 하류에서 왔다. 집 지을 돈이 모자라 정거장 숙소에 방을 잡았다.');
+        log(awareOf(g.x, g.y, 'sight') ? '새 경비병이 잿빛 하류에서 왔다. 집 지을 돈이 모자라 정거장 숙소에 방을 잡았다.'
+          : '새 경비병이 잿빛 하류에서 왔다.');
         rumor('새 경비병이 왔는데 집이 없어서 정거장 숙소에 묵는대.');
       } else {
         g.nomad = { arrivedAt: G.mins, leaveAt: G.mins + 2 * 1440 };
-        log('새 경비병이 잿빛 하류에서 왔지만 집 지을 돈도 방값도 모자라 거리를 떠돌고 있다.');
+        log(awareOf(g.x, g.y, 'sight') ? '새 경비병이 잿빛 하류에서 왔지만 집 지을 돈도 방값도 모자라 거리를 떠돌고 있다.'
+          : '새 경비병이 잿빛 하류에서 왔다.');
         rumor('새 경비병이 왔는데 집 지을 돈이 없어 밖을 배회한대.');
       }
     }
@@ -137,17 +141,19 @@ export function newcomers(d: number) {
       // 영주 소유 빈집을 샀다 (로그·소문은 buyLordHouse가 남긴다)
     } else if (canBuild && startHouseConstruction(members, false)) {
       for (const m of members) delete m.purse; // 집 짓는 큰돈은 바깥에서 들고 온 몫이다 (지갑 닢과 따로)
-      log('잿빛 하류에서 온 식구가 목수에게 큰돈을 건네고 남쪽 농지길 아래에 새집을 짓기 시작했다.');
-      rumor('남쪽 농지길 아래에서 며칠째 집 짓는 소리가 난대. 새 식구가 들어오나 봐.');
+      const site = G.constructions.find((s) => s.id === a.buildSiteId);
+      if (site && awareOf(site.doorX, site.doorY, 'sight')) {
+        log('잿빛 하류에서 온 식구가 목수에게 큰돈을 건네고 남쪽 농지길 아래에 새집을 짓기 시작했다.');
+      }
     } else {
       // 집 지을 돈은 없어도 들고 온 닢으로 정거장 숙소에 방을 잡는다. 방값도 없으면 바깥을 떠돈다
       if (checkInMigrants(members)) {
-        log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈이 없어 정거장 숙소에 방을 잡았다. 낮에는 품일을 찾는다.');
+        if (members.some((m) => awareOf(m.x, m.y, 'sight'))) log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈이 없어 정거장 숙소에 방을 잡았다. 낮에는 품일을 찾는다.');
         rumor('정착하러 온 이주민들이 정거장 숙소에 묵으며 품일을 찾는대.');
       } else {
         const leaveAt = G.mins + (1 + R(2)) * 1440;
         for (const m of members) m.nomad = { arrivedAt: G.mins, leaveAt };
-        log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈도 방값도 없어 마을 바깥을 배회하고 있다.');
+        if (members.some((m) => awareOf(m.x, m.y, 'sight'))) log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈도 방값도 없어 마을 바깥을 배회하고 있다.');
         rumor('돈 없이 정착하러 온 이주민들이 숙소 방도 못 잡고 밖을 떠돈대.');
       }
     }
@@ -176,7 +182,9 @@ export function cultVisit() {
   if (!f || !chance(0.5)) return;
   G.foes = G.foes.filter((x) => x !== f);
   if (G.sel === f) G.sel = null;
-  log(`새벽, 검은 두건을 쓴 자들이 ${J(f.origin!, '이었던', '였던')} 것에게 무언가를 뿌리고 수레에 실어 간다. 아무도 나와 보지 않았다.`);
+  if (f.originHome === P.home || awareOf(f.x, f.y, 'sight')) {
+    log(`새벽, 검은 두건을 쓴 자들이 ${J(f.origin!, '이었던', '였던')} 것에게 무언가를 뿌리고 수레에 실어 간다. 아무도 나와 보지 않았다.`);
+  }
   rumor(`환생교단이 다녀갔대. ${J(f.origin!, '을', '를')} 데려갔다나. 안식파는 뒤틀린 것도 사람이라고 한대.`);
   noteRecent({ kind: 'cultNight' });
 }

@@ -16,6 +16,7 @@ import { PARTS, lostParts } from '../units/body';
 import { FIGHTERS, MAT_COLOR, dress, family, mk, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { stepWorld } from '../world';
+import { awareOf } from './awareness';
 import { WAR } from './judgment';
 import { rumor, rumorOf } from './rumor';
 import { shopVisit } from './shops';
@@ -26,7 +27,10 @@ export function knightGlow(n: Npc) {
   glowers.push({ n, c: MAT_COLOR[n.mat] || [220, 220, 255], until: G.mins + 4 });
   if (!n.glowLogged) {
     n.glowLogged = true;
-    log(`${J(who(n), '이', '가')} 몸을 바꾼다. ${n.mat} 빛이 마을 끝에서도 보일 만큼 번진다.`);
+    // 빛은 멀리서도 보이지만(바깥이면 60칸), 누가 바꾸는지는 눈앞에서 봐야 안다
+    if (awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 몸을 바꾼다. ${n.mat} 빛이 마을 끝에서도 보일 만큼 번진다.`);
+    else if (awareOf(n.x, n.y, 'light')) log(`멀리서 ${n.mat} 빛이 크게 번진다. 누군가 몸을 바꾸고 있다.`);
+    else rumor(`${J(who(n), '이', '가')} 몸을 바꿨는데 ${n.mat} 빛이 마을 끝에서도 보였대.`);
   }
 }
 

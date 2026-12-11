@@ -9,7 +9,7 @@ import { eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY } from '../core/time';
 import type { JudgeResult } from '../core/types';
-import { EXIT_W } from '../map/map';
+import { B, EXIT_W } from '../map/map';
 import { cheb } from '../map/path';
 import { P } from '../player/player';
 import { transformPart } from '../player/transform';
@@ -18,7 +18,8 @@ import { log } from '../ui/log';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
 import { addBond } from '../units/relations';
 import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, goldNight, inPrologue, playerTurn } from '../prologue/ch4';
-import { rumor } from './rumor';
+import { awareOf } from './awareness';
+import { emitWitnessedRumor, rumor } from './rumor';
 
 const JMATS: [string, number[]][] = [['모래', [230, 210, 150]], ['진흙', [160, 110, 70]], ['석회석', [225, 225, 210]], ['화강암', [175, 170, 165]], ['잿가루', [150, 150, 150]], ['기름', [110, 95, 60]], ['점토', [200, 140, 100]]];
 /** 전쟁 재질 (기사 후보) */
@@ -79,23 +80,34 @@ export function runJudgment(d: number, t: number) {
       G.glowKid = kid;
       kid.met = true;
       const cdesc = isFriend ? '맑은 하늘빛' : kid.res.kind === 'gold' ? '금빛' : kid.res.kind === 'unknown' ? '본 적 없는 보랏빛' : '흐린 빛';
-      log(`심판관이 ${J(kid.name, '을', '를')} 부른다. ${kid.name}의 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
+      if (kid.home === P.home || awareOf(kid.x, kid.y, 'sight')) {
+        log(`심판관이 ${J(kid.name, '을', '를')} 부른다. ${kid.name}의 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
+      } else if (awareOf(kid.x, kid.y, 'light')) log(`학교 앞에서 ${J(cdesc, '이', '가')} 번진다.`);
     }
     if (t === start + 16) {
       kid.glow = false;
       G.glowKid = null;
       const r = kid.res!;
+      const witnessed = kid.home === P.home || awareOf(kid.x, kid.y, 'sight');
       kid.age = 19;
       if (isFriend) friendJudged(kid);
       else if (r.kind === 'common') {
         kid.mat = r.mat;
-        log(`심판관이 머리카락을 자른다. “${r.mat}.” 현자가 될 빛은 아니다. 한숨이 흩어진다.`);
+        if (witnessed) log(`심판관이 머리카락을 자른다. “${r.mat}.” 현자가 될 빛은 아니다. 한숨이 흩어진다.`);
+        else emitWitnessedRumor({
+          x: kid.x, y: kid.y, topic: 'other', houseIdx: B.indexOf(kid.home), seedIds: [kid.id],
+          t: `심판에서 ${kid.name}의 재질은 ${J(r.mat, '이라고', '라고')} 했대.`,
+        });
       } else if (r.kind === 'unknown') {
         kid.mat = '알 수 없음 (쓸모없음으로 기록)';
-        log('심판관이 잘라낸 머리카락을 한참 들여다보다 고개를 젓는다. “쓸모없음.”');
+        if (witnessed) log('심판관이 잘라낸 머리카락을 한참 들여다보다 고개를 젓는다. “쓸모없음.”');
+        else emitWitnessedRumor({
+          x: kid.x, y: kid.y, topic: 'other', houseIdx: B.indexOf(kid.home), seedIds: [kid.id],
+          t: `심판관이 ${kid.name}의 머리카락을 보더니 쓸모없다고 했대.`,
+        });
       } else {
         kid.mat = '금 (금광인 등록)'; // 끌려가지 않는다. 연방이 지키고 제 집에서 산다
-        log(`금빛이다. 학교 앞이 술렁인다. ${J(kid.name, '은', '는')} 금광인으로 등록된다.`);
+        if (witnessed) log(`금빛이다. 학교 앞이 술렁인다. ${J(kid.name, '은', '는')} 금광인으로 등록된다.`);
         rumor(`${kid.name}네 집에서 금이 나왔어. 그 집 형편에 그게 복인지 모르겠다.`);
       }
     }

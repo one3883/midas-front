@@ -10,6 +10,7 @@
 
 import { J } from '../core/korean';
 import { reportDisturbance } from './disturbance';
+import { awareOf } from './awareness';
 import { chance, hash01, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
@@ -118,7 +119,9 @@ export function startArtisanMood(
   artisan.label = `${relicId === 'excalibur' ? '성검' : '비상의 옷'} 구상에 사로잡혀 작업장을 지킨다`;
 
   const reqText = `${trophyId === 'hide' ? '가죽 2장' : '고기 2덩이'}(또는 ${outerZoneOfMat(rareId)?.zone ?? '바깥'}의 ${ITEM_NAMES[rareId] ?? rareId} 1개)과 ${specialType === 'knot' ? '뒤틀림 핵 1개' : `${specialMat} 재질 조각`}`;
-  log(`${workB.name} 안으로 ${J(artisan.name, '이', '가')} 틀어박혔다. 영감에 사로잡혀 ${reqText}을(를) 찾고 있다.`);
+  if (artisan.home === P.home || awareOf(...workB.door, 'sight')) {
+    log(`${workB.name} 안으로 ${J(artisan.name, '이', '가')} 틀어박혔다. 영감에 사로잡혀 ${reqText}을(를) 찾고 있다.`);
+  }
   rumor(`${artisan.name}이(가) ${workB.name}에 틀어박혀 아무도 못 들어오게 한대. ${reqText}만 구해 오면 전설을 빚겠대.`);
   return mood;
 }
@@ -344,8 +347,13 @@ function failArtisanMood(artisan: Npc, mood: ArtisanMood) {
   for (const m of family(artisan.home)) addTrauma(m, 25);
   G.artisanMood = null;
 
-  reportDisturbance('artisan', f.x, f.y, `${workB?.name ?? '공방'}에서 ${J(artisan.name, '이', '가')} 반쯤 뒤틀려 날뛴다`, 240);
-  log(`${workB?.name ?? '공방'} 안에서 둔탁한 비명이 울린다! ${J(artisan.name, '이', '가')} 제 몸을 떼어내려다 제어를 놓쳐 반쯤 뒤틀려 버렸다! (먹이·사흘 이슬로 진정시켜 구출 가능)`);
+  const name = workB?.name ?? '공방';
+  const awareness = artisan.home === P.home ? 'seen' : awareOf(f.x, f.y, 'sound');
+  reportDisturbance('artisan', f.x, f.y,
+    awareness === 'seen' ? `${name}에서 ${J(artisan.name, '이', '가')} 반쯤 뒤틀려 날뛴다` : `${name} 쪽에 소란이 있다`, 240);
+  if (awareness === 'seen') {
+    log(`${name} 안에서 둔탁한 비명이 울린다! ${J(artisan.name, '이', '가')} 제 몸을 떼어내려다 제어를 놓쳐 반쯤 뒤틀려 버렸다! (먹이·사흘 이슬로 진정시켜 구출 가능)`);
+  } else if (awareness === 'heard') log(`멀리서 ${name} 쪽 비명이 들린다.`);
   rumor(`${J(artisan.name, '이', '가')} 공방에서 미쳐 날뛰다 반쯤 뒤틀렸대. 아직 완전히 넘어간 건 아니라던데…`);
 }
 

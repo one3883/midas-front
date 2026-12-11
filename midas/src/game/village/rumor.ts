@@ -9,7 +9,9 @@ import { dayOf } from '../core/time';
 import type { ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
 import { B, bidA, I } from '../map/map';
 import { cheb } from '../map/path';
+import { P } from '../player/player';
 import { log } from '../ui/log';
+import { observing } from '../ui/observe';
 
 export interface Rumor {
   t: string;
@@ -37,7 +39,7 @@ export function globalRumorSelection(r: Rumor): RumorSelection {
 }
 
 /** 플레이어에게 건넨 문장을 그대로 기록한다. 주민들의 구전 경로는 따로 유지한다. */
-export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 'name'>) {
+export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 'name'>, overheardTo?: Pick<Npc, 'name'>) {
   const entry = selection.feed ?? selection.chronicle;
   if (entry) {
     if (entry.playerHeard) return;
@@ -46,7 +48,30 @@ export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 
     if (!selection.fallback || heardFallbacks.has(selection.fallback)) return;
     heardFallbacks.add(selection.fallback);
   }
-  log(`소문 · ${n ? `${n.name}에게서` : '마을 소식'}: ${selection.text}`, 'rumor');
+  const from = !n ? '마을 소식' : overheardTo ? `${J(n.name, '이', '가')} ${overheardTo.name}에게 하는 말을 엿들었다` : `${n.name}에게서`;
+  const aboutMe = P.name && selection.text.includes(P.name) ? ' 내 이야기다.' : '';
+  log(`소문 · ${from}: ${selection.text}${aboutMe}`, 'rumor');
+}
+
+/** 엿듣기 거리: 주인공 2칸 안, 같은 방 (AGENTS.md "정해 둔 결정" 소문 설계) */
+export const OVERHEAR_RANGE = 2;
+
+/**
+ * 주민끼리 소문을 옮길 때(spreadRumorOnMeet) 주인공이 곁에 있으면 함께 듣는다.
+ * 말하는 사람 머리 위에 그 말이 뜨고, 처음 듣는 소문이면 기록창에 "엿들은 말"로 남는다.
+ * 난수를 쓰지 않는다. 엿들었으면 true.
+ */
+export function overhearRumor(r: VillageRumor, speaker: Npc, listener: Npc): boolean {
+  if (P.gone || observing()) return false;
+  if (speaker.home && r.houseIdx === B.indexOf(speaker.home)) return false; // 제 집 이야기를 남의 소문처럼 하지 않는다
+  const room =(x: number, y: number) => Math.max(-1, bidA[I(x, y)]);
+  if (room(speaker.x, speaker.y) !== room(P.x, P.y) || cheb(speaker, P) > OVERHEAR_RANGE) return false;
+  const now = G.mins;
+  if (!speaker.speech || speaker.speech.until <= now) {
+    speaker.speech = { kind: 'chatter', text: r.t, at: now, until: now + 20 };
+  }
+  notePlayerHeard({ text: r.t, feed: r }, speaker, listener);
+  return true;
 }
 
 // 화면 밖 일이 log 대신 소문으로 남으면서(소문 ②) 하루에 쌓이는 수가 늘었다.

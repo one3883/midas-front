@@ -5,13 +5,15 @@
 // - 목수에게 줄 돈이 없거나 목수·부지가 없으면 밖을 배회하다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
 
 import { J } from '../core/korean';
+import { awareOf } from './awareness';
+import { P } from '../player/player';
 import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, ConstructionSite, Npc, Pos } from '../core/types';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { furnishNewHouse } from '../map/furniture';
-import { B, I, SOUTH_BUILD_LOTS, bidA, houses, tile } from '../map/map';
+import { B, I, SOUTH_BUILD_LOTS, bidA, houses, outsideOf, tile } from '../map/map';
 import { DOOR, FLOOR, WALL } from '../map/tiles';
 import { log } from '../ui/log';
 import { lostParts } from '../units/body';
@@ -143,7 +145,9 @@ export function startHouseConstruction(
     s.buildSiteId = site.id;
     s.path = [];
   }
-  log(`${J(who(carp), '에게', '에게')} ${HOUSE_BUILD_COST}닢을 치르고 남쪽 새터에 ${J(site.name, '을', '를')} 짓기 시작했다. 완공까지는 사흘 걸린다.`);
+  if (payerHouse === P.home || settlers.some((n) => n.home === P.home) || awareOf(site.doorX, site.doorY, 'sight')) {
+    log(`${J(who(carp), '에게', '에게')} ${HOUSE_BUILD_COST}닢을 치르고 남쪽 새터에 ${J(site.name, '을', '를')} 짓기 시작했다. 완공까지는 사흘 걸린다.`);
+  }
   rumor(`남쪽 농지길 아래에 ${site.name} 터를 닦는 망치 소리가 울린다.`);
   return site;
 }
@@ -159,6 +163,7 @@ export function stepConstructions() {
     home.money = site.forGuard ? 14 : 10;
     home.hunger = 0;
     const settlers = G.npcs.filter((n) => site.settlerIds.includes(n.id));
+    const playerHousehold = settlers.some((n) => n.home === P.home);
     for (const s of settlers) {
       s.home = home;
       s.buildSiteId = undefined;
@@ -178,7 +183,9 @@ export function stepConstructions() {
       if (plot.length) home.seeds![CROPS[cid].seedItem] = Math.min(plot.length, 16);
     }
     if (family(home).length) {
-      log(`사흘 공사를 마치고 남쪽 새터에 ${J(site.name, '이', '가')} 완공되었다! 새 식구가 짐을 푼다.`);
+      if (playerHousehold || home === P.home || awareOf(...outsideOf(home), 'sight')) {
+        log(`사흘 공사를 마치고 남쪽 새터에 ${J(site.name, '이', '가')} 완공되었다! 새 식구가 짐을 푼다.`);
+      }
       rumor(`남쪽 새터에 ${J(site.name, '이', '가')} 다 지어져 새 식구가 들었대.`);
     }
   }
@@ -211,11 +218,15 @@ export function stepNomads() {
         settled: true,
         born: G.mins,
       });
-      log(`집 지을 돈 없이 바깥을 배회하던 ${J(who(n), '이', '가')} 끝내 버티지 못하고 뒤틀려 버렸다!`);
+      const awareness = n.home === P.home ? 'seen' : awareOf(n.x, n.y, 'sound');
+      if (awareness === 'seen') log(`집 지을 돈 없이 바깥을 배회하던 ${J(who(n), '이', '가')} 끝내 버티지 못하고 뒤틀려 버렸다!`);
+      else if (awareness === 'heard') log('멀리서 길가 쪽 비명이 들린다.');
       rumor(`거리를 떠돌던 이주민 하나가 집도 못 짓고 뒤틀렸대…`);
       removeNpc(n);
     } else {
-      log(`집을 지을 돈을 마련하지 못한 ${J(who(n), '은', '는')} 등잔주를 떠나 다른 고장으로 발길을 돌렸다.`);
+      if (n.home === P.home || awareOf(n.x, n.y, 'sight')) {
+        log(`집을 지을 돈을 마련하지 못한 ${J(who(n), '은', '는')} 등잔주를 떠나 다른 고장으로 발길을 돌렸다.`);
+      }
       rumor(`정착하려던 떠돌이 이주민이 집값을 못 내고 마을을 떠났대.`);
       removeNpc(n);
     }

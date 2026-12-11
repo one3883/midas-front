@@ -18,6 +18,7 @@ import type { ChoiceOption, MysteryArchetype, MysteryState, Npc } from '../core/
 import { CB, startCombat } from '../combat/combat';
 import { B, I, bidA, depot, firstOpenFloor, guardH, innH, pillarH, smithyH } from '../map/map';
 import { cheb } from '../map/path';
+import { place } from '../map/town';
 import { P, pMonster } from '../player/player';
 import { flashback } from '../prologue/ch1';
 import { choose, say } from '../ui/choice';
@@ -26,6 +27,7 @@ import { playSfx } from '../ui/sfx';
 import { FIGHTERS, family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { addChronicle } from './chronicle';
+import { awareOf } from './awareness';
 import { addLifeEvent, recordPlayerBond } from './lifeStories';
 import { emitSlander, rumor } from './rumor';
 
@@ -316,7 +318,10 @@ function stepMysteryAgitation(d: number, t: number) {
       emitSlander(culprit, framed, `현자 어르신을 해친 밤에 ${framed.name} 쪽이 그 집 뒤뜰에서 서성이는 걸 봤다더군!`, d);
       framed.confront = { targetId: culprit.id, why: 'rumor', hops: 0, until: G.mins + 180 };
       rumor(`${culprit.name} 쪽에서 ${framed.name}더러 현자 사건 범인이라는 말을 퍼뜨려서 광장 쪽이 시끄럽대.`);
-      log(`광장 쪽이 소란스럽다. 누군가 ${framed.name}에게 현자 사건 누명을 씌우고 있다.`);
+      const [x, y] = place('심판과 축제 광장');
+      if (framed.home === P.home || awareOf(x, y, 'sight')) {
+        log(`광장 쪽이 소란스럽다. 누군가 ${framed.name}에게 현자 사건 누명을 씌우고 있다.`);
+      }
       return;
     }
   }
@@ -326,7 +331,11 @@ function stepMysteryAgitation(d: number, t: number) {
     m.agitated = true;
     culprit.key = 'mysterySneak';
     culprit.label = '어두운 골목을 조심스레 살핀다';
-    log('밤깊은 시각, 불안해진 누군가가 증거를 치우려 현자의 빈집과 자기 집 근처를 서성인다는 기척이 있다.');
+    if (awareOf(culprit.x, culprit.y, 'sight')) {
+      log('밤깊은 시각, 불안해진 누군가가 증거를 치우려 현자의 빈집과 자기 집 근처를 서성인다는 기척이 있다.');
+    } else {
+      rumor(`한밤중에 ${pillarH.name}이나 용의자들 집 근처를 살펴보라더라.`);
+    }
   }
 }
 
@@ -350,8 +359,9 @@ export function mysteryEvents(d: number, t: number) {
     G.eraseDay = -1;
     add('erased');
     log('중앙주에서 전령이 다녀갔다. 경비대장이 영주의 방을 떼고 새 방을 붙인다. “등잔주 현자는 병으로 죽었다. 이와 다른 말을 퍼뜨리는 자는 중앙주로 보낸다.”');
-    if (G.mysteryEnd === 'told') log('붙잡힌 범인은 초소 안쪽에 갇혔고, 현상금 이야기 뒤로는 아무도 사건 이름을 꺼내지 않는다.');
-    log('범인이 누구였든, 위에서는 그런 일이 처음부터 없었던 것으로 하고 싶어 한다.');
+    if (G.mysteryEnd === 'told' && awareOf(...firstOpenFloor(guardH), 'sight')) {
+      log('붙잡힌 범인은 초소 안쪽에 갇혔고, 현상금 이야기 뒤로는 아무도 사건 이름을 꺼내지 않는다.');
+    }
     rumor('이상하지. 어제랑 똑같은 아침인데, 뭔가 하나가 지워진 것 같아.');
     rumor('현자는 병으로 죽은 거래. 장부에 그렇게 적혔대. 칼 맞은 걸 본 사람이 몇인데.');
   }

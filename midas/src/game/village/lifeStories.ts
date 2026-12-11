@@ -23,7 +23,7 @@ import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle } from './chronicle';
-import { spreadRumorOnMeet } from './rumor';
+import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
 
@@ -663,7 +663,13 @@ export function stepNpcSocial(t: number) {
 
     ra.score = Math.min(100, ra.score + 4 + Math.round(partner.tr.사교성 / 35));
     rb.score = Math.min(100, rb.score + 4 + Math.round(a.tr.사교성 / 35));
-    spreadRumorOnMeet(a, partner, d);
+    const passed = spreadRumorOnMeet(a, partner, d);
+    if (passed) {
+      // 방금 들은 사람은 heardBy 맨 끝, 건넨 사람은 toldBy에 있다. 곁에 있던 주인공도 엿듣는다
+      const listenerId = passed.heardBy[passed.heardBy.length - 1];
+      const [speaker, listener] = listenerId === partner.id ? [a, partner] : [partner, a];
+      overhearRumor(passed, speaker, listener);
+    }
 
     // 친구 형성 전환점 (최초 25 이상 도달, 다른 집)
     if (a.home !== partner.home && ra.score >= 25 && rb.score >= 25 && !a.life.ties.some((x) => x.targetId === partner.id)) {

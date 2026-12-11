@@ -2,6 +2,8 @@
 // 시장 매매 및 주인공의 우유 짜기·양털 깎기·달걀 줍기·돌보기.
 
 import { J } from '../core/korean';
+import { awareOf } from './awareness';
+import { emitWitnessedRumor } from './rumor';
 import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
@@ -370,9 +372,15 @@ export function stepAnimalsMorning() {
         if (list.length < 2 || list.length >= LIVESTOCK_CAP[kind]) continue;
         const cared = list.some((a) => (a.fedDay ?? -9) >= d - 1);
         if (chance(cared ? Math.min(0.45, baseP * 2) : baseP)) {
-          addAnimalToHouse(h, kind, false);
-          if (!G.monthRun && (h === P.home || family(h).some((n) => cheb(n, P) <= 10))) {
+          const baby = addAnimalToHouse(h, kind, false);
+          if (!baby || G.monthRun) continue;
+          if (h === P.home || awareOf(baby.x, baby.y, 'sight')) {
             log(`${h.householdLabel ?? h.name} 마굿간에서 귀여운 ${J(babyName, '이', '가')} 태어나 식구가 늘었다!`);
+          } else {
+            const t = `${h.householdLabel ?? h.name} 마굿간에서 ${J(babyName, '이', '가')} 태어났대.`;
+            if (!G.rumorFeed.some((r) => r.day === d && r.houseIdx === h.id && r.t === t)) {
+              emitWitnessedRumor({ x: baby.x, y: baby.y, topic: 'other', houseIdx: h.id, t });
+            }
           }
         }
       }

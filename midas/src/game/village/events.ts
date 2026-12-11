@@ -10,6 +10,7 @@ import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { spawnLakeLife } from '../units/lakeLife';
 import { coldNight, desperate, settle } from './economy';
+import { awareOf } from './awareness';
 import { resolveSupplyCrisis, refreshVillageShortages } from '../rules/trade';
 import { stepArtisanMoodMorning } from './artisanMood';
 import { formatShortageSummary } from './briefing';
@@ -56,7 +57,10 @@ export function timedEvents(d: number, t: number) {
       const tuckedInHouse = G.secrets.some((s) => s.status === 'hidden' && s.kind === 'twistedKin' && s.hiddenName === f.origin);
       if (f.settled && f.hidden && !f.nameless && !tuckedInHouse && chance(0.2)) {
         f.hidden = false;
-        log(`헌터가 황무지 바위 틈에서 ${J(f.origin!, '이었던', '였던')} 것을 찾아냈다는 말이 돈다.`);
+        const found = f.origin ? `${J(f.origin, '이었던', '였던')} 것` : '뒤틀린 것';
+        if (f.originHome === P.home || awareOf(f.x, f.y, 'sight')) {
+          log(`헌터가 황무지 바위 틈에서 ${found}을 찾아냈다는 말이 돈다.`);
+        } else rumor(`헌터가 황무지 바위 틈에서 ${found}을 찾아냈대.`);
       }
     }
   }

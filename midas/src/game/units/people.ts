@@ -12,6 +12,9 @@ import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
 import { initLifeStories } from '../village/lifeStories';
 import { makeBody, upgradeBody, type BodyTier } from './body';
+import { P } from '../player/player';
+import { heldRelic } from '../player/relics';
+import { awareOf } from '../village/awareness';
 
 // ───────── 이름 ─────────
 export const MALE_NAMES = [
@@ -365,16 +368,20 @@ export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: stri
 
 /** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
 export function npcDie(n: Npc, cause: string) {
+  const witnessed = n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
   removeNpc(n);
   deathHook.drop(n, cause);
   G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
-  log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
+  if (witnessed) log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
   for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
   addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [B.indexOf(n.home)] });
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
-  for (const r of Object.values(G.craftedRelics)) {
-    if (r.maker === n.name) log(`손에 쥔 [${r.name}]${J(r.name, '이', '가').slice(r.name.length)} 문득 무겁다. 이것을 빚은 ${J(n.name, '은', '는')} 이제 없다.`);
+  const held = heldRelic();
+  const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;
+  if (relic?.maker === n.name) {
+    const weight = `손에 쥔 [${relic.name}]${J(relic.name, '이', '가').slice(relic.name.length)} 문득 무겁다.`;
+    log(witnessed ? `${weight} 이것을 빚은 ${J(n.name, '은', '는')} 이제 없다.` : weight);
   }
   for (const other of G.npcs) {
     if (other.home === n.home) continue;

@@ -768,7 +768,8 @@ export function stepNpc(n: Npc, h: number) {
             log(`${J(who(n), '이', '가')} ${nearOutdoorGuard ? '가까운 경비에게 외친다' : '초소 문을 두드린다'}. “사람을 덮치고 있어요!”`);
           } else {
             if (awareness === 'heard') log('멀리서 경비병을 부르는 고함이 들린다.');
-            rumor('사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.');
+            const t = '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.';
+            if (!G.rumorFeed.some((r) => r.day === dayOf() && r.t === t)) rumor(t);
           }
         } else {
           G.reportUntil = G.mins + 720;
