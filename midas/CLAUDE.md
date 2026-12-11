@@ -8,6 +8,8 @@
 
 게임 코드 변경 전에는 루트의 `ARCHITECTURE.md`를 읽는다. 현재 실행 경로와 데이터 소유권은 이 문서가 기준이다.
 
+작업 방식·작업 위치·검토 체크리스트·정해 둔 결정은 루트 `AGENTS.md`에 있다. Claude든 Codex든 같은 규칙을 따른다: @../AGENTS.md
+
 ## 기술 스택과 구조
 - React + TypeScript + Vite (화면)
 - 시뮬레이션 엔진은 `src/engine/`에 순수 TypeScript로 분리. React를 import하지 않는다
