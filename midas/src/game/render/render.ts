@@ -6,7 +6,7 @@
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
-import type { FarmAnimal, Foe, Npc } from '../core/types';
+import type { FarmAnimal, Foe, Npc, NpcSpeech } from '../core/types';
 import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
@@ -29,6 +29,7 @@ import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
 import { drawPanels, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
+import { observing } from '../ui/observe';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
@@ -37,6 +38,7 @@ import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
+import { layoutSpeech, MIN_SPEECH_MS } from './speechLayout';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, twistedCorpseImg } from './sprites';
 import { SHEET } from './world';
 
@@ -53,6 +55,9 @@ function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: n
 type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
 const motion = new WeakMap<object, Motion>();
 const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 않고 바로 옮긴다
+const speechStarts = new WeakMap<NpcSpeech, number>();
+const firstSpeechDraw = new WeakMap<NpcSpeech, number>();
+const remainingSpeech = new Map<NpcSpeech, Npc>();
 
 const hints = new WeakMap<object, { start: number; end: number }>();
 /**
@@ -583,7 +588,27 @@ export function render() {
     }
   };
   for (const qb of queuedBubbles) drawBubble(qb.x, qb.y, qb.ref, qb.content);
-  // 머리 위 말풍선: 아는 사람이 먼저 건넨 한마디 (village/npcCare.ts). 시간이 지나면 사라진다
+  // 머리 위 글자 말풍선. 게임 시각으로 만료시키고, 관찰 중에는 그려 본 말만 잠시 더 표시한다.
+  const keepSpeech = observing();
+  const lh = lineH(7);
+  const speechTop = Math.max(53, 15 + 3 * (lh + 3)); // 미니맵과 상단 알림 최대 네 줄 아래
+  const speechItems: {
+    npc: Npc; speech: NpcSpeech; kind: NpcSpeech['kind']; started: number;
+    distance: number; headX: number; headY: number; lines: string[]; width: number; height: number;
+  }[] = [];
+  const queueSpeech = (n: Npc, sp: NpcSpeech) => {
+    if (!vis(n.x, n.y)) return;
+    const room = bidA[I(n.x, n.y)];
+    if (room >= 0 && room !== inside && tile[I(n.x, n.y)] !== DOOR) return;
+    const d = drawnPos(n, now);
+    const lines = wrap(sp.text, 7, 96);
+    speechItems.push({
+      npc: n, speech: sp, kind: sp.kind, started: sp.at ?? speechStarts.get(sp) ?? G.mins,
+      distance: Math.hypot(n.x - P.x, n.y - P.y),
+      headX: Math.round((d.x - camX) * S + S / 2), headY: Math.round((d.y - camY) * S),
+      lines, width: Math.max(...lines.map((l) => textWidth(l, 7))) + 6, height: lines.length * lh + 4,
+    });
+  };
   for (const n of G.npcs) {
     const sp = n.speech;
     if (!sp) continue;
@@ -592,20 +617,28 @@ export function render() {
       continue;
     }
     if (G.mins < (sp.at ?? -Infinity)) continue;
-    if (!vis(n.x, n.y)) continue;
-    const room = bidA[I(n.x, n.y)];
-    if (room >= 0 && room !== inside && tile[I(n.x, n.y)] !== DOOR) continue;
-    const d = drawnPos(n, now);
-    const lines = wrap(sp.text, 7, 96);
-    const lh = lineH(7);
-    const bw = Math.max(...lines.map((l) => textWidth(l, 7))) + 6;
-    const bh = lines.length * lh + 4;
-    const bx = Math.round(Math.min(Math.max(2, d.x * S - camX * S + S / 2 - bw / 2), BASE_W - bw - 2));
-    const by = Math.round(Math.max(2, d.y * S - camY * S - bh - 6));
+    if (sp.at === undefined && !speechStarts.has(sp)) speechStarts.set(sp, G.mins);
+    queueSpeech(n, sp);
+  }
+  if (!keepSpeech) remainingSpeech.clear();
+  for (const [sp, n] of remainingSpeech) {
+    if (now - firstSpeechDraw.get(sp)! >= MIN_SPEECH_MS || !G.npcs.includes(n)) {
+      remainingSpeech.delete(sp);
+    } else if (n.speech !== sp) {
+      queueSpeech(n, sp);
+    }
+  }
+  for (const { item, x, y, lifted } of layoutSpeech(speechItems, { width: BASE_W, height: BASE_H, top: speechTop })) {
+    if (keepSpeech && !firstSpeechDraw.has(item.speech)) {
+      firstSpeechDraw.set(item.speech, now);
+      remainingSpeech.set(item.speech, item.npc);
+    }
     ctx.fillStyle = 'rgba(20,14,10,.82)';
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.fillRect(Math.round(d.x * S - camX * S + S / 2) - 1, by + bh, 3, 3); // 꼬리
-    lines.forEach((l, i) => text(l, bx + 3, by + 2 + i * lh, 7, INK));
+    ctx.fillRect(x, y, item.width, item.height);
+    if (!lifted && item.headX - 1 >= x && item.headX + 2 <= x + item.width) {
+      ctx.fillRect(item.headX - 1, y + item.height, 3, 3);
+    }
+    item.lines.forEach((line, i) => text(line, x + 3, y + 2 + i * lh, 7, INK));
   }
   if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
   // 서쪽 외곽 소각로가 타는 동안 굴뚝 위로 연기가 피어오른다

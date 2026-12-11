@@ -12,7 +12,7 @@ import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Npc } from '../core/types';
 import { CROPS } from '../map/crops';
-import { bidA, EXIT_W, I } from '../map/map';
+import { bidA, EXIT_W, I, parentsH } from '../map/map';
 import { cheb } from '../map/path';
 import { addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
@@ -48,6 +48,7 @@ const BUSY_KEYS = new Set(['sleep', 'transform', 'jail', 'withdraw', 'hurt', 'fl
 
 /** 이 사람이 지금 주인공에게 먼저 말을 걸 수 있나 (거리·같은 방·한가함·하루 한 번) */
 function canApproach(n: Npc, d: number): boolean {
+  if (n.home === parentsH) return false; // 부모님 집 부모는 먼저 말을 걸지 않는다. 주인공이 걸면 대답만 한다
   if ((n.bond ?? 0) < REMARK_BOND || !n.met || n.remarkDay === d) return false;
   if (n.fugitive || n.outsider || n.glow || BUSY_KEYS.has(n.key ?? '')) return false;
   if (cheb(n, P) > CARE_RANGE || bidA[I(n.x, n.y)] !== bidA[I(P.x, P.y)]) return false;
@@ -122,7 +123,7 @@ export function stepNpcCare() {
     line ??= villageLine(n); // 떠올릴 상황이 없으면 마을에 난 일 이야기 (village/recent.ts)
     if (!line) continue;
     n.remarkDay = d;
-    n.speech = { text: line, until: G.mins + SPEECH_MINS };
+    n.speech = { kind: 'remark', text: line, until: G.mins + SPEECH_MINS };
     G.lastRemarkMins = G.mins;
     log(`${n.name}: “${line}”`);
     return;

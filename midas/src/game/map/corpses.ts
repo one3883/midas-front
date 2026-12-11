@@ -249,12 +249,12 @@ export function reportCorpse(c: Corpse, by: Npc, directGuard?: Npc) {
               (a.key === 'sleep' ? 1 : 0) - (b.key === 'sleep' ? 1 : 0) ||
               cheb(a, c) - cheb(b, c),
           )[0];
-  by.speech = { text: '저쪽에 시체가 있어요!', until: G.mins + 60 };
+  by.speech = { kind: 'alarm', text: '저쪽에 시체가 있어요!', until: G.mins + 60 };
   if (seen(by.x, by.y) || seen(c.x, c.y) || (resp && seen(resp.x, resp.y))) {
     log(`${J(who(by), '이', '가')} ${directGuard ? `${who(directGuard)}에게` : '초소에'} ${corpseName(c)}의 시신을 발견했다고 알렸다.`);
   }
   if (!resp) return;
-  resp.speech = { text: '알았다. 즉시 가 보지.', until: G.mins + 60 };
+  resp.speech = { kind: 'alarm', text: '알았다. 즉시 가 보지.', until: G.mins + 60 };
   if (c.plan === 'bury' && !kin(c).length) {
     c.plan = c.kind === 'person' && c.x >= 8 ? 'burn' : 'none';
   }

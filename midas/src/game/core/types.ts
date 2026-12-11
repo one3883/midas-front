@@ -317,6 +317,14 @@ export interface Grief {
 
 export type Gender = 'M' | 'F';
 
+export type SpeechKind = 'alarm' | 'event' | 'remark' | 'chatter';
+export interface NpcSpeech {
+  text: string;
+  until: number;
+  at?: number;
+  kind?: SpeechKind;
+}
+
 export interface Npc {
   isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)
   id: number;
@@ -378,7 +386,7 @@ export interface Npc {
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
   callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
   remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
-  speech?: { text: string; until: number; at?: number }; // 머리 위 말풍선 (G.mins 기준)
+  speech?: NpcSpeech; // 머리 위 말풍선 (G.mins 기준)
   chatterToday?: { day: number; lines: string[] }; // 주민끼리 오늘 이미 띄운 대사
   // 작은 결점과 반전 (village/quirks.ts)
   keepsake?: { item: string; day: number; mentioned?: boolean; caught?: boolean }; // 퉁명한 사람이 간직한 주인공의 선물

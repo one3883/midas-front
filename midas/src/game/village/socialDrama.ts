@@ -105,7 +105,7 @@ export function resolveBystanders(
       if (isGuard && isBrawl) {
         addDramaTrauma(a, 3, d);
       }
-      w.speech = { text: isGuard ? '거기, 둘 다 그만!' : '그만들 해요. 사람들 보잖아.', until: G.mins + 30 };
+      w.speech = { kind: 'event', text: isGuard ? '거기, 둘 다 그만!' : '그만들 해요. 사람들 보잖아.', until: G.mins + 30 };
       continue;
     }
 
@@ -114,7 +114,7 @@ export function resolveBystanders(
       const foe = diff > 0 ? b : a;
       if (diff > 0) supportersA.push(w);
       else supportersB.push(w);
-      w.speech = { text: `${ally.name} 말이 맞잖아!`, until: G.mins + 30 };
+      w.speech = { kind: 'event', text: `${ally.name} 말이 맞잖아!`, until: G.mins + 30 };
       w.dramaState = { kind: 'sided', otherId: foe.id, until: G.mins + 20 };
       if (w.life && foe.life) {
         recordMutualAction(w, foe, {
@@ -130,7 +130,7 @@ export function resolveBystanders(
 
     if (w.tr.자기보호 >= 65 && w.tr.의리 < 40) {
       addDramaTrauma(w, 4, d);
-      w.speech = { text: '…난 못 본 거야.', until: G.mins + 20 };
+      w.speech = { kind: 'event', text: '…난 못 본 거야.', until: G.mins + 20 };
     }
   }
 
@@ -214,8 +214,8 @@ function playConflict(
       targetId: target.id,
       t: `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.`,
     });
-    actor.speech = { text: lines[0], until: G.mins + 30 };
-    target.speech = { text: lines[1], until: G.mins + 30 };
+    actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
+    target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
     addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
     reportDisturbance('brawl', actor.x, actor.y, `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다`, 40);
     leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다
@@ -232,8 +232,8 @@ function playConflict(
     deltaA: -6,
     deltaB: -8,
   });
-  actor.speech = { text: lines[0], until: G.mins + 30 };
-  target.speech = { text: lines[1], until: G.mins + 30 };
+  actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
+  target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
   emitWitnessedRumor({
     x: actor.x,
     y: actor.y,
@@ -458,7 +458,7 @@ export function tipOffDistortedRumors(d = dayOf()) {
     }
     victim.confront = { targetId: blamed.id, why: 'rumor', rumorId: r.id, hops: 0, until: G.mins + CONFRONT_MINS };
     victim.dramaState = { kind: 'confront', otherId: blamed.id, until: G.mins + 30 };
-    victim.speech = { text: `${blamed.name}… 그 입을 그냥 둘 수 없지.`, until: G.mins + 30 };
+    victim.speech = { kind: 'event', text: `${blamed.name}… 그 입을 그냥 둘 수 없지.`, until: G.mins + 30 };
   }
 }
 
@@ -518,8 +518,8 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
     const soft = (b.tr.의리 >= 55 ? 0.3 : 0) + (b.tr.인정 >= 60 ? 0.3 : 0) + (copingOf(a) === '분노' && b.tr.자기보호 >= 65 ? 0.3 : 0);
     if (hash01(b.id, a.id, G.mins + 307) < soft) {
       b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 20 };
-      a.speech = { text: '네가 내 이야기를 부풀렸다며.', until: G.mins + 30 };
-      b.speech = { text: '…말을 잘못 옮겼어. 미안하다.', until: G.mins + 30 };
+      a.speech = { kind: 'event', text: '네가 내 이야기를 부풀렸다며.', until: G.mins + 30 };
+      b.speech = { kind: 'event', text: '…말을 잘못 옮겼어. 미안하다.', until: G.mins + 30 };
       recordMutualAction(a, b, {
         aText: `${place}에서 ${b.name}에게 따졌고, ${J(b.name, '이', '가')} 소문을 부풀린 걸 사과했다.`,
         bText: `${place}에서 ${a.name}에게 내가 부풀린 소문을 사과했다.`,
@@ -542,19 +542,19 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
     return;
   }
   // 엉뚱한 사람: 들은 대로 옮겼을 뿐이다. 억울해하고, 누구에게서 들었는지 말해 줄 수도 있다
-  b.speech = { text: '난 들은 대로 옮겼을 뿐이야.', until: G.mins + 30 };
+  b.speech = { kind: 'event', text: '난 들은 대로 옮겼을 뿐이야.', until: G.mins + 30 };
   shiftRel(b, a, -8, `${J(a.name, '이', '가')} 나를 헛소문 퍼뜨린 사람으로 몰았다.`);
   const src = npcById(r?.toldBy?.[b.id]);
   const covers = src && b.tr.의리 >= 70 && getNpcRelScore(b, src.id) >= 40; // 의리 깊은 친구는 출처를 감싼다
   if (src && src !== a && !covers && c.hops < MAX_HOPS) {
-    a.speech = { text: `그럼 누구한테 들었는데?`, until: G.mins + 30 };
-    b.speech = { text: `…${src.name}한테서.`, until: G.mins + 40 };
+    a.speech = { kind: 'event', text: `그럼 누구한테 들었는데?`, until: G.mins + 30 };
+    b.speech = { kind: 'event', text: `…${src.name}한테서.`, until: G.mins + 40 };
     a.confront = { ...c, targetId: src.id, hops: c.hops + 1, until: Math.max(c.until, G.mins + 120) };
     addNpcLog(a, `${b.name}에게 따졌으나 ${src.name}에게서 들었다는 말을 듣고 다시 찾아 나섰다`);
     if (playerSees(a)) log(`${J(who(a), '이', '가')} ${who(b)}에게서 소문의 출처를 캐묻고는 다시 걸음을 옮긴다.`);
     return;
   }
-  a.speech = { text: covers ? '끝까지 감싸겠다 이거지.' : '…헛걸음했네.', until: G.mins + 30 };
+  a.speech = { kind: 'event', text: covers ? '끝까지 감싸겠다 이거지.' : '…헛걸음했네.', until: G.mins + 30 };
   shiftRel(a, b, covers ? -6 : -2, covers ? `${J(b.name, '이', '가')} 소문 출처를 끝내 감쌌다.` : `${b.name}에게 소문을 따졌지만 헛걸음이었다.`);
   addNpcLog(a, `${b.name}에게 소문의 출처를 따졌지만 더 알아내지 못했다`);
 }
@@ -572,7 +572,7 @@ export function maybeJealousy(x: Npc, y: Npc, d: number): boolean {
   if (hash01(lover.id, y.id, G.mins + 401) >= p) return false;
   lover.confront = { targetId: y.id, why: 'jealous', hops: 0, until: G.mins + JEALOUS_MINS };
   lover.dramaState = { kind: 'jealous', otherId: y.id, until: G.mins + 30 };
-  lover.speech = { text: `…${x.name}, 저 사람은 누구야.`, until: G.mins + 30 };
+  lover.speech = { kind: 'event', text: `…${x.name}, 저 사람은 누구야.`, until: G.mins + 30 };
   addNpcLog(lover, `${J(x.name, '이', '가')} ${J(y.name, '과', '와')} 다정하게 이야기하는 걸 보고 속이 뒤집혔다`);
   if (playerSees(lover)) log(`${J(who(lover), '이', '가')} ${who(x)} 곁의 ${who(y)}를 노려본다.`);
   return true;
@@ -610,7 +610,7 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
   shiftRel(x, rival, -6, `${rival.name} 때문에 ${J(jealous.name, '과', '와')} 다툼이 났다.`);
   x.life.romance.score += 5;
   jealous.life.romance.score += 5;
-  x.speech = { text: `${jealous.name}, 그만해. 가자.`, until: G.mins + 30 };
+  x.speech = { kind: 'event', text: `${jealous.name}, 그만해. 가자.`, until: G.mins + 30 };
 }
 
 // ───────── 4단계 창발: 앙갚음과 화해 ─────────
@@ -647,13 +647,13 @@ export function stepRevenge(d = dayOf()): number {
       const line = SLANDERS[Math.floor(hash01(n.id, foe.id, d + 613) * SLANDERS.length)](foe.name);
       emitSlander(n, foe, line, d);
       addNpcLog(n, `원수 ${foe.name}에 대한 험한 말을 뒤에서 퍼뜨렸다`);
-      n.speech = { text: line, until: G.mins + 30 };
+      n.speech = { kind: 'event', text: line, until: G.mins + 30 };
       if (playerSees(n)) log(`${J(who(n), '이', '가')} 목소리를 낮춰 ${foe.name} 이야기를 한다.`);
       continue;
     }
     n.confront = { targetId: foe.id, why: 'revenge', hops: 0, until: G.mins + REVENGE_MINS };
     n.dramaState = { kind: 'confront', otherId: foe.id, until: G.mins + 30 };
-    n.speech = { text: `${foe.name}… 오늘은 끝을 봐야겠다.`, until: G.mins + 30 };
+    n.speech = { kind: 'event', text: `${foe.name}… 오늘은 끝을 봐야겠다.`, until: G.mins + 30 };
     addNpcLog(n, `원수 ${foe.name}을 찾아 나섰다`);
     if (playerSees(n)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${foe.name}을 찾아 나선다.`);
   }
@@ -672,8 +672,8 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number) {
   if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && hash01(b.id, a.id, d + 617) < 0.5) {
     a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 20 };
     b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 20 };
-    a.speech = { text: '지난 일, 잊은 줄 알았어?', until: G.mins + 30 };
-    b.speech = { text: '…내가 잘못했다. 그만하자.', until: G.mins + 30 };
+    a.speech = { kind: 'event', text: '지난 일, 잊은 줄 알았어?', until: G.mins + 30 };
+    b.speech = { kind: 'event', text: '…내가 잘못했다. 그만하자.', until: G.mins + 30 };
     shiftRel(a, b, 8, `${J(b.name, '이', '가')} 내 앞에서 고개를 숙였다.`);
     addDramaTrauma(b, 4, d);
     if (playerSees(a)) log(`${place}에서 ${J(who(b), '이', '가')} ${who(a)} 앞에서 고개를 숙인다.`);
@@ -727,8 +727,8 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   const isFoe = (x: Npc, y: Npc) => !!x.life?.ties.some((t) => t.targetId === y.id && t.kind === '원수');
   const freed = !isFoe(a, b) && !isFoe(b, a);
   for (const n of [a, b, m]) n.dramaState = { kind: 'reconcile', otherId: n === m ? a.id : n === a ? b.id : a.id, until: G.mins + 40 };
-  m.speech = { text: '한 마을 사는 사람끼리 언제까지 이럴 거야.', until: G.mins + 40 };
-  a.speech = { text: freed ? '…그래, 지난 일이다.' : '이번 한 번만 넘어가지.', until: G.mins + 40 };
+  m.speech = { kind: 'event', text: '한 마을 사는 사람끼리 언제까지 이럴 거야.', until: G.mins + 40 };
+  a.speech = { kind: 'event', text: freed ? '…그래, 지난 일이다.' : '이번 한 번만 넘어가지.', until: G.mins + 40 };
   addLifeEvent(a, `${m.name}의 주선으로 ${J(b.name, '과', '와')} ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
   addLifeEvent(b, `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);
   addLifeEvent(m, `${J(a.name, '과', '와')} ${b.name} 사이의 원한을 풀어 주려 두 사람을 불러 앉혔다.`, 'social', d);

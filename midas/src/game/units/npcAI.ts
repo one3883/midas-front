@@ -405,12 +405,12 @@ function inspectCorpseDuty(n: Npc): boolean {
     n.seenCorpses = [...(n.seenCorpses ?? []).slice(-11), c.id];
     if (c.plan === 'bury') {
       c.claimAt = Math.min(c.claimAt, G.mins);
-      n.speech = { text: '여기서 변을 당했군… 식구에게 알린다.', until: G.mins + 80 };
+      n.speech = { kind: 'alarm', text: '여기서 변을 당했군… 식구에게 알린다.', until: G.mins + 80 };
       if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 살핀 뒤 식구에게 부고를 보낸다.`);
     } else if (c.plan === 'burn') {
-      n.speech = { text: '주변이 잠잠해지면 바로 치워야겠다.', until: G.mins + 80 };
+      n.speech = { kind: 'alarm', text: '주변이 잠잠해지면 바로 치워야겠다.', until: G.mins + 80 };
     } else {
-      n.speech = { text: '황무지 쪽에서 변을 당했군…', until: G.mins + 80 };
+      n.speech = { kind: 'alarm', text: '황무지 쪽에서 변을 당했군…', until: G.mins + 80 };
     }
     n.wait = Math.max(n.wait, 10);
     return true;
@@ -912,7 +912,7 @@ export function stepNpc(n: Npc, h: number) {
             ? '시, 시체다!! 경비병!!'
             : '사람이 죽었어! 경비병을 불러야 해!';
         if (n.tr.자기보호 >= 55) n.scaredUntil = Math.max(n.scaredUntil ?? 0, G.mins + 120);
-        n.speech = { text: speech, until: G.mins + 60 };
+        n.speech = { kind: 'alarm', text: speech, until: G.mins + 60 };
         const nearG = guards.find((g) => cheb(n, g) <= 4 && sameSpace(n.x, n.y, g.x, g.y));
         if (nearG) {
           reportCorpse(seenC, n, nearG);
@@ -936,7 +936,7 @@ export function stepNpc(n: Npc, h: number) {
       } else if (n.job === '아이' || n.tr.자기보호 >= 55) {
         speech = (n.id + seenC.id) % 2 === 0 ? '시, 시체다!!' : '사람이 죽어 있어…!';
         n.scaredUntil = Math.max(n.scaredUntil ?? 0, G.mins + 120);
-        n.speech = { text: speech, until: G.mins + 60 };
+        n.speech = { kind: 'alarm', text: speech, until: G.mins + 60 };
         if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 보고 놀라 뒷걸음친다.`);
         if (escapeStep(n, [{ x: seenC.x, y: seenC.y }])) return;
       } else {
@@ -949,7 +949,7 @@ export function stepNpc(n: Npc, h: number) {
         n.wait = Math.max(n.wait, 2);
       }
       if (speech) {
-        n.speech = { text: speech, until: G.mins + 60 };
+        n.speech = { kind: 'alarm', text: speech, until: G.mins + 60 };
         if (seen(n.x, n.y) && !isKin) log(`${who(n)}: “${speech}”`);
       }
     }

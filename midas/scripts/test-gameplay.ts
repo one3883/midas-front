@@ -96,6 +96,7 @@ import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/rece
 import { emitWitnessedRumor, idleRumor, rumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam } from '../src/game/render/screen';
+import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLayout';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
@@ -4107,6 +4108,32 @@ function awaitWaitForMoveReset() {
   meet(860);
   assert.ok(a.speech && b.speech, '다른 방에서도 주민끼리 대화는 일어난다');
   assert.equal(G.lastChatterLogMins, lastWitness, '화면 안에 있어도 다른 방의 수다는 기록하지 않는다');
+}
+
+// 글자 말풍선은 순위를 지키면서 HUD 아래의 빈 자리를 쓴다.
+{
+  const bounds = { width: 320, height: 180, top: 53 };
+  const base = { distance: 2, started: 10, headX: 28, headY: 110, width: 40, height: 15 };
+  const alarm = { ...base, kind: 'alarm' as const, headX: 270, distance: 20 };
+  const legacy = { ...base, headX: 220, distance: 10 };
+  const remark = { ...base, kind: 'remark' as const, headX: 170, distance: 0 };
+  const far = { ...base, kind: 'chatter' as const, headX: 28, distance: 8 };
+  const nearer = { ...base, kind: 'chatter' as const, headX: 70, started: 12 };
+  const earliest = { ...base, kind: 'chatter' as const, headX: 120, started: 2 };
+  const placed = layoutSpeech([far, nearer, legacy, remark, earliest, alarm], bounds);
+  assert.equal(placed.length, MAX_SPEECH_ON_SCREEN);
+  assert.deepEqual(placed.map((p) => p.item), [alarm, legacy, remark, earliest],
+    '비상, 종류 없는 사건, 인사 순으로 우선하고 동순위에서는 거리와 시작 시각을 본다');
+  assert.equal(layoutSpeech([far, nearer], bounds)[0].item, nearer, '먼저 시작했어도 멀면 뒤로 간다');
+
+  const high = { ...alarm, headX: 50 };
+  const low = { ...far, headX: 50 };
+  const [first, second] = layoutSpeech([low, high], bounds);
+  assert.equal(first.item, high);
+  assert.equal(second.item, low);
+  assert.ok(second.lifted && second.y + low.height <= first.y, '겹친 상자는 우선순위에 따라 위로 민다');
+  assert.deepEqual(layoutSpeech([low, high], { ...bounds, top: second.y + 1 }).map((p) => p.item), [high],
+    'HUD 아래에 공간이 없으면 다음 프레임을 기다린다');
 }
 
 console.log('TEST SUITE PASSED:', {

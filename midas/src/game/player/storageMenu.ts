@@ -287,7 +287,7 @@ function wakeSleeperOnLock(h: Building, prob: number): boolean {
   if (!sleepers.length || !chance(prob)) return false;
   const n = sleepers[0];
   n.key = null;
-  n.speech = { text: '도둑이야!!', until: G.mins + 80 };
+  n.speech = { kind: 'alarm', text: '도둑이야!!', until: G.mins + 80 };
   for (const m of family(h)) addBond(m, -15);
   log(`금고 빗장을 만지다 ${J(who(n), '을', '를')} 깨웠다! “도둑이야!”`);
   noteMinorCrime(`${h.name} 집에서 도둑이 들켰대.`, 15);

@@ -500,8 +500,9 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
   if (pair && canSpeak) {
     // 첫 말이 닫히는 턴부터 답을 보여 바로 옆 두 말풍선이 겹치지 않게 한다.
     const replyAt = now + 10;
-    a.speech = { text: pair.a, at: now, until: replyAt };
-    b.speech = { text: pair.b, at: replyAt, until: replyAt + 30 };
+    const kind = outcome ? 'event' : 'chatter';
+    a.speech = { kind, text: pair.a, at: now, until: replyAt };
+    b.speech = { kind, text: pair.b, at: replyAt, until: replyAt + 30 };
     a.chatterToday = { day, lines: [...saidA, pair.a] };
     b.chatterToday = { day, lines: [...saidB, pair.b] };
   }
