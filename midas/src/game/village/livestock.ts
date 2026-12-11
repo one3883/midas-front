@@ -6,7 +6,8 @@ import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { BarnSite, Building, FarmAnimal, LivestockKind, Npc } from '../core/types';
-import { B, BARN_LOTS, BARN_ROOM, I, OUTDOOR_H, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
+import { B, BARN_LOTS, BARN_ROOM, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
+import type { BarnRoom } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
@@ -95,6 +96,9 @@ export const barnDoor = (s: BarnSite): [number, number] => [s.x + (s.w >> 1), s.
 export function applyBarnBuilding(site: BarnSite): Building {
   if (site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx) return B[site.bid];
   if (site.warp && BARN_ROOM) return applyWarpBarn(site, BARN_ROOM);
+  const room = villageBarnRoom(site);
+  if (room) return applyWarpBarn(site, room);
+  // 헛간 방이 모자라면 예전처럼 터 안에 바닥이 열린 벽 상자로 세운다
   const bid = B.length;
   const [doorX, doorY] = barnDoor(site);
   const floors: [number, number][] = [];
@@ -121,8 +125,17 @@ export function applyBarnBuilding(site: BarnSite): Building {
   return b;
 }
 
-/** 목수가 지어 준 주인공 축사: 터는 벽과 문만 두고(바깥 그림은 render.ts), 문을 Farm 헛간 워프 방과 잇는다 */
-function applyWarpBarn(site: BarnSite, room: NonNullable<typeof BARN_ROOM>): Building {
+/** 마을 집 축사가 쓸 헛간 방. 저장에 적힌 방이 있으면 그 방, 없으면 다른 축사가 안 쓰는 첫 방을 골라 적는다 */
+function villageBarnRoom(site: BarnSite): BarnRoom | null {
+  if (site.room !== undefined && VILLAGE_BARN_ROOMS[site.room]) return VILLAGE_BARN_ROOMS[site.room];
+  const k = VILLAGE_BARN_ROOMS.findIndex((_, k) => !G.barns.some((b) => b !== site && b.room === k));
+  if (k < 0) return null;
+  site.room = k;
+  return VILLAGE_BARN_ROOMS[k];
+}
+
+/** 축사 터는 벽과 문만 두고(바깥 그림은 render.ts), 문을 Farm 헛간 워프 방과 잇는다 (주인공 축사·마을 집 축사 모두) */
+function applyWarpBarn(site: BarnSite, room: BarnRoom): Building {
   const bid = B.length;
   const [doorX, doorY] = barnDoor(site);
   for (let dy = 0; dy < site.h; dy++) {
@@ -227,6 +240,16 @@ export function rebuildOldBarns() {
         [a.x, a.y] = paddockCell(barn, k);
       });
   }
+}
+
+/** 불러오기 뒤: 제 축사 바닥 밖에 선 가축(옛 저장의 벽 상자 축사 자리 등)을 축사 안 바닥으로 옮긴다 */
+export function settleBarnAnimals() {
+  G.animals.forEach((a, k) => {
+    const barn = G.barns.find((b) => b.homeIdx === a.homeIdx);
+    if (!barn || barn.bid === undefined) return;
+    if (tile[I(a.x, a.y)] === FLOOR && bidA[I(a.x, a.y)] === barn.bid) return;
+    [a.x, a.y] = paddockCell(barn, k);
+  });
 }
 
 /** 집 h의 마굿간에 실제 가축 한 마리를 추가한다 */

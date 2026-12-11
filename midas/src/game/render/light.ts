@@ -56,8 +56,10 @@ export function computeLight() {
     for (const id of occ) {
       const b = B[id];
       if (b.warp) {
-        for (let y = b.warp.y; y < b.warp.y + b.warp.h; y++) {
-          for (let x = b.warp.x; x < b.warp.x + b.warp.w; x++) addL(x, y, 0.95, 1);
+        for (const r of b.cellar ? [b.warp, b.cellar] : [b.warp]) {
+          for (let y = r.y; y < r.y + r.h; y++) {
+            for (let x = r.x; x < r.x + r.w; x++) addL(x, y, 0.95, 1);
+          }
         }
       } else {
         for (const [x, y] of b.floors) addL(x, y, 0.95, 1);

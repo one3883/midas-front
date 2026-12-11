@@ -49,7 +49,7 @@ import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
-import { BARN_LOTS, BARN_ROOM, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
+import { BARN_LOTS, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST, applyGather, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
@@ -121,6 +121,11 @@ import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRe
 import quirkLinesData from '../data/dialogue/quirks.json';
 import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
 import { activePlanLabel, plan as planOf } from '../src/game/units/schedule';
+import { VISIT as VISIT_H, guardH as lodgeGuardH, lodgeH } from '../src/game/map/map';
+import { mk as mkNpc } from '../src/game/units/people';
+import { buyLordHouse, checkInMigrants, lordHouseForSale, stepLodging } from '../src/game/village/lodging';
+import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
+import { LODGE_NIGHT } from '../src/game/rules/lodging';
 import { hourOf } from '../src/game/core/time';
 import { fill } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
@@ -257,7 +262,8 @@ assert.equal(sellPrice('bow'), 17);
 assert.equal(ITEM_NAMES.bow, '사냥활');
 
 for (const h of houses) h.forSale = {};
-const buyerH = houses.find((h) => family(h).length > 0 && h !== P.home)!;
+// 산 밀 두 단위로 저녁을 다 먹을 수 있게 식구가 가장 적은 집을 고른다
+const buyerH = houses.filter((h) => family(h).length > 0 && h !== P.home).sort((a, b) => family(a).length - family(b).length)[0];
 buyerH.pantry = {};
 buyerH.goods = {};
 buyerH.mealCredit = 0;
@@ -510,8 +516,13 @@ assert.ok(attacksOf(pDummy).some((a) => a.n === '바람 도약'), '하늘을 나
 // 13. 중앙 여관 신축 · 옛 여관(남쪽 이층집) 분리 & 4번 비밀 은닉 · 여관 소문 수사 3분기 검증
 assert.equal(innH.name, '중앙 여관', '마을 중심 신축 여관이 innH여야 함');
 assert.ok(innH.floors.length >= 25, '중앙 여관은 넓은 홀 타일을 가져야 함');
-const oldInnHouse = houses.find((h) => h.name === '남쪽 이층집');
-assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '옛 여관 건물은 남쪽 이층집(식구 거주·침대 보유)으로 남아야 함');
+// 여관 일가는 빵집 2층 살림방에 산다 (옛 남쪽 이층집은 영주 소유 빈집)
+const oldInnHouse = houses.find((h) => h.name === '빵집');
+assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '여관 일가 집(빵집)은 침대 자리가 있어야 함');
+{
+  const c = oldInnHouse!.cellar!;
+  assert.ok(c && oldInnHouse!.beds.every(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '여관 일가 잠자리는 빵집 2층 살림방에 있어야 함');
+}
 
 G.secrets = [];
 G.nextSecretId = 1;
@@ -579,8 +590,8 @@ assert.equal(mapPlaceLabel('대장간', 'door', { myHomeName: P.home.name })?.te
 assert.equal(mapPlaceLabel('주인공 집', 'door', { myHomeName: '주인공 집' })?.text, '우리 집');
 const orchardResidents = [{ job: '농부' }, { job: '농부' }, { job: '목수 겸 수레공' }, { job: '학생' }];
 assert.equal(mapPlaceLabel('과수원지기 집', 'door', { myHomeName: '주인공 집', residents: orchardResidents })?.text, '농부의 집');
-const innFamilyHome = houses.find((h) => h.name === '남쪽 이층집')!;
-assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 집', residents: family(innFamilyHome) })?.text, '여관 주인의 집');
+const innFamilyHome = houses.find((h) => h.name === '빵집')!;
+assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 집', residents: family(innFamilyHome) })?.text, '빵집', '가게에 사는 일가의 집은 가게 이름으로 적어야 함');
 assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈 움막은 숨겨야 함');
 assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '내 집');
 
@@ -1979,7 +1990,7 @@ assert.equal(existsSync('public/assets/minifantasy/world/sheep_idle.png'), true,
 assert.equal(existsSync('public/assets/minifantasy/world/hen_idle.png'), true, 'Towns 닭 스프라이트가 복사되어야 함');
 // 마을 가축은 여관 일가가 축사 하나에 모아 기른다. 주인공 집은 축사도 가축도 없이 시작한다
 assert.equal(G.barns.length, 1, '마을 축사는 여관 일가 축사 하나여야 함');
-assert.equal(B[G.barns[0].homeIdx].name, '남쪽 이층집', '축사 주인은 여관 일가(남쪽 이층집)여야 함');
+assert.equal(B[G.barns[0].homeIdx].name, '빵집', '축사 주인은 여관 일가(빵집 2층에 산다)여야 함');
 assert.ok(G.animals.length >= 8 && G.animals.every((a) => a.homeIdx === G.barns[0].homeIdx), '소·양·닭은 모두 여관 축사에 있어야 함');
 assert.equal(playerBarnState(), 'none', '주인공 집은 축사 없이 시작해야 함');
 // 축사는 벽·문·바닥이 있는 건물이고, 가축은 그 안 바닥에만 있다
@@ -2064,6 +2075,29 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   const again = G.barns.find((b) => b.homeIdx === P.home.id)!;
   assert.ok(again && again.warp, '불러오기 뒤에도 주인공 축사가 있어야 함');
   assert.deepEqual(warpIn.get(I(...B[again.bid!].door)), BARN_ROOM!.exit, '불러오기 뒤에도 축사 문이 헛간 방으로 이어져야 함');
+}
+// 대장간 지하: 위층 계단 칸에서 위로 가면 지하 출구로, 지하 출구에서 아래로 가면 계단 칸으로 넘어가고, 지하는 대장간 건물이다
+{
+  const smithy = B.find((b) => b.name === '대장간')!;
+  const c = smithy.cellar!;
+  assert.ok(c, '대장간에 지하 방이 있어야 함');
+  assert.equal(pass(c.stairs[0], c.stairs[1]), true, '대장간 계단 칸은 밟을 수 있어야 함');
+  assert.deepEqual(warpIn.get(I(...c.stairs)), c.exit, '계단 칸은 지하 출구로 이어져야 함');
+  assert.deepEqual(warpOut.get(I(...c.exit)), c.stairs, '지하 출구는 계단 칸으로 이어져야 함');
+  assert.equal(bidA[I(c.exit[0], c.exit[1] - 1)], smithy.id, '지하는 대장간 건물로 쳐야 함');
+  assert.ok(smithy.floors.filter(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h).length >= 30, '지하 바닥이 넉넉해야 함');
+}
+// 마을 집 축사(여관 일가, 빵집)도 주인공 축사와 같은 Farm 헛간 방으로 이어지고, 가축은 그 방 바닥에 있다
+{
+  assert.ok(VILLAGE_BARN_ROOMS.length >= 1, '지도에 마을 축사 헛간 방이 있어야 함');
+  const farmH = B.find((b) => b.name === '빵집')!;
+  const vBarn = G.barns.find((b) => b.homeIdx === farmH.id)!;
+  assert.ok(vBarn && vBarn.room !== undefined, '여관 일가 축사는 헛간 방을 써야 함');
+  const room = VILLAGE_BARN_ROOMS[vBarn.room!];
+  assert.deepEqual(warpIn.get(I(...B[vBarn.bid!].door)), room.exit, '마을 축사 문은 헛간 방 출구로 이어져야 함');
+  const herd = G.animals.filter((a) => a.homeIdx === farmH.id);
+  assert.ok(herd.length > 0, '여관 일가에 가축이 있어야 함');
+  for (const a of herd) assert.ok(room.floors.some(([x, y]) => x === a.x && y === a.y), '마을 축사 가축은 헛간 방 바닥에 있어야 함');
 }
 // 나무 베기: 목수에게 도끼를 사고 벌목 나무를 바라보고 찍으면 몇 번 만에 쓰러져 통나무가 나온다.
 // 그루터기는 저장해도 남고, TREE_REGROW_DAYS가 지나면 다시 다 자란다
@@ -3921,6 +3955,56 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(!onSkyIsland() && P.x === fx && P.y === fy + 1 && !P.skyFrom, '오른 자리로 내려온다');
   cropRules.clearPlant(i);
   Object.assign(P, prev);
+}
+
+// 정거장 숙소: 경비대장 식구는 초소에 살고, 이주민은 방값을 내고 묵다가 돈이 떨어지면 거리로 나앉는다
+{
+  assert.ok(lodgeH, '정거장 숙소가 지도에 있어야 함');
+  assert.ok(!houses.includes(lodgeH!), '정거장 숙소는 누구의 집도 아니다');
+  const cap = G.npcs.find((n) => n.job === '경비대장');
+  if (cap) assert.equal(cap.home, lodgeGuardH, '경비대장 식구는 경비 초소에 산다');
+  const savedLord = lordH.money;
+  lordH.money = 0; // 품삯 없이 방값만 빠지게 한다
+  const a = mkNpc('흙꾼', VISIT_H, 30), k = mkNpc('아이', VISIT_H, 9);
+  a.purse = LODGE_NIGHT * 2 - 1; // 이틀 밤은 못 버틴다
+  assert.ok(checkInMigrants([a, k]), '첫날 밤 방값이 있으면 방을 잡는다');
+  assert.ok(a.lodger && k.lodger && a.lodgeGroup === k.lodgeGroup && !a.nomad);
+  assert.equal(planOf(a, 22).zone, 'lodge', '밤에는 숙소 객실에서 잔다');
+  assert.equal(planOf(a, 10).key, 'lodgerWork', '낮에는 품일을 찾는다');
+  stepLodging();
+  assert.equal(a.purse, LODGE_NIGHT - 1, '아이 몫은 받지 않고 어른 방값만 낸다');
+  stepLodging();
+  assert.ok(!a.lodger && !k.lodger && a.nomad && k.nomad, '방값이 모자라면 방을 빼고 떠돈다');
+  G.npcs = G.npcs.filter((n) => n !== a && n !== k);
+  lordH.money = savedLord;
+}
+
+// 가게 일가가 가게로 옮겨 가며 비운 네 집은 영주 소유 빈집이고, 이주민이 영주에게 값을 치르고 산다
+{
+  for (const name of ['재봉사 집', '남쪽 이층집', '골목 서쪽 집', '약초꾼의 집']) {
+    const h = houses.find((b) => b.name === name);
+    assert.ok(h, `${name}이 집 목록에 있어야 함`);
+    assert.ok(h!.lordOwned && !G.npcs.some((n) => n.home === h), `${name}은 아무도 살지 않는 영주 소유 빈집`);
+  }
+  assert.ok(!P.home.lordOwned, '주인공 집은 영주 것이 아니다');
+  const sale = lordHouseForSale();
+  assert.ok(sale, '팔 영주 빈집이 있어야 함');
+  const poor = mkNpc('농부', VISIT_H, 30);
+  poor.purse = LORD_HOUSE_PRICE - 1;
+  assert.ok(!buyLordHouse([poor]), '집값이 모자라면 사지 못한다');
+  assert.equal(poor.home, VISIT_H);
+  const a = mkNpc('농부', VISIT_H, 30), b = mkNpc('흙꾼', VISIT_H, 28);
+  a.purse = 20;
+  b.purse = 10;
+  const lordBefore = lordH.money;
+  assert.ok(buyLordHouse([a, b]), '식구 지갑을 모아 집값을 내면 산다');
+  assert.equal(lordH.money, lordBefore + LORD_HOUSE_PRICE, '집값은 영주 금고로 간다');
+  assert.ok(a.home === sale && b.home === sale && !sale!.lordOwned, '산 집으로 들어가고 영주 소유가 풀린다');
+  assert.equal(sale!.money >= 30 - LORD_HOUSE_PRICE, true, '남은 돈은 집 살림으로 합친다');
+  assert.ok((sale!.pantry?.[WHEAT_ID] ?? 0) > 0, '첫 며칠 먹을 밀을 들고 온다');
+  G.npcs = G.npcs.filter((n) => n !== a && n !== b && n !== poor);
+  sale!.lordOwned = true;
+  lordH.money = lordBefore;
 }
 
 function awaitWaitForMoveReset() {

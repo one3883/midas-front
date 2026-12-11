@@ -29,6 +29,7 @@ import { LINES, talkLine } from '../units/dialogue';
 import { family, who } from '../units/people';
 import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
 import { addBond } from '../units/relations';
+import { npcAt } from '../units/occupancy';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
 import { setCallback } from '../village/callbacks';
@@ -182,6 +183,19 @@ export function move(dx: number, dy: number) {
     }
     if (!canStepCell(P.x, P.y, nx, ny, (cx, cy) => pass(cx, cy) || (inLake(cx, cy) && canSwim()))) return;
   }
+  // 사람이 선 칸에는 들어가지 않는다 (units/occupancy.ts). 따라오는 일행은 막지 않는다.
+  // 좁은 길·문간에 서 있는 사람에게 갇히지 않게, 서 있는 사람(갈 길이 없는 사람)을 같은 방향으로 계속 밀면 자리를 바꿔 준다
+  const blocker = npcAt(nx, ny);
+  if (blocker && !blocker.follow) {
+    const push = pushing && pushing.n === blocker && pushing.x === nx && pushing.y === ny ? pushing.count + 1 : 1;
+    pushing = { n: blocker, x: nx, y: ny, count: push };
+    nextStepAt = now + PLAYER_STEP_MS;
+    if (push < SWAP_AFTER_PUSHES || blocker.path.length || inLake(P.x, P.y)) return;
+    blocker.x = P.x;
+    blocker.y = P.y;
+    blocker.facing = [-Math.sign(sx), -Math.sign(sy)];
+    pushing = null;
+  } else pushing = null;
   // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
   const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf());
   if (locked) {
@@ -240,6 +254,9 @@ export function move(dx: number, dy: number) {
 
 /** 다음 걸음을 뗄 수 있는 때 (performance.now 기준) */
 let nextStepAt = 0;
+/** 앞을 막은 사람을 밀고 있는 중 (같은 사람·같은 칸으로 몇 번째 미는지). 서 있는 사람은 이만큼 밀면 자리를 바꿔 준다 */
+let pushing: { n: Npc; x: number; y: number; count: number } | null = null;
+const SWAP_AFTER_PUSHES = 3;
 
 /**
  * 한 걸음에 드는 시간.

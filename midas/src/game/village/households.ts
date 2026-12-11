@@ -93,7 +93,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '농부' }, { job: '농부' }, { job: '운반꾼' }],
   },
   {
-    buildingName: '재봉사 집',
+    buildingName: '방앗간', // 가게 2층 살림방에 산다. 옛 재봉사 집은 영주 소유 빈집
     label: '방앗간 집',
     tier: '중상',
     plotSize: 12,
@@ -103,7 +103,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '방앗간 주인' }, { job: '농부' }],
   },
   {
-    buildingName: '남쪽 이층집',
+    buildingName: '빵집', // 제빵사가 있는 여관 일가는 빵집 2층에 산다. 옛 남쪽 이층집은 영주 소유 빈집
     label: '남쪽 이층집 (여관 일가)',
     tier: '상',
     plotSize: 0,
@@ -138,7 +138,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '대장장이' }, { job: '경비병', shift: 'night' }, { job: '농부' }],
   },
   {
-    buildingName: '골목 서쪽 집',
+    buildingName: '직물점', // 재봉사가 있는 집은 직물점 2층에 산다. 옛 골목 서쪽 집은 영주 소유 빈집
     label: '사냥·재봉 집',
     tier: '중',
     plotSize: 0,
@@ -148,7 +148,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '숲 사냥꾼' }, { job: '재봉사' }, { job: '운반꾼' }],
   },
   {
-    buildingName: '약초꾼의 집',
+    buildingName: '의원', // 의원 일가는 의원 2층에 산다. 옛 약초꾼의 집은 영주 소유 빈집
     label: '의원 집',
     tier: '중하',
     plotSize: 0,
@@ -198,7 +198,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     adults: [{ job: '교사', gender: 'M' }, { job: '헌터' }, { job: '농부' }],
   },
   {
-    buildingName: '정거장 숙소',
+    buildingName: '경비 초소', // 정거장 숙소는 외지인 숙소가 되어 대장 식구는 초소에 산다
     label: '경비대장 집',
     tier: '중상',
     plotSize: 12,

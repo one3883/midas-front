@@ -144,6 +144,8 @@ export interface Building {
   door: Pos;
   /** 워프 실내 방 정보 (바깥 문 → 아래쪽 Premade_Interior 방) */
   warp?: { x: number; y: number; w: number; h: number; exit: Pos };
+  /** 같은 건물의 두 번째 방 (대장간 지하, 가게 2층 살림방). warp 방의 계단 칸 stairs에서 위로 걸으면 exit로, exit에서 아래로 걸으면 stairs로 넘어간다 */
+  cellar?: { x: number; y: number; w: number; h: number; exit: Pos; stairs: Pos };
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
@@ -154,6 +156,8 @@ export interface Building {
   blanket?: RGB;
   visitor?: boolean; // 장터(외지인 숙소) 표시
   householdLabel?: string; // 16가구 별칭 (예: 대농 집, 강둑집)
+  /** 영주 소유 빈집: 이주민이 영주에게 값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어온다 (village/lodging.ts buyLordHouse) */
+  lordOwned?: boolean;
   tier?: WealthTier; // 가구 형편 등급
   livestock?: Partial<Record<LivestockKind, number>>; // 가구 보유 가축 (소·양·닭)
   pantry?: Record<string, number>; // 곳간: 작물 id → 보유 수량
@@ -404,6 +408,9 @@ export interface Npc {
   inspectCorpse?: number; // 일반 주민 신고를 받고 확인하러 가는 시체 번호 (경비병·경비대장)
   buildSiteId?: number; // 남쪽 새터에 집을 짓고 있는 건설 부지 번호 (village/construction.ts)
   nomad?: { arrivedAt: number; leaveAt: number }; // 돈 없이 정착하려다 밖을 배회 중인 이주민
+  purse?: number; // 마을 밖에서 온 이주민이 몸에 지닌 닢 (집이 없어 집 돈 대신 쓴다. 정거장 숙소 방값, village/lodging.ts)
+  lodger?: boolean; // 정거장 숙소에 방을 잡아 묵는 중 (밤에 거기서 잔다)
+  lodgeGroup?: number; // 함께 온 이주민 식구 번호 (방값은 식구가 함께 낸다)
   seenCorpses?: number[]; // 이미 목격 반응한 시체 번호 (units/npcAI.ts)
 
   // 생계 농사·품일 (village/farmEconomy.ts)
@@ -737,6 +744,8 @@ export interface BarnSite {
   bid?: number;
   /** 목수가 지어 준 주인공 축사: 문이 Farm 헛간 워프 방(map.ts BARN_ROOM)으로 이어진다 */
   warp?: boolean;
+  /** 마을 집 축사가 쓰는 헛간 방 번호 (map.ts VILLAGE_BARN_ROOMS). 방이 모자라 벽 상자로 섰으면 없다 */
+  room?: number;
 }
 
 /** 주인공이 목수에게 맡긴 축사 공사 (village/livestock.ts orderPlayerBarn) */

@@ -13,6 +13,8 @@ import { spawnBandits } from '../units/foes';
 import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { HOUSE_BUILD_COST, activeCarpenter, freeBuildLot, startHouseConstruction } from './construction';
+import { buyLordHouse, checkInMigrants, lendLordHouse } from './lodging';
+import { migrantPurse } from '../rules/lodging';
 import { noteRecent } from './recent';
 import { rumor } from './rumor';
 
@@ -71,11 +73,12 @@ export function fugitiveMeet(n: Npc) {
 
 /**
  * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사, 남쪽 새터에 집을 지어 정착할 새 식구.
- * 기존 빈집에는 들어가지 못한다. 목수(목수 겸 수레공)에게 건축비(60닢)를 낼 수 있으면 며칠에 걸쳐 남쪽 새터에 집을 짓고,
+ * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다(경비병은 영주가 그냥 내준다).
+ * 그게 안 되면 목수(목수 겸 수레공)에게 건축비(60닢)를 낼 수 있을 때 며칠에 걸쳐 남쪽 새터에 집을 짓고,
  * 돈·목수·부지가 없으면 바깥을 배회하다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
  */
 export function newcomers(d: number) {
-  const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.buildSiteId !== undefined || n.nomad !== undefined));
+  const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.buildSiteId !== undefined || n.nomad !== undefined || !!n.lodger));
   if (G.npcs.filter((n) => n.job === '경비병').length < 2 && d - G.guardLostDay >= 2 && !buildingGuard) {
     const canPay = lordH.money >= HOUSE_BUILD_COST && !!freeBuildLot() && !!activeCarpenter();
     const g = mk('경비병', canPay ? guardH : VISIT, 24 + R(15), {
@@ -85,19 +88,28 @@ export function newcomers(d: number) {
     g.y = EXIT_W[1];
     dress(g);
     G.guardLostDay = 99999;
-    if (canPay && startHouseConstruction([g], true, lordH)) {
+    if (lendLordHouse([g])) {
+      log(`영주가 잿빛 하류에서 새 경비병을 뽑고, 제 소유 빈집이던 ${J(g.home.name, '을', '를')} 내주었다.`);
+      rumor('새 경비병이 왔대. 영주가 갖고 있던 빈집에 들었다나 봐.');
+    } else if (canPay && startHouseConstruction([g], true, lordH)) {
       log('영주가 잿빛 하류에서 새 경비병을 뽑고 목수에게 집값을 치렀다. 남쪽 새터에 경비병 집을 짓는다.');
       rumor('새 경비병이 왔대. 기존 빈집 대신 남쪽 농지길 아래에 새집을 짓는다나 봐.');
     } else {
       g.home = VISIT;
-      g.nomad = { arrivedAt: G.mins, leaveAt: G.mins + 2 * 1440 };
-      log('새 경비병이 잿빛 하류에서 왔지만 집 지을 돈이 모자라 거리를 떠돌고 있다.');
-      rumor('새 경비병이 왔는데 집 지을 돈이 없어 밖을 배회한대.');
+      g.purse = migrantPurse(R(1000) / 1000);
+      if (checkInMigrants([g])) {
+        log('새 경비병이 잿빛 하류에서 왔다. 집 지을 돈이 모자라 정거장 숙소에 방을 잡았다.');
+        rumor('새 경비병이 왔는데 집이 없어서 정거장 숙소에 묵는대.');
+      } else {
+        g.nomad = { arrivedAt: G.mins, leaveAt: G.mins + 2 * 1440 };
+        log('새 경비병이 잿빛 하류에서 왔지만 집 지을 돈도 방값도 모자라 거리를 떠돌고 있다.');
+        rumor('새 경비병이 왔는데 집 지을 돈이 없어 밖을 배회한대.');
+      }
     }
     return;
   }
 
-  const activeSettlers = G.npcs.filter((n) => n.buildSiteId !== undefined || n.nomad !== undefined).length;
+  const activeSettlers = G.npcs.filter((n) => n.buildSiteId !== undefined || n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined)).length;
   if (activeSettlers < 4 && chance(0.35)) {
     const canBuild = chance(0.6) && !!freeBuildLot() && !!activeCarpenter();
     const jobs = ['흙꾼', '농부'];
@@ -120,14 +132,24 @@ export function newcomers(d: number) {
       dress(k);
       members.push(k);
     }
-    if (canBuild && startHouseConstruction(members, false)) {
+    for (const m of members) if (m.job !== '아이') m.purse = migrantPurse(R(1000) / 1000);
+    if (buyLordHouse(members)) {
+      // 영주 소유 빈집을 샀다 (로그·소문은 buyLordHouse가 남긴다)
+    } else if (canBuild && startHouseConstruction(members, false)) {
+      for (const m of members) delete m.purse; // 집 짓는 큰돈은 바깥에서 들고 온 몫이다 (지갑 닢과 따로)
       log('잿빛 하류에서 온 식구가 목수에게 큰돈을 건네고 남쪽 농지길 아래에 새집을 짓기 시작했다.');
       rumor('남쪽 농지길 아래에서 며칠째 집 짓는 소리가 난대. 새 식구가 들어오나 봐.');
     } else {
-      const leaveAt = G.mins + (1 + R(2)) * 1440;
-      for (const m of members) m.nomad = { arrivedAt: G.mins, leaveAt };
-      log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈이 없어 마을 바깥을 배회하고 있다.');
-      rumor('돈 없이 정착하러 온 이주민들이 빈집에도 못 들어가고 밖을 떠돈대.');
+      // 집 지을 돈은 없어도 들고 온 닢으로 정거장 숙소에 방을 잡는다. 방값도 없으면 바깥을 떠돈다
+      if (checkInMigrants(members)) {
+        log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈이 없어 정거장 숙소에 방을 잡았다. 낮에는 품일을 찾는다.');
+        rumor('정착하러 온 이주민들이 정거장 숙소에 묵으며 품일을 찾는대.');
+      } else {
+        const leaveAt = G.mins + (1 + R(2)) * 1440;
+        for (const m of members) m.nomad = { arrivedAt: G.mins, leaveAt };
+        log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈도 방값도 없어 마을 바깥을 배회하고 있다.');
+        rumor('돈 없이 정착하러 온 이주민들이 숙소 방도 못 잡고 밖을 떠돈대.');
+      }
     }
   }
 }

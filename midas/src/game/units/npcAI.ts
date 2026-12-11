@@ -38,6 +38,7 @@ import { heal, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
+import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
@@ -50,8 +51,54 @@ export const walkUntil = (elapsed: number) => advanceWalking(elapsed, walkTick);
 export const finishWalkingTurn = () => finishWalking(walkTick);
 export const dropWalkingTurn = dropWalking;
 
-/** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다) */
+/** 앞 칸이 막혀 기다린 걸음 수 (저장하지 않는다). 너무 오래 막히면 겹쳐서라도 지나간다 */
+const bumps = new WeakMap<Npc, number>();
+/** 이만큼(걸음 박자 × 수) 기다려도 안 비키면 지나간다. 좁은 길에서 서로 막혀 영영 못 가는 일을 막는다 */
+const PASS_AFTER = 6;
+
+/**
+ * 사람끼리 한 칸에 겹치지 않게 한 걸음을 고른다. 앞 칸 c에 다른 사람이 서 있으면:
+ * - 그 사람이 마침 내 칸으로 오는 중이면(마주 오며 엇갈림) 그대로 지나간다
+ * - 서 있는 사람이면 옆 칸으로 비켜 돌아간다(그다음 칸과 맞닿은 빈칸)
+ * - 아니면 한 걸음 박자만큼 기다린다. PASS_AFTER번 넘게 막히면 겹쳐서라도 지나간다
+ * 돌려주는 값: 실제로 밟을 칸, 기다리면 -1
+ */
+function freeStep(n: Npc, c: number): number {
+  const x = c % W, y = (c / W) | 0;
+  if (x === n.x && y === n.y) return c;
+  const other = npcAt(x, y, n);
+  const playerThere = playerAt(x, y) && !n.chaseP && !n.arrest;
+  if (!other && !playerThere) { bumps.delete(n); return c; }
+  if (other && other.path[0] === I(n.x, n.y)) { bumps.delete(n); return c; }
+  const standing = playerThere || (other && !other.path.length);
+  const next = n.path[0];
+  if (standing && next !== undefined) {
+    const nx = next % W, ny = (next / W) | 0;
+    for (const [ddx, ddy] of D8) {
+      const ax = n.x + ddx, ay = n.y + ddy;
+      if ((ax === x && ay === y) || Math.max(Math.abs(ax - nx), Math.abs(ay - ny)) > 1) continue;
+      if (!canStep(n.x, n.y, ax, ay) || !canStep(ax, ay, nx, ny) || npcAt(ax, ay, n) || playerAt(ax, ay)) continue;
+      bumps.delete(n);
+      return I(ax, ay);
+    }
+  }
+  const b = (bumps.get(n) ?? 0) + 1;
+  if (b > PASS_AFTER) { bumps.delete(n); return c; }
+  bumps.set(n, b);
+  return -1;
+}
+
+/** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다). 다른 사람이 서 있으면 비켜 가거나 기다린다(freeStep) */
 function stepTo(n: Npc, c: number) {
+  const go = freeStep(n, c);
+  if (go < 0) {
+    // 기다린다: 밟으려던 칸을 길 앞에 되돌려 두고, 그쪽을 바라본 채 한 걸음 박자만큼 서 있는다
+    n.path.unshift(c);
+    face(n, (c % W) - n.x, ((c / W) | 0) - n.y);
+    scheduleStep(n, NPC_STEP_MS);
+    return;
+  }
+  c = go;
   const wasIn = indoor(n.x, n.y);
   const x = c % W;
   const y = (c / W) | 0;

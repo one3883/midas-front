@@ -30,6 +30,7 @@ import { transformMenu } from '../player/transform';
 import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
 import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
+import { npcAt } from '../units/occupancy';
 import { dialogKey, dialogOpen, say } from './choice';
 import { signAt, signFront, signNear } from '../rules/wayfinding';
 import { lockedShopDoor } from '../rules/shops';
@@ -194,6 +195,9 @@ export function autoWalkTick() {
     autoWalk = null;
     return;
   }
+  // 사람이 서 있는 칸이면 걸음을 되돌려 두고 밀어 본다. 비키길 기다리거나, 서 있는 사람이면 몇 번 민 뒤 자리를 바꾼다 (player/actions.ts move)
+  const blocker = npcAt(nx, ny);
+  if (blocker && !blocker.follow) autoWalk.path.unshift(c);
   move(nx - P.x, ny - P.y);
   if (autoWalk && autoWalk.arrived()) {
     const done = autoWalk.then;

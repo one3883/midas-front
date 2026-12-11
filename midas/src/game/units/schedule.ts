@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
   festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I,
+  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH,
 } from '../map/map';
 import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -298,6 +298,17 @@ export function plan(n: Npc, h: number): Plan {
   if (n.nomad) {
     return { key: 'nomad', label: '집 지을 돈이 없어 바깥을 배회한다', zone: h % 2 < 1 ? 'market' : 'patrol', wander: 1 };
   }
+  // 정거장 숙소에 방을 잡은 사람: 밤에는 객실에서 잔다. 떠날 때가 된 외지인은 직업표대로 길을 나선다 (village/lodging.ts)
+  // 경비병은 교대(낮·밤)에 따라 자는 때가 달라 직업표가 잠잘 때만 숙소로 간다
+  const lodgeNight = !!n.lodger && (n.job === '경비병' ? baseplan(n, h).key === 'sleep' : h >= 21 || h < 6);
+  if (lodgeNight && !(n.departAt && G.mins >= n.departAt)) {
+    return { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' };
+  }
+  // 숙소에 묵는 이주민 어른(경비병 제외): 낮에는 품일을 찾아 장터와 밭을 돈다
+  if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병') {
+    if (n.job === '아이') return h >= 8 && h < 19 ? { key: 'play', label: '숙소 앞에서 논다', zone: 'lodge', wander: 1 } : { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' };
+    return { key: 'lodgerWork', label: '방값을 벌려고 품일을 찾아다닌다', zone: h % 2 < 1 ? 'market' : 'field', wander: 1 };
+  }
   // 바깥 지대 원정 날과 이튿날 의원 걸음 (village/expedition.ts)
   const exPlan = expeditionPlanFor(n, dayOf(), h);
   if (exPlan) return exPlan;
@@ -384,6 +395,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     shop: [shopCounter],
     mill: millH.floors,
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
+    lodge: lodgeH?.floors.length ? lodgeH.floors : marketT,
     bakery: bakeryH.floors,
     smithy: smithyH.floors,
     tailor: tailorShopH.floors,
@@ -450,6 +462,7 @@ export function activePlanLabel(n: Npc, p: Plan): string {
   const bId = indoor(n.x, n.y) ? bidA[I(n.x, n.y)] : -1;
   const targetB =
     p.zone === 'inn' ? innH
+    : p.zone === 'lodge' && lodgeH ? lodgeH
     : p.zone === 'home' || p.zone === 'bed' ? n.home
     : p.zone === 'to' ? p.to
     : p.zone === 'guard' ? guardH

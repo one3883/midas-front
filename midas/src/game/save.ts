@@ -8,10 +8,10 @@ import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, B, resetDynamicBuildings, VISIT, tile } from './map/map';
+import { abandonedFields, B, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { applyBuiltHouse } from './village/construction';
-import { applyBarnBuilding, initLivestock, rebuildOldBarns } from './village/livestock';
+import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } from './village/livestock';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
@@ -90,6 +90,7 @@ export function saveGame() {
     st.houses = B.map((b) => ({
       money: b.money, hunger: b.hunger, noStone: b.noStone, coldNights: b.coldNights, lastName: b.lastName,
       householdLabel: b.householdLabel,
+      lordOwned: b.lordOwned,
       tier: b.tier,
       livestock: b.livestock ? { ...b.livestock } : undefined,
       pantry: b.pantry ? { ...b.pantry } : undefined,
@@ -150,6 +151,17 @@ export function saveGame() {
     log(`저장했다. (${dateStr()})`);
   } catch {
     log('저장하지 못했다. 이 브라우저에서는 저장 공간을 쓸 수 없다.');
+  }
+}
+
+/** 막힌 칸에 선 사람을 둘레를 한 겹씩 넓혀 가며 찾은 가장 가까운 빈 칸으로 옮긴다 */
+function unstick(u: { x: number; y: number }) {
+  if (pass(u.x, u.y)) return;
+  for (let r = 1; r <= 12; r++) {
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+      if (pass(u.x + dx, u.y + dy)) { u.x += dx; u.y += dy; return; }
+    }
   }
 }
 
@@ -270,6 +282,7 @@ export function loadGame() {
   for (const r of rebuild) r.run();
   for (const b of B) {
     b.householdLabel = undefined;
+    b.lordOwned = undefined;
     b.tier = undefined;
     b.livestock = undefined;
     b.pantry = undefined;
@@ -299,6 +312,7 @@ export function loadGame() {
   });
   if (oldBarns.length) rebuildOldBarns();
   else if (!G.barns.length) initLivestock();
+  else settleBarnAnimals(); // 마을 집 축사가 벽 상자에서 헛간 방으로 바뀐 옛 저장: 가축을 방 안으로
   fieldOwner.fill(-1);
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
@@ -346,6 +360,46 @@ export function loadGame() {
     key: null,
   });
   G.npcs = (st.npcs as any[]).map(de);
+  // 정거장 숙소가 외지인 숙소가 되기 전 판: 거기 살던 경비대장 식구는 경비 초소로 옮긴다 (village/lodging.ts)
+  if (lodgeH && G.npcs.some((n) => n.home === lodgeH)) {
+    const from = lodgeH as unknown as Record<string, unknown>, to = guardH as unknown as Record<string, unknown>;
+    for (const k of ['money', 'hunger', 'noStone', 'coldNights', 'householdLabel', 'tier', 'livestock', 'pantry', 'seeds', 'forSale', 'goods', 'fromPlayer', 'mealCredit', 'todayLog', 'dailyEarned', 'dailySpent', 'lock', 'robbedLog']) {
+      to[k] = from[k];
+      from[k] = undefined;
+    }
+    lodgeH.money = 0;
+    const li = B.indexOf(lodgeH), gi = B.indexOf(guardH);
+    for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] === li) fieldOwner[i] = gi;
+    for (const n of G.npcs) if (n.home === lodgeH) n.home = guardH;
+  }
+  // 가게 네 곳에 일가가 살기 전 판: 옛 집 식구와 살림을 가게로 옮기고, 옛 집은 영주 소유 빈집으로 (village/households.ts)
+  for (const [oldName, shopName] of [['재봉사 집', '방앗간'], ['남쪽 이층집', '빵집'], ['골목 서쪽 집', '직물점'], ['약초꾼의 집', '의원']]) {
+    const oldH = B.find((b) => b.name === oldName), shopH = B.find((b) => b.name === shopName);
+    if (!oldH || !shopH || oldH === P.home || !G.npcs.some((n) => n.home === oldH) || G.npcs.some((n) => n.home === shopH)) continue;
+    const from = oldH as unknown as Record<string, unknown>, to = shopH as unknown as Record<string, unknown>;
+    for (const k of ['money', 'hunger', 'noStone', 'coldNights', 'lastName', 'householdLabel', 'tier', 'livestock', 'pantry', 'seeds', 'forSale', 'goods', 'fromPlayer', 'mealCredit', 'todayLog', 'dailyEarned', 'dailySpent', 'lock', 'chest', 'hidden', 'robbedLog']) {
+      to[k] = from[k];
+      from[k] = undefined;
+    }
+    oldH.money = 0;
+    oldH.hunger = 0;
+    oldH.mealCredit = 0;
+    oldH.todayLog = [];
+    oldH.dailyEarned = 0;
+    oldH.dailySpent = 0;
+    oldH.lordOwned = true;
+    oldH.householdLabel = '영주 소유 빈집';
+    const oi = B.indexOf(oldH), si = B.indexOf(shopH);
+    for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] === oi) fieldOwner[i] = si;
+    for (const n of G.npcs) if (n.home === oldH) n.home = shopH;
+    for (const a of G.animals) if (a.homeIdx === oi) a.homeIdx = si;
+    for (const barn of G.barns) {
+      if (barn.homeIdx !== oi) continue;
+      barn.homeIdx = si;
+      const bb = barn.bid !== undefined ? B[barn.bid] : undefined;
+      if (bb?.barnFor === oi) { bb.barnFor = si; bb.name = shopName + ' 축사'; }
+    }
+  }
   // 잡화점 식구가 생기기 전에 저장한 판이나 수레 공방 상인만 교대하던 판을 불러오면 세 식구를 채워 넣는다
   const shiftedMerchants = G.npcs.filter((n) => n.job === '상인' && n.shift);
   for (const m of shiftedMerchants) delete m.shift;
@@ -446,6 +500,10 @@ export function loadGame() {
     P.carryCorpse = undefined;
   }
 
+  // 생성기가 실내 방 크기를 바꾸면 워프 방 자리가 통째로 밀려, 옛 저장의 실내 자리가 벽 속일 수 있다.
+  // 막힌 칸에 놓인 사람은 가장 가까운 빈 칸으로 옮긴다
+  unstick(P);
+  for (const n of G.npcs) unstick(n);
   restoreSchool(st.school);
   ensureEconomyInitialized();
   ensureLifeRecords();

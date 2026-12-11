@@ -300,8 +300,11 @@ function furnishRoom(b: Building, opts: {
 const THEME_HOMES = new Set(['마을 회관', '정거장 숙소', '의수상점']);
 /** 워프 실내 방(Premade_Interior)은 에셋 원화 자체가 가구를 포함하므로, 침대·책상 논리 좌표만 빈 바닥에서 잡는다 */
 const pickBedSpots = (b: Building, count = 2): Pos[] => {
-  const f = b.floors.slice().sort((a, c) => a[1] - c[1] || a[0] - c[0]);
-  const exitY = b.warp ? b.warp.exit[1] : b.door[1];
+  // 2층 살림방(가게)·지하가 있으면 그 방 바닥에서 고른다
+  const c = b.cellar;
+  const inC = ([x, y]: Pos) => !!c && x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h;
+  const f = b.floors.filter((p) => !c || inC(p)).sort((a, d) => a[1] - d[1] || a[0] - d[0]);
+  const exitY = c ? c.exit[1] : b.warp ? b.warp.exit[1] : b.door[1];
   const away = f.filter(([, y]) => y < exitY - 2);
   const pool = away.length >= count ? away : f;
   return pool.slice(0, count);

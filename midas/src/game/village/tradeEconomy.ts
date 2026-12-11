@@ -27,6 +27,7 @@ import { emitWitnessedRumor, rumor } from './rumor';
 import { markSpree, stepUpFor } from './quirks';
 import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
 import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
+import { stepLodging } from './lodging';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -503,7 +504,8 @@ function stepInnAndExports(d: number) {
     ensureHouseFields(innOwner.home);
     let innRev = 0;
 
-    // 마을에 머무는 외지인(상단·기사·징세관·연방 관리)이 여관 이용
+    // 마을에 머무는 외지인(상단·기사·징세관·연방 관리)이 여관에서 끼니를 사 먹는다.
+    // 잠자리는 정거장 숙소에서 따로 방값을 낸다 (village/lodging.ts)
     const visitors = G.npcs.filter((n) => n.outsider && G.npcs.includes(n));
     for (const v of visitors) {
       if ((innH.goods?.stew ?? 0) > 0) {
@@ -514,11 +516,8 @@ function stepInnAndExports(d: number) {
         addGood(innH, 'bread', -1);
         innRev += 4;
         G.econStats.exported += 4;
-      } else {
-        innRev += 2; // 숙박비
-        G.econStats.exported += 2;
-      }
-      addNpcLog(v, '중앙 여관에서 끼니와 잠자리를 해결했다');
+      } else continue;
+      addNpcLog(v, '중앙 여관에서 끼니를 해결했다');
     }
     if (innRev > 0) {
       innH.money += innRev;
@@ -899,6 +898,7 @@ export function stepTradeEconomy(d: number, t: number) {
   else if (t === 16 * 60) stepClinic(d);
   else if (t === 17 * 60 + 30) stepInnAndExports(d);
   else if (t === 18 * 60) stepPublicPayroll(d);
+  else if (t === 21 * 60) stepLodging();
 }
 
 export { B };

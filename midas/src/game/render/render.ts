@@ -130,7 +130,10 @@ export function render() {
   const pb = bidA[I(P.x, P.y)];
   const insideWarp = pb >= 0 ? B[pb]?.warp : undefined;
   // 하늘섬(map.ts SKY)도 워프 방처럼 그 사각형 안에서만 카메라가 움직인다
-  const warpRoom = insideWarp && P.x >= insideWarp.x && P.x < insideWarp.x + insideWarp.w && P.y >= insideWarp.y && P.y < insideWarp.y + insideWarp.h ? insideWarp
+  // 지하 방(대장간 cellar)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
+  const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
+  const cellar = pb >= 0 ? B[pb]?.cellar : undefined;
+  const warpRoom = inRect(insideWarp) ? insideWarp : inRect(cellar) ? cellar
     : SKY && onSky(P.x, P.y) ? SKY : undefined;
   const inside = insideWarp && !warpRoom ? -1 : pb;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
@@ -345,7 +348,7 @@ export function render() {
   for (const barn of G.barns) {
     if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
     if (barn.bid !== undefined && barn.bid === inside) {
-      if (barn.warp || !SHEET.farmProps) continue; // 주인공 축사 안은 Farm 헛간 그림 방이다
+      if (B[barn.bid]?.warp || !SHEET.farmProps) continue; // 헛간 방으로 이은 축사 안은 Farm 헛간 그림 방이다
 
       stage.setDepth(0.015);
       // 안쪽: 구석마다 짚더미, 문 옆에 여물통

@@ -699,6 +699,13 @@ for (let y = 112; y <= 176; y++) {
     if (inOut(X, Y) && !inCastleOrTown(X, Y)) { swPathCells.add(I(X, Y)); biomeRoadCells.add(I(X, Y)); roadCells.add(I(X, Y)); }
   }
 }
+// 부드러운 값 노이즈(풀밭 얼룩용)와 4×4 점묘 표. 남서 들판과 성 안 풀밭이 같이 쓴다
+const townNoise = (x, y, s, seed) => {
+  const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy);
+  const fx = gx - x0, fy = gy - y0, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), v = (a, b) => h01(a, b, seed);
+  return (v(x0, y0) * (1 - ux) + v(x0 + 1, y0) * ux) * (1 - uy) + (v(x0, y0 + 1) * (1 - ux) + v(x0 + 1, y0 + 1) * ux) * uy;
+};
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** 그림 한 조각을 s배로 키운 새 그림 (픽셀을 그대로 늘린다) */
 const scaledArt = (im, r, s) => {
   const o = new PNG({ width: r.w * s, height: r.h * s });
@@ -716,18 +723,19 @@ const swNearRoad = (x, y, m = 1) => {
   return false;
 };
 
-// 바닥: Premade_1 가을 땅(연못 위쪽 240×176)을 3배로 키워 거울 반복으로 깐다. 이음새 없이 밝은 띠·어두운 띠·얼룩이 그대로 이어진다
-{
-  const SW_GND = scaledArt(img(join(MS_PRE1, 'e-ground.png')), { x: 8, y: 256, w: 240, h: 176 }, 3);
-  const mirror = (v, n) => { const m = v % (2 * n); return m < n ? m : 2 * n - 1 - m; };
-  for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
-    if (!inSWZone(x, y)) continue;
-    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
-      const sx = mirror(x * T + px + 52, SW_GND.width), sy = mirror(y * T + py + 20, SW_GND.height);
-      const k = (sy * SW_GND.width + sx) * 4, d = ((y * T + py) * PW + x * T + px) * 4;
-      for (let c = 0; c < 3; c++) C.ground.data[d + c] = SW_GND.data[k + c];
-      C.ground.data[d + 3] = 255;
-    }
+// 바닥: Meadow 가을 타일셋 풀 타일(8px)을 원래 크기로 깐다(예전엔 Premade 그림을 3배로 키워 픽셀이 굵었다).
+// 성 안 풀밭과 같은 방식: 넓은 얼룩 노이즈가 밝기 띠 네 단계(72·64·56·48줄)를 픽셀마다 고르고 경계는 4×4 점묘로 흐린다.
+// 무늬 열(120·176, +8)은 칸마다 고른다. 들판이 넓어 성 안보다 얼룩을 조금 크게(9칸) 잡는다
+for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
+  if (!inSWZone(x, y)) continue;
+  const col = (h01(x, y, 151) < 0.5 ? 120 : 176) + (h01(x, y, 158) < 0.5 ? 0 : 8);
+  for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+    const fx = x + px / T, fy = y + py / T;
+    const n = townNoise(fx * 0.4, fy, 9, 155) * 0.72 + townNoise(fx, fy, 5, 156) * 0.28 + (BAYER4[(py & 3) * 4 + (px & 3)] / 16 - 0.47) * 0.16;
+    const row = n < 0.42 ? 72 : n < 0.52 ? 64 : n < 0.66 ? 56 : 48;
+    const k = ((row + py) * MS_AUTUMN.width + col + px) * 4, d = ((y * T + py) * PW + x * T + px) * 4;
+    for (let c = 0; c < 3; c++) C.ground.data[d + c] = MS_AUTUMN.data[k + c];
+    C.ground.data[d + 3] = 255;
   }
 }
 
@@ -775,8 +783,15 @@ const swPlateau = new Uint8Array(W * H);
     { x: 101, y: 368, w: 11, h: 17 }, { x: 135, y: 376, w: 10, h: 21 },
   ];
   const SC = 3;
-  const big = scaledArt(src, { x: 0, y: 0, w: R.w, h: R.h }, SC);
-  const cw = big.width / T, ch = big.height / T; // 60×48칸
+  // 계단을 칸에 맞춘다(건물 문 doorDelta와 같은 생각): 3배로 키우면 계단 그림이 칸 금에 반 칸 걸친다(입구 계단 34.5칸).
+  // 고원 그림 전체를 SHX·SHY px 밀어 입구 계단 가운데가 칸 가운데에, 계단 윗끝이 칸 금에 오게 한다.
+  // 윗단 계단·작은 바위산 계단도 원본에서 같은 8px 격자에 있어 함께 맞는다
+  const SHX = ((T / 2 - ((STAIRS[0].x - R.x + STAIRS[0].w / 2) * SC) % T) + T) % T;
+  const SHY = (T - ((STAIRS[0].y - R.y) * SC) % T) % T;
+  const raw = scaledArt(src, { x: 0, y: 0, w: R.w, h: R.h }, SC);
+  const big = new PNG({ width: raw.width + T, height: raw.height + T }); // 민 만큼 한 칸 넓힌다
+  PNG.bitblt(raw, big, 0, 0, raw.width, raw.height, SHX, SHY);
+  const cw = big.width / T, ch = big.height / T; // 61×49칸
   const S = [];
   for (let cy = 0; cy < ch; cy++) {
     S.push([]);
@@ -793,13 +808,18 @@ const swPlateau = new Uint8Array(W * H);
       S[cy].push({ n, top, dark });
     }
   }
-  const stairIn = (r, cx, cy) => { const sx = R.x + (cx * T + 4) / SC, sy = R.y + (cy * T + 4) / SC; return sx >= r.x && sx < r.x + r.w && sy >= r.y && sy < r.y + r.h; };
-  const stairAt = (cx, cy) => STAIRS.some((r) => stairIn(r, cx, cy));
+  const stairIn = (r, cx, cy) => { const sx = R.x + (cx * T + 4 - SHX) / SC, sy = R.y + (cy * T + 4 - SHY) / SC; return sx >= r.x && sx < r.x + r.w && sy >= r.y && sy < r.y + r.h; };
+  // 곧은 계단 셋(입구·작은 바위산·윗단)은 네모 안이 다 계단이다
+  const stairAt = (cx, cy) => STAIRS.slice(0, 3).some((r) => stairIn(r, cx, cy));
+  // 비탈 둘은 대각선이라 네모로 열면 옆 절벽 면까지 밟힌다. 네모 안에서도 그림 픽셀로 고른다:
+  // 칸이 거의 다 그림으로 차 있고(48/64px) 검은 윤곽선(비탈 가장자리·절벽 모서리 금)이 거의 없는 칸만 비탈 면이다
+  const rampAt = (cx, cy) => STAIRS.slice(3).some((r) => stairIn(r, cx, cy)) && S[cy][cx].n >= 48 && S[cy][cx].dark < 8;
+  const climbAt = (cx, cy) => stairAt(cx, cy) || rampAt(cx, cy);
   // 윗단 계단 맨 윗칸 바로 위 줄 = 윗단 앞줄. 나무집 문(맨 아랫줄)은 그 바로 위, 집은 윗단 가운데에 선다
   let stairTop = 1e9;
   for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) if (stairIn(STAIRS[2], cx, cy)) stairTop = Math.min(stairTop, cy);
   const frontRow = stairTop - 1;
-  const hOff = [Math.round(((72.5 + 111.7) / 2 - R.x) * SC / T - ELF_HOUSE.w / 2) - 2, frontRow - ELF_HOUSE.h]; // -2: 고원 가운데로 조금 왼쪽
+  const hOff = [Math.round(((72.5 + 111.7) / 2 - R.x) * SC / T + SHX / T - ELF_HOUSE.w / 2) - 2, frontRow - ELF_HOUSE.h]; // -2: 고원 가운데로 조금 왼쪽
   const fits = (gx, gy) => {
     for (let cy = -1; cy <= ch; cy++) for (let cx = -1; cx <= cw; cx++) {
       let near = false;
@@ -834,7 +854,9 @@ const swPlateau = new Uint8Array(W * H);
     swPlateau[i] = 1; used[i] = 1;
     if (underHouse(cx, cy)) continue; // 나무집 밑동이 막는다
     const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => sparse(cx + dx, cy + dy));
-    if (stairAt(cx, cy)) walk[cy * cw + cx] = 1;
+    // 곧은 계단 윗끝 바로 위 칸(층계참)과 윗단 앞줄(나무집 문 앞 길)은 절벽 윗가장자리 금이 걸려도 연다.
+    // 계단을 칸에 맞춰 밀면 이 줄이 풀밭 끝 금 위에 놓인다
+    if (climbAt(cx, cy) || ((cy === frontRow || (cy + 1 < ch && stairAt(cx, cy + 1))) && n >= 32 && !edge)) walk[cy * cw + cx] = 1;
     else if (top >= 24 && dark < 8 && !edge) walk[cy * cw + cx] = 1;
     else if (n >= 12) swCliffBlock.add(i);
     else walk[cy * cw + cx] = 1;
@@ -843,7 +865,7 @@ const swPlateau = new Uint8Array(W * H);
   const seen = new Uint8Array(cw * ch), q = [];
   const outside = (cx, cy) => cx < 0 || cy < 0 || cx >= cw || cy >= ch || !S[cy][cx].n;
   for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
-    if (walk[cy * cw + cx] && stairAt(cx, cy) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => outside(cx + dx, cy + dy))) { seen[cy * cw + cx] = 1; q.push(cy * cw + cx); }
+    if (walk[cy * cw + cx] && climbAt(cx, cy) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => outside(cx + dx, cy + dy))) { seen[cy * cw + cx] = 1; q.push(cy * cw + cx); }
   }
   for (let k = 0; k < q.length; k++) {
     const cx = q[k] % cw, cy = (q[k] / cw) | 0;
@@ -861,6 +883,7 @@ const swPlateau = new Uint8Array(W * H);
   }
   const dfx = elfAt[0] + ELF_HOUSE.door[0] - gx, dfy = elfAt[1] + ELF_HOUSE.door[1] + 1 - gy; // 나무집 문 앞 칸 (고원 안쪽 좌표)
   const doorOk = dfx >= 0 && dfy >= 0 && dfx < cw && dfy < ch && seen[dfy * cw + dfx];
+  if (process.env.PLATEAU_DEBUG) for (let cy = 0; cy < ch; cy++) console.log(String(cy).padStart(2), [...Array(cw)].map((_, cx) => { const n = cy * cw + cx; return cx === dfx && cy === dfy ? 'D' : !S[cy][cx].n ? ' ' : seen[n] ? (climbAt(cx, cy) ? 'S' : 'o') : walk[n] ? (STAIRS.slice(3).some((r) => stairIn(r, cx, cy)) ? 'r' : 'w') : STAIRS.slice(3).some((r) => stairIn(r, cx, cy)) ? 'x' : '#'; }).join(''));
   if (!doorOk) throw new Error(`고원 나무집 문 앞(${dfx},${dfy})이 입구 계단에서 닿지 않는다`);
   // 나무집 자리는 비워 둔다 (큰 나무·돌이 들어오지 않게)
   mark(elfAt[0], elfAt[1], ELF_HOUSE.w, ELF_HOUSE.h);
@@ -978,22 +1001,23 @@ addSePath(204, 122, 48, 3);
 
 const inSEZone = (x, y) => inOut(x, y) && !inCastleOrTown(x, y) && !(y < swTopY(x) && x < faeLeftX(y)) && !(x >= faeLeftX(y) && y < faeBotY(x)) && x >= seLeftX(y);
 
-// 바닥: 붉은 흙 타일 4가지를 3배로 키워 3×3칸 덩어리마다 하나씩, 낮은 주파수 얼룩 자리는 낙엽 깔린 흙(6,20)으로
-const SE_FLOOR = [[1, 1], [1, 3], [2, 3], [1, 5], [2, 5]].map(([tx, ty]) => scaledArt(AF_GROUND_T, { x: tx * T, y: ty * T, w: T, h: T }, 3));
-const SE_LEAVES = [[6, 20], [7, 20], [6, 21]].map(([tx, ty]) => scaledArt(AF_GROUND_T, { x: tx * T, y: ty * T, w: T, h: T }, 3));
-const leafPatch = (bx, by) => {
-  // 6블록 격자 값 노이즈를 이웃과 섞어 얼룩 모양을 만든다
-  const gx = bx / 6, gy = by / 6, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0;
-  const v = (a, b) => h01(a, b, 881);
-  const top = v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx, bot = v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx;
-  return top * (1 - fy) + bot * fy;
-};
+// 바닥: 붉은 흙 타일을 원래 크기(8px)로 칸마다 깐다(예전엔 3배로 키워 3×3칸 덩어리에 한 장씩 깔아 픽셀이 굵었다).
+// 단색(1,1)과 잔점(1,5·2,5)은 거의 같은 색이라 바탕으로 섞고, 주황 점박이(1,3·2,3·1,4·2,4)는 칸마다 섞으면 바둑판이 되므로
+// 부드러운 얼룩 노이즈 자리에만 모은다(가장자리는 칸마다 흔들어 흐린다). 낙엽(6,20·7,20·6,21, 투명 조각)은 다른 얼룩 자리에 위로 덧그린다
+const tileAt = (pairs) => pairs.map(([tx, ty]) => ({ x: tx * T, y: ty * T }));
+const SE_BASE = tileAt([[1, 1], [1, 5], [2, 5], [1, 5], [2, 5]]);
+const SE_SPECK = tileAt([[1, 3], [2, 3], [1, 4], [2, 4]]);
+const SE_LEAVES = tileAt([[6, 20], [7, 20], [6, 21]]);
+const pick = (set, x, y, seed) => set[Math.floor(h01(x, y, seed) * set.length)];
 const seFloorAt = (x, y) => {
-  const bx = (x / 3) | 0, by = (y / 3) | 0;
-  const leaf = leafPatch(bx, by) > 0.7 && h01(bx, by, 882) < 0.7;
-  const set = leaf ? SE_LEAVES : SE_FLOOR;
-  const im = set[Math.floor(h01(bx, by, 883) * set.length)];
-  over(C.ground, im, (x % 3) * T, (y % 3) * T, T, T, x * T, y * T);
+  const jit = (h01(x, y, 884) - 0.5) * 0.12;
+  const speck = townNoise(x, y, 7, 885) * 0.7 + townNoise(x, y, 3, 886) * 0.3 + jit > 0.62;
+  const t = pick(speck ? SE_SPECK : SE_BASE, x, y, 883);
+  over(C.ground, AF_GROUND_T, t.x, t.y, T, T, x * T, y * T);
+  if (townNoise(x, y, 11, 881) + jit > 0.66 && h01(x, y, 882) < 0.75) {
+    const l = pick(SE_LEAVES, x, y, 887);
+    over(C.ground, AF_GROUND_T, l.x, l.y, T, T, x * T, y * T);
+  }
 };
 for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) if (inSEZone(x, y)) seFloorAt(x, y);
 
@@ -1151,12 +1175,7 @@ const inTownFloor = (x, y) => x >= TOWN.x0 + 2 && x < TOWN.x1 - 2 && y >= TOWN.t
 // 성 안 풀밭 결: 한 띠만 깔면 한 장짜리 색판이 된다. 남서 들판처럼 진한 땅(72줄)과 연한 땅(56·48줄)이 큰 덩어리로 나뉘게
 // 넓은 얼룩(값 노이즈 두 겹)으로 밝기 띠 네 단계(72·64·56·48줄)를 고른다.
 // 칸 단위로 바꾸면 네모 무늬가 되므로 픽셀마다 고르고, 경계는 4×4 체크 점묘(디더링)로 흐린다
-const townNoise = (x, y, s, seed) => {
-  const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy);
-  const fx = gx - x0, fy = gy - y0, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), v = (a, b) => h01(a, b, seed);
-  return (v(x0, y0) * (1 - ux) + v(x0 + 1, y0) * ux) * (1 - uy) + (v(x0, y0 + 1) * (1 - ux) + v(x0 + 1, y0 + 1) * ux) * uy;
-};
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+// (townNoise·BAYER4는 남서 들판도 같이 쓰므로 위쪽 scaledArt 앞에 둔다)
 // 성 안 풀은 가을 타일셋(봄과 같은 배치)으로 깔고 계절 묶음 4(계절 성 안 풀밭)에 넣는다. 묶음 4는 남서 구릉과 같은 색 대응표로
 // 봄·여름·겨울 그림을 구우므로 계절이 바뀌면 성 안 풀도 남서와 함께 바뀐다(예전엔 봄 풀 그대로 굽혀 늘 초록이었다).
 // 나중에 포장·밭 등으로 완전히 덮인 칸은 굽기 직전에 픽셀 색으로 걸러 낸다(TOWN_GRASS_RGB 색이 하나도 없으면 뺀다)
@@ -1309,6 +1328,21 @@ const mc = extractRoofHouses();
 mc[6] = { ...mc[6], h: Math.min(mc[6].h, 148) };
 // 초록 지붕 집(idx 1) 조각은 아래 이웃 건물의 빨간 뾰족탑이 오른쪽 아래 모서리에 붙어 함께 잘려 들어온다(골목 동쪽 집 옆 외딴 기둥). 집 몸체 바닥(80px)에서 자른다
 mc[1] = { ...mc[1], h: Math.min(mc[1].h, 80) };
+// 빨간 쌍첨탑 여관(idx 8, 중앙 여관): 지붕 층 크기로 자르면 뾰족탑 꼭대기(지붕보다 20px 위)가 잘린다. 위로 24px 늘리되,
+// 늘린 줄은 바로 위 초록 집 벽·꽃 상자와 겹치므로 그 줄에서는 뾰족탑 층 픽셀만 남긴 그림(MC_HOUSES_INN)을 쓴다
+const INN_TOP = 24;
+const MC_HOUSES_INN = (() => {
+  const tur = img(join(MC, 'Premade_Exterior_g-turrets_and_annexes.png'));
+  const o = new PNG({ width: MC_HOUSES.width, height: MC_HOUSES.height });
+  MC_HOUSES.data.copy(o.data);
+  const r = mc[8];
+  for (let y = r.y - INN_TOP; y < r.y; y++) for (let x = r.x; x < r.x + r.w; x++) {
+    const k = (y * o.width + x) * 4;
+    for (let c = 0; c < 4; c++) o.data[k + c] = tur.data[k + 3] > 20 ? tur.data[k + c] : 0;
+  }
+  return o;
+})();
+mc[8] = { ...mc[8], y: mc[8].y - INN_TOP, h: mc[8].h + INN_TOP };
 const castleR = blobs(CS_PRE, 200, 200).filter((r) => r.x < 340).sort((a, b) => b.w * b.h - a.w * a.h)[0];
 const wizR = { x: 48, y: 16, w: 224, h: 264 }; // Wizards Academy 본관 28×33칸(빈 풀밭 테두리 제거)
 
@@ -1436,10 +1470,35 @@ function roofWalk(name, x0, y0, w, h, solidAt, roofAt, allow = () => true) {
   }
 }
 // 중세 집 그림별 문짝 가운데(찾은 문 칸 왼쪽 끝에서 픽셀). 돌벽 뾰족 나무문(3·4·5·12)은 나무문이 오른쪽으로 4px 밀려 있고,
-// 회벽 테두리 문(0·1·2·9·13·14)은 문짝 8px이 오른쪽으로 6px 밀려 있고, 10은 아치 통로다. 7·11(바깥 계단 집)은 찾은 문 칸이 계단 받침 벽이라 1층 나무문(오른쪽 40px, 한 줄 위)으로 옮긴다
-const MC_DOOR = { 0: 10, 1: 10, 2: 16, 3: 8, 4: 8, 5: 8, 7: 40, 9: 10, 10: 12, 11: 40, 12: 8, 13: 10, 14: 10 };
+// 회벽 테두리 문(0·1·2·9·13·14)은 문짝 8px이 오른쪽으로 6px 밀려 있고, 10은 아치 통로다. 8(빨간 쌍첨탑 여관)은 아치 나무문이 오른쪽으로 4px 밀려 있다. 7·11(바깥 계단 집)은 찾은 문 칸이 계단 받침 벽이라 1층 나무문(오른쪽 40px, 한 줄 위)으로 옮긴다
+const MC_DOOR = { 0: 10, 1: 10, 2: 16, 3: 8, 4: 8, 5: 8, 7: 40, 8: 8, 9: 10, 10: 12, 11: 40, 12: 8, 13: 10, 14: 10 };
 const MC_DOOR_ROW = { 7: -1, 11: -1 };
-const MCB = (name, k, tpl) => artBuilding(name, MC_HOUSES, mc[k % mc.length], { tpl, findDoor: MC_WALLS_ONLY, doorDelta: MC_DOOR[k % mc.length], doorRow: MC_DOOR_ROW[k % mc.length], preferLeft: true, passLayer: MC_FENCES, roofLayer: MC_ROOF_LAYER });
+// 집 이름 → 조각 묶음·크기(s 13×11, m 15×12, l 17×13)·침대 수. sparse = 아무도 살지 않는 빈 움막
+const HOME_ROOMS = {
+  '과수원지기 집': { kit: 'brick', size: 'l', beds: 4 },
+  '남쪽 이층집': { kit: 'plaster', size: 'l', beds: 4 },
+  '철의 기사 집': { kit: 'brickTeal', size: 'l', beds: 3 },
+  '기둥의 집': { kit: 'stucco', size: 'l', beds: 3 },
+  '목수의 집': { kit: 'plaster2', size: 'm', beds: 3 },
+  '수레 공방': { kit: 'stucco', size: 'm', beds: 3 },
+  '농가': { kit: 'plaster2', size: 'm', beds: 3 },
+  '남문 농가': { kit: 'stucco', size: 'm', beds: 3 },
+  '재봉사 집': { kit: 'brick', size: 'm', beds: 3 },
+  '창고지기의 집': { kit: 'plaster', size: 'm', beds: 3 },
+  '골목 서쪽 집': { kit: 'plaster', size: 's', beds: 2 },
+  '약초꾼의 집': { kit: 'brickTeal', size: 's', beds: 2 },
+  '골목 동쪽 집': { kit: 'stucco', size: 's', beds: 2 },
+  '강둑집': { kit: 'plaster2', size: 's', beds: 2 },
+  '낚시꾼의 집': { kit: 'plaster', size: 's', beds: 3 },
+  '부모님 집': { kit: 'brick', size: 's', beds: 2 },
+  // 가게(사는 사람 없음): 침대 대신 가게 가구(SHOP_LAYOUT). 윗벽 따라 진열장, 한쪽에 나무 계산대, 반대쪽에 진열대 줄
+  // upstairs = 가게 일가가 사는 2층 살림방. 가게 왼쪽 위 구석 계단(1,3)에서 위로 걸으면 오른다
+  '빵집': { kit: 'plaster', size: 'm', beds: 0, shop: 'bakery', upstairs: { kit: 'plaster2', size: 'm', beds: 4 } },
+  '의원': { kit: 'brick', size: 'm', beds: 0, shop: 'clinic', upstairs: { kit: 'brick', size: 's', beds: 3 } },
+  '방앗간': { kit: 'stucco', size: 'l', beds: 0, shop: 'mill', upstairs: { kit: 'stucco', size: 's', beds: 3 } },
+  '직물점': { kit: 'brickTeal', size: 'm', beds: 0, shop: 'cloth', upstairs: { kit: 'brickTeal', size: 'm', beds: 4 } },
+};
+const MCB = (name, k, tpl) => artBuilding(name, k === 8 ? MC_HOUSES_INN : MC_HOUSES, mc[k % mc.length], { tpl: HOME_ROOMS[name] ? 'HOME:' + name : tpl, findDoor: MC_WALLS_ONLY, doorDelta: MC_DOOR[k % mc.length], doorRow: MC_DOOR_ROW[k % mc.length], preferLeft: true, passLayer: MC_FENCES, roofLayer: MC_ROOF_LAYER });
 
 // Wild West Town 상점 4채 (바깥 완성본 그대로 + 짝이 맞는 Wild West 실내 워프 방).
 // 건물 몸체(벽·문창·틀·현관·난간·지붕·정면·간판)는 구조물층, 둘레 판자 보도와 계단은 바닥층(걸을 수 있음)에 깐다
@@ -1448,13 +1507,12 @@ const WW_BODY = stack(WW_EX, ['Premade_Exterior_k-walls.png', 'Premade_Exterior_
   'Premade_Exterior_f-porch.png', 'Premade_Exterior_e-railing.png', 'Premade_Exterior_d-roof.png', 'Premade_Exterior_c-facade.png', 'Premade_Exterior_b-signs.png']);
 const WW_ROOF = img(join(WW_EX, 'Premade_Exterior_d-roof.png'));
 const WW_WALK = stack(WW_EX, ['Premade_Exterior_m-walkway.png', 'Premade_Exterior_l-floor.png']);
-// 건물 몸체 덩어리(px)와 문 칸(몸체 왼쪽에서 센 칸). 문은 HOTEL·BARBER가 오른쪽, STORE·SALOON이 가운데다
-// doorDelta: 찾은 문 칸 왼쪽 끝에서 문짝 가운데까지 픽셀. 이발소 문은 8px, 잡화점 덧문 사이 12px, 살롱 쌍여닫이 16px, 호텔 쌍문 18px.
-// doorRow: 살롱·호텔은 문이 현관 바닥보다 한 줄 위에 있다
+// 건물 몸체 덩어리(px)와 문 칸(몸체 왼쪽에서 센 칸). 문은 HOTEL·BARBER가 오른쪽, STORE가 가운데다. (살롱은 중앙 여관을 쌍첨탑 돌집으로 바꾸며 뺐다)
+// doorDelta: 찾은 문 칸 왼쪽 끝에서 문짝 가운데까지 픽셀. 이발소 문은 8px, 잡화점 덧문 사이 12px, 호텔 쌍문 18px.
+// doorRow: 호텔은 문이 현관 바닥보다 한 줄 위에 있다
 const WW_SHOP = {
   HOTEL: { r: { x: 70, y: 40, w: 76, h: 122 }, doorX: 7, doorDelta: 10, doorRow: -1 },
   STORE: { r: { x: 166, y: 56, w: 76, h: 106 }, doorX: 5, doorDelta: -2 },
-  SALOON: { r: { x: 262, y: 32, w: 76, h: 130 }, doorX: 5, doorDelta: -9, doorRow: -1 },
   BARBER: { r: { x: 358, y: 64, w: 76, h: 96 }, doorX: 7, doorDelta: 4 },
 };
 const wwWalks = [];
@@ -1547,14 +1605,15 @@ putB(MCB('경비 초소', 3, 'SHERIFF'), 117, 76);
 putB(MCB('의원', 2, 'MC_L'), 104, 86);
 putB(MCB('무상 학교', 13, 'SCHOOL'), 117, 86);
 putB(MCB('방앗간', 12, 'MC_R'), 104, 96);
-const smPos = putB(MCB('대장간', 5, 'MC_R'), 117, 97);
+const smPos = putB(MCB('대장간', 5, 'SMITHY'), 117, 97);
 // 지붕 위에 얹던 화로 그림은 뺐다 (집 위에 화로가 떠 있는 것처럼 보였다)
 artBlock('solid', ANVIL, { x: 8, y: 10, w: 16, h: 16 }, smPos.ox + 12, smPos.oy + 4, 20);
 
 // 중앙 광장 아래 중추 대저택 & 상점 (y=107..128)
 putB(MCB('직물점', 0, 'MC_L'), 104, 108);
 putB(MCB('철의 기사 집', 7, 'MC_R'), 119, 107); // 보라 큰 첨탑 저택
-putWW('중앙 여관', 'SALOON', 'SALOON', 136, 124);
+// 중앙 여관: 빨간 쌍첨탑 돌집(mc[8]) + 넓힌 돌집 술집 홀(TAVERN). 아랫단은 옛 살롱과 같은 124줄에 맞춘다
+putB(MCB('중앙 여관', 8, 'TAVERN'), 136, 124 - Math.ceil(mc[8].h / T) + 1);
 putWW('잡화점', 'STORE', 'STORE', 152, 120);
 putWW('의수상점', 'BARBER', 'BARBER', 168, 121);
 putWW('정거장 숙소', 'HOTEL', 'INN', 184, 123);
@@ -1764,6 +1823,7 @@ const MCI_W = img(join(MC_I, 'Premade_Interior_e-walls.png'));
 const MCI_DR = img(join(MC_I, 'Premade_Interior_d-doors.png'));
 const MCI_P = img(join(MC_I, 'Premade_Interior_b-props.png'));
 const MCI_D = img(join(MC_I, 'Premade_Interior_a-shadows.png'));
+const MC_PROPS = img('Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Props/Props.png');
 
 const WZ_I = 'Minifantasy_Wizards_Academy_v1.0/Minifantasy_Wizards_Academy_Assets/Premade/Premade_Interior/Separate_Layers';
 const WZI_G = stack(WZ_I, ['m-floor.png', 'l-rugs.png', 'k-rug_shadows.png']);
@@ -1784,14 +1844,39 @@ const WWI_W = stack(WW_I, ['Premade_Interior_f-walls.png', 'Premade_Interior_e-w
 const WWI_DR = img(join(WW_I, 'Premade_Interior_d-doors_windows.png'));
 const WWI_P = img(join(WW_I, 'Premade_Interior_c-props.png'));
 const WWI_D = img(join(WW_I, 'Premade_Interior_a-shadows.png'));
+// 서부 실내의 문·창문(d-doors_windows)은 장식층(작물 층)에 그리는데, 장식층은 벽(구조물 층)보다 아래라 벽에 덮인다.
+// 출구 통로를 비울 때 벽을 장식층으로 내리는 것도 문 위에 벽을 덮는다. 그래서 방을 다 그린 뒤(걷는 칸 계산 뒤)
+// 문·창문 그림을 장식층 맨 위에 한 번 더 얹고, 벽 픽셀이 남은 자리는 구조물 층 벽 위에도 얹는다(applyWWOverlay)
+// { ox, oy, r: 원본 자르는 자리, px: 방 그림을 민 픽셀, extra: 덧붙일 문 [{ sx, sy, w, h, dx, dy(방 왼쪽 위 기준 px) }] }
+const WW_OVERLAY = [];
 
 // 고원 나무집 실내: IndoorMockup1(10배 확대) 방 다섯 개 중 계절에 맞는 넷을 1배로 줄여 쓴다. 방 하나 56×88px = 7×11칸.
 // 봄 붉은 방(0), 여름 옅은 갈색 방(1), 가을 흰 방(4), 겨울 장밋빛 방(3). 계절마다 방이 통째로 바뀐다
 const ELF_MOCK = img(join(ELF_DIR, 'IndoorMockup1.png'));
+const ELF_EXIT = [3, 8]; // 방 안쪽 좌표. 출구는 앞쪽 턱(8줄)의 두 그루터기 사이 틈이다
+const elfMockAt = (k, x, y) => (((y * 10) + 5) * ELF_MOCK.width + (8 + 80 * k + x) * 10 + 5) * 4;
+// 앞쪽 턱 72px 줄에서 밝은 그루터기 두 덩이를 찾아 그 사이 틈 가운데를 잰다(계절마다 색만 달라 밝기 80으로 가른다).
+// 틈 가운데가 출구 칸 가운데에 오도록 방 그림을 옆으로 미는 px를 돌려준다(그림 x = 원본 x + 민 px)
+const elfExitShift = (k) => {
+  const bright = (x) => { const s = elfMockAt(k, x, 72); return (ELF_MOCK.data[s] * 3 + ELF_MOCK.data[s + 1] * 6 + ELF_MOCK.data[s + 2]) / 10 >= 80; };
+  const runs = [];
+  for (let x = 8; x < 48; x++) if (bright(x)) { if (runs.length && runs.at(-1)[1] === x - 1) runs.at(-1)[1] = x; else runs.push([x, x]); }
+  if (runs.length !== 2) throw new Error(`나무집 방 ${k}: 앞 턱 그루터기를 둘 찾지 못했다 (${JSON.stringify(runs)})`);
+  const gap = (runs[0][1] + 1 + runs[1][0]) / 2; // 틈 [run0 끝+1, run1 시작) 가운데
+  return Math.round(ELF_EXIT[0] * T + T / 2 - gap);
+};
+const ELF_SHIFT = (() => {
+  const s = [0, 1, 4, 3].map(elfExitShift);
+  if (new Set(s).size !== 1) throw new Error(`나무집 방마다 출구 틈 자리가 다르다: ${s}`);
+  console.log(`고원 나무집 방: 그루터기 사이 틈을 출구 칸에 맞춰 ${s[0]}px 민다`);
+  return s[0];
+})();
 const ELF_ROOMS = [0, 1, 4, 3].map((k) => {
   const o = new PNG({ width: 56, height: 88 });
   for (let y = 0; y < 88; y++) for (let x = 0; x < 56; x++) {
-    const sk = (((y * 10) + 5) * ELF_MOCK.width + (8 + 80 * k + x) * 10 + 5) * 4;
+    const sx = x - ELF_SHIFT;
+    if (sx < 0 || sx >= 58) continue; // 원본 방 둘레 밖(왼쪽 끝)은 비워 둔다. 오른쪽 58까지는 방 사이 검은 여백이다
+    const sk = elfMockAt(k, sx, y);
     ELF_MOCK.data.copy(o.data, (y * 56 + x) * 4, sk, sk + 4);
   }
   return o;
@@ -1828,8 +1913,272 @@ for (const [y, runs] of [
   [9, [[4, 20]]], [10, [[14, 14]]],
 ]) for (const [a, b] of runs) for (let x = a; x <= b; x++) BARN_FLOOR.add(y * 100 + x);
 
+// 대장간 실내: Dwarven Workshop 완성본의 붉은 돌 큰 공방(셋째 줄 오른쪽, 152×152px = 19×19칸).
+// 화로·증기관·모루 작업대·연장 선반이 다 들어 있다. 출구는 아래 가운데 통로(8..10열)의 맨 아래 칸이다
+const DW_I = 'Minifantasy_Dwarven_Workshop_v1.0/Minifantasy_Dwarven_Workshop_Assets/Premades/Premade_Workshops/Separate_Layers/Interior';
+const DWI_G = stack(DW_I, ['Premade_Interior_j-floor.png', 'Premade_Interior_i-stairs.png']);
+const DWI_W = stack(DW_I, ['Premade_Interior_h-walls.png', 'Premade_Interior_g-chimneys.png']);
+const DWI_P = stack(DW_I, ['Premade_Interior_f-props_1.png', 'Premade_Interior_e-props_2.png']);
+const DWI_D = stack(DW_I, ['Premade_Interior_d-shadows.png', 'Premade_Interior_c-prop_shadows_and_lights.png']);
+
+// ── 살림집 방: Towns 1(옛 실내 조각)·Towns 2(회벽·벽돌 실내 조각)로 짜 맞춘다 ──
+// 조각 묶음(kit)마다 3×5칸짜리 작은 방 조각(nine: 왼쪽 위 px)이 있다: 0·1줄 윗벽, 2줄 옆벽+바닥, 3·4줄 아랫벽.
+// 이 조각을 가장자리·가운데로 나눠 늘려 방 틀을 그리고(9조각 늘리기), 바닥은 바닥 조각(floor) 8×8을 되풀이해 깐다.
+// 창(windows, 8×16)은 윗벽에 얹는다. 가구는 집 이름으로 정한 난수로 골라 놓아 집마다 배치가 다르다
+const T1I = 'Minifantasy_Towns_v3.0/_Legacy_Assets/(legacy2.1)Tileset/(Legacy2.1)Indoor';
+const T2B = 'Minifantasy_Towns2_v1.5/Minifantasy_Towns2_Assets/Buildings';
+const T1P = img('Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Props/Minifantasy_TownsProps.png');
+const T2P = img('Minifantasy_Towns2_v1.5/Minifantasy_Towns2_Assets/Props/Minifantasy_TownsIIProps.png');
+const T1_WIN = [[0, 104], [8, 104], [16, 104], [24, 104], [32, 104]];
+const T1_HOUSE1 = img(join(T1I, '(Legacy2.1)Minifantasy_TownsIndoorHouse1.png'));
+// 벽돌 묶음은 바닥 조각이 체크무늬뿐이라 살림집에 튄다. 바닥만 회벽 집 나무 바닥(floorIm)을 깐다
+const HOME_KITS = {
+  plaster: { im: T1_HOUSE1, nine: [8, 0], floor: [16, 16], windows: T1_WIN },
+  plaster2: { im: img(join(T1I, '(Legacy2.1)Minifantasy_TownsIndoorHouse2.png')), nine: [8, 0], floor: [16, 16], windows: T1_WIN },
+  stucco: { im: img(join(T2B, 'Stucco_Building/Indoor/Minifantasy_TownsIIStuccoBuildingIndoorTileset.png')), nine: [32, 8], floor: [40, 24], windows: [[24, 136], [40, 136], [56, 136], [64, 136]] },
+  brick: { im: img(join(T2B, 'Brick_Building/Indoor/Minifantasy_TownsIIBrickBuildingIndoorTileset.png')), nine: [24, 8], floor: [16, 16], floorIm: T1_HOUSE1, windows: [[16, 112]] },
+  brickTeal: { im: img(join(T2B, 'Brick_Building/Indoor/Minifantasy_TownsIIBrickBuildingIndoorTileset.png')), nine: [168, 8], floor: [16, 16], floorIm: T1_HOUSE1, windows: [[160, 112]] },
+};
+// 가구 조각 [그림, x, y, w, h]
+const HP = {
+  bed: [[T1P, 8, 361, 11, 15], [T1P, 24, 361, 11, 15], [T1P, 45, 361, 11, 15], [T1P, 61, 361, 11, 15]],
+  bedWide: [[T1P, 80, 361, 15, 13], [T1P, 97, 361, 15, 13]],
+  wardrobe: [[T1P, 34, 244, 11, 15], [T1P, 50, 244, 11, 15], [T1P, 66, 244, 11, 15], [T1P, 82, 244, 11, 15], [T1P, 98, 244, 11, 15]],
+  shelf: [[T1P, 40, 317, 8, 14], [T1P, 88, 317, 8, 14], [T1P, 136, 316, 8, 15], [T1P, 24, 320, 8, 11], [T1P, 72, 320, 8, 11], [T1P, 120, 320, 8, 11]],
+  shelfWide: [[T1P, 56, 341, 16, 14], [T1P, 128, 340, 16, 15], [T1P, 200, 340, 16, 15], [T1P, 32, 344, 16, 11], [T1P, 176, 344, 16, 11], [T1P, 104, 343, 16, 12]],
+  low: [[T1P, 8, 347, 16, 8], [T1P, 80, 347, 16, 8], [T1P, 152, 346, 16, 9]],
+  table: [[T1P, 24, 215, 16, 9], [T1P, 64, 215, 16, 9], [T1P, 104, 215, 16, 9], [T2P, 80, 40, 16, 16]],
+  painting: [[T1P, 10, 184, 12, 7], [T1P, 31, 184, 9, 8], [T1P, 48, 184, 8, 8], [T1P, 64, 184, 8, 8], [T1P, 10, 192, 12, 7], [T1P, 10, 200, 12, 7]],
+  sofa: [[T2P, 10, 27, 19, 9], [T2P, 10, 43, 12, 9]],
+  rug: [[T2P, 124, 4, 16, 16], [T2P, 124, 28, 16, 16], [T2P, 124, 52, 16, 16], [T2P, 124, 76, 16, 16], [T2P, 124, 100, 16, 16]],
+};
+// 가게 가구 [그림, x, y, w, h]. top = 윗벽 따라(왼쪽부터), mid = 계산대 반대편 진열대 줄, corner = 아래 구석
+const MCP = (x, y, w, h) => [MC_PROPS, x, y, w, h];
+const T1 = (x, y, w, h) => [T1P, x, y, w, h];
+const CRATE = [MCP(16, 56, 8, 7), MCP(32, 56, 8, 7)], CRATE_W = [MCP(17, 64, 14, 8), MCP(33, 64, 14, 8)], SACK = MCP(48, 56, 8, 8);
+const SHOP_LAYOUT = {
+  // 빵집: 돌 화덕 둘·빵 선반, 흰 보 덮은 진열 탁자
+  bakery: {
+    top: [T1(35, 120, 18, 24), T1(35, 120, 18, 24), T1(104, 343, 16, 12), T1(66, 244, 11, 15), CRATE[0]],
+    mid: [T1(91, 227, 11, 11), T1(107, 227, 11, 11), T1(123, 227, 11, 11), T1(75, 227, 11, 11)],
+    corner: [CRATE_W[0], SACK],
+  },
+  // 의원: 약장·약병 선반·약병 탁자
+  clinic: {
+    top: [T1(98, 244, 11, 15), T1(128, 340, 16, 15), T1(88, 317, 8, 14), T1(82, 244, 11, 15), T1(136, 316, 8, 15)],
+    mid: [T1(144, 212, 16, 12), T1(128, 208, 8, 16), T1(48, 210, 8, 14)],
+    corner: [T1(176, 344, 16, 11)],
+  },
+  // 방앗간: 곡식 자루와 상자 더미
+  mill: {
+    top: [CRATE_W[0], SACK, CRATE[0], CRATE_W[1], SACK, CRATE[1], CRATE_W[0]],
+    mid: [CRATE_W[1], SACK, CRATE[0], CRATE_W[0], SACK],
+    corner: [CRATE_W[1], CRATE[1]],
+  },
+  // 직물점: 옷장·붉은 천 선반, 천 펼친 탁자
+  cloth: {
+    top: [T1(34, 244, 11, 15), T1(200, 340, 16, 15), T1(50, 244, 11, 15), T1(152, 346, 16, 9)],
+    mid: [T1(104, 215, 16, 9), T1(88, 210, 8, 14), T1(64, 215, 16, 9)],
+    corner: [T1(32, 344, 16, 11)],
+  },
+};
+const MC_STAIRS = img('Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Interior/Separate_Layers/Premade_Interior_c-stairs.png');
+const COUNTER_TABLE = T1(24, 215, 16, 9); // 나무 탁자를 나란히 붙여 계산대로 쓴다
+const HOME_SIZE = { s: [13, 11], m: [15, 12], l: [17, 13] };
+function nameSeed(s) {
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+  return h >>> 0;
+}
+function seeded(seed) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function homeTemplate(name, spec) {
+  const [w, h] = HOME_SIZE[spec.size];
+  const kit = HOME_KITS[spec.kit];
+  const ex = w >> 1, ey = h - 2;
+  const up = spec.upstairs ? homeTemplate(name + ' 2층', spec.upstairs) : null;
+  return {
+    w, h, exit: [ex, ey],
+    ...(up ? { stairs: [1, 3], cellar: up, cellarSuffix: '2층' } : {}),
+    draw(ox, oy) {
+      const rnd = seeded(nameSeed(name));
+      const pick = (a) => a[Math.floor(rnd() * a.length)];
+      const X0 = ox * T, Y0 = oy * T;
+      const copyPx = (layer, im, sx, sy, dx, dy) => {
+        const s = (sy * im.width + sx) * 4;
+        if (im.data[s + 3] < 10) return;
+        const d = (dy * PW + dx) * 4;
+        for (let c = 0; c < 4; c++) C[layer].data[d + c] = im.data[s + c];
+      };
+      const put = (p, px, py, layer = 'prop') => over(C[layer], p[0], p[1], p[2], p[3], p[4], X0 + px, Y0 + py);
+      // 1) 바닥: 옆벽 칸까지 깐다(옆벽 그림은 얇아서 그 아래가 비어 보이지 않게). 출구 칸도 바닥
+      const floorCell = (cx, cy) => {
+        for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) copyPx('ground', kit.floorIm ?? kit.im, kit.floor[0] + x, kit.floor[1] + y, X0 + cx * T + x, Y0 + cy * T + y);
+      };
+      for (let cy = 2; cy <= h - 3; cy++) for (let cx = 0; cx < w; cx++) floorCell(cx, cy);
+      floorCell(ex, ey);
+      // 2) 방 틀(9조각 늘리기): 조각 열 0/1/2 = 왼쪽/가운데/오른쪽, 조각 줄 0·1 = 윗벽, 2 = 가운데, 3·4 = 아랫벽
+      for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+        const col = cx === 0 ? 0 : cx === w - 1 ? 2 : 1;
+        const row = cy <= 1 ? cy : cy >= h - 2 ? 3 + cy - (h - 2) : 2;
+        if (col === 1 && row === 2) continue; // 바닥 자리
+        if (cx === ex && cy === ey) continue; // 출구는 벽을 트였다
+        for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) copyPx('solid', kit.im, kit.nine[0] + col * T + x, kit.nine[1] + row * T + y, X0 + cx * T + x, Y0 + cy * T + y);
+      }
+      // 3) 벽 막기: 윗벽 두 줄·아랫벽(출구 빼고)·옆벽 열. 옆벽 칸은 바닥이 깔려 있으니 실내 통로 판정에서도 뺀다
+      for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+        const edge = cy <= 1 || cy >= h - 2 || cx === 0 || cx === w - 1;
+        if (!edge || (cx === ex && cy === ey)) continue;
+        forceSolid[I(ox + cx, oy + cy)] = 1;
+        NO_WALK.add(I(ox + cx, oy + cy));
+      }
+      // 4) 윗벽 창과 그림: 2칸 이상 띄워 창을 얹고, 사이사이에 액자를 건다
+      const win = pick(kit.windows);
+      const winCols = new Set();
+      for (let cx = 2 + Math.floor(rnd() * 2); cx <= w - 3; cx += 3 + Math.floor(rnd() * 2)) {
+        winCols.add(cx);
+        for (let y = 0; y < 16; y++) for (let x = 0; x < T; x++) copyPx('solid', kit.im, win[0] + x, win[1] + y, X0 + cx * T + x, Y0 + y);
+      }
+      // 5) 윗벽 따라 가구: 침대(넓은 침대 하나는 두 사람 몫)·옷장·선반을 섞어 왼쪽부터 늘어놓는다. 가운데 출구 열 앞은 비운다
+      const items = [];
+      let bedsLeft = spec.beds;
+      if (bedsLeft >= 2 && !spec.sparse && rnd() < 0.6) { items.push(['bed', pick(HP.bedWide)]); bedsLeft -= 2; }
+      while (bedsLeft-- > 0) items.push(['bed', pick(HP.bed)]);
+      if (spec.shop) for (const p of SHOP_LAYOUT[spec.shop].top) items.push(['furn', p]);
+      else if (!spec.sparse) {
+        items.push(['furn', pick(HP.wardrobe)]);
+        items.push(['furn', rnd() < 0.5 ? pick(HP.shelfWide) : pick(HP.shelf)]);
+        if (spec.size !== 's') items.push(['furn', pick(HP.shelf)]);
+      }
+      // 침대 무리와 가구 무리 가운데 어느 쪽을 왼쪽에 둘지
+      const beds = items.filter((i) => i[0] === 'bed'), furn = items.filter((i) => i[0] !== 'bed');
+      const row = spec.shop ? furn : rnd() < 0.5 ? [...beds, ...furn] : [...furn, ...beds];
+      const gapL = (ex - 1) * T, gapR = (ex + 2) * T; // 출구 열 위(ex-1..ex+1)는 비워 위아래로 다닌다
+      // 2층 계단: 왼쪽 위 구석(1열 2·3줄)에 Medieval_City 실내 나무 계단을 바닥층에 그린다. 아랫단(1,3)만 밟고 윗단(1,2)은 막는다
+      if (up) {
+        over(C.ground, MC_STAIRS, 16, 23, 9, 17, X0 + T, Y0 + 4 * T - 17);
+        forceProp[I(ox + 1, oy + 2)] = 1; NO_WALK.add(I(ox + 1, oy + 2));
+      }
+      let x = up ? 2 * T + 2 : T + 1;
+      const usedTop = up ? [[T, 2 * T]] : []; // 계단 위 윗벽에는 액자를 걸지 않는다
+      for (const [kind, p] of row) {
+        const pw = p[3];
+        if (x < gapR && x + pw > gapL) x = gapR + 1;
+        if (x + pw > (w - 1) * T - 1) break;
+        const bottom = kind === 'bed' ? 4 * T - 1 : 3 * T + 2; // 침대는 2·3줄, 옷장·선반은 벽에 붙여 2줄에 선다
+        put(p, x, bottom - p[4]);
+        if (kind !== 'bed') usedTop.push([x, x + pw]); // 옷장·선반은 윗벽까지 올라오니 그 앞에 액자를 걸지 않는다
+        // 화덕처럼 윗벽을 가리는 키 큰 가구 뒤의 창은 빼고 그 열을 맨 벽으로 다시 칠한다
+        if (p[4] >= 20) for (let cx = Math.floor(x / T); cx <= Math.floor((x + pw - 1) / T); cx++) {
+          if (!winCols.delete(cx)) continue;
+          for (let row = 0; row <= 1; row++) for (let y = 0; y < T; y++) for (let xx = 0; xx < T; xx++) copyPx('solid', kit.im, kit.nine[0] + T + xx, kit.nine[1] + row * T + y, X0 + cx * T + xx, Y0 + row * T + y);
+        }
+        x += pw + 2 + Math.floor(rnd() * 3);
+      }
+      // 침대·가구가 없는 윗벽 칸에 액자 (창 칸은 피한다)
+      for (let cx = 1; cx <= w - 2; cx++) {
+        if (winCols.has(cx) || winCols.has(cx - 1) || winCols.has(cx + 1) || rnd() < 0.55) continue;
+        if (usedTop.some(([a, b]) => cx * T + T > a - 2 && cx * T < b + 2)) continue;
+        const p = pick(HP.painting);
+        put(p, cx * T + ((T - p[3]) >> 1), T + 1, 'solid');
+        cx += 2;
+      }
+      if (spec.sparse) {
+        put(pick(HP.low), (w - 4) * T, (h - 3) * T);
+        return;
+      }
+      if (spec.shop) {
+        const L = SHOP_LAYOUT[spec.shop];
+        // 계산대: 출구 왼쪽 또는 오른쪽 한 줄에 나무 탁자를 붙여 놓는다. 벽 쪽 끝 한 칸과 출구 쪽 한 칸은 비워 안쪽으로 드나든다
+        const side = rnd() < 0.5 ? -1 : 1;
+        const cy = 5 + (spec.size === 'l' ? 1 : 0);
+        const [c0, c1] = side < 0 ? [2, ex - 2] : [ex + 2, w - 3];
+        for (let cx = c0; cx + 1 <= c1; cx += 2) put(COUNTER_TABLE, cx * T, (cy + 1) * T - 1 - COUNTER_TABLE[4]);
+        // 반대편: 진열대를 3칸 간격 줄로 (사이 줄·열은 비워 다닌다)
+        const [m0, m1] = side < 0 ? [ex + 2, w - 2] : [1, ex - 2];
+        let k = 0;
+        for (let ry = cy; ry <= h - 4; ry += 3) for (let cx = m0; cx + 1 <= m1; cx += 3) {
+          const p = L.mid[k++ % L.mid.length];
+          put(p, cx * T + ((2 * T - p[3]) >> 1), (ry + 1) * T - 1 - p[4]);
+        }
+        // 계산대 쪽 아래 구석
+        let cxp = side < 0 ? T + 2 : (w - 1) * T - 2;
+        for (const p of L.corner) {
+          if (side > 0) cxp -= p[3];
+          put(p, cxp, (h - 2) * T - 1 - p[4]);
+          if (side < 0) cxp += p[3] + 2; else cxp -= 2;
+        }
+        return;
+      }
+      // 6) 탁자 자리: 출구 열 왼쪽이나 오른쪽 가운데. 양탄자를 깔고 탁자와 의자 둘
+      const side = rnd() < 0.5 ? -1 : 1;
+      const tcx = ex + side * (spec.size === 's' ? 3 : 4), tcy = 5 + (spec.size === 'l' ? 1 : 0);
+      const tx = tcx * T - 4, ty = tcy * T;
+      const rug = pick(HP.rug), RW = 40, RH = 24, rx = tx - 12, ry = ty - 6;
+      for (let yy = 0; yy < RH; yy++) for (let xx = 0; xx < RW; xx++) {
+        const sx = xx < 5 ? xx : xx >= RW - 5 ? 16 - (RW - xx) : 5 + ((xx - 5) % 6);
+        const sy = yy < 5 ? yy : yy >= RH - 5 ? 16 - (RH - yy) : 5 + ((yy - 5) % 6);
+        copyPx('ground', rug[0], rug[1] + sx, rug[2] + sy, X0 + rx + xx, Y0 + ry + yy);
+      }
+      const table = pick(HP.table);
+      put(table, tx, ty + 9 - Math.min(table[4], 12));
+      put([MC_PROPS, 201, 176, 6, 8], tx - 7, ty + 1);
+      put([MC_PROPS, 209, 176, 6, 8], tx + table[3] + 1, ty + 1);
+      // 7) 반대편 아래 구석: 긴 의자나 소파, 낮은 장
+      const ox2 = side < 0 ? (w - 1) * T - 22 : T + 2;
+      put(rnd() < 0.5 ? pick(HP.sofa) : pick(HP.low), ox2, (h - 3) * T - 1);
+      if (spec.size !== 's') put(pick(HP.shelf), side < 0 ? T + 1 : (w - 2) * T, (h - 4) * T);
+    },
+  };
+}
+
 // 실내 방 템플릿 정의: 각 방의 원형 픽셀 + 통로/출구 문 위치
 const TPL = {
+  SMITHY: {
+    w: 19, h: 19, exit: [9, 18], stairs: [9, 6], // stairs = 지하(SMITHY_CELLAR)로 내려가는 계단 칸: 여기서 위로 걸으면 지하 출구로 넘어간다
+    draw(ox, oy) {
+      const r = { x: 256, y: 488, w: 152, h: 152 };
+      paint('ground', DWI_G, r, ox, oy);
+      artBlock('solid', DWI_W, r, ox, oy, 12, false);
+      artBlock('prop', DWI_P, r, ox, oy, 16, false);
+      paint('decor', DWI_D, r, ox, oy);
+      // 아래 가운데 통로(8..10열, 14..18줄)는 출구까지 비운다. 14줄은 문 위 벽 윗면이라 사람을 가리는 층으로 올린다
+      for (let y = 14; y <= 18; y++) for (let x = 8; x <= 10; x++) {
+        forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
+        movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
+        movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
+      }
+      // 위 가운데 계단 굴(8..10열, 4..6줄): 계단 아랫단 가운데(9,6)만 밟는 칸으로 두고 나머지는 막는다. 그 칸에서 위로 가면 지하로 내려간다
+      for (let y = 4; y <= 6; y++) for (let x = 8; x <= 10; x++) {
+        if (x === 9 && y === 6) { forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0; continue; }
+        forceProp[I(ox + x, oy + y)] = 1; NO_WALK.add(I(ox + x, oy + y));
+      }
+    },
+  },
+  // 대장간 지하: 같은 팩 붉은 돌 작은 공방(원본 128,520 88×112px, 11×14칸). 작업대 둘·화덕·양옆 계단.
+  // 아래 가운데 통로(4..6열, 9..13줄)가 출구이고, 출구에서 아래로 걸으면 대장간 계단 칸으로 올라간다
+  SMITHY_CELLAR: {
+    w: 11, h: 14, exit: [5, 13],
+    draw(ox, oy) {
+      const r = { x: 128, y: 520, w: 88, h: 112 };
+      paint('ground', DWI_G, r, ox, oy);
+      artBlock('solid', DWI_W, r, ox, oy, 12, false);
+      artBlock('prop', DWI_P, r, ox, oy, 16, false);
+      paint('decor', DWI_D, r, ox, oy);
+      for (let y = 9; y <= 13; y++) for (let x = 4; x <= 6; x++) {
+        forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
+        movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
+        movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
+      }
+    },
+  },
   BARN: {
     w: 28, h: 13, exit: [14, 11], px: 4,
     draw(ox, oy) {
@@ -1840,13 +2189,13 @@ const TPL = {
     },
   },
   ELF: {
-    w: 7, h: 11, exit: [3, 8],
+    w: 7, h: 11, exit: ELF_EXIT,
     draw(ox, oy) {
       over(C.ground, ELF_ROOMS[2], 0, 0, 56, 88, ox * T, oy * T);
       for (let y = 0; y < 11; y++) for (let x = 0; x < 7; x++) {
         const i = I(ox + x, oy + y), floor = x >= 1 && x <= 5 && y >= 4 && y <= 7;
         SEASON_GROUP.ground[i] = 3;
-        if (!floor && !(x === 3 && y === 8)) forceProp[i] = 1; // 벽: 빈 소품 칸으로 막는다
+        if (!floor && !(x === ELF_EXIT[0] && y === ELF_EXIT[1])) forceProp[i] = 1; // 벽: 빈 소품 칸으로 막는다
       }
       ELF_SWAP.push({ layer: 'ground', x0: ox, y0: oy, w: 7, h: 11, ims: ELF_ROOMS });
       ELF_FURN.forEach((cells, si) => { for (const [x, y] of cells) obj(SEASON_NAMES[si], 'seasonBlock', ox + x, oy + y); });
@@ -1956,6 +2305,62 @@ const TPL = {
       }
     },
   },
+  // 중앙 여관: 바깥(빨간 쌍첨탑 돌집, mc[8])과 같은 Medieval_City 돌집 실내(MC_R)에서 아래 두 작은 방과 복도 칸막이를 걷어
+  // 위 홀과 이어진 넓은 술집 홀로 만든다. 걷어 낸 자리는 위 홀 바닥 무늬로 메우고, 같은 팩 소품(Props.png)의
+  // 둥근 탁자·네모 탁자·의자·긴 의자를 놓는다. 가운데 복도(7..9열)는 출구에서 위 홀까지 비워 둔다
+  TAVERN: {
+    w: 17, h: 17, exit: [8, 15],
+    draw(ox, oy) {
+      const r = { x: 144, y: 0, w: 136, h: 136 };
+      // 걷어 낼 칸막이 자리(방 안쪽 칸): 2..14열 × 7..12줄
+      const HX0 = 2, HX1 = 14, HY0 = 7, HY1 = 12;
+      const inHall = (DX, DY) => {
+        const cx = Math.floor(DX / T) - ox, cy = Math.floor(DY / T) - oy;
+        return cx >= HX0 && cx <= HX1 && cy >= HY0 && cy <= HY1;
+      };
+      const outside = (_r, _g, _b, DX, DY) => !inHall(DX, DY);
+      paint('ground', MCI_G, r, ox, oy);
+      // 바닥 메우기: 위 홀의 깨끗한 바닥 16×16px(방 안 24,40)을 되풀이해 깐다
+      for (let py = HY0 * T; py <= HY1 * T + T - 1; py++) for (let px = HX0 * T; px <= HX1 * T + T - 1; px++) {
+        const s = ((r.y + 40 + (py % 16)) * MCI_G.width + r.x + 24 + (px % 16)) * 4;
+        const d = ((oy * T + py) * PW + ox * T + px) * 4;
+        for (let c = 0; c < 4; c++) C.ground.data[d + c] = MCI_G.data[s + c];
+      }
+      paint('solid', MCI_W, r, ox, oy, { keep: outside });
+      paint('prop', MCI_P, r, ox, oy, { keep: outside });
+      paint('decor', MCI_DR, r, ox, oy, { keep: outside });
+      paint('decor', MCI_D, r, ox, oy, { keep: outside });
+      // 벽 칸 막기: 남은 벽 그림으로 정한다(걷어 낸 자리는 그림이 없어 열린다)
+      for (let cy = 0; cy < 17; cy++) for (let cx = 0; cx < 17; cx++) {
+        let n = 0;
+        for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (C.solid.data[(((oy + cy) * T + py) * PW + (ox + cx) * T + px) * 4 + 3] > 40) n++;
+        if (n >= 12) forceSolid[I(ox + cx, oy + cy)] = 1;
+      }
+      // 가운데 복도 출구(7..9, 12..15)는 MC_R과 같이 비운다
+      for (let y = 12; y <= 15; y++) for (let x = 7; x <= 9; x++) {
+        forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
+        movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
+        movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
+      }
+      // 소품: [Props.png 사각형, 방 안 px 좌표(왼쪽 위)]
+      const ROUND = { x: 320, y: 168, w: 16, h: 17 }, SQUARE = { x: 272, y: 168, w: 16, h: 16 }, BENCH = { x: 232, y: 176, w: 16, h: 8 };
+      const CHAIR_R = { x: 201, y: 176, w: 6, h: 8 }, CHAIR_L = { x: 209, y: 176, w: 6, h: 8 }, CHAIR_F = { x: 185, y: 175, w: 6, h: 9 };
+      const put = (rc, px, py) => over(C.prop, MC_PROPS, rc.x, rc.y, rc.w, rc.h, ox * T + px, oy * T + py);
+      for (const tx of [24, 96]) {
+        // 위쪽 둥근 탁자(7..9줄)와 양옆 의자, 아래쪽 네모 탁자(11..12줄)와 양옆 의자. 사이 한 줄은 지나다닌다
+        put(ROUND, tx, 58);
+        put(CHAIR_R, tx - 7, 63);
+        put(CHAIR_L, tx + 17, 63);
+        put(SQUARE, tx, 86);
+        put(CHAIR_R, tx - 7, 90);
+        put(CHAIR_L, tx + 17, 90);
+      }
+      // 위 홀 계단 아래 빈 벽가에 긴 의자, 출구 앞 양옆에 손님 의자
+      put(BENCH, 28, 44);
+      put(CHAIR_F, 50, 100);
+      put(CHAIR_F, 80, 100);
+    },
+  },
   SCHOOL: {
     w: 20, h: 17, exit: [10, 14],
     draw(ox, oy) {
@@ -1981,24 +2386,9 @@ const TPL = {
       artBlock('solid', WWI_W, r, ox, oy, 12, false);
       artBlock('prop', WWI_P, r, ox, oy, 16, false);
       paint('decor', WWI_DR, r, ox, oy);
+      WW_OVERLAY.push({ ox, oy, r, px: DRAW_PX, extra: [] });
       paint('decor', WWI_D, r, ox, oy);
       for (let y = 11; y <= 14; y++) for (let x = 5; x <= 8; x++) {
-        forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
-        movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
-        movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
-      }
-    },
-  },
-  SALOON: {
-    w: 12, h: 15, exit: [5, 13], px: -4,
-    draw(ox, oy) {
-      const r = { x: 128, y: 8, w: 96, h: 120 };
-      paint('ground', WWI_G, r, ox, oy);
-      artBlock('solid', WWI_W, r, ox, oy, 12, false);
-      artBlock('prop', WWI_P, r, ox, oy, 16, false);
-      paint('decor', WWI_DR, r, ox, oy);
-      paint('decor', WWI_D, r, ox, oy);
-      for (let y = 11; y <= 14; y++) for (let x = 4; x <= 7; x++) {
         forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
         movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
         movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
@@ -2013,6 +2403,7 @@ const TPL = {
       artBlock('solid', WWI_W, r, ox, oy, 12, false);
       artBlock('prop', WWI_P, r, ox, oy, 16, false);
       paint('decor', WWI_DR, r, ox, oy);
+      WW_OVERLAY.push({ ox, oy, r, px: DRAW_PX, extra: [] });
       paint('decor', WWI_D, r, ox, oy);
       for (const [rx, ry, rw, rh] of [[2, 5, 8, 4], [4, 10, 4, 4]]) {
         for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) {
@@ -2021,6 +2412,9 @@ const TPL = {
           movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
         }
       }
+      // 호텔 실내 그림에는 출입문이 없다(아래 벽에 창문만 셋). 같은 팩의 검은 겹문(81,102 14×16)을 출구 칸(5열) 가운데에,
+      // 아래 끝을 12줄 바닥에 맞춰 붙인다. 가운데 창문 자리는 출구 통로라 벽째 장식층으로 내려가 문 밑에 가린다
+      WW_OVERLAY.at(-1).extra.push({ sx: 81, sy: 102, w: 14, h: 16, dx: 5 * T + 4 - 7, dy: 13 * T - 16 });
     },
   },
   SHERIFF: {
@@ -2031,6 +2425,7 @@ const TPL = {
       artBlock('solid', WWI_W, r, ox, oy, 12, false);
       artBlock('prop', WWI_P, r, ox, oy, 16, false);
       paint('decor', WWI_DR, r, ox, oy);
+      WW_OVERLAY.push({ ox, oy, r, px: DRAW_PX, extra: [] });
       paint('decor', WWI_D, r, ox, oy);
       for (let y = 9; y <= 12; y++) for (let x = 3; x <= 6; x++) {
         forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
@@ -2047,6 +2442,7 @@ const TPL = {
       artBlock('solid', WWI_W, r, ox, oy, 12, false);
       artBlock('prop', WWI_P, r, ox, oy, 16, false);
       paint('decor', WWI_DR, r, ox, oy);
+      WW_OVERLAY.push({ ox, oy, r, px: DRAW_PX, extra: [] });
       paint('decor', WWI_D, r, ox, oy);
       for (let y = 7; y <= 12; y++) for (let x = 4; x <= 7; x++) {
         forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
@@ -2063,6 +2459,7 @@ const TPL = {
       artBlock('solid', WWI_W, r, ox, oy, 12, false);
       artBlock('prop', WWI_P, r, ox, oy, 16, false);
       paint('decor', WWI_DR, r, ox, oy);
+      WW_OVERLAY.push({ ox, oy, r, px: DRAW_PX, extra: [] });
       paint('decor', WWI_D, r, ox, oy);
       for (let y = 9; y <= 12; y++) for (let x = 2; x <= 5; x++) {
         forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
@@ -2073,29 +2470,66 @@ const TPL = {
   },
 };
 
-// 실내에서 서 있는 물건(벽 기둥·칸막이 끝·탁자·화분 등)은 바닥에 닿는 맨 아랫줄(받침)만 막는다.
+// 실내에서 서 있는 물건(벽 기둥·칸막이 끝·탁자·화분 등)은 바닥에 닿는 맨 아랫줄(받침)만 막는다(그림이 얇아도 막는다).
 // 그림이 한 칸에 조금만 걸쳐도(12~16px) 막힌 칸이 되던 탓에 방이 둘로 갈라지거나 옆방으로 못 가던 것을 푼다.
 // 그 위로 겹친 칸은 바닥이 깔려 있으면 type walk 오브젝트로 적어, 게임(map/map.ts)이 지나갈 수 있는 바닥으로 잇는다
 /** 받침 위로 지나가는 칸(walk)을 만들지 않는 칸: 방 템플릿이 직접 막은 가구 */
 const NO_WALK = new Set();
-function roomWalkCells(rx, ry, w, h) {
+let roomFeet = 0, roomFeetKept = 0;
+function roomWalkCells(rx, ry, w, h, ex, ey) {
   const alphaAt = (layer, px, py) => C[layer].data[(py * PW + px) * 4 + 3] > 40;
   const count = (layer, cx, cy, y0 = 0, y1 = T) => {
     let n = 0;
     for (let py = cy * T + y0; py < cy * T + y1; py++) for (let px = cx * T; px < cx * T + T; px++) if (alphaAt(layer, px, py)) n++;
     return n;
   };
+  const walkSet = new Set(), feet = [];
+  for (let y = ry; y < ry + h; y++) for (let x = rx; x < rx + w; x++) {
+    const i = I(x, y);
+    const inRoom = !NO_WALK.has(i) && count('ground', x, y) >= 32 && count('solid', x, y) < 24;
+    if (!inRoom) continue;
+    // 소품 받침 = 가구 덩어리의 그 열 맨 아랫줄: 이 칸에 소품 그림이 조금이라도(4px) 있고 아래 칸에는 없다.
+    // 다리 달린 탁자·의자처럼 아랫줄 그림이 얇아도 막는다(예전엔 아래 3줄이 꽉 차야 받침으로 봐서 탁자를 통째로 지나갔다)
+    if (count('prop', x, y) >= 4 && count('prop', x, y + 1) < 4) feet.push(i);
+    // 받침 위로 겹친 칸(벽 모서리에 몇 픽셀 걸친 칸·가구 윗부분)은 뒤로 지나간다. 벽이 반 칸 넘게 찬 칸은 그대로 막는다
+    else if (count('solid', x, y) + count('prop', x, y) >= 10) walkSet.add(i);
+  }
+  // 받침을 막아 방이 갈라지면 안 된다(좁은 통로 옆 의자·문틀 소품 등). 게임(map.ts warpRoomFloors)과 같은 규칙으로
+  // 출구 위 칸에서 닿는 바닥을 세어 두고, 받침을 하나씩 막아 보며 닿는 바닥이 그 칸 말고도 줄면 그 받침은 열어 둔다
+  const feetSet = new Set(feet), blocked = new Set();
+  const open = (x, y) => {
+    if (x < rx || y < ry || x >= rx + w || y >= ry + h) return false;
+    const i = I(x, y);
+    if (blocked.has(i) || !count('ground', x, y)) return false;
+    if ((x === ex && (y === ey || y === ey - 1)) || walkSet.has(i) || feetSet.has(i)) return true;
+    return !(forceSolid[i] || count('solid', x, y) >= 10) && !(forceProp[i] || count('prop', x, y) >= 10);
+  };
+  const reach = () => {
+    const seen = new Set([I(ex, ey - 1)]), q = [[ex, ey - 1]];
+    for (let k = 0; k < q.length; k++) {
+      const [x, y] = q[k];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy, i = I(X, Y);
+        if (!seen.has(i) && !(X === ex && Y === ey) && open(X, Y)) { seen.add(i); q.push([X, Y]); }
+      }
+    }
+    return seen.size;
+  };
+  let cur = reach();
+  for (const i of feet) {
+    blocked.add(i);
+    const r = reach();
+    if (r < cur - 1) blocked.delete(i); else cur = r;
+  }
+  for (const i of feet) {
+    if (blocked.has(i)) { forceProp[i] = 1; roomFeet++; } // 얇은 그림이라 소품 칸이 안 생기는 자리도 있어 강제로 막는다
+    else { walkSet.add(i); roomFeetKept++; }
+  }
   const runs = [];
   for (let y = ry; y < ry + h; y++) {
     let start = -1;
     for (let x = rx; x <= rx + w; x++) {
-      let walk = false;
-      // 벽(구조물)이 반 칸 넘게 찬 칸은 그대로 막는다. 벽 모서리에 몇 픽셀 걸친 칸과 소품 칸만 본다
-      if (x < rx + w && !NO_WALK.has(I(x, y)) && count('ground', x, y) >= 32 && count('solid', x, y) < 24 && count('solid', x, y) + count('prop', x, y) >= 10) {
-        // 소품 받침: 아래 칸에는 소품 그림이 거의 없고, 이 칸 아랫부분(아래 3줄)이 꽉 차 있다
-        const foot = count('prop', x, y + 1) < 10 && count('prop', x, y, T - 3, T) >= 8;
-        walk = !foot;
-      }
+      const walk = x < rx + w && walkSet.has(I(x, y));
       if (walk && start < 0) start = x;
       if (!walk && start >= 0) { runs.push([start, y, x - start]); start = -1; }
     }
@@ -2104,7 +2538,12 @@ function roomWalkCells(rx, ry, w, h) {
   return runs.reduce((a, r) => a + r[2], 0);
 }
 
+// 살림집 방 틀 (HOME_ROOMS → homeTemplate)
+for (const [name, spec] of Object.entries(HOME_ROOMS)) TPL['HOME:' + name] = homeTemplate(name, spec);
+
 // 워프 방들을 y >= 248 영역에 빈틈없이(각 방 사이 16칸 검은 여백) 배치
+// 지도 남쪽 끝 큰 나무 수관 등 야외 그림이 OUTDOOR_H 아래(워프 실내 구역)로 늘어져 첫 줄 방에 겹친다. 방을 그리기 전에 지운다
+for (const layer of Object.values(C)) layer.data.fill(0, OUTDOOR_H * T * PW * 4);
 let rx = 8, ry = WARP_Y0, rowH = 0, roomWalked = 0;
 for (const b of buildings) {
   const t = TPL[b.tpl] ?? TPL.MC_L;
@@ -2117,32 +2556,67 @@ for (const b of buildings) {
   DRAW_PX = t.px ?? 0;
   t.draw(rx, ry);
   DRAW_PX = 0;
-  roomWalked += roomWalkCells(rx, ry, t.w, t.h);
+  roomWalked += roomWalkCells(rx, ry, t.w, t.h, rx + t.exit[0], ry + t.exit[1]);
   const ex = rx + t.exit[0], ey = ry + t.exit[1];
   forceSolid[I(ex, ey)] = 0; forceProp[I(ex, ey)] = 0;
   forceSolid[I(ex, ey - 1)] = 0; forceProp[I(ex, ey - 1)] = 0;
   objects.push({ name: b.name, type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
   obj(`${b.name} 출구`, 'warpExit', ex, ey);
+  const below = t.cellar ?? (t.stairs ? TPL.SMITHY_CELLAR : null), suffix = t.cellarSuffix ?? '지하';
+  if (below) obj(`${b.name} ${suffix} 계단`, 'warpExit', rx + t.stairs[0], ry + t.stairs[1]);
   rx += t.w + 16;
   rowH = Math.max(rowH, t.h);
+  // 지하·2층이 있는 방(대장간 지하, 가게 2층 살림방)은 바로 뒤에 그 방을 놓는다. 게임(map.ts)이 같은 건물의 두 번째 방으로 잇는다
+  if (below) {
+    const c = below;
+    if (rx + c.w + 8 > W) { rx = 8; ry += rowH + 14; rowH = 0; }
+    c.draw(rx, ry);
+    roomWalked += roomWalkCells(rx, ry, c.w, c.h, rx + c.exit[0], ry + c.exit[1]);
+    const cx = rx + c.exit[0], cy = ry + c.exit[1];
+    forceSolid[I(cx, cy)] = 0; forceProp[I(cx, cy)] = 0;
+    forceSolid[I(cx, cy - 1)] = 0; forceProp[I(cx, cy - 1)] = 0;
+    objects.push({ name: `${b.name} ${suffix}`, type: 'warp', x: rx * T, y: ry * T, w: c.w * T, h: c.h * T });
+    obj(`${b.name} ${suffix} 출구`, 'warpExit', cx, cy);
+    rx += c.w + 16;
+    rowH = Math.max(rowH, c.h);
+  }
 }
-// 주인공 축사: 바깥 건물은 없다(목수가 지어 주면 게임이 '축사 터'에 세운다, village/livestock.ts).
-// 실내 방만 미리 만들어 두고, 게임이 완공 때 축사 문과 이 방을 잇는다
-{
+// 서부 실내 문·창문을 벽 위로 (WW_OVERLAY 설명 참고). 걷는 칸은 이미 정해졌으므로 그림만 바뀐다
+function applyWWOverlay({ ox, oy, r, px, extra }) {
+  const put = (sx, sy, dx, dy) => {
+    if (sx < 0 || sy < 0 || sx >= WWI_DR.width || sy >= WWI_DR.height || dx < 0 || dy < 0 || dx >= PW || dy >= PH) return;
+    const s = (sy * WWI_DR.width + sx) * 4, a = WWI_DR.data[s + 3] / 255;
+    if (!a) return;
+    const d = (dy * PW + dx) * 4;
+    for (const layer of ['decor', 'solid']) {
+      const D = C[layer].data, da = D[d + 3] / 255;
+      if (layer === 'solid' && !da) continue; // 벽이 없는 자리는 장식층만
+      const na = a + da * (1 - a);
+      for (let c = 0; c < 3; c++) D[d + c] = Math.round((WWI_DR.data[s + c] * a + D[d + c] * da * (1 - a)) / na);
+      D[d + 3] = Math.round(na * 255);
+    }
+  };
+  for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) put(r.x + x, r.y + y, ox * T + px + x, oy * T + y);
+  for (const e of extra) for (let y = 0; y < e.h; y++) for (let x = 0; x < e.w; x++) put(e.sx + x, e.sy + y, ox * T + px + e.dx + x, oy * T + e.dy + y);
+}
+WW_OVERLAY.forEach(applyWWOverlay);
+// 축사 실내: 바깥 건물은 없다(게임이 축사 자리에 세운다, village/livestock.ts).
+// 같은 Farm 헛간 방을 주인공 몫 하나와 마을 몫 여분 셋으로 미리 만들어 두고, 게임이 축사를 세울 때 문과 방을 잇는다
+for (const name of ['주인공 축사', '마을 축사 1', '마을 축사 2', '마을 축사 3']) {
   const t = TPL.BARN;
   if (rx + t.w + 8 > W) { rx = 8; ry += rowH + 14; rowH = 0; }
-  if (ry + t.h >= H) throw new Error(`워프 실내 공간 부족: 주인공 축사 ry=${ry}`);
+  if (ry + t.h >= H) throw new Error(`워프 실내 공간 부족: ${name} ry=${ry}`);
   DRAW_PX = t.px;
   t.draw(rx, ry);
   DRAW_PX = 0;
   const ex = rx + t.exit[0], ey = ry + t.exit[1];
-  objects.push({ name: '주인공 축사', type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
-  obj('주인공 축사 출구', 'warpExit', ex, ey);
+  objects.push({ name, type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
+  obj(name + ' 출구', 'warpExit', ex, ey);
   rx += t.w + 16;
   rowH = Math.max(rowH, t.h);
 }
 
-console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸`);
+console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸, 막은 가구 받침 ${roomFeet}칸 (막으면 방이 갈라져 열어 둔 받침 ${roomFeetKept}칸)`);
 
 // 하늘섬: 다 자란 하늘줄기를 타고 오르면 닿는 곳 (게임 player/skyIsland.ts). 아직 아무것도 없다.
 // 워프 방들 뒤 빈자리에 하늘빛 바탕을 깔고, 가운데에 봄 풀밭 섬 하나를 띄운다. 섬 땅만 walk로 연다

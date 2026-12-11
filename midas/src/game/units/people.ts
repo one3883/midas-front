@@ -5,7 +5,7 @@ import { R, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, pass, pillarH, prostheticH, wizardH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, hideout, houses, lodgeH, parentsH, pass, pillarH, prostheticH, wizardH } from '../map/map';
 import { addChronicle } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
@@ -228,7 +228,23 @@ export function initPeople() {
   addFisherFamily();
   addWizardFamily();
   addProstheticMaker();
+  markLordHouses();
   initLifeStories();
+}
+
+/**
+ * 새 판: 식구 없는 빈집은 영주 소유다 (가게로 옮겨 간 네 일가의 옛 집 등). 이주민이 영주에게 값을 치르고 산다
+ * (village/lodging.ts buyLordHouse). 주인공 집, 6장에 부모가 옮겨 갈 부모님 집, 아무도 살지 않는 움막(나무꾼 집),
+ * 현자의 집, 외지인 숙소는 빼고, 남은 돈은 0으로 둔다.
+ */
+export function markLordHouses() {
+  const keep = new Set<Building | null>([hideout, parentsH, pillarH, lodgeH]);
+  for (const h of houses) {
+    if (keep.has(h) || h.name === '주인공 집' || family(h).length) continue;
+    h.lordOwned = true;
+    h.householdLabel = '영주 소유 빈집';
+    h.money = 0;
+  }
 }
 
 /**

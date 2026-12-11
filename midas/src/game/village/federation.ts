@@ -258,7 +258,7 @@ export function checkIntrusion() {
   if (!res.length) {
     if (houses.includes(bl) && !family(bl).length && P.squatLog !== b) {
       P.squatLog = b;
-      log('빈집이다. 먼지 냄새가 난다. 아무도 쫓아내지 않는다.');
+      log(bl.lordOwned ? '영주 소유 빈집이다. 문간에 영주의 인장이 찍힌 팻말이 걸려 있다. 들어와 살 사람은 영주에게 값을 치르라고 적혀 있다.' : '빈집이다. 먼지 냄새가 난다. 아무도 쫓아내지 않는다.');
     }
     return;
   }

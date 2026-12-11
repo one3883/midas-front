@@ -278,6 +278,29 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     b.warp = { x: warpR.x, y: warpR.y, w: warpR.w, h: warpR.h, exit: [ex, ey] };
     warpIn.set(I(...door), [ex, ey]);
     warpOut.set(I(ex, ey), [door[0], door[1]]);
+    // 지하·2층 방('이름 지하'/'이름 2층', 출구 '… 출구'): 아래층 방의 계단 칸('… 계단')과 짝 문으로 잇고 같은 건물로 친다
+    const suffix = ['지하', '2층'].find((k) => warpByName.has(`${name} ${k}`));
+    const cellarR = suffix ? warpByName.get(`${name} ${suffix}`) : undefined;
+    const cellarEx = suffix ? warpExitByName.get(`${name} ${suffix} 출구`) : undefined;
+    const stairs = suffix ? warpExitByName.get(`${name} ${suffix} 계단`) : undefined;
+    if (cellarR && cellarEx && stairs) {
+      const cseen = warpRoomFloors(cellarR, cellarEx[0], cellarEx[1]);
+      for (let cy = cellarR.y; cy < cellarR.y + cellarR.h; cy++) {
+        for (let cx = cellarR.x; cx < cellarR.x + cellarR.w; cx++) {
+          const i = I(cx, cy);
+          bidA[i] = b.id;
+          structBid[i] = b.id;
+          if (cseen.has(i)) {
+            tile[i] = FLOOR;
+            b.floors.push([cx, cy]);
+          } else tile[i] = props[i] ? STALL : WALL;
+        }
+      }
+      tile[I(...cellarEx)] = DOOR;
+      b.cellar = { ...cellarR, exit: cellarEx, stairs };
+      warpIn.set(I(...stairs), cellarEx);
+      warpOut.set(I(...cellarEx), stairs);
+    }
   } else if (comp) {
     const cand = new Set<number>();
     for (const c of comp) {
@@ -379,10 +402,14 @@ export function applySeasonRooms(season: string) {
   for (const i of seasonBlocks.get(season) ?? []) tile[i] = STALL;
 }
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
-for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '정거장 숙소']) {
+// 경비대장 식구는 경비 초소에 산다. 정거장 숙소는 집이 아니라 외지인·이주민이 방값을 내고 묵는 숙소다 (village/lodging.ts)
+// 가게 넷(빵집·의원·방앗간·직물점)은 가게를 꾸리는 일가가 2층 살림방에 산다 (Building.cellar)
+for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '경비 초소', '빵집', '의원', '방앗간', '직물점']) {
   const b = B.find(x => x.name === name);
   if (b) houses.push(b);
 }
+/** 정거장 숙소: 무역주 상인·기사·징세관·외지 헌터와 집 없는 이주민이 하룻밤 방값을 내고 자는 곳 */
+export const lodgeH = B.find(b => b.name === '정거장 숙소') ?? null;
 export const lordH = B.find(b => b.name === '마을 회관')!;
 export const millH = B.find(b => b.name === '방앗간')!;
 export const smithyH = B.find(b => b.name === '대장간')!;
@@ -467,11 +494,11 @@ export const BIG_TREES: readonly { id: number; kind: BigTreeKind; sx: number; px
 export const BARN_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'barnLot').map(rectOf);
 
-/** 주인공 축사 실내 방 (생성기 '주인공 축사' warp, Farm 헛간 그림). 바깥 축사는 없고, 목수가 축사 터에 지어 주면
- *  village/livestock.ts applyBarnBuilding이 축사 문과 이 방을 잇는다. 그 전에는 아무도 들어갈 수 없다 */
-export const BARN_ROOM: { x: number; y: number; w: number; h: number; exit: Pos; floors: Pos[] } | null = (() => {
-  const r = warpByName.get('주인공 축사');
-  const ex = warpExitByName.get('주인공 축사 출구');
+export type BarnRoom = { x: number; y: number; w: number; h: number; exit: Pos; floors: Pos[] };
+/** 생성기가 만든 Farm 헛간 워프 방 하나(이름 name, 출구 'name 출구')를 읽어 바닥·벽 칸을 정한다 */
+function barnRoom(name: string): BarnRoom | null {
+  const r = warpByName.get(name);
+  const ex = warpExitByName.get(name + ' 출구');
   if (!r || !ex) return null;
   const seen = warpRoomFloors(r, ex[0], ex[1]);
   const floors: Pos[] = [];
@@ -482,7 +509,12 @@ export const BARN_ROOM: { x: number; y: number; w: number; h: number; exit: Pos;
   }
   tile[I(ex[0], ex[1])] = DOOR;
   return { ...r, exit: ex, floors };
-})();
+}
+/** 주인공 축사 실내 방. 바깥 축사는 없고, 목수가 축사 터에 지어 주면
+ *  village/livestock.ts applyBarnBuilding이 축사 문과 이 방을 잇는다. 그 전에는 아무도 들어갈 수 없다 */
+export const BARN_ROOM = barnRoom('주인공 축사');
+/** 마을 집 축사 몫 헛간 방(같은 그림 여분). 집 축사가 설 때 비어 있는 방 하나를 골라 잇는다 */
+export const VILLAGE_BARN_ROOMS: BarnRoom[] = [1, 2, 3].map((k) => barnRoom(`마을 축사 ${k}`)).filter((r): r is BarnRoom => !!r);
 /** 게임 중에 이은 워프 문 칸 (축사). 새 게임·불러오기 때 지운다 */
 export const dynamicWarps = new Set<number>();
 
@@ -500,7 +532,9 @@ export function resetDynamicBuildings() {
   dynamicGround.clear();
   for (const i of dynamicWarps) { warpIn.delete(i); warpOut.delete(i); }
   dynamicWarps.clear();
-  if (BARN_ROOM) for (let cy = BARN_ROOM.y; cy < BARN_ROOM.y + BARN_ROOM.h; cy++) for (let cx = BARN_ROOM.x; cx < BARN_ROOM.x + BARN_ROOM.w; cx++) bidA[I(cx, cy)] = -1;
+  for (const r of [BARN_ROOM, ...VILLAGE_BARN_ROOMS]) {
+    if (r) for (let cy = r.y; cy < r.y + r.h; cy++) for (let cx = r.x; cx < r.x + r.w; cx++) bidA[I(cx, cy)] = -1;
+  }
   for (const lot of SOUTH_BUILD_LOTS) {
     for (let dy = 0; dy < lot.h; dy++) {
       for (let dx = 0; dx < lot.w; dx++) {
