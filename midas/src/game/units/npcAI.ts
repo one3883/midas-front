@@ -22,8 +22,8 @@ import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, cor
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
 import { nameMoment } from '../player/transform';
-import { seen } from '../render/screen';
 import { log } from '../ui/log';
+import { awareOf } from '../village/awareness';
 import { arrestPlayer, confrontCriminal, knightGlow } from '../village/federation';
 import { stepTheft } from '../village/economy';
 import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
@@ -406,7 +406,7 @@ function inspectCorpseDuty(n: Npc): boolean {
     if (c.plan === 'bury') {
       c.claimAt = Math.min(c.claimAt, G.mins);
       n.speech = { kind: 'alarm', text: '여기서 변을 당했군… 식구에게 알린다.', until: G.mins + 80 };
-      if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 살핀 뒤 식구에게 부고를 보낸다.`);
+      if (n.home === P.home || c.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 시신을 살핀 뒤 식구에게 부고를 보낸다.`);
     } else if (c.plan === 'burn') {
       n.speech = { kind: 'alarm', text: '주변이 잠잠해지면 바로 치워야겠다.', until: G.mins + 80 };
     } else {
@@ -489,7 +489,7 @@ export function stepNpc(n: Npc, h: number) {
     const g = G.npcs.find((x) => x.job === '경비병' && plan(x, h).duty && cheb(x, n) <= 1);
     if (g && !n.fedByPlayer && chance(0.2)) {
       removeNpc(n);
-      log(`${J(who(g), '이', '가')} 도망친 아이를 붙잡았다. 연방에 넘겨진다.`);
+      if (n.home === P.home || g.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(g), '이', '가')} 도망친 아이를 붙잡았다. 연방에 넘겨진다.`);
       rumor('도망친 금광인 애가 잡혔대.');
       return;
     }
@@ -503,11 +503,12 @@ export function stepNpc(n: Npc, h: number) {
     if (!n.stole && marketT.some(([x, y]) => x === n.x && y === n.y)) {
       n.stole = true;
       n.key = null;
-      if (seen(n.x, n.y)) log('아이가 좌판에서 빵 한 덩이를 낚아채 달아난다.');
+      if (n.home === P.home || awareOf(n.x, n.y, 'sight')) log('아이가 좌판에서 빵 한 덩이를 낚아채 달아난다.');
     }
     if (n.x === EXIT_E[0] && n.y === EXIT_E[1]) {
       removeNpc(n);
-      log('도망친 아이가 강둑길 너머로 사라졌다.');
+      if (n.home === P.home || awareOf(n.x, n.y, 'sight')) log('도망친 아이가 강둑길 너머로 사라졌다.');
+      else rumor('도망친 아이가 강둑길 너머로 갔다더라.');
     }
     return;
   }
@@ -672,7 +673,9 @@ export function stepNpc(n: Npc, h: number) {
         n.dew = 0;
         f.sleep = 90;
         f.provoked = true;
-        log(`${J(who(n), '이', '가')} 사흘 이슬을 뒤틀린 자에게 뿌린다. 거구가 무릎을 꿇고 잠든다.`);
+        if (n.home === P.home || f.originHome === P.home || awareOf(f.x, f.y, 'sight')) {
+          log(`${J(who(n), '이', '가')} 사흘 이슬을 뒤틀린 자에게 뿌린다. 거구가 무릎을 꿇고 잠든다.`);
+        } else rumor('사흘 이슬을 맞은 뒤틀린 자가 무릎을 꿇고 잠들었대.');
       } else {
         f.provoked = true;
         humanAttack(n, f);
@@ -760,7 +763,13 @@ export function stepNpc(n: Npc, h: number) {
         if (n.alarm === 'foe') {
           const f = G.foes.filter((o) => o.aggr || o.provoked).sort((a, b) => cheb(n, a) - cheb(n, b))[0];
           if (f) f.hunted = true;
-          log(`${J(who(n), '이', '가')} ${nearOutdoorGuard ? '가까운 경비에게 외친다' : '초소 문을 두드린다'}. “사람을 덮치고 있어요!”`);
+          const awareness = n.home === P.home ? 'seen' : awareOf(n.x, n.y, 'sound');
+          if (awareness === 'seen') {
+            log(`${J(who(n), '이', '가')} ${nearOutdoorGuard ? '가까운 경비에게 외친다' : '초소 문을 두드린다'}. “사람을 덮치고 있어요!”`);
+          } else {
+            if (awareness === 'heard') log('멀리서 경비병을 부르는 고함이 들린다.');
+            rumor('사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.');
+          }
         } else {
           G.reportUntil = G.mins + 720;
           log(`${J(who(n), '이', '가')} 초소에 뒤틀린 것이 어디 있는지 알렸다.`);
@@ -824,7 +833,9 @@ export function stepNpc(n: Npc, h: number) {
           n.label = n.alarm === 'foe' ? '초소로 달려가 사람을 부른다' : '초소로 신고하러 달려간다';
           n.plan = { zone: 'to', to: guardH };
           n.path = alarmPath;
-          log(n.alarm === 'foe' ? `${J(who(n), '이', '가')} 비명 대신 초소 쪽으로 뛰어간다.` : `${J(who(n), '이', '가')} 너를 한참 노려보더니 초소 쪽으로 달려간다.`);
+          if (n.alarm === 'tw' || n.home === P.home || awareOf(n.x, n.y, 'sight')) {
+            log(n.alarm === 'foe' ? `${J(who(n), '이', '가')} 비명 대신 초소 쪽으로 뛰어간다.` : `${J(who(n), '이', '가')} 너를 한참 노려보더니 초소 쪽으로 달려간다.`);
+          }
           stepTo(n, n.path.shift()!);
           return;
         }
@@ -901,7 +912,7 @@ export function stepNpc(n: Npc, h: number) {
         if (seenC.handler === undefined && seenC.plan === 'bury' && n.job !== '아이' && lostParts(n.body).length < 2) {
           seenC.claimAt = Math.min(seenC.claimAt, G.mins);
         }
-        if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 비명을 삼킨다.`);
+        if (n.home === P.home || seenC.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 비명을 삼킨다.`);
       } else if (seenC.plan === 'collect') {
         speech = isWatch ? '금 갑옷이다. 연방에 알렸으니 손대지 마라.' : '금 갑옷이야… 손대면 큰일 나.';
         n.wait = Math.max(n.wait, 2);
@@ -923,7 +934,7 @@ export function stepNpc(n: Npc, h: number) {
         n.key = 'alarm';
         n.label = '경비병을 부르러 간다';
         n.path = [];
-        if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 경비병을 부르러 달려간다.`);
+        if (n.home === P.home || seenC.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 쓰러진 ${J(corpseName(seenC), '을', '를')} 보고 경비병을 부르러 달려간다.`);
         if (stepCorpseAlarm(n, threats, guards)) return;
       } else if (isClose) {
         speech = `세상에… ${J(seenC.name, '이', '가')} 이럴 수가…`;
@@ -937,7 +948,7 @@ export function stepNpc(n: Npc, h: number) {
         speech = (n.id + seenC.id) % 2 === 0 ? '시, 시체다!!' : '사람이 죽어 있어…!';
         n.scaredUntil = Math.max(n.scaredUntil ?? 0, G.mins + 120);
         n.speech = { kind: 'alarm', text: speech, until: G.mins + 60 };
-        if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 시신을 보고 놀라 뒷걸음친다.`);
+        if (n.home === P.home || seenC.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 시신을 보고 놀라 뒷걸음친다.`);
         if (escapeStep(n, [{ x: seenC.x, y: seenC.y }])) return;
       } else {
         speech =
@@ -950,7 +961,7 @@ export function stepNpc(n: Npc, h: number) {
       }
       if (speech) {
         n.speech = { kind: 'alarm', text: speech, until: G.mins + 60 };
-        if (seen(n.x, n.y) && !isKin) log(`${who(n)}: “${speech}”`);
+        if (!isKin && (n.home === P.home || seenC.home === P.home || awareOf(n.x, n.y, 'sight'))) log(`${who(n)}: “${speech}”`);
       }
     }
   }

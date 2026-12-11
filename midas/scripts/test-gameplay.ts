@@ -24,7 +24,7 @@ import { addItem, countItem, ITEM_NAMES, removeItem } from '../src/game/player/i
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
-import { makeBear } from '../src/game/units/foes';
+import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
@@ -40,7 +40,7 @@ import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
-import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
+import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
@@ -140,6 +140,8 @@ import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/stora
 import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
 import { awareOf, HEAR } from '../src/game/village/awareness';
+import { disturbances } from '../src/game/village/disturbance';
+import { doorHpAt, DOOR_MAX_HP } from '../src/game/map/doors';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
@@ -3458,7 +3460,23 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   feederNpc.y = kinSecret.feedPos![1];
   P.x = feederNpc.x + (epass(feederNpc.x + 1, feederNpc.y) ? 1 : 0);
   P.y = feederNpc.y + (P.x === feederNpc.x ? 1 : 0);
+  const previousCamera = { x: cam.camX, y: cam.camY };
+  cam.camX = W;
+  const feedWitness = G.npcs.find((n) => n.home !== kinHouse && !n.outsider && !n.jailedUntil)!;
+  const originalWitness = { x: feedWitness.x, y: feedWitness.y, key: feedWitness.key };
+  Object.assign(feedWitness, { x: feederNpc.x, y: feederNpc.y, key: 'idle' });
   resolveTwistedFeedArrival(feederNpc, kinSecret, kinSecret.feedPos!);
+  assert.equal(dialogOpen(), false, '화면 밖 배식은 비밀 대화창을 열지 않는다');
+  assert.equal(kinSecret.clues.includes('witness'), false);
+  const feedRumor = G.rumorFeed.findLast((r) => r.secretId === kinSecret.id)!;
+  assert.ok(feedRumor.heardBy.includes(feedWitness.id));
+  assert.ok(!feedRumor.heardBy.includes(feederNpc.id) && !feedRumor.heardBy.includes(kinSecret.culpritId));
+  Object.assign(feedWitness, originalWitness);
+  cam.camX = Math.max(0, feederNpc.x - 6);
+  cam.camY = Math.max(0, feederNpc.y - 6);
+  resolveTwistedFeedArrival(feederNpc, kinSecret, kinSecret.feedPos!);
+  cam.camX = previousCamera.x;
+  cam.camY = previousCamera.y;
   assert.equal(hiddenTw.hidden, false, '배식 순간 뒤틀린 식구가 은신처에서 잠깐 나와야 함');
   assert.ok(hiddenTw.life?.humanName === kinMember.name, '배식 시 Foe.life에 식구 이름·사연이 연결되어야 함');
   assert.ok(kinSecret.clues.includes('witness'), '시야 7칸 내 목격 시 비밀 witness 단서가 기록되어야 함');
@@ -4283,6 +4301,150 @@ function awaitWaitForMoveReset() {
   assert.equal(logLines.filter((l) => l.t === `멀리서 ${victim.name} 쪽 비명이 들린다.`).length, notices + 1);
   assert.ok(!logLines.some((l) => l.t.includes(distressed.name)), '비명만 들으면 당사자의 이름은 공개하지 않는다');
   assert.ok(G.rumorFeed.at(-1)?.t.includes(distressed.name), '자세한 뒤틀림 소식은 소문에 남는다');
+}
+
+// 시신 신고, 몸싸움, 경비 호출, 적 출현, 길 위 방문객은 화면과 청취 거리로 기록을 고른다.
+{
+  const base = G.npcs[0];
+  const [house, otherHouse] = houses.filter((h) => h !== P.home && h.warp && !indoor(...outsideOf(h)));
+  const [x, y] = outsideOf(house);
+  const dir = x > HEAR + 5 ? -1 : 1;
+  const setView = (mode: 'far' | 'heard' | 'seen') => {
+    P.x = x + (mode === 'far' ? HEAR + 5 : mode === 'heard' ? 26 : 0) * dir;
+    P.y = y;
+    cam.camX = mode === 'seen' ? x : x + 48 * dir - (dir < 0 ? cam.cols : 0);
+    cam.camY = y;
+  };
+  const snapshot = () => logLines.at(-1);
+  const resident = (name: string, home = house): Npc => ({
+    ...base, id: G.nextId++, name, home, x, y, path: [], met: true, job: '농부', key: 'idle', stole: true,
+    roadRole: undefined, theft: null, jailedUntil: undefined, fugitive: false, alarm: null,
+    transforming: null, life: { ...base.life!, rels: {}, events: [], ties: [] },
+  });
+  const by = resident('신고자');
+  G.foes = [];
+  G.npcs = [by];
+  for (const mode of ['far', 'heard', 'seen'] as const) {
+    setView(mode);
+    const body = resident(`시신 ${mode}`);
+    dropCorpse(body, '시험 중');
+    const corpse = G.corpses.at(-1)!;
+    if (mode === 'heard') {
+      [corpse.x, corpse.y] = [P.x, P.y];
+      [cam.camX, cam.camY] = [P.x - (dir < 0 ? cam.cols - 2 : 2), P.y];
+      assert.equal(awareOf(corpse.x, corpse.y, 'sight'), 'seen', '시신을 봐도 화면 밖 신고자의 이름까지 알 수는 없다');
+      assert.equal(awareOf(by.x, by.y, 'sound'), 'heard');
+    }
+    const before = snapshot();
+    reportCorpse(corpse, by);
+    if (mode === 'far') assert.equal(snapshot(), before);
+    if (mode === 'heard') assert.equal(snapshot()?.t, '멀리서 경비병을 부르는 고함이 들린다.');
+    if (mode === 'seen') assert.equal(snapshot()?.t, `신고자가 초소에 ${body.name}의 시신을 발견했다고 알렸다.`);
+    if (mode !== 'seen') assert.ok(G.rumorFeed.at(-1)?.t.includes(body.name));
+  }
+  G.corpses = [];
+
+  for (const mode of ['far', 'heard', 'seen'] as const) {
+    setView(mode);
+    const a = resident('싸움 첫째');
+    const b = resident('싸움 둘째', otherHouse);
+    a.tr = { ...a.tr, 자기보호: 20 };
+    G.npcs = [a, b];
+    ensureNpcRel(a, b.id, b.name)!.score = -40;
+    ensureNpcRel(b, a.id, a.name)!.score = -30;
+    while (hash01(a.id, b.id, G.mins + 101) >= 0.48 || hash01(a.id, b.id, G.mins + 211) >= 0.45) G.mins++;
+    const before = snapshot();
+    assert.equal(maybeConflictInEncounter(a, b, '마을 길목'), 'brawl');
+    const alert = disturbances.at(-1)!;
+    if (mode !== 'seen') assert.equal(alert.text, '멀리서 몸싸움 소리가 들린다', '소란을 눌러도 이름이 드러나지 않는다');
+    if (mode === 'far') assert.equal(snapshot(), before);
+    if (mode === 'heard') assert.equal(snapshot()?.t, '멀리서 몸싸움 소리가 들린다.');
+    if (mode === 'seen') assert.equal(snapshot()?.t, '마을 길목에서 싸움 첫째와 싸움 둘째가 감정을 참지 못하고 멱살을 잡는다!');
+    assert.equal(G.rumorFeed.at(-1)?.topic, 'brawl');
+  }
+
+  for (const mode of ['far', 'heard', 'seen'] as const) {
+    setView(mode);
+    const witness = resident('목격자');
+    witness.alarm = 'foe';
+    const guard = resident('경비', otherHouse);
+    guard.job = '경비병';
+    guard.body = structuredClone(guard.body);
+    guard.body.몸통.hp = guard.body.몸통.max;
+    G.npcs = [witness, guard];
+    const before = snapshot();
+    stepNpc(witness, 12);
+    if (mode === 'far') assert.equal(snapshot(), before);
+    if (mode === 'heard') assert.equal(snapshot()?.t, '멀리서 경비병을 부르는 고함이 들린다.');
+    if (mode === 'seen') assert.equal(snapshot()?.t, '목격자가 가까운 경비에게 외친다. “사람을 덮치고 있어요!”');
+    if (mode !== 'seen') assert.equal(G.rumorFeed.at(-1)?.t, '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.');
+  }
+
+  G.npcs = [];
+  cam.camX = W;
+  const beforeBandits = snapshot();
+  spawnBandits();
+  assert.equal(snapshot(), beforeBandits);
+  assert.ok(G.rumorFeed.at(-1)?.t.includes('도적들이 나왔대'));
+  cam.camX = 0;
+  cam.camY = EXIT_W[1] - 5;
+  spawnBandits();
+  assert.equal(snapshot()?.t, '서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
+
+  // 짐승이 문까지 추적해 치는 실제 턴으로 소리와 주인공 집 예외를 확인한다.
+  for (const mode of ['heard', 'home', 'seen'] as const) {
+    const targetHouse = mode === 'home' ? P.home : house;
+    const [dx, dy] = targetHouse.door;
+    const [ax, ay] = outsideOf(targetHouse);
+    const occupant = resident('집 안 주민', targetHouse);
+    [occupant.x, occupant.y] = targetHouse.door;
+    G.npcs = [occupant];
+    const dog: Foe = {
+      kind: 'dog', name: '들개', x: ax, y: ay, hp: 4, max: 4, armor: 0, dmg: 2,
+      hit: 0.4, sleep: 0, aggr: true, sight: 10, chaseUntil: G.mins + 16, targetKey: `N:${occupant.id}`,
+    };
+    G.foes = [dog];
+    const doorIdx = I(dx, dy);
+    delete G.doorHp[doorIdx];
+    P.x = dx + (dx > 50 ? -26 : 26);
+    P.y = dy;
+    cam.camX = mode === 'seen' ? dx : W;
+    cam.camY = dy;
+    updateFoe(dog, 0);
+    assert.equal(doorHpAt(dx, dy), DOOR_MAX_HP - 1, '들개가 실제로 문을 들이받아야 한다');
+    assert.equal(snapshot()?.t, mode === 'heard' ? '멀리서 문을 긁고 들이받는 소리가 들린다.'
+      : `들개가 ${targetHouse.name} 문을 긁으며 들이받는다.`);
+    if (mode === 'heard') assert.ok(G.rumorFeed.at(-1)?.t.includes(targetHouse.name));
+  }
+
+  G.foes = [];
+  G.npcs = [];
+  P.x = EXIT_W[0] + 10;
+  P.y = EXIT_W[1];
+  G.lastRoadEncounterKind = 'wounded';
+  cam.camX = W;
+  const beforeCart = snapshot();
+  assert.equal(spawnRoadVisitor(true, true), true);
+  assert.equal(snapshot(), beforeCart);
+  assert.equal(G.rumorFeed.at(-1)?.t, '바깥 길에서 행상인의 수레가 기울어져 멈췄대.');
+  const cart = G.npcs.find((n) => n.roadRole === 'peddler')!;
+  G.npcs = [];
+  G.lastRoadEncounterKind = 'wounded';
+  cam.camX = cart.x - 10;
+  cam.camY = cart.y - 5;
+  assert.equal(spawnRoadVisitor(true, true), true);
+  assert.equal(snapshot()?.t, '서쪽 길목에 짐수레 한 채가 기울어져 서 있다. 외지 행상인이 바퀴를 살피며 한숨을 쉰다.');
+
+  G.npcs = [];
+  [P.x, P.y] = EXIT_W;
+  P.facing = [1, 0];
+  G.lastRoadEncounterKind = 'peddler';
+  cam.camX = W;
+  assert.equal(spawnRoadVisitor(true, true), true);
+  const wounded = G.npcs.find((n) => n.roadRole === 'wounded')!;
+  assert.equal(awareOf(wounded.x, wounded.y, 'sound'), 'heard');
+  assert.equal(snapshot()?.t, '멀리서 길가 바위 쪽 신음이 들린다.');
+  assert.ok(G.rumorFeed.at(-1)?.t.includes(wounded.job));
 }
 
 console.log('TEST SUITE PASSED:', {

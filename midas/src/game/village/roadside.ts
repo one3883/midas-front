@@ -26,6 +26,7 @@ import { openWholesaleStore } from '../ui/storePanel';
 import { dress, mk, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addChronicle } from './chronicle';
+import { awareOf } from './awareness';
 import { clearTheft } from './economy';
 import { addHouseLog, addNpcLog, addStock, ensureHouseFields } from './farmEconomy';
 import { GOODS } from './goods';
@@ -116,7 +117,9 @@ export function spawnRoadVisitor(nearMist: boolean, skipRules = false): boolean 
     ped.x = spot[0];
     ped.y = spot[1];
     dress(ped);
-    log('서쪽 길목에 짐수레 한 채가 기울어져 서 있다. 외지 행상인이 바퀴를 살피며 한숨을 쉰다.');
+    if (awareOf(ped.x, ped.y, 'sight')) {
+      log('서쪽 길목에 짐수레 한 채가 기울어져 서 있다. 외지 행상인이 바퀴를 살피며 한숨을 쉰다.');
+    } else rumor('바깥 길에서 행상인의 수레가 기울어져 멈췄대.');
     return true;
   }
 
@@ -133,7 +136,12 @@ export function spawnRoadVisitor(nearMist: boolean, skipRules = false): boolean 
   hurt.x = spot[0];
   hurt.y = spot[1];
   dress(hurt);
-  log(`외곽 숲 가장자리 바위 곁에 ${J(job, '이', '가')} 다리를 붙들고 주저앉아 신음하고 있다.`);
+  const awareness = awareOf(hurt.x, hurt.y, 'sound');
+  if (awareness === 'seen') log(`외곽 숲 가장자리 바위 곁에 ${J(job, '이', '가')} 다리를 붙들고 주저앉아 신음하고 있다.`);
+  else {
+    if (awareness === 'heard') log('멀리서 길가 바위 쪽 신음이 들린다.');
+    rumor(`바깥 길가 바위 곁에 ${J(job, '이', '가')} 주저앉아 있대.`);
+  }
   return true;
 }
 
@@ -402,7 +410,7 @@ export function resolveTwistedFeedArrival(n: Npc, s: VillageSecret, pos: [number
     addSecretClue(s, 'inn');
     const hn = secretHouseLabel(h);
     const line = `새벽에 ${hn}의 ${J(n.name, '이', '가')} 바깥 헛간 쪽에서 뒤틀린 것과 속삭이며 고기를 넘기는 걸 봤대!`;
-    emitWitnessedRumor({
+    const feed = emitWitnessedRumor({
       x: watcher.x,
       y: watcher.y,
       topic: 'twistedKin',
@@ -412,11 +420,14 @@ export function resolveTwistedFeedArrival(n: Npc, s: VillageSecret, pos: [number
       seedIds: [watcher.id],
       t: line,
     });
+    const keepers = new Set([s.culpritId, n.id, ...G.npcs.filter((o) => o.home === h).map((o) => o.id)]);
+    feed.heardBy = feed.heardBy.filter((id) => !keepers.has(id));
     rumor(line);
   }
 
   // 플레이어가 시야 7칸 안에서 직접 목격하면 즉시 비밀 처리 메뉴로 연결
-  if (!P.gone && !CB && !G.paused && !pMonster() && cheb(P, n) <= 7 && clearLine(P.x, P.y, n.x, n.y)) {
+  if (!P.gone && !CB && !G.paused && !pMonster() && cheb(P, n) <= 7 &&
+      clearLine(P.x, P.y, n.x, n.y) && awareOf(pos[0], pos[1], 'sight')) {
     roadsideUiHooks.stopWalk?.();
     addSecretClue(s, 'witness');
     const hn = secretHouseLabel(h);

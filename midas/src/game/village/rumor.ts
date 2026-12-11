@@ -49,7 +49,9 @@ export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 
   log(`소문 · ${n ? `${n.name}에게서` : '마을 소식'}: ${selection.text}`, 'rumor');
 }
 
-const MAX_FEED = 16;
+// 화면 밖 일이 log 대신 소문으로 남으면서(소문 ②) 하루에 쌓이는 수가 늘었다.
+// 부풀린 소문·비밀 소문(3일 창)이 하루 만에 밀려나지 않게 넉넉히 둔다. 저장에 들어가므로 무한정 늘리지 않는다
+const MAX_FEED = 48;
 
 function pushFeed(entry: Omit<VillageRumor, 'id'>): VillageRumor {
   const item: VillageRumor = { id: G.nextRumorId++, ...entry };

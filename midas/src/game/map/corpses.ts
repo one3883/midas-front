@@ -23,7 +23,6 @@ import type { Corpse, Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
 import { armWorkExtra } from '../player/limbLoss';
-import { seen } from '../render/screen';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
@@ -32,7 +31,8 @@ import { dress, family, mk, removeNpc, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { noteMinorCrime } from '../village/federation';
 import { noteRecent } from '../village/recent';
-import { rumor, rumorOf } from '../village/rumor';
+import { awareOf } from '../village/awareness';
+import { emitWitnessedRumor, rumor, rumorOf } from '../village/rumor';
 import { takePocketCash } from '../village/storage';
 import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, tile, underArt } from './map';
 import { cheb } from './path';
@@ -182,6 +182,7 @@ export function corpseTurn(t: number) {
   const today = dayOf();
   for (const c of G.corpses) {
     if (cheb(c, P) > 2 || c.smeltDay === today || c.carrier !== undefined) continue;
+    if (c.home !== P.home && !awareOf(c.x, c.y, 'sight')) continue;
     c.smeltDay = today;
     const r = rotOf(c);
     if (r === 0) log(`${corpseName(c)}의 시신이 쓰러져 있다. ${c.cause} 숨이 멎었다.`);
@@ -204,7 +205,7 @@ function assign(c: Corpse) {
   n.key = 'corpse';
   c.handler = n.id;
   n.label = c.plan === 'bury' ? `${corpseName(c)}의 시신을 거두러 간다` : '연고 없는 시신을 태우러 간다';
-  if (c.plan === 'bury' && c.known && seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${corpseName(c)} 쪽으로 걸어간다.`);
+  if (c.plan === 'bury' && c.known && (c.home === P.home || awareOf(n.x, n.y, 'sight'))) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${corpseName(c)} 쪽으로 걸어간다.`);
 }
 
 const isGuard = (n: Npc) => n.job === '경비병' || n.job === '경비대장';
@@ -233,9 +234,10 @@ export const callableGuards = (): Npc[] => G.npcs.filter(canActGuard);
 
 /** 일반 주민이 시신을 발견해 경비병(또는 초소)에 알렸을 때 출동시킨다 */
 export function reportCorpse(c: Corpse, by: Npc, directGuard?: Npc) {
+  const firstReport = c.reportedAt === undefined;
   c.reportedAt = G.mins;
   if (c.carrier !== undefined || c.handler !== undefined) {
-    if (seen(by.x, by.y)) log(`${J(who(by), '이', '가')} ${directGuard ? `${who(directGuard)}에게` : '초소에'} 시신 발견을 알렸다.`);
+    if (c.home === P.home || by.home === P.home || awareOf(by.x, by.y, 'sight')) log(`${J(who(by), '이', '가')} ${directGuard ? `${who(directGuard)}에게` : '초소에'} 시신 발견을 알렸다.`);
     return;
   }
   const resp =
@@ -250,8 +252,18 @@ export function reportCorpse(c: Corpse, by: Npc, directGuard?: Npc) {
               cheb(a, c) - cheb(b, c),
           )[0];
   by.speech = { kind: 'alarm', text: '저쪽에 시체가 있어요!', until: G.mins + 60 };
-  if (seen(by.x, by.y) || seen(c.x, c.y) || (resp && seen(resp.x, resp.y))) {
+  const awareness = awareOf(by.x, by.y, 'sound');
+  const witnessed = c.home === P.home || by.home === P.home || awareness === 'seen';
+  if (witnessed) {
     log(`${J(who(by), '이', '가')} ${directGuard ? `${who(directGuard)}에게` : '초소에'} ${corpseName(c)}의 시신을 발견했다고 알렸다.`);
+  } else if (awareness === 'heard') {
+    log('멀리서 경비병을 부르는 고함이 들린다.');
+  }
+  if (firstReport && !witnessed) {
+    emitWitnessedRumor({
+      x: by.x, y: by.y, topic: 'other', seedIds: [by.id],
+      t: `${corpseName(c)}의 시신을 발견해 경비병에게 알렸대.`,
+    });
   }
   if (!resp) return;
   resp.speech = { kind: 'alarm', text: '알았다. 즉시 가 보지.', until: G.mins + 60 };
@@ -285,7 +297,9 @@ function sendOfficer(c: Corpse) {
   n.key = 'corpse';
   c.handler = n.id;
   n.label = `연방 몫이 된 ${J(corpseName(c), '을', '를')} 거두러 간다`;
-  log(`서쪽 길로 빈 수레를 끄는 연방 관리가 들어온다. ${c.mat} 갑옷을 두른 ${J(corpseName(c), '을', '를')} 거두러 왔다.`);
+  if (c.home === P.home || awareOf(c.x, c.y, 'sight')) {
+    log(`서쪽 길로 빈 수레를 끄는 연방 관리가 들어온다. ${c.mat} 갑옷을 두른 ${J(corpseName(c), '을', '를')} 거두러 왔다.`);
+  } else log('서쪽 길로 빈 수레를 끄는 연방 관리가 들어온다.');
 }
 
 // ───────── 맡은 사람이 시체 곁에 닿았을 때 (npcAI.ts corpseDuty) ─────────
@@ -301,16 +315,17 @@ export function startCarry(c: Corpse, n: Npc) {
       : c.plan === 'burn'
         ? '연고 없는 시신을 외곽 소각로로 옮긴다'
         : `${corpseName(c)}의 시신을 끌고 간다`;
+  const witnessed = c.home === P.home || n.home === P.home || awareOf(n.x, n.y, 'sight');
   if (c.plan === 'collect') {
-    log(`연방 관리가 ${J(corpseName(c), '을', '를')} 수레에 싣는다. 장부에 무게를 적는다. ${c.home && family(c.home).length ? '식구들은 문간에 서서 보기만 한다.' : ''}`);
+    if (witnessed) log(`연방 관리가 ${J(corpseName(c), '을', '를')} 수레에 싣는다. 장부에 무게를 적는다. ${c.home && family(c.home).length ? '식구들은 문간에 서서 보기만 한다.' : ''}`);
     for (const m of c.home ? family(c.home) : []) m.scaredUntil = G.mins + 1440;
     return;
   }
   if (c.plan === 'burn') {
-    if (seen(n.x, n.y)) log(`${J(who(n), '이', '가')} 연고 없는 시신을 외곽 소각로로 옮기기 시작한다.`);
+    if (witnessed) log(`${J(who(n), '이', '가')} 연고 없는 시신을 외곽 소각로로 옮기기 시작한다.`);
     return;
   }
-  if (seen(n.x, n.y)) log(c.kind === 'twisted' ? `${J(who(n), '이', '가')} 갑옷째 굳은 몸을 밧줄로 묶어 끌기 시작한다. 쇳소리 같은 것이 땅을 긁는다.` : `${J(who(n), '이', '가')} ${corpseName(c)}의 겨드랑이를 끼고 끌기 시작한다.`);
+  if (witnessed) log(c.kind === 'twisted' ? `${J(who(n), '이', '가')} 갑옷째 굳은 몸을 밧줄로 묶어 끌기 시작한다. 쇳소리 같은 것이 땅을 긁는다.` : `${J(who(n), '이', '가')} ${corpseName(c)}의 겨드랑이를 끼고 끌기 시작한다.`);
 }
 
 /** 무덤 자리(연방 관리는 서쪽 길 끝)에 닿았다: 묻는다. 연방 관리는 실어 간다 */
@@ -318,7 +333,9 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
   if (c.plan === 'collect' && by) {
     removeCorpse(c);
     removeNpc(by);
-    log(`연방 관리의 수레가 서쪽 길 너머로 사라진다. ${J(c.name, '은', '는')} 무덤도 없이 연방 장부에 한 줄로 남는다.`);
+    if (c.home === P.home || awareOf(by.x, by.y, 'sight')) {
+      log(`연방 관리의 수레가 서쪽 길 너머로 사라진다. ${J(c.name, '은', '는')} 무덤도 없이 연방 장부에 한 줄로 남는다.`);
+    }
     rumor(`${c.name}네는 무덤도 못 만들었대. ${c.mat} 갑옷은 연방 거라고 관리가 실어 갔어.`);
     noteRecent({ kind: 'goldCorpse', who: c.name });
     return;
@@ -330,8 +347,10 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
     by.corpse = undefined;
     by.key = null;
     by.wait = 20;
-    log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 현자의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
+    const witnessed = c.home === P.home || by.home === P.home || awareOf(...(c.dest ?? [by.x, by.y]), 'sight');
+    if (witnessed) log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 현자의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
     if (c.kind === 'twisted') rumor(`${c.name}네 식구가 그걸 묻어 줬대. 갑옷째로.`);
+    else if (!witnessed) rumor(`${corpseName(c)}의 시신을 분지 서쪽에 묻었대.`);
   }
 }
 
@@ -345,10 +364,10 @@ export function burnCorpse(c: Corpse, by: Npc | null, atCrematorium = true) {
     by.corpse = undefined;
     by.key = null;
     by.wait = 30;
-    if (seen(crematorium[0], crematorium[1]) || seen(c.x, c.y)) {
+    if (c.home === P.home || by.home === P.home || awareOf(ax, ay, 'sight') || (atCrematorium && awareOf(...crematorium, 'sight'))) {
       log(`${J(who(by), '이', '가')} 시신을 외곽 소각로에 넣고 불을 붙인다. 굴뚝에서 검은 연기가 오른다.`);
     } else {
-      log('서쪽 무덤 너머에서 기름 타는 냄새와 함께 낮은 연기가 오른다. 연고 없는 시신을 태우는 것이다.');
+      rumor(atCrematorium ? '연고 없는 시신을 외곽 소각로에서 태웠대.' : '경비병이 시신을 그 자리에서 태웠대.');
     }
   }
 }
@@ -622,7 +641,7 @@ function playerSearch(c: Corpse, kinLeft: boolean, act: (n: number) => void) {
 export function dogAtCorpse(f: Foe): boolean {
   const c = G.corpses.find((o) => cheb(o, f) <= 1 && rotOf(o) >= 1 && rotOf(o) < 3 && o.carrier === undefined);
   if (!c) return false;
-  if (!c.gnawed && seen(c.x, c.y)) log(`들개가 ${corpseName(c)}의 시신에 머리를 박는다.`);
+  if (!c.gnawed && awareOf(c.x, c.y, 'sight')) log(`들개가 ${corpseName(c)}의 시신에 머리를 박는다.`);
   c.gnawed = true;
   if (chance(0.1)) addDecal(c.x, c.y, 'blood', 1440);
   return true;

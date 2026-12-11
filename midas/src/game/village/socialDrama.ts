@@ -28,6 +28,7 @@ import {
   recordMutualAction,
 } from './lifeStories';
 import { addChronicle } from './chronicle';
+import { awareOf } from './awareness';
 import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, reportSecretToCaptain, secretHouseLabel } from './secrets';
 
@@ -135,13 +136,16 @@ export function resolveBystanders(
   }
 
   // 주인공이 곁에 있으면 구경꾼들의 반응을 한 줄로 중계한다
-  if (playerSees(a) && (supportersA.length || supportersB.length || mediator)) {
+  const awareness = fightAwareness(a, b);
+  if (awareness === 'seen' && (supportersA.length || supportersB.length || mediator)) {
     const names = (xs: Npc[]) => xs.map((x) => who(x)).join(', ');
     const parts: string[] = [];
     if (supportersA.length) parts.push(`${J(names(supportersA), '이', '가')} ${who(a)} 편을 들고`);
     if (supportersB.length) parts.push(`${J(names(supportersB), '이', '가')} ${who(b)} 편에 선다`);
     if (mediator) parts.push(`${J(who(mediator), '이', '가')} 둘 사이를 가로막는다`);
     log(`${place}: ${parts.join(', ')}.`);
+  } else if (!isBrawl && awareness === 'heard' && (supportersA.length || supportersB.length || mediator)) {
+    log('멀리서 언성이 높아지고 누군가 말리는 소리가 들린다.');
   }
 
   return { supportersA, supportersB, mediator };
@@ -177,6 +181,11 @@ export function maybeConflictInEncounter(a: Npc, b: Npc, place: string, d = dayO
   return playConflict(actor, target, place, d, escalate ? 'brawl' : 'quarrel');
 }
 
+function fightAwareness(a: Npc, b: Npc): ReturnType<typeof awareOf> {
+  if (a.home === P.home || b.home === P.home || awareOf(b.x, b.y, 'sight')) return 'seen';
+  return awareOf(a.x, a.y, 'sound');
+}
+
 /** 시비·난투 한 판을 실제로 치른다: 관계·트라우마·소문·구경꾼 반응 (대사는 lines로 바꿀 수 있다) */
 function playConflict(
   actor: Npc,
@@ -203,9 +212,11 @@ function playConflict(
       deltaA: -10,
       deltaB: -14,
     });
-    if (!P.gone && Math.hypot(P.x - actor.x, P.y - actor.y) <= 10) {
+    const awareness = fightAwareness(actor, target);
+    const heard = '멀리서 몸싸움 소리가 들린다';
+    if (awareness === 'seen') {
       log(`${place}에서 ${J(who(actor), '과', '와')} ${J(who(target), '이', '가')} 감정을 참지 못하고 멱살을 잡는다!`);
-    }
+    } else if (awareness === 'heard') log(`${heard}.`);
     emitWitnessedRumor({
       x: actor.x,
       y: actor.y,
@@ -217,7 +228,8 @@ function playConflict(
     actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
     target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
     addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
-    reportDisturbance('brawl', actor.x, actor.y, `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다`, 40);
+    reportDisturbance('brawl', actor.x, actor.y,
+      awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
     leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다
     feudSpreads(actor, target, d, 5);
     resolveBystanders(actor, target, place, d, true);
@@ -298,16 +310,19 @@ export function reactToLeakedSecret(
       : secret.kind === 'theftRing'
         ? `${hn}의 ${J(secret.culpritName, '이', '가')} 밤마다 남의 곳간을 뒤진다는 소문이 돌기 시작했어.`
         : `${hn}에서 세관을 피해 밀수품을 쟁여 둔다는 이야기가 퍼지고 있대.`;
-  emitWitnessedRumor({
+  const leaked = emitWitnessedRumor({
     x: listener.x,
     y: listener.y,
     topic: secret.kind === 'twistedKin' ? 'twistedKin' : secret.kind === 'theftRing' ? 'theft' : 'smuggle',
     actorId: secret.culpritId,
     houseIdx: secret.houseIdx,
     secretId: secret.id,
-    seedIds: [speaker.id, listener.id],
+    seedIds: speaker.home === house || speaker.id === secret.culpritId ? [listener.id] : [speaker.id, listener.id],
     t: line,
   });
+  // actorId는 출처 추적에 두고, 비밀을 간직한 집은 첫 목격자에서 뺀다.
+  const keepers = new Set([secret.culpritId, ...G.npcs.filter((n) => n.home === house).map((n) => n.id)]);
+  leaked.heardBy = leaked.heardBy.filter((id) => !keepers.has(id));
   if (hash01(listener.id, secret.id, d) < 0.35) {
     rumor(line);
   }
@@ -423,7 +438,8 @@ function feudSpreads(actor: Npc, target: Npc, d: number, amount: number) {
   if (sworn) {
     addChronicle({ kind: 'feud', text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
   }
-  if (playerSees(actor) && hash01(actor.id, target.id, d + 503) < 0.5) {
+  if ((actor.home === P.home || target.home === P.home || awareOf(actor.x, actor.y, 'sight') || awareOf(target.x, target.y, 'sight')) &&
+      hash01(actor.id, target.id, d + 503) < 0.5) {
     log(`이 일로 ${actor.home?.householdLabel ?? actor.home?.name ?? '두 집'}과 ${target.home?.householdLabel ?? target.home?.name ?? '상대 집'} 사이가 서먹해질 것이다.`);
   }
 }

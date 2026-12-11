@@ -12,9 +12,9 @@ import { DOOR, ROAD } from '../map/tiles';
 import { D8, bfs, cheb, clearLine } from '../map/path';
 import { foeAttack } from '../combat/fieldCombat';
 import { P, pMonster } from '../player/player';
-import { seen } from '../render/screen';
 import { log } from '../ui/log';
-import { rumor } from '../village/rumor';
+import { emitWitnessedRumor, rumor } from '../village/rumor';
+import { awareOf } from '../village/awareness';
 import { face, sightOf } from './awareness';
 import { MAT_COLOR } from './people';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
@@ -44,7 +44,8 @@ export function spawnTwisted() {
   const tw: Foe = { kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` };
   attachWildTwistedLife(tw);
   G.foes.push(tw);
-  log('서쪽 황무지에 뒤틀린 자가 어슬렁거린다는 말이 돈다. 헌터들이 채비를 한다.');
+  if (awareOf(tw.x, tw.y, 'sight')) log('서쪽 황무지에 뒤틀린 자가 어슬렁거린다는 말이 돈다. 헌터들이 채비를 한다.');
+  else rumor('서쪽 황무지에서 뒤틀린 자를 봤대. 헌터들이 채비를 한다더라.');
 }
 
 export function spawnBandits() {
@@ -54,7 +55,9 @@ export function spawnBandits() {
     G.foes.push(b);
   }
   G.foes.push(wandBandit(2, EXIT_W[1], G.mins + 240));
-  log('서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
+  if (G.foes.slice(-4).some((f) => awareOf(f.x, f.y, 'sight'))) {
+    log('서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
+  } else rumor('서쪽 길목 바위 뒤에서 도적들이 나왔대. 상단을 노린다더라.');
 }
 
 /**
@@ -78,7 +81,9 @@ export function spawnHerd() {
   for (let k = 0; k < c; k++) {
     G.foes.push(sixleg(Math.max(0, Math.min(6, cx + (k % 2))), cy + k));
   }
-  log('여섯다리 짐승 무리가 서쪽 황무지에 내려와 풀뿌리를 캔다. 건드리지 않으면 덤비지 않는다.');
+  if (G.foes.slice(-c).some((f) => awareOf(f.x, f.y, 'sight'))) {
+    log('여섯다리 짐승 무리가 서쪽 황무지에 내려와 풀뿌리를 캔다. 건드리지 않으면 덤비지 않는다.');
+  } else rumor('여섯다리 짐승 무리가 서쪽 황무지에서 풀뿌리를 캔다더라.');
 }
 
 export function sixleg(x: number, y: number): Foe {
@@ -145,7 +150,10 @@ export function spawnWildlife(initial = false, bearTarget = 1) {
     const p = wildSpot(13);
     if (!p) break;
     G.foes.push(makeBear(p[0], p[1]));
-    if (!initial) log('숲 가장자리에 사나운 곰이 나타났다는 소문이 돈다.');
+    if (!initial) {
+      if (awareOf(p[0], p[1], 'sight')) log('숲 가장자리에 사나운 곰이 나타났다는 소문이 돈다.');
+      else if (G.crisis?.kind !== 'bear') rumor('숲 가장자리에 사나운 곰이 나타났대.');
+    }
     if (!initial && bearTarget <= 1) break;
   }
   if (countOf('snake') < 1) {
@@ -303,7 +311,7 @@ export function updateFoe(f: Foe, tick: number) {
   // 잠든 적
   if (f.sleep > 0) {
     f.sleep--;
-    if (f.sleep === 0 && seen(f.x, f.y)) log(`${J(f.name, '이', '가')} 잠에서 깨어난다.`);
+    if (f.sleep === 0 && awareOf(f.x, f.y, 'sight')) log(`${J(f.name, '이', '가')} 잠에서 깨어난다.`);
     return;
   }
   // 다친 뒤틀린 자는 가끔 황무지로 달아난다
@@ -311,7 +319,8 @@ export function updateFoe(f: Foe, tick: number) {
     removeFoe(f);
     G.twDeadDay = dayOf();
     if (G.sel === f) G.sel = null;
-    log('상처 입은 뒤틀린 자가 황무지 깊은 곳으로 달아났다. 헌터들은 빈손으로 돌아온다.');
+    if (awareOf(f.x, f.y, 'sight')) log('상처 입은 뒤틀린 자가 황무지 깊은 곳으로 달아났다. 헌터들은 빈손으로 돌아온다.');
+    else rumor('상처 입은 뒤틀린 자가 황무지 깊이 달아났대. 헌터들은 빈손으로 왔다더라.');
     return;
   }
   if (f.slow && tick % 2) return; // 느린 적은 두 턴에 한 번 움직인다
@@ -380,11 +389,20 @@ export function updateFoe(f: Foe, tick: number) {
         face(f, dx - f.x, dy - f.y);
         const doorDmg = f.kind === 'dog' ? 1 : f.dmg;
         const hit = damageDoor(dx, dy, doorDmg);
-        const loud = seen(dx, dy) || (!P.gone && cheb(P, { x: dx, y: dy }) <= 10);
-        if (hit.firstHit && loud) {
-          log(`${J(f.name, '이', '가')} ${doorTarget.name} 문을 ${f.kind === 'dog' ? '긁으며 들이받는다' : '부수려고 내리친다'}.`);
-        } else if (hit.brokenNow && loud) {
-          log(`${J(f.name, '이', '가')} ${doorTarget.name} 문을 부수고 안으로 들이닥친다!`);
+        if (hit.firstHit || hit.brokenNow) {
+          const awareness = doorTarget === P.home ? 'seen' : awareOf(dx, dy, 'sound');
+          if (awareness === 'seen') {
+            if (hit.firstHit) log(`${J(f.name, '이', '가')} ${doorTarget.name} 문을 ${f.kind === 'dog' ? '긁으며 들이받는다' : '부수려고 내리친다'}.`);
+            else log(`${J(f.name, '이', '가')} ${doorTarget.name} 문을 부수고 안으로 들이닥친다!`);
+          } else {
+            if (awareness === 'heard') {
+              log(hit.brokenNow ? '멀리서 문짝이 부서지는 소리가 들린다.' : '멀리서 문을 긁고 들이받는 소리가 들린다.');
+            }
+            emitWitnessedRumor({
+              x: f.x, y: f.y, topic: 'other', houseIdx: doorTarget.id,
+              t: hit.brokenNow ? `${J(f.name, '이', '가')} ${doorTarget.name} 문을 부쉈대.` : `${J(f.name, '이', '가')} ${doorTarget.name} 문을 들이받았대.`,
+            });
+          }
         }
         const bid = doorTarget.id;
         for (const occ of G.npcs) {
