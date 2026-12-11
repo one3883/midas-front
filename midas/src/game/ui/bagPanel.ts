@@ -63,6 +63,7 @@ export function describeItem(id: string): string {
   if (ORE_PRICES[id]) return `광맥을 캐서 얻은 광석. 그 지역에서만 난다. 대장장이에게 하나에 ${ORE_PRICES[id]}닢에 팔 수 있다.`;
   if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
+  if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
   if (id === 'hair') return '재질로 바꾼 머리카락. 다시 자란다.';
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;

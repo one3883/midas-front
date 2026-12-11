@@ -10,6 +10,7 @@ import { addDecal, type DecalKind } from '../map/traces';
 import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
 import { addItem } from '../player/inventory';
+import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
@@ -181,6 +182,14 @@ export function killFoe(f: Foe, by: Person) {
     return;
   }
   // 여기부터 뒤틀린 자
+  if (f.forestKing) {
+    forestKingFell();
+    if (by.isPlayer) {
+      addItem(P.inv, FOREST_KING_CORE, 1);
+      log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다.');
+    } else if (seen(f.x, f.y)) log('숲의 왕이 무너진다.');
+    return;
+  }
   if (!f.origin && !f.nameless) G.twDeadDay = dayOf();
   // 마을 사람이었던 것은 갑옷째 몸이 남는다 (map/corpses.ts). 이름 모를 것은 껍데기만 하루 남는다
   if (f.origin) dropTwistedCorpse(f);

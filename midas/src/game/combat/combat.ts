@@ -23,6 +23,7 @@ import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
 import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
 import { addItem } from '../player/inventory';
+import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
 import { P, pMonster, pname } from '../player/player';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { transformChance, twistPlayer } from '../player/transform';
@@ -1004,6 +1005,12 @@ export function endCombat(res: CombatResult) {
         // 몸통 곁(닻 자리 3칸 안)의 다리만. 호수와 해자에 큰문어가 따로 있다
         G.foes = G.foes.filter((o) => o.kind !== 'tentacle' || (!!r.anchor && !!o.anchor && Math.max(Math.abs(o.anchor[0] - r.anchor[0]), Math.abs(o.anchor[1] - r.anchor[1])) > 3));
       }
+    } else if (r.forestKing) {
+      // 숲의 왕: 흔한 핵 대신 고유 물건 하나. 열흘 뒤 바위산에 다시 선다 (units/forestKing.ts)
+      addItem(P.inv, FOREST_KING_CORE, 1);
+      forestKingFell();
+      loot.push('숲의 왕의 핵');
+      log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
     } else {
       G.pknots++;
       loot.push(`${r.mat} 빛깔의 핵`);

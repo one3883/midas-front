@@ -18,6 +18,7 @@ import { awareOf } from '../village/awareness';
 import { face, sightOf } from './awareness';
 import { MAT_COLOR } from './people';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
+import { forestKingStep } from './forestKing';
 import { dogAtCorpse, rottingCorpse } from '../map/corpses';
 
 /** 뒤틀린 자 종류: [재질, 색, 뒤틀린 부위, 생김새]. 재질과 부위에 따라 모습이 다르다 */
@@ -312,6 +313,11 @@ export function updateFoe(f: Foe, tick: number) {
   if (f.sleep > 0) {
     f.sleep--;
     if (f.sleep === 0 && awareOf(f.x, f.y, 'sight')) log(`${J(f.name, '이', '가')} 잠에서 깨어난다.`);
+    return;
+  }
+  // 숲의 왕은 바위산 꼭대기를 떠나지 않는다 (우연을 쓰지 않는다)
+  if (f.forestKing) {
+    forestKingStep(f);
     return;
   }
   // 다친 뒤틀린 자는 가끔 황무지로 달아난다

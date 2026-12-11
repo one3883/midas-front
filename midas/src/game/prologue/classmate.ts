@@ -55,7 +55,7 @@ export function pendingClassmate(): Npc | undefined {
 }
 
 const twistedKid = () => G.foes.find((f) => f.classmate);
-const pleader = () => G.npcs.find((n) => n.plead && !n.seekKid); // seekKid는 클라라의 부모 (claraParents.ts)
+const pleader = () => G.npcs.find((n) => n.plead && !n.seekKid && !n.scholar); // seekKid는 클라라의 부모 (claraParents.ts)
 
 /** 매 턴 (world.ts) */
 export function classmateTurn(d: number, t: number) {

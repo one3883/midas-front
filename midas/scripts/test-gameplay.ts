@@ -105,6 +105,10 @@ import { armDay, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
 import { FRIEND_NAME, friendOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
+import { SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTurn } from '../src/game/prologue/scholar';
+import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
+import { inWalls } from '../src/game/map/map';
+import { objective } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
@@ -4982,6 +4986,123 @@ function awaitWaitForMoveReset() {
   home.pantry = pantryKeep;
   P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
   G.paused = keep.paused; P.body.몸통.hp = keep.torso;
+}
+
+// 7장: 살을 갉힌 밤이 쌓이면 성 밖에서 떠돌이 학자를 만난다. 학자는 영주 빈집을 사서 "떠돌이 학자의 집"에 든다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
+  const lordMoney = lordH.money;
+  const nextId = G.nextId;
+  const houseKeep = houses.map((h) => ({ h, label: h.householdLabel, lord: h.lordOwned, pantry: h.pantry, goods: h.goods, seeds: h.seeds, money: h.money }));
+  P.story = 'ch6';
+  P.gone = false;
+  P.form = 'human';
+  G.paused = false;
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  P.arm = { name: FRIEND_NAME, hunger: 40, stage: 1, fed: 0, bites: 2 };
+  // 성 밖 바깥 칸
+  let spot: [number, number] | null = null;
+  for (let y = 5; y < 235 && !spot; y += 3) for (let x = 5; x < W - 5 && !spot; x += 3) {
+    if (epass(x, y) && !indoor(x, y) && !inWalls(x, y) && epass(x + 1, y) && epass(x - 1, y) && epass(x, y + 1) && epass(x, y - 1)) spot = [x, y];
+  }
+  assert.ok(spot, '성 밖 바깥 칸이 있어야 함');
+  [P.x, P.y] = spot!;
+  G.scholarStage = 0;
+  scholarTurn(8 * 60);
+  assert.equal(G.scholarStage, 0, '갉힌 밤이 셋이 안 되면 나타나지 않는다');
+  P.arm.bites = 3;
+  scholarTurn(20 * 60);
+  assert.equal(G.scholarStage, 0, '밤에는 나타나지 않는다');
+  assert.ok(scholarObjective()?.includes('성 밖'), '갉힌 밤이 쌓이면 [목표]가 성 밖으로 이끈다');
+  scholarTurn(8 * 60);
+  assert.equal(G.scholarStage, 1, '성 밖 낮에 학자가 나타난다');
+  const sc = scholarOf()!;
+  assert.ok(sc && sc.plead && sc.name === '떠돌이 학자', '학자가 주인공 쪽으로 걸어온다');
+  assert.notEqual(sc.home, P.home, '학자는 주인공 집에 살지 않는다');
+  if (sc.home !== lodgeH) assert.equal(sc.home.householdLabel, SCHOLAR_HOUSE, '학자가 든 집은 떠돌이 학자의 집');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  scholarTurn(8 * 60 + 2);
+  assert.equal(G.scholarStage, 2, '만나면 거래가 된다');
+  assert.ok(!sc.plead, '만난 뒤에는 일과로 돌아간다');
+  for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.deepEqual(frontChoiceLabels(), ['가져오겠다', '왜 도와주는지 묻는다'], '학자의 제안에 답하는 선택지');
+  dialogKey('1');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.ok(objective().includes('숲의 왕의 핵'), '[목표]에 숲의 왕의 핵이 뜬다');
+  G.npcs = G.npcs.filter((n) => n !== sc);
+  for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
+  lordH.money = lordMoney;
+  G.nextId = nextId;
+  G.scholarStage = 0;
+  G.scholarId = -1;
+  G.rumorFeed = G.rumorFeed.filter((r) => !r.t.includes('떠돌이 학자'));
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused;
+}
+
+// 7장: 바위산 꼭대기의 숲의 왕. 늘 같은 자리에 있고, 쓰러뜨리면 고유한 "숲의 왕의 핵"이 나오며, 열흘 뒤 다시 선다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, knots: G.pknots, dead: G.forestKingDeadDay, stage: G.scholarStage };
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  G.paused = false;
+  G.foes = G.foes.filter((f) => !f.forestKing);
+  G.forestKingDeadDay = -99;
+  ensureForestKing();
+  ensureForestKing();
+  const fk = forestKingOf()!;
+  assert.ok(fk && fk.kind === 'tw' && fk.name === '숲의 왕', '숲의 왕이 선다');
+  assert.equal(G.foes.filter((f) => f.forestKing).length, 1, '숲의 왕은 하나뿐');
+  assert.deepEqual([fk.x, fk.y], FOREST_KING_ANCHOR, '바위산 꼭대기 자리에 선다');
+  // 멀리 있으면 움직이지 않고, 밀려났으면 자리로 돌아간다 (우연을 쓰지 않는다)
+  P.x = 60; P.y = 60;
+  updateFoe(fk, 0);
+  updateFoe(fk, 1);
+  assert.deepEqual([fk.x, fk.y], FOREST_KING_ANCHOR, '숲의 왕은 자리를 떠나지 않는다');
+  fk.x = FOREST_KING_ANCHOR[0] + 2;
+  for (let t = 0; t < 4; t++) updateFoe(fk, t);
+  assert.deepEqual([fk.x, fk.y], FOREST_KING_ANCHOR, '밀려나면 자리로 돌아간다');
+  // 꼭대기에 올라온 주인공을 바라본다 (보이면 '발견'으로 싸움이 난다)
+  P.x = FOREST_KING_ANCHOR[0];
+  P.y = FOREST_KING_ANCHOR[1] - 3;
+  updateFoe(fk, 0);
+  assert.deepEqual(fk.facing, [0, -1], '가까이 온 주인공 쪽을 본다');
+  // 주인공이 쓰러뜨리면 흔한 핵 대신 숲의 왕의 핵
+  P.x = FOREST_KING_ANCHOR[0];
+  P.y = FOREST_KING_ANCHOR[1] - 1;
+  const cores = countItem(P.inv, FOREST_KING_CORE);
+  startCombat([fk], '선제공격');
+  assert.ok(CB, '숲의 왕과 싸움이 열린다');
+  const fkF = CB!.fighters.find((f) => f.ref === fk)!;
+  for (let i = 0; i < 10 && CB && !fkF.dead; i++) hit(CB.pc, { ...attacksOf(CB.pc)[0], dmg: [999, 999], acc: 999 }, fkF);
+  checkEnd();
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1, '숲의 왕의 핵이 소지품에 들어온다');
+  assert.equal(G.pknots, keep.knots, '흔한 핵은 나오지 않는다');
+  assert.equal(G.forestKingDeadDay, dayOf(), '쓰러진 날을 적어 둔다');
+  assert.ok(!forestKingOf(), '쓰러진 숲의 왕은 지도에서 사라진다');
+  assert.equal(ITEM_NAMES[FOREST_KING_CORE], '숲의 왕의 핵', '물건 이름');
+  // 학자와 거래 중이면 [목표]가 학자의 집으로 이끈다
+  P.story = 'ch6';
+  P.arm = { name: FRIEND_NAME, hunger: 10, stage: 1, fed: 0, bites: 3 };
+  G.scholarStage = 2;
+  assert.ok(scholarObjective()?.includes(SCHOLAR_HOUSE), '핵을 들고 있으면 학자의 집으로 가라는 목표');
+  // 열흘이 지나야 다시 선다
+  ensureForestKing(dayOf() + FOREST_KING_RESPAWN - 1);
+  assert.ok(!forestKingOf(), '열흘이 안 되면 다시 서지 않는다');
+  ensureForestKing(dayOf() + FOREST_KING_RESPAWN);
+  assert.ok(forestKingOf(), '열흘 뒤 다시 선다');
+  // 다른 사람이 쓰러뜨리면 핵은 주인공에게 오지 않고, 쓰러진 날만 적힌다
+  G.forestKingDeadDay = -99;
+  killFoe(forestKingOf()!, G.npcs[0]);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1, '남이 잡으면 주인공 소지품은 그대로');
+  assert.equal(G.forestKingDeadDay, dayOf(), '남이 잡아도 쓰러진 날을 적는다');
+  removeItem(P.inv, FOREST_KING_CORE, countItem(P.inv, FOREST_KING_CORE));
+  G.foes = G.foes.filter((f) => !f.forestKing);
+  G.forestKingDeadDay = keep.dead;
+  G.scholarStage = keep.stage;
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused;
 }
 
 // 6장: 숨은 지 닷새째 아침 클라라의 부모가 찾아온다. 오른팔을 보여 주면 머리끈을 알아보고 딸 몫의 무를 두고 간다

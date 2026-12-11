@@ -41,6 +41,7 @@ import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
 import { GOLD_RES, friendOf, inPrologue, setupPrologue } from './ch4';
 import { claraParentsTurn, planClaraParents } from './claraParents';
+import { scholarTurn } from './scholar';
 import { classmateTurn, planClassmate } from './classmate';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
@@ -348,7 +349,7 @@ export function hidingTurn(t: number) {
 
   // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
   for (const n of G.npcs) {
-    if (n.outsider || n.watch || n.plead || parents().includes(n) || cheb(n, P) > 1) continue;
+    if (n.outsider || n.watch || n.plead || n.scholar || parents().includes(n) || cheb(n, P) > 1) continue;
     if (['경비병', '경비대장', '상인', '기사'].includes(n.job)) continue;
     sidestep(n);
   }
@@ -440,4 +441,5 @@ export function hiddenLifeTurn(day: number, minute: number) {
   hidingTurn(minute);
   classmateTurn(day, minute);
   claraParentsTurn(day, minute);
+  scholarTurn(minute);
 }

@@ -62,6 +62,7 @@ export const ITEM_NAMES: Record<string, string> = {
   salmon: '은연어',
   turtle: '호수자라',
   tuna: '대왕참치',
+  forestKingCore: '숲의 왕의 핵',
 };
 // 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다
 for (const id of CROP_IDS) {
