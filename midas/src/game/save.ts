@@ -8,7 +8,8 @@ import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, hourOf } from './core/time';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, B, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
+import { abandonedFields, B, I, W, guardH, houses, lodgeH, pass, resetDynamicBuildings, restoredHomeGround, VISIT, tile } from './map/map';
+import { migrateFarmHutPosition, oldFarmDoor, restoreFarmHutFields } from './map/farmHutSave';
 import { resetDynamicFurniture } from './map/furniture';
 import { applyBuiltHouse } from './village/construction';
 import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } from './village/livestock';
@@ -81,7 +82,8 @@ export function saveGame() {
     st.wizardFamily = true; // 마법사 가족이 있는 판
     st.prostheticMaker = true; // 의수상점 주인이 있는 판
     st.crop = [...crop];
-    st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
+    st.farmHutLayout = true;
+    st.clearedFields = [...abandonedFields.keys(), ...restoredHomeGround.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
     st.plantKind = [...plantKind];
     st.plantStage = [...plantStage];
@@ -260,6 +262,7 @@ export function loadGame() {
   // 무덤: 지금 지도의 무덤을 지우고 저장된 무덤을 다시 판다
   for (const [i] of graves) tile[i] = SOIL;
   graves.clear();
+  const oldFarmLayout = st.farmHutLayout !== true;
   const cleared = new Set<number>(st.clearedFields ?? []);
   for (const [i, kind] of abandonedFields) tile[i] = cleared.has(i) ? HOME_FIELD : kind;
   for (const [i, nm] of st.graves as [number, string][]) {
@@ -267,7 +270,15 @@ export function loadGame() {
     tile[i] = GRAVE;
   }
   decals.clear();
-  for (const [i, d] of st.decals as [number, Decal][]) decals.set(i, d);
+  for (const [i, d] of st.decals as [number, Decal][]) {
+    if (!oldFarmLayout) {
+      decals.set(i, d);
+      continue;
+    }
+    const pos = { x: i % W, y: Math.floor(i / W) };
+    migrateFarmHutPosition(pos);
+    decals.set(I(pos.x, pos.y), d);
+  }
   resetDynamicBuildings();
   resetDynamicFurniture();
   G.constructions = Array.isArray(st.constructions) ? (st.constructions as any[]).map((s) => ({ ...s, settlerIds: [...(s.settlerIds ?? [])] })) : [];
@@ -320,6 +331,7 @@ export function loadGame() {
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
   }
+  restoreFarmHutFields(cleared, oldFarmLayout);
   G.laborJobs = Array.isArray(st.laborJobs) ? st.laborJobs.map((j: any) => ({ ...j, tiles: [...(j.tiles ?? [])] })) : [];
   if (st.econStats) {
     G.econStats = {
@@ -504,8 +516,17 @@ export function loadGame() {
     P.carryCorpse = undefined;
   }
 
-  // 생성기가 실내 방 크기를 바꾸면 워프 방 자리가 통째로 밀려, 옛 저장의 실내 자리가 벽 속일 수 있다.
-  // 막힌 칸에 놓인 사람은 가장 가까운 빈 칸으로 옮긴다
+  if (oldFarmLayout) {
+    const entities = new Set([P, ...G.npcs, ...G.students, G.pillar, G.heir, G.culprit, G.captain,
+      ...G.foes, ...G.corpses, ...G.items, ...G.animals]);
+    for (const entity of entities) if (entity) migrateFarmHutPosition(entity);
+    const oldDoor = I(...oldFarmDoor);
+    if (G.doorHp[oldDoor] !== undefined) {
+      G.doorHp[I(...houses[5].door)] = G.doorHp[oldDoor];
+      delete G.doorHp[oldDoor];
+    }
+  }
+  // 다른 지도 변경 때문에 막힌 칸에 놓인 사람은 가까운 빈 칸으로 옮긴다.
   unstick(P);
   for (const n of G.npcs) unstick(n);
   restoreSchool(st.school);

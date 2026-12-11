@@ -11,7 +11,7 @@
 //   - 여백 경계(240..247): 빈 검은 띠
 //   - 워프 실내(248..419): 각 건물 문에서 들어가는 Premade_Interior 분리 레이어 방들
 // 끝나면: remove-overlapping-trees → place-signposts → place-shop-hours → build-paper-map 순서로 돌린다.
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ const REPO = join(here, '..', '..');
 const TMX = join(REPO, '등잔주-Tiled', '등잔주-광장마을.tmx');
 const ART = join(REPO, 'Minifantasy-as');
 const GEN_DIR = '_midas_map';
+const TILESET_DIR = GEN_DIR + '/farm-hut';
 const BASE_REV = 'b7ab70c';
 const W = 320, OUTDOOR_H = 240, H = 432, T = 8, PW = W * T, PH = H * T;
 const WARP_Y0 = 248;
@@ -36,7 +37,7 @@ const h01 = (a, b, c) => {
 };
 
 // ───────────────────────── 옛 지도에서 타일셋·자동타일 규칙·분수 읽기 ─────────────────────────
-const oldSrc = execSync(`git -C "${REPO}" show ${BASE_REV}:등잔주-Tiled/등잔주-광장마을.tmx`, { encoding: 'utf8', maxBuffer: 64 << 20 });
+const oldSrc = execFileSync('git', ['-C', REPO, 'show', `${BASE_REV}:등잔주-Tiled/등잔주-광장마을.tmx`], { encoding: 'utf8', maxBuffer: 64 << 20 });
 const W0 = Number(oldSrc.match(/<map\b[^>]*\bwidth="(\d+)"/)[1]), H0 = Number(oldSrc.match(/<map\b[^>]*\bheight="(\d+)"/)[1]);
 const I0 = (x, y) => y * W0 + x;
 const tilesetXml = [...oldSrc.matchAll(/<tileset\b[^>]*>\s*<image\b[^>]*\/>\s*<\/tileset>/g)].map((m) => m[0]);
@@ -2589,7 +2590,9 @@ for (const layer of Object.values(C)) layer.data.fill(0, OUTDOOR_H * T * PW * 4)
 let rx = 8, ry = WARP_Y0, rowH = 0, roomWalked = 0;
 for (const b of buildings) {
   const t = TPL[b.tpl] ?? TPL.MC_L;
-  if (rx + t.w + 8 > W) {
+  // 초가 실내만 줄인다. 뒤에 놓인 방의 좌표는 기존 저장과 맞아야 한다.
+  const slot = b.name === '주인공 집' ? TPL.MC_L : t;
+  if (rx + slot.w + 8 > W) {
     rx = 8;
     ry += rowH + 14;
     rowH = 0;
@@ -2606,8 +2609,8 @@ for (const b of buildings) {
   obj(`${b.name} 출구`, 'warpExit', ex, ey);
   const extras = t.extras ?? [];
   for (const e of extras) obj(`${b.name} ${e.suffix} 계단`, 'warpExit', rx + e.stairs[0], ry + e.stairs[1]);
-  rx += t.w + ROOM_GAP;
-  rowH = Math.max(rowH, t.h);
+  rx += slot.w + ROOM_GAP;
+  rowH = Math.max(rowH, slot.h);
   // 지하·2층이 있는 방(대장간 지하·2층, 가게 2층 살림방)은 바로 뒤에 그 방을 놓는다. 게임(map.ts)이 같은 건물의 딸린 방으로 잇는다
   for (const { tpl: c, suffix } of extras) {
     if (rx + c.w + 8 > W) { rx = 8; ry += rowH + 14; rowH = 0; }
@@ -3006,8 +3009,8 @@ function bake(key, title, layerName, minPx, force) {
   tiles.forEach((buf, id) => {
     for (let py = 0; py < T; py++) buf.copy(out.data, (((Math.floor(id / cols) * T + py) * cols * T) + (id % cols) * T) * 4, py * T * 4, py * T * 4 + T * 4);
   });
-  const file = `${GEN_DIR}/${key}.png`;
-  mkdirSync(join(ART, GEN_DIR), { recursive: true });
+  const file = `${TILESET_DIR}/${key}.png`;
+  mkdirSync(join(ART, TILESET_DIR), { recursive: true });
   writeFileSync(join(ART, file), PNG.sync.write(out));
   const firstgid = atlases.length ? atlases.at(-1).firstgid + atlases.at(-1).tilecount : LAST_GID;
   const set = { firstgid, name: title, tilecount: cols * rows, columns: cols, file, width: cols * T, height: rows * T };
@@ -3065,7 +3068,7 @@ for (const g of [1, 2, 3, 4]) {
       }
       for (let py = 0; py < T; py++) buf.copy(out.data, (((Math.floor(id / cols) * T + py) * cols * T) + (id % cols) * T) * 4, py * T * 4, py * T * 4 + T * 4);
     });
-    files[si] = `${GEN_DIR}/${def.key}${suffix}.png`;
+    files[si] = `${TILESET_DIR}/${def.key}${suffix}.png`;
     writeFileSync(join(ART, files[si]), PNG.sync.write(out));
   }
   const firstgid = atlases.at(-1).firstgid + atlases.at(-1).tilecount;

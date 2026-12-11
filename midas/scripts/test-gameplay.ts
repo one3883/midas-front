@@ -41,7 +41,7 @@ import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
-import { decals, graves } from '../src/game/map/traces';
+import { decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
@@ -4840,6 +4840,61 @@ function awaitWaitForMoveReset() {
   traceRumorStep(lost, y);
   assert.equal(lost.playerTrace?.deadEnd, true);
   assert.equal(lost.playerTrace?.found, undefined);
+}
+
+// 이전 운영 지도에서 저장한 판: 초가의 옛 출구와 축소한 28×11밭의 작물을 복구한다.
+{
+  const key = 'midas-deungjan-v15';
+  G.paused = false;
+  saveGame();
+  const current = localStorage.getItem(key)!;
+  const old = JSON.parse(current);
+  delete old.farmHutLayout;
+  old.px = 42;
+  old.py = 383;
+  old.npcs[0].x = 42;
+  old.npcs[0].y = 383;
+  old.items.push({ kind: 'good', id: 'soap', qty: 1, x: 42, y: 383 });
+  old.doorHp[I(182, 150)] = 3;
+  const legacyCrops = [];
+  for (let y = 155; y < 166; y++) for (let x = 171; x < 199; x++) {
+    const i = I(x, y);
+    legacyCrops.push(i);
+    old.plantKind[i] = CROP_IDS.indexOf(WHEAT_ID) + 1;
+    old.plantStage[i] = 123;
+    old.plantDry[i] = 2;
+    old.farmSoil[i] = WATERED;
+  }
+  old.clearedFields = [...new Set([...old.clearedFields, ...legacyCrops])];
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  const home = houses[5], exit = home.warp!.exit;
+  assert.deepEqual([P.x, P.y], exit, '옛 출구의 주인공은 새 방 출구로');
+  assert.deepEqual([G.npcs[0].x, G.npcs[0].y], exit, '주민도 새 방 안으로');
+  assert.ok(G.items.some(({ id, x, y }) => id === 'soap' && x === exit[0] && y === exit[1]), '옛 방에 떨어진 물건을 새 방으로');
+  assert.equal(G.doorHp[I(...home.door)], 3);
+  const verifyCropLocations = () => {
+    const crops = Array.from(cropRules.plantStage.entries()).filter(([, stage]) => stage === 123).map(([i]) => i);
+    assert.equal(crops.length, legacyCrops.length, '옛 밭을 가득 심었어도 포기 수 보존');
+    for (const i of crops) {
+      assert.equal(tile[i], HOME_FIELD, '옛 작물이 남은 모든 칸에서 밭일이 가능해야 함');
+      assert.equal(cropRules.plantKind[i], CROP_IDS.indexOf(WHEAT_ID) + 1);
+      assert.equal(cropRules.plantDry[i], 2);
+      assert.equal(farmSoil[i], WATERED);
+    }
+    return crops;
+  };
+  assert.notEqual(tile[I(189, 156)], HOME_FIELD, '새 우물은 고랑으로 덮지 않음');
+  const migratedCrops = verifyCropLocations();
+  const savedPos = home.floors.find(([x, y]) => pass(x, y) && (x !== exit[0] || y !== exit[1]))!;
+  [P.x, P.y] = savedPos;
+  saveGame();
+  loadGame();
+  assert.deepEqual([P.x, P.y], savedPos, '새 좌표는 다시 옮기지 않음');
+  assert.deepEqual(verifyCropLocations(), migratedCrops, '복구된 고랑은 다시 불러와도 유지');
+  localStorage.setItem(key, current);
+  loadGame();
+  assert.equal(cropRules.plantStage.includes(123), false, '다른 저장을 불러오면 이전 저장의 작물이 남지 않음');
 }
 
 console.log('TEST SUITE PASSED:', {
