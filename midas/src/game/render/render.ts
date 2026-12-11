@@ -29,7 +29,6 @@ import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
 import { drawPanels, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
-import { peekUnit } from '../ui/peek';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
@@ -662,8 +661,7 @@ export function render() {
     const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !f.hidden));
     if (faced && vis(faced.x, faced.y)) corners('White', (faced.x - camX) * S, (faced.y - camY) * S, S, S);
   }
-  // 고른 사람, 없으면 마우스를 올린 사람 (ui/peek.ts)
-  const sel = G.sel ?? peekUnit();
+  const sel = G.sel;
   if (sel && vis(sel.x, sel.y) && !CB) corners('White', (sel.x - camX) * S, (sel.y - camY) * S, S, S);
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
 

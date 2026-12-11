@@ -44,7 +44,6 @@ import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines, toastLines } from './log';
 import { objective, openObjectiveDialog } from './objective';
-import { peekUnit } from './peek';
 import { moodLine, recentMemoryLine } from '../units/mood';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
@@ -371,7 +370,7 @@ function drawToast() {
   const recent = toastLines(logLines, now);
   if (!recent.length) return;
   const rightEdge = BASE_W - MINIMAP_SIZE - 4;
-  const leftLimit = CB ? 118 : G.sel || peekUnit() ? Math.max(clockRightX + 4, 184) : clockRightX + 4;
+  const leftLimit = CB ? 118 : G.sel ? Math.max(clockRightX + 4, 184) : clockRightX + 4;
   const maxW = Math.max(64, rightEdge - leftLimit - 12);
   const maxLines = CB ? 2 : 4;
   const lines: { s: string; age: number }[] = [];
@@ -400,10 +399,7 @@ function drawToast() {
 
 // ───────── 고른 유닛 정보 ─────────
 function drawSelection() {
-  // 고른 사람이 없으면 마우스를 올린 사람을 미리 본다 (버튼 없이 글만)
-  const hover = G.sel ? null : peekUnit();
-  const peeking = !!hover;
-  const u = (G.sel ?? hover) as Unit | null;
+  const u = G.sel as Unit | null;
   if (!u || CB) return;
   const x = 3;
   const y = 25;
@@ -454,7 +450,6 @@ function drawSelection() {
       text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
     }
   });
-  if (peeking) return; // 미리 보기에는 누르는 곳을 두지 않는다
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
   if (hSum && npc) {
