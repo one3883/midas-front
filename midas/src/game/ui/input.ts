@@ -46,6 +46,7 @@ import { toggleObserve } from './observe';
 import { unlockSfx } from './sfx';
 import { log } from './log';
 import { markMove, moveMark } from './moveMark';
+import { peek } from './peek';
 import { sleepRunning } from '../player/sleepRun';
 import { canSleep, sleep } from '../player/stamina';
 import { tryGather } from '../player/gathering';
@@ -291,6 +292,11 @@ function cellAt(bx: number, by: number): Pos {
   return [cam.camX + Math.floor((bx + cam.ox) / cam.cell), cam.camY + Math.floor((by + cam.oy) / cam.cell)];
 }
 
+/** 마우스 자리를 미리 보기에 담는다 (ui/peek.ts). 버튼 위·창이 떠 있을 때·싸움 중에는 비운다 */
+function peekAt(bx: number, by: number) {
+  peek.at = CB || blocked() || hitAt(bx, by) ? null : { bx, by };
+}
+
 function tapMap(bx: number, by: number) {
   const [x, y] = cellAt(bx, by);
   if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -442,6 +448,7 @@ export function setupInput(scene: Phaser.Scene) {
     }
   });
   input.on('pointermove', (p: Phaser.Input.Pointer) => {
+    if (!p.wasTouch) peekAt(p.x, p.y);
     if (waitHold?.id === p.id && hitAt(p.x, p.y)?.id !== 'wait') {
       waitHold = null;
       press.id = '';
@@ -474,6 +481,7 @@ export function setupInput(scene: Phaser.Scene) {
     enterFullscreen();
   });
   input.on('pointerupoutside', (p: Phaser.Input.Pointer) => release(p, true));
+  input.on('gameout', () => (peek.at = null)); // 마우스가 화면 밖으로 나가면 미리 보기를 끈다
   cv.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
   const resetInput = () => {
     releaseKey();

@@ -13,6 +13,7 @@
     "build": "tsc -b && vite build",
     "sim": "node scripts/simulate.mjs",
     "test": "node scripts/run-tests.mjs",
+    "check": "tsc -b && eslint src/game && node scripts/run-tests.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "font": "node scripts/build-font.mjs"

@@ -3,7 +3,7 @@
 
 import type { Building, Pos } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, offset, guardH, hideout, houses, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
+import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, generalStore, offset, guardH, hideout, houses, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
 import { FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -301,7 +301,7 @@ const THEME_HOMES = new Set(['마을 회관', '정거장 숙소', '의수상점'
 /** 워프 실내 방(Premade_Interior)은 에셋 원화 자체가 가구를 포함하므로, 침대·책상 논리 좌표만 빈 바닥에서 잡는다 */
 const pickBedSpots = (b: Building, count = 2): Pos[] => {
   // 2층 살림방(가게)·지하가 있으면 그 방 바닥에서 고른다
-  const c = b.cellar;
+  const c = b.upper ?? b.cellar; // 2층 살림방(가게·대장간)이 먼저, 지하만 있으면 지하
   const inC = ([x, y]: Pos) => !!c && x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h;
   const f = b.floors.filter((p) => !c || inC(p)).sort((a, d) => a[1] - d[1] || a[0] - d[0]);
   const exitY = c ? c.exit[1] : b.warp ? b.warp.exit[1] : b.door[1];
@@ -309,6 +309,8 @@ const pickBedSpots = (b: Building, count = 2): Pos[] => {
   const pool = away.length >= count ? away : f;
   return pool.slice(0, count);
 };
+// 잡화점 식구 셋(houses 밖)은 잡화점 2층 살림방에서 잔다
+if (generalStore.upper) generalStore.beds = pickBedSpots(generalStore, 3);
 houses.forEach((h, k) => {
   h.blanket = BLANKETS[k % BLANKETS.length];
   if (h.warp) {

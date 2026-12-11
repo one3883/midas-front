@@ -1983,6 +1983,15 @@ const SHOP_LAYOUT = {
   },
 };
 const MC_STAIRS = img('Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Interior/Separate_Layers/Premade_Interior_c-stairs.png');
+// 1층 → 2층 계단: Medieval City 실내의 긴 벽 계단(200,75 9×21). 윗벽까지 올라가 보이게 구조물 층에 그린다
+const UP_STAIRS = [MC_STAIRS, 200, 75, 9, 21];
+// 2층 → 1층 계단: Viking Village 실내의 바닥에 뚫린 계단 구멍(166,52 21×15). 2층 방 아래쪽 가운데 바닥에 깐다
+const DOWN_STAIRS = [img('Minifantasy_Viking_Village_v1.0/Viking_Village/Premade/Premade_Interior/Separate_Layers/Premade_Interior_d-stairs.png'), 166, 52, 21, 15];
+// 서부 상점(잡화점) 1층 → 2층 계단: 같은 팩 Wild West 실내 벽 계단(13,169 8×23)
+const WW_UP_STAIRS = [img(join(WW_I, 'Premade_Interior_b-stairs.png')), 13, 169, 8, 23];
+// 잡화점·대장간 2층 살림방 (가게 넷의 HOME_ROOMS upstairs와 같은 틀)
+const STORE_UP = () => homeTemplate('잡화점 2층', { kit: 'plaster2', size: 'm', beds: 3, stairsDown: true });
+const SMITHY_UP = () => homeTemplate('대장간 2층', { kit: 'brick', size: 'm', beds: 3, stairsDown: true });
 const COUNTER_TABLE = T1(24, 215, 16, 9); // 나무 탁자를 나란히 붙여 계산대로 쓴다
 const HOME_SIZE = { s: [13, 11], m: [15, 12], l: [17, 13] };
 function nameSeed(s) {
@@ -2002,11 +2011,12 @@ function seeded(seed) {
 function homeTemplate(name, spec) {
   const [w, h] = HOME_SIZE[spec.size];
   const kit = HOME_KITS[spec.kit];
-  const ex = w >> 1, ey = h - 2;
-  const up = spec.upstairs ? homeTemplate(name + ' 2층', spec.upstairs) : null;
+  // stairsDown(2층 살림방): 아랫벽을 트지 않고, 아래쪽 가운데 바닥의 계단 구멍(ex, h-3)이 출구다. 거기서 아래로 걸으면 1층 계단 칸으로 내려간다
+  const ex = w >> 1, ey = spec.stairsDown ? h - 3 : h - 2;
+  const up = spec.upstairs ? homeTemplate(name + ' 2층', { ...spec.upstairs, stairsDown: true }) : null;
   return {
     w, h, exit: [ex, ey],
-    ...(up ? { stairs: [1, 3], cellar: up, cellarSuffix: '2층' } : {}),
+    ...(up ? { extras: [{ tpl: up, suffix: '2층', stairs: [1, 3] }] } : {}),
     draw(ox, oy) {
       const rnd = seeded(nameSeed(name));
       const pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -2061,10 +2071,18 @@ function homeTemplate(name, spec) {
       const beds = items.filter((i) => i[0] === 'bed'), furn = items.filter((i) => i[0] !== 'bed');
       const row = spec.shop ? furn : rnd() < 0.5 ? [...beds, ...furn] : [...furn, ...beds];
       const gapL = (ex - 1) * T, gapR = (ex + 2) * T; // 출구 열 위(ex-1..ex+1)는 비워 위아래로 다닌다
-      // 2층 계단: 왼쪽 위 구석(1열 2·3줄)에 Medieval_City 실내 나무 계단을 바닥층에 그린다. 아랫단(1,3)만 밟고 윗단(1,2)은 막는다
+      // 2층 계단: 왼쪽 위 구석(1열)에 Medieval_City 긴 벽 계단을 윗벽까지 걸쳐 그린다. 아랫단(1,3)만 밟고 윗단(1,2)은 막는다
       if (up) {
-        over(C.ground, MC_STAIRS, 16, 23, 9, 17, X0 + T, Y0 + 4 * T - 17);
+        // 아랫단 칸(3줄)은 바닥층에 그려야 걷는 칸으로 남는다. 그 위(벽에 걸친 부분)만 구조물 층에 한 번 더 얹는다
+        const [sim, sx, sy, sw, sh] = UP_STAIRS, top = 4 * T - sh;
+        over(C.ground, sim, sx, sy, sw, sh, X0 + T, Y0 + top);
+        over(C.solid, sim, sx, sy, sw, 3 * T - top, X0 + T, Y0 + top);
         forceProp[I(ox + 1, oy + 2)] = 1; NO_WALK.add(I(ox + 1, oy + 2));
+      }
+      // 2층 방: 아래쪽 가운데 바닥에 내려가는 계단 구멍. 가운데 칸(출구)만 밟고 양옆 칸은 막는다
+      if (spec.stairsDown) {
+        put(DOWN_STAIRS, ex * T + (T >> 1) - (DOWN_STAIRS[3] >> 1), (h - 2) * T - DOWN_STAIRS[4], 'ground');
+        for (const dx of [-1, 1]) { forceProp[I(ox + ex + dx, oy + ey)] = 1; NO_WALK.add(I(ox + ex + dx, oy + ey)); }
       }
       let x = up ? 2 * T + 2 : T + 1;
       const usedTop = up ? [[T, 2 * T]] : []; // 계단 위 윗벽에는 액자를 걸지 않는다
@@ -2142,7 +2160,7 @@ function homeTemplate(name, spec) {
 // 실내 방 템플릿 정의: 각 방의 원형 픽셀 + 통로/출구 문 위치
 const TPL = {
   SMITHY: {
-    w: 19, h: 19, exit: [9, 18], stairs: [9, 6], // stairs = 지하(SMITHY_CELLAR)로 내려가는 계단 칸: 여기서 위로 걸으면 지하 출구로 넘어간다
+    w: 19, h: 19, exit: [9, 18], // 지하(9,6)·2층(1,9) 계단 칸은 TPL 정의 뒤 extras에 적는다
     draw(ox, oy) {
       const r = { x: 256, y: 488, w: 152, h: 152 };
       paint('ground', DWI_G, r, ox, oy);
@@ -2449,6 +2467,13 @@ const TPL = {
         movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
         movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
       }
+      // 2층 계단: 오른쪽 선반 왼쪽 끝 8열. 아랫단(8,4)에서 위로 걸으면 2층 살림방으로 오른다 (extras).
+      // 선반·화분 그림(소품 층)이 그 자리를 덮으므로 계단 너비만큼 소품 층을 비우고, 아랫단 칸(4줄)은 바닥층, 그 위 선반 자리는 소품 층에 그린다
+      const [sim, sx, sy, sw, sh] = WW_UP_STAIRS;
+      const X = (ox + 8) * T, top = 5 * T - sh;
+      for (let y = oy * T + top; y < (oy + 5) * T; y++) for (let x = X; x < X + sw; x++) C.prop.data[(y * PW + x) * 4 + 3] = 0;
+      over(C.ground, sim, sx, sy, sw, sh, X, oy * T + top);
+      over(C.prop, sim, sx, sy, sw, 4 * T - top, X, oy * T + top);
     },
   },
   BARBER: {
@@ -2538,10 +2563,15 @@ function roomWalkCells(rx, ry, w, h, ex, ey) {
   return runs.reduce((a, r) => a + r[2], 0);
 }
 
+// 대장간: 위 가운데 계단 굴(9,6)은 지하 공방으로, 왼쪽 벽 계단 꼭대기(1,9)는 대장장이 일가가 사는 2층 살림방으로 이어진다.
+// 잡화점: 오른쪽 위 계단(8,4)에서 잡화점 식구 셋이 사는 2층 살림방으로 오른다
+TPL.SMITHY.extras = [{ tpl: TPL.SMITHY_CELLAR, suffix: '지하', stairs: [9, 6] }, { tpl: SMITHY_UP(), suffix: '2층', stairs: [1, 9] }];
+TPL.STORE.extras = [{ tpl: STORE_UP(), suffix: '2층', stairs: [8, 4] }];
 // 살림집 방 틀 (HOME_ROOMS → homeTemplate)
 for (const [name, spec] of Object.entries(HOME_ROOMS)) TPL['HOME:' + name] = homeTemplate(name, spec);
 
-// 워프 방들을 y >= 248 영역에 빈틈없이(각 방 사이 16칸 검은 여백) 배치
+// 워프 방들을 y >= 248 영역에 빈틈없이(각 방 사이 ROOM_GAP칸 검은 여백) 배치. 가게 2층·대장간 2층이 늘어 16칸 여백으로는 하늘섬 자리가 모자라 10칸으로 줄였다
+const ROOM_GAP = 10;
 // 지도 남쪽 끝 큰 나무 수관 등 야외 그림이 OUTDOOR_H 아래(워프 실내 구역)로 늘어져 첫 줄 방에 겹친다. 방을 그리기 전에 지운다
 for (const layer of Object.values(C)) layer.data.fill(0, OUTDOOR_H * T * PW * 4);
 let rx = 8, ry = WARP_Y0, rowH = 0, roomWalked = 0;
@@ -2562,13 +2592,12 @@ for (const b of buildings) {
   forceSolid[I(ex, ey - 1)] = 0; forceProp[I(ex, ey - 1)] = 0;
   objects.push({ name: b.name, type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
   obj(`${b.name} 출구`, 'warpExit', ex, ey);
-  const below = t.cellar ?? (t.stairs ? TPL.SMITHY_CELLAR : null), suffix = t.cellarSuffix ?? '지하';
-  if (below) obj(`${b.name} ${suffix} 계단`, 'warpExit', rx + t.stairs[0], ry + t.stairs[1]);
-  rx += t.w + 16;
+  const extras = t.extras ?? [];
+  for (const e of extras) obj(`${b.name} ${e.suffix} 계단`, 'warpExit', rx + e.stairs[0], ry + e.stairs[1]);
+  rx += t.w + ROOM_GAP;
   rowH = Math.max(rowH, t.h);
-  // 지하·2층이 있는 방(대장간 지하, 가게 2층 살림방)은 바로 뒤에 그 방을 놓는다. 게임(map.ts)이 같은 건물의 두 번째 방으로 잇는다
-  if (below) {
-    const c = below;
+  // 지하·2층이 있는 방(대장간 지하·2층, 가게 2층 살림방)은 바로 뒤에 그 방을 놓는다. 게임(map.ts)이 같은 건물의 딸린 방으로 잇는다
+  for (const { tpl: c, suffix } of extras) {
     if (rx + c.w + 8 > W) { rx = 8; ry += rowH + 14; rowH = 0; }
     c.draw(rx, ry);
     roomWalked += roomWalkCells(rx, ry, c.w, c.h, rx + c.exit[0], ry + c.exit[1]);
@@ -2577,7 +2606,7 @@ for (const b of buildings) {
     forceSolid[I(cx, cy - 1)] = 0; forceProp[I(cx, cy - 1)] = 0;
     objects.push({ name: `${b.name} ${suffix}`, type: 'warp', x: rx * T, y: ry * T, w: c.w * T, h: c.h * T });
     obj(`${b.name} ${suffix} 출구`, 'warpExit', cx, cy);
-    rx += c.w + 16;
+    rx += c.w + ROOM_GAP;
     rowH = Math.max(rowH, c.h);
   }
 }
@@ -2612,7 +2641,7 @@ for (const name of ['주인공 축사', '마을 축사 1', '마을 축사 2', '�
   const ex = rx + t.exit[0], ey = ry + t.exit[1];
   objects.push({ name, type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
   obj(name + ' 출구', 'warpExit', ex, ey);
-  rx += t.w + 16;
+  rx += t.w + ROOM_GAP;
   rowH = Math.max(rowH, t.h);
 }
 
@@ -2886,34 +2915,23 @@ function seasonLut(pairs, tweak = [], near = 0.03) {
     return out[si];
   };
 }
-// 남동 Ancient Forests: 팩의 '초록 숲'은 칙칙한 이끼색이라 봄·여름답지 않다. 대신 색상을 옮긴다.
-// 잎(색상 12~60°, 채도 0.3 이상, 너무 밝지 않음)은 봄·여름 초록, 겨울 서리 낀 청록. 검붉은 바닥(300~12°)은 봄·여름 이끼빛, 겨울 잿빛.
-// 채도 낮은 줄기·돌과 밝은 모래길은 그대로 둔다
-const rgb2hsl = (r, g, b) => {
-  r /= 255; g /= 255; b /= 255;
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
-  if (mx === mn) return [0, 0, l];
-  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
-  const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h * 60, s, l];
-};
-const hsl2rgbDeg = (h, s, l) => {
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, k = h / 360;
-  const f = (t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
-  return [f(k + 1 / 3), f(k), f(k - 1 / 3)].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255));
-};
-const seHueShift = (r, g, b, si) => {
-  if (si === 2) return [r, g, b];
-  const [h, sat, l] = rgb2hsl(r, g, b);
-  const leaf = h >= 12 && h < 60 && sat >= 0.3 && l <= 0.6, floor = (h >= 300 || h < 12) && sat >= 0.3;
-  if (leaf) return si === 0 ? hsl2rgbDeg(98, sat * 0.95, l * 1.02) : si === 1 ? hsl2rgbDeg(110, sat * 0.9, l * 0.9) : hsl2rgbDeg(188, sat * 0.35, Math.min(0.85, l * 1.18));
-  if (floor) return si === 0 ? hsl2rgbDeg(78, sat * 0.55, l * 1.05) : si === 1 ? hsl2rgbDeg(88, sat * 0.55, l) : hsl2rgbDeg(212, 0.14, Math.min(0.8, l * 1.35));
-  if (si === 3 && sat < 0.3) return hsl2rgbDeg(h, sat * 0.6, Math.min(0.85, l * 1.08)); // 겨울: 줄기·돌도 조금 바래게
-  return [r, g, b];
-};
+// 남동 Ancient Forests: 팩의 세 테마(Green·Autumn·Dark Forest)는 같은 배치에 색만 다르다.
+// 남서처럼 같은 자리 픽셀을 맞대어 색 대응표를 만든다. 봄·여름 = 초록 숲, 가을 = 단풍 숲(원본), 겨울 = 어두운 숲
+const AF_THEMES = ['Green', 'Green', 'Autumn', 'Dark']; // 봄·여름·가을·겨울
+const AF_PRE_C = { Green: 'c-3-green forest', Autumn: 'c-2-autum forest', Dark: 'c-1-darkforest' };
+const AF_PRE_E = { Green: 'e-3-green floor', Autumn: 'e-2-autum floor', Dark: 'e-1-darkfloor' };
+const af4 = (path) => full4(AF_THEMES.map((t) => img(join(AF_DIR, path(t)))));
+const SE_PAIRS = [
+  af4((t) => `${t} Forest/Tileset/Ground_${t.toLowerCase()}.png`),
+  af4((t) => `${t} Forest/Tileset/TreeWall_${t.toLowerCase()}.png`),
+  af4((t) => `${t} Forest/Tileset/TreeWall_stackable_treetop_${t.toLowerCase()}.png`),
+  af4((t) => `${t} Forest/Props/Props_${t.toLowerCase()}.png`),
+  af4((t) => `_Premade Scene/Separate Layers/Premade_${AF_PRE_C[t]}.png`),
+  af4((t) => `_Premade Scene/Separate Layers/Premade_${AF_PRE_E[t]}.png`),
+];
 const SEASON_DEFS = {
   1: { key: 'season_sw', title: '계절 남서 구릉', lut: seasonLut(SW_PAIRS) },
-    2: { key: 'season_se', title: '계절 남동 숲', lut: seHueShift },
+  2: { key: 'season_se', title: '계절 남동 숲', lut: seasonLut(SE_PAIRS) },
   3: { key: 'season_elf', title: '계절 나무집' },
 };
 // 4 = 성 안 풀밭: 남서와 같은 색 대응표를 쓰되 성 안 풀 색(TOWN_GRASS_RGB)만 바꾸고 나머지 픽셀은 그대로 둔다.

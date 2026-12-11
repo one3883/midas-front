@@ -17,7 +17,7 @@ class FakeImage {
 
 import { initVillage } from '../src/game/initVillage';
 import { G, glowers } from '../src/game/core/state';
-import { seedEvents, hash01 } from '../src/game/core/random';
+import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
 import { P } from '../src/game/player/player';
 import { addItem, countItem, ITEM_NAMES, removeItem } from '../src/game/player/inventory';
@@ -34,11 +34,11 @@ import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
-import { D8, bfs, canStep, cheb } from '../src/game/map/path';
+import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { layersOf } from '../src/game/render/sprites';
-import { TRUNK_IDS, structBid } from '../src/game/map/map';
+import { TRUNK_IDS, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { decals, graves } from '../src/game/map/traces';
@@ -94,7 +94,9 @@ import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { emitWitnessedRumor, idleRumor, rumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
-import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore } from '../src/game/village/lifeStories';
+import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
+import { cam } from '../src/game/render/screen';
+import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
@@ -134,7 +136,7 @@ import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
 import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
-import { logLines } from '../src/game/ui/log';
+import { log, logLines, toastLines } from '../src/game/ui/log';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
@@ -520,7 +522,7 @@ assert.ok(innH.floors.length >= 25, '중앙 여관은 넓은 홀 타일을 가�
 const oldInnHouse = houses.find((h) => h.name === '빵집');
 assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '여관 일가 집(빵집)은 침대 자리가 있어야 함');
 {
-  const c = oldInnHouse!.cellar!;
+  const c = oldInnHouse!.upper!;
   assert.ok(c && oldInnHouse!.beds.every(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '여관 일가 잠자리는 빵집 2층 살림방에 있어야 함');
 }
 
@@ -2086,6 +2088,27 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.deepEqual(warpOut.get(I(...c.exit)), c.stairs, '지하 출구는 계단 칸으로 이어져야 함');
   assert.equal(bidA[I(c.exit[0], c.exit[1] - 1)], smithy.id, '지하는 대장간 건물로 쳐야 함');
   assert.ok(smithy.floors.filter(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h).length >= 30, '지하 바닥이 넉넉해야 함');
+}
+// 가게 2층 살림방: 빵집·의원·방앗간·직물점·잡화점·대장간 모두 1층 계단 칸 ↔ 2층 바닥 계단 구멍으로 오르내리고,
+// 사는 식구의 잠자리는 2층에 있으며, 일터 칸(workFloors)에는 2층이 섞이지 않는다
+{
+  for (const name of ['빵집', '의원', '방앗간', '직물점', '잡화점', '대장간']) {
+    const b = B.find((q) => q.name === name)!;
+    const u = b.upper!;
+    assert.ok(u, `${name}에 2층 살림방이 있어야 함`);
+    assert.equal(pass(u.stairs[0], u.stairs[1]), true, `${name} 1층 계단 칸은 밟을 수 있어야 함`);
+    assert.deepEqual(warpIn.get(I(...u.stairs)), u.exit, `${name} 계단 칸은 2층 출구로 이어져야 함`);
+    assert.deepEqual(warpOut.get(I(...u.exit)), u.stairs, `${name} 2층 출구는 1층 계단 칸으로 이어져야 함`);
+    const inU = ([x, y]: [number, number]) => x >= u.x && x < u.x + u.w && y >= u.y && y < u.y + u.h;
+    assert.ok(b.floors.filter(inU).length >= 30, `${name} 2층 바닥이 넉넉해야 함`);
+    assert.ok(roadPath(...u.exit, ...b.warp!.exit) !== null, `${name} 2층에서 1층 가게 출구까지 걸어서 닿아야 함`);
+    assert.ok(family(b).length > 0, `${name}에는 일가가 살아야 함`);
+    assert.ok(b.beds.length >= 2 && b.beds.every(inU), `${name} 식구 잠자리는 2층에 있어야 함`);
+    assert.ok(workFloors(b).length > 0 && !workFloors(b).some(inU), `${name} 일터 칸에는 2층이 섞이지 않아야 함`);
+  }
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  assert.equal(smith.home.name, '대장간', '대장장이 일가는 대장간에 살아야 함');
+  assert.ok(B.find((q) => q.name === '목수의 집')!.lordOwned, '대장장이 일가가 떠난 목수의 집은 영주 소유 빈집이어야 함');
 }
 // 마을 집 축사(여관 일가, 빵집)도 주인공 축사와 같은 Farm 헛간 방으로 이어지고, 가축은 그 방 바닥에 있다
 {
@@ -4011,6 +4034,79 @@ function awaitWaitForMoveReset() {
   // move()의 걸음 박자 제한(performance.now() < nextStepAt)에 걸리지 않도록 앞 테스트 직후라도 여유를 둔다
   const until = performance.now() + 260;
   while (performance.now() < until) { /* spin wait for test step */ }
+}
+
+// 주민끼리 주고받는 말과 같은 방에서만 남는 수다 기록
+{
+  for (const [topic, lines] of Object.entries(chatterJson)) {
+    assert.ok(lines.a.length >= 6, `${topic}: 대사 여섯 짝 이상`);
+    assert.equal(lines.a.length, lines.b.length);
+    assert.ok([...lines.a, ...lines.b].every((line) => line.length <= 40));
+  }
+
+  ensureLifeRecords();
+  const residents = G.npcs.filter((n) => n.life && n.job !== '현자' && n.job !== '아이').slice(0, 2);
+  assert.equal(residents.length, 2);
+  const [a, b] = residents.map((n, i): Npc => ({
+    ...n, x: 1 + i, y: 1, key: 'rest', trauma: 0, speech: undefined, chatterToday: undefined,
+    life: { ...n.life!, rels: {}, events: [], ties: [] },
+    outsider: false, fugitive: false, jailedUntil: undefined, transforming: undefined, lastConflictDay: undefined,
+  }));
+  b.home = a.home;
+  G.npcs = [a, b];
+  G.lastChatterLogMins = -9999;
+  P.gone = false;
+  P.x = 1;
+  P.y = 2;
+  cam.camX = cam.camY = 0;
+  bidA[I(a.x, a.y)] = bidA[I(b.x, b.y)] = bidA[I(P.x, P.y)] = -1;
+  const meet = (mins: number) => {
+    G.mins = mins;
+    a.life!.rels = {};
+    b.life!.rels = {};
+    seedEvents(7);
+    stepNpcSocial(mins);
+  };
+  const witnessed = logLines.filter(({ t }) => t.includes(a.name) && t.includes(b.name)).length;
+  meet(720);
+  assert.ok(a.speech && b.speech, '만난 두 주민 모두 말풍선을 받는다');
+  assert.equal(a.speech.at, 720);
+  assert.ok(b.speech.at! > a.speech.at! && b.speech.at! >= a.speech.until, '첫 말이 끝나면 답한다');
+  const expected = mulberry32(7);
+  expected();
+  assert.equal(eventRandom(), expected(), '대사 선택이 사건 난수를 더 뽑지 않는다');
+  assert.equal(logLines.filter(({ t }) => t.includes(a.name) && t.includes(b.name)).length, witnessed + 1);
+  const chatterLog = logLines.at(-1)!;
+  assert.equal(chatterLog.kind, 'chatter', '주민 수다는 전체 기록에 남는다');
+  log('적이 마을에 들어왔다.');
+  const alert = logLines.at(-1)!;
+  const previousAlert = { t: '시신을 발견했다.', at: chatterLog.at };
+  const expiredAlert = { t: '지나간 알림', at: alert.at - 4500 };
+  assert.equal(alert.kind, 'info');
+  assert.deepEqual(
+    toastLines([expiredAlert, previousAlert, alert, chatterLog], alert.at),
+    [previousAlert, alert],
+    '수다가 가장 최근 줄이어도 다른 알림 두 줄이 상단에 남는다',
+  );
+  const firstLines = [a.speech.text, b.speech.text];
+
+  meet(760);
+  assert.ok(a.speech.text !== firstLines[0] && b.speech.text !== firstLines[1], '같은 날 방금 한 말은 되풀이하지 않는다');
+  assert.equal(G.lastChatterLogMins, 720, '한 시간 안의 두 번째 수다는 기록하지 않는다');
+
+  const reserved = { text: '먼저 건넨 말', until: 850 };
+  a.speech = reserved;
+  delete b.speech;
+  meet(800);
+  assert.equal(a.speech, reserved);
+  assert.equal(b.speech, undefined, '한 사람이 이미 말하고 있으면 쌍 모두 말풍선을 건너뛴다');
+  assert.ok(getNpcRelScore(a, b.id) > 0, '말풍선을 건너뛰어도 교류는 일어난다');
+
+  bidA[I(a.x, a.y)] = bidA[I(b.x, b.y)] = innH.id;
+  const lastWitness = G.lastChatterLogMins;
+  meet(860);
+  assert.ok(a.speech && b.speech, '다른 방에서도 주민끼리 대화는 일어난다');
+  assert.equal(G.lastChatterLogMins, lastWitness, '화면 안에 있어도 다른 방의 수다는 기록하지 않는다');
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -42,8 +42,10 @@ import { animalNearP } from '../village/livestock';
 import { pocketCashOf } from '../village/storage';
 import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
-import { logLines } from './log';
+import { logLines, toastLines } from './log';
 import { objective, openObjectiveDialog } from './objective';
+import { peekUnit } from './peek';
+import { moodLine, recentMemoryLine } from '../units/mood';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
@@ -366,10 +368,10 @@ function drawHpBars() {
 function drawToast() {
   if (dialogOpen()) return; // 대화창이 떠 있으면 숨긴다
   const now = performance.now();
-  const recent = logLines.filter((l) => now - l.at < 4500).slice(-2);
+  const recent = toastLines(logLines, now);
   if (!recent.length) return;
   const rightEdge = BASE_W - MINIMAP_SIZE - 4;
-  const leftLimit = CB ? 118 : G.sel ? Math.max(clockRightX + 4, 184) : clockRightX + 4;
+  const leftLimit = CB ? 118 : G.sel || peekUnit() ? Math.max(clockRightX + 4, 184) : clockRightX + 4;
   const maxW = Math.max(64, rightEdge - leftLimit - 12);
   const maxLines = CB ? 2 : 4;
   const lines: { s: string; age: number }[] = [];
@@ -398,7 +400,10 @@ function drawToast() {
 
 // ───────── 고른 유닛 정보 ─────────
 function drawSelection() {
-  const u = G.sel as Unit | null;
+  // 고른 사람이 없으면 마우스를 올린 사람을 미리 본다 (버튼 없이 글만)
+  const hover = G.sel ? null : peekUnit();
+  const peeking = !!hover;
+  const u = (G.sel ?? hover) as Unit | null;
   if (!u || CB) return;
   const x = 3;
   const y = 25;
@@ -410,7 +415,10 @@ function drawSelection() {
   const hSum = hasHome ? houseEconomySummary(npc.home) : null;
   const workNote = npc ? npcWorkSummary(npc) : '';
   const homeLine = hSum && npc ? `금고 ${npc.home.money}닢 · 품 ${pocketCashOf(npc)}닢 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
-  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0);
+  // 기분과 그 까닭, 최근 겪은 일 (units/mood.ts). 기억은 길어서 두 줄까지 접는다
+  const mood = npc ? moodLine(npc) : '';
+  const memRows = npc ? wrap(recentMemoryLine(npc), 7, W - 12).slice(0, 2) : [];
+  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + memRows.length;
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
@@ -424,6 +432,14 @@ function drawSelection() {
     let rowY = y + 18;
     text(clip(now, 7, W - 12), x + 6, rowY, 7, INK);
     rowY += 9;
+    if (mood) {
+      text(clip(`기분: ${mood}`, 7, W - 12), x + 6, rowY, 7, INK);
+      rowY += 9;
+    }
+    for (const [i, row] of memRows.entries()) {
+      text(clip(i === 0 ? `최근 ${row}` : `  ${row}`, 7, W - 12), x + 6, rowY, 7, DIM);
+      rowY += 9;
+    }
     text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
     rowY += 9;
     if (why) {
@@ -438,6 +454,7 @@ function drawSelection() {
       text(clip(`오늘: ${workNote}`, 7, W - 12), x + 6, rowY, 7, DIM);
     }
   });
+  if (peeking) return; // 미리 보기에는 누르는 곳을 두지 않는다
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
   if (hSum && npc) {
@@ -640,6 +657,23 @@ function drawScrollDock() {
   }
 }
 
+/**
+ * 계단 안내: 가게 2층·대장간 지하로 이어지는 계단 칸(또는 그 바로 아래 칸)에 서면 '위로 걸으면 …',
+ * 지하·2층 방의 출구(계단 구멍)에 서면 '아래로 걸으면 1층'을 띄운다. 계단 그림이 작아 지나치기 쉬워서다
+ */
+function stairsHint(): string {
+  const pb = bidA[I(P.x, P.y)];
+  const b = pb >= 0 ? B[pb] : undefined;
+  if (!b) return '';
+  for (const [r, where] of [[b.upper, '2층'], [b.cellar, '지하']] as const) {
+    if (!r) continue;
+    const [sx, sy] = r.stairs, [ex, ey] = r.exit;
+    if (P.x === sx && (P.y === sy || P.y === sy + 1)) return `위로 걸으면 ${where}`;
+    if (P.x === ex && P.y === ey) return '아래로 걸으면 1층';
+  }
+  return '';
+}
+
 function drawExploreBar() {
   drawScrollDock();
 
@@ -652,7 +686,7 @@ function drawExploreBar() {
   // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일). 상황 따라 바뀌는 잠자기·밭일만 누를 수 없는 글자로 알려 준다
   if (!TOUCH_UI) {
     const farm = farmActionLabel();
-    const hints = [canSleep() ? 'R 잠자기' : '', farm ? `E ${farm}` : ''].filter(Boolean).join('  ·  ');
+    const hints = [stairsHint(), canSleep() ? 'R 잠자기' : '', farm ? `E ${farm}` : ''].filter(Boolean).join('  ·  ');
     if (hints) pillText(hints, BASE_W - 28 - textWidth(hints, 7), actY + 4, 7, INK);
     return;
   }
@@ -671,6 +705,8 @@ function drawExploreBar() {
     button(id, rx, actY, '', fn, o);
   }
 
+  const stairs = stairsHint();
+  if (stairs) pillText(stairs, BASE_W - 28 - textWidth(stairs, 7), actY - BTN_H - 4, 7, INK);
   const label = farmActionLabel();
   if (label) {
     // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다

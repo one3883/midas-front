@@ -128,7 +128,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     ],
   },
   {
-    buildingName: '목수의 집',
+    buildingName: '대장간', // 대장장이 일가는 대장간 2층 살림방에 산다(지하는 공방). 옛 목수의 집은 영주 소유 빈집
     label: '대장간 집',
     tier: '중',
     plotSize: 12,

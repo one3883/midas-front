@@ -307,7 +307,7 @@ const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'FLAME', 'CROSS', 'BARS', 'SWORD'
 
 /** 주민 머리 위 말풍선 내용 (전달할 감정·비상 사건이 있을 때만 표시) */
 export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
-  if (n.speech) return null;
+  if (n.speech && nowMins >= (n.speech.at ?? -Infinity) && nowMins < n.speech.until) return null;
   const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
   if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return e('ko');
   if (n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return e('shock');

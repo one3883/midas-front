@@ -137,6 +137,9 @@ export type Traits = Record<TraitName, number>;
 export type LivestockKind = 'cow' | 'sheep' | 'chicken';
 export type WealthTier = '최상' | '상' | '중상' | '중' | '중하' | '하';
 
+/** 건물에 딸린 방(지하·2층): 사각형, 그 방 출구, 1층 방의 계단 칸 */
+export interface SideRoom { x: number; y: number; w: number; h: number; exit: Pos; stairs: Pos }
+
 export interface Building {
   id: number;
   name: string;
@@ -144,8 +147,10 @@ export interface Building {
   door: Pos;
   /** 워프 실내 방 정보 (바깥 문 → 아래쪽 Premade_Interior 방) */
   warp?: { x: number; y: number; w: number; h: number; exit: Pos };
-  /** 같은 건물의 두 번째 방 (대장간 지하, 가게 2층 살림방). warp 방의 계단 칸 stairs에서 위로 걸으면 exit로, exit에서 아래로 걸으면 stairs로 넘어간다 */
-  cellar?: { x: number; y: number; w: number; h: number; exit: Pos; stairs: Pos };
+  /** 같은 건물의 지하 방 (대장간 지하 공방). warp 방의 계단 칸 stairs에서 위로 걸으면 exit로, exit에서 아래로 걸으면 stairs로 넘어간다 */
+  cellar?: SideRoom;
+  /** 같은 건물의 2층 살림방 (가게 일가·대장장이 일가가 산다). 오르내리는 규칙은 cellar와 같다. 2층 exit는 바닥의 내려가는 계단 구멍이다 */
+  upper?: SideRoom;
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
@@ -373,7 +378,8 @@ export interface Npc {
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
   callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
   remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
-  speech?: { text: string; until: number }; // 머리 위 말풍선 (G.mins 기준으로 사라진다)
+  speech?: { text: string; until: number; at?: number }; // 머리 위 말풍선 (G.mins 기준)
+  chatterToday?: { day: number; lines: string[] }; // 주민끼리 오늘 이미 띄운 대사
   // 작은 결점과 반전 (village/quirks.ts)
   keepsake?: { item: string; day: number; mentioned?: boolean; caught?: boolean }; // 퉁명한 사람이 간직한 주인공의 선물
   giverSeen?: number; // 밤에 몰래 나누는 걸 주인공이 본 날

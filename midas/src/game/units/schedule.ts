@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
   festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH,
+  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, workFloors,
 } from '../map/map';
 import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -25,6 +25,8 @@ import { withdrawnToday } from './coping';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
+/** 가게가 열려 있는 점심때: 가게를 비우지 않고 1층 가게 방에서 끼니를 때운다 (쉬는 시간 놀거리로 빠지지 않게 noon 키를 쓰지 않는다) */
+const shopNoon = (zone: string): Plan => ({ key: 'shopNoon', label: '가게를 지키며 점심을 먹는다', zone, wander: 1 });
 const tavernDoor = innH.warp ? innH.warp.exit : innH.door;
 const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - tavernDoor[0]) + Math.abs(y - tavernDoor[1]) >= 2);
 
@@ -69,7 +71,7 @@ function baseplan(n: Npc, h: number): Plan {
     case '방앗간 주인':
     case '방앗간 일꾼':
       if (h >= 6 && h < 11) return { key: 'mill1', label: '방앗간에서 곡식을 빻는다', zone: 'mill', wander: 1 };
-      if (h >= 11 && h < 14) return NOON;
+      if (h >= 11 && h < 14) return shopNoon('mill');
       if (h >= 14 && h < 18) return { key: 'mill2', label: '방앗간에서 자루를 정리한다', zone: 'mill', wander: 1 };
       if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
       return SLEEP;
@@ -86,7 +88,7 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '대장장이':
       if (h >= 7 && h < 12) return { key: 'forge1', label: '대장간에서 농기구와 쇠를 두드린다', zone: 'smithy', wander: 1 };
-      if (h >= 12 && h < 14) return NOON;
+      if (h >= 12 && h < 14) return shopNoon('smithy');
       if (h >= 14 && h < 18) return { key: 'forge2', label: '대장간 모루 앞에서 수리한다', zone: 'smithy', wander: 1 };
       if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 하루를 푼다', zone: 'inn', wander: 1 };
       return SLEEP;
@@ -98,7 +100,7 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '재봉사':
       if (h >= 9 && h < 12) return { key: 'sew1', label: '직물점에서 옷과 가방을 짓는다', zone: 'tailor', wander: 1 };
-      if (h >= 12 && h < 14) return NOON;
+      if (h >= 12 && h < 14) return shopNoon('tailor');
       if (h >= 14 && h < 18) return { key: 'sew2', label: '직물점에서 천과 가죽을 마름질한다', zone: 'tailor', wander: 1 };
       if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
       return SLEEP;
@@ -110,7 +112,7 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '의원':
       if (h >= 8 && h < 12) return { key: 'med1', label: '의원에서 약초를 달이고 환자를 본다', zone: 'clinic', wander: 1 };
-      if (h >= 12 && h < 14) return NOON;
+      if (h >= 12 && h < 14) return shopNoon('clinic');
       if (h >= 14 && h < 20) return { key: 'med2', label: '의원 문을 열고 아픈 사람을 맞는다', zone: 'clinic', wander: 1 };
       return SLEEP;
     case '운반꾼':
@@ -393,13 +395,14 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     exitW: [EXIT_W],
     exitE: [EXIT_E],
     shop: [shopCounter],
-    mill: millH.floors,
+    // 일터는 1층 가게 방(대장간은 지하 공방 포함)만. 2층 살림방은 집(home·bed)일 때만 간다
+    mill: workFloors(millH),
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
     lodge: lodgeH?.floors.length ? lodgeH.floors : marketT,
-    bakery: bakeryH.floors,
-    smithy: smithyH.floors,
-    tailor: tailorShopH.floors,
-    clinic: clinicH.floors,
+    bakery: workFloors(bakeryH),
+    smithy: workFloors(smithyH),
+    tailor: workFloors(tailorShopH),
+    clinic: workFloors(clinicH),
     lord: lordH.floors,
     feedSpot: (() => {
       const fp = feedSpotFor(n);

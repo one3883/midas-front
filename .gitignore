@@ -2,3 +2,6 @@
 /Minifantasy-as/
 .vercel
 .env*
+
+# 야외 지도 시안: Minifantasy 에셋을 잘라 붙인 타일 그림이라 올리지 않는다
+/outdoor-map-study/

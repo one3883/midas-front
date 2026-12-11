@@ -4,7 +4,7 @@
 
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
-import { B, H, I, W, bidA, crematorium, depot, indoor, pillarH } from '../map/map';
+import { B, H, I, W, bidA, crematorium, depot, indoor, pillarH, sideRooms } from '../map/map';
 import { D4 } from '../map/path';
 import { P } from '../player/player';
 import { stage } from './stage';
@@ -56,7 +56,7 @@ export function computeLight() {
     for (const id of occ) {
       const b = B[id];
       if (b.warp) {
-        for (const r of b.cellar ? [b.warp, b.cellar] : [b.warp]) {
+        for (const r of [b.warp, ...sideRooms(b)]) {
           for (let y = r.y; y < r.y + r.h; y++) {
             for (let x = r.x; x < r.x + r.w; x++) addL(x, y, 0.95, 1);
           }

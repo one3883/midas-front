@@ -278,15 +278,16 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     b.warp = { x: warpR.x, y: warpR.y, w: warpR.w, h: warpR.h, exit: [ex, ey] };
     warpIn.set(I(...door), [ex, ey]);
     warpOut.set(I(ex, ey), [door[0], door[1]]);
-    // 지하·2층 방('이름 지하'/'이름 2층', 출구 '… 출구'): 아래층 방의 계단 칸('… 계단')과 짝 문으로 잇고 같은 건물로 친다
-    const suffix = ['지하', '2층'].find((k) => warpByName.has(`${name} ${k}`));
-    const cellarR = suffix ? warpByName.get(`${name} ${suffix}`) : undefined;
-    const cellarEx = suffix ? warpExitByName.get(`${name} ${suffix} 출구`) : undefined;
-    const stairs = suffix ? warpExitByName.get(`${name} ${suffix} 계단`) : undefined;
-    if (cellarR && cellarEx && stairs) {
-      const cseen = warpRoomFloors(cellarR, cellarEx[0], cellarEx[1]);
-      for (let cy = cellarR.y; cy < cellarR.y + cellarR.h; cy++) {
-        for (let cx = cellarR.x; cx < cellarR.x + cellarR.w; cx++) {
+    // 지하·2층 방('이름 지하'/'이름 2층', 출구 '… 출구'): 아래층 방의 계단 칸('… 계단')과 짝 문으로 잇고 같은 건물로 친다.
+    // 한 건물이 둘 다 가질 수 있다(대장간: 지하 공방 + 2층 살림방)
+    for (const suffix of ['지하', '2층'] as const) {
+      const sideR = warpByName.get(`${name} ${suffix}`);
+      const sideEx = warpExitByName.get(`${name} ${suffix} 출구`);
+      const stairs = warpExitByName.get(`${name} ${suffix} 계단`);
+      if (!sideR || !sideEx || !stairs) continue;
+      const cseen = warpRoomFloors(sideR, sideEx[0], sideEx[1]);
+      for (let cy = sideR.y; cy < sideR.y + sideR.h; cy++) {
+        for (let cx = sideR.x; cx < sideR.x + sideR.w; cx++) {
           const i = I(cx, cy);
           bidA[i] = b.id;
           structBid[i] = b.id;
@@ -296,10 +297,10 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
           } else tile[i] = props[i] ? STALL : WALL;
         }
       }
-      tile[I(...cellarEx)] = DOOR;
-      b.cellar = { ...cellarR, exit: cellarEx, stairs };
-      warpIn.set(I(...stairs), cellarEx);
-      warpOut.set(I(...cellarEx), stairs);
+      tile[I(...sideEx)] = DOOR;
+      b[suffix === '지하' ? 'cellar' : 'upper'] = { ...sideR, exit: sideEx, stairs };
+      warpIn.set(I(...stairs), sideEx);
+      warpOut.set(I(...sideEx), stairs);
     }
   } else if (comp) {
     const cand = new Set<number>();
@@ -403,7 +404,7 @@ export function applySeasonRooms(season: string) {
 }
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
 // 경비대장 식구는 경비 초소에 산다. 정거장 숙소는 집이 아니라 외지인·이주민이 방값을 내고 묵는 숙소다 (village/lodging.ts)
-// 가게 넷(빵집·의원·방앗간·직물점)은 가게를 꾸리는 일가가 2층 살림방에 산다 (Building.cellar)
+// 가게 넷(빵집·의원·방앗간·직물점)은 가게를 꾸리는 일가가 2층 살림방에 산다 (Building.upper)
 for (const name of ['과수원지기 집', '남문 농가', '남쪽 이층집', '창고지기의 집', '마을 회관', '경비 초소', '빵집', '의원', '방앗간', '직물점']) {
   const b = B.find(x => x.name === name);
   if (b) houses.push(b);
@@ -426,6 +427,17 @@ if (wizardH && !houses.includes(wizardH)) houses.push(wizardH);
 /** 약초 온실 서쪽 의수상점. 수염 난 의수 장인이 가게 안쪽 침상에서 먹고 잔다 */
 export const prostheticH = B.find(b => b.name === '의수상점');
 if (prostheticH && !houses.includes(prostheticH)) houses.push(prostheticH);
+// 대장장이 일가는 대장간 2층 살림방에 산다 (Building.upper). 옛 목수의 집은 영주 소유 빈집.
+// 잡화점 식구 셋도 잡화점 2층에서 자지만, 잡화점은 가게 금고·장터 매물이 따로 도는 곳이라 houses(가구 살림)에 넣지 않는다 (잠자리는 map/furniture.ts)
+{
+  const b = B.find(x => x.name === '대장간');
+  if (b && !houses.includes(b)) houses.push(b);
+}
+/** 건물에 딸린 방(지하·2층) */
+export const sideRooms = (b: Building) => [b.cellar, b.upper].filter((r): r is NonNullable<typeof r> => !!r);
+const inSide = (r: { x: number; y: number; w: number; h: number } | undefined, [x, y]: Pos) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+/** 가게·일터에서 일하는 칸: 2층 살림방을 뺀 바닥(1층 가게 방과 대장간 지하 공방). 일하는 시간에 살림방으로 올라가지 않게 한다 */
+export const workFloors = (b: Building): Pos[] => (b.upper ? b.floors.filter((p) => !inSide(b.upper, p)) : b.floors);
 /** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
 export const BASE_B_COUNT = B.length;
 export const BASE_HOUSES_COUNT = houses.length;

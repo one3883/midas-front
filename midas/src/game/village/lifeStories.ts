@@ -6,22 +6,26 @@
 // 3) 황무지에서 처음 만나는 뒤틀린 자(foes.ts)도 스폰 시점에 과거 사연과 행적을 부여한다.
 // 4) 기록 창 열람은 메타 정보 조회이므로 n.met·P.notes·이름 부르기 사건을 건드리지 않는다.
 
-import { J } from '../core/korean';
-import { R, chance, pick } from '../core/random';
+import { fill, J } from '../core/korean';
+import { R, chance, hash01, pick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf, hourOf } from '../core/time';
+import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { Building, Foe, Gender, LifeRecord, LifeTie, Npc, NpcRel, RomanceStage } from '../core/types';
-import { B, houses, innH, lordH, marketT, millH, tile, W } from '../map/map';
+import { B, bidA, houses, I, innH, lordH, marketT, millH, tile, W } from '../map/map';
 import { cheb } from '../map/path';
 import { WELL } from '../map/tiles';
 import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
+import { seen } from '../render/screen';
+import { log } from '../ui/log';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle } from './chronicle';
 import { spreadRumorOnMeet } from './rumor';
+import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
+import { villageTopics } from './recent';
 
 const MAX_EVENTS = 24;
 
@@ -460,6 +464,53 @@ export function canSocializeNow(n: Npc): boolean {
   return true;
 }
 
+const SKY: Record<string, string> = {
+  맑음: '하늘이 맑네.',
+  비: '비가 오네.',
+  폭풍: '비바람이 거세네.',
+  바람: '바람이 세군.',
+  눈: '눈이 내리네.',
+};
+const chatterRoom = (n: { x: number; y: number }) => Math.max(-1, bidA[I(n.x, n.y)]);
+
+/** 만남 결과는 이미 정해졌다. 말풍선과 플레이어가 목격한 기록만 붙인다. */
+function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, item?: string) {
+  const room = chatterRoom(a);
+  if (room !== chatterRoom(b)) return;
+  const now = G.mins;
+  const day = dayOf();
+  const busy = (n: Npc) => n.speech && n.speech.until > now;
+  const witnessed = !P.gone && room === chatterRoom(P) && (seen(a.x, a.y) || seen(b.x, b.y));
+  const logEncounter = witnessed && (outcome !== undefined || now - G.lastChatterLogMins >= 60);
+  const canSpeak = !busy(a) && !busy(b);
+  if (!canSpeak && !logEncounter) return;
+
+  const topics: ChatterTopic[] = outcome ? [outcome] : ['weather', 'work'];
+  let news: string | undefined;
+  if (!outcome) {
+    if ((a.trauma ?? 0) >= 35) topics.push('mood');
+    const recent = villageTopics(a).flatMap(({ lines, who }) => lines.map((line) => fill(line, { player: P.name, who })));
+    news = recent[Math.floor(hash01(a.id, b.id, now + 2) * recent.length)];
+    if (news) topics.push('news');
+  }
+  const saidA = a.chatterToday?.day === day ? a.chatterToday.lines : [];
+  const saidB = b.chatterToday?.day === day ? b.chatterToday.lines : [];
+  const vars = { a: a.name, b: b.name, place, item, news, season: seasonOf(day), sky: SKY[G.weather] };
+  const pair = pickChatter(topics, a.id, b.id, now, vars, saidA, saidB);
+  if (pair && canSpeak) {
+    // 첫 말이 닫히는 턴부터 답을 보여 바로 옆 두 말풍선이 겹치지 않게 한다.
+    const replyAt = now + 10;
+    a.speech = { text: pair.a, at: now, until: replyAt };
+    b.speech = { text: pair.b, at: replyAt, until: replyAt + 30 };
+    a.chatterToday = { day, lines: [...saidA, pair.a] };
+    b.chatterToday = { day, lines: [...saidB, pair.b] };
+  }
+  const topic = outcome ?? pair?.topic;
+  if (!logEncounter || !topic) return;
+  if (!outcome) G.lastChatterLogMins = now;
+  log(`${place}에서 ${fill(chatterSummary[topic], vars)}`, 'chatter');
+}
+
 function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
   if (a.home === b.home || !a.home || !b.home) return false;
   const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
@@ -489,6 +540,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
           : `${place}에서 친구 ${b.name}의 집 사정을 듣고 ${cName} 한 자루를 나눠 주었다.`;
       const bMsg = `궁하던 날 ${place}에서 ${J(a.name, '이', '가')} 제 집 ${cName} 자루를 내주어 버틸 수 있었다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      showEncounter(a, b, place, 'food', cName);
       return true;
     }
     if (a.home.money >= 6) {
@@ -497,6 +549,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       const aMsg = `${place}에서 곤란해하는 친구 ${b.name}에게 4닢을 내어주며 체면을 세워 주었다.`;
       const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4닢을 도움받았다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      showEncounter(a, b, place, 'money');
       return true;
     }
   }
@@ -517,6 +570,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaB: 14,
         helpedB: true,
       });
+      showEncounter(a, b, place, 'food', cName);
       return true;
     }
     if (a.tr.인정 < 65) {
@@ -527,6 +581,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaA: 0,
         deltaB: -4,
       });
+      showEncounter(b, a, place, 'refusal');
       return true;
     }
   }
@@ -601,6 +656,7 @@ export function stepNpcSocial(t: number) {
         deltaA: -3,
         deltaB: -6,
       });
+      showEncounter(sharp, other, place, 'quarrel');
       continue;
     }
 
@@ -614,6 +670,7 @@ export function stepNpcSocial(t: number) {
       addLifeTie(partner.life, { targetId: a.id, name: a.name, kind: '친구', note: a.job });
       addLifeEvent(a, `${place}에서 ${partner.name}와 자주 마주치며 이야기를 나눈 끝에 가까운 친구가 되었다.`, 'friendship', d);
       addLifeEvent(partner, `${place}에서 ${a.name}와 자주 이야기를 나누며 믿을 만한 친구가 되었다.`, 'friendship', d);
+      showEncounter(a, partner, place, 'friendship');
       continue;
     }
 
@@ -622,7 +679,10 @@ export function stepNpcSocial(t: number) {
       !['학생', '아이', '영주', '현자'].includes(a.job) &&
       !['학생', '아이', '영주', '현자'].includes(partner.job) &&
       a.home !== partner.home;
-    if (!adults) continue;
+    if (!adults) {
+      showEncounter(a, partner, place);
+      continue;
+    }
 
     if (
       a.life.romance.partnerId === partner.id &&
@@ -639,6 +699,7 @@ export function stepNpcSocial(t: number) {
         addLifeEvent(a, `${place}에서 ${partner.name}와 마음을 확인하고 연인이 되었다.`, 'romance', d);
         addLifeEvent(partner, `${place}에서 ${a.name}와 마음을 확인하고 연인이 되었다.`, 'romance', d);
       }
+      showEncounter(a, partner, place, a.life.romance.stage === '연인' ? 'romance' : 'affection');
       continue;
     }
 
@@ -653,6 +714,9 @@ export function stepNpcSocial(t: number) {
       partner.life.romance = { partnerId: a.id, partnerName: a.name, stage: '호감', score: 30 };
       addLifeEvent(a, `${place}에서 ${partner.name}와 나란히 이야기를 나누다 문득 마음이 끌렸다.`, 'romance', d);
       addLifeEvent(partner, `${place}에서 ${a.name}와 오래 웃고 이야기하며 마음이 기울었다.`, 'romance', d);
+      showEncounter(a, partner, place, 'affection');
+    } else {
+      showEncounter(a, partner, place);
     }
   }
 }

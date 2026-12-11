@@ -72,6 +72,7 @@ export function saveGame() {
     };
     const st: Record<string, unknown> = {};
     for (const k of G_KEYS) st[k] = G[k];
+    st.lastChatterLogMins = G.lastChatterLogMins;
     st.px = P.x;
     st.py = P.y;
     st.used = [...usedNames];
@@ -204,6 +205,7 @@ export function loadGame() {
   G.careDay = -1; // NPC가 먼저 챙겨 주기 (village/npcCare.ts). 옛 저장에는 없다
   G.careGives = 0;
   G.lastRemarkMins = -9999;
+  G.lastChatterLogMins = typeof st.lastChatterLogMins === 'number' ? st.lastChatterLogMins : -9999;
   G.lastRoadEncounterMins = -9999;
   G.lastRoadEncounterKind = '';
   G.lastRoadVisitorDay = -99;
@@ -372,8 +374,9 @@ export function loadGame() {
     for (let i = 0; i < fieldOwner.length; i++) if (fieldOwner[i] === li) fieldOwner[i] = gi;
     for (const n of G.npcs) if (n.home === lodgeH) n.home = guardH;
   }
-  // 가게 네 곳에 일가가 살기 전 판: 옛 집 식구와 살림을 가게로 옮기고, 옛 집은 영주 소유 빈집으로 (village/households.ts)
-  for (const [oldName, shopName] of [['재봉사 집', '방앗간'], ['남쪽 이층집', '빵집'], ['골목 서쪽 집', '직물점'], ['약초꾼의 집', '의원']]) {
+  // 가게에 일가가 살기 전 판: 옛 집 식구와 살림을 가게로 옮기고, 옛 집은 영주 소유 빈집으로 (village/households.ts).
+  // 대장장이 일가(목수의 집 → 대장간 2층)도 같은 길로 옮긴다
+  for (const [oldName, shopName] of [['재봉사 집', '방앗간'], ['남쪽 이층집', '빵집'], ['골목 서쪽 집', '직물점'], ['약초꾼의 집', '의원'], ['목수의 집', '대장간']]) {
     const oldH = B.find((b) => b.name === oldName), shopH = B.find((b) => b.name === shopName);
     if (!oldH || !shopH || oldH === P.home || !G.npcs.some((n) => n.home === oldH) || G.npcs.some((n) => n.home === shopH)) continue;
     const from = oldH as unknown as Record<string, unknown>, to = shopH as unknown as Record<string, unknown>;

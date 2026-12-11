@@ -21,6 +21,7 @@ import { rumors } from './village/rumor';
 
 export function initVillage() {
   G.npcs = [];
+  G.lastChatterLogMins = -9999;
   G.foes = [];
   G.corpses = [];
   G.items = [];

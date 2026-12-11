@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
+import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -29,6 +29,7 @@ import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
 import { drawPanels, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
+import { peekUnit } from '../ui/peek';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
@@ -130,10 +131,10 @@ export function render() {
   const pb = bidA[I(P.x, P.y)];
   const insideWarp = pb >= 0 ? B[pb]?.warp : undefined;
   // 하늘섬(map.ts SKY)도 워프 방처럼 그 사각형 안에서만 카메라가 움직인다
-  // 지하 방(대장간 cellar)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
+  // 지하·2층 방(cellar·upper)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
   const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
-  const cellar = pb >= 0 ? B[pb]?.cellar : undefined;
-  const warpRoom = inRect(insideWarp) ? insideWarp : inRect(cellar) ? cellar
+  const side = pb >= 0 && B[pb] ? sideRooms(B[pb]).find(inRect) : undefined;
+  const warpRoom = inRect(insideWarp) ? insideWarp : side ? side
     : SKY && onSky(P.x, P.y) ? SKY : undefined;
   const inside = insideWarp && !warpRoom ? -1 : pb;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
@@ -591,6 +592,7 @@ export function render() {
       delete n.speech;
       continue;
     }
+    if (G.mins < (sp.at ?? -Infinity)) continue;
     if (!vis(n.x, n.y)) continue;
     const room = bidA[I(n.x, n.y)];
     if (room >= 0 && room !== inside && tile[I(n.x, n.y)] !== DOOR) continue;
@@ -660,7 +662,8 @@ export function render() {
     const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !f.hidden));
     if (faced && vis(faced.x, faced.y)) corners('White', (faced.x - camX) * S, (faced.y - camY) * S, S, S);
   }
-  const sel = G.sel;
+  // 고른 사람, 없으면 마우스를 올린 사람 (ui/peek.ts)
+  const sel = G.sel ?? peekUnit();
   if (sel && vis(sel.x, sel.y) && !CB) corners('White', (sel.x - camX) * S, (sel.y - camY) * S, S, S);
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
 
