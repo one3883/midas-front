@@ -9,7 +9,7 @@ import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf, type Season, type Weather } from '../core/time';
 import type { Npc, TraitName } from '../core/types';
 import { P } from '../player/player';
-import { rumorLineForNpc } from '../village/rumor';
+import { notePlayerHeard, rumorForNpc } from '../village/rumor';
 import { lostParts } from './body';
 import { bondLabel } from './relations';
 import { COPING, copingOf, griefText, traumaBand } from './coping';
@@ -166,8 +166,11 @@ export function talkLine(n: Npc): string | null {
     if (v) return v;
   }
   // 최근 이틀 안의 목격·전파 소문 (없으면 전역 소문)
-  const rLine = rumorLineForNpc(n, dayOf());
-  if (rLine && chance(0.45)) return rLine;
+  const heard = rumorForNpc(n, dayOf());
+  if (heard?.text && chance(0.45)) {
+    notePlayerHeard(heard, n);
+    return heard.text;
+  }
   if (G.lastDeadName && chance(0.3)) return say(n, TALK.dead, G.lastDeadName);
   if (n.key === 'noon' && chance(0.6)) return say(n, LINES.noon);
   // 플레이어에게 실제 도움을 받은 적이 있을 때만 고마움을 말한다

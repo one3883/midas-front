@@ -12,7 +12,7 @@ import { P } from '../player/player';
 import { TRACKED_SUPPLY_IDS } from '../rules/trade';
 import { family } from '../units/people';
 import { GOODS } from './goods';
-import { rumors } from './rumor';
+import { globalRumorSelection, notePlayerHeard, rumors, type RumorSelection } from './rumor';
 import { activeSecrets } from './secrets';
 
 export interface ShortageEntry {
@@ -73,25 +73,30 @@ export function recentChronicleLines(limit = 3): string[] {
 }
 
 /** 최근 여관·마을 소문 1~2줄 (중복 제거, 최신순) */
-export function recentRumorLines(limit = 2): string[] {
-  const out: string[] = [];
+export function recentRumors(limit = 2): RumorSelection[] {
+  const out: RumorSelection[] = [];
   const seen = new Set<string>();
-  const push = (t: string) => {
-    const clean = t.trim();
+  const push = (selection: RumorSelection) => {
+    const clean = selection.text.trim();
     if (!clean || seen.has(clean)) return;
     seen.add(clean);
-    out.push(clean);
+    out.push({ ...selection, text: clean });
   };
   for (let i = G.rumorFeed.length - 1; i >= 0 && out.length < limit; i--) {
-    push(G.rumorFeed[i].t);
+    const feed = G.rumorFeed[i];
+    push({ text: feed.t, feed });
   }
   for (let i = rumors.length - 1; i >= 0 && out.length < limit; i--) {
-    push(rumors[i].t);
+    push(globalRumorSelection(rumors[i]));
   }
   if (!out.length && activeSecrets().some((s) => s.clues.includes('inn'))) {
-    push('중앙 여관 술자리에서 어느 집의 수상한 소문이 돌고 있다.');
+    push({ text: '중앙 여관 술자리에서 어느 집의 수상한 소문이 돌고 있다.' });
   }
   return out.slice(0, limit);
+}
+
+export function recentRumorLines(limit = 2): string[] {
+  return recentRumors(limit).map((r) => r.text);
 }
 
 /** 광장 안내판 · 중앙 여관 주인 브리핑 전문 */
@@ -111,5 +116,8 @@ export function villageBriefingText(source: 'board' | 'inn'): string {
   const chronicleLine = events.length
     ? `[최근 큰일]\n${events.map((l) => `· ${l}`).join('\n')}`
     : '[최근 큰일] 아직 마을 연대기에 오를 만한 큰 사건이 없었다.';
-  return [intro, crisisLine, shortageLine, chronicleLine].join('\n');
+  const heard = recentRumors();
+  for (const r of heard) notePlayerHeard(r);
+  const rumorLine = heard.length ? `[여관·마을 소문]\n${heard.map((r) => `· ${r.text}`).join('\n')}` : '';
+  return [intro, crisisLine, shortageLine, chronicleLine, rumorLine].filter(Boolean).join('\n');
 }

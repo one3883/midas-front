@@ -14,9 +14,11 @@ import {
   neighborDistressCounts,
   recentChronicleLines,
   recentRumorLines,
+  recentRumors,
 } from '../village/briefing';
 import { dailyMealsOf, pantryMealsOf } from '../village/farmEconomy';
 import { mysteryObjective } from '../village/mystery';
+import { notePlayerHeard } from '../village/rumor';
 import { foodInfoOf } from '../village/storage';
 import { say } from './choice';
 
@@ -112,7 +114,7 @@ function personalSituationLine(): string {
 }
 
 /** 현재 세계 상태를 ① 지금 마을의 일 / ② 내 앞가림 / ③ 마을의 의문과 소문 3갈래로 동적 요약한다 */
-export function objectiveSummary(): ObjectiveSummary {
+export function objectiveSummary(rumorLines = recentRumorLines(2)): ObjectiveSummary {
   // ① 지금 마을의 일
   const crisisTxt = G.crisis
     ? `${crisisLabel(G.crisis.kind)}: ${G.crisis.reason}`
@@ -155,7 +157,6 @@ export function objectiveSummary(): ObjectiveSummary {
   const chronicleLine = latestChronicle.length
     ? `최근 연대기: ${latestChronicle[0]}`
     : '최근 연대기: 아직 크게 기록된 사건이 없다.';
-  const rumorLines = recentRumorLines(2);
   const rumorLine = rumorLines.length
     ? `여관·마을 소문: ${rumorLines.map((l) => `“${l}”`).join(' / ')}`
     : '여관·마을 소문: 아직 떠도는 소문이 없다.';
@@ -168,8 +169,11 @@ export function objectiveSummary(): ObjectiveSummary {
 /** 미니맵 아래 [목표] 버튼 클릭 시 3갈래 동적 요약을 대화창으로 차례로 보여 준다 */
 export function openObjectiveDialog() {
   if (!objective()) return;
-  const s = objectiveSummary();
+  const heard = recentRumors(2);
+  const s = objectiveSummary(heard.map((r) => r.text));
   say('① 지금 마을의 일', s.village);
   say('② 내 앞가림', s.personal);
-  say('③ 마을의 의문과 소문', s.mystery);
+  say('③ 마을의 의문과 소문', s.mystery, () => {
+    for (const r of heard) notePlayerHeard(r);
+  });
 }

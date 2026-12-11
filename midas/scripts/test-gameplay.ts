@@ -93,7 +93,7 @@ import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitWitnessedRumor, idleRumor, rumor, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { emitWitnessedRumor, idleRumor, notePlayerHeard, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam } from '../src/game/render/screen';
 import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLayout';
@@ -3019,8 +3019,11 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
 
   // (3) 광장 안내판 & 중앙 여관 주인 브리핑
+  rumor('장터에서 내일 밀을 들여온다는 소문이 돈다.');
+  const briefingRumor = G.rumorFeed.at(-1)!;
   const brBoard = villageBriefingText('board');
   assert.ok(brBoard.includes('고기(급구 ×2)') && brBoard.includes('곰 출몰 위기') && brBoard.includes('장터 앞에서 둘이'), '브리핑에 품귀·위기·최근 연대기가 모두 포함되어야 함');
+  assert.ok(brBoard.includes(briefingRumor.t));
   const boardSign = SIGNPOSTS.find((s) => s.kind === 'board')!;
   assert.ok(boardSign, '광장 안내판 좌표가 존재해야 함');
   readSign(boardSign);
@@ -3053,10 +3056,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   saveGame();
   const rawSave = JSON.parse(storage.get('midas-deungjan-v15')!);
   assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
+  assert.deepEqual(rawSave.rumorFeed.find((r: { id: number }) => r.id === briefingRumor.id)?.playerHeard, { day: dayOf() });
   delete rawSave.introVisitorDone;
   storage.set('midas-deungjan-v15', JSON.stringify(rawSave));
   loadGame();
   assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
+  assert.deepEqual(G.rumorFeed.find((r) => r.id === briefingRumor.id)?.playerHeard, { day: dayOf() });
   G.introVisitorDone = true;
   saveGame();
   const rawSave2 = JSON.parse(storage.get('midas-deungjan-v15')!);
@@ -4134,6 +4139,77 @@ function awaitWaitForMoveReset() {
   assert.ok(second.lifted && second.y + low.height <= first.y, '겹친 상자는 우선순위에 따라 위로 민다');
   assert.deepEqual(layoutSpeech([low, high], { ...bounds, top: second.y + 1 }).map((p) => p.item), [high],
     'HUD 아래에 공간이 없으면 다음 프레임을 기다린다');
+}
+
+// 실제로 소문을 건넨 대화에서만 주인공의 기록을 한 번 남긴다.
+{
+  const resident = G.npcs[0];
+  const speaker: Npc = {
+    ...resident, name: '이웃 알릭', job: '농부', key: 'idle', met: true, bond: 0, trauma: 0,
+    home: { ...resident.home, hunger: 0 }, callback: undefined, life: undefined, fugitive: false,
+    tr: { 연방신뢰: 50, 인정: 50, 자기보호: 50, 야망: 50, 의리: 50, 사교성: 50 },
+  };
+  G.clues = [];
+  G.chronicle = [];
+  G.rumorFeed = [];
+  rumors.length = 0;
+  const distorted = emitWitnessedRumor({
+    x: speaker.x, y: speaker.y, seedIds: [speaker.id], topic: 'quarrel', t: '일부러 사람에게 달려들었다더라.',
+  });
+  distorted.distortion = 2;
+  const heardBy = [...distorted.heardBy];
+  assert.equal(rumorForNpc(speaker)?.feed, distorted);
+  assert.equal(distorted.playerHeard, undefined, '대사 후보를 고르는 일만으로는 들은 표시가 생기지 않는다');
+  const countRumors = () => logLines.filter((l) => l.kind === 'rumor').length;
+  const before = countRumors();
+  seedEvents(1); // 마을 일(0.35)은 건너뛰고 소문(0.45)은 고른다.
+  assert.equal(talkLine(speaker), distorted.t);
+  const expected = mulberry32(1);
+  expected();
+  expected();
+  assert.equal(eventRandom(), expected(), '소문을 기록해도 마을 일과 소문 판정 뒤의 난수가 밀리지 않는다');
+  assert.deepEqual(distorted.playerHeard, { day: dayOf(), from: speaker.id });
+  assert.deepEqual(distorted.heardBy, heardBy);
+  const spokenLog = logLines.at(-1)!;
+  assert.equal(spokenLog.t, `소문 · ${speaker.name}에게서: ${distorted.t}`);
+  seedEvents(1);
+  assert.equal(talkLine(speaker), distorted.t);
+  assert.equal(countRumors(), before + 1, '한 소문을 다시 들어도 기록은 한 줄이다');
+  assert.deepEqual(toastLines([spokenLog, { t: '수다', at: spokenLog.at, kind: 'chatter' }], spokenLog.at), [spokenLog]);
+
+  rumor('방앗간에 밀 자루가 도착했다더라.');
+  const boardFeed = G.rumorFeed.at(-1)!;
+  assert.equal(rumorForNpc({ ...speaker, id: -20 })?.feed, boardFeed, '전역 소문과 같은 문장의 피드를 연결한다');
+  const oldFeedCount = countRumors();
+  assert.ok(villageBriefingText('board').includes(boardFeed.t));
+  assert.deepEqual(boardFeed.playerHeard, { day: dayOf() });
+  assert.equal(logLines.at(-1)?.t, `소문 · 마을 소식: ${boardFeed.t}`);
+  villageBriefingText('inn');
+  assert.equal(countRumors(), oldFeedCount + 1);
+
+  G.rumorFeed = [];
+  const orphan = rumorForNpc({ ...speaker, id: -20 })!;
+  assert.equal(orphan.feed, undefined);
+  notePlayerHeard(orphan, speaker);
+  notePlayerHeard(orphan, speaker);
+  assert.equal(countRumors(), oldFeedCount + 2, '피드에서 밀린 전역 소문도 한 번만 기록한다');
+
+  const event = addChronicle({ kind: 'brawl', text: '장터에서 두 사람이 다퉜다.', who: [], houses: [] });
+  while (hash01(speaker.id, dayOf(), G.mins + 23) >= 0.6) G.mins++;
+  const gossip = rumorForNpc(speaker)!;
+  assert.equal(gossip.chronicle, event);
+  notePlayerHeard(gossip, speaker);
+  assert.deepEqual(event.playerHeard, { day: dayOf(), from: speaker.id });
+
+  rumor('경비병이 남문에서 순찰을 돈다더라.');
+  const objectiveFeed = G.rumorFeed.at(-1)!;
+  objectiveSummary();
+  assert.equal(objectiveFeed.playerHeard, undefined);
+  G.dead = false;
+  openObjectiveDialog();
+  assert.equal(objectiveFeed.playerHeard, undefined, '목표의 앞쪽 안내가 열릴 때는 소문을 기록하지 않는다');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+  assert.deepEqual(objectiveFeed.playerHeard, { day: dayOf() });
 }
 
 console.log('TEST SUITE PASSED:', {

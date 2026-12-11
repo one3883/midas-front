@@ -25,6 +25,7 @@ interface Entry {
   text: string;
   opts?: ChoiceOption[];
   speaker?: Speaker;
+  onShown?: () => void;
 }
 
 const queue: Entry[] = [];
@@ -40,6 +41,7 @@ function open(e: Entry) {
     view.focus = 0;
     playSfx('panel_open');
     playDialogueBlips(e.text.length);
+    e.onShown?.();
   }
   G.paused = true;
   stopObserve();
@@ -51,8 +53,8 @@ export function choose(text: string, opts: ChoiceOption[], speaker?: Speaker) {
 }
 
 /** 한마디 (누르면 닫힘) */
-export function say(speaker: Speaker, text: string) {
-  open({ text, speaker });
+export function say(speaker: Speaker, text: string, onShown?: () => void) {
+  open({ text, speaker, onShown });
 }
 
 function close(fn?: () => void) {
@@ -65,6 +67,7 @@ function close(fn?: () => void) {
     if (!CB) G.paused = false;
   } else {
     playDialogueBlips(queue[0]!.text.length);
+    queue[0]!.onShown?.();
   }
   if (fn) fn();
 }

@@ -40,6 +40,7 @@ import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
 export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle', page: 0 };
+let logFilter: 'all' | 'rumor' = 'all';
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
 export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen();
 
@@ -60,6 +61,7 @@ export function openBag() {
 export function openLog() {
   panel.kind = 'log';
   panel.page = -1;
+  logFilter = 'all';
   playSfx('panel_open');
 }
 export function closePanel() {
@@ -110,7 +112,7 @@ function drawMenu() {
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconInfo', () => toggleSfx()],
     ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; }],
     ['내 정보', 'iconBody', () => { playSfx('panel_open'); panel.kind = 'stats'; panel.page = 0; }],
-    ['기록', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'log'; panel.page = -1; }],
+    ['기록', 'iconBook', openLog],
     ...(P.notes?.length ? ([['수첩', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'notes'; panel.page = 0; }]] as [string, SpriteName, () => void][]) : []),
     ['저장', 'iconSave', run(saveGame)],
     ['불러오기', 'iconLoad', run(loadGame)],
@@ -288,6 +290,16 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
   const pSize = 36;
   const titleW = showPortrait ? W - 28 - pSize - 6 : W - 24;
   text(clip(title, 11, titleW), x + 12, y + 6, 11, GOLD);
+  if (activeTab === 'log') {
+    const filters = [['all', '전체'], ['rumor', '소문']] as const;
+    filters.forEach(([filter, label], i) => {
+      button(`tp-log-${filter}`, x + W - 98 + i * 44, y + 4, label, () => {
+        if (logFilter === filter) return;
+        logFilter = filter;
+        panel.page = -1;
+      }, { on: logFilter === filter }, 42);
+    });
+  }
   if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);
   const textW = showPortrait ? W - 24 - pSize - 6 : W - 24;
   const bodyTop = y + 24;
@@ -323,7 +335,10 @@ export function drawPanels() {
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats');
-  else if (panel.kind === 'log') drawTextPanel('기록', logLines.map((l) => l.t), false, 'log');
+  else if (panel.kind === 'log') {
+    const lines = logFilter === 'rumor' ? logLines.filter((l) => l.kind === 'rumor') : logLines;
+    drawTextPanel('기록', lines.map((l) => l.t), false, 'log');
+  }
   else if (panel.kind === 'chronicle') drawTextPanel('마을 연대기', chronicleLines(), false, 'chronicle', true);
   else if (panel.kind === 'notes') drawTextPanel('수첩: 몸 바꾸기', noteLines());
 }

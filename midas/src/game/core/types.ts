@@ -800,6 +800,7 @@ export interface ChronicleEntry {
   who: number[];
   houses: number[];
   causeId?: number;
+  playerHeard?: { day: number; from?: number };
 }
 
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
@@ -859,5 +860,6 @@ export interface VillageRumor {
   /** 당사자가 이미 귀띔을 받아 출처를 캐기 시작했다 */
   traced?: boolean;
   heardBy: number[];
+  playerHeard?: { day: number; from?: number };
   t: string;
 }

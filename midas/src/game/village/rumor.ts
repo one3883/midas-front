@@ -9,6 +9,7 @@ import { dayOf } from '../core/time';
 import type { ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
 import { B, bidA, I } from '../map/map';
 import { cheb } from '../map/path';
+import { log } from '../ui/log';
 
 export interface Rumor {
   t: string;
@@ -17,6 +18,36 @@ export interface Rumor {
 
 /** 최근 소문 12개까지 (전역 구전) */
 export const rumors: Rumor[] = [];
+
+export interface RumorSelection {
+  text: string;
+  feed?: VillageRumor;
+  chronicle?: ChronicleEntry;
+  fallback?: Rumor; // 피드에서 밀려난 전역 소문
+}
+
+const heardFallbacks = new WeakSet<Rumor>();
+
+export function globalRumorSelection(r: Rumor): RumorSelection {
+  for (let i = G.rumorFeed.length - 1; i >= 0; i--) {
+    const feed = G.rumorFeed[i];
+    if (feed.t === r.t) return { text: r.t, feed };
+  }
+  return { text: r.t, fallback: r };
+}
+
+/** 플레이어에게 건넨 문장을 그대로 기록한다. 주민들의 구전 경로는 따로 유지한다. */
+export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 'name'>) {
+  const entry = selection.feed ?? selection.chronicle;
+  if (entry) {
+    if (entry.playerHeard) return;
+    entry.playerHeard = n ? { day: dayOf(), from: n.id } : { day: dayOf() };
+  } else {
+    if (!selection.fallback || heardFallbacks.has(selection.fallback)) return;
+    heardFallbacks.add(selection.fallback);
+  }
+  log(`소문 · ${n ? `${n.name}에게서` : '마을 소식'}: ${selection.text}`, 'rumor');
+}
 
 const MAX_FEED = 16;
 
@@ -174,21 +205,27 @@ function gossipOf(e: ChronicleEntry, d: number): string {
 }
 
 /** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
-export function rumorLineForNpc(n: Npc, d = dayOf()): string | null {
+export function rumorForNpc(n: Npc, d = dayOf()): RumorSelection | null {
   const heard = G.rumorFeed.filter((r) => d - r.day <= 2 && r.heardBy.includes(n.id));
   if (heard.length) {
-    return heard[Math.floor(hash01(n.id, d, G.mins) * heard.length)].t;
+    const feed = heard[Math.floor(hash01(n.id, d, G.mins) * heard.length)];
+    return { text: feed.t, feed };
   }
   // 마을에 드러난 큰일(연대기)은 누구나 입에 올린다. 제 이야기나 제 식구 이야기는 꺼내지 않는다
   const told = G.chronicle.filter(
     (e) => d - e.day <= 3 && !e.who.includes(n.id) && !(n.home && e.houses.includes(B.indexOf(n.home))) && e.kind !== 'scar',
   );
   if (told.length && hash01(n.id, d, G.mins + 23) < 0.6) {
-    return gossipOf(told[Math.floor(hash01(n.id, d, G.mins + 29) * told.length)], d);
+    const chronicle = told[Math.floor(hash01(n.id, d, G.mins + 29) * told.length)];
+    return { text: gossipOf(chronicle, d), chronicle };
   }
   const fresh = rumors.filter((r) => d - r.day <= 2);
   if (!fresh.length) return null;
-  return fresh[Math.floor(hash01(n.id, d, G.mins + 19) * fresh.length)].t;
+  return globalRumorSelection(fresh[Math.floor(hash01(n.id, d, G.mins + 19) * fresh.length)]);
+}
+
+export function rumorLineForNpc(n: Npc, d = dayOf()): string | null {
+  return rumorForNpc(n, d)?.text ?? null;
 }
 
 export type RumorKey = 'idle' | 'playerKilled' | 'playerPaidStone' | 'playerGaveMoney' | 'playerBuried' | 'playerLooted' | 'corpseBurned' | 'bearSolved' | 'banditSolved';

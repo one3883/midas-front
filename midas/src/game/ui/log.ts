@@ -1,6 +1,6 @@
 // 기록 창에는 모든 줄을 모아 두고, 상단 알림에는 최근 알림 대상만 잠깐 띄운다.
 
-export type LogKind = 'info' | 'chatter';
+export type LogKind = 'info' | 'chatter' | 'rumor';
 
 export interface LogLine {
   t: string;
