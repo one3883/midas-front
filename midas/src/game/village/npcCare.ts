@@ -25,6 +25,10 @@ import { callbackDue, takeCallbackLine } from './callbacks';
 import { villageLifeStarted } from './confidants';
 import { itemName, toneOf, type Tone } from './gifts';
 import { villageLine } from './recent';
+import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
+
+/** 아침 한마디를 꺼내는 시각 [시작, 끝) */
+export const MORNING_GOSSIP_HOURS = [5, 10] as const;
 
 type Situation = 'hurt' | 'playerHungry' | 'tired' | 'toWasteland' | 'carryingCrop' | 'rainSnow' | 'lateNight' | 'morning';
 type Stage = '아는 사이' | '친한 사이' | '가까운 사람';
@@ -112,9 +116,16 @@ export function stepNpcCare() {
   if (G.mins - G.lastRemarkMins < REMARK_GAP) return;
   const d = dayOf();
   const near = G.npcs.filter((n) => canApproach(n, d)).sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0) || a.id - b.id);
+  const morning = hourOf() >= MORNING_GOSSIP_HOURS[0] && hourOf() < MORNING_GOSSIP_HOURS[1];
   for (const n of near) {
     let line: string | null = null;
+    let gossip: RumorSelection | null = null;
     if (callbackDue(n)) line = takeCallbackLine(n);
+    // 아침 한마디: 마을 전체에서 하루 한 번, 어제 난 큰일 가운데 주인공이 못 들은 것 (village/rumor.ts)
+    if (!line && morning && G.morningGossipDay !== d) {
+      gossip = morningGossipFor(n, d);
+      if (gossip) line = gossip.text;
+    }
     line ??= careLine(n, d);
     if (!line) {
       const s = situationOf(n);
@@ -125,7 +136,10 @@ export function stepNpcCare() {
     n.remarkDay = d;
     n.speech = { kind: 'remark', text: line, until: G.mins + SPEECH_MINS };
     G.lastRemarkMins = G.mins;
-    log(`${n.name}: “${line}”`);
+    if (gossip) {
+      G.morningGossipDay = d;
+      notePlayerHeard(gossip, n); // 기록창에는 "소문 · ○○에게서"로 한 번만 남는다
+    } else log(`${n.name}: “${line}”`);
     return;
   }
 }

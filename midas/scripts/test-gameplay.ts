@@ -4672,6 +4672,80 @@ function awaitWaitForMoveReset() {
   assert.ok(logLines.at(-1)!.t.endsWith('내 이야기다.'));
 }
 
+// 소문 ④ 아침 한마디: 아침에 곁을 지나는 주민이 어제 난 큰일 가운데 주인공이 못 들은 것을 하루 한 번 꺼낸다
+{
+  initVillage();
+  P.story = 'free';
+  P.gone = false;
+  P.home.hunger = 0;
+  P.stamina = P.maxStamina;
+  G.weather = '맑음';
+  for (const [, p] of Object.entries(P.body)) if (p && typeof p === 'object' && 'hp' in p) (p as { hp: number; max: number }).hp = (p as { max: number }).max;
+  const today = 5;
+  G.mins = (today - 1) * 1440 + 22 * 60;
+  const others = houses.filter((h) => h !== P.home && family(h).length);
+  const victim = family(others[1])[0];
+  const yesterday = addChronicle({ kind: 'brawl', text: `시험: 대장간 앞에서 ${victim.name}이 멱살을 잡혔다.`, who: [victim.id], houses: [B.indexOf(others[1])] });
+  G.mins = today * 1440 + 7 * 60;
+  const ok = (n: (typeof G.npcs)[number]) => n.home === others[0] && !planOf(n, hourOf()).duty;
+  const teller = G.npcs.find(ok)!;
+  for (const n of G.npcs) n.remarkDay = today; // 다른 사람은 오늘 이미 말을 걸었다
+  const ready = () => {
+    teller.remarkDay = undefined;
+    teller.met = true;
+    teller.bond = 30;
+    teller.key = 'idle';
+    delete teller.callback;
+    delete teller.speech;
+    [P.x, P.y] = [teller.x, teller.y];
+    G.lastRemarkMins = -9999;
+  };
+  const rumorLines = () => logLines.filter((l) => l.kind === 'rumor').length;
+
+  ready();
+  G.morningGossipDay = -1;
+  const before = rumorLines();
+  stepNpcCare();
+  assert.ok(teller.speech?.text.includes('어제 일 들었어?'), '아침엔 어제 난 큰일을 먼저 꺼낸다');
+  assert.equal(yesterday.playerHeard?.from, teller.id, '들은 것으로 남는다');
+  assert.equal(rumorLines(), before + 1, '기록창 소문 한 줄');
+  assert.equal(G.morningGossipDay, today);
+
+  // 같은 날 다시는 꺼내지 않는다 (다른 큰일이 있어도)
+  G.mins = (today - 1) * 1440 + 23 * 60;
+  const second = addChronicle({ kind: 'theft', text: '시험: 방앗간에서 자루가 없어졌다.', who: [], houses: [] });
+  G.mins = today * 1440 + 8 * 60;
+  ready();
+  stepNpcCare();
+  assert.ok(!teller.speech?.text.includes('방앗간'), '아침 한마디는 마을 전체 하루 한 번');
+  assert.equal(second.playerHeard, undefined);
+
+  // 이튿날 아침이면 다시 꺼낸다. 이틀 지난 일(방앗간)은 묵은 일이라 꺼내지 않는다
+  G.mins = today * 1440 + 21 * 60;
+  addChronicle({ kind: 'theft', text: '시험: 우물가에서 두레박이 없어졌다.', who: [], houses: [] });
+  G.mins = (today + 1) * 1440 + 6 * 60;
+  ready();
+  stepNpcCare();
+  assert.ok(teller.speech?.text.includes('우물가'), '이튿날엔 어제 난 큰일을 꺼낸다');
+  assert.equal(second.playerHeard, undefined, '이틀 지난 일은 아침 한마디로 꺼내지 않는다');
+
+  // 제 집 이야기는 꺼내지 않는다
+  G.mins = (today + 2) * 1440 + 6 * 60 - 600;
+  addChronicle({ kind: 'brawl', text: `시험: ${others[0].name} 식구가 다퉜다.`, who: [], houses: [B.indexOf(others[0])] });
+  G.mins = (today + 2) * 1440 + 6 * 60;
+  ready();
+  stepNpcCare();
+  assert.ok(!teller.speech?.text.includes('식구가 다퉜다'), '제 집 일은 남의 소문처럼 꺼내지 않는다');
+
+  // 낮에는 아침 한마디를 하지 않는다
+  G.mins = (today + 3) * 1440 - 600;
+  addChronicle({ kind: 'theft', text: '시험: 여관 창고가 털렸다.', who: [], houses: [] });
+  G.mins = (today + 3) * 1440 + 13 * 60;
+  ready();
+  stepNpcCare();
+  assert.ok(!teller.speech?.text.includes('여관 창고'), '아침이 아니면 꺼내지 않는다');
+}
+
 console.log('TEST SUITE PASSED:', {
   dialogueTemplates: tplCount,
   iconsChecked: allIds.length,

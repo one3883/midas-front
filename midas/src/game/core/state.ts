@@ -77,6 +77,7 @@ export const G = {
   careDay: -1, // NPC가 주인공에게 먹을 것을 쥐여 준 횟수를 센 날 (village/npcCare.ts)
   careGives: 0, // 그날 마을 전체에서 쥐여 준 횟수 (하루 2번까지)
   lastRemarkMins: -9999, // 마지막으로 누가 먼저 말을 건 시각 (너무 잦지 않게)
+  morningGossipDay: -1, // 아침 한마디를 들은 날 (마을 전체 하루 한 번. village/npcCare.ts)
   lastChatterLogMins: -9999, // 주민의 평소 수다를 마지막으로 목격 기록에 남긴 시각
   lastRoadEncounterMins: -9999, // 마지막 길 위 조우 시각 (공통 24시간 쿨타임)
   lastRoadEncounterKind: '', // 직전 길 위 조우 유형 (연속 중복 금지)

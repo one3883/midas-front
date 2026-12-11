@@ -231,6 +231,21 @@ function gossipOf(e: ChronicleEntry, d: number): string {
   return cause ? `${when} 일 들었어? ${e.text} 그 앞에 ${cause.text.replace(/다\.$/, '던')} 일이 있었다잖아.` : `${when} 일 들었어? ${e.text}`;
 }
 
+/**
+ * 아침 한마디 (소문 ④): 어제·오늘 새벽 연대기에 오른 큰일 가운데 주인공이 아직 못 들은 것을 이 주민이 꺼낸다.
+ * 제 이야기나 제 식구 이야기는 꺼내지 않는다(rumorForNpc 연대기 길과 같은 규칙). 가장 최근 것 하나를 고른다(난수 없음).
+ */
+export function morningGossipFor(n: Npc, d = dayOf()): RumorSelection | null {
+  const own = n.home ? B.indexOf(n.home) : -2;
+  for (let i = G.chronicle.length - 1; i >= 0; i--) {
+    const e = G.chronicle[i];
+    if (d - e.day > 1) break; // 연대기는 날짜 순이다
+    if (e.playerHeard || e.kind === 'scar' || e.who.includes(n.id) || e.houses.includes(own)) continue;
+    return { text: gossipOf(e, d), chronicle: e };
+  }
+  return null;
+}
+
 /** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
 export function rumorForNpc(n: Npc, d = dayOf()): RumorSelection | null {
   // 제 집 이야기는 남의 소문처럼 꺼내지 않는다 (연대기 길과 같은 규칙)
