@@ -1,5 +1,13 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 다음 AI가 먼저 읽을 요약 · 2026-12-11 (소문 ⑤ 거짓 소문 드러내기 끝)
+
+- **무엇**: 새 파일 `village/rumorTruth.ts`. 주인공이 들은 부풀린 소문을 당사자나 처음 본 사람에게 물으면 아니라고 하고(`VillageRumor.refuted`), 그 뒤 들려준 사람부터 "누구에게 들었는지" 물어 `toldBy` 사슬을 거슬러 올라 부풀린 사람(`distortedBy`)을 찾는다(`VillageRumor.playerTrace`). 선택지는 `player/actions.ts`의 여섯 대화 목록에서 `mysteryOptions` 바로 뒤에 붙는다(`rumorTruthOptions`).
+- **미스터리와 잇기**: 찾은 사람이 범인이고 소문 대상이 누명 쓴 사람(`falseSuspectId`)이면 `mystery.ts noteSlanderTraced`가 단서 `slander`와 `MysteryState.slanderSourceId`를 남기고 [단서] 패널(`ui/panels.ts clueText`)에 한 줄이 생긴다. 진행 단계·범인은 바꾸지 않는다.
+- **저장**: 더한 필드(`refuted`, `playerTrace`, `slanderSourceId`)는 모두 선택 필드다. 저장 키는 그대로다. 난수를 쓰지 않는다.
+- **소문 설계 ①~⑤가 모두 끝났다.** `npm run check` 통과(⑤ 통합 테스트: 반박 조건, 두 번 반박 금지, 사슬 따라가기, 누명 단서, 막힘 두 가지).
+- 다음 후보(사용자에게 물을 것): 브라우저에서 소문 선택지를 직접 눌러 보기, 반박한 소문이 마을에 덜 퍼지게 할지.
+
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-11 (소문 ② 끝: 주인공이 아는 것만 기록)
 
 - **규칙**: `village/awareness.ts awareOf(x, y, 'sight' | 'sound' | 'light')`가 `'seen' | 'heard' | null`을 준다. 보았으면 그대로 기록하고, 큰 소리가 60칸 안이면 이름·이유 없이 소리만 기록하며 `reportDisturbance` 문장에도 이름을 넣지 않는다. 그 밖은 `log()` 없이 소문으로 남긴다(근처에 있던 소문을 쓰고, 없을 때만 새로 만든다). 마을 전체가 아는 공개 일(심판 일정, 연방 관리·기사·징세관 도착, 세금, 포고, 원정 출발·귀환·수매, 시세, 공식 채용), 주인공 본인·주인공 집(`P.home`) 일, 관찰 모드는 그대로 기록한다. 몸 바꾸는 빛은 바깥이면 60칸 안에서 보인다.
@@ -10,7 +18,7 @@
 - **소문 ③ 엿듣기(끝)**: `village/rumor.ts overhearRumor`. 주민끼리 소문을 옮길 때(`lifeStories.ts`의 `spreadRumorOnMeet` 뒤) 주인공이 말하는 사람 2칸 안·같은 방이면 함께 듣는다. 말풍선으로 그 소문이 뜨고, 처음이면 [기록] "엿들었다" 한 줄(주인공 이야기면 "내 이야기다."). 제 집 이야기와 관찰 모드는 뺀다.
 - 기사의 몸 바꾸는 빛(`federation.ts knightGlow`)도 눈앞이면 누구인지, 바깥 60칸이면 빛만, 그 밖이면 소문으로 안다.
 - **소문 ④ 아침 한마디(끝)**: 5~10시, `npcCare.ts stepNpcCare`에서 먼저 말 거는 주민이 때가 된 기억 다음으로 어제·오늘 새벽 연대기의 큰일 가운데 주인공이 못 들은 것을 꺼낸다(`rumor.ts morningGossipFor`, 마을 전체 하루 한 번 `G.morningGossipDay`, 저장됨). 그 주민의 그날 한마디로 치므로 먼저 말 걸기 하루 한 번 규칙과 겹치지 않는다.
-- `npm run check` 통과. 다음 소문 단계: ⑤ 거짓 소문 드러내기(`AGENTS.md` "정해 둔 결정").
+- `npm run check` 통과.
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-11 (들은 소문 기억과 기록창)
 

@@ -93,7 +93,7 @@ import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { emitSlander, emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam } from '../src/game/render/screen';
 import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLayout';
@@ -151,7 +151,8 @@ import { makeFugitive } from '../src/game/village/visitors';
 import { villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
 import { SIGNPOSTS } from '../src/game/rules/wayfinding';
-import { inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, stepMysteryProximity } from '../src/game/village/mystery';
+import { ensureMysteryState, inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, stepMysteryProximity } from '../src/game/village/mystery';
+import { canRefute, refuteRumor, rumorTruthOptions, traceRumorStep } from '../src/game/village/rumorTruth';
 
 seedEvents(412);
 initVillage();
@@ -4744,6 +4745,75 @@ function awaitWaitForMoveReset() {
   ready();
   stepNpcCare();
   assert.ok(!teller.speech?.text.includes('여관 창고'), '아침이 아니면 꺼내지 않는다');
+}
+
+// 소문 ⑤ 거짓 소문 드러내기: 당사자·처음 본 사람이 아니라고 하고, 전해 준 사람을 거슬러 올라 부풀린 사람을 찾는다
+{
+  initVillage();
+  P.gone = false;
+  const others = houses.filter((h) => h !== P.home);
+  const culprit = mkNpc('농부', others[0], 30, { met: true });
+  const framed = mkNpc('농부', others[1], 30, { met: true });
+  const x = mkNpc('농부', others[2], 30, { met: true });
+  const y = mkNpc('농부', others[3], 30, { met: true });
+  ensureMysteryState();
+  const m = G.mystery!;
+  m.culpritId = culprit.id;
+  m.falseSuspectId = framed.id;
+  const stage0 = m.stage;
+  G.mysteryEnd = '';
+  G.clues = G.clues.filter((c) => c !== 'slander');
+
+  // 범인이 누명 소문을 내고 x → y → 주인공 순으로 건너온다
+  const r = emitSlander(culprit, framed, '시험: 그날 밤 그 집 뒤뜰에서 서성이는 걸 봤다더군.');
+  r.heardBy = [culprit.id, x.id, y.id];
+  r.toldBy = { [x.id]: culprit.id, [y.id]: x.id };
+  assert.equal(canRefute(r, framed), false, '주인공이 듣기 전에는 물을 수 없다');
+  r.playerHeard = { day: 0, from: y.id };
+  assert.equal(canRefute(r, culprit), false, '부풀린 사람은 아니라고 하지 않는다');
+  assert.equal(canRefute(r, x), false, '전해 들은 사람은 처음 본 사람이 아니다');
+  assert.equal(canRefute(r, framed), true);
+  assert.equal(rumorTruthOptions(framed).length, 1);
+
+  const before = logLines.filter((l) => l.kind === 'rumor').length;
+  refuteRumor(r, framed);
+  assert.equal(r.refuted?.by, framed.id);
+  assert.equal(r.playerTrace?.ask, y.id, '들려준 사람부터 거슬러 오른다');
+  assert.ok(logLines.filter((l) => l.kind === 'rumor').length >= before + 2);
+  assert.equal(canRefute(r, framed), false, '같은 소문은 두 번 반박하지 않는다');
+  assert.equal(rumorTruthOptions(y).length, 1, '들려준 사람에게 누구에게 들었는지 묻는 선택지');
+  assert.equal(rumorTruthOptions(x).length, 0, '아직 물을 차례가 아닌 사람에게는 없다');
+
+  traceRumorStep(r, y);
+  assert.equal(r.playerTrace?.ask, x.id);
+  traceRumorStep(r, x);
+  assert.equal(r.playerTrace?.ask, culprit.id);
+  traceRumorStep(r, culprit);
+  assert.equal(r.playerTrace?.found, culprit.id);
+  assert.equal(r.playerTrace?.hops, 3);
+  assert.ok(G.clues.includes('slander'), '누명 소문의 출처는 미스터리 단서가 된다');
+  assert.equal(m.slanderSourceId, culprit.id);
+  assert.equal(m.stage, stage0, '단서만 남고 진행 단계는 그대로');
+  assert.equal(m.culpritId, culprit.id);
+  assert.equal(rumorTruthOptions(culprit).length, 0, '찾은 뒤로는 더 묻지 않는다');
+
+  // 출처가 없는 소문: 사람에게서 듣지 않았으면 거슬러 오를 수 없다
+  const noFrom = emitWitnessedRumor({ x: 0, y: 0, topic: 'other', t: '시험: 크게 부푼 말.', seedIds: [x.id] });
+  noFrom.distortion = 1;
+  noFrom.actorId = framed.id;
+  noFrom.playerHeard = { day: 0 };
+  refuteRumor(noFrom, framed);
+  assert.equal(noFrom.playerTrace?.deadEnd, true);
+
+  // 어디서 들었는지 모르는 사람에게 닿으면 막힌다
+  const lost = emitWitnessedRumor({ x: 0, y: 0, topic: 'other', t: '시험: 길을 잃은 말.', seedIds: [x.id] });
+  lost.distortion = 1;
+  lost.actorId = framed.id;
+  lost.playerHeard = { day: 0, from: y.id };
+  refuteRumor(lost, framed);
+  traceRumorStep(lost, y);
+  assert.equal(lost.playerTrace?.deadEnd, true);
+  assert.equal(lost.playerTrace?.found, undefined);
 }
 
 console.log('TEST SUITE PASSED:', {

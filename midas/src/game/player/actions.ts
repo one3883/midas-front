@@ -45,6 +45,7 @@ import { lockedShopDoor } from '../rules/shops';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
+import { rumorTruthOptions } from '../village/rumorTruth';
 import { PLAYER_BARN_COST, animalNearP, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState } from '../village/livestock';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor, rumorOf } from '../village/rumor';
@@ -596,6 +597,7 @@ export function talk() {
     choose(`“2단계? 연방 기관에서만 가르친다. 중앙주까지 가서 2년이다. 학비를 내든가, 쓸 만한 재질이면 복무 계약을 하든가.”`, [
       ...reportOpts,
       ...mysteryOptions(n),
+      ...rumorTruthOptions(n),
       {
         label: '학비를 내고 간다 (3000닢, 2년)',
         disabled: G.money < 3000,
@@ -755,6 +757,7 @@ export function talk() {
             ]
           : []),
         ...mysteryOptions(n),
+        ...rumorTruthOptions(n),
         { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
         { label: '그만 간다', fn: () => {} },
       ],
@@ -768,6 +771,7 @@ export function talk() {
     choose(`“${talkLine(n) ?? '쇠 팔을 보러 왔나. 구경은 공짜다.'}”`, [
       { label: '의수 진열대를 본다 (다리 · 팔 · 화살 · 기름 · 수리)', fn: () => openLimbShop(n) },
       ...mysteryOptions(n),
+      ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
       { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만 간다', fn: () => {} },
@@ -788,6 +792,7 @@ export function talk() {
         },
       },
       ...mysteryOptions(n),
+      ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
       { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만 간다', fn: () => {} },
@@ -833,6 +838,7 @@ export function talk() {
           }]
         : []),
       ...mysteryOptions(n),
+      ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
       { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만 간다', fn: () => {} },
@@ -972,6 +978,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
   choose(`“${line}”`, [
     ...reportOpts,
     ...mysteryOptions(n),
+    ...rumorTruthOptions(n),
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,

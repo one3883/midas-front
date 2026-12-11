@@ -9,7 +9,7 @@
 | 찾는 기능 | 진입점과 담당 파일 |
 | --- | --- |
 | 경제 사건의 목격과 청취 | `village/awareness.ts awareOf()`가 화면·실내·거리로 목격/청취를 판정한다. `village/economy.ts`는 그 결과로 자세한 기록, 들린 말, 소문을 고른다. `ui/disturbanceAlert.ts`는 같은 청취 거리 상수를 쓰며, 실내 워프의 바깥 거리 계산은 건물 문을 기준으로 한다. |
-| 주인공이 들은 소문과 기록 보기 | `village/rumor.ts rumorForNpc()`가 구전·연대기·전역 소문의 원본을 찾고, `units/dialogue.ts`에서 해당 대사를 골랐을 때 `notePlayerHeard()`가 피드 또는 연대기에 `playerHeard`를 붙인다. `village/briefing.ts`의 안내판·여관 브리핑과 `ui/objective.ts`의 소문 대화도 같은 표시를 쓴다. 피드·연대기는 기존 방식으로 저장하고, `ui/panels.ts`의 [기록]은 세션 중 `ui/log.ts`에 쌓인 줄을 전체 또는 소문으로 보여 준다. |
+| 주인공이 들은 소문과 기록 보기 | `village/rumor.ts rumorForNpc()`가 구전·연대기·전역 소문의 원본을 찾고, `units/dialogue.ts`에서 해당 대사를 골랐을 때 `notePlayerHeard()`가 피드 또는 연대기에 `playerHeard`를 붙인다. `village/briefing.ts`의 안내판·여관 브리핑과 `ui/objective.ts`의 소문 대화도 같은 표시를 쓴다. 피드·연대기는 기존 방식으로 저장하고, `ui/panels.ts`의 [기록]은 세션 중 `ui/log.ts`에 쌓인 줄을 전체 또는 소문으로 보여 준다. 들은 부풀린 소문의 반박과 출처 거슬러 오르기는 `village/rumorTruth.ts`가 `VillageRumor.refuted`·`playerTrace`에 남기고, 범인의 누명 소문이면 `village/mystery.ts noteSlanderTraced()`가 단서를 더한다. |
 | 머리 위 글자 말풍선 | 사건·인사·수다를 내보내는 쪽이 `Npc.speech.kind`를 붙인다. `render/speechLayout.ts`는 비상·사건·인사·수다 순서로 HUD 아래에 최대 네 개를 배치한다. `render/render.ts`는 기존 게임 시각에 `Npc.speech`를 만료시키고, 관찰 모드에서 한 번 그린 말풍선은 첫 표시부터 실제 2.5초 동안 렌더러의 표시 후보로 보관한다. |
 | 마을 시작과 시간 진행 | `main.ts`에서 시작해 `initVillage.ts`가 마을을 준비하고 `units/schedule.ts initNpcPlans()`로 초기 일과·경로를 계산한다. `clock.ts`가 세계 턴을 호출하고 `world.ts`가 처리 순서를 정한다. |
 | 밭과 작물 성장 | 플레이어의 밭일은 `player/farming.ts → rules/farming.ts`를 따른다. 자정에는 `world.ts → rules/cropGrowth.ts → map/crops.ts` 순서로 전날 물을 기준으로 성장시킨 뒤 새 날씨를 토양에 적용한다. 계절이 바뀌면 철 지난 작물을 처리한다. |

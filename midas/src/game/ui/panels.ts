@@ -167,6 +167,10 @@ function clueText(): string {
   if (m?.inspectedScene || c.includes('scene')) a.push('현자의 방에서 빛을 반사하지 않는 기이한 칼자국과 붉은 흙 보온석 그을음을 발견했다');
   if (m?.askedSmithOrDepot) a.push('사건 당일 밤 중앙 여관 뒷문으로 그림자가 드나들었다는 증언을 얻었다');
   if (m?.askedInn || c.includes('grudge')) a.push('저녁 여관 탐문으로 알리바이가 빈 용의자 후보를 좁혔다');
+  if (m?.slanderSourceId !== undefined) {
+    const src = G.npcs.find((n) => n.id === m.slanderSourceId);
+    a.push(`누명 소문을 거슬러 올라가 처음 퍼뜨린 사람이 ${src?.name ?? '이제 마을에 없는 사람'}임을 알아냈다`);
+  }
   if (m?.evidenceName || c.includes('chisel')) a.push(`결정적 물증 [${m?.evidenceName ?? '증거'}]을(를) 손에 넣었다`);
   const end: Record<string, string> = {
     told: '진범을 경비대장에게 고발해 구금했다',

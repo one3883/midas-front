@@ -838,6 +838,8 @@ export interface MysteryState {
   stage3At?: number;
   agitated: boolean;
   evidenceName?: string;
+  /** 현자 사건 누명 소문을 주인공이 거슬러 올라 찾아낸 퍼뜨린 사람 (village/rumorTruth.ts). 진행 단계는 바꾸지 않는다 */
+  slanderSourceId?: number;
   foreignPlotClue: boolean;
   confessedInCombat?: boolean;
 }
@@ -861,5 +863,9 @@ export interface VillageRumor {
   traced?: boolean;
   heardBy: number[];
   playerHeard?: { day: number; from?: number };
+  /** 소문 ⑤: 당사자나 처음 본 사람이 주인공에게 아니라고 했다 (village/rumorTruth.ts) */
+  refuted?: { by: number; day: number };
+  /** 소문 ⑤: 주인공이 출처를 거슬러 오르는 중. ask = 다음에 물을 사람, found = 부풀린 사람, deadEnd = 더 못 오름 */
+  playerTrace?: { ask?: number; found?: number; deadEnd?: boolean; hops: number };
   t: string;
 }

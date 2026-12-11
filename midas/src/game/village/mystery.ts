@@ -14,7 +14,7 @@ import { J } from '../core/korean';
 import { hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY, dayOf, hourOf } from '../core/time';
-import type { ChoiceOption, MysteryArchetype, MysteryState, Npc } from '../core/types';
+import type { ChoiceOption, MysteryArchetype, MysteryState, Npc, VillageRumor } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { B, I, bidA, depot, firstOpenFloor, guardH, innH, pillarH, smithyH } from '../map/map';
 import { cheb } from '../map/path';
@@ -459,6 +459,21 @@ function interrogateSuspect(n: Npc) {
 }
 
 /** NPC 대화 메뉴에 자연스럽게 얹을 현자 살해 미스터리 선택지 목록 */
+/**
+ * 소문 ⑤: 주인공이 부풀린 소문의 출처를 거슬러 올라 퍼뜨린 사람을 찾았다(village/rumorTruth.ts).
+ * 그 소문이 현자 사건 누명(범인이 엉뚱한 사람에게 씌운 말)이면 단서 하나를 남긴다.
+ * 미스터리 진행 단계·범인 판정은 바꾸지 않는다. 단서를 남겼으면 true.
+ */
+export function noteSlanderTraced(r: VillageRumor, source: Npc): boolean {
+  const m = G.mystery;
+  if (!open() || !m || source.id !== m.culpritId || r.actorId === undefined || r.actorId !== m.falseSuspectId) return false;
+  m.slanderSourceId = source.id;
+  add('slander');
+  const framed = byId(r.actorId);
+  log(`단서 [소문]: 현자 사건 누명을 ${framed ? `${framed.name}에게` : '엉뚱한 사람에게'} 씌운 말은 ${J(source.name, '이', '가')} 처음 퍼뜨렸다.`);
+  return true;
+}
+
 export function mysteryOptions(n: Npc): ChoiceOption[] {
   if (!open() || P.gone || pMonster()) return [];
   ensureMysteryState();
