@@ -29,7 +29,7 @@ import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
-import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
+import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
@@ -48,7 +48,10 @@ import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
-import { LIVESTOCK_PRICES, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
+import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
+import { BARN_LOTS, BARN_ROOM, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
+import { AXE_COST, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST, applyGather, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
+import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
@@ -1173,7 +1176,7 @@ const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home &
 setTr(talkSpeaker, {});
 const heard = (lines: string[], who?: string) => {
   const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
-  for (let i = 0; i < 200; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true;
+  for (let i = 0; i < 1000; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true; // 앞 칸 말(고마움·소문)이 자주 끼어 사이 말은 한 번에 1%쯤이다
   return false;
 };
 G.lastDeadName = null;
@@ -1974,8 +1977,11 @@ assert.equal(existsSync('public/assets/minifantasy/world/farm_coop.png'), true, 
 assert.equal(existsSync('public/assets/minifantasy/world/cow_idle.png'), true, 'Farm 소 스프라이트가 복사되어야 함');
 assert.equal(existsSync('public/assets/minifantasy/world/sheep_idle.png'), true, 'Farm 양 스프라이트가 복사되어야 함');
 assert.equal(existsSync('public/assets/minifantasy/world/hen_idle.png'), true, 'Towns 닭 스프라이트가 복사되어야 함');
-assert.ok(G.barns.length >= 4, '가축 보유 가구 옆에 마굿간/닭장이 배치되어야 함');
-assert.ok(G.animals.length >= 8, '소·양·닭 실제 개체가 생성되어야 함');
+// 마을 가축은 여관 일가가 축사 하나에 모아 기른다. 주인공 집은 축사도 가축도 없이 시작한다
+assert.equal(G.barns.length, 1, '마을 축사는 여관 일가 축사 하나여야 함');
+assert.equal(B[G.barns[0].homeIdx].name, '남쪽 이층집', '축사 주인은 여관 일가(남쪽 이층집)여야 함');
+assert.ok(G.animals.length >= 8 && G.animals.every((a) => a.homeIdx === G.barns[0].homeIdx), '소·양·닭은 모두 여관 축사에 있어야 함');
+assert.equal(playerBarnState(), 'none', '주인공 집은 축사 없이 시작해야 함');
 // 축사는 벽·문·바닥이 있는 건물이고, 가축은 그 안 바닥에만 있다
 for (const barn of G.barns) {
   const bb = B[barn.bid!];
@@ -2021,18 +2027,285 @@ G.mins += 1440;
 stepAnimalsMorning();
 assert.equal(testCow.hasProduct, true, '아침이 되면 소 우유가 다시 차올라야 함');
 
-// 시장 가축 사기/팔기: 주인공 집 마굿간 확장(닭장 -> 큰 마굿간) 및 잔액 반영
-const pBarn = G.barns.find((b) => b.homeIdx === P.home.id);
-assert.ok(pBarn && !pBarn.big, '닭만 키우는 주인공 집은 처음엔 작은 닭장이어야 함');
+// 축사가 없으면 가축을 못 들인다. 목수에게 값을 치르면 열흘 뒤 집 옆 축사 터에 축사가 서고, 문은 Farm 헛간 방으로 이어진다
 G.money = 500;
+assert.equal(buyLivestockForHouse(P.home, 'chicken', innH, true), false, '축사 없이는 가축을 못 들여야 함');
+assert.equal(G.money, 500, '못 들인 가축 값은 나가지 않아야 함');
+assert.ok(BARN_LOTS.length && BARN_ROOM && BARN_ROOM.floors.length >= 60, '지도에 축사 터와 헛간 방이 있어야 함');
+const carp = activeCarpenter()!;
+const carpMoney = carp.home.money;
+assert.equal(orderPlayerBarn(carp).ok, true, '목수에게 축사를 맡길 수 있어야 함');
+assert.equal(G.money, 500 - PLAYER_BARN_COST, '축사 값만큼 돈이 줄어야 함');
+assert.equal(carp.home.money, carpMoney + PLAYER_BARN_COST, '축사 값은 목수 집으로 가야 함');
+assert.equal(orderPlayerBarn(carp).ok, false, '공사 중에 또 맡길 수 없어야 함');
+assert.equal(playerBarnState(), 'building');
+G.mins += PLAYER_BARN_MINS - 1;
+stepBarnOrder();
+assert.equal(playerBarnState(), 'building', '열흘이 지나기 전엔 축사가 서지 않아야 함');
+G.mins += 1;
+stepBarnOrder();
+assert.equal(playerBarnState(), 'done', '열흘 뒤 축사가 서야 함');
+const pBarn = G.barns.find((b) => b.homeIdx === P.home.id)!;
+const pBarnB = B[pBarn.bid!];
+assert.deepEqual([pBarn.x, pBarn.y], [BARN_LOTS[0].x, BARN_LOTS[0].y], '주인공 축사는 축사 터에 서야 함');
+assert.equal(tile[I(...pBarnB.door)], DOOR, '주인공 축사에는 문이 있어야 함');
+assert.equal(pass(pBarnB.door[0], pBarnB.door[1] + 1), true, '주인공 축사 문 앞은 걸어서 닿아야 함');
+assert.deepEqual(warpIn.get(I(...pBarnB.door)), BARN_ROOM!.exit, '축사 문은 헛간 방 출구로 이어져야 함');
+assert.deepEqual(warpOut.get(I(...BARN_ROOM!.exit)), pBarnB.door, '헛간 방 출구는 축사 문으로 나와야 함');
 const boughtCow = buyLivestockForHouse(P.home, 'cow', innH, true);
-assert.equal(boughtCow, true, '시장에서 소를 살 수 있어야 함');
-assert.equal(G.money, 500 - LIVESTOCK_PRICES.cow, '소 가격만큼 돈이 줄어야 함');
-assert.equal(pBarn.big, true, '소를 들이면 큰 마굿간으로 바뀌어야 함');
+assert.equal(boughtCow, true, '축사가 서면 시장에서 소를 살 수 있어야 함');
+assert.equal(G.money, 500 - PLAYER_BARN_COST - LIVESTOCK_PRICES.cow, '소 가격만큼 돈이 줄어야 함');
+const myCow = G.animals.find((a) => a.homeIdx === P.home.id && a.kind === 'cow')!;
+assert.equal(bidA[I(myCow.x, myCow.y)], pBarn.bid, '들인 소는 헛간 방 바닥에 있어야 함');
+assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '들인 소는 헛간 방 바닥 칸에 있어야 함');
+{
+  saveGame();
+  loadGame();
+  const again = G.barns.find((b) => b.homeIdx === P.home.id)!;
+  assert.ok(again && again.warp, '불러오기 뒤에도 주인공 축사가 있어야 함');
+  assert.deepEqual(warpIn.get(I(...B[again.bid!].door)), BARN_ROOM!.exit, '불러오기 뒤에도 축사 문이 헛간 방으로 이어져야 함');
+}
+// 나무 베기: 목수에게 도끼를 사고 벌목 나무를 바라보고 찍으면 몇 번 만에 쓰러져 통나무가 나온다.
+// 그루터기는 저장해도 남고, TREE_REGROW_DAYS가 지나면 다시 다 자란다
+{
+  assert.ok(LOGGING_TREES.length >= 40, '지도에 벌목 나무가 40그루 넘게 있어야 함');
+  const tree = LOGGING_TREES.find((t) => [[-1, 0], [1, 0], [0, 1], [0, -1]].some(([dx, dy]) => pass(t.x + dx, t.y + dy)))!;
+  const cell = I(tree.x, tree.y);
+  assert.equal(tile[cell], TREE, '벌목 나무 밑동은 지나갈 수 없어야 함');
+  const [dx, dy] = [[-1, 0], [1, 0], [0, 1], [0, -1]].find(([ax, ay]) => pass(tree.x + ax, tree.y + ay))!;
+  P.x = tree.x + dx;
+  P.y = tree.y + dy;
+  P.facing = [-dx, -dy];
+  P.inv = P.inv.filter((it) => it.id !== 'axe' && !LOG_PRICES[it.id]);
+  P.stamina = 100;
+  assert.equal(applyGather(P, cell).status, 'failed', '도끼 없이는 나무를 못 베야 함');
+  G.money = 100;
+  const carpMoney0 = carp.home.money;
+  assert.equal(buyAxe(P, carp).ok, true, '목수에게 도끼를 살 수 있어야 함');
+  assert.equal(G.money, 100 - AXE_COST, '도끼 값만큼 돈이 줄어야 함');
+  assert.equal(carp.home.money, carpMoney0 + AXE_COST, '도끼 값은 목수 집으로 가야 함');
+  assert.equal(buyAxe(P, carp).ok, false, '도끼는 하나만 산다');
+  const info = GATHER_INFO[tree.kind];
+  const stamina0 = P.stamina;
+  assert.equal(applyGather(P, cell, true).status, 'done', '확인만 하는 도끼질은 할 수 있다고 답해야 함');
+  assert.equal(P.stamina, stamina0, '확인만 할 때는 기력을 쓰지 않아야 함');
+  for (let k = 1; k < info.hits; k++) {
+    const r = applyGather(P, cell);
+    assert.ok(r.status === 'done' && !r.finished, `${k}번째 도끼질에는 아직 쓰러지지 않아야 함`);
+  }
+  const last = applyGather(P, cell);
+  assert.ok(last.status === 'done' && last.finished, '정해진 횟수를 찍으면 나무가 쓰러져야 함');
+  assert.ok(P.stamina < stamina0, '도끼질은 기력을 써야 함');
+  assert.equal(countItem(P.inv, info.item), info.n, '쓰러진 나무에서 그 나무 통나무가 나와야 함');
+  assert.equal(isDepleted(cell), true, '벤 자리에는 그루터기가 남아야 함');
+  assert.equal(applyGather(P, cell).status, 'failed', '그루터기는 다시 벨 수 없어야 함');
+  assert.equal(tile[cell], TREE, '그루터기도 지나갈 수 없어야 함');
+  saveGame();
+  loadGame();
+  assert.equal(isDepleted(cell), true, '불러오기 뒤에도 그루터기가 남아야 함');
+  G.mins += (info.regrow - 1) * 1440;
+  regrowGathered();
+  assert.equal(isDepleted(cell), true, '다시 자랄 날이 오기 전엔 그루터기여야 함');
+  G.mins += 1440;
+  regrowGathered();
+  assert.equal(isDepleted(cell), false, '날이 차면 나무가 다시 자라야 함');
+  assert.equal(G.depleted[cell], undefined, '다시 자란 나무는 그루터기 목록에서 지워져야 함');
+
+  // 큰 나무: 남서 단풍나무·남동 고목도 밑동을 바라보고 베면 그 나무 통나무가 나온다
+  for (const kind of ['maple', 'ancient'] as const) {
+    assert.ok(BIG_TREES.some((t) => t.kind === kind), `지도에 벨 수 있는 ${kind} 큰 나무가 있어야 함`);
+    let spot: { cell: number; px: number; py: number; f: [number, number] } | null = null;
+    for (const q of BIG_TREES.filter((b) => b.kind === kind && b.base)) {
+      const t = { base: q.base! };
+      for (let y = t.base.y; y < t.base.y + t.base.h && !spot; y++) for (let x = t.base.x; x < t.base.x + t.base.w && !spot; x++) {
+        if (pass(x, y)) continue;
+        for (const [ax, ay] of [[0, 1], [-1, 0], [1, 0]] as [number, number][]) if (!spot && pass(x + ax, y + ay)) spot = { cell: I(x, y), px: x + ax, py: y + ay, f: [-ax, -ay] };
+      }
+      if (spot) break;
+    }
+    assert.ok(spot, `${kind} 밑동 옆에 설 자리가 있어야 함`);
+    P.x = spot!.px;
+    P.y = spot!.py;
+    P.facing = spot!.f;
+    P.stamina = 100;
+    const big = gatherTargetAt(spot!.cell)!;
+    assert.equal(big.kind, kind);
+    const bInfo = GATHER_INFO[kind];
+    const before = countItem(P.inv, bInfo.item);
+    let felled = false;
+    for (let k = 0; k < bInfo.hits; k++) {
+      const r = applyGather(P, spot!.cell);
+      assert.equal(r.status, 'done', `${kind} 도끼질 ${k + 1}번째가 되어야 함`);
+      if (r.status === 'done') felled = r.finished;
+    }
+    assert.ok(felled, `${kind}는 ${bInfo.hits}번 찍으면 쓰러져야 함`);
+    assert.equal(countItem(P.inv, bInfo.item), before + bInfo.n, `${kind} 통나무가 나와야 함`);
+    assert.equal(isDepleted(big.key), true, `${kind} 그루터기가 남아야 함`);
+    assert.equal(pass(...([spot!.cell % W, Math.floor(spot!.cell / W)] as [number, number])), false, '큰 나무 그루터기도 지나갈 수 없어야 함');
+  }
+
+  // 목수에게 통나무를 팔면 값만큼 돈이 들어오고 목수네 돈이 준다
+  const value = Object.entries(LOG_PRICES).reduce((sum, [id, p]) => sum + countItem(P.inv, id) * p, 0);
+  assert.ok(value > 0);
+  carp.home.money = 10000;
+  const money0 = G.money;
+  assert.equal(sellGathered(P, carp, LOG_PRICES, '통나무').ok, true, '목수에게 통나무를 팔 수 있어야 함');
+  assert.equal(G.money, money0 + value, '통나무 값만큼 돈이 들어와야 함');
+  assert.equal(carp.home.money, 10000 - value, '통나무 값은 목수 집에서 나가야 함');
+  assert.equal(sellGathered(P, carp, LOG_PRICES, '통나무').ok, false, '판 뒤에는 팔 통나무가 없어야 함');
+
+  // 광맥: 지역마다 그 지역 광석 하나(바이킹 철·요정 주석·남서 구리·남동 석탄). 대장장이에게 곡괭이를 사서 캐고, 광석을 판다
+  const smith = G.npcs.find((n) => n.job === '대장장이' && !n.dead)!;
+  assert.ok(smith, '대장장이가 있어야 함');
+  for (const ore of ['iron', 'tin', 'copper', 'coal'] as const) assert.ok(ORE_NODES.filter((o) => o.ore === ore).length >= 8, `${ore} 광맥이 8곳 넘게 있어야 함`);
+  const node = ORE_NODES.find((o) => [[0, 1], [-1, 0], [1, 0], [0, -1]].some(([dx, dy]) => pass(o.x + dx, o.y + dy)))!;
+  const nCell = I(node.x, node.y);
+  assert.equal(pass(node.x, node.y), false, '광맥 칸은 지나갈 수 없어야 함');
+  const [ox, oy] = [[0, 1], [-1, 0], [1, 0], [0, -1]].find(([dx, dy]) => pass(node.x + dx, node.y + dy))!;
+  P.x = node.x + ox;
+  P.y = node.y + oy;
+  P.facing = [-ox, -oy];
+  P.stamina = 100;
+  P.inv = P.inv.filter((it) => it.id !== 'pickaxe' && !ORE_PRICES[it.id]);
+  assert.equal(applyGather(P, nCell).status, 'failed', '곡괭이 없이는 광석을 못 캐야 함');
+  G.money = 100;
+  assert.equal(buyTool(P, smith, 'pickaxe').ok, true, '대장장이에게 곡괭이를 살 수 있어야 함');
+  assert.equal(G.money, 100 - TOOL_COST.pickaxe, '곡괭이 값만큼 돈이 줄어야 함');
+  const oInfo = GATHER_INFO[node.ore];
+  let mined = false;
+  for (let k = 0; k < oInfo.hits; k++) {
+    const r = applyGather(P, nCell);
+    assert.equal(r.status, 'done', `곡괭이질 ${k + 1}번째가 되어야 함`);
+    if (r.status === 'done') mined = r.finished;
+  }
+  assert.ok(mined, '정해진 횟수를 치면 광맥이 쪼개져야 함');
+  assert.equal(countItem(P.inv, oInfo.item), oInfo.n, '그 지역 광석이 나와야 함');
+  assert.equal(isDepleted(nCell), true, '다 캔 광맥은 빈 바위로 남아야 함');
+  assert.equal(applyGather(P, nCell).status, 'failed', '빈 바위는 다시 캘 수 없어야 함');
+  saveGame();
+  loadGame();
+  assert.equal(isDepleted(nCell), true, '불러오기 뒤에도 빈 바위여야 함');
+  G.mins += oInfo.regrow * 1440;
+  regrowGathered();
+  assert.equal(isDepleted(nCell), false, '날이 차면 광맥이 다시 드러나야 함');
+  smith.home.money = 10000;
+  const m0 = G.money;
+  assert.equal(sellGathered(P, smith, ORE_PRICES, '광석').ok, true, '대장장이에게 광석을 팔 수 있어야 함');
+  assert.equal(G.money, m0 + oInfo.n * ORE_PRICES[oInfo.item], '광석 값만큼 돈이 들어와야 함');
+
+  // 약초: 지역마다 하나(바이킹 사리풀·요정 버섯·남서 양귀비·남동 만드라고라). 맨손으로 한 번에 뽑고, 칸을 막지 않고, 겨울엔 시든다. 의원이 사 준다
+  for (const herb of ['henbane', 'mushroom', 'belladonna', 'poppy', 'mandrake'] as const) assert.ok(HERB_NODES.filter((h) => h.herb === herb).length >= 8, `${herb} 약초가 8포기 넘게 있어야 함`);
+  const herb = HERB_NODES.find((h) => pass(h.x, h.y) && [[0, 1], [-1, 0], [1, 0], [0, -1]].some(([dx, dy]) => pass(h.x + dx, h.y + dy)))!;
+  assert.ok(herb, '약초 칸은 지나갈 수 있어야 함');
+  const hCell = I(herb.x, herb.y);
+  const [hx, hy] = [[0, 1], [-1, 0], [1, 0], [0, -1]].find(([dx, dy]) => pass(herb.x + dx, herb.y + dy))!;
+  P.x = herb.x + hx;
+  P.y = herb.y + hy;
+  P.facing = [-hx, -hy];
+  P.stamina = 100;
+  const mins0 = G.mins; // 철을 옮겨 본 뒤 되돌린다
+  for (let k = 0; k < 4 && herbsWithered(); k++) G.mins += 30 * 1440;
+  assert.equal(herbsWithered(), false, '겨울이 아닌 철을 찾아야 함');
+  delete G.depleted[hCell];
+  const hInfo = GATHER_INFO[herb.herb];
+  const h0 = countItem(P.inv, hInfo.item);
+  const picked = applyGather(P, hCell);
+  assert.ok(picked.status === 'done' && picked.finished, '약초는 도구 없이 한 번에 뽑혀야 함');
+  assert.equal(countItem(P.inv, hInfo.item), h0 + hInfo.n, '그 지역 약초가 나와야 함');
+  assert.equal(applyGather(P, hCell).status, 'failed', '뜯은 자리는 다시 뜯을 수 없어야 함');
+  G.mins += hInfo.regrow * 1440;
+  regrowGathered();
+  for (let k = 0; k < 4 && !herbsWithered(); k++) G.mins += 30 * 1440;
+  assert.equal(applyGather(P, hCell).status, 'failed', '겨울에는 약초가 시들어 뜯을 수 없어야 함');
+  const doctor = G.npcs.find((n) => n.job === '의원' && !n.dead)!;
+  assert.ok(doctor, '의원이 있어야 함');
+  doctor.home.money = 10000;
+  const m1 = G.money;
+  assert.equal(sellGathered(P, doctor, HERB_PRICES, '약초').ok, true, '의원에게 약초를 팔 수 있어야 함');
+  assert.equal(G.money, m1 + (h0 + hInfo.n) * HERB_PRICES[hInfo.item], '약초 값만큼 돈이 들어와야 함');
+  G.mins = mins0;
+  delete G.depleted[hCell];
+
+  // 꽃: 지역마다 하나(바이킹 수레국화·요정 패랭이꽃·남서 금잔화·남동 들장미). 맨손으로 꺾고 선물로 준다. 좋아하는 꽃은 더 반긴다
+  for (const fl of ['cornflower', 'pink', 'marigold', 'briar'] as const) assert.ok(FLOWER_NODES.filter((f) => f.flower === fl).length >= 8, `${fl} 꽃 덤불이 8곳 넘게 있어야 함`);
+  const bush = FLOWER_NODES.find((f) => pass(f.x, f.y) && [[0, 1], [-1, 0], [1, 0], [0, -1]].some(([dx, dy]) => pass(f.x + dx, f.y + dy)))!;
+  assert.ok(bush, '꽃 덤불 칸은 지나갈 수 있어야 함');
+  const fCell = I(bush.x, bush.y);
+  const [fx, fy] = [[0, 1], [-1, 0], [1, 0], [0, -1]].find(([dx, dy]) => pass(bush.x + dx, bush.y + dy))!;
+  P.x = bush.x + fx;
+  P.y = bush.y + fy;
+  P.facing = [-fx, -fy];
+  P.stamina = 100;
+  for (let k = 0; k < 4 && herbsWithered(); k++) G.mins += 30 * 1440;
+  delete G.depleted[fCell];
+  const fInfo = GATHER_INFO[bush.flower];
+  const f0 = countItem(P.inv, fInfo.item);
+  const cut = applyGather(P, fCell);
+  assert.ok(cut.status === 'done' && cut.finished, '꽃은 도구 없이 한 번에 꺾여야 함');
+  assert.equal(countItem(P.inv, fInfo.item), f0 + fInfo.n, '그 지역 꽃이 나와야 함');
+  assert.equal(applyGather(P, fCell).status, 'failed', '꺾은 덤불은 다시 꺾을 수 없어야 함');
+  // 이 꽃을 좋아하는 사람과 그렇지 않은 사람에게 하나씩 준다
+  const fan = G.npcs.find((n) => !n.dead && n.home && tasteOf(n).flower === fInfo.item && canGiftToday(n))!;
+  const plain = G.npcs.find((n) => !n.dead && n.home && n !== fan && tasteOf(n).flower !== fInfo.item && canGiftToday(n))!;
+  assert.ok(fan && plain, '꽃을 좋아하는 사람과 아닌 사람이 있어야 함');
+  const b1 = fan.bond ?? 0, b2 = plain.bond ?? 0;
+  assert.ok(giveGift(fan, fInfo.item), '꽃을 선물할 수 있어야 함');
+  assert.ok(giveGift(plain, fInfo.item), '다른 사람에게도 꽃을 줄 수 있어야 함');
+  assert.ok((fan.bond ?? 0) - b1 > (plain.bond ?? 0) - b2, '좋아하는 꽃을 받은 사람이 더 반겨야 함');
+  assert.equal(fan.home!.goods?.[fInfo.item], undefined, '꽃은 그 집 재고에 들지 않아야 함');
+  G.mins = mins0;
+  delete G.depleted[fCell];
+
+  // 성 안(104..199 × 76..165)에도 나무·약초·꽃이 조금씩 있다 (스타듀밸리 마을처럼 가까이서 줍는 몫)
+  const inWalls = (p: { x: number; y: number }) => p.x >= 104 && p.x < 200 && p.y >= 76 && p.y < 166;
+  assert.ok(LOGGING_TREES.filter(inWalls).length >= 4, '성 안에 벨 나무가 있어야 함');
+  assert.ok(HERB_NODES.filter(inWalls).length >= 6, '성 안에 약초가 있어야 함');
+  assert.equal(new Set(FLOWER_NODES.filter(inWalls).map((f) => f.flower)).size, 4, '성 안에는 네 색 꽃이 모두 있어야 함');
+
+  // 섬유 식물: 바이킹 아마·대마, 요정 모시풀, 남서 목화, 남동 용설란. 맨손으로 뜯고 재봉사가 사 준다
+  for (const fb of ['linen', 'hemp', 'ramie', 'cotton', 'agave'] as const) assert.ok(FIBER_NODES.filter((f) => f.fiber === fb).length >= 6, `${fb} 섬유 식물이 6포기 넘게 있어야 함`);
+  const plant = FIBER_NODES.find((f) => pass(f.x, f.y) && [[0, 1], [-1, 0], [1, 0], [0, -1]].some(([dx, dy]) => pass(f.x + dx, f.y + dy)))!;
+  assert.ok(plant, '섬유 식물 칸은 지나갈 수 있어야 함');
+  const pCell = I(plant.x, plant.y);
+  const [px, py] = [[0, 1], [-1, 0], [1, 0], [0, -1]].find(([dx, dy]) => pass(plant.x + dx, plant.y + dy))!;
+  P.x = plant.x + px;
+  P.y = plant.y + py;
+  P.facing = [-px, -py];
+  P.stamina = 100;
+  for (let k = 0; k < 4 && herbsWithered(); k++) G.mins += 30 * 1440;
+  delete G.depleted[pCell];
+  const pInfo = GATHER_INFO[plant.fiber];
+  P.inv = P.inv.filter((it) => !FIBER_PRICES[it.id]);
+  const torn = applyGather(P, pCell);
+  assert.ok(torn.status === 'done' && torn.finished, '섬유 식물은 도구 없이 한 번에 뜯겨야 함');
+  assert.equal(countItem(P.inv, pInfo.item), pInfo.n, '그 지역 섬유가 나와야 함');
+  assert.equal(applyGather(P, pCell).status, 'failed', '뜯은 자리는 다시 뜯을 수 없어야 함');
+  const tailor = G.npcs.find((n) => n.job === '재봉사' && !n.dead)!;
+  assert.ok(tailor, '재봉사가 있어야 함');
+  tailor.home.money = 10000;
+  const m2 = G.money;
+  assert.equal(sellGathered(P, tailor, FIBER_PRICES, '섬유').ok, true, '재봉사에게 섬유를 팔 수 있어야 함');
+  assert.equal(G.money, m2 + pInfo.n * FIBER_PRICES[pInfo.item], '섬유 값만큼 돈이 들어와야 함');
+  G.mins = mins0;
+  delete G.depleted[pCell];
+}
+// 두 칸짜리 집 실내(MC_L, 17×17, 출구 11,15): 윗방↔아랫방 문은 문틀 안쪽 한 칸(4열·11열)만 지나고, 옆 베이지 벽(3열·12열)은 밟지 못한다
+{
+  const mcl = B.filter((b) => b.warp && b.warp.w === 17 && b.warp.h === 17 && b.warp.exit[0] - b.warp.x === 11 && b.warp.exit[1] - b.warp.y === 15);
+  assert.ok(mcl.length > 0, '두 칸짜리 집 실내가 있어야 함');
+  for (const b of mcl) {
+    const { x: ox, y: oy } = b.warp!;
+    for (let y = oy + 8; y <= oy + 10; y++) {
+      assert.equal(pass(ox + 4, y) && pass(ox + 11, y), true, `${b.name} 안쪽 문은 지나갈 수 있어야 함`);
+      assert.equal(pass(ox + 3, y) || pass(ox + 12, y), false, `${b.name} 문 옆 벽은 밟을 수 없어야 함`);
+    }
+    for (const [x, y] of [[7, 4], [8, 4], [7, 6], [8, 6], [7, 7], [8, 7]]) assert.equal(pass(ox + x, oy + y), false, `${b.name} 벽난로·탁자 칸은 밟을 수 없어야 함`);
+  }
+}
 assert.equal(careAnimalByPlayer(testHen), true, '가축 쓰다듬기·먹이 주기가 동작해야 함');
 const soldCow = sellLivestockFromHouse(P.home, 'cow', innH, true);
 assert.equal(soldCow, true, '가축을 시장에 다시 팔 수 있어야 함');
-assert.equal(pBarn.big, false, '소를 팔고 큰 가축이 없으면 닭장으로 돌아와야 함');
+addAnimalToHouse(P.home, 'chicken', false);
 
 // 같은 종류 한 쌍 이상일 때 번식 동작 확인 (기르던 닭 짝 + 돌봄)
 addAnimalToHouse(P.home, 'chicken', false);

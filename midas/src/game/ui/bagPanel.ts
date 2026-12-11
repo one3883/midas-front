@@ -25,6 +25,7 @@ import { log } from './log';
 import { playSfx } from './sfx';
 import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
+import { FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES } from '../rules/gathering';
 
 interface Entry { id: string; name: string; n: number; desc: string }
 
@@ -54,6 +55,13 @@ export function describeItem(id: string): string {
   const supply = LIMB_SUPPLIES.find((s) => s.item === id);
   if (supply) return supply.desc;
   if (id === 'money') return '연방 통일화폐.';
+  if (id === 'axe') return '목수에게 산 도끼. 벌목 나무를 바라보고 [E]를 누르면 찍는다. 손에 들지 않아도 소지품에 있으면 된다.';
+  if (id === 'pickaxe') return '대장장이에게 산 곡괭이. 광맥을 바라보고 [E]를 누르면 캔다. 손에 들지 않아도 소지품에 있으면 된다.';
+  if ((FLOWER_ITEMS as readonly string[]).includes(id)) return '성 밖 덤불에서 꺾은 꽃. 그 지역에서만 피고 겨울에는 시든다. 팔 데는 없지만 선물로 건넬 수 있다. 사람마다 좋아하는 꽃이 하나씩 있다.';
+  if (FIBER_PRICES[id]) return `성 밖에서 뜯은 섬유 식물. 그 지역에서만 자라고 겨울에는 시든다. 재봉사에게 한 줌에 ${FIBER_PRICES[id]}닢에 팔 수 있다.`;
+  if (HERB_PRICES[id]) return `성 밖 풀숲에서 뜯은 약초. 그 지역에서만 돋고 겨울에는 시든다. 의원에게 하나에 ${HERB_PRICES[id]}닢에 팔 수 있다.`;
+  if (ORE_PRICES[id]) return `광맥을 캐서 얻은 광석. 그 지역에서만 난다. 대장장이에게 하나에 ${ORE_PRICES[id]}닢에 팔 수 있다.`;
+  if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
   if (id === 'hair') return '재질로 바꾼 머리카락. 다시 자란다.';

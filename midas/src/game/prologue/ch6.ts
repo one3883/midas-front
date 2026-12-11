@@ -56,7 +56,7 @@ const parents = () => family(parentsHome()).filter((n) => n.job !== '아이');
 
 /**
  * 부모가 집을 비우고 부모님 집으로 옮긴다. 집 살림(돈·곳간·씨앗·물건)과 부모 몫 밭도 함께 가져간다.
- * 주인공 집에는 집 앞 밭(homePlot)과 닭만 남는다. 숨어 지내는 동안 식구 밥상은 없다
+ * 주인공 집에는 집 앞 밭(homePlot)만 남는다(축사는 목수에게 맡겨 짓는다, village/livestock.ts). 숨어 지내는 동안 식구 밥상은 없다
  */
 function moveParentsOut(home: Building) {
   const out = family(home);

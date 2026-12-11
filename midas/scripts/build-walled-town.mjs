@@ -867,7 +867,18 @@ const swPlateau = new Uint8Array(W * H);
   console.log(`남서 바위고원 (${gx},${gy}) ${cw}×${ch}칸: 오르는 칸 ${up}, 벽 ${swCliffBlock.size}칸 (닿지 않는 꼭대기 ${shut}칸 막음), 나무집 자리 (${elfAt[0]},${elfAt[1]})`);
 }
 
-// 큰 가을 나무 (Meadow 소품 단풍나무 둘을 2배로): 소품층(Y-정렬)에 그리고 밑동 줄만 막는다. 나머지 칸은 나무 그늘로 지나간다.
+// 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목). 지도 그림에 굽지 않고 목록으로 남긴다:
+// 게임이 계절마다 따로 그린 나무 그림(big_trees*.png)에서 잘라 그리고(render/loggingTrees.ts), 밑동 칸으로 베기를 받는다(rules/logging.ts).
+// 칸 막기(밑동은 막고 그늘은 지나간다)는 그림을 굽던 때와 같다
+const BIG_TREE_ART = []; // { kind, im, group } 그림 한 벌. group = 계절 색 대응(1 남서, 2 남동)
+const bigTrees = []; // { art, px, py, base: [칸...] }
+const bigArtId = (kind, im, group) => {
+  let k = BIG_TREE_ART.findIndex((a) => a.im === im);
+  if (k < 0) { k = BIG_TREE_ART.length; BIG_TREE_ART.push({ kind, im, group }); }
+  return k;
+};
+
+// 큰 가을 나무 (Meadow 소품 단풍나무 둘을 2배로): 밑동 줄만 막는다. 나머지 칸은 나무 그늘로 지나간다. 그림은 게임이 그린다(bigTrees)
 // 밑동 칸은 성 밖 소품(STALL)이라 게임이 숲가(forestT)로 친다 → 숲 사냥꾼·들짐승 자리
 const swWalk = new Set(), swBase = new Set();
 const placeSW = (im, gx, gy, minPx = 16) => {
@@ -885,7 +896,8 @@ const placeSW = (im, gx, gy, minPx = 16) => {
     if (used[i] || forceProp[i] || forceSolid[i] || swPlateau[i]) return false;
   }
   for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) if (cnt(cx, cy) && swNearRoad(gx + cx, gy + cy)) return false;
-  paint('prop', im, { x: 0, y: 0, w: im.width, h: im.height }, gx, gy);
+  const tree = { art: bigArtId('maple', im, 1), px: gx * T + DRAW_PX, py: gy * T, base: [] };
+  bigTrees.push(tree);
   let lastY = 0;
   for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (im.data[(y * im.width + x) * 4 + 3] > 40) { lastY = y; break; }
   for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
@@ -893,7 +905,7 @@ const placeSW = (im, gx, gy, minPx = 16) => {
     if (!n) continue;
     const i = I(gx + cx, gy + cy);
     used[i] = 1; forceProp[i] = 1;
-    if (cy * T + T > lastY - 10 && n >= minPx) swBase.add(i);
+    if (cy * T + T > lastY - 10 && n >= minPx) { swBase.add(i); tree.base.push(i); }
     else swWalk.add(i);
   }
   mark(gx - 1, gy - 1, cw + 2, ch + 2);
@@ -1004,7 +1016,7 @@ const nearPath = (x, y) => {
 const seBig = new Uint8Array(W * H); // 거대 수관이 덮은 칸 (고목이 겹치지 않게)
 const seWalk = new Set(), seBase = new Set(); // 나무 그늘 밑으로 걷는 칸 / 막는 밑동 칸
 /** 그림 im을 (gx, gy)에 놓을 수 있으면 놓는다. 그림이 지도 오른쪽·아래로 넘치는 것은 괜찮다(시안처럼 가장자리에서 잘린다) */
-const placeSE = (im, gx, gy, { minPx = 18, big = false, avoidBig = false } = {}) => {
+const placeSE = (im, gx, gy, { minPx = 18, big = false, avoidBig = false, bigKind = '' } = {}) => {
   const cw = Math.ceil(im.width / T), ch = Math.ceil(im.height / T);
   for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
     const X = gx + cx, Y = gy + cy;
@@ -1014,7 +1026,10 @@ const placeSE = (im, gx, gy, { minPx = 18, big = false, avoidBig = false } = {})
     if (!n) continue;
     if (!inSEZone(X, Y) || keepCell(X, Y) || nearPath(X, Y) || (avoidBig && seBig[I(X, Y)])) return false;
   }
-  paint('solid', im, { x: 0, y: 0, w: im.width, h: im.height }, gx, gy);
+  // 벨 수 있는 고목(bigKind)은 굽지 않고 목록에 남긴다. 거대 수관 숲 덩어리는 그대로 굽는다
+  const tree = bigKind ? { art: bigArtId(bigKind, im, 2), px: gx * T + DRAW_PX, py: gy * T, base: [] } : null;
+  if (tree) bigTrees.push(tree);
+  else paint('solid', im, { x: 0, y: 0, w: im.width, h: im.height }, gx, gy);
   let lastY = 0; // 그림의 맨 아래 불투명 줄 = 밑동이 땅에 닿는 줄
   for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) if (im.data[(y * im.width + x) * 4 + 3] > 40) { lastY = y; break; }
   for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
@@ -1026,7 +1041,7 @@ const placeSE = (im, gx, gy, { minPx = 18, big = false, avoidBig = false } = {})
     const i = I(X, Y);
     used[i] = 1; forceSolid[i] = 1; SEASON_GROUP.solid[i] = 2;
     // 밑동 줄(맨 아래 12px에 걸친 칸)에서 그림이 minPx 넘게 찬 칸만 막고, 나머지는 지나간다
-    if (cy * T + T > lastY - 12 && n >= minPx) { seBase.add(i); seWalk.delete(i); }
+    if (cy * T + T > lastY - 12 && n >= minPx) { seBase.add(i); seWalk.delete(i); if (tree) tree.base.push(i); }
     else if (!seBase.has(i)) seWalk.add(i);
   }
   if (big) for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) if (inOut(gx + cx, gy + cy)) seBig[I(gx + cx, gy + cy)] = 1;
@@ -1075,7 +1090,7 @@ for (let k = 0; k < 4000 && seTrees < 40; k++) {
   const cw = Math.ceil(im.width / T), ch = Math.ceil(im.height / T);
   let clash = false;
   for (let y = 0; y < ch && !clash; y++) for (let x = 0; x < cw; x++) if (inOut(tx + x, ty + y) && seTreeCells[I(tx + x, ty + y)]) { clash = true; break; }
-  if (clash || !placeSE(im, tx, ty, { minPx: 16, avoidBig: true })) continue;
+  if (clash || !placeSE(im, tx, ty, { minPx: 16, avoidBig: true, bigKind: pool === AF_DEAD2 ? 'deadwood' : 'ancient' })) continue;
   seTrees++;
   mark(tx, ty, cw, ch);
   for (let y = -1; y <= ch; y++) for (let x = -1; x <= cw; x++) if (inOut(tx + x, ty + y)) seTreeCells[I(tx + x, ty + y)] = 1;
@@ -1133,10 +1148,34 @@ const inTown = (x, y) => x >= IN.x0 && x < IN.x1 && y >= IN.y0 && y < IN.y1;
 const HUB_STONE = { x: 256, y: 192, w: 48, h: 48 };
 const MS_TOWN_GRASS = [[120, 48], [128, 48], [120, 56], [128, 56], [176, 48], [184, 48], [176, 56], [184, 56]];
 const inTownFloor = (x, y) => x >= TOWN.x0 + 2 && x < TOWN.x1 - 2 && y >= TOWN.top + 4 && y < TOWN.bottom;
-for (let y = TOWN.top + 4; y < TOWN.bottom; y++) for (let x = TOWN.x0 + 2; x < TOWN.x1 - 2; x++) {
-  const [sx, sy] = MS_TOWN_GRASS[Math.floor(h01(x, y, 141) * MS_TOWN_GRASS.length)];
-  over(C.ground, MS_SPRING, sx, sy, T, T, x * T, y * T);
+// 성 안 풀밭 결: 한 띠만 깔면 한 장짜리 색판이 된다. 남서 들판처럼 진한 땅(72줄)과 연한 땅(56·48줄)이 큰 덩어리로 나뉘게
+// 넓은 얼룩(값 노이즈 두 겹)으로 밝기 띠 네 단계(72·64·56·48줄)를 고른다.
+// 칸 단위로 바꾸면 네모 무늬가 되므로 픽셀마다 고르고, 경계는 4×4 체크 점묘(디더링)로 흐린다
+const townNoise = (x, y, s, seed) => {
+  const gx = x / s, gy = y / s, x0 = Math.floor(gx), y0 = Math.floor(gy);
+  const fx = gx - x0, fy = gy - y0, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), v = (a, b) => h01(a, b, seed);
+  return (v(x0, y0) * (1 - ux) + v(x0 + 1, y0) * ux) * (1 - uy) + (v(x0, y0 + 1) * (1 - ux) + v(x0 + 1, y0 + 1) * ux) * uy;
+};
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+// 성 안 풀은 가을 타일셋(봄과 같은 배치)으로 깔고 계절 묶음 4(계절 성 안 풀밭)에 넣는다. 묶음 4는 남서 구릉과 같은 색 대응표로
+// 봄·여름·겨울 그림을 구우므로 계절이 바뀌면 성 안 풀도 남서와 함께 바뀐다(예전엔 봄 풀 그대로 굽혀 늘 초록이었다).
+// 나중에 포장·밭 등으로 완전히 덮인 칸은 굽기 직전에 픽셀 색으로 걸러 낸다(TOWN_GRASS_RGB 색이 하나도 없으면 뺀다)
+const townGrassCells = new Set(), TOWN_GRASS_RGB = new Set();
+function paintTownGrass(x, y) {
+  const col = (h01(x, y, 141) < 0.5 ? 120 : 176) + (h01(x, y, 148) < 0.5 ? 0 : 8); // 무늬는 칸마다 (타일 안 결은 그대로)
+  for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+    const fx = x + px / T, fy = y + py / T;
+    // 남서 들판처럼 진한 띠와 연한 띠가 가로로 길게 번갈아 나오게: 가로 18칸·세로 7칸으로 늘린 큰 얼룩 + 5칸 얼룩으로 가장자리를 울퉁불퉁하게
+    const n = townNoise(fx * 0.4, fy, 7, 145) * 0.72 + townNoise(fx, fy, 5, 146) * 0.28 + (BAYER4[(py & 3) * 4 + (px & 3)] / 16 - 0.47) * 0.16;
+    const row = n < 0.42 ? 72 : n < 0.52 ? 64 : n < 0.66 ? 56 : 48;
+    const k = ((row + py) * MS_AUTUMN.width + col + px) * 4, d = ((y * T + py) * PW + x * T + px) * 4;
+    for (let c = 0; c < 3; c++) C.ground.data[d + c] = MS_AUTUMN.data[k + c];
+    C.ground.data[d + 3] = 255;
+    TOWN_GRASS_RGB.add((MS_AUTUMN.data[k] << 16) | (MS_AUTUMN.data[k + 1] << 8) | MS_AUTUMN.data[k + 2]);
+  }
+  townGrassCells.add(I(x, y));
 }
+for (let y = TOWN.top + 4; y < TOWN.bottom; y++) for (let x = TOWN.x0 + 2; x < TOWN.x1 - 2; x++) paintTownGrass(x, y);
 // 영주 성은 Castle 자체 푸른 해자·녹지 테두리만 쓰고 인위적 초록 박스 덧칠을 하지 않는다
 // 직사각형 성벽 그리기
 for (let x = TOWN.x0 + 2; x < TOWN.x1 - 2; x += 2) {
@@ -1166,8 +1205,7 @@ for (let y = TOWN.bottom; y < TOWN.bottom + 8; y++) for (let x = TOWN.x0; x < TO
   clearPixels('decor', x, y, 1, 1);
   if (forceProp[i]) { forceProp[i] = 0; clearPixels('prop', x, y, 1, 1); }
   if (x < TOWN.x0 + 2 || x >= TOWN.x1 - 2 || y > TOWN.bottom + 4) continue;
-  const [sx, sy] = MS_TOWN_GRASS[Math.floor(h01(x, y, 141) * MS_TOWN_GRASS.length)];
-  over(C.ground, MS_SPRING, sx, sy, T, T, x * T, y * T);
+  paintTownGrass(x, y);
   let n = 0;
   for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (C.solid.data[((y * T + py) * PW + x * T + px) * 4 + 3] > 40) n++;
   if (!forceSolid[i] && n < 10 && x >= IN.x0 && x < GATE_S_X) WALL_BAND_FIELD.push(i);
@@ -1221,6 +1259,8 @@ for (let dy = -5; dy <= 0; dy++) for (let dx = -2; dx <= 1; dx++) {
   const oc = OL[LAYER.court][I0(sq.x + dx, sq.y + dy)];
   if (oc && (oc & 0x1fffffff) > 360) L[LAYER.court][I(PLAZA_CX + dx, PLAZA_CY + dy)] = oc;
 }
+// 분수대 받침 돌 4×3 가운데 왼쪽 아래 한 칸은 옛 지도에서 다른 바닥(290)이라 빠져 있었다. 오른쪽처럼 옆 칸과 같은 받침 돌로 채운다
+L[LAYER.court][I(PLAZA_CX - 2, PLAZA_CY)] = L[LAYER.court][I(PLAZA_CX - 1, PLAZA_CY)];
 obj('심판과 축제 광장', 'square', PLAZA_CX, PLAZA_CY + 3);
 obj('장터', 'market', PLAZA_CX + 6, PLAZA_CY);
 
@@ -1763,8 +1803,42 @@ const ELF_FURN = [
   [[1, 4], [4, 6]], // 가을: 작은 탁자, 방석 가운데 돌
   [[3, 4], [3, 5], [3, 6], [1, 6], [5, 6]], // 겨울: 화분, 둥근 탁자, 푸른 구슬 둘
 ];
+// 주인공 축사 실내: Farm 팩 MockupIndoor(10배 확대)를 1배로 줄인 224×104px = 28×13칸 헛간.
+// 그림에 박힌 사람·염소·돼지는 옆 바닥 무늬로 덮어 지운다(가축은 게임이 그린다)
+const FARM_DIR = 'Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets';
+const BARN_ROOM_IM = (() => {
+  const src = img(join(FARM_DIR, 'MockupIndoor.png'), 10);
+  const o = new PNG({ width: src.width, height: src.height });
+  src.data.copy(o.data);
+  const ERASE = [[91, 49, 11, 11], [177, 33, 18, 11], [173, 69, 13, 10], [184, 66, 13, 10], [199, 67, 13, 10], [188, 75, 13, 10]];
+  const inErase = (x, y) => ERASE.some(([ex, ey, ew, eh]) => x >= ex && x < ex + ew && y >= ey && y < ey + eh);
+  const SHIFTS = [[-40, 0], [16, 0], [-16, 0], [24, 0], [-24, 0], [32, 0], [-32, 0]];
+  for (const [ex, ey, ew, eh] of ERASE) for (let y = ey; y < ey + eh; y++) for (let x = ex; x < ex + ew; x++) {
+    const sh = ew > 15 ? [[-40, 0]] : SHIFTS; // 염소: 같은 줄 왼쪽 바닥
+    const [sx, sy] = sh.map(([dx, dy]) => [x + dx, y + dy]).find(([qx, qy]) => !inErase(qx, qy)) ?? [x - 40, y];
+    src.data.copy(o.data, (y * o.width + x) * 4, (sy * src.width + sx) * 4, (sy * src.width + sx) * 4 + 4);
+  }
+  return o;
+})();
+// 축사 바닥 칸(방 안쪽 좌표, 그림을 오른쪽으로 4px 민 뒤). 건초더미·기둥 둘·오른쪽 우리와 구석·벽은 막는다. 출구 = (14, 11)
+const BARN_FLOOR = new Set();
+for (const [y, runs] of [
+  [4, [[6, 6], [8, 20]]], [5, [[6, 6], [8, 20]]],
+  [6, [[6, 8], [10, 19]]], [7, [[6, 8], [10, 19]]], [8, [[6, 8], [10, 19]]],
+  [9, [[4, 20]]], [10, [[14, 14]]],
+]) for (const [a, b] of runs) for (let x = a; x <= b; x++) BARN_FLOOR.add(y * 100 + x);
+
 // 실내 방 템플릿 정의: 각 방의 원형 픽셀 + 통로/출구 문 위치
 const TPL = {
+  BARN: {
+    w: 28, h: 13, exit: [14, 11], px: 4,
+    draw(ox, oy) {
+      paint('ground', BARN_ROOM_IM, { x: 0, y: 0, w: 224, h: 104 }, ox, oy);
+      for (let y = 0; y < 13; y++) for (let x = 0; x < 28; x++) {
+        if (!BARN_FLOOR.has(y * 100 + x) && !(x === 14 && y === 11)) forceProp[I(ox + x, oy + y)] = 1;
+      }
+    },
+  },
   ELF: {
     w: 7, h: 11, exit: [3, 8],
     draw(ox, oy) {
@@ -1842,14 +1916,25 @@ const TPL = {
       artBlock('prop', MCI_P, r, ox, oy, 16, false);
       paint('decor', MCI_DR, r, ox, oy);
       paint('decor', MCI_D, r, ox, oy);
-      // 윗방↔아랫방 두 문(3..4,7..11 및 11..12,7..11) + 남쪽 현관(10..12,12..15)
-      for (const [rx, ry, rw, rh] of [[3, 7, 2, 4], [11, 7, 2, 4], [10, 12, 3, 4]]) {
+      // 남쪽 현관(10..12,12..15)
+      for (const [rx, ry, rw, rh] of [[10, 12, 3, 4]]) {
         for (let y = ry; y < ry + rh; y++) for (let x = rx; x < rx + rw; x++) {
           forceSolid[I(ox + x, oy + y)] = 0; forceProp[I(ox + x, oy + y)] = 0;
           movePixels('solid', 'decor', ox + x, oy + y, 1, 1);
           movePixels('prop', 'decor', ox + x, oy + y, 1, 1);
         }
       }
+      // 윗방↔아랫방 두 문: 4열·11열의 7..10줄, 문틀 안쪽 한 칸만 지난다(옆 칸은 베이지 벽이라 막아 둔다).
+      // 8줄 벽 윗면과 9줄 문 윗부분은 건물 층에 그대로 두고 walk로만 연다: 그 열의 기준 y가 9가 되어,
+      // 벽 윗면(8줄)을 지나는 동안에는 사람이 벽 뒤에 가려지고 문 안(9·10줄)에 들어서야 보인다. 10줄만 바닥 장식으로 내린다
+      for (const dx of [4, 11]) {
+        for (let y = 7; y <= 10; y++) { forceSolid[I(ox + dx, oy + y)] = 0; forceProp[I(ox + dx, oy + y)] = 0; }
+        movePixels('solid', 'decor', ox + dx, oy + 10, 1, 1);
+        movePixels('prop', 'decor', ox + dx, oy + 10, 1, 1);
+        objects.push({ name: '실내 통로', type: 'walk', x: (ox + dx) * T, y: (oy + 8) * T, w: T, h: 2 * T });
+      }
+      // 윗방 벽난로 앞(7·8열 4줄)과 둥근 탁자 몸통(7·8열 6·7줄)은 밟지 못한다. 탁자 윗부분(5줄)은 뒤로 지나간다
+      for (const [x, y] of [[7, 4], [8, 4], [7, 6], [8, 6], [7, 7], [8, 7]]) { forceProp[I(ox + x, oy + y)] = 1; NO_WALK.add(I(ox + x, oy + y)); }
     },
   },
   MC_R: {
@@ -1991,6 +2076,8 @@ const TPL = {
 // 실내에서 서 있는 물건(벽 기둥·칸막이 끝·탁자·화분 등)은 바닥에 닿는 맨 아랫줄(받침)만 막는다.
 // 그림이 한 칸에 조금만 걸쳐도(12~16px) 막힌 칸이 되던 탓에 방이 둘로 갈라지거나 옆방으로 못 가던 것을 푼다.
 // 그 위로 겹친 칸은 바닥이 깔려 있으면 type walk 오브젝트로 적어, 게임(map/map.ts)이 지나갈 수 있는 바닥으로 잇는다
+/** 받침 위로 지나가는 칸(walk)을 만들지 않는 칸: 방 템플릿이 직접 막은 가구 */
+const NO_WALK = new Set();
 function roomWalkCells(rx, ry, w, h) {
   const alphaAt = (layer, px, py) => C[layer].data[(py * PW + px) * 4 + 3] > 40;
   const count = (layer, cx, cy, y0 = 0, y1 = T) => {
@@ -2004,7 +2091,7 @@ function roomWalkCells(rx, ry, w, h) {
     for (let x = rx; x <= rx + w; x++) {
       let walk = false;
       // 벽(구조물)이 반 칸 넘게 찬 칸은 그대로 막는다. 벽 모서리에 몇 픽셀 걸친 칸과 소품 칸만 본다
-      if (x < rx + w && count('ground', x, y) >= 32 && count('solid', x, y) < 24 && count('solid', x, y) + count('prop', x, y) >= 10) {
+      if (x < rx + w && !NO_WALK.has(I(x, y)) && count('ground', x, y) >= 32 && count('solid', x, y) < 24 && count('solid', x, y) + count('prop', x, y) >= 10) {
         // 소품 받침: 아래 칸에는 소품 그림이 거의 없고, 이 칸 아랫부분(아래 3줄)이 꽉 차 있다
         const foot = count('prop', x, y + 1) < 10 && count('prop', x, y, T - 3, T) >= 8;
         walk = !foot;
@@ -2036,6 +2123,21 @@ for (const b of buildings) {
   forceSolid[I(ex, ey - 1)] = 0; forceProp[I(ex, ey - 1)] = 0;
   objects.push({ name: b.name, type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
   obj(`${b.name} 출구`, 'warpExit', ex, ey);
+  rx += t.w + 16;
+  rowH = Math.max(rowH, t.h);
+}
+// 주인공 축사: 바깥 건물은 없다(목수가 지어 주면 게임이 '축사 터'에 세운다, village/livestock.ts).
+// 실내 방만 미리 만들어 두고, 게임이 완공 때 축사 문과 이 방을 잇는다
+{
+  const t = TPL.BARN;
+  if (rx + t.w + 8 > W) { rx = 8; ry += rowH + 14; rowH = 0; }
+  if (ry + t.h >= H) throw new Error(`워프 실내 공간 부족: 주인공 축사 ry=${ry}`);
+  DRAW_PX = t.px;
+  t.draw(rx, ry);
+  DRAW_PX = 0;
+  const ex = rx + t.exit[0], ey = ry + t.exit[1];
+  objects.push({ name: '주인공 축사', type: 'warp', x: rx * T, y: ry * T, w: t.w * T, h: t.h * T });
+  obj('주인공 축사 출구', 'warpExit', ex, ey);
   rx += t.w + 16;
   rowH = Math.max(rowH, t.h);
 }
@@ -2340,7 +2442,13 @@ const SEASON_DEFS = {
     2: { key: 'season_se', title: '계절 남동 숲', lut: seHueShift },
   3: { key: 'season_elf', title: '계절 나무집' },
 };
-const seasonBuilt = { 1: { tiles: [], index: new Map(), put: [] }, 2: { tiles: [], index: new Map(), put: [] }, 3: { tiles: [], index: new Map(), put: [] } };
+// 4 = 성 안 풀밭: 남서와 같은 색 대응표를 쓰되 성 안 풀 색(TOWN_GRASS_RGB)만 바꾸고 나머지 픽셀은 그대로 둔다.
+// 그래서 서부 상점 바닥 둘레처럼 풀과 다른 그림이 한 칸에 섞인 칸도 풀만 계절 색으로 바뀐다
+SEASON_DEFS[4] = {
+  key: 'season_town', title: '계절 성 안 풀밭',
+  lut: (r, g, b, si) => (TOWN_GRASS_RGB.has((r << 16) | (g << 8) | b) ? SEASON_DEFS[1].lut(r, g, b, si) : [r, g, b]),
+};
+const seasonBuilt = { 1: { tiles: [], index: new Map(), put: [] }, 2: { tiles: [], index: new Map(), put: [] }, 3: { tiles: [], index: new Map(), put: [] }, 4: { tiles: [], index: new Map(), put: [] } };
 /** 나무집 칸: 계절 네 벌 그림에서 이 칸 8×8을 잘라 낸다 */
 const elfBufs = (key, x, y) => {
   const e = ELF_SWAP.find((q) => q.layer === key && x >= q.x0 && x < q.x0 + q.w && y >= q.y0 && y < q.y0 + q.h);
@@ -2414,12 +2522,27 @@ for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) {
     if (!keepCell(x, y)) SEASON_GROUP.decor[i] ||= 2;
   }
 }
+// 성 안 풀밭(성벽 안쪽 띠 포함): 바닥 그림에 성 안 풀 픽셀이 하나라도 남은 칸을 계절 묶음 4에 넣는다.
+// 묶음 4는 풀 색만 바꾸므로 포장 돌·상점 바닥이 섞인 칸도 그대로 넣어도 된다
+{
+  let n = 0;
+  for (const i of townGrassCells) {
+    const x = i % W, y = (i / W) | 0;
+    let g = 0;
+    for (let py = 0; py < T && !g; py++) for (let px = 0; px < T; px++) {
+      const d = ((y * T + py) * PW + x * T + px) * 4;
+      if (C.ground.data[d + 3] === 255 && TOWN_GRASS_RGB.has((C.ground.data[d] << 16) | (C.ground.data[d + 1] << 8) | C.ground.data[d + 2])) { g = 1; break; }
+    }
+    if (g) { SEASON_GROUP.ground[i] = 4; n++; }
+  }
+  console.log(`성 안 풀밭 계절 칸 ${n} / ${townGrassCells.size}`);
+}
 bake('ground', '성곽마을 지형', LAYER.grass, 1);
 bake('decor', '성곽마을 장식', LAYER.crop, 1);
 bake('prop', '성곽마을 소품', LAYER.prop, 10, forceProp);
 bake('solid', '성곽마을 구조물', LAYER.struct, 10, forceSolid);
 // 계절 묶음 아틀라스: 가을 그림을 기본 파일로, 봄·여름·겨울은 -spring/-summer/-winter 파일로 같은 칸 배치에 굽는다
-for (const g of [1, 2, 3]) {
+for (const g of [1, 2, 3, 4]) {
   const def = SEASON_DEFS[g], sb = seasonBuilt[g];
   if (!sb.tiles.length) continue;
   const cols = 64, rows = Math.ceil(sb.tiles.length / cols);
@@ -2478,6 +2601,198 @@ for (const i of swCliffBlock) L[LAYER.block][i] = T_CLEAR;
     if (inFaeZone(x, y) && !seen[i] && open(i)) { L[LAYER.block][i] = T_CLEAR; sealed++; }
   }
   console.log(`요정의 심연: 숲길 ${faePathCells.size}칸, 외딴 빈칸 ${sealed}칸 막음`);
+}
+
+// 벌목 나무 (Crafting And Professions Logging 나무 5종). 지도 그림에 굽지 않고 '벌목 나무'(type loggingTree) 점으로만 남긴다.
+// 게임이 계절 색으로 따로 그리고(render/loggingTrees.ts), 밑동 한 칸만 충돌로 막는다. 지역마다 나는 나무가 다르다:
+// 바이킹 영지 소나무·참나무, 요정의 심연 버드나무·히코리, 가을빛 구릉 자작나무·히코리, 고대 단풍 숲 참나무·히코리
+const LOG_TREE_ART = { // 시트 조각 [x, y, 폭, 높이]와 밑동 가운데(조각 왼쪽에서 px). 게임 render/loggingTrees.ts와 같게 둔다
+  oak: [13, 38, 21, 25, 10.5], hickory: [49, 32, 30, 31, 14.5], pine: [93, 24, 22, 39, 10.5],
+  willow: [128, 21, 40, 42, 21.5], birch: [177, 9, 30, 54, 15],
+};
+const LOG_TREE_IM = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Logging/Minifantasy_CraftingAndProfessionsLogging.png');
+const logTrees = [];
+const oreNodes = []; // 광맥 { x, y, ore }
+const herbNodes = []; // 맨손 채집물 { x, y, herb, type }: 약초(herbNode), 꽃(flowerNode), 섬유 식물(fiberNode)
+const HERB_IM = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Harvesting/Minifantasy_CraftingAndProfessionsPotionHerbs.png');
+const HERB_X = { mandrake: 8, mushroom: 24, henbane: 40, belladonna: 56, poppy: 72 }; // 시트 맨 윗줄 다 자란 약초(8×8)의 x. 게임 render/loggingTrees.ts HERB_ART_X와 같게 둔다
+const FIBER_IM = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Harvesting/Minifantasy_CraftingAndProfessionsFibresPlants.png');
+const FIBER_X = { linen: 8, cotton: 24, hemp: 40, ramie: 56, agave: 72 }; // 시트 맨 윗줄 다 자란 섬유 식물(8×8)의 x. 게임 render/loggingTrees.ts FIBER_ART_X와 같게 둔다
+const FLOWER_IM = img('Minifantasy_Plants_&_Foliage_v1.0/Minifantasy_Plants_&_Foliage_Assets/Plains_And_Forests/Green_Forest.png');
+// 꽃 덤불(8×8, y=32)의 x: 파랑 수레국화, 분홍 패랭이꽃, 빨강 들장미, 노랑 금잔화. 게임 render/loggingTrees.ts FLOWER_ART_X와 같게 둔다
+const FLOWER_X = { cornflower: 120, pink: 224, briar: 328, marigold: 432 };
+const ORE_IM = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Mining/Minifantasy_CraftingAndProfessionsMining.png');
+const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 광맥 바위(8×8)의 x. 게임 render/loggingTrees.ts ORE_ART와 같게 둔다
+{
+  const inVikingZone = (x, y) => inOut(x, y) && !inCastleOrTown(x, y) && y < swTopY(x) && x < faeLeftX(y);
+  const ZONES = [
+    { name: '바이킹 영지', inZone: inVikingZone, kinds: [['pine', 0.7], ['oak', 0.3]], n: 14, seed: 701 },
+    { name: '요정의 심연', inZone: inFaeZone, kinds: [['willow', 0.6], ['hickory', 0.4]], n: 12, seed: 702 },
+    { name: '가을빛 구릉', inZone: inSWZone, kinds: [['birch', 0.6], ['hickory', 0.4]], n: 14, seed: 703 },
+    { name: '고대 단풍 숲', inZone: inSEZone, kinds: [['oak', 0.7], ['hickory', 0.3]], n: 12, seed: 704 },
+    // 성 안 풀밭(스타듀밸리 마을처럼 가까이서 조금씩 줍는 곳). 성 밖보다 적고 흔한 것만 둔다. 축사 터는 비워 둔다
+    { name: '성벽 마을', inZone: (x, y) => inTown(x, y) && !(x >= BARN_LOT.x - 1 && x < BARN_LOT.x + BARN_LOT.w + 1 && y >= BARN_LOT.y - 1 && y < BARN_LOT.y + BARN_LOT.h + 1), kinds: [['oak', 0.5], ['birch', 0.5]], n: 6, seed: 705, alternate: true },
+  ];
+  const pathy = (i) => !!(L[LAYER.dirt][i] || L[LAYER.court][i] || L[LAYER.water][i] || roadCells.has(i) || streetCells.has(i)
+    || faePathCells.has(i) || swPathCells.has(i) || sePathCells.has(i) || vkPathCells.has(i) || fieldCells.has(i));
+  const solid = (i) => !!(L[LAYER.struct][i] || L[LAYER.prop][i] || L[LAYER.block][i]);
+  const doors = objects.filter((o) => o.type === 'door' || o.type === 'warpExit').map((o) => [Math.floor(o.x / T), Math.floor(o.y / T)]);
+  // 돌바닥(채도가 낮은 땅)이나 이미 그림(건물·소품·장식)이 그려진 칸에는 세우지 않는다
+  const busyCell = (cx, cy) => {
+    let grey = 0, drawn = 0;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const k = ((cy * T + py) * W * T + cx * T + px) * 4, g = C.ground.data;
+      if (Math.max(g[k], g[k + 1], g[k + 2]) - Math.min(g[k], g[k + 1], g[k + 2]) < 25) grey++;
+      if (C.solid.data[k + 3] || C.prop.data[k + 3] || C.decor.data[k + 3]) drawn++;
+    }
+    return grey > T * T / 2 || drawn > 6;
+  };
+  const fits = (x, y, kind, inZone) => {
+    // 밑동 둘레 2칸에 길·물·밭이 없고, 둘레 1칸은 비어 있어야 한다(좁은 길을 막지 않게)
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const nx = x + dx, ny = y + dy, n = I(nx, ny);
+      if (!inOut(nx, ny) || !inZone(nx, ny) || pathy(n)) return false;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && (solid(n) || !L[LAYER.grass][n] || busyCell(nx, ny))) return false;
+    }
+    if (doors.some(([dx, dy]) => Math.max(Math.abs(dx - x), Math.abs(dy - y)) <= 4)) return false;
+    // 잎 덩어리가 덮는 칸에 건물·소품·다른 나무 그림이 없어야 한다
+    const [, , w, h, ax] = LOG_TREE_ART[kind];
+    const left = x * T + 4 - ax, top = (y + 1) * T - h;
+    for (let cy = Math.floor(top / T); cy <= y; cy++) for (let cx = Math.floor(left / T); cx <= Math.floor((left + w - 1) / T); cx++) {
+      const n = I(cx, cy);
+      if (!inOut(cx, cy) || L[LAYER.struct][n] || L[LAYER.prop][n] || L[LAYER.water][n] || busyCell(cx, cy)) return false;
+    }
+    return !logTrees.some((t) => Math.max(Math.abs(t.x - x), Math.abs(t.y - y)) < 6);
+  };
+  for (const z of ZONES) {
+    const cand = [];
+    for (let y = 2; y < OUTDOOR_H - 2; y++) for (let x = 2; x < W - 2; x++) if (z.inZone(x, y)) cand.push([x, y, h01(x, y, z.seed)]);
+    cand.sort((a, b) => a[2] - b[2]);
+    let placed = 0;
+    for (const [x, y, r] of cand) {
+      if (placed >= z.n) break;
+      let acc = 0, kind = z.kinds[0][0];
+      for (const [k, p] of z.kinds) { acc += p; if (r * 997 % 1 < acc) { kind = k; break; } }
+      // 그루 수가 적은 곳(성 안)은 확률로 고르면 한 종만 나오기 쉬워서 번갈아 심는다
+      if (z.alternate) kind = z.kinds[placed % z.kinds.length][0];
+      if (!fits(x, y, kind, z.inZone)) continue;
+      logTrees.push({ x, y, kind });
+      L[LAYER.block][I(x, y)] = T_CLEAR; // 밑동 칸 (게임: map.ts trunkAt → TREE)
+      obj(kind, 'loggingTree', x, y);
+      placed++;
+    }
+    console.log(`벌목 나무 ${z.name}: ${placed}그루`);
+  }
+  // 광맥 (Crafting And Professions Mining 바위, 한 칸). 지역마다 그 지역에서만 나는 광석 하나:
+  // 바이킹 영지 철, 요정의 심연 주석, 가을빛 구릉 구리, 고대 단풍 숲 석탄. 금·은·보석은 사람 몸에서 나는 재질이라 캐지 않는다.
+  // '광맥'(type oreNode, 이름 = 광석) 점으로 남기고 그 칸을 막는다. 그림은 게임이 그린다(render/render.ts)
+  const ORE_ZONES = [['iron', ZONES[0]], ['tin', ZONES[1]], ['copper', ZONES[2]], ['coal', ZONES[3]]];
+  const ores = [];
+  const oreFits = (x, y, inZone) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy, n = I(nx, ny);
+      if (!inOut(nx, ny) || !inZone(nx, ny) || pathy(n) || solid(n) || !L[LAYER.grass][n] || busyCell(nx, ny)) return false;
+    }
+    if (doors.some(([dx, dy]) => Math.max(Math.abs(dx - x), Math.abs(dy - y)) <= 4)) return false;
+    if (logTrees.some((t) => Math.abs(t.x - x) <= 3 && y - t.y >= -6 && y - t.y <= 1)) return false; // 나무 잎 밑에 숨지 않게
+    return !ores.some((o) => Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) < 5);
+  };
+  for (const [ore, z] of ORE_ZONES) {
+    const cand = [];
+    for (let y = 2; y < OUTDOOR_H - 2; y++) for (let x = 2; x < W - 2; x++) if (z.inZone(x, y)) cand.push([x, y, h01(x, y, z.seed + 50)]);
+    cand.sort((p, q) => p[2] - q[2]);
+    let placed = 0;
+    for (const [x, y] of cand) {
+      if (placed >= 12) break;
+      if (!oreFits(x, y, z.inZone)) continue;
+      ores.push({ x, y, ore });
+      L[LAYER.block][I(x, y)] = T_CLEAR;
+      obj(ore, 'oreNode', x, y);
+      placed++;
+    }
+    console.log(`광맥 ${z.name} ${ore}: ${placed}곳`);
+  }
+  oreNodes.push(...ores);
+  // 맨손으로 뜯는 것. 작은 풀이라 칸을 막지 않는다. 군락을 잡고 둘레에 2~3포기씩 뭉쳐 심는다.
+  //   약초 (Crafting And Professions Potion Herbs, type herbNode): 바이킹 사리풀, 요정 심연 버섯·벨라돈나, 남서 양귀비, 남동 만드라고라. 군락 6곳(벨라돈나 4곳)
+  //   꽃 (Plants & Foliage Green_Forest 꽃 덤불, type flowerNode): 바이킹 수레국화, 요정 심연 패랭이꽃, 남서 금잔화, 남동 들장미. 군락 5곳
+  //   섬유 식물 (Crafting And Professions Fibres Plants, type fiberNode): 바이킹 아마·대마, 요정 심연 모시풀, 남서 목화, 남동 용설란. 군락 5곳(바이킹 둘은 3곳씩)
+  const HAND_GROUPS = [
+    { type: 'herbNode', label: '약초', clusters: 6, salt: 90, zones: [['henbane', ZONES[0]], ['mushroom', ZONES[1]], ['poppy', ZONES[2]], ['mandrake', ZONES[3]], ['belladonna', ZONES[1], { salt: 23, clusters: 4 }],
+      ['henbane', ZONES[4], { clusters: 2 }], ['mushroom', ZONES[4], { salt: 5, clusters: 2 }]] },
+    { type: 'flowerNode', label: '꽃', clusters: 5, salt: 130, zones: [['cornflower', ZONES[0]], ['pink', ZONES[1]], ['marigold', ZONES[2]], ['briar', ZONES[3]],
+      // 성 안에는 네 색이 모두 조금씩 핀다 (사람들이 심어 둔 꽃). 좋아하는 꽃을 멀리 가지 않고 구할 수 있다
+      ['cornflower', ZONES[4], { clusters: 2 }], ['pink', ZONES[4], { salt: 3, clusters: 2 }], ['marigold', ZONES[4], { salt: 7, clusters: 2 }], ['briar', ZONES[4], { salt: 9, clusters: 2 }]] },
+    { type: 'fiberNode', label: '섬유', clusters: 5, salt: 170, zones: [['linen', ZONES[0], { clusters: 3 }], ['hemp', ZONES[0], { salt: 11, clusters: 3 }], ['ramie', ZONES[1]], ['cotton', ZONES[2]], ['agave', ZONES[3]]] },
+  ];
+  const herbFits = (x, y, inZone) => {
+    const n = I(x, y);
+    if (!inOut(x, y) || !inZone(x, y) || pathy(n) || solid(n) || !L[LAYER.grass][n] || busyCell(x, y)) return false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (pathy(I(x + dx, y + dy))) return false;
+    if (doors.some(([dx, dy]) => Math.max(Math.abs(dx - x), Math.abs(dy - y)) <= 3)) return false;
+    if (logTrees.some((t) => Math.abs(t.x - x) <= 2 && y - t.y >= -5 && y - t.y <= 0)) return false;
+    if (ores.some((o) => Math.abs(o.x - x) <= 1 && Math.abs(o.y - y) <= 1)) return false;
+    return !herbNodes.some((h) => Math.abs(h.x - x) <= (h.type === kindType ? 0 : 1) && Math.abs(h.y - y) <= (h.type === kindType ? 0 : 1));
+  };
+  let kindType = '';
+  // 항목 셋째 칸 { salt, clusters }: 같은 지역 둘째 약초는 다른 자리에서 고르고 군락 수를 따로 둔다
+  for (const g of HAND_GROUPS) for (const [herb, z, opt = {}] of g.zones) {
+    kindType = g.type; // 같은 종류끼리는 붙어도 되고, 약초와 꽃은 한 칸 띄운다
+    const cand = [];
+    for (let y = 2; y < OUTDOOR_H - 2; y++) for (let x = 2; x < W - 2; x++) if (z.inZone(x, y)) cand.push([x, y, h01(x, y, z.seed + g.salt + (opt.salt ?? 0))]);
+    cand.sort((p, q) => p[2] - q[2]);
+    const centers = [];
+    let placed = 0;
+    for (const [x, y] of cand) {
+      if (centers.length >= (opt.clusters ?? g.clusters)) break;
+      if (!herbFits(x, y, z.inZone) || centers.some(([cx, cy]) => Math.max(Math.abs(cx - x), Math.abs(cy - y)) < 10)) continue;
+      centers.push([x, y]);
+      // 군락: 가운데와 둘레 두 칸 안 빈 풀밭에 2~3포기
+      const want = 2 + (h01(x, y, 97) < 0.5 ? 1 : 0);
+      let k = 0;
+      for (const [dx, dy] of [[0, 0], [1, 1], [-1, 1], [2, 0], [-2, -1], [1, -2], [-1, 2]]) {
+        if (k >= want) break;
+        if (!herbFits(x + dx, y + dy, z.inZone)) continue;
+        herbNodes.push({ x: x + dx, y: y + dy, herb, type: g.type });
+        obj(herb, g.type, x + dx, y + dy);
+        k++;
+      }
+      placed += k;
+    }
+    console.log(`${g.label} ${z.name} ${herb}: 군락 ${centers.length}곳, ${placed}포기`);
+  }
+}
+// 벨 수 있는 큰 나무 그림: 한 벌씩 가로로 늘어놓은 시트를 계절마다 한 장(가을이 원본, -spring/-summer/-winter).
+// 색은 그 나무가 있던 계절 아틀라스와 같은 대응표(남서 SEASON_DEFS[1], 남동 SEASON_DEFS[2])로 바꾼다.
+// 지도에는 'bigTree'(이름 '종류:시트x:시트y:번호', 그림 자리·크기)와 'bigTreeBase'(이름 '번호', 밑동 칸을 감싼 네모)를 남긴다
+const BIG_SHEETS = [];
+{
+  let sx = 0;
+  const at = BIG_TREE_ART.map((a) => { const r = sx; sx += a.im.width + 1; return r; });
+  const sw = Math.max(1, sx), sh = Math.max(1, ...BIG_TREE_ART.map((a) => a.im.height));
+  for (const [si, suffix] of [[2, ''], [0, '-spring'], [1, '-summer'], [3, '-winter']]) {
+    const out = new PNG({ width: sw, height: sh });
+    BIG_TREE_ART.forEach((a, k) => {
+      for (let y = 0; y < a.im.height; y++) for (let x = 0; x < a.im.width; x++) {
+        const s0 = (y * a.im.width + x) * 4, d = (y * sw + at[k] + x) * 4;
+        if (!a.im.data[s0 + 3]) continue;
+        const [r, g, b] = si === 2 ? [a.im.data[s0], a.im.data[s0 + 1], a.im.data[s0 + 2]] : SEASON_DEFS[a.group].lut(a.im.data[s0], a.im.data[s0 + 1], a.im.data[s0 + 2], si);
+        out.data[d] = r; out.data[d + 1] = g; out.data[d + 2] = b; out.data[d + 3] = a.im.data[s0 + 3];
+      }
+    });
+    BIG_SHEETS[si] = out;
+    writeFileSync(join(ART, GEN_DIR, `big_trees${suffix}.png`), PNG.sync.write(out));
+  }
+  bigTrees.forEach((t, n) => {
+    const a = BIG_TREE_ART[t.art];
+    objects.push({ name: `${a.kind}:${at[t.art]}:0:${n}`, type: 'bigTree', x: t.px, y: t.py, w: a.im.width, h: a.im.height });
+    if (!t.base.length) return;
+    const xs = t.base.map((i) => i % W), ys = t.base.map((i) => (i / W) | 0);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys);
+    objects.push({ name: String(n), type: 'bigTreeBase', x: x0 * T, y: y0 * T, w: (Math.max(...xs) - x0 + 1) * T, h: (Math.max(...ys) - y0 + 1) * T });
+  });
+  const cnt = (k) => bigTrees.filter((t) => BIG_TREE_ART[t.art].kind === k).length;
+  console.log(`벨 수 있는 큰 나무: 단풍나무 ${cnt('maple')}, 고목 ${cnt('ancient')}, 마른 고목 ${cnt('deadwood')} (그림 ${BIG_TREE_ART.length}벌, 시트 ${sw}×${sh})`);
 }
 for (const b of buildings) {
   const i = I(b.dx, b.dy + 1);
@@ -2562,13 +2877,46 @@ const xml = [
 writeFileSync(TMX, xml);
 console.log(`지도 ${W}×${H} (외곽 ${W}×${OUTDOOR_H}), 건물 ${buildings.length}채, 새터 부지 ${lots.length}, 워프 실내 ${buildings.length}개`);
 
-if (process.argv.includes('--preview') || process.argv.includes('--preview-all')) {
-  // --preview-all은 워프 실내(y >= 248)까지 그린다
-  const PREV_H = process.argv.includes('--preview-all') ? H : OUTDOOR_H;
-  const sets = tsXml.map((x) => ({
-    first: Number(x.match(/firstgid="(\d+)"/)[1]), cols: Number(x.match(/columns="(\d+)"/)[1]),
-    im: img(x.match(/source="([^"]+)"/)[1].replace(/^\.\.\/Minifantasy-as\//, '').replaceAll('&amp;', '&')),
-  })).sort((a, b) => a.first - b.first);
+// 미리보기: --preview는 원본 그림 그대로 preview.png 한 장(성 안 봄 풀 + 남서·남동 가을 원본이 섞여 계절 비교용이 아니다).
+// --preview-seasons는 게임과 같은 방식으로 계절마다 한 장씩 preview-spring/summer/autumn/winter.png를 그린다:
+//   '계절 ' 아틀라스는 짝 파일(-spring 등)로 갈아 끼우고(render/stage.ts SWAP_PREFIX),
+//   게임이 그때그때 다시 칠하는 타일셋(stage.ts SEASONAL_SETS)은 render/seasons.ts의 색 대응표를 그대로 읽어 칠한다.
+// --preview-all은 워프 실내(y >= 248)까지 그린다
+const PREVIEW_SEASONS = [['spring', '-spring'], ['summer', '-summer'], ['autumn', ''], ['winter', '-winter']];
+// stage.ts SEASONAL_SETS·SEASONAL_FULL_ENV와 같게 둔다 (호수 시트는 게임이 따로 붙여 지도 타일셋에 없다)
+const RUNTIME_SEASONAL = new Set(['Minifantasy_ForgottenPlainsTiles', 'Minifantasy_ForgottenPlainsProps', '숲과 꽃밭', 'Minifantasy_FarmTileset']);
+const RUNTIME_FULL_ENV = new Set(['Minifantasy_ForgottenPlainsTiles']);
+function runtimeSeasonMaps() {
+  const src = readFileSync(join(here, '..', 'src', 'game', 'render', 'seasons.ts'), 'utf8');
+  const entries = (name) => {
+    const at = src.indexOf(`const ${name}`), from = src.indexOf('= [', at) + 2, to = src.indexOf('\n];', from) + 2;
+    return Function(`return ${src.slice(from, to).replace(/\/\/[^\n]*/g, '')}`)();
+  };
+  const fol = entries('FOL_LUT_ENTRIES'), env = entries('ENV_LUT_ENTRIES');
+  const build = (list) => [0, 1, 2, 3].map((si) => new Map(list.map(([c, q]) => [(c[0] << 16) | (c[1] << 8) | c[2], q[si]])));
+  return { fol: build(fol), env: build([...fol, ...env]) };
+}
+function renderPreview(PREV_H, season, file) {
+  const maps = season ? runtimeSeasonMaps() : null;
+  const si = season ? PREVIEW_SEASONS.findIndex(([n]) => n === season) : -1;
+  const sets = tsXml.map((x) => {
+    const name = x.match(/name="([^"]+)"/)[1];
+    let rel = x.match(/source="([^"]+)"/)[1].replace(/^\.\.\/Minifantasy-as\//, '').replaceAll('&amp;', '&');
+    if (season && name.startsWith('계절 ')) rel = rel.replace(/\.png$/, `${PREVIEW_SEASONS[si][1]}.png`);
+    let im = img(rel);
+    if (season && RUNTIME_SEASONAL.has(name)) {
+      const lut = (RUNTIME_FULL_ENV.has(name) ? maps.env : maps.fol)[si];
+      const o = new PNG({ width: im.width, height: im.height });
+      im.data.copy(o.data);
+      for (let k = 0; k < o.data.length; k += 4) {
+        if (!o.data[k + 3]) continue;
+        const hit = lut.get((o.data[k] << 16) | (o.data[k + 1] << 8) | o.data[k + 2]);
+        if (hit) [o.data[k], o.data[k + 1], o.data[k + 2]] = hit;
+      }
+      im = o;
+    }
+    return { first: Number(x.match(/firstgid="(\d+)"/)[1]), cols: Number(x.match(/columns="(\d+)"/)[1]), im };
+  }).sort((a, b) => a.first - b.first);
   const out = new PNG({ width: PW, height: PREV_H * T });
   for (const l of layerDefs) {
     if (/visible="0"/.test(l.extra)) continue;
@@ -2595,7 +2943,20 @@ if (process.argv.includes('--preview') || process.argv.includes('--preview-all')
       }
     }
   }
-  const file = join(ART, GEN_DIR, 'preview.png');
+  // 벌목 나무와 벨 수 있는 큰 나무는 지도 그림에 없으므로(게임이 그린다) 미리보기에 얹는다. 큰 나무는 그 계절 시트에서 자른다
+  const bigSheet = BIG_SHEETS[si >= 0 ? si : 2];
+  const draws = [
+    ...logTrees.map((t) => ({ y: (t.y + 1) * T, fn: () => { const [sx, sy, w, h, ax] = LOG_TREE_ART[t.kind]; over(out, LOG_TREE_IM, sx, sy, w, h, Math.round(t.x * T + 4 - ax), (t.y + 1) * T - h); } })),
+    ...herbNodes.map((o) => ({ y: (o.y + 1) * T - 1, fn: () => (o.type === 'flowerNode' ? over(out, FLOWER_IM, FLOWER_X[o.herb], 32, 8, 8, o.x * T, o.y * T) : o.type === 'fiberNode' ? over(out, FIBER_IM, FIBER_X[o.herb], 8, 8, 8, o.x * T, o.y * T) : over(out, HERB_IM, HERB_X[o.herb], 8, 8, 8, o.x * T, o.y * T)) })),
+    ...oreNodes.map((o) => ({ y: (o.y + 1) * T, fn: () => over(out, ORE_IM, ORE_X[o.ore], 8, 8, 8, o.x * T, o.y * T) })),
+    ...objects.filter((o) => o.type === 'bigTree').map((o) => ({ y: o.y + o.h, fn: () => over(out, bigSheet, Number(o.name.split(':')[1]), 0, o.w, o.h, o.x, o.y) })),
+  ].sort((a, b) => a.y - b.y);
+  for (const d of draws) if (d.y <= PREV_H * T + 64) d.fn();
   writeFileSync(file, PNG.sync.write(out));
   console.log('미리보기:', file);
+}
+{
+  const PREV_H = process.argv.includes('--preview-all') ? H : OUTDOOR_H;
+  if (process.argv.includes('--preview') || process.argv.includes('--preview-all')) renderPreview(PREV_H, null, join(ART, GEN_DIR, 'preview.png'));
+  if (process.argv.includes('--preview-seasons')) for (const [name] of PREVIEW_SEASONS) renderPreview(PREV_H, name, join(ART, GEN_DIR, `preview-${name}.png`));
 }

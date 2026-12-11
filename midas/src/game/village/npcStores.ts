@@ -19,7 +19,7 @@ import { addStock, ensureHouseFields } from './farmEconomy';
 import { BAIT_PRICE, FISH_MAP, RODS, TRAP_BOBBER_PRICE, payFisherHouse } from './fishing';
 import { GOODS } from './goods';
 import { LIVESTOCK_LABELS } from './households';
-import { LIVESTOCK_CAP, LIVESTOCK_PRICES, buyLivestockForHouse, sellLivestockFromHouse } from './livestock';
+import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse, playerBarnState, sellLivestockFromHouse } from './livestock';
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 
 /** 마을 공동 물품 재고 조회 */
@@ -553,6 +553,9 @@ function makeMerchantSellEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
 
 function makeLivestockEntries(n: Npc): ShopEntry[] {
   const entries: ShopEntry[] = [];
+  // 가축은 집 옆 축사가 있어야 들인다. 축사는 목수에게 맡긴다 (village/livestock.ts orderPlayerBarn)
+  const barnState = playerBarnState();
+  const noBarn = barnState === 'done' ? '' : barnState === 'building' ? '축사를 짓는 중이다. 다 지은 뒤에 들이자' : `축사가 없다. 목수에게 먼저 지어 달라고 하자 (${PLAYER_BARN_COST}닢)`;
   for (const k of ['chicken', 'sheep', 'cow'] as LivestockKind[]) {
     const cur = G.animals.filter((a) => a.homeIdx === P.home.id && a.kind === k).length;
     const price = LIVESTOCK_PRICES[k];
@@ -566,9 +569,9 @@ function makeLivestockEntries(n: Npc): ShopEntry[] {
       desc: `${describeItem(k)} 우리 집 현재 ${cur}/${cap}마리.`,
       meta: `${cur}/${cap}마리`,
       countLabel: `${price}`,
-      maxQty: cur < cap && G.money >= price ? 1 : 0,
+      maxQty: !noBarn && cur < cap && G.money >= price ? 1 : 0,
       actionLabel: '들이기',
-      disabledReason: cur >= cap ? '우리 집 축사가 가득 찼다' : `돈이 모자란다 (${price}닢 필요)`,
+      disabledReason: noBarn ? noBarn : cur >= cap ? '우리 집 축사가 가득 찼다' : `돈이 모자란다 (${price}닢 필요)`,
       onTrade: () => {
         const ok = buyLivestockForHouse(P.home, k, n.home, true);
         return { ok, msg: ok ? `${J(LIVESTOCK_LABELS[k], '을', '를')} ${price}닢에 데려왔다.` : '데려오지 못했다.' };

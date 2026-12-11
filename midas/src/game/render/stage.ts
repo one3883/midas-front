@@ -65,7 +65,8 @@ class VillageStage {
     // 호수 칸은 물 레이어의 밋밋한 물 대신 Aquatic Adventures 물 타일로 바꿔 깐다 (render/lakeTiles.ts)
     const lakeGid = Math.max(...tilesets.map(t => t.firstgid + t.tilecount));
     const lakeIds = lakeTileIds();
-    const shown = layers.filter(l => l.visible).map(l => l.name !== WATER_LAYER ? l
+    // '경작지' 레이어는 칸 판정(map.ts fields)에만 쓰고 그리지 않는다. 밭은 게임이 Farm 밭 타일로 그린다 (render/ground.ts farmFieldImg)
+    const shown = layers.filter(l => l.visible && l.name !== '경작지').map(l => l.name !== WATER_LAYER ? l
       : { ...l, data: l.data.map((g, i) => lakeIds[i] >= 0 ? lakeGid + lakeIds[i] : g) });
     lakeIds.forEach((id, i) => { if (id >= 0) this.lakeCells.push([i % W, (i / W) | 0, lakeGid + id]); });
     const data = { width: W, height: H, tilewidth: tileSize, tileheight: tileSize, orientation: 'orthogonal',

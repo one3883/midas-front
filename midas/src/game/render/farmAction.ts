@@ -4,9 +4,9 @@ import { ctx } from './screen';
 import { SHEET } from './world';
 import { FARM_WORK_MS } from '../player/farmWork';
 
-type Work = 'hoe' | 'sickle' | 'wateringCan' | 'seed' | 'refill';
+type Work = 'hoe' | 'sickle' | 'wateringCan' | 'seed' | 'refill' | 'chop' | 'mine' | 'pick';
 type Point = { x: number; y: number };
-const rows: Record<Work, number> = { hoe: 1, wateringCan: 2, sickle: 3, seed: 4, refill: 8 };
+const rows: Record<Exclude<Work, 'chop' | 'mine' | 'pick'>, number> = { hoe: 1, wateringCan: 2, sickle: 3, seed: 4, refill: 8 };
 const duration = FARM_WORK_MS; // 밭일 한 번(0.5초) 동안 도구를 휘두른다
 let last: { actor: Point; origin: Point; target: Point; work: Work; at: number } | undefined;
 
@@ -25,10 +25,10 @@ export function farmPose(actor: Point, now: number) {
 }
 
 export function drawFarmTool(work: Work, phase: number, dx: number, dy: number, X: number, Y: number, S: number) {
-  if (work === 'seed') return;
+  if (work === 'seed' || work === 'pick') return; // 씨 뿌리기·약초 뜯기는 맨손
   const reach = Math.sin(phase * Math.PI);
   const watering = work === 'wateringCan' || work === 'refill';
-  const region = spriteRegion(watering ? 'itemCan' : work === 'hoe' ? 'itemHoe' : 'itemSickle');
+  const region = spriteRegion(watering ? 'itemCan' : work === 'hoe' ? 'itemHoe' : work === 'chop' ? 'itemAxe' : work === 'mine' ? 'itemPickaxe' : 'itemSickle');
   if (!region) return;
   const [sx, sy, sw, sh] = region.rect;
   const x = Math.round(X + S * (0.5 + dx * (0.26 + reach * 0.32)));
@@ -41,7 +41,7 @@ export function drawFarmTool(work: Work, phase: number, dx: number, dy: number, 
 /** Farm 팩의 네 프레임 말풍선을 일한 칸 위에 표시한다. */
 export function drawFarmAction(pose: NonNullable<ReturnType<typeof farmPose>>, X: number, Y: number, S: number) {
   const im = SHEET.farmActions;
-  if (!im) return;
+  if (!im || pose.work === 'chop' || pose.work === 'mine' || pose.work === 'pick') return; // 도끼질·곡괭이질·약초 뜯기는 Farm 말풍선이 없다. 대상이 흔들린다 (render.ts)
   const frame = Math.min(3, Math.floor(pose.phase * 4));
   ctx.drawImage(im, frame * 16, rows[pose.work] * 16, 16, 16,
     Math.round(X + S * pose.dx), Math.round(Y + S * (pose.dy - 0.75)), S, S);

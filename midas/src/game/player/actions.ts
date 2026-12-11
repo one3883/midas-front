@@ -44,7 +44,7 @@ import { lockedShopDoor } from '../rules/shops';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
-import { animalNearP, careAnimalByPlayer, harvestAnimalByPlayer } from '../village/livestock';
+import { PLAYER_BARN_COST, animalNearP, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState } from '../village/livestock';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel, secretResolutionHook } from '../village/secrets';
@@ -54,6 +54,8 @@ import { openLimbShop } from '../ui/limbShop';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
+import { buyAxe, buyTool, hasAny, sellGathered } from './gathering';
+import { AXE_COST, FIBER_PRICES, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
 import { inLake, noteWaterEdge } from '../units/lakeLife';
@@ -689,11 +691,85 @@ export function talk() {
     );
     return;
   }
+  // 목수: 주인공 집 옆 축사 터에 축사를 지어 준다 (village/livestock.ts orderPlayerBarn). 다 지은 뒤에는 보통 대화
+  if (n.job === '목수 겸 수레공' && n.key !== 'sleep' && playerBarnState() !== 'done') {
+    if (wantedTradeRefusal(n)) return;
+    n.met = true;
+    const building = playerBarnState() === 'building';
+    choose(
+      building
+        ? '“축사는 짓고 있어. 열흘이라 했잖아. 지붕까지 얹으면 알려 주지.”'
+        : `“네 집 옆 빈터 말이지? 축사 하나 세워 줄 수 있어. ${PLAYER_BARN_COST}닢, 열흘이면 돼. 가축은 그다음에 장터에서 들여.”`,
+      [
+        ...(building
+          ? []
+          : [
+              {
+                label: `축사를 맡긴다 (${PLAYER_BARN_COST}닢 · 열흘)`,
+                fn: () => {
+                  const res = orderPlayerBarn(n);
+                  if (res.ok) say(n, '“좋아. 내일 아침부터 터를 고르지.”');
+                  else log(res.msg);
+                },
+              },
+            ]),
+        ...(countItem(P.inv, 'axe') > 0
+          ? []
+          : [
+              {
+                label: `도끼를 산다 (${AXE_COST}닢)`,
+                fn: () => {
+                  const res = buyAxe(P, n);
+                  if (res.ok) say(n, '“날은 세워 뒀어. 성 밖 나무는 아무나 베도 되지만, 밖은 위험하니 조심해.”');
+                  log(res.msg);
+                },
+              },
+            ]),
+        ...(hasAny(P, LOG_PRICES)
+          ? [
+              {
+                label: '통나무를 판다',
+                fn: () => {
+                  const res = sellGathered(P, n, LOG_PRICES, '통나무');
+                  if (res.ok) say(n, '“단풍나무하고 고목은 결이 좋아서 값을 더 쳐 주지.”');
+                  log(res.msg);
+                },
+              },
+            ]
+          : []),
+        ...mysteryOptions(n),
+        { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
+        { label: '그만 간다', fn: () => {} },
+      ],
+      n,
+    );
+    return;
+  }
   if (n.job === '의수 장인' && n.key !== 'sleep') {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     choose(`“${talkLine(n) ?? '쇠 팔을 보러 왔나. 구경은 공짜다.'}”`, [
       { label: '의수 진열대를 본다 (다리 · 팔 · 화살 · 기름 · 수리)', fn: () => openLimbShop(n) },
+      ...mysteryOptions(n),
+      { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
+      { label: '길을 묻는다', fn: () => askWay(n) },
+      { label: '그만 간다', fn: () => {} },
+    ], n);
+    return;
+  }
+  // 의원: 성 밖에서 뜯어 온 약초를 약재로 사 준다 (약초를 가졌을 때만 이 대화가 열린다. player/gathering.ts)
+  if (n.job === '의원' && n.key !== 'sleep' && hasAny(P, HERB_PRICES)) {
+    if (wantedTradeRefusal(n)) return;
+    n.met = true;
+    choose(`“${talkLine(n) ?? '풀 냄새가 나는군. 뭘 뜯어 왔지?'}”`, [
+      {
+        label: '약초를 판다',
+        fn: () => {
+          const res = sellGathered(P, n, HERB_PRICES, '약초');
+          if (res.ok) say(n, '“말려서 빻으면 쓸 데가 있어. 만드라고라는 뿌리째 가져와야 해.”');
+          log(res.msg);
+        },
+      },
       ...mysteryOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
       { label: '길을 묻는다', fn: () => askWay(n) },
@@ -707,6 +783,38 @@ export function talk() {
     const l = talkLine(n) ?? (n.job === '대장장이' ? '자물쇠나 따개, 쓸 만한 도구가 필요해?' : '가죽이나 양털이 있으면 가져와.');
     choose(`“${l}”`, [
       { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (자물쇠 · 납품)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },
+      // 대장장이: 곡괭이를 팔고, 외곽에서 캐 온 광석을 사 준다 (player/gathering.ts)
+      ...(n.job === '대장장이' && countItem(P.inv, 'pickaxe') === 0
+        ? [{
+            label: `곡괭이를 산다 (${TOOL_COST.pickaxe}닢)`,
+            fn: () => {
+              const res = buyTool(P, n, 'pickaxe');
+              if (res.ok) say(n, '“성 밖 바위마다 나는 게 달라. 바이킹 쪽은 철, 요정 호수 쪽은 주석, 서쪽 구릉은 구리, 동쪽 숲은 석탄이지.”');
+              log(res.msg);
+            },
+          }]
+        : []),
+      // 재봉사: 외곽에서 뜯어 온 섬유 식물을 실감으로 사 준다 (player/gathering.ts)
+      ...(n.job === '재봉사' && hasAny(P, FIBER_PRICES)
+        ? [{
+            label: '섬유를 판다',
+            fn: () => {
+              const res = sellGathered(P, n, FIBER_PRICES, '섬유');
+              if (res.ok) say(n, '“삶아서 두드리면 실이 나와. 목화는 서쪽 구릉, 용설란은 동쪽 숲에서만 자라지.”');
+              log(res.msg);
+            },
+          }]
+        : []),
+      ...(n.job === '대장장이' && hasAny(P, ORE_PRICES)
+        ? [{
+            label: '광석을 판다',
+            fn: () => {
+              const res = sellGathered(P, n, ORE_PRICES, '광석');
+              if (res.ok) say(n, '“쇠붙이 녹일 거리가 생겼군.”');
+              log(res.msg);
+            },
+          }]
+        : []),
       ...mysteryOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
       { label: '길을 묻는다', fn: () => askWay(n) },

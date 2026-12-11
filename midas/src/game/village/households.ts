@@ -48,7 +48,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 48,
     initialMoney: 45,
     foodDays: 8,
-    livestock: { cow: 2, sheep: 4, chicken: 6 },
+    livestock: {},
     adults: [{ job: '농부' }, { job: '농부' }, { job: '농부' }, { job: '목수 겸 수레공' }],
   },
   {
@@ -58,7 +58,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 24,
     initialMoney: 12,
     foodDays: 5,
-    livestock: { chicken: 3 },
+    livestock: {},
     adults: [{ job: '농부' }, { job: '농부' }],
     playerAsStudent: true,
   },
@@ -69,7 +69,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 24,
     initialMoney: 16,
     foodDays: 5,
-    livestock: { chicken: 3 },
+    livestock: {},
     adults: [{ job: '농부' }, { job: '농부' }, { job: '방앗간 일꾼' }],
   },
   {
@@ -79,7 +79,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 16,
     initialMoney: 14,
     foodDays: 5,
-    livestock: { chicken: 2 },
+    livestock: {},
     adults: [{ job: '농부' }, { job: '농부' }, { job: '경비병', shift: 'day' }],
   },
   {
@@ -99,7 +99,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 12,
     initialMoney: 26,
     foodDays: 6,
-    livestock: { chicken: 2 },
+    livestock: {},
     adults: [{ job: '방앗간 주인' }, { job: '농부' }],
   },
   {
@@ -109,7 +109,8 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 0,
     initialMoney: 38,
     foodDays: 7,
-    livestock: { chicken: 4 },
+    // 마을 가축은 여관 일가가 축사 하나에 모아 기른다. 다른 집은 가축이 없다
+    livestock: { cow: 3, sheep: 4, chicken: 6 },
     adults: [{ job: '여관 주인' }, { job: '조리사' }, { job: '제빵사' }],
   },
   {
@@ -143,7 +144,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 0,
     initialMoney: 18,
     foodDays: 5,
-    livestock: { sheep: 2 },
+    livestock: {},
     adults: [{ job: '숲 사냥꾼' }, { job: '재봉사' }, { job: '운반꾼' }],
   },
   {
@@ -183,7 +184,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     plotSize: 0,
     initialMoney: 280,
     foodDays: 10,
-    livestock: { cow: 1, chicken: 4 },
+    livestock: {},
     adults: [{ job: '영주', gender: 'M' }, { job: '세금 실무자' }],
   },
   {

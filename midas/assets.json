@@ -132,6 +132,8 @@
     "itemHoe": { "image": "cursors", "rect": [360, 9, 8, 7], "use": "괭이" },
     "itemSickle": { "image": "cursors", "rect": [328, 8, 8, 8], "use": "낫" },
     "itemCan": { "image": "tools", "rect": [568, 41, 8, 7], "use": "물뿌리개" },
+    "itemAxe": { "image": "cursors", "rect": [280, 8, 8, 8], "use": "도끼 (커서 18번째 그림)" },
+    "itemPickaxe": { "image": "cursors", "rect": [296, 8, 8, 8], "use": "곡괭이 (커서 19번째 그림)" },
     "itemDew": { "image": "potions", "rect": [64, 40, 8, 8], "use": "사흘 이슬 (파란 둥근 병)" },
     "itemKnot": { "image": "potions", "rect": [32, 8, 8, 8], "use": "핵 (붉은 보석)" },
     "itemBracelet": { "image": "trinkets", "rect": [24, 32, 8, 8], "use": "바람통 팔찌 (금빛 반지로 대신)" },
@@ -911,6 +913,56 @@
       "generated": true,
       "out": "world/farm_coop.png",
       "note": "Minifantasy Farm 작은 닭장"
+    },
+    "bigTrees": {
+      "src": "_midas_map/big_trees.png",
+      "out": "world/big_trees.png",
+      "note": "생성기가 그린 벨 수 있는 큰 나무(남서 단풍나무·남동 고목) 계절 시트 (render/loggingTrees.ts)"
+    },
+    "bigTreesSpring": {
+      "src": "_midas_map/big_trees-spring.png",
+      "out": "world/big_trees-spring.png",
+      "note": "생성기가 그린 벨 수 있는 큰 나무(남서 단풍나무·남동 고목) 계절 시트 (render/loggingTrees.ts)"
+    },
+    "bigTreesSummer": {
+      "src": "_midas_map/big_trees-summer.png",
+      "out": "world/big_trees-summer.png",
+      "note": "생성기가 그린 벨 수 있는 큰 나무(남서 단풍나무·남동 고목) 계절 시트 (render/loggingTrees.ts)"
+    },
+    "bigTreesWinter": {
+      "src": "_midas_map/big_trees-winter.png",
+      "out": "world/big_trees-winter.png",
+      "note": "생성기가 그린 벨 수 있는 큰 나무(남서 단풍나무·남동 고목) 계절 시트 (render/loggingTrees.ts)"
+    },
+    "flowerBushes": {
+      "src": "Minifantasy_Plants_&_Foliage_v1.0/Minifantasy_Plants_&_Foliage_Assets/Plains_And_Forests/Green_Forest.png",
+      "out": "world/flower_bushes.png",
+      "note": "Plants & Foliage 꽃 덤불 네 색·꽃 없는 덤불 (render/loggingTrees.ts, ui/itemIcons.ts)"
+    },
+    "craftFibres": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Harvesting/Minifantasy_CraftingAndProfessionsFibresPlants.png",
+      "out": "world/craft_fibres.png",
+      "note": "Crafting And Professions 섬유 식물 포기·뜯긴 자리·섬유 아이콘 (render/loggingTrees.ts, ui/itemIcons.ts)"
+    },
+    "craftHerbs": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Harvesting/Minifantasy_CraftingAndProfessionsPotionHerbs.png",
+      "out": "world/craft_herbs.png",
+      "note": "Crafting And Professions 약초 포기·뜯긴 자리·약초 아이콘 (render/loggingTrees.ts, ui/itemIcons.ts)"
+    },
+    "craftMining": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Mining/Minifantasy_CraftingAndProfessionsMining.png",
+      "out": "world/craft_mining.png",
+      "note": "Crafting And Professions 광맥 바위·빈 바위·광석 아이콘 (render/loggingTrees.ts, ui/itemIcons.ts)"
+    },
+    "craftLogging": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Logging/Minifantasy_CraftingAndProfessionsLogging.png",
+      "out": "world/craft_logging.png",
+      "note": "Crafting And Professions 벌목 나무 5종·그루터기·통나무 (render/loggingTrees.ts)"
+    },
+    "farmTiles": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Tileset/Minifantasy_FarmTileset.png",
+      "out": "world/farm_tiles.png",
+      "note": "Minifantasy Farm 밭 흙·울퉁불퉁한 밭 테두리 (render/ground.ts farmFieldImg)"
     },
     "farmProps": {
       "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Props/Minifantasy_FarmProps.png",

@@ -9,7 +9,7 @@ import type { Npc, Plan, Pos } from '../core/types';
 import {
   offset, EXIT_E, EXIT_W, W, bakeryH, bankT, clinicH, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
   festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  swHuntT, tailorShopH, wasteT, B, bidA, I,
+  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I,
 } from '../map/map';
 import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
@@ -277,6 +277,11 @@ export function plan(n: Npc, h: number): Plan {
       zone: 'moodSpot',
     };
   }
+  // 주인공이 맡긴 축사 공사 (village/livestock.ts orderPlayerBarn). 열흘 걸리므로, 새터 집 공사도 있으면 하루씩 번갈아 간다
+  const houseWork = G.constructions.some((s) => s.status === 'building');
+  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19 && G.barnOrder?.carpenterId === n.id && (!houseWork || dayOf() % 2 === 0)) {
+    return { key: 'build', label: '주인공 집 옆 축사 터에서 축사를 짓는다', zone: 'barnLot' };
+  }
   if (n.job === '목수 겸 수레공' && h >= 6 && h < 19) {
     const site = G.constructions.find((s) => s.status === 'building' && (s.carpenterId === n.id || !s.carpenterId))
       ?? G.constructions.find((s) => s.status === 'building');
@@ -391,6 +396,12 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     fishHouse: fishHouse?.floors ?? marketT,
     lakeShore: fishingShoreT.length ? fishingShoreT : marketT,
     moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,
+    // 축사 공사장 앞줄 (공사 그림 앞에서 망치질한다, render.ts)
+    barnLot: BARN_LOTS[0] ? (() => {
+      const l = BARN_LOTS[0];
+      const cx = l.x + (l.w >> 1);
+      return [[cx, l.y + l.h], [cx - 1, l.y + l.h], [cx + 1, l.y + l.h]] as Pos[];
+    })() : marketT,
     buildSite: (() => {
       const s =
         buildSiteById(n.buildSiteId) ??

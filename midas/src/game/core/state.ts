@@ -5,7 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
-import type { ArtisanMood, Expedition, FestivalState, BarnSite, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, Expedition, FestivalState, BarnOrder, BarnSite, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -34,6 +34,8 @@ export const G = {
   constructions: [] as ConstructionSite[], // 남쪽 새터 새집 공사장 (village/construction.ts)
   nextSiteId: 1,
   barns: [] as BarnSite[], // 가축 보유 가구 옆 마굿간·닭장 (village/livestock.ts)
+  barnOrder: null as BarnOrder | null, // 목수에게 맡긴 주인공 축사 공사 (village/livestock.ts)
+  depleted: {} as Record<number, number>, // 다 친 나무·광맥: 열쇠 칸 → 친 날. 되살아나면 지운다 (rules/gathering.ts)
   animals: [] as FarmAnimal[], // 실제 맵을 거니는 가축 (소·양·닭)
   nextAnimalId: 1,
   nextId: 0,

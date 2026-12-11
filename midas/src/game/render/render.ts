@@ -5,9 +5,9 @@
 
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
-import { daylight, hourOf, isWet } from '../core/time';
+import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
+import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish } from '../map/map';
 import { F_BED, F_BIGBED, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -18,6 +18,9 @@ import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
+import { BIG_STUMP, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
+import { isDepleted, herbsWithered } from '../rules/gathering';
+import { gatherFx } from '../player/gathering';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { dialogOpen, drawDialog } from '../ui/choice';
 import { drawEnding, endingOpen } from '../ui/endings';
@@ -168,7 +171,7 @@ export function render() {
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   each((_x, _y, i, X, Y) => {
     const t = tile[i];
-    const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || bidA[i] === inside); // 축사는 안에 들어갔을 때만 바닥을 그린다
+    const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || (bidA[i] === inside && !B[bidA[i]].warp)); // 축사는 안에 들어갔을 때만 바닥을 그린다
     if (((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
       stage.image(groundImg(i), X, Y, S, S);
     }
@@ -227,6 +230,103 @@ export function render() {
       stage.setDepth(0.1 + (site.y + site.h - 1) * 0.001);
       stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
     }
+    // 목수에게 맡긴 주인공 축사 (village/livestock.ts): 축사 터에 같은 건설 그림을 진행도대로 세운다
+    const order = G.barnOrder;
+    const lot = BARN_LOTS[0];
+    if (order && lot && !(lot.x + lot.w < camX - 2 || lot.y + lot.h < camY - 2 || lot.x > camX + cols + 2 || lot.y > camY + rows + 2)) {
+      const pct = Math.max(0, Math.min(1, (G.mins - order.startedAt) / Math.max(1, order.finishAt - order.startedAt)));
+      const [rx, ry, rw, rh] = BUILD_RECTS[pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2];
+      const dw = lot.w * S;
+      const dh = Math.round((rh / rw) * dw);
+      stage.setDepth(0.1 + (lot.y + lot.h - 1) * 0.001);
+      stage.image(SHEET.buildersBuilding, (lot.x - camX) * S, (lot.y + lot.h - camY) * S - dh, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(lot.x + (lot.w >> 1), lot.y + lot.h - 1)));
+    }
+  }
+  // ── 1⅞) 벌목 나무 (render/loggingTrees.ts). 계절마다 잎 색이 바뀐다. 밑동 칸 아래쪽 줄을 기준으로 앞뒤를 가린다.
+  //    벤 나무는 그루터기만 남고(rules/logging.ts isStump), 방금 도끼에 찍힌 나무는 0.3초 좌우로 흔들린다 ──
+  if (inside < 0) {
+    const season = seasonOf(dayOf());
+    const now = performance.now();
+    for (const t of LOGGING_TREES) {
+      if (t.x < camX - 4 || t.y < camY - 1 || t.x > camX + cols + 4 || t.y > camY + rows + 6) continue;
+      const cell = I(t.x, t.y);
+      const stump = isDepleted(cell);
+      const im = stump ? stumpImg(t.kind) : loggingTreeImg(t.kind, season);
+      if (!im) continue;
+      const since = now - gatherFx.at;
+      const shake = !stump && gatherFx.cell === cell && since < 300 ? Math.round(Math.sin(since / 30) * (1 - since / 300) * 1.5) : 0;
+      const X = (t.x - camX) * S + (4 - (stump ? STUMP_ART : LOG_TREE_ART)[t.kind].anchor + shake) * z;
+      const Y = (t.y + 1 - camY) * S - im.height * z;
+      stage.setDepth(0.1 + t.y * 0.001);
+      stage.image(im, X, Y, im.width * z, im.height * z).setTint(overheadTintOf(I(t.x, t.y)));
+    }
+    // 광맥 (Mining 바위 한 칸). 다 캐면 빈 바위, 방금 맞았으면 살짝 흔들린다
+    if (SHEET.craftMining) {
+      for (const o of ORE_NODES) {
+        if (o.x < camX - 1 || o.y < camY - 1 || o.x > camX + cols + 1 || o.y > camY + rows + 1) continue;
+        const key = I(o.x, o.y);
+        const [sx, sy, sw, sh] = oreRect(o.ore, isDepleted(key));
+        const since = now - gatherFx.at;
+        const shake = gatherFx.cell === key && since < 250 ? Math.round(Math.sin(since / 25) * (1 - since / 250)) : 0;
+        stage.setDepth(0.1 + o.y * 0.001);
+        stage.image(SHEET.craftMining, (o.x - camX) * S + shake * z, (o.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
+      }
+    }
+    // 약초 (Potion Herbs 한 칸). 뜯긴 자리·겨울에는 줄기만 남는다. 칸을 막지 않으므로 그 칸에 선 사람보다 먼저(아래에) 그린다
+    if (SHEET.craftHerbs) {
+      const withered = herbsWithered();
+      for (const h of HERB_NODES) {
+        if (h.x < camX - 1 || h.y < camY - 1 || h.x > camX + cols + 1 || h.y > camY + rows + 1) continue;
+        const key = I(h.x, h.y);
+        const [sx, sy, sw, sh] = herbRect(h.herb, withered || isDepleted(key));
+        stage.setDepth(0.1 + (h.y - 0.5) * 0.001);
+        stage.image(SHEET.craftHerbs, (h.x - camX) * S, (h.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
+      }
+    }
+    // 섬유 식물 (Fibres Plants 한 칸). 약초처럼 뜯긴 자리·겨울에는 줄기만, 그 칸에 선 사람보다 먼저 그린다
+    if (SHEET.craftFibres) {
+      const withered = herbsWithered();
+      for (const f of FIBER_NODES) {
+        if (f.x < camX - 1 || f.y < camY - 1 || f.x > camX + cols + 1 || f.y > camY + rows + 1) continue;
+        const key = I(f.x, f.y);
+        const [sx, sy, sw, sh] = fiberRect(f.fiber, withered || isDepleted(key));
+        stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
+        stage.image(SHEET.craftFibres, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
+      }
+    }
+    // 꽃 덤불 (Green_Forest 한 칸). 꺾였거나 겨울이면 꽃 없는 덤불. 약초처럼 그 칸에 선 사람보다 먼저 그린다
+    if (SHEET.flowerBushes) {
+      const withered = herbsWithered();
+      for (const f of FLOWER_NODES) {
+        if (f.x < camX - 1 || f.y < camY - 1 || f.x > camX + cols + 1 || f.y > camY + rows + 1) continue;
+        const key = I(f.x, f.y);
+        const [sx, sy, sw, sh] = flowerRect(f.flower, withered || isDepleted(key));
+        stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
+        stage.image(SHEET.flowerBushes, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
+      }
+    }
+    // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 큰 그루터기(2배)
+    const sheet = bigTreeSheet(season);
+    for (const t of BIG_TREES) {
+      // 밑동 맨 아래 줄 = 앞뒤 기준 (밑동이 없는 가는 나무는 그림 맨 아래 줄)
+      const base = t.base ?? { x: Math.floor((t.px + t.w / 2) / 8), y: Math.floor((t.py + t.h - 1) / 8), w: 1, h: 1 };
+      const bx = base.x, by = base.y + base.h - 1;
+      if (t.px / 8 + t.w / 8 < camX - 1 || t.px / 8 > camX + cols + 1 || t.py / 8 > camY + rows + 1 || by < camY - 1) continue;
+      const key = I(bx, base.y);
+      stage.setDepth(0.1 + by * 0.001);
+      const tint = overheadTintOf(I(bx + (base.w >> 1), by));
+      if (t.base && isDepleted(key)) {
+        const im = stumpImg(BIG_STUMP[t.kind]);
+        if (!im) continue;
+        const cx = (bx + base.w / 2) * 8;
+        stage.image(im, (cx / 8 - camX) * S - im.width * z, (by + 1 - camY) * S - im.height * 2 * z, im.width * 2 * z, im.height * 2 * z).setTint(tint);
+        continue;
+      }
+      if (!sheet) continue;
+      const since = now - gatherFx.at;
+      const shake = gatherFx.cell === key && since < 300 ? Math.round(Math.sin(since / 30) * (1 - since / 300) * 2) : 0;
+      stage.image(sheet, (t.px / 8 - camX) * S + shake * z, (t.py / 8 - camY) * S, t.w * z, t.h * z, t.sx, 0, t.w, t.h).setTint(tint);
+    }
   }
   // 워프 실내 방 바깥 여백은 검게 가려 옆 방이 보이지 않게 한다
   if (warpRoom) {
@@ -245,7 +345,8 @@ export function render() {
   for (const barn of G.barns) {
     if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
     if (barn.bid !== undefined && barn.bid === inside) {
-      if (!SHEET.farmProps) continue;
+      if (barn.warp || !SHEET.farmProps) continue; // 주인공 축사 안은 Farm 헛간 그림 방이다
+
       stage.setDepth(0.015);
       // 안쪽: 구석마다 짚더미, 문 옆에 여물통
       const fx = barn.x + 1;
@@ -270,7 +371,9 @@ export function render() {
     const t = tile[i];
     const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
     if (p) {
-      const propDepth = t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001;
+      // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
+      // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
+      const propDepth = (t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
       standProp(p, X, Y, S, z, propDepth);
     }
     const fu = furn[i];

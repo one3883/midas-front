@@ -9,7 +9,7 @@
 import { CROP_IDS, CROPS } from '../map/crops';
 import { ctx } from '../render/screen';
 import { FISH_MAP } from '../village/fishing';
-import { SHEET } from '../render/world';
+import { SHEET, canvas, recolor } from '../render/world';
 import { lazyImage, sprite, type SpriteName } from './assets';
 import { hasPixelIcon, pixelIcon } from './pixelIcons';
 
@@ -23,6 +23,8 @@ const SPRITE_OF: Record<string, SpriteName> = {
   hoe: 'itemHoe',
   sickle: 'itemSickle',
   wateringCan: 'itemCan',
+  axe: 'itemAxe',
+  pickaxe: 'itemPickaxe',
   dew: 'itemDew',
   bracelet: 'itemBracelet', // 팔찌 그림이 없어 금빛 반지로 대신한다
   wand: 'itemWand',
@@ -50,11 +52,42 @@ for (const id of CROP_IDS) {
   CROP_CELL[CROPS[id].seedItem] = [s.harvestX - 56, s.y + 8];
 }
 
+/** Crafting And Professions 벌목 시트(world/craft_logging.png)의 통나무 소지품 아이콘 (6×8, 40px 간격).
+ *  단풍나무·고목 통나무는 그림이 없어 히코리·버드나무 아이콘을 붉게·검게 물들여 쓴다 */
+const LOG_ICON_X: Record<string, number> = { logOak: 17, logHickory: 57, logPine: 97, logWillow: 137, logBirch: 185, logMaple: 57, logAncient: 137 };
+const LOG_TINT: Record<string, (r: number, g: number, b: number) => [number, number, number]> = {
+  logMaple: (r, g, b) => [Math.min(255, r * 1.25 + 20), g * 0.7, b * 0.6],
+  logAncient: (r, g, b) => [r * 0.62, g * 0.58, b * 0.62],
+};
+/** 광석 소지품 아이콘: Mining 시트(world/craft_mining.png) y=114 줄의 6×5 그림 */
+const ORE_ICON_X: Record<string, number> = { oreCoal: 25, oreTin: 41, oreIron: 57, oreCopper: 73 };
+/** 약초 아이콘 x (Potion Herbs 시트 y=64 줄, 8×8) */
+const HERB_ICON_X: Record<string, number> = { herbMandrake: 8, herbMushroom: 24, herbHenbane: 40, herbBelladonna: 56, herbPoppy: 72 };
+/** 섬유 아이콘 x (Fibres Plants 시트 y=64 줄, 8×8) */
+const FIBER_ICON_X: Record<string, number> = { fiberLinen: 8, fiberCotton: 24, fiberHemp: 40, fiberRamie: 56, fiberAgave: 72 };
+/** 꽃 아이콘 x (Green_Forest 꽃 덤불 y=32 줄, 8×8) */
+const FLOWER_ICON_X: Record<string, number> = { flowerCornflower: 120, flowerPink: 224, flowerBriar: 328, flowerMarigold: 432 };
+const logIcons = new Map<string, HTMLCanvasElement | HTMLImageElement>();
+function logIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: number } | null {
+  const sheet = SHEET.craftLogging;
+  if (!sheet) return null;
+  const tint = LOG_TINT[id];
+  if (!tint) return { im: sheet, sx: LOG_ICON_X[id] };
+  let c = logIcons.get(id);
+  if (!c) {
+    const [cv, g] = canvas(6, 8);
+    g.drawImage(sheet, LOG_ICON_X[id], 104, 6, 8, 0, 0, 6, 8);
+    c = recolor(cv, tint);
+    logIcons.set(id, c);
+  }
+  return { im: c, sx: 0 };
+}
+
 /** 이 아이템에 대응하는 Minifantasy 스프라이트 이름 (없으면 undefined) */
 export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
 
 /** 이 아이템에 그릴 그림이 있나 */
-export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || hasPixelIcon(id);
+export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || hasPixelIcon(id);
 
 /** 아이템 아이콘을 (x, y)에 8×8로 그린다. 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
@@ -63,6 +96,31 @@ export function drawItemIcon(id: string, x: number, y: number) {
   if (fRect) {
     const im = SHEET.fishIcons ?? lazyImage('world/fish_icons.png');
     if (im) ctx.drawImage(im, fRect[0], fRect[1], fRect[2], fRect[3], Math.round(x), Math.round(y), 8, 8);
+    return;
+  }
+  if (id in FIBER_ICON_X) {
+    const im = SHEET.craftFibres;
+    if (im) ctx.drawImage(im, FIBER_ICON_X[id], 64, 8, 8, Math.round(x), Math.round(y), 8, 8);
+    return;
+  }
+  if (id in FLOWER_ICON_X) {
+    const im = SHEET.flowerBushes;
+    if (im) ctx.drawImage(im, FLOWER_ICON_X[id], 32, 8, 8, Math.round(x), Math.round(y), 8, 8);
+    return;
+  }
+  if (id in HERB_ICON_X) {
+    const im = SHEET.craftHerbs;
+    if (im) ctx.drawImage(im, HERB_ICON_X[id], 64, 8, 8, Math.round(x), Math.round(y), 8, 8);
+    return;
+  }
+  if (id in ORE_ICON_X) {
+    const im = SHEET.craftMining;
+    if (im) ctx.drawImage(im, ORE_ICON_X[id], 114, 6, 5, Math.round(x) + 1, Math.round(y) + 2, 6, 5);
+    return;
+  }
+  if (id in LOG_ICON_X) {
+    const icon = logIcon(id);
+    if (icon) ctx.drawImage(icon.im, icon.sx, icon.sx ? 104 : 0, 6, 8, Math.round(x) + 1, Math.round(y), 6, 8);
     return;
   }
   const cell = CROP_CELL[id];

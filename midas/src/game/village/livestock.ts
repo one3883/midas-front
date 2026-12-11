@@ -5,8 +5,8 @@ import { J } from '../core/korean';
 import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
-import { B, BARN_LOTS, I, OUTDOOR_H, W, bidA, crematorium, dynamicGround, houses, indoor, pass, tile, underArt } from '../map/map';
+import type { BarnSite, Building, FarmAnimal, LivestockKind, Npc } from '../core/types';
+import { B, BARN_LOTS, BARN_ROOM, I, OUTDOOR_H, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
@@ -19,6 +19,7 @@ import { canSee } from '../units/awareness';
 import { family, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from './farmEconomy';
+import { rumor } from './rumor';
 import { noteMinorCrime } from './federation';
 import { LIVESTOCK_LABELS } from './households';
 
@@ -36,6 +37,10 @@ export const LIVESTOCK_CAP: Record<LivestockKind, number> = {
   cow: 4,
 };
 
+/** 목수에게 주인공 축사를 맡기는 값 (닢)과 공사 기간 (10일) */
+export const PLAYER_BARN_COST = 50;
+export const PLAYER_BARN_MINS = 10 * 1440;
+
 /** 집 h의 보유 가축 수를 실제 G.animals 개체 수에 맞춘다 */
 export function syncHouseLivestock(h: Building) {
   const counts: Partial<Record<LivestockKind, number>> = {};
@@ -49,6 +54,8 @@ export function syncHouseLivestock(h: Building) {
 }
 
 function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
+  // 지도의 축사 터는 주인공 축사 자리다. 다른 집 축사는 그 둘레에 세우지 않는다
+  if (BARN_LOTS.some((l) => bx < l.x + l.w + 1 && bx + w + 1 > l.x && by < l.y + l.h + 1 && by + h + 1 > l.y)) return false;
   if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= OUTDOOR_H - 3) return false;
   if (Math.max(Math.abs(bx + w / 2 - crematorium[0]), Math.abs(by + h / 2 - crematorium[1])) <= 4) return false;
   for (const other of G.barns) {
@@ -87,6 +94,7 @@ export const barnDoor = (s: BarnSite): [number, number] => [s.x + (s.w >> 1), s.
 /** 축사 부지를 벽·문·바닥이 있는 실제 건물로 세운다 (새로 지을 때 & 저장 불러오기 때) */
 export function applyBarnBuilding(site: BarnSite): Building {
   if (site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx) return B[site.bid];
+  if (site.warp && BARN_ROOM) return applyWarpBarn(site, BARN_ROOM);
   const bid = B.length;
   const [doorX, doorY] = barnDoor(site);
   const floors: [number, number][] = [];
@@ -113,6 +121,40 @@ export function applyBarnBuilding(site: BarnSite): Building {
   return b;
 }
 
+/** 목수가 지어 준 주인공 축사: 터는 벽과 문만 두고(바깥 그림은 render.ts), 문을 Farm 헛간 워프 방과 잇는다 */
+function applyWarpBarn(site: BarnSite, room: NonNullable<typeof BARN_ROOM>): Building {
+  const bid = B.length;
+  const [doorX, doorY] = barnDoor(site);
+  for (let dy = 0; dy < site.h; dy++) {
+    for (let dx = 0; dx < site.w; dx++) {
+      const i = I(site.x + dx, site.y + dy);
+      if (!dynamicGround.has(i)) dynamicGround.set(i, tile[i]);
+      bidA[i] = bid;
+      tile[i] = site.x + dx === doorX && site.y + dy === doorY ? DOOR : WALL;
+    }
+  }
+  for (let y = room.y; y < room.y + room.h; y++) for (let x = room.x; x < room.x + room.w; x++) bidA[I(x, y)] = bid;
+  const [ex, ey] = room.exit;
+  warpIn.set(I(doorX, doorY), [ex, ey]);
+  warpOut.set(I(ex, ey), [doorX, doorY]);
+  dynamicWarps.add(I(doorX, doorY));
+  dynamicWarps.add(I(ex, ey));
+  const owner = B[site.homeIdx];
+  const b: Building = {
+    id: bid,
+    name: (owner?.name ?? '농가') + ' 축사',
+    door: [doorX, doorY],
+    floors: room.floors.map(([x, y]): [number, number] => [x, y]),
+    money: 0,
+    hunger: 0,
+    barnFor: site.homeIdx,
+    warp: { x: room.x, y: room.y, w: room.w, h: room.h, exit: [ex, ey] },
+  };
+  B.push(b);
+  site.bid = bid;
+  return b;
+}
+
 /** 축사 건물 (없으면 undefined) */
 export const barnBuilding = (site: BarnSite): Building | undefined =>
   site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx ? B[site.bid] : undefined;
@@ -124,15 +166,9 @@ export function ensureBarnForHouse(h: Building): BarnSite | null {
     existing.big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
     return existing;
   }
+  // 주인공 축사는 저절로 서지 않는다. 목수에게 값을 치르고 지어 달라고 해야 한다 (orderPlayerBarn)
+  if (h === P.home) return null;
   const [dx, dy] = h.door;
-  // 지도에 정해 둔 축사 터가 문에서 30칸 안에 비어 있으면 거기에 먼저 세운다
-  for (const lot of BARN_LOTS) {
-    if (Math.hypot(lot.x + lot.w / 2 - dx, lot.y + lot.h / 2 - dy) > 30 || !spotFitsBarn(lot.x, lot.y, lot.w, lot.h)) continue;
-    const site: BarnSite = { homeIdx: h.id, x: lot.x, y: lot.y, w: lot.w, h: lot.h, big: (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0 };
-    G.barns.push(site);
-    applyBarnBuilding(site);
-    return site;
-  }
   for (const [w, bh] of BARN_SIZES) {
     let bestX = -1;
     let bestY = -1;
@@ -281,7 +317,7 @@ export function stepAnimalsMorning() {
   }
 
   for (const h of houses) {
-    if (!family(h).length) continue;
+    if (!family(h).length && h !== P.home) continue; // 6장부터 주인공은 혼자 산다. 주인공 축사는 그래도 돌아간다
     ensureHouseFields(h);
     const cows = G.animals.filter((a) => a.homeIdx === h.id && a.kind === 'cow');
     const sheep = G.animals.filter((a) => a.homeIdx === h.id && a.kind === 'sheep');
@@ -433,6 +469,7 @@ export function buyLivestockForHouse(h: Building, kind: LivestockKind, sellerHom
   const price = LIVESTOCK_PRICES[kind];
   const cur = G.animals.filter((a) => a.homeIdx === h.id && a.kind === kind).length;
   if (cur >= LIVESTOCK_CAP[kind]) return false;
+  if (!ensureBarnForHouse(h)) return false; // 들일 축사가 없으면 값도 치르지 않는다
   if (isPlayerPay) {
     if (G.money < price) return false;
     G.money -= price;
@@ -472,4 +509,49 @@ export function sellLivestockFromHouse(h: Building, kind: LivestockKind, buyerHo
   }
   log(`${LIVESTOCK_LABELS[kind]} 1마리를 시장에 넘기고 ${refund}닢을 받았다.`);
   return true;
+}
+
+/** 주인공 축사 상태: 없음 / 목수가 짓는 중 / 다 지음 */
+export function playerBarnState(): 'none' | 'building' | 'done' {
+  if (G.barns.some((b) => b.homeIdx === P.home.id)) return 'done';
+  return G.barnOrder ? 'building' : 'none';
+}
+
+/** 목수 carp에게 값을 치르고 주인공 집 옆 축사 터에 축사를 맡긴다. 열흘 뒤 완공 (stepBarnOrder) */
+export function orderPlayerBarn(carp: Npc): { ok: boolean; msg: string } {
+  const state = playerBarnState();
+  if (state === 'done') return { ok: false, msg: '이미 집 옆에 축사가 있다.' };
+  if (state === 'building') return { ok: false, msg: '축사 공사가 벌써 한창이다.' };
+  if (!BARN_LOTS.length || !BARN_ROOM) return { ok: false, msg: '축사를 세울 터가 없다.' };
+  if (G.money < PLAYER_BARN_COST) return { ok: false, msg: `돈이 모자란다. ${PLAYER_BARN_COST}닢이 든다.` };
+  G.money -= PLAYER_BARN_COST;
+  ensureHouseFields(carp.home);
+  carp.home.money += PLAYER_BARN_COST;
+  carp.home.dailyEarned = (carp.home.dailyEarned ?? 0) + PLAYER_BARN_COST;
+  G.barnOrder = { startedAt: G.mins, finishAt: G.mins + PLAYER_BARN_MINS, carpenterId: carp.id };
+  log(`${J(who(carp), '에게', '에게')} ${PLAYER_BARN_COST}닢을 치르고 집 옆 축사 터에 축사를 맡겼다. 열흘이면 다 짓는다.`);
+  rumor('주인공 집 옆 빈터에 목수가 축사 기둥을 세우기 시작했대.');
+  return { ok: true, msg: `${PLAYER_BARN_COST}닢을 치렀다. 열흘 뒤면 축사가 선다.` };
+}
+
+/** 맡긴 축사가 다 지어질 때가 되면 축사 터에 축사를 세운다 (매 턴, world.ts) */
+export function stepBarnOrder() {
+  const order = G.barnOrder;
+  if (!order || G.mins < order.finishAt) return;
+  G.barnOrder = null;
+  const lot = BARN_LOTS[0];
+  if (!lot || !BARN_ROOM || G.barns.some((b) => b.homeIdx === P.home.id)) return;
+  const site: BarnSite = { homeIdx: P.home.id, x: lot.x, y: lot.y, w: lot.w, h: lot.h, big: true, warp: true };
+  G.barns.push(site);
+  applyBarnBuilding(site);
+  // 터 위에 서 있던 사람은 문 앞으로 비켜 선다
+  const [doorX, doorY] = barnDoor(site);
+  const onLot = (x: number, y: number) => x >= lot.x && x < lot.x + lot.w && y >= lot.y && y < lot.y + lot.h;
+  if (onLot(P.x, P.y)) [P.x, P.y] = [doorX, doorY + 1];
+  for (const n of G.npcs) if (onLot(n.x, n.y)) {
+    [n.x, n.y] = [doorX, doorY + 1];
+    n.path = [];
+  }
+  log('목수가 집 옆 축사를 다 지었다. 장터 좌판에서 가축을 사 들일 수 있다.');
+  rumor('주인공 집 옆에 빨간 축사가 섰대.');
 }

@@ -735,6 +735,15 @@ export interface BarnSite {
   big: boolean;
   /** 축사 건물의 B 인덱스 (저장 불러오기 때 같은 순서로 다시 세운다) */
   bid?: number;
+  /** 목수가 지어 준 주인공 축사: 문이 Farm 헛간 워프 방(map.ts BARN_ROOM)으로 이어진다 */
+  warp?: boolean;
+}
+
+/** 주인공이 목수에게 맡긴 축사 공사 (village/livestock.ts orderPlayerBarn) */
+export interface BarnOrder {
+  startedAt: number;
+  finishAt: number;
+  carpenterId: number;
 }
 
 /** 마을에 실제로 배치되어 거닐고 번식하며 산물을 내는 가축 한 마리 */

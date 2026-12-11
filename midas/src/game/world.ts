@@ -47,7 +47,8 @@ import { stepScars } from './village/chronicle';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
-import { stepAnimals } from './village/livestock';
+import { stepAnimals, stepBarnOrder } from './village/livestock';
+import { regrowGathered } from './rules/gathering';
 
 /**
  * 전투 중의 시간 (1라운드마다 한 번).
@@ -130,6 +131,7 @@ export function stepWorld() {
   hiddenLifeTurn(d, t);
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
   stepConstructions(); // 남쪽 새터 새집 완공 처리 (village/construction.ts)
+  stepBarnOrder(); // 목수에게 맡긴 주인공 축사 완공 (village/livestock.ts)
   stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)
   stepAnimals(); // 마굿간 가축 배회 (village/livestock.ts)
 
@@ -148,6 +150,7 @@ export function stepWorld() {
     G.weather = pickWeather(d, eventRandom());
     stepConfidantsMidnight(d); // 깊이 아는 이웃 명단: 사라진 사람 자리 비우기, 빈자리 채우기
     stepScars(); // 새로 잃은 몸을 흉터와 사연으로 남긴다 (village/chronicle.ts)
+    regrowGathered(); // 벤 지 오래된 나무가 다시 자라고, 캔 광맥이 다시 드러난다 (rules/gathering.ts)
     // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
     for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);
     const { wilted, died } = growFarmOvernight(G.weather);

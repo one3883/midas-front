@@ -203,6 +203,29 @@ for (let y = 0; y < H; y++) {
 const warpByName = new Map(places.filter((p) => p.type === 'warp').map((p) => [p.name, rectOf(p)]));
 const warpExitByName = new Map(places.filter((p) => p.type === 'warpExit').map((p) => [p.name, [Math.floor(Number(p.x) / tileSize), Math.floor(Number(p.y) / tileSize)] as Pos]));
 
+/** 워프 방 사각형 안에서 출구 바로 위 칸부터 걸어 닿는 바닥 칸 (그림 소품·벽은 막고, 생성기가 연 walk 칸은 지난다) */
+function warpRoomFloors(warpR: { x: number; y: number; w: number; h: number }, ex: number, ey: number): Set<number> {
+  const seen = new Set<number>();
+  const start = I(ex, ey - 1);
+  const inWarp = (cx: number, cy: number) => cx >= warpR.x && cx < warpR.x + warpR.w && cy >= warpR.y && cy < warpR.y + warpR.h;
+  const open = (i: number) => grass[i] && ((!structures[i] && !props[i]) || walkCells.has(i));
+  if (!inWarp(ex, ey - 1) || !open(start)) return seen;
+  seen.add(start);
+  const q = [start];
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi], cx = c % W, cy = (c / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!inWarp(nx, ny)) continue;
+      const ni = I(nx, ny);
+      if (seen.has(ni) || !open(ni) || (nx === ex && ny === ey)) continue;
+      seen.add(ni);
+      q.push(ni);
+    }
+  }
+  return seen;
+}
+
 function room(name: string, fallbackW = 5, fallbackH = 5): Building {
   const rawDoor = place(name);
   let doorY = rawDoor[1];
@@ -234,25 +257,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
     // 워프 실내: 바깥 건물 외형은 WALL/지붕으로 유지하고, y >= OUTDOOR_H의 Premade_Interior 방을 실내로 연결한다
     if (comp) for (const c of comp) structBid[c] = b.id;
     const [ex, ey] = warpEx;
-    const seen = new Set<number>();
-    const start = I(ex, ey - 1);
-    const inWarp = (cx: number, cy: number) => cx >= warpR.x && cx < warpR.x + warpR.w && cy >= warpR.y && cy < warpR.y + warpR.h;
-    const open = (i: number) => grass[i] && ((!structures[i] && !props[i]) || walkCells.has(i));
-    if (inWarp(ex, ey - 1) && open(start)) {
-      seen.add(start);
-      const q = [start];
-      for (let qi = 0; qi < q.length; qi++) {
-        const c = q[qi], cx = c % W, cy = (c / W) | 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = cx + dx, ny = cy + dy;
-          if (!inWarp(nx, ny)) continue;
-          const ni = I(nx, ny);
-          if (seen.has(ni) || !open(ni) || (nx === ex && ny === ey)) continue;
-          seen.add(ni);
-          q.push(ni);
-        }
-      }
-    }
+    const seen = warpRoomFloors(warpR, ex, ey);
     for (let cy = warpR.y; cy < warpR.y + warpR.h; cy++) {
       for (let cx = warpR.x; cx < warpR.x + warpR.w; cx++) {
         const i = I(cx, cy);
@@ -402,9 +407,84 @@ export const BASE_HOUSES_COUNT = houses.length;
 export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'lot').map(rectOf);
 
+/** 벌목 나무 (지도의 type loggingTree 점, 이름이 나무 종류). 밑동 칸은 '충돌' 층이 TREE로 막고, 그림은 render/loggingTrees.ts가 계절 색으로 그린다 */
+export type LogTreeKind = 'oak' | 'hickory' | 'pine' | 'willow' | 'birch';
+export const LOGGING_TREES: readonly { x: number; y: number; kind: LogTreeKind }[] =
+  places.filter(p => p.type === 'loggingTree').map(p => ({
+    x: Math.floor(Number(p.x) / tileSize),
+    y: Math.floor(Number(p.y) / tileSize),
+    kind: p.name as LogTreeKind,
+  }));
+
+/** 광맥 (지도의 type oreNode 점, 이름이 광석). 지역마다 하나: 바이킹 철, 요정 주석, 남서 구리, 남동 석탄. 칸은 '충돌' 층이 막는다 (rules/gathering.ts) */
+export type OreKind = 'coal' | 'tin' | 'iron' | 'copper';
+export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] =
+  places.filter(p => p.type === 'oreNode').map(p => ({
+    x: Math.floor(Number(p.x) / tileSize),
+    y: Math.floor(Number(p.y) / tileSize),
+    ore: p.name as OreKind,
+  }));
+
+/** 약초 (지도의 type herbNode 점, 이름이 약초): 바이킹 사리풀, 요정 심연 버섯·벨라돈나, 남서 양귀비, 남동 만드라고라. 작은 풀이라 칸을 막지 않는다 */
+export type HerbKind = 'henbane' | 'mushroom' | 'belladonna' | 'poppy' | 'mandrake';
+export const HERB_NODES: readonly { x: number; y: number; herb: HerbKind }[] =
+  places.filter(p => p.type === 'herbNode').map(p => ({
+    x: Math.floor(Number(p.x) / tileSize),
+    y: Math.floor(Number(p.y) / tileSize),
+    herb: p.name as HerbKind,
+  }));
+
+/** 꽃 덤불 (지도의 type flowerNode 점, 이름이 꽃). 지역마다 하나: 바이킹 수레국화, 요정 심연 패랭이꽃, 남서 금잔화, 남동 들장미. 칸을 막지 않는다 */
+export type FlowerKind = 'cornflower' | 'pink' | 'marigold' | 'briar';
+export const FLOWER_NODES: readonly { x: number; y: number; flower: FlowerKind }[] =
+  places.filter(p => p.type === 'flowerNode').map(p => ({
+    x: Math.floor(Number(p.x) / tileSize),
+    y: Math.floor(Number(p.y) / tileSize),
+    flower: p.name as FlowerKind,
+  }));
+
+/** 섬유 식물 (지도의 type fiberNode 점, 이름이 식물): 바이킹 아마·대마, 요정 심연 모시풀, 남서 목화, 남동 용설란. 칸을 막지 않는다 */
+export type FiberKind = 'linen' | 'cotton' | 'hemp' | 'ramie' | 'agave';
+export const FIBER_NODES: readonly { x: number; y: number; fiber: FiberKind }[] =
+  places.filter(p => p.type === 'fiberNode').map(p => ({
+    x: Math.floor(Number(p.x) / tileSize),
+    y: Math.floor(Number(p.y) / tileSize),
+    fiber: p.name as FiberKind,
+  }));
+
+/** 벨 수 있는 큰 나무: 남서 단풍나무(maple)·남동 고목(ancient)·마른 고목(deadwood). 생성기가 지도 그림에 굽지 않고 남긴다.
+ *  px·py·w·h = 그림 자리(픽셀), sx = 계절 나무 시트(world/big_trees*.png)의 가로 자리, base = 밑동 칸을 감싼 네모(칸).
+ *  밑동 칸은 지도 층이 막고(소품·구조물), 그늘 칸은 '나무 그늘' walk로 지나간다 */
+export type BigTreeKind = 'maple' | 'ancient' | 'deadwood';
+export const BIG_TREES: readonly { id: number; kind: BigTreeKind; sx: number; px: number; py: number; w: number; h: number; base: { x: number; y: number; w: number; h: number } | null }[] =
+  places.filter(p => p.type === 'bigTree').map(p => {
+    const [kind, sx, , id] = p.name.split(':');
+    const b = places.find(q => q.type === 'bigTreeBase' && q.name === id); // 밑동이 가늘어 막은 칸이 없는 나무는 벨 수 없다(그림만)
+    return { id: Number(id), kind: kind as BigTreeKind, sx: Number(sx), px: Number(p.x), py: Number(p.y), w: Number(p.width), h: Number(p.height), base: b ? rectOf(b) : null };
+  });
+
 /** 축사 터 (지도의 '축사 터'(type barnLot) 오브젝트). 가까운 집의 축사를 여기에 먼저 세운다 (village/livestock.ts) */
 export const BARN_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'barnLot').map(rectOf);
+
+/** 주인공 축사 실내 방 (생성기 '주인공 축사' warp, Farm 헛간 그림). 바깥 축사는 없고, 목수가 축사 터에 지어 주면
+ *  village/livestock.ts applyBarnBuilding이 축사 문과 이 방을 잇는다. 그 전에는 아무도 들어갈 수 없다 */
+export const BARN_ROOM: { x: number; y: number; w: number; h: number; exit: Pos; floors: Pos[] } | null = (() => {
+  const r = warpByName.get('주인공 축사');
+  const ex = warpExitByName.get('주인공 축사 출구');
+  if (!r || !ex) return null;
+  const seen = warpRoomFloors(r, ex[0], ex[1]);
+  const floors: Pos[] = [];
+  for (let cy = r.y; cy < r.y + r.h; cy++) for (let cx = r.x; cx < r.x + r.w; cx++) {
+    const i = I(cx, cy);
+    if (seen.has(i)) { tile[i] = FLOOR; floors.push([cx, cy]); }
+    else tile[i] = props[i] ? STALL : WALL;
+  }
+  tile[I(ex[0], ex[1])] = DOOR;
+  return { ...r, exit: ex, floors };
+})();
+/** 게임 중에 이은 워프 문 칸 (축사). 새 게임·불러오기 때 지운다 */
+export const dynamicWarps = new Set<number>();
 
 /** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
 /** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
@@ -418,6 +498,9 @@ export function resetDynamicBuildings() {
     bidA[i] = -1;
   }
   dynamicGround.clear();
+  for (const i of dynamicWarps) { warpIn.delete(i); warpOut.delete(i); }
+  dynamicWarps.clear();
+  if (BARN_ROOM) for (let cy = BARN_ROOM.y; cy < BARN_ROOM.y + BARN_ROOM.h; cy++) for (let cx = BARN_ROOM.x; cx < BARN_ROOM.x + BARN_ROOM.w; cx++) bidA[I(cx, cy)] = -1;
   for (const lot of SOUTH_BUILD_LOTS) {
     for (let dy = 0; dy < lot.h; dy++) {
       for (let dx = 0; dx < lot.w; dx++) {

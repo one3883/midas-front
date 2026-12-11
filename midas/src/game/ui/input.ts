@@ -47,6 +47,8 @@ import { log } from './log';
 import { markMove, moveMark } from './moveMark';
 import { sleepRunning } from '../player/sleepRun';
 import { canSleep, sleep } from '../player/stamina';
+import { tryGather } from '../player/gathering';
+import { gatherTargetAt } from '../rules/gathering';
 
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
@@ -265,7 +267,7 @@ export function farmButton() {
       startFishing();
     } else if (nearAni?.hasProduct) {
       animalHandWork(harvestAnimalByPlayer(nearAni));
-    } else workFarm(P, farmTarget(P));
+    } else if (!tryGather(P)) workFarm(P, farmTarget(P)); // 나무 밑동·광맥을 바라보면 도끼질·곡괭이질 (player/gathering.ts)
   }
 }
 
@@ -398,7 +400,7 @@ function tapMap(bx: number, by: number) {
   walkTo(
     () => goal,
     () => P.x === goal[0] && P.y === goal[1],
-    () => { if (tile[I(x, y)] === WELL || fieldDebris[tile[I(x, y)]] || farmTap) P.facing = [x - P.x, y - P.y]; },
+    () => { if (tile[I(x, y)] === WELL || fieldDebris[tile[I(x, y)]] || farmTap || gatherTargetAt(I(x, y))) P.facing = [x - P.x, y - P.y]; },
   );
 }
 

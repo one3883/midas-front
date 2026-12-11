@@ -15,6 +15,7 @@ import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
+import { gatherLabelAhead } from '../player/gathering';
 import { fishing, fishingActive, fishingSpot } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
 import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
@@ -52,6 +53,8 @@ import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
+/** 손가락으로 누르는 화면(휴대폰·태블릿)인가. 아니면(PC 마우스) 행동 버튼을 그리지 않고 키로 한다 */
+const TOUCH_UI = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const DARK_BG = 'rgba(0,0,0,.72)';
 
 /** 글자가 들어가는 HUD 상자: 반투명 검은 바탕 (왼쪽 위 날짜 패널만 나무 판을 쓴다) */
@@ -645,26 +648,33 @@ function drawExploreBar() {
   drawHotbar(hotX, hotY);
 
   const actY = hotY - BTN_H - 14; // 핫바 위 손에 든 물건 이름 줄 위
-  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일)은 PC와 터치 화면 모두 그린다. 키로도 된다
-  // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일)
-  const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
-    ['talk', '말 걸기', talkButton, { icon: 'iconMessage', font: 7, dark: true }],
-    ['atk', '공격', attackButton, { icon: 'iconSwords', font: 7, dark: true }],
-    ['wait', '기다리기', waitButton, { icon: 'iconCheck', font: 7, dark: true }],
+  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일)은 터치 화면에서만 그린다. PC는 키로 한다
+  // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일). 상황 따라 바뀌는 잠자기·밭일만 누를 수 없는 글자로 알려 준다
+  if (!TOUCH_UI) {
+    const farm = farmActionLabel();
+    const hints = [canSleep() ? 'R 잠자기' : '', farm ? `E ${farm}` : ''].filter(Boolean).join('  ·  ');
+    if (hints) pillText(hints, BASE_W - 28 - textWidth(hints, 7), actY + 4, 7, INK);
+    return;
+  }
+  // 터치 화면: 글자 없이 그림만 있는 작은 버튼으로 화면을 덜 가린다
+  const items: [string, () => void, Parameters<typeof button>[5]][] = [
+    ['talk', talkButton, { icon: 'iconMessage', dark: true }],
+    ['atk', attackButton, { icon: 'iconSwords', dark: true }],
+    ['wait', waitButton, { icon: 'iconCheck', dark: true }],
   ];
-  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', font: 7, dark: true }]);
+  if (canSleep()) items.unshift(['sleep', sleep, { icon: 'iconStamina', dark: true }]);
   let rx = BASE_W - 26; // 두루마리 독 왼쪽
   const waitRight = rx - 2; // 기다리기 버튼 오른쪽 끝 (밭일 버튼을 그 밑에 붙인다)
   for (let i = items.length - 1; i >= 0; i--) {
-    const [id, label, fn, o] = items[i];
-    rx -= buttonWidth(label, o) + 2;
-    button(id, rx, actY, label, fn, o);
+    const [id, fn, o] = items[i];
+    rx -= buttonWidth('', o) + 2;
+    button(id, rx, actY, '', fn, o);
   }
 
   const label = farmActionLabel();
   if (label) {
     // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다
-    const farmText = label + ' E';
+    const farmText = label;
     const fw = buttonWidth(farmText, { font: 7 });
     const fx = waitRight - fw;
     const below = fx >= hotX + HOTBAR_W + 2;
@@ -698,7 +708,8 @@ function farmActionLabel(): string {
   const animalLabel = nearAni?.hasProduct
     ? (nearAni.kind === 'cow' ? '우유 짜기' : nearAni.kind === 'sheep' ? '양털 깎기' : '달걀 줍기')
     : '';
-  return carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
+  const chopLabel = gatherLabelAhead(P);
+  return carryLabel ?? (fishLabel || (relic ? RELICS[relic].useLabel : animalLabel || chopLabel || (debris && debris.tool === tool ? debris.action : tool ? labels[tool] : '')));
 }
 
 function drawCombatBar() {

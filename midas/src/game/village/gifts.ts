@@ -1,6 +1,7 @@
 // 선물과 취향 (설계: docs/npc-ai.md "선물과 취향").
 // 취향은 저장하지 않는다. 사람 id로 늘 같은 답이 나오게 계산한다 (hash01).
 // 선물값 = 취향 + 형편(굶는 집에 먹을 것) + 때(겨울에 굳은 몸) × 이번 주 받은 횟수로 줄어듦.
+// 꽃(성 밖에서 꺾어 온 것, rules/gathering.ts)도 줄 수 있다. 사람마다 좋아하는 꽃이 하나 있고(좋아함), 다른 꽃은 그저 그렇다.
 // 받은 먹을 것은 그 집 곳간·재고에 실제로 들어가고, 그날 저녁에 먹히면 식구 마음이 풀린다.
 
 import giftData from '../../../data/dialogue/gifts.json';
@@ -20,6 +21,7 @@ import { recordPlayerBond } from './lifeStories';
 import { refreshVillageShortages } from '../rules/trade';
 import { rumor } from './rumor';
 import { setCallback } from './callbacks';
+import { FLOWER_ITEMS } from '../rules/gathering';
 import { gruffGiftLine } from './quirks';
 
 export type Tone = 'blunt' | 'plain' | 'warm';
@@ -29,11 +31,17 @@ interface GiftLines {
   react: Record<ReactKey, Record<Tone, string[]>>;
   dislikeReason: Record<string, string[]>;
   tasteHint: string[];
+  /** 꽃을 받았을 때 (좋아하는 꽃 / 다른 꽃) */
+  flower: Record<'liked' | 'neutral', Record<Tone, string[]>>;
 }
 const LINES = giftData as unknown as GiftLines;
 
-/** 선물할 수 있는 물건: 작물 5종 + 가축 산물·가공품·공산품 */
-export const GIFT_ITEMS: string[] = [...CROP_IDS.filter((id) => !CROPS[id].sky), ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
+/** 취향을 고르는 물건: 작물 5종 + 가축 산물·가공품·공산품. 꽃은 따로 고른다(이 목록이 바뀌면 모든 사람의 취향이 바뀌므로 꽃을 섞지 않는다) */
+const TASTE_ITEMS: string[] = [...CROP_IDS.filter((id) => !CROPS[id].sky), ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
+const FLOWERS: readonly string[] = FLOWER_ITEMS;
+export const isFlowerItem = (id: string) => FLOWERS.includes(id);
+/** 선물할 수 있는 물건: 취향 물건 + 꽃 4종 */
+export const GIFT_ITEMS: string[] = [...TASTE_ITEMS, ...FLOWERS];
 
 /** 직업마다 반기는 것 (일감이 되거나, 몸 쓰는 일에 든든한 것) */
 const JOB_LIKES: Record<string, string[]> = {
@@ -60,6 +68,8 @@ export interface Taste {
   liked: string[];
   disliked: string;
   dislikeWhy: 'forest_hound' | 'default';
+  /** 좋아하는 꽃 */
+  flower: string;
 }
 
 const pickBy = (list: string[], n: Npc, salt: number) => list[Math.floor(hash01(n.id, salt, 71) * list.length)];
@@ -67,21 +77,22 @@ const pickBy = (list: string[], n: Npc, salt: number) => list[Math.floor(hash01(
 /** 그 사람의 취향. 함께 겪은 일 → 직업 → 고향 작물 순서로 정해진다 */
 export function tasteOf(n: Npc): Taste {
   const hound = n.life?.sharedTag === 'forest_hound';
-  const disliked = hound ? 'meat' : pickBy(GIFT_ITEMS, n, 1);
+  const disliked = hound ? 'meat' : pickBy(TASTE_ITEMS, n, 1);
   const liked: string[] = [];
   const add = (id: string) => {
     if (id !== disliked && !liked.includes(id)) liked.push(id);
   };
   add(pickBy(CROP_IDS.filter((id) => !CROPS[id].sky), n, 2)); // 고향 작물 하나
   for (const id of JOB_LIKES[n.job] ?? []) add(id);
-  for (let k = 3; liked.length < 2 && k < 20; k++) add(pickBy(GIFT_ITEMS, n, k));
+  for (let k = 3; liked.length < 2 && k < 20; k++) add(pickBy(TASTE_ITEMS, n, k));
   liked.length = Math.min(liked.length, 3);
   const pool = LOVED_POOL.filter((id) => id !== disliked && !liked.includes(id));
-  return { loved: pickBy(pool, n, 30), liked, disliked, dislikeWhy: hound ? 'forest_hound' : 'default' };
+  return { loved: pickBy(pool, n, 30), liked, disliked, dislikeWhy: hound ? 'forest_hound' : 'default', flower: pickBy([...FLOWERS], n, 40) };
 }
 
 export function tasteKindOf(n: Npc, id: string): TasteKind {
   const t = tasteOf(n);
+  if (isFlowerItem(id)) return id === t.flower ? 'liked' : 'neutral';
   return id === t.loved ? 'loved' : id === t.disliked ? 'disliked' : t.liked.includes(id) ? 'liked' : 'neutral';
 }
 
@@ -150,8 +161,9 @@ export function giveGift(n: Npc, id: string): string | null {
 
   // 물건은 실제로 그 집에 들어간다
   ensureHouseFields(h);
+  // 꽃은 곳간·재고에 들지 않는다 (물에 꽂아 둘 뿐)
   if (CROPS[id]) addStock(h.pantry!, id, 1);
-  else h.goods![id] = (h.goods![id] ?? 0) + 1;
+  else if (GOODS[id]) h.goods![id] = (h.goods![id] ?? 0) + 1;
   if (eatenAtDinner(id)) {
     h.fromPlayer ??= {};
     h.fromPlayer[id] = (h.fromPlayer[id] ?? 0) + 1;
@@ -169,11 +181,12 @@ export function giveGift(n: Npc, id: string): string | null {
   if (isFood(id) || GOODS[id]) refreshVillageShortages();
   // 며칠 뒤 그 사람이 먼저 꺼낸다 (village/callbacks.ts). 싫어한 선물은 기억으로 남기지 않는다
   if (r.needed) setCallback(n, 'hungerHelp', { item: id });
-  else if (r.kind !== 'disliked') setCallback(n, 'gift', { item: id });
+  else if (r.kind !== 'disliked' && !isFlowerItem(id)) setCallback(n, 'gift', { item: id });
 
   const key: ReactKey = r.count >= 2 ? 'tooMany' : r.needed ? 'needed' : r.warmWinter ? 'warmWinter' : r.kind;
   const vars = { item: name, player: P.name, name: n.name };
-  let line = fill(rpick(LINES.react[key][toneOf(n)]), vars);
+  const flowerKey = isFlowerItem(id) && (key === 'liked' || key === 'neutral') ? key : null;
+  let line = fill(rpick(flowerKey ? LINES.flower[flowerKey][toneOf(n)] : LINES.react[key][toneOf(n)]), vars);
   if (r.kind === 'disliked' && key === 'disliked') line += ' ' + fill(rpick(LINES.dislikeReason[tasteOf(n).dislikeWhy]), vars);
   // 퉁명한데 아끼는 사람은 퉁명하게만 받는다 (속은 village/quirks.ts가 며칠 뒤 드러낸다)
   const gruff = gruffGiftLine(n, id, r.kind === 'disliked');

@@ -13,7 +13,7 @@ import { B, H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
 import { cropAt, growthFrame, isDead, isWilted, plantStage, ripeStageOf, type Crop } from '../map/crops';
 import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
-import { BANK, CREMATORIUM, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD } from '../map/tiles';
+import { BANK, CREMATORIUM, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD, fieldDebris } from '../map/tiles';
 import { SHEET, type Rect, canvas, cut, darken, recolor, tint } from './world';
 
 /** 8×8 타일 한 장의 시트 위치 */
@@ -155,6 +155,64 @@ function drawSoil(g: CanvasRenderingContext2D, soil: number) {
   }
 }
 
+// ───────── 밭 (Minifantasy Farm 밭 타일) ─────────
+// 흙 세 벌(48,40·48,48·48,56)과 가장자리가 울퉁불퉁한 3×3 테두리(64,104부터, 가운데 빈칸).
+// 테두리 그림의 풀은 투명하게 빼서, 밭 가장자리 밖으로는 그 밑 성 안 계절 풀밭(지도 그림)이 보이게 한다.
+// 가장자리 칸은 빠진 쪽 테두리 타일을 통째로 쓴다. 폭이나 높이가 한 칸인 밭만 반씩(4px) 양쪽 테두리를 붙인다
+const FARM_SOIL_Y = [40, 48, 56];
+let farmEdge: HTMLCanvasElement | null = null;
+function farmEdgeSheet(): HTMLCanvasElement | null {
+  if (farmEdge) return farmEdge;
+  if (!SHEET.farmTiles) return null;
+  farmEdge = cut('farmTiles', [64, 104, 24, 24]);
+  // 풀 색(초록) 픽셀은 투명하게 지운다
+  const g = farmEdge.getContext('2d')!;
+  const d = g.getImageData(0, 0, 24, 24);
+  for (let k = 0; k < d.data.length; k += 4) if (d.data[k + 1] > d.data[k] + 20 && d.data[k + 1] > d.data[k + 2] + 20) d.data[k + 3] = 0;
+  g.putImageData(d, 0, 0);
+  return farmEdge;
+}
+const isFieldTile = (t: number) => t === FIELD || t === HOME_FIELD || !!fieldDebris[t];
+/** 이웃 밭 칸 (1 위, 2 오른, 4 아래, 8 왼) */
+function fieldMask(i: number): number {
+  const x = i % W;
+  const y = (i / W) | 0;
+  return (y > 0 && isFieldTile(tile[i - W]) ? 1 : 0) | (x + 1 < W && isFieldTile(tile[i + 1]) ? 2 : 0)
+    | (y + 1 < H && isFieldTile(tile[i + W]) ? 4 : 0) | (x > 0 && isFieldTile(tile[i - 1]) ? 8 : 0);
+}
+/** 밭 칸 그림: 가장자리 밖은 투명. look = 0 그냥 밭, 1 간 흙, 2 물 준 흙, 3 버려진 밭 */
+function farmFieldImg(i: number, look: number): HTMLCanvasElement {
+  syncGroundSeason(); // 계절이 바뀌면 그림 상자를 비운다
+  const mask = fieldMask(i);
+  const v = vari[i] % 3;
+  const key = `farmField-${mask}-${v}-${look}`;
+  let c = groundCache.get(key);
+  if (c) return c;
+  const [cv, g] = canvas(8, 8);
+  const soil = SHEET.farmTiles;
+  const edge = farmEdgeSheet();
+  if (soil && edge) {
+    const up = mask & 1, right = mask & 2, down = mask & 4, left = mask & 8;
+    for (const [qx, qy] of [[0, 0], [4, 0], [0, 4], [4, 4]]) {
+      const cx = !left && (qx === 0 || right) ? 0 : !right && (qx === 4 || left) ? 2 : 1;
+      const cy = !up && (qy === 0 || down) ? 0 : !down && (qy === 4 || up) ? 2 : 1;
+      if (cx === 1 && cy === 1) g.drawImage(soil, 48 + qx, FARM_SOIL_Y[v] + qy, 4, 4, qx, qy, 4, 4);
+      else g.drawImage(edge, cx * 8 + qx, cy * 8 + qy, 4, 4, qx, qy, 4, 4);
+    }
+  }
+  // 흙 위에만 덧칠한다 (투명한 풀 자리는 그대로)
+  g.globalCompositeOperation = 'source-atop';
+  if (look === 1 || look === 2) drawSoil(g, look === 2 ? WATERED : TILLED);
+  else if (look === 3) {
+    g.fillStyle = 'rgba(196,170,120,.22)'; // 오래 버려져 마른 흙
+    g.fillRect(0, 0, 8, 8);
+  }
+  g.globalCompositeOperation = 'source-over';
+  c = cv;
+  groundCache.set(key, c);
+  return c;
+}
+
 function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   const season = syncGroundSeason();
   let c = groundCache.get(key);
@@ -201,7 +259,7 @@ export function groundImg(i: number): HTMLCanvasElement {
     case FIELD_ROCK:
     case FIELD_WEEDS:
     case FIELD_STUMP:
-      return base('abandoned', 'plains', DIRT[1]);
+      return farmFieldImg(i, 3);
     case WELL:
       return base('well', 'plains', DIRT[0], (g) => {
         g.fillStyle = '#52483e';
@@ -221,19 +279,9 @@ export function groundImg(i: number): HTMLCanvasElement {
         g.fillRect(1, 5, 6, 2);
       });
     case HOME_FIELD:
-      return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => drawSoil(g, farmSoil[i]));
     case FIELD:
-      if (farmSoil[i] > 0) {
-        return base('homeField' + farmSoil[i], 'plains', DIRT[1], (g) => drawSoil(g, farmSoil[i]));
-      }
-      return base('field' + (v % 3), 'plains', DIRT[v % 3], (g) => {
-        // 밭고랑: 흙을 조금 어둡게 하고 가로줄을 긋는다
-        g.fillStyle = 'rgba(40,20,10,.25)';
-        g.fillRect(0, 0, 8, 8);
-        g.fillStyle = 'rgba(30,14,6,.35)';
-        g.fillRect(0, 7, 8, 1);
-        g.fillRect(0, 3, 8, 1);
-      });
+      // Minifantasy Farm 밭 (farmFieldImg). 간 흙·물 준 흙은 그 위에 두둑·물기를 얹는다
+      return farmFieldImg(i, farmSoil[i] === WATERED ? 2 : farmSoil[i] >= TILLED ? 1 : 0);
     case ROAD:
     case STALL:
       return base('dirt' + (v % 3), 'plains', DIRT[v % 3]);
