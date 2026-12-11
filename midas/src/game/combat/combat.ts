@@ -22,7 +22,6 @@ import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
 import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
-import { addItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { transformChance, twistPlayer } from '../player/transform';
@@ -51,6 +50,7 @@ import { equipRelic } from '../player/relics';
 import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
+import { receive } from '../player/pickup';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -987,16 +987,16 @@ export function endCombat(res: CombatResult) {
       const meatN = r.kind === 'bear' ? 2 : r.kind === 'moose' || r.kind === 'beast' || r.kind === 'sixleg' || r.kind === 'squirrel' ? 1 : 0;
       const hideN = r.kind === 'bear' || r.kind === 'fox' || r.kind === 'badger' || r.kind === 'beast' || r.kind === 'sixleg' ? 1 : 0;
       const silver = r.kind === 'bear' || r.kind === 'moose' || r.kind === 'snake' ? 2 : r.kind === 'beast' || r.kind === 'sixleg' ? 1 : 0;
-      if (meatN) { addItem(P.inv, 'meat', meatN); got.push(`고기 ${meatN}덩이`); }
-      if (hideN) { addItem(P.inv, 'hide', hideN); got.push(`가죽 ${hideN}장`); }
+      if (meatN) { receive('meat', meatN); got.push(`고기 ${meatN}덩이`); }
+      if (hideN) { receive('hide', hideN); got.push(`가죽 ${hideN}장`); }
       if (silver) { G.money += silver; got.push(`${silver}닢`); }
       loot.push(`${r.name}: ${got.join(', ')}`);
     } else if (r.kind !== 'tw') {
       // 호수 짐승: 몸은 물속으로 가라앉고, 건질 수 있는 것만 건진다
       const meatN = r.kind === 'shark' || r.kind === 'kraken' ? 2 : r.kind === 'frogfolk' || r.kind === 'dolphin' ? 1 : 0;
       const hideN = r.kind === 'shark' ? 1 : 0;
-      if (meatN) addItem(P.inv, 'meat', meatN);
-      if (hideN) addItem(P.inv, 'hide', hideN);
+      if (meatN) receive('meat', meatN);
+      if (hideN) receive('hide', hideN);
       const got = [meatN ? `고기 ${meatN}덩이` : '', hideN ? `가죽 ${hideN}장` : ''].filter(Boolean);
       loot.push(got.length ? `${r.name}: ${got.join(', ')}` : `${r.name}: 가라앉았다`);
       if (r.kind === 'kraken') {

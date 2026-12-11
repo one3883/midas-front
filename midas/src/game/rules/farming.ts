@@ -1,12 +1,13 @@
 import { G } from '../core/state';
 import { J } from '../core/korean';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
-import { CROP_IDS, CROPS, WHEAT_ID, clearPlant, cropAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind, plantStage, ripeStageOf } from '../map/crops';
+import { CROP_IDS, CROPS, WHEAT_ID, clearPlant, cropAt, cropIdAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind, plantStage, ripeStageOf } from '../map/crops';
 import { B, H, I, W, tile } from '../map/map';
 import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import type { Player } from '../core/types';
-import { addItem, RELIC_FIRST } from '../player/inventory';
+import { addItem, BAG_FULL_MSG, hasRoom, ITEM_NAMES, RELIC_FIRST } from '../player/inventory';
+import { hash01 } from '../core/random';
 import { canSpendStamina, trySpendStamina } from './stamina';
 
 export const CAN_CAPACITY = 6;
@@ -93,10 +94,14 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
   const debris = fieldDebris[tile[i]];
   if (debris) {
     if (tool !== debris.tool) return fail(debris.hint);
+    if (!hasRoom(actor.inv, debris.item)) return fail(BAG_FULL_MSG); // 가방이 차면 걷어내지 않는다
     if (!pay(3, '밭일')) return fail(warning);
     if (dry) return done('');
     tile[i] = HOME_FIELD;
-    return done('걸리던 것을 걷어냈다. 그 아래 현자가 남긴 흙이 드러났다.');
+    // 나오는 개수(1~2)는 칸과 날로 정한다. 난수를 새로 뽑지 않는다
+    const n = 1 + Math.floor(hash01(i, dayOf(), 811) * 2);
+    addItem(actor.inv, debris.item, n);
+    return done(`${debris.cleared} ${ITEM_NAMES[debris.item]} ${n}${J(debris.unit, '을', '를')} 얻었다.`);
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
     if (dry) return done('');
@@ -128,6 +133,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
           : `${J(c.name, '이', '가')} 아직 하늘에 닿지 않았다. ${ripeStageOf(c) - plantStage[i]}일 더 자라야 한다.`);
       }
       if (isWilted(i)) return fail(`${J(c.name, '이', '가')} 시들어 간다. 오늘 안에 물을 줘야 한다.`);
+      if (!isDead(i) && !hasRoom(actor.inv, cropIdAt(i) ?? '')) return fail(BAG_FULL_MSG);
       if (dry) return isDead(i) || isRipe(i) ? done('') : fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);
       const res = sickleCropCell(i, season);
       if (!res) return fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);

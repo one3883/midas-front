@@ -8,6 +8,8 @@
 //   - 꽃 덤불(map.ts FLOWER_NODES): 바이킹 수레국화, 요정 패랭이꽃, 남서 금잔화, 남동 들장미. 약초와 같이 맨손으로 꺾고 겨울엔 시든다.
 //     팔지 않고 선물로 쓴다(village/gifts.ts: 사람마다 좋아하는 꽃이 하나 있다)
 //   - 섬유 식물(map.ts FIBER_NODES): 바이킹 아마·대마, 요정 모시풀, 남서 목화, 남동 용설란. 맨손으로 뜯고 겨울엔 시든다. 재봉사가 사 준다
+//   - 주인공 집 아래(스타듀밸리처럼 집 둘레에서 줍는 것): 나무(LOGGING_TREES의 homeTree, 잡목 '나무'), 큰 바위(map.ts BOULDERS, 2칸, 곡괭이로만 깨고
+//     돌이 많이 나온다. 가끔 석탄), 풀(map.ts GRASS_NODES, 맨손이나 낫, 겨울에도 뜯는다). 나무·돌은 목수, 풀은 재봉사가 사 준다
 // 다 치고 나면 그루터기·빈 바위가 남고(G.depleted: 대상 열쇠 칸 → 친 날), 대상마다 정한 날이 지나면 되살아난다.
 // 그루터기·빈 바위도 지나가지 못한다(타일은 그대로). 약초 자리는 원래 지나다닐 수 있다.
 // 플레이어 쪽 흐름(0.5초 동작, 소리, 턴, 사고팔기)은 player/gathering.ts가 맡는다. 여기서는 할 수 있는지 보고 결과를 한 번 바꾼다
@@ -16,12 +18,13 @@ import { G } from '../core/state';
 import { J } from '../core/korean';
 import { dayOf, seasonOf } from '../core/time';
 import type { Player } from '../core/types';
-import { BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
-import { addItem, countItem, ITEM_NAMES } from '../player/inventory';
+import { hash01 } from '../core/random';
+import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { addItem, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
 import { canSpendStamina, trySpendStamina } from './stamina';
 
-export type GatherKind = LogTreeKind | BigTreeKind | OreKind | HerbKind | FlowerKind | FiberKind;
+export type GatherKind = LogTreeKind | BigTreeKind | OreKind | HerbKind | FlowerKind | FiberKind | 'boulder' | 'grass';
 /** 사서 쓰는 도구 */
 export type GatherTool = 'axe' | 'pickaxe';
 /** 채집하는 손: 도구 또는 맨손(약초) */
@@ -35,9 +38,14 @@ const STAMINA: Record<GatherHand, number> = { axe: 3, pickaxe: 4, hand: 1 };
 
 /**
  * 대상마다 이름, 다 치기까지의 횟수, 나오는 재료(아이템·개수), 되살아나는 날 수(한 계절이 30일), 쓰는 도구.
- * 큰 나무는 오래 찍어야 하고 통나무가 많이 나오는 대신 늦게 자란다. 광맥은 나무보다 느리게 차오른다
+ * 큰 나무는 오래 찍어야 하고 통나무가 많이 나오는 대신 늦게 자란다. 광맥은 나무보다 느리게 차오른다.
+ * nMax가 있으면 n~nMax개 사이에서 대상 칸과 날로 정한다(hash01, 난수를 새로 뽑지 않는다)
  */
-export const GATHER_INFO: Record<GatherKind, { name: string; hits: number; item: string; n: number; regrow: number; tool: GatherHand }> = {
+export const GATHER_INFO: Record<GatherKind, { name: string; hits: number; item: string; n: number; nMax?: number; regrow: number; tool: GatherHand }> = {
+  // 주인공 집 아래: 나무는 잡목 2~3개, 큰 바위는 돌 4~6개(셋 중 하나는 석탄 1개 더)에 두 계절 뒤 다시 생긴다, 풀은 1~2줌에 사흘
+  homeTree: { name: '나무', hits: 3, item: 'wood', n: 2, nMax: 3, regrow: 20, tool: 'axe' },
+  boulder: { name: '큰 바위', hits: 5, item: 'stone', n: 4, nMax: 6, regrow: 60, tool: 'pickaxe' },
+  grass: { name: '풀', hits: 1, item: 'fiberGrass', n: 1, nMax: 2, regrow: 3, tool: 'hand' },
   oak: { name: '참나무', hits: 3, item: 'logOak', n: 2, regrow: 20, tool: 'axe' },
   hickory: { name: '히코리', hits: 4, item: 'logHickory', n: 3, regrow: 20, tool: 'axe' },
   pine: { name: '소나무', hits: 4, item: 'logPine', n: 3, regrow: 20, tool: 'axe' },
@@ -79,6 +87,11 @@ export const HERB_PRICES: Record<string, number> = { herbHenbane: 2, herbMushroo
 /** 꽃 아이템 (선물로 쓴다. village/gifts.ts) */
 /** 섬유 값 (닢). 재봉사가 실감으로 사 준다 */
 export const FIBER_PRICES: Record<string, number> = { fiberLinen: 2, fiberHemp: 2, fiberCotton: 3, fiberRamie: 3, fiberAgave: 4 };
+/** 집 둘레·버려진 밭에서 나오는 흔한 재료 값 (닢). 나무(잡목)·돌은 목수가, 풀은 재봉사가 하나에 1닢에 사 준다 */
+export const COMMON_PRICES: Record<string, number> = { wood: 1, stone: 1, fiberGrass: 1 };
+/** 목수가 사는 것 (통나무 + 잡목·돌), 재봉사가 사는 것 (섬유 + 풀) */
+export const CARPENTER_BUYS: Record<string, number> = { ...LOG_PRICES, wood: 1, stone: 1 };
+export const TAILOR_BUYS: Record<string, number> = { ...FIBER_PRICES, fiberGrass: 1 };
 export const FLOWER_ITEMS = ['flowerCornflower', 'flowerPink', 'flowerMarigold', 'flowerBriar'] as const;
 
 /** 칠 수 있는 대상 하나: key = 다 친 기록에 쓰는 칸(벌목 나무·광맥은 그 칸, 큰 나무는 밑동 네모의 왼쪽 위 칸) */
@@ -90,6 +103,9 @@ for (const o of ORE_NODES) targetByCell.set(I(o.x, o.y), { key: I(o.x, o.y), kin
 for (const h of HERB_NODES) targetByCell.set(I(h.x, h.y), { key: I(h.x, h.y), kind: h.herb });
 for (const f of FLOWER_NODES) targetByCell.set(I(f.x, f.y), { key: I(f.x, f.y), kind: f.flower });
 for (const f of FIBER_NODES) targetByCell.set(I(f.x, f.y), { key: I(f.x, f.y), kind: f.fiber });
+for (const g of GRASS_NODES) targetByCell.set(I(g.x, g.y), { key: I(g.x, g.y), kind: 'grass' });
+// 큰 바위는 두 칸 모두 같은 대상 (열쇠는 왼쪽 칸)
+for (const b of BOULDERS) for (const dx of [0, 1]) targetByCell.set(I(b.x + dx, b.y), { key: I(b.x, b.y), kind: 'boulder' });
 for (const t of BIG_TREES) {
   if (!t.base) continue;
   const target = { key: I(t.base.x, t.base.y), kind: t.kind };
@@ -100,6 +116,15 @@ const kindByKey = new Map([...targetByCell.values()].map((t) => [t.key, t.kind])
 /** 이 칸이 칠 수 있는 대상(나무 밑동·광맥·약초·꽃·섬유 식물)이면 그 대상 */
 export const gatherTargetAt = (cell: number) => targetByCell.get(cell);
 
+/** 이 대상을 다 쳤을 때 나오는 개수 (nMax가 있으면 대상 칸과 날로 고정된 값) */
+export function gatherCount(kind: GatherKind, key: number, day = dayOf()): number {
+  const info = GATHER_INFO[kind];
+  if (!info.nMax) return info.n;
+  return info.n + Math.floor(hash01(key, day, 523) * (info.nMax - info.n + 1));
+}
+/** 큰 바위에서 덤으로 석탄이 나오나 (셋 중 하나꼴, 대상 칸과 날로 고정) */
+export const boulderCoal = (key: number, day = dayOf()) => hash01(key, day, 977) < 1 / 3;
+
 /** 맨손으로 뜯는 것(약초·꽃)인가 */
 export const isHandPicked = (kind: GatherKind) => GATHER_INFO[kind].tool === 'hand';
 /** 꽃인가 */
@@ -107,7 +132,7 @@ export const isFlower = (kind: GatherKind) => GATHER_INFO[kind].item.startsWith(
 /** 섬유 식물인가 */
 export const isFiber = (kind: GatherKind) => GATHER_INFO[kind].item.startsWith('fiber');
 /** 맨손 채집 동작 이름 (HUD 버튼·기력 모자람 문구) */
-export const handPickLabel = (kind: GatherKind) => (isFlower(kind) ? '꽃 꺾기' : isFiber(kind) ? '섬유 뜯기' : '약초 뜯기');
+export const handPickLabel = (kind: GatherKind) => (kind === 'grass' ? '풀 뜯기' : isFlower(kind) ? '꽃 꺾기' : isFiber(kind) ? '섬유 뜯기' : '약초 뜯기');
 /** 약초·꽃이 시드는 철인가 (겨울에는 모두 시들어 뜯지 못한다. 그림도 시든 모양: render.ts) */
 export const herbsWithered = () => seasonOf(dayOf()) === '겨울';
 
@@ -150,8 +175,10 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
     return fail(tree ? `${info.name} 그루터기만 남았다. ${left}일쯤 지나면 다시 자란다.` : `${info.name}은 다 캐냈다. ${left}일쯤 지나면 다시 드러난다.`);
   }
   if (countItem(actor.inv, info.tool) < 1) {
+    if (target.kind === 'boulder') return fail('맨손으로는 꿈쩍도 않는다. 곡괭이가 필요하다. 대장장이에게 살 수 있다.');
     return fail(`${J(info.name, '을', '를')} ${tree ? '베려면' : '캐려면'} ${J(TOOL_NAME[info.tool], '이', '가')} 있어야 한다. ${SELLER[info.tool]}에게 살 수 있다.`);
   }
+  if (!hasRoom(actor.inv, info.item)) return fail(BAG_FULL_MSG);
   const base = { warning: '', finished: false, key: target.key, tool: info.tool };
   // 확인만 할 때는 기력을 쓰지 않는다. 모자라면 trySpendStamina가 쓰지 않고 까닭만 돌려준다
   if (dry && canSpendStamina(actor, STAMINA[info.tool])) return { status: 'done', message: '', ...base };
@@ -165,11 +192,14 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
     return { status: 'done', message: msg, ...base, warning };
   }
   hits.delete(target.key);
+  const got = gatherCount(target.kind, target.key);
+  const coal = target.kind === 'boulder' && boulderCoal(target.key);
   G.depleted[target.key] = dayOf();
-  addItem(actor.inv, info.item, info.n);
+  addItem(actor.inv, info.item, got);
+  if (coal) addItem(actor.inv, 'oreCoal', 1); // 석탄 칸이 없으면 못 챙긴다 (돌 자리는 미리 확인했다)
   const msg = tree
-    ? `${J(info.name, '이', '가')} 쓰러졌다. ${ITEM_NAMES[info.item]} ${info.n}개를 챙겼다.`
-    : `${J(info.name, '이', '가')} 쪼개졌다. ${ITEM_NAMES[info.item]} ${info.n}개를 주웠다.`;
+    ? `${J(info.name, '이', '가')} 쓰러졌다. ${ITEM_NAMES[info.item]} ${got}개를 챙겼다.`
+    : `${J(info.name, '이', '가')} 쪼개졌다. ${ITEM_NAMES[info.item]} ${got}개를 주웠다.${coal ? ' 틈에 박힌 석탄 한 덩이도 나왔다.' : ''}`;
   return { status: 'done', message: msg, ...base, warning, finished: true };
 }
 
@@ -177,17 +207,20 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
 function gatherHerb(actor: Player, target: GatherTarget, dry: boolean): GatherResult {
   const info = GATHER_INFO[target.kind];
   const flower = isFlower(target.kind);
-  if (herbsWithered()) return { status: 'failed', message: `${J(info.name, '이', '가')} 겨울바람에 시들었다. 봄이 와야 다시 돋는다.` };
+  // 집 아래 풀은 겨울에도 뜯는다 (약초·꽃·섬유 식물만 시든다)
+  if (target.kind !== 'grass' && herbsWithered()) return { status: 'failed', message: `${J(info.name, '이', '가')} 겨울바람에 시들었다. 봄이 와야 다시 돋는다.` };
   if (isDepleted(target.key)) {
     const left = info.regrow - (dayOf() - G.depleted[target.key]);
     return { status: 'failed', message: flower ? `${info.name}은 꺾어 간 덤불만 남았다. ${left}일쯤 지나면 다시 핀다.` : `${info.name}은 뜯어 간 자리만 남았다. ${left}일쯤 지나면 다시 돋는다.` };
   }
+  if (!hasRoom(actor.inv, info.item)) return { status: 'failed', message: BAG_FULL_MSG };
   const base = { warning: '', finished: false, key: target.key, tool: 'hand' as const };
   if (dry && canSpendStamina(actor, STAMINA.hand)) return { status: 'done', message: '', ...base };
   const paid = trySpendStamina(actor, STAMINA.hand, handPickLabel(target.kind));
   if (!paid.ok) return { status: 'failed', message: paid.message };
+  const got = gatherCount(target.kind, target.key);
   G.depleted[target.key] = dayOf();
-  addItem(actor.inv, info.item, info.n);
-  const msg = flower ? `${info.name} ${info.n}송이를 꺾었다.` : isFiber(target.kind) ? `${info.name} 줄기를 끊어 냈다. ${ITEM_NAMES[info.item]} ${info.n}줌.` : `${J(info.name, '을', '를')} 뿌리째 뽑았다. ${ITEM_NAMES[info.item]} ${info.n}개.`;
+  addItem(actor.inv, info.item, got);
+  const msg = target.kind === 'grass' ? `풀을 한 움큼 뜯었다. ${ITEM_NAMES[info.item]} ${got}줌을 얻었다.` : flower ? `${info.name} ${info.n}송이를 꺾었다.` : isFiber(target.kind) ? `${info.name} 줄기를 끊어 냈다. ${ITEM_NAMES[info.item]} ${info.n}줌.` : `${J(info.name, '을', '를')} 뿌리째 뽑았다. ${ITEM_NAMES[info.item]} ${info.n}개.`;
   return { status: 'done', message: msg, ...base, warning: paid.message, finished: true };
 }

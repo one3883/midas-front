@@ -53,7 +53,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'barnOrder', 'depleted', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'festival', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'nextId', 'nextSiteId', 'constructions', 'barns', 'barnOrder', 'depleted', 'placedChests', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'festival', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -228,6 +228,7 @@ export function loadGame() {
   G.barnOrder = null;
   G.depleted = st.loggedTrees ?? {}; // 광맥이 생기기 전에는 벤 나무만 'loggedTrees'로 적었다
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
+  if (st.placedChests === undefined) G.placedChests = []; // 놓은 상자가 생기기 전에 저장한 판
   G.lastRoadEncounterMins = st.lastRoadEncounterMins ?? -9999;
   G.lastRoadEncounterKind = st.lastRoadEncounterKind ?? '';
   G.lastRoadVisitorDay = st.lastRoadVisitorDay ?? -99;
@@ -512,6 +513,7 @@ export function loadGame() {
   P.limbs = migrateLimbs(P.limbs);
   delete (P as { limb?: unknown }).limb;
   P.fishSkill ??= 0;
+  P.knownRecipes ??= []; // 제작법이 생기기 전에 저장한 판
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;
   }

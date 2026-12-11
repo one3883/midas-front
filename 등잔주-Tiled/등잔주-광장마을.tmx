@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="320" height="432" tilewidth="8" tileheight="8" infinite="0" nextlayerid="17" nextobjectid="5561">
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="320" height="432" tilewidth="8" tileheight="8" infinite="0" nextlayerid="17" nextobjectid="5573">
 <tileset firstgid="1" name="Minifantasy_ForgottenPlainsTiles" tilewidth="8" tileheight="8" tilecount="1587" columns="69"><image source="../Minifantasy-as/Minifantasy_ForgottenPlains_v3.6_Commercial_Version/Minifantasy_ForgottenPlains_Assets/Tileset/Minifantasy_ForgottenPlainsTiles.png" width="552" height="184"/></tileset>
 <tileset firstgid="1588" name="Minifantasy_DesolateDesertTiles" tilewidth="8" tileheight="8" tilecount="812" columns="28"><image source="../Minifantasy-as/Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Tileset/Minifantasy_DesolateDesertTiles.png" width="224" height="232"/></tileset>
 <tileset firstgid="2400" name="Minifantasy_TownsTileset" tilewidth="8" tileheight="8" tilecount="1748" columns="76"><image source="../Minifantasy-as/Minifantasy_Towns_v3.0/Minifantasy_Towns_Assets/Tileset/Minifantasy_TownsTileset.png" width="608" height="184"/></tileset>
@@ -5848,12 +5848,12 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,36469,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -11475,211 +11475,223 @@
 <object id="5352" name="agave" type="fiberNode" x="1772" y="1652"><point/></object>
 <object id="5353" name="agave" type="fiberNode" x="1260" y="1508"><point/></object>
 <object id="5354" name="agave" type="fiberNode" x="1268" y="1516"><point/></object>
-<object id="5355" name="maple:0:0:0" type="bigTree" x="616" y="1408" width="48" height="56"/>
-<object id="5356" name="0" type="bigTreeBase" x="616" y="1448" width="40" height="16"/>
-<object id="5357" name="maple:0:0:1" type="bigTree" x="376" y="1624" width="48" height="56"/>
-<object id="5358" name="1" type="bigTreeBase" x="376" y="1664" width="40" height="16"/>
-<object id="5359" name="maple:0:0:2" type="bigTree" x="488" y="1808" width="48" height="56"/>
-<object id="5360" name="2" type="bigTreeBase" x="488" y="1848" width="40" height="16"/>
-<object id="5361" name="maple:49:0:3" type="bigTree" x="480" y="976" width="48" height="72"/>
-<object id="5362" name="3" type="bigTreeBase" x="480" y="1024" width="32" height="8"/>
-<object id="5363" name="maple:0:0:4" type="bigTree" x="72" y="1568" width="48" height="56"/>
-<object id="5364" name="4" type="bigTreeBase" x="72" y="1608" width="40" height="16"/>
-<object id="5365" name="maple:0:0:5" type="bigTree" x="480" y="1600" width="48" height="56"/>
-<object id="5366" name="5" type="bigTreeBase" x="480" y="1640" width="40" height="16"/>
-<object id="5367" name="maple:0:0:6" type="bigTree" x="888" y="1792" width="48" height="56"/>
-<object id="5368" name="6" type="bigTreeBase" x="888" y="1832" width="40" height="16"/>
-<object id="5369" name="maple:0:0:7" type="bigTree" x="72" y="1080" width="48" height="56"/>
-<object id="5370" name="7" type="bigTreeBase" x="72" y="1120" width="40" height="16"/>
-<object id="5371" name="maple:0:0:8" type="bigTree" x="384" y="1128" width="48" height="56"/>
-<object id="5372" name="8" type="bigTreeBase" x="384" y="1168" width="40" height="16"/>
-<object id="5373" name="maple:0:0:9" type="bigTree" x="496" y="1136" width="48" height="56"/>
-<object id="5374" name="9" type="bigTreeBase" x="496" y="1176" width="40" height="16"/>
-<object id="5375" name="maple:0:0:10" type="bigTree" x="368" y="1440" width="48" height="56"/>
-<object id="5376" name="10" type="bigTreeBase" x="368" y="1480" width="40" height="16"/>
-<object id="5377" name="maple:49:0:11" type="bigTree" x="440" y="1456" width="48" height="72"/>
-<object id="5378" name="11" type="bigTreeBase" x="440" y="1504" width="32" height="8"/>
-<object id="5379" name="maple:0:0:12" type="bigTree" x="520" y="1264" width="48" height="56"/>
-<object id="5380" name="12" type="bigTreeBase" x="520" y="1304" width="40" height="16"/>
-<object id="5381" name="maple:0:0:13" type="bigTree" x="560" y="1048" width="48" height="56"/>
-<object id="5382" name="13" type="bigTreeBase" x="560" y="1088" width="40" height="16"/>
-<object id="5383" name="maple:49:0:14" type="bigTree" x="1000" y="1464" width="48" height="72"/>
-<object id="5384" name="14" type="bigTreeBase" x="1000" y="1512" width="32" height="8"/>
-<object id="5385" name="maple:49:0:15" type="bigTree" x="680" y="1120" width="48" height="72"/>
-<object id="5386" name="15" type="bigTreeBase" x="680" y="1168" width="32" height="8"/>
-<object id="5387" name="maple:49:0:16" type="bigTree" x="664" y="1800" width="48" height="72"/>
-<object id="5388" name="16" type="bigTreeBase" x="664" y="1848" width="32" height="8"/>
-<object id="5389" name="maple:0:0:17" type="bigTree" x="216" y="968" width="48" height="56"/>
-<object id="5390" name="17" type="bigTreeBase" x="216" y="1008" width="40" height="16"/>
-<object id="5391" name="maple:0:0:18" type="bigTree" x="64" y="976" width="48" height="56"/>
-<object id="5392" name="18" type="bigTreeBase" x="64" y="1016" width="40" height="16"/>
-<object id="5393" name="maple:49:0:19" type="bigTree" x="624" y="1224" width="48" height="72"/>
-<object id="5394" name="19" type="bigTreeBase" x="624" y="1272" width="32" height="8"/>
-<object id="5395" name="maple:0:0:20" type="bigTree" x="608" y="1608" width="48" height="56"/>
-<object id="5396" name="20" type="bigTreeBase" x="608" y="1648" width="40" height="16"/>
-<object id="5397" name="maple:49:0:21" type="bigTree" x="200" y="1128" width="48" height="72"/>
-<object id="5398" name="21" type="bigTreeBase" x="200" y="1176" width="32" height="8"/>
-<object id="5399" name="maple:0:0:22" type="bigTree" x="520" y="1528" width="48" height="56"/>
-<object id="5400" name="22" type="bigTreeBase" x="520" y="1568" width="40" height="16"/>
-<object id="5401" name="maple:0:0:23" type="bigTree" x="760" y="1768" width="48" height="56"/>
-<object id="5402" name="23" type="bigTreeBase" x="760" y="1808" width="40" height="16"/>
-<object id="5403" name="maple:0:0:24" type="bigTree" x="704" y="1400" width="48" height="56"/>
-<object id="5404" name="24" type="bigTreeBase" x="704" y="1440" width="40" height="16"/>
-<object id="5405" name="maple:0:0:25" type="bigTree" x="40" y="1808" width="48" height="56"/>
-<object id="5406" name="25" type="bigTreeBase" x="40" y="1848" width="40" height="16"/>
-<object id="5407" name="maple:49:0:26" type="bigTree" x="1064" y="1480" width="48" height="72"/>
-<object id="5408" name="26" type="bigTreeBase" x="1064" y="1528" width="32" height="8"/>
-<object id="5409" name="maple:49:0:27" type="bigTree" x="728" y="1584" width="48" height="72"/>
-<object id="5410" name="27" type="bigTreeBase" x="728" y="1632" width="32" height="8"/>
-<object id="5411" name="maple:0:0:28" type="bigTree" x="984" y="1800" width="48" height="56"/>
-<object id="5412" name="28" type="bigTreeBase" x="984" y="1840" width="40" height="16"/>
-<object id="5413" name="maple:49:0:29" type="bigTree" x="360" y="1216" width="48" height="72"/>
-<object id="5414" name="29" type="bigTreeBase" x="360" y="1264" width="32" height="8"/>
-<object id="5415" name="maple:0:0:30" type="bigTree" x="152" y="944" width="48" height="56"/>
-<object id="5416" name="30" type="bigTreeBase" x="152" y="984" width="40" height="16"/>
-<object id="5417" name="maple:49:0:31" type="bigTree" x="368" y="1528" width="48" height="72"/>
-<object id="5418" name="31" type="bigTreeBase" x="368" y="1576" width="32" height="8"/>
-<object id="5419" name="maple:0:0:32" type="bigTree" x="416" y="928" width="48" height="56"/>
-<object id="5420" name="32" type="bigTreeBase" x="416" y="968" width="40" height="16"/>
-<object id="5421" name="maple:0:0:33" type="bigTree" x="1072" y="1816" width="48" height="56"/>
-<object id="5422" name="33" type="bigTreeBase" x="1072" y="1856" width="40" height="16"/>
-<object id="5423" name="maple:0:0:34" type="bigTree" x="288" y="1232" width="48" height="56"/>
-<object id="5424" name="34" type="bigTreeBase" x="288" y="1272" width="40" height="16"/>
-<object id="5425" name="maple:0:0:35" type="bigTree" x="136" y="1072" width="48" height="56"/>
-<object id="5426" name="35" type="bigTreeBase" x="136" y="1112" width="40" height="16"/>
-<object id="5427" name="maple:0:0:36" type="bigTree" x="704" y="1296" width="48" height="56"/>
-<object id="5428" name="36" type="bigTreeBase" x="704" y="1336" width="40" height="16"/>
-<object id="5429" name="maple:0:0:37" type="bigTree" x="864" y="1616" width="48" height="56"/>
-<object id="5430" name="37" type="bigTreeBase" x="864" y="1656" width="40" height="16"/>
-<object id="5431" name="maple:0:0:38" type="bigTree" x="560" y="1712" width="48" height="56"/>
-<object id="5432" name="38" type="bigTreeBase" x="560" y="1752" width="40" height="16"/>
-<object id="5433" name="maple:0:0:39" type="bigTree" x="584" y="1312" width="48" height="56"/>
-<object id="5434" name="39" type="bigTreeBase" x="584" y="1352" width="40" height="16"/>
-<object id="5435" name="maple:0:0:40" type="bigTree" x="496" y="1696" width="48" height="56"/>
-<object id="5436" name="40" type="bigTreeBase" x="496" y="1736" width="40" height="16"/>
-<object id="5437" name="maple:0:0:41" type="bigTree" x="304" y="1528" width="48" height="56"/>
-<object id="5438" name="41" type="bigTreeBase" x="304" y="1568" width="40" height="16"/>
-<object id="5439" name="maple:0:0:42" type="bigTree" x="576" y="1136" width="48" height="56"/>
-<object id="5440" name="42" type="bigTreeBase" x="576" y="1176" width="40" height="16"/>
-<object id="5441" name="maple:0:0:43" type="bigTree" x="360" y="1048" width="48" height="56"/>
-<object id="5442" name="43" type="bigTreeBase" x="360" y="1088" width="40" height="16"/>
-<object id="5443" name="maple:0:0:44" type="bigTree" x="48" y="1416" width="48" height="56"/>
-<object id="5444" name="44" type="bigTreeBase" x="48" y="1456" width="40" height="16"/>
-<object id="5445" name="maple:0:0:45" type="bigTree" x="760" y="1856" width="48" height="56"/>
-<object id="5446" name="45" type="bigTreeBase" x="760" y="1896" width="40" height="16"/>
-<object id="5447" name="maple:0:0:46" type="bigTree" x="968" y="1704" width="48" height="56"/>
-<object id="5448" name="46" type="bigTreeBase" x="968" y="1744" width="40" height="16"/>
-<object id="5449" name="maple:49:0:47" type="bigTree" x="352" y="872" width="48" height="72"/>
-<object id="5450" name="47" type="bigTreeBase" x="352" y="920" width="32" height="8"/>
-<object id="5451" name="maple:0:0:48" type="bigTree" x="448" y="1264" width="48" height="56"/>
-<object id="5452" name="48" type="bigTreeBase" x="448" y="1304" width="40" height="16"/>
-<object id="5453" name="maple:0:0:49" type="bigTree" x="704" y="1040" width="48" height="56"/>
-<object id="5454" name="49" type="bigTreeBase" x="704" y="1080" width="40" height="16"/>
-<object id="5455" name="maple:49:0:50" type="bigTree" x="848" y="1696" width="48" height="72"/>
-<object id="5456" name="50" type="bigTreeBase" x="848" y="1744" width="32" height="8"/>
-<object id="5457" name="maple:0:0:51" type="bigTree" x="304" y="1120" width="48" height="56"/>
-<object id="5458" name="51" type="bigTreeBase" x="304" y="1160" width="40" height="16"/>
-<object id="5459" name="maple:0:0:52" type="bigTree" x="112" y="1792" width="48" height="56"/>
-<object id="5460" name="52" type="bigTreeBase" x="112" y="1832" width="40" height="16"/>
-<object id="5461" name="maple:0:0:53" type="bigTree" x="8" y="1048" width="48" height="56"/>
-<object id="5462" name="53" type="bigTreeBase" x="8" y="1088" width="40" height="16"/>
-<object id="5463" name="maple:0:0:54" type="bigTree" x="8" y="1520" width="48" height="56"/>
-<object id="5464" name="54" type="bigTreeBase" x="8" y="1560" width="40" height="16"/>
-<object id="5465" name="maple:0:0:55" type="bigTree" x="688" y="1480" width="48" height="56"/>
-<object id="5466" name="55" type="bigTreeBase" x="688" y="1520" width="40" height="16"/>
-<object id="5467" name="maple:0:0:56" type="bigTree" x="1064" y="1640" width="48" height="56"/>
-<object id="5468" name="56" type="bigTreeBase" x="1064" y="1680" width="40" height="16"/>
-<object id="5469" name="maple:0:0:57" type="bigTree" x="656" y="1712" width="48" height="56"/>
-<object id="5470" name="57" type="bigTreeBase" x="656" y="1752" width="40" height="16"/>
-<object id="5471" name="maple:0:0:58" type="bigTree" x="576" y="1800" width="48" height="56"/>
-<object id="5472" name="58" type="bigTreeBase" x="576" y="1840" width="40" height="16"/>
-<object id="5473" name="maple:0:0:59" type="bigTree" x="792" y="1560" width="48" height="56"/>
-<object id="5474" name="59" type="bigTreeBase" x="792" y="1600" width="40" height="16"/>
-<object id="5475" name="maple:0:0:60" type="bigTree" x="200" y="1056" width="48" height="56"/>
-<object id="5476" name="60" type="bigTreeBase" x="200" y="1096" width="40" height="16"/>
-<object id="5477" name="maple:0:0:61" type="bigTree" x="824" y="1808" width="48" height="56"/>
-<object id="5478" name="61" type="bigTreeBase" x="824" y="1848" width="40" height="16"/>
-<object id="5479" name="maple:0:0:62" type="bigTree" x="768" y="1448" width="48" height="56"/>
-<object id="5480" name="62" type="bigTreeBase" x="768" y="1488" width="40" height="16"/>
-<object id="5481" name="maple:0:0:63" type="bigTree" x="328" y="976" width="48" height="56"/>
-<object id="5482" name="63" type="bigTreeBase" x="328" y="1016" width="40" height="16"/>
-<object id="5483" name="maple:0:0:64" type="bigTree" x="544" y="1600" width="48" height="56"/>
-<object id="5484" name="64" type="bigTreeBase" x="544" y="1640" width="40" height="16"/>
-<object id="5485" name="maple:0:0:65" type="bigTree" x="968" y="1632" width="48" height="56"/>
-<object id="5486" name="65" type="bigTreeBase" x="968" y="1672" width="40" height="16"/>
-<object id="5487" name="maple:0:0:66" type="bigTree" x="704" y="1216" width="48" height="56"/>
-<object id="5488" name="66" type="bigTreeBase" x="704" y="1256" width="40" height="16"/>
-<object id="5489" name="maple:0:0:67" type="bigTree" x="928" y="1472" width="48" height="56"/>
-<object id="5490" name="67" type="bigTreeBase" x="928" y="1512" width="40" height="16"/>
-<object id="5491" name="maple:0:0:68" type="bigTree" x="400" y="1856" width="48" height="56"/>
-<object id="5492" name="68" type="bigTreeBase" x="400" y="1896" width="40" height="16"/>
-<object id="5493" name="maple:0:0:69" type="bigTree" x="8" y="1592" width="48" height="56"/>
-<object id="5494" name="69" type="bigTreeBase" x="8" y="1632" width="40" height="16"/>
-<object id="5495" name="maple:0:0:70" type="bigTree" x="768" y="1688" width="48" height="56"/>
-<object id="5496" name="70" type="bigTreeBase" x="768" y="1728" width="40" height="16"/>
-<object id="5497" name="maple:0:0:71" type="bigTree" x="632" y="1040" width="48" height="56"/>
-<object id="5498" name="71" type="bigTreeBase" x="632" y="1080" width="40" height="16"/>
-<object id="5499" name="maple:0:0:72" type="bigTree" x="328" y="1368" width="48" height="56"/>
-<object id="5500" name="72" type="bigTreeBase" x="328" y="1408" width="40" height="16"/>
-<object id="5501" name="maple:0:0:73" type="bigTree" x="928" y="1544" width="48" height="56"/>
-<object id="5502" name="73" type="bigTreeBase" x="928" y="1584" width="40" height="16"/>
-<object id="5503" name="maple:0:0:74" type="bigTree" x="16" y="1312" width="48" height="56"/>
-<object id="5504" name="74" type="bigTreeBase" x="16" y="1352" width="40" height="16"/>
-<object id="5505" name="maple:0:0:75" type="bigTree" x="856" y="1528" width="48" height="56"/>
-<object id="5506" name="75" type="bigTreeBase" x="856" y="1568" width="40" height="16"/>
-<object id="5507" name="maple:0:0:76" type="bigTree" x="304" y="1456" width="48" height="56"/>
-<object id="5508" name="76" type="bigTreeBase" x="304" y="1496" width="40" height="16"/>
-<object id="5509" name="maple:0:0:77" type="bigTree" x="504" y="1336" width="48" height="56"/>
-<object id="5510" name="77" type="bigTreeBase" x="504" y="1376" width="40" height="16"/>
-<object id="5511" name="deadwood:98:0:78" type="bigTree" x="1424" y="1456" width="72" height="72"/>
-<object id="5512" name="78" type="bigTreeBase" x="1432" y="1512" width="48" height="16"/>
-<object id="5513" name="deadwood:171:0:79" type="bigTree" x="1280" y="1376" width="80" height="72"/>
-<object id="5514" name="79" type="bigTreeBase" x="1304" y="1432" width="32" height="16"/>
-<object id="5515" name="ancient:252:0:80" type="bigTree" x="1440" y="1880" width="88" height="112"/>
-<object id="5516" name="ancient:252:0:81" type="bigTree" x="1592" y="1384" width="88" height="112"/>
-<object id="5517" name="81" type="bigTreeBase" x="1600" y="1480" width="56" height="16"/>
-<object id="5518" name="ancient:341:0:82" type="bigTree" x="2464" y="1544" width="224" height="136"/>
-<object id="5519" name="82" type="bigTreeBase" x="2472" y="1664" width="64" height="16"/>
-<object id="5520" name="deadwood:171:0:83" type="bigTree" x="2080" y="1088" width="80" height="72"/>
-<object id="5521" name="83" type="bigTreeBase" x="2104" y="1144" width="32" height="16"/>
-<object id="5522" name="ancient:566:0:84" type="bigTree" x="1304" y="1736" width="152" height="96"/>
-<object id="5523" name="84" type="bigTreeBase" x="1312" y="1816" width="120" height="16"/>
-<object id="5524" name="deadwood:98:0:85" type="bigTree" x="1512" y="1400" width="72" height="72"/>
-<object id="5525" name="85" type="bigTreeBase" x="1520" y="1456" width="48" height="16"/>
-<object id="5526" name="ancient:252:0:86" type="bigTree" x="1336" y="1872" width="88" height="112"/>
-<object id="5527" name="deadwood:719:0:87" type="bigTree" x="1488" y="1760" width="72" height="88"/>
-<object id="5528" name="87" type="bigTreeBase" x="1512" y="1824" width="24" height="24"/>
-<object id="5529" name="ancient:252:0:88" type="bigTree" x="1664" y="1256" width="88" height="112"/>
-<object id="5530" name="88" type="bigTreeBase" x="1672" y="1352" width="56" height="16"/>
-<object id="5531" name="deadwood:792:0:89" type="bigTree" x="1976" y="1240" width="72" height="72"/>
-<object id="5532" name="89" type="bigTreeBase" x="2000" y="1296" width="40" height="16"/>
-<object id="5533" name="deadwood:865:0:90" type="bigTree" x="1776" y="1264" width="104" height="72"/>
-<object id="5534" name="90" type="bigTreeBase" x="1800" y="1320" width="48" height="16"/>
-<object id="5535" name="deadwood:970:0:91" type="bigTree" x="2000" y="1152" width="56" height="72"/>
-<object id="5536" name="91" type="bigTreeBase" x="2008" y="1208" width="32" height="16"/>
-<object id="5537" name="ancient:1027:0:92" type="bigTree" x="2456" y="1880" width="320" height="160"/>
-<object id="5538" name="deadwood:98:0:93" type="bigTree" x="2112" y="1512" width="72" height="72"/>
-<object id="5539" name="93" type="bigTreeBase" x="2120" y="1568" width="48" height="16"/>
-<object id="5540" name="deadwood:719:0:94" type="bigTree" x="1680" y="1544" width="72" height="88"/>
-<object id="5541" name="94" type="bigTreeBase" x="1704" y="1608" width="24" height="24"/>
-<object id="5547" name="갈림길 팻말 1" type="sign" x="764" y="1516"><point/></object>
-<object id="5548" name="갈림길 팻말 2" type="sign" x="300" y="1332"><point/></object>
-<object id="5549" name="갈림길 팻말 3" type="sign" x="340" y="892"><point/></object>
-<object id="5550" name="갈림길 팻말 4" type="sign" x="676" y="332"><point/></object>
-<object id="5551" name="광장 안내판" type="board" x="1220" y="828"><point/></object>
-<object id="5552" name="잡화점 영업시간" type="hours" x="1236" y="972"><point/></object>
-<object id="5553" name="빵집 영업시간" type="hours" x="1364" y="1068"><point/></object>
-<object id="5554" name="직물점 영업시간" type="hours" x="860" y="940"><point/></object>
-<object id="5555" name="대장간 영업시간" type="hours" x="964" y="852"><point/></object>
-<object id="5556" name="의수상점 영업시간" type="hours" x="1420" y="972"><point/></object>
-<object id="5557" name="의원 영업시간" type="hours" x="852" y="756"><point/></object>
-<object id="5558" name="방앗간 영업시간" type="hours" x="844" y="852"><point/></object>
-<object id="5559" name="낚시꾼의 집 영업시간" type="hours" x="1532" y="1204"><point/></object>
-<object id="5560" name="중앙 여관 영업시간" type="hours" x="1108" y="1012"><point/></object>
+<object id="5355" name="homeTree" type="loggingTree" x="1332" y="1340"><point/></object>
+<object id="5356" name="homeTree" type="loggingTree" x="1476" y="1340"><point/></object>
+<object id="5357" name="homeTree" type="loggingTree" x="1596" y="1332"><point/></object>
+<object id="5358" name="boulder" type="boulder" x="1452" y="1324"><point/></object>
+<object id="5359" name="boulder" type="boulder" x="1556" y="1300"><point/></object>
+<object id="5360" name="grass" type="grassNode" x="1412" y="1316"><point/></object>
+<object id="5361" name="grass" type="grassNode" x="1436" y="1340"><point/></object>
+<object id="5362" name="grass" type="grassNode" x="1500" y="1340"><point/></object>
+<object id="5363" name="grass" type="grassNode" x="1508" y="1324"><point/></object>
+<object id="5364" name="grass" type="grassNode" x="1572" y="1340"><point/></object>
+<object id="5365" name="grass" type="grassNode" x="1548" y="1228"><point/></object>
+<object id="5366" name="grass" type="grassNode" x="1572" y="1220"><point/></object>
+<object id="5367" name="maple:0:0:0" type="bigTree" x="616" y="1408" width="48" height="56"/>
+<object id="5368" name="0" type="bigTreeBase" x="616" y="1448" width="40" height="16"/>
+<object id="5369" name="maple:0:0:1" type="bigTree" x="376" y="1624" width="48" height="56"/>
+<object id="5370" name="1" type="bigTreeBase" x="376" y="1664" width="40" height="16"/>
+<object id="5371" name="maple:0:0:2" type="bigTree" x="488" y="1808" width="48" height="56"/>
+<object id="5372" name="2" type="bigTreeBase" x="488" y="1848" width="40" height="16"/>
+<object id="5373" name="maple:49:0:3" type="bigTree" x="480" y="976" width="48" height="72"/>
+<object id="5374" name="3" type="bigTreeBase" x="480" y="1024" width="32" height="8"/>
+<object id="5375" name="maple:0:0:4" type="bigTree" x="72" y="1568" width="48" height="56"/>
+<object id="5376" name="4" type="bigTreeBase" x="72" y="1608" width="40" height="16"/>
+<object id="5377" name="maple:0:0:5" type="bigTree" x="480" y="1600" width="48" height="56"/>
+<object id="5378" name="5" type="bigTreeBase" x="480" y="1640" width="40" height="16"/>
+<object id="5379" name="maple:0:0:6" type="bigTree" x="888" y="1792" width="48" height="56"/>
+<object id="5380" name="6" type="bigTreeBase" x="888" y="1832" width="40" height="16"/>
+<object id="5381" name="maple:0:0:7" type="bigTree" x="72" y="1080" width="48" height="56"/>
+<object id="5382" name="7" type="bigTreeBase" x="72" y="1120" width="40" height="16"/>
+<object id="5383" name="maple:0:0:8" type="bigTree" x="384" y="1128" width="48" height="56"/>
+<object id="5384" name="8" type="bigTreeBase" x="384" y="1168" width="40" height="16"/>
+<object id="5385" name="maple:0:0:9" type="bigTree" x="496" y="1136" width="48" height="56"/>
+<object id="5386" name="9" type="bigTreeBase" x="496" y="1176" width="40" height="16"/>
+<object id="5387" name="maple:0:0:10" type="bigTree" x="368" y="1440" width="48" height="56"/>
+<object id="5388" name="10" type="bigTreeBase" x="368" y="1480" width="40" height="16"/>
+<object id="5389" name="maple:49:0:11" type="bigTree" x="440" y="1456" width="48" height="72"/>
+<object id="5390" name="11" type="bigTreeBase" x="440" y="1504" width="32" height="8"/>
+<object id="5391" name="maple:0:0:12" type="bigTree" x="520" y="1264" width="48" height="56"/>
+<object id="5392" name="12" type="bigTreeBase" x="520" y="1304" width="40" height="16"/>
+<object id="5393" name="maple:0:0:13" type="bigTree" x="560" y="1048" width="48" height="56"/>
+<object id="5394" name="13" type="bigTreeBase" x="560" y="1088" width="40" height="16"/>
+<object id="5395" name="maple:49:0:14" type="bigTree" x="1000" y="1464" width="48" height="72"/>
+<object id="5396" name="14" type="bigTreeBase" x="1000" y="1512" width="32" height="8"/>
+<object id="5397" name="maple:49:0:15" type="bigTree" x="680" y="1120" width="48" height="72"/>
+<object id="5398" name="15" type="bigTreeBase" x="680" y="1168" width="32" height="8"/>
+<object id="5399" name="maple:49:0:16" type="bigTree" x="664" y="1800" width="48" height="72"/>
+<object id="5400" name="16" type="bigTreeBase" x="664" y="1848" width="32" height="8"/>
+<object id="5401" name="maple:0:0:17" type="bigTree" x="216" y="968" width="48" height="56"/>
+<object id="5402" name="17" type="bigTreeBase" x="216" y="1008" width="40" height="16"/>
+<object id="5403" name="maple:0:0:18" type="bigTree" x="64" y="976" width="48" height="56"/>
+<object id="5404" name="18" type="bigTreeBase" x="64" y="1016" width="40" height="16"/>
+<object id="5405" name="maple:49:0:19" type="bigTree" x="624" y="1224" width="48" height="72"/>
+<object id="5406" name="19" type="bigTreeBase" x="624" y="1272" width="32" height="8"/>
+<object id="5407" name="maple:0:0:20" type="bigTree" x="608" y="1608" width="48" height="56"/>
+<object id="5408" name="20" type="bigTreeBase" x="608" y="1648" width="40" height="16"/>
+<object id="5409" name="maple:49:0:21" type="bigTree" x="200" y="1128" width="48" height="72"/>
+<object id="5410" name="21" type="bigTreeBase" x="200" y="1176" width="32" height="8"/>
+<object id="5411" name="maple:0:0:22" type="bigTree" x="520" y="1528" width="48" height="56"/>
+<object id="5412" name="22" type="bigTreeBase" x="520" y="1568" width="40" height="16"/>
+<object id="5413" name="maple:0:0:23" type="bigTree" x="760" y="1768" width="48" height="56"/>
+<object id="5414" name="23" type="bigTreeBase" x="760" y="1808" width="40" height="16"/>
+<object id="5415" name="maple:0:0:24" type="bigTree" x="704" y="1400" width="48" height="56"/>
+<object id="5416" name="24" type="bigTreeBase" x="704" y="1440" width="40" height="16"/>
+<object id="5417" name="maple:0:0:25" type="bigTree" x="40" y="1808" width="48" height="56"/>
+<object id="5418" name="25" type="bigTreeBase" x="40" y="1848" width="40" height="16"/>
+<object id="5419" name="maple:49:0:26" type="bigTree" x="1064" y="1480" width="48" height="72"/>
+<object id="5420" name="26" type="bigTreeBase" x="1064" y="1528" width="32" height="8"/>
+<object id="5421" name="maple:49:0:27" type="bigTree" x="728" y="1584" width="48" height="72"/>
+<object id="5422" name="27" type="bigTreeBase" x="728" y="1632" width="32" height="8"/>
+<object id="5423" name="maple:0:0:28" type="bigTree" x="984" y="1800" width="48" height="56"/>
+<object id="5424" name="28" type="bigTreeBase" x="984" y="1840" width="40" height="16"/>
+<object id="5425" name="maple:49:0:29" type="bigTree" x="360" y="1216" width="48" height="72"/>
+<object id="5426" name="29" type="bigTreeBase" x="360" y="1264" width="32" height="8"/>
+<object id="5427" name="maple:0:0:30" type="bigTree" x="152" y="944" width="48" height="56"/>
+<object id="5428" name="30" type="bigTreeBase" x="152" y="984" width="40" height="16"/>
+<object id="5429" name="maple:49:0:31" type="bigTree" x="368" y="1528" width="48" height="72"/>
+<object id="5430" name="31" type="bigTreeBase" x="368" y="1576" width="32" height="8"/>
+<object id="5431" name="maple:0:0:32" type="bigTree" x="416" y="928" width="48" height="56"/>
+<object id="5432" name="32" type="bigTreeBase" x="416" y="968" width="40" height="16"/>
+<object id="5433" name="maple:0:0:33" type="bigTree" x="1072" y="1816" width="48" height="56"/>
+<object id="5434" name="33" type="bigTreeBase" x="1072" y="1856" width="40" height="16"/>
+<object id="5435" name="maple:0:0:34" type="bigTree" x="288" y="1232" width="48" height="56"/>
+<object id="5436" name="34" type="bigTreeBase" x="288" y="1272" width="40" height="16"/>
+<object id="5437" name="maple:0:0:35" type="bigTree" x="136" y="1072" width="48" height="56"/>
+<object id="5438" name="35" type="bigTreeBase" x="136" y="1112" width="40" height="16"/>
+<object id="5439" name="maple:0:0:36" type="bigTree" x="704" y="1296" width="48" height="56"/>
+<object id="5440" name="36" type="bigTreeBase" x="704" y="1336" width="40" height="16"/>
+<object id="5441" name="maple:0:0:37" type="bigTree" x="864" y="1616" width="48" height="56"/>
+<object id="5442" name="37" type="bigTreeBase" x="864" y="1656" width="40" height="16"/>
+<object id="5443" name="maple:0:0:38" type="bigTree" x="560" y="1712" width="48" height="56"/>
+<object id="5444" name="38" type="bigTreeBase" x="560" y="1752" width="40" height="16"/>
+<object id="5445" name="maple:0:0:39" type="bigTree" x="584" y="1312" width="48" height="56"/>
+<object id="5446" name="39" type="bigTreeBase" x="584" y="1352" width="40" height="16"/>
+<object id="5447" name="maple:0:0:40" type="bigTree" x="496" y="1696" width="48" height="56"/>
+<object id="5448" name="40" type="bigTreeBase" x="496" y="1736" width="40" height="16"/>
+<object id="5449" name="maple:0:0:41" type="bigTree" x="304" y="1528" width="48" height="56"/>
+<object id="5450" name="41" type="bigTreeBase" x="304" y="1568" width="40" height="16"/>
+<object id="5451" name="maple:0:0:42" type="bigTree" x="576" y="1136" width="48" height="56"/>
+<object id="5452" name="42" type="bigTreeBase" x="576" y="1176" width="40" height="16"/>
+<object id="5453" name="maple:0:0:43" type="bigTree" x="360" y="1048" width="48" height="56"/>
+<object id="5454" name="43" type="bigTreeBase" x="360" y="1088" width="40" height="16"/>
+<object id="5455" name="maple:0:0:44" type="bigTree" x="48" y="1416" width="48" height="56"/>
+<object id="5456" name="44" type="bigTreeBase" x="48" y="1456" width="40" height="16"/>
+<object id="5457" name="maple:0:0:45" type="bigTree" x="760" y="1856" width="48" height="56"/>
+<object id="5458" name="45" type="bigTreeBase" x="760" y="1896" width="40" height="16"/>
+<object id="5459" name="maple:0:0:46" type="bigTree" x="968" y="1704" width="48" height="56"/>
+<object id="5460" name="46" type="bigTreeBase" x="968" y="1744" width="40" height="16"/>
+<object id="5461" name="maple:49:0:47" type="bigTree" x="352" y="872" width="48" height="72"/>
+<object id="5462" name="47" type="bigTreeBase" x="352" y="920" width="32" height="8"/>
+<object id="5463" name="maple:0:0:48" type="bigTree" x="448" y="1264" width="48" height="56"/>
+<object id="5464" name="48" type="bigTreeBase" x="448" y="1304" width="40" height="16"/>
+<object id="5465" name="maple:0:0:49" type="bigTree" x="704" y="1040" width="48" height="56"/>
+<object id="5466" name="49" type="bigTreeBase" x="704" y="1080" width="40" height="16"/>
+<object id="5467" name="maple:49:0:50" type="bigTree" x="848" y="1696" width="48" height="72"/>
+<object id="5468" name="50" type="bigTreeBase" x="848" y="1744" width="32" height="8"/>
+<object id="5469" name="maple:0:0:51" type="bigTree" x="304" y="1120" width="48" height="56"/>
+<object id="5470" name="51" type="bigTreeBase" x="304" y="1160" width="40" height="16"/>
+<object id="5471" name="maple:0:0:52" type="bigTree" x="112" y="1792" width="48" height="56"/>
+<object id="5472" name="52" type="bigTreeBase" x="112" y="1832" width="40" height="16"/>
+<object id="5473" name="maple:0:0:53" type="bigTree" x="8" y="1048" width="48" height="56"/>
+<object id="5474" name="53" type="bigTreeBase" x="8" y="1088" width="40" height="16"/>
+<object id="5475" name="maple:0:0:54" type="bigTree" x="8" y="1520" width="48" height="56"/>
+<object id="5476" name="54" type="bigTreeBase" x="8" y="1560" width="40" height="16"/>
+<object id="5477" name="maple:0:0:55" type="bigTree" x="688" y="1480" width="48" height="56"/>
+<object id="5478" name="55" type="bigTreeBase" x="688" y="1520" width="40" height="16"/>
+<object id="5479" name="maple:0:0:56" type="bigTree" x="1064" y="1640" width="48" height="56"/>
+<object id="5480" name="56" type="bigTreeBase" x="1064" y="1680" width="40" height="16"/>
+<object id="5481" name="maple:0:0:57" type="bigTree" x="656" y="1712" width="48" height="56"/>
+<object id="5482" name="57" type="bigTreeBase" x="656" y="1752" width="40" height="16"/>
+<object id="5483" name="maple:0:0:58" type="bigTree" x="576" y="1800" width="48" height="56"/>
+<object id="5484" name="58" type="bigTreeBase" x="576" y="1840" width="40" height="16"/>
+<object id="5485" name="maple:0:0:59" type="bigTree" x="792" y="1560" width="48" height="56"/>
+<object id="5486" name="59" type="bigTreeBase" x="792" y="1600" width="40" height="16"/>
+<object id="5487" name="maple:0:0:60" type="bigTree" x="200" y="1056" width="48" height="56"/>
+<object id="5488" name="60" type="bigTreeBase" x="200" y="1096" width="40" height="16"/>
+<object id="5489" name="maple:0:0:61" type="bigTree" x="824" y="1808" width="48" height="56"/>
+<object id="5490" name="61" type="bigTreeBase" x="824" y="1848" width="40" height="16"/>
+<object id="5491" name="maple:0:0:62" type="bigTree" x="768" y="1448" width="48" height="56"/>
+<object id="5492" name="62" type="bigTreeBase" x="768" y="1488" width="40" height="16"/>
+<object id="5493" name="maple:0:0:63" type="bigTree" x="328" y="976" width="48" height="56"/>
+<object id="5494" name="63" type="bigTreeBase" x="328" y="1016" width="40" height="16"/>
+<object id="5495" name="maple:0:0:64" type="bigTree" x="544" y="1600" width="48" height="56"/>
+<object id="5496" name="64" type="bigTreeBase" x="544" y="1640" width="40" height="16"/>
+<object id="5497" name="maple:0:0:65" type="bigTree" x="968" y="1632" width="48" height="56"/>
+<object id="5498" name="65" type="bigTreeBase" x="968" y="1672" width="40" height="16"/>
+<object id="5499" name="maple:0:0:66" type="bigTree" x="704" y="1216" width="48" height="56"/>
+<object id="5500" name="66" type="bigTreeBase" x="704" y="1256" width="40" height="16"/>
+<object id="5501" name="maple:0:0:67" type="bigTree" x="928" y="1472" width="48" height="56"/>
+<object id="5502" name="67" type="bigTreeBase" x="928" y="1512" width="40" height="16"/>
+<object id="5503" name="maple:0:0:68" type="bigTree" x="400" y="1856" width="48" height="56"/>
+<object id="5504" name="68" type="bigTreeBase" x="400" y="1896" width="40" height="16"/>
+<object id="5505" name="maple:0:0:69" type="bigTree" x="8" y="1592" width="48" height="56"/>
+<object id="5506" name="69" type="bigTreeBase" x="8" y="1632" width="40" height="16"/>
+<object id="5507" name="maple:0:0:70" type="bigTree" x="768" y="1688" width="48" height="56"/>
+<object id="5508" name="70" type="bigTreeBase" x="768" y="1728" width="40" height="16"/>
+<object id="5509" name="maple:0:0:71" type="bigTree" x="632" y="1040" width="48" height="56"/>
+<object id="5510" name="71" type="bigTreeBase" x="632" y="1080" width="40" height="16"/>
+<object id="5511" name="maple:0:0:72" type="bigTree" x="328" y="1368" width="48" height="56"/>
+<object id="5512" name="72" type="bigTreeBase" x="328" y="1408" width="40" height="16"/>
+<object id="5513" name="maple:0:0:73" type="bigTree" x="928" y="1544" width="48" height="56"/>
+<object id="5514" name="73" type="bigTreeBase" x="928" y="1584" width="40" height="16"/>
+<object id="5515" name="maple:0:0:74" type="bigTree" x="16" y="1312" width="48" height="56"/>
+<object id="5516" name="74" type="bigTreeBase" x="16" y="1352" width="40" height="16"/>
+<object id="5517" name="maple:0:0:75" type="bigTree" x="856" y="1528" width="48" height="56"/>
+<object id="5518" name="75" type="bigTreeBase" x="856" y="1568" width="40" height="16"/>
+<object id="5519" name="maple:0:0:76" type="bigTree" x="304" y="1456" width="48" height="56"/>
+<object id="5520" name="76" type="bigTreeBase" x="304" y="1496" width="40" height="16"/>
+<object id="5521" name="maple:0:0:77" type="bigTree" x="504" y="1336" width="48" height="56"/>
+<object id="5522" name="77" type="bigTreeBase" x="504" y="1376" width="40" height="16"/>
+<object id="5523" name="deadwood:98:0:78" type="bigTree" x="1424" y="1456" width="72" height="72"/>
+<object id="5524" name="78" type="bigTreeBase" x="1432" y="1512" width="48" height="16"/>
+<object id="5525" name="deadwood:171:0:79" type="bigTree" x="1280" y="1376" width="80" height="72"/>
+<object id="5526" name="79" type="bigTreeBase" x="1304" y="1432" width="32" height="16"/>
+<object id="5527" name="ancient:252:0:80" type="bigTree" x="1440" y="1880" width="88" height="112"/>
+<object id="5528" name="ancient:252:0:81" type="bigTree" x="1592" y="1384" width="88" height="112"/>
+<object id="5529" name="81" type="bigTreeBase" x="1600" y="1480" width="56" height="16"/>
+<object id="5530" name="ancient:341:0:82" type="bigTree" x="2464" y="1544" width="224" height="136"/>
+<object id="5531" name="82" type="bigTreeBase" x="2472" y="1664" width="64" height="16"/>
+<object id="5532" name="deadwood:171:0:83" type="bigTree" x="2080" y="1088" width="80" height="72"/>
+<object id="5533" name="83" type="bigTreeBase" x="2104" y="1144" width="32" height="16"/>
+<object id="5534" name="ancient:566:0:84" type="bigTree" x="1304" y="1736" width="152" height="96"/>
+<object id="5535" name="84" type="bigTreeBase" x="1312" y="1816" width="120" height="16"/>
+<object id="5536" name="deadwood:98:0:85" type="bigTree" x="1512" y="1400" width="72" height="72"/>
+<object id="5537" name="85" type="bigTreeBase" x="1520" y="1456" width="48" height="16"/>
+<object id="5538" name="ancient:252:0:86" type="bigTree" x="1336" y="1872" width="88" height="112"/>
+<object id="5539" name="deadwood:719:0:87" type="bigTree" x="1488" y="1760" width="72" height="88"/>
+<object id="5540" name="87" type="bigTreeBase" x="1512" y="1824" width="24" height="24"/>
+<object id="5541" name="ancient:252:0:88" type="bigTree" x="1664" y="1256" width="88" height="112"/>
+<object id="5542" name="88" type="bigTreeBase" x="1672" y="1352" width="56" height="16"/>
+<object id="5543" name="deadwood:792:0:89" type="bigTree" x="1976" y="1240" width="72" height="72"/>
+<object id="5544" name="89" type="bigTreeBase" x="2000" y="1296" width="40" height="16"/>
+<object id="5545" name="deadwood:865:0:90" type="bigTree" x="1776" y="1264" width="104" height="72"/>
+<object id="5546" name="90" type="bigTreeBase" x="1800" y="1320" width="48" height="16"/>
+<object id="5547" name="deadwood:970:0:91" type="bigTree" x="2000" y="1152" width="56" height="72"/>
+<object id="5548" name="91" type="bigTreeBase" x="2008" y="1208" width="32" height="16"/>
+<object id="5549" name="ancient:1027:0:92" type="bigTree" x="2456" y="1880" width="320" height="160"/>
+<object id="5550" name="deadwood:98:0:93" type="bigTree" x="2112" y="1512" width="72" height="72"/>
+<object id="5551" name="93" type="bigTreeBase" x="2120" y="1568" width="48" height="16"/>
+<object id="5552" name="deadwood:719:0:94" type="bigTree" x="1680" y="1544" width="72" height="88"/>
+<object id="5553" name="94" type="bigTreeBase" x="1704" y="1608" width="24" height="24"/>
+<object id="5559" name="갈림길 팻말 1" type="sign" x="764" y="1516"><point/></object>
+<object id="5560" name="갈림길 팻말 2" type="sign" x="300" y="1332"><point/></object>
+<object id="5561" name="갈림길 팻말 3" type="sign" x="340" y="892"><point/></object>
+<object id="5562" name="갈림길 팻말 4" type="sign" x="676" y="332"><point/></object>
+<object id="5563" name="광장 안내판" type="board" x="1220" y="828"><point/></object>
+<object id="5564" name="잡화점 영업시간" type="hours" x="1236" y="972"><point/></object>
+<object id="5565" name="빵집 영업시간" type="hours" x="1364" y="1068"><point/></object>
+<object id="5566" name="직물점 영업시간" type="hours" x="860" y="940"><point/></object>
+<object id="5567" name="대장간 영업시간" type="hours" x="964" y="852"><point/></object>
+<object id="5568" name="의수상점 영업시간" type="hours" x="1420" y="972"><point/></object>
+<object id="5569" name="의원 영업시간" type="hours" x="852" y="756"><point/></object>
+<object id="5570" name="방앗간 영업시간" type="hours" x="844" y="852"><point/></object>
+<object id="5571" name="낚시꾼의 집 영업시간" type="hours" x="1532" y="1204"><point/></object>
+<object id="5572" name="중앙 여관 영업시간" type="hours" x="1108" y="1012"><point/></object>
 </objectgroup><objectgroup id="12" name="마을 구역" visible="0">
-<object id="5542" name="바이킹 영지" type="district" x="0" y="0" width="1088" height="896"/>
-<object id="5543" name="요정의 심연" type="district" x="1136" y="0" width="1424" height="992"/>
-<object id="5544" name="가을빛 구릉" type="district" x="0" y="896" width="1200" height="1024"/>
-<object id="5545" name="고대 단풍 숲" type="district" x="1200" y="960" width="1360" height="960"/>
-<object id="5546" name="성벽 마을" type="district" x="800" y="544" width="832" height="800"/>
+<object id="5554" name="바이킹 영지" type="district" x="0" y="0" width="1088" height="896"/>
+<object id="5555" name="요정의 심연" type="district" x="1136" y="0" width="1424" height="992"/>
+<object id="5556" name="가을빛 구릉" type="district" x="0" y="896" width="1200" height="1024"/>
+<object id="5557" name="고대 단풍 숲" type="district" x="1200" y="960" width="1360" height="960"/>
+<object id="5558" name="성벽 마을" type="district" x="800" y="544" width="832" height="800"/>
 </objectgroup></map>

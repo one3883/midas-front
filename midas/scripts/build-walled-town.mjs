@@ -3268,6 +3268,44 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     }
     console.log(`${g.label} ${z.name} ${herb}: 군락 ${centers.length}곳, ${placed}포기`);
   }
+  // 주인공 집 아래 채집거리 (스타듀밸리처럼 집 둘레에 나무·큰 바위·풀을 흩어 둔다). 밭 아래·오른쪽 풀밭에 손으로 고른 자리이고,
+  // 위에서 뽑은 성 안 나무·약초 자리를 흔들지 않게 맨 뒤에 둔다. 길·밭·우물·건물·다른 채집 대상에 걸리면 멈춘다.
+  //   집 앞 나무(type loggingTree, 이름 homeTree, 참나무 그림): 도끼로 베면 '나무'(잡목). 밑동 한 칸을 막는다
+  //   큰 바위(type boulder, 점은 왼쪽 칸): 2칸을 막는다. 곡괭이로만 깬다(rules/gathering.ts)
+  //   풀(type grassNode): 맨손이나 낫으로 뜯는다. 칸을 막지 않는다
+  const HOME_GATHER = [
+    ['homeTree', 'loggingTree', 166, 167], ['homeTree', 'loggingTree', 184, 167], ['homeTree', 'loggingTree', 199, 166],
+    ['boulder', 'boulder', 181, 165], ['boulder', 'boulder', 194, 162],
+    ['grass', 'grassNode', 176, 164], ['grass', 'grassNode', 179, 167], ['grass', 'grassNode', 187, 167], ['grass', 'grassNode', 188, 165],
+    ['grass', 'grassNode', 196, 167], ['grass', 'grassNode', 193, 153], ['grass', 'grassNode', 196, 152],
+  ];
+  const homeBusy = (x, y) => {
+    const n = I(x, y);
+    if (!inTownFloor(x, y)) return '성 밖';
+    if (pathy(n)) return '길·밭';
+    if (solid(n)) return '건물·소품';
+    if (!L[LAYER.grass][n] || busyCell(x, y)) return '풀밭이 아님';
+    if (Math.max(Math.abs(x - WELL_AT[0]), Math.abs(y - WELL_AT[1])) <= 2) return '우물 곁';
+    if (logTrees.some((t) => t.x === x && t.y === y) || ores.some((o) => o.x === x && o.y === y) || herbNodes.some((h) => h.x === x && h.y === y)) return '다른 채집 대상';
+    return '';
+  };
+  for (const [name, type, x, y] of HOME_GATHER) {
+    const cells = type === 'boulder' ? [[x, y], [x + 1, y]] : [[x, y]];
+    const bad = cells.find(([cx, cy]) => homeBusy(cx, cy));
+    if (bad) throw new Error(`집 아래 채집거리 ${name} (${x},${y}) 자리가 막혀 있다: (${bad[0]},${bad[1]}) ${homeBusy(...bad)}`);
+    if (type === 'loggingTree') {
+      // 참나무 잎이 덮는 칸에 건물·소품이 없어야 한다
+      for (let cy = y - 3; cy <= y; cy++) for (let cx = x - 1; cx <= x + 1; cx++) {
+        const n = I(cx, cy);
+        if (L[LAYER.struct][n] || L[LAYER.prop][n]) throw new Error(`집 앞 나무 (${x},${y}) 잎이 (${cx},${cy}) 그림을 가린다`);
+      }
+      logTrees.push({ x, y, kind: 'oak' });
+    }
+    if (type !== 'grassNode') for (const [cx, cy] of cells) L[LAYER.block][I(cx, cy)] = T_CLEAR;
+    else herbNodes.push({ x, y, herb: name, type });
+    obj(name, type, x, y);
+  }
+  console.log(`집 아래 채집거리: ${HOME_GATHER.length}개`);
 }
 // 벨 수 있는 큰 나무 그림: 한 벌씩 가로로 늘어놓은 시트를 계절마다 한 장(가을이 원본, -spring/-summer/-winter).
 // 색은 그 나무가 있던 계절 아틀라스와 같은 대응표(남서 SEASON_DEFS[1], 남동 SEASON_DEFS[2])로 바꾼다.

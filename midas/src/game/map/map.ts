@@ -447,7 +447,8 @@ export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: nu
   places.filter(p => p.type === 'lot').map(rectOf);
 
 /** 벌목 나무 (지도의 type loggingTree 점, 이름이 나무 종류). 밑동 칸은 '충돌' 층이 TREE로 막고, 그림은 render/loggingTrees.ts가 계절 색으로 그린다 */
-export type LogTreeKind = 'oak' | 'hickory' | 'pine' | 'willow' | 'birch';
+/** homeTree = 주인공 집 아래 나무(참나무 그림, 베면 잡목 '나무') */
+export type LogTreeKind = 'oak' | 'hickory' | 'pine' | 'willow' | 'birch' | 'homeTree';
 export const LOGGING_TREES: readonly { x: number; y: number; kind: LogTreeKind }[] =
   places.filter(p => p.type === 'loggingTree').map(p => ({
     x: Math.floor(Number(p.x) / tileSize),
@@ -490,6 +491,14 @@ export const FIBER_NODES: readonly { x: number; y: number; fiber: FiberKind }[] 
     y: Math.floor(Number(p.y) / tileSize),
     fiber: p.name as FiberKind,
   }));
+
+/** 주인공 집 아래 큰 바위 (지도의 type boulder 점 = 왼쪽 칸). 오른쪽 칸까지 2칸을 '충돌' 층이 막는다. 곡괭이로만 깬다 (rules/gathering.ts) */
+export const BOULDERS: readonly { x: number; y: number }[] =
+  places.filter(p => p.type === 'boulder').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }));
+
+/** 주인공 집 아래 풀 (지도의 type grassNode 점). 맨손이나 낫으로 뜯고 칸을 막지 않는다 */
+export const GRASS_NODES: readonly { x: number; y: number }[] =
+  places.filter(p => p.type === 'grassNode').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }));
 
 /** 벨 수 있는 큰 나무: 남서 단풍나무(maple)·남동 고목(ancient)·마른 고목(deadwood). 생성기가 지도 그림에 굽지 않고 남긴다.
  *  px·py·w·h = 그림 자리(픽셀), sx = 계절 나무 시트(world/big_trees*.png)의 가로 자리, base = 밑동 칸을 감싼 네모(칸).
@@ -647,12 +656,19 @@ export function registerSolidFurniture(fn: (i: number) => boolean) {
   solidFurnCheck = fn;
 }
 
+let placedBlock: ((i: number) => boolean) | null = null;
+/** 주인공이 놓은 물건(나무 상자)이 칸을 막는지 player/placeables.ts가 등록한다 (순환 참조를 피한다) */
+export function registerPlacedBlocker(fn: (i: number) => boolean) {
+  placedBlock = fn;
+}
+
 export const pass = (x: number, y: number) => {
   if (x<0 || x>=W || y<0 || y>=H) return false;
   const i = I(x, y);
   const t = tile[i];
   if (t === WALL || t === RIVER || t === LAKE || t === WELL || t === STONE || t === STALL || t === TREE || t === CREMATORIUM || fieldDebris[t]) return false;
   if (t === FLOOR && solidFurnCheck?.(i)) return false;
+  if (placedBlock?.(i)) return false;
   return true;
 };
 

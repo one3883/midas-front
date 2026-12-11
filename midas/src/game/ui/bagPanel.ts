@@ -1,12 +1,14 @@
 // 소지품 창 (메뉴 → 소지품): 가진 것을 칸에 아이콘으로 늘어놓는다.
 // 칸을 누르면 아래에 이름·개수·설명·가게에 넘기면 받는 값을 보여 준다.
-// 보여 주기만 하고 아무것도 바꾸지 않는다 (사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸).
+// 위 줄은 손에 드는 핫바 1~4칸, 그 아래는 가방 20칸이다. 칸을 끌어 다른 칸에 놓으면 옮기거나 자리를 바꾼다(player/inventory.ts moveSlot).
+// 단검·핵·유물·의수는 칸 밖에 따로 보인다. 사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸.
+// [제작] 단추나 [C] 키로 아래 칸을 제작 목록으로 바꾼다: 배운 제작법만 보이고, 재료가 모자라면 흐리게 모자란 수를 적는다(rules/recipes.ts craft).
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { CROP_IDS, CROPS } from '../map/crops';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
-import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
+import { BAG_SLOTS, ITEM_NAMES, RELIC_FIRST, bagUsed, countItem, moveSlot, removeItem, slotEmpty } from '../player/inventory';
 import { LIMBS, LIMB_SUPPLIES, durLabel, freeSlots, oilLimb, ownedLimbs, takeOffLimb, wearLimb, type LimbId } from '../player/limbs';
 import { P } from '../player/player';
 import { RELICS } from '../player/relics';
@@ -17,20 +19,31 @@ import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
+import { RECIPES, craft, missingIngredients } from '../rules/recipes';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
-import { addHit } from './hits';
+import { addHit, drag, setDropHandler } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
 import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
-import { FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES } from '../rules/gathering';
+import { COMMON_PRICES, FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES } from '../rules/gathering';
 
 interface Entry { id: string; name: string; n: number; desc: string }
 
 let picked = '';
+/** 가방 한 줄 칸 수 (20칸 = 10칸 × 2줄) */
+const BAG_COLS = 10;
+
+// 소지품 창의 칸끼리 끌어 놓기: 'bag-slot-<칸 번호>'에서 'bag-slot-<칸 번호>'로 옮긴다
+setDropHandler((from, to) => {
+  if (!from.startsWith('bag-slot-') || !to.startsWith('bag-slot-')) return;
+  if (moveSlot(P.inv, Number(from.slice(9)), Number(to.slice(9)))) playSfx('click');
+});
 let bagRowOffset = 0;
+/** 아래 칸을 제작 목록으로 보이나 ([C] 키·[제작] 단추) */
+export const bagView = { craft: false };
 
 const RELIC_DESC: Record<string, string> = {
   dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
@@ -58,6 +71,9 @@ export function describeItem(id: string): string {
   if (id === 'axe') return '목수에게 산 도끼. 벌목 나무를 바라보고 [E]를 누르면 찍는다. 손에 들지 않아도 소지품에 있으면 된다.';
   if (id === 'pickaxe') return '대장장이에게 산 곡괭이. 광맥을 바라보고 [E]를 누르면 캔다. 손에 들지 않아도 소지품에 있으면 된다.';
   if ((FLOWER_ITEMS as readonly string[]).includes(id)) return '성 밖 덤불에서 꺾은 꽃. 그 지역에서만 피고 겨울에는 시든다. 팔 데는 없지만 선물로 건넬 수 있다. 사람마다 좋아하는 꽃이 하나씩 있다.';
+  if (id === 'wood') return `집 둘레 나무나 밭 그루터기에서 얻은 잡목. 목수에게 하나에 ${COMMON_PRICES.wood}닢에 팔 수 있다.`;
+  if (id === 'stone') return `밭에 박힌 돌이나 큰 바위를 깨서 얻은 돌. 목수에게 하나에 ${COMMON_PRICES.stone}닢에 팔 수 있다.`;
+  if (id === 'fiberGrass') return `집 둘레나 밭에서 뜯은 풀. 재봉사에게 한 줌에 ${COMMON_PRICES.fiberGrass}닢에 팔 수 있다.`;
   if (FIBER_PRICES[id]) return `성 밖에서 뜯은 섬유 식물. 그 지역에서만 자라고 겨울에는 시든다. 재봉사에게 한 줌에 ${FIBER_PRICES[id]}닢에 팔 수 있다.`;
   if (HERB_PRICES[id]) return `성 밖 풀숲에서 뜯은 약초. 그 지역에서만 돋고 겨울에는 시든다. 의원에게 하나에 ${HERB_PRICES[id]}닢에 팔 수 있다.`;
   if (ORE_PRICES[id]) return `광맥을 캐서 얻은 광석. 그 지역에서만 난다. 대장장이에게 하나에 ${ORE_PRICES[id]}닢에 팔 수 있다.`;
@@ -196,19 +212,81 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   const S = 20; // 칸 크기
   const GAP = 3;
   const barW = 14;
-  const cols = Math.max(1, Math.floor((W - 22 - barW + GAP) / (S + GAP)));
-  const totalRows = Math.max(1, Math.ceil(list.length / cols));
-  const visRows = Math.min(3, totalRows);
+  const cols = BAG_COLS;
+  const used = bagUsed(P.inv);
+  const totalRows = Math.max(2, Math.ceil(Math.max(BAG_SLOTS, used) / cols));
+  const visRows = 2;
   const maxOffset = Math.max(0, totalRows - visRows);
   if (bagRowOffset > maxOffset) bagRowOffset = maxOffset;
 
   const gx = x + 12 + barW;
-  const gy = y + 24;
+  const hy = y + 24; // 핫바 줄
+  const gy = hy + S + 8; // 가방 칸
 
-  // 왼쪽 세로 스크롤 바 장식 (Grim_UI 스타일)
+  // 한 칸 그리기. k = 칸 번호(0~3 핫바, 4~ 가방). 끌고 있는 칸은 흐리게 두고 그림은 손가락 밑에 그린다
+  const slot = (k: number, sx: number, sy: number) => {
+    nine('grimSlot', sx, sy, S, S);
+    const s = P.inv[k];
+    const id = `bag-slot-${k}`;
+    if (!slotEmpty(s)) {
+      const dragging = drag.on && drag.from === id;
+      if (dragging) ctx.globalAlpha = 0.3;
+      if (hasItemIcon(s!.id)) drawItemIcon(s!.id, sx + 6, sy + 6);
+      else text((ITEM_NAMES[s!.id] ?? s!.id).slice(0, 1), sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
+      if (s!.n !== 1) {
+        const c = s!.n > 999 ? '999+' : String(s!.n);
+        text(c, sx + S - 1 - textWidth(c, 7), sy + S - 8, 7, INK, '#000000');
+      }
+      ctx.globalAlpha = 1;
+      if (picked === s!.id) {
+        nine('selectWhite', sx - 1, sy - 1, S + 2, S + 2);
+        corners('White', sx, sy, S, S);
+      }
+    }
+    addHit(id, sx, sy, S, S, () => {
+      if (slotEmpty(P.inv[k])) return;
+      playSfx('click');
+      picked = P.inv[k]!.id;
+    }, !slotEmpty(s));
+    if (drag.on && drag.from && drag.from !== id) {
+      const over = drag.x >= sx && drag.y >= sy && drag.x < sx + S && drag.y < sy + S;
+      if (over) corners('White', sx, sy, S, S);
+    }
+  };
+
+  // 핫바 1~4 (손에 드는 칸). 숫자 키 1~4로 든다
+  text('손', x + 12, hy + 6, 7, DIM);
+  for (let k = 0; k < RELIC_FIRST; k++) {
+    const sx = gx + k * (S + GAP);
+    slot(k, sx, hy);
+    text(String(k + 1), sx + 2, hy + 1, 7, DIM);
+  }
+
+  // 칸 밖 소지품: 단검·핵·유물·바꾼 머리카락·의수 (옮길 수 없고 가방 칸을 쓰지 않는다)
+  const outside = list.filter((e) => e.id !== 'money' && !P.inv.some((st) => st.id === e.id));
+  const ox0 = gx + RELIC_FIRST * (S + GAP) + 10;
+  const outCols = Math.max(0, Math.floor((x + W - 12 - ox0 + 2) / 18));
+  outside.slice(0, outCols).forEach((e, i) => {
+    const ox = ox0 + i * 18;
+    nine('grimSlot', ox, hy + 2, 16, 16);
+    if (hasItemIcon(e.id)) drawItemIcon(e.id, ox + 4, hy + 6);
+    else text(e.name.slice(0, 1), ox + 4, hy + 5, 7, INK);
+    if (e.n !== 1) {
+      const c = e.n > 99 ? '99+' : String(e.n);
+      text(c, ox + 15 - textWidth(c, 7), hy + 10, 7, INK, '#000000');
+    }
+    if (picked === e.id) corners('White', ox, hy + 2, 16, 16);
+    addHit(`bag-x-${e.id}`, ox, hy + 2, 16, 16, () => { playSfx('click'); picked = e.id; });
+  });
+
+  // 가방 칸 수
+  const cnt = `가방 ${used}/${BAG_SLOTS}`;
+  text(cnt, x + W - 12 - textWidth(cnt, 7), gy - 8, 7, used >= BAG_SLOTS ? '#ff9070' : DIM);
+
+  // 왼쪽 세로 스크롤 바 (옛 저장에 20칸이 넘게 든 때만 움직인다)
   const sbX = x + 12;
   const sbY = gy + 2;
-  const sbH = Math.max(36, visRows * (S + GAP) - GAP - 4);
+  const sbH = visRows * (S + GAP) - GAP - 4;
   ctx.fillStyle = '#47362b';
   ctx.fillRect(sbX + 3, sbY + 4, 1, sbH - 8);
   ctx.fillStyle = '#9c8a78';
@@ -224,29 +302,26 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
     addHit('bag-dn', sbX - 2, sbY + Math.floor(sbH / 2), 12, Math.ceil(sbH / 2), () => { bagRowOffset = Math.min(maxOffset, bagRowOffset + 1); });
   }
 
-  const startIdx = bagRowOffset * cols;
-  const shown = list.slice(startIdx, startIdx + visRows * cols);
-  shown.forEach((it, i) => {
-    const sx = gx + (i % cols) * (S + GAP);
-    const sy = gy + Math.floor(i / cols) * (S + GAP);
-    nine('grimSlot', sx, sy, S, S);
-    if (hasItemIcon(it.id)) drawItemIcon(it.id, sx + 6, sy + 6);
-    else text(it.name.slice(0, 1), sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
-    if (it.n !== 1) {
-      const s = it.n > 999 ? '999+' : String(it.n);
-      text(s, sx + S - 1 - textWidth(s, 7), sy + S - 8, 7, INK, '#000000');
+  for (let r = 0; r < visRows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const k = RELIC_FIRST + (bagRowOffset + r) * cols + c;
+      slot(k, gx + c * (S + GAP), gy + r * (S + GAP));
     }
-    if (picked === it.id) {
-      nine('selectWhite', sx - 1, sy - 1, S + 2, S + 2);
-      corners('White', sx, sy, S, S);
-    }
-    addHit(`bag-${it.id}`, sx, sy, S, S, () => { playSfx('click'); picked = it.id; });
-  });
+  }
 
-  // 고른 칸 설명
+  // 끌고 있는 물건은 손가락 밑에
+  if (drag.on && drag.from.startsWith('bag-slot-')) {
+    const s = P.inv[Number(drag.from.slice(9))];
+    if (!slotEmpty(s) && hasItemIcon(s!.id)) drawItemIcon(s!.id, Math.round(drag.x) - 4, Math.round(drag.y) - 4);
+  }
+
+  // 고른 칸 설명, 또는 제작 목록
   const dy = gy + visRows * (S + GAP) + 5;
-  const it = list.find((e) => e.id === picked);
-  if (it) {
+  const it = bagView.craft ? undefined : list.find((e) => e.id === picked);
+  button('bag-craft', x + 12, y + H - 22, '제작', () => { playSfx('click'); bagView.craft = !bagView.craft; }, { on: bagView.craft }, 40);
+  if (bagView.craft) {
+    drawCraftList(x + 12, dy, W - 24, y + H - 26 - dy);
+  } else if (it) {
     const p = it.id === 'money' ? null : sellPrice(it.id);
     const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
     const head = clip(`${it.name} ×${it.n}${sale}`, 9, W - 24);
@@ -272,4 +347,33 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   }
 
   button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
+}
+
+/** 배운 제작법 목록: 이름, 재료(가진 수/필요 수), [만들기]. 모자라면 흐리게 두고 모자란 수를 적는다 */
+function drawCraftList(x: number, y: number, w: number, h: number) {
+  const known = (P.knownRecipes ?? []).map((id) => RECIPES[id]).filter((r) => !!r);
+  if (!known.length) {
+    text('아는 제작법이 없다. 목수 같은 장인에게 돈을 내고 배운다.', x, y, 7, DIM);
+    return;
+  }
+  const ROW = 18;
+  clipRect(x - 4, y - 1, w + 8, Math.max(0, h + 2), () => {
+    known.forEach((r, i) => {
+      const ry = y + i * ROW;
+      const miss = missingIngredients(P, r.id);
+      const short = Object.keys(miss).length > 0;
+      if (short) ctx.globalAlpha = 0.5;
+      if (hasItemIcon(r.result.item)) drawItemIcon(r.result.item, x, ry + 2);
+      text(r.name, x + 12, ry + 1, 9, short ? INK : GOLD);
+      const parts = Object.entries(r.ingredients).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${Math.min(countItem(P.inv, id), n)}/${n}`);
+      const need = short ? ` · ${Object.entries(miss).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${n}개 모자람`).join(', ')}` : '';
+      text(clip(parts.join(', ') + need, 7, w - 60), x + 12, ry + 10, 7, short ? '#ff9070' : DIM);
+      ctx.globalAlpha = 1;
+      button(`bag-make-${r.id}`, x + w - 44, ry + 1, '만들기', () => {
+        const res = craft(P, r.id);
+        playSfx('click');
+        log(res.msg);
+      }, { disabled: short }, 44);
+    });
+  });
 }

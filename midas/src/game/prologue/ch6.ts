@@ -24,7 +24,7 @@ import { B, I, VISIT, epass, hideout, homePlot, houses, offset, parentsH, tile }
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
-import { addItem, countItem, startingInventory } from '../player/inventory';
+import { countItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { gainStamina } from '../player/stamina';
@@ -40,6 +40,7 @@ import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
 import { GOLD_RES, friendOf, setupPrologue } from './ch4';
 import { classmateTurn, planClassmate } from './classmate';
+import { receive } from '../player/pickup';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
 export const hiding = () => P.story === 'ch6' || P.story === 'main';
@@ -98,8 +99,8 @@ export function startHiding() {
   const bed = home.beds?.[1] ?? home.floors[0];
   [P.x, P.y] = bed;
   // 집 구석에 지난해 거두다 만 분지무 몇 뿌리 (첫 며칠을 버틸 먹을 것)
-  for (let i = 0; i < 4; i++) addItem(P.inv, 'basinRadish');
-  if (countItem(P.inv, 'seed') < 4) for (let i = countItem(P.inv, 'seed'); i < 4; i++) addItem(P.inv, 'seed');
+  for (let i = 0; i < 4; i++) receive('basinRadish');
+  if (countItem(P.inv, 'seed') < 4) for (let i = countItem(P.inv, 'seed'); i < 4; i++) receive('seed');
   if (P.arm) {
     P.arm.stage ??= 1;
     P.arm.fed ??= 0;
@@ -162,7 +163,7 @@ export function startChapter6() {
 
   for (const slot of startingInventory()) {
     const cur = countItem(P.inv, slot.id);
-    if (cur < slot.n) addItem(P.inv, slot.id, slot.n - cur);
+    if (cur < slot.n) receive(slot.id, slot.n - cur);
   }
   P.hand = 0;
   P.bar = [null, null, null, null];

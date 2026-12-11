@@ -61,6 +61,7 @@ export function initPlayer() {
     envAcc: 0,
     squatLog: -1,
     inv: startingInventory(),
+    knownRecipes: [],
     hand: 0,
     bar: [null, null, null, null],
     arm: null,

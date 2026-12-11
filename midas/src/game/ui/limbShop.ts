@@ -17,12 +17,13 @@ import {
   LIMBS, LIMB_IDS, LIMB_MAX_DUR, LIMB_SUPPLIES, REPAIR_DESC, durLabel, firstBroken, gainLimb, gainSupply, ownedLimbs, repairLimb, repairPrice,
   type LimbId, type LimbSupply,
 } from '../player/limbs';
-import { pMonster } from '../player/player';
+import { P, pMonster } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { addBond } from '../units/relations';
 import { nine } from './assets';
 import { addHit, press } from './hits';
 import { log } from './log';
+import { BAG_FULL_MSG, hasRoom } from '../player/inventory';
 import { playSfx } from './sfx';
 import { type FontKey, text, textWidth, wrap } from './text';
 
@@ -104,6 +105,7 @@ export function buyPickedLimb(): { ok: boolean; msg: string } {
   }
   if (w.kind === 'supply') {
     if (G.money < w.s.price) return { ok: false, msg: `${keeper}: “${w.s.price}닢이다. 그것도 없으면 나가라.”` };
+    if (!hasRoom(P.inv, w.s.item)) return { ok: false, msg: BAG_FULL_MSG };
     pay(w.s.price);
     gainSupply(w.s);
     const msg = `${J(w.s.name, '을', '를')} ${w.s.price}닢에 샀다. 가방에 넣었다.`;

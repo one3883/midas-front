@@ -13,7 +13,6 @@ import type { BarnRoom } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
-import { addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
 import { log } from '../ui/log';
@@ -25,6 +24,8 @@ import { addStock, ensureHouseFields } from './farmEconomy';
 import { rumor } from './rumor';
 import { noteMinorCrime } from './federation';
 import { LIVESTOCK_LABELS } from './households';
+import { receive } from '../player/pickup';
+import { BAG_FULL_MSG, hasRoom } from '../player/inventory';
 
 /** 시장에서 가축을 사고팔 때의 기준 값 (닢) */
 export const LIVESTOCK_PRICES: Record<LivestockKind, number> = {
@@ -445,26 +446,30 @@ export function collectNpcLivestockMorning() {
 /** 주인공이 가축에서 우유 짜기 / 양털 깎기 / 달걀 줍기 */
 export function harvestAnimalByPlayer(a: FarmAnimal): boolean {
   if (!a.hasProduct) return false;
+  if (!hasRoom(P.inv, a.kind === 'cow' ? 'milk' : a.kind === 'sheep' ? 'wool' : 'egg')) {
+    log(BAG_FULL_MSG);
+    return false;
+  }
   const h = B[a.homeIdx];
   const d = dayOf();
   if (a.kind === 'cow') {
     if (!spendStamina(1, '소 젖 짜기')) return false;
     a.hasProduct = false;
     a.readyDay = d + 1;
-    addItem(P.inv, 'milk', 1);
+    receive('milk', 1);
     playSfx('harvest');
     log('암소 젖을 짜서 신선한 우유 1병을 얻었다.');
   } else if (a.kind === 'sheep') {
     if (!spendStamina(1, '양털 깎기')) return false;
     a.hasProduct = false;
     a.readyDay = d + 2;
-    addItem(P.inv, 'wool', 1);
+    receive('wool', 1);
     playSfx('harvest');
     log('복슬복슬한 양의 털을 깎아 양털 1뭉치를 얻었다.');
   } else {
     a.hasProduct = false;
     a.readyDay = d + 1;
-    addItem(P.inv, 'egg', 1);
+    receive('egg', 1);
     playSfx('harvest');
     log('암탉이 낳은 따뜻한 달걀 1개를 주웠다.');
   }

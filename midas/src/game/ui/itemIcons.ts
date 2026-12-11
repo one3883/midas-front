@@ -54,10 +54,17 @@ for (const id of CROP_IDS) {
 
 /** Crafting And Professions 벌목 시트(world/craft_logging.png)의 통나무 소지품 아이콘 (6×8, 40px 간격).
  *  단풍나무·고목 통나무는 그림이 없어 히코리·버드나무 아이콘을 붉게·검게 물들여 쓴다 */
-const LOG_ICON_X: Record<string, number> = { logOak: 17, logHickory: 57, logPine: 97, logWillow: 137, logBirch: 185, logMaple: 57, logAncient: 137 };
+const LOG_ICON_X: Record<string, number> = { logOak: 17, logHickory: 57, logPine: 97, logWillow: 137, logBirch: 185, logMaple: 57, logAncient: 137, wood: 17 };
 const LOG_TINT: Record<string, (r: number, g: number, b: number) => [number, number, number]> = {
+  wood: (r, g, b) => [Math.min(255, r * 1.2 + 24), Math.min(255, g * 1.15 + 16), b * 0.9], // 잡목 '나무': 참나무 통나무를 옅게
   logMaple: (r, g, b) => [Math.min(255, r * 1.25 + 20), g * 0.7, b * 0.6],
   logAncient: (r, g, b) => [r * 0.62, g * 0.58, b * 0.62],
+};
+/** 돌·풀 아이콘 [시트, x, y, 폭, 높이]: 돌은 Mining 시트 맨 왼쪽 돌덩이, 풀은 Forgotten Plains 소품 풀 포기 */
+const COMMON_ICON: Record<string, readonly [string, number, number, number, number]> = {
+  stone: ['craftMining', 9, 114, 6, 5],
+  fiberGrass: ['plainsProps', 80, 51, 8, 5],
+  chest: ['cityProps', 200, 93, 16, 11], // 나무 상자: 가구 F_CHEST 그림을 줄여 그린다
 };
 /** 광석 소지품 아이콘: Mining 시트(world/craft_mining.png) y=114 줄의 6×5 그림 */
 const ORE_ICON_X: Record<string, number> = { oreCoal: 25, oreTin: 41, oreIron: 57, oreCopper: 73 };
@@ -87,7 +94,7 @@ function logIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: nu
 export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
 
 /** 이 아이템에 그릴 그림이 있나 */
-export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || hasPixelIcon(id);
+export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
 
 /** 아이템 아이콘을 (x, y)에 8×8로 그린다. 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
@@ -96,6 +103,16 @@ export function drawItemIcon(id: string, x: number, y: number) {
   if (fRect) {
     const im = SHEET.fishIcons ?? lazyImage('world/fish_icons.png');
     if (im) ctx.drawImage(im, fRect[0], fRect[1], fRect[2], fRect[3], Math.round(x), Math.round(y), 8, 8);
+    return;
+  }
+  const common = COMMON_ICON[id];
+  if (common) {
+    const [key, sx, sy, sw, sh] = common;
+    const im = SHEET[key];
+    const k = Math.min(1, 10 / sw); // 칸보다 큰 그림(가구)은 폭 10에 맞춰 줄인다
+    const dw = Math.round(sw * k);
+    const dh = Math.round(sh * k);
+    if (im) ctx.drawImage(im, sx, sy, sw, sh, Math.round(x + (8 - dw) / 2), Math.round(y + (8 - dh) / 2), dw, dh);
     return;
   }
   if (id in FIBER_ICON_X) {

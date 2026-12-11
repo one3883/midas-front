@@ -9,7 +9,6 @@ import type { Foe, Person } from '../core/types';
 import { addDecal, type DecalKind } from '../map/traces';
 import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
-import { addItem } from '../player/inventory';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
@@ -22,6 +21,7 @@ import { family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { startCombat } from './combat';
 import { impact, startSwing } from './effects';
+import { receive } from '../player/pickup';
 
 const ANIMAL_DROP: Partial<Record<Foe['kind'], { meat?: number; hide?: number; silver?: number; hunterBounty: number }>> = {
   bear: { meat: 2, hide: 1, silver: 2, hunterBounty: 4 },
@@ -130,11 +130,11 @@ export function killFoe(f: Foe, by: Person) {
     if (by.isPlayer) {
       const got: string[] = [];
       if (drop.meat) {
-        addItem(P.inv, 'meat', drop.meat);
+        receive('meat', drop.meat);
         got.push(`고기 ${drop.meat}덩이`);
       }
       if (drop.hide) {
-        addItem(P.inv, 'hide', drop.hide);
+        receive('hide', drop.hide);
         got.push(`가죽 ${drop.hide}장`);
       }
       if (drop.silver) {

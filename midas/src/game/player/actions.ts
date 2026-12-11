@@ -55,13 +55,15 @@ import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore,
 import { openLimbShop } from '../ui/limbShop';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
-import { addItem, countItem, ITEM_NAMES, RELIC_FIRST } from './inventory';
+import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { buyAxe, buyTool, hasAny, sellGathered } from './gathering';
-import { AXE_COST, FIBER_PRICES, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST } from '../rules/gathering';
+import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
 import { inLake, noteWaterEdge } from '../units/lakeLife';
 import { nearAnyStorage, openAnyStorageMenu } from './storageMenu';
+import { openPlacedChestMenu, placedChestAt } from './placeables';
+import { canLearn, ingredientText, learnRecipe, learnableFrom, recipesTaughtBy } from '../rules/recipes';
 import { LOCKPICK_PRICE, buyLock, buyLockpick } from '../village/storage';
 import { exhausted } from './stamina';
 import { skyTalk } from './skyIsland';
@@ -69,6 +71,7 @@ import { armWorkExtra, legStepMul, noteLegSlow } from './limbLoss';
 import { SPRING_STEP_MUL, springLegs, springVillageStep } from './limbs';
 import { nameMoment } from './transform';
 import { equipped } from './relics';
+import { receive } from './pickup';
 
 export { LOCKPICK_PRICE, buyLock, buyLockpick };
 
@@ -224,7 +227,8 @@ export function move(dx: number, dy: number) {
   else playSfx('step');
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
-  if (it) {
+  if (it && it.kind === 'good' && it.id && !hasRoom(P.inv, it.id)) log(`${J(ITEM_NAMES[it.id] ?? it.id, '이', '가')} 떨어져 있다. ${BAG_FULL_MSG}`); // 줍지 않고 그 자리에 둔다
+  else if (it) {
     G.items = G.items.filter((i) => i !== it);
     playSfx('coin');
     if (it.kind === 'coin') {
@@ -232,7 +236,7 @@ export function move(dx: number, dy: number) {
       log(`돈주머니를 주웠다. ${it.amt}닢.`);
     } else if (it.kind === 'good' && it.id) {
       const qty = it.qty ?? 1;
-      addItem(P.inv, it.id, qty);
+      receive(it.id, qty);
       const nm = ITEM_NAMES[it.id] ?? it.id;
       log(`${J(nm, '을', '를')} ${qty}개 주웠다.`);
     } else {
@@ -344,6 +348,41 @@ export function openAnimalMenu(a: FarmAnimal) {
   choose(
     `${ownerLabel} ${LIVESTOCK_LABELS[a.kind]} (같은 종류 ${sameKindCount}마리${sameKindCount >= 2 ? ' · 아침 번식 가능' : ''})`,
     opts,
+  );
+}
+
+/** 장인 대화의 '제작법을 배운다' 선택지. 이 사람이 가르치는 제작법이 표(rules/recipes.ts)에 하나도 없으면 선택지가 없다 */
+function recipeOptions(n: Npc): ChoiceOption[] {
+  if (!recipesTaughtBy(n.job).length) return [];
+  return [{ label: '제작법을 배운다', fn: () => openRecipeLessons(n) }];
+}
+
+function openRecipeLessons(n: Npc) {
+  const left = learnableFrom(n.job, P);
+  if (!left.length) {
+    say(n, '“더 가르칠 게 없어. 나머진 네 손이 익혀야지.”');
+    return;
+  }
+  choose(
+    '“뭘 배우고 싶은데? 값은 먼저 받아.”',
+    [
+      ...left.map((r) => ({
+        label: `${r.name} (${r.learnCost}닢) — ${ingredientText(r)}`,
+        fn: () => {
+          const can = canLearn(P, r.id, n);
+          if (!can.ok) {
+            log(can.msg);
+            say('나레이션', can.msg);
+            return;
+          }
+          const res = learnRecipe(P, n, r.id);
+          log(res.msg);
+          say(n, r.teachLine ?? '“이렇게 하면 돼. 잘 봐 둬.”');
+        },
+      })),
+      { label: '뒤로', fn: () => talk() },
+    ],
+    n,
   );
 }
 
@@ -538,10 +577,14 @@ export function talk() {
     const cp = corpseNearP();
     const sign = signNear(P);
     const storageNear = nearAnyStorage();
+    // 곁(한 칸)에 놓아 둔 나무 상자 (player/placeables.ts)
+    let placed: ReturnType<typeof placedChestAt>;
+    for (let dy = -1; dy <= 1 && !placed; dy++) for (let dx = -1; dx <= 1 && !placed; dx++) placed = placedChestAt(I(P.x + dx, P.y + dy));
     if (cp) corpseMenu(cp, act);
     else if (nearCrematorium()) log('서쪽 무덤 옆 외곽 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
     else if (storageNear) openAnyStorageMenu(storageNear);
+    else if (placed) openPlacedChestMenu(P, placed);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
     else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
     else if (!pMonster() && tryGatherOuter(() => act(armWorkExtra(P, '뒤지기')))) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
@@ -711,16 +754,19 @@ export function talk() {
     return;
   }
   // 목수: 주인공 집 옆 축사 터에 축사를 지어 준다 (village/livestock.ts orderPlayerBarn). 다 지은 뒤에는 보통 대화
-  if (n.job === '목수 겸 수레공' && n.key !== 'sleep' && playerBarnState() !== 'done') {
+  if (n.job === '목수 겸 수레공' && n.key !== 'sleep') {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
-    const building = playerBarnState() === 'building';
+    const barn = playerBarnState();
+    const building = barn === 'building';
     choose(
-      building
+      barn === 'done'
+        ? '“판자가 필요하면 말해. 깎아 둔 게 있어.”' // talkLine은 난수를 써서, 전에 없던 자리에서 부르지 않는다
+        : building
         ? '“축사는 짓고 있어. 열흘이라 했잖아. 지붕까지 얹으면 알려 주지.”'
         : `“네 집 옆 빈터 말이지? 축사 하나 세워 줄 수 있어. ${PLAYER_BARN_COST}닢, 열흘이면 돼. 가축은 그다음에 장터에서 들여.”`,
       [
-        ...(building
+        ...(building || barn === 'done'
           ? []
           : [
               {
@@ -744,18 +790,19 @@ export function talk() {
                 },
               },
             ]),
-        ...(hasAny(P, LOG_PRICES)
+        ...(hasAny(P, CARPENTER_BUYS)
           ? [
               {
-                label: '통나무를 판다',
+                label: '통나무·나무·돌을 판다',
                 fn: () => {
-                  const res = sellGathered(P, n, LOG_PRICES, '통나무');
+                  const res = sellGathered(P, n, CARPENTER_BUYS, '나무나 돌');
                   if (res.ok) say(n, '“단풍나무하고 고목은 결이 좋아서 값을 더 쳐 주지.”');
                   log(res.msg);
                 },
               },
             ]
           : []),
+        ...recipeOptions(n),
         ...mysteryOptions(n),
         ...rumorTruthOptions(n),
         { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
@@ -817,11 +864,11 @@ export function talk() {
           }]
         : []),
       // 재봉사: 외곽에서 뜯어 온 섬유 식물을 실감으로 사 준다 (player/gathering.ts)
-      ...(n.job === '재봉사' && hasAny(P, FIBER_PRICES)
+      ...(n.job === '재봉사' && hasAny(P, TAILOR_BUYS)
         ? [{
-            label: '섬유를 판다',
+            label: '섬유·풀을 판다',
             fn: () => {
-              const res = sellGathered(P, n, FIBER_PRICES, '섬유');
+              const res = sellGathered(P, n, TAILOR_BUYS, '섬유');
               if (res.ok) say(n, '“삶아서 두드리면 실이 나와. 목화는 서쪽 구릉, 용설란은 동쪽 숲에서만 자라지.”');
               log(res.msg);
             },
@@ -837,6 +884,7 @@ export function talk() {
             },
           }]
         : []),
+      ...recipeOptions(n),
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },

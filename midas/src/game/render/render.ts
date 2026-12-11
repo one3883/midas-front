@@ -7,8 +7,8 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import type { FarmAnimal, Foe, Npc, NpcSpeech } from '../core/types';
-import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
-import { F_BED, F_BIGBED, furn } from '../map/furniture';
+import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
@@ -21,6 +21,7 @@ import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { BIG_STUMP, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
 import { gatherFx } from '../player/gathering';
+import { placedChestAt } from '../player/placeables';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { dialogOpen, drawDialog } from '../ui/choice';
 import { drawEnding, endingOpen } from '../ui/endings';
@@ -33,7 +34,7 @@ import { observing } from '../ui/observe';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth, wrap } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
-import { decalImg, propImg, groundImg } from './ground';
+import { boulderImg, decalImg, grassImg, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
@@ -302,6 +303,26 @@ export function render() {
         stage.image(SHEET.craftFibres, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
       }
     }
+    // 주인공 집 아래 큰 바위: 두 칸 가운데에 그린다. 깨면 돌무더기, 방금 맞았으면 살짝 흔들린다
+    for (const b of BOULDERS) {
+      if (b.x < camX - 2 || b.y < camY - 2 || b.x > camX + cols + 1 || b.y > camY + rows + 1) continue;
+      const key = I(b.x, b.y);
+      const im = boulderImg(isDepleted(key));
+      if (!im) continue;
+      const since = now - gatherFx.at;
+      const shake = gatherFx.cell === key && since < 250 ? Math.round(Math.sin(since / 25) * (1 - since / 250)) : 0;
+      stage.setDepth(0.1 + b.y * 0.001);
+      stage.image(im, (b.x + 1 - camX) * S - Math.round(im.width / 2) * z + shake * z, (b.y + 1 - camY) * S - im.height * z, im.width * z, im.height * z).setTint(overheadTintOf(key));
+    }
+    // 주인공 집 아래 풀: 칸을 막지 않으므로 그 칸에 선 사람보다 먼저 그린다. 뜯긴 자리는 작은 싹
+    for (const g of GRASS_NODES) {
+      if (g.x < camX - 1 || g.y < camY - 1 || g.x > camX + cols + 1 || g.y > camY + rows + 1) continue;
+      const key = I(g.x, g.y);
+      const im = grassImg(isDepleted(key));
+      if (!im) continue;
+      stage.setDepth(0.1 + (g.y - 0.5) * 0.001);
+      stage.image(im, (g.x - camX) * S + Math.round((8 - im.width) / 2) * z, (g.y + 1 - camY) * S - im.height * z, im.width * z, im.height * z).setTint(overheadTintOf(key));
+    }
     // 꽃 덤불 (Green_Forest 한 칸). 꺾였거나 겨울이면 꽃 없는 덤불. 약초처럼 그 칸에 선 사람보다 먼저 그린다
     if (SHEET.flowerBushes) {
       const withered = herbsWithered();
@@ -384,6 +405,8 @@ export function render() {
       const propDepth = (t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
       standProp(p, X, Y, S, z, propDepth);
     }
+    // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
+    if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
     const fu = furn[i];
     if (!fu || inside < 0 || bidA[i] !== inside) return;
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다

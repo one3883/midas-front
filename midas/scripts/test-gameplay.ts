@@ -20,7 +20,7 @@ import { G, glowers } from '../src/game/core/state';
 import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
 import { P } from '../src/game/player/player';
-import { addItem, countItem, ITEM_NAMES, removeItem } from '../src/game/player/inventory';
+import { addItem, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, ITEM_NAMES, moveSlot, removeItem, slotEmpty } from '../src/game/player/inventory';
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
@@ -49,8 +49,10 @@ import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
-import { BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
-import { AXE_COST, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST, applyGather, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
+import { RECIPES, canLearn, craft, learnRecipe, learnableFrom, recipesTaughtBy } from '../src/game/rules/recipes';
+import { HOME_REACH, heldPlaceable, pickUpChest, placeBlockReason, placedChestAt, tryPlaceableAction } from '../src/game/player/placeables';
+import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
+import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { walkable } from '../src/game/combat/grid';
@@ -2092,7 +2094,8 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.ok(again && again.warp, '불러오기 뒤에도 주인공 축사가 있어야 함');
   assert.deepEqual(warpIn.get(I(...B[again.bid!].door)), BARN_ROOM!.exit, '불러오기 뒤에도 축사 문이 헛간 방으로 이어져야 함');
 }
-// 주인공 집 앞 밭은 예전 넓은 밭(28×11)의 4분의 1인 14×6 = 84칸: 일궈진 고랑 4×3 = 12칸 + 돌·잡초·그루터기 72칸
+// 주인공 집 앞 밭은 예전 넓은 밭(28×11)의 4분의 1인 14×6 = 84칸: 일궈진 고랑 4×3 = 12칸 + 돌·잡초·그루터기 72칸.
+// (한때 밭 아래에 붙였던 14×2 돌밭은 사용자 요청으로 걷어냈다)
 {
   const q = [I(...homePlot)];
   const seen = new Set(q);
@@ -2106,8 +2109,9 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
       q.push(n);
     }
   }
-  assert.equal(q.length, 84, '주인공 집 앞 밭은 14×6 = 84칸이어야 함');
+  assert.equal(q.length, 84, '주인공 집 앞 밭은 14×6 = 84칸이어야 함 (아래 돌밭 없음)');
   assert.equal(q.filter((i) => tile[i] === HOME_FIELD).length, 12, '일궈진 고랑은 4×3칸이어야 함');
+  assert.ok(q.some((i) => tile[i] !== FIELD_ROCK && tile[i] !== HOME_FIELD), '밭 잔해는 돌·잡초·그루터기가 섞여 있어야 함');
 }
 // 마을 축사(여관 일가)는 주인공 집 곁에 서지 않는다 (주인공 집 왼쪽에 외양간이 보이면 안 된다)
 {
@@ -4895,6 +4899,284 @@ function awaitWaitForMoveReset() {
   localStorage.setItem(key, current);
   loadGame();
   assert.equal(cropRules.plantStage.includes(123), false, '다른 저장을 불러오면 이전 저장의 작물이 남지 않음');
+}
+
+// 버려진 밭 잔해를 치우면 재료가 나온다: 돌 → 돌, 그루터기 → 나무, 잡초 → 풀 (1~2개). 맞지 않는 연장이면 아무것도 나오지 않고,
+// 가방이 차면 치우지 않는다. 주인공 집 아래 나무·큰 바위·풀도 기존 채집 규칙(GATHER_INFO·G.depleted)으로 얻는다
+{
+  const saved = { inv: P.inv.map((st) => ({ ...st })), x: P.x, y: P.y, facing: P.facing, hand: P.hand, stamina: P.stamina, money: G.money };
+  const tools = () => [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
+  /** 칸 cells 가운데 하나 곁 지나갈 수 있는 칸에 서서 그 칸을 바라본다. 선 자리가 없으면 false */
+  const standBy = (cells: number[]) => {
+    for (const c of cells) {
+      const cx = c % W, cy = Math.floor(c / W);
+      const nb = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([dx, dy]) => pass(cx + dx, cy + dy));
+      if (!nb) continue;
+      P.x = cx + nb[0];
+      P.y = cy + nb[1];
+      P.facing = [-nb[0], -nb[1]];
+      return true;
+    }
+    return false;
+  };
+  const debrisCases = [[FIELD_ROCK, 'hoe', 'sickle', 'stone'], [FIELD_STUMP, 'hoe', 'sickle', 'wood'], [FIELD_WEEDS, 'sickle', 'hoe', 'fiberGrass']] as const;
+  for (const [kind, tool, wrong, item] of debrisCases) {
+    const i = [...abandonedFields.keys()].find((c) => tile[c] === kind && standBy([c]));
+    assert.ok(i !== undefined, `${item}이 나오는 밭 잔해가 있어야 함`);
+    standBy([i!]);
+    P.inv = tools();
+    P.stamina = 100;
+    P.hand = P.inv.findIndex((st) => st.id === wrong);
+    assert.equal(applyFarm(P, i!, wrong).status, 'failed', '맞지 않는 연장으로는 잔해를 치울 수 없어야 함');
+    assert.equal(countItem(P.inv, item), 0, '맞지 않는 연장으로는 재료가 나오지 않아야 함');
+    assert.equal(tile[i!], kind);
+    // 가방이 차면 치우지 않는다
+    P.hand = P.inv.findIndex((st) => st.id === tool);
+    for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', item].includes(id)).slice(0, BAG_SLOTS)) addItem(P.inv, id, 1);
+    const full = applyFarm(P, i!, tool);
+    assert.ok(full.status === 'failed' && full.message === BAG_FULL_MSG, '가방이 차면 잔해를 치우지 않아야 함');
+    assert.equal(tile[i!], kind, '가방이 차서 못 치우면 잔해가 그대로 남아야 함');
+    P.inv = tools();
+    const r = applyFarm(P, i!, tool);
+    assert.equal(r.status, 'done', `${tool}로 잔해를 치울 수 있어야 함`);
+    assert.equal(tile[i!], HOME_FIELD, '치운 잔해는 일굴 수 있는 밭이 되어야 함');
+    const got = countItem(P.inv, item);
+    assert.ok(got >= 1 && got <= 2, `잔해를 치우면 ${item}이 1~2개 나와야 함`);
+    assert.equal(got, 1 + Math.floor(hash01(i!, dayOf(), 811) * 2), '나오는 개수는 칸과 날로 정해져야 함 (난수를 새로 쓰지 않음)');
+    assert.ok(r.status === 'done' && r.message.includes(`${ITEM_NAMES[item]} ${got}`) && r.message.includes('얻었다'), '얻은 재료를 기록창에 남겨야 함');
+    tile[i!] = kind;
+  }
+  assert.ok(debrisCases.every(([, , , item]) => CARPENTER_BUYS[item] || TAILOR_BUYS[item]), '돌·나무는 목수가, 풀은 재봉사가 사 줘야 함');
+
+  // 주인공 집 아래 채집거리
+  const [hx, hy] = P.home.door;
+  const homeTrees = LOGGING_TREES.filter((t) => t.kind === 'homeTree');
+  assert.ok(homeTrees.length >= 2 && BOULDERS.length >= 2 && GRASS_NODES.length >= 5, '집 아래에 나무·큰 바위·풀이 있어야 함');
+  for (const o of [...homeTrees, ...BOULDERS, ...GRASS_NODES]) assert.ok(Math.abs(o.x - hx) <= 25 && o.y >= hy - 2 && o.y - hy <= 20, '집 아래 채집거리는 주인공 집 남쪽 가까이 있어야 함');
+  for (const b of BOULDERS) assert.ok(!pass(b.x, b.y) && !pass(b.x + 1, b.y), '큰 바위 두 칸은 지나갈 수 없어야 함');
+  for (const g of GRASS_NODES) assert.ok(pass(g.x, g.y), '풀 칸은 지나갈 수 있어야 함');
+  // 큰 바위: 곡괭이 없이는 못 깬다
+  const boulder = BOULDERS.find((b) => standBy([I(b.x, b.y), I(b.x + 1, b.y)]))!;
+  const bKey = I(boulder.x, boulder.y);
+  standBy([bKey, I(boulder.x + 1, boulder.y)]);
+  P.inv = tools();
+  P.hand = 0;
+  P.stamina = 100;
+  const bCell = I(P.x + P.facing[0], P.y + P.facing[1]);
+  const bare = applyGather(P, bCell);
+  assert.ok(bare.status === 'failed' && bare.message.includes('곡괭이가 필요하다'), '곡괭이 없이는 큰 바위를 칠 수 없어야 함');
+  assert.equal(isDepleted(bKey), false);
+  assert.equal(countItem(P.inv, 'stone'), 0);
+  addItem(P.inv, 'pickaxe', 1);
+  let broke = false;
+  for (let k = 0; k < GATHER_INFO.boulder.hits; k++) {
+    const r = applyGather(P, bCell);
+    assert.equal(r.status, 'done', `큰 바위 곡괭이질 ${k + 1}번째가 되어야 함`);
+    if (r.status === 'done') broke = r.finished;
+  }
+  assert.ok(broke, '정해진 횟수를 치면 큰 바위가 깨져야 함');
+  const stones = countItem(P.inv, 'stone');
+  assert.ok(stones >= 4 && stones <= 6 && stones === gatherCount('boulder', bKey), '큰 바위에서 돌이 4~6개 나와야 함');
+  assert.equal(countItem(P.inv, 'oreCoal'), boulderCoal(bKey) ? 1 : 0, '석탄은 정해진 바위에서만 덤으로 나와야 함');
+  assert.equal(isDepleted(bKey), true);
+  assert.equal(GATHER_INFO.boulder.regrow, 60, '깬 큰 바위는 두 계절 뒤에 다시 생겨야 함');
+  // 풀: 맨손으로 뜯는다 (겨울에도)
+  const grass = GRASS_NODES.find((g) => standBy([I(g.x, g.y)]))!;
+  standBy([I(grass.x, grass.y)]);
+  const gKey = I(grass.x, grass.y);
+  const pulled = applyGather(P, gKey);
+  assert.equal(pulled.status, 'done', '풀은 맨손으로 뜯을 수 있어야 함');
+  assert.equal(countItem(P.inv, 'fiberGrass'), gatherCount('grass', gKey));
+  // 집 아래 나무: 도끼로 베면 잡목 '나무' 2~3개
+  const tree = homeTrees.find((t) => standBy([I(t.x, t.y)]))!;
+  standBy([I(tree.x, tree.y)]);
+  const tKey = I(tree.x, tree.y);
+  addItem(P.inv, 'axe', 1);
+  for (let k = 0; k < GATHER_INFO.homeTree.hits; k++) applyGather(P, tKey);
+  const wood = countItem(P.inv, 'wood');
+  assert.ok(wood >= 2 && wood <= 3 && wood === gatherCount('homeTree', tKey), '집 아래 나무를 베면 나무 2~3개가 나와야 함');
+  // 저장하고 불러와도 새 재료와 깬 상태가 남는다
+  saveGame();
+  loadGame();
+  assert.equal(countItem(P.inv, 'stone'), stones, '돌은 저장·불러오기 뒤에도 남아야 함');
+  assert.equal(countItem(P.inv, 'wood'), wood);
+  assert.equal(isDepleted(bKey) && isDepleted(gKey) && isDepleted(tKey), true, '깬 바위·뜯은 풀·벤 나무는 불러온 뒤에도 그대로여야 함');
+  delete G.depleted[bKey];
+  delete G.depleted[gKey];
+  delete G.depleted[tKey];
+  P.inv = saved.inv;
+  [P.x, P.y, P.facing, P.hand, P.stamina, G.money] = [saved.x, saved.y, saved.facing, saved.hand, saved.stamina, saved.money];
+}
+
+// 소지품 칸: 핫바 4칸 + 가방 20칸. 가방이 차면 새 종류는 들어가지 않고, 돈을 치르는 사기는 돈을 쓰기 전에 막는다.
+// 소지품 창에서 칸을 끌어 놓으면 옮기거나 자리를 바꾼다 (player/inventory.ts moveSlot)
+{
+  const savedInv = P.inv.map((s) => ({ ...s }));
+  const savedMoney = G.money;
+  P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
+  const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'torch', 'bread'].includes(id)).slice(0, BAG_SLOTS);
+  for (const id of fillers) assert.equal(addItem(P.inv, id, 2), true, '가방 20칸까지는 새 종류가 들어가야 함');
+  assert.equal(bagUsed(P.inv), BAG_SLOTS);
+  assert.equal(hasRoom(P.inv, 'bread'), false, '가방 20칸이 차면 새 종류 자리가 없어야 함');
+  assert.equal(addItem(P.inv, 'bread', 1), false, '가방이 차면 새 종류는 들어가지 않아야 함');
+  assert.equal(countItem(P.inv, 'bread'), 0);
+  assert.equal(addItem(P.inv, fillers[0], 3), true, '가방이 차도 이미 가진 종류는 더 쌓여야 함');
+  assert.equal(countItem(P.inv, fillers[0]), 5);
+  G.money = 999;
+  const full = buySupply(P, STORE_SUPPLIES[0], 1);
+  assert.equal(full.ok, false, '가방이 차면 잡화점에서 새 종류를 살 수 없어야 함');
+  assert.equal(!full.ok && full.reason, BAG_FULL_MSG);
+  assert.equal(G.money, 999, '가방이 차서 못 사면 돈이 나가지 않아야 함');
+
+  // 끌어 놓기: 가방 → 핫바 자리 바꾸기
+  const first = P.inv[4].id;
+  assert.equal(moveSlot(P.inv, 4, 0), true);
+  assert.equal(P.inv[0].id, first, '가방 칸을 핫바 칸에 놓으면 핫바로 가야 함');
+  assert.equal(P.inv[4].id, 'hoe', '핫바에 있던 것은 가방의 그 자리로 와야 함');
+  // 가방 칸끼리 자리 바꾸기
+  const [a5, a6] = [P.inv[5].id, P.inv[6].id];
+  assert.equal(moveSlot(P.inv, 5, 6), true);
+  assert.deepEqual([P.inv[5].id, P.inv[6].id], [a6, a5], '가방 칸끼리는 자리를 바꿔야 함');
+  // 가방이 찼으면 핫바 칸을 빈 가방 칸으로 옮길 수 없다 (빈 가방 칸이 없다)
+  assert.equal(moveSlot(P.inv, 1, RELIC_FIRST + BAG_SLOTS), false, '가방이 차면 핫바 물건을 가방으로 뺄 수 없어야 함');
+  // 가방을 하나 비우고 핫바 물뿌리개를 빈 가방 칸으로 옮기면 핫바 칸이 빈다
+  removeItem(P.inv, P.inv[P.inv.length - 1].id, P.inv[P.inv.length - 1].n);
+  assert.equal(bagUsed(P.inv), BAG_SLOTS - 1);
+  assert.equal(moveSlot(P.inv, 1, RELIC_FIRST + BAG_SLOTS - 1), true);
+  assert.equal(slotEmpty(P.inv[1]), true, '핫바 물건을 빈 가방 칸에 놓으면 핫바 칸이 비어야 함');
+  assert.equal(P.inv[P.inv.length - 1].id, 'wateringCan', '빈 가방 칸에 놓은 물건은 가방 맨 뒤로 가야 함');
+  // 가방이 다시 찼을 때 새 물건은 빈 핫바 칸에 들어간다
+  assert.equal(addItem(P.inv, 'bread', 1), true, '가방이 차도 빈 핫바 칸이 있으면 들어가야 함');
+  assert.equal(P.inv[1].id, 'bread');
+  // 핫바에 든 빵을 다 먹으면 칸이 빈다 (기본 연장은 0개가 되어도 자리를 지킨다)
+  removeItem(P.inv, 'bread', 1);
+  assert.equal(slotEmpty(P.inv[1]), true, '핫바의 빵을 다 쓰면 칸이 비어야 함');
+  // 빈 칸은 끌어 옮기지 못한다
+  assert.equal(moveSlot(P.inv, 1, 2), false, '빈 칸은 끌어 옮길 수 없어야 함');
+  P.inv = savedInv;
+  G.money = savedMoney;
+}
+
+// 제작법: 목수에게 돈을 내고 나무 상자 만드는 법을 배우고, 나무 10개로 상자를 만든다 (rules/recipes.ts).
+// 만든 상자는 집 안이나 집 둘레에 놓고(칸을 막는다), 넣은 것은 저장·불러오기 뒤에도 남는다 (player/placeables.ts)
+{
+  const saved = { inv: P.inv.map((s) => ({ ...s })), known: [...(P.knownRecipes ?? [])], x: P.x, y: P.y, facing: P.facing, hand: P.hand, money: G.money, chests: G.placedChests };
+  const carp = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
+  const smith = G.npcs.find((n) => n.job === '대장장이');
+  P.knownRecipes = [];
+  G.placedChests = [];
+  P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
+  addItem(P.inv, 'wood', 10);
+
+  // 배우기 전에는 만들 수 없다. 재료는 그대로
+  const before = craft(P, 'chest');
+  assert.ok(!before.ok && before.msg.includes('모른다'), '배우기 전에는 나무 상자를 만들 수 없어야 함');
+  assert.equal(countItem(P.inv, 'wood'), 10);
+
+  // 가르치는 사람: 목수만 상자를 가르치고, 대장장이는 가르칠 것이 없다 (선택지도 없다)
+  assert.deepEqual(learnableFrom(carp.job, P).map((r) => r.id), ['chest'], '목수는 나무 상자 만드는 법을 가르쳐야 함');
+  if (smith) assert.equal(recipesTaughtBy(smith.job).length, 0, '대장장이는 아직 가르칠 제작법이 없어야 함');
+  // 돈이 모자라면 이유를 말하고 배우지 못한다
+  G.money = RECIPES.chest.learnCost - 1;
+  const poor = learnRecipe(P, carp, 'chest');
+  assert.ok(!poor.ok && poor.msg.includes('돈이 모자란다'), '돈이 모자라면 배우지 못하고 이유를 말해야 함');
+  assert.equal((P.knownRecipes ?? []).length, 0);
+  // requires(먼저 배울 제작법·인연·날짜)를 읽는다
+  RECIPES.testBox = { id: 'testBox', name: '시험 상자', teacher: '목수', learnCost: 0, requires: { recipes: ['chest'] }, ingredients: { wood: 1 }, result: { item: 'chest', n: 1 } };
+  assert.ok(!canLearn(P, 'testBox', carp).ok && canLearn(P, 'testBox', carp).msg.includes('나무 상자'), '먼저 배울 제작법이 없으면 배우지 못해야 함');
+  RECIPES.testBox.requires = { bond: (carp.bond ?? 0) + 1 };
+  assert.equal(canLearn(P, 'testBox', carp).ok, false, '인연이 모자라면 배우지 못해야 함');
+  RECIPES.testBox.requires = { day: dayOf() + 1 };
+  assert.equal(canLearn(P, 'testBox', carp).ok, false, '정한 날 전에는 배우지 못해야 함');
+  delete RECIPES.testBox;
+  // 돈이 있으면 배운다: 목록에 들어가고 돈은 목수 집으로
+  G.money = 100;
+  const carpMoney = carp.home.money;
+  const learned = learnRecipe(P, carp, 'chest');
+  assert.equal(learned.ok, true, '돈이 있으면 목수에게서 나무 상자 만드는 법을 배워야 함');
+  assert.deepEqual(P.knownRecipes, ['chest']);
+  assert.equal(G.money, 100 - RECIPES.chest.learnCost);
+  assert.equal(carp.home.money, carpMoney + RECIPES.chest.learnCost, '배운 값은 목수 집에 들어가야 함');
+  assert.equal(learnableFrom(carp.job, P).length, 0, '다 배우면 더 가르칠 것이 없어야 함');
+  assert.equal(learnRecipe(P, carp, 'chest').ok, false, '같은 제작법을 두 번 배우지 않아야 함');
+
+  // 재료가 모자라면 실패하고 아무것도 쓰지 않는다
+  removeItem(P.inv, 'wood', 1);
+  const short = craft(P, 'chest');
+  assert.ok(!short.ok && short.msg.includes('나무 1개 더'), '나무가 모자라면 만들지 못하고 모자란 수를 말해야 함');
+  assert.equal(countItem(P.inv, 'wood'), 9, '실패하면 재료가 줄지 않아야 함');
+  addItem(P.inv, 'wood', 1);
+  // 가방이 차면 만들지 않는다 (재료도 그대로)
+  const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'wood', 'chest'].includes(id)).slice(0, BAG_SLOTS - 1);
+  for (const id of fillers) addItem(P.inv, id, 1);
+  const full = craft(P, 'chest');
+  assert.ok(!full.ok && full.msg === BAG_FULL_MSG, '가방이 차면 만들지 않아야 함');
+  assert.equal(countItem(P.inv, 'wood'), 10);
+  for (const id of fillers) removeItem(P.inv, id, 1);
+  // 재료가 넉넉하면 쓰고 상자를 얻는다
+  const made = craft(P, 'chest');
+  assert.equal(made.ok, true, '나무 10개로 나무 상자를 만들어야 함');
+  assert.equal(countItem(P.inv, 'wood'), 0, '만들면 나무 10개를 써야 함');
+  assert.equal(countItem(P.inv, 'chest'), 1);
+
+  // 놓기: 집에서 먼 곳에는 못 놓고, 집 둘레 빈 땅에는 놓는다
+  const [dx0, dy0] = P.home.door;
+  const far = I(dx0 + HOME_REACH + 5, dy0 + 2);
+  assert.ok(placeBlockReason(P, far)?.includes('집'), '집에서 먼 곳에는 상자를 놓을 수 없어야 함');
+  let spot = -1;
+  let stand: [number, number] = [0, 0];
+  outer: for (let yy = dy0 - HOME_REACH; yy <= dy0 + HOME_REACH; yy++) for (let xx = dx0 - HOME_REACH; xx <= dx0 + HOME_REACH; xx++) {
+    const i = I(xx, yy);
+    if (placeBlockReason(P, i) !== null || !pass(xx, yy + 1) || bidA[I(xx, yy + 1)] >= 0) continue;
+    spot = i;
+    stand = [xx, yy + 1];
+    break outer;
+  }
+  assert.ok(spot >= 0, '집 둘레에 상자를 놓을 빈 땅이 있어야 함');
+  [P.x, P.y] = stand;
+  P.facing = [0, -1];
+  P.hand = P.inv.findIndex((s) => s.id === 'chest');
+  assert.equal(heldPlaceable(P), null, '가방 칸에 든 상자는 손에 든 것이 아니어야 함');
+  assert.equal(moveSlot(P.inv, P.hand, 3), true, '상자를 핫바로 옮길 수 있어야 함');
+  P.hand = 3;
+  assert.equal(heldPlaceable(P), 'chest', '핫바에서 고른 상자는 손에 든 것이어야 함');
+  assert.equal(tryPlaceableAction(P, spot), true, '상자를 들고 [E]를 누르면 놓여야 함');
+  const pc = placedChestAt(spot)!;
+  assert.ok(pc, '놓은 상자가 그 칸에 있어야 함');
+  assert.equal(countItem(P.inv, 'chest'), 0);
+  assert.equal(pass(spot % W, Math.floor(spot / W)), false, '놓은 상자는 지나갈 수 없어야 함');
+  // 넣고(돈·물건) 저장·불러오기
+  pc.money = 7;
+  pc.items.wood = 3;
+  assert.equal(pickUpChest(P, pc).ok, false, '안에 든 것이 있으면 상자를 들 수 없어야 함');
+  saveGame();
+  loadGame();
+  const back = placedChestAt(spot);
+  assert.ok(back && back.money === 7 && back.items.wood === 3, '놓은 상자와 안에 든 것은 저장·불러오기 뒤에도 남아야 함');
+  assert.deepEqual(P.knownRecipes, ['chest'], '배운 제작법은 저장·불러오기 뒤에도 남아야 함');
+  assert.equal(pass(spot % W, Math.floor(spot / W)), false, '불러온 뒤에도 상자 칸은 막혀야 함');
+  // 비우면 다시 든다
+  back!.money = 0;
+  back!.items.wood = 0;
+  assert.equal(pickUpChest(P, back!).ok, true, '빈 상자는 다시 들 수 있어야 함');
+  assert.equal(countItem(P.inv, 'chest'), 1);
+  assert.equal(placedChestAt(spot), undefined);
+  assert.equal(pass(spot % W, Math.floor(spot / W)), true, '상자를 들면 그 칸이 다시 열려야 함');
+  // 옛 저장(제작법·놓은 상자가 없던 때)은 빈 목록으로 불러온다
+  G.placedChests = [{ i: spot, money: 1, items: {} }];
+  saveGame();
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete raw.P.knownRecipes;
+  delete raw.placedChests;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  loadGame();
+  assert.deepEqual(P.knownRecipes, [], '옛 저장은 배운 제작법이 없는 것으로 불러와야 함');
+  assert.deepEqual(G.placedChests, [], '옛 저장은 놓은 상자가 없는 것으로 불러와야 함');
+
+  P.inv = saved.inv;
+  P.knownRecipes = saved.known;
+  G.placedChests = saved.chests;
+  [P.x, P.y, P.facing, P.hand, G.money] = [saved.x, saved.y, saved.facing, saved.hand, saved.money];
 }
 
 console.log('TEST SUITE PASSED:', {

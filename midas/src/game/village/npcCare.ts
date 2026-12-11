@@ -14,7 +14,6 @@ import type { Npc } from '../core/types';
 import { CROPS } from '../map/crops';
 import { bidA, EXIT_W, I, parentsH } from '../map/map';
 import { cheb } from '../map/path';
-import { addItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { dialogOpen } from '../ui/choice';
 import { log } from '../ui/log';
@@ -26,6 +25,7 @@ import { villageLifeStarted } from './confidants';
 import { itemName, toneOf, type Tone } from './gifts';
 import { villageLine } from './recent';
 import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
+import { receive } from '../player/pickup';
 
 /** 아침 한마디를 꺼내는 시각 [시작, 끝) */
 export const MORNING_GOSSIP_HOURS = [5, 10] as const;
@@ -98,7 +98,7 @@ function careLine(n: Npc, d: number): string | null {
     const goods = n.home.goods!;
     goods[food] -= 1;
     if (goods[food] <= 0) delete goods[food];
-    addItem(P.inv, food);
+    receive(food);
     G.careGives++;
     log(`${J(n.name, '이', '가')} 다가와 ${itemName(food)} 하나를 손에 쥐여 준다.`);
     return fill(rpick(CARE.giveFood[toneOf(n)]), { item: itemName(food), player: P.name });

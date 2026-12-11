@@ -24,7 +24,7 @@ import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
 import { chronicleLines } from '../village/chronicle';
 import { type SpriteName, corners, nine, sprite } from './assets';
-import { drawBag } from './bagPanel';
+import { bagView, drawBag } from './bagPanel';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
 import { closeStore, drawStore, storeOpen } from './storePanel';
@@ -55,6 +55,13 @@ export function openStats() {
 }
 export function openBag() {
   panel.kind = panel.kind === 'bag' ? null : 'bag';
+  bagView.craft = false;
+  playSfx('panel_open');
+}
+/** [C]: 소지품 창을 제작 목록으로 연다 */
+export function openCraft() {
+  panel.kind = 'bag';
+  bagView.craft = true;
   playSfx('panel_open');
 }
 /** 기록 창 (지나간 글 다시 읽기, 마지막 쪽부터) */

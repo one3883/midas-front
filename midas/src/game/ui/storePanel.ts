@@ -7,7 +7,8 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Npc } from '../core/types';
 import { CROPS, CROP_IDS, WHEAT_ID, inSeason } from '../map/crops';
 import { generalStore } from '../map/map';
-import { ITEM_NAMES, addItem, countItem } from '../player/inventory';
+import { BAG_FULL_MSG, ITEM_NAMES, bagUsed, BAG_SLOTS, countItem, hasRoom } from '../player/inventory';
+import { RELICS } from '../player/relics';
 import { P } from '../player/player';
 import {
   STORE_SEEDS,
@@ -31,6 +32,7 @@ import { log } from './log';
 import { playSfx } from './sfx';
 import { BTN_H, button } from './widgets';
 import { clip, clipRect, text, textWidth, wrap } from './text';
+import { receive } from '../player/pickup';
 
 const PARCH_TITLE = '#5c1e0c';
 const PARCH_INK = '#2c180c';
@@ -194,9 +196,11 @@ function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): 
       disabledReason: G.money < bundlePrice ? `돈이 모자란다 (${bundlePrice}닢 필요)` : undefined,
       onTrade: () => {
         if (G.money < bundlePrice) return { ok: false, msg: `돈이 모자란다 (${bundlePrice}닢 필요).` };
+        const newKinds = [...offSeeds.map((id) => CROPS[id].seedItem), 'overnightSeed'].filter((id) => countItem(P.inv, id) <= 0 && !P.inv.some((s) => s.id === id)).length;
+        if (bagUsed(P.inv) + newKinds > BAG_SLOTS) return { ok: false, msg: BAG_FULL_MSG };
         G.money -= bundlePrice;
-        for (const id of offSeeds) addItem(P.inv, CROPS[id].seedItem, 1);
-        addItem(P.inv, 'overnightSeed', 1);
+        for (const id of offSeeds) receive(CROPS[id].seedItem, 1);
+        receive('overnightSeed', 1);
         if (peddler) addBond(peddler, 6);
         return { ok: true, msg: `희귀 씨앗 묶음(${names})을 ${bundlePrice}닢에 샀다.` };
       },
@@ -327,6 +331,12 @@ function money(rx: number, y: number, n: number, color = PARCH_GOLD) {
 
 function executeEntryTrade(entry: ShopEntry, qty: number) {
   const q = Math.max(1, Math.min(qty, entry.maxQty));
+  // 사는 물건이 가방에 들어갈 자리가 없으면 돈을 치르기 전에 막는다 (유물·집에 다는 것은 가방에 들지 않는다)
+  const buying = entry.actionLabel === '사기' || entry.actionLabel === '묶음 사기';
+  if (buying && ITEM_NAMES[entry.icon] && !RELICS[entry.icon] && !hasRoom(P.inv, entry.icon)) {
+    store.msg = BAG_FULL_MSG;
+    return;
+  }
   const res = entry.onTrade(q);
   store.msg = res.msg;
   if (res.ok) {

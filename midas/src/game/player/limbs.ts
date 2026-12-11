@@ -17,8 +17,9 @@
 import { J } from '../core/korean';
 import type { OwnedLimb, PartName, Player } from '../core/types';
 import { log } from '../ui/log';
-import { addItem, countItem, removeItem } from './inventory';
+import { countItem, removeItem } from './inventory';
 import { P } from './player';
+import { receive } from './pickup';
 
 export type LimbId = 'ironLeg' | 'springLeg' | 'hookArm' | 'shieldArm' | 'crossbowArm' | 'cannonArm';
 export type LimbSlot = 'leg' | 'arm';
@@ -94,7 +95,7 @@ export function gainLimb(id: LimbId): OwnedLimb {
 
 /** 소모품을 가방에 넣는다 */
 export function gainSupply(s: LimbSupply) {
-  addItem(P.inv, s.item, s.qty);
+  receive(s.item, s.qty);
 }
 
 /** 부서진 의수 가운데 첫 번째 (수리 대상) */

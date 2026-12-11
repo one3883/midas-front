@@ -31,6 +31,7 @@ export const ITEM_NAMES: Record<string, string> = {
   flowerPink: '패랭이꽃',
   flowerMarigold: '금잔화',
   flowerBriar: '들장미',
+  chest: '나무 상자',
   logOak: '참나무 통나무',
   logHickory: '히코리 통나무',
   logPine: '소나무 통나무',
@@ -38,6 +39,10 @@ export const ITEM_NAMES: Record<string, string> = {
   logBirch: '자작나무 통나무',
   logMaple: '단풍나무 통나무',
   logAncient: '고목 통나무',
+  // 집 둘레·버려진 밭에서 나오는 흔한 재료 (rules/gathering.ts 집 앞 나무·큰 바위·풀, rules/farming.ts 밭 잔해)
+  wood: '나무',
+  stone: '돌',
+  fiberGrass: '풀',
   overnightSeed: '하룻밤 씨앗',
   bow: '사냥활',
   torch: '횃불',
@@ -76,10 +81,41 @@ for (const [id, info] of Object.entries(GOODS)) {
 /** 씨앗 칸 하나에 모아 보여 주는 씨앗 종류들 */
 export const SEED_ITEMS = [...CROP_IDS.map((id) => CROPS[id].seedItem), 'overnightSeed'];
 
-export function addItem(inv: Player['inv'], id: string, count = 1) {
+// 소지품 칸: inv[0..3]은 손에 드는 핫바 1~4칸, inv[4..]는 가방이다. 가방은 BAG_SLOTS칸까지 든다.
+// 같은 물건은 한 칸에 몇 개든 쌓이므로 칸 수 = 물건 종류 수다. 가방 칸 순서는 inv 순서 그대로이고(빈 칸 없이 앞으로 모인다),
+// 핫바 칸은 비울 수 있다(빈 칸 = id ''). 가방이 차면 새 종류를 받지 않는다(addItem이 false). 같은 종류는 늘 더 받는다
+export const BAG_SLOTS = 20;
+export const BAG_FULL_MSG = '가방이 가득 찼다. 칸을 비워야 새 물건을 챙길 수 있다.';
+/** 0개가 되어도 핫바 칸에 남겨 두는 기본 연장 (씨앗 칸은 씨앗을 다 써도 자리를 지킨다) */
+const KEEP_AT_ZERO = new Set(['hoe', 'wateringCan', 'sickle', 'seed']);
+
+/** 칸이 비었나: id가 없거나, 다 써서 0개가 된 물건(기본 연장 빼고) */
+export const slotEmpty = (s: { id: string; n: number } | undefined) => !s || !s.id || (s.n <= 0 && !KEEP_AT_ZERO.has(s.id));
+/** 가방에 든 칸 수 */
+export const bagUsed = (inv: Player['inv']) => Math.max(0, inv.length - RELIC_FIRST);
+
+/** 이 물건을 더 받을 자리가 있나: 이미 가진 종류이거나, 가방이나 핫바에 빈 칸이 있으면 된다 */
+export function hasRoom(inv: Player['inv'], id: string): boolean {
+  if (inv.some((s) => s.id === id)) return true;
+  if (inv.length < RELIC_FIRST || inv.slice(0, RELIC_FIRST).some(slotEmpty)) return true;
+  return bagUsed(inv) < BAG_SLOTS;
+}
+
+/** 물건을 넣는다. 같은 종류 칸에 쌓고, 없으면 가방 끝 빈 칸, 가방이 찼으면 핫바 빈 칸. 둘 다 없으면 넣지 않고 false */
+export function addItem(inv: Player['inv'], id: string, count = 1): boolean {
   const stack = inv.find((item) => item.id === id);
-  if (stack) stack.n += count;
-  else inv.push({ id, n: count });
+  if (stack) {
+    stack.n += count;
+    return true;
+  }
+  if (inv.length < RELIC_FIRST || bagUsed(inv) < BAG_SLOTS) {
+    inv.push({ id, n: count });
+    return true;
+  }
+  const hole = inv.findIndex((s, i) => i < RELIC_FIRST && slotEmpty(s));
+  if (hole < 0) return false;
+  inv[hole] = { id, n: count };
+  return true;
 }
 
 export function removeItem(inv: Player['inv'], id: string, count = 1): boolean {
@@ -87,7 +123,40 @@ export function removeItem(inv: Player['inv'], id: string, count = 1): boolean {
   if (idx < 0 || inv[idx].n < count) return false;
   inv[idx].n -= count;
   if (inv[idx].n <= 0 && idx >= RELIC_FIRST) inv.splice(idx, 1);
+  else if (inv[idx].n <= 0 && !KEEP_AT_ZERO.has(id)) inv[idx] = { id: '', n: 0 }; // 핫바에 든 빵을 다 먹으면 칸이 빈다
   return true;
+}
+
+/**
+ * 칸 옮기기 (소지품 창에서 끌어 놓기). from·to는 칸 번호: 0~3 핫바, 4~ 가방(4 + 가방 칸 순서).
+ * 물건이 있는 칸에 놓으면 둘이 자리를 바꾸고, 가방의 빈 칸에 놓으면 가방 맨 뒤로 간다(가방은 빈 칸 없이 모인다).
+ * 핫바에서 빈 가방 칸으로 옮기면 그 핫바 칸이 빈다. 옮겼으면 true
+ */
+export function moveSlot(inv: Player['inv'], from: number, to: number): boolean {
+  while (inv.length < RELIC_FIRST) inv.push({ id: '', n: 0 });
+  if (from === to || from < 0 || to < 0 || from >= inv.length || slotEmpty(inv[from])) return false;
+  const item = inv[from];
+  if (to < inv.length && (to < RELIC_FIRST || !slotEmpty(inv[to]))) {
+    if (from >= RELIC_FIRST && slotEmpty(inv[to])) {
+      // 가방 → 빈 핫바 칸: 가방 칸은 비우고 앞으로 당긴다
+      inv[to] = item;
+      inv.splice(from, 1);
+    } else {
+      inv[from] = slotEmpty(inv[to]) ? { id: '', n: 0 } : inv[to];
+      inv[to] = item;
+    }
+    return true;
+  }
+  if (to < RELIC_FIRST + BAG_SLOTS || to < inv.length) {
+    // 가방의 빈 칸: 맨 뒤로
+    if (from < RELIC_FIRST) {
+      if (bagUsed(inv) >= BAG_SLOTS) return false;
+      inv[from] = { id: '', n: 0 };
+    } else inv.splice(from, 1);
+    inv.push(item);
+    return true;
+  }
+  return false;
 }
 
 export function countItem(inv: Player['inv'], id: string) {

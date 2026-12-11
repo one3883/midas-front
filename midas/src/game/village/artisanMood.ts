@@ -16,7 +16,7 @@ import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
 import type { ArtisanMood, Building, Foe, LimbName, Npc } from '../core/types';
 import { B, firstOpenFloor, smithyH, tailorShopH } from '../map/map';
-import { addItem, countItem, removeItem } from '../player/inventory';
+import { countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
@@ -26,6 +26,7 @@ import { addChronicle, chainOf } from './chronicle';
 import { rumor } from './rumor';
 import { OUTER_ZONES, outerZoneOfMat } from './outerZones';
 import { ITEM_NAMES } from '../player/inventory';
+import { receive } from '../player/pickup';
 
 const MOOD_COOLDOWN_DAYS = 10;
 const MOOD_FORCE_DAYS = 14;
@@ -225,7 +226,7 @@ export function takeMatPartFromNpc(donor: Npc, paySilver: number): LimbName | nu
   donor.body[severed].hp = 0;
   P.matParts ??= [];
   P.matParts.push(donor.mat);
-  addItem(P.inv, 'matPart', 1);
+  receive('matPart', 1);
   addTrauma(donor, paySilver > 0 ? 15 : 10);
   if (donor.life) {
     donor.life.events.push({

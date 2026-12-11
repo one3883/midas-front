@@ -1,0 +1,112 @@
+// 제작법(레시피): 장인에게 돈을 내고 배우고, 배운 것만 재료를 써서 만든다.
+// 제작법은 코드 분기가 아니라 아래 RECIPES 표 하나로 정한다. 새 제작법은 표에 한 줄을 더하면 된다
+// (새 물건이면 player/inventory.ts ITEM_NAMES 이름과 ui/itemIcons.ts 그림도 더한다).
+// 여기 함수들은 화면을 모른다. 결과({ ok, msg })만 돌려주고, 말풍선·기록은 부르는 쪽(player/actions.ts, ui/bagPanel.ts)이 한다.
+// 나중에 더할 후보: 작업대(station 'workbench'), 화덕, 울타리, 허수아비, 큰 상자.
+
+import { J } from '../core/korean';
+import { G } from '../core/state';
+import { dayOf } from '../core/time';
+import type { Npc, Player } from '../core/types';
+import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+
+export interface Recipe {
+  id: string;
+  /** 화면에 보이는 이름 */
+  name: string;
+  /** 가르치는 사람의 직업 첫마디 ('목수'는 '목수 겸 수레공'과 맞는다) */
+  teacher: string;
+  /** 배우는 값 (닢) */
+  learnCost: number;
+  /** 배우기 전에 갖춰야 할 것: 먼저 배운 제작법, 가르치는 사람과의 인연, 날짜(게임 날 수) */
+  requires?: { recipes?: string[]; bond?: number; day?: number };
+  /** 재료: 물건 id → 개수 */
+  ingredients: Record<string, number>;
+  /** 만들면 나오는 것 */
+  result: { item: string; n: number };
+  /** 곁에 있어야 하는 작업 자리 (아직 쓰는 제작법 없음) */
+  station?: string;
+  /** 땅이나 방바닥에 놓을 수 있는 물건인가 (player/placeables.ts) */
+  placeable?: boolean;
+  /** 가르쳐 줄 때 장인이 하는 말 */
+  teachLine?: string;
+}
+
+export const RECIPES: Record<string, Recipe> = {
+  chest: { id: 'chest', name: '나무 상자', teacher: '목수', learnCost: 30, ingredients: { wood: 10 }, result: { item: 'chest', n: 1 }, placeable: true, teachLine: '“판자 열 장이면 돼. 모서리는 엇갈려 끼워야 무게를 버티지.”' },
+};
+
+export interface RecipeResult {
+  ok: boolean;
+  msg: string;
+}
+
+/** 이 직업의 사람이 이 제작법을 가르치나 ('목수 겸 수레공' → '목수') */
+export const teaches = (job: string, r: Recipe) => job === r.teacher || job.split(' 겸 ')[0] === r.teacher;
+
+export const knows = (actor: Player, id: string) => (actor.knownRecipes ?? []).includes(id);
+
+/** 재료 목록을 글로: "나무 10" */
+export const ingredientText = (r: Recipe) =>
+  Object.entries(r.ingredients).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${n}`).join(', ');
+
+/** 이 사람이 가르칠 수 있는 제작법 전부 (배운 것도 넣는다) */
+export const recipesTaughtBy = (job: string) => Object.values(RECIPES).filter((r) => teaches(job, r));
+
+/** 이 사람에게서 아직 안 배운 제작법 */
+export const learnableFrom = (job: string, actor: Player) => recipesTaughtBy(job).filter((r) => !knows(actor, r.id));
+
+/** 배울 수 있나. 못 배우면 이유를 msg에 담는다 (teacher가 없으면 인연 조건은 보지 않는다) */
+export function canLearn(actor: Player, id: string, teacher?: Npc): RecipeResult {
+  const r = RECIPES[id];
+  if (!r) return { ok: false, msg: '그런 제작법은 없다.' };
+  if (knows(actor, id)) return { ok: false, msg: `${r.name} 만드는 법은 이미 안다.` };
+  const req = r.requires;
+  const missing = (req?.recipes ?? []).filter((x) => !knows(actor, x));
+  if (missing.length) return { ok: false, msg: `먼저 ${missing.map((x) => RECIPES[x]?.name ?? x).join(', ')} 만드는 법을 알아야 한다.` };
+  if (req?.bond !== undefined && teacher && (teacher.bond ?? 0) < req.bond) return { ok: false, msg: `${J(teacher.name, '과', '와')} 더 가까워져야 가르쳐 준다.` };
+  if (req?.day !== undefined && dayOf() < req.day) return { ok: false, msg: '아직은 가르쳐 줄 때가 아니라고 한다.' };
+  if (G.money < r.learnCost) return { ok: false, msg: `돈이 모자란다. ${r.name} 만드는 법은 ${r.learnCost}닢이다.` };
+  return { ok: true, msg: '' };
+}
+
+/** 돈을 내고 배운다. 낸 돈은 가르친 사람 집으로 간다 */
+export function learnRecipe(actor: Player, teacher: Npc | null, id: string): RecipeResult {
+  const can = canLearn(actor, id, teacher ?? undefined);
+  if (!can.ok) return can;
+  const r = RECIPES[id];
+  G.money -= r.learnCost;
+  if (teacher) {
+    teacher.home.money += r.learnCost;
+    teacher.home.dailyEarned = (teacher.home.dailyEarned ?? 0) + r.learnCost;
+  }
+  (actor.knownRecipes ??= []).push(id);
+  return { ok: true, msg: `${r.learnCost}닢을 치르고 ${r.name} 만드는 법을 배웠다. 가방의 [제작] 쪽에서 만든다.` };
+}
+
+/** 모자란 재료: 물건 id → 더 있어야 할 개수 */
+export function missingIngredients(actor: Player, id: string): Record<string, number> {
+  const r = RECIPES[id];
+  const out: Record<string, number> = {};
+  if (!r) return out;
+  for (const [item, n] of Object.entries(r.ingredients)) {
+    const have = countItem(actor.inv, item);
+    if (have < n) out[item] = n - have;
+  }
+  return out;
+}
+
+/** 만든다. 모르면, 재료가 모자라면, 가방이 차면 아무것도 쓰지 않고 실패한다 */
+export function craft(actor: Player, id: string): RecipeResult {
+  const r = RECIPES[id];
+  if (!r) return { ok: false, msg: '그런 제작법은 없다.' };
+  if (!knows(actor, id)) return { ok: false, msg: `${r.name} 만드는 법을 모른다.` };
+  const miss = missingIngredients(actor, id);
+  if (Object.keys(miss).length) {
+    return { ok: false, msg: `재료가 모자란다: ${Object.entries(miss).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}개 더`).join(', ')}.` };
+  }
+  if (!hasRoom(actor.inv, r.result.item)) return { ok: false, msg: BAG_FULL_MSG };
+  for (const [item, n] of Object.entries(r.ingredients)) removeItem(actor.inv, item, n);
+  addItem(actor.inv, r.result.item, r.result.n);
+  return { ok: true, msg: `${J(`${r.name}${r.result.n > 1 ? ` ${r.result.n}개` : ''}`, '을', '를')} 만들었다.` };
+}

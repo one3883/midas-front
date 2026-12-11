@@ -9,9 +9,10 @@ import type { Pos } from '../core/types';
 import { EXIT_E, area, pass } from '../map/map';
 import { place, places, tileSize } from '../map/town';
 import { P } from '../player/player';
-import { ITEM_NAMES, addItem } from '../player/inventory';
+import { BAG_FULL_MSG, hasRoom, ITEM_NAMES } from '../player/inventory';
 import { spendStamina } from '../player/stamina';
 import { log } from '../ui/log';
+import { receive } from '../player/pickup';
 
 export interface OuterZone {
   zone: string; // tmx district 이름
@@ -92,9 +93,13 @@ export function tryGatherOuter(afterGather?: () => void): boolean {
     log(`${z.zone}에서 쓸 만한 것은 오늘 이미 다 뒤졌다.`);
     return true;
   }
+  if (!hasRoom(P.inv, z.mat)) {
+    log(BAG_FULL_MSG);
+    return true;
+  }
   if (!spendStamina(GATHER_STAMINA, `${z.zone}을 뒤지기`)) return true;
   G.outerGathered[z.zone] = d;
-  addItem(P.inv, z.mat, 1);
+  receive(z.mat, 1);
   log(`${z.find} (${ITEM_NAMES[z.mat] ?? z.mat} +1)`);
   afterGather?.(); // 손으로 뒤지는 일이라 팔 불이익 시간을 부르는 쪽이 더한다 (player/actions.ts)
   return true;

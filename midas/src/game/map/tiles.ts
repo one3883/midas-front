@@ -22,10 +22,11 @@ export const FIELD_ROCK = 16, FIELD_WEEDS = 17, FIELD_STUMP = 18;
 export const LAKE = 19; // 서쪽 호수 (강물과 달리 위험하지 않다)
 export const CREMATORIUM = 20; // 서쪽 무덤 옆 외곽 소각로
 
-export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string }>> = {
-  [FIELD_ROCK]: { tool: 'hoe', action: '돌 치우기', hint: '괭이로 박힌 돌을 들어낼 수 있다.' },
-  [FIELD_WEEDS]: { tool: 'sickle', action: '풀 베기', hint: '낫으로 엉킨 잡초를 벨 수 있다.' },
-  [FIELD_STUMP]: { tool: 'hoe', action: '뿌리 뽑기', hint: '괭이로 뿌리 둘레의 흙을 파내면 그루터기가 빠진다.' },
+/** 버려진 밭 잔해. 걷어내면 item이 1~2개(unit) 나온다 (rules/farming.ts applyFarm, 개수는 칸과 날로 고정: hash01) */
+export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string; item: string; unit: string; cleared: string }>> = {
+  [FIELD_ROCK]: { tool: 'hoe', action: '돌 치우기', hint: '괭이로 박힌 돌을 들어낼 수 있다.', item: 'stone', unit: '개', cleared: '박힌 돌을 들어냈다.' },
+  [FIELD_WEEDS]: { tool: 'sickle', action: '풀 베기', hint: '낫으로 엉킨 잡초를 벨 수 있다.', item: 'fiberGrass', unit: '줌', cleared: '엉킨 잡초를 베어 냈다.' },
+  [FIELD_STUMP]: { tool: 'hoe', action: '뿌리 뽑기', hint: '괭이로 뿌리 둘레의 흙을 파내면 그루터기가 빠진다.', item: 'wood', unit: '개', cleared: '그루터기를 뿌리째 뽑아냈다.' },
 };
 
 /** 칸 종류별 정보. d = 지도에서 눌렀을 때 보여줄 설명 */

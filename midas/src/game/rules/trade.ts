@@ -8,7 +8,7 @@ import { G } from '../core/state';
 import type { Building, Player, SupplyCrisis, SupplyCrisisKind } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, inSeason, type Crop } from '../map/crops';
 import { generalStore, houses, innH } from '../map/map';
-import { ITEM_NAMES, RELIC_FIRST, addItem, countItem } from '../player/inventory';
+import { BAG_FULL_MSG, ITEM_NAMES, RELIC_FIRST, addItem, countItem, hasRoom } from '../player/inventory';
 import { GOODS } from '../village/goods';
 import type { Season } from '../core/time';
 
@@ -165,6 +165,7 @@ export function buySeeds(actor: Player, w: SeedWare, qty: number, unitPrice = w.
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
   const cost = unitPrice * qty;
   if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}닢 필요)` };
+  if (!hasRoom(actor.inv, w.item)) return { ok: false, reason: BAG_FULL_MSG };
   G.money -= cost;
   if (toGeneralStore) {
     generalStore.money += cost;
@@ -179,6 +180,7 @@ export function buySupply(actor: Player, w: SupplyWare, qty: number, unitPrice =
   if (qty <= 0) return { ok: false, reason: '살 개수가 없다' };
   const cost = unitPrice * qty;
   if (G.money < cost) return { ok: false, reason: `돈이 모자란다 (${cost}닢 필요)` };
+  if (!hasRoom(actor.inv, w.item)) return { ok: false, reason: BAG_FULL_MSG };
   G.money -= cost;
   if (toGeneralStore) {
     generalStore.money += cost;

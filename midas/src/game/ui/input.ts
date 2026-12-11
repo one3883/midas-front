@@ -17,6 +17,7 @@ import { D8, bfs, cheb } from '../map/path';
 import { act, animalHandWork, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
 import { workFarm } from '../player/farming';
+import { tryPlaceableAction } from '../player/placeables';
 import { farmTarget, ownFarmCell } from '../rules/farming';
 import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
 import { LAKE, RIVER, WELL, fieldDebris } from '../map/tiles';
@@ -38,9 +39,9 @@ import { hourOf } from '../core/time';
 import { atCounter, counterReach, shopLockedNotice } from '../village/shops';
 import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
-import { hitAt, press } from './hits';
+import { drag, endDrag, hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
-import { closePanel, openBag, openMenu, panelOpen } from './panels';
+import { closePanel, openBag, openCraft, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
 import { unlockSfx } from './sfx';
@@ -262,6 +263,8 @@ export function farmButton() {
     log('헤엄치는 중에는 손일을 할 수 없다. 물가로 나가야 한다.');
     return;
   }
+  // 바라보는 칸의 나무 상자를 열거나, 손에 든 상자를 내려놓는다 (player/placeables.ts)
+  if (tryPlaceableAction(P, farmTarget(P))) return;
   // 유물 칸을 들었으면 그 유물을 쓰고, 호수 물가면 낚시, 곁에 수확할 가축이 있으면 수확, 도구를 들었으면 밭일
   if (heldRelic()) fireHeldRelic();
   else {
@@ -436,12 +439,19 @@ export function setupInput(scene: Phaser.Scene) {
       downAt = { x: p.x, y: p.y, id: p.id };
       const hit = hitAt(p.x, p.y);
       press.id = hit?.id ?? '';
+      if (hit?.drag) Object.assign(drag, { from: hit.id, on: false, x: p.x, y: p.y });
       if (hit?.id === 'wait' && !blocked() && !CB && !G.dead && !G.paused && !G.monthRun && !P.gone) {
         waitHold = { id: p.id, nextAt: performance.now() + WAIT_HOLD_DELAY, fired: false };
       }
     }
   });
   input.on('pointermove', (p: Phaser.Input.Pointer) => {
+    if (drag.from && downAt?.id === p.id) {
+      if (!drag.on && Math.hypot(p.x - downAt.x, p.y - downAt.y) > 4) drag.on = true;
+      drag.x = p.x;
+      drag.y = p.y;
+      if (drag.on) press.id = '';
+    }
     if (waitHold?.id === p.id && hitAt(p.x, p.y)?.id !== 'wait') {
       waitHold = null;
       press.id = '';
@@ -455,6 +465,14 @@ export function setupInput(scene: Phaser.Scene) {
     if (joyActive(p.id)) joyEnd();
     const wasHold = waitHold?.id === p.id && waitHold.fired;
     if (waitHold?.id === p.id) waitHold = null;
+    if (downAt?.id === p.id && drag.on) {
+      // 끌던 것을 놓았다: 누르기로 치지 않는다
+      downAt = null;
+      press.id = '';
+      endDrag(p.x, p.y, outside || p.wasCanceled);
+      return;
+    }
+    if (downAt?.id === p.id) drag.from = '';
     if (downAt?.id === p.id) {
       const downId = press.id;
       const moved = Math.hypot(p.x - downAt.x, p.y - downAt.y) > 6;
@@ -482,6 +500,7 @@ export function setupInput(scene: Phaser.Scene) {
     stopWalk();
     for (const pointer of input.manager.pointers) pointer.reset();
     downAt = null;
+    endDrag(0, 0, true);
     waitHold = null;
     press.id = '';
   };
@@ -527,7 +546,7 @@ export function setupInput(scene: Phaser.Scene) {
         if (recordKey(k)) e.preventDefault();
         return;
       }
-      if (k === 'Escape' || k === 'm' || k === 'i') closePanel();
+      if (k === 'Escape' || k === 'm' || k === 'i' || k === 'c') closePanel();
       return;
     }
     if (fishingActive()) {
@@ -566,6 +585,7 @@ export function setupInput(scene: Phaser.Scene) {
       G.sel = null;
     } else if (k === 'm') openMenu();
     else if (k === 'i' && !CB && !G.dead && !P.gone) openBag();
+    else if (k === 'c' && !CB && !G.dead && !P.gone) openCraft();
     else if (k === 'r' && !CB && canSleep()) sleep();
     else if (k === 't') talkButton();
     else if (k === 'e') farmButton();

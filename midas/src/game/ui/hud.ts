@@ -18,7 +18,7 @@ import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
 import { fishing, fishingActive, fishingSpot } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
-import { ITEM_NAMES, SEED_ITEMS, countItem } from '../player/inventory';
+import { ITEM_NAMES, SEED_ITEMS, countItem, slotEmpty } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
 import { FULL_MAX } from '../player/hunger';
@@ -585,7 +585,7 @@ function drawHotbar(x: number, y: number): number {
     let empty = false;
     if (i < RELIC_FIRST) {
       const item = P.inv[i];
-      if (item) {
+      if (item && !slotEmpty(item)) {
         drawItemIcon(item.id, sx + 3, y + 3);
         const seeds = item.id === 'seed' ? SEED_ITEMS.reduce((s, id) => s + countItem(P.inv, id), 0) : 0;
         n = item.id === 'seed' ? seeds : item.id === 'wateringCan' ? P.canWater : item.n;
@@ -625,7 +625,7 @@ function drawHotbar(x: number, y: number): number {
   // 손에 든 것의 이름 (줄 위에)
   const carried = carriedCorpse();
   const relic = heldRelic();
-  const held = P.hand < RELIC_FIRST ? P.inv[P.hand] : null;
+  const held = P.hand < RELIC_FIRST && !slotEmpty(P.inv[P.hand]) ? P.inv[P.hand] : null;
   let name = '';
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;

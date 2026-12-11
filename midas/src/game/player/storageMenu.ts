@@ -14,8 +14,9 @@ import { addBond } from '../units/relations';
 import { addHouseLog, addStock, dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
 import { noteMinorCrime } from '../village/federation';
 import { HIDDEN_ITEM_CAP, foodInfoOf, hasHouseSafe, houseSpots, lockDesc } from '../village/storage';
-import { ITEM_NAMES, addItem, countItem, removeItem } from './inventory';
+import { BAG_FULL_MSG, ITEM_NAMES, countItem, hasRoom, removeItem } from './inventory';
 import { P } from './player';
+import { receive } from './pickup';
 
 export interface StorageHit {
   home: Building;
@@ -55,11 +56,11 @@ function ensureChest(h: Building) {
   return { chest: h.chest, hidden: h.hidden };
 }
 
-function totalCount(items: Record<string, number>): number {
+export function totalCount(items: Record<string, number>): number {
   return Object.values(items).reduce((s, n) => s + (n > 0 ? n : 0), 0);
 }
 
-function stockSummary(items: Record<string, number>): string {
+export function stockSummary(items: Record<string, number>): string {
   const entries = Object.entries(items).filter(([, n]) => n > 0);
   if (!entries.length) return '없음';
   return entries.map(([id, n]) => `${ITEM_NAMES[id] ?? id} ×${n}`).join(', ');
@@ -99,10 +100,12 @@ function openTakePantry(h: Building, nearChest: boolean) {
   }
   const opts: ChoiceOption[] = stockEntries.map(({ id, n, info }) => ({
     label: `${info.name} 1${info.unit} 꺼낸다 (곳간 ${n})`,
+    disabled: !hasRoom(P.inv, id),
     fn: () => {
+      if (!hasRoom(P.inv, id)) return log(BAG_FULL_MSG);
       if (info.isGood) addStock(h.goods!, id, -1);
       else addStock(h.pantry!, id, -1);
-      addItem(P.inv, id, 1);
+      receive(id, 1);
       const fam = family(h);
       for (const m of fam) addBond(m, -3);
       log(`집 곳간에서 ${J(`${info.name} 1${info.unit}`, '을', '를')} 꺼내 소지품에 넣었다.`);
@@ -136,32 +139,31 @@ function openPantryMenu(h: Building, nearChest: boolean) {
   choose(`집 곳간이다. 식구들의 저녁상이 여기서 나온다. 남은 먹을 것: ${foodList.length ? foodList.join(', ') : '없음'}.`, opts, '나레이션');
 }
 
-function openChestPut(h: Building, target: 'chest' | 'hidden', nearPantry: boolean) {
-  const { chest, hidden } = ensureChest(h);
-  const box = target === 'chest' ? chest : hidden;
-  const title = target === 'chest' ? '궤짝' : '숨긴 자리';
-  const capFull = target === 'hidden' && totalCount(hidden.items) >= HIDDEN_ITEM_CAP;
+type Box = { money: number; items: Record<string, number> };
 
+/** 보관함(궤짝·숨긴 자리·놓은 상자)에 돈과 물건을 하나씩 넣는 메뉴. back은 '뒤로'를 눌렀을 때, full이 참이면 물건을 더 못 넣는다 */
+export function openBoxPut(box: Box, title: string, verb: string, back: () => void, full = () => false, capNote = () => '') {
+  const again = () => openBoxPut(box, title, verb, back, full, capNote);
   const opts: ChoiceOption[] = [
     {
-      label: `5닢 ${target === 'chest' ? '넣기' : '숨기기'} (지갑 ${G.money}닢)`,
+      label: `5닢 ${verb} (지갑 ${G.money}닢)`,
       disabled: G.money < 5,
       fn: () => {
         G.money -= 5;
         box.money += 5;
         log(`${title}에 5닢을 두었다.`);
-        openChestPut(h, target, nearPantry);
+        again();
       },
     },
     {
-      label: `가진 돈 전부 ${target === 'chest' ? '넣기' : '숨기기'} (${G.money}닢)`,
+      label: `가진 돈 전부 ${verb} (${G.money}닢)`,
       disabled: G.money <= 0,
       fn: () => {
         const amt = G.money;
         G.money = 0;
         box.money += amt;
         log(`${title}에 ${amt}닢을 두었다.`);
-        openChestPut(h, target, nearPantry);
+        again();
       },
     },
   ];
@@ -169,26 +171,23 @@ function openChestPut(h: Building, target: 'chest' | 'hidden', nearPantry: boole
     if (s.n <= 0) continue;
     const nm = ITEM_NAMES[s.id] ?? s.id;
     opts.push({
-      label: `${nm} 1개 ${target === 'chest' ? '넣기' : '숨기기'} (가진 것 ${s.n})`,
-      disabled: capFull,
+      label: `${nm} 1개 ${verb} (가진 것 ${s.n})`,
+      disabled: full(),
       fn: () => {
         if (!removeItem(P.inv, s.id, 1)) return;
         addStock(box.items, s.id, 1);
         log(`${title}에 ${J(nm, '을', '를')} 하나 두었다.`);
-        openChestPut(h, target, nearPantry);
+        again();
       },
     });
   }
-  opts.push({ label: '뒤로', fn: () => openChestMenu(h, nearPantry) });
-  const capNote = target === 'hidden' ? ` (물건 ${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})` : '';
-  choose(`${title}에 무엇을 둘까?${capNote}`, opts, '나레이션');
+  opts.push({ label: '뒤로', fn: back });
+  choose(`${title}에 무엇을 둘까?${capNote()}`, opts, '나레이션');
 }
 
-function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: boolean) {
-  const { chest, hidden } = ensureChest(h);
-  const box = target === 'chest' ? chest : hidden;
-  const title = target === 'chest' ? '궤짝' : '숨긴 자리';
-
+/** 보관함에서 돈과 물건을 하나씩 꺼내는 메뉴 */
+export function openBoxTake(box: Box, title: string, back: () => void) {
+  const again = () => openBoxTake(box, title, back);
   const opts: ChoiceOption[] = [
     {
       label: `5닢 꺼내기 (보관 ${box.money}닢)`,
@@ -197,7 +196,7 @@ function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: bool
         box.money -= 5;
         G.money += 5;
         log(`${title}에서 5닢을 꺼냈다.`);
-        openChestTake(h, target, nearPantry);
+        again();
       },
     },
     {
@@ -208,7 +207,7 @@ function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: bool
         box.money = 0;
         G.money += amt;
         log(`${title}에서 ${amt}닢을 꺼냈다.`);
-        openChestTake(h, target, nearPantry);
+        again();
       },
     },
   ];
@@ -217,16 +216,36 @@ function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: bool
     const nm = ITEM_NAMES[id] ?? id;
     opts.push({
       label: `${nm} 1개 꺼내기 (보관 ${n})`,
+      disabled: !hasRoom(P.inv, id),
       fn: () => {
+        if (!hasRoom(P.inv, id)) return log(BAG_FULL_MSG);
         addStock(box.items, id, -1);
-        addItem(P.inv, id, 1);
+        receive(id, 1);
         log(`${title}에서 ${J(nm, '을', '를')} 하나 꺼냈다.`);
-        openChestTake(h, target, nearPantry);
+        again();
       },
     });
   }
-  opts.push({ label: '뒤로', fn: () => openChestMenu(h, nearPantry) });
+  opts.push({ label: '뒤로', fn: back });
   choose(`${title}에서 무엇을 꺼낼까?`, opts, '나레이션');
+}
+
+function openChestPut(h: Building, target: 'chest' | 'hidden', nearPantry: boolean) {
+  const { chest, hidden } = ensureChest(h);
+  const hide = target === 'hidden';
+  openBoxPut(
+    hide ? hidden : chest,
+    hide ? '숨긴 자리' : '궤짝',
+    hide ? '숨기기' : '넣기',
+    () => openChestMenu(h, nearPantry),
+    () => hide && totalCount(hidden.items) >= HIDDEN_ITEM_CAP,
+    () => (hide ? ` (물건 ${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})` : ''),
+  );
+}
+
+function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: boolean) {
+  const { chest, hidden } = ensureChest(h);
+  openBoxTake(target === 'chest' ? chest : hidden, target === 'chest' ? '궤짝' : '숨긴 자리', () => openChestMenu(h, nearPantry));
 }
 
 function openChestMenu(h: Building, nearPantry: boolean) {

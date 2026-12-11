@@ -19,6 +19,7 @@ export const LOG_TREE_ART: Record<LogTreeKind, { rect: Rect; anchor: number }> =
   pine: { rect: [93, 24, 22, 39], anchor: 10.5 },
   willow: { rect: [128, 21, 40, 42], anchor: 21.5 },
   birch: { rect: [177, 9, 30, 54], anchor: 15 },
+  homeTree: { rect: [13, 38, 21, 25], anchor: 10.5 }, // 주인공 집 아래 나무: 참나무 그림
 };
 
 /** 벤 뒤 남는 그루터기 조각과 밑동 가운데. 나무 그림과 밑동 자리를 맞췄다 */
@@ -28,6 +29,7 @@ export const STUMP_ART: Record<LogTreeKind, { rect: Rect; anchor: number }> = {
   pine: { rect: [95, 70, 16, 9], anchor: 8.5 },
   willow: { rect: [141, 70, 17, 9], anchor: 8.5 },
   birch: { rect: [187, 70, 10, 9], anchor: 5 },
+  homeTree: { rect: [19, 70, 10, 9], anchor: 4.5 },
 };
 
 /** 그루터기 그림 (계절과 상관없다) */

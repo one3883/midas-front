@@ -19,11 +19,12 @@ import {
   smithyH,
   tailorShopH,
 } from '../map/map';
-import { addItem } from '../player/inventory';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { GOODS } from './goods';
 import { householdOf } from './households';
+import { receive } from '../player/pickup';
+import { BAG_FULL_MSG, hasRoom } from '../player/inventory';
 
 export const HIDDEN_ITEM_CAP = 5;
 export const LOCK_PRICES: Record<1 | 2, number> = { 1: 8, 2: 25 };
@@ -167,10 +168,14 @@ export function notifyPlayerRobbedMorning(): boolean {
 /** 대장장이에게 남의 집 잠긴 금고·궤짝을 따는 자물쇠 따개를 산다 */
 export function buyLockpick(smith: Npc): boolean {
   if (G.money < LOCKPICK_PRICE) return false;
+  if (!hasRoom(P.inv, 'lockpick')) {
+    log(BAG_FULL_MSG);
+    return false;
+  }
   G.money -= LOCKPICK_PRICE;
   smith.home.money += LOCKPICK_PRICE;
   smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + LOCKPICK_PRICE;
-  addItem(P.inv, 'lockpick', 1);
+  receive('lockpick', 1);
   log(`대장장이에게 자물쇠 따개를 ${LOCKPICK_PRICE}닢에 맞췄다.`);
   return true;
 }

@@ -8,7 +8,7 @@ import { LAKE, RIVER } from '../map/tiles';
 /** 찌를 던질 수 있는 물 칸 (호수·강) */
 const fishable = (x: number, y: number) => x >= 0 && x < W && y >= 0 && y < H && (tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER);
 import { I, H, W, tile } from '../map/map';
-import { addItem, countItem, removeItem } from './inventory';
+import { countItem, removeItem } from './inventory';
 import { P, pMonster } from './player';
 import { spendStamina } from './stamina';
 import { log } from '../ui/log';
@@ -22,6 +22,7 @@ import {
   type RodSpec,
 } from '../village/fishing';
 import type { Pos } from '../core/types';
+import { receive } from './pickup';
 
 export type FishingPhase = 'none' | 'cast' | 'wait' | 'bite' | 'reel';
 
@@ -143,7 +144,7 @@ function enterReelMinigame(now: number) {
   const picked = pickLakeCatch(rod, fishing.hasBait, fishing.castPower);
   if (!picked) {
     if (fishing.hasBait) removeItem(P.inv, 'bait', 1);
-    addItem(P.inv, OLD_BOOT_ID, 1);
+    receive(OLD_BOOT_ID, 1);
     fishing.phase = 'none';
     fishing.catchFlashUntil = now + 700;
     spendStamina(2, '낚시');
@@ -207,7 +208,7 @@ function finishReel(success: boolean, now: number) {
     return;
   }
   const size = f.minSize + Math.round(Math.random() * (f.maxSize - f.minSize));
-  addItem(P.inv, f.id, 1);
+  receive(f.id, 1);
   P.fishSkill = (P.fishSkill ?? 0) + 1;
   fishing.catchFlashUntil = now + 800;
   playSfx('coin');
@@ -216,7 +217,7 @@ function finishReel(success: boolean, now: number) {
   if (fishing.treasure?.got) {
     const bonusMoney = 12 + Math.floor(Math.random() * 14);
     G.money += bonusMoney;
-    addItem(P.inv, 'bait', 3);
+    receive('bait', 3);
     extra = ` 보물 상자에서 ${bonusMoney}닢과 미끼 3개도 건졌다!`;
   }
   log(`물에서 ${J(f.name, '을', '를')}(${size}cm) 낚았다!${extra}`);

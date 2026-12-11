@@ -7,7 +7,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Building, LivestockKind, Npc } from '../core/types';
 import { CROPS, CROP_IDS, inSeason, wheat } from '../map/crops';
 import { generalStore, houses, innH } from '../map/map';
-import { ITEM_NAMES, RELIC_FIRST, addItem, countItem, removeItem } from '../player/inventory';
+import { ITEM_NAMES, RELIC_FIRST, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag } from '../rules/trade';
@@ -21,6 +21,7 @@ import { GOODS } from './goods';
 import { LIVESTOCK_LABELS } from './households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse, playerBarnState, sellLivestockFromHouse } from './livestock';
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
+import { receive } from '../player/pickup';
 
 /** 마을 공동 물품 재고 조회 */
 export function villageGoodStock(id: string, priority: Building[]): { seller: Building | null; total: number } {
@@ -56,7 +57,7 @@ export function buyVillageOrCaravanGood(
     const total = info.price * qty;
     if (G.money < total) return { ok: false, reason: `돈이 모자란다 (${total}닢 필요)`, bought: 0 };
     G.money -= total;
-    addItem(P.inv, id, qty);
+    receive(id, qty);
     return { ok: true, bought: qty };
   }
   let bought = 0;
@@ -69,7 +70,7 @@ export function buyVillageOrCaravanGood(
     G.money -= info.price;
     seller.money += info.price;
     seller.dailyEarned = (seller.dailyEarned ?? 0) + info.price;
-    addItem(P.inv, id, 1);
+    receive(id, 1);
     bought++;
   }
   if (bought > 0) refreshVillageShortages();
@@ -145,7 +146,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         const cost = c.seedPrice * q;
         if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
         G.money -= cost;
-        addItem(P.inv, seedId, q);
+        receive(seedId, q);
         return { ok: true, msg: `${ITEM_NAMES[seedId]} ${q}개를 ${cost}닢에 샀다.` };
       },
     });
@@ -172,7 +173,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         const cost = p * q;
         if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
         G.money -= cost;
-        addItem(P.inv, 'overnightSeed', q);
+        receive('overnightSeed', q);
         return { ok: true, msg: `하룻밤 씨앗 ${q}개를 ${cost}닢에 샀다.` };
       },
     });
@@ -196,7 +197,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       onTrade: () => {
         if (G.money < 9) return { ok: false, msg: '돈이 모자란다 (9닢 필요).' };
         G.money -= 9;
-        addItem(P.inv, 'bread', 3);
+        receive('bread', 3);
         return { ok: true, msg: '무역주 상단에게 구호 빵 3덩이를 9닢에 구했다.' };
       },
     });
@@ -217,7 +218,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
       onTrade: () => {
         if (G.money < 4) return { ok: false, msg: '돈이 모자란다 (4닢 필요).' };
         G.money -= 4;
-        addItem(P.inv, 'hide', 2);
+        receive('hide', 2);
         return { ok: true, msg: '수입 가죽 2장을 4닢에 구했다.' };
       },
     });
@@ -240,7 +241,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         const cost = 5 * q;
         if (G.money < cost) return { ok: false, msg: `돈이 모자란다 (${cost}닢 필요).` };
         G.money -= cost;
-        addItem(P.inv, 'tool', q);
+        receive('tool', q);
         return { ok: true, msg: `수입 작업 도구 ${q}점을 ${cost}닢에 구했다.` };
       },
     });
@@ -259,7 +260,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         price: 35,
         owned: countItem(P.inv, 'bow') > 0,
         buy: () => {
-          addItem(P.inv, 'bow', 1);
+          receive('bow', 1);
           return '붉은 느릅나무 사냥활을 35닢에 샀다. 전투에서 [활 쏘기]를 쓸 수 있다.';
         },
       },
@@ -270,7 +271,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         owned: false,
         bulk: true,
         buy: (q) => {
-          addItem(P.inv, 'torch', q);
+          receive('torch', q);
           return `횃불 ${q}개를 ${12 * q}닢에 샀다. 야생동물 [위협 추방]에 쓸 수 있다.`;
         },
       },
@@ -406,7 +407,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         onTrade: () => {
           if (G.money < 6) return { ok: false, msg: '돈이 모자란다 (6닢 필요).' };
           G.money -= 6;
-          addItem(P.inv, 'bread', 3);
+          receive('bread', 3);
           return { ok: true, msg: '구호용 비축 빵 3덩이를 6닢에 빼돌려 받았다.' };
         },
       });
@@ -689,7 +690,7 @@ export function openFisherStore(n: Npc) {
         onTrade: () => {
           if (owned || G.money < rod.price) return { ok: false, msg: owned ? '이미 보유 중이다.' : '돈이 모자란다.' };
           G.money -= rod.price;
-          addItem(P.inv, rod.id, 1);
+          receive(rod.id, 1);
           payFisherHouse(rod.price, `${rod.name} 판매 +${rod.price}닢`);
           return { ok: true, msg: `${J(rod.name, '을', '를')} ${rod.price}닢에 샀다.` };
         },
@@ -713,7 +714,7 @@ export function openFisherStore(n: Npc) {
         const total = BAIT_PRICE * q;
         if (G.money < total) return { ok: false, msg: `돈이 모자란다 (${total}닢 필요).` };
         G.money -= total;
-        addItem(P.inv, 'bait', q);
+        receive('bait', q);
         payFisherHouse(total, `미끼 ${q}개 판매 +${total}닢`);
         return { ok: true, msg: `지렁이 미끼 ${q}개를 ${total}닢에 샀다.` };
       },
@@ -735,7 +736,7 @@ export function openFisherStore(n: Npc) {
         const total = TRAP_BOBBER_PRICE * q;
         if (G.money < total) return { ok: false, msg: `돈이 모자란다 (${total}닢 필요).` };
         G.money -= total;
-        addItem(P.inv, 'trapBobber', q);
+        receive('trapBobber', q);
         payFisherHouse(total, `함정 찌 ${q}개 판매 +${total}닢`);
         return { ok: true, msg: `함정 찌 ${q}개를 ${total}닢에 샀다.` };
       },
@@ -1042,7 +1043,7 @@ export function openHunterStore(n: Npc) {
                 G.money -= 35;
                 n.home.money += 35;
                 n.home.dailyEarned = (n.home.dailyEarned ?? 0) + 35;
-                addItem(P.inv, 'bow');
+                receive('bow');
                 return { ok: true, msg: `${n.name}에게서 사냥활을 35닢에 구했다.` };
               },
             },
@@ -1066,7 +1067,7 @@ export function openHunterStore(n: Npc) {
                 G.money -= cost;
                 n.home.money += cost;
                 n.home.dailyEarned = (n.home.dailyEarned ?? 0) + cost;
-                addItem(P.inv, 'torch', q);
+                receive('torch', q);
                 return { ok: true, msg: `횃불 ${q}개를 ${cost}닢에 구했다.` };
               },
             },

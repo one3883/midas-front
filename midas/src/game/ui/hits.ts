@@ -8,6 +8,8 @@ export interface Hit {
   h: number;
   fn: () => void;
   id: string; // 누르는 중 표시에 쓴다
+  /** 끌어서 다른 곳에 놓을 수 있다 (놓으면 dropHandler(끈 id, 놓은 곳 id)) */
+  drag?: boolean;
 }
 
 let hits: Hit[] = [];
@@ -17,8 +19,28 @@ export function clearHits() {
   hits = [];
 }
 
-export function addHit(id: string, x: number, y: number, w: number, h: number, fn: () => void) {
-  hits.push({ id, x, y, w, h, fn });
+export function addHit(id: string, x: number, y: number, w: number, h: number, fn: () => void, drag = false) {
+  hits.push({ id, x, y, w, h, fn, drag });
+}
+
+/**
+ * 끌어 놓기 (마우스·손가락 같게). 끌 수 있는 곳(addHit의 drag)을 누른 채 조금 움직이면 끌기가 시작되고,
+ * 떼는 곳의 영역 id와 함께 dropHandler가 불린다. 조금도 움직이지 않고 떼면 보통 누르기(fn)다.
+ * on·x·y는 그리는 쪽이 끌려가는 그림을 손가락 밑에 그릴 때 쓴다
+ */
+export const drag = { from: '', on: false, x: 0, y: 0 };
+let dropHandler: ((from: string, to: string) => void) | null = null;
+export function setDropHandler(fn: (from: string, to: string) => void) {
+  dropHandler = fn;
+}
+/** 끌기를 끝낸다. 놓은 곳이 있으면 dropHandler를 부른다 */
+export function endDrag(x: number, y: number, cancel = false) {
+  const { from, on } = drag;
+  drag.from = '';
+  drag.on = false;
+  if (!on || cancel || !from) return;
+  const to = hitAt(x, y);
+  if (to && dropHandler) dropHandler(from, to.id);
 }
 
 /** (x, y)를 누르면 걸리는 맨 위 영역 */

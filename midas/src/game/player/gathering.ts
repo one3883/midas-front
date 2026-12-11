@@ -16,7 +16,7 @@ import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { step } from '../world';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
-import { ITEM_NAMES, addItem, countItem, removeItem } from './inventory';
+import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from './inventory';
 import { armWorkExtra, armWorkMul } from './limbLoss';
 
 const TOOL_NAME: Record<GatherTool, string> = { axe: '도끼', pickaxe: '곡괭이' };
@@ -26,6 +26,7 @@ export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolea
   const cost = TOOL_COST[tool];
   if (countItem(actor.inv, tool) > 0) return { ok: false, msg: `${TOOL_NAME[tool]}는 이미 있다.` };
   if (G.money < cost) return { ok: false, msg: `돈이 모자란다. ${TOOL_NAME[tool]}는 ${cost}닢이다.` };
+  if (!hasRoom(actor.inv, tool)) return { ok: false, msg: BAG_FULL_MSG };
   G.money -= cost;
   ensureHouseFields(npc.home);
   npc.home.money += cost;
@@ -70,9 +71,9 @@ export function gatherLabelAhead(actor: Player): string {
   const t = gatherTargetAt(farmTarget(actor));
   if (!t || isDepleted(t.key)) return '';
   const tool = GATHER_INFO[t.kind].tool;
-  if (tool === 'hand') return herbsWithered() ? '' : handPickLabel(t.kind);
+  if (tool === 'hand') return herbsWithered() && t.kind !== 'grass' ? '' : handPickLabel(t.kind);
   if (countItem(actor.inv, tool) < 1) return '';
-  return tool === 'axe' ? '나무 베기' : '광석 캐기';
+  return tool === 'axe' ? '나무 베기' : t.kind === 'boulder' ? '바위 깨기' : '광석 캐기';
 }
 
 /**

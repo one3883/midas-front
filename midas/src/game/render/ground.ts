@@ -347,6 +347,11 @@ const prop = (key: string, sheet: string, r: Rect) => {
   return c;
 };
 
+/** 주인공 집 아래 큰 바위 (desert_props 큰 바위 15×13, 2칸 너비). 깨진 뒤에는 작은 돌무더기 (render.ts가 그린다) */
+export const boulderImg = (broken: boolean) => prop(broken ? 'boulderRubble' : 'boulder', 'desertProps', broken ? [8, 8, 8, 8] : [8, 59, 15, 13]);
+/** 주인공 집 아래 풀 (plains_props 풀 포기 8×5, 계절 색). 뜯긴 자리는 작은 싹 */
+export const grassImg = (picked: boolean) => prop(picked ? 'grassPicked' : 'grassTuft', 'plainsProps', picked ? [89, 52, 4, 4] : [80, 51, 8, 5]);
+
 /** 칸 i 위에 세우는 소품 (없으면 null). 칸 아래 가운데에 맞춰 그린다 */
 export function propImg(i: number): HTMLCanvasElement | null {
   const t = tile[i];
