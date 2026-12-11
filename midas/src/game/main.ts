@@ -16,6 +16,7 @@ import { BASE_W, BASE_H, initScreen, resize } from './render/screen';
 import { createStage, preloadTown } from './render/stage';
 import { clockFrame, startClock } from './clock';
 import { loadUiAssets } from './ui/assets';
+import { setupBackgroundMusic } from './ui/music';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
 import { limbShopOpen } from './ui/limbShop';
@@ -50,6 +51,7 @@ movementView.step = (n, duration) => {
   moveHint(n, now, now + duration);
 };
 initVillage();
+setupBackgroundMusic();
 
 // 시작 방식: 프롤로그(1장부터) / 자유 시작(무작위 심판)
 // 1·2장 회상을 한 번 본 뒤(개발 서버에선 늘)에는 3장부터, 심판 날부터 시작할 수도 있다

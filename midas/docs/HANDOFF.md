@@ -1,5 +1,11 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 다음 AI가 먼저 읽을 요약 · 2026-12-11 (Sunlit Town Square 배경음악)
+
+- `art/audio/sunlit-town-square.mp3`는 사용자가 준 원곡 전개를 유지한 2분 54초 반복용 파일이다. 인트로와 아웃트로 사이의 무음을 줄이고 끝 잔향과 첫 음을 0.7초 겹쳤다. `main.ts → ui/music.ts`에서 첫 클릭·터치·키 입력부터 효과음과 별개로 반복 재생한다.
+- Edge에서 실제 키 입력 후 재생 시작과 반복 동작을 확인했다. 반복용 파일은 디코딩한 길이와 연결 지점의 파형을 검사했다. MP3 원본은 다운로드 폴더에 있다.
+- 배경음악 재생 볼륨은 `ui/music.ts`에서 75%로 설정한다.
+
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-11 (소문 ⑤ 거짓 소문 드러내기 끝)
 
 - **무엇**: 새 파일 `village/rumorTruth.ts`. 주인공이 들은 부풀린 소문을 당사자나 처음 본 사람에게 물으면 아니라고 하고(`VillageRumor.refuted`), 그 뒤 들려준 사람부터 "누구에게 들었는지" 물어 `toldBy` 사슬을 거슬러 올라 부풀린 사람(`distortedBy`)을 찾는다(`VillageRumor.playerTrace`). 선택지는 `player/actions.ts`의 여섯 대화 목록에서 `mysteryOptions` 바로 뒤에 붙는다(`rumorTruthOptions`).
