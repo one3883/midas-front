@@ -28,7 +28,7 @@ import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
@@ -49,7 +49,7 @@ import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
-import { BARN_LOTS, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
+import { BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST, applyGather, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
@@ -2091,6 +2091,32 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   const again = G.barns.find((b) => b.homeIdx === P.home.id)!;
   assert.ok(again && again.warp, '불러오기 뒤에도 주인공 축사가 있어야 함');
   assert.deepEqual(warpIn.get(I(...B[again.bid!].door)), BARN_ROOM!.exit, '불러오기 뒤에도 축사 문이 헛간 방으로 이어져야 함');
+}
+// 주인공 집 앞 밭은 예전 넓은 밭(28×11)의 4분의 1인 14×6 = 84칸: 일궈진 고랑 4×3 = 12칸 + 돌·잡초·그루터기 72칸
+{
+  const q = [I(...homePlot)];
+  const seen = new Set(q);
+  const isHomeField = (t: number) => t === HOME_FIELD || t === FIELD_ROCK || t === FIELD_WEEDS || t === FIELD_STUMP;
+  for (let k = 0; k < q.length; k++) {
+    const x = q[k] % W, y = (q[k] / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = I(x + dx, y + dy);
+      if (seen.has(n) || !isHomeField(tile[n])) continue;
+      seen.add(n);
+      q.push(n);
+    }
+  }
+  assert.equal(q.length, 84, '주인공 집 앞 밭은 14×6 = 84칸이어야 함');
+  assert.equal(q.filter((i) => tile[i] === HOME_FIELD).length, 12, '일궈진 고랑은 4×3칸이어야 함');
+}
+// 마을 축사(여관 일가)는 주인공 집 곁에 서지 않는다 (주인공 집 왼쪽에 외양간이 보이면 안 된다)
+{
+  const [hx, hy] = P.home.door;
+  for (const b of G.barns) {
+    if (b.homeIdx === P.home.id) continue;
+    const near = b.x - 20 < hx && b.x + b.w + 20 > hx && b.y - 20 < hy && b.y + b.h + 20 > hy;
+    assert.equal(near, false, '마을 축사는 주인공 집 둘레 20칸 안에 서지 않아야 함');
+  }
 }
 // 대장간 지하: 위층 계단 칸에서 위로 가면 지하 출구로, 지하 출구에서 아래로 가면 계단 칸으로 넘어가고, 지하는 대장간 건물이다
 {
