@@ -19,7 +19,7 @@ import { initVillage } from '../src/game/initVillage';
 import { G, glowers } from '../src/game/core/state';
 import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
-import { P } from '../src/game/player/player';
+import { P, PROLOGUE_NAME } from '../src/game/player/player';
 import { addItem, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, ITEM_NAMES, moveSlot, removeItem, slotEmpty } from '../src/game/player/inventory';
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
@@ -65,7 +65,7 @@ import { hurt } from '../src/game/units/body';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
-import { negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
+import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
 import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '../src/game/ui/sfx';
@@ -103,7 +103,15 @@ import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
-import { startChapter6 } from '../src/game/prologue/ch6';
+import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
+import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
+import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
+import { FRIEND_NAME, friendOf, setupPrologue } from '../src/game/prologue/ch4';
+import { claraParentsTurn } from '../src/game/prologue/claraParents';
+import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
+import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
+import { H as MAP_H, inWalls } from '../src/game/map/map';
+import { objective } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
@@ -134,7 +142,7 @@ import { LODGE_NIGHT } from '../src/game/rules/lodging';
 import { hourOf } from '../src/game/core/time';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
-import { dialogKey, dialogOpen } from '../src/game/ui/choice';
+import { dialogKey, dialogOpen, frontChoiceLabels, lastChoiceLabels } from '../src/game/ui/choice';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
 import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
@@ -3386,7 +3394,11 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   mistTw!.hp = Math.floor(mistTw!.max * 0.5);
   startCombat([mistTw!], '선제공격');
   assert.ok(CB);
-  assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(옛 이름 부르기)가 열려야 함');
+  assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(먹을 것 건네기)가 열려야 함');
+  openCombatTalkMenu();
+  assert.ok(lastChoiceLabels().length > 0, '뒤틀린 자에게 말 걸기 창이 떠야 함');
+  assert.equal(lastChoiceLabels().some((l) => l.includes('옛 이름')), false, '옛 이름 부르기는 없앴다 (세계관 44번)');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
   endCombat(true);
   closeRoadDialogs();
 
@@ -5177,6 +5189,432 @@ function awaitWaitForMoveReset() {
   P.knownRecipes = saved.known;
   G.placedChests = saved.chests;
   [P.x, P.y, P.facing, P.hand, G.money] = [saved.x, saved.y, saved.facing, saved.hand, saved.money];
+}
+
+// 뒤틀린 주인공(4단계): 먹여 살린 식구가 옛 이름을 불러도 사람으로 돌아오지 않는다 (세계관 44번)
+{
+  const feeder = G.npcs.find((n) => !n.outsider && n.body.몸통.hp > 0)!;
+  const keep = { nameless: P.nameless, form: P.form, feeder: P.feeder, x: P.x, y: P.y, paused: G.paused, dead: G.dead, gone: P.gone, carry: P.carryCorpse };
+  const fKeep = { x: feeder.x, y: feeder.y };
+  const foesKeep = G.foes;
+  G.foes = G.foes.filter((f) => !f.nameless);
+  P.nameless = true;
+  P.form = 'twisted';
+  P.feeder = feeder;
+  P.gone = false;
+  P.carryCorpse = undefined;
+  G.paused = false;
+  G.dead = false;
+  feeder.x = P.x + 1;
+  feeder.y = P.y;
+  for (const n of G.npcs) if (n !== feeder && cheb(n, P) <= 1) n.x += 5;
+  talk();
+  assert.equal(P.nameless, true, '옛 이름을 들어도 이름 없는 것 그대로');
+  assert.equal(P.form, 'twisted', '옛 이름을 들어도 갑옷이 벗겨지지 않음');
+  assert.ok(logLines.some((l) => l.t.includes('아무것도 돌아오지 않는다')), '식구가 이름을 불러도 아무것도 돌아오지 않는다는 기록');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  G.foes = foesKeep;
+  Object.assign(feeder, fKeep);
+  P.nameless = keep.nameless; P.form = keep.form; P.feeder = keep.feeder; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.carryCorpse = keep.carry;
+  G.paused = keep.paused; G.dead = keep.dead;
+}
+
+// 7장 전반: 약을 먹기 전 오른팔은 작물로 굶주림이 40 아래로 안 내려가고, 밤마다 살을 갉고, 잠든 사이 곳간을 뒤진다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, torso: P.body.몸통.hp };
+  const home = P.home;
+  const pantryKeep = { ...(home.pantry ?? {}) };
+  P.story = 'ch6';
+  P.gone = false;
+  P.form = 'human';
+  G.paused = false;
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  P.arm = { name: FRIEND_NAME, hunger: 70, stage: 1, fed: 0 };
+  addItem(P.inv, 'basinRadish', 2);
+  foodMenu();
+  const feedIdx = frontChoiceLabels().findIndex((l) => l.includes('오른팔에 먹인다'));
+  assert.ok(feedIdx >= 0, '[먹을 것]에 오른팔에 먹이기가 있다');
+  dialogKey(String(feedIdx + 1));
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  assert.equal(P.arm.hunger, 40, '약 전에는 작물로 굶주림이 40 아래로 안 내려간다');
+  assert.equal(P.arm.stage, 1, '프롤로그에서는 먹인 날 수로 단계가 오르지 않는다');
+  foodMenu();
+  const again = frontChoiceLabels().findIndex((l) => l.includes('오른팔에 먹인다'));
+  dialogKey(String(again + 1)); // 바닥에 닿아 막힌 단추: 눌러도 아무 일 없다
+  assert.equal(P.arm.hunger, 40, '바닥에 닿으면 더 먹일 수 없다');
+  dialogKey(String(frontChoiceLabels().indexOf('그만둔다') + 1));
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  P.body.몸통.hp = P.body.몸통.max;
+  armDay(21 * 60 + 30);
+  assert.equal(P.body.몸통.hp, P.body.몸통.max - 1, '작물만 먹은 오른팔은 밤에 살을 갉는다');
+  assert.equal(P.arm.bites, 1, '살을 갉은 횟수를 센다 (연구자를 만나는 조건)');
+  // 잠든 사이 곳간 뒤지기: 제 집에서 자는 동안에만
+  home.pantry = { basinRadish: 3 };
+  P.arm.hunger = 65;
+  armDay(3 * 60);
+  assert.equal(home.pantry.basinRadish, 3, '깨어 있으면 곳간을 뒤지지 않는다');
+  const bed = home.beds?.[1] ?? home.floors[0];
+  [P.x, P.y] = bed;
+  startSleepRun(() => false, () => {});
+  armDay(3 * 60);
+  startSleepRun(() => true, () => {});
+  sleepRunTick();
+  assert.equal(home.pantry.basinRadish, 2, '잠든 사이 오른팔이 곳간 작물 하나를 먹는다');
+  assert.equal(P.arm.hunger, 40, '곳간을 뒤져도 바닥 아래로는 안 내려간다');
+  P.arm.potion = true;
+  P.arm.hunger = 50;
+  P.body.몸통.hp = P.body.몸통.max;
+  armDay(21 * 60 + 30);
+  assert.equal(P.body.몸통.hp, P.body.몸통.max, '약을 먹은 뒤에는 60 아래면 살을 갉지 않는다');
+  home.pantry = pantryKeep;
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused; P.body.몸통.hp = keep.torso;
+}
+
+// 7장: 살을 갉힌 밤이 쌓이면 성 밖에서 떠돌이 학자를 만난다. 학자는 영주 빈집을 사서 "떠돌이 학자의 집"에 든다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
+  const lordMoney = lordH.money;
+  const nextId = G.nextId;
+  const houseKeep = houses.map((h) => ({ h, label: h.householdLabel, lord: h.lordOwned, pantry: h.pantry, goods: h.goods, seeds: h.seeds, money: h.money }));
+  P.story = 'ch6';
+  P.gone = false;
+  P.form = 'human';
+  G.paused = false;
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  P.arm = { name: FRIEND_NAME, hunger: 40, stage: 1, fed: 0, bites: 2 };
+  // 성 밖 바깥 칸
+  let spot: [number, number] | null = null;
+  for (let y = 5; y < 235 && !spot; y += 3) for (let x = 5; x < W - 5 && !spot; x += 3) {
+    if (epass(x, y) && !indoor(x, y) && !inWalls(x, y) && epass(x + 1, y) && epass(x - 1, y) && epass(x, y + 1) && epass(x, y - 1)) spot = [x, y];
+  }
+  assert.ok(spot, '성 밖 바깥 칸이 있어야 함');
+  [P.x, P.y] = spot!;
+  G.scholarStage = 0;
+  scholarTurn(8 * 60);
+  assert.equal(G.scholarStage, 0, '갉힌 밤이 셋이 안 되면 나타나지 않는다');
+  P.arm.bites = 3;
+  scholarTurn(20 * 60);
+  assert.equal(G.scholarStage, 0, '밤에는 나타나지 않는다');
+  assert.ok(scholarObjective()?.includes('성 밖'), '갉힌 밤이 쌓이면 [목표]가 성 밖으로 이끈다');
+  scholarTurn(8 * 60);
+  assert.equal(G.scholarStage, 1, '성 밖 낮에 학자가 나타난다');
+  const sc = scholarOf()!;
+  assert.ok(sc && sc.plead && sc.name === '떠돌이 학자', '학자가 주인공 쪽으로 걸어온다');
+  assert.notEqual(sc.home, P.home, '학자는 주인공 집에 살지 않는다');
+  if (sc.home !== lodgeH) assert.equal(sc.home.householdLabel, SCHOLAR_HOUSE, '학자가 든 집은 떠돌이 학자의 집');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  scholarTurn(8 * 60 + 2);
+  assert.equal(G.scholarStage, 2, '만나면 거래가 된다');
+  assert.ok(!sc.plead, '만난 뒤에는 일과로 돌아간다');
+  for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.deepEqual(frontChoiceLabels(), ['가져오겠다', '왜 도와주는지 묻는다'], '학자의 제안에 답하는 선택지');
+  dialogKey('1');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.ok(objective().includes('숲의 왕의 핵'), '[목표]에 숲의 왕의 핵이 뜬다');
+  G.npcs = G.npcs.filter((n) => n !== sc);
+  for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
+  lordH.money = lordMoney;
+  G.nextId = nextId;
+  G.scholarStage = 0;
+  G.scholarId = -1;
+  G.rumorFeed = G.rumorFeed.filter((r) => !r.t.includes('떠돌이 학자'));
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused;
+}
+
+// 7장 끝 → 8장: 숲의 왕의 핵을 학자에게 건네면 약 한 병을 받고, [먹을 것]에서 먹이면 "가…자…"를 말하며 안전 단계가 된다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
+  const lordMoney = lordH.money;
+  const nextId = G.nextId;
+  const houseKeep = houses.map((h) => ({ h, label: h.householdLabel, lord: h.lordOwned, pantry: h.pantry, goods: h.goods, seeds: h.seeds, money: h.money }));
+  const foesKeep = G.foes.slice();
+  const fkDead = G.forestKingDeadDay;
+  P.story = 'ch6';
+  P.gone = false;
+  P.form = 'human';
+  G.paused = false;
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  P.arm = { name: FRIEND_NAME, hunger: 60, stage: 1, fed: 0, bites: 3 };
+  let spot: [number, number] | null = null;
+  for (let y = 5; y < 235 && !spot; y += 3) for (let x = 5; x < W - 5 && !spot; x += 3) {
+    if (epass(x, y) && !indoor(x, y) && !inWalls(x, y) && epass(x + 1, y) && epass(x - 1, y) && epass(x, y + 1) && epass(x, y - 1)) spot = [x, y];
+  }
+  [P.x, P.y] = spot!;
+  G.scholarStage = 0;
+  scholarTurn(8 * 60);
+  const sc = scholarOf()!;
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  scholarTurn(8 * 60 + 2);
+  for (let i = 0; i < 30 && dialogOpen(); i++) dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
+  assert.equal(G.scholarStage, 2, '거래가 된 상태');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  // 핵 없이 말을 걸면 바위산 자리만 다시 알려 준다
+  assert.ok(scholarTalk(), '학자에게 말을 건다');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 2, '핵이 없으면 그대로');
+  addItem(P.inv, FOREST_KING_CORE, 1);
+  assert.ok(scholarTalk(), '핵을 들고 말을 건다');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 3, '핵을 건네면 약을 받는다');
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), 0, '핵은 학자에게 갔다');
+  assert.equal(countItem(P.inv, MIND_POTION), 1, '약은 한 병');
+  assert.ok(scholarObjective()?.includes('약'), '[목표]가 약을 먹이라고 한다');
+  // [먹을 것]: 맨 앞에 약 먹이기
+  foodMenu();
+  assert.ok(lastChoiceLabels()[0].includes('사람 마음을 키우는 약'), '[먹을 것] 맨 앞에 약을 먹이는 선택지');
+  dialogKey('1');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(P.arm.potion, true, '약을 먹었다');
+  assert.equal(P.arm.stage, 2, '안전 단계로 오른다');
+  assert.equal(countItem(P.inv, MIND_POTION), 0, '약은 다 썼다');
+  assert.ok(scholarObjective()?.includes('가…자…'), '[목표]가 처음 한 말을 가리킨다');
+  feedPotion();
+  assert.equal(P.arm.stage, 2, '약이 없으면 다시 먹일 수 없다');
+  // 9장: 집 안에서 작물 둘로 과자를 굽고, 첫 과자에 주인공 이름을 부른다
+  const pickLabel = (part: string) => {
+    const i = lastChoiceLabels().findIndex((l) => l.includes(part));
+    assert.ok(i >= 0, `선택지 "${part}"가 있어야 함`);
+    dialogKey(String(i + 1));
+    for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  };
+  foodMenu();
+  assert.ok(!lastChoiceLabels().some((l) => l.includes('과자를 굽는다')), '성 밖에서는 과자를 굽지 못한다');
+  for (let k = 0; k < 5 && dialogOpen(); k++) dialogKey('Escape');
+  if (dialogOpen()) pickLabel('그만둔다');
+  let inHome: [number, number] | null = null;
+  for (let i = 0; i < W * MAP_H && !inHome; i++) {
+    const x = i % W, y = Math.floor(i / W);
+    if (indoor(x, y) && pass(x, y) && bidA[I(x, y)] === B.indexOf(P.home)) inHome = [x, y];
+  }
+  assert.ok(inHome, '주인공 집 안 칸');
+  [P.x, P.y] = inHome!;
+  P.stamina = Math.max(P.stamina, 50);
+  const cropKeep = CROP_IDS.map((id) => countItem(P.inv, id));
+  for (const id of CROP_IDS) removeItem(P.inv, id, countItem(P.inv, id));
+  addItem(P.inv, CROP_IDS[0], 1);
+  foodMenu();
+  const bakeLbl = lastChoiceLabels().find((l) => l.includes('과자를 굽는다'));
+  assert.ok(bakeLbl, '집 안에서는 과자 굽기 선택지가 뜬다');
+  pickLabel('그만둔다');
+  addItem(P.inv, CROP_IDS[0], 1);
+  foodMenu();
+  pickLabel('과자를 굽는다');
+  assert.equal(countItem(P.inv, COOKIE), COOKIE_BATCH, '작물 둘로 과자 셋');
+  assert.equal(countItem(P.inv, CROP_IDS[0]), 0, '작물 둘을 썼다');
+  foodMenu();
+  pickLabel('구운 과자를 오른팔에게');
+  assert.equal(P.arm.cookies, 1, '첫 과자');
+  assert.equal(P.arm.stage, 3, '첫 과자에 소속 단계');
+  assert.equal(G.scholarStage, 4, '이름을 불렀다');
+  assert.ok(scholarObjective()?.includes('알린다'), '[목표]가 학자에게 알리라고 한다');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 5, '학자에게 알렸다');
+  assert.equal(G.scholarDay, dayOf(), '알린 날');
+  assert.ok(scholarObjective()?.includes(`${SCHOLAR_EXPLAIN_AFTER}일 남음`), '[목표]에 남은 날');
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 5, '이레가 안 지나면 설명하지 않는다');
+  G.scholarDay -= SCHOLAR_EXPLAIN_AFTER;
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 6, '이레 뒤 원리를 듣는다');
+  feedCookie();
+  assert.equal(P.arm.cookies, 2, '과자는 계속 먹일 수 있다');
+  assert.equal(P.arm.stage, 3, '두 번째 과자로는 단계가 오르지 않는다 (10장에서 잇는다)');
+  // 10장: 과자 다섯 개째에 존중 단계, 오른팔과 이야기할 수 있다
+  assert.ok(scholarObjective()?.includes(`2/${RESPECT_COOKIES}`), '[목표]에 먹인 과자 수');
+  addItem(P.inv, COOKIE, RESPECT_COOKIES);
+  for (let k = 2; k < RESPECT_COOKIES; k++) {
+    feedCookie();
+    for (let j = 0; j < 20 && dialogOpen(); j++) dialogKey('Enter');
+  }
+  assert.equal(P.arm.cookies, RESPECT_COOKIES, '과자 다섯 개');
+  assert.equal(P.arm.stage, 4, '존중 단계: 간단한 대화가 된다');
+  foodMenu();
+  assert.ok(lastChoiceLabels()[0].includes('오른팔과 이야기한다'), '[먹을 것] 맨 앞에 이야기하기');
+  pickLabel('오른팔과 이야기한다');
+  // 새해 직전(겨울 25일) 낮에 학자가 찾아와 입단을 권한다
+  const minsKeep = G.mins;
+  let w24 = -1;
+  for (let x = Math.max(0, dayOf()); x < dayOf() + 200 && w24 < 0; x++) { const c = calOf(x); if (c.month === 4 && c.day === INVITE_FROM - 1) w24 = x; }
+  assert.ok(w24 >= 0, '겨울 24일이 있어야 함');
+  G.mins = w24 * 1440 + 9 * 60;
+  scholarTurn(9 * 60);
+  assert.equal(G.scholarStage, 6, '겨울 25일 전에는 오지 않는다');
+  G.mins = (w24 + 1) * 1440 + 9 * 60;
+  sc.x = P.x + 10;
+  scholarTurn(9 * 60);
+  assert.equal(G.scholarStage, 7, '겨울 25일 낮에 학자가 찾아온다');
+  assert.ok(sc.plead, '학자가 주인공에게 걸어온다');
+  G.mins = (w24 + 1) * 1440 + 20 * 60;
+  scholarTurn(20 * 60);
+  assert.equal(G.scholarStage, 6, '저녁까지 못 만나면 돌아간다');
+  assert.ok(!sc.plead, '돌아갈 때는 일과로');
+  G.mins = (w24 + 2) * 1440 + 9 * 60;
+  scholarTurn(9 * 60);
+  assert.equal(G.scholarStage, 7, '이튿날 다시 온다');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  scholarTurn(9 * 60 + 2);
+  assert.equal(G.scholarStage, 8, '만나면 입단 장면');
+  for (let k = 0; k < 20 && dialogOpen() && !frontChoiceLabels().length; k++) dialogKey('Enter');
+  assert.deepEqual(frontChoiceLabels(), ['들어간다', '왜 나인가 묻는다'], '입단 선택지');
+  dialogKey('2');
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.ok(scholarObjective()?.includes('마을 회관'), '[목표]에 회관 털기');
+  P.story = 'main';
+  P.arm.hunger = 0;
+  assert.ok(objective().includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
+  P.story = 'ch6';
+  G.mins = minsKeep;
+  removeItem(P.inv, COOKIE, countItem(P.inv, COOKIE));
+  CROP_IDS.forEach((id, i) => addItem(P.inv, id, cropKeep[i]));
+  G.scholarDay = -1;
+  G.npcs = G.npcs.filter((n) => n !== sc);
+  for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
+  lordH.money = lordMoney;
+  G.nextId = nextId;
+  G.foes = foesKeep;
+  G.forestKingDeadDay = fkDead;
+  G.scholarStage = 0;
+  G.scholarId = -1;
+  G.rumorFeed = G.rumorFeed.filter((r) => !r.t.includes('떠돌이 학자'));
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused;
+}
+
+// 7장: 바위산 꼭대기의 숲의 왕. 늘 같은 자리에 있고, 쓰러뜨리면 고유한 "숲의 왕의 핵"이 나오며, 열흘 뒤 다시 선다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, knots: G.pknots, dead: G.forestKingDeadDay, stage: G.scholarStage };
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  G.paused = false;
+  G.foes = G.foes.filter((f) => !f.forestKing);
+  G.forestKingDeadDay = -99;
+  ensureForestKing();
+  ensureForestKing();
+  const fk = forestKingOf()!;
+  assert.ok(fk && fk.kind === 'tw' && fk.name === '숲의 왕', '숲의 왕이 선다');
+  assert.equal(G.foes.filter((f) => f.forestKing).length, 1, '숲의 왕은 하나뿐');
+  assert.deepEqual([fk.x, fk.y], FOREST_KING_ANCHOR, '바위산 꼭대기 자리에 선다');
+  // 멀리 있으면 움직이지 않고, 밀려났으면 자리로 돌아간다 (우연을 쓰지 않는다)
+  P.x = 60; P.y = 60;
+  updateFoe(fk, 0);
+  updateFoe(fk, 1);
+  assert.deepEqual([fk.x, fk.y], FOREST_KING_ANCHOR, '숲의 왕은 자리를 떠나지 않는다');
+  fk.x = FOREST_KING_ANCHOR[0] + 2;
+  for (let t = 0; t < 4; t++) updateFoe(fk, t);
+  assert.deepEqual([fk.x, fk.y], FOREST_KING_ANCHOR, '밀려나면 자리로 돌아간다');
+  // 꼭대기에 올라온 주인공을 바라본다 (보이면 '발견'으로 싸움이 난다)
+  P.x = FOREST_KING_ANCHOR[0];
+  P.y = FOREST_KING_ANCHOR[1] - 3;
+  updateFoe(fk, 0);
+  assert.deepEqual(fk.facing, [0, -1], '가까이 온 주인공 쪽을 본다');
+  // 주인공이 쓰러뜨리면 흔한 핵 대신 숲의 왕의 핵
+  P.x = FOREST_KING_ANCHOR[0];
+  P.y = FOREST_KING_ANCHOR[1] - 1;
+  const cores = countItem(P.inv, FOREST_KING_CORE);
+  startCombat([fk], '선제공격');
+  assert.ok(CB, '숲의 왕과 싸움이 열린다');
+  const fkF = CB!.fighters.find((f) => f.ref === fk)!;
+  for (let i = 0; i < 10 && CB && !fkF.dead; i++) hit(CB.pc, { ...attacksOf(CB.pc)[0], dmg: [999, 999], acc: 999 }, fkF);
+  checkEnd();
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1, '숲의 왕의 핵이 소지품에 들어온다');
+  assert.equal(G.pknots, keep.knots, '흔한 핵은 나오지 않는다');
+  assert.equal(G.forestKingDeadDay, dayOf(), '쓰러진 날을 적어 둔다');
+  assert.ok(!forestKingOf(), '쓰러진 숲의 왕은 지도에서 사라진다');
+  assert.equal(ITEM_NAMES[FOREST_KING_CORE], '숲의 왕의 핵', '물건 이름');
+  // 학자와 거래 중이면 [목표]가 학자의 집으로 이끈다
+  P.story = 'ch6';
+  P.arm = { name: FRIEND_NAME, hunger: 10, stage: 1, fed: 0, bites: 3 };
+  G.scholarStage = 2;
+  assert.ok(scholarObjective()?.includes(SCHOLAR_HOUSE), '핵을 들고 있으면 학자의 집으로 가라는 목표');
+  // 열흘이 지나야 다시 선다
+  ensureForestKing(dayOf() + FOREST_KING_RESPAWN - 1);
+  assert.ok(!forestKingOf(), '열흘이 안 되면 다시 서지 않는다');
+  ensureForestKing(dayOf() + FOREST_KING_RESPAWN);
+  assert.ok(forestKingOf(), '열흘 뒤 다시 선다');
+  // 다른 사람이 쓰러뜨리면 핵은 주인공에게 오지 않고, 쓰러진 날만 적힌다
+  G.forestKingDeadDay = -99;
+  killFoe(forestKingOf()!, G.npcs[0]);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1, '남이 잡으면 주인공 소지품은 그대로');
+  assert.equal(G.forestKingDeadDay, dayOf(), '남이 잡아도 쓰러진 날을 적는다');
+  removeItem(P.inv, FOREST_KING_CORE, countItem(P.inv, FOREST_KING_CORE));
+  G.foes = G.foes.filter((f) => !f.forestKing);
+  G.forestKingDeadDay = keep.dead;
+  G.scholarStage = keep.stage;
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused;
+}
+
+// 6장: 숨은 지 닷새째 아침 클라라의 부모가 찾아온다. 오른팔을 보여 주면 머리끈을 알아보고 딸 몫의 무를 두고 간다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, mins: G.mins };
+  const kid = friendOf()!;
+  const parent = family(kid.home).find((m) => m.job !== '아이' && m.job !== '학생')!;
+  assert.ok(parent, '클라라네 집에 어른이 있어야 함');
+  const pKeep = { x: parent.x, y: parent.y, bond: parent.bond ?? 0, key: parent.key };
+  P.story = 'ch6';
+  P.arm = { name: FRIEND_NAME, hunger: 10, stage: 1, fed: 0 };
+  P.gone = false;
+  P.form = 'human';
+  G.paused = false;
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  const d = dayOf();
+  G.claraStage = 0;
+  G.claraDay = d + 1;
+  claraParentsTurn(d, 8 * 60);
+  assert.equal(G.claraStage, 0, '정한 날이 아니면 오지 않는다');
+  claraParentsTurn(d + 1, 8 * 60);
+  assert.equal(G.claraStage, 1, '닷새째 아침 8시에 찾아오기 시작한다');
+  assert.ok(parent.seekKid && parent.plead, '찾아오는 어른은 주인공을 따라 걸어온다');
+  parent.x = P.x + 1;
+  parent.y = P.y;
+  const radish = countItem(P.inv, 'basinRadish');
+  claraParentsTurn(d + 1, 8 * 60 + 2);
+  assert.equal(G.claraStage, 2, '만나면 사건이 끝난다');
+  assert.ok(!parent.seekKid && !parent.plead, '만난 뒤에는 일과로 돌아간다');
+  for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.deepEqual(frontChoiceLabels(), ['모른다고 한다', '오른팔을 보여 준다', '대답하지 않는다'], '선택지 셋');
+  dialogKey('2');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(countItem(P.inv, 'basinRadish'), radish + 2, '딸 몫으로 분지무 두 뿌리를 두고 간다');
+  assert.equal(parent.bond, pKeep.bond + 15, '팔을 보여 주면 인연이 오른다');
+  assert.equal(G.rumorFeed.some((r) => r.t.includes('머리끈')), false, '딸의 비밀은 소문이 되지 않는다');
+  claraParentsTurn(d + 1, 12 * 60);
+  assert.equal(G.claraStage, 2, '한 번 끝나면 다시 오지 않는다');
+  Object.assign(parent, pKeep);
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused; G.mins = keep.mins;
+  G.claraStage = 0; G.claraDay = -1;
+}
+
+// 프롤로그 이름 고정: 주인공은 미카, {친구}는 클라라(여자). 같은 이름의 다른 주민은 다른 이름으로 바뀐다
+{
+  const keep = { name: P.name, gender: P.gender, story: P.story };
+  const f = friendOf()!;
+  const other = [...G.npcs, ...G.students].find((n) => n !== f)!;
+  const fKeep = { name: f.name, gender: f.gender, bond: f.bond, met: f.met, attitude: f.attitude };
+  const otherName = other.name;
+  other.name = FRIEND_NAME;
+  setupPrologue();
+  assert.equal(P.name, PROLOGUE_NAME, '프롤로그 주인공 이름은 고정');
+  assert.equal(PROLOGUE_NAME, '미카', '프롤로그 주인공 이름은 미카');
+  assert.equal(f.name, '클라라', '{친구}는 클라라');
+  assert.equal(f.gender, 'F', '클라라는 여자');
+  assert.notEqual(other.name, FRIEND_NAME, '클라라라는 이름의 다른 주민은 다른 이름으로 바뀜');
+  assert.equal([...new Set([...G.npcs, ...G.students])].filter((n) => n.name === FRIEND_NAME).length, 1, '클라라는 한 명뿐');
+  other.name = otherName;
+  Object.assign(f, fKeep);
+  Object.assign(P, keep);
 }
 
 console.log('TEST SUITE PASSED:', {

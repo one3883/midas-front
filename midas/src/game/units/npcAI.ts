@@ -21,7 +21,6 @@ import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
-import { nameMoment } from '../player/transform';
 import { log } from '../ui/log';
 import { awareOf } from '../village/awareness';
 import { arrestPlayer, confrontCriminal, knightGlow } from '../village/federation';
@@ -515,12 +514,6 @@ export function stepNpc(n: Npc, h: number) {
 
   // ── 2. 플레이어와 얽힌 일 ──
   const pd = P.gone ? 99 : cheb(n, P); // 플레이어와의 거리
-  // 뒤틀린 플레이어를 먹여 살린 식구가 옛 이름을 부르려 한다
-  if (P.nameless && P.feeder === n && pd <= 1 && !n.namedTried) {
-    n.namedTried = true;
-    nameMoment(n);
-    return;
-  }
   // 교사가 수업 빼먹은 플레이어를 데리러 온다
   if (n.fetch && !P.gone) {
     if (pd <= 1) {
@@ -565,7 +558,7 @@ export function stepNpc(n: Npc, h: number) {
   const myB = myBid >= 0 ? B[myBid] : null;
   const activeFoes: { f: Foe; d: number }[] = [];
   for (const f of G.foes) {
-    if (f.follow || f.aquatic || (f.hidden && n.job !== '기사')) continue; // 호수 생물은 뭍사람이 닿지 못한다
+    if (f.follow || f.aquatic || f.forestKing || (f.hidden && n.job !== '기사')) continue; // 호수 생물은 뭍사람이 닿지 못한다
     if (f.classmate && !f.hunted && G.cmStage < 3) continue; // 6장 뒤틀린 반 친구: 식구가 주인공을 찾아올 때까지는 아직 아무도 모른다
     activeFoes.push({ f, d: cheb(n, f) });
   }

@@ -2,13 +2,13 @@
 //
 // - 1단계 변환: 바꾼 부위는 그 모양 그대로 굳어 영영 못 쓴다 (2단계를 배우면 되돌릴 수 있다)
 // - 실수하면 뒤틀린다. 2단계 전에 뒤틀렸다면 고통을 견뎌 순례자가 될 수도 있다
-// - 놓아버리면 몇 달 뒤 "이름 없는 것"(4단계)으로 깨어난다. 옛 이름을 들으면 사람으로 돌아온다
+// - 놓아버리면 몇 달 뒤 "이름 없는 것"(4단계)으로 깨어난다. 옛 이름을 들어도 사람으로 돌아오지 않는다 (세계관 44번)
 
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
-import type { LimbName, Npc } from '../core/types';
+import type { LimbName } from '../core/types';
 import { dropCarriedCorpse } from '../map/corpses';
 import { EXIT_W, indoor } from '../map/map';
 import { choose } from '../ui/choice';
@@ -18,7 +18,6 @@ import { playSfx } from '../ui/sfx';
 import { PARTS } from '../units/body';
 import { spawnNameless } from '../units/foes';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
-import { addBond } from '../units/relations';
 import { rumor } from '../village/rumor';
 import { act } from './actions';
 import { burst } from '../combat/effects';
@@ -190,30 +189,6 @@ function lettingGo() {
   log(hid ? `누군가 먹을 것을 가져다주었다. 매일, 같은 사람이. ${days}일쯤 지났을까.` : `황무지의 다른 것들이 먹이를 나눠주었다. ${days}일쯤 지났을까.`);
   log('눈을 뜬다. 생각을 할 수 있다. 말을 할 수 있다. 그런데 네가 누구였는지, 이름이 무엇이었는지 모른다. 곁에 너 같은 것들이 있다.');
   if (hid) P.feeder = fam.sort((a, b) => (b.bond || 0) - (a.bond || 0))[0];
-}
-
-/** 먹여 살려준 식구가 옛 이름을 부르려 한다. 들으면 사람으로 돌아오고, 지금의 나는 사라진다 */
-export function nameMoment(n: Npc) {
-  choose(`${J(n.name, '이', '가')} 너를 알아본다. 떨리는 목소리로 무언가를 부르려 한다. 그것이 네 이름이라는 걸 너는 안다. 그 이름을 들으면 지금의 너는 사라진다.`, [
-    {
-      label: '이름을 듣는다',
-      fn: () => {
-        P.nameless = false;
-        P.form = 'human';
-        log(`“${P.name}.” 갑옷이 바스러져 내린다. 너는 ${P.name}이다. 황무지에서 지낸 날들은 아무것도 남지 않았다. 곁에 있던 것들의 얼굴도.`);
-        addBond(n, 20);
-        rumor(`${J(P.name, '이', '가')} 돌아왔대. 뒤틀렸다가 사람으로. 그동안 일은 하나도 기억 못 한대.`);
-        for (const f of G.foes.filter((f) => f.nameless)) f.hidden = true;
-      },
-    },
-    {
-      label: '귀를 막고 달아난다',
-      fn: () => {
-        log('너는 등을 돌린다. 뒤에서 누군가 운다.');
-        addBond(n, -5);
-      },
-    },
-  ], n);
 }
 
 /** 순례자만: 사람 모습 ↔ 뒤틀린 모습 */

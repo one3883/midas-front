@@ -29,6 +29,9 @@ const SPRITE_OF: Record<string, SpriteName> = {
   bracelet: 'itemBracelet', // 팔찌 그림이 없어 금빛 반지로 대신한다
   wand: 'itemWand',
   knot: 'itemKnot',
+  forestKingCore: 'itemKnot',
+  mindPotion: 'itemDew',
+  bakedCookie: 'itemBread',
   dagger: 'itemDagger',
   bow: 'itemBow',
   money: 'iconPurse',

@@ -8,6 +8,7 @@ import { CB } from '../combat/combat';
 import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
+import { ensureForestKing } from '../units/forestKing';
 import { spawnLakeLife } from '../units/lakeLife';
 import { coldNight, desperate, settle } from './economy';
 import { awareOf } from './awareness';
@@ -150,7 +151,9 @@ export function timedEvents(d: number, t: number) {
     for (const k of G.students) if (k.mat?.startsWith('금') && !k.fugitive && k.home.money < 25 && G.npcs.includes(k)) makeFugitive(k);
   }
   // 황무지에 뒤틀린 자가 없으면 새로 나타난다
-  if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless && !f.aquatic) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();
+  if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless && !f.aquatic && !f.forestKing) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();
+  // 05:00 바위산 꼭대기에 숲의 왕이 없고 쓰러진 지 열흘이 지났으면 다시 선다
+  if (t === 5 * 60) ensureForestKing(d);
   maybeIntroVisitor(d, t);
   runJudgment(d, t);
 }

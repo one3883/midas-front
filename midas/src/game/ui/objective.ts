@@ -21,6 +21,7 @@ import { mysteryObjective } from '../village/mystery';
 import { notePlayerHeard } from '../village/rumor';
 import { foodInfoOf } from '../village/storage';
 import { say } from './choice';
+import { heistObjective, scholarObjective } from '../prologue/scholar';
 
 export interface ObjectiveSummary {
   village: string;
@@ -46,7 +47,7 @@ export function objective(): string {
     if (g?.kind === 'reach') return '초록 칸(출구)까지 달아나라';
     return '살아남아라';
   }
-  if (P.nameless) return P.feeder ? `${J(P.feeder.name, '을', '를')} 찾아가 옛 이름을 들을지 정하라` : '무리 곁에서 오늘을 버텨라';
+  if (P.nameless) return P.feeder ? `${J(P.feeder.name, '이', '가')} 가져다주는 먹이로 오늘을 버텨라` : '무리 곁에서 오늘을 버텨라';
   if (P.pilgrim && pMonster()) return '아무에게도 들키지 마라. 모습을 바꿔 사람 틈에 섞여라';
   // 프롤로그 (prologue/ch1.ts, ch3.ts, ch4.ts)
   if (P.story === 'ch1') return '노란 장군으로 맞은편 군대를 쓸어버려라';
@@ -54,10 +55,10 @@ export function objective(): string {
   if (P.story === 'ch3') return '철의 기사(교실 앞)에게 말을 걸어 수업을 이어 가라';
   if (P.story === 'ch4chase') return '철의 기사(담임)의 집으로 달아나라. 학교 앞 공터 바로 옆이다';
   if (P.story === 'main' && P.arm && P.arm.hunger >= 60) return `오른팔의 ${P.arm.name}에게 먹을 것을 줘라 (메뉴 → 먹을 것)`;
-  if (P.story === 'main') return '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
+  if (P.story === 'main') return heistObjective() ?? '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
   if (P.story === 'ch6') {
     if (P.arm && P.arm.hunger >= 60) return `오른팔의 ${P.arm.name}에게 먹을 것을 줘라 (메뉴 → 먹을 것)`;
-    return '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
+    return scholarObjective() ?? '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
   }
   if (P.story === 'ch4' && P.registered) return '저녁 7시, 집으로 돌아간다';
   if (P.fugitive) return '동쪽 강둑길 남쪽 끝까지 달아나라';
@@ -86,11 +87,13 @@ function personalSituationLine(): string {
   }
   if (P.story === 'ch6') {
     const urgent = P.arm && P.arm.hunger >= 60 ? `오른팔의 ${P.arm.name}에게 먹을 것부터 줘라. ` : '';
-    return `6장 은신 생존: ${urgent}집 앞 버려진 밭을 일궈 작물을 모으고, 해가 바뀌어 스무 살이 될 때까지 버텨라.`;
+    const story = scholarObjective();
+    return `6장 은신 생존: ${urgent}${story ? `${story}. ` : ''}집 앞 버려진 밭을 일궈 작물을 모으고, 해가 바뀌어 스무 살이 될 때까지 버텨라.`;
   }
   if (P.story === 'main') {
     const urgent = P.arm && P.arm.hunger >= 60 ? `오른팔의 ${P.arm.name}에게 먹을 것부터 줘라. ` : '';
-    return `본편 생존: ${urgent}스무 살이 되었다. 오른팔을 먹이면서 등잔주에서 살아갈 길을 찾아라.`;
+    const heist = heistObjective();
+    return `본편 생존: ${urgent}${heist ? `${heist}. ` : ''}스무 살이 되었다. 오른팔을 먹이면서 등잔주에서 살아갈 길을 찾아라.`;
   }
   if (P.fugitive) return `도주 중: ${objective()}`;
   if (!P.mat) return `심판 전: ${objective()}${P.notes?.length ? ` (수첩 ${P.notes.length}줄)` : ''}`;

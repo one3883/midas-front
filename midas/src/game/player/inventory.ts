@@ -67,6 +67,9 @@ export const ITEM_NAMES: Record<string, string> = {
   salmon: '은연어',
   turtle: '호수자라',
   tuna: '대왕참치',
+  forestKingCore: '숲의 왕의 핵',
+  mindPotion: '사람 마음을 키우는 약',
+  bakedCookie: '구운 과자',
 };
 // 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다
 for (const id of CROP_IDS) {
@@ -99,6 +102,11 @@ export function hasRoom(inv: Player['inv'], id: string): boolean {
   if (inv.some((s) => s.id === id)) return true;
   if (inv.length < RELIC_FIRST || inv.slice(0, RELIC_FIRST).some(slotEmpty)) return true;
   return bagUsed(inv) < BAG_SLOTS;
+}
+
+/** 이야기에 꼭 필요한 물건(숲의 왕 핵, 프롤로그 과자·약)은 가방이 차도 넣는다. 20칸을 넘으면 가방 창이 스크롤로 보여 준다 */
+export function addStoryItem(inv: Player['inv'], id: string, count = 1) {
+  if (!addItem(inv, id, count)) inv.push({ id, n: count });
 }
 
 /** 물건을 넣는다. 같은 종류 칸에 쌓고, 없으면 가방 끝 빈 칸, 가방이 찼으면 핫바 빈 칸. 둘 다 없으면 넣지 않고 false */

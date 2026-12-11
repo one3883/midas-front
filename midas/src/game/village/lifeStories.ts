@@ -428,7 +428,7 @@ export function ensureLifeRecords() {
     }
   }
   for (const f of G.foes) {
-    if (!f.life && (f.kind === 'tw' || f.kind === 'bandit' || f.kind === 'wandbandit')) {
+    if (!f.life && !f.forestKing && (f.kind === 'tw' || f.kind === 'bandit' || f.kind === 'wandbandit')) {
       if (f.kind === 'tw') attachWildTwistedLife(f);
       else attachBanditLife(f);
     }

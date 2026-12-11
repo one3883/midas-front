@@ -33,6 +33,10 @@ const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - tavernDoor[0]) 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {
   switch (n.job) {
+    case '학자': // 떠돌이 학자 (prologue/scholar.ts): 아침에 성 밖을 돌고, 낮과 밤에는 집에 틀어박힌다
+      if (h >= 6 && h < 10) return { key: 'survey', label: '성 밖을 돌며 무언가를 적는다', zone: 'patrol', wander: 1 };
+      if (h >= 10 && h < 21) return { key: 'study', label: '집에서 책 보따리를 뒤적인다', zone: 'home' };
+      return SLEEP;
     case '농부':
       if (h >= 5 && h < 11) return { key: 'f1', label: '밭을 간다', zone: 'field', wander: 1 };
       if (h >= 11 && h < 14) return NOON;

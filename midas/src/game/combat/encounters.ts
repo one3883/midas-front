@@ -320,6 +320,7 @@ export function maybeEncounter(force: boolean) {
     const wanderTw = G.foes.find(
       (f) =>
         f.kind === 'tw' &&
+        !f.forestKing &&
         !f.hidden &&
         !f.aquatic &&
         !f.follow &&

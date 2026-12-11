@@ -11,7 +11,7 @@ export function setupBackgroundMusic() {
     if (!music) {
       music = new Audio(musicUrl);
       music.loop = true;
-      music.volume = 0.75;
+      music.volume = 0.55;
     }
     starting = true;
     void music.play().then(() => {
