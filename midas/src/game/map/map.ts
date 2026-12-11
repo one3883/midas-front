@@ -533,6 +533,8 @@ export const dynamicWarps = new Set<number>();
 /** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
 /** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
 export const dynamicGround = new Map<number, number>();
+/** 옛 저장에서 집 앞 밭을 줄이기 전에 일군 칸의 원래 땅 */
+export const restoredHomeGround = new Map<number, number>();
 
 export function resetDynamicBuildings() {
   B.length = BASE_B_COUNT;
@@ -542,6 +544,10 @@ export function resetDynamicBuildings() {
     bidA[i] = -1;
   }
   dynamicGround.clear();
+  for (const [i, t] of restoredHomeGround) {
+    if (tile[i] === HOME_FIELD) tile[i] = t;
+  }
+  restoredHomeGround.clear();
   for (const i of dynamicWarps) { warpIn.delete(i); warpOut.delete(i); }
   dynamicWarps.clear();
   for (const r of [BARN_ROOM, ...VILLAGE_BARN_ROOMS]) {

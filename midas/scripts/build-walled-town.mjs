@@ -11,7 +11,7 @@
 //   - 여백 경계(240..247): 빈 검은 띠
 //   - 워프 실내(248..419): 각 건물 문에서 들어가는 Premade_Interior 분리 레이어 방들
 // 끝나면: remove-overlapping-trees → place-signposts → place-shop-hours → build-paper-map 순서로 돌린다.
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ const REPO = join(here, '..', '..');
 const TMX = join(REPO, '등잔주-Tiled', '등잔주-광장마을.tmx');
 const ART = join(REPO, 'Minifantasy-as');
 const GEN_DIR = '_midas_map';
+const TILESET_DIR = GEN_DIR + '/farm-hut';
 const BASE_REV = 'b7ab70c';
 const W = 320, OUTDOOR_H = 240, H = 432, T = 8, PW = W * T, PH = H * T;
 const WARP_Y0 = 248;
@@ -36,7 +37,7 @@ const h01 = (a, b, c) => {
 };
 
 // ───────────────────────── 옛 지도에서 타일셋·자동타일 규칙·분수 읽기 ─────────────────────────
-const oldSrc = execSync(`git -C "${REPO}" show ${BASE_REV}:등잔주-Tiled/등잔주-광장마을.tmx`, { encoding: 'utf8', maxBuffer: 64 << 20 });
+const oldSrc = execFileSync('git', ['-C', REPO, 'show', `${BASE_REV}:등잔주-Tiled/등잔주-광장마을.tmx`], { encoding: 'utf8', maxBuffer: 64 << 20 });
 const W0 = Number(oldSrc.match(/<map\b[^>]*\bwidth="(\d+)"/)[1]), H0 = Number(oldSrc.match(/<map\b[^>]*\bheight="(\d+)"/)[1]);
 const I0 = (x, y) => y * W0 + x;
 const tilesetXml = [...oldSrc.matchAll(/<tileset\b[^>]*>\s*<image\b[^>]*\/>\s*<\/tileset>/g)].map((m) => m[0]);
@@ -1491,6 +1492,8 @@ const HOME_ROOMS = {
   '강둑집': { kit: 'plaster2', size: 's', beds: 2 },
   '낚시꾼의 집': { kit: 'plaster', size: 's', beds: 3 },
   '부모님 집': { kit: 'brick', size: 's', beds: 2 },
+  // 주인공 집(초가): 가장 작은 살림방. 프롤로그 앞부분엔 부모와 셋이 살아 침대 둘(넓은 침대 하나 + 하나)
+  '주인공 집': { kit: 'plaster2', size: 'xs', beds: 2 },
   // 가게(사는 사람 없음): 침대 대신 가게 가구(SHOP_LAYOUT). 윗벽 따라 진열장, 한쪽에 나무 계산대, 반대쪽에 진열대 줄
   // upstairs = 가게 일가가 사는 2층 살림방. 가게 왼쪽 위 구석 계단(1,3)에서 위로 걸으면 오른다
   '빵집': { kit: 'plaster', size: 'm', beds: 0, shop: 'bakery', upstairs: { kit: 'plaster2', size: 'm', beds: 4 } },
@@ -1637,16 +1640,26 @@ putB(MCB('골목 동쪽 집', 1, 'MC_L'), 156, 142);
 putB(MCB('강둑집', 14, 'MC_L'), 156, 156);
 
 // 주인공 집 + 집 앞 밭 (성 안 남동쪽 빈터, 4분면 정원 아래).
-// 밭 전체를 FIELD로 깔면 게임(map.ts)이 문에서 가장 가까운 4×3칸만 일궈진 주인공 고랑(HOME_FIELD)으로 두고,
-// 나머지는 돌·잡초·그루터기가 덮인 버려진 밭으로 바꾼다. 주인공이 하나씩 걷어내며 넓힌다
-putB(MCB('주인공 집', 12, 'MC_L'), 178, 143);
-// 주인공 집 왼쪽 축사 터(7×6). 골목·소품이 지나가지 않게 비워 두고, 게임(village/livestock.ts)은 가까운 집 축사를 여기에 먼저 세운다
-const BARN_LOT = { x: 170, y: 144, w: 7, h: 6 };
+// 밭은 예전 넓은 밭(28×11)의 4분의 1인 14×6칸이다. 밭 전체를 FIELD로 깔면 게임(map.ts)이 문에서 가장 가까운 4×3칸만
+// 일궈진 주인공 고랑(HOME_FIELD)으로 두고, 나머지는 돌·잡초·그루터기가 덮인 버려진 밭으로 바꾼다. 주인공이 하나씩 걷어내며 넓힌다
+// 주인공 집은 짚지붕 초가다: Towns2 회벽 집 견본(맨 왼쪽 초가 86×48px)에서 왼쪽 창 한 칸(16px, 지붕 무늬 한 주기)을
+// 잘라 내어 70×48px(9×6칸)로 줄인다. 실내는 작은 살림방(HOME_ROOMS '주인공 집', 10×8칸)이다
+const HUT_IM = (() => {
+  const src = img('Minifantasy_Towns2_v1.5/Minifantasy_Towns2_Assets/Buildings/Stucco_Building/Outdoor/Minifantasy_TownsIIStuccoBuildingSamples.png');
+  const o = new PNG({ width: 70, height: 48 });
+  PNG.bitblt(src, o, 17, 56, 19, 48, 0, 0); // 왼쪽 끝 벽과 첫 기둥
+  PNG.bitblt(src, o, 52, 56, 51, 48, 19, 0); // 문·오른쪽 창·오른쪽 끝
+  return o;
+})();
+putB(artBuilding('주인공 집', HUT_IM, { x: 0, y: 0, w: 70, h: 48 }, { tpl: 'HOME:주인공 집', doorX: 3, doorDelta: 3 }), 177, 148);
+// 주인공 집 왼쪽 축사 터(7×6). 처음엔 빈터이고, 목수에게 값을 치르면 여기에 주인공 축사가 선다(village/livestock.ts orderPlayerBarn).
+// 골목·소품이 지나가지 않게 비워 둔다. 마을 축사는 이 터와 주인공 집 둘레에 서지 않는다(livestock.ts spotFitsBarn)
+const BARN_LOT = { x: 169, y: 144, w: 7, h: 6 };
 occupy(BARN_LOT.x, BARN_LOT.y, BARN_LOT.w, BARN_LOT.h);
 objects.push({ name: '축사 터', type: 'barnLot', x: BARN_LOT.x * T, y: BARN_LOT.y * T, w: BARN_LOT.w * T, h: BARN_LOT.h * T });
-const HOME_FARM = { x: 171, y: 155, w: 28, h: 11 };
-for (let y = HOME_FARM.y; y < HOME_FARM.y + HOME_FARM.h; y++) for (let x = HOME_FARM.x; x < HOME_FARM.x + HOME_FARM.w; x++) fieldCells.add(I(x, y));
-const WELL_AT = [192, 151];
+const HOME_FARMS = [{ x: 173, y: 155, w: 14, h: 6 }];
+for (const f of HOME_FARMS) for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) fieldCells.add(I(x, y));
+const WELL_AT = [189, 157];
 
 // 낚시꾼의 집: 성 안 주인공 집 오른쪽 빈터. 낚시꾼 식구는 해자에서 고기를 잡는다 (성 밖은 위험하다)
 // 건물 ID 순서를 지키려고 바이킹 회관 다음, 나무꾼 집 앞에 그대로 둔다
@@ -1993,7 +2006,7 @@ const WW_UP_STAIRS = [img(join(WW_I, 'Premade_Interior_b-stairs.png')), 13, 169,
 const STORE_UP = () => homeTemplate('잡화점 2층', { kit: 'plaster2', size: 'm', beds: 3, stairsDown: true });
 const SMITHY_UP = () => homeTemplate('대장간 2층', { kit: 'brick', size: 'm', beds: 3, stairsDown: true });
 const COUNTER_TABLE = T1(24, 215, 16, 9); // 나무 탁자를 나란히 붙여 계산대로 쓴다
-const HOME_SIZE = { s: [13, 11], m: [15, 12], l: [17, 13] };
+const HOME_SIZE = { xs: [10, 8], s: [13, 11], m: [15, 12], l: [17, 13] };
 function nameSeed(s) {
   let h = 2166136261;
   for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
@@ -2577,7 +2590,9 @@ for (const layer of Object.values(C)) layer.data.fill(0, OUTDOOR_H * T * PW * 4)
 let rx = 8, ry = WARP_Y0, rowH = 0, roomWalked = 0;
 for (const b of buildings) {
   const t = TPL[b.tpl] ?? TPL.MC_L;
-  if (rx + t.w + 8 > W) {
+  // 초가 실내만 줄인다. 뒤에 놓인 방의 좌표는 기존 저장과 맞아야 한다.
+  const slot = b.name === '주인공 집' ? TPL.MC_L : t;
+  if (rx + slot.w + 8 > W) {
     rx = 8;
     ry += rowH + 14;
     rowH = 0;
@@ -2594,8 +2609,8 @@ for (const b of buildings) {
   obj(`${b.name} 출구`, 'warpExit', ex, ey);
   const extras = t.extras ?? [];
   for (const e of extras) obj(`${b.name} ${e.suffix} 계단`, 'warpExit', rx + e.stairs[0], ry + e.stairs[1]);
-  rx += t.w + ROOM_GAP;
-  rowH = Math.max(rowH, t.h);
+  rx += slot.w + ROOM_GAP;
+  rowH = Math.max(rowH, slot.h);
   // 지하·2층이 있는 방(대장간 지하·2층, 가게 2층 살림방)은 바로 뒤에 그 방을 놓는다. 게임(map.ts)이 같은 건물의 딸린 방으로 잇는다
   for (const { tpl: c, suffix } of extras) {
     if (rx + c.w + 8 > W) { rx = 8; ry += rowH + 14; rowH = 0; }
@@ -2994,8 +3009,8 @@ function bake(key, title, layerName, minPx, force) {
   tiles.forEach((buf, id) => {
     for (let py = 0; py < T; py++) buf.copy(out.data, (((Math.floor(id / cols) * T + py) * cols * T) + (id % cols) * T) * 4, py * T * 4, py * T * 4 + T * 4);
   });
-  const file = `${GEN_DIR}/${key}.png`;
-  mkdirSync(join(ART, GEN_DIR), { recursive: true });
+  const file = `${TILESET_DIR}/${key}.png`;
+  mkdirSync(join(ART, TILESET_DIR), { recursive: true });
   writeFileSync(join(ART, file), PNG.sync.write(out));
   const firstgid = atlases.length ? atlases.at(-1).firstgid + atlases.at(-1).tilecount : LAST_GID;
   const set = { firstgid, name: title, tilecount: cols * rows, columns: cols, file, width: cols * T, height: rows * T };
@@ -3053,7 +3068,7 @@ for (const g of [1, 2, 3, 4]) {
       }
       for (let py = 0; py < T; py++) buf.copy(out.data, (((Math.floor(id / cols) * T + py) * cols * T) + (id % cols) * T) * 4, py * T * 4, py * T * 4 + T * 4);
     });
-    files[si] = `${GEN_DIR}/${def.key}${suffix}.png`;
+    files[si] = `${TILESET_DIR}/${def.key}${suffix}.png`;
     writeFileSync(join(ART, files[si]), PNG.sync.write(out));
   }
   const firstgid = atlases.at(-1).firstgid + atlases.at(-1).tilecount;

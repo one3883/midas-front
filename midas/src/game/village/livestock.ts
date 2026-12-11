@@ -59,6 +59,9 @@ export function syncHouseLivestock(h: Building) {
 function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
   // 지도의 축사 터는 주인공 축사 자리다. 다른 집 축사는 그 둘레에 세우지 않는다
   if (BARN_LOTS.some((l) => bx < l.x + l.w + 1 && bx + w + 1 > l.x && by < l.y + l.h + 1 && by + h + 1 > l.y)) return false;
+  // 주인공 집(houses[5]) 둘레 20칸 안에도 세우지 않는다. 주인공 집 곁에 남의 외양간이 서면 제 것처럼 보인다
+  const [hx, hy] = houses[5].door;
+  if (bx - 20 < hx && bx + w + 20 > hx && by - 20 < hy && by + h + 20 > hy) return false;
   if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= OUTDOOR_H - 3) return false;
   if (Math.max(Math.abs(bx + w / 2 - crematorium[0]), Math.abs(by + h / 2 - crematorium[1])) <= 4) return false;
   for (const other of G.barns) {

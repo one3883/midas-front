@@ -28,7 +28,7 @@ import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
-import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
@@ -41,7 +41,7 @@ import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
-import { decals, graves } from '../src/game/map/traces';
+import { decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
@@ -49,7 +49,7 @@ import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
-import { BARN_LOTS, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
+import { BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TOOL_COST, applyGather, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
@@ -2091,6 +2091,32 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   const again = G.barns.find((b) => b.homeIdx === P.home.id)!;
   assert.ok(again && again.warp, '불러오기 뒤에도 주인공 축사가 있어야 함');
   assert.deepEqual(warpIn.get(I(...B[again.bid!].door)), BARN_ROOM!.exit, '불러오기 뒤에도 축사 문이 헛간 방으로 이어져야 함');
+}
+// 주인공 집 앞 밭은 예전 넓은 밭(28×11)의 4분의 1인 14×6 = 84칸: 일궈진 고랑 4×3 = 12칸 + 돌·잡초·그루터기 72칸
+{
+  const q = [I(...homePlot)];
+  const seen = new Set(q);
+  const isHomeField = (t: number) => t === HOME_FIELD || t === FIELD_ROCK || t === FIELD_WEEDS || t === FIELD_STUMP;
+  for (let k = 0; k < q.length; k++) {
+    const x = q[k] % W, y = (q[k] / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = I(x + dx, y + dy);
+      if (seen.has(n) || !isHomeField(tile[n])) continue;
+      seen.add(n);
+      q.push(n);
+    }
+  }
+  assert.equal(q.length, 84, '주인공 집 앞 밭은 14×6 = 84칸이어야 함');
+  assert.equal(q.filter((i) => tile[i] === HOME_FIELD).length, 12, '일궈진 고랑은 4×3칸이어야 함');
+}
+// 마을 축사(여관 일가)는 주인공 집 곁에 서지 않는다 (주인공 집 왼쪽에 외양간이 보이면 안 된다)
+{
+  const [hx, hy] = P.home.door;
+  for (const b of G.barns) {
+    if (b.homeIdx === P.home.id) continue;
+    const near = b.x - 20 < hx && b.x + b.w + 20 > hx && b.y - 20 < hy && b.y + b.h + 20 > hy;
+    assert.equal(near, false, '마을 축사는 주인공 집 둘레 20칸 안에 서지 않아야 함');
+  }
 }
 // 대장간 지하: 위층 계단 칸에서 위로 가면 지하 출구로, 지하 출구에서 아래로 가면 계단 칸으로 넘어가고, 지하는 대장간 건물이다
 {
@@ -4814,6 +4840,61 @@ function awaitWaitForMoveReset() {
   traceRumorStep(lost, y);
   assert.equal(lost.playerTrace?.deadEnd, true);
   assert.equal(lost.playerTrace?.found, undefined);
+}
+
+// 이전 운영 지도에서 저장한 판: 초가의 옛 출구와 축소한 28×11밭의 작물을 복구한다.
+{
+  const key = 'midas-deungjan-v15';
+  G.paused = false;
+  saveGame();
+  const current = localStorage.getItem(key)!;
+  const old = JSON.parse(current);
+  delete old.farmHutLayout;
+  old.px = 42;
+  old.py = 383;
+  old.npcs[0].x = 42;
+  old.npcs[0].y = 383;
+  old.items.push({ kind: 'good', id: 'soap', qty: 1, x: 42, y: 383 });
+  old.doorHp[I(182, 150)] = 3;
+  const legacyCrops = [];
+  for (let y = 155; y < 166; y++) for (let x = 171; x < 199; x++) {
+    const i = I(x, y);
+    legacyCrops.push(i);
+    old.plantKind[i] = CROP_IDS.indexOf(WHEAT_ID) + 1;
+    old.plantStage[i] = 123;
+    old.plantDry[i] = 2;
+    old.farmSoil[i] = WATERED;
+  }
+  old.clearedFields = [...new Set([...old.clearedFields, ...legacyCrops])];
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  const home = houses[5], exit = home.warp!.exit;
+  assert.deepEqual([P.x, P.y], exit, '옛 출구의 주인공은 새 방 출구로');
+  assert.deepEqual([G.npcs[0].x, G.npcs[0].y], exit, '주민도 새 방 안으로');
+  assert.ok(G.items.some(({ id, x, y }) => id === 'soap' && x === exit[0] && y === exit[1]), '옛 방에 떨어진 물건을 새 방으로');
+  assert.equal(G.doorHp[I(...home.door)], 3);
+  const verifyCropLocations = () => {
+    const crops = Array.from(cropRules.plantStage.entries()).filter(([, stage]) => stage === 123).map(([i]) => i);
+    assert.equal(crops.length, legacyCrops.length, '옛 밭을 가득 심었어도 포기 수 보존');
+    for (const i of crops) {
+      assert.equal(tile[i], HOME_FIELD, '옛 작물이 남은 모든 칸에서 밭일이 가능해야 함');
+      assert.equal(cropRules.plantKind[i], CROP_IDS.indexOf(WHEAT_ID) + 1);
+      assert.equal(cropRules.plantDry[i], 2);
+      assert.equal(farmSoil[i], WATERED);
+    }
+    return crops;
+  };
+  assert.notEqual(tile[I(189, 156)], HOME_FIELD, '새 우물은 고랑으로 덮지 않음');
+  const migratedCrops = verifyCropLocations();
+  const savedPos = home.floors.find(([x, y]) => pass(x, y) && (x !== exit[0] || y !== exit[1]))!;
+  [P.x, P.y] = savedPos;
+  saveGame();
+  loadGame();
+  assert.deepEqual([P.x, P.y], savedPos, '새 좌표는 다시 옮기지 않음');
+  assert.deepEqual(verifyCropLocations(), migratedCrops, '복구된 고랑은 다시 불러와도 유지');
+  localStorage.setItem(key, current);
+  loadGame();
+  assert.equal(cropRules.plantStage.includes(123), false, '다른 저장을 불러오면 이전 저장의 작물이 남지 않음');
 }
 
 console.log('TEST SUITE PASSED:', {
