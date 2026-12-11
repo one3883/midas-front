@@ -508,7 +508,7 @@ export interface Player {
   bar: (string | null)[]; // 유물 칸 4개에 끼운 유물 (player/relics.ts)
   // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
   // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
-  arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number; potion?: boolean; bites?: number } | null; // potion: 사람 마음을 키우는 약을 먹었다(8장), bites: 허기로 살을 갉은 횟수 (prologue/ch6.ts armDay)
+  arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number; potion?: boolean; bites?: number; cookies?: number } | null; // potion: 사람 마음을 키우는 약을 먹었다(8장), bites: 허기로 살을 갉은 횟수 (prologue/ch6.ts armDay), cookies: 먹인 구운 과자 수 (prologue/cookie.ts)
   facing: Pos;
   canWater: number;
   stamina: number; // 기력 (player/stamina.ts). 손일에 들고 잠으로 찬다

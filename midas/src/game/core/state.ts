@@ -65,6 +65,7 @@ export const G = {
   claraStage: 0, // 0 아직, 1 찾아오는 중, 2 끝
   scholarStage: 0, // 프롤로그 7장 떠돌이 학자: 0 아직, 1 다가오는 중, 2 숲의 왕의 핵을 구하는 중 (prologue/scholar.ts)
   scholarId: -1,
+  scholarDay: -1, // 오른팔이 이름을 불렀다고 학자에게 알린 날 (이레 뒤 원리를 듣는다, prologue/scholar.ts)
   forestKingDeadDay: -99, // 숲의 왕이 마지막으로 쓰러진 날 (units/forestKing.ts, 10일 뒤 다시 선다)
   reportUntil: -1, // 이 시각까지 경비·기사가 뒤틀린 너를 멀리서도 쫓는다 (누가 초소에 신고했다)
 

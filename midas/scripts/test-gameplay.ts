@@ -101,13 +101,14 @@ import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { stepNpc } from '../src/game/units/npcAI';
-import { armDay, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
+import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
+import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
 import { FRIEND_NAME, friendOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
-import { SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTurn } from '../src/game/prologue/scholar';
+import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
-import { inWalls } from '../src/game/map/map';
+import { H as MAP_H, inWalls } from '../src/game/map/map';
 import { objective } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
@@ -5034,6 +5035,173 @@ function awaitWaitForMoveReset() {
   for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
   lordH.money = lordMoney;
   G.nextId = nextId;
+  G.scholarStage = 0;
+  G.scholarId = -1;
+  G.rumorFeed = G.rumorFeed.filter((r) => !r.t.includes('떠돌이 학자'));
+  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
+  G.paused = keep.paused;
+}
+
+// 7장 끝 → 8장: 숲의 왕의 핵을 학자에게 건네면 약 한 병을 받고, [먹을 것]에서 먹이면 "가…자…"를 말하며 안전 단계가 된다
+{
+  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused };
+  const lordMoney = lordH.money;
+  const nextId = G.nextId;
+  const houseKeep = houses.map((h) => ({ h, label: h.householdLabel, lord: h.lordOwned, pantry: h.pantry, goods: h.goods, seeds: h.seeds, money: h.money }));
+  const foesKeep = G.foes.slice();
+  const fkDead = G.forestKingDeadDay;
+  P.story = 'ch6';
+  P.gone = false;
+  P.form = 'human';
+  G.paused = false;
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+  P.arm = { name: FRIEND_NAME, hunger: 60, stage: 1, fed: 0, bites: 3 };
+  let spot: [number, number] | null = null;
+  for (let y = 5; y < 235 && !spot; y += 3) for (let x = 5; x < W - 5 && !spot; x += 3) {
+    if (epass(x, y) && !indoor(x, y) && !inWalls(x, y) && epass(x + 1, y) && epass(x - 1, y) && epass(x, y + 1) && epass(x, y - 1)) spot = [x, y];
+  }
+  [P.x, P.y] = spot!;
+  G.scholarStage = 0;
+  scholarTurn(8 * 60);
+  const sc = scholarOf()!;
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  scholarTurn(8 * 60 + 2);
+  for (let i = 0; i < 30 && dialogOpen(); i++) dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
+  assert.equal(G.scholarStage, 2, '거래가 된 상태');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  // 핵 없이 말을 걸면 바위산 자리만 다시 알려 준다
+  assert.ok(scholarTalk(), '학자에게 말을 건다');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 2, '핵이 없으면 그대로');
+  addItem(P.inv, FOREST_KING_CORE, 1);
+  assert.ok(scholarTalk(), '핵을 들고 말을 건다');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 3, '핵을 건네면 약을 받는다');
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), 0, '핵은 학자에게 갔다');
+  assert.equal(countItem(P.inv, MIND_POTION), 1, '약은 한 병');
+  assert.ok(scholarObjective()?.includes('약'), '[목표]가 약을 먹이라고 한다');
+  // [먹을 것]: 맨 앞에 약 먹이기
+  foodMenu();
+  assert.ok(lastChoiceLabels()[0].includes('사람 마음을 키우는 약'), '[먹을 것] 맨 앞에 약을 먹이는 선택지');
+  dialogKey('1');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.equal(P.arm.potion, true, '약을 먹었다');
+  assert.equal(P.arm.stage, 2, '안전 단계로 오른다');
+  assert.equal(countItem(P.inv, MIND_POTION), 0, '약은 다 썼다');
+  assert.ok(scholarObjective()?.includes('가…자…'), '[목표]가 처음 한 말을 가리킨다');
+  feedPotion();
+  assert.equal(P.arm.stage, 2, '약이 없으면 다시 먹일 수 없다');
+  // 9장: 집 안에서 작물 둘로 과자를 굽고, 첫 과자에 주인공 이름을 부른다
+  const pickLabel = (part: string) => {
+    const i = lastChoiceLabels().findIndex((l) => l.includes(part));
+    assert.ok(i >= 0, `선택지 "${part}"가 있어야 함`);
+    dialogKey(String(i + 1));
+    for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  };
+  foodMenu();
+  assert.ok(!lastChoiceLabels().some((l) => l.includes('과자를 굽는다')), '성 밖에서는 과자를 굽지 못한다');
+  for (let k = 0; k < 5 && dialogOpen(); k++) dialogKey('Escape');
+  if (dialogOpen()) pickLabel('그만둔다');
+  let inHome: [number, number] | null = null;
+  for (let i = 0; i < W * MAP_H && !inHome; i++) {
+    const x = i % W, y = Math.floor(i / W);
+    if (indoor(x, y) && pass(x, y) && bidA[I(x, y)] === B.indexOf(P.home)) inHome = [x, y];
+  }
+  assert.ok(inHome, '주인공 집 안 칸');
+  [P.x, P.y] = inHome!;
+  P.stamina = Math.max(P.stamina, 50);
+  const cropKeep = CROP_IDS.map((id) => countItem(P.inv, id));
+  for (const id of CROP_IDS) removeItem(P.inv, id, countItem(P.inv, id));
+  addItem(P.inv, CROP_IDS[0], 1);
+  foodMenu();
+  const bakeLbl = lastChoiceLabels().find((l) => l.includes('과자를 굽는다'));
+  assert.ok(bakeLbl, '집 안에서는 과자 굽기 선택지가 뜬다');
+  pickLabel('그만둔다');
+  addItem(P.inv, CROP_IDS[0], 1);
+  foodMenu();
+  pickLabel('과자를 굽는다');
+  assert.equal(countItem(P.inv, COOKIE), COOKIE_BATCH, '작물 둘로 과자 셋');
+  assert.equal(countItem(P.inv, CROP_IDS[0]), 0, '작물 둘을 썼다');
+  foodMenu();
+  pickLabel('구운 과자를 오른팔에게');
+  assert.equal(P.arm.cookies, 1, '첫 과자');
+  assert.equal(P.arm.stage, 3, '첫 과자에 소속 단계');
+  assert.equal(G.scholarStage, 4, '이름을 불렀다');
+  assert.ok(scholarObjective()?.includes('알린다'), '[목표]가 학자에게 알리라고 한다');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 5, '학자에게 알렸다');
+  assert.equal(G.scholarDay, dayOf(), '알린 날');
+  assert.ok(scholarObjective()?.includes(`${SCHOLAR_EXPLAIN_AFTER}일 남음`), '[목표]에 남은 날');
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 5, '이레가 안 지나면 설명하지 않는다');
+  G.scholarDay -= SCHOLAR_EXPLAIN_AFTER;
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.scholarStage, 6, '이레 뒤 원리를 듣는다');
+  feedCookie();
+  assert.equal(P.arm.cookies, 2, '과자는 계속 먹일 수 있다');
+  assert.equal(P.arm.stage, 3, '두 번째 과자로는 단계가 오르지 않는다 (10장에서 잇는다)');
+  // 10장: 과자 다섯 개째에 존중 단계, 오른팔과 이야기할 수 있다
+  assert.ok(scholarObjective()?.includes(`2/${RESPECT_COOKIES}`), '[목표]에 먹인 과자 수');
+  addItem(P.inv, COOKIE, RESPECT_COOKIES);
+  for (let k = 2; k < RESPECT_COOKIES; k++) {
+    feedCookie();
+    for (let j = 0; j < 20 && dialogOpen(); j++) dialogKey('Enter');
+  }
+  assert.equal(P.arm.cookies, RESPECT_COOKIES, '과자 다섯 개');
+  assert.equal(P.arm.stage, 4, '존중 단계: 간단한 대화가 된다');
+  foodMenu();
+  assert.ok(lastChoiceLabels()[0].includes('오른팔과 이야기한다'), '[먹을 것] 맨 앞에 이야기하기');
+  pickLabel('오른팔과 이야기한다');
+  // 새해 직전(겨울 25일) 낮에 학자가 찾아와 입단을 권한다
+  const minsKeep = G.mins;
+  let w24 = -1;
+  for (let x = Math.max(0, dayOf()); x < dayOf() + 200 && w24 < 0; x++) { const c = calOf(x); if (c.month === 4 && c.day === INVITE_FROM - 1) w24 = x; }
+  assert.ok(w24 >= 0, '겨울 24일이 있어야 함');
+  G.mins = w24 * 1440 + 9 * 60;
+  scholarTurn(9 * 60);
+  assert.equal(G.scholarStage, 6, '겨울 25일 전에는 오지 않는다');
+  G.mins = (w24 + 1) * 1440 + 9 * 60;
+  sc.x = P.x + 10;
+  scholarTurn(9 * 60);
+  assert.equal(G.scholarStage, 7, '겨울 25일 낮에 학자가 찾아온다');
+  assert.ok(sc.plead, '학자가 주인공에게 걸어온다');
+  G.mins = (w24 + 1) * 1440 + 20 * 60;
+  scholarTurn(20 * 60);
+  assert.equal(G.scholarStage, 6, '저녁까지 못 만나면 돌아간다');
+  assert.ok(!sc.plead, '돌아갈 때는 일과로');
+  G.mins = (w24 + 2) * 1440 + 9 * 60;
+  scholarTurn(9 * 60);
+  assert.equal(G.scholarStage, 7, '이튿날 다시 온다');
+  sc.x = P.x + 1;
+  sc.y = P.y;
+  scholarTurn(9 * 60 + 2);
+  assert.equal(G.scholarStage, 8, '만나면 입단 장면');
+  for (let k = 0; k < 20 && dialogOpen() && !frontChoiceLabels().length; k++) dialogKey('Enter');
+  assert.deepEqual(frontChoiceLabels(), ['들어간다', '왜 나인가 묻는다'], '입단 선택지');
+  dialogKey('2');
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.ok(scholarObjective()?.includes('마을 회관'), '[목표]에 회관 털기');
+  P.story = 'main';
+  P.arm.hunger = 0;
+  assert.ok(objective().includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
+  P.story = 'ch6';
+  G.mins = minsKeep;
+  removeItem(P.inv, COOKIE, countItem(P.inv, COOKIE));
+  CROP_IDS.forEach((id, i) => addItem(P.inv, id, cropKeep[i]));
+  G.scholarDay = -1;
+  G.npcs = G.npcs.filter((n) => n !== sc);
+  for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
+  lordH.money = lordMoney;
+  G.nextId = nextId;
+  G.foes = foesKeep;
+  G.forestKingDeadDay = fkDead;
   G.scholarStage = 0;
   G.scholarId = -1;
   G.rumorFeed = G.rumorFeed.filter((r) => !r.t.includes('떠돌이 학자'));

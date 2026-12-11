@@ -10,22 +10,27 @@
 // 사는 곳: 영주 소유 빈집 하나를 사서 든다(lodging.ts lordHouseForSale). 그 집 별칭은 "떠돌이 학자의 집".
 //   빈집이 없으면 아무도 살지 않는 집, 그것도 없으면 정거장 숙소에 짐을 푼다.
 //
-// 진행 (G.scholarStage): 0 아직 → 1 다가오는 중 → 2 거래함(숲의 왕의 핵을 구하는 중). 핵을 건네고 약을 받는 것은 다음 단계에서 잇는다.
+// 진행 (G.scholarStage): 0 아직 → 1 다가오는 중 → 2 거래함(숲의 왕의 핵을 구하는 중) → 3 핵을 건네고 약 한 병을 받음
+//   → 4 오른팔이 구운 과자를 먹고 이름을 부름(prologue/cookie.ts) → 5 학자에게 알림(G.scholarDay) → 6 이레 뒤 원리를 들음
+//   → 7 오른팔이 존중 단계이고 겨울 INVITE_FROM일 이후 낮이면 학자가 찾아옴 → 8 십자회에 듦, 본편 첫 명령(마을 회관 유물 털기).
+// 약을 오른팔에게 먹이는 것은 [먹을 것] 메뉴(prologue/ch6.ts feedPotion)이고, 먹였는지는 P.arm.potion이다.
 // NPC 하나를 직접 만든다. mk()는 난수로 생김새·성향을 뽑으므로 쓰지 않는다(체크리스트 1: 난수 순서를 밀지 않는다).
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
+import { calOf, dayOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
 import { CB } from '../combat/combat';
 import { epass, houses, indoor, inWalls, lodgeH, lordH } from '../map/map';
 import { cheb } from '../map/path';
-import { countItem } from '../player/inventory';
+import { addItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster } from '../player/player';
 import { LORD_HOUSE_PRICE } from '../rules/lodging';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { makeBody } from '../units/body';
 import { FOREST_KING_CORE, ensureForestKing } from '../units/forestKing';
+import { RESPECT_COOKIES } from './cookie';
 import { family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addHouseLog, ensureHouseFields } from '../village/farmEconomy';
@@ -36,6 +41,13 @@ import { rumor } from '../village/rumor';
 export const SCHOLAR_AFTER_BITES = 3;
 export const SCHOLAR_NAME = '떠돌이 학자';
 export const SCHOLAR_HOUSE = '떠돌이 학자의 집';
+/** 사람 마음을 키우는 약 (세계관 62번). 한 병뿐이다 */
+export const MIND_POTION = 'mindPotion';
+/** 이름을 불렀다고 알린 뒤 원리를 듣기까지 걸리는 날 */
+export const SCHOLAR_EXPLAIN_AFTER = 7;
+/** 겨울(4달) 며칠부터 입단을 권하러 오나 (새해 직전), 하루 중 몇 시까지 찾다가 돌아가나 */
+export const INVITE_FROM = 25;
+const INVITE_GIVE_UP = 20 * 60;
 
 export const scholarOf = (): Npc | undefined => G.npcs.find((n) => n.scholar);
 
@@ -124,6 +136,26 @@ export function scholarTurn(t: number) {
     const n = scholarOf();
     if (!n) G.scholarStage = 0;
     else if (cheb(n, P) <= 1) meet(n);
+  } else if (st === 6) {
+    // 10장: 새해 직전, 오른팔이 말을 하게 되면 학자가 찾아온다
+    const c = calOf(dayOf());
+    if ((P.arm.stage ?? 1) < 4 || c.month !== 4 || c.day < INVITE_FROM || t < 8 * 60 || t >= INVITE_GIVE_UP || pMonster()) return;
+    const n = scholarOf();
+    if (!n) return;
+    n.plead = true;
+    n.label = '너를 찾아 걸어온다';
+    G.scholarStage = 7;
+  } else if (st === 7) {
+    const n = scholarOf();
+    if (!n) G.scholarStage = 6;
+    else if (cheb(n, P) <= 1) invite(n);
+    else if (t >= INVITE_GIVE_UP) {
+      // 못 만나면 돌아갔다가 이튿날 다시 온다
+      n.plead = false;
+      n.label = undefined;
+      n.key = null;
+      G.scholarStage = 6;
+    }
   }
 }
 
@@ -135,12 +167,124 @@ export function scholarTalk(): boolean {
     meet(n);
     return true;
   }
+  if (G.scholarStage === 2 && countItem(P.inv, FOREST_KING_CORE) > 0) {
+    handOverCore(n);
+    return true;
+  }
+  if (G.scholarStage === 4) {
+    report(n);
+    return true;
+  }
+  if (G.scholarStage === 5) {
+    const left = SCHOLAR_EXPLAIN_AFTER - (dayOf() - G.scholarDay);
+    if (left > 0) say(n, `“아직이다. ${left}일 뒤에 와라. 그동안 과자를 끊지 마라.”`);
+    else explain(n);
+    return true;
+  }
+  if (G.scholarStage === 7) {
+    invite(n);
+    return true;
+  }
+  if (G.scholarStage >= 8) {
+    say(n, '“회관 일은 서두르지 마라. 영주가 언제 자리를 비우는지부터 봐라. 들키면 너 혼자 죽는 게 아니다.”');
+    return true;
+  }
+  if (G.scholarStage >= 6) {
+    say(n, '“과자를 끊지 마라. 먹을 때마다 조금씩 자란다.”');
+    return true;
+  }
+  if (G.scholarStage === 3) {
+    if (P.arm?.potion) {
+      say(n, '“말을 했다고? 무슨 말이든 잘 들어 둬라. 그 안에 남은 것이 가장 먼저 붙잡는 말이다.”');
+      say(n, '“그게 무엇인지는 나보다 네가 잘 알 거다.”');
+    } else if (countItem(P.inv, MIND_POTION) > 0) {
+      say(n, '“아직 안 먹였나. 한 병뿐이다. 엎지르지 마라.”');
+    } else say(n, '“약은 이미 건넸다. 더는 없다.”');
+    return true;
+  }
   if (G.scholarStage === 2) {
     say(n, '“숲의 왕의 핵은? 남서 구릉, 나무집 왼쪽에 따로 솟은 작은 바위산 위다. 계단이 하나 있다.”');
     say(n, '“그동안 곡식이라도 먹여 둬라. 배가 덜 고프면 덜 문다.”');
     return true;
   }
   return false;
+}
+
+/** 10장: 십자회 입단 권유와 첫 명령. 학자가 현자라는 것과 재질은 여전히 드러내지 않는다 */
+function invite(n: Npc) {
+  n.plead = false;
+  n.key = null;
+  n.label = undefined;
+  G.scholarStage = 8;
+  say(n, `“해가 바뀌면 너는 스무 살이다. 그 전에 할 말이 있다.”`);
+  say(n, '“나는 학자이기만 한 게 아니다. 십자회라고 들어 봤나. 이 마을을 영주에게서 되찾으려는 사람들이다.”');
+  say(n, '“흙은 줄고 세금은 늘었다. 영주는 회관 안에서 배를 불린다. 뒤틀린 것을 품고 사는 사람은 우리 곁에서밖에 못 산다. 들어와라.”');
+  choose(`${J(n.name, '이', '가')} 대답을 기다린다.`, [
+    {
+      label: '들어간다',
+      fn: () => {
+        addBond(n, 10);
+        say(n, '“좋다.”');
+        order(n);
+      },
+    },
+    {
+      label: '왜 나인가 묻는다',
+      fn: () => {
+        say(n, '“숲의 왕을 혼자 쓰러뜨렸고, 뒤틀린 것과 한 지붕 아래 산다. 들키면 끝나는 비밀을 지키는 법을 이미 안다.”');
+        say('나레이션', '대답 대신 고개를 끄덕인다.');
+        order(n);
+      },
+    },
+  ], n);
+}
+
+function order(n: Npc) {
+  say(n, '“첫 일이다. 마을 회관, 영주 저택 깊은 곳에 영주가 숨겨 둔 유물이 있다. 해가 바뀌면 그것을 가져와라.”');
+  say(n, '“서두르지 마라. 들키면 너 혼자 죽는 게 아니다.”');
+  log('십자회에 들었다. 해가 바뀌면 마을 회관(영주 저택)에서 영주가 숨긴 유물을 가져와야 한다.');
+}
+
+/** 본편 [목표]: 십자회 첫 명령 (ui/objective.ts). 해당 없으면 null */
+export function heistObjective(): string | null {
+  return P.story === 'main' && (G.scholarStage ?? 0) >= 8 ? '십자회 명령: 마을 회관(영주 저택)에서 영주가 숨긴 유물을 가져온다' : null;
+}
+
+/** 오른팔이 이름을 불렀다고 알린다 (9장) */
+function report(n: Npc) {
+  G.scholarStage = 5;
+  G.scholarDay = dayOf();
+  addBond(n, 5);
+  say('나레이션', '오른팔이 과자를 먹고 내 이름을 불렀다고 말한다. 학자의 손이 한동안 멈춘다.');
+  say(n, '“이름을…… 벌써.”');
+  say(n, `“이레 뒤에 다시 와라. 내가 아는 걸 그때 말해 주지. 그동안 과자를 끊지 마라.”`);
+  log(`떠돌이 학자가 ${SCHOLAR_EXPLAIN_AFTER}일 뒤에 다시 오라고 했다.`);
+}
+
+/** 이레 뒤: 약의 원리 (세계관 62번). 학자의 정체와 재질은 드러내지 않는다 */
+function explain(n: Npc) {
+  G.scholarStage = 6;
+  say(n, '“약은 그것의 힘을 누르는 게 아니다. 뒤틀린 몸 속에는 사람 마음이 티끌만큼 남아 있다. 약은 그 티끌을 깨운다.”');
+  say(n, '“깨어난 마음은 가장 먼저, 살아 있을 때 가장 좋아하던 것을 붙잡는다. 그래서 처음 한 말이 과자였던 거다.”');
+  say(n, '“그걸 먹이면 마음이 자란다. 자란 마음은 곁에 있는 사람을 붙잡는다. 네 이름을 부른 건 그래서다.”');
+  say(n, '“계속 먹여라. 언젠가 말을 주고받게 된다. 사람으로 돌아오느냐고? 그건 나도 모른다.”');
+  say(n, '“이 약도, 이 이야기도 나만 안다. 어디서 들었다고 하면 너도 나도 끝이다.”');
+  say('나레이션', '무엇으로 약을 만드는지는 끝내 말하지 않는다.');
+  log('떠돌이 학자에게 약의 원리를 들었다. 과자를 먹이면 오른팔의 마음이 자란다.');
+}
+
+/** 숲의 왕의 핵을 건네고 사람 마음을 키우는 약 한 병을 받는다 (프롤로그 7장 끝 → 8장) */
+function handOverCore(n: Npc) {
+  removeItem(P.inv, FOREST_KING_CORE, 1);
+  addItem(P.inv, MIND_POTION, 1);
+  G.scholarStage = 3;
+  addBond(n, 10);
+  say('나레이션', '핵을 내민다. 학자는 장갑 낀 손으로 받아 빛에 비춰 본다. 이끼 빛깔이 안에서 천천히 돈다.');
+  say(n, '“틀림없다. 다치진 않았나. ……됐다.”');
+  say('나레이션', '학자가 품에서 작은 절구를 꺼내 핵 모서리를 긁어낸다. 가루를 미리 달여 둔 병에 털어 넣고 흔든다. 병 속 물이 흐린 초록으로 가라앉는다.');
+  say(n, '“한 병뿐이다. 더 만들 핵도, 시간도 없다. 오른팔 입에 다 흘려 넣어라.”');
+  say(n, '“먹이고 나서 그것이 무슨 말을 하는지 잘 들어 둬라.”');
+  log('사람 마음을 키우는 약을 받았다. [먹을 것]에서 오른팔에게 먹일 수 있다.');
 }
 
 function meet(n: Npc) {
@@ -180,6 +324,18 @@ function meet(n: Npc) {
 export function scholarObjective(): string | null {
   if (P.story !== 'ch6' || !P.arm) return null;
   const st = G.scholarStage ?? 0;
+  const fed = P.arm.cookies ?? 0;
+  if (st >= 8) return '십자회에 들었다. 해가 바뀌면 마을 회관(영주 저택)에서 유물을 가져온다';
+  if (st === 7) return '떠돌이 학자가 너를 찾아온다';
+  if (st === 6 && (P.arm.stage ?? 1) < 4) return `과자를 계속 구워 먹인다 (${fed}/${RESPECT_COOKIES})`;
+  if (st === 6) return '오른팔과 이야기를 나누며 해가 바뀔 때까지 버틴다';
+  if (st === 3 && P.arm.potion && !fed) return '오른팔이 처음 한 말 “가…자…”. 과자일까. 집이나 빵집 안에서 작물 둘로 과자를 구워 먹여 본다 ([먹을 것])';
+  if (st === 4) return `오른팔이 내 이름을 불렀다. ${SCHOLAR_NAME}에게 알린다`;
+  if (st === 5) {
+    const left = SCHOLAR_EXPLAIN_AFTER - (dayOf() - G.scholarDay);
+    return left > 0 ? `떠돌이 학자가 이레 뒤에 오라고 했다 (${left}일 남음). 그동안 과자를 먹인다` : '떠돌이 학자에게 간다. 약의 원리를 듣기로 했다';
+  }
+  if (st === 3 && !P.arm.potion && countItem(P.inv, MIND_POTION) > 0) return '사람 마음을 키우는 약을 오른팔에게 먹여라 ([먹을 것])';
   if (st === 2 && countItem(P.inv, FOREST_KING_CORE) > 0) return `숲의 왕의 핵을 ${SCHOLAR_HOUSE}으로 가져가라`;
   if (st === 2) return '숲의 왕의 핵을 떠돌이 학자에게 가져가라 (남서 구릉, 나무집 왼쪽 작은 바위산)';
   if (st === 0 && (P.arm.bites ?? 0) >= SCHOLAR_AFTER_BITES) return '곡식으로는 오른팔의 허기가 안 찬다. 먹을 것을 찾아 성 밖을 돌아본다';

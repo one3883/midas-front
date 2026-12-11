@@ -24,7 +24,7 @@ import { B, I, VISIT, bidA, epass, hideout, homePlot, houses, offset, parentsH, 
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
-import { addItem, countItem, startingInventory } from '../player/inventory';
+import { addItem, countItem, removeItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { sleepRunning } from '../player/sleepRun';
@@ -41,7 +41,8 @@ import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
 import { GOLD_RES, friendOf, inPrologue, setupPrologue } from './ch4';
 import { claraParentsTurn, planClaraParents } from './claraParents';
-import { scholarTurn } from './scholar';
+import { MIND_POTION, scholarTurn } from './scholar';
+import { cookieOptions } from './cookie';
 import { classmateTurn, planClassmate } from './classmate';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
@@ -225,6 +226,9 @@ export function foodMenu() {
         fn: () => feedArm(id),
       });
   }
+  opts.unshift(...cookieOptions());
+  if (P.arm && !P.arm.potion && countItem(P.inv, MIND_POTION) > 0)
+    opts.unshift({ label: '사람 마음을 키우는 약을 오른팔에게 먹인다 (한 병뿐)', fn: feedPotion });
   if (!opts.length) {
     log('먹을 것이 없다. 밭에서 거두거나 장터에서 산다.');
     return;
@@ -282,11 +286,24 @@ function feedArm(id: string) {
   }
 }
 
+/** 학자의 약을 먹인다 (프롤로그 8장): 떨림이 멎고 처음으로 말을 한다. 안전 단계, 굶주림 바닥이 없어진다 */
+export function feedPotion() {
+  const arm = P.arm;
+  if (!arm || arm.potion || !removeItem(P.inv, MIND_POTION, 1)) return;
+  arm.potion = true;
+  arm.stage = Math.max(arm.stage ?? 1, 2);
+  say('나레이션', '마개를 뽑아 오른팔의 점토 틈에 병 주둥이를 댄다. 흐린 초록 물이 한 방울도 남김없이 빨려 들어간다.');
+  say('나레이션', '손끝까지 늘 차 있던 떨림이 멎는다. 오른팔이 처음으로 가만히 있다. 숨소리 같은 것이 들린다.');
+  say('오른팔', '“가…… 자……”');
+  say('나레이션', `쉬고 갈라졌지만 ${arm.name}의 목소리다. 같은 말을 한 번 더 하고 조용해진다. 거적 밑에 흙을 긁어모으고 그 위에 몸을 붙인다. (안전 단계)`);
+  log('오른팔이 “가…자…”라고 말했다. 처음 하는 말이다.');
+}
+
 function stageUp(stage: number, name: string) {
   if (stage === 2)
     say('나레이션', `오른팔이 집 구석을 자꾸 더듬는다. 거적 밑에 흙을 긁어모아 둔다. ${J(name, '이', '가')} 이 집을 제 자리로 여기기 시작했다. (안전 단계)`);
   if (stage === 3)
-    say('나레이션', '먹을 것을 내밀자 오른팔이 손등을 한 번 툭 친다. 이제 내 살을 물지 않는다. 시키는 대로 움직이는 일도 늘었다. (소속 단계: 지시가 덜 엇나간다)');
+    say('나레이션', '먹을 것을 내밀자 오른팔이 손등을 한 번 툭 친다. 먹을 것을 주는 사람을 알아본다. 시키는 대로 움직이는 일도 늘었다. (소속 단계: 지시가 덜 엇나간다)');
   if (stage === 4) {
     say('오른팔', '“……배. 고파. 너. 누구.”');
     say('나레이션', `${J(name, '이', '가')} 말을 한다. 사람만큼 생각한다. 그러나 자기가 누구였는지는 모른다. (존중 단계: 무시당하면 성낸다)`);
