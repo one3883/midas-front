@@ -13,11 +13,16 @@ import { advanceClock } from '../src/game/clock';
 import { verifyFarm } from './verify-farm';
 import { stepWorld } from '../src/game/world';
 import { chainOf } from '../src/game/village/chronicle';
+import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
 seedEvents(seed);
 initVillage();
+const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
+  const artisan = G.npcs.find((n) => n.job === job);
+  return artisan ? [{ job, home: artisan.home, materials: Object.keys(stock) }] : [];
+});
 if (mode !== 'report') verifyFarm(P);
 P.story = 'free';
 P.gone = true;
@@ -67,7 +72,13 @@ if (mode === 'report') {
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
 if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, population: G.npcs.length, paths: pathSearches,
-  minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length, econStats: G.econStats }));
+  minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length, econStats: G.econStats,
+  artisans: artisanHomes.map(({ job, home, materials }) => ({
+    job, house: home.name, money: home.money, hunger: home.hunger,
+    stock: Object.fromEntries(materials.map((id) => [id, home.goods?.[id] ?? 0])),
+  })),
+  // 집마다 지금 사는 사람의 직업 (money와 같은 순서. 장인 집 돈을 비교할 때 쓴다)
+  jobs: houses.map(h => [...new Set(G.npcs.filter(n => n.home === h).map(n => n.job))].join('/')) }));
 else {
   const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body]), G.foes,
     houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];

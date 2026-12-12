@@ -14,6 +14,7 @@ import { B, I, bidA, innH } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { P } from '../player/player';
 import { log } from '../ui/log';
+import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
@@ -199,6 +200,7 @@ function playConflict(
   target.lastConflictDay = d;
   actor.dramaState = { kind, otherId: target.id, until: G.mins + 20 };
   target.dramaState = { kind, otherId: actor.id, until: G.mins + 20 };
+  startChat(actor, target);
 
   if (kind === 'brawl') {
     nonLethalHit(target, 1);
@@ -225,8 +227,8 @@ function playConflict(
       targetId: target.id,
       t: `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.`,
     });
-    actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
-    target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
+    actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
+    target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
     addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
     reportDisturbance('brawl', actor.x, actor.y,
       awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
@@ -244,8 +246,8 @@ function playConflict(
     deltaA: -6,
     deltaB: -8,
   });
-  actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
-  target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
+  actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
+  target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
   emitWitnessedRumor({
     x: actor.x,
     y: actor.y,
@@ -341,6 +343,7 @@ export function leakSecretToNpc(
   if (!speaker.life || !listener.life || speaker === listener) return false;
   if (listener.job === '아이' || listener.job === '현자') return false;
   speaker.dramaState = { kind: 'leaked', otherId: listener.id, until: G.mins + 20 };
+  startChat(speaker, listener);
   addNpcLog(speaker, `${place}에서 참지 못하고 ${listener.name}에게 ${secretHouseLabel(B[secret.houseIdx])} 이야기를 털어놓았다`);
   reactToLeakedSecret(listener, secret, speaker, d);
   return true;
@@ -519,6 +522,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
   const place = placeLabelNear(a.x, a.y);
   a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 20 };
   b.dramaState = { kind: 'confront', otherId: a.id, until: G.mins + 20 };
+  startChat(a, b);
   if (c.why === 'jealous') {
     resolveJealousy(a, b, place, d);
     return;
@@ -688,6 +692,7 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number) {
   if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && hash01(b.id, a.id, d + 617) < 0.5) {
     a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 20 };
     b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 20 };
+    startChat(a, b);
     a.speech = { kind: 'event', text: '지난 일, 잊은 줄 알았어?', until: G.mins + 30 };
     b.speech = { kind: 'event', text: '…내가 잘못했다. 그만하자.', until: G.mins + 30 };
     shiftRel(a, b, 8, `${J(b.name, '이', '가')} 내 앞에서 고개를 숙였다.`);
@@ -743,6 +748,8 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   const isFoe = (x: Npc, y: Npc) => !!x.life?.ties.some((t) => t.targetId === y.id && t.kind === '원수');
   const freed = !isFoe(a, b) && !isFoe(b, a);
   for (const n of [a, b, m]) n.dramaState = { kind: 'reconcile', otherId: n === m ? a.id : n === a ? b.id : a.id, until: G.mins + 40 };
+  startChat(a, b);
+  faceToward(m, a); // 주선한 사람은 먼저 말을 꺼낸 쪽을 본다
   m.speech = { kind: 'event', text: '한 마을 사는 사람끼리 언제까지 이럴 거야.', until: G.mins + 40 };
   a.speech = { kind: 'event', text: freed ? '…그래, 지난 일이다.' : '이번 한 번만 넘어가지.', until: G.mins + 40 };
   addLifeEvent(a, `${m.name}의 주선으로 ${J(b.name, '과', '와')} ${freed ? '원한을 풀었다' : '한 발씩 물러섰다'}.`, 'social', d);

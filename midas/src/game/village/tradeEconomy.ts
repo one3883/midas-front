@@ -6,13 +6,17 @@
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
 import { J } from '../core/korean';
+import { endChat } from '../units/chat';
+import { P } from '../player/player';
+import { awareOf } from './awareness';
 import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
+import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, workFloors } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
-import { hurt, PARTS } from '../units/body';
+import { ARTISAN_MATERIALS } from '../rules/gathering';
+import { hurt, isDowned, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
 import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, traumaBand } from '../units/coping';
@@ -35,6 +39,13 @@ function addGood(h: Building, id: string, delta: number) {
   const next = (h.goods[id] ?? 0) + delta;
   if (next <= 0) delete h.goods[id];
   else h.goods[id] = next;
+}
+
+function consumeMaterial(h: Building, order: readonly string[]): boolean {
+  const id = order.find((id) => (h.goods?.[id] ?? 0) >= 1);
+  if (id === undefined) return false;
+  addGood(h, id, -1);
+  return true;
 }
 
 function addPantryStock(h: Building, id: string, delta: number) {
@@ -339,7 +350,7 @@ function stepCarriersAndMerchants(d: number) {
 function stepCraftAndRepairs(d: number) {
   const season = seasonOf(d);
 
-  // 1) 재봉사: 양털·가죽으로 방한복·작업복 제작 후 필요 가구에 판매
+  // 1) 재봉사: 양털·가죽과 채집 섬유로 방한복·작업복 제작 후 필요 가구에 판매
   const tailor = G.npcs.find((n) => n.job === '재봉사' && canWorkToday(n, d));
   if (tailor) {
     const th = tailor.home;
@@ -353,6 +364,13 @@ function stepCraftAndRepairs(d: number) {
     }
     if (wool > 0) {
       addGood(th, 'wool', -1);
+      addGood(th, 'cloth', 1);
+      G.econStats.craftedGoods += 1;
+    }
+    const fibers = ARTISAN_MATERIALS.cloth;
+    if (fibers.reduce((sum, id) => sum + (th.goods?.[id] ?? 0), 0) >= 2) {
+      consumeMaterial(th, fibers);
+      consumeMaterial(th, fibers);
       addGood(th, 'cloth', 1);
       G.econStats.craftedGoods += 1;
     }
@@ -379,7 +397,7 @@ function stepCraftAndRepairs(d: number) {
   if (smith) {
     const sh = smith.home;
     ensureHouseFields(sh);
-    if ((sh.goods?.tool ?? 0) < 3) {
+    if ((sh.goods?.tool ?? 0) < 3 && consumeMaterial(sh, ARTISAN_MATERIALS.tool)) {
       addGood(sh, 'tool', 1);
       G.econStats.craftedGoods += 1;
     }
@@ -389,9 +407,11 @@ function stepCraftAndRepairs(d: number) {
       .sort((a, b) => b.money - a.money)
       .slice(0, 3);
     for (const cli of targets) {
+      const usedCoal = consumeMaterial(sh, ARTISAN_MATERIALS.forging);
       const fee = transferMoney(cli, sh, 2, smith);
       earned += fee;
       if (fee > 0) addHouseLog(cli, `대장간 도구·날 정비 (-${fee}닢)`);
+      if (!usedCoal) break; // 풀무를 쓰지 않는 숫돌질은 한 집까지만
     }
     if (earned > 0) {
       G.econStats.servicePaid += earned;
@@ -410,9 +430,11 @@ function stepCraftAndRepairs(d: number) {
       .sort((a, b) => b.money - a.money)
       .slice(0, 2);
     for (const cli of targets) {
+      const usedMaterial = consumeMaterial(ch, ARTISAN_MATERIALS.carpentry);
       const fee = transferMoney(cli, ch, 3, carp);
       earned += fee;
       if (fee > 0) addHouseLog(cli, `수레 바퀴·집 수선 (-${fee}닢)`);
+      if (!usedMaterial) break; // 손으로만 하는 수선은 한 집까지만
     }
     if (earned > 0) {
       G.econStats.servicePaid += earned;
@@ -427,37 +449,36 @@ function stepClinic(d: number) {
   const doc = G.npcs.find((n) => n.job === '의원' && canWorkToday(n, d));
   if (!doc) return;
   const dh = doc.home;
-  const selfTight = (dh.money < 6 || dh.hunger > 0) && doc.tr.자기보호 >= 55;
+  const selfTight = clinicSelfTight(doc);
   let earned = 0;
   let treated = 0;
 
-  // 1) 다친 주민 우선 치료
-  for (const p of G.npcs) {
-    if (treated >= 3 || p.home === dh) continue;
-    const hurtPart = PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
-    if (!hurtPart) continue;
-
-    const friend = p.home === dh || getNpcRelScore(doc, p.id) >= 25 || hasNpcTieOrFriend(doc, p.id);
-    const mercyByKindness = doc.tr.인정 >= 65 && !selfTight;
-    const mercyByLoyalty = friend && doc.tr.의리 >= 55 && (doc.tr.자기보호 < 80 || dh.hunger === 0);
-    const allowDiscount = mercyByKindness || mercyByLoyalty;
-
-    if (!allowDiscount && p.home.money < 3) {
-      addNpcLog(p, `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
-      if (doc.life && p.life) {
-        recordMutualAction(doc, p, {
-          aText: `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
-          bText: `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
-          tag: 'clinic_refusal',
-          deltaA: 0,
-          deltaB: -4,
-        });
-      }
+  // 1) 다친 주민 우선 치료. 쓰러진 사람(머리·몸통 0)을 먼저 본다. 쓰러진 사람은 누군가 업어다 의원 1층에 눕혀야 본다(village/downedHelp.ts).
+  //    제 식구라도 쓰러졌으면 돈을 받지 않고 일으킨다
+  const clinicFloor = new Set(workFloors(clinicH).map(([x, y]) => I(x, y)));
+  const brought = (p: Npc) => isDowned(p.body) && p.carriedBy === undefined && clinicFloor.has(I(p.x, p.y));
+  const patients = [...G.npcs.filter(brought), ...G.npcs.filter((p) => !isDowned(p.body))];
+  for (const p of patients) {
+    if (treated >= 3) continue;
+    const downed = isDowned(p.body);
+    if (p.home === dh && !downed) continue;
+    const hurtPart = downed ? undefined : PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
+    if (!downed && !hurtPart) continue;
+    if (downed) {
+      const care = doctorTreatDowned(doc, p, selfTight);
+      earned += care.paid;
+      if (care.result === 'revived') treated++;
       continue;
     }
 
-    const fee = p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
-    p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + 2);
+    const { mercyByKindness, mercyByLoyalty, refuse, fee } = clinicTerms(doc, p, selfTight);
+    if (refuse) {
+      refuseClinic(doc, p, false);
+      continue;
+    }
+    if (!hurtPart) continue;
+    const healing = consumeMaterial(dh, ARTISAN_MATERIALS.clinic) ? 2 : 1;
+    p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + healing);
     if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
     treated++;
 
@@ -479,7 +500,7 @@ function stepClinic(d: number) {
       .filter((h) => h !== dh && h.money >= 14 && family(h).length > 0)
       .sort((a, b) => b.money - a.money);
     for (const h of regulars) {
-      if (treated >= 2) break;
+      if (treated >= 2 || !consumeMaterial(dh, ARTISAN_MATERIALS.clinic)) break;
       const fee = transferMoney(h, dh, 3, doc);
       if (fee > 0) {
         earned += fee;
@@ -706,6 +727,7 @@ function stepPublicPayroll(d: number) {
 
 /** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식·술 값을 낸다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
 export function stepTavernVisit(n: Npc, d: number) {
+  if (isDowned(n.body)) return;
   if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '현자') return;
   const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
   if (n.tavernSlot === slot) return;
@@ -800,18 +822,24 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const room = atInn ? innH : n.home;
   const roomBid = B.indexOf(room);
   const patrons = G.npcs.filter(
-    (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
+    (o) => o !== n && o.job !== '아이' && !isDowned(o.body) && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
   );
   const target = pickBreakdownTarget(n, patrons);
   const where = atInn ? '여관' : '집';
   addHouseLog(n.home, `${n.name}: 누적된 분노로 ${where}에서 난동을 부림`);
   addChronicle({ kind: 'rampage', text: `${J(n.name, '이', '가')} 쌓인 울분을 못 참고 ${where}에서 난동을 부렸다.`, who: [n.id, ...(target ? [target.id] : [])], houses: [B.indexOf(n.home)] });
   addNpcLog(n, atInn ? '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다' : '쌓인 울분을 참지 못하고 집 안 세간을 집어던지며 난동을 부렸다');
-  log(
-    atInn
-      ? `${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`
-      : `${J(who(n), '이', '가')} 집 안에서 울분을 참지 못하고 세간을 집어던진다!`,
-  );
+  // 주인공이 보거나 주인공 집에서 난 일만 이름과 까닭까지 남긴다. 소리만 닿았으면 어디서 났는지만, 그보다 멀면 아래 소문으로만 퍼진다 (village/awareness.ts)
+  const awareness = awareOf(n.x, n.y, 'sound');
+  if (n.home === P.home || awareness === 'seen') {
+    log(
+      atInn
+        ? `${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`
+        : `${J(who(n), '이', '가')} 집 안에서 울분을 참지 못하고 세간을 집어던진다!`,
+    );
+  } else if (awareness === 'heard') {
+    log(`멀리서 ${room.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
+  }
   rumor(
     atInn
       ? `${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`
@@ -822,6 +850,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     const shield = stepUpFor(target, patrons);
     const hit = shield ?? target;
     hurt(hit.body, 2);
+    if (isDowned(hit.body)) markDowned(hit, n);
     n.dramaState = { kind: 'brawl', otherId: hit.id, until: G.mins + 20 };
     hit.dramaState = { kind: 'brawl', otherId: n.id, until: G.mins + 20 };
     emitWitnessedRumor({
@@ -859,6 +888,107 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   addTrauma(n, -18);
 }
 
+/** 맞아서 머리나 몸통이 0이 된 사람: 쓰러진 날을 적는다. 사흘 안에 의원이 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths) */
+function markDowned(n: Npc, by: Npc) {
+  n.path.length = 0;
+  endChat(n); // 하던 이야기도 끝난다 (상대도 풀린다)
+  n.label = '쓰러져 있다';
+  if (n.downSince !== undefined) return;
+  n.downSince = dayOf();
+  addNpcLog(n, `${by.name}에게 맞고 쓰러져 일어나지 못한다`);
+  addHouseLog(n.home, `${n.name}: ${by.name}에게 맞아 쓰러짐. 의원이 일으켜야 한다`);
+  rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 맞고 쓰러져 일어나지 못한대. 의원이 안 오면 큰일이라던데.`, B.indexOf(n.home));
+}
+
+/** 의원 집이 넉넉지 않고 의원이 제 앞가림을 먼저 하는 사람이면 인정으로 깎아 주지 않는다 */
+const clinicSelfTight = (doc: Npc) => (doc.home.money < 6 || doc.home.hunger > 0) && doc.tr.자기보호 >= 55;
+
+/** 의원이 이 환자에게 받을 약값과, 형편이 안 되어 돌려보내는지 (오후 진료와 주인공이 부른 진료가 같이 쓴다) */
+function clinicTerms(doc: Npc, p: Npc, selfTight: boolean) {
+  const dh = doc.home;
+  const friend = p.home === dh || getNpcRelScore(doc, p.id) >= 25 || hasNpcTieOrFriend(doc, p.id);
+  const mercyByKindness = doc.tr.인정 >= 65 && !selfTight;
+  const mercyByLoyalty = friend && doc.tr.의리 >= 55 && (doc.tr.자기보호 < 80 || dh.hunger === 0);
+  const allowDiscount = mercyByKindness || mercyByLoyalty;
+  const refuse = p.home !== dh && !allowDiscount && p.home.money < 3;
+  const fee = p.home === dh ? 0 : p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
+  return { mercyByKindness, mercyByLoyalty, refuse, fee };
+}
+
+/** 약값이 없어 돌려보낸 일을 기록한다 */
+function refuseClinic(doc: Npc, p: Npc, downed: boolean) {
+  addNpcLog(p, downed ? `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약값(3닢)이 없다며 그냥 돌아갔다` : `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
+  if (doc.life && p.life) {
+    recordMutualAction(doc, p, {
+      aText: downed ? `쓰러진 ${p.name}을(를) 보러 갔지만 약값을 낼 형편이 안 되어 그냥 돌아왔다.` : `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
+      bText: downed ? `쓰러져 누운 날 ${doc.name} 의원이 약값이 없다며 그냥 돌아갔다.` : `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
+      tag: 'clinic_refusal',
+      deltaA: 0,
+      deltaB: downed ? -10 : -4,
+    });
+  }
+}
+
+/** 의원이 쓰러진 사람을 보러 간 결과: 일으켰다 · 약초가 없다 · 약값이 없어 돌아갔다. paid는 받은 약값 */
+export interface DownedCare { result: 'revived' | 'noHerb' | 'refused'; paid: number }
+
+/**
+ * 의원이 쓰러진 사람 하나를 본다. 16시 진료(stepClinic)와 주인공이 의원을 불렀을 때(village/downedHelp.ts)가 같이 쓴다.
+ * payer가 주인공이면 약값 3닢을 주인공이 대신 내므로 그 집 형편으로 돌려보내지 않는다
+ */
+export function doctorTreatDowned(doc: Npc, p: Npc, selfTight = clinicSelfTight(doc), payer: 'family' | 'player' = 'family'): DownedCare {
+  const terms = clinicTerms(doc, p, selfTight);
+  if (payer === 'family' && terms.refuse) {
+    refuseClinic(doc, p, true);
+    return { result: 'refused', paid: 0 };
+  }
+  // 쓰러진 사람은 약초 없이 일으킬 수 없다. 약초가 없으면 돈도 받지 않고 돌아간다
+  if (!reviveDowned(doc, p)) {
+    addNpcLog(p, `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약초가 없어 일으키지 못했다`);
+    return { result: 'noHerb', paid: 0 };
+  }
+  if (payer === 'player') {
+    const paid = Math.min(PLAYER_DOWNED_FEE, Math.max(0, G.money));
+    G.money -= paid;
+    doc.home.money += paid;
+    return { result: 'revived', paid };
+  }
+  return { result: 'revived', paid: terms.fee > 0 ? transferMoney(p.home, doc.home, terms.fee, doc) : 0 };
+}
+
+/** 주인공이 대신 내는 쓰러진 사람 약값 */
+export const PLAYER_DOWNED_FEE = 3;
+
+/** 쓰러진 사람을 일으킨다 (몸과 일과만): 0인 머리·몸통을 2로 올리고 쓰러진 날·가던 길·일과를 지운다. 의원과 주인공(village/downedHelp.ts)이 같이 쓴다 */
+export function raiseDowned(p: Npc) {
+  for (const part of ['머리', '몸통'] as const) if (p.body[part].hp <= 0) p.body[part].hp = Math.min(p.body[part].max, 2);
+  delete p.downSince;
+  delete p.carriedBy;
+  p.path.length = 0;
+  p.key = null;
+  p.plan = null;
+  p.anchor = null;
+}
+
+/** 의원이 쓰러진 사람을 일으킨다: 약초 하나를 써서 0인 머리·몸통을 2로 올린다. 약초가 없으면 false */
+function reviveDowned(doc: Npc, p: Npc): boolean {
+  if (!consumeMaterial(doc.home, ARTISAN_MATERIALS.clinic)) return false;
+  raiseDowned(p);
+  addNpcLog(p, `쓰러져 있던 것을 ${doc.name} 의원이 약초로 일으켜 세웠다`);
+  addNpcLog(doc, `쓰러진 ${p.name}을(를) 약초로 일으켰다`);
+  if (doc.life && p.life) {
+    recordMutualAction(doc, p, {
+      aText: `쓰러져 있던 ${p.name}을(를) 약초로 일으켰다.`,
+      bText: `쓰러져 죽어 가던 날 ${doc.name} 의원이 약초로 살려 주었다.`,
+      tag: 'help',
+      deltaA: 5,
+      deltaB: 20,
+      helpedB: true,
+    });
+  }
+  return true;
+}
+
 /** 21시 결산 뒤: 오늘 버티는 법대로 지낸 사람은 트라우마가 조금 삭는다 (술은 여관에서 이미 삭았다) */
 export function stepCopingRelief(d: number) {
   for (const n of G.npcs) {
@@ -874,7 +1004,7 @@ export function stepCopingRelief(d: number) {
  */
 export function stepHomeBreakdowns(d: number) {
   for (const n of G.npcs.slice()) {
-    if (traumaBand(n) < 3) continue;
+    if (traumaBand(n) < 3 || isDowned(n.body)) continue; // 쓰러져 누운 사람은 난동을 부리지 못한다
     if (n.job === '아이' || n.job === '현자' || n.outsider || n.home.visitor) continue;
     if (n.tavernSlot?.startsWith(`${d}:`)) continue; // 오늘은 이미 여관에서 판정받았다
     if (bidA[I(n.x, n.y)] !== B.indexOf(n.home)) continue;

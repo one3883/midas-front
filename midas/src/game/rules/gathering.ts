@@ -92,6 +92,56 @@ export const COMMON_PRICES: Record<string, number> = { wood: 1, stone: 1, fiberG
 /** 목수가 사는 것 (통나무 + 잡목·돌), 재봉사가 사는 것 (섬유 + 풀) */
 export const CARPENTER_BUYS: Record<string, number> = { ...LOG_PRICES, wood: 1, stone: 1 };
 export const TAILOR_BUYS: Record<string, number> = { ...FIBER_PRICES, fiberGrass: 1 };
+
+function cheapestFirst(prices: Record<string, number>): string[] {
+  return Object.keys(prices).sort((a, b) => prices[a] - prices[b] || a.localeCompare(b, 'en'));
+}
+
+/**
+ * 장인이 곳간에서 꺼내 쓰는 재료 묶음과 꺼내는 순서 (village/tradeEconomy.ts consumeMaterial).
+ * 묶음 안의 재료는 서로 대신 쓴다. 철이 떨어져도 구리가 있으면 농기구를 만든다
+ */
+export const ARTISAN_MATERIALS = {
+  tool: ['oreIron', 'oreCopper', 'oreTin'],
+  forging: ['oreCoal'],
+  carpentry: ['wood', 'stone', ...cheapestFirst(LOG_PRICES)],
+  clinic: cheapestFirst(HERB_PRICES),
+  cloth: cheapestFirst(TAILOR_BUYS),
+} as const satisfies Record<string, readonly string[]>;
+export type MaterialGroup = keyof typeof ARTISAN_MATERIALS;
+
+/** 묶음마다 하루에 가장 많이 쓰는 수. 장인 시작 재고(farmEconomy.ts ARTISAN_START_STOCK)는 이 수 × 120일이다 */
+export const MATERIAL_DAILY_USE: Record<MaterialGroup, number> = { tool: 1, forging: 3, carpentry: 2, clinic: 3, cloth: 2 };
+/** 남은 재료가 이 날수 몫 이하이면 품귀(사는 값 +50%), 하나도 없으면 급구(×2) */
+export const MATERIAL_LOW_DAYS = 10;
+/** 대화·꼬리표에 쓰는 묶음 이름 */
+export const MATERIAL_GROUP_NAME: Record<MaterialGroup, string> = { tool: '쇠광석', forging: '석탄', carpentry: '목재', clinic: '약초', cloth: '섬유' };
+/** 장인 직업마다 쓰는 묶음 */
+export const JOB_MATERIALS: Record<string, readonly MaterialGroup[]> = {
+  대장장이: ['tool', 'forging'],
+  '목수 겸 수레공': ['carpentry'],
+  의원: ['clinic'],
+  재봉사: ['cloth'],
+};
+
+const GROUP_OF = new Map<string, MaterialGroup>();
+for (const [group, ids] of Object.entries(ARTISAN_MATERIALS) as [MaterialGroup, readonly string[]][]) for (const id of ids) GROUP_OF.set(id, group);
+/** 이 재료가 속한 묶음. 장인이 쓰지 않는 물건이면 undefined */
+export const materialGroupOf = (item: string): MaterialGroup | undefined => GROUP_OF.get(item);
+
+/** 곳간(goods)에 남은 이 묶음 재료 합계 */
+export function materialStock(goods: Record<string, number> | undefined, group: MaterialGroup): number {
+  return ARTISAN_MATERIALS[group].reduce((sum, id) => sum + (goods?.[id] ?? 0), 0);
+}
+
+/** 남은 수량으로 본 품귀 단계 (0=넉넉, 1=품귀 +50%, 2=급구 ×2) */
+export function materialTierAt(stock: number, group: MaterialGroup): 0 | 1 | 2 {
+  if (stock <= 0) return 2;
+  return stock <= MATERIAL_LOW_DAYS * MATERIAL_DAILY_USE[group] ? 1 : 0;
+}
+
+/** 이 곳간에서 이 묶음의 품귀 단계 */
+export const materialTier = (goods: Record<string, number> | undefined, group: MaterialGroup) => materialTierAt(materialStock(goods, group), group);
 export const FLOWER_ITEMS = ['flowerCornflower', 'flowerPink', 'flowerMarigold', 'flowerBriar'] as const;
 
 /** 칠 수 있는 대상 하나: key = 다 친 기록에 쓰는 칸(벌목 나무·광맥은 그 칸, 큰 나무는 밑동 네모의 왼쪽 위 칸) */

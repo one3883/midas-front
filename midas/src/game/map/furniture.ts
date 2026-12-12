@@ -1,7 +1,7 @@
 // 가구 배치와 실내 리모델링. 이 파일도 import되는 순간 한 번 실행된다.
 // 침대 위치(beds)는 사람들이 잠자러 가는 자리이자 플레이어 시작 위치라서, 사람보다 먼저 놓아야 한다.
 
-import type { Building, Pos } from '../core/types';
+import type { Building, Pos, SideRoom } from '../core/types';
 import { householdOf } from '../village/households';
 import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, generalStore, offset, guardH, hideout, houses, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
 import { FLOOR, WALL } from './tiles';
@@ -70,11 +70,11 @@ const D4_LOCAL = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const D8_LOCAL = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
 /** 문 바로 안쪽에서 4방향으로 닿을 수 있는 실내 빈 바닥(비고형 가구 포함) 집합 */
-function reachableOpenSet(b: Building): Set<number> {
+function reachableOpenSet(b: Building, from?: Pos): Set<number> {
   const seen = new Set<number>();
   const ex = b.door[0];
   const ey = b.door[1] - 1;
-  const start = tile[I(ex, ey)] === FLOOR && bidA[I(ex, ey)] === b.id ? I(ex, ey) : b.floors[0] ? I(...b.floors[0]) : -1;
+  const start = from ? I(...from) : tile[I(ex, ey)] === FLOOR && bidA[I(ex, ey)] === b.id ? I(ex, ey) : b.floors[0] ? I(...b.floors[0]) : -1;
   if (start < 0 || isSolidFurniture(furn[start])) return seen;
   seen.add(start);
   const q = [start];
@@ -96,7 +96,8 @@ function reachableOpenSet(b: Building): Set<number> {
 }
 
 /** 해당 건물의 빈 바닥 칸에만 가구를 놓는다 (문 바로 위 통로와 동선·곳간 접근을 막는 배치는 피한다) */
-function putFurn(b: Building, pos: Pos | undefined, kind: number, allowNearDoor = false): boolean {
+/** room을 주면 그 방(2층 살림방처럼 워프로만 이어진 방) 안에서, 그 방 출구를 기준으로 길이 막히는지 본다 */
+function putFurn(b: Building, pos: Pos | undefined, kind: number, allowNearDoor = false, room?: SideRoom): boolean {
   if (!pos) return false;
   const [x, y] = pos;
   if (x < 0 || y < 0 || x >= W || y >= H) return false;
@@ -107,9 +108,9 @@ function putFurn(b: Building, pos: Pos | undefined, kind: number, allowNearDoor 
     furn[i] = kind;
     return true;
   }
-  const before = reachableOpenSet(b);
+  const before = reachableOpenSet(b, room?.exit);
   furn[i] = kind;
-  const after = reachableOpenSet(b);
+  const after = reachableOpenSet(b, room?.exit);
   for (const openIdx of before) {
     if (openIdx !== i && !after.has(openIdx)) {
       furn[i] = 0;
@@ -118,6 +119,7 @@ function putFurn(b: Building, pos: Pos | undefined, kind: number, allowNearDoor 
   }
   for (const [fx, fy] of b.floors) {
     const fi = I(fx, fy);
+    if (room && !(fx >= room.x && fx < room.x + room.w && fy >= room.y && fy < room.y + room.h)) continue;
     if (!isSolidFurniture(furn[fi])) continue;
     const hasAdj = D8_LOCAL.some(([ox, oy]) => {
       const ax = fx + ox;
@@ -781,6 +783,32 @@ for (const h of houses) {
     for (const p of picked) if (!furn[I(...p)]) furn[I(...p)] = F_COT;
   }
 }
+
+// 집마다 곳간(곡식 자루)과 금고(궤짝)를 하나씩 놓는다 (village/storage.ts houseSpots가 이 가구 칸을 찾는다).
+// 살림방 그림(scripts/build-walled-town.mjs homeTemplate)에는 자루·궤짝이 없어서, 예전엔 방 첫 바닥 칸이
+// 보이지 않는 곳간·금고였다. 그림 속 가구 칸은 이미 막혀 있으므로 빈 바닥에만 놓고, 출구 둘레·침대 자리는 비운다.
+// 사는 방(가게 일가는 2층 살림방)에서 출구에서 먼 칸부터 고르고, 벽에 붙은 칸을 먼저 쓴다
+function placeStorage(h: Building) {
+  const room = h.upper ?? h.warp;
+  const inRoom = ([x, y]: Pos) => !room || (x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h);
+  const has = (kinds: number[]) => h.floors.some((p) => inRoom(p) && kinds.includes(furn[I(...p)]));
+  const exit = room?.exit ?? h.door;
+  const beds = new Set((h.beds ?? []).map((p) => I(...p)));
+  const wallSide = ([x, y]: Pos) => D4_LOCAL.filter(([dx, dy]) => tile[I(x + dx, y + dy)] !== FLOOR || bidA[I(x + dx, y + dy)] !== h.id).length;
+  const far = (p: Pos) => Math.max(Math.abs(p[0] - exit[0]), Math.abs(p[1] - exit[1]));
+  const spots = h.floors
+    .filter((p) => inRoom(p) && !beds.has(I(...p)) && far(p) >= 2)
+    .sort((a, c) => far(c) - far(a) || wallSide(c) - wallSide(a) || a[1] - c[1] || a[0] - c[0]);
+  // 곳간은 가장 먼 구석, 금고는 곳간과 붙지 않은 다음 칸 (둘이 한 덩어리로 길을 막지 않게)
+  let sack: Pos | undefined;
+  const put = (p: Pos, kind: number) => putFurn(h, p, kind, true, h.upper);
+  if (!has([F_SACK, F_BARREL])) sack = spots.find((p) => put(p, F_SACK));
+  if (!has([F_CHEST, F_WARDROBE])) {
+    const apart = spots.filter((p) => !sack || Math.max(Math.abs(p[0] - sack[0]), Math.abs(p[1] - sack[1])) >= 2);
+    if (!apart.some((p) => put(p, F_CHEST))) spots.some((p) => put(p, F_CHEST));
+  }
+}
+for (const h of houses) placeStorage(h);
 
 // 문 칸과 문 바로 앞 실내 통로(1칸)에는 가구·양탄자가 남지 않게 보장
 for (const b of B) {

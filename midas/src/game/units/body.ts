@@ -65,6 +65,8 @@ export function hurt(body: Body, dmg: number, limbs: PartName[] = []): HurtResul
   const alive = PARTS.filter((p) => body[p[0]].hp > 0 || limbs.includes(p[0]));
   const tot = alive.reduce((s, p) => s + p[2], 0);
   let r = eventRandom() * tot;
+  // 맞을 부위가 하나도 없다(모든 부위 체력 0): 바꿀 것 없이 죽은 것으로 돌려준다. 난수는 위에서 똑같이 한 번 뽑았다 (결정성)
+  if (!alive.length) return { part: '몸통', lost: false, dead: true };
   let part = alive[0][0];
   for (const p of alive) {
     if ((r -= p[2]) < 0) {
@@ -84,6 +86,9 @@ export function hurt(body: Body, dmg: number, limbs: PartName[] = []): HurtResul
   }
   return { part, lost, dead };
 }
+
+/** 머리나 몸통 체력이 0이라 쓰러져 있다. 저절로는 일어나지 못하고 의원이 약초로 일으켜야 한다 (village/tradeEconomy.ts stepClinic) */
+export const isDowned = (body: Body) => body.몸통.hp <= 0 || body.머리.hp <= 0;
 
 /** 가장 많이 다친 부위(잃은 부위 제외)를 1 회복 */
 export function heal(body: Body) {

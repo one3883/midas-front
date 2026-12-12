@@ -117,6 +117,7 @@ export function saveGame() {
     st.fieldOwner = ownedFields;
     st.laborJobs = G.laborJobs.map((j) => ({ ...j, tiles: [...j.tiles] }));
     st.econStats = { ...G.econStats };
+    st.artisanStockSeeded = G.artisanStockSeeded;
     st.shortage = { ...G.shortage };
     st.crisis = G.crisis ? { ...G.crisis, goods: [...G.crisis.goods] } : null;
     st.artisanMood = G.artisanMood ? { ...G.artisanMood } : null;
@@ -222,6 +223,7 @@ export function loadGame() {
   G.recent = []; // 옛 저장에는 없다
   G.introVisitorDone = false; // 옛 저장에는 없다
   G.econInit = false;
+  G.artisanStockSeeded = st.artisanStockSeeded === true;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
   G.artisanMood = st.artisanMood ? { ...st.artisanMood } : null;
@@ -523,6 +525,11 @@ export function loadGame() {
   if (P.carryCorpse !== undefined && !G.corpses.some((c) => c.id === P.carryCorpse && c.carrier === -1)) {
     P.carryCorpse = undefined;
   }
+  // 업고 있던 쓰러진 사람이 없거나 이미 일어났으면 내려놓은 것으로 (village/downedHelp.ts)
+  if (P.carryDowned !== undefined && !G.npcs.some((n) => n.id === P.carryDowned && n.carriedBy === -1 && (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0))) {
+    P.carryDowned = undefined;
+  }
+  for (const n of G.npcs) if (n.carriedBy === -1 && P.carryDowned !== n.id) n.carriedBy = undefined;
 
   if (oldFarmLayout) {
     const entities = new Set([P, ...G.npcs, ...G.students, G.pillar, G.heir, G.culprit, G.captain,

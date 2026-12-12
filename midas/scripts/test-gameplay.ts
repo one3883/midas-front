@@ -26,7 +26,6 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { makeBody } from '../src/game/units/body';
 import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
@@ -40,6 +39,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
+import { selectionSpeechLine } from '../src/game/ui/hud';
 import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
@@ -50,13 +50,15 @@ import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
-import { stepTavernVisit } from '../src/game/village/tradeEconomy';
+import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
 import { RECIPES, canLearn, craft, learnRecipe, learnableFrom, recipesTaughtBy } from '../src/game/rules/recipes';
 import { HOME_REACH, heldPlaceable, pickUpChest, placeBlockReason, placedChestAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
+import { artisanShortages, buyAxe, buyTool, sellGathered, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
+import { JOB_MATERIALS, MATERIAL_DAILY_USE, materialStock, materialTierAt } from '../src/game/rules/gathering';
+import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
@@ -64,7 +66,7 @@ import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
-import { hurt } from '../src/game/units/body';
+import { hurt, isDowned, makeBody, PARTS } from '../src/game/units/body';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -81,7 +83,7 @@ import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepR
 import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { stepTheft, twistNpc } from '../src/game/village/economy';
+import { DOWNED_DAYS, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -100,12 +102,19 @@ import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { emitSlander, emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
-import { cam } from '../src/game/render/screen';
-import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLayout';
+import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
-import { stepNpc } from '../src/game/units/npcAI';
+import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
+import { CHAT_MINS, chatPartner, holdChat, inChat, startChat } from '../src/game/units/chat';
+import { playerRemarkFacing } from '../src/game/units/speech';
+import { canSocializeNow, meetChat } from '../src/game/village/lifeStories';
+import { homeWell, villageWells } from '../src/game/map/map';
+import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
+import assetCfg from '../assets.json';
+import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
+import { retarget } from '../src/game/units/schedule';
 import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
@@ -114,7 +123,7 @@ import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
 import { H as MAP_H, inWalls } from '../src/game/map/map';
-import { objective } from '../src/game/ui/objective';
+import { objectiveJournal } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
@@ -130,9 +139,10 @@ import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/v
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
 import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
 import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
-import { applyFarm } from '../src/game/rules/farming';
+import { applyFarm, farmTarget } from '../src/game/rules/farming';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
+import { downedActionLabel, downedTurn, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../src/game/village/downedHelp';
 import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRecordLines, remorsefulToday, stepSecretGiving, stepUpFor } from '../src/game/village/quirks';
 import quirkLinesData from '../data/dialogue/quirks.json';
 import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
@@ -157,7 +167,8 @@ import { disturbances } from '../src/game/village/disturbance';
 import { doorHpAt, DOOR_MAX_HP } from '../src/game/map/doors';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
-import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
+import { clearHits, hitAt } from '../src/game/ui/hits';
+import { closePanel, drawPanels, openObjectives, panelOpen } from '../src/game/ui/panels';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
 import { makeFugitive } from '../src/game/village/visitors';
@@ -1375,6 +1386,14 @@ for (const h of [...houses, hideout]) {
   const hasPos = (p: [number, number]) => h.floors.some(([fx, fy]) => fx === p[0] && fy === p[1]);
   assert.ok(hasPos(s1.pantry), `${h.name}: 곳간 칸이 그 집 floors 안에 있어야 함`);
   assert.ok(hasPos(s1.chest), `${h.name}: 궤짝 칸이 그 집 floors 안에 있어야 함`);
+  if (h === hideout) continue; // 아무도 살지 않는 빈 움막
+  // 집마다 곳간(자루·통)과 금고(궤짝·옷장)가 눈에 보이는 가구로 놓여 있어야 한다 (map/furniture.ts placeStorage)
+  assert.ok([F_SACK, F_BARREL].includes(furn[I(...s1.pantry)]), `${h.name}: 곳간 자리에 자루나 통이 보여야 함`);
+  assert.ok([F_CHEST, F_WARDROBE].includes(furn[I(...s1.chest)]), `${h.name}: 금고 자리에 궤짝이 보여야 함`);
+  const room = h.upper ?? h.warp;
+  if (room) for (const p of [s1.pantry, s1.chest]) {
+    assert.ok(p[0] >= room.x && p[0] < room.x + room.w && p[1] >= room.y && p[1] < room.y + room.h, `${h.name}: 곳간·금고는 식구가 사는 방에 있어야 함`);
+  }
 }
 
 // 9.2 궤짝 저장/불러오기 유지 + 식구 저녁상이 궤짝 빵을 먹지 않음
@@ -2424,6 +2443,51 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(G.money, m2 + pInfo.n * FIBER_PRICES[pInfo.item], '섬유 값만큼 돈이 들어와야 함');
   G.mins = mins0;
   delete G.depleted[pCell];
+
+  // 장인 대화와 같은 매입표로 팔면 각 재료가 해당 장인의 집 곳간에 쌓인다.
+  const sales = [
+    [carp, CARPENTER_BUYS, '나무나 돌', { logOak: 2, wood: 3, stone: 4 }],
+    [smith, ORE_PRICES, '광석', { oreIron: 2 }],
+    [doctor, HERB_PRICES, '약초', { herbHenbane: 3 }],
+    [tailor, TAILOR_BUYS, '섬유', { fiberLinen: 2, fiberGrass: 3 }],
+  ] as const;
+  for (const [artisan, prices, what, materials] of sales) {
+    const home = artisan.home;
+    const expectedGoods = { ...home.goods };
+    let value = 0;
+    for (const [id, qty] of Object.entries(materials)) {
+      assert.ok(addItem(P.inv, id, qty));
+      const carried = countItem(P.inv, id);
+      expectedGoods[id] = (expectedGoods[id] ?? 0) + carried;
+      value += carried * prices[id];
+    }
+    const wallet = G.money;
+    const savings = home.money;
+    assert.ok(sellGathered(P, artisan, prices, what).ok);
+    assert.deepEqual(home.goods, expectedGoods, `${artisan.job} 집 곳간에 판 재료만 늘어야 함`);
+    assert.equal(G.money, wallet + value);
+    assert.equal(home.money, savings - value);
+    for (const id of Object.keys(materials)) assert.equal(countItem(P.inv, id), 0);
+  }
+
+  assert.ok(addItem(P.inv, 'wood', 5));
+  const partialWallet = G.money;
+  const partialGoods = { ...carp.home.goods };
+  const partialPay = 2 * CARPENTER_BUYS.wood;
+  carp.home.money = partialPay;
+  assert.ok(sellGathered(P, carp, CARPENTER_BUYS, '나무나 돌').ok);
+  assert.equal(countItem(P.inv, 'wood'), 3, '목수네 돈이 모자라 못 판 잡목은 가방에 남아야 함');
+  assert.deepEqual(carp.home.goods, { ...partialGoods, wood: partialGoods.wood + 2 }, '팔린 두 개만 곳간에 더해져야 함');
+  assert.equal(G.money, partialWallet + partialPay);
+  assert.equal(carp.home.money, 0);
+
+  const storedGoods = sales.map(([artisan]) => ({ houseIdx: B.indexOf(artisan.home), goods: { ...artisan.home.goods } }));
+  saveGame();
+  for (const { houseIdx } of storedGoods) B[houseIdx].goods = {};
+  loadGame();
+  for (const { houseIdx, goods } of storedGoods) {
+    assert.deepEqual(B[houseIdx].goods, goods, '불러오기 뒤에도 장인 집 곳간에 판 재료가 남아야 함');
+  }
 }
 // 두 칸짜리 집 실내(MC_L, 17×17, 출구 11,15): 윗방↔아랫방 문은 문틀 안쪽 한 칸(4열·11열)만 지나고, 옆 베이지 벽(3열·12열)은 밟지 못한다
 {
@@ -2627,12 +2691,28 @@ const origBState = { key: bubbleNpc.key, alarm: bubbleNpc.alarm, speech: bubbleN
 bubbleNpc.speech = undefined;
 bubbleNpc.alarm = 'foe';
 assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '적 목격 비상 시 놀람 말풍선');
+const soloAlarm = { ...bubbleNpc, alarm: null, key: 'idle', speech: { kind: 'alarm' as const, text: '저기 봐!', at: G.mins, until: G.mins + 2 } };
+assert.equal(npcBubbleOf(soloAlarm, G.mins - 1), null, '외침 시작 전에는 놀람 그림이 없다');
+assert.deepEqual(npcBubbleOf(soloAlarm, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '혼자 외칠 때도 놀람 그림이 뜬다');
+assert.equal(npcBubbleOf(soloAlarm, G.mins + 2), null, '외침이 끝나면 놀람 그림도 숨긴다');
 bubbleNpc.alarm = null;
 bubbleNpc.key = 'f1';
 bubbleNpc.path = [];
 bubbleNpc.attitude = '중립';
 bubbleNpc.trauma = 0;
 assert.equal(npcBubbleOf(bubbleNpc, G.mins), null, '평소 특이사항 없는 일과 중엔 불필요한 말풍선을 띄우지 않아야 함');
+for (const k of ['depot', 'round']) {
+  bubbleNpc.key = k;
+  assert.equal(npcBubbleOf(bubbleNpc, G.mins), null, '보온석 관리인 순회(' + k + ')에는 불꽃 말풍선을 띄우지 않아야 함');
+}
+{ // 바라보는 방향 값이 2 이상이어도 농사 칸은 바로 앞 한 칸이다
+  const keepFacing = P.facing;
+  P.facing = [2, -3];
+  assert.equal(farmTarget(P), I(P.x + 1, P.y - 1), '농사 칸은 바로 앞 한 칸이어야 함');
+  P.facing = [0, 1];
+  assert.equal(farmTarget(P), I(P.x, P.y + 1), '아래를 보면 바로 아래 칸');
+  P.facing = keepFacing;
+}
 Object.assign(bubbleNpc, origBState);
 
 const bubbleBear = makeBear(P.x + 2, P.y);
@@ -2664,6 +2744,8 @@ while (hash01(loId, hiId, G.mins + 101) >= 0.48) G.mins += 20;
 const cRes = maybeConflictInEncounter(dA, dB, '장터 앞', dayOf());
 assert.ok(cRes === 'quarrel' || cRes === 'brawl', '원한 관계가 대면하면 결정적으로 시비 또는 난투가 벌어져야 함');
 assert.equal(dA.dramaState?.kind, cRes, '시비/난투 dramaState가 남아야 함');
+assert.equal(dA.speech?.emotion, 'angry', '실제 시비 대사에 화남 그림을 지정한다');
+assert.deepEqual(npcBubbleOf(dA, G.mins + 25), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '사건 표시가 먼저 끝나도 시비 대사가 유효하면 화남 그림을 쓴다');
 dA.speech = undefined;
 assert.deepEqual(npcBubbleOf(dA, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '시비 직후 분노 감정 말풍선이 떠야 함');
 const byRes = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
@@ -3027,13 +3109,13 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
-// 49. 실시간 [목표] 3갈래 요약 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
+// 49. 목표 장부 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
 {
   initVillage();
   G.paused = false;
   while (dialogOpen()) dialogKey('Escape');
 
-  // (1) 실시간 [목표] 3갈래 요약
+  // (1) 목표 장부의 메인·서브 목표 및 이미 아는 소식
   P.story = 'free';
   P.gone = false;
   P.mat = '점토';
@@ -3051,21 +3133,70 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   addChronicle({ kind: 'brawl', text: '장터 앞에서 둘이 주먹을 주고받았다.', who: [] });
   rumor('중앙 여관에 곰 고기 값이 뛰었다는 말이 돈다.');
 
-  const sumFree = objectiveSummary();
-  assert.ok(sumFree.village.includes('곰 출몰 위기') && sumFree.village.includes('고기(급구 ×2)'), '① 지금 마을의 일에 위기와 품귀가 보여야 함');
-  assert.ok(sumFree.village.includes('굶는 집 1가구') && sumFree.village.includes('보온석 부족 1가구'), '① 지금 마을의 일에 굶거나 보온석 부족 가구 수가 보여야 함');
-  assert.ok(sumFree.personal.includes('77닢') && sumFree.personal.includes('점토') && sumFree.personal.includes('수첩 1줄'), '② 내 앞가림에 재질 목표·소지금·수첩 정보가 보여야 함');
-  assert.ok(sumFree.mystery.includes('현자의 집') && sumFree.mystery.includes('장터 앞에서 둘이') && sumFree.mystery.includes('곰 고기 값'), '③ 마을의 의문과 소문에 현자의 집 단서·연대기·소문이 보여야 함');
-  assert.equal(sumFree.text.includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
+  const journal = objectiveJournal();
+  assert.equal(journal.main.title, '등잔주에서 살아가기');
+  assert.ok(journal.side.some((goal) => goal.title.includes('현자의 집')));
+  assert.ok(journal.personal[0].includes('77닢') && journal.personal[0].includes('점토') && journal.personal[0].includes('수첩 1줄'));
+  assert.equal(journal.news.length, 0, '아직 듣지 못한 연대기와 소문은 목표 장부에 나오지 않는다');
+  assert.equal(JSON.stringify(journal).includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
 
   P.story = 'ch6';
-  const sumCh6 = objectiveSummary();
-  assert.ok(sumCh6.personal.includes('6장 은신 생존'), '6장에서는 ② 내 앞가림에 6장 은신 생존이 안내되어야 함');
+  P.arm = { name: '친구', hunger: 59 };
+  const ch6Main = objectiveJournal().main;
+  assert.equal(ch6Main.title, '스무 살이 될 때까지 버티기');
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'arm'));
+  P.arm.hunger = 60;
+  assert.deepEqual(objectiveJournal().main, ch6Main, '오른팔이 배고파도 다음 이야기 행동을 유지한다');
+  assert.equal(objectiveJournal().side[0].id, 'arm');
+  assert.equal(objectiveJournal().side[0].urgent, true);
 
-  openObjectiveDialog();
-  assert.equal(dialogOpen(), true, '[목표] 열기 시 대화창이 열려야 함');
-  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
-  assert.equal(dialogOpen(), false, '[목표] 대화창이 깔끔히 닫혀야 함');
+  const browser = globalThis as Record<string, unknown>;
+  const previousDocument = browser.document;
+  const previousImage = browser.Image;
+  browser.document = { createElement: () => ({ getContext: () => ({ save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} }) }) };
+  browser.Image = class {
+    onload?: () => void;
+    set src(_url: string) { this.onload?.(); }
+  };
+  try {
+    initScreen();
+    const click = (id: string, x: number, y: number) => {
+      clearHits();
+      drawPanels();
+      const hit = hitAt(x, y);
+      assert.equal(hit?.id, id);
+      hit?.fn();
+    };
+    openObjectives();
+    assert.equal(panelOpen(), true, '목표 장부가 다른 패널과 같은 방식으로 열린다');
+    assert.equal(dialogOpen(), false);
+    click('goals-main', 24, 44);
+    click('goals-list', 24, 158);
+    click('goals-arm', 24, 91);
+    click('goals-list', 24, 158);
+    click('goals-status', 24, 158);
+    click('goals-close', 270, 158);
+    assert.equal(panelOpen(), false, '상황 화면에서도 장부를 닫을 수 있다');
+    P.wantedLevel = 1;
+    P.jailedUntil = G.mins + 20;
+    P.hunger = 1;
+    openObjectives();
+    click('goals-next', 156, 158);
+    click('goals-mystery', 24, 91);
+    click('goals-list', 24, 158);
+    click('goals-mystery', 24, 91);
+    closePanel();
+    assert.equal(panelOpen(), false);
+    P.wantedLevel = 0;
+    P.jailedUntil = 0;
+    P.hunger = 0;
+  } finally {
+    clearHits();
+    if (previousDocument === undefined) delete browser.document;
+    else browser.document = previousDocument;
+    browser.Image = previousImage;
+  }
+  P.arm = null;
 
   // (2) 시작 직후 '소식 전하는 이웃' 방문 이벤트 (P.gone=true는 무시, 중복 발동 금지)
   P.story = 'free';
@@ -3101,6 +3232,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const briefingRumor = G.rumorFeed.at(-1)!;
   const brBoard = villageBriefingText('board');
   assert.ok(brBoard.includes('고기(급구 ×2)') && brBoard.includes('곰 출몰 위기') && brBoard.includes('장터 앞에서 둘이'), '브리핑에 품귀·위기·최근 연대기가 모두 포함되어야 함');
+  assert.ok(brBoard.includes('굶는 집 1가구') && brBoard.includes('보온석 부족 1가구'), '공개 브리핑에는 재난 가구 수가 보여야 함');
   assert.ok(brBoard.includes(briefingRumor.t));
   const boardSign = SIGNPOSTS.find((s) => s.kind === 'board')!;
   assert.ok(boardSign, '광장 안내판 좌표가 존재해야 함');
@@ -3187,9 +3319,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // (3) 0단계 유입 -> 1단계 현장 감식 -> 2단계 대장간/창고 & 저녁 여관 알리바이 -> 3단계 동요 & 추궁 -> 4단계 결말
   P.gone = false;
   P.form = 'human';
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'mystery'), '발견하기 전에는 현자 사건을 표시하지 않는다');
   stepMysteryProximity();
   assert.equal(G.mystery!.nearNoticed, true, '현자의 빈집 근처에서 문단속 이상 징후가 떠야 함');
-  assert.ok(objectiveSummary().mystery.includes('0단계'), '[목표] ③이 0단계 안내를 표시해야 함');
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === 'mystery' && goal.next.includes('0단계')), '발견한 현자 사건은 서브 목표로 표시한다');
   closeAll();
 
   // 문 앞 [말 걸기] -> 방 안 감식 (1단계 완료 -> 2단계)
@@ -3247,7 +3380,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.mystery!.stage, 4);
   assert.ok(G.mystery!.evidenceName === '그림자 단검 조각' || G.mystery!.evidenceName === '배후 밀서', '물증이 확보되어야 함');
   closeAll();
-  assert.equal(objectiveSummary().text.includes('기둥'), false, '미스터리 진행 중에도 [목표]에 기둥 단어가 없어야 함');
+  assert.equal(JSON.stringify(objectiveJournal()).includes('기둥'), false, '미스터리 진행 중에도 [목표]에 기둥 단어가 없어야 함');
 
   // (4) 비살상 제압을 통한 자백 + 결말 1(고발)·결말 2(도주 방조)·결말 3(약점 거래) 검증
   // 4-A. 전투 중 비살상 제압 후 처분 연결 확인
@@ -4213,30 +4346,33 @@ function awaitWaitForMoveReset() {
   assert.equal(G.lastChatterLogMins, lastWitness, '화면 안에 있어도 다른 방의 수다는 기록하지 않는다');
 }
 
-// 글자 말풍선은 순위를 지키면서 HUD 아래의 빈 자리를 쓴다.
+// 고른 주민 카드의 최근 발언은 유효한 동안만 한 줄로 그린다.
 {
-  const bounds = { width: 320, height: 180, top: 53 };
-  const base = { distance: 2, started: 10, headX: 28, headY: 110, width: 40, height: 15 };
-  const alarm = { ...base, kind: 'alarm' as const, headX: 270, distance: 20 };
-  const legacy = { ...base, headX: 220, distance: 10 };
-  const remark = { ...base, kind: 'remark' as const, headX: 170, distance: 0 };
-  const far = { ...base, kind: 'chatter' as const, headX: 28, distance: 8 };
-  const nearer = { ...base, kind: 'chatter' as const, headX: 70, started: 12 };
-  const earliest = { ...base, kind: 'chatter' as const, headX: 120, started: 2 };
-  const placed = layoutSpeech([far, nearer, legacy, remark, earliest, alarm], bounds);
-  assert.equal(placed.length, MAX_SPEECH_ON_SCREEN);
-  assert.deepEqual(placed.map((p) => p.item), [alarm, legacy, remark, earliest],
-    '비상, 종류 없는 사건, 인사 순으로 우선하고 동순위에서는 거리와 시작 시각을 본다');
-  assert.equal(layoutSpeech([far, nearer], bounds)[0].item, nearer, '먼저 시작했어도 멀면 뒤로 간다');
-
-  const high = { ...alarm, headX: 50 };
-  const low = { ...far, headX: 50 };
-  const [first, second] = layoutSpeech([low, high], bounds);
-  assert.equal(first.item, high);
-  assert.equal(second.item, low);
-  assert.ok(second.lifted && second.y + low.height <= first.y, '겹친 상자는 우선순위에 따라 위로 민다');
-  assert.deepEqual(layoutSpeech([low, high], { ...bounds, top: second.y + 1 }).map((p) => p.item), [high],
-    'HUD 아래에 공간이 없으면 다음 프레임을 기다린다');
+  const speech = { text: '저쪽을 봐.', at: 10, until: 12 };
+  const before = logLines.length;
+  const speaker = { x: P.x, y: P.y };
+  const oldCamera = [cam.camX, cam.camY] as const;
+  const oldGone = P.gone;
+  P.gone = false;
+  [cam.camX, cam.camY] = [speaker.x, speaker.y];
+  assert.equal(selectionSpeechLine(speaker, 10, 166), '');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 9, 166), '', '말하기 전에는 보이지 않는다');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 10, 166), '방금 한 말: 저쪽을 봐.');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 11, 166), '방금 한 말: 저쪽을 봐.');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 12, 166), '', '만료 시각부터 숨긴다');
+  assert.equal(selectionSpeechLine({ ...speaker, speech: { text: '저쪽을 봐.', until: 12 } }, 10, 166), '방금 한 말: 저쪽을 봐.');
+  const clipped = selectionSpeechLine({ ...speaker, speech: { ...speech, text: '저기\n' + '아주 먼 곳에 누가 서 있어. '.repeat(20) } }, 10, 166);
+  assert.match(clipped, /^방금 한 말: 저기 .*…$/);
+  assert.ok(textWidth(clipped, 7) <= 166, '카드 안의 한 줄 폭을 넘지 않는다');
+  cam.camX += cam.cols + 2;
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 10, 166), '', '고른 주민이 화면 밖에 있으면 발언은 숨긴다');
+  const otherRoom = houses.find((h) => h.warp && h.floors.length && h.id !== bidA[I(P.x, P.y)])!;
+  const [x, y] = otherRoom.floors[0];
+  [cam.camX, cam.camY] = [x, y];
+  assert.equal(selectionSpeechLine({ x, y, speech }, 10, 166), '', '카메라에 잡혀도 다른 방의 직접 발언은 숨긴다');
+  [cam.camX, cam.camY] = oldCamera;
+  P.gone = oldGone;
+  assert.equal(logLines.length, before, '카드를 읽어도 기록을 추가하지 않는다');
 }
 
 // 실제로 소문을 건넨 대화에서만 주인공의 기록을 한 번 남긴다.
@@ -4301,13 +4437,13 @@ function awaitWaitForMoveReset() {
 
   rumor('경비병이 남문에서 순찰을 돈다더라.');
   const objectiveFeed = G.rumorFeed.at(-1)!;
-  objectiveSummary();
+  assert.ok(objectiveJournal().news.includes(event.text), '이미 들은 연대기는 마을 소식에서 읽을 수 있다');
   assert.equal(objectiveFeed.playerHeard, undefined);
   G.dead = false;
-  openObjectiveDialog();
-  assert.equal(objectiveFeed.playerHeard, undefined, '목표의 앞쪽 안내가 열릴 때는 소문을 기록하지 않는다');
-  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
-  assert.deepEqual(objectiveFeed.playerHeard, { day: dayOf() });
+  openObjectives();
+  assert.ok(!objectiveJournal().news.includes(objectiveFeed.t), '목표 장부는 아직 못 들은 소문을 보여 주지 않는다');
+  closePanel();
+  assert.equal(objectiveFeed.playerHeard, undefined, '목표 장부를 열고 닫아도 소문을 들은 것으로 기록하지 않는다');
 }
 
 // 같은 도둑 적발이라도 플레이어가 아는 만큼만 기록한다.
@@ -4777,6 +4913,16 @@ function awaitWaitForMoveReset() {
   const before = rumorLines();
   stepNpcCare();
   assert.ok(teller.speech?.text.includes('어제 일 들었어?'), '아침엔 어제 난 큰일을 먼저 꺼낸다');
+  const dir = D8.find(([dx, dy]) => bidA[I(teller.x + dx, teller.y + dy)] === bidA[I(teller.x, teller.y)] &&
+    canStep(teller.x, teller.y, teller.x + dx, teller.y + dy))!;
+  assert.ok(dir, '인사를 건넬 수 있는 같은 공간 한 칸');
+  [P.x, P.y] = [teller.x + dir[0], teller.y + dir[1]];
+  const facingBefore = [...(teller.facing ?? [])];
+  assert.deepEqual(playerRemarkFacing(teller, P, G.mins), dir, '아침 한마디는 가까운 주인공을 향해 그린다');
+  assert.deepEqual(npcBubbleOf(teller, G.mins), { kind: 'emotion', emotion: 'dots', tag: undefined });
+  assert.deepEqual(playerRemarkFacing(teller, { ...P, x: teller.x + 4 }, G.mins), undefined, '주인공이 멀어지면 화면 방향을 바꾸지 않는다');
+  assert.deepEqual(playerRemarkFacing(teller, P, teller.speech!.until), undefined, '인사가 끝나면 화면 방향을 바꾸지 않는다');
+  assert.deepEqual(teller.facing ?? [], facingBefore, '표시를 계산해도 실제 시야를 바꾸지 않는다');
   assert.equal(yesterday.playerHeard?.from, teller.id, '들은 것으로 남는다');
   assert.equal(rumorLines(), before + 1, '기록창 소문 한 줄');
   assert.equal(G.morningGossipDay, today);
@@ -5372,7 +5518,7 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(frontChoiceLabels(), ['가져오겠다', '왜 도와주는지 묻는다'], '학자의 제안에 답하는 선택지');
   dialogKey('1');
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
-  assert.ok(objective().includes('숲의 왕의 핵'), '[목표]에 숲의 왕의 핵이 뜬다');
+  assert.ok(objectiveJournal().main.next.includes('숲의 왕의 핵'), '[목표]에 숲의 왕의 핵이 뜬다');
   G.npcs = G.npcs.filter((n) => n !== sc);
   for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
   lordH.money = lordMoney;
@@ -5532,7 +5678,7 @@ function awaitWaitForMoveReset() {
   assert.ok(scholarObjective()?.includes('마을 회관'), '[목표]에 회관 털기');
   P.story = 'main';
   P.arm.hunger = 0;
-  assert.ok(objective().includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
+  assert.ok(objectiveJournal().main.next.includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
   P.story = 'ch6';
   G.mins = minsKeep;
   removeItem(P.inv, COOKIE, countItem(P.inv, COOKIE));
@@ -5855,6 +6001,1013 @@ function awaitWaitForMoveReset() {
   P.gear = keep.gear;
   P.body = keep.body;
   smithW.home.money = keep.smithMoney;
+}
+
+// 모든 부위 체력이 0인 몸을 또 때려도 멈추지 않는다 (집 난동이 쓰러진 사람을 거듭 때려 1,000일 시뮬이 멈췄다).
+// 난수는 다른 경우와 똑같이 한 번만 뽑는다
+{
+  const body = makeBody();
+  for (const [part] of PARTS) body[part].hp = 0;
+  const r = hurt(body, 2);
+  assert.ok(r.dead && !r.lost, '맞을 부위가 없으면 죽은 것으로 돌려줘야 함');
+  assert.ok(PARTS.every(([part]) => body[part].hp === 0), '체력이 0 밑으로 내려가지 않아야 함');
+}
+
+// 공방과 의원은 제 곳간의 재료를 쓰고, 모자라면 만들거나 돌볼 수 있는 양이 줄어든다.
+{
+  initVillage();
+  P.story = 'free';
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const carpenter = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const tailor = G.npcs.find((n) => n.job === '재봉사')!;
+  const startStock = [
+    [smith.home, { oreIron: 120, oreCoal: 360 }],
+    [carpenter.home, { wood: 240 }],
+    [doctor.home, { herbHenbane: 360 }],
+    [tailor.home, { fiberLinen: 240 }],
+  ] as const;
+  for (const [home, expected] of startStock) {
+    for (const [id, qty] of Object.entries(expected)) assert.equal(home.goods?.[id], qty, '새 마을의 장인 시작 재고');
+  }
+  assert.equal(G.artisanStockSeeded, true);
+
+  for (const h of houses) h.money = 30;
+  tailor.jailedUntil = G.mins + 1;
+  smith.home.goods = { oreIron: 1, oreCopper: 1, oreTin: 1, oreCoal: 3 };
+  carpenter.home.goods = { wood: 2, stone: 2, logOak: 1, logPine: 1 };
+  const craft = (day: number) => stepTradeEconomy(day, 13 * 60 + 30);
+  craft(1);
+  assert.deepEqual(smith.home.goods, { oreCopper: 1, oreTin: 1, tool: 1 }, '철 한 개로 농기구 하나, 석탄 세 개로 정비 세 곳');
+  assert.equal(smith.dailyPay, 6);
+  assert.deepEqual(carpenter.home.goods, { stone: 2, logOak: 1, logPine: 1 }, '돌보다 잡목을 먼저 두 개 사용');
+  assert.equal(carpenter.dailyPay, 6);
+  smith.home.goods.oreCoal = 1;
+  craft(2);
+  assert.deepEqual(smith.home.goods, { oreTin: 1, tool: 2 }, '구리가 주석에 앞서고 남은 석탄을 사용');
+  assert.equal(smith.dailyPay, 10, '석탄 정비 한 곳 뒤 손으로 한 곳을 더 정비');
+  assert.deepEqual(carpenter.home.goods, { logOak: 1, logPine: 1 }, '통나무보다 돌을 먼저 사용');
+  craft(3);
+  assert.deepEqual(smith.home.goods, { tool: 3 }, '마지막 주석으로 농기구 제작');
+  assert.equal(smith.dailyPay, 12, '석탄이 처음부터 없으면 한 곳만 정비');
+  assert.deepEqual(carpenter.home.goods, {}, '잡목과 돌이 없으면 통나무 사용');
+  smith.home.goods.tool = 1;
+  const carpenterPay = carpenter.dailyPay!;
+  craft(4);
+  assert.equal(smith.home.goods.tool, 1, '광석이 없으면 재고가 세 개 미만이어도 제작하지 않는다');
+  assert.equal(carpenter.dailyPay, carpenterPay + 3, '수리 재료가 없으면 한 곳만 수리');
+  carpenter.home.goods = { logOak: 1, logPine: 2, logMaple: 1 };
+  craft(5);
+  assert.deepEqual(carpenter.home.goods, { logPine: 1, logMaple: 1 }, '통나무는 낮은 가격부터, 동가면 이름 순서');
+
+  const patient = G.npcs.find((n) => n.home !== doctor.home)!;
+  const torso = patient.body.몸통;
+  torso.hp = torso.max - 4;
+  doctor.home.goods = { herbHenbane: 1, herbMushroom: 2, herbPoppy: 1 };
+  const clinic = (day: number) => stepTradeEconomy(day, 16 * 60);
+  const doctorMoney = doctor.home.money;
+  clinic(1);
+  assert.equal(torso.hp, torso.max - 2, '약초를 쓰면 체력 2 회복');
+  assert.equal(doctor.home.money, doctorMoney + 6, '진료 한 명과 상비약·검진 한 집');
+  assert.deepEqual(doctor.home.goods, { herbMushroom: 1, herbPoppy: 1 }, '진료와 검진 모두 싼 약초를 이름 순으로 하나씩 사용');
+  doctor.home.goods = {};
+  clinic(2);
+  assert.equal(torso.hp, torso.max - 1, '약초 없이도 체력 1 회복');
+  assert.equal(doctor.home.money, doctorMoney + 9, '약초가 없으면 진료비만 받는다');
+  clinic(3);
+  clinic(4);
+  assert.equal(doctor.home.money, doctorMoney + 12, '약초도 환자도 없으면 검진 수입이 없다');
+
+  for (const h of houses) {
+    h.money = 0;
+    h.goods = {};
+  }
+  generalStore.goods = {};
+  tailor.jailedUntil = undefined;
+  tailor.home.goods = { fiberGrass: 1, fiberHemp: 1, fiberLinen: 1, fiberRamie: 1 };
+  const crafted = G.econStats.craftedGoods;
+  craft(6);
+  assert.deepEqual(tailor.home.goods, { fiberLinen: 1, fiberRamie: 1, cloth: 1 }, '풀과 동가에서 먼저인 대마를 써 천 하나만 제작');
+  assert.equal(G.econStats.craftedGoods, crafted + 1);
+  tailor.home.goods = { fiberLinen: 1, cloth: 1 };
+  craft(7);
+  assert.deepEqual(tailor.home.goods, { fiberLinen: 1, cloth: 1 }, '섬유가 하나면 쓰지 않는다');
+  assert.equal(G.econStats.craftedGoods, crafted + 1);
+
+  const key = 'midas-deungjan-v15';
+  saveGame();
+  const old = JSON.parse(localStorage.getItem(key)!);
+  const smithIdx = B.indexOf(smith.home);
+  delete old.artisanStockSeeded;
+  for (const [home] of startStock) old.houses[B.indexOf(home)].goods = {};
+  old.houses[smithIdx].goods = { oreIron: 4 };
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  assert.equal(G.artisanStockSeeded, true, '옛 저장을 보충한 표시');
+  for (const [home, expected] of startStock) {
+    for (const [id, qty] of Object.entries(expected)) assert.equal(home.goods?.[id], qty + (id === 'oreIron' ? 4 : 0), '옛 재고에 시작 수량을 더한다');
+    home.goods = {};
+  }
+  saveGame();
+  assert.equal(JSON.parse(localStorage.getItem(key)!).artisanStockSeeded, true);
+  loadGame();
+  for (const [home] of startStock) assert.deepEqual(home.goods, {}, '이미 받은 시작 재료는 다 썼어도 다시 받지 않는다');
+
+  old.npcs = old.npcs.filter((n: { job: string }) => n.job !== carpenter.job);
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  assert.deepEqual(carpenter.home.goods, {}, '해당 장인이 사라진 집에는 시작 재료를 주지 않는다');
+}
+
+// 경제 3단계: 장인 곳간의 재료 묶음이 열흘 몫 이하로 줄면 사는 값이 오르고(품귀 +50%, 바닥이면 급구 ×2), 장인이 대화로 알린다
+{
+  initVillage();
+  P.story = 'free';
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const carpenter = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const tailor = G.npcs.find((n) => n.job === '재봉사')!;
+  const farmer = G.npcs.find((n) => !JOB_MATERIALS[n.job])!;
+
+  // 시작 재고는 묶음마다 하루 최대 사용량 × 120일이다
+  for (const [job, stock] of Object.entries(ARTISAN_START_STOCK)) {
+    for (const group of JOB_MATERIALS[job]) assert.equal(materialStock(stock, group), MATERIAL_DAILY_USE[group] * 120, `${job} ${group} 시작 재고`);
+  }
+  for (const n of [smith, carpenter, doctor, tailor]) {
+    assert.deepEqual(artisanShortages(n), [], '시작 재고로는 품귀가 아니다');
+    assert.equal(shortageSaleTag(n), '');
+    assert.equal(withShortageLine('“어서 와.”', n), '“어서 와.”', '넉넉하면 첫마디 그대로');
+  }
+  assert.deepEqual(artisanShortages(farmer), [], '장인이 아니면 품귀를 말하지 않는다');
+
+  // 단계 문턱: 0이면 급구, 열흘 몫 이하이면 품귀
+  assert.equal(materialTierAt(0, 'tool'), 2);
+  assert.equal(materialTierAt(1, 'tool'), 1);
+  assert.equal(materialTierAt(10, 'tool'), 1);
+  assert.equal(materialTierAt(11, 'tool'), 0);
+  assert.equal(materialTierAt(30, 'forging'), 1);
+  assert.equal(materialTierAt(31, 'forging'), 0);
+
+  // 묶음 안의 재료는 서로 대신 쓰므로 합계로 센다
+  smith.home.goods = { oreCopper: 6, oreTin: 5, oreCoal: 100 };
+  assert.deepEqual(artisanShortages(smith), [], '구리·주석 합계가 열흘 몫을 넘으면 쇠광석 품귀가 아니다');
+  smith.home.goods = { oreIron: 3 };
+  assert.equal(shortageSaleTag(smith), ' · 쇠광석 품귀 +50%, 석탄 급구 ×2');
+  const smithTalk = withShortageLine('“어서 와.”', smith);
+  assert.ok(smithTalk.startsWith('“어서 와.” “') && smithTalk.includes('쇠광석이 떨어져 간다') && smithTalk.includes('석탄이 다 떨어졌어'), smithTalk);
+  tailor.home.goods = {};
+  assert.equal(shortageSaleTag(tailor), ' · 섬유 급구 ×2');
+  tailor.home.goods = { fiberGrass: 5 };
+  assert.equal(shortageSaleTag(tailor), ' · 섬유 품귀 +50%', '풀도 섬유 묶음에 든다');
+
+  // 값은 하나씩 넘길 때의 곳간 수로 정한다: 철광석(6닢) 12개를 빈 곳간에 팔면 1개 ×2, 10개 ×1.5, 마지막 1개는 보통 값
+  smith.home.goods = { oreCoal: 100 };
+  smith.home.money = 10000;
+  P.inv = P.inv.filter((it) => !ORE_PRICES[it.id]);
+  assert.ok(addItem(P.inv, 'oreIron', 12));
+  const wallet = G.money;
+  const res = sellGathered(P, smith, ORE_PRICES, '광석');
+  assert.ok(res.ok);
+  assert.equal(G.money, wallet + 12 + 10 * 9 + 6, '모자란 만큼만 품귀 값');
+  assert.equal(smith.home.money, 10000 - 108);
+  assert.equal(smith.home.goods.oreIron, 12);
+  assert.ok(res.msg.includes('36닢을 더 쳐 줬다'), res.msg);
+  assert.equal(shortageSaleTag(smith), '', '열흘 몫을 넘기면 품귀가 풀린다');
+  assert.ok(addItem(P.inv, 'oreIron', 2));
+  const plain = sellGathered(P, smith, ORE_PRICES, '광석');
+  assert.equal(G.money, wallet + 108 + 12, '넉넉해진 뒤에는 보통 값');
+  assert.ok(!plain.msg.includes('더 쳐 줬다'));
+
+  // 집 돈 한도는 그대로: 잡목(1닢)은 급구·품귀 모두 2닢. 3닢 있는 목수는 하나만 산다
+  carpenter.home.goods = {};
+  carpenter.home.money = 3;
+  P.inv = P.inv.filter((it) => !CARPENTER_BUYS[it.id]);
+  assert.ok(addItem(P.inv, 'wood', 5));
+  const w2 = G.money;
+  assert.ok(sellGathered(P, carpenter, CARPENTER_BUYS, '나무나 돌').ok);
+  assert.equal(G.money, w2 + 2);
+  assert.equal(carpenter.home.money, 1);
+  assert.equal(countItem(P.inv, 'wood'), 4, '돈이 모자라 못 판 잡목은 가방에 남는다');
+  assert.deepEqual(carpenter.home.goods, { wood: 1 });
+
+  // 의원: 가방에 약초가 없어도 약초가 모자라면 대화가 열려 먼저 말하고, 파는 선택지는 없다
+  G.mysteryEnd = 'silent';
+  P.wantedLevel = 0;
+  P.form = 'human';
+  P.inv = P.inv.filter((it) => !HERB_PRICES[it.id]);
+  doctor.home.goods = {};
+  doctor.key = 'work';
+  G.sel = doctor;
+  P.x = doctor.x;
+  P.y = doctor.y + 1;
+  P.facing = [0, -1];
+  const herbGoal = `supply-${doctor.id}-clinic`;
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '직접 듣기 전에는 약초 품귀를 목표로 띄우지 않는다');
+  talk();
+  assert.equal(dialogOpen(), true, '약초가 모자란 의원은 약초 없이도 대화창을 연다');
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === herbGoal && goal.next.includes('[약초를 판다]')));
+  const docLabels = frontChoiceLabels();
+  assert.ok(!docLabels.some((l) => l.startsWith('약초를 판다')), docLabels.join(' | '));
+  assert.ok(docLabels.includes('다른 이야기를 한다'), '보통 대화로 넘어갈 수 있다');
+  dialogKey(String(docLabels.indexOf('그만 간다') + 1));
+  assert.equal(dialogOpen(), false, '그만 가면 대화창이 닫힌다');
+  assert.ok(addItem(P.inv, 'herbHenbane', 2));
+  talk();
+  assert.ok(frontChoiceLabels().includes('약초를 판다 · 약초 급구 ×2'), frontChoiceLabels().join(' | '));
+  dialogKey(String(frontChoiceLabels().indexOf('그만 간다') + 1));
+  assert.equal(dialogOpen(), false);
+  const savesBefore = localStorage.getItem('midas-deungjan-v15');
+  saveGame();
+  const savedGoals = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  assert.deepEqual(savedGoals.P.knownArtisanShortages[doctor.id], ['clinic']);
+  loadGame();
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === herbGoal), '직접 들은 품귀가 저장에서 이어진다');
+  const learnedDoctor = G.npcs.find((n) => n.id === doctor.id)!;
+  learnedDoctor.home.goods = { herbHenbane: 31 };
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '재고가 차면 납품 목표를 숨긴다');
+  delete savedGoals.P.knownArtisanShortages;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(savedGoals));
+  loadGame();
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '옛 저장에는 모르는 품귀를 채워 넣지 않는다');
+  if (savesBefore === null) localStorage.removeItem('midas-deungjan-v15');
+  else localStorage.setItem('midas-deungjan-v15', savesBefore);
+}
+
+// 쓰러짐: 난동에 맞아 머리나 몸통이 0이 되면 쓰러지고, 사흘 안에 의원이 약초로 일으키지 못하면 죽는다
+{
+  initVillage();
+  P.story = 'free';
+  for (const n of G.npcs) n.trauma = 0;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const home = houses.find((h) => h !== P.home && h !== doctor.home && !h.visitor && family(h).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+  const [rampager, victim] = family(home).filter((m) => m.job !== '아이' && !m.outsider);
+  const roomBid = B.indexOf(home);
+  for (const n of G.npcs) {
+    if (n !== rampager && n !== victim && bidA[I(n.x, n.y)] === roomBid) [n.x, n.y] = innH.floors[0];
+  }
+  [rampager.x, rampager.y] = home.floors[0];
+  [victim.x, victim.y] = home.floors[1] ?? home.floors[0];
+  // 맞을 수 있는 곳은 머리·몸통뿐이고 둘 다 1이라, 한 대면 쓰러진다
+  for (const [part] of PARTS) victim.body[part].hp = part === '머리' || part === '몸통' ? 1 : 0;
+  const oldPath = roadPath(victim.x, victim.y, ...innH.door)!;
+  assert.ok(oldPath.length > 1, '걸어갈 수 있는 기존 길이 있어야 함');
+  victim.path = oldPath.slice();
+  rampager.tavernSlot = undefined;
+  let d = dayOf();
+  const tantrumDay = (from: number) => {
+    let k = from;
+    while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, k) !== 'tantrum') k++;
+    return k;
+  };
+  rampager.trauma = 100;
+  d = tantrumDay(d);
+  G.mins += (d - dayOf()) * 1440;
+  stepHomeBreakdowns(d);
+  assert.ok(isDowned(victim.body), '머리나 몸통이 0이 되어 쓰러져야 함');
+  assert.equal(victim.downSince, d, '쓰러진 날이 적혀야 함');
+  assert.ok(G.npcs.includes(victim), '쓰러졌다고 바로 죽지는 않는다');
+  assert.deepEqual(victim.path, [], '쓰러지는 순간 가던 길을 버린다');
+  const collapseRumor = rumors.at(-1)!;
+  assert.match(collapseRumor.t, /맞고 쓰러져/);
+  assert.equal(collapseRumor.houseIdx, roomBid, '전역 쓰러짐 소문에 피해자 가구를 남긴다');
+  assert.equal(G.rumorFeed.find((r) => r.t === collapseRumor.t)?.houseIdx, roomBid, '피드에도 같은 가구를 남긴다');
+
+  // 쓰러진 사람은 다시 맞지 않는다: 방에 쓰러진 사람뿐이면 아무도 맞지 않는다
+  const bodyBefore = JSON.stringify(victim.body);
+  rampager.trauma = 100;
+  const d2 = tantrumDay(d + 1);
+  G.mins += (d2 - dayOf()) * 1440;
+  stepHomeBreakdowns(d2);
+  assert.equal(JSON.stringify(victim.body), bodyBefore, '쓰러진 사람은 난동 대상이 아니다');
+  // 쓰러진 사람은 난동을 부리지도 않는다
+  victim.trauma = 100;
+  victim.tavernSlot = undefined;
+  const rampBody = JSON.stringify(rampager.body);
+  rampager.trauma = 0;
+  stepHomeBreakdowns(d2);
+  assert.equal(JSON.stringify(rampager.body), rampBody, '쓰러진 사람은 난동을 부리지 못한다');
+  victim.trauma = 0;
+
+  // 옛 저장이나 재계산에서 경로가 남아 있어도 두 이동 경로 모두 막힌다
+  for (const part of ['왼다리', '오른다리'] as const) victim.body[part].hp = victim.body[part].max;
+  victim.path = oldPath.slice();
+  const downedSpot: [number, number] = [victim.x, victim.y];
+  const residents = G.npcs;
+  G.npcs = [victim]; // 다른 주민이 통로를 막아 테스트가 통과하지 않게 한다
+  finishWalkingTurn();
+  G.npcs = residents;
+  assert.deepEqual([victim.x, victim.y], downedSpot, '턴 사이에 남아 있던 길을 걷지 않는다');
+  stepNpc(victim, hourOf());
+  assert.deepEqual([victim.x, victim.y], downedSpot, '세계 턴에서도 새 목적지로 걷지 않는다');
+  assert.equal(victim.label, '쓰러져 있다');
+  assert.deepEqual(victim.path, []);
+
+  const tavernVictim = G.npcs.find((n) => n !== victim && n.home !== innH && !n.outsider &&
+    !['여관 주인', '조리사', '제빵사', '아이', '현자'].includes(n.job))!;
+  const tavernSpot: [number, number] = [tavernVictim.x, tavernVictim.y];
+  const torsoHp = tavernVictim.body.몸통.hp;
+  tavernVictim.body.몸통.hp = 0;
+  tavernVictim.trauma = 100;
+  tavernVictim.tavernSlot = undefined;
+  [tavernVictim.x, tavernVictim.y] = innH.floors[0];
+  let tavernDay = d2;
+  while (breakdownOf(tavernVictim, tavernDay) !== 'tantrum') tavernDay++;
+  stepTavernVisit(tavernVictim, tavernDay);
+  assert.equal(tavernVictim.tavernSlot, undefined, '쓰러진 사람은 여관 행동을 시작하지 않는다');
+  assert.equal(tavernVictim.trauma, 100, '여관에서 난동을 부리지 않는다');
+  tavernVictim.body.몸통.hp = torsoHp;
+  tavernVictim.trauma = 0;
+  [tavernVictim.x, tavernVictim.y] = tavernSpot;
+
+  // 사흘이 차기 전에는 살아 있다
+  victim.downSince = d2;
+  stepDownedDeaths(d2 + DOWNED_DAYS - 1);
+  assert.ok(G.npcs.includes(victim), '사흘 전에는 죽지 않는다');
+
+  // 의원: 약초가 없으면 일으키지 못한다
+  const cd = d2 + 1;
+  G.mins += (cd - dayOf()) * 1440;
+  doctor.trauma = 0;
+  doctor.otDay = cd;
+  // 의원은 의원 1층에 누운 사람만 본다 (누군가 업어 와야 한다: village/downedHelp.ts)
+  doctor.home.goods = { herbHenbane: 1 };
+  victim.home.money = 20;
+  stepTradeEconomy(cd, 16 * 60);
+  assert.ok(isDowned(victim.body), '의원 밖에 쓰러진 사람은 약초가 있어도 16시 진료에서 보지 않는다');
+  [victim.x, victim.y] = workFloors(clinicH)[0];
+  doctor.home.goods = {};
+  stepTradeEconomy(cd, 16 * 60);
+  assert.ok(isDowned(victim.body), '약초가 없으면 쓰러진 사람을 일으키지 못한다');
+  assert.equal(victim.home.money, 20, '일으키지 못했으면 돈도 받지 않는다');
+  // 쓰러진 사람은 일과 이름이 여관 모임으로 남아 있어도 어울리지 못한다 (일상 만남·시비 후보 모두 canSocializeNow로 거른다)
+  for (const key of ['tavern', 'eve']) {
+    victim.key = key;
+    assert.equal(canSocializeNow(victim), false, '쓰러진 사람은 ' + key + ' 일과여도 교류 후보가 아니다');
+  }
+  // 약초가 있으면 쓰러진 사람부터 일으키고 약초 하나를 쓴다
+  victim.path = oldPath.slice();
+  victim.key = 'hurt';
+  victim.plan = { key: 'hurt', zone: 'inn' };
+  victim.anchor = innH.door;
+  doctor.home.goods = { herbHenbane: 1 };
+  stepTradeEconomy(cd, 16 * 60);
+  assert.ok(!isDowned(victim.body), '약초가 있으면 일으킨다');
+  assert.deepEqual([victim.body.머리.hp, victim.body.몸통.hp].sort(), [1, 2], '0이던 부위만 2로 올리고, 맞지 않은 부위는 그대로');
+  assert.equal(victim.downSince, undefined, '일어나면 쓰러진 날을 지운다');
+  assert.equal(doctor.home.goods.herbHenbane, undefined, '약초 하나를 쓴다');
+  assert.equal(victim.home.money, 17, '약값 3닢');
+  assert.deepEqual(victim.path, [], '치료 직후에는 예전 길을 이어 걷지 않는다');
+  assert.equal(victim.plan, null, '치료 뒤에는 일과를 다시 잡는다');
+  G.foes = [];
+  stepNpc(victim, 16);
+  assert.equal(victim.plan?.zone, 'bed', '일어난 주민은 현재 부상에 맞는 일과로 복귀한다');
+  const healedKey = victim.key;
+  victim.key = 'tavern';
+  assert.equal(canSocializeNow(victim), true, '의원이 일으킨 뒤에는 다시 어울릴 수 있다');
+  victim.key = healedKey;
+
+  // 옛 저장처럼 날이 적히지 않은 쓰러진 사람은 오늘부터 센다
+  const other = G.npcs.find((n) => n !== victim && n !== rampager && n !== doctor && n.job !== '아이' && n.home !== P.home)!;
+  other.body.몸통.hp = 0;
+  delete other.downSince;
+  stepDownedDeaths(cd);
+  assert.equal(other.downSince, cd, '날이 없으면 오늘부터 센다');
+  saveGame();
+  loadGame();
+  const otherLoaded = G.npcs.find((n) => n.id === other.id)!;
+  assert.equal(otherLoaded.downSince, cd, '저장하고 불러와도 쓰러진 날이 남는다');
+  assert.equal(G.rumorFeed.find((r) => r.t === collapseRumor.t)?.houseIdx, roomBid, '불러온 피드에서도 쓰러짐 소문의 가구가 남는다');
+  // 사흘째 결산에서 숨이 멎고 시신이 남는다
+  stepDownedDeaths(cd + DOWNED_DAYS);
+  assert.ok(!G.npcs.some((n) => n.id === other.id), '사흘이 지나면 죽는다');
+  assert.ok(G.corpses.some((c) => c.name === other.name && c.cause === '쓰러진 채 일어나지 못하고'), '시신이 남는다');
+
+  const deathRumor = rumors.at(-1)!;
+  const deathFeed = G.rumorFeed.at(-1)!;
+  const deathHouse = B.indexOf(otherLoaded.home);
+  assert.match(deathRumor.t, /끝내 일어나지 못했대/);
+  assert.equal(deathRumor.houseIdx, deathHouse, '전역 사망 소문에 피해자 가구를 남긴다');
+  assert.equal(deathFeed.houseIdx, deathHouse, '피드에도 같은 가구를 남긴다');
+
+  G.chronicle = [];
+  G.rumorFeed = [deathFeed];
+  rumors.splice(0, rumors.length, deathRumor);
+  const kinSpeaker = { ...otherLoaded, home: B[deathHouse] };
+  const neighbor = G.npcs.find((n) => n.home !== kinSpeaker.home)!;
+  assert.equal(rumorForNpc(kinSpeaker), null, '식구는 자기 집 사망 소문을 고르지 않는다');
+  assert.equal(rumorForNpc(neighbor)?.feed, deathFeed, '다른 집은 사망 소문을 전할 수 있다');
+  assert.ok(!villageBriefingText('inn', kinSpeaker).includes(deathRumor.t), '여관 브리핑에서도 화자의 집 소문을 뺀다');
+  assert.ok(villageBriefingText('board').includes(deathRumor.t), '공개 안내판에는 소문이 나온다');
+
+  for (let i = 0; i < 48; i++) {
+    emitWitnessedRumor({ x: 0, y: 0, topic: 'other', t: `멀리서 난 마을 소식 ${i}` });
+  }
+  assert.ok(!G.rumorFeed.includes(deathFeed));
+  assert.equal(rumorForNpc(kinSpeaker), null, '피드에서 밀린 뒤에도 식구는 자기 집 소문을 고르지 않는다');
+  assert.equal(rumorForNpc(neighbor)?.fallback, deathRumor, '다른 집은 피드에서 밀린 소문도 전할 수 있다');
+
+  const oldRumor = { t: '우물가로 새 나무통이 들어왔다더라.', day: dayOf() };
+  rumors.push(oldRumor); // 가구 정보가 없는 옛 v15 저장 소문
+  saveGame();
+  loadGame();
+  assert.ok(rumors.some((r) => r.t === deathRumor.t && r.houseIdx === deathHouse), '저장 후에도 소문에 가구가 남는다');
+  assert.deepEqual(rumorForNpc({ ...kinSpeaker, home: B[deathHouse] })?.fallback, oldRumor, '불러온 뒤에도 자기 집 소문은 걸러지고 옛 소문은 읽을 수 있다');
+}
+
+// NPC끼리 이야기할 때 서로 마주보고 잠깐 선다 (units/chat.ts)
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  G.corpses = [];
+  const [a, b] = G.npcs.filter((n) => n.job !== '아이' && n.job !== '농부' && !n.outsider && !n.home.visitor).slice(0, 2);
+  let spot: [number, number] | undefined;
+  for (let y = 90; y < 160 && !spot; y++) {
+    for (let x = 110; x < 190 && !spot; x++) {
+      if ([-1, 0, 1, 2].every((dx) => pass(x + dx, y) && bidA[I(x + dx, y)] < 0)) spot = [x, y];
+    }
+  }
+  assert.ok(spot, '바깥에 빈 칸 넷이 나란한 곳이 있어야 함');
+  const [sx, sy] = spot!;
+  [a.x, a.y] = [sx, sy];
+  [b.x, b.y] = [sx + 2, sy];
+  startChat(a, b);
+  assert.deepEqual(a.facing, [1, 0], '왼쪽 사람은 오른쪽을 본다');
+  assert.deepEqual(b.facing, [-1, 0], '오른쪽 사람은 왼쪽을 본다');
+  assert.equal(a.chat?.withId, b.id);
+
+  // 이야기하는 동안은 가던 길이 있어도 걷지 않고 상대를 본다
+  a.path = [I(sx - 1, sy)];
+  a.facing = [-1, 0];
+  stepNpc(a, hourOf());
+  assert.deepEqual([a.x, a.y], [sx, sy], '이야기하는 동안 제자리에 선다');
+  assert.deepEqual(a.facing, [1, 0], '다시 상대 쪽을 본다');
+  assert.ok(a.path.length > 0, '가던 길은 그대로 남는다');
+
+  // 시간이 다 되면 끝난다
+  G.mins += CHAT_MINS;
+  assert.equal(holdChat(a), false, '시간이 지나면 이야기가 끝난다');
+  assert.equal(a.chat, undefined);
+
+  // 상대가 멀어지면 끝난다
+  startChat(a, b);
+  b.x = sx + 10;
+  assert.equal(holdChat(a), false, '상대가 멀어지면 끝난다');
+  assert.equal(a.chat, undefined);
+  // 위아래로 서 있으면 앞모습과 뒷모습으로 마주본다
+  [b.x, b.y] = [sx, sy + 1];
+  startChat(a, b);
+  assert.deepEqual(a.facing, [0, 1]);
+  assert.deepEqual(b.facing, [0, -1]);
+
+  // 평소 만남: 둘 다 쉬는 중이면 멈춰 서고, 한쪽이라도 일하면 돌아보기만 한다
+  delete a.chat;
+  delete b.chat;
+  [b.x, b.y] = [sx + 2, sy];
+  a.key = 'rest';
+  b.key = 'tavern';
+  meetChat(a, b);
+  assert.equal(a.chat?.withId, b.id, '둘 다 쉬는 중(여관 모임 포함)이면 멈춰 선다');
+  assert.equal(b.chat?.withId, a.id);
+  const [first, second] = [a, b].sort((left, right) => left.id - right.id);
+  const bubblesAt = (ms: number) => [first, second].map((n) => npcBubbleOf(n, G.mins, ms));
+  const dots = { kind: 'emotion', emotion: 'dots', tag: undefined };
+  assert.deepEqual(bubblesAt(0), [dots, null], '두 주민 중 한 사람에게만 대화 그림을 띄운다');
+  assert.deepEqual(bubblesAt(999), [dots, null]);
+  assert.deepEqual(bubblesAt(1000), [null, dots], '현실 1초마다 화자를 바꾸며 평소 여관 음표도 숨긴다');
+  assert.deepEqual(bubblesAt(2000), [dots, null]);
+  const urgent = [
+    [{ ...first, body: { ...first.body, 머리: { ...first.body.머리, hp: 0 } } }, 'ko'],
+    [{ ...first, alarm: 'foe' as const }, 'shock'],
+    [{ ...first, key: 'flee2' }, 'fear'],
+    [{ ...first, key: 'fight' }, 'angry'],
+  ] as const;
+  for (const [npc, emotion] of urgent) {
+    const bubble = npcBubbleOf(npc, G.mins, 0);
+    assert.equal(bubble?.kind === 'emotion' && bubble.emotion, emotion, '급한 감정이 대화 그림보다 먼저 보인다');
+  }
+  delete a.chat;
+  delete b.chat;
+  assert.equal(npcBubbleOf(b, G.mins, 1000)?.kind, 'emotion', '대화가 끝나면 평소 그림을 보여 준다');
+  a.facing = [-1, 0];
+  b.facing = [1, 0];
+  b.key = 'f1';
+  meetChat(a, b);
+  assert.equal(a.chat, undefined, '한쪽이 일하는 중이면 멈추지 않는다');
+  assert.equal(b.chat, undefined);
+  assert.deepEqual(a.facing, [1, 0], '그래도 서로 한 번 돌아본다');
+  assert.deepEqual(b.facing, [-1, 0]);
+}
+
+// 이야기 중 이동과 상대 맞추기 (units/chat.ts): 턴 사이 걸음(walkTick)과 세계 턴(stepNpc)이 같은 판정(chatPartner)으로 멈추고,
+// 끝나면 가던 길을 잇는다. 이야기는 두 사람이 서로를 상대할 때만 성립하고, 앞선 일(잠 등)이 턴을 가져가면 끝난다
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  G.corpses = [];
+  const day = G.mins - (G.mins % 1440);
+  G.mins = day + 12 * 60;
+  const pickable = G.npcs.filter((n) => n.job !== '아이' && n.job !== '농부' && !n.outsider && !n.home.visitor && !n.follow && !n.chaseP && !n.watch && !n.plead);
+  const [a, b, c] = pickable;
+  let spot: [number, number] | undefined;
+  for (let y = 90; y < 160 && !spot; y++) {
+    for (let x = 110; x < 190 && !spot; x++) {
+      if ([0, 1, 2, 3, 4, 5, 6].every((dx) => pass(x + dx, y) && bidA[I(x + dx, y)] < 0)) spot = [x, y];
+    }
+  }
+  assert.ok(spot, '바깥에 빈 칸 일곱이 나란한 곳이 있어야 함');
+  const [sx, sy] = spot!;
+  const residents = G.npcs;
+  G.npcs = [a, b, c]; // 다른 주민이 길을 막아 테스트가 통과하지 않게 한다
+  for (const n of G.npcs) { n.key = 'rest'; delete n.chat; n.path = []; }
+  [a.x, a.y] = [sx + 3, sy];
+  [c.x, c.y] = [sx + 4, sy];
+  [b.x, b.y] = [sx + 5, sy];
+
+  // 턴 사이에도 이야기하는 동안은 가던 길(세 칸)을 남겨 둔 채 서 있는다
+  startChat(a, b);
+  a.path = [I(sx + 2, sy), I(sx + 1, sy), I(sx, sy)];
+  finishWalkingTurn();
+  assert.deepEqual([a.x, a.y], [sx + 3, sy], '이야기하는 동안 턴 사이 걸음도 멈춘다');
+  assert.equal(a.path.length, 3, '가던 길은 그대로 남는다');
+  stepNpc(a, hourOf());
+  assert.deepEqual([a.x, a.y], [sx + 3, sy], '세계 턴에서도 제자리');
+  assert.equal(a.chat?.withId, b.id, '평소 일과 자리에서는 이야기가 이어진다');
+
+  // A와 B가 이야기하던 중 A와 C의 사건이 시작되면 B는 풀려 가던 길을 간다
+  startChat(a, c);
+  assert.equal(a.chat?.withId, c.id);
+  assert.equal(b.chat, undefined, '새 이야기를 시작하면 옛 상대의 이야기도 풀린다');
+  b.chat = { withId: a.id, until: G.mins + CHAT_MINS }; // 옛 저장처럼 한쪽만 남은 기록
+  assert.equal(chatPartner(b), undefined, '상대가 다른 사람과 이야기하면 성립하지 않는다');
+  assert.equal(holdChat(b), false);
+  b.chat = { withId: a.id, until: G.mins + CHAT_MINS };
+  b.path = [I(sx + 6, sy), I(sx + 5, sy)];
+  finishWalkingTurn();
+  assert.deepEqual([b.x, b.y], [sx + 6, sy], 'B는 혼자 멈춰 서 있지 않는다');
+  assert.deepEqual([a.x, a.y], [sx + 3, sy], 'A는 C와 이야기하는 동안 그대로 선다');
+
+  // 이미 이야기하는 사람은 새 일상 만남에 끼지 않는다
+  for (const n of G.npcs) for (const o of G.npcs) if (n !== o) ensureNpcRel(n, o.id, o.name).score = 50;
+  [b.x, b.y] = [sx + 5, sy];
+  for (let seed = 1; seed <= 10; seed++) {
+    startChat(a, c);
+    for (const n of G.npcs) for (const o of G.npcs) if (n !== o) ensureNpcRel(n, o.id, o.name).lastMins = -9999;
+    seedEvents(seed);
+    stepNpcSocial(G.mins % 1440); // 하루 안의 분을 받는다
+    assert.equal(a.chat?.withId, c.id, '이야기하는 A는 새 만남에 끌려가지 않는다');
+    assert.equal(c.chat?.withId, a.id);
+    assert.notEqual(ensureNpcRel(b, a.id, a.name).lastMins, G.mins, 'B와 이야기 중인 A의 만남이 생기지 않는다');
+    assert.notEqual(ensureNpcRel(b, c.id, c.name).lastMins, G.mins, 'B와 이야기 중인 C의 만남이 생기지 않는다');
+  }
+  assert.ok(inChat(a) && inChat(c) && !inChat(b));
+
+  // 이야기가 끝나면 가던 길을 이어 걷는다
+  G.mins += CHAT_MINS;
+  finishWalkingTurn();
+  assert.ok(a.x < sx + 3, '이야기가 끝나면 남겨 둔 길을 이어 간다');
+
+  // 쓰러지면 하던 이야기가 끝나고 상대도 풀린다
+  [a.x, a.y] = [sx + 3, sy];
+  a.path = [];
+  startChat(a, c);
+  const torso = c.body.몸통.hp;
+  c.body.몸통.hp = 0;
+  assert.equal(chatPartner(a), undefined, '상대가 쓰러지면 이야기는 성립하지 않는다');
+  stepNpc(c, hourOf());
+  assert.equal(c.chat, undefined, '쓰러진 사람의 이야기는 끝난다');
+  assert.equal(a.chat, undefined, '상대도 풀린다');
+  c.body.몸통.hp = torso;
+
+  // 잠처럼 평소 일과보다 앞선 일이 턴을 가져가면 이야기가 끝난다
+  const sleeper = pickable.find((n) => plan(n, 23).key === 'sleep');
+  assert.ok(sleeper, '밤 11시에 자는 주민이 있어야 함');
+  const mate = pickable.find((n) => n !== sleeper)!;
+  G.npcs = [sleeper!, mate];
+  G.mins = day + 23 * 60;
+  [sleeper!.x, sleeper!.y] = [sx + 3, sy];
+  [mate.x, mate.y] = [sx + 4, sy];
+  startChat(sleeper!, mate);
+  stepNpc(sleeper!, 23);
+  assert.equal(sleeper!.chat, undefined, '잠자리로 가는 턴에는 이야기를 끝낸다');
+  assert.equal(mate.chat, undefined, '상대도 풀려 혼자 서 있지 않는다');
+  G.npcs = residents;
+}
+
+
+// 귀가 중 주인공이 길을 막으면 목적지를 유지해 우회하거나, 다른 길이 없는 문을 지나간다.
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  const resident = G.npcs.find((n) => n.home.warp && plan(n, 23).key === 'sleep')!;
+  assert.ok(resident, '워프 집으로 귀가하는 주민이 있어야 함');
+  G.npcs = [resident];
+  G.mins = dayOf() * 1440 + 23 * 60;
+  resident.plan = { key: 'sleep', zone: 'bed' };
+  resident.key = 'goSleep';
+
+  const at = (x: number, y: number): Pos => [30 + x, 30 + y];
+  const before = new Map<number, number>();
+  for (let y = 1; y <= 5; y++) for (let x = 0; x <= 6; x++) {
+    const cell = I(...at(x, y));
+    before.set(cell, tile[cell]);
+    tile[cell] = WALL;
+  }
+  for (let x = 1; x <= 5; x++) {
+    tile[I(...at(x, 2))] = SOIL;
+    tile[I(...at(x, 4))] = SOIL;
+  }
+  tile[I(...at(1, 3))] = SOIL;
+  tile[I(...at(5, 3))] = SOIL;
+
+  const streetEnd = at(5, 2);
+  [resident.x, resident.y] = at(1, 2);
+  [P.x, P.y] = at(2, 2);
+  resident.anchor = streetEnd;
+  resident.path = roadPath(resident.x, resident.y, ...streetEnd)!;
+  assert.equal(resident.path[0], I(P.x, P.y), '원래 귀가 경로에 주인공이 서 있다');
+  stepNpc(resident, 23);
+  assert.deepEqual([resident.x, resident.y], at(1, 2), '한 박자는 길이 열리기를 기다린다');
+  const blocked = I(P.x, P.y);
+  for (let i = 0; i < 12 && resident.path.length; i++) {
+    stepNpc(resident, 23);
+    assert.notEqual(I(resident.x, resident.y), blocked, '우회로가 있으면 주인공 칸을 밟지 않는다');
+  }
+  assert.deepEqual([resident.x, resident.y], streetEnd, '같은 목적지에 실제로 도착한다');
+  assert.deepEqual(resident.anchor, streetEnd, '우회가 침대 목적지를 바꾸지 않는다');
+  for (const [cell, value] of before) tile[cell] = value;
+
+  const home = resident.home;
+  const exit = home.warp!.exit;
+  const bed = home.beds?.[0] ?? firstOpenFloor(home);
+  [resident.x, resident.y] = home.door;
+  [P.x, P.y] = exit;
+  resident.key = 'goSleep';
+  resident.anchor = bed;
+  resident.path = roadPath(resident.x, resident.y, ...bed)!;
+  assert.equal(resident.path[0], I(...exit), '실제 집의 워프 출구가 막혀 있다');
+  stepNpc(resident, 23);
+  assert.deepEqual([resident.x, resident.y], home.door, '문이 막혔을 때 즉시 통과하지 않는다');
+  const steps: [number, number, number, string | null][] = [];
+  for (let i = 0; i < 30 && resident.key !== 'sleep'; i++) {
+    stepNpc(resident, 23);
+    steps.push([resident.x, resident.y, resident.path.length, resident.key]);
+  }
+  assert.equal(resident.key, 'sleep', `다른 길이 없는 문도 유한한 대기 뒤 지나가 잠든다 ${JSON.stringify({ steps, bed, exit, door: home.door })}`);
+  assert.deepEqual([P.x, P.y], exit, '주인공 위치는 그대로다');
+
+  [resident.x, resident.y] = home.door;
+  resident.key = 'goSleep';
+  resident.path = roadPath(resident.x, resident.y, ...bed)!;
+  stepNpc(resident, 23);
+  [P.x, P.y] = outsideOf(home);
+  stepNpc(resident, 23);
+  assert.deepEqual([resident.x, resident.y], exit, '주인공이 비켜서면 대기 중이던 경로를 바로 이어 걷는다');
+}
+
+// 집 난동 기록도 목격·청취 규칙을 따른다 (village/tradeEconomy.ts handleBreakdown, village/awareness.ts):
+// 같은 방에서 보면 이름과 까닭까지, 문 밖에서 소리만 들리면 어디서 났는지만, 들리는 거리 밖이면 기록창에 남기지 않고 소문으로만 퍼진다
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  for (const n of G.npcs) n.trauma = 0;
+  const home = houses.find((h) => h !== P.home && !h.visitor && h.warp && !indoor(...outsideOf(h)) &&
+    family(h).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+  assert.ok(home, '식구 둘 이상이 사는 워프 집이 있어야 함');
+  const [rampager, other] = family(home).filter((m) => m.job !== '아이' && !m.outsider);
+  const roomBid = B.indexOf(home);
+  for (const n of G.npcs) {
+    if (n !== rampager && n !== other && bidA[I(n.x, n.y)] === roomBid) [n.x, n.y] = innH.floors[0];
+  }
+  const [ox, oy] = outsideOf(home);
+  const dir = ox > HEAR + 5 ? -1 : 1;
+  const heardLine = `멀리서 ${home.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`;
+  let d = dayOf();
+  for (const mode of ['seen', 'heard', 'far'] as const) {
+    [rampager.x, rampager.y] = home.floors[0];
+    [other.x, other.y] = home.floors[1] ?? home.floors[0];
+    for (const [part] of PARTS) other.body[part].hp = other.body[part].max;
+    delete other.downSince;
+    rampager.tavernSlot = undefined;
+    d += 1;
+    while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
+    G.mins += (d - dayOf()) * 1440;
+    rampager.trauma = 100;
+    if (mode === 'seen') {
+      [P.x, P.y] = home.floors[2] ?? home.floors[0];
+      [cam.camX, cam.camY] = [rampager.x - 3, rampager.y - 3];
+    } else {
+      P.x = ox + (mode === 'heard' ? 26 : HEAR + 5) * dir;
+      P.y = oy;
+      [cam.camX, cam.camY] = [P.x - (dir < 0 ? cam.cols - 2 : 2), P.y];
+    }
+    assert.equal(awareOf(rampager.x, rampager.y, 'sound'), mode === 'far' ? null : mode, `${mode}: 위치 맞추기`);
+    const lastBefore = logLines.at(-1); // 기록창은 300줄 한도라 길이 대신 직전 마지막 줄로 새 줄을 가린다
+    const feed = G.rumorFeed.length;
+    stepHomeBreakdowns(d);
+    const added = logLines.slice(lastBefore ? logLines.lastIndexOf(lastBefore) + 1 : 0).map((l) => l.t);
+    if (mode === 'seen') {
+      assert.ok(added.some((t) => t.includes('울분을 참지 못하고 세간을 집어던진다')), '같은 방에서 보면 누가 왜 난동을 부리는지 기록한다');
+    } else if (mode === 'heard') {
+      assert.ok(added.includes(heardLine), '소리만 들리면 어디서 났는지만 알린다');
+      assert.ok(!added.some((t) => t.includes(rampager.name) || t.includes('세간을 집어던진다')), '소리만 들으면 누가 왜 그랬는지 기록하지 않는다');
+    } else {
+      assert.ok(!added.some((t) => t.includes(rampager.name) || t.includes('세간을 집어던진다') || t === heardLine), '들리지도 않는 난동은 기록창에 바로 남지 않는다');
+    }
+    assert.ok(G.rumorFeed.length > feed && G.rumorFeed.slice(feed).some((r) => r.t.includes(rampager.name)), `${mode}: 자세한 이야기는 소문으로 퍼진다`);
+  }
+}
+
+// 우물 펌프: 주인공 집 앞 밭과 마을 밭 곁의 우물 칸에 Farm 펌프를 그린다(render/render.ts). 농부는 이 칸에서 물을 긷는다(farmEconomy.ts nearestWell)
+{
+  assert.ok(assetCfg.world.farmProps?.out && assetCfg.world.farmPropsShadow?.out, 'Farm 소품 그림이 assets.json에 있어야 펌프를 그린다');
+  const nearField = ([wx, wy]: [number, number], kinds: number[]) => {
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (kinds.includes(tile[I(wx + dx, wy + dy)])) return true;
+    return false;
+  };
+  assert.equal(tile[I(...homeWell)], WELL_TILE, '주인공 집 앞 우물 칸');
+  assert.ok(!pass(...homeWell), '우물 칸은 막혀 있다');
+  assert.ok(nearField(homeWell, [HOME_FIELD_TILE, FIELD_TILE, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS]), '주인공 집 우물은 (버려진 밭을 포함한) 집 앞 밭 바로 곁에 있다');
+  assert.ok(villageWells.length >= 1, '마을 밭 우물이 있어야 함');
+  for (const w of villageWells) {
+    assert.equal(tile[I(...w)], WELL_TILE);
+    assert.ok(nearField(w, [FIELD_TILE]), '마을 우물은 농부 밭 바로 곁에 있다');
+  }
+}
+
+// 쓰러진 사람은 의원만 일으킨다. 주인공과 주민은 업고 의원 1층까지 데려간다 (village/downedHelp.ts)
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const patients = G.npcs.filter((n) => n !== doctor && n.home !== doctor.home && n.home !== P.home && n.job !== '아이' && !n.outsider && !n.home.visitor);
+  const [a, b] = patients;
+  const floors = workFloors(clinicH);
+  const outside = outsideOf(clinicH);
+  const knock = (n: Npc, x = outside[0] + 2, y = outside[1] + 2) => {
+    n.body.몸통.hp = 0;
+    n.downSince = dayOf();
+    n.carriedBy = undefined;
+    [n.x, n.y] = [x, y];
+  };
+  const onDuty = (herbs: Record<string, number>) => {
+    [doctor.x, doctor.y] = floors[floors.length - 1];
+    doctor.key = 'med2';
+    doctor.home.goods = { ...herbs };
+  };
+
+  // 1) 주인공이 업고 걸으면 업힌 사람도 따라오고, 의원 밖에 내려놓으면 그대로 쓰러져 있다
+  knock(a);
+  [P.x, P.y] = [a.x, a.y];
+  P.carryCorpse = undefined;
+  P.carryDowned = undefined;
+  const up = pickUpDowned(a);
+  assert.ok(up.ok, up.text);
+  assert.equal(P.carryDowned, a.id);
+  assert.equal(a.carriedBy, PLAYER_CARRIER);
+  assert.equal(pickUpDowned(b).ok, false, '한 번에 한 사람만 업는다');
+  P.x += 1;
+  syncCarriedDowned();
+  assert.deepEqual([a.x, a.y], [P.x, P.y], '업힌 사람은 주인공과 같은 칸으로 옮겨진다');
+  assert.equal(downedActionLabel(), '내려놓기');
+  const dropped = dropCarriedDowned()!;
+  assert.equal(dropped.delivery, undefined, '의원 밖에서는 의원이 보지 않는다');
+  assert.ok(isDowned(a.body), '의원만 일으킬 수 있다');
+  assert.equal(a.carriedBy, undefined);
+  assert.equal(P.carryDowned, undefined);
+
+  // 2) 의원 1층에 눕히면 문을 연 의원이 곧바로 일으키고 그 집이 약값을 낸다. 업어다 준 일을 고마워한다
+  onDuty({ herbHenbane: 2 });
+  a.home.money = 20;
+  a.bond = 0;
+  delete a.callback;
+  const kin = family(a.home).find((m) => m !== a);
+  const kinBond = kin?.bond ?? 0;
+  const docMoney = doctor.home.money;
+  [P.x, P.y] = [a.x, a.y];
+  pickUpDowned(a);
+  [P.x, P.y] = floors[0];
+  syncCarriedDowned();
+  assert.equal(downedActionLabel(), '의원에 눕히기');
+  const delivered = dropCarriedDowned()!;
+  assert.equal(delivered.delivery?.result, 'revived', '의원이 있으면 곧바로 본다');
+  assert.ok(!isDowned(a.body));
+  assert.equal(a.body.몸통.hp, 2);
+  assert.equal(a.home.money, 17, '그 집이 약값 3닢을 낸다');
+  assert.equal(doctor.home.money, docMoney + 3);
+  assert.equal(doctor.home.goods.herbHenbane, 1, '의원 약초 하나를 쓴다');
+  assert.ok((a.bond ?? 0) >= 10, '업어다 준 사람과 인연이 깊어진다');
+  if (kin) assert.ok((kin.bond ?? 0) > kinBond, '식구도 고마워한다');
+  assert.equal(a.callback?.kind, 'revived', '며칠 뒤 그 일을 먼저 꺼낸다');
+  const carriedRumor = rumors.at(-1)!;
+  assert.ok(carriedRumor.t.includes(P.name) && carriedRumor.t.includes(a.name), '업어다 준 일이 소문으로 퍼진다');
+  assert.equal(carriedRumor.houseIdx, B.indexOf(a.home), '그 집 식구는 제 집 일을 남의 소문처럼 꺼내지 않는다');
+  G.mins += 6 * 1440;
+  assert.ok(takeCallbackLine(a), '며칠 뒤 고마움 대사가 있다');
+
+  // 3) 의원이 없으면 의원 바닥에 누워 기다리고, 약초가 없으면 못 일으키며, 약값을 못 내는 집은 주인공이 대신 낼 수 있다
+  knock(a, ...floors[0]);
+  doctor.key = 'sleep';
+  assert.equal(treatInClinic(a).result, 'noDoctor');
+  assert.ok(waitingInClinic().includes(a), '의원 바닥에 누워 의원을 기다린다');
+  onDuty({});
+  a.home.money = 20;
+  assert.equal(treatInClinic(a).result, 'noHerb');
+  assert.ok(isDowned(a.body));
+  assert.equal(a.home.money, 20, '못 일으켰으면 돈도 받지 않는다');
+  onDuty({ herbHenbane: 1 });
+  a.home.money = 0;
+  doctor.tr.인정 = 0;
+  doctor.tr.의리 = 0;
+  assert.equal(treatInClinic(a).result, 'refused', '약값을 못 내는 집이면 의원이 머뭇거린다');
+  G.money = 2;
+  assert.equal(treatInClinic(a, true).result, 'refused', '주인공도 3닢이 없으면 대신 못 낸다');
+  assert.ok(isDowned(a.body));
+  G.money = 10;
+  assert.equal(treatInClinic(a, true).result, 'revived', '주인공이 약값을 내면 일으킨다');
+  assert.equal(G.money, 7);
+  assert.equal(a.home.money, 0, '그 집 돈은 그대로');
+
+  // 4) 주민: 식구가 업으러 가서 업고 의원까지 걸어가 눕히고, 의원이 일으킨다
+  const kinOf = (n: Npc) => family(n.home).filter((m) => m !== n && m.job !== '아이' && !m.outsider);
+  const carried = patients.find((n) => n !== a && kinOf(n).length > 0)!;
+  knock(carried);
+  for (const m of family(carried.home)) if (m !== carried) {
+    m.key = null;
+    m.path = [];
+    m.body.몸통.hp = m.body.몸통.max;
+    m.body.머리.hp = m.body.머리.max;
+  }
+  onDuty({ herbHenbane: 3 });
+  doctor.tr.인정 = 80;
+  carried.home.money = 20;
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 10 * 60;
+  downedTurn(10, 10);
+  const rescuer = G.npcs.find((n) => n.rescueId === carried.id)!;
+  assert.ok(rescuer, '쓰러진 사람을 업으러 갈 사람을 정한다');
+  assert.equal(rescuer.home, carried.home, '식구가 먼저 간다');
+  let pickedAt = -1;
+  for (let i = 0; i < 3000 && isDowned(carried.body); i++) {
+    stepNpc(rescuer, 10);
+    if (pickedAt < 0 && carried.carriedBy === rescuer.id) {
+      pickedAt = i;
+      assert.deepEqual([carried.x, carried.y], [rescuer.x, rescuer.y], '업힌 사람은 업은 사람과 같은 칸에 있다');
+    }
+    if (carried.carriedBy === rescuer.id) assert.deepEqual([carried.x, carried.y], [rescuer.x, rescuer.y], '걷는 동안 업힌 사람이 따라온다');
+  }
+  assert.ok(pickedAt >= 0, '곁에 닿으면 업는다');
+  assert.ok(!isDowned(carried.body), '의원까지 업어 오면 의원이 일으킨다');
+  assert.ok(inClinic(carried), '의원 1층에 눕혔다');
+  assert.equal(rescuer.rescueId, undefined, '데려다 준 뒤 하던 일로 돌아간다');
+
+  // 중앙 여관 바깥 문에 누운 사람은 건물 번호가 다른 보도에서도 바로 업을 수 있다
+  const innThreshold: Pos = [innH.door[0], innH.door[1] + 1];
+  knock(carried, ...innH.door);
+  [rescuer.x, rescuer.y] = innThreshold;
+  rescuer.rescueId = carried.id;
+  rescuer.key = 'rescue';
+  rescuer.path = [];
+  assert.notEqual(bidA[I(...innThreshold)], bidA[I(...innH.door)], '보도와 바깥 문은 건물 번호가 다르다');
+  assert.ok(canStep(...innThreshold, ...innH.door), '보도에서 바깥 문으로 직접 닿을 수 있다');
+  stepNpc(rescuer, 10);
+  assert.equal(carried.carriedBy, rescuer.id, '바깥 문 앞에서 구조가 멈추지 않는다');
+
+  // 문이 부서진 의원에 이미 도착했다면 대피 판단 전에 환자를 바닥에 눕힌다
+  const clinicFloor = floors.find(([x, y]) => pass(x, y))!;
+  knock(carried, ...clinicFloor);
+  [rescuer.x, rescuer.y] = clinicFloor;
+  rescuer.rescueId = carried.id;
+  rescuer.key = 'rescue';
+  carried.carriedBy = rescuer.id;
+  const clinicDoor = I(...clinicH.door);
+  assert.equal(doorHpAt(...clinicH.door), DOOR_MAX_HP, '수리된 의원 문으로 시작한다');
+  G.doorHp[clinicDoor] = 0;
+  assert.equal(doorHpAt(...clinicH.door), 0, '의원 문이 부서진 상태');
+  G.foes = [{ ...dogFoe, x: clinicH.door[0], y: clinicH.door[1] }];
+  [doctor.x, doctor.y] = outside;
+  stepNpc(rescuer, 10);
+  assert.equal(rescuer.rescueId, undefined, '부서진 문 대피로 이송 완료가 밀리지 않는다');
+  assert.equal(carried.carriedBy, undefined, '의원이 자리에 없어도 등에 업은 채로 기다리지 않는다');
+  assert.ok(waitingInClinic().includes(carried), '환자는 의원 1층에서 진료를 기다린다');
+  stepNpc(rescuer, 10);
+  assert.equal(rescuer.key, 'flee2', '환자를 내려놓은 다음 턴에는 대피한다');
+  onDuty({ herbHenbane: 1 });
+  assert.equal(treatInClinic(carried).result, 'revived', '돌아온 의원이 환자를 일으킨다');
+  delete G.doorHp[clinicDoor];
+  G.foes = [];
+
+  // 5) 업은 사람이 쓰러지면 업힌 사람은 그 자리에 내려진다
+  knock(b);
+  const helper = G.npcs.find((n) => n !== b && n !== doctor && !n.outsider && n.job !== '아이')!;
+  helper.rescueId = b.id;
+  b.carriedBy = helper.id;
+  helper.body.몸통.hp = 0;
+  downedTurn(1, 10);
+  assert.equal(b.carriedBy, undefined, '업은 사람도 쓰러지면 내려진다');
+  assert.equal(helper.rescueId, undefined);
+  helper.body.몸통.hp = helper.body.몸통.max;
+
+  /** 선택지 창은 Escape로 닫히지 않는다: 마지막 선택지(그만 둔다·그만 간다)를 고르고 남은 말은 넘긴다 */
+  const closeByLastChoice = () => {
+    for (let i = 0; i < 50 && dialogOpen(); i++) {
+      const labels = frontChoiceLabels();
+      dialogKey(labels.length ? String(labels.length) : 'Escape');
+    }
+    assert.equal(dialogOpen(), false, '대화창이 닫혀야 함');
+  };
+  // 6) 실제 대화: 쓰러진 사람을 누르면 업는 선택지가 뜨고(약초 먹이기는 없다), 업은 채 누르면 내려놓기 메뉴가 뜬다
+  knock(b);
+  [P.x, P.y] = [b.x + 1, b.y];
+  G.sel = b;
+  addItem(P.inv, 'herbMushroom', 1);
+  talk();
+  const labels = frontChoiceLabels();
+  assert.ok(labels.some((l) => l.includes('업고 의원으로 간다')), '업는 선택지가 뜬다 ' + labels);
+  assert.ok(!labels.some((l) => l.includes('먹여')), '주인공은 약초를 먹여 일으키지 못한다 ' + labels);
+  dialogKey('1');
+  while (dialogOpen() && !frontChoiceLabels().length) dialogKey('Escape');
+  assert.equal(P.carryDowned, b.id, '선택지를 고르면 업는다');
+  talk();
+  assert.ok(frontChoiceLabels().some((l) => l.includes('내려놓는다')), '업은 채 누르면 내려놓기 메뉴 ' + frontChoiceLabels());
+  closeByLastChoice();
+  assert.equal(P.carryDowned, b.id, '계속 업고 간다');
+  // 의원 1층에 누운 사람이 있으면 의원 대화에서 봐 달라고 할 수 있다
+  dropCarriedDowned();
+  knock(b, ...floors[0]);
+  onDuty({});
+  [P.x, P.y] = [doctor.x - 1, doctor.y];
+  G.sel = doctor;
+  talk();
+  assert.ok(frontChoiceLabels().some((l) => l.includes('봐 달라고 한다')), '의원 대화에 누워 있는 사람을 봐 달라는 선택지가 뜬다 ' + frontChoiceLabels());
+  closeByLastChoice();
+}
+
+// 여관 손님은 탁자 양옆 의자에 앉아 건너편 사람과 마주본다 (units/seats.ts)
+{
+  initVillage();
+  P.story = 'free';
+  const seats = innSeats();
+  assert.ok(seats.length >= 6, `여관 홀에 의자가 여럿 있어야 함 (${seats.length})`);
+  // 의자 표는 생성기 TAVERN 방(17×17, 출구 8,15) 기준이다. 방이 바뀌면 이 확인이 먼저 깨진다
+  assert.deepEqual(innH.warp?.exit, [innH.warp!.x + 8, innH.warp!.y + 15], '여관 방 출구가 생성기 TAVERN과 같아야 의자 자리가 맞음');
+  for (const st of seats) {
+    assert.equal(st.across[0] - st.pos[0], 3 * st.face[0], '건너편 자리는 두 칸 탁자 너머 의자');
+    assert.ok(pass(st.pos[0], st.pos[1]), '의자 칸은 걸어 들어가 앉을 수 있어야 함 ' + st.pos);
+    assert.equal(seatAt(st.pos[0], st.pos[1])?.face[0], st.face[0]);
+  }
+  const pair = seats.find((st) => seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1]))!;
+  assert.ok(pair, '탁자 양쪽에 의자가 짝으로 있어야 함');
+  const guests = G.npcs.filter((n) => n.job !== '아이' && !n.outsider && !n.home.visitor && n.home !== innH).slice(0, 3);
+  const [a, friend, stranger] = guests;
+  for (const g of guests) {
+    [g.x, g.y] = innH.floors[0];
+    g.anchor = null;
+  }
+  const others = [a, friend, stranger];
+
+  // 아무도 없으면 빈 의자 전부가 후보
+  assert.equal(innSeatChoices(a, others).length, seats.length, '아무도 없으면 빈 의자 전부');
+  // 누가 앉아 있으면 그 건너편, 친한 사람이 있으면 그 건너편이 먼저
+  const strangerSeat = seats.find((st) => st !== pair && seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1]) && !(st.across[0] === pair.pos[0] && st.across[1] === pair.pos[1]))!;
+  [stranger.x, stranger.y] = strangerSeat.pos;
+  assert.deepEqual(innSeatChoices(a, others), [strangerSeat.across], '누군가 앉은 탁자의 건너편에 앉는다');
+  [friend.x, friend.y] = pair.across;
+  ensureNpcRel(a, friend.id, friend.name).score = 30;
+  ensureNpcRel(a, stranger.id, stranger.name).score = 0; // 처음 만든 마을에서 이미 친한 사이일 수 있다
+  assert.deepEqual(innSeatChoices(a, others), [pair.pos], '친한 사람이 앉은 탁자의 건너편이 먼저');
+  // 이미 앉아 있으면 그 자리
+  [a.x, a.y] = pair.pos;
+  assert.deepEqual(innSeatChoices(a, others), [pair.pos], '앉은 자리를 지킨다');
+  // 손님 일과로 자리를 고르면 그 의자가 목적지가 된다
+  [a.x, a.y] = innH.floors[0];
+  a.plan = { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 };
+  a.key = 'tavern';
+  const cand = innSeatChoices(a, G.npcs); // 마을의 다른 사람(여관 일가 등)도 홀에 있을 수 있어 실제 후보로 본다
+  retarget(a, false);
+  assert.ok(a.anchor && seatAt(a.anchor[0], a.anchor[1]) && cand.some((c) => c[0] === a.anchor![0] && c[1] === a.anchor![1]), '여관 손님은 의자를 목적지로 잡는다 ' + a.anchor);
+  // 의자가 다 차면 후보가 없다 (예전처럼 홀 바닥에 선다)
+  const crowd = G.npcs.filter((n) => !others.includes(n)).slice(0, seats.length);
+  crowd.forEach((n, k) => { [n.x, n.y] = seats[k].pos; });
+  [a.x, a.y] = innH.floors[0];
+  assert.deepEqual(innSeatChoices(a, [...others, ...crowd]), [], '의자가 다 차면 후보가 없다');
+  // 앉은 그림: 의자에 닿아 멈춘 손님만 앉은 것으로 본다 (render/render.ts가 다리를 잘라 그린다)
+  [a.x, a.y] = pair.pos;
+  a.path = [];
+  assert.ok(isSeated(a), '의자에 멈춘 여관 손님은 앉아 있다');
+  a.path = [I(pair.pos[0], pair.pos[1] + 1)];
+  assert.ok(!isSeated(a), '의자를 지나가는 중이면 앉지 않는다');
+  a.path = [];
+  a.plan = { key: 'inn2', label: '여관 손님에게 식사를 내온다', zone: 'inn', wander: 1 };
+  a.key = 'inn2';
+  assert.ok(!isSeated(a), '여관 일가는 의자 칸에 서도 앉지 않는다');
+  a.plan = { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 };
+  a.key = 'tavern';
+  [a.x, a.y] = innH.floors.find(([x, y]) => !seatAt(x, y))!;
+  assert.ok(!isSeated(a), '의자가 아닌 칸에서는 앉지 않는다');
 }
 
 console.log('TEST SUITE PASSED:', {

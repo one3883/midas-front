@@ -16,8 +16,8 @@ import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
-import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, pillarH, school } from '../map/map';
-import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
+import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, pillarH, school, warpIn } from '../map/map';
+import { D8, bfs, canStep, cheb, clearLine, roadPath } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
@@ -33,7 +33,7 @@ import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
-import { heal, legSlow, lostParts } from './body';
+import { heal, isDowned, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
@@ -41,6 +41,9 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
+import { chatPartner, endChat, holdChat } from './chat';
+import { isInnGuest, seatAt } from './seats';
+import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -54,12 +57,26 @@ export const dropWalkingTurn = dropWalking;
 const bumps = new WeakMap<Npc, number>();
 /** 이만큼(걸음 박자 × 수) 기다려도 안 비키면 지나간다. 좁은 길에서 서로 막혀 영영 못 가는 일을 막는다 */
 const PASS_AFTER = 6;
+/** 한 번은 기다리고, 계속 막히면 기존 목적지까지 우회할 수 있는지 한 번 본다. */
+const REROUTE_AFTER = 2;
+
+function rerouteAroundPlayer(n: Npc, blocked: number): number | undefined {
+  const goal = n.path.at(-1);
+  if (goal === undefined || goal === blocked) return undefined;
+  const occupied = new Set(G.npcs.map((other) => I(other.x, other.y)));
+  occupied.add(blocked);
+  const path = roadPath(n.x, n.y, goal % W, (goal / W) | 0, (x, y) => pass(x, y) && !occupied.has(I(x, y)));
+  if (!path?.length || occupied.has(path[0])) return undefined;
+  n.path = path;
+  return n.path.shift();
+}
 
 /**
  * 사람끼리 한 칸에 겹치지 않게 한 걸음을 고른다. 앞 칸 c에 다른 사람이 서 있으면:
  * - 그 사람이 마침 내 칸으로 오는 중이면(마주 오며 엇갈림) 그대로 지나간다
  * - 서 있는 사람이면 옆 칸으로 비켜 돌아간다(그다음 칸과 맞닿은 빈칸)
- * - 아니면 한 걸음 박자만큼 기다린다. PASS_AFTER번 넘게 막히면 겹쳐서라도 지나간다
+ * - 주인공이 평소 일과나 귀갓길을 계속 막으면 현재 목적지로 우회할 길을 한 번 찾는다
+ * - 길이 없으면 한 걸음 박자만큼 기다린다. PASS_AFTER번 넘게 막히면 겹쳐서라도 지나간다
  * 돌려주는 값: 실제로 밟을 칸, 기다리면 -1
  */
 function freeStep(n: Npc, c: number): number {
@@ -68,7 +85,7 @@ function freeStep(n: Npc, c: number): number {
   const other = npcAt(x, y, n);
   const playerThere = playerAt(x, y) && !n.chaseP && !n.arrest;
   if (!other && !playerThere) { bumps.delete(n); return c; }
-  if (other && other.path[0] === I(n.x, n.y)) { bumps.delete(n); return c; }
+  if (!playerThere && other?.path[0] === I(n.x, n.y)) { bumps.delete(n); return c; }
   const standing = playerThere || (other && !other.path.length);
   const next = n.path[0];
   if (standing && next !== undefined) {
@@ -82,6 +99,10 @@ function freeStep(n: Npc, c: number): number {
     }
   }
   const b = (bumps.get(n) ?? 0) + 1;
+  if (playerThere && b === REROUTE_AFTER && n.plan?.key === (n.key === 'goSleep' ? 'sleep' : n.key)) {
+    const detour = rerouteAroundPlayer(n, c);
+    if (detour !== undefined) { bumps.delete(n); return detour; }
+  }
   if (b > PASS_AFTER) { bumps.delete(n); return c; }
   bumps.set(n, b);
   return -1;
@@ -110,7 +131,10 @@ function stepTo(n: Npc, c: number) {
   // 걸음 박자: 주인공과 같은 방식 (player/actions.ts stepMs). 대각선이 빨라지지 않게 √2배
   // 주인공 곁을 따라오는 사람({친구}, 프롤로그 4장)은 주인공만큼 빠르다
   const pace = n.follow ? PLAYER_STEP_MS : NPC_STEP_MS;
-  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1);
+  // 사람을 업었으면 업힌 사람도 같은 칸으로 옮기고, 걸음이 1.5배 무겁다 (village/downedHelp.ts)
+  const carrying = n.rescueId !== undefined && isCarryingDowned(n);
+  if (carrying) carryAlong(n);
+  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying ? 1.5 : 1);
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
 }
@@ -260,12 +284,14 @@ function bestShelterOption(n: Npc, threats: { x: number; y: number }[]): { b: Bu
  */
 function walkTick(now: number) {
   for (const n of G.npcs) {
+    if (isDowned(n.body)) continue;
     // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
     if (n.follow || n.chaseP || n.watch || n.plead) {
       if (!n.transforming && readyToWalk(n, now) && cheb(n, P) > 1) pursue(n);
       continue;
     }
     if (n.transforming || legSlow(n.body) || n.path.length < 2) continue;
+    if (chatPartner(n)) continue; // 이야기하는 중이면 가던 길을 남겨 둔 채 서 있는다 (units/chat.ts, stepNpc holdChat과 같은 판정)
     if (!readyToWalk(n, now)) continue; // 아직 앞 걸음 중
     stepTo(n, n.path.shift()!);
   }
@@ -380,6 +406,55 @@ function corpseDuty(n: Npc): boolean {
   return true;
 }
 
+/**
+ * 쓰러진 사람을 업어 의원까지 데려간다 (village/downedHelp.ts downedTurn이 맡긴 일). 했으면 true.
+ *   1) 쓰러진 사람 곁까지 걸어간다  2) 업는다  3) 의원 1층의 빈 칸까지 걸어가 눕힌다 (의원이 있으면 곧바로 본다)
+ * 업은 사람은 stepTo가 같은 칸으로 데려간다. 길은 walkTick이 박자대로 이어 걷는다
+ */
+function rescueDuty(n: Npc): boolean {
+  const p = G.npcs.find((o) => o.id === n.rescueId);
+  if (!p || !isDowned(p.body) || (p.carriedBy !== undefined && p.carriedBy !== n.id) || (p.carriedBy === undefined && inClinic(p))) {
+    quitRescue(n);
+    return false;
+  }
+  n.key = 'rescue';
+  if (p.carriedBy === n.id) {
+    if (inClinic(n)) {
+      rescuerDeliver(n, p);
+      return true;
+    }
+    if (!n.path.length) {
+      const bed = clinicBed(n);
+      const pth = roadPath(n.x, n.y, bed.x, bed.y);
+      if (!pth || !pth.length) {
+        quitRescue(n);
+        return false;
+      }
+      n.path = pth;
+    }
+    stepTo(n, n.path.shift()!);
+    return true;
+  }
+  const patientCell = I(p.x, p.y);
+  // 바깥 문은 건물 번호가 붙지만, 보도에서도 문 칸에 누운 사람에게 손이 닿는다.
+  if (cheb(n, p) <= 1 && (bidA[I(n.x, n.y)] === bidA[patientCell] ||
+    (warpIn.has(patientCell) && canStep(n.x, n.y, p.x, p.y)))) {
+    face(n, p.x - n.x, p.y - n.y);
+    rescuerPickUp(n, p);
+    return true;
+  }
+  if (!n.path.length) {
+    const pth = roadPath(n.x, n.y, p.x, p.y);
+    if (!pth) {
+      quitRescue(n);
+      return false;
+    }
+    n.path = pth.slice(0, -1); // 쓰러진 사람 칸 바로 앞에서 멈춘다
+  }
+  if (n.path.length) stepTo(n, n.path.shift()!);
+  return true;
+}
+
 /** 같은 공간(둘 다 실외이거나 같은 건물 실내)인지 판별한다 */
 function sameSpace(ax: number, ay: number, bx: number, by: number): boolean {
   const inA = indoor(ax, ay);
@@ -460,16 +535,38 @@ function stepCorpseAlarm(n: Npc, threats: { x: number; y: number }[], guards: Np
 }
 
 /** h = 지금 시각 */
+/** 이번 stepNpc가 평소 일과(이야기 붙잡기 자리)까지 왔거나, 이야기를 끊지 않는 이유로 쉬었는가 */
+let chatKeptThisTurn = false;
+
+/**
+ * 주민 한 사람의 한 턴. 도망·싸움·잠·밭일처럼 평소 일과보다 앞선 일이 턴을 가져가면 하던 이야기를 끝낸다(units/chat.ts endChat).
+ * 이야기 상대도 함께 풀려 혼자 멈춰 서 있지 않는다
+ */
 export function stepNpc(n: Npc, h: number) {
+  chatKeptThisTurn = false;
+  const before = n.chat;
+  stepNpcTurn(n, h);
+  // 이번 턴에 새로 시작한 이야기(따지러 가서 마주침 등, startChat은 새 기록을 만든다)는 끊지 않는다
+  if (!chatKeptThisTurn && n.chat && n.chat === before) endChat(n);
+}
+
+function stepNpcTurn(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
-  if (n.transforming) return; // 변환 중엔 움직이지 않는다
+  if (isDowned(n.body)) {
+    n.path.length = 0;
+    n.label = n.carriedBy !== undefined ? '업혀서 의원으로 간다' : '쓰러져 있다';
+    return;
+  }
+  // 이미 의원 바닥에 도착했으면 환자를 먼저 내려놓는다. 부서진 문 대피는 다음 턴에 이어진다.
+  if (n.rescueId !== undefined && isCarryingDowned(n) && inClinic(n) && rescueDuty(n)) return;
+  if (n.transforming) { chatKeptThisTurn = true; return; } // 변환 중엔 움직이지 않는다
   // 다리를 잃으면 이동·일과는 두 턴에 한 번만 움직이지만, 이미 코앞(1칸)에 적이 붙은 철의 기사/전투원은 제자리에서 맞서 싸울 수 있다
   const meleeStand =
     (FIGHTERS.includes(n.job) || n.name === IRON_KNIGHT) &&
     n.body.몸통.hp > 4 &&
     n.body.머리.hp > 1 &&
     G.foes.some((f) => !f.follow && !f.aquatic && (f.aggr || f.provoked || f.hunted) && cheb(n, f) <= 1);
-  if (legSlow(n.body) && G.tick % 2 && !meleeStand) return;
+  if (legSlow(n.body) && G.tick % 2 && !meleeStand) { chatKeptThisTurn = true; return; } // 다리 다친 사람이 쉬는 턴은 이야기를 끊지 않는다
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
   if (n.roadRole && p.key !== 'exitW') {
@@ -861,6 +958,7 @@ export function stepNpc(n: Npc, h: number) {
 
   // ── 5½. 시신 거두기 · 신고 현장 확인 (map/corpses.ts) ──
   if (n.corpse !== undefined && corpseDuty(n)) return;
+  if (n.rescueId !== undefined && rescueDuty(n)) return;
   if (n.inspectCorpse !== undefined && inspectCorpseDuty(n)) return;
 
   // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 일반 주민 경비 호출) ──
@@ -1048,6 +1146,12 @@ export function stepNpc(n: Npc, h: number) {
     if (n.path.length) stepTo(n, n.path.shift()!);
     return;
   }
+  // 다른 주민과 이야기하는 중이면 상대 쪽을 보고 제자리에 선다 (units/chat.ts)
+  chatKeptThisTurn = true;
+  if (holdChat(n)) {
+    if (G.tick % 30 === 0) heal(n.body);
+    return;
+  }
   if (p.key !== n.key) {
     // 일이 바뀌었다 → 새 자리로
     n.key = p.key ?? null;
@@ -1071,6 +1175,11 @@ export function stepNpc(n: Npc, h: number) {
   } else {
     if ((!n.anchor || cheb(n, { x: n.anchor[0], y: n.anchor[1] }) > 3) && G.tick % 8 === 0) retarget(n, false);
     processMarketArrival(n);
+  }
+  // 여관 의자에 앉은 손님은 탁자 쪽(건너편 사람)을 본다 (units/seats.ts)
+  if (!n.path.length && isInnGuest(n)) {
+    const seat = seatAt(n.x, n.y);
+    if (seat) n.facing = [seat.face[0], seat.face[1]];
   }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {
     removeNpc(n);

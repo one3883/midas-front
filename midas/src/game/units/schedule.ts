@@ -22,6 +22,7 @@ import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
+import { innSeatChoices } from './seats';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
@@ -436,6 +437,11 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
   const openList = needOpen ? rawList.filter(([x, y]) => pass(x, y)) : rawList;
   const list = openList.length ? openList : rawList;
   if (zone === 'to' && p.to) return pick(list); // 이웃집·플레이어 집·초소 안 빈 바닥 칸
+  // 여관 손님은 탁자 옆 의자에 앉는다(units/seats.ts). 의자가 다 찼으면 예전처럼 홀 바닥에 선다. 고르는 pick은 한 번 그대로다
+  if (zone === 'inn' && (p.key === 'tavern' || p.key === 'eve')) {
+    const seats = innSeatChoices(n, G.npcs);
+    if (seats.length) return pick(seats);
+  }
   if (again && !p.free && n.anchor) {
     const c = near(list, n.anchor[0], n.anchor[1], 5);
     if (c.length) return pick(c);

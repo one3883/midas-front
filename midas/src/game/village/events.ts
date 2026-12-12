@@ -10,7 +10,7 @@ import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { ensureForestKing } from '../units/forestKing';
 import { spawnLakeLife } from '../units/lakeLife';
-import { coldNight, desperate, settle } from './economy';
+import { coldNight, desperate, settle, stepDownedDeaths } from './economy';
 import { awareOf } from './awareness';
 import { resolveSupplyCrisis, refreshVillageShortages } from '../rules/trade';
 import { stepArtisanMoodMorning } from './artisanMood';
@@ -116,6 +116,7 @@ export function timedEvents(d: number, t: number) {
   // 21:00 하루 결산. 플레이어에게 적대하던 마을 사람은 하루가 지나면 경계로 누그러진다
   if (t === 21 * 60) {
     settle();
+    stepDownedDeaths(d); // 쓰러진 지 사흘이 된 사람은 숨이 멎는다 (의원이 약초로 일으키지 못했으면)
     stepCopingRelief(d); // 버티는 법대로 지낸 사람은 조금 삭는다 (units/coping.ts)
     stepHomeBreakdowns(d); // 여관에 안 간 날, 트라우마 95 이상이면 집에서 무너진다
     for (const h of houses) if (!family(h).length) releaseHouseEconomy(h);

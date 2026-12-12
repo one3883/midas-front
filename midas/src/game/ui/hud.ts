@@ -13,6 +13,7 @@ import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
 import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
+import { downedActionLabel } from '../village/downedHelp';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
@@ -37,18 +38,20 @@ import { PARTS } from '../units/body';
 import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { who } from '../units/people';
 import { houseName } from '../village/economy';
+import { awareOf } from '../village/awareness';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { animalNearP } from '../village/livestock';
 import { pocketCashOf } from '../village/storage';
 import { corners, nine, sprite } from './assets';
 import { addHit } from './hits';
 import { logLines, toastLines } from './log';
-import { objective, openObjectiveDialog } from './objective';
+import { hungryArm } from './objective';
 import { moodLine, recentMemoryLine } from '../units/mood';
+import { activeSpeech } from '../units/speech';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
-import { openBag, openLog, openMenu, openStats, panelOpen } from './panels';
+import { openBag, openLog, openMenu, openObjectives, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
@@ -275,9 +278,7 @@ function drawMinimap() {
 }
 
 function drawObjective() {
-  const full = objective();
-  if (!full) return;
-  // 화면을 덜 가리게 작은 [목표] 단추만 둔다. 누르면 목표 전문을 대화창으로 보여 준다
+  if (G.dead) return;
   const label = '목표';
   const w = textWidth(label, 7) + 18;
   const x = CB ? 3 : BASE_W - 2 - Math.round((MINIMAP_SIZE + w) / 2);
@@ -285,7 +286,15 @@ function drawObjective() {
   darkBox(x, y, w, 11);
   sprite('iconScroll', x + 3, y + 2);
   text(label, x + 13, y + 2, 7, INK);
-  addHit('objective', x, y, w, 11, openObjectiveDialog);
+  addHit('objective', x, y, w, 11, openObjectives);
+  if (!CB && hungryArm()) {
+    const hint = '오른팔 먹이';
+    const hintW = textWidth(hint, 7) + 8;
+    const hx = BASE_W - 2 - Math.round((MINIMAP_SIZE + hintW) / 2);
+    darkBox(hx, y + 12, hintW, 11);
+    text(hint, hx + 4, y + 14, 7, GOLD);
+    addHit('objective-arm', hx, y + 12, hintW, 11, openObjectives);
+  }
 }
 
 // ───────── 위 가운데: 전투 순서 ─────────
@@ -398,6 +407,12 @@ function drawToast() {
 }
 
 // ───────── 고른 유닛 정보 ─────────
+export function selectionSpeechLine(npc: Pick<Npc, 'speech' | 'x' | 'y'>, now: number, maxWidth: number): string {
+  const speech = activeSpeech(npc, now);
+  if (!speech || awareOf(npc.x, npc.y, 'sight') !== 'seen') return '';
+  return clip(`방금 한 말: ${speech.text.replace(/\s+/g, ' ').trim()}`, 7, maxWidth);
+}
+
 function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
@@ -413,8 +428,9 @@ function drawSelection() {
   const homeLine = hSum && npc ? `금고 ${npc.home.money}닢 · 품 ${pocketCashOf(npc)}닢 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
   // 기분과 그 까닭, 최근 겪은 일 (units/mood.ts). 기억은 길어서 두 줄까지 접는다
   const mood = npc ? moodLine(npc) : '';
+  const speechLine = npc ? selectionSpeechLine(npc, G.mins, W - 12) : '';
   const memRows = npc ? wrap(recentMemoryLine(npc), 7, W - 12).slice(0, 2) : [];
-  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + memRows.length;
+  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + memRows.length;
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
@@ -430,6 +446,10 @@ function drawSelection() {
     rowY += 9;
     if (mood) {
       text(clip(`기분: ${mood}`, 7, W - 12), x + 6, rowY, 7, INK);
+      rowY += 9;
+    }
+    if (speechLine) {
+      text(speechLine, x + 6, rowY, 7, INK);
       rowY += 9;
     }
     for (const [i, row] of memRows.entries()) {
@@ -719,7 +739,7 @@ function farmActionLabel(): string {
   const debris = fieldDebris[tile[farmTarget(P)]];
   const relic = heldRelic();
   // 유물을 들었으면 그 유물의 쓰기 버튼, 시신을 들고 있으면 묻기/태우기/내려놓기 버튼, 호숫가면 낚시 버튼
-  const carryLabel = corpseActionLabel();
+  const carryLabel = corpseActionLabel() ?? downedActionLabel();
   const fishLabel = fishingActive()
     ? fishing.phase === 'bite'
       ? '당겨!'

@@ -17,7 +17,7 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { seen } from '../render/screen';
-import { lostParts } from '../units/body';
+import { isDowned, lostParts } from '../units/body';
 import { EARTH, FIGHTERS, MAT_COLOR, SELLABLE, addTrauma, dropCarryItem, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import {
@@ -773,6 +773,30 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
     ], pleader);
   }
   return f;
+}
+
+/** 쓰러진 사람이 버티는 날수. 쓰러진 날로부터 사흘째 21시 결산까지 의원이 일으키지 못하면 죽는다 (의원은 그 사이 16시에 세 번 본다) */
+export const DOWNED_DAYS = 3;
+
+/**
+ * 21시 결산 뒤: 쓰러진 지 사흘이 된 사람은 숨이 멎는다.
+ * 쓰러진 날이 적히지 않은 쓰러진 사람(옛 저장 등)은 오늘부터 센다. 일어난 사람은 적어 둔 날을 지운다
+ */
+export function stepDownedDeaths(d: number) {
+  for (const n of G.npcs.slice()) {
+    if (!isDowned(n.body)) {
+      delete n.downSince;
+      continue;
+    }
+    if (n.downSince === undefined) {
+      n.downSince = d;
+      continue;
+    }
+    if (d - n.downSince < DOWNED_DAYS) continue;
+    const home = n.home;
+    npcDie(n, '쓰러진 채 일어나지 못하고');
+    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home));
+  }
 }
 
 /** 보온석 없는 집의 밤 (23시). 사흘 넘게 못 사면 얼어 죽기도 한다 */

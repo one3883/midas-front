@@ -16,6 +16,7 @@ import { observing } from '../ui/observe';
 export interface Rumor {
   t: string;
   day: number;
+  houseIdx?: number;
 }
 
 /** 최근 소문 12개까지 (전역 구전) */
@@ -33,7 +34,7 @@ const heardFallbacks = new WeakSet<Rumor>();
 export function globalRumorSelection(r: Rumor): RumorSelection {
   for (let i = G.rumorFeed.length - 1; i >= 0; i--) {
     const feed = G.rumorFeed[i];
-    if (feed.t === r.t) return { text: r.t, feed };
+    if (feed.t === r.t && feed.houseIdx === r.houseIdx) return { text: r.t, feed };
   }
   return { text: r.t, fallback: r };
 }
@@ -85,11 +86,11 @@ function pushFeed(entry: Omit<VillageRumor, 'id'>): VillageRumor {
   return item;
 }
 
-export function rumor(t: string) {
+export function rumor(t: string, houseIdx?: number) {
   const d = dayOf();
-  rumors.push({ t, day: d });
+  rumors.push({ t, day: d, houseIdx });
   if (rumors.length > 12) rumors.shift();
-  pushFeed({ day: d, mins: G.mins, topic: 'other', distortion: 0, heardBy: [], t });
+  pushFeed({ day: d, mins: G.mins, topic: 'other', distortion: 0, heardBy: [], t, houseIdx });
 }
 
 /** 특정 좌표 사건을 목격한 주민들만 처음 알게 되는 국지 소문 생성 */
@@ -263,7 +264,7 @@ export function rumorForNpc(n: Npc, d = dayOf()): RumorSelection | null {
     const chronicle = told[Math.floor(hash01(n.id, d, G.mins + 29) * told.length)];
     return { text: gossipOf(chronicle, d), chronicle };
   }
-  const fresh = rumors.filter((r) => d - r.day <= 2);
+  const fresh = rumors.filter((r) => d - r.day <= 2 && r.houseIdx !== ownHouse);
   if (!fresh.length) return null;
   return globalRumorSelection(fresh[Math.floor(hash01(n.id, d, G.mins + 19) * fresh.length)]);
 }

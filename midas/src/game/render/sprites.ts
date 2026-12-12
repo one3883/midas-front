@@ -13,7 +13,9 @@ import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
 import { itemSpriteName } from '../ui/itemIcons';
+import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
+import { activeSpeech, playerRemarkFacing } from '../units/speech';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
@@ -303,26 +305,31 @@ export function emotionFallbackImg(e: EmotionKey): HTMLCanvasElement {
 }
 
 const ANIMAL_FOE_KINDS = new Set(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel', 'shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter']);
-const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'FLAME', 'CROSS', 'BARS', 'SWORD']);
+// 불꽃(보온석 관리인 순회 depot·round)은 늘 떠 있어 거슬린다는 사용자 요청으로 뺐다 (2026-12-12)
+const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'CROSS', 'BARS', 'SWORD']);
 
 /** 주민 머리 위 말풍선 내용 (전달할 감정·비상 사건이 있을 때만 표시) */
-export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
-  if (n.speech && nowMins >= (n.speech.at ?? -Infinity) && nowMins < n.speech.until) return null;
+export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | null {
   const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
   if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return e('ko');
-  if (n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return e('shock');
+  const speech = activeSpeech(n, nowMins);
+  if (speech?.kind === 'alarm' || n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return e('shock');
   if (n.alarm === 'corpse' || n.key === 'flee' || n.key === 'flee2' || ((n.scaredUntil ?? 0) > nowMins && n.path.length > 0)) {
     return e('fear');
   }
-  if (n.dramaState && n.dramaState.until > nowMins) {
-    if (n.dramaState.kind === 'brawl' || n.dramaState.kind === 'quarrel' || n.dramaState.kind === 'confront' || n.dramaState.kind === 'jealous') return e('angry');
-    if (n.dramaState.kind === 'apology') return e('sweat');
-    if (n.dramaState.kind === 'reconcile') return e('happy');
-    if (n.dramaState.kind === 'sided') return e('shock');
-    if (n.dramaState.kind === 'leaked') return e('sweat');
-  }
+  const drama = n.dramaState && n.dramaState.until > nowMins ? n.dramaState.kind : undefined;
+  if ((speech?.kind === 'event' && speech.emotion === 'angry') || drama === 'brawl' || drama === 'quarrel' || drama === 'confront' || drama === 'jealous') return e('angry');
+  if (drama === 'sided') return e('shock');
   if (n.attitude === '적대' || n.key === 'fight' || n.chaseP) return e('angry');
-  if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '변환' };
+  const partner = chatPartner(n);
+  if (partner) {
+    const firstSpeaker = Math.floor(nowMs / 1000) % 2 === 0;
+    return (n.id < partner.id) === firstSpeaker ? e('dots') : null;
+  }
+  if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
+  if (drama === 'apology' || drama === 'leaked') return e('sweat');
+  if (drama === 'reconcile') return e('happy');
+  if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };
   if ((n.trauma ?? 0) >= 65 || n.key === 'withdraw') return e('cry');
   if (n.key === 'hurt' || n.body.몸통.hp < n.body.몸통.max * 0.45) return e('sad');
   if ((n.key === 'sleep' || n.key === 'cvs') && n.path.length === 0) return e('sleepy');
@@ -332,7 +339,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
 
   const ic = iconFor(n);
   if (ic && URGENT_ICONS.has(ic)) {
-    const tag = ic === 'SPARK' ? '변환' : ic === 'EXCL' ? '주의' : ic === 'CROSS' ? '치료' : ic === 'SWORD' ? '전투' : undefined;
+    const tag = ic === 'SPARK' ? '몸 바꾸기' : ic === 'EXCL' ? '주의' : ic === 'CROSS' ? '치료' : ic === 'SWORD' ? '전투' : undefined;
     return { kind: 'icon', icon: ic, tag };
   }
   return null;
@@ -365,6 +372,8 @@ export interface Anim {
 }
 
 const FR = 32;
+/** 의자에 앉은 사람의 다리를 자르는 높이(그림 픽셀). 여관 의자 그림(8픽셀 높이)의 앉는 판과 다리가 아래로 보이는 값을 화면 견본으로 골랐다 */
+export const SIT_CUT = 3;
 
 /** 시트 두 장으로 Anim을 만든다 (발 위치와 아이콘은 첫 프레임에서 잰다) */
 function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
@@ -379,8 +388,9 @@ function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
 /**
  * 지도 칸 (X, Y, 크기 S) 위에 Anim을 그린다.
  * row: 방향 줄 (0 오른아래, 1 왼아래, 2 오른위, 3 왼위), moving: 걷는 중, seed: 사람마다 숨쉬기 박자를 어긋나게, still: 멈춘 그림
+ * sitCut: 의자에 앉은 사람이면 발끝에서 이만큼(그림 픽셀) 다리를 잘라 그린다. 원본에 앉는 동작이 없어 의자 위에 윗몸만 얹어 앉은 것처럼 보이게 한다
  */
-export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>) {
+export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>, sitCut = 0) {
   const z = S / 8;
   const attacking = action && a.attack;
   const sheet = attacking || (moving ? a.walk : a.idle);
@@ -396,7 +406,8 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
     if (im) stage.image(im, dx, dy, FR * z, FR * z, action.frame * FR, action.weaponRow * FR, FR, FR);
   };
   if (action?.weapon) drawWeapon('Back');
-  stage.image(sheet, dx, dy, FR * z, FR * z, f * FR, r * FR, FR, FR);
+  const srcH = sitCut > 0 && !attacking ? Math.max(1, a.foot + 1 - sitCut) : FR; // 앉으면 발끝 위 sitCut줄부터 아래를 그리지 않는다
+  stage.image(sheet, dx, dy, FR * z, srcH * z, f * FR, r * FR, FR, srcH);
   if (action?.weapon) drawWeapon('Front');
 }
 

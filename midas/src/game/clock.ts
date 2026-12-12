@@ -8,13 +8,14 @@
 //   stepWorld 한 번 = 2분이라는 약속에 사건(8시 등교, 심판 시각 등)과 확률(우연한 만남)이 걸려 있다.
 //   턴을 자주 돌리면 하루가 너무 빨리 끝나고, 턴을 늦추면 NPC가 굼뜨다. 그래서 "걷기"만 따로 떼어냈다.
 //
-// 멈추는 때: 대화·선택창(G.paused), 전투, 죽음, 월 단위 요약, 관찰 모드(자기 속도로 따로 돈다), 브라우저 탭을 내렸을 때
+// 멈추는 때: 대화·선택창(G.paused), 목표 장부, 전투, 죽음, 월 단위 요약, 관찰 모드(자기 속도로 따로 돈다), 브라우저 탭을 내렸을 때
 
 import { CB } from './combat/combat';
 import { maybeEncounter } from './combat/encounters';
 import { G } from './core/state';
 import { flashback } from './prologue/ch1';
 import { observing } from './ui/observe';
+import { panel } from './ui/panels';
 import { TURN_MS } from './rules/movement';
 import { walkUntil } from './units/npcAI';
 import { stepWorld } from './world';
@@ -34,7 +35,7 @@ export function clockFrame() {
   const now = performance.now();
   const dt = Math.min(100, now - last); // 탭이 잠깐 멈췄다 깨어나도 턴이 몰려 돌지 않게
   last = now;
-  if (!started || G.dead || G.paused || G.monthRun || CB || observing() || document.hidden) return;
+  if (!started || G.dead || G.paused || G.monthRun || CB || observing() || panel.kind === 'objectives' || document.hidden) return;
   if (flashback()) return; // 1~3장 회상: 시간이 멈춘 장면 (prologue/ch1.ts)
   advanceClock(dt);
 }

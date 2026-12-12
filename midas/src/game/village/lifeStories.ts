@@ -18,6 +18,8 @@ import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
+import { faceToward, inChat, startChat } from '../units/chat';
+import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
@@ -438,6 +440,23 @@ export function ensureLifeRecords() {
 // ───────── 주민 간 일상 만남 · 우정 · 도움 · 연애 ─────────
 
 const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
+
+/** 쉬는 중인가: 쉬는 일과(FREE_SOCIAL_KEYS)이거나 여관에 모이는 중. 이야기하려고 멈춰 서는 기준이다 */
+const restingForChat = (n: Npc) => FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
+
+/**
+ * 평소 만남이 성립했을 때: 둘 다 쉬는 중이면 마주보고 잠깐 선다(units/chat.ts startChat).
+ * 한쪽이라도 일하는 중이거나 일하러 가는 길이면 서로 한 번 돌아보기만 하고 각자 갈 길을 간다.
+ * 시비·따지기·사과·화해 같은 사건 대화는 이 기준을 거치지 않고 늘 멈춘다 (village/socialDrama.ts)
+ */
+export function meetChat(a: Npc, b: Npc) {
+  if (restingForChat(a) && restingForChat(b)) {
+    startChat(a, b);
+    return;
+  }
+  faceToward(a, b);
+  faceToward(b, a);
+}
 const SOCIAL_COOLDOWN_MINS = 180;
 
 export function placeLabelNear(x: number, y: number): string {
@@ -459,6 +478,7 @@ export function placeLabelNear(x: number, y: number): string {
 
 export function canSocializeNow(n: Npc): boolean {
   if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
+  if (isDowned(n.body)) return false; // 쓰러진 사람은 일과 이름(여관 모임 등)이 남아 있어도 어울리지 못한다
   if (n.job === '아이' || n.job === '현자') return false;
   if (['sleep', 'hurt', 'fight', 'flee', 'flee2'].includes(n.key ?? '')) return false;
   return true;
@@ -604,11 +624,11 @@ export function stepNpcSocial(t: number) {
   const handled = new Set<number>();
   for (let i = 0; i < pool.length; i++) {
     const a = pool[i];
-    if (handled.has(a.id) || !a.life) continue;
+    if (handled.has(a.id) || !a.life || inChat(a)) continue; // 이미 다른 사람과 이야기하는 중이면 새 만남을 만들지 않는다
 
     // 2칸 이내의 인접 상대 중 쿨다운이 지난 1명 찾기
     const partner = pool.find((b, j) => {
-      if (j <= i || handled.has(b.id) || !b.life) return false;
+      if (j <= i || handled.has(b.id) || !b.life || inChat(b)) return false;
       if (cheb(a, b) > 2) return false;
       const bothWorking = !FREE_SOCIAL_KEYS.has(a.key ?? '') && !FREE_SOCIAL_KEYS.has(b.key ?? '');
       if (bothWorking && !(h >= 11 && h < 14) && h < 17) return false;
@@ -631,6 +651,7 @@ export function stepNpcSocial(t: number) {
 
     handled.add(a.id);
     handled.add(partner.id);
+    meetChat(a, partner); // 둘 다 쉬는 중이면 마주보고 선다. 아니면 돌아보기만 한다
     const place = placeLabelNear(a.x, a.y);
 
     // 곤란한 집 도움/거절 사건 우선 판정 (양방향 순서대로 확인)
