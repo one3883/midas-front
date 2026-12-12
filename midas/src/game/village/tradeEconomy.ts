@@ -6,6 +6,9 @@
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
 import { J } from '../core/korean';
+import { endChat } from '../units/chat';
+import { P } from '../player/player';
+import { awareOf } from './awareness';
 import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
@@ -842,11 +845,17 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   addHouseLog(n.home, `${n.name}: 누적된 분노로 ${where}에서 난동을 부림`);
   addChronicle({ kind: 'rampage', text: `${J(n.name, '이', '가')} 쌓인 울분을 못 참고 ${where}에서 난동을 부렸다.`, who: [n.id, ...(target ? [target.id] : [])], houses: [B.indexOf(n.home)] });
   addNpcLog(n, atInn ? '쌓인 울분을 참지 못하고 여관 탁자를 엎으며 난동을 부렸다' : '쌓인 울분을 참지 못하고 집 안 세간을 집어던지며 난동을 부렸다');
-  log(
-    atInn
-      ? `${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`
-      : `${J(who(n), '이', '가')} 집 안에서 울분을 참지 못하고 세간을 집어던진다!`,
-  );
+  // 주인공이 보거나 주인공 집에서 난 일만 이름과 까닭까지 남긴다. 소리만 닿았으면 어디서 났는지만, 그보다 멀면 아래 소문으로만 퍼진다 (village/awareness.ts)
+  const awareness = awareOf(n.x, n.y, 'sound');
+  if (n.home === P.home || awareness === 'seen') {
+    log(
+      atInn
+        ? `${innH.name}에서 ${J(who(n), '이', '가')} 울분을 참지 못하고 잔을 던지며 난동을 부린다!`
+        : `${J(who(n), '이', '가')} 집 안에서 울분을 참지 못하고 세간을 집어던진다!`,
+    );
+  } else if (awareness === 'heard') {
+    log(`멀리서 ${room.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
+  }
   rumor(
     atInn
       ? `${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`
@@ -898,6 +907,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
 /** 맞아서 머리나 몸통이 0이 된 사람: 쓰러진 날을 적는다. 사흘 안에 의원이 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths) */
 function markDowned(n: Npc, by: Npc) {
   n.path.length = 0;
+  endChat(n); // 하던 이야기도 끝난다 (상대도 풀린다)
   n.label = '쓰러져 있다';
   if (n.downSince !== undefined) return;
   n.downSince = dayOf();

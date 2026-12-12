@@ -7,7 +7,7 @@ import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import type { FarmAnimal, Foe, Npc, NpcSpeech } from '../core/types';
-import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -280,6 +280,27 @@ export function render() {
         const shake = gatherFx.cell === key && since < 250 ? Math.round(Math.sin(since / 25) * (1 - since / 250)) : 0;
         stage.setDepth(0.1 + o.y * 0.001);
         stage.image(SHEET.craftMining, (o.x - camX) * S + shake * z, (o.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
+      }
+    }
+    // 우물 펌프 (Farm 소품 펌프와 물동이 둘). 주인공 집 앞 우물과 마을 밭 우물 칸(map.ts homeWell·villageWells)에 세운다.
+    // 칸은 예전처럼 우물 한 칸만 막는다. 펌프는 칸 가운데·바닥에 맞추고 물동이는 오른쪽 아래에 둔다. 남문 밖 버려진 우물은 옛 돌 우물 그대로
+    if (SHEET.farmProps) {
+      for (const [wx, wy] of [homeWell, ...villageWells]) {
+        if (wx < camX - 2 || wy < camY - 1 || wx > camX + cols + 2 || wy > camY + rows + 2) continue;
+        const tint = overheadTintOf(I(wx, wy));
+        const X = (wx - camX) * S;
+        const Y = (wy - camY) * S;
+        const px = X + 4 * z - 6 * z;
+        const py = Y + S - 13 * z;
+        stage.setDepth(0.1 + wy * 0.001);
+        if (SHEET.farmPropsShadow) stage.image(SHEET.farmPropsShadow, px, py, 16 * z, 16 * z, 98, 50, 16, 16).setTint(tint);
+        stage.image(SHEET.farmProps, px, py, 13 * z, 13 * z, 98, 50, 13, 13).setTint(tint);
+        if (SHEET.farmPropsShadow) {
+          stage.image(SHEET.farmPropsShadow, X + 9 * z, Y + 2 * z, 8 * z, 8 * z, 121, 57, 8, 8).setTint(tint);
+          stage.image(SHEET.farmPropsShadow, X + 12 * z, Y + 6 * z, 8 * z, 8 * z, 129, 57, 8, 8).setTint(tint);
+        }
+        stage.image(SHEET.farmProps, X + 9 * z, Y + 2 * z, 6 * z, 6 * z, 121, 57, 6, 6).setTint(tint);
+        stage.image(SHEET.farmProps, X + 12 * z, Y + 6 * z, 6 * z, 6 * z, 129, 57, 6, 6).setTint(tint);
       }
     }
     // 약초 (Potion Herbs 한 칸). 뜯긴 자리·겨울에는 줄기만 남는다. 칸을 막지 않으므로 그 칸에 선 사람보다 먼저(아래에) 그린다

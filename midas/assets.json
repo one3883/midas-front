@@ -866,6 +866,14 @@
       "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Alchemy/Minifantasy_CraftingAndProfessionsLaboratoryProp.png",
       "out": "world/alc_props.png"
     },
+    "farmProps": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Props/Minifantasy_FarmProps.png",
+      "out": "world/farm_props.png"
+    },
+    "farmPropsShadow": {
+      "src": "Minifantasy_Farm_v3.0/Minifantasy_Farm_Assets/Props/Minifantasy_FarmPropsShadows.png",
+      "out": "world/farm_props_shadow.png"
+    },
     "buildersBuilding": {
       "src": "Minifantasy_RTS_Humans_v1.0/RTS_Humans/Buildings/Farm/Farm_farm.png",
       "out": "world/builders_building.png"

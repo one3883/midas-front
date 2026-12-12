@@ -41,7 +41,7 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
-import { holdChat } from './chat';
+import { chatPartner, endChat, holdChat } from './chat';
 import { isInnGuest, seatAt } from './seats';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
@@ -269,6 +269,7 @@ function walkTick(now: number) {
       continue;
     }
     if (n.transforming || legSlow(n.body) || n.path.length < 2) continue;
+    if (chatPartner(n)) continue; // 이야기하는 중이면 가던 길을 남겨 둔 채 서 있는다 (units/chat.ts, stepNpc holdChat과 같은 판정)
     if (!readyToWalk(n, now)) continue; // 아직 앞 걸음 중
     stepTo(n, n.path.shift()!);
   }
@@ -463,21 +464,36 @@ function stepCorpseAlarm(n: Npc, threats: { x: number; y: number }[], guards: Np
 }
 
 /** h = 지금 시각 */
+/** 이번 stepNpc가 평소 일과(이야기 붙잡기 자리)까지 왔거나, 이야기를 끊지 않는 이유로 쉬었는가 */
+let chatKeptThisTurn = false;
+
+/**
+ * 주민 한 사람의 한 턴. 도망·싸움·잠·밭일처럼 평소 일과보다 앞선 일이 턴을 가져가면 하던 이야기를 끝낸다(units/chat.ts endChat).
+ * 이야기 상대도 함께 풀려 혼자 멈춰 서 있지 않는다
+ */
 export function stepNpc(n: Npc, h: number) {
+  chatKeptThisTurn = false;
+  const before = n.chat;
+  stepNpcTurn(n, h);
+  // 이번 턴에 새로 시작한 이야기(따지러 가서 마주침 등, startChat은 새 기록을 만든다)는 끊지 않는다
+  if (!chatKeptThisTurn && n.chat && n.chat === before) endChat(n);
+}
+
+function stepNpcTurn(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
   if (isDowned(n.body)) {
     n.path.length = 0;
     n.label = '쓰러져 있다';
     return;
   }
-  if (n.transforming) return; // 변환 중엔 움직이지 않는다
+  if (n.transforming) { chatKeptThisTurn = true; return; } // 변환 중엔 움직이지 않는다
   // 다리를 잃으면 이동·일과는 두 턴에 한 번만 움직이지만, 이미 코앞(1칸)에 적이 붙은 철의 기사/전투원은 제자리에서 맞서 싸울 수 있다
   const meleeStand =
     (FIGHTERS.includes(n.job) || n.name === IRON_KNIGHT) &&
     n.body.몸통.hp > 4 &&
     n.body.머리.hp > 1 &&
     G.foes.some((f) => !f.follow && !f.aquatic && (f.aggr || f.provoked || f.hunted) && cheb(n, f) <= 1);
-  if (legSlow(n.body) && G.tick % 2 && !meleeStand) return;
+  if (legSlow(n.body) && G.tick % 2 && !meleeStand) { chatKeptThisTurn = true; return; } // 다리 다친 사람이 쉬는 턴은 이야기를 끊지 않는다
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
   if (n.roadRole && p.key !== 'exitW') {
@@ -1057,6 +1073,7 @@ export function stepNpc(n: Npc, h: number) {
     return;
   }
   // 다른 주민과 이야기하는 중이면 상대 쪽을 보고 제자리에 선다 (units/chat.ts)
+  chatKeptThisTurn = true;
   if (holdChat(n)) {
     if (G.tick % 30 === 0) heal(n.body);
     return;
