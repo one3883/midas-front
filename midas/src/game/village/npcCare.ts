@@ -26,6 +26,7 @@ import { itemName, toneOf, type Tone } from './gifts';
 import { villageLine } from './recent';
 import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
 import { receive } from '../player/pickup';
+import { hasRoom } from '../player/inventory';
 
 /** 아침 한마디를 꺼내는 시각 [시작, 끝) */
 export const MORNING_GOSSIP_HOURS = [5, 10] as const;
@@ -95,6 +96,12 @@ function careLine(n: Npc, d: number): string | null {
   }
   const food = spareFood(n);
   if (food && G.careGives < CARE_GIVES_PER_DAY) {
+    if (!hasRoom(P.inv, food)) {
+      // 가방이 차서 받지 못한다. 내미는 말은 주었을 때와 똑같이 하고(rpick 호출 수가 같다: 결정성), 그 집 먹을 것만 그대로 둔다
+      G.careGives++;
+      log(`${J(n.name, '이', '가')} ${itemName(food)} 하나를 내민다. 가방이 가득 차서 받지 못했다.`);
+      return fill(rpick(CARE.giveFood[toneOf(n)]), { item: itemName(food), player: P.name });
+    }
     const goods = n.home.goods!;
     goods[food] -= 1;
     if (goods[food] <= 0) delete goods[food];

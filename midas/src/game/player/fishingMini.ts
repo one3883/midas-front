@@ -8,7 +8,7 @@ import { LAKE, RIVER } from '../map/tiles';
 /** 찌를 던질 수 있는 물 칸 (호수·강) */
 const fishable = (x: number, y: number) => x >= 0 && x < W && y >= 0 && y < H && (tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER);
 import { I, H, W, tile } from '../map/map';
-import { countItem, removeItem } from './inventory';
+import { BAG_FULL_MSG, countItem, hasFreeSlot, removeItem } from './inventory';
 import { P, pMonster } from './player';
 import { spendStamina } from './stamina';
 import { log } from '../ui/log';
@@ -113,6 +113,11 @@ export function startFishing(): boolean {
   const spot = fishingSpot();
   if (!spot) {
     log('물가나 잔교 끝에 바짝 서서 수면을 바라봐야 낚싯대를 던질 수 있다.');
+    return false;
+  }
+  // 무엇이 물릴지 모르니 새 종류를 담을 빈 칸이 있어야 던진다 (낚고 나서 못 챙기고 미끼만 버리지 않게)
+  if (!hasFreeSlot(P.inv)) {
+    log(`${BAG_FULL_MSG} 낚은 것을 담을 자리가 없다.`);
     return false;
   }
   P.facing = [Math.sign(spot[0] - P.x), Math.sign(spot[1] - P.y)];

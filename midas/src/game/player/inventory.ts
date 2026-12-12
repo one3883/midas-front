@@ -109,7 +109,11 @@ export const bagUsed = (inv: Player['inv']) => Math.max(0, inv.length - RELIC_FI
 
 /** 이 물건을 더 받을 자리가 있나: 이미 가진 종류이거나, 가방이나 핫바에 빈 칸이 있으면 된다 */
 export function hasRoom(inv: Player['inv'], id: string): boolean {
-  if (inv.some((s) => s.id === id)) return true;
+  return inv.some((s) => s.id === id) || hasFreeSlot(inv);
+}
+
+/** 새 종류 하나를 넣을 빈 칸(핫바 빈 칸 또는 가방 남은 칸)이 있나. 무엇이 들어올지 모를 때(낚시) 쓴다 */
+export function hasFreeSlot(inv: Player['inv']): boolean {
   if (inv.length < RELIC_FIRST || inv.slice(0, RELIC_FIRST).some(slotEmpty)) return true;
   return bagUsed(inv) < BAG_SLOTS;
 }
