@@ -11,7 +11,7 @@ import { W } from '../map/map';
 import { farmAction } from '../render/farmAction';
 import { farmTarget } from '../rules/farming';
 import { GATHER_INFO, TOOL_COST, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, type GatherTool } from '../rules/gathering';
-import { ensureHouseFields } from '../village/farmEconomy';
+import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { step } from '../world';
@@ -48,6 +48,7 @@ export function sellGathered(actor: Player, npc: Npc, prices: Record<string, num
     const n = Math.min(countItem(actor.inv, item), Math.floor((npc.home.money - paid) / price));
     if (n <= 0) continue;
     removeItem(actor.inv, item, n);
+    addStock(npc.home.goods!, item, n);
     paid += n * price;
     sold.push(`${ITEM_NAMES[item]} ${n}`);
   }

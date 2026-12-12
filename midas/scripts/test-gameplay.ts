@@ -2421,6 +2421,51 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(G.money, m2 + pInfo.n * FIBER_PRICES[pInfo.item], '섬유 값만큼 돈이 들어와야 함');
   G.mins = mins0;
   delete G.depleted[pCell];
+
+  // 장인 대화와 같은 매입표로 팔면 각 재료가 해당 장인의 집 곳간에 쌓인다.
+  const sales = [
+    [carp, CARPENTER_BUYS, '나무나 돌', { logOak: 2, wood: 3, stone: 4 }],
+    [smith, ORE_PRICES, '광석', { oreIron: 2 }],
+    [doctor, HERB_PRICES, '약초', { herbHenbane: 3 }],
+    [tailor, TAILOR_BUYS, '섬유', { fiberLinen: 2, fiberGrass: 3 }],
+  ] as const;
+  for (const [artisan, prices, what, materials] of sales) {
+    const home = artisan.home;
+    const expectedGoods = { ...home.goods };
+    let value = 0;
+    for (const [id, qty] of Object.entries(materials)) {
+      assert.ok(addItem(P.inv, id, qty));
+      const carried = countItem(P.inv, id);
+      expectedGoods[id] = (expectedGoods[id] ?? 0) + carried;
+      value += carried * prices[id];
+    }
+    const wallet = G.money;
+    const savings = home.money;
+    assert.ok(sellGathered(P, artisan, prices, what).ok);
+    assert.deepEqual(home.goods, expectedGoods, `${artisan.job} 집 곳간에 판 재료만 늘어야 함`);
+    assert.equal(G.money, wallet + value);
+    assert.equal(home.money, savings - value);
+    for (const id of Object.keys(materials)) assert.equal(countItem(P.inv, id), 0);
+  }
+
+  assert.ok(addItem(P.inv, 'wood', 5));
+  const partialWallet = G.money;
+  const partialGoods = { ...carp.home.goods };
+  const partialPay = 2 * CARPENTER_BUYS.wood;
+  carp.home.money = partialPay;
+  assert.ok(sellGathered(P, carp, CARPENTER_BUYS, '나무나 돌').ok);
+  assert.equal(countItem(P.inv, 'wood'), 3, '목수네 돈이 모자라 못 판 잡목은 가방에 남아야 함');
+  assert.deepEqual(carp.home.goods, { ...partialGoods, wood: partialGoods.wood + 2 }, '팔린 두 개만 곳간에 더해져야 함');
+  assert.equal(G.money, partialWallet + partialPay);
+  assert.equal(carp.home.money, 0);
+
+  const storedGoods = sales.map(([artisan]) => ({ houseIdx: B.indexOf(artisan.home), goods: { ...artisan.home.goods } }));
+  saveGame();
+  for (const { houseIdx } of storedGoods) B[houseIdx].goods = {};
+  loadGame();
+  for (const { houseIdx, goods } of storedGoods) {
+    assert.deepEqual(B[houseIdx].goods, goods, '불러오기 뒤에도 장인 집 곳간에 판 재료가 남아야 함');
+  }
 }
 // 두 칸짜리 집 실내(MC_L, 17×17, 출구 11,15): 윗방↔아랫방 문은 문틀 안쪽 한 칸(4열·11열)만 지나고, 옆 베이지 벽(3열·12열)은 밟지 못한다
 {
