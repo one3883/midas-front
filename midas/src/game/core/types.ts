@@ -352,7 +352,8 @@ export interface Npc {
   pastime?: { slot: string; plan: Plan } | null; // 쉬는 시간에 고른 일 (units/leisure.ts). 칸이 끝날 때까지 유지
   why?: string; // 그 일을 고른 이유 (예: '유대 82 → 이웃집에 들른다')
   otDay?: number; // 쉬는 시간에도 일한 날 (그날 품삯 +2)
-  alarm?: 'foe' | 'tw' | 'corpse' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다, corpse = 시체 발견)
+  alarm?: 'foe' | 'tw' | 'corpse' | 'wary' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다, corpse = 시체 발견, wary = 순한 위험을 봤다: units/npcAI.ts waryTurn)
+  alarmPos?: Pos; // alarm 'wary': 알린 위험을 마지막으로 본 자리
   alarmCorpse?: number; // 경비병에게 알리러 가는 시체 번호 (units/npcAI.ts)
   path: number[]; // 앞으로 밟을 칸 번호들
   wait: number;
@@ -625,11 +626,12 @@ export interface Foe {
   roadPrompted?: boolean; // 이미 거리 선제 선택을 마쳤는지
   feedingSecretId?: number; // 뒤틀린 식구 야간 배식 중 잠깐 모습을 드러낸 비밀 번호
   feedRevealUntil?: number; // 배식 후 다시 은신처로 숨는 시각
-  seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
+  seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). 아직 행동은 읽지 않는다
+  shoutedAt?: number; // 이 위험을 보고 누가 마지막으로 외친 때 (기록창에 고함을 남기는 간격, units/perception.ts)
 }
 
-/** 알아챈 방법: 눈으로 봤다 / 아주 가까워 기척으로 느꼈다 (units/perception.ts) */
-export type SenseHow = 'sight' | 'near';
+/** 알아챈 방법: 눈으로 봤다 / 아주 가까워 기척으로 느꼈다 / 본 사람이 외쳐서 전해 들었다 (units/perception.ts) */
+export type SenseHow = 'sight' | 'near' | 'told';
 
 /** 주민이 알아챈 위험 (units/perception.ts). 적을 가리키는 번호가 없어서 종류·이름·자리로 기억한다 */
 export interface ThreatMemory {

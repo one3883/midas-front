@@ -155,7 +155,7 @@ import { buyLordHouse, checkInMigrants, lordHouseForSale, stepLodging } from '..
 import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
 import { LODGE_NIGHT } from '../src/game/rules/lodging';
 import { hourOf } from '../src/game/core/time';
-import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, threatLine } from '../src/game/units/perception';
+import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, senseTurn, threatLine } from '../src/game/units/perception';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
 import { dialogKey, dialogOpen, frontChoiceLabels, lastChoiceLabels } from '../src/game/ui/choice';
@@ -7391,6 +7391,193 @@ function awaitWaitForMoveReset() {
   assert.ok(tw.seen?.key === `N:${watcher.id}` && tw.seen.how === 'sight', '뒤틀린 자도 앞에 선 주민을 알아채야 함');
 
   Object.assign(watcher, keepW);
+  P.gone = keepGone;
+}
+
+// ── 알아차림 층 2단계 (units/npcAI.ts waryTurn): 순한 위험을 알아챈 주민은 거리를 두고, 아이는 숨고, 성향 따라 초소에 알린다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  const noon = hourOf();
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -6; k <= 8 && ok; k++) for (let dy = -2; dy <= 2 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0 && inWalls(x + k, y + dy); // 신고는 성벽 안 위험만
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '경계 시험용 트인 자리가 있어야 함');
+  const [rx, ry] = row!;
+  const keepFoes = G.foes;
+  const keepGone = P.gone;
+  P.gone = true;
+  const mkTw = (aggr: boolean) => ({ kind: 'tw', name: '뒤틀린 자', x: rx + 3, y: ry, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr, sight: 6, slow: true, facing: [1, 0], desc: '' } as Foe);
+  const civs = G.npcs.filter((n) => !FIGHTERS.includes(n.job) && n.job !== '아이' && !n.home.visitor && n.name !== IRON_KNIGHT);
+  const others = G.npcs.slice();
+  const park = () => { for (const o of others) if (cheb(o, { x: rx, y: ry }) <= 14) { o.x = o.home.door[0]; o.y = o.home.door[1]; o.path = []; } };
+  const setUp = (n: Npc, trust: number) => {
+    park();
+    const keep = { x: n.x, y: n.y, facing: n.facing, key: n.key, alarm: n.alarm, alarmPos: n.alarmPos, threat: n.threat, speech: n.speech, tr: { ...n.tr }, path: n.path, plan: n.plan, label: n.label };
+    n.x = rx; n.y = ry; n.facing = [1, 0]; n.key = null; n.alarm = null; n.alarmPos = undefined; n.threat = undefined; n.speech = undefined; n.path = [];
+    n.tr.연방신뢰 = trust; n.tr.인정 = Math.min(n.tr.인정, 40);
+    return () => Object.assign(n, keep, { tr: keep.tr });
+  };
+
+  // 성향이 신고와 먼 어른: 말풍선을 남기고 물러나 거리를 둔다
+  const calm = civs[0];
+  let tw = mkTw(false);
+  G.foes = [tw];
+  let undo = setUp(calm, 20);
+  senseTurn();
+  assert.ok(calm.threat && !calm.threat.hostile, '순한 뒤틀린 자를 기억해야 함');
+  stepNpc(calm, noon);
+  assert.equal(calm.alarm ?? null, null, '신고 성향이 낮으면 초소로 가지 않는다');
+  assert.ok(calm.key === 'wary' && cheb(calm, tw) > 3, '물러나 거리를 둬야 함: ' + calm.key + ' ' + cheb(calm, tw));
+  assert.equal(calm.speech?.kind, 'alarm', '경계 말풍선을 남긴다');
+  undo();
+
+  // 연방을 믿는 어른: 초소로 알리러 가고, 닿으면 경비가 그 뒤틀린 자를 사냥한다
+  const loyal = civs[1];
+  tw = mkTw(false);
+  G.foes = [tw];
+  undo = setUp(loyal, 80);
+  senseTurn();
+  stepNpc(loyal, noon);
+  assert.equal(loyal.alarm, 'wary', '연방을 믿는 어른은 초소로 알리러 간다');
+  assert.deepEqual(loyal.alarmPos, [tw.x, tw.y]);
+  const post = lodgeGuardH.floors[lodgeGuardH.floors.length - 1];
+  [loyal.x, loyal.y] = post;
+  stepNpc(loyal, noon);
+  assert.ok(tw.hunted && !loyal.alarm, '초소에 닿으면 그 뒤틀린 자를 사냥하게 해야 함');
+  undo();
+
+  // 그 뒤틀린 자의 식구는 연방을 믿어도 알리지 않는다
+  const kinN = civs[2];
+  tw = mkTw(false);
+  tw.originHome = kinN.home;
+  G.foes = [tw];
+  undo = setUp(kinN, 90);
+  senseTurn();
+  stepNpc(kinN, noon);
+  assert.ok(kinN.alarm !== 'wary' && !tw.hunted, '식구는 알리지 않아야 함');
+  undo();
+
+  // 아이는 가까운 건물로 숨는다
+  const child = G.npcs.find((n) => n.job === '아이');
+  if (child) {
+    tw = mkTw(false);
+    G.foes = [tw];
+    undo = setUp(child, 50);
+    senseTurn();
+    stepNpc(child, noon);
+    assert.ok(child.key === 'flee2' && child.plan?.zone === 'to', '아이는 건물로 숨으러 가야 함: ' + child.key);
+    undo();
+  }
+
+  // 사나운 뒤틀린 자는 이 갈래가 아니라 기존 비명·대피가 맡는다
+  tw = mkTw(true);
+  G.foes = [tw];
+  undo = setUp(calm, 90);
+  senseTurn();
+  assert.ok(calm.threat?.hostile, '사나운 것으로 기억해야 함');
+  stepNpc(calm, noon);
+  assert.notEqual(calm.alarm, 'wary', '사나운 것은 순한 위험 신고 갈래로 가지 않는다');
+  undo();
+
+  // 근무 중인 경비는 성벽 안에 들어온 순한 뒤틀린 자를 보면 사냥에 나선다. 성 밖 황무지를 떠도는 것은 쫓지 않는다
+  // (성 밖까지 쫓게 했더니 30일 시뮬에서 뒤틀림이 두세 배로 늘었다)
+  const guard = G.npcs.find((n) => n.job === '경비병' && planOf(n, noon).duty);
+  if (guard) {
+    tw = mkTw(false);
+    G.foes = [tw];
+    undo = setUp(guard, 50);
+    senseTurn();
+    stepNpc(guard, noon);
+    assert.ok(tw.hunted, '근무 중인 경비는 성 안의 순한 뒤틀린 자를 사냥하러 나서야 함');
+    undo();
+    // 성 밖 트인 자리
+    let outRow: [number, number] | null = null;
+    for (let y = 20; y < 230 && !outRow; y += 2) for (let x = 10; x < 300 && !outRow; x += 2) {
+      let ok = !inBasin(x, y);
+      for (let k = -1; k <= 4 && ok; k++) ok = pass(x + k, y) && bidA[I(x + k, y)] < 0 && !inWalls(x + k, y);
+      if (ok) outRow = [x, y];
+    }
+    if (outRow) {
+      tw = mkTw(false);
+      G.foes = [tw];
+      undo = setUp(guard, 50);
+      [guard.x, guard.y] = outRow;
+      [tw.x, tw.y] = [outRow[0] + 3, outRow[1]];
+      senseTurn();
+      stepNpc(guard, noon);
+      assert.ok(!tw.hunted, '성 밖 뒤틀린 자는 보는 족족 쫓지 않아야 함');
+      undo();
+    }
+  }
+
+  G.foes = keepFoes;
+  P.gone = keepGone;
+}
+
+// ── 알아차림 층 3단계 (units/perception.ts shoutFrom, npcAI shoutedShelterTurn): 본 사람이 외치면 8칸 안 같은 공간 주민이 전해 듣고, 사나운 것이면 미리 피한다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  const noon = hourOf();
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -12; k <= 6 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '외침 시험용 트인 줄이 있어야 함');
+  const [rx, ry] = row!;
+  const keepFoes = G.foes;
+  const keepGone = P.gone;
+  P.gone = true;
+  const civs = G.npcs.filter((n) => !FIGHTERS.includes(n.job) && n.job !== '아이' && !n.home.visitor && n.name !== IRON_KNIGHT);
+  const [A, Bn, D, C] = civs;
+  const roomB = B.find((b) => !b.visitor && b.floors.length > 2)!;
+  const cast = [A, Bn, D, C];
+  const keeps = cast.map((n) => ({ x: n.x, y: n.y, facing: n.facing, key: n.key, alarm: n.alarm, threat: n.threat, speech: n.speech, tr: { ...n.tr }, path: n.path, plan: n.plan, label: n.label, hideUntil: n.hideUntil, downSince: n.downSince }));
+  for (const o of G.npcs) if (!cast.includes(o) && cheb(o, { x: rx, y: ry }) <= 20) { o.x = o.home.door[0]; o.y = o.home.door[1]; o.path = []; o.threat = undefined; }
+  for (const n of cast) { n.key = null; n.alarm = null; n.threat = undefined; n.speech = undefined; n.path = []; n.downSince = undefined; n.tr.자기보호 = 20; }
+  // A는 동쪽 4칸의 사나운 뒤틀린 자를 본다. B는 A의 5칸 뒤(서쪽)에서 등지고 있어 못 본다. D는 B의 6칸 뒤라 A에게서 11칸이다. C는 건물 안이다
+  A.x = rx; A.y = ry; A.facing = [1, 0];
+  Bn.x = rx - 5; Bn.y = ry; Bn.facing = [-1, 0];
+  D.x = rx - 11; D.y = ry; D.facing = [-1, 0];
+  [C.x, C.y] = roomB.floors[1];
+  const tw = { kind: 'tw', name: '뒤틀린 자', x: rx + 4, y: ry, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr: true, sight: 6, slow: true, facing: [1, 0], desc: '' } as Foe;
+  G.foes = [tw];
+  assert.equal(senseOf(Bn, tw), null, 'B는 제 눈으로 못 본다');
+  senseTurn();
+  assert.equal(A.threat?.how, 'sight', 'A는 제 눈으로 본다');
+  assert.ok(Bn.threat?.how === 'told' && Bn.threat.hostile && Bn.threat.x === tw.x, 'B는 A의 외침으로 전해 들어야 함: ' + JSON.stringify(Bn.threat));
+  assert.equal(D.threat, undefined, '전해 들은 사람은 다시 외치지 않는다 (한 다리만)');
+  assert.equal(C.threat, undefined, '건물 안에서는 바깥 외침을 못 듣는다');
+  assert.equal(A.speech?.kind, 'alarm', '외친 사람은 말풍선을 남긴다');
+  assert.ok(threatLine(Bn).includes('외침을 들었다'), '전해 들은 사람 카드: ' + threatLine(Bn));
+  assert.ok(tw.shoutedAt === G.mins || tw.shoutedAt === undefined);
+
+  // 같은 위험을 계속 보고 있으면 다시 외치지 않는다 (새로 알아챘을 때만)
+  A.speech = undefined;
+  G.mins += 2;
+  senseTurn();
+  assert.equal(A.threat?.how, 'sight');
+  assert.equal(A.speech, undefined, '계속 보고 있는 위험으로는 다시 외치지 않는다');
+
+  // 전해 들은 사나운 위험: 싸우지 않는 B는 미리 건물로 피한다
+  stepNpc(Bn, noon);
+  assert.ok(Bn.key === 'flee2' && Bn.plan?.zone === 'to' && (Bn.label ?? '').includes('고함'), '고함을 들은 주민은 건물로 피해야 함: ' + Bn.key + ' ' + Bn.label);
+
+  // 순한 위험은 전해 들어도 피하지 않는다 (2단계 경계 갈래가 맡는다)
+  Bn.key = null; Bn.path = []; Bn.x = rx - 5; Bn.y = ry; Bn.threat = undefined; Bn.hideUntil = undefined;
+  A.threat = undefined;
+  tw.aggr = false;
+  senseTurn();
+  assert.ok(Bn.threat?.how === 'told' && !Bn.threat.hostile, '순한 위험도 전해 듣는다');
+  stepNpc(Bn, noon);
+  assert.notEqual(Bn.key, 'flee2', '순한 위험을 전해 들었다고 숨지는 않는다');
+
+  cast.forEach((n, i) => Object.assign(n, keeps[i], { tr: keeps[i].tr }));
+  G.foes = keepFoes;
   P.gone = keepGone;
 }
 

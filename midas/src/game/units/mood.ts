@@ -32,8 +32,10 @@ const nameOf = (id: number) => G.npcs.find((m) => m.id === id)?.name ?? '누군�
 export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   // 1) 몸과 목숨이 걸린 일이 가장 먼저다
   if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return { word: '쓰러져 있다' };
-  if (n.alarm === 'foe' || n.key === 'alarm') return { word: '겁에 질렸다', why: '마을에 적이 들어와서' };
+  if (n.alarm === 'foe' || (n.key === 'alarm' && n.alarm !== 'wary')) return { word: '겁에 질렸다', why: '마을에 적이 들어와서' };
+  if (n.alarm === 'wary') return { word: '서둘러 간다', why: '뒤틀린 자를 초소에 알리러' };
   if (n.alarm === 'tw') return { word: '겁에 질렸다', why: '뒤틀린 자를 봐서' };
+  if (n.key === 'wary') return { word: '긴장했다', why: '가까이 뒤틀린 자가 있어서' };
   if (n.alarm === 'corpse') return { word: '얼어붙었다', why: '시신을 봐서' };
   if (n.key === 'flee' || n.key === 'flee2' || (n.scaredUntil ?? 0) > nowMins) return { word: '겁먹었다', why: '무서운 일을 겪어서' };
   // 2) 방금 사람 사이에 벌어진 일 (20~40분 동안만 남는다)

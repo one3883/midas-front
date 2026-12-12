@@ -5,15 +5,21 @@
 //   기척을 느낀다(near): NEAR_SENSE칸 안이면 등 뒤라도 안다. 숨소리·발소리·갑옷 긁히는 소리. 벽 너머는 못 느낀다
 // 알아챈 것은 MEMORY_MINS분 동안 기억하고(Npc.threat, Foe.seen), 다시 알아채면 자리와 시각을 새로 적는다.
 //
-// 1단계는 기억만 한다. 주민·적의 행동은 아직 이 기억을 읽지 않는다(2단계에서 주민 반응, 4단계에서 적 추적이 읽는다).
+// 새로 알아챈 주민은 둘레에 외쳐 알린다(3단계, shoutFrom). 전해 들은 사람의 기억은 how 'told'다.
+// 주민 반응은 units/npcAI.ts(waryTurn·shoutedShelterTurn)가 이 기억을 읽는다. 적 추적(4단계)은 아직 Foe.seen을 읽지 않는다.
 // 난수를 쓰지 않는다. 같은 판이면 같은 답이 나온다. 그리기 함수에서 부르지 않고 세계 턴(world.ts)에서만 부른다.
 
 import { J } from '../core/korean';
+import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import type { Foe, Npc, PersonSighting, SenseHow, ThreatMemory } from '../core/types';
+import { I, bidA, indoor } from '../map/map';
 import { clearLine } from '../map/path';
 import { P } from '../player/player';
+import { log } from '../ui/log';
+import { awareOf } from '../village/awareness';
 import { canSee } from './awareness';
+import { who } from './people';
 
 /** 이만큼(가로·세로 큰 쪽) 가까우면 등 뒤라도 기척으로 안다 */
 export const NEAR_SENSE = 2;
@@ -89,13 +95,18 @@ export function sensePeopleFor(f: Foe, npcs: Npc[] = G.npcs, now = G.mins): Pers
   return f.seen;
 }
 
-/** 세계 턴마다 한 번(world.ts): 모든 주민과 위험이 둘레를 살핀다 */
+/** 세계 턴마다 한 번(world.ts): 모든 주민과 위험이 둘레를 살피고, 새로 알아챈 주민은 외친다 */
 export function senseTurn() {
   const threats = G.foes.filter(isThreatFoe);
+  const shouters: Npc[] = [];
   for (const n of G.npcs) {
-    if (threats.length) senseThreatsFor(n, threats);
-    else if (n.threat && !remembers(n.threat)) delete n.threat;
+    if (threats.length) {
+      const before = n.threat;
+      senseThreatsFor(n, threats);
+      if (freshlySensed(before, n.threat, G.mins)) shouters.push(n);
+    } else if (n.threat && !remembers(n.threat)) delete n.threat;
   }
+  for (const s of shouters) shoutFrom(s);
   for (const f of threats) sensePeopleFor(f);
 }
 
@@ -106,6 +117,66 @@ export function threatLine(n: Npc, now = G.mins): string {
   const ago = now - m!.at;
   const when = ago <= 2 ? '지금' : `${ago}분 전`;
   const what = `${m!.hostile ? '사나운 ' : ''}${m!.name}`;
-  const sensed = m!.how === 'sight' ? `${J(what, '을', '를')} 봤다` : `${what}의 기척을 느꼈다`;
+  const sensed = m!.how === 'sight' ? `${J(what, '을', '를')} 봤다` : m!.how === 'told' ? `${J(what, '이', '가')} 있다는 외침을 들었다` : `${what}의 기척을 느꼈다`;
   return `경계: ${sensed} (${when}, ${cheb(n, m!)}칸 거리)`;
+}
+
+// ── 3단계: 소리쳐 알리기 ──
+// 위험을 제 눈(또는 기척)으로 새로 알아챈 주민은 둘레에 외친다. SHOUT_RANGE칸 안, 같은 공간(둘 다 바깥이거나 같은 방)에서
+// 깨어 있는 주민은 그 위험을 전해 들어(how 'told') 같은 자리를 기억한다. 전해 들은 사람은 다시 외치지 않는다(한 다리만).
+// 사나운 위험을 보고 외친 고함은 주인공이 듣거나 보면 기록창에 남긴다(위험 하나당 SHOUT_LOG_GAP분에 한 번).
+
+/** 외침이 닿는 거리 (가로·세로 큰 쪽) */
+export const SHOUT_RANGE = 8;
+/** 같은 위험을 두고 기록창에 고함을 다시 남기기까지 (분) */
+const SHOUT_LOG_GAP = 30;
+const HOSTILE_SHOUTS = ['안으로 들어가! 어서!', '저기 온다! 문 닫아!', '피해! 이쪽으로 오지 마!'];
+const CALM_SHOUTS = ['저쪽에 뭐가 있어. 가까이 가지 마.', '조심해, 저기 뭔가 어슬렁거려.', '애들 붙잡아. 저쪽은 가지 마.'];
+
+/** 둘이 같은 공간에 있나: 둘 다 바깥이거나 같은 건물 안 */
+function sameSpace(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const ia = indoor(a.x, a.y);
+  if (ia !== indoor(b.x, b.y)) return false;
+  return !ia || bidA[I(a.x, a.y)] === bidA[I(b.x, b.y)];
+}
+
+/** 이번 턴에 제 눈이나 기척으로 새로 알아챘나 (전에 몰랐거나, 전해 듣기만 했거나, 사나운지가 바뀌었다) */
+function freshlySensed(before: ThreatMemory | undefined, after: ThreatMemory | undefined, now: number): boolean {
+  if (!after || after.at !== now || after.how === 'told') return false;
+  if (!before || !remembers(before, now) || before.how === 'told') return true;
+  return before.hostile !== after.hostile;
+}
+
+/** 외친 사람 s의 기억을 둘레 주민에게 나눈다. 전해 들은 사람 수를 돌려준다 */
+export function shoutFrom(s: Npc, npcs: Npc[] = G.npcs, now = G.mins): number {
+  const m = s.threat;
+  if (!m || !remembers(m, now)) return 0;
+  let heard = 0;
+  for (const o of npcs) {
+    if (o === s || !npcAlert(o) || cheb(o, s) > SHOUT_RANGE || !sameSpace(o, s)) continue;
+    const old = o.threat;
+    const live = remembers(old, now);
+    if (live && old!.at === now && old!.how !== 'told') continue; // 이번 턴에 제 눈으로 본 사람은 제 기억이 낫다
+    if (live && old!.how !== 'told' && !(m.hostile && !old!.hostile)) continue; // 제 눈으로 본 기억은 더 무서운 소식만 덮는다
+    if (live && old!.hostile && !m.hostile) continue; // 사나운 소식을 순한 소식으로 덮지 않는다
+    o.threat = { ...m, at: now, until: now + MEMORY_MINS, how: 'told' };
+    heard++;
+  }
+  // 외친 말 (말풍선). 문장은 hash01로 고른다
+  if ((heard || m.hostile) && (!s.speech || s.speech.until < now)) {
+    const lines = m.hostile ? HOSTILE_SHOUTS : CALM_SHOUTS;
+    s.speech = { kind: 'alarm', text: lines[Math.floor(hash01(s.id, now, 4133) * lines.length)], until: now + 20, at: now };
+  }
+  if (m.hostile) logShout(s, m, now);
+  return heard;
+}
+
+/** 사나운 위험을 본 고함을 주인공이 알면 기록창에 남긴다 */
+function logShout(s: Npc, m: ThreatMemory, now: number) {
+  const f = G.foes.find((o) => o.x === m.x && o.y === m.y && o.kind === m.kind);
+  if (!f || (f.shoutedAt !== undefined && now - f.shoutedAt < SHOUT_LOG_GAP)) return;
+  f.shoutedAt = now;
+  const awareness = s.home === P.home ? 'seen' : awareOf(s.x, s.y, 'sound');
+  if (awareness === 'seen') log(`${J(who(s), '이', '가')} 외친다. “${J(m.name, '이', '가')} 나왔다! 안으로 들어가!”`);
+  else if (awareness === 'heard') log('어디선가 “안으로 들어가!” 하는 고함이 들린다.');
 }
