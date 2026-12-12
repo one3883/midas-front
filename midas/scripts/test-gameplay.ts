@@ -61,7 +61,7 @@ import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
-import { hurt } from '../src/game/units/body';
+import { hurt, makeBody, PARTS } from '../src/game/units/body';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -5672,6 +5672,16 @@ function awaitWaitForMoveReset() {
   other.name = otherName;
   Object.assign(f, fKeep);
   Object.assign(P, keep);
+}
+
+// 모든 부위 체력이 0인 몸을 또 때려도 멈추지 않는다 (집 난동이 쓰러진 사람을 거듭 때려 1,000일 시뮬이 멈췄다).
+// 난수는 다른 경우와 똑같이 한 번만 뽑는다
+{
+  const body = makeBody();
+  for (const [part] of PARTS) body[part].hp = 0;
+  const r = hurt(body, 2);
+  assert.ok(r.dead && !r.lost, '맞을 부위가 없으면 죽은 것으로 돌려줘야 함');
+  assert.ok(PARTS.every(([part]) => body[part].hp === 0), '체력이 0 밑으로 내려가지 않아야 함');
 }
 
 console.log('TEST SUITE PASSED:', {
