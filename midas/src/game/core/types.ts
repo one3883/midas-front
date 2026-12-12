@@ -670,7 +670,7 @@ export interface Corpse {
   kind: 'person' | 'twisted'; // twisted = 핵을 꺼낸 뒤틀린 자의 갑옷과 그 속의 몸
   home: Building | null; // 식구가 사는 집 (치우러 올 사람)
   known: boolean; // 주인공이 이름을 아는 사람인지
-  plan: 'bury' | 'burn' | 'collect' | 'none'; // 누가 어떻게 치울지 (bury = 식구가 묻는다, burn = 경비병이 태운다, collect = 연방 관리가 실어 간다(귀금속 갑옷), none = 아무도 안 온다)
+  plan: 'bury' | 'burn' | 'guardBury' | 'collect' | 'none'; // 누가 어떻게 치울지 (bury = 식구가 묻는다, burn = 경비병이 태운다, guardBury = 성 안에서 연고 없이 죽은 뒤틀린 자를 경비병이 갑옷째 묻는다(갑옷은 타지 않는다), collect = 연방 관리가 실어 간다(귀금속 갑옷), none = 아무도 안 온다)
   claimAt: number; // 이 시각부터 치우러 온다
   look: { id: number; job: string; age: number; skin?: RGB; hair?: RGB; cloth?: RGB }; // 그림
   mat?: string; // 뒤틀린 자의 재질

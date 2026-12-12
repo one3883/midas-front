@@ -43,7 +43,7 @@ import { selectionSpeechLine } from '../src/game/ui/hud';
 import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
-import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
+import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { BARE, decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
@@ -7642,6 +7642,52 @@ function awaitWaitForMoveReset() {
   G.foes = keepFoes;
   G.npcs = keepNpcs;
   P.gone = keepGone;
+}
+
+// ── 성 안에서 연고 없이 죽은 뒤틀린 자 시신은 경비병이 무덤 터에 갑옷째 묻는다 (map/corpses.ts guardBury) ──
+// 예전에는 아무도 안 와서('none') 광장 곁에 열흘 넘게 남았고, 지나는 사람마다 괴로움이 쌓여 여관에서 줄줄이 무너졌다
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  const keepFoes = G.foes;
+  G.foes = [];
+  let spotIn: [number, number] | null = null;
+  for (let y = 60; y < 230 && !spotIn; y++) for (let x = 60; x < 260 && !spotIn; x++) if (inWalls(x, y) && pass(x, y) && bidA[I(x, y)] < 0 && pass(x, y + 1) && !corpseAt(x, y)) spotIn = [x, y];
+  let spotOut: [number, number] | null = null;
+  for (let y = 20; y < 230 && !spotOut; y += 2) for (let x = 10; x < 300 && !spotOut; x += 2) if (!inWalls(x, y) && pass(x, y) && bidA[I(x, y)] < 0 && !corpseAt(x, y)) spotOut = [x, y];
+  assert.ok(spotIn && spotOut, '성 안·밖 빈자리가 있어야 함');
+  const mkTwF = (x: number, y: number) => ({ kind: 'tw' as const, name: '뒤틀린 자', x, y, hp: 1, max: 1, armor: 0, dmg: 1, hit: 0.5, sleep: 0, aggr: false, sight: 5, desc: '', origin: '떠돌이', originHome: null, mat: '화강암' });
+  dropTwistedCorpse(mkTwF(...spotOut!));
+  const outC = corpseAt(...spotOut!)!;
+  assert.equal(outC.plan, 'none', '성 밖에서 죽은 연고 없는 뒤틀린 자는 아무도 찾으러 가지 않는다');
+  G.corpses = G.corpses.filter((c) => c !== outC);
+
+  dropTwistedCorpse(mkTwF(...spotIn!));
+  const inC = corpseAt(...spotIn!)!;
+  assert.equal(inC.plan, 'guardBury', '성 안에서 죽은 연고 없는 뒤틀린 자는 경비병이 묻는다');
+  assert.ok(inC.claimAt <= G.mins, '기다리지 않고 바로 치운다');
+  // 옛 저장('none')도 다음 턴에 경비병 몫으로 바뀐다
+  inC.plan = 'none';
+  corpseTurn(1);
+  assert.equal(inC.plan, 'guardBury', '옛 저장의 성 안 뒤틀린 시신도 경비병이 묻는다');
+
+  // 신고를 받은 경비병이 와서 무덤 터로 끌고 가 묻는다 (소각로가 아니다)
+  const g = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2 && lostParts(n.body).length < 2)!;
+  const keepG = { x: g.x, y: g.y, key: g.key, corpse: g.corpse, inspectCorpse: g.inspectCorpse, alarm: g.alarm, path: g.path, label: g.label, wait: g.wait };
+  Object.assign(g, { corpse: undefined, inspectCorpse: undefined, alarm: null, follow: undefined, chaseP: undefined, watch: undefined, plead: undefined, arrest: undefined, transforming: undefined, key: null, wait: 0 });
+  inC.handler = undefined;
+  const by = G.npcs.find((n) => n !== g && !FIGHTERS.includes(n.job))!;
+  reportCorpse(inC, by, g);
+  assert.equal(g.corpse, inC.id, '경비병이 그 시신을 맡아야 함');
+  [g.x, g.y] = [spotIn![0], spotIn![1] + 1];
+  g.path = [];
+  stepNpc(g, 12);
+  assert.equal(inC.carrier, g.id, '경비병이 갑옷째 묶어 끌기 시작한다');
+  assert.notDeepEqual(inC.dest, crematoriumSpot(), '갑옷은 타지 않으니 소각로로 가지 않는다');
+  [g.x, g.y] = inC.dest!;
+  stepNpc(g, 12);
+  assert.ok(!G.corpses.includes(inC), '무덤 터에 닿으면 묻는다');
+  Object.assign(g, keepG);
+  G.foes = keepFoes;
 }
 
 console.log('TEST SUITE PASSED:', {

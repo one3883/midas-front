@@ -34,7 +34,7 @@ import { noteRecent } from '../village/recent';
 import { awareOf } from '../village/awareness';
 import { emitWitnessedRumor, rumor, rumorOf } from '../village/rumor';
 import { takePocketCash } from '../village/storage';
-import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, tile, underArt } from './map';
+import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, inWalls, tile, underArt } from './map';
 import { cheb } from './path';
 import { SOIL } from './tiles';
 import { addDecal, decals, digGrave, graveSpot } from './traces';
@@ -59,6 +59,19 @@ const kin = (c: Corpse) =>
     ? family(c.home).filter((n) => n.job !== '아이' && !n.outsider && !n.fugitive && (n.jailedUntil ?? 0) <= G.mins && lostParts(n.body).length < 2)
     : [];
 
+/**
+ * 식구가 거두지 않는 시신을 누가 치우나. 사람은 경비병이 소각로에서 태운다(핵심 규칙 60번).
+ * 뒤틀린 자의 재질 갑옷은 타지 않으므로, 성벽 안에서 죽었으면 경비병이 무덤 터에 갑옷째 묻는다.
+ * 성 밖(황무지·외곽 지대)에서 죽은 뒤틀린 자는 아무도 찾으러 가지 않는다.
+ * 예전에는 성 안의 뒤틀린 자 시신도 'none'이라 광장 곁에 열흘 넘게 남았고, 곁을 지나는 사람마다 괴로움이 쌓여(npcAI.ts 'corpse')
+ * 여관에서 줄줄이 무너지는 연쇄가 났다(시드 413·415).
+ */
+function unclaimedPlan(c: Pick<Corpse, 'kind' | 'x' | 'y'>): Corpse['plan'] {
+  if (c.x < 8) return 'none';
+  if (c.kind === 'person') return 'burn';
+  return inWalls(c.x, c.y) ? 'guardBury' : 'none';
+}
+
 /** 시체를 만든다. 누가 어떻게 치울지(plan)는 여기서 정한다 */
 function addCorpse(c: Omit<Corpse, 'id' | 'plan' | 'claimAt'>, twistedKinChance = 0.5): Corpse {
   nextCorpseId = Math.max(nextCorpseId, ...G.corpses.map((o) => o.id + 1));
@@ -66,11 +79,11 @@ function addCorpse(c: Omit<Corpse, 'id' | 'plan' | 'claimAt'>, twistedKinChance 
   const hasKin = kin(full).length > 0;
   if (full.kind === 'twisted' && precious(full.mat)) full.plan = 'collect'; // 걸어다니던 금광은 연방이 거둔다. 황무지에 있어도 찾아간다
   else if (full.x < 8) full.plan = 'none'; // 황무지까지 시신을 찾으러 가는 사람은 없다
-  else if (full.kind === 'twisted') full.plan = hasKin && chance(twistedKinChance) ? 'bury' : 'none';
+  else if (full.kind === 'twisted') full.plan = hasKin && chance(twistedKinChance) ? 'bury' : unclaimedPlan(full);
   else full.plan = hasKin ? 'bury' : 'burn';
   // 식구는 소식을 듣고 몇 시간 안에 온다. 연고가 없으면 하루를 기다려 본다
   // 연방 관리는 이튿날 아침 8시에 서쪽 길로 온다
-  full.claimAt = full.plan === 'collect' ? (dayOf() + 1) * 1440 + 8 * 60 : G.mins + (full.plan === 'burn' ? UNCLAIMED_WAIT : 120 + R(240));
+  full.claimAt = full.plan === 'collect' ? (dayOf() + 1) * 1440 + 8 * 60 : G.mins + (full.plan === 'burn' ? UNCLAIMED_WAIT : full.plan === 'guardBury' ? 0 : 120 + R(240));
   if (full.plan === 'collect') rumor(`${full.name}의 몸은 ${full.mat} 갑옷째 연방 것이 된대. 내일 아침 관리가 온다나.`);
   G.corpses.push(full);
   return full;
@@ -172,9 +185,11 @@ export function corpseTurn(t: number) {
     }
     // 식구가 다 사라졌으면 경비병이 태운다
     if (c.plan === 'bury' && c.handler === undefined && c.carrier === undefined && !kin(c).length) {
-      c.plan = c.kind === 'person' && c.x >= 8 ? 'burn' : 'none';
+      c.plan = unclaimedPlan(c);
       c.claimAt = Math.max(c.claimAt, c.at + UNCLAIMED_WAIT);
     }
+    // 옛 저장: 성 안의 뒤틀린 자 시신이 'none'으로 남아 있으면 경비병이 묻는다
+    if (c.plan === 'none' && c.kind === 'twisted' && unclaimedPlan(c) === 'guardBury') c.plan = 'guardBury';
     // 치우러 갈 사람을 정한다 (낮, 곁이 안전할 때)
     if (t % 10 === 0 && c.handler === undefined && c.carrier === undefined && c.plan !== 'none' && G.mins >= c.claimAt && h >= 6 && h < 20 && !guarded(c)) assign(c);
   }
@@ -197,14 +212,14 @@ function assign(c: Corpse) {
     return;
   }
   const busy = (n: Npc) => n.corpse !== undefined || n.inspectCorpse !== undefined || n.follow || n.chaseP || n.watch || n.plead || n.alarm || n.transforming || n.key === 'fight';
-  const pool = (c.plan === 'bury' ? kin(c) : G.npcs.filter((n) => n.job === '경비병')).filter((n) => !busy(n));
+  const pool = (c.plan === 'bury' ? kin(c) : G.npcs.filter((n) => n.job === '경비병')).filter((n) => !busy(n)); // 'burn'·'guardBury'는 경비병
   const n = pool.sort((a, b) => cheb(a, c) - cheb(b, c))[0];
   if (!n) return;
   n.corpse = c.id;
   n.path = [];
   n.key = 'corpse';
   c.handler = n.id;
-  n.label = c.plan === 'bury' ? `${corpseName(c)}의 시신을 거두러 간다` : '연고 없는 시신을 태우러 간다';
+  n.label = c.plan === 'bury' ? `${corpseName(c)}의 시신을 거두러 간다` : c.plan === 'guardBury' ? `${J(corpseName(c), '을', '를')} 묻으러 간다` : '연고 없는 시신을 태우러 간다';
   if (c.plan === 'bury' && c.known && (c.home === P.home || awareOf(n.x, n.y, 'sight'))) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${corpseName(c)} 쪽으로 걸어간다.`);
 }
 
@@ -268,9 +283,9 @@ export function reportCorpse(c: Corpse, by: Npc, directGuard?: Npc) {
   if (!resp) return;
   resp.speech = { kind: 'alarm', text: '알았다. 즉시 가 보지.', until: G.mins + 60 };
   if (c.plan === 'bury' && !kin(c).length) {
-    c.plan = c.kind === 'person' && c.x >= 8 ? 'burn' : 'none';
+    c.plan = unclaimedPlan(c);
   }
-  if (c.plan === 'burn' && c.x >= 8 && !guarded(c)) {
+  if ((c.plan === 'burn' || c.plan === 'guardBury') && c.x >= 8 && !guarded(c)) {
     c.claimAt = Math.min(c.claimAt, G.mins);
     resp.inspectCorpse = undefined;
     resp.corpse = c.id;
@@ -314,7 +329,9 @@ export function startCarry(c: Corpse, n: Npc) {
       ? `${J(corpseName(c), '을', '를')} 수레에 싣고 간다`
       : c.plan === 'burn'
         ? '연고 없는 시신을 외곽 소각로로 옮긴다'
-        : `${corpseName(c)}의 시신을 끌고 간다`;
+        : c.plan === 'guardBury'
+          ? `${J(corpseName(c), '을', '를')} 무덤 터로 끌고 간다`
+          : `${corpseName(c)}의 시신을 끌고 간다`;
   const witnessed = c.home === P.home || n.home === P.home || awareOf(n.x, n.y, 'sight');
   if (c.plan === 'collect') {
     if (witnessed) log(`연방 관리가 ${J(corpseName(c), '을', '를')} 수레에 싣는다. 장부에 무게를 적는다. ${c.home && family(c.home).length ? '식구들은 문간에 서서 보기만 한다.' : ''}`);
@@ -349,7 +366,8 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
     by.wait = 20;
     const witnessed = c.home === P.home || by.home === P.home || awareOf(...(c.dest ?? [by.x, by.y]), 'sight');
     if (witnessed) log(`${J(who(by), '이', '가')} ${J(corpseName(c), '을', '를')} 현자의 흙에 묻었다. 분지 서쪽에 무덤이 하나 늘었다.`);
-    if (c.kind === 'twisted') rumor(`${c.name}네 식구가 그걸 묻어 줬대. 갑옷째로.`);
+    if (c.plan === 'guardBury') rumor(`경비병이 ${J(corpseName(c), '을', '를')} 갑옷째 무덤 터에 묻었대.`);
+    else if (c.kind === 'twisted') rumor(`${c.name}네 식구가 그걸 묻어 줬대. 갑옷째로.`);
     else if (!witnessed) rumor(`${corpseName(c)}의 시신을 분지 서쪽에 묻었대.`);
   }
 }

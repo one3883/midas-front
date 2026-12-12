@@ -628,7 +628,7 @@ function inspectCorpseDuty(n: Npc): boolean {
       c.claimAt = Math.min(c.claimAt, G.mins);
       n.speech = { kind: 'alarm', text: '여기서 변을 당했군… 식구에게 알린다.', until: G.mins + 80 };
       if (n.home === P.home || c.home === P.home || awareOf(n.x, n.y, 'sight')) log(`${J(who(n), '이', '가')} 시신을 살핀 뒤 식구에게 부고를 보낸다.`);
-    } else if (c.plan === 'burn') {
+    } else if (c.plan === 'burn' || c.plan === 'guardBury') {
       n.speech = { kind: 'alarm', text: '주변이 잠잠해지면 바로 치워야겠다.', until: G.mins + 80 };
     } else {
       n.speech = { kind: 'alarm', text: '황무지 쪽에서 변을 당했군…', until: G.mins + 80 };
@@ -1187,7 +1187,7 @@ function stepNpcTurn(n: Npc, h: number) {
         n.wait = Math.max(n.wait, 3);
       } else if (isWatch) {
         speech = '여기서 사람이 죽었어… 누가 거둬야겠다.';
-        if (seenC.handler === undefined && seenC.plan === 'burn' && n.job === '경비병') {
+        if (seenC.handler === undefined && (seenC.plan === 'burn' || seenC.plan === 'guardBury') && n.job === '경비병') {
           seenC.claimAt = Math.min(seenC.claimAt, G.mins + 120);
         }
       } else if (n.job === '아이' || n.tr.자기보호 >= 55) {
