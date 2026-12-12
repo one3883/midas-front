@@ -12,7 +12,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
 import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
-import { HERB_PRICES, LOG_PRICES, TAILOR_BUYS } from '../rules/gathering';
+import { ARTISAN_MATERIALS } from '../rules/gathering';
 import { hurt, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
@@ -29,18 +29,6 @@ import { markSpree, stepUpFor } from './quirks';
 import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
 import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
 import { stepLodging } from './lodging';
-
-function cheapestFirst(prices: Record<string, number>): string[] {
-  return Object.keys(prices).sort((a, b) => prices[a] - prices[b] || a.localeCompare(b, 'en'));
-}
-
-const ARTISAN_MATERIALS = {
-  tool: ['oreIron', 'oreCopper', 'oreTin'],
-  forging: ['oreCoal'],
-  carpentry: ['wood', 'stone', ...cheapestFirst(LOG_PRICES)],
-  clinic: cheapestFirst(HERB_PRICES),
-  cloth: cheapestFirst(TAILOR_BUYS),
-};
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);

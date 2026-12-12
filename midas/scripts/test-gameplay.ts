@@ -53,7 +53,9 @@ import { RECIPES, canLearn, craft, learnRecipe, learnableFrom, recipesTaughtBy }
 import { HOME_REACH, heldPlaceable, pickUpChest, placeBlockReason, placedChestAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { buyAxe, buyTool, sellGathered } from '../src/game/player/gathering';
+import { artisanShortages, buyAxe, buyTool, sellGathered, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
+import { JOB_MATERIALS, MATERIAL_DAILY_USE, materialStock, materialTierAt } from '../src/game/rules/gathering';
+import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
@@ -5833,6 +5835,102 @@ function awaitWaitForMoveReset() {
   localStorage.setItem(key, JSON.stringify(old));
   loadGame();
   assert.deepEqual(carpenter.home.goods, {}, '해당 장인이 사라진 집에는 시작 재료를 주지 않는다');
+}
+
+// 경제 3단계: 장인 곳간의 재료 묶음이 열흘 몫 이하로 줄면 사는 값이 오르고(품귀 +50%, 바닥이면 급구 ×2), 장인이 대화로 알린다
+{
+  initVillage();
+  P.story = 'free';
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const carpenter = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const tailor = G.npcs.find((n) => n.job === '재봉사')!;
+  const farmer = G.npcs.find((n) => !JOB_MATERIALS[n.job])!;
+
+  // 시작 재고는 묶음마다 하루 최대 사용량 × 120일이다
+  for (const [job, stock] of Object.entries(ARTISAN_START_STOCK)) {
+    for (const group of JOB_MATERIALS[job]) assert.equal(materialStock(stock, group), MATERIAL_DAILY_USE[group] * 120, `${job} ${group} 시작 재고`);
+  }
+  for (const n of [smith, carpenter, doctor, tailor]) {
+    assert.deepEqual(artisanShortages(n), [], '시작 재고로는 품귀가 아니다');
+    assert.equal(shortageSaleTag(n), '');
+    assert.equal(withShortageLine('“어서 와.”', n), '“어서 와.”', '넉넉하면 첫마디 그대로');
+  }
+  assert.deepEqual(artisanShortages(farmer), [], '장인이 아니면 품귀를 말하지 않는다');
+
+  // 단계 문턱: 0이면 급구, 열흘 몫 이하이면 품귀
+  assert.equal(materialTierAt(0, 'tool'), 2);
+  assert.equal(materialTierAt(1, 'tool'), 1);
+  assert.equal(materialTierAt(10, 'tool'), 1);
+  assert.equal(materialTierAt(11, 'tool'), 0);
+  assert.equal(materialTierAt(30, 'forging'), 1);
+  assert.equal(materialTierAt(31, 'forging'), 0);
+
+  // 묶음 안의 재료는 서로 대신 쓰므로 합계로 센다
+  smith.home.goods = { oreCopper: 6, oreTin: 5, oreCoal: 100 };
+  assert.deepEqual(artisanShortages(smith), [], '구리·주석 합계가 열흘 몫을 넘으면 쇠광석 품귀가 아니다');
+  smith.home.goods = { oreIron: 3 };
+  assert.equal(shortageSaleTag(smith), ' · 쇠광석 품귀 +50%, 석탄 급구 ×2');
+  const smithTalk = withShortageLine('“어서 와.”', smith);
+  assert.ok(smithTalk.startsWith('“어서 와.” “') && smithTalk.includes('쇠광석이 떨어져 간다') && smithTalk.includes('석탄이 다 떨어졌어'), smithTalk);
+  tailor.home.goods = {};
+  assert.equal(shortageSaleTag(tailor), ' · 섬유 급구 ×2');
+  tailor.home.goods = { fiberGrass: 5 };
+  assert.equal(shortageSaleTag(tailor), ' · 섬유 품귀 +50%', '풀도 섬유 묶음에 든다');
+
+  // 값은 하나씩 넘길 때의 곳간 수로 정한다: 철광석(6닢) 12개를 빈 곳간에 팔면 1개 ×2, 10개 ×1.5, 마지막 1개는 보통 값
+  smith.home.goods = { oreCoal: 100 };
+  smith.home.money = 10000;
+  P.inv = P.inv.filter((it) => !ORE_PRICES[it.id]);
+  assert.ok(addItem(P.inv, 'oreIron', 12));
+  const wallet = G.money;
+  const res = sellGathered(P, smith, ORE_PRICES, '광석');
+  assert.ok(res.ok);
+  assert.equal(G.money, wallet + 12 + 10 * 9 + 6, '모자란 만큼만 품귀 값');
+  assert.equal(smith.home.money, 10000 - 108);
+  assert.equal(smith.home.goods.oreIron, 12);
+  assert.ok(res.msg.includes('36닢을 더 쳐 줬다'), res.msg);
+  assert.equal(shortageSaleTag(smith), '', '열흘 몫을 넘기면 품귀가 풀린다');
+  assert.ok(addItem(P.inv, 'oreIron', 2));
+  const plain = sellGathered(P, smith, ORE_PRICES, '광석');
+  assert.equal(G.money, wallet + 108 + 12, '넉넉해진 뒤에는 보통 값');
+  assert.ok(!plain.msg.includes('더 쳐 줬다'));
+
+  // 집 돈 한도는 그대로: 잡목(1닢)은 급구·품귀 모두 2닢. 3닢 있는 목수는 하나만 산다
+  carpenter.home.goods = {};
+  carpenter.home.money = 3;
+  P.inv = P.inv.filter((it) => !CARPENTER_BUYS[it.id]);
+  assert.ok(addItem(P.inv, 'wood', 5));
+  const w2 = G.money;
+  assert.ok(sellGathered(P, carpenter, CARPENTER_BUYS, '나무나 돌').ok);
+  assert.equal(G.money, w2 + 2);
+  assert.equal(carpenter.home.money, 1);
+  assert.equal(countItem(P.inv, 'wood'), 4, '돈이 모자라 못 판 잡목은 가방에 남는다');
+  assert.deepEqual(carpenter.home.goods, { wood: 1 });
+
+  // 의원: 가방에 약초가 없어도 약초가 모자라면 대화가 열려 먼저 말하고, 파는 선택지는 없다
+  G.mysteryEnd = 'silent';
+  P.wantedLevel = 0;
+  P.form = 'human';
+  P.inv = P.inv.filter((it) => !HERB_PRICES[it.id]);
+  doctor.home.goods = {};
+  doctor.key = 'work';
+  G.sel = doctor;
+  P.x = doctor.x;
+  P.y = doctor.y + 1;
+  P.facing = [0, -1];
+  talk();
+  assert.equal(dialogOpen(), true, '약초가 모자란 의원은 약초 없이도 대화창을 연다');
+  const docLabels = frontChoiceLabels();
+  assert.ok(!docLabels.some((l) => l.startsWith('약초를 판다')), docLabels.join(' | '));
+  assert.ok(docLabels.includes('다른 이야기를 한다'), '보통 대화로 넘어갈 수 있다');
+  dialogKey(String(docLabels.indexOf('그만 간다') + 1));
+  assert.equal(dialogOpen(), false, '그만 가면 대화창이 닫힌다');
+  assert.ok(addItem(P.inv, 'herbHenbane', 2));
+  talk();
+  assert.ok(frontChoiceLabels().includes('약초를 판다 · 약초 급구 ×2'), frontChoiceLabels().join(' | '));
+  dialogKey(String(frontChoiceLabels().indexOf('그만 간다') + 1));
+  assert.equal(dialogOpen(), false);
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -107,14 +107,18 @@ export function baseSellPrice(item: string): number | null {
   return null;
 }
 
+/** 품귀 단계에 따른 매입가: 품귀 +50%, 급구 ×2. 할증이 붙으면 적어도 1닢은 더 준다 (장인 재료 매입도 같은 공식) */
+export function shortagePrice(base: number, tier: 0 | 1 | 2): number {
+  if (tier === 2) return Math.max(base + 1, Math.round(base * 2));
+  if (tier === 1) return Math.max(base + 1, Math.round(base * 1.5));
+  return base;
+}
+
 /** 이 물건 하나를 가게에 넘기면 받는 값 (마을 품귀 시 할증). 받지 않으면 null */
 export function sellPrice(item: string): number | null {
   const base = baseSellPrice(item);
   if (base === null) return null;
-  const tier = shortageTierOf(item);
-  if (tier === 2) return Math.max(base + 1, Math.round(base * 2));
-  if (tier === 1) return Math.max(base + 1, Math.round(base * 1.5));
-  return base;
+  return shortagePrice(base, shortageTierOf(item));
 }
 
 /** UI·대화에 띄울 품귀 시세 꼬리표 */

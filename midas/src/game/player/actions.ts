@@ -58,7 +58,7 @@ import { openLimbShop } from '../ui/limbShop';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
-import { buyAxe, buyTool, hasAny, sellGathered } from './gathering';
+import { artisanShortages, buyAxe, buyTool, hasAny, sellGathered, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
@@ -767,11 +767,14 @@ export function talk() {
     const barn = playerBarnState();
     const building = barn === 'building';
     choose(
-      barn === 'done'
-        ? '“판자가 필요하면 말해. 깎아 둔 게 있어.”' // talkLine은 난수를 써서, 전에 없던 자리에서 부르지 않는다
-        : building
-        ? '“축사는 짓고 있어. 열흘이라 했잖아. 지붕까지 얹으면 알려 주지.”'
-        : `“네 집 옆 빈터 말이지? 축사 하나 세워 줄 수 있어. ${PLAYER_BARN_COST}닢, 열흘이면 돼. 가축은 그다음에 장터에서 들여.”`,
+      withShortageLine(
+        barn === 'done'
+          ? '“판자가 필요하면 말해. 깎아 둔 게 있어.”' // talkLine은 난수를 써서, 전에 없던 자리에서 부르지 않는다
+          : building
+          ? '“축사는 짓고 있어. 열흘이라 했잖아. 지붕까지 얹으면 알려 주지.”'
+          : `“네 집 옆 빈터 말이지? 축사 하나 세워 줄 수 있어. ${PLAYER_BARN_COST}닢, 열흘이면 돼. 가축은 그다음에 장터에서 들여.”`,
+        n,
+      ),
       [
         ...(building || barn === 'done'
           ? []
@@ -800,7 +803,7 @@ export function talk() {
         ...(hasAny(P, CARPENTER_BUYS)
           ? [
               {
-                label: '통나무·나무·돌을 판다',
+                label: `통나무·나무·돌을 판다${shortageSaleTag(n)}`,
                 fn: () => {
                   const res = sellGathered(P, n, CARPENTER_BUYS, '나무나 돌');
                   if (res.ok) say(n, '“단풍나무하고 고목은 결이 좋아서 값을 더 쳐 주지.”');
@@ -832,19 +835,23 @@ export function talk() {
     ], n);
     return;
   }
-  // 의원: 성 밖에서 뜯어 온 약초를 약재로 사 준다 (약초를 가졌을 때만 이 대화가 열린다. player/gathering.ts)
-  if (n.job === '의원' && n.key !== 'sleep' && hasAny(P, HERB_PRICES)) {
+  // 의원: 성 밖에서 뜯어 온 약초를 약재로 사 준다 (player/gathering.ts). 약초를 가졌거나 의원네 약초가 모자랄 때 이 대화가 열린다.
+  // 모자랄 때는 가방에 약초가 없어도 열려서 의원이 먼저 약초 걱정을 한다
+  const herbsInBag = hasAny(P, HERB_PRICES);
+  if (n.job === '의원' && n.key !== 'sleep' && (herbsInBag || artisanShortages(n).length > 0)) {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
-    choose(`“${talkLine(n) ?? '풀 냄새가 나는군. 뭘 뜯어 왔지?'}”`, [
-      {
-        label: '약초를 판다',
-        fn: () => {
-          const res = sellGathered(P, n, HERB_PRICES, '약초');
-          if (res.ok) say(n, '“말려서 빻으면 쓸 데가 있어. 만드라고라는 뿌리째 가져와야 해.”');
-          log(res.msg);
-        },
-      },
+    choose(withShortageLine(`“${talkLine(n) ?? '풀 냄새가 나는군. 뭘 뜯어 왔지?'}”`, n), [
+      ...(herbsInBag
+        ? [{
+            label: `약초를 판다${shortageSaleTag(n)}`,
+            fn: () => {
+              const res = sellGathered(P, n, HERB_PRICES, '약초');
+              if (res.ok) say(n, '“말려서 빻으면 쓸 데가 있어. 만드라고라는 뿌리째 가져와야 해.”');
+              log(res.msg);
+            },
+          }]
+        : []),
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
@@ -857,7 +864,7 @@ export function talk() {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     const l = talkLine(n) ?? (n.job === '대장장이' ? '자물쇠나 따개, 쓸 만한 도구가 필요해?' : '가죽이나 양털이 있으면 가져와.');
-    choose(`“${l}”`, [
+    choose(withShortageLine(`“${l}”`, n), [
       { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (자물쇠 · 납품)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },
       // 대장장이: 곡괭이를 팔고, 외곽에서 캐 온 광석을 사 준다 (player/gathering.ts)
       ...(n.job === '대장장이' && countItem(P.inv, 'pickaxe') === 0
@@ -873,7 +880,7 @@ export function talk() {
       // 재봉사: 외곽에서 뜯어 온 섬유 식물을 실감으로 사 준다 (player/gathering.ts)
       ...(n.job === '재봉사' && hasAny(P, TAILOR_BUYS)
         ? [{
-            label: '섬유·풀을 판다',
+            label: `섬유·풀을 판다${shortageSaleTag(n)}`,
             fn: () => {
               const res = sellGathered(P, n, TAILOR_BUYS, '섬유');
               if (res.ok) say(n, '“삶아서 두드리면 실이 나와. 목화는 서쪽 구릉, 용설란은 동쪽 숲에서만 자라지.”');
@@ -883,7 +890,7 @@ export function talk() {
         : []),
       ...(n.job === '대장장이' && hasAny(P, ORE_PRICES)
         ? [{
-            label: '광석을 판다',
+            label: `광석을 판다${shortageSaleTag(n)}`,
             fn: () => {
               const res = sellGathered(P, n, ORE_PRICES, '광석');
               if (res.ok) say(n, '“쇠붙이 녹일 거리가 생겼군.”');

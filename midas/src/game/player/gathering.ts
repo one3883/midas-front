@@ -10,7 +10,8 @@ import type { Npc, Player } from '../core/types';
 import { W } from '../map/map';
 import { farmAction } from '../render/farmAction';
 import { farmTarget } from '../rules/farming';
-import { GATHER_INFO, TOOL_COST, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, type GatherTool } from '../rules/gathering';
+import { GATHER_INFO, JOB_MATERIALS, MATERIAL_GROUP_NAME, TOOL_COST, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, materialGroupOf, materialTier, type GatherTool, type MaterialGroup } from '../rules/gathering';
+import { shortagePrice } from '../rules/trade';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
@@ -39,23 +40,69 @@ export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolea
 /** 목수에게 도끼를 산다 */
 export const buyAxe = (actor: Player, carp: Npc) => buyTool(actor, carp, 'axe');
 
-/** 가진 재료(prices에 있는 것)를 모두 npc에게 판다. 그 집 돈이 모자라면 낼 수 있는 만큼만 산다 */
+/**
+ * 가진 재료(prices에 있는 것)를 모두 npc에게 판다. 그 집 돈이 모자라면 낼 수 있는 만큼만 산다.
+ * 그 장인 곳간에 이 재료 묶음이 모자라면 품귀 값(+50%, 바닥이면 ×2)을 쳐 준다. 값은 하나씩 넘길 때마다
+ * 그때 곳간에 남은 수로 정하므로, 모자란 만큼만 비싸게 받고 열흘 몫을 넘긴 뒤부터는 보통 값이다
+ */
 export function sellGathered(actor: Player, npc: Npc, prices: Record<string, number>, what: string): { ok: boolean; msg: string } {
   ensureHouseFields(npc.home);
+  const goods = npc.home.goods!;
   let paid = 0;
+  let extra = 0;
   const sold: string[] = [];
-  for (const [item, price] of Object.entries(prices)) {
-    const n = Math.min(countItem(actor.inv, item), Math.floor((npc.home.money - paid) / price));
+  for (const [item, base] of Object.entries(prices)) {
+    const group = materialGroupOf(item);
+    const have = countItem(actor.inv, item);
+    let n = 0;
+    while (n < have) {
+      const price = shortagePrice(base, group ? materialTier(goods, group) : 0);
+      if (paid + price > npc.home.money) break;
+      addStock(goods, item, 1); // 하나씩 넣어야 다음 하나의 값이 줄어든 품귀로 정해진다
+      paid += price;
+      extra += price - base;
+      n++;
+    }
     if (n <= 0) continue;
     removeItem(actor.inv, item, n);
-    addStock(npc.home.goods!, item, n);
-    paid += n * price;
     sold.push(`${ITEM_NAMES[item]} ${n}`);
   }
   if (!paid) return { ok: false, msg: hasAny(actor, prices) ? `${npc.name}네 돈이 바닥났다. 다음에 팔자.` : `팔 ${J(what, '이', '가')} 없다.` };
   npc.home.money -= paid;
   G.money += paid;
-  return { ok: true, msg: `${sold.join(', ')}개를 넘기고 ${paid}닢을 받았다.` };
+  const bonus = extra > 0 ? ` 모자라던 재료라 ${extra}닢을 더 쳐 줬다.` : '';
+  return { ok: true, msg: `${sold.join(', ')}개를 넘기고 ${paid}닢을 받았다.${bonus}` };
+}
+
+/** 장인이 재료가 모자랄 때 하는 말 [품귀, 급구] */
+const SHORTAGE_LINES: Record<MaterialGroup, readonly [string, string]> = {
+  tool: ['쇠광석이 떨어져 간다. 철이든 구리든 주석이든 캐 오면 값을 더 쳐 주지.', '쇠광석이 바닥났어. 농기구를 못 벼린다. 캐 오면 두 배로 사지.'],
+  forging: ['석탄이 얼마 안 남았다. 불을 오래 못 지펴.', '석탄이 다 떨어졌어. 정비도 맨손으로 하는 데까지만 한다.'],
+  carpentry: ['목재가 떨어져 간다. 잡목이든 돌이든 통나무든 가져와.', '깎을 나무가 하나도 없어. 가져오면 두 배로 쳐 주지.'],
+  clinic: ['약초 상자가 비어 간다. 뜯어 오면 값을 더 주겠다.', '약초가 다 떨어졌어. 상비약도 못 짓는다. 뭐든 뜯어 와.'],
+  cloth: ['실 뽑을 섬유가 얼마 안 남았어.', '섬유가 바닥났어. 베틀이 놀고 있다.'],
+};
+
+/** 이 장인 곳간에서 모자란 묶음과 그 단계 (넉넉한 묶음은 빠진다) */
+export function artisanShortages(npc: Npc): { group: MaterialGroup; tier: 1 | 2 }[] {
+  const out: { group: MaterialGroup; tier: 1 | 2 }[] = [];
+  for (const group of JOB_MATERIALS[npc.job] ?? []) {
+    const tier = materialTier(npc.home?.goods, group);
+    if (tier > 0) out.push({ group, tier: tier as 1 | 2 });
+  }
+  return out;
+}
+
+/** 장인 대화 첫마디 뒤에 붙일 재료 걱정. 모자란 것이 없으면 첫마디 그대로 (고정 문장이라 난수를 쓰지 않는다) */
+export function withShortageLine(opening: string, npc: Npc): string {
+  const lines = artisanShortages(npc).map(({ group, tier }) => SHORTAGE_LINES[group][tier - 1]);
+  return lines.length ? `${opening} “${lines.join(' ')}”` : opening;
+}
+
+/** 재료 판매 선택지 꼬리표. 예: " · 쇠광석 급구 ×2". 모자란 것이 없으면 빈 문자열 */
+export function shortageSaleTag(npc: Npc): string {
+  const tags = artisanShortages(npc).map(({ group, tier }) => `${MATERIAL_GROUP_NAME[group]} ${tier === 2 ? '급구 ×2' : '품귀 +50%'}`);
+  return tags.length ? ` · ${tags.join(', ')}` : '';
 }
 
 /** prices에 있는 재료를 하나라도 가졌나 */
