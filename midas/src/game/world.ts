@@ -25,6 +25,7 @@ import { endPlayer } from './ui/endings';
 import { log } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
+import { senseTurn } from './units/perception';
 import { stepSwim, updateAquatic } from './units/lakeLife';
 import { checkDiscovery } from './units/awareness';
 import { dropWalkingTurn, finishWalkingTurn, stepNpc } from './units/npcAI';
@@ -117,6 +118,7 @@ export function stepWorld() {
 
   // 모두 한 걸음씩
   // 앞사람 차례에 죽거나 뒤틀려 빠진 사람은 건너뛴다 (난동·싸움으로 같은 틱에 빠질 수 있다)
+  senseTurn(); // 주민은 둘레 위험을, 위험은 둘레 사람을 알아채고 잠깐 기억한다 (units/perception.ts)
   for (const n of G.npcs.slice()) if (G.npcs.includes(n)) stepNpc(n, h);
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)

@@ -155,6 +155,7 @@ import { buyLordHouse, checkInMigrants, lordHouseForSale, stepLodging } from '..
 import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
 import { LODGE_NIGHT } from '../src/game/rules/lodging';
 import { hourOf } from '../src/game/core/time';
+import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, threatLine } from '../src/game/units/perception';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
 import { dialogKey, dialogOpen, frontChoiceLabels, lastChoiceLabels } from '../src/game/ui/choice';
@@ -7322,6 +7323,75 @@ function awaitWaitForMoveReset() {
   a.key = 'tavern';
   [a.x, a.y] = innH.floors.find(([x, y]) => !seatAt(x, y))!;
   assert.ok(!isSeated(a), '의자가 아닌 칸에서는 앉지 않는다');
+}
+
+// ── 알아차림 층 1단계 (units/perception.ts): 주민은 위험을, 위험은 사람을 알아채고 잠깐 기억한다. 행동은 아직 안 바꾼다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60; // 한낮 (밤에는 시야가 반으로 준다)
+  // 가로 아홉 칸이 다 트인 바깥 줄을 찾는다
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -1; k <= 8 && ok; k++) ok = pass(x + k, y) && bidA[I(x + k, y)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '알아차림 시험용 트인 줄이 있어야 함');
+  const [rx, ry] = row!;
+  const watcher = G.npcs.find((n) => !FIGHTERS.includes(n.job))!;
+  const keepW = { x: watcher.x, y: watcher.y, facing: watcher.facing, key: watcher.key, downSince: watcher.downSince, threat: watcher.threat };
+  const keepGone = P.gone;
+  P.gone = true; // 주인공은 이 시험에 끼지 않는다
+  const tw = { kind: 'tw', name: '뒤틀린 자', x: rx + 5, y: ry, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr: false, sight: 6, slow: true, facing: [-1, 0], desc: '' } as Foe;
+  watcher.x = rx; watcher.y = ry; watcher.key = null; watcher.downSince = undefined; watcher.threat = undefined;
+
+  // 바라보는 쪽 5칸: 눈으로 본다
+  watcher.facing = [1, 0];
+  assert.equal(senseOf(watcher, tw), 'sight', '앞쪽 시야 안이면 본다');
+  senseThreatsFor(watcher, [tw]);
+  assert.ok(watcher.threat && watcher.threat.how === 'sight' && watcher.threat.kind === 'tw' && !watcher.threat.hostile, '순한 뒤틀린 자도 위험으로 기억해야 함');
+  assert.ok(threatLine(watcher).includes('뒤틀린 자를 봤다'), '고른 주민 카드에 경계 줄이 나와야 함: ' + threatLine(watcher));
+
+  // 등을 돌리면 5칸은 못 보고, 2칸이면 기척으로 안다
+  watcher.facing = [-1, 0];
+  watcher.threat = undefined;
+  assert.equal(senseOf(watcher, tw), null, '등 뒤 5칸은 모른다');
+  tw.x = rx + 2;
+  assert.equal(senseOf(watcher, tw), 'near', '등 뒤라도 2칸이면 기척으로 안다');
+  // 자는 사람·쓰러진 사람은 바로 곁이어도 모른다
+  tw.x = rx + 1;
+  watcher.key = 'sleep';
+  assert.equal(senseOf(watcher, tw), null, '자는 사람은 모른다');
+  assert.equal(senseThreatsFor(watcher, [tw]), undefined);
+  watcher.key = null;
+  watcher.downSince = 1;
+  assert.equal(senseThreatsFor(watcher, [tw]), undefined, '쓰러진 사람은 모른다');
+  watcher.downSince = undefined;
+
+  // 사나운 것을 가까운 순한 것보다 먼저 기억한다
+  watcher.facing = [1, 0];
+  const dog = { ...tw, kind: 'dog', name: '들개', x: rx + 6, aggr: true, sight: 10 } as Foe;
+  senseThreatsFor(watcher, [tw, dog]);
+  assert.ok(watcher.threat?.kind === 'dog' && watcher.threat.hostile, '사나운 들개를 먼저 기억해야 함');
+
+  // 위험이 사라져도 MEMORY_MINS 동안은 기억하고, 그 뒤에 잊는다
+  const seenAt = G.mins;
+  senseThreatsFor(watcher, [], seenAt + MEMORY_MINS - 2);
+  assert.ok(watcher.threat, '기억하는 시간 안에는 남아야 함');
+  senseThreatsFor(watcher, [], seenAt + MEMORY_MINS);
+  assert.equal(watcher.threat, undefined, '시간이 지나면 잊어야 함');
+
+  // 숨어 사는 것·호수 생물·순한 들짐승은 위험으로 세지 않는다
+  assert.ok(isThreatFoe(tw) && isThreatFoe(dog));
+  assert.ok(!isThreatFoe({ ...tw, settled: true } as Foe) && !isThreatFoe({ ...tw, aquatic: true } as Foe) && !isThreatFoe({ ...tw, kind: 'squirrel' } as Foe));
+
+  // 위험 쪽: 가장 가까운 사람을 기억한다
+  tw.x = rx + 3;
+  tw.facing = [-1, 0];
+  sensePeopleFor(tw, [watcher]);
+  assert.ok(tw.seen?.key === `N:${watcher.id}` && tw.seen.how === 'sight', '뒤틀린 자도 앞에 선 주민을 알아채야 함');
+
+  Object.assign(watcher, keepW);
+  P.gone = keepGone;
 }
 
 console.log('TEST SUITE PASSED:', {

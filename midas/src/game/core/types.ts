@@ -382,6 +382,7 @@ export interface Npc {
   leavingWest?: boolean;
   jailedUntil?: number;
   scaredUntil?: number;
+  threat?: ThreatMemory; // 알아챈 위험 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
@@ -624,6 +625,32 @@ export interface Foe {
   roadPrompted?: boolean; // 이미 거리 선제 선택을 마쳤는지
   feedingSecretId?: number; // 뒤틀린 식구 야간 배식 중 잠깐 모습을 드러낸 비밀 번호
   feedRevealUntil?: number; // 배식 후 다시 은신처로 숨는 시각
+  seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
+}
+
+/** 알아챈 방법: 눈으로 봤다 / 아주 가까워 기척으로 느꼈다 (units/perception.ts) */
+export type SenseHow = 'sight' | 'near';
+
+/** 주민이 알아챈 위험 (units/perception.ts). 적을 가리키는 번호가 없어서 종류·이름·자리로 기억한다 */
+export interface ThreatMemory {
+  kind: Foe['kind'];
+  name: string; // 화면에 쓰는 이름 ("뒤틀린 자", "들개")
+  hostile: boolean; // 알아챈 그때 사나웠나 (aggr·provoked)
+  x: number;
+  y: number;
+  at: number; // 마지막으로 알아챈 때 (G.mins)
+  until: number; // 이때까지 기억한다
+  how: SenseHow;
+}
+
+/** 적이 알아챈 사람 (units/perception.ts) */
+export interface PersonSighting {
+  key: string; // 'P' 또는 'N:' + 주민 id
+  x: number;
+  y: number;
+  at: number;
+  until: number;
+  how: SenseHow;
 }
 
 /**

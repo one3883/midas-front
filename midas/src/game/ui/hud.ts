@@ -48,6 +48,7 @@ import { addHit } from './hits';
 import { logLines, toastLines } from './log';
 import { hungryArm } from './objective';
 import { moodLine, recentMemoryLine } from '../units/mood';
+import { threatLine } from '../units/perception';
 import { activeSpeech } from '../units/speech';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
@@ -431,7 +432,9 @@ function drawSelection() {
   const mood = npc ? moodLine(npc) : '';
   const speechLine = npc ? selectionSpeechLine(npc, G.mins, W - 12) : '';
   const memRows = npc ? wrap(recentMemoryLine(npc), 7, W - 12).slice(0, 2) : [];
-  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + memRows.length;
+  // 알아챈 위험 (units/perception.ts). 읽기만 한다
+  const threat = npc ? threatLine(npc) : '';
+  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + (threat ? 1 : 0) + memRows.length;
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
@@ -451,6 +454,10 @@ function drawSelection() {
     }
     if (speechLine) {
       text(speechLine, x + 6, rowY, 7, INK);
+      rowY += 9;
+    }
+    if (threat) {
+      text(clip(threat, 7, W - 12), x + 6, rowY, 7, '#e8a060');
       rowY += 9;
     }
     for (const [i, row] of memRows.entries()) {
