@@ -117,6 +117,7 @@ export function saveGame() {
     st.fieldOwner = ownedFields;
     st.laborJobs = G.laborJobs.map((j) => ({ ...j, tiles: [...j.tiles] }));
     st.econStats = { ...G.econStats };
+    st.artisanStockSeeded = G.artisanStockSeeded;
     st.shortage = { ...G.shortage };
     st.crisis = G.crisis ? { ...G.crisis, goods: [...G.crisis.goods] } : null;
     st.artisanMood = G.artisanMood ? { ...G.artisanMood } : null;
@@ -222,6 +223,7 @@ export function loadGame() {
   G.recent = []; // 옛 저장에는 없다
   G.introVisitorDone = false; // 옛 저장에는 없다
   G.econInit = false;
+  G.artisanStockSeeded = st.artisanStockSeeded === true;
   G.shortage = st.shortage ? { ...st.shortage } : {};
   G.crisis = st.crisis ? { ...st.crisis, goods: [...(st.crisis.goods ?? [])] } : null;
   G.artisanMood = st.artisanMood ? { ...st.artisanMood } : null;

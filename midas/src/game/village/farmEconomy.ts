@@ -26,6 +26,14 @@ export const FOOD_RESERVE_DAYS = 3; // 장터 출품 전 집에 남기는 식량
 export const MARKET_TARGET_DAYS = 2; // 장터에서 식량 구매 시 채우는 목표 일수
 export const STORE_INITIAL_MONEY = 60; // 잡화점이 수확물을 사들이는 초기 운영 자금
 
+// 하루 최대 소비량 × 120일.
+export const ARTISAN_START_STOCK = {
+  대장장이: { oreIron: 120, oreCoal: 360 },
+  '목수 겸 수레공': { wood: 240 },
+  의원: { herbHenbane: 360 },
+  재봉사: { fiberLinen: 240 },
+} as const;
+
 export type FarmAct = 'harvest' | 'water' | 'clearDead' | 'sow' | 'till';
 
 /** 지도 위의 모든 우물 좌표 */
@@ -228,6 +236,22 @@ export function assignHousePlot(h: Building, size = PLOT_SIZE): number[] {
   return picked;
 }
 
+/** 새 마을에는 시작 수량을 넣고, 옛 저장에는 이미 남은 재료 위에 한 번 더한다. */
+function seedArtisanStock(newVillage: boolean) {
+  if (!newVillage && G.artisanStockSeeded) return;
+  for (const [job, stock] of Object.entries(ARTISAN_START_STOCK)) {
+    const artisan = G.npcs.find((n) => n.job === job && !n.leaving && !n.leavingWest && !n.fugitive && !n.outsider && !n.home.visitor);
+    if (!artisan) continue;
+    const h = artisan.home;
+    ensureHouseFields(h);
+    for (const [id, qty] of Object.entries(stock)) {
+      if (newVillage) h.goods![id] = qty;
+      else addStock(h.goods!, id, qty);
+    }
+  }
+  G.artisanStockSeeded = true;
+}
+
 /** 새 게임 마을 초기화 직후 호출 (people + player 생성 후) */
 export function initEconomy() {
   fieldOwner.fill(-1);
@@ -246,6 +270,7 @@ export function initEconomy() {
     stipendPaid: 0,
   };
   G.econInit = true;
+  seedArtisanStock(true);
 
   for (const h of houses) ensureHouseFields(h);
   ensureHouseFields(hideout);
@@ -322,6 +347,7 @@ export function ensureEconomyInitialized() {
   G.econStats.exported ??= 0;
   G.econStats.taxCollected ??= 0;
   G.econStats.stipendPaid ??= 0;
+  seedArtisanStock(false);
   if (G.econInit) return;
   G.econInit = true;
 

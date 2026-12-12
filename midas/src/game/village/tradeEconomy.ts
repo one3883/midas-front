@@ -12,6 +12,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
 import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
+import { HERB_PRICES, LOG_PRICES, TAILOR_BUYS } from '../rules/gathering';
 import { hurt, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
@@ -29,12 +30,31 @@ import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
 import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
 import { stepLodging } from './lodging';
 
+function cheapestFirst(prices: Record<string, number>): string[] {
+  return Object.keys(prices).sort((a, b) => prices[a] - prices[b] || a.localeCompare(b, 'en'));
+}
+
+const ARTISAN_MATERIALS = {
+  tool: ['oreIron', 'oreCopper', 'oreTin'],
+  forging: ['oreCoal'],
+  carpentry: ['wood', 'stone', ...cheapestFirst(LOG_PRICES)],
+  clinic: cheapestFirst(HERB_PRICES),
+  cloth: cheapestFirst(TAILOR_BUYS),
+};
+
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
   h.goods ??= {};
   const next = (h.goods[id] ?? 0) + delta;
   if (next <= 0) delete h.goods[id];
   else h.goods[id] = next;
+}
+
+function consumeMaterial(h: Building, order: readonly string[]): boolean {
+  const id = order.find((id) => (h.goods?.[id] ?? 0) >= 1);
+  if (id === undefined) return false;
+  addGood(h, id, -1);
+  return true;
 }
 
 function addPantryStock(h: Building, id: string, delta: number) {
@@ -339,7 +359,7 @@ function stepCarriersAndMerchants(d: number) {
 function stepCraftAndRepairs(d: number) {
   const season = seasonOf(d);
 
-  // 1) 재봉사: 양털·가죽으로 방한복·작업복 제작 후 필요 가구에 판매
+  // 1) 재봉사: 양털·가죽과 채집 섬유로 방한복·작업복 제작 후 필요 가구에 판매
   const tailor = G.npcs.find((n) => n.job === '재봉사' && canWorkToday(n, d));
   if (tailor) {
     const th = tailor.home;
@@ -353,6 +373,13 @@ function stepCraftAndRepairs(d: number) {
     }
     if (wool > 0) {
       addGood(th, 'wool', -1);
+      addGood(th, 'cloth', 1);
+      G.econStats.craftedGoods += 1;
+    }
+    const fibers = ARTISAN_MATERIALS.cloth;
+    if (fibers.reduce((sum, id) => sum + (th.goods?.[id] ?? 0), 0) >= 2) {
+      consumeMaterial(th, fibers);
+      consumeMaterial(th, fibers);
       addGood(th, 'cloth', 1);
       G.econStats.craftedGoods += 1;
     }
@@ -379,7 +406,7 @@ function stepCraftAndRepairs(d: number) {
   if (smith) {
     const sh = smith.home;
     ensureHouseFields(sh);
-    if ((sh.goods?.tool ?? 0) < 3) {
+    if ((sh.goods?.tool ?? 0) < 3 && consumeMaterial(sh, ARTISAN_MATERIALS.tool)) {
       addGood(sh, 'tool', 1);
       G.econStats.craftedGoods += 1;
     }
@@ -389,9 +416,11 @@ function stepCraftAndRepairs(d: number) {
       .sort((a, b) => b.money - a.money)
       .slice(0, 3);
     for (const cli of targets) {
+      const usedCoal = consumeMaterial(sh, ARTISAN_MATERIALS.forging);
       const fee = transferMoney(cli, sh, 2, smith);
       earned += fee;
       if (fee > 0) addHouseLog(cli, `대장간 도구·날 정비 (-${fee}닢)`);
+      if (!usedCoal) break; // 풀무를 쓰지 않는 숫돌질은 한 집까지만
     }
     if (earned > 0) {
       G.econStats.servicePaid += earned;
@@ -410,9 +439,11 @@ function stepCraftAndRepairs(d: number) {
       .sort((a, b) => b.money - a.money)
       .slice(0, 2);
     for (const cli of targets) {
+      const usedMaterial = consumeMaterial(ch, ARTISAN_MATERIALS.carpentry);
       const fee = transferMoney(cli, ch, 3, carp);
       earned += fee;
       if (fee > 0) addHouseLog(cli, `수레 바퀴·집 수선 (-${fee}닢)`);
+      if (!usedMaterial) break; // 손으로만 하는 수선은 한 집까지만
     }
     if (earned > 0) {
       G.econStats.servicePaid += earned;
@@ -457,7 +488,8 @@ function stepClinic(d: number) {
     }
 
     const fee = p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
-    p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + 2);
+    const healing = consumeMaterial(dh, ARTISAN_MATERIALS.clinic) ? 2 : 1;
+    p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + healing);
     if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
     treated++;
 
@@ -479,7 +511,7 @@ function stepClinic(d: number) {
       .filter((h) => h !== dh && h.money >= 14 && family(h).length > 0)
       .sort((a, b) => b.money - a.money);
     for (const h of regulars) {
-      if (treated >= 2) break;
+      if (treated >= 2 || !consumeMaterial(dh, ARTISAN_MATERIALS.clinic)) break;
       const fee = transferMoney(h, dh, 3, doc);
       if (fee > 0) {
         earned += fee;

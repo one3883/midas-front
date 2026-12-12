@@ -47,7 +47,7 @@ import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
-import { stepTavernVisit } from '../src/game/village/tradeEconomy';
+import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
 import { RECIPES, canLearn, craft, learnRecipe, learnableFrom, recipesTaughtBy } from '../src/game/rules/recipes';
 import { HOME_REACH, heldPlaceable, pickUpChest, placeBlockReason, placedChestAt, tryPlaceableAction } from '../src/game/player/placeables';
@@ -5727,6 +5727,112 @@ function awaitWaitForMoveReset() {
   const r = hurt(body, 2);
   assert.ok(r.dead && !r.lost, '맞을 부위가 없으면 죽은 것으로 돌려줘야 함');
   assert.ok(PARTS.every(([part]) => body[part].hp === 0), '체력이 0 밑으로 내려가지 않아야 함');
+}
+
+// 공방과 의원은 제 곳간의 재료를 쓰고, 모자라면 만들거나 돌볼 수 있는 양이 줄어든다.
+{
+  initVillage();
+  P.story = 'free';
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const carpenter = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const tailor = G.npcs.find((n) => n.job === '재봉사')!;
+  const startStock = [
+    [smith.home, { oreIron: 120, oreCoal: 360 }],
+    [carpenter.home, { wood: 240 }],
+    [doctor.home, { herbHenbane: 360 }],
+    [tailor.home, { fiberLinen: 240 }],
+  ] as const;
+  for (const [home, expected] of startStock) {
+    for (const [id, qty] of Object.entries(expected)) assert.equal(home.goods?.[id], qty, '새 마을의 장인 시작 재고');
+  }
+  assert.equal(G.artisanStockSeeded, true);
+
+  for (const h of houses) h.money = 30;
+  tailor.jailedUntil = G.mins + 1;
+  smith.home.goods = { oreIron: 1, oreCopper: 1, oreTin: 1, oreCoal: 3 };
+  carpenter.home.goods = { wood: 2, stone: 2, logOak: 1, logPine: 1 };
+  const craft = (day: number) => stepTradeEconomy(day, 13 * 60 + 30);
+  craft(1);
+  assert.deepEqual(smith.home.goods, { oreCopper: 1, oreTin: 1, tool: 1 }, '철 한 개로 농기구 하나, 석탄 세 개로 정비 세 곳');
+  assert.equal(smith.dailyPay, 6);
+  assert.deepEqual(carpenter.home.goods, { stone: 2, logOak: 1, logPine: 1 }, '돌보다 잡목을 먼저 두 개 사용');
+  assert.equal(carpenter.dailyPay, 6);
+  smith.home.goods.oreCoal = 1;
+  craft(2);
+  assert.deepEqual(smith.home.goods, { oreTin: 1, tool: 2 }, '구리가 주석에 앞서고 남은 석탄을 사용');
+  assert.equal(smith.dailyPay, 10, '석탄 정비 한 곳 뒤 손으로 한 곳을 더 정비');
+  assert.deepEqual(carpenter.home.goods, { logOak: 1, logPine: 1 }, '통나무보다 돌을 먼저 사용');
+  craft(3);
+  assert.deepEqual(smith.home.goods, { tool: 3 }, '마지막 주석으로 농기구 제작');
+  assert.equal(smith.dailyPay, 12, '석탄이 처음부터 없으면 한 곳만 정비');
+  assert.deepEqual(carpenter.home.goods, {}, '잡목과 돌이 없으면 통나무 사용');
+  smith.home.goods.tool = 1;
+  const carpenterPay = carpenter.dailyPay!;
+  craft(4);
+  assert.equal(smith.home.goods.tool, 1, '광석이 없으면 재고가 세 개 미만이어도 제작하지 않는다');
+  assert.equal(carpenter.dailyPay, carpenterPay + 3, '수리 재료가 없으면 한 곳만 수리');
+  carpenter.home.goods = { logOak: 1, logPine: 2, logMaple: 1 };
+  craft(5);
+  assert.deepEqual(carpenter.home.goods, { logPine: 1, logMaple: 1 }, '통나무는 낮은 가격부터, 동가면 이름 순서');
+
+  const patient = G.npcs.find((n) => n.home !== doctor.home)!;
+  const torso = patient.body.몸통;
+  torso.hp = torso.max - 4;
+  doctor.home.goods = { herbHenbane: 1, herbMushroom: 2, herbPoppy: 1 };
+  const clinic = (day: number) => stepTradeEconomy(day, 16 * 60);
+  const doctorMoney = doctor.home.money;
+  clinic(1);
+  assert.equal(torso.hp, torso.max - 2, '약초를 쓰면 체력 2 회복');
+  assert.equal(doctor.home.money, doctorMoney + 6, '진료 한 명과 상비약·검진 한 집');
+  assert.deepEqual(doctor.home.goods, { herbMushroom: 1, herbPoppy: 1 }, '진료와 검진 모두 싼 약초를 이름 순으로 하나씩 사용');
+  doctor.home.goods = {};
+  clinic(2);
+  assert.equal(torso.hp, torso.max - 1, '약초 없이도 체력 1 회복');
+  assert.equal(doctor.home.money, doctorMoney + 9, '약초가 없으면 진료비만 받는다');
+  clinic(3);
+  clinic(4);
+  assert.equal(doctor.home.money, doctorMoney + 12, '약초도 환자도 없으면 검진 수입이 없다');
+
+  for (const h of houses) {
+    h.money = 0;
+    h.goods = {};
+  }
+  generalStore.goods = {};
+  tailor.jailedUntil = undefined;
+  tailor.home.goods = { fiberGrass: 1, fiberHemp: 1, fiberLinen: 1, fiberRamie: 1 };
+  const crafted = G.econStats.craftedGoods;
+  craft(6);
+  assert.deepEqual(tailor.home.goods, { fiberLinen: 1, fiberRamie: 1, cloth: 1 }, '풀과 동가에서 먼저인 대마를 써 천 하나만 제작');
+  assert.equal(G.econStats.craftedGoods, crafted + 1);
+  tailor.home.goods = { fiberLinen: 1, cloth: 1 };
+  craft(7);
+  assert.deepEqual(tailor.home.goods, { fiberLinen: 1, cloth: 1 }, '섬유가 하나면 쓰지 않는다');
+  assert.equal(G.econStats.craftedGoods, crafted + 1);
+
+  const key = 'midas-deungjan-v15';
+  saveGame();
+  const old = JSON.parse(localStorage.getItem(key)!);
+  const smithIdx = B.indexOf(smith.home);
+  delete old.artisanStockSeeded;
+  for (const [home] of startStock) old.houses[B.indexOf(home)].goods = {};
+  old.houses[smithIdx].goods = { oreIron: 4 };
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  assert.equal(G.artisanStockSeeded, true, '옛 저장을 보충한 표시');
+  for (const [home, expected] of startStock) {
+    for (const [id, qty] of Object.entries(expected)) assert.equal(home.goods?.[id], qty + (id === 'oreIron' ? 4 : 0), '옛 재고에 시작 수량을 더한다');
+    home.goods = {};
+  }
+  saveGame();
+  assert.equal(JSON.parse(localStorage.getItem(key)!).artisanStockSeeded, true);
+  loadGame();
+  for (const [home] of startStock) assert.deepEqual(home.goods, {}, '이미 받은 시작 재료는 다 썼어도 다시 받지 않는다');
+
+  old.npcs = old.npcs.filter((n: { job: string }) => n.job !== carpenter.job);
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  assert.deepEqual(carpenter.home.goods, {}, '해당 장인이 사라진 집에는 시작 재료를 주지 않는다');
 }
 
 console.log('TEST SUITE PASSED:', {

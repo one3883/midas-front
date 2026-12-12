@@ -97,6 +97,7 @@ export const G = {
   laborJobs: [] as LaborJob[],
   nextLaborId: 1,
   econInit: false,
+  artisanStockSeeded: undefined as boolean | undefined,
   shortage: {} as Record<string, number>, // 품목별 품귀 단계 (0=보통, 1=부족 +50%, 2=극심 ×2)
   crisis: null as SupplyCrisis | null, // 현재 진행 중인 공급 위기 사건
   lastCrisisDay: -99,
