@@ -2,7 +2,8 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-12 (검토 뒤 손질: 대장장이 품목별 팔기 · 무기 팔 감점)
 
-- **브랜치**: `small-farm-hut` (폴더 `C:/midas-front-sfh`). 커밋 전. `4ab1b4e` 검토에서 나온 두 가지를 고쳤다.
+- **브랜치**: `small-farm-hut` (폴더 `C:/midas-front-sfh`). `4ab1b4e` 검토에서 나온 두 가지를 고쳐 `52684cd`로 커밋했다.
+- **배포**: `npm run deploy:assets`를 먼저 돌렸다(방어구 `ui/armor.png`·불 지핀 용광로 `world/furnace_working.png` 원격 200 확인). 그다음 main을 `52684cd`로 빨리 감기 푸시했고, Vercel 게임 배포가 끝났다. sfh 폴더에는 유료 에셋 원본이 없어서 `C:/midas-front-sfh/Minifantasy-as`를 `C:/midas-front/Minifantasy-as`로 잇는 junction을 두었다(git 무시 경로). 지도 tmx는 `f813ece`와 같아서 아틀라스를 다시 만들지 않았다.
 - **대장장이 품목별 팔기**: [광석·주괴를 판다]가 가방의 광석·석탄·주괴를 한 번에 다 팔았다. 강화하려고 모은 주괴나 녹이기에 쓸 석탄까지 팔렸다. 이제 품목을 하나씩 고르는 창(`player/actions.ts openSmithSell`)이 뜨고, 고른 품목만 판다(`player/gathering.ts sellableOne` → `sellGathered`).
 - **무기 팔 감점**: 단검은 `armDmg`(잃거나 굳힌 팔마다 −1)를 피해에 더하는데, 든 무기는 표 숫자를 그대로 썼다. 이제 `rules/weapons.ts weaponAttacks(p, arms, ad)`도 같은 감점을 더하고, 단검처럼 최소 1~2는 남긴다.
 - **테스트**: 광석만 팔면 주괴·석탄이 남는다. 한 팔을 잃으면 롱소드 피해가 1 준다. 감점이 커도 피해는 최소 1~2다.
