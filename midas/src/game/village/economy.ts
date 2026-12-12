@@ -795,7 +795,7 @@ export function stepDownedDeaths(d: number) {
     if (d - n.downSince < DOWNED_DAYS) continue;
     const home = n.home;
     npcDie(n, '쓰러진 채 일어나지 못하고');
-    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`);
+    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home));
   }
 }
 

@@ -33,7 +33,7 @@ import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
-import { heal, legSlow, lostParts } from './body';
+import { heal, isDowned, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
@@ -41,6 +41,7 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
+import { holdChat } from './chat';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -260,6 +261,7 @@ function bestShelterOption(n: Npc, threats: { x: number; y: number }[]): { b: Bu
  */
 function walkTick(now: number) {
   for (const n of G.npcs) {
+    if (isDowned(n.body)) continue;
     // 따르는 사람·뒤쫓는 사람은 걸음마다 길을 새로 깐다 (주인공이 계속 움직이므로)
     if (n.follow || n.chaseP || n.watch || n.plead) {
       if (!n.transforming && readyToWalk(n, now) && cheb(n, P) > 1) pursue(n);
@@ -462,6 +464,11 @@ function stepCorpseAlarm(n: Npc, threats: { x: number; y: number }[], guards: Np
 /** h = 지금 시각 */
 export function stepNpc(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
+  if (isDowned(n.body)) {
+    n.path.length = 0;
+    n.label = '쓰러져 있다';
+    return;
+  }
   if (n.transforming) return; // 변환 중엔 움직이지 않는다
   // 다리를 잃으면 이동·일과는 두 턴에 한 번만 움직이지만, 이미 코앞(1칸)에 적이 붙은 철의 기사/전투원은 제자리에서 맞서 싸울 수 있다
   const meleeStand =
@@ -1046,6 +1053,11 @@ export function stepNpc(n: Npc, h: number) {
     n.label = '잠자리에 들러 간다';
     if (!n.path.length && G.tick % 8 === 0) retarget(n, false);
     if (n.path.length) stepTo(n, n.path.shift()!);
+    return;
+  }
+  // 다른 주민과 이야기하는 중이면 상대 쪽을 보고 제자리에 선다 (units/chat.ts)
+  if (holdChat(n)) {
+    if (G.tick % 30 === 0) heal(n.body);
     return;
   }
   if (p.key !== n.key) {

@@ -740,6 +740,7 @@ function stepPublicPayroll(d: number) {
 
 /** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식·술 값을 낸다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
 export function stepTavernVisit(n: Npc, d: number) {
+  if (isDowned(n.body)) return;
   if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '현자') return;
   const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
   if (n.tavernSlot === slot) return;
@@ -896,11 +897,13 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
 
 /** 맞아서 머리나 몸통이 0이 된 사람: 쓰러진 날을 적는다. 사흘 안에 의원이 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths) */
 function markDowned(n: Npc, by: Npc) {
+  n.path.length = 0;
+  n.label = '쓰러져 있다';
   if (n.downSince !== undefined) return;
   n.downSince = dayOf();
   addNpcLog(n, `${by.name}에게 맞고 쓰러져 일어나지 못한다`);
   addHouseLog(n.home, `${n.name}: ${by.name}에게 맞아 쓰러짐. 의원이 일으켜야 한다`);
-  rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 맞고 쓰러져 일어나지 못한대. 의원이 안 오면 큰일이라던데.`);
+  rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 맞고 쓰러져 일어나지 못한대. 의원이 안 오면 큰일이라던데.`, B.indexOf(n.home));
 }
 
 /** 의원이 쓰러진 사람을 일으킨다: 약초 하나를 써서 0인 머리·몸통을 2로 올린다. 약초가 없으면 false */
@@ -908,6 +911,10 @@ function reviveDowned(doc: Npc, p: Npc): boolean {
   if (!consumeMaterial(doc.home, ARTISAN_MATERIALS.clinic)) return false;
   for (const part of ['머리', '몸통'] as const) if (p.body[part].hp <= 0) p.body[part].hp = Math.min(p.body[part].max, 2);
   delete p.downSince;
+  p.path.length = 0;
+  p.key = null;
+  p.plan = null;
+  p.anchor = null;
   addNpcLog(p, `쓰러져 있던 것을 ${doc.name} 의원이 약초로 일으켜 세웠다`);
   addNpcLog(doc, `쓰러진 ${p.name}을(를) 약초로 일으켰다`);
   if (doc.life && p.life) {

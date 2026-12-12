@@ -104,7 +104,9 @@ import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLay
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
-import { stepNpc } from '../src/game/units/npcAI';
+import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
+import { CHAT_MINS, holdChat, startChat } from '../src/game/units/chat';
+import { meetChat } from '../src/game/village/lifeStories';
 import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
@@ -5949,6 +5951,9 @@ function awaitWaitForMoveReset() {
   [victim.x, victim.y] = home.floors[1] ?? home.floors[0];
   // 맞을 수 있는 곳은 머리·몸통뿐이고 둘 다 1이라, 한 대면 쓰러진다
   for (const [part] of PARTS) victim.body[part].hp = part === '머리' || part === '몸통' ? 1 : 0;
+  const oldPath = roadPath(victim.x, victim.y, ...innH.door)!;
+  assert.ok(oldPath.length > 1, '걸어갈 수 있는 기존 길이 있어야 함');
+  victim.path = oldPath.slice();
   rampager.tavernSlot = undefined;
   let d = dayOf();
   const tantrumDay = (from: number) => {
@@ -5963,6 +5968,11 @@ function awaitWaitForMoveReset() {
   assert.ok(isDowned(victim.body), '머리나 몸통이 0이 되어 쓰러져야 함');
   assert.equal(victim.downSince, d, '쓰러진 날이 적혀야 함');
   assert.ok(G.npcs.includes(victim), '쓰러졌다고 바로 죽지는 않는다');
+  assert.deepEqual(victim.path, [], '쓰러지는 순간 가던 길을 버린다');
+  const collapseRumor = rumors.at(-1)!;
+  assert.match(collapseRumor.t, /맞고 쓰러져/);
+  assert.equal(collapseRumor.houseIdx, roomBid, '전역 쓰러짐 소문에 피해자 가구를 남긴다');
+  assert.equal(G.rumorFeed.find((r) => r.t === collapseRumor.t)?.houseIdx, roomBid, '피드에도 같은 가구를 남긴다');
 
   // 쓰러진 사람은 다시 맞지 않는다: 방에 쓰러진 사람뿐이면 아무도 맞지 않는다
   const bodyBefore = JSON.stringify(victim.body);
@@ -5980,6 +5990,37 @@ function awaitWaitForMoveReset() {
   assert.equal(JSON.stringify(rampager.body), rampBody, '쓰러진 사람은 난동을 부리지 못한다');
   victim.trauma = 0;
 
+  // 옛 저장이나 재계산에서 경로가 남아 있어도 두 이동 경로 모두 막힌다
+  for (const part of ['왼다리', '오른다리'] as const) victim.body[part].hp = victim.body[part].max;
+  victim.path = oldPath.slice();
+  const downedSpot: [number, number] = [victim.x, victim.y];
+  const residents = G.npcs;
+  G.npcs = [victim]; // 다른 주민이 통로를 막아 테스트가 통과하지 않게 한다
+  finishWalkingTurn();
+  G.npcs = residents;
+  assert.deepEqual([victim.x, victim.y], downedSpot, '턴 사이에 남아 있던 길을 걷지 않는다');
+  stepNpc(victim, hourOf());
+  assert.deepEqual([victim.x, victim.y], downedSpot, '세계 턴에서도 새 목적지로 걷지 않는다');
+  assert.equal(victim.label, '쓰러져 있다');
+  assert.deepEqual(victim.path, []);
+
+  const tavernVictim = G.npcs.find((n) => n !== victim && n.home !== innH && !n.outsider &&
+    !['여관 주인', '조리사', '제빵사', '아이', '현자'].includes(n.job))!;
+  const tavernSpot: [number, number] = [tavernVictim.x, tavernVictim.y];
+  const torsoHp = tavernVictim.body.몸통.hp;
+  tavernVictim.body.몸통.hp = 0;
+  tavernVictim.trauma = 100;
+  tavernVictim.tavernSlot = undefined;
+  [tavernVictim.x, tavernVictim.y] = innH.floors[0];
+  let tavernDay = d2;
+  while (breakdownOf(tavernVictim, tavernDay) !== 'tantrum') tavernDay++;
+  stepTavernVisit(tavernVictim, tavernDay);
+  assert.equal(tavernVictim.tavernSlot, undefined, '쓰러진 사람은 여관 행동을 시작하지 않는다');
+  assert.equal(tavernVictim.trauma, 100, '여관에서 난동을 부리지 않는다');
+  tavernVictim.body.몸통.hp = torsoHp;
+  tavernVictim.trauma = 0;
+  [tavernVictim.x, tavernVictim.y] = tavernSpot;
+
   // 사흘이 차기 전에는 살아 있다
   victim.downSince = d2;
   stepDownedDeaths(d2 + DOWNED_DAYS - 1);
@@ -5996,6 +6037,10 @@ function awaitWaitForMoveReset() {
   assert.ok(isDowned(victim.body), '약초가 없으면 쓰러진 사람을 일으키지 못한다');
   assert.equal(victim.home.money, 20, '일으키지 못했으면 돈도 받지 않는다');
   // 약초가 있으면 쓰러진 사람부터 일으키고 약초 하나를 쓴다
+  victim.path = oldPath.slice();
+  victim.key = 'hurt';
+  victim.plan = { key: 'hurt', zone: 'inn' };
+  victim.anchor = innH.door;
   doctor.home.goods = { herbHenbane: 1 };
   stepTradeEconomy(cd, 16 * 60);
   assert.ok(!isDowned(victim.body), '약초가 있으면 일으킨다');
@@ -6003,6 +6048,11 @@ function awaitWaitForMoveReset() {
   assert.equal(victim.downSince, undefined, '일어나면 쓰러진 날을 지운다');
   assert.equal(doctor.home.goods.herbHenbane, undefined, '약초 하나를 쓴다');
   assert.equal(victim.home.money, 17, '약값 3닢');
+  assert.deepEqual(victim.path, [], '치료 직후에는 예전 길을 이어 걷지 않는다');
+  assert.equal(victim.plan, null, '치료 뒤에는 일과를 다시 잡는다');
+  G.foes = [];
+  stepNpc(victim, 16);
+  assert.equal(victim.plan?.zone, 'bed', '일어난 주민은 현재 부상에 맞는 일과로 복귀한다');
 
   // 옛 저장처럼 날이 적히지 않은 쓰러진 사람은 오늘부터 센다
   const other = G.npcs.find((n) => n !== victim && n !== rampager && n !== doctor && n.job !== '아이' && n.home !== P.home)!;
@@ -6014,10 +6064,109 @@ function awaitWaitForMoveReset() {
   loadGame();
   const otherLoaded = G.npcs.find((n) => n.id === other.id)!;
   assert.equal(otherLoaded.downSince, cd, '저장하고 불러와도 쓰러진 날이 남는다');
+  assert.equal(G.rumorFeed.find((r) => r.t === collapseRumor.t)?.houseIdx, roomBid, '불러온 피드에서도 쓰러짐 소문의 가구가 남는다');
   // 사흘째 결산에서 숨이 멎고 시신이 남는다
   stepDownedDeaths(cd + DOWNED_DAYS);
   assert.ok(!G.npcs.some((n) => n.id === other.id), '사흘이 지나면 죽는다');
   assert.ok(G.corpses.some((c) => c.name === other.name && c.cause === '쓰러진 채 일어나지 못하고'), '시신이 남는다');
+
+  const deathRumor = rumors.at(-1)!;
+  const deathFeed = G.rumorFeed.at(-1)!;
+  const deathHouse = B.indexOf(otherLoaded.home);
+  assert.match(deathRumor.t, /끝내 일어나지 못했대/);
+  assert.equal(deathRumor.houseIdx, deathHouse, '전역 사망 소문에 피해자 가구를 남긴다');
+  assert.equal(deathFeed.houseIdx, deathHouse, '피드에도 같은 가구를 남긴다');
+
+  G.chronicle = [];
+  G.rumorFeed = [deathFeed];
+  rumors.splice(0, rumors.length, deathRumor);
+  const kinSpeaker = { ...otherLoaded, home: B[deathHouse] };
+  const neighbor = G.npcs.find((n) => n.home !== kinSpeaker.home)!;
+  assert.equal(rumorForNpc(kinSpeaker), null, '식구는 자기 집 사망 소문을 고르지 않는다');
+  assert.equal(rumorForNpc(neighbor)?.feed, deathFeed, '다른 집은 사망 소문을 전할 수 있다');
+  assert.ok(!villageBriefingText('inn', kinSpeaker).includes(deathRumor.t), '여관 브리핑에서도 화자의 집 소문을 뺀다');
+  assert.ok(villageBriefingText('board').includes(deathRumor.t), '공개 안내판에는 소문이 나온다');
+
+  for (let i = 0; i < 48; i++) {
+    emitWitnessedRumor({ x: 0, y: 0, topic: 'other', t: `멀리서 난 마을 소식 ${i}` });
+  }
+  assert.ok(!G.rumorFeed.includes(deathFeed));
+  assert.equal(rumorForNpc(kinSpeaker), null, '피드에서 밀린 뒤에도 식구는 자기 집 소문을 고르지 않는다');
+  assert.equal(rumorForNpc(neighbor)?.fallback, deathRumor, '다른 집은 피드에서 밀린 소문도 전할 수 있다');
+
+  const oldRumor = { t: '우물가로 새 나무통이 들어왔다더라.', day: dayOf() };
+  rumors.push(oldRumor); // 가구 정보가 없는 옛 v15 저장 소문
+  saveGame();
+  loadGame();
+  assert.ok(rumors.some((r) => r.t === deathRumor.t && r.houseIdx === deathHouse), '저장 후에도 소문에 가구가 남는다');
+  assert.deepEqual(rumorForNpc({ ...kinSpeaker, home: B[deathHouse] })?.fallback, oldRumor, '불러온 뒤에도 자기 집 소문은 걸러지고 옛 소문은 읽을 수 있다');
+}
+
+// NPC끼리 이야기할 때 서로 마주보고 잠깐 선다 (units/chat.ts)
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  G.corpses = [];
+  const [a, b] = G.npcs.filter((n) => n.job !== '아이' && n.job !== '농부' && !n.outsider && !n.home.visitor).slice(0, 2);
+  let spot: [number, number] | undefined;
+  for (let y = 90; y < 160 && !spot; y++) {
+    for (let x = 110; x < 190 && !spot; x++) {
+      if ([-1, 0, 1, 2].every((dx) => pass(x + dx, y) && bidA[I(x + dx, y)] < 0)) spot = [x, y];
+    }
+  }
+  assert.ok(spot, '바깥에 빈 칸 넷이 나란한 곳이 있어야 함');
+  const [sx, sy] = spot!;
+  [a.x, a.y] = [sx, sy];
+  [b.x, b.y] = [sx + 2, sy];
+  startChat(a, b);
+  assert.deepEqual(a.facing, [1, 0], '왼쪽 사람은 오른쪽을 본다');
+  assert.deepEqual(b.facing, [-1, 0], '오른쪽 사람은 왼쪽을 본다');
+  assert.equal(a.chat?.withId, b.id);
+
+  // 이야기하는 동안은 가던 길이 있어도 걷지 않고 상대를 본다
+  a.path = [I(sx - 1, sy)];
+  a.facing = [-1, 0];
+  stepNpc(a, hourOf());
+  assert.deepEqual([a.x, a.y], [sx, sy], '이야기하는 동안 제자리에 선다');
+  assert.deepEqual(a.facing, [1, 0], '다시 상대 쪽을 본다');
+  assert.ok(a.path.length > 0, '가던 길은 그대로 남는다');
+
+  // 시간이 다 되면 끝난다
+  G.mins += CHAT_MINS;
+  assert.equal(holdChat(a), false, '시간이 지나면 이야기가 끝난다');
+  assert.equal(a.chat, undefined);
+
+  // 상대가 멀어지면 끝난다
+  startChat(a, b);
+  b.x = sx + 10;
+  assert.equal(holdChat(a), false, '상대가 멀어지면 끝난다');
+  assert.equal(a.chat, undefined);
+  // 위아래로 서 있으면 앞모습과 뒷모습으로 마주본다
+  [b.x, b.y] = [sx, sy + 1];
+  startChat(a, b);
+  assert.deepEqual(a.facing, [0, 1]);
+  assert.deepEqual(b.facing, [0, -1]);
+
+  // 평소 만남: 둘 다 쉬는 중이면 멈춰 서고, 한쪽이라도 일하면 돌아보기만 한다
+  delete a.chat;
+  delete b.chat;
+  [b.x, b.y] = [sx + 2, sy];
+  a.key = 'rest';
+  b.key = 'tavern';
+  meetChat(a, b);
+  assert.equal(a.chat?.withId, b.id, '둘 다 쉬는 중(여관 모임 포함)이면 멈춰 선다');
+  assert.equal(b.chat?.withId, a.id);
+  delete a.chat;
+  delete b.chat;
+  a.facing = [-1, 0];
+  b.facing = [1, 0];
+  b.key = 'f1';
+  meetChat(a, b);
+  assert.equal(a.chat, undefined, '한쪽이 일하는 중이면 멈추지 않는다');
+  assert.equal(b.chat, undefined);
+  assert.deepEqual(a.facing, [1, 0], '그래도 서로 한 번 돌아본다');
+  assert.deepEqual(b.facing, [-1, 0]);
 }
 
 console.log('TEST SUITE PASSED:', {

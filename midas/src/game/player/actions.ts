@@ -699,7 +699,7 @@ export function talk() {
         ? [
             {
               label: '요즘 마을 돌아가는 일을 묻는다',
-              fn: () => say(n, villageBriefingText('inn')),
+              fn: () => say(n, villageBriefingText('inn', n)),
             },
           ]
         : []),

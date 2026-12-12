@@ -4,9 +4,9 @@
 
 import { G } from '../core/state';
 import { dayLabel } from '../core/time';
-import type { SupplyCrisisKind } from '../core/types';
+import type { Npc, SupplyCrisisKind } from '../core/types';
 import { CROPS } from '../map/crops';
-import { houses } from '../map/map';
+import { B, houses } from '../map/map';
 import { ITEM_NAMES } from '../player/inventory';
 import { P } from '../player/player';
 import { TRACKED_SUPPLY_IDS } from '../rules/trade';
@@ -73,9 +73,10 @@ export function recentChronicleLines(limit = 3): string[] {
 }
 
 /** 최근 여관·마을 소문 1~2줄 (중복 제거, 최신순) */
-export function recentRumors(limit = 2): RumorSelection[] {
+export function recentRumors(limit = 2, speaker?: Pick<Npc, 'home'>): RumorSelection[] {
   const out: RumorSelection[] = [];
   const seen = new Set<string>();
+  const ownHouse = speaker ? B.indexOf(speaker.home) : -2;
   const push = (selection: RumorSelection) => {
     const clean = selection.text.trim();
     if (!clean || seen.has(clean)) return;
@@ -84,10 +85,13 @@ export function recentRumors(limit = 2): RumorSelection[] {
   };
   for (let i = G.rumorFeed.length - 1; i >= 0 && out.length < limit; i--) {
     const feed = G.rumorFeed[i];
+    if (feed.houseIdx === ownHouse) continue;
     push({ text: feed.t, feed });
   }
   for (let i = rumors.length - 1; i >= 0 && out.length < limit; i--) {
-    push(globalRumorSelection(rumors[i]));
+    const rumor = rumors[i];
+    if (rumor.houseIdx === ownHouse) continue;
+    push(globalRumorSelection(rumor));
   }
   if (!out.length && activeSecrets().some((s) => s.clues.includes('inn'))) {
     push({ text: '중앙 여관 술자리에서 어느 집의 수상한 소문이 돌고 있다.' });
@@ -100,7 +104,7 @@ export function recentRumorLines(limit = 2): string[] {
 }
 
 /** 광장 안내판 · 중앙 여관 주인 브리핑 전문 */
-export function villageBriefingText(source: 'board' | 'inn'): string {
+export function villageBriefingText(source: 'board' | 'inn', speaker?: Pick<Npc, 'home'>): string {
   const intro =
     source === 'board'
       ? '광장 안내판에 붙은 마을 소식과 잡화점 시세표다.'
@@ -116,7 +120,7 @@ export function villageBriefingText(source: 'board' | 'inn'): string {
   const chronicleLine = events.length
     ? `[최근 큰일]\n${events.map((l) => `· ${l}`).join('\n')}`
     : '[최근 큰일] 아직 마을 연대기에 오를 만한 큰 사건이 없었다.';
-  const heard = recentRumors();
+  const heard = recentRumors(2, speaker);
   for (const r of heard) notePlayerHeard(r);
   const rumorLine = heard.length ? `[여관·마을 소문]\n${heard.map((r) => `· ${r.text}`).join('\n')}` : '';
   return [intro, crisisLine, shortageLine, chronicleLine, rumorLine].filter(Boolean).join('\n');
