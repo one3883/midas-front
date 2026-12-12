@@ -26,7 +26,7 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
+import { SEARCH_MINS, makeBear, seenLead, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
@@ -167,7 +167,7 @@ import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
 import { awareOf, HEAR } from '../src/game/village/awareness';
 import { disturbances } from '../src/game/village/disturbance';
-import { doorHpAt, DOOR_MAX_HP } from '../src/game/map/doors';
+import { doorHpAt, DOOR_MAX_HP, isDoorBroken } from '../src/game/map/doors';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
@@ -7578,6 +7578,69 @@ function awaitWaitForMoveReset() {
 
   cast.forEach((n, i) => Object.assign(n, keeps[i], { tr: keeps[i].tr }));
   G.foes = keepFoes;
+  P.gone = keepGone;
+}
+
+// ── 알아차림 층 4단계 (units/foes.ts seenLead): 사나운 것은 기억한 사람 자리를 찾아가고, 순한 것은 본 사람에게서 비켜 간다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -8; k <= 8 && ok; k++) for (let dy = -2; dy <= 2 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '추적 시험용 트인 자리가 있어야 함');
+  const [rx, ry] = row!;
+  const keepFoes = G.foes;
+  const keepNpcs = G.npcs;
+  const keepGone = P.gone;
+  P.gone = true;
+  G.npcs = []; // 아무도 보이지 않는 상태에서 기억만으로 움직이는지 본다
+  const mk = (aggr: boolean) => ({ kind: 'tw', name: '뒤틀린 자', origin: '시험', x: rx, y: ry, hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr, sight: 6, slow: true, facing: [1, 0], desc: '' } as Foe);
+  const spot = { x: rx + 6, y: ry };
+
+  // 사나운 것: 6칸 앞에서 본 사람 자리로 다가간다
+  let tw = mk(true);
+  G.foes = [tw];
+  tw.seen = { key: 'N:1', ...spot, at: G.mins - 4, until: G.mins + 56, how: 'sight' };
+  assert.deepEqual(seenLead(tw), { ...spot, away: false });
+  updateFoe(tw, 0);
+  assert.ok(cheb(tw, spot) < 6, '사나운 것은 기억한 자리로 다가가야 함: ' + cheb(tw, spot));
+  // 본 지 오래면(SEARCH_MINS 넘게) 찾지 않는다
+  tw.seen.at = G.mins - SEARCH_MINS - 2;
+  assert.equal(seenLead(tw), null, '오래된 기억으로는 찾아가지 않는다');
+  // 와 보니 아무도 없으면 잊는다
+  tw.seen.at = G.mins;
+  [tw.x, tw.y] = [spot.x - 1, spot.y];
+  assert.equal(seenLead(tw), null);
+  assert.ok(tw.seen.until <= G.mins, '빈자리에 닿으면 기억을 지운다');
+  // 황무지에서 온 것은 성 쪽 깊이까지 찾아 들어오지 않는다
+  tw = mk(true);
+  tw.origin = undefined;
+  tw.seen = { key: 'N:1', ...spot, at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.equal(seenLead(tw), null, '황무지 것은 동쪽 깊이 본 사람을 쫓지 않는다');
+  // 문 닫힌 집 안에서 본 사람은 이 갈래가 아니다
+  const room = B.find((b) => !b.visitor && b.floors.length > 2 && !isDoorBroken(b.door[0], b.door[1]))!;
+  tw = mk(true);
+  [tw.x, tw.y] = [room.door[0], room.door[1] + 4];
+  tw.seen = { key: 'N:1', x: room.floors[1][0], y: room.floors[1][1], at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.equal(seenLead(tw), null, '닫힌 집 안은 쫓지 않는다');
+
+  // 순한 것: 3칸 곁에서 방금 본 사람에게서 멀어진다
+  tw = mk(false);
+  G.foes = [tw];
+  const near = { x: rx + 3, y: ry };
+  tw.seen = { key: 'N:1', ...near, at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.deepEqual(seenLead(tw), { ...near, away: true });
+  updateFoe(tw, 0);
+  assert.ok(cheb(tw, near) > 3, '순한 것은 본 사람에게서 비켜 가야 함: ' + cheb(tw, near));
+  // 멀리서 봤으면 신경 쓰지 않는다
+  tw.seen = { key: 'N:1', x: tw.x + 9, y: tw.y, at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.equal(seenLead(tw), null);
+
+  G.foes = keepFoes;
+  G.npcs = keepNpcs;
   P.gone = keepGone;
 }
 

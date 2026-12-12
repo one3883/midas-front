@@ -6,7 +6,7 @@
 // 알아챈 것은 MEMORY_MINS분 동안 기억하고(Npc.threat, Foe.seen), 다시 알아채면 자리와 시각을 새로 적는다.
 //
 // 새로 알아챈 주민은 둘레에 외쳐 알린다(3단계, shoutFrom). 전해 들은 사람의 기억은 how 'told'다.
-// 주민 반응은 units/npcAI.ts(waryTurn·shoutedShelterTurn)가 이 기억을 읽는다. 적 추적(4단계)은 아직 Foe.seen을 읽지 않는다.
+// 주민 반응은 units/npcAI.ts(waryTurn·shoutedShelterTurn)가 이 기억을 읽는다. 적은 units/foes.ts seenLead가 Foe.seen을 읽어 찾아가거나 비켜 간다(4단계).
 // 난수를 쓰지 않는다. 같은 판이면 같은 답이 나온다. 그리기 함수에서 부르지 않고 세계 턴(world.ts)에서만 부른다.
 
 import { J } from '../core/korean';

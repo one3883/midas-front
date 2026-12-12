@@ -626,7 +626,7 @@ export interface Foe {
   roadPrompted?: boolean; // 이미 거리 선제 선택을 마쳤는지
   feedingSecretId?: number; // 뒤틀린 식구 야간 배식 중 잠깐 모습을 드러낸 비밀 번호
   feedRevealUntil?: number; // 배식 후 다시 은신처로 숨는 시각
-  seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). 아직 행동은 읽지 않는다
+  seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). units/foes.ts seenLead가 읽어 찾아가거나 비켜 간다
   shoutedAt?: number; // 이 위험을 보고 누가 마지막으로 외친 때 (기록창에 고함을 남기는 간격, units/perception.ts)
 }
 

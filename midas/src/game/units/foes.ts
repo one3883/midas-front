@@ -245,6 +245,49 @@ function moveFoeToward(f: Foe, tx: number, ty: number, pf: (x: number, y: number
   stepToward(f, tx, ty, pf);
 }
 
+// ── 알아차림 층 4단계: 기억한 사람을 쫓거나 피하기 ──
+// 위험은 마지막으로 알아챈 사람을 Foe.seen에 기억한다(units/perception.ts sensePeopleFor).
+// 사나운 것은 지금 아무도 안 보여도 SEARCH_MINS분 안에 본 자리까지 찾아간다(닫힌 집 안은 제외).
+// 순한 것은 AVOID_FRESH분 안에 AVOID_RANGE칸 안에서 본 사람이 있으면 그 반대쪽으로 비켜 간다.
+// 어슬렁거리기 갈래 안에서 쓰므로, 그 갈래가 부르던 chance·rpick·eventRandom은 예전 순서 그대로 부른다(결정성).
+
+/** 사나운 것이 마지막으로 본 자리를 찾아가는 시간 (분) */
+export const SEARCH_MINS = 30;
+/** 순한 것이 본 사람에게서 비켜 가는 거리 */
+export const AVOID_RANGE = 6;
+const AVOID_FRESH = 10;
+/** 황무지에서 온 것(origin 없음)은 이보다 동쪽(성 쪽)까지 찾아 들어오지 않는다 */
+const WILD_SEARCH_MAX_X = 20;
+
+/** 기억한 사람으로 정한 갈 곳. away면 그 자리에서 멀어진다. 없으면 null */
+export function seenLead(f: Foe): { x: number; y: number; away: boolean } | null {
+  const s = f.seen;
+  if (!s || G.mins >= s.until) return null;
+  if (s.key === 'P' && f.kind === 'tw' && pMonster()) return null; // 뒤틀린 자끼리는 건드리지 않는다
+  const ago = G.mins - s.at;
+  if (f.aggr || f.provoked) {
+    if (ago > SEARCH_MINS) return null;
+    if (cheb(f, s) <= 1) {
+      s.until = G.mins; // 와 보니 아무도 없다: 잊는다
+      return null;
+    }
+    if (indoor(s.x, s.y) && !isBuildingBreached(s.x, s.y)) return null; // 문 닫힌 집은 문 앞 추적(pickFoeTarget)이 맡는다
+    if (!f.origin && s.x > WILD_SEARCH_MAX_X) return null;
+    return { x: s.x, y: s.y, away: false };
+  }
+  if (ago > AVOID_FRESH || cheb(f, s) > AVOID_RANGE) return null;
+  return { x: s.x, y: s.y, away: true };
+}
+
+function followLead(f: Foe, lead: { x: number; y: number; away: boolean }) {
+  if (lead.away) {
+    f.path = [];
+    stepToward(f, f.x * 2 - lead.x, f.y * 2 - lead.y, epass);
+  } else {
+    moveFoeToward(f, lead.x, lead.y, foePass);
+  }
+}
+
 interface ChasePlan {
   tgt: Person;
   doorTarget?: Building;
@@ -455,16 +498,23 @@ export function updateFoe(f: Foe, tick: number) {
 
   f.targetKey = undefined;
   f.targetPos = undefined;
-  f.path = [];
-  // 아무도 없으면 어슬렁거린다
+  // 아무도 안 보이면: 기억한 사람을 찾아가거나 비켜 가고(4단계), 그것도 없으면 어슬렁거린다
+  const lead = seenLead(f);
+  if (!lead || lead.away) f.path = [];
   if (f.kind === 'dog') {
     // 썩는 냄새가 나면 그 시체로 간다
     const c = rottingCorpse();
     if (c && dogAtCorpse(f)) return;
     if (c) moveFoeToward(f, c.x, c.y, epass);
-    else stepToward(f, 9 + eventRandom() * 10, EXIT_W[1] + (eventRandom() * 8 - 4), epass);
+    else {
+      const wx = 9 + eventRandom() * 10;
+      const wy = EXIT_W[1] + (eventRandom() * 8 - 4);
+      if (lead) followLead(f, lead);
+      else stepToward(f, wx, wy, epass);
+    }
   } else if (f.kind === 'bandit' || f.kind === 'wandbandit') {
-    stepToward(f, 12, EXIT_W[1], epass);
+    if (lead) followLead(f, lead);
+    else stepToward(f, 12, EXIT_W[1], epass);
   } else if (f.kind === 'bear' || f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
     if (chance(0.45)) {
       const [dx, dy] = rpick(D8);
@@ -476,13 +526,18 @@ export function updateFoe(f: Foe, tick: number) {
         f.y = ny;
       }
     }
-  } else if (chance(0.5)) {
-    const [dx, dy] = rpick(D8);
-    const maxX = hourOf() >= 21 || hourOf() < 5 ? 18 : 12;
-    if (epass(f.x + dx, f.y + dy) && (f.origin || f.x + dx < maxX)) {
-      face(f, dx, dy);
-      f.x += dx;
-      f.y += dy;
+  } else {
+    const roll = chance(0.5);
+    const dir = roll ? rpick(D8) : null;
+    if (lead) followLead(f, lead);
+    else if (dir) {
+      const [dx, dy] = dir;
+      const maxX = hourOf() >= 21 || hourOf() < 5 ? 18 : 12;
+      if (epass(f.x + dx, f.y + dy) && (f.origin || f.x + dx < maxX)) {
+        face(f, dx, dy);
+        f.x += dx;
+        f.y += dy;
+      }
     }
   }
 }
