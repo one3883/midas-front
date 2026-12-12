@@ -139,6 +139,7 @@ import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/play
 import { applyFarm } from '../src/game/rules/farming';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
+import { downedActionLabel, downedTurn, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../src/game/village/downedHelp';
 import { canPointKeepsake, markSpree, pointKeepsake, quirkLine, quirkOf, quirkRecordLines, remorsefulToday, stepSecretGiving, stepUpFor } from '../src/game/village/quirks';
 import quirkLinesData from '../data/dialogue/quirks.json';
 import { CARE_GIVES_PER_DAY, situationOf, stepNpcCare } from '../src/game/village/npcCare';
@@ -6036,8 +6037,13 @@ function awaitWaitForMoveReset() {
   G.mins += (cd - dayOf()) * 1440;
   doctor.trauma = 0;
   doctor.otDay = cd;
-  doctor.home.goods = {};
+  // 의원은 의원 1층에 누운 사람만 본다 (누군가 업어 와야 한다: village/downedHelp.ts)
+  doctor.home.goods = { herbHenbane: 1 };
   victim.home.money = 20;
+  stepTradeEconomy(cd, 16 * 60);
+  assert.ok(isDowned(victim.body), '의원 밖에 쓰러진 사람은 약초가 있어도 16시 진료에서 보지 않는다');
+  [victim.x, victim.y] = workFloors(clinicH)[0];
+  doctor.home.goods = {};
   stepTradeEconomy(cd, 16 * 60);
   assert.ok(isDowned(victim.body), '약초가 없으면 쓰러진 사람을 일으키지 못한다');
   assert.equal(victim.home.money, 20, '일으키지 못했으면 돈도 받지 않는다');
@@ -6349,6 +6355,178 @@ function awaitWaitForMoveReset() {
     assert.equal(tile[I(...w)], WELL_TILE);
     assert.ok(nearField(w, [FIELD_TILE]), '마을 우물은 농부 밭 바로 곁에 있다');
   }
+}
+
+// 쓰러진 사람은 의원만 일으킨다. 주인공과 주민은 업고 의원 1층까지 데려간다 (village/downedHelp.ts)
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const patients = G.npcs.filter((n) => n !== doctor && n.home !== doctor.home && n.home !== P.home && n.job !== '아이' && !n.outsider && !n.home.visitor);
+  const [a, b] = patients;
+  const floors = workFloors(clinicH);
+  const outside = outsideOf(clinicH);
+  const knock = (n: Npc, x = outside[0] + 2, y = outside[1] + 2) => {
+    n.body.몸통.hp = 0;
+    n.downSince = dayOf();
+    n.carriedBy = undefined;
+    [n.x, n.y] = [x, y];
+  };
+  const onDuty = (herbs: Record<string, number>) => {
+    [doctor.x, doctor.y] = floors[floors.length - 1];
+    doctor.key = 'med2';
+    doctor.home.goods = { ...herbs };
+  };
+
+  // 1) 주인공이 업고 걸으면 업힌 사람도 따라오고, 의원 밖에 내려놓으면 그대로 쓰러져 있다
+  knock(a);
+  [P.x, P.y] = [a.x, a.y];
+  P.carryCorpse = undefined;
+  P.carryDowned = undefined;
+  const up = pickUpDowned(a);
+  assert.ok(up.ok, up.text);
+  assert.equal(P.carryDowned, a.id);
+  assert.equal(a.carriedBy, PLAYER_CARRIER);
+  assert.equal(pickUpDowned(b).ok, false, '한 번에 한 사람만 업는다');
+  P.x += 1;
+  syncCarriedDowned();
+  assert.deepEqual([a.x, a.y], [P.x, P.y], '업힌 사람은 주인공과 같은 칸으로 옮겨진다');
+  assert.equal(downedActionLabel(), '내려놓기');
+  const dropped = dropCarriedDowned()!;
+  assert.equal(dropped.delivery, undefined, '의원 밖에서는 의원이 보지 않는다');
+  assert.ok(isDowned(a.body), '의원만 일으킬 수 있다');
+  assert.equal(a.carriedBy, undefined);
+  assert.equal(P.carryDowned, undefined);
+
+  // 2) 의원 1층에 눕히면 문을 연 의원이 곧바로 일으키고 그 집이 약값을 낸다. 업어다 준 일을 고마워한다
+  onDuty({ herbHenbane: 2 });
+  a.home.money = 20;
+  a.bond = 0;
+  delete a.callback;
+  const kin = family(a.home).find((m) => m !== a);
+  const kinBond = kin?.bond ?? 0;
+  const docMoney = doctor.home.money;
+  [P.x, P.y] = [a.x, a.y];
+  pickUpDowned(a);
+  [P.x, P.y] = floors[0];
+  syncCarriedDowned();
+  assert.equal(downedActionLabel(), '의원에 눕히기');
+  const delivered = dropCarriedDowned()!;
+  assert.equal(delivered.delivery?.result, 'revived', '의원이 있으면 곧바로 본다');
+  assert.ok(!isDowned(a.body));
+  assert.equal(a.body.몸통.hp, 2);
+  assert.equal(a.home.money, 17, '그 집이 약값 3닢을 낸다');
+  assert.equal(doctor.home.money, docMoney + 3);
+  assert.equal(doctor.home.goods.herbHenbane, 1, '의원 약초 하나를 쓴다');
+  assert.ok((a.bond ?? 0) >= 10, '업어다 준 사람과 인연이 깊어진다');
+  if (kin) assert.ok((kin.bond ?? 0) > kinBond, '식구도 고마워한다');
+  assert.equal(a.callback?.kind, 'revived', '며칠 뒤 그 일을 먼저 꺼낸다');
+  const carriedRumor = rumors.at(-1)!;
+  assert.ok(carriedRumor.t.includes(P.name) && carriedRumor.t.includes(a.name), '업어다 준 일이 소문으로 퍼진다');
+  assert.equal(carriedRumor.houseIdx, B.indexOf(a.home), '그 집 식구는 제 집 일을 남의 소문처럼 꺼내지 않는다');
+  G.mins += 6 * 1440;
+  assert.ok(takeCallbackLine(a), '며칠 뒤 고마움 대사가 있다');
+
+  // 3) 의원이 없으면 의원 바닥에 누워 기다리고, 약초가 없으면 못 일으키며, 약값을 못 내는 집은 주인공이 대신 낼 수 있다
+  knock(a, ...floors[0]);
+  doctor.key = 'sleep';
+  assert.equal(treatInClinic(a).result, 'noDoctor');
+  assert.ok(waitingInClinic().includes(a), '의원 바닥에 누워 의원을 기다린다');
+  onDuty({});
+  a.home.money = 20;
+  assert.equal(treatInClinic(a).result, 'noHerb');
+  assert.ok(isDowned(a.body));
+  assert.equal(a.home.money, 20, '못 일으켰으면 돈도 받지 않는다');
+  onDuty({ herbHenbane: 1 });
+  a.home.money = 0;
+  doctor.tr.인정 = 0;
+  doctor.tr.의리 = 0;
+  assert.equal(treatInClinic(a).result, 'refused', '약값을 못 내는 집이면 의원이 머뭇거린다');
+  G.money = 2;
+  assert.equal(treatInClinic(a, true).result, 'refused', '주인공도 3닢이 없으면 대신 못 낸다');
+  assert.ok(isDowned(a.body));
+  G.money = 10;
+  assert.equal(treatInClinic(a, true).result, 'revived', '주인공이 약값을 내면 일으킨다');
+  assert.equal(G.money, 7);
+  assert.equal(a.home.money, 0, '그 집 돈은 그대로');
+
+  // 4) 주민: 식구가 업으러 가서 업고 의원까지 걸어가 눕히고, 의원이 일으킨다
+  const kinOf = (n: Npc) => family(n.home).filter((m) => m !== n && m.job !== '아이' && !m.outsider);
+  const carried = patients.find((n) => n !== a && kinOf(n).length > 0)!;
+  knock(carried);
+  for (const m of family(carried.home)) if (m !== carried) {
+    m.key = null;
+    m.path = [];
+    m.body.몸통.hp = m.body.몸통.max;
+    m.body.머리.hp = m.body.머리.max;
+  }
+  onDuty({ herbHenbane: 3 });
+  doctor.tr.인정 = 80;
+  carried.home.money = 20;
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 10 * 60;
+  downedTurn(10, 10);
+  const rescuer = G.npcs.find((n) => n.rescueId === carried.id)!;
+  assert.ok(rescuer, '쓰러진 사람을 업으러 갈 사람을 정한다');
+  assert.equal(rescuer.home, carried.home, '식구가 먼저 간다');
+  let pickedAt = -1;
+  for (let i = 0; i < 3000 && isDowned(carried.body); i++) {
+    stepNpc(rescuer, 10);
+    if (pickedAt < 0 && carried.carriedBy === rescuer.id) {
+      pickedAt = i;
+      assert.deepEqual([carried.x, carried.y], [rescuer.x, rescuer.y], '업힌 사람은 업은 사람과 같은 칸에 있다');
+    }
+    if (carried.carriedBy === rescuer.id) assert.deepEqual([carried.x, carried.y], [rescuer.x, rescuer.y], '걷는 동안 업힌 사람이 따라온다');
+  }
+  assert.ok(pickedAt >= 0, '곁에 닿으면 업는다');
+  assert.ok(!isDowned(carried.body), '의원까지 업어 오면 의원이 일으킨다');
+  assert.ok(inClinic(carried), '의원 1층에 눕혔다');
+  assert.equal(rescuer.rescueId, undefined, '데려다 준 뒤 하던 일로 돌아간다');
+
+  // 5) 업은 사람이 쓰러지면 업힌 사람은 그 자리에 내려진다
+  knock(b);
+  const helper = G.npcs.find((n) => n !== b && n !== doctor && !n.outsider && n.job !== '아이')!;
+  helper.rescueId = b.id;
+  b.carriedBy = helper.id;
+  helper.body.몸통.hp = 0;
+  downedTurn(1, 10);
+  assert.equal(b.carriedBy, undefined, '업은 사람도 쓰러지면 내려진다');
+  assert.equal(helper.rescueId, undefined);
+  helper.body.몸통.hp = helper.body.몸통.max;
+
+  /** 선택지 창은 Escape로 닫히지 않는다: 마지막 선택지(그만 둔다·그만 간다)를 고르고 남은 말은 넘긴다 */
+  const closeByLastChoice = () => {
+    for (let i = 0; i < 50 && dialogOpen(); i++) {
+      const labels = frontChoiceLabels();
+      dialogKey(labels.length ? String(labels.length) : 'Escape');
+    }
+    assert.equal(dialogOpen(), false, '대화창이 닫혀야 함');
+  };
+  // 6) 실제 대화: 쓰러진 사람을 누르면 업는 선택지가 뜨고(약초 먹이기는 없다), 업은 채 누르면 내려놓기 메뉴가 뜬다
+  knock(b);
+  [P.x, P.y] = [b.x + 1, b.y];
+  G.sel = b;
+  addItem(P.inv, 'herbMushroom', 1);
+  talk();
+  const labels = frontChoiceLabels();
+  assert.ok(labels.some((l) => l.includes('업고 의원으로 간다')), '업는 선택지가 뜬다 ' + labels);
+  assert.ok(!labels.some((l) => l.includes('먹여')), '주인공은 약초를 먹여 일으키지 못한다 ' + labels);
+  dialogKey('1');
+  while (dialogOpen() && !frontChoiceLabels().length) dialogKey('Escape');
+  assert.equal(P.carryDowned, b.id, '선택지를 고르면 업는다');
+  talk();
+  assert.ok(frontChoiceLabels().some((l) => l.includes('내려놓는다')), '업은 채 누르면 내려놓기 메뉴 ' + frontChoiceLabels());
+  closeByLastChoice();
+  assert.equal(P.carryDowned, b.id, '계속 업고 간다');
+  // 의원 1층에 누운 사람이 있으면 의원 대화에서 봐 달라고 할 수 있다
+  dropCarriedDowned();
+  knock(b, ...floors[0]);
+  onDuty({});
+  [P.x, P.y] = [doctor.x - 1, doctor.y];
+  G.sel = doctor;
+  talk();
+  assert.ok(frontChoiceLabels().some((l) => l.includes('봐 달라고 한다')), '의원 대화에 누워 있는 사람을 봐 달라는 선택지가 뜬다 ' + frontChoiceLabels());
+  closeByLastChoice();
 }
 
 // 여관 손님은 탁자 양옆 의자에 앉아 건너편 사람과 마주본다 (units/seats.ts)

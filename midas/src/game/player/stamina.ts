@@ -100,8 +100,8 @@ function restAmount(bedHour: number, bedFull: number): { amt: number; why: strin
 /** 잠자기 (화면 아래 '잠자기' 버튼) */
 export function sleep() {
   if (!canSleep()) return;
-  if (P.carryCorpse !== undefined) {
-    log('시신을 든 채로 잠들 수 없다. 먼저 내려놓자.');
+  if (P.carryCorpse !== undefined || P.carryDowned !== undefined) {
+    log(P.carryDowned !== undefined ? '사람을 업은 채로 잠들 수 없다. 먼저 내려놓자.' : '시신을 든 채로 잠들 수 없다. 먼저 내려놓자.');
     return;
   }
   const bedHour = hourOf();

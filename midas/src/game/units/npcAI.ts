@@ -17,7 +17,7 @@ import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
 import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, pillarH, school } from '../map/map';
-import { D8, bfs, canStep, cheb, clearLine } from '../map/path';
+import { D8, bfs, canStep, cheb, clearLine, roadPath } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
 import { P, pMonster } from '../player/player';
@@ -43,6 +43,7 @@ import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
 import { chatPartner, endChat, holdChat } from './chat';
 import { isInnGuest, seatAt } from './seats';
+import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -112,7 +113,10 @@ function stepTo(n: Npc, c: number) {
   // 걸음 박자: 주인공과 같은 방식 (player/actions.ts stepMs). 대각선이 빨라지지 않게 √2배
   // 주인공 곁을 따라오는 사람({친구}, 프롤로그 4장)은 주인공만큼 빠르다
   const pace = n.follow ? PLAYER_STEP_MS : NPC_STEP_MS;
-  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1);
+  // 사람을 업었으면 업힌 사람도 같은 칸으로 옮기고, 걸음이 1.5배 무겁다 (village/downedHelp.ts)
+  const carrying = n.rescueId !== undefined && isCarryingDowned(n);
+  if (carrying) carryAlong(n);
+  const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying ? 1.5 : 1);
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
 }
@@ -384,6 +388,52 @@ function corpseDuty(n: Npc): boolean {
   return true;
 }
 
+/**
+ * 쓰러진 사람을 업어 의원까지 데려간다 (village/downedHelp.ts downedTurn이 맡긴 일). 했으면 true.
+ *   1) 쓰러진 사람 곁까지 걸어간다  2) 업는다  3) 의원 1층의 빈 칸까지 걸어가 눕힌다 (의원이 있으면 곧바로 본다)
+ * 업은 사람은 stepTo가 같은 칸으로 데려간다. 길은 walkTick이 박자대로 이어 걷는다
+ */
+function rescueDuty(n: Npc): boolean {
+  const p = G.npcs.find((o) => o.id === n.rescueId);
+  if (!p || !isDowned(p.body) || (p.carriedBy !== undefined && p.carriedBy !== n.id) || (p.carriedBy === undefined && inClinic(p))) {
+    quitRescue(n);
+    return false;
+  }
+  n.key = 'rescue';
+  if (p.carriedBy === n.id) {
+    if (inClinic(n)) {
+      rescuerDeliver(n, p);
+      return true;
+    }
+    if (!n.path.length) {
+      const bed = clinicBed(n);
+      const pth = roadPath(n.x, n.y, bed.x, bed.y);
+      if (!pth || !pth.length) {
+        quitRescue(n);
+        return false;
+      }
+      n.path = pth;
+    }
+    stepTo(n, n.path.shift()!);
+    return true;
+  }
+  if (cheb(n, p) <= 1 && bidA[I(n.x, n.y)] === bidA[I(p.x, p.y)]) {
+    face(n, p.x - n.x, p.y - n.y);
+    rescuerPickUp(n, p);
+    return true;
+  }
+  if (!n.path.length) {
+    const pth = roadPath(n.x, n.y, p.x, p.y);
+    if (!pth) {
+      quitRescue(n);
+      return false;
+    }
+    n.path = pth.slice(0, -1); // 쓰러진 사람 칸 바로 앞에서 멈춘다
+  }
+  if (n.path.length) stepTo(n, n.path.shift()!);
+  return true;
+}
+
 /** 같은 공간(둘 다 실외이거나 같은 건물 실내)인지 판별한다 */
 function sameSpace(ax: number, ay: number, bx: number, by: number): boolean {
   const inA = indoor(ax, ay);
@@ -483,7 +533,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (!G.npcs.includes(n)) return; // 이번 턴에 이미 빠졌다
   if (isDowned(n.body)) {
     n.path.length = 0;
-    n.label = '쓰러져 있다';
+    n.label = n.carriedBy !== undefined ? '업혀서 의원으로 간다' : '쓰러져 있다';
     return;
   }
   if (n.transforming) { chatKeptThisTurn = true; return; } // 변환 중엔 움직이지 않는다
@@ -885,6 +935,7 @@ function stepNpcTurn(n: Npc, h: number) {
 
   // ── 5½. 시신 거두기 · 신고 현장 확인 (map/corpses.ts) ──
   if (n.corpse !== undefined && corpseDuty(n)) return;
+  if (n.rescueId !== undefined && rescueDuty(n)) return;
   if (n.inspectCorpse !== undefined && inspectCorpseDuty(n)) return;
 
   // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 일반 주민 경비 호출) ──

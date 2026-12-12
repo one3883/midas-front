@@ -98,8 +98,8 @@ export function farmWorkTick() {
 
 export function workFarm(actor: Player, i: number) {
   if (CB || actor.hand >= RELIC_FIRST) return;
-  if (actor.carryCorpse !== undefined) {
-    log('시신을 든 채로는 밭일을 할 수 없다.');
+  if (actor.carryCorpse !== undefined || actor.carryDowned !== undefined) {
+    log(actor.carryDowned !== undefined ? '사람을 업은 채로는 밭일을 할 수 없다.' : '시신을 든 채로는 밭일을 할 수 없다.');
     return;
   }
   const tool = actor.inv[actor.hand]?.id;

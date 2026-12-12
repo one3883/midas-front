@@ -13,6 +13,7 @@ import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
 import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
+import { downedActionLabel } from '../village/downedHelp';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
@@ -723,7 +724,7 @@ function farmActionLabel(): string {
   const debris = fieldDebris[tile[farmTarget(P)]];
   const relic = heldRelic();
   // 유물을 들었으면 그 유물의 쓰기 버튼, 시신을 들고 있으면 묻기/태우기/내려놓기 버튼, 호숫가면 낚시 버튼
-  const carryLabel = corpseActionLabel();
+  const carryLabel = corpseActionLabel() ?? downedActionLabel();
   const fishLabel = fishingActive()
     ? fishing.phase === 'bite'
       ? '당겨!'

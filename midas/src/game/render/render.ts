@@ -467,7 +467,8 @@ export function render() {
   if (inFamilyHouse(P.x, P.y)) {
     for (const member of familyAtHome()) units.push({ kind: 'unit', u: member, a: personSprite({ ...member, job: '가족' }), y: member.y });
   }
-  for (const n of G.npcs) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
+  // 업혀 가는 쓰러진 사람은 따로 그리지 않고 업은 사람 등에 그린다 (village/downedHelp.ts)
+  for (const n of G.npcs) if (n.carriedBy === undefined) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
   for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
   if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
   if (inside >= 0 && B[inside]?.barnFor !== undefined) {
@@ -536,9 +537,12 @@ export function render() {
     const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
     const carry = u.carry ? carriedImg(u.carry) : null;
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
+    const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
     const carryBodyImg = carriedCorpseObj
       ? (carriedCorpseObj.kind === 'twisted' ? twistedCorpseImg(carriedCorpseObj.mat, carriedCorpseObj.color) : corpseImg(carriedCorpseObj.look, rotOf(carriedCorpseObj)))
-      : null;
+      : carriedPerson
+        ? corpseImg(carriedPerson, 0)
+        : null;
     const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);

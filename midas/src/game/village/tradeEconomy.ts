@@ -13,7 +13,7 @@ import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
+import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, workFloors } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { ARTISAN_MATERIALS } from '../rules/gathering';
 import { hurt, isDowned, PARTS } from '../units/body';
@@ -449,47 +449,31 @@ function stepClinic(d: number) {
   const doc = G.npcs.find((n) => n.job === '의원' && canWorkToday(n, d));
   if (!doc) return;
   const dh = doc.home;
-  const selfTight = (dh.money < 6 || dh.hunger > 0) && doc.tr.자기보호 >= 55;
+  const selfTight = clinicSelfTight(doc);
   let earned = 0;
   let treated = 0;
 
-  // 1) 다친 주민 우선 치료. 쓰러진 사람(머리·몸통 0)을 먼저 본다. 제 식구라도 쓰러졌으면 돈을 받지 않고 일으킨다
-  const patients = [...G.npcs.filter((p) => isDowned(p.body)), ...G.npcs.filter((p) => !isDowned(p.body))];
+  // 1) 다친 주민 우선 치료. 쓰러진 사람(머리·몸통 0)을 먼저 본다. 쓰러진 사람은 누군가 업어다 의원 1층에 눕혀야 본다(village/downedHelp.ts).
+  //    제 식구라도 쓰러졌으면 돈을 받지 않고 일으킨다
+  const clinicFloor = new Set(workFloors(clinicH).map(([x, y]) => I(x, y)));
+  const brought = (p: Npc) => isDowned(p.body) && p.carriedBy === undefined && clinicFloor.has(I(p.x, p.y));
+  const patients = [...G.npcs.filter(brought), ...G.npcs.filter((p) => !isDowned(p.body))];
   for (const p of patients) {
     if (treated >= 3) continue;
     const downed = isDowned(p.body);
     if (p.home === dh && !downed) continue;
     const hurtPart = downed ? undefined : PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
     if (!downed && !hurtPart) continue;
-
-    const friend = p.home === dh || getNpcRelScore(doc, p.id) >= 25 || hasNpcTieOrFriend(doc, p.id);
-    const mercyByKindness = doc.tr.인정 >= 65 && !selfTight;
-    const mercyByLoyalty = friend && doc.tr.의리 >= 55 && (doc.tr.자기보호 < 80 || dh.hunger === 0);
-    const allowDiscount = mercyByKindness || mercyByLoyalty;
-
-    if (p.home !== dh && !allowDiscount && p.home.money < 3) {
-      addNpcLog(p, downed ? `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약값(3닢)이 없다며 그냥 돌아갔다` : `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
-      if (doc.life && p.life) {
-        recordMutualAction(doc, p, {
-          aText: downed ? `쓰러진 ${p.name}을(를) 보러 갔지만 약값을 낼 형편이 안 되어 그냥 돌아왔다.` : `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
-          bText: downed ? `쓰러져 누운 날 ${doc.name} 의원이 약값이 없다며 그냥 돌아갔다.` : `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
-          tag: 'clinic_refusal',
-          deltaA: 0,
-          deltaB: downed ? -10 : -4,
-        });
-      }
+    if (downed) {
+      const care = doctorTreatDowned(doc, p, selfTight);
+      earned += care.paid;
+      if (care.result === 'revived') treated++;
       continue;
     }
 
-    const fee = p.home === dh ? 0 : p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
-    if (downed) {
-      // 쓰러진 사람은 약초 없이 일으킬 수 없다. 약초가 없으면 돈도 받지 않고 돌아간다
-      if (!reviveDowned(doc, p)) {
-        addNpcLog(p, `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약초가 없어 일으키지 못했다`);
-        continue;
-      }
-      if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
-      treated++;
+    const { mercyByKindness, mercyByLoyalty, refuse, fee } = clinicTerms(doc, p, selfTight);
+    if (refuse) {
+      refuseClinic(doc, p, false);
       continue;
     }
     if (!hurtPart) continue;
@@ -916,15 +900,80 @@ function markDowned(n: Npc, by: Npc) {
   rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 맞고 쓰러져 일어나지 못한대. 의원이 안 오면 큰일이라던데.`, B.indexOf(n.home));
 }
 
-/** 의원이 쓰러진 사람을 일으킨다: 약초 하나를 써서 0인 머리·몸통을 2로 올린다. 약초가 없으면 false */
-function reviveDowned(doc: Npc, p: Npc): boolean {
-  if (!consumeMaterial(doc.home, ARTISAN_MATERIALS.clinic)) return false;
+/** 의원 집이 넉넉지 않고 의원이 제 앞가림을 먼저 하는 사람이면 인정으로 깎아 주지 않는다 */
+const clinicSelfTight = (doc: Npc) => (doc.home.money < 6 || doc.home.hunger > 0) && doc.tr.자기보호 >= 55;
+
+/** 의원이 이 환자에게 받을 약값과, 형편이 안 되어 돌려보내는지 (오후 진료와 주인공이 부른 진료가 같이 쓴다) */
+function clinicTerms(doc: Npc, p: Npc, selfTight: boolean) {
+  const dh = doc.home;
+  const friend = p.home === dh || getNpcRelScore(doc, p.id) >= 25 || hasNpcTieOrFriend(doc, p.id);
+  const mercyByKindness = doc.tr.인정 >= 65 && !selfTight;
+  const mercyByLoyalty = friend && doc.tr.의리 >= 55 && (doc.tr.자기보호 < 80 || dh.hunger === 0);
+  const allowDiscount = mercyByKindness || mercyByLoyalty;
+  const refuse = p.home !== dh && !allowDiscount && p.home.money < 3;
+  const fee = p.home === dh ? 0 : p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
+  return { mercyByKindness, mercyByLoyalty, refuse, fee };
+}
+
+/** 약값이 없어 돌려보낸 일을 기록한다 */
+function refuseClinic(doc: Npc, p: Npc, downed: boolean) {
+  addNpcLog(p, downed ? `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약값(3닢)이 없다며 그냥 돌아갔다` : `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
+  if (doc.life && p.life) {
+    recordMutualAction(doc, p, {
+      aText: downed ? `쓰러진 ${p.name}을(를) 보러 갔지만 약값을 낼 형편이 안 되어 그냥 돌아왔다.` : `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
+      bText: downed ? `쓰러져 누운 날 ${doc.name} 의원이 약값이 없다며 그냥 돌아갔다.` : `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
+      tag: 'clinic_refusal',
+      deltaA: 0,
+      deltaB: downed ? -10 : -4,
+    });
+  }
+}
+
+/** 의원이 쓰러진 사람을 보러 간 결과: 일으켰다 · 약초가 없다 · 약값이 없어 돌아갔다. paid는 받은 약값 */
+export interface DownedCare { result: 'revived' | 'noHerb' | 'refused'; paid: number }
+
+/**
+ * 의원이 쓰러진 사람 하나를 본다. 16시 진료(stepClinic)와 주인공이 의원을 불렀을 때(village/downedHelp.ts)가 같이 쓴다.
+ * payer가 주인공이면 약값 3닢을 주인공이 대신 내므로 그 집 형편으로 돌려보내지 않는다
+ */
+export function doctorTreatDowned(doc: Npc, p: Npc, selfTight = clinicSelfTight(doc), payer: 'family' | 'player' = 'family'): DownedCare {
+  const terms = clinicTerms(doc, p, selfTight);
+  if (payer === 'family' && terms.refuse) {
+    refuseClinic(doc, p, true);
+    return { result: 'refused', paid: 0 };
+  }
+  // 쓰러진 사람은 약초 없이 일으킬 수 없다. 약초가 없으면 돈도 받지 않고 돌아간다
+  if (!reviveDowned(doc, p)) {
+    addNpcLog(p, `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약초가 없어 일으키지 못했다`);
+    return { result: 'noHerb', paid: 0 };
+  }
+  if (payer === 'player') {
+    const paid = Math.min(PLAYER_DOWNED_FEE, Math.max(0, G.money));
+    G.money -= paid;
+    doc.home.money += paid;
+    return { result: 'revived', paid };
+  }
+  return { result: 'revived', paid: terms.fee > 0 ? transferMoney(p.home, doc.home, terms.fee, doc) : 0 };
+}
+
+/** 주인공이 대신 내는 쓰러진 사람 약값 */
+export const PLAYER_DOWNED_FEE = 3;
+
+/** 쓰러진 사람을 일으킨다 (몸과 일과만): 0인 머리·몸통을 2로 올리고 쓰러진 날·가던 길·일과를 지운다. 의원과 주인공(village/downedHelp.ts)이 같이 쓴다 */
+export function raiseDowned(p: Npc) {
   for (const part of ['머리', '몸통'] as const) if (p.body[part].hp <= 0) p.body[part].hp = Math.min(p.body[part].max, 2);
   delete p.downSince;
+  delete p.carriedBy;
   p.path.length = 0;
   p.key = null;
   p.plan = null;
   p.anchor = null;
+}
+
+/** 의원이 쓰러진 사람을 일으킨다: 약초 하나를 써서 0인 머리·몸통을 2로 올린다. 약초가 없으면 false */
+function reviveDowned(doc: Npc, p: Npc): boolean {
+  if (!consumeMaterial(doc.home, ARTISAN_MATERIALS.clinic)) return false;
+  raiseDowned(p);
   addNpcLog(p, `쓰러져 있던 것을 ${doc.name} 의원이 약초로 일으켜 세웠다`);
   addNpcLog(doc, `쓰러진 ${p.name}을(를) 약초로 일으켰다`);
   if (doc.life && p.life) {

@@ -57,6 +57,10 @@ import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore,
 import { openLimbShop } from '../ui/limbShop';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
+import { isDowned } from '../units/body';
+import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
+import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
+import { DOWNED_DAYS } from '../village/economy';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { artisanShortages, buyAxe, buyTool, hasAny, sellGathered, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
@@ -88,7 +92,7 @@ export function animalHandWork(done: boolean) {
 }
 
 /** 호수에 헤엄쳐 들어갈 수 있는지 (뒤틀린 갑옷 몸은 가라앉고, 시체를 진 채로는 못 헤엄친다) */
-const canSwim = () => !pMonster() && P.carryCorpse === undefined;
+const canSwim = () => !pMonster() && P.carryCorpse === undefined && P.carryDowned === undefined;
 
 /** 한 칸 걷기. (0, 0)이면 제자리 (집·학교에서는 수련). 전투 중이면 전투 이동 */
 export function move(dx: number, dy: number) {
@@ -223,6 +227,7 @@ export function move(dx: number, dy: number) {
     if (fishingActive()) cancelFishing(true);
   }
   syncCarriedCorpse();
+  syncCarriedDowned(); // 업은 쓰러진 사람도 같은 칸으로 (village/downedHelp.ts)
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
   if (wasIndoor !== indoor(P.x, P.y) || t === DOOR || warpThrough) playSfx('door');
   else playSfx('step');
@@ -278,7 +283,7 @@ function stepMs(dx: number, dy: number) {
   const diag = dx !== 0 && dy !== 0 ? Math.SQRT2 : 1;
   const cloakBoost = P.skyCloak && equipped('skyCloak') ? 0.85 : 1;
   const carryCorpse = P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
-  const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : 1;
+  const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : P.carryDowned !== undefined ? 1.5 : 1; // 사람을 업어도 1.5배
   const paved = pavedAt(P.x, P.y) ? PAVED_STEP : 1;
   return PLAYER_STEP_MS * diag * cloakBoost * paved * Math.min(4, legMul * tired * carryMul);
 }
@@ -396,6 +401,11 @@ export function talk() {
     const nearbyNpc = G.npcs.some((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
     if (nearbyNpc) log('시신을 든 채로는 말을 나눌 수 없다. 먼저 내려놓거나 묻어 주자.');
     carriedCorpseMenu(act);
+    return;
+  }
+  // ── 쓰러진 사람을 업고 있을 때: 내려놓거나 의원 1층에 눕힌다 (village/downedHelp.ts) ──
+  if (P.carryDowned !== undefined) {
+    carriedDownedMenu();
     return;
   }
 
@@ -605,6 +615,11 @@ export function talk() {
     n.met = true;
     if (mysteryTalk(n)) return;
     say(n, '“초소 철창 안에서는 아무것도 할 수 없다.”');
+    return;
+  }
+  // 쓰러진 사람: 일으키는 건 의원뿐이다. 업고 의원까지 데려갈 수 있다 (village/downedHelp.ts)
+  if (isDowned(n.body)) {
+    openDownedMenu(n);
     return;
   }
   const wantedTradeRefusal = (npc: Npc): boolean => {
@@ -838,10 +853,13 @@ export function talk() {
   // 의원: 성 밖에서 뜯어 온 약초를 약재로 사 준다 (player/gathering.ts). 약초를 가졌거나 의원네 약초가 모자랄 때 이 대화가 열린다.
   // 모자랄 때는 가방에 약초가 없어도 열려서 의원이 먼저 약초 걱정을 한다
   const herbsInBag = hasAny(P, HERB_PRICES);
-  if (n.job === '의원' && n.key !== 'sleep' && (herbsInBag || artisanShortages(n).length > 0)) {
+  // 의원 1층에 누워 기다리는 쓰러진 사람: 지금 의원을 지키는 의원에게 봐 달라고 할 수 있다 (약초를 팔고 나서 다시 부탁하는 길)
+  const downedToReport = n.job === '의원' && doctorOnDuty() === n ? waitingInClinic() : [];
+  if (n.job === '의원' && n.key !== 'sleep' && (herbsInBag || artisanShortages(n).length > 0 || downedToReport.length > 0)) {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     choose(withShortageLine(`“${talkLine(n) ?? '풀 냄새가 나는군. 뭘 뜯어 왔지?'}”`, n), [
+      ...downedToReport.map((p) => ({ label: `누워 있는 ${J(who(p), '을', '를')} 봐 달라고 한다`, fn: () => tellDelivery(p, treatInClinic(p)) })),
       ...(herbsInBag
         ? [{
             label: `약초를 판다${shortageSaleTag(n)}`,
@@ -1115,6 +1133,74 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ], P);
   }
   step();
+}
+
+/** 쓰러진 사람 곁에서: 일으키는 건 의원뿐이라 업고 의원까지 데려갈 수 있다 (village/downedHelp.ts) */
+function openDownedMenu(n: Npc) {
+  const left = n.downSince !== undefined ? DOWNED_DAYS - (dayOf() - n.downSince) : DOWNED_DAYS;
+  const hint = left <= 1 ? '오늘을 넘기기 어려워 보인다.' : '오래 버티지는 못할 것 같다.';
+  const where = inClinic(n) ? ' 의원 바닥에 눕혀져 의원을 기다린다.' : ' 의원만이 일으킬 수 있다.';
+  const busyCarry = P.carryCorpse !== undefined || P.carryDowned !== undefined || pMonster();
+  choose(`${J(who(n), '이', '가')} 바닥에 쓰러져 있다. 숨은 붙어 있지만 눈을 뜨지 못한다. ${hint}${where}`, [
+    {
+      label: inClinic(n) ? '다시 업는다' : '업고 의원으로 간다',
+      disabled: busyCarry || n.carriedBy !== undefined,
+      fn: () => log(pickUpDowned(n).text),
+    },
+    { label: '그만 둔다', fn: () => {} },
+  ], '나레이션');
+}
+
+/** 업고 있을 때 [말 걸기]로 여는 메뉴 */
+function carriedDownedMenu() {
+  const p = carriedDowned();
+  if (!p) {
+    P.carryDowned = undefined;
+    return;
+  }
+  const here = inClinic(P);
+  choose(`${J(who(p), '을', '를')} 업고 있다. ${here ? '의원 안이다. 바닥에 눕히면 의원이 본다.' : '의원 1층에 눕혀야 의원이 일으킬 수 있다.'}`, [
+    { label: here ? '의원 바닥에 눕힌다' : '바닥에 내려놓는다', fn: () => putDownCarried() },
+    { label: '계속 업고 간다', fn: () => {} },
+  ], '나레이션');
+}
+
+/** 업은 사람을 내려놓는다 (하단 버튼과 메뉴가 같이 쓴다). 의원 1층이면 의원이 곧바로 본다 */
+export function putDownCarried() {
+  const res = dropCarriedDowned();
+  if (!res) return;
+  if (!res.delivery) {
+    log(`${J(who(res.p), '을', '를')} 바닥에 내려놓았다.`);
+    return;
+  }
+  log(`${J(who(res.p), '을', '를')} 의원 바닥에 눕혔다.`);
+  tellDelivery(res.p, res.delivery);
+}
+
+/** 의원이 누운 사람을 본 결과를 알린다. 그 집이 약값을 못 내면 주인공이 대신 낼지 묻는다 */
+function tellDelivery(p: Npc, d: Delivery) {
+  if (d.result === 'noDoctor') {
+    log('의원이 자리에 없다. 의원이 문을 열면 볼 것이다.');
+    return;
+  }
+  const doc = d.doc!;
+  if (d.result === 'revived') {
+    log(`${J(who(doc), '이', '가')} 약초를 달여 먹인다. 한참 뒤 ${J(who(p), '이', '가')} 기침을 하며 눈을 떴다.`);
+    say(p, '“……물. 물 좀.”');
+    return;
+  }
+  if (d.result === 'noHerb') {
+    say(doc, '“약초가 다 떨어졌어. 뜯어 오면 바로 일으키지.”');
+    return;
+  }
+  choose(`“${p.name}네는 약값 ${PLAYER_DOWNED_FEE}닢도 못 낼 텐데.”`, [
+    {
+      label: `약값 ${PLAYER_DOWNED_FEE}닢을 대신 낸다`,
+      disabled: G.money < PLAYER_DOWNED_FEE,
+      fn: () => tellDelivery(p, treatInClinic(p, true)),
+    },
+    { label: '그만 둔다', fn: () => {} },
+  ], doc);
 }
 
 /** 가진 물건 가운데 하나를 골라 선물한다 (규칙: village/gifts.ts). foodOnly = 굶는 집 도움 메뉴에서 열었다 */

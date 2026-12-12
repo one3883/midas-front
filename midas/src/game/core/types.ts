@@ -396,6 +396,8 @@ export interface Npc {
   steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
   chat?: { withId: number; until: number }; // 다른 주민과 이야기하는 중: 서로 마주보고 잠깐 선다 (units/chat.ts)
   downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
+  carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
+  rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty)
   quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;
@@ -543,6 +545,7 @@ export interface Player {
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
+  carryDowned?: number; // 지금 업고 있는 쓰러진 주민 id. 의원 1층에 눕히면 의원이 본다 (village/downedHelp.ts)
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
   knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
@@ -733,7 +736,7 @@ export interface VillageSecret {
 }
 
 /** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
-export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp';
+export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived';
 export interface NpcCallback {
   kind: CallbackKind;
   item?: string; // 물건 id (선물·저녁·먹을 것)

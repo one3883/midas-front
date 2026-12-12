@@ -132,8 +132,8 @@ export function tryGather(actor: Player): boolean {
   const target = gatherTargetAt(cell);
   if (!target) return false;
   if (CB || farmBusy()) return true;
-  if (actor.carryCorpse !== undefined) {
-    log('시신을 든 채로는 손일을 할 수 없다.');
+  if (actor.carryCorpse !== undefined || actor.carryDowned !== undefined) {
+    log(actor.carryDowned !== undefined ? '사람을 업은 채로는 손일을 할 수 없다.' : '시신을 든 채로는 손일을 할 수 없다.');
     return true;
   }
   const check = applyGather(actor, cell, true);

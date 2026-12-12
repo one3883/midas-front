@@ -38,6 +38,7 @@ import { flashback } from './prologue/ch1';
 import { chaseTurn, storyMode } from './prologue/ch4';
 import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { corpseTurn } from './map/corpses';
+import { downedTurn } from './village/downedHelp';
 import { timedEvents } from './village/events';
 import { stepMysteryProximity } from './village/mystery';
 import { stepRoadGuardProximity } from './combat/encounters';
@@ -130,6 +131,7 @@ export function stepWorld() {
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
+  downedTurn(t, h); // 쓰러진 사람: 업어 의원까지 데려갈 사람 정하기 (village/downedHelp.ts)
   stepConstructions(); // 남쪽 새터 새집 완공 처리 (village/construction.ts)
   stepBarnOrder(); // 목수에게 맡긴 주인공 축사 완공 (village/livestock.ts)
   stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)

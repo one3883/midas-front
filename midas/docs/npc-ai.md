@@ -24,6 +24,7 @@
 | [units/relations.ts](../src/game/units/relations.ts) | 인연(`bond`), 욕구 단계(`needStage`), 성향 설명 |
 | [units/chat.ts](../src/game/units/chat.ts) | `startChat`·`holdChat`·`faceToward`: 이야기하는 두 주민이 서로 마주보고 10분 선다 (아래 "주민끼리 이야기하기" 절) |
 | [units/seats.ts](../src/game/units/seats.ts) | `innSeats`·`innSeatChoices`·`seatAt`: 여관 손님이 탁자 양옆 의자에 앉아 건너편 사람과 마주본다 (아래 "여관 자리") |
+| [village/downedHelp.ts](../src/game/village/downedHelp.ts) | 쓰러진 사람을 업어 의원까지 데려간다: 주인공 업기·내려놓기, 주민 업으러 가기(`downedTurn`), 의원 1층에서 진료·약값 대신 내기 (아래 "쓰러짐") |
 | [units/coping.ts](../src/game/units/coping.ts) | 트라우마 버티는 법(`copingOf`)·구간·틀어박힘·무너짐 판정·덜어지는 양 (아래 "트라우마" 절) |
 | [core/types.ts](../src/game/core/types.ts) | `Plan`, `Npc`, `Traits`(연방신뢰·인정·자기보호·야망·의리·사교성, 0~100), `NpcRel` |
 | [render/sprites.ts](../src/game/render/sprites.ts) | `KEY_ICON`: 일 key → 머리 위 아이콘, 뒤틀린 자(`Nightmare_Creatures` 3종) |
@@ -121,8 +122,11 @@ plan(n, h)
 
 - 무너짐(`breakdownOf`): 75 미만 없음. 분노형은 75~84 난동, 85~94 55% 뒤틀림, 95+ 뒤틀림. 그 밖은 75~94 하루 10% 난동, 95+ 난동 60%/뒤틀림 40%.
 - 여관에 안 간 날에도 95 이상이면 21시 집에서 판정한다(`stepHomeBreakdowns`). 틀어박힌 사람도 아무도 돌보지 않으면 터진다.
-- **쓰러짐**: 난동에 맞아 머리나 몸통 체력이 0이 되면 쓰러진다(`units/body.ts isDowned`, 쓰러진 날 `Npc.downSince`). 저절로는 일어나지 못한다. 의원이 16시 진료에서 쓰러진 사람부터 보고, 약초 하나로 0인 머리·몸통을 2로 올려 일으킨다(`tradeEconomy.ts reviveDowned`). 약초가 없거나, 약값을 못 내는데 의원의 인정·의리도 닿지 않으면 일으키지 못한다. 쓰러진 날로부터 사흘째(`DOWNED_DAYS`) 21시 결산까지 못 일어나면 죽는다(`economy.ts stepDownedDeaths` → `npcDie`). 쓰러진 사람은 난동 대상이 아니고 난동을 부리지도 않는다. 쓰러진 날이 적히지 않은 쓰러진 사람(옛 저장)은 그날부터 센다.
+- **쓰러짐**: 난동에 맞아 머리나 몸통 체력이 0이 되면 쓰러진다(`units/body.ts isDowned`, 쓰러진 날 `Npc.downSince`). 저절로는 일어나지 못하고, 일으키는 것은 의원뿐이다. 의원은 **의원 1층에 누운 사람만** 본다(누군가 업어 와야 한다). 16시 진료에서 의원 1층에 누운 쓰러진 사람부터 보고, 약초 하나로 0인 머리·몸통을 2로 올려 일으킨다(`tradeEconomy.ts reviveDowned`). 약초가 없거나, 약값을 못 내는데 의원의 인정·의리도 닿지 않으면 일으키지 못한다. 쓰러진 날로부터 사흘째(`DOWNED_DAYS`) 21시 결산까지 못 일어나면 죽는다(`economy.ts stepDownedDeaths` → `npcDie`). 쓰러진 사람은 난동 대상이 아니고 난동을 부리지도 않는다. 쓰러진 날이 적히지 않은 쓰러진 사람(옛 저장)은 그날부터 센다.
 - 쓰러진 주민은 가던 길을 버리고 제자리에 멈춘다. `npcAI.ts`의 `stepNpc`·`walkTick`에서 걸음을 멈추고, `tradeEconomy.ts stepTavernVisit`도 건너뛴다. 의원 치료 뒤에는 이전 목적지를 비우고 다음 주민 턴에서 현재 부상 상태에 맞는 일과로 복귀한다.
+- **업어서 의원으로** (`village/downedHelp.ts`): 주인공도 주민도 쓰러진 사람을 일으키지 못한다. 업어서 의원 1층에 눕히는 것까지가 할 수 있는 일이다.
+  - 주인공: 쓰러진 사람을 누르면(`actions.ts openDownedMenu`) "업고 의원으로 간다"가 뜬다. 업으면(`P.carryDowned`, 업힌 쪽 `Npc.carriedBy=-1`) 걸음마다 같은 칸으로 따라오고(`syncCarriedDowned`), 걸음이 1.5배 무겁고 밭일·채집·낚시·헤엄·잠이 막힌다. 하단 버튼은 "내려놓기"/의원 1층이면 "의원에 눕히기"(`putDownCarried`). 의원 1층에 눕히면 문을 연 의원(`doctorOnDuty`: 깨어 있고 의원 건물 안)이 곧바로 16시 진료와 같은 규칙(`treatInClinic` → `doctorTreatDowned`)으로 본다. 의원이 없으면 바닥에 누워 기다리다 16시에 보고, 약초가 없으면 못 일으키며(약초를 팔고 나서 의원 대화의 "누워 있는 ○○를 봐 달라고 한다"로 다시 부탁), 그 집이 약값을 못 내면 주인공이 3닢(`PLAYER_DOWNED_FEE`)을 대신 낼 수 있다. 업어다 준 사람·식구는 인연이 깊어지고(+10·+3) 며칠 뒤 그 일을 먼저 꺼낸다(`callbacks.ts` `revived`, `care.json`). 그 집 번호가 붙은 소문이 난다.
+  - 주민: `world.ts`가 매 턴 `downedTurn`을 부른다. 6~21시, 10턴마다, 의원 밖에 쓰러져 아무도 업으러 오지 않는 사람에게 식구 가운데 가장 가까운 사람을, 식구가 없으면 같은 곳 12칸 안에서 인정 50 이상인 이웃을 보낸다(`Npc.rescueId`, 난수 없음). `npcAI.ts rescueDuty`가 곁까지 걸어가 업고(`rescuerPickUp`) 의원 1층의 빈 칸(`clinicBed`)까지 `roadPath`로 걸어가 눕힌다(`rescuerDeliver`). 업힌 사람은 `stepTo`가 같은 칸으로 데려가고 걸음은 1.5배 무겁다. 업은 사람이 사라지거나 쓰러지면 업힌 사람은 그 자리에 내려진다. 업힌 사람은 따로 그리지 않고 업은 사람 위에 누운 그림으로 그린다(`render.ts`).
 - 쓰러짐·사망 소문은 피해자 가구(`houseIdx`)를 소문 피드와 전역 목록에 남긴다. 주민 대화와 여관 주인 브리핑에서는 화자의 집 소문을 제외하며, 피드에서 밀린 소문에도 이 규칙이 적용된다.
 - **덜어지는 길을 없애면 마을이 무너진다.** 겨울 보온석 체납(+10/일)만으로 줄줄이 95를 넘어 뒤틀린다. 30일 시뮬레이션에서 덜어지는 길 없이 62 → 39명이었다.
 

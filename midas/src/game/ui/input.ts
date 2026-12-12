@@ -14,7 +14,7 @@ import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, crematorium, crematoriumSpot, pass, tile, warpIn, warpOut } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
-import { act, animalHandWork, attackCommand, canStep, move, openAnimalMenu, talk, throwDew } from '../player/actions';
+import { act, animalHandWork, attackCommand, canStep, move, openAnimalMenu, putDownCarried, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
 import { workFarm } from '../player/farming';
 import { tryPlaceableAction } from '../player/placeables';
@@ -225,7 +225,7 @@ function greetFamily(member: FamilyMember) {
 }
 
 export function talkButton() {
-  if (P.carryCorpse !== undefined) {
+  if (P.carryCorpse !== undefined || P.carryDowned !== undefined) {
     talk();
     return;
   }
@@ -257,6 +257,10 @@ export function farmButton() {
   }
   if (P.carryCorpse !== undefined) {
     corpseAction(act);
+    return;
+  }
+  if (P.carryDowned !== undefined) {
+    putDownCarried(); // 업은 사람 내려놓기 · 의원 1층이면 눕히기 (village/downedHelp.ts)
     return;
   }
   if (tile[I(P.x, P.y)] === LAKE) {
