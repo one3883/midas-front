@@ -1,6 +1,6 @@
 // 마을 정세 요약 도우미:
-// - 실시간 [목표] 대화창(ui/objective.ts), 광장 안내판(village/wayfinding.ts),
-//   중앙 여관 주인 브리핑(player/actions.ts), 시작 직후 소식 방문자(village/events.ts)가 함께 쓴다.
+// 광장 안내판(village/wayfinding.ts), 중앙 여관 주인 브리핑(player/actions.ts),
+// 시작 직후 소식 방문자(village/events.ts)가 함께 쓴다.
 
 import { G } from '../core/state';
 import { dayLabel } from '../core/time';
@@ -99,10 +99,6 @@ export function recentRumors(limit = 2, speaker?: Pick<Npc, 'home'>): RumorSelec
   return out.slice(0, limit);
 }
 
-export function recentRumorLines(limit = 2): string[] {
-  return recentRumors(limit).map((r) => r.text);
-}
-
 /** 광장 안내판 · 중앙 여관 주인 브리핑 전문 */
 export function villageBriefingText(source: 'board' | 'inn', speaker?: Pick<Npc, 'home'>): string {
   const intro =
@@ -116,6 +112,8 @@ export function villageBriefingText(source: 'board' | 'inn', speaker?: Pick<Npc,
   const shortageLine = shortageText
     ? `[잡화점 품귀] ${shortageText}`
     : '[잡화점 품귀] 품귀나 급구 품목 없이 물자가 고른 편이다.';
+  const { hungry, noStone } = neighborDistressCounts();
+  const neighborLine = hungry || noStone ? `[이웃 가구] 굶는 집 ${hungry}가구 · 보온석 부족 ${noStone}가구` : '';
   const events = recentChronicleLines(3);
   const chronicleLine = events.length
     ? `[최근 큰일]\n${events.map((l) => `· ${l}`).join('\n')}`
@@ -123,5 +121,5 @@ export function villageBriefingText(source: 'board' | 'inn', speaker?: Pick<Npc,
   const heard = recentRumors(2, speaker);
   for (const r of heard) notePlayerHeard(r);
   const rumorLine = heard.length ? `[여관·마을 소문]\n${heard.map((r) => `· ${r.text}`).join('\n')}` : '';
-  return [intro, crisisLine, shortageLine, chronicleLine, rumorLine].filter(Boolean).join('\n');
+  return [intro, crisisLine, shortageLine, neighborLine, chronicleLine, rumorLine].filter(Boolean).join('\n');
 }

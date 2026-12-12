@@ -99,6 +99,13 @@ export function withShortageLine(opening: string, npc: Npc): string {
   return lines.length ? `${opening} “${lines.join(' ')}”` : opening;
 }
 
+/** 장인과 실제로 대화할 때, 이 장인이 말해 준 품귀를 기억한다. */
+export function hearArtisanShortages(actor: Player, npc: Npc): void {
+  const groups = artisanShortages(npc).map(({ group }) => group);
+  if (groups.length) (actor.knownArtisanShortages ??= {})[npc.id] = groups;
+  else if (actor.knownArtisanShortages) delete actor.knownArtisanShortages[npc.id];
+}
+
 /** 재료 판매 선택지 꼬리표. 예: " · 쇠광석 급구 ×2". 모자란 것이 없으면 빈 문자열 */
 export function shortageSaleTag(npc: Npc): string {
   const tags = artisanShortages(npc).map(({ group, tier }) => `${MATERIAL_GROUP_NAME[group]} ${tier === 2 ? '급구 ×2' : '품귀 +50%'}`);

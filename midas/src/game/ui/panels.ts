@@ -31,6 +31,7 @@ import { closeStore, drawStore, storeOpen } from './storePanel';
 import { closeLimbShop, drawLimbShop, limbShopOpen } from './limbShop';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
+import { drawObjectivePanel, type ObjectiveView } from './objectivePanel';
 import { addHit } from './hits';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
@@ -39,7 +40,8 @@ import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle', page: 0 };
+export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives', page: 0 };
+const objectiveView: ObjectiveView = { selection: null, listPage: 0, detailPage: 0 };
 let logFilter: 'all' | 'rumor' = 'all';
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
 export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen();
@@ -51,6 +53,14 @@ export function openMenu() {
 export function openStats() {
   panel.kind = 'stats';
   panel.page = 0;
+  playSfx('panel_open');
+}
+export function openObjectives() {
+  if (G.dead) return;
+  panel.kind = 'objectives';
+  objectiveView.selection = null;
+  objectiveView.listPage = 0;
+  objectiveView.detailPage = 0;
   playSfx('panel_open');
 }
 export function openBag() {
@@ -344,6 +354,7 @@ export function drawPanels() {
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();
+  else if (panel.kind === 'objectives') drawObjectivePanel(objectiveView, closePanel);
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats');
   else if (panel.kind === 'log') {

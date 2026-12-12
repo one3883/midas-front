@@ -100,7 +100,7 @@ import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
 import { emitSlander, emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
-import { cam } from '../src/game/render/screen';
+import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
@@ -121,7 +121,7 @@ import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
 import { H as MAP_H, inWalls } from '../src/game/map/map';
-import { objective } from '../src/game/ui/objective';
+import { objectiveJournal } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
@@ -165,7 +165,8 @@ import { disturbances } from '../src/game/village/disturbance';
 import { doorHpAt, DOOR_MAX_HP } from '../src/game/map/doors';
 import { hideout, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
-import { objectiveSummary, openObjectiveDialog } from '../src/game/ui/objective';
+import { clearHits, hitAt } from '../src/game/ui/hits';
+import { closePanel, drawPanels, openObjectives, panelOpen } from '../src/game/ui/panels';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
 import { makeFugitive } from '../src/game/village/visitors';
@@ -3106,13 +3107,13 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
-// 49. 실시간 [목표] 3갈래 요약 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
+// 49. 목표 장부 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
 {
   initVillage();
   G.paused = false;
   while (dialogOpen()) dialogKey('Escape');
 
-  // (1) 실시간 [목표] 3갈래 요약
+  // (1) 목표 장부의 메인·서브 목표 및 이미 아는 소식
   P.story = 'free';
   P.gone = false;
   P.mat = '점토';
@@ -3130,21 +3131,70 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   addChronicle({ kind: 'brawl', text: '장터 앞에서 둘이 주먹을 주고받았다.', who: [] });
   rumor('중앙 여관에 곰 고기 값이 뛰었다는 말이 돈다.');
 
-  const sumFree = objectiveSummary();
-  assert.ok(sumFree.village.includes('곰 출몰 위기') && sumFree.village.includes('고기(급구 ×2)'), '① 지금 마을의 일에 위기와 품귀가 보여야 함');
-  assert.ok(sumFree.village.includes('굶는 집 1가구') && sumFree.village.includes('보온석 부족 1가구'), '① 지금 마을의 일에 굶거나 보온석 부족 가구 수가 보여야 함');
-  assert.ok(sumFree.personal.includes('77닢') && sumFree.personal.includes('점토') && sumFree.personal.includes('수첩 1줄'), '② 내 앞가림에 재질 목표·소지금·수첩 정보가 보여야 함');
-  assert.ok(sumFree.mystery.includes('현자의 집') && sumFree.mystery.includes('장터 앞에서 둘이') && sumFree.mystery.includes('곰 고기 값'), '③ 마을의 의문과 소문에 현자의 집 단서·연대기·소문이 보여야 함');
-  assert.equal(sumFree.text.includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
+  const journal = objectiveJournal();
+  assert.equal(journal.main.title, '등잔주에서 살아가기');
+  assert.ok(journal.side.some((goal) => goal.title.includes('현자의 집')));
+  assert.ok(journal.personal[0].includes('77닢') && journal.personal[0].includes('점토') && journal.personal[0].includes('수첩 1줄'));
+  assert.equal(journal.news.length, 0, '아직 듣지 못한 연대기와 소문은 목표 장부에 나오지 않는다');
+  assert.equal(JSON.stringify(journal).includes('기둥'), false, '[목표] 안내 문구에 기둥이라는 단어가 노출되지 않아야 함');
 
   P.story = 'ch6';
-  const sumCh6 = objectiveSummary();
-  assert.ok(sumCh6.personal.includes('6장 은신 생존'), '6장에서는 ② 내 앞가림에 6장 은신 생존이 안내되어야 함');
+  P.arm = { name: '친구', hunger: 59 };
+  const ch6Main = objectiveJournal().main;
+  assert.equal(ch6Main.title, '스무 살이 될 때까지 버티기');
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'arm'));
+  P.arm.hunger = 60;
+  assert.deepEqual(objectiveJournal().main, ch6Main, '오른팔이 배고파도 다음 이야기 행동을 유지한다');
+  assert.equal(objectiveJournal().side[0].id, 'arm');
+  assert.equal(objectiveJournal().side[0].urgent, true);
 
-  openObjectiveDialog();
-  assert.equal(dialogOpen(), true, '[목표] 열기 시 대화창이 열려야 함');
-  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
-  assert.equal(dialogOpen(), false, '[목표] 대화창이 깔끔히 닫혀야 함');
+  const browser = globalThis as Record<string, unknown>;
+  const previousDocument = browser.document;
+  const previousImage = browser.Image;
+  browser.document = { createElement: () => ({ getContext: () => ({ save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} }) }) };
+  browser.Image = class {
+    onload?: () => void;
+    set src(_url: string) { this.onload?.(); }
+  };
+  try {
+    initScreen();
+    const click = (id: string, x: number, y: number) => {
+      clearHits();
+      drawPanels();
+      const hit = hitAt(x, y);
+      assert.equal(hit?.id, id);
+      hit?.fn();
+    };
+    openObjectives();
+    assert.equal(panelOpen(), true, '목표 장부가 다른 패널과 같은 방식으로 열린다');
+    assert.equal(dialogOpen(), false);
+    click('goals-main', 24, 44);
+    click('goals-list', 24, 158);
+    click('goals-arm', 24, 91);
+    click('goals-list', 24, 158);
+    click('goals-status', 24, 158);
+    click('goals-close', 270, 158);
+    assert.equal(panelOpen(), false, '상황 화면에서도 장부를 닫을 수 있다');
+    P.wantedLevel = 1;
+    P.jailedUntil = G.mins + 20;
+    P.hunger = 1;
+    openObjectives();
+    click('goals-next', 156, 158);
+    click('goals-mystery', 24, 91);
+    click('goals-list', 24, 158);
+    click('goals-mystery', 24, 91);
+    closePanel();
+    assert.equal(panelOpen(), false);
+    P.wantedLevel = 0;
+    P.jailedUntil = 0;
+    P.hunger = 0;
+  } finally {
+    clearHits();
+    if (previousDocument === undefined) delete browser.document;
+    else browser.document = previousDocument;
+    browser.Image = previousImage;
+  }
+  P.arm = null;
 
   // (2) 시작 직후 '소식 전하는 이웃' 방문 이벤트 (P.gone=true는 무시, 중복 발동 금지)
   P.story = 'free';
@@ -3180,6 +3230,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const briefingRumor = G.rumorFeed.at(-1)!;
   const brBoard = villageBriefingText('board');
   assert.ok(brBoard.includes('고기(급구 ×2)') && brBoard.includes('곰 출몰 위기') && brBoard.includes('장터 앞에서 둘이'), '브리핑에 품귀·위기·최근 연대기가 모두 포함되어야 함');
+  assert.ok(brBoard.includes('굶는 집 1가구') && brBoard.includes('보온석 부족 1가구'), '공개 브리핑에는 재난 가구 수가 보여야 함');
   assert.ok(brBoard.includes(briefingRumor.t));
   const boardSign = SIGNPOSTS.find((s) => s.kind === 'board')!;
   assert.ok(boardSign, '광장 안내판 좌표가 존재해야 함');
@@ -3266,9 +3317,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // (3) 0단계 유입 -> 1단계 현장 감식 -> 2단계 대장간/창고 & 저녁 여관 알리바이 -> 3단계 동요 & 추궁 -> 4단계 결말
   P.gone = false;
   P.form = 'human';
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'mystery'), '발견하기 전에는 현자 사건을 표시하지 않는다');
   stepMysteryProximity();
   assert.equal(G.mystery!.nearNoticed, true, '현자의 빈집 근처에서 문단속 이상 징후가 떠야 함');
-  assert.ok(objectiveSummary().mystery.includes('0단계'), '[목표] ③이 0단계 안내를 표시해야 함');
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === 'mystery' && goal.next.includes('0단계')), '발견한 현자 사건은 서브 목표로 표시한다');
   closeAll();
 
   // 문 앞 [말 걸기] -> 방 안 감식 (1단계 완료 -> 2단계)
@@ -3326,7 +3378,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.mystery!.stage, 4);
   assert.ok(G.mystery!.evidenceName === '그림자 단검 조각' || G.mystery!.evidenceName === '배후 밀서', '물증이 확보되어야 함');
   closeAll();
-  assert.equal(objectiveSummary().text.includes('기둥'), false, '미스터리 진행 중에도 [목표]에 기둥 단어가 없어야 함');
+  assert.equal(JSON.stringify(objectiveJournal()).includes('기둥'), false, '미스터리 진행 중에도 [목표]에 기둥 단어가 없어야 함');
 
   // (4) 비살상 제압을 통한 자백 + 결말 1(고발)·결말 2(도주 방조)·결말 3(약점 거래) 검증
   // 4-A. 전투 중 비살상 제압 후 처분 연결 확인
@@ -4383,13 +4435,13 @@ function awaitWaitForMoveReset() {
 
   rumor('경비병이 남문에서 순찰을 돈다더라.');
   const objectiveFeed = G.rumorFeed.at(-1)!;
-  objectiveSummary();
+  assert.ok(objectiveJournal().news.includes(event.text), '이미 들은 연대기는 마을 소식에서 읽을 수 있다');
   assert.equal(objectiveFeed.playerHeard, undefined);
   G.dead = false;
-  openObjectiveDialog();
-  assert.equal(objectiveFeed.playerHeard, undefined, '목표의 앞쪽 안내가 열릴 때는 소문을 기록하지 않는다');
-  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
-  assert.deepEqual(objectiveFeed.playerHeard, { day: dayOf() });
+  openObjectives();
+  assert.ok(!objectiveJournal().news.includes(objectiveFeed.t), '목표 장부는 아직 못 들은 소문을 보여 주지 않는다');
+  closePanel();
+  assert.equal(objectiveFeed.playerHeard, undefined, '목표 장부를 열고 닫아도 소문을 들은 것으로 기록하지 않는다');
 }
 
 // 같은 도둑 적발이라도 플레이어가 아는 만큼만 기록한다.
@@ -5464,7 +5516,7 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(frontChoiceLabels(), ['가져오겠다', '왜 도와주는지 묻는다'], '학자의 제안에 답하는 선택지');
   dialogKey('1');
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
-  assert.ok(objective().includes('숲의 왕의 핵'), '[목표]에 숲의 왕의 핵이 뜬다');
+  assert.ok(objectiveJournal().main.next.includes('숲의 왕의 핵'), '[목표]에 숲의 왕의 핵이 뜬다');
   G.npcs = G.npcs.filter((n) => n !== sc);
   for (const k of houseKeep) { k.h.householdLabel = k.label; k.h.lordOwned = k.lord; k.h.pantry = k.pantry; k.h.goods = k.goods; k.h.seeds = k.seeds; k.h.money = k.money; }
   lordH.money = lordMoney;
@@ -5624,7 +5676,7 @@ function awaitWaitForMoveReset() {
   assert.ok(scholarObjective()?.includes('마을 회관'), '[목표]에 회관 털기');
   P.story = 'main';
   P.arm.hunger = 0;
-  assert.ok(objective().includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
+  assert.ok(objectiveJournal().main.next.includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
   P.story = 'ch6';
   G.mins = minsKeep;
   removeItem(P.inv, COOKIE, countItem(P.inv, COOKIE));
@@ -5967,8 +6019,11 @@ function awaitWaitForMoveReset() {
   P.x = doctor.x;
   P.y = doctor.y + 1;
   P.facing = [0, -1];
+  const herbGoal = `supply-${doctor.id}-clinic`;
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '직접 듣기 전에는 약초 품귀를 목표로 띄우지 않는다');
   talk();
   assert.equal(dialogOpen(), true, '약초가 모자란 의원은 약초 없이도 대화창을 연다');
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === herbGoal && goal.next.includes('[약초를 판다]')));
   const docLabels = frontChoiceLabels();
   assert.ok(!docLabels.some((l) => l.startsWith('약초를 판다')), docLabels.join(' | '));
   assert.ok(docLabels.includes('다른 이야기를 한다'), '보통 대화로 넘어갈 수 있다');
@@ -5979,6 +6034,21 @@ function awaitWaitForMoveReset() {
   assert.ok(frontChoiceLabels().includes('약초를 판다 · 약초 급구 ×2'), frontChoiceLabels().join(' | '));
   dialogKey(String(frontChoiceLabels().indexOf('그만 간다') + 1));
   assert.equal(dialogOpen(), false);
+  const savesBefore = localStorage.getItem('midas-deungjan-v15');
+  saveGame();
+  const savedGoals = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  assert.deepEqual(savedGoals.P.knownArtisanShortages[doctor.id], ['clinic']);
+  loadGame();
+  assert.ok(objectiveJournal().side.some((goal) => goal.id === herbGoal), '직접 들은 품귀가 저장에서 이어진다');
+  const learnedDoctor = G.npcs.find((n) => n.id === doctor.id)!;
+  learnedDoctor.home.goods = { herbHenbane: 31 };
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '재고가 차면 납품 목표를 숨긴다');
+  delete savedGoals.P.knownArtisanShortages;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(savedGoals));
+  loadGame();
+  assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '옛 저장에는 모르는 품귀를 채워 넣지 않는다');
+  if (savesBefore === null) localStorage.removeItem('midas-deungjan-v15');
+  else localStorage.setItem('midas-deungjan-v15', savesBefore);
 }
 
 // 쓰러짐: 난동에 맞아 머리나 몸통이 0이 되면 쓰러지고, 사흘 안에 의원이 약초로 일으키지 못하면 죽는다
@@ -6343,6 +6413,77 @@ function awaitWaitForMoveReset() {
   G.npcs = residents;
 }
 
+
+// 귀가 중 주인공이 길을 막으면 목적지를 유지해 우회하거나, 다른 길이 없는 문을 지나간다.
+{
+  initVillage();
+  P.story = 'free';
+  G.foes = [];
+  const resident = G.npcs.find((n) => n.home.warp && plan(n, 23).key === 'sleep')!;
+  assert.ok(resident, '워프 집으로 귀가하는 주민이 있어야 함');
+  G.npcs = [resident];
+  G.mins = dayOf() * 1440 + 23 * 60;
+  resident.plan = { key: 'sleep', zone: 'bed' };
+  resident.key = 'goSleep';
+
+  const at = (x: number, y: number): Pos => [30 + x, 30 + y];
+  const before = new Map<number, number>();
+  for (let y = 1; y <= 5; y++) for (let x = 0; x <= 6; x++) {
+    const cell = I(...at(x, y));
+    before.set(cell, tile[cell]);
+    tile[cell] = WALL;
+  }
+  for (let x = 1; x <= 5; x++) {
+    tile[I(...at(x, 2))] = SOIL;
+    tile[I(...at(x, 4))] = SOIL;
+  }
+  tile[I(...at(1, 3))] = SOIL;
+  tile[I(...at(5, 3))] = SOIL;
+
+  const streetEnd = at(5, 2);
+  [resident.x, resident.y] = at(1, 2);
+  [P.x, P.y] = at(2, 2);
+  resident.anchor = streetEnd;
+  resident.path = roadPath(resident.x, resident.y, ...streetEnd)!;
+  assert.equal(resident.path[0], I(P.x, P.y), '원래 귀가 경로에 주인공이 서 있다');
+  stepNpc(resident, 23);
+  assert.deepEqual([resident.x, resident.y], at(1, 2), '한 박자는 길이 열리기를 기다린다');
+  const blocked = I(P.x, P.y);
+  for (let i = 0; i < 12 && resident.path.length; i++) {
+    stepNpc(resident, 23);
+    assert.notEqual(I(resident.x, resident.y), blocked, '우회로가 있으면 주인공 칸을 밟지 않는다');
+  }
+  assert.deepEqual([resident.x, resident.y], streetEnd, '같은 목적지에 실제로 도착한다');
+  assert.deepEqual(resident.anchor, streetEnd, '우회가 침대 목적지를 바꾸지 않는다');
+  for (const [cell, value] of before) tile[cell] = value;
+
+  const home = resident.home;
+  const exit = home.warp!.exit;
+  const bed = home.beds?.[0] ?? firstOpenFloor(home);
+  [resident.x, resident.y] = home.door;
+  [P.x, P.y] = exit;
+  resident.key = 'goSleep';
+  resident.anchor = bed;
+  resident.path = roadPath(resident.x, resident.y, ...bed)!;
+  assert.equal(resident.path[0], I(...exit), '실제 집의 워프 출구가 막혀 있다');
+  stepNpc(resident, 23);
+  assert.deepEqual([resident.x, resident.y], home.door, '문이 막혔을 때 즉시 통과하지 않는다');
+  const steps: [number, number, number, string | null][] = [];
+  for (let i = 0; i < 30 && resident.key !== 'sleep'; i++) {
+    stepNpc(resident, 23);
+    steps.push([resident.x, resident.y, resident.path.length, resident.key]);
+  }
+  assert.equal(resident.key, 'sleep', `다른 길이 없는 문도 유한한 대기 뒤 지나가 잠든다 ${JSON.stringify({ steps, bed, exit, door: home.door })}`);
+  assert.deepEqual([P.x, P.y], exit, '주인공 위치는 그대로다');
+
+  [resident.x, resident.y] = home.door;
+  resident.key = 'goSleep';
+  resident.path = roadPath(resident.x, resident.y, ...bed)!;
+  stepNpc(resident, 23);
+  [P.x, P.y] = outsideOf(home);
+  stepNpc(resident, 23);
+  assert.deepEqual([resident.x, resident.y], exit, '주인공이 비켜서면 대기 중이던 경로를 바로 이어 걷는다');
+}
 
 // 집 난동 기록도 목격·청취 규칙을 따른다 (village/tradeEconomy.ts handleBreakdown, village/awareness.ts):
 // 같은 방에서 보면 이름과 까닭까지, 문 밖에서 소리만 들리면 어디서 났는지만, 들리는 거리 밖이면 기록창에 남기지 않고 소문으로만 퍼진다

@@ -2,6 +2,7 @@
 // 여기에는 "모양"만 있고 실제 동작은 없다.
 
 import type { Attack } from '../combat/attacks';
+import type { MaterialGroup } from '../rules/gathering';
 
 /** 지도 위 한 칸의 좌표 [x, y] */
 export type Pos = [number, number];
@@ -544,6 +545,7 @@ export interface Player {
   skyFrom?: Pos | null;
   fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
+  knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
   carryDowned?: number; // 지금 업고 있는 쓰러진 주민 id. 의원 1층에 눕히면 의원이 본다 (village/downedHelp.ts)

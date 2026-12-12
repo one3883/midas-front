@@ -62,7 +62,7 @@ import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { DOWNED_DAYS } from '../village/economy';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
-import { artisanShortages, buyAxe, buyTool, hasAny, sellGathered, shortageSaleTag, withShortageLine } from './gathering';
+import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
@@ -779,6 +779,7 @@ export function talk() {
   if (n.job === '목수 겸 수레공' && n.key !== 'sleep') {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
+    hearArtisanShortages(P, n);
     const barn = playerBarnState();
     const building = barn === 'building';
     choose(
@@ -858,6 +859,7 @@ export function talk() {
   if (n.job === '의원' && n.key !== 'sleep' && (herbsInBag || artisanShortages(n).length > 0 || downedToReport.length > 0)) {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
+    hearArtisanShortages(P, n);
     choose(withShortageLine(`“${talkLine(n) ?? '풀 냄새가 나는군. 뭘 뜯어 왔지?'}”`, n), [
       ...downedToReport.map((p) => ({ label: `누워 있는 ${J(who(p), '을', '를')} 봐 달라고 한다`, fn: () => tellDelivery(p, treatInClinic(p)) })),
       ...(herbsInBag
@@ -881,6 +883,7 @@ export function talk() {
   if ((n.job === '대장장이' || n.job === '재봉사') && n.key !== 'sleep') {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
+    hearArtisanShortages(P, n);
     const l = talkLine(n) ?? (n.job === '대장장이' ? '자물쇠나 따개, 쓸 만한 도구가 필요해?' : '가죽이나 양털이 있으면 가져와.');
     choose(withShortageLine(`“${l}”`, n), [
       { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (자물쇠 · 납품)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },

@@ -57,12 +57,26 @@ export const dropWalkingTurn = dropWalking;
 const bumps = new WeakMap<Npc, number>();
 /** 이만큼(걸음 박자 × 수) 기다려도 안 비키면 지나간다. 좁은 길에서 서로 막혀 영영 못 가는 일을 막는다 */
 const PASS_AFTER = 6;
+/** 한 번은 기다리고, 계속 막히면 기존 목적지까지 우회할 수 있는지 한 번 본다. */
+const REROUTE_AFTER = 2;
+
+function rerouteAroundPlayer(n: Npc, blocked: number): number | undefined {
+  const goal = n.path.at(-1);
+  if (goal === undefined || goal === blocked) return undefined;
+  const occupied = new Set(G.npcs.map((other) => I(other.x, other.y)));
+  occupied.add(blocked);
+  const path = roadPath(n.x, n.y, goal % W, (goal / W) | 0, (x, y) => pass(x, y) && !occupied.has(I(x, y)));
+  if (!path?.length || occupied.has(path[0])) return undefined;
+  n.path = path;
+  return n.path.shift();
+}
 
 /**
  * 사람끼리 한 칸에 겹치지 않게 한 걸음을 고른다. 앞 칸 c에 다른 사람이 서 있으면:
  * - 그 사람이 마침 내 칸으로 오는 중이면(마주 오며 엇갈림) 그대로 지나간다
  * - 서 있는 사람이면 옆 칸으로 비켜 돌아간다(그다음 칸과 맞닿은 빈칸)
- * - 아니면 한 걸음 박자만큼 기다린다. PASS_AFTER번 넘게 막히면 겹쳐서라도 지나간다
+ * - 주인공이 평소 일과나 귀갓길을 계속 막으면 현재 목적지로 우회할 길을 한 번 찾는다
+ * - 길이 없으면 한 걸음 박자만큼 기다린다. PASS_AFTER번 넘게 막히면 겹쳐서라도 지나간다
  * 돌려주는 값: 실제로 밟을 칸, 기다리면 -1
  */
 function freeStep(n: Npc, c: number): number {
@@ -71,7 +85,7 @@ function freeStep(n: Npc, c: number): number {
   const other = npcAt(x, y, n);
   const playerThere = playerAt(x, y) && !n.chaseP && !n.arrest;
   if (!other && !playerThere) { bumps.delete(n); return c; }
-  if (other && other.path[0] === I(n.x, n.y)) { bumps.delete(n); return c; }
+  if (!playerThere && other?.path[0] === I(n.x, n.y)) { bumps.delete(n); return c; }
   const standing = playerThere || (other && !other.path.length);
   const next = n.path[0];
   if (standing && next !== undefined) {
@@ -85,6 +99,10 @@ function freeStep(n: Npc, c: number): number {
     }
   }
   const b = (bumps.get(n) ?? 0) + 1;
+  if (playerThere && b === REROUTE_AFTER && n.plan?.key === (n.key === 'goSleep' ? 'sleep' : n.key)) {
+    const detour = rerouteAroundPlayer(n, c);
+    if (detour !== undefined) { bumps.delete(n); return detour; }
+  }
   if (b > PASS_AFTER) { bumps.delete(n); return c; }
   bumps.set(n, b);
   return -1;
