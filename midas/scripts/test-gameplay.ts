@@ -1064,6 +1064,20 @@ G.careGives = CARE_GIVES_PER_DAY;
 stepNpcCare();
 assert.equal(cB.home.goods.bread, 3, '하루 한도를 넘으면 쥐여 주지 않음');
 assert.ok(cB.speech, '대신 지친 모습에 한마디');
+// 가방이 가득 차 있으면 내밀기만 하고, 그 집 먹을 것은 줄지 않는다 (음식이 사라지지 않는다)
+{
+  const savedInv = P.inv.map((s) => ({ ...s }));
+  P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
+  for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'bread', 'stew'].includes(id)).slice(0, BAG_SLOTS)) addItem(P.inv, id, 1);
+  careReady(cB, 35);
+  cB.home.goods = { bread: 3 };
+  G.careGives = 0;
+  stepNpcCare();
+  assert.equal(cB.home.goods.bread, 3, '가방이 차서 못 받으면 그 집 빵이 줄지 않아야 함');
+  assert.equal(countItem(P.inv, 'bread'), 0);
+  assert.ok(cB.speech, '가방이 차도 내미는 말은 해야 함');
+  P.inv = savedInv;
+}
 // 말을 건 바로 뒤에는 다른 사람이 줄줄이 말을 걸지 않는다
 careReady(cA, 35);
 G.lastRemarkMins = G.mins;
@@ -1989,6 +2003,16 @@ for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
 }
 if (adjLake) P.facing = adjLake;
 assert.ok(fishingSpot(), '잔교 끝에서 낚시 가능한 수면 칸을 찾아야 함');
+// 가방과 핫바에 빈 칸이 하나도 없으면 던지지 않는다 (낚은 것을 못 챙기고 미끼만 쓰지 않게)
+{
+  const savedInv = P.inv.map((s) => ({ ...s }));
+  for (const id of Object.keys(ITEM_NAMES)) if (!P.inv.some((s) => s.id === id) && !addItem(P.inv, id, 1)) break;
+  const baitBefore = countItem(P.inv, 'bait');
+  assert.equal(startFishing(), false, '빈 칸이 없으면 낚싯대를 던지지 않아야 함');
+  assert.equal(fishingActive(), false);
+  assert.equal(countItem(P.inv, 'bait'), baitBefore, '못 던지면 미끼를 쓰지 않아야 함');
+  P.inv = savedInv;
+}
 assert.equal(startFishing(), true, '낚싯대와 잔교 끝에서 낚시 투척이 시작되어야 함');
 assert.equal(fishingActive(), true);
 const targetFish = FISH_TABLE[0];
@@ -5020,6 +5044,30 @@ function awaitWaitForMoveReset() {
   [P.x, P.y, P.facing, P.hand, P.stamina, G.money] = [saved.x, saved.y, saved.facing, saved.hand, saved.stamina, saved.money];
 }
 
+// 큰 바위 덤 석탄: 가방에 석탄 칸이 없으면 챙기지 못하고, 기록도 "나왔다"가 아니라 "챙기지 못했다"고 남긴다
+{
+  const saved = { inv: P.inv.map((st) => ({ ...st })), x: P.x, y: P.y, facing: P.facing, hand: P.hand, stamina: P.stamina, mins: G.mins };
+  const b = BOULDERS.find((o) => [[0, 1], [0, -1], [-1, 0]].some(([dx, dy]) => pass(o.x + dx, o.y + dy)))!;
+  const [dx, dy] = [[0, 1], [0, -1], [-1, 0]].find(([ddx, ddy]) => pass(b.x + ddx, b.y + ddy))!;
+  const key = I(b.x, b.y);
+  let day = dayOf();
+  while (!boulderCoal(key, day)) day++;
+  G.mins = day * 1440 + 10 * 60;
+  delete G.depleted[key];
+  [P.x, P.y, P.facing] = [b.x + dx, b.y + dy, [-dx, -dy]];
+  P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }, { id: 'pickaxe', n: 1 }, { id: 'stone', n: 1 }];
+  for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'pickaxe', 'stone', 'oreCoal'].includes(id))) if (bagUsed(P.inv) < BAG_SLOTS) addItem(P.inv, id, 1);
+  P.stamina = 100;
+  let last = applyGather(P, key);
+  for (let k = 1; k < GATHER_INFO.boulder.hits; k++) last = applyGather(P, key);
+  assert.ok(last.status === 'done' && last.finished, '가방이 차도 이미 가진 돌 칸이 있으면 큰 바위는 깨져야 함');
+  assert.equal(countItem(P.inv, 'oreCoal'), 0, '석탄 칸이 없으면 석탄은 들어오지 않아야 함');
+  assert.ok(last.status === 'done' && last.message.includes('챙기지 못했다') && !last.message.includes('석탄 한 덩이도 나왔다'), '못 챙긴 석탄을 나왔다고 쓰지 않아야 함');
+  delete G.depleted[key];
+  P.inv = saved.inv;
+  [P.x, P.y, P.facing, P.hand, P.stamina, G.mins] = [saved.x, saved.y, saved.facing, saved.hand, saved.stamina, saved.mins];
+}
+
 // 소지품 칸: 핫바 4칸 + 가방 20칸. 가방이 차면 새 종류는 들어가지 않고, 돈을 치르는 사기는 돈을 쓰기 전에 막는다.
 // 소지품 창에서 칸을 끌어 놓으면 옮기거나 자리를 바꾼다 (player/inventory.ts moveSlot)
 {
@@ -5118,12 +5166,21 @@ function awaitWaitForMoveReset() {
   assert.ok(!short.ok && short.msg.includes('나무 1개 더'), '나무가 모자라면 만들지 못하고 모자란 수를 말해야 함');
   assert.equal(countItem(P.inv, 'wood'), 9, '실패하면 재료가 줄지 않아야 함');
   addItem(P.inv, 'wood', 1);
-  // 가방이 차면 만들지 않는다 (재료도 그대로)
+  // 가방이 차고 재료를 써도 칸이 비지 않으면(나무가 남으면) 만들지 않는다 (재료도 그대로)
   const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'wood', 'chest'].includes(id)).slice(0, BAG_SLOTS - 1);
   for (const id of fillers) addItem(P.inv, id, 1);
+  addItem(P.inv, 'wood', 1);
   const full = craft(P, 'chest');
-  assert.ok(!full.ok && full.msg === BAG_FULL_MSG, '가방이 차면 만들지 않아야 함');
-  assert.equal(countItem(P.inv, 'wood'), 10);
+  assert.ok(!full.ok && full.msg === BAG_FULL_MSG, '가방이 차고 재료 칸도 남으면 만들지 않아야 함');
+  assert.equal(countItem(P.inv, 'wood'), 11);
+  // 재료를 다 써서 칸이 비면, 가방이 차 있어도 그 칸에 만든다
+  removeItem(P.inv, 'wood', 1);
+  const freed = craft(P, 'chest');
+  assert.equal(freed.ok, true, '나무 10개를 다 쓰면 빈 칸에 상자가 들어가야 함');
+  assert.equal(countItem(P.inv, 'chest'), 1);
+  assert.equal(bagUsed(P.inv), BAG_SLOTS);
+  removeItem(P.inv, 'chest', 1);
+  addItem(P.inv, 'wood', 10);
   for (const id of fillers) removeItem(P.inv, id, 1);
   // 재료가 넉넉하면 쓰고 상자를 얻는다
   const made = craft(P, 'chest');

@@ -196,10 +196,11 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
   const coal = target.kind === 'boulder' && boulderCoal(target.key);
   G.depleted[target.key] = dayOf();
   addItem(actor.inv, info.item, got);
-  if (coal) addItem(actor.inv, 'oreCoal', 1); // 석탄 칸이 없으면 못 챙긴다 (돌 자리는 미리 확인했다)
+  // 석탄 칸이 없으면 못 챙긴다 (돌 자리는 미리 확인했다). 문구는 실제로 챙겼는지에 맞춘다
+  const coalNote = !coal ? '' : addItem(actor.inv, 'oreCoal', 1) ? ' 틈에 박힌 석탄 한 덩이도 나왔다.' : ' 틈에 석탄 한 덩이가 박혀 있었지만, 가방이 가득 차서 챙기지 못했다.';
   const msg = tree
     ? `${J(info.name, '이', '가')} 쓰러졌다. ${ITEM_NAMES[info.item]} ${got}개를 챙겼다.`
-    : `${J(info.name, '이', '가')} 쪼개졌다. ${ITEM_NAMES[info.item]} ${got}개를 주웠다.${coal ? ' 틈에 박힌 석탄 한 덩이도 나왔다.' : ''}`;
+    : `${J(info.name, '이', '가')} 쪼개졌다. ${ITEM_NAMES[info.item]} ${got}개를 주웠다.${coalNote}`;
   return { status: 'done', message: msg, ...base, warning, finished: true };
 }
 

@@ -748,7 +748,6 @@ export interface KnownTaste {
 }
 
 
-/** 가축 보유 가구 옆에 지어지는 마굿간·닭장 구역 */
 /** 주인공이 만들어 놓은 나무 상자 (player/placeables.ts). 칸을 막고, 비어 있을 때만 다시 든다 */
 export interface PlacedChest {
   i: number; // 놓인 칸 번호
@@ -756,6 +755,7 @@ export interface PlacedChest {
   items: Record<string, number>;
 }
 
+/** 가축 보유 가구 옆에 지어지는 마굿간·닭장 구역 */
 export interface BarnSite {
   homeIdx: number;
   x: number;

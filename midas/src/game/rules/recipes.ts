@@ -96,7 +96,8 @@ export function missingIngredients(actor: Player, id: string): Record<string, nu
   return out;
 }
 
-/** 만든다. 모르면, 재료가 모자라면, 가방이 차면 아무것도 쓰지 않고 실패한다 */
+/** 만든다. 모르면, 재료가 모자라면, 가방이 차면 아무것도 쓰지 않고 실패한다.
+ *  가방 자리는 재료를 쓴 뒤로 본다: 재료를 다 써서 칸이 비면 그 칸에 만든 것이 들어간다 */
 export function craft(actor: Player, id: string): RecipeResult {
   const r = RECIPES[id];
   if (!r) return { ok: false, msg: '그런 제작법은 없다.' };
@@ -105,7 +106,9 @@ export function craft(actor: Player, id: string): RecipeResult {
   if (Object.keys(miss).length) {
     return { ok: false, msg: `재료가 모자란다: ${Object.entries(miss).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}개 더`).join(', ')}.` };
   }
-  if (!hasRoom(actor.inv, r.result.item)) return { ok: false, msg: BAG_FULL_MSG };
+  const after = actor.inv.map((s) => ({ ...s }));
+  for (const [item, n] of Object.entries(r.ingredients)) removeItem(after, item, n);
+  if (!hasRoom(after, r.result.item)) return { ok: false, msg: BAG_FULL_MSG };
   for (const [item, n] of Object.entries(r.ingredients)) removeItem(actor.inv, item, n);
   addItem(actor.inv, r.result.item, r.result.n);
   return { ok: true, msg: `${J(`${r.name}${r.result.n > 1 ? ` ${r.result.n}개` : ''}`, '을', '를')} 만들었다.` };
