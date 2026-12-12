@@ -63,7 +63,7 @@ import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
-import { hurt, makeBody, PARTS } from '../src/game/units/body';
+import { hurt, isDowned, makeBody, PARTS } from '../src/game/units/body';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -80,7 +80,7 @@ import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepR
 import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { stepTheft, twistNpc } from '../src/game/village/economy';
+import { DOWNED_DAYS, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -5931,6 +5931,93 @@ function awaitWaitForMoveReset() {
   assert.ok(frontChoiceLabels().includes('약초를 판다 · 약초 급구 ×2'), frontChoiceLabels().join(' | '));
   dialogKey(String(frontChoiceLabels().indexOf('그만 간다') + 1));
   assert.equal(dialogOpen(), false);
+}
+
+// 쓰러짐: 난동에 맞아 머리나 몸통이 0이 되면 쓰러지고, 사흘 안에 의원이 약초로 일으키지 못하면 죽는다
+{
+  initVillage();
+  P.story = 'free';
+  for (const n of G.npcs) n.trauma = 0;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const home = houses.find((h) => h !== P.home && h !== doctor.home && !h.visitor && family(h).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+  const [rampager, victim] = family(home).filter((m) => m.job !== '아이' && !m.outsider);
+  const roomBid = B.indexOf(home);
+  for (const n of G.npcs) {
+    if (n !== rampager && n !== victim && bidA[I(n.x, n.y)] === roomBid) [n.x, n.y] = innH.floors[0];
+  }
+  [rampager.x, rampager.y] = home.floors[0];
+  [victim.x, victim.y] = home.floors[1] ?? home.floors[0];
+  // 맞을 수 있는 곳은 머리·몸통뿐이고 둘 다 1이라, 한 대면 쓰러진다
+  for (const [part] of PARTS) victim.body[part].hp = part === '머리' || part === '몸통' ? 1 : 0;
+  rampager.tavernSlot = undefined;
+  let d = dayOf();
+  const tantrumDay = (from: number) => {
+    let k = from;
+    while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, k) !== 'tantrum') k++;
+    return k;
+  };
+  rampager.trauma = 100;
+  d = tantrumDay(d);
+  G.mins += (d - dayOf()) * 1440;
+  stepHomeBreakdowns(d);
+  assert.ok(isDowned(victim.body), '머리나 몸통이 0이 되어 쓰러져야 함');
+  assert.equal(victim.downSince, d, '쓰러진 날이 적혀야 함');
+  assert.ok(G.npcs.includes(victim), '쓰러졌다고 바로 죽지는 않는다');
+
+  // 쓰러진 사람은 다시 맞지 않는다: 방에 쓰러진 사람뿐이면 아무도 맞지 않는다
+  const bodyBefore = JSON.stringify(victim.body);
+  rampager.trauma = 100;
+  const d2 = tantrumDay(d + 1);
+  G.mins += (d2 - dayOf()) * 1440;
+  stepHomeBreakdowns(d2);
+  assert.equal(JSON.stringify(victim.body), bodyBefore, '쓰러진 사람은 난동 대상이 아니다');
+  // 쓰러진 사람은 난동을 부리지도 않는다
+  victim.trauma = 100;
+  victim.tavernSlot = undefined;
+  const rampBody = JSON.stringify(rampager.body);
+  rampager.trauma = 0;
+  stepHomeBreakdowns(d2);
+  assert.equal(JSON.stringify(rampager.body), rampBody, '쓰러진 사람은 난동을 부리지 못한다');
+  victim.trauma = 0;
+
+  // 사흘이 차기 전에는 살아 있다
+  victim.downSince = d2;
+  stepDownedDeaths(d2 + DOWNED_DAYS - 1);
+  assert.ok(G.npcs.includes(victim), '사흘 전에는 죽지 않는다');
+
+  // 의원: 약초가 없으면 일으키지 못한다
+  const cd = d2 + 1;
+  G.mins += (cd - dayOf()) * 1440;
+  doctor.trauma = 0;
+  doctor.otDay = cd;
+  doctor.home.goods = {};
+  victim.home.money = 20;
+  stepTradeEconomy(cd, 16 * 60);
+  assert.ok(isDowned(victim.body), '약초가 없으면 쓰러진 사람을 일으키지 못한다');
+  assert.equal(victim.home.money, 20, '일으키지 못했으면 돈도 받지 않는다');
+  // 약초가 있으면 쓰러진 사람부터 일으키고 약초 하나를 쓴다
+  doctor.home.goods = { herbHenbane: 1 };
+  stepTradeEconomy(cd, 16 * 60);
+  assert.ok(!isDowned(victim.body), '약초가 있으면 일으킨다');
+  assert.deepEqual([victim.body.머리.hp, victim.body.몸통.hp].sort(), [1, 2], '0이던 부위만 2로 올리고, 맞지 않은 부위는 그대로');
+  assert.equal(victim.downSince, undefined, '일어나면 쓰러진 날을 지운다');
+  assert.equal(doctor.home.goods.herbHenbane, undefined, '약초 하나를 쓴다');
+  assert.equal(victim.home.money, 17, '약값 3닢');
+
+  // 옛 저장처럼 날이 적히지 않은 쓰러진 사람은 오늘부터 센다
+  const other = G.npcs.find((n) => n !== victim && n !== rampager && n !== doctor && n.job !== '아이' && n.home !== P.home)!;
+  other.body.몸통.hp = 0;
+  delete other.downSince;
+  stepDownedDeaths(cd);
+  assert.equal(other.downSince, cd, '날이 없으면 오늘부터 센다');
+  saveGame();
+  loadGame();
+  const otherLoaded = G.npcs.find((n) => n.id === other.id)!;
+  assert.equal(otherLoaded.downSince, cd, '저장하고 불러와도 쓰러진 날이 남는다');
+  // 사흘째 결산에서 숨이 멎고 시신이 남는다
+  stepDownedDeaths(cd + DOWNED_DAYS);
+  assert.ok(!G.npcs.some((n) => n.id === other.id), '사흘이 지나면 죽는다');
+  assert.ok(G.corpses.some((c) => c.name === other.name && c.cause === '쓰러진 채 일어나지 못하고'), '시신이 남는다');
 }
 
 console.log('TEST SUITE PASSED:', {

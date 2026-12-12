@@ -394,6 +394,7 @@ export interface Npc {
   giverTalked?: boolean; // 들킨 뒤 둘이 이야기했다
   remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
   steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
+  downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
   quirkKnown?: boolean; // 주인공이 겉과 속이 다른 걸 알게 됐다 (인물 기록에 보인다)
   transforming?: { until: number; fail: boolean; isEarth: boolean } | null;
   res?: JudgeResult;

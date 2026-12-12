@@ -87,6 +87,9 @@ export function hurt(body: Body, dmg: number, limbs: PartName[] = []): HurtResul
   return { part, lost, dead };
 }
 
+/** 머리나 몸통 체력이 0이라 쓰러져 있다. 저절로는 일어나지 못하고 의원이 약초로 일으켜야 한다 (village/tradeEconomy.ts stepClinic) */
+export const isDowned = (body: Body) => body.몸통.hp <= 0 || body.머리.hp <= 0;
+
 /** 가장 많이 다친 부위(잃은 부위 제외)를 1 회복 */
 export function heal(body: Body) {
   let w: { hp: number; max: number } | null = null;

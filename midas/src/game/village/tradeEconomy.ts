@@ -13,7 +13,7 @@ import type { Building, Npc } from '../core/types';
 import { B, I, bidA, generalStore, houses, innH, lordH } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { ARTISAN_MATERIALS } from '../rules/gathering';
-import { hurt, PARTS } from '../units/body';
+import { hurt, isDowned, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
 import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, traumaBand } from '../units/coping';
@@ -450,32 +450,46 @@ function stepClinic(d: number) {
   let earned = 0;
   let treated = 0;
 
-  // 1) 다친 주민 우선 치료
-  for (const p of G.npcs) {
-    if (treated >= 3 || p.home === dh) continue;
-    const hurtPart = PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
-    if (!hurtPart) continue;
+  // 1) 다친 주민 우선 치료. 쓰러진 사람(머리·몸통 0)을 먼저 본다. 제 식구라도 쓰러졌으면 돈을 받지 않고 일으킨다
+  const patients = [...G.npcs.filter((p) => isDowned(p.body)), ...G.npcs.filter((p) => !isDowned(p.body))];
+  for (const p of patients) {
+    if (treated >= 3) continue;
+    const downed = isDowned(p.body);
+    if (p.home === dh && !downed) continue;
+    const hurtPart = downed ? undefined : PARTS.map(([part]) => part).find((part) => p.body[part].hp > 0 && p.body[part].hp < p.body[part].max);
+    if (!downed && !hurtPart) continue;
 
     const friend = p.home === dh || getNpcRelScore(doc, p.id) >= 25 || hasNpcTieOrFriend(doc, p.id);
     const mercyByKindness = doc.tr.인정 >= 65 && !selfTight;
     const mercyByLoyalty = friend && doc.tr.의리 >= 55 && (doc.tr.자기보호 < 80 || dh.hunger === 0);
     const allowDiscount = mercyByKindness || mercyByLoyalty;
 
-    if (!allowDiscount && p.home.money < 3) {
-      addNpcLog(p, `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
+    if (p.home !== dh && !allowDiscount && p.home.money < 3) {
+      addNpcLog(p, downed ? `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약값(3닢)이 없다며 그냥 돌아갔다` : `${doc.name} 의원이 진료비(3닢)가 없다며 돌려보냈다`);
       if (doc.life && p.life) {
         recordMutualAction(doc, p, {
-          aText: `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
-          bText: `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
+          aText: downed ? `쓰러진 ${p.name}을(를) 보러 갔지만 약값을 낼 형편이 안 되어 그냥 돌아왔다.` : `${p.name}이(가) 진료비 없이 찾아왔지만 집 사정상 정가만 받겠다며 돌려보냈다.`,
+          bText: downed ? `쓰러져 누운 날 ${doc.name} 의원이 약값이 없다며 그냥 돌아갔다.` : `다친 몸으로 ${doc.name} 의원을 찾았으나 약값이 모자라 거절당했다.`,
           tag: 'clinic_refusal',
           deltaA: 0,
-          deltaB: -4,
+          deltaB: downed ? -10 : -4,
         });
       }
       continue;
     }
 
-    const fee = p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
+    const fee = p.home === dh ? 0 : p.home.money >= 8 ? 3 : allowDiscount ? (p.home.money >= 3 ? 1 : 0) : 3;
+    if (downed) {
+      // 쓰러진 사람은 약초 없이 일으킬 수 없다. 약초가 없으면 돈도 받지 않고 돌아간다
+      if (!reviveDowned(doc, p)) {
+        addNpcLog(p, `쓰러져 누운 곳에 ${doc.name} 의원이 들렀지만 약초가 없어 일으키지 못했다`);
+        continue;
+      }
+      if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
+      treated++;
+      continue;
+    }
+    if (!hurtPart) continue;
     const healing = consumeMaterial(dh, ARTISAN_MATERIALS.clinic) ? 2 : 1;
     p.body[hurtPart].hp = Math.min(p.body[hurtPart].max, p.body[hurtPart].hp + healing);
     if (fee > 0) earned += transferMoney(p.home, dh, fee, doc);
@@ -820,7 +834,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const room = atInn ? innH : n.home;
   const roomBid = B.indexOf(room);
   const patrons = G.npcs.filter(
-    (o) => o !== n && o.job !== '아이' && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
+    (o) => o !== n && o.job !== '아이' && !isDowned(o.body) && (bidA[I(o.x, o.y)] === roomBid || (atInn && Math.hypot(o.x - n.x, o.y - n.y) <= 4)),
   );
   const target = pickBreakdownTarget(n, patrons);
   const where = atInn ? '여관' : '집';
@@ -842,6 +856,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     const shield = stepUpFor(target, patrons);
     const hit = shield ?? target;
     hurt(hit.body, 2);
+    if (isDowned(hit.body)) markDowned(hit, n);
     n.dramaState = { kind: 'brawl', otherId: hit.id, until: G.mins + 20 };
     hit.dramaState = { kind: 'brawl', otherId: n.id, until: G.mins + 20 };
     emitWitnessedRumor({
@@ -879,6 +894,35 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   addTrauma(n, -18);
 }
 
+/** 맞아서 머리나 몸통이 0이 된 사람: 쓰러진 날을 적는다. 사흘 안에 의원이 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths) */
+function markDowned(n: Npc, by: Npc) {
+  if (n.downSince !== undefined) return;
+  n.downSince = dayOf();
+  addNpcLog(n, `${by.name}에게 맞고 쓰러져 일어나지 못한다`);
+  addHouseLog(n.home, `${n.name}: ${by.name}에게 맞아 쓰러짐. 의원이 일으켜야 한다`);
+  rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 맞고 쓰러져 일어나지 못한대. 의원이 안 오면 큰일이라던데.`);
+}
+
+/** 의원이 쓰러진 사람을 일으킨다: 약초 하나를 써서 0인 머리·몸통을 2로 올린다. 약초가 없으면 false */
+function reviveDowned(doc: Npc, p: Npc): boolean {
+  if (!consumeMaterial(doc.home, ARTISAN_MATERIALS.clinic)) return false;
+  for (const part of ['머리', '몸통'] as const) if (p.body[part].hp <= 0) p.body[part].hp = Math.min(p.body[part].max, 2);
+  delete p.downSince;
+  addNpcLog(p, `쓰러져 있던 것을 ${doc.name} 의원이 약초로 일으켜 세웠다`);
+  addNpcLog(doc, `쓰러진 ${p.name}을(를) 약초로 일으켰다`);
+  if (doc.life && p.life) {
+    recordMutualAction(doc, p, {
+      aText: `쓰러져 있던 ${p.name}을(를) 약초로 일으켰다.`,
+      bText: `쓰러져 죽어 가던 날 ${doc.name} 의원이 약초로 살려 주었다.`,
+      tag: 'help',
+      deltaA: 5,
+      deltaB: 20,
+      helpedB: true,
+    });
+  }
+  return true;
+}
+
 /** 21시 결산 뒤: 오늘 버티는 법대로 지낸 사람은 트라우마가 조금 삭는다 (술은 여관에서 이미 삭았다) */
 export function stepCopingRelief(d: number) {
   for (const n of G.npcs) {
@@ -894,7 +938,7 @@ export function stepCopingRelief(d: number) {
  */
 export function stepHomeBreakdowns(d: number) {
   for (const n of G.npcs.slice()) {
-    if (traumaBand(n) < 3) continue;
+    if (traumaBand(n) < 3 || isDowned(n.body)) continue; // 쓰러져 누운 사람은 난동을 부리지 못한다
     if (n.job === '아이' || n.job === '현자' || n.outsider || n.home.visitor) continue;
     if (n.tavernSlot?.startsWith(`${d}:`)) continue; // 오늘은 이미 여관에서 판정받았다
     if (bidA[I(n.x, n.y)] !== B.indexOf(n.home)) continue;
