@@ -86,13 +86,14 @@ export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || O
 export const twoHanded = (p: Player) => GEAR[equippedIn(p, 'weapon') ?? '']?.hands === 2;
 
 /**
- * 든 무기의 공격. arms = 자유로운 팔 수.
+ * 든 무기의 공격. arms = 자유로운 팔 수, ad = 팔 감점(units/body.ts armDmg: 잃거나 굳힌 팔마다 −1).
+ * 팔 감점은 단검과 똑같이 피해에 더하고, 단검처럼 최소 1~2는 남긴다.
  * 무기가 없거나 팔이 모자라면(양손 무기에 한 팔) null — 부르는 쪽이 단검(팔이 없으면 물어뜯기)을 넣는다
  */
-export function weaponAttacks(p: Player, arms: number): GearAttack[] | null {
+export function weaponAttacks(p: Player, arms: number, ad = 0): GearAttack[] | null {
   const g = GEAR[equippedIn(p, 'weapon') ?? ''];
   if (!g?.attacks || arms < (g.hands ?? 1)) return null;
-  return g.attacks.map((a) => ({ ...a, dmg: [...a.dmg] as [number, number] }));
+  return g.attacks.map((a) => ({ ...a, dmg: [Math.max(1, a.dmg[0] + ad), Math.max(2, a.dmg[1] + ad)] as [number, number] }));
 }
 
 /** 입은 방어구가 바꾸는 값 (없으면 모두 0) */

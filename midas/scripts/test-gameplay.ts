@@ -57,7 +57,7 @@ import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '.
 import { HOME_REACH, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { artisanShortages, buyAxe, buyTool, sellGathered, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
+import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
@@ -5547,6 +5547,18 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(ARTISAN_MATERIALS.tool.slice(0, 3), ['ingotIron', 'ingotBronze', 'ingotCopper'], '대장장이는 주괴부터 써야 함');
   assert.equal(materialStock({ ingotIron: 2, oreIron: 1 }, 'tool'), 3, '주괴도 쇠 재료 수에 들어가야 함');
   smith.home.money = 10000;
+  // 대장장이 메뉴는 품목마다 따로 판다: 광석만 팔아도 강화용 주괴·녹이기용 석탄은 남는다 (player/actions.ts openSmithSell)
+  addItem(P.inv, 'oreCopper', 2);
+  addItem(P.inv, 'oreCoal', 1);
+  const barsKept = countItem(P.inv, 'ingotCopper') + countItem(P.inv, 'ingotBronze');
+  const oneRows = sellableOne(P, SMITH_BUYS);
+  assert.ok(oneRows.every((r) => Object.keys(r).length === 1), '파는 줄은 한 품목씩이어야 함');
+  const copperRow = oneRows.find((r) => 'oreCopper' in r)!;
+  assert.equal(sellGathered(P, smith, copperRow, '구리 광석').ok, true, '구리 광석만 팔 수 있어야 함');
+  assert.equal(countItem(P.inv, 'oreCopper'), 0, '고른 광석은 다 팔려야 함');
+  assert.equal(countItem(P.inv, 'ingotCopper') + countItem(P.inv, 'ingotBronze'), barsKept, '광석을 팔아도 주괴는 남아야 함');
+  assert.equal(countItem(P.inv, 'oreCoal'), 1, '광석을 팔아도 석탄은 남아야 함');
+  removeItem(P.inv, 'oreCoal', 1);
   const smithBars = smith.home.goods?.ingotCopper ?? 0;
   const before = G.money;
   const sold = sellGathered(P, smith, SMITH_BUYS, '광석이나 주괴');
@@ -6221,6 +6233,10 @@ function awaitWaitForMoveReset() {
   equipGear(P, 'longsword');
   P.body.왼팔.hp = 0;
   assert.ok(names().includes('롱소드 베기'), '한손 무기는 한 팔로도 쓴다');
+  // 팔 감점은 단검처럼 무기 피해에도 들어간다 (한 팔을 잃으면 −1)
+  const sword = attacksOf(pF()).find((a) => a.n === '롱소드 베기')!;
+  assert.deepEqual(sword.dmg, [GEAR.longsword.attacks![0].dmg[0] - 1, GEAR.longsword.attacks![0].dmg[1] - 1], '한 팔을 잃으면 롱소드 피해도 1 줄어야 함');
+  assert.deepEqual(weaponAttacks(P, 1, -20)![0].dmg, [1, 2], '감점이 커도 피해는 최소 1~2');
   P.body = JSON.parse(JSON.stringify(keep.body));
 
   // 방어구: 입은 것만 더한다

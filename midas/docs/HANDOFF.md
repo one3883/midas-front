@@ -1,8 +1,17 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-12 (작업대 · 용광로 · 주괴 · 연장 단계)
+## 다음 AI가 먼저 읽을 요약 · 2026-12-12 (검토 뒤 손질: 대장장이 품목별 팔기 · 무기 팔 감점)
 
-- **브랜치**: `small-farm-hut`. 커밋 전. 사용자 지시서가 두 번 왔고, 나중 것(주괴 id `ingot*`, 연장 강화)이 기준이다. 숫자는 지시서의 "예"를 그대로 썼고, 지시서가 정하라고 한 것(주괴 값·녹는 시간)만 정했다.
+- **브랜치**: `small-farm-hut` (폴더 `C:/midas-front-sfh`). 커밋 전. `4ab1b4e` 검토에서 나온 두 가지를 고쳤다.
+- **대장장이 품목별 팔기**: [광석·주괴를 판다]가 가방의 광석·석탄·주괴를 한 번에 다 팔았다. 강화하려고 모은 주괴나 녹이기에 쓸 석탄까지 팔렸다. 이제 품목을 하나씩 고르는 창(`player/actions.ts openSmithSell`)이 뜨고, 고른 품목만 판다(`player/gathering.ts sellableOne` → `sellGathered`).
+- **무기 팔 감점**: 단검은 `armDmg`(잃거나 굳힌 팔마다 −1)를 피해에 더하는데, 든 무기는 표 숫자를 그대로 썼다. 이제 `rules/weapons.ts weaponAttacks(p, arms, ad)`도 같은 감점을 더하고, 단검처럼 최소 1~2는 남긴다.
+- **테스트**: 광석만 팔면 주괴·석탄이 남는다. 한 팔을 잃으면 롱소드 피해가 1 준다. 감점이 커도 피해는 최소 1~2다.
+- `npm run check` 통과.
+- **시뮬(싸움 피해 규칙 변경)**: 하루 재현 412·413 일치(인구 70). 30일 412: 인구 80·최소 70·끝날 때 굶는 집 8·최대 8(28일), 길찾기 101358. 바로 아래 기록과 같다. 주민은 무기를 들지 않는다.
+
+## 이전 요약 · 2026-12-12 (작업대 · 용광로 · 주괴 · 연장 단계)
+
+- **브랜치**: `small-farm-hut`. `4ab1b4e`로 커밋했다. 사용자 지시서가 두 번 왔고, 나중 것(주괴 id `ingot*`, 연장 강화)이 기준이다. 숫자는 지시서의 "예"를 그대로 썼고, 지시서가 정하라고 한 것(주괴 값·녹는 시간)만 정했다.
 - **제작법(`rules/recipes.ts RECIPES`)**:
   - `workbench` 작업대: 목수, 40닢, 나무 20 + 돌 5.
   - `furnace` 용광로: 대장장이, 120닢, 작업대를 먼저 배워야 함, 돌 25 + 석탄 5, `station: 'workbench'`.
@@ -48,7 +57,7 @@
   - `G.placedMachines`(`PlacedMachine { i, kind, job?: { out, readyAt } }`): `G_KEYS`에 있고, 옛 저장은 `[]`로 불러온다.
   - `P.toolTier`, `P.toolUpgrade { tool, tier, readyDay }`: P와 함께 저장된다. 옛 저장은 모두 기본이다.
 - **경제**:
-  - 대장장이가 광석과 주괴를 함께 산다(`rules/gathering.ts SMITH_BUYS = ORE_PRICES + INGOT_PRICES`). 산 주괴는 대장간 `goods`에 쌓인다.
+  - 대장장이가 광석과 주괴를 함께 산다(`rules/gathering.ts SMITH_BUYS = ORE_PRICES + INGOT_PRICES`). 산 주괴는 대장간 `goods`에 쌓인다. 대화의 [광석·주괴를 판다]는 품목을 하나씩 고르는 창이다(`player/actions.ts openSmithSell`, `player/gathering.ts sellableOne`). 한꺼번에 팔면 강화용 주괴·녹이기용 석탄까지 넘어가서 나눴다.
   - `ARTISAN_MATERIALS.tool` 맨 앞이 주괴 셋이라 주괴부터 쓰고, 품귀 셈에도 들어간다.
   - 강화에 낸 주괴는 대장간 곳간에 넣지 않는다(연장에 들어갔다).
 - **그림**:
