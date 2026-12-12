@@ -5,6 +5,7 @@ import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
 import { countItem } from '../player/inventory';
+import { weaponAttacks } from '../rules/weapons';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { armDmg, lostParts } from '../units/body';
 import { equipped } from '../player/relics';
@@ -180,7 +181,10 @@ function playerAttacks(): Attack[] {
   const arms = freeArms();
   const ad = armDmg(P.body);
   const s: Attack[] = [];
-  if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85 });
+  // 든 무기 하나 (rules/weapons.ts, [내 정보] 장비 칸). 비었거나 양손 무기에 한 팔이면 단검, 팔이 없으면 물어뜯기
+  const weapon = weaponAttacks(P, arms);
+  if (weapon) s.push(...weapon);
+  else if (arms) s.push({ n: '단검 찌르기', range: 1, dmg: [Math.max(1, 3 + ad), Math.max(2, 5 + ad)], acc: 85 });
   else s.push({ n: '물어뜯기', range: 1, dmg: [1, 2], acc: 75 });
   if (arms && CB?.fighters.some((o) => o.side === 'e' && !o.dead && !o.fled && isHumanEnemy(o))) {
     s.push({ n: '힘 조절', range: 1, dmg: [Math.max(1, 2 + Math.floor(ad / 2)), Math.max(2, 4 + Math.floor(ad / 2))], acc: 92, nonlethal: true, stun: 0.35 });

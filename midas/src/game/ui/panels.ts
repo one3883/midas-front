@@ -2,7 +2,7 @@
 //   메뉴: 변환, 이슬, 모습 바꾸기, 시간 흐르기, 소지품, 내 정보, 기록, 저장, 불러오기
 //   소지품: 가진 것을 아이콘 칸으로 (ui/bagPanel.ts)
 //   잡화점 진열대: 계산대에서 열린다 (ui/storePanel.ts)
-//   내 정보: 능력·몸·소지품·집·인연 (예전 "내 정보" 창의 내용)
+//   내 정보: 장비 칸(ui/gearPanel.ts) · 능력·몸·소지품·집·인연 (예전 "내 정보" 창의 내용)
 //   기록: 지나간 글 다시 읽기
 // 창이 떠 있는 동안에는 지도를 누를 수 없다.
 
@@ -32,6 +32,7 @@ import { closeLimbShop, drawLimbShop, limbShopOpen } from './limbShop';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { addHit } from './hits';
+import { drawGearStrip } from './gearPanel';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
 import { observing, toggleObserve } from './observe';
@@ -202,7 +203,7 @@ function statsLines(): string[] {
     : P.title || (P.mat ? `${P.stage}단계 능력자` : '심판 전');
   const L = lostParts(pbody);
   const T = pbody.trans || {};
-  const items = [`${G.money}닢`, '단검 한 자루', G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? `번개 지팡이 (번개 ${P.wand}번)` : '']
+  const items = [`${G.money}닢`, G.pknots ? `핵 ${G.pknots}개` : '', G.pdew ? `사흘 이슬 ${G.pdew}병` : '', P.bracelet ? '바람통 팔찌' : '', P.doll ? '대역 인형' : '', P.hair ? `바꾼 머리카락 ${P.hair}줄` : '', P.wand ? `번개 지팡이 (번개 ${P.wand}번)` : '']
     .filter(Boolean)
     .join(', ');
   const fam = family(P.home);
@@ -267,7 +268,7 @@ function switchGrimTab(tab: 'bag' | 'stats' | 'log' | 'chronicle') {
 }
 
 /** 글 창 (내 정보, 기록): 쪽 넘김 버튼과 닫기 */
-function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: 'stats' | 'log' | 'chronicle', fromTop = false) {
+function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: 'stats' | 'log' | 'chronicle', fromTop = false, header?: (x: number, y: number) => number) {
   const x = 6;
   const y = activeTab ? 14 : 4;
   const W = BASE_W - 12;
@@ -313,7 +314,7 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
   }
   if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);
   const textW = showPortrait ? W - 24 - pSize - 6 : W - 24;
-  const bodyTop = y + 24;
+  const bodyTop = y + 24 + (header ? header(x + 12, y + 24) + 2 : 0);
   const bodyBottom = y + H - 25;
   const lines = raw.flatMap((l) => (l ? wrap(l, 9, textW) : ['']));
   const per = Math.max(1, Math.floor((bodyBottom - bodyTop) / lineH(9)));
@@ -345,7 +346,7 @@ export function drawPanels() {
   if (recordOpen()) return drawRecordPanel();
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
-  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats');
+  else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats', false, drawGearStrip);
   else if (panel.kind === 'log') {
     const lines = logFilter === 'rumor' ? logLines.filter((l) => l.kind === 'rumor') : logLines;
     drawTextPanel('기록', lines.map((l) => l.t), false, 'log');

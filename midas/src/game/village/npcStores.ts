@@ -22,6 +22,8 @@ import { LIVESTOCK_LABELS } from './households';
 import { LIVESTOCK_CAP, LIVESTOCK_PRICES, PLAYER_BARN_COST, buyLivestockForHouse, playerBarnState, sellLivestockFromHouse } from './livestock';
 import { LOCKPICK_PRICE, LOCK_PRICES, buyLock, buyLockpick } from './storage';
 import { receive } from '../player/pickup';
+import { GEAR, GEAR_IDS, SLOT_NAME, buyGear, ownsGear } from '../rules/weapons';
+import { forestKingOf } from '../units/forestKing';
 
 /** 마을 공동 물품 재고 조회 */
 export function villageGoodStock(id: string, priority: Building[]): { seller: Building | null; total: number } {
@@ -990,13 +992,34 @@ export function openArtisanStore(n: Npc) {
           };
         },
       },
+      ...GEAR_IDS.map((id): ShopEntry => {
+        const g = GEAR[id];
+        const name = ITEM_NAMES[id];
+        const has = ownsGear(P, id);
+        const worn = Object.values(P.gear ?? {}).includes(id);
+        return {
+          key: `smith:${id}`,
+          icon: id,
+          name,
+          unit: g.unit,
+          price: g.price,
+          desc: describeItem(id),
+          meta: worn ? `${SLOT_NAME[g.slot]} 칸에 입는 중` : has ? '가방에 있다' : `${SLOT_NAME[g.slot]} 칸${g.hands === 2 ? ' · 양손' : g.hands === 1 ? ' · 한손' : ''}`,
+          badge: worn ? '입음' : has ? '보유' : undefined,
+          countLabel: `${g.price}`,
+          maxQty: !has && G.money >= g.price ? 1 : 0,
+          actionLabel: '사기',
+          disabledReason: has ? `이미 ${J(name, '을', '를')} 지니고 있다` : `돈이 모자란다 (${g.price}닢 필요, 가진 돈 ${G.money}닢)`,
+          onTrade: () => buyGear(P, n, id),
+        };
+      }),
     ];
     return entries;
   };
 
   const tabs = isSmith
     ? [
-        { id: 'buy', label: '장비·자물쇠', build: buildSmithGear },
+        { id: 'buy', label: '무기·자물쇠', build: buildSmithGear },
         { id: 'deliver', label: '재료 납품', build: buildDeliver },
       ]
     : [{ id: 'deliver', label: '재료 납품', build: buildDeliver }];
@@ -1004,7 +1027,11 @@ export function openArtisanStore(n: Npc) {
   openCatalogStore({
     title: isSmith ? '대장간 장부' : '직물점 장부',
     keeper: n.name,
-    greeting: isSmith ? '자물쇠나 따개, 쓸 만한 가죽·도구가 있어?' : '질 좋은 천과 가죽, 양털이 마침 필요했어.',
+    greeting: isSmith
+      ? forestKingOf()
+        ? '숲의 왕 갑옷은 이끼 낀 돌이야. 날을 세워 둬도 금방 무뎌져.'
+        : '자물쇠나 따개, 쓸 만한 가죽·도구가 있어?'
+      : '질 좋은 천과 가죽, 양털이 마침 필요했어.',
     vaultLabel: () => `금고 ${n.home.money}닢`,
     tabs,
   });

@@ -53,6 +53,7 @@ import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
+import { armorBonus } from '../rules/weapons';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -205,6 +206,13 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
       f.moveMax = 5;
       f.dodge = 25;
       f.armor = 2;
+    }
+    // 입은 방어구 (rules/weapons.ts, [내 정보] 장비 칸): 괴물 몸·프롤로그 1장 장군 몸에는 입지 않는다
+    if (isP && !pMonster() && P.story !== 'ch1') {
+      const ab = armorBonus(P);
+      f.armor += ab.armor;
+      f.dodge = Math.max(0, f.dodge + ab.dodge);
+      f.moveMax = Math.max(1, f.moveMax + ab.moveMax);
     }
   }
   return f;

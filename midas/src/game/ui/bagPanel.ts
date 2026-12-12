@@ -87,6 +87,16 @@ export function describeItem(id: string): string {
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
+  if (id === 'longsword') return '대장장이가 벼린 쇠 롱소드. 한손 무기. 들면 [롱소드 베기].';
+  if (id === 'handAxe') return '날이 짧은 쇠 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
+  if (id === 'flail') return '사슬 끝에 쇠뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';
+  if (id === 'battleAxe') return '두 손으로 드는 넓은 날 도끼. 양손 무기라 방패를 못 든다. 들면 [도끼 내려찍기].';
+  if (id === 'greatsword') return '두 손으로 드는 무거운 대검. 양손 무기라 방패를 못 든다. [대검 내려치기]는 세지만 자주 빗나가고, [대검 휩쓸기]는 붙은 적 모두를 친다.';
+  if (id === 'spear') return '자루가 긴 쇠 창. 한손 무기. [창 찌르기]는 두 칸 떨어진 적에게 닿는다.';
+  if (id === 'plateArmor') return '쇠판을 이어 붙인 흉갑. 입으면 갑옷 +2. 무거워 덜 피하고 한 칸 덜 걷는다.';
+  if (id === 'plateHelm') return '쇠 투구. 쓰면 갑옷 +1, 시야가 좁아 조금 덜 피한다.';
+  if (id === 'plateBoots') return '쇠 장화. 신으면 갑옷 +1, 발이 무거워 조금 덜 피한다.';
+  if (id === 'plateShield') return '쇠 방패. 들면 회피 +8. 양손 무기와 함께 들 수 없다.';
   if (id === 'lockpick') return '대장간에서 맞춘 얇은 자물쇠 따개. 잠긴 남의 집 금고를 한 번 열 때 쓰인다.';
   if (id === 'woodenLock') return '집 궤짝에 다는 1단계 나무 빗장. 엉성한 밤 도둑을 막아 준다.';
   if (id === 'ironLock') return '대장장이가 벼린 2단계 쇠 자물쇠. 어지간한 도둑은 열지 못한다.';

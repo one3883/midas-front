@@ -1,0 +1,174 @@
+// 대장장이가 파는 무기·방어구: 표 하나(GEAR)로 정한다. 새 물건은 표에 한 줄을 더하면 된다
+// (이름은 player/inventory.ts ITEM_NAMES, 그림은 ui/itemIcons.ts, 설명은 ui/bagPanel.ts describeItem).
+// 산 물건은 가방에 들어가고, [내 정보] 장비 칸(ui/panels.ts)에서 들거나 입어야 효과가 난다.
+// 입은 물건은 가방에서 빠져 P.gear 칸에 있다(저장 필드는 P.gear 하나, 없으면 단검·맨몸).
+//   - 무기: 든 무기 하나의 공격만 나온다. 비었으면 단검 (combat/attacks.ts playerAttacks)
+//   - 방어구: 입은 것만 갑옷·회피·이동을 바꾼다 (combat/combat.ts mkFighter, 괴물 몸·프롤로그 1장은 빼고)
+// 무기는 갑옷을 무시하지 않는다. 여기 함수들은 화면을 모른다. 결과({ ok, msg })만 돌려준다.
+
+import { G } from '../core/state';
+import { J } from '../core/korean';
+import type { Npc, Player } from '../core/types';
+import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
+
+export type GearSlot = 'weapon' | 'head' | 'body' | 'feet' | 'shield';
+export const GEAR_SLOTS: GearSlot[] = ['weapon', 'head', 'body', 'feet', 'shield'];
+export const SLOT_NAME: Record<GearSlot, string> = { weapon: '무기', head: '머리', body: '몸', feet: '발', shield: '방패' };
+
+/** 전투 공격 한 줄 (combat/attacks.ts Attack 가운데 무기가 쓰는 부분) */
+export interface GearAttack {
+  n: string;
+  range: number;
+  dmg: [number, number];
+  acc: number;
+  area?: 'adjacent';
+  bleed?: number;
+  stun?: number;
+}
+
+export interface GearStats {
+  armor: number;
+  dodge: number;
+  moveMax: number;
+}
+
+export interface Gear {
+  id: string;
+  slot: GearSlot;
+  /** 값 (닢) */
+  price: number;
+  /** 단위 (자루·벌·개) */
+  unit: string;
+  /** 무기: 한손·양손 (양손이면 방패를 못 든다) */
+  hands?: 1 | 2;
+  /** 무기면 전투 공격 */
+  attacks?: GearAttack[];
+  /** 방어구면 더하고 빼는 값 */
+  stats?: GearStats;
+}
+
+export const GEAR: Record<string, Gear> = {
+  handAxe: { id: 'handAxe', slot: 'weapon', price: 220, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
+  flail: { id: 'flail', slot: 'weapon', price: 260, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
+  longsword: { id: 'longsword', slot: 'weapon', price: 450, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },
+  spear: { id: 'spear', slot: 'weapon', price: 500, unit: '자루', hands: 1, attacks: [{ n: '창 찌르기', range: 2, dmg: [9, 12], acc: 85 }] },
+  battleAxe: { id: 'battleAxe', slot: 'weapon', price: 520, unit: '자루', hands: 2, attacks: [{ n: '도끼 내려찍기', range: 1, dmg: [11, 15], acc: 78, bleed: 2 }] },
+  greatsword: {
+    id: 'greatsword',
+    slot: 'weapon',
+    price: 550,
+    unit: '자루',
+    hands: 2,
+    attacks: [
+      { n: '대검 내려치기', range: 1, dmg: [14, 18], acc: 78 },
+      { n: '대검 휩쓸기', range: 1, dmg: [7, 9], acc: 80, area: 'adjacent' },
+    ],
+  },
+  plateHelm: { id: 'plateHelm', slot: 'head', price: 200, unit: '개', stats: { armor: 1, dodge: -2, moveMax: 0 } },
+  plateArmor: { id: 'plateArmor', slot: 'body', price: 450, unit: '벌', stats: { armor: 2, dodge: -5, moveMax: -1 } },
+  plateBoots: { id: 'plateBoots', slot: 'feet', price: 150, unit: '켤레', stats: { armor: 1, dodge: -3, moveMax: 0 } },
+  plateShield: { id: 'plateShield', slot: 'shield', price: 180, unit: '개', stats: { armor: 0, dodge: 8, moveMax: 0 } },
+};
+
+export const GEAR_IDS = Object.keys(GEAR);
+
+const gearOf = (p: Player) => p.gear ?? {};
+const putOn = (g: Gear) => (g.slot === 'weapon' ? '들었다' : g.slot === 'shield' ? '들었다' : '입었다');
+const takeOff = (g: Gear) => (g.slot === 'weapon' || g.slot === 'shield' ? '내려놓았다' : '벗었다');
+
+/** 지금 그 칸에 든 것 (없으면 undefined) */
+export const equippedIn = (p: Player, slot: GearSlot): string | undefined => gearOf(p)[slot] || undefined;
+
+/** 가방이나 장비 칸에 있다 */
+export const ownsGear = (p: Player, id: string) => countItem(p.inv, id) > 0 || Object.values(gearOf(p)).includes(id);
+
+/** 양손 무기를 들고 있다 */
+export const twoHanded = (p: Player) => GEAR[equippedIn(p, 'weapon') ?? '']?.hands === 2;
+
+/**
+ * 든 무기의 공격. arms = 자유로운 팔 수.
+ * 무기가 없거나 팔이 모자라면(양손 무기에 한 팔) null — 부르는 쪽이 단검(팔이 없으면 물어뜯기)을 넣는다
+ */
+export function weaponAttacks(p: Player, arms: number): GearAttack[] | null {
+  const g = GEAR[equippedIn(p, 'weapon') ?? ''];
+  if (!g?.attacks || arms < (g.hands ?? 1)) return null;
+  return g.attacks.map((a) => ({ ...a, dmg: [...a.dmg] as [number, number] }));
+}
+
+/** 입은 방어구가 바꾸는 값 (없으면 모두 0) */
+export function armorBonus(p: Player): GearStats {
+  const b = { armor: 0, dodge: 0, moveMax: 0 };
+  for (const slot of GEAR_SLOTS) {
+    const s = GEAR[equippedIn(p, slot) ?? '']?.stats;
+    if (!s) continue;
+    b.armor += s.armor;
+    b.dodge += s.dodge;
+    b.moveMax += s.moveMax;
+  }
+  return b;
+}
+
+/** 합계 한 줄. 예: 갑옷 +3 · 회피 −7 · 이동 −1 */
+export function armorSummary(p: Player): string {
+  const b = armorBonus(p);
+  const sign = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+  return `갑옷 ${sign(b.armor)} · 회피 ${sign(b.dodge)} · 이동 ${sign(b.moveMax)}`;
+}
+
+/**
+ * 가방의 장비를 입는다(든다). 그 칸에 있던 것은 가방으로 돌아온다(맞바꾸기라 가방이 차도 된다).
+ * 양손 무기를 들면 방패를 벗는다. inCombat이면 바꾸지 않는다(부르는 쪽이 !!CB를 넘긴다)
+ */
+export function equipGear(p: Player, id: string, inCombat = false): { ok: boolean; msg: string } {
+  const g = GEAR[id];
+  if (!g) return { ok: false, msg: '입을 수 있는 물건이 아니다.' };
+  const name = ITEM_NAMES[id];
+  if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
+  if (countItem(p.inv, id) <= 0) return { ok: false, msg: `가방에 ${J(name, '이', '가')} 없다.` };
+  if (g.slot === 'shield' && twoHanded(p)) {
+    return { ok: false, msg: `양손 무기 ${J(ITEM_NAMES[equippedIn(p, 'weapon')!], '을', '를')} 든 채로는 방패를 들 수 없다.` };
+  }
+  const cur = equippedIn(p, g.slot);
+  const dropShield = g.hands === 2 ? equippedIn(p, 'shield') : undefined;
+  // 가방을 먼저 복사해 맞춰 보고, 다 들어가면 그때 바꾼다
+  const inv = p.inv.map((it) => ({ ...it }));
+  removeItem(inv, id, 1);
+  if (cur && !addItem(inv, cur, 1)) return { ok: false, msg: BAG_FULL_MSG };
+  if (dropShield && !addItem(inv, dropShield, 1)) {
+    return { ok: false, msg: `가방이 가득 차서 ${J(ITEM_NAMES[dropShield], '을', '를')} 내려놓을 데가 없다. 양손 무기를 들려면 방패를 넣을 자리가 있어야 한다.` };
+  }
+  p.inv.splice(0, p.inv.length, ...inv);
+  const gear = { ...gearOf(p), [g.slot]: id };
+  if (dropShield) delete gear.shield;
+  p.gear = gear;
+  const extra = dropShield ? ` ${J(ITEM_NAMES[dropShield], '은', '는')} 가방에 넣었다.` : cur ? ` ${J(ITEM_NAMES[cur], '은', '는')} 가방에 넣었다.` : '';
+  return { ok: true, msg: `${J(name, '을', '를')} ${putOn(g)}.${extra}` };
+}
+
+/** 그 칸의 장비를 벗어 가방에 넣는다. 가방이 차면 벗지 않는다 */
+export function unequipGear(p: Player, slot: GearSlot, inCombat = false): { ok: boolean; msg: string } {
+  const id = equippedIn(p, slot);
+  if (!id) return { ok: false, msg: `${SLOT_NAME[slot]} 칸이 비어 있다.` };
+  if (inCombat) return { ok: false, msg: '싸우는 중에는 갈아입을 틈이 없다.' };
+  if (!hasRoom(p.inv, id)) return { ok: false, msg: BAG_FULL_MSG };
+  addItem(p.inv, id, 1);
+  const gear = { ...gearOf(p) };
+  delete gear[slot];
+  p.gear = gear;
+  return { ok: true, msg: `${J(ITEM_NAMES[id], '을', '를')} ${takeOff(GEAR[id])}.` };
+}
+
+/** 대장장이에게 무기·방어구를 산다. 값은 그 집 돈이 된다. 같은 것은 둘 사지 않는다(입은 것도 친다) */
+export function buyGear(actor: Player, npc: Npc, id: string): { ok: boolean; msg: string } {
+  const g = GEAR[id];
+  if (!g) return { ok: false, msg: '그런 물건은 없다.' };
+  const name = ITEM_NAMES[id];
+  if (ownsGear(actor, id)) return { ok: false, msg: `${J(name, '은', '는')} 이미 있다.` };
+  if (G.money < g.price) return { ok: false, msg: `돈이 모자란다. ${J(name, '은', '는')} ${g.price}닢이다. (가진 돈 ${G.money}닢)` };
+  if (!hasRoom(actor.inv, id)) return { ok: false, msg: BAG_FULL_MSG };
+  G.money -= g.price;
+  npc.home.money += g.price;
+  npc.home.dailyEarned = (npc.home.dailyEarned ?? 0) + g.price;
+  addItem(actor.inv, id, 1);
+  return { ok: true, msg: `${g.price}닢을 치르고 ${J(name, '을', '를')} 받았다. [내 정보] 장비 칸에서 들거나 입는다.` };
+}

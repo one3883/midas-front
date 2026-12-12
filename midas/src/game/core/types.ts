@@ -539,6 +539,7 @@ export interface Player {
   skyFrom?: Pos | null;
   fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
+  gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)

@@ -677,27 +677,23 @@ function drawExploreBar() {
   drawHotbar(hotX, hotY);
 
   const actY = hotY - BTN_H - 14; // 핫바 위 손에 든 물건 이름 줄 위
-  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일)은 터치 화면에서만 그린다. PC는 키로 한다
-  // (R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일). 상황 따라 바뀌는 잠자기·밭일만 누를 수 없는 글자로 알려 준다
-  if (!TOUCH_UI) {
-    const farm = farmActionLabel();
-    const hints = [stairsHint(), canSleep() ? 'R 잠자기' : '', farm ? `E ${farm}` : ''].filter(Boolean).join('  ·  ');
-    if (hints) pillText(hints, BASE_W - 28 - textWidth(hints, 7), actY + 4, 7, INK);
-    return;
-  }
-  // 터치 화면: 글자 없이 그림만 있는 작은 버튼으로 화면을 덜 가린다
-  const items: [string, () => void, Parameters<typeof button>[5]][] = [
-    ['talk', talkButton, { icon: 'iconMessage', dark: true }],
-    ['atk', attackButton, { icon: 'iconSwords', dark: true }],
-    ['wait', waitButton, { icon: 'iconCheck', dark: true }],
+  // 행동 버튼(잠자기·말 걸기·공격·기다리기·밭일). 키(R 잠자기 · T 말 걸기 · F 공격 · 스페이스 기다리기 · E 밭일)도 그대로 쓴다.
+  // 터치 화면은 글자 없이 그림만 있는 작은 버튼, PC는 글자가 있는 버튼이다
+  // (2026-12-10에 PC에서는 버튼을 숨겼다가, 2026-12-12 사용자 요청으로 PC 버튼을 되살렸다)
+  const items: [string, string, () => void, Parameters<typeof button>[5]][] = [
+    ['talk', '말 걸기', talkButton, { icon: 'iconMessage', dark: true }],
+    ['atk', '공격', attackButton, { icon: 'iconSwords', dark: true }],
+    ['wait', '기다리기', waitButton, { icon: 'iconCheck', dark: true }],
   ];
-  if (canSleep()) items.unshift(['sleep', sleep, { icon: 'iconStamina', dark: true }]);
+  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', dark: true }]);
   let rx = BASE_W - 26; // 두루마리 독 왼쪽
   const waitRight = rx - 2; // 기다리기 버튼 오른쪽 끝 (밭일 버튼을 그 밑에 붙인다)
   for (let i = items.length - 1; i >= 0; i--) {
-    const [id, fn, o] = items[i];
-    rx -= buttonWidth('', o) + 2;
-    button(id, rx, actY, '', fn, o);
+    const [id, name, fn, base] = items[i];
+    const label = TOUCH_UI ? '' : name;
+    const o: Parameters<typeof button>[5] = TOUCH_UI ? base : { ...base, font: 7 as const };
+    rx -= buttonWidth(label, o) + 2;
+    button(id, rx, actY, label, fn, o);
   }
 
   const stairs = stairsHint();
@@ -705,7 +701,7 @@ function drawExploreBar() {
   const label = farmActionLabel();
   if (label) {
     // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다
-    const farmText = label;
+    const farmText = TOUCH_UI ? label : `${label} E`;
     const fw = buttonWidth(farmText, { font: 7 });
     const fx = waitRight - fw;
     const below = fx >= hotX + HOTBAR_W + 2;

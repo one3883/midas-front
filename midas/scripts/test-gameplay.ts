@@ -24,6 +24,9 @@ import { addItem, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, ITEM_NAM
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
+import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
+import { makeForestKing } from '../src/game/units/forestKing';
+import { makeBody } from '../src/game/units/body';
 import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
@@ -5615,6 +5618,186 @@ function awaitWaitForMoveReset() {
   other.name = otherName;
   Object.assign(f, fKeep);
   Object.assign(P, keep);
+}
+
+// 대장장이 무기·방어구와 [내 정보] 장비 칸 (rules/weapons.ts): 사기, 입기·벗기, 전투 공격, 방어구, 저장, 숲의 왕 기대값
+{
+  const smithW = G.npcs.find((n) => n.job === '대장장이' && !n.dead)!;
+  const keep = { inv: P.inv, money: G.money, story: P.story, form: P.form, gear: P.gear, body: JSON.parse(JSON.stringify(P.body)), smithMoney: smithW.home.money };
+  const freshInv = () => [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
+  const fillBag = () => {
+    for (const id of Object.keys(ITEM_NAMES).filter((id) => !GEAR_IDS.includes(id) && !['hoe', 'wateringCan', 'sickle', 'seed'].includes(id))) {
+      if (bagUsed(P.inv) >= BAG_SLOTS) break;
+      addItem(P.inv, id, 1);
+    }
+  };
+  P.form = undefined as unknown as typeof P.form;
+  if (P.story === 'ch1' || P.story === 'ch2') P.story = 'ch6' as typeof P.story;
+  P.inv = freshInv();
+  P.gear = undefined;
+  assert.equal(GEAR_IDS.length, 10, '무기 여섯·방어구 넷');
+  for (const id of GEAR_IDS) assert.ok(ITEM_NAMES[id] && hasItemIcon(id), `${id}는 이름과 그림이 있어야 함`);
+  for (const id of GEAR_IDS) assert.ok(!describeItem(id).includes('변환'), `${id} 설명에 '변환'이 없어야 함`);
+
+  // 사기: 돈이 모자라면 이유를 말하고 아무것도 바뀌지 않는다
+  G.money = GEAR.longsword.price - 1;
+  const poorW = buyGear(P, smithW, 'longsword');
+  assert.ok(!poorW.ok && poorW.msg.includes('돈이 모자란다') && poorW.msg.includes(`${GEAR.longsword.price}닢`), '돈이 모자라면 값을 말하고 사지 못해야 함');
+  assert.equal(countItem(P.inv, 'longsword'), 0);
+  // 가방이 차면 돈을 쓰지 않는다
+  G.money = 10000;
+  fillBag();
+  const fullW = buyGear(P, smithW, 'longsword');
+  assert.ok(!fullW.ok && fullW.msg === BAG_FULL_MSG, '가방이 차면 사지 못해야 함');
+  assert.equal(G.money, 10000, '가방이 차서 못 사면 돈을 쓰지 않아야 함');
+  P.inv = freshInv();
+  // 사면 돈은 대장장이 집으로 간다
+  const smithBefore = smithW.home.money;
+  const okW = buyGear(P, smithW, 'longsword');
+  assert.ok(okW.ok && okW.msg.includes('[내 정보] 장비 칸'), '롱소드를 사고 장비 칸을 알려 줘야 함');
+  assert.equal(G.money, 10000 - GEAR.longsword.price, '롱소드 값만큼 돈이 줄어야 함');
+  assert.equal(smithW.home.money, smithBefore + GEAR.longsword.price, '값은 대장장이 집 돈이 되어야 함');
+  assert.equal(countItem(P.inv, 'longsword'), 1);
+  assert.ok(buyGear(P, smithW, 'longsword').msg.includes('이미'), '같은 무기는 두 번 사지 않아야 함');
+  for (const id of GEAR_IDS.filter((id) => id !== 'longsword')) assert.ok(buyGear(P, smithW, id).ok, `${id}를 살 수 있어야 함`);
+
+  // 공격: 무기 칸이 비면 단검. 가방에 있기만 한 무기는 공격이 없다
+  const pF = () => mkFighter(P, 'p');
+  const names = () => attacksOf(pF()).map((a) => a.n);
+  assert.ok(names().includes('단검 찌르기'), '무기 칸이 비면 [단검 찌르기]');
+  for (const n of ['롱소드 베기', '대검 내려치기', '창 찌르기', '손도끼 찍기', '도리깨 후려치기', '도끼 내려찍기']) assert.ok(!names().includes(n), `들지 않은 무기의 [${n}]은 없어야 함`);
+
+  // 입기: 가방에서 빠지고 칸에 들어간다
+  const usedBefore = bagUsed(P.inv);
+  assert.ok(equipGear(P, 'longsword').ok, '롱소드를 들 수 있어야 함');
+  assert.equal(P.gear?.weapon, 'longsword');
+  assert.equal(countItem(P.inv, 'longsword'), 0, '든 무기는 가방에서 빠져야 함');
+  assert.equal(bagUsed(P.inv), usedBefore - 1, '가방 한 칸이 비어야 함');
+  assert.ok(names().includes('롱소드 베기') && !names().includes('단검 찌르기'), '롱소드를 들면 [롱소드 베기]만 나오고 단검 찌르기는 없어야 함');
+  assert.ok(buyGear(P, smithW, 'longsword').msg.includes('이미'), '들고 있는 무기도 다시 사지 않아야 함');
+  // 싸우는 중에는 바꾸지 못한다
+  const inFight = equipGear(P, 'spear', true);
+  assert.ok(!inFight.ok && inFight.msg.includes('싸우는 중'), '싸우는 중에는 들 수 없어야 함');
+  assert.equal(unequipGear(P, 'weapon', true).ok, false, '싸우는 중에는 벗을 수 없어야 함');
+  assert.equal(P.gear?.weapon, 'longsword');
+  // 새 무기 셋
+  const atkOf = (id: string) => { equipGear(P, id); return attacksOf(pF()); };
+  assert.ok(atkOf('handAxe').some((a) => a.n === '손도끼 찍기' && a.range === 1 && a.bleed === 1), '손도끼: 1칸, 출혈 1');
+  assert.equal(countItem(P.inv, 'longsword'), 1, '맞바꾼 롱소드는 가방으로 돌아와야 함');
+  assert.ok(atkOf('flail').some((a) => a.n === '도리깨 후려치기' && a.range === 1 && a.stun === 0.25), '쇠도리깨: 1칸, 기절 25%');
+  assert.ok(atkOf('battleAxe').some((a) => a.n === '도끼 내려찍기' && a.range === 1 && a.bleed === 2), '전투 도끼: 1칸, 출혈 2');
+  assert.ok(atkOf('spear').some((a) => a.n === '창 찌르기' && a.range === 2), '창: 2칸');
+  // 맞바꾸기는 가방이 차도 된다. 벗기는 가방이 차면 막힌다
+  fillBag();
+  assert.equal(bagUsed(P.inv), BAG_SLOTS);
+  assert.ok(equipGear(P, 'longsword').ok, '가방이 차도 맞바꾸기는 되어야 함');
+  assert.equal(countItem(P.inv, 'spear'), 1);
+  const stuck = unequipGear(P, 'weapon');
+  assert.ok(!stuck.ok && stuck.msg === BAG_FULL_MSG, '가방이 차면 벗지 않아야 함');
+  assert.equal(P.gear?.weapon, 'longsword');
+  P.inv = P.inv.slice(0, RELIC_FIRST).concat(P.inv.slice(RELIC_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
+  assert.ok(unequipGear(P, 'weapon').ok, '자리가 있으면 벗어야 함');
+  assert.ok(P.gear?.weapon === undefined && countItem(P.inv, 'longsword') === 1, '벗은 무기는 가방으로 돌아와야 함');
+
+  // 양손 무기와 방패
+  assert.ok(equipGear(P, 'longsword').ok && equipGear(P, 'plateShield').ok, '한손 무기일 때 방패를 들 수 있어야 함');
+  fillBag(); // 대검이 빠진 자리에는 롱소드가 들어가고, 방패를 넣을 데가 없다
+  const noRoom = equipGear(P, 'greatsword');
+  assert.ok(!noRoom.ok && P.gear?.shield === 'plateShield' && countItem(P.inv, 'greatsword') === 1, '가방이 차서 방패를 넣을 데가 없으면 대검을 들지 않아야 함');
+  P.inv = P.inv.slice(0, RELIC_FIRST).concat(P.inv.slice(RELIC_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
+  assert.ok(equipGear(P, 'greatsword').ok, '대검을 들 수 있어야 함');
+  assert.ok(P.gear?.shield === undefined && countItem(P.inv, 'plateShield') === 1, '대검을 들면 방패를 벗어 가방에 넣어야 함');
+  const shieldBlocked = equipGear(P, 'plateShield');
+  assert.ok(!shieldBlocked.ok && shieldBlocked.msg.includes('양손'), '대검을 든 채 방패를 들 수 없어야 함');
+  // 양손 무기에 한 팔이면 단검, 두 팔이 없으면 물어뜯기
+  assert.ok(names().includes('대검 내려치기') && names().includes('대검 휩쓸기'), '대검을 들면 내려치기·휩쓸기');
+  P.body.왼팔.hp = 0;
+  assert.ok(names().includes('단검 찌르기') && !names().includes('대검 내려치기'), '양손 무기에 한 팔이면 [단검 찌르기]');
+  assert.equal(weaponAttacks(P, 1), null);
+  P.body.오른팔.hp = 0;
+  assert.ok(names().includes('물어뜯기') && !names().includes('단검 찌르기'), '두 팔이 없으면 [물어뜯기]');
+  P.body = JSON.parse(JSON.stringify(keep.body));
+  equipGear(P, 'longsword');
+  P.body.왼팔.hp = 0;
+  assert.ok(names().includes('롱소드 베기'), '한손 무기는 한 팔로도 쓴다');
+  P.body = JSON.parse(JSON.stringify(keep.body));
+
+  // 방어구: 입은 것만 더한다
+  const bare = pF();
+  assert.deepEqual(armorBonus(P), { armor: 0, dodge: 0, moveMax: 0 }, '가방에 있기만 한 방어구는 효과가 없어야 함');
+  for (const id of ['plateHelm', 'plateArmor', 'plateBoots']) assert.ok(equipGear(P, id).ok, `${id}를 입을 수 있어야 함`);
+  const plated = pF();
+  assert.deepEqual(armorBonus(P), { armor: 4, dodge: -10, moveMax: -1 }, '투구+흉갑+장화: 갑옷 +4, 회피 −10, 이동 −1');
+  assert.equal(plated.armor, bare.armor + 4);
+  assert.equal(plated.dodge, Math.max(0, bare.dodge - 10));
+  assert.equal(plated.moveMax, Math.max(1, bare.moveMax - 1));
+  assert.ok(equipGear(P, 'plateShield').ok);
+  assert.equal(pF().dodge, Math.max(0, bare.dodge - 10) + 8, '방패를 들면 회피 +8');
+  // 괴물 몸·프롤로그 1장에는 더하지 않는다
+  P.form = 'twisted' as typeof P.form;
+  assert.equal(mkFighter(P, 'p').armor, 2, '괴물 몸은 방어구를 더하지 않아야 함');
+  P.form = undefined as unknown as typeof P.form;
+  const storyKeep = P.story;
+  P.story = 'ch1' as typeof P.story;
+  assert.equal(mkFighter(P, 'p').armor, 2, '프롤로그 1장 장군 몸은 방어구를 더하지 않아야 함');
+  P.story = storyKeep;
+
+  // 저장: 입은 장비가 그대로. P.gear가 없는 옛 저장은 단검·맨몸
+  const gearSnap = JSON.stringify(P.gear);
+  saveGame();
+  P.gear = undefined;
+  loadGame();
+  assert.equal(JSON.stringify(P.gear), gearSnap, '저장하고 불러와도 입은 장비가 그대로여야 함');
+  const oldSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete oldSave.P.gear;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(oldSave));
+  loadGame();
+  assert.equal(P.gear, undefined, '옛 저장은 장비가 없어야 함');
+  assert.ok(names().includes('단검 찌르기') && armorBonus(P).armor === 0, '옛 저장은 단검·맨몸');
+
+  // 숲의 왕을 잡을 만한가 (기대값, 치명타·막기·기절은 빼고 셈한다)
+  //   숲의 왕은 combat/ai.ts scoreAttack처럼 (평균 - 갑옷) × 명중이 가장 큰 붙어 치는 공격을 고른다.
+  //   주인공이 죽는 것은 머리·몸통이 0이 될 때다. 가장 많이 맞는 몸통(무게 35/99) 쪽 기대 피해로 본다.
+  const avgAfter = (dmg: [number, number], armor: number) => {
+    let t = 0;
+    for (let d = dmg[0]; d <= dmg[1]; d++) t += Math.max(0, d - armor);
+    return t / (dmg[1] - dmg[0] + 1);
+  };
+  const kingF = mkFighter(makeForestKing(), 'e');
+  const kingHp = makeForestKing().hp;
+  const incoming = (pf: ReturnType<typeof mkFighter>) => {
+    const atk = attacksOf(kingF).filter((a) => a.range === 1 && a.dmg[1] > 0)
+      .sort((a, b) => avgAfter(b.dmg, pf.armor) * b.acc - avgAfter(a.dmg, pf.armor) * a.acc)[0];
+    return (Math.max(0, atk.acc - pf.dodge) / 100) * avgAfter(atk.dmg, pf.armor);
+  };
+  const torsoShare = 35 / 99;
+  const torsoHp = makeBody().몸통.max;
+  const killRounds = (id: string) => Math.ceil(kingHp / Math.max(...GEAR[id].attacks!.filter((a) => !a.area).map((a) => (Math.max(0, a.acc - kingF.dodge) / 100) * avgAfter(a.dmg, kingF.armor))));
+  P.inv = freshInv();
+  P.gear = { weapon: 'longsword' };
+  const inBare = incoming(pF());
+  P.gear = { weapon: 'longsword', body: 'plateArmor' };
+  const inChest = incoming(pF());
+  P.gear = { weapon: 'longsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots', shield: 'plateShield' };
+  const inFull = incoming(pF());
+  const rounds = killRounds('longsword');
+  const report = `롱소드 ${rounds}차례, 몸통 기대 피해 맨몸 ${(rounds * inBare * torsoShare).toFixed(1)} / 흉갑 ${(rounds * inChest * torsoShare).toFixed(1)} / 다 입음 ${(rounds * inFull * torsoShare).toFixed(1)} (몸통 ${torsoHp})`;
+  assert.ok(rounds * inChest * torsoShare < torsoHp, `롱소드 + 흉갑만 입어도 버틸 만해야 함: ${report}`);
+  assert.ok(rounds * inBare * torsoShare >= torsoHp * 0.8, `롱소드 + 맨몸이면 위험해야 함: ${report}`);
+  assert.ok(inFull > 0, `다 입어도 숲의 왕 공격이 들어와야 함: ${report}`);
+  const others: Record<string, number> = {};
+  for (const id of GEAR_IDS.filter((id) => GEAR[id].attacks)) others[id] = killRounds(id);
+  const daggerBest = (Math.max(0, 85 - kingF.dodge) / 100) * avgAfter([3, 5], kingF.armor);
+  assert.ok(Math.ceil(kingHp / daggerBest) > 30, '단검만으로는 숲의 왕을 잡기 어려워야 함');
+  console.log('대장장이 무기로 숲의 왕:', report, '· 무기별 차례', others);
+
+  P.inv = keep.inv;
+  G.money = keep.money;
+  P.story = keep.story;
+  P.form = keep.form;
+  P.gear = keep.gear;
+  P.body = keep.body;
+  smithW.home.money = keep.smithMoney;
 }
 
 console.log('TEST SUITE PASSED:', {

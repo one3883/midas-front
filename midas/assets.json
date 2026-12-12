@@ -42,6 +42,12 @@
       "size": [816, 264],
       "note": "8x8 무기 아이콘. 단검 (48,24), 지팡이 (400~440,24)"
     },
+    "armorIcons": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Craftable_Item_Icons/Minifantasy_CraftingAndProfessionsArmorIcons.png",
+      "out": "ui/armor.png",
+      "size": [259, 264],
+      "note": "8x8 방어구 아이콘. 쇠 투구 (184,32), 쇠 흉갑 (184,80), 쇠 장화 (184,128), 쇠 방패 (184,224)"
+    },
     "icons": {
       "src": "Minifantasy_UI _Overhaul_v1.0/_Minifantasy_UI_Overhaul_Assets/_General_UI_Resources/Icons/_Icons.png",
       "out": "ui/icons.png",
@@ -140,6 +146,16 @@
     "itemWand": { "image": "weapons", "rect": [424, 24, 8, 8], "use": "번개 지팡이 (흰 보석 지팡이)" },
     "itemDagger": { "image": "weapons", "rect": [48, 24, 8, 8], "use": "단검" },
     "itemBow": { "image": "weapons", "rect": [680, 24, 8, 8], "use": "사냥활" },
+    "itemLongsword": { "image": "weapons", "rect": [136, 32, 8, 8], "use": "롱소드 (쇠 칼)" },
+    "itemGreatsword": { "image": "weapons", "rect": [488, 32, 8, 8], "use": "대검" },
+    "itemSpear": { "image": "weapons", "rect": [400, 32, 8, 8], "use": "창" },
+    "itemHandAxe": { "image": "weapons", "rect": [224, 32, 8, 8], "use": "손도끼" },
+    "itemFlail": { "image": "weapons", "rect": [312, 32, 8, 8], "use": "쇠도리깨" },
+    "itemBattleAxe": { "image": "weapons", "rect": [576, 32, 8, 8], "use": "전투 도끼" },
+    "itemPlateHelm": { "image": "armorIcons", "rect": [184, 32, 8, 8], "use": "판금 투구" },
+    "itemPlateArmor": { "image": "armorIcons", "rect": [184, 80, 8, 8], "use": "판금 흉갑" },
+    "itemPlateBoots": { "image": "armorIcons", "rect": [184, 128, 8, 8], "use": "판금 장화" },
+    "itemPlateShield": { "image": "armorIcons", "rect": [184, 224, 8, 8], "use": "판금 방패" },
     "itemBread": { "image": "recipes", "rect": [16, 40, 8, 8], "use": "빵" },
     "itemStew": { "image": "recipes", "rect": [24, 64, 8, 8], "use": "따뜻한 식사" },
     "itemEgg": { "image": "recipes", "rect": [16, 56, 8, 8], "use": "달걀" },
