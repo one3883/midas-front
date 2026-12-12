@@ -418,6 +418,20 @@ export const bakeryH = B.find(b => b.name === '빵집')!;
 export const clinicH = B.find(b => b.name === '의원')!;
 export const tailorShopH = B.find(b => b.name === '직물점')!;
 export const innH = B.find(b => b.name === '중앙 여관')!;
+/**
+ * 중앙 여관 홀 손님 의자(방 기준 칸 x, y, 탁자 쪽 dx). 생성기 scripts/build-walled-town.mjs TAVERN의
+ * put(CHAIR_R, tx-7, …)·put(CHAIR_L, tx+17, …)과 같은 자리다(tx = 24·96px, 의자 줄 63·90px). 탁자는 두 칸 너비라 건너편 의자는 x + 3·dx.
+ * 여관은 워프 방이라 map/furniture.ts가 가구를 놓지 않으므로 의자 자리를 여기 적는다. 생성기에서 의자를 옮기면 같이 고친다
+ */
+export const INN_CHAIRS: readonly (readonly [number, number, 1 | -1])[] = [
+  [2, 8, 1], [5, 8, -1], [11, 8, 1], [14, 8, -1],
+  [2, 11, 1], [5, 11, -1], [11, 11, 1], [14, 11, -1],
+];
+// 위 줄 의자 칸은 옛 돌집 방 소품 자리라 좌판(STALL)으로 막혀 있다. 손님이 앉도록 바닥으로 연다
+if (innH.warp) for (const [x, y] of INN_CHAIRS) {
+  const i = I(innH.warp.x + x, innH.warp.y + y);
+  if (tile[i] === STALL) tile[i] = FLOOR;
+}
 /** 낚시꾼의 집 (성 안 주인공 집 오른쪽. 낚시꾼은 해자에서 고기를 잡는다) */
 export const fishHouse = B.find(b => b.name === '낚시꾼의 집')!;
 if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);

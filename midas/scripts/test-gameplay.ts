@@ -107,6 +107,8 @@ import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdown
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, holdChat, startChat } from '../src/game/units/chat';
 import { meetChat } from '../src/game/village/lifeStories';
+import { innSeatChoices, innSeats, seatAt } from '../src/game/units/seats';
+import { retarget } from '../src/game/units/schedule';
 import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
@@ -6167,6 +6169,56 @@ function awaitWaitForMoveReset() {
   assert.equal(b.chat, undefined);
   assert.deepEqual(a.facing, [1, 0], '그래도 서로 한 번 돌아본다');
   assert.deepEqual(b.facing, [-1, 0]);
+}
+
+// 여관 손님은 탁자 양옆 의자에 앉아 건너편 사람과 마주본다 (units/seats.ts)
+{
+  initVillage();
+  P.story = 'free';
+  const seats = innSeats();
+  assert.ok(seats.length >= 6, `여관 홀에 의자가 여럿 있어야 함 (${seats.length})`);
+  // 의자 표는 생성기 TAVERN 방(17×17, 출구 8,15) 기준이다. 방이 바뀌면 이 확인이 먼저 깨진다
+  assert.deepEqual(innH.warp?.exit, [innH.warp!.x + 8, innH.warp!.y + 15], '여관 방 출구가 생성기 TAVERN과 같아야 의자 자리가 맞음');
+  for (const st of seats) {
+    assert.equal(st.across[0] - st.pos[0], 3 * st.face[0], '건너편 자리는 두 칸 탁자 너머 의자');
+    assert.ok(pass(st.pos[0], st.pos[1]), '의자 칸은 걸어 들어가 앉을 수 있어야 함 ' + st.pos);
+    assert.equal(seatAt(st.pos[0], st.pos[1])?.face[0], st.face[0]);
+  }
+  const pair = seats.find((st) => seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1]))!;
+  assert.ok(pair, '탁자 양쪽에 의자가 짝으로 있어야 함');
+  const guests = G.npcs.filter((n) => n.job !== '아이' && !n.outsider && !n.home.visitor && n.home !== innH).slice(0, 3);
+  const [a, friend, stranger] = guests;
+  for (const g of guests) {
+    [g.x, g.y] = innH.floors[0];
+    g.anchor = null;
+  }
+  const others = [a, friend, stranger];
+
+  // 아무도 없으면 빈 의자 전부가 후보
+  assert.equal(innSeatChoices(a, others).length, seats.length, '아무도 없으면 빈 의자 전부');
+  // 누가 앉아 있으면 그 건너편, 친한 사람이 있으면 그 건너편이 먼저
+  const strangerSeat = seats.find((st) => st !== pair && seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1]) && !(st.across[0] === pair.pos[0] && st.across[1] === pair.pos[1]))!;
+  [stranger.x, stranger.y] = strangerSeat.pos;
+  assert.deepEqual(innSeatChoices(a, others), [strangerSeat.across], '누군가 앉은 탁자의 건너편에 앉는다');
+  [friend.x, friend.y] = pair.across;
+  ensureNpcRel(a, friend.id, friend.name).score = 30;
+  ensureNpcRel(a, stranger.id, stranger.name).score = 0; // 처음 만든 마을에서 이미 친한 사이일 수 있다
+  assert.deepEqual(innSeatChoices(a, others), [pair.pos], '친한 사람이 앉은 탁자의 건너편이 먼저');
+  // 이미 앉아 있으면 그 자리
+  [a.x, a.y] = pair.pos;
+  assert.deepEqual(innSeatChoices(a, others), [pair.pos], '앉은 자리를 지킨다');
+  // 손님 일과로 자리를 고르면 그 의자가 목적지가 된다
+  [a.x, a.y] = innH.floors[0];
+  a.plan = { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 };
+  a.key = 'tavern';
+  const cand = innSeatChoices(a, G.npcs); // 마을의 다른 사람(여관 일가 등)도 홀에 있을 수 있어 실제 후보로 본다
+  retarget(a, false);
+  assert.ok(a.anchor && seatAt(a.anchor[0], a.anchor[1]) && cand.some((c) => c[0] === a.anchor![0] && c[1] === a.anchor![1]), '여관 손님은 의자를 목적지로 잡는다 ' + a.anchor);
+  // 의자가 다 차면 후보가 없다 (예전처럼 홀 바닥에 선다)
+  const crowd = G.npcs.filter((n) => !others.includes(n)).slice(0, seats.length);
+  crowd.forEach((n, k) => { [n.x, n.y] = seats[k].pos; });
+  [a.x, a.y] = innH.floors[0];
+  assert.deepEqual(innSeatChoices(a, [...others, ...crowd]), [], '의자가 다 차면 후보가 없다');
 }
 
 console.log('TEST SUITE PASSED:', {

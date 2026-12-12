@@ -42,6 +42,7 @@ import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
 import { holdChat } from './chat';
+import { isInnGuest, seatAt } from './seats';
 
 /** NPC가 곧은 방향 한 칸을 걷는 시간 (밀리초). 대각선은 √2배, 다리를 잃으면 2배 */
 const NPC_STEP_MS = 250;
@@ -1083,6 +1084,11 @@ export function stepNpc(n: Npc, h: number) {
   } else {
     if ((!n.anchor || cheb(n, { x: n.anchor[0], y: n.anchor[1] }) > 3) && G.tick % 8 === 0) retarget(n, false);
     processMarketArrival(n);
+  }
+  // 여관 의자에 앉은 손님은 탁자 쪽(건너편 사람)을 본다 (units/seats.ts)
+  if (!n.path.length && isInnGuest(n)) {
+    const seat = seatAt(n.x, n.y);
+    if (seat) n.facing = [seat.face[0], seat.face[1]];
   }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {
     removeNpc(n);
