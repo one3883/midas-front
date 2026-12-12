@@ -66,9 +66,10 @@ export function ownFarmCell(actor: Player, i: number): boolean {
   return tile[i] === FIELD && fieldOwner[i] >= 0 && B[fieldOwner[i]] === actor.home;
 }
 
+/** 바라보는 바로 앞 한 칸. 방향 값이 2 이상으로 들어와도 한 칸만 본다 */
 export function farmTarget(actor: Player) {
-  const x = actor.x + actor.facing[0];
-  const y = actor.y + actor.facing[1];
+  const x = actor.x + Math.sign(actor.facing[0]);
+  const y = actor.y + Math.sign(actor.facing[1]);
   return x < 0 || y < 0 || x >= W || y >= H ? -1 : I(x, y);
 }
 

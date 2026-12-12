@@ -38,6 +38,7 @@ import { PARTS } from '../units/body';
 import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { who } from '../units/people';
 import { houseName } from '../village/economy';
+import { awareOf } from '../village/awareness';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { animalNearP } from '../village/livestock';
 import { pocketCashOf } from '../village/storage';
@@ -46,6 +47,7 @@ import { addHit } from './hits';
 import { logLines, toastLines } from './log';
 import { objective, openObjectiveDialog } from './objective';
 import { moodLine, recentMemoryLine } from '../units/mood';
+import { activeSpeech } from '../units/speech';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
@@ -399,6 +401,12 @@ function drawToast() {
 }
 
 // ───────── 고른 유닛 정보 ─────────
+export function selectionSpeechLine(npc: Pick<Npc, 'speech' | 'x' | 'y'>, now: number, maxWidth: number): string {
+  const speech = activeSpeech(npc, now);
+  if (!speech || awareOf(npc.x, npc.y, 'sight') !== 'seen') return '';
+  return clip(`방금 한 말: ${speech.text.replace(/\s+/g, ' ').trim()}`, 7, maxWidth);
+}
+
 function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
@@ -414,8 +422,9 @@ function drawSelection() {
   const homeLine = hSum && npc ? `금고 ${npc.home.money}닢 · 품 ${pocketCashOf(npc)}닢 · 식량 ${hSum.days}일분${npc.home.hunger > 0 ? ` · 굶음(${npc.home.hunger})` : ''}` : '';
   // 기분과 그 까닭, 최근 겪은 일 (units/mood.ts). 기억은 길어서 두 줄까지 접는다
   const mood = npc ? moodLine(npc) : '';
+  const speechLine = npc ? selectionSpeechLine(npc, G.mins, W - 12) : '';
   const memRows = npc ? wrap(recentMemoryLine(npc), 7, W - 12).slice(0, 2) : [];
-  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + memRows.length;
+  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + memRows.length;
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
@@ -431,6 +440,10 @@ function drawSelection() {
     rowY += 9;
     if (mood) {
       text(clip(`기분: ${mood}`, 7, W - 12), x + 6, rowY, 7, INK);
+      rowY += 9;
+    }
+    if (speechLine) {
+      text(speechLine, x + 6, rowY, 7, INK);
       rowY += 9;
     }
     for (const [i, row] of memRows.entries()) {

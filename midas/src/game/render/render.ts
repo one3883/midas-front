@@ -6,7 +6,7 @@
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
-import type { FarmAnimal, Foe, Npc, NpcSpeech } from '../core/types';
+import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
@@ -30,18 +30,17 @@ import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
 import { drawPanels, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
-import { observing } from '../ui/observe';
 import { corners } from '../ui/assets';
-import { INK, lineH, text, textWidth, wrap } from '../ui/text';
+import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { boulderImg, decalImg, grassImg, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { layoutSpeech, MIN_SPEECH_MS } from './speechLayout';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
+import { playerRemarkFacing } from '../units/speech';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -57,10 +56,6 @@ function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: n
 type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
 const motion = new WeakMap<object, Motion>();
 const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 않고 바로 옮긴다
-const speechStarts = new WeakMap<NpcSpeech, number>();
-const firstSpeechDraw = new WeakMap<NpcSpeech, number>();
-const remainingSpeech = new Map<NpcSpeech, Npc>();
-
 const hints = new WeakMap<object, { start: number; end: number }>();
 /**
  * 방금 한 걸음이 start에 출발해 end에 도착하도록 미끄러지게 한다 (performance.now 기준 ms).
@@ -109,6 +104,12 @@ export function drawnPos(u: { x: number; y: number }, now = performance.now()) {
   return CB ? combatPose(u, pos, now) : pos;
 }
 
+// 4방향 그림은 좌우가 없으면 이전 좌우를, 위아래가 없으면 앞모습을 쓴다.
+function facingRow(fx: number, fy: number, previous: number): number {
+  const left = fx < 0 || (fx === 0 && (previous & 1) === 1);
+  return (fy < 0 ? 2 : 0) + (left ? 1 : 0);
+}
+
 function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }, now: number): { row: number; moving: boolean } {
   const m = track(u, now);
   let [fx, fy] = u.facing ?? [0, 0];
@@ -116,10 +117,7 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
     fx = m.fx || fx;
     fy = m.fy || fy;
   }
-  // 4방향(대각선) 그림: 좌우가 없으면 예전 좌우를, 위아래가 없으면 아래(앞모습)를 쓴다
-  const left = fx < 0 || (fx === 0 && (m.row & 1) === 1);
-  const up = fy < 0;
-  m.row = (up ? 2 : 0) + (left ? 1 : 0);
+  m.row = facingRow(fx, fy, m.row);
   return { row: m.row, moving: now - m.at < 260 };
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
@@ -522,12 +520,17 @@ export function render() {
       overlay(I(animal.x, animal.y), X, Y, S, false, true);
       continue;
     }
-    const { u, a, still } = item;
+    const { u, a, still, bubble } = item;
     if (!vis(u.x, u.y)) continue;
     const room = bidA[I(u.x,u.y)];
     if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
     const pose = poseOf(u as never, now);
     if (!a) continue;
+    const content = bubble?.kind === 'npc' ? npcBubbleOf(bubble.ref, G.mins, now) : bubble ? foeBubbleOf(bubble.ref, G.mins) : null;
+    if (!CB && bubble?.kind === 'npc' && content?.kind === 'emotion' && content.emotion === 'dots') {
+      const look = playerRemarkFacing(bubble.ref, P, G.mins);
+      if (look && (look[0] || look[1])) pose.row = facingRow(...look, pose.row);
+    }
     // 칸 사이를 미끄러지는 중이면 그 사이 자리에 그린다
     const d = drawnPos(u, now);
     const ud = 0.1 + (d.y + 0.5) * 0.001;
@@ -584,10 +587,7 @@ export function render() {
     }
     stage.setDepth(ud + 0.00005);
     overlay(I(u.x, u.y), X, Y, S, false, true);
-    if (item.bubble) {
-      const content = item.bubble.kind === 'npc' ? npcBubbleOf(item.bubble.ref, G.mins) : foeBubbleOf(item.bubble.ref, G.mins);
-      if (content) queuedBubbles.push({ x: d.x, y: d.y, ref: item.bubble.ref, content });
-    }
+    if (bubble && content) queuedBubbles.push({ x: d.x, y: d.y, ref: bubble.ref, content });
   }
   // ── 4½) 나무 우듬지·건물 지붕·장터 천막 Y-정렬 전경 ──
   stage.drawOverhead(camX, camY, cols, rows, S, inside, overheadTintOf, drawCentralInn ? innH.id : -1);
@@ -627,7 +627,7 @@ export function render() {
     } else if (iconCanvas) {
       ctx.drawImage(iconCanvas, ix + 1, iy + 1, 8, 8);
     }
-    if (b.tag && (G.sel === ref || (Math.hypot(ref.x - P.x, ref.y - P.y) <= 5 && z >= 2))) {
+    if ('kind' in ref && b.tag && (G.sel === ref || (Math.hypot(ref.x - P.x, ref.y - P.y) <= 5 && z >= 2))) {
       const tw = textWidth(b.tag, 7);
       const fitsLeft = bx - tw - 3 >= 2;
       const tx = fitsLeft ? bx - tw - 3 : Math.max(2, Math.min(BASE_W - tw - 4, bx));
@@ -638,58 +638,6 @@ export function render() {
     }
   };
   for (const qb of queuedBubbles) drawBubble(qb.x, qb.y, qb.ref, qb.content);
-  // 머리 위 글자 말풍선. 게임 시각으로 만료시키고, 관찰 중에는 그려 본 말만 잠시 더 표시한다.
-  const keepSpeech = observing();
-  const lh = lineH(7);
-  const speechTop = Math.max(53, 15 + 3 * (lh + 3)); // 미니맵과 상단 알림 최대 네 줄 아래
-  const speechItems: {
-    npc: Npc; speech: NpcSpeech; kind: NpcSpeech['kind']; started: number;
-    distance: number; headX: number; headY: number; lines: string[]; width: number; height: number;
-  }[] = [];
-  const queueSpeech = (n: Npc, sp: NpcSpeech) => {
-    if (!vis(n.x, n.y)) return;
-    const room = bidA[I(n.x, n.y)];
-    if (room >= 0 && room !== inside && tile[I(n.x, n.y)] !== DOOR) return;
-    const d = drawnPos(n, now);
-    const lines = wrap(sp.text, 7, 96);
-    speechItems.push({
-      npc: n, speech: sp, kind: sp.kind, started: sp.at ?? speechStarts.get(sp) ?? G.mins,
-      distance: Math.hypot(n.x - P.x, n.y - P.y),
-      headX: Math.round((d.x - camX) * S + S / 2), headY: Math.round((d.y - camY) * S),
-      lines, width: Math.max(...lines.map((l) => textWidth(l, 7))) + 6, height: lines.length * lh + 4,
-    });
-  };
-  for (const n of G.npcs) {
-    const sp = n.speech;
-    if (!sp) continue;
-    if (G.mins >= sp.until) {
-      delete n.speech;
-      continue;
-    }
-    if (G.mins < (sp.at ?? -Infinity)) continue;
-    if (sp.at === undefined && !speechStarts.has(sp)) speechStarts.set(sp, G.mins);
-    queueSpeech(n, sp);
-  }
-  if (!keepSpeech) remainingSpeech.clear();
-  for (const [sp, n] of remainingSpeech) {
-    if (now - firstSpeechDraw.get(sp)! >= MIN_SPEECH_MS || !G.npcs.includes(n)) {
-      remainingSpeech.delete(sp);
-    } else if (n.speech !== sp) {
-      queueSpeech(n, sp);
-    }
-  }
-  for (const { item, x, y, lifted } of layoutSpeech(speechItems, { width: BASE_W, height: BASE_H, top: speechTop })) {
-    if (keepSpeech && !firstSpeechDraw.has(item.speech)) {
-      firstSpeechDraw.set(item.speech, now);
-      remainingSpeech.set(item.speech, item.npc);
-    }
-    ctx.fillStyle = 'rgba(20,14,10,.82)';
-    ctx.fillRect(x, y, item.width, item.height);
-    if (!lifted && item.headX - 1 >= x && item.headX + 2 <= x + item.width) {
-      ctx.fillRect(item.headX - 1, y + item.height, 3, 3);
-    }
-    item.lines.forEach((line, i) => text(line, x + 3, y + 2 + i * lh, 7, INK));
-  }
   if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
   // 서쪽 외곽 소각로가 타는 동안 굴뚝 위로 연기가 피어오른다
   if ((G.crematorUntil ?? -1) > G.mins && vis(crematorium[0], crematorium[1])) {
@@ -731,7 +679,10 @@ export function render() {
   const usable = fieldDebris[tile[target]] || ownFarmCell(P, target) || (tool === 'wateringCan' && tile[target] === WELL);
   const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';
   if (target >= 0 && !CB && !G.dead && !P.gone && !pMonster() && (usable || farmTool)) {
-    const [x, y] = cellXY(target % W, Math.floor(target / W));
+    // 주인공 그림은 칸 사이를 미끄러지며 그려지므로(drawnPos), 테두리도 그려진 주인공 바로 앞 한 칸에 붙인다.
+    // 도착한 칸(P.x) 기준으로 그리면 걷는 동안 두 칸 앞에 떠 보인다
+    const me = drawnPos(P, now);
+    const [x, y] = cellXY(me.x + (target % W) - P.x, me.y + Math.floor(target / W) - P.y).map(Math.round);
     // 농사 도구를 들었으면 바라보는 칸을 흰색으로 칠한다: [땅 갈기]·[물 주기] 버튼이 이 칸에 쓰인다 (쓸 수 없는 칸은 옅게)
     if (farmTool) {
       ctx.fillStyle = usable ? 'rgba(255,255,255,.32)' : 'rgba(255,255,255,.12)';
@@ -742,10 +693,16 @@ export function render() {
   // 바라보는 바로 앞 칸에 사람이 서 있으면 흰 테두리: [말 걸기]가 그 사람에게 간다 (player/actions.ts talk)
   if (!CB && !G.dead && !P.gone && !G.sel) {
     const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !f.hidden));
-    if (faced && vis(faced.x, faced.y)) corners('White', (faced.x - camX) * S, (faced.y - camY) * S, S, S);
+    if (faced && vis(faced.x, faced.y)) {
+      const d = drawnPos(faced, now); // 그려진 자리에 붙인다 (걷는 중에 앞서 떠 보이지 않게)
+      corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
+    }
   }
   const sel = G.sel;
-  if (sel && vis(sel.x, sel.y) && !CB) corners('White', (sel.x - camX) * S, (sel.y - camY) * S, S, S);
+  if (sel && vis(sel.x, sel.y) && !CB) {
+    const d = drawnPos(sel, now);
+    corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
 
   // 자는 동안(player/sleepRun.ts): 지도를 어둡게 덮고 가운데에 'Z'를 띄운다. 위 HUD 시계는 밤이 흐르는 대로 돈다

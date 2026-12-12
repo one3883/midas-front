@@ -323,6 +323,7 @@ export interface NpcSpeech {
   until: number;
   at?: number;
   kind?: SpeechKind;
+  emotion?: 'angry'; // 시비 대사는 유효 시간 동안 화남 그림을 쓴다
 }
 
 export interface Npc {
@@ -386,7 +387,7 @@ export interface Npc {
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
   callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
   remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
-  speech?: NpcSpeech; // 머리 위 말풍선 (G.mins 기준)
+  speech?: NpcSpeech; // 고른 카드의 최근 발언과 말풍선 종류 (G.mins 기준)
   chatterToday?: { day: number; lines: string[] }; // 주민끼리 오늘 이미 띄운 대사
   // 작은 결점과 반전 (village/quirks.ts)
   keepsake?: { item: string; day: number; mentioned?: boolean; caught?: boolean }; // 퉁명한 사람이 간직한 주인공의 선물

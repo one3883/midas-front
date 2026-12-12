@@ -13,7 +13,9 @@ import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
 import { itemSpriteName } from '../ui/itemIcons';
+import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
+import { activeSpeech, playerRemarkFacing } from '../units/speech';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
@@ -303,26 +305,31 @@ export function emotionFallbackImg(e: EmotionKey): HTMLCanvasElement {
 }
 
 const ANIMAL_FOE_KINDS = new Set(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel', 'shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter']);
-const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'FLAME', 'CROSS', 'BARS', 'SWORD']);
+// 불꽃(보온석 관리인 순회 depot·round)은 늘 떠 있어 거슬린다는 사용자 요청으로 뺐다 (2026-12-12)
+const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'CROSS', 'BARS', 'SWORD']);
 
 /** 주민 머리 위 말풍선 내용 (전달할 감정·비상 사건이 있을 때만 표시) */
-export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
-  if (n.speech && nowMins >= (n.speech.at ?? -Infinity) && nowMins < n.speech.until) return null;
+export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | null {
   const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
   if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return e('ko');
-  if (n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return e('shock');
+  const speech = activeSpeech(n, nowMins);
+  if (speech?.kind === 'alarm' || n.alarm === 'foe' || n.alarm === 'tw' || n.key === 'alarm') return e('shock');
   if (n.alarm === 'corpse' || n.key === 'flee' || n.key === 'flee2' || ((n.scaredUntil ?? 0) > nowMins && n.path.length > 0)) {
     return e('fear');
   }
-  if (n.dramaState && n.dramaState.until > nowMins) {
-    if (n.dramaState.kind === 'brawl' || n.dramaState.kind === 'quarrel' || n.dramaState.kind === 'confront' || n.dramaState.kind === 'jealous') return e('angry');
-    if (n.dramaState.kind === 'apology') return e('sweat');
-    if (n.dramaState.kind === 'reconcile') return e('happy');
-    if (n.dramaState.kind === 'sided') return e('shock');
-    if (n.dramaState.kind === 'leaked') return e('sweat');
-  }
+  const drama = n.dramaState && n.dramaState.until > nowMins ? n.dramaState.kind : undefined;
+  if ((speech?.kind === 'event' && speech.emotion === 'angry') || drama === 'brawl' || drama === 'quarrel' || drama === 'confront' || drama === 'jealous') return e('angry');
+  if (drama === 'sided') return e('shock');
   if (n.attitude === '적대' || n.key === 'fight' || n.chaseP) return e('angry');
-  if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '변환' };
+  const partner = chatPartner(n);
+  if (partner) {
+    const firstSpeaker = Math.floor(nowMs / 1000) % 2 === 0;
+    return (n.id < partner.id) === firstSpeaker ? e('dots') : null;
+  }
+  if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
+  if (drama === 'apology' || drama === 'leaked') return e('sweat');
+  if (drama === 'reconcile') return e('happy');
+  if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };
   if ((n.trauma ?? 0) >= 65 || n.key === 'withdraw') return e('cry');
   if (n.key === 'hurt' || n.body.몸통.hp < n.body.몸통.max * 0.45) return e('sad');
   if ((n.key === 'sleep' || n.key === 'cvs') && n.path.length === 0) return e('sleepy');
@@ -332,7 +339,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0): BubbleContent | null {
 
   const ic = iconFor(n);
   if (ic && URGENT_ICONS.has(ic)) {
-    const tag = ic === 'SPARK' ? '변환' : ic === 'EXCL' ? '주의' : ic === 'CROSS' ? '치료' : ic === 'SWORD' ? '전투' : undefined;
+    const tag = ic === 'SPARK' ? '몸 바꾸기' : ic === 'EXCL' ? '주의' : ic === 'CROSS' ? '치료' : ic === 'SWORD' ? '전투' : undefined;
     return { kind: 'icon', icon: ic, tag };
   }
   return null;

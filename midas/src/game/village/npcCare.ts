@@ -20,6 +20,7 @@ import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { bondLabel } from '../units/relations';
 import { plan } from '../units/schedule';
+import { CARE_RANGE } from '../units/speech';
 import { callbackDue, takeCallbackLine } from './callbacks';
 import { villageLifeStarted } from './confidants';
 import { itemName, toneOf, type Tone } from './gifts';
@@ -36,8 +37,6 @@ type Stage = '아는 사이' | '친한 사이' | '가까운 사람';
 const REMARKS = remarkData as unknown as Record<Situation, Record<Stage, string[]>>;
 const CARE = careData as unknown as { giveFood: Record<Tone, string[]>; nothingToGive: string[] };
 
-/** 말을 거는 거리 (칸) */
-export const CARE_RANGE = 3;
 /** 말풍선이 떠 있는 시간 (게임 분) */
 export const SPEECH_MINS = 60;
 /** 마을 전체에서 누가 먼저 말을 건 뒤 다음 사람까지 쉬는 시간 (게임 분). 줄줄이 말을 걸면 귀찮다 */

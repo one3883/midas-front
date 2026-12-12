@@ -37,6 +37,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
+import { selectionSpeechLine } from '../src/game/ui/hud';
 import { layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
@@ -100,12 +101,12 @@ import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/rece
 import { emitSlander, emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam } from '../src/game/render/screen';
-import { layoutSpeech, MAX_SPEECH_ON_SCREEN } from '../src/game/render/speechLayout';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, holdChat, inChat, startChat } from '../src/game/units/chat';
+import { playerRemarkFacing } from '../src/game/units/speech';
 import { canSocializeNow, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
 import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
@@ -136,7 +137,7 @@ import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/v
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
 import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
 import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
-import { applyFarm } from '../src/game/rules/farming';
+import { applyFarm, farmTarget } from '../src/game/rules/farming';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
 import { downedActionLabel, downedTurn, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../src/game/village/downedHelp';
@@ -1382,6 +1383,14 @@ for (const h of [...houses, hideout]) {
   const hasPos = (p: [number, number]) => h.floors.some(([fx, fy]) => fx === p[0] && fy === p[1]);
   assert.ok(hasPos(s1.pantry), `${h.name}: 곳간 칸이 그 집 floors 안에 있어야 함`);
   assert.ok(hasPos(s1.chest), `${h.name}: 궤짝 칸이 그 집 floors 안에 있어야 함`);
+  if (h === hideout) continue; // 아무도 살지 않는 빈 움막
+  // 집마다 곳간(자루·통)과 금고(궤짝·옷장)가 눈에 보이는 가구로 놓여 있어야 한다 (map/furniture.ts placeStorage)
+  assert.ok([F_SACK, F_BARREL].includes(furn[I(...s1.pantry)]), `${h.name}: 곳간 자리에 자루나 통이 보여야 함`);
+  assert.ok([F_CHEST, F_WARDROBE].includes(furn[I(...s1.chest)]), `${h.name}: 금고 자리에 궤짝이 보여야 함`);
+  const room = h.upper ?? h.warp;
+  if (room) for (const p of [s1.pantry, s1.chest]) {
+    assert.ok(p[0] >= room.x && p[0] < room.x + room.w && p[1] >= room.y && p[1] < room.y + room.h, `${h.name}: 곳간·금고는 식구가 사는 방에 있어야 함`);
+  }
 }
 
 // 9.2 궤짝 저장/불러오기 유지 + 식구 저녁상이 궤짝 빵을 먹지 않음
@@ -2679,12 +2688,28 @@ const origBState = { key: bubbleNpc.key, alarm: bubbleNpc.alarm, speech: bubbleN
 bubbleNpc.speech = undefined;
 bubbleNpc.alarm = 'foe';
 assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '적 목격 비상 시 놀람 말풍선');
+const soloAlarm = { ...bubbleNpc, alarm: null, key: 'idle', speech: { kind: 'alarm' as const, text: '저기 봐!', at: G.mins, until: G.mins + 2 } };
+assert.equal(npcBubbleOf(soloAlarm, G.mins - 1), null, '외침 시작 전에는 놀람 그림이 없다');
+assert.deepEqual(npcBubbleOf(soloAlarm, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '혼자 외칠 때도 놀람 그림이 뜬다');
+assert.equal(npcBubbleOf(soloAlarm, G.mins + 2), null, '외침이 끝나면 놀람 그림도 숨긴다');
 bubbleNpc.alarm = null;
 bubbleNpc.key = 'f1';
 bubbleNpc.path = [];
 bubbleNpc.attitude = '중립';
 bubbleNpc.trauma = 0;
 assert.equal(npcBubbleOf(bubbleNpc, G.mins), null, '평소 특이사항 없는 일과 중엔 불필요한 말풍선을 띄우지 않아야 함');
+for (const k of ['depot', 'round']) {
+  bubbleNpc.key = k;
+  assert.equal(npcBubbleOf(bubbleNpc, G.mins), null, '보온석 관리인 순회(' + k + ')에는 불꽃 말풍선을 띄우지 않아야 함');
+}
+{ // 바라보는 방향 값이 2 이상이어도 농사 칸은 바로 앞 한 칸이다
+  const keepFacing = P.facing;
+  P.facing = [2, -3];
+  assert.equal(farmTarget(P), I(P.x + 1, P.y - 1), '농사 칸은 바로 앞 한 칸이어야 함');
+  P.facing = [0, 1];
+  assert.equal(farmTarget(P), I(P.x, P.y + 1), '아래를 보면 바로 아래 칸');
+  P.facing = keepFacing;
+}
 Object.assign(bubbleNpc, origBState);
 
 const bubbleBear = makeBear(P.x + 2, P.y);
@@ -2716,6 +2741,8 @@ while (hash01(loId, hiId, G.mins + 101) >= 0.48) G.mins += 20;
 const cRes = maybeConflictInEncounter(dA, dB, '장터 앞', dayOf());
 assert.ok(cRes === 'quarrel' || cRes === 'brawl', '원한 관계가 대면하면 결정적으로 시비 또는 난투가 벌어져야 함');
 assert.equal(dA.dramaState?.kind, cRes, '시비/난투 dramaState가 남아야 함');
+assert.equal(dA.speech?.emotion, 'angry', '실제 시비 대사에 화남 그림을 지정한다');
+assert.deepEqual(npcBubbleOf(dA, G.mins + 25), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '사건 표시가 먼저 끝나도 시비 대사가 유효하면 화남 그림을 쓴다');
 dA.speech = undefined;
 assert.deepEqual(npcBubbleOf(dA, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '시비 직후 분노 감정 말풍선이 떠야 함');
 const byRes = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
@@ -4265,30 +4292,33 @@ function awaitWaitForMoveReset() {
   assert.equal(G.lastChatterLogMins, lastWitness, '화면 안에 있어도 다른 방의 수다는 기록하지 않는다');
 }
 
-// 글자 말풍선은 순위를 지키면서 HUD 아래의 빈 자리를 쓴다.
+// 고른 주민 카드의 최근 발언은 유효한 동안만 한 줄로 그린다.
 {
-  const bounds = { width: 320, height: 180, top: 53 };
-  const base = { distance: 2, started: 10, headX: 28, headY: 110, width: 40, height: 15 };
-  const alarm = { ...base, kind: 'alarm' as const, headX: 270, distance: 20 };
-  const legacy = { ...base, headX: 220, distance: 10 };
-  const remark = { ...base, kind: 'remark' as const, headX: 170, distance: 0 };
-  const far = { ...base, kind: 'chatter' as const, headX: 28, distance: 8 };
-  const nearer = { ...base, kind: 'chatter' as const, headX: 70, started: 12 };
-  const earliest = { ...base, kind: 'chatter' as const, headX: 120, started: 2 };
-  const placed = layoutSpeech([far, nearer, legacy, remark, earliest, alarm], bounds);
-  assert.equal(placed.length, MAX_SPEECH_ON_SCREEN);
-  assert.deepEqual(placed.map((p) => p.item), [alarm, legacy, remark, earliest],
-    '비상, 종류 없는 사건, 인사 순으로 우선하고 동순위에서는 거리와 시작 시각을 본다');
-  assert.equal(layoutSpeech([far, nearer], bounds)[0].item, nearer, '먼저 시작했어도 멀면 뒤로 간다');
-
-  const high = { ...alarm, headX: 50 };
-  const low = { ...far, headX: 50 };
-  const [first, second] = layoutSpeech([low, high], bounds);
-  assert.equal(first.item, high);
-  assert.equal(second.item, low);
-  assert.ok(second.lifted && second.y + low.height <= first.y, '겹친 상자는 우선순위에 따라 위로 민다');
-  assert.deepEqual(layoutSpeech([low, high], { ...bounds, top: second.y + 1 }).map((p) => p.item), [high],
-    'HUD 아래에 공간이 없으면 다음 프레임을 기다린다');
+  const speech = { text: '저쪽을 봐.', at: 10, until: 12 };
+  const before = logLines.length;
+  const speaker = { x: P.x, y: P.y };
+  const oldCamera = [cam.camX, cam.camY] as const;
+  const oldGone = P.gone;
+  P.gone = false;
+  [cam.camX, cam.camY] = [speaker.x, speaker.y];
+  assert.equal(selectionSpeechLine(speaker, 10, 166), '');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 9, 166), '', '말하기 전에는 보이지 않는다');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 10, 166), '방금 한 말: 저쪽을 봐.');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 11, 166), '방금 한 말: 저쪽을 봐.');
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 12, 166), '', '만료 시각부터 숨긴다');
+  assert.equal(selectionSpeechLine({ ...speaker, speech: { text: '저쪽을 봐.', until: 12 } }, 10, 166), '방금 한 말: 저쪽을 봐.');
+  const clipped = selectionSpeechLine({ ...speaker, speech: { ...speech, text: '저기\n' + '아주 먼 곳에 누가 서 있어. '.repeat(20) } }, 10, 166);
+  assert.match(clipped, /^방금 한 말: 저기 .*…$/);
+  assert.ok(textWidth(clipped, 7) <= 166, '카드 안의 한 줄 폭을 넘지 않는다');
+  cam.camX += cam.cols + 2;
+  assert.equal(selectionSpeechLine({ ...speaker, speech }, 10, 166), '', '고른 주민이 화면 밖에 있으면 발언은 숨긴다');
+  const otherRoom = houses.find((h) => h.warp && h.floors.length && h.id !== bidA[I(P.x, P.y)])!;
+  const [x, y] = otherRoom.floors[0];
+  [cam.camX, cam.camY] = [x, y];
+  assert.equal(selectionSpeechLine({ x, y, speech }, 10, 166), '', '카메라에 잡혀도 다른 방의 직접 발언은 숨긴다');
+  [cam.camX, cam.camY] = oldCamera;
+  P.gone = oldGone;
+  assert.equal(logLines.length, before, '카드를 읽어도 기록을 추가하지 않는다');
 }
 
 // 실제로 소문을 건넨 대화에서만 주인공의 기록을 한 번 남긴다.
@@ -4829,6 +4859,16 @@ function awaitWaitForMoveReset() {
   const before = rumorLines();
   stepNpcCare();
   assert.ok(teller.speech?.text.includes('어제 일 들었어?'), '아침엔 어제 난 큰일을 먼저 꺼낸다');
+  const dir = D8.find(([dx, dy]) => bidA[I(teller.x + dx, teller.y + dy)] === bidA[I(teller.x, teller.y)] &&
+    canStep(teller.x, teller.y, teller.x + dx, teller.y + dy))!;
+  assert.ok(dir, '인사를 건넬 수 있는 같은 공간 한 칸');
+  [P.x, P.y] = [teller.x + dir[0], teller.y + dir[1]];
+  const facingBefore = [...(teller.facing ?? [])];
+  assert.deepEqual(playerRemarkFacing(teller, P, G.mins), dir, '아침 한마디는 가까운 주인공을 향해 그린다');
+  assert.deepEqual(npcBubbleOf(teller, G.mins), { kind: 'emotion', emotion: 'dots', tag: undefined });
+  assert.deepEqual(playerRemarkFacing(teller, { ...P, x: teller.x + 4 }, G.mins), undefined, '주인공이 멀어지면 화면 방향을 바꾸지 않는다');
+  assert.deepEqual(playerRemarkFacing(teller, P, teller.speech!.until), undefined, '인사가 끝나면 화면 방향을 바꾸지 않는다');
+  assert.deepEqual(teller.facing ?? [], facingBefore, '표시를 계산해도 실제 시야를 바꾸지 않는다');
   assert.equal(yesterday.playerHeard?.from, teller.id, '들은 것으로 남는다');
   assert.equal(rumorLines(), before + 1, '기록창 소문 한 줄');
   assert.equal(G.morningGossipDay, today);
@@ -6177,8 +6217,26 @@ function awaitWaitForMoveReset() {
   meetChat(a, b);
   assert.equal(a.chat?.withId, b.id, '둘 다 쉬는 중(여관 모임 포함)이면 멈춰 선다');
   assert.equal(b.chat?.withId, a.id);
+  const [first, second] = [a, b].sort((left, right) => left.id - right.id);
+  const bubblesAt = (ms: number) => [first, second].map((n) => npcBubbleOf(n, G.mins, ms));
+  const dots = { kind: 'emotion', emotion: 'dots', tag: undefined };
+  assert.deepEqual(bubblesAt(0), [dots, null], '두 주민 중 한 사람에게만 대화 그림을 띄운다');
+  assert.deepEqual(bubblesAt(999), [dots, null]);
+  assert.deepEqual(bubblesAt(1000), [null, dots], '현실 1초마다 화자를 바꾸며 평소 여관 음표도 숨긴다');
+  assert.deepEqual(bubblesAt(2000), [dots, null]);
+  const urgent = [
+    [{ ...first, body: { ...first.body, 머리: { ...first.body.머리, hp: 0 } } }, 'ko'],
+    [{ ...first, alarm: 'foe' as const }, 'shock'],
+    [{ ...first, key: 'flee2' }, 'fear'],
+    [{ ...first, key: 'fight' }, 'angry'],
+  ] as const;
+  for (const [npc, emotion] of urgent) {
+    const bubble = npcBubbleOf(npc, G.mins, 0);
+    assert.equal(bubble?.kind === 'emotion' && bubble.emotion, emotion, '급한 감정이 대화 그림보다 먼저 보인다');
+  }
   delete a.chat;
   delete b.chat;
+  assert.equal(npcBubbleOf(b, G.mins, 1000)?.kind, 'emotion', '대화가 끝나면 평소 그림을 보여 준다');
   a.facing = [-1, 0];
   b.facing = [1, 0];
   b.key = 'f1';
@@ -6482,6 +6540,42 @@ function awaitWaitForMoveReset() {
   assert.ok(!isDowned(carried.body), '의원까지 업어 오면 의원이 일으킨다');
   assert.ok(inClinic(carried), '의원 1층에 눕혔다');
   assert.equal(rescuer.rescueId, undefined, '데려다 준 뒤 하던 일로 돌아간다');
+
+  // 중앙 여관 바깥 문에 누운 사람은 건물 번호가 다른 보도에서도 바로 업을 수 있다
+  const innThreshold: Pos = [innH.door[0], innH.door[1] + 1];
+  knock(carried, ...innH.door);
+  [rescuer.x, rescuer.y] = innThreshold;
+  rescuer.rescueId = carried.id;
+  rescuer.key = 'rescue';
+  rescuer.path = [];
+  assert.notEqual(bidA[I(...innThreshold)], bidA[I(...innH.door)], '보도와 바깥 문은 건물 번호가 다르다');
+  assert.ok(canStep(...innThreshold, ...innH.door), '보도에서 바깥 문으로 직접 닿을 수 있다');
+  stepNpc(rescuer, 10);
+  assert.equal(carried.carriedBy, rescuer.id, '바깥 문 앞에서 구조가 멈추지 않는다');
+
+  // 문이 부서진 의원에 이미 도착했다면 대피 판단 전에 환자를 바닥에 눕힌다
+  const clinicFloor = floors.find(([x, y]) => pass(x, y))!;
+  knock(carried, ...clinicFloor);
+  [rescuer.x, rescuer.y] = clinicFloor;
+  rescuer.rescueId = carried.id;
+  rescuer.key = 'rescue';
+  carried.carriedBy = rescuer.id;
+  const clinicDoor = I(...clinicH.door);
+  assert.equal(doorHpAt(...clinicH.door), DOOR_MAX_HP, '수리된 의원 문으로 시작한다');
+  G.doorHp[clinicDoor] = 0;
+  assert.equal(doorHpAt(...clinicH.door), 0, '의원 문이 부서진 상태');
+  G.foes = [{ ...dogFoe, x: clinicH.door[0], y: clinicH.door[1] }];
+  [doctor.x, doctor.y] = outside;
+  stepNpc(rescuer, 10);
+  assert.equal(rescuer.rescueId, undefined, '부서진 문 대피로 이송 완료가 밀리지 않는다');
+  assert.equal(carried.carriedBy, undefined, '의원이 자리에 없어도 등에 업은 채로 기다리지 않는다');
+  assert.ok(waitingInClinic().includes(carried), '환자는 의원 1층에서 진료를 기다린다');
+  stepNpc(rescuer, 10);
+  assert.equal(rescuer.key, 'flee2', '환자를 내려놓은 다음 턴에는 대피한다');
+  onDuty({ herbHenbane: 1 });
+  assert.equal(treatInClinic(carried).result, 'revived', '돌아온 의원이 환자를 일으킨다');
+  delete G.doorHp[clinicDoor];
+  G.foes = [];
 
   // 5) 업은 사람이 쓰러지면 업힌 사람은 그 자리에 내려진다
   knock(b);

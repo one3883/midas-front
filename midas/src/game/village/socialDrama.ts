@@ -227,8 +227,8 @@ function playConflict(
       targetId: target.id,
       t: `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.`,
     });
-    actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
-    target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
+    actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
+    target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
     addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
     reportDisturbance('brawl', actor.x, actor.y,
       awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
@@ -246,8 +246,8 @@ function playConflict(
     deltaA: -6,
     deltaB: -8,
   });
-  actor.speech = { kind: 'event', text: lines[0], until: G.mins + 30 };
-  target.speech = { kind: 'event', text: lines[1], until: G.mins + 30 };
+  actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
+  target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
   emitWitnessedRumor({
     x: actor.x,
     y: actor.y,

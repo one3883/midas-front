@@ -16,7 +16,7 @@ import type { Building, Foe, Npc, Pos } from '../core/types';
 import { startCombat } from '../combat/combat';
 import { humanAttack } from '../combat/fieldCombat';
 import { DOOR_MAX_HP, doorHpAt, isDoorBroken } from '../map/doors';
-import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, pillarH, school } from '../map/map';
+import { B, EXIT_E, EXIT_W, I, W, bidA, crematorium, epass, guardH, indoor, innH, lordH, marketT, pass, pillarH, school, warpIn } from '../map/map';
 import { D8, bfs, canStep, cheb, clearLine, roadPath } from '../map/path';
 import { PLAYER_CARRIER, buryCorpse, burnCorpse, callableGuards, corpseById, corpseName, reportCorpse, startCarry } from '../map/corpses';
 import { advanceWalking, dropWalking, finishWalking, PLAYER_STEP_MS, readyToWalk, scheduleStep } from '../rules/movement';
@@ -417,7 +417,10 @@ function rescueDuty(n: Npc): boolean {
     stepTo(n, n.path.shift()!);
     return true;
   }
-  if (cheb(n, p) <= 1 && bidA[I(n.x, n.y)] === bidA[I(p.x, p.y)]) {
+  const patientCell = I(p.x, p.y);
+  // 바깥 문은 건물 번호가 붙지만, 보도에서도 문 칸에 누운 사람에게 손이 닿는다.
+  if (cheb(n, p) <= 1 && (bidA[I(n.x, n.y)] === bidA[patientCell] ||
+    (warpIn.has(patientCell) && canStep(n.x, n.y, p.x, p.y)))) {
     face(n, p.x - n.x, p.y - n.y);
     rescuerPickUp(n, p);
     return true;
@@ -536,6 +539,8 @@ function stepNpcTurn(n: Npc, h: number) {
     n.label = n.carriedBy !== undefined ? '업혀서 의원으로 간다' : '쓰러져 있다';
     return;
   }
+  // 이미 의원 바닥에 도착했으면 환자를 먼저 내려놓는다. 부서진 문 대피는 다음 턴에 이어진다.
+  if (n.rescueId !== undefined && isCarryingDowned(n) && inClinic(n) && rescueDuty(n)) return;
   if (n.transforming) { chatKeptThisTurn = true; return; } // 변환 중엔 움직이지 않는다
   // 다리를 잃으면 이동·일과는 두 턴에 한 번만 움직이지만, 이미 코앞(1칸)에 적이 붙은 철의 기사/전투원은 제자리에서 맞서 싸울 수 있다
   const meleeStand =
