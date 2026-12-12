@@ -21,7 +21,7 @@ import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { BIG_STUMP, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
 import { gatherFx } from '../player/gathering';
-import { placedChestAt } from '../player/placeables';
+import { machineBusy, placedChestAt } from '../player/placeables';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { dialogOpen, drawDialog } from '../ui/choice';
 import { drawEnding, endingOpen } from '../ui/endings';
@@ -38,7 +38,7 @@ import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
 import { playerRemarkFacing } from '../units/speech';
 import { SHEET } from './world';
@@ -427,6 +427,13 @@ export function render() {
     }
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
     if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
+    // 주인공이 놓은 작업대·용광로: 가운데 칸에서 한 번 그린다. 녹이는 중인 용광로는 불이 8프레임으로 흔들린다 (읽기만 한다)
+    if (G.placedMachines.length && (inside < 0 ? bidA[i] < 0 : bidA[i] === inside)) {
+      const m = G.placedMachines.find((pm) => pm.i === i);
+      if (m) {
+        standProp(machineImg(m.kind, machineBusy(m), Math.floor(performance.now() / 120)), X, Y, S, z, 0.1 + py * 0.001);
+      }
+    }
     const fu = furn[i];
     if (!fu || inside < 0 || bidA[i] !== inside) return;
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다

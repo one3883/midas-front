@@ -5,7 +5,8 @@
 // 적:   짐승·괴물 시트를 쓰고, 뒤틀린 자는 재질 색으로 물들인다.
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
-import type { Body, CarryBundle, Foe, Item, Npc, Player, RGB } from '../core/types';
+import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import { PLACEABLES } from '../player/placeables';
 import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
 import { B, bidA, vari } from '../map/map';
@@ -883,4 +884,21 @@ export function fishIconImg(kind: number): HTMLCanvasElement {
 export function fishRippleImg(frame: number): HTMLCanvasElement {
   const f = ((frame % 12) + 12) % 12;
   return (fishRippleCache[f] ||= cut('fishingNode', [f * 16, 0, 16, 8]));
+}
+
+
+// ───────── 주인공이 놓은 작업대·용광로 (player/placeables.ts) ─────────
+const machineCache: Record<string, HTMLCanvasElement> = {};
+/** 놓인 작업 자리 그림 (그림 자리는 player/placeables.ts PLACEABLES의 art·busyArt). busy면 일하는 그림의 frame번째.
+ *  그림이 아직 안 왔으면 캐시하지 않는다 */
+export function machineImg(kind: PlacedMachine['kind'], busy = false, frame = 0): HTMLCanvasElement {
+  const spec = PLACEABLES[kind];
+  const anim = busy ? spec.busyArt : undefined;
+  const f = anim ? frame % anim.frames : 0;
+  const key = `${kind}|${anim ? f : 'idle'}`;
+  if (machineCache[key]) return machineCache[key];
+  const [sheet, x, y, w, h] = anim ? [anim.sheet, anim.x + anim.step * f, anim.y, anim.w, anim.h] : spec.art!;
+  const c = cut(sheet, [x, y, w, h]);
+  if (SHEET[sheet]) machineCache[key] = c;
+  return c;
 }

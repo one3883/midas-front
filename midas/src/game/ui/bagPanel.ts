@@ -19,7 +19,8 @@ import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
-import { RECIPES, craft, missingIngredients } from '../rules/recipes';
+import { RECIPES, craft, missingIngredients, nearStation } from '../rules/recipes';
+import { TOOL_TIERS, isTierTool, tieredName, toolTier } from '../rules/tools';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
 import { addHit, drag, setDropHandler } from './hits';
@@ -28,7 +29,7 @@ import { log } from './log';
 import { playSfx } from './sfx';
 import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
-import { COMMON_PRICES, FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES } from '../rules/gathering';
+import { INGOT_PRICES, COMMON_PRICES, FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES } from '../rules/gathering';
 
 interface Entry { id: string; name: string; n: number; desc: string }
 
@@ -77,6 +78,14 @@ export function describeItem(id: string): string {
   if (FIBER_PRICES[id]) return `성 밖에서 뜯은 섬유 식물. 그 지역에서만 자라고 겨울에는 시든다. 재봉사에게 한 줌에 ${FIBER_PRICES[id]}닢에 팔 수 있다.`;
   if (HERB_PRICES[id]) return `성 밖 풀숲에서 뜯은 약초. 그 지역에서만 돋고 겨울에는 시든다. 의원에게 하나에 ${HERB_PRICES[id]}닢에 팔 수 있다.`;
   if (ORE_PRICES[id]) return `광맥을 캐서 얻은 광석. 그 지역에서만 난다. 대장장이에게 하나에 ${ORE_PRICES[id]}닢에 팔 수 있다.`;
+  if (INGOT_PRICES[id]) return `용광로에서 광석을 녹여 굳힌 주괴. 대장장이에게 하나에 ${INGOT_PRICES[id]}닢에 팔 수 있다.`;
+  if (isTierTool(id) && toolTier(P, id) > 0) {
+    const t = toolTier(P, id);
+    const what = id === 'hoe' ? `한 번에 가는 범위가 넓다(${TOOL_TIERS[t].hoe.shape === 'line' ? `앞으로 일직선 ${TOOL_TIERS[t].hoe.len}칸` : `앞 ${TOOL_TIERS[t].hoe.size}×${TOOL_TIERS[t].hoe.size}칸`})` : `날이 단단해 적게 쳐도 된다(타격력 ${TOOL_TIERS[t].power})`;
+    return `대장장이가 ${TOOL_TIERS[t].name}으로 벼린 연장. ${what}.${t < 3 ? ' 주괴 5개와 수수료를 가져가면 한 단계 더 벼린다.' : ''}`;
+  }
+  if (id === 'workbench') return '내가 짠 작업대. 손에 들고 집 안이나 집 둘레 빈 땅을 바라보며 [E]를 누르면 놓인다. 곁에서 용광로를 만든다.';
+  if (id === 'furnace') return '돌을 쌓아 만든 용광로. 손에 들고 집 둘레 바깥 빈 땅을 바라보며 [E]를 누르면 놓인다. 광석과 석탄을 넣으면 주괴가 나온다.';
   if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
@@ -171,7 +180,7 @@ function entries(): Entry[] {
     if (n > 0) e.push({ id, name: RELICS[id].name, n, desc: '' });
   }
   if (P.hair) e.push({ id: 'hair', name: '바꾼 머리카락', n: P.hair, desc: '' });
-  for (const s of P.inv) if (s.n > 0) e.push({ id: s.id, name: ITEM_NAMES[s.id] ?? s.id, n: s.n, desc: '' });
+  for (const s of P.inv) if (s.n > 0) e.push({ id: s.id, name: tieredName(P, s.id), n: s.n, desc: '' });
   // 의수는 내구도가 저마다 달라서 한 점씩 칸을 차지한다. 끼운 것도 여기서 보고 빼거나 기름을 먹인다
   ownedLimbs().forEach((l, i) => {
     e.push({ id: `limb:${i}`, name: `${LIMBS[l.id as LimbId].name}${l.on ? `(${l.on})` : ''}`, n: 1, desc: '' });
@@ -374,12 +383,15 @@ function drawCraftList(x: number, y: number, w: number, h: number) {
     known.forEach((r, i) => {
       const ry = y + i * ROW;
       const miss = missingIngredients(P, r.id);
-      const short = Object.keys(miss).length > 0;
+      const noStation = !!r.station && !nearStation(P, r.station);
+      const short = Object.keys(miss).length > 0 || noStation;
       if (short) ctx.globalAlpha = 0.5;
       if (hasItemIcon(r.result.item)) drawItemIcon(r.result.item, x, ry + 2);
       text(r.name, x + 12, ry + 1, 9, short ? INK : GOLD);
       const parts = Object.entries(r.ingredients).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${Math.min(countItem(P.inv, id), n)}/${n}`);
-      const need = short ? ` · ${Object.entries(miss).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${n}개 모자람`).join(', ')}` : '';
+      const lacks = Object.entries(miss).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${n}개 모자람`);
+      if (noStation) lacks.push(`${ITEM_NAMES[r.station!] ?? r.station} 곁에서 만들 수 있다`);
+      const need = short ? ` · ${lacks.join(', ')}` : '';
       text(clip(parts.join(', ') + need, 7, w - 60), x + 12, ry + 10, 7, short ? '#ff9070' : DIM);
       ctx.globalAlpha = 1;
       button(`bag-make-${r.id}`, x + w - 44, ry + 1, '만들기', () => {

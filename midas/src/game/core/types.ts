@@ -545,6 +545,8 @@ export interface Player {
   skyFrom?: Pos | null;
   fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
+  toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
+  toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
   gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
@@ -762,6 +764,15 @@ export interface PlacedChest {
   i: number; // 놓인 칸 번호
   money: number;
   items: Record<string, number>;
+}
+
+/** 주인공이 놓은 작업 자리: 작업대·용광로 (player/placeables.ts, rules/smelting.ts).
+ *  i는 가운데 칸이고, 양옆 한 칸씩 세 칸을 막는다. job은 용광로에 넣어 녹이는 중이거나 다 녹은 주괴:
+ *  out = 나올 주괴 id, readyAt = 다 녹는 때(G.mins). 다 녹았는지는 G.mins와 readyAt만 비교해 안다 */
+export interface PlacedMachine {
+  i: number;
+  kind: 'workbench' | 'furnace';
+  job?: { out: string; readyAt: number };
 }
 
 /** 가축 보유 가구 옆에 지어지는 마굿간·닭장 구역 */

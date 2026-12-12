@@ -23,6 +23,7 @@ import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES
 import { addItem, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
 import { canSpendStamina, trySpendStamina } from './stamina';
+import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
 
 export type GatherKind = LogTreeKind | BigTreeKind | OreKind | HerbKind | FlowerKind | FiberKind | 'boulder' | 'grass';
 /** 사서 쓰는 도구 */
@@ -82,6 +83,10 @@ export const LOG_PRICES: Record<string, number> = {
   logOak: 2, logPine: 2, logHickory: 3, logWillow: 3, logBirch: 4, logMaple: 5, logAncient: 6,
 };
 export const ORE_PRICES: Record<string, number> = { oreCoal: 3, oreTin: 4, oreCopper: 5, oreIron: 6 };
+/** 주괴 값 (닢). 용광로로 녹인 주괴(rules/smelting.ts)를 대장장이가 광석보다 비싸게 사 준다 */
+export const INGOT_PRICES: Record<string, number> = { ingotCopper: 26, ingotBronze: 32, ingotIron: 40 };
+/** 대장장이가 사는 것 (광석 + 주괴) */
+export const SMITH_BUYS: Record<string, number> = { ...ORE_PRICES, ...INGOT_PRICES };
 /** 약초 값 (닢). 의원이 약재로 사 준다. 한 번에 적게 나오는 것일수록 비싸다 */
 export const HERB_PRICES: Record<string, number> = { herbHenbane: 2, herbMushroom: 2, herbBelladonna: 4, herbPoppy: 4, herbMandrake: 5 };
 /** 꽃 아이템 (선물로 쓴다. village/gifts.ts) */
@@ -102,7 +107,7 @@ function cheapestFirst(prices: Record<string, number>): string[] {
  * 묶음 안의 재료는 서로 대신 쓴다. 철이 떨어져도 구리가 있으면 농기구를 만든다
  */
 export const ARTISAN_MATERIALS = {
-  tool: ['oreIron', 'oreCopper', 'oreTin'],
+  tool: ['ingotIron', 'ingotBronze', 'ingotCopper', 'oreIron', 'oreCopper', 'oreTin'], // 녹여 둔 주괴부터 쓴다
   forging: ['oreCoal'],
   carpentry: ['wood', 'stone', ...cheapestFirst(LOG_PRICES)],
   clinic: cheapestFirst(HERB_PRICES),
@@ -175,6 +180,11 @@ export function gatherCount(kind: GatherKind, key: number, day = dayOf()): numbe
 /** 큰 바위에서 덤으로 석탄이 나오나 (셋 중 하나꼴, 대상 칸과 날로 고정) */
 export const boulderCoal = (key: number, day = dayOf()) => hash01(key, day, 977) < 1 / 3;
 
+/** 그 연장 단계로 이 대상을 다 치기까지 칠 횟수: ceil(대상 횟수 / 타격력), 최소 1 (rules/tools.ts TOOL_TIERS) */
+export function hitsNeeded(kind: GatherKind, tier: ToolTier = 0): number {
+  return Math.max(1, Math.ceil(GATHER_INFO[kind].hits / TOOL_TIERS[tier].power));
+}
+
 /** 맨손으로 뜯는 것(약초·꽃)인가 */
 export const isHandPicked = (kind: GatherKind) => GATHER_INFO[kind].tool === 'hand';
 /** 꽃인가 */
@@ -236,9 +246,10 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
   if (!paid.ok) return fail(paid.message);
   const warning = paid.message;
   const n = (hits.get(target.key) ?? 0) + 1;
-  if (n < info.hits) {
+  const need = hitsNeeded(target.kind, toolTier(actor, info.tool));
+  if (n < need) {
     hits.set(target.key, n);
-    const msg = tree ? `도끼날이 ${info.name} 밑동에 박힌다. (${n}/${info.hits})` : `곡괭이가 ${J(info.name, '을', '를')} 때린다. 돌가루가 튄다. (${n}/${info.hits})`;
+    const msg = tree ? `도끼날이 ${info.name} 밑동에 박힌다. (${n}/${need})` : `곡괭이가 ${J(info.name, '을', '를')} 때린다. 돌가루가 튄다. (${n}/${need})`;
     return { status: 'done', message: msg, ...base, warning };
   }
   hits.delete(target.key);

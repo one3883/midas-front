@@ -16,6 +16,7 @@ import { noteMinorCrime } from '../village/federation';
 import { HIDDEN_ITEM_CAP, foodInfoOf, hasHouseSafe, houseSpots, lockDesc } from '../village/storage';
 import { BAG_FULL_MSG, ITEM_NAMES, countItem, hasRoom, removeItem } from './inventory';
 import { P } from './player';
+import { tieredName } from '../rules/tools';
 import { receive } from './pickup';
 
 export interface StorageHit {
@@ -169,7 +170,7 @@ export function openBoxPut(box: Box, title: string, verb: string, back: () => vo
   ];
   for (const s of P.inv) {
     if (s.n <= 0) continue;
-    const nm = ITEM_NAMES[s.id] ?? s.id;
+    const nm = tieredName(P, s.id);
     opts.push({
       label: `${nm} 1개 ${verb} (가진 것 ${s.n})`,
       disabled: full(),

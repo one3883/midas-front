@@ -866,6 +866,10 @@
       "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Woodwork/Minifantasy_CraftingAndProfessionsWoodworkProps.png",
       "out": "world/woodwork_props.png"
     },
+    "furnaceWorking": {
+      "src": "Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Blacksmith/Furnace/Minifantasy_CraftingAndProfessionsFurnaceWorking.png",
+      "out": "world/furnace_working.png"
+    },
     "castleProps": {
       "src": "Minifantasy_CastlesAndStrongholds_v.2.0/Minifantasy_CastlesAndStrongholds_Assets/Props/Props.png",
       "out": "world/castle_props.png"

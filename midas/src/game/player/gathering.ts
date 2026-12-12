@@ -26,6 +26,7 @@ const TOOL_NAME: Record<GatherTool, string> = { axe: '도끼', pickaxe: '곡괭�
 export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolean; msg: string } {
   const cost = TOOL_COST[tool];
   if (countItem(actor.inv, tool) > 0) return { ok: false, msg: `${TOOL_NAME[tool]}는 이미 있다.` };
+  if (actor.toolUpgrade?.tool === tool) return { ok: false, msg: `${TOOL_NAME[tool]}는 대장장이에게 맡겨 두었다.` };
   if (G.money < cost) return { ok: false, msg: `돈이 모자란다. ${TOOL_NAME[tool]}는 ${cost}닢이다.` };
   if (!hasRoom(actor.inv, tool)) return { ok: false, msg: BAG_FULL_MSG };
   G.money -= cost;

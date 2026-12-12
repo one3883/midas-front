@@ -63,12 +63,13 @@ import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { DOWNED_DAYS } from '../village/economy';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, shortageSaleTag, withShortageLine } from './gathering';
-import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
+import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
 import { inLake, noteWaterEdge } from '../units/lakeLife';
 import { nearAnyStorage, openAnyStorageMenu } from './storageMenu';
-import { openPlacedChestMenu, placedChestAt } from './placeables';
+import { TIER_TOOLS, TOOL_TIERS, UPGRADE_INGOTS, UPGRADE_OVERNIGHT, collectUpgrade, orderUpgrade, tieredName, toolTier, upgradeBlockReason, upgradeReady, type ToolTier } from '../rules/tools';
+import { openMachineMenu, openPlacedChestMenu, placedChestAt, placedMachineAt } from './placeables';
 import { canLearn, ingredientText, learnRecipe, learnableFrom, recipesTaughtBy } from '../rules/recipes';
 import { LOCKPICK_PRICE, buyLock, buyLockpick } from '../village/storage';
 import { exhausted } from './stamina';
@@ -358,6 +359,51 @@ export function openAnimalMenu(a: FarmAnimal) {
 }
 
 /** 장인 대화의 '제작법을 배운다' 선택지. 이 사람이 가르치는 제작법이 표(rules/recipes.ts)에 하나도 없으면 선택지가 없다 */
+/** 대장장이: 주괴 다섯 개와 수수료로 연장을 한 단계 벼린다. 맡긴 연장이 있으면 받는 줄만 (rules/tools.ts) */
+function upgradeOptions(n: Npc): ChoiceOption[] {
+  if (P.toolUpgrade) {
+    const ready = upgradeReady(P);
+    return [{
+      label: ready ? `맡긴 ${ITEM_NAMES[P.toolUpgrade.tool]}를 받는다` : `맡긴 ${ITEM_NAMES[P.toolUpgrade.tool]}는 내일 아침부터 받는다`,
+      disabled: !ready,
+      fn: () => {
+        const res = collectUpgrade(P);
+        if (res.ok) say(n, '“날 무게가 달라졌을 거야. 휘둘러 보면 알아.”');
+        log(res.msg);
+      },
+    }];
+  }
+  const tools = TIER_TOOLS.filter((t) => countItem(P.inv, t) > 0 && toolTier(P, t) < 3);
+  if (!tools.length) return [];
+  return [{ label: `연장을 벼린다 (주괴 ${UPGRADE_INGOTS}개 + 수수료)`, fn: () => openUpgradeMenu(n) }];
+}
+
+function openUpgradeMenu(n: Npc) {
+  const tools = TIER_TOOLS.filter((t) => countItem(P.inv, t) > 0 && toolTier(P, t) < 3);
+  choose(
+    `“어느 걸 벼려 줄까? 주괴 ${UPGRADE_INGOTS}개에 수수료는 따로야. 한 단계씩만 올린다.”`,
+    [
+      ...tools.map((t) => {
+        const next = (toolTier(P, t) + 1) as ToolTier;
+        const spec = TOOL_TIERS[next];
+        const why = upgradeBlockReason(P, t, next);
+        const head = `${tieredName(P, t)} → ${spec.name} ${ITEM_NAMES[t]} (${ITEM_NAMES[spec.ingot!]} ${UPGRADE_INGOTS}개 · ${spec.fee}닢)`;
+        return {
+          label: why ? `${head}: ${why}` : head,
+          disabled: !!why,
+          fn: () => {
+            const res = orderUpgrade(P, n, t, next);
+            if (res.ok) say(n, UPGRADE_OVERNIGHT ? '“두고 가. 내일 아침이면 날이 서 있을 거야.”' : '“자, 날 세웠다.”');
+            log(res.msg);
+          },
+        };
+      }),
+      { label: '그만둔다', fn: () => {} },
+    ],
+    n,
+  );
+}
+
 function recipeOptions(n: Npc): ChoiceOption[] {
   if (!recipesTaughtBy(n.job).length) return [];
   return [{ label: '제작법을 배운다', fn: () => openRecipeLessons(n) }];
@@ -597,11 +643,15 @@ export function talk() {
     // 곁(한 칸)에 놓아 둔 나무 상자 (player/placeables.ts)
     let placed: ReturnType<typeof placedChestAt>;
     for (let dy = -1; dy <= 1 && !placed; dy++) for (let dx = -1; dx <= 1 && !placed; dx++) placed = placedChestAt(I(P.x + dx, P.y + dy));
+    // 곁(한 칸)에 놓아 둔 작업대·용광로
+    let machine: ReturnType<typeof placedMachineAt>;
+    for (let dy = -1; dy <= 1 && !machine; dy++) for (let dx = -1; dx <= 1 && !machine; dx++) machine = placedMachineAt(I(P.x + dx, P.y + dy));
     if (cp) corpseMenu(cp, act);
     else if (nearCrematorium()) log('서쪽 무덤 옆 외곽 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
     else if (storageNear) openAnyStorageMenu(storageNear);
     else if (placed) openPlacedChestMenu(P, placed);
+    else if (machine) openMachineMenu(P, machine);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
     else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
     else if (!pMonster() && tryGatherOuter(() => act(armWorkExtra(P, '뒤지기')))) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
@@ -804,7 +854,7 @@ export function talk() {
                 },
               },
             ]),
-        ...(countItem(P.inv, 'axe') > 0
+        ...(countItem(P.inv, 'axe') > 0 || P.toolUpgrade?.tool === 'axe'
           ? []
           : [
               {
@@ -888,7 +938,7 @@ export function talk() {
     choose(withShortageLine(`“${l}”`, n), [
       { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (자물쇠 · 납품)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },
       // 대장장이: 곡괭이를 팔고, 외곽에서 캐 온 광석을 사 준다 (player/gathering.ts)
-      ...(n.job === '대장장이' && countItem(P.inv, 'pickaxe') === 0
+      ...(n.job === '대장장이' && countItem(P.inv, 'pickaxe') === 0 && P.toolUpgrade?.tool !== 'pickaxe'
         ? [{
             label: `곡괭이를 산다 (${TOOL_COST.pickaxe}닢)`,
             fn: () => {
@@ -909,16 +959,17 @@ export function talk() {
             },
           }]
         : []),
-      ...(n.job === '대장장이' && hasAny(P, ORE_PRICES)
+      ...(n.job === '대장장이' && hasAny(P, SMITH_BUYS)
         ? [{
-            label: `광석을 판다${shortageSaleTag(n)}`,
+            label: `광석·주괴를 판다${shortageSaleTag(n)}`,
             fn: () => {
-              const res = sellGathered(P, n, ORE_PRICES, '광석');
+              const res = sellGathered(P, n, SMITH_BUYS, '광석이나 주괴');
               if (res.ok) say(n, '“쇠붙이 녹일 거리가 생겼군.”');
               log(res.msg);
             },
           }]
         : []),
+      ...(n.job === '대장장이' ? upgradeOptions(n) : []),
       ...recipeOptions(n),
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),

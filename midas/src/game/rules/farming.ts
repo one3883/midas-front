@@ -9,6 +9,7 @@ import type { Player } from '../core/types';
 import { addItem, BAG_FULL_MSG, hasRoom, ITEM_NAMES, RELIC_FIRST } from '../player/inventory';
 import { hash01 } from '../core/random';
 import { canSpendStamina, trySpendStamina } from './stamina';
+import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
 
 export const CAN_CAPACITY = 6;
 export type FarmTool = 'hoe' | 'wateringCan' | 'seed' | 'sickle';
@@ -73,6 +74,35 @@ export function farmTarget(actor: Player) {
   return x < 0 || y < 0 || x >= W || y >= H ? -1 : I(x, y);
 }
 
+/** 괭이 단계가 한 번에 미치는 칸들 (바라보는 방향으로, 가까운 칸부터). 기본은 앞 한 칸 (rules/tools.ts TOOL_TIERS) */
+export function hoeCells(actor: Player, tier: ToolTier = toolTier(actor, 'hoe')): number[] {
+  const fx = Math.sign(actor.facing[0]);
+  const fy = Math.sign(actor.facing[1]);
+  if (!fx && !fy) return [];
+  const reach = TOOL_TIERS[tier].hoe;
+  const len = reach.shape === 'line' ? reach.len : reach.size;
+  const side = reach.shape === 'square' ? reach.size >> 1 : 0;
+  // 옆으로 퍼지는 방향: 바라보는 방향에 수직
+  const sx = Math.abs(fy);
+  const sy = Math.abs(fx);
+  const out: number[] = [];
+  for (let k = 1; k <= len; k++) {
+    for (let l = -side; l <= side; l++) {
+      const x = actor.x + fx * k + sx * l;
+      const y = actor.y + fy * k + sy * l;
+      if (x >= 0 && y >= 0 && x < W && y < H) out.push(I(x, y));
+    }
+  }
+  return out;
+}
+
+/** 괭이로 갈 수 있는 칸인가: 내 밭이고, 맨흙이고, 잔해·작물이 없다 (길·벽·작물은 건너뛴다) */
+export const canTillCell = (actor: Player, i: number) =>
+  i >= 0 && ownFarmCell(actor, i) && !fieldDebris[tile[i]] && farmSoil[i] === BARE && !plantKind[i];
+
+/** 괭이로 n칸을 갈 때 드는 기력: 칸마다 2에 단계 배수를 곱하고 반올림한다 (최소 1) */
+export const hoeStaminaCost = (n: number, tier: ToolTier) => Math.max(1, Math.round(2 * n * TOOL_TIERS[tier].hoeStamina));
+
 /**
  * 밭일 한 번. dry = true면 아무것도 바꾸지 않고(기력도 쓰지 않고) 할 수 있는지만 본다.
  * 플레이어는 먼저 dry로 확인하고, 0.5초 동작(player/farmWork.ts) 뒤에 진짜로 한다 (player/farming.ts)
@@ -103,6 +133,14 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     const n = 1 + Math.floor(hash01(i, dayOf(), 811) * 2);
     addItem(actor.inv, debris.item, n);
     return done(`${debris.cleared} ${ITEM_NAMES[debris.item]} ${n}${J(debris.unit, '을', '를')} 얻었다.`);
+  } else if (tool === 'hoe' && toolTier(actor, 'hoe') > 0 && hoeCells(actor).some((c) => canTillCell(actor, c))) {
+    // 벼린 괭이: 범위 안의 갈 수 있는 칸을 한 번에 간다. 길·벽·작물·잔해 칸은 건너뛴다 (잔해 걷어내기는 앞 한 칸만, 위 갈래)
+    const tier = toolTier(actor, 'hoe');
+    const cells = hoeCells(actor, tier).filter((c) => canTillCell(actor, c));
+    if (!pay(hoeStaminaCost(cells.length, tier), '밭일')) return fail(warning);
+    if (dry) return done('');
+    for (const c of cells) tillSoilCell(c, G.weather);
+    return done(cells.length > 1 ? `괭이로 고랑 ${cells.length}칸을 한 번에 냈다.` : '괭이로 흙을 뒤집어 고랑을 냈다.');
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
     if (dry) return done('');

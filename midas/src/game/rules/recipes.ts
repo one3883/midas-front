@@ -2,12 +2,14 @@
 // 제작법은 코드 분기가 아니라 아래 RECIPES 표 하나로 정한다. 새 제작법은 표에 한 줄을 더하면 된다
 // (새 물건이면 player/inventory.ts ITEM_NAMES 이름과 ui/itemIcons.ts 그림도 더한다).
 // 여기 함수들은 화면을 모른다. 결과({ ok, msg })만 돌려주고, 말풍선·기록은 부르는 쪽(player/actions.ts, ui/bagPanel.ts)이 한다.
-// 나중에 더할 후보: 작업대(station 'workbench'), 화덕, 울타리, 허수아비, 큰 상자.
+// 작업 자리(station)가 있는 제작법은 그 자리(놓인 작업대 등, G.placedMachines)가 2칸 안에 있어야 만든다.
+// 나중에 더할 후보: 화덕, 울타리, 허수아비, 큰 상자.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Player } from '../core/types';
+import { W } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from '../player/inventory';
 
 export interface Recipe {
@@ -24,8 +26,8 @@ export interface Recipe {
   ingredients: Record<string, number>;
   /** 만들면 나오는 것 */
   result: { item: string; n: number };
-  /** 곁에 있어야 하는 작업 자리 (아직 쓰는 제작법 없음) */
-  station?: string;
+  /** 곁(STATION_REACH칸 안)에 놓여 있어야 하는 작업 자리 (G.placedMachines의 kind) */
+  station?: 'workbench' | 'furnace';
   /** 땅이나 방바닥에 놓을 수 있는 물건인가 (player/placeables.ts) */
   placeable?: boolean;
   /** 가르쳐 줄 때 장인이 하는 말 */
@@ -34,7 +36,18 @@ export interface Recipe {
 
 export const RECIPES: Record<string, Recipe> = {
   chest: { id: 'chest', name: '나무 상자', teacher: '목수', learnCost: 30, ingredients: { wood: 10 }, result: { item: 'chest', n: 1 }, placeable: true, teachLine: '“판자 열 장이면 돼. 모서리는 엇갈려 끼워야 무게를 버티지.”' },
+  workbench: { id: 'workbench', name: '작업대', teacher: '목수', learnCost: 40, ingredients: { wood: 20, stone: 5 }, result: { item: 'workbench', n: 1 }, placeable: true, teachLine: '“다리는 짧게, 판은 두껍게. 망치질에 흔들리면 작업대가 아니야.”' },
+  furnace: { id: 'furnace', name: '용광로', teacher: '대장장이', learnCost: 120, requires: { recipes: ['workbench'] }, ingredients: { stone: 25, oreCoal: 5 }, result: { item: 'furnace', n: 1 }, station: 'workbench', placeable: true, teachLine: '“바닥에 돌을 두 겹 깔아. 불은 아래로 새면 끝이야.”' },
 };
+
+/** 작업 자리가 이만큼(가로·세로 큰 쪽) 안에 있어야 그 자리를 쓰는 제작법을 만든다 */
+export const STATION_REACH = 2;
+const STATION_NAME: Record<string, string> = { workbench: '작업대', furnace: '용광로' };
+
+/** 이 사람 곁에 그 작업 자리가 놓여 있나 */
+export function nearStation(actor: { x: number; y: number }, kind: string): boolean {
+  return G.placedMachines.some((m) => m.kind === kind && Math.max(Math.abs((m.i % W) - actor.x), Math.abs(((m.i / W) | 0) - actor.y)) <= STATION_REACH);
+}
 
 export interface RecipeResult {
   ok: boolean;
@@ -102,6 +115,7 @@ export function craft(actor: Player, id: string): RecipeResult {
   const r = RECIPES[id];
   if (!r) return { ok: false, msg: '그런 제작법은 없다.' };
   if (!knows(actor, id)) return { ok: false, msg: `${r.name} 만드는 법을 모른다.` };
+  if (r.station && !nearStation(actor, r.station)) return { ok: false, msg: `${J(r.name, '은', '는')} 놓아 둔 ${STATION_NAME[r.station] ?? r.station} 곁에서만 만든다.` };
   const miss = missingIngredients(actor, id);
   if (Object.keys(miss).length) {
     return { ok: false, msg: `재료가 모자란다: ${Object.entries(miss).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}개 더`).join(', ')}.` };

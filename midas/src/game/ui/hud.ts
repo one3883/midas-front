@@ -19,7 +19,7 @@ import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
 import { fishing, fishingActive, fishingSpot } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
-import { ITEM_NAMES, SEED_ITEMS, countItem, slotEmpty } from '../player/inventory';
+import { SEED_ITEMS, countItem, slotEmpty } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
 import { FULL_MAX } from '../player/hunger';
@@ -29,6 +29,7 @@ import { drawItemIcon } from './itemIcons';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
 import { canSleep, sleep } from '../player/stamina';
+import { tieredName } from '../rules/tools';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
@@ -649,7 +650,7 @@ function drawHotbar(x: number, y: number): number {
   let name = '';
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
-  else if (held) name = (held.id === 'seed' ? '씨앗' : ITEM_NAMES[held.id] ?? held.id) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
+  else if (held) name = (held.id === 'seed' ? '씨앗' : tieredName(P, held.id)) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
   if (name) pillText(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 18, 7, carried ? GOLD : INK);
   return x + HOTBAR_W;
 }

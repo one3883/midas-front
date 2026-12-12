@@ -12,6 +12,8 @@ import { FISH_MAP } from '../village/fishing';
 import { SHEET, canvas, recolor } from '../render/world';
 import { lazyImage, sprite, type SpriteName } from './assets';
 import { hasPixelIcon, pixelIcon } from './pixelIcons';
+import { P } from '../player/player';
+import { TOOL_TIERS, isTierTool, toolTier } from '../rules/tools';
 
 const FISH_SHEET_RECTS: Record<string, [number, number, number, number]> = {
   bait: [8, 8, 8, 8],
@@ -78,7 +80,29 @@ const COMMON_ICON: Record<string, readonly [string, number, number, number, numb
   stone: ['craftMining', 9, 114, 6, 5],
   fiberGrass: ['plainsProps', 80, 51, 8, 5],
   chest: ['cityProps', 200, 93, 16, 11], // 나무 상자: 가구 F_CHEST 그림을 줄여 그린다
+  workbench: ['woodworkProps', 135, 13, 21, 14], // 작업대: 놓았을 때 그림을 줄여 그린다
+  furnace: ['blacksmithProps', 39, 5, 18, 25], // 용광로: 불 꺼진 용광로 그림을 줄여 그린다
 };
+/** 주괴 아이콘: Mining 시트 광석 아래 y=120 줄의 7×8 그림. 청동은 그림이 없어 구리 주괴를 누렇게 물들인다 */
+const INGOT_ICON_X: Record<string, number> = { ingotIron: 57, ingotCopper: 73, ingotBronze: 73 };
+const INGOT_TINT: Record<string, (r: number, g: number, b: number) => [number, number, number]> = {
+  ingotBronze: (r, g, b) => [r * 0.85, Math.min(255, g * 0.95 + 10), b * 0.55],
+};
+const barIcons = new Map<string, HTMLCanvasElement>();
+function barIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: number } | null {
+  const sheet = SHEET.craftMining;
+  if (!sheet) return null;
+  const tint = INGOT_TINT[id];
+  if (!tint) return { im: sheet, sx: INGOT_ICON_X[id] };
+  let c = barIcons.get(id);
+  if (!c) {
+    const [cv, g] = canvas(7, 8);
+    g.drawImage(sheet, INGOT_ICON_X[id], 120, 7, 8, 0, 0, 7, 8);
+    c = recolor(cv, tint);
+    barIcons.set(id, c);
+  }
+  return { im: c, sx: 0 };
+}
 /** 광석 소지품 아이콘: Mining 시트(world/craft_mining.png) y=114 줄의 6×5 그림 */
 const ORE_ICON_X: Record<string, number> = { oreCoal: 25, oreTin: 41, oreIron: 57, oreCopper: 73 };
 /** 약초 아이콘 x (Potion Herbs 시트 y=64 줄, 8×8) */
@@ -107,22 +131,44 @@ function logIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: nu
 export const itemSpriteName = (id: string): SpriteName | undefined => SPRITE_OF[id];
 
 /** 이 아이템에 그릴 그림이 있나 */
-export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
+export const hasItemIcon = (id: string) => id in SPRITE_OF || id in CROP_CELL || id in FISH_SHEET_RECTS || id in LOG_ICON_X || id in ORE_ICON_X || id in INGOT_ICON_X || id in HERB_ICON_X || id in FLOWER_ICON_X || id in FIBER_ICON_X || id in COMMON_ICON || hasPixelIcon(id);
+
+/** 벼린 연장(구리·청동·철)은 아이콘 오른쪽 아래에 단계 색 점을 얹는다 (원본에 단계별 도끼·곡괭이 그림이 없어서) */
+function tierDot(id: string, x: number, y: number) {
+  if (!isTierTool(id)) return;
+  const color = TOOL_TIERS[toolTier(P, id)].color;
+  if (!color) return;
+  const X = Math.round(x) + 5;
+  const Y = Math.round(y) + 5;
+  ctx.fillStyle = '#1a1410';
+  ctx.fillRect(X, Y, 4, 4);
+  ctx.fillStyle = color;
+  ctx.fillRect(X + 1, Y + 1, 2, 2);
+}
 
 /** 아이템 아이콘을 (x, y)에 8×8로 그린다. 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
-  if (SPRITE_OF[id]) return sprite(SPRITE_OF[id], x, y);
+  if (SPRITE_OF[id]) {
+    sprite(SPRITE_OF[id], x, y);
+    tierDot(id, x, y);
+    return;
+  }
   const fRect = FISH_SHEET_RECTS[id];
   if (fRect) {
     const im = SHEET.fishIcons ?? lazyImage('world/fish_icons.png');
     if (im) ctx.drawImage(im, fRect[0], fRect[1], fRect[2], fRect[3], Math.round(x), Math.round(y), 8, 8);
     return;
   }
+  if (id in INGOT_ICON_X) {
+    const b = barIcon(id);
+    if (b) ctx.drawImage(b.im, b.sx, b.sx ? 120 : 0, 7, 8, Math.round(x), Math.round(y), 7, 8);
+    return;
+  }
   const common = COMMON_ICON[id];
   if (common) {
     const [key, sx, sy, sw, sh] = common;
     const im = SHEET[key];
-    const k = Math.min(1, 10 / sw); // 칸보다 큰 그림(가구)은 폭 10에 맞춰 줄인다
+    const k = Math.min(1, 10 / sw, 10 / sh); // 칸보다 큰 그림(가구)은 폭·높이 10 안에 맞춰 줄인다
     const dw = Math.round(sw * k);
     const dh = Math.round(sh * k);
     if (im) ctx.drawImage(im, sx, sy, sw, sh, Math.round(x + (8 - dw) / 2), Math.round(y + (8 - dh) / 2), dw, dh);
