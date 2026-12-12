@@ -107,7 +107,7 @@ import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdown
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, holdChat, startChat } from '../src/game/units/chat';
 import { meetChat } from '../src/game/village/lifeStories';
-import { innSeatChoices, innSeats, seatAt } from '../src/game/units/seats';
+import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
 import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
@@ -6219,6 +6219,20 @@ function awaitWaitForMoveReset() {
   crowd.forEach((n, k) => { [n.x, n.y] = seats[k].pos; });
   [a.x, a.y] = innH.floors[0];
   assert.deepEqual(innSeatChoices(a, [...others, ...crowd]), [], '의자가 다 차면 후보가 없다');
+  // 앉은 그림: 의자에 닿아 멈춘 손님만 앉은 것으로 본다 (render/render.ts가 다리를 잘라 그린다)
+  [a.x, a.y] = pair.pos;
+  a.path = [];
+  assert.ok(isSeated(a), '의자에 멈춘 여관 손님은 앉아 있다');
+  a.path = [[pair.pos[0], pair.pos[1] + 1]];
+  assert.ok(!isSeated(a), '의자를 지나가는 중이면 앉지 않는다');
+  a.path = [];
+  a.plan = { key: 'inn2', label: '여관 손님에게 식사를 내온다', zone: 'inn', wander: 1 };
+  a.key = 'inn2';
+  assert.ok(!isSeated(a), '여관 일가는 의자 칸에 서도 앉지 않는다');
+  a.plan = { key: 'tavern', label: '여관에 모여 식사와 이야기를 나눈다', zone: 'inn', wander: 1 };
+  a.key = 'tavern';
+  [a.x, a.y] = innH.floors.find(([x, y]) => !seatAt(x, y))!;
+  assert.ok(!isSeated(a), '의자가 아닌 칸에서는 앉지 않는다');
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -365,6 +365,8 @@ export interface Anim {
 }
 
 const FR = 32;
+/** 의자에 앉은 사람의 다리를 자르는 높이(그림 픽셀). 여관 의자 그림(8픽셀 높이)의 앉는 판과 다리가 아래로 보이는 값을 화면 견본으로 골랐다 */
+export const SIT_CUT = 3;
 
 /** 시트 두 장으로 Anim을 만든다 (발 위치와 아이콘은 첫 프레임에서 잰다) */
 function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
@@ -379,8 +381,9 @@ function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
 /**
  * 지도 칸 (X, Y, 크기 S) 위에 Anim을 그린다.
  * row: 방향 줄 (0 오른아래, 1 왼아래, 2 오른위, 3 왼위), moving: 걷는 중, seed: 사람마다 숨쉬기 박자를 어긋나게, still: 멈춘 그림
+ * sitCut: 의자에 앉은 사람이면 발끝에서 이만큼(그림 픽셀) 다리를 잘라 그린다. 원본에 앉는 동작이 없어 의자 위에 윗몸만 얹어 앉은 것처럼 보이게 한다
  */
-export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>) {
+export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>, sitCut = 0) {
   const z = S / 8;
   const attacking = action && a.attack;
   const sheet = attacking || (moving ? a.walk : a.idle);
@@ -396,7 +399,8 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
     if (im) stage.image(im, dx, dy, FR * z, FR * z, action.frame * FR, action.weaponRow * FR, FR, FR);
   };
   if (action?.weapon) drawWeapon('Back');
-  stage.image(sheet, dx, dy, FR * z, FR * z, f * FR, r * FR, FR, FR);
+  const srcH = sitCut > 0 && !attacking ? Math.max(1, a.foot + 1 - sitCut) : FR; // 앉으면 발끝 위 sitCut줄부터 아래를 그리지 않는다
+  stage.image(sheet, dx, dy, FR * z, srcH * z, f * FR, r * FR, FR, srcH);
   if (action?.weapon) drawWeapon('Front');
 }
 
