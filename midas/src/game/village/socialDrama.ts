@@ -50,6 +50,11 @@ function nonLethalHit(n: Npc, dmg: number) {
   if (trunk.hp > 2) trunk.hp = Math.max(2, trunk.hp - dmg);
 }
 
+function recordBrawlInjury(n: Npc, brawlId: number) {
+  n.injuredUntil = Math.max(n.injuredUntil ?? 0, (dayOf() + 2) * 1440 + 6 * 60);
+  addChronicle({ kind: 'injury', text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
+}
+
 function hasHostileRumorAbout(listener: Npc, actorId: number, d: number): boolean {
   return G.rumorFeed.some(
     (r) => d - r.day <= 3 && r.distortion >= 1 && r.actorId === actorId && r.heardBy.includes(listener.id),
@@ -230,6 +235,8 @@ function playConflict(
     actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
     target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
     const brawl = addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
+    if (hash01(actor.id, target.id, G.mins + 331) < 0.5) recordBrawlInjury(target, brawl.id);
+    if (hash01(target.id, actor.id, G.mins + 337) < 0.25) recordBrawlInjury(actor, brawl.id);
     reportDisturbance('brawl', actor.x, actor.y,
       awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
     leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다
@@ -557,8 +564,8 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
         aText: `${place}에서 ${b.name}에게 따졌고, ${J(b.name, '이', '가')} 소문을 부풀린 걸 사과했다.`,
         bText: `${place}에서 ${a.name}에게 내가 부풀린 소문을 사과했다.`,
         tag: 'apology',
-        deltaA: 6,
-        deltaB: 4,
+        deltaA: 3,
+        deltaB: 2,
       });
       if (r) {
         // 사과가 퍼지면 헛소문이 바로잡힌다: 이후 건네지는 소문은 바로잡힌 말이다

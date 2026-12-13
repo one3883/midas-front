@@ -451,6 +451,7 @@ export interface Npc {
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
+  injuredUntil?: number; // 몸싸움 부상으로 일할 수 없는 기한 (게임 분)
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
   revengeSlanders?: Record<number, number>; // 원수 ID별로 앙갚음 삼아 험담한 횟수

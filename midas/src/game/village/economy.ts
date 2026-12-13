@@ -37,7 +37,7 @@ import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
-import { addChronicle, findRecentChronicle } from './chronicle';
+import { addChronicle, findTheftCause } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { createSecret } from './secrets';
 import { leaveAftermath, reportDisturbance } from './disturbance';
@@ -292,7 +292,7 @@ function catchThief(n: Npc, v: Building | undefined) {
     text: `${J(n.name, '이', '가')} ${v ? houseName(v) + ' 집에서 ' : ''}도둑질하다 붙잡혔다.`,
     who: [n.id],
     houses: [homeIdx, v ? B.indexOf(v) : -1],
-    causeId: findRecentChronicle(['noStone'], (e) => e.houses.includes(homeIdx), 5)?.id,
+    causeId: findTheftCause(homeIdx)?.id,
   });
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대. 식구들이 굶는다더니.`);
   if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);

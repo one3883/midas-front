@@ -1,6 +1,26 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-13 앙갚음이 대면으로 이어지게 조정
+## 다음 AI가 먼저 읽을 요약 · 2026-12-13 몸싸움 부상과 품일
+
+- **작업 위치** `C:/midas-front`, 브랜치 `map-moat-walled-life`, 시작 HEAD `64bd3ba`. 미커밋.
+- **최근 변경** `village/socialDrama.ts`가 몸싸움에서 맞은 주민 50%, 먼저 건 주민 25%를 판정해 `Npc.injuredUntil`을 이틀 뒤 6시로 잡고, 더 긴 기존 부상 기한은 보존한다. 몸통 피해와 생사 규칙은 기존 그대로다. 부상은 몸싸움과 연대기로 잇고, 도둑 적발은 5일 안의 같은 집 보온석 체납을 우선한 뒤 부상을 찾는다. 소문 사과의 관계 회복은 +3/+2다.
+- **플레이 확인** 고른 주민 카드에서 부상 상태를 볼 수 있다. 부상 동안 `canWorkNpc`가 품일과 그 판정을 쓰는 품삯을 막는다. 기한에 일을 다시 할 수 있고, 21시 결산에 만료 필드를 정리한다. 카드에는 "몸을 추스르고 있다(몸싸움에서 다쳐서)", 연대기에는 "몸싸움 끝에 {name}이 다쳐 이틀 동안 일손을 놓았다."가 남는다(문장은 제미나이 후보에서 골랐다).
+- **시뮬레이션** 하루 재현은 412·413 일치. 30일 시드 412에서 인구 74(지난 기록 75), 최소 70(같음), 굶는 집 최대 7(28일, 지난 6·30일), 마지막 굶는 집 5, 수확 1588(지난 1674), 사망 1(같음), 뒤틀림 6(지난 2). 몸싸움 31건, 부상 25건, `injury` 연대기 25건이다. 추가 계측에서는 품일 시간대(05:00~18:30)에 다른 `canWorkNpc` 조건을 충족한 주민이 부상으로 막힌 날을 한 명당 하루 한 번 세어 60주민-일이었다. 실제 빠진 품일 배정 건수와 품삯은 따로 집계하지 않았다. 비교 기준은 앞서 문서에 적힌 30일 기록이다.
+- **넘겨줄 때** `cd midas; npm run check` 통과(`TEST SUITE PASSED`). 비치명 피해, 부상 동안의 품일 제한과 21시 정리, 보온석 체납 우선, 부상 원인, 사과 관계 변화, v15 저장·불러오기를 통합 테스트로 확인했다. 대치 전투 테스트 두 곳은 검사할 성별과 경비병 설정을 직접 지정했다. 브라우저 확인은 생략했다.
+
+## 같은 날 별도 작업 · 2026-12-13 대치 전투 곰 대기 그림 추가 및 몬스터·초상화 프롬프트 정리
+
+- **작업 위치** `C:/midas-front`, 브랜치 `map-moat-walled-life`, 시작 HEAD `64bd3ba`. 미커밋(창발 서사 작업 중인 파일들과 함께 작업 트리에 있음).
+- **한 일**:
+  - `midas/art/combat/bear-idle.png` (`1011×783`, 투명 배경·높이 900 기준 트리밍) 추가. `view.ts` `FOE_ART`가 자동으로 이 그림을 읽어 대치 화면과 적 초상화 칸에 표시한다.
+  - `battle.css`: 곰 큰 그림 비율에 맞춰 `.bt-king[data-foe='bear']` 키를 `38% → 50%`로 조정했다.
+  - `combat/duel.ts`: `MAP_ART_FOES`에서 `'bear'`를 뺐다(`snake`·`moose`·`twisted`만 지도 도트 임시 그림 사용).
+  - `art/combat/prompts-foes.md`: 들개(`dog`), 여섯다리 짐승(`sixleg`), 야생 짐승·사냥감(`beast`·`fox`·`badger`·`squirrel`), 재질별 뒤틀린 자(`twisted` 단단한·무른·원거리), 호수 생물(`shark`·`kraken`·`tentacle`·`frogfolk`·`dolphin`·`otter`) 미드저니 프롬프트를 추가했다.
+  - `art/portraits/midjourney-prompts.md`: 5장 `도적·몬스터 초상화` 섹션(도적·지팡이 도적·곰·들개·독사·큰사슴·여섯다리 짐승·뒤틀린 자·호수 생물)을 추가했다.
+- **확인**: 코드 수정 후 `cd midas && npm run check` 통과(`TEST SUITE PASSED`). (별도 브라우저 확인·시뮬레이션은 생략, 창발 서사 미커밋 작업 파일들은 건드리지 않음)
+- **바뀐 파일(이번 작업)**: `midas/art/combat/bear-idle.png`(새), `midas/src/game/battle/battle.css`, `midas/src/game/combat/duel.ts`, `midas/art/combat/prompts-foes.md`, `midas/art/portraits/midjourney-prompts.md`, `midas/docs/HANDOFF.md`.
+
+## 같은 날 앞 요약 · 2026-12-13 앙갚음이 대면으로 이어지게 조정
 
 - **작업 위치** `C:/midas-front`, 브랜치 `map-moat-walled-life`, 시작 HEAD `88a7ff0`. 미커밋.
 - **최근 변경** `village/socialDrama.ts stepRevenge`가 `Npc.revengeSlanders`에 원수별 험담 횟수를 쌓는다. 두 번 험담하면 다음 앙갚음 판정에 성공했을 때 직접 찾아가고, 그 원수의 횟수를 지운다. 화해로 원수 인연을 지울 때도 해당 횟수를 지운다.

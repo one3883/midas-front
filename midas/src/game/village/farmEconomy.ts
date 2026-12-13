@@ -411,6 +411,7 @@ export function canWorkNpc(n: Npc): boolean {
   if (!G.npcs.includes(n) || n.outsider || n.home.visitor) return false;
   if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.job === '경비대장') return false;
   if (n.jailedUntil && G.mins < n.jailedUntil) return false;
+  if (n.injuredUntil !== undefined && G.mins < n.injuredUntil) return false;
   if (n.transforming || n.fugitive || n.leavingWest || n.leaving) return false;
   if (n.body.몸통.hp <= 6 || n.body.머리.hp <= 2 || lostParts(n.body).length >= 2) return false;
   if (n.corpse !== undefined || n.alarm || n.key === 'flee2' || n.key === 'fight') return false;

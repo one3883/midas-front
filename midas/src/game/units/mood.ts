@@ -32,6 +32,7 @@ const nameOf = (id: number) => G.npcs.find((m) => m.id === id)?.name ?? '누군�
 export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   // 1) 몸과 목숨이 걸린 일이 가장 먼저다
   if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return { word: '쓰러져 있다' };
+  if (n.injuredUntil !== undefined && nowMins < n.injuredUntil) return { word: '몸을 추스르고 있다', why: '몸싸움에서 다쳐서' };
   if (n.alarm === 'foe' || (n.key === 'alarm' && n.alarm !== 'wary')) return { word: '겁에 질렸다', why: '마을에 적이 들어와서' };
   if (n.alarm === 'wary') return { word: '서둘러 간다', why: '뒤틀린 자를 초소에 알리러' };
   if (n.alarm === 'tw') return { word: '겁에 질렸다', why: '뒤틀린 자를 봐서' };

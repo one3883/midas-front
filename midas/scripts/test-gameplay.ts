@@ -1535,6 +1535,7 @@ thief!.y = houseSpots(pHomeAfterLoad).chest[1];
 thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
 const thiefArrears = addChronicle({ kind: 'noStone', text: 'thief arrears', houses: [B.indexOf(thief!.home)] });
 addChronicle({ kind: 'noStone', text: 'victim arrears', houses: [pHomeIdx] });
+addChronicle({ kind: 'injury', text: 'thief household injury', houses: [B.indexOf(thief!.home)] });
 for (let i = 0; i < 10 && thief!.theft; i++) stepTheft(thief!, stepCell, 1);
 assert.equal(thief!.theft, null, '자는 어른이 깨면 도둑질이 즉시 중단되어야 함');
 assert.ok((thief!.jailedUntil ?? 0) > G.mins, '깨어난 식구에게 잡혀 감옥에 가야 함');
@@ -3000,10 +3001,14 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   twister.tr.의리 = 90; twister.tr.인정 = 90;
   while (hash01(twister.id, victim.id, G.mins + 307) >= 0.6) G.mins += 1;
   at(victim, 5); at(twister, 6);
+  const victimScore = getNpcRelScore(victim, twister.id);
+  const twisterScore = getNpcRelScore(twister, victim.id);
   stepConfront(victim, walk);
   assert.equal(victim.confront, undefined);
   assert.equal(twister.dramaState?.kind, 'apology', '부풀린 장본인이 사과해야 함');
   assert.equal(r46.distortion, 0, '사과 뒤 소문이 바로잡혀야 함');
+  assert.equal(getNpcRelScore(victim, twister.id), victimScore + 3);
+  assert.equal(getNpcRelScore(twister, victim.id), twisterScore + 2);
 
   // 질투와 삼각관계: lover가 rival과 다정한 걸 본 jealousL이 다가가 시비 → lover가 rival 편이면 헤어진다
   jealousL.life!.romance = { partnerId: lover.id, partnerName: lover.name, stage: '연인', score: 10 };
@@ -3116,6 +3121,70 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   loadGame();
   assert.equal(G.chronicle.length, n47, '연대기는 저장·불러오기 뒤에도 남아야 함');
   assert.equal(G.chronicle.find((e) => e.id === twist.id)?.causeId, otherBrawl.id);
+}
+
+// 47.1 몸싸움 부상과 품일, 저장, 도둑질 원인
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  const workers = G.npcs.filter((n) => n.life && canWorkNpc(n));
+  const actor = workers[0];
+  const target = workers.find((n) => n.home !== actor.home && workers.some((m) => m !== n && m.home === n.home))!;
+  assert.ok(actor && target);
+  [actor.x, actor.y] = marketCells[0];
+  [target.x, target.y] = marketCells[1];
+  actor.tr.자기보호 = 20;
+  ensureNpcRel(actor, target.id, target.name)!.score = -45;
+  ensureNpcRel(target, actor.id, actor.name)!.score = -20;
+  const [lo, hi] = [actor.id, target.id].sort((a, b) => a - b);
+  while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(actor.id, target.id, G.mins + 211) >= 0.45 ||
+    hash01(actor.id, target.id, G.mins + 331) >= 0.5 || hash01(target.id, actor.id, G.mins + 337) >= 0.25) G.mins++;
+  const healAt = (dayOf() + 2) * 1440 + 6 * 60;
+  actor.body.몸통.hp = 3;
+  actor.injuredUntil = healAt + 1440;
+  const playerBody = structuredClone(P.body);
+  assert.equal(maybeConflictInEncounter(actor, target, '장터 앞'), 'brawl');
+  assert.equal(target.injuredUntil, healAt);
+  assert.equal(canWorkNpc(target), false);
+  assert.equal(actor.injuredUntil, healAt + 1440);
+  assert.equal(actor.body.몸통.hp, 2);
+  assert.ok(target.body.몸통.hp >= 2 && !isDowned(target.body) && !isDowned(actor.body));
+  assert.deepEqual(P.body, playerBody);
+
+  const brawl = G.chronicle.find((e) => e.kind === 'brawl')!;
+  const injuries = G.chronicle.filter((e) => e.kind === 'injury');
+  assert.deepEqual(injuries.map((e) => e.who), [[target.id], [actor.id]]);
+  assert.ok(injuries.every((e) => e.causeId === brawl.id));
+  assert.deepEqual(injuries[0].houses, [B.indexOf(target.home)]);
+
+  saveGame();
+  loadGame();
+  const restored = G.npcs.find((n) => n.id === target.id)!;
+  assert.equal(restored.injuredUntil, healAt);
+  assert.equal(canWorkNpc(restored), false);
+  assert.equal(G.chronicle.find((e) => e.id === injuries[0].id)?.causeId, brawl.id);
+
+  G.mins += 1440;
+  const injuredKin = G.npcs.find((n) => n !== restored && n.home === restored.home && canWorkNpc(n))!;
+  assert.ok(injuredKin);
+  const victimHome = houses.find((h) => h.warp && h !== restored.home && h !== P.home)!;
+  [injuredKin.x, injuredKin.y] = outsideOf(victimHome);
+  assert.equal(indoor(injuredKin.x, injuredKin.y), false);
+  injuredKin.theft = { victimIdx: B.indexOf(victimHome), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
+  assert.equal(stepTheft(injuredKin, stepCell), true);
+  assert.equal(G.chronicle.at(-1)?.kind, 'theft');
+  assert.equal(G.chronicle.at(-1)?.causeId, injuries[0].id);
+
+  G.mins = healAt - 2;
+  assert.equal(canWorkNpc(restored), false);
+  G.mins = healAt;
+  assert.equal(canWorkNpc(restored), true);
+  G.mins = dayOf() * 1440 + 21 * 60;
+  timedEvents(dayOf(), 21 * 60);
+  assert.equal(restored.injuredUntil, undefined);
+  assert.equal(G.npcs.find((n) => n.id === actor.id)?.injuredUntil, healAt + 1440);
 }
 
 // 48. 4단계 창발: 원수의 앙갚음(뒤에서 험한 말 → 2단계 귀띔 / 찾아가 시비) · 이웃의 화해 주선 · 연대기 뒷말
@@ -8463,6 +8532,8 @@ function awaitWaitForMoveReset() {
   // 오른팔 자리에 친구가 묶여 있으면 오른팔 기술을 쓰고, 굶주림을 들고 들어간다
   P.arm = { name: '친구', hunger: 24 };
   P.body.오른팔.hp = 0;
+  const keepGender = P.gender;
+  P.gender = 'M';
   const withArm = duelOptions();
   assert.equal(withArm.battle.armHunger, 24);
   assert.equal(withArm.battle.body!.rarm!.hp, P.body.오른팔.max * 2, '친구 팔은 성한 팔로 싸운다');
@@ -8470,7 +8541,6 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(ba.arm, { hunger: 24 });
   assert.equal(withArm.battle.fighter, 'protagonist', '남자 주인공은 봉과 분사');
   // 자유 시작의 여자 주인공은 칼(예전 여주인공 그림)로 싸우고, 묶인 친구가 있으면 분사를 더한다
-  const keepGender = P.gender;
   P.gender = 'F';
   const her = duelOptions();
   assert.ok(her.heroine && her.battle.fighter === 'hero');
@@ -8692,7 +8762,8 @@ function awaitWaitForMoveReset() {
 
   // 동료 합류 (3단계): 8칸 안 우리 편이 한 사람이면 2번 칸에 선다
   const guard = G.npcs.find((n) => n.job === '경비병')!;
-  assert.equal(allyFighterKey({ ...guard, age: 20 }), 'guard', '경비병은 경비병 싸움꾼');
+  Object.assign(guard, { age: 20, item: undefined, mat: '화강암' });
+  assert.equal(allyFighterKey(guard), 'guard', '경비병은 경비병 싸움꾼');
   assert.equal(allyFighterKey({ ...guard, job: '대장장이', age: 20, item: undefined, mat: '화강암' }), 'blacksmith');
   assert.equal(allyFighterKey({ ...guard, job: '농부', age: 80, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
   const gBody0 = JSON.parse(JSON.stringify(guard.body));

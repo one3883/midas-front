@@ -121,7 +121,10 @@ export function timedEvents(d: number, t: number) {
     stepHomeBreakdowns(d); // 여관에 안 간 날, 트라우마 95 이상이면 집에서 무너진다
     for (const h of houses) if (!family(h).length) releaseHouseEconomy(h);
     releaseIdlePlots();
-    for (const n of G.npcs) if (n.attitude === '적대' && (P.wantedLevel ?? 0) < 2) n.attitude = '경계';
+    for (const n of G.npcs) {
+      if (n.attitude === '적대' && (P.wantedLevel ?? 0) < 2) n.attitude = '경계';
+      if (n.injuredUntil !== undefined && n.injuredUntil <= G.mins) delete n.injuredUntil;
+    }
     refreshVillageShortages();
   }
   // 22:00 들개

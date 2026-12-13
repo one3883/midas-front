@@ -34,7 +34,8 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
   const d = dayOf();
   // 같은 날 똑같은 일(같은 문장)은 한 줄로 친다. 하루에 여러 번 난동을 부려도 연대기에는 한 번만 남는다
   for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].day === d; i--) {
-    if (G.chronicle[i].text === e.text) return G.chronicle[i];
+    const prev = G.chronicle[i];
+    if (prev.text === e.text && (e.kind !== 'injury' || prev.causeId === e.causeId)) return prev;
   }
   const who = [...new Set(e.who ?? [])];
   const houses = [...new Set((e.houses ?? []).filter((h) => h >= 0))];
@@ -68,6 +69,12 @@ export function latestAbout(id: number, days = 3): ChronicleEntry | undefined {
 /** 한 사람의 내력은 최근 본인 기록부터, 없으면 그 집의 보온석 체납에서 잇는다. */
 export function findPersonalCause(id: number, homeIdx: number): ChronicleEntry | undefined {
   return latestAbout(id, LINK_DAYS) ?? findRecentChronicle(['noStone'], (entry) => entry.houses.includes(homeIdx), LINK_DAYS);
+}
+
+/** 도둑이 사는 집의 체납을 우선하고, 없으면 같은 집의 몸싸움 부상을 찾는다. */
+export function findTheftCause(homeIdx: number): ChronicleEntry | undefined {
+  const sameHome = (entry: ChronicleEntry) => entry.houses.includes(homeIdx);
+  return findRecentChronicle(['noStone'], sameHome, LINK_DAYS) ?? findRecentChronicle(['injury'], sameHome, LINK_DAYS);
 }
 
 /** 두 당사자가 직접 얽힌 일과 두 집 식구 사이에 난 일을 함께 찾는다. */

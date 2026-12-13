@@ -25,7 +25,7 @@ import { log } from '../ui/log';
 import { openWholesaleStore } from '../ui/storePanel';
 import { dress, mk, who } from '../units/people';
 import { addBond } from '../units/relations';
-import { addChronicle, findRecentChronicle, findRecentDispute } from './chronicle';
+import { addChronicle, findRecentDispute, findTheftCause } from './chronicle';
 import { awareOf } from './awareness';
 import { clearTheft } from './economy';
 import { addHouseLog, addNpcLog, addStock, ensureHouseFields } from './farmEconomy';
@@ -356,7 +356,7 @@ export function stepNightWitness(): boolean {
           for (const g of G.npcs) if (g.job === '경비대장' || g.job === '경비병') addBond(g, 6);
           const homeIdx = B.indexOf(seenNpc.home);
           const cause = isTheft
-            ? findRecentChronicle(['noStone'], (e) => e.houses.includes(homeIdx), 5)
+            ? findTheftCause(homeIdx)
             : targetId === undefined ? undefined : findRecentDispute(['feud', 'brawl'], seenNpc, targetId);
           addChronicle({
             kind: isTheft ? 'theftCaught' : 'revengeStopped',
