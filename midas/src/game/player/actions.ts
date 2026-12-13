@@ -34,6 +34,7 @@ import { addBond } from '../units/relations';
 import { npcAt } from '../units/occupancy';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
+import { addChronicle, findRecentChronicle } from '../village/chronicle';
 import { setCallback } from '../village/callbacks';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
@@ -60,7 +61,7 @@ import { step, stepWorld } from '../world';
 import { isDowned } from '../units/body';
 import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
-import { DOWNED_DAYS } from '../village/economy';
+import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, treatInjury } from '../village/economy';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
@@ -1050,6 +1051,23 @@ export function talk() {
   openNormalTalk(n, reportOpts);
 }
 
+function sponsorInjury(n: Npc) {
+  if (!treatInjury(n, 'player')) return;
+  addBond(n, 8);
+  for (const kin of family(n.home)) if (kin !== n) addBond(kin, 3);
+  recordPlayerBond(n, `몸싸움으로 다쳐 일손을 놓았을 때 ${J(P.name, '이', '가')} 치료비를 대신 내 주었다.`, undefined, true);
+  const injury = findRecentChronicle(['injury'], (e) => e.who.includes(n.id), Infinity);
+  addChronicle({
+    kind: 'aid',
+    text: `${J(P.name, '이', '가')} 몸싸움에서 다친 ${n.name}의 치료비를 대신 치렀다.`,
+    who: [n.id],
+    houses: [B.indexOf(n.home)],
+    causeId: injury?.id,
+  });
+  log(`${n.name}의 부상 치료비 ${INJURY_FEE}닢을 의원에게 대신 치러 주었다.`);
+  choose('“치료비까지 내 주다니… 이 빚은 잊지 않을게. 얼른 추스르고 일터로 돌아가야지.”', [{ label: '그만 간다', fn: () => {} }], n);
+}
+
 function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
   const line = talkLine(n);
   if (line === null) {
@@ -1129,6 +1147,11 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
       ]
     : [];
   choose(`“${line}”`, [
+    ...(canSponsorInjury(n) ? [{
+      label: `치료비를 대신 내준다 (${INJURY_FEE}닢)`,
+      disabled: G.money < INJURY_FEE,
+      fn: () => sponsorInjury(n),
+    }] : []),
     ...reportOpts,
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),

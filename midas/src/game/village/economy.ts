@@ -17,7 +17,7 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { seen } from '../render/screen';
-import { isDowned, lostParts } from '../units/body';
+import { isDowned, isInjured, lostParts } from '../units/body';
 import { EARTH, FIGHTERS, MAT_COLOR, SELLABLE, addTrauma, dropCarryItem, family, npcDie, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import {
@@ -37,7 +37,7 @@ import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
-import { addChronicle, findHouseChronicle, findTheftCause } from './chronicle';
+import { addChronicle, findHouseChronicle, findTheftCause, recentSameKind } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { createSecret } from './secrets';
 import { leaveAftermath, reportDisturbance } from './disturbance';
@@ -45,27 +45,58 @@ import { CROPS } from '../map/crops';
 import { awareOf } from './awareness';
 import { transferMoney } from './tradeEconomy';
 
-const INJURY_FEE = 2;
+export const INJURY_FEE = 2;
+
+function injuryDoctor() {
+  return G.npcs.find((n) => n.job === '의원' && !isDowned(n.body));
+}
+
+function hasUntreatedInjury(n: Npc) {
+  return isInjured(n, G.mins) && !n.injuryTreated && !n.home.visitor && !isDowned(n.body);
+}
+
+function canPlayerPayFor(n: Npc) {
+  return !pMonster() && !n.outsider && G.npcs.includes(n);
+}
+
+export function canSponsorInjury(n: Npc) {
+  return canPlayerPayFor(n) && hasUntreatedInjury(n) && !!injuryDoctor();
+}
 
 /** 몸싸움 부상은 한 번 치료비를 내면 회복이 하루 빨라진다. */
-function settleInjuryCare(d: number) {
-  const doctor = G.npcs.find((n) => n.job === '의원' && !isDowned(n.body));
-  if (!doctor) return;
-  const nextMorning = (d + 1) * 1440 + 6 * 60;
-  const patients = G.npcs.filter((n) => n.injuredUntil !== undefined && n.injuredUntil > G.mins && !n.injuryTreated && !n.home.visitor && !isDowned(n.body));
-  patients.sort((a, b) => a.id - b.id);
-  for (const n of patients) {
-    if (n.home.money < INJURY_FEE) continue;
-    const paid = transferMoney(n.home, doctor.home, INJURY_FEE, doctor);
-    if (!paid) continue;
-    const until = n.injuredUntil!;
-    n.injuredUntil = Math.min(until, Math.max(nextMorning, until - 1440));
-    n.injuryTreated = true;
-    G.econStats.servicePaid += paid;
-    G.econStats.injuryFeesPaid += paid;
-    addHouseLog(n.home, `${n.name}: 몸싸움 부상 치료비 -${paid}닢`);
-    addHouseLog(doctor.home, `${doctor.name}: 다친 ${n.name} 치료 +${paid}닢`);
+export function treatInjury(n: Npc, payer: 'family' | 'player'): boolean {
+  const until = n.injuredUntil;
+  if (until === undefined || !hasUntreatedInjury(n)) return false;
+  const doctor = injuryDoctor();
+  if (!doctor) return false;
+
+  let paid = INJURY_FEE;
+  if (payer === 'player') {
+    if (!canPlayerPayFor(n) || G.money < INJURY_FEE) return false;
+    G.money -= paid;
+    doctor.home.money += paid;
+  } else {
+    if (n.home.money < INJURY_FEE) return false;
+    paid = transferMoney(n.home, doctor.home, INJURY_FEE, doctor);
+    if (!paid) return false;
   }
+
+  const nextMorning = (dayOf() + 1) * 1440 + 6 * 60;
+  n.injuredUntil = Math.min(until, Math.max(nextMorning, until - 1440));
+  n.injuryTreated = true;
+  G.econStats.servicePaid += paid;
+  G.econStats.injuryFeesPaid += paid;
+  const sponsor = payer === 'player' ? J(P.name, '이', '가') : undefined;
+  addHouseLog(n.home, sponsor
+    ? `${n.name}: 몸싸움 부상 치료비 ${sponsor} 대신 냄`
+    : `${n.name}: 몸싸움 부상 치료비 -${paid}닢`);
+  addHouseLog(doctor.home, `${doctor.name}: 다친 ${n.name} 치료 +${paid}닢${sponsor ? ` (${sponsor} 냄)` : ''}`);
+  return true;
+}
+
+function settleInjuryCare() {
+  const patients = G.npcs.filter(hasUntreatedInjury).sort((a, b) => a.id - b.id);
+  for (const n of patients) treatInjury(n, 'family');
 }
 
 /** 하루 결산 (21시). 핵 정산과 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
@@ -90,7 +121,7 @@ export function settle() {
     eatDinnerWithGifts(h); // 주인공이 준 것이 식탁에 오르면 식구 마음이 풀린다 (village/gifts.ts)
   }
 
-  settleInjuryCare(d);
+  settleInjuryCare();
 
   for (const { h, fam } of households) {
     if (!fam.length) continue;
@@ -124,7 +155,7 @@ export function settle() {
       h.hungerSince = d;
       addChronicle({
         kind: 'hunger',
-        text: `[임시] ${houseName(h)} 집이 굶주렸다.`,
+        text: `${houseName(h)} 집 곳간이 비어 식구들이 끼니를 굶었다.`,
         who: fam.map((m) => m.id),
         houses: [homeIdx],
         causeId: findHouseChronicle(homeIdx, 'injury', 'noStone')?.id,
@@ -231,6 +262,9 @@ export function desperate(force: boolean, reserved?: Npc) {
   }
 }
 
+/** 식구를 먹이려고 몸을 내놓은 일의 연대기 종류 */
+const BODY_GIVEN = ['stoneHand', 'armSold'] as const;
+
 /** 변환이 끝났다: 성공하면 강꾼이 되거나 팔을 팔고, 실패하면 뒤틀린다 */
 export function finishTransform(a: Npc) {
   const tf = a.transforming!;
@@ -242,6 +276,19 @@ export function finishTransform(a: Npc) {
   }
   a.body.왼팔.hp = 0;
   const witnessed = a.home === P.home || awareOf(a.x, a.y, 'sight') === 'seen';
+  // 굶주림 끝에 몸을 내놓은 일은 연대기에 남는다. 같은 집의 굶주림 → 체납 → 부상 순으로 원인을 잇는다
+  // (실패해 뒤틀린 쪽은 twistNpc가 'twist'로 남기고, 본인의 최근 기록에 잇는다)
+  // 같은 날 다른 사람이, 또는 같은 집에서 5일 안에 이미 올랐으면 새 줄 없이 아래 소문으로만 남긴다
+  const homeIdx = B.indexOf(a.home);
+  if (!recentSameKind(BODY_GIVEN, homeIdx)) addChronicle({
+    kind: tf.isEarth ? 'stoneHand' : 'armSold',
+    text: tf.isEarth
+      ? `${J(a.name, '이', '가')} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.`
+      : `${J(a.name, '이', '가')} 식구를 먹이려고 ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 40닢에 팔았다.`,
+    who: [a.id],
+    houses: [homeIdx],
+    causeId: findHouseChronicle(homeIdx, 'hunger', 'noStone', 'injury')?.id,
+  });
   if (tf.isEarth) {
     a.job = '강꾼';
     if (witnessed) log(`날이 밝기 전, ${J(a.name, '이', '가')} 왼손을 오므린 채 돌로 굳혔다는 말이 돈다. 이제 강꾼이다.`);

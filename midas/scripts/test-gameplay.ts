@@ -94,7 +94,7 @@ import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepR
 import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { DOWNED_DAYS, settle, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
+import { DOWNED_DAYS, finishTransform, settle, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -3252,6 +3252,115 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.econStats.injuryFeesPaid, 4);
 }
 
+// 47.2a 주인공의 부상 치료비 대납
+{
+  initVillage();
+  G.paused = false;
+  G.dead = false;
+  P.story = 'free';
+  P.gone = false;
+  P.form = 'human';
+  G.mins = 10 * 1440 + 10 * 60;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const patient = G.npcs.find((n) => n.job === '농부' && n.home !== P.home &&
+    n.home !== doctor.home && family(n.home).length >= 2)!;
+  assert.ok(patient);
+  const kin = family(patient.home).filter((n) => n !== patient);
+  patient.bond = 0;
+  patient.key = 'work';
+  G.mysteryEnd = 'silent';
+  P.bondTalk[patient.id] = dayOf();
+  [patient.x, patient.y] = outsideOf(patient.home);
+  P.x = patient.x;
+  P.y = patient.y;
+  G.sel = patient;
+  const openPatientTalk = () => {
+    talk();
+    const count = frontChoiceLabels().length;
+    assert.ok(count > 0);
+    for (let i = 0; i < 4; i++) dialogKey('Escape');
+    return count;
+  };
+  const leavePatientTalk = (count: number) => {
+    const page = count > 5 ? Math.floor((count - 1) / 4) : 0;
+    for (let i = 0; i < page; i++) dialogKey('5');
+    dialogKey(String(count - page * 4));
+    assert.equal(dialogOpen(), false);
+  };
+  G.money = 2;
+  const ordinaryCount = openPatientTalk();
+  leavePatientTalk(ordinaryCount);
+
+  const morning = (dayOf() + 1) * 1440 + 6 * 60;
+  patient.injuredUntil = morning + 2 * 1440;
+  const residents = G.npcs;
+  G.npcs = residents.filter((n) => n !== doctor);
+  assert.equal(openPatientTalk(), ordinaryCount);
+  leavePatientTalk(ordinaryCount);
+  G.npcs = residents;
+
+  patient.injuryTreated = true;
+  assert.equal(openPatientTalk(), ordinaryCount);
+  leavePatientTalk(ordinaryCount);
+  delete patient.injuryTreated;
+
+  G.money = 1;
+  const sponsorCount = openPatientTalk();
+  assert.equal(sponsorCount, ordinaryCount + 1);
+  dialogKey('1');
+  assert.equal(G.money, 1);
+  assert.equal(patient.injuryTreated, undefined);
+  assert.equal(frontChoiceLabels().length, sponsorCount);
+  leavePatientTalk(sponsorCount);
+
+  G.money = 2;
+  patient.home.money = 6;
+  const clinicBefore = doctor.home.money;
+  const serviceBefore = G.econStats.servicePaid;
+  const feesBefore = G.econStats.injuryFeesPaid;
+  const kinBonds = kin.map((n) => n.bond ?? 0);
+  const houses = [B.indexOf(patient.home)];
+  addChronicle({ kind: 'injury', text: 'old injury', who: [patient.id], houses });
+  const injury = addChronicle({ kind: 'injury', text: 'current injury', who: [patient.id], houses });
+  addChronicle({ kind: 'injury', text: 'kin injury', who: [kin[0].id], houses });
+  assert.equal(openPatientTalk(), sponsorCount);
+  dialogKey('1');
+  assert.equal(G.money, 0);
+  assert.equal(doctor.home.money, clinicBefore + 2);
+  assert.equal(patient.home.money, 6);
+  assert.equal(patient.injuredUntil, morning + 1440);
+  assert.equal(patient.injuryTreated, true);
+  assert.equal(G.econStats.servicePaid, serviceBefore + 2);
+  assert.equal(G.econStats.injuryFeesPaid, feesBefore + 2);
+  assert.equal(patient.bond, 8);
+  assert.deepEqual(kin.map((n) => n.bond), kinBonds.map((bond) => bond + 3));
+  const aid = G.chronicle.at(-1);
+  assert.equal(aid?.kind, 'aid');
+  assert.equal(aid?.causeId, injury.id);
+  assert.deepEqual(aid?.who, [patient.id]);
+  assert.deepEqual(aid?.houses, houses);
+  assert.equal(frontChoiceLabels().length, 1);
+  leavePatientTalk(1);
+
+  G.mins = dayOf() * 1440 + 21 * 60;
+  settle();
+  assert.equal(patient.home.money, 6);
+  assert.equal(doctor.home.money, clinicBefore + 2);
+  assert.equal(patient.injuredUntil, morning + 1440);
+  assert.equal(G.econStats.injuryFeesPaid, feesBefore + 2);
+
+  // 다음 부상의 회복일이 가까우면 다음 날 아침까지만 앞당긴다.
+  G.mins += 1440;
+  const nextMorning = morning + 1440;
+  patient.injuredUntil = nextMorning + 8 * 60;
+  delete patient.injuryTreated;
+  G.money = 2;
+  openPatientTalk();
+  dialogKey('1');
+  assert.equal(patient.injuredUntil, nextMorning);
+  leavePatientTalk(1);
+}
+
 // 47.3 부상 → 굶주림 → 도둑질 적발과 첫 냉골 밤
 {
   initVillage();
@@ -3322,6 +3431,70 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.mins += 1440;
   addChronicle({ kind: 'hunger', text: 'later hunger', houses: [homeIdx] });
   assert.equal(findTheftCause(homeIdx)?.id, arrears.id);
+}
+
+// 47.3b 굶주림 끝에 몸을 내놓은 일(강꾼이 되기·팔 팔기)도 연대기에 남고 그 집의 굶주림에 이어진다
+{
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  const adults = G.npcs.filter((n) => n.job !== '아이' && n.job !== '강꾼' && n.home !== P.home && !n.home.visitor);
+  const stoner = adults[0];
+  const seller = adults.find((n) => n.home !== stoner.home)!;
+  const stonerHome = B.indexOf(stoner.home);
+  const sellerHome = B.indexOf(seller.home);
+
+  const hunger = addChronicle({ kind: 'hunger', text: 'stoner hunger', who: [stoner.id], houses: [stonerHome] });
+  stoner.transforming = { until: G.mins, fail: false, isEarth: true };
+  finishTransform(stoner);
+  const stone = G.chronicle.at(-1)!;
+  assert.equal(stone.kind, 'stoneHand', '손을 굳혀 강꾼이 된 일이 연대기에 남아야 함');
+  assert.equal(stone.causeId, hunger.id, '강꾼이 된 일은 그 집의 굶주림에 이어져야 함');
+  assert.deepEqual(stone.who, [stoner.id]);
+  assert.equal(stoner.job, '강꾼');
+
+  G.mins += 1440; // 같은 날 다른 집 일은 한 줄로 묶이므로 다음 날로 (47.3c)
+  const injury = addChronicle({ kind: 'injury', text: 'seller injury', who: [seller.id], houses: [sellerHome] });
+  const before = seller.home.money;
+  seller.transforming = { until: G.mins, fail: false, isEarth: false };
+  finishTransform(seller);
+  const sold = G.chronicle.at(-1)!;
+  assert.equal(sold.kind, 'armSold', '팔을 판 일이 연대기에 남아야 함');
+  assert.equal(sold.causeId, injury.id, '굶주림·체납이 없으면 같은 집의 부상에 이어져야 함');
+  assert.equal(seller.home.money, before + 40);
+}
+
+// 47.3c 몸을 내놓은 일이 같은 날 여럿이거나 같은 집에서 잇따르면 첫 사람만 연대기에 오르고 나머지는 소문으로만 남는다
+{
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  const adults = G.npcs.filter((n) => n.job !== '아이' && n.job !== '강꾼' && n.home !== P.home && !n.home.visitor);
+  const first = adults.find((n) => adults.some((m) => m !== n && m.home === n.home))!;
+  const kin = adults.find((n) => n !== first && n.home === first.home)!;
+  const others = adults.filter((n) => n.home !== first.home);
+  const sameDay = others[0];
+  const nextDay = others.find((n) => n.home !== sameDay.home)!;
+  const give = (n: Npc, isEarth: boolean) => {
+    n.transforming = { until: G.mins, fail: false, isEarth };
+    finishTransform(n);
+  };
+  const count = () => G.chronicle.filter((e) => e.kind === 'stoneHand' || e.kind === 'armSold').length;
+
+  give(first, true);
+  assert.equal(count(), 1, '첫 사람은 연대기에 올라야 함');
+  give(sameDay, false);
+  assert.equal(count(), 1, '같은 날 다른 집 사람은 새 줄을 만들지 않아야 함');
+  assert.equal(sameDay.body.왼팔.hp, 0, '몸을 내놓은 일 자체는 그대로 일어나야 함');
+  assert.ok(rumors.some((r) => r.t.startsWith(J(sameDay.name, '이', '가')) && r.t.includes('팔을 팔았대')), '뒤따른 사람의 일은 소문으로 남아야 함');
+
+  G.mins += 1440 * 2;
+  give(kin, true);
+  assert.equal(count(), 1, '같은 집에서 5일 안에 잇따르면 새 줄을 만들지 않아야 함');
+  assert.equal(kin.job, '강꾼');
+  give(nextDay, true);
+  assert.equal(count(), 2, '다른 날 다른 집이면 새 줄이 올라야 함');
+  assert.deepEqual(G.chronicle.at(-1)!.who, [nextDay.id]);
 }
 
 // 47.4 부상 일과, 앙갚음 중단과 재개, 직접 건네는 대사

@@ -50,6 +50,15 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
 
 const byId = (id: number | undefined) => (id === undefined ? undefined : G.chronicle.find((c) => c.id === id));
 
+/**
+ * 같은 날(어느 집이든), 또는 같은 집에서 5일 안에 이 종류의 일이 이미 올랐는가.
+ * 비슷한 줄이 한 달 연대기를 덮지 않게, 뒤따른 사람의 일은 새 줄 없이 소문으로만 남길 때 쓴다(난수를 쓰지 않는다).
+ */
+export function recentSameKind(kinds: readonly string[], homeIdx: number): ChronicleEntry | undefined {
+  const d = dayOf();
+  return findRecentChronicle(kinds, (entry) => entry.day === d || (homeIdx >= 0 && entry.houses.includes(homeIdx)), LINK_DAYS);
+}
+
 /** 이 일에 이르기까지의 사슬 (오래된 것 → 이 일) */
 export function chainOf(entry: ChronicleEntry): ChronicleEntry[] {
   const out: ChronicleEntry[] = [entry];
