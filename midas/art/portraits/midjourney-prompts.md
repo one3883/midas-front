@@ -158,3 +158,65 @@ elderly village lord and master swordsman resembling Genryusai Shigekuni Yamamot
 원본 파일명 (끝자리 ID)판별 특징 (성별 · 머리색 · 복장 및 외형)새 파일명 (성별*머리색*직업\_번호.png)...\_b805e5fa-...\_0.jpg남성 · 묶은 흑발 · 창백한 피부, 뺨 흉터, 흰 작업 앞치마m_black_artisan_01.png ...\_cdbf0b0a-...\_2.jpg여성 · 묶은 흑발 · 창백한 피부, 뺨 흉터, 가죽 대각선 끈f_black_hunter_02.png ...\_8f9f5501-...\_2.jpg여성 · 묶은 흑발 · 창백한 피부, 뺨 흉터, 밝은 공방 앞치마f_black_artisan_01.png ...\_8f9f5501-...\_3.jpg여성 · 묶은 흑발 · 창백한 피부, 뺨 흉터, 베이지 상의·흰 앞치마f_black_artisan_02.png ...\_a1e1c93f-...\_0.jpg남성 · 짙은 갈색 웨이브 · 흰 천 두건, 깃 셔츠와 갈색 조끼m_brown_merchant_01.png ...\_15e79c67-...\_0 (1).jpg여성 · 짙은 갈색 웨이브 · 천 두건, 갈색 조끼 (2차 f_brown_artisan_02 중복)중복 파일 (삭제 권장) ...\_ae65abe5-...\_3.jpg여성 · 짙은 갈색 웨이브 · 흰 천 두건, 베이지 셔츠·짙은 앞치마f_brown_artisan_04.png ...\_af690a91-...\_3.jpg남성 · 갈색 짧은 머리 · 흰 셔츠, 갈색 조끼, 짙은 옷깃m_brown_farmer_03.png ...\_af690a91-...\_2.jpg남성 · 갈색 짧은 머리 · 흰 브이넥 셔츠, 갈색 작업 조끼m_brown_farmer_04.png ...\_af690a91-...\_0.jpg남성 · 갈색 짧은 머리 · 흰 셔츠, 갈색 조끼m_brown_farmer_05.png
 
 원본 파일명 (끝자리 ID)판별 특징 (성별 · 머리색 · 복장 및 외형)새 파일명 (성별*머리색*직업\_번호.png)...\_0ec967f4-...\_3.jpg남성 · 단정한 갈색 머리 · 베이지 셔츠, 얼룩무늬 공방 앞치마m_brown_artisan_03.png ...\_25829fb4-...\_0.jpg여성 · 단정한 갈색 숏컷 · 흰 블라우스, 버클 달린 짙은 갈색 조끼f_brown_merchant_03.png ...\_b92f79aa-...\_2.jpg여성 · 단정한 갈색 숏컷 · 베이지 상의, 대각선 가방 어깨끈f_brown_carrier_02.png
+
+## 5. 도적·몬스터 초상화 (전투·조우용)
+
+대화창·상태창 규격(`1:1` 흉상, 단색 청록 배경)으로 뽑는 적·몬스터 초상화다. 스타일 참고(`<SREF>`)는 0장 기준과 같다.
+
+**도적 (남 · 여)**
+
+```text
+lean road bandit, ragged dark hood, dirty cloth scarf covering the lower face, hard scarred eyes, patched pale linen collar, anime style pixel art portrait, bust shot, facing viewer, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, sparkles, text, frame, scenery
+```
+
+**지팡이 도적 (도적 우두머리)**
+
+```text
+wiry bandit leader, hood pushed back, scarred weathered face, cold arrogant stare, patched dark coat over a pale linen shirt, top of an iron-tipped wooden staff beside one shoulder, anime style pixel art portrait, bust shot, facing viewer, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, lightning, sparkles, text, frame, scenery
+```
+
+**곰 · 들개 · 독사 · 큰사슴**
+
+```text
+huge shaggy dark brown bear head and hunched shoulders, scarred snout, small fierce eyes, teeth slightly bared, anime style pixel art portrait, bust shot, three-quarter front view, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, text, frame, scenery
+```
+
+```text
+gaunt feral grey-brown wild dog head and neck, torn ear, snarling bared fangs, fierce yellow eyes, anime style pixel art portrait, bust shot, three-quarter front view, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, text, frame, scenery
+```
+
+```text
+coiled dark olive venomous viper head and raised neck, black diamond scales, slit eyes, forked tongue, anime style pixel art portrait, bust shot, three-quarter front view, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, text, frame, scenery
+```
+
+```text
+huge dark brown forest moose head and broad palmate antlers, shaggy neck, wary dark eyes, anime style pixel art portrait, bust shot, three-quarter front view, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, text, frame, scenery
+```
+
+**여섯다리 짐승 · 뒤틀린 자 (단단한·무른·원거리)**
+
+```text
+fierce dark charcoal-brown six-legged predator monster head and horned wolf-like skull face, twin scarred shoulders, grimacing fangs, anime style pixel art portrait, bust shot, three-quarter front view, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, text, frame, scenery
+```
+
+```text
+twisted humanoid aberration, half the face and shoulder encased in cracked rough grey granite stone armor, hollow desperate eyes, anime style pixel art portrait, bust shot, front facing, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, glowing eyes, text, frame, scenery
+```
+
+```text
+twisted humanoid aberration, half the face and shoulder melting into thick dark mud and tar-like clay, sunken haunted eyes, anime style pixel art portrait, bust shot, front facing, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, glowing eyes, text, frame, scenery
+```
+
+**호수 생물 (개구리인간·큰문어·상어)**
+
+```text
+hunched amphibious frogfolk warrior bust, mottled dark olive skin, wide slit eyes, rusted harpoon tip beside shoulder, anime style pixel art portrait, bust shot, front facing, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, water, text, frame, scenery
+```
+
+```text
+colossal dark abyssal kraken head and eyes, scarred bulbous mantle and writhing tentacle tips framing the lower edge, anime style pixel art portrait, bust shot, front facing, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, water, text, frame, scenery
+```
+
+```text
+scarred freshwater lake shark head and gill slits, jagged teeth, fierce dark eye, anime style pixel art portrait, bust shot, three-quarter front view, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 1:1 --style raw --sw 250 --no glow, water, text, frame, scenery
+```

@@ -102,3 +102,107 @@ full body illustration of the same moose charging toward the left with antlers l
 ```
 
 - 그림을 넣으면 `battle.css`의 `data-foe` 키(독사 26%, 큰사슴 46%)를 다시 맞춘다.
+
+## 들개 (무리 야수)
+
+**대기**
+
+```
+full body illustration of a gaunt feral wild dog standing in three-quarter side view facing left, mangy dark grey-brown fur, ribs faintly showing, bared teeth, ears pinned back, low tense prowling stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+**공격**
+
+```
+full body illustration of the same gaunt feral wild dog lunging forward to the left in mid-leap, jaws wide open lunging to bite, claws outstretched, dynamic attack pose, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+## 여섯다리 짐승 (변이·기형 야수)
+
+사냥터나 외곽에서 마주치는 날랜 육족 짐승. 평소에는 빛나지 않는다(규칙 47).
+
+**대기**
+
+```
+full body illustration of a fierce six-legged dark fantasy predator beast facing left in three-quarter side view, sleek charcoal-brown muscular body with six clawed legs, wolf-like horned skull head, twin scarred shoulders, crouched predatory stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, magic effects, ground, cast shadow, text, cute
+```
+
+**공격**
+
+```
+full body illustration of the same six-legged dark fantasy predator beast pouncing furiously toward the left, front four clawed legs slashing forward, jaws snapping wide, dynamic action pose, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, magic effects, ground, cast shadow, text, cute
+```
+
+## 일반 야생 짐승·사냥감 (여우·오소리·다람쥐)
+
+**야생 짐승 (`beast`, 멧돼지형)**
+
+```
+full body illustration of a scarred tusked wild boar facing left in three-quarter side view, bristling coarse black-brown hair, thick curved tusks, low charging stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+**여우 (`fox`) · 오소리 (`badger`) · 다람쥐 (`squirrel`)**
+
+```
+full body illustration of a lean red-brown wild fox facing left in three-quarter side view, alert ears, bushy tail held low, wary crouched stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+```
+full body illustration of a stocky striped wild badger facing left in three-quarter side view, thick claws, snarling snout, bristled dark fur, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+```
+full body illustration of a wild forest squirrel perched upright facing left in side profile, dark russet fur, alert dark eyes, curled bushy tail, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 1:1 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+## 뒤틀린 자 (재질별)
+
+겉은 그 재질의 갑옷이고 속은 살아 있는 장기다(규칙 43). 평소 대기 때는 몸이 빛나지 않는다(규칙 47).
+
+**단단한 재질 (화강암·뼈·금 — 느리고 묵직한 갑옷 몸)**
+
+```
+full body standing illustration from head to feet, three-quarter side profile facing left, twisted humanoid aberration encased in cracked rough grey granite stone armor plates over sinewy flesh, asymmetric oversized stone right arm and heavy clawed hand, hunched menacing stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, glowing eyes, ground, cast shadow, text
+```
+
+**무른 재질 (진흙·기름 — 뭉그러지고 끈적한 몸)**
+
+```
+full body standing illustration from head to feet, three-quarter side profile facing left, twisted humanoid aberration with body partly dissolved into thick dripping dark mud and tar-like clay, asymmetric elongated muddy limbs, hunched feral posture, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, glowing eyes, ground, cast shadow, text
+```
+
+**원거리 재질 (불·냉기·전기·독 — 한쪽 팔/어깨가 원소·결정 갑옷으로 뒤틀린 몸)**
+
+```
+full body standing illustration from head to feet, three-quarter side profile facing left, twisted humanoid aberration with pale frost-crusted jagged ice armor encasing the left arm and shoulder over dark scarred flesh, jagged ice shards along the forearm, tense stalking stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, magic particles, ground, cast shadow, text
+```
+
+## 호수 생물 (`shark` · `kraken` · `tentacle` · `frogfolk` · `dolphin` · `otter`)
+
+**상어 (`shark`) · 큰문어 (`kraken`) · 문어 다리 (`tentacle`)**
+
+```
+full body illustration of a scarred freshwater lake shark swimming in side profile facing left, dark slate skin, jagged teeth slightly bared, dorsal fin torn, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, water, waves, glow, ground, text
+```
+
+```
+full body illustration of a colossal dark abyssal kraken octopus facing left, bulbous scarred mantle, fierce deep-set eyes, writhing thick suckered tentacles splayed forward, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 4:3 --no pixel art, water, glow, ground, text
+```
+
+```
+illustration of a single thick dark kraken tentacle rising upward and curling menacingly toward the left, jagged suckers along the underside, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 2:3 --no pixel art, water, glow, ground, text
+```
+
+**개구리인간 (`frogfolk`) · 돌고래 (`dolphin`) · 수달 (`otter`)**
+
+```
+full body standing illustration from head to webbed feet, three-quarter side profile facing left, hunched amphibious frogfolk warrior with mottled dark olive-green skin, wide slit eyes, holding a rusted barbed harpoon spear, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, water, glow, ground, cast shadow, text
+```
+
+```
+full body illustration of a sleek grey lake dolphin leaping in side profile facing left, scar marks along the flank, fierce intelligent eye, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, water, splashes, glow, text
+```
+
+```
+full body illustration of a lithe dark-brown river otter facing left in side profile, sharp teeth, wet sleek fur, crouched alert stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, water, glow, ground, cast shadow, text
+```

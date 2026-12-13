@@ -90,7 +90,7 @@ const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast } =
 let view: DuelView = domView;
 
 /** 큰 그림이 없어 지도 그림을 키워 쓰는 적 */
-const MAP_ART_FOES = new Set<FoeId | null>(['bear', 'snake', 'moose', 'twisted']);
+const MAP_ART_FOES = new Set<FoeId | null>(['snake', 'moose', 'twisted']);
 
 /**
  * 곰·독사·큰사슴·뒤틀린 자는 지도 그림(왼쪽 아래를 보는 줄 첫 칸)을 키워 쓴다.
