@@ -41,6 +41,10 @@ export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolea
 /** 목수에게 도끼를 산다 */
 export const buyAxe = (actor: Player, carp: Npc) => buyTool(actor, carp, 'axe');
 
+/** prices에 있는 것 가운데 지금 가진 것만 하나씩 떼어 낸 값표 (품목마다 따로 파는 메뉴용: 대장장이 광석·주괴) */
+export const sellableOne = (actor: Player, prices: Record<string, number>): Record<string, number>[] =>
+  Object.entries(prices).filter(([id]) => countItem(actor.inv, id) > 0).map(([id, v]) => ({ [id]: v }));
+
 /**
  * 가진 재료(prices에 있는 것)를 모두 npc에게 판다. 그 집 돈이 모자라면 낼 수 있는 만큼만 산다.
  * 그 장인 곳간에 이 재료 묶음이 모자라면 품귀 값(+50%, 바닥이면 ×2)을 쳐 준다. 값은 하나씩 넘길 때마다

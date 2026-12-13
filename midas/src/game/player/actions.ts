@@ -62,7 +62,7 @@ import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { DOWNED_DAYS } from '../village/economy';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
-import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, shortageSaleTag, withShortageLine } from './gathering';
+import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
@@ -376,6 +376,29 @@ function upgradeOptions(n: Npc): ChoiceOption[] {
   const tools = TIER_TOOLS.filter((t) => countItem(P.inv, t) > 0 && toolTier(P, t) < 3);
   if (!tools.length) return [];
   return [{ label: `연장을 벼린다 (주괴 ${UPGRADE_INGOTS}개 + 수수료)`, fn: () => openUpgradeMenu(n) }];
+}
+
+/** 대장장이에게 광석·석탄·주괴를 품목마다 따로 판다. 한꺼번에 팔면 강화에 모아 둔 주괴나 녹이기에 쓸 석탄까지 넘어가서다 */
+function openSmithSell(n: Npc) {
+  choose(
+    '“무엇을 넘길 텐가? 한 가지씩 셈하지.”',
+    [
+      ...sellableOne(P, SMITH_BUYS).map((one) => {
+        const [id, price] = Object.entries(one)[0];
+        const name = ITEM_NAMES[id] ?? id;
+        return {
+          label: `${name} ${countItem(P.inv, id)}개를 판다 (하나 ${price}닢부터)`,
+          fn: () => {
+            const res = sellGathered(P, n, one, name);
+            if (res.ok) say(n, '“쇠붙이 녹일 거리가 생겼군.”');
+            log(res.msg);
+          },
+        };
+      }),
+      { label: '그만둔다', fn: () => {} },
+    ],
+    n,
+  );
 }
 
 function openUpgradeMenu(n: Npc) {
@@ -962,11 +985,7 @@ export function talk() {
       ...(n.job === '대장장이' && hasAny(P, SMITH_BUYS)
         ? [{
             label: `광석·주괴를 판다${shortageSaleTag(n)}`,
-            fn: () => {
-              const res = sellGathered(P, n, SMITH_BUYS, '광석이나 주괴');
-              if (res.ok) say(n, '“쇠붙이 녹일 거리가 생겼군.”');
-              log(res.msg);
-            },
+            fn: () => openSmithSell(n),
           }]
         : []),
       ...(n.job === '대장장이' ? upgradeOptions(n) : []),
