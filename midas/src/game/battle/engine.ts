@@ -1478,6 +1478,8 @@ function finish(b: Battle, outcome: Outcome, text: string) {
     if (!cur.out) {
       Object.assign(cur, { out: outcome, outText: text, peace: b.peace, gearEnd: b.gearEnd });
       b.order = b.order.filter((t) => slotOf(t) !== b.focus);
+      // 노리던 적이 빠지면 남은 맨 앞 적을 노린다 (화면의 적 판도 곧바로 바뀐다)
+      if (b.target === b.focus) b.target = standingFoes(b)[0] ?? b.target;
       emit(b, { t: 'foeOut', slot: b.focus, outcome, text });
       if (standingFoes(b).length) return;
     }

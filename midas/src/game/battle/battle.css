@@ -157,6 +157,16 @@
 .bt-king.lunge[data-hero-slot='2'] { transform: translateX(-17cqw); }
 .bt-king.lunge[data-hero-slot='3'] { transform: translateX(-27cqw); }
 .bt-hero.brace { transform: translateX(4cqw); }
+/* 적 무리: 칸마다 한 마리씩 서고, 눌러서 노릴 적을 고른다. 치러 나올 때는 주인공 바로 앞까지 (--bt-lunge, view.ts renderDist) */
+.bt-king.pack { cursor: pointer; }
+.bt-king.pack.lunge { transform: translateX(var(--bt-lunge, -8cqw)); z-index: 4; }
+.bt-king.pack .bt-plate { width: 9cqw; }
+.bt-king.picked .bt-ground { background: radial-gradient(ellipse, #0008 0%, transparent 44%, #d9c9a8aa 49%, #d9c9a844 56%, transparent 64%); }
+.bt-king.picked.targeted .bt-ground { background: radial-gradient(ellipse, #0008 0%, transparent 44%, #e8443acc 49%, #e8443a55 56%, transparent 64%); }
+.bt-king.gone { opacity: 0; transition: opacity .6s ease, left .34s; pointer-events: none; }
+.bt-next { display: block; text-align: center; font-size: 1.3cqh; color: #e8d9b8; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.bt-next .bt-tier { font-style: normal; }
+.bt-pick-hint { margin: .6cqh 0 0; font-size: 1.3cqh; color: #b8a888; }
 /* 분사 비행: 몸이 떠오른다 (발밑 판은 땅에 남는다) */
 .bt-hero .bt-body img { transition: transform 0.35s ease-out; }
 .bt-hero.airborne .bt-body img { transform: translateY(-16%); }
@@ -218,7 +228,7 @@
 .bt-turns { display: flex; align-items: center; gap: .8cqw; flex-wrap: wrap; }
 .bt-round { font-weight: 700; color: var(--gold); font-size: 2.4cqh; }
 .bt-order { display: flex; align-items: center; gap: .4cqw; font-size: 1.8cqh; }
-.bt-order b { font-weight: 400; color: var(--dim); padding: .1cqh .6cqw; border: 1px solid #ffffff1e; background: #0007; }
+.bt-order b { font-weight: 400; color: var(--dim); padding: .1cqh .6cqw; border: 1px solid #ffffff1e; background: #0007; white-space: nowrap; }
 .bt-order b.now { color: var(--ink); background: var(--gold); border-color: var(--gold); font-weight: 700; }
 .bt-order s { text-decoration: none; color: #fff5; }
 

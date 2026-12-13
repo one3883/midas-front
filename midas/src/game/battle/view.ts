@@ -9,6 +9,9 @@
 // - 연출 중의 체력·긴장은 사건에 실린 값으로 한 칸씩 바꿔 보여 주고, 연출이 끝나면 실제 상태로 다시 그린다.
 // - 기술은 한 번 눌러 고르고, 다시 누르거나 "실행"을 눌러 쓴다. 노리는 부위는 오른쪽 부위 단추로 고른다
 //   (고른 기술이 부위를 노리는 공격이면 부위를 누르는 순간 바로 쓴다). 마우스 올리기 정보창은 쓰지 않는다.
+// - 적 무리(다키스트 던전식): 맞은편 적이 여럿이면 1번 칸부터 한 칸씩 서고, 적을 한 번 눌러 노릴 적을 고른다.
+//   발밑 판마다 체력과 다음 행동 이름이 붙고, 오른쪽 적 판과 위 예고판은 노리는 적을 보여 준다.
+//   한 마리가 쓰러지거나 물러나면 흐려져 사라지고 남은 적이 앞으로 당겨 선다.
 import heroIdle from '../../../art/combat/heroine-idle.png';
 import heroAttack from '../../../art/combat/heroine-attack.png';
 import manIdle from '../../../art/combat/hero/hero-m-01-idle.png';
@@ -34,6 +37,8 @@ import {
   isHeroTurn,
   kingTell,
   newBattle,
+  setTarget,
+  foeRank,
   skyOf,
   type Battle,
   type BattleEvent,
@@ -73,6 +78,10 @@ export interface ViewOptions {
   allyCast?: string;
   /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose). world.battle.foe가 있으면 그것을 쓴다 */
   foe?: string;
+  /** 1번 적 뒤에 함께 서는 적 (2~4번 칸, 시험장 ?pack=). world.battle.pack이 있으면 그것을 쓴다 */
+  pack?: string[];
+  /** 뒤 칸 적 그림 (pack 순서). 없으면 1번 적과 같은 종류면 같은 그림, 아니면 시험장 임시 그림 */
+  packArt?: NonNullable<ViewOptions['foeArt']>[];
   twisted?: BattleOptions['twisted'];
   /**
    * 적 그림 (숲의 왕은 정해진 그림을 쓴다). 곰·도적은 아직 큰 그림이 없어 마을에서는 지도 그림을 키워 넘기고(pixel),
@@ -338,10 +347,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     kingFig.classList.toggle('flip', !!foeArt.flip);
     if (b && !busy) kingImg.src = foeIdle;
   };
-  const foePortrait = () =>
-    foe.id === 'forestKing'
-      ? '<div class="bt-portrait king"></div>'
-      : `<div class="bt-portrait king other ${foeArt.pixel ? 'pixel' : ''} ${foeArt.flip ? 'flip' : ''}" style="--bt-foe-image:url('${esc(foeIdle)}')"></div>`;
+  const foePortrait = (i = b ? b.target : 0) => {
+    if (b && b.pack[i].foe.id === 'forestKing') return '<div class="bt-portrait king"></div>';
+    const a = artOf(i);
+    return `<div class="bt-portrait king other ${a.pixel ? 'pixel' : ''} ${a.flip ? 'flip' : ''}" style="--bt-foe-image:url('${esc(idleOf(i))}')"></div>`;
+  };
   // 시험장의 짐승(곰·독사·큰사슴): 지도 그림 시트를 받아 잘라 쓴다 (받기 전에는 빈 그림)
   const sheet = foe.twisted ? twistedSheet(twisted?.material ?? '화강암', foe.twisted.family) : SHEET_ART[foe.id];
   if (sheet && !opts.foeArt && !foeArtFile(foe.id, 'idle')) {
@@ -414,7 +424,52 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   /** 이번에 고른 기술 (치는 그림 고르기) */
   let lastSkill: HeroActId | null = null;
   /** 연출 중에 보여 줄 체력·긴장 (사건 값으로 한 칸씩 바꾼다). null이면 실제 상태 */
-  let disp: { hero: Record<PartKey, Part>; ally: Record<PartKey, Part> | null; king: Record<PartKey, Part>; stress: Record<Who, number> } | null = null;
+  let disp: { hero: Record<PartKey, Part>; ally: Record<PartKey, Part> | null; kings: Record<PartKey, Part>[]; stress: Record<Who, number> } | null = null;
+  /** 연출 중 움직이는 적 칸 */
+  let actingSlot = 0;
+  /** 주인공·동료가 친 적 칸 (움찔하는 그림) */
+  let braceSlot = 0;
+
+  // ───────── 적 무리 그림 ─────────
+
+  /** 적 칸마다의 그림 (0 = 1번 적, kingFig) */
+  const kingFigs: HTMLElement[] = [kingFig];
+  const packArts: (NonNullable<ViewOptions['foeArt']> | null)[] = [null];
+  const isPack = () => !!b && b.pack.length > 1;
+  /** i번 적 그림: 1번 적과 같은 종류면 같은 그림 */
+  const artOf = (i: number): NonNullable<ViewOptions['foeArt']> =>
+    (i > 0 && packArts[i]) || foeArt;
+  const idleOf = (i: number) => (i > 0 && packArts[i] ? packArts[i]!.idle : foeIdle);
+  const attackOf = (i: number) => (i > 0 && packArts[i] ? packArts[i]!.attack ?? packArts[i]!.idle : foeAttack);
+
+  function buildPack() {
+    for (const fig of kingFigs.splice(1)) fig.remove();
+    packArts.splice(1);
+    kingFig.hidden = false;
+    kingFig.classList.remove('gone');
+    kingFig.classList.toggle('pack', isPack());
+    if (!isPack()) kingFig.style.left = kingFig.style.zIndex = '';
+    kingFig.dataset.pick = '0';
+    for (let i = 1; i < b.pack.length; i++) {
+      const id = b.pack[i].foe.id;
+      const art = opts.packArt?.[i - 1] ?? (id === foe.id ? null : arenaFoeArt(id));
+      packArts.push(art);
+      const tmp = document.createElement('div');
+      tmp.innerHTML = FIG('bt-king pack', b.pack[i].foe.name);
+      const fig = tmp.firstElementChild as HTMLElement;
+      fig.dataset.foe = id;
+      fig.dataset.pick = String(i);
+      const a = artOf(i);
+      fig.classList.toggle('pixel', !!a.pixel);
+      fig.classList.toggle('flip', !!a.flip);
+      const img = fig.querySelector('img')!;
+      img.src = idleOf(i);
+      img.alt = b.pack[i].foe.name;
+      kingFig.after(fig);
+      kingFigs.push(fig);
+      new Image().src = attackOf(i);
+    }
+  }
 
   function start(newSeed: number) {
     delete heroFig.dataset.hardenArm;
@@ -422,8 +477,10 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     b = newBattle({
       seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, twisted,
       parley: { money: 40, foods: [{ id: 'bread', name: '빵', count: 2 }] }, scare: { torch: true },
+      pack: opts.pack?.map((id) => ({ foe: id })),
       ...opts.world?.battle,
     });
+    buildPack();
     sel = 'slash';
     if (b.fighter !== FIGHTER_PROFILES.hero) pickDefault();
     aim = 'torso';
@@ -455,7 +512,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   // ───────── 그리기 ─────────
 
   const partsOf = (w: Who) => (disp ? (w === 'ally' ? disp.ally ?? b.ally!.parts : disp.hero) : memberOf(b, w).parts);
-  const kingParts = () => disp?.king ?? b.king.parts;
+  const kingParts = (i: number = b.target) => disp?.kings[i] ?? b.pack[i].king.parts;
   const stressOf = (w: Who) => disp?.stress[w] ?? memberOf(b, w).stress;
   /** 아래 왼쪽 판에 보여 줄 사람: 연출 중이면 움직이는 쪽, 아니면 고를 차례인 쪽 */
   const shown = (): Who => {
@@ -496,8 +553,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     return s;
   }
 
-  function kingStatus(): [string, string, string][] {
-    const k = b.king;
+  function kingStatus(i: number = b.target): [string, string, string][] {
+    const { king: k, foe } = b.pack[i];
     const s: [string, string, string][] = [];
     if (k.tired > 0) s.push(['지', 'calm', '지침 — 먹이 투척 가능']);
     if (k.phase2) s.push(['성', 'bad', '성남 · 두 번 움직임']);
@@ -521,14 +578,19 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       <div class="bt-badges">${badges(heroStatus('ally'))}</div>${bar(sumHp(partsOf('ally')), 'hp')}${pips(stressOf('ally'))}`;
       allyFig.classList.toggle('down', b.ally.down);
     }
-    kingFig.querySelector('.bt-plate')!.innerHTML = `
-      <div class="bt-badges">${badges(kingStatus())}</div>${bar(sumHp(kingParts()), 'hp')}
-      ${foe.hungry ? `<span class="bt-hunger"><i style="width:${Math.min(100, b.king.hunger)}%"></i></span>` : ''}`;
     const s = selInfo();
-    heroFig.classList.toggle('active', acting ? acting === 'hero' : mine() && actor(b) === 'hero');
-    allyFig.classList.toggle('active', acting ? acting === 'ally' : mine() && actor(b) === 'ally');
-    kingFig.classList.toggle('active', acting === 'king');
-    kingFig.classList.toggle('targeted', mine() && !!s?.aim && s.ok);
+    kingFigs.forEach((fig, i) => {
+      const { king: k, foe: f } = b.pack[i];
+      // 무리면 발밑에 다음 행동 이름을 단다 (위 예고판은 노리는 적만 보여 준다)
+      const tell = isPack() && !b.pack[i].out ? kingTell(b, i) : null;
+      fig.querySelector('.bt-plate')!.innerHTML = `
+      <div class="bt-badges">${badges(kingStatus(i))}</div>${bar(sumHp(kingParts(i)), 'hp')}
+      ${f.hungry ? `<span class="bt-hunger"><i style="width:${Math.min(100, k.hunger)}%"></i></span>` : ''}
+      ${isPack() && !b.pack[i].out ? `<small class="bt-next">${tell ? `${esc(tell.name)} <i class="bt-tier t-${tell.tier}">${TIER_SHORT[tell.tier]}</i>` : '???'}</small>` : ''}`;
+      fig.classList.toggle('active', acting === 'king' && actingSlot === i);
+      fig.classList.toggle('targeted', mine() && b.target === i && !!s?.aim && s.ok);
+      fig.classList.toggle('picked', isPack() && b.target === i && !b.over);
+    });
     stage.dataset.door = String(b.hero.atDoor);
   }
 
@@ -590,14 +652,14 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   }
 
   function renderFoe() {
-    const k = b.king;
+    const { king: k, foe } = b.pack[b.target];
     const s = selInfo();
     const all = sumHp(kingParts());
     q('.bt-foe').innerHTML = `
       <div class="bt-who">
         ${foePortrait()}
         <div class="bt-id">
-          <h3>${esc(foe.name)}</h3>
+          <h3>${esc(foe.name)}${isPack() ? `<em class="bt-rank">${foeRank(b, b.target) + 1}번 · [임시] 노리는 적</em>` : ''}</h3>
           <small>${esc(foe.sub)} · 속도 ${foe.stats.speed}${foe.quick ? ' · 두 번 움직임' : ''}</small>
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
           ${foe.hungry ? `<div class="bt-row hunger"><span>허기</span>${bar({ hp: Math.min(100, k.hunger), max: 100 })}<b>${k.hunger}</b></div>` : ''}
@@ -609,7 +671,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         return `<button type="button" class="bt-part ${p.hp <= 0 ? 'broken' : ''} ${aim === key ? 'aimed' : ''}" data-part="${key}">
           <span>${p.name}</span>${bar(p)}<b>${p.hp <= 0 ? '부서짐' : `갑옷 ${p.armor}`}</b>${hit}</button>`;
       }).join('')}</div>
-      <div class="bt-chips">${chips(kingStatus())}</div>`;
+      <div class="bt-chips">${chips(kingStatus())}</div>
+      ${isPack() ? '<p class="bt-pick-hint">[임시] 적을 눌러 노릴 적을 바꾼다</p>' : ''}`;
   }
 
   function renderIntent() {
@@ -618,7 +681,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       el.innerHTML = '';
       return;
     }
-    const t = kingTell(b);
+    const t = kingTell(b, b.target);
+    const foe = b.pack[b.target].foe;
     el.className = `bt-intent ${t ? '' : 'hidden'}`;
     el.innerHTML = t
       ? `<small>${esc(foe.name)} · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>`
@@ -630,10 +694,28 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     heroFig.dataset.slot = String(hs);
     allyFig.dataset.slot = String(hs + 1);
     kingFig.dataset.heroSlot = String(hs);
+    // 무리: 서 있는 적이 1번 칸부터 한 칸씩 선다. 치러 나올 때는 주인공 바로 앞까지 간다
+    const ranks = new Set<number>();
+    if (isPack()) {
+      kingFigs.forEach((fig, i) => {
+        const out = !!b.pack[i].out;
+        if (out) {
+          if (!fig.classList.contains('gone')) fig.classList.add('gone');
+          fig.hidden = !busy;
+          return;
+        }
+        const r = foeRank(b, i);
+        ranks.add(r + 1);
+        const x = SLOT_X.foe[r] + 1;
+        fig.style.left = `${x}cqw`;
+        fig.style.zIndex = String(1 + (3 - r));
+        fig.style.setProperty('--bt-lunge', `${SLOT_X.hero[hs - 1] + 12 - x}cqw`);
+      });
+    }
     for (const el of root.querySelectorAll<HTMLElement>('.bt-slot')) {
       const n = Number(el.dataset.n);
       el.classList.toggle('on-hero', el.dataset.side === 'hero' && (n === hs || (!!b.ally && n === hs + 1)));
-      el.classList.toggle('on-king', el.dataset.side === 'foe' && n <= 2);
+      el.classList.toggle('on-king', el.dataset.side === 'foe' && (isPack() ? ranks.has(n) : n <= 2));
     }
     q('.bt-dist').innerHTML = `<span>◀ ${DIST_NAME[b.dist]} ▶</span>`;
   }
@@ -661,7 +743,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const s = selInfo();
     const desc = q('.bt-desc');
     if (!s) {
-      desc.innerHTML = `<div class="bt-say"><b>기술을 고른다</b></div>${goBtn(false, my ? '고르기' : b.over ? '끝' : `${foe.name}의 차례…`)}`;
+      desc.innerHTML = `<div class="bt-say"><b>기술을 고른다</b></div>${goBtn(false, my ? '고르기' : b.over ? '끝' : `${b.pack[actingSlot]?.foe.name ?? foe.name}의 차례…`)}`;
       return;
     }
     const ranges = s.ranges.map((d) => DIST_NAME[d]).join('·');
@@ -678,7 +760,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       <div class="bt-say"><b>${esc(s.name)}</b>${target}${terms}${uses}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
         <div class="bt-stats"><span>명중 <b>${profileOf(b, actor(b)).acc}</b></span><span>치명 <b>${profileOf(b, actor(b)).crit}%</b></span><span>회피 <b>${profileOf(b, actor(b)).dodge}</b></span><span>속도 <b>${profileOf(b, actor(b)).speed}</b></span></div>
       </div>
-      ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${foe.name}의 차례…`) : '실행')}`;
+      ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${b.pack[actingSlot]?.foe.name ?? foe.name}의 차례…`) : '실행')}`;
   }
 
   const goBtn = (on: boolean, label: string) => `<button type="button" class="bt-go" ${on ? '' : 'disabled'}>${label}</button>`;
@@ -696,20 +778,24 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   // ───────── 연출 ─────────
 
-  const figOf = (who: Side) => (who === 'hero' ? heroFig : who === 'ally' ? allyFig : kingFig);
-  const other = (who: Side): Side => (who === 'king' ? 'hero' : 'king');
+  /** 그 쪽 그림. 적은 칸 번호로 고른다 (생략하면 지금 움직이는 적) */
+  const figOf = (who: Side, slot = actingSlot) => (who === 'hero' ? heroFig : who === 'ally' ? allyFig : kingFigs[slot] ?? kingFig);
+  /** 치는 쪽의 맞은편 그림: 적이 치면 주인공, 주인공·동료가 치면 노린 적 */
+  const otherFig = (who: Side) => (who === 'king' ? heroFig : kingFigs[braceSlot] ?? kingFig);
   /** 치는 그림: 동료는 공격 그림이 있을 때만 바꾸고, 없으면 대기 그림 그대로 */
-  const strikeSrc = (who: Side) =>
-    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? foeAttack : allyAttackSrc;
+  const strikeSrc = (who: Side, slot = actingSlot) =>
+    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? attackOf(slot) : allyAttackSrc;
   /** 서 있는 그림. 남자 주인공이 떠 있으면 날아오르는 그림 그대로 */
-  const idleSrc = (who: Side) =>
-    who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? foeIdle : allySrc;
+  const idleSrc = (who: Side, slot = actingSlot) =>
+    who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? idleOf(slot) : allySrc;
   /** 맞는 그림. 없으면 null (대기 그림이 흔들리기만 한다) */
   const hitSrc = (who: Side) => (who === 'hero' ? heroHitSrc : who === 'ally' ? allyHitSrc : null);
-  const imgOf = (who: Side) => (who === 'hero' ? heroImg : who === 'ally' ? allyImg : kingImg);
+  const imgOf = (who: Side, slot = actingSlot) => figOf(who, slot).querySelector('img')!;
+  /** 사건에 실린 적 칸 (없으면 1번) */
+  const slotIn = (e: BattleEvent) => ('slot' in e && typeof e.slot === 'number' ? e.slot : 0);
 
-  function float(who: Side, text: string, cls: string) {
-    const host = figOf(who).querySelector('.bt-floats')!;
+  function float(who: Side, text: string, cls: string, fig: HTMLElement = figOf(who)) {
+    const host = fig.querySelector('.bt-floats')!;
     const el = document.createElement('span');
     el.className = `bt-float ${cls}`;
     el.textContent = text;
@@ -741,17 +827,19 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   }
 
   let striker: Side | null = null;
+  let strikerSlot = 0;
   async function endStrike() {
     if (!striker) return;
     const who = striker;
+    const slot = strikerSlot;
     striker = null;
-    figOf(who).classList.remove('lunge');
-    figOf(other(who)).classList.remove('brace');
+    figOf(who, slot).classList.remove('lunge');
+    otherFig(who).classList.remove('brace');
     stage.classList.remove('cine');
     await wait(200);
-    const idle = idleSrc(who);
-    if (idle) imgOf(who).src = idle;
-    figOf(who).classList.remove('striking');
+    const idle = idleSrc(who, slot);
+    if (idle) imgOf(who, slot).src = idle;
+    figOf(who, slot).classList.remove('striking');
   }
 
   async function playOne(e: BattleEvent) {
@@ -765,6 +853,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       case 'turn':
         await endStrike();
         acting = e.who;
+        if (e.who === 'king') actingSlot = slotIn(e);
         renderTop();
         renderIntent();
         renderPlates();
@@ -773,14 +862,16 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         await endStrike();
         q('.bt-line').textContent = e.text;
         banner(e.who, e.name);
+        if (e.who === 'king') actingSlot = slotIn(e);
         if (e.strike) {
           striker = e.who;
+          strikerSlot = actingSlot;
           const fig = figOf(e.who);
           const src = strikeSrc(e.who);
           if (src) imgOf(e.who).src = src;
           fig.classList.add('striking', 'lunge');
           if (e.glow) fig.classList.add('bt-relic-flash');
-          figOf(other(e.who)).classList.add('brace');
+          otherFig(e.who).classList.add('brace');
           stage.classList.add('cine');
           await wait(260);
           if (e.glow) fig.classList.remove('bt-relic-flash');
@@ -790,12 +881,14 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         }
         break;
       case 'hit': {
+        const hs = e.who === 'king' ? slotIn(e) : 0;
+        const host = figOf(e.who, hs);
         if (disp) {
-          const parts = e.who === 'king' ? disp.king : e.who === 'ally' ? disp.ally : disp.hero;
+          const parts = e.who === 'king' ? disp.kings[hs] : e.who === 'ally' ? disp.ally : disp.hero;
           if (parts) parts[e.part].hp = e.hp;
         }
         if (e.dmg < 0) {
-          float(e.who, `+${-e.dmg}`, 'heal');
+          float(e.who, `+${-e.dmg}`, 'heal', host);
           if (e.who !== 'king') renderMe();
           else renderFoe();
           renderPlates();
@@ -804,10 +897,10 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         }
         await wait(140); // 멈칫
         restart(stage, e.crit || e.dmg >= 7 ? 'shake-big' : 'shake');
-        restart(figOf(e.who), 'hurt');
-        const part = (e.who === 'king' ? kingParts() : partsOf(e.who))[e.part].name;
-        if (e.crit) float(e.who, '치명타!', 'crit-tag');
-        float(e.who, `${part} ${e.dmg}`, e.crit ? 'crit' : 'dmg');
+        restart(host, 'hurt');
+        const part = (e.who === 'king' ? kingParts(hs) : partsOf(e.who))[e.part].name;
+        if (e.crit) float(e.who, '치명타!', 'crit-tag', host);
+        float(e.who, `${part} ${e.dmg}`, e.crit ? 'crit' : 'dmg', host);
         if (e.who !== 'king') renderMe();
         else renderFoe();
         renderPlates();
@@ -821,11 +914,26 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         }
         break;
       }
-      case 'miss':
-        float(e.who, e.text, 'miss');
-        restart(figOf(e.who), 'dodge');
+      case 'miss': {
+        const host = figOf(e.who, e.who === 'king' ? slotIn(e) : 0);
+        float(e.who, e.text, 'miss', host);
+        restart(host, 'dodge');
         await wait(300);
         break;
+      }
+      case 'foeOut': {
+        // 무리에서 한 마리가 빠진다: 흐려져 사라지고 남은 적이 앞으로 당겨 선다
+        await endStrike();
+        q('.bt-line').textContent = e.text;
+        callout(e.text, e.outcome === 'calm' ? 'info' : 'good');
+        kingFigs[e.slot]?.classList.add('gone');
+        renderFoe();
+        renderPlates();
+        await wait(700);
+        renderDist();
+        await wait(300);
+        break;
+      }
       case 'dist':
         await endStrike();
         renderDist();
@@ -899,6 +1007,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     shownArm = null;
     busy = false;
     if (kingImg.getAttribute('src') === BLANK) kingImg.src = foeIdle;
+    for (const fig of kingFigs) if (fig.classList.contains('gone')) fig.hidden = true;
     pickDefault();
     renderAll();
   }
@@ -917,7 +1026,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     disp = {
       hero: copy(b.hero.parts),
       ally: b.ally ? copy(b.ally.parts) : null,
-      king: copy(b.king.parts),
+      kings: b.pack.map((p) => copy(p.king.parts)),
       stress: { hero: b.hero.stress, ally: b.ally?.stress ?? 0 },
     };
   }
@@ -926,6 +1035,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const el = q('.bt-end');
     const mins = b.clock - opts.clock;
     const deal = outcome === 'calm' ? b.peace : undefined;
+    const foe = b.foe;
     const title = outcome === 'twist' ? '몸이 뒤틀렸다' : b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
       surrender: '도적이 항복했다', bond: '도적이 호소를 받아들였다', silver: '돈을 주고 싸움을 멈췄다',
       food: '음식을 주고 싸움을 멈췄다', scare: `${foe.name} 겁주기에 성공했다`,
@@ -962,6 +1072,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     if (!info?.ok) return;
     snapshot();
     lastSkill = id;
+    braceSlot = b.target;
     shownArm = b.arm?.hunger ?? null;
     act(b, id, aim);
     if (id === 'gentle') {
@@ -979,6 +1090,14 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   }
 
   root.addEventListener('click', (ev) => {
+    // 무리: 적을 한 번 눌러 노릴 적을 고른다
+    const pick = (ev.target as HTMLElement).closest<HTMLElement>('.bt-king[data-pick]');
+    if (pick && isPack() && mine()) {
+      setTarget(b, Number(pick.dataset.pick));
+      pickDefault();
+      renderAll();
+      return;
+    }
     const t = (ev.target as HTMLElement).closest('button');
     if (!t) return;
     if (t.dataset.act) {

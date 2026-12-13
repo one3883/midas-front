@@ -9293,7 +9293,7 @@ function awaitWaitForMoveReset() {
     assert.deepEqual(battleStanding(pk), [1]);
     assert.equal(battleFoeDist(pk, 1), pk.dist, '남은 도적이 맨 앞 거리에 선다');
     assert.ok(!pk.order.includes('king'), '쓰러진 적은 차례가 없다');
-    if (!pk.over) assert.equal(pk.target, 1, '노리던 적이 빠지면 남은 적을 노린다');
+    assert.equal(pk.target, 1, '노리던 적이 빠지면 곧바로 남은 적을 노린다');
     pk.pack[1].king.parts.torso.hp = 1;
     pk.pack[1].king.parts.torso.armor = 0;
     for (let i = 0; i < 40 && !pk.over; i++) {
