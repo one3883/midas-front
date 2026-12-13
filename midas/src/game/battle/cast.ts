@@ -18,6 +18,11 @@ export interface CastEntry {
   scale?: number;
   /** 사람이 아직 확인하지 않은 것 (예: 성별 확인) */
   check?: string;
+  /**
+   * 제 공격·피격 원본이 아직 없을 때 빌려 쓸 사람의 id (같은 직업에서 가장 닮은 사람).
+   * scripts/build-cast.mjs만 읽는다. 제 원본을 받으면 그쪽이 먼저다
+   */
+  poseFrom?: string;
 }
 
 export const CAST: readonly CastEntry[] = list as CastEntry[];

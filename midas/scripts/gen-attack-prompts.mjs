@@ -1,11 +1,11 @@
-// 전투 출연진(cast.json)마다 공격 그림 미드저니 프롬프트를 만든다 → art/combat/prompts-attack.md
+// 전투 출연진(cast.json)마다 공격·피격 그림 미드저니 프롬프트를 만든다 → art/combat/prompts-attack.md, prompts-hit.md
 //
 // 대기 그림을 뽑을 때(gen-battle-prompts.mjs)와 같은 v9 방식이다: 편집 칸에 그 사람의 대기 원본, 스타일 칸에 여주 공격 그림 한 장, raw.
 // 글은 "머리부터 신발까지 전신 → 공격 동작 한 줄 → 화풍"으로 짧게 둔다. 생김새·옷은 편집 칸의 대기 그림이 맡는다.
 // 공격 동작은 게임에서 그 직업이 쓰는 기술(battle/fighters.ts)과 맞춘다. 예: 재봉사·의원·상인은 '단검 긋기'라 단검을 든다.
 //
 //   node scripts/gen-attack-prompts.mjs
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,14 +37,79 @@ const JOB = {
   youth: ['같은 반 친구', 'simple shoes', 'swinging the wooden practice staff toward the right with both hands, clumsy but fierce, satchel swinging', '막대 휘두르기'],
   riverWorker: ['강꾼', 'tall wading boots', 'swinging the stone forearm down toward the right like a club, the stone hand keeps its fixed cupped shape and holds nothing, the flesh hand empty and pulled back', '돌 팔뚝 내려치기'],
   earthWorker: ['흙꾼', 'straw sandals', 'swinging the square spade down from overhead toward the right with both hands, sweat flying, whole body in the blow', '삽 내려치기'],
+  farmer: ['농부', 'worn cloth shoes', 'bringing the long iron hoe down from over the shoulder toward the right with both hands, chopping hard into the ground like breaking stiff soil, rolled-up trousers, back bent into the swing', '괭이 내려찍기 · 출연진에 아직 없음'],
 };
+
+/**
+ * 출연진(cast.json)에 아직 없지만 대기 그림을 먼저 뽑아 둔 사람. 공격 그림도 미리 뽑아 둔다.
+ * 출연진에 넣으면 여기서 빼고 cast.json으로 옮긴다. dir은 art/combat에서 본 대기 그림 폴더다.
+ */
+const PENDING = [
+  { id: 'farmer-f-01', job: 'farmer', gender: 'F', dir: '../portraits/농부 idle/', src: 'sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_878f6342-4160-466a-9339-584593afaabe_2.png' },
+  { id: 'farmer-f-02', job: 'farmer', gender: 'F', dir: '../portraits/농부 idle/', src: 'sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_c579bc80-eff2-49b8-b5f0-8f243111e045_2.png' },
+  { id: 'farmer-m-01', job: 'farmer', gender: 'M', dir: '../portraits/농부 idle/', src: 'sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_0.png' },
+  { id: 'farmer-m-02', job: 'farmer', gender: 'M', dir: '../portraits/농부 idle/', src: 'sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_1.png' },
+];
+
+/**
+ * 피격 그림에서 손에 든 것. 맞고 휘청여도 놓지 않는다. 문자열이면 "그것을 쥔 채 크게 벌어진다",
+ * { pose }면 그 줄을 그대로 쓴다(빈손·돌 팔처럼 쥔 것이 없는 사람).
+ */
+const HIT_HOLD = {
+  hero: 'the sword',
+  lord: 'the sword',
+  elder: 'the gnarled walking stick',
+  blacksmith: 'the heavy forging hammer',
+  tailor: 'the short belt knife',
+  innkeeper: 'the short kitchen knife',
+  teacherKnight: 'the sword',
+  knight: 'the longsword',
+  physician: 'the small sharp knife',
+  miller: 'the long wooden mill pole',
+  guard: 'the short spear, the round wooden shield arm knocked aside',
+  stoneKeeper: 'the short work knife in the heavy fireproof glove',
+  official: 'the short knife, the ledger clutched to the chest',
+  forestHunter: 'the curved yew bow',
+  scout: 'the short recurve bow',
+  merchant: 'the small ornate knife',
+  hunter: 'the serrated short blade',
+  braceletMage: { pose: 'the arm wearing the relic bracelet flung out to the side, the bracelet does not glow' },
+  wandMage: 'the carved relic staff',
+  frostMage: { pose: 'both hands empty and flung up, no glow on the hands' },
+  youth: 'the wooden practice staff',
+  riverWorker: { pose: 'the stone forearm flung out to the side, the stone hand keeps its fixed cupped shape and holds nothing' },
+  earthWorker: 'the square spade',
+  farmer: 'the long iron hoe',
+};
+/** 맞는 순간 (주인공 피격 그림 gen-hero-skill-prompts.mjs와 같은 줄) */
+const HIT_POSE = 'recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot';
+const hitHold = (job) => {
+  const h = HIT_HOLD[job];
+  if (!h) throw new Error(`HIT_HOLD에 없는 직업: ${job}`);
+  return typeof h === 'string' ? `${h} still gripped but swung wide, the free hand flung up` : h.pose;
+};
+/** 피격 그림은 남자 주인공(hero-m-01)만 이미 있다 (art/combat/hero/hero-m-01-hit.png) */
+const HIT_DONE = new Set(['hero-m-01']);
 
 const STYLE = 'dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur';
 
+/** 피격은 앞으로 내딛지 않는다 (STYLE의 dynamic action pose·weight on the front foot을 뺀다) */
+const HIT_STYLE = STYLE.replace('dynamic action pose, weight on the front foot, ', '');
+
 const GENDER = { M: '남', F: '여' };
+const byId = new Map(cast.map((c) => [c.id, c]));
+const exists = (f) => existsSync(join(HERE, 'art/combat', f));
+/**
+ * 이미 받아 둔 그림인가: 원본(art/combat/attack/, 이 PC에만 있다), 또는 남의 그림을 빌리지 않는 사람의 오린 그림(cast-attack·cast-hit, git에 있다).
+ * poseFrom으로 빌린 그림은 받은 것으로 치지 않는다 (제 그림을 뽑아야 한다)
+ */
+const have = (id, pose) =>
+  exists(`attack/${id}-${pose}.png`) || exists(`attack/${id}-${pose}_L.png`) || (!byId.get(id)?.poseFrom && exists(`cast-${pose}/${id}.png`));
+const borrowed = (id, pose) => !have(id, pose) && byId.get(id)?.poseFrom && exists(`cast-${pose}/${id}.png`) ? byId.get(id).poseFrom : null;
+const mark = (id, pose) => (have(id, pose) ? ' · ✅ 받음' : borrowed(id, pose) ? ` · 🔁 지금은 \`${borrowed(id, pose)}\` 그림을 빌려 씀` : '');
 const missing = new Set();
 const rows = [];
-for (const c of cast) {
+for (const c of [...cast, ...PENDING]) {
   const job = JOB[c.job];
   if (!job) {
     missing.add(c.job);
@@ -52,17 +117,22 @@ for (const c of cast) {
   }
   const [, shoes, pose] = job;
   const prompt = [`full body action illustration from head to ${shoes}`, 'three-quarter side profile facing right', pose, STYLE].join(', ');
-  rows.push({ c, prompt });
+  const hit = [`full body action illustration from head to ${shoes}`, 'three-quarter side profile facing right', HIT_POSE, hitHold(c.job), HIT_STYLE].join(', ');
+  rows.push({ c, prompt, hit });
 }
 if (missing.size) throw new Error(`JOB에 없는 직업: ${[...missing].join(', ')}`);
 
 const order = Object.keys(JOB);
 rows.sort((a, b) => order.indexOf(a.c.job) - order.indexOf(b.c.job) || a.c.id.localeCompare(b.c.id));
 
+const leftAttack = rows.filter((r) => !have(r.c.id, 'attack') && !(r.c.id === 'hero-m-01')).map((r) => r.c.id);
 let md = `# 전투 출연진 공격 그림 프롬프트 (${rows.length}장)
+
+남은 것 ${leftAttack.length}장: ${leftAttack.map((id) => `\`${id}\``).join(', ')}. 받은 줄에는 ✅가 붙는다(남자 주인공 공격 그림은 \`art/combat/hero/\`에 따로 있다). 🔁는 제 그림이 없어 같은 직업의 닮은 사람 그림을 빌려 쓰는 중이라는 뜻이다(\`cast.json\`의 \`poseFrom\`). 제 그림을 받으면 그쪽을 쓴다.
 
 전투 출연진(\`src/game/battle/cast.json\`) 한 사람마다 한 줄이다. 공격 동작은 게임에서 그 직업이 쓰는 기술(\`battle/fighters.ts\`)에 맞췄다.
 이 파일은 \`node scripts/gen-attack-prompts.mjs\`가 만든다. 출연진이 늘면 다시 돌린다.
+농부처럼 출연진에 아직 없지만 대기 그림을 먼저 뽑아 둔 사람은 맨 끝에 둔다(생성기의 \`PENDING\`). 편집 칸 경로가 \`art/portraits/\` 쪽이다.
 
 ## 쓰는 법 (미드저니 웹, 대기 그림 뽑을 때와 같은 v9 방식)
 
@@ -91,8 +161,48 @@ for (const { c, prompt } of rows) {
   }
   n++;
   const notes = [c.flip ? '왼쪽을 봄' : '', c.check ?? ''].filter(Boolean).join(' · ');
-  md += `\n**${n}. \`${c.id}\`** · ${GENDER[c.gender]}${notes ? ` · ${notes}` : ''} · 편집 칸 \`idle/${c.src}\`\n\n\`\`\`\n${prompt}\n\`\`\`\n`;
+  md += `\n**${n}. \`${c.id}\`** · ${GENDER[c.gender]}${notes ? ` · ${notes}` : ''}${mark(c.id, 'attack')} · 편집 칸 \`${c.dir ?? 'idle/'}${c.src}\`\n\n\`\`\`\n${prompt}\n\`\`\`\n`;
 }
 
 writeFileSync(join(HERE, 'art/combat/prompts-attack.md'), md);
 console.log(`art/combat/prompts-attack.md: ${rows.length}줄`);
+
+// ───────── 피격 그림 ─────────
+
+const hitRows = rows.filter((r) => !HIT_DONE.has(r.c.id));
+let hmd = `# 전투 출연진 피격 그림 프롬프트 (${hitRows.length}장)
+
+전투에서 맞는 순간 잠깐 보이는 그림이다. 출연진(\`src/game/battle/cast.json\`)과 농부(생성기의 \`PENDING\`)마다 한 줄이다.
+이 파일은 \`node scripts/gen-attack-prompts.mjs\`가 공격 프롬프트와 함께 만든다. 남자 주인공 피격 그림은 이미 있어서(\`art/combat/hero/hero-m-01-hit.png\`) 뺐다.
+맞는 자세는 남자 주인공 피격 그림과 같다: 오른쪽에서 크게 맞아 왼쪽 뒤로 휘청이고, 얼굴은 여전히 오른쪽(적)을 본다. 손에 든 것은 놓지 않는다.
+
+## 쓰는 법 (공격 그림 뽑을 때와 같다)
+
+1. 한 번만: **스타일** 칸에 \`art/combat/heroine-attack.png\`를 두고 **raw**를 켠다.
+2. 한 줄마다: 그 사람의 **대기 원본**을 **편집** 칸에 둔다(공격 그림이 아니라 대기 그림. 옷·생김새를 대기 그림에서 가져온다). "영감으로 사용"은 끄고, 앞 사람 그림은 뺀다. 프롬프트를 그대로 붙여 넣는다.
+3. 넷 가운데 하나를 골라 \`<id>-hit.png\`로 받아 \`art/combat/attack/\`에 둔다(공격 원본과 같은 폴더. 예: \`guard-f-01-hit.png\`). 왼쪽을 보면 다시 뽑지 말고 이름 끝에 \`_L\`을 붙인다.
+4. \`node scripts/build-cast.mjs\`를 돌리면 \`art/combat/cast-hit/<id>.png\`가 생기고, 전투에서 그 사람이 맞을 때 바로 쓰인다(주인공 자리든 2번 칸 동료든).
+
+## 고를 때
+
+- 대기 그림과 같은 사람인가: 얼굴, 머리, 옷 색, 키
+- 얼굴이 오른쪽을 보는가(몸은 뒤로 젖혀도 시선은 적 쪽). 등을 보이면 다시 뽑는다
+- 피·상처를 그리지 않았는가. 맞는 순간만이고, 다친 정도는 게임이 숫자로 보여 준다
+- 빛나는 데가 없는가, 발끝까지 나왔는가, 발밑에 그림자·먹물이 없는가
+- 강꾼은 돌 팔이 한쪽뿐이고 돌 손이 아무것도 쥐지 않는가(규칙 5·42)
+`;
+lastJob = null;
+n = 0;
+for (const { c, hit } of hitRows) {
+  if (c.job !== lastJob) {
+    const [name] = JOB[c.job];
+    const count = hitRows.filter((r) => r.c.job === c.job).length;
+    hmd += `\n\n## ${name} (${count}장)\n`;
+    lastJob = c.job;
+  }
+  n++;
+  const notes = [c.flip ? '왼쪽을 봄' : '', c.check ?? ''].filter(Boolean).join(' · ');
+  hmd += `\n**${n}. \`${c.id}\`** · ${GENDER[c.gender]}${notes ? ` · ${notes}` : ''}${mark(c.id, 'hit')} · 편집 칸 \`${c.dir ?? 'idle/'}${c.src}\`\n\n\`\`\`\n${hit}\n\`\`\`\n`;
+}
+writeFileSync(join(HERE, 'art/combat/prompts-hit.md'), hmd);
+console.log(`art/combat/prompts-hit.md: ${hitRows.length}줄`);

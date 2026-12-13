@@ -305,6 +305,7 @@
 
 - 원본: `art/combat/idle/`(미드저니 대기 그림, `art/combat/prompts-all.md`로 뽑은 것). 무엇이 누구인지는 `src/game/battle/cast.json`(id `직업-성별-번호`, 직업, 성별, 원본 파일, 뒤집기, 키 비율, 확인할 것). 직업 이름은 대화창 초상화 묶음(`ui/portrait.ts`)과 같다. 주인공만 `hero`.
 - `node scripts/build-cast.mjs`가 흰 배경을 지우고(`cutout-art.mjs --trim --flip`) 둘레를 잘라 발이 그림 바닥에 닿게, 왼쪽을 보던 그림(원본 이름 끝 `_L`)은 뒤집어 `art/combat/cast/<id>.png`(키 900px)로 만든다. 원본을 더하거나 바꾸면 `cast.json`에 한 줄 더하고 다시 돌린다.
+- 공격·피격 그림: 원본을 `art/combat/attack/<id>-attack.png`·`<id>-hit.png`(왼쪽을 보면 끝에 `_L`, git에 넣지 않는다)에 두고 같은 스크립트를 돌리면 `art/combat/cast-attack/<id>.png`·`cast-hit/<id>.png`가 생긴다. 대기 그림을 자른 키로 배율을 정해 같은 배율로 줄이므로 사람 키가 맞고, 높이 900 그림 바닥에 발을 둔다(머리 위로 든 무기가 900을 넘으면 그만큼만 더 줄인다). 프롬프트는 `scripts/gen-attack-prompts.mjs`가 `art/combat/prompts-attack.md`·`prompts-hit.md`로 만들고, 받은 줄에 ✅를 붙인다. 제 원본이 없는 사람은 `cast.json`의 `poseFrom`(같은 직업에서 가장 닮은 사람)의 원본을 빌려 오린다. 주소는 `castArt.ts castAttackUrl`·`castHitUrl`, 없으면 대기 그림 그대로 돌진하고 흔들린다.
 - 키 비율: 오린 그림은 위아래 여백이 없어 주인공 그림(여백 4%)보다 `76% → 73%`로 세우고, 사람마다 `scale`을 곱한다(옛 세대 0.92, 학생 0.97, 기사·대장장이 1.04 등).
 - 고르기: `battle/cast.ts castFor(job, gender, seed)`는 무작위 수 없이 seed로 고른다. 그 성별이 없으면 다른 성별, 직업 그림이 없으면 null. 주소는 `battle/castArt.ts castUrl`.
 - 보기: `battle.html?cast`는 출연진을 직업별로 세워 대기 모습과 체력 합을 보여 준다. 노란 글씨는 아직 확인할 항목이다. 한 사람을 누르면 `battle.html?hero=<id>`에서 그 사람의 직업으로 숲의 왕과 싸운다. 아래 판에는 대기 그림에서 자른 얼굴, 직업명, 남은 소지품, 기술과 명중이 나온다. 공격에는 대기 그림을 쓴다.

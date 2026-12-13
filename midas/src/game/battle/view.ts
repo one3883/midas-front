@@ -52,7 +52,7 @@ import {
   profileOf,
 } from './engine';
 import { castById } from './cast';
-import { castUrl } from './castArt';
+import { castAttackUrl, castHitUrl, castUrl } from './castArt';
 import { FIGHTER_PROFILES } from './fighters';
 import { sheetFoeArt, twistedSheetName } from './foeArt';
 import { isLeg } from './gear';
@@ -66,7 +66,7 @@ export interface ViewOptions {
   weather: 'clear' | 'rain' | 'snow';
   /**
    * 주인공 자리에 세울 사람. 없으면 남자 주인공(봉 + 오른팔 분사), 'heroine'이면 예전 여주인공(칼),
-   * 출연진 id(cast.json)면 그 사람. 출연진은 공격 그림이 없어 대기 그림으로 돌진한다
+   * 출연진 id(cast.json)면 그 사람. 공격 그림(art/combat/cast-attack)이 있으면 그것으로, 없으면 대기 그림으로 돌진한다
    */
   heroCast?: string;
   /** 2번 칸에 세울 동료 출연진 id (cast.json). 없으면 혼자 싸운다 */
@@ -372,7 +372,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   /** 남자 주인공: 기술마다 그림이 따로 있다 (art/combat/hero/) */
   const man = !heroine && !cast;
   const heroIdleSrc = castSrc ?? (man ? manIdle : heroIdle);
-  const heroAttackSrc = castSrc ?? (man ? manAttack : heroAttack);
+  const heroAttackSrc = (cast && castAttackUrl(cast.id)) || castSrc || (man ? manAttack : heroAttack);
+  /** 맞는 순간의 그림. 출연진은 피격 그림이 있을 때만 */
+  const heroHitSrc = cast ? castHitUrl(cast.id) : man ? manHit : null;
   const MAN_STRIKE: Partial<Record<HeroActId, string>> = { jetDash: manJetDash, jetSlam: manJetSlam, jetShot: manJetShot };
   const portrait = castSrc
     ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(castSrc)}')"></div>`
@@ -383,6 +385,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   if (cast && castSrc) heroFig.style.height = `${73 * (cast.scale ?? 1)}%`;
   const allyCast = opts.allyCast ? castById(opts.allyCast) : null;
   const allySrc = allyCast ? castUrl(allyCast.id) : null;
+  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : null;
+  const allyHitSrc = allyCast ? castHitUrl(allyCast.id) : null;
   const allyPortrait = allySrc
     ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(allySrc)}')"></div>`
     : '<div class="bt-portrait hero"></div>';
@@ -390,6 +394,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   if (allyCast) allyFig.style.height = `${70 * (allyCast.scale ?? 1)}%`;
   allyFig.hidden = !allyCast;
   const preload = man ? [manAttack, manHit, manJetDash, manJetSlam, manJetShot] : [heroAttackSrc];
+  for (const src of [allyAttackSrc, allyHitSrc, man ? null : heroHitSrc]) if (src) preload.push(src);
   for (const src of [...preload, foeAttack]) new Image().src = src; // 공격 그림을 미리 받아 둔다
 
   let seed = opts.seed;
@@ -689,11 +694,14 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   const figOf = (who: Side) => (who === 'hero' ? heroFig : who === 'ally' ? allyFig : kingFig);
   const other = (who: Side): Side => (who === 'king' ? 'hero' : 'king');
-  /** 치는 그림: 동료는 공격 그림이 없어 대기 그림 그대로 */
+  /** 치는 그림: 동료는 공격 그림이 있을 때만 바꾸고, 없으면 대기 그림 그대로 */
   const strikeSrc = (who: Side) =>
-    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? foeAttack : null;
+    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? foeAttack : allyAttackSrc;
   /** 서 있는 그림. 남자 주인공이 떠 있으면 날아오르는 그림 그대로 */
-  const idleSrc = (who: Side) => (who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? foeIdle : null);
+  const idleSrc = (who: Side) =>
+    who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? foeIdle : allySrc;
+  /** 맞는 그림. 없으면 null (대기 그림이 흔들리기만 한다) */
+  const hitSrc = (who: Side) => (who === 'hero' ? heroHitSrc : who === 'ally' ? allyHitSrc : null);
   const imgOf = (who: Side) => (who === 'hero' ? heroImg : who === 'ally' ? allyImg : kingImg);
 
   function float(who: Side, text: string, cls: string) {
@@ -799,11 +807,13 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         if (e.who !== 'king') renderMe();
         else renderFoe();
         renderPlates();
-        if (man && e.who === 'hero' && striker !== 'hero') heroImg.src = manHit;
+        const hurtSrc = striker !== e.who ? hitSrc(e.who) : null;
+        if (hurtSrc) imgOf(e.who).src = hurtSrc;
         await wait(e.crit ? 480 : 340);
-        if (man && e.who === 'hero' && striker !== 'hero') {
+        if (hurtSrc) {
           await wait(220);
-          heroImg.src = idleSrc('hero')!;
+          const idle = idleSrc(e.who);
+          if (idle) imgOf(e.who).src = idle;
         }
         break;
       }

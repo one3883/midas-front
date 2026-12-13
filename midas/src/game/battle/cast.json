@@ -5,7 +5,8 @@
   "gender": "F",
   "src": "sdf_full_body_standing_illustration_from_head_to_armored_stee_002c7d0f-01ee-429f-aa4c-53d786556d0a_2_L.png",
   "flip": true,
-  "scale": 1.04
+  "scale": 1.04,
+  "poseFrom": "knight-f-02"
  },
  {
   "id": "knight-f-02",
@@ -59,7 +60,8 @@
   "id": "merchant-f-03",
   "job": "merchant",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_buckled_shoe_a4ea5394-3614-44cd-bb8d-18f3c91a7c84_0.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_buckled_shoe_a4ea5394-3614-44cd-bb8d-18f3c91a7c84_0.png",
+  "poseFrom": "merchant-f-01"
  },
  {
   "id": "forestHunter-f-01",
@@ -78,7 +80,8 @@
   "job": "forestHunter",
   "gender": "M",
   "src": "sdf_full_body_standing_illustration_from_head_to_fur-trimmed__ad973197-66e3-47d1-b078-a3935ccc56b6_3.png",
-  "check": "성별 확인"
+  "check": "성별 확인",
+  "poseFrom": "forestHunter-f-02"
  },
  {
   "id": "forestHunter-f-03",
@@ -219,7 +222,8 @@
   "id": "tailor-f-02",
   "job": "tailor",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_cloth_s_f3d7ebc3-46f1-4bc8-bcb6-06dba761cc1b_1.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_cloth_s_f3d7ebc3-46f1-4bc8-bcb6-06dba761cc1b_1.png",
+  "poseFrom": "tailor-f-01"
  },
  {
   "id": "hunter-f-01",
@@ -231,7 +235,8 @@
   "id": "hunter-f-02",
   "job": "hunter",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_174f027d-099a-41a8-b999-8a5f1f2c9eea_2.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_174f027d-099a-41a8-b999-8a5f1f2c9eea_2.png",
+  "poseFrom": "hunter-f-01"
  },
  {
   "id": "hunter-f-03",
@@ -243,20 +248,23 @@
   "id": "hunter-f-04",
   "job": "hunter",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_677a7625-29bb-4254-b9a3-15c517d3c186_3.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_677a7625-29bb-4254-b9a3-15c517d3c186_3.png",
+  "poseFrom": "hunter-f-03"
  },
  {
   "id": "hunter-m-01",
   "job": "hunter",
   "gender": "M",
   "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_962e5555-3b35-482c-92d9-de09cbe337ee_0.png",
-  "check": "성별 확인"
+  "check": "성별 확인",
+  "poseFrom": "hunter-m-03"
  },
  {
   "id": "hunter-m-02",
   "job": "hunter",
   "gender": "M",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_baa5f431-41ba-45c4-9b55-da9e45ca2b77_1.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_leather_baa5f431-41ba-45c4-9b55-da9e45ca2b77_1.png",
+  "poseFrom": "hunter-m-03"
  },
  {
   "id": "hunter-m-03",
@@ -274,13 +282,15 @@
   "id": "scout-f-02",
   "job": "scout",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_2.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_2.png",
+  "poseFrom": "scout-f-01"
  },
  {
   "id": "scout-f-03",
   "job": "scout",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_3.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_3.png",
+  "poseFrom": "scout-f-01"
  },
  {
   "id": "scout-m-01",
@@ -292,19 +302,22 @@
   "id": "scout-m-02",
   "job": "scout",
   "gender": "M",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_1.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_1.png",
+  "poseFrom": "scout-m-01"
  },
  {
   "id": "scout-m-03",
   "job": "scout",
   "gender": "M",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_2.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_2.png",
+  "poseFrom": "scout-m-01"
  },
  {
   "id": "scout-f-04",
   "job": "scout",
   "gender": "F",
-  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_c1605a9a-f03c-45b9-a77f-333e9598c3e3_0.png"
+  "src": "sdf_full_body_standing_illustration_from_head_to_soft_wrapped_c1605a9a-f03c-45b9-a77f-333e9598c3e3_0.png",
+  "poseFrom": "scout-f-01"
  },
  {
   "id": "earthWorker-f-01",
@@ -318,7 +331,8 @@
   "job": "earthWorker",
   "gender": "F",
   "src": "sdf_full_body_standing_illustration_from_head_to_straw_sandal_b238c65a-f57a-4e57-a175-8e8172bbb4b4__L.png",
-  "flip": true
+  "flip": true,
+  "poseFrom": "earthWorker-f-01"
  },
  {
   "id": "earthWorker-m-01",

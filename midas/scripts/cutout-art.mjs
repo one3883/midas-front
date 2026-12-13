@@ -2,6 +2,8 @@
 //
 //   node scripts/cutout-art.mjs <원본.png> <결과.png> [--height 900] [--hole 0.0015] [--trim] [--flip] [--preview 미리보기.png]
 //   --trim: 투명한 둘레를 잘라 그림 크기를 사람에 딱 맞춘다(발이 그림 바닥에 닿게). --flip: 좌우를 뒤집는다(왼쪽을 보는 그림).
+//   --scale 0.42: 키 대신 이 배율로 줄인다. --canvas 900: 결과 높이를 이 값으로 맞춘다(발을 바닥에 두고 위를 투명하게 채운다. 넘치면 맞을 만큼 더 줄인다).
+//   --report: 자른 뒤 줄이기 전 크기를 {"w":..,"h":..}로 찍는다. 공격 그림을 대기 그림과 같은 배율로 줄일 때 쓴다(build-cast.mjs).
 //   --hole: 그림 안에 갇힌 순백 구멍을 지울 최소 넓이(그림 전체 대비). 흰 옷이 먹히면 키우고, 흰 점이 남으면 줄인다.
 //
 // 1) 가장자리에서 시작해 이어진 흰 칸을 배경으로 지운다 (먹선이 둘러싼 옷의 흰 부분은 남는다).
@@ -159,11 +161,16 @@ if (args.includes('--flip')) {
   }
 }
 
+if (args.includes('--report')) console.log(JSON.stringify({ w: W, h: H }));
+
 // 4) 줄이기 (투명도를 곱한 평균)
-const scale = Math.min(1, targetH / H);
+const canvasH = Number(opt('--canvas', '0'));
+let scale = Math.min(1, opt('--scale', '') ? Number(opt('--scale', '')) : targetH / H);
+if (canvasH && H * scale > canvasH) scale = canvasH / H;
 const OW = Math.max(1, Math.round(W * scale));
 const OH = Math.max(1, Math.round(H * scale));
-const outPng = new PNG({ width: OW, height: OH });
+const padTop = canvasH ? canvasH - OH : 0;
+const outPng = new PNG({ width: OW, height: OH + padTop });
 const o = outPng.data;
 for (let oy = 0; oy < OH; oy++) {
   const y0 = Math.floor(oy / scale);
@@ -187,7 +194,7 @@ for (let oy = 0; oy < OH; oy++) {
         n++;
       }
     }
-    const q = (oy * OW + ox) * 4;
+    const q = ((oy + padTop) * OW + ox) * 4;
     if (a > 0) {
       o[q] = Math.round(r / a);
       o[q + 1] = Math.round(g / a);
@@ -199,8 +206,8 @@ for (let oy = 0; oy < OH; oy++) {
 writeFileSync(out, PNG.sync.write(outPng));
 
 if (preview) {
-  const pv = new PNG({ width: OW, height: OH });
-  for (let i = 0; i < OW * OH; i++) {
+  const pv = new PNG({ width: OW, height: OH + padTop });
+  for (let i = 0; i < OW * (OH + padTop); i++) {
     const q = i * 4;
     const al = o[q + 3] / 255;
     const bgc = [38, 34, 40];
