@@ -31,6 +31,7 @@ import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
+import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
 import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
@@ -8401,16 +8402,16 @@ function awaitWaitForMoveReset() {
   assert.equal(banditB.king.name, '도적');
   assert.equal(newBattle({ seed: 5 }).king.name, '숲의 왕', '생략하면 숲의 왕');
   assert.equal(newBattle({ seed: 5, foe: 'nope' }).king.name, '숲의 왕', '모르는 적이면 숲의 왕');
-  // 도적은 먹이로 달래지 못하고, 몸통이 절반 아래면 말을 걸어 항복을 받는다
+  // 도적은 먹이 투척을 받지 않는다. 항복은 성향과 체력으로 판정한다.
   const feedB = battleActions(banditB, 'hero').find((a) => a.id === 'feed')!;
   assert.ok(!feedB.ok && feedB.why === '먹이로 달랠 상대가 아니다');
   battleAct(banditB, 'talk');
-  assert.equal(banditB.over, null, '성한 도적은 말을 듣지 않는다');
-  assert.ok(banditB.log.some((l) => l.includes('코웃음')));
+  assert.equal(banditB.over, null, '이 시드에서 성한 도적은 설득을 거절한다');
+  assert.ok(banditB.log.some((l) => l.includes('설득이 통하지 않았다')));
   const giveUp = newBattle({ seed: 6, foe: 'bandit' });
   giveUp.king.parts.torso.hp = giveUp.king.parts.torso.max / 2;
   battleAct(giveUp, 'talk');
-  assert.equal(giveUp.over, 'calm', '크게 다친 도적은 말을 걸면 항복한다');
+  assert.equal(giveUp.over, 'calm', '체력 절반 이하이고 기본 자기보호가 65인 도적은 항복한다');
   // 도적은 날래서 처음부터 한 라운드에 두 번 움직인다. 곰은 성나기 전엔 한 번
   const countKingTurns = (foe: string) => {
     const b = newBattle({ seed: 17, foe, stamina: 100 });
@@ -8711,15 +8712,19 @@ function awaitWaitForMoveReset() {
   const legacy = {
     forestKing: 'bd81b5b2e4f49c904e8fb6608d821651ded8615da203c5844ee865bd4ce119a8',
     bear: 'b5ebaf813cf8e6682d481d005c0054d42a8da0ed2e4ba3c8f99aa4d9f56dbac9',
-    bandit: 'e2e7e08084862c0a23a82fea605ba2bf7a3173b5072f4ee2d2ab0edc47bb5766',
-    wandBandit: '00e46b95b4e5016c6f5be6a8f249f31fcb14117100611f8fb8d744e3fee28439',
+    // 기존 도적의 반 체력 확정 항복 자리에 성향 설득과 정에 호소가 들어갔다.
+    bandit: '36b2c19019953c71699cb8814d4a3025c86e5eb39e45b2e997a39548b5462d31',
+    wandBandit: '9aff66d6a1bbf7fa8bd177ab8be887048156e5270a20ad270238a0d1fc5b1ba9',
     snake: '5efe74617d4d138a6e13c3aa0afa59e90e57a63b7c20a0781eb0260807c658e1',
     moose: '06a03dd76a16d86f1654fb3f5e9b13dd83a944fed135c6efcac61b87e2c7ab30',
+    twisted: '16bb2835053d2464c20511b1146df4d9079ade08c5b2133c84411d0b6cc134e2',
   };
   for (const [foe, digest] of Object.entries(legacy)) {
     const logs = [1, 7, 77, 412, 1000].flatMap((seed) =>
-      [tellPolicy, battleRandom, calmPolicy].map((policy) => battlePlayOut(seed, policy, { foe, fighter: 'protagonist', stamina: 70 }).b.log));
-    assert.equal(createHash('sha256').update(JSON.stringify(logs)).digest('hex'), digest, `${foe}: 5단계 이전 기록`);
+      [tellPolicy, battleRandom, calmPolicy].map((policy) => battlePlayOut(seed, policy, {
+        foe, fighter: 'protagonist', stamina: 70, twisted: { material: '냉기', part: '왼팔' },
+      }).b.log));
+    assert.equal(createHash('sha256').update(JSON.stringify(logs)).digest('hex'), digest, `${foe}: 고정 시드 기록`);
   }
   const hard = twistedFoe('화강암', '왼팔');
   const soft = twistedFoe('진흙', '머리');
@@ -8871,6 +8876,133 @@ function awaitWaitForMoveReset() {
   setDuelView(null);
   G.foes = keep.foes;
   Object.assign(P, { inv: keep.inv, x: keep.x, y: keep.y });
+}
+
+// ───────── 지도·대치 전투의 협상과 위협 추방 ─────────
+{
+  const common = DEFAULT_COMBAT_TRAITS;
+  const stubborn = { ...common, 야망: 95, 자기보호: 40, 인정: 20, 의리: 20 };
+  const almost = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≠ ${expected}`);
+  assert.equal(surrenderOdds(common, 0.5), 1);
+  almost(surrenderOdds(stubborn, 0.5), 0.46);
+  assert.equal(surrenderOdds(stubborn, 1), 0.1);
+  assert.equal(surrenderOdds({ ...common, 자기보호: 100, 인정: 100 }, 0.51), 0.88);
+  assert.deepEqual([bribeSilverCost(common, 1), bribeSilverCost(common, 0.5), bribeSilverCost(stubborn, 0.5), bribeSilverCost({ ...common, 야망: 0 }, 0.5)], [33, 16, 21, 8]);
+  almost(bondAppealChance(common), 0.33);
+  almost(bondAppealChance(common, 0), 0.34);
+  assert.equal(bondAppealChance(common, 20), 1);
+  assert.deepEqual([bribeFoodChance(stubborn, 1), bribeFoodChance(stubborn, 0.75), bribeFoodChance(common, 1),
+    bribeFoodChance({ ...stubborn, 인정: 30 }, 1)], [0.7, 1, 1, 1]);
+  almost(scareChance('torch', true, 2, 1), 0.75);
+  almost(scareChance('bracelet', true, 1, 0.5), 0.825);
+  almost(scareChance('torch', false, 1, 1), 0.85);
+  almost(scareChance('bracelet', false, 1, 1), 0.92);
+  assert.equal(scareChance('bracelet', false, 2, 0.25), 0.96);
+
+  const banditOpts = { foe: 'bandit', parley: { traits: stubborn } };
+  for (const [action, result] of [['talk', 'surrender'], ['appeal', 'bond']] as const) {
+    const attempt = (seed: number) => {
+      const b = newBattle({ ...banditOpts, seed, stress: 10 });
+      b.order = ['hero', 'king'];
+      drainBattleEvents(b);
+      battleAct(b, action);
+      return b;
+    };
+    const success = attempt(4);
+    assert.equal(success.over, 'calm');
+    assert.equal(success.peace?.kind, result);
+    assert.equal(success.hero.stress, 7, '지도 전투처럼 협상 성공 때 긴장 -3');
+    const fail = attempt(0);
+    assert.equal(fail.over, null);
+    assert.ok(fail.events.some((e) => e.t === 'act' && e.who === 'king'), '실패한 차례 뒤 적이 움직인다');
+    assert.deepEqual(attempt(4).log, success.log);
+    assert.deepEqual(attempt(0).log, fail.log);
+  }
+  const poor = newBattle({ ...banditOpts, parley: { ...banditOpts.parley, money: 7 } });
+  assert.equal(battleActions(poor).find((a) => a.id === 'bribeSilver')?.ok, false);
+  const poorState = [poor.clock, poor.rng, poor.parley?.money];
+  battleAct(poor, 'bribeSilver');
+  assert.deepEqual([poor.clock, poor.rng, poor.parley?.money], poorState, '돈이 모자라면 차례와 난수를 쓰지 않는다');
+
+  const noTools = newBattle({ foe: 'bear', fighter: 'protagonist' });
+  assert.ok(!battleActions(noTools).some((a) => a.id.startsWith('scare')));
+  const stowed = newBattle({ foe: 'bear', items: { bracelet: 1 }, scare: { bracelet: false } });
+  assert.ok(!battleActions(stowed).some((a) => a.id === 'scareBracelet'));
+  for (const foe of ['forestKing', 'twisted']) {
+    const b = newBattle({ foe, scare: { torch: true }, parley: { money: 50 } });
+    assert.ok(!battleActions(b, 'hero').some((a) => a.id.startsWith('scare') || a.id.startsWith('bribe') || a.id === 'appeal'));
+  }
+  const scareFail = newBattle({ foe: 'bear', seed: 1, scare: { torch: true } });
+  scareFail.order = ['hero', 'king'];
+  drainBattleEvents(scareFail);
+  battleAct(scareFail, 'scareTorch');
+  assert.equal(scareFail.over, null);
+  assert.equal(scareFail.scare?.attempts, 1);
+  assert.ok(scareFail.events.some((e) => e.t === 'act' && e.name === '휘청임'));
+  almost(battleActions(scareFail, 'hero').find((a) => a.id === 'scareTorch')!.peace!.chance, 0.75);
+
+  const keep = { money: G.money, inv: P.inv, foes: G.foes, bar: P.bar, bracelet: P.bracelet };
+  G.money = 50;
+  P.inv = [];
+  addItem(P.inv, 'stew', 1);
+  addItem(P.inv, 'bread', 1);
+  addItem(P.inv, 'torch', 1);
+  P.bar = ['bracelet'];
+  P.bracelet = 1;
+  const makeRobber = (kind: 'bandit' | 'wandbandit' = 'bandit'): Foe => ({
+    kind, name: '도적', x: P.x + 1, y: P.y, hp: 12, max: 12, armor: 0, dmg: 3,
+    hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '', tr: stubborn,
+  });
+  const robber = makeRobber('wandbandit');
+  robber.hp = 6;
+  G.foes = [robber];
+  const silverOpt = duelOptions(robber);
+  const silver = newBattle(silverOpt.battle);
+  silver.order = ['hero', 'king'];
+  const moneyRng = silver.rng;
+  battleAct(silver, 'bribeSilver');
+  assert.equal(silver.rng, moneyRng, '돈 거래는 난수를 쓰지 않는다');
+  assert.equal(silver.peace?.kind, 'silver');
+  applyDuel(silver, robber, silverOpt.start);
+  assert.equal(G.money, 50 - 21, '세계에서 실제로 부른 값을 낸다');
+  assert.equal(robber.hp, 6);
+  assert.ok(robber.fleeing && robber.sleep === 20 && robber.calmUntil === G.mins + 240 && robber.leaveAt === G.mins + 20);
+
+  const hungry = makeRobber();
+  G.foes = [hungry];
+  const foodOpt = duelOptions(hungry);
+  const food = newBattle({ ...foodOpt.battle, seed: 3, fighter: 'hero' });
+  food.order = ['hero', 'king'];
+  battleAct(food, 'bribeFood');
+  assert.equal(food.over, null, '70% 음식 거래도 실패한다');
+  assert.deepEqual(food.parley?.spentFoods, ['stew']);
+  assert.equal(countItem(P.inv, 'stew'), 1, '가방 기록은 세계에 돌아갈 때 반영한다');
+  food.king.parts.torso.hp = food.king.parts.torso.max / 2;
+  food.order = ['hero', 'king'];
+  const foodRng = food.rng;
+  battleAct(food, 'bribeFood');
+  assert.equal(food.rng, foodRng, '음식 확정 조건은 난수를 쓰지 않는다');
+  assert.equal(food.peace?.kind === 'food' && food.peace.food.id, 'bread');
+  applyDuel(food, hungry, foodOpt.start);
+  assert.deepEqual([countItem(P.inv, 'stew'), countItem(P.inv, 'bread')], [0, 0], '실패에 쓴 음식과 마지막에 받은 음식을 종류별로 뺀다');
+  assert.equal(hungry.hp, 6);
+
+  const animal = makeBear(P.x + 1, P.y);
+  animal.scares = 1;
+  G.foes = [animal];
+  const animalOpt = duelOptions(animal);
+  const scare = newBattle({ ...animalOpt.battle, fighter: 'hero', seed: 0 });
+  scare.order = ['hero', 'king'];
+  almost(battleActions(scare, 'hero').find((a) => a.id === 'scareBracelet')!.peace!.chance, 0.9);
+  battleAct(scare, 'scareBracelet');
+  assert.equal(scare.peace?.kind === 'scare' && scare.peace.method, 'bracelet');
+  applyDuel(scare, animal, animalOpt.start);
+  assert.equal(animal.scares, 2);
+  assert.equal(P.bracelet, 0);
+  assert.equal(countItem(P.inv, 'torch'), 1);
+  assert.ok(animal.fleeing && !animal.aggr && animal.sleep === 15 && animal.calmUntil === G.mins + 360);
+  Object.assign(P, { inv: keep.inv, bar: keep.bar, bracelet: keep.bracelet });
+  Object.assign(G, { money: keep.money, foes: keep.foes });
 }
 
 console.log('TEST SUITE PASSED:', {

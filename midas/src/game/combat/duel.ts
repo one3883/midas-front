@@ -24,6 +24,7 @@ import { D8, cheb } from '../map/path';
 import { dropCarriedCorpse } from '../map/corpses';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
+import { equipped } from '../player/relics';
 import { MAX_STAMINA } from '../player/stamina';
 import { render } from '../render/render';
 import { armorBonus } from '../rules/weapons';
@@ -37,13 +38,16 @@ import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
-import { ARM_SKILLS, type Battle, type BattleOptions, type HeroActId, type PartKey } from '../battle/engine';
-import { supportedTwistedMaterial, type FoeId } from '../battle/foes';
+import { ARM_SKILLS, foeHealthRatio, type Battle, type BattleOptions, type HeroActId, type PartKey } from '../battle/engine';
+import { FOES, supportedTwistedMaterial, type FoeId } from '../battle/foes';
 import { sheetFoeArt } from '../battle/foeArt';
 import { foeSprite } from '../render/sprites';
 import { armAfterCombat } from './rightArm';
 import { unitAt } from './grid';
-import { baitInBag, banditSurrendered, handleCapturedEnemies, isNamedTwisted, negotiateFoodsInBag, twistedFed, wildlifeFed } from './pacify';
+import {
+  baitInBag, banditSurrendered, handleCapturedEnemies, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag,
+  twistedFed, wildlifeFed, wildlifeScared,
+} from './pacify';
 import { claimKills, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
 import { npcDie, who } from '../units/people';
@@ -228,6 +232,7 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
   const friendArm = !!P.arm;
   const body = toBattleBody(P.body, friendArm);
   const foeId = (foe && duelFoeId(foe)) || 'forestKing';
+  const profile = foeId === 'twisted' ? undefined : FOES[foeId];
   const foodIds = foeId === 'twisted' ? negotiateFoodsInBag() : baitInBag();
   const food = Math.min(3, foodIds.reduce((s, id) => s + countItem(P.inv, id), 0));
   const bandage = Math.min(3, countItem(P.inv, 'cloth'));
@@ -244,6 +249,17 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
     // 세계 시각으로 정하는 시드 (세계 난수를 부르지 않는다)
     seed: (Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0,
     foe: foeId,
+    foeHpRatio: foe && (profile?.surrenders || profile?.scare) ? foe.hp / foe.max : undefined,
+    parley: foe && profile?.surrenders ? {
+      traits: foe.tr,
+      money: G.money,
+      foods: negotiateFoodsInBag().map((id) => ({ id, name: negotiateFoodName(id), count: countItem(P.inv, id) })),
+    } : undefined,
+    scare: foe && profile?.scare ? {
+      torch: countItem(P.inv, 'torch') > 0,
+      bracelet: equipped('bracelet'),
+      attempts: foe.scares ?? 0,
+    } : undefined,
     twisted: foeId === 'twisted' && foe ? {
       material: foe.mat,
       part: foe.twistedPart,
@@ -349,6 +365,9 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   if (P.stress < 100) P.affl = null;
   if (P.arm && b.arm) P.arm.hunger = b.arm.hunger;
   // 쓴 물건
+  if (b.peace?.kind === 'silver') G.money -= b.peace.cost;
+  for (const id of b.parley?.spentFoods ?? []) removeItem(P.inv, id, 1);
+  if (b.scare && b.scare.attempts > (foe.scares ?? 0)) foe.scares = b.scare.attempts;
   for (let used = start.food - h.food; used > 0; used--) {
     const id = (b.foe.id === 'twisted' ? negotiateFoodsInBag() : baitInBag())[0];
     if (!id) break;
@@ -374,6 +393,13 @@ function applyOther(b: Battle, foe: Foe) {
   }
   // 쏘고 남은 번개 (이기면 지팡이째 챙기고, 항복·도망이면 도적이 들고 간다)
   if (b.foe.charges !== undefined) foe.charges = Math.max(0, b.king.charges);
+  if (b.over === 'calm' && b.peace) {
+    foe.hp = Math.min(foe.hp, Math.max(1, Math.ceil(foe.max * foeHealthRatio(b))));
+    if (b.peace.kind === 'scare') wildlifeScared(foe);
+    else banditSurrendered(foe);
+    log(b.peace.text);
+    return;
+  }
   switch (b.over) {
     case 'win': {
       G.foes = G.foes.filter((x) => x !== foe);

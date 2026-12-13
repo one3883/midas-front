@@ -71,8 +71,10 @@ export interface FoeProfile {
   phase2: boolean;
   /** 날래서 처음부터 한 라운드에 두 번 움직인다 */
   quick?: boolean;
-  /** 크게 다치면 말을 걸어 항복을 받을 수 있다 (사람) */
+  /** 항복 설득과 거래가 가능한 사람 */
   surrenders: boolean;
+  /** 위협을 받는 야생동물의 덩치 */
+  scare?: 'large' | 'small';
   /** 번개 지팡이에 든 번개 (지팡이 도적) */
   charges?: number;
   twisted?: { family: 'hard' | 'soft' | 'ranged'; source: PartKey; shot?: TwistedShot; named: boolean };
@@ -141,6 +143,7 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     hungry: true,
     phase2: true,
     surrenders: false,
+    scare: 'large',
     options: (dist, ok, _hurt, last) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
@@ -294,6 +297,7 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose', FoeProfile> = {
     phase2: false,
     quick: true,
     surrenders: false,
+    scare: 'small',
     options: (dist, ok, hurt, last) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
@@ -343,6 +347,7 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose', FoeProfile> = {
     hungry: false,
     phase2: false,
     surrenders: false,
+    scare: 'large',
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {

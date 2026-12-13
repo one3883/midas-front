@@ -25,6 +25,10 @@
 
 import { fighterFor, FIGHTER_PROFILES, type FighterProfile } from './fighters';
 import { FOES, foeFor, type FoeProfile, type TwistedOptions } from './foes';
+import type { Traits } from '../core/types';
+import {
+  DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod,
+} from '../rules/combatPeace';
 export { HERO } from './fighters';
 export { FOES, type FoeId, type FoeProfile } from './foes';
 
@@ -125,6 +129,21 @@ export type BattleEvent =
   | { t: 'log'; text: string }
   | { t: 'end'; outcome: Outcome; text: string };
 
+interface ParleyFood { id: string; name: string; count: number }
+
+type PeaceRoute =
+  | { kind: 'surrender' | 'bond' }
+  | { kind: 'silver'; cost: number }
+  | { kind: 'food'; food: Pick<ParleyFood, 'id' | 'name'> }
+  | { kind: 'scare'; method: ScareMethod };
+
+interface PeaceOffer {
+  route: PeaceRoute;
+  chance: number;
+  detail?: string;
+  why?: string;
+}
+
 export interface Battle {
   rng: number;
   round: number;
@@ -146,6 +165,10 @@ export interface Battle {
   over: Outcome | null;
   events: BattleEvent[];
   log: string[];
+  foeStartHp: number;
+  parley?: { traits: Readonly<Traits>; money: number; foods: ParleyFood[]; spentFoods: string[] };
+  scare?: { torch: boolean; bracelet: boolean; attempts: number };
+  peace?: PeaceRoute & { text: string };
 }
 
 export interface BattleOptions {
@@ -161,6 +184,10 @@ export interface BattleOptions {
   twisted?: TwistedOptions;
   /** 지팡이 도적의 남은 번개 (생략하면 적 정보의 기본값) */
   foeCharges?: number;
+  /** 세계에서 입은 상처는 협상과 위협의 체력 비율에 반영한다 */
+  foeHpRatio?: number;
+  parley?: { traits?: Readonly<Traits>; money?: number; foods?: readonly ParleyFood[] };
+  scare?: { torch?: boolean; bracelet?: boolean; attempts?: number };
   /** 출연진의 직업 키. 생략하거나 알 수 없는 직업이면 주인공 */
   fighter?: string;
   /** 시작 거리 (바위산 계단을 올라와 마주친 자리) */
@@ -302,6 +329,7 @@ export type HeroActId =
   | 'feed'
   | 'bandage'
   | 'talk'
+  | 'bribeSilver' | 'bribeFood' | 'appeal' | 'scareTorch' | 'scareBracelet'
   | 'gentle'
   | 'guard'
   | 'breathe'
@@ -383,6 +411,11 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
     desc: '천을 감아 가장 다친 부위를 5 되살린다. 쓰러진 머리·몸통이면 문턱에서 끌어낸다. 잃은 팔다리는 되돌리지 못한다.',
   },
   talk: { name: '말 걸기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '낮은 목소리로 말을 건다. 생존만 남은 뒤틀린 자에게 말은 잘 닿지 않는다.' },
+  bribeSilver: { name: '돈 건네기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '값을 치르면 도적이 물러난다.' },
+  bribeFood: { name: '음식 건네기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '음식을 받아도 싸움을 계속할 수 있다.' },
+  appeal: { name: '정에 호소', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '도적의 인정과 의리에 호소한다.' },
+  scareTorch: { name: '횃불로 겁주기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '횃불을 흔들어 짐승을 쫓는다. 실패하면 짐승이 한 차례 움찔한다.' },
+  scareBracelet: { name: '팔찌로 겁주기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '팔찌 하나를 써 공기포 소리로 쫓는다. 실패하면 짐승이 한 차례 움찔한다.' },
   gentle: { name: '힘 조절', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 0, desc: '켜면 피해가 줄고, 마지막 일격이 죽이지 않고 쓰러뜨린다. 차례를 쓰지 않는다.' },
   guard: { name: '칼 세워 막기', group: 'guard', tier: 'support', ranges: [0, 1, 2], stamina: 1, mins: 1, desc: '다음 피해를 반으로 줄인다. 긴장 -5.' },
   breathe: { name: '숨 고르기', group: 'guard', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '긴장 -20.' },
@@ -492,6 +525,18 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     over: null,
     events: [],
     log: [],
+    foeStartHp: opts.foeHpRatio ?? 1,
+    parley: foe.surrenders ? {
+      traits: { ...(opts.parley?.traits ?? DEFAULT_COMBAT_TRAITS) },
+      money: opts.parley?.money ?? 0,
+      foods: (opts.parley?.foods ?? []).map((food) => ({ ...food })),
+      spentFoods: [],
+    } : undefined,
+    scare: foe.scare ? {
+      torch: opts.scare?.torch ?? false,
+      bracelet: opts.scare?.bracelet ?? true,
+      attempts: opts.scare?.attempts ?? 0,
+    } : undefined,
   };
   if (foe.twisted && opts.twisted?.hpRatio !== undefined) {
     const torso = b.king.parts.torso;
@@ -633,6 +678,37 @@ export interface ActInfo {
   desc: string;
   aim: boolean;
   tier: Tier;
+  peace?: PeaceOffer;
+}
+
+export function foeHealthRatio(b: Battle) {
+  const torso = b.king.parts.torso;
+  return b.foeStartHp * (torso.hp / torso.max);
+}
+
+function peaceOffer(b: Battle, id: HeroActId): PeaceOffer | undefined {
+  const p = b.parley;
+  if (p && id === 'talk') return { route: { kind: 'surrender' }, chance: surrenderChance(p.traits, foeHealthRatio(b)) };
+  if (p && id === 'appeal') return { route: { kind: 'bond' }, chance: bondAppealChance(p.traits) };
+  if (p && id === 'bribeSilver') {
+    const cost = bribeSilverCost(p.traits, foeHealthRatio(b));
+    return { route: { kind: 'silver', cost }, chance: 1, detail: `${cost}닢 · 가진 돈 ${p.money}닢`, why: p.money < cost ? '돈이 모자라다' : undefined };
+  }
+  if (p && id === 'bribeFood') {
+    const food = p.foods.find((item) => item.count > 0);
+    if (food) return {
+      route: { kind: 'food', food: { id: food.id, name: food.name } },
+      chance: bribeFoodChance(p.traits, foeHealthRatio(b)),
+      detail: `${food.name} 1개 · 가진 것 ${food.count}개`,
+    };
+  }
+  const s = b.scare;
+  if (s && (id === 'scareTorch' || id === 'scareBracelet')) {
+    const method = id === 'scareTorch' ? 'torch' : 'bracelet';
+    const ready = method === 'torch' ? s.torch : s.bracelet && b.hero.bracelet > 0;
+    const chance = scareChance(method, b.foe.scare === 'large', s.attempts + 1, foeHealthRatio(b));
+    return { route: { kind: 'scare', method }, chance, detail: `위협 ${s.attempts + 1}회`, why: ready ? undefined : '쓸 수 있는 도구가 없다' };
+  }
 }
 
 /** 지금 거리·상태에서 그 쪽(기본: 지금 차례인 쪽)이 고를 수 있는 행동들 (화면 메뉴용) */
@@ -640,7 +716,12 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
   const h = memberOf(b, w);
   const f = profileOf(b, w);
   const dist = distOf(b, w);
-  const skills = w === 'ally' ? f.skills.filter((id) => !MOVES_FORMATION.has(id) && !ARM_SKILLS.has(id)) : b.arm ? b.heroSkills : b.heroSkills.filter((id) => !ARM_SKILLS.has(id));
+  const skills = w === 'ally' ? f.skills.filter((id) => !MOVES_FORMATION.has(id) && !ARM_SKILLS.has(id)) : b.heroSkills.filter((id) => b.arm || !ARM_SKILLS.has(id));
+  if (w === 'hero' && b.parley) skills.push('bribeSilver', 'bribeFood', 'appeal');
+  if (w === 'hero' && b.scare && (b.scare.torch || (b.scare.bracelet && h.bracelet > 0))) {
+    if (b.scare.torch) skills.push('scareTorch');
+    if (b.scare.bracelet && h.bracelet > 0) skills.push('scareBracelet');
+  }
   return skills.map((id) => {
     const s = HERO_SKILLS[id];
     const label = f.labels?.[id];
@@ -662,9 +743,15 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     else if (ARM_SKILLS.has(id) && (b.arm?.hunger ?? ARM.stop) >= ARM.stop) why = '오른팔이 굶주려 움직이지 않는다';
     else if ((id === 'advance' || id === 'retreat' || id === 'lunge' || id === 'flee' || id === 'jetDash' || id === 'jetFly') && h.bound > 0) why = '다리가 묶였다';
     else if ((id === 'lunge' || id === 'flee') && broken(h.parts.legs)) why = '다리를 못 쓴다';
-    const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : label?.name ?? s.name;
-    const desc = id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : label?.desc ?? s.desc;
-    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier };
+    const peace = peaceOffer(b, id);
+    if (peace?.why) why = peace.why;
+    if (id === 'bribeFood' && !peace) why = '건넬 음식이 없다';
+    if (id === 'talk' && b.parley && w === 'ally') why = '주인공이 말을 건넨다';
+    const surrender = id === 'talk' && b.parley;
+    const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : surrender ? '항복 설득' : label?.name ?? s.name;
+    const desc = surrender ? '도적에게 무기를 거두고 물러나라고 설득한다.'
+      : id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : label?.desc ?? s.desc;
+    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace };
   });
 }
 
@@ -695,8 +782,14 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso') {
   }
   b.order.shift();
   h.guard = false;
-  spend(b, id, w);
   const { name } = info;
+  if (info.peace) {
+    b.clock += info.mins;
+    resolvePeace(b, name, info.peace);
+    if (!b.over) advance(b);
+    return;
+  }
+  spend(b, id, w);
   if (ARM_SKILLS.has(id) && b.arm) {
     const disobey = pct(b, armDisobey(b.arm.hunger));
     if (disobey) {
@@ -800,11 +893,6 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso') {
         return;
       }
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} 낮게 말을 건다.`, strike: false });
-      if (b.foe.surrenders && b.king.parts.torso.hp <= b.king.parts.torso.max / 2) {
-        // 사람은 크게 다치면 말이 닿는다: 칼을 내려놓고 물러난다
-        finish(b, 'calm', b.foe.texts.calmTalk);
-        return;
-      }
       if (b.king.tired > 0) {
         b.king.tired++;
         say(b, b.foe.texts.talkTired);
@@ -845,6 +933,59 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso') {
   }
   if (b.king.soft && id !== 'frost' && HERO_SKILLS[id].aim) b.king.soft = false;
   advance(b);
+}
+
+function resolvePeace(b: Battle, name: string, { route, chance }: PeaceOffer) {
+  const foe = b.foe.name;
+  const player = iga(b.hero.name);
+  let action: string;
+  let success: string;
+  let failure = '';
+  switch (route.kind) {
+    case 'surrender':
+      action = `${player} 무기를 거두라고 설득한다.`;
+      success = `${foe}: “목숨만 살려주면 물러나겠다!” 무기를 거두고 뒤로 빠진다.`;
+      failure = `${foe}: “아직 물러설 때가 아니다!” 설득이 통하지 않았다.`;
+      break;
+    case 'bond':
+      action = `${player} 인정과 의리에 호소한다.`;
+      success = `${foe}: “우리 사이에 칼까지 겨눌 필요는 없지.” 싸움을 멈춘다.`;
+      failure = `${foe}: “지금은 사정을 봐줄 수 없다.” 호소를 뿌리쳤다.`;
+      break;
+    case 'silver':
+      b.parley!.money -= route.cost;
+      action = `${player} ${route.cost}닢을 내민다.`;
+      success = `${route.cost}닢을 건네자 ${iga(foe)} 고개를 끄덕이고 물러난다.`;
+      break;
+    case 'food': {
+      const p = b.parley!;
+      p.foods.find((item) => item.id === route.food.id)!.count--;
+      p.spentFoods.push(route.food.id);
+      action = `${player} ${route.food.name} 한 개를 건넨다.`;
+      success = `${route.food.name} 한 개를 건네자 ${iga(foe)} 허기를 달래며 순순히 물러난다.`;
+      failure = `${route.food.name} 한 개를 건넸지만 ${iga(foe)} 적의를 거두지 않는다.`;
+      break;
+    }
+    case 'scare': {
+      b.scare!.attempts++;
+      if (route.method === 'bracelet') b.hero.bracelet--;
+      const torch = route.method === 'torch';
+      action = `${player} ${torch ? '횃불을 휘두른다' : '팔찌로 공기포 폭음을 낸다'}.`;
+      success = `${torch ? '타오르는 횃불' : '공기포 폭음'}에 겁을 먹은 ${iga(foe)} 수풀 속으로 달아난다!`;
+      failure = `${iga(foe)} 흠칫했지만 아직 물러서지 않았다. (위협 ${b.scare!.attempts}회)`;
+      break;
+    }
+  }
+  emit(b, { t: 'act', who: 'hero', name, text: action, strike: false });
+  const certainOffer = route.kind === 'silver' || (route.kind === 'food' && chance === 1);
+  if (certainOffer || rnd(b) < chance) {
+    if (route.kind !== 'scare') addStress(b, -3);
+    b.peace = { ...route, text: success };
+    finish(b, 'calm', success);
+  } else {
+    if (route.kind === 'scare') b.king.stunned = Math.max(b.king.stunned, 1);
+    say(b, failure);
+  }
 }
 
 /** 주인공·동료의 공격 한 번. 맞혔으면 true */

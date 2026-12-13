@@ -412,7 +412,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   function start(newSeed: number) {
     seed = newSeed;
-    b = newBattle({ seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, twisted, ...opts.world?.battle });
+    b = newBattle({
+      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, twisted,
+      parley: { money: 40, foods: [{ id: 'bread', name: '빵', count: 2 }] }, scare: { torch: true },
+      ...opts.world?.battle,
+    });
     sel = 'slash';
     if (b.fighter !== FIGHTER_PROFILES.hero) pickDefault();
     aim = 'torso';
@@ -489,7 +493,6 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const k = b.king;
     const s: [string, string, string][] = [];
     if (k.tired > 0) s.push(['지', 'calm', '지침 — 먹이 투척 가능']);
-    if (foe.surrenders && k.parts.torso.hp <= k.parts.torso.max / 2) s.push(['항', 'calm', '크게 다침 — 말을 걸면 항복한다']);
     if (k.phase2) s.push(['성', 'bad', '성남 · 두 번 움직임']);
     if (k.enraged > 0) s.push(['날', 'bad', '배가 차 날뜀']);
     if (k.stuck) s.push(['틈', 'good', foe.id === 'forestKing' ? '주먹이 박힘 — 틈' : '빈 데를 쳤다 — 틈']);
@@ -624,7 +627,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const acts = heroActions(b);
     const my = mine();
     const skills = q('.bt-skills');
-    const compact = !!foe.twisted && acts.length > 15;
+    const compact = acts.length > 15;
     skills.classList.toggle('compact', compact);
     skills.style.setProperty('--bt-tile-size', compact ? `${34 / acts.length}cqw` : '');
     skills.innerHTML = MENU_GROUPS.map(([g, name], i) => {
@@ -652,8 +655,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const cost = s.id === 'gentle' ? '차례를 쓰지 않음' : `기력 ${s.stamina} · ${s.mins}분 · ${ranges}`;
     const target = s.aim ? `<em>→ ${b.king.parts[aim].name} · 명중 ${hitChance(b, s.id, aim)}%</em>` : '';
     const why = s.ok ? '' : `<em class="bad">${esc(s.why ?? '')}</em>`;
+    const terms = s.peace ? `<em>${esc([s.peace.detail, `성공률 ${Math.round(s.peace.chance * 100)}%`].filter(Boolean).join(' · '))}</em>` : '';
     desc.innerHTML = `
-      <div class="bt-say"><b>${esc(s.name)}</b>${target}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
+      <div class="bt-say"><b>${esc(s.name)}</b>${target}${terms}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
         <div class="bt-stats"><span>명중 <b>${profileOf(b, actor(b)).acc}</b></span><span>치명 <b>${profileOf(b, actor(b)).crit}%</b></span><span>회피 <b>${profileOf(b, actor(b)).dodge}</b></span><span>속도 <b>${profileOf(b, actor(b)).speed}</b></span></div>
       </div>
       ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${foe.name}의 차례…`) : '실행')}`;
@@ -890,12 +894,23 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function showEnd(outcome: Outcome, text: string) {
     const el = q('.bt-end');
     const mins = b.clock - opts.clock;
+    const deal = outcome === 'calm' ? b.peace : undefined;
+    const title = deal ? {
+      surrender: '도적이 항복했다', bond: '도적이 호소를 받아들였다', silver: '돈을 주고 싸움을 멈췄다',
+      food: '음식을 주고 싸움을 멈췄다', scare: `${foe.name} 겁주기에 성공했다`,
+    }[deal.kind] : OUTCOME[foe.id].title[outcome];
+    const note = deal ? (
+      deal.kind === 'silver' ? `${deal.cost}닢을 건넸다.`
+        : deal.kind === 'food' ? `${deal.food.name} 한 개를 건넸다.`
+        : deal.kind === 'scare' && deal.method === 'bracelet' ? '팔찌 한 개를 썼다. 짐승은 한동안 덤비지 않는다.'
+        : deal.kind === 'scare' ? '횃불을 거뒀다. 짐승은 한동안 덤비지 않는다.' : '도적은 길 밖으로 물러난다.'
+    ) : OUTCOME[foe.id][opts.world ? 'world' : 'arena'][outcome];
     el.className = `bt-end ${outcome}`;
     el.innerHTML = `
       <div class="bt-end-card">
-        <h2>${OUTCOME[foe.id].title[outcome]}</h2>
+        <h2>${esc(title)}</h2>
         <p>${esc(text)}</p>
-        <p class="note">${OUTCOME[foe.id][opts.world ? 'world' : 'arena'][outcome]}</p>
+        <p class="note">${esc(note)}</p>
         <dl><dt>라운드</dt><dd>${b.round}</dd><dt>흐른 시간</dt><dd>${mins}분 (${clockText(opts.clock)} → ${clockText(b.clock)})</dd>
         <dt>남은 기력</dt><dd>${b.hero.stamina}</dd><dt>긴장</dt><dd>${b.hero.stress}</dd></dl>
         <div class="bt-end-btns">${opts.world ? '<button type="button" data-end="done">돌아가기</button>' : `
