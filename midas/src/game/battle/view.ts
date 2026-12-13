@@ -76,12 +76,12 @@ export interface ViewOptions {
   heroCast?: string;
   /** 2번 칸에 세울 동료 출연진 id (cast.json). 없으면 혼자 싸운다 */
   allyCast?: string;
-  /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose). world.battle.foe가 있으면 그것을 쓴다 */
+  /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose·dog). world.battle.foe가 있으면 그것을 쓴다 */
   foe?: string;
   /** 1번 적 뒤에 함께 서는 적 (2~4번 칸, 시험장 ?pack=). world.battle.pack이 있으면 그것을 쓴다 */
   pack?: string[];
-  /** 뒤 칸 적 그림 (pack 순서). 없으면 1번 적과 같은 종류면 같은 그림, 아니면 시험장 임시 그림 */
-  packArt?: NonNullable<ViewOptions['foeArt']>[];
+  /** 뒤 칸 적 그림 (pack 순서. 비운 자리는 1번 적과 같은 종류면 같은 그림, 아니면 시험장 임시 그림) */
+  packArt?: (NonNullable<ViewOptions['foeArt']> | undefined)[];
   twisted?: BattleOptions['twisted'];
   /**
    * 적 그림 (숲의 왕은 정해진 그림을 쓴다). 곰·도적은 아직 큰 그림이 없어 마을에서는 지도 그림을 키워 넘기고(pixel),
@@ -258,6 +258,23 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
+  dog: {
+    title: { win: '[임시] 들개 무리를 쫓아냄', subdued: '[임시] 들개 쓰러뜨림 — 숨은 붙음', calm: '[임시] 들개 물러남', fled: '[임시] 들개에게서 달아남', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 들개 잡은 뒤 마을에서',
+      subdued: '[임시] 쓰러진 들개 마을에서',
+      calm: '[임시] 물러난 들개 마을에서',
+      fled: '[임시] 들개가 남은 마을에서',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 들개 잡은 뒤 시험장',
+      subdued: '[임시] 쓰러진 들개 시험장',
+      calm: '[임시] 물러난 들개 시험장',
+      fled: '[임시] 들개가 남은 시험장',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
   twisted: {
     title: { win: '뒤틀린 자를 쓰러뜨렸다', subdued: '뒤틀린 자를 제압했다', calm: '뒤틀린 자가 물러났다', fled: '뒤틀린 자에게서 달아났다', lose: '쓰러졌다' },
     world: {
@@ -301,6 +318,7 @@ const SHEET_ART: Partial<Record<FoeId, { name: string; attack: string; tint?: [n
   bear: { name: 'bear', attack: 'attack', tint: [145, 95, 58] },
   snake: { name: 'snake', attack: 'attack' },
   moose: { name: 'moose', attack: 'walk' },
+  dog: { name: 'hyena', attack: 'attack' },
 };
 
 function twistedSheet(material: string, family: NonNullable<FoeProfile['twisted']>['family']) {
@@ -346,6 +364,13 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     kingFig.classList.toggle('pixel', !!foeArt.pixel);
     kingFig.classList.toggle('flip', !!foeArt.flip);
     if (b && !busy) kingImg.src = foeIdle;
+    // 1번 적과 같은 그림을 쓰는 뒤 칸 적도 (그림 시트가 판을 연 뒤에 도착한다)
+    kingFigs.forEach((fig, i) => {
+      if (i === 0 || packArts[i]) return;
+      fig.classList.toggle('pixel', !!foeArt.pixel);
+      fig.classList.toggle('flip', !!foeArt.flip);
+      if (!busy || actingSlot !== i) fig.querySelector('img')!.src = foeIdle;
+    });
   };
   const foePortrait = (i = b ? b.target : 0) => {
     if (b && b.pack[i].foe.id === 'forestKing') return '<div class="bt-portrait king"></div>';

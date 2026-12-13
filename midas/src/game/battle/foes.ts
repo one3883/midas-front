@@ -7,12 +7,13 @@
 //   지치지 않고 먹이로 달래지 못한다. 몸통이 절반 아래면 말을 걸어 항복을 받는다
 // - 지팡이 도적: 도적 무리의 우두머리. 날래서 늘 두 번 움직이고, 훔친 번개 지팡이(세 번뿐)를 떨어져서 쏘고, 붙으면 물러서며 단검. 번개가 다하면 단검과 발 걸기
 // - 독사: 작고 날래서 잘 피하고 한 라운드에 두 번 움직인다. 독니에 물리면 독이 남는다(천으로 짜낸다). 독니를 부수면 물지 못한다
+// - 들개: 무리로 다니는 작은 짐승. 몸이 약하고 날래다. 붙으면 물고, 뒤 칸에서도 뛰어들어 문다. 굶주려 먹이로 달래고, 다치면 달아난다
 // - 큰사슴: 먼저 덤비지 않는 짐승. 뿔(물러서면 헛친다)과 앞발. 독사와 함께, 다치면 달아난다(뒷다리·꼬리를 부수면 못 달아난다)
 //
 // 예고 읽기 자동 플레이 승률(1000판, 남자 주인공): 숲의 왕 61% · 곰 84% · 도적 92% · 지팡이 도적 87% · 독사 74%(달아남 26%) · 큰사슴 77%(달아남 23%). 아무렇게나 누르면 이기는 판은 모두 15% 아래
 import type { Dist, KingMove, PartKey } from './engine';
 
-export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'twisted';
+export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'dog' | 'twisted';
 
 export interface TwistedOptions {
   material?: string;
@@ -234,7 +235,7 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
 };
 
 // ───────── 지팡이 도적·독사·큰사슴 (마을의 지도 적을 넘겨 받는다: combat/duel.ts duelFoeId) ─────────
-const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose', FoeProfile> = {
+const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = {
   wandBandit: {
     id: 'wandBandit',
     name: '지팡이 도적',
@@ -385,6 +386,56 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose', FoeProfile> = {
         legs: '뒷다리가 꺾였다 — 들이받지도 달아나지도 못한다',
       },
       runOff: '큰사슴이 몸을 돌려 덤불을 뚫고 달아난다. 발굽 소리가 멀어진다.',
+    },
+  },
+  dog: {
+    id: 'dog',
+    name: '들개',
+    sub: '[임시] 들개 판 이름 밑줄',
+    stats: { speed: 8, acc: 80, dodge: 22, crit: 8 },
+    parts: { head: ['머리', 6, 0], torso: ['몸통', 12, 0], larm: ['왼 앞다리', 5, 0], rarm: ['오른 앞다리', 5, 0], legs: ['뒷다리', 6, 0] },
+    hungry: true,
+    phase2: false,
+    surrenders: false,
+    scare: 'small',
+    options: (dist, ok, hurt, last) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('dogBite')) o.push(['dogBite', 5]);
+        if (ok('dogLunge') && last !== 'dogLunge') o.push(['dogLunge', 1]);
+      } else {
+        // 뒤 칸에서도 앞사람 틈으로 뛰어든다
+        if (ok('dogLunge')) o.push(['dogLunge', dist === 1 ? 3 : 2]);
+        o.push(['approach', 2]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 1]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 들개 쓰러짐',
+      subdued: '[임시] 들개 힘 조절로 쓰러짐',
+      calmFeed: '[임시] 들개 먹이 물고 물러남',
+      calmTalk: '',
+      fled: '[임시] 들개에게서 달아남',
+      fleeRun: '[임시] 들개 피해 뜀',
+      fleeFail: '[임시] 들개가 앞을 막음',
+      loseSight: '붉게',
+      phase2: '',
+      stunned: '[임시] 들개 휘청임',
+      approach: '[임시] 들개 다가옴',
+      approachTell: '[임시] 들개 다가오기 예고',
+      rest: '[임시] 들개 헐떡임',
+      talkTired: '[임시] 지친 들개에게 말을 걸 때',
+      talkNo: '[임시] 들개에게 말이 닿지 않음',
+      surface: '털가죽',
+      broke: {
+        head: '[임시] 들개 머리 부서짐 — 물지 못한다',
+        torso: '',
+        larm: '[임시] 들개 왼 앞다리 꺾임',
+        rarm: '[임시] 들개 오른 앞다리 꺾임',
+        legs: '[임시] 들개 뒷다리 꺾임 — 뛰어들지도 달아나지도 못한다',
+      },
+      runOff: '[임시] 들개가 꼬리를 말고 달아남',
     },
   },
 };

@@ -69,7 +69,7 @@ import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageS
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, combatSides, endCombat, hit, startCombat } from '../src/game/combat/combat';
-import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelTarget, setDuelKinds, setDuelView, startDuel } from '../src/game/combat/duel';
+import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelPack, duelTarget, setDuelKinds, setDuelView, startDuel } from '../src/game/combat/duel';
 import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
@@ -4173,9 +4173,23 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(stepRoadGuardProximity(), true, '거리 6~7칸 이내 접근 시 선제 선택창이 열려야 함');
   assert.equal(dialogOpen(), true);
   assert.equal(CB, null, '선제 선택창 단계에서는 곧바로 전투에 돌입하지 않아야 함');
+  // 도적 무리는 지도 전투 대신 대치 전투로 넘어간다 (적 무리 3단계, combat/duel.ts). 화면 대신 받은 옵션만 본다
+  const roadCap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((o, _w, done) => {
+    roadCap.opts = o;
+    roadCap.done = done;
+    return { destroy() {} };
+  });
+  const roadGroup = G.foes.filter((f) => f.roadGuard);
   dialogKey('3'); // ③ 다가가 맞선다 -> 전투 진입
-  assert.ok(CB, '맞서기 선택 시 전투에 돌입해야 함');
-  endCombat(true);
+  assert.ok(!CB && duelOpen(), '맞서기 선택 시 도적 무리와 대치 전투에 돌입해야 함');
+  assert.equal((roadCap.opts?.pack ?? []).length, roadGroup.length - 1, '함께 선 도적이 모두 맞은편 무리로 선다');
+  const roadB = newBattle(roadCap.opts!);
+  roadB.over = 'fled';
+  roadCap.done!(roadB);
+  setDuelView(null);
+  assert.ok(!duelOpen(), '달아나면 세계로 돌아온다');
+  assert.ok(roadGroup.every((f) => !f.provoked), '달아나면 도적 무리 모두 더 쫓아오지 않는다');
   closeRoadDialogs();
 
   // 미다스 강가 안개 근처에서 Foe.life 가진 뒤틀린 자 생성 및 전투 중 옛 이름 부르기(pacify) 확인
@@ -9096,7 +9110,12 @@ function awaitWaitForMoveReset() {
   assert.equal(duelTarget([wb]), wb, '지팡이 도적도 대치 전투');
   assert.equal(duelOptions(wb).battle.foe, 'wandBandit');
   assert.equal(duelOptions(wb).battle.foeCharges, 2, '쓰고 남은 번개를 들고 온다');
-  assert.equal(duelTarget([bear], { enemies: [bear, makeBear(P.x + 2, P.y)], allies: [] }), null, '같은 편이 더 붙으면 지도 전투');
+  // 같은 편이 더 붙으면 적 무리로 함께 대치 전투에 선다 (넷까지, 숲의 왕은 늘 혼자)
+  const bear2 = makeBear(P.x + 2, P.y);
+  assert.equal(duelTarget([bear], { enemies: [bear, bear2], allies: [] }), bear, '같은 편이 더 붙으면 적 무리로 대치 전투');
+  assert.deepEqual(duelPack(bear, { enemies: [bear, bear2] }), [bear2], '뒤에 붙은 곰은 2번 칸');
+  assert.equal(duelTarget([bear], { enemies: [bear, bear2, makeBear(P.x + 3, P.y), makeBear(P.x + 4, P.y), makeBear(P.x + 5, P.y)], allies: [] }), null, '다섯이면 지도 전투');
+  assert.equal(duelTarget([bear], { enemies: [bear, { ...bear, kind: 'beast' }], allies: [] }), null, '넘기지 못하는 적이 섞이면 지도 전투');
   assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), bandit, '우리 편이 한 사람이면 동료로 함께 대치 전투');
   assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0], G.npcs[1]] }), null, '우리 편이 둘 이상이면 지도 전투');
   assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [makeBear(P.x + 3, P.y)] }), null, '짐승 동료는 아직 지도 전투');
@@ -9133,12 +9152,19 @@ function awaitWaitForMoveReset() {
   cap.done!(wonBear);
   assert.ok(!duelOpen() && !G.foes.includes(lone), '이기면 곰이 지도에서 사라진다');
   assert.deepEqual([countItem(P.inv, 'meat') - meat0, countItem(P.inv, 'hide') - hide0, G.money - money0], [2, 1, 2], '지도 전투와 같은 곰 전리품');
-  // 곰이 둘이면 지도 전투
+  // 곰이 둘이면 둘 다 맞은편 무리로 대치 전투에 선다 (적 무리 3단계). 둘 다 쓰러뜨리면 둘의 전리품
   const pair = [makeBear(P.x + 1, P.y), makeBear(P.x + 2, P.y)];
   G.foes = [...pair];
   startCombat([pair[0]], '발견');
-  assert.ok(CB && !duelOpen(), '곰이 둘이면 지도 전투');
-  endCombat('flee');
+  assert.ok(!CB && duelOpen(), '곰이 둘이면 적 무리로 대치 전투');
+  assert.deepEqual(cap.opts?.pack?.map((p) => p.foe), ['bear'], '뒤에 붙은 곰이 2번 칸');
+  const meatPair = countItem(P.inv, 'meat');
+  const wonPair = newBattle(cap.opts!);
+  wonPair.pack[0].out = wonPair.pack[1].out = 'win';
+  wonPair.over = 'win';
+  cap.done!(wonPair);
+  assert.ok(!duelOpen() && pair.every((f) => !G.foes.includes(f)), '곰 둘이 지도에서 사라진다');
+  assert.equal(countItem(P.inv, 'meat') - meatPair, 4, '곰 둘의 고기');
   // 먹이를 받은 곰은 물러난다
   const fedBear = makeBear(P.x + 1, P.y);
   G.foes = [fedBear];
@@ -9420,6 +9446,47 @@ function awaitWaitForMoveReset() {
   assert.ok(wandQuit.fleeing && wandQuit.charges === 0, '항복한 지팡이 도적은 다 쓴 지팡이를 들고 달아난다');
   P.wand = wand0;
 
+  // 적 무리 (3단계): 들개 무리·도적 둘이 대치 전투로 넘어가고, 결과는 적마다 세계로 돌아간다
+  const survive = (opts: DuelOptions) => 1 - (winRates(tellPolicy, 300, { fighter: 'protagonist', ...opts }).count.lose ?? 0) / 300;
+  const twoBandits = survive({ foe: 'bandit', pack: [{ foe: 'bandit' }] });
+  const threeDogs = survive({ foe: 'dog', pack: [{ foe: 'dog' }, { foe: 'dog' }] });
+  assert.ok(twoBandits > 0.7 && twoBandits < 0.95, `도적 둘 예고 읽기 생존율 ${twoBandits}`);
+  assert.ok(threeDogs > 0.65 && threeDogs < 0.95, `들개 셋 예고 읽기 생존율 ${threeDogs}`);
+  const dogAt = (x: number): Foe => ({ kind: 'dog', name: '들개', x, y: P.y, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, desc: '' });
+  const [d1, d2, d3] = [dogAt(P.x + 1), dogAt(P.x + 2), dogAt(P.x + 3)];
+  assert.equal(duelTarget([d1, d2, d3], { enemies: [d1, d2, d3], allies: [] }), d1, '들개 무리는 대치 전투');
+  assert.deepEqual(duelPack(d1, { enemies: [d1, d2, d3] }), [d2, d3]);
+  const dogOpt = duelOptions(d1, null, [d2, d3]);
+  assert.deepEqual(dogOpt.battle.pack?.map((p) => p.foe), ['dog', 'dog'], '뒤 칸 들개 둘');
+  G.foes = [d1, d2, d3];
+  const dogB = newBattle(dogOpt.battle);
+  assert.equal(dogB.pack.length, 3);
+  dogB.pack[0].out = 'win';
+  dogB.pack[1].out = 'calm';
+  dogB.pack[1].outText = dogB.pack[1].foe.texts.runOff;
+  dogB.over = 'fled';
+  applyDuel(dogB, d1, dogOpt.start, null, [d2, d3]);
+  assert.ok(!G.foes.includes(d1), '쓰러진 들개는 지도에서 빠진다');
+  assert.ok(G.foes.includes(d2) && d2.fleeing, '다쳐 달아난 들개는 남되 덤비지 않는다');
+  assert.ok(G.foes.includes(d3) && !d3.provoked && d3.sleep >= 20, '끝까지 서 있던 들개는 주인공이 달아나면 더 쫓아오지 않는다');
+  // 도적과 지팡이 도적: 둘 다 쓰러뜨리면 둘의 돈과 남은 번개째 지팡이를 한 번에 거둔다
+  const b1: Foe = { kind: 'bandit', name: '도적', x: P.x + 1, y: P.y, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '' };
+  const w1 = wandBandit(P.x + 2, P.y);
+  G.foes = [b1, w1];
+  const pairOpt = duelOptions(b1, null, [w1]);
+  assert.equal(pairOpt.battle.pack?.[0].charges, 3, '뒤 칸 지팡이 도적도 남은 번개를 들고 온다');
+  const pairB = newBattle(pairOpt.battle);
+  pairB.pack[1].king.charges = 2;
+  pairB.pack[0].out = pairB.pack[1].out = 'win';
+  pairB.over = 'win';
+  const mPair = G.money;
+  const wPair = P.wand || 0;
+  applyDuel(pairB, b1, pairOpt.start, null, [w1]);
+  assert.equal(G.foes.length, 0, '둘 다 지도에서 빠진다');
+  assert.ok(G.money - mPair >= 20 && G.money - mPair <= 58, `두 도적의 돈 ${G.money - mPair}`);
+  assert.equal((P.wand || 0) - wPair, 2, '남은 번개 2번째 지팡이');
+  P.wand = wand0;
+
   Object.assign(P, { x: keep.x, y: keep.y, stress: keep.stress, stamina: keep.stamina });
   P.inv = keep.inv;
   P.body = keep.body;
@@ -9514,7 +9581,7 @@ function awaitWaitForMoveReset() {
   assert.equal(injured.hp, Math.ceil(injured.max / 2), '이미 다친 개체의 체력을 들고 온다');
   assert.equal(duelTarget([wild]), wild);
   assert.equal(duelTarget([wild], { enemies: [wild], allies: [G.npcs[0]] }), wild);
-  assert.equal(duelTarget([wild], { enemies: [wild, makeTw()], allies: [] }), null);
+  assert.equal(duelTarget([wild], { enemies: [wild, makeTw()], allies: [] }), wild, '뒤틀린 자 둘도 적 무리로 대치 전투');
   assert.equal(duelTarget([wild], { enemies: [wild], allies: G.npcs.slice(0, 2) }), null);
   for (const extra of [
     { aquatic: true }, { hidden: true }, { settled: true }, { nameless: true }, { classmate: true },

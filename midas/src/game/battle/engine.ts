@@ -69,6 +69,8 @@ export type KingMove =
   | 'fangs' | 'coil' | 'slither'
   // 큰사슴
   | 'antler' | 'kick'
+  // 들개: 붙으면 물고, 뒤 칸에서도 뛰어들어 문다
+  | 'dogBite' | 'dogLunge'
   // 짐승이 크게 다쳐 달아난다 (독사·큰사슴)
   | 'runoff'
   | 'twSwipe' | 'twSmash' | 'twShot';
@@ -380,6 +382,8 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   // 큰사슴: 뿔은 붙어서만 닿고(물러서면 헛친다), 앞다리로 찬다. 멀면 들이받는다(곰과 같은 charge)
   antler: { name: '뿔 들이받기', tell: '뿔을 낮게 숙인다', hunger: 0, mins: 2, tier: 'heavy', needs: ['head'], hits: [['torso', 60], ['legs', 20], ['larm', 10], ['rarm', 10]] },
   kick: { name: '앞발 차기', tell: '앞다리를 들어 올린다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
+  dogBite: { name: '물어뜯기', tell: '[임시] 들개 물기 예고', hunger: 4, mins: 1, tier: 'basic', needs: ['head'], hits: [['legs', 40], ['larm', 20], ['rarm', 20], ['torso', 20]] },
+  dogLunge: { name: '[임시] 뛰어들어 물기', tell: '[임시] 들개 뛰어들기 예고', hunger: 6, mins: 1, tier: 'status', needs: ['legs'], hits: [['torso', 40], ['larm', 25], ['rarm', 25], ['head', 10]] },
   runoff: { name: '달아나기', tell: '뒤쪽 덤불을 힐끔 본다', hunger: 0, mins: 1, tier: 'support', needs: ['legs'] },
   twSwipe: { name: '후려치기', tell: '어깨를 비틀며 몸을 튼다', hunger: 9, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
   twSmash: { name: '갑옷 내리치기', tell: '몸을 뒤로 젖힌다', hunger: 13, mins: 2, tier: 'heavy' },
@@ -936,6 +940,15 @@ export function foeHealthRatio(b: Battle) {
   return b.foeStartHp * (torso.hp / torso.max);
 }
 
+/** 무리의 i번 적이 남긴 체력 비율 (세계에서 입은 상처 × 판의 몸통) */
+export function packHealthRatio(b: Battle, i: number) {
+  const p = b.pack[i];
+  if (!p) return 0;
+  if (i === b.focus) return foeHealthRatio(b);
+  const torso = p.king.parts.torso;
+  return p.startHp * (torso.hp / torso.max);
+}
+
 function peaceOffer(b: Battle, id: HeroActId): PeaceOffer | undefined {
   const p = b.parley;
   if (p && id === 'talk') return { route: { kind: 'surrender' }, chance: surrenderChance(p.traits, foeHealthRatio(b)) };
@@ -1484,6 +1497,9 @@ function finish(b: Battle, outcome: Outcome, text: string) {
       if (standingFoes(b).length) return;
     }
   }
+  // 판을 끝낸 적의 결과도 무리에 적어 둔다 (세계로 돌려줄 때 적마다 본다)
+  const last = b.pack[b.focus];
+  if (last && !last.out && FOE_ENDS.has(outcome)) Object.assign(last, { out: outcome, outText: text, peace: b.peace, gearEnd: b.gearEnd });
   stopHarden(b);
   b.over = outcome;
   b.order = [];
@@ -1638,6 +1654,17 @@ function kingTurn(b: Battle) {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '큰사슴이 앞다리로 내리찬다.', strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
+    case 'dogBite':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '[임시] 들개가 문다', strike: true });
+      kingStrike(b, m, TIERS.basic.dmg, 0);
+      break;
+    case 'dogLunge': {
+      // 뒤 칸에서도 앞사람 틈으로 뛰어든다 (대열은 그대로). 동료가 있으면 둘 중 하나를 문다
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '[임시] 들개가 뛰어들어 문다', strike: true });
+      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
+      kingStrike(b, m, TIERS.status.dmg, -5, undefined, w);
+      break;
+    }
     case 'runoff':
       emit(b, { t: 'act', who: 'king', name: mv.name, text: b.foe.texts.runOff ?? '', strike: false });
       finish(b, 'calm', b.foe.texts.runOff ?? '');
@@ -1898,7 +1925,8 @@ function rollRound(b: Battle) {
     if (b.pack[i].out) return;
     const init = foe.stats.speed + rint(b, 1, 8) - (broken(k.parts.legs) ? 2 : 0) - i * 0.01;
     slots.push([turnOf(i), init]);
-    if (k.phase2 || foe.quick) slots.push([turnOf(i), init - 6]);
+    // 날랜 적의 두 번째 차례는 혼자일 때만 (무리에서는 저마다 한 번씩. 성난 적은 무리에서도 두 번)
+    if (k.phase2 || (foe.quick && b.pack.length === 1)) slots.push([turnOf(i), init - 6]);
   };
   foeSlot(0);
   // 동료의 순서는 주인공·숲의 왕 다음에 굴린다 (동료가 없으면 난수 순서가 예전 그대로)
