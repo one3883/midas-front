@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { act as battleAct, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
+import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
+import { CAST, castById, castFor } from '../src/game/battle/cast';
+import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
 
 const storage = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = {
@@ -273,6 +278,18 @@ const docImg = portraitOf(doc) as FakeImage | null;
 // 의원 풀은 의원 그림과 학자 그림(ui/portrait.ts JOB_POOLS '의원')이고 그중 하나를 씨앗으로 고른다. 늙은이 그림이 아니면 된다
 const docSrc = docImg ? decodeURIComponent(docImg.src) : '';
 assert.ok(/village_physician|bbdf89ed|d3bba67f/.test(docSrc) && !docSrc.includes('옛 세대'), `55세가 넘은 의원도 의원·학자 초상화여야 함: ${docSrc}`);
+
+// 4-1. 돌 팔뚝 초상화는 남녀 모두 강꾼 몫이다 (여자 쪽 파일 이름은 'one_forearm_and_hand_tu'에서 잘린다)
+for (const gender of ['M', 'F'] as const) {
+  for (let s = 1; s <= 12; s++) {
+    clearPortraitCache();
+    const river = portraitOf({ ...doc, id: 90000 + s, job: '강꾼', gender, age: 20, item: undefined, mat: undefined, portraitSeed: s * 131 }) as FakeImage | null;
+    assert.ok(river && decodeURIComponent(river.src).includes('one_forearm_and_hand_tu'), `${gender} 강꾼은 돌 팔뚝 초상화여야 함`);
+    const farmer = portraitOf({ ...doc, id: 91000 + s, job: '농부', gender, age: 20, item: undefined, mat: undefined, portraitSeed: s * 131 }) as FakeImage | null;
+    assert.ok(!farmer || !decodeURIComponent(farmer.src).includes('one_forearm_and_hand_tu'), `${gender} 농부에게 돌 팔뚝 초상화가 가면 안 됨`);
+  }
+}
+clearPortraitCache();
 
 // 5. 전 품목 아이콘 + 잡화점 수확물 매입 -> 장터 판매 -> 주민 운반/저녁식사 + 여관/상인 초기 재고
 import { atCounter } from '../src/game/village/shops';
@@ -5710,6 +5727,25 @@ function awaitWaitForMoveReset() {
     farmSoil[c] = keep[k].soil;
   });
 
+  // 맑은 날 간 고랑은 마른 채(TILLED)이고, 비 오는 날만 빗물에 바로 젖는다. 젖은 까닭은 말로 알린다
+  {
+    const keepWeather = G.weather;
+    const keepSoil = farmSoil[row];
+    P.toolTier = { axe: 1, pickaxe: 0, hoe: 0 };
+    [P.x, P.y, P.facing] = [(row % W) - 1, Math.floor(row / W), [1, 0]];
+    for (const [w, wet] of [['맑음', false], ['비', true]] as const) {
+      G.weather = w;
+      farmSoil[row] = BARE;
+      P.stamina = 100;
+      const r = applyFarm(P, row, 'hoe');
+      assert.equal(r.status, 'done', `${w}에 밭을 갈 수 있어야 함`);
+      assert.equal(farmSoil[row], wet ? WATERED : 1, `${w}에 간 고랑의 물기가 맞아야 함`);
+      assert.equal(r.status === 'done' && r.message.includes('빗물'), wet, `${w}의 갈기 문장에 빗물 설명 여부가 맞아야 함`);
+    }
+    G.weather = keepWeather;
+    farmSoil[row] = keepSoil;
+  }
+
   // 큰 바위의 석탄 덤은 칸과 날로 정한다: 같은 칸·같은 날이면 늘 같다 (hash01, 난수를 새로 뽑지 않는다)
   for (const b of BOULDERS.slice(0, 3)) {
     const key = I(b.x, b.y);
@@ -7738,6 +7774,267 @@ function awaitWaitForMoveReset() {
   }
 }
 
+// ───────── 전투 출연진 (battle/cast.ts·cast.json, scripts/build-cast.mjs) ─────────
+{
+  const ids = new Set(CAST.map((c) => c.id));
+  assert.equal(ids.size, CAST.length, '출연진 id는 겹치지 않는다');
+  for (const c of CAST) {
+    assert.ok(c.gender === 'M' || c.gender === 'F', `${c.id}: 성별은 M·F`);
+    assert.ok(c.id.startsWith(`${c.job}-${c.gender.toLowerCase()}-`), `${c.id}: id는 직업-성별-번호`);
+    assert.ok(existsSync(`art/combat/cast/${c.id}.png`), `${c.id}: 오린 그림이 있다 (node scripts/build-cast.mjs)`);
+  }
+  // 같은 seed면 같은 그림, 직업·성별이 맞는다
+  const k1 = castFor('hunter', 'M', 5);
+  assert.equal(k1?.id, castFor('hunter', 'M', 5)?.id, '같은 seed는 같은 그림');
+  assert.equal(k1?.job, 'hunter');
+  assert.equal(k1?.gender, 'M');
+  assert.ok(castFor('hunter', 'F', -3), '음수 seed도 고른다');
+  // 그 성별 그림이 없으면 다른 성별, 직업 그림이 아예 없으면 null
+  assert.equal(castFor('lord', 'F', 0)?.id, 'lord-m-01', '여자 영주 그림이 없으면 남자 영주');
+  assert.equal(castFor('없는직업', 'M', 0), null);
+  assert.equal(castById('knight-f-01')?.flip, true, '왼쪽을 보던 기사 그림은 뒤집었다');
+}
+
+// ───────── 대치 전투 시험장 (battle/engine.ts, docs/combat.md "대치 전투 시험장") ─────────
+{
+  // 같은 시드면 같은 싸움 (전투 안 난수만 쓴다)
+  const r1 = battlePlayOut(77, breakerPolicy);
+  const r2 = battlePlayOut(77, breakerPolicy);
+  assert.equal(r1.outcome, r2.outcome);
+  assert.deepEqual(r1.b.log, r2.b.log, '같은 시드는 같은 기록');
+
+  // 싸움꾼 선택을 넣기 전의 기록과 기력별 자동 플레이 결과
+  const legacy = [
+    [tellPolicy, '1ec9e61987b60c14b5d801be69b6ce3af7386131f7566fae43d9be32d2bd22e3', [[579, 0, 0, 0, 421], [490, 0, 0, 0, 510]]],
+    [breakerPolicy, 'afa21d76ebcd10c39a430d9f8bec30fab9d9b023641fbe0e8b58483ace7c0187', [[728, 0, 0, 0, 272], [528, 0, 0, 0, 472]]],
+    [calmPolicy, 'e644eadb47580e2e374dc2df63a10350c5ba7ca2dad812aa85f508df75b751ce', [[0, 0, 931, 0, 69], [0, 0, 932, 0, 68]]],
+    [battleRandom, '6701a67c6e4a1b339afe1e70d5004e77e45060c73fabfb41ea6bb272331c5723', [[3, 0, 51, 87, 859], [2, 0, 50, 85, 863]]],
+  ] as const;
+  for (const [policy, digest, counts] of legacy) {
+    const logs = [3, 77, 412, 1000].map((seed) => battlePlayOut(seed, policy).b.log);
+    assert.equal(createHash('sha256').update(JSON.stringify(logs)).digest('hex'), digest, `${policy.name} 기본 주인공 기록`);
+    for (const [i, stamina] of [70, 25].entries()) {
+      const { win, subdued, calm, fled, lose } = winRates(policy, 1000, { stamina }).count;
+      assert.deepEqual([win, subdued, calm, fled, lose], counts[i], `${policy.name} 기력 ${stamina} 결과`);
+    }
+  }
+
+  // 내려찍기 예고를 보고 물러서면 주먹이 빈 바닥에 박히고, 그 틈에 명중이 오른다
+  const dodge = newBattle({ seed: 3, dist: 0 });
+  dodge.order = ['hero', 'king'];
+  dodge.king.intent = 'smash';
+  dodge.king.intentHidden = false;
+  const torsoBefore = dodge.hero.parts.torso.hp;
+  const hitBefore = battleHit(dodge, 'slash', 'torso');
+  battleAct(dodge, 'retreat');
+  assert.ok(dodge.log.some((l) => l.includes('빈 바닥')), '물러서면 내려찍기가 헛친다');
+  assert.equal(dodge.hero.parts.torso.hp, torsoBefore, '헛친 내려찍기는 피해가 없다');
+  if (dodge.king.stuck) assert.ok(battleHit(dodge, 'slash', 'torso') > hitBefore, '주먹이 박힌 동안은 맞히기 쉽다');
+
+  // 오른팔이 부서지면 내려찍기를 계획하지 않는다
+  const noArm = newBattle({ seed: 9, dist: 0 });
+  noArm.king.parts.rarm.hp = 0;
+  for (const k of ['head', 'torso', 'larm', 'rarm', 'legs'] as const) noArm.hero.parts[k] = { ...noArm.hero.parts[k], hp: 999, max: 999 };
+  for (let i = 0; i < 25 && !noArm.over; i++) {
+    battleAct(noArm, 'guard');
+    assert.notEqual(noArm.king.intent, 'smash', '오른팔 없이 내려찍기 예고는 없다');
+  }
+
+  // 지쳤을 때 먹이면 싸움을 거두고, 아닐 때 먹이면 배가 차서 날뛴다
+  const tired = newBattle({ seed: 4 });
+  tired.order = ['hero', 'king'];
+  tired.king.tired = 1;
+  battleAct(tired, 'feed');
+  assert.equal(tired.over, 'calm', '지친 숲의 왕에게 먹이 → 물러남');
+  const full = newBattle({ seed: 4 });
+  full.order = ['hero', 'king'];
+  full.king.hunger = 60;
+  battleAct(full, 'feed');
+  assert.equal(full.over, null);
+  assert.ok(full.king.hunger <= 60 - 40 + 12, '먹이를 먹으면 허기가 준다');
+  assert.ok(full.log.some((l) => l.includes('말린 고기')));
+
+  // 기력이 바닥나면 명중이 떨어지고, 행동마다 긴장이 오른다
+  const rested = newBattle({ seed: 5, stamina: 70, dist: 0 });
+  const spent = newBattle({ seed: 5, stamina: 0, dist: 0 });
+  assert.equal(battleHit(rested, 'slash', 'torso') - battleHit(spent, 'slash', 'torso'), 15, '기력 바닥이면 명중 -15');
+  spent.order = ['hero', 'king'];
+  spent.king.intent = 'approach';
+  const st = spent.hero.stress;
+  const clock0 = spent.clock;
+  battleAct(spent, 'slash', 'torso');
+  assert.ok(spent.hero.stress >= st + 5 || spent.over, '기력 없이 휘두르면 긴장이 오른다');
+  assert.ok(spent.clock >= clock0 + HERO_SKILLS.slash.mins, '행동 하나마다 시간이 흐른다');
+  assert.ok(battleActions(rested).some((a) => a.id === 'slash' && a.ok) && !battleActions(rested).find((a) => a.id === 'flee')!.ok, '도망은 멀리서만');
+
+  // 난이도: 예고를 읽고 부위를 고르면 대체로 이기고, 아무렇게나 누르면 거의 진다. 지친 몸은 더 자주 진다
+  const N = 300;
+  const breakRested = winRates(breakerPolicy, N, { stamina: 70 });
+  const breakTired = winRates(breakerPolicy, N, { stamina: 25 });
+  const tells = winRates(tellPolicy, N, { stamina: 70 });
+  const rnd = winRates(battleRandom, N, { stamina: 70 });
+  const calm = winRates(calmPolicy, N, { stamina: 70 });
+  assert.ok(breakRested.count.win / N >= 0.6, `부위 부수기 승률 ${breakRested.count.win / N}`);
+  assert.ok(tells.count.win / N >= 0.5, `예고 읽기 승률 ${tells.count.win / N}`);
+  assert.ok(rnd.count.win / N <= 0.2, `아무렇게나 승률 ${rnd.count.win / N}`);
+  assert.ok(calm.count.calm / N >= 0.6, `달래기 성공률 ${calm.count.calm / N}`);
+  assert.ok(breakTired.count.win < breakRested.count.win, '기력이 적으면 더 어렵다');
+  assert.ok(breakRested.avgMinutes >= 15 && breakRested.avgMinutes <= 120, `싸움 한 판 ${breakRested.avgMinutes}분`);
+
+  // 기술 성격: 공격 기술은 모두 성격이 있고, 강타는 기본보다 잘 빗나간다
+  for (const s of Object.values(HERO_SKILLS)) assert.ok(s.tier in BATTLE_TIERS, `${s.name}에 기술 성격이 있다`);
+  const tierB = newBattle({ seed: 6, dist: 0 });
+  assert.ok(battleHit(tierB, 'cleave', 'torso') < battleHit(tierB, 'slash', 'torso'), '강타는 기본 공격보다 명중이 낮다');
+  assert.ok(HERO_SKILLS.cleave.stamina > HERO_SKILLS.slash.stamina, '강타는 기력이 더 든다');
+  // 맞힌 피해는 성격의 피해 폭 - 갑옷 안에 든다 (치명타는 1.5배·갑옷 무시)
+  for (let seed = 1; seed <= 40; seed++) {
+    const tb = newBattle({ seed, dist: 0 });
+    tb.order = ['hero', 'king'];
+    tb.king.intent = 'approach';
+    const before = tb.king.parts.legs.hp;
+    battleAct(tb, 'slash', 'legs');
+    const hit = before - tb.king.parts.legs.hp;
+    if (hit > 0) assert.ok(hit <= Math.ceil(BATTLE_TIERS.basic.dmg[1] * 1.5), `베기 피해 ${hit}`);
+  }
+  // 응급 지혈: 가장 다친 부위를 되살리고, 쓰러진 몸통이면 문턱에서 끌어낸다. 천은 두 번
+  const bandaged = newBattle({ seed: 8 });
+  bandaged.order = ['hero', 'king'];
+  bandaged.king.intent = 'approach';
+  bandaged.hero.parts.torso.hp = 0;
+  bandaged.hero.atDoor = true;
+  battleAct(bandaged, 'bandage');
+  assert.ok(bandaged.hero.parts.torso.hp > 0 || bandaged.over, '지혈하면 몸통이 되살아난다');
+  if (!bandaged.over && bandaged.hero.parts.head.hp > 0) assert.equal(bandaged.hero.atDoor, false, '머리·몸통이 살아 있으면 문턱에서 물러선다');
+  assert.equal(bandaged.hero.bandage, 1, '천이 하나 준다');
+  const lostArm = newBattle({ seed: 8 });
+  lostArm.hero.parts.larm.hp = 0;
+  assert.ok(!battleActions(lostArm).find((a) => a.id === 'bandage')!.ok, '잃은 팔만 있으면 지혈할 데가 없다');
+
+  // 화면 말: "변환"을 쓰지 않는다
+  const texts = [
+    ...Object.values(HERO_SKILLS).flatMap((s) => [s.name, s.desc]),
+    ...Object.values(KING_MOVES).flatMap((m) => [m.name, m.tell]),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((s) => battlePlayOut(s, battleRandom).b.log),
+  ];
+  assert.ok(!texts.some((t) => t.includes('변환')), '전투 문장에 "변환"이 없다');
+}
+
+// ───────── 출연진 싸움꾼과 전용 기술 ─────────
+{
+  for (const job of new Set(CAST.map((c) => c.job))) {
+    assert.ok(Object.hasOwn(FIGHTER_PROFILES, job), `${job} 싸움꾼 정보`);
+    const b = newBattle({ fighter: job, seed: 77 });
+    assert.equal(b.hero.name, b.fighter.name);
+    assert.equal(b.hero.staminaMax, b.fighter.staminaMax);
+    assert.deepEqual(battleActions(b).map((a) => a.id), b.fighter.skills);
+    assert.ok(battleActions(b).every((a) => ![a.name, a.desc].some((s) => s.includes('변환'))));
+    for (const key of BATTLE_PARTS) {
+      assert.deepEqual([b.hero.parts[key].max, b.hero.parts[key].armor], b.fighter.parts[key]);
+    }
+  }
+  assert.equal(fighterFor('farmer'), FIGHTER_PROFILES.hero);
+  assert.deepEqual(newBattle({ fighter: 'constructor' }), newBattle(), '없는 직업은 주인공으로 대체한다');
+
+  const river = newBattle({ fighter: 'riverWorker', dist: 0 });
+  assert.ok(!battleActions(river).some((a) => ['slash', 'cleave', 'thrust', 'lunge'].includes(a.id)));
+  river.dist = 0;
+  assert.ok(battleActions(river).find((a) => a.id === 'stoneArm')?.ok);
+  river.order = ['hero', 'king'];
+  river.king.intent = 'approach';
+  drainBattleEvents(river);
+  battleAct(river, 'stoneArm');
+  const stoneStrike = drainBattleEvents(river);
+  assert.ok(stoneStrike.some((e) => e.t === 'act' && e.name === '돌 팔뚝 내려치기' && e.strike));
+  assert.ok(!stoneStrike.some((e) => e.t === 'frost'), '굳은 팔은 치는 동안 빛나지 않는다');
+  river.dist = 0;
+  river.hero.parts.rarm.hp = 0;
+  assert.equal(battleActions(river).find((a) => a.id === 'stoneArm')?.ok, false);
+
+  const scout = newBattle({ fighter: 'scout', dist: 2 });
+  scout.dist = 2;
+  assert.ok(battleActions(scout).find((a) => a.id === 'bow')?.ok);
+  assert.equal(tellPolicy(scout, () => 0)[0], 'bow');
+  scout.dist = 0;
+  assert.equal(battleActions(scout).find((a) => a.id === 'bow')?.ok, false);
+
+  const guard = newBattle({ fighter: 'guard' });
+  for (const dist of [0, 1, 2] as const) {
+    guard.dist = dist;
+    assert.equal(battleActions(guard).find((a) => a.id === 'spear')?.ok, dist < 2);
+  }
+  assert.equal(battleActions(guard).find((a) => a.id === 'guard')?.name, '방패 막기');
+
+  const incoming = [true, false].map((armored) => {
+    const b = newBattle({ fighter: 'knight' });
+    if (!armored) for (const part of Object.values(b.hero.parts)) part.armor = 0;
+    b.rng = 0;
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sweep';
+    drainBattleEvents(b);
+    battleAct(b, 'breathe');
+    const hit = drainBattleEvents(b).find((e) => e.t === 'hit' && e.who === 'hero');
+    assert.ok(hit?.t === 'hit');
+    return hit;
+  });
+  assert.equal(incoming[0].part, incoming[1].part);
+  const armor = FIGHTER_PROFILES.knight.parts[incoming[0].part][1];
+  assert.ok(armor > 0);
+  assert.equal(incoming[0].dmg, Math.max(1, incoming[1].dmg - armor));
+
+  const frost = newBattle({ fighter: 'frostMage', seed: 8 });
+  frost.king.parts.torso.hp = frost.king.parts.torso.max = 999;
+  for (let n = 10; n > 0; n--) {
+    frost.order = ['hero', 'king'];
+    frost.king.stunned = 3;
+    drainBattleEvents(frost);
+    const aim = n === 10 ? 'larm' : 'torso';
+    battleAct(frost, 'frost', aim);
+    const events = drainBattleEvents(frost);
+    const charge = events.findIndex((e) => e.t === 'frost' && e.charging);
+    const nextTurn = events.findIndex((e) => e.t === 'turn' && e.who === 'hero');
+    const release = events.findIndex((e) => e.t === 'frost' && !e.charging);
+    const shot = events.findIndex((e) => e.t === 'act' && e.name === '얼음 손톱');
+    assert.ok(0 <= charge && charge < nextTurn && nextTurn < release && release < shot, '손톱을 모은 뒤 다음 차례에 한 발 쏜다');
+    assert.deepEqual(events.filter((e) => e.t === 'frost').map((e) => e.nails), [n, n - 1]);
+    const hit = events.find((e) => e.t === 'hit' && e.who === 'king');
+    if (hit?.t === 'hit') assert.equal(hit.part, aim, '모으기 시작할 때 고른 부위를 맞힌다');
+    assert.equal(frost.hero.nails, n - 1);
+    assert.equal(frost.hero.frostTarget, null);
+  }
+  assert.equal(battleActions(frost).find((a) => a.id === 'frost')?.why, '남은 손톱이 없다');
+
+  const interrupted = newBattle({ fighter: 'frostMage' });
+  interrupted.rng = 0;
+  interrupted.dist = 0;
+  interrupted.order = ['hero', 'king'];
+  interrupted.king.intent = 'sweep';
+  drainBattleEvents(interrupted);
+  battleAct(interrupted, 'frost', 'head');
+  const cut = drainBattleEvents(interrupted);
+  assert.ok(cut.some((e) => e.t === 'hit' && e.who === 'hero'));
+  assert.ok(cut.some((e) => e.t === 'call' && e.text.includes('손톱 바꾸기가 끊겼다')));
+  assert.ok(!cut.some((e) => e.t === 'act' && e.name === '얼음 손톱'));
+  assert.equal(interrupted.hero.frostTarget, null);
+  assert.equal(interrupted.hero.nails, 10, '날아가지 않은 손톱은 남는다');
+
+  for (const [job, item, total] of [['braceletMage', 'bracelet', 5], ['wandMage', 'wand', 1]] as const) {
+    const b = newBattle({ fighter: job, seed: 8 });
+    b.king.parts.torso.hp = b.king.parts.torso.max = 999;
+    for (let n = total; n > 0; n--) {
+      b.dist = 1;
+      b.order = ['hero', 'king'];
+      b.king.intent = 'approach';
+      drainBattleEvents(b);
+      battleAct(b, item);
+      assert.equal(b.hero[item], n - 1);
+      assert.ok(!drainBattleEvents(b).some((e) => e.t === 'frost'), '일반 유물은 쓰는 동안 빛나지 않는다');
+    }
+    b.dist = 1;
+    assert.equal(battleActions(b).find((a) => a.id === item)?.ok, false);
+    assert.equal(newBattle({ fighter: job }).hero[item], total, '새 판은 시작 소지품을 다시 받는다');
+  }
+}
 console.log('TEST SUITE PASSED:', {
   dialogueTemplates: tplCount,
   iconsChecked: allIds.length,

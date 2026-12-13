@@ -122,7 +122,8 @@ function classifyPortrait(relPath: string): PoolKey | null {
   if (folder.startsWith('옛 세대')) return 'elder';
 
   if (folder === 'npc') {
-    if (file.includes('one_forearm_and_hand_turn')) return 'riverWorker';
+    // 돌 팔뚝 초상화. 미드저니 파일 이름이 여자 쪽은 'one_forearm_and_hand_tu'에서 잘려 'turn'까지 남지 않는다
+    if (file.includes('one_forearm_and_hand_tu')) return 'riverWorker';
     if (file.includes('bbdf89ed') || file.includes('d3bba67f')) return 'scholar';
     if (file.includes('58bc7d13') || file.includes('afb9b1c2') || file.includes('3e02dfa3-c106-4fb2-bf6d-f8ef0ab420bc_1') || file.includes('53aa4ec4-c3cc-426f-b0bd-85f2da412259_3')) {
       return 'earthWorker';

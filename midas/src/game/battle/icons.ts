@@ -1,0 +1,27 @@
+// 대치 전투 기술 그림 (선으로만 그린 작은 SVG). 색은 글자색(currentColor)을 따른다.
+import type { HeroActId } from './engine';
+
+const P: Record<HeroActId, string> = {
+  slash: '<path d="M7 25 L23 9 M23 9 L26 6 M10 18 L14 22 M7 25 L5 27"/><path d="M9 6 Q21 6 26 17" stroke-dasharray="2 2.5"/>',
+  cleave: '<path d="M16 3 V22 M11 18 H21 M16 22 V28"/><path d="M6 6 Q4 16 9 25 M26 6 Q28 16 23 25" stroke-dasharray="2 2.5"/>',
+  thrust: '<path d="M4 15 H21 M21 11 L28 15 L21 19 M8 12 V18"/><path d="M14 25 H6 M9 22 L6 25 L9 28"/>',
+  lunge: '<path d="M3 9 L9 15 L3 21 M9 9 L15 15 L9 21 M16 15 H28 M25 12 L28 15 L25 18"/>',
+  bow: '<path d="M9 4 Q28 16 9 28 L14 16 Z M5 16 H28 M24 12 L28 16 L24 20"/>',
+  spear: '<path d="M4 27 L22 9 M20 7 L28 4 L25 12 Z M7 22 L10 25"/>',
+  stoneArm: '<path d="M11 28 L6 18 L8 9 L13 5 L17 7 L20 4 L25 8 L26 15 L22 21 L21 28 Z M8 9 L14 13 L12 19 M14 13 L21 12"/>',
+  wand: '<path d="M7 26 L20 13 M21 5 L22 9 L26 10 L22 11 L21 15 L20 11 L16 10 L20 9 Z M27 3 V6 M26 17 H29"/>',
+  frost: '<path d="M16 4 L22 10 L21 21 L16 28 L11 21 L10 10 Z M16 4 V28 M4 12 L8 16 L4 20 M28 12 L24 16 L28 20"/>',
+  bracelet: '<ellipse cx="12" cy="16" rx="5" ry="7"/><path d="M20 16 H29 M19 9 L26 5 M19 23 L26 27"/>',
+  feed: '<path d="M8 22 C4 18 8 8 16 7 C24 6 27 13 22 18 C19 21 13 21 11 21 Z"/><path d="M10 21 L5 27 M3 25 L7 29"/>',
+  bandage: '<rect x="5" y="9" width="22" height="14" rx="3" transform="rotate(45 16 16)"/><path d="M14 16 H18 M16 14 V18"/>',
+  talk: '<path d="M5 7 H27 V21 H14 L8 27 V21 H5 Z"/><path d="M10 13 H22 M10 17 H18"/>',
+  gentle: '<path d="M8 26 C10 14 16 7 26 5 C25 15 19 22 8 26 Z M8 26 L18 14"/>',
+  guard: '<path d="M16 4 L26 8 V16 C26 22 21 26 16 28 C11 26 6 22 6 16 V8 Z"/><path d="M16 9 V23"/>',
+  breathe: '<path d="M4 12 H19 A4 4 0 1 0 15 8 M4 17 H24 A4 4 0 1 1 20 21 M4 22 H12"/>',
+  advance: '<path d="M5 16 H25 M19 9 L26 16 L19 23"/><path d="M5 25 H11"/>',
+  retreat: '<path d="M27 16 H7 M13 9 L6 16 L13 23"/><path d="M21 25 H27"/>',
+  flee: '<path d="M21 5 V27 H27 V5 Z"/><path d="M4 16 H16 M12 12 L16 16 L12 20"/>',
+};
+
+export const skillIcon = (id: HeroActId) =>
+  `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[id]}</svg>`;

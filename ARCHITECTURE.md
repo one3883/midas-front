@@ -1,6 +1,6 @@
 # 등잔주의 월드 아키텍처
 
-게임 진입점은 `midas/index.html → src/game/main.ts`다. 아래 경로는 `midas/src/game/` 기준이다. 세계관과 변환 법칙은 [CLAUDE.md](CLAUDE.md), 새 행동과 저장 설계는 [기능 개발 기준](midas/docs/feature-design.md)을 따른다.
+게임 진입점은 `midas/index.html → src/game/main.ts`다. 대치 전투 시험장은 `midas/battle.html → src/game/battle/main.ts`이고 세계·저장과 떨어져 있다. `battle/view.ts`가 `?hero=<id>`의 직업을 `cast.json`·`cast.ts`에서 읽어 `battle/engine.ts newBattle`에 넘긴다. `battle/fighters.ts`는 직업별 시작 능력치·물건·기술을 정의하고, 엔진은 전투 중 체력·물건·손톱을 바꾸는 상태와 자체 시드 난수를 가진다. `battle/autoplay.ts`는 같은 엔진으로 승률을 잰다. 출연진 화면은 `battle.html?cast → battle/lineup.ts`이고, 그림은 `scripts/build-cast.mjs`가 만든 `art/combat/cast/`를 쓴다(`docs/combat.md` 7장). 아래 경로는 `midas/src/game/` 기준이다. 세계관과 변환 법칙은 [CLAUDE.md](CLAUDE.md), 새 행동과 저장 설계는 [기능 개발 기준](midas/docs/feature-design.md)을 따른다.
 
 ## 기능별 코드 지도
 

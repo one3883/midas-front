@@ -6,6 +6,7 @@
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
+import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
@@ -147,6 +148,35 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
   return { row: m.row, moving: now - m.at < 260 };
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
+
+/**
+ * 비·폭풍·눈 오는 날 바깥 화면에 빗줄기와 눈송이를 그린다. 날씨는 위 글씨와 어둑함만으로는 잘 안 보여서,
+ * 비 오는 날 괭이로 간 흙이 벌써 젖어 있는 이유(rules/farming.ts tillSoilCell)가 눈에 보이게 한다.
+ * 자리는 hash01과 시각으로만 정한다 (세계 난수를 쓰지 않는다)
+ */
+function drawWeather(now: number) {
+  const w = G.weather;
+  if (!isWet(w) && w !== '눈') return;
+  const snow = w === '눈';
+  const storm = w === '폭풍';
+  const n = storm ? 150 : snow ? 80 : 95;
+  const slant = storm ? 0.45 : snow ? 0 : 0.18;
+  const span = BASE_W + 60;
+  ctx.fillStyle = snow ? 'rgba(240,244,255,.75)' : storm ? 'rgba(190,205,235,.5)' : 'rgba(180,200,235,.42)';
+  for (let k = 0; k < n; k++) {
+    const speed = snow ? 0.018 + hash01(k, 3, 911) * 0.014 : (storm ? 0.3 : 0.22) + hash01(k, 1, 911) * 0.08;
+    const y = ((hash01(k, 11, 911) * BASE_H + now * speed) % (BASE_H + 20)) - 10;
+    const drift = snow ? Math.sin(now / 700 + k) * 3 : 0;
+    const x = ((((hash01(k, 7, 911) * span - y * slant + drift) % span) + span) % span) - 30;
+    if (snow) {
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+      continue;
+    }
+    // 짧게 비스듬한 빗줄기: 1px 점을 몇 개 이어 찍는다
+    const len = storm ? 7 : 5;
+    for (let s = 0; s < len; s++) ctx.fillRect(Math.round(x - s * slant), Math.round(y - s), 1, 1);
+  }
+}
 
 export function render() {
   if (!stage) return;
@@ -740,6 +770,7 @@ export function render() {
     corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
+  if (inside < 0 && !warpRoom && !sleepRunning()) drawWeather(now); // 바깥이면 빗줄기·눈송이
 
   // 자는 동안(player/sleepRun.ts): 지도를 어둡게 덮고 가운데에 'Z'를 띄운다. 위 HUD 시계는 밤이 흐르는 대로 돈다
   if (sleepRunning()) {
