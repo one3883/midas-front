@@ -10,7 +10,7 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Confront, Npc, VillageSecret } from '../core/types';
-import { B, I, bidA, innH } from '../map/map';
+import { B, I, OUTDOOR_H, bidA, innH, insideTownWalls } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { P } from '../player/player';
 import { log } from '../ui/log';
@@ -481,8 +481,13 @@ export function tipOffDistortedRumors(d = dayOf()) {
   }
 }
 
-/** 상대가 누구네 집 안에 있으면 쳐들어가지 않고 기다린다 (바깥·여관·같은 건물이면 간다) */
+/**
+ * 상대가 누구네 집 안에 있으면 쳐들어가지 않고 기다린다 (바깥·여관·같은 건물이면 간다).
+ * 상대가 성 밖 야외에 있어도 기다린다. 따지려고 성문 밖까지 쫓아 나가지 않는다 (이미 성 밖에 있는 사람은 그대로 간다)
+ */
 function reachable(n: Npc, target: Npc): boolean {
+  const outsideWalls = (u: Npc) => u.y < OUTDOOR_H && bidA[I(u.x, u.y)] < 0 && !insideTownWalls(u.x, u.y);
+  if (outsideWalls(target) && !outsideWalls(n)) return false;
   const tb = bidA[I(target.x, target.y)];
   return tb < 0 || tb === bidA[I(n.x, n.y)] || B[tb] === innH;
 }

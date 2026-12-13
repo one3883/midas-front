@@ -219,7 +219,7 @@ export function stepNomads() {
         born: G.mins,
       });
       const awareness = n.home === P.home ? 'seen' : awareOf(n.x, n.y, 'sound');
-      if (awareness === 'seen') log(`집 지을 돈 없이 바깥을 배회하던 ${J(who(n), '이', '가')} 끝내 버티지 못하고 뒤틀려 버렸다!`);
+      if (awareness === 'seen') log(`집 지을 돈 없이 마을을 떠돌던 ${J(who(n), '이', '가')} 끝내 버티지 못하고 뒤틀려 버렸다!`);
       else if (awareness === 'heard') log('멀리서 길가 쪽 비명이 들린다.');
       rumor(`거리를 떠돌던 이주민 하나가 집도 못 짓고 뒤틀렸대…`);
       removeNpc(n);

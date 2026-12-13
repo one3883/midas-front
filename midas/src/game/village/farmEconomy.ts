@@ -4,7 +4,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, parentsH, tile } from '../map/map';
+import { B, H, I, W, abandonedWell, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, parentsH, tile } from '../map/map';
 import { cheb, roadPath } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -36,11 +36,14 @@ export const ARTISAN_START_STOCK = {
 
 export type FarmAct = 'harvest' | 'water' | 'clearDead' | 'sow' | 'till';
 
-/** 지도 위의 모든 우물 좌표 */
+/**
+ * 주민이 물을 긷는 우물 좌표. 남문 밖 움막 곁 버려진 우물(map.ts abandonedWell)은 성 밖이라 빼고 성 안 우물만 쓴다.
+ * 그 우물이 후보에 있으면 밭 남쪽 끝이나 실내에서 출발한 농부가 물 긷겠다고 성 밖으로 걸어 나갔다
+ */
 const WELLS: Pos[] = [];
 for (let y = 0; y < H; y++) {
   for (let x = 0; x < W; x++) {
-    if (tile[I(x, y)] === WELL) WELLS.push([x, y]);
+    if (tile[I(x, y)] === WELL && !(x === abandonedWell[0] && y === abandonedWell[1])) WELLS.push([x, y]);
   }
 }
 
@@ -50,7 +53,11 @@ const posOf = (i: number): Pos => [i % W, (i / W) | 0];
  * 닿을 수 없는 목표(벽 속 우물 등)를 매 틱 지도 전체로 다시 뒤지면 게임이 끊긴다.
  */
 const PATH_RETRY_WAIT = 20;
-const nearestWell = (x: number, y: number): number => {
+/**
+ * (x, y)에서 가장 가까운 우물. 물 줄 밭 칸을 넘긴다. 농부가 서 있는 칸으로 재면, 실내(지도 아래쪽 y 248 이상의 방)에서
+ * 출발할 때 엉뚱한 우물이 가깝다고 나온다
+ */
+export const nearestWell = (x: number, y: number): number => {
   let best = WELLS[0];
   let bd = Infinity;
   for (const w of WELLS) {
@@ -1089,7 +1096,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
     const task = taskForTile(tileIdx, emp, season, wet)!;
     // 물이 필요하면 우물 먼저
     if (task.act === 'water' && (n.canWater ?? 0) <= 0) {
-      const wellIdx = nearestWell(n.x, n.y);
+      const wellIdx = nearestWell(...posOf(tileIdx));
       const [wx, wy] = posOf(wellIdx);
       n.key = 'labor';
       n.label = '품일: 우물에서 물을 긷는다';
@@ -1176,7 +1183,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
   const targetTile = n.workTarget;
   const act = n.workAct!;
   if (act === 'water' && (n.canWater ?? 0) <= 0) {
-    const wellIdx = nearestWell(n.x, n.y);
+    const wellIdx = nearestWell(...posOf(targetTile));
     const [wx, wy] = posOf(wellIdx);
     n.label = '우물에서 물을 긷는다';
     if (cheb(n, { x: wx, y: wy }) <= 1) {

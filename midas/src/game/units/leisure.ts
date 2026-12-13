@@ -196,7 +196,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   add({ key: 'tell', label: '경비 초소에 들러 마을에서 본 것을 알린다', zone: 'to', to: guardH }, true, sum(-15, [tr(n, '연방신뢰', 0.45)]));
 
   // ── 강둑에서 무역주 쪽을 바라본다 (연방 의심, 혼자만의 생각) ──
-  add({ key: 'gaze', label: '강둑에 앉아 무역주 쪽을 오래 바라본다', zone: 'bank', wander: 1 }, false, sum(-15, [lowTr(n, '연방신뢰', 0.25), lowTr(n, '사교성', 0.2), tr(n, '야망', 0.1)]));
+  add({ key: 'gaze', label: '해자 물가에 앉아 성벽 너머 무역주 쪽을 오래 바라본다', zone: 'moat', wander: 1 }, false, sum(-15, [lowTr(n, '연방신뢰', 0.25), lowTr(n, '사교성', 0.2), tr(n, '야망', 0.1)]));
 
   // ── 해 지기 전에 문을 걸어 잠근다 (자기보호. 마을에 위험이 있으면 더) ──
   if (evening) add({ key: 'lock', label: '해 지기 전에 집에 들어가 문을 걸어 잠근다', zone: 'home' }, true, sum(-10, [tr(n, '자기보호', 0.4), [danger ? 30 : 0, '마을이 위험하다']]));

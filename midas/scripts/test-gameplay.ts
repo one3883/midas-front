@@ -123,7 +123,8 @@ import { FRIEND_NAME, friendOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
-import { H as MAP_H, inWalls } from '../src/game/map/map';
+import { H as MAP_H, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
+import { nearestWell } from '../src/game/village/farmEconomy';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
@@ -2945,6 +2946,23 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const before = victim.x;
   assert.equal(stepConfront(victim, walk), true, '따지러 가는 중에는 걸음을 옮겨야 함');
   assert.ok(victim.x > before && victim.key === 'confront', '상대 쪽으로 한 걸음 다가가야 함');
+
+  // 상대가 성 밖 야외에 있으면 성문 밖까지 쫓아 나가지 않고 그 자리에서 기다린다
+  let outSpot: [number, number] | null = null;
+  for (let y = 180; y < 210 && !outSpot; y++) for (let x = 150; x < 200 && !outSpot; x++) {
+    if (pass(x, y) && bidA[I(x, y)] < 0 && !insideTownWalls(x, y)) outSpot = [x, y];
+  }
+  assert.ok(outSpot, '남문 밖에 빈칸이 있어야 함');
+  const keepTw: [number, number] = [twister.x, twister.y];
+  const keepVi: [number, number] = [victim.x, victim.y];
+  [victim.x, victim.y] = marketCells[0];
+  assert.ok(insideTownWalls(victim.x, victim.y), '장터는 성 안이다');
+  [twister.x, twister.y] = outSpot!;
+  victim.path = [];
+  assert.equal(stepConfront(victim, walk), false, '상대가 성 밖이면 따지러 나가지 않는다');
+  assert.ok(victim.x === marketCells[0][0] && victim.y === marketCells[0][1] && victim.confront, '그 자리에 남아 상대가 돌아오기를 기다린다');
+  [twister.x, twister.y] = keepTw;
+  [victim.x, victim.y] = keepVi;
 
   // 마주치면: 의리·인정 깊은 장본인은 사과하고, 소문이 바로잡힌다
   twister.tr.의리 = 90; twister.tr.인정 = 90;
@@ -7688,6 +7706,36 @@ function awaitWaitForMoveReset() {
   assert.ok(!G.corpses.includes(inC), '무덤 터에 닿으면 묻는다');
   Object.assign(g, keepG);
   G.foes = keepFoes;
+}
+
+{
+  // 싸우지 않는 사람의 둘러보기·바라보기 일과는 성 밖(강둑·서쪽 길목·동쪽 철교)으로 나가지 않는다
+  assert.ok(townPatrolT.length >= 3 && townPatrolT.every(([x, y]) => inWalls(x, y)), '성 안 둘러보기 자리는 모두 성벽 안이다');
+  assert.ok(moatShoreT.length && moatShoreT.every(([x, y]) => inWalls(x, y)), '해자 물가는 성벽 안이다');
+  const walker = G.npcs.find((n) => !FIGHTERS.includes(n.job) && !n.outsider && !n.home.visitor)!;
+  const keepW = { x: walker.x, y: walker.y, plan: walker.plan, key: walker.key, path: walker.path, anchor: walker.anchor };
+  [walker.x, walker.y] = marketCells[0];
+  for (const zone of ['townPatrol', 'moat', 'bank']) {
+    for (let k = 0; k < 12; k++) {
+      walker.plan = { key: 'test', label: '', zone, wander: 1 };
+      retarget(walker, false);
+      assert.ok(walker.anchor && inWalls(walker.anchor[0], walker.anchor[1]), `${zone} 목적지는 성벽 안이다 ${walker.anchor}`);
+    }
+  }
+  for (const job of ['운반꾼', '영주', '학자']) {
+    const h = job === '학자' ? 7 : 15;
+    const base = planOf({ ...walker, job, nomad: undefined, roadRole: undefined, fugitive: undefined, lodger: undefined, buildSiteId: undefined } as Npc, h);
+    if (['haul2', 'lord2', 'survey'].includes(base.key ?? '')) assert.equal(base.zone, 'townPatrol', `${job} 둘러보기는 성 안만 돈다`);
+  }
+  Object.assign(walker, keepW);
+  // 농부가 물 긷는 우물은 성 안 우물이다. 밭 어느 칸에서 재도 남문 밖 움막 곁 버려진 우물로 나가지 않는다
+  for (const [fx, fy] of fieldT) {
+    const w = nearestWell(fx, fy);
+    assert.notEqual(w, I(...abandonedWell), `밭 ${fx},${fy}의 우물이 성 밖 버려진 우물이면 안 된다`);
+    const [wx, wy] = [w % W, (w / W) | 0];
+    // inWalls 구역은 남쪽 성벽(y 172)보다 조금 짧아서, 성벽 바로 안쪽 띠(y 167~171)도 성 안으로 친다
+    assert.ok(inWalls(wx, wy) || (wx >= 100 && wx <= 202 && wy >= 68 && wy <= 171), `밭 ${fx},${fy}의 우물 ${wx},${wy}는 성 안이다`);
+  }
 }
 
 console.log('TEST SUITE PASSED:', {

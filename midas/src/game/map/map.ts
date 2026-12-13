@@ -146,6 +146,22 @@ const wallArea = (() => {
 /** 성벽 안 칸인가 (성벽 마을 구역) */
 export const inWalls = (x: number, y: number) =>
   x >= wallArea.x0 && x < wallArea.x1 && y >= wallArea.y0 && y < wallArea.y1;
+/**
+ * 남쪽 성벽 줄의 y. '성벽 마을' 구역은 실제 남쪽 성벽보다 몇 줄 짧게 그어져 있어서(구역 끝 y 167, 성벽 y 172),
+ * 구역 끝 아래로 성벽 칸이 가로로 길게 늘어선 첫 줄을 찾는다
+ */
+const southWallY = (() => {
+  const span = wallArea.x1 - wallArea.x0;
+  for (let y = wallArea.y1; y < Math.min(OUTDOOR_H, wallArea.y1 + 12); y++) {
+    let walls = 0;
+    for (let x = wallArea.x0; x < wallArea.x1; x++) if (tile[I(x, y)] === WALL) walls++;
+    if (walls >= span * 0.6) return y;
+  }
+  return wallArea.y1;
+})();
+/** 성벽 안 야외 칸인가 (inWalls에 남쪽 성벽 바로 안쪽 띠까지 더한 것). 싸우지 않는 주민이 성 밖으로 나가는지 가를 때 쓴다 */
+export const insideTownWalls = (x: number, y: number) =>
+  x >= wallArea.x0 && x < wallArea.x1 && y >= wallArea.y0 && y < southWallY;
 /** 성 안 포장도로(광장·돌길): 길(ROAD) 칸 가운데 '광장과 뜰' 그림이 깔린 성벽 안 칸. 성 밖 흙길은 아니다 */
 export const pavedAt = (x: number, y: number) =>
   x >= wallArea.x0 && x < wallArea.x1 && y >= wallArea.y0 && y < wallArea.y1 && tile[I(x, y)] === ROAD && court[I(x, y)] > 0;
@@ -748,6 +764,8 @@ export const gateT = (() => {
   return spots.length ? spots : area(offset(EXIT_W, 6, 0), 2);
 })();
 export const patrolT = [gateT[0], school.door, place('심판과 축제 광장'), VISIT.door, guardH.door, EXIT_E];
+/** 성 안 둘러보기 자리: 경비 순찰 자리에서 성 밖(서쪽 길목·동쪽 철교)을 뺀 것. 싸우지 않는 사람(운반꾼·영주·학자·떠도는 이주민)이 쓴다 */
+export const townPatrolT: Pos[] = patrolT.filter(([x, y]) => inWalls(x, y));
 /** 마을 허브: 심판과 축제 광장 한가운데 + 바로 남쪽 중앙 여관 앞마당의 길 칸. 쉬는 시간에 사람들이 모이는 자리 (units/leisure.ts 'square') */
 export const squareT: Pos[] = [...area(place('심판과 축제 광장'), 9), ...area(offset(innH.door, 0, 3), 3)]
   .filter(p => tile[I(...p)] === ROAD);
