@@ -34,7 +34,7 @@ import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
-import { heal, isDowned, legSlow, lostParts } from './body';
+import { heal, isDowned, isInjured, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
@@ -296,7 +296,7 @@ function reportWary(n: Npc, toGuard: boolean) {
 function waryTurn(n: Npc, isF: boolean, able: boolean, onDuty: boolean): boolean {
   const m = n.threat;
   if (!remembers(m) || m!.hostile) return false; // 사나운 것은 4·5번이 맡는다
-  if (n.key === 'sleep' || n.key === 'withdraw' || n.key === 'fight' || n.alarm || n.fugitive) return false;
+  if (n.key === 'sleep' || n.key === 'withdraw' || n.key === 'injuredRest' || n.key === 'fight' || n.alarm || n.fugitive) return false;
   if (n.corpse !== undefined || n.rescueId !== undefined || n.carry) return false; // 하던 일을 놓지 않는다
   if (indoor(n.x, n.y)) return false;
   const mem = { x: m!.x, y: m!.y };
@@ -1116,7 +1116,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (n.inspectCorpse !== undefined && inspectCorpseDuty(n)) return;
 
   // ── 5¾. 시체 목격 반응 (가족 애도, 경비 확인, 일반 주민 경비 호출) ──
-  if (!n.fugitive && !n.outsider && n.key !== 'sleep' && n.key !== 'withdraw') {
+  if (!n.fugitive && !n.outsider && n.key !== 'sleep' && n.key !== 'withdraw' && n.key !== 'injuredRest') {
     const seenC = G.corpses.find((c) => {
       if (c.carrier === n.id) return false;
       if (n.seenCorpses?.includes(c.id)) return false;
@@ -1264,7 +1264,8 @@ function stepNpcTurn(n: Npc, h: number) {
       return;
     }
   }
-  if (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부')) {
+  const recovering = p.key === 'injuredRest' || (p.key === 'sleep' && isInjured(n, G.mins));
+  if (!recovering && (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부'))) {
     if (p.key !== n.key) {
       n.key = p.key ?? null;
       n.label = p.label;
@@ -1277,7 +1278,7 @@ function stepNpcTurn(n: Npc, h: number) {
     }
   }
   if (marketT.some(([x, y]) => x === n.x && y === n.y)) processMarketArrival(n);
-  if (bidA[I(n.x, n.y)] === B.indexOf(innH) && (n.key === 'tavern' || (n.key === 'eve' && p.zone === 'inn'))) {
+  if (!recovering && bidA[I(n.x, n.y)] === B.indexOf(innH) && (n.key === 'tavern' || (n.key === 'eve' && p.zone === 'inn'))) {
     stepTavernVisit(n, dayOf());
     if (!G.npcs.includes(n)) return; // 여관에서 무너져 뒤틀렸으면 더 움직이지 않는다
   }

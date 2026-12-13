@@ -2,9 +2,13 @@ import { eventRandom } from '../core/random';
 // 부위별 체력이 있는 몸.
 // 잃은 부위는 인생에 그대로 남는다 (팔을 잃으면 공격이 약해지고, 다리를 잃으면 느려진다).
 
-import type { Body, PartName } from '../core/types';
+import type { Body, Npc, PartName } from '../core/types';
 
 export type BodyTier = 'normal' | 'guard' | 'elite';
+
+export function isInjured(n: Npc, now: number): boolean {
+  return n.injuredUntil !== undefined && now < n.injuredUntil;
+}
 
 /** [부위 이름, 최대 체력, 맞을 확률 가중치]. 몸통이 가장 잘 맞는다 */
 export const PARTS: [PartName, number, number][] = [

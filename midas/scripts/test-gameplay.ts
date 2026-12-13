@@ -3324,6 +3324,96 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(findTheftCause(homeIdx)?.id, arrears.id);
 }
 
+// 47.4 부상 일과, 앙갚음 중단과 재개, 직접 건네는 대사
+{
+  initVillage();
+  G.foes = [];
+  P.story = 'free';
+  P.gone = true;
+  ensureLifeRecords();
+  for (const n of G.npcs) if (n.life) n.life.ties = n.life.ties.filter((t) => t.kind !== '원수');
+  const injured = G.npcs.find((n) => n.job === '농부' && family(n.home).some((m) => m !== n && m.job !== '아이'))!;
+  const kin = family(injured.home).find((n) => n !== injured && n.job !== '아이')!;
+  const foe = G.npcs.find((n) => n.job === '농부' && n.home !== injured.home)!;
+  let d = dayOf();
+  while (hash01(kin.id, d, 1301) >= 0.5 || hash01(injured.id, foe.id, d * 24 + 10 + 601) >= 0.45) d++;
+  G.mins = d * 1440 + 10 * 60;
+  const regularPlan = plan(injured, 10);
+  injured.injuredUntil = G.mins + 1440;
+  assert.equal(plan(injured, 10).key, 'injuredRest');
+  assert.equal(plan(injured, 10).zone, 'home');
+  assert.equal(plan(injured, 23).key, 'sleep');
+
+  injured.theft = { victimIdx: B.indexOf(foe.home), phase: 'go', startedAt: G.mins };
+  G.expedition = { day: d, zone: '산악 요새', outpost: '북문 초소', members: [injured.id], hurt: [], done: false };
+  assert.equal(plan(injured, 10).key, 'expField');
+  G.expedition = null;
+  assert.equal(plan(injured, 10).key, 'steal');
+  injured.theft = null;
+
+  [injured.x, injured.y] = firstOpenFloor(injured.home);
+  injured.key = 'f1';
+  injured.carry = { cropId: WHEAT_ID, qty: 1, purpose: 'toMarket', targetHouseIdx: B.indexOf(injured.home) };
+  assert.equal(plan(injured, 23).key, 'sleep');
+  for (const hour of [10, 15, 19]) {
+    G.mins = d * 1440 + hour * 60;
+    for (let turn = 0; turn < 6; turn++) {
+      G.mins += 2;
+      G.tick++;
+      stepNpc(injured, hourOf());
+      assert.equal(injured.key, 'injuredRest');
+      assert.equal(bidA[I(injured.x, injured.y)], B.indexOf(injured.home));
+    }
+  }
+  assert.equal(injured.carry?.purpose, 'toMarket');
+  injured.carry = null;
+
+  kin.key = 'noon';
+  injured.trauma = 55;
+  kin.trauma = 55;
+  seedEvents(412);
+  const ownLine = talkLine(injured);
+  const kinLine = talkLine(kin);
+  assert.ok(talkJson.injured.includes(ownLine!));
+  assert.ok(talkJson.injuredKin.some((line) => fill(line, { who: injured.name }) === kinLine));
+  assert.equal(talkLine(injured), ownLine);
+  assert.equal(talkLine(kin), kinLine);
+  assert.equal(eventRandom(), mulberry32(412)());
+  const head = injured.body.머리.hp;
+  injured.body.머리.hp = 0;
+  assert.equal(talkLine(injured), null);
+  injured.body.머리.hp = head;
+
+  G.mins = d * 1440 + 10 * 60;
+  injured.tr.야망 = 90;
+  injured.tr.연방신뢰 = 0;
+  injured.tr.자기보호 = 90;
+  ensureNpcRel(injured, foe.id, foe.name)!.score = -40;
+  addLifeTie(injured.life, { targetId: foe.id, name: foe.name, kind: '원수' });
+  injured.revengeSlanders = { [foe.id]: 2 };
+  assert.equal(stepRevenge(), 0);
+  assert.equal(injured.revengeDay, undefined);
+  assert.equal(injured.revengeSlanders[foe.id], 2);
+
+  const pursuit = { targetId: foe.id, why: 'revenge' as const, hops: 0, until: G.mins + 1440 + 60 };
+  injured.confront = pursuit;
+  injured.key = 'confront';
+  injured.path = [I(...marketCells[0])];
+  assert.equal(stepConfront(injured, stepCell), false);
+  assert.equal(injured.confront, pursuit);
+  assert.equal(injured.key, null);
+  assert.deepEqual(injured.path, []);
+
+  G.mins = injured.injuredUntil!;
+  assert.equal(plan(injured, 10).key, regularPlan.key);
+  [injured.x, injured.y] = firstOpenFloor(injured.home);
+  [foe.x, foe.y] = [injured.x, injured.y];
+  foe.key = 'noon';
+  assert.equal(stepConfront(injured, stepCell), true);
+  assert.equal(injured.confront, undefined);
+  assert.ok(G.chronicle.some((e) => e.kind === 'revenge' && e.who.includes(injured.id)));
+}
+
 // 48. 4단계 창발: 원수의 앙갚음(뒤에서 험한 말 → 2단계 귀띔 / 찾아가 시비) · 이웃의 화해 주선 · 연대기 뒷말
 {
   initVillage();

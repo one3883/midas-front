@@ -19,7 +19,7 @@ import { festivalPlanFor } from '../village/festival';
 import { expeditionPlanFor, expeditionSpots } from '../village/expedition';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
-import { lostParts } from './body';
+import { isInjured, lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
@@ -324,6 +324,11 @@ export function plan(n: Npc, h: number): Plan {
   const d = dayOf();
   const feedPlan = twistedFeedPlanFor(n, h, d);
   if (feedPlan) return feedPlan;
+  if (isInjured(n, G.mins)) {
+    const base = baseplan(n, h);
+    if (base.key === 'sleep') return base;
+    return { key: 'injuredRest', label: '[임시] 집에서 부상 회복 중', zone: 'home' };
+  }
   // 트라우마로 틀어박힌 날: 일도 쉬는 일도 없이 집 안에만 있는다 (잠은 평소대로. units/coping.ts)
   if (withdrawnToday(n, d) && baseplan(n, h).key !== 'sleep') return { key: 'withdraw', label: '집에 틀어박혀 나오지 않는다', zone: 'home' };
   const carryPlan = carryPlanFor(n, h);

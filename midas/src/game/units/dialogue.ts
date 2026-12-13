@@ -4,13 +4,13 @@
 import linesData from '../../../data/dialogue/lines.json';
 import talkData from '../../../data/dialogue/talk.json';
 import { fill } from '../core/korean';
-import { chance, rpick } from '../core/random';
+import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf, type Season, type Weather } from '../core/time';
 import type { Npc, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { notePlayerHeard, rumorForNpc } from '../village/rumor';
-import { lostParts } from './body';
+import { isDowned, isInjured, lostParts } from './body';
 import { bondLabel } from './relations';
 import { COPING, copingOf, griefText, traumaBand } from './coping';
 import { takeCallbackLine } from '../village/callbacks';
@@ -27,6 +27,8 @@ export const LINES = linesData as unknown as Record<string, string[]>;
 
 type Pm = '+' | '-';
 interface TalkLines {
+  injured: string[];
+  injuredKin: string[];
   trait: Record<`${TraitName}${Pm}`, string[]>;
   season: Record<Season, string[]>;
   weather: Record<Weather, string[]>;
@@ -130,12 +132,22 @@ function copingLine(n: Npc): string | null {
   }
 }
 
+function injuryLine(n: Npc): string | undefined {
+  const d = dayOf();
+  if (isInjured(n, G.mins)) return TALK.injured[Math.floor(hash01(n.id, d, 1297) * TALK.injured.length)];
+  if (n.home.visitor || hash01(n.id, d, 1301) >= 0.5) return;
+  const kin = G.npcs.find((m) => m !== n && m.home === n.home && isInjured(m, G.mins));
+  if (!kin) return;
+  const line = TALK.injuredKin[Math.floor(hash01(n.id, d, 1307) * TALK.injuredKin.length)];
+  return fill(line, { who: kin.name });
+}
+
 /**
  * 이 사람이 지금 할 말. null이면 말을 못 하는 상태 (잠, 변환 중).
  * 위에서부터 차례로 검사해서 처음 맞는 것을 말한다 → 순서가 곧 우선순위다.
  */
 export function talkLine(n: Npc): string | null {
-  if (n.key === 'sleep') return null;
+  if (n.key === 'sleep' || isDowned(n.body)) return null;
   if (n.name === IRON_KNIGHT) return knightLine(); // 철의 기사는 마을 사람 대사(다침·소문·성향)를 하지 않는다
 
   if (n.key === 'transform' && n.glow) return null;
@@ -145,6 +157,8 @@ export function talkLine(n: Npc): string | null {
   if (memory) return memory;
   const secretLine = secretLaterLine(n); // 지켜 준 비밀을 둘만 있을 때 은근히 건드린다
   if (secretLine) return secretLine;
+  const injury = injuryLine(n);
+  if (injury) return injury;
   const coping = copingLine(n);
   if (coping) return coping;
   const quirk = quirkLine(n); // 겉과 속이 다른 결 (village/quirks.ts)

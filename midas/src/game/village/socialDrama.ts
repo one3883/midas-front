@@ -16,6 +16,7 @@ import { P } from '../player/player';
 import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
+import { isInjured } from '../units/body';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
 import {
@@ -510,8 +511,9 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
     n.confront = undefined;
     return false;
   }
-  if (!canSocializeNow(n) || h < 6 || h >= 22) {
-    if (c.why !== 'revenge') n.confront = undefined;
+  const injured = isInjured(n, G.mins);
+  if (injured || !canSocializeNow(n) || h < 6 || h >= 22) {
+    if (!injured && c.why !== 'revenge') n.confront = undefined;
     else if (n.key === 'confront') {
       n.key = null;
       n.path = [];
@@ -670,7 +672,7 @@ const SLANDERS = [
 /** 원수에게 앙심을 품은 사람이 앙갚음을 꾀한다 (events.ts 10:00·15:00). 꾀했으면 그 사람 수를 돌려준다 */
 export function stepRevenge(d = dayOf()): number {
   let acted = 0;
-  const pool = G.npcs.filter((n) => n.life && canSocializeNow(n)).sort((a, b) => a.id - b.id);
+  const pool = G.npcs.filter((n) => n.life && canSocializeNow(n) && !isInjured(n, G.mins)).sort((a, b) => a.id - b.id);
   for (const n of pool) {
     if (n.confront || (n.revengeDay !== undefined && d - n.revengeDay < REVENGE_COOLDOWN)) continue;
     // 앙심은 야망이 크거나 화로 버티는 사람이 품는다. 원칙파(연방신뢰 70 이상)는 법에 맡긴다
