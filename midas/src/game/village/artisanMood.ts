@@ -202,7 +202,7 @@ const LIMB_NAMES: LimbName[] = ['왼팔', '오른팔', '왼다리', '오른다�
 
 /** 아직 온전해 떼어 낼 수 있는 팔다리 목록 */
 export function intactLimbsOf(n: Npc): LimbName[] {
-  return LIMB_NAMES.filter((l) => n.body[l].hp > 0);
+  return LIMB_NAMES.filter((l) => n.body[l].hp > 0 && !n.body.trans?.[l]); // 강꾼 돌손은 일하는 손이라 내주지 않는다
 }
 
 /** 재질 희귀도에 따른 팔다리/파편 매입가 (금·귀금속·특수 재질 600닢, 화강암 등 일반 재질 300닢) */

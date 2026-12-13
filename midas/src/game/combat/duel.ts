@@ -52,6 +52,7 @@ import {
 } from './pacify';
 import { claimKills, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
+import { FIGHTER_PROFILES } from '../battle/fighters';
 import { MAT_COLOR, npcDie, who } from '../units/people';
 import { canHarden, canShootBow } from './attacks';
 import type { ArmKey, BattleGearOptions, LimbKey } from '../battle/gear';
@@ -188,11 +189,32 @@ const ALLY_JOB: Record<string, string> = {
   상인: 'merchant', '잡화점 주인': 'merchant', '잡화점 안주인': 'merchant', '무역주 상인': 'merchant', '외지 행상인': 'merchant',
   '다친 여행자': 'scout', 학생: 'youth', 아이: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'elder',
 };
-export function allyFighterKey(n: Npc): string {
-  if (n.item === '바람통 팔찌') return 'braceletMage';
+/** 몸과 직업으로 정하는 싸움꾼 (찬 물건은 보지 않는다) */
+function allyBodyKey(n: Npc): string {
   if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
   if (n.age > 55 && n.job !== '영주' && n.job !== '의원') return 'elder';
   return ALLY_JOB[n.job] ?? 'youth';
+}
+/** 동료의 출연진 그림 키 (초상화와 같이 바람통 팔찌를 찬 사람은 팔찌 마법사 그림) */
+export function allyFighterKey(n: Npc): string {
+  return n.item === '바람통 팔찌' ? 'braceletMage' : allyBodyKey(n);
+}
+
+/**
+ * 동료가 세계에서 들고 오는 것: 싸움꾼은 직업 그대로 두고, 찬 바람통 팔찌는 기술로 더한다
+ * (지도 전투에서도 팔찌 헌터는 활과 공기포를 함께 쓴다). 사흘 이슬은 가진 만큼 유물로 든다
+ */
+export function allyLoadout(n: Npc): Pick<BattleOptions, 'ally' | 'allyExtraSkills' | 'allyItems' | 'allyRelics' | 'allyStoneArms'> {
+  const bracelet = n.item === '바람통 팔찌';
+  // 강꾼 돌손처럼 몸에 붙은 채 굳은 팔
+  const stone = ARM_SLOTS.filter((slot) => !!n.body.trans?.[LIMB_SLOTS[slot]]);
+  return {
+    allyStoneArms: stone.length ? stone : undefined,
+    ally: allyBodyKey(n),
+    allyExtraSkills: bracelet ? ['bracelet'] : undefined,
+    allyItems: bracelet ? { bracelet: FIGHTER_PROFILES.braceletMage.items.bracelet } : undefined,
+    allyRelics: (n.dew ?? 0) > 0 ? { dew: n.dew } : undefined,
+  };
 }
 
 /** 세계 몸 → 대치 전투 부위 (머리·몸통·팔 두 배, 두 다리 합침). friendArm이면 오른팔은 성한 팔로 */
@@ -325,9 +347,9 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
   };
   let allyCast: string | undefined;
   if (ally) {
-    // 동료: 직업에 맞는 싸움꾼과 출연진 그림(사람마다 늘 같은 그림), 세계 몸 그대로. 기력은 마을 사람에게 따로 없어 70으로 든다
+    // 동료: 직업에 맞는 싸움꾼과 출연진 그림(사람마다 늘 같은 그림), 세계 몸과 찬 물건 그대로. 기력은 마을 사람에게 따로 없어 70으로 든다
     const key = allyFighterKey(ally);
-    battle.ally = key;
+    Object.assign(battle, allyLoadout(ally));
     battle.allyName = who(ally);
     battle.allyBody = toBattleBody(ally.body);
     battle.allyStamina = 70;
@@ -412,6 +434,8 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
       ally.key = null;
       ally.path = [];
     }
+    // 쓴 사흘 이슬 (팔찌는 지도 전투처럼 마을 사람 것은 닳지 않는다)
+    if (b.allyRelics?.dew !== undefined) ally.dew = Math.max(0, b.allyRelics.dew);
   }
   // 기력·긴장·오른팔
   P.stamina = Math.max(0, Math.min(MAX_STAMINA, Math.round((h.stamina / 100) * MAX_STAMINA)));

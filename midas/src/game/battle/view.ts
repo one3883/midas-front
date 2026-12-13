@@ -535,7 +535,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function renderTop() {
     q('.bt-round').textContent = `${b.round}라운드`;
     q('.bt-order').innerHTML = b.order
-      .map((s, i) => `<b class="${s} ${i === 0 ? 'now' : ''}">${s === 'king' ? esc(foe.name) : esc(memberOf(b, s).name)}</b>`)
+      .map((s, i) => {
+        const slot = s === 'hero' || s === 'ally' ? -1 : s === 'king' ? 0 : Number(s.slice(4));
+        const name = slot >= 0 ? b.pack[slot]?.foe.name ?? foe.name : memberOf(b, s as Who).name;
+        return `<b class="${slot >= 0 ? 'king' : s} ${i === 0 ? 'now' : ''}">${esc(name)}</b>`;
+      })
       .join('<s>›</s>');
     const sky = skyOf(b.clock);
     stage.dataset.sky = sky;

@@ -274,7 +274,9 @@ export function finishTransform(a: Npc) {
     twistNpc(a);
     return;
   }
-  a.body.왼팔.hp = 0;
+  // 돌손은 몸에 붙은 채 굳은 팔이다 (강물을 떠내는 도구). 판 팔은 잘라 냈으니 잃는다
+  if (tf.isEarth) (a.body.trans ??= {}).왼팔 = true;
+  else a.body.왼팔.hp = 0;
   const witnessed = a.home === P.home || awareOf(a.x, a.y, 'sight') === 'seen';
   // 굶주림 끝에 몸을 내놓은 일은 연대기에 남는다. 같은 집의 굶주림 → 체납 → 부상 순으로 원인을 잇는다
   // (실패해 뒤틀린 쪽은 twistNpc가 'twist'로 남기고, 본인의 최근 기록에 잇는다)

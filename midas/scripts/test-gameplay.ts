@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { foeDist as battleFoeDist, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
 import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
@@ -3452,6 +3453,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(stone.causeId, hunger.id, '강꾼이 된 일은 그 집의 굶주림에 이어져야 함');
   assert.deepEqual(stone.who, [stoner.id]);
   assert.equal(stoner.job, '강꾼');
+  assert.ok(stoner.body.trans?.왼팔 && stoner.body.왼팔.hp > 0, '돌손은 잃은 팔이 아니라 몸에 붙은 굳은 팔이다');
 
   G.mins += 1440; // 같은 날 다른 집 일은 한 줄로 묶이므로 다음 날로 (47.3c)
   const injury = addChronicle({ kind: 'injury', text: 'seller injury', who: [seller.id], houses: [sellerHome] });
@@ -3462,6 +3464,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(sold.kind, 'armSold', '팔을 판 일이 연대기에 남아야 함');
   assert.equal(sold.causeId, injury.id, '굶주림·체납이 없으면 같은 집의 부상에 이어져야 함');
   assert.equal(seller.home.money, before + 40);
+  assert.ok(seller.body.왼팔.hp === 0 && !seller.body.trans?.왼팔, '판 팔은 잘라 냈으니 잃는다');
+  // 옛 저장의 돌손 강꾼(왼팔 0)은 불러올 때 굳은 팔로 바뀐다
+  stoner.body.왼팔.hp = 0;
+  delete stoner.body.trans!.왼팔;
+  saveGame();
+  loadGame();
+  const loaded = G.npcs.find((n) => n.id === stoner.id)!;
+  assert.ok(loaded.body.trans?.왼팔 && loaded.body.왼팔.hp === loaded.body.왼팔.max, '옛 돌손 강꾼은 굳은 팔로 불러온다');
+  assert.equal(G.npcs.find((n) => n.id === seller.id)!.body.왼팔.hp, 0, '팔 판 사람은 그대로 잃은 팔');
 }
 
 // 47.3c 몸을 내놓은 일이 같은 날 여럿이거나 같은 집에서 잇따르면 첫 사람만 연대기에 오르고 나머지는 소문으로만 남는다
@@ -9200,7 +9211,104 @@ function awaitWaitForMoveReset() {
   applyDuel(deadB, doomed, duelOptions(doomed, guard).start, guard);
   assert.ok(!G.npcs.includes(guard), '쓰러진 동료는 숨이 멎는다');
   assert.ok(logLines.some((l) => l.t.includes('도적에게 당해 숨이 멎었다')), '동료가 죽은 것을 본다');
+
+  // 동료 장비: 팔찌를 찬 헌터는 헌터 기술에 공기포를 더한다. 사흘 이슬은 쓴 만큼 세계에서 준다
+  const kit = G.npcs.find((n) => n.job === '헌터')!;
+  const kit0 = { item: kit.item, dew: kit.dew, age: kit.age, mat: kit.mat };
+  Object.assign(kit, { item: '바람통 팔찌', dew: 1, age: 20, mat: '화강암' });
+  const kitFoe = mkBandit(P.x + 1, P.y);
+  G.foes = [kitFoe];
+  const kitOpt = duelOptions(kitFoe, kit);
+  assert.equal(allyFighterKey(kit), 'braceletMage', '그림은 초상화처럼 팔찌 마법사');
+  assert.equal(kitOpt.battle.ally, 'hunter', '싸움은 헌터 직업 그대로');
+  const kitB = newBattle(kitOpt.battle);
+  kitB.dist = 0;
+  kitB.order = ['ally', 'hero', 'king'];
+  const kitActs = battleActions(kitB, 'ally');
+  // 2번 칸이라 칼은 닿지 않는다. 헌터 동료도 팔찌가 있으면 뒤에서 공기포를 쏜다
+  assert.ok(kitActs.some((a) => a.id === 'slash') && ['bracelet', 'dew'].every((id) => kitActs.some((a) => a.id === id && a.ok)), '헌터 칼에 팔찌·이슬을 더한다');
+  assert.equal(kitB.ally!.bracelet, FIGHTER_PROFILES.braceletMage.items.bracelet, '팔찌 공기포 수');
+  const pdew0 = G.pdew;
+  battleAct(kitB, 'dew', 'torso');
+  assert.equal(kitB.allyRelics?.dew, 0, '동료가 이슬 하나를 쓴다');
+  assert.ok(!battleActions(kitB, 'ally').find((a) => a.id === 'dew')?.ok, '다 쓴 이슬은 못 고른다');
+  kitB.over = 'win';
+  applyDuel(kitB, kitFoe, kitOpt.start, kit);
+  assert.equal(kit.dew, 0, '쓴 이슬이 세계에서 준다');
+  assert.equal(G.pdew, pdew0, '주인공 이슬은 그대로');
+  assert.equal(kit.item, '바람통 팔찌', '마을 사람 팔찌는 닳지 않는다 (지도 전투와 같다)');
+  // 팔을 잃은 동료: 다 잃으면 물어뜯고 크게 못 휘두른다. 활은 두 손이 있어야 당긴다
+  const armless = newBattle({ seed: 3, foe: 'bandit', dist: 0, ally: 'hunter', allyExtraSkills: ['bracelet'], allyItems: { bracelet: 2 } });
+  armless.ally!.parts.larm.hp = armless.ally!.parts.rarm.hp = 0;
+  const armlessActs = battleActions(armless, 'ally');
+  assert.equal(armlessActs.find((a) => a.id === 'slash')?.name, '물어뜯기', '팔이 없으면 물어뜯는다');
+  assert.ok(!armlessActs.some((a) => a.id === 'cleave'), '팔이 없으면 내려베기가 없다');
+  assert.ok(!armlessActs.find((a) => a.id === 'bracelet')?.ok, '팔이 없으면 팔찌도 못 쓴다');
+  const oneArm = newBattle({ seed: 3, foe: 'bandit', dist: 1, ally: 'forestHunter' });
+  oneArm.ally!.parts.larm.hp = 0;
+  assert.ok(!battleActions(oneArm, 'ally').find((a) => a.id === 'bow')?.ok, '한 팔로는 활을 못 당긴다');
+  assert.ok(battleActions(newBattle({ seed: 3, foe: 'bandit', dist: 1, ally: 'forestHunter' }), 'ally').find((a) => a.id === 'bow')?.ok, '두 팔이면 활을 쏜다');
+  Object.assign(kit, kit0);
+  // 돌손 강꾼 동료: 세계의 굳은 왼팔을 들고 와서, 그 팔은 맞아도 다치지 않고 무기를 쥐지 못한다
+  const river = G.npcs.find((n) => n !== kit && n.job !== '헌터' && n.job !== '아이' && G.npcs.includes(n))!;
+  const river0 = { job: river.job, item: river.item, dew: river.dew, age: river.age, mat: river.mat, trans: river.body.trans };
+  Object.assign(river, { job: '강꾼', item: undefined, dew: 0, age: 20, mat: '화강암' });
+  river.body.trans = { 왼팔: true };
+  const riverOpt = duelOptions(kitFoe, river).battle;
+  assert.equal(riverOpt.ally, 'riverWorker');
+  assert.deepEqual(riverOpt.allyStoneArms, ['larm'], '돌손은 왼팔');
+  let blocked = false;
+  for (let seed = 1; seed <= 200 && !blocked; seed++) {
+    const rb = newBattle({ ...riverOpt, seed, foe: 'forestKing', dist: 0, stamina: 100, body: undefined });
+    const larm0 = rb.ally!.parts.larm.hp;
+    for (let i = 0; i < 80 && !rb.over; i++) battleAct(rb, 'guard');
+    blocked = rb.events.some((e) => e.t === 'call' && e.text.includes('굳은 왼팔이 막아냈다'));
+    assert.equal(rb.ally!.parts.larm.hp, larm0, '굳은 팔은 다치지 않는다');
+  }
+  assert.ok(blocked, '숲의 왕의 공격을 돌손이 막아내는 판이 있다');
+  Object.assign(river, { job: river0.job, item: river0.item, dew: river0.dew, age: river0.age, mat: river0.mat });
+  river.body.trans = river0.trans;
   setDuelView(null);
+
+  // ── 적 무리 (다키스트 던전식): 적이 여럿이면 1번 칸부터 서고, 뒤 칸은 한 걸음씩 멀다 ──
+  {
+    const pk = newBattle({ seed: 21, foe: 'bandit', pack: [{ foe: 'bandit' }], dist: 0 });
+    assert.equal(pk.pack.length, 2, '도적 둘이 선다');
+    assert.deepEqual([battleFoeDist(pk, 0), battleFoeDist(pk, 1)], [0, 1], '뒤 칸 도적은 한 걸음 더 멀다');
+    pk.order = ['hero', 'king', 'king1'];
+    battleTarget(pk, 1);
+    assert.equal(pk.king, pk.pack[1].king, '고른 적을 가리킨다');
+    assert.ok(!battleActions(pk, 'hero').find((a) => a.id === 'slash')?.ok, '뒤 칸 적에게는 칼이 닿지 않는다');
+    battleTarget(pk, 0);
+    assert.ok(battleActions(pk, 'hero').find((a) => a.id === 'slash')?.ok, '앞 칸 적은 벤다');
+    // 앞 적이 쓰러져도 판은 이어지고, 뒤 적이 앞으로 선다
+    pk.pack[0].king.parts.torso.hp = 1;
+    pk.pack[0].king.parts.torso.armor = 0;
+    for (let i = 0; i < 30 && !pk.pack[0].out && !pk.over; i++) {
+      if (battleActor(pk) === 'hero') battleAct(pk, 'slash', 'torso', 0);
+      else battleAct(pk, 'guard');
+    }
+    assert.equal(pk.pack[0].out, 'win', '앞 도적이 쓰러진다');
+    assert.equal(pk.over, null, '남은 도적이 있으면 판이 이어진다');
+    assert.deepEqual(battleStanding(pk), [1]);
+    assert.equal(battleFoeDist(pk, 1), pk.dist, '남은 도적이 맨 앞 거리에 선다');
+    assert.ok(!pk.order.includes('king'), '쓰러진 적은 차례가 없다');
+    if (!pk.over) assert.equal(pk.target, 1, '노리던 적이 빠지면 남은 적을 노린다');
+    pk.pack[1].king.parts.torso.hp = 1;
+    pk.pack[1].king.parts.torso.armor = 0;
+    for (let i = 0; i < 40 && !pk.over; i++) {
+      if (battleActor(pk) === 'hero' && pk.dist === 0) battleAct(pk, 'slash', 'torso');
+      else if (battleActor(pk) === 'hero') battleAct(pk, 'advance');
+      else battleAct(pk, 'guard');
+    }
+    assert.equal(pk.over, 'win', '모두 쓰러지면 이긴다');
+    // 뒤 칸 적의 행동에는 칸 번호가 붙고, 같은 시드는 같은 기록
+    const packRun = () => battlePlayOut(33, tellPolicy, { foe: 'bandit', pack: [{ foe: 'bandit' }, { foe: 'bandit' }] }).b;
+    const r1 = packRun();
+    assert.ok(r1.over, '도적 셋과의 판이 끝난다');
+    assert.deepEqual(r1.log, packRun().log, '같은 시드 같은 기록');
+    assert.ok(r1.pack.every((p, i) => i === 0 || p.out !== undefined), '무리 상태가 남는다');
+  }
 
   // ── 지팡이 도적·독사·큰사슴 (4단계) ──
   // 엔진: 번개는 들고 온 만큼만 쏘고, 다하면 고르지 않는다

@@ -124,7 +124,7 @@ export interface Part {
   max: number;
 }
 
-/** 부위별 체력. trans는 1단계 변환으로 굳은 부위 표시 (플레이어만 쓴다) */
+/** 부위별 체력. trans는 1단계 변환으로 굳은 부위 표시 (주인공과 돌손 강꾼. 굳은 부위는 맞아도 다치지 않는다) */
 export type Body = Record<PartName, Part> & { trans?: Partial<Record<PartName, boolean>> };
 export type PlayerBody = Body & { trans: Partial<Record<PartName, boolean>> };
 

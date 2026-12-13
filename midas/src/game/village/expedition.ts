@@ -92,7 +92,7 @@ function settleRiver(d: number) {
   const guards = back.filter((n) => n.job !== '강꾼');
   for (const n of back) {
     if (hash01(d, n.id, 117) >= RIVER_RISK) continue;
-    const limbs = LIMBS.filter((l) => n.body[l].hp > 1);
+    const limbs = LIMBS.filter((l) => n.body[l].hp > 1 && !n.body.trans?.[l]); // 굳은 돌손은 다치지 않는다
     if (!limbs.length) continue;
     const l = limbs[Math.floor(hash01(d, n.id, 119) * limbs.length)];
     n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(hash01(d, n.id, 123) * 3)));
@@ -157,7 +157,7 @@ function settle(d: number) {
   const risk = z.zone === '요정의 심연' ? 0.4 : z.zone === '바이킹 영지' ? 0.32 : 0.22;
   for (const n of back) {
     if (hash01(d, n.id, 17) >= risk) continue;
-    const limbs = LIMBS.filter((l) => n.body[l].hp > 1);
+    const limbs = LIMBS.filter((l) => n.body[l].hp > 1 && !n.body.trans?.[l]);
     if (!limbs.length) continue;
     const l = limbs[Math.floor(hash01(d, n.id, 19) * limbs.length)];
     n.body[l].hp = Math.max(1, n.body[l].hp - (2 + Math.floor(hash01(d, n.id, 23) * 3)));

@@ -446,6 +446,12 @@ export function loadGame() {
   if (!st.prostheticMaker && !G.npcs.some((n) => n.job === '의수 장인')) {
     for (const n of addProstheticMaker()) dress(n);
   }
+  // 옛 저장의 돌손 강꾼은 왼팔을 잃은 것으로 남아 있다 → 몸에 붙은 굳은 팔로 바꾼다 (economy.ts finishTransform)
+  for (const n of G.npcs) {
+    if (n.job !== '강꾼' || n.body.왼팔.hp > 0 || n.body.trans?.왼팔) continue;
+    n.body.왼팔.hp = n.body.왼팔.max;
+    (n.body.trans ??= {}).왼팔 = true;
+  }
   const residents = new Map(G.npcs.map((n) => [n.id, n]));
   const restoreRole = (record: any): Npc => residents.get(record.id) ?? de(record);
   G.pillar = restoreRole(st.pillar);
