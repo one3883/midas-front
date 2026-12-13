@@ -25,6 +25,7 @@ export interface BattleGearOptions {
 }
 
 export interface BattleGear extends BattleGearOptions {
+  fixedArms: ArmKey[];
   relics: Partial<Record<BattleRelic, number>>;
   limbs: BattleLimb[];
 }

@@ -145,7 +145,8 @@ const TEMPLATE = `
 </div>`;
 
 /** 끝 카드 제목·설명 (적마다). world: 마을에서 넘어온 싸움이면 세계로 돌아가서 일어날 일 */
-const OUTCOME: Record<FoeId, { title: Record<Outcome, string>; world: Record<Outcome, string>; arena: Record<Outcome, string> }> = {
+type FoeOutcome = Exclude<Outcome, 'twist'>;
+const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<FoeOutcome, string>; arena: Record<FoeOutcome, string> }> = {
   forestKing: {
     title: { win: '숲의 왕을 쓰러뜨렸다', subdued: '숲의 왕을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '숲의 왕이 물러났다', fled: '바위산에서 도망쳤다', lose: '쓰러졌다' },
     world: {
@@ -411,6 +412,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   let disp: { hero: Record<PartKey, Part>; ally: Record<PartKey, Part> | null; king: Record<PartKey, Part>; stress: Record<Who, number> } | null = null;
 
   function start(newSeed: number) {
+    delete heroFig.dataset.hardenArm;
     seed = newSeed;
     b = newBattle({
       seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, twisted,
@@ -828,6 +830,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         renderPlates();
         await wait(160);
         break;
+      case 'harden':
+        if (e.arm) {
+          heroFig.dataset.hardenArm = e.arm;
+          heroFig.style.setProperty('--bt-harden-color', `rgb(${(b.harden?.color ?? [220, 220, 255]).join(' ')})`);
+        } else delete heroFig.dataset.hardenArm;
+        break;
       case 'frost':
         frostCharging[e.who] = e.charging;
         shownNails[e.who] = e.nails;
@@ -904,11 +912,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const el = q('.bt-end');
     const mins = b.clock - opts.clock;
     const deal = outcome === 'calm' ? b.peace : undefined;
-    const title = b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
+    const title = outcome === 'twist' ? '몸이 뒤틀렸다' : b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
       surrender: '도적이 항복했다', bond: '도적이 호소를 받아들였다', silver: '돈을 주고 싸움을 멈췄다',
       food: '음식을 주고 싸움을 멈췄다', scare: `${foe.name} 겁주기에 성공했다`,
     }[deal.kind] : OUTCOME[foe.id].title[outcome];
-    const note = b.gearEnd ? (foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
+    const note = outcome === 'twist' ? (opts.world ? '돌아가면 뒤틀리는 몸의 고통을 견딜지 고른다.' : '팔을 굳히려다 싸움이 끝났다.')
+      : b.gearEnd ? (foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
       deal.kind === 'silver' ? `${deal.cost}닢을 건넸다.`
         : deal.kind === 'food' ? `${deal.food.name} 한 개를 건넸다.`
         : deal.kind === 'scare' && deal.method === 'bracelet' ? '팔찌 한 개를 썼다. 짐승은 한동안 덤비지 않는다.'

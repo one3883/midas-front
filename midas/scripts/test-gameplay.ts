@@ -9170,6 +9170,135 @@ function awaitWaitForMoveReset() {
   Object.assign(G, worldKeep);
 }
 
+// 전투 중 팔 굳히기: 두 번 막고, 빛나는 팔을 맞으면 끊기고, 끝까지 굳은 팔만 세계에 남는다.
+{
+  const harden = { material: '화강암', skilled: false, risk: 0 };
+  const skill = (b: DuelBattle, id: string) => battleActions(b, 'hero').find((a) => a.id === id);
+  const slow = newBattle({ ally: 'hero', harden });
+  slow.order = ['hero', 'ally', 'hero'];
+  assert.ok(skill(slow, 'harden')?.ok);
+  assert.ok(!battleActions(slow, 'ally').some((a) => a.id === 'harden'));
+  battleAct(slow, 'harden');
+  assert.equal(slow.harden!.charging, 'larm');
+  assert.equal(slow.harden!.blocks, 2);
+  assert.ok(!skill(slow, 'hardenedStrike'), '빛나는 팔은 아직 둔기로 쓸 수 없다');
+  battleAct(slow, 'guard');
+  assert.deepEqual(slow.order, ['hero'], '굳히기가 끝나도 다음 행동을 고른다');
+  assert.deepEqual(slow.gear!.fixedArms, ['larm']);
+  assert.equal(skill(slow, 'hardenedStrike')?.name, '화강암 팔 후려치기');
+  assert.deepEqual(drainBattleEvents(slow).flatMap((e) => e.t === 'harden' ? [e.arm] : []), ['larm', null]);
+
+  const interrupted = newBattle({ harden });
+  interrupted.dist = 0;
+  interrupted.king.intent = 'smash';
+  interrupted.rng = 42; // 굳히기 판정 뒤 내려찍기가 왼팔에 닿는다.
+  interrupted.order = ['hero', 'king', 'hero'];
+  battleAct(interrupted, 'harden');
+  assert.equal(interrupted.harden!.charging, null);
+  assert.equal(interrupted.harden!.blocks, 0);
+  assert.deepEqual(interrupted.gear!.fixedArms, []);
+  assert.ok(interrupted.log.some((s) => s.includes('팔 굳히기가 끊겼다')));
+
+  const atDoor = newBattle({ harden: { ...harden, skilled: true } });
+  atDoor.dist = 0;
+  atDoor.hero.atDoor = true;
+  atDoor.hero.parts.torso.hp = 0;
+  atDoor.hero.parts.larm.hp = 1;
+  atDoor.king.intent = 'smash';
+  atDoor.rng = 42;
+  atDoor.order = ['hero', 'king', 'hero'];
+  battleAct(atDoor, 'harden');
+  assert.equal(atDoor.hero.doorHits, 1, '굳은 팔을 맞아도 문턱에서는 버티기를 판정한다');
+  assert.equal(atDoor.hero.parts.larm.hp, 1, '굳은 팔 자체는 부서지지 않는다');
+
+  const fast = newBattle({ harden: { ...harden, skilled: true } });
+  const plain = newBattle();
+  fast.order = ['hero', 'hero'];
+  battleAct(fast, 'harden');
+  assert.deepEqual(fast.gear!.fixedArms, ['larm'], '숙련자는 행동한 차례에 굳는다');
+  assert.equal(fast.harden!.charging, null);
+  const hit = (b: DuelBattle) => {
+    drainBattleEvents(b);
+    b.dist = 0;
+    b.king.intent = 'smash';
+    b.rng = 1; // 내려찍기가 몸통에 닿는 시드
+    b.order = ['hero', 'king', 'hero'];
+    battleAct(b, 'breathe');
+    return drainBattleEvents(b).find((e) => e.t === 'hit' && e.who === 'hero');
+  };
+  const full = hit(plain);
+  assert.ok(full?.t === 'hit' && full.part === 'torso');
+  const first = hit(fast);
+  assert.ok(first?.t === 'hit' && first.dmg < full.dmg);
+  assert.equal(fast.harden!.blocks, 1);
+  const second = hit(fast);
+  assert.ok(second?.t === 'hit' && second.dmg < full.dmg);
+  assert.equal(fast.harden!.blocks, 0);
+  const third = hit(fast);
+  assert.ok(third?.t === 'hit' && third.dmg === full.dmg);
+  fast.order = ['hero', 'hero'];
+  battleAct(fast, 'harden');
+  assert.deepEqual(fast.gear!.fixedArms, ['larm', 'rarm']);
+  assert.ok(!skill(fast, 'harden'));
+
+  for (const torsoHp of [11, 10]) {
+    const b = newBattle({ harden: { ...harden, risk: 0.2, wounded: { torsoHp: 10, risk: 0.3 } } });
+    b.hero.parts.torso.hp = torsoHp;
+    b.rng = 0; // 첫 판정은 20%보다 크고 30%보다 작다.
+    b.order = ['hero', 'hero'];
+    assert.ok(skill(b, 'harden')?.desc.includes(torsoHp === 10 ? '30%' : '20%'));
+    battleAct(b, 'harden');
+    assert.equal(b.over, torsoHp === 10 ? 'twist' : null);
+  }
+
+  const keep = { body: P.body, mat: P.mat, form: P.form, nameless: P.nameless, arm: P.arm };
+  P.body = { ...makeBody(), trans: {} };
+  P.mat = '진흙';
+  P.form = 'human';
+  P.nameless = false;
+  P.arm = undefined;
+  const bear = makeBear(P.x + 1, P.y);
+  assert.equal(duelOptions(bear).battle.harden, undefined, '무른 재질은 굳히기 메뉴가 없다');
+  P.mat = '화강암';
+  const world = duelOptions(bear);
+  assert.equal(world.battle.harden?.material, '화강암');
+  applyDuel(interrupted, bear, world.start);
+  assert.ok(!P.body.trans.왼팔);
+  applyDuel(slow, bear, world.start);
+  assert.equal(P.body.trans.왼팔, true);
+  assert.ok(!P.body.trans.오른팔);
+
+  const capture: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    Object.assign(capture, { opts, done });
+    return { destroy() {} };
+  });
+  const wild: Foe = {
+    ...bear, kind: 'tw', name: '뒤틀린 자', mat: '화강암', hp: 40, max: 40,
+  };
+  startDuel(wild);
+  const fail = () => {
+    const b = newBattle({ ...capture.opts!, seed: 42, harden: { ...harden, risk: 1 } });
+    const torso = b.king.parts.torso;
+    torso.hp = Math.floor(torso.max / 2);
+    b.order = ['hero', 'king'];
+    battleAct(b, 'harden');
+    return b;
+  };
+  const twisted = fail();
+  assert.equal(twisted.over, 'twist');
+  assert.equal(twisted.harden!.charging, null);
+  assert.deepEqual(twisted.harden!.completed, []);
+  assert.deepEqual(twisted.log, fail().log, '같은 시드의 뒤틀림 기록은 같다');
+  capture.done!(twisted);
+  assert.ok(!duelOpen() && dialogOpen());
+  assert.deepEqual(lastChoiceLabels(), ['고통을 견딘다', '놓아버린다']);
+  assert.equal(wild.hp, Math.ceil(40 * twisted.king.parts.torso.hp / twisted.king.parts.torso.max));
+  assert.ok(!P.body.trans.오른팔, '굳히기에 실패한 팔은 세계 몸에 남지 않는다');
+  setDuelView(null);
+  Object.assign(P, keep);
+}
+
 console.log('TEST SUITE PASSED:', {
   dialogueTemplates: tplCount,
   iconsChecked: allIds.length,

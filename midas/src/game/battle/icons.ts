@@ -17,6 +17,7 @@ const P: Record<HeroActId, string> = {
   talk: '<path d="M5 7 H27 V21 H14 L8 27 V21 H5 Z"/><path d="M10 13 H22 M10 17 H18"/>',
   gearBow: '<path d="M9 4 Q28 16 9 28 L14 16 Z M5 16 H28 M24 12 L28 16 L24 20"/>',
   hardenedStrike: '<path d="M11 28 L6 18 L8 9 L13 5 L17 7 L20 4 L25 8 L26 15 L22 21 L21 28 Z M8 9 L14 13 L12 19 M14 13 L21 12"/>',
+  harden: '<path d="M8 27 V17 L15 10 L22 12 V20 L16 27 Z M23 3 V8 M20 6 H27 M8 4 L10 9 M3 10 L7 13"/>',
   dew: '<path d="M16 4 Q24 15 24 20 A8 8 0 0 1 8 20 Q8 15 16 4Z M13 22 Q14 25 17 25"/>',
   soap: '<rect x="5" y="12" width="22" height="14" rx="5"/><circle cx="11" cy="6" r="2"/><circle cx="20" cy="5" r="3"/>',
   rubberBand: '<ellipse cx="16" cy="16" rx="11" ry="6" transform="rotate(-32 16 16)"/>',

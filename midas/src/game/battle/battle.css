@@ -433,3 +433,11 @@
 .bt-fig.bt-relic-flash .bt-body img { filter: drop-shadow(0 0 1.8cqh #fff1ac); }
 .bt-limbs { display: flex; flex-wrap: wrap; gap: .15cqh .5cqw; color: var(--dim); }
 .bt-limbs small { font-size: 1.2cqh; line-height: 1.1; }
+.bt-hero[data-harden-arm] .bt-body::before {
+  content: ''; position: absolute; z-index: 1; pointer-events: none;
+  top: 47%; left: var(--bt-harden-x, 70%); translate: -50% -50%;
+  width: 8cqh; height: 8cqh; border-radius: 50%;
+  background: radial-gradient(circle, var(--bt-harden-color), transparent 67%);
+  mix-blend-mode: screen;
+}
+.bt-hero[data-harden-arm='larm'] { --bt-harden-x: 32%; }

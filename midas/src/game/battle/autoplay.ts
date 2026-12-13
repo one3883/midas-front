@@ -122,7 +122,7 @@ export function playOut(seed: number, policy: Policy, opts: BattleOptions = {}):
 }
 
 export function winRates(policy: Policy, n: number, opts: BattleOptions = {}) {
-  const count: Record<Outcome, number> = { win: 0, subdued: 0, calm: 0, fled: 0, lose: 0 };
+  const count: Record<Outcome, number> = { win: 0, subdued: 0, calm: 0, fled: 0, lose: 0, twist: 0 };
   let rounds = 0;
   let mins = 0;
   const start = opts.clock ?? 17 * 60 + 30;

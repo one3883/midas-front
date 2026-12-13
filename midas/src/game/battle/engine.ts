@@ -26,7 +26,7 @@
 import { fighterFor, FIGHTER_PROFILES, type FighterProfile } from './fighters';
 import { FOES, foeFor, type FoeProfile, type TwistedOptions } from './foes';
 import type { Traits } from '../core/types';
-import { ARM_KEYS, isLeg, workingLimb, type BattleGear, type BattleGearOptions, type BattleRelic } from './gear';
+import { ARM_KEYS, isLeg, workingLimb, type ArmKey, type BattleGear, type BattleGearOptions, type BattleRelic } from './gear';
 import {
   DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod,
 } from '../rules/combatPeace';
@@ -46,7 +46,7 @@ export interface Part {
   armor: number;
 }
 
-export type Outcome = 'win' | 'subdued' | 'calm' | 'fled' | 'lose';
+export type Outcome = 'win' | 'subdued' | 'calm' | 'fled' | 'lose' | 'twist';
 export type Side = 'hero' | 'ally' | 'king';
 /** 플레이어가 고르는 쪽: 1번 칸 주인공, 2번 칸 동료 */
 export type Who = 'hero' | 'ally';
@@ -127,6 +127,7 @@ export type BattleEvent =
   | { t: 'call'; text: string; tone: 'bad' | 'good' | 'info' }
   | { t: 'stress'; who: Who; value: number; delta: number }
   | { t: 'frost'; who: Who; charging: boolean; nails: number }
+  | { t: 'harden'; arm: ArmKey | null }
   | { t: 'down'; who: Who }
   | { t: 'air'; who: Who; on: boolean }
   | { t: 'arm'; hunger: number }
@@ -146,6 +147,14 @@ interface PeaceOffer {
   chance: number;
   detail?: string;
   why?: string;
+}
+
+interface HardenOptions {
+  material: string;
+  skilled: boolean;
+  risk: number;
+  wounded?: { torsoHp: number; risk: number };
+  color?: readonly number[];
 }
 
 export interface Battle {
@@ -175,6 +184,7 @@ export interface Battle {
   scare?: { torch: boolean; bracelet: boolean; attempts: number };
   peace?: PeaceRoute & { text: string };
   gear?: BattleGear;
+  harden?: HardenOptions & { charging: ArmKey | null; blocks: number; completed: ArmKey[] };
   gearEnd?: 'dew' | 'soap' | 'rubberBand';
 }
 
@@ -197,6 +207,7 @@ export interface BattleOptions {
   parley?: { traits?: Readonly<Traits>; money?: number; foods?: readonly ParleyFood[] };
   scare?: { torch?: boolean; bracelet?: boolean; attempts?: number };
   gear?: BattleGearOptions;
+  harden?: HardenOptions;
   /** 출연진의 직업 키. 생략하거나 알 수 없는 직업이면 주인공 */
   fighter?: string;
   /** 시작 거리 (바위산 계단을 올라와 마주친 자리) */
@@ -339,6 +350,7 @@ export type HeroActId =
   | 'bandage'
   | 'talk'
   | 'gearBow' | 'hardenedStrike' | 'dew' | 'soap' | 'rubberBand' | 'excalibur' | 'skyLeap'
+  | 'harden'
   | 'bribeSilver' | 'bribeFood' | 'appeal' | 'scareTorch' | 'scareBracelet'
   | 'gentle'
   | 'guard'
@@ -428,6 +440,7 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   talk: { name: '말 걸기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '낮은 목소리로 말을 건다. 생존만 남은 뒤틀린 자에게 말은 잘 닿지 않는다.' },
   gearBow: { name: '활 쏘기', group: 'attack', tier: 'basic', ranges: [1, 2], stamina: 2, mins: 1, aim: true, accuracy: 88, dmg: [4, 6], desc: '한 걸음 이상 떨어져 노린 부위에 쏜다.' },
   hardenedStrike: { name: '굳힌 팔 후려치기', group: 'skill', tier: 'heavy', ranges: [0], stamina: 5, mins: 2, aim: true, accuracy: 85, dmg: [5, 7], stun: 0.2, desc: '이미 굳힌 팔로 후려친다. 맞으면 상대가 휘청일 수 있다.' },
+  harden: { name: '팔을 굳혀 막기', group: 'skill', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '앞에 든 팔로 다음 두 공격의 피해를 반으로 줄인다. 굳은 팔은 무기나 활을 쥘 수 없다.' },
   dew: { name: '사흘 이슬', group: 'item', tier: 'support', ranges: [0, 1], stamina: 0, mins: 1, accuracy: 95, desc: '맞으면 적을 잠재우고 싸움이 끝난다.' },
   soap: { name: '비누 씻기', group: 'item', tier: 'support', ranges: [0, 1], stamina: 0, mins: 1, accuracy: 95, desc: '갑옷을 씻어 내고 두 행동을 끊는다. 체력이 75% 이하인 도적은 제압한다.' },
   rubberBand: { name: '고무줄 포박', group: 'item', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, accuracy: 92, desc: '도적을 묶어 제압한다.' },
@@ -510,6 +523,7 @@ function memberState(fighter: FighterProfile, name: string, stamina: number, sta
 }
 
 export function newBattle(opts: BattleOptions = {}): Battle {
+  const gear = opts.gear;
   const fighter = fighterFor(opts.fighter);
   const foe = foeFor(opts.foe, opts.twisted);
   const allyFighter = opts.ally ? fighterFor(opts.ally) : null;
@@ -560,7 +574,11 @@ export function newBattle(opts: BattleOptions = {}): Battle {
       bracelet: opts.scare?.bracelet ?? true,
       attempts: opts.scare?.attempts ?? 0,
     } : undefined,
-    gear: opts.gear ? { ...opts.gear, relics: { ...opts.gear.relics }, limbs: (opts.gear.limbs ?? []).map((limb) => ({ ...limb })) } : undefined,
+    gear: gear || opts.harden ? {
+      ...gear, hardenedMaterial: opts.harden?.material ?? gear?.hardenedMaterial,
+      fixedArms: [...(gear?.fixedArms ?? [])], relics: { ...gear?.relics }, limbs: (gear?.limbs ?? []).map((limb) => ({ ...limb })),
+    } : undefined,
+    harden: opts.harden ? { ...opts.harden, charging: null, blocks: 0, completed: [] } : undefined,
   };
   if (foe.twisted && opts.twisted?.hpRatio !== undefined) {
     const torso = b.king.parts.torso;
@@ -711,9 +729,18 @@ const RELIC_SKILLS = {
   dew: 'dew', soap: 'soap', rubberBand: 'rubberBand', excalibur: 'excalibur', skyCloak: 'skyLeap',
 } as const satisfies Record<BattleRelic, HeroActId>;
 
+function freeArmKeys(b: Battle): ArmKey[] {
+  return ARM_KEYS.filter((arm) => !broken(b.hero.parts[arm]) && !b.gear?.fixedArms.includes(arm)
+    && !(arm === 'rarm' && b.gear?.friendArm));
+}
+
 function freeArms(b: Battle): number {
-  return ARM_KEYS.filter((arm) => !broken(b.hero.parts[arm]) && !b.gear?.fixedArms?.includes(arm)
-    && !(arm === 'rarm' && b.gear?.friendArm)).length;
+  return freeArmKeys(b).length;
+}
+
+function hardenRisk(b: Battle): number {
+  const h = b.harden!;
+  return h.wounded && b.hero.parts.torso.hp <= h.wounded.torsoHp ? h.wounded.risk : h.risk;
 }
 
 function legsBroken(b: Battle, w: Who): boolean {
@@ -782,10 +809,11 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
   const gear = w === 'hero' ? b.gear : undefined;
   const arms = gear ? freeArms(b) : 2;
   if (gear) {
+    if (b.harden && arms > 0) skills.push('harden');
     if (gear.weapon || arms === 0) skills = skills.filter((id) => id !== 'cleave' && id !== 'thrust' && id !== 'lunge');
     if (gear.weapon && arms >= gear.weapon.hands && gear.weapon.attacks.length > 1) skills.push('cleave');
     if (gear.bow) skills.push('gearBow');
-    if (gear.hardenedMaterial && gear.fixedArms?.some((key) => !broken(h.parts[key]))) skills.push('hardenedStrike');
+    if (gear.hardenedMaterial && gear.fixedArms.some((key) => !broken(h.parts[key]))) skills.push('hardenedStrike');
     for (const [relic, id] of Object.entries(RELIC_SKILLS) as [BattleRelic, HeroActId][]) {
       if (relic in gear.relics) skills.push(id);
     }
@@ -824,10 +852,15 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const peace = peaceOffer(b, id);
     if (peace?.why) why = peace.why;
     if (id === 'bribeFood' && !peace) why = '건넬 음식이 없다';
+    if (id === 'harden') {
+      if (!gear || !b.harden || arms === 0) why = '굳힐 수 있는 팔이 없다';
+      else if (b.harden.charging) why = '이미 팔을 굳히고 있다';
+    }
     if (id === 'talk' && b.parley && w === 'ally') why = '주인공이 말을 건넨다';
     const surrender = id === 'talk' && b.parley;
     const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : surrender ? '항복 설득' : s === HERO_SKILLS[id] ? label?.name ?? s.name : s.name;
-    const desc = surrender ? '도적에게 무기를 거두고 물러나라고 설득한다.'
+    const desc = id === 'harden' && b.harden ? `${s.desc} ${b.harden.skilled ? '즉시 굳는다.' : '다음 차례에 굳는다. 빛나는 팔을 맞으면 끊긴다.'} 뒤틀림 위험 ${Math.round(hardenRisk(b) * 100)}%.`
+      : surrender ? '도적에게 무기를 거두고 물러나라고 설득한다.'
       : id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : s === HERO_SKILLS[id] ? label?.desc ?? s.desc : s.desc;
     return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg, uses };
   });
@@ -882,6 +915,10 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso') {
     else if (b.arm.hunger >= ARM.bite) call(b, `오른팔이 굶주린다 (${b.arm.hunger}) — 몸통을 갉아먹기 시작한다`, 'bad');
   }
   switch (id) {
+    case 'harden':
+      startHarden(b);
+      if (b.over) return;
+      break;
     case 'slash':
     case 'cleave':
     case 'gearBow':
@@ -1228,7 +1265,41 @@ function pushHero(b: Battle, d: Dist) {
   if (d !== b.dist && !ironLegHolds(b)) setDist(b, d);
 }
 
+const armName = (arm: ArmKey) => arm === 'larm' ? '왼팔' : '오른팔';
+
+function stopHarden(b: Battle) {
+  if (!b.harden?.charging) return;
+  b.harden.charging = null;
+  emit(b, { t: 'harden', arm: null });
+}
+
+function finishHarden(b: Battle) {
+  const arm = b.harden?.charging;
+  if (!arm) return;
+  stopHarden(b);
+  b.gear!.fixedArms.push(arm);
+  b.harden!.completed.push(arm);
+  say(b, `${iga(armName(arm))} 끝까지 굳었다. 빛이 꺼진다.`);
+}
+
+function startHarden(b: Battle) {
+  const h = b.harden!;
+  const arm = freeArmKeys(b)[0];
+  if (!arm) return;
+  h.charging = arm;
+  emit(b, { t: 'harden', arm });
+  if (rnd(b) < hardenRisk(b)) {
+    emit(b, { t: 'act', who: 'hero', name: '팔 굳히기', text: `${armName(arm)}을 굳히던 신경이 끊어진다.`, strike: false });
+    finish(b, 'twist', '갑옷이 온몸으로 번진다.');
+    return;
+  }
+  h.blocks = 2;
+  emit(b, { t: 'act', who: 'hero', name: '팔을 굳혀 막기', text: `${iga(armName(arm))} ${h.material} 빛으로 빛난다.`, strike: false });
+  if (h.skilled) finishHarden(b);
+}
+
 function finish(b: Battle, outcome: Outcome, text: string) {
+  stopHarden(b);
   b.over = outcome;
   b.order = [];
   emit(b, { t: 'end', outcome, text });
@@ -1513,9 +1584,11 @@ function kingStrike(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus
   let dmg = rint(b, lo, hi) + (k.enraged > 0 ? 3 : 0);
   const crit = pct(b, b.foe.stats.crit);
   if (crit) dmg = Math.round(dmg * 1.5);
-  if (h.guard) {
+  const hardenGuard = w === 'hero' && b.harden && b.harden.blocks > 0 ? b.harden : undefined;
+  if (h.guard || hardenGuard) {
     dmg = Math.max(1, Math.floor(dmg / 2));
     h.guard = false;
+    if (hardenGuard) hardenGuard.blocks--;
   }
   damageHero(b, w, part, dmg, crit);
   if (!b.over && (w === 'hero' || allyUp(b))) {
@@ -1528,6 +1601,8 @@ function kingStrike(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus
 function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean) {
   const h = memberOf(b, w);
   const f = profileOf(b, w);
+  const fixedArm = w === 'hero' && (part === 'larm' || part === 'rarm')
+    && b.gear?.fixedArms.includes(part) && !broken(h.parts[part]);
   if (w === 'hero' && b.gear && !h.atDoor) {
     const limbs = b.gear.limbs.filter((limb) => !limb.broken && (part === 'legs' ? isLeg(limb) : limb.slot === part));
     if (limbs.length) {
@@ -1539,7 +1614,7 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
         return;
       }
     }
-    if ((part === 'larm' || part === 'rarm') && b.gear.fixedArms?.includes(part) && h.parts[part].hp > 0) {
+    if (fixedArm) {
       call(b, `굳은 ${iga(h.parts[part].name)} 막아냈다`, 'good');
       return;
     }
@@ -1550,8 +1625,19 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
   dmg = Math.max(1, dmg - p.armor);
   const vital = part === 'head' || part === 'torso';
   const before = p.hp;
-  p.hp = Math.max(0, p.hp - dmg);
-  emit(b, { t: 'hit', who: w, part, dmg, crit, hp: p.hp, max: p.max });
+  // 문턱에서는 버티기를 판정하되, 굳은 팔 자체는 손상되지 않는다.
+  if (fixedArm) call(b, `굳은 ${iga(p.name)} 막아냈다`, 'good');
+  else {
+    p.hp = Math.max(0, p.hp - dmg);
+    emit(b, { t: 'hit', who: w, part, dmg, crit, hp: p.hp, max: p.max });
+  }
+  if (w === 'hero' && b.harden?.charging === part) {
+    stopHarden(b);
+    b.harden.blocks = 0;
+    const text = '빛나던 팔을 맞았다 — 팔 굳히기가 끊겼다.';
+    say(b, text);
+    call(b, text, 'bad');
+  }
   if (h.frostTarget !== null) {
     h.frostTarget = null;
     emit(b, { t: 'frost', who: w, charging: false, nails: h.nails });
@@ -1682,6 +1768,7 @@ function advance(b: Battle) {
         continue;
       }
     }
+    if (w === 'hero') finishHarden(b);
     return;
   }
 }

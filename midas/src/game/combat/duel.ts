@@ -25,6 +25,7 @@ import { dropCarriedCorpse } from '../map/corpses';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { equipped } from '../player/relics';
+import { transformChance, twistPlayer } from '../player/transform';
 import { breakLimbAt, limbOf, wearDown, wornOn } from '../player/limbs';
 import { MAX_STAMINA } from '../player/stamina';
 import { render } from '../render/render';
@@ -51,7 +52,7 @@ import {
 } from './pacify';
 import { claimKills, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
-import { npcDie, who } from '../units/people';
+import { MAT_COLOR, npcDie, who } from '../units/people';
 import { canHarden, canShootBow } from './attacks';
 import type { ArmKey, BattleGearOptions, LimbKey } from '../battle/gear';
 
@@ -309,6 +310,13 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
     dist: 1,
     body,
     gear,
+    harden: !P.nameless && !pMonster() && gear.hardenedMaterial ? {
+      material: gear.hardenedMaterial,
+      skilled: P.stage >= 3,
+      risk: transformChance(6) * 1.5,
+      wounded: { torsoHp: 5 * SCALE, risk: transformChance(5) * 1.5 },
+      color: MAT_COLOR[gear.hardenedMaterial] ?? [220, 220, 255],
+    } : undefined,
     armorBonus: armorBonus(P).armor,
     items: { food, bandage, bracelet, wand, nails: 0 },
     extraSkills,
@@ -376,6 +384,10 @@ export function finishDuel(b: Battle) {
   }
   render();
   armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (지도 전투와 같다)
+  if (b.over === 'twist') {
+    twistPlayer();
+    return;
+  }
   // 힘 조절로 쓰러뜨린 도적: 지도 전투의 생포와 같은 처분 창 (돈만 챙기기·경비 초소에 넘기기·두고 떠나기)
   if (b.over === 'subdued' && (b.foe.id === 'bandit' || b.foe.id === 'wandBandit')) handleCapturedEnemies([capturedFighter(foe)]);
 }
@@ -385,6 +397,13 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   const h = b.hero;
   // 몸: 대치 전투 숫자를 세계 크기로 되돌린다. 0이 된 팔은 잃은 것이다(지도 전투와 같다). 굳은 부위는 다치지 않는다
   for (const n of writeBackBody(h.parts, P.body, b.over !== 'lose', start.friendArm)) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
+  if (b.harden) {
+    for (const arm of b.harden.completed) {
+      const part = LIMB_SLOTS[arm];
+      (P.body.trans ??= {})[part] = true;
+      log(`${J(part, '이', '가')} ${J(b.harden.material, '으로', '로')} 굳었다.`);
+    }
+  }
   // 동료: 문턱에서 쓰러졌으면 죽는다(지도 전투에서 문턱을 넘은 것과 같다). 버텼으면 다친 몸 그대로 일과로 돌아간다
   if (ally && b.ally) {
     if (b.ally.down) npcDie(ally, `${b.foe.name}에게 당해`, true); // 곁에서 함께 싸웠으니 주인공이 본다
@@ -444,7 +463,7 @@ const capturedFighter = (foe: Foe) => ({ isFoe: true, ref: foe, name: foe.name, 
 /** 곰·도적 판의 결과 */
 function applyOther(b: Battle, foe: Foe) {
   const name = b.foe.name;
-  if (b.foe.id === 'twisted' && (b.over === 'calm' || b.over === 'fled' || b.over === 'lose')) {
+  if (b.foe.id === 'twisted' && (b.over === 'calm' || b.over === 'fled' || b.over === 'lose' || b.over === 'twist')) {
     const torso = b.king.parts.torso;
     foe.hp = Math.min(foe.hp, Math.max(1, Math.ceil(foe.max * torso.hp / torso.max)));
   }
