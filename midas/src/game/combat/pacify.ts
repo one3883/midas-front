@@ -95,6 +95,18 @@ function banditSurrenderCleanup(r: Foe) {
   r.leaveAt = Math.min(r.leaveAt ?? Infinity, G.mins + 20);
 }
 
+/** 대치 전투(combat/duel.ts)에서 말을 듣고 항복한 도적: 무기를 거두고 길 밖으로 물러난다 */
+export function banditSurrendered(r: Foe) {
+  banditSurrenderCleanup(r);
+  pushUnitAway(r, 3);
+}
+
+/** 대치 전투에서 지쳤을 때 먹이를 받은 짐승: 먹이에 정신이 팔려 물러난다 */
+export function wildlifeFed(r: Foe) {
+  wildlifeCalmCleanup(r, 360);
+  pushUnitAway(r, 2);
+}
+
 function wildlifeCalmCleanup(r: Foe, mins = 360) {
   r.calmUntil = G.mins + mins;
   r.sleep = Math.max(r.sleep || 0, 15);

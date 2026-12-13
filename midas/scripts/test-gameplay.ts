@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
+import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
 import { CAST, castById, castFor } from '../src/game/battle/cast';
 import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
@@ -65,8 +65,8 @@ import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_P
 import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
-import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
-import { applyDuel, duelOpen, duelOptions, duelTarget, setDuelView } from '../src/game/combat/duel';
+import { CB, checkEnd, combatSides, endCombat, hit, startCombat } from '../src/game/combat/combat';
+import { applyDuel, duelOpen, duelOptions, duelTarget, setDuelKinds, setDuelView } from '../src/game/combat/duel';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
@@ -2568,6 +2568,8 @@ const capBandit = {
 attachBanditLife(capBandit);
 assert.ok(capBandit.tr && typeof capBandit.tr.자기보호 === 'number', '도적에게 6성향(Foe.tr)이 부여되어야 함');
 G.foes.push(capBandit);
+// 여기부터 들개까지는 지도 전투의 생포·협상·먹이 기능을 시험한다. 혼자 덤빈 도적·곰은 대치 전투로 넘어가므로 지도 전투로 고정한다
+setDuelKinds(['forestKing']);
 startCombat([capBandit], '선제공격');
 assert.ok(CB);
 const pcAtks = attacksOf(CB.pc);
@@ -2682,6 +2684,7 @@ for (let k = 0; k < 5 && !scared && CB; k++) {
 assert.equal(scared, true, '횃불로 위협해 들개를 도망치게 할 수 있어야 함');
 assert.equal(dogFoe.fleeing, true);
 assert.equal(CB, null);
+setDuelKinds(null);
 
 // 40. Web Audio API 16종 효과음 무음 토글 및 헤드리스 안전 호출
 const sfxAll: SfxId[] = [
@@ -8379,6 +8382,165 @@ function awaitWaitForMoveReset() {
   P.inv = keep.inv;
   G.foes = keep.foes;
   G.forestKingDeadDay = keep.dead;
+}
+
+// ───────── 곰·도적 대치 전투 (battle/foes.ts, combat/duel.ts 2단계) ─────────
+{
+  // 엔진: 적마다 이름·부위·능력치가 다르다
+  const bearB = newBattle({ seed: 5, foe: 'bear' });
+  assert.equal(bearB.king.name, '곰');
+  assert.equal(bearB.king.parts.larm.name, '왼 앞발');
+  assert.equal(bearB.foe.stats.speed, FOES.bear.stats.speed);
+  const banditB = newBattle({ seed: 5, foe: 'bandit' });
+  assert.equal(banditB.king.name, '도적');
+  assert.equal(newBattle({ seed: 5 }).king.name, '숲의 왕', '생략하면 숲의 왕');
+  assert.equal(newBattle({ seed: 5, foe: 'nope' }).king.name, '숲의 왕', '모르는 적이면 숲의 왕');
+  // 도적은 먹이로 달래지 못하고, 몸통이 절반 아래면 말을 걸어 항복을 받는다
+  const feedB = battleActions(banditB, 'hero').find((a) => a.id === 'feed')!;
+  assert.ok(!feedB.ok && feedB.why === '먹이로 달랠 상대가 아니다');
+  battleAct(banditB, 'talk');
+  assert.equal(banditB.over, null, '성한 도적은 말을 듣지 않는다');
+  assert.ok(banditB.log.some((l) => l.includes('코웃음')));
+  const giveUp = newBattle({ seed: 6, foe: 'bandit' });
+  giveUp.king.parts.torso.hp = giveUp.king.parts.torso.max / 2;
+  battleAct(giveUp, 'talk');
+  assert.equal(giveUp.over, 'calm', '크게 다친 도적은 말을 걸면 항복한다');
+  // 도적은 날래서 처음부터 한 라운드에 두 번 움직인다. 곰은 성나기 전엔 한 번
+  const countKingTurns = (foe: string) => {
+    const b = newBattle({ seed: 17, foe, stamina: 100 });
+    const ev = drainBattleEvents(b);
+    for (let i = 0; i < 12 && !b.over && b.round < 4; i++) {
+      battleAct(b, 'guard');
+      ev.push(...drainBattleEvents(b));
+    }
+    const per: number[] = [];
+    for (const e of ev) {
+      if (e.t === 'round') per.push(0);
+      else if (e.t === 'turn' && e.who === 'king' && per.length) per[per.length - 1]++;
+    }
+    return per.slice(0, 3);
+  };
+  assert.deepEqual(countKingTurns('bandit'), [2, 2, 2], '도적은 라운드마다 두 번');
+  assert.deepEqual(countKingTurns('bear'), [1, 1, 1], '곰은 성나기 전엔 한 번');
+  // 곰의 물어뜯기·도적의 내려베기는 물러서면 헛치고 틈이 난다 (숲의 왕 내려찍기와 같은 읽기)
+  for (const [foe, move, whiff] of [['bear', 'bite', '이빨이 허공을 문다.'], ['bandit', 'chop', '칼이 빈 바닥을 찍는다.']] as const) {
+    const b = newBattle({ seed: 3, foe, dist: 0 });
+    b.dist = 1;
+    b.king.intent = move;
+    b.king.intentHidden = false;
+    b.order = ['hero', 'king'];
+    battleAct(b, 'guard');
+    assert.ok(b.log.includes(whiff), `${foe}: 떨어져 있으면 ${move}가 빈 데를 친다`);
+  }
+  // 곰의 들이받기는 멀리서 단숨에 붙는다
+  const charge = newBattle({ seed: 3, foe: 'bear', dist: 2 });
+  charge.dist = 2;
+  charge.king.intent = 'charge';
+  charge.order = ['hero', 'king'];
+  battleAct(charge, 'guard');
+  assert.ok(charge.log.includes('곰이 땅을 박차고 들이받는다.') && charge.dist === 0, '들이받기는 붙음으로 끝난다');
+  // 같은 시드는 같은 싸움
+  for (const foe of ['bear', 'bandit']) {
+    assert.deepEqual(battlePlayOut(33, tellPolicy, { foe }).b.log, battlePlayOut(33, tellPolicy, { foe }).b.log, `${foe}: 같은 시드는 같은 기록`);
+  }
+  // 난이도: 숲의 왕보다 쉽고, 아무렇게나 누르면 진다
+  const N2 = 400;
+  const rate = (foe: string, policy: typeof tellPolicy) => winRates(policy, N2, { foe, fighter: 'protagonist' }).count.win / N2;
+  const bearTell = rate('bear', tellPolicy);
+  const banditTell = rate('bandit', tellPolicy);
+  assert.ok(bearTell > 0.7 && bearTell < 0.95, `곰 예고 읽기 승률 ${bearTell}`);
+  assert.ok(banditTell > 0.8 && banditTell < 0.99, `도적 예고 읽기 승률 ${banditTell}`);
+  assert.ok(rate('bear', battleRandom) < 0.2 && rate('bandit', battleRandom) < 0.25, '아무렇게나 누르면 대개 진다');
+
+  // 세계: 누구를 넘기나
+  const keep = { foes: G.foes.slice(), x: P.x, y: P.y, money: G.money, inv: JSON.parse(JSON.stringify(P.inv)), body: JSON.parse(JSON.stringify(P.body)), stress: P.stress, stamina: P.stamina };
+  const bear = makeBear(P.x + 1, P.y);
+  const mkBandit = (x: number, y: number) => {
+    const r = { kind: 'bandit' as const, name: '도적', x, y, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0] as [number, number], desc: '시험 도적' };
+    attachBanditLife(r);
+    return r;
+  };
+  const bandit = mkBandit(P.x + 1, P.y);
+  assert.equal(duelTarget([bear]), bear, '곰 일대일은 대치 전투');
+  assert.equal(duelTarget([bandit]), bandit, '도적 일대일은 대치 전투');
+  assert.equal(duelTarget([{ ...bandit, kind: 'wandbandit' as const }]), null, '지팡이 도적은 아직 지도 전투');
+  assert.equal(duelTarget([bear], { enemies: [bear, makeBear(P.x + 2, P.y)], allies: [] }), null, '같은 편이 더 붙으면 지도 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), null, '우리 편·경비가 끼면 지도 전투');
+  assert.equal(duelOptions(bear).battle.foe, 'bear');
+  assert.equal(duelOptions(bandit).battle.foe, 'bandit');
+
+  // 실제로 싸움이 나면: 둘레에 아무도 없는 바위고원에서 곰과 마주친다
+  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.y = FOREST_KING_ANCHOR[1] + 2;
+  for (const o of G.npcs) if (Math.max(Math.abs(o.x - P.x), Math.abs(o.y - P.y)) <= 12) {
+    o.x = o.home.door[0];
+    o.y = o.home.door[1];
+    o.path = [];
+  }
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((o, _w, done) => {
+    cap.opts = o;
+    cap.done = done;
+    return { destroy() {} };
+  });
+  const lone = makeBear(P.x + 1, P.y);
+  G.foes = [lone];
+  const sides = combatSides([lone]);
+  assert.deepEqual([sides.enemies.length, sides.allies.length], [1, 0], '둘레에 끼어들 이가 없다');
+  startCombat([lone], '발견');
+  assert.ok(!CB && duelOpen() && cap.opts?.foe === 'bear', '혼자 덤빈 곰과는 대치 전투');
+  const meat0 = countItem(P.inv, 'meat');
+  const hide0 = countItem(P.inv, 'hide');
+  const money0 = G.money;
+  const wonBear = newBattle(cap.opts!);
+  wonBear.over = 'win';
+  cap.done!(wonBear);
+  assert.ok(!duelOpen() && !G.foes.includes(lone), '이기면 곰이 지도에서 사라진다');
+  assert.deepEqual([countItem(P.inv, 'meat') - meat0, countItem(P.inv, 'hide') - hide0, G.money - money0], [2, 1, 2], '지도 전투와 같은 곰 전리품');
+  // 곰이 둘이면 지도 전투
+  const pair = [makeBear(P.x + 1, P.y), makeBear(P.x + 2, P.y)];
+  G.foes = [...pair];
+  startCombat([pair[0]], '발견');
+  assert.ok(CB && !duelOpen(), '곰이 둘이면 지도 전투');
+  endCombat('flee');
+  // 먹이를 받은 곰은 물러난다
+  const fedBear = makeBear(P.x + 1, P.y);
+  G.foes = [fedBear];
+  const fedB = newBattle(duelOptions(fedBear).battle);
+  fedB.over = 'calm';
+  applyDuel(fedB, fedBear, duelOptions(fedBear).start);
+  assert.ok(fedBear.fleeing && (fedBear.calmUntil ?? 0) > G.mins && !fedBear.provoked, '먹이를 받은 곰은 한동안 덤비지 않고 물러난다');
+  // 도적: 이기면 지닌 돈, 항복하면 길 밖으로, 힘 조절로 쓰러뜨리면 생포 처분 창
+  const robber = mkBandit(P.x + 1, P.y);
+  G.foes = [robber];
+  const m1 = G.money;
+  const wonBandit = newBattle(duelOptions(robber).battle);
+  wonBandit.over = 'win';
+  applyDuel(wonBandit, robber, duelOptions(robber).start);
+  assert.ok(G.money - m1 >= 10 && G.money - m1 < 30 && !G.foes.includes(robber), '도적이 지닌 돈 10~29닢');
+  const quitter = mkBandit(P.x + 1, P.y);
+  G.foes = [quitter];
+  const quitB = newBattle(duelOptions(quitter).battle);
+  quitB.over = 'calm';
+  applyDuel(quitB, quitter, duelOptions(quitter).start);
+  assert.ok(quitter.fleeing && G.foes.includes(quitter), '항복한 도적은 달아난다');
+  const sleeper = mkBandit(P.x + 1, P.y);
+  G.foes = [sleeper];
+  startCombat([sleeper], '선제공격');
+  assert.ok(duelOpen() && cap.opts?.foe === 'bandit', '혼자 덤빈 도적과는 대치 전투');
+  const subB = newBattle(cap.opts!);
+  subB.over = 'subdued';
+  cap.done!(subB);
+  assert.ok(dialogOpen(), '쓰러뜨린 도적을 어떻게 할지 묻는다');
+  drainDialog('3'); // ③ 그대로 두고 떠나기
+  assert.ok(G.foes.includes(sleeper) && sleeper.sleep >= 40, '두고 떠나면 도적이 잠든 채 남는다');
+  setDuelView(null);
+
+  Object.assign(P, { x: keep.x, y: keep.y, stress: keep.stress, stamina: keep.stamina });
+  P.inv = keep.inv;
+  P.body = keep.body;
+  G.money = keep.money;
+  G.foes = keep.foes;
 }
 
 console.log('TEST SUITE PASSED:', {

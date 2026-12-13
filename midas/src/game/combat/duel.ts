@@ -1,7 +1,8 @@
 // 대치 전투로 넘기기: 마을에서 싸움이 나면 지도 위 칸 전투 대신 다키스트 던전식 대치 화면(battle/)을 연다.
 //
-// 지금은 숲의 왕과 일대일일 때만 넘긴다(1단계). 다른 적은 대치 전투 엔진이 아직 모르므로 지도 전투 그대로다.
-// 적 종류를 엔진에 하나씩 넣으며 duelTarget이 넘기는 범위를 넓힌다 (docs/combat.md "마을에서 넘어오는 대치 전투").
+// 넘기는 싸움: 숲의 왕(1단계), 끼어드는 이(8칸 안 같은 편 적·우리 편·경비) 없는 곰·도적 일대일(2단계).
+// 다른 적은 대치 전투 엔진이 아직 모르므로 지도 전투 그대로다.
+// 적 종류를 엔진(battle/foes.ts)에 하나씩 넣으며 duelTarget이 넘기는 범위를 넓힌다 (docs/combat.md "마을에서 넘어오는 대치 전투").
 //
 // 흐름
 //   startCombat(combat.ts) 맨 앞에서 duelTarget이 고르면 startDuel이 대신 판을 연다
@@ -9,6 +10,8 @@
 //   → 끝 카드의 [돌아가기]에서 finishDuel이 다친 몸·쓴 물건·흐른 시간·결과(핵·쓰러진 날·달아난 자리)를 세계로 돌려준다
 //
 // 결정성: 대치 전투는 판 안의 시드 난수만 쓴다. 시드는 세계 시각으로 정하고 세계 난수(chance·rpick)를 부르지 않는다.
+// 다만 끝난 뒤의 전리품(도적의 돈 10+R(20))과 생포 처분은 지도 전투와 같은 함수(claimKills·handleCapturedEnemies)를 써서
+// 지도 전투가 부르던 세계 난수를 그대로 부른다 (주인공이 싸운 판에서만).
 // 몸 바꾸기(부위 변환)는 대치 전투에 아직 없다. 굳은 부위·의수는 다치지 않은 것으로 둔다.
 
 import '../battle/battle.css';
@@ -34,20 +37,32 @@ import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
 import { ARM_SKILLS, type Battle, type BattleOptions, type HeroActId, type PartKey } from '../battle/engine';
+import type { FoeId } from '../battle/foes';
+import { sheetFoeArt } from '../battle/foeArt';
+import { foeSprite } from '../render/sprites';
 import { armAfterCombat } from './rightArm';
 import { unitAt } from './grid';
-import { baitInBag } from './pacify';
+import { baitInBag, banditSurrendered, handleCapturedEnemies, wildlifeFed } from './pacify';
+import { claimKills, type Fighter } from './combat';
 
 /** 지금 열린 대치 전투 (없으면 null) */
 let DUEL: { foe: Foe; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
 
 /** 대치 화면을 띄우는 곳. 게임은 화면 위에 덮고, 테스트는 화면 없이 바꿔 끼운다 (setDuelView) */
-type DuelView = (battle: BattleOptions, weather: 'clear' | 'rain' | 'snow', onDone: (b: Battle) => void, heroine?: boolean) => BattleHandle;
-const domView: DuelView = (battle, weather, onDone, heroine) => {
+type DuelView = (battle: BattleOptions, weather: 'clear' | 'rain' | 'snow', onDone: (b: Battle) => void, heroine?: boolean, foe?: Foe) => BattleHandle;
+const domView: DuelView = (battle, weather, onDone, heroine, foe) => {
   const el = document.createElement('div');
   el.className = 'bt-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { seed: battle.seed!, stamina: battle.stamina!, clock: battle.clock!, weather, heroCast: heroine ? 'heroine' : undefined, world: { battle, onDone } });
+  const h = mountBattle(el, {
+    seed: battle.seed!,
+    stamina: battle.stamina!,
+    clock: battle.clock!,
+    weather,
+    heroCast: heroine ? 'heroine' : undefined,
+    foeArt: foe && duelFoeId(foe) === 'bear' ? mapFoeArt(foe) : undefined,
+    world: { battle, onDone },
+  });
   return {
     destroy() {
       h.destroy();
@@ -56,6 +71,16 @@ const domView: DuelView = (battle, weather, onDone, heroine) => {
   };
 };
 let view: DuelView = domView;
+
+/**
+ * 곰의 대치 화면 그림: 아직 큰 그림이 없어 지도 그림(왼쪽 아래를 보는 줄 첫 칸, 마을 곰 색)을 크게 키워 임시로 쓴다.
+ * 도적은 시험장과 같은 출연진 임시 그림을 view.ts가 고른다.
+ * 지도 그림은 유료 에셋에서 그 자리에서 그리므로 파일로 남기지 않는다
+ */
+function mapFoeArt(foe: Foe): { idle: string; attack?: string; pixel?: boolean } | undefined {
+  const a = foeSprite(foe);
+  return a ? sheetFoeArt(a.idle, a.attack) : undefined;
+}
 /** 테스트용: 대치 화면 대신 쓸 것 (null이면 게임 화면) */
 export function setDuelView(v: DuelView | null) {
   view = v ?? domView;
@@ -85,19 +110,40 @@ export interface DuelStart {
   friendArm: boolean;
 }
 
+/** 대치 전투로 넘기는 적 종류 */
+const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit'];
+let duelKinds: readonly FoeId[] = ALL_DUEL_KINDS;
+/** 테스트용: 대치 전투로 넘길 적 종류를 좁힌다 (지도 전투의 협상·포박을 시험할 때). null이면 모두 */
+export function setDuelKinds(kinds: readonly FoeId[] | null) {
+  duelKinds = kinds ?? ALL_DUEL_KINDS;
+}
+
+/** 대치 전투 엔진의 적 종류 (넘기지 않는 적이면 null) */
+export function duelFoeId(foe: Foe): FoeId | null {
+  if (foe.forestKing) return 'forestKing';
+  if (foe.aquatic) return null;
+  if (foe.kind === 'bear') return 'bear';
+  if (foe.kind === 'bandit') return 'bandit';
+  return null;
+}
+
 /**
  * 이 싸움을 대치 전투로 넘길지. 넘기면 상대 하나를 돌려준다.
- * 지금은 숲의 왕 일대일만: 사람 모습이고, 물에 있지 않고, 대본 판이 아닐 때
+ * 주인공이 사람 모습이고 대본 판이 아닐 때, 숲의 왕(바위산 꼭대기라 늘 혼자다)이거나,
+ * 곰·도적인데 끼어드는 이가 없을 때(sides: combat.ts combatSides. 같은 편 적이 더 붙거나 우리 편·경비가 끼면 지도 전투)
  */
-export function duelTarget(participants: Unit[]): Foe | null {
+export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allies: Unit[] } = { enemies: participants, allies: [] }): Foe | null {
   if (participants.length !== 1 || pMonster() || P.story === 'ch1') return null;
   const u = participants[0];
-  if (!isFoeUnit(u) || !u.forestKing || u.hp <= 0) return null;
+  if (!isFoeUnit(u) || u.hp <= 0) return null;
+  const id = duelFoeId(u);
+  if (!id || !duelKinds.includes(id)) return null;
+  if (id !== 'forestKing' && (sides.enemies.length !== 1 || sides.allies.length > 0)) return null;
   return u;
 }
 
 /** 세계의 주인공을 대치 전투 옵션으로 */
-export function duelOptions(): { battle: BattleOptions; start: DuelStart; heroine: boolean } {
+export function duelOptions(foe?: Foe): { battle: BattleOptions; start: DuelStart; heroine: boolean } {
   const body: BattleOptions['body'] = {};
   const friendArm = !!P.arm;
   for (const [k, n] of ONE) {
@@ -121,6 +167,7 @@ export function duelOptions(): { battle: BattleOptions; start: DuelStart; heroin
   const battle: BattleOptions = {
     // 세계 시각으로 정하는 시드 (세계 난수를 부르지 않는다)
     seed: (Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0,
+    foe: (foe && duelFoeId(foe)) || 'forestKing',
     fighter: heroine ? 'hero' : 'protagonist',
     heroName: pname(),
     stamina: Math.round((P.stamina / MAX_STAMINA) * 100),
@@ -148,11 +195,18 @@ export function startDuel(foe: Foe) {
   stopObserve();
   G.sel = null;
   G.inspected = null;
-  log(`${J(foe.name, '이', '가')} 바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.`);
-  const { battle, start, heroine } = duelOptions();
+  const id = duelFoeId(foe);
+  log(
+    id === 'bear'
+      ? `${J(foe.name, '이', '가')} 뒷발로 일어서며 길을 막는다. 숨결이 닿을 만큼 가깝다.`
+      : id === 'bandit'
+        ? `${J(foe.name, '이', '가')} 칼을 뽑아 들고 앞을 막아선다. 끼어드는 사람은 없다.`
+        : `${J(foe.name, '이', '가')} 바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.`,
+  );
+  const { battle, start, heroine } = duelOptions(foe);
   const clock0 = battle.clock!;
   DUEL = { foe, handle: { destroy() {} }, clock0, start };
-  DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), heroine);
+  DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), heroine, foe);
 }
 
 /** 끝난 판을 세계로 돌려준다 */
@@ -168,11 +222,13 @@ export function finishDuel(b: Battle) {
   G.paused = false;
   if (b.over === 'lose') {
     playSfx('hurt');
-    die('숲의 왕과 싸우다 쓰러졌다.');
+    die(`${J(b.foe.name, '와', '과')} 싸우다 쓰러졌다.`);
     return;
   }
   render();
   armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (지도 전투와 같다)
+  // 힘 조절로 쓰러뜨린 도적: 지도 전투의 생포와 같은 처분 창 (돈만 챙기기·경비 초소에 넘기기·두고 떠나기)
+  if (b.over === 'subdued' && b.foe.id === 'bandit') handleCapturedEnemies([capturedFighter(foe)]);
 }
 
 /** 몸·기력·긴장·오른팔·물건·결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
@@ -213,6 +269,53 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart) {
   P.bracelet = Math.max(0, (P.bracelet || 0) - (start.bracelet - h.bracelet));
   if (start.wand > h.wand) P.wand = Math.max(0, (P.wand || 0) - (start.wand - h.wand));
   // 결과
+  if (b.foe.id === 'forestKing') applyForestKing(b, foe);
+  else applyOther(b, foe);
+}
+
+/** 생포 처분 창에 넘길 최소한의 전투원 (pacify.ts는 isFoe·ref·name·dead·fled만 본다) */
+const capturedFighter = (foe: Foe) => ({ isFoe: true, ref: foe, name: foe.name, dead: false, fled: false }) as unknown as Fighter;
+
+/** 곰·도적 판의 결과 */
+function applyOther(b: Battle, foe: Foe) {
+  const name = b.foe.name;
+  switch (b.over) {
+    case 'win': {
+      G.foes = G.foes.filter((x) => x !== foe);
+      if (G.sel === foe) G.sel = null;
+      const loot = claimKills([foe]); // 지도 전투와 같은 전리품·길목 위기 풀림
+      if (loot.length) playSfx('coin');
+      log(`${J(foe.name, '이', '가')} 쓰러졌다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : ''}`);
+      break;
+    }
+    case 'subdued':
+      foe.hp = 1;
+      foe.provoked = false;
+      foe.sleep = Math.max(foe.sleep || 0, 120);
+      log(`${J(foe.name, '이', '가')} 쓰러져 숨만 쉰다. 죽이지는 않았다.`);
+      break;
+    case 'calm':
+      if (b.foe.id === 'bandit') {
+        banditSurrendered(foe);
+        log(`${J(foe.name, '이', '가')} 칼을 내려놓고 뒷걸음질한다. 길 밖으로 달아난다.`);
+      } else {
+        wildlifeFed(foe);
+        log(`${J(foe.name, '이', '가')} 먹이를 물고 돌아선다. 덤불 속으로 사라진다.`);
+      }
+      break;
+    case 'fled':
+      foe.provoked = false;
+      foe.sleep = Math.max(foe.sleep || 0, 20);
+      stepAway(foe);
+      log(`${name}에게서 달아났다. 더 쫓아오지 않는다.`);
+      break;
+    default:
+      break;
+  }
+}
+
+/** 숲의 왕 판의 결과 */
+function applyForestKing(b: Battle, foe: Foe) {
   switch (b.over) {
     case 'win':
       G.foes = G.foes.filter((x) => x !== foe);

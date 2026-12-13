@@ -227,21 +227,8 @@ function canFight(u: Unit): boolean {
 
 // ───────── 전투 시작 ─────────
 
-/**
- * 전투를 시작한다.
- * participants: 플레이어와 맞서는 쪽 유닛들 (처음 덤빈 / 처음 맞은 유닛)
- * reason: '발견' | '선제공격' | '대화' | '대본'
- * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
- */
-export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
-  if (CB || P.gone || G.dead || !participants.length) return;
-  // 대치 전투로 넘기는 싸움 (지금은 숲의 왕 일대일): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
-  const duelFoe = script || duelOpen() ? null : duelTarget(participants);
-  if (duelFoe) {
-    startDuel(duelFoe);
-    return;
-  }
-  dropCarriedCorpse(true);
+/** 이 싸움에 함께 설 적 편과 우리 편 (8칸 안 같은 편·우호·경비). 난수를 부르지 않는다 */
+export function combatSides(participants: Unit[], script?: ScriptOpts): { enemies: Unit[]; allies: Unit[] } {
   const near = (u: Unit, list: { x: number; y: number }[]) => list.some((m) => cheb(u, m) <= JOIN_RANGE);
   // 대본 전투면 아무도 끼어들지 않는다 (합류 후보를 비운다)
   const byDist = script ? [] : allUnits().sort((a, b) => cheb(a, P) - cheb(b, P)); // 가까운 순서로 합류
@@ -275,6 +262,25 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     const guard = !isFoeUnit(u) && !villageFight && !pMonster() && a !== '적대';
     if (a === '우호' || guard) allies.push(u);
   }
+  return { enemies, allies };
+}
+
+/**
+ * 전투를 시작한다.
+ * participants: 플레이어와 맞서는 쪽 유닛들 (처음 덤빈 / 처음 맞은 유닛)
+ * reason: '발견' | '선제공격' | '대화' | '대본'
+ * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
+ */
+export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
+  if (CB || P.gone || G.dead || !participants.length) return;
+  const { enemies, allies } = combatSides(participants, script);
+  // 대치 전투로 넘기는 싸움 (숲의 왕, 끼어드는 이 없는 곰·도적 일대일): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
+  const duelFoe = script || duelOpen() ? null : duelTarget(participants, { enemies, allies });
+  if (duelFoe) {
+    startDuel(duelFoe);
+    return;
+  }
+  dropCarriedCorpse(true);
 
   // 3) 기습: 선제공격일 때, 주인공 일행을 못 보고 있던 적은 첫 라운드를 쉰다
   const party = partyMembers();
@@ -971,18 +977,13 @@ export function checkEnd(): boolean {
   return false;
 }
 
-/** 전투를 끝내고 탐험으로 돌아간다: 전리품, 살아남은 적, 다친 사람 정리 */
-export function endCombat(res: CombatResult) {
-  if (!CB) return;
-  const B0 = CB;
-  B0.ended = true;
-  clearCombatEffects();
-  for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
-  CB = null;
-
-  // 쓰러뜨린 적에게서 얻은 것
+/**
+ * 쓰러뜨린 적에게서 얻는 것 (돈·고기·가죽·핵)과, 그 적이 막던 길(곰·도적 위기)이 풀리는지.
+ * 지도 전투(endCombat)와 대치 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다
+ */
+export function claimKills(kills: readonly Foe[]): string[] {
   const loot: string[] = [];
-  for (const r of B0.kills) {
+  for (const r of kills) {
     if (r.kind === 'dog') addDecal(r.x, r.y, 'dog', 600);
     else if (r.kind === 'bandit') {
       const m = 10 + R(20);
@@ -1039,16 +1040,29 @@ export function endCombat(res: CombatResult) {
       }
     }
   }
-  if (B0.kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
+  if (kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
     log('사나운 곰을 쓰러뜨려 숲 사냥길이 다시 열렸다!');
     noteRecent({ kind: 'crisisSolved', crisis: 'bear', byPlayer: true });
     rumorOf('bearSolved');
   }
-  if (B0.kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
+  if (kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
     log('길목 도적들을 물리쳐 교역로가 다시 열렸다!');
     noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
     rumorOf('banditSolved');
   }
+  return loot;
+}
+
+/** 전투를 끝내고 탐험으로 돌아간다: 전리품, 살아남은 적, 다친 사람 정리 */
+export function endCombat(res: CombatResult) {
+  if (!CB) return;
+  const B0 = CB;
+  B0.ended = true;
+  clearCombatEffects();
+  for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
+  CB = null;
+
+  const loot = claimKills(B0.kills);
   // 살아남은 사람·적
   // 달아났거나(flee), 대본 판이 쓰러짐·탈출로 끝났으면 적이 곧바로 다시 덤비지 않게 한다
   const calm = res === 'flee' || res === 'down' || res === 'escape';

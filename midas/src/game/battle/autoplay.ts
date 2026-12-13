@@ -1,10 +1,10 @@
 // 대치 전투 자동 플레이: 난이도를 숫자로 재는 데 쓴다 (테스트·밸런스 확인용, 화면에서는 안 쓴다).
 //
 // - 아무렇게나: 쓸 수 있는 행동 가운데 아무거나 누른다
-// - 예고 읽기: 내려찍기 예고를 보면 물러서고, 긴장이 높으면 숨을 고른다. 노리는 곳은 몸통뿐
+// - 예고 읽기: 큰 공격(내려찍기·물어뜯기·내려베기) 예고를 보면 물러서고, 긴장이 높으면 숨을 고른다. 노리는 곳은 몸통뿐
 // - 달래기: 예고를 읽으며 막고 버티다가, 지치면 먹이를 던진다
 // - 부위 부수기: 예고 읽기에 더해, 나무 관(이끼 덮기 회복)을 먼저 꺾은 뒤 몸통을 친다
-import { ARM, act, actor, heroActions, isHeroTurn, newBattle, type Battle, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
+import { ARM, KING_MOVES, act, actor, heroActions, isHeroTurn, newBattle, type Battle, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
 import { FIGHTER_PROFILES } from './fighters';
 
 export type Policy = (b: Battle, coin: () => number) => [HeroActId, PartKey];
@@ -21,7 +21,7 @@ export const randomPolicy: Policy = (b, coin) => {
 function readTells(b: Battle, feed = false): HeroActId | null {
   const k = b.king;
   if (feed && k.tired > 0 && b.hero.food > 0 && can(b, 'feed')) return 'feed';
-  if (!k.intentHidden && k.intent === 'smash' && b.dist === 0) {
+  if (!k.intentHidden && KING_MOVES[k.intent].tier === 'heavy' && b.dist === 0) {
     if (can(b, 'thrust')) return 'thrust';
     if (can(b, 'retreat')) return 'retreat';
     return 'guard';

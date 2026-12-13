@@ -96,6 +96,12 @@
 .bt-ally.down .bt-plate { opacity: .45; }
 /* 숲의 왕은 덩치가 커서 1·2번 두 칸을 차지한다 */
 .bt-king { height: 82%; left: 64cqw; z-index: 1; }
+/* 곰은 엎드린 짐승이라 낮고 넓게 1번 칸 조금 뒤에, 도적은 사람 키로 1번 칸에 선다 */
+.bt-king[data-foe='bear'] { height: 38%; left: 63cqw; }
+.bt-king[data-foe='bandit'] { height: 74%; left: 60cqw; }
+/* 임시 그림: 지도 도트 그림을 키운 것은 번지지 않게, 오른쪽을 보는 그림은 뒤집는다 (scale은 transform 연출과 따로 논다) */
+.bt-king.pixel img { image-rendering: pixelated; }
+.bt-king.flip img { scale: -1 1; }
 
 /* 숨쉬기: 발을 바닥에 붙인 채(아래 가운데 기준) 몸이 부풀었다 가라앉는다. 둘의 박자를 다르게 둔다 */
 .bt-body { position: relative; height: 100%; transform-origin: 50% 100%; will-change: transform; }
@@ -296,6 +302,9 @@
 .bt-portrait.hero.cast { background-image: var(--bt-cast-image), radial-gradient(circle at 50% 40%, #4a3b4a, #140f14); background-size: auto 590%, cover; background-position: 55% top, center; }
 .bt-portrait.hero.player { background-image: var(--bt-cast-image), radial-gradient(circle at 50% 40%, #3b4450, #10141a); background-size: cover, cover; background-position: center 18%, center; }
 .bt-portrait.king { background-image: url('../../../art/combat/forest-king-idle.png'), radial-gradient(circle at 50% 40%, #2c3a2e, #0d120e); background-size: 240% auto, cover; background-position: 22% 14%, center; }
+.bt-portrait.king.other { background-image: var(--bt-foe-image), radial-gradient(circle at 50% 40%, #3a2e26, #120d0a); background-size: auto 520%, cover; background-position: 50% 6%, center; }
+.bt-portrait.king.other.pixel { background-size: 82% auto, cover; background-position: center 60%, center; image-rendering: pixelated; }
+.bt-portrait.king.other.flip { transform: scaleX(-1); }
 .bt-id { min-width: 0; display: grid; gap: .3cqh; }
 .bt-id h3 { margin: 0; font-size: 2.6cqh; color: var(--gold-hi); line-height: 1.1; }
 .bt-id h3 .bt-rank { margin-left: .6em; font-size: 1.5cqh; font-weight: 600; line-height: 1; font-style: normal; color: #d9c9a8; border: 1px solid #7a6440; border-radius: .4cqh; padding: .2cqh .5cqh; vertical-align: middle; }

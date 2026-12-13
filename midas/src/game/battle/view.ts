@@ -24,7 +24,6 @@ import musicUrl from '../../../art/audio/sunlit-town-square.mp3';
 import {
   DIST_NAME,
   HERO_SKILLS,
-  KING,
   MENU_GROUPS,
   PART_KEYS,
   TIERS,
@@ -56,6 +55,8 @@ import {
 import { castById } from './cast';
 import { castUrl } from './castArt';
 import { FIGHTER_PROFILES } from './fighters';
+import { sheetFoeArt } from './foeArt';
+import { foeFor, type FoeId, type FoeProfile } from './foes';
 import { skillIcon } from './icons';
 
 export interface ViewOptions {
@@ -70,6 +71,13 @@ export interface ViewOptions {
   heroCast?: string;
   /** 2번 칸에 세울 동료 출연진 id (cast.json). 없으면 혼자 싸운다 */
   allyCast?: string;
+  /** 맞은편 적 (forestKing·bear·bandit). world.battle.foe가 있으면 그것을 쓴다 */
+  foe?: string;
+  /**
+   * 적 그림 (숲의 왕은 정해진 그림을 쓴다). 곰·도적은 아직 큰 그림이 없어 마을에서는 지도 그림을 키워 넘기고(pixel),
+   * 시험장에서는 임시 그림을 쓴다. flip이면 좌우를 뒤집는다(오른쪽을 보는 그림)
+   */
+  foeArt?: { idle: string; attack?: string; pixel?: boolean; flip?: boolean };
   /**
    * 마을에서 넘어온 싸움 (combat/duel.ts). 주면 세계의 몸·물건을 들고 판을 열고,
    * 끝 카드의 단추가 "돌아가기" 하나가 되어 onDone으로 끝난 판을 돌려준다. 음악은 게임 것을 그대로 둔다
@@ -103,7 +111,7 @@ const SLOTS = (['hero', 'foe'] as const)
     SLOT_X[side].map((x, i) => `<div class="bt-slot ${side}" data-side="${side}" data-n="${i + 1}" style="left:${x}cqw"><b>${i + 1}번</b></div>`),
   )
   .join('');
-/** 주인공이 서는 칸: 붙음 1번, 한 걸음 2번, 멀리 3번. 동료는 그 바로 뒤 칸. 숲의 왕은 덩치가 커서 늘 1·2번 */
+/** 주인공이 서는 칸: 붙음 1번, 한 걸음 2번, 멀리 3번. 동료는 그 바로 뒤 칸. 적은 늘 1·2번 (숲의 왕은 덩치가 커서 두 칸을 다 채운다) */
 const heroSlot = (dist: number) => dist + 1;
 
 const TEMPLATE = `
@@ -114,7 +122,7 @@ const TEMPLATE = `
       <div class="bt-slots">${SLOTS}</div>
       ${FIG('bt-ally', '동료')}
       ${FIG('bt-hero', '주인공')}
-      ${FIG('bt-king', '숲의 왕')}
+      ${FIG('bt-king', '적')}
     </div>
     <div class="bt-weather"></div><div class="bt-vignette"></div><div class="bt-door"></div>
     <div class="bt-top">
@@ -135,28 +143,78 @@ const TEMPLATE = `
   <div class="bt-end" hidden></div>
 </div>`;
 
-const OUTCOME_TITLE: Record<Outcome, string> = {
-  win: '숲의 왕을 쓰러뜨렸다',
-  subdued: '숲의 왕을 쓰러뜨렸다 — 숨은 붙어 있다',
-  calm: '숲의 왕이 물러났다',
-  fled: '바위산에서 도망쳤다',
-  lose: '쓰러졌다',
+/** 끝 카드 제목·설명 (적마다). world: 마을에서 넘어온 싸움이면 세계로 돌아가서 일어날 일 */
+const OUTCOME: Record<FoeId, { title: Record<Outcome, string>; world: Record<Outcome, string>; arena: Record<Outcome, string> }> = {
+  forestKing: {
+    title: { win: '숲의 왕을 쓰러뜨렸다', subdued: '숲의 왕을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '숲의 왕이 물러났다', fled: '바위산에서 도망쳤다', lose: '쓰러졌다' },
+    world: {
+      win: '숲의 왕의 핵을 얻는다. 열흘 뒤 숲의 왕이 바위산에 다시 선다.',
+      subdued: '핵은 몸속에 그대로 있다. 숲의 왕은 바위산에 쓰러져 숨만 쉰다.',
+      calm: '핵은 얻지 못한다. 대신 아무도 죽지 않았다.',
+      fled: '핵은 얻지 못한다. 숲의 왕은 바위산 꼭대기에 그대로 있다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '숲의 왕의 핵을 얻는다.',
+      subdued: '핵은 몸속에 그대로 있다. 묶어 둘지, 끝낼지는 다음 이야기다.',
+      calm: '핵은 얻지 못한다. 대신 아무도 죽지 않았다.',
+      fled: '핵은 얻지 못한다. 숲의 왕은 바위산 꼭대기에 그대로 있다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  bear: {
+    title: { win: '곰을 쓰러뜨렸다', subdued: '곰을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '곰이 물러났다', fled: '곰에게서 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '고기와 가죽을 거둔다.',
+      subdued: '곰은 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
+      calm: '곰은 먹이를 물고 숲으로 돌아간다. 아무도 죽지 않았다.',
+      fled: '곰은 그 자리에 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '고기와 가죽을 거둔다.',
+      subdued: '곰은 쓰러져 숨만 쉰다.',
+      calm: '곰은 먹이를 물고 숲으로 돌아간다. 아무도 죽지 않았다.',
+      fled: '곰은 그 자리에 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  bandit: {
+    title: { win: '도적을 쓰러뜨렸다', subdued: '도적을 제압했다 — 숨은 붙어 있다', calm: '도적이 항복했다', fled: '도적에게서 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '도적이 지닌 돈을 챙긴다.',
+      subdued: '쓰러진 도적을 어떻게 할지 고른다.',
+      calm: '도적은 칼을 버리고 길 밖으로 달아난다. 아무도 죽지 않았다.',
+      fled: '도적은 길목에 그대로 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '도적이 지닌 돈을 챙긴다.',
+      subdued: '돈만 챙길지, 경비 초소에 넘길지, 두고 떠날지는 세계에서 고른다.',
+      calm: '도적은 칼을 버리고 길 밖으로 달아난다. 아무도 죽지 않았다.',
+      fled: '도적은 길목에 그대로 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
 };
-/** 마을에서 넘어온 싸움의 끝 카드 (세계로 돌아가서 일어날 일) */
-const WORLD_NOTE: Record<Outcome, string> = {
-  win: '숲의 왕의 핵을 얻는다. 열흘 뒤 숲의 왕이 바위산에 다시 선다.',
-  subdued: '핵은 몸속에 그대로 있다. 숲의 왕은 바위산에 쓰러져 숨만 쉰다.',
-  calm: '핵은 얻지 못한다. 대신 아무도 죽지 않았다.',
-  fled: '핵은 얻지 못한다. 숲의 왕은 바위산 꼭대기에 그대로 있다.',
-  lose: '일어나지 못한다.',
-};
-const OUTCOME_NOTE: Record<Outcome, string> = {
-  win: '숲의 왕의 핵을 얻는다.',
-  subdued: '핵은 몸속에 그대로 있다. 묶어 둘지, 끝낼지는 다음 이야기다.',
-  calm: '핵은 얻지 못한다. 대신 아무도 죽지 않았다.',
-  fled: '핵은 얻지 못한다. 숲의 왕은 바위산 꼭대기에 그대로 있다.',
-  lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
-};
+
+/** 적의 큰 그림 (art/combat/<적>-idle.png·-attack.png). 넣어 두면 임시 그림 대신 이것을 쓴다 */
+const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
+const foeArtFile = (id: FoeId, pose: 'idle' | 'attack') => FOE_ART[`../../../art/combat/${id}-${pose}.png`];
+
+/** 아무것도 없는 그림 (곰 그림을 받기 전) */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+/**
+ * 큰 그림이 아직 없는 적의 임시 그림. 도적은 출연진 정찰꾼 그림(두건·흉터)을 뒤집어 세우고,
+ * 곰은 지도 그림을 받아 키운다(mountBattle에서 받는다). 큰 그림 프롬프트: art/combat/prompts-foes.md
+ */
+function arenaFoeArt(id: FoeId): NonNullable<ViewOptions['foeArt']> {
+  const idle = foeArtFile(id, 'idle');
+  if (idle) return { idle, attack: foeArtFile(id, 'attack') };
+  if (id === 'bandit') return { idle: castUrl('scout-m-01') ?? BLANK, flip: true };
+  return { idle: BLANK, pixel: true };
+}
 
 /** 해가 남은 정도 (다키스트 던전의 횃불 자리): 17:00이면 가득, 18:40이면 다 졌다 */
 const daylight = (clock: number) => Math.max(0, Math.min(1, (18 * 60 + 40 - clock) / 100));
@@ -178,6 +236,41 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   const heroFig = q('.bt-hero');
   const kingFig = q('.bt-king');
   const allyFig = q('.bt-ally');
+  const foe: FoeProfile = foeFor(opts.world?.battle.foe ?? opts.foe);
+  let foeArt: NonNullable<ViewOptions['foeArt']> = foe.id === 'forestKing' ? { idle: kingIdle, attack: kingAttack } : (foeArtFile(foe.id, 'idle') ? arenaFoeArt(foe.id) : opts.foeArt ?? arenaFoeArt(foe.id));
+  let foeIdle = foeArt.idle;
+  let foeAttack = foeArt.attack ?? foeArt.idle;
+  kingFig.dataset.foe = foe.id;
+  kingFig.classList.toggle('pixel', !!foeArt.pixel);
+  kingFig.classList.toggle('flip', !!foeArt.flip);
+  const showFoeArt = () => {
+    kingFig.classList.toggle('pixel', !!foeArt.pixel);
+    kingFig.classList.toggle('flip', !!foeArt.flip);
+    if (b && !busy) kingImg.src = foeIdle;
+  };
+  const foePortrait = () =>
+    foe.id === 'forestKing'
+      ? '<div class="bt-portrait king"></div>'
+      : `<div class="bt-portrait king other ${foeArt.pixel ? 'pixel' : ''} ${foeArt.flip ? 'flip' : ''}" style="--bt-foe-image:url('${esc(foeIdle)}')"></div>`;
+  // 시험장의 곰: 지도 그림 시트를 받아 잘라 쓴다 (받기 전에는 빈 그림)
+  if (foe.id === 'bear' && !opts.foeArt && !foeArtFile('bear', 'idle')) {
+    const load = (name: string) =>
+      new Promise<HTMLImageElement | null>((ok) => {
+        const im = new Image();
+        im.onload = () => ok(im);
+        im.onerror = () => ok(null);
+        im.src = `${import.meta.env.BASE_URL}assets/minifantasy/creatures/bear_${name}.png`;
+      });
+    void Promise.all([load('idle'), load('attack')]).then(([idle, attack]) => {
+      const art = idle && sheetFoeArt(idle, attack ?? undefined, [145, 95, 58]);
+      if (!art) return;
+      foeArt = art;
+      foeIdle = art.idle;
+      foeAttack = art.attack ?? art.idle;
+      showFoeArt();
+      if (b) renderFoe();
+    });
+  }
   const heroImg = heroFig.querySelector('img')!;
   const allyImg = allyFig.querySelector('img')!;
   const kingImg = kingFig.querySelector('img')!;
@@ -206,7 +299,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   if (allyCast) allyFig.style.height = `${70 * (allyCast.scale ?? 1)}%`;
   allyFig.hidden = !allyCast;
   const preload = man ? [manAttack, manHit, manJetDash, manJetSlam, manJetShot] : [heroAttackSrc];
-  for (const src of [...preload, kingAttack]) new Image().src = src; // 공격 그림을 미리 받아 둔다
+  for (const src of [...preload, foeAttack]) new Image().src = src; // 공격 그림을 미리 받아 둔다
 
   let seed = opts.seed;
   let stamina = opts.stamina;
@@ -229,7 +322,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   function start(newSeed: number) {
     seed = newSeed;
-    b = newBattle({ seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, ...opts.world?.battle });
+    b = newBattle({ seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, ...opts.world?.battle });
     sel = 'slash';
     if (b.fighter !== FIGHTER_PROFILES.hero) pickDefault();
     aim = 'torso';
@@ -252,7 +345,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     }
     q('.bt-end').hidden = true;
     heroImg.src = heroIdleSrc;
-    kingImg.src = kingIdle;
+    kingImg.src = foeIdle;
+    kingImg.alt = foe.name;
     renderAll();
     void play(drainEvents(b));
   }
@@ -304,9 +398,10 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const k = b.king;
     const s: [string, string, string][] = [];
     if (k.tired > 0) s.push(['지', 'calm', '지침 — 먹이 투척 가능']);
+    if (foe.surrenders && k.parts.torso.hp <= k.parts.torso.max / 2) s.push(['항', 'calm', '크게 다침 — 말을 걸면 항복한다']);
     if (k.phase2) s.push(['성', 'bad', '성남 · 두 번 움직임']);
     if (k.enraged > 0) s.push(['날', 'bad', '배가 차 날뜀']);
-    if (k.stuck) s.push(['틈', 'good', '주먹이 박힘 — 틈']);
+    if (k.stuck) s.push(['틈', 'good', foe.id === 'forestKing' ? '주먹이 박힘 — 틈' : '빈 데를 쳤다 — 틈']);
     if (k.soft) s.push(['무', 'good', '갑옷이 무름']);
     if (k.stunned > 0) s.push(['휘', 'good', '휘청임']);
     return s;
@@ -326,7 +421,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     }
     kingFig.querySelector('.bt-plate')!.innerHTML = `
       <div class="bt-badges">${badges(kingStatus())}</div>${bar(sumHp(kingParts()), 'hp')}
-      <span class="bt-hunger"><i style="width:${Math.min(100, b.king.hunger)}%"></i></span>`;
+      ${foe.hungry ? `<span class="bt-hunger"><i style="width:${Math.min(100, b.king.hunger)}%"></i></span>` : ''}`;
     const s = selInfo();
     heroFig.classList.toggle('active', acting ? acting === 'hero' : mine() && actor(b) === 'hero');
     allyFig.classList.toggle('active', acting ? acting === 'ally' : mine() && actor(b) === 'ally');
@@ -338,7 +433,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function renderTop() {
     q('.bt-round').textContent = `${b.round}라운드`;
     q('.bt-order').innerHTML = b.order
-      .map((s, i) => `<b class="${s} ${i === 0 ? 'now' : ''}">${s === 'king' ? '숲의 왕' : esc(memberOf(b, s).name)}</b>`)
+      .map((s, i) => `<b class="${s} ${i === 0 ? 'now' : ''}">${s === 'king' ? esc(foe.name) : esc(memberOf(b, s).name)}</b>`)
       .join('<s>›</s>');
     const sky = skyOf(b.clock);
     stage.dataset.sky = sky;
@@ -390,12 +485,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const all = sumHp(kingParts());
     q('.bt-foe').innerHTML = `
       <div class="bt-who">
-        <div class="bt-portrait king"></div>
+        ${foePortrait()}
         <div class="bt-id">
-          <h3>숲의 왕</h3>
-          <small>이끼 낀 돌 · 뒤틀린 자 · 속도 ${KING.speed}</small>
+          <h3>${esc(foe.name)}</h3>
+          <small>${esc(foe.sub)} · 속도 ${foe.stats.speed}${foe.quick ? ' · 두 번 움직임' : ''}</small>
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
-          <div class="bt-row hunger"><span>허기</span>${bar({ hp: Math.min(100, k.hunger), max: 100 })}<b>${k.hunger}</b></div>
+          ${foe.hungry ? `<div class="bt-row hunger"><span>허기</span>${bar({ hp: Math.min(100, k.hunger), max: 100 })}<b>${k.hunger}</b></div>` : ''}
         </div>
       </div>
       <div class="bt-parts aim">${PART_KEYS.map((key) => {
@@ -416,8 +511,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const t = kingTell(b);
     el.className = `bt-intent ${t ? '' : 'hidden'}`;
     el.innerHTML = t
-      ? `<small>숲의 왕 · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>`
-      : '<small>숲의 왕 · 다음</small><b>???</b><span>움직임이 읽히지 않는다</span>';
+      ? `<small>${esc(foe.name)} · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>`
+      : `<small>${esc(foe.name)} · 다음</small><b>???</b><span>움직임이 읽히지 않는다</span>`;
   }
 
   function renderDist() {
@@ -452,7 +547,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const s = selInfo();
     const desc = q('.bt-desc');
     if (!s) {
-      desc.innerHTML = `<div class="bt-say"><b>기술을 고른다</b></div>${goBtn(false, my ? '고르기' : b.over ? '끝' : '숲의 왕의 차례…')}`;
+      desc.innerHTML = `<div class="bt-say"><b>기술을 고른다</b></div>${goBtn(false, my ? '고르기' : b.over ? '끝' : `${foe.name}의 차례…`)}`;
       return;
     }
     const ranges = HERO_SKILLS[s.id].ranges.map((d) => DIST_NAME[d]).join('·');
@@ -465,7 +560,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       <div class="bt-say"><b>${esc(s.name)}</b>${target}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
         <div class="bt-stats"><span>명중 <b>${profileOf(b, actor(b)).acc}</b></span><span>치명 <b>${profileOf(b, actor(b)).crit}%</b></span><span>회피 <b>${profileOf(b, actor(b)).dodge}</b></span><span>속도 <b>${profileOf(b, actor(b)).speed}</b></span></div>
       </div>
-      ${goBtn(my && s.ok, !my ? (b.over ? '끝' : '숲의 왕의 차례…') : '실행')}`;
+      ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${foe.name}의 차례…`) : '실행')}`;
   }
 
   const goBtn = (on: boolean, label: string) => `<button type="button" class="bt-go" ${on ? '' : 'disabled'}>${label}</button>`;
@@ -487,9 +582,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   const other = (who: Side): Side => (who === 'king' ? 'hero' : 'king');
   /** 치는 그림: 동료는 공격 그림이 없어 대기 그림 그대로 */
   const strikeSrc = (who: Side) =>
-    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? kingAttack : null;
+    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? foeAttack : null;
   /** 서 있는 그림. 남자 주인공이 떠 있으면 날아오르는 그림 그대로 */
-  const idleSrc = (who: Side) => (who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? kingIdle : null);
+  const idleSrc = (who: Side) => (who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? foeIdle : null);
   const imgOf = (who: Side) => (who === 'hero' ? heroImg : who === 'ally' ? allyImg : kingImg);
 
   function float(who: Side, text: string, cls: string) {
@@ -701,9 +796,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     el.className = `bt-end ${outcome}`;
     el.innerHTML = `
       <div class="bt-end-card">
-        <h2>${OUTCOME_TITLE[outcome]}</h2>
+        <h2>${OUTCOME[foe.id].title[outcome]}</h2>
         <p>${esc(text)}</p>
-        <p class="note">${(opts.world ? WORLD_NOTE : OUTCOME_NOTE)[outcome]}</p>
+        <p class="note">${OUTCOME[foe.id][opts.world ? 'world' : 'arena'][outcome]}</p>
         <dl><dt>라운드</dt><dd>${b.round}</dd><dt>흐른 시간</dt><dd>${mins}분 (${clockText(opts.clock)} → ${clockText(b.clock)})</dd>
         <dt>남은 기력</dt><dd>${b.hero.stamina}</dd><dt>긴장</dt><dd>${b.hero.stress}</dd></dl>
         <div class="bt-end-btns">${opts.world ? '<button type="button" data-end="done">돌아가기</button>' : `
