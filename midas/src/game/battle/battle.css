@@ -102,6 +102,7 @@
 .bt-king[data-foe='wandBandit'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='snake'] { height: 26%; left: 64cqw; }
 .bt-king[data-foe='moose'] { height: 46%; left: 62cqw; }
+.bt-king[data-foe='twisted'] { height: 50%; left: 62cqw; }
 /* 임시 그림: 지도 도트 그림을 키운 것은 번지지 않게, 오른쪽을 보는 그림은 뒤집는다 (scale은 transform 연출과 따로 논다) */
 .bt-king.pixel img { image-rendering: pixelated; }
 .bt-king.flip img { scale: -1 1; }
@@ -347,11 +348,14 @@
 .bt-grp small { font-size: 1.35cqh; color: var(--dim); white-space: nowrap; }
 .bt-grp small kbd { font: inherit; color: var(--gold); margin-right: .3cqw; }
 .bt-grp > div { display: flex; gap: .3cqw; }
+.bt-skills.compact { gap: .5cqw; }
+.bt-skills.compact .bt-grp small { font-size: 1.18cqh; }
+.bt-skills.compact .bt-grp > div { gap: .22cqw; }
 .bt-tile {
-  width: 2.75cqw; display: grid; justify-items: center; gap: .2cqh; padding: 0; background: none; border: 0; cursor: pointer;
+  width: var(--bt-tile-size, 2.75cqw); display: grid; justify-items: center; gap: .2cqh; padding: 0; background: none; border: 0; cursor: pointer;
 }
 .bt-tile svg {
-  width: 2.75cqw; height: 2.75cqw; padding: .4cqw; color: #f4e6c4;
+  width: var(--bt-tile-size, 2.75cqw); height: var(--bt-tile-size, 2.75cqw); padding: .4cqw; color: #f4e6c4;
   background: var(--tile, #3b2a22); border: 1px solid #000; box-shadow: inset 0 0 0 1px #ffffff26, inset 0 -1cqh 1.5cqh #0008, 0 .2cqh .5cqh #000;
   transition: transform .12s, box-shadow .12s;
 }

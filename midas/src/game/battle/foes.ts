@@ -1,4 +1,4 @@
-// 대치 전투의 적 (숲의 왕·곰·도적·지팡이 도적·독사·큰사슴). 이름·부위·능력치·행동 고르기·문장을 적마다 둔다.
+// 대치 전투의 적. 이름·부위·능력치·행동·문장을 적마다 두고, 일반 뒤틀린 자는 재질과 부위로 만든다.
 // 전투 중 바뀌는 값(부위 체력·허기·지침)은 엔진(KingState)이 가진다.
 //
 // - 숲의 왕: 바위산 꼭대기의 뒤틀린 자. 느리고 단단하다. 날뛸수록 허기가 쌓여 지치고, 지치면 먹이로 달랜다
@@ -12,7 +12,16 @@
 // 예고 읽기 자동 플레이 승률(1000판, 남자 주인공): 숲의 왕 61% · 곰 84% · 도적 92% · 지팡이 도적 87% · 독사 74%(달아남 26%) · 큰사슴 77%(달아남 23%). 아무렇게나 누르면 이기는 판은 모두 15% 아래
 import type { Dist, KingMove, PartKey } from './engine';
 
-export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose';
+export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'twisted';
+
+export interface TwistedOptions {
+  material?: string;
+  part?: string;
+  named?: boolean;
+  hpRatio?: number;
+}
+
+type TwistedShot = { name: string; effect?: 'cold' | 'poison' | 'push' };
 
 export interface FoeTexts {
   win: string;
@@ -66,6 +75,7 @@ export interface FoeProfile {
   surrenders: boolean;
   /** 번개 지팡이에 든 번개 (지팡이 도적) */
   charges?: number;
+  twisted?: { family: 'hard' | 'soft' | 'ranged'; source: PartKey; shot?: TwistedShot; named: boolean };
   /** 지금 고를 수 있는 행동과 가중치 */
   options: (dist: Dist, ok: (m: KingMove) => boolean, hurt: boolean, last: KingMove | null) => [KingMove, number][];
   texts: FoeTexts;
@@ -374,6 +384,95 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose', FoeProfile> = {
   },
 };
 
-export const FOES: Record<FoeId, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES };
+export const FOES: Record<Exclude<FoeId, 'twisted'>, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES };
 
-export const foeFor = (id: string | undefined): FoeProfile => (id && Object.hasOwn(FOES, id) ? FOES[id as FoeId] : FOES.forestKing);
+const HARD = new Set([
+  '화강암', '석회석', '강철', '쇠', '금', '은', '백금', '뼈', '금강석', '보석', '흑요석', '고무', '자석쇠',
+  '거울돌', '방벽 유리', '미끄럼돌', '끈끈이 고무', '용수철 쇠', '끓는 용암석', '녹이는 수정', '녹이는 수정 (산)',
+  '독가시 뼈', '언 쇠', '소금 결정 칼돌', '가시 나무', '톱니뼈',
+]);
+const SOFT = new Set(['모래', '진흙', '점토', '소금', '기름', '연기', '근육', '잿가루', '이끼 낀 돌', '제트점토']);
+const SHOTS = new Map<string, TwistedShot>([
+  ['불', { name: '불씨 쏘기' }],
+  ['전기', { name: '전기 쏘기' }],
+  ['냉기', { name: '서리 조각 쏘기', effect: 'cold' }],
+  ['얼음', { name: '얼음 조각 쏘기', effect: 'cold' }],
+  ['돌풍', { name: '돌풍 뿜기', effect: 'push' }],
+  ['독', { name: '독 뿜기', effect: 'poison' }],
+  ['꽃잎 쇠', { name: '갑옷 조각 쏘기' }],
+]);
+
+export const supportedTwistedMaterial = (mat: string | undefined) =>
+  !!mat && (HARD.has(mat) || SOFT.has(mat) || SHOTS.has(mat));
+
+const TWISTED_PARTS = new Map<string, PartKey>([
+  ['머리', 'head'], ['등', 'torso'], ['갈비', 'torso'], ['몸통', 'torso'],
+  ['팔', 'rarm'], ['오른팔', 'rarm'], ['왼팔', 'larm'], ['다리', 'legs'], ['왼다리', 'legs'], ['오른다리', 'legs'],
+]);
+
+export function twistedFoe(mat = '화강암', part?: string, named = false): FoeProfile {
+  const shot = SHOTS.get(mat);
+  const hard = HARD.has(mat);
+  const family = shot ? 'ranged' : hard ? 'hard' : 'soft';
+  const source = TWISTED_PARTS.get(part ?? '') ?? (shot ? 'larm' : 'rarm');
+  const parts: FoeProfile['parts'] = {
+    head: ['머리', 9, hard ? 1 : 0],
+    torso: ['몸통', hard ? 31 : shot ? 28 : 25, hard ? 4 : shot ? 2 : 0],
+    larm: ['왼팔', 9, hard ? 1 : 0],
+    rarm: ['오른팔', 9, hard ? 1 : 0],
+    legs: ['다리', 11, hard ? 1 : 0],
+  };
+  if (part && TWISTED_PARTS.has(part)) {
+    if (source !== 'torso') parts[source][0] = `${mat} ${parts[source][0]}`;
+    parts[source][1] += 3;
+    if (hard && source !== 'torso') parts[source][2]++;
+  }
+  return {
+    id: 'twisted', name: '뒤틀린 자', sub: `${mat} · 뒤틀린 자`,
+    stats: hard ? { speed: 2, acc: 79, dodge: 5, crit: 7 }
+      : shot ? { speed: 5, acc: 83, dodge: 12, crit: 7 } : { speed: 6, acc: 81, dodge: 9, crit: 6 },
+    parts, hungry: true, phase2: true, surrenders: false,
+    twisted: { family, source, shot, named },
+    options: (dist, ok) => {
+      const moves: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('twSwipe')) moves.push(['twSwipe', shot ? 6 : 4]);
+        if (hard && ok('twSmash')) moves.push(['twSmash', 5]);
+        if (shot && ok('backoff')) moves.push(['backoff', 3]);
+      } else {
+        if (shot && ok('twShot')) moves.push(['twShot', 6]);
+        if (!hard && !shot && ok('charge')) moves.push(['charge', 3]);
+        moves.push(['approach', shot && ok('twShot') ? 1 : 2]);
+      }
+      return moves;
+    },
+    texts: {
+      win: '뒤틀린 자의 몸통이 갈라진다. 거친 숨이 멎는다.',
+      subdued: '뒤틀린 자가 바닥에 쓰러진다. 갑옷 아래로 숨이 오간다.',
+      calmFeed: '뒤틀린 자가 먹이를 움켜쥔다. 더 다가오지 않는다.',
+      calmTalk: '뒤틀린 자가 건넨 먹이를 받아 삼키고 발길을 돌린다.',
+      fled: '길을 벗어나 달아났다. 뒤틀린 자는 쫓아오지 않는다.',
+      fleeRun: '뒤틀린 자를 피해 뛴다.',
+      fleeFail: '뒤틀린 자가 앞을 가로막는다.',
+      loseSight: '어둡게',
+      phase2: '뒤틀린 자가 성났다 — 두 번 움직인다',
+      stunned: '뒤틀린 자가 휘청이며 몸을 바로 세운다.',
+      approach: '뒤틀린 자가 한 걸음 다가온다.',
+      approachTell: '몸을 앞으로 기울인다',
+      rest: '뒤틀린 자가 어깨를 들썩이며 숨을 몰아쉰다.',
+      talkTired: '',
+      talkNo: '말은 닿지 않는다.',
+      surface: '갑옷 표면',
+      backoff: '뒤틀린 자가 한 걸음 뒤로 물러난다.',
+      broke: {
+        head: '머리가 부서졌다', torso: '', larm: '왼팔이 꺾였다',
+        rarm: '오른팔이 꺾였다', legs: '다리가 부서졌다 — 느려진다',
+      },
+    },
+  };
+}
+
+export function foeFor(id: string | undefined, twisted?: TwistedOptions): FoeProfile {
+  if (id === 'twisted') return twistedFoe(twisted?.material, twisted?.part, twisted?.named);
+  return id && Object.hasOwn(FOES, id) ? FOES[id as keyof typeof FOES] : FOES.forestKing;
+}

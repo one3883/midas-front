@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
+import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
 import { CAST, castById, castFor } from '../src/game/battle/cast';
 import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
@@ -3595,14 +3596,19 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(mistTw && mistTw.life?.humanName, '강가 안개 근처에서는 사람 시절 사연(Foe.life)을 가진 뒤틀린 자가 등장해야 함');
   mistTw!.roadGuard = false;
   mistTw!.hp = Math.floor(mistTw!.max * 0.5);
-  startCombat([mistTw!], '선제공격');
-  assert.ok(CB);
-  assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(먹을 것 건네기)가 열려야 함');
-  openCombatTalkMenu();
-  assert.ok(lastChoiceLabels().length > 0, '뒤틀린 자에게 말 걸기 창이 떠야 함');
-  assert.equal(lastChoiceLabels().some((l) => l.includes('옛 이름')), false, '옛 이름 부르기는 없앴다 (세계관 44번)');
-  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  endCombat(true);
+  setDuelKinds(['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose']);
+  try {
+    startCombat([mistTw!], '선제공격');
+    assert.ok(CB);
+    assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(먹을 것 건네기)가 열려야 함');
+    openCombatTalkMenu();
+    assert.ok(lastChoiceLabels().length > 0, '뒤틀린 자에게 말 걸기 창이 떠야 함');
+    assert.equal(lastChoiceLabels().some((l) => l.includes('옛 이름')), false, '옛 이름 부르기는 없앴다 (세계관 44번)');
+    for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+    endCombat(true);
+  } finally {
+    setDuelKinds(null);
+  }
   closeRoadDialogs();
 
   // (2) 외지인 방문객: 바퀴 부러진 행상인(기력 10 수리 -> 30% 도매 상점) · 다친 사냥꾼 부축(의원/여관 호송 완료)
@@ -8698,6 +8704,173 @@ function awaitWaitForMoveReset() {
   P.body = keep.body;
   G.money = keep.money;
   G.foes = keep.foes;
+}
+
+// ───────── 재질별 뒤틀린 자 대치 전투 (5단계) ─────────
+{
+  const legacy = {
+    forestKing: 'bd81b5b2e4f49c904e8fb6608d821651ded8615da203c5844ee865bd4ce119a8',
+    bear: 'b5ebaf813cf8e6682d481d005c0054d42a8da0ed2e4ba3c8f99aa4d9f56dbac9',
+    bandit: 'e2e7e08084862c0a23a82fea605ba2bf7a3173b5072f4ee2d2ab0edc47bb5766',
+    wandBandit: '00e46b95b4e5016c6f5be6a8f249f31fcb14117100611f8fb8d744e3fee28439',
+    snake: '5efe74617d4d138a6e13c3aa0afa59e90e57a63b7c20a0781eb0260807c658e1',
+    moose: '06a03dd76a16d86f1654fb3f5e9b13dd83a944fed135c6efcac61b87e2c7ab30',
+  };
+  for (const [foe, digest] of Object.entries(legacy)) {
+    const logs = [1, 7, 77, 412, 1000].flatMap((seed) =>
+      [tellPolicy, battleRandom, calmPolicy].map((policy) => battlePlayOut(seed, policy, { foe, fighter: 'protagonist', stamina: 70 }).b.log));
+    assert.equal(createHash('sha256').update(JSON.stringify(logs)).digest('hex'), digest, `${foe}: 5단계 이전 기록`);
+  }
+  const hard = twistedFoe('화강암', '왼팔');
+  const soft = twistedFoe('진흙', '머리');
+  const ranged = twistedFoe('냉기', '왼팔');
+  assert.deepEqual([hard.twisted?.family, soft.twisted?.family, ranged.twisted?.family], ['hard', 'soft', 'ranged']);
+  assert.ok(hard.stats.speed < soft.stats.speed && hard.parts.torso[2] > soft.parts.torso[2]);
+  assert.equal(hard.parts.larm[1], hard.parts.rarm[1] + 3);
+  assert.equal(soft.parts.head[0], '진흙 머리');
+  assert.ok(hard.options(0, () => true, false, null).some(([m]) => m === 'twSmash'));
+  assert.ok(soft.options(1, () => true, false, null).some(([m]) => m === 'charge'));
+  assert.ok(ranged.options(2, () => true, false, null).some(([m]) => m === 'twShot'));
+
+  const opts = { foe: 'twisted', fighter: 'protagonist', stamina: 70 };
+  const cold = newBattle({ ...opts, twisted: { material: '냉기', part: '왼팔' } });
+  cold.rng = 0;
+  cold.dist = 2;
+  cold.king.intent = 'twShot';
+  cold.king.hunger = 95;
+  cold.order = ['hero', 'king'];
+  drainBattleEvents(cold);
+  battleAct(cold, 'guard');
+  const shot = drainBattleEvents(cold);
+  assert.ok(shot.some((e) => e.t === 'act' && e.name === '서리 조각 쏘기'));
+  assert.ok(shot.some((e) => e.t === 'hit' && e.who === 'hero'), '준비 차례 없이 발사해 맞힌다');
+  assert.ok(cold.hero.bound > 0 && cold.king.tired > 0, '발이 묶이고 공격한 적에게 허기가 쌓인다');
+  cold.king.tired = 0;
+  cold.king.intent = 'twShot';
+  cold.order = ['hero', 'king'];
+  cold.king.parts.larm.hp = 0;
+  battleAct(cold, 'guard');
+  assert.ok(!drainBattleEvents(cold).some((e) => e.t === 'act' && e.name === '서리 조각 쏘기'), '갑옷 부위를 잃으면 발사하지 못한다');
+  assert.doesNotMatch(KING_MOVES.twShot.tell, /빛|번쩍/, '발사 예고는 자세만 보여 준다');
+  const preparedShot = (material: string, dist: 0 | 1) => {
+    const b = newBattle({ ...opts, twisted: { material } });
+    b.rng = 0;
+    b.dist = dist;
+    b.king.intent = 'twShot';
+    b.order = ['hero', 'king'];
+    battleAct(b, 'guard');
+    return b;
+  };
+  assert.ok(preparedShot('독', 1).hero.poison > 0, '독을 맞으면 중독된다');
+  assert.equal(preparedShot('돌풍', 0).dist, 1, '쏘기 전에 붙은 주인공은 돌풍에 한 걸음 밀린다');
+
+  for (const [material, part] of [['화강암', '팔'], ['진흙', '머리'], ['불', '왼팔']] as const) {
+    const profile = { ...opts, twisted: { material, part } };
+    const run = () => battlePlayOut(77, tellPolicy, profile).b.log;
+    assert.deepEqual(run(), run(), `${material}: 같은 시드는 같은 기록`);
+    assert.ok(!run().some((line) => /변환|빛이 모인다/.test(line)));
+    const wins = winRates(tellPolicy, 300, profile).count.win;
+    const random = winRates(battleRandom, 300, profile).count;
+    assert.ok(wins >= 150 && wins <= 285, `${material} 예고 읽기 ${wins}/300`);
+    assert.ok(random.win <= 45 && random.lose > 150, `${material} 아무렇게나 이김 ${random.win}/300, 짐 ${random.lose}/300`);
+  }
+
+  const keep = { foes: G.foes, inv: P.inv, x: P.x, y: P.y };
+  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.y = FOREST_KING_ANCHOR[1] + 2;
+  P.inv = [];
+  addItem(P.inv, 'stew', 2);
+  const makeTw = (extra: Partial<Foe> = {}): Foe => ({
+    kind: 'tw', name: '뒤틀린 자', x: P.x + 1, y: P.y, hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55,
+    sleep: 0, aggr: true, sight: 7, mat: '화강암', desc: '', ...extra,
+  });
+  const wild = makeTw({ twistedPart: '팔' });
+  const injured = newBattle(duelOptions(makeTw({ hp: 20 })).battle).king.parts.torso;
+  assert.equal(injured.hp, Math.ceil(injured.max / 2), '이미 다친 개체의 체력을 들고 온다');
+  assert.equal(duelTarget([wild]), wild);
+  assert.equal(duelTarget([wild], { enemies: [wild], allies: [G.npcs[0]] }), wild);
+  assert.equal(duelTarget([wild], { enemies: [wild, makeTw()], allies: [] }), null);
+  assert.equal(duelTarget([wild], { enemies: [wild], allies: G.npcs.slice(0, 2) }), null);
+  for (const extra of [
+    { aquatic: true }, { hidden: true }, { settled: true }, { nameless: true }, { classmate: true },
+    { feedingSecretId: 0 }, { anchor: [1, 1] as [number, number] }, { attacks: [] }, { mat: undefined }, { mat: '생기' },
+  ]) assert.equal(duelTarget([makeTw(extra)]), null, JSON.stringify(extra));
+  const scripted = makeTw();
+  G.foes = [scripted];
+  startCombat([scripted], '발견', { noHurt: true });
+  assert.ok(CB && !duelOpen(), '대본 판은 지도 전투로 연다');
+  endCombat('flee');
+
+  const captured: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((battle, _weather, done) => {
+    captured.opts = battle;
+    captured.done = done;
+    return { destroy() {} };
+  });
+  G.foes = [wild];
+  startCombat([wild], '발견');
+  assert.ok(!CB && duelOpen() && captured.opts?.foe === 'twisted');
+  assert.equal(captured.opts?.twisted?.part, '팔');
+  const knots = G.pknots;
+  const won = newBattle(captured.opts!);
+  won.over = 'win';
+  captured.done!(won);
+  assert.ok(!duelOpen() && !G.foes.includes(wild));
+  assert.equal(G.pknots, knots + 1);
+  assert.equal(G.twDeadDay, dayOf());
+
+  const resident = G.npcs[0];
+  const bond = resident.bond ?? 0;
+  const gold = makeTw({ mat: '금', origin: '시험 가족', originHome: resident.home });
+  G.foes = [gold];
+  const goldOpts = duelOptions(gold);
+  const goldBattle = newBattle(goldOpts.battle);
+  goldBattle.over = 'win';
+  applyDuel(goldBattle, gold, goldOpts.start);
+  assert.equal(G.pknots, knots + 2);
+  const corpse = G.corpses.find((c) => c.name === gold.origin);
+  assert.equal(corpse?.kind, 'twisted');
+  assert.equal(corpse?.plan, 'collect', '금 갑옷 시신은 연방이 거둔다');
+  assert.equal(corpse?.claimAt, (dayOf() + 1) * 1440 + 8 * 60);
+  assert.equal(resident.bond, Math.max(-50, bond - 40));
+  assert.ok(rumors.some((r) => r.t.includes('시험 가족')));
+
+  for (const action of ['talk', 'feed'] as const) {
+    const named = makeTw(action === 'talk' ? { origin: '먹이를 받는 사람', needTier: 2 } : {});
+    G.foes = [named];
+    const { battle, start } = duelOptions(named);
+    const b = newBattle(battle);
+    b.order = ['hero', 'king'];
+    if (action === 'feed') b.king.tired = 1;
+    assert.equal(battleActions(b, 'hero').find((a) => a.id === 'talk')?.ok, action === 'talk');
+    const food = countItem(P.inv, 'stew');
+    battleAct(b, action);
+    assert.equal(b.over, 'calm');
+    applyDuel(b, named, start);
+    assert.equal(countItem(P.inv, 'stew'), food - 1);
+    assert.equal(named.calmUntil, G.mins + 360);
+    assert.equal(named.needTier, action === 'talk' ? 3 : undefined);
+    assert.ok(!named.aggr && !named.provoked && G.foes.includes(named));
+  }
+  const live = makeTw();
+  G.foes = [live];
+  const liveOpts = duelOptions(live);
+  const sub = newBattle(liveOpts.battle);
+  sub.king.parts.torso.hp = 1;
+  sub.dist = 0;
+  sub.order = ['hero', 'king'];
+  sub.rng = 0;
+  battleAct(sub, 'gentle');
+  battleAct(sub, 'slash');
+  assert.equal(sub.over, 'subdued');
+  const corpses = G.corpses.length;
+  applyDuel(sub, live, liveOpts.start);
+  assert.equal(live.hp, 1);
+  assert.equal(live.sleep, 0, '지도 전투처럼 제압으로 수면을 걸지 않는다');
+  assert.ok(G.foes.includes(live) && G.pknots === knots + 2 && G.corpses.length === corpses);
+  setDuelView(null);
+  G.foes = keep.foes;
+  Object.assign(P, { inv: keep.inv, x: keep.x, y: keep.y });
 }
 
 console.log('TEST SUITE PASSED:', {

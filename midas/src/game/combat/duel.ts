@@ -1,6 +1,6 @@
 // 대치 전투로 넘기기: 마을에서 싸움이 나면 지도 위 칸 전투 대신 다키스트 던전식 대치 화면(battle/)을 연다.
 //
-// 넘기는 싸움: 숲의 왕(1단계), 같은 편 적이 더 붙지 않는 곰·도적 일대일(2단계), 지팡이 도적·독사·큰사슴(4단계).
+// 넘기는 싸움: 숲의 왕, 같은 편 적이 더 붙지 않는 곰·도적·지팡이 도적·독사·큰사슴·일반 뒤틀린 자.
 // 우리 편(8칸 안 우호 유닛·경비)이 한 사람이면 그 사람이 2번 칸 동료로 함께 들어온다(3단계). 둘 이상이면 지도 전투다.
 // 다른 적은 대치 전투 엔진이 아직 모르므로 지도 전투 그대로다.
 // 적 종류를 엔진(battle/foes.ts)에 하나씩 넣으며 duelTarget이 넘기는 범위를 넓힌다 (docs/combat.md "마을에서 넘어오는 대치 전투").
@@ -38,12 +38,12 @@ import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
 import { ARM_SKILLS, type Battle, type BattleOptions, type HeroActId, type PartKey } from '../battle/engine';
-import type { FoeId } from '../battle/foes';
+import { supportedTwistedMaterial, type FoeId } from '../battle/foes';
 import { sheetFoeArt } from '../battle/foeArt';
 import { foeSprite } from '../render/sprites';
 import { armAfterCombat } from './rightArm';
 import { unitAt } from './grid';
-import { baitInBag, banditSurrendered, handleCapturedEnemies, wildlifeFed } from './pacify';
+import { baitInBag, banditSurrendered, handleCapturedEnemies, isNamedTwisted, negotiateFoodsInBag, twistedFed, wildlifeFed } from './pacify';
 import { claimKills, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
 import { npcDie, who } from '../units/people';
@@ -81,11 +81,11 @@ const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast } =
 };
 let view: DuelView = domView;
 
-/** 큰 그림이 없어 지도 그림을 키워 쓰는 짐승 */
-const MAP_ART_FOES = new Set<FoeId | null>(['bear', 'snake', 'moose']);
+/** 큰 그림이 없어 지도 그림을 키워 쓰는 적 */
+const MAP_ART_FOES = new Set<FoeId | null>(['bear', 'snake', 'moose', 'twisted']);
 
 /**
- * 곰·독사·큰사슴의 대치 화면 그림: 아직 큰 그림이 없어 지도 그림(왼쪽 아래를 보는 줄 첫 칸, 마을 곰 색)을 크게 키워 임시로 쓴다.
+ * 곰·독사·큰사슴·뒤틀린 자는 지도 그림(왼쪽 아래를 보는 줄 첫 칸)을 키워 쓴다.
  * 도적은 시험장과 같은 출연진 임시 그림을 view.ts가 고른다.
  * 지도 그림은 유료 에셋에서 그 자리에서 그리므로 파일로 남기지 않는다
  */
@@ -123,7 +123,7 @@ export interface DuelStart {
 }
 
 /** 대치 전투로 넘기는 적 종류 */
-const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose'];
+const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose', 'twisted'];
 let duelKinds: readonly FoeId[] = ALL_DUEL_KINDS;
 /** 테스트용: 대치 전투로 넘길 적 종류를 좁힌다 (지도 전투의 협상·포박을 시험할 때). null이면 모두 */
 export function setDuelKinds(kinds: readonly FoeId[] | null) {
@@ -139,13 +139,16 @@ export function duelFoeId(foe: Foe): FoeId | null {
   if (foe.kind === 'wandbandit') return 'wandBandit';
   if (foe.kind === 'snake') return 'snake';
   if (foe.kind === 'moose') return 'moose';
+  if (foe.kind === 'tw' && supportedTwistedMaterial(foe.mat)
+    && !foe.hidden && !foe.settled && !foe.nameless && !foe.classmate && !foe.rescueNpc
+    && !foe.anchor && foe.feedingSecretId === undefined && !foe.attacks && !foe.devote && !foe.finisher && !foe.weaponArm) return 'twisted';
   return null;
 }
 
 /**
  * 이 싸움을 대치 전투로 넘길지. 넘기면 상대 하나를 돌려준다.
  * 주인공이 사람 모습이고 대본 판이 아닐 때, 숲의 왕(바위산 꼭대기라 늘 혼자다)이거나,
- * 곰·도적·지팡이 도적·독사·큰사슴인데 같은 편 적이 더 붙지 않고 우리 편이 많아야 한 사람일 때(sides: combat.ts combatSides. 아니면 지도 전투)
+ * 지원하는 적에 같은 편이 더 붙지 않고 우리 편이 많아야 한 사람일 때(sides: combat.ts combatSides).
  */
 export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allies: Unit[] } = { enemies: participants, allies: [] }): Foe | null {
   if (participants.length !== 1 || pMonster() || P.story === 'ch1') return null;
@@ -224,7 +227,9 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
   // 묶인 친구의 팔: 살의 오른팔은 잃었지만 친구가 그 자리에서 싸운다
   const friendArm = !!P.arm;
   const body = toBattleBody(P.body, friendArm);
-  const food = Math.min(3, baitInBag().reduce((s, id) => s + countItem(P.inv, id), 0));
+  const foeId = (foe && duelFoeId(foe)) || 'forestKing';
+  const foodIds = foeId === 'twisted' ? negotiateFoodsInBag() : baitInBag();
+  const food = Math.min(3, foodIds.reduce((s, id) => s + countItem(P.inv, id), 0));
   const bandage = Math.min(3, countItem(P.inv, 'cloth'));
   const bracelet = P.bracelet || 0;
   const wand = P.wand || 0;
@@ -238,7 +243,13 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
   const battle: BattleOptions = {
     // 세계 시각으로 정하는 시드 (세계 난수를 부르지 않는다)
     seed: (Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0,
-    foe: (foe && duelFoeId(foe)) || 'forestKing',
+    foe: foeId,
+    twisted: foeId === 'twisted' && foe ? {
+      material: foe.mat,
+      part: foe.twistedPart,
+      named: isNamedTwisted(foe),
+      hpRatio: foe.hp / foe.max,
+    } : undefined,
     // 지팡이 도적은 지도에서 쓰고 남은 번개를 그대로 들고 온다
     foeCharges: foe?.kind === 'wandbandit' ? (foe.charges ?? 0) : undefined,
     fighter: heroine ? 'hero' : 'protagonist',
@@ -286,6 +297,7 @@ export function startDuel(foe: Foe, ally: Npc | null = null) {
     wandBandit: `지팡이 끝을 이쪽으로 겨눈다.${nobody}`,
     snake: '풀숲에서 고개를 쳐든다. 혀가 날름거린다.',
     moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
+    twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
   };
   log(`${J(foe.name, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
   if (ally) log(`${J(who(ally), '이', '가')} 곁으로 와 뒤에 선다.`);
@@ -338,7 +350,7 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   if (P.arm && b.arm) P.arm.hunger = b.arm.hunger;
   // 쓴 물건
   for (let used = start.food - h.food; used > 0; used--) {
-    const id = baitInBag()[0];
+    const id = (b.foe.id === 'twisted' ? negotiateFoodsInBag() : baitInBag())[0];
     if (!id) break;
     removeItem(P.inv, id, 1);
   }
@@ -356,6 +368,10 @@ const capturedFighter = (foe: Foe) => ({ isFoe: true, ref: foe, name: foe.name, 
 /** 곰·도적 판의 결과 */
 function applyOther(b: Battle, foe: Foe) {
   const name = b.foe.name;
+  if (b.foe.id === 'twisted' && (b.over === 'calm' || b.over === 'fled' || b.over === 'lose')) {
+    const torso = b.king.parts.torso;
+    foe.hp = Math.min(foe.hp, Math.max(1, Math.ceil(foe.max * torso.hp / torso.max)));
+  }
   // 쏘고 남은 번개 (이기면 지팡이째 챙기고, 항복·도망이면 도적이 들고 간다)
   if (b.foe.charges !== undefined) foe.charges = Math.max(0, b.king.charges);
   switch (b.over) {
@@ -369,12 +385,19 @@ function applyOther(b: Battle, foe: Foe) {
     }
     case 'subdued':
       foe.hp = 1;
+      if (b.foe.id === 'twisted') {
+        log(`${J(foe.name, '이', '가')} 힘을 조절한 타격에 정신을 잃고 쓰러진다.`);
+        break;
+      }
       foe.provoked = false;
       foe.sleep = Math.max(foe.sleep || 0, 120);
       log(`${J(foe.name, '이', '가')} 쓰러져 숨만 쉰다. 죽이지는 않았다.`);
       break;
     case 'calm':
-      if (b.foe.id === 'bandit' || b.foe.id === 'wandBandit') {
+      if (b.foe.id === 'twisted') {
+        twistedFed(foe);
+        log(b.foe.texts.calmFeed);
+      } else if (b.foe.id === 'bandit' || b.foe.id === 'wandBandit') {
         banditSurrendered(foe);
         log(b.foe.id === 'bandit' ? `${J(foe.name, '이', '가')} 칼을 내려놓고 뒷걸음질한다. 길 밖으로 달아난다.` : `${J(foe.name, '이', '가')} 지팡이를 끌어안고 뒷걸음질한다. 길 밖으로 달아난다.`);
       } else if (b.foe.texts.runOff) {

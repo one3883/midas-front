@@ -55,7 +55,7 @@ import {
 import { castById } from './cast';
 import { castUrl } from './castArt';
 import { FIGHTER_PROFILES } from './fighters';
-import { sheetFoeArt } from './foeArt';
+import { sheetFoeArt, twistedSheetName } from './foeArt';
 import { foeFor, type FoeId, type FoeProfile } from './foes';
 import { skillIcon } from './icons';
 
@@ -73,6 +73,7 @@ export interface ViewOptions {
   allyCast?: string;
   /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose). world.battle.foe가 있으면 그것을 쓴다 */
   foe?: string;
+  twisted?: BattleOptions['twisted'];
   /**
    * 적 그림 (숲의 왕은 정해진 그림을 쓴다). 곰·도적은 아직 큰 그림이 없어 마을에서는 지도 그림을 키워 넘기고(pixel),
    * 시험장에서는 임시 그림을 쓴다. flip이면 좌우를 뒤집는다(오른쪽을 보는 그림)
@@ -247,6 +248,23 @@ const OUTCOME: Record<FoeId, { title: Record<Outcome, string>; world: Record<Out
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
+  twisted: {
+    title: { win: '뒤틀린 자를 쓰러뜨렸다', subdued: '뒤틀린 자를 제압했다', calm: '뒤틀린 자가 물러났다', fled: '뒤틀린 자에게서 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '뒤틀린 자의 핵을 거둔다.',
+      subdued: '숨은 붙어 있다. 핵은 몸속에 남는다.',
+      calm: '먹이를 받은 뒤틀린 자가 물러난다.',
+      fled: '뒤틀린 자는 이곳에 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '뒤틀린 자의 핵을 거둔다.',
+      subdued: '숨은 붙어 있다. 핵은 몸속에 남는다.',
+      calm: '먹이를 받은 뒤틀린 자가 물러난다.',
+      fled: '뒤틀린 자는 이곳에 남는다.',
+      lose: '뒤틀린 자와 싸우다 쓰러졌다.',
+    },
+  },
 };
 
 /** 적의 큰 그림 (art/combat/<적>-idle.png·-attack.png). 넣어 두면 임시 그림 대신 이것을 쓴다 */
@@ -275,6 +293,17 @@ const SHEET_ART: Partial<Record<FoeId, { name: string; attack: string; tint?: [n
   moose: { name: 'moose', attack: 'walk' },
 };
 
+function twistedSheet(material: string, family: NonNullable<FoeProfile['twisted']>['family']) {
+  const name = twistedSheetName(material);
+  const colors = new Map<string, [number, number, number]>([
+    ['화강암', [170, 170, 165]], ['진흙', [150, 105, 70]], ['기름', [90, 80, 60]], ['소금', [235, 235, 225]],
+    ['뼈', [225, 215, 190]], ['금', [255, 210, 80]], ['불', [255, 120, 40]], ['전기', [240, 245, 170]],
+    ['냉기', [155, 216, 255]], ['독', [130, 193, 92]],
+  ]);
+  const tint: [number, number, number] = colors.get(material) ?? (family === 'hard' ? [185, 180, 175] : family === 'soft' ? [175, 142, 115] : [160, 198, 238]);
+  return { name, attack: 'attack', tint };
+}
+
 /** 해가 남은 정도 (다키스트 던전의 횃불 자리): 17:00이면 가득, 18:40이면 다 졌다 */
 const daylight = (clock: number) => Math.max(0, Math.min(1, (18 * 60 + 40 - clock) / 100));
 
@@ -295,7 +324,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   const heroFig = q('.bt-hero');
   const kingFig = q('.bt-king');
   const allyFig = q('.bt-ally');
-  const foe: FoeProfile = foeFor(opts.world?.battle.foe ?? opts.foe);
+  const twisted = opts.world?.battle.twisted ?? opts.twisted;
+  const foe: FoeProfile = foeFor(opts.world?.battle.foe ?? opts.foe, twisted);
   let foeArt: NonNullable<ViewOptions['foeArt']> = foe.id === 'forestKing' ? { idle: kingIdle, attack: kingAttack } : (foeArtFile(foe.id, 'idle') ? arenaFoeArt(foe.id) : opts.foeArt ?? arenaFoeArt(foe.id));
   let foeIdle = foeArt.idle;
   let foeAttack = foeArt.attack ?? foeArt.idle;
@@ -312,7 +342,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       ? '<div class="bt-portrait king"></div>'
       : `<div class="bt-portrait king other ${foeArt.pixel ? 'pixel' : ''} ${foeArt.flip ? 'flip' : ''}" style="--bt-foe-image:url('${esc(foeIdle)}')"></div>`;
   // 시험장의 짐승(곰·독사·큰사슴): 지도 그림 시트를 받아 잘라 쓴다 (받기 전에는 빈 그림)
-  const sheet = SHEET_ART[foe.id];
+  const sheet = foe.twisted ? twistedSheet(twisted?.material ?? '화강암', foe.twisted.family) : SHEET_ART[foe.id];
   if (sheet && !opts.foeArt && !foeArtFile(foe.id, 'idle')) {
     const load = (name: string) =>
       new Promise<HTMLImageElement | null>((ok) => {
@@ -322,7 +352,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         im.src = `${import.meta.env.BASE_URL}assets/minifantasy/creatures/${sheet.name}_${name}.png`;
       });
     void Promise.all([load('idle'), load(sheet.attack)]).then(([idle, attack]) => {
-      const art = idle && sheetFoeArt(idle, attack ?? undefined, sheet.tint);
+      const art = idle && sheetFoeArt(idle, attack ?? undefined, sheet.tint, !!foe.twisted);
       if (!art) return;
       foeArt = art;
       foeIdle = art.idle;
@@ -382,7 +412,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   function start(newSeed: number) {
     seed = newSeed;
-    b = newBattle({ seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, ...opts.world?.battle });
+    b = newBattle({ seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, twisted, ...opts.world?.battle });
     sel = 'slash';
     if (b.fighter !== FIGHTER_PROFILES.hero) pickDefault();
     aim = 'torso';
@@ -593,7 +623,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function renderMenu() {
     const acts = heroActions(b);
     const my = mine();
-    q('.bt-skills').innerHTML = MENU_GROUPS.map(([g, name], i) => {
+    const skills = q('.bt-skills');
+    const compact = !!foe.twisted && acts.length > 15;
+    skills.classList.toggle('compact', compact);
+    skills.style.setProperty('--bt-tile-size', compact ? `${34 / acts.length}cqw` : '');
+    skills.innerHTML = MENU_GROUPS.map(([g, name], i) => {
       const tiles = acts
         .filter((a) => a.group === g)
         .map(
@@ -829,6 +863,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     acting = null;
     shownArm = null;
     busy = false;
+    if (kingImg.getAttribute('src') === BLANK) kingImg.src = foeIdle;
     pickDefault();
     renderAll();
   }

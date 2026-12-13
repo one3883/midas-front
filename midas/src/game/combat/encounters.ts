@@ -115,6 +115,7 @@ function makeRoadTwisted(x: number, y: number): Foe {
     kind: 'tw',
     name: '뒤틀린 자',
     mat: m,
+    twistedPart: part,
     x,
     y,
     hp: 40,

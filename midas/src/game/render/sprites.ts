@@ -6,6 +6,7 @@
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
 import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
 import { PLACEABLES } from '../player/placeables';
 import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
@@ -735,10 +736,6 @@ export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined):
 }
 
 // ───────── 적 ─────────
-/** 뒤틀린 자 모양 셋 (모두 Minifantasy Nightmare Creatures): 0 = 변이체(Shifted), 1 = 촉수(Observer), 2 = 기는 것(Stalker) */
-const TW_SHEETS = ['shifted', 'observer', 'stalker'];
-const TW_SHAPE: Record<string, number> = { '화강암': 0, '진흙': 0, '기름': 1, '뼈': 1, '소금': 2, '모래': 2, '석회석': 0, '이끼 낀 돌': 0, '연기': 1, '근육': 0, '잿가루': 2, '점토': 0, '심판관도 몰랐다는 무언가': 1 };
-
 /** 적 그림에 필요한 정보 */
 type FoeLook = Pick<Foe, 'kind' | 'sleep'> & { mat?: string; color?: RGB };
 
@@ -747,12 +744,7 @@ const foeCache: Record<string, Anim> = {};
 /** Nightmare 팩 괴물은 몸이 거의 까맣다. 이런 시트는 어두운 몸까지 재질 색으로 칠한다 */
 const DARK_BODY = new Set(['lobster', 'observer', 'shifted', 'stalker']);
 const tintDark = (src: HTMLCanvasElement, col: RGB) =>
-  recolor(src, (r, g, b) => {
-    if (r > 150 && g < 90 && b < 90) return null; // 빨간 눈
-    const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    const k = l < 0.12 ? 0.55 + l * 2 : 0.25 + l * 0.5; // 까만 몸은 밝게, 밝은 테두리는 어둡게 (뒤집는다)
-    return [col[0] * k, col[1] * k, col[2] * k];
-  });
+  recolor(src, (r, g, b) => darkCreatureTone(r, g, b, col));
 
 /** 시트 이름으로 Anim. col이 있으면 그 색으로 물들인다, k < 1이면 어둡게 */
 function creature(name: string, col?: RGB, k = 1): Anim {
@@ -790,7 +782,7 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
     return (foeCache[key] = creature(f.kind, f.color, k));
   }
-  return (foeCache[key] = creature(TW_SHEETS[TW_SHAPE[f.mat!] ?? 0], f.color, k));
+  return (foeCache[key] = creature(twistedSheetName(f.mat), f.color, k));
 }
 
 /** 헤엄치는 주인공 그림 (머리만 물 위로 나온다) */

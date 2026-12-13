@@ -24,7 +24,7 @@
 // 우연은 모두 전투 안의 시드 난수(b.rng)로 굴린다. 세계의 난수(core/rng)를 건드리지 않는다.
 
 import { fighterFor, FIGHTER_PROFILES, type FighterProfile } from './fighters';
-import { FOES, foeFor, type FoeProfile } from './foes';
+import { FOES, foeFor, type FoeProfile, type TwistedOptions } from './foes';
 export { HERO } from './fighters';
 export { FOES, type FoeId, type FoeProfile } from './foes';
 
@@ -58,7 +58,8 @@ export type KingMove =
   // 큰사슴
   | 'antler' | 'kick'
   // 짐승이 크게 다쳐 달아난다 (독사·큰사슴)
-  | 'runoff';
+  | 'runoff'
+  | 'twSwipe' | 'twSmash' | 'twShot';
 export type Resolve = 'none' | 'steeled' | 'shaken';
 
 export interface HeroState {
@@ -157,6 +158,7 @@ export interface BattleOptions {
   heroName?: string;
   /** 적 (forestKing·bear·bandit·wandBandit·snake·moose). 생략하면 숲의 왕 */
   foe?: string;
+  twisted?: TwistedOptions;
   /** 지팡이 도적의 남은 번개 (생략하면 적 정보의 기본값) */
   foeCharges?: number;
   /** 출연진의 직업 키. 생략하거나 알 수 없는 직업이면 주인공 */
@@ -272,6 +274,9 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   antler: { name: '뿔 들이받기', tell: '뿔을 낮게 숙인다', hunger: 0, mins: 2, tier: 'heavy', needs: ['head'], hits: [['torso', 60], ['legs', 20], ['larm', 10], ['rarm', 10]] },
   kick: { name: '앞발 차기', tell: '앞다리를 들어 올린다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
   runoff: { name: '달아나기', tell: '뒤쪽 덤불을 힐끔 본다', hunger: 0, mins: 1, tier: 'support', needs: ['legs'] },
+  twSwipe: { name: '후려치기', tell: '어깨를 비틀며 몸을 튼다', hunger: 9, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
+  twSmash: { name: '갑옷 내리치기', tell: '몸을 뒤로 젖힌다', hunger: 13, mins: 2, tier: 'heavy' },
+  twShot: { name: '갑옷 조각 쏘기', tell: '갑옷이 덮인 쪽을 이쪽으로 돌린다', hunger: 12, mins: 1, tier: 'basic' },
 };
 
 /** 붙어서만 닿는 큰 공격: 물러서거나 떠 있으면 빈 바닥을 치고 틈이 난다 */
@@ -280,6 +285,7 @@ const OPENING_MOVES: Partial<Record<KingMove, { act: string; whiff: string; gap:
   bite: { act: '곰이 머리를 들이밀며 물어뜯는다.', whiff: '이빨이 허공을 문다.', gap: '곰이 앞으로 쏠렸다 — 지금이 틈!' },
   chop: { act: '도적이 칼을 내려벤다.', whiff: '칼이 빈 바닥을 찍는다.', gap: '칼이 땅에 박혔다 — 지금이 틈!' },
   antler: { act: '큰사슴이 뿔을 들이민다.', whiff: '뿔이 덤불을 헤집는다.', gap: '뿔이 덤불에 걸렸다 — 지금이 틈!' },
+  twSmash: { act: '뒤틀린 자가 갑옷으로 덮인 몸을 내리친다.', whiff: '갑옷이 빈 바닥을 친다.', gap: '뒤틀린 자가 앞으로 쏠렸다 — 지금이 틈!' },
 };
 
 export type HeroActId =
@@ -450,7 +456,7 @@ function memberState(fighter: FighterProfile, name: string, stamina: number, sta
 
 export function newBattle(opts: BattleOptions = {}): Battle {
   const fighter = fighterFor(opts.fighter);
-  const foe = foeFor(opts.foe);
+  const foe = foeFor(opts.foe, opts.twisted);
   const allyFighter = opts.ally ? fighterFor(opts.ally) : null;
   const heroSkills = opts.extraSkills?.length ? [...fighter.skills, ...opts.extraSkills.filter((id) => !fighter.skills.includes(id))] : fighter.skills;
   const b: Battle = {
@@ -487,6 +493,10 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     events: [],
     log: [],
   };
+  if (foe.twisted && opts.twisted?.hpRatio !== undefined) {
+    const torso = b.king.parts.torso;
+    torso.hp = Math.max(1, Math.min(torso.max, Math.ceil(torso.max * opts.twisted.hpRatio)));
+  }
   // 마을에서 넘어온 몸·물건·긴장 (시험장에서는 쓰지 않는다)
   const h = b.hero;
   const setBody = (m: HeroState, body: BattleOptions['body']) => {
@@ -643,6 +653,9 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     else if (id === 'stoneArm' && broken(h.parts.rarm)) why = '돌 팔뚝을 쓸 수 없다';
     else if (id === 'feed' && !b.foe.hungry) why = '먹이로 달랠 상대가 아니다';
     else if (id === 'feed' && h.food <= 0) why = '먹이가 없다';
+    else if (id === 'feed' && b.foe.twisted && w === 'ally') why = '주인공이 먹이를 건넨다';
+    else if (id === 'talk' && b.foe.twisted && (!b.foe.twisted.named || w === 'ally')) why = '말을 건넬 수 없다';
+    else if (id === 'talk' && b.foe.twisted && h.food <= 0) why = '건넬 먹이가 없다';
     else if (id === 'bandage' && h.bandage <= 0) why = '천이 없다';
     else if (id === 'bandage' && !bandageTarget(h) && !h.poison) why = '다친 데가 없다';
     else if (ARM_SKILLS.has(id) && broken(h.parts.rarm)) why = '오른팔이 부서졌다';
@@ -650,7 +663,8 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     else if ((id === 'advance' || id === 'retreat' || id === 'lunge' || id === 'flee' || id === 'jetDash' || id === 'jetFly') && h.bound > 0) why = '다리가 묶였다';
     else if ((id === 'lunge' || id === 'flee') && broken(h.parts.legs)) why = '다리를 못 쓴다';
     const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : label?.name ?? s.name;
-    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc: label?.desc ?? s.desc, aim: !!s.aim, tier: s.tier };
+    const desc = id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : label?.desc ?? s.desc;
+    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier };
   });
 }
 
@@ -779,6 +793,12 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso') {
       break;
     }
     case 'talk':
+      if (b.foe.twisted) {
+        h.food--;
+        emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} 낮게 말을 걸며 먹이를 건넨다.`, strike: false });
+        finish(b, 'calm', b.foe.texts.calmTalk);
+        return;
+      }
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} 낮게 말을 건다.`, strike: false });
       if (b.foe.surrenders && b.king.parts.torso.hp <= b.king.parts.torso.max / 2) {
         // 사람은 크게 다치면 말이 닿는다: 칼을 내려놓고 물러난다
@@ -900,7 +920,8 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
 
 function feedKing(b: Battle, w: Who) {
   const k = b.king;
-  emit(b, { t: 'act', who: w, name: '먹이 투척', text: `${iga(memberOf(b, w).name)} 말린 고기를 던진다.`, strike: false });
+  const food = b.foe.twisted ? '먹이를' : '말린 고기를';
+  emit(b, { t: 'act', who: w, name: '먹이 투척', text: `${iga(memberOf(b, w).name)} ${food} 던진다.`, strike: false });
   if (k.tired > 0) {
     finish(b, 'calm', b.foe.texts.calmFeed);
     return;
@@ -945,6 +966,7 @@ function planKing(b: Battle, keepIfValid = false) {
 
 function canDo(b: Battle, m: KingMove): boolean {
   if (m === 'bolt' && b.king.charges <= 0) return false;
+  if (m === 'twSmash' || m === 'twShot') return !!b.foe.twisted && !broken(b.king.parts[b.foe.twisted.source]);
   const needs = KING_MOVES[m].needs;
   return !needs || needs.some((key) => !broken(b.king.parts[key]));
 }
@@ -978,7 +1000,8 @@ function kingTurn(b: Battle) {
     case 'smash':
     case 'bite':
     case 'chop':
-    case 'antler': {
+    case 'antler':
+    case 'twSmash': {
       const o = OPENING_MOVES[m]!;
       emit(b, { t: 'act', who: 'king', name: mv.name, text: o.act, strike: true });
       if (b.dist > 0 || b.hero.airborne) {
@@ -988,6 +1011,29 @@ function kingTurn(b: Battle) {
       } else {
         kingStrike(b, m, TIERS.heavy.dmg, 0);
         if (!b.over && b.dist === 0 && (m === 'smash' || m === 'antler')) setDist(b, 1);
+      }
+      break;
+    }
+    case 'twSwipe':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '뒤틀린 자가 팔을 옆으로 휘두른다.', strike: true });
+      if (b.dist === 0) kingStrike(b, m, TIERS.basic.dmg, 0);
+      else say(b, '팔이 허공을 가른다.');
+      break;
+    case 'twShot': {
+      const shot = b.foe.twisted?.shot;
+      if (!shot) break;
+      const projectile = shot.name.replace(/ (쏘기|뿜기)$/, '');
+      emit(b, { t: 'act', who: 'king', name: shot.name, text: `${k.name}의 갑옷이 잠깐 번쩍이며 ${iga(projectile)} 바로 날아든다.`, strike: true });
+      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
+      if (kingStrike(b, m, TIERS[shot.effect ? 'status' : 'basic'].dmg, 0, undefined, w) && !b.over) {
+        const target = memberOf(b, w);
+        if (shot.effect === 'cold') {
+          target.bound = Math.max(target.bound, 2);
+          call(b, whose(b, w, '서리가 발에 엉겼다 — 이동 불가'), 'bad');
+        } else if (shot.effect === 'poison') {
+          target.poison = Math.max(target.poison, 3);
+          call(b, whose(b, w, '독이 퍼진다 (3차례)'), 'bad');
+        } else if (shot.effect === 'push' && w === 'hero' && b.dist === 0) setDist(b, 1);
       }
       break;
     }
@@ -1334,7 +1380,8 @@ function advance(b: Battle) {
 export function kingTell(b: Battle): { name: string; tell: string; tier: Tier } | null {
   if (b.king.intentHidden) return null;
   const mv = KING_MOVES[b.king.intent];
-  return { name: mv.name, tell: b.king.intent === 'approach' ? b.foe.texts.approachTell : mv.tell, tier: mv.tier };
+  const shot = b.king.intent === 'twShot' ? b.foe.twisted?.shot : undefined;
+  return { name: shot?.name ?? mv.name, tell: b.king.intent === 'approach' ? b.foe.texts.approachTell : mv.tell, tier: shot?.effect ? 'status' : mv.tier };
 }
 
 export function clockText(min: number): string {

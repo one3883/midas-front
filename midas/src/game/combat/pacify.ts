@@ -42,8 +42,10 @@ export function isHumanEnemy(f: Fighter): boolean {
 
 /** 인간 시절 이름·사연이 남아 있는 뒤틀린 자 여부 (먹을 것을 건네 달래는 대상. 옛 이름 부르기는 없앴다, 세계관 44번) */
 export function isNamedTwistedEnemy(f: Fighter): boolean {
-  if (!f.isFoe) return false;
-  const r = f.ref as Foe;
+  return f.isFoe && isNamedTwisted(f.ref as Foe);
+}
+
+export function isNamedTwisted(r: Foe): boolean {
   return r.kind === 'tw' && !!(r.rescueNpc || r.origin || r.life?.humanName);
 }
 
@@ -399,12 +401,8 @@ function openTwistedTalkTarget(t: Fighter) {
       label: `${fName} 1개를 던져 진정시킨다 (가진 것 ${countItem(P.inv, fId)}개)`,
       fn: () => {
         if (!removeItem(P.inv, fId, 1)) return;
-        r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
-        r.calmUntil = G.mins + 360;
-        r.aggr = false;
-        r.provoked = false;
+        twistedFed(r);
         t.fled = true;
-        pushUnitAway(r, 2);
         blog(`${J(fName, '을', '를')} 내밀자 ${J(oldName, '이었던', '였던')} 것이 허겁지겁 받아먹고 발길을 돌린다.`);
         if (!checkEnd()) endTurn();
       },
@@ -412,6 +410,15 @@ function openTwistedTalkTarget(t: Fighter) {
   }
   opts.push({ label: '다른 행동 고르기', fn: () => {} });
   choose(`${r.mat ?? ''} 갑옷으로 덮인 ${r.name}(옛 이름: ${oldName})에게 무엇을 건넬까? 이름은 닿지 않는다.`, opts);
+}
+
+/** 뒤틀린 자에게 먹이를 건넨 결과. 지도와 대치 전투가 함께 쓴다. */
+export function twistedFed(r: Foe) {
+  if (isNamedTwisted(r)) r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
+  r.calmUntil = G.mins + 360;
+  r.aggr = false;
+  r.provoked = false;
+  pushUnitAway(r, 2);
 }
 
 // ───────── ④ 먹이 투척 & 위협 추방 (야생동물 공존 루트) ─────────

@@ -585,6 +585,7 @@ export interface Foe {
   facing?: Pos;
   charges?: number; // 번개 지팡이에 남은 번개
   mat?: string;
+  twistedPart?: string; // 알려진 뒤틀린 부위. 옛 저장에는 없을 수 있다
   color?: RGB;
   slow?: boolean;
   leaveAt?: number;

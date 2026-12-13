@@ -42,7 +42,7 @@ export function spawnDogs() {
 export function spawnTwisted() {
   const [m, c, part, desc] = rpick(TW_MATS);
   const pos = rpick(wasteT);
-  const tw: Foe = { kind: 'tw', name: '뒤틀린 자', mat: m, x: pos[0], y: pos[1], hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` };
+  const tw: Foe = { kind: 'tw', name: '뒤틀린 자', mat: m, twistedPart: part, x: pos[0], y: pos[1], hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55, color: c, sleep: 0, aggr: chance(0.55), sight: 6, slow: true, facing: rpick(D8) as [number, number], desc: `${J(m, '이', '가')} ${part}에서 뒤틀린 자. ${desc}.` };
   attachWildTwistedLife(tw);
   G.foes.push(tw);
   if (awareOf(tw.x, tw.y, 'sight')) log('서쪽 황무지에 뒤틀린 자가 어슬렁거린다는 말이 돈다. 헌터들이 채비를 한다.');
