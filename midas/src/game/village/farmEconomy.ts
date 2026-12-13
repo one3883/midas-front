@@ -272,6 +272,7 @@ export function initEconomy() {
     craftedGoods: 0,
     tradedGoods: 0,
     servicePaid: 0,
+    injuryFeesPaid: 0,
     exported: 0,
     taxCollected: 0,
     stipendPaid: 0,
@@ -279,6 +280,7 @@ export function initEconomy() {
   G.econInit = true;
   seedArtisanStock(true);
 
+  for (const h of B) delete h.hungerSince;
   for (const h of houses) ensureHouseFields(h);
   ensureHouseFields(hideout);
   ensureHouseFields(parentsH);
@@ -344,6 +346,7 @@ export function ensureEconomyInitialized() {
     craftedGoods: 0,
     tradedGoods: 0,
     servicePaid: 0,
+    injuryFeesPaid: 0,
     exported: 0,
     taxCollected: 0,
     stipendPaid: 0,
@@ -351,6 +354,7 @@ export function ensureEconomyInitialized() {
   G.econStats.craftedGoods ??= 0;
   G.econStats.tradedGoods ??= 0;
   G.econStats.servicePaid ??= 0;
+  G.econStats.injuryFeesPaid ??= 0;
   G.econStats.exported ??= 0;
   G.econStats.taxCollected ??= 0;
   G.econStats.stipendPaid ??= 0;
@@ -1287,6 +1291,7 @@ export function eatDinnerFromPantry(h: Building): { need: number; fed: number; r
   G.econStats.consumedMeals += fed;
   if (fed >= need) {
     h.hunger = Math.max(0, h.hunger - 1);
+    if (h.hunger === 0) delete h.hungerSince;
     h.lastMealInfo = `저녁 식사 완료 (${fed}끼)`;
     return { need, fed, reason: '' };
   }
@@ -1366,6 +1371,7 @@ export function npcWorkSummary(n: Npc): string {
 export function releaseHouseEconomy(h: Building) {
   const idx = B.indexOf(h);
   if (idx < 0) return;
+  delete h.hungerSince;
   for (const job of G.laborJobs.slice()) {
     if (job.employerIdx === idx) closeLaborJob(job);
   }

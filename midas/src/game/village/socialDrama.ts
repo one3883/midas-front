@@ -52,6 +52,7 @@ function nonLethalHit(n: Npc, dmg: number) {
 
 function recordBrawlInjury(n: Npc, brawlId: number) {
   n.injuredUntil = Math.max(n.injuredUntil ?? 0, (dayOf() + 2) * 1440 + 6 * 60);
+  delete n.injuryTreated;
   addChronicle({ kind: 'injury', text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
 }
 

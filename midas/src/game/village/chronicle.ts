@@ -71,10 +71,19 @@ export function findPersonalCause(id: number, homeIdx: number): ChronicleEntry |
   return latestAbout(id, LINK_DAYS) ?? findRecentChronicle(['noStone'], (entry) => entry.houses.includes(homeIdx), LINK_DAYS);
 }
 
-/** 도둑이 사는 집의 체납을 우선하고, 없으면 같은 집의 몸싸움 부상을 찾는다. */
-export function findTheftCause(homeIdx: number): ChronicleEntry | undefined {
+/** 같은 집의 최근 5일 기록을 종류의 우선순위대로 찾는다. */
+export function findHouseChronicle(homeIdx: number, ...kinds: string[]): ChronicleEntry | undefined {
   const sameHome = (entry: ChronicleEntry) => entry.houses.includes(homeIdx);
-  return findRecentChronicle(['noStone'], sameHome, LINK_DAYS) ?? findRecentChronicle(['injury'], sameHome, LINK_DAYS);
+  for (const kind of kinds) {
+    const entry = findRecentChronicle([kind], sameHome, LINK_DAYS);
+    if (entry) return entry;
+  }
+  return undefined;
+}
+
+/** 도둑이 사는 집에서 체납, 굶주림, 부상 순으로 원인을 찾는다. */
+export function findTheftCause(homeIdx: number): ChronicleEntry | undefined {
+  return findHouseChronicle(homeIdx, 'noStone', 'hunger', 'injury');
 }
 
 /** 두 당사자가 직접 얽힌 일과 두 집 식구 사이에 난 일을 함께 찾는다. */

@@ -124,6 +124,7 @@ export const G = {
     craftedGoods: 0,
     tradedGoods: 0,
     servicePaid: 0,
+    injuryFeesPaid: 0,
     exported: 0,
     taxCollected: 0,
     stipendPaid: 0,

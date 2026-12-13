@@ -37,19 +37,45 @@ import { recordMutualAction, transferLifeToTwisted } from './lifeStories';
 import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
-import { addChronicle, findTheftCause } from './chronicle';
+import { addChronicle, findHouseChronicle, findTheftCause } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { createSecret } from './secrets';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { CROPS } from '../map/crops';
 import { awareOf } from './awareness';
+import { transferMoney } from './tradeEconomy';
 
-/** 하루 결산 (21시). 헌터 핵 정산 → 곳간 실제 식량으로 저녁 식사 → 겨울 보온석 지출 및 관리인 수금 */
+const INJURY_FEE = 2;
+
+/** 몸싸움 부상은 한 번 치료비를 내면 회복이 하루 빨라진다. */
+function settleInjuryCare(d: number) {
+  const doctor = G.npcs.find((n) => n.job === '의원' && !isDowned(n.body));
+  if (!doctor) return;
+  const nextMorning = (d + 1) * 1440 + 6 * 60;
+  const patients = G.npcs.filter((n) => n.injuredUntil !== undefined && n.injuredUntil > G.mins && !n.injuryTreated && !n.home.visitor && !isDowned(n.body));
+  patients.sort((a, b) => a.id - b.id);
+  for (const n of patients) {
+    if (n.home.money < INJURY_FEE) continue;
+    const paid = transferMoney(n.home, doctor.home, INJURY_FEE, doctor);
+    if (!paid) continue;
+    const until = n.injuredUntil!;
+    n.injuredUntil = Math.min(until, Math.max(nextMorning, until - 1440));
+    n.injuryTreated = true;
+    G.econStats.servicePaid += paid;
+    G.econStats.injuryFeesPaid += paid;
+    addHouseLog(n.home, `${n.name}: 몸싸움 부상 치료비 -${paid}닢`);
+    addHouseLog(doctor.home, `${doctor.name}: 다친 ${n.name} 치료 +${paid}닢`);
+  }
+}
+
+/** 하루 결산 (21시). 핵 정산과 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
 export function settle() {
+  const d = dayOf();
+  const winter = seasonOf(d) === '겨울';
   const stoneKeeper = G.npcs.find((n) => n.job === '보온석 관리인' && !n.fugitive && !n.jailedUntil && !n.transforming);
-  for (const h of houses) {
+  const households = houses.map((h) => ({ h, fam: family(h) }));
+  for (const { h, fam } of households) {
     ensureHouseFields(h);
-    const fam = family(h);
     if (!fam.length) continue;
     for (const n of fam) {
       // 헌터가 모은 핵은 집 돈이 된다
@@ -60,9 +86,16 @@ export function settle() {
     }
 
     // 21시 저녁 식사: 닢이 아니라 곳간의 실제 작물·식품을 꺼내 먹는다
+    if (h.hunger === 0) delete h.hungerSince;
     eatDinnerWithGifts(h); // 주인공이 준 것이 식탁에 오르면 식구 마음이 풀린다 (village/gifts.ts)
+  }
 
-    if (seasonOf(dayOf()) !== '겨울') {
+  settleInjuryCare(d);
+
+  for (const { h, fam } of households) {
+    if (!fam.length) continue;
+    const homeIdx = B.indexOf(h);
+    if (!winter) {
       // 보온석은 겨울밤에만 산다 (하루 안의 혹한은 없다)
       h.noStone = false;
       h.coldNights = 0;
@@ -83,8 +116,19 @@ export function settle() {
       h.noStone = true;
       h.coldNights = (h.coldNights || 0) + 1;
       if (h.coldNights === 1) {
-        addChronicle({ kind: 'noStone', text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [B.indexOf(h)] });
+        addChronicle({ kind: 'noStone', text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [homeIdx], causeId: findHouseChronicle(homeIdx, 'injury')?.id });
       }
+    }
+
+    if (h.hunger >= 2 && h.hungerSince === undefined) {
+      h.hungerSince = d;
+      addChronicle({
+        kind: 'hunger',
+        text: `[임시] ${houseName(h)} 집이 굶주렸다.`,
+        who: fam.map((m) => m.id),
+        houses: [homeIdx],
+        causeId: findHouseChronicle(homeIdx, 'injury', 'noStone')?.id,
+      });
     }
 
     // 굶주림·겨울 보온석 체납은 식구의 트라우마를 쌓고, 넉넉하고 따뜻하면 조금씩 누그러진다
@@ -95,7 +139,7 @@ export function settle() {
     }
 
     // 일에 파묻혀 버티는 사람(트라우마 75 이상)은 식구 얼굴을 안 본다. 이레에 한 번 식구가 서운해한다
-    if (dayOf() % 7 === 0) {
+    if (d % 7 === 0) {
       for (const m of fam) {
         if (copingOf(m) !== '일에 몰두' || traumaBand(m) < 2 || !m.life) continue;
         const kin = fam.find((k) => k !== m && k.life && k.job !== '아이');

@@ -70,7 +70,7 @@ function canWorkToday(n: Npc, d: number): boolean {
 }
 
 /** 가구 간 실물 돈 지급 (가진 돈 한도 내에서만 이체해 음수 방지) */
-function transferMoney(from: Building, to: Building, amount: number, worker?: Npc): number {
+export function transferMoney(from: Building, to: Building, amount: number, worker?: Npc): number {
   if (amount <= 0 || from === to) return 0;
   const paid = Math.min(amount, Math.max(0, from.money));
   if (paid <= 0) return 0;

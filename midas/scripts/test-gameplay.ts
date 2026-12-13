@@ -94,7 +94,7 @@ import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepR
 import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { DOWNED_DAYS, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
+import { DOWNED_DAYS, settle, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -115,7 +115,7 @@ import { emitSlander, emitWitnessedRumor, idleRumor, morningGossipFor, notePlaye
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
-import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
+import { addChronicle, chainOf, chronicleLines, findTheftCause, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, holdChat, inChat, startChat } from '../src/game/units/chat';
@@ -3144,11 +3144,13 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const healAt = (dayOf() + 2) * 1440 + 6 * 60;
   actor.body.몸통.hp = 3;
   actor.injuredUntil = healAt + 1440;
+  actor.injuryTreated = true;
   const playerBody = structuredClone(P.body);
   assert.equal(maybeConflictInEncounter(actor, target, '장터 앞'), 'brawl');
   assert.equal(target.injuredUntil, healAt);
   assert.equal(canWorkNpc(target), false);
   assert.equal(actor.injuredUntil, healAt + 1440);
+  assert.equal(actor.injuryTreated, undefined);
   assert.equal(actor.body.몸통.hp, 2);
   assert.ok(target.body.몸통.hp >= 2 && !isDowned(target.body) && !isDowned(actor.body));
   assert.deepEqual(P.body, playerBody);
@@ -3182,9 +3184,144 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.mins = healAt;
   assert.equal(canWorkNpc(restored), true);
   G.mins = dayOf() * 1440 + 21 * 60;
+  restored.injuryTreated = true;
   timedEvents(dayOf(), 21 * 60);
   assert.equal(restored.injuredUntil, undefined);
+  assert.equal(restored.injuryTreated, undefined);
   assert.equal(G.npcs.find((n) => n.id === actor.id)?.injuredUntil, healAt + 1440);
+}
+
+// 47.2 몸싸움 부상의 치료비와 회복 기한
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  G.mins = 10 * 1440 + 21 * 60;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const [paid, short, poor] = houses
+    .filter((h) => h !== doctor.home && h !== P.home)
+    .flatMap((h) => family(h).find((n) => n.job !== '아이') ?? [])
+    .slice(0, 3);
+  assert.ok(doctor && paid && short && poor);
+  const morning = (dayOf() + 1) * 1440 + 6 * 60;
+  paid.injuredUntil = morning + 2 * 1440;
+  short.injuredUntil = morning;
+  poor.injuredUntil = morning + 2 * 1440;
+  paid.home.money = 6;
+  short.home.money = 2;
+  poor.home.money = 1;
+  const doctorBefore = doctor.home.money;
+  const serviceBefore = G.econStats.servicePaid;
+  const herbsBefore = doctor.home.goods?.herbHenbane;
+
+  settle();
+  assert.equal(paid.home.money, 4);
+  assert.equal(paid.injuredUntil, morning + 1440);
+  assert.equal(paid.injuryTreated, true);
+  assert.equal(short.home.money, 0);
+  assert.equal(short.injuredUntil, morning);
+  assert.equal(short.injuryTreated, true);
+  assert.equal(doctor.home.money, doctorBefore + 4);
+  assert.equal(G.econStats.servicePaid, serviceBefore + 4);
+  assert.equal(G.econStats.injuryFeesPaid, 4);
+  assert.equal(doctor.home.goods?.herbHenbane, herbsBefore);
+  assert.equal(poor.home.money, 1);
+  assert.equal(poor.injuredUntil, morning + 2 * 1440);
+  assert.equal(poor.injuryTreated, undefined);
+
+  G.mins += 1440;
+  settle();
+  assert.equal(paid.home.money, 4);
+  assert.equal(paid.injuredUntil, morning + 1440);
+  assert.equal(doctor.home.money, doctorBefore + 4);
+  assert.equal(G.econStats.injuryFeesPaid, 4);
+
+  saveGame();
+  loadGame();
+  const restored = G.npcs.find((n) => n.id === paid.id)!;
+  assert.equal(restored.injuryTreated, true);
+  const restoredPoor = G.npcs.find((n) => n.id === poor.id)!;
+  G.npcs = G.npcs.filter((n) => n.job !== '의원');
+  restoredPoor.home.money = 2;
+  G.mins += 1440;
+  settle();
+  assert.equal(restoredPoor.home.money, 2);
+  assert.equal(restoredPoor.injuredUntil, morning + 2 * 1440);
+  assert.equal(restoredPoor.injuryTreated, undefined);
+  assert.equal(G.econStats.injuryFeesPaid, 4);
+}
+
+// 47.3 부상 → 굶주림 → 도둑질 적발과 첫 냉골 밤
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  G.mins = 10 * 1440 + 21 * 60;
+  const h = houses.find((home) => home !== P.home && family(home).length >= 2)!;
+  const who = family(h).map((n) => n.id);
+  const homeIdx = B.indexOf(h);
+  const brawl = addChronicle({ kind: 'brawl', text: 'house brawl' });
+  const injury = addChronicle({ kind: 'injury', text: 'house injury', who: [who[0]], houses: [homeIdx], causeId: brawl.id });
+  const hungryEntries = () => G.chronicle.filter((e) => e.kind === 'hunger' && e.houses.includes(homeIdx));
+  const dinner = (fed: boolean) => {
+    h.goods = {};
+    h.pantry = {};
+    h.mealCredit = fed ? dailyMealsOf(h) : 0;
+    settle();
+  };
+  assert.equal(findTheftCause(homeIdx)?.id, injury.id);
+  h.hunger = 1;
+  dinner(false);
+  assert.equal(h.hunger, 2);
+  const [hunger] = hungryEntries();
+  assert.equal(hungryEntries().length, 1);
+  assert.deepEqual(hunger.who, who);
+  assert.equal(hunger.causeId, injury.id);
+  assert.equal(h.hungerSince, dayOf());
+  assert.equal(findTheftCause(homeIdx)?.id, hunger.id);
+
+  const thief = family(h)[0];
+  const victim = houses.find((home) => home.warp && home !== h && !indoor(...outsideOf(home)))!;
+  [thief.x, thief.y] = outsideOf(victim);
+  thief.theft = { victimIdx: B.indexOf(victim), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
+  assert.equal(stepTheft(thief, stepCell), true);
+  const caught = G.chronicle.at(-1)!;
+  assert.equal(caught.kind, 'theft');
+  assert.deepEqual(chainOf(caught).map((e) => e.id), [brawl.id, injury.id, hunger.id, caught.id]);
+
+  G.mins += 1440;
+  dinner(false);
+  assert.equal(h.hunger, 3);
+  assert.equal(hungryEntries().length, 1);
+  saveGame();
+  loadGame();
+  assert.equal(h.hungerSince, hunger.day);
+  for (let i = 0; i < 3; i++) {
+    G.mins += 1440;
+    dinner(true);
+  }
+  assert.equal(h.hunger, 0);
+  assert.equal(h.hungerSince, undefined);
+  G.mins += 1440;
+  dinner(false);
+  assert.equal(hungryEntries().length, 1);
+  G.mins += 1440;
+  dinner(false);
+  assert.equal(hungryEntries().length, 2);
+
+  G.mins = 30 * 1440 + 21 * 60;
+  const winterInjury = addChronicle({ kind: 'injury', text: 'winter injury', houses: [homeIdx] });
+  h.money = 0;
+  h.coldNights = 0;
+  dinner(false);
+  const arrears = G.chronicle.find((e) => e.kind === 'noStone' && e.houses.includes(homeIdx))!;
+  assert.ok(arrears);
+  assert.equal(arrears.causeId, winterInjury.id);
+  G.mins += 1440;
+  addChronicle({ kind: 'hunger', text: 'later hunger', houses: [homeIdx] });
+  assert.equal(findTheftCause(homeIdx)?.id, arrears.id);
 }
 
 // 48. 4단계 창발: 원수의 앙갚음(뒤에서 험한 말 → 2단계 귀띔 / 찾아가 시비) · 이웃의 화해 주선 · 연대기 뒷말

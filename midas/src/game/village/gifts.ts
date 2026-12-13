@@ -174,6 +174,7 @@ export function giveGift(n: Npc, id: string): string | null {
   const name = itemName(id);
   if (r.needed) {
     h.hunger = Math.max(0, h.hunger - 1);
+    if (h.hunger === 0) delete h.hungerSince;
     for (const m of family(h)) if (m !== n) addBond(m, Math.max(1, Math.round(r.value / 2)));
     recordPlayerBond(n, `굶주리던 날 ${J(P.name, '에게', '에게')} ${J(name, '을', '를')} 받아 한숨 돌렸다.`, undefined, true);
     rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`);

@@ -123,7 +123,10 @@ export function timedEvents(d: number, t: number) {
     releaseIdlePlots();
     for (const n of G.npcs) {
       if (n.attitude === '적대' && (P.wantedLevel ?? 0) < 2) n.attitude = '경계';
-      if (n.injuredUntil !== undefined && n.injuredUntil <= G.mins) delete n.injuredUntil;
+      if (n.injuredUntil !== undefined && n.injuredUntil <= G.mins) {
+        delete n.injuredUntil;
+        delete n.injuryTreated;
+      }
     }
     refreshVillageShortages();
   }

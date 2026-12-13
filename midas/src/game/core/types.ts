@@ -154,6 +154,7 @@ export interface Building {
   upper?: SideRoom;
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
+  hungerSince?: number; // 이번 굶주림이 연대기에 오른 날
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
   coldNights?: number; // 보온석 없이 보낸 밤 수
   lastName?: string; // 식구가 다 없어진 뒤 부를 이름
@@ -452,6 +453,7 @@ export interface Npc {
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
   injuredUntil?: number; // 몸싸움 부상으로 일할 수 없는 기한 (게임 분)
+  injuryTreated?: boolean; // 이번 몸싸움 부상의 치료비를 냈는지
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
   revengeSlanders?: Record<number, number>; // 원수 ID별로 앙갚음 삼아 험담한 횟수
