@@ -32,7 +32,7 @@ import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { makeForestKing } from '../src/game/units/forestKing';
 import { SEARCH_MINS, makeBear, seenLead, spawnBandits, updateFoe } from '../src/game/units/foes';
-import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
+import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
@@ -66,7 +66,7 @@ import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageS
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, combatSides, endCombat, hit, startCombat } from '../src/game/combat/combat';
-import { applyDuel, duelOpen, duelOptions, duelTarget, setDuelKinds, setDuelView } from '../src/game/combat/duel';
+import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelTarget, setDuelKinds, setDuelView } from '../src/game/combat/duel';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
@@ -8465,7 +8465,11 @@ function awaitWaitForMoveReset() {
   assert.equal(duelTarget([bandit]), bandit, '도적 일대일은 대치 전투');
   assert.equal(duelTarget([{ ...bandit, kind: 'wandbandit' as const }]), null, '지팡이 도적은 아직 지도 전투');
   assert.equal(duelTarget([bear], { enemies: [bear, makeBear(P.x + 2, P.y)], allies: [] }), null, '같은 편이 더 붙으면 지도 전투');
-  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), null, '우리 편·경비가 끼면 지도 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), bandit, '우리 편이 한 사람이면 동료로 함께 대치 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0], G.npcs[1]] }), null, '우리 편이 둘 이상이면 지도 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [makeBear(P.x + 3, P.y)] }), null, '짐승 동료는 아직 지도 전투');
+  assert.equal(duelAlly({ allies: [G.npcs[0]] }), G.npcs[0]);
+  assert.equal(duelAlly({ allies: [] }), null);
   assert.equal(duelOptions(bear).battle.foe, 'bear');
   assert.equal(duelOptions(bandit).battle.foe, 'bandit');
 
@@ -8534,6 +8538,46 @@ function awaitWaitForMoveReset() {
   assert.ok(dialogOpen(), '쓰러뜨린 도적을 어떻게 할지 묻는다');
   drainDialog('3'); // ③ 그대로 두고 떠나기
   assert.ok(G.foes.includes(sleeper) && sleeper.sleep >= 40, '두고 떠나면 도적이 잠든 채 남는다');
+
+  // 동료 합류 (3단계): 8칸 안 우리 편이 한 사람이면 2번 칸에 선다
+  const guard = G.npcs.find((n) => n.job === '경비병')!;
+  assert.equal(allyFighterKey({ ...guard, age: 20 }), 'guard', '경비병은 경비병 싸움꾼');
+  assert.equal(allyFighterKey({ ...guard, job: '대장장이', age: 20, item: undefined, mat: '화강암' }), 'blacksmith');
+  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 80, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
+  const gBody0 = JSON.parse(JSON.stringify(guard.body));
+
+  guard.x = P.x - 2;
+  guard.y = P.y;
+  guard.path = [];
+  const helped = mkBandit(P.x + 1, P.y);
+  G.foes = [helped];
+  const hs = combatSides([helped]);
+  assert.deepEqual([hs.enemies.length, hs.allies.length, hs.allies[0]], [1, 1, guard], '곁의 경비병이 우리 편으로 선다');
+  startCombat([helped], '발견');
+  assert.ok(!CB && duelOpen(), '경비병 하나가 곁에 있으면 함께 대치 전투');
+  assert.equal(cap.opts?.ally, 'guard');
+  assert.equal(cap.opts?.allyName, who(guard));
+  assert.equal(cap.opts?.allyBody?.torso?.max, guard.body['몸통'].max * 2, '동료 몸도 세계 몸 그대로');
+  const allyB = newBattle(cap.opts!);
+  assert.ok(allyB.ally && allyB.ally.parts.torso.max === guard.body['몸통'].max * 2, '엔진이 동료 몸을 받는다');
+  // 동료가 다쳐서 이기면 다친 몸이 마을로 돌아간다
+  allyB.ally!.parts.torso.hp = 2;
+  allyB.ally!.parts.legs.hp = allyB.ally!.parts.legs.max - 3;
+  allyB.over = 'win';
+  cap.done!(allyB);
+  assert.ok(!duelOpen() && G.npcs.includes(guard), '버틴 동료는 산다');
+  assert.equal(guard.body['몸통'].hp, 1, '동료 몸통 피해가 남는다');
+  const legSum = (b: typeof guard.body) => b['왼다리'].hp + b['오른다리'].hp;
+  assert.equal(legSum(gBody0) - legSum(guard.body), 3, '동료 다리 피해가 남는다');
+  // 동료가 문턱에서 쓰러지면 죽는다 (지도 전투에서 문턱을 넘은 것과 같다)
+  const doomed = mkBandit(P.x + 1, P.y);
+  G.foes = [doomed];
+  const deadB = newBattle(duelOptions(doomed, guard).battle);
+  deadB.ally!.down = true;
+  deadB.over = 'win';
+  applyDuel(deadB, doomed, duelOptions(doomed, guard).start, guard);
+  assert.ok(!G.npcs.includes(guard), '쓰러진 동료는 숨이 멎는다');
+  assert.ok(logLines.some((l) => l.t.includes('도적에게 당해 숨이 멎었다')), '동료가 죽은 것을 본다');
   setDuelView(null);
 
   Object.assign(P, { x: keep.x, y: keep.y, stress: keep.stress, stamina: keep.stamina });

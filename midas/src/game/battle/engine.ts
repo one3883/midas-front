@@ -157,6 +157,8 @@ export interface BattleOptions {
   // ── 마을에서 넘어온 싸움 (combat/duel.ts): 세계의 몸·물건·긴장을 그대로 들고 들어온다 ──
   /** 주인공 부위별 지금 체력과 최대 체력 (생략한 부위는 직업 그대로) */
   body?: Partial<Record<PartKey, { hp: number; max: number }>>;
+  /** 2번 칸 동료의 부위별 지금 체력과 최대 체력 (마을에서 함께 싸우러 들어온 사람) */
+  allyBody?: Partial<Record<PartKey, { hp: number; max: number }>>;
   /** 입은 방어구가 더하는 몸통 갑옷 */
   armorBonus?: number;
   /** 주인공 소지품 (생략한 것은 직업 그대로) */
@@ -459,13 +461,17 @@ export function newBattle(opts: BattleOptions = {}): Battle {
   };
   // 마을에서 넘어온 몸·물건·긴장 (시험장에서는 쓰지 않는다)
   const h = b.hero;
-  for (const k of PART_KEYS) {
-    const p = opts.body?.[k];
-    if (p) {
-      h.parts[k].max = Math.max(1, p.max);
-      h.parts[k].hp = Math.max(0, Math.min(p.max, p.hp));
+  const setBody = (m: HeroState, body: BattleOptions['body']) => {
+    for (const k of PART_KEYS) {
+      const p = body?.[k];
+      if (p) {
+        m.parts[k].max = Math.max(1, p.max);
+        m.parts[k].hp = Math.max(0, Math.min(p.max, p.hp));
+      }
     }
-  }
+  };
+  setBody(h, opts.body);
+  if (b.ally) setBody(b.ally, opts.allyBody);
   if (opts.armorBonus) h.parts.torso.armor += opts.armorBonus;
   if (opts.items) Object.assign(h, opts.items);
   if (opts.stress) h.stress = Math.max(0, Math.min(99, opts.stress));

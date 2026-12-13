@@ -1,8 +1,23 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-13 곰·도적도 대치 전투로 (2단계)
+## 다음 AI가 먼저 읽을 요약 · 2026-12-13 대치 전투 동료 합류 (3단계)
 
-- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `49dccaa` 뒤 커밋 전.
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `53a59b2`(곰·도적) 뒤 커밋 전.
+- **사용자 요청**: "커밋하고 동료 합류 이어서 해줘". 곰·도적은 `53a59b2`로 커밋했다(푸시 전).
+- **한 일**:
+  - `combat/duel.ts`: 곰·도적은 같은 편 적이 더 붙지 않고 우리 편이 **많아야 한 사람**이면 대치 전투(둘 이상이면 지도 전투). `duelAlly`가 그 사람을 고르고, `allyFighterKey`가 직업으로 싸움꾼을 고르고, `duelOptions(foe, ally)`가 `ally`·`allyName`(`who`)·`allyBody`·기력 70·출연진 그림(`castFor`)을 넘긴다. 시작 기록 "○○이 곁으로 와 뒤에 선다." `applyDuel(b, foe, start, ally)`: 버티면 다친 몸이 돌아가고(잃은 팔다리 기록), 문턱에서 쓰러졌으면 `npcDie(ally, '○○에게 당해', true)`로 죽는다(지도 전투에서 문턱을 넘은 것과 같다). 몸 되돌리기를 `toBattleBody`·`writeBackBody`로 떼어 주인공과 동료가 같이 쓴다. `DuelView`의 넷째 인자는 `{ heroine, foe, allyCast }`.
+  - `battle/engine.ts`: `BattleOptions.allyBody`(동료 몸, 주인공 `body`와 같은 꼴).
+  - `units/people.ts npcDie`: 셋째 인자 `besidePlayer`(곁에서 봤으면 시야 계산 없이 기록).
+  - `combat/combat.ts`: `startDuel(duelFoe, duelAlly({ allies }))`.
+  - 승률(1000판, 예고 읽기/아무렇게나): 경비병이 곁에 서면 곰 99.5%/91%·도적 99.9%/93%·숲의 왕 99%/46%, 학생·흙꾼이면 곰 86%/4%·도적 97%/12%·숲의 왕 68%/6%. 경비병 동료는 거의 이기게 만든다(조율 거리). 표는 `docs/combat.md`.
+- **확인**: `npm run check` 통과. 테스트: 우리 편 하나면 대치 전투·둘이면 지도 전투·짐승 동료는 지도 전투, `duelAlly`, `allyFighterKey`(경비병·대장장이·늙은 몸), 곁의 경비병과 실제 `startCombat` → 대치 전투에 `ally='guard'`·이름·몸, 다친 동료 몸통·다리 피해가 세계로 돌아감, 쓰러진 동료가 죽고 기록이 남음. 지난 테스트의 "우리 편이 끼면 지도 전투" 기대는 "한 사람이면 대치 전투, 둘이면 지도 전투"로 바꿨다(동작을 바꾼 것).
+- **시뮬**(동료가 죽을 수 있게 되어 돌렸다): 하루 재현 412·413 일치. 30일 412는 인구 75·최소 70·굶는 집 최대 6(30일)·수확 1674, 사망 1·뒤틀림 2로 지난 기록과 같다(대치 전투는 주인공이 싸울 때만 열린다).
+- **남은 단계**: 지팡이 도적·늑대·뒤틀린 자 등 다른 적, 경비병 동료 난이도 조율, 도적과 돈·음식 거래, 몸 바꾸기·의수, 장소별 배경, 곰·도적 큰 그림.
+- **바뀐 파일**: `midas/src/game/combat/{duel,combat}.ts`, `midas/src/game/battle/engine.ts`, `midas/src/game/units/people.ts`, `midas/scripts/test-gameplay.ts`, `midas/docs/{combat,HANDOFF}.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `midas/CLAUDE.md`.
+
+## 같은 날 앞 요약 · 2026-12-13 곰·도적도 대치 전투로 (2단계)
+
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `53a59b2`로 커밋했다(푸시 전).
 - **사용자 요청**: "곰이랑 도적도 대치 전투로 넣어줘". 앞서 정한 "일대일 싸움은 모두 대치 전투로"의 2단계다.
 - **한 일**:
   - 새 `battle/foes.ts`: 적 정보(`FoeProfile`: 이름·부위·능력치·허기 여부·성남·늘 두 번 움직임·항복·행동 고르기·문장). 숲의 왕·곰·도적. 엔진의 `KING`·`KING_PARTS`·숲의 왕 문장을 이리로 옮겼다. `Battle.foe`, `BattleOptions.foe`.

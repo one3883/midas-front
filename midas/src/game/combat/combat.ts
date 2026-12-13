@@ -53,7 +53,7 @@ import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
-import { duelOpen, duelTarget, startDuel } from './duel';
+import { duelAlly, duelOpen, duelTarget, startDuel } from './duel';
 import { armorBonus } from '../rules/weapons';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
@@ -274,10 +274,10 @@ export function combatSides(participants: Unit[], script?: ScriptOpts): { enemie
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   if (CB || P.gone || G.dead || !participants.length) return;
   const { enemies, allies } = combatSides(participants, script);
-  // 대치 전투로 넘기는 싸움 (숲의 왕, 끼어드는 이 없는 곰·도적 일대일): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
+  // 대치 전투로 넘기는 싸움 (숲의 왕, 같은 편이 더 붙지 않는 곰·도적 일대일. 우리 편이 하나면 2번 칸 동료로): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
   const duelFoe = script || duelOpen() ? null : duelTarget(participants, { enemies, allies });
   if (duelFoe) {
-    startDuel(duelFoe);
+    startDuel(duelFoe, duelAlly({ allies }));
     return;
   }
   dropCarriedCorpse(true);

@@ -1,6 +1,7 @@
 // 대치 전투로 넘기기: 마을에서 싸움이 나면 지도 위 칸 전투 대신 다키스트 던전식 대치 화면(battle/)을 연다.
 //
-// 넘기는 싸움: 숲의 왕(1단계), 끼어드는 이(8칸 안 같은 편 적·우리 편·경비) 없는 곰·도적 일대일(2단계).
+// 넘기는 싸움: 숲의 왕(1단계), 같은 편 적이 더 붙지 않는 곰·도적 일대일(2단계).
+// 우리 편(8칸 안 우호 유닛·경비)이 한 사람이면 그 사람이 2번 칸 동료로 함께 들어온다(3단계). 둘 이상이면 지도 전투다.
 // 다른 적은 대치 전투 엔진이 아직 모르므로 지도 전투 그대로다.
 // 적 종류를 엔진(battle/foes.ts)에 하나씩 넣으며 duelTarget이 넘기는 범위를 넓힌다 (docs/combat.md "마을에서 넘어오는 대치 전투").
 //
@@ -17,7 +18,7 @@
 import '../battle/battle.css';
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import type { Foe, PartName } from '../core/types';
+import type { Body, Foe, Npc, PartName } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { dropCarriedCorpse } from '../map/corpses';
@@ -44,13 +45,20 @@ import { armAfterCombat } from './rightArm';
 import { unitAt } from './grid';
 import { baitInBag, banditSurrendered, handleCapturedEnemies, wildlifeFed } from './pacify';
 import { claimKills, type Fighter } from './combat';
+import { castFor } from '../battle/cast';
+import { npcDie, who } from '../units/people';
 
 /** 지금 열린 대치 전투 (없으면 null) */
-let DUEL: { foe: Foe; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
+let DUEL: { foe: Foe; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
 
 /** 대치 화면을 띄우는 곳. 게임은 화면 위에 덮고, 테스트는 화면 없이 바꿔 끼운다 (setDuelView) */
-type DuelView = (battle: BattleOptions, weather: 'clear' | 'rain' | 'snow', onDone: (b: Battle) => void, heroine?: boolean, foe?: Foe) => BattleHandle;
-const domView: DuelView = (battle, weather, onDone, heroine, foe) => {
+type DuelView = (
+  battle: BattleOptions,
+  weather: 'clear' | 'rain' | 'snow',
+  onDone: (b: Battle) => void,
+  extra?: { heroine?: boolean; foe?: Foe; allyCast?: string },
+) => BattleHandle;
+const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast } = {}) => {
   const el = document.createElement('div');
   el.className = 'bt-overlay';
   document.body.appendChild(el);
@@ -60,6 +68,7 @@ const domView: DuelView = (battle, weather, onDone, heroine, foe) => {
     clock: battle.clock!,
     weather,
     heroCast: heroine ? 'heroine' : undefined,
+    allyCast,
     foeArt: foe && duelFoeId(foe) === 'bear' ? mapFoeArt(foe) : undefined,
     world: { battle, onDone },
   });
@@ -138,21 +147,77 @@ export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allie
   if (!isFoeUnit(u) || u.hp <= 0) return null;
   const id = duelFoeId(u);
   if (!id || !duelKinds.includes(id)) return null;
-  if (id !== 'forestKing' && (sides.enemies.length !== 1 || sides.allies.length > 0)) return null;
+  if (id !== 'forestKing' && (sides.enemies.length !== 1 || sides.allies.length > 1 || sides.allies.some(isFoeUnit))) return null;
   return u;
 }
 
-/** 세계의 주인공을 대치 전투 옵션으로 */
-export function duelOptions(foe?: Foe): { battle: BattleOptions; start: DuelStart; heroine: boolean } {
-  const body: BattleOptions['body'] = {};
-  const friendArm = !!P.arm;
+/**
+ * 대치 전투의 2번 칸에 설 동료: 함께 설 우리 편(combatSides)의 첫 사람. 마을 사람만 (짐승 동료는 아직 없다).
+ * 곰·도적은 우리 편이 한 사람일 때만 대치 전투로 넘어오므로 그 사람이고, 숲의 왕은 여럿이면 가장 가까운 사람이다
+ */
+export function duelAlly(sides: { allies: Unit[] }): Npc | null {
+  const a = sides.allies.find((u) => !isFoeUnit(u));
+  return a && !isFoeUnit(a) && !a.isPlayer ? (a as Npc) : null;
+}
+
+/** 마을 사람의 직업에 맞는 대치 전투 싸움꾼 (battle/fighters.ts 키. 출연진 그림도 이 키로 고른다) */
+const ALLY_JOB: Record<string, string> = {
+  영주: 'lord', 대장장이: 'blacksmith', '의수 장인': 'blacksmith', '목수 겸 수레공': 'blacksmith', 재봉사: 'tailor', 의원: 'physician',
+  '방앗간 주인': 'miller', '방앗간 일꾼': 'miller', '여관 주인': 'innkeeper', 조리사: 'innkeeper', 제빵사: 'innkeeper',
+  운반꾼: 'scout', 흙꾼: 'earthWorker', 농부: 'earthWorker', '농사 품꾼': 'earthWorker', 강꾼: 'riverWorker',
+  '숲 사냥꾼': 'forestHunter', '다친 사냥꾼': 'forestHunter', 헌터: 'hunter', '상단 호위': 'hunter', 경비병: 'guard', 경비대장: 'guard',
+  기사: 'knight', 교사: 'teacherKnight', '세금 실무자': 'official', 징세관: 'official', '연방 관리': 'official', '보온석 관리인': 'stoneKeeper',
+  상인: 'merchant', '잡화점 주인': 'merchant', '잡화점 안주인': 'merchant', '무역주 상인': 'merchant', '외지 행상인': 'merchant',
+  '다친 여행자': 'scout', 학생: 'youth', 아이: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'elder',
+};
+export function allyFighterKey(n: Npc): string {
+  if (n.item === '바람통 팔찌') return 'braceletMage';
+  if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
+  if (n.age > 55 && n.job !== '영주' && n.job !== '의원') return 'elder';
+  return ALLY_JOB[n.job] ?? 'youth';
+}
+
+/** 세계 몸 → 대치 전투 부위 (머리·몸통·팔 두 배, 두 다리 합침). friendArm이면 오른팔은 성한 팔로 */
+function toBattleBody(body: Body, friendArm = false): NonNullable<BattleOptions['body']> {
+  const out: NonNullable<BattleOptions['body']> = {};
   for (const [k, n] of ONE) {
-    const p = P.body[n];
-    // 묶인 친구의 팔: 살의 오른팔은 잃었지만 친구가 그 자리에서 싸운다
-    if (k === 'rarm' && friendArm) body[k] = { hp: p.max * SCALE, max: p.max * SCALE };
-    else body[k] = { hp: p.hp * SCALE, max: p.max * SCALE };
+    const p = body[n];
+    out[k] = k === 'rarm' && friendArm ? { hp: p.max * SCALE, max: p.max * SCALE } : { hp: p.hp * SCALE, max: p.max * SCALE };
   }
-  body.legs = { hp: LEGS.reduce((s, n) => s + P.body[n].hp, 0), max: LEGS.reduce((s, n) => s + P.body[n].max, 0) };
+  out.legs = { hp: LEGS.reduce((s, n) => s + body[n].hp, 0), max: LEGS.reduce((s, n) => s + body[n].max, 0) };
+  return out;
+}
+
+/**
+ * 대치 전투 부위 → 세계 몸 (반올림 위로, 0이면 잃음, 다리 피해는 성한 다리부터, 굳은 부위는 그대로).
+ * keepVital이면 머리·몸통이 0이어도 1로 남긴다. 새로 잃은 부위 이름을 돌려준다
+ */
+function writeBackBody(parts: Battle['hero']['parts'], body: Body, keepVital: boolean, friendArm = false): PartName[] {
+  const trans = body.trans ?? {};
+  const before = Object.fromEntries([...ONE.map(([, n]) => n), ...LEGS].map((n) => [n, body[n].hp])) as Record<PartName, number>;
+  for (const [k, n] of ONE) {
+    if (k === 'rarm' && friendArm) continue;
+    if (trans[n]) continue;
+    const p = parts[k];
+    body[n].hp = p.hp <= 0 ? 0 : Math.min(body[n].max, Math.max(1, Math.ceil(p.hp / SCALE)));
+  }
+  let legDmg = LEGS.reduce((s, n) => s + body[n].hp, 0) - Math.max(0, parts.legs.hp);
+  while (legDmg > 0) {
+    // 성한 다리부터 깎는다
+    const n = LEGS.filter((l) => body[l].hp > 0 && !trans[l]).sort((a, c) => body[c].hp - body[a].hp)[0];
+    if (!n) break;
+    body[n].hp--;
+    legDmg--;
+  }
+  if (keepVital) for (const n of ['몸통', '머리'] as const) if (body[n].hp <= 0) body[n].hp = 1;
+  return [...ONE.map(([, x]) => x), ...LEGS].filter((n) => n !== '몸통' && n !== '머리' && before[n] > 0 && body[n].hp <= 0);
+}
+
+/** 세계의 주인공을 대치 전투 옵션으로 */
+export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptions; start: DuelStart; heroine: boolean; allyCast?: string } {
+  // 묶인 친구의 팔: 살의 오른팔은 잃었지만 친구가 그 자리에서 싸운다
+  const friendArm = !!P.arm;
+  const body = toBattleBody(P.body, friendArm);
   const food = Math.min(3, baitInBag().reduce((s, id) => s + countItem(P.inv, id), 0));
   const bandage = Math.min(3, countItem(P.inv, 'cloth'));
   const bracelet = P.bracelet || 0;
@@ -180,13 +245,23 @@ export function duelOptions(foe?: Foe): { battle: BattleOptions; start: DuelStar
     stress,
     armHunger: P.arm ? P.arm.hunger : null,
   };
-  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm }, heroine };
+  let allyCast: string | undefined;
+  if (ally) {
+    // 동료: 직업에 맞는 싸움꾼과 출연진 그림(사람마다 늘 같은 그림), 세계 몸 그대로. 기력은 마을 사람에게 따로 없어 70으로 든다
+    const key = allyFighterKey(ally);
+    battle.ally = key;
+    battle.allyName = who(ally);
+    battle.allyBody = toBattleBody(ally.body);
+    battle.allyStamina = 70;
+    allyCast = castFor(key, ally.gender ?? 'M', ally.id)?.id;
+  }
+  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm }, heroine, allyCast };
 }
 
 const weatherOf = (): 'clear' | 'rain' | 'snow' => (G.weather === '눈' ? 'snow' : G.weather === '비' || G.weather === '폭풍' ? 'rain' : 'clear');
 
 /** 대치 전투를 연다 (combat.ts startCombat이 부른다) */
-export function startDuel(foe: Foe) {
+export function startDuel(foe: Foe, ally: Npc | null = null) {
   if (DUEL) return;
   dropCarriedCorpse(true);
   foe.provoked = true;
@@ -203,19 +278,20 @@ export function startDuel(foe: Foe) {
         ? `${J(foe.name, '이', '가')} 칼을 뽑아 들고 앞을 막아선다. 끼어드는 사람은 없다.`
         : `${J(foe.name, '이', '가')} 바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.`,
   );
-  const { battle, start, heroine } = duelOptions(foe);
+  if (ally) log(`${J(who(ally), '이', '가')} 곁으로 와 뒤에 선다.`);
+  const { battle, start, heroine, allyCast } = duelOptions(foe, ally);
   const clock0 = battle.clock!;
-  DUEL = { foe, handle: { destroy() {} }, clock0, start };
-  DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), heroine, foe);
+  DUEL = { foe, ally, handle: { destroy() {} }, clock0, start };
+  DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), { heroine, foe, allyCast });
 }
 
 /** 끝난 판을 세계로 돌려준다 */
 export function finishDuel(b: Battle) {
   if (!DUEL) return;
-  const { foe, handle, clock0, start } = DUEL;
+  const { foe, ally, handle, clock0, start } = DUEL;
   DUEL = null;
   handle.destroy();
-  applyDuel(b, foe, start);
+  applyDuel(b, foe, start, ally);
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   const mins = Math.max(0, b.clock - clock0);
   for (let i = 0; i < Math.round(mins / 2); i++) combatClock();
@@ -232,27 +308,18 @@ export function finishDuel(b: Battle) {
 }
 
 /** 몸·기력·긴장·오른팔·물건·결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
-export function applyDuel(b: Battle, foe: Foe, start: DuelStart) {
+export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | null = null) {
   const h = b.hero;
-  const before = Object.fromEntries([...ONE.map(([, n]) => n), ...LEGS].map((n) => [n, P.body[n].hp])) as Record<PartName, number>;
   // 몸: 대치 전투 숫자를 세계 크기로 되돌린다. 0이 된 팔은 잃은 것이다(지도 전투와 같다). 굳은 부위는 다치지 않는다
-  for (const [k, n] of ONE) {
-    if (k === 'rarm' && start.friendArm) continue;
-    if (P.body.trans[n]) continue;
-    const p = h.parts[k];
-    P.body[n].hp = p.hp <= 0 ? 0 : Math.min(P.body[n].max, Math.max(1, Math.ceil(p.hp / SCALE)));
-  }
-  let legDmg = LEGS.reduce((s, n) => s + P.body[n].hp, 0) - Math.max(0, h.parts.legs.hp);
-  while (legDmg > 0) {
-    // 성한 다리부터 깎는다
-    const n = LEGS.filter((l) => P.body[l].hp > 0 && !P.body.trans[l]).sort((a, c) => P.body[c].hp - P.body[a].hp)[0];
-    if (!n) break;
-    P.body[n].hp--;
-    legDmg--;
-  }
-  for (const n of ['몸통', '머리'] as const) if (P.body[n].hp <= 0 && b.over !== 'lose') P.body[n].hp = 1;
-  for (const n of [...ONE.map(([, x]) => x), ...LEGS]) {
-    if (n !== '몸통' && n !== '머리' && before[n] > 0 && P.body[n].hp <= 0) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
+  for (const n of writeBackBody(h.parts, P.body, b.over !== 'lose', start.friendArm)) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
+  // 동료: 문턱에서 쓰러졌으면 죽는다(지도 전투에서 문턱을 넘은 것과 같다). 버텼으면 다친 몸 그대로 일과로 돌아간다
+  if (ally && b.ally) {
+    if (b.ally.down) npcDie(ally, `${b.foe.name}에게 당해`, true); // 곁에서 함께 싸웠으니 주인공이 본다
+    else {
+      for (const n of writeBackBody(b.ally.parts, ally.body, true)) log(`${who(ally)}의 ${J(n, '이', '가')} 떨어져 나갔다.`);
+      ally.key = null;
+      ally.path = [];
+    }
   }
   // 기력·긴장·오른팔
   P.stamina = Math.max(0, Math.min(MAX_STAMINA, Math.round((h.stamina / 100) * MAX_STAMINA)));

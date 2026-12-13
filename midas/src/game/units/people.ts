@@ -367,8 +367,8 @@ export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: stri
 }
 
 /** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
-export function npcDie(n: Npc, cause: string) {
-  const witnessed = n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
+export function npcDie(n: Npc, cause: string, besidePlayer = false) {
+  const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
   removeNpc(n);
   deathHook.drop(n, cause);
   G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
