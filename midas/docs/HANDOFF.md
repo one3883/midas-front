@@ -2,7 +2,8 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-13 마을 싸움 → 대치 전투 (1단계: 숲의 왕)
 
-- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `8daeaec` 뒤 커밋 전(아래 두 요약의 일과 함께).
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 아래 두 요약의 일과 함께 `e645494`로 커밋했다.
+- **배포**: main을 `e645494`로 빨리 감기 푸시했고, Vercel 게임 배포가 끝났다(GitHub 상태 success). 지도·`assets.json`은 바뀌지 않아 `deploy:assets`는 돌리지 않았다(전투 그림은 게임 번들에 들어간다). 사용자 요청으로 상대 검토 없이 합쳤다.
 - **사용자 결정**: 마을의 일대일 싸움은 모두 대치 전투 화면으로 넘긴다. 적 종류를 엔진에 하나씩 넣으며 넓힌다. 1단계는 숲의 왕(엔진이 아는 유일한 적). `CLAUDE.md`(두 사본) 게임 설계 결정 줄에 적었다.
 - **한 일**:
   - 새 `combat/duel.ts`: `duelTarget`(숲의 왕 하나·사람 모습·대본 판 아님), `duelOptions`(세계 몸 두 배·다리 합침·기력·긴장·방어구 갑옷·먹이·천·팔찌·지팡이·오른팔 굶주림), `startDuel`(G.paused, 게임 위 `.bt-overlay`), `finishDuel`·`applyDuel`(몸 되돌리기·잃은 팔다리·쓴 물건·흐른 시간 `combatClock`·결과: 핵/숨만 쉼/물러남/네 걸음 달아남/짐=죽음), `setDuelView`(테스트용 화면 바꿔 끼우기).
