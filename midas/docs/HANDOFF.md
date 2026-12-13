@@ -1,6 +1,55 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-13 하루 정리 (다음 세션은 여기서 시작)
+## 다음 AI가 먼저 읽을 요약 · 2026-12-13 마을 싸움 → 대치 전투 (1단계: 숲의 왕)
+
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `8daeaec` 뒤 커밋 전(아래 두 요약의 일과 함께).
+- **사용자 결정**: 마을의 일대일 싸움은 모두 대치 전투 화면으로 넘긴다. 적 종류를 엔진에 하나씩 넣으며 넓힌다. 1단계는 숲의 왕(엔진이 아는 유일한 적). `CLAUDE.md`(두 사본) 게임 설계 결정 줄에 적었다.
+- **한 일**:
+  - 새 `combat/duel.ts`: `duelTarget`(숲의 왕 하나·사람 모습·대본 판 아님), `duelOptions`(세계 몸 두 배·다리 합침·기력·긴장·방어구 갑옷·먹이·천·팔찌·지팡이·오른팔 굶주림), `startDuel`(G.paused, 게임 위 `.bt-overlay`), `finishDuel`·`applyDuel`(몸 되돌리기·잃은 팔다리·쓴 물건·흐른 시간 `combatClock`·결과: 핵/숨만 쉼/물러남/네 걸음 달아남/짐=죽음), `setDuelView`(테스트용 화면 바꿔 끼우기).
+  - `combat/combat.ts startCombat` 맨 앞에서 넘긴다. `ui/input.ts`·`main.ts`가 `duelOpen()`이면 입력·멈춤 풀기를 막는다.
+  - `battle/engine.ts` 옵션: `body`·`armorBonus`·`items`·`extraSkills`·`stress`·`armHunger`(null이면 분사 빠짐), `Battle.heroSkills`. 시험장 기록 지문은 그대로다.
+  - `battle/view.ts`: `world` 모드(끝 카드 [돌아가기] 하나, 음악 없음, 키를 게임에 넘기지 않음), `BattleHandle.destroy`. 시험장 전용 전체 규칙은 `battle/battle-page.css`로 뺐다.
+  - 여자 주인공(자유 시작)은 예전 여주인공 칼 그림, 남자 주인공은 봉·분사 그림.
+- **확인**: `npm run check` 통과. 테스트: 숲의 왕 싸움이 지도 전투 대신 대치 전투로 열리고 돌아가면 시계가 싸운 만큼 간다, 넘기는 조건, 옵션 바꾸기(몸·다리·물건·팔찌·친구 팔·여자 주인공), 되돌리기(몸통·잃은 팔·다리·물건·긴장·굶주림·달래기·달아나기·이기기). 헤드리스 Edge로 게임 페이지(:5199) 위에 대치 화면을 띄워 한 판을 끝까지 눌러 이기고 [돌아가기]로 세계로 돌아오는 것까지 봤다(시계 06:00→06:44, 기력 72).
+- **시뮬**(싸움 피해 규칙이 바뀌어 돌렸다): 하루 재현 412·413 일치. 30일 412는 인구 75·최소 70·굶는 집 최대 6(30일)·수확 1674, 사망 1·뒤틀림 2로 지난 기록과 같다(숲의 왕 싸움은 주인공만 하므로 관찰 시뮬에 닿지 않는다).
+- **남은 단계**: ① 다른 적(곰·도적·늑대·뒤틀린 자 등)을 엔진에 넣기 → `duelTarget` 넓히기, ② 근처 동료 합류(2번 칸), ③ 말 걸기·제압·협상 결과를 세계에 잇기, ④ 몸 바꾸기·의수, ⑤ 장소별 배경(`prompts-backgrounds.md` 그림을 받은 뒤).
+- **바뀐 파일**: `midas/src/game/combat/{duel(새),combat}.ts`, `midas/src/game/battle/{engine,view,main}.ts`, `battle.css`, `battle-page.css`(새), `midas/src/game/{main,ui/input}.ts`, `midas/scripts/test-gameplay.ts`, `midas/docs/{combat,HANDOFF}.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `midas/CLAUDE.md`.
+
+## 같은 날 앞 요약 · 2026-12-13 남자 주인공과 오른팔 분사 (대치 전투 시험장)
+
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `8daeaec` 뒤 커밋 전(아래 동료 작업과 함께).
+- **한 일**: 사용자가 준 남자 주인공 그림 5장(공격·맞음·분사 쏘기·내려찍기·돌진)을 넣고, 오른팔 기술을 대치 전투 엔진에 넣었다.
+  - 그림: 원본은 `art/combat/hero/src/`(`.gitignore`), 오린 그림은 `art/combat/hero/hero-m-01-*.png`(`cutout-art.mjs --height 900`).
+  - `battle/fighters.ts protagonist`: 봉 기술 + 오른팔 4가지(분사 돌진·팔 내려찍기·분사 쏘기·분사 비행). 팔찌 없음.
+  - `battle/engine.ts`: `ARM_SKILLS`·`ARM`·`armDisobey`, `Battle.arm`(굶주림), `HeroState.airborne`, 새 사건 `air`·`arm`. 규칙은 지도 전투 `combat/rightArm.ts`와 같다(쓸 때 +12, 60부터 차례마다 몸통 1, 100이면 멈춤, `10+굶주림/4`% 말 안 들음). 오른팔이 없는 싸움꾼은 난수 순서·기록이 예전 그대로다.
+  - `battle/view.ts`: 기본 주인공이 남자 주인공(`?hero=heroine`이면 예전 여주). 기술별 치는 그림, 맞는 그림, 비행 중 떠오름(`.airborne`), 얼굴은 `portraits/src/player.png`, 오른팔 굶주림 줄. `icons.ts`에 분사 그림 4개.
+  - `battle/autoplay.ts`: 남자 주인공은 굶주림 48 아래에서만 돌진·내려찍기를 쓴다.
+- **덧붙임 · 마을 전투 배경 프롬프트**: `art/combat/prompts-backgrounds.md`. 장소 10곳(성 안 4·성 밖 6), `--ar 8:3`, 옆에서 본 눈높이 구도에 아래 4분의 1은 빈 바닥, 사람 없음, 흐린 낮(시간·날씨는 게임이 덮음). 받은 그림은 `art/combat/bg/bg-<이름>.png`. 게임에 잇는 일은 그림을 받은 뒤 한다.
+- **확인**: `npm run check` 통과. 새 테스트: 오른팔은 남자 주인공만, 기력 안 씀, 굶주림 +12, 말 안 들으면 굶주리지 않음, 쏘기가 밀어냄, 굶주림 100·부서진 팔·묶인 다리, 비행 중 내려찍기·휩쓸기가 안 닿고 다음 차례에 내려섬, 60부터 몸통 갉아먹음, 같은 시드 같은 기록. 헤드리스 Edge로 `battle.html?seed=7` 화면을 봤다(움직이는 연출은 눈으로 보지 못했다). 세계 규칙과 상관없어 시뮬은 돌리지 않았다.
+- **승률**(1000판): 예고 읽기 57.9%(여주) → 61.3%(남주), 나무 관 먼저 72.8% → 73.1%. 표는 `docs/combat.md` "오른팔 분사".
+- **사용자에게 물어볼 것**: 오른팔 굶주림을 싸움 중에 달랠 길(먹이를 팔에 주기)을 넣을지. 분사 비행 그림이 따로 없어 돌진 그림을 빌린다. 비행 그림을 뽑을지.
+- **바뀐 파일**: `midas/src/game/battle/{engine,fighters,view,autoplay,icons}.ts`, `battle.css`, `midas/scripts/test-gameplay.ts`, `midas/.gitignore`, `midas/art/combat/hero/`(새), `midas/art/combat/prompts-backgrounds.md`(새), `midas/docs/{combat,HANDOFF}.md`, `ARCHITECTURE.md`.
+
+## 같은 날 앞 요약 · 2026-12-13 대치 전투에 동료 한 명 (2번 칸)
+
+- **덧붙임 · 주인공 초상화 바꿈(사용자 요청)**: 사용자가 준 그림(2048px)을 2분의 1로 줄여 `art/portraits/src/player.png`(1024px)로 넣고 `ui/portrait.ts playerPortraitUrl`이 가리키게 했다. `src/`는 주민 초상화 묶음에서 빠지는 폴더라 주민 배정은 그대로다. 전투 화면 아래 판의 주인공 얼굴도 이제 이 그림이다(남자 주인공일 때).
+- **덧붙임 · 주인공 기술 동작 프롬프트**: `node scripts/gen-hero-skill-prompts.mjs` → `art/combat/prompts-hero-skills.md`. 여주인공(편집 칸 `heroine-idle.png`, 칼)과 남자 주인공 `hero-m-01`(편집 칸 `idle/주인공.png`, 긴 나무 막대)에게 기술 12가지(기본 공격·내려치기·찌르고 빠지기·파고들기·바람통 팔찌·먹이 투척·응급 지혈·말 걸기·막기·숨 고르기·물러서기·도망치기). 두 사람 모두 피격 1장(`-hit`, 오른쪽에서 맞아 왼쪽으로 밀리되 적을 본 채, 피·상처 없음)을 더 뽑는다. 남자 주인공은 오른팔(뒤틀린 친구, 제트점토) 기술 4장을 더 뽑는다: 분사 돌진·내려찍기(`combat/rightArm.ts`에 있음), 분사 비행·분사 쏘기(사용자 요청. 쏘기는 손바닥에서 곧은 분사 줄기를 쏜다. 대치 전투 엔진에는 아직 없음). 제트점토 분사는 재질 자체의 하늘빛이라 팔 기술 프롬프트만 `--no glow`를 뺐다. 새 초상화의 팔에 보이는 하늘빛도 이 제트점토 빛이다. 힘 조절은 그림 없음, 다가가기는 파고들기 그림을 빌린다. 받은 그림은 `art/combat/hero/`. 화면에 기술별 그림을 잇는 일은 그림을 받은 뒤 한다.
+- **덧붙임 · 공격 그림 프롬프트**: `node scripts/gen-attack-prompts.mjs` → `art/combat/prompts-attack.md`(출연진 61명마다 한 줄). 대기 때와 같은 v9 방식이고, 스타일 칸은 여주 **공격** 그림, 편집 칸은 그 사람의 대기 원본이다. 동작은 `fighters.ts` 기술에 맞췄다(재봉사·의원·상인 등은 단검 긋기, 경비병 창, 사냥꾼·길잡이 활, 강꾼 돌 팔뚝, 마법사는 빛나지 않는 유물·얼음 손톱). 받은 그림은 `art/combat/attack/<id>-attack.png`(왼쪽을 보면 `_L`)로 모은다. 게임에 잇는 일(오리기·`castArt`에서 공격 그림 쓰기)은 그림을 받은 뒤 한다. 휩쓸기는 이제 2번 칸까지 닿는다(사용자 결정).
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 오늘 앞 작업은 `8daeaec`로 커밋했다(원본 `art/combat/idle`은 `.gitignore`로 뺐다). 이번 동료 작업은 커밋 전이다.
+- **한 일**: 시험장에 동료 한 명을 주인공 뒤 칸에 세운다(사용자 결정: 동료 한 명, 2번 칸, 플레이어가 직접 고름). `battle.html?ally=<출연진 id>`(예: `?ally=guard-f-01`, `?hero=knight-f-01&ally=forestHunter-m-01`).
+  - `battle/engine.ts`: `Battle.ally`·`allyFighter`, `Side`에 `ally`, `Who`·`memberOf`·`profileOf`·`distOf`·`actor`·`allyUp`. 동료는 한 걸음 더 멀고 대열 행동(다가가기·물러서기·도망·파고들기·찌르고 빠지기)을 못 한다. 내려찍기는 1번만, 뿌리는 둘 중 하나(반반), 휩쓸기·땅울림은 둘 다(휩쓸기가 2번까지 닿는 것은 사용자 결정). 긴장은 사람마다, 성남·지침·부위 부숨은 둘 다. 동료가 문턱에서 못 버티면 `down`으로 빠지고 주인공 긴장 +15, 싸움은 이어진다. 사건 `stress`·`frost`에 `who`, 새 사건 `down`.
+  - 동료가 없으면 난수 순서와 기록이 예전과 같다(동료 순서 주사위는 주인공·숲의 왕 다음에 굴린다). 기존 기록 지문 테스트가 그대로 통과한다.
+  - `battle/view.ts`·`battle.css`·`main.ts`: 동료 그림(조금 작게), 발밑 판, 순서 줄 이름, 아래 왼쪽 판은 고를 차례인 사람과 "1번"/"2번 · 동료" 표, 쓰러지면 어둡게.
+  - `battle/autoplay.ts allyMove`: 자동 플레이에서 동료 차례는 지혈 → 숨 고르기 → 닿는 공격 → 막기.
+- **확인**: `npm run check` 통과(타입·린트·테스트). 새 테스트: 혼자면 ally 없음, 휩쓸기는 둘 다 침, 거리 한 걸음 더(멀리가 끝), 대열 행동 없음, 망치는 2번에서 안 닿고 창은 닿음, 동료 차례 기력은 동료 것, 내려찍기는 주인공만·땅울림은 둘 다(시드 1~20), 뿌리가 동료를 감으면 끌려가지 않음, 동료가 쓰러져도 지지 않고 순서에서 빠짐, 동료 판도 같은 시드 같은 기록. 헤드리스 Edge로 `?seed=7&ally=guard-f-01`, `?seed=3&ally=forestHunter-m-01&hero=knight-f-01` 화면을 봤다. 세계 규칙과 상관없어 시뮬은 돌리지 않았다.
+- **승률**(`docs/combat.md` 7장 "동료" 표, 휩쓸기가 2번까지 닿은 뒤): 혼자 57.9% → 경비병과 98.4%, 숲 사냥꾼과 99.9%, 지팡이 마법사와 67.0%, 닿지 않는 대장장이·학생과 69%쯤. 휩쓸기 전(99.3%·100%)과 거의 같다. 닿는 동료가 있으면 싸움이 5라운드 안에 끝나서다.
+- **사용자에게 물어볼 것**:
+  - 휩쓸기를 2번까지 닿게 해도 닿는 동료와 함께면 98% 넘게 이긴다. 숲의 왕 체력을 동료 수에 맞춰 늘릴지, 그대로 둘지.
+  - 쓰러진 동료가 산 것인지(실제 게임에 꽂을 때 정함).
+  - 다음 단계: 자리 바꾸기(1·2번 맞바꾸기, 다키스트 던전식), 동료 지혈을 주인공에게 쓰기, 동료 둘 이상(3·4번 칸).
+- **바뀐 파일**: `midas/src/game/battle/{engine,view,autoplay,main}.ts`, `battle.css`, `midas/scripts/test-gameplay.ts`, `midas/docs/{combat,HANDOFF}.md`, `ARCHITECTURE.md`(시험장 줄에 `?ally`).
+
+## 같은 날 앞 요약 · 2026-12-13 하루 정리
 
 - **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 오늘 한 일은 한 커밋으로 올렸다(사용자 결정: 오린 `art/combat/cast`(26MB)는 넣고, 원본 `art/combat/idle`(49MB)은 `midas/.gitignore`로 빼서 각자 PC에 둔다. 다른 PC에서 출연진을 다시 오리려면 원본을 따로 받아야 한다). git stash·reset을 쓰지 말 것.
 - **오늘 한 일(아래 "같은 날 앞 요약"들에 자세히)**:
@@ -15,7 +64,7 @@
 - **승률(자동 플레이 1000판, 기력 70)**: 주인공 예고 읽기 57.9%·나무 관 먼저 72.8%·달래기 93.1%(기력 25면 49.0%·52.8%). 직업별은 `docs/combat.md` 7장 표(기사·영주·교사 85~98%, 헌터·경비병·숲 사냥꾼·길잡이·강꾼 41~73%, 연장 직업·마법사 9~11%, 서툰 직업 1~4%, 달래기 93~99%). 아래 옛 요약의 "68%·77%"는 기술 성격을 넣기 전 숫자다.
 - **사용자에게 물어볼 것(아직 안 정함)**:
   - 성별이 애매한 출연진 8장(`cast.json`의 `check: '성별 확인'`): knight-f-03, knight-m-01, forestHunter-m-01, frostMage-f-01, wandMage-m-01, hunter-m-01, stoneKeeper-m-01, stoneKeeper-m-02. 틀리면 `cast.json`의 gender와 id를 고치고 `node scripts/build-cast.mjs`를 다시 돌린다(테스트가 id 모양을 본다).
-- **다음 전투 단계(사용자 결정)**: 동료와 함께 싸우기(시험장에서 주인공 옆 2~4번 칸에 마을 사람이 선다). 마을 사람끼리 싸움·실제 게임 전투(`combat/`)에 꽂기는 그 뒤다. 꽂을 때는 CLAUDE.md "지도 위 SRPG" 문장도 고친다.
+- **다음 전투 단계(사용자 결정)**: 동료와 함께 싸우기 → 첫 단계(동료 한 명, 2번 칸)는 위 요약에서 했다. 마을 사람끼리 싸움·실제 게임 전투(`combat/`)에 꽂기는 그 뒤다. 꽂을 때는 CLAUDE.md "지도 위 SRPG" 문장도 고친다.
 - **사용자 쪽 할 일(그림)**:
   - 아직 그림이 없는 직업: **농부(가장 급함, 마을에 가장 많음)**, 공방 장인, 운반꾼, 성벽 파수꾼, 학자. `prompts-all.md`에 줄이 있다. 받으면 `art/combat/idle/`에 넣고 `cast.json`에 한 줄 더한 뒤 `build-cast.mjs`. 이 직업들은 `fighters.ts`에 정보가 없어 지금은 주인공 능력치로 싸우므로, 그림을 넣을 때 싸움꾼 정보도 함께 만든다.
   - 한쪽 성별뿐인 직업이 많다(기사·의원·재봉사·여관·학생·경비병 등 여자만).
@@ -1364,7 +1413,7 @@
   - *그다음 작업 · 곳간·궤짝·숨긴 자리와 도둑 · 설계 Claude, 구현 Gemini*: 지시서 [gemini-storage-handoff.md](gemini-storage-handoff.md). 배부름 작업 뒤에 한다. 집 안 가구(자루·통 = 곳간, 궤짝·옷장 = 궤짝)를 살림 자리로 쓰고, 주인공 몫 궤짝·숨긴 자리·자물쇠(대장장이)를 더하며, 도둑은 먹을 것(빵·고기)을 먼저 노리고 그 자리까지 걸어가 뒤진다. 이번엔 마을 시뮬레이션 결과가 바뀌는 게 맞으므로, 전후 30일·1,000일을 비교해 무너지지 않는지만 본다.
     - 사용자 결정 추가: **도둑은 훔친 것을 실제로 손에 들고**(빵·고기·돈까지 `n.carry`) 그 모습으로 자기 집까지 걸어가 **자기 집 곳간(돈은 궤짝) 칸에 닿아서야** 넣는다. 가다가 죽거나 뒤틀리면 그 자리에 떨어뜨린다. 지시서 5장 "훔친 것은 실제로 들고 간다".
   - *지도 이름*: 움막에 사는 동안 [지도]에 "움막" 대신 "내 집"(`rules/wayfinding.ts mapPlaceLabel`, 테스트 14번 문자열도 고침).
-  - *주인공 초상화 고정 (사용자 결정)*: 성별과 상관없이 `art/portraits/src/10.png`(원본 1024px) 하나. [ui/portrait.ts](../src/game/ui/portrait.ts) `playerPortraitUrl`. 예전 주인공 그림 두 장(`PLAYER_PORTRAIT_FILES`)은 주민 그림 묶음에 섞이지 않게 계속 뺀다(넣으면 주민 초상화 배정이 바뀐다).
+  - *주인공 초상화 고정 (사용자 결정)*: 성별과 상관없이 `art/portraits/src/player.png`(1024px) 하나(2026-12-13에 사용자가 준 그림으로 바꿈, 예전 그림 `10.png`는 남겨 둠). [ui/portrait.ts](../src/game/ui/portrait.ts) `playerPortraitUrl`. 예전 주인공 그림 두 장(`PLAYER_PORTRAIT_FILES`)은 주민 그림 묶음에 섞이지 않게 계속 뺀다(넣으면 주민 초상화 배정이 바뀐다).
   - *용어 바꾸기(5장) 코드 쪽 끝 · Claude · 커밋됨(`47a43de`)*: `src/game` 화면 문자열의 "변환"을 새 용어로 바꿨다(15개 파일 40곳). 기술 이름 [온몸 바꾸기](`combat/ai.ts`), 전투 기록(`combat/combat.ts`), 메뉴 [몸 바꾸기]·[수첩: 몸 바꾸기]·"바꾸다 실수할 위험"(`ui/panels.ts`), 아이템 "재질 조각", 프롤로그 수첩 `[세 단계]`와 수업 문장(`prologue/ch3.ts`), 그 밖의 로그·사연. 일부러 남긴 것: 인물이 제도를 부르는 "헌신" 3곳(`ai.ts` "헌신해!", `judgment.ts`·`world.ts` "헌신 명령"), 그림 폴더 이름 `portrait.ts` "마법사 · 냉기 변환". 수첩은 문장째 저장하므로, 옛 저장을 불러오면 `prologue/ch3.ts renameOldNote()`가 새 문장으로 고친다(`save.ts`). `data/` JSON에는 남은 곳이 없다. 문자열은 TypeScript 파서로 주석을 빼고 찾았다. 확인: `tsc -b`, `eslint`, `npm test` 1~23번.
   - *다음 할 일 후보*: ① (끝) **사용자 결정: 설정 문서(`worldbuilding.md`·`combat.md`·`relic-design.md`)의 "변환" 문장은 바꾸지 않는다.** 새 용어는 화면과 대사에만 쓴다 ② 브라우저에서 대사·말풍선이 너무 잦지 않은지 눈으로 보기(말풍선은 이제 떠올릴 상황이 없어도 마을 일 이야기를 하므로 전보다 자주 뜬다). **사용자 결정(2026-12-07): 집이 떠나는 실제 사건은 만들지 않는다.** `leavingWest`는 그대로 두고, `leaving` 대사는 배경 이야기로만 쓴다.
   - *이동 속도 (이번 세션 마지막에 고침)*: ① 밭일·기다리기로 턴이 일찍 끝날 때 남은 1초치 걸음을 한 프레임에 몰아 걸어 NPC가 몇 칸씩 미끄러지던 버그. [world.ts](../src/game/world.ts) `step()`이 `quickTurn`으로 [rules/movement.ts](../src/game/rules/movement.ts) `dropWalking()`을 부른다. `act(n)`·잠·시뮬레이션은 예전처럼 몰아 걷는다. ② 스페이스·E를 누르고 있으면 키 반복(초당 ~30회)으로 턴이 폭주하던 것. [ui/input.ts](../src/game/ui/input.ts) `REPEAT_GAP = 250`ms마다 한 번만 받는다. ③ 주인공 걸음 `PLAYER_STEP_MS` 200 → 170ms. 브라우저에서 눈으로 확인은 아직 못 했다.

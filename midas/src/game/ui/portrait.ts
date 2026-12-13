@@ -43,8 +43,8 @@ type PoolKey =
   | 'merchantNpc'
   | 'farmer';
 
-/** 주인공 초상화는 성별과 상관없이 art/portraits/src/10.png 하나로 고정한다 (사용자 결정 2026-12-07) */
-import playerPortraitUrl from '../../../art/portraits/src/10.png';
+/** 주인공 초상화는 성별과 상관없이 art/portraits/src/player.png 하나로 고정한다 (사용자 결정 2026-12-07, 그림은 2026-12-13에 바꿈. 예전 그림은 src/10.png) */
+import playerPortraitUrl from '../../../art/portraits/src/player.png';
 
 const rawPortraitUrls = import.meta.glob(
   [

@@ -31,3 +31,5 @@ public/fonts/*.bin
 
 # 전투 출연진 원본(미드저니 대기 그림, 49MB). 오린 art/combat/cast만 올린다. 원본은 각자 PC에 둔다
 /art/combat/idle/
+# 남자 주인공 전투 그림 원본(미드저니). 오린 art/combat/hero/*.png만 올린다
+/art/combat/hero/src/

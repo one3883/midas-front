@@ -53,6 +53,7 @@ import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
+import { duelOpen, duelTarget, startDuel } from './duel';
 import { armorBonus } from '../rules/weapons';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
@@ -234,6 +235,12 @@ function canFight(u: Unit): boolean {
  */
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   if (CB || P.gone || G.dead || !participants.length) return;
+  // 대치 전투로 넘기는 싸움 (지금은 숲의 왕 일대일): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
+  const duelFoe = script || duelOpen() ? null : duelTarget(participants);
+  if (duelFoe) {
+    startDuel(duelFoe);
+    return;
+  }
   dropCarriedCorpse(true);
   const near = (u: Unit, list: { x: number; y: number }[]) => list.some((m) => cheb(u, m) <= JOIN_RANGE);
   // 대본 전투면 아무도 끼어들지 않는다 (합류 후보를 비운다)

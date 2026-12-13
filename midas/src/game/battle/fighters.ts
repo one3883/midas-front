@@ -55,6 +55,19 @@ export const FIGHTER_PROFILES = {
     items: { food: 2, bracelet: 1, bandage: 2, wand: 0, nails: 0 },
     skills: [...sword, 'bracelet', ...support],
   },
+  // 남자 주인공 (출연진 hero-m-01, 전투 그림 art/combat/hero/): 긴 나무 봉을 쥐고, 오른팔은 묶인 뒤틀린 친구(제트점토)다
+  protagonist: {
+    name: '주인공', ...HERO, parts: body([10, 24, 10, 10, 12]), staminaMax: 100,
+    items: { food: 2, bracelet: 0, bandage: 2, wand: 0, nails: 0 },
+    skills: [...sword, 'jetDash', 'jetSlam', 'jetShot', 'jetFly', ...support],
+    labels: {
+      slash: { name: '봉 휘두르기', desc: '붙어서 긴 나무 봉으로 노린 부위를 친다. 잘 맞고 기력이 적게 든다.' },
+      cleave: { name: '봉 내려치기', desc: '봉을 높이 들어 온몸으로 내려친다. 부위를 부수기 좋지만 잘 빗나가고 기력이 많이 든다.' },
+      thrust: { name: '봉 찌르고 빠지기', desc: '봉 끝으로 갑옷 틈을 찔러 그 부위 갑옷을 1 깎고 한 걸음 물러선다.' },
+      lunge: { desc: '거리를 단숨에 좁히며 봉을 올려친다. 끝나면 붙음.' },
+      guard: { name: '봉 세워 막기' },
+    },
+  },
   lord: profile('영주', [8, 96, 16, 17], body([13, 30, 12, 12, 15], { head: 1, torso: 2 }), sword),
   elder: profile('옛 세대', [2, 55, 2, 2], body([8, 19, 7, 7, 8]), ['slash'], {
     staminaMax: 70,

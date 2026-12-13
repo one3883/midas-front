@@ -21,6 +21,11 @@ const P: Record<HeroActId, string> = {
   advance: '<path d="M5 16 H25 M19 9 L26 16 L19 23"/><path d="M5 25 H11"/>',
   retreat: '<path d="M27 16 H7 M13 9 L6 16 L13 23"/><path d="M21 25 H27"/>',
   flee: '<path d="M21 5 V27 H27 V5 Z"/><path d="M4 16 H16 M12 12 L16 16 L12 20"/>',
+  // 오른팔 분사: 주먹과 뿜어지는 점토 줄기
+  jetDash: '<path d="M18 11 H25 L28 16 L25 21 H18 Z"/><path d="M14 13 H4 M14 16 H2 M14 19 H6" stroke-dasharray="2 2"/>',
+  jetSlam: '<path d="M11 14 H21 V22 L16 26 L11 22 Z"/><path d="M13 11 V3 M16 11 V5 M19 11 V3" stroke-dasharray="2 2"/><path d="M5 28 H27"/>',
+  jetShot: '<path d="M4 11 H11 V21 H4 Z"/><path d="M11 16 H28 M11 13 L28 10 M11 19 L28 22" stroke-dasharray="3 2"/>',
+  jetFly: '<path d="M10 4 C10 10 22 10 22 4 M16 9 V17"/><path d="M12 20 V28 M16 20 V30 M20 20 V28" stroke-dasharray="2 2"/>',
 };
 
 export const skillIcon = (id: HeroActId) =>

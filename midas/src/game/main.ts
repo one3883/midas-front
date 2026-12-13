@@ -31,6 +31,7 @@ import { sleepRunTick } from './player/sleepRun';
 import { joyWalk } from './ui/joystick';
 import { initIcons } from './render/sprites';
 import { CB, startCombat } from './combat/combat';
+import { duelOpen } from './combat/duel';
 import { attackCommand, move } from './player/actions';
 import { moveHint, render } from './render/render';
 import { movementView } from './units/npcAI';
@@ -104,7 +105,7 @@ function update() {
   try {
     // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
     // 이게 남아 있으면 전투 밖에서만 조이스틱·누르기로 걷지 못한다
-    if (G.paused && !dialogOpen() && !CB && !storeOpen() && !limbShopOpen() && !fishingMinigameOpen()) G.paused = false;
+    if (G.paused && !dialogOpen() && !CB && !duelOpen() && !storeOpen() && !limbShopOpen() && !fishingMinigameOpen()) G.paused = false;
     // 잠자는 중: 이 프레임에 밤을 조금 흘리고 그리기만 한다 (걷기·시계는 쉰다. player/sleepRun.ts)
     if (sleepRunTick()) {
       render();
