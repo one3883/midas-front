@@ -6,7 +6,7 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
 import { B, firstOpenFloor, fishHouse, generalStore, hideout, houses, lodgeH, parentsH, pass, pillarH, prostheticH, wizardH } from '../map/map';
-import { addChronicle } from '../village/chronicle';
+import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
@@ -375,7 +375,9 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   if (witnessed) log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
   for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
-  addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [B.indexOf(n.home)] });
+  const homeIdx = B.indexOf(n.home);
+  const causeId = findPersonalCause(n.id, homeIdx)?.id;
+  addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId });
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();
   const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;

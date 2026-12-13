@@ -111,7 +111,7 @@ import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitSlander, emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { emitSlander, emitWitnessedRumor, idleRumor, morningGossipFor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
@@ -551,9 +551,12 @@ G.tick = 4;
 stepArtisanMoodTick();
 assert.ok(glowers.some((g) => g.n === smith), '제작 중 장인 위치에서 재질 형광빛이 나와야 함');
 G.mins = mood1.craftUntil!;
+const smithEvent = addChronicle({ kind: 'other', text: 'smith event', who: [smith.id] });
+addChronicle({ kind: 'noStone', text: 'smith household arrears', houses: [B.indexOf(smith.home)] });
 stepArtisanMoodTick();
 assert.equal(P.excalibur, 1, '대장장이 제작 완료 시 엑스칼리버를 받아야 함');
 assert.ok(G.craftedRelics.excalibur?.maker === smith.name);
+assert.deepEqual(G.craftedRelics.excalibur?.history, [smithEvent.text]);
 assert.ok(attacksOf(pDummy).some((a) => a.n === '엑스칼리버 일격'), '엑스칼리버 장착 시 전용 전투 스킬 해금');
 
 const tailor = G.npcs.find((n) => n.job === '재봉사')!;
@@ -1530,10 +1533,14 @@ sleeper!.y = pHomeAfterLoad.floors[0][1];
 thief!.x = houseSpots(pHomeAfterLoad).chest[0];
 thief!.y = houseSpots(pHomeAfterLoad).chest[1];
 thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+const thiefArrears = addChronicle({ kind: 'noStone', text: 'thief arrears', houses: [B.indexOf(thief!.home)] });
+addChronicle({ kind: 'noStone', text: 'victim arrears', houses: [pHomeIdx] });
 for (let i = 0; i < 10 && thief!.theft; i++) stepTheft(thief!, stepCell, 1);
 assert.equal(thief!.theft, null, '자는 어른이 깨면 도둑질이 즉시 중단되어야 함');
 assert.ok((thief!.jailedUntil ?? 0) > G.mins, '깨어난 식구에게 잡혀 감옥에 가야 함');
 assert.equal(pHomeAfterLoad.chest.money, 10, '잡히면 돈이 줄지 않아야 함');
+assert.equal(G.chronicle.at(-1)?.kind, 'theft');
+assert.equal(G.chronicle.at(-1)?.causeId, thiefArrears.id, '도둑질 적발은 도둑이 사는 집의 보온석 체납과 이어져야 함');
 
 // 9.6 + 9.9 + 9.7: 앞에서 가져간 게 있으면 숨긴 자리는 건드리지 않고, 들고 문->곳간 칸까지 가서 넣으며, 아침 알림이 뜬다
 resetThief();
@@ -3031,22 +3038,58 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.chronicle.length, 0, '새 게임은 연대기가 비어 있어야 함');
   const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '현자' && !n.outsider);
   const ca = ppl[0];
-  const cb = ppl.find((n) => n.home !== ca.home)!;
+  const cb = ppl.find((n) => n.home !== ca.home && ppl.some((m) => m !== n && m.home === n.home))!;
+  const cbKin = ppl.find((n) => n !== cb && n.home === cb.home)!;
+  const cc = ppl.find((n) => n.home !== ca.home && n.home !== cb.home)!;
+  const listener = ppl.find((n) => n.home !== ca.home && n.home !== cb.home && n.home !== cc.home)!;
   const cHouse = B.indexOf(ca.home);
-  const e1 = addChronicle({ kind: 'noStone', text: `${ca.home.name} 집이 냉골에서 밤을 났다.`, who: family(ca.home).map((m) => m.id), houses: [cHouse] });
-  const e2 = addChronicle({ kind: 'theft', text: `${ca.name}이(가) 도둑질하다 붙잡혔다.`, who: [ca.id] });
-  assert.equal(e2.causeId, e1.id, '같은 집 사람의 일은 앞선 일과 원인으로 이어져야 함');
-  const e3 = addChronicle({ kind: 'brawl', text: `${ca.name}와 ${cb.name}가 몸싸움을 했다.`, who: [ca.id, cb.id] });
-  assert.equal(e3.causeId, e2.id);
+  ensureNpcRel(cbKin, ca.id, ca.name)!.score = -28;
+  cbKin.life!.ties = cbKin.life!.ties.filter((tie) => tie.targetId !== ca.id || tie.kind !== '원수');
+  ensureNpcRel(ca, cb.id, cb.name)!.score = -45;
+  ensureNpcRel(cb, ca.id, ca.name)!.score = -30;
+  ca.tr.자기보호 = 20;
+  const [lo, hi] = [ca.id, cb.id].sort((a, b) => a - b);
+  while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(ca.id, cb.id, G.mins + 211) >= 0.45) G.mins++;
+  assert.equal(maybeConflictInEncounter(ca, cb, '장터 앞'), 'brawl');
+  const brawl = G.chronicle.find((e) => e.kind === 'brawl')!;
+  const feud = G.chronicle.find((e) => e.kind === 'feud')!;
+  assert.ok(brawl && feud);
+  assert.equal(feud.causeId, brawl.id, '원수 집안은 바로 앞 몸싸움과 이어져야 함');
+
+  G.mins += 1440;
+  const otherBrawl = addChronicle({ kind: 'brawl', text: 'A-C brawl', who: [ca.id, cc.id], houses: [cHouse, B.indexOf(cc.home)] });
+  assert.equal(otherBrawl.causeId, undefined, '한 사람만 겹치는 두 몸싸움은 이어지지 않아야 함');
+  const gossip = morningGossipFor(listener);
+  assert.equal(gossip?.chronicle, otherBrawl);
+  assert.ok(!gossip!.text.includes('그 앞에'), '몸싸움 뒷말에 관계없는 앞 사건이 붙지 않아야 함');
+  const sameHouse = addChronicle({ kind: 'other', text: 'same house', houses: [cHouse] });
+  assert.equal(sameHouse.causeId, undefined, '집만 겹치는 사건은 이어지지 않아야 함');
+
+  assert.ok(cbKin.life!.ties.some((tie) => tie.kind === '원수' && tie.targetId === ca.id));
+  assert.ok(!feud.who.includes(cbKin.id));
+  G.mins = dayOf() * 1440 + 10 * 60;
+  [ca.x, ca.y] = ca.home.door;
+  [cbKin.x, cbKin.y] = [ca.x, ca.y];
+  ca.key = 'noon';
+  cbKin.key = 'noon';
+  cbKin.tr.자기보호 = 50;
+  cbKin.confront = { targetId: ca.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  assert.equal(stepConfront(cbKin, stepCell), true);
+  const familyRevenge = G.chronicle.find((e) => e.kind === 'revenge' && e.who.includes(cbKin.id));
+  assert.ok(familyRevenge);
+  assert.equal(familyRevenge.causeId, feud.id);
+
+  const repeatBrawl = addChronicle({ kind: 'brawl', text: 'A-B brawl again', who: [ca.id, cb.id], houses: [cHouse, B.indexOf(cb.home)] });
+  assert.equal(repeatBrawl.causeId, feud.id, '같은 두 사람이 얽힌 가장 최근 사건과 이어져야 함');
   const loneE = addChronicle({ kind: 'other', text: '아무와도 얽히지 않은 일', who: [] });
   assert.equal(loneE.causeId, undefined, '얽힌 사람이 없으면 원인이 없어야 함');
   ca.body['왼팔'].hp = 0;
   stepScars();
   assert.equal(ca.scars?.[0]?.part, '왼팔', '잃은 몸은 흉터로 남아야 함');
-  assert.equal(ca.scars?.[0]?.cause, e3.text, '흉터 사연은 그 사람이 얽힌 최근 일이어야 함');
+  assert.equal(ca.scars?.[0]?.cause, repeatBrawl.text, '흉터 사연은 그 사람이 얽힌 최근 일이어야 함');
   const scarE = G.chronicle[G.chronicle.length - 1];
   assert.equal(scarE.kind, 'scar');
-  assert.deepEqual(chainOf(scarE).map((c) => c.id), [e1.id, e2.id, e3.id, scarE.id], '연대기 사슬이 냉골 → 도둑질 → 몸싸움 → 흉터로 이어져야 함');
+  assert.deepEqual(chainOf(scarE).map((c) => c.id), [brawl.id, feud.id, repeatBrawl.id, scarE.id]);
   stepScars();
   assert.equal(ca.scars!.length, 1, '같은 흉터는 두 번 남지 않아야 함');
   const lines47 = chronicleLines();
@@ -3054,11 +3097,25 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(npcHistoryLines(ca).some((l) => l.startsWith('[흉터]')), '인물 기록에 흉터 내력이 보여야 함');
   npcDie(cb, '시험 중에');
   assert.equal(G.chronicle[G.chronicle.length - 1].kind, 'death', '죽음은 연대기에 남아야 함');
-  assert.equal(G.chronicle[G.chronicle.length - 1].causeId, e3.id, '죽음은 그 사람이 얽힌 앞선 몸싸움과 이어져야 함');
+  assert.equal(G.chronicle.at(-1)?.causeId, repeatBrawl.id);
+
+  G.mins += 5 * 1440;
+  [cc.x, cc.y] = firstOpenFloor(cc.home);
+  twistNpc(cc, 'tantrumHome');
+  const twist = G.chronicle.at(-1)!;
+  assert.equal(twist.kind, 'twist');
+  assert.equal(twist.day - otherBrawl.day, 5);
+  assert.equal(twist.causeId, otherBrawl.id);
+
+  const listenerArrears = addChronicle({ kind: 'noStone', text: 'listener household arrears', houses: [B.indexOf(listener.home)] });
+  npcDie(listener, '시험 중에');
+  assert.equal(G.chronicle.at(-1)?.kind, 'death');
+  assert.equal(G.chronicle.at(-1)?.causeId, listenerArrears.id);
   saveGame();
   const n47 = G.chronicle.length;
   loadGame();
   assert.equal(G.chronicle.length, n47, '연대기는 저장·불러오기 뒤에도 남아야 함');
+  assert.equal(G.chronicle.find((e) => e.id === twist.id)?.causeId, otherBrawl.id);
 }
 
 // 48. 4단계 창발: 원수의 앙갚음(뒤에서 험한 말 → 2단계 귀띔 / 찾아가 시비) · 이웃의 화해 주선 · 연대기 뒷말
@@ -3117,8 +3174,11 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(G.rumorFeed.length === feedLen && !av.confront, '앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않아야 함');
 
   // 몸 사리지 않는 원수는 직접 찾아가 시비를 건다. 연대기에 앙갚음 → 다툼이 이어진다
+  const oldFeud = addChronicle({ kind: 'feud', text: 'old feud', who: [av.id, foe.id] });
+  G.mins += 10 * 1440;
+  addChronicle({ kind: 'brawl', text: 'unrelated brawl', who: [av.id, friend.id] });
   av.tr.자기보호 = 20;
-  let d48b = d48 + 5;
+  let d48b = Math.max(dayOf(), d48 + 5);
   while (hash01(av.id, foe.id, d48b * 24 + hourOf() + 601) >= 0.45 || hash01(av.id, foe.id, d48b + 607) < 0.35) d48b++;
   stepRevenge(d48b);
   assert.equal(av.confront?.why, 'revenge', '원수를 직접 찾아가야 함');
@@ -3127,10 +3187,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
   assert.equal(stepConfront(av, walk), true);
   assert.equal(av.confront, undefined);
-  assert.ok(G.chronicle.some((e) => e.kind === 'revenge' && e.who.includes(av.id)), '앙갚음은 연대기에 남아야 함');
+  const revenge = G.chronicle.find((e) => e.kind === 'revenge' && e.who.includes(av.id));
+  assert.ok(revenge, '앙갚음은 연대기에 남아야 함');
+  assert.equal(revenge.day - oldFeud.day, 10);
+  assert.equal(revenge.causeId, oldFeud.id, '앙갚음은 10일 전 두 사람의 원수 사건과 이어져야 함');
   assert.equal(av.lastConflictDay, dayOf(), '찾아간 사람은 원수와 시비가 붙어야 함');
 
   // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 불러 앉혀 원한을 풀어 준다
+  const lastConflict = G.chronicle.at(-1)!;
+  G.mins += 6 * 1440;
   mid.tr.인정 = 90;
   ensureNpcRel(mid, av.id, av.name)!.score = 40;
   ensureNpcRel(mid, foe.id, foe.name)!.score = 40;
@@ -3145,6 +3210,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(!av.life!.ties.some((t) => t.targetId === foe.id && t.kind === '원수') && !foe.life!.ties.some((t) => t.targetId === av.id && t.kind === '원수'), '화해하면 원수 인연이 지워져야 함');
   const rc = G.chronicle[G.chronicle.length - 1];
   assert.equal(rc.kind, 'reconcile');
+  assert.equal(rc.causeId, lastConflict.id, '화해는 5일을 넘긴 두 사람의 최근 사건과 이어져야 함');
   assert.ok(chainOf(rc).some((e) => e.kind === 'revenge'), '화해는 앞선 앙갚음과 사슬로 이어져야 함');
   assert.equal(av.dramaState?.kind, 'reconcile');
 
@@ -3690,6 +3756,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   thief.x = thief.home.door[0];
   thief.y = thief.home.door[1] + 1;
   G.mins = dayOf() * 1440 + 23 * 60;
+  const nightArrears = addChronicle({ kind: 'noStone', text: 'night arrears', houses: [B.indexOf(thief.home)] });
   P.x = thief.x;
   P.y = thief.y + 1;
   thief.witnessCooldownDay = undefined;
@@ -3697,7 +3764,21 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(dialogOpen(), true);
   dialogKey('3'); // 경비대에 알린다
   assert.ok((thief.jailedUntil ?? 0) > G.mins, '경비대에 알리면 도둑이 구금되어야 함');
+  assert.equal(G.chronicle.at(-1)?.kind, 'theftCaught');
+  assert.equal(G.chronicle.at(-1)?.causeId, nightArrears.id);
   thief.jailedUntil = undefined;
+  closeRoadDialogs();
+
+  const target = G.npcs.find((n) => n.home !== thief.home && n.life && n.job !== '아이');
+  assert.ok(target);
+  const nightFeud = addChronicle({ kind: 'feud', text: 'night feud', who: [thief.id, target.id] });
+  G.mins += 10 * 1440;
+  thief.confront = { targetId: target.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  assert.equal(stepNightWitness(), true);
+  dialogKey('3');
+  assert.equal(thief.confront, undefined);
+  assert.equal(G.chronicle.at(-1)?.kind, 'revengeStopped');
+  assert.equal(G.chronicle.at(-1)?.causeId, nightFeud.id);
   closeRoadDialogs();
 
   // 뒤틀린 식구 야간 배식 일과 (방식 A)
@@ -6078,6 +6159,8 @@ function awaitWaitForMoveReset() {
 // 7장: 바위산 꼭대기의 숲의 왕. 늘 같은 자리에 있고, 쓰러뜨리면 고유한 "숲의 왕의 핵"이 나오며, 열흘 뒤 다시 선다
 {
   const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, knots: G.pknots, dead: G.forestKingDeadDay, stage: G.scholarStage };
+  const keepGender = P.gender;
+  P.gender = 'M';
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
   G.paused = false;
   G.foes = G.foes.filter((f) => !f.forestKing);
@@ -6148,6 +6231,7 @@ function awaitWaitForMoveReset() {
   G.foes = G.foes.filter((f) => !f.forestKing);
   G.forestKingDeadDay = keep.dead;
   G.scholarStage = keep.stage;
+  P.gender = keepGender;
   P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
   G.paused = keep.paused;
 }
@@ -6657,7 +6741,9 @@ function awaitWaitForMoveReset() {
   rampager.trauma = 100;
   d = tantrumDay(d);
   G.mins += (d - dayOf()) * 1440;
+  const rampageArrears = addChronicle({ kind: 'noStone', text: 'rampage arrears', houses: [roomBid] });
   stepHomeBreakdowns(d);
+  assert.equal(G.chronicle.find((e) => e.kind === 'rampage')?.causeId, rampageArrears.id);
   assert.ok(isDowned(victim.body), '머리나 몸통이 0이 되어 쓰러져야 함');
   assert.equal(victim.downSince, d, '쓰러진 날이 적혀야 함');
   assert.ok(G.npcs.includes(victim), '쓰러졌다고 바로 죽지는 않는다');

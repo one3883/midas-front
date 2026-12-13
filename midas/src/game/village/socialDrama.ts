@@ -28,7 +28,7 @@ import {
   placeLabelNear,
   recordMutualAction,
 } from './lifeStories';
-import { addChronicle } from './chronicle';
+import { addChronicle, findRecentDispute } from './chronicle';
 import { awareOf } from './awareness';
 import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, reportSecretToCaptain, secretHouseLabel } from './secrets';
@@ -229,11 +229,11 @@ function playConflict(
     });
     actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
     target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
-    addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
+    const brawl = addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
     reportDisturbance('brawl', actor.x, actor.y,
       awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
     leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다
-    feudSpreads(actor, target, d, 5);
+    feudSpreads(actor, target, d, 5, brawl.id);
     resolveBystanders(actor, target, place, d, true);
     return 'brawl';
   }
@@ -424,7 +424,7 @@ function shiftRel(owner: Npc, other: Npc, delta: number, memory: string): boolea
 }
 
 /** 몸싸움이 나면 두 집 식구들이 제 식구 편을 들며 상대 쪽을 미워하게 된다 (집안 반목의 씨앗) */
-function feudSpreads(actor: Npc, target: Npc, d: number, amount: number) {
+function feudSpreads(actor: Npc, target: Npc, d: number, amount: number, brawlId: number) {
   if (actor.home === target.home) return;
   let sworn = false;
   for (const m of family(target.home)) {
@@ -439,7 +439,7 @@ function feudSpreads(actor: Npc, target: Npc, d: number, amount: number) {
   }
   const hn = (n: Npc) => n.home?.householdLabel ?? n.home?.name ?? '어느 집';
   if (sworn) {
-    addChronicle({ kind: 'feud', text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
+    addChronicle({ kind: 'feud', text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], causeId: brawlId });
   }
   if ((actor.home === P.home || target.home === P.home || awareOf(actor.x, actor.y, 'sight') || awareOf(target.x, target.y, 'sight')) &&
       hash01(actor.id, target.id, d + 503) < 0.5) {
@@ -692,6 +692,7 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number) {
     text: `${J(a.name, '이', '가')} 묵은 원한으로 ${place}에서 ${b.name}을 찾아갔다.`,
     who: [a.id, b.id],
     houses: [B.indexOf(a.home), B.indexOf(b.home)],
+    causeId: findRecentDispute(['feud', 'brawl'], a, b.id)?.id,
   });
   // 상대가 겁 많고 마음 약하면 먼저 고개를 숙인다. 그래도 원한은 조금밖에 풀리지 않는다
   if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && hash01(b.id, a.id, d + 617) < 0.5) {
@@ -767,6 +768,7 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
       : `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`,
     who: [a.id, b.id, m.id],
     houses: [B.indexOf(a.home), B.indexOf(b.home)],
+    causeId: findRecentDispute(['feud', 'revenge', 'brawl'], a, b.id)?.id,
   });
   if (playerSees(a) || playerSees(b) || playerSees(m)) log(`${J(who(m), '이', '가')} ${J(who(a), '과', '와')} ${who(b)}를 불러 앉힌다. 오래 묵은 일을 풀 모양이다.`);
 }

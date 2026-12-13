@@ -25,7 +25,7 @@ import { log } from '../ui/log';
 import { openWholesaleStore } from '../ui/storePanel';
 import { dress, mk, who } from '../units/people';
 import { addBond } from '../units/relations';
-import { addChronicle } from './chronicle';
+import { addChronicle, findRecentChronicle, findRecentDispute } from './chronicle';
 import { awareOf } from './awareness';
 import { clearTheft } from './economy';
 import { addHouseLog, addNpcLog, addStock, ensureHouseFields } from './farmEconomy';
@@ -343,6 +343,7 @@ export function stepNightWitness(): boolean {
           const captainAlive = G.npcs.some((g) => g.job === '경비대장' || g.job === '경비병');
           const reward = isTheft ? 20 : 15;
           if (captainAlive) G.money += reward;
+          const targetId = seenNpc.confront?.targetId;
           if (isTheft) {
             clearTheft(seenNpc, true);
             seenNpc.jailedUntil = G.mins + 1440;
@@ -353,10 +354,15 @@ export function stepNightWitness(): boolean {
           seenNpc.path = [];
           addBond(seenNpc, -35);
           for (const g of G.npcs) if (g.job === '경비대장' || g.job === '경비병') addBond(g, 6);
+          const homeIdx = B.indexOf(seenNpc.home);
+          const cause = isTheft
+            ? findRecentChronicle(['noStone'], (e) => e.houses.includes(homeIdx), 5)
+            : targetId === undefined ? undefined : findRecentDispute(['feud', 'brawl'], seenNpc, targetId);
           addChronicle({
             kind: isTheft ? 'theftCaught' : 'revengeStopped',
             text: `${P.name}이(가) 한밤중 ${isTheft ? '도둑질하던' : '앙갚음에 나서던'} ${J(seenNpc.name, '을', '를')} 경비대에 넘겼다.`,
             who: [seenNpc.id],
+            causeId: cause?.id,
           });
           rumor(`${seenNpc.name}이(가) 어젯밤 어둠 속에서 수상한 짓을 하다 ${P.name}한테 딱 걸렸대.`);
           log(`경비대에 사실을 알려 ${J(seenNpc.name, '을', '를')} 막았다.${captainAlive ? ` 포상금 ${reward}닢을 받았다.` : ''}`);

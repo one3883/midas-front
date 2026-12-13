@@ -24,7 +24,7 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
-import { addChronicle } from './chronicle';
+import { addChronicle, findPersonalCause } from './chronicle';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
@@ -781,7 +781,9 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
   ensureLifeRecords();
   const life = npc.life!;
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
-  addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [B.indexOf(npc.home)] });
+  const homeIdx = B.indexOf(npc.home);
+  const causeId = findPersonalCause(npc.id, homeIdx)?.id;
+  addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
   const copiedRels: Record<number, NpcRel> | undefined = life.rels
     ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
     : undefined;

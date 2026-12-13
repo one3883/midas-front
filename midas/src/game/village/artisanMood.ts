@@ -22,7 +22,7 @@ import { log } from '../ui/log';
 import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { transferLifeToTwisted } from './lifeStories';
-import { addChronicle, chainOf } from './chronicle';
+import { addChronicle, chainOf, findPersonalCause } from './chronicle';
 import { rumor } from './rumor';
 import { OUTER_ZONES, outerZoneOfMat } from './outerZones';
 import { ITEM_NAMES } from '../player/inventory';
@@ -271,7 +271,15 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
     mood.relicId === 'excalibur'
       ? `${artisan.name}이(가) ${mood.specialMat}과 야수의 가죽을 두드려 벼린 성검.`
       : `${artisan.name}이(가) ${mood.specialMat}의 기운과 바람을 엮어 지은 비상의 외투.`;
-  const made = addChronicle({ kind: 'relic', text: `${J(artisan.name, '이', '가')} 전설 유물 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚었다.`, who: [artisan.id], houses: [B.indexOf(artisan.home)] });
+  const homeIdx = B.indexOf(artisan.home);
+  const causeId = findPersonalCause(artisan.id, homeIdx)?.id;
+  const made = addChronicle({
+    kind: 'relic',
+    text: `${J(artisan.name, '이', '가')} 전설 유물 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚었다.`,
+    who: [artisan.id],
+    houses: [homeIdx],
+    causeId,
+  });
   G.craftedRelics[mood.relicId] = {
     id: mood.relicId,
     name: mood.relicName,
