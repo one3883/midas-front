@@ -99,6 +99,9 @@
 /* 곰은 엎드린 짐승이라 낮고 넓게 1번 칸 조금 뒤에, 도적은 사람 키로 1번 칸에 선다 */
 .bt-king[data-foe='bear'] { height: 38%; left: 63cqw; }
 .bt-king[data-foe='bandit'] { height: 74%; left: 60cqw; }
+.bt-king[data-foe='wandBandit'] { height: 74%; left: 60cqw; }
+.bt-king[data-foe='snake'] { height: 26%; left: 64cqw; }
+.bt-king[data-foe='moose'] { height: 46%; left: 62cqw; }
 /* 임시 그림: 지도 도트 그림을 키운 것은 번지지 않게, 오른쪽을 보는 그림은 뒤집는다 (scale은 transform 연출과 따로 논다) */
 .bt-king.pixel img { image-rendering: pixelated; }
 .bt-king.flip img { scale: -1 1; }

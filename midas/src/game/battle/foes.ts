@@ -1,15 +1,18 @@
-// 대치 전투의 적 (숲의 왕·곰·도적). 이름·부위·능력치·행동 고르기·문장을 적마다 둔다.
+// 대치 전투의 적 (숲의 왕·곰·도적·지팡이 도적·독사·큰사슴). 이름·부위·능력치·행동 고르기·문장을 적마다 둔다.
 // 전투 중 바뀌는 값(부위 체력·허기·지침)은 엔진(KingState)이 가진다.
 //
 // - 숲의 왕: 바위산 꼭대기의 뒤틀린 자. 느리고 단단하다. 날뛸수록 허기가 쌓여 지치고, 지치면 먹이로 달랜다
 // - 곰: 숲과 산자락의 짐승. 앞발과 이빨, 멀면 들이받는다. 짐승이라 허기가 쌓여 지치고 먹이로 달랜다. 몸통 절반 아래에서 성난다
 // - 도적: 길목의 사람. 칼과 돌팔매. 날래서 처음부터 한 라운드에 두 번 움직이지만 몸은 약하다.
 //   지치지 않고 먹이로 달래지 못한다. 몸통이 절반 아래면 말을 걸어 항복을 받는다
+// - 지팡이 도적: 도적 무리의 우두머리. 날래서 늘 두 번 움직이고, 훔친 번개 지팡이(세 번뿐)를 떨어져서 쏘고, 붙으면 물러서며 단검. 번개가 다하면 단검과 발 걸기
+// - 독사: 작고 날래서 잘 피하고 한 라운드에 두 번 움직인다. 독니에 물리면 독이 남는다(천으로 짜낸다). 독니를 부수면 물지 못한다
+// - 큰사슴: 먼저 덤비지 않는 짐승. 뿔(물러서면 헛친다)과 앞발. 독사와 함께, 다치면 달아난다(뒷다리·꼬리를 부수면 못 달아난다)
 //
-// 예고 읽기 자동 플레이 승률(1000판, 남자 주인공): 숲의 왕 61% · 곰 84% 안팎 · 도적 91% 안팎. 아무렇게나 누르면 모두 10% 아래
+// 예고 읽기 자동 플레이 승률(1000판, 남자 주인공): 숲의 왕 61% · 곰 84% · 도적 92% · 지팡이 도적 87% · 독사 74%(달아남 26%) · 큰사슴 77%(달아남 23%). 아무렇게나 누르면 이기는 판은 모두 15% 아래
 import type { Dist, KingMove, PartKey } from './engine';
 
-export type FoeId = 'forestKing' | 'bear' | 'bandit';
+export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose';
 
 export interface FoeTexts {
   win: string;
@@ -40,6 +43,10 @@ export interface FoeTexts {
   surface: string;
   /** 부위를 부쉈을 때 */
   broke: Record<PartKey, string>;
+  /** 물러서기 (생략하면 도적 문장) */
+  backoff?: string;
+  /** 크게 다쳐 달아날 때 (짐승) */
+  runOff?: string;
 }
 
 export interface FoeProfile {
@@ -57,12 +64,14 @@ export interface FoeProfile {
   quick?: boolean;
   /** 크게 다치면 말을 걸어 항복을 받을 수 있다 (사람) */
   surrenders: boolean;
+  /** 번개 지팡이에 든 번개 (지팡이 도적) */
+  charges?: number;
   /** 지금 고를 수 있는 행동과 가중치 */
   options: (dist: Dist, ok: (m: KingMove) => boolean, hurt: boolean, last: KingMove | null) => [KingMove, number][];
   texts: FoeTexts;
 }
 
-export const FOES: Record<FoeId, FoeProfile> = {
+const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
   forestKing: {
     id: 'forestKing',
     name: '숲의 왕',
@@ -210,5 +219,161 @@ export const FOES: Record<FoeId, FoeProfile> = {
     },
   },
 };
+
+// ───────── 지팡이 도적·독사·큰사슴 (마을의 지도 적을 넘겨 받는다: combat/duel.ts duelFoeId) ─────────
+const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose', FoeProfile> = {
+  wandBandit: {
+    id: 'wandBandit',
+    name: '지팡이 도적',
+    sub: '번개 지팡이 · 도적 우두머리',
+    stats: { speed: 6, acc: 78, dodge: 14, crit: 8 },
+    parts: { head: ['머리', 7, 0], torso: ['몸통', 16, 0], larm: ['왼팔', 7, 0], rarm: ['지팡이 든 팔', 7, 0], legs: ['다리', 8, 0] },
+    hungry: false,
+    phase2: false,
+    quick: true,
+    surrenders: true,
+    charges: 3,
+    options: (dist, ok, hurt) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        // 붙으면 물러서서 쏠 틈을 만든다. 번개가 다하면 단검과 발 걸기
+        if (ok('bolt')) o.push(['bolt', 2]);
+        if (ok('backoff')) o.push(['backoff', ok('bolt') ? 3 : hurt ? 1 : 0]);
+        if (ok('stab')) o.push(['stab', ok('bolt') ? 2 : 4]);
+        if (!ok('bolt') && ok('feint')) o.push(['feint', 2]);
+      } else {
+        if (ok('bolt')) o.push(['bolt', 5]);
+        o.push(['approach', ok('bolt') ? 1 : 4]);
+      }
+      return o.filter(([, w]) => w > 0);
+    },
+    texts: {
+      win: '지팡이 도적이 무릎을 꿇고 쓰러진다. 지팡이가 손에서 굴러 나온다.',
+      subdued: '지팡이 도적이 쓰러진다. 지팡이를 발로 밟아 둔다.',
+      calmFeed: '',
+      calmTalk: '지팡이 도적이 지팡이를 내던지지 않고 품에 안은 채 뒷걸음질한다. 길 밖으로 달아난다.',
+      fled: '길을 벗어나 달아났다. 등 뒤로 번개 한 줄기가 빗나간다.',
+      fleeRun: '등을 돌려 뛴다.',
+      fleeFail: '발밑에 번개가 꽂힌다. 달아나지 못했다.',
+      loseSight: '하얗게',
+      phase2: '',
+      stunned: '지팡이 도적이 비틀거리며 지팡이를 다시 쥔다.',
+      approach: '지팡이 도적이 단검을 뽑아 들고 다가온다.',
+      approachTell: '단검을 뽑아 든다',
+      rest: '지팡이 도적이 숨을 고른다.',
+      talkTired: '',
+      talkNo: '지팡이 도적이 지팡이를 고쳐 쥔다. 들을 생각이 없다.',
+      surface: '외투 자락',
+      broke: {
+        head: '지팡이 도적이 머리를 맞고 휘청인다',
+        torso: '',
+        larm: '지팡이 도적의 왼팔이 늘어졌다',
+        rarm: '지팡이 든 팔이 늘어졌다 — 번개를 못 쏜다',
+        legs: '지팡이 도적의 다리가 꺾였다 — 물러서지 못한다',
+      },
+      backoff: '지팡이 도적이 한 걸음 물러서며 지팡이를 든다.',
+    },
+  },
+  snake: {
+    id: 'snake',
+    name: '독사',
+    sub: '풀숲의 독사 · 짐승',
+    stats: { speed: 8, acc: 82, dodge: 25, crit: 6 },
+    parts: { head: ['머리', 4, 0], torso: ['몸통', 10, 0], larm: ['목', 5, 0], rarm: ['독니', 4, 0], legs: ['꼬리', 6, 0] },
+    hungry: false,
+    phase2: false,
+    quick: true,
+    surrenders: false,
+    options: (dist, ok, hurt, last) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('fangs')) o.push(['fangs', 4]);
+        if (ok('coil')) o.push(['coil', 2]);
+      } else {
+        o.push(['approach', 3]);
+        if (last !== 'slither') o.push(['slither', 2]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 1]);
+      if (!o.length) o.push(['slither', 1]);
+      return o;
+    },
+    texts: {
+      win: '독사의 머리가 땅에 떨어진다. 몸통이 한동안 꿈틀거리다 멎는다.',
+      subdued: '독사가 축 늘어진다. 숨은 붙어 있다.',
+      calmFeed: '',
+      calmTalk: '',
+      fled: '풀숲을 벗어났다. 독사는 쫓아오지 않는다.',
+      fleeRun: '뒷걸음질로 풀숲을 빠져나간다.',
+      fleeFail: '풀에 발이 감겨 멈췄다.',
+      loseSight: '초록빛으로',
+      phase2: '',
+      stunned: '독사가 머리를 흔들며 다시 고개를 든다.',
+      approach: '독사가 풀 사이로 소리 없이 기어 온다.',
+      approachTell: '몸을 낮추고 풀을 헤친다',
+      rest: '독사가 혀를 날름거린다.',
+      talkTired: '',
+      talkNo: '독사는 쉿 소리만 낸다.',
+      surface: '비늘',
+      broke: {
+        head: '독사가 머리를 맞고 늘어진다',
+        torso: '',
+        larm: '독사의 목이 꺾였다',
+        rarm: '독니가 부러졌다 — 물지 못한다',
+        legs: '꼬리가 짓이겨졌다 — 휘감지도 달아나지도 못한다',
+      },
+      runOff: '독사가 풀숲으로 미끄러져 사라진다.',
+    },
+  },
+  moose: {
+    id: 'moose',
+    name: '큰사슴',
+    sub: '숲의 큰사슴 · 짐승',
+    stats: { speed: 5, acc: 74, dodge: 8, crit: 6 },
+    parts: { head: ['뿔', 8, 1], torso: ['몸통', 20, 0], larm: ['왼 앞다리', 8, 0], rarm: ['오른 앞다리', 8, 0], legs: ['뒷다리', 12, 0] },
+    hungry: false,
+    phase2: false,
+    surrenders: false,
+    options: (dist, ok, hurt) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('antler')) o.push(['antler', 3]);
+        if (ok('kick')) o.push(['kick', 4]);
+      } else {
+        if (ok('charge')) o.push(['charge', 4]);
+        o.push(['approach', ok('charge') ? 2 : 4]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 1]);
+      return o;
+    },
+    texts: {
+      win: '큰사슴이 앞무릎을 꺾고 쓰러진다. 김이 나는 숨이 몇 번 오가다 멎는다.',
+      subdued: '큰사슴이 옆으로 누워 일어나지 못한다. 숨은 붙어 있다.',
+      calmFeed: '',
+      calmTalk: '',
+      fled: '나무 뒤로 달아났다. 큰사슴은 더 쫓아오지 않는다.',
+      fleeRun: '나무 사이로 뛴다.',
+      fleeFail: '뿌리에 발이 걸려 멈췄다.',
+      loseSight: '붉게',
+      phase2: '',
+      stunned: '큰사슴이 머리를 흔들며 뿔을 다시 세운다.',
+      approach: '큰사슴이 콧김을 뿜으며 다가온다.',
+      approachTell: '앞발로 땅을 긁는다',
+      rest: '큰사슴이 콧김을 뿜는다.',
+      talkTired: '',
+      talkNo: '큰사슴은 귀만 쫑긋거린다.',
+      surface: '털가죽',
+      broke: {
+        head: '뿔이 부러졌다 — 뿔로 들이받지 못한다',
+        torso: '',
+        larm: '왼 앞다리가 꺾였다',
+        rarm: '오른 앞다리가 꺾였다',
+        legs: '뒷다리가 꺾였다 — 들이받지도 달아나지도 못한다',
+      },
+      runOff: '큰사슴이 몸을 돌려 덤불을 뚫고 달아난다. 발굽 소리가 멀어진다.',
+    },
+  },
+};
+
+export const FOES: Record<FoeId, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES };
 
 export const foeFor = (id: string | undefined): FoeProfile => (id && Object.hasOwn(FOES, id) ? FOES[id as FoeId] : FOES.forestKing);

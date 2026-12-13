@@ -71,7 +71,7 @@ export interface ViewOptions {
   heroCast?: string;
   /** 2번 칸에 세울 동료 출연진 id (cast.json). 없으면 혼자 싸운다 */
   allyCast?: string;
-  /** 맞은편 적 (forestKing·bear·bandit). world.battle.foe가 있으면 그것을 쓴다 */
+  /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose). world.battle.foe가 있으면 그것을 쓴다 */
   foe?: string;
   /**
    * 적 그림 (숲의 왕은 정해진 그림을 쓴다). 곰·도적은 아직 큰 그림이 없어 마을에서는 지도 그림을 키워 넘기고(pixel),
@@ -196,10 +196,61 @@ const OUTCOME: Record<FoeId, { title: Record<Outcome, string>; world: Record<Out
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
+  wandBandit: {
+    title: { win: '지팡이 도적을 쓰러뜨렸다', subdued: '지팡이 도적을 제압했다 — 숨은 붙어 있다', calm: '지팡이 도적이 항복했다', fled: '지팡이 도적에게서 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '지닌 돈과, 번개가 남았으면 지팡이를 챙긴다.',
+      subdued: '쓰러진 도적을 어떻게 할지 고른다.',
+      calm: '지팡이 도적은 길 밖으로 달아난다. 지팡이도 들고 갔다.',
+      fled: '지팡이 도적은 길목에 그대로 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '지닌 돈과, 번개가 남았으면 지팡이를 챙긴다.',
+      subdued: '돈과 지팡이만 챙길지, 경비 초소에 넘길지, 두고 떠날지는 세계에서 고른다.',
+      calm: '지팡이 도적은 길 밖으로 달아난다. 지팡이도 들고 갔다.',
+      fled: '지팡이 도적은 길목에 그대로 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  snake: {
+    title: { win: '독사를 잡았다', subdued: '독사를 쓰러뜨렸다 — 숨은 붙어 있다', calm: '독사가 달아났다', fled: '독사에게서 물러났다', lose: '쓰러졌다' },
+    world: {
+      win: '독사 껍질을 벗겨 판다.',
+      subdued: '독사는 축 늘어져 한동안 움직이지 않는다.',
+      calm: '독사는 풀숲으로 사라졌다. 얻은 것은 없다.',
+      fled: '독사는 풀숲에 그대로 있다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '독사 껍질을 벗겨 판다.',
+      subdued: '독사는 축 늘어져 한동안 움직이지 않는다.',
+      calm: '독사는 풀숲으로 사라졌다. 꼬리를 부숴 두면 달아나지 못한다.',
+      fled: '독사는 풀숲에 그대로 있다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  moose: {
+    title: { win: '큰사슴을 잡았다', subdued: '큰사슴을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '큰사슴이 달아났다', fled: '큰사슴에게서 물러났다', lose: '쓰러졌다' },
+    world: {
+      win: '고기를 거두고 뿔을 판다.',
+      subdued: '큰사슴은 쓰러져 한동안 일어나지 못한다.',
+      calm: '큰사슴은 숲 깊이 달아났다. 얻은 것은 없다.',
+      fled: '큰사슴은 그 자리에 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '고기를 거두고 뿔을 판다.',
+      subdued: '큰사슴은 쓰러져 한동안 일어나지 못한다.',
+      calm: '큰사슴은 숲 깊이 달아났다. 뒷다리를 부숴 두면 달아나지 못한다.',
+      fled: '큰사슴은 그 자리에 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
 };
 
 /** 적의 큰 그림 (art/combat/<적>-idle.png·-attack.png). 넣어 두면 임시 그림 대신 이것을 쓴다 */
-const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
+const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit,wandBandit,snake,moose}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
 const foeArtFile = (id: FoeId, pose: 'idle' | 'attack') => FOE_ART[`../../../art/combat/${id}-${pose}.png`];
 
 /** 아무것도 없는 그림 (곰 그림을 받기 전) */
@@ -213,8 +264,16 @@ function arenaFoeArt(id: FoeId): NonNullable<ViewOptions['foeArt']> {
   const idle = foeArtFile(id, 'idle');
   if (idle) return { idle, attack: foeArtFile(id, 'attack') };
   if (id === 'bandit') return { idle: castUrl('scout-m-01') ?? BLANK, flip: true };
+  if (id === 'wandBandit') return { idle: castUrl('wandMage-m-01') ?? BLANK, flip: true };
   return { idle: BLANK, pixel: true };
 }
+
+/** 큰 그림이 없는 짐승은 지도 그림 시트를 키워 쓴다 (시트 이름·공격 그림·마을 색) */
+const SHEET_ART: Partial<Record<FoeId, { name: string; attack: string; tint?: [number, number, number] }>> = {
+  bear: { name: 'bear', attack: 'attack', tint: [145, 95, 58] },
+  snake: { name: 'snake', attack: 'attack' },
+  moose: { name: 'moose', attack: 'walk' },
+};
 
 /** 해가 남은 정도 (다키스트 던전의 횃불 자리): 17:00이면 가득, 18:40이면 다 졌다 */
 const daylight = (clock: number) => Math.max(0, Math.min(1, (18 * 60 + 40 - clock) / 100));
@@ -252,17 +311,18 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     foe.id === 'forestKing'
       ? '<div class="bt-portrait king"></div>'
       : `<div class="bt-portrait king other ${foeArt.pixel ? 'pixel' : ''} ${foeArt.flip ? 'flip' : ''}" style="--bt-foe-image:url('${esc(foeIdle)}')"></div>`;
-  // 시험장의 곰: 지도 그림 시트를 받아 잘라 쓴다 (받기 전에는 빈 그림)
-  if (foe.id === 'bear' && !opts.foeArt && !foeArtFile('bear', 'idle')) {
+  // 시험장의 짐승(곰·독사·큰사슴): 지도 그림 시트를 받아 잘라 쓴다 (받기 전에는 빈 그림)
+  const sheet = SHEET_ART[foe.id];
+  if (sheet && !opts.foeArt && !foeArtFile(foe.id, 'idle')) {
     const load = (name: string) =>
       new Promise<HTMLImageElement | null>((ok) => {
         const im = new Image();
         im.onload = () => ok(im);
         im.onerror = () => ok(null);
-        im.src = `${import.meta.env.BASE_URL}assets/minifantasy/creatures/bear_${name}.png`;
+        im.src = `${import.meta.env.BASE_URL}assets/minifantasy/creatures/${sheet.name}_${name}.png`;
       });
-    void Promise.all([load('idle'), load('attack')]).then(([idle, attack]) => {
-      const art = idle && sheetFoeArt(idle, attack ?? undefined, [145, 95, 58]);
+    void Promise.all([load('idle'), load(sheet.attack)]).then(([idle, attack]) => {
+      const art = idle && sheetFoeArt(idle, attack ?? undefined, sheet.tint);
       if (!art) return;
       foeArt = art;
       foeIdle = art.idle;
@@ -389,6 +449,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     if (armH >= 100) s.push(['팔', 'bad', '오른팔 멈춤']);
     else if (armH >= 60) s.push(['팔', 'bad', '오른팔이 몸통을 갉아먹는다']);
     if (h.bound > 0) s.push(['묶', 'bad', `묶임 ${h.bound}`]);
+    if (h.poison > 0) s.push(['독', 'bad', `독 ${h.poison}차례 — 천으로 짜낸다`]);
     if (h.gentle) s.push(['조', 'calm', '힘 조절']);
     if (h.stamina <= 0) s.push(['탈', 'bad', '기력 바닥']);
     return s;
@@ -404,6 +465,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     if (k.stuck) s.push(['틈', 'good', foe.id === 'forestKing' ? '주먹이 박힘 — 틈' : '빈 데를 쳤다 — 틈']);
     if (k.soft) s.push(['무', 'good', '갑옷이 무름']);
     if (k.stunned > 0) s.push(['휘', 'good', '휘청임']);
+    if (foe.charges) s.push(['번', k.charges > 0 ? 'bad' : 'good', k.charges > 0 ? `번개 ${k.charges}번 남음` : '번개가 다함']);
     return s;
   }
 

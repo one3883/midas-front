@@ -50,7 +50,15 @@ export type KingMove =
   // 곰
   | 'claw' | 'bite' | 'charge' | 'roar'
   // 도적
-  | 'cut' | 'chop' | 'sling' | 'feint' | 'backoff';
+  | 'cut' | 'chop' | 'sling' | 'feint' | 'backoff'
+  // 지팡이 도적
+  | 'bolt' | 'stab'
+  // 독사
+  | 'fangs' | 'coil' | 'slither'
+  // 큰사슴
+  | 'antler' | 'kick'
+  // 짐승이 크게 다쳐 달아난다 (독사·큰사슴)
+  | 'runoff';
 export type Resolve = 'none' | 'steeled' | 'shaken';
 
 export interface HeroState {
@@ -74,6 +82,8 @@ export interface HeroState {
   gentle: boolean;
   /** 분사 비행으로 떠 있다 (다음 내 차례가 올 때까지 숲의 왕의 공격이 닿지 않는다) */
   airborne: boolean;
+  /** 독사 독: 남은 차례만큼 내 차례가 올 때마다 몸통이 1씩 상한다. 천으로 동여매면 짜낸다 */
+  poison: number;
 }
 
 export interface AllyState extends HeroState {
@@ -94,6 +104,8 @@ export interface KingState {
   intent: KingMove;
   intentHidden: boolean;
   last: KingMove | null;
+  /** 번개 지팡이에 남은 번개 (지팡이 도적만) */
+  charges: number;
 }
 
 export type BattleEvent =
@@ -143,8 +155,10 @@ export interface BattleOptions {
   /** 시작 시각 (하루 분) */
   clock?: number;
   heroName?: string;
-  /** 적 (forestKing·bear·bandit). 생략하면 숲의 왕 */
+  /** 적 (forestKing·bear·bandit·wandBandit·snake·moose). 생략하면 숲의 왕 */
   foe?: string;
+  /** 지팡이 도적의 남은 번개 (생략하면 적 정보의 기본값) */
+  foeCharges?: number;
   /** 출연진의 직업 키. 생략하거나 알 수 없는 직업이면 주인공 */
   fighter?: string;
   /** 시작 거리 (바위산 계단을 올라와 마주친 자리) */
@@ -247,6 +261,17 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   sling: { name: '돌팔매', tell: '돌팔매를 빙빙 돌린다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm'], hits: [['torso', 40], ['head', 30], ['larm', 15], ['rarm', 15]] },
   feint: { name: '발 걸기', tell: '발을 슬쩍 내민다', hunger: 0, mins: 1, tier: 'status', needs: ['legs'], hits: 'legs' },
   backoff: { name: '물러서기', tell: '뒤를 흘끔 본다', hunger: 0, mins: 1, tier: 'support', needs: ['legs'] },
+  // 지팡이 도적: 떨어져서 번개(세 번뿐), 붙으면 단검. 번개는 갑옷을 지나 몸에 꽂힌다
+  bolt: { name: '번개 지팡이', tell: '지팡이 끝을 이쪽으로 겨눈다', hunger: 0, mins: 1, tier: 'heavy', needs: ['rarm'], hits: [['torso', 55], ['head', 15], ['larm', 10], ['rarm', 10], ['legs', 10]] },
+  stab: { name: '단검 찌르기', tell: '단검을 거꾸로 쥔다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
+  // 독사: 붙으면 독니(독이 남는다)와 휘감기, 떨어지면 기어 오거나 똬리를 튼다
+  fangs: { name: '독니 물기', tell: '고개를 S자로 접는다', hunger: 0, mins: 1, tier: 'status', needs: ['rarm'], hits: [['legs', 50], ['larm', 20], ['rarm', 20], ['torso', 10]] },
+  coil: { name: '휘감기', tell: '꼬리를 땅에 끈다', hunger: 0, mins: 1, tier: 'status', needs: ['legs'], hits: 'legs' },
+  slither: { name: '똬리 틀기', tell: '몸을 둥글게 만다', hunger: 0, mins: 1, tier: 'support' },
+  // 큰사슴: 뿔은 붙어서만 닿고(물러서면 헛친다), 앞다리로 찬다. 멀면 들이받는다(곰과 같은 charge)
+  antler: { name: '뿔 들이받기', tell: '뿔을 낮게 숙인다', hunger: 0, mins: 2, tier: 'heavy', needs: ['head'], hits: [['torso', 60], ['legs', 20], ['larm', 10], ['rarm', 10]] },
+  kick: { name: '앞발 차기', tell: '앞다리를 들어 올린다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
+  runoff: { name: '달아나기', tell: '뒤쪽 덤불을 힐끔 본다', hunger: 0, mins: 1, tier: 'support', needs: ['legs'] },
 };
 
 /** 붙어서만 닿는 큰 공격: 물러서거나 떠 있으면 빈 바닥을 치고 틈이 난다 */
@@ -254,6 +279,7 @@ const OPENING_MOVES: Partial<Record<KingMove, { act: string; whiff: string; gap:
   smash: { act: '숲의 왕이 주먹을 내리찍는다.', whiff: '주먹이 빈 바닥을 부순다.', gap: '주먹이 땅에 박혔다 — 지금이 틈!' },
   bite: { act: '곰이 머리를 들이밀며 물어뜯는다.', whiff: '이빨이 허공을 문다.', gap: '곰이 앞으로 쏠렸다 — 지금이 틈!' },
   chop: { act: '도적이 칼을 내려벤다.', whiff: '칼이 빈 바닥을 찍는다.', gap: '칼이 땅에 박혔다 — 지금이 틈!' },
+  antler: { act: '큰사슴이 뿔을 들이민다.', whiff: '뿔이 덤불을 헤집는다.', gap: '뿔이 덤불에 걸렸다 — 지금이 틈!' },
 };
 
 export type HeroActId =
@@ -418,6 +444,7 @@ function memberState(fighter: FighterProfile, name: string, stamina: number, sta
     frostTarget: null,
     gentle: false,
     airborne: false,
+    poison: 0,
   };
 }
 
@@ -454,6 +481,7 @@ export function newBattle(opts: BattleOptions = {}): Battle {
       intent: 'approach',
       intentHidden: false,
       last: null,
+      charges: opts.foeCharges ?? foe.charges ?? 0,
     },
     over: null,
     events: [],
@@ -616,7 +644,7 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     else if (id === 'feed' && !b.foe.hungry) why = '먹이로 달랠 상대가 아니다';
     else if (id === 'feed' && h.food <= 0) why = '먹이가 없다';
     else if (id === 'bandage' && h.bandage <= 0) why = '천이 없다';
-    else if (id === 'bandage' && !bandageTarget(h)) why = '다친 데가 없다';
+    else if (id === 'bandage' && !bandageTarget(h) && !h.poison) why = '다친 데가 없다';
     else if (ARM_SKILLS.has(id) && broken(h.parts.rarm)) why = '오른팔이 부서졌다';
     else if (ARM_SKILLS.has(id) && (b.arm?.hunger ?? ARM.stop) >= ARM.stop) why = '오른팔이 굶주려 움직이지 않는다';
     else if ((id === 'advance' || id === 'retreat' || id === 'lunge' || id === 'flee' || id === 'jetDash' || id === 'jetFly') && h.bound > 0) why = '다리가 묶였다';
@@ -732,11 +760,17 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso') {
     case 'bandage': {
       h.bandage--;
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} 천을 찢어 상처를 동여맨다.`, strike: false });
-      const key = bandageTarget(h)!;
-      const p = h.parts[key];
-      const heal = Math.min(p.max - p.hp, 5);
-      p.hp += heal;
-      emit(b, { t: 'hit', who: w, part: key, dmg: -heal, crit: false, hp: p.hp, max: p.max });
+      if (h.poison > 0) {
+        h.poison = 0;
+        call(b, whose(b, w, '독을 짜냈다'), 'good');
+      }
+      const key = bandageTarget(h);
+      if (key) {
+        const p = h.parts[key];
+        const heal = Math.min(p.max - p.hp, 5);
+        p.hp += heal;
+        emit(b, { t: 'hit', who: w, part: key, dmg: -heal, crit: false, hp: p.hp, max: p.max });
+      }
       if (h.atDoor && h.parts.head.hp > 0 && h.parts.torso.hp > 0) {
         h.atDoor = false;
         h.doorHits = 0;
@@ -910,6 +944,7 @@ function planKing(b: Battle, keepIfValid = false) {
 }
 
 function canDo(b: Battle, m: KingMove): boolean {
+  if (m === 'bolt' && b.king.charges <= 0) return false;
   const needs = KING_MOVES[m].needs;
   return !needs || needs.some((key) => !broken(b.king.parts[key]));
 }
@@ -942,7 +977,8 @@ function kingTurn(b: Battle) {
   switch (m) {
     case 'smash':
     case 'bite':
-    case 'chop': {
+    case 'chop':
+    case 'antler': {
       const o = OPENING_MOVES[m]!;
       emit(b, { t: 'act', who: 'king', name: mv.name, text: o.act, strike: true });
       if (b.dist > 0 || b.hero.airborne) {
@@ -951,16 +987,54 @@ function kingTurn(b: Battle) {
         call(b, o.gap, 'good');
       } else {
         kingStrike(b, m, TIERS.heavy.dmg, 0);
-        if (!b.over && b.dist === 0 && m === 'smash') setDist(b, 1);
+        if (!b.over && b.dist === 0 && (m === 'smash' || m === 'antler')) setDist(b, 1);
       }
       break;
     }
+    case 'bolt': {
+      k.charges--;
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 지팡이를 겨눈다. 번개가 뻗어 온다.`, strike: true });
+      // 번개는 거리를 가리지 않고 잘 맞는다 (지팡이는 유물이라 쏘는 사람은 빛나지 않는다)
+      kingStrike(b, m, TIERS.heavy.dmg, 10);
+      if (!b.over) call(b, k.charges > 0 ? `지팡이에 번개 ${k.charges}번 남음` : '지팡이의 번개가 다했다 — 이제 단검뿐', k.charges > 0 ? 'bad' : 'good');
+      break;
+    }
+    case 'stab':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 단검으로 파고든다.`, strike: true });
+      kingStrike(b, m, TIERS.basic.dmg, 0);
+      break;
+    case 'fangs': {
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '독사가 튀어 올라 문다.', strike: true });
+      if (kingStrike(b, m, TIERS.status.dmg, 5) && !b.over) {
+        b.hero.poison = 3;
+        call(b, '독이 들었다 — 3차례 몸통이 상한다 (천으로 짜낸다)', 'bad');
+      }
+      break;
+    }
+    case 'coil':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '독사가 발목을 휘감는다.', strike: true });
+      if (kingStrike(b, m, TIERS.status.dmg, 0) && !b.over) {
+        b.hero.bound = 1;
+        call(b, '다리가 감겼다 (1차례)', 'bad');
+      }
+      break;
+    case 'slither':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '독사가 똬리를 틀고 혀를 날름거린다. 다가오지 않는다.', strike: false });
+      break;
+    case 'kick':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '큰사슴이 앞다리로 내리찬다.', strike: true });
+      kingStrike(b, m, TIERS.basic.dmg, 0);
+      break;
+    case 'runoff':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: b.foe.texts.runOff ?? '', strike: false });
+      finish(b, 'calm', b.foe.texts.runOff ?? '');
+      return;
     case 'claw':
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '곰이 앞발로 후려친다.', strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'charge':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '곰이 땅을 박차고 들이받는다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 땅을 박차고 들이받는다.`, strike: true });
       setDist(b, 0);
       if (kingStrike(b, m, TIERS.status.dmg, 0, 10) && !b.over) {
         b.hero.knocked = true;
@@ -990,7 +1064,7 @@ function kingTurn(b: Battle) {
       }
       break;
     case 'backoff':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '도적이 한 걸음 물러서며 돌팔매를 꺼낸다.', strike: false });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: b.foe.texts.backoff ?? '도적이 한 걸음 물러서며 돌팔매를 꺼낸다.', strike: false });
       setDist(b, Math.min(2, b.dist + 1) as Dist);
       break;
     case 'sweep':
@@ -1222,6 +1296,13 @@ function advance(b: Battle) {
       call(b, '굶주린 오른팔이 몸통을 갉아먹는다', 'bad');
       damageHero(b, 'hero', 'torso', 1, false);
       if (b.over) return;
+    }
+    if (h.poison > 0) {
+      h.poison--;
+      call(b, whose(b, w, `독이 돈다 (남은 ${h.poison}차례)`), 'bad');
+      damageHero(b, w, 'torso', 1, false);
+      if (b.over) return;
+      if (w === 'ally' && !allyUp(b)) continue;
     }
     if (h.frostTarget !== null) {
       const part = h.frostTarget;

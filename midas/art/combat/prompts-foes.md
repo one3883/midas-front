@@ -54,3 +54,51 @@ full body illustration of the same road bandit lunging forward to the left, shor
 ```
 
 - 밝은 리넨 셔츠를 남긴 것은 밤 배경에 묻히지 않게 하려는 것이다.
+
+## 지팡이 도적 (파일 `wandBandit-idle.png`·`wandBandit-attack.png`)
+
+도적 무리의 우두머리: 훔친 번개 지팡이(희귀 유물)를 오른손에, 허리에 단검. 유물은 쏠 때 빛나지 않으므로 지팡이에 빛을 그리지 않는다. 갑옷 없음.
+
+**대기**
+
+```
+full body standing illustration from head to worn leather boots, three-quarter side profile facing left, wiry bandit leader, long patched dark coat over a pale linen shirt, cloth hood pushed back, scarred face, a gnarled iron-tipped staff held forward in the right hand, a curved dagger at the belt, wary confident stance, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, magic effects, armor, shield, ground, cast shadow, text
+```
+
+**공격**
+
+```
+full body illustration of the same bandit leader thrusting the iron-tipped staff toward the left, a jagged white lightning bolt leaping from the staff tip to the left, coat flaring, dynamic action pose, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glowing hands, armor, shield, ground, cast shadow, text
+```
+
+- 번개는 지팡이 끝에서 나가는 현상만 그린다(쏘는 사람 몸은 빛나지 않는다, 세계관 30번).
+
+## 독사 (파일 `snake-idle.png`·`snake-attack.png`)
+
+**대기**
+
+```
+illustration of a coiled venomous viper facing left, head raised in an S curve, forked tongue out, dark olive scales with black diamond pattern, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, grass, ground, cast shadow, text, cute, cartoon
+```
+
+**공격**
+
+```
+illustration of the same viper striking toward the left, body uncoiling, jaws wide open with long fangs, dynamic strike pose, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 3:2 --no pixel art, glow, grass, ground, cast shadow, text, cute, cartoon
+```
+
+## 큰사슴 (파일 `moose-idle.png`·`moose-attack.png`)
+
+**대기**
+
+```
+full body illustration of a huge forest moose standing in side profile facing left, broad palmate antlers, shaggy dark brown coat, head lowered warily, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 4:3 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+**공격**
+
+```
+full body illustration of the same moose charging toward the left with antlers lowered, front hooves raised, mud flying, dynamic attack pose, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 4:3 --no pixel art, glow, ground, cast shadow, text, cute, cartoon
+```
+
+- 그림을 넣으면 `battle.css`의 `data-foe` 키(독사 26%, 큰사슴 46%)를 다시 맞춘다.

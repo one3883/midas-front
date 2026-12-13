@@ -31,7 +31,7 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { SEARCH_MINS, makeBear, seenLead, spawnBandits, updateFoe } from '../src/game/units/foes';
+import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
@@ -8463,7 +8463,10 @@ function awaitWaitForMoveReset() {
   const bandit = mkBandit(P.x + 1, P.y);
   assert.equal(duelTarget([bear]), bear, '곰 일대일은 대치 전투');
   assert.equal(duelTarget([bandit]), bandit, '도적 일대일은 대치 전투');
-  assert.equal(duelTarget([{ ...bandit, kind: 'wandbandit' as const }]), null, '지팡이 도적은 아직 지도 전투');
+  const wb = { ...bandit, kind: 'wandbandit' as const, charges: 2 };
+  assert.equal(duelTarget([wb]), wb, '지팡이 도적도 대치 전투');
+  assert.equal(duelOptions(wb).battle.foe, 'wandBandit');
+  assert.equal(duelOptions(wb).battle.foeCharges, 2, '쓰고 남은 번개를 들고 온다');
   assert.equal(duelTarget([bear], { enemies: [bear, makeBear(P.x + 2, P.y)], allies: [] }), null, '같은 편이 더 붙으면 지도 전투');
   assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), bandit, '우리 편이 한 사람이면 동료로 함께 대치 전투');
   assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0], G.npcs[1]] }), null, '우리 편이 둘 이상이면 지도 전투');
@@ -8579,6 +8582,116 @@ function awaitWaitForMoveReset() {
   assert.ok(!G.npcs.includes(guard), '쓰러진 동료는 숨이 멎는다');
   assert.ok(logLines.some((l) => l.t.includes('도적에게 당해 숨이 멎었다')), '동료가 죽은 것을 본다');
   setDuelView(null);
+
+  // ── 지팡이 도적·독사·큰사슴 (4단계) ──
+  // 엔진: 번개는 들고 온 만큼만 쏘고, 다하면 고르지 않는다
+  const wbB = newBattle({ seed: 8, foe: 'wandBandit', foeCharges: 1, dist: 2 });
+  assert.equal(wbB.king.charges, 1);
+  assert.equal(newBattle({ seed: 8, foe: 'wandBandit' }).king.charges, 3, '기본 번개 세 번');
+  wbB.king.intent = 'bolt';
+  wbB.king.intentHidden = false;
+  wbB.order = ['hero', 'king'];
+  battleAct(wbB, 'guard');
+  assert.ok(wbB.log.some((l) => l.includes('번개가 뻗어 온다')) && wbB.king.charges === 0, '번개를 쏘면 하나 준다');
+  for (let i = 0; i < 20 && !wbB.over; i++) {
+    assert.notEqual(wbB.king.intent, 'bolt', '번개가 다하면 번개를 고르지 않는다');
+    battleAct(wbB, 'guard');
+  }
+  // 독사: 물리면 독이 남아 내 차례마다 몸통이 상하고, 천으로 동여매면 짜낸다
+  const snB = newBattle({ seed: 4, foe: 'snake', dist: 0, items: { bandage: 2 } });
+  snB.hero.poison = 2;
+  snB.order = ['hero', 'king'];
+  snB.king.intent = 'slither';
+  drainBattleEvents(snB);
+  battleAct(snB, 'guard');
+  assert.ok(snB.hero.poison === 1 && drainBattleEvents(snB).some((e) => e.t === 'hit' && e.who === 'hero' && e.part === 'torso' && e.dmg === 1), '독이 돌면 내 차례에 몸통이 1 상한다');
+  assert.ok(battleActions(snB, 'hero').find((a) => a.id === 'bandage')?.ok, '독이 들면 천을 쓸 수 있다');
+  if (snB.order[0] === 'hero' && !snB.over) {
+    battleAct(snB, 'bandage');
+    assert.ok(drainBattleEvents(snB).some((e) => e.t === 'call' && e.text === '독을 짜냈다'), '천으로 독을 짜낸다');
+  }
+  const fangB = newBattle({ seed: 2, foe: 'snake', dist: 0 });
+  for (let i = 0; i < 30 && !fangB.hero.poison && !fangB.over; i++) {
+    fangB.king.intent = 'fangs';
+    fangB.order = ['hero', 'king'];
+    battleAct(fangB, 'guard');
+  }
+  assert.ok(fangB.log.some((l) => l.includes('독사가 튀어 올라 문다')) && fangB.hero.poison > 0, '독니에 물리면 독이 든다');
+  // 짐승은 크게 다치면 달아난다 (꼬리·뒷다리를 부수면 못 달아난다)
+  const mooseB = newBattle({ seed: 9, foe: 'moose', dist: 0 });
+  mooseB.king.intent = 'runoff';
+  mooseB.order = ['hero', 'king'];
+  battleAct(mooseB, 'guard');
+  assert.equal(mooseB.over, 'calm', '큰사슴이 달아나면 싸움이 끝난다');
+  assert.ok(mooseB.log.includes(FOES.moose.texts.runOff!));
+  const lame = newBattle({ seed: 9, foe: 'moose', dist: 0 });
+  lame.king.parts.legs.hp = 0;
+  lame.king.parts.torso.hp = 3;
+  for (let i = 0; i < 15 && !lame.over; i++) {
+    assert.notEqual(lame.king.intent, 'runoff', '뒷다리가 꺾이면 달아나지 못한다');
+    battleAct(lame, 'guard');
+  }
+  // 뿔은 물러서면 헛친다
+  const antB = newBattle({ seed: 3, foe: 'moose', dist: 0 });
+  antB.dist = 1;
+  antB.king.intent = 'antler';
+  antB.king.intentHidden = false;
+  antB.order = ['hero', 'king'];
+  battleAct(antB, 'guard');
+  assert.ok(antB.log.includes('뿔이 덤불을 헤집는다.'), '떨어져 있으면 뿔이 빈 데를 친다');
+  for (const foe of ['wandBandit', 'snake', 'moose']) {
+    assert.deepEqual(battlePlayOut(33, tellPolicy, { foe }).b.log, battlePlayOut(33, tellPolicy, { foe }).b.log, `${foe}: 같은 시드는 같은 기록`);
+  }
+  const wbTell = rate('wandBandit', tellPolicy);
+  assert.ok(wbTell > 0.75 && wbTell < 0.95, `지팡이 도적 예고 읽기 승률 ${wbTell}`);
+  const lostTo = (foe: string) => winRates(tellPolicy, N2, { foe, fighter: 'protagonist' }).count.lose / N2;
+  assert.ok(lostTo('snake') < 0.05 && lostTo('moose') < 0.05, '독사·큰사슴은 예고를 읽으면 좀처럼 지지 않는다');
+
+  // 세계: 누구를 넘기나와 결과
+  const snake = makeSnake(P.x + 1, P.y);
+  const moose = makeMoose(P.x + 1, P.y);
+  const wand = wandBandit(P.x + 1, P.y);
+  assert.equal(duelTarget([snake]), snake, '독사 일대일은 대치 전투');
+  assert.equal(duelTarget([moose]), moose, '큰사슴 일대일은 대치 전투');
+  assert.equal(duelTarget([wand]), wand, '지팡이 도적 일대일은 대치 전투');
+  // 독사를 잡으면 지도 전투와 같이 2닢
+  G.foes = [snake];
+  const mSn = G.money;
+  const snWin = newBattle(duelOptions(snake).battle);
+  snWin.over = 'win';
+  applyDuel(snWin, snake, duelOptions(snake).start);
+  assert.ok(!G.foes.includes(snake) && G.money - mSn === 2, '독사 전리품 2닢');
+  // 큰사슴: 잡으면 고기 1·2닢, 달아나면 한동안 덤비지 않는다
+  G.foes = [moose];
+  const meatM = countItem(P.inv, 'meat');
+  const mMo = G.money;
+  const moWin = newBattle(duelOptions(moose).battle);
+  moWin.over = 'win';
+  applyDuel(moWin, moose, duelOptions(moose).start);
+  assert.deepEqual([countItem(P.inv, 'meat') - meatM, G.money - mMo], [1, 2], '큰사슴 전리품');
+  const runner = makeMoose(P.x + 1, P.y);
+  G.foes = [runner];
+  const runB = newBattle(duelOptions(runner).battle);
+  runB.over = 'calm';
+  applyDuel(runB, runner, duelOptions(runner).start);
+  assert.ok(runner.fleeing && (runner.calmUntil ?? 0) > G.mins && G.foes.includes(runner), '달아난 큰사슴은 남지만 덤비지 않는다');
+  assert.ok(logLines.at(-1)?.t.includes('덤불을 뚫고 달아난다'));
+  // 지팡이 도적: 번개를 쓴 만큼 줄고, 이기면 남은 번개째 지팡이를 챙긴다
+  G.foes = [wand];
+  const wand0 = P.wand || 0;
+  const wbWin = newBattle(duelOptions(wand).battle);
+  wbWin.king.charges = 1;
+  wbWin.over = 'win';
+  applyDuel(wbWin, wand, duelOptions(wand).start);
+  assert.equal((P.wand || 0) - wand0, 1, '남은 번개 1번째 지팡이를 챙긴다');
+  const wandQuit = wandBandit(P.x + 1, P.y);
+  G.foes = [wandQuit];
+  const wqB = newBattle(duelOptions(wandQuit).battle);
+  wqB.king.charges = 0;
+  wqB.over = 'calm';
+  applyDuel(wqB, wandQuit, duelOptions(wandQuit).start);
+  assert.ok(wandQuit.fleeing && wandQuit.charges === 0, '항복한 지팡이 도적은 다 쓴 지팡이를 들고 달아난다');
+  P.wand = wand0;
 
   Object.assign(P, { x: keep.x, y: keep.y, stress: keep.stress, stamina: keep.stamina });
   P.inv = keep.inv;

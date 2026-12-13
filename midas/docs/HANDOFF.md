@@ -1,8 +1,24 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-13 대치 전투 동료 합류 (3단계)
+## 다음 AI가 먼저 읽을 요약 · 2026-12-13 지팡이 도적·독사·큰사슴도 대치 전투로 (4단계)
 
-- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `53a59b2`(곰·도적) 뒤 커밋 전.
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `e2a0030`(동료 합류) 뒤 커밋 전. 푸시는 아직 안 했다(`53a59b2`·`e2a0030` 포함).
+- **사용자 요청**: "커밋하고 다음작업해". 남은 단계 가운데 "다른 적"을 골랐다. 뒤틀린 자는 재질마다 몸·능력이 달라 따로 한 단계로 미뤘다.
+- **한 일**:
+  - `battle/foes.ts`: 지팡이 도적(`wandBandit`)·독사(`snake`)·큰사슴(`moose`). `FoeProfile.charges`, 문장 `backoff`·`runOff`.
+  - `battle/engine.ts`: 새 적 행동 `bolt`(번개, `KingState.charges`가 있을 때만)·`stab`·`fangs`(독)·`coil`(묶임 1)·`slither`·`antler`(물러서면 헛침)·`kick`·`runoff`(짐승이 달아나 '물러남'으로 끝남). `HeroState.poison`(내 차례마다 몸통 1, 천으로 짜냄). `BattleOptions.foeCharges`. 곰 들이받기 문장은 적 이름으로(곰이면 같은 글).
+  - `battle/view.ts`: 끝 카드 문장, 독·번개 남은 수 표시, 지도 그림 시트 표(`SHEET_ART`: 곰·독사·큰사슴), 지팡이 도적 임시 그림 `wandMage-m-01`. `battle.css` 크기.
+  - `combat/duel.ts`: `duelFoeId`·`ALL_DUEL_KINDS`에 셋. 번개 들고 오기·돌려주기, 지팡이 도적 항복·생포 처분 창, 짐승 달아남 → `wildlifeFed`. 여는 문장을 적마다, 동료가 있으면 "끼어드는 사람은 없다"를 뺀다.
+  - 큰 그림 프롬프트를 `art/combat/prompts-foes.md`에 더했다.
+- **난이도**(1000판, 예고 읽기): 지팡이 도적 87%, 독사 이김 74%·달아남 26%, 큰사슴 이김 77%·달아남 23%. 곰 84%·도적 92%·숲의 왕 61%는 그대로.
+- **확인**: `npm run check` 통과. 지난 테스트 "지팡이 도적은 아직 지도 전투"는 "지팡이 도적도 대치 전투(남은 번개를 들고 온다)"로 바꿨다(동작을 바꾼 것). 새 테스트: 번개 수·다하면 안 고름, 독이 돌고 천으로 짜냄, 독니로 독이 듦, 큰사슴 달아나면 끝·뒷다리 꺾이면 못 달아남, 뿔 헛침, 같은 시드 같은 기록, 승률 범위, 세계 넘기기·독사 2닢·큰사슴 고기·달아난 큰사슴 물러남·지팡이 남은 번개 챙기기·항복한 지팡이 도적. 헤드리스 Edge로 `battle.html?foe=snake|moose|wandBandit`과 게임 위 큰사슴 대치 화면을 봤다(콘솔 오류 없음. 독사 임시 그림은 지도 그림을 키운 것이라 거칠다).
+- **시뮬**: 하루 재현 412·413 일치. 30일 412는 인구 75·최소 70·굶는 집 최대 6(30일)·수확 1674로 지난 기록과 같다.
+- **남은 단계**: 뒤틀린 자(재질별), 들개·여섯다리 짐승(무리라 대개 지도 전투), 경비병 동료 난이도, 도적과 돈·음식 거래, 몸 바꾸기·의수, 장소별 배경, 큰 그림.
+- **바뀐 파일**: `midas/src/game/battle/{foes,engine,view}.ts`, `battle.css`, `midas/src/game/combat/duel.ts`, `midas/scripts/test-gameplay.ts`, `midas/art/combat/prompts-foes.md`, `midas/docs/{combat,HANDOFF}.md`, `ARCHITECTURE.md`, `CLAUDE.md`, `midas/CLAUDE.md`.
+
+## 같은 날 앞 요약 · 2026-12-13 대치 전투 동료 합류 (3단계)
+
+- **작업 위치**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. `e2a0030`으로 커밋했다(푸시 전).
 - **사용자 요청**: "커밋하고 동료 합류 이어서 해줘". 곰·도적은 `53a59b2`로 커밋했다(푸시 전).
 - **한 일**:
   - `combat/duel.ts`: 곰·도적은 같은 편 적이 더 붙지 않고 우리 편이 **많아야 한 사람**이면 대치 전투(둘 이상이면 지도 전투). `duelAlly`가 그 사람을 고르고, `allyFighterKey`가 직업으로 싸움꾼을 고르고, `duelOptions(foe, ally)`가 `ally`·`allyName`(`who`)·`allyBody`·기력 70·출연진 그림(`castFor`)을 넘긴다. 시작 기록 "○○이 곁으로 와 뒤에 선다." `applyDuel(b, foe, start, ally)`: 버티면 다친 몸이 돌아가고(잃은 팔다리 기록), 문턱에서 쓰러졌으면 `npcDie(ally, '○○에게 당해', true)`로 죽는다(지도 전투에서 문턱을 넘은 것과 같다). 몸 되돌리기를 `toBattleBody`·`writeBackBody`로 떼어 주인공과 동료가 같이 쓴다. `DuelView`의 넷째 인자는 `{ heroine, foe, allyCast }`.
