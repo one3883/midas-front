@@ -453,6 +453,7 @@ export interface Npc {
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
+  revengeSlanders?: Record<number, number>; // 원수 ID별로 앙갚음 삼아 험담한 횟수
   dramaState?: DramaState; // 1단계 창발: 최근 시비/편들기/누설 감정 말풍선 표시용
   dramaTraumaDay?: number; // 1단계 창발: 소문/시비로 하루에 누적되는 트라우마 상한 추적
   dramaTraumaAmt?: number;

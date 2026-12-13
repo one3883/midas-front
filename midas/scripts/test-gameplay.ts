@@ -3158,40 +3158,86 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // 몸 사리는 원수는 뒤에서 험한 말을 퍼뜨린다 → 곁에서 들은 당사자 친구가 귀띔 → 당사자가 따지러 간다 (2단계로 이어짐)
   at(av, 0); at(friend, 2); at(foe, 8); foe.y -= 40;
-  let d48 = dayOf();
-  while (hash01(av.id, foe.id, d48 * 24 + hourOf() + 601) >= 0.45) d48++;
-  assert.equal(stepRevenge(d48), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
+  const findRevengeDay = (from: number) => {
+    let d = from;
+    while (hash01(av.id, foe.id, d * 24 + 10 + 601) >= 0.45) d++;
+    return d;
+  };
+  const firstSlanderDay = findRevengeDay(dayOf());
+  G.mins = firstSlanderDay * 1440 + 10 * 60;
+  assert.equal(stepRevenge(), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
+  assert.equal(av.revengeSlanders?.[foe.id], 1);
   const sl = G.rumorFeed[G.rumorFeed.length - 1];
   assert.equal(sl.distortedBy, av.id, '험한 말은 퍼뜨린 사람이 남아야 함');
   assert.equal(sl.actorId, foe.id);
   assert.ok(sl.heardBy.includes(friend.id) && !sl.heardBy.includes(foe.id), '곁에 있던 사람만 듣고 당사자는 처음엔 못 들어야 함');
   assert.equal(sl.toldBy?.[friend.id], av.id);
-  tipOffDistortedRumors(d48);
+  tipOffDistortedRumors(firstSlanderDay);
   assert.equal(foe.confront?.targetId, av.id, '귀띔받은 당사자는 험한 말의 출처를 찾아가야 함');
   foe.confront = undefined;
   const feedLen = G.rumorFeed.length;
-  stepRevenge(d48 + 1);
+  G.mins += 1440;
+  stepRevenge();
   assert.ok(G.rumorFeed.length === feedLen && !av.confront, '앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않아야 함');
 
-  // 몸 사리지 않는 원수는 직접 찾아가 시비를 건다. 연대기에 앙갚음 → 다툼이 이어진다
+  const secondSlanderDay = findRevengeDay(firstSlanderDay + 3);
+  G.mins = secondSlanderDay * 1440 + 10 * 60;
+  assert.equal(stepRevenge(), 1);
+  assert.equal(av.revengeSlanders?.[foe.id], 2);
+  assert.equal(av.confront, undefined);
+
+  // 같은 사람을 두 번 험담한 뒤에는 자기보호가 높아도 직접 찾아간다.
+  const pursuitDay = findRevengeDay(secondSlanderDay + 9);
+  G.mins = (pursuitDay - 9) * 1440 + 10 * 60;
   const oldFeud = addChronicle({ kind: 'feud', text: 'old feud', who: [av.id, foe.id] });
-  G.mins += 10 * 1440;
+  G.mins = pursuitDay * 1440 + 10 * 60;
   addChronicle({ kind: 'brawl', text: 'unrelated brawl', who: [av.id, friend.id] });
-  av.tr.자기보호 = 20;
-  let d48b = Math.max(dayOf(), d48 + 5);
-  while (hash01(av.id, foe.id, d48b * 24 + hourOf() + 601) >= 0.45 || hash01(av.id, foe.id, d48b + 607) < 0.35) d48b++;
-  stepRevenge(d48b);
-  assert.equal(av.confront?.why, 'revenge', '원수를 직접 찾아가야 함');
-  foe.y = row![1];
-  at(av, 0); at(foe, 1);
+  const beforePursuit = G.rumorFeed.length;
+  assert.equal(stepRevenge(), 1);
+  const pursuit = av.confront!;
+  assert.equal(pursuit?.why, 'revenge', '원수를 직접 찾아가야 함');
+  assert.equal(pursuit.targetId, foe.id);
+  assert.equal(pursuit.until, (pursuitDay + 1) * 1440 + 21 * 60);
+  assert.equal(av.revengeSlanders?.[foe.id], undefined);
+  assert.equal(G.rumorFeed.length, beforePursuit);
+
+  at(av, 0); at(foe, 8);
   av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
   assert.equal(stepConfront(av, walk), true);
+  assert.equal(av.key, 'confront');
+  assert.ok(av.path.length > 0);
+  G.mins = pursuitDay * 1440 + 22 * 60 + 2;
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, pursuit);
+  assert.equal(av.key, null);
+  assert.deepEqual(av.path, []);
+
+  G.mins = (pursuitDay + 1) * 1440 + 6 * 60;
+  av.key = 'sleep';
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, pursuit);
+  assert.equal(av.key, 'sleep');
+  av.key = 'noon';
+  assert.equal(stepConfront(av, walk), true);
+  assert.equal(av.key, 'confront');
+  for (let i = 0; i < 9 && av.confront; i++) assert.equal(stepConfront(av, walk), true);
   assert.equal(av.confront, undefined);
   const revenge = G.chronicle.find((e) => e.kind === 'revenge' && e.who.includes(av.id));
   assert.ok(revenge, '앙갚음은 연대기에 남아야 함');
   assert.equal(revenge.day - oldFeud.day, 10);
   assert.equal(revenge.causeId, oldFeud.id, '앙갚음은 10일 전 두 사람의 원수 사건과 이어져야 함');
   assert.equal(av.lastConflictDay, dayOf(), '찾아간 사람은 원수와 시비가 붙어야 함');
+
+  // 기한이 지난 추적은 상대가 잠들어 있어도 취소한다.
+  av.confront = pursuit;
+  foe.key = 'sleep';
+  G.mins = pursuit.until;
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, pursuit);
+  G.mins += 2;
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, undefined);
+  foe.key = 'noon';
 
   // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 불러 앉혀 원한을 풀어 준다
   const lastConflict = G.chronicle.at(-1)!;
@@ -3201,6 +3247,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   ensureNpcRel(mid, foe.id, foe.name)!.score = 40;
   ensureNpcRel(av, foe.id, foe.name)!.score = -20;
   ensureNpcRel(foe, av.id, av.name)!.score = -20;
+  av.revengeSlanders = { [foe.id]: 2, [friend.id]: 1 };
+  foe.revengeSlanders = { [av.id]: 1 };
   av.tr.의리 = 80; foe.tr.의리 = 80;
   av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
   const [lo48, hi48] = av.id < foe.id ? [av.id, foe.id] : [foe.id, av.id];
@@ -3208,6 +3256,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   while (hash01(lo48, hi48, d48c + 701) >= 0.35) d48c++;
   assert.equal(stepReconcile(d48c), 1, '이웃이 원수 사이를 화해시켜야 함');
   assert.ok(!av.life!.ties.some((t) => t.targetId === foe.id && t.kind === '원수') && !foe.life!.ties.some((t) => t.targetId === av.id && t.kind === '원수'), '화해하면 원수 인연이 지워져야 함');
+  assert.deepEqual(av.revengeSlanders, { [friend.id]: 1 });
+  assert.deepEqual(foe.revengeSlanders, {});
   const rc = G.chronicle[G.chronicle.length - 1];
   assert.equal(rc.kind, 'reconcile');
   assert.equal(rc.causeId, lastConflict.id, '화해는 5일을 넘긴 두 사람의 최근 사건과 이어져야 함');
@@ -3774,6 +3824,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const nightFeud = addChronicle({ kind: 'feud', text: 'night feud', who: [thief.id, target.id] });
   G.mins += 10 * 1440;
   thief.confront = { targetId: target.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  thief.key = 'idle';
+  assert.equal(stepNightWitness(), false);
+  assert.equal(dialogOpen(), false);
+  thief.key = 'confront';
   assert.equal(stepNightWitness(), true);
   dialogKey('3');
   assert.equal(thief.confront, undefined);

@@ -498,8 +498,16 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   if (!c) return false;
   const target = npcById(c.targetId);
   const h = hourOf();
-  if (!target || G.mins > c.until || !canSocializeNow(n) || h < 6 || h >= 22) {
+  if (!target || G.mins > c.until) {
     n.confront = undefined;
+    return false;
+  }
+  if (!canSocializeNow(n) || h < 6 || h >= 22) {
+    if (c.why !== 'revenge') n.confront = undefined;
+    else if (n.key === 'confront') {
+      n.key = null;
+      n.path = [];
+    }
     return false;
   }
   if (!canSocializeNow(target) || !reachable(n, target)) return false; // 상대가 자거나 집 안이면 하던 일을 하며 기다린다
@@ -643,7 +651,6 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
 // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 둘을 불러 앉혀 원한을 풀어 주기도 한다. 판정은 hash01만 쓴다.
 
 const REVENGE_COOLDOWN = 3; // 한 번 앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않는다
-const REVENGE_MINS = 5 * 60;
 
 const SLANDERS = [
   (f: string) => `${f}네 곳간 곡식, 어디서 났는지 아무도 모른대.`,
@@ -667,16 +674,19 @@ export function stepRevenge(d = dayOf()): number {
     if (!foe) continue;
     n.revengeDay = d;
     acted++;
-    if (n.tr.자기보호 >= 55 || hash01(n.id, foe.id, d + 607) < 0.35) {
+    const slanders = n.revengeSlanders?.[foe.id] ?? 0;
+    if (slanders < 2 && (n.tr.자기보호 >= 55 || hash01(n.id, foe.id, d + 607) < 0.35)) {
       // 몸을 사리는 사람은 뒤에서 험한 말을 퍼뜨린다
       const line = SLANDERS[Math.floor(hash01(n.id, foe.id, d + 613) * SLANDERS.length)](foe.name);
       emitSlander(n, foe, line, d);
+      (n.revengeSlanders ??= {})[foe.id] = slanders + 1;
       addNpcLog(n, `원수 ${foe.name}에 대한 험한 말을 뒤에서 퍼뜨렸다`);
       n.speech = { kind: 'event', text: line, until: G.mins + 30 };
       if (playerSees(n)) log(`${J(who(n), '이', '가')} 목소리를 낮춰 ${foe.name} 이야기를 한다.`);
       continue;
     }
-    n.confront = { targetId: foe.id, why: 'revenge', hops: 0, until: G.mins + REVENGE_MINS };
+    if (n.revengeSlanders) delete n.revengeSlanders[foe.id];
+    n.confront = { targetId: foe.id, why: 'revenge', hops: 0, until: (dayOf() + 1) * 1440 + 21 * 60 };
     n.dramaState = { kind: 'confront', otherId: foe.id, until: G.mins + 30 };
     n.speech = { kind: 'event', text: `${foe.name}… 오늘은 끝을 봐야겠다.`, until: G.mins + 30 };
     addNpcLog(n, `원수 ${foe.name}을 찾아 나섰다`);
@@ -741,6 +751,7 @@ export function stepReconcile(d = dayOf()): number {
 function dropFoeTie(owner: Npc, other: Npc) {
   if (!owner.life || getNpcRelScore(owner, other.id) <= -10) return;
   owner.life.ties = owner.life.ties.filter((t) => !(t.targetId === other.id && t.kind === '원수'));
+  if (owner.revengeSlanders) delete owner.revengeSlanders[other.id];
 }
 
 function reconcile(a: Npc, b: Npc, m: Npc, d: number) {

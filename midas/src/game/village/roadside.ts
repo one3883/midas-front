@@ -290,7 +290,7 @@ export function stepNightWitness(): boolean {
   const seenNpc = G.npcs.find((n) => {
     if (n.witnessCooldownDay === d || indoor(n.x, n.y)) return false;
     const isStealing = !!n.theft;
-    const isRevengeWalk = n.confront?.why === 'revenge';
+    const isRevengeWalk = n.confront?.why === 'revenge' && n.key === 'confront';
     if (!isStealing && !isRevengeWalk) return false;
     if (cheb(P, n) > 7) return false;
     return clearLine(P.x, P.y, n.x, n.y);
