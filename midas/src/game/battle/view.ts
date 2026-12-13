@@ -23,7 +23,6 @@ import kingAttack from '../../../art/combat/forest-king-attack.png';
 import musicUrl from '../../../art/audio/sunlit-town-square.mp3';
 import {
   DIST_NAME,
-  HERO_SKILLS,
   MENU_GROUPS,
   PART_KEYS,
   TIERS,
@@ -56,6 +55,7 @@ import { castById } from './cast';
 import { castUrl } from './castArt';
 import { FIGHTER_PROFILES } from './fighters';
 import { sheetFoeArt, twistedSheetName } from './foeArt';
+import { isLeg } from './gear';
 import { foeFor, type FoeId, type FoeProfile } from './foes';
 import { skillIcon } from './icons';
 
@@ -545,6 +545,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const f = profileOf(b, w);
     const st = stressOf(w);
     const all = sumHp(partsOf(w));
+    const limbs = w === 'hero' ? b.gear?.limbs ?? [] : [];
     const items = [
       `먹이 ${h.food}`,
       f.items.bracelet ? `팔찌 ${h.bracelet}` : '',
@@ -569,7 +570,10 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       </div>
       <div class="bt-parts">${PART_KEYS.map((k) => {
         const p = partsOf(w)[k];
-        return `<div class="bt-part ${p.hp <= 0 ? 'broken' : ''}"><span>${p.name}</span>${bar(p)}<b>${p.hp}</b></div>`;
+        const fitted = limbs.filter((limb) => k === 'legs' ? isLeg(limb) : limb.slot === k);
+        const center = fitted.length ? `<div class="bt-limbs">${fitted.map((limb) =>
+          `<small>${esc(limb.name)} · ${limb.broken ? '부서짐' : `내구도 ${limb.dur}`}</small>`).join('')}</div>` : bar(p);
+        return `<div class="bt-part ${p.hp <= 0 ? 'broken' : ''}"><span>${p.name}</span>${center}<b>${p.hp}</b></div>`;
       }).join('')}</div>
       <div class="bt-chips">${chips(heroStatus(w))}</div>`;
   }
@@ -649,15 +653,18 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       desc.innerHTML = `<div class="bt-say"><b>기술을 고른다</b></div>${goBtn(false, my ? '고르기' : b.over ? '끝' : `${foe.name}의 차례…`)}`;
       return;
     }
-    const ranges = HERO_SKILLS[s.id].ranges.map((d) => DIST_NAME[d]).join('·');
+    const ranges = s.ranges.map((d) => DIST_NAME[d]).join('·');
     const tier = TIERS[s.tier];
-    const power = s.tier === 'support' ? `<i class="bt-tier t-support">${tier.name}</i> 피해 0` : `<i class="bt-tier t-${s.tier}">${tier.name}</i> 피해 ${tier.pct}% (${tier.dmg[0]}~${tier.dmg[1]})`;
+    const damage = s.damage ? `${s.damage[0]}~${s.damage[1]}` : s.tier === 'support' ? '0' : `${tier.pct}% (${tier.dmg[0]}~${tier.dmg[1]})`;
+    const power = `<i class="bt-tier t-${s.tier}">${tier.name}</i> 피해 ${damage}`;
     const cost = s.id === 'gentle' ? '차례를 쓰지 않음' : `기력 ${s.stamina} · ${s.mins}분 · ${ranges}`;
     const target = s.aim ? `<em>→ ${b.king.parts[aim].name} · 명중 ${hitChance(b, s.id, aim)}%</em>` : '';
     const why = s.ok ? '' : `<em class="bad">${esc(s.why ?? '')}</em>`;
     const terms = s.peace ? `<em>${esc([s.peace.detail, `성공률 ${Math.round(s.peace.chance * 100)}%`].filter(Boolean).join(' · '))}</em>` : '';
+    const uses = s.uses === undefined ? '' : s.id === 'excalibur' || s.id === 'skyLeap'
+      ? '<em>전설 유물</em>' : `<em>남은 수 ${s.uses} · 명중 ${hitChance(b, s.id, 'torso')}%</em>`;
     desc.innerHTML = `
-      <div class="bt-say"><b>${esc(s.name)}</b>${target}${terms}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
+      <div class="bt-say"><b>${esc(s.name)}</b>${target}${terms}${uses}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
         <div class="bt-stats"><span>명중 <b>${profileOf(b, actor(b)).acc}</b></span><span>치명 <b>${profileOf(b, actor(b)).crit}%</b></span><span>회피 <b>${profileOf(b, actor(b)).dodge}</b></span><span>속도 <b>${profileOf(b, actor(b)).speed}</b></span></div>
       </div>
       ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${foe.name}의 차례…`) : '실행')}`;
@@ -758,9 +765,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
           const src = strikeSrc(e.who);
           if (src) imgOf(e.who).src = src;
           fig.classList.add('striking', 'lunge');
+          if (e.glow) fig.classList.add('bt-relic-flash');
           figOf(other(e.who)).classList.add('brace');
           stage.classList.add('cine');
           await wait(260);
+          if (e.glow) fig.classList.remove('bt-relic-flash');
         } else {
           restart(figOf(e.who), 'nudge');
           await wait(420);
@@ -876,7 +885,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function pickDefault() {
     const acts = heroActions(b);
     if (sel && acts.find((a) => a.id === sel)?.ok) return;
-    const defaults: HeroActId[] = ['slash', 'lunge', 'jetShot', 'bow', 'spear', 'stoneArm', 'wand', 'frost', 'advance', 'guard'];
+    const defaults: HeroActId[] = ['slash', 'gearBow', 'hardenedStrike', 'lunge', 'jetShot', 'bow', 'spear', 'stoneArm', 'wand', 'frost', 'advance', 'guard'];
     sel = defaults.find((id) => acts.some((a) => a.id === id && a.ok)) ?? null;
   }
 
@@ -895,11 +904,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const el = q('.bt-end');
     const mins = b.clock - opts.clock;
     const deal = outcome === 'calm' ? b.peace : undefined;
-    const title = deal ? {
+    const title = b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
       surrender: '도적이 항복했다', bond: '도적이 호소를 받아들였다', silver: '돈을 주고 싸움을 멈췄다',
       food: '음식을 주고 싸움을 멈췄다', scare: `${foe.name} 겁주기에 성공했다`,
     }[deal.kind] : OUTCOME[foe.id].title[outcome];
-    const note = deal ? (
+    const note = b.gearEnd ? (foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
       deal.kind === 'silver' ? `${deal.cost}닢을 건넸다.`
         : deal.kind === 'food' ? `${deal.food.name} 한 개를 건넸다.`
         : deal.kind === 'scare' && deal.method === 'bracelet' ? '팔찌 한 개를 썼다. 짐승은 한동안 덤비지 않는다.'

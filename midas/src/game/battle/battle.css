@@ -430,3 +430,6 @@
 .bt-cast-fig img { width: auto; max-width: 146px; object-fit: contain; object-position: 50% 100%; transform-origin: 50% 100%; animation: bt-breathe-hero 1.9s ease-in-out infinite alternate; filter: drop-shadow(0 3px 3px #000a); }
 .bt-cast-card b { margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
 .bt-cast-card small { font-size: 10px; opacity: .7; }
+.bt-fig.bt-relic-flash .bt-body img { filter: drop-shadow(0 0 1.8cqh #fff1ac); }
+.bt-limbs { display: flex; flex-wrap: wrap; gap: .15cqh .5cqw; color: var(--dim); }
+.bt-limbs small { font-size: 1.2cqh; line-height: 1.1; }

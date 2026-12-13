@@ -25,9 +25,10 @@ import { dropCarriedCorpse } from '../map/corpses';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { equipped } from '../player/relics';
+import { breakLimbAt, limbOf, wearDown, wornOn } from '../player/limbs';
 import { MAX_STAMINA } from '../player/stamina';
 import { render } from '../render/render';
-import { armorBonus } from '../rules/weapons';
+import { GEAR, armorBonus, equippedIn, weaponAttacks } from '../rules/weapons';
 import { die } from '../ui/endings';
 import { log } from '../ui/log';
 import { stopObserve } from '../ui/observe';
@@ -51,6 +52,8 @@ import {
 import { claimKills, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
 import { npcDie, who } from '../units/people';
+import { canHarden, canShootBow } from './attacks';
+import type { ArmKey, BattleGearOptions, LimbKey } from '../battle/gear';
 
 /** 지금 열린 대치 전투 (없으면 null) */
 let DUEL: { foe: Foe; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
@@ -124,6 +127,7 @@ export interface DuelStart {
   stress: number;
   /** 오른팔 자리가 묶인 친구라서 대치 전투의 오른팔 피해를 몸에 돌려주지 않는다 */
   friendArm: boolean;
+  relics?: BattleGearOptions['relics'];
 }
 
 /** 대치 전투로 넘기는 적 종류 */
@@ -226,11 +230,40 @@ function writeBackBody(parts: Battle['hero']['parts'], body: Body, keepVital: bo
   return [...ONE.map(([, x]) => x), ...LEGS].filter((n) => n !== '몸통' && n !== '머리' && before[n] > 0 && body[n].hp <= 0);
 }
 
+const LIMB_SLOTS = { larm: '왼팔', rarm: '오른팔', lleg: '왼다리', rleg: '오른다리' } as const;
+const ARM_SLOTS: readonly ArmKey[] = ['larm', 'rarm'];
+
+function duelGear(friendArm: boolean): BattleGearOptions {
+  const held = GEAR[equippedIn(P, 'weapon') ?? ''];
+  // 손 수와 팔 감점은 판에서 다시 계산한다. 싸우다 팔을 잃을 수 있다.
+  const attacks = weaponAttacks(P, 2);
+  const relics: NonNullable<BattleGearOptions['relics']> = {};
+  const counts = { dew: G.pdew, soap: P.soap ?? 0, rubberBand: P.rubberBand ?? 0, excalibur: P.excalibur ?? 0, skyCloak: P.skyCloak ?? 0 };
+  for (const id of Object.keys(counts) as (keyof typeof counts)[]) {
+    if (equipped(id) && counts[id] > 0) relics[id] = counts[id];
+  }
+  const limbs = (Object.keys(LIMB_SLOTS) as LimbKey[]).flatMap((slot) => {
+    const l = wornOn(LIMB_SLOTS[slot]);
+    if (!l || (slot === 'rarm' && friendArm) || !limbOf(l)) return [];
+    return [{ slot, kind: limbOf(l).id, name: limbOf(l).name, dur: l.dur, broken: !!l.broken }];
+  });
+  return {
+    weapon: attacks ? { hands: held.hands ?? 1, attacks } : undefined,
+    bow: canShootBow(),
+    friendArm,
+    fixedArms: ARM_SLOTS.filter((slot) => !!P.body.trans?.[LIMB_SLOTS[slot]]),
+    hardenedMaterial: canHarden() ? P.mat ?? undefined : undefined,
+    relics,
+    limbs,
+  };
+}
+
 /** 세계의 주인공을 대치 전투 옵션으로 */
 export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptions; start: DuelStart; heroine: boolean; allyCast?: string } {
   // 묶인 친구의 팔: 살의 오른팔은 잃었지만 친구가 그 자리에서 싸운다
   const friendArm = !!P.arm;
   const body = toBattleBody(P.body, friendArm);
+  const gear = duelGear(friendArm);
   const foeId = (foe && duelFoeId(foe)) || 'forestKing';
   const profile = foeId === 'twisted' ? undefined : FOES[foeId];
   const foodIds = foeId === 'twisted' ? negotiateFoodsInBag() : baitInBag();
@@ -249,6 +282,7 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
     // 세계 시각으로 정하는 시드 (세계 난수를 부르지 않는다)
     seed: (Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0,
     foe: foeId,
+    foeMaxHp: foe?.max,
     foeHpRatio: foe && (profile?.surrenders || profile?.scare) ? foe.hp / foe.max : undefined,
     parley: foe && profile?.surrenders ? {
       traits: foe.tr,
@@ -274,6 +308,7 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
     clock: ((G.mins % 1440) + 1440) % 1440,
     dist: 1,
     body,
+    gear,
     armorBonus: armorBonus(P).armor,
     items: { food, bandage, bracelet, wand, nails: 0 },
     extraSkills,
@@ -290,7 +325,7 @@ export function duelOptions(foe?: Foe, ally?: Npc | null): { battle: BattleOptio
     battle.allyStamina = 70;
     allyCast = castFor(key, ally.gender ?? 'M', ally.id)?.id;
   }
-  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm }, heroine, allyCast };
+  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm, relics: gear.relics }, heroine, allyCast };
 }
 
 const weatherOf = (): 'clear' | 'rain' | 'snow' => (G.weather === '눈' ? 'snow' : G.weather === '비' || G.weather === '폭풍' ? 'rain' : 'clear');
@@ -376,8 +411,30 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   if (start.bandage > h.bandage) removeItem(P.inv, 'cloth', start.bandage - h.bandage);
   P.bracelet = Math.max(0, (P.bracelet || 0) - (start.bracelet - h.bracelet));
   if (start.wand > h.wand) P.wand = Math.max(0, (P.wand || 0) - (start.wand - h.wand));
+  if (b.gear) {
+    const used = (id: 'dew' | 'soap' | 'rubberBand') => Math.max(0, (start.relics?.[id] ?? 0) - (b.gear!.relics[id] ?? 0));
+    if (used('dew')) G.pdew -= used('dew');
+    if (used('soap')) P.soap = (P.soap ?? 0) - used('soap');
+    if (used('rubberBand')) P.rubberBand = (P.rubberBand ?? 0) - used('rubberBand');
+    for (const limb of b.gear.limbs) {
+      const part = LIMB_SLOTS[limb.slot];
+      const l = wornOn(part);
+      if (!l || l.id !== limb.kind) continue;
+      wearDown(l, Math.max(0, l.dur - limb.dur));
+      if (limb.broken && breakLimbAt(part)) log(`${part}의 ${J(limb.name, '이', '가')} 맞아 부서졌다.`);
+    }
+  }
   // 결과
-  if (b.foe.id === 'forestKing') applyForestKing(b, foe);
+  if (b.over === 'subdued' && b.gearEnd) {
+    foe.hp = Math.min(foe.hp, Math.max(1, Math.ceil(foe.max * foeHealthRatio(b))));
+    if (b.foe.charges !== undefined) foe.charges = Math.max(0, b.king.charges);
+    if (b.gearEnd === 'dew' && !b.foe.surrenders) {
+      // 지도에서 사흘 이슬을 뿌렸을 때와 같은 잠 (player/actions.ts throwDew)
+      foe.sleep = 300;
+      foe.provoked = true;
+    }
+    log(`${J(foe.name, '이', '가')} ${b.gearEnd === 'dew' ? '이슬을 맞고 잠든다' : b.gearEnd === 'soap' ? '힘이 빠져 주저앉는다' : '고무줄에 묶여 움직임을 멈춘다'}.`);
+  } else if (b.foe.id === 'forestKing') applyForestKing(b, foe);
   else applyOther(b, foe);
 }
 

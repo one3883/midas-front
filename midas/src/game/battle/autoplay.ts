@@ -41,6 +41,12 @@ function closeIn(b: Battle): HeroActId {
 }
 
 function fighterAttack(b: Battle): HeroActId {
+  if (b.gear) {
+    if (can(b, 'excalibur')) return 'excalibur';
+    if (b.dist > 0 && b.gear.weapon && can(b, 'slash')) return 'slash';
+    if (can(b, 'gearBow')) return 'gearBow';
+    if (b.dist === 0 && !b.gear.weapon && can(b, 'hardenedStrike')) return 'hardenedStrike';
+  }
   if (b.fighter === FIGHTER_PROFILES.hero) return closeIn(b);
   if (b.fighter === FIGHTER_PROFILES.protagonist) {
     // 남자 주인공: 오른팔이 몸통을 갉아먹기 전까지만 분사를 쓴다 (멀면 돌진, 틈이 보이면 내려찍기), 나머지는 봉

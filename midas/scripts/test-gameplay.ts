@@ -68,7 +68,8 @@ import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageS
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, combatSides, endCombat, hit, startCombat } from '../src/game/combat/combat';
-import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelTarget, setDuelKinds, setDuelView } from '../src/game/combat/duel';
+import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelTarget, setDuelKinds, setDuelView, startDuel } from '../src/game/combat/duel';
+import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
@@ -9003,6 +9004,170 @@ function awaitWaitForMoveReset() {
   assert.ok(animal.fleeing && !animal.aggr && animal.sleep === 15 && animal.calmUntil === G.mins + 360);
   Object.assign(P, { inv: keep.inv, bar: keep.bar, bracelet: keep.bracelet });
   Object.assign(G, { money: keep.money, foes: keep.foes });
+}
+
+// ───────── 대치 전투의 주인공 장비 ─────────
+{
+  const swords: BattleGearOptions = { weapon: { hands: 2, attacks: GEAR.greatsword.attacks! }, bow: true };
+  const armed = newBattle({ gear: swords, dist: 1, ally: 'hero' });
+  armed.dist = 0;
+  const ready = (b: DuelBattle, id: Parameters<typeof battleAct>[1]) => battleActions(b, 'hero').find((a) => a.id === id);
+  assert.equal(ready(armed, 'slash')?.name, '대검 내려치기');
+  assert.deepEqual(ready(armed, 'slash')?.damage, [14, 18]);
+  assert.equal(ready(armed, 'slash')?.tier, 'heavy');
+  assert.equal(ready(armed, 'cleave')?.name, '대검 휩쓸기');
+  assert.equal(battleActions(armed, 'ally').find((a) => a.id === 'slash')?.name, '베기');
+  assert.equal(ready(armed, 'gearBow')?.ok, false);
+  armed.dist = 2;
+  assert.equal(ready(armed, 'gearBow')?.ok, true);
+  armed.hero.parts.rarm.hp = 0;
+  assert.equal(ready(armed, 'slash')?.name, '단검 찌르기');
+  assert.ok(!ready(armed, 'cleave'), '한 팔로 대검을 휘두르지 못한다');
+  armed.hero.parts.larm.hp = 0;
+  assert.equal(ready(armed, 'slash')?.name, '물어뜯기');
+  assert.equal(ready(armed, 'gearBow')?.why, '쓸 수 있는 팔이 없다');
+
+  const hard = newBattle({ gear: { fixedArms: ['larm'], hardenedMaterial: '화강암' } });
+  hard.dist = 0;
+  hard.order = ['hero', 'hero'];
+  assert.equal(ready(hard, 'hardenedStrike')?.name, '화강암 팔 후려치기');
+  assert.equal(ready(hard, 'hardenedStrike')?.tier, 'heavy');
+  drainBattleEvents(hard);
+  battleAct(hard, 'hardenedStrike');
+  assert.ok(drainBattleEvents(hard).some((e) => e.t === 'act' && e.name === '화강암 팔 후려치기' && !e.glow));
+  assert.ok(!ready(newBattle({ gear: { hardenedMaterial: '화강암' } }), 'hardenedStrike'));
+
+  const iron: BattleLimb = { slot: 'lleg', kind: 'ironLeg', name: '쇠받침 다리', dur: 100, broken: false };
+  const spring: BattleLimb = { slot: 'rleg', kind: 'springLeg', name: '용수철 다리', dur: 100, broken: false };
+  const legs = { legs: { hp: 0, max: 14 } };
+  const supported = newBattle({ body: legs, gear: { limbs: [iron] } });
+  supported.dist = 2;
+  assert.equal(ready(supported, 'flee')?.ok, true);
+  supported.gear!.limbs[0].broken = true;
+  assert.equal(ready(supported, 'flee')?.ok, false);
+  const stepping = newBattle({ body: legs, gear: { limbs: [spring] } });
+  stepping.dist = 2;
+  stepping.order = ['hero', 'hero'];
+  battleAct(stepping, 'advance');
+  assert.equal(stepping.dist, 0);
+  assert.equal(stepping.gear?.limbs[0].dur, 98);
+  assert.equal(spring.dur, 100, '판은 장비 시작 정보에 영향을 주지 않는다');
+  const rooted = newBattle({ body: legs, gear: { limbs: [iron] } });
+  rooted.dist = 1;
+  rooted.rng = 0;
+  rooted.king.intent = 'roots';
+  rooted.order = ['hero', 'king', 'hero'];
+  const torso = rooted.hero.parts.torso.hp;
+  battleAct(rooted, 'guard');
+  assert.equal(rooted.gear?.limbs[0].broken, true, '살 대신 다리 의수를 맞혀 꺾는다');
+  assert.equal(rooted.hero.parts.torso.hp, torso);
+  const braced = newBattle({ body: { legs: { hp: 7, max: 14 } }, gear: { limbs: [iron] } });
+  braced.dist = 0;
+  braced.rng = 0;
+  braced.order = ['hero', 'king', 'hero'];
+  braced.king.intent = 'smash';
+  battleAct(braced, 'guard');
+  assert.equal(braced.dist, 0);
+  assert.equal(braced.gear?.limbs[0].dur, 95, '밀림을 버티면 내구도 5가 닳는다');
+
+  const legendary = newBattle({ gear: { relics: { excalibur: 1, skyCloak: 1 } } });
+  legendary.dist = 0;
+  legendary.rng = 0;
+  legendary.king.parts.torso.armor = 99;
+  legendary.order = ['hero', 'hero'];
+  drainBattleEvents(legendary);
+  battleAct(legendary, 'excalibur');
+  const flash = drainBattleEvents(legendary);
+  assert.ok(flash.some((e) => e.t === 'act' && e.glow));
+  assert.ok(flash.some((e) => e.t === 'hit' && e.who === 'king' && e.dmg >= 10), '엑스칼리버는 갑옷 무시');
+  assert.equal(legendary.gear?.relics.excalibur, 1);
+  legendary.dist = 2;
+  legendary.rng = 0;
+  legendary.order = ['hero', 'hero'];
+  battleAct(legendary, 'skyLeap');
+  assert.equal(legendary.dist, 1, '바람 도약은 붙어 맞힌 뒤 한 걸음 민다');
+  assert.equal(legendary.gear?.relics.skyCloak, 1);
+  assert.ok(!drainBattleEvents(legendary).some((e) => e.t === 'act' && e.glow));
+
+  const keep = {
+    body: P.body, mat: P.mat, inv: P.inv, gear: P.gear, bar: P.bar, limbs: P.limbs, arm: P.arm,
+    x: P.x, y: P.y, soap: P.soap, rubberBand: P.rubberBand, excalibur: P.excalibur, skyCloak: P.skyCloak,
+  };
+  const worldKeep = { pdew: G.pdew, foes: G.foes };
+  P.body = { ...makeBody(), trans: {} };
+  P.inv = [];
+  P.arm = undefined;
+  P.mat = '화강암';
+  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.y = FOREST_KING_ANCHOR[1] + 2;
+  addItem(P.inv, 'bow', 1);
+  P.gear = { weapon: 'longsword' };
+  P.bar = ['dew', 'soap', 'rubberBand', 'excalibur'];
+  P.excalibur = P.skyCloak = 1;
+  G.pdew = P.soap = P.rubberBand = 2;
+  const bear = makeBear(P.x + 1, P.y);
+  const worldGear = duelOptions(bear);
+  const sleep = newBattle(worldGear.battle);
+  assert.equal(ready(sleep, 'slash')?.name, '롱소드 베기');
+  assert.ok(ready(sleep, 'gearBow') && ready(sleep, 'excalibur'));
+  assert.ok(!ready(sleep, 'skyLeap'), '유물 칸에 끼운 것만 가져온다');
+  assert.equal(ready(sleep, 'rubberBand')?.ok, false, '짐승은 고무줄로 포박하지 않는다');
+  sleep.rng = 0;
+  sleep.dist = 1;
+  sleep.order = ['hero', 'hero'];
+  battleAct(sleep, 'dew');
+  assert.equal(sleep.king.sleep, 3);
+  assert.equal(sleep.gearEnd, 'dew');
+  applyDuel(sleep, bear, worldGear.start);
+  assert.equal(G.pdew, 1);
+  assert.equal(bear.sleep, 300, '잠든 짐승은 지도에서 이슬을 맞은 것처럼 오래 잔다');
+
+  const duelView: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    Object.assign(duelView, { opts, done });
+    return { destroy() {} };
+  });
+  for (const action of ['soap', 'rubberBand'] as const) {
+    const bandit = wandBandit(P.x + 1, P.y);
+    G.foes = [bandit];
+    startDuel(bandit);
+    const b = newBattle(duelView.opts!);
+    b.dist = 1;
+    b.king.parts.torso.hp = Math.floor(b.king.parts.torso.max / 2);
+    b.rng = 0;
+    b.order = ['hero', 'hero'];
+    battleAct(b, action);
+    assert.equal(b.over, 'subdued');
+    assert.equal(b.gearEnd, action);
+    if (action === 'rubberBand') assert.equal(b.king.bound, 4);
+    duelView.done!(b);
+    assert.equal(P[action], 1, '제압에 쓴 유물은 세계로 돌아올 때 줄어든다');
+    assert.ok(dialogOpen(), '제압한 도적은 지도 전투의 생포 처분 창으로 간다');
+    drainDialog('3');
+    assert.equal(bandit.sleep, 40);
+    assert.ok(bandit.hp > 1, '비누와 고무줄은 상대 체력을 1로 깎지 않는다');
+  }
+  setDuelView(null);
+  const washed = newBattle({ foe: 'bear', gear: { relics: { soap: 1 } } });
+  washed.dist = 1;
+  washed.rng = 0;
+  washed.order = ['hero', 'hero'];
+  battleAct(washed, 'soap');
+  assert.equal(washed.over, null);
+  assert.equal(washed.king.stunned, 2);
+  assert.ok(Object.values(washed.king.parts).every((p) => p.armor === 0));
+  assert.equal(ready(washed, 'soap')?.why, '남은 유물이 없다');
+
+  P.body['왼다리'].hp = 0;
+  P.limbs = [{ id: 'ironLeg', on: '왼다리', dur: 100 }];
+  const limbOpt = duelOptions(bear);
+  const limbBattle = newBattle(limbOpt.battle);
+  limbBattle.gear!.limbs[0].dur = 95;
+  limbBattle.gear!.limbs[0].broken = true;
+  applyDuel(limbBattle, bear, limbOpt.start);
+  assert.deepEqual([P.limbs[0].dur, P.limbs[0].broken, P.body['왼다리'].hp], [95, true, 0]);
+  Object.assign(P, keep);
+  Object.assign(G, worldKeep);
 }
 
 console.log('TEST SUITE PASSED:', {
