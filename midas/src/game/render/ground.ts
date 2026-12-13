@@ -172,7 +172,7 @@ function farmEdgeSheet(): HTMLCanvasElement | null {
   g.putImageData(d, 0, 0);
   return farmEdge;
 }
-const isFieldTile = (t: number) => t === FIELD || t === HOME_FIELD || !!fieldDebris[t];
+export const isFieldTile = (t: number) => t === FIELD || t === HOME_FIELD || !!fieldDebris[t];
 /** 이웃 밭 칸 (1 위, 2 오른, 4 아래, 8 왼) */
 function fieldMask(i: number): number {
   const x = i % W;
@@ -409,6 +409,12 @@ export function propImg(i: number): HTMLCanvasElement | null {
     return r ? prop('crop' + crop[i], 'crops', r) : null;
   }
   return null;
+}
+
+/** 칸 i의 작물이 다 자란 하늘줄기인지 (구름까지 뻗어 밭 밖으로 넘쳐야 하는 그림) */
+export function isSkyStalk(i: number): boolean {
+  const c = cropAt(i);
+  return !!c?.sky && plantStage[i] >= ripeStageOf(c);
 }
 
 /** 다 자란 하늘줄기: 맨 아래는 작물 그림, 그 위로 잎 달린 줄기가 위로 뻗고 꼭대기는 구름에 묻힌다 */

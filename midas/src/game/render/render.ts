@@ -33,7 +33,7 @@ import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
-import { boulderImg, decalImg, grassImg, propImg, groundImg } from './ground';
+import { boulderImg, decalImg, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
@@ -47,6 +47,32 @@ import { SHEET } from './world';
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number, depth?: number) {
   if (depth !== undefined) stage.setDepth(depth);
   stage.image(img, Math.round(X + (S - img.width * z) / 2), Y + S - img.height * z, img.width * z, img.height * z);
+}
+
+/**
+ * 밭 칸(i, 화면 X·Y) 위 작물·씨앗 그림을 밭 바닥 밖으로 넘치지 않게 잘라 세운다.
+ * 왼·오른 이웃이 밭이 아니면 그 칸 옆 경계에서, 위로는 이어진 밭 칸이 끝나는 곳에서 자른다.
+ * 그림 픽셀 단위로 잘라 stage.image의 원본 범위(sx, sy, sw, sh)로 넘긴다 (그림 자체는 건드리지 않는다)
+ */
+function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number, S: number, z: number, depth: number) {
+  stage.setDepth(depth);
+  const x = i % W;
+  const y = (i / W) | 0;
+  const w = img.width * z;
+  const h = img.height * z;
+  const left = Math.round(X + (S - w) / 2);
+  const top = Y + S - h;
+  // 위로 몇 칸까지 밭이 이어지는지 (그림 높이만큼만 본다)
+  let up = 0;
+  while (up * S < h - S && y - up - 1 >= 0 && isFieldTile(tile[i - (up + 1) * W])) up++;
+  const minX = x > 0 && isFieldTile(tile[i - 1]) ? -Infinity : X;
+  const maxX = x + 1 < W && isFieldTile(tile[i + 1]) ? Infinity : X + S;
+  const minY = Y - up * S;
+  const sx = Math.max(0, Math.ceil((minX - left) / z));
+  const sy = Math.max(0, Math.ceil((minY - top) / z));
+  const ex = Math.min(img.width, Math.floor((maxX - left) / z));
+  if (ex <= sx || sy >= img.height) return;
+  stage.image(img, left + sx * z, top + sy * z, (ex - sx) * z, (img.height - sy) * z, sx, sy, ex - sx, img.height - sy);
 }
 
 // ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────
@@ -422,8 +448,11 @@ export function render() {
     if (p) {
       // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
       // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
-      const propDepth = (t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
-      standProp(p, X, Y, S, z, propDepth);
+      const onField = t === FIELD || t === HOME_FIELD;
+      const propDepth = (onField ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
+      // 밭 위 작물·씨앗은 밭 바닥 밖으로 넘치지 않게 자른다. 다 자란 하늘줄기만 구름까지 뻗는다
+      if (onField && !isSkyStalk(i)) standFieldProp(p, i, X, Y, S, z, propDepth);
+      else standProp(p, X, Y, S, z, propDepth);
     }
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
     if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
