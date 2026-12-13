@@ -16,7 +16,7 @@ export type FarmTool = 'hoe' | 'wateringCan' | 'seed' | 'sickle';
 type FarmResult =
   | { status: 'seeds' }
   | { status: 'failed'; message: string }
-  | { status: 'done'; work: FarmTool | 'refill'; message: string; warning: string };
+  | { status: 'done'; work: FarmTool | 'refill'; message: string; warning: string; harvested?: number }; // harvested: 낫으로 거둔 작물 수
 
 /** 공용 농사 규칙: 맨땅을 간다. 이미 갈려 있으면 false */
 export function tillSoilCell(i: number, weather: string): boolean {
@@ -119,8 +119,8 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     warning = result.message;
     return result.ok;
   }
-  const done = (message: string): FarmResult => ({
-    status: 'done', work: tile[i] === WELL ? 'refill' : tool, message, warning,
+  const done = (message: string, harvested?: number): FarmResult => ({
+    status: 'done', work: tile[i] === WELL ? 'refill' : tool, message, warning, ...(harvested ? { harvested } : {}),
   });
   const debris = fieldDebris[tile[i]];
   if (debris) {
@@ -180,7 +180,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       addItem(actor.inv, res.cropId, res.qty);
       return done(plantKind[i]
         ? `${c.name} ${res.qty}${J(c.unit, '을', '를')} 땄다. 포기는 남아 며칠 뒤 다시 열린다.`
-        : `낫으로 ${c.name} ${res.qty}${J(c.unit, '을', '를')} 베어 챙겼다.`);
+        : `낫으로 ${c.name} ${res.qty}${J(c.unit, '을', '를')} 베어 챙겼다.`, res.qty);
     } else if (tool === 'hoe') {
       if (farmSoil[i] !== BARE) return fail('이미 갈아 놓은 땅이다.');
       if (!pay(2, '밭일')) return fail(warning);

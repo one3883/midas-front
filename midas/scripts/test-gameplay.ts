@@ -64,6 +64,9 @@ import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/co
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos } from '../src/game/core/types';
 import { place, places } from '../src/game/map/town';
+import { MINE, inMine } from '../src/game/map/map';
+import { MINE_RULES, regrowDaysOf } from '../src/game/rules/gathering';
+import { clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
@@ -125,6 +128,8 @@ import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholar
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
 import { H as MAP_H, inWalls } from '../src/game/map/map';
 import { objectiveJournal } from '../src/game/ui/objective';
+import { CROP_GOAL, CROP_GOAL_REWARD, noteHarvest } from '../src/game/prologue/cropGoal';
+import { FIRST_STEPS, stepFirstSteps } from '../src/game/prologue/firstSteps';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
@@ -358,6 +363,92 @@ saveGame();
 loadGame();
 startChapter6();
 assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
+
+// 8-1. 6장 첫 목표: 작물 4개 기르기 (prologue/cropGoal.ts)
+{
+  assert.equal(P.cropGoal, 0, '6장을 시작하면 작물 기르기 목표가 열린다');
+  const goalOf = () => objectiveJournal().side.find((g) => g.id === 'cropGoal');
+  assert.ok(goalOf()?.title.includes(`0/${CROP_GOAL}`), '목표 장부 서브 목표에 0/4로 보인다');
+  // 집 앞 밭에서 다 자란 등잔밀 한 포기를 낫으로 거두면 거둔 수가 결과에 실린다
+  const i = tile.findIndex((t, j) => t === HOME_FIELD && !cropRules.plantKind[j]);
+  assert.ok(i >= 0);
+  const prev = { x: P.x, y: P.y, facing: P.facing, stamina: P.stamina, hand: P.hand };
+  const wasPaused = G.paused;
+  G.paused = false; // 6장 첫 대화창이 열려 있으면 밭일이 멈춘다
+  cropRules.plant(i, 'lampWheat', false);
+  while (!cropRules.isRipe(i)) cropRules.growAt(i, true);
+  P.x = i % W; P.y = Math.floor(i / W) + 1; P.facing = [0, -1]; P.stamina = 100;
+  P.hand = P.inv.findIndex((s) => s.id === 'sickle');
+  const r = applyFarm(P, i, 'sickle');
+  assert.ok(r.status === 'done' && (r.harvested ?? 0) >= 1, '낫으로 거두면 거둔 작물 수가 나온다');
+  noteHarvest(1);
+  assert.equal(P.cropGoal, 1);
+  assert.ok(goalOf()?.title.includes(`1/${CROP_GOAL}`), '거둔 만큼 숫자가 오른다');
+  const moneyBefore = G.money;
+  noteHarvest(5);
+  assert.equal(P.cropGoal, CROP_GOAL, '목표 수를 넘겨 세지 않는다');
+  assert.equal(goalOf(), undefined, '넷을 거두면 서브 목표가 사라진다');
+  assert.equal(G.money, moneyBefore + CROP_GOAL_REWARD, '목표를 마치면 30닢을 받는다');
+  noteHarvest(1);
+  assert.equal(G.money, moneyBefore + CROP_GOAL_REWARD, '보상은 한 번만 받는다');
+  assert.equal(P.firstSteps, 0, '작물 목표를 마치면 첫걸음 목표 사다리가 열린다');
+  G.money = moneyBefore;
+  cropRules.clearPlant(i);
+  Object.assign(P, prev);
+  P.cropGoal = 0;
+  G.paused = wasPaused;
+}
+
+// 8-2. 첫걸음 목표 사다리: 도끼·곡괭이 → 작업대 → 용광로 → 구리 주괴 → 연장 벼리기 (prologue/firstSteps.ts)
+{
+  const prevInv = P.inv.map((s) => ({ ...s }));
+  const prevMachines = G.placedMachines.slice();
+  const prevTier = P.toolTier;
+  const prevUpgrade = P.toolUpgrade;
+  const money0 = G.money;
+  const stepOf = () => objectiveJournal().side.find((g) => g.id.startsWith('firstSteps-'));
+  P.firstSteps = 0;
+  for (const id of ['axe', 'pickaxe']) while (countItem(P.inv, id) > 0) removeItem(P.inv, id, 1);
+  G.placedMachines = [];
+  P.toolTier = undefined;
+  P.toolUpgrade = undefined;
+  assert.ok(stepOf()?.title.includes('도끼와 곡괭이') && stepOf()?.title.includes('0/2'), '첫 단계는 도끼와 곡괭이, 0/2');
+  addItem(P.inv, 'axe');
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 0, '도끼만으로는 넘어가지 않는다');
+  assert.ok(stepOf()?.title.includes('1/2'));
+  addItem(P.inv, 'pickaxe');
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 1, '둘 다 갖추면 다음 단계로');
+  assert.equal(G.money, money0 + FIRST_STEPS[0].reward, '단계 보상을 받는다');
+  stepFirstSteps();
+  assert.equal(G.money, money0 + FIRST_STEPS[0].reward, '같은 단계 보상은 한 번만');
+  assert.ok(stepOf()?.title.includes('작업대'), '다음은 작업대 놓기');
+  // 순서를 건너뛰어 미리 해 둔 단계는 한 번에 넘어간다
+  G.placedMachines.push({ i: 0, kind: 'workbench' }, { i: 1, kind: 'furnace' });
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 3, '작업대·용광로를 이미 놓았으면 둘 다 넘어간다');
+  assert.ok(stepOf()?.title.includes('0/5'), '구리 주괴 0/5');
+  addItem(P.inv, 'ingotCopper', 5);
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 4, '주괴 다섯이면 연장 벼리기 단계로');
+  P.toolTier = { axe: 1 };
+  stepFirstSteps();
+  assert.equal(P.firstSteps, FIRST_STEPS.length, '연장을 벼리면 사다리가 끝난다');
+  assert.equal(stepOf(), undefined, '다 마치면 장부에서 사라진다');
+  const total = FIRST_STEPS.reduce((sum, s) => sum + s.reward, 0);
+  assert.equal(G.money, money0 + total, '보상 합이 맞다');
+  // 열리지 않았으면(옛 저장) 아무것도 하지 않는다
+  P.firstSteps = undefined;
+  stepFirstSteps();
+  assert.equal(P.firstSteps, undefined);
+  assert.equal(stepOf(), undefined);
+  P.inv = prevInv;
+  G.placedMachines = prevMachines;
+  P.toolTier = prevTier;
+  P.toolUpgrade = prevUpgrade;
+  G.money = money0;
+}
 
 // 9. 철의 기사(한쪽 다리 결손 포함) 곰 교전·승리, 사냥꾼 비번 중 곰 추적, 철의 기사 art/portraits 기사 초상화 무작위 배정 검증
 seedEvents(412);
@@ -7306,6 +7397,32 @@ function awaitWaitForMoveReset() {
   a.key = 'tavern';
   [a.x, a.y] = innH.floors.find(([x, y]) => !seatAt(x, y))!;
   assert.ok(!isSeated(a), '의자가 아닌 칸에서는 앉지 않는다');
+}
+
+// 동쪽 광산: 성벽 동남쪽 노천 광산에 철·구리 광맥 6개. 늦게 드러나고(45일), 곁에서는 조우가 잦다(같은 chance() 한 번에 배율만)
+{
+  assert.ok(MINE, '지도에 동쪽 광산(type mine)이 있다');
+  const inside = ORE_NODES.filter((o) => inMine(o.x, o.y));
+  assert.equal(inside.filter((o) => o.ore === 'iron').length, 3, '광산 안 철 광맥 3개');
+  assert.equal(inside.filter((o) => o.ore === 'copper').length, 3, '광산 안 구리 광맥 3개');
+  assert.ok(inside.every((o) => o.ore === 'iron' || o.ore === 'copper'), '광산에는 철·구리만 있다(금·은·보석은 땅에서 캐지 않는다)');
+  const mineOre = inside[0], outsideOre = ORE_NODES.find((o) => !inMine(o.x, o.y, 2))!;
+  assert.equal(regrowDaysOf(I(mineOre.x, mineOre.y)), MINE_RULES.regrowDays, '광산 광맥은 45일 뒤 다시 드러난다');
+  assert.equal(regrowDaysOf(I(outsideOre.x, outsideOre.y)), GATHER_INFO[outsideOre.ore].regrow, '다른 광맥은 그대로 30일');
+  // 남문에서 광산 광맥마다 걸어서 닿는다(막힌 곳이 없다)
+  const gate = places.find((p) => p.type === 'walk' && p.name === '남문 통로')!;
+  const gx = Math.floor((Number(gate.x) + Number(gate.width) / 2) / 8), gy = Math.floor((Number(gate.y) + Number(gate.height)) / 8);
+  for (const o of inside) {
+    const reach = D8.map(([dx, dy]) => [o.x + dx, o.y + dy]).find(([x, y]) => pass(x, y) && bfs(gx, gy, x, y));
+    assert.ok(reach, `남문에서 광산 광맥(${o.x},${o.y})까지 길이 있다`);
+  }
+  // 종이 지도 기호: 같은 광석 이웃은 한 무리, 구역 한 줄 설명에 철·구리가 들어간다
+  const mineNodes = places.filter((p) => p.type === 'oreNode' && inMine(Math.floor(Number(p.x) / 8), Math.floor(Number(p.y) / 8)))
+    .map((p) => ({ type: p.type, name: p.name, x: Number(p.x), y: Number(p.y) }));
+  const cl = clusterNodes(mineNodes);
+  assert.deepEqual(cl.map((c) => c.name).sort(), ['copper', 'iron'], '광산 광맥은 철 무리·구리 무리 둘로 묶인다');
+  const line = yieldLine(mineNodes, { x: MINE!.x * 8, y: MINE!.y * 8, width: MINE!.w * 8, height: MINE!.h * 8 });
+  assert.ok(line.includes('철') && line.includes('구리'), `구역 설명에 철·구리가 적힌다: ${line}`);
 }
 
 console.log('TEST SUITE PASSED:', {

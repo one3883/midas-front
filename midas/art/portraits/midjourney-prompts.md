@@ -139,6 +139,20 @@ young woman scout archer, windburned cheeks, short ash blond hair, rust red head
 elderly village lord and master swordsman resembling Genryusai Shigekuni Yamamoto from Bleach, bald head, crossed scars on his forehead, heavy white brows over narrow watchful eyes, long white beard bound near the tip, broad shoulders beneath a black wrap robe and dark plum mantle fastened with a bronze wheat sheaf clasp, one weathered hand resting lightly on the hilt of his sheathed sword, chin lowered, utterly still, anime pixel art dialogue portrait, front facing bust, bold dark navy outlines, cool muted colors, solid muted teal background --ar 1:1 --no glow, flames, scenery, text, frame
 ```
 
+## 5. 전투 전신 그림 (옆에서 보는 줄 세우기 전투용)
+
+- 정한 것(2026-12-12): **우리 편은 화면 왼쪽에 서서 오른쪽을 본다. 전신.** 적은 오른쪽에 서서 왼쪽을 본다
+- 초상화를 참조 이미지(`--cref` 또는 옴니 참조)로 넣고 뽑는다. 미드저니 파일 이름에는 새 프롬프트만 남아 원래 초상화를 알 수 없으므로, 받은 그림은 **원래 초상화 폴더 이름과 같은 폴더**에 넣거나 파일 이름 앞에 원래 초상화의 고유번호 앞 8자리를 붙인다(예: `0d222c53_전신.png`)
+- 단색 배경으로 뽑아야 배경을 지울 수 있다. 빛나는 눈·몸은 버린다(규칙 47)
+
+우리 편 꼬리말:
+
+```
+full body, standing in profile facing right, three-quarter side view, feet visible, idle combat stance, anime style pixel art, dark navy outlines, cool muted palette, flat plain muted teal background, no scenery --ar 2:3 --style raw --sw 250 --no glow, sparkles, text, frame, scenery, cropped feet
+```
+
+적 꼬리말은 `facing right`를 `facing left`로 바꾼다.
+
 ## 고를 때 기준
 
 - 수염·주름이 깊은 얼굴은 옛 세대 몫이다. 20세 주민 프롬프트에서 늙어 보이게 나오면 버리거나 옛 세대로 돌린다

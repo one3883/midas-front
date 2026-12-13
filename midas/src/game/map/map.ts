@@ -470,7 +470,10 @@ export const LOGGING_TREES: readonly { x: number; y: number; kind: LogTreeKind }
     kind: p.name as LogTreeKind,
   }));
 
-/** 광맥 (지도의 type oreNode 점, 이름이 광석). 지역마다 하나: 바이킹 철, 요정 주석, 남서 구리, 남동 석탄. 칸은 '충돌' 층이 막는다 (rules/gathering.ts) */
+/**
+ * 광맥 (지도의 type oreNode 점, 이름이 광석). 지대마다 한 광석: 바이킹 철, 요정 주석, 남서 구리, 남동 석탄.
+ * 그리고 성벽 동남쪽 모서리 옆 동쪽 광산(MINE)에 철·구리가 조금 있다. 칸은 '충돌' 층이 막는다 (rules/gathering.ts)
+ */
 export type OreKind = 'coal' | 'tin' | 'iron' | 'copper';
 export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] =
   places.filter(p => p.type === 'oreNode').map(p => ({
@@ -478,6 +481,15 @@ export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] =
     y: Math.floor(Number(p.y) / tileSize),
     ore: p.name as OreKind,
   }));
+
+/** 동쪽 광산 (지도의 type mine 네모, 칸 단위). 노천 채석장이고 남문에서 동쪽 통로로 돌아 들어간다. 옛 지도에는 없어 null */
+export const MINE: { name: string; x: number; y: number; w: number; h: number } | null = (() => {
+  const p = places.find(o => o.type === 'mine');
+  return p ? { name: p.name, ...rectOf(p) } : null;
+})();
+/** (x, y)가 동쪽 광산 안인가. pad칸만큼 둘레까지 친다 */
+export const inMine = (x: number, y: number, pad = 0) =>
+  !!MINE && x >= MINE.x - pad && x < MINE.x + MINE.w + pad && y >= MINE.y - pad && y < MINE.y + MINE.h + pad;
 
 /** 약초 (지도의 type herbNode 점, 이름이 약초): 바이킹 사리풀, 요정 심연 버섯·벨라돈나, 남서 양귀비, 남동 만드라고라. 작은 풀이라 칸을 막지 않는다 */
 export type HerbKind = 'henbane' | 'mushroom' | 'belladonna' | 'poppy' | 'mandrake';

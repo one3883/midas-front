@@ -555,6 +555,8 @@ export interface Player {
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
   knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
+  cropGoal?: number; // 6장 첫 목표 '작물 4개 기르기'에서 지금까지 거둔 작물 수 (prologue/cropGoal.ts). 없으면 목표 없음
+  firstSteps?: number; // 작물 목표 다음 '첫걸음 목표 사다리'의 지금 단계 번호 (prologue/firstSteps.ts). 없으면 아직 열리지 않음
 }
 
 /** 사람이면 NPC든 플레이어든 */
