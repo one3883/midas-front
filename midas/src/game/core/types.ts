@@ -326,6 +326,7 @@ export interface NpcSpeech {
   at?: number;
   kind?: SpeechKind;
   emotion?: 'angry'; // 시비 대사는 유효 시간 동안 화남 그림을 쓴다
+  inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
 export interface Npc {
@@ -399,7 +400,7 @@ export interface Npc {
   giverTalked?: boolean; // 들킨 뒤 둘이 이야기했다
   remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
   steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
-  chat?: { withId: number; until: number }; // 다른 주민과 이야기하는 중: 서로 마주보고 잠깐 선다 (units/chat.ts)
+  chat?: { withId: number; until: number; startedAt?: number; spot?: Pos }; // 다른 주민과 이야기하는 중: 빈 옆칸에 붙어 좌우로 마주보고 선다 (units/chat.ts)
   downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty)

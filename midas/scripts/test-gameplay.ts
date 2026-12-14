@@ -122,7 +122,7 @@ import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
-import { CHAT_MINS, chatPartner, holdChat, inChat, startChat } from '../src/game/units/chat';
+import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
 import { canSocializeNow, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
@@ -7630,12 +7630,17 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(a.facing, [1, 0], '왼쪽 사람은 오른쪽을 본다');
   assert.deepEqual(b.facing, [-1, 0], '오른쪽 사람은 왼쪽을 본다');
   assert.equal(a.chat?.withId, b.id);
+  assert.deepEqual(a.chat?.spot, [sx + 1, sy], '말을 건 쪽은 상대 바로 옆칸을 고른다');
 
-  // 이야기하는 동안은 가던 길이 있어도 걷지 않고 상대를 본다
+  // 이야기하는 동안은 가던 길이 있어도 원래 길로 걷지 않고, 상대 옆칸으로 붙은 뒤 제자리에 선다
   a.path = [I(sx - 1, sy)];
+  stepNpc(a, hourOf());
+  assert.deepEqual([a.x, a.y], [sx + 1, sy], '상대 바로 왼쪽 칸으로 와서 선다');
+  assert.equal(a.chat?.spot, undefined, '도착하면 자리 표시를 지운다');
+  assert.deepEqual(a.facing, [1, 0], '도착 뒤에도 오른쪽 상대를 본다');
   a.facing = [-1, 0];
   stepNpc(a, hourOf());
-  assert.deepEqual([a.x, a.y], [sx, sy], '이야기하는 동안 제자리에 선다');
+  assert.deepEqual([a.x, a.y], [sx + 1, sy], '도착한 뒤에는 제자리에 선다');
   assert.deepEqual(a.facing, [1, 0], '다시 상대 쪽을 본다');
   assert.ok(a.path.length > 0, '가던 길은 그대로 남는다');
 
@@ -7649,13 +7654,19 @@ function awaitWaitForMoveReset() {
   b.x = sx + 10;
   assert.equal(holdChat(a), false, '상대가 멀어지면 끝난다');
   assert.equal(a.chat, undefined);
-  // 위아래로 서 있으면 앞모습과 뒷모습으로 마주본다
+  // 위아래로 서 있으면 대화 밖 faceToward는 4방향 그대로, 대화 중엔 오른쪽 빈칸으로 붙어 좌우([±1,0])로만 마주본다
+  [a.x, a.y] = [sx, sy];
   [b.x, b.y] = [sx, sy + 1];
-  startChat(a, b);
-  assert.deepEqual(a.facing, [0, 1]);
+  faceToward(a, b);
+  faceToward(b, a);
+  assert.deepEqual(a.facing, [0, 1], '대화 밖 faceToward는 위아래 4방향 그대로');
   assert.deepEqual(b.facing, [0, -1]);
+  startChat(a, b);
+  assert.deepEqual(a.chat?.spot, [sx + 1, sy + 1], '같은 x이면 오른쪽 빈칸부터 고른다');
+  assert.deepEqual(a.facing, [-1, 0], '대화 중에는 좌우([±1,0])로만 마주본다');
+  assert.deepEqual(b.facing, [1, 0]);
 
-  // 평소 만남: 둘 다 쉬는 중이면 멈춰 서고, 한쪽이라도 일하면 돌아보기만 한다
+  // 평소 만남: 쉬는 중이면 멈춰 서고, 밭일 중인 사람이 있으면 서로 돌아본다
   delete a.chat;
   delete b.chat;
   [b.x, b.y] = [sx + 2, sy];
@@ -7688,9 +7699,9 @@ function awaitWaitForMoveReset() {
   b.facing = [1, 0];
   b.key = 'f1';
   meetChat(a, b);
-  assert.equal(a.chat, undefined, '한쪽이 일하는 중이면 멈추지 않는다');
+  assert.equal(a.chat, undefined, '상대가 밭일 중이면 일상 만남에서 멈추지 않는다');
   assert.equal(b.chat, undefined);
-  assert.deepEqual(a.facing, [1, 0], '그래도 서로 한 번 돌아본다');
+  assert.deepEqual(a.facing, [1, 0], '서로 한 번 돌아본다');
   assert.deepEqual(b.facing, [-1, 0]);
 }
 
@@ -7717,8 +7728,8 @@ function awaitWaitForMoveReset() {
   G.npcs = [a, b, c]; // 다른 주민이 길을 막아 테스트가 통과하지 않게 한다
   for (const n of G.npcs) { n.key = 'rest'; delete n.chat; n.path = []; }
   [a.x, a.y] = [sx + 3, sy];
-  [c.x, c.y] = [sx + 4, sy];
-  [b.x, b.y] = [sx + 5, sy];
+  [b.x, b.y] = [sx + 4, sy];
+  [c.x, c.y] = [sx + 5, sy];
 
   // 턴 사이에도 이야기하는 동안은 가던 길(세 칸)을 남겨 둔 채 서 있는다
   startChat(a, b);
@@ -7731,6 +7742,8 @@ function awaitWaitForMoveReset() {
   assert.equal(a.chat?.withId, b.id, '평소 일과 자리에서는 이야기가 이어진다');
 
   // A와 B가 이야기하던 중 A와 C의 사건이 시작되면 B는 풀려 가던 길을 간다
+  [b.x, b.y] = [sx + 5, sy];
+  [c.x, c.y] = [sx + 4, sy];
   startChat(a, c);
   assert.equal(a.chat?.withId, c.id);
   assert.equal(b.chat, undefined, '새 이야기를 시작하면 옛 상대의 이야기도 풀린다');
@@ -7788,6 +7801,262 @@ function awaitWaitForMoveReset() {
   assert.equal(sleeper!.chat, undefined, '잠자리로 가는 턴에는 이야기를 끝낸다');
   assert.equal(mate.chat, undefined, '상대도 풀려 혼자 서 있지 않는다');
   G.npcs = residents;
+}
+
+// 밭일 중인 주민은 말풍선을 주고받으며 이동한다. 멈춰서 하는 대화는 끊기면 말풍선도 닫힌다.
+{
+  initVillage();
+  P.story = 'free';
+  P.gone = true;
+  G.foes = [];
+  G.corpses = [];
+  const dayStart = G.mins - (G.mins % 1440);
+  // 1) 일하는 사람 둘이 점심때 만나 말풍선을 주고받으면 둘 다 20분 멈추고, 끝나면 다시 걷는다
+  ensureLifeRecords();
+  const workers = G.npcs.filter((n) => !n.outsider && !n.home.visitor && !n.follow && !n.chaseP && !n.watch && !n.plead && !n.roadRole && !['아이', '현자', '학생', '농부'].includes(n.job) && plan(n, 11).key !== 'sleep' && !!n.life);
+  assert.ok(workers.length >= 2);
+  const [w1, w2] = [workers[0], workers[1]];
+  const blockers = G.npcs.filter((n) => n !== w1 && n !== w2 && n.job !== '아이');
+  const [blocker1, blocker2] = [blockers[0], blockers[1]];
+  let openSpot: [number, number] | undefined;
+  for (let y = 90; y < 160 && !openSpot; y++) {
+    for (let x = 110; x < 190 && !openSpot; x++) {
+      const ok = [-1, 0, 1, 2, 3].every((dx) => [-1, 0, 1].every((dy) => pass(x + dx, y + dy) && bidA[I(x + dx, y + dy)] < 0 && insideTownWalls(x + dx, y + dy)));
+      if (ok) openSpot = [x, y];
+    }
+  }
+  assert.ok(openSpot);
+  const [ox, oy] = openSpot!;
+  const keepNpcs = G.npcs;
+  G.npcs = [w1, w2];
+  G.mins = dayStart + 11 * 60; // 11:00 (20분 슬롯 · stepNpcSocial 일하는 중 만남 가능)
+  for (const w of [w1, w2]) {
+    delete w.chat;
+    delete w.speech;
+    delete w.chatterToday;
+    w.key = 'work';
+    w.plan = { key: 'work', label: '일과', zone: 'home' };
+    w.path = [];
+    w.carry = null;
+  }
+  [w1.x, w1.y] = [ox, oy];
+  [w2.x, w2.y] = [ox + 2, oy + 1]; // 2칸 대각선 (y도 다름)
+  for (let s = 1; s <= 30 && !w1.chat; s++) {
+    seedEvents(s);
+    ensureNpcRel(w1, w2.id, w2.name).score = 80;
+    ensureNpcRel(w1, w2.id, w2.name).lastMins = -9999;
+    ensureNpcRel(w2, w1.id, w1.name).lastMins = -9999;
+    stepNpcSocial(11 * 60);
+  }
+  assert.ok(w1.chat && w2.chat, '일하는 중이어도 일상 만남에서 둘 다 chat 상태가 되어야 함');
+  assert.ok(w1.speech && w2.speech && w2.speech.at === G.mins + 10 && w2.speech.until === w2.speech.at + 10, '일하는 사람 말풍선은 첫 말 10분 + 답 10분(replyAt + 10)이어야 함');
+  assert.equal(w1.chat!.until, G.mins + 20, '일하는 사람 대화 멈춤 시간은 20분이어야 함');
+  assert.equal(w2.chat!.until, G.mins + 20);
+  assert.deepEqual(w1.chat!.spot, [ox + 1, oy + 1], '먼저 말을 건 w1이 w2 바로 옆(x-1, 같은 y)을 목표로 잡아야 함');
+
+  // 대화 중 facing이 끝날 때까지 좌우로 고정되고 한 번도 안 바뀌며, 도착 뒤에는 걷지 않는다
+  const f1Init = [...w1.facing!];
+  const f2Init = [...w2.facing!];
+  assert.deepEqual(f1Init, [1, 0]);
+  assert.deepEqual(f2Init, [-1, 0]);
+  const originalPath = [I(ox - 1, oy), I(ox - 1, oy + 1)];
+  w1.path = [...originalPath];
+  for (let i = 0; i < 6; i++) {
+    finishWalkingTurn();
+    stepNpc(w1, hourOf());
+    stepNpc(w2, hourOf());
+    assert.deepEqual(w1.facing, f1Init, '대화 중 w1 facing이 한 번도 안 바뀌어야 함');
+    assert.deepEqual(w2.facing, f2Init, '대화 중 w2 facing이 한 번도 안 바뀌어야 함');
+  }
+  assert.deepEqual([w1.x, w1.y], [ox + 1, oy + 1], '말을 건 w1이 w2 바로 왼쪽 옆칸에 도착해 서야 함');
+  assert.deepEqual([w2.x, w2.y], [ox + 2, oy + 1], '듣는 w2는 제자리에 서 있어야 함');
+  assert.equal(w1.chat?.spot, undefined, '도착 후 spot은 비어야 함');
+  assert.deepEqual(w1.path.slice(-2), originalPath, '원래 가던 길은 남겨 둔다');
+  const resume = w1.path[0];
+  const resumeX = resume % W, resumeY = (resume / W) | 0;
+  assert.equal(cheb(w1, { x: resumeX, y: resumeY }), 1, '첫 걸음은 대화 자리 바로 옆이어야 함');
+  assert.ok(canStep(w1.x, w1.y, resumeX, resumeY), '원래 길까지 걸어서 잇는다');
+
+  // 20분 말풍선이 끝날 때까지 이어지고, 끝나면 둘 다 다시 걷는다
+  G.mins += 18; // 총 18분 경과 (아직 20분 전)
+  stepNpc(w1, hourOf());
+  stepNpc(w2, hourOf());
+  assert.ok(w1.chat && w2.chat, '20분 전에는 대화가 계속 이어져야 함');
+  assert.deepEqual(w1.facing, f1Init);
+  assert.deepEqual(w2.facing, f2Init);
+  G.mins += 4; // 20분 초과 → 대화 종료
+  stepNpc(w1, hourOf());
+  stepNpc(w2, hourOf());
+  assert.equal(w1.chat, undefined, '20분 말풍선이 끝나면 대화가 끝나야 함');
+  assert.equal(w2.chat, undefined);
+  w2.path = [I(ox + 3, oy + 1), I(ox + 3, oy)];
+  finishWalkingTurn();
+  assert.notDeepEqual([w1.x, w1.y], [ox + 1, oy + 1], '대화가 끝나면 w1이 남겨 둔 원래 길로 다시 걸어야 함');
+  assert.notDeepEqual([w2.x, w2.y], [ox + 2, oy + 1], '대화가 끝나면 w2도 다시 걸어야 함');
+
+  // 1-b) 쉬는 사람끼리(rest · tavern) 만나면 첫 말 10분 + 답 30분 = 40분 멈춘다
+  const d1 = G.mins - (G.mins % 1440) + 1440;
+  G.mins = d1 + 12 * 60;
+  [w1.x, w1.y] = [ox + 1, oy];
+  [w2.x, w2.y] = [ox + 2, oy];
+  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; w.path = []; }
+  w1.key = 'rest';
+  w2.key = 'tavern';
+  for (let s = 1; s <= 30 && !w1.chat; s++) {
+    seedEvents(s);
+    ensureNpcRel(w1, w2.id, w2.name).score = 80;
+    ensureNpcRel(w1, w2.id, w2.name).lastMins = -9999;
+    ensureNpcRel(w2, w1.id, w1.name).lastMins = -9999;
+    stepNpcSocial(12 * 60);
+  }
+  assert.ok(w1.chat && w2.chat);
+  assert.equal(w2.speech?.until, w2.speech!.at! + 30, '쉬는 사람끼리는 답 말풍선이 30분 남아야 함');
+  assert.equal(w1.chat!.until, G.mins + 40, '쉬는 사람끼리는 40분 멈춰야 함');
+  assert.equal(w2.chat!.until, G.mins + 40);
+  G.mins += 38;
+  stepNpc(w1, 12);
+  stepNpc(w2, 12);
+  assert.ok(w1.chat && w2.chat, '쉬는 사람끼리는 38분에도 대화가 이어져야 함');
+  G.mins += 4;
+  stepNpc(w1, 12);
+  stepNpc(w2, 12);
+  assert.equal(w1.chat, undefined, '40분이 지나면 쉬는 사람 대화도 끝난다');
+
+  // 1-c) 한쪽만 일하는 중(rest · work)이어도 20분(replyAt + 10)만 멈춘다
+  const d2 = d1 + 1440;
+  G.mins = d2 + 12 * 60;
+  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; w.path = []; }
+  w1.key = 'rest';
+  w2.key = 'work';
+  for (let s = 1; s <= 30 && !w1.chat; s++) {
+    seedEvents(s);
+    ensureNpcRel(w1, w2.id, w2.name).score = 80;
+    ensureNpcRel(w1, w2.id, w2.name).lastMins = -9999;
+    ensureNpcRel(w2, w1.id, w1.name).lastMins = -9999;
+    stepNpcSocial(12 * 60);
+  }
+  assert.ok(w1.chat && w2.chat);
+  assert.equal(w2.speech?.until, w2.speech!.at! + 10, '한쪽만 일하는 중이어도 답 말풍선은 replyAt + 10이어야 함');
+  assert.equal(w1.chat!.until, G.mins + 20, '한쪽만 일하는 중이어도 20분만 멈춰야 함');
+  assert.equal(w2.chat!.until, G.mins + 20);
+  endChat(w1);
+
+  // 1-d) 오후 밭일 중인 농부가 먼저 말을 걸면 둘 다 경로를 잇고 20분 동안 번갈아 말한다
+  const farmer = keepNpcs.find((n) => n.job === '농부' && !n.outsider && !n.home.visitor)!;
+  assert.ok(farmer);
+  G.npcs = [farmer, w2];
+  G.mins = d2 + 17 * 60;
+  [farmer.x, farmer.y] = [ox + 1, oy];
+  [w2.x, w2.y] = [ox + 2, oy + 1];
+  farmer.key = 'f2';
+  w2.key = 'work';
+  delete farmer.chat;
+  delete farmer.speech;
+  delete farmer.chatterToday;
+  delete w2.chatterToday;
+  farmer.path = [I(ox, oy), I(ox - 1, oy)];
+  w2.path = [I(ox + 3, oy + 1), I(ox + 3, oy)];
+  for (let s = 1; s <= 30 && !farmer.speech; s++) {
+    seedEvents(s);
+    ensureNpcRel(farmer, w2.id, w2.name).score = 80;
+    stepNpcSocial(17 * 60);
+  }
+  assert.equal(farmer.chat, undefined);
+  assert.equal(w2.chat, undefined);
+  assert.deepEqual(farmer.facing, [1, 1]);
+  assert.deepEqual(w2.facing, [-1, -1]);
+  assert.equal(farmer.speech?.until, G.mins + 10);
+  assert.equal(w2.speech?.at, G.mins + 10);
+  assert.equal(w2.speech?.until, G.mins + 20);
+  const dots = { kind: 'emotion', emotion: 'dots', tag: undefined };
+  assert.deepEqual(npcBubbleOf(farmer, G.mins), dots);
+  assert.notDeepEqual(npcBubbleOf(w2, G.mins), dots);
+  finishWalkingTurn();
+  assert.deepEqual([farmer.x, farmer.y], [ox, oy], '농부가 말하는 중에도 가던 경로를 걷는다');
+  assert.deepEqual([w2.x, w2.y], [ox + 3, oy + 1], '대화 상대도 가던 경로를 걷는다');
+  G.mins += 10;
+  assert.notDeepEqual(npcBubbleOf(farmer, G.mins), dots);
+  assert.deepEqual(npcBubbleOf(w2, G.mins), dots);
+  G.mins += 10;
+  assert.notDeepEqual(npcBubbleOf(w2, G.mins), dots);
+
+  // 2) 양옆이 막히면 지금 자리에서 그대로 대화한다
+  G.npcs = [w1, w2, blocker1, blocker2];
+  [w1.x, w1.y] = [ox + 1, oy - 1];
+  [w2.x, w2.y] = [ox + 1, oy];
+  [blocker1.x, blocker1.y] = [ox, oy];
+  [blocker2.x, blocker2.y] = [ox + 2, oy];
+  for (const n of G.npcs) { delete n.chat; n.path = []; }
+  w1.facing = [-1, 0];
+  w2.facing = [1, 0];
+  startChat(w1, w2);
+  assert.equal(w1.chat?.spot, undefined, '양옆(x±1)이 막혔으면 그 자리에서 그대로 해야 함');
+  assert.deepEqual(w1.facing, [-1, 0], '같은 x이면 지난 좌우를 유지해야 함');
+  assert.deepEqual(w2.facing, [1, 0]);
+  stepNpc(w1, hourOf());
+  assert.deepEqual([w1.x, w1.y], [ox + 1, oy - 1], '양옆 막힘 시 제자리에서 대화');
+  assert.deepEqual(w1.facing, [-1, 0], '대화 중 facing 유지');
+
+  // 3) endChat으로 끊기면 두 사람의 대화 말풍선도 닫히고, alarm 말풍선은 닫히지 않는다
+  G.npcs = [w1, w2];
+  w1.speech = { kind: 'chatter', text: '안녕', at: G.mins, until: G.mins + 40 };
+  w2.speech = { kind: 'chatter', text: '잘 지냈어', at: G.mins + 10, until: G.mins + 40 };
+  startChat(w1, w2, 40);
+  assert.ok(w1.speech && w2.speech);
+  endChat(w1);
+  assert.equal(w1.chat, undefined);
+  assert.equal(w2.chat, undefined);
+  assert.equal(w1.speech, undefined, 'endChat 시 대화 말풍선이 닫혀야 함');
+  assert.equal(w2.speech, undefined, '상대방의 대화 말풍선도 함께 닫혀야 함');
+
+  // 비명(alarm) 말풍선은 endChat이 닫지 않아야 함
+  startChat(w1, w2, 30);
+  w1.speech = { kind: 'alarm', text: '도망쳐!', at: G.mins, until: G.mins + 30 };
+  w2.speech = { kind: 'event', text: '무슨 일이야?', until: G.mins + 30 };
+  endChat(w1);
+  assert.equal(w1.speech?.kind, 'alarm', '대화 말풍선이 아닌 alarm은 유지되어야 함');
+  assert.equal(w2.speech, undefined, 'event 대화 말풍선은 닫혀야 함');
+
+  // 4) 사건 대화(socialDrama): leakSecretToNpc 및 앙갚음(confront) 대화가 일하던 사람도 옆칸 좌우로 멈춰 세우고 말풍선 길이(30분)만큼 이어지며 endChat 시 말풍선 닫힘
+  [w1.x, w1.y] = [ox, oy];
+  [w2.x, w2.y] = [ox + 2, oy + 1];
+  delete w1.speech;
+  delete w2.speech;
+  ensureLifeRecords();
+  leakSecretToNpc(w1, w2, { id: 1, houseIdx: 0, kind: 'theftRing', culpritId: 999999, culpritName: '제삼자', day: 1, clues: [], status: 'active', fedMeat: 0, starveNights: 0 }, '마을 길목');
+  assert.equal(w1.chat?.withId, w2.id, '사건 대화도 일하던 사람끼리 chat 시작');
+  assert.deepEqual(w1.chat?.spot, [ox + 1, oy + 1], '사건 대화도 옆칸으로 붙는다');
+  assert.deepEqual(w1.facing, [1, 0]);
+  assert.deepEqual(w2.facing, [-1, 0]);
+  endChat(w1);
+
+  [w1.x, w1.y] = [ox, oy];
+  [w2.x, w2.y] = [ox + 1, oy];
+  delete w1.speech;
+  delete w2.speech;
+  w1.lastConflictDay = -1;
+  w2.lastConflictDay = -1;
+  const tie1 = { targetId: w2.id, name: w2.name, kind: '원수' as const, note: '테스트' };
+  const tie2 = { targetId: w1.id, name: w1.name, kind: '원수' as const, note: '테스트' };
+  w1.life!.ties.push(tie1);
+  w2.life!.ties.push(tie2);
+  w1.key = 'work';
+  w2.key = 'work';
+  w1.injuredUntil = 0;
+  w2.injuredUntil = 0;
+  w1.confront = { targetId: w2.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  stepNpc(w1, 11);
+  assert.equal(w1.chat?.withId, w2.id, '앙갚음 사건 대화도 멈춰 서서 시작');
+  assert.equal(w1.chat!.until, G.mins + 30, '사건 대화 멈춤 시간이 말풍선 길이(30분)와 같아야 함');
+  assert.ok(w1.speech && w2.speech, '사건 대화 말풍선이 둘 다 떠야 함');
+  endChat(w1);
+  assert.equal(w1.speech, undefined, '사건 대화 endChat 시 양쪽 말풍선도 함께 닫혀야 함');
+  assert.equal(w2.speech, undefined);
+  w1.life!.ties = w1.life!.ties.filter((t) => t !== tie1);
+  w2.life!.ties = w2.life!.ties.filter((t) => t !== tie2);
+
+  G.npcs = keepNpcs;
+  P.gone = false;
 }
 
 
