@@ -2,8 +2,13 @@ import townUrl from '../../../art/audio/sunlit-town-square.mp3';
 import threatUrl from '../../../art/audio/main-theme-loop.mp3';
 import battleUrl from '../../../art/audio/main-theme-battle-loop.mp3';
 
-const TRACK_URLS = { town: townUrl, battle: battleUrl, threat: threatUrl };
-export type MusicTrack = keyof typeof TRACK_URLS;
+// 음원 끝에는 곡 앞쪽의 맞는 박자를 겹쳐 두었다. 겹친 부분 다음부터 반복한다.
+const TRACKS = {
+  town: { url: townUrl, loopStart: 6.82 },
+  battle: { url: battleUrl, loopStart: 3.66 },
+  threat: { url: threatUrl, loopStart: 6.10 },
+};
+export type MusicTrack = keyof typeof TRACKS;
 const FADE_SECONDS = 0.25;
 
 /** 첫 실제 입력부터 배경음악을 재생하고 상황이 바뀌면 곡을 교체한다. */
@@ -30,6 +35,8 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
     gain.connect(context.destination);
     const source = context.createBufferSource();
     source.buffer = buffer;
+    source.loopStart = TRACKS[track].loopStart;
+    source.loopEnd = buffer.duration;
     source.loop = true;
     source.connect(gain);
     source.onended = () => gain.disconnect();
@@ -45,7 +52,7 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
   }
 
   async function load(ctx: AudioContext, track: MusicTrack) {
-    const response = await fetch(TRACK_URLS[track]);
+    const response = await fetch(TRACKS[track].url);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     buffers[track] = await ctx.decodeAudioData(await response.arrayBuffer());
     sync();
@@ -62,7 +69,7 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
       await ctx.resume();
       if (disposed || timer !== undefined || ctx.state !== 'running') return;
       removeInputs();
-      for (const track of Object.keys(TRACK_URLS) as MusicTrack[]) {
+      for (const track of Object.keys(TRACKS) as MusicTrack[]) {
         void load(ctx, track).catch((error: unknown) => {
           if (!disposed) console.warn('[midas music]', error);
         });
