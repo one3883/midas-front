@@ -330,7 +330,7 @@ export interface NpcSpeech {
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
-export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge';
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected';
 
 export interface Thought {
   targetId: number; // 주인공은 -1
@@ -879,12 +879,13 @@ export interface ChronicleEntry {
   houses: number[];
   causeId?: number;
   playerHeard?: { day: number; from?: number };
+  playerWitnessed?: true;
 }
 
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
 export interface Confront {
   targetId: number;
-  why: 'rumor' | 'jealous' | 'revenge';
+  why: 'rumor' | 'jealous' | 'revenge' | 'apologize';
   rumorId?: number;
   causeId?: number | null; // 기억에서 찾은 원인. null이면 기록이 없는 기억이다
   /** 소문을 거슬러 올라간 횟수 (엉뚱한 사람을 찾아가면 한 칸 더 거슬러 간다) */
@@ -896,6 +897,7 @@ export interface DramaState {
   kind: DramaKind;
   otherId: number;
   until: number;
+  causeId?: number;
 }
 
 export type MysteryArchetype = 'grudge' | 'ambition' | 'secret';
@@ -925,6 +927,7 @@ export interface MysteryState {
 
 export type RumorTopic = 'brawl' | 'quarrel' | 'secretLeak' | 'theft' | 'twistedKin' | 'smuggle' | 'other';
 export interface VillageRumor {
+  chronicleId?: number;
   id: number;
   day: number;
   mins: number;

@@ -94,9 +94,16 @@ else {
 if (mode === 'report' && chainFile) {
   const pairs = new Map<string, { slander: number; confront: number }>();
   const repaired = { apology: new Set<number>(), reconcile: new Set<number>() };
+  const fightApologies = { accepted: 0, rejected: 0 };
+  const fightApologyIds = new Set<number>();
   let kinSlanders = 0;
   let kinConfronts = 0;
   for (const event of revengeEvents) {
+    if (event.kind === 'fightApology') {
+      fightApologies[event.accepted ? 'accepted' : 'rejected']++;
+      if (event.accepted) fightApologyIds.add(event.causeId);
+      continue;
+    }
     if (event.kind === 'repair') {
       if (event.causeId !== undefined && (event.repair === 'apology' || event.repair === 'reconcile')) {
         repaired[event.repair].add(event.causeId);
@@ -117,6 +124,7 @@ if (mode === 'report' && chainFile) {
     maxConfronts: Math.max(0, ...[...pairs.values()].map(({ confront }) => confront)),
     maxActions: most ? most[1].slander + most[1].confront : 0,
     most, kinSlanders, kinConfronts,
+    fightApologies, fightApologiesPreventingRevenge: [...repaired.apology].filter((id) => fightApologyIds.has(id)).length,
     preventedByApology: [...repaired.apology], preventedByReconcile: [...repaired.reconcile],
     preventedApologyRecords: G.chronicle.filter((e) => e.kind === 'apology' && repaired.apology.has(e.id)).length,
     preventedReconcileRecords: G.chronicle.filter((e) => e.kind === 'reconcile' && repaired.reconcile.has(e.id)).length,

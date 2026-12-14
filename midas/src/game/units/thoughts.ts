@@ -10,6 +10,18 @@ export function expireThoughts(thoughts: readonly Thought[], day: number): Thoug
   return thoughts.filter((thought) => thought.expires > day);
 }
 
+export function strongestThought(thoughts: readonly Thought[], day: number): Thought | undefined {
+  let strongest: Thought | undefined;
+  let magnitude = 0;
+  for (const thought of thoughts) {
+    const next = Math.abs(thoughtStrength(thought, day));
+    if (next <= magnitude) continue;
+    strongest = thought;
+    magnitude = next;
+  }
+  return strongest;
+}
+
 /** 약해진 기억부터 떨어진다. 같은 세기라면 오래된 기억을 먼저 지운다. */
 function weakestIndex(thoughts: readonly Thought[], candidateIndices: number[], day: number): number {
   return candidateIndices.reduce((weakest, index) => {
@@ -44,9 +56,16 @@ export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, da
   let strongest: Thought | undefined;
   let grudge: Thought | undefined;
   let strongestRepair: Thought | undefined;
+  let remorse = 0;
+  let strongestRemorse: Thought | undefined;
   for (const thought of thoughts) {
     if (thought.targetId !== targetId) continue;
     const strength = thoughtStrength(thought, day);
+    if (thought.kind === 'remorse') {
+      remorse += strength;
+      if (strength > (strongestRemorse ? thoughtStrength(strongestRemorse, day) : 0)) strongestRemorse = thought;
+      continue;
+    }
     if (thought.kind === 'fear') {
       fear -= strength;
       continue;
@@ -59,7 +78,7 @@ export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, da
       if (strength > (strongestRepair ? thoughtStrength(strongestRepair, day) : 0)) strongestRepair = thought;
     }
   }
-  return { sum, fear, strongest, grudge, repair, strongestRepair };
+  return { sum, fear, strongest, grudge, repair, strongestRepair, remorse, strongestRemorse };
 }
 
 export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, days: number]> = {
@@ -71,6 +90,8 @@ export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, day
   revengeDone: [30, 14],
   fear: [-36, 8],
   oldGrudge: [-34, 10],
+  remorse: [40, 8],
+  apologyRejected: [-12, 4],
 };
 
 /** 새 저장의 빈 목록과 목록 자체가 없었던 v15를 구분해 한 번만 옮긴다. */

@@ -44,6 +44,11 @@ export function globalRumorSelection(r: Rumor): RumorSelection {
 export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 'name'>, overheardTo?: Pick<Npc, 'name'>) {
   const entry = selection.feed ?? selection.chronicle;
   if (entry) {
+    const feed = selection.feed;
+    if (feed?.chronicleId !== undefined && feed.distortion === 0) {
+      const cause = G.chronicle.find((record) => record.id === feed.chronicleId);
+      if (cause) cause.playerHeard ??= n ? { day: dayOf(), from: n.id } : { day: dayOf() };
+    }
     if (entry.playerHeard) return;
     entry.playerHeard = n ? { day: dayOf(), from: n.id } : { day: dayOf() };
   } else {
