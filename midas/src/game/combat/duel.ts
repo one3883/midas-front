@@ -1,7 +1,8 @@
 // 대치 전투로 넘기기: 마을에서 싸움이 나면 지도 위 칸 전투 대신 다키스트 던전식 대치 화면(battle/)을 연다.
 //
-// 넘기는 싸움: 숲의 왕(늘 혼자), 그리고 곰·도적·지팡이 도적·독사·큰사슴·들개·일반 뒤틀린 자.
+// 넘기는 싸움: 숲의 왕(늘 혼자), 그리고 곰·도적·지팡이 도적·독사·큰사슴·들개·일반 뒤틀린 자·마을 사람(경비 포함).
 // 같은 편이 더 붙어도 모두 넘길 수 있는 종류면 넷까지 적 무리로 맞은편 1~4번 칸에 선다(다키스트 던전식).
+// 단 짐승(Foe)과 마을 사람(Npc)이 섞인 판은 지금처럼 지도 전투다.
 // 우리 편(8칸 안 우호 유닛·경비)이 한 사람이면 그 사람이 2번 칸 동료로 함께 들어온다. 둘 이상이면 지도 전투다.
 // 다른 적은 대치 전투 엔진이 아직 모르므로 지도 전투 그대로다.
 // 적 종류를 엔진(battle/foes.ts)에 하나씩 넣으며 duelTarget이 넘기는 범위를 넓힌다 (docs/combat.md "마을에서 넘어오는 대치 전투").
@@ -41,36 +42,38 @@ import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
-import { ARM_SKILLS, packHealthRatio, type Battle, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey } from '../battle/engine';
+import { ARM_SKILLS, packHealthRatio, type Battle, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey, type PersonFoeOptions } from '../battle/engine';
 import { FOES, supportedTwistedMaterial, type FoeId, type FoeProfile } from '../battle/foes';
 import { sheetFoeArt } from '../battle/foeArt';
 import { foeSprite } from '../render/sprites';
 import { armAfterCombat } from './rightArm';
 import { unitAt } from './grid';
 import {
-  baitInBag, banditSurrendered, handleCapturedEnemies, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag,
+  baitInBag, banditSurrendered, handleCapturedEnemies, isNamedTwisted, mysteryCombatHook, negotiateFoodName, negotiateFoodsInBag,
   twistedFed, wildlifeFed, wildlifeScared,
 } from './pacify';
-import { claimKills, type Fighter } from './combat';
+import { claimKills, personDied, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
 import { FIGHTER_PROFILES } from '../battle/fighters';
-import { MAT_COLOR, npcDie, who } from '../units/people';
+import { IRON_KNIGHT } from '../units/dialogue';
+import { FIGHTERS, MAT_COLOR, npcDie, who } from '../units/people';
+import { addBond } from '../units/relations';
 import { canHarden, canShootBow } from './attacks';
 import { LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type LimbKey, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shotsLeft } from './limbArms';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
 
 /** 지금 열린 대치 전투 (없으면 null) */
-let DUEL: { foe: Foe; pack: Foe[]; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
+let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
 
 /** 대치 화면을 띄우는 곳. 게임은 화면 위에 덮고, 테스트는 화면 없이 바꿔 끼운다 (setDuelView) */
 type DuelView = (
   battle: BattleOptions,
   weather: 'clear' | 'rain' | 'snow',
   onDone: (b: Battle) => void,
-  extra?: { heroine?: boolean; foe?: Foe; allyCast?: string; pack?: Foe[] },
+  extra?: { heroine?: boolean; foe?: Unit; allyCast?: string; pack?: Unit[]; foeCast?: string; packCasts?: (string | undefined)[] },
 ) => BattleHandle;
-const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, pack } = {}) => {
+const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, pack, foeCast, packCasts } = {}) => {
   const el = document.createElement('div');
   el.className = 'bt-overlay';
   document.body.appendChild(el);
@@ -81,9 +84,15 @@ const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, pa
     weather,
     heroCast: heroine ? 'heroine' : undefined,
     allyCast,
-    foeArt: foe && MAP_ART_FOES.has(duelFoeId(foe)) ? mapFoeArt(foe) : undefined,
-    // 뒤 칸 적: 1번 적과 종류가 다른 짐승·뒤틀린 자만 제 지도 그림을 넘긴다 (같은 종류는 1번 적 그림, 도적은 화면이 고른다)
-    packArt: pack?.map((f) => (MAP_ART_FOES.has(duelFoeId(f)) && (!foe || duelFoeId(f) !== duelFoeId(foe)) ? mapFoeArt(f) : undefined)),
+    foeCast,
+    packCasts,
+    foeArt: foe && isFoeUnit(foe) && MAP_ART_FOES.has(duelFoeId(foe)) ? mapFoeArt(foe) : undefined,
+    // 뒤 칸 적: 1번 적과 종류가 다른 짐승·뒤틀린 자만 제 지도 그림을 넘긴다 (같은 종류는 1번 적 그림, 도적·사람은 화면이 고른다)
+    packArt: pack?.map((f) => (
+      isFoeUnit(f) && MAP_ART_FOES.has(duelFoeId(f)) && (!foe || !isFoeUnit(foe) || duelFoeId(f) !== duelFoeId(foe))
+        ? mapFoeArt(f)
+        : undefined
+    )),
     world: { battle, onDone },
   });
   return {
@@ -100,7 +109,7 @@ const MAP_ART_FOES = new Set<FoeId | null>(['snake', 'moose', 'dog', 'twisted'])
 
 /**
  * 곰·독사·큰사슴·뒤틀린 자는 지도 그림(왼쪽 아래를 보는 줄 첫 칸)을 키워 쓴다.
- * 도적은 시험장과 같은 출연진 임시 그림을 view.ts가 고른다.
+ * 도적·마을 사람은 시험장과 같은 출연진 그림을 view.ts가 고른다.
  * 지도 그림은 유료 에셋에서 그 자리에서 그리므로 파일로 남기지 않는다
  */
 function mapFoeArt(foe: Foe): { idle: string; attack?: string; pixel?: boolean } | undefined {
@@ -115,11 +124,17 @@ export function setDuelView(v: DuelView | null) {
 /** 대치 전투 화면이 떠 있다 (세계 시계·입력이 멈춘다) */
 export const duelOpen = () => !!DUEL;
 
+const isTenseUnit = (u: Unit): boolean => (
+  isFoeUnit(u)
+    ? !!u.forestKing || isStrongFoe(u.kind)
+    : FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT
+);
+
 /** 대치 화면이 열려 있는 동안 판을 시작한 상대를 기준으로 곡을 고른다. */
 export function duelTension(): boolean | null {
   if (!DUEL) return null;
-  const { foe, pack } = DUEL;
-  return !!foe.forestKing || isStrongFoe(foe.kind) || pack.length + 1 >= TENSE_ENEMY_COUNT || pack.some((f) => isStrongFoe(f.kind));
+  const enemies = [DUEL.foe, ...DUEL.pack];
+  return enemies.length >= TENSE_ENEMY_COUNT || enemies.some(isTenseUnit);
 }
 
 /** 세계 몸과 대치 전투 부위: 머리·몸통·두 팔은 두 배로 늘려 넣고(대치 전투는 큰 숫자로 맞춰 두었다), 두 다리는 합쳐 한 부위로 */
@@ -147,7 +162,7 @@ export interface DuelStart {
 }
 
 /** 대치 전투로 넘기는 적 종류 */
-const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose', 'dog', 'twisted'];
+const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose', 'dog', 'twisted', 'person'];
 let duelKinds: readonly FoeId[] = ALL_DUEL_KINDS;
 /** 테스트용: 대치 전투로 넘길 적 종류를 좁힌다 (지도 전투의 협상·포박을 시험할 때). null이면 모두 */
 export function setDuelKinds(kinds: readonly FoeId[] | null) {
@@ -155,18 +170,19 @@ export function setDuelKinds(kinds: readonly FoeId[] | null) {
 }
 
 /** 대치 전투 엔진의 적 종류 (넘기지 않는 적이면 null) */
-export function duelFoeId(foe: Foe): FoeId | null {
-  if (foe.forestKing) return 'forestKing';
-  if (foe.aquatic) return null;
-  if (foe.kind === 'bear') return 'bear';
-  if (foe.kind === 'bandit') return 'bandit';
-  if (foe.kind === 'wandbandit') return 'wandBandit';
-  if (foe.kind === 'snake') return 'snake';
-  if (foe.kind === 'moose') return 'moose';
-  if (foe.kind === 'dog') return 'dog';
-  if (foe.kind === 'tw' && supportedTwistedMaterial(foe.mat)
-    && !foe.hidden && !foe.settled && !foe.nameless && !foe.classmate && !foe.rescueNpc
-    && !foe.anchor && foe.feedingSecretId === undefined && !foe.attacks && !foe.devote && !foe.finisher && !foe.weaponArm) return 'twisted';
+export function duelFoeId(unit: Unit): FoeId | null {
+  if (!isFoeUnit(unit)) return unit.isPlayer ? null : 'person';
+  if (unit.forestKing) return 'forestKing';
+  if (unit.aquatic) return null;
+  if (unit.kind === 'bear') return 'bear';
+  if (unit.kind === 'bandit') return 'bandit';
+  if (unit.kind === 'wandbandit') return 'wandBandit';
+  if (unit.kind === 'snake') return 'snake';
+  if (unit.kind === 'moose') return 'moose';
+  if (unit.kind === 'dog') return 'dog';
+  if (unit.kind === 'tw' && supportedTwistedMaterial(unit.mat)
+    && !unit.hidden && !unit.settled && !unit.nameless && !unit.classmate && !unit.rescueNpc
+    && !unit.anchor && unit.feedingSecretId === undefined && !unit.attacks && !unit.devote && !unit.finisher && !unit.weaponArm) return 'twisted';
   return null;
 }
 
@@ -174,33 +190,35 @@ export function duelFoeId(foe: Foe): FoeId | null {
 const MAX_PACK = 4;
 
 /** 대치 전투로 넘길 수 있는 적 하나인지 */
-function duelable(u: Unit): u is Foe {
-  if (!isFoeUnit(u) || u.hp <= 0) return false;
+function duelable(u: Unit): boolean {
   const id = duelFoeId(u);
-  return !!id && duelKinds.includes(id);
+  if (!id || !duelKinds.includes(id)) return false;
+  if (isFoeUnit(u)) return u.hp > 0;
+  return !u.isPlayer && u.body.몸통.hp > 0 && u.body.머리.hp > 0;
 }
 
 /**
  * 이 싸움을 대치 전투로 넘길지. 넘기면 1번 칸에 설 상대(처음 덤빈 적)를 돌려준다.
  * 주인공이 사람 모습이고 대본 판이 아닐 때, 숲의 왕(바위산 꼭대기라 늘 혼자다)이거나,
- * 함께 선 적(sides.enemies: combat.ts combatSides)이 모두 넘길 수 있는 종류로 넷 이하이고 우리 편이 많아야 한 사람일 때.
- * 나머지 적은 duelPack이 고른다
+ * 함께 선 적(sides.enemies: combat.ts combatSides)이 모두 넘길 수 있는 종류로 넷 이하이고
+ * 적과 마을 사람이 섞이지 않았으며 우리 편이 많아야 한 사람일 때. 나머지 적은 duelPack이 고른다
  */
-export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allies: Unit[] } = { enemies: participants, allies: [] }): Foe | null {
+export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allies: Unit[] } = { enemies: participants, allies: [] }): Unit | null {
   if (!participants.length || pMonster() || P.story === 'ch1') return null;
   const u = participants[0];
   if (!duelable(u)) return null;
   if (duelFoeId(u) === 'forestKing') return participants.length === 1 ? u : null;
   const enemies = sides.enemies.length ? sides.enemies : participants;
-  if (enemies.length > MAX_PACK || !enemies.every((e) => duelable(e) && duelFoeId(e) !== 'forestKing')) return null;
+  const personFight = !isFoeUnit(u);
+  if (enemies.length > MAX_PACK || !enemies.every((e) => duelable(e) && duelFoeId(e) !== 'forestKing' && !isFoeUnit(e) === personFight)) return null;
   if (sides.allies.length > 1 || sides.allies.some(isFoeUnit)) return null;
   return u;
 }
 
 /** 1번 칸 적 뒤에 함께 설 적들 (가까운 순서 그대로, 2~4번 칸). 숲의 왕은 늘 혼자다 */
-export function duelPack(leader: Foe, sides: { enemies: Unit[] }): Foe[] {
+export function duelPack(leader: Unit, sides: { enemies: Unit[] }): Unit[] {
   if (duelFoeId(leader) === 'forestKing') return [];
-  return sides.enemies.filter((u): u is Foe => u !== leader && duelable(u)).slice(0, MAX_PACK - 1);
+  return sides.enemies.filter((u) => u !== leader && duelable(u)).slice(0, MAX_PACK - 1);
 }
 
 /**
@@ -233,22 +251,45 @@ export function allyFighterKey(n: Npc): string {
   return n.item === '바람통 팔찌' ? 'braceletMage' : allyBodyKey(n);
 }
 
+/** 마을 사람이 세계에서 들고 오는 직업·바람통 팔찌·굳은 돌팔 설정 (동료·사람 적 공통) */
+function personLoadout(n: Npc): Pick<PersonFoeOptions, 'fighter' | 'extraSkills' | 'items' | 'stoneArms'> {
+  const bracelet = n.item === '바람통 팔찌';
+  // 강꾼 돌손처럼 몸에 붙은 채 굳은 팔
+  const stone = ARM_SLOTS.filter((slot) => !!n.body.trans?.[LIMB_SLOTS[slot]]);
+  return {
+    fighter: allyBodyKey(n),
+    extraSkills: bracelet ? ['bracelet'] : undefined,
+    items: bracelet ? { bracelet: FIGHTER_PROFILES.braceletMage.items.bracelet } : undefined,
+    stoneArms: stone.length ? stone : undefined,
+  };
+}
+
 /**
  * 동료가 세계에서 들고 오는 것: 싸움꾼은 직업 그대로 두고, 찬 바람통 팔찌는 기술로 더한다
  * (지도 전투에서도 팔찌 헌터는 활과 공기포를 함께 쓴다). 사흘 이슬은 가진 만큼 유물로 든다
  */
 export function allyLoadout(n: Npc): Pick<BattleOptions, 'ally' | 'allyExtraSkills' | 'allyItems' | 'allyRelics' | 'allyStoneArms'> {
-  const bracelet = n.item === '바람통 팔찌';
-  // 강꾼 돌손처럼 몸에 붙은 채 굳은 팔
-  const stone = ARM_SLOTS.filter((slot) => !!n.body.trans?.[LIMB_SLOTS[slot]]);
+  const l = personLoadout(n);
   return {
-    allyStoneArms: stone.length ? stone : undefined,
-    ally: allyBodyKey(n),
-    allyExtraSkills: bracelet ? ['bracelet'] : undefined,
-    allyItems: bracelet ? { bracelet: FIGHTER_PROFILES.braceletMage.items.bracelet } : undefined,
+    allyStoneArms: l.stoneArms,
+    ally: l.fighter,
+    allyExtraSkills: l.extraSkills,
+    allyItems: l.items,
     allyRelics: (n.dew ?? 0) > 0 ? { dew: n.dew } : undefined,
   };
 }
+
+/** 마을 사람 적의 대치 전투 옵션 (동료와 같은 직업·팔찌·돌손 규칙, 세계 몸 그대로) */
+function personOption(n: Npc): PersonFoeOptions {
+  return {
+    ...personLoadout(n),
+    name: who(n),
+    sub: `${n.job} · 사람`,
+    body: toBattleBody(n.body),
+  };
+}
+
+const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M', n.id)?.id;
 
 /** 세계 몸 → 대치 전투 부위 (머리·몸통·팔 두 배, 두 다리 합침). friendArm이면 오른팔은 성한 팔로 */
 function toBattleBody(body: Body, friendArm = false): NonNullable<BattleOptions['body']> {
@@ -319,13 +360,18 @@ function duelGear(friendArm: boolean): BattleGearOptions {
 }
 
 /** 세계의 주인공을 대치 전투 옵션으로 */
-export function duelOptions(foe?: Foe, ally?: Npc | null, pack: Foe[] = []): { battle: BattleOptions; start: DuelStart; heroine: boolean; allyCast?: string } {
+export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = []): {
+  battle: BattleOptions; start: DuelStart; heroine: boolean; allyCast?: string; foeCast?: string; packCasts?: (string | undefined)[];
+} {
   // 묶인 친구의 팔: 살의 오른팔은 잃었지만 친구가 그 자리에서 싸운다
   const friendArm = !!P.arm;
   const body = toBattleBody(P.body, friendArm);
   const gear = duelGear(friendArm);
   const foeId = (foe && duelFoeId(foe)) || 'forestKing';
-  const profile = foeId === 'twisted' ? undefined : FOES[foeId];
+  const foeNpc = foe && !isFoeUnit(foe) ? foe : null;
+  const foeMob = foe && isFoeUnit(foe) ? foe : null;
+  const profile = foeId === 'twisted' || foeId === 'person' ? undefined : FOES[foeId];
+  const canParley = !!foe && (!!foeNpc || !!profile?.surrenders);
   const foodIds = foeId === 'twisted' ? negotiateFoodsInBag() : baitInBag();
   const food = Math.min(3, foodIds.reduce((s, id) => s + countItem(P.inv, id), 0));
   const bandage = Math.min(3, countItem(P.inv, 'cloth'));
@@ -338,30 +384,33 @@ export function duelOptions(foe?: Foe, ally?: Npc | null, pack: Foe[] = []): { b
   if (wand > 0) extraSkills.push('wand');
   if (heroine && P.arm) extraSkills.push(...ARM_SKILLS);
   const stress = Math.min(99, P.stress || 0);
+  const parleyFoods = negotiateFoodsInBag().map((id) => ({ id, name: negotiateFoodName(id), count: countItem(P.inv, id) }));
   const battle: BattleOptions = {
     // 세계 시각으로 정하는 시드 (세계 난수를 부르지 않는다)
     seed: (Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0,
     foe: foeId,
-    foeMaxHp: foe?.max,
-    foeHpRatio: foe && (profile?.surrenders || profile?.scare) ? foe.hp / foe.max : undefined,
-    parley: foe && profile?.surrenders ? {
+    person: foeNpc ? personOption(foeNpc) : undefined,
+    foeMaxHp: foeMob?.max,
+    foeHpRatio: foeMob && (profile?.surrenders || profile?.scare) ? foeMob.hp / foeMob.max : undefined,
+    parley: canParley ? {
       traits: foe.tr,
+      bond: foeNpc ? (foeNpc.bond ?? 0) : undefined,
       money: G.money,
-      foods: negotiateFoodsInBag().map((id) => ({ id, name: negotiateFoodName(id), count: countItem(P.inv, id) })),
+      foods: parleyFoods,
     } : undefined,
-    scare: foe && profile?.scare ? {
+    scare: foeMob && profile?.scare ? {
       torch: countItem(P.inv, 'torch') > 0,
       bracelet: equipped('bracelet'),
-      attempts: foe.scares ?? 0,
+      attempts: foeMob.scares ?? 0,
     } : undefined,
-    twisted: foeId === 'twisted' && foe ? {
-      material: foe.mat,
-      part: foe.twistedPart,
-      named: isNamedTwisted(foe),
-      hpRatio: foe.hp / foe.max,
+    twisted: foeId === 'twisted' && foeMob ? {
+      material: foeMob.mat,
+      part: foeMob.twistedPart,
+      named: isNamedTwisted(foeMob),
+      hpRatio: foeMob.hp / foeMob.max,
     } : undefined,
     // 지팡이 도적은 지도에서 쓰고 남은 번개를 그대로 들고 온다
-    foeCharges: foe?.kind === 'wandbandit' ? (foe.charges ?? 0) : undefined,
+    foeCharges: foeMob?.kind === 'wandbandit' ? (foeMob.charges ?? 0) : undefined,
     fighter: heroine ? 'hero' : 'protagonist',
     heroName: pname(),
     stamina: Math.round((P.stamina / MAX_STAMINA) * 100),
@@ -381,7 +430,7 @@ export function duelOptions(foe?: Foe, ally?: Npc | null, pack: Foe[] = []): { b
     extraSkills,
     stress,
     armHunger: P.arm ? P.arm.hunger : null,
-    pack: pack.length ? pack.map(packOption) : undefined,
+    pack: pack.length ? pack.map((u) => packOption(u, parleyFoods)) : undefined,
   };
   let allyCast: string | undefined;
   if (ally) {
@@ -393,30 +442,55 @@ export function duelOptions(foe?: Foe, ally?: Npc | null, pack: Foe[] = []): { b
     battle.allyStamina = 70;
     allyCast = castFor(key, ally.gender ?? 'M', ally.id)?.id;
   }
-  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm, relics: gear.relics, ammo: gear.ammo }, heroine, allyCast };
+  const foeCast = foeNpc ? npcCastId(foeNpc) : undefined;
+  const packCasts = pack.length ? pack.map((u) => (!isFoeUnit(u) ? npcCastId(u) : undefined)) : undefined;
+  return {
+    battle,
+    start: { food, bandage, bracelet, wand, stress, friendArm, relics: gear.relics, ammo: gear.ammo },
+    heroine,
+    allyCast,
+    foeCast,
+    packCasts,
+  };
 }
 
-/** 뒤 칸 적 하나를 엔진 옵션으로 (1번 적과 같은 규칙: 세계에서 입은 상처·남은 번개·뒤틀린 자의 재질) */
-function packOption(f: Foe): PackOptions {
-  const id = duelFoeId(f)!;
-  const profile = id === 'twisted' ? undefined : FOES[id];
+/** 뒤 칸 적 하나를 엔진 옵션으로 (1번 적과 같은 규칙: 세계에서 입은 상처·남은 번개·뒤틀린 자·마을 사람) */
+function packOption(u: Unit, parleyFoods: readonly { id: string; name: string; count: number }[]): PackOptions {
+  if (!isFoeUnit(u)) {
+    return {
+      foe: 'person',
+      person: personOption(u),
+      parley: {
+        traits: u.tr,
+        bond: u.bond ?? 0,
+        money: G.money,
+        foods: parleyFoods,
+      },
+    };
+  }
+  const id = duelFoeId(u)!;
+  const profile = id === 'twisted' || id === 'person' ? undefined : FOES[id];
   return {
     foe: id,
-    maxHp: f.max,
-    hpRatio: profile?.surrenders || profile?.scare ? f.hp / f.max : undefined,
-    charges: f.kind === 'wandbandit' ? (f.charges ?? 0) : undefined,
-    twisted: id === 'twisted' ? { material: f.mat, part: f.twistedPart, named: isNamedTwisted(f), hpRatio: f.hp / f.max } : undefined,
+    maxHp: u.max,
+    hpRatio: profile?.surrenders || profile?.scare ? u.hp / u.max : undefined,
+    charges: u.kind === 'wandbandit' ? (u.charges ?? 0) : undefined,
+    twisted: id === 'twisted' ? { material: u.mat, part: u.twistedPart, named: isNamedTwisted(u), hpRatio: u.hp / u.max } : undefined,
   };
 }
 
 const weatherOf = (): 'clear' | 'rain' | 'snow' => (G.weather === '눈' ? 'snow' : G.weather === '비' || G.weather === '폭풍' ? 'rain' : 'clear');
 
 /** 대치 전투를 연다 (combat.ts startCombat이 부른다) */
-export function startDuel(foe: Foe, ally: Npc | null = null, pack: Foe[] = []) {
+export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = []) {
   if (DUEL) return;
   dropCarriedCorpse(true);
-  for (const f of [foe, ...pack]) f.provoked = true;
-  recordCombatEncounter([foe, ...pack]);
+  const foes = [foe, ...pack];
+  for (const f of foes) {
+    if (isFoeUnit(f)) f.provoked = true;
+    else f.attitude = '적대';
+  }
+  recordCombatEncounter(foes.filter(isFoeUnit));
   G.paused = true;
   stopObserve();
   G.sel = null;
@@ -431,14 +505,16 @@ export function startDuel(foe: Foe, ally: Npc | null = null, pack: Foe[] = []) {
     moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
     twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
     dog: '이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.',
+    person: '[임시] 길을 막아서며 맞설 채비를 한다.',
   };
-  log(`${J(foe.name, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
+  const foeName = isFoeUnit(foe) ? foe.name : who(foe);
+  log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
   if (pack.length) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
   if (ally) log(`${J(who(ally), '이', '가')} 곁으로 와 뒤에 선다.`);
-  const { battle, start, heroine, allyCast } = duelOptions(foe, ally, pack);
+  const { battle, start, heroine, allyCast, foeCast, packCasts } = duelOptions(foe, ally, pack);
   const clock0 = battle.clock!;
   DUEL = { foe, pack, ally, handle: { destroy() {} }, clock0, start };
-  DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), { heroine, foe, allyCast, pack });
+  DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), { heroine, foe, allyCast, pack, foeCast, packCasts });
 }
 
 /** 끝난 판을 세계로 돌려준다 */
@@ -463,12 +539,30 @@ export function finishDuel(b: Battle) {
     twistPlayer();
     return;
   }
-  // 힘 조절로 쓰러뜨린 도적: 지도 전투의 생포와 같은 처분 창 (돈만 챙기기·경비 초소에 넘기기·두고 떠나기). 무리면 한 창에 함께
-  const captured = foeEnds(b).flatMap((e, i) => {
-    const f = [foe, ...pack][i];
-    return f && e.over === 'subdued' && (e.profile.id === 'bandit' || e.profile.id === 'wandBandit') ? [capturedFighter(f)] : [];
+  const ends = foeEnds(b);
+  const foes = [foe, ...pack];
+  // 힘 조절·이슬·비누·고무줄로 쓰러뜨린 도적·마을 사람: 지도 전투의 생포와 같은 처분 창. 무리면 한 창에 함께
+  const captured = ends.flatMap((e, i) => {
+    const f = foes[i];
+    if (!f || e.over !== 'subdued') return [];
+    if (!isFoeUnit(f)) return [capturedNpcFighter(f)];
+    return e.profile.id === 'bandit' || e.profile.id === 'wandBandit' ? [capturedFighter(f)] : [];
   });
-  if (captured.length) handleCapturedEnemies(captured);
+  if (captured.length) {
+    handleCapturedEnemies(captured);
+    return;
+  }
+  // 현자 살해 미스터리 4장 범인이 설득·거래로 물러난 경우 (pacify.ts finishPeacefulExit과 같다)
+  if (G.mystery?.stage === 4 && !G.mysteryEnd) {
+    const culprit = ends.find((e, i) => {
+      const f = foes[i];
+      return f && !isFoeUnit(f) && e.over === 'calm' && f.id === G.mystery!.culpritId;
+    });
+    if (culprit) {
+      const f = foes[ends.indexOf(culprit)] as Npc;
+      mysteryCombatHook.onResolved?.(f);
+    }
+  }
 }
 
 /** 판이 끝났을 때 적 하나의 결과 */
@@ -498,7 +592,7 @@ function foeEnds(b: Battle): FoeEnd[] {
 }
 
 /** 몸·기력·긴장·오른팔·물건·결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
-export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | null = null, pack: Foe[] = []) {
+export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | null = null, pack: Unit[] = []) {
   const h = b.hero;
   // 몸: 대치 전투 숫자를 세계 크기로 되돌린다. 0이 된 팔은 잃은 것이다(지도 전투와 같다). 굳은 부위는 다치지 않는다
   for (const n of writeBackBody(h.parts, P.body, b.over !== 'lose', start.friendArm)) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
@@ -526,9 +620,10 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   if (P.stress < 100) P.affl = null;
   if (P.arm && b.arm) P.arm.hunger = b.arm.hunger;
   // 쓴 물건
-  if (b.peace?.kind === 'silver') G.money -= b.peace.cost;
-  for (const id of b.parley?.spentFoods ?? []) removeItem(P.inv, id, 1);
-  if (b.scare && b.scare.attempts > (foe.scares ?? 0)) foe.scares = b.scare.attempts;
+  const ends = foeEnds(b);
+  for (const e of ends) if (e.peace?.kind === 'silver') G.money -= e.peace.cost;
+  for (const p of b.pack) for (const id of p.parley?.spentFoods ?? []) removeItem(P.inv, id, 1);
+  if (b.scare && isFoeUnit(foe) && b.scare.attempts > (foe.scares ?? 0)) foe.scares = b.scare.attempts;
   for (let used = start.food - h.food; used > 0; used--) {
     const id = (b.foe.id === 'twisted' ? negotiateFoodsInBag() : baitInBag())[0];
     if (!id) break;
@@ -560,9 +655,21 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   const foes = [foe, ...pack];
   const kills: Foe[] = [];
   let fled = false;
-  foeEnds(b).forEach((e, i) => {
+  ends.forEach((e, i) => {
     const f = foes[i];
     if (!f) return;
+    if (!isFoeUnit(f)) {
+      const survivors = [
+        ...(ally && !b.ally?.down ? [ally] : []),
+        ...ends.flatMap((e2, j) => {
+          const u2 = foes[j];
+          return u2 && u2 !== f && !isFoeUnit(u2) && e2.over !== 'win' && e2.over !== 'calm' && e2.over !== 'fled' ? [u2] : [];
+        }),
+      ];
+      applyPerson(e, f, ally, survivors);
+      if (e.over === 'fled') fled = true;
+      return;
+    }
     if (e.over === 'subdued' && e.gearEnd) {
       f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
       if (e.profile.charges !== undefined) f.charges = Math.max(0, e.king.charges);
@@ -581,7 +688,7 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
   if (kills.length) {
     const loot = claimKills(kills); // 지도 전투와 같은 전리품·길목 위기 풀림
     if (loot.length) playSfx('coin');
-    if (foes.length === 1) log(`${J(foe.name, '이', '가')} 쓰러졌다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : ''}`);
+    if (foes.length === 1) log(`${J(isFoeUnit(foe) ? foe.name : who(foe), '이', '가')} 쓰러졌다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : ''}`);
     else if (loot.length) log(`얻은 것: ${loot.join(', ')}.`);
   }
   if (fled) {
@@ -597,6 +704,45 @@ function removeShotAmmo(kind: ShotLimb, n: number) {
 
 /** 생포 처분 창에 넘길 최소한의 전투원 (pacify.ts는 isFoe·ref·name·dead·fled만 본다) */
 const capturedFighter = (foe: Foe) => ({ isFoe: true, ref: foe, name: foe.name, dead: false, fled: false }) as unknown as Fighter;
+const capturedNpcFighter = (npc: Npc) => ({ isFoe: false, ref: npc, name: who(npc), dead: false, fled: false }) as unknown as Fighter;
+
+/** 마을 사람 한 명의 대치 전투 결과를 세계에 적는다 */
+function applyPerson(e: FoeEnd, n: Npc, ally: Npc | null, survivors: Npc[]) {
+  const dead = e.over === 'win';
+  const lost = writeBackBody(e.king.parts, n.body, !dead);
+  const name = who(n);
+  for (const partName of lost) log(`${name}의 ${J(partName, '이', '가')} 떨어져 나갔다.`);
+  if (dead) {
+    const killer = e.king.killer;
+    const src = killer === 'bleed'
+      ? null
+      : killer === 'ally' && ally
+        ? ({ isFoe: false, isP: false, ref: ally, name: who(ally), dead: false, fled: false } as unknown as Fighter)
+        : ({ isFoe: false, isP: true, ref: P, name: pname(), dead: false, fled: false } as unknown as Fighter);
+    personDied(capturedNpcFighter(n), src, survivors, true);
+    P.stress = Math.min(200, (P.stress || 0) + 25);
+    return;
+  }
+  n.key = null;
+  n.path = [];
+  if (e.over === 'subdued') {
+    if (e.gearEnd) {
+      log(`${J(name, '이', '가')} ${e.gearEnd === 'dew' ? '이슬을 맞고 잠든다' : e.gearEnd === 'soap' ? '힘이 빠져 주저앉는다' : '고무줄에 묶여 움직임을 멈춘다'}.`);
+    } else {
+      log(`${J(name, '이', '가')} [임시] 힘을 조절한 타격에 정신을 잃고 쓰러진다. 죽이지는 않았다.`);
+    }
+    return;
+  }
+  if (e.over === 'calm' && e.peace) {
+    n.attitude = '중립';
+    addBond(n, 3);
+    log(e.peace.text);
+    return;
+  }
+  if ((e.over === 'fled' || e.over === 'lose' || e.over === 'twist') && n.attitude === '적대') {
+    n.attitude = '경계';
+  }
+}
 
 /**
  * 곰·도적·짐승·뒤틀린 자 하나의 결과. 쓰러뜨렸으면 true (전리품은 applyDuel이 한 번에 거둔다).
@@ -692,8 +838,8 @@ function applyForestKing(b: Battle, foe: Foe) {
   }
 }
 
-/** 달아난 자리: 숲의 왕에게서 가장 먼 쪽으로 네 걸음 (지도 전투의 달아나기와 같다) */
-function stepAway(foe: Foe) {
+/** 달아난 자리: 상대로부터 가장 먼 쪽으로 네 걸음 (지도 전투의 달아나기와 같다) */
+function stepAway(foe: { x: number; y: number }) {
   for (let k = 0; k < 4; k++) {
     let best: [number, number] | null = null;
     let bd = -1;

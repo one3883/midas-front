@@ -5,6 +5,8 @@ import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as batt
 import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
 import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
+import { castAttackUrl, castHitUrl, castUrl } from '../src/game/battle/castArt';
+import { castFoeArt } from '../src/game/battle/view';
 import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
 
 const storage = new Map<string, string>();
@@ -4031,7 +4033,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.mystery!.confessedInCombat = false;
   culprit50.x = P.x + 1;
   culprit50.y = P.y;
+  setDuelKinds(['forestKing']);
   startCombat([culprit50], '선제공격');
+  setDuelKinds(null);
   assert.ok(CB);
   const cFighter = CB!.fighters.find((f) => f.ref === culprit50)!;
   cFighter.status.subdued = true;
@@ -10269,6 +10273,9 @@ function awaitWaitForMoveReset() {
   G.dead = false;
   P.gone = false;
   P.story = 'free';
+  P.form = 'human';
+  P.stage = 0;
+  P.nameless = false;
   P.arm = undefined;
   const knight = G.npcs.find((n) => n.job === '경비대장')!;
   G.npcs = [];
@@ -10288,7 +10295,9 @@ function awaitWaitForMoveReset() {
   assert.ok(CB);
   assert.equal(worldMusicTrack(), 'battle', '일반 지도 전투');
   endCombat('down');
+  setDuelKinds(['forestKing']);
   startCombat([knight], '선제공격');
+  setDuelKinds(null);
   assert.ok(CB);
   assert.equal(worldMusicTrack(), 'threat', '지도에서 싸우는 전투 직업 NPC');
   endCombat('down');
@@ -10301,14 +10310,18 @@ function awaitWaitForMoveReset() {
   });
   const snake = makeSnake(P.x + 1, P.y);
   const twisted: Foe = { ...bear, kind: 'tw', mat: '화강암' };
+  const farmerNpc: Npc = { ...knight, id: 9901, job: '농부', name: '농부A' };
   for (const [foes, track] of [
     [[snake], 'battle'],
     [[bear], 'threat'],
     [[twisted], 'threat'],
     [[snake, { ...snake }, { ...snake }], 'threat'],
+    [[knight], 'threat'],
+    [[farmerNpc], 'battle'],
   ] as const) {
     const [lead, ...pack] = foes;
-    G.foes = [lead, ...pack];
+    G.foes = [lead, ...pack].filter((u): u is Foe => 'kind' in u);
+    G.npcs = [lead, ...pack].filter((u): u is Npc => !('kind' in u));
     startDuel(lead, null, pack);
     assert.equal(worldMusicTrack(), track, '대치 전투 음악');
     const battle = newBattle(capture.opts!);
@@ -10317,6 +10330,213 @@ function awaitWaitForMoveReset() {
     assert.equal(worldMusicTrack(), 'town', '대치에서 돌아온 뒤 평소 음악');
   }
   setDuelView(null);
+}
+
+// 길거리 마을 사람과의 싸움도 넷까지 대치 전투로 넘어가고, 출연진 그림을 뒤집어 쓰며 생사·생포가 지도 전투와 같다.
+{
+  const closeAll = () => {
+    for (let i = 0; i < 40 && dialogOpen(); i++) {
+      dialogKey('Escape');
+      if (dialogOpen()) dialogKey('1');
+    }
+    G.paused = false;
+  };
+  closeAll();
+  initVillage();
+  G.dead = false;
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  P.stage = 0;
+  P.nameless = false;
+  P.arm = undefined;
+  P.stress = 0;
+  P.wantedLevel = 0;
+  P.bounty = 0;
+
+  const cap5 = { opts: undefined as DuelOptions | undefined, foeCast: undefined as string | undefined, packCasts: undefined as (string | undefined)[] | undefined, done: undefined as ((b: DuelBattle) => void) | undefined };
+  setDuelView((opts, _w, done, extra) => {
+    cap5.opts = opts;
+    cap5.foeCast = extra?.foeCast;
+    cap5.packCasts = extra?.packCasts;
+    cap5.done = done;
+    return { destroy() {} };
+  });
+
+  // 1) 주민 하나에게 싸움 걸기 → 대치로 넘어간다
+  const kinHouse = houses.find((h) => h !== P.home && !h.visitor && family(h).filter((m) => m.job !== '아이').length >= 2)!;
+  const farmer = family(kinHouse).find((m) => m.job !== '아이')!;
+  const kinMember = family(kinHouse).find((m) => m !== farmer && m.job !== '아이')!;
+  farmer.job = '농부';
+  farmer.met = true;
+  farmer.age = 30;
+  farmer.x = P.x + 1;
+  farmer.y = P.y;
+  // 다른 주민·경비를 8칸 밖으로 치워 혼자 맞서게 한다
+  for (const n of G.npcs) if (n !== farmer) { n.x = P.x + 30; n.y = P.y + 30; }
+  startCombat([farmer], '선제공격');
+  assert.equal(CB, null, '주민과 싸움 시 지도 전투로 떨어지지 않아야 함');
+  assert.ok(duelOpen(), '주민과 싸움 시 대치 전투가 열려야 함');
+  assert.equal(cap5.opts!.foe, 'person');
+  assert.equal(cap5.opts!.person!.name, farmer.name);
+  assert.equal(cap5.opts!.person!.sub, '농부 · 사람');
+  {
+    const fleeB = newBattle(cap5.opts!);
+    fleeB.over = 'fled';
+    cap5.done!(fleeB);
+  }
+  assert.equal(duelOpen(), false);
+  assert.equal(farmer.attitude, '경계', '대치에서 달아나면 적대 주민은 경계로 내려감');
+
+  // 2) 근처 경비가 끼면 적 무리(pack)로 선다
+  const guards = G.npcs.filter((n) => FIGHTERS.includes(n.job) && n !== farmer).slice(0, 4);
+  assert.equal(guards.length, 4);
+  guards[0].x = P.x + 2;
+  guards[0].y = P.y;
+  startCombat([farmer], '선제공격');
+  assert.ok(duelOpen(), '주민 + 경비 1명은 2인 적 무리로 대치에 섬');
+  assert.equal(cap5.opts!.pack?.length, 1);
+  assert.equal(cap5.opts!.pack?.[0].foe, 'person');
+  assert.ok(cap5.packCasts?.[0], '뒤 칸 경비의 출연진 그림 키가 넘어감');
+  {
+    const fleeB = newBattle(cap5.opts!);
+    fleeB.over = 'fled';
+    cap5.done!(fleeB);
+  }
+
+  // 3) 적 다섯 이상이면 지도 전투 그대로, 짐승·사람이 섞여도 지도 전투 그대로
+  for (let i = 0; i < 4; i++) {
+    guards[i].x = P.x + 2 + i;
+    guards[i].y = P.y;
+  }
+  startCombat([farmer], '선제공격');
+  assert.equal(duelOpen(), false, '적이 다섯 이상이면 대치 전투로 넘어가지 않음');
+  assert.ok(CB, '적이 다섯 이상이면 지도 전투 그대로');
+  assert.equal(CB!.fighters.filter((f) => f.side === 'e').length, 5);
+  endCombat('down');
+  const mixedWolf = makeBear(P.x + 1, P.y);
+  assert.equal(duelTarget([mixedWolf, farmer], { enemies: [mixedWolf, farmer], allies: [] }), null, '짐승과 사람이 섞이면 지도 전투');
+  for (const g of guards) { g.x = P.x + 30; g.y = P.y + 30; }
+
+  // 4) 동료 직업 프로필(나이·냉기 재질·팔찌·굳은 돌팔)과 출연진 그림 뒤집기
+  const bracNpc: Npc = { ...farmer, id: 9911, job: '헌터', gender: 'F', item: '바람통 팔찌', body: makeBody() };
+  bracNpc.body.trans = { 왼팔: true };
+  const coldNpc: Npc = { ...farmer, id: 9912, job: '농부', gender: 'M', mat: '냉기' };
+  const elderNpc: Npc = { ...farmer, id: 9913, job: '농부', gender: 'M', age: 60 };
+  const { battle: bracB, foeCast: bracCast } = duelOptions(bracNpc);
+  const { battle: coldB } = duelOptions(coldNpc);
+  const { battle: elderB } = duelOptions(elderNpc);
+  assert.equal(bracB.person!.fighter, 'hunter', '몸·직업 프로필은 직업 기준');
+  assert.deepEqual(bracB.person!.extraSkills, ['bracelet'], '바람통 팔찌 기술 추가');
+  assert.deepEqual(bracB.person!.stoneArms, ['larm'], '굳은 돌팔 반영');
+  assert.equal(coldB.person!.fighter, 'frostMage', '냉기 재질이면 냉기 마법사 프로필');
+  assert.equal(elderB.person!.fighter, 'elder', '56세 이상 일반 직은 어르신 프로필');
+  assert.ok(bracCast && bracCast.startsWith('braceletMage-'), '팔찌를 차면 팔찌 마법사 출연진 그림');
+  const flippedArt = castFoeArt(bracCast!);
+  assert.equal(flippedArt.flip, true, '사람 적 그림은 좌우 뒤집기');
+  assert.equal(flippedArt.idle, castUrl(bracCast!) ?? '');
+  assert.equal(flippedArt.attack, castAttackUrl(bracCast!) ?? undefined);
+  assert.equal(flippedArt.hit, castHitUrl(bracCast!) ?? undefined);
+
+  // 5) 대치에서 입은 부위 피해가 body에 남고, 살아남으면 몸통·머리 0 → 1, key/path 초기화
+  farmer.attitude = '적대';
+  farmer.key = 'work';
+  farmer.path = [[P.x, P.y]];
+  startCombat([farmer], '선제공격');
+  assert.ok(duelOpen());
+  {
+    const dmgB = newBattle(cap5.opts!);
+    dmgB.king.parts.larm.hp = 0;
+    dmgB.king.parts.torso.hp = 0;
+    dmgB.over = 'fled';
+    cap5.done!(dmgB);
+  }
+  assert.equal(farmer.body.왼팔.hp, 0, '대치에서 잃은 팔은 세계 몸에서도 0');
+  assert.equal(farmer.body.몸통.hp, 1, '살아남았으면 몸통 0은 1로 복원');
+  assert.equal(farmer.key, null, '생존 시 일과 키 초기화');
+  assert.deepEqual(farmer.path, [], '생존 시 경로 초기화');
+  assert.equal(farmer.attitude, '경계', '도망 후 적대 → 경계');
+
+  // 6) 힘 조절 기절 제압이면 생포 처리 (엔진 + 세계 선택 창)
+  const gentleB = newBattle({ foe: 'person', person: { fighter: 'farmer', name: '농부', sub: '농부 · 사람' }, dist: 0, seed: 5 });
+  gentleB.king.atDoor = true;
+  gentleB.hero.gentle = true;
+  gentleB.king.parts.torso.armor = 0;
+  gentleB.order = ['hero', 'king'];
+  for (let i = 0; i < 15 && !gentleB.over; i++) {
+    if (battleActor(gentleB) === 'hero') battleAct(gentleB, 'slash', 'torso');
+    else break;
+  }
+  assert.equal(gentleB.over, 'subdued', '힘 조절 타격은 문턱의 사람 적을 죽이지 않고 제압');
+  farmer.body = makeBody();
+  startCombat([farmer], '선제공격');
+  assert.ok(duelOpen());
+  {
+    const subB = newBattle(cap5.opts!);
+    subB.over = 'subdued';
+    cap5.done!(subB);
+  }
+  assert.equal(dialogOpen(), true, '사람 적 기절 제압 시 생포 처분 창이 열려야 함');
+  dialogKey('3');
+  closeAll();
+
+  // 7) 급소로 죽으면 npcDie · 식구 사이 -60 · 살인 목격 처리
+  const killTarget = G.npcs.find((n) => n !== farmer && n !== kinMember && n.job !== '아이' && family(n.home).length >= 2 && !FIGHTERS.includes(n.job)) ?? farmer;
+  const killKin = family(killTarget.home).find((m) => m !== killTarget)!;
+  const witnessNpc = G.npcs.find((n) => n !== killTarget && n !== killKin && !FIGHTERS.includes(n.job) && n.job !== '아이')!;
+  witnessNpc.x = P.x + 2;
+  witnessNpc.y = P.y;
+  witnessNpc.facing = [-1, 0];
+  witnessNpc.key = 'work';
+  killTarget.met = true;
+  killTarget.x = P.x + 1;
+  killTarget.y = P.y;
+  killKin.bond = 30;
+  const bondBeforeKill = killKin.bond;
+  const stressBeforeKill = P.stress;
+  // 엔진에서 문턱(atDoor) 추가 타격으로 사망 판정 검증
+  const lethalB = newBattle({ foe: 'person', person: { fighter: 'farmer', name: killTarget.name, sub: `${killTarget.job} · 사람` }, dist: 0, seed: 11 });
+  lethalB.king.atDoor = true;
+  lethalB.king.doorHits = 5;
+  lethalB.king.parts.torso.armor = 0;
+  for (let i = 0; i < 20 && !lethalB.over; i++) {
+    lethalB.order = ['hero', 'king'];
+    battleAct(lethalB, 'slash', 'torso');
+  }
+  assert.equal(lethalB.over, 'win', '문턱에서 계속 맞으면 사람이 죽음');
+  assert.equal(lethalB.king.dead, true);
+  // 주인공이 낸 출혈로 문턱을 넘어도 주인공이 죽인 것이다 (식구 사이·살인 목격이 빠지지 않게)
+  const bleedB = newBattle({ foe: 'person', person: { fighter: 'farmer', name: killTarget.name, sub: `${killTarget.job} · 사람` }, dist: 0, seed: 12 });
+  bleedB.king.atDoor = true;
+  bleedB.king.doorHits = 5;
+  for (let i = 0; i < 30 && !bleedB.over; i++) {
+    bleedB.king.bleeding = [{ damage: 2, turns: 3, by: 'hero' }];
+    bleedB.order = ['hero', 'king'];
+    battleAct(bleedB, 'guard');
+  }
+  assert.equal(bleedB.king.dead, true, '출혈로 문턱을 넘으면 사람이 죽는다');
+  assert.equal(bleedB.king.killer, 'hero', '주인공이 낸 출혈로 죽으면 죽인 쪽은 주인공');
+
+  startCombat([killTarget], '선제공격');
+  assert.ok(duelOpen());
+  {
+    const winB = newBattle(cap5.opts!);
+    winB.pack[0].king.dead = true;
+    winB.pack[0].king.killer = 'hero';
+    winB.pack[0].king.parts.torso.hp = 0;
+    winB.pack[0].out = 'win';
+    winB.over = 'win';
+    cap5.done!(winB);
+  }
+  assert.equal(G.npcs.includes(killTarget), false, '죽은 마을 사람은 목록에서 제거');
+  assert.ok(corpseAt(killTarget.x, killTarget.y), '죽은 자리에 시체가 남아야 함');
+  assert.equal(killKin.bond ?? 0, bondBeforeKill - 60, '죽인 사람 식구 인연 -60');
+  assert.ok(P.stress >= stressBeforeKill + 25, '사람을 죽이면 스트레스 +25');
+  assert.ok((P.wantedLevel ?? 0) >= 1, '목격자가 살아있으면 살인 신고(crimeHook.onMurder)가 들어가야 함');
+
+  setDuelView(null);
+  setDuelKinds(null);
+  closeAll();
 }
 
 console.log('TEST SUITE PASSED:', {

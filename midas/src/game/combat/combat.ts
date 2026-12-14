@@ -810,16 +810,16 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
 }
 
 /** 전투 중 NPC가 죽었다 */
-function personDied(t: Fighter, src: Fighter | null) {
+export function personDied(t: Fighter, src: Fighter | null, survivors?: Npc[], besidePlayer = false) {
   const n = t.ref as Npc;
   const byPlayer = !!src?.isP;
-  npcDie(n, byPlayer ? (pMonster() ? '뒤틀린 것(너)에게 당해' : '너와 싸우다') : `${src ? src.name : '피를 흘리다'}에게 당해`);
+  npcDie(n, byPlayer ? (pMonster() ? '뒤틀린 것(너)에게 당해' : '너와 싸우다') : `${src ? src.name : '피를 흘리다'}에게 당해`, besidePlayer);
   if (byPlayer && !pMonster()) {
     for (const m of family(n.home)) addBond(m, -60);
-    const survivors = CB
+    const seen = survivors ?? (CB
       ? CB.fighters.filter((f) => !f.isP && !f.dead && !f.fled && f !== t && !isFoeUnit(f.ref)).map((f) => f.ref as Npc)
-      : [];
-    crimeHook.onMurder?.(n, survivors);
+      : []);
+    crimeHook.onMurder?.(n, seen);
   }
 }
 

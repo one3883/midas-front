@@ -27,14 +27,14 @@
 // 우연은 모두 전투 안의 시드 난수(b.rng)로 굴린다. 세계의 난수(core/rng)를 건드리지 않는다.
 
 import { fighterFor, FIGHTER_PROFILES, type FighterProfile } from './fighters';
-import { FOES, foeFor, type FoeProfile, type TwistedOptions } from './foes';
+import { FOES, foeFor, type FoeProfile, type PersonFoeOptions, type TwistedOptions } from './foes';
 import type { Traits } from '../core/types';
 import { ARM_KEYS, LIMB_HOOK, LIMB_SHIELD, LIMB_SHOTS, SHOT_COOL, SHOT_LIMBS, isLeg, workingLimb, type ArmKey, type BattleGear, type BattleGearOptions, type BattleLimb, type BattleRelic, type ShotLimb } from './gear';
 import {
   DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod,
 } from '../rules/combatPeace';
 export { HERO } from './fighters';
-export { FOES, type FoeId, type FoeProfile } from './foes';
+export { FOES, type FoeId, type FoeProfile, type PersonFoeOptions } from './foes';
 
 export type Dist = 0 | 1 | 2;
 export const DIST_NAME = ['붙음', '한 걸음', '멀리'] as const;
@@ -73,7 +73,9 @@ export type KingMove =
   | 'dogBite' | 'dogLunge'
   // 짐승이 크게 다쳐 달아난다 (독사·큰사슴)
   | 'runoff'
-  | 'twSwipe' | 'twSmash' | 'twShot';
+  | 'twSwipe' | 'twSmash' | 'twShot'
+  // 마을 사람 적 (동료와 같은 직업별 기술)
+  | 'pSlash' | 'pCleave' | 'pThrust' | 'pLunge' | 'pSpear' | 'pBow' | 'pStone' | 'pBracelet' | 'pWand' | 'pFrost' | 'pBite';
 export type Resolve = 'none' | 'steeled' | 'shaken';
 
 export interface HeroState {
@@ -121,9 +123,18 @@ export interface KingState {
   intent: KingMove;
   intentHidden: boolean;
   last: KingMove | null;
-  /** 번개 지팡이에 남은 번개 (지팡이 도적만) */
+  /** 번개 지팡이에 남은 번개 (지팡이 도적·지팡이 마법사) */
   charges: number;
-  bleeding?: { damage: number; turns: number }[];
+  /** 사람 적의 남은 바람통 팔찌·얼음 손톱 */
+  bracelets?: number;
+  nails?: number;
+  /** 사람 적의 죽음의 문턱·사망 여부 */
+  atDoor?: boolean;
+  doorHits?: number;
+  dead?: boolean;
+  killer?: Who | 'bleed';
+  /** 출혈 상처 (by: 상처를 낸 쪽. 출혈로 숨이 끊기면 그쪽이 죽인 것이다) */
+  bleeding?: { damage: number; turns: number; by?: Who }[];
   sleep?: number;
   bound?: number;
 }
@@ -222,7 +233,7 @@ export interface Battle {
   log: string[];
   foeStartHp: number;
   foeMaxHp?: number;
-  parley?: { traits: Readonly<Traits>; money: number; foods: ParleyFood[]; spentFoods: string[] };
+  parley?: { traits: Readonly<Traits>; bond?: number; money: number; foods: ParleyFood[]; spentFoods: string[] };
   scare?: { torch: boolean; bracelet: boolean; attempts: number };
   peace?: PeaceRoute & { text: string };
   gear?: BattleGear;
@@ -234,6 +245,8 @@ export interface Battle {
 export interface PackOptions {
   foe: string;
   twisted?: TwistedOptions;
+  person?: PersonFoeOptions;
+  parley?: { traits?: Readonly<Traits>; bond?: number; money?: number; foods?: readonly ParleyFood[] };
   /** 세계에서 입은 상처 (체력 비율) */
   hpRatio?: number;
   maxHp?: number;
@@ -248,15 +261,16 @@ export interface BattleOptions {
   /** 시작 시각 (하루 분) */
   clock?: number;
   heroName?: string;
-  /** 적 (forestKing·bear·bandit·wandBandit·snake·moose). 생략하면 숲의 왕 */
+  /** 적 (forestKing·bear·bandit·wandBandit·snake·moose·person). 생략하면 숲의 왕 */
   foe?: string;
   twisted?: TwistedOptions;
+  person?: PersonFoeOptions;
   /** 지팡이 도적의 남은 번개 (생략하면 적 정보의 기본값) */
   foeCharges?: number;
   /** 세계에서 입은 상처는 협상과 위협의 체력 비율에 반영한다 */
   foeHpRatio?: number;
   foeMaxHp?: number;
-  parley?: { traits?: Readonly<Traits>; money?: number; foods?: readonly ParleyFood[] };
+  parley?: { traits?: Readonly<Traits>; bond?: number; money?: number; foods?: readonly ParleyFood[] };
   scare?: { torch?: boolean; bracelet?: boolean; attempts?: number };
   gear?: BattleGearOptions;
   harden?: HardenOptions;
@@ -388,6 +402,18 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   twSwipe: { name: '후려치기', tell: '어깨를 비틀며 몸을 튼다', hunger: 9, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
   twSmash: { name: '갑옷 내리치기', tell: '몸을 뒤로 젖힌다', hunger: 13, mins: 2, tier: 'heavy' },
   twShot: { name: '갑옷 조각 쏘기', tell: '갑옷이 덮인 쪽을 이쪽으로 돌린다', hunger: 12, mins: 1, tier: 'basic' },
+  // 마을 사람 적
+  pSlash: { name: '베기', tell: '[임시] 손에 든 것을 고쳐 쥔다', hunger: 0, mins: 1, tier: 'basic' },
+  pCleave: { name: '내려베기', tell: '[임시] 무기를 어깨 위로 치켜든다', hunger: 0, mins: 2, tier: 'heavy' },
+  pThrust: { name: '찌르고 빠지기', tell: '[임시] 갑옷 틈을 노리며 발을 뺀다', hunger: 0, mins: 1, tier: 'status' },
+  pLunge: { name: '파고들기', tell: '[임시] 몸을 숙여 뛰어들 틈을 잰다', hunger: 0, mins: 2, tier: 'basic' },
+  pSpear: { name: '창 찌르기', tell: '[임시] 창끝을 앞으로 겨눈다', hunger: 0, mins: 1, tier: 'basic' },
+  pBow: { name: '활 쏘기', tell: '[임시] 시위를 당겨 이쪽을 겨눈다', hunger: 0, mins: 1, tier: 'basic', hits: [['torso', 40], ['head', 25], ['larm', 15], ['rarm', 15], ['legs', 5]] },
+  pStone: { name: '돌 팔뚝 내려치기', tell: '[임시] 굳은 팔뚝을 높이 들어 올린다', hunger: 0, mins: 2, tier: 'heavy' },
+  pBracelet: { name: '바람통 팔찌', tell: '[임시] 팔찌를 찬 주먹을 치켜든다', hunger: 0, mins: 1, tier: 'status' },
+  pWand: { name: '유물 지팡이', tell: '[임시] 지팡이 끝을 이쪽으로 들어 올린다', hunger: 0, mins: 1, tier: 'heavy', hits: [['torso', 55], ['head', 15], ['larm', 10], ['rarm', 10], ['legs', 10]] },
+  pFrost: { name: '얼음 손톱', tell: '[임시] 손끝이 푸르게 빛난다', hunger: 0, mins: 1, tier: 'basic' },
+  pBite: { name: '물어뜯기', tell: '[임시] 이를 악물고 고개를 들이민다', hunger: 0, mins: 1, tier: 'basic' },
 };
 
 /** 붙어서만 닿는 큰 공격: 물러서거나 떠 있으면 빈 바닥을 치고 틈이 난다 */
@@ -397,6 +423,8 @@ const OPENING_MOVES: Partial<Record<KingMove, { act: string; whiff: string; gap:
   chop: { act: '도적이 칼을 내려벤다.', whiff: '칼이 빈 바닥을 찍는다.', gap: '칼이 땅에 박혔다 — 지금이 틈!' },
   antler: { act: '큰사슴이 뿔을 들이민다.', whiff: '뿔이 덤불을 헤집는다.', gap: '뿔이 덤불에 걸렸다 — 지금이 틈!' },
   twSmash: { act: '뒤틀린 자가 갑옷으로 덮인 몸을 내리친다.', whiff: '갑옷이 빈 바닥을 친다.', gap: '뒤틀린 자가 앞으로 쏠렸다 — 지금이 틈!' },
+  pCleave: { act: '[임시] 상대가 힘껏 내려친다.', whiff: '[임시] 허공을 가르고 헛친다.', gap: '[임시] 중심이 앞으로 쏠렸다 — 지금이 틈!' },
+  pStone: { act: '[임시] 상대가 굳은 팔뚝을 내려친다.', whiff: '[임시] 돌 팔뚝이 빈 바닥을 친다.', gap: '[임시] 팔뚝 무게에 쏠렸다 — 지금이 틈!' },
 };
 
 export type HeroActId =
@@ -594,7 +622,7 @@ function memberState(fighter: FighterProfile, name: string, stamina: number, sta
 export function newBattle(opts: BattleOptions = {}): Battle {
   const gear = opts.gear;
   const fighter = fighterFor(opts.fighter);
-  const foe = foeFor(opts.foe, opts.twisted);
+  const foe = foeFor(opts.foe, opts.twisted, opts.person);
   const allyFighter = opts.ally ? fighterFor(opts.ally) : null;
   const withExtra = (f: FighterProfile, extra?: readonly HeroActId[]) => extra?.length ? [...f.skills, ...extra.filter((id) => !f.skills.includes(id))] : f.skills;
   const heroSkills = withExtra(fighter, opts.extraSkills);
@@ -625,7 +653,7 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     log: [],
     foeStartHp: opts.foeHpRatio ?? 1,
     foeMaxHp: opts.foeMaxHp,
-    parley: parleyOf(foe, opts),
+    parley: parleyOf(foe, opts.parley),
     scare: scareOf(foe, opts),
     gear: gear || opts.harden ? {
       ...gear, hardenedMaterial: opts.harden?.material ?? gear?.hardenedMaterial,
@@ -638,16 +666,28 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     const torso = b.king.parts.torso;
     torso.hp = Math.max(1, Math.min(torso.max, Math.ceil(torso.max * opts.twisted.hpRatio)));
   }
+  const setKingBody = (k: KingState, body?: BattleOptions['body']) => {
+    if (!body) return;
+    for (const key of PART_KEYS) {
+      const p = body[key];
+      if (p) {
+        k.parts[key].max = Math.max(1, p.max);
+        k.parts[key].hp = Math.max(0, Math.min(p.max, p.hp));
+      }
+    }
+  };
+  setKingBody(b.king, opts.person?.body);
   b.pack.push({ foe, king: b.king, startHp: b.foeStartHp, maxHp: b.foeMaxHp, parley: b.parley, scare: b.scare, out: null });
   for (const extra of (opts.pack ?? []).slice(0, 3)) {
-    const f = foeFor(extra.foe, extra.twisted);
+    const f = foeFor(extra.foe, extra.twisted, extra.person);
     const king = kingState(f, extra.charges);
     if (f.twisted && extra.twisted?.hpRatio !== undefined) {
       king.parts.torso.hp = Math.max(1, Math.min(king.parts.torso.max, Math.ceil(king.parts.torso.max * extra.twisted.hpRatio)));
     }
+    setKingBody(king, extra.person?.body);
     b.pack.push({
       foe: f, king, startHp: extra.hpRatio ?? 1, maxHp: extra.maxHp,
-      parley: parleyOf(f, opts), scare: scareOf(f, opts), out: null,
+      parley: parleyOf(f, extra.parley ?? opts.parley), scare: scareOf(f, opts), out: null,
     });
   }
   // 마을에서 넘어온 몸·물건·긴장 (시험장에서는 쓰지 않는다)
@@ -691,15 +731,18 @@ function kingState(foe: FoeProfile, charges?: number): KingState {
     intent: 'approach',
     intentHidden: false,
     last: null,
-    charges: charges ?? foe.charges ?? 0,
+    charges: charges ?? foe.charges ?? foe.person?.wands ?? 0,
+    bracelets: foe.person?.bracelets,
+    nails: foe.person?.nails,
   };
 }
 
-function parleyOf(foe: FoeProfile, opts: BattleOptions): Battle['parley'] {
+function parleyOf(foe: FoeProfile, parley?: BattleOptions['parley']): Battle['parley'] {
   return foe.surrenders ? {
-    traits: { ...(opts.parley?.traits ?? DEFAULT_COMBAT_TRAITS) },
-    money: opts.parley?.money ?? 0,
-    foods: (opts.parley?.foods ?? []).map((food) => ({ ...food })),
+    traits: { ...(parley?.traits ?? DEFAULT_COMBAT_TRAITS) },
+    bond: parley?.bond,
+    money: parley?.money ?? 0,
+    foods: (parley?.foods ?? []).map((food) => ({ ...food })),
     spentFoods: [],
   } : undefined;
 }
@@ -958,7 +1001,7 @@ export function packHealthRatio(b: Battle, i: number) {
 function peaceOffer(b: Battle, id: HeroActId): PeaceOffer | undefined {
   const p = b.parley;
   if (p && id === 'talk') return { route: { kind: 'surrender' }, chance: surrenderChance(p.traits, foeHealthRatio(b)) };
-  if (p && id === 'appeal') return { route: { kind: 'bond' }, chance: bondAppealChance(p.traits) };
+  if (p && id === 'appeal') return { route: { kind: 'bond' }, chance: bondAppealChance(p.traits, p.bond) };
   if (p && id === 'bribeSilver') {
     const cost = bribeSilverCost(p.traits, foeHealthRatio(b));
     return { route: { kind: 'silver', cost }, chance: 1, detail: `${cost}닢 · 가진 돈 ${p.money}닢`, why: p.money < cost ? '돈이 모자라다' : undefined };
@@ -1059,7 +1102,7 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const surrender = id === 'talk' && b.parley;
     const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : surrender ? '항복 설득' : s === HERO_SKILLS[id] ? label?.name ?? s.name : s.name;
     const desc = id === 'harden' && b.harden ? `${s.desc} ${b.harden.skilled ? '즉시 굳는다.' : '다음 차례에 굳는다. 빛나는 팔을 맞으면 끊긴다.'} 뒤틀림 위험 ${Math.round(hardenRisk(b) * 100)}%.`
-      : surrender ? '도적에게 무기를 거두고 물러나라고 설득한다.'
+      : surrender ? (b.foe.person ? '[임시] 상대에게 무기를 거두고 물러나라고 설득한다.' : '도적에게 무기를 거두고 물러나라고 설득한다.')
       : id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : s === HERO_SKILLS[id] ? label?.desc ?? s.desc : s.desc;
     return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg, uses: shot && gear ? gear.ammo[shot] ?? 0 : uses };
   });
@@ -1429,7 +1472,7 @@ function heroStrike(b: Battle, id: HeroActId, part: PartKey, w: Who): boolean {
     call(b, `${k.parts[part].name} 갑옷에 틈 (갑옷 ${k.parts[part].armor})`, 'good');
   }
   if (!b.over && s.bleed && !h.gentle && (!armor || dmg >= 2)) {
-    (k.bleeding ??= []).push({ damage: s.bleed, turns: 3 });
+    (k.bleeding ??= []).push({ damage: s.bleed, turns: 3, by: w });
     call(b, '출혈 (3차례)', 'good');
   }
   if (!b.over && s.stun && rnd(b) < s.stun) {
@@ -1440,10 +1483,14 @@ function heroStrike(b: Battle, id: HeroActId, part: PartKey, w: Who): boolean {
 }
 
 /** 숲의 왕이 맞는다. by: 친 쪽 (힘 조절은 친 사람 것을 본다) */
-function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Who, gentle = memberOf(b, by).gentle) {
+function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Who, gentle = memberOf(b, by).gentle, killer: Who | 'bleed' = by) {
   const k = b.king;
   let p = k.parts[part];
   let target = part;
+  if (b.foe.person && (part === 'larm' || part === 'rarm') && !k.atDoor && b.foe.person.stoneArms.includes(part) && !broken(p)) {
+    call(b, `굳은 ${iga(p.name)} 막아냈다`, 'good');
+    return;
+  }
   if (broken(p) && part !== 'torso') {
     // 부서진 부위를 또 치면 절반이 몸통으로 간다
     target = 'torso';
@@ -1453,6 +1500,44 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
   const before = p.hp;
   p.hp = Math.max(0, p.hp - dmg);
   emit(b, { t: 'hit', who: 'king', part: target, dmg, crit, hp: p.hp, max: p.max });
+  if (b.foe.person) {
+    if (k.atDoor) {
+      if (gentle) {
+        finish(b, 'subdued', b.foe.texts.subdued);
+        return;
+      }
+      const resist = Math.max(20, 70 - 15 * (k.doorHits ?? 0));
+      if (!pct(b, resist)) {
+        k.dead = true;
+        k.killer = killer;
+        finish(b, 'win', b.foe.texts.win);
+        return;
+      }
+      k.doorHits = (k.doorHits ?? 0) + 1;
+      call(b, `[임시] ${k.name} 버텼다 (다음 버티기 ${Math.max(20, 70 - 15 * k.doorHits)}%)`, 'info');
+      return;
+    }
+    if (target === 'torso' || target === 'head') {
+      if (p.hp <= 0) {
+        if (gentle) {
+          finish(b, 'subdued', b.foe.texts.subdued);
+          return;
+        }
+        if (before > 0) {
+          k.atDoor = true;
+          call(b, `${k.name} — 죽음의 문턱`, 'bad');
+        }
+      }
+      return;
+    }
+    if (before > p.max / 2 && p.hp <= p.max / 2 && p.hp > 0) call(b, `${p.name}에 금이 갔다!`, 'good');
+    if (before > 0 && p.hp <= 0) {
+      call(b, b.foe.texts.broke[target], 'good');
+      eachMember(b, (w) => addStress(b, -8, w));
+      planKing(b, true);
+    }
+    return;
+  }
   if (target === 'torso') {
     if (p.hp <= 0) {
       if (gentle) finish(b, 'subdued', b.foe.texts.subdued);
@@ -1594,7 +1679,51 @@ function planKing(b: Battle, keepIfValid = false) {
   k.intentHidden = k.phase2 && KING_MOVES[k.intent].tier === 'heavy' && pct(b, 50);
 }
 
+const PERSON_HERO_SKILL: Partial<Record<KingMove, HeroActId>> = {
+  pSlash: 'slash',
+  pCleave: 'cleave',
+  pThrust: 'thrust',
+  pLunge: 'lunge',
+  pSpear: 'spear',
+  pBow: 'bow',
+  pStone: 'stoneArm',
+  pBracelet: 'bracelet',
+  pWand: 'wand',
+  pFrost: 'frost',
+};
+
+function personMoveName(foe: FoeProfile, m: KingMove): string {
+  const id = PERSON_HERO_SKILL[m];
+  if (id && foe.person) return fighterFor(foe.person.fighter).labels?.[id]?.name ?? HERO_SKILLS[id].name;
+  return KING_MOVES[m].name;
+}
+
+function personFreeArms(b: Battle): ArmKey[] {
+  const stone = b.foe.person?.stoneArms ?? [];
+  return ARM_KEYS.filter((arm) => !broken(b.king.parts[arm]) && !stone.includes(arm));
+}
+
 function canDo(b: Battle, m: KingMove): boolean {
+  if (b.foe.person) {
+    const pf = b.foe.person;
+    const arms = personFreeArms(b);
+    const has = (id: HeroActId) => pf.skills.includes(id);
+    switch (m) {
+      case 'pSlash': return has('slash') && arms.length >= 1;
+      case 'pCleave': return has('cleave') && arms.length >= 1;
+      case 'pThrust': return has('thrust') && arms.length >= 1;
+      case 'pLunge': return has('lunge') && arms.length >= 1 && !broken(b.king.parts.legs);
+      case 'pSpear': return has('spear') && arms.length >= 1;
+      case 'pBow': return has('bow') && arms.length >= 2;
+      case 'pStone': return has('stoneArm') && !broken(b.king.parts[pf.stoneArms[0] ?? 'rarm']);
+      case 'pBracelet': return has('bracelet') && arms.length >= 1 && (b.king.bracelets ?? 0) > 0;
+      case 'pWand': return has('wand') && arms.length >= 1 && b.king.charges > 0;
+      case 'pFrost': return has('frost') && arms.length >= 1 && (b.king.nails ?? 0) > 0;
+      case 'pBite': return true;
+      case 'backoff': return pf.skills.some((id) => id === 'bow' || id === 'wand' || id === 'frost' || id === 'spear' || id === 'bracelet') && !broken(b.king.parts.legs);
+      case 'approach': return true;
+    }
+  }
   if (m === 'bolt' && b.king.charges <= 0) return false;
   if (m === 'twSmash' || m === 'twShot') return !!b.foe.twisted && !broken(b.king.parts[b.foe.twisted.source]);
   const needs = KING_MOVES[m].needs;
@@ -1633,8 +1762,10 @@ function kingTurn(b: Battle) {
   const k = b.king;
   if (k.bleeding?.length) {
     const damage = k.bleeding.reduce((sum, wound) => sum + wound.damage, 0);
+    // 출혈로 죽으면 상처를 낸 쪽이 죽인 것이다 (주인공이 낸 상처가 하나라도 있으면 주인공)
+    const bledBy: Who | 'bleed' = k.bleeding.some((wound) => wound.by === 'hero') ? 'hero' : k.bleeding.find((wound) => wound.by)?.by ?? 'bleed';
     k.bleeding = k.bleeding.map((wound) => ({ ...wound, turns: wound.turns - 1 })).filter((wound) => wound.turns > 0);
-    damageKing(b, 'torso', damage, false, 'hero', false);
+    damageKing(b, 'torso', damage, false, 'hero', false, bledBy);
     if (b.over) return;
   }
   if (k.stunned > 0) {
@@ -1652,19 +1783,89 @@ function kingTurn(b: Battle) {
     case 'bite':
     case 'chop':
     case 'antler':
-    case 'twSmash': {
+    case 'twSmash':
+    case 'pCleave':
+    case 'pStone': {
       const o = OPENING_MOVES[m]!;
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: o.act, strike: true });
+      const label = b.foe.person ? personMoveName(b.foe, m) : mv.name;
+      emit(b, { t: 'act', who: 'king', name: label, text: o.act, strike: true });
       if (b.dist > 0 || b.hero.airborne) {
         k.stuck = true;
         say(b, o.whiff);
         call(b, o.gap, 'good');
       } else {
-        kingStrike(b, m, TIERS.heavy.dmg, 0);
+        kingStrike(b, m, TIERS.heavy.dmg, m === 'pCleave' ? -15 : m === 'pStone' ? -8 : 0);
         if (!b.over && b.dist === 0 && (m === 'smash' || m === 'antler')) pushHero(b, 1);
       }
       break;
     }
+    case 'pSlash': {
+      const label = personMoveName(b.foe, m);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 무기를 휘두른다.`, strike: true });
+      kingStrike(b, m, TIERS.basic.dmg, 0);
+      break;
+    }
+    case 'pThrust': {
+      const label = personMoveName(b.foe, m);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 빈틈을 찌르고 물러선다.`, strike: true });
+      const part = kingStrikePart(b, m, TIERS.status.dmg, 5);
+      if (part && !b.over && b.hero.parts[part].armor > 0) {
+        b.hero.parts[part].armor--;
+        call(b, `${b.hero.parts[part].name} 갑옷에 틈 (갑옷 ${b.hero.parts[part].armor})`, 'bad');
+      }
+      if (!b.over && !b.rear && b.dist < 2) setDist(b, (b.dist + 1) as Dist);
+      break;
+    }
+    case 'pLunge': {
+      const label = personMoveName(b.foe, m);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 거리를 좁히며 파고든다.`, strike: true });
+      setDist(b, 0);
+      kingStrike(b, m, TIERS.basic.dmg, -5);
+      break;
+    }
+    case 'pSpear': {
+      const label = personMoveName(b.foe, m);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 창을 내질러 찌른다.`, strike: true });
+      kingStrike(b, m, TIERS.basic.dmg, 0);
+      break;
+    }
+    case 'pBow': {
+      const label = personMoveName(b.foe, m);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 화살을 쏜다.`, strike: true });
+      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
+      kingStrike(b, m, TIERS.basic.dmg, 0, undefined, w);
+      break;
+    }
+    case 'pBracelet': {
+      const label = personMoveName(b.foe, m);
+      k.bracelets = Math.max(0, (k.bracelets ?? 1) - 1);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 팔찌로 공기포를 쏜다.`, strike: true });
+      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
+      if (kingStrike(b, m, TIERS.status.dmg, 0, undefined, w) && !b.over && w === 'hero' && b.dist < 2) {
+        pushHero(b, (b.dist + 1) as Dist);
+      }
+      break;
+    }
+    case 'pWand': {
+      const label = personMoveName(b.foe, m);
+      k.charges = Math.max(0, k.charges - 1);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 지팡이를 겨눠 쏜다.`, strike: true });
+      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
+      kingStrike(b, m, TIERS.heavy.dmg, 8, undefined, w);
+      break;
+    }
+    case 'pFrost': {
+      const label = personMoveName(b.foe, m);
+      k.nails = Math.max(0, (k.nails ?? 1) - 1);
+      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 얼음 손톱을 튕긴다.`, strike: true });
+      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
+      kingStrike(b, m, TIERS.basic.dmg, 5, undefined, w);
+      break;
+    }
+    case 'pBite':
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: `[임시] ${iga(k.name)} 달려들어 물어뜯는다.`, strike: true });
+      kingStrike(b, m, BITE.dmg, -5);
+      break;
     case 'twSwipe':
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '뒤틀린 자가 팔을 옆으로 휘두른다.', strike: true });
       if (b.dist === 0) kingStrike(b, m, TIERS.basic.dmg, 0);
@@ -1859,13 +2060,17 @@ function kingTurn(b: Battle) {
 
 /** 적의 공격 한 번 (w: 맞는 쪽). 맞혔으면 true */
 function kingStrike(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus: number, stress?: number, w: Who = 'hero'): boolean {
+  return !!kingStrikePart(b, m, [lo, hi], accBonus, stress, w);
+}
+
+function kingStrikePart(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus: number, stress?: number, w: Who = 'hero'): PartKey | null {
   const h = memberOf(b, w);
   const k = b.king;
   if (h.airborne) {
     // 분사로 떠 있으면 닿지 않는다 (난수를 부르지 않는다)
     emit(b, { t: 'miss', who: w, text: '닿지 않았다' });
     say(b, `공격이 떠 있는 ${h.name}의 발밑을 지나간다.`);
-    return false;
+    return null;
   }
   let dodge = profileOf(b, w).dodge + (h.resolve === 'shaken' ? -10 : 0);
   if (w === 'hero' && b.gear?.relics.skyCloak) dodge += 25;
@@ -1873,7 +2078,7 @@ function kingStrike(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus
   if (!pct(b, Math.max(5, Math.min(95, b.foe.stats.acc + accBonus - dodge)))) {
     emit(b, { t: 'miss', who: w, text: '피했다' });
     say(b, `${iga(h.name)} 몸을 비틀어 피한다.`);
-    return false;
+    return null;
   }
   const part = heroPartFor(b, m);
   let dmg = rint(b, lo, hi) + (k.enraged > 0 ? 3 : 0);
@@ -1890,7 +2095,7 @@ function kingStrike(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus
     addStress(b, stress ?? (crit ? 15 : dmg >= 7 ? 10 : 5), w);
     if (crit) call(b, whose(b, w, '치명타를 맞았다'), 'bad');
   }
-  return true;
+  return part;
 }
 
 function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean) {
@@ -2107,7 +2312,8 @@ export function kingTell(b: Battle, slot: number = b.focus): { name: string; tel
   if (king.intentHidden || b.pack[slot]?.out) return null;
   const mv = KING_MOVES[king.intent];
   const shot = king.intent === 'twShot' ? foe.twisted?.shot : undefined;
-  return { name: shot?.name ?? mv.name, tell: king.intent === 'approach' ? foe.texts.approachTell : mv.tell, tier: shot?.effect ? 'status' : mv.tier };
+  const name = shot?.name ?? (foe.person ? personMoveName(foe, king.intent) : mv.name);
+  return { name, tell: king.intent === 'approach' ? foe.texts.approachTell : mv.tell, tier: shot?.effect ? 'status' : mv.tier };
 }
 
 export function clockText(min: number): string {

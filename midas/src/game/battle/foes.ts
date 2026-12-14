@@ -11,9 +11,28 @@
 // - 큰사슴: 먼저 덤비지 않는 짐승. 뿔(물러서면 헛친다)과 앞발. 독사와 함께, 다치면 달아난다(뒷다리·꼬리를 부수면 못 달아난다)
 //
 // 예고 읽기 자동 플레이 승률(1000판, 남자 주인공): 숲의 왕 61% · 곰 84% · 도적 92% · 지팡이 도적 87% · 독사 74%(달아남 26%) · 큰사슴 77%(달아남 23%). 아무렇게나 누르면 이기는 판은 모두 15% 아래
-import type { Dist, KingMove, PartKey } from './engine';
+import type { ArmKey } from './gear';
+import { fighterFor } from './fighters';
+import type { Dist, HeroActId, KingMove, PartKey } from './engine';
 
-export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'dog' | 'twisted';
+export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'dog' | 'twisted' | 'person';
+
+export interface PersonFoeOptions {
+  /** 싸움꾼 직업 키 (fighters.ts) */
+  fighter: string;
+  /** 화면 이름 */
+  name: string;
+  /** 이름 밑줄 (직업 · 사람) */
+  sub: string;
+  /** 세계 몸에서 가져온 부위 체력 */
+  body?: Partial<Record<PartKey, { hp: number; max: number }>>;
+  /** 직업 기술에 더한 기술 (바람통 팔찌 등) */
+  extraSkills?: HeroActId[];
+  /** 소지품 수 (바람통 팔찌 등) */
+  items?: Partial<{ bracelet: number }>;
+  /** 굳은 팔 (강꾼 돌손) */
+  stoneArms?: ArmKey[];
+}
 
 export interface TwistedOptions {
   material?: string;
@@ -79,6 +98,7 @@ export interface FoeProfile {
   /** 번개 지팡이에 든 번개 (지팡이 도적) */
   charges?: number;
   twisted?: { family: 'hard' | 'soft' | 'ranged'; source: PartKey; shot?: TwistedShot; named: boolean };
+  person?: { fighter: string; skills: readonly HeroActId[]; bracelets: number; wands: number; nails: number; stoneArms: ArmKey[] };
   /** 지금 고를 수 있는 행동과 가중치 */
   options: (dist: Dist, ok: (m: KingMove) => boolean, hurt: boolean, last: KingMove | null) => [KingMove, number][];
   texts: FoeTexts;
@@ -440,7 +460,7 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
   },
 };
 
-export const FOES: Record<Exclude<FoeId, 'twisted'>, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES };
+export const FOES: Record<Exclude<FoeId, 'twisted' | 'person'>, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES };
 
 const HARD = new Set([
   '화강암', '석회석', '강철', '쇠', '금', '은', '백금', '뼈', '금강석', '보석', '흑요석', '고무', '자석쇠',
@@ -528,7 +548,91 @@ export function twistedFoe(mat = '화강암', part?: string, named = false): Foe
   };
 }
 
-export function foeFor(id: string | undefined, twisted?: TwistedOptions): FoeProfile {
+const PERSON_PART_NAMES: Record<PartKey, string> = { head: '머리', torso: '몸통', larm: '왼팔', rarm: '오른팔', legs: '다리' };
+
+export function personFoe(opts?: PersonFoeOptions): FoeProfile {
+  const f = fighterFor(opts?.fighter);
+  const skills = opts?.extraSkills?.length
+    ? [...f.skills, ...opts.extraSkills.filter((id) => !f.skills.includes(id))]
+    : f.skills;
+  const parts = {} as FoeProfile['parts'];
+  for (const k of ['head', 'torso', 'larm', 'rarm', 'legs'] as const) {
+    const [max, armor] = f.parts[k];
+    parts[k] = [PERSON_PART_NAMES[k], max, armor];
+  }
+  const hasRanged = skills.some((id) => id === 'bow' || id === 'wand' || id === 'frost' || id === 'spear' || id === 'bracelet');
+  return {
+    id: 'person',
+    name: opts?.name ?? f.name,
+    sub: opts?.sub ?? `${f.name} · 사람`,
+    stats: { speed: f.speed, acc: f.acc, dodge: f.dodge, crit: f.crit },
+    parts,
+    hungry: false,
+    phase2: false,
+    surrenders: true,
+    person: {
+      fighter: opts?.fighter ?? 'guard',
+      skills,
+      bracelets: opts?.items?.bracelet ?? f.items.bracelet,
+      wands: f.items.wand,
+      nails: f.items.nails,
+      stoneArms: [...(opts?.stoneArms ?? [])],
+    },
+    options: (dist, ok, hurt) => {
+      const moves: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('pSlash')) moves.push(['pSlash', 4]);
+        if (ok('pSpear')) moves.push(['pSpear', 4]);
+        if (ok('pCleave')) moves.push(['pCleave', 2]);
+        if (ok('pThrust')) moves.push(['pThrust', 2]);
+        if (ok('pStone')) moves.push(['pStone', 4]);
+        if (ok('pBracelet')) moves.push(['pBracelet', 2]);
+        if (ok('pWand')) moves.push(['pWand', 2]);
+        if (ok('pFrost')) moves.push(['pFrost', 2]);
+        if (hurt && hasRanged && ok('backoff')) moves.push(['backoff', 2]);
+        if (!moves.length && ok('pBite')) moves.push(['pBite', 2]);
+      } else {
+        if (ok('pBow')) moves.push(['pBow', 4]);
+        if (ok('pWand')) moves.push(['pWand', 4]);
+        if (ok('pFrost')) moves.push(['pFrost', 4]);
+        if (dist === 1 && ok('pSpear')) moves.push(['pSpear', 4]);
+        if (dist <= 1 && ok('pBracelet')) moves.push(['pBracelet', 3]);
+        if (ok('pLunge')) moves.push(['pLunge', 3]);
+        moves.push(['approach', moves.length ? 1 : 4]);
+      }
+      return moves;
+    },
+    texts: {
+      win: '[임시] 상대가 쓰러져 숨이 멎는다.',
+      subdued: '[임시] 상대가 무릎을 꿇고 주저앉는다.',
+      calmFeed: '',
+      calmTalk: '[임시] 상대가 무기를 거두고 물러난다.',
+      fled: '[임시] 몸을 빼 달아났다. 더 쫓아오지 않는다.',
+      fleeRun: '[임시] 뒤로 물러나 뛴다.',
+      fleeFail: '[임시] 앞을 막아선다. 달아나지 못했다.',
+      loseSight: '어둡게',
+      phase2: '',
+      stunned: '[임시] 상대가 비틀거리며 자세를 다시 잡는다.',
+      approach: '[임시] 상대가 한 걸음 다가온다.',
+      approachTell: '[임시] 발을 옮기며 거리를 좁힌다',
+      rest: '[임시] 상대가 숨을 고른다.',
+      talkTired: '',
+      talkNo: '[임시] 상대는 들을 생각이 없어 보인다.',
+      surface: '옷자락',
+      backoff: '[임시] 상대가 한 걸음 뒤로 물러난다.',
+      broke: {
+        head: '[임시] 머리를 크게 맞았다',
+        torso: '',
+        larm: '[임시] 왼팔이 늘어졌다',
+        rarm: '[임시] 오른팔이 늘어졌다',
+        legs: '[임시] 다리가 꺾였다',
+      },
+    },
+  };
+}
+
+export function foeFor(id: string | undefined, twisted?: TwistedOptions, person?: PersonFoeOptions): FoeProfile {
+  if (id === 'person' || person) return personFoe(person);
   if (id === 'twisted') return twistedFoe(twisted?.material, twisted?.part, twisted?.named);
   return id && Object.hasOwn(FOES, id) ? FOES[id as keyof typeof FOES] : FOES.forestKing;
 }

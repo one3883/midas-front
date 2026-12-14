@@ -100,6 +100,7 @@
 .bt-king[data-foe='bear'] { height: 50%; left: 63cqw; }
 .bt-king[data-foe='bandit'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='wandBandit'] { height: 74%; left: 60cqw; }
+.bt-king[data-foe='person'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='snake'] { height: 26%; left: 64cqw; }
 .bt-king[data-foe='dog'] { height: 22%; left: 63cqw; }
 .bt-king[data-foe='moose'] { height: 46%; left: 62cqw; }

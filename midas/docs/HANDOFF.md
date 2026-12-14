@@ -1,11 +1,25 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 AI가 먼저 읽을 요약 · 2026-12-14 배경음악 세 곡의 반복 경계 편집
+## 다음 AI가 먼저 읽을 요약 · 2026-12-14 길거리 마을 사람과의 싸움도 대치 전투로 넘기기
+
+- **작업 위치** `C:/midas-front`, 브랜치 `map-moat-walled-life`, 시작 HEAD `fb2bc1c`. 미커밋.
+- **사용자 결정 (2026-12-14)** 마을 사람(`Npc`)도 대치 전투 맞은편(1~4번 칸)에 서며, 그림은 출연진(`cast.json`, `castArt.ts`) 그림을 좌우 뒤집어 쓴다(`.bt-king.flip img`). 대치에서 급소(머리·몸통)가 0이 되어 죽음의 문턱을 넘기지 못하면 지도 전투와 같이 죽을 수 있다.
+- **최근 변경**
+  - **판 열기·닫기 (`combat/duel.ts`, `combat/combat.ts`)**: `duelTarget`·`duelable`·`duelPack`이 마을 사람(`Npc`, `MAX_PACK=4`)도 받아 8칸 안 경비까지 1~4번 칸에 세우며, 5명 이상이거나 짐승과 사람이 섞이거나 우리 편이 둘 이상·대본·괴물 몸·프롤로그 1장이면 지도 전투에 남긴다. `personLoadout`으로 `allyLoadout`과 같은 직업(`allyBodyKey` 나이·냉기 규칙 포함)·바람통 팔찌·굳은 돌팔을 쓰고 세계 몸(`toBattleBody`)과 `who(n)`·직업을 넘긴다. `applyDuel`(`applyPerson`)이 부위 피해를 적고(생존 시 머리·몸통 0→1, `key/path` 초기화, 도망 시 적대→경계), 사망 시 내보낸 `combat.ts personDied`로 `npcDie`·식구 사이 -60·`crimeHook.onMurder` 목격자·스트레스 +25를 처리하며, 기절·이슬·비누·고무줄 제압은 `handleCapturedEnemies`(미스터리 4장 범인이면 `mysteryCombatHook.onResolved`)로 잇는다. `duelTension`도 전투 직업 NPC(`FIGHTERS`·철의 기사)와 3인 이상 기준을 맞췄다.
+  - **엔진·화면 (`battle/foes.ts`, `battle/engine.ts`, `battle/view.ts`, `battle/main.ts`, `battle.css`)**: `FoeId` `'person'`·`personFoe`·마을 사람 기술 `pSlash`~`pBite`·문턱 `atDoor` 사망 판정(`gentle`은 `subdued` 제압)·`parley.bond`를 넣었다. 화면은 `castFoeArt`(`foeCast`/`packCasts`)로 대기·공격·피격 그림을 뒤집고(`.bt-king[data-foe='person']` 74%), 오른쪽 아래 정보창에 이름·직업을 띄우며 시험장 `?foeCast=` 쿼리와 아레나 전투 직업 배경음악 판정을 더했다. 새 한국어 문장은 모두 `[임시]`로 두고 `docs/text-todo.md`에 올렸다.
+- **검토에서 고친 것 (Claude)** 출혈로 문턱을 넘은 주민이 죽인 사람 없이(`killer: 'bleed'`) 처리되어 식구 사이 -60·살인 목격이 빠지던 빈틈을 막았다. `engine.ts` 출혈 상처에 낸 쪽(`by`)을 적고, 출혈로 죽으면 주인공이 낸 상처가 하나라도 있으면 주인공, 아니면 동료가 죽인 것으로 넘긴다. 테스트 "주인공이 낸 출혈로 죽으면 죽인 쪽은 주인공"을 더했다.
+- **넘겨줄 때**
+  - `cd midas && npm run check` 통과(`tsc -b`, `eslint src/game`, `node scripts/run-tests.mjs` — `TEST SUITE PASSED`). 새 테스트: 주민 1인 대치·근처 경비 무리·5인 이상 및 혼합 지도 전투 유지·직업/나이/냉기/팔찌/돌팔 프로필 및 뒤집힌 출연진 그림·부위 피해 및 생존 정리·힘 조절 제압과 생포 창·문턱 사망(`npcDie`·식구 `-60`·목격자 수배·스트레스 `+25`)·대치 직업 NPC 음악.
+  - 시뮬레이션: `npm run sim -- --days 1 --seeds 412,413 --verify` 재현 일치 통과(`412`·`413`). `npm run sim -- --days 30 --seeds 412` 결과 `인구 77·최소 70·굶는 집 10·수확 1703·사망 0·몸싸움 35·부상 26·돌손 7`로 지난 기록(`인구 77·최소 70·굶는 집 10·수확 1703·사망 0·몸싸움 35·부상 26·돌손 7`)과 차이 없다.
+  - [combat.md](combat.md), [text-todo.md](text-todo.md), 루트/미다스 `CLAUDE.md`, 루트 `ARCHITECTURE.md`를 함께 맞췄다. 커밋은 하지 않았다.
+
+## 같은 날 앞 요약 · 2026-12-14 배경음악 세 곡의 반복 경계 편집
 
 - **작업 위치** `C:/midas-front`, 브랜치 `map-moat-walled-life`, 시작 HEAD `fb2bc1c`.
 - **최근 변경** 세 곡의 파형, 박자와 음색을 비교해 맞는 구간을 겹쳤다. 광장 곡은 마지막 무음에 닿기 전 `184.68~185.60`초를 도입부 `5.90~6.82`초와 잇는다. 일반 전투곡은 원본 `9~38`초를 사용해 `37.36~38.00`초를 `12.02~12.66`초와 잇고, 긴박한 곡은 원본 `0~32`초에서 `31.46~32.00`초를 `5.56~6.10`초와 잇는다.
 - **재생** `ui/music.ts`는 처음에 음원 시작부터 재생한다. 끝에 편집한 겹침을 재생한 뒤에는 각 곡의 `loopStart`(광장 `6.82`, 일반 전투 `3.66`, 긴박한 상황 `6.10`, 편집 파일 기준)로 돌아간다. 반복 길이는 차례대로 `178.78`, `25.34`, `25.90`초다.
 - **넘겨줄 때** `npm run check`와 Vite 빌드 통과. 헤드리스 Edge에서 세 곡을 시작하고, Web Audio 오프라인 렌더링으로 실제 반복 경계 전후의 출력 샘플이 이어지는 것을 확인했다.
+- **운영 배포** `2a74251`을 독립 검토한 뒤 `main`에 빠른 감기로 푸시했다. [Vercel 운영 배포](https://vercel.com/one3883s-projects/midas-game-one3883/Dv5MhD1o7aWgjoUcgXcfb2pbUHS6)가 `READY`이고 [운영 사이트](https://midas-game-one3883.vercel.app)에서 세 MP3의 SHA-256이 커밋의 파일과 일치했다. Edge에서도 광장·곰·독사 화면의 반복 경계를 확인했다. 원격 지도 타일셋 검사 42개가 통과했다.
 
 ## 같은 날 앞 요약 · 2026-12-14 밭 작물은 밭 흙 안에서만 그린다
 
