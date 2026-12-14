@@ -465,3 +465,88 @@
   mix-blend-mode: screen;
 }
 .bt-hero[data-harden-arm='larm'] { --bt-harden-x: 32%; }
+
+/* ───────── 휴대폰 가로 화면 (높이가 낮은 화면) ─────────
+   16:9 판을 통째로 줄이면 글자가 5~8px로 작아진다. 높이가 낮으면 화면을 꽉 채우고(양옆 검은 띠 없음),
+   아래 판을 키우고, 글자에 최소 픽셀 크기를 둔다. 기술 칸은 이름을 숨기고 아이콘을 키워 옆으로 밀어 넘긴다
+   (고른 기술 이름과 설명은 아래 설명 칸에 나온다). 위치(cqw)는 판 너비에 맞춰 그대로 따라온다. */
+@media (max-height: 560px) {
+  .bt-stage { width: 100vw; height: 100dvh; font-size: max(2.2cqh, 12px); }
+  .bt-scene { inset: 0 0 46% 0; }
+  .bt-hud { inset: 54% 0 0 0; grid-template-columns: minmax(0, 23fr) minmax(0, 54fr) minmax(0, 23fr); padding: 4px; gap: 4px; }
+  .bt-hud > section { padding: 5px 6px; }
+
+  /* 장면 위 글 */
+  .bt-round { font-size: max(2.4cqh, 13px); }
+  .bt-order { font-size: max(1.8cqh, 11px); }
+  .bt-light span { font-size: max(1.8cqh, 11px); }
+  .bt-intent small { font-size: max(1.55cqh, 10px); }
+  .bt-intent b { font-size: max(2.6cqh, 14px); }
+  .bt-intent span { font-size: max(1.8cqh, 11px); }
+  .bt-intent b .bt-tier { font-size: max(1.4cqh, 9px); }
+  .bt-line { font-size: max(2cqh, 12px); }
+  /* 장면이 낮아 칸 번호가 발밑 판과 겹친다. 칸 번호는 숨기고(칸 고리와 거리 표시로 본다), 거리는 주인공과 적 사이 빈 땅 위로 올린다 */
+  .bt-slot b { display: none; }
+  .bt-next { font-size: max(1.3cqh, 10px); }
+  .bt-badges em { font-size: max(1.2cqh, 9px); }
+  .bt-dist { bottom: 24%; }
+  .bt-dist span { font-size: max(1.6cqh, 11px); padding: 0 6px; }
+  .bt-pick-hint { font-size: max(1.3cqh, 10px); }
+
+  /* 양옆 판: 얼굴 그림을 줄이고 줄 간격을 좁힌다 */
+  .bt-who { grid-template-columns: 34px 1fr; gap: 5px; }
+  .bt-portrait { width: 34px; height: 34px; }
+  .bt-id h3 { font-size: max(2.6cqh, 13px); }
+  .bt-id h3 .bt-rank { font-size: max(1.5cqh, 9px); }
+  .bt-id small { font-size: max(1.55cqh, 10px); line-height: 1.25; }
+  .bt-row { grid-template-columns: 3.3em 1fr 3.4em; gap: 4px; font-size: max(1.7cqh, 10px); }
+  .bt-bar { height: max(1.2cqh, 5px); }
+  .bt-parts { gap: 2px; margin-top: 4px; }
+  .bt-part { grid-template-columns: 3.3em minmax(0, 1fr) 3.2em 3.2em; white-space: nowrap; gap: 4px; font-size: max(1.7cqh, 10px); }
+  .bt-part b, .bt-part > small { font-size: max(1.55cqh, 10px); }
+  .bt-parts.aim .bt-part { grid-template-columns: 3.3em minmax(0, 1fr) 3.2em 3.2em 2.6em; font-size: max(1.7cqh, 10px); padding: 2px 4px; min-height: 22px; }
+  .bt-parts.aim .bt-part u { font-size: max(1.6cqh, 10px); }
+  .bt-chips em { font-size: max(1.45cqh, 9px); }
+  .bt-limbs small { font-size: max(1.2cqh, 9px); }
+  .bt-party-info button { font-size: max(1.6cqh, 11px); min-height: 24px; }
+
+  /* 기술 칸: 한 줄로 늘어놓고 옆으로 밀어 넘긴다. 이름은 설명 칸에서 본다 */
+  .bt-menu { gap: 4px; grid-template-rows: auto minmax(0, 1fr); }
+  .bt-skills, .bt-skills.compact {
+    justify-content: flex-start; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 7px 2px 2px;
+    scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+  }
+  .bt-grp { flex: none; }
+  .bt-grp small, .bt-skills.compact .bt-grp small { font-size: 10px; }
+  .bt-grp > div, .bt-skills.compact .bt-grp > div { gap: 3px; }
+  .bt-tile { width: 34px; }
+  .bt-tile svg { width: 34px; height: 34px; padding: 5px; }
+  .bt-tile span { display: none; }
+  .bt-tile > .bt-tier { font-size: 8px; top: -5px; right: -3px; padding: 0 2px; }
+  .bt-tile.sel svg { transform: translateY(-3px); }
+
+  /* 설명 칸: 글은 넘치면 안에서 내리고, 실행 단추는 넓게 */
+  .bt-desc { grid-template-columns: minmax(0, 1fr) 76px; gap: 6px; padding-top: 4px; }
+  .bt-say { overflow-y: auto; gap: 1px 6px; }
+  .bt-say > b { font-size: 15px; }
+  .bt-say > em { font-size: 12px; }
+  .bt-say > small { font-size: 11px; }
+  .bt-say > p { font-size: 12px; line-height: 1.35; }
+  .bt-power { font-size: 11px; gap: 4px; }
+  .bt-power .bt-tier { font-size: 10px; }
+  .bt-stats { font-size: 10px; gap: 8px; }
+  .bt-go { font-size: 16px; }
+  .bt-go:disabled { font-size: 11px; }
+
+  /* 끝 카드 */
+  .bt-end-card { width: 84%; max-height: 92%; overflow-y: auto; padding: 14px 18px; }
+  .bt-end-card h2 { font-size: max(4.4cqh, 20px); }
+  .bt-end-card p { font-size: max(2.2cqh, 13px); }
+  .bt-end-card p.note, .bt-end-card dl { font-size: max(2cqh, 12px); }
+  .bt-end-btns button { font-size: max(2.1cqh, 13px); padding: 8px 14px; min-height: 36px; }
+}
+/* 더 좁은 휴대폰(가로 800px 이하): 적 부위 줄은 막대가 짓눌려 사라지므로 막대를 빼고 숫자(남은/최대)로 본다 */
+@media (max-height: 560px) and (max-width: 800px) {
+  .bt-parts.aim .bt-part > .bt-bar { display: none; }
+  .bt-parts.aim .bt-part { grid-template-columns: 3.3em minmax(0, 1fr) 3.4em 2.6em; }
+}
