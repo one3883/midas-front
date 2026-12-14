@@ -7,7 +7,7 @@
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
-import { dayOf, seasonOf } from '../core/time';
+import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
 import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
@@ -99,6 +99,22 @@ function settleInjuryCare() {
   for (const n of patients) treatInjury(n, 'family');
 }
 
+const warmthAidDay = () => dayOf() + (hourOf() >= 23 ? 1 : 0);
+
+export function canSponsorWarmth(h: Building): boolean {
+  return !!h.noStone && seasonOf(warmthAidDay()) === '겨울';
+}
+
+/** 낮이나 밤 결산 전 대납도 그날 밤 몫으로 쓴다. 23시 추위가 지난 뒤에는 이튿날 몫이다. */
+export function sponsorWarmth(h: Building): boolean {
+  if (!canSponsorWarmth(h) || G.money < G.stonePrice) return false;
+  G.money -= G.stonePrice;
+  h.stonePaidDay = warmthAidDay();
+  h.noStone = false;
+  h.coldNights = 0;
+  return true;
+}
+
 /** 하루 결산 (21시). 핵 정산과 저녁 식사 뒤 치료비와 겨울 보온석 값을 치른다. */
 export function settle() {
   const d = dayOf();
@@ -126,7 +142,8 @@ export function settle() {
   for (const { h, fam } of households) {
     if (!fam.length) continue;
     const homeIdx = B.indexOf(h);
-    if (!winter) {
+    if (h.stonePaidDay !== undefined && h.stonePaidDay < d) delete h.stonePaidDay;
+    if (!winter || h.stonePaidDay === d) {
       // 보온석은 겨울밤에만 산다 (하루 안의 혹한은 없다)
       h.noStone = false;
       h.coldNights = 0;
@@ -387,7 +404,7 @@ function catchThief(n: Npc, v: Building | undefined) {
     houses: [homeIdx, v ? B.indexOf(v) : -1],
     causeId: findTheftCause(homeIdx)?.id,
   });
-  rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대. 식구들이 굶는다더니.`);
+  rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx);
   if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);
 }
 
@@ -514,27 +531,30 @@ function stolenWhatText(th: NonNullable<Npc['theft']>): string {
 function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
   ensureHouseFields(n.home);
   const what = stolenWhatText(th);
+  const victimIdx = B.indexOf(v);
   if (th.goodId && th.qty) {
     addStock(n.home.goods!, th.goodId, th.qty);
     addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
     addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
-    rumor(`${houseName(v)} 집 먹을 것이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+    rumor(`${houseName(v)} 집 먹을 것이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx);
   } else if (th.cropId && th.qty) {
     addStock(n.home.pantry!, th.cropId, th.qty);
     addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
     addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
-    rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+    rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx);
   } else if (th.cash) {
     n.home.money += th.cash;
     addHouseLog(n.home, `${n.name}: 밤사이 ${what}을 가져옴`);
     addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}을 훔쳐 왔다`);
-    rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`);
+    rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx);
   }
   if (what) {
     ensureHouseFields(v);
     const spot: 'pantry' | 'chest' | 'hidden' =
       th.source === 'chest' ? 'chest' : th.source === 'hidden' ? 'hidden' : 'pantry';
     v.robbedLog = [...(v.robbedLog ?? []), { day: dayOf(), what, spot }].slice(-5);
+    // 피해 사실만 공개한다. 범인과 범인의 집안 형편은 적발 전에는 알려지지 않는다.
+    addChronicle({ kind: 'theftLoss', text: `[임시] 밤사이 도둑질 피해: ${houseName(v)} 집 (${v.name})`, houses: [victimIdx] });
     leaveAftermath(...outsideOf(v), 'crate'); // 아침에 문 앞에 뒤집힌 상자와 쏟아진 짐이 남는다
   }
   if (chance(0.55)) createSecret({ kind: 'theftRing', house: n.home, culprit: n, lootWhat: what || undefined });

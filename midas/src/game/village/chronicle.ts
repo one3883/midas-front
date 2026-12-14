@@ -8,7 +8,7 @@
 import { J } from '../core/korean';
 import { dayLabel, dayOf } from '../core/time';
 import { G } from '../core/state';
-import type { ChronicleEntry, Npc } from '../core/types';
+import type { Building, ChronicleEntry, Npc } from '../core/types';
 import { B } from '../map/map';
 import { lostParts } from '../units/body';
 
@@ -93,6 +93,20 @@ export function findHouseChronicle(homeIdx: number, ...kinds: string[]): Chronic
 /** 도둑이 사는 집에서 체납, 굶주림, 부상 순으로 원인을 찾는다. */
 export function findTheftCause(homeIdx: number): ChronicleEntry | undefined {
   return findHouseChronicle(homeIdx, 'noStone', 'hunger', 'injury');
+}
+
+/** 실제로 물건을 잃은 집은 사건 당일부터 모레까지 한 번 도움을 받을 수 있다. */
+export function pendingTheftLoss(home: Building): ChronicleEntry | undefined {
+  const idx = B.indexOf(home);
+  const loss = findRecentChronicle(['theftLoss'], (e) => e.houses.includes(idx), 2);
+  if (loss && !G.chronicle.some((e) => e.kind === 'aid' && e.causeId === loss.id)) return loss;
+}
+
+export function hungerCause(home: Building): ChronicleEntry | undefined {
+  const since = home.hungerSince;
+  if (since === undefined) return;
+  const idx = B.indexOf(home);
+  return findRecentChronicle(['hunger'], (e) => e.day === since && e.houses.includes(idx), dayOf() - since);
 }
 
 /** 두 당사자가 직접 얽힌 일과 두 집 식구 사이에 난 일을 함께 찾는다. */

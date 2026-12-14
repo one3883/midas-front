@@ -34,7 +34,7 @@ import { addBond } from '../units/relations';
 import { npcAt } from '../units/occupancy';
 import { skipJail } from '../village/federation';
 import { recordPlayerBond } from '../village/lifeStories';
-import { addChronicle, findRecentChronicle } from '../village/chronicle';
+import { addChronicle, findRecentChronicle, hungerCause, pendingTheftLoss } from '../village/chronicle';
 import { setCallback } from '../village/callbacks';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
@@ -61,7 +61,7 @@ import { step, stepWorld } from '../world';
 import { isDowned } from '../units/body';
 import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
-import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, treatInjury } from '../village/economy';
+import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
 import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
@@ -708,7 +708,7 @@ export function talk() {
     // 깨어 있는 잡화점 식구: 씨앗을 팔고 작물·물건을 사들인다 (village/shops.ts atCounter).
     // 어느 시작 방식이든, 프롤로그 숨어 지내기(6장) 중이든 쓸 수 있게 이야기 대화보다 먼저 본다
     n.met = true;
-    storeMenu(n);
+    if (!openHouseholdHelp(n, () => storeMenu(n))) storeMenu(n);
     return;
   }
   if (n.fugitive && !n.asked) {
@@ -722,6 +722,10 @@ export function talk() {
   if (n.roadRole && openRoadVisitorMenu(n)) return;
   if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
   if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
+  if (!openHouseholdHelp(n, () => talkByRole(n, wantedTradeRefusal))) talkByRole(n, wantedTradeRefusal);
+}
+
+function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
   const reportableSecrets =
     n.job === '경비대장' && !pMonster()
       ? G.secrets.filter((s) => s.status === 'hidden' && s.clues.includes('witness'))
@@ -1051,6 +1055,76 @@ export function talk() {
   openNormalTalk(n, reportOpts);
 }
 
+/** 가게나 직업 대화가 먼저 열리는 식구에게도 집안 도움을 건넬 수 있다. */
+function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
+  const h = n.home;
+  if (h === P.home || h.visitor || n.outsider || n.fugitive || n.key === 'sleep' || n.glow || pMonster()) return false;
+
+  const houseIdx = B.indexOf(h);
+  const loss = pendingTheftLoss(h);
+  const needsWarmth = canSponsorWarmth(h);
+  const opts: ChoiceOption[] = [];
+  if (h.hunger > 0 && canGiftToday(n) && giftableItems().some(isFoodItem)) {
+    opts.push({ label: '먹을 것을 건넨다', fn: () => openGiftMenu(n, true) });
+  }
+  if (needsWarmth) {
+    opts.push({
+      label: `보온석 값 대신 내주기 (${G.stonePrice}닢 · 호감 +12)`,
+      disabled: G.money < G.stonePrice,
+      fn: () => {
+        const cause = findRecentChronicle(['noStone'], (e) => e.houses.includes(houseIdx), h.coldNights || 1);
+        if (!sponsorWarmth(h)) return;
+        for (const m of family(h)) addBond(m, 12);
+        recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
+        setCallback(n, 'coldHelp');
+        addChronicle({
+          kind: 'aid', text: `[임시] 보온석 대납: ${P.name} → ${n.name}`,
+          who: [n.id], houses: [houseIdx], causeId: cause?.id,
+        });
+        log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
+        rumorOf('playerPaidStone', { player: P.name, who: n.name });
+      },
+    });
+  }
+  if (h.hunger >= 2 || loss) {
+    opts.push({
+      label: loss ? '[임시] 도둑질 피해에 20닢을 보탠다' : '20닢을 쥐여준다',
+      disabled: G.money < 20,
+      fn: () => {
+        if (G.money < 20 || (loss ? pendingTheftLoss(h) !== loss : h.hunger < 2)) return;
+        G.money -= 20;
+        h.money += 20;
+        for (const m of family(h)) addBond(m, 15);
+        const memory = loss
+          ? `[임시] 도둑질 피해에 20닢 도움: ${P.name} → ${n.name}`
+          : `[임시] 굶는 집에 20닢 도움: ${P.name} → ${n.name}`;
+        recordPlayerBond(n, loss ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
+        setCallback(n, 'moneyHelp');
+        addChronicle({
+          kind: 'aid', text: memory, who: [n.id], houses: [houseIdx],
+          causeId: (loss ?? hungerCause(h))?.id,
+        });
+        log(loss ? memory : `${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
+        rumorOf('playerGaveMoney', { player: P.name, who: n.name });
+      },
+    });
+  }
+  if (!opts.length) return false;
+
+  const why = [];
+  if (h.hunger >= 2) why.push('며칠째 굶고 있다.');
+  else if (h.hunger === 1) why.push('[임시] 끼니 부족.');
+  if (needsWarmth) why.push('겨울 보온석 값을 못 내 추위에 떨고 있다.');
+  const situation = why.length ? `${n.name}의 집은 ${why.join(' ')}` : undefined;
+  n.met = true;
+  choose([situation, loss?.text].filter(Boolean).join(' '), [
+    ...opts,
+    { label: '다른 이야기를 한다', fn: continueTalk },
+    { label: '그냥 간다', fn: () => {} },
+  ], n);
+  return true;
+}
+
 function sponsorInjury(n: Npc) {
   if (!treatInjury(n, 'player')) return;
   addBond(n, 8);
@@ -1174,48 +1248,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...((n.bond ?? 0) >= 20 && !pMonster() ? [{ label: '속내를 나눈다', fn: () => heartTalk(n, sharedHint) }] : []),
     { label: '그만 간다', fn: () => {} },
   ], n);
-  // 굶거나 겨울 보온석 값을 못 낸 집 사람이면 돈·식량·보온석 대납으로 도울지 묻는다
-  if (n.home && !n.home.visitor && n.home !== P.home && (n.home.hunger >= 2 || n.home.noStone)) {
-    const helpOpts: ChoiceOption[] = [];
-    // 먹을 것 건네기는 [선물한다]와 같은 규칙이다 (굶는 집이면 형편 몫이 크게 붙는다. village/gifts.ts)
-    if (n.home.hunger >= 1 && canGiftToday(n) && giftableItems().some(isFoodItem)) {
-      helpOpts.push({ label: '먹을 것을 건넨다', fn: () => openGiftMenu(n, true) });
-    }
-    if (n.home.noStone) {
-      helpOpts.push({
-        label: `보온석 값 대신 내주기 (${G.stonePrice}닢 · 호감 +12)`,
-        disabled: G.money < G.stonePrice,
-        fn: () => {
-          G.money -= G.stonePrice;
-          n.home.noStone = false;
-          n.home.coldNights = 0;
-          for (const m of family(n.home)) addBond(m, 12);
-          recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
-          setCallback(n, 'coldHelp');
-          log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
-          rumorOf('playerPaidStone', { player: P.name, who: n.name });
-        },
-      });
-    }
-    if (n.home.hunger >= 2) {
-      helpOpts.push({
-        label: '20닢을 쥐여준다',
-        disabled: G.money < 20,
-        fn: () => {
-          G.money -= 20;
-          n.home.money += 20;
-          for (const m of family(n.home)) addBond(m, 15);
-          recordPlayerBond(n, '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
-          setCallback(n, 'moneyHelp');
-          log(`${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
-          rumorOf('playerGaveMoney', { player: P.name, who: n.name });
-        },
-      });
-    }
-    helpOpts.push({ label: '그냥 간다', fn: () => {} });
-    const why = n.home.hunger >= 2 && n.home.noStone ? '며칠째 굶고 있고 돌 값도 못 냈다.' : n.home.noStone ? '겨울 보온석 값을 못 내 추위에 떨고 있다.' : '며칠째 굶고 있다.';
-    choose(`${n.name}의 집은 ${why}`, helpOpts, n);
-  } else if (n.home === P.home && P.home.hunger >= 1 && G.money >= 10) {
+  if (n.home === P.home && P.home.hunger >= 1 && G.money >= 10) {
     choose('우리 집 형편이 좋지 않다.', [
       {
         label: '가진 돈을 보탠다 (모두)',

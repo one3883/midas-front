@@ -5,13 +5,14 @@ import rumorData from '../../../data/dialogue/rumors.json';
 import { J, fill } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { dayOf, seasonOf } from '../core/time';
 import type { ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
 import { B, bidA, I } from '../map/map';
 import { cheb } from '../map/path';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { observing } from '../ui/observe';
+import { pendingTheftLoss } from './chronicle';
 
 export interface Rumor {
   t: string;
@@ -238,13 +239,21 @@ function gossipOf(e: ChronicleEntry, d: number): string {
  */
 export function morningGossipFor(n: Npc, d = dayOf()): RumorSelection | null {
   const own = n.home ? B.indexOf(n.home) : -2;
+  let latest: ChronicleEntry | undefined;
   for (let i = G.chronicle.length - 1; i >= 0; i--) {
     const e = G.chronicle[i];
     if (d - e.day > 1) break; // 연대기는 날짜 순이다
     if (e.playerHeard || e.kind === 'scar' || e.who.includes(n.id) || e.houses.includes(own)) continue;
-    return { text: gossipOf(e, d), chronicle: e };
+    latest ??= e;
+    const home = B[e.houses[0]];
+    if (!home || home === P.home || home.visitor) continue;
+    if ((e.kind === 'hunger' && home.hunger > 0) ||
+        (e.kind === 'noStone' && home.noStone && seasonOf(d) === '겨울') ||
+        (e.kind === 'theftLoss' && pendingTheftLoss(home) === e)) {
+      return { text: gossipOf(e, d), chronicle: e };
+    }
   }
-  return null;
+  return latest ? { text: gossipOf(latest, d), chronicle: latest } : null;
 }
 
 /** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
