@@ -18,7 +18,7 @@ import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
-import { faceToward, inChat, startChat } from '../units/chat';
+import { extendChat, faceToward, inChat, startChat } from '../units/chat';
 import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
@@ -441,21 +441,19 @@ export function ensureLifeRecords() {
 
 const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
 
-/** 쉬는 중인가: 쉬는 일과(FREE_SOCIAL_KEYS)이거나 여관에 모이는 중. 이야기하려고 멈춰 서는 기준이다 */
+/** 쉬는 중인가: 쉬는 일과(FREE_SOCIAL_KEYS)이거나 여관 모임(tavern) */
 const restingForChat = (n: Npc) => FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
 
-/**
- * 평소 만남이 성립했을 때: 둘 다 쉬는 중이면 마주보고 잠깐 선다(units/chat.ts startChat).
- * 한쪽이라도 일하는 중이거나 일하러 가는 길이면 서로 한 번 돌아보기만 하고 각자 갈 길을 간다.
- * 시비·따지기·사과·화해 같은 사건 대화는 이 기준을 거치지 않고 늘 멈춘다 (village/socialDrama.ts)
- */
+const workingInField = (n: Npc) => n.key === 'f1' || n.key === 'f2';
+
+/** 평소 만남에서는 마주 보고 선다. 밭일 중인 사람이 있으면 서로 돌아보고 가던 길을 잇는다. */
 export function meetChat(a: Npc, b: Npc) {
-  if (restingForChat(a) && restingForChat(b)) {
-    startChat(a, b);
+  if (workingInField(a) || workingInField(b)) {
+    faceToward(a, b);
+    faceToward(b, a);
     return;
   }
-  faceToward(a, b);
-  faceToward(b, a);
+  startChat(a, b);
 }
 const SOCIAL_COOLDOWN_MINS = 180;
 
@@ -519,12 +517,17 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
   const pair = pickChatter(topics, a.id, b.id, now, vars, saidA, saidB);
   if (pair && canSpeak) {
     // 첫 말이 닫히는 턴부터 답을 보여 바로 옆 두 말풍선이 겹치지 않게 한다.
+    // 둘 다 쉬는 중이면 답이 30분(총 40분), 한쪽이라도 일하는 중이면 답이 10분(총 20분) 남는다.
     const replyAt = now + 10;
+    const replyMins = restingForChat(a) && restingForChat(b) ? 30 : 10;
+    const endAt = replyAt + replyMins;
     const kind = outcome ? 'event' : 'chatter';
-    a.speech = { kind, text: pair.a, at: now, until: replyAt };
-    b.speech = { kind, text: pair.b, at: replyAt, until: replyAt + 30 };
+    const inPassing = workingInField(a) || workingInField(b) || undefined;
+    a.speech = { kind, text: pair.a, at: now, until: replyAt, inPassing };
+    b.speech = { kind, text: pair.b, at: replyAt, until: endAt, inPassing };
     a.chatterToday = { day, lines: [...saidA, pair.a] };
     b.chatterToday = { day, lines: [...saidB, pair.b] };
+    extendChat(a, b, endAt);
   }
   const topic = outcome ?? pair?.topic;
   if (!logEncounter || !topic) return;
@@ -651,7 +654,7 @@ export function stepNpcSocial(t: number) {
 
     handled.add(a.id);
     handled.add(partner.id);
-    meetChat(a, partner); // 둘 다 쉬는 중이면 마주보고 선다. 아니면 돌아보기만 한다
+    meetChat(a, partner);
     const place = placeLabelNear(a.x, a.y);
 
     // 곤란한 집 도움/거절 사건 우선 판정 (양방향 순서대로 확인)

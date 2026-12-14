@@ -42,7 +42,7 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
-import { chatPartner, endChat, holdChat } from './chat';
+import { chatPartner, endChat, faceChat, holdChat } from './chat';
 import { isInnGuest, seatAt } from './seats';
 import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
@@ -80,7 +80,7 @@ function rerouteAroundPlayer(n: Npc, blocked: number): number | undefined {
  * - 길이 없으면 한 걸음 박자만큼 기다린다. PASS_AFTER번 넘게 막히면 겹쳐서라도 지나간다
  * 돌려주는 값: 실제로 밟을 칸, 기다리면 -1
  */
-function freeStep(n: Npc, c: number): number {
+function freeStep(n: Npc, c: number, nextTile: number | undefined = n.path[0], allowReroute = true): number {
   const x = c % W, y = (c / W) | 0;
   if (x === n.x && y === n.y) return c;
   const other = npcAt(x, y, n);
@@ -88,7 +88,7 @@ function freeStep(n: Npc, c: number): number {
   if (!other && !playerThere) { bumps.delete(n); return c; }
   if (!playerThere && other?.path[0] === I(n.x, n.y)) { bumps.delete(n); return c; }
   const standing = playerThere || (other && !other.path.length);
-  const next = n.path[0];
+  const next = nextTile;
   if (standing && next !== undefined) {
     const nx = next % W, ny = (next / W) | 0;
     for (const [ddx, ddy] of D8) {
@@ -100,7 +100,7 @@ function freeStep(n: Npc, c: number): number {
     }
   }
   const b = (bumps.get(n) ?? 0) + 1;
-  if (playerThere && b === REROUTE_AFTER && n.plan?.key === (n.key === 'goSleep' ? 'sleep' : n.key)) {
+  if (allowReroute && playerThere && b === REROUTE_AFTER && n.plan?.key === (n.key === 'goSleep' ? 'sleep' : n.key)) {
     const detour = rerouteAroundPlayer(n, c);
     if (detour !== undefined) { bumps.delete(n); return detour; }
   }
@@ -109,23 +109,13 @@ function freeStep(n: Npc, c: number): number {
   return -1;
 }
 
-/** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다). 다른 사람이 서 있으면 비켜 가거나 기다린다(freeStep) */
-function stepTo(n: Npc, c: number) {
-  const go = freeStep(n, c);
-  if (go < 0) {
-    // 기다린다: 밟으려던 칸을 길 앞에 되돌려 두고, 그쪽을 바라본 채 한 걸음 박자만큼 서 있는다
-    n.path.unshift(c);
-    face(n, (c % W) - n.x, ((c / W) | 0) - n.y);
-    scheduleStep(n, NPC_STEP_MS);
-    return;
-  }
-  c = go;
+function applyStepMove(n: Npc, c: number, keepFacing = false) {
   const wasIn = indoor(n.x, n.y);
   const x = c % W;
   const y = (c / W) | 0;
   const dx = x - n.x;
   const dy = y - n.y;
-  face(n, dx, dy);
+  if (!keepFacing) face(n, dx, dy);
   n.x = x;
   n.y = y;
   if (!wasIn && indoor(n.x, n.y)) n.enteredAt = G.mins;
@@ -138,6 +128,64 @@ function stepTo(n: Npc, c: number) {
   const dur = pace * (dx && dy ? Math.SQRT2 : 1) * (legSlow(n.body) ? 2 : 1) * (carrying ? 1.5 : 1);
   const displayDuration = scheduleStep(n, dur);
   movementView.step?.(n, displayDuration);
+}
+
+/** 칸 번호 c로 한 걸음 옮긴다 (그쪽을 바라본다). 다른 사람이 서 있으면 비켜 가거나 기다린다(freeStep) */
+function stepTo(n: Npc, c: number) {
+  const go = freeStep(n, c);
+  if (go < 0) {
+    // 기다린다: 밟으려던 칸을 길 앞에 되돌려 두고, 그쪽을 바라본 채 한 걸음 박자만큼 서 있는다
+    n.path.unshift(c);
+    face(n, (c % W) - n.x, ((c / W) | 0) - n.y);
+    scheduleStep(n, NPC_STEP_MS);
+    return;
+  }
+  applyStepMove(n, go, false);
+}
+
+/**
+ * 먼저 말을 건 사람이 상대 옆칸(chat.spot)으로 한 걸음 다가간다.
+ * 가던 목적지와 대화 좌우 시선을 유지한다. 걸었거나 기다리면 true, 도착·불가면 spot을 비우고 false
+ */
+function stepChatSpot(n: Npc, spot: Pos, other: Npc): boolean {
+  if (!n.chat?.spot) return false;
+  if (n.x === spot[0] && n.y === spot[1]) {
+    delete n.chat.spot;
+    return false;
+  }
+  const c = cheb(n, { x: spot[0], y: spot[1] }) <= 1 && canStep(n.x, n.y, spot[0], spot[1])
+    ? I(spot[0], spot[1])
+    : bfs(n.x, n.y, spot[0], spot[1])?.[0];
+  if (c === undefined) {
+    delete n.chat.spot;
+    bumps.delete(n);
+    return false;
+  }
+  const go = freeStep(n, c, I(spot[0], spot[1]), false);
+  if (go < 0) {
+    if ((bumps.get(n) ?? 0) >= 3) {
+      bumps.delete(n);
+      delete n.chat.spot;
+      return false;
+    }
+    scheduleStep(n, NPC_STEP_MS);
+    return true;
+  }
+  applyStepMove(n, go, true);
+  // 옆자리를 향해 걷다가 원래 길의 첫 칸이 멀어지면, 그 칸까지 돌아가는 길을 앞에 잇는다.
+  const first = n.path[0];
+  if (first !== undefined) {
+    const x = first % W, y = (first / W) | 0;
+    if (cheb(n, { x, y }) > 1 || !canStep(n.x, n.y, x, y)) {
+      const rejoin = bfs(n.x, n.y, x, y);
+      n.path = rejoin ? [...rejoin, ...n.path.slice(1)] : [];
+    }
+  }
+  if (n.x === spot[0] && n.y === spot[1]) {
+    delete n.chat.spot;
+    faceChat(n, other);
+  }
+  return true;
 }
 
 function buildingAt(x: number, y: number): Building | null {
@@ -437,8 +485,13 @@ function walkTick(now: number) {
       if (!n.transforming && readyToWalk(n, now) && cheb(n, P) > 1) pursue(n);
       continue;
     }
-    if (n.transforming || legSlow(n.body) || n.path.length < 2) continue;
-    if (chatPartner(n)) continue; // 이야기하는 중이면 가던 길을 남겨 둔 채 서 있는다 (units/chat.ts, stepNpc holdChat과 같은 판정)
+    if (n.transforming || legSlow(n.body)) continue;
+    const partner = chatPartner(n);
+    if (partner) {
+      if (n.chat?.spot && readyToWalk(n, now)) stepChatSpot(n, n.chat.spot, partner);
+      continue; // 이야기하는 중이면 가던 길을 남겨 둔 채 옆칸까지만 가고 서 있는다 (units/chat.ts)
+    }
+    if (n.path.length < 2) continue;
     if (!readyToWalk(n, now)) continue; // 아직 앞 걸음 중
     stepTo(n, n.path.shift()!);
   }
@@ -1265,7 +1318,7 @@ function stepNpcTurn(n: Npc, h: number) {
     }
   }
   const recovering = p.key === 'injuredRest' || (p.key === 'sleep' && isInjured(n, G.mins));
-  if (!recovering && (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부'))) {
+  if (!chatPartner(n) && !recovering && (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부'))) {
     if (p.key !== n.key) {
       n.key = p.key ?? null;
       n.label = p.label;
@@ -1301,8 +1354,13 @@ function stepNpcTurn(n: Npc, h: number) {
     if (n.path.length) stepTo(n, n.path.shift()!);
     return;
   }
-  // 다른 주민과 이야기하는 중이면 상대 쪽을 보고 제자리에 선다 (units/chat.ts)
+  // 다른 주민과 이야기하는 중이면 빈 옆칸으로 다가가 상대 쪽을 좌우로 보고 제자리에 선다 (units/chat.ts)
   chatKeptThisTurn = true;
+  const partner = chatPartner(n);
+  if (partner && n.chat?.spot && stepChatSpot(n, n.chat.spot, partner)) {
+    if (G.tick % 30 === 0) heal(n.body);
+    return;
+  }
   if (holdChat(n)) {
     if (G.tick % 30 === 0) heal(n.body);
     return;

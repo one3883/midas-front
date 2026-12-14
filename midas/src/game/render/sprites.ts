@@ -328,6 +328,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
     const firstSpeaker = Math.floor(nowMs / 1000) % 2 === 0;
     return (n.id < partner.id) === firstSpeaker ? e('dots') : null;
   }
+  if (speech?.inPassing) return e('dots');
   if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
   if (drama === 'apology' || drama === 'leaked') return e('sweat');
   if (drama === 'reconcile') return e('happy');

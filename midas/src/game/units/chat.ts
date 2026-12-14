@@ -1,25 +1,73 @@
-// NPC끼리 이야기할 때 서로 마주보고 잠깐 선다.
-// 평소 만남(village/lifeStories.ts meetChat)은 둘 다 쉬는 중일 때만 startChat을 부르고, 아니면 돌아보기만 한다.
-// 시비·누설·따지기·사과·화해(village/socialDrama.ts)는 일하던 중이어도 늘 startChat을 부른다.
-// 평소 일과로 걷기 직전에 units/npcAI.ts stepNpc가 holdChat을 보고, 턴 사이 걸음(walkTick)도 같은 chatPartner 판정으로 멈춘다. 가던 길은 지우지 않아 이야기가 끝나면 이어 걷는다.
-// 도망·싸움·잠·밭일처럼 먼저 처리되는 일이 그 턴을 가져가면 stepNpc가 endChat으로 이야기를 끝낸다(상대도 풀린다).
+// NPC끼리 이야기할 때 말풍선이 끝날 때까지 빈 옆칸에 나란히 붙어 좌우로 마주보고 선다.
+// 일상 만남(village/lifeStories.ts meetChat)에서는 밭일(f1·f2) 중인 사람이 있으면 서로 한 번 돌아보고 이동을 잇는다.
+// 그 밖의 일상 만남에서는 startChat으로 멈춰 서고,
+// showEncounter가 말풍선을 띄우면 둘 다 쉬는 중일 때는 40분(첫 말 10 + 답 30), 일하는 사람이 섞이면 20분(첫 말 10 + 답 10) 멈추며 못 띄우면 CHAT_MINS(10분)만 선다.
+// 시비·누설·따지기·사과·화해(village/socialDrama.ts)도 말풍선이 끝날 때까지 startChat으로 멈춘다.
+// 먼저 말을 건 쪽이 상대의 같은 y 바로 왼쪽이나 오른쪽(x±1) 빈칸으로 걸어가 서고(둘 다 막혔으면 그 자리에서),
+// 도착한 뒤에는 걷지 않으며 대화 중에는 facing을 좌우([±1, 0])로만 고정한다.
+// 평소 일과로 걷기 직전에 units/npcAI.ts stepNpc가 stepChatSpot·holdChat을 보고, 턴 사이 걸음(walkTick)도 같은 chatPartner 판정으로 멈춘다. 가던 길(n.path)은 지우지 않아 이야기가 끝나면 이어 걷는다.
+// 도망·싸움·잠·시신 수습처럼 먼저 처리되는 일이 그 턴을 가져가면 stepNpc가 endChat으로 이야기를 끝내며, 두 사람의 그 대화 말풍선도 함께 닫는다(사건 대화 포함).
 // 난수를 쓰지 않는다. 다만 facing은 시야(앞쪽 반)에도 쓰이므로, 돌아서면 무엇을 보는지가 바뀐다.
 
 import { G } from '../core/state';
-import type { Npc } from '../core/types';
-import { cheb } from '../map/path';
+import type { Npc, Pos } from '../core/types';
+import { I, W, bidA, pass, tile } from '../map/map';
+import { bfs, canStep, cheb } from '../map/path';
 import { isDowned } from './body';
+import { npcAt, playerAt } from './occupancy';
 
-/** 이야기하는 동안 서 있는 시간 (분) */
+/** 말풍선이 없을 때 이야기하는 동안 서 있는 기본 시간 (분) */
 export const CHAT_MINS = 10;
 /** 상대가 이만큼 멀어지면 이야기를 그만둔다 */
 const CHAT_RANGE = 3;
 
-/** n이 상대 쪽을 본다. 같은 칸이면 그대로 둔다 */
+/** n이 상대 쪽을 본다 (대화 밖에서 4방향으로 돌아볼 때). 같은 칸이면 그대로 둔다 */
 export function faceToward(n: Npc, other: { x: number; y: number }) {
   const dx = Math.sign(other.x - n.x);
   const dy = Math.sign(other.y - n.y);
   if (dx || dy) n.facing = [dx, dy];
+}
+
+function faceChatFrom(n: Npc, from: { x: number; y: number }, other: { x: number; y: number }) {
+  const dx = Math.sign(other.x - from.x);
+  if (dx !== 0) {
+    n.facing = [dx, 0];
+    return;
+  }
+  const prev = Math.sign(n.facing?.[0] ?? 0);
+  n.facing = [prev !== 0 ? prev : 1, 0];
+}
+
+/** 대화 중에는 좌우로만 마주본다. 상대가 오른쪽이면 [1,0], 왼쪽이면 [-1,0], 같은 x면 지난 좌우를 유지한다 */
+export function faceChat(n: Npc, other: { x: number; y: number }) {
+  faceChatFrom(n, n, other);
+}
+
+/** 먼저 말을 건 a가 설 상대 b의 바로 옆(같은 y, x±1) 빈칸을 난수 없이 정해진 순서로 고른다 */
+function pickChatSpot(a: Npc, b: Npc): Pos | undefined {
+  if (a.y === b.y && Math.abs(a.x - b.x) === 1) return undefined;
+  const room = bidA[I(b.x, b.y)];
+  const h = (tile.length / W) | 0;
+  // a가 서 있는 쪽 옆칸을 먼저 보고(불필요하게 상대를 가로지르지 않게), 같은 x면 오른쪽 먼저
+  const sides = a.x < b.x ? [-1, 1] : [1, -1];
+  for (const dx of sides) {
+    const tx = b.x + dx;
+    const ty = b.y;
+    if (tx < 0 || ty < 0 || tx >= W || ty >= h) continue;
+    if (!pass(tx, ty) || bidA[I(tx, ty)] !== room) continue;
+    if (npcAt(tx, ty, a) || playerAt(tx, ty)) continue;
+    if (cheb(a, { x: tx, y: ty }) <= 1 && canStep(a.x, a.y, tx, ty)) return [tx, ty];
+    const pth = bfs(a.x, a.y, tx, ty, (x, y) => pass(x, y) && bidA[I(x, y)] === room && !npcAt(x, y, a) && !playerAt(x, y));
+    if (pth && pth.length > 0 && pth.length <= 4) return [tx, ty];
+  }
+  return undefined;
+}
+
+function closeChatSpeech(n: Npc, startedAt?: number) {
+  const s = n.speech;
+  if (!s || (s.kind !== 'chatter' && s.kind !== 'event')) return;
+  if (startedAt !== undefined && s.at !== undefined && s.at < startedAt) return;
+  delete n.speech;
 }
 
 /**
@@ -34,41 +82,59 @@ export function chatPartner(n: Npc): Npc | undefined {
   return other;
 }
 
-/** 이야기를 끝낸다. 상대가 아직 n과 이야기하는 중이면 상대도 풀어 혼자 서 있지 않게 한다 */
+/** 이야기를 끝내고 두 사람의 대화 말풍선도 함께 닫는다 */
 export function endChat(n: Npc) {
   const c = n.chat;
   if (!c) return;
   delete n.chat;
+  closeChatSpeech(n, c.startedAt);
   const other = G.npcs.find((o) => o.id === c.withId);
-  if (other?.chat?.withId === n.id) delete other.chat;
+  if (other?.chat?.withId === n.id) {
+    const oc = other.chat;
+    delete other.chat;
+    closeChatSpeech(other, oc.startedAt);
+  }
+}
+
+/** 말풍선이 더 오래 남으면 두 사람의 대화 끝 시각을 거기에 맞춘다 (먼저 말을 건 자리·방향은 그대로 둔다) */
+export function extendChat(a: Npc, b: Npc, until: number) {
+  if (a.chat?.withId !== b.id || b.chat?.withId !== a.id) return;
+  a.chat.until = Math.max(a.chat.until, until);
+  b.chat.until = Math.max(b.chat.until, until);
 }
 
 /** 이야기하는 중인가 (새 일상 만남에서 뺀다) */
 export const inChat = (n: Npc) => !!chatPartner(n);
 
-/** 두 사람이 이야기를 시작한다: 서로 돌아보고 mins분 동안 제자리에 선다. 다른 사람과 하던 이야기는 먼저 끊는다 */
+/** 두 사람이 이야기를 시작한다: 말을 건 a의 옆자리를 정하고 서로 좌우로 마주보며 mins분 동안 선다 */
 export function startChat(a: Npc, b: Npc, mins = CHAT_MINS) {
   if (a === b) return;
   if (a.chat && a.chat.withId !== b.id) endChat(a);
   if (b.chat && b.chat.withId !== a.id) endChat(b);
-  const until = G.mins + mins;
-  a.chat = { withId: b.id, until };
-  b.chat = { withId: a.id, until };
-  faceToward(a, b);
-  faceToward(b, a);
+  const startedAt = G.mins;
+  const until = startedAt + mins;
+  const spot = pickChatSpot(a, b);
+  a.chat = spot ? { withId: b.id, until, startedAt, spot } : { withId: b.id, until, startedAt };
+  b.chat = { withId: a.id, until, startedAt };
+  const atPos = spot ? { x: spot[0], y: spot[1] } : a;
+  faceChatFrom(a, atPos, b);
+  faceChatFrom(b, b, atPos);
 }
 
 /**
- * 이야기하는 중이면 상대 쪽을 보고 true (이번 턴은 걷지 않는다).
- * 이어지는 이야기가 아니면(chatPartner) 제 쪽 기록을 지우고 false
+ * 이야기하는 중이면 상대 쪽을 좌우로 보고 true (이번 턴은 걷지 않는다).
+ * 아직 상대 옆칸(chat.spot)으로 걸어가는 중이면 false로 막지 않는다.
+ * 이어지는 이야기가 아니면(chatPartner) 두 사람 기록과 대화 말풍선을 닫고 false
  */
 export function holdChat(n: Npc): boolean {
   if (!n.chat) return false;
   const other = chatPartner(n);
   if (!other) {
-    delete n.chat;
+    endChat(n);
     return false;
   }
-  faceToward(n, other);
+  if (n.chat.spot && (n.x !== n.chat.spot[0] || n.y !== n.chat.spot[1])) return false;
+  if (n.chat.spot) delete n.chat.spot;
+  faceChat(n, other);
   return true;
 }

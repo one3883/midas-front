@@ -205,9 +205,9 @@ function playConflict(
 ): 'quarrel' | 'brawl' {
   actor.lastConflictDay = d;
   target.lastConflictDay = d;
-  actor.dramaState = { kind, otherId: target.id, until: G.mins + 20 };
-  target.dramaState = { kind, otherId: actor.id, until: G.mins + 20 };
-  startChat(actor, target);
+  actor.dramaState = { kind, otherId: target.id, until: G.mins + 30 };
+  target.dramaState = { kind, otherId: actor.id, until: G.mins + 30 };
+  startChat(actor, target, 30);
 
   if (kind === 'brawl') {
     nonLethalHit(target, 1);
@@ -543,9 +543,9 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
 function resolveConfront(a: Npc, b: Npc, c: Confront) {
   const d = dayOf();
   const place = placeLabelNear(a.x, a.y);
-  a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 20 };
-  b.dramaState = { kind: 'confront', otherId: a.id, until: G.mins + 20 };
-  startChat(a, b);
+  a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 30 };
+  b.dramaState = { kind: 'confront', otherId: a.id, until: G.mins + 30 };
+  startChat(a, b, 30);
   if (c.why === 'jealous') {
     resolveJealousy(a, b, place, d);
     return;
@@ -716,9 +716,9 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number) {
   });
   // 상대가 겁 많고 마음 약하면 먼저 고개를 숙인다. 그래도 원한은 조금밖에 풀리지 않는다
   if (b.tr.자기보호 >= 70 && b.tr.인정 >= 55 && hash01(b.id, a.id, d + 617) < 0.5) {
-    a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 20 };
-    b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 20 };
-    startChat(a, b);
+    a.dramaState = { kind: 'confront', otherId: b.id, until: G.mins + 30 };
+    b.dramaState = { kind: 'apology', otherId: a.id, until: G.mins + 30 };
+    startChat(a, b, 30);
     a.speech = { kind: 'event', text: '지난 일, 잊은 줄 알았어?', until: G.mins + 30 };
     b.speech = { kind: 'event', text: '…내가 잘못했다. 그만하자.', until: G.mins + 30 };
     shiftRel(a, b, 8, `${J(b.name, '이', '가')} 내 앞에서 고개를 숙였다.`);
@@ -775,7 +775,7 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   const isFoe = (x: Npc, y: Npc) => !!x.life?.ties.some((t) => t.targetId === y.id && t.kind === '원수');
   const freed = !isFoe(a, b) && !isFoe(b, a);
   for (const n of [a, b, m]) n.dramaState = { kind: 'reconcile', otherId: n === m ? a.id : n === a ? b.id : a.id, until: G.mins + 40 };
-  startChat(a, b);
+  startChat(a, b, 40);
   faceToward(m, a); // 주선한 사람은 먼저 말을 꺼낸 쪽을 본다
   m.speech = { kind: 'event', text: '한 마을 사는 사람끼리 언제까지 이럴 거야.', until: G.mins + 40 };
   a.speech = { kind: 'event', text: freed ? '…그래, 지난 일이다.' : '이번 한 번만 넘어가지.', until: G.mins + 40 };
