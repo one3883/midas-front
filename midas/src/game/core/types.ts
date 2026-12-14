@@ -330,7 +330,7 @@ export interface NpcSpeech {
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
-export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected';
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped';
 
 export interface Thought {
   targetId: number; // 주인공은 -1
@@ -343,6 +343,7 @@ export interface Thought {
 
 export interface Npc {
   thoughts?: Thought[];
+  repayHistory?: { targetId: number; day: number }[];
   isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)
   id: number;
   name: string;
@@ -885,7 +886,7 @@ export interface ChronicleEntry {
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
 export interface Confront {
   targetId: number;
-  why: 'rumor' | 'jealous' | 'revenge' | 'apologize';
+  why: 'rumor' | 'jealous' | 'revenge' | 'apologize' | 'repay';
   rumorId?: number;
   causeId?: number | null; // 기억에서 찾은 원인. null이면 기록이 없는 기억이다
   /** 소문을 거슬러 올라간 횟수 (엉뚱한 사람을 찾아가면 한 칸 더 거슬러 간다) */

@@ -16,6 +16,8 @@ import { stepWorld } from '../src/game/world';
 import { chainOf } from '../src/game/village/chronicle';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { revengeObserver } from '../src/game/village/socialDrama';
+import { repayObserver } from '../src/game/village/repay';
+import { PLAYER_ID } from '../src/game/units/thoughts';
 import { measureChains } from './sim-chains.mjs';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
@@ -23,6 +25,8 @@ const mode = process.argv[5];
 const chainFile = process.argv[7];
 const revengeEvents: Parameters<NonNullable<typeof revengeObserver.record>>[0][] = [];
 if (mode === 'report' && chainFile) revengeObserver.record = (event) => { revengeEvents.push(event); };
+const repayments: Parameters<NonNullable<typeof repayObserver.record>>[0][] = [];
+if (mode === 'report' && chainFile) repayObserver.record = (event) => { repayments.push(event); };
 seedEvents(seed);
 initVillage();
 const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
@@ -86,7 +90,7 @@ if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, populat
   // 집마다 지금 사는 사람의 직업 (money와 같은 순서. 장인 집 돈을 비교할 때 쓴다)
   jobs: houses.map(h => [...new Set(G.npcs.filter(n => n.home === h).map(n => n.job))].join('/')) }));
 else {
-  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body,n.thoughts,n.confront]), G.foes,
+  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body,n.thoughts,n.confront,n.repayHistory]), G.foes,
     houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];
   console.log(createHash('sha256').update(JSON.stringify(state)).digest('hex'));
 }
@@ -120,6 +124,18 @@ if (mode === 'report' && chainFile) {
     }
   }
   const most = [...pairs].sort(([, a], [, b]) => b.confront + b.slander - a.confront - a.slander)[0] ?? null;
+  const repayPairs = new Map<string, number>();
+  for (const event of repayments) {
+    const pair = [event.from, event.to].sort((a, b) => a - b).join('/');
+    repayPairs.set(pair, (repayPairs.get(pair) ?? 0) + 1);
+  }
+  console.log(JSON.stringify({ seed, repayStats: {
+    toNpc: repayments.filter((event) => event.to !== PLAYER_ID).length,
+    toPlayer: repayments.filter((event) => event.to === PLAYER_ID).length,
+    toHungryHouse: repayments.filter((event) => event.hungry).length,
+    relievedHungryHouse: repayments.filter((event) => event.relieved).length,
+    maxPair: Math.max(0, ...repayPairs.values()),
+  } }));
   console.log(JSON.stringify({ seed, revengeStats: {
     maxConfronts: Math.max(0, ...[...pairs.values()].map(({ confront }) => confront)),
     maxActions: most ? most[1].slander + most[1].confront : 0,

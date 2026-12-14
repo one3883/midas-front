@@ -25,6 +25,8 @@ import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle, findPersonalCause } from './chronicle';
+import { awareOf } from './awareness';
+import { addThought, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
@@ -535,6 +537,27 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
   log(`${place}에서 ${fill(chatterSummary[topic], vars)}`, 'chatter');
 }
 
+/** 곳간이나 돈에 들어간 도움은 식구가 함께 받는다. 치료받은 사람의 기억은 가장 강하다. */
+export function recordHouseholdHelp(home: Building, giverId: number, causeId: number, strength = THOUGHT_VALUES.helped[0], patient?: Npc) {
+  const day = dayOf();
+  for (const n of family(home)) {
+    if (n.id === giverId) continue;
+    n.thoughts = addThought(n.thoughts ?? [], {
+      kind: 'helped', targetId: giverId, causeId, day, expires: day + THOUGHT_VALUES.helped[1],
+      strength: patient && n !== patient ? 20 : strength,
+    });
+  }
+}
+
+function recordNeighborAid(a: Npc, b: Npc, item: string) {
+  const event = addChronicle({
+    kind: 'aid', text: `[임시] 이웃 도움 (${a.name} → ${b.name}, ${item})`,
+    who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)],
+    witnessed: !P.gone && awareOf(a.x, a.y, 'sight') === 'seen',
+  });
+  recordHouseholdHelp(b.home, a.id, event.id);
+}
+
 function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
   if (a.home === b.home || !a.home || !b.home) return false;
   const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
@@ -564,6 +587,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
           : `${place}에서 친구 ${b.name}의 집 사정을 듣고 ${cName} 한 자루를 나눠 주었다.`;
       const bMsg = `궁하던 날 ${place}에서 ${J(a.name, '이', '가')} 제 집 ${cName} 자루를 내주어 버틸 수 있었다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      recordNeighborAid(a, b, cName);
       showEncounter(a, b, place, 'food', cName);
       return true;
     }
@@ -573,6 +597,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       const aMsg = `${place}에서 곤란해하는 친구 ${b.name}에게 4닢을 내어주며 체면을 세워 주었다.`;
       const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4닢을 도움받았다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      recordNeighborAid(a, b, '4닢');
       showEncounter(a, b, place, 'money');
       return true;
     }
@@ -594,6 +619,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaB: 14,
         helpedB: true,
       });
+      recordNeighborAid(a, b, cName);
       showEncounter(a, b, place, 'food', cName);
       return true;
     }

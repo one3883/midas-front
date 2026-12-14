@@ -7,11 +7,11 @@ import { fill, J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { ChronicleEntry, DramaKind, Npc, Thought, ThoughtKind } from '../core/types';
-import { B } from '../map/map';
 import { P } from '../player/player';
+import { privateParticipant } from '../village/secrets';
 import { griefText } from './coping';
 import { activeSpeech } from './speech';
-import { strongestThought } from './thoughts';
+import { PLAYER_ID, strongestThought } from './thoughts';
 
 export interface Mood {
   word: string; // 한 단어: 언짢다, 겁에 질렸다 …
@@ -43,16 +43,8 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   oldGrudge: ['[임시] 묵은 앙금', '[임시] {name}에게 묵은 앙금이 있어서', '[임시] 묵은 앙금이 있어서'],
   remorse: ['[임시] 뉘우침', '[임시] {name}에게 먼저 손대서', '[임시] 누군가에게 먼저 손대서'],
   apologyRejected: ['[임시] 씁쓸함', '[임시] {name}에게 사과했으나 거절당해서', '[임시] 사과를 거절당해서'],
+  helped: ['[임시] 고마움', '[임시] {name}에게 도움을 받아서', '[임시] 도움을 받아서'],
 };
-
-function privateParticipant(id: number): boolean {
-  if (G.mysteryEnd !== 'told' && G.mystery?.culpritId === id) return true;
-  const resident = G.npcs.find((other) => other.id === id);
-  return G.secrets.some((secret) => secret.status !== 'reported' && (
-    secret.culpritId === id ||
-    (secret.kind === 'twistedKin' && resident !== undefined && B[secret.houseIdx] === resident.home)
-  ));
-}
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));
 const knownEvent = (entry: ChronicleEntry) => !!(entry.playerHeard || entry.playerWitnessed);
@@ -77,7 +69,7 @@ function thoughtMood(n: Npc, day: number): Mood | null {
   const entry = thoughtSource(thought);
   const known = entry && knownEvent(entry) && entry.who.includes(thought.targetId);
   const [word, named, anonymous] = THOUGHT_MOOD[thought.kind];
-  const name = thought.targetId === -1 ? P.name : known ? nameOf(thought.targetId) : undefined;
+  const name = thought.targetId === PLAYER_ID ? P.name : known ? nameOf(thought.targetId) : undefined;
   return { word, why: name && name !== '누군가' ? fill(named, { name }) : anonymous };
 }
 

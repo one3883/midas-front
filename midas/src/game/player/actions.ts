@@ -33,7 +33,8 @@ import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/aware
 import { addBond } from '../units/relations';
 import { npcAt } from '../units/occupancy';
 import { skipJail } from '../village/federation';
-import { recordPlayerBond } from '../village/lifeStories';
+import { recordHouseholdHelp, recordPlayerBond } from '../village/lifeStories';
+import { PLAYER_ID } from '../units/thoughts';
 import { addChronicle, findRecentChronicle, hungerCause, pendingTheftLoss } from '../village/chronicle';
 import { setCallback } from '../village/callbacks';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
@@ -1077,10 +1078,11 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         for (const m of family(h)) addBond(m, 12);
         recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
         setCallback(n, 'coldHelp');
-        addChronicle({
+        const aid = addChronicle({
           kind: 'aid', text: `[임시] 보온석 대납: ${P.name} → ${n.name}`,
           who: [n.id], houses: [houseIdx], causeId: cause?.id,
         });
+        recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
         rumorOf('playerPaidStone', { player: P.name, who: n.name });
       },
@@ -1100,10 +1102,11 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
           : `[임시] 굶는 집에 20닢 도움: ${P.name} → ${n.name}`;
         recordPlayerBond(n, loss ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
         setCallback(n, 'moneyHelp');
-        addChronicle({
+        const aid = addChronicle({
           kind: 'aid', text: memory, who: [n.id], houses: [houseIdx],
           causeId: (loss ?? hungerCause(h))?.id,
         });
+        recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(loss ? memory : `${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
         rumorOf('playerGaveMoney', { player: P.name, who: n.name });
       },
@@ -1132,13 +1135,14 @@ function sponsorInjury(n: Npc) {
   recordPlayerBond(n, `몸싸움으로 다쳐 일손을 놓았을 때 ${J(P.name, '이', '가')} 치료비를 대신 내 주었다.`, undefined, true);
   setCallback(n, 'injuryAid'); // 2~5일 뒤 다 나은 몸으로 먼저 그 일을 꺼낸다 (회복은 길어야 이틀)
   const injury = findRecentChronicle(['injury'], (e) => e.who.includes(n.id), Infinity);
-  addChronicle({
+  const aid = addChronicle({
     kind: 'aid',
     text: `${J(P.name, '이', '가')} 몸싸움에서 다친 ${n.name}의 치료비를 대신 치렀다.`,
     who: [n.id],
     houses: [B.indexOf(n.home)],
     causeId: injury?.id,
   });
+  recordHouseholdHelp(n.home, PLAYER_ID, aid.id, 50, n);
   log(`${n.name}의 부상 치료비 ${INJURY_FEE}닢을 의원에게 대신 치러 주었다.`);
   choose('“치료비까지 내 주다니… 이 빚은 잊지 않을게. 얼른 추스르고 일터로 돌아가야지.”', [{ label: '그만 간다', fn: () => {} }], n);
 }

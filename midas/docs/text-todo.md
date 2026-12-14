@@ -17,6 +17,10 @@
 
 ## 남은 문장
 
+- 인물 카드 `units/mood.ts THOUGHT_MOOD.helped`: 도움을 받아 고마운 기분 낱말, 도움 준 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
+- 주민 보답 `village/repay.ts`, `village/socialDrama.ts`: 찾아가는 일과 1줄, 물건이나 돈을 건넨 연대기, 주인공이 비웠을 때 집 문 앞에 음식을 둔 연대기, 거짓 소문 반박을 한 보답의 설명. 연대기는 주는 사람·받는 사람·품목을 쓴다.
+- 주민이 남에게 준 도움 연대기 `village/lifeStories.ts recordNeighborAid`, `village/tradeEconomy.ts doctorTreatDowned`: 곡식, 4닢, 의원이 깎아 준 약값. 주는 사람과 받는 사람을 넣는다.
+
 - 몸싸움 뒤 사과 `village/socialDrama.ts`: 이동 일과 1줄, 사과하는 사람의 말 1줄, 받아들이거나 물리치는 말 각 1줄. 수락·거절 연대기 각 1줄도 필요하며, 사과하는 사람과 받는 사람의 이름을 넣는다.
 - 인물 카드 `units/mood.ts THOUGHT_MOOD.brawl`: 몸싸움의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 인물 카드 `THOUGHT_MOOD.injury`: 싸워 다친 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.

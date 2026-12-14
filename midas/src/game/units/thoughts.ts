@@ -1,6 +1,7 @@
 import type { Npc, Thought, ThoughtKind } from '../core/types';
 
 export const THOUGHT_LIMIT = 16;
+export const PLAYER_ID = -1;
 const STACK_SCALE = [1, 0.5, 0.25];
 
 export const thoughtStrength = (thought: Thought, day: number) =>
@@ -48,7 +49,7 @@ export function addThought(thoughts: readonly Thought[], thought: Thought): Thou
   return next;
 }
 
-/** 겁은 원한에 섞지 않는다. 화해와 사과의 몫은 행동이 막힌 원인을 확인할 때도 쓴다. */
+/** 겁·뉘우침·받은 도움은 따로 센다. 보답은 도움과 원한을 합쳐 읽는다. */
 export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, day: number) {
   let sum = 0;
   let fear = 0;
@@ -58,6 +59,8 @@ export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, da
   let strongestRepair: Thought | undefined;
   let remorse = 0;
   let strongestRemorse: Thought | undefined;
+  let helped = 0;
+  let strongestHelp: Thought | undefined;
   for (const thought of thoughts) {
     if (thought.targetId !== targetId) continue;
     const strength = thoughtStrength(thought, day);
@@ -70,6 +73,11 @@ export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, da
       fear -= strength;
       continue;
     }
+    if (thought.kind === 'helped') {
+      helped += strength;
+      if (strength > (strongestHelp ? thoughtStrength(strongestHelp, day) : 0)) strongestHelp = thought;
+      continue;
+    }
     sum += strength;
     if (Math.abs(strength) > (strongest ? Math.abs(thoughtStrength(strongest, day)) : 0)) strongest = thought;
     if (strength < (grudge ? thoughtStrength(grudge, day) : 0)) grudge = thought;
@@ -78,7 +86,7 @@ export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, da
       if (strength > (strongestRepair ? thoughtStrength(strongestRepair, day) : 0)) strongestRepair = thought;
     }
   }
-  return { sum, fear, strongest, grudge, repair, strongestRepair, remorse, strongestRemorse };
+  return { sum, fear, strongest, grudge, repair, strongestRepair, remorse, strongestRemorse, helped, strongestHelp };
 }
 
 export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, days: number]> = {
@@ -92,6 +100,7 @@ export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, day
   oldGrudge: [-34, 10],
   remorse: [40, 8],
   apologyRejected: [-12, 4],
+  helped: [44, 14],
 };
 
 /** 새 저장의 빈 목록과 목록 자체가 없었던 v15를 구분해 한 번만 옮긴다. */

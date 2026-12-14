@@ -17,7 +17,7 @@ import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
 import { isInjured } from '../units/body';
-import { addThought, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
 import {
@@ -34,6 +34,7 @@ import { addChronicle, findRecentDispute } from './chronicle';
 import { awareOf } from './awareness';
 import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, reportSecretToCaptain, secretHouseLabel } from './secrets';
+import { canContinueRepayment, deliverRepayment, stepPlayerRepayment } from './repay';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
   if (n.dramaTraumaDay !== d) {
@@ -534,7 +535,7 @@ function remorseAfterBrawl(actor: Npc, target: Npc, injured: boolean, day: numbe
 }
 
 const APOLOGY_THRESHOLD = 25;
-const REFUSE_APOLOGY = -80;
+const REFUSE_APOLOGY = -60;
 const FIGHT_APOLOGY_STRENGTH = 56;
 
 function apologyImpulse(n: Npc, targetId: number, day: number) {
@@ -598,10 +599,13 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   const c = n.confront;
   if (!c) return false;
   const target = npcById(c.targetId);
+  const repay = c.why === 'repay';
+  const toPlayer = repay && c.targetId === PLAYER_ID;
   const h = hourOf();
-  if (!target || G.mins > c.until || (c.why === 'apologize' && !apologyImpulse(n, c.targetId, dayOf()))) {
+  if ((!target && !toPlayer) || G.mins > c.until || (repay && !canContinueRepayment(n, c.targetId)) ||
+      (c.why === 'apologize' && !apologyImpulse(n, c.targetId, dayOf()))) {
     n.confront = undefined;
-    if (c.why === 'apologize' && n.key === 'confront') {
+    if ((repay || c.why === 'apologize') && n.key === 'confront') {
       n.key = null;
       n.path = [];
     }
@@ -609,22 +613,26 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   }
   const injured = isInjured(n, G.mins);
   if (injured || !canSocializeNow(n) || h < 6 || h >= 22) {
-    if (!injured && c.why !== 'revenge' && c.why !== 'apologize') n.confront = undefined;
+    if (!injured && !repay && c.why !== 'revenge' && c.why !== 'apologize') n.confront = undefined;
     else if (n.key === 'confront') {
       n.key = null;
       n.path = [];
     }
     return false;
   }
-  if (!canSocializeNow(target) || !reachable(n, target)) return false; // 상대가 자거나 집 안이면 하던 일을 하며 기다린다
+  if (toPlayer) return stepPlayerRepayment(n, stepTo);
+  if (!target || !canSocializeNow(target) || !reachable(n, target)) return false; // 상대가 자거나 집 안이면 하던 일을 하며 기다린다
   if (cheb(n, target) <= 1 && bidA[I(n.x, n.y)] === bidA[I(target.x, target.y)]) {
     n.confront = undefined;
     n.path = [];
-    resolveConfront(n, target, c);
+    if (repay) {
+      deliverRepayment(n, target.id, c.causeId);
+      n.key = null;
+    } else resolveConfront(n, target, c);
     return true;
   }
   n.key = 'confront';
-  n.label = c.why === 'apologize' ? '[임시] 사과하러 간다' : c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
+  n.label = repay ? '[임시] 보답하러 간다' : c.why === 'apologize' ? '[임시] 사과하러 간다' : c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
   if (!n.path.length || G.tick % 4 === 0) {
     const pth = bfs(n.x, n.y, target.x, target.y) ?? [];
     pth.pop(); // 상대 바로 앞에서 멈춘다
