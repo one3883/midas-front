@@ -17,6 +17,10 @@
 
 ## 남은 문장
 
+- 도둑이 들키지 않고 돌아간 뒤의 피해 연대기 `village/economy.ts storeAtHomeSpot`: 누가 훔쳤는지 밝히지 않고 피해 집 호칭과 건물 이름을 전한다. 식구 대화와 아침 소식에도 쓰이는 한 문장.
+- 집안 도움 대화 `player/actions.ts openHouseholdHelp`: 한 끼 거른 집의 짧은 형편 설명과 도둑질 피해 집에 기존 20닢을 보태는 선택지.
+- 집안 도움 연대기 4줄 `village/gifts.ts giveGift`, `player/actions.ts openHouseholdHelp`: 먹을 것(품목 이름), 보온석 대납, 굶는 집에 20닢, 도둑질 피해 집에 20닢. 주인공과 받는 식구의 이름이 들어간다. 도둑질 피해 도움 줄은 인연 기억과 즉시 기록에도 쓰인다.
+
 - 쇠뇌 팔·화포 팔 기술 설명 `battle/engine.ts HERO_SKILLS` (`limbBolt`·`limbCannon` `desc`): 지금 자리표시 "원거리 화살 한 발, 쏜 뒤 한 턴 장전" / "앞 범위를 터뜨린다. 소리가 커서 둘레가 알아챈다". 다른 기술 설명처럼 한 문장, 마침표로 끝.
 - 대치 전투에서 팔 의수 공격을 못 쓰는 이유 `battle/engine.ts heroActions` (버튼 아래 짧은 말 4개): 의수가 부서졌을 때 / 내구도가 0이라 멈췄을 때 / 화살·화약이 없을 때 / 쏜 바로 다음 차례(장전 중)
 - 대치 전투 중 의수가 다 닳아 멈출 때 외침 `battle/engine.ts` (`call`, 나쁜 일): "의수가 닳아 멈췄다"
@@ -31,6 +35,8 @@
 - 대치 전투 마을 사람 적 기술 `battle/engine.ts`: `KING_MOVES` (`pSlash`~`pBite` 11개 `tell`), `OPENING_MOVES` (`pCleave`·`pStone`의 `act`/`whiff`/`gap`), `kingTurn` (`pSlash`·`pThrust`·`pLunge`·`pSpear`·`pBow`·`pBracelet`·`pWand`·`pFrost`·`pBite` 행동 줄), `damageKing` 문턱 버티기 알람(`{name} 버텼다`), `heroActions` `surrender` 사람 적 설명
 - 대치 전투 끝 카드(마을 사람) `battle/view.ts OUTCOME.person` & `showEnd`: `title` 4개(`win`/`subdued`/`calm`/`fled`), `world` 4줄, `arena` 4줄, `showEnd` 내 `foe.person` `surrender`/`bond`/`gearEnd`/`deal` 줄
 - 마을 사람과 대치 시작·생포 기록 `combat/duel.ts`: `startDuel` `opening.person` 1줄, `applyPerson` 힘 조절 기절 제압 1줄
+- 치료비 대납 뒤 기억 `data/dialogue/care.json callback.injuryAid` 4줄 정도: 몸싸움으로 다쳐 누웠을 때 주인공이 치료비를 대신 내 줬고, 2~5일 뒤 다 나아 일하러 나온 그 사람이 먼저 꺼내는 말. `{days}`(며칠 전)를 쓰는 줄과 안 쓰는 줄을 섞는다. 같은 묶음의 `revived`·`moneyHelp` 줄과 같은 꼴
+- 몸싸움 소문에 붙는 다친 사람 `village/socialDrama.ts playConflict` (`hurtNote`): 소문 끝에 붙는 한마디. 다친 사람이 한 명(`{name}`)일 때와 둘(`{name}`·`{other}`)일 때. 예: "…{name}은 얻어맞고 집에 누웠다더라."
 
 ## 채운 문장
 

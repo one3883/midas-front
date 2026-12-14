@@ -280,7 +280,10 @@ export function initEconomy() {
   G.econInit = true;
   seedArtisanStock(true);
 
-  for (const h of B) delete h.hungerSince;
+  for (const h of B) {
+    delete h.hungerSince;
+    delete h.stonePaidDay;
+  }
   for (const h of houses) ensureHouseFields(h);
   ensureHouseFields(hideout);
   ensureHouseFields(parentsH);
@@ -1372,6 +1375,7 @@ export function releaseHouseEconomy(h: Building) {
   const idx = B.indexOf(h);
   if (idx < 0) return;
   delete h.hungerSince;
+  delete h.stonePaidDay;
   for (const job of G.laborJobs.slice()) {
     if (job.employerIdx === idx) closeLaborJob(job);
   }

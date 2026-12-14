@@ -156,6 +156,7 @@ export interface Building {
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   hungerSince?: number; // 이번 굶주림이 연대기에 오른 날
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
+  stonePaidDay?: number; // 주인공이 보온석 값을 대신 낸 밤
   coldNights?: number; // 보온석 없이 보낸 밤 수
   lastName?: string; // 식구가 다 없어진 뒤 부를 이름
   beds?: Pos[];
@@ -777,7 +778,7 @@ export interface VillageSecret {
 }
 
 /** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
-export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived';
+export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived' | 'injuryAid';
 export interface NpcCallback {
   kind: CallbackKind;
   item?: string; // 물건 id (선물·저녁·먹을 것)

@@ -10,6 +10,7 @@ import { hash01, rpick } from '../core/random';
 import { P } from '../player/player';
 import { countItem, ITEM_NAMES, removeItem } from '../player/inventory';
 import { CROPS, CROP_IDS } from '../map/crops';
+import { B } from '../map/map';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, KnownTaste, Npc } from '../core/types';
 import { addBond } from '../units/relations';
@@ -23,6 +24,7 @@ import { rumor } from './rumor';
 import { setCallback } from './callbacks';
 import { FLOWER_ITEMS } from '../rules/gathering';
 import { gruffGiftLine } from './quirks';
+import { addChronicle, hungerCause } from './chronicle';
 
 export type Tone = 'blunt' | 'plain' | 'warm';
 export type TasteKind = 'loved' | 'liked' | 'neutral' | 'disliked';
@@ -173,10 +175,18 @@ export function giveGift(n: Npc, id: string): string | null {
 
   const name = itemName(id);
   if (r.needed) {
+    const cause = hungerCause(h);
     h.hunger = Math.max(0, h.hunger - 1);
     if (h.hunger === 0) delete h.hungerSince;
     for (const m of family(h)) if (m !== n) addBond(m, Math.max(1, Math.round(r.value / 2)));
     recordPlayerBond(n, `굶주리던 날 ${J(P.name, '에게', '에게')} ${J(name, '을', '를')} 받아 한숨 돌렸다.`, undefined, true);
+    if (h !== P.home && !h.visitor) {
+      addChronicle({
+        kind: 'aid',
+        text: `[임시] 굶는 집에 먹을 것 도움: ${P.name} → ${n.name} (${name})`,
+        who: [n.id], houses: [B.indexOf(h)], causeId: cause?.id,
+      });
+    }
     rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`);
   }
   if (isFood(id) || GOODS[id]) refreshVillageShortages();

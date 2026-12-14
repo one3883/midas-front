@@ -99,7 +99,7 @@ import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepR
 import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { DOWNED_DAYS, finishTransform, settle, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
+import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -120,7 +120,7 @@ import { emitSlander, emitWitnessedRumor, idleRumor, morningGossipFor, notePlaye
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
-import { addChronicle, chainOf, chronicleLines, findTheftCause, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
+import { addChronicle, chainOf, chronicleLines, findTheftCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
@@ -3179,6 +3179,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(injuries.map((e) => e.who), [[target.id], [actor.id]]);
   assert.ok(injuries.every((e) => e.causeId === brawl.id));
   assert.deepEqual(injuries[0].houses, [B.indexOf(target.home)]);
+  // 몸싸움 소문에 다쳐 누운 사람 이름이 붙어, 들은 주인공이 찾아갈 사람을 안다
+  const brawlRumor = G.rumorFeed.find((r) => r.topic === 'brawl' && r.actorId === actor.id)!;
+  assert.ok(brawlRumor.t.includes(`다쳐 누운 사람: ${target.name}, ${actor.name}`), brawlRumor.t);
 
   saveGame();
   loadGame();
@@ -3360,6 +3363,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(aid?.houses, houses);
   assert.equal(frontChoiceLabels().length, 1);
   leavePatientTalk(1);
+  // 다 나은 뒤(2~5일 뒤) 그 사람이 먼저 치료비 이야기를 꺼낸다
+  const aidCallback = patient.callback!;
+  assert.equal(aidCallback.kind, 'injuryAid');
+  assert.ok(aidCallback.after >= dayOf() + 2 && aidCallback.after * 1440 >= patient.injuredUntil!);
+  assert.equal(takeCallbackLine(patient), null, '나은 뒤에야 꺼낸다');
+  const aidMins = G.mins;
+  G.mins = aidCallback.after * 1440 + 9 * 60;
+  assert.ok(takeCallbackLine(patient)?.includes('치료비 대납 고마움'));
+  G.mins = aidMins;
 
   G.mins = dayOf() * 1440 + 21 * 60;
   settle();
@@ -3418,6 +3430,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const caught = G.chronicle.at(-1)!;
   assert.equal(caught.kind, 'theft');
   assert.deepEqual(chainOf(caught).map((e) => e.id), [brawl.id, injury.id, hunger.id, caught.id]);
+  assert.ok(!G.chronicle.some((e) => e.kind === 'theftLoss'), '적발해서 장물을 돌려준 사건에는 피해 지원이 열리지 않는다');
 
   G.mins += 1440;
   dinner(false);
@@ -3450,6 +3463,186 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.mins += 1440;
   addChronicle({ kind: 'hunger', text: 'later hunger', houses: [homeIdx] });
   assert.equal(findTheftCause(homeIdx)?.id, arrears.id);
+}
+
+// 47.3a 집안 소식 → 식구 대화 → 도움 → 연대기와 기억
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = false;
+  P.form = 'human';
+  G.mysteryEnd = 'silent';
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const home = smith.home;
+  const houseIdx = B.indexOf(home);
+  const thief = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.home.warp && n.job === '농부')!;
+  const neighbor = G.npcs.find((n) => n.home !== home && n.home !== thief.home && n.home !== P.home)!;
+  const speakToSmith = () => {
+    [smith.x, smith.y] = outsideOf(home);
+    [P.x, P.y] = [smith.x, smith.y];
+    smith.key = 'work';
+    G.sel = smith;
+    talk();
+  };
+  const pick = (label: string) => {
+    const labels = frontChoiceLabels();
+    const index = labels.findIndex((line) => line.includes(label));
+    assert.ok(index >= 0, labels.join(' | '));
+    for (let i = 0; i < 4; i++) dialogKey('Escape');
+    const page = labels.length > 5 ? Math.floor(index / 4) : 0;
+    for (let i = 0; i < page; i++) dialogKey('5');
+    dialogKey(String(index - page * 4 + 1));
+  };
+  const hear = (event: NonNullable<ReturnType<typeof morningGossipFor>>['chronicle']) => {
+    const gossip = morningGossipFor(neighbor);
+    assert.ok(gossip && event);
+    assert.equal(gossip.chronicle, event);
+    assert.ok(gossip.text.includes(smith.name));
+    assert.notEqual(morningGossipFor(smith)?.chronicle, event, '식구는 자기 집 일을 남의 소문으로 말하지 않는다');
+    notePlayerHeard(gossip, neighbor);
+    assert.ok(event.playerHeard);
+  };
+  const later = (kind: string, text: RegExp) => {
+    const callback = smith.callback!;
+    assert.equal(callback?.kind, kind);
+    assert.ok(callback.after - callback.day >= 2 && callback.after - callback.day <= 5);
+    assert.equal(takeCallbackLine(smith), null);
+    G.mins = callback.after * 1440 + 9 * 60;
+    assert.match(talkLine(smith) ?? '', text);
+    assert.equal(takeCallbackLine(smith), null);
+  };
+
+  G.mins = 10 * 1440 + 21 * 60;
+  home.hunger = 1;
+  home.goods = {};
+  home.pantry = {};
+  home.mealCredit = 0;
+  settle();
+  const hunger = G.chronicle.find((e) => e.kind === 'hunger' && e.houses.includes(houseIdx))!;
+  G.mins = 11 * 1440 + 8 * 60;
+  addChronicle({ kind: 'other', text: 'newer ordinary news' });
+  hear(hunger);
+  home.hunger = 1; // 한 끼를 다시 먹었어도 형편이 완전히 풀리기 전에는 식량을 건넬 수 있다.
+  P.inv = [{ id: 'bread', n: 1 }];
+  speakToSmith();
+  assert.ok(!frontChoiceLabels().includes('20닢을 쥐여준다'));
+  pick('먹을 것을 건넨다');
+  pick('빵');
+  pick('고개를 끄덕인다');
+  assert.equal(dialogOpen(), false);
+  assert.equal(home.hunger, 0);
+  assert.equal(home.goods?.bread, 1);
+  assert.equal(G.chronicle.at(-1)?.kind, 'aid');
+  assert.equal(G.chronicle.at(-1)?.causeId, hunger.id);
+  later('hungerHelp', /빵/);
+
+  G.mins = 30 * 1440 + 21 * 60;
+  home.money = 0;
+  home.mealCredit = dailyMealsOf(home);
+  settle();
+  const arrears = G.chronicle.find((e) => e.kind === 'noStone' && e.houses.includes(houseIdx))!;
+  G.mins = 31 * 1440 + 8 * 60;
+  addChronicle({ kind: 'other', text: 'newer winter news' });
+  assert.equal(!!home.noStone, true);
+  // 결산 때 생긴 다른 체납 소식이 있더라도 이 집의 소식이 경쟁할 수 있다.
+  for (const e of G.chronicle.filter((e) => e.kind === 'noStone' && e !== arrears)) e.playerHeard = { day: dayOf() };
+  hear(arrears);
+  G.money = G.stonePrice - 1;
+  speakToSmith();
+  pick('보온석 값 대신 내주기');
+  assert.equal(home.noStone, true);
+  pick('다른 이야기를 한다');
+  assert.ok(frontChoiceLabels().some((line) => line.includes('대장간 거래 장부')));
+  pick('그만 간다');
+  G.money = G.stonePrice;
+  speakToSmith();
+  pick('보온석 값 대신 내주기');
+  assert.equal(G.money, 0);
+  assert.equal(home.noStone, false);
+  assert.equal(home.coldNights, 0);
+  assert.equal(G.chronicle.at(-1)?.causeId, arrears.id);
+  G.mins = 31 * 1440 + 21 * 60;
+  settle();
+  assert.equal(home.noStone, false, '아침에 대신 낸 보온석 값은 저녁 결산을 지나 그 밤에 쓰인다');
+  assert.equal(home.money, 0);
+  later('coldHelp', /보온석|돌/);
+
+  // 들키지 않은 도둑질은 피해 집을 알려 주되 범인과 범인의 형편을 밝히지 않는다.
+  G.mins = 38 * 1440 + 2 * 60;
+  const thiefHomeIdx = B.indexOf(thief.home);
+  const hiddenCause = addChronicle({ kind: 'hunger', text: 'private test cause', houses: [thiefHomeIdx] });
+  assert.equal(findTheftCause(thiefHomeIdx), hiddenCause);
+  home.money = 0;
+  home.hunger = 0;
+  [thief.x, thief.y] = firstOpenFloor(thief.home);
+  thief.theft = { victimIdx: houseIdx, phase: 'return', startedAt: G.mins, caught: false, cash: 4 };
+  const beforeLogs = logLines.length;
+  for (let i = 0; i < 40 && thief.theft; i++) stepTheft(thief, stepCell);
+  assert.equal(thief.theft, null);
+  assert.equal(logLines.length, beforeLogs);
+  const loss = G.chronicle.at(-1)!;
+  assert.equal(loss.kind, 'theftLoss');
+  assert.deepEqual(loss.houses, [houseIdx]);
+  assert.deepEqual(loss.who, []);
+  assert.equal(loss.causeId, undefined);
+  assert.ok(!loss.text.includes(thief.name));
+  const feed = G.rumorFeed.at(-1)!;
+  assert.equal(feed.houseIdx, houseIdx);
+  assert.ok(!feed.heardBy.includes(thief.id) && !feed.t.includes(thief.name));
+  G.mins = (loss.day + 2) * 1440 + 23 * 60 + 59;
+  assert.equal(pendingTheftLoss(home), loss);
+  G.mins++;
+  assert.equal(pendingTheftLoss(home), undefined, '도둑질 피해 지원은 모레 자정에 닫힌다');
+  G.mins = 38 * 1440 + 8 * 60;
+  hear(loss);
+  G.money = 40;
+  speakToSmith();
+  pick('도둑질 피해에 20닢');
+  assert.equal(home.money, 20);
+  assert.equal(G.money, 20);
+  const aid = G.chronicle.at(-1)!;
+  assert.deepEqual(chainOf(aid).map((e) => e.id), [loss.id, aid.id]);
+  saveGame();
+  loadGame();
+  assert.equal(G.chronicle.find((e) => e.id === loss.id)?.playerHeard?.from, neighbor.id);
+  assert.equal(G.npcs.find((n) => n.id === smith.id)?.callback?.kind, 'moneyHelp');
+  const restoredSmith = G.npcs.find((n) => n.id === smith.id)!;
+  G.sel = restoredSmith;
+  talk();
+  assert.ok(!frontChoiceLabels().some((line) => line.includes('도둑질 피해에 20닢')), '불러온 뒤에도 같은 피해에 거듭 내지 않는다');
+  pick('그만 간다');
+  const reaction = restoredSmith.callback!;
+  assert.ok(reaction.after - reaction.day >= 2 && reaction.after - reaction.day <= 5);
+  assert.equal(takeCallbackLine(restoredSmith), null);
+  G.mins = reaction.after * 1440 + 9 * 60;
+  assert.match(talkLine(restoredSmith) ?? '', /20닢/);
+  assert.equal(takeCallbackLine(restoredSmith), null);
+}
+
+// 47.3a-2 추위가 닥친 뒤에 대신 치른 보온석 값은 다음 밤까지 저장한다.
+{
+  initVillage();
+  G.mins = 30 * 1440 + 23 * 60;
+  const home = G.npcs.find((n) => n.job === '대장장이')!.home;
+  home.noStone = true;
+  home.coldNights = 1;
+  home.money = G.stonePrice;
+  G.money = G.stonePrice;
+  assert.equal(sponsorWarmth(home), true);
+  assert.equal(sponsorWarmth(home), false);
+  assert.equal(home.stonePaidDay, 31);
+  saveGame();
+  loadGame();
+  assert.equal(home.stonePaidDay, 31);
+  G.mins = 31 * 1440 + 21 * 60;
+  settle();
+  assert.equal(home.noStone, false);
+  assert.equal(home.money, G.stonePrice, '이미 대납한 밤에는 집에서 같은 값을 다시 내지 않는다');
+  G.mins += 1440;
+  settle();
+  assert.equal(home.stonePaidDay, undefined);
+  assert.equal(home.money, 0, '그다음 밤부터는 원래대로 결산한다');
 }
 
 // 47.3b 굶주림 끝에 몸을 내놓은 일(강꾼이 되기·팔 팔기)도 연대기에 남고 그 집의 굶주림에 이어진다
