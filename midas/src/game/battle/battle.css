@@ -83,6 +83,9 @@
 .bt-stage.cine .bt-slots { opacity: 0; }
 
 .bt-fig { position: absolute; bottom: 14%; translate: -50% 0; transition: left .34s cubic-bezier(.3,.7,.3,1), transform .26s cubic-bezier(.2,.8,.3,1.25); }
+.bt-fig button.bt-body { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.bt-fig .bt-body:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: .4cqh; }
+.bt-fig.inspected .bt-plate .bt-bar { outline: 1px solid var(--gold-hi); outline-offset: 2px; }
 .bt-hero { height: 76%; left: 31cqw; z-index: 2; }
 .bt-hero[data-slot='1'] { left: 41cqw; }
 .bt-hero[data-slot='3'] { left: 21cqw; }
@@ -291,7 +294,7 @@
 
 /* ───────── 아래 액자 판 ───────── */
 .bt-hud {
-  position: absolute; inset: 66% 0 0 0; display: grid; grid-template-columns: 25% 47% 28%; padding: .8cqh .6cqw;
+  position: absolute; inset: 66% 0 0 0; display: grid; grid-template-columns: minmax(0, 25fr) minmax(0, 47fr) minmax(0, 28fr); padding: .8cqh .6cqw;
   gap: .6cqw;
   background:
     radial-gradient(ellipse at 50% 0%, #3a2a1a55, transparent 70%),
@@ -308,6 +311,14 @@
 }
 .bt-hud > section::before { left: -2px; top: -2px; border-right: 0; border-bottom: 0; }
 .bt-hud > section::after { right: -2px; bottom: -2px; border-left: 0; border-top: 0; }
+.bt-me, .bt-foe { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.bt-party-info:not([hidden]) { display: flex; gap: .5cqw; margin-bottom: .55cqh; }
+.bt-party-info button {
+  flex: 1; min-height: max(3cqh, 24px); border: 1px solid var(--frame); background: #ffffff08; cursor: pointer;
+  font-size: 1.6cqh;
+}
+.bt-party-info button[aria-pressed='true'] { border-color: var(--gold-hi); color: var(--gold-hi); background: #d9b97320; }
+.bt-party-info button:focus-visible { outline: 2px solid var(--gold-hi); }
 
 .bt-who { display: grid; grid-template-columns: 11cqh 1fr; gap: .9cqw; align-items: start; }
 .bt-portrait {
@@ -338,11 +349,12 @@
 .bt-bar.hp.low i { background: linear-gradient(#e0473a, #8e1812); }
 
 .bt-parts { display: grid; gap: .3cqh; margin-top: .9cqh; }
-.bt-part { display: grid; grid-template-columns: 4.6cqw 1fr 3cqw; align-items: center; gap: .5cqw; font-size: 1.7cqh; color: var(--paper); }
-.bt-part b { font-weight: 400; color: var(--dim); text-align: right; font-size: 1.55cqh; }
+.bt-part { display: grid; grid-template-columns: 4.6cqw minmax(0, 1fr) 3cqw 3.3cqw; align-items: center; gap: .5cqw; font-size: 1.7cqh; color: var(--paper); }
+.bt-part b, .bt-part > small { font-weight: 400; color: var(--dim); text-align: right; font-size: 1.55cqh; white-space: nowrap; }
+.bt-part b { font-variant-numeric: tabular-nums; }
 .bt-part.broken span { color: var(--bad); text-decoration: line-through; }
 .bt-parts.aim .bt-part {
-  grid-template-columns: 4.6cqw 1fr 4.4cqw 3cqw; border: 1px solid #ffffff12; background: #ffffff05; padding: .2cqh .5cqw;
+  grid-template-columns: 4.6cqw minmax(0, 1fr) 3cqw 3.3cqw 2.8cqw; border: 1px solid #ffffff12; background: #ffffff05; padding: .2cqh .5cqw;
   font-size: 1.7cqh; text-align: left; cursor: pointer;
 }
 .bt-parts.aim .bt-part u { text-decoration: none; color: var(--gold-hi); font-size: 1.6cqh; text-align: right; font-weight: 700; }

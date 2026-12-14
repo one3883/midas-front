@@ -72,6 +72,7 @@ import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageS
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, combatSides, doAttack, endCombat, hit, startCombat } from '../src/game/combat/combat';
+import { combatClick } from '../src/game/combat/combatInput';
 import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelPack, duelTarget, setDuelKinds, setDuelView, startDuel } from '../src/game/combat/duel';
 import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
@@ -2915,6 +2916,20 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(CB.fighters.some((f) => f.ref === dolphin && f.side === 'p'), '돌고래가 우리 편으로 끼어들어야 함');
   assert.ok(!CB.fighters.some((f) => f.side === 'p' && !f.isP && !f.isFoe), '마을 사람은 물속 싸움에 끼어들지 않아야 함');
   assert.ok(!attacksOf(CB.pc).some((a) => a.n === '활 쏘기'), '헤엄치는 중에는 활을 쏠 수 없어야 함');
+  const oldBusy = CB.busy;
+  const oldTurn = CB.turn;
+  const oldPending = CB.pending;
+  const oldDolphinPos = [dolphin.x, dolphin.y] as const;
+  CB.busy = true;
+  dolphin.x = shark.x + 1; // 차례 시작 때 이동한 두 전투원의 검사 좌표를 구분한다
+  combatClick(shark.x, shark.y);
+  assert.equal(CB.inspected?.ref, shark, '적 차례에도 적 정보를 고를 수 있다');
+  combatClick(dolphin.x, dolphin.y);
+  assert.equal(CB.inspected?.ref, dolphin, '같은 편의 정보도 볼 수 있다');
+  assert.equal(CB.turn, oldTurn, '전투원을 확인해도 차례가 지나지 않는다');
+  assert.equal(CB.pending, oldPending, '전투원을 확인해도 고른 행동이 그대로다');
+  CB.busy = oldBusy;
+  [dolphin.x, dolphin.y] = oldDolphinPos;
   P.x = shoreNext[0];
   P.y = shoreNext[1];
   assert.equal(checkEnd(), true, '뭍으로 올라서면 물속 것들과의 싸움이 끝나야 함');

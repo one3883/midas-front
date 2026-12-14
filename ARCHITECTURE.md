@@ -4,6 +4,8 @@
 
 `duelOptions`는 전투 중 팔 굳히기에 쓸 재질·숙련도·위험도도 넘긴다. 엔진이 빛나는 팔과 막기 횟수, 판의 난수 판정을 관리한다. `applyDuel`은 끝까지 굳은 팔을 기존 `P.body.trans`에 반영한다. 뒤틀림이 나면 `finishDuel`이 대치 화면을 닫은 뒤 `player/transform.ts twistPlayer`를 부른다.
 
+전투원 정보는 대치에서 `battle/view.ts`가 왼쪽에 고른 주인공·동료를 표시하고, 오른쪽에는 기존 `Battle.target`의 적을 표시한다. 지도 전투에서는 `combat/combatInput.ts combatClick`이 `CB.inspected`에 고른 전투원을 두고 `ui/hud.ts`가 카드와 상세 기록을 연다. 정보 선택은 저장에 넣지 않는다.
+
 ## 기능별 코드 지도
 
 기능을 추가하거나 옮길 때는 담당 파일과 호출 경로를 이 지도에 함께 반영한다. 구조 변경에 관한 문서는 이 파일 한 곳에서 관리한다.
