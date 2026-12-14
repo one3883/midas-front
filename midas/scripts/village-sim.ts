@@ -15,10 +15,14 @@ import { verifyFarm } from './verify-farm';
 import { stepWorld } from '../src/game/world';
 import { chainOf } from '../src/game/village/chronicle';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
+import { revengeObserver } from '../src/game/village/socialDrama';
 import { measureChains } from './sim-chains.mjs';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
+const chainFile = process.argv[7];
+const revengeEvents: Parameters<NonNullable<typeof revengeObserver.record>>[0][] = [];
+if (mode === 'report' && chainFile) revengeObserver.record = (event) => { revengeEvents.push(event); };
 seedEvents(seed);
 initVillage();
 const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
@@ -82,13 +86,41 @@ if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, populat
   // 집마다 지금 사는 사람의 직업 (money와 같은 순서. 장인 집 돈을 비교할 때 쓴다)
   jobs: houses.map(h => [...new Set(G.npcs.filter(n => n.home === h).map(n => n.job))].join('/')) }));
 else {
-  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body]), G.foes,
+  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body,n.thoughts,n.confront]), G.foes,
     houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];
   console.log(createHash('sha256').update(JSON.stringify(state)).digest('hex'));
 }
 
-const chainFile = process.argv[7];
 if (mode === 'report' && chainFile) {
+  const pairs = new Map<string, { slander: number; confront: number }>();
+  const repaired = { apology: new Set<number>(), reconcile: new Set<number>() };
+  let kinSlanders = 0;
+  let kinConfronts = 0;
+  for (const event of revengeEvents) {
+    if (event.kind === 'repair') {
+      if (event.causeId !== undefined && (event.repair === 'apology' || event.repair === 'reconcile')) {
+        repaired[event.repair].add(event.causeId);
+      }
+      continue;
+    }
+    const pair = [event.actorId, event.targetId].sort((a, b) => a - b).join('/');
+    const counts = pairs.get(pair) ?? { slander: 0, confront: 0 };
+    counts[event.kind]++;
+    pairs.set(pair, counts);
+    if (event.fromKin) {
+      if (event.kind === 'slander') kinSlanders++;
+      else kinConfronts++;
+    }
+  }
+  const most = [...pairs].sort(([, a], [, b]) => b.confront + b.slander - a.confront - a.slander)[0] ?? null;
+  console.log(JSON.stringify({ seed, revengeStats: {
+    maxConfronts: Math.max(0, ...[...pairs.values()].map(({ confront }) => confront)),
+    maxActions: most ? most[1].slander + most[1].confront : 0,
+    most, kinSlanders, kinConfronts,
+    preventedByApology: [...repaired.apology], preventedByReconcile: [...repaired.reconcile],
+    preventedApologyRecords: G.chronicle.filter((e) => e.kind === 'apology' && repaired.apology.has(e.id)).length,
+    preventedReconcileRecords: G.chronicle.filter((e) => e.kind === 'reconcile' && repaired.reconcile.has(e.id)).length,
+  } }));
   // 새 마을은 ID 1부터 시작하고, 실제로 추가된 줄만 ID 하나를 소비한다.
   const stats = measureChains(G.chronicle, chainOf, { seed, target, created: G.nextChronicleId - 1 });
   writeFileSync(chainFile, JSON.stringify(stats));

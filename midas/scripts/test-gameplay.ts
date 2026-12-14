@@ -78,7 +78,8 @@ import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelPack, d
 import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
-import type { Foe, Npc, Pos } from '../src/game/core/types';
+import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
+import { addThought, expireThoughts, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
 import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
@@ -122,7 +123,7 @@ import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSoc
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
@@ -3831,7 +3832,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   injured.tr.자기보호 = 90;
   ensureNpcRel(injured, foe.id, foe.name)!.score = -40;
   addLifeTie(injured.life, { targetId: foe.id, name: foe.name, kind: '원수' });
+  injured.thoughts = [{ targetId: foe.id, kind: 'brawl', strength: -40, day: d, expires: d + 8 }];
   injured.revengeSlanders = { [foe.id]: 2 };
+  while (hash01(injured.id, foe.id, d * 24 + hourOf() + 601) >= 0.45) G.mins++;
   assert.equal(stepRevenge(), 0);
   assert.equal(injured.revengeDay, undefined);
   assert.equal(injured.revengeSlanders[foe.id], 2);
@@ -3902,6 +3905,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   };
   const firstSlanderDay = findRevengeDay(dayOf());
   G.mins = firstSlanderDay * 1440 + 10 * 60;
+  av.thoughts = [{ targetId: foe.id, kind: 'oldGrudge', strength: -100, day: dayOf(), expires: dayOf() + 60 }];
   assert.equal(stepRevenge(), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
   assert.equal(av.revengeSlanders?.[foe.id], 1);
   const sl = G.rumorFeed[G.rumorFeed.length - 1];
@@ -3929,6 +3933,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const oldFeud = addChronicle({ kind: 'feud', text: 'old feud', who: [av.id, foe.id] });
   G.mins = pursuitDay * 1440 + 10 * 60;
   addChronicle({ kind: 'brawl', text: 'unrelated brawl', who: [av.id, friend.id] });
+  av.thoughts = addThought(av.thoughts, { targetId: foe.id, kind: 'brawl', strength: -100, day: dayOf(), expires: dayOf() + 8, causeId: oldFeud.id });
   const beforePursuit = G.rumorFeed.length;
   assert.equal(stepRevenge(), 1);
   const pursuit = av.confront!;
@@ -3997,6 +4002,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(foe.revengeSlanders, {});
   const rc = G.chronicle[G.chronicle.length - 1];
   assert.equal(rc.kind, 'reconcile');
+  assert.ok(av.thoughts?.some((t) => t.kind === 'reconcile' && t.causeId === rc.id && t.strength > 0));
+  assert.ok(foe.thoughts?.some((t) => t.kind === 'reconcile' && t.causeId === rc.id && t.strength > 0));
   assert.equal(rc.causeId, lastConflict.id, '화해는 5일을 넘긴 두 사람의 최근 사건과 이어져야 함');
   assert.ok(chainOf(rc).some((e) => e.kind === 'revenge'), '화해는 앞선 앙갚음과 사슬로 이어져야 함');
   assert.equal(av.dramaState?.kind, 'reconcile');
@@ -11060,6 +11067,179 @@ function awaitWaitForMoveReset() {
   setDuelView(null);
   setDuelKinds(null);
   closeAll();
+}
+
+// 48.1 기억은 날짜에 따라 흐려지고, 같은 기억과 목록 전체에 한도가 있다.
+{
+  const base: Thought = { targetId: -1, kind: 'brawl', strength: -32, day: 2, expires: 10 };
+  assert.equal(thoughtStrength(base, 6), -16);
+  assert.deepEqual(expireThoughts([base], 10), []);
+  let stack: Thought[] = [];
+  for (let i = 0; i < 4; i++) stack = addThought(stack, { ...base, causeId: i });
+  assert.deepEqual(stack.map((t) => t.strength), [-32, -16, -8]);
+  assert.deepEqual(addThought(stack, { ...base, causeId: 0 }), stack, '같은 사건은 같은 기억을 또 남기지 않는다');
+  assert.equal(thoughtsAbout(stack, -1, 6).strongest?.causeId, 0);
+  for (let i = 0; i < 16; i++) stack = addThought(stack, { ...base, targetId: i, strength: -20 });
+  assert.equal(stack.length, 16);
+  assert.ok(!stack.some((t) => t.strength === -8));
+  let fear = addThought([], { ...base, kind: 'fear' });
+  fear = addThought(fear, base);
+  const feelings = thoughtsAbout(fear, -1, 6);
+  assert.equal(feelings.fear, 16);
+  assert.equal(feelings.sum, -16, '겁은 원한 합에 섞이지 않는다');
+
+  initVillage();
+  G.paused = false;
+  P.gone = true;
+  G.npcs[0].thoughts = [base];
+  G.mins = 10 * 1440 - 2;
+  stepWorld();
+  assert.deepEqual(G.npcs[0].thoughts, [], '만료된 기억은 자정에 정리한다');
+}
+
+// 48.2 몸싸움의 실제 식구 기억, 가장 강한 원한, 대면 뒤 겁, 사과로 막힌 앙갚음
+{
+  initVillage();
+  ensureLifeRecords();
+  P.gone = true;
+  const eligible = G.npcs.filter((n) => n.life && !n.outsider && n.job !== '아이' && n.job !== '현자');
+  const victim = eligible.find((n) => eligible.some((other) => n !== other && n.home === other.home))!;
+  const kin = eligible.find((n) => n !== victim && n.home === victim.home)!;
+  const actor = eligible.find((n) => n.home !== victim.home)!;
+  const other = eligible.find((n) => n.home !== victim.home && n.home !== actor.home)!;
+  for (const n of G.npcs) {
+    n.tr.연방신뢰 = 90;
+    n.key = 'noon';
+  }
+  kin.tr.연방신뢰 = 0;
+  kin.tr.야망 = 90;
+  kin.tr.자기보호 = 30;
+  actor.tr.야망 = 80;
+  actor.tr.인정 = 0;
+  actor.tr.자기보호 = 40;
+  const stand = (n: Npc) => { [n.x, n.y] = marketCells[0]; };
+  for (const n of [actor, victim, kin, other]) stand(n);
+  let d = 6;
+  while (hash01(kin.id, actor.id, d + 619) >= 0.6) d++;
+  G.mins = d * 1440 + 10 * 60;
+  const [lo, hi] = [actor.id, victim.id].sort((a, b) => a - b);
+  while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(actor.id, victim.id, G.mins + 211) >= 0.45 ||
+    hash01(actor.id, victim.id, G.mins + 331) >= 0.5 || hash01(victim.id, actor.id, G.mins + 337) >= 0.25) G.mins++;
+  ensureNpcRel(actor, victim.id, victim.name)!.score = -45;
+  ensureNpcRel(victim, actor.id, actor.name)!.score = -20;
+  assert.equal(maybeConflictInEncounter(actor, victim, '장터 앞'), 'brawl');
+  const brawl = G.chronicle.find((e) => e.kind === 'brawl')!;
+  const harm = (n: Npc) => n.thoughts!.find((t) => t.kind === 'brawl')!.strength;
+  assert.ok(harm(victim) < harm(actor));
+  assert.ok(victim.thoughts?.some((t) => t.kind === 'injury' && t.strength < harm(victim) &&
+    G.chronicle.some((entry) => entry.id === t.causeId && entry.kind === 'injury')));
+  assert.ok(kin.thoughts?.some((t) => t.kind === 'kinBrawl' && t.causeId === brawl.id));
+  assert.ok(family(victim.home).filter((n) => n.job === '아이').every((child) => !child.thoughts?.length));
+
+  ensureNpcRel(kin, other.id, other.name)!.score = -50;
+  addLifeTie(kin.life, { targetId: other.id, name: other.name, kind: '원수' });
+  const seek = (time: number, target: Npc, accept = () => true) => {
+    G.mins = time;
+    while (hash01(kin.id, target.id, dayOf() * 24 + hourOf() + 601) >= 0.45 || !accept()) G.mins++;
+  };
+  assert.ok(!kin.life?.ties.some((t) => t.kind === '원수' && t.targetId === actor.id));
+  const now = G.mins;
+  seek(now, other);
+  const kinMemory = kin.thoughts!;
+  kin.thoughts = [];
+  assert.equal(stepRevenge(), 0, '원수 인연과 관계 점수만으로는 나서지 않는다');
+  kin.thoughts = addThought(kinMemory, { targetId: other.id, kind: 'brawl', strength: -24, day: d, expires: d + 8 });
+  seek(G.mins, actor, () => hash01(actor.id, kin.id, G.mins + 337) < 0.25);
+  kin.revengeSlanders = { [actor.id]: 2 };
+  assert.equal(stepRevenge(), 1);
+  assert.equal(kin.confront?.targetId, actor.id, '원수 인연이 있는 다른 주민보다 기억 합이 나쁜 상대를 고른다');
+  assert.equal(kin.confront?.causeId, brawl.id);
+  assert.equal(stepConfront(kin, stepCell), true);
+  const done = G.chronicle.find((e) => e.kind === 'revenge')!;
+  assert.equal(done.causeId, brawl.id);
+  assert.ok(!brawl.who.includes(kin.id));
+  assert.ok(kin.thoughts?.some((t) => t.kind === 'revengeDone' && t.causeId === done.id && t.strength > 0));
+  const fear = kin.thoughts!.find((t) => t.kind === 'fear')!;
+  assert.equal(G.chronicle.find((e) => e.id === fear.causeId)?.kind, 'injury');
+  seek((d + 3) * 1440 + 10 * 60, actor);
+  kin.thoughts = [fear, { targetId: actor.id, kind: 'brawl', strength: -42, day: dayOf(), expires: dayOf() + 8 }];
+  assert.equal(stepRevenge(), 0, '부상이 나은 뒤에도 살아 있는 겁 기억이 앙갚음을 막는다');
+
+  seek((d + 4) * 1440 + 10 * 60, other, () => hash01(other.id, kin.id, G.mins + 307) < 0.6);
+  other.tr.의리 = 90;
+  other.tr.인정 = 90;
+  kin.thoughts = [{ targetId: other.id, kind: 'brawl', strength: -34, day: dayOf(), expires: dayOf() + 8 }];
+  kin.confront = { targetId: other.id, why: 'rumor', hops: 0, until: G.mins + 30 };
+  assert.equal(stepConfront(kin, stepCell), true);
+  const apology = G.chronicle.at(-1)!;
+  assert.equal(apology.kind, 'apology');
+  assert.ok(kin.thoughts?.some((t) => t.kind === 'apology' && t.causeId === apology.id && t.strength > 0));
+  const blocked: number[] = [];
+  revengeObserver.record = (event) => { if (event.kind === 'repair' && event.causeId !== undefined) blocked.push(event.causeId); };
+  try {
+    assert.equal(stepRevenge(), 0);
+    assert.deepEqual(blocked, [apology.id]);
+    assert.equal(G.chronicle.at(-1), apology, '막힌 행동을 새 연대기나 소문으로 만들지 않는다');
+
+    actor.tr.인정 = 90;
+    ensureNpcRel(actor, kin.id, kin.name)!.score = 40;
+    ensureNpcRel(actor, other.id, other.name)!.score = 40;
+    ensureNpcRel(kin, other.id, other.name)!.score = -20;
+    ensureNpcRel(other, kin.id, kin.name)!.score = -20;
+    for (const n of G.npcs) if (n.life) n.life.ties = n.life.ties.filter((t) => t.kind !== '원수');
+    addLifeTie(kin.life, { targetId: other.id, name: other.name, kind: '원수' });
+    addLifeTie(other.life, { targetId: kin.id, name: kin.name, kind: '원수' });
+    kin.tr.의리 = 90;
+    other.tr.의리 = 90;
+    const [first, second] = [kin.id, other.id].sort((a, b) => a - b);
+    let peaceDay = dayOf() + 1;
+    while (hash01(first, second, peaceDay + 701) >= 0.35) peaceDay++;
+    G.mins = peaceDay * 1440 + 18 * 60;
+    kin.thoughts = [{ targetId: other.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8 }];
+    assert.equal(stepReconcile(), 1);
+    const peace = G.chronicle.at(-1)!;
+    assert.equal(peace.kind, 'reconcile');
+    assert.ok(kin.thoughts?.some((t) => t.targetId === other.id && t.kind === 'reconcile' && t.causeId === peace.id));
+    seek((peaceDay + 1) * 1440 + 10 * 60, other);
+    assert.equal(stepRevenge(), 0);
+    assert.deepEqual(blocked, [apology.id, peace.id]);
+  } finally {
+    delete revengeObserver.record;
+  }
+}
+
+// 48.3 기억이 없는 옛 v15만 묵은 원한을 받으며, 저장 후에는 빈 목록도 그대로 읽는다.
+{
+  initVillage();
+  ensureLifeRecords();
+  G.paused = false;
+  const n = G.npcs.find((npc) => npc.life)!;
+  const f = G.npcs.find((npc) => npc.life && npc.home !== n.home)!;
+  const id = n.id;
+  for (const [a, b, score] of [[n, f, -30], [f, n, -29]] as const) {
+    ensureNpcRel(a, b.id, b.name)!.score = score;
+    addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '원수' });
+  }
+  saveGame();
+  const key = 'midas-deungjan-v15';
+  const old = JSON.parse(storage.get(key)!);
+  for (const npc of old.npcs) delete npc.thoughts;
+  storage.set(key, JSON.stringify(old));
+  loadGame();
+  const restored = G.npcs.find((npc) => npc.id === id)!;
+  const memory = restored.thoughts!.find((t) => t.targetId === f.id)!;
+  assert.equal(memory.kind, 'oldGrudge');
+  assert.equal(memory.expires - memory.day, 10);
+  assert.ok(!G.npcs.find((npc) => npc.id === f.id)?.thoughts?.some((t) => t.targetId === id));
+  G.paused = false;
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.npcs.find((npc) => npc.id === id)?.thoughts, [memory]);
+  G.npcs.find((npc) => npc.id === id)!.thoughts = [];
+  G.paused = false;
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.npcs.find((npc) => npc.id === id)?.thoughts, []);
 }
 
 console.log('TEST SUITE PASSED:', {
