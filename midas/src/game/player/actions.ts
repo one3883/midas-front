@@ -1056,6 +1056,7 @@ function sponsorInjury(n: Npc) {
   addBond(n, 8);
   for (const kin of family(n.home)) if (kin !== n) addBond(kin, 3);
   recordPlayerBond(n, `몸싸움으로 다쳐 일손을 놓았을 때 ${J(P.name, '이', '가')} 치료비를 대신 내 주었다.`, undefined, true);
+  setCallback(n, 'injuryAid'); // 2~5일 뒤 다 나은 몸으로 먼저 그 일을 꺼낸다 (회복은 길어야 이틀)
   const injury = findRecentChronicle(['injury'], (e) => e.who.includes(n.id), Infinity);
   addChronicle({
     kind: 'aid',

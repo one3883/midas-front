@@ -31,6 +31,8 @@
 - 대치 전투 마을 사람 적 기술 `battle/engine.ts`: `KING_MOVES` (`pSlash`~`pBite` 11개 `tell`), `OPENING_MOVES` (`pCleave`·`pStone`의 `act`/`whiff`/`gap`), `kingTurn` (`pSlash`·`pThrust`·`pLunge`·`pSpear`·`pBow`·`pBracelet`·`pWand`·`pFrost`·`pBite` 행동 줄), `damageKing` 문턱 버티기 알람(`{name} 버텼다`), `heroActions` `surrender` 사람 적 설명
 - 대치 전투 끝 카드(마을 사람) `battle/view.ts OUTCOME.person` & `showEnd`: `title` 4개(`win`/`subdued`/`calm`/`fled`), `world` 4줄, `arena` 4줄, `showEnd` 내 `foe.person` `surrender`/`bond`/`gearEnd`/`deal` 줄
 - 마을 사람과 대치 시작·생포 기록 `combat/duel.ts`: `startDuel` `opening.person` 1줄, `applyPerson` 힘 조절 기절 제압 1줄
+- 치료비 대납 뒤 기억 `data/dialogue/care.json callback.injuryAid` 4줄 정도: 몸싸움으로 다쳐 누웠을 때 주인공이 치료비를 대신 내 줬고, 2~5일 뒤 다 나아 일하러 나온 그 사람이 먼저 꺼내는 말. `{days}`(며칠 전)를 쓰는 줄과 안 쓰는 줄을 섞는다. 같은 묶음의 `revived`·`moneyHelp` 줄과 같은 꼴
+- 몸싸움 소문에 붙는 다친 사람 `village/socialDrama.ts playConflict` (`hurtNote`): 소문 끝에 붙는 한마디. 다친 사람이 한 명(`{name}`)일 때와 둘(`{name}`·`{other}`)일 때. 예: "…{name}은 얻어맞고 집에 누웠다더라."
 
 ## 채운 문장
 

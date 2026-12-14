@@ -777,7 +777,7 @@ export interface VillageSecret {
 }
 
 /** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
-export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived';
+export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived' | 'injuryAid';
 export interface NpcCallback {
   kind: CallbackKind;
   item?: string; // 물건 id (선물·저녁·먹을 것)

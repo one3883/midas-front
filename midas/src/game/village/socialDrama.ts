@@ -226,19 +226,25 @@ function playConflict(
     if (awareness === 'seen') {
       log(`${place}에서 ${J(who(actor), '과', '와')} ${J(who(target), '이', '가')} 감정을 참지 못하고 멱살을 잡는다!`);
     } else if (awareness === 'heard') log(`${heard}.`);
+    // 누가 다쳐 눕는지는 hash01로 정하므로 소문보다 먼저 정해 둬도 판이 바뀌지 않는다
+    const hurtTarget = hash01(actor.id, target.id, G.mins + 331) < 0.5;
+    const hurtActor = hash01(target.id, actor.id, G.mins + 337) < 0.25;
+    const hurt = [hurtTarget && target, hurtActor && actor].filter((n): n is Npc => !!n);
+    // 소문을 들은 주인공이 다친 사람을 찾아가 치료비를 대신 낼 수 있게 다친 사람 이름을 붙인다
+    const hurtNote = hurt.length ? ` [임시] 몸싸움 소문 뒤 다쳐 누운 사람: ${hurt.map((n) => n.name).join(', ')}` : '';
     emitWitnessedRumor({
       x: actor.x,
       y: actor.y,
       topic: 'brawl',
       actorId: actor.id,
       targetId: target.id,
-      t: `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.`,
+      t: `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 크게 다투다 몸싸움까지 갔대.${hurtNote}`,
     });
     actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
     target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
     const brawl = addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)] });
-    if (hash01(actor.id, target.id, G.mins + 331) < 0.5) recordBrawlInjury(target, brawl.id);
-    if (hash01(target.id, actor.id, G.mins + 337) < 0.25) recordBrawlInjury(actor, brawl.id);
+    if (hurtTarget) recordBrawlInjury(target, brawl.id);
+    if (hurtActor) recordBrawlInjury(actor, brawl.id);
     reportDisturbance('brawl', actor.x, actor.y,
       awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
     leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다

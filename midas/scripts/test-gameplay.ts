@@ -3179,6 +3179,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(injuries.map((e) => e.who), [[target.id], [actor.id]]);
   assert.ok(injuries.every((e) => e.causeId === brawl.id));
   assert.deepEqual(injuries[0].houses, [B.indexOf(target.home)]);
+  // 몸싸움 소문에 다쳐 누운 사람 이름이 붙어, 들은 주인공이 찾아갈 사람을 안다
+  const brawlRumor = G.rumorFeed.find((r) => r.topic === 'brawl' && r.actorId === actor.id)!;
+  assert.ok(brawlRumor.t.includes(`다쳐 누운 사람: ${target.name}, ${actor.name}`), brawlRumor.t);
 
   saveGame();
   loadGame();
@@ -3360,6 +3363,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(aid?.houses, houses);
   assert.equal(frontChoiceLabels().length, 1);
   leavePatientTalk(1);
+  // 다 나은 뒤(2~5일 뒤) 그 사람이 먼저 치료비 이야기를 꺼낸다
+  const aidCallback = patient.callback!;
+  assert.equal(aidCallback.kind, 'injuryAid');
+  assert.ok(aidCallback.after >= dayOf() + 2 && aidCallback.after * 1440 >= patient.injuredUntil!);
+  assert.equal(takeCallbackLine(patient), null, '나은 뒤에야 꺼낸다');
+  const aidMins = G.mins;
+  G.mins = aidCallback.after * 1440 + 9 * 60;
+  assert.ok(takeCallbackLine(patient)?.includes('치료비 대납 고마움'));
+  G.mins = aidMins;
 
   G.mins = dayOf() * 1440 + 21 * 60;
   settle();
