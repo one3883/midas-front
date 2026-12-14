@@ -51,6 +51,8 @@ const rawPortraitUrls = import.meta.glob(
     '../../../art/portraits/**/*.png',
     '!../../../art/portraits/out/**',
     '!../../../art/portraits/src/**',
+    '!../../../art/portraits/농부 idle/**',
+    '!../../../art/portraits/sdf_full_body_action_illustration_*.png',
     '!../../../art/portraits/**/* (1).png',
   ],
   { eager: true, import: 'default' },
