@@ -134,6 +134,13 @@ export const FIGHTER_PROFILES = {
       cleave: { name: '삽 내려치기', desc: '삽을 높이 들어 힘껏 내려친다. 기력이 많이 들고 잘 빗나간다.' },
     },
   }),
+  // 농부: 흙꾼과 같은 몸에 괭이를 든다 (마을에 가장 많은 동료)
+  farmer: profile('농부', [4, 68, 7, 7], body([10, 25, 11, 11, 13]), ['slash', 'cleave'], {
+    labels: {
+      slash: { name: '[임시] 괭이 휘두르기', desc: '[임시] 괭이날로 가까운 부위를 찍는다.' },
+      cleave: { name: '[임시] 괭이 내려찍기', desc: '[임시] 괭이를 어깨 위로 들어 힘껏 내려찍는다. 기력이 많이 들고 잘 빗나간다.' },
+    },
+  }),
 } satisfies Record<string, FighterProfile>;
 
 export function fighterFor(job: string | undefined): FighterProfile {

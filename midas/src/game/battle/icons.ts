@@ -21,6 +21,10 @@ const P: Record<HeroActId, string> = {
   dew: '<path d="M16 4 Q24 15 24 20 A8 8 0 0 1 8 20 Q8 15 16 4Z M13 22 Q14 25 17 25"/>',
   soap: '<rect x="5" y="12" width="22" height="14" rx="5"/><circle cx="11" cy="6" r="2"/><circle cx="20" cy="5" r="3"/>',
   rubberBand: '<ellipse cx="16" cy="16" rx="11" ry="6" transform="rotate(-32 16 16)"/>',
+  // 팔 의수: 팔뚝 통에서 화살 / 포신에서 터짐
+  limbBolt: '<path d="M3 20 H15 V14 H3 Z M15 17 H28 M24 13 L28 17 L24 21 M8 14 V10 M8 24 V20"/>',
+  limbHook: '<path d="M3 21 H13 V13 H3 Z M13 17 H20 M20 17 C27 17 27 8 21 8 M21 8 L19 12"/>',
+  limbCannon: '<path d="M3 21 H14 V13 H3 Z M14 15 H18 V19 H14 M23 10 L21 14 M27 17 H22 M23 24 L21 20 M26 12 L22 15 M26 22 L22 19"/>',
   excalibur: '<path d="M7 26 L24 9 L28 4 L23 6 L8 21 M6 19 L13 26 M4 28 L8 24 M12 4 V11 M8 8 H16"/>',
   skyLeap: '<path d="M6 23 Q13 17 14 7 Q22 7 27 12 Q24 20 16 26 Z M2 12 H11 M3 16 H8"/>',
   bribeSilver: '<circle cx="16" cy="16" r="10"/><path d="M16 10 V22 M12 13 H20 M12 19 H20"/>',

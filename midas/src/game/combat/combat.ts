@@ -54,6 +54,8 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { duelAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
+import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
+import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
@@ -104,6 +106,7 @@ export interface Fighter {
   glowed?: boolean;
   killer?: string;
   charge: Charge | null; // 변환을 모으는 중 (서툰 자: 한 차례 빛난 뒤 다음 차례에 들어간다)
+  limbCool?: Partial<Record<ShotLimb, number>>; // 팔 의수 장전: 쏜 바로 다음 제 차례는 못 쏜다 (combat/limbArms.ts)
 }
 
 /**
@@ -497,6 +500,7 @@ function nextTurn() {
     return endTurn(500);
   }
   if (f.isP) armTurnStart(); // 굶주린 오른팔이 몸통을 갉아먹는다
+  if (f.limbCool) for (const k of SHOT_LIMBS) if (f.limbCool[k]) f.limbCool[k]!--; // 팔 의수 장전
   // 모아 둔 변환: 이번 차례에 끝난다
   if (f.charge) {
     f.charge.due = true;
@@ -554,6 +558,16 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
   if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
   if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
+  if (atk.uses === 'bolt' || atk.uses === 'cannon') {
+    const kind = atk.uses === 'bolt' ? 'crossbowArm' : 'cannonArm';
+    spendShots(kind);
+    (c.limbCool ??= {})[kind] = SHOT_COOL;
+    if (kind === 'cannonArm') cannonNoise();
+  }
+  if (atk.uses === 'hook') {
+    const l = wornArmLimb('hookArm');
+    if (l) wearDown(l, LIMB_HOOK.wear);
+  }
 }
 
 /** 한 대상에게 한 번: 명중 → 피해 계산 → 부가 효과 */
@@ -640,6 +654,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     blog(`${J(t.name, '이', '가')} 휘청인다.`);
   }
   if (atk.push) pushAway(c, t);
+  if (atk.pull) pullIn(c, t);
 }
 
 /** 주인공의 쇠받침 다리가 밀림·휘청임을 버틴다. 버티면 내구도 -5 (player/limbs.ts) */
@@ -649,6 +664,23 @@ function ironLegHolds(): boolean {
   blog('쇠받침 다리가 땅에 박힌다. 밀려나지도 휘청이지도 않는다.');
   wearDown(l, 5);
   return true;
+}
+
+/** 쇠갈고리 팔로 끌어오지 못하는 무거운 상대: 걸면 거는 쪽이 끌려간다 */
+const HEAVY_KINDS = new Set(['bear', 'moose', 'sixleg', 'shark', 'kraken', 'tentacle']);
+
+/** 쇠갈고리 팔: 건 상대를 한 칸 끌어온다. 무겁거나 버티면(쇠받침 다리) 거는 쪽이 한 칸 다가간다. 이미 붙어 있으면 그대로 */
+function pullIn(c: Fighter, t: Fighter) {
+  if (cheb(c.ref, t.ref) <= 1) return;
+  const heavy = t.isFoe && HEAVY_KINDS.has((t.ref as Foe).kind);
+  const [mover, toward] = heavy || (t.isP && holdingIronLeg()) ? [c, t] : [t, c];
+  const x = mover.ref.x + Math.sign(toward.ref.x - mover.ref.x);
+  const y = mover.ref.y + Math.sign(toward.ref.y - mover.ref.y);
+  if (walkable(mover.ref, x, y) && !unitAt(x, y, mover.ref)) {
+    mover.ref.x = x;
+    mover.ref.y = y;
+    blog(mover === t ? `[임시] ${J(t.name, '이', '가')} 갈고리에 걸려 끌려온다.` : `[임시] ${J(c.name, '이', '가')} 갈고리 줄을 당겨 ${t.name} 쪽으로 끌려간다.`);
+  }
 }
 
 /** 맞은 상대를 공격한 쪽 반대로 한 칸 민다 */
@@ -739,8 +771,17 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
     }
     return;
   }
+  // 방패 팔이 오는 피해를 3 줄인다(최소 1). 방패 자리를 맞으면 아래에서 통째로 받는다
+  const shielded = t.isP && !!wornArmLimb('shieldArm');
+  if (shielded) d = Math.max(1, d - LIMB_SHIELD.cut);
   // 주인공의 의수 자리(잃은 팔다리에 낀 의수)도 맞을 수 있다. 맞으면 살 대신 의수가 부서진다
   const r = hurt(body, d, t.isP ? limbTargets() : []);
+  if (r.prosthetic && shielded && wornArmLimb('shieldArm')?.on === r.part) {
+    shieldTakes(d, true);
+    blog(`[임시] ${r.part}의 방패 팔이 맞아 쇠판이 울린다. 살은 다치지 않았다.`);
+    return true;
+  }
+  if (shielded) shieldTakes(d, false);
   if (r.prosthetic) {
     const l = breakLimbAt(r.part);
     blog(l ? `${r.part}의 ${J(LIMBS[l.id as LimbId].name, '이', '가')} 맞아 부서진다. 쇠가 꺾였다. 의수상점에서 고쳐야 한다.` : `${r.part}의 의수가 맞는다.`);

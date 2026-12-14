@@ -402,6 +402,30 @@
   "scale": 1.02
  },
  {
+  "id": "farmer-f-01",
+  "job": "farmer",
+  "gender": "F",
+  "src": "sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_878f6342-4160-466a-9339-584593afaabe_2.png"
+ },
+ {
+  "id": "farmer-f-02",
+  "job": "farmer",
+  "gender": "F",
+  "src": "sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_c579bc80-eff2-49b8-b5f0-8f243111e045_2.png"
+ },
+ {
+  "id": "farmer-m-01",
+  "job": "farmer",
+  "gender": "M",
+  "src": "sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_0.png"
+ },
+ {
+  "id": "farmer-m-02",
+  "job": "farmer",
+  "gender": "M",
+  "src": "sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_1.png"
+ },
+ {
   "id": "hero-m-01",
   "job": "hero",
   "gender": "M",

@@ -17,20 +17,16 @@
 
 ## 남은 문장
 
-- 대치 전투 적 무리 화면 낱말 `battle/view.ts renderFoe()` (짧은 화면 안내, 후보 3개씩):
-  - 오른쪽 적 판 이름 옆 표: `{n}번 · [임시] 노리는 적` — 지금 공격이 향하는 적이라는 뜻. 칸 번호는 그대로 두고 뒤 낱말만.
-  - 적 판 아래 안내 한 줄: `[임시] 적을 눌러 노릴 적을 바꾼다` — 맞은편 적이 여럿일 때 다른 적을 누르면 노리는 적이 바뀐다는 안내.
-
-- 대치 전투 들개 `battle/foes.ts FOES.dog` (적 판 밑줄과 `texts` 전부, 후보 3개씩. 다른 적의 같은 칸 문장(곰·독사)을 보고 같은 길이로):
-  - 판 이름 밑줄 `sub`: 황무지 들개라는 것과 짐승이라는 것(곰은 "갈색 곰 · 짐승").
-  - `win` 쓰러짐, `subdued` 힘 조절로 쓰러짐(숨은 붙어 있음), `calmFeed` 먹이를 물고 물러남, `fled` 주인공이 달아남, `fleeRun` 달아나려고 뜀, `fleeFail` 들개가 앞을 막아 못 달아남, `stunned` 휘청이다 다시 자세를 잡음, `approach` 다가옴, `approachTell` 다가오기 전 자세(짧게), `rest` 지쳐 헐떡임, `talkTired` 지친 들개에게 말을 걸었을 때, `talkNo` 말이 닿지 않음, `runOff` 다쳐서 꼬리를 말고 달아남.
-  - `broke` 부위가 부서졌을 때(짧은 알림, " — " 뒤는 할 수 없게 된 것): 머리(물지 못함), 왼 앞다리, 오른 앞다리, 뒷다리(뛰어들지도 달아나지도 못함).
-- 대치 전투 들개 기술 `battle/engine.ts KING_MOVES` (기술 이름은 짧게, 예고 `tell`은 자세 묘사 한 구절):
-  - `dogBite` 이름은 기존 '물어뜯기'. 예고 `tell`, 행동 문장(들개가 문다).
-  - `dogLunge` 이름(뛰어들어 물기), 예고 `tell`, 행동 문장(앞사람 틈으로 뛰어들어 문다. 뒤 칸에서도 닿는다).
-- 대치 전투 끝 카드 들개 `battle/view.ts OUTCOME.dog`: 제목 4개(쓰러뜨림·숨은 붙어 있음·물러남·달아남), `world` 4줄(마을로 돌아가서 일어날 일: 들개는 전리품이 없다, 쓰러진 들개는 한동안 일어나지 못한다, 물러난 들개는 한동안 덤비지 않는다, 달아나면 들개는 그 자리에 남는다), `arena` 4줄(시험장: 같은 뜻, 다치게 해 두면 달아난다는 힌트 가능).
-- 마을에서 들개와 맞설 때 첫 기록 `combat/duel.ts startDuel` `opening.dog`: 들개가 이빨을 드러내고 길을 막는다(곰 "뒷발로 일어서며 길을 막는다…"와 같은 길이).
-- 적 무리로 맞설 때 둘째 기록 `combat/duel.ts startDuel`: `` `[임시] 뒤에 ${pack.length}이 더 섬` `` — 처음 덤빈 적 뒤로 몇이 더 함께 선다는 한 줄. 숫자 빈칸 `{n}`을 쓰고 짐승·사람 모두에 맞는 말로.
+- 쇠뇌 팔·화포 팔 기술 설명 `battle/engine.ts HERO_SKILLS` (`limbBolt`·`limbCannon` `desc`): 지금 자리표시 "원거리 화살 한 발, 쏜 뒤 한 턴 장전" / "앞 범위를 터뜨린다. 소리가 커서 둘레가 알아챈다". 다른 기술 설명처럼 한 문장, 마침표로 끝.
+- 대치 전투에서 팔 의수 공격을 못 쓰는 이유 `battle/engine.ts heroActions` (버튼 아래 짧은 말 4개): 의수가 부서졌을 때 / 내구도가 0이라 멈췄을 때 / 화살·화약이 없을 때 / 쏜 바로 다음 차례(장전 중)
+- 대치 전투 중 의수가 다 닳아 멈출 때 외침 `battle/engine.ts` (`call`, 나쁜 일): "의수가 닳아 멈췄다"
+- 쇠갈고리 팔 기술 설명 `battle/engine.ts HERO_SKILLS.limbHook` `desc`: 지금 자리표시 "한 걸음 떨어진 맨 앞 적에 갈고리를 걸어 서로 붙는다"
+- 대치 전투에서 갈고리를 못 거는 이유 `battle/engine.ts heroActions`: 노린 적이 맨 앞(1번 칸)이 아닐 때 (짧은 말)
+- 대치 전투 방패 팔 외침 `battle/engine.ts damageHero` (`call`, 좋은 일): 방패를 낀 자리를 맞아 통째로 막았을 때
+- 지도 전투 갈고리 기록 `combat/combat.ts pullIn` 2줄: 건 상대가 끌려올 때 (`{name}`) / 상대가 무거워 주인공이 끌려갈 때 (`{name}`·상대 이름)
+- 지도 전투 방패 팔 기록 `combat/combat.ts applyDmg`: 방패를 낀 자리(`{part}`)를 맞아 살이 다치지 않았을 때
+- 농부 동료 기술 이름·설명 `battle/fighters.ts farmer.labels` 4개: 괭이 휘두르기(가까운 부위를 찍는다) / 괭이 내려찍기(어깨 위로 들어 힘껏 내려찍는다, 기력이 많이 들고 잘 빗나간다). 흙꾼의 삽 문장과 같은 꼴
+- 화포 소리 기록 `combat/limbArms.ts cannonNoise` 2줄: 둘레 12칸 안의 잠든 짐승·사람이 깨어 이쪽을 볼 때 / 깬 것이 없을 때(소리만 퍼짐)
 
 ## 채운 문장
 
@@ -56,3 +52,16 @@
 - 부상 치료비 대납 연대기 `player/actions.ts sponsorInjury()`: `` `${J(P.name, '이', '가')} 몸싸움에서 다친 ${n.name}의 치료비를 대신 치렀다.` ``
 - 강꾼이 된 연대기 `village/economy.ts finishTransform` `stoneHand`: "{name}이 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다." (사용자 요청으로 Claude가 직접 씀)
 - 팔을 판 연대기 `village/economy.ts finishTransform` `armSold`: "{name}이 식구를 먹이려고 {재질}로 굳힌 왼팔을 잘라 40닢에 팔았다." (사용자 요청으로 Claude가 직접 씀)
+- 대치 전투 적 무리 화면 낱말 `battle/view.ts renderFoe()`:
+  - 오른쪽 적 판 이름 옆 표: `` `${foeRank(b, b.target) + 1}번 · 노리는 적` ``
+  - 적 판 아래 안내 한 줄: `'다른 적을 누르면 노릴 적을 바꾼다'`
+- 대치 전투 들개 `battle/foes.ts FOES.dog`:
+  - `sub`: `'황무지 들개 · 짐승'`
+  - `texts`: `win`·`subdued`·`calmFeed`·`fled`·`fleeRun`·`fleeFail`·`stunned`·`approach`·`approachTell`·`rest`·`talkTired`·`talkNo`·`broke`(`head`/`larm`/`rarm`/`legs`)·`runOff` 전부 채움
+- 대치 전투 들개 기술 `battle/engine.ts KING_MOVES` & `actKing`:
+  - `dogBite` (`'물어뜯기'`): 예고 `'목덜미를 낮추고 이빨을 드러낸다'`, 행동 `'들개가 달려들어 물어뜯는다.'`
+  - `dogLunge` (`'뛰어들어 물기'`): 예고 `'뒷다리를 웅크리고 틈을 노린다'`, 행동 `'들개가 빈틈으로 뛰어들어 문다.'`
+- 대치 전투 끝 카드 들개 `battle/view.ts OUTCOME.dog`: 제목(`win`/`subdued`/`calm`/`fled`), `world` 4줄, `arena` 4줄 채움
+- 마을에서 들개와 맞설 때 첫 기록·적 무리 둘째 기록 `combat/duel.ts startDuel()`:
+  - `opening.dog`: `'이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.'`
+  - `pack`: `` `뒤쪽에 ${pack.length} 더 붙어 서 있다.` ``

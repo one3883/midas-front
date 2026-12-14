@@ -19,8 +19,8 @@ export interface CastEntry {
   /** 사람이 아직 확인하지 않은 것 (예: 성별 확인) */
   check?: string;
   /**
-   * 제 공격·피격 원본이 아직 없을 때 빌려 쓸 사람의 id (같은 직업에서 가장 닮은 사람).
-   * scripts/build-cast.mjs만 읽는다. 제 원본을 받으면 그쪽이 먼저다
+   * 제 공격·피격 그림이 없을 때 먼저 빌려 쓸 사람의 id (같은 직업에서 가장 닮은 사람).
+   * 적지 않아도 같은 직업·성별 그림을 함께 쓴다(poseIds). 다른 성별 그림을 빌릴 때만 꼭 적는다
    */
   poseFrom?: string;
 }
@@ -40,3 +40,17 @@ export function castFor(job: string, gender: CastGender, seed: number): CastEntr
 }
 
 export const castById = (id: string): CastEntry | null => CAST.find((c) => c.id === id) ?? null;
+
+/**
+ * 공격·피격 그림을 찾을 순서: 제 그림 → poseFrom → 같은 직업·성별의 다른 사람(목록 순서).
+ * 직업·성별이 같고 얼굴만 다른 사람들은 공격·피격 그림을 하나만 뽑아 함께 쓴다(2026-12-14 사용자 결정).
+ * 다른 성별 그림은 poseFrom에 적었을 때만 빌린다
+ */
+export function poseIds(id: string): string[] {
+  const me = castById(id);
+  if (!me) return [id];
+  const ids = [id];
+  if (me.poseFrom) ids.push(me.poseFrom);
+  for (const c of CAST) if (c.job === me.job && c.gender === me.gender && !ids.includes(c.id)) ids.push(c.id);
+  return ids;
+}

@@ -29,7 +29,7 @@
 import { fighterFor, FIGHTER_PROFILES, type FighterProfile } from './fighters';
 import { FOES, foeFor, type FoeProfile, type TwistedOptions } from './foes';
 import type { Traits } from '../core/types';
-import { ARM_KEYS, isLeg, workingLimb, type ArmKey, type BattleGear, type BattleGearOptions, type BattleRelic } from './gear';
+import { ARM_KEYS, LIMB_HOOK, LIMB_SHIELD, LIMB_SHOTS, SHOT_COOL, SHOT_LIMBS, isLeg, workingLimb, type ArmKey, type BattleGear, type BattleGearOptions, type BattleLimb, type BattleRelic, type ShotLimb } from './gear';
 import {
   DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod,
 } from '../rules/combatPeace';
@@ -382,8 +382,8 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   // 큰사슴: 뿔은 붙어서만 닿고(물러서면 헛친다), 앞다리로 찬다. 멀면 들이받는다(곰과 같은 charge)
   antler: { name: '뿔 들이받기', tell: '뿔을 낮게 숙인다', hunger: 0, mins: 2, tier: 'heavy', needs: ['head'], hits: [['torso', 60], ['legs', 20], ['larm', 10], ['rarm', 10]] },
   kick: { name: '앞발 차기', tell: '앞다리를 들어 올린다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
-  dogBite: { name: '물어뜯기', tell: '[임시] 들개 물기 예고', hunger: 4, mins: 1, tier: 'basic', needs: ['head'], hits: [['legs', 40], ['larm', 20], ['rarm', 20], ['torso', 20]] },
-  dogLunge: { name: '[임시] 뛰어들어 물기', tell: '[임시] 들개 뛰어들기 예고', hunger: 6, mins: 1, tier: 'status', needs: ['legs'], hits: [['torso', 40], ['larm', 25], ['rarm', 25], ['head', 10]] },
+  dogBite: { name: '물어뜯기', tell: '목덜미를 낮추고 이빨을 드러낸다', hunger: 4, mins: 1, tier: 'basic', needs: ['head'], hits: [['legs', 40], ['larm', 20], ['rarm', 20], ['torso', 20]] },
+  dogLunge: { name: '뛰어들어 물기', tell: '뒷다리를 웅크리고 틈을 노린다', hunger: 6, mins: 1, tier: 'status', needs: ['legs'], hits: [['torso', 40], ['larm', 25], ['rarm', 25], ['head', 10]] },
   runoff: { name: '달아나기', tell: '뒤쪽 덤불을 힐끔 본다', hunger: 0, mins: 1, tier: 'support', needs: ['legs'] },
   twSwipe: { name: '후려치기', tell: '어깨를 비틀며 몸을 튼다', hunger: 9, mins: 1, tier: 'basic', needs: ['larm', 'rarm'] },
   twSmash: { name: '갑옷 내리치기', tell: '몸을 뒤로 젖힌다', hunger: 13, mins: 2, tier: 'heavy' },
@@ -414,6 +414,7 @@ export type HeroActId =
   | 'bandage'
   | 'talk'
   | 'gearBow' | 'hardenedStrike' | 'dew' | 'soap' | 'rubberBand' | 'excalibur' | 'skyLeap'
+  | 'limbBolt' | 'limbCannon' | 'limbHook'
   | 'harden'
   | 'bribeSilver' | 'bribeFood' | 'appeal' | 'scareTorch' | 'scareBracelet'
   | 'gentle'
@@ -503,6 +504,10 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   },
   talk: { name: '말 걸기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '낮은 목소리로 말을 건다. 생존만 남은 뒤틀린 자에게 말은 잘 닿지 않는다.' },
   gearBow: { name: '활 쏘기', group: 'attack', tier: 'basic', ranges: [1, 2], stamina: 2, mins: 1, aim: true, accuracy: 88, dmg: [4, 6], desc: '한 걸음 이상 떨어져 노린 부위에 쏜다.' },
+  // 팔 의수: 탄을 쓰고 의수가 닳는다. 쏜 바로 다음 차례는 장전(포신 식히기)이라 못 쏜다 (gear.ts LIMB_SHOTS)
+  limbBolt: { name: '쇠뇌 팔', group: 'attack', tier: 'basic', ranges: [0, 1, 2], stamina: 1, mins: 1, aim: true, accuracy: LIMB_SHOTS.crossbowArm.acc, dmg: LIMB_SHOTS.crossbowArm.dmg, desc: '[임시] 원거리 화살 한 발, 쏜 뒤 한 턴 장전' },
+  limbCannon: { name: '화포 팔', group: 'attack', tier: 'heavy', ranges: [0, 1], stamina: 2, mins: 1, accuracy: LIMB_SHOTS.cannonArm.acc, dmg: LIMB_SHOTS.cannonArm.dmg, desc: '[임시] 앞 범위를 터뜨린다. 소리가 커서 둘레가 알아챈다' },
+  limbHook: { name: '쇠갈고리 팔', group: 'attack', tier: 'basic', ranges: [1], stamina: 1, mins: 1, accuracy: LIMB_HOOK.acc, dmg: LIMB_HOOK.dmg, desc: '[임시] 한 걸음 떨어진 맨 앞 적에 갈고리를 걸어 서로 붙는다' },
   hardenedStrike: { name: '굳힌 팔 후려치기', group: 'skill', tier: 'heavy', ranges: [0], stamina: 5, mins: 2, aim: true, accuracy: 85, dmg: [5, 7], stun: 0.2, desc: '이미 굳힌 팔로 후려친다. 맞으면 상대가 휘청일 수 있다.' },
   harden: { name: '팔을 굳혀 막기', group: 'skill', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '앞에 든 팔로 다음 두 공격의 피해를 반으로 줄인다. 굳은 팔은 무기나 활을 쥘 수 없다.' },
   dew: { name: '사흘 이슬', group: 'item', tier: 'support', ranges: [0, 1], stamina: 0, mins: 1, accuracy: 95, desc: '맞으면 적을 잠재우고 싸움이 끝난다.' },
@@ -625,6 +630,7 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     gear: gear || opts.harden ? {
       ...gear, hardenedMaterial: opts.harden?.material ?? gear?.hardenedMaterial,
       fixedArms: [...(gear?.fixedArms ?? [])], relics: { ...gear?.relics }, limbs: (gear?.limbs ?? []).map((limb) => ({ ...limb })),
+      ammo: { ...gear?.ammo }, cool: {},
     } : undefined,
     harden: opts.harden ? { ...opts.harden, charging: null, blocks: 0, completed: [] } : undefined,
   };
@@ -989,6 +995,8 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     if (gear.weapon && arms >= gear.weapon.hands && gear.weapon.attacks.length > 1) skills.push('cleave');
     if (gear.bow) skills.push('gearBow');
     if (gear.hardenedMaterial && gear.fixedArms.some((key) => !broken(h.parts[key]))) skills.push('hardenedStrike');
+    for (const kind of SHOT_LIMBS) if (armShotLimb(gear, kind)) skills.push(SHOT_SKILL[kind]);
+    if (armShotLimb(gear, 'hookArm')) skills.push('limbHook');
   }
   // 동료는 팔을 다 잃으면 무기를 크게 휘두르지 못한다 (주인공의 맨손 규칙과 같다)
   if (w === 'ally' && arms === 0) skills = skills.filter((id) => id !== 'cleave' && id !== 'thrust' && id !== 'lunge');
@@ -1030,6 +1038,16 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     if (uses !== undefined && uses <= 0) why = '남은 유물이 없다';
     else if ((uses !== undefined && id !== 'dew' || id === 'gearBow') && arms === 0) why = '쓸 수 있는 팔이 없다';
     else if (id === 'rubberBand' && !b.foe.surrenders) why = '사람에게만 쓸 수 있다';
+    const shot = SHOT_OF[id];
+    const armLimbKind = shot ?? (id === 'limbHook' ? 'hookArm' : undefined);
+    const shotLimb = armLimbKind && gear ? armShotLimb(gear, armLimbKind) : undefined;
+    if (armLimbKind && gear) {
+      if (!shotLimb || shotLimb.broken) why = '[임시] 의수가 부서졌다';
+      else if (shotLimb.dur <= 0) why = '[임시] 의수가 닳아 움직이지 않는다';
+      else if (shot && (gear.ammo[shot] ?? 0) <= 0) why = '[임시] 탄이 없다';
+      else if (shot && (gear.cool[shot] ?? 0) > 0) why = '[임시] 장전 중';
+      else if (id === 'limbHook' && foeRank(b) > 0) why = '[임시] 맨 앞 적에게만 건다';
+    }
     const peace = peaceOffer(b, id);
     if (peace?.why) why = peace.why;
     if (id === 'bribeFood' && !peace) why = '건넬 음식이 없다';
@@ -1043,7 +1061,7 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const desc = id === 'harden' && b.harden ? `${s.desc} ${b.harden.skilled ? '즉시 굳는다.' : '다음 차례에 굳는다. 빛나는 팔을 맞으면 끊긴다.'} 뒤틀림 위험 ${Math.round(hardenRisk(b) * 100)}%.`
       : surrender ? '도적에게 무기를 거두고 물러나라고 설득한다.'
       : id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : s === HERO_SKILLS[id] ? label?.desc ?? s.desc : s.desc;
-    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg, uses };
+    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg, uses: shot && gear ? gear.ammo[shot] ?? 0 : uses };
   });
 }
 
@@ -1120,6 +1138,32 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       const hit = heroStrike(b, id, part, w);
       if (id === 'thrust' && !b.over) walkDist(b, 1);
       if (id === 'skyLeap' && hit && !b.over) setDist(b, 1);
+      break;
+    }
+    case 'limbBolt':
+    case 'limbCannon': {
+      const kind = SHOT_OF[id]!;
+      const g = b.gear!;
+      const limb = armShotLimb(g, kind)!;
+      const rule = LIMB_SHOTS[kind];
+      g.ammo[kind] = Math.max(0, (g.ammo[kind] ?? 0) - 1);
+      g.cool[kind] = SHOT_COOL;
+      limb.dur = Math.max(0, limb.dur - rule.wear);
+      if (kind === 'cannonArm') g.loud = true;
+      emit(b, { t: 'act', who: w, name, text: `${h.name}의 ${name}.`, strike: true });
+      const aimed = b.focus;
+      heroStrike(b, id, part, w);
+      if (rule.blast && !b.over) blastAround(b, aimed, w);
+      if (!b.over && limb.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+      break;
+    }
+    case 'limbHook': {
+      const limb = armShotLimb(b.gear!, 'hookArm')!;
+      limb.dur = Math.max(0, limb.dur - LIMB_HOOK.wear);
+      emit(b, { t: 'act', who: w, name, text: `${h.name}의 ${name}.`, strike: true });
+      // 걸리면 서로 붙는다(누가 끌려가든 거리는 붙음이 된다)
+      if (heroStrike(b, id, part, w) && !b.over) setDist(b, 0);
+      if (!b.over && limb.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
       break;
     }
     case 'dew':
@@ -1326,6 +1370,30 @@ function applyControlRelic(b: Battle, id: 'dew' | 'soap' | 'rubberBand', name: s
   b.gearEnd = id;
   const result = id === 'dew' ? '잠든다' : id === 'soap' ? '힘이 풀려 주저앉는다' : '고무줄에 단단히 묶인다';
   finish(b, 'subdued', `${iga(b.foe.name)} ${result}.`);
+}
+
+// ───────── 팔 의수 공격 ─────────
+
+const SHOT_SKILL: Record<ShotLimb, HeroActId> = { crossbowArm: 'limbBolt', cannonArm: 'limbCannon' };
+const SHOT_OF: Partial<Record<HeroActId, ShotLimb>> = { limbBolt: 'crossbowArm', limbCannon: 'cannonArm' };
+
+/** 팔 자리에 낀 이 종류의 의수 (부서졌어도 돌려준다: 메뉴에 이유와 함께 흐리게 보인다) */
+function armShotLimb(g: BattleGear, kind: ShotLimb | 'hookArm' | 'shieldArm'): BattleLimb | undefined {
+  return g.limbs.find((limb) => limb.kind === kind && !isLeg(limb));
+}
+
+/** 화포 팔: 노린 적 바로 옆 칸(서 있는 차례로 앞뒤 한 칸)의 적도 터진 쇳조각에 몸통을 맞는다. 명중 판정 없이 절반 피해 */
+function blastAround(b: Battle, aimed: number, w: Who) {
+  const rank = foeRank(b, aimed);
+  const near = standingFoes(b).filter((i) => i !== aimed && Math.abs(foeRank(b, i) - rank) === 1);
+  const [lo, hi] = LIMB_SHOTS.cannonArm.dmg;
+  for (const i of near) {
+    if (b.over) break;
+    focus(b, i);
+    const torso = b.king.parts.torso;
+    damageKing(b, 'torso', Math.max(1, Math.round(rint(b, lo, hi) / 2) - torso.armor), false, w);
+  }
+  if (!b.over) focus(b, b.pack[aimed] && !b.pack[aimed].out ? aimed : (standingFoes(b)[0] ?? aimed));
 }
 
 function heroStrike(b: Battle, id: HeroActId, part: PartKey, w: Who): boolean {
@@ -1655,12 +1723,12 @@ function kingTurn(b: Battle) {
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'dogBite':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '[임시] 들개가 문다', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '들개가 달려들어 물어뜯는다.', strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'dogLunge': {
       // 뒤 칸에서도 앞사람 틈으로 뛰어든다 (대열은 그대로). 동료가 있으면 둘 중 하나를 문다
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '[임시] 들개가 뛰어들어 문다', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: '들개가 빈틈으로 뛰어들어 문다.', strike: true });
       const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
       kingStrike(b, m, TIERS.status.dmg, -5, undefined, w);
       break;
@@ -1830,6 +1898,19 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
   const f = profileOf(b, w);
   const fixedArm = (part === 'larm' || part === 'rarm') && !broken(h.parts[part])
     && (w === 'hero' ? !!b.gear?.fixedArms.includes(part) : b.allyStone.includes(part));
+  // 방패 팔: 방패 자리를 맞으면 통째로 받고(내구도 -5), 다른 데를 맞으면 피해 -3(최소 1, 내구도 -2)
+  const shield = w === 'hero' && b.gear && !h.atDoor ? b.gear.limbs.find((limb) => limb.kind === 'shieldArm' && !isLeg(limb) && workingLimb(limb)) : undefined;
+  if (shield) {
+    const slotHit = shield.slot === part;
+    shield.dur = Math.max(0, shield.dur - (slotHit ? LIMB_SHIELD.slotWear : LIMB_SHIELD.wear));
+    if (slotHit) {
+      call(b, '[임시] 방패 팔이 막아냈다', 'good');
+      if (shield.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+      return;
+    }
+    dmg = Math.max(1, dmg - LIMB_SHIELD.cut);
+    if (shield.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+  }
   if (w === 'hero' && b.gear && !h.atDoor) {
     const limbs = b.gear.limbs.filter((limb) => !limb.broken && (part === 'legs' ? isLeg(limb) : limb.slot === part));
     if (limbs.length) {
@@ -1970,6 +2051,8 @@ function advance(b: Battle) {
     // 주인공·동료 차례 시작
     const w = who as Who;
     emit(b, { t: 'turn', who: w });
+    // 팔 의수 장전·포신 식히기 (쏜 바로 다음 차례가 지나야 다시 쏜다)
+    if (w === 'hero' && b.gear) for (const kind of SHOT_LIMBS) if (b.gear.cool[kind]) b.gear.cool[kind]!--;
     const h = memberOf(b, w);
     if (h.bound > 0) h.bound--;
     if (h.airborne) {

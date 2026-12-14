@@ -24,15 +24,13 @@ const CUT = join(HERE, 'scripts/cutout-art.mjs');
 const HEIGHT = 900;
 
 let n = 0;
-const made = { attack: 0, hit: 0, borrowed: 0 };
+const made = { attack: 0, hit: 0 };
 /** 원본 파일 (제 것, 없으면 null). 왼쪽을 보면 _L */
 const poseSrc = (id, pose) => {
   const right = join(ATTACK_SRC, `${id}-${pose}.png`);
   const left = join(ATTACK_SRC, `${id}-${pose}_L.png`);
   return existsSync(right) ? { file: right, flip: false } : existsSync(left) ? { file: left, flip: true } : null;
 };
-/** 대기 그림을 자른 배율 (사람마다) */
-const scaleOf = new Map();
 const cutPose = (id, pose, dir, src, scale) => {
   const a = [CUT, src.file, join(dir, `${id}.png`), '--trim', '--scale', String(scale), '--canvas', String(HEIGHT)];
   if (src.flip) a.push('--flip');
@@ -47,7 +45,6 @@ for (const c of cast) {
   // 대기 그림을 자른 키로 배율을 정한다 (공격 그림 원본도 같은 미드저니 틀이라 같은 배율이면 사람 키가 같다)
   const idleH = JSON.parse(out.split('\n')[0]).h;
   const scale = Math.min(1, HEIGHT / idleH);
-  scaleOf.set(c.id, scale);
   for (const [pose, dir] of POSES) {
     const src = poseSrc(c.id, pose);
     if (!src) continue;
@@ -55,21 +52,5 @@ for (const c of cast) {
     made[pose]++;
   }
 }
-// 제 원본이 없는 사람은 poseFrom(같은 직업에서 가장 닮은 사람)의 원본을 그 사람 배율로 오려 빌려 쓴다
-for (const c of cast) {
-  if (!c.poseFrom || (only.length && !only.includes(c.id))) continue;
-  const from = cast.find((d) => d.id === c.poseFrom);
-  if (!from) throw new Error(`${c.id}의 poseFrom ${c.poseFrom}이 출연진에 없다`);
-  let scale = scaleOf.get(from.id);
-  if (scale == null) {
-    const out = execFileSync(process.execPath, [CUT, join(HERE, 'art/combat/idle', from.src), join(OUT, `${from.id}.png`), '--height', String(HEIGHT), '--trim', '--report', ...(from.flip ? ['--flip'] : [])], { encoding: 'utf8' });
-    scale = Math.min(1, HEIGHT / JSON.parse(out.split('\n')[0]).h);
-  }
-  for (const [pose, dir] of POSES) {
-    const src = !poseSrc(c.id, pose) && poseSrc(from.id, pose);
-    if (!src) continue;
-    cutPose(c.id, pose, dir, src, scale);
-    made.borrowed++;
-  }
-}
-console.log(`출연진 그림 ${n}장 → art/combat/cast/, 공격 그림 ${made.attack}장 → cast-attack/, 피격 그림 ${made.hit}장 → cast-hit/, 빌려 쓴 그림 ${made.borrowed}장`);
+// 제 원본이 없는 사람은 따로 오리지 않는다. 게임이 같은 직업·성별(또는 poseFrom) 그림을 함께 쓴다 (battle/cast.ts poseIds)
+console.log(`출연진 그림 ${n}장 → art/combat/cast/, 공격 그림 ${made.attack}장 → cast-attack/, 피격 그림 ${made.hit}장 → cast-hit/`);

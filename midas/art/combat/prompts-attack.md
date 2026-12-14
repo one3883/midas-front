@@ -1,6 +1,6 @@
 # 전투 출연진 공격 그림 프롬프트 (65장)
 
-남은 것 16장: `lord-m-01`, `tailor-f-02`, `knight-f-01`, `forestHunter-m-01`, `scout-f-02`, `scout-f-03`, `scout-f-04`, `scout-m-02`, `scout-m-03`, `merchant-f-03`, `hunter-f-02`, `hunter-f-04`, `hunter-m-01`, `hunter-m-02`, `earthWorker-f-02`, `farmer-m-02`. 받은 줄에는 ✅가 붙는다(남자 주인공 공격 그림은 `art/combat/hero/`에 따로 있다). 🔁는 제 그림이 없어 같은 직업의 닮은 사람 그림을 빌려 쓰는 중이라는 뜻이다(`cast.json`의 `poseFrom`). 제 그림을 받으면 그쪽을 쓴다.
+남은 것 2장: `lord-m-01`, `forestHunter-m-01`. 받은 줄에는 ✅가 붙는다(남자 주인공 공격 그림은 `art/combat/hero/`에 따로 있다). 직업·성별이 같고 얼굴만 다른 사람들은 그림 하나를 함께 쓰므로 한 장만 뽑으면 된다(`battle/cast.ts poseIds`). 🔁는 같은 직업의 다른 성별 그림을 빌려 쓰는 중이라는 뜻이다(`cast.json`의 `poseFrom`). 제 그림을 받으면 그쪽을 쓴다.
 
 전투 출연진(`src/game/battle/cast.json`) 한 사람마다 한 줄이다. 공격 동작은 게임에서 그 직업이 쓰는 기술(`battle/fighters.ts`)에 맞췄다.
 이 파일은 `node scripts/gen-attack-prompts.mjs`가 만든다. 출연진이 늘면 다시 돌린다.
@@ -78,7 +78,7 @@ full body action illustration from head to heavy work boots, three-quarter side 
 full body action illustration from head to soft cloth shoes, three-quarter side profile facing right, slashing forward to the right with a short belt knife held low, other arm back for balance, nervous determined face, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**8. `tailor-f-02`** · 여 · 🔁 지금은 `tailor-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_cloth_s_f3d7ebc3-46f1-4bc8-bcb6-06dba761cc1b_1.png`
+**8. `tailor-f-02`** · 여 · ✅ 같은 직업·성별 `tailor-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_cloth_s_f3d7ebc3-46f1-4bc8-bcb6-06dba761cc1b_1.png`
 
 ```
 full body action illustration from head to soft cloth shoes, three-quarter side profile facing right, slashing forward to the right with a short belt knife held low, other arm back for balance, nervous determined face, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -111,7 +111,7 @@ full body action illustration from head to worn riding boots, three-quarter side
 
 ## 기사 (4장 · 기술 베기·내려베기)
 
-**12. `knight-f-01`** · 여 · 왼쪽을 봄 · 🔁 지금은 `knight-f-02` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_armored_stee_002c7d0f-01ee-429f-aa4c-53d786556d0a_2_L.png`
+**12. `knight-f-01`** · 여 · 왼쪽을 봄 · ✅ 같은 직업·성별 `knight-f-02` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_armored_stee_002c7d0f-01ee-429f-aa4c-53d786556d0a_2_L.png`
 
 ```
 full body action illustration from head to armored steel boots, three-quarter side profile facing right, swinging the longsword in a huge two-handed diagonal slash toward the right, tabard flaring, armored weight on the front foot, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -252,19 +252,19 @@ full body action illustration from head to fur-trimmed boots, three-quarter side
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**32. `scout-f-02`** · 여 · 🔁 지금은 `scout-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_2.png`
+**32. `scout-f-02`** · 여 · ✅ 같은 직업·성별 `scout-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_2.png`
 
 ```
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**33. `scout-f-03`** · 여 · 🔁 지금은 `scout-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_3.png`
+**33. `scout-f-03`** · 여 · ✅ 같은 직업·성별 `scout-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_3.png`
 
 ```
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**34. `scout-f-04`** · 여 · 🔁 지금은 `scout-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_c1605a9a-f03c-45b9-a77f-333e9598c3e3_0.png`
+**34. `scout-f-04`** · 여 · ✅ 같은 직업·성별 `scout-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_c1605a9a-f03c-45b9-a77f-333e9598c3e3_0.png`
 
 ```
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -276,13 +276,13 @@ full body action illustration from head to soft wrapped boots, three-quarter sid
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**36. `scout-m-02`** · 남 · 🔁 지금은 `scout-m-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_1.png`
+**36. `scout-m-02`** · 남 · ✅ 같은 직업·성별 `scout-m-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_1.png`
 
 ```
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**37. `scout-m-03`** · 남 · 🔁 지금은 `scout-m-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_2.png`
+**37. `scout-m-03`** · 남 · ✅ 같은 직업·성별 `scout-m-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_2.png`
 
 ```
 full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, shooting the short recurve bow to the right at full draw, leaning forward on the front foot, arrow nocked, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -303,7 +303,7 @@ full body action illustration from head to buckled shoes, three-quarter side pro
 full body action illustration from head to buckled shoes, three-quarter side profile facing right, slashing forward to the right with a small ornate knife, untrained stance, coin pouch swinging, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**40. `merchant-f-03`** · 여 · 🔁 지금은 `merchant-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_buckled_shoe_a4ea5394-3614-44cd-bb8d-18f3c91a7c84_0.png`
+**40. `merchant-f-03`** · 여 · ✅ 같은 직업·성별 `merchant-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_buckled_shoe_a4ea5394-3614-44cd-bb8d-18f3c91a7c84_0.png`
 
 ```
 full body action illustration from head to buckled shoes, three-quarter side profile facing right, slashing forward to the right with a small ornate knife, untrained stance, coin pouch swinging, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -324,7 +324,7 @@ full body action illustration from head to buckled shoes, three-quarter side pro
 full body action illustration from head to soft leather boots, three-quarter side profile facing right, slashing low and fast to the right with the serrated short blade, cloak whipping behind, hard eyes, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**43. `hunter-f-02`** · 여 · 🔁 지금은 `hunter-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_174f027d-099a-41a8-b999-8a5f1f2c9eea_2.png`
+**43. `hunter-f-02`** · 여 · ✅ 같은 직업·성별 `hunter-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_174f027d-099a-41a8-b999-8a5f1f2c9eea_2.png`
 
 ```
 full body action illustration from head to soft leather boots, three-quarter side profile facing right, slashing low and fast to the right with the serrated short blade, cloak whipping behind, hard eyes, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -336,19 +336,19 @@ full body action illustration from head to soft leather boots, three-quarter sid
 full body action illustration from head to soft leather boots, three-quarter side profile facing right, slashing low and fast to the right with the serrated short blade, cloak whipping behind, hard eyes, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**45. `hunter-f-04`** · 여 · 🔁 지금은 `hunter-f-03` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_677a7625-29bb-4254-b9a3-15c517d3c186_3.png`
+**45. `hunter-f-04`** · 여 · ✅ 같은 직업·성별 `hunter-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_677a7625-29bb-4254-b9a3-15c517d3c186_3.png`
 
 ```
 full body action illustration from head to soft leather boots, three-quarter side profile facing right, slashing low and fast to the right with the serrated short blade, cloak whipping behind, hard eyes, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**46. `hunter-m-01`** · 남 · 성별 확인 · 🔁 지금은 `hunter-m-03` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_962e5555-3b35-482c-92d9-de09cbe337ee_0.png`
+**46. `hunter-m-01`** · 남 · 성별 확인 · ✅ 같은 직업·성별 `hunter-m-03` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_962e5555-3b35-482c-92d9-de09cbe337ee_0.png`
 
 ```
 full body action illustration from head to soft leather boots, three-quarter side profile facing right, slashing low and fast to the right with the serrated short blade, cloak whipping behind, hard eyes, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**47. `hunter-m-02`** · 남 · 🔁 지금은 `hunter-m-03` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_baa5f431-41ba-45c4-9b55-da9e45ca2b77_1.png`
+**47. `hunter-m-02`** · 남 · ✅ 같은 직업·성별 `hunter-m-03` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_baa5f431-41ba-45c4-9b55-da9e45ca2b77_1.png`
 
 ```
 full body action illustration from head to soft leather boots, three-quarter side profile facing right, slashing low and fast to the right with the serrated short blade, cloak whipping behind, hard eyes, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -444,7 +444,7 @@ full body action illustration from head to tall wading boots, three-quarter side
 full body action illustration from head to straw sandals, three-quarter side profile facing right, swinging the square spade down from overhead toward the right with both hands, sweat flying, whole body in the blow, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**60. `earthWorker-f-02`** · 여 · 왼쪽을 봄 · 🔁 지금은 `earthWorker-f-01` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_straw_sandal_b238c65a-f57a-4e57-a175-8e8172bbb4b4__L.png`
+**60. `earthWorker-f-02`** · 여 · 왼쪽을 봄 · ✅ 같은 직업·성별 `earthWorker-f-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_straw_sandal_b238c65a-f57a-4e57-a175-8e8172bbb4b4__L.png`
 
 ```
 full body action illustration from head to straw sandals, three-quarter side profile facing right, swinging the square spade down from overhead toward the right with both hands, sweat flying, whole body in the blow, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -457,27 +457,27 @@ full body action illustration from head to straw sandals, three-quarter side pro
 ```
 
 
-## 농부 (4장 · 기술 괭이 내려찍기 · 출연진에 아직 없음)
+## 농부 (4장 · 기술 괭이 내려찍기)
 
-**62. `farmer-f-01`** · 여 · ✅ 받음 · 편집 칸 `../portraits/농부 idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_878f6342-4160-466a-9339-584593afaabe_2.png`
-
-```
-full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, bringing the long iron hoe down from over the shoulder toward the right with both hands, chopping hard into the ground like breaking stiff soil, rolled-up trousers, back bent into the swing, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
-```
-
-**63. `farmer-f-02`** · 여 · ✅ 받음 · 편집 칸 `../portraits/농부 idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_c579bc80-eff2-49b8-b5f0-8f243111e045_2.png`
+**62. `farmer-f-01`** · 여 · ✅ 받음 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_878f6342-4160-466a-9339-584593afaabe_2.png`
 
 ```
 full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, bringing the long iron hoe down from over the shoulder toward the right with both hands, chopping hard into the ground like breaking stiff soil, rolled-up trousers, back bent into the swing, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**64. `farmer-m-01`** · 남 · ✅ 받음 · 편집 칸 `../portraits/농부 idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_0.png`
+**63. `farmer-f-02`** · 여 · ✅ 받음 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_c579bc80-eff2-49b8-b5f0-8f243111e045_2.png`
 
 ```
 full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, bringing the long iron hoe down from over the shoulder toward the right with both hands, chopping hard into the ground like breaking stiff soil, rolled-up trousers, back bent into the swing, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**65. `farmer-m-02`** · 남 · 편집 칸 `../portraits/농부 idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_1.png`
+**64. `farmer-m-01`** · 남 · ✅ 받음 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_0.png`
+
+```
+full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, bringing the long iron hoe down from over the shoulder toward the right with both hands, chopping hard into the ground like breaking stiff soil, rolled-up trousers, back bent into the swing, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+```
+
+**65. `farmer-m-02`** · 남 · ✅ 같은 직업·성별 `farmer-m-01` 그림을 함께 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_1.png`
 
 ```
 full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, bringing the long iron hoe down from over the shoulder toward the right with both hands, chopping hard into the ground like breaking stiff soil, rolled-up trousers, back bent into the swing, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur

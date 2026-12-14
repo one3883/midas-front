@@ -4,7 +4,7 @@ import { foeDist as battleFoeDist, setTarget as battleTarget, standingFoes as ba
 import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
-import { CAST, castById, castFor } from '../src/game/battle/cast';
+import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
 import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
 
 const storage = new Map<string, string>();
@@ -68,7 +68,7 @@ import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_P
 import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
-import { CB, checkEnd, combatSides, endCombat, hit, startCombat } from '../src/game/combat/combat';
+import { CB, checkEnd, combatSides, doAttack, endCombat, hit, startCombat } from '../src/game/combat/combat';
 import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelPack, duelTarget, setDuelKinds, setDuelView, startDuel } from '../src/game/combat/duel';
 import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
@@ -4790,6 +4790,167 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.arm = prevArm;
 }
 
+// 5단계 팔 의수 공격: 쇠뇌 팔·화포 팔은 탄을 쓰고 닳으며, 쏜 바로 다음 차례는 장전한다. 지도 전투와 대치 전투가 같은 규칙
+{
+  const prev = { body: JSON.parse(JSON.stringify(P.body)), limbs: P.limbs, inv: JSON.parse(JSON.stringify(P.inv)), arm: P.arm ? { ...P.arm } : null, foes: G.foes.slice(), x: P.x, y: P.y };
+  for (const k of ['왼팔', '오른팔', '왼다리', '오른다리'] as const) { P.body[k].hp = P.body[k].max; P.body.trans[k] = false; }
+  P.arm = null;
+  P.limbs = [];
+  P.body['왼팔'].hp = 0;
+  removeItem(P.inv, 'crossbowBolt', countItem(P.inv, 'crossbowBolt'));
+  removeItem(P.inv, 'gunpowder', countItem(P.inv, 'gunpowder'));
+  const xbow = gainLimb('crossbowArm');
+  assert.equal(wearLimb(xbow), null, '잃은 왼팔에 쇠뇌 팔을 낀다');
+  const limbAtk = (n: string) => attacksOf(pDummy).find((a) => a.n.startsWith(n));
+  assert.equal(limbAtk('쇠뇌 팔'), undefined, '화살이 없으면 쏘지 못한다');
+  addItem(P.inv, 'crossbowBolt', 3);
+  const bolt = limbAtk('쇠뇌 팔')!;
+  assert.ok(bolt && bolt.n === '쇠뇌 팔 (3)' && bolt.range === 4 && bolt.uses === 'bolt', '쇠뇌 팔 공격: 남은 화살과 사거리');
+  // 지도 전투에서 한 발: 화살 -1, 내구도 -2, 바로 다음 차례는 장전
+  const beast: Foe = { kind: 'beast', name: '여섯다리 짐승', x: P.x + 3, y: P.y, hp: 30, max: 30, armor: 0, dmg: 1, hit: 0.1, sleep: 0, aggr: true, sight: 8, desc: '' };
+  const sleeper = makeBear(P.x + 11, P.y);
+  sleeper.sleep = 200;
+  const farBear = makeBear(P.x + 30, P.y);
+  farBear.sleep = 200;
+  G.foes = [beast, sleeper, farBear];
+  startCombat([beast], '발견');
+  assert.ok(CB && !duelOpen(), '여섯다리 짐승은 지도 전투');
+  const target = CB!.fighters.find((f) => f.ref === beast)!;
+  doAttack(CB!.pc, attacksOf(CB!.pc).find((a) => a.uses === 'bolt')!, target);
+  assert.deepEqual([countItem(P.inv, 'crossbowBolt'), xbow.dur], [2, 98], '화살 하나를 쓰고 의수가 2 닳는다');
+  assert.ok(!attacksOf(CB!.pc).some((a) => a.uses === 'bolt'), '쏜 바로 다음 차례는 장전이라 쏘지 못한다');
+  CB!.pc.limbCool!.crossbowArm = 0;
+  assert.ok(attacksOf(CB!.pc).some((a) => a.n === '쇠뇌 팔 (2)'), '장전이 끝나면 다시 쏜다');
+  // 화포 팔: 화약 하나, 내구도 -5, 둘레 12칸 안의 잠든 곰이 깨어 이쪽을 노린다 (30칸 밖은 그대로)
+  takeOffLimb(xbow);
+  const cannon = gainLimb('cannonArm');
+  assert.equal(wearLimb(cannon), null);
+  addItem(P.inv, 'gunpowder', 1);
+  const boom = attacksOf(CB!.pc).find((a) => a.uses === 'cannon')!;
+  assert.ok(boom && boom.blast && boom.motion === 'cannon', '화포 팔은 둘레를 함께 터뜨린다');
+  doAttack(CB!.pc, boom, target);
+  assert.deepEqual([countItem(P.inv, 'gunpowder'), cannon.dur], [0, 95], '화약 하나를 쓰고 의수가 5 닳는다');
+  assert.ok(sleeper.sleep === 0 && sleeper.provoked, '화포 소리에 둘레의 잠든 곰이 깬다');
+  assert.equal(farBear.sleep, 200, '멀리 있는 곰은 듣지 못한다');
+  endCombat('flee');
+  // 부서지거나 다 닳은 의수는 쏘지 못한다
+  addItem(P.inv, 'gunpowder', 1);
+  cannon.broken = true;
+  assert.ok(!attacksOf(pDummy).some((a) => a.uses === 'cannon'), '부서진 화포 팔은 쏘지 못한다');
+  cannon.broken = false;
+
+  // 대치 전투 엔진: 같은 규칙 (탄·내구도·장전, 화포는 옆 칸 적까지)
+  const limbGear = (kind: 'crossbowArm' | 'cannonArm', ammo: number) => ({
+    limbs: [{ slot: 'larm' as const, kind, name: LIMBS[kind].name, dur: 100, broken: false }],
+    ammo: { [kind]: ammo },
+  });
+  const xb = newBattle({ seed: 5, foe: 'bear', dist: 1, gear: limbGear('crossbowArm', 2), body: { larm: { hp: 0, max: 20 } } });
+  const boltInfo = () => battleActions(xb, 'hero').find((a) => a.id === 'limbBolt');
+  assert.ok(boltInfo()?.ok && boltInfo()?.uses === 2, '대치 전투 메뉴에 쇠뇌 팔 (남은 화살 2)');
+  battleAct(xb, 'limbBolt', 'torso');
+  assert.deepEqual([xb.gear!.ammo.crossbowArm, xb.gear!.limbs[0].dur], [1, 98], '대치에서도 화살 -1, 내구도 -2');
+  if (!xb.over) {
+    assert.equal(boltInfo()?.ok, false, '바로 다음 차례는 장전');
+    battleAct(xb, 'guard');
+  }
+  if (!xb.over) {
+    assert.equal(boltInfo()?.ok, true, '한 차례 지나면 다시 쏜다');
+    battleAct(xb, 'limbBolt', 'torso');
+    if (!xb.over) battleAct(xb, 'guard');
+    if (!xb.over) assert.ok(boltInfo()?.why && !boltInfo()?.ok, '화살이 다 떨어지면 쏘지 못한다');
+  }
+  // 화포: 도적 셋 가운데를 노리면 앞뒤 도적의 몸통도 터진 쇳조각을 맞는다
+  const cb = newBattle({ seed: 9, foe: 'bandit', pack: [{ foe: 'bandit' }, { foe: 'bandit' }], dist: 0, gear: limbGear('cannonArm', 1), body: { larm: { hp: 0, max: 20 } } });
+  const torsos = () => cb.pack.map((p) => p.king.parts.torso.hp);
+  const before = torsos();
+  battleAct(cb, 'limbCannon', 'torso', 1);
+  const after = torsos();
+  assert.ok(after[0] < before[0] && after[2] < before[2], `옆 칸 도적도 맞는다 ${before} → ${after}`);
+  assert.ok(cb.gear!.loud && cb.gear!.ammo.cannonArm === 0 && cb.gear!.limbs[0].dur === 95, '화약 -1, 내구도 -5, 소리');
+
+  // 마을에서 넘어간 대치 전투: 가방의 탄을 들고 가고, 쏜 만큼 빼고, 닳은 만큼 돌려준다
+  takeOffLimb(cannon);
+  assert.equal(wearLimb(xbow), null);
+  const kept = countItem(P.inv, 'crossbowBolt');
+  const dOpt = duelOptions(makeBear(P.x + 1, P.y));
+  assert.equal(dOpt.battle.gear?.ammo?.crossbowArm, kept, '가방의 쇠뇌 화살을 들고 간다');
+  const dB = newBattle(dOpt.battle);
+  dB.gear!.ammo.crossbowArm = kept - 1;
+  dB.gear!.limbs.find((l) => l.kind === 'crossbowArm')!.dur -= 2;
+  dB.over = 'fled';
+  const dur0 = xbow.dur;
+  applyDuel(dB, makeBear(P.x + 1, P.y), dOpt.start);
+  assert.deepEqual([countItem(P.inv, 'crossbowBolt'), xbow.dur], [kept - 1, dur0 - 2], '쏜 화살과 닳은 내구도가 세계로 돌아온다');
+
+  // 쇠갈고리 팔: 잃은 팔 자리에 끼우면 손일에서 팔 노릇을 한다. 싸움에서는 두 칸 떨어진 적을 걸어 붙인다
+  takeOffLimb(xbow);
+  const hook = gainLimb('hookArm');
+  assert.equal(wearLimb(hook), null);
+  assert.equal(missingArms(P), 0, '쇠갈고리 팔은 괭이 자루를 걸어 쥔다');
+  hook.dur = 0;
+  assert.equal(missingArms(P), 1, '다 닳은 갈고리는 팔 노릇을 못 한다');
+  hook.dur = 100;
+  const hookFoe: Foe = { kind: 'beast', name: '여섯다리 짐승', x: P.x + 2, y: P.y, hp: 30, max: 30, armor: 0, dmg: 1, hit: 0.1, sleep: 0, aggr: true, sight: 8, desc: '' };
+  G.foes = [hookFoe];
+  startCombat([hookFoe], '발견');
+  const hookT = CB!.fighters.find((f) => f.ref === hookFoe)!;
+  const hookAtk = attacksOf(CB!.pc).find((a) => a.uses === 'hook')!;
+  assert.ok(hookAtk && hookAtk.range === 2 && hookAtk.pull, '쇠갈고리 팔 공격은 두 칸, 끌어오기');
+  hookT.status.sleep = 1; // 잠든 상대는 반드시 맞는다
+  doAttack(CB!.pc, hookAtk, hookT);
+  assert.equal(hook.dur, 98, '걸 때마다 내구도 -2');
+  hit(CB!.pc, hookAtk, hookT); // 지도 공격은 휘두른 뒤 타이머로 맞으므로 맞는 순간을 바로 부른다
+  assert.equal(Math.max(Math.abs(hookFoe.x - P.x), Math.abs(hookFoe.y - P.y)), 1, '걸린 짐승이 한 칸 끌려와 붙는다');
+  // 방패 팔: 맞는 피해 -3, 방패 자리를 맞으면 살도 의수도 안 다친다
+  takeOffLimb(hook);
+  const shield = gainLimb('shieldArm');
+  assert.equal(wearLimb(shield), null);
+  const hpSum = () => (['머리', '몸통', '오른팔', '왼다리', '오른다리'] as const).reduce((n, k) => n + P.body[k].hp, 0);
+  for (let i = 0; i < 6 && CB; i++) {
+    const before = hpSum();
+    const dur0 = shield.dur;
+    hit(hookT, { n: '시험 타격', range: 1, dmg: [6, 6], acc: 1000 }, CB.pc); // 명중 1000: 반드시 맞는다
+    const loss = before - hpSum();
+    if (shield.dur === dur0 - 5) assert.equal(loss, 0, '방패 자리를 맞으면 통째로 막는다');
+    else {
+      assert.equal(shield.dur, dur0 - 2, '방패로 받을 때마다 내구도 -2');
+      assert.ok(loss === 3 || loss === 6, `방패가 피해를 3 줄인다 (6, 급소면 9 → 잃은 체력 ${loss})`);
+    }
+    assert.ok(!shield.broken, '방패 팔은 맞아도 부서지지 않는다');
+    for (const k of ['머리', '몸통', '오른팔', '왼다리', '오른다리'] as const) P.body[k].hp = P.body[k].max;
+  }
+  if (CB) endCombat('flee');
+
+  // 대치 전투: 갈고리는 한 걸음에서 맨 앞 적에 걸어 붙고, 방패는 피해를 줄인다
+  const hb = newBattle({ seed: 3, foe: 'bear', dist: 1, gear: { limbs: [{ slot: 'larm', kind: 'hookArm', name: LIMBS.hookArm.name, dur: 100, broken: false }] }, body: { larm: { hp: 0, max: 20 } } });
+  const hookInfo = () => battleActions(hb, 'hero').find((a) => a.id === 'limbHook');
+  assert.ok(hookInfo(), '대치 메뉴에 쇠갈고리 팔');
+  let hooked = false;
+  let tried = 0;
+  for (let i = 0; i < 12 && !hb.over && !hooked; i++) {
+    if (hb.dist !== 1) { battleAct(hb, 'retreat'); continue; }
+    assert.ok(hookInfo()?.ok, '한 걸음에서 쇠갈고리 팔을 쓸 수 있다');
+    tried++;
+    const d0 = hb.gear!.limbs[0].dur;
+    battleAct(hb, 'limbHook', 'torso');
+    assert.equal(hb.gear!.limbs[0].dur, d0 - 2, '대치에서도 걸 때마다 -2');
+    hooked = hb.dist === 0;
+  }
+  assert.ok(tried > 0 && (hooked || hb.over), `갈고리가 걸리면 붙음이 된다 (${tried}번 걸어 봄)`);
+  const sb = newBattle({ seed: 4, foe: 'bear', dist: 0, gear: { limbs: [{ slot: 'larm', kind: 'shieldArm', name: LIMBS.shieldArm.name, dur: 100, broken: false }] }, body: { larm: { hp: 0, max: 20 } } });
+  for (let i = 0; i < 6 && !sb.over; i++) battleAct(sb, 'guard');
+  assert.ok(sb.gear!.limbs[0].dur < 100 && !sb.gear!.limbs[0].broken, '대치에서 방패 팔이 받고 닳되 부서지지 않는다');
+
+  for (const k of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body[k] = prev.body[k];
+  P.body.trans = prev.body.trans;
+  P.limbs = prev.limbs;
+  P.inv = prev.inv;
+  P.arm = prev.arm;
+  G.foes = prev.foes;
+  P.x = prev.x;
+  P.y = prev.y;
+}
+
 // ───────── 한 계절 작물 5종 (비율 2.0 · 27/57일 · 하루 더 버팀) ─────────
 // 한 계절이 30일이 되면서(core/time.ts) 80일·170일이던 것을 일수·값 모두 1/3로 줄였다 (하루 이익은 그대로)
 {
@@ -8453,6 +8614,19 @@ function awaitWaitForMoveReset() {
   assert.equal(castFor('lord', 'F', 0)?.id, 'lord-m-01', '여자 영주 그림이 없으면 남자 영주');
   assert.equal(castFor('없는직업', 'M', 0), null);
   assert.equal(castById('knight-f-01')?.flip, true, '왼쪽을 보던 기사 그림은 뒤집었다');
+  // 공격·피격 그림: 직업·성별이 같고 얼굴만 다른 사람은 한 장을 함께 쓴다 (제 것 → poseFrom → 같은 직업·성별)
+  const poseOf = (id: string) => poseIds(id).find((p) => existsSync(`art/combat/cast-attack/${p}.png`));
+  assert.equal(poseOf('scout-f-03'), 'scout-f-01', '척후 여자 셋은 scout-f-01 공격 그림을 함께 쓴다');
+  assert.equal(poseOf('hunter-m-02'), 'hunter-m-03');
+  assert.equal(poseOf('guard-f-02'), 'guard-f-02', '제 그림이 있으면 제 것');
+  assert.equal(poseOf('forestHunter-m-01'), 'forestHunter-f-02', '같은 성별 그림이 없으면 poseFrom에 적은 다른 성별 그림');
+  assert.equal(poseOf('lord-m-01'), undefined, '영주는 함께 쓸 그림이 없다');
+  assert.equal(poseOf('farmer-m-02'), 'farmer-m-01', '농부 남자 둘은 farmer-m-01 공격 그림을 함께 쓴다');
+  assert.ok(!poseIds('scout-m-02').some((p) => p.startsWith('scout-f-')), 'poseFrom 없이 다른 성별 그림은 빌리지 않는다');
+  for (const c of CAST) {
+    if (c.job === 'hero' || c.id === 'lord-m-01') continue;
+    assert.ok(poseOf(c.id), `${c.id}: 공격 그림(제 것이나 같은 직업·성별 것)이 있다`);
+  }
 }
 
 // ───────── 대치 전투 시험장 (battle/engine.ts, docs/combat.md "대치 전투 시험장") ─────────
@@ -8592,7 +8766,8 @@ function awaitWaitForMoveReset() {
       assert.deepEqual([b.hero.parts[key].max, b.hero.parts[key].armor], b.fighter.parts[key]);
     }
   }
-  assert.equal(fighterFor('farmer'), FIGHTER_PROFILES.hero);
+  assert.equal(fighterFor('farmer'), FIGHTER_PROFILES.farmer, '농부는 제 싸움꾼 정보가 있다');
+  assert.equal(fighterFor('없는직업'), FIGHTER_PROFILES.hero);
   assert.deepEqual(newBattle({ fighter: 'constructor' }), newBattle(), '없는 직업은 주인공으로 대체한다');
 
   const river = newBattle({ fighter: 'riverWorker', dist: 0 });
@@ -9203,6 +9378,8 @@ function awaitWaitForMoveReset() {
   assert.equal(allyFighterKey(guard), 'guard', '경비병은 경비병 싸움꾼');
   assert.equal(allyFighterKey({ ...guard, job: '대장장이', age: 20, item: undefined, mat: '화강암' }), 'blacksmith');
   assert.equal(allyFighterKey({ ...guard, job: '농부', age: 80, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
+  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 20, item: undefined, mat: '화강암' }), 'farmer', '농부는 괭이를 든 농부 싸움꾼');
+  assert.equal(castFor('farmer', 'M', 1)?.job, 'farmer', '농부 출연진 그림이 있다');
   const gBody0 = JSON.parse(JSON.stringify(guard.body));
 
   guard.x = P.x - 2;

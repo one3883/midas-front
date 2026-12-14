@@ -11,7 +11,12 @@
 //   쇠받침 다리: 밀려나거나 휘청이지 않는다. 버틸 때마다 내구도 -5 (combat.ts)
 //   용수철 다리: 전투 이동 +1칸, 마을 걸음 조금 빠름, 20걸음마다 기력 1. 전투에서 한 칸 걸을 때마다 내구도 -1
 //   싸움에서 의수를 낀 다리를 맞으면 살 대신 의수가 맞고 부서진다 (units/body.ts hurt, combat.ts applyDmg)
-// 팔 의수 효과는 아직 없다(5단계).
+// 팔 의수 효과(5단계): 쇠뇌 팔·화포 팔은 쏘는 공격이 붙는다 (combat/limbArms.ts, 수치는 battle/gear.ts LIMB_SHOTS)
+//   한 발마다 탄(쇠뇌 화살·화약) 하나와 내구도(쇠뇌 2·화포 5)를 쓰고, 쏜 바로 다음 자기 차례는 장전이라 못 쏜다
+//   화포는 노린 적 옆 칸(지도는 둘레, 대치는 앞뒤 칸)도 터뜨리고, 소리에 12칸 안의 잠든 적이 깨어 이쪽을 노린다
+//   쇠갈고리 팔: 손일에서 못 쓰는 팔로 치지 않는다(player/limbLoss.ts missingArms). 싸움에서는 두 칸(대치 한 걸음) 안의 적에 걸어
+//     서로 붙는다(무거운 짐승이면 내가 끌려간다). 걸 때마다 내구도 -2
+//   방패 팔: 맞는 피해 -3(최소 1), 내구도 -2. 방패 자리를 맞으면 부서지지 않고 통째로 받는다(내구도 -5). 수치는 battle/gear.ts LIMB_HOOK·LIMB_SHIELD
 // 새 의수를 넣으려면 LIMBS에 한 줄, 구매 화면 그림(ui/limbShop.ts ART)에 한 장을 더한다.
 
 import { J } from '../core/korean';
@@ -145,7 +150,7 @@ export function wearLimb(l: OwnedLimb, part?: PartName): string | null {
   const slots = freeSlots(l);
   const at = part ?? slots[0];
   if (!at || !slots.includes(at)) {
-    return limbOf(l).slot === 'leg' ? '잃은 다리가 없거나, 이미 의수를 끼웠다. 다리 의수는 잃은 다리 자리에만 낀다.' : '팔 의수는 아직 낄 수 없다.';
+    return limbOf(l).slot === 'leg' ? '잃은 다리가 없거나, 이미 의수를 끼웠다. 다리 의수는 잃은 다리 자리에만 낀다.' : '잃은 팔이 없거나, 이미 의수를 끼웠다. 팔 의수는 잃은 팔 자리에만 낀다.';
   }
   l.on = at;
   log(`${J(limbOf(l).name, '을', '를')} ${at} 자리에 끼우고 가죽끈을 조였다.${working(l) ? '' : ' 하지만 움직이지 않는다.'}`);

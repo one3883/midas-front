@@ -259,19 +259,19 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
     },
   },
   dog: {
-    title: { win: '[임시] 들개 무리를 쫓아냄', subdued: '[임시] 들개 쓰러뜨림 — 숨은 붙음', calm: '[임시] 들개 물러남', fled: '[임시] 들개에게서 달아남', lose: '쓰러졌다' },
+    title: { win: '들개를 쓰러뜨렸다', subdued: '들개를 쓰러뜨렸다 — 숨은 붙어 있다', calm: '들개가 물러났다', fled: '들개에게서 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 들개 잡은 뒤 마을에서',
-      subdued: '[임시] 쓰러진 들개 마을에서',
-      calm: '[임시] 물러난 들개 마을에서',
-      fled: '[임시] 들개가 남은 마을에서',
+      win: '들개에게서 거둘 만한 것은 없다.',
+      subdued: '들개는 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
+      calm: '들개는 물러나 한동안 덤비지 않는다.',
+      fled: '들개는 그 자리에 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 들개 잡은 뒤 시험장',
-      subdued: '[임시] 쓰러진 들개 시험장',
-      calm: '[임시] 물러난 들개 시험장',
-      fled: '[임시] 들개가 남은 시험장',
+      win: '들개에게서 거둘 만한 것은 없다.',
+      subdued: '들개는 쓰러져 숨만 쉰다.',
+      calm: '들개는 물러나 한동안 덤비지 않는다. 뒷다리를 부숴 두면 달아나지 못한다.',
+      fled: '들개는 그 자리에 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
@@ -295,7 +295,7 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
 };
 
 /** 적의 큰 그림 (art/combat/<적>-idle.png·-attack.png). 넣어 두면 임시 그림 대신 이것을 쓴다 */
-const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit,wandBandit,snake,moose}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
+const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit,wandBandit,snake,moose,dog}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
 const foeArtFile = (id: FoeId, pose: 'idle' | 'attack') => FOE_ART[`../../../art/combat/${id}-${pose}.png`];
 
 /** 아무것도 없는 그림 (곰 그림을 받기 전) */
@@ -684,7 +684,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       <div class="bt-who">
         ${foePortrait()}
         <div class="bt-id">
-          <h3>${esc(foe.name)}${isPack() ? `<em class="bt-rank">${foeRank(b, b.target) + 1}번 · [임시] 노리는 적</em>` : ''}</h3>
+          <h3>${esc(foe.name)}${isPack() ? `<em class="bt-rank">${foeRank(b, b.target) + 1}번 · 노리는 적</em>` : ''}</h3>
           <small>${esc(foe.sub)} · 속도 ${foe.stats.speed}${foe.quick ? ' · 두 번 움직임' : ''}</small>
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
           ${foe.hungry ? `<div class="bt-row hunger"><span>허기</span>${bar({ hp: Math.min(100, k.hunger), max: 100 })}<b>${k.hunger}</b></div>` : ''}
@@ -697,7 +697,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
           <span>${p.name}</span>${bar(p)}<b>${p.hp <= 0 ? '부서짐' : `갑옷 ${p.armor}`}</b>${hit}</button>`;
       }).join('')}</div>
       <div class="bt-chips">${chips(kingStatus())}</div>
-      ${isPack() ? '<p class="bt-pick-hint">[임시] 적을 눌러 노릴 적을 바꾼다</p>' : ''}`;
+      ${isPack() ? '<p class="bt-pick-hint">다른 적을 누르면 노릴 적을 바꾼다</p>' : ''}`;
   }
 
   function renderIntent() {

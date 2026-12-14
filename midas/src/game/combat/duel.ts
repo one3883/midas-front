@@ -56,7 +56,8 @@ import { castFor } from '../battle/cast';
 import { FIGHTER_PROFILES } from '../battle/fighters';
 import { MAT_COLOR, npcDie, who } from '../units/people';
 import { canHarden, canShootBow } from './attacks';
-import type { ArmKey, BattleGearOptions, LimbKey } from '../battle/gear';
+import { LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type LimbKey, type ShotLimb } from '../battle/gear';
+import { cannonNoise, shotsLeft } from './limbArms';
 
 /** 지금 열린 대치 전투 (없으면 null) */
 let DUEL: { foe: Foe; pack: Foe[]; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
@@ -133,6 +134,8 @@ export interface DuelStart {
   /** 오른팔 자리가 묶인 친구라서 대치 전투의 오른팔 피해를 몸에 돌려주지 않는다 */
   friendArm: boolean;
   relics?: BattleGearOptions['relics'];
+  /** 팔 의수 탄 (쇠뇌 화살·화약 봉지) */
+  ammo?: BattleGearOptions['ammo'];
 }
 
 /** 대치 전투로 넘기는 적 종류 */
@@ -205,7 +208,7 @@ export function duelAlly(sides: { allies: Unit[] }): Npc | null {
 const ALLY_JOB: Record<string, string> = {
   영주: 'lord', 대장장이: 'blacksmith', '의수 장인': 'blacksmith', '목수 겸 수레공': 'blacksmith', 재봉사: 'tailor', 의원: 'physician',
   '방앗간 주인': 'miller', '방앗간 일꾼': 'miller', '여관 주인': 'innkeeper', 조리사: 'innkeeper', 제빵사: 'innkeeper',
-  운반꾼: 'scout', 흙꾼: 'earthWorker', 농부: 'earthWorker', '농사 품꾼': 'earthWorker', 강꾼: 'riverWorker',
+  운반꾼: 'scout', 흙꾼: 'earthWorker', 농부: 'farmer', '농사 품꾼': 'farmer', 강꾼: 'riverWorker',
   '숲 사냥꾼': 'forestHunter', '다친 사냥꾼': 'forestHunter', 헌터: 'hunter', '상단 호위': 'hunter', 경비병: 'guard', 경비대장: 'guard',
   기사: 'knight', 교사: 'teacherKnight', '세금 실무자': 'official', 징세관: 'official', '연방 관리': 'official', '보온석 관리인': 'stoneKeeper',
   상인: 'merchant', '잡화점 주인': 'merchant', '잡화점 안주인': 'merchant', '무역주 상인': 'merchant', '외지 행상인': 'merchant',
@@ -292,7 +295,11 @@ function duelGear(friendArm: boolean): BattleGearOptions {
     if (!l || (slot === 'rarm' && friendArm) || !limbOf(l)) return [];
     return [{ slot, kind: limbOf(l).id, name: limbOf(l).name, dur: l.dur, broken: !!l.broken }];
   });
+  // 팔 자리에 낀 쇠뇌 팔·화포 팔이 있으면 가방의 탄을 들고 간다 (부서졌어도 메뉴에 이유와 함께 보인다)
+  const ammo: NonNullable<BattleGearOptions['ammo']> = {};
+  for (const kind of SHOT_LIMBS) if (limbs.some((l) => l.kind === kind && (l.slot === 'larm' || l.slot === 'rarm'))) ammo[kind] = shotsLeft(kind);
   return {
+    ammo,
     weapon: attacks ? { hands: held.hands ?? 1, attacks } : undefined,
     bow: canShootBow(),
     friendArm,
@@ -378,7 +385,7 @@ export function duelOptions(foe?: Foe, ally?: Npc | null, pack: Foe[] = []): { b
     battle.allyStamina = 70;
     allyCast = castFor(key, ally.gender ?? 'M', ally.id)?.id;
   }
-  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm, relics: gear.relics }, heroine, allyCast };
+  return { battle, start: { food, bandage, bracelet, wand, stress, friendArm, relics: gear.relics, ammo: gear.ammo }, heroine, allyCast };
 }
 
 /** 뒤 칸 적 하나를 엔진 옵션으로 (1번 적과 같은 규칙: 세계에서 입은 상처·남은 번개·뒤틀린 자의 재질) */
@@ -415,10 +422,10 @@ export function startDuel(foe: Foe, ally: Npc | null = null, pack: Foe[] = []) {
     snake: '풀숲에서 고개를 쳐든다. 혀가 날름거린다.',
     moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
     twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
-    dog: '[임시] 들개가 이빨을 드러내고 막아섬',
+    dog: '이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.',
   };
   log(`${J(foe.name, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
-  if (pack.length) log(`[임시] 뒤에 ${pack.length}이 더 섬`);
+  if (pack.length) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
   if (ally) log(`${J(who(ally), '이', '가')} 곁으로 와 뒤에 선다.`);
   const { battle, start, heroine, allyCast } = duelOptions(foe, ally, pack);
   const clock0 = battle.clock!;
@@ -527,6 +534,12 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
     if (used('dew')) G.pdew -= used('dew');
     if (used('soap')) P.soap = (P.soap ?? 0) - used('soap');
     if (used('rubberBand')) P.rubberBand = (P.rubberBand ?? 0) - used('rubberBand');
+    // 팔 의수 탄: 쏜 만큼 가방에서 뺀다 (닳은 내구도는 아래 의수 줄에서 함께 돌려준다)
+    for (const kind of SHOT_LIMBS) {
+      const fired = Math.max(0, (start.ammo?.[kind] ?? 0) - (b.gear.ammo[kind] ?? 0));
+      if (fired) removeShotAmmo(kind, fired);
+    }
+    if (b.gear.loud) cannonNoise();
     for (const limb of b.gear.limbs) {
       const part = LIMB_SLOTS[limb.slot];
       const l = wornOn(part);
@@ -567,6 +580,11 @@ export function applyDuel(b: Battle, foe: Foe, start: DuelStart, ally: Npc | nul
     stepAway(foe);
     log(`${b.foe.name}에게서 달아났다. 더 쫓아오지 않는다.`);
   }
+}
+
+/** 대치 전투에서 쏜 탄만 뺀다 (내구도는 판의 의수 값으로 따로 돌려준다) */
+function removeShotAmmo(kind: ShotLimb, n: number) {
+  removeItem(P.inv, LIMB_SHOTS[kind].ammo, n);
 }
 
 /** 생포 처분 창에 넘길 최소한의 전투원 (pacify.ts는 isFoe·ref·name·dead·fled만 본다) */

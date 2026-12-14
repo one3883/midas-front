@@ -1,7 +1,7 @@
-// 팔다리를 잃었을 때의 불이익 (의수 효과는 아직 없다).
+// 팔다리를 잃었을 때의 불이익.
 //
 //   팔: 잃었거나 굳힌(1단계 변환, 규칙 5) 팔은 일에 못 쓴다. 손일이 오래 걸린다
-//       한 팔 3배, 두 팔 5배 (ARM_WORK_MUL)
+//       한 팔 3배, 두 팔 5배 (ARM_WORK_MUL). 잃은 팔에 낀 움직이는 쇠갈고리 팔은 자루를 걸어 쥐므로 못 쓰는 팔로 치지 않는다
 //   다리: 잃었거나 굳힌 다리. 마을에서 한 칸 걷는 시간이 한 다리 2배, 두 다리 3배 (LEG_STEP_MUL).
 //         움직이는 다리 의수를 낀 다리는 잃은 다리로 치지 않는다 (내구도 0이거나 부서지면 다시 불이익)
 //         전투 이동 칸은 combat.ts가 다리 수만큼 줄인다 (moveMax = 4 - 다리 수)
@@ -16,7 +16,7 @@ import { dayOf } from '../core/time';
 import type { Player } from '../core/types';
 import { legSlow, lostParts } from '../units/body';
 import { log } from '../ui/log';
-import { workingLegs } from './limbs';
+import { workingLegs, wornOn, working } from './limbs';
 
 /** 오른팔 친구가 이만큼 굶주리면 말을 듣지 않는다 (rightArm.ts에서 몸통을 갉아먹기 시작하는 값과 같다) */
 export const FRIEND_ARM_HUNGRY = 60;
@@ -29,13 +29,19 @@ export const LEG_STEP_MUL = [1, 2, 3] as const;
 /** 오른팔 친구가 굶주려 말을 안 듣는 중인가 */
 export const friendArmHungry = (a: Player) => !!a.arm && a.arm.hunger >= FRIEND_ARM_HUNGRY;
 
+/** 잃은 팔 자리에 움직이는 쇠갈고리 팔을 끼웠다 (괭이·낫 같은 자루를 걸어 쥔다) */
+const hookHolds = (a: Player, arm: '왼팔' | '오른팔') => {
+  const l = wornOn(arm, a);
+  return !!l && l.id === 'hookArm' && working(l);
+};
+
 /** 일에 못 쓰는 팔 수 (0~2) */
 export function missingArms(a: Player): number {
   const lost = lostParts(a.body);
   let n = 0;
   for (const arm of ['왼팔', '오른팔'] as const) {
     if (a.body.trans[arm]) n++; // 굳힌 팔은 기능을 잃었다
-    else if (lost.includes(arm) && !(arm === '오른팔' && a.arm && !friendArmHungry(a))) n++; // 배부른 친구는 팔 노릇을 한다
+    else if (lost.includes(arm) && !(arm === '오른팔' && a.arm && !friendArmHungry(a)) && !hookHolds(a, arm)) n++; // 배부른 친구·쇠갈고리 팔은 팔 노릇을 한다
   }
   return n;
 }
