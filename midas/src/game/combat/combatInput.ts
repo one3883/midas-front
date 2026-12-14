@@ -268,8 +268,12 @@ export function combatStep(dx: number, dy: number) {
 /** 지도 클릭. 전투가 처리했으면 true */
 export function combatClick(x: number, y: number): boolean {
   if (!CB) return false;
-  if (!isPlayerTurn()) return true;
   const t = fighterAt(x, y);
+  if (t && !t.isP) CB.inspected = t;
+  if (!isPlayerTurn()) {
+    if (t && !t.isP) render();
+    return true;
+  }
   // 고른 공격: 누른 곳으로 겨냥을 옮긴다. 겨냥한 곳을 한 번 더 누르면 바로 쓴다
   if (CB.pending) {
     const a = CB.pending;
@@ -282,17 +286,24 @@ export function combatClick(x: number, y: number): boolean {
       render();
       return true;
     }
+    if (t && !t.isP) {
+      render();
+      return true;
+    }
     if (!chargeDue()) {
       cancelPending();
       return true;
     }
     // 모아 둔 변환은 그대로 쥔 채 아래로: 파란 칸이면 걸어간다
   }
-  // 적을 누르면: 사거리 안인 공격 중 첫 번째로 그 적을 겨냥한다
-  if (t && t.side === 'e') {
-    const a = attacksOf(CB.pc).find((k) => !k.sleep && aimKind(k) === 'target' && targetsFor(k).includes(t));
-    if (a) pick(a, { x, y });
-    else blog('닿지 않는다. 더 다가가야 한다.');
+  // 전투원 정보는 대상 카드에 두고, 적이면 사거리 안인 공격도 고른다
+  if (t && !t.isP) {
+    if (t.side === 'e') {
+      const a = attacksOf(CB.pc).find((k) => !k.sleep && aimKind(k) === 'target' && targetsFor(k).includes(t));
+      if (a) pick(a, { x, y });
+      else blog('닿지 않는다. 더 다가가야 한다.');
+    }
+    render();
     return true;
   }
   // 파란 칸: 걸어간다

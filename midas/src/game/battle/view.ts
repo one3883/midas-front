@@ -114,7 +114,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const FIG = (cls: string, alt: string) => `
       <div class="bt-fig ${cls}">
         <div class="bt-ground"></div>
-        <div class="bt-body"><img alt="${alt}" draggable="false"></div>
+        <button type="button" class="bt-body" aria-pressed="false"><img alt="${alt}" draggable="false"></button>
         <div class="bt-plate"></div>
         <div class="bt-floats"></div>
       </div>`;
@@ -151,7 +151,13 @@ const TEMPLATE = `
     <div class="bt-line"></div>
   </div>
   <div class="bt-hud">
-    <section class="bt-me"></section>
+    <section class="bt-me">
+      <div class="bt-party-info" hidden>
+        <button type="button" data-member="hero" aria-pressed="false">주인공</button>
+        <button type="button" data-member="ally" aria-pressed="false">동료</button>
+      </div>
+      <div class="bt-me-content"></div>
+    </section>
     <section class="bt-menu"><div class="bt-skills"></div><div class="bt-desc"></div></section>
     <section class="bt-foe"></section>
   </div>
@@ -482,6 +488,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   let busy = false;
   let sel: HeroActId | null = 'slash';
   let aim: PartKey = 'torso';
+  let inspectedMember: Who | null = null;
   /** 연출 중 지금 움직이는 쪽 (발밑 밝히기) */
   let acting: Side | null = null;
   const frostCharging: Record<Who, boolean> = { hero: false, ally: false };
@@ -559,6 +566,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       ...opts.world?.battle,
     });
     buildPack();
+    inspectedMember = null;
+    q('.bt-party-info').hidden = !b.ally;
     sel = 'slash';
     if (b.fighter !== FIGHTER_PROFILES.hero) pickDefault();
     aim = 'torso';
@@ -592,8 +601,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   const partsOf = (w: Who) => (disp ? (w === 'ally' ? disp.ally ?? b.ally!.parts : disp.hero) : memberOf(b, w).parts);
   const kingParts = (i: number = b.target) => disp?.kings[i] ?? b.pack[i].king.parts;
   const stressOf = (w: Who) => disp?.stress[w] ?? memberOf(b, w).stress;
-  /** 아래 왼쪽 판에 보여 줄 사람: 연출 중이면 움직이는 쪽, 아니면 고를 차례인 쪽 */
+  /** 고른 사람이 있으면 그 사람을 유지한다. 평소에는 연출이나 차례를 따라간다. */
   const shown = (): Who => {
+    if (inspectedMember) return inspectedMember;
     if (!allyUp(b) && !disp) return 'hero';
     if (acting === 'hero' || acting === 'ally') return acting;
     return actor(b);
@@ -640,12 +650,27 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     if (k.stuck) s.push(['틈', 'good', foe.id === 'forestKing' ? '주먹이 박힘 — 틈' : '빈 데를 쳤다 — 틈']);
     if (k.soft) s.push(['무', 'good', '갑옷이 무름']);
     if (k.stunned > 0) s.push(['휘', 'good', '휘청임']);
+    if (k.atDoor) s.push(['문', 'bad', '죽음의 문턱']);
+    if (k.bleeding?.length) s.push(['피', 'bad', '출혈']);
+    if (k.sleep) s.push(['잠', 'good', '수면']);
+    if (k.bound) s.push(['묶', 'good', `묶임 ${k.bound}`]);
     if (foe.charges) s.push(['번', k.charges > 0 ? 'bad' : 'good', k.charges > 0 ? `번개 ${k.charges}번 남음` : '번개가 다함']);
     return s;
   }
 
   const badges = (list: [string, string, string][]) => list.map(([g, tone]) => `<em class="${tone}">${g}</em>`).join('');
   const chips = (list: [string, string, string][]) => list.map(([, tone, text]) => `<em class="${tone}">${esc(text)}</em>`).join('');
+  const statsLine = ({ speed, dodge }: { speed: number; dodge: number }) => `속도 ${speed} · 회피 ${dodge}`;
+  const partHealth = (p: Part) => `${Math.max(0, p.hp)}/${p.max}`;
+
+  function markMemberInfo() {
+    for (const [w, fig] of [['hero', heroFig], ['ally', allyFig]] as const) {
+      const selected = inspectedMember === w;
+      fig.classList.toggle('inspected', selected);
+      fig.querySelector('.bt-body')!.setAttribute('aria-pressed', String(selected));
+      q(`[data-member="${w}"]`).setAttribute('aria-pressed', String(shown() === w));
+    }
+  }
 
   /** 장면 속 발밑 판: 상태 표시 · 체력 줄 · (주인공·동료) 긴장 마름모 */
   function renderPlates() {
@@ -668,6 +693,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       fig.classList.toggle('active', acting === 'king' && actingSlot === i);
       fig.classList.toggle('targeted', mine() && b.target === i && !!s?.aim && s.ok);
       fig.classList.toggle('picked', isPack() && b.target === i && !b.over);
+      fig.querySelector('.bt-body')!.setAttribute('aria-pressed', String(b.target === i && !b.over));
     });
     stage.dataset.door = String(b.hero.atDoor);
   }
@@ -704,11 +730,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       f.items.nails ? `손톱 ${shownNails[w]}` : '',
       `천 ${h.bandage}`,
     ].filter(Boolean).join(' · ');
-    q('.bt-me').innerHTML = `
+    q('.bt-me-content').innerHTML = `
       <div class="bt-who">
         ${w === 'ally' ? allyPortrait : portrait}
         <div class="bt-id">
           <h3>${esc(h.name)}${b.ally ? `<em class="bt-rank">${w === 'ally' ? '2번 · 동료' : '1번'}</em>` : ''}</h3>
+          <small>${f.name !== h.name ? `${esc(f.name)} · ` : ''}${statsLine(f)}</small>
           <small>${items}</small>
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
           <div class="bt-row"><span>긴장</span>${pips(st)}<b>${st}</b></div>
@@ -724,9 +751,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         const fitted = limbs.filter((limb) => k === 'legs' ? isLeg(limb) : limb.slot === k);
         const center = fitted.length ? `<div class="bt-limbs">${fitted.map((limb) =>
           `<small>${esc(limb.name)} · ${limb.broken ? '부서짐' : `내구도 ${limb.dur}`}</small>`).join('')}</div>` : bar(p);
-        return `<div class="bt-part ${p.hp <= 0 ? 'broken' : ''}"><span>${p.name}</span>${center}<b>${p.hp}</b></div>`;
+        return `<div class="bt-part ${p.hp <= 0 ? 'broken' : ''}"><span>${p.name}</span>${center}
+          <b>${partHealth(p)}</b><small>갑옷 ${p.armor}</small></div>`;
       }).join('')}</div>
       <div class="bt-chips">${chips(heroStatus(w))}</div>`;
+    markMemberInfo();
   }
 
   function renderFoe() {
@@ -738,7 +767,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         ${foePortrait()}
         <div class="bt-id">
           <h3>${esc(foe.name)}${isPack() ? `<em class="bt-rank">${foeRank(b, b.target) + 1}번 · 노리는 적</em>` : ''}</h3>
-          <small>${esc(foe.sub)} · 속도 ${foe.stats.speed}${foe.quick ? ' · 두 번 움직임' : ''}</small>
+          <small>${esc(foe.sub)} · ${statsLine(foe.stats)}${foe.quick ? ' · 두 번 움직임' : ''}</small>
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
           ${foe.hungry ? `<div class="bt-row hunger"><span>허기</span>${bar({ hp: Math.min(100, k.hunger), max: 100 })}<b>${k.hunger}</b></div>` : ''}
         </div>
@@ -747,7 +776,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         const p = kingParts()[key];
         const hit = s?.aim && s.ok ? `<u>${hitChance(b, s.id, key)}%</u>` : '<u></u>';
         return `<button type="button" class="bt-part ${p.hp <= 0 ? 'broken' : ''} ${aim === key ? 'aimed' : ''}" data-part="${key}">
-          <span>${p.name}</span>${bar(p)}<b>${p.hp <= 0 ? '부서짐' : `갑옷 ${p.armor}`}</b>${hit}</button>`;
+          <span>${p.name}</span>${bar(p)}<b>${partHealth(p)}</b><small>갑옷 ${p.armor}</small>${hit}</button>`;
       }).join('')}</div>
       <div class="bt-chips">${chips(kingStatus())}</div>
       ${isPack() ? '<p class="bt-pick-hint">다른 적을 누르면 노릴 적을 바꾼다</p>' : ''}`;
@@ -1171,16 +1200,26 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     renderPlates();
   }
 
-  root.addEventListener('click', (ev) => {
-    // 무리: 적을 한 번 눌러 노릴 적을 고른다
-    const pick = (ev.target as HTMLElement).closest<HTMLElement>('.bt-king[data-pick]');
-    if (pick && isPack() && mine()) {
-      setTarget(b, Number(pick.dataset.pick));
-      pickDefault();
-      renderAll();
+  const onClick = (ev: MouseEvent) => {
+    const clicked = ev.target as HTMLElement;
+    const t = clicked.closest('button');
+    const fig = clicked.closest<HTMLElement>('.bt-fig');
+    const member = t?.dataset.member ?? (fig === heroFig ? 'hero' : fig === allyFig ? 'ally' : null);
+    if (member === 'hero' || (member === 'ally' && b.ally)) {
+      const w = member;
+      inspectedMember = inspectedMember === w ? null : w;
+      renderMe();
       return;
     }
-    const t = (ev.target as HTMLElement).closest('button');
+    if (fig?.dataset.pick !== undefined) {
+      const slot = Number(fig.dataset.pick);
+      if (mine() && !b.pack[slot].out && slot !== b.target) {
+        setTarget(b, slot);
+        pickDefault();
+        renderAll();
+      }
+      return;
+    }
     if (!t) return;
     if (t.dataset.act) {
       const id = t.dataset.act as HeroActId;
@@ -1213,10 +1252,20 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       stamina = stamina >= 50 ? 25 : 70;
       start(seed);
     }
-  });
+  };
+  root.addEventListener('click', onClick);
 
   // 숫자 1~5: 그 묶음에서 지금 쓸 수 있는 첫 기술을 고른다. Enter: 실행
   const onKey = (ev: KeyboardEvent) => {
+    const focused = ev.target instanceof Element ? ev.target.closest<HTMLButtonElement>('button') : null;
+    if ((ev.key === 'Enter' || ev.key === ' ') && focused && root.contains(focused)) {
+      if (focused.matches('.bt-body, [data-member]')) {
+        ev.preventDefault();
+        if (!ev.repeat) focused.click();
+      }
+      if (opts.world) ev.stopPropagation();
+      return;
+    }
     const n = Number(ev.key);
     if (n >= 1 && n <= MENU_GROUPS.length) {
       const g: MenuGroup = MENU_GROUPS[n - 1][0];
@@ -1239,6 +1288,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   }, 0.22);
   return {
     destroy() {
+      root.removeEventListener('click', onClick);
       window.removeEventListener('keydown', onKey, true);
       stopMusic?.();
       root.innerHTML = '';

@@ -488,14 +488,14 @@ function drawSelection() {
   }
 }
 
-/** 전투 중 현재 주시 중인 적 초상화 카드: 한 번 누르면 인물 기록 창을 연다 */
+/** 선택한 전투원의 카드. 선택이 없으면 첫 적을 보여 준다. */
 function drawCombatTargetCard() {
   if (!CB || panelOpen() || dialogOpen() || endingOpen()) {
     placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
     return;
   }
   const enemies = CB.fighters.filter((f) => f.side === 'e' && !f.dead && !f.fled);
-  const target = (CB.inspected && !CB.inspected.dead && !CB.inspected.fled && CB.inspected.side === 'e' ? CB.inspected : enemies[0]) ?? null;
+  const target = (CB.inspected && !CB.inspected.dead && !CB.inspected.fled ? CB.inspected : enemies[0]) ?? null;
   if (!target || target.isP) {
     placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
     return;
@@ -520,11 +520,13 @@ function drawCombatTargetCard() {
       if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
     }
   }
-  corners('Red', x + 4, y + 4, ps, ps);
+  corners(target.side === 'e' ? 'Red' : 'White', x + 4, y + 4, ps, ps);
 
   const tx = x + 34;
   const title = isFoeUnit(ref) && ref.kind === 'tw' && ref.life ? `${ref.life.humanName} · 뒤틀림` : isFoeUnit(ref) && ref.life ? ref.life.humanName : target.name;
-  const hpTxt = isFoeUnit(ref) ? `HP ${Math.max(0, ref.hp)}/${ref.max}` : '전투 중';
+  const hpTxt = isFoeUnit(ref)
+    ? `HP ${Math.max(0, ref.hp)}/${ref.max}`
+    : `몸 ${Math.max(0, ref.body.몸통.hp)}/${ref.body.몸통.max} · 머 ${Math.max(0, ref.body.머리.hp)}/${ref.body.머리.max}`;
   const woundCount = isFoeUnit(ref) ? ref.wounds?.length ?? 0 : 0;
   text(clip(title, 7, W - 38), tx, y + 5, 7, GOLD);
   text(clip(woundCount ? `${hpTxt} · 부상 ${woundCount}` : hpTxt, 7, W - 38), tx, y + 14, 7, INK);
