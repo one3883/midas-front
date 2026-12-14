@@ -10,7 +10,7 @@
 
 | 찾는 기능 | 진입점과 담당 파일 |
 | --- | --- |
-| 게임 배경음악 | `main.ts → ui/music.ts setupBackgroundMusic()`가 첫 실제 입력에 `art/audio/sunlit-town-square.mp3`를 반복 재생한다. 오디오는 브라우저가 관리하며 세계 시간과 별개로 흐른다. MP3는 Vite 게임 빌드에 포함된다. |
+| 게임 배경음악 | `main.ts`에서 `ui/worldMusic.ts`가 이미 알려진 추격·길목 대치와 전투 상대를 읽어 광장·일반 전투·긴박한 상황 중 한 곡을 고른다. `ui/music.ts`는 첫 실제 입력에 Web Audio를 열고 `art/audio/`의 곡을 전환해 반복 재생한다. 대치 전투 시험장도 재생기를 쓰고, 마을 위의 대치 화면은 마을 재생기를 공유한다. 재생 상태와 MP3는 클라이언트에 있다. |
 | 경제 사건의 목격과 청취 | `village/awareness.ts awareOf()`가 화면·실내·거리로 목격/청취를 판정한다. `village/economy.ts`는 그 결과로 자세한 기록, 들린 말, 소문을 고른다. `ui/disturbanceAlert.ts`는 같은 청취 거리 상수를 쓰며, 실내 워프의 바깥 거리 계산은 건물 문을 기준으로 한다. |
 | 주인공이 들은 소문과 기록 보기 | `village/rumor.ts rumorForNpc()`가 구전·연대기·전역 소문의 원본을 찾고, `units/dialogue.ts`에서 해당 대사를 골랐을 때 `notePlayerHeard()`가 피드 또는 연대기에 `playerHeard`를 붙인다. `village/briefing.ts`의 안내판·여관 브리핑도 같은 표시를 쓴다. 목표 장부는 이 표시를 읽는다. 피드·연대기는 기존 방식으로 저장하고, `ui/panels.ts`의 [기록]은 세션 중 `ui/log.ts`에 쌓인 줄을 전체 또는 소문으로 보여 준다. 들은 부풀린 소문의 반박과 출처 거슬러 오르기는 `village/rumorTruth.ts`가 `VillageRumor.refuted`·`playerTrace`에 남기고, 범인의 누명 소문이면 `village/mystery.ts noteSlanderTraced()`가 단서를 더한다. |
 | 주민 발언과 말풍선 | 사건·인사·수다를 내보내는 쪽이 `Npc.speech`에 문장·유효 시간을 넣는다. `units/speech.ts activeSpeech`가 유효 시간을 읽고 `ui/hud.ts drawSelection`이 고른 주민의 발언을 `방금 한 말` 한 줄로 그린다. 머리 위에는 `render/sprites.ts npcBubbleOf`가 `chatPartner`인 두 주민에게 실제 시간 1초마다 번갈아 `…` 그림을 고른다. 쓰러짐·놀람·겁·화남이 먼저 보이며, 외침과 시비 대사도 이 순위에 따른다. 주인공에게 먼저 건네는 말은 가까이 있는 동안 `…`와 주인공을 향한 그림 방향을 쓴다. 화면 표시는 주민 상태와 기록을 바꾸지 않는다. |

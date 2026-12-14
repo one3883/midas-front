@@ -10,7 +10,7 @@
 
 | 순서 | 무엇 | 몇 장 | 프롬프트 | 받은 그림 둘 곳 |
 | --- | --- | --- | --- | --- |
-| 1 | 사람 공격 그림 (영주, 남자 숲 사냥꾼) | 2 | 아래 1번 | `art/combat/attack/<id>-attack.png` → `node scripts/build-cast.mjs` |
+| 1 | ~~사람 공격 그림 (영주, 남자 숲 사냥꾼)~~ 받아 넣음 | 0 | 아래 1번 | `art/combat/attack/<id>-attack.png` → `node scripts/build-cast.mjs` |
 | 2 | 사람 피격 그림 | 37 | [prompts-hit.md](prompts-hit.md) (직업·성별마다 한 줄) | `art/combat/attack/<id>-hit.png` → `node scripts/build-cast.mjs` |
 | 3 | 적 큰 그림 (대기·공격) | 곰 공격 1 + 6종 × 2 + 뒤틀린 자 재질별 | [prompts-foes.md](prompts-foes.md) | `art/combat/<foe>-idle.png`·`<foe>-attack.png` (흰 배경은 `node scripts/cutout-art.mjs`로 지움) |
 | 4 | 장소 배경 | 10 | [prompts-backgrounds.md](prompts-backgrounds.md) | `art/combat/bg/bg-<이름>.png` |
@@ -18,7 +18,7 @@
 | 6 | 주인공 기술 동작 | 남 12 · 여 12 | [prompts-hero-skills.md](prompts-hero-skills.md) | `art/combat/hero/` |
 | 7 | 출연진에 없는 직업 대기 그림 | 6 (직업·성별마다 1) | [prompts-all.md](prompts-all.md)의 `공방 장인`·`성벽 파수꾼`·`학자` 절에서 남·여 한 줄씩 | `art/combat/idle/` → `cast.json`에 한 줄 |
 
-## 1. 사람 공격 그림 2장
+## 1. 사람 공격 그림 2장 (✅ 2026-12-14 받아 넣음)
 
 **`lord-m-01` 영주** · 편집 칸 `art/combat/idle/sdf_full_body_standing_illustration_from_head_to_black_boots__4e4f870e-a075-4439-9791-546387cbf447_1.png`
 

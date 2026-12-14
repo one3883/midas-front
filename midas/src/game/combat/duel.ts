@@ -58,6 +58,7 @@ import { MAT_COLOR, npcDie, who } from '../units/people';
 import { canHarden, canShootBow } from './attacks';
 import { LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type LimbKey, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shotsLeft } from './limbArms';
+import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
 
 /** 지금 열린 대치 전투 (없으면 null) */
 let DUEL: { foe: Foe; pack: Foe[]; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
@@ -113,6 +114,13 @@ export function setDuelView(v: DuelView | null) {
 
 /** 대치 전투 화면이 떠 있다 (세계 시계·입력이 멈춘다) */
 export const duelOpen = () => !!DUEL;
+
+/** 대치 화면이 열려 있는 동안 판을 시작한 상대를 기준으로 곡을 고른다. */
+export function duelTension(): boolean | null {
+  if (!DUEL) return null;
+  const { foe, pack } = DUEL;
+  return !!foe.forestKing || isStrongFoe(foe.kind) || pack.length + 1 >= TENSE_ENEMY_COUNT || pack.some((f) => isStrongFoe(f.kind));
+}
 
 /** 세계 몸과 대치 전투 부위: 머리·몸통·두 팔은 두 배로 늘려 넣고(대치 전투는 큰 숫자로 맞춰 두었다), 두 다리는 합쳐 한 부위로 */
 const SCALE = 2;

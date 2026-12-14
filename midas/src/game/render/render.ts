@@ -34,7 +34,7 @@ import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
-import { boulderImg, decalImg, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
+import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
@@ -66,14 +66,20 @@ function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number,
   // 위로 몇 칸까지 밭이 이어지는지 (그림 높이만큼만 본다)
   let up = 0;
   while (up * S < h - S && y - up - 1 >= 0 && isFieldTile(tile[i - (up + 1) * W])) up++;
-  const minX = x > 0 && isFieldTile(tile[i - 1]) ? -Infinity : X;
-  const maxX = x + 1 < W && isFieldTile(tile[i + 1]) ? Infinity : X + S;
-  const minY = Y - up * S;
+  // 가장자리 칸은 흙이 칸 안쪽까지만 칠해져 있다: 흙 테두리에서 자른다 (바깥 풀 위로 싹이 삐져나오지 않게)
+  const px = S / 8;
+  const [il, , ir, ib] = fieldInset(i);
+  const it = fieldInset(i - up * W)[1];
+  const minX = x > 0 && isFieldTile(tile[i - 1]) ? -Infinity : X + il * px;
+  const maxX = x + 1 < W && isFieldTile(tile[i + 1]) ? Infinity : X + S - ir * px;
+  const minY = Y - up * S + it * px;
+  const maxY = y + 1 < H && isFieldTile(tile[i + W]) ? Infinity : Y + S - ib * px;
   const sx = Math.max(0, Math.ceil((minX - left) / z));
   const sy = Math.max(0, Math.ceil((minY - top) / z));
   const ex = Math.min(img.width, Math.floor((maxX - left) / z));
-  if (ex <= sx || sy >= img.height) return;
-  stage.image(img, left + sx * z, top + sy * z, (ex - sx) * z, (img.height - sy) * z, sx, sy, ex - sx, img.height - sy);
+  const ey = Math.min(img.height, Math.floor((maxY - top) / z));
+  if (ex <= sx || ey <= sy) return;
+  stage.image(img, left + sx * z, top + sy * z, (ex - sx) * z, (ey - sy) * z, sx, sy, ex - sx, ey - sy);
 }
 
 // ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────

@@ -23,6 +23,7 @@ class FakeImage {
 (globalThis as Record<string, unknown>).HTMLImageElement = FakeImage;
 
 import { initVillage } from '../src/game/initVillage';
+import { worldMusicTrack } from '../src/game/ui/worldMusic';
 import { G, glowers } from '../src/game/core/state';
 import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
@@ -8619,12 +8620,12 @@ function awaitWaitForMoveReset() {
   assert.equal(poseOf('scout-f-03'), 'scout-f-01', '척후 여자 셋은 scout-f-01 공격 그림을 함께 쓴다');
   assert.equal(poseOf('hunter-m-02'), 'hunter-m-03');
   assert.equal(poseOf('guard-f-02'), 'guard-f-02', '제 그림이 있으면 제 것');
-  assert.equal(poseOf('forestHunter-m-01'), 'forestHunter-f-02', '같은 성별 그림이 없으면 poseFrom에 적은 다른 성별 그림');
-  assert.equal(poseOf('lord-m-01'), undefined, '영주는 함께 쓸 그림이 없다');
+  assert.equal(poseOf('forestHunter-m-01'), 'forestHunter-m-01', '남자 숲 사냥꾼은 제 공격 그림');
+  assert.equal(poseOf('lord-m-01'), 'lord-m-01', '영주 공격 그림');
   assert.equal(poseOf('farmer-m-02'), 'farmer-m-01', '농부 남자 둘은 farmer-m-01 공격 그림을 함께 쓴다');
   assert.ok(!poseIds('scout-m-02').some((p) => p.startsWith('scout-f-')), 'poseFrom 없이 다른 성별 그림은 빌리지 않는다');
   for (const c of CAST) {
-    if (c.job === 'hero' || c.id === 'lord-m-01') continue;
+    if (c.job === 'hero') continue;
     assert.ok(poseOf(c.id), `${c.id}: 공격 그림(제 것이나 같은 직업·성별 것)이 있다`);
   }
 }
@@ -10260,6 +10261,62 @@ function awaitWaitForMoveReset() {
   assert.ok(!P.body.trans.오른팔, '굳히기에 실패한 팔은 세계 몸에 남지 않는다');
   setDuelView(null);
   Object.assign(P, keep);
+}
+
+// 음악은 발견한 위험과 실제 전투 참가자를 읽고, 판이 끝나면 평소 곡으로 돌아간다.
+{
+  initVillage();
+  G.dead = false;
+  P.gone = false;
+  P.story = 'free';
+  P.arm = undefined;
+  const knight = G.npcs.find((n) => n.job === '경비대장')!;
+  G.npcs = [];
+  const bear = makeBear(P.x + 1, P.y);
+  G.foes = [bear];
+  assert.equal(worldMusicTrack(), 'town', '알려지지 않은 강적');
+  bear.roadGuard = bear.roadPrompted = true;
+  assert.equal(worldMusicTrack(), 'threat', '알아챈 길목 대치');
+  bear.roadGuard = false;
+  assert.equal(worldMusicTrack(), 'town', '길목 대치를 벗어남');
+
+  P.story = 'ch4chase';
+  assert.equal(worldMusicTrack(), 'threat', '프롤로그 추격');
+  P.story = 'free';
+  const fox: Foe = { ...makeSnake(P.x + 1, P.y), kind: 'fox' };
+  startCombat([fox], '선제공격');
+  assert.ok(CB);
+  assert.equal(worldMusicTrack(), 'battle', '일반 지도 전투');
+  endCombat('down');
+  startCombat([knight], '선제공격');
+  assert.ok(CB);
+  assert.equal(worldMusicTrack(), 'threat', '지도에서 싸우는 전투 직업 NPC');
+  endCombat('down');
+  assert.equal(worldMusicTrack(), 'town', '지도 전투 종료');
+
+  const capture: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    Object.assign(capture, { opts, done });
+    return { destroy() {} };
+  });
+  const snake = makeSnake(P.x + 1, P.y);
+  const twisted: Foe = { ...bear, kind: 'tw', mat: '화강암' };
+  for (const [foes, track] of [
+    [[snake], 'battle'],
+    [[bear], 'threat'],
+    [[twisted], 'threat'],
+    [[snake, { ...snake }, { ...snake }], 'threat'],
+  ] as const) {
+    const [lead, ...pack] = foes;
+    G.foes = [lead, ...pack];
+    startDuel(lead, null, pack);
+    assert.equal(worldMusicTrack(), track, '대치 전투 음악');
+    const battle = newBattle(capture.opts!);
+    battle.over = 'fled';
+    capture.done!(battle);
+    assert.equal(worldMusicTrack(), 'town', '대치에서 돌아온 뒤 평소 음악');
+  }
+  setDuelView(null);
 }
 
 console.log('TEST SUITE PASSED:', {

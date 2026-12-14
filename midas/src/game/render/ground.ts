@@ -213,6 +213,31 @@ function farmFieldImg(i: number, look: number): HTMLCanvasElement {
   return c;
 }
 
+/**
+ * 밭 칸 그림에서 흙이 칠해진 테두리 안쪽 여백 [왼, 위, 오른, 아래] (그림 픽셀, 칸은 8).
+ * 가장자리 칸은 바깥쪽 몇 픽셀이 투명(풀)이라, 작물 그림을 이 안쪽에서만 보이게 자를 때 쓴다 (render.ts standFieldProp).
+ * 그림이 아직 없으면 0을 돌려준다
+ */
+const fieldInsetCache = new Map<string, [number, number, number, number]>();
+export function fieldInset(i: number): [number, number, number, number] {
+  const key = `${fieldMask(i)}-${vari[i] % 3}`;
+  const hit = fieldInsetCache.get(key);
+  if (hit) return hit;
+  if (!SHEET.farmTiles || !farmEdgeSheet()) return [0, 0, 0, 0];
+  const data = farmFieldImg(i, 0).getContext('2d')!.getImageData(0, 0, 8, 8).data;
+  const solid = (x: number, y: number) => data[(y * 8 + x) * 4 + 3] > 0;
+  const col = (x: number) => [0, 1, 2, 3, 4, 5, 6, 7].some((y) => solid(x, y));
+  const row = (y: number) => [0, 1, 2, 3, 4, 5, 6, 7].some((x) => solid(x, y));
+  let l = 0, t = 0, r = 0, b = 0;
+  while (l < 8 && !col(l)) l++;
+  while (r < 8 && !col(7 - r)) r++;
+  while (t < 8 && !row(t)) t++;
+  while (b < 8 && !row(7 - b)) b++;
+  const inset: [number, number, number, number] = l >= 8 ? [0, 0, 0, 0] : [l, t, r, b];
+  fieldInsetCache.set(key, inset);
+  return inset;
+}
+
 function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
   const season = syncGroundSeason();
   let c = groundCache.get(key);

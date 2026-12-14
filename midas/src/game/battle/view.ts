@@ -23,7 +23,8 @@ import manJetShot from '../../../art/combat/hero/hero-m-01-jetshot.png';
 import playerPortrait from '../../../art/portraits/src/player.png';
 import kingIdle from '../../../art/combat/forest-king-idle.png';
 import kingAttack from '../../../art/combat/forest-king-attack.png';
-import musicUrl from '../../../art/audio/sunlit-town-square.mp3';
+import { isStrongFoe, TENSE_ENEMY_COUNT } from '../combat/tension';
+import { setupBackgroundMusic } from '../ui/music';
 import {
   DIST_NAME,
   MENU_GROUPS,
@@ -1172,23 +1173,16 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   };
   window.addEventListener('keydown', onKey, true);
 
-  // 배경 음악: 전투 곡을 받기 전까지 마을 곡을 낮게 깐다 (첫 입력에서 시작). 마을에서 넘어온 싸움은 게임 음악을 그대로 둔다
-  const music = opts.world ? null : new Audio(musicUrl);
-  const startMusic = () => {
-    if (music) void music.play().then(() => window.removeEventListener('pointerdown', startMusic, true), () => {});
-  };
-  if (music) {
-    music.loop = true;
-    music.volume = 0.22;
-    window.addEventListener('pointerdown', startMusic, true);
-  }
-
   start(seed);
+  // 마을에서 열린 화면은 main.ts의 음악을 공유한다.
+  const stopMusic = opts.world ? undefined : setupBackgroundMusic(() => {
+    const tense = b.pack.length >= TENSE_ENEMY_COUNT || b.pack.some((p) => isStrongFoe(p.foe.id));
+    return tense ? 'threat' : 'battle';
+  }, 0.22);
   return {
     destroy() {
       window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('pointerdown', startMusic, true);
-      music?.pause();
+      stopMusic?.();
       root.innerHTML = '';
     },
   };

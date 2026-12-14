@@ -1,6 +1,6 @@
 # 전투 출연진 공격 그림 프롬프트 (65장)
 
-남은 것 2장: `lord-m-01`, `forestHunter-m-01`. 받은 줄에는 ✅가 붙는다(남자 주인공 공격 그림은 `art/combat/hero/`에 따로 있다). 직업·성별이 같고 얼굴만 다른 사람들은 그림 하나를 함께 쓰므로 한 장만 뽑으면 된다(`battle/cast.ts poseIds`). 🔁는 같은 직업의 다른 성별 그림을 빌려 쓰는 중이라는 뜻이다(`cast.json`의 `poseFrom`). 제 그림을 받으면 그쪽을 쓴다.
+남은 것 0장: . 받은 줄에는 ✅가 붙는다(남자 주인공 공격 그림은 `art/combat/hero/`에 따로 있다). 직업·성별이 같고 얼굴만 다른 사람들은 그림 하나를 함께 쓰므로 한 장만 뽑으면 된다(`battle/cast.ts poseIds`). 🔁는 같은 직업의 다른 성별 그림을 빌려 쓰는 중이라는 뜻이다(`cast.json`의 `poseFrom`). 제 그림을 받으면 그쪽을 쓴다.
 
 전투 출연진(`src/game/battle/cast.json`) 한 사람마다 한 줄이다. 공격 동작은 게임에서 그 직업이 쓰는 기술(`battle/fighters.ts`)에 맞췄다.
 이 파일은 `node scripts/gen-attack-prompts.mjs`가 만든다. 출연진이 늘면 다시 돌린다.
@@ -33,7 +33,7 @@ full body action illustration from head to simple boots, three-quarter side prof
 
 ## 영주 (1장 · 기술 베기)
 
-**2. `lord-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_black_boots__4e4f870e-a075-4439-9791-546387cbf447_1.png`
+**2. `lord-m-01`** · 남 · ✅ 받음 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_black_boots__4e4f870e-a075-4439-9791-546387cbf447_1.png`
 
 ```
 full body action illustration from head to black boots, three-quarter side profile facing right, drawing the sword from the hip in one fast horizontal slash to the right, robe and mantle swept by the motion, calm face, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
@@ -237,7 +237,7 @@ full body action illustration from head to fur-trimmed boots, three-quarter side
 full body action illustration from head to fur-trimmed boots, three-quarter side profile facing right, drawing the curved yew bow to full draw aiming to the right, arrow nocked, string at the cheek, feet planted, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
 ```
 
-**30. `forestHunter-m-01`** · 남 · 성별 확인 · 🔁 지금은 `forestHunter-f-02` 그림을 빌려 씀 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_fur-trimmed__ad973197-66e3-47d1-b078-a3935ccc56b6_3.png`
+**30. `forestHunter-m-01`** · 남 · 성별 확인 · ✅ 받음 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_fur-trimmed__ad973197-66e3-47d1-b078-a3935ccc56b6_3.png`
 
 ```
 full body action illustration from head to fur-trimmed boots, three-quarter side profile facing right, drawing the curved yew bow to full draw aiming to the right, arrow nocked, string at the cheek, feet planted, dynamic action pose, weight on the front foot, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur

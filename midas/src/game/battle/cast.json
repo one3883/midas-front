@@ -80,8 +80,7 @@
   "job": "forestHunter",
   "gender": "M",
   "src": "sdf_full_body_standing_illustration_from_head_to_fur-trimmed__ad973197-66e3-47d1-b078-a3935ccc56b6_3.png",
-  "check": "성별 확인",
-  "poseFrom": "forestHunter-f-02"
+  "check": "성별 확인"
  },
  {
   "id": "forestHunter-f-03",
