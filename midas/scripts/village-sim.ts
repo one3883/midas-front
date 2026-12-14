@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { initVillage } from '../src/game/initVillage';
 import { G } from '../src/game/core/state';
 import { seedEvents } from '../src/game/core/random';
@@ -14,6 +15,7 @@ import { verifyFarm } from './verify-farm';
 import { stepWorld } from '../src/game/world';
 import { chainOf } from '../src/game/village/chronicle';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
+import { measureChains } from './sim-chains.mjs';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
@@ -83,4 +85,11 @@ else {
   const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body]), G.foes,
     houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];
   console.log(createHash('sha256').update(JSON.stringify(state)).digest('hex'));
+}
+
+const chainFile = process.argv[7];
+if (mode === 'report' && chainFile) {
+  // 새 마을은 ID 1부터 시작하고, 실제로 추가된 줄만 ID 하나를 소비한다.
+  const stats = measureChains(G.chronicle, chainOf, { seed, target, created: G.nextChronicleId - 1 });
+  writeFileSync(chainFile, JSON.stringify(stats));
 }

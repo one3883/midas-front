@@ -715,7 +715,7 @@ export function stepRevenge(d = dayOf()): number {
 function resolveRevenge(a: Npc, b: Npc, place: string, d: number) {
   addChronicle({
     kind: 'revenge',
-    text: `${J(a.name, '이', '가')} 묵은 원한으로 ${place}에서 ${b.name}을 찾아갔다.`,
+    text: `${J(a.name, '이', '가')} 묵은 원한으로 ${place}에서 ${J(b.name, '을', '를')} 찾아갔다.`,
     who: [a.id, b.id],
     houses: [B.indexOf(a.home), B.indexOf(b.home)],
     causeId: findRecentDispute(['feud', 'brawl'], a, b.id)?.id,

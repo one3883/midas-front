@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { measureChains, summarizeChains } from './sim-chains.mjs';
 import { foeDist as battleFoeDist, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
 import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
@@ -3140,6 +3141,51 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   loadGame();
   assert.equal(G.chronicle.length, n47, '연대기는 저장·불러오기 뒤에도 남아야 함');
   assert.equal(G.chronicle.find((e) => e.id === twist.id)?.causeId, otherBrawl.id);
+}
+
+// 47.0a 관찰 시뮬의 연대기 통계는 끝 사건별로 세고, 갈라지는 사슬의 공통 사건은 한 번만 센다.
+{
+  const saved = G.chronicle;
+  const entry = (id: number, kind: string, causeId?: number, heard = false) => Object.freeze({
+    id, day: id, kind, text: `event ${id}`, who: [], houses: [], causeId,
+    playerHeard: heard ? { day: id } : undefined,
+  });
+  try {
+    G.chronicle = [
+      entry(2, 'start'), entry(3, 'middle', 2, true), entry(4, 'end', 3), entry(5, 'end', 3),
+      entry(6, 'lost', 1), entry(7, 'two'), entry(8, 'two', 7),
+      ...Array.from({ length: 10 }, (_, i) => entry(9 + i, 'dead')),
+      ...Array.from({ length: 10 }, (_, i) => entry(19 + i, 'boundary')),
+      entry(29, 'other', 19),
+      ...Array.from({ length: 9 }, (_, i) => entry(30 + i, 'long', i ? 29 + i : undefined)),
+      entry(39, 'four'), entry(40, 'four', 39), entry(41, 'four', 40), entry(42, 'four', 41),
+    ];
+    Object.freeze(G.chronicle);
+    const run = measureChains(G.chronicle, chainOf, { seed: 412, target: 0, created: 42 });
+    const stats = summarizeChains([run]);
+    assert.deepEqual(stats.lengthCounts, { 1: 19, 2: 2, 3: 2, 4: 1, '5+': 1 });
+    assert.equal(stats.truncatedSingletons, 1);
+    assert.deepEqual(stats.topPairs.find(({ cause, effect }) => cause === 'middle' && effect === 'end'), {
+      cause: 'middle', effect: 'end', count: 2,
+    });
+    assert.deepEqual(stats.deadEnds, ['dead'], '정확히 10%인 boundary는 막다른 종류에서 뺀다');
+    assert.equal(stats.byKind.find(({ kind }) => kind === 'lost')?.withCauseRate, 1);
+    assert.deepEqual(stats.heard.long, { heard: 1, count: 17, rate: 1 / 17 });
+    assert.deepEqual(stats.longest[0].events.map(({ day }) => day), [30, 31, 32, 33, 34, 35, 36, 37, 38]);
+    assert.equal(stats.retention.evicted, 1);
+    assert.equal(stats.retention.missingCauses, 1);
+    const total = summarizeChains([run, { ...run, seed: 413 }]);
+    assert.equal(total.lengthCounts[3], 4);
+    assert.equal(total.heard.long.count, 34);
+    assert.equal(total.topPairs[0].count, 16);
+
+    G.chronicle = Array.from({ length: 240 }, (_, i) => entry(11 + i, 'retained'));
+    const atLimit = measureChains(G.chronicle, chainOf, { seed: 412, target: 0, created: 250 });
+    assert.equal(atLimit.reachedLimit, true);
+    assert.equal(atLimit.evicted, 10);
+  } finally {
+    G.chronicle = saved;
+  }
 }
 
 // 47.1 몸싸움 부상과 품일, 저장, 도둑질 원인
