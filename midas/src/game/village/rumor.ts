@@ -6,10 +6,11 @@ import { J, fill } from '../core/korean';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, seasonOf } from '../core/time';
-import type { ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
-import { B, bidA, I } from '../map/map';
+import type { Building, ChronicleEntry, Npc, RumorTopic, VillageRumor } from '../core/types';
+import { B, bidA, I, indoor, outsideOf } from '../map/map';
 import { cheb } from '../map/path';
 import { P } from '../player/player';
+import { onCh6MindGossip } from '../prologue/ch6';
 import { log } from '../ui/log';
 import { observing } from '../ui/observe';
 import { gratitudeObserver, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
@@ -21,6 +22,7 @@ export interface Rumor {
   t: string;
   day: number;
   houseIdx?: number;
+  chronicleId?: number;
 }
 
 /** 최근 소문 12개까지 (전역 구전) */
@@ -45,17 +47,21 @@ export function globalRumorSelection(r: Rumor): RumorSelection {
 
 /** 플레이어에게 건넨 문장을 그대로 기록한다. 주민들의 구전 경로는 따로 유지한다. */
 export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 'name'>, overheardTo?: Pick<Npc, 'name'>) {
+  const markChronicle = (chronicleId: number | undefined) => {
+    if (chronicleId === undefined) return;
+    const cause = G.chronicle.find((record) => record.id === chronicleId);
+    if (cause) cause.playerHeard ??= n ? { day: dayOf(), from: n.id } : { day: dayOf() };
+  };
   const entry = selection.feed ?? selection.chronicle;
   if (entry) {
     const feed = selection.feed;
-    if (feed?.chronicleId !== undefined && feed.distortion === 0) {
-      const cause = G.chronicle.find((record) => record.id === feed.chronicleId);
-      if (cause) cause.playerHeard ??= n ? { day: dayOf(), from: n.id } : { day: dayOf() };
-    }
+    if (feed && feed.distortion === 0) markChronicle(feed.chronicleId);
     if (entry.playerHeard) return;
     entry.playerHeard = n ? { day: dayOf(), from: n.id } : { day: dayOf() };
   } else {
-    if (!selection.fallback || heardFallbacks.has(selection.fallback)) return;
+    if (!selection.fallback) return;
+    markChronicle(selection.fallback.chronicleId);
+    if (heardFallbacks.has(selection.fallback)) return;
     heardFallbacks.add(selection.fallback);
   }
   const from = !n ? '마을 소식' : overheardTo ? `${J(n.name, '이', '가')} ${overheardTo.name}에게 하는 말을 엿들었다` : `${n.name}에게서`;
@@ -81,6 +87,7 @@ export function overhearRumor(r: VillageRumor, speaker: Npc, listener: Npc): boo
     speaker.speech = { kind: 'chatter', text: r.t, at: now, until: now + 20 };
   }
   notePlayerHeard({ text: r.t, feed: r }, speaker, listener);
+  onCh6MindGossip();
   return true;
 }
 
@@ -114,11 +121,13 @@ function pushFeed(entry: Omit<VillageRumor, 'id'>): VillageRumor {
   return item;
 }
 
-export function rumor(t: string, houseIdx?: number) {
+export function rumor(t: string, houseIdx?: number, chronicleId?: number) {
   const d = dayOf();
-  rumors.push({ t, day: d, houseIdx });
+  const entry: Rumor = { t, day: d, houseIdx };
+  if (chronicleId !== undefined) entry.chronicleId = chronicleId;
+  rumors.push(entry);
   if (rumors.length > 12) rumors.shift();
-  pushFeed({ day: d, mins: G.mins, topic: 'other', distortion: 0, heardBy: [], t, houseIdx });
+  pushFeed({ day: d, mins: G.mins, topic: 'other', distortion: 0, heardBy: [], t, houseIdx, ...(chronicleId !== undefined ? { chronicleId } : {}) });
 }
 
 /** 특정 좌표 사건을 목격한 주민들만 처음 알게 되는 국지 소문 생성 */
@@ -156,6 +165,45 @@ export function emitWitnessedRumor(params: {
     heardBy: [...heard],
     t: params.t,
   });
+}
+
+/**
+ * 집 안 사건(집 난동, 돌손·팔 팔기)을 문 밖에서 소리를 들을 만한 이웃에게만 국지 소문으로 틔운다.
+ * 그 집 식구와 당사자는 첫 귀에서 빼고(AGENTS.md 체크리스트 4), 연대기 줄(chronicleId)과 잇는다.
+ * 들을 이웃이 없으면(밤이 깊으면 흔하다) 예전처럼 마을 공용 소문(`rumor`)으로 남긴다. 집 번호를 붙여
+ * 그 집 식구가 제 집 일을 남의 소문처럼 꺼내지 않게 한다. 이때는 처음 들은 사람이 없으므로 null을 돌려준다.
+ */
+export function emitDoorstepRumor(params: {
+  house: Building;
+  actorId: number;
+  t: string;
+  chronicleId?: number;
+  range?: number;
+}): VillageRumor | null {
+  const [ox, oy] = outsideOf(params.house);
+  const range = params.range ?? 7;
+  const famIds = new Set(G.npcs.filter((m) => m.home === params.house).map((m) => m.id));
+  famIds.add(params.actorId);
+  const listeners = G.npcs
+    .filter((o) => !famIds.has(o.id) && o.key !== 'sleep' && !indoor(o.x, o.y) && cheb(o, { x: ox, y: oy }) <= range)
+    .sort((a, b) => a.id - b.id)
+    .map((o) => o.id);
+  if (!listeners.length) {
+    rumor(params.t, B.indexOf(params.house), params.chronicleId);
+    return null;
+  }
+  const feed = emitWitnessedRumor({
+    x: ox,
+    y: oy,
+    topic: 'other',
+    actorId: params.actorId,
+    houseIdx: B.indexOf(params.house),
+    seedIds: listeners,
+    t: params.t,
+  });
+  feed.heardBy = listeners;
+  if (params.chronicleId !== undefined) feed.chronicleId = params.chronicleId;
+  return feed;
 }
 
 function addBoundedDramaTrauma(n: Npc, amount: number, d: number) {
@@ -264,15 +312,18 @@ function gossipOf(e: ChronicleEntry, d: number): string {
 /**
  * 아침 한마디 (소문 ④): 어제·오늘 새벽 연대기에 오른 큰일 가운데 주인공이 아직 못 들은 것을 이 주민이 꺼낸다.
  * 제 이야기나 제 식구 이야기는 꺼내지 않는다(rumorForNpc 연대기 길과 같은 규칙). 가장 최근 것 하나를 고른다(난수 없음).
+ * 주인공이 소리만 들은 일(playerNoise, 예: 멀리서 들린 몸싸움)이 있으면 그것을 먼저 꺼낸다. 들은 소리가 무엇이었는지 이튿날 알게 된다.
  */
 export function morningGossipFor(n: Npc, d = dayOf()): RumorSelection | null {
   const own = n.home ? B.indexOf(n.home) : -2;
   let latest: ChronicleEntry | undefined;
+  let noise: ChronicleEntry | undefined;
   for (let i = G.chronicle.length - 1; i >= 0; i--) {
     const e = G.chronicle[i];
     if (d - e.day > 1) break; // 연대기는 날짜 순이다
     if (e.playerHeard || e.kind === 'scar' || e.who.includes(n.id) || e.houses.includes(own)) continue;
     latest ??= e;
+    if (e.playerNoise !== undefined) noise ??= e;
     const home = B[e.houses[0]];
     if (!home || home === P.home || home.visitor) continue;
     if ((e.kind === 'hunger' && home.hunger > 0) ||
@@ -281,7 +332,8 @@ export function morningGossipFor(n: Npc, d = dayOf()): RumorSelection | null {
       return { text: gossipOf(e, d), chronicle: e };
     }
   }
-  return latest ? { text: gossipOf(latest, d), chronicle: latest } : null;
+  const pick = noise ?? latest;
+  return pick ? { text: gossipOf(pick, d), chronicle: pick } : null;
 }
 
 /** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
@@ -318,10 +370,10 @@ const RUMORS = rumorData as unknown as Record<RumorKey, string[]>;
  * 시뮬레이션에서도 불리는 곳이 있어서 사건 난수(eventRandom) 대신 지금 시각의 해시로 고른다:
  * 문장을 고른다고 다른 사건의 난수가 밀리지 않는다.
  */
-export function rumorOf(key: RumorKey, vars: Record<string, string> = {}, tail = '') {
+export function rumorOf(key: RumorKey, vars: Record<string, string> = {}, tail = '', chronicleId?: number) {
   const lines = RUMORS[key];
   const t = lines[Math.floor(hash01(G.mins, rumors.length, key.length) * lines.length)];
-  rumor(fill(t, vars) + tail);
+  rumor(fill(t, vars) + tail, undefined, chronicleId);
 }
 
 /** 아무 일 없던 날 밤, 그날 소문이 하나도 없었으면 반쯤은 바깥 이야기가 돈다 (events.ts 20:00) */

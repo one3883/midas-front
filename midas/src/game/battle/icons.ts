@@ -3,6 +3,7 @@ import type { HeroActId } from './engine';
 
 const P: Record<HeroActId, string> = {
   slash: '<path d="M7 25 L23 9 M23 9 L26 6 M10 18 L14 22 M7 25 L5 27"/><path d="M9 6 Q21 6 26 17" stroke-dasharray="2 2.5"/>',
+  throwStone: '<circle cx="22" cy="12" r="5"/><path d="M5 24 Q11 16 17 14" stroke-dasharray="2.5 2.5"/>',
   cleave: '<path d="M16 3 V22 M11 18 H21 M16 22 V28"/><path d="M6 6 Q4 16 9 25 M26 6 Q28 16 23 25" stroke-dasharray="2 2.5"/>',
   thrust: '<path d="M4 15 H21 M21 11 L28 15 L21 19 M8 12 V18"/><path d="M14 25 H6 M9 22 L6 25 L9 28"/>',
   lunge: '<path d="M3 9 L9 15 L3 21 M9 9 L15 15 L9 21 M16 15 H28 M25 12 L28 15 L25 18"/>',

@@ -5,7 +5,7 @@ import { PLAYER_STEP_MS } from '../rules/movement';
 import { J } from '../core/korean';
 import { rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf, hourOf } from '../core/time';
+import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
@@ -15,7 +15,7 @@ import { CROP_IDS } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
-import { hidingTalk } from '../prologue/ch6';
+import { hidingTalk, onCh6BondTalk, onCh6MindFlower } from '../prologue/ch6';
 import { claraParentsTalk } from '../prologue/claraParents';
 import { scholarTalk } from '../prologue/scholar';
 import { classmateTalk } from '../prologue/classmate';
@@ -40,7 +40,7 @@ import { setCallback } from '../village/callbacks';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canPointKeepsake, pointKeepsake } from '../village/quirks';
-import { canAskTaste, canGiftToday, giftableItems, giveGift, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
+import { canAskTaste, canGiftToday, giftableItems, giveGift, isFlowerItem, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
@@ -452,8 +452,12 @@ function openRecipeLessons(n: Npc) {
             say('나레이션', can.msg);
             return;
           }
+          const wasFirst = (P.knownRecipes ?? []).length === 0;
           const res = learnRecipe(P, n, r.id);
           log(res.msg);
+          if (res.ok && wasFirst) {
+            log('[임시] 첫 제작법을 배웠다. 소지품의 [제작] 단추나 [C] 키로 배운 물건을 만들 수 있다.');
+          }
           say(n, r.teachLine ?? '“이렇게 하면 돼. 잘 봐 둬.”');
         },
       })),
@@ -1084,7 +1088,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
-        rumorOf('playerPaidStone', { player: P.name, who: n.name });
+        rumorOf('playerPaidStone', { player: P.name, who: n.name }, '', aid.id);
       },
     });
   }
@@ -1108,7 +1112,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(loss ? memory : `${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
-        rumorOf('playerGaveMoney', { player: P.name, who: n.name });
+        rumorOf('playerGaveMoney', { player: P.name, who: n.name }, '', aid.id);
       },
     });
   }
@@ -1159,6 +1163,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     // 하루에 한 번만 인연이 쌓인다
     P.bondTalk[n.id] = dayOf();
     addBond(n, 2);
+    onCh6BondTalk(); // 5장 인연 튜토리얼: 말 걸기로 오른 인연만 친다
   }
   log(`${n.name}: “${line}”`);
   const sharedHint = n.life?.sharedPartner ? `${J(n.life.sharedPartner, '과', '와')} 겪은 일` : '요즘 마을 일';
@@ -1350,7 +1355,10 @@ function openGiftMenu(n: Npc, foodOnly = false) {
         label: `${itemName(id)} (가진 것 ${countItem(P.inv, id)})${mark(id)}`,
         fn: () => {
           const line = giveGift(n, id);
-          if (line) choose(`“${line}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n);
+          if (line) {
+            choose(`“${line}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n);
+            if (isFlowerItem(id) || seasonOf(dayOf()) === '겨울') onCh6MindFlower();
+          }
         },
       })),
       { label: '그만둔다', fn: () => {} },

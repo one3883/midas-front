@@ -28,7 +28,7 @@ import { FEMALE_NAMES, family, removeNpc, syncFighterBody, who } from '../units/
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
-import { rumor } from '../village/rumor';
+import { globalRumorSelection, notePlayerHeard, rumor, rumors } from '../village/rumor';
 import { stepWorld } from '../world';
 import { chapter5 } from './ch5';
 
@@ -106,6 +106,38 @@ export function playerTurn(glow: () => void) {
   ], '나레이션');
 }
 
+/**
+ * 새 3장(코드 4장) 소문·기록창 튜토리얼 (village/judgment.ts에서 금광인 등록 직후 부른다).
+ * 심판 직후 구경꾼의 수군거림을 소문으로 듣고, 기록창 [소문] 필터에서 다시 찾아보게 한다.
+ * 난수를 쓰지 않는다. 옛 저장(P.ch4RumorTut 없음)이나 19:00 밤 장면 진행을 막지 않는다.
+ */
+export function startRumorTutorial() {
+  if (P.story !== 'ch4' || !P.registered || P.ch4RumorTut) return;
+  const latest = rumors[rumors.length - 1];
+  if (latest) {
+    const f = friendOf();
+    const k = knightOf();
+    const speaker = G.npcs
+      .filter((n) => n.home !== P.home && n !== f && n !== k)
+      .sort((a, b) => cheb(a, P) - cheb(b, P) || a.id - b.id)[0];
+    notePlayerHeard(globalRumorSelection(latest), speaker);
+    if (speaker) say(speaker.name, latest.t);
+  }
+  say('나레이션', '[임시] 방금 들은 수군거림이 소문으로 남았다. 메뉴의 [기록]을 열고 위쪽 [소문]을 누르면 들은 소문만 따로 모아 볼 수 있다.');
+  choose('[임시] 기록창에서 방금 들은 소문을 찾아볼까?', [
+    { label: '[임시] 기록창에서 찾아본다', fn: () => { P.ch4RumorTut = 'active'; } },
+    { label: '[임시] 건너뛴다', fn: () => { P.ch4RumorTut = 'done'; } },
+  ], '나레이션');
+}
+
+/** 기록창에서 [소문] 필터를 눌렀을 때(ui/panels.ts setLogFilter). 튜토리얼을 마쳤으면 true */
+export function onRumorLogViewed(): boolean {
+  if (P.story !== 'ch4' || P.ch4RumorTut !== 'active') return false;
+  P.ch4RumorTut = 'done';
+  say('나레이션', '[임시] 들은 소문은 이렇게 기록창의 [소문]에 모인다. 저녁 일곱 시 전까지 마을을 둘러보거나 집으로 돌아가면 된다.');
+  return true;
+}
+
 // ───────── 밤 장면 (world.ts 19:00) ─────────
 
 /** 플레이어 집 근처 빈 바깥 칸 (가까운 칸부터) */
@@ -124,6 +156,7 @@ function freeOutside(x: number, y: number, r = 4): [number, number] {
 }
 
 export function goldNight() {
+  if (P.ch4RumorTut === 'active') P.ch4RumorTut = 'done';
   const fa = fatherOf();
   const f = friendOf();
   // 집 안으로 (어디 있었든 저녁에는 집에 돌아왔다)

@@ -4,6 +4,8 @@ const PAIR_LIMIT = 15;
 const LENGTHS = ['1', '2', '3', '4', '5+'];
 const emptyLengths = () => Object.fromEntries(LENGTHS.map((length) => [length, 0]));
 const longestFirst = (a, b) => b.events.length - a.events.length;
+/** 주인공이 본(playerWitnessed) 일이거나 들은(playerHeard) 일 */
+const isKnown = (event) => !!(event.playerHeard || event.playerWitnessed);
 
 // chainOf는 게임 화면에 보여 줄 마지막 8건을 돌려준다. 측정에는 남은 앞 구간도 잇는다.
 function fullChain(tail, byId, chainOf) {
@@ -35,7 +37,7 @@ function addPair(pairs, { cause, effect, count }) {
 }
 
 /** 남아 있는 연대기를 재며, 가구나 주민 상태는 읽지 않는다. */
-export function measureChains(entries, chainOf, { seed, target, created }) {
+export function measureChains(entries, chainOf, { seed, target, created, player = false }) {
   const byId = new Map(entries.map((event) => [event.id, event]));
   const causeIds = new Set(entries.map((event) => event.causeId));
   const kinds = new Map();
@@ -46,6 +48,8 @@ export function measureChains(entries, chainOf, { seed, target, created }) {
   const longest = [];
   let truncatedSingletons = 0;
   let missingCauses = 0;
+  // 주인공에게 닿은 사슬: 길이 3 이상 사슬 가운데 주인공이 보거나 들은 고리 수
+  const reach = { long: 0, touched: 0, reached: 0 };
   for (const event of entries) {
     const cause = byId.get(event.causeId);
     const hasCause = event.causeId !== undefined;
@@ -63,11 +67,17 @@ export function measureChains(entries, chainOf, { seed, target, created }) {
     }
     if (chain.length === 1 && truncated) truncatedSingletons++;
     else lengthCounts[chain.length >= 5 ? '5+' : String(chain.length)]++;
-    if (chain.length >= 3) for (const item of chain) longIds.add(item.id);
+    if (chain.length >= 3) {
+      for (const item of chain) longIds.add(item.id);
+      const known = chain.filter(isKnown).length;
+      reach.long++;
+      if (known >= 1) reach.touched++;
+      if (known >= 2) reach.reached++;
+    }
     longest.push({ seed, target, truncated, events: chain.map(({ day, kind, text }) => ({ day, kind, text })) });
   }
   return {
-    seed, target, lengthCounts, truncatedSingletons, missingCauses,
+    seed, target, player, lengthCounts, truncatedSingletons, missingCauses,
     retained: entries.length, evicted: created - entries.length,
     reachedLimit: entries.length >= CHRONICLE_LIMIT,
     kinds: [...kinds.values()], pairs: [...pairs.values()], shapes: [...shapes],
@@ -76,6 +86,13 @@ export function measureChains(entries, chainOf, { seed, target, created }) {
       all: { heard: entries.filter((event) => event.playerHeard).length, count: entries.length },
       long: { heard: entries.filter((event) => longIds.has(event.id) && event.playerHeard).length, count: longIds.size },
     },
+    known: {
+      witnessed: entries.filter((event) => event.playerWitnessed).length,
+      heard: entries.filter((event) => event.playerHeard).length,
+      either: entries.filter(isKnown).length,
+      count: entries.length,
+    },
+    reach,
   };
 }
 
@@ -89,6 +106,8 @@ export function summarizeChains(runs) {
   const pairs = new Map();
   const shapes = new Map();
   const heard = { all: { heard: 0, count: 0 }, long: { heard: 0, count: 0 } };
+  const known = { witnessed: 0, heard: 0, either: 0, count: 0 };
+  const reach = { long: 0, touched: 0, reached: 0 };
   const retention = { limitPerRun: CHRONICLE_LIMIT, retained: 0, evicted: 0, runsAtLimit: 0, missingCauses: 0 };
   let truncatedSingletons = 0;
   for (const run of runs) {
@@ -100,6 +119,9 @@ export function summarizeChains(runs) {
       heard[group].heard += run.heard[group].heard;
       heard[group].count += run.heard[group].count;
     }
+    // 옛 기록(JSON)에는 known·reach가 없을 수 있다
+    for (const key of Object.keys(known)) known[key] += run.known?.[key] ?? 0;
+    for (const key of Object.keys(reach)) reach[key] += run.reach?.[key] ?? 0;
     retention.retained += run.retained;
     retention.evicted += run.evicted;
     retention.runsAtLimit += Number(run.reachedLimit);
@@ -110,7 +132,7 @@ export function summarizeChains(runs) {
     ...row, withCauseRate: rate(row.withCause, row.count), asCauseRate: rate(row.asCause, row.count),
   }));
   return {
-    runs: runs.map(({ seed, target }) => ({ seed, target })),
+    runs: runs.map(({ seed, target, player }) => ({ seed, target, player: !!player })),
     lengthCounts, truncatedSingletons, byKind,
     diversity: {
       distinct: shapes.size,
@@ -121,8 +143,12 @@ export function summarizeChains(runs) {
     deadEnds: byKind.filter((row) => row.count >= 10 && row.asCauseRate < 0.1).map((row) => row.kind),
     longest: runs.flatMap((run) => run.longest).sort(longestFirst).slice(0, CHAIN_LIMIT),
     heard: Object.fromEntries(Object.entries(heard).map(([group, row]) => [group, { ...row, rate: rate(row.heard, row.count) }])),
+    known: { ...known, rate: rate(known.either, known.count) },
+    reach: { ...reach, touchedRate: rate(reach.touched, reach.long), reachedRate: rate(reach.reached, reach.long) },
     retention,
-    observationNote: '관찰 시뮬은 주인공 부재(P.gone) 조건이라 들은 비율이 낮을 수 있다.',
+    observationNote: runs.some((run) => run.player)
+      ? '가상의 주인공이 집·밭·장터·여관을 오가는 시뮬이다(scripts/sim-player.ts).'
+      : '관찰 시뮬은 주인공 부재(P.gone) 조건이라 들은 비율이 낮을 수 있다. --player로 가상의 주인공을 둔다.',
   };
 }
 
@@ -157,6 +183,9 @@ export function printChainReport(runs) {
   for (const [label, row] of [['전체', stats.heard.all], ['길이 3 이상 사슬에 속한 사건 (중복 제외)', stats.heard.long]]) {
     console.log(`| ${label} | ${row.heard} / ${row.count} | ${percent(row.rate)} |`);
   }
+  const { reach, known } = stats;
+  console.log(`\n**주인공에게 닿은 사슬** (길이 3 이상 ${reach.long}개) · 두 고리 이상 보거나 들음 ${reach.reached} (${percent(reach.reachedRate)}) · 한 고리 이상 ${reach.touched} (${percent(reach.touchedRate)})`);
+  console.log(`주인공이 아는 사건 ${known.either} / ${known.count} (${percent(known.rate)}) · 본 것 ${known.witnessed} · 들은 것 ${known.heard}`);
   console.log(stats.observationNote);
   const retained = stats.retention;
   console.log(`연대기 (실행당 ${retained.limitPerRun}줄) · 남은 ${retained.retained}줄 · 한도 도달 ${retained.runsAtLimit}/${runs.length}회 · 밀려난 ${retained.evicted}줄`);

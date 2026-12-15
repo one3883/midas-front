@@ -15,6 +15,7 @@ import { CROPS } from '../map/crops';
 import { bidA, EXIT_W, I, parentsH } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
+import { onCh6MindGossip } from '../prologue/ch6';
 import { dialogOpen } from '../ui/choice';
 import { log } from '../ui/log';
 import { lostParts } from '../units/body';
@@ -145,6 +146,7 @@ export function stepNpcCare() {
     if (gossip) {
       G.morningGossipDay = d;
       notePlayerHeard(gossip, n); // 기록창에는 "소문 · ○○에게서"로 한 번만 남는다
+      onCh6MindGossip();
     } else log(`${n.name}: “${line}”`);
     return;
   }

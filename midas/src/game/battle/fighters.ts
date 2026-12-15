@@ -68,6 +68,21 @@ export const FIGHTER_PROFILES = {
       guard: { name: '봉 세워 막기' },
     },
   },
+  // 프롤로그 새 1장(코드 2장) 열여섯 살 주인공: 아직 아무것도 바꾸지 못해 주먹질·돌 던지기·숨 고르기·도망치기만 쓴다
+  alleyYouth: {
+    name: '열여섯 살', speed: 6, acc: 80, dodge: 10, crit: 5, parts: body([10, 24, 10, 10, 12]), staminaMax: 100,
+    items: { food: 0, bracelet: 0, bandage: 0, wand: 0, nails: 0 },
+    skills: ['slash', 'throwStone', 'breathe', 'advance', 'retreat', 'flee'],
+    labels: {
+      slash: { name: '주먹질', desc: '[임시] 붙어서 주먹을 내지른다.' },
+    },
+  },
+  // 프롤로그 새 1장(코드 2장) 골목의 낯선 사내: 지도 전투(hp 14, 주먹 1~2·몽둥이 2~3)에 맞춘 약한 사람 적
+  alleyThug: profile('낯선 사내', [4, 65, 5, 3], body([6, 14, 6, 6, 8]), ['slash'], {
+    staminaMax: 80,
+    items: { food: 0, bandage: 0 },
+    labels: { slash: { name: '주먹·몽둥이', desc: '[임시] 주먹과 몽둥이로 거칠게 휘두른다.' } },
+  }),
   lord: profile('영주', [8, 96, 16, 17], body([13, 30, 12, 12, 15], { head: 1, torso: 2 }), sword),
   elder: profile('옛 세대', [2, 55, 2, 2], body([8, 19, 7, 7, 8]), ['slash'], {
     staminaMax: 70,

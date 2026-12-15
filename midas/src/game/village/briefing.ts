@@ -3,8 +3,8 @@
 // 시작 직후 소식 방문자(village/events.ts)가 함께 쓴다.
 
 import { G } from '../core/state';
-import { dayLabel } from '../core/time';
-import type { Npc, SupplyCrisisKind } from '../core/types';
+import { dayLabel, dayOf } from '../core/time';
+import type { ChronicleEntry, Npc, SupplyCrisisKind } from '../core/types';
 import { CROPS } from '../map/crops';
 import { B, houses } from '../map/map';
 import { ITEM_NAMES } from '../player/inventory';
@@ -62,14 +62,31 @@ export function neighborDistressCounts(): { hungry: number; noStone: number } {
   return { hungry, noStone };
 }
 
+/** 브리핑이 주인공 대신 짚어 주는 지난 일의 기간(일) */
+const BRIEF_DAYS = 3;
+
+/**
+ * 브리핑에 실을 최근 큰일 N건 (최신순). 주인공이 아직 보지도 듣지도 못한 일을 먼저 고르고, 모자라면 아는 일로 채운다.
+ * 말하는 사람 제 집 일은 꺼내지 않는다(rumor.ts morningGossipFor와 같은 규칙). 흉터 줄은 뺀다. 난수를 쓰지 않는다.
+ */
+export function recentChronicleEntries(limit = 3, speaker?: Pick<Npc, 'home'>): ChronicleEntry[] {
+  const own = speaker ? B.indexOf(speaker.home) : -2;
+  const d = dayOf();
+  const recent: ChronicleEntry[] = [];
+  for (let i = G.chronicle.length - 1; i >= 0; i--) {
+    const e = G.chronicle[i];
+    if (d - e.day > BRIEF_DAYS) break; // 연대기는 날짜 순이다
+    if (e.kind === 'scar' || e.houses.includes(own)) continue;
+    recent.push(e);
+  }
+  const unknown = recent.filter((e) => !e.playerHeard && !e.playerWitnessed);
+  const picked = [...unknown, ...recent.filter((e) => !unknown.includes(e))].slice(0, limit);
+  return picked.length ? picked : G.chronicle.slice(-limit).reverse();
+}
+
 /** 최근 연대기 큰 사건 N건 (최신순) */
-export function recentChronicleLines(limit = 3): string[] {
-  return G.chronicle
-    .slice(-limit)
-    .reverse()
-    .map((e) => {
-      return `[${dayLabel(e.day)}] ${e.text}`;
-    });
+export function recentChronicleLines(limit = 3, speaker?: Pick<Npc, 'home'>): string[] {
+  return recentChronicleEntries(limit, speaker).map((e) => `[${dayLabel(e.day)}] ${e.text}`);
 }
 
 /** 최근 여관·마을 소문 1~2줄 (중복 제거, 최신순) */
@@ -114,9 +131,11 @@ export function villageBriefingText(source: 'board' | 'inn', speaker?: Pick<Npc,
     : '[잡화점 품귀] 품귀나 급구 품목 없이 물자가 고른 편이다.';
   const { hungry, noStone } = neighborDistressCounts();
   const neighborLine = hungry || noStone ? `[이웃 가구] 굶는 집 ${hungry}가구 · 보온석 부족 ${noStone}가구` : '';
-  const events = recentChronicleLines(3);
+  const events = recentChronicleEntries(3, speaker);
+  // 브리핑으로 읽은 큰일은 들은 일이 된다(기록창에는 "소문 · 마을 소식"으로 한 번씩 남는다)
+  for (const e of events) notePlayerHeard({ text: e.text, chronicle: e });
   const chronicleLine = events.length
-    ? `[최근 큰일]\n${events.map((l) => `· ${l}`).join('\n')}`
+    ? `[최근 큰일]\n${events.map((e) => `· [${dayLabel(e.day)}] ${e.text}`).join('\n')}`
     : '[최근 큰일] 아직 마을 연대기에 오를 만한 큰 사건이 없었다.';
   const heard = recentRumors(2, speaker);
   for (const r of heard) notePlayerHeard(r);

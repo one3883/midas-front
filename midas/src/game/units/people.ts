@@ -377,7 +377,7 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
   const homeIdx = B.indexOf(n.home);
   const causeId = findPersonalCause(n.id, homeIdx)?.id;
-  addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId });
+  const entry = addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId, at: [n], witnessed: witnessed ? true : undefined }); // 이미 지도에서 빠졌으므로 쓰러진 자리를 넘긴다. 위에서 알린 죽음(곁·식구)은 본 것으로 둔다
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();
   const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;
@@ -390,6 +390,7 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
     const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;
     if (closeRel) addTrauma(other, 25, 'friendDeath', n.name);
   }
+  return entry;
 }
 
 // ───────── 겉모습 ─────────

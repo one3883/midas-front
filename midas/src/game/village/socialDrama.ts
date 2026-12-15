@@ -268,6 +268,7 @@ function playConflict(
     target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
     const brawl = addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], witnessed: !P.gone && awareness === 'seen' });
     brawlRumor.chronicleId = brawl.id;
+    if (awareness === 'heard' && !brawl.playerWitnessed) brawl.playerNoise = d; // 소리만 들었다: 이튿날 아침 한마디가 먼저 꺼낸다
     actor.dramaState.causeId = brawl.id;
     target.dramaState.causeId = brawl.id;
     remember(actor, target, 'brawl', d, brawl.id, -14);

@@ -27,7 +27,7 @@ import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordHouseholdHelp, recordMutualAction } from './lifeStories';
 import { addChronicle, findRecentChronicle } from './chronicle';
-import { emitWitnessedRumor, rumor } from './rumor';
+import { emitDoorstepRumor, emitWitnessedRumor, rumor } from './rumor';
 import { markSpree, stepUpFor } from './quirks';
 import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
 import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
@@ -828,7 +828,7 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const where = atInn ? '여관' : '집';
   addHouseLog(n.home, `${n.name}: 누적된 분노로 ${where}에서 난동을 부림`);
   const homeIdx = B.indexOf(n.home);
-  addChronicle({
+  const rampage = addChronicle({
     kind: 'rampage',
     text: `${J(n.name, '이', '가')} 쌓인 울분을 못 참고 ${where}에서 난동을 부렸다.`,
     who: [n.id, ...(target ? [target.id] : [])],
@@ -847,11 +847,16 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   } else if (awareness === 'heard') {
     log(`멀리서 ${room.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
   }
-  rumor(
-    atInn
-      ? `${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`
-      : `${n.name}네 집에서 밤새 뭐가 깨지는 소리가 났대. 식구들이 얼굴을 못 들고 다녀.`,
-  );
+  if (atInn) {
+    rumor(`${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`, undefined, rampage.id);
+  } else {
+    emitDoorstepRumor({
+      house: n.home,
+      actorId: n.id,
+      chronicleId: rampage.id,
+      t: `${n.name}네 집에서 밤새 뭐가 깨지는 소리가 났대. 식구들이 얼굴을 못 들고 다녀.`,
+    });
+  }
   if (target) {
     // 겁 많은데 아는 사람 앞에선 나서는 사람이 곁에 있으면 대신 맞는다 (village/quirks.ts)
     const shield = stepUpFor(target, patrons);

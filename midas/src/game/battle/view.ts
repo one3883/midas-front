@@ -322,6 +322,34 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
   },
 };
 
+/** 끝 카드 제목·설명 계산 (view.ts showEnd 및 테스트 공용) */
+export function battleEndCopy(b: Battle, outcome: Outcome, world: boolean): { title: string; note: string } {
+  if (b.survived) {
+    return {
+      title: '[임시] 끝까지 버텨 냈다',
+      note: '[임시] 사내들이 숨을 몰아쉬며 멈칫한다.',
+    };
+  }
+  const deal = outcome === 'calm' ? b.peace : undefined;
+  const foe = b.foe;
+  const title = outcome === 'twist' ? '몸이 뒤틀렸다' : b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
+    surrender: foe.person ? `[임시] ${foe.name}이 항복했다` : '도적이 항복했다',
+    bond: foe.person ? `[임시] ${foe.name}이 호소를 받아들였다` : '도적이 호소를 받아들였다',
+    silver: '돈을 주고 싸움을 멈췄다',
+    food: '음식을 주고 싸움을 멈췄다',
+    scare: `${foe.name} 겁주기에 성공했다`,
+  }[deal.kind] : OUTCOME[foe.id].title[outcome];
+  const note = outcome === 'twist' ? (world ? '돌아가면 뒤틀리는 몸의 고통을 견딜지 고른다.' : '팔을 굳히려다 싸움이 끝났다.')
+    : b.gearEnd ? (foe.person ? '[임시] 쓰러진 상대를 어떻게 할지 고른다.' : foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
+      deal.kind === 'silver' ? `${deal.cost}닢을 건넸다.`
+        : deal.kind === 'food' ? `${deal.food.name} 한 개를 건넸다.`
+        : deal.kind === 'scare' && deal.method === 'bracelet' ? '팔찌 한 개를 썼다. 짐승은 한동안 덤비지 않는다.'
+        : deal.kind === 'scare' ? '횃불을 거뒀다. 짐승은 한동안 덤비지 않는다.'
+        : foe.person ? '[임시] 상대가 싸움을 멈추고 물러난다.' : '도적은 길 밖으로 물러난다.'
+    ) : OUTCOME[foe.id][world ? 'world' : 'arena'][outcome];
+  return { title, note };
+}
+
 /** 적의 큰 그림 (art/combat/<적>-idle.png·-attack.png). 넣어 두면 임시 그림 대신 이것을 쓴다 */
 const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit,wandBandit,snake,moose,dog}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
 const foeArtFile = (id: FoeId, pose: 'idle' | 'attack') => FOE_ART[`../../../art/combat/${id}-${pose}.png`];
@@ -1123,7 +1151,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function pickDefault() {
     const acts = heroActions(b);
     if (sel && acts.find((a) => a.id === sel)?.ok) return;
-    const defaults: HeroActId[] = ['slash', 'gearBow', 'hardenedStrike', 'lunge', 'jetShot', 'bow', 'spear', 'stoneArm', 'wand', 'frost', 'advance', 'guard'];
+    const defaults: HeroActId[] = ['slash', 'throwStone', 'gearBow', 'hardenedStrike', 'lunge', 'jetShot', 'bow', 'spear', 'stoneArm', 'wand', 'frost', 'advance', 'guard'];
     sel = defaults.find((id) => acts.some((a) => a.id === id && a.ok)) ?? null;
   }
 
@@ -1141,23 +1169,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function showEnd(outcome: Outcome, text: string) {
     const el = q('.bt-end');
     const mins = b.clock - opts.clock;
-    const deal = outcome === 'calm' ? b.peace : undefined;
-    const foe = b.foe;
-    const title = outcome === 'twist' ? '몸이 뒤틀렸다' : b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
-      surrender: foe.person ? `[임시] ${foe.name}이 항복했다` : '도적이 항복했다',
-      bond: foe.person ? `[임시] ${foe.name}이 호소를 받아들였다` : '도적이 호소를 받아들였다',
-      silver: '돈을 주고 싸움을 멈췄다',
-      food: '음식을 주고 싸움을 멈췄다',
-      scare: `${foe.name} 겁주기에 성공했다`,
-    }[deal.kind] : OUTCOME[foe.id].title[outcome];
-    const note = outcome === 'twist' ? (opts.world ? '돌아가면 뒤틀리는 몸의 고통을 견딜지 고른다.' : '팔을 굳히려다 싸움이 끝났다.')
-      : b.gearEnd ? (foe.person ? '[임시] 쓰러진 상대를 어떻게 할지 고른다.' : foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
-      deal.kind === 'silver' ? `${deal.cost}닢을 건넸다.`
-        : deal.kind === 'food' ? `${deal.food.name} 한 개를 건넸다.`
-        : deal.kind === 'scare' && deal.method === 'bracelet' ? '팔찌 한 개를 썼다. 짐승은 한동안 덤비지 않는다.'
-        : deal.kind === 'scare' ? '횃불을 거뒀다. 짐승은 한동안 덤비지 않는다.'
-        : foe.person ? '[임시] 상대가 싸움을 멈추고 물러난다.' : '도적은 길 밖으로 물러난다.'
-    ) : OUTCOME[foe.id][opts.world ? 'world' : 'arena'][outcome];
+    const { title, note } = battleEndCopy(b, outcome, !!opts.world);
     el.className = `bt-end ${outcome}`;
     el.innerHTML = `
       <div class="bt-end-card">

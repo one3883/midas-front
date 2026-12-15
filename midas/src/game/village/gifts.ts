@@ -180,15 +180,17 @@ export function giveGift(n: Npc, id: string): string | null {
     relieveHouseHunger(h);
     for (const m of family(h)) if (m !== n) addBond(m, Math.max(1, Math.round(r.value / 2)));
     recordPlayerBond(n, `굶주리던 날 ${J(P.name, '에게', '에게')} ${J(name, '을', '를')} 받아 한숨 돌렸다.`, undefined, true);
+    let aidId: number | undefined;
     if (h !== P.home && !h.visitor) {
       const aid = addChronicle({
         kind: 'aid',
         text: `[임시] 굶는 집에 먹을 것 도움: ${P.name} → ${n.name} (${name})`,
         who: [n.id], houses: [B.indexOf(h)], causeId: cause?.id,
       });
+      aidId = aid.id;
       recordHouseholdHelp(h, PLAYER_ID, aid.id);
     }
-    rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`);
+    rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`, undefined, aidId);
   }
   if (isFood(id) || GOODS[id]) refreshVillageShortages();
   // 며칠 뒤 그 사람이 먼저 꺼낸다 (village/callbacks.ts). 싫어한 선물은 기억으로 남기지 않는다

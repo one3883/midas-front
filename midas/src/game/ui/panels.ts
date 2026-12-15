@@ -11,7 +11,8 @@ import { CB } from '../combat/combat';
 import { G } from '../core/state';
 import { fullBand } from '../player/hunger';
 import { ITEM_NAMES } from '../player/inventory';
-import { foodMenu, showFoodMenu } from '../prologue/ch6';
+import { onRumorLogViewed } from '../prologue/ch4';
+import { foodMenu, onCh6BondViewed, onCh6MindChronicle, showFoodMenu } from '../prologue/ch6';
 import { P, pMonster, pname } from '../player/player';
 import { relicMenu } from '../player/relics';
 import { toggleForm, transformChance, transformMenu } from '../player/transform';
@@ -55,6 +56,7 @@ export function openStats() {
   panel.kind = 'stats';
   panel.page = 0;
   playSfx('panel_open');
+  onCh6BondViewed();
 }
 export function openObjectives() {
   if (G.dead) return;
@@ -81,6 +83,13 @@ export function openLog() {
   panel.page = -1;
   logFilter = 'all';
   playSfx('panel_open');
+}
+/** 기록 창의 전체·소문 필터 전환 */
+export function setLogFilter(next: 'all' | 'rumor') {
+  if (logFilter === next) return;
+  logFilter = next;
+  panel.page = -1;
+  if (next === 'rumor') onRumorLogViewed();
 }
 export function closePanel() {
   if (panel.kind !== null || storeOpen() || recordOpen()) playSfx('panel_open');
@@ -129,7 +138,7 @@ function drawMenu() {
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconGamepad', run(toggleJoystick)],
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconInfo', () => toggleSfx()],
     ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; }],
-    ['내 정보', 'iconBody', () => { playSfx('panel_open'); panel.kind = 'stats'; panel.page = 0; }],
+    ['내 정보', 'iconBody', openStats],
     ['기록', 'iconBook', openLog],
     ...(P.notes?.length ? ([['수첩', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'notes'; panel.page = 0; }]] as [string, SpriteName, () => void][]) : []),
     ['저장', 'iconSave', run(saveGame)],
@@ -263,14 +272,17 @@ function statsLines(): string[] {
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');
 }
 
-function switchGrimTab(tab: 'bag' | 'stats' | 'log' | 'chronicle') {
+export function openChronicle() {
+  panel.kind = 'chronicle';
+  panel.page = 0;
+  playSfx('panel_open');
+  onCh6MindChronicle();
+}
+
+export function switchGrimTab(tab: 'bag' | 'stats' | 'log' | 'chronicle') {
   if (tab === 'stats') openStats();
   else if (tab === 'log') openLog();
-  else if (tab === 'chronicle') {
-    panel.kind = 'chronicle';
-    panel.page = 0;
-    playSfx('panel_open');
-  }
+  else if (tab === 'chronicle') openChronicle();
   else {
     panel.kind = 'bag';
     playSfx('panel_open');
@@ -315,11 +327,7 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
   if (activeTab === 'log') {
     const filters = [['all', '전체'], ['rumor', '소문']] as const;
     filters.forEach(([filter, label], i) => {
-      button(`tp-log-${filter}`, x + W - 98 + i * 44, y + 4, label, () => {
-        if (logFilter === filter) return;
-        logFilter = filter;
-        panel.page = -1;
-      }, { on: logFilter === filter }, 42);
+      button(`tp-log-${filter}`, x + W - 98 + i * 44, y + 4, label, () => setLogFilter(filter), { on: logFilter === filter }, 42);
     });
   }
   if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);

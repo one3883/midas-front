@@ -12,11 +12,12 @@
 
 import { J } from '../core/korean';
 import { G, glowers } from '../core/state';
-import type { Npc, Pos } from '../core/types';
+import type { Foe, Npc, Pos } from '../core/types';
 import { I, bidA, school, offset } from '../map/map';
 import { P } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
+import { isFoeUnit } from '../units/awareness';
 import { MAT_COLOR } from '../units/people';
 import { addBond } from '../units/relations';
 import { friendOf, knightOf } from './ch4';
@@ -71,6 +72,7 @@ export const renameOldNote = (line: string) => OLD_NOTE_WORDS.reduce((l, [a, b])
 /** 3장을 건너뛸 때: 수첩만 채운다 */
 export function skipChapter3() {
   P.notes = Object.values(N);
+  cardTut = undefined;
 }
 
 // ───────── 장면 준비 ─────────
@@ -80,23 +82,37 @@ let saved: { n: Npc; x: number; y: number }[] = [];
 let savedP: Pos = [0, 0];
 /** 다음에 할 시간 (0 = 첫째 시간 전, 4 = 시험, 5 = 방과 후) */
 let period = 0;
+/** 새 2장(코드 3장) 인물 고르기·인물 카드 튜토리얼 상태 (P.story === 'ch3'에만 쓰므로 SchoolSave에 저장) */
+let cardTut: 'active' | 'done' | undefined;
 type SchoolSave = {
   period: number;
   savedP: Pos;
   seats: { id: number; x: number; y: number }[];
+  cardTut?: 'active' | 'done';
 };
 
 export function saveSchool(): SchoolSave | undefined {
-  if (P.story === 'ch3') return { period, savedP, seats: saved.map(({ n, x, y }) => ({ id: n.id, x, y })) };
+  if (P.story === 'ch3') {
+    return {
+      period,
+      savedP,
+      seats: saved.map(({ n, x, y }) => ({ id: n.id, x, y })),
+      ...(cardTut ? { cardTut } : {}),
+    };
+  }
 }
 
 export function restoreSchool(state?: SchoolSave) {
   saved = [];
-  if (P.story !== 'ch3') return;
+  if (P.story !== 'ch3') {
+    cardTut = undefined;
+    return;
+  }
   // 수업 진행을 따로 저장하기 전에는 수첩에서 마지막으로 마친 수업을 찾는다.
   const notes = P.notes ?? [];
   period = state?.period ?? [N.glow, N.judge, N.cell, N.twist].filter((line) => notes.includes(line)).length;
   savedP = state?.savedP ?? P.home.door;
+  cardTut = state?.cardTut;
   for (const n of [knightOf(), ...G.students]) {
     if (!n || !G.npcs.includes(n)) continue;
     const seat = state?.seats.find((s) => s.id === n.id);
@@ -114,6 +130,7 @@ export function chapter3() {
   P.story = 'ch3';
   G.sel = null;
   period = 0;
+  cardTut = undefined;
   savedP = [P.x, P.y];
   saved = [];
   const k = knightOf();
@@ -197,14 +214,14 @@ export function ch3Blocks(x: number, y: number): boolean {
 
 function lesson1() {
   period = 1;
-  say('나레이션', '첫째 시간. 철의 기사가 손가락 하나를 든다. 일부러 천천히 한다.');
-  choose('손가락 끝에서 녹슨 쇳빛이 번지기 시작한다. 살이 마디마디 쇠로 바뀌어 간다.', [
+  say('나레이션', '첫째 시간. 철의 기사가 한 손을 든다. 일부러 천천히 한다.', undefined, 'iron-hand-flesh');
+  choose('손끝에서 녹슨 쇳빛이 번지기 시작한다. 살이 마디마디 쇠로 바뀌어 간다.', [
     {
       label: '지켜본다',
       fn: () => {
         knightGlow(true);
         say('철의 기사', '“너희가 하면 이렇게 오래 걸린다. 그동안 빛이 난다. 싸움에서 이건, 지금부터 뭘 하겠다고 상대에게 알려 주는 거다.”');
-        choose('다 바뀌자 빛이 꺼진다.', [{ label: '다음', fn: lesson1b }], '나레이션');
+        choose('다 바뀌자 빛이 꺼진다.', [{ label: '다음', fn: lesson1b }], '나레이션', 'iron-hand-iron');
       },
     },
   ], '나레이션');
@@ -215,7 +232,7 @@ function lesson1b() {
   note(N.glow);
   note(N.combat);
   knightFlash();
-  say('나레이션', '그가 다른 손가락을 바꾼다. 이번엔 한순간 반짝이고 끝난다. 아이들은 언제 바뀌었는지도 보지 못했다.');
+  say('나레이션', '그가 다른 손을 바꾼다. 이번엔 한순간 반짝이고 끝난다. 아이들은 언제 바뀌었는지도 보지 못했다.');
   say('철의 기사', '“익숙해지면 이렇게 된다. 보였을 땐 이미 끝났다.”');
   // 2장의 여행자를 봤다면: 뒤틀린 것의 손이 되었다가 사람 손으로 돌아오던 그 손이 떠오른다 (설명하지 않는다, 17번)
   if (P.sawPilgrim) say('나레이션', '보였을 땐 이미 끝났다. 세 해 전 그 골목의 손도 그랬다. 그런데 그건 뒤틀린 것의 손이었다. 그리고 사람 손으로 돌아왔다. 손을 들어 물어보려다 그만둔다.');
@@ -225,6 +242,32 @@ function lesson1b() {
   say('철의 기사', '“그리고 남이 대신 바꿔 줄 수 없다. 자기 몸은 자기만 바꾼다.”');
   note(N.self);
   say('나레이션', '종이 울린다. 쉬는 시간이다. (철의 기사에게 말을 걸면 둘째 시간)');
+  startCardTutorial();
+}
+
+/**
+ * 새 2장(코드 3장) 인물 고르기·인물 카드 튜토리얼 (첫째 시간 끝 쉬는 시간에 뜬다).
+ * 철의 기사에게 말을 걸면 끝나지 않았어도 둘째 시간으로 넘어가며 정리된다.
+ */
+function startCardTutorial() {
+  if (P.story !== 'ch3' || cardTut) return;
+  say('나레이션', '[임시] 쉬는 시간이다. 교실 안의 반 친구를 한 번 눌러 고른 뒤, 화면 왼쪽 위 정보 상자의 [정보]를 누르면 그 사람의 인물 카드를 볼 수 있다.');
+  choose('[임시] 반 친구의 인물 카드를 열어 볼까?', [
+    { label: '[임시] 열어 본다', fn: () => { if (period < 2) cardTut = 'active'; } },
+    { label: '[임시] 건너뛴다', fn: () => { cardTut = 'done'; } },
+  ], '나레이션');
+}
+
+/** 2장 인물 카드 튜토리얼이 진행 중이면 [목표] 한 줄 반환 (ui/objective.ts) */
+export const ch3CardTutActive = () => P.story === 'ch3' && cardTut === 'active';
+
+/** 인물 카드를 열었을 때(ui/recordPanel.ts openRecord). 교실 반 친구(클라라 포함) 카드면 튜토리얼을 끝낸다 */
+export function onClassCardOpened(who: Npc | Foe): boolean {
+  if (P.story !== 'ch3' || cardTut !== 'active') return false;
+  if (isFoeUnit(who) || !G.students.includes(who)) return false;
+  cardTut = 'done';
+  say('나레이션', '[임시] 이렇게 인물의 재질과 사이, 겪은 일을 카드에서 볼 수 있다. 이제 교실 앞 철의 기사에게 말을 걸면 둘째 시간이 시작된다.');
+  return true;
 }
 
 /** 둘째 시간의 견본 병: [이름, 감정 글, 수첩 줄] */
@@ -240,6 +283,7 @@ const JARS: [string, string, string?][] = [
 let seenJars = new Set<string>();
 
 function lesson2() {
+  if (cardTut === 'active') cardTut = 'done';
   period = 2;
   seenJars = new Set();
   say('나레이션', '둘째 시간. 책상 위에 병 일곱 개가 놓인다. 역대 심판에서 잘라 낸 머리카락 견본이다.');
@@ -267,15 +311,19 @@ function lesson2end() {
 
 function lesson3() {
   period = 3;
-  say('나레이션', '셋째 시간. 철의 기사가 손가락 하나로 세 단계를 차례로 보여 준다. 수첩에 세 단계를 사다리로 그린다.');
+  say('나레이션', '셋째 시간. 철의 기사가 한 손으로 세 단계를 차례로 보여 준다. 수첩에 세 단계를 사다리로 그린다.', undefined, 'iron-hand-flesh');
   knightFlash();
-  say('나레이션', '1단계. 손가락이 쇠로 바뀐다. 그가 주먹을 쥐어 보이지만 그 손가락만 펴진 채 그대로다.');
-  say('철의 기사', '“1단계로 바꾼 곳은 영영 못 쓴다. 바꾼 순간의 모양 그대로 굳는다. 너희가 4년 동안 배우는 게 이거다. 한 번도 바꿔 보지 않고, 신경을 더듬는 법만.”');
+  say('나레이션', '1단계. 손이 쇠로 바뀐다. 그가 주먹을 쥐어 보이려 하지만 쇠가 된 손은 검지를 세운 그대로다.', undefined, 'iron-hand-iron');
+  say('철의 기사', '“1단계로 바꾼 곳은 영영 못 쓴다. 바꾼 순간의 모양 그대로 굳는다. 너희가 4년 동안 배우는 게 이거다. 한 번도 바꿔 보지 않고, 신경을 더듬는 법만.”', undefined, 'iron-hand-iron');
   note(N.s1);
-  say('나레이션', '3단계. 굳은 쇠 손가락이 갈고리 모양으로 휘었다가 다시 펴진다.');
+  // 그림(iron-hand-blade)에 맞춰 갈고리 → 손끝 칼날로 바꾼다. 문장은 제미나이 목록(docs/text-todo.md)
+  say('나레이션', '[임시] 3단계. 굳은 쇠 손의 검지 끝이 칼날로 벼려졌다가 다시 손가락 모양으로 돌아온다.', undefined, 'iron-hand-blade');
   note(N.s3);
   knightFlash();
-  say('나레이션', '2단계. 쇠 손가락이 살로 돌아온다. 그가 손가락을 구부려 보인다.');
+  say('나레이션', '2단계. 쇠 손이 살로 돌아온다.', undefined, 'iron-hand-revert');
+  // 살로 되돌릴 때 가장 아프다(세계관 3장 발생 메커니즘). 문장은 제미나이 목록(docs/text-todo.md)
+  say('나레이션', '[임시] 쇠 껍질이 갈라져 떨어지고 그 밑에서 살과 뼈가 다시 차오르는 동안, 철의 기사의 턱에 힘이 들어간다.', undefined, 'iron-hand-revert');
+  say('나레이션', '그가 손가락을 구부려 보인다.', undefined, 'iron-hand-flesh');
   say('철의 기사', '“2단계는 살로 되돌리는 거다. 연방 기관에서만 가르친다. 밖에서 배우면 가르친 놈도 배운 놈도 끝이다. 쓸 만한 재질이면 공짜로 뽑혀 가고, 아니면 학비를 내야 한다. 너희 집 형편으로는 못 낸다.”');
   note(N.s2);
   say('철의 기사', '“2단계부터는 세포를 바꿀 수 있다. 몸을 깎지 않고 계속 만들어 낸다. 대신 한 번 실수하면 뒤틀린다. 한 번도 실수하지 않는 놈이 현자가 된다.”');
@@ -369,6 +417,7 @@ function endChapter(tag: string, line: string) {
   // 심판 날 아침, 집 침대
   const bed = P.home.beds?.[1] ?? savedP;
   [P.x, P.y] = bed;
+  cardTut = undefined;
   P.story = 'ch4';
   judgmentMorning();
 }

@@ -39,7 +39,7 @@ import { movementView } from './units/npcAI';
 import { loadWorldAssets } from './render/world';
 import { sixleg, wandBandit } from './units/foes';
 import { testScript } from './combat/scriptTest';
-import { chapter1, flashbackSeen } from './prologue/ch1';
+import { chapter2, flashbackSeen } from './prologue/ch1';
 import { chapter3, judgmentMorning, skipChapter3 } from './prologue/ch3';
 import { setupPrologue } from './prologue/ch4';
 import { chapter5 } from './prologue/ch5';
@@ -55,8 +55,9 @@ movementView.step = (n, duration) => {
 initVillage();
 setupBackgroundMusic(worldMusicTrack);
 
-// 시작 방식: 프롤로그(1장부터) / 자유 시작(무작위 심판)
-// 1·2장 회상을 한 번 본 뒤(개발 서버에선 늘)에는 3장부터, 심판 날부터 시작할 수도 있다
+// 시작 방식: 프롤로그(화면 1장 골목부터) / 자유 시작(무작위 심판). 화면 장 번호는 코드 번호(파일·P.story)보다 하나 작다
+// 1장(전쟁터의 노란 장군)은 2026-12-15 사용자 결정으로 흐름에서 뺐다. 코드(prologue/ch1.ts chapter1)는 남겨 두었다
+// 회상(화면 1장, 코드 ch2)을 한 번 본 뒤(개발 서버에선 늘)에는 학교(화면 2장)부터, 심판 날부터 시작할 수도 있다
 // 심판 날 아침 글은 prologue/ch3.ts judgmentMorning
 const canSkip = flashbackSeen() || import.meta.env.DEV;
 choose('어떻게 시작할까?', [
@@ -64,17 +65,17 @@ choose('어떻게 시작할까?', [
     label: '프롤로그: 금빛 팔',
     fn: () => {
       setupPrologue();
-      chapter1(chapter3);
+      chapter2(chapter3);
     },
   },
   {
-    label: '프롤로그 (학교·심판 건너뛰고 6장 농사부터)',
+    label: '프롤로그 (학교·심판 건너뛰고 5장 농사부터)',
     fn: startChapter6,
   },
   ...(canSkip
     ? [
         {
-          label: '프롤로그 (1·2장 회상 건너뛰고 3장 학교부터)',
+          label: '프롤로그 (1장 회상 건너뛰고 2장 학교부터)',
           fn: () => {
             setupPrologue();
             chapter3();

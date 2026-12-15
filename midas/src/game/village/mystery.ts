@@ -668,14 +668,14 @@ export function openMysteryResolution(k: Npc) {
           else if (n.job === '경비병') addBond(n, 10);
         }
         addLifeEvent(k, `현자 살해 진범으로 고발되어 경비 초소에 무기한 구금되었다.`, 'mystery');
-        addChronicle({
+        const entry = addChronicle({
           kind: 'mystery',
           text: `${J(P.name, '이', '가')} 현자 살해 진범 ${J(k.name, '을', '를')} 밝혀 경비대에 넘겼다.`,
           who: [k.id],
           houses: [B.indexOf(k.home)],
         });
         log(`경비병들이 ${J(k.name, '을', '를')} 초소에 구금했다. 경비대장이 포상금 120닢을 건네며 고개를 끄덕였다.`);
-        rumor(`${J(k.name, '이', '가')} 현자를 죽였대. ${J(P.name, '이', '가')} 잡아 넘겨서 초소에 갇혔다더라.`);
+        rumor(`${J(k.name, '이', '가')} 현자를 죽였대. ${J(P.name, '이', '가')} 잡아 넘겨서 초소에 갇혔다더라.`, undefined, entry.id);
       },
     },
     {

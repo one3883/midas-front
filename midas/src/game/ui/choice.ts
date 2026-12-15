@@ -2,6 +2,7 @@
 //
 // choose(글, 선택지, 말하는 사람?)  → 선택지를 골라야 닫힌다
 // say(말하는 사람, 글)             → 누르면 닫힌다
+// 둘 다 마지막 인자로 삽화(ui/storyArt.ts)를 넘기면 그 말이 떠 있는 동안 대화창 위에 그림이 크게 뜬다
 // 대화창이 떠 있는 동안 세계는 멈춘다 (G.paused). 여러 개가 쌓이면 차례로 띄운다.
 // 글이 길면 쪽으로 나눠 누를 때마다 넘긴다. 선택지가 5개보다 많으면 "다음"으로 넘긴다.
 
@@ -17,6 +18,7 @@ import { familyPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, wrap } from './text';
 import { BTN_H, button } from './widgets';
 import { playDialogueBlips, playSfx } from './sfx';
+import { type StoryArt, STORY_ART_ASPECT, storyArtUrl } from './storyArt';
 
 /** 말하는 사람: 마을 사람·플레이어면 초상화가 나오고, 글자면 이름만 */
 export type Speaker = Npc | Player | string;
@@ -26,6 +28,7 @@ interface Entry {
   opts?: ChoiceOption[];
   speaker?: Speaker;
   onShown?: () => void;
+  art?: StoryArt;
 }
 
 const queue: Entry[] = [];
@@ -36,6 +39,11 @@ export const dialogOpen = () => queue.length > 0;
 export const lastChoiceLabels = (): string[] => queue[queue.length - 1]?.opts?.map((o) => o.label) ?? [];
 /** 지금 떠 있는 창의 단추 글. 한마디 창이면 빈 배열 (테스트용) */
 export const frontChoiceLabels = (): string[] => queue[0]?.opts?.map((o) => o.label) ?? [];
+/** 지금 떠 있는 창의 삽화 이름 (테스트용) */
+export const frontArt = (): StoryArt | undefined => queue[0]?.art;
+/** 지금 떠 있는 창의 말하는 이 이름과 글 (테스트용) */
+export const frontSpeakerName = (): string => nameOf(queue[0]?.speaker);
+export const frontText = (): string => queue[0]?.text ?? '';
 
 function open(e: Entry) {
   queue.push(e);
@@ -52,13 +60,13 @@ function open(e: Entry) {
 }
 
 /** 선택지 창 */
-export function choose(text: string, opts: ChoiceOption[], speaker?: Speaker) {
-  open({ text, opts, speaker });
+export function choose(text: string, opts: ChoiceOption[], speaker?: Speaker, art?: StoryArt) {
+  open({ text, opts, speaker, art });
 }
 
 /** 한마디 (누르면 닫힘) */
-export function say(speaker: Speaker, text: string, onShown?: () => void) {
-  open({ text, speaker, onShown });
+export function say(speaker: Speaker, text: string, onShown?: () => void, art?: StoryArt) {
+  open({ text, speaker, onShown, art });
 }
 
 function close(fn?: () => void) {
@@ -169,10 +177,60 @@ function placePortraitOverlay(image?: HTMLImageElement) {
   return true;
 }
 
+// ───────── 삽화 ─────────
+const artImages = new Map<string, HTMLImageElement>();
+let artOverlay: HTMLImageElement | undefined;
+
+/**
+ * 대화창 위(선택지가 있으면 선택지 위)의 빈 곳에 삽화를 가로세로 비율대로 가운데 맞춰 띄운다.
+ * 초상화처럼 캔버스 위에 얹은 <img>라 원본 해상도로 보이고, 누르는 동작은 캔버스가 받는다.
+ */
+function placeArtOverlay(art: StoryArt | undefined, bottom: number) {
+  const url = art && storyArtUrl(art);
+  const screen = url && typeof document !== 'undefined' ? document.querySelector<HTMLCanvasElement>('canvas#screen') : null;
+  if (!url || !screen) {
+    if (artOverlay) artOverlay.hidden = true;
+    return;
+  }
+  let image = artImages.get(url);
+  if (!image) {
+    image = new Image();
+    image.src = url;
+    image.alt = '';
+    Object.assign(image.style, { position: 'fixed', pointerEvents: 'none', imageRendering: 'auto', border: '2px solid #2b1d12', boxSizing: 'border-box', background: '#000' });
+    artImages.set(url, image);
+  }
+  if (artOverlay !== image) {
+    if (artOverlay) artOverlay.hidden = true;
+    artOverlay = image;
+    if (!image.isConnected) document.body.append(image);
+  }
+  const bounds = screen.getBoundingClientRect();
+  const scaleX = bounds.width / BASE_W;
+  const scaleY = bounds.height / BASE_H;
+  const aspect = image.naturalWidth && image.naturalHeight ? image.naturalWidth / image.naturalHeight : STORY_ART_ASPECT;
+  const boxH = Math.max(20, bottom - 4);
+  // 화면 칸(BASE) 단위로 맞춘 뒤 실제 픽셀로 바꾼다
+  let h = boxH;
+  let w = h * aspect * (scaleY / scaleX);
+  if (w > D.PW) {
+    w = D.PW;
+    h = (w / aspect) * (scaleX / scaleY);
+  }
+  Object.assign(image.style, {
+    left: `${bounds.left + (BASE_W - w) / 2 * scaleX}px`,
+    top: `${bounds.top + (2 + (boxH - h) / 2) * scaleY}px`,
+    width: `${w * scaleX}px`,
+    height: `${h * scaleY}px`,
+  });
+  image.hidden = false;
+}
+
 export function drawDialog() {
   const e = queue[0];
   if (!e) {
     placePortraitOverlay();
+    placeArtOverlay(undefined, 0);
     return;
   }
   const pages = pagesOf(e);
@@ -203,11 +261,14 @@ export function drawDialog() {
     if ((performance.now() / 400) % 2 < 1.4) sprite('arrowRight', PX + D.PW - 12, D.PY + D.PH - 13);
     text(last ? '닫기' : '다음', PX + D.PW - 36, D.PY + D.PH - 13, 7, DIM);
   }
-  // 선택지: 마지막 쪽에서 대화창 위로 쌓는다
+  // 선택지: 마지막 쪽에서 대화창 위로 쌓는다. 삽화는 그 위 빈 곳에 뜬다
+  const optItems = last && e.opts ? visibleOpts(e) : [];
+  const optTop = optItems.length ? Math.max(2, D.PY - 2 - optItems.length * (BTN_H + 1)) : D.PY;
+  placeArtOverlay(endingOpen() ? undefined : e.art, optTop);
   if (last && e.opts) {
-    const items = visibleOpts(e);
+    const items = optItems;
     const maxOptW = Math.max(60, BASE_W - TX - 6);
-    let y = Math.max(2, D.PY - 2 - items.length * (BTN_H + 1));
+    let y = optTop;
     items.forEach((it, i) => {
       const label = clip(it.o.label, 9, maxOptW - 12);
       const focused = i === view.focus;

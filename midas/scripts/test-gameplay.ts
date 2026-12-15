@@ -7,7 +7,7 @@ import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
 import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
 import { castAttackUrl, castHitUrl, castUrl } from '../src/game/battle/castArt';
-import { castFoeArt } from '../src/game/battle/view';
+import { battleEndCopy, castFoeArt } from '../src/game/battle/view';
 import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
 
 const storage = new Map<string, string>();
@@ -52,7 +52,7 @@ import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { selectionSpeechLine } from '../src/game/ui/hud';
-import { layersOf } from '../src/game/render/sprites';
+import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
@@ -69,7 +69,7 @@ import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '.
 import { HOME_REACH, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
+import { artisanShortages, buyAxe, buyTool, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, checkEnd, combatSides, doAttack, endCombat, hit, startCombat } from '../src/game/combat/combat';
@@ -100,7 +100,7 @@ import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startA
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
 import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
 import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepRoadGuardProximity } from '../src/game/combat/encounters';
-import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { storeOpen, closeStore, executeEntryTrade, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
@@ -114,13 +114,15 @@ import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
 import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
-import { renameOldNote } from '../src/game/prologue/ch3';
+import { ch3CardTutActive, ch3Talk, chapter3, renameOldNote, skipChapter3 } from '../src/game/prologue/ch3';
+import { chapter2 } from '../src/game/prologue/ch1';
 import linesJson from '../data/dialogue/lines.json';
 import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitSlander, emitWitnessedRumor, idleRumor, morningGossipFor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { addBond } from '../src/game/units/relations';
+import { emitSlander, emitWitnessedRumor, globalRumorSelection, idleRumor, morningGossipFor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
@@ -135,10 +137,13 @@ import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE }
 import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
-import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
+import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, startChapter6 } from '../src/game/prologue/ch6';
+import { classmateTurn } from '../src/game/prologue/classmate';
+import { farmWorkTick, workFarm } from '../src/game/player/farming';
+import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
-import { FRIEND_NAME, friendOf, setupPrologue } from '../src/game/prologue/ch4';
+import { FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
@@ -178,7 +183,8 @@ import { hourOf } from '../src/game/core/time';
 import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, senseTurn, threatLine } from '../src/game/units/perception';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
-import { dialogKey, dialogOpen, frontChoiceLabels, lastChoiceLabels } from '../src/game/ui/choice';
+import { choose, dialogKey, dialogOpen, frontArt, frontChoiceLabels, frontSpeakerName, frontText, lastChoiceLabels, say } from '../src/game/ui/choice';
+import { storyArtUrl } from '../src/game/ui/storyArt';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
 import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
@@ -191,11 +197,12 @@ import { doorHpAt, DOOR_MAX_HP, isDoorBroken } from '../src/game/map/doors';
 import { hideout, parentsH, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
-import { closePanel, drawPanels, openObjectives, panelOpen } from '../src/game/ui/panels';
+import { closePanel, drawPanels, openChronicle, openLog, openObjectives, openStats, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
+import { closeRecord, openRecord } from '../src/game/ui/recordPanel';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
 import { makeFugitive } from '../src/game/village/visitors';
-import { villageBriefingText } from '../src/game/village/briefing';
+import { recentChronicleEntries, villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
 import { SIGNPOSTS } from '../src/game/rules/wayfinding';
 import { ensureMysteryState, inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, stepMysteryProximity } from '../src/game/village/mystery';
@@ -3157,13 +3164,14 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 // 47.0a 관찰 시뮬의 연대기 통계는 끝 사건별로 세고, 갈라지는 사슬의 공통 사건은 한 번만 센다.
 {
   const saved = G.chronicle;
-  const entry = (id: number, kind: string, causeId?: number, heard = false) => Object.freeze({
+  const entry = (id: number, kind: string, causeId?: number, heard = false, witnessed = false) => Object.freeze({
     id, day: id, kind, text: `event ${id}`, who: [], houses: [], causeId,
     playerHeard: heard ? { day: id } : undefined,
+    playerWitnessed: witnessed ? true as const : undefined,
   });
   try {
     G.chronicle = [
-      entry(2, 'start'), entry(3, 'middle', 2, true), entry(4, 'end', 3), entry(5, 'end', 3),
+      entry(2, 'start'), entry(3, 'middle', 2, true), entry(4, 'end', 3, false, true), entry(5, 'end', 3),
       entry(6, 'lost', 1), entry(7, 'two'), entry(8, 'two', 7),
       ...Array.from({ length: 10 }, (_, i) => entry(9 + i, 'dead')),
       ...Array.from({ length: 10 }, (_, i) => entry(19 + i, 'boundary')),
@@ -3185,12 +3193,17 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     assert.deepEqual(stats.deadEnds, ['dead'], '정확히 10%인 boundary는 막다른 종류에서 뺀다');
     assert.equal(stats.byKind.find(({ kind }) => kind === 'lost')?.withCauseRate, 1);
     assert.deepEqual(stats.heard.long, { heard: 1, count: 17, rate: 1 / 17 });
+    // 닿은 사슬: 길이 3 이상 사슬 4개(start→middle→end 둘, long, four). 들은 middle을 함께 지난 두 사슬이 한 고리 이상,
+    // 그 가운데 끝(4)을 직접 본 사슬 하나만 두 고리 이상이다.
+    assert.deepEqual(stats.reach, { long: 4, touched: 2, reached: 1, touchedRate: 2 / 4, reachedRate: 1 / 4 });
+    assert.deepEqual(stats.known, { witnessed: 1, heard: 1, either: 2, count: G.chronicle.length, rate: 2 / G.chronicle.length });
     assert.deepEqual(stats.longest[0].events.map(({ day }) => day), [30, 31, 32, 33, 34, 35, 36, 37, 38]);
     assert.equal(stats.retention.evicted, 1);
     assert.equal(stats.retention.missingCauses, 1);
     const total = summarizeChains([run, { ...run, seed: 413 }]);
     assert.equal(total.lengthCounts[3], 4);
     assert.equal(total.heard.long.count, 34);
+    assert.equal(total.reach.reached, 2);
     assert.equal(total.topPairs[0].count, 16);
 
     G.chronicle = Array.from({ length: 240 }, (_, i) => entry(11 + i, 'retained'));
@@ -3779,12 +3792,16 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   };
   const count = () => G.chronicle.filter((e) => e.kind === 'stoneHand' || e.kind === 'armSold').length;
 
+  const witness = others.find((n) => n.home !== sameDay.home)!;
+  [witness.x, witness.y] = outsideOf(sameDay.home);
+  witness.key = null;
+
   give(first, true);
   assert.equal(count(), 1, '첫 사람은 연대기에 올라야 함');
   give(sameDay, false);
   assert.equal(count(), 1, '같은 날 다른 집 사람은 새 줄을 만들지 않아야 함');
   assert.equal(sameDay.body.왼팔.hp, 0, '몸을 내놓은 일 자체는 그대로 일어나야 함');
-  assert.ok(rumors.some((r) => r.t.startsWith(J(sameDay.name, '이', '가')) && r.t.includes('팔을 팔았대')), '뒤따른 사람의 일은 소문으로 남아야 함');
+  assert.ok(G.rumorFeed.some((r) => r.t.startsWith(J(sameDay.name, '이', '가')) && r.t.includes('팔을 팔았대')), '뒤따른 사람의 일은 소문으로 남아야 함');
 
   G.mins += 1440 * 2;
   give(kin, true);
@@ -5703,6 +5720,7 @@ function awaitWaitForMoveReset() {
     ensureNpcRel(a, b.id, b.name)!.score = -40;
     ensureNpcRel(b, a.id, a.name)!.score = -30;
     while (hash01(a.id, b.id, G.mins + 101) >= 0.48 || hash01(a.id, b.id, G.mins + 211) >= 0.45) G.mins++;
+    G.chronicle = G.chronicle.filter((e) => e.kind !== 'brawl'); // 같은 날 같은 문장은 한 줄로 합쳐지므로 앞 판의 줄을 치운다
     const before = snapshot();
     assert.equal(maybeConflictInEncounter(a, b, '마을 길목'), 'brawl');
     const alert = disturbances.at(-1)!;
@@ -5711,6 +5729,10 @@ function awaitWaitForMoveReset() {
     if (mode === 'heard') assert.equal(snapshot()?.t, '멀리서 몸싸움 소리가 들린다.');
     if (mode === 'seen') assert.equal(snapshot()?.t, '마을 길목에서 싸움 첫째와 싸움 둘째가 감정을 참지 못하고 멱살을 잡는다!');
     assert.equal(G.rumorFeed.at(-1)?.topic, 'brawl');
+    // 소리만 들은 몸싸움은 연대기에 들은 날을 남긴다(이름은 모르므로 playerHeard가 아니다)
+    const brawlEntry = G.chronicle.findLast((e) => e.kind === 'brawl');
+    assert.equal(brawlEntry?.playerNoise, mode === 'heard' ? dayOf() : undefined, `${mode}: 소리만 들은 날`);
+    assert.equal(brawlEntry?.playerHeard, undefined);
   }
 
   const reportsBefore = G.rumorFeed.filter((r) => r.day === dayOf() && r.t === '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.').length;
@@ -6126,11 +6148,12 @@ function awaitWaitForMoveReset() {
   assert.equal(canRefute(r, framed), true);
   assert.equal(rumorTruthOptions(framed).length, 1);
 
-  const before = logLines.filter((l) => l.kind === 'rumor').length;
+  // 기록창은 300줄에서 앞줄이 밀리므로 개수 대신 마지막 줄 뒤에 붙은 줄을 센다
+  const markLine = logLines.at(-1);
   refuteRumor(r, framed);
   assert.equal(r.refuted?.by, framed.id);
   assert.equal(r.playerTrace?.ask, y.id, '들려준 사람부터 거슬러 오른다');
-  assert.ok(logLines.filter((l) => l.kind === 'rumor').length >= before + 2);
+  assert.ok(logLines.slice(logLines.indexOf(markLine!) + 1).filter((l) => l.kind === 'rumor').length >= 2);
   assert.equal(canRefute(r, framed), false, '같은 소문은 두 번 반박하지 않는다');
   assert.equal(rumorTruthOptions(y).length, 1, '들려준 사람에게 누구에게 들었는지 묻는 선택지');
   assert.equal(rumorTruthOptions(x).length, 0, '아직 물을 차례가 아닌 사람에게는 없다');
@@ -11856,6 +11879,1411 @@ function awaitWaitForMoveReset() {
   b.thoughts = [{ kind: 'oldGrudge', targetId: a.id, day, expires: day + 10, strength: -26 }];
   assert.equal(stepSettleDebts(), 1);
   assert.equal(a.confront?.why, 'apologize', '굶주림과 원한이 함께 있으면 사과를 먼저 한다');
+}
+
+// 56. 마주보고 이야기할 때는 가만히 시트의 고개 돌리는 프레임(Minifantasy 주민 시트 8~10번)을 건너뛴다
+{
+  const FR = 32, n = 16, rows = 4, width = FR * n, height = FR * rows;
+  const px = new Uint8ClampedArray(width * height * 4).fill(255);
+  const paint = (frame: number, count: number) => {
+    for (let r = 0; r < rows; r++) for (let k = 0; k < count; k++) {
+      const i = ((r * FR + 10 + (k >> 3)) * width + frame * FR + 8 + (k & 7)) * 4;
+      px[i] = 0;
+    }
+  };
+  for (let f = 1; f < n; f++) paint(f, f % 4 === 3 ? 4 : 2); // 숨쉬기·눈 깜빡임
+  for (const f of [8, 9, 10]) paint(f, 24); // 고개를 옆으로 돌린다
+  assert.deepEqual(calmFrameIndices(px, width, height, n), [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15]);
+  const still = new Uint8ClampedArray(width * height * 4).fill(255);
+  assert.equal(calmFrameIndices(still, width, height, n).length, n, '둘러보는 프레임이 없으면 모두 쓴다');
+  assert.deepEqual(calmFrameIndices(px, FR * 3, height, 3), [0, 1, 2]);
+}
+
+// 57. 연대기 한 줄의 "주인공이 봤다"는 얽힌 사람이 주인공 눈에 보이는지로 정한다 (village/chronicle.ts playerSaw)
+{
+  initVillage();
+  G.paused = false;
+  P.gone = false;
+  P.story = 'free';
+  const [a, b] = G.npcs.filter((n) => n.life && n.home !== P.home);
+  const outside = outsideOf(a.home);
+  [a.x, a.y] = outside;
+  [P.x, P.y] = outside;
+  cam.camX = a.x - 3;
+  cam.camY = a.y - 3;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 보이는 곳', who: [a.id] }).playerWitnessed, true, '눈앞에서 난 일은 본 것이다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57 호출부가 못 봤다고 정함', who: [a.id], witnessed: false }).playerWitnessed, undefined, '호출부가 정한 값을 따른다');
+  cam.camX = W;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 화면 밖', who: [a.id, b.id] }).playerWitnessed, undefined, '화면 밖의 일은 보지 못했다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57 주인공 본인', who: [PLAYER_ID, a.id] }).playerWitnessed, true, '주인공 본인의 일은 늘 본 것이다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57 집안 일', houses: [B.indexOf(a.home)] }).playerWitnessed, undefined, '얽힌 사람이 없으면 보지 못했다');
+  // 이미 지도에서 빠진 사람(죽은 사람)은 쓰러진 자리로 본다
+  cam.camX = a.x - 3;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 빠진 사람', who: [999999], at: [{ x: a.x, y: a.y }] }).playerWitnessed, true);
+  P.gone = true;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 주인공 없음', who: [a.id] }).playerWitnessed, undefined, '관찰 시뮬(주인공 없음)은 보지 않는다');
+  P.gone = false;
+
+  // 57a. 주인공과 한 집에 사는 식구의 일은 보지 못했어도 식구에게서 듣는다 (chronicle.ts householdTeller)
+  const homes = [a.home, b.home];
+  a.home = P.home;
+  b.home = P.home;
+  const kin = G.npcs.filter((n) => n.home === P.home);
+  const stranger = G.npcs.find((n) => n.life && n.home !== P.home)!;
+  cam.camX = W;
+  const kinFight = addChronicle({ kind: 'test57', text: '57a 식구 싸움', who: [a.id, stranger.id] });
+  assert.equal(kinFight.playerWitnessed, undefined, '식구 일도 화면 밖이면 본 것은 아니다');
+  assert.equal(kinFight.playerHeard?.day, dayOf(), '식구 일은 그날 듣는다');
+  assert.ok(kin.some((n) => n.id === kinFight.playerHeard?.from && n.id !== a.id), '얽히지 않은 식구가 전한다');
+  assert.ok(logLines.slice(-3).some((l) => l.kind === 'rumor' && l.t.includes('57a 식구 싸움')), '기록창에 소문 줄로 남는다');
+  assert.ok(addChronicle({ kind: 'test57', text: '57a 집안 일', houses: [B.indexOf(P.home)] }).playerHeard, '주인공 집 일은 듣는다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57a 남의 집 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] }).playerHeard, undefined, '남의 집 일은 듣지 않는다');
+  const lastLog = logLines.at(-1);
+  cam.camX = a.x - 3;
+  assert.equal(addChronicle({ kind: 'test57', text: '57a 눈앞 식구 일', who: [a.id] }).playerHeard, undefined, '본 일은 들은 줄을 따로 남기지 않는다');
+  assert.equal(logLines.at(-1), lastLog, '기록창에 새 줄이 없다');
+  P.gone = true;
+  cam.camX = W;
+  assert.equal(addChronicle({ kind: 'test57', text: '57a 주인공 없음', who: [a.id] }).playerHeard, undefined, '관찰 시뮬(주인공 없음)은 듣지 않는다');
+  P.gone = false;
+  [a.home, b.home] = homes;
+
+  // 57b. 소리만 들은 일(playerNoise)은 아침 한마디가 가장 최근 일보다 먼저 꺼낸다 (rumor.ts morningGossipFor)
+  cam.camX = W;
+  const listener = G.npcs.find((n) => n.life && n.home !== P.home && n.home !== stranger.home && n !== a && n !== b)!;
+  const heardNoise = addChronicle({ kind: 'test57', text: '57b 멀리서 들린 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
+  heardNoise.playerNoise = dayOf();
+  const newer = addChronicle({ kind: 'test57', text: '57b 더 최근 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
+  assert.equal(morningGossipFor(listener)?.chronicle, heardNoise, '소리만 들은 일을 먼저 꺼낸다');
+  heardNoise.playerHeard = { day: dayOf() };
+  assert.equal(morningGossipFor(listener)?.chronicle, newer, '이미 들은 뒤에는 가장 최근 일로 돌아간다');
+
+  // 57c. 브리핑의 [최근 큰일]은 주인공이 모르는 일을 먼저 짚고, 읽은 줄은 들은 일이 된다 (village/briefing.ts)
+  for (const e of G.chronicle) e.playerHeard ??= { day: dayOf() };
+  const missed = addChronicle({ kind: 'test57', text: '57c 놓친 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
+  const ownNews = addChronicle({ kind: 'test57', text: '57c 말하는 사람 집 일', who: [listener.id], houses: [B.indexOf(listener.home)] });
+  for (const t of ['57c 아는 일 하나', '57c 아는 일 둘', '57c 아는 일 셋']) {
+    addChronicle({ kind: 'test57', text: t, who: [stranger.id], houses: [B.indexOf(stranger.home)] }).playerHeard = { day: dayOf() };
+  }
+  const briefed = recentChronicleEntries(3, listener);
+  assert.equal(briefed[0], missed, '모르는 일을 최근 아는 일보다 먼저 짚는다');
+  assert.ok(!briefed.includes(ownNews), '말하는 사람 제 집 일은 꺼내지 않는다');
+  assert.equal(briefed.length, 3, '모자라면 아는 일로 채운다');
+  assert.ok(villageBriefingText('inn', listener).includes('57c 놓친 일'));
+  assert.equal(missed.playerHeard?.day, dayOf(), '브리핑으로 읽은 일은 들은 일이 된다');
+  assert.equal(ownNews.playerHeard, undefined);
+}
+
+// 58. 이야기 삽화: say·choose에 그림 이름을 넘기면 그 말이 떠 있는 동안만 그림이 붙는다 (ui/storyArt.ts)
+{
+  while (dialogOpen()) dialogKey('Escape') || dialogKey('Enter');
+  for (const id of ['iron-hand-flesh', 'iron-hand-iron', 'iron-hand-blade', 'iron-hand-revert'] as const) {
+    assert.ok(storyArtUrl(id), `${id} 그림 파일이 art/story에 있어야 함`);
+  }
+  say('나레이션', '그림 하나', undefined, 'iron-hand-flesh');
+  say('나레이션', '그림 없음');
+  choose('그림 둘', [{ label: '본다' }], '나레이션', 'iron-hand-iron');
+  assert.equal(frontArt(), 'iron-hand-flesh');
+  dialogKey('Enter');
+  assert.equal(frontArt(), undefined, '그림을 넘기지 않은 말에는 그림이 없다');
+  dialogKey('Enter');
+  assert.equal(frontArt(), 'iron-hand-iron');
+  dialogKey('Enter');
+  assert.equal(dialogOpen(), false);
+  assert.equal(frontArt(), undefined);
+}
+
+// 59. 철의 기사 셋째 시간은 손 그림 넷을 사람 손 → 1단계 쇠 손 → 3단계 칼날 → 2단계 되돌리기 → 사람 손 순서로 보여 준다
+{
+  initVillage();
+  while (dialogOpen()) dialogKey('Escape') || dialogKey('Enter');
+  const { setupPrologue, knightOf } = await import('../src/game/prologue/ch4');
+  const { chapter3, ch3Talk } = await import('../src/game/prologue/ch3');
+  setupPrologue();
+  chapter3();
+  const arts: string[] = [];
+  const drain = () => {
+    for (let guard = 0; dialogOpen() && guard < 200; guard++) {
+      const art = frontArt();
+      if (art && arts.at(-1) !== art) arts.push(art);
+      dialogKey('Enter');
+    }
+  };
+  drain();
+  const knight = knightOf()!;
+  for (let period = 0; period < 2; period++) {
+    ch3Talk(knight);
+    drain();
+  }
+  arts.length = 0;
+  ch3Talk(knight); // 셋째 시간
+  drain();
+  assert.deepEqual(arts, ['iron-hand-flesh', 'iron-hand-iron', 'iron-hand-blade', 'iron-hand-revert', 'iron-hand-flesh']);
+  P.story = 'free';
+}
+
+// 60. 집 안 난동·돌손 소문은 그 집 식구를 빼고 문 밖 이웃에게만 처음 들어가며 연대기 줄과 이어진다.
+//     들을 이웃이 없으면 집 번호를 붙인 공용 소문(rumors)으로 남는다
+{
+  // 60a. 집 안 난동 (tradeEconomy.ts handleBreakdown)
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  for (const n of G.npcs) n.trauma = 0;
+  const home = houses.find((h) => h !== P.home && !h.visitor && family(h).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+  const [rampager, kin] = family(home).filter((m) => m.job !== '아이' && !m.outsider);
+  const neighbor = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.job !== '아이')!;
+  const [ox, oy] = outsideOf(home);
+  for (const n of G.npcs) {
+    if (n !== rampager && n !== kin) [n.x, n.y] = [0, 0];
+  }
+  [rampager.x, rampager.y] = home.floors[0];
+  [kin.x, kin.y] = home.floors[1] ?? home.floors[0];
+  [neighbor.x, neighbor.y] = [ox, oy];
+  neighbor.key = null;
+  let d = dayOf() + 1;
+  while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
+  G.mins += (d - dayOf()) * 1440;
+  rampager.trauma = 100;
+  G.rumorFeed = [];
+  stepHomeBreakdowns(d);
+  const rampageChron = G.chronicle.findLast((e) => e.kind === 'rampage' && e.who.includes(rampager.id))!;
+  const rampageRumor = G.rumorFeed.find((r) => r.t.includes(`${rampager.name}네 집에서 밤새 뭐가 깨지는 소리가 났대`))!;
+  assert.ok(rampageChron, '집 안 난동 연대기가 남아야 함');
+  assert.ok(rampageRumor, '문 밖에 깨어 있는 이웃이 있으면 집 안 난동 소문이 생겨야 함');
+  assert.equal(rampageRumor.chronicleId, rampageChron.id, '집 안 난동 소문에 연대기 chronicleId가 붙어야 함');
+  assert.ok(rampageRumor.heardBy.includes(neighbor.id), '문 밖 이웃이 처음 소문을 들어야 함');
+  assert.ok(family(home).every((m) => !rampageRumor.heardBy.includes(m.id)), '그 집 식구는 첫 귀에 들지 않아야 함');
+
+  // 문 밖에 들을 이웃이 없으면 처음 들은 사람 없이 집 번호를 붙인 공용 소문으로 남긴다
+  G.rumorFeed = [];
+  rumors.length = 0;
+  [neighbor.x, neighbor.y] = [0, 0];
+  rampager.trauma = 100;
+  d += 1;
+  while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
+  G.mins += (d - dayOf()) * 1440;
+  stepHomeBreakdowns(d);
+  const lonelyRampage = G.rumorFeed.find((r) => r.t.includes('밤새 뭐가 깨지는 소리가'));
+  assert.ok(lonelyRampage, '문 밖 이웃이 없어도 집 안 난동은 공용 소문으로 남아야 함');
+  assert.equal(lonelyRampage.heardBy.length, 0, '문 밖 이웃이 없으면 처음 들은 사람이 없어야 함');
+  assert.equal(lonelyRampage.houseIdx, B.indexOf(home), '공용 소문에도 그 집 번호가 붙어 식구가 남 일처럼 꺼내지 않아야 함');
+  assert.ok(rumors.some((r) => r.t.includes('밤새 뭐가 깨지는 소리가') && r.houseIdx === B.indexOf(home)), '공용 소문 목록(rumors)에 들어가야 함');
+
+  // 60b. 돌손 (economy.ts finishTransform)
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  const stonerHome = houses.find((h) => h !== P.home && !h.visitor && family(h).some((m) => m.job !== '아이' && m.job !== '강꾼'))!;
+  const stoner = family(stonerHome).find((m) => m.job !== '아이' && m.job !== '강꾼')!;
+  const stoneNeighbor = G.npcs.find((n) => n.home !== stonerHome && n.home !== P.home && n.job !== '아이')!;
+  const [sx, sy] = outsideOf(stonerHome);
+  for (const n of G.npcs) {
+    if (n.home !== stonerHome) [n.x, n.y] = [0, 0];
+  }
+  [stoneNeighbor.x, stoneNeighbor.y] = [sx, sy];
+  stoneNeighbor.key = null;
+  G.rumorFeed = [];
+  stoner.transforming = { until: G.mins, fail: false, isEarth: true };
+  finishTransform(stoner);
+  const stoneChron = G.chronicle.findLast((e) => e.kind === 'stoneHand' && e.who.includes(stoner.id))!;
+  const stoneRumor = G.rumorFeed.find((r) => r.t.includes('손을 돌로 굳혔어'))!;
+  assert.ok(stoneChron, '돌손 연대기가 남아야 함');
+  assert.ok(stoneRumor, '문 밖 이웃이 있으면 돌손 소문이 생겨야 함');
+  assert.equal(stoneRumor.chronicleId, stoneChron.id, '돌손 소문에 연대기 chronicleId가 붙어야 함');
+  assert.ok(stoneRumor.heardBy.includes(stoneNeighbor.id), '문 밖 이웃이 돌손 소문을 처음 들어야 함');
+  assert.ok(family(stonerHome).every((m) => !stoneRumor.heardBy.includes(m.id)), '돌손 집 식구는 첫 귀에 들지 않아야 함');
+
+  // 돌손도 문 밖 이웃이 없으면 집 번호를 붙인 공용 소문으로 남긴다
+  const nextHome = houses.find((h) => h !== P.home && h !== stonerHome && !h.visitor && family(h).some((m) => m.job !== '아이' && m.job !== '강꾼'))!;
+  const stoner2 = family(nextHome).find((m) => m.job !== '아이' && m.job !== '강꾼')!;
+  for (const n of G.npcs) {
+    if (n.home !== nextHome) [n.x, n.y] = [0, 0];
+  }
+  G.rumorFeed = [];
+  stoner2.transforming = { until: G.mins, fail: false, isEarth: true };
+  finishTransform(stoner2);
+  const lonelyStone = G.rumorFeed.find((r) => r.t.includes('손을 돌로 굳혔어'));
+  assert.ok(lonelyStone, '문 밖 이웃이 없어도 돌손은 공용 소문으로 남아야 함');
+  assert.equal(lonelyStone.heardBy.length, 0, '문 밖 이웃이 없으면 돌손 소문을 처음 들은 사람이 없어야 함');
+  assert.equal(lonelyStone.houseIdx, B.indexOf(nextHome), '돌손 공용 소문에도 그 집 번호가 붙어야 함');
+}
+
+// 61. 마을 공용 소문(rumor)이 연대기 줄(chronicleId)과 이어져 피드·fallback 어느 쪽으로 들어도 playerHeard가 남는다
+{
+  initVillage();
+  G.foes = [];
+  P.gone = false;
+  P.story = 'free';
+  const teller = G.npcs.find((n) => n.home !== P.home && n.job !== '아이')!;
+  const other = G.npcs.find((n) => n.home !== P.home && n.home !== teller.home && n.job !== '아이')!;
+  const otherHome = B.indexOf(other.home);
+
+  // ① 피드에 남은 공용 소문을 들으면 그 연대기 줄에 playerHeard가 남는다
+  G.rumorFeed = [];
+  rumors.length = 0;
+  const c1 = addChronicle({ kind: 'test61', text: '61 피드 공용 소문 사건', who: [other.id], houses: [otherHome], witnessed: false });
+  rumor('61 피드에 남은 공용 소문', otherHome, c1.id);
+  const sel1 = globalRumorSelection(rumors.at(-1)!);
+  assert.ok(sel1.feed && sel1.feed.chronicleId === c1.id, '피드 항목에 chronicleId가 붙어야 함');
+  notePlayerHeard(sel1, teller);
+  assert.deepEqual(c1.playerHeard, { day: dayOf(), from: teller.id }, '피드 공용 소문을 들으면 연대기 줄에 playerHeard가 남아야 함');
+
+  // ② 피드에서 밀려나 fallback으로 들어도 playerHeard가 남고, 이미 있으면 덮어쓰지 않는다
+  const c2 = addChronicle({ kind: 'test61', text: '61 폴백 공용 소문 사건', who: [other.id], houses: [otherHome], witnessed: false });
+  rumor('61 피드에서 밀려날 공용 소문', otherHome, c2.id);
+  const savedRumor = rumors.at(-1)!;
+  assert.equal(savedRumor.chronicleId, c2.id, '공용 목록 항목에도 chronicleId가 남아야 함');
+  G.rumorFeed = []; // 피드에서 밀려난 상태
+  const sel2 = globalRumorSelection(savedRumor);
+  assert.ok(sel2.fallback && !sel2.feed, '피드에서 밀려나면 fallback으로 가야 함');
+  notePlayerHeard(sel2, teller);
+  assert.deepEqual(c2.playerHeard, { day: dayOf(), from: teller.id }, 'fallback 공용 소문을 들어도 연대기 줄에 playerHeard가 남아야 함');
+  notePlayerHeard(sel2); // 두 번째 들어도 기존 playerHeard를 덮어쓰지 않음
+  assert.deepEqual(c2.playerHeard, { day: dayOf(), from: teller.id }, '이미 있는 playerHeard는 덮어쓰지 않아야 함');
+
+  // ③ chronicleId 없는 공용 소문은 예전처럼 아무 연대기 줄도 건드리지 않는다
+  const c3 = addChronicle({ kind: 'test61', text: '61 연결 없는 사건', who: [other.id], houses: [otherHome], witnessed: false });
+  rumor('61 연결 없는 공용 소문', otherHome);
+  notePlayerHeard(globalRumorSelection(rumors.at(-1)!), teller);
+  assert.equal(c3.playerHeard, undefined, 'chronicleId 없는 공용 소문은 연대기 줄을 건드리지 않아야 함');
+
+  // ④ 옛 저장 꼴(chronicleId 없는 rumors)을 불러와도 깨지지 않는다
+  saveGame();
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  raw.rumors = [{ t: '옛 저장 공용 소문', day: dayOf() }];
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  loadGame();
+  assert.equal(rumors.length, 1);
+  assert.equal(rumors[0].t, '옛 저장 공용 소문');
+  assert.equal(rumors[0].chronicleId, undefined);
+  notePlayerHeard(globalRumorSelection(rumors[0]));
+}
+
+// 62. 새 3장(코드 4장, prologue/ch4.ts) 소문·기록창 튜토리얼: 뜨는 지점 · 끝 판정 · 건너뛰기 · 옛 저장 호환
+{
+  const clearDialogs = () => {
+    for (let i = 0; i < 60 && dialogOpen(); i++) {
+      const labels = frontChoiceLabels();
+      if (!labels.length) { dialogKey('Enter'); continue; }
+      const idx = labels.findIndex((l) => l === '다 봤다' || l === '“불” 병' || l === '“알 수 없음” 병');
+      if (idx >= 4) { dialogKey('5'); dialogKey(String(idx - 3)); }
+      else dialogKey(String(idx >= 0 ? idx + 1 : 1));
+    }
+    assert.equal(dialogOpen(), false, '이전 테스트의 대화창이 정리되어야 함');
+  };
+  clearDialogs();
+  const runCh4JudgmentToGold = () => {
+    initVillage();
+    setupPrologue();
+    G.foes = [];
+    logLines.length = 0;
+    rumors.length = 0;
+    G.rumorFeed = [];
+    G.mins = JDAY * 1440 + 10 * 60 + 40;
+    runJudgment(JDAY, 10 * 60 + 40);
+    assert.equal(dialogOpen(), true, '10:40 주인공 심판 선택지가 열려야 함');
+    drainDialog('1'); // 머리카락을 바꾼다
+    G.mins = JDAY * 1440 + 10 * 60 + 56;
+    runJudgment(JDAY, 10 * 60 + 56);
+  };
+
+  // ① 뜨는 지점 + 구경꾼 소문 발화 우선 + 소문 적재 + 기록창 [소문] 전환으로 끝 판정
+  runCh4JudgmentToGold();
+  assert.equal(P.registered, true, '프롤로그 심판은 금광인으로 등록되어야 함');
+  const goldRumor = logLines.find((l) => l.kind === 'rumor' && l.t.includes(P.name));
+  assert.ok(goldRumor, '심판 직후 들은 소문이 기록창 rumor로 남아야 함');
+  assert.equal(dialogOpen(), true, '심판 직후 소문 대화창이 떠야 함');
+  assert.notEqual(frontSpeakerName(), '나레이션', '나레이션보다 먼저 구경꾼이 소문을 말해야 함');
+  assert.equal(frontText(), rumors.at(-1)!.t, '구경꾼 대사는 기존 소문 문장 그대로여야 함');
+  dialogKey('Enter'); // 구경꾼 대사 닫기
+  assert.equal(frontSpeakerName(), '나레이션', '구경꾼 대사 바로 뒤에 안내 나레이션이 이어져야 함');
+  assert.ok(frontText().includes('방금 들은 수군거림'), '안내 나레이션이 나와야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2, '튜토리얼 진행/건너뛰기 선택지 둘이 떠야 함');
+  drainDialog('1'); // 기록창에서 찾아본다
+  assert.equal(P.ch4RumorTut, 'active', '진행을 고르면 튜토리얼이 활성 상태가 되어야 함');
+  assert.ok(objectiveJournal().main.title.includes('소문'), '[목표]에 소문 확인 안내가 떠야 함');
+
+  openLog();
+  setLogFilter('rumor');
+  assert.equal(P.ch4RumorTut, 'done', '기록창에서 [소문] 필터를 누르면 튜토리얼이 끝나야 함');
+  assert.equal(dialogOpen(), true, '완료 직후 짧은 마무리 나레이션이 떠야 함');
+  drainDialog();
+  closePanel();
+  assert.equal(objectiveJournal().main.title, '집으로 돌아가기', '튜토리얼이 끝나면 원래 [목표]로 돌아가야 함');
+
+  // ② 건너뛰기 경로 (두 번째 플레이)
+  runCh4JudgmentToGold();
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('2'); // 건너뛴다
+  assert.equal(P.ch4RumorTut, 'done', '건너뛰기를 고르면 바로 완료 상태가 되어야 함');
+  assert.equal(objectiveJournal().main.title, '집으로 돌아가기');
+
+  // ③ 옛 저장 불러오기 — 심판 뒤(ch4RumorTut 없음)에서도 막히지 않고 19:00 밤 장면으로 이어진다
+  saveGame();
+  const rawAfter = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawAfter.P.ch4RumorTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawAfter));
+  loadGame();
+  assert.equal(P.story, 'ch4');
+  assert.equal(P.registered, true);
+  assert.equal(P.ch4RumorTut, undefined, '옛 저장에는 ch4RumorTut 필드가 없어야 함');
+  assert.equal(objectiveJournal().main.title, '집으로 돌아가기', '옛 저장 심판 뒤에는 막히지 않고 집으로 돌아가기가 떠야 함');
+  goldNight();
+  assert.equal(dialogOpen(), true, '옛 저장에서 19:00 밤 장면이 정상 시작되어야 함');
+  drainDialog('1');
+
+  // ④ 옛 저장 불러오기 — 심판 전(ch4RumorTut 없음)에서 불러와도 10:56 심판 뒤 튜토리얼이 정상 뜬다
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  G.mins = JDAY * 1440 + 10 * 60;
+  saveGame();
+  const rawBefore = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawBefore.P.ch4RumorTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawBefore));
+  loadGame();
+  G.mins = JDAY * 1440 + 10 * 60 + 40;
+  runJudgment(JDAY, 10 * 60 + 40);
+  drainDialog('1');
+  G.mins = JDAY * 1440 + 10 * 60 + 56;
+  runJudgment(JDAY, 10 * 60 + 56);
+  assert.equal(dialogOpen(), true, '심판 전 옛 저장에서도 심판 뒤 튜토리얼이 정상 떠야 함');
+  drainDialog('2');
+  // ⑤ 구경꾼(speaker)이 없을 때는 나레이션부터 바로 뜬다
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  const fOnly = friendOf();
+  const kOnly = knightOf();
+  G.npcs = G.npcs.filter((n) => n.home === P.home || n === fOnly || n === kOnly);
+  G.mins = JDAY * 1440 + 10 * 60 + 40;
+  runJudgment(JDAY, 10 * 60 + 40);
+  drainDialog('1');
+  G.mins = JDAY * 1440 + 10 * 60 + 56;
+  runJudgment(JDAY, 10 * 60 + 56);
+  assert.equal(frontSpeakerName(), '나레이션', '구경꾼이 없으면 소문 발화를 건너뛰고 나레이션이 바로 떠야 함');
+  drainDialog('2');
+}
+
+// 63. twistNpc isTantrum 갈래 소문은 집·여관 어디서 뒤틀려도 당사자 집 번호가 붙어 식구가 남의 소문처럼 꺼내지 않는다
+{
+  for (const reason of ['tantrumHome', 'tantrum'] as const) {
+    initVillage();
+    G.foes = [];
+    P.gone = false;
+    const h = houses.find((b) => b !== P.home && !b.visitor && family(b).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+    const [victim, kin] = family(h).filter((m) => m.job !== '아이' && !m.outsider);
+    const outsider = G.npcs.find((n) => n.home !== h && n.home !== P.home && n.job !== '아이')!;
+    const hIdx = B.indexOf(h);
+    G.rumorFeed = [];
+    rumors.length = 0;
+    G.chronicle = [];
+    twistNpc(victim, reason);
+    const latestRumor = rumors.at(-1)!;
+    const latestFeed = G.rumorFeed.at(-1)!;
+    assert.ok(latestRumor && latestFeed, `${reason} 난동 뒤틀림 소문이 남아야 함`);
+    assert.equal(latestRumor.houseIdx, hIdx, `${reason} 난동 뒤틀림 공용 소문에 당사자 집 번호가 붙어야 함`);
+    assert.equal(latestFeed.houseIdx, hIdx, `${reason} 난동 뒤틀림 피드 소문에도 당사자 집 번호가 붙어야 함`);
+    assert.equal(rumorForNpc(kin), null, `${reason} 난동 뒤틀림 소문을 그 집 식구가 남의 소문처럼 꺼내지 않아야 함`);
+    // 엿듣기 경로에서도 제 집 소문은 말하지 않는다
+    [kin.x, kin.y] = [P.x, P.y];
+    assert.equal(overhearRumor(latestFeed, kin, outsider), false, `${reason} 난동 뒤틀림 소문을 그 집 식구가 엿듣기로도 말하지 않아야 함`);
+    assert.ok(rumorForNpc(outsider)?.text.includes(victim.name), `${reason} 난동 뒤틀림 소문은 다른 집 주민이 꺼낼 수 있어야 함`);
+  }
+}
+
+// 64. 새 2장(코드 3장, prologue/ch3.ts) 인물 고르기·인물 카드 튜토리얼:
+//     쉬는 시간 트리거 · 반 친구 카드로 완료(철의 기사/주인공 제외) · 건너뛰기 · 둘째 시간 미차단 · 학교 중 저장/불러오기 · 옛 저장 호환
+{
+  const drainCh3IntroToBreak = () => {
+    initVillage();
+    setupPrologue();
+    G.foes = [];
+    chapter3();
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+    assert.equal(dialogOpen(), false);
+    const knight = knightOf()!;
+    ch3Talk(knight); // 첫째 시간 시작
+    for (let i = 0; i < 30 && dialogOpen() && !frontChoiceLabels().some((l) => l.includes('열어 본다')); i++) {
+      dialogKey('Enter');
+    }
+    assert.equal(dialogOpen(), true, '첫째 시간 뒤 쉬는 시간에 인물 카드 튜토리얼 선택지가 떠야 함');
+    assert.equal(frontChoiceLabels().length, 2, '인물 카드 튜토리얼 진행/건너뛰기 선택지 둘이 떠야 함');
+  };
+
+  // ① 뜨는 지점 + 철의 기사/주인공 카드는 무시 + 반 친구(클라라) 카드로 완료
+  drainCh3IntroToBreak();
+  drainDialog('1'); // 열어 본다
+  assert.equal(ch3CardTutActive(), true, '진행을 고르면 인물 카드 튜토리얼이 활성 상태가 되어야 함');
+  assert.ok(objectiveJournal().main.title.includes('인물 카드'), '[목표]에 인물 카드 보기 안내가 떠야 함');
+
+  openRecord(knightOf()!);
+  assert.equal(ch3CardTutActive(), true, '철의 기사 카드로는 튜토리얼이 끝나지 않아야 함');
+  closeRecord();
+
+  openStats();
+  assert.equal(ch3CardTutActive(), true, '주인공 자신(내 정보) 카드로는 튜토리얼이 끝나지 않아야 함');
+  closePanel();
+
+  openRecord(friendOf()!);
+  assert.equal(ch3CardTutActive(), false, '반 친구(클라라) 카드를 열면 튜토리얼이 끝나야 함');
+  assert.equal(dialogOpen(), true, '완료 직후 마무리 나레이션이 떠야 함');
+  drainDialog();
+  closeRecord();
+  assert.equal(objectiveJournal().main.title, '수업 이어 가기', '완료 후 원래 [목표]로 돌아와야 함');
+
+  // ② 건너뛰기 경로 (쉬는 시간 선택지 + 시작 메뉴 skipChapter3)
+  drainCh3IntroToBreak();
+  drainDialog('2'); // 건너뛴다
+  assert.equal(ch3CardTutActive(), false, '건너뛰기를 고르면 바로 끝나야 함');
+  assert.equal(objectiveJournal().main.title, '수업 이어 가기');
+
+  initVillage();
+  setupPrologue();
+  skipChapter3();
+  assert.equal(ch3CardTutActive(), false);
+  assert.equal(P.story, 'ch4');
+
+  // ③ 끝내지 않고 철의 기사에게 말을 걸어도 둘째 시간으로 진행되며 튜토리얼이 정리된다
+  drainCh3IntroToBreak();
+  drainDialog('1'); // 열어 본다
+  assert.equal(ch3CardTutActive(), true);
+  ch3Talk(knightOf()!);
+  assert.equal(ch3CardTutActive(), false, '둘째 시간에 들어가면 진행 중이던 튜토리얼이 정리되어야 함');
+  assert.equal(dialogOpen(), true, '둘째 시간 대화가 열려야 함');
+  assert.ok(frontText().includes('둘째 시간'), '둘째 시간으로 바로 넘어가야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  // 견본 병("불", "알 수 없음")을 보고 닫기
+  for (let i = 0; i < 40 && dialogOpen(); i++) {
+    const labels = frontChoiceLabels();
+    if (!labels.length) { dialogKey('Enter'); continue; }
+    const idx = labels.findIndex((l) => l === '다 봤다' || l === '“불” 병' || l === '“알 수 없음” 병');
+    if (idx >= 4) { dialogKey('5'); dialogKey(String(idx - 3)); }
+    else dialogKey(String(idx >= 0 ? idx + 1 : 1));
+  }
+  assert.equal(dialogOpen(), false);
+
+  // ④ 학교 도중 저장·불러오기 뒤에도 상태가 유지된다 (활성 유지 → 다른 반 친구 카드로 완료 / 완료 유지)
+  drainCh3IntroToBreak();
+  drainDialog('1'); // 열어 본다 (active)
+  saveGame();
+  initVillage(); // 메모리 초기화
+  loadGame();
+  assert.equal(P.story, 'ch3');
+  assert.equal(ch3CardTutActive(), true, '활성 상태에서 저장했다 불러와도 유지되어야 함');
+  assert.ok(objectiveJournal().main.title.includes('인물 카드'));
+  const classmate = G.students[1] ?? friendOf()!;
+  openRecord(classmate);
+  assert.equal(ch3CardTutActive(), false, '불러온 뒤 반 친구 카드를 열어도 완료되어야 함');
+  drainDialog();
+  closeRecord();
+  saveGame();
+  loadGame();
+  assert.equal(ch3CardTutActive(), false, '완료 후 저장했다 불러와도 다시 켜지지 않아야 함');
+
+  // ⑤ 옛 저장(school.cardTut 없음) 불러오기: 깨지지 않고 둘째 시간 진행이 막히지 않는다
+  drainCh3IntroToBreak();
+  drainDialog('1');
+  saveGame();
+  const oldBreakSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete oldBreakSave.school.cardTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(oldBreakSave));
+  loadGame();
+  assert.equal(P.story, 'ch3');
+  assert.equal(ch3CardTutActive(), false);
+  ch3Talk(knightOf()!);
+  assert.ok(frontText().includes('둘째 시간'), '옛 저장에서 쉬는 시간 불러오기 뒤에도 둘째 시간이 정상 시작되어야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) {
+    const labels = frontChoiceLabels();
+    if (!labels.length) { dialogKey('Enter'); continue; }
+    const idx = labels.findIndex((l) => l === '다 봤다' || l === '“불” 병' || l === '“알 수 없음” 병');
+    if (idx >= 4) { dialogKey('5'); dialogKey(String(idx - 3)); }
+    else dialogKey(String(idx >= 0 ? idx + 1 : 1));
+  }
+  assert.equal(dialogOpen(), false);
+}
+
+// 65. 새 5장(코드 6장, prologue/ch6.ts) ① 날씨·계절 · ② 인연 튜토리얼:
+//     둘째 날 아침 트리거 · 날씨 운 무관 완료 · 방문 뒤 1회 인연 튜토리얼 · 말 걸기 후 카드/[내 정보] 완료 · 건너뛰기 · 본편 정리 · 저장/옛 저장 호환
+{
+  const resetCh6Test = () => {
+    seedEvents(412);
+    G.cmDay = -1;
+    G.cmStage = 0;
+    G.claraDay = -1;
+    G.claraStage = 0;
+    G.scholarStage = 0;
+    G.scholarId = -1;
+    G.scholarDay = -1;
+    G.paused = false;
+    G.dead = false;
+    initVillage();
+    G.foes = [];
+    startChapter6();
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+    assert.equal(dialogOpen(), false);
+  };
+
+  // ① 날씨·계절: "5장 농사부터"(startChapter6) 직후 첫날에는 안 뜨고 둘째 날 아침 06:02에 뜬다
+  resetCh6Test();
+  const day1 = dayOf();
+  hiddenLifeTurn(day1, 6 * 60 + 2);
+  assert.equal(dialogOpen(), false, '첫날 아침에는 날씨·계절 튜토리얼이 뜨지 않아야 함');
+
+  // 둘째 날 06:00 정각에는 잠 기상을 끊지 않도록 안 뜨고, 06:02에 뜬다
+  G.mins = (day1 + 1) * 1440 + 6 * 60;
+  G.weather = '맑음';
+  hiddenLifeTurn(day1 + 1, 6 * 60);
+  assert.equal(dialogOpen(), false, '둘째 날 06:00 정각에는 뜨지 않아야 함');
+  G.mins = (day1 + 1) * 1440 + 6 * 60 + 2;
+  hiddenLifeTurn(day1 + 1, 6 * 60 + 2);
+  assert.equal(dialogOpen(), true, '둘째 날 아침 06:02에 날씨·계절 튜토리얼이 떠야 함');
+  assert.ok(frontText().includes('맑음'), '오늘 날씨를 읽어 안내에 넣어야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1'); // 밭에서 해 본다
+  assert.equal(P.ch6WeatherTut, 'active');
+  assert.ok(objectiveJournal().main.title.includes('날씨'), '[목표]에 날씨·밭일 안내가 떠야 함');
+
+  // 맑은 날 밭일 1회(괭이질) 완료 → 완료 나레이션 + 원래 [목표] 복귀
+  const [fx, fy] = homePlot;
+  const fCell = I(fx, fy);
+  farmSoil[fCell] = BARE;
+  P.x = fx;
+  P.y = fy - 1;
+  P.facing = [0, 1];
+  P.hand = P.inv.findIndex((s) => s.id === 'hoe');
+  assert.ok(P.hand >= 0);
+  workFarm(P, fCell);
+  farmWork.until = 0;
+  farmWorkTick();
+  assert.equal(P.ch6WeatherTut, 'done', '맑은 날 밭일 1회를 마치면 완료되어야 함');
+  assert.equal(dialogOpen(), true, '완료 뒤 마무리 나레이션이 떠야 함');
+  drainDialog();
+  assert.equal(objectiveJournal().main.title, '스무 살이 될 때까지 버티기');
+
+  // 비 오는 날: 이미 젖은 고랑을 물뿌리개로 짚어 확인해도 날씨 운에 묶이지 않고 완료된다
+  resetCh6Test();
+  const rainDay = dayOf() + 1;
+  G.mins = rainDay * 1440 + 6 * 60 + 2;
+  G.weather = '비';
+  hiddenLifeTurn(rainDay, 6 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1');
+  const [rx, ry] = homePlot;
+  const rCell = I(rx, ry);
+  farmSoil[rCell] = WATERED;
+  P.x = rx;
+  P.y = ry - 1;
+  P.facing = [0, 1];
+  P.hand = P.inv.findIndex((s) => s.id === 'wateringCan');
+  workFarm(P, rCell);
+  assert.equal(P.ch6WeatherTut, 'done', '비 오는 날 이미 젖은 고랑 확인으로도 완료되어야 함');
+  drainDialog();
+
+  // ② 인연: 반 친구 식구 방문 뒤 1회 발동 → 말 걸기 전엔 안 끝남 → 말 걸기로 인연 오름 → 카드 또는 [내 정보]로 완료
+  resetCh6Test();
+  P.ch6WeatherTut = 'done';
+  // 사흘째 밤 반 친구 뒤틀림 → 나흘째 아침 7시 식구 방문 (어른 2명 이상 있는 집 학생으로 고정해 방문 보장)
+  const cmKid = G.students.find((k) => k !== friendOf() && family(k.home).filter((m) => m.job !== '아이' && m.job !== '학생').length >= 2);
+  if (cmKid) {
+    for (const s of G.students) s.plannedClassmate = s === cmKid;
+  }
+  G.mins = G.cmDay * 1440 + 19 * 60 + 30;
+  classmateTurn(G.cmDay, 19 * 60 + 30);
+  drainDialog();
+  G.mins = (G.cmDay + 1) * 1440 + 7 * 60;
+  classmateTurn(G.cmDay + 1, 7 * 60);
+  const pleader = G.npcs.find((n) => n.plead && !n.seekKid && !n.scholar)!;
+  assert.ok(pleader, '반 친구 식구가 찾아와야 함');
+  pleader.x = P.x + 1;
+  pleader.y = P.y;
+  G.mins += 2;
+  classmateTurn(G.cmDay + 1, 7 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('3'); // 대답하지 않는다 (방문 선택지 하나만 닫음)
+  assert.equal(dialogOpen(), true, '방문 선택지 바로 뒤에 인연 튜토리얼이 이어져야 함');
+  assert.ok(frontText().includes('인연'), '방문 뒤 인연 튜토리얼 나레이션이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('1'); // 확인해 본다
+  assert.equal(P.ch6BondTut, 'talk');
+
+  // 튜토리얼이 인연을 직접 올리지 않으며, 말 걸기 전에는 카드/[내 정보]로 끝나지 않는다
+  const villager = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && !n.watch && !n.roadRole)!;
+  villager.home.hunger = 0;
+  villager.home.noStone = false;
+  const bondBefore = villager.bond ?? 0;
+  villager.met = true;
+  openRecord(villager);
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 인물 카드로 인연 튜토리얼이 끝나지 않아야 함');
+  closeRecord();
+  openStats();
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 [내 정보]로도 끝나지 않아야 함');
+  closePanel();
+  assert.equal(villager.bond ?? 0, bondBefore, '튜토리얼이 주민 인연을 직접 올리지 않아야 함');
+  // 마을 일로 저절로 오른 인연(말 걸기가 아님)은 확인 단계로 넘기지 않는다
+  const bystander = G.npcs.find((n) => n !== villager && n.home !== P.home && !n.watch)!;
+  addBond(bystander, 5);
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기가 아닌 인연 상승으로는 확인 단계로 넘어가지 않아야 함');
+
+  // 주민에게 말을 걸어 기존 대화가 인연을 올리면 'check'로 넘어간다
+  const closeTalkMenu = () => {
+    for (let i = 0; i < 40 && dialogOpen(); i++) {
+      const labels = frontChoiceLabels();
+      if (!labels.length) { dialogKey('Enter'); continue; }
+      const q = labels.findIndex((l) => l.includes('그만') || l === '돌아간다');
+      if (q >= 4) { dialogKey('5'); continue; }
+      dialogKey(String(q >= 0 ? q + 1 : labels.length));
+    }
+    assert.equal(dialogOpen(), false, '대화 선택지가 닫혀야 함');
+  };
+  [P.x, P.y] = [villager.x, villager.y - 1];
+  P.facing = [0, 1];
+  villager.key = 'noon';
+  G.sel = null;
+  talk();
+  assert.equal(villager.bond, bondBefore + 2, '기존 말 걸기가 인연을 올려야 함');
+  assert.equal(P.ch6BondTut, 'check', '인연이 오르면 확인 단계로 넘어가야 함');
+  closeTalkMenu();
+  assert.ok(objectiveJournal().main.title.includes('인연 확인'));
+
+  // 저장·불러오기 뒤에도 'check' 상태가 유지되고, 이후 카드 열기로 완료된다
+  saveGame();
+  initVillage();
+  loadGame();
+  assert.equal(P.ch6BondTut, 'check', '저장·불러오기 뒤에도 인연 튜토리얼 상태가 유지되어야 함');
+  const loadedVillager = G.npcs.find((n) => n.id === villager.id)!;
+  openRecord(loadedVillager);
+  assert.equal(P.ch6BondTut, 'done', '인연 상승 뒤 상대 인물 카드를 열면 완료되어야 함');
+  drainDialog();
+  closeRecord();
+
+  // 완료 후 저장·불러오기, 그리고 늦게 온 클라라 부모 방문 뒤에도 두 번 뜨지 않는다
+  saveGame();
+  loadGame();
+  assert.equal(P.ch6BondTut, 'done');
+  G.mins = G.claraDay * 1440 + 8 * 60;
+  claraParentsTurn(G.claraDay, 8 * 60);
+  const cp = G.npcs.find((n) => n.seekKid);
+  if (cp) {
+    cp.x = P.x + 1;
+    cp.y = P.y;
+    claraParentsTurn(G.claraDay, 8 * 60 + 2);
+    for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+    dialogKey('1'); // 모른다고 한다
+    drainDialog(); // 추가 튜토리얼 없이 모두 닫혀야 함
+  }
+  assert.equal(P.ch6BondTut, 'done');
+
+  // 반 친구 식구를 못 만나 지나가고 클라라 부모 방문이 먼저 끝난 경우에도 1회 뜨며 [내 정보]로 완료 가능
+  resetCh6Test();
+  P.ch6WeatherTut = 'done';
+  G.cmStage = 3; // 반 친구 사건이 대화 없이 끝난 상황
+  G.mins = G.claraDay * 1440 + 8 * 60;
+  claraParentsTurn(G.claraDay, 8 * 60);
+  const cp2 = G.npcs.find((n) => n.seekKid)!;
+  cp2.x = P.x + 1;
+  cp2.y = P.y;
+  claraParentsTurn(G.claraDay, 8 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('1');
+  assert.equal(dialogOpen(), true, '클라라 부모 방문이 먼저 끝났을 때 인연 튜토리얼이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1'); // talk 상태
+  const v2 = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && !n.watch && !n.roadRole)!;
+  v2.home.hunger = 0;
+  v2.home.noStone = false;
+  [P.x, P.y] = [v2.x, v2.y - 1];
+  P.facing = [0, 1];
+  v2.key = 'noon';
+  talk();
+  closeTalkMenu();
+  assert.equal(P.ch6BondTut, 'check');
+  openStats();
+  assert.equal(P.ch6BondTut, 'done', '[내 정보]를 열어도 인연 튜토리얼이 완료되어야 함');
+  drainDialog();
+  closePanel();
+
+  // 건너뛰기 · 미완료 상태 학자 미차단 · 본편(endPrologue) 전환 시 정리 · 옛 저장 호환
+  resetCh6Test();
+  const dSkip = dayOf() + 1;
+  G.mins = dSkip * 1440 + 6 * 60 + 2;
+  hiddenLifeTurn(dSkip, 6 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('2'); // 날씨 튜토리얼 건너뛰기
+  assert.equal(P.ch6WeatherTut, 'done');
+
+  // 미완료 상태로 학자 조건 충족 시 막히지 않고 학자가 나타난다 + endPrologue 시 튜토리얼 정리
+  P.ch6WeatherTut = 'active';
+  P.ch6BondTut = 'talk';
+  P.arm!.bites = 3;
+  [P.x, P.y] = [180, 190]; // 성 밖 바깥 칸 근처
+  scholarTurn(10 * 60);
+  assert.equal(G.scholarStage, 1, '튜토리얼을 끝내지 않아도 학자 진행이 막히지 않아야 함');
+  endPrologue();
+  assert.equal(P.story, 'main');
+  assert.equal(P.ch6WeatherTut, 'done', '5장이 끝나면 진행 중이던 날씨 튜토리얼이 정리되어야 함');
+  assert.equal(P.ch6BondTut, 'done', '5장이 끝나면 진행 중이던 인연 튜토리얼이 정리되어야 함');
+  drainDialog();
+
+  // 옛 저장(ch6WeatherTut/ch6BondTut 없음) 불러오기: 둘째 날 이후에는 뒤늦게 다시 뜨지 않는다
+  resetCh6Test();
+  const lateDay = dayOf() + 2; // 셋째 날
+  G.mins = lateDay * 1440 + 7 * 60;
+  saveGame();
+  const rawCh6Old = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawCh6Old.P.ch6WeatherTut;
+  delete rawCh6Old.P.ch6BondTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawCh6Old));
+  loadGame();
+  assert.equal(P.ch6WeatherTut, undefined);
+  assert.equal(P.ch6BondTut, undefined);
+  hiddenLifeTurn(lateDay, 7 * 60);
+  assert.equal(dialogOpen(), false, '옛 저장에서 둘째 날 이후로 불러와도 날씨 튜토리얼이 뒤늦게 뜨지 않아야 함');
+  P.story = 'free';
+}
+
+// 66. 새 6장(코드 6장 전반, prologue/ch6.ts) 채집 → 장인에게 팔기 → 닢 → 장터 튜토리얼:
+//     bites >= 1 트리거 · 순서대로 전이 · 순서 건너뛰기/꽃/저절로 생긴 아이템/주민 거래 무시 · 학자 [목표] 비가림 · 건너뛰기 · 본편 정리 · 저장/옛 저장 호환
+{
+  const resetGatherTest = () => {
+    seedEvents(412);
+    G.cmDay = -1;
+    G.cmStage = 0;
+    G.claraDay = -1;
+    G.claraStage = 0;
+    G.scholarStage = 0;
+    G.scholarId = -1;
+    G.scholarDay = -1;
+    G.paused = false;
+    G.dead = false;
+    G.sleeping = false;
+    initVillage();
+    G.foes = [];
+    startChapter6();
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+    assert.equal(dialogOpen(), false);
+    P.ch6WeatherTut = 'done';
+    P.ch6BondTut = 'done';
+  };
+
+  // ① 뜨는 지점: bites === 0이나 잠자는 중에는 안 뜨고, bites >= 1 깨어 있는 턴에 1회 뜬다
+  resetGatherTest();
+  const curDay = dayOf();
+  hiddenLifeTurn(curDay, 10 * 60);
+  assert.equal(dialogOpen(), false, '오른팔이 살을 갉기 전(bites 0)에는 채집 튜토리얼이 뜨지 않아야 함');
+  P.arm!.bites = 1;
+  G.sleeping = true;
+  hiddenLifeTurn(curDay, 10 * 60 + 2);
+  assert.equal(dialogOpen(), false, '잠자는 중에는 채집 튜토리얼이 뜨지 않아야 함');
+  G.sleeping = false;
+  hiddenLifeTurn(curDay, 18 * 60);
+  assert.equal(dialogOpen(), false, '가게·장인이 문을 닫은 저녁에는 채집 튜토리얼이 뜨지 않아야 함');
+  hiddenLifeTurn(curDay, 10 * 60 + 4);
+  assert.equal(dialogOpen(), true, 'bites >= 1이고 깨어 있을 때 채집 튜토리얼이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('1'); // 해 본다
+  assert.equal(P.ch6GatherTut, 'gather');
+  assert.ok(objectiveJournal().main.title.includes('채집'), '[목표]에 채집 안내가 떠야 함');
+
+  // ② 순서를 건너뛴 구매, 저절로 생긴 아이템, 꽃 꺾기, 주민 장터 거래로는 넘어가지 않는다
+  G.money = 30;
+  const openMarketBuy = () => {
+    const merchant = G.npcs.find((n) => n.job === '상인') ?? G.npcs[0];
+    openMerchantStore(merchant, false);
+  };
+  openMarketBuy();
+  const preBuy = storeSnapshot().entries.find((e) => e.actionLabel === '사기' && e.maxQty >= 1)!;
+  assert.ok(preBuy, '장터에 살 수 있는 품목이 있어야 함');
+  executeEntryTrade(preBuy, 1);
+  closeStore();
+  assert.equal(P.ch6GatherTut, 'gather', '채집 전에 가게에서 사도 다음 단계로 넘어가지 않아야 함');
+
+  addItem(P.inv, 'herbHenbane', 1);
+  assert.equal(P.ch6GatherTut, 'gather', '저절로 생긴 아이템으로는 채집 단계가 넘어가지 않아야 함');
+
+  const fl = FLOWER_NODES[0];
+  [P.x, P.y] = [fl.x, fl.y + 1];
+  P.facing = [0, -1];
+  assert.equal(tryGather(P), true);
+  farmWork.until = 0;
+  gatherWorkTick();
+  assert.equal(P.ch6GatherTut, 'gather', '팔지 않는 꽃을 꺾어서는 채집 단계가 넘어가지 않아야 함');
+
+  const otherHouse = houses.find((h) => h !== P.home && !h.visitor && family(h).length > 0)!;
+  otherHouse.money = 50;
+  buyFoodAtMarket(otherHouse, family(otherHouse)[0]);
+  assert.equal(P.ch6GatherTut, 'gather', '주민의 장터 거래로는 넘어가지 않아야 함');
+
+  // ③ 1단계 채집 완료 (약초 맨손 채집) → 'sell'
+  const hb = HERB_NODES[0];
+  [P.x, P.y] = [hb.x, hb.y + 1];
+  P.facing = [0, -1];
+  P.stamina = 50;
+  assert.equal(tryGather(P), true);
+  farmWork.until = 0;
+  gatherWorkTick();
+  assert.equal(P.ch6GatherTut, 'sell', '약초 맨손 채집 완료 시 팔기 단계로 넘어가야 함');
+  assert.ok(objectiveJournal().main.title.includes('팔기'));
+
+  // 'sell' 단계에서 장터 구매를 먼저 해도 넘어가지 않는다
+  openMarketBuy();
+  const midBuy = storeSnapshot().entries.find((e) => e.actionLabel === '사기' && e.maxQty >= 1)!;
+  executeEntryTrade(midBuy, 1);
+  closeStore();
+  assert.equal(P.ch6GatherTut, 'sell', '장인에게 팔기 전에 사도 완료되지 않아야 함');
+
+  // 저장·불러오기 뒤에도 'sell' 상태가 유지되고 두 번 뜨지 않는다
+  saveGame();
+  initVillage();
+  loadGame();
+  assert.equal(P.ch6GatherTut, 'sell', '저장·불러오기 뒤에도 진행 단계가 유지되어야 함');
+  hiddenLifeTurn(dayOf(), 10 * 60 + 6);
+  assert.equal(dialogOpen(), false, '불러온 뒤 튜토리얼이 두 번 뜨지 않아야 함');
+
+  // ④ 2단계 장인에게 팔기 완료 (의원에게 약초 판매) → 'buy'
+  const doc = G.npcs.find((n) => n.job === '의원')!;
+  doc.home.money = Math.max(doc.home.money, 50);
+  const soldRes = sellGathered(P, doc, HERB_PRICES, '약초');
+  assert.equal(soldRes.ok, true, '의원에게 약초를 팔 수 있어야 함');
+  assert.equal(P.ch6GatherTut, 'buy', '장인에게 팔면 장터 구매 단계로 넘어가야 함');
+  assert.ok(objectiveJournal().main.title.includes('사기'));
+
+  // 'buy' 단계에서 주민 장터 구매로는 끝나지 않는다
+  buyFoodAtMarket(otherHouse, family(otherHouse)[0]);
+  assert.equal(P.ch6GatherTut, 'buy', '주민 거래로는 사기 단계가 끝나지 않아야 함');
+
+  // 학자 목표(bites >= 3)가 떠 있을 때는 학자 목표를 main에 유지하고 튜토리얼을 side에 함께 표시한다
+  P.arm!.bites = 3;
+  const journalBoth = objectiveJournal();
+  assert.ok(journalBoth.main.next.includes('성 밖'), '학자 목표가 main에서 가려지지 않아야 함');
+  assert.ok(journalBoth.side.some((g) => g.id === 'ch6-tut' && g.title.includes('사기')), '튜토리얼은 보조 목표로 함께 보여야 함');
+
+  // ⑤ 3단계 장터·가게에서 사기 완료 → 'done' + 마무리 나레이션
+  openMarketBuy();
+  const finalBuy = storeSnapshot().entries.find((e) => e.actionLabel === '사기' && e.maxQty >= 1)!;
+  executeEntryTrade(finalBuy, 1);
+  closeStore();
+  assert.equal(P.ch6GatherTut, 'done', '장터·가게에서 사기를 마치면 튜토리얼이 끝나야 함');
+  assert.equal(dialogOpen(), true, '완료 뒤 마무리 나레이션이 떠야 함');
+  drainDialog();
+
+  // 완료 후 저장·불러오기 뒤에도 두 번 뜨지 않는다
+  saveGame();
+  loadGame();
+  assert.equal(P.ch6GatherTut, 'done');
+  hiddenLifeTurn(dayOf(), 10 * 60 + 8);
+  assert.equal(dialogOpen(), false);
+
+  // ⑥ 건너뛰기 · 학자 진행 미차단 · 본편 전환 정리 · 옛 저장(필드 없음) 호환
+  resetGatherTest();
+  P.arm!.bites = 1;
+  hiddenLifeTurn(dayOf(), 10 * 60);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('2'); // 건너뛴다
+  assert.equal(P.ch6GatherTut, 'done');
+
+  resetGatherTest();
+  P.ch6GatherTut = 'gather';
+  P.arm!.bites = 3;
+  [P.x, P.y] = [180, 190]; // 성 밖 바깥 칸
+  scholarTurn(10 * 60);
+  assert.equal(G.scholarStage, 1, '채집 튜토리얼을 끝내지 않아도 학자가 정상 등장해야 함');
+  endPrologue();
+  assert.equal(P.story, 'main');
+  assert.equal(P.ch6GatherTut, 'done', '본편 전환 시 진행 중이던 채집 튜토리얼이 정리되어야 함');
+  drainDialog();
+
+  resetGatherTest();
+  saveGame();
+  const rawOld6 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawOld6.P.ch6GatherTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld6));
+  loadGame();
+  assert.equal(P.ch6GatherTut, undefined, '옛 저장에는 ch6GatherTut 필드가 없어야 함');
+  P.story = 'free';
+}
+
+// 67. 새 8장(코드 ch6, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 + 첫 제작법 [제작] 안내
+{
+  const drainDialog = (pick?: string) => {
+    for (let i = 0; i < 30 && dialogOpen(); i++) {
+      dialogKey(frontChoiceLabels().length && pick ? pick : 'Enter');
+    }
+  };
+  const pickChoiceContaining = (needle: string) => {
+    for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+    const labels = frontChoiceLabels();
+    const idx = labels.findIndex((l) => l.includes(needle));
+    assert.ok(idx >= 0, `선택지 '${needle}'가 있어야 함 (실제: ${labels.join(' | ')})`);
+    dialogKey(String(idx + 1));
+  };
+  const resetMindTest = (day = 15) => {
+    seedEvents(412);
+    initVillage();
+    startChapter6();
+    drainDialog();
+    P.ch6WeatherTut = 'done';
+    P.ch6BondTut = 'done';
+    P.ch6GatherTut = 'done';
+    P.ch6MindTut = undefined;
+    P.potionDay = undefined;
+    G.paused = false;
+    G.sleeping = false;
+    G.scholarStage = 4;
+    G.mins = day * 1440 + 10 * 60;
+    addItem(P.inv, MIND_POTION, 1);
+    feedPotion();
+    drainDialog();
+  };
+
+  // ① 약을 먹인 그날에는 뜨지 않고, 다음 날 18시에는 안 뜨며, 채집 튜토리얼 진행 중이면 기다린다
+  resetMindTest(15);
+  assert.equal(P.potionDay, 15, 'feedPotion에서 약을 먹인 날을 기록해야 함');
+  assert.equal(P.arm?.potion, true);
+  hiddenLifeTurn(15, 10 * 60 + 2);
+  assert.equal(dialogOpen(), false, '약을 먹인 그날에는 8장 튜토리얼이 뜨지 않아야 함');
+
+  // 다음 날 18시에는 뜨지 않는다
+  G.mins = 16 * 1440 + 18 * 60;
+  hiddenLifeTurn(16, 18 * 60);
+  assert.equal(dialogOpen(), false, '18시에는 8장 튜토리얼이 뜨지 않아야 함');
+
+  // 다음 날 낮이지만 6장 채집 튜토리얼이 진행 중이면 뜨지 않는다
+  G.mins = 16 * 1440 + 10 * 60;
+  P.ch6GatherTut = 'gather';
+  hiddenLifeTurn(16, 10 * 60);
+  assert.equal(dialogOpen(), false, '6장 채집 튜토리얼 진행 중에는 8장 튜토리얼이 뜨지 않아야 함');
+
+  // 채집 튜토리얼이 끝난 뒤 다음 날 낮에 뜬다 + 건너뛰기
+  P.ch6GatherTut = 'done';
+  hiddenLifeTurn(16, 10 * 60 + 2);
+  assert.equal(dialogOpen(), true, '다음 날 낮에는 8장 튜토리얼이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('2'); // 건너뛴다
+  assert.equal(P.ch6MindTut?.done, true, '건너뛰면 done이어야 함');
+
+  // ② 해 본다 → 학자 목표(과자 굽기)와 함께 보조 목표('ch6-tut')로 표시 + 순서 A (연대기 → 선물 → 엿듣기)
+  resetMindTest(15);
+  G.mins = 16 * 1440 + 10 * 60;
+  hiddenLifeTurn(16, 10 * 60);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1'); // 해 본다
+  assert.ok(P.ch6MindTut && !P.ch6MindTut.done);
+  const jMind0 = objectiveJournal();
+  assert.ok(jMind0.side.some((g) => g.id === 'ch6-tut' && g.next.includes('소문') && g.next.includes('꽃 선물') && g.next.includes('연대기')), '학자 목표가 있을 때 보조 목표에 남은 행동 셋이 표시되어야 함');
+
+  // ③-1 연대기 열기 (openChronicle)
+  openChronicle();
+  assert.equal(P.ch6MindTut?.chronicle, true, 'openChronicle로 연대기 단계가 표시되어야 함');
+  assert.equal(P.ch6MindTut?.done, undefined, '하나만 해서는 끝나지 않아야 함');
+  closePanel();
+  const jMind1 = objectiveJournal();
+  assert.ok(jMind1.side.some((g) => g.id === 'ch6-tut' && !g.next.includes('연대기')), '끝낸 연대기는 남은 일에서 빠져야 함');
+
+  // ③-2 가을에는 꽃이 아닌 선물로는 ②가 표시되지 않고, 꽃 선물이어야 표시된다
+  const friend = G.npcs.find((n) => n.job !== '경비병' && n.job !== '경비대장' && n.home !== parentsH && !n.watch && !n.outsider && n.job !== '현자')!;
+  friend.met = true;
+  friend.bond = 20;
+  [P.x, P.y] = [TX, TY];
+  [friend.x, friend.y] = [TX + 1, TY];
+  P.facing = [1, 0];
+  addItem(P.inv, 'bread', 1);
+  addItem(P.inv, 'flowerCornflower', 1);
+  P.giftLog = {};
+  talk();
+  pickChoiceContaining('선물한다');
+  pickChoiceContaining('빵');
+  drainDialog();
+  assert.equal(P.ch6MindTut?.flower, undefined, '가을에는 꽃이 아닌 선물로 ②가 완료되지 않아야 함');
+
+  P.giftLog = {};
+  talk();
+  pickChoiceContaining('선물한다');
+  pickChoiceContaining('수레국화');
+  drainDialog();
+  assert.equal(P.ch6MindTut?.flower, true, '꽃을 선물하면 ②가 완료되어야 함');
+  assert.equal(P.ch6MindTut?.done, undefined, '둘만 해서는 끝나지 않아야 함');
+
+  // ③-3 엿듣기(overhearRumor)로 ① 완료 → 셋 다 완료되어 done + 마무리 나레이션
+  const listener = G.npcs.find((n) => n !== friend && n.home !== friend.home && n.home !== parentsH && !n.outsider)!;
+  [listener.x, listener.y] = [TX + 2, TY];
+  const r67 = emitWitnessedRumor({ x: TX, y: TY, topic: 'quarrel', t: '장터에서 큰 소리가 났대.' });
+  assert.equal(overhearRumor(r67, friend, listener), true);
+  assert.equal(P.ch6MindTut?.gossip, true, '엿듣기로 소문 단계가 완료되어야 함');
+  assert.equal(P.ch6MindTut?.done, true, '세 행동을 모두 마치면 done이어야 함');
+  assert.equal(dialogOpen(), true, '세 행동을 모두 마치면 마무리 나레이션이 떠야 함');
+  drainDialog();
+
+  // ③ 순서 B: 겨울 예외(아무 선물이나 허용) + 엿듣기 먼저 + switchGrimTab('chronicle')
+  resetMindTest(34); // 겨울 5일 (seasonOf(34) === '겨울')
+  assert.equal(seasonOf(35), '겨울');
+  G.mins = 35 * 1440 + 8 * 60;
+  hiddenLifeTurn(35, 8 * 60);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1');
+
+  // 엿듣기로 ① 완료 (ch6에서는 villageLifeStarted()가 false라 stepNpcCare 아침 한마디가 돌지 않음)
+  const speaker = G.npcs.find((n) => n.job !== '경비병' && n.job !== '경비대장' && n.home !== parentsH && !n.watch && !n.outsider && n.job !== '현자')!;
+  const listener2 = G.npcs.find((n) => n !== speaker && n.home !== speaker.home && n.home !== parentsH && !n.outsider)!;
+  speaker.met = true;
+  speaker.bond = 20;
+  [P.x, P.y] = [TX, TY];
+  [speaker.x, speaker.y] = [TX + 1, TY];
+  [listener2.x, listener2.y] = [TX + 2, TY];
+  P.facing = [1, 0];
+  const r67b = emitWitnessedRumor({ x: TX, y: TY, topic: 'quarrel', t: '겨울 장터에서 말다툼이 있었대.' });
+  assert.equal(overhearRumor(r67b, speaker, listener2), true);
+  assert.equal(P.ch6MindTut?.gossip, true, '엿듣기로 소문 단계가 완료되어야 함');
+
+  // 겨울에는 꽃이 아닌 선물(빵)도 ②로 인정
+  addItem(P.inv, 'bread', 1);
+  P.giftLog = {};
+  talk();
+  pickChoiceContaining('선물한다');
+  pickChoiceContaining('빵');
+  drainDialog();
+  assert.equal(P.ch6MindTut?.flower, true, '겨울에는 꽃이 아닌 선물도 ②로 인정되어야 함');
+
+  // switchGrimTab('chronicle')로 ③ 완료 → done
+  switchGrimTab('chronicle');
+  assert.equal(P.ch6MindTut?.chronicle, true, 'switchGrimTab(chronicle)에서도 ③이 표시되어야 함');
+  assert.equal(P.ch6MindTut?.done, true, '겨울 순서 B에서도 셋 다 마치면 done이어야 함');
+  closePanel();
+  drainDialog();
+
+  // ④ 본편 전환 시 미완료 상태 정리 + 옛 저장(새 필드 없음) 호환
+  resetMindTest(15);
+  P.ch6MindTut = { gossip: true };
+  endPrologue();
+  assert.equal(P.ch6MindTut?.done, true, '본편 전환 시 진행 중이던 8장 튜토리얼이 done으로 정리되어야 함');
+  drainDialog();
+
+  resetMindTest(15);
+  saveGame();
+  const rawOld8 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawOld8.P.potionDay;
+  delete rawOld8.P.ch6MindTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld8));
+  loadGame();
+  assert.equal(P.potionDay, undefined, '옛 저장에는 potionDay가 없어야 함');
+  assert.equal(P.ch6MindTut, undefined, '옛 저장에는 ch6MindTut이 없어야 함');
+
+  // ⑤ 덤: 본편에서 첫 제작법을 배울 때만 [제작] 안내 로그가 나오고, 두 번째에는 나오지 않는다
+  P.story = 'main';
+  P.knownRecipes = [];
+  G.money = 200;
+  const carp = G.npcs.find((n) => recipesTaughtBy(n.job).length >= 2)!;
+  assert.ok(carp, '제작법을 2개 이상 가르치는 목수가 있어야 함');
+  [P.x, P.y] = [TX, TY];
+  [carp.x, carp.y] = [TX + 1, TY];
+  P.facing = [1, 0];
+  const craftHintCount = () => logLines.filter((l) => l.t.includes('[제작]') && l.t.includes('[C]')).length;
+  const beforeCraftHints = craftHintCount();
+  talk();
+  pickChoiceContaining('제작법을 배운다');
+  dialogKey('1');
+  drainDialog();
+  assert.equal(P.knownRecipes.length, 1, '첫 제작법을 배웠어야 함');
+  assert.equal(craftHintCount(), beforeCraftHints + 1, '첫 제작법을 배울 때 [제작] 안내가 한 줄 나와야 함');
+
+  talk();
+  pickChoiceContaining('제작법을 배운다');
+  dialogKey('1');
+  drainDialog();
+  assert.equal(P.knownRecipes.length, 2, '두 번째 제작법을 배웠어야 함');
+  assert.equal(craftHintCount(), beforeCraftHints + 1, '두 번째 제작법을 배울 때는 [제작] 안내가 다시 나오지 않아야 함');
+
+  P.story = 'free';
+}
+
+// 68. 새 7장(코드 ch6 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼
+{
+  const drainDialog = (pick?: string) => {
+    for (let i = 0; i < 30 && dialogOpen(); i++) {
+      dialogKey(frontChoiceLabels().length && pick ? pick : 'Enter');
+    }
+  };
+  const resetDuelTutTest = (scholarStage = 2) => {
+    seedEvents(412);
+    initVillage();
+    startChapter6();
+    drainDialog();
+    P.ch6WeatherTut = 'done';
+    P.ch6BondTut = 'done';
+    P.ch6GatherTut = 'done';
+    P.ch6DuelTut = undefined;
+    G.paused = false;
+    G.sleeping = false;
+    G.scholarStage = scholarStage;
+    G.forestKingDeadDay = -99;
+    G.foes = G.foes.filter((f) => !f.forestKing);
+    ensureForestKing();
+    const fk = forestKingOf()!;
+    [P.x, P.y] = [fk.x, fk.y - 1];
+    return fk;
+  };
+  const captureDuel = () => {
+    const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+    setDuelView((o, _w, done) => {
+      cap.opts = o;
+      cap.done = done;
+      return { destroy() {} };
+    });
+    return cap;
+  };
+
+  // ① scholarStage !== 2이거나 다른 적(곰)이면 안내 없이 바로 대치 화면이 열린다
+  const fkNotReady = resetDuelTutTest(1);
+  const cap1 = captureDuel();
+  startCombat([fkNotReady], '선제공격');
+  assert.equal(dialogOpen(), false, 'scholarStage가 2가 아니면 7장 안내가 뜨지 않아야 함');
+  assert.equal(duelOpen(), true, '바로 대치 전투가 열려야 함');
+  const b1 = newBattle(cap1.opts!);
+  b1.over = 'fled';
+  cap1.done!(b1);
+
+  resetDuelTutTest(2);
+  const bear68 = makeBear(TX, TY);
+  G.foes.push(bear68);
+  [P.x, P.y] = [TX, TY - 1];
+  const capBear = captureDuel();
+  startCombat([bear68], '선제공격');
+  assert.equal(dialogOpen(), false, '다른 적(곰)에게는 7장 안내가 뜨지 않아야 함');
+  assert.equal(duelOpen(), true);
+  const bBear = newBattle(capBear.opts!);
+  bBear.over = 'fled';
+  capBear.done!(bBear);
+
+  // ② ch6 + scholarStage 2 + 숲의 왕 첫 대치 → 안내 뜸, '바로 싸운다' → 'done'
+  const fkSkip = resetDuelTutTest(2);
+  const capSkip = captureDuel();
+  startCombat([fkSkip], '선제공격');
+  assert.equal(dialogOpen(), true, '숲의 왕 첫 대치에서 안내 대화창이 떠야 함');
+  assert.equal(duelOpen(), false, '대치 화면은 안내가 끝날 때까지 열리지 않아야 함');
+  assert.equal(G.paused, true, '안내 동안 세계가 멈춰 있어야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('2'); // 바로 싸운다
+  assert.equal(P.ch6DuelTut, 'done', '바로 싸운다를 고르면 done이어야 함');
+  assert.equal(duelOpen(), true, '선택 뒤 곧장 대치 화면이 열려야 함');
+  assert.equal(G.paused, true, '안내를 닫고 열린 대치 화면 동안에도 세계가 멈춰 있어야 함 (choice.ts close가 G.paused를 푼 뒤 콜백을 부름)');
+  const bSkip = newBattle(capSkip.opts!);
+  bSkip.over = 'fled';
+  capSkip.done!(bSkip);
+
+  // ③ '요령을 떠올린다' → 4줄 안내 뒤 열림 → 기본 공격(몸통)만 쓴 판은 'active' 유지
+  const fkLearn = resetDuelTutTest(2);
+  const capBasic = captureDuel();
+  startCombat([fkLearn], '선제공격');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('1'); // 요령을 떠올린다
+  assert.equal(P.ch6DuelTut, 'active');
+  assert.equal(duelOpen(), false, '4줄 안내가 끝날 때까지 대치 화면이 열리지 않아야 함');
+  drainDialog('1'); // 4줄 나레이션 + [임시] 맞선다
+  assert.equal(duelOpen(), true, '안내가 끝나면 대치 화면이 열려야 함');
+  assert.equal(G.paused, true, '4줄 안내 뒤 열린 대치 화면 동안에도 세계가 멈춰 있어야 함');
+  const jDuel = objectiveJournal();
+  assert.ok(jDuel.side.some((g) => g.id === 'ch6-tut' && g.title.includes('숲의 왕')), '학자 목표가 있을 때 보조 목표에 7장 튜토리얼이 보여야 함');
+
+  const bBasic = newBattle(capBasic.opts!);
+  // 기본 공격(몸통)만 실행하고 도주
+  bBasic.dist = 0;
+  bBasic.order = ['hero', 'king'];
+  battleAct(bBasic, 'slash', 'torso');
+  bBasic.over = 'fled';
+  capBasic.done!(bBasic);
+  assert.equal(P.ch6DuelTut, 'active', '기본 공격(몸통)만 쓴 판이면 active로 남아야 함');
+
+  // ④ 두 번째 대치에서는 안내가 다시 뜨지 않고, ①~④ 중 하나를 쓰면 'done' + 로그 1줄
+  [P.x, P.y] = [fkLearn.x, fkLearn.y - 1];
+  const capSecond = captureDuel();
+  startCombat([fkLearn], '선제공격');
+  assert.equal(dialogOpen(), false, '두 번째 대치에서는 안내가 다시 뜨지 않아야 함');
+  assert.equal(duelOpen(), true);
+  const beforeDuelLogs = logLines.filter((l) => l.t.includes('실전에 써 보았다')).length;
+  const bSecond = newBattle(capSecond.opts!);
+  bSecond.dist = 0;
+  bSecond.order = ['hero', 'king'];
+  battleAct(bSecond, 'slash', 'rarm'); // ① 부위 노리기 (오른팔)
+  bSecond.over = 'fled';
+  capSecond.done!(bSecond);
+  assert.equal(P.ch6DuelTut, 'done', '부위 노리기를 쓴 판이 끝나면 done이어야 함');
+  assert.equal(logLines.filter((l) => l.t.includes('실전에 써 보았다')).length, beforeDuelLogs + 1, '완료 로그가 한 줄 남아야 함');
+
+  // 오른팔 기술(④), 긴장 다루기(②), 몸 바꾸기(③)도 각각 완료 판정이 되는지 확인
+  for (const actId of ['jetShot', 'breathe', 'harden'] as const) {
+    const fkCase = resetDuelTutTest(2);
+    P.ch6DuelTut = 'active';
+    const capCase = captureDuel();
+    startCombat([fkCase], '선제공격');
+    const bCase = newBattle(capCase.opts!);
+    bCase.order = ['hero', 'king'];
+    battleAct(bCase, actId, 'torso');
+    bCase.over = 'fled';
+    capCase.done!(bCase);
+    assert.equal(P.ch6DuelTut, 'done', `${actId}를 쓴 판이 끝나면 done이어야 함`);
+  }
+
+  // ⑤ 본편 전환 정리 + 옛 저장(ch6DuelTut 없음) 호환
+  resetDuelTutTest(2);
+  P.ch6DuelTut = 'active';
+  endPrologue();
+  assert.equal(P.ch6DuelTut, 'done', '본편 전환 시 진행 중이던 7장 튜토리얼이 done으로 정리되어야 함');
+  drainDialog();
+
+  resetDuelTutTest(2);
+  saveGame();
+  const rawOld7 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawOld7.P.ch6DuelTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld7));
+  loadGame();
+  assert.equal(P.ch6DuelTut, undefined, '옛 저장에는 ch6DuelTut 필드가 없어야 함');
+
+  setDuelView(null);
+  P.story = 'free';
+}
+
+// 69. 새 1장(코드 ch2, 16세 골목 싸움) 대치 전투 전환 · 기본 안내 · 5라운드 버팀 · 회상 무흔적
+{
+  const drainDialog = (pick?: string) => {
+    for (let i = 0; i < 30 && dialogOpen(); i++) {
+      dialogKey(frontChoiceLabels().length && pick ? pick : 'Enter');
+    }
+  };
+  const captureDuel = () => {
+    const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void; extra?: { foeCast?: string; packCasts?: (string | undefined)[] } } = {};
+    setDuelView((o, _w, done, extra) => {
+      cap.opts = o;
+      cap.done = done;
+      cap.extra = extra;
+      return { destroy() {} };
+    });
+    return cap;
+  };
+
+  // ① 안내 보기 → 대치 전투 시작 · 옵션·스킬 확인 · 5라운드 버팀 · 끝 카드 제목 · 사내 곁 여행자 · 회상 무흔적
+  seedEvents(412);
+  initVillage();
+  const snapBefore = {
+    body: structuredClone(P.body),
+    stamina: P.stamina,
+    stress: P.stress,
+    inv: structuredClone(P.inv),
+    money: G.money,
+    mins: G.mins,
+  };
+  let ch2Done = false;
+  const cap1 = captureDuel();
+  chapter2(() => { ch2Done = true; });
+  assert.equal(dialogOpen(), true);
+  // 안내 보기 선택지까지 진행
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) {
+    assert.notEqual(frontSpeakerName(), '조작', '기존 say(조작)은 없어야 함');
+    dialogKey('Enter');
+  }
+  assert.equal(frontChoiceLabels().length, 2, '안내 보기 / 바로 싸우기 두 선택지가 있어야 함');
+  dialogKey('1'); // 안내 보기
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('1'); // 달려든다
+  assert.equal(CB, null, '새 1장 골목 싸움은 지도 전투가 아니라 대치 전투여야 함');
+  assert.equal(duelOpen(), true, '대치 전투 화면이 열려야 함');
+  assert.equal(G.paused, true, '대치 화면이 열린 동안 세계가 멈춰 있어야 함');
+
+  // 옵션·스킬·그림 검증
+  assert.equal(cap1.opts?.fighter, 'alleyYouth');
+  assert.equal(cap1.opts?.harden, undefined, '16세 주인공은 몸 바꾸기(harden)가 없어야 함');
+  assert.equal(cap1.opts?.armHunger, null, '16세 주인공은 오른팔이 없어야 함');
+  assert.equal(cap1.opts?.noParley, true);
+  assert.equal(cap1.opts?.surviveRounds, 5);
+  assert.equal(cap1.opts?.pack?.length, 1, '낯선 사내 둘(1번+2번 칸)이 서야 함');
+  assert.equal(cap1.extra?.foeCast, 'scout-m-01');
+  assert.equal(cap1.extra?.packCasts?.[0], 'scout-m-02');
+
+  const b1 = newBattle(cap1.opts!);
+  assert.equal(b1.parley, undefined, '항복·뇌물·호소 갈래가 꺼져 있어야 함');
+  assert.equal(b1.arm, null);
+  const acts1 = battleActions(b1);
+  const actIds = new Set(acts1.map((a) => a.id));
+  const actNames = new Set(acts1.map((a) => a.name));
+  assert.ok(actNames.has('주먹질') && actNames.has('돌 던지기') && actNames.has('숨 고르기') && actNames.has('도망치기'), '네 기본 행동이 모두 있어야 함');
+  assert.ok(!actIds.has('harden') && !actIds.has('jetDash') && !actIds.has('bribeSilver') && !actIds.has('appeal'), '금지 행동이 나오면 안 됨');
+
+  // 5라운드 버팀 종료 확인 (숨 고르기 반복, 체력 유지해 5라운드 끝까지 도달)
+  let guardLoops = 0;
+  while (!b1.over && guardLoops++ < 20) {
+    b1.hero.parts.torso.hp = b1.hero.parts.torso.max;
+    b1.hero.parts.head.hp = b1.hero.parts.head.max;
+    battleAct(b1, 'breathe');
+  }
+  assert.equal(b1.over, 'calm', '5라운드 버팀 완료 시 판이 끝나야 함');
+  assert.equal(b1.survived, true, 'surviveRounds로 끝난 판은 survived 표시가 있어야 함');
+  const endCopy = battleEndCopy(b1, b1.over!, true);
+  assert.ok(endCopy.title.includes('버텨 냈다'), `버팀 끝 카드 제목이어야 함 (실제: ${endCopy.title})`);
+  assert.ok(!endCopy.title.includes('싸움을 멈췄다'), 'calm 기본 제목이 나오면 안 됨');
+
+  const beforeFirstLogs = logLines.filter((l) => l.t.includes('첫 대치 전투')).length;
+  cap1.done!(b1);
+  assert.equal(duelOpen(), false);
+  assert.equal(logLines.filter((l) => l.t.includes('첫 대치 전투')).length, beforeFirstLogs + 1, '첫 행동 완료 로그가 남아야 함');
+  assert.ok(G.foes.some((f) => f.name === '낯선 사내'), '끝난 뒤에도 사내들이 G.foes에 남아 있어야 함');
+  assert.ok(G.foes.some((f) => f.name === '여행자'), 'knife()가 사내 곁에 여행자를 세워야 함');
+  drainDialog('1');
+  assert.equal(ch2Done, true, '이야기가 끝나고 onDone2가 불려야 함');
+  assert.equal(P.sawPilgrim, true);
+
+  // 회상 무흔적 확인 (giveBack 뒤 모든 상태가 시작 전과 동일)
+  assert.deepEqual(P.body, snapBefore.body, '회상 뒤 몸 상태가 시작 전과 같아야 함');
+  assert.equal(P.stamina, snapBefore.stamina, '회상 뒤 기력이 시작 전과 같아야 함');
+  assert.equal(P.stress, snapBefore.stress, '회상 뒤 긴장이 시작 전과 같아야 함');
+  assert.deepEqual(P.inv, snapBefore.inv, '회상 뒤 소지품이 시작 전과 같아야 함');
+  assert.equal(G.money, snapBefore.money, '회상 뒤 소지금이 시작 전과 같아야 함');
+  assert.equal(G.mins, snapBefore.mins, '회상 뒤 세계 시각이 시작 전과 같아야 함');
+
+  // ② 바로 싸우기 + 쓰러짐(lose) → die() 미호출, after2('down') 선택지
+  seedEvents(412);
+  initVillage();
+  const capDown = captureDuel();
+  chapter2(() => {});
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('2'); // 바로 싸우기
+  assert.equal(duelOpen(), true);
+  const bDown = newBattle(capDown.opts!);
+  bDown.over = 'lose';
+  capDown.done!(bDown);
+  assert.equal(G.dead, false, 'noDeath 판에서 쓰러져도 죽지 않아야 함');
+  assert.ok(frontChoiceLabels().includes('침을 뱉는다'), '쓰러짐 시 after2(down) 선택지가 떠야 함');
+  drainDialog('1');
+
+  // ③ 도주(fled) → after2('flee')
+  seedEvents(412);
+  initVillage();
+  const capFlee = captureDuel();
+  chapter2(() => {});
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('2');
+  const bFlee = newBattle(capFlee.opts!);
+  bFlee.over = 'fled';
+  capFlee.done!(bFlee);
+  assert.ok(frontText().includes('골목 어귀까지 달렸다'), '도주 시 after2(flee) 갈래로 이어져야 함');
+  drainDialog('1');
+
+  // ④ 다른 대본 전투는 여전히 지도 전투(CB)로 열린다
+  seedEvents(412);
+  initVillage();
+  const bearScript = makeBear(TX, TY);
+  G.foes.push(bearScript);
+  [P.x, P.y] = [TX, TY - 1];
+  startCombat([bearScript], '대본', { noDeath: true });
+  assert.ok(CB && !duelOpen(), '다른 대본 전투는 지도 전투 그대로 열려야 함');
+  endCombat();
+
+  setDuelView(null);
+  P.story = 'free';
 }
 
 console.log('TEST SUITE PASSED:', {
