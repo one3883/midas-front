@@ -34,3 +34,6 @@ public/fonts/*.bin
 /art/combat/attack/
 # 남자 주인공 전투 그림 원본(미드저니). 오린 art/combat/hero/*.png만 올린다
 /art/combat/hero/src/
+
+# [임시] 문장 제미나이 묶음 (scripts/temp-text.mjs)
+tmp-text/

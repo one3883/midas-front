@@ -556,7 +556,7 @@ function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
       th.source === 'chest' ? 'chest' : th.source === 'hidden' ? 'hidden' : 'pantry';
     v.robbedLog = [...(v.robbedLog ?? []), { day: dayOf(), what, spot }].slice(-5);
     // 피해 사실만 공개한다. 범인과 범인의 집안 형편은 적발 전에는 알려지지 않는다.
-    lossId = addChronicle({ kind: 'theftLoss', text: `[임시] 밤사이 도둑질 피해: ${houseName(v)} 집 (${v.name})`, houses: [victimIdx] }).id;
+    lossId = addChronicle({ kind: 'theftLoss', text: `밤사이 ${houseName(v)} 집(${v.name})에서 훔쳐 간 흔적이 남았다.`, houses: [victimIdx] }).id;
     leaveAftermath(...outsideOf(v), 'crate'); // 아침에 문 앞에 뒤집힌 상자와 쏟아진 짐이 남는다
   }
   if (th.goodId && th.qty) {

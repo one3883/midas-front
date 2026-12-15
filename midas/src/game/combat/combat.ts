@@ -297,7 +297,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
     const source = gratitude.get(u);
     if (!source) return [];
     const paid = new Set(u.thoughts?.filter((t) => isDebtThought(t) && t.targetId === PLAYER_ID));
-    log(`[임시] 마음의 빚을 기억해 싸움에 합류 (${who(u)})`);
+    log(`마음의 빚을 떠올린 ${who(u)} — 싸움에 함께 선다.`);
     gratitudeObserver.record?.('combat');
     return [{ u, source, paid }];
   });
@@ -305,7 +305,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
   return () => {
     for (const { u, source, paid } of repayments) {
       u.thoughts = u.thoughts?.filter((t) => !paid.has(t));
-      addChronicle({ kind: 'repay', text: `[임시] 싸움에서 마음의 빚에 보답 (${u.name})`,
+      addChronicle({ kind: 'repay', text: `${u.name} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.`,
         who: [u.id], causeId: source.causeId ?? null, witnessed: true });
     }
   };
@@ -724,7 +724,7 @@ function pullIn(c: Fighter, t: Fighter) {
   if (walkable(mover.ref, x, y) && !unitAt(x, y, mover.ref)) {
     mover.ref.x = x;
     mover.ref.y = y;
-    blog(mover === t ? `[임시] ${J(t.name, '이', '가')} 갈고리에 걸려 끌려온다.` : `[임시] ${J(c.name, '이', '가')} 갈고리 줄을 당겨 ${t.name} 쪽으로 끌려간다.`);
+    blog(mover === t ? `${J(t.name, '이', '가')} 갈고리에 걸려 이쪽으로 끌려온다.` : `${J(c.name, '이', '가')} 갈고리 줄을 당기다 오히려 ${t.name} 쪽으로 끌려간다.`);
   }
 }
 
@@ -823,7 +823,7 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
   const r = hurt(body, d, t.isP ? limbTargets() : []);
   if (r.prosthetic && shielded && wornArmLimb('shieldArm')?.on === r.part) {
     shieldTakes(d, true);
-    blog(`[임시] ${r.part}의 방패 팔이 맞아 쇠판이 울린다. 살은 다치지 않았다.`);
+    blog(`${r.part}의 방패 팔에 맞아 쇠판이 울린다. 살은 상하지 않았다.`);
     return true;
   }
   if (shielded) shieldTakes(d, false);

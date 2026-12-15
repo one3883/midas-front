@@ -457,10 +457,10 @@ function startWeatherTutorial(day: number, minute: number) {
   if (G.cmDay < 0 || day !== G.cmDay - 2 || minute < 6 * 60 + 2 || minute >= 12 * 60) return;
   const s = seasonOf(day);
   const w = G.weather;
-  say('나레이션', `[임시] 오늘 아침 계절은 ${s}, 날씨는 ${w}다. 왼쪽 위에서 계절과 날씨를 늘 볼 수 있다. 비나 폭풍이 오면 밭 고랑이 저절로 젖어 우물물을 주지 않아도 되고, 계절이 바뀌면 철 지난 덜 자란 작물은 말라 죽는다.`);
-  choose('[임시] 오늘 날씨에 맞춰 집 앞 밭에서 일을 한 번 해 볼까?', [
-    { label: '[임시] 밭에서 해 본다', fn: () => { P.ch6WeatherTut = 'active'; } },
-    { label: '[임시] 건너뛴다', fn: () => { P.ch6WeatherTut = 'done'; } },
+  say('나레이션', `오늘 아침 계절은 ${s}, 날씨는 ${w}. 왼쪽 위에서 계절과 날씨는 언제든 볼 수 있다. 비나 폭풍이 내리면 고랑이 저절로 젖어 우물물을 길어 올 필요가 없고, 계절이 바뀌면 철 지난 덜 자란 작물은 말라 죽는다.`);
+  choose('오늘 날씨에 맞춰 집 앞 밭에서 손일을 한 번 해 볼까.', [
+    { label: '밭에서 해 본다', fn: () => { P.ch6WeatherTut = 'active'; } },
+    { label: '건너뛴다', fn: () => { P.ch6WeatherTut = 'done'; } },
   ], '나레이션');
 }
 
@@ -469,18 +469,18 @@ export function onCh6WeatherFarm(): boolean {
   if (P.story !== 'ch6' || P.ch6WeatherTut !== 'active') return false;
   P.ch6WeatherTut = 'done';
   say('나레이션', isWet(G.weather)
-    ? '[임시] 비가 오는 날엔 고랑이 빗물에 젖어 우물물을 따로 주지 않아도 된다.'
-    : '[임시] 마른 날엔 집 앞 우물에서 물을 길어 줘야 자정마다 자란다. 계절이 바뀌기 전에 익은 작물부터 거두자.');
+    ? '비 오는 날에는 고랑이 빗물에 젖어 우물물을 따로 주지 않아도 된다.'
+    : '마른 날에는 집 앞 우물에서 물을 길어 주어야 자정마다 작물이 자란다. 계절이 바뀌기 전에 익은 것부터 거두자.');
   return true;
 }
 
 /** ② 인연 튜토리얼: 반 친구 식구 또는 클라라 부모 방문 가운데 먼저 끝난 쪽 바로 뒤에 한 번만 띄운다 */
 export function onCh6VisitEnded() {
   if (P.story !== 'ch6' || P.ch6BondTut) return;
-  say('나레이션', '[임시] 방금처럼 행동이나 대화가 쌓이면 사람과의 인연이 바뀐다. 아무 주민에게나 하루에 한 번 말을 걸어 인연을 조금씩 쌓을 수 있다.');
-  choose('[임시] 주민에게 말을 걸어 인연이 오른 뒤, 인물 카드나 [내 정보]에서 확인해 볼까?', [
-    { label: '[임시] 확인해 본다', fn: () => { P.ch6BondTut = 'talk'; } },
-    { label: '[임시] 건너뛴다', fn: () => { P.ch6BondTut = 'done'; } },
+  say('나레이션', '방금처럼 행동이나 대화가 쌓이면 사람과의 인연이 움직인다. 아무 주민에게나 하루에 한 번 말을 걸어 인연을 조금씩 쌓을 수 있다.');
+  choose('주민에게 말을 걸어 인연이 오른 뒤 인물 카드나 [내 정보]에서 확인해 볼까.', [
+    { label: '확인해 본다', fn: () => { P.ch6BondTut = 'talk'; } },
+    { label: '건너뛴다', fn: () => { P.ch6BondTut = 'done'; } },
   ], '나레이션');
 }
 
@@ -491,7 +491,7 @@ export function onCh6VisitEnded() {
 export function onCh6BondTalk() {
   if (P.story !== 'ch6' || P.ch6BondTut !== 'talk') return;
   P.ch6BondTut = 'check';
-  log('[임시] 인연이 올랐다. 이제 그 사람의 [정보] 카드나 메뉴의 [내 정보]에서 [인연]을 열어 보자.');
+  log('인연이 한 뼘 올랐다. 이제 그 사람의 [정보] 카드나 메뉴의 [내 정보]에서 [인연] 줄을 열어 보자.');
 }
 
 /** 인물 카드(openRecord) 또는 [내 정보](openStats)를 열었을 때 ② 인연 튜토리얼 완료 판정 */
@@ -499,7 +499,7 @@ export function onCh6BondViewed(who?: Npc | Foe): boolean {
   if (P.story !== 'ch6' || P.ch6BondTut !== 'check') return false;
   if (who && (isFoeUnit(who) || !who.met)) return false;
   P.ch6BondTut = 'done';
-  say('나레이션', '[임시] 이렇게 쌓인 인연은 상대의 인물 카드와 [내 정보]에서 볼 수 있다. 인연이 깊어지면 속내를 듣거나 도움을 청할 수도 있다.');
+  say('나레이션', '이렇게 쌓인 인연은 상대의 인물 카드와 [내 정보]에서 확인한다. 인연이 깊어지면 속내를 듣거나 도움을 청할 수도 있다.');
   return true;
 }
 
@@ -513,10 +513,10 @@ function startGatherTutorial(minute: number) {
   if (P.story !== 'ch6' || P.ch6GatherTut || CB || G.paused || P.gone || G.sleeping || sleepRunning() || !P.arm) return;
   if ((P.arm.bites ?? 0) < 1) return;
   if (minute < 7 * 60 || minute >= 17 * 60) return; // 가게·장인이 문을 연 낮에만 띄운다 (학자 등장 scholarTurn과 같은 시간대)
-  say('나레이션', '[임시] 집 앞 밭만으로는 빠듯하다. 성 안 풀밭이나 성 밖에서 약초·섬유·풀을 맨손([E])으로 뜯어 의원이나 재봉사에게 팔면 닢을 벌 수 있다. 번 닢으로는 장터나 잡화점에서 먹을 것과 씨앗을 살 수 있다.');
-  choose('[임시] 채집해서 장인에게 팔고, 번 닢으로 장터나 가게에서 물건을 사 볼까?', [
-    { label: '[임시] 해 본다', fn: () => { P.ch6GatherTut = 'gather'; } },
-    { label: '[임시] 건너뛴다', fn: () => { P.ch6GatherTut = 'done'; } },
+  say('나레이션', '집 앞 밭만으로는 입에 풀칠하기 어렵다. 성 안 풀밭이나 성 밖에서 약초·섬유·풀을 맨손([E])으로 뜯어 의원이나 재봉사에게 팔면 닢이 손에 들어온다. 번 닢으로는 장터나 잡화점에서 먹을 것과 씨앗을 살 수 있다.');
+  choose('채집해 장인에게 팔고, 그 닢으로 장터나 가게에서 물건을 사 볼까.', [
+    { label: '해 본다', fn: () => { P.ch6GatherTut = 'gather'; } },
+    { label: '건너뛴다', fn: () => { P.ch6GatherTut = 'done'; } },
   ], '나레이션');
 }
 
@@ -524,21 +524,21 @@ function startGatherTutorial(minute: number) {
 export function onCh6GatherDone() {
   if (P.story !== 'ch6' || P.ch6GatherTut !== 'gather') return;
   P.ch6GatherTut = 'sell';
-  log('[임시] 채집을 마쳤다. 이제 의원에게 [약초를 판다]나 재봉사에게 [섬유·풀을 판다]로 팔아 닢을 받아 보자.');
+  log('채집을 마쳤다. 이제 의원에게 [약초를 판다]나 재봉사에게 [섬유·풀을 판다]로 팔아 닢을 받아 보자.');
 }
 
 /** 2단계 장인에게 팔기 완료 (player/gathering.ts sellGathered) */
 export function onCh6GatherSold() {
   if (P.story !== 'ch6' || P.ch6GatherTut !== 'sell') return;
   P.ch6GatherTut = 'buy';
-  log('[임시] 장인에게 팔아 닢을 받았다. 이제 장터 상인이나 잡화점에서 물건을 하나 사 보자.');
+  log('장인에게 팔아 닢을 받았다. 이제 장터 상인이나 잡화점에서 물건을 하나 사 보자.');
 }
 
 /** 3단계 장터·가게에서 사기 완료 (ui/storePanel.ts executeEntryTrade) */
 export function onCh6StoreBought(): boolean {
   if (P.story !== 'ch6' || P.ch6GatherTut !== 'buy') return false;
   P.ch6GatherTut = 'done';
-  say('나레이션', '[임시] 이렇게 채집해 장인에게 팔고 번 닢으로 장터와 가게를 오갈 수 있다. 도끼나 곡괭이를 사면 나무와 광석도 캘 수 있다.');
+  say('나레이션', '이렇게 채집해 장인에게 팔고, 번 닢으로 장터와 가게를 오갈 수 있다. 도끼나 곡괭이를 사면 나무와 광석도 캘 수 있다.');
   return true;
 }
 
@@ -554,21 +554,21 @@ export function ch6DuelTutEligible(foeId: FoeId | null): boolean {
  * 바로 싸우면 'done', 요령을 떠올리면 'active'로 두고 4줄 안내 뒤 대치 화면을 연다.
  */
 export function startDuelTutorial(openBattle: () => void) {
-  say('나레이션', '[임시] 바위산 꼭대기의 숲의 왕은 지금까지 맞선 것들과 격이 다르다.');
-  choose('[임시] 맞서기 전에 대치 전투의 요령을 떠올려 볼까?', [
+  say('나레이션', '바위산 꼭대기의 숲의 왕은 지금까지 맞선 것들과 격이 다르다.');
+  choose('맞서기 전에 대치 전투의 요령을 되짚어 볼까.', [
     {
-      label: '[임시] 요령을 떠올린다',
+      label: '요령을 떠올린다',
       fn: () => {
         P.ch6DuelTut = 'active';
-        say('나레이션', '[임시] ① 부위 노리기: 공격 기술을 고른 뒤 오른쪽 적 판의 [머리]·[왼팔]·[오른팔]·[다리] 단추를 누르면 그 부위를 노린다. 부위가 부서지면 적은 그 부위 공격을 못 쓴다.');
-        say('나레이션', '[임시] ② 긴장 다루기: 왼쪽 판의 [긴장]이 100에 차면 몸이 굳거나 흔들린다. [방어·도주]의 [숨 고르기]나 [봉 세워 막기]로 긴장을 낮출 수 있다.');
-        say('나레이션', '[임시] ③ 몸 바꾸기: [재질·기술]의 [팔을 굳혀 막기]는 다음 두 공격의 피해를 반으로 줄인다. 다만 한 번 굳힌 팔은 되돌릴 수 없다.');
-        say('나레이션', '[임시] ④ 오른팔 기술: [재질·기술]의 [분사 돌진]·[팔 내려찍기]·[분사 쏘기]·[분사 비행]은 기력 대신 [오른팔] 굶주림을 써서 거리와 흐름을 바꾼다.');
-        choose('[임시] 준비가 끝났다. 숲의 왕과 맞설까?', [{ label: '[임시] 맞선다', fn: openBattle }], '나레이션');
+        say('나레이션', '① 부위 노리기: 공격 기술을 고른 뒤 오른쪽 적 판의 [머리]·[왼팔]·[오른팔]·[다리] 단추를 누르면 그 부위를 노린다. 부위가 부서지면 적은 그 부위의 공격을 쓰지 못한다.');
+        say('나레이션', '② 긴장 다루기: 왼쪽 판의 [긴장]이 100까지 차면 몸이 굳거나 흔들린다. [방어·도주]의 [숨 고르기]나 [봉 세워 막기]로 긴장을 낮출 수 있다.');
+        say('나레이션', '③ 몸 바꾸기: [재질·기술]의 [팔을 굳혀 막기]는 다음 두 공격의 피해를 반으로 줄인다. 다만 한 번 굳힌 팔은 살로 되돌리지 못한다.');
+        say('나레이션', '④ 오른팔 기술: [재질·기술]의 [분사 돌진]·[팔 내려찍기]·[분사 쏘기]·[분사 비행]은 기력 대신 [오른팔] 굶주림을 써서 거리와 흐름을 바꾼다.');
+        choose('준비가 끝났다. 숲의 왕과 맞설까.', [{ label: '맞선다', fn: openBattle }], '나레이션');
       },
     },
     {
-      label: '[임시] 바로 싸운다',
+      label: '바로 싸운다',
       fn: () => {
         P.ch6DuelTut = 'done';
         openBattle();
@@ -591,7 +591,7 @@ export function onCh6DuelFinished(b: Battle): boolean {
   );
   if (!learned) return false;
   P.ch6DuelTut = 'done';
-  log('[임시] 숲의 왕과의 대치에서 부위 노리기·긴장 다루기·몸 바꾸기·오른팔 기술 가운데 하나를 실전에 써 보았다.');
+  log('숲의 왕과의 대치에서 부위 노리기·긴장 다루기·몸 바꾸기·오른팔 기술 가운데 하나를 실전에 써 보았다.');
   return true;
 }
 
@@ -612,10 +612,10 @@ export function startMindTutorial(minute: number) {
   const giftHint = winter
     ? '겨울이라 꽃이 시들었으니 가진 물건 가운데 하나를 주민에게 선물해 보자.'
     : '성 밖이나 풀밭에서 꺾은 꽃을 주민에게 선물해 보자.';
-  say('나레이션', `[임시] 오른팔이 가라앉은 뒤부터 마을의 하루도 다시 눈에 들어온다. 주민 둘이 나누는 대화를 가까이서 엿들으면 마을 소문을 들을 수 있고, ${giftHint} 들은 일과 마을의 큰 흐름은 [연대기] 탭에 차곡차곡 쌓인다.`);
-  choose('[임시] 마을 소문 듣기, 선물 건네기, [연대기] 열어 보기를 차례없이 하나씩 해 볼까?', [
-    { label: '[임시] 해 본다', fn: () => { P.ch6MindTut = {}; } },
-    { label: '[임시] 건너뛴다', fn: () => { P.ch6MindTut = { done: true }; } },
+  say('나레이션', `오른팔이 가라앉은 뒤로 마을의 하루도 다시 눈에 들어온다. 주민 둘이 나누는 말을 가까이서 엿들으면 마을 소문이 들려오고, ${giftHint} 들은 일과 마을의 큰 흐름은 [연대기] 탭에 차곡차곡 쌓인다.`);
+  choose('소문 듣기, 선물 건네기, [연대기] 열어 보기를 차례 없이 하나씩 해 볼까.', [
+    { label: '해 본다', fn: () => { P.ch6MindTut = {}; } },
+    { label: '건너뛴다', fn: () => { P.ch6MindTut = { done: true }; } },
   ], '나레이션');
 }
 
@@ -625,31 +625,31 @@ function completeMindStep(key: 'gossip' | 'flower' | 'chronicle', msg: string): 
   log(msg);
   if (P.ch6MindTut.gossip && P.ch6MindTut.flower && P.ch6MindTut.chronicle) {
     P.ch6MindTut.done = true;
-    say('나레이션', '[임시] 아침 소문과 엿듣기, 선물, [연대기]까지 모두 살펴보았다. 마을 사람들이 겪는 일은 이렇게 서로 이어져 흘러간다.');
+    say('나레이션', '아침 소문과 엿듣기, 선물, [연대기]까지 모두 살펴보았다. 마을 사람들이 겪는 일은 이렇게 서로 물려 흘러간다.');
   }
   return true;
 }
 
 /** ① 아침 한마디(village/npcCare.ts) 또는 엿듣기(village/rumor.ts overhearRumor)로 소문을 들었을 때 */
 export const onCh6MindGossip = () =>
-  completeMindStep('gossip', '[임시] 마을 소문을 들었다. 아침에 아는 사람 곁을 스치거나 주민끼리의 말을 엿들으면 이렇게 소식이 들어온다.');
+  completeMindStep('gossip', '마을 소문을 들었다. 아침에 아는 사람 곁을 스치거나 주민끼리 나누는 말을 엿들으면 소식이 들어온다.');
 
 /** ② 주민에게 꽃(겨울에는 아무 선물)을 건넸을 때 (player/actions.ts openGiftMenu) */
 export const onCh6MindFlower = () =>
-  completeMindStep('flower', '[임시] 주민에게 선물을 건넸다. 좋아하는 물건을 자주 챙겨 주면 인연이 더 빨리 깊어진다.');
+  completeMindStep('flower', '주민에게 선물을 건넸다. 좋아하는 물건을 자주 챙겨 주면 인연이 한결 빨리 깊어진다.');
 
 /** ③ [연대기] 창을 열었을 때 (ui/panels.ts openChronicle) */
 export const onCh6MindChronicle = () =>
-  completeMindStep('chronicle', '[임시] [연대기]를 열어 마을에 쌓인 큰일을 살펴보았다.');
+  completeMindStep('chronicle', '[연대기]를 열어 마을에 쌓인 큰일을 살펴보았다.');
 
 /** 5~8장(ch6) [목표] 튜토리얼 안내 (ui/objective.ts). 해당 없으면 null */
 export function ch6TutorialObjective(): { title: string; next: string; detail: string } | null {
   if (P.story !== 'ch6') return null;
   if (P.ch6DuelTut === 'active') {
     return {
-      title: '[임시] 숲의 왕 대치 요령 써 보기',
-      next: '[임시] 숲의 왕과 맞서 부위 노리기·긴장 다루기·오른팔 기술 중 하나를 써 본다',
-      detail: '[임시] 오른쪽 적 부위 단추, [방어·도주]의 [숨 고르기]·[봉 세워 막기], [재질·기술]의 오른팔 기술 가운데 하나를 쓰면 끝난다.',
+      title: '숲의 왕 대치 요령 쓰기',
+      next: '숲의 왕과 맞서 부위 노리기·긴장 다루기·오른팔 기술 중 하나를 써 본다',
+      detail: '오른쪽 적 부위 단추, [방어·도주]의 [숨 고르기]·[봉 세워 막기], [재질·기술]의 오른팔 기술 가운데 하나를 쓰면 끝난다.',
     };
   }
   if (P.ch6MindTut && !P.ch6MindTut.done) {
@@ -669,51 +669,51 @@ export function ch6TutorialObjective(): { title: string; next: string; detail: s
       hints.push('메뉴의 [내 정보]·[기록]·[소지품] 위 [연대기] 탭을 누른다');
     }
     return {
-      title: '[임시] 마을 소문·선물·연대기 살피기',
-      next: `[임시] 남은 일: ${left.join(', ')}`,
-      detail: `[임시] ${hints.join(' / ')}`,
+      title: '소문·선물·연대기 살피기',
+      next: `남은 일: ${left.join(', ')}`,
+      detail: `${hints.join(' / ')}`,
     };
   }
   if (P.ch6GatherTut === 'gather') {
     return {
-      title: '[임시] 맨손으로 재료 채집하기',
-      next: '[임시] 성 안이나 성 밖에서 약초·섬유·풀을 바라보고 [E]로 뜯는다',
-      detail: '[임시] 꽃은 팔 수 없다. 약초는 의원이, 섬유와 풀은 재봉사가 사 준다.',
+      title: '맨손으로 재료 채집하기',
+      next: '성 안이나 성 밖에서 약초·섬유·풀을 바라보고 [E]로 뜯는다',
+      detail: '꽃은 팔 수 없다. 약초는 의원이, 섬유와 풀은 재봉사가 사 준다.',
     };
   }
   if (P.ch6GatherTut === 'sell') {
     return {
-      title: '[임시] 장인에게 채집물 팔기',
-      next: '[임시] 의원이나 재봉사에게 말을 걸어 채집한 재료를 판다',
-      detail: '[임시] 의원에게 [약초를 판다], 재봉사에게 [섬유·풀을 판다]를 고른다.',
+      title: '장인에게 채집물 팔기',
+      next: '의원이나 재봉사에게 말을 걸어 채집한 재료를 판다',
+      detail: '의원에게 [약초를 판다], 재봉사에게 [섬유·풀을 판다]를 고른다.',
     };
   }
   if (P.ch6GatherTut === 'buy') {
     return {
-      title: '[임시] 장터나 가게에서 물건 사기',
-      next: '[임시] 장터 상인이나 잡화점에서 [사기]로 물건 하나를 산다',
-      detail: '[임시] 번 닢으로 씨앗이나 먹을 것을 살 수 있다.',
+      title: '장터나 가게에서 물건 사기',
+      next: '장터 상인이나 잡화점에서 [사기]로 물건 하나를 산다',
+      detail: '번 닢으로 씨앗이나 먹을 것을 살 수 있다.',
     };
   }
   if (P.ch6BondTut === 'talk') {
     return {
-      title: '[임시] 주민에게 말을 걸어 인연 쌓기',
-      next: '[임시] 아무 주민에게나 말을 걸어 인연을 올린다',
-      detail: '[임시] 주민을 향해 [말 걸기]를 누르면 하루 한 번 인연이 오른다.',
+      title: '주민과 말 나눠 인연 쌓기',
+      next: '아무 주민에게나 말을 걸어 인연을 올린다',
+      detail: '주민을 향해 [말 걸기]를 누르면 하루 한 번 인연이 오른다.',
     };
   }
   if (P.ch6BondTut === 'check') {
     return {
-      title: '[임시] 인연 확인하기',
-      next: '[임시] 주민을 눌러 [정보] 카드를 보거나 [내 정보]를 연다',
-      detail: '[임시] 인물 카드나 메뉴의 [내 정보] [인연] 줄에서 오른 인연을 확인할 수 있다.',
+      title: '인연 확인하기',
+      next: '주민을 눌러 [정보] 카드를 보거나 [내 정보]를 연다',
+      detail: '인물 카드나 메뉴의 [내 정보] [인연] 줄에서 오른 인연을 확인할 수 있다.',
     };
   }
   if (P.ch6WeatherTut === 'active') {
     return {
-      title: '[임시] 오늘 날씨에 맞춰 밭 돌보기',
-      next: '[임시] 집 앞 밭에서 괭이·씨앗·물뿌리개·낫 중 하나를 써 본다',
-      detail: '[임시] 왼쪽 위에서 계절과 날씨를 보고 집 앞 밭에 나가 일 한 번 해 본다.',
+      title: '날씨에 맞춰 밭 돌보기',
+      next: '집 앞 밭에서 괭이·씨앗·물뿌리개·낫 중 하나를 써 본다',
+      detail: '왼쪽 위에서 계절과 날씨를 보고 집 앞 밭에 나가 일 한 번 해 본다.',
     };
   }
   return null;

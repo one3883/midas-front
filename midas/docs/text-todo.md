@@ -5,6 +5,7 @@
 - 새 `[임시]` 문장을 코드에 넣으면 이 문서의 "남은 문장"에 한 항목을 더한다.
 - 문장을 채우면 그 항목을 "채운 문장"으로 옮기고, 코드의 `[임시]` 자리표시를 바꾼다.
 - 남은 `[임시]` 확인: `grep -rn "\[임시\]" midas/src midas/data`
+- 한꺼번에 채우기: `cd midas && node scripts/temp-text.mjs extract`로 `tmp-text/묶음-*.md`(번호·맥락·배경 설명이 붙은 목록)를 만들어 제미나이에 하나씩 붙여 넣는다. 답(`번호 | 문장` 줄)을 `tmp-text/답-1.txt`처럼 `답`으로 시작하는 파일에 저장하고 `node scripts/temp-text.mjs apply --dry`로 검사, 이상 없으면 `apply`로 코드에 넣은 뒤 `npm run check`. 같은 원문은 번호 하나로 묶여 모두 함께 바뀌고, `${…}`·`{name}` 빈칸이 원문과 다르면 그 줄은 넣지 않는다. `tmp-text/`는 git에 올리지 않는다
 
 ## 제미나이에 붙여 넣을 머리말
 
@@ -17,110 +18,114 @@
 
 ## 남은 문장
 
-- 철의 기사 셋째 시간 `prologue/ch3.ts lesson3`(그림 수업): 3단계 시연. 굳은 쇠 손(검지를 세운 손)의 검지 끝을 칼날 모양으로 빚었다가 다시 손가락으로 돌리는 나레이션 1줄(그림 `art/story/iron-hand-blade.webp`. 예전 문장은 "갈고리 모양으로 휘었다가 다시 펴진다"). 2단계 시연. 쇠 껍질이 떨어져 나가고 살과 뼈가 다시 차오르는 동안의 고통을 담담하게 보여 주는 나레이션 1줄(그림 `iron-hand-revert.webp`, 살로 되돌릴 때 가장 아프다).
-
-- 마음의 빚이 바꾼 전투 편성 `combat/combat.ts`: 중립 주민의 합류 이유를 알려 주는 전투 시작 기록과, 전투가 끝난 뒤 가장 큰 빚 기억을 원인으로 잇는 보답 연대기. 주민 이름을 넣는다.
-- 도움 기억으로 소문 막기 `village/rumor.ts withholdHostileRumor`: 곁에서 볼 수 있거나 엿들을 수 있을 때만 뜨는 짧은 반박 말풍선.
-
-- 인물 카드 `units/mood.ts THOUGHT_MOOD.helped`: 도움을 받아 고마운 기분 낱말, 도움 준 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 주민 보답 `village/repay.ts`, `village/socialDrama.ts`: 찾아가는 일과 1줄, 물건이나 돈을 건넨 연대기, 주인공이 비웠을 때 집 문 앞에 음식을 둔 연대기, 거짓 소문 반박을 한 보답의 설명. 연대기는 주는 사람·받는 사람·품목을 쓴다.
-- 주민이 남에게 준 도움 연대기 `village/lifeStories.ts recordNeighborAid`, `village/tradeEconomy.ts doctorTreatDowned`: 곡식, 4닢, 의원이 깎아 준 약값. 주는 사람과 받는 사람을 넣는다.
-
-- 상대에게 지은 빚을 풀려는 사과 `village/socialDrama.ts`: 이동 일과 1줄, 사과하는 사람의 말 1줄, 받아들이거나 물리치는 말 각 1줄. 수락·거절 연대기 각 1줄도 필요하며, 사과하는 사람과 받는 사람의 이름을 넣는다. 몸싸움 이외의 출처에도 맞는 말을 쓴다.
-- 인물 카드 `units/mood.ts THOUGHT_MOOD.brawl`: 몸싸움의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.injury`: 싸워 다친 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.kinBrawl`: 식구가 몸싸움한 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.apology`: 사과를 받은 뒤의 기분 낱말, 사과한 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.reconcile`: 화해한 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.revengeDone`: 앙갚음으로 분을 푼 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.fear`: 앙갚음하러 갔다가 다친 뒤의 겁을 나타내는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.oldGrudge`: 묵은 원한을 나타내는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.remorse`: 몸싸움·부풀린 소문·도둑질 적발·굶는 친구의 부탁 거절 뒤 공통으로 뉘우치는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.apologyRejected`: 사과를 거절당한 사람이 느끼는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-
-- 도둑이 들키지 않고 돌아간 뒤의 피해 연대기 `village/economy.ts storeAtHomeSpot`: 누가 훔쳤는지 밝히지 않고 피해 집 호칭과 건물 이름을 전한다. 식구 대화와 아침 소식에도 쓰이는 한 문장.
-- 집안 도움 대화 `player/actions.ts openHouseholdHelp`: 한 끼 거른 집의 짧은 형편 설명과 도둑질 피해 집에 기존 20닢을 보태는 선택지.
-- 집안 도움 연대기 4줄 `village/gifts.ts giveGift`, `player/actions.ts openHouseholdHelp`: 먹을 것(품목 이름), 보온석 대납, 굶는 집에 20닢, 도둑질 피해 집에 20닢. 주인공과 받는 식구의 이름이 들어간다. 도둑질 피해 도움 줄은 인연 기억과 즉시 기록에도 쓰인다.
-
-- 쇠뇌 팔·화포 팔 기술 설명 `battle/engine.ts HERO_SKILLS` (`limbBolt`·`limbCannon` `desc`): 지금 자리표시 "원거리 화살 한 발, 쏜 뒤 한 턴 장전" / "앞 범위를 터뜨린다. 소리가 커서 둘레가 알아챈다". 다른 기술 설명처럼 한 문장, 마침표로 끝.
-- 대치 전투에서 팔 의수 공격을 못 쓰는 이유 `battle/engine.ts heroActions` (버튼 아래 짧은 말 4개): 의수가 부서졌을 때 / 내구도가 0이라 멈췄을 때 / 화살·화약이 없을 때 / 쏜 바로 다음 차례(장전 중)
-- 대치 전투 중 의수가 다 닳아 멈출 때 외침 `battle/engine.ts` (`call`, 나쁜 일): "의수가 닳아 멈췄다"
-- 쇠갈고리 팔 기술 설명 `battle/engine.ts HERO_SKILLS.limbHook` `desc`: 지금 자리표시 "한 걸음 떨어진 맨 앞 적에 갈고리를 걸어 서로 붙는다"
-- 대치 전투에서 갈고리를 못 거는 이유 `battle/engine.ts heroActions`: 노린 적이 맨 앞(1번 칸)이 아닐 때 (짧은 말)
-- 대치 전투 방패 팔 외침 `battle/engine.ts damageHero` (`call`, 좋은 일): 방패를 낀 자리를 맞아 통째로 막았을 때
-- 지도 전투 갈고리 기록 `combat/combat.ts pullIn` 2줄: 건 상대가 끌려올 때 (`{name}`) / 상대가 무거워 주인공이 끌려갈 때 (`{name}`·상대 이름)
-- 지도 전투 방패 팔 기록 `combat/combat.ts applyDmg`: 방패를 낀 자리(`{part}`)를 맞아 살이 다치지 않았을 때
-- 농부 동료 기술 이름·설명 `battle/fighters.ts farmer.labels` 4개: 괭이 휘두르기(가까운 부위를 찍는다) / 괭이 내려찍기(어깨 위로 들어 힘껏 내려찍는다, 기력이 많이 들고 잘 빗나간다). 흙꾼의 삽 문장과 같은 꼴
-- 화포 소리 기록 `combat/limbArms.ts cannonNoise` 2줄: 둘레 12칸 안의 잠든 짐승·사람이 깨어 이쪽을 볼 때 / 깬 것이 없을 때(소리만 퍼짐)
-- 대치 전투 마을 사람 적 프로필 `battle/foes.ts personFoe.texts`: `win`·`subdued`·`calmTalk`·`fled`·`fleeRun`·`fleeFail`·`stunned`·`approach`·`approachTell`·`rest`·`talkNo`·`backoff`·`broke`(`head`/`larm`/`rarm`/`legs`)
-- 대치 전투 마을 사람 적 기술 `battle/engine.ts`: `KING_MOVES` (`pSlash`~`pBite` 11개 `tell`), `OPENING_MOVES` (`pCleave`·`pStone`의 `act`/`whiff`/`gap`), `kingTurn` (`pSlash`·`pThrust`·`pLunge`·`pSpear`·`pBow`·`pBracelet`·`pWand`·`pFrost`·`pBite` 행동 줄), `damageKing` 문턱 버티기 알람(`{name} 버텼다`), `heroActions` `surrender` 사람 적 설명
-- 대치 전투 끝 카드(마을 사람) `battle/view.ts OUTCOME.person` & `showEnd`: `title` 4개(`win`/`subdued`/`calm`/`fled`), `world` 4줄, `arena` 4줄, `showEnd` 내 `foe.person` `surrender`/`bond`/`gearEnd`/`deal` 줄
-- 마을 사람과 대치 시작·생포 기록 `combat/duel.ts`: `startDuel` `opening.person` 1줄, `applyPerson` 힘 조절 기절 제압 1줄
-- 치료비 대납 뒤 기억 `data/dialogue/care.json callback.injuryAid` 4줄 정도: 몸싸움으로 다쳐 누웠을 때 주인공이 치료비를 대신 내 줬고, 2~5일 뒤 다 나아 일하러 나온 그 사람이 먼저 꺼내는 말. `{days}`(며칠 전)를 쓰는 줄과 안 쓰는 줄을 섞는다. 같은 묶음의 `revived`·`moneyHelp` 줄과 같은 꼴
-- 몸싸움 소문에 붙는 다친 사람 `village/socialDrama.ts playConflict` (`hurtNote`): 소문 끝에 붙는 한마디. 다친 사람이 한 명(`{name}`)일 때와 둘(`{name}`·`{other}`)일 때. 예: "…{name}은 얻어맞고 집에 누웠다더라."
-- 프롤로그 새 3장(코드 4장) 소문·기록창 튜토리얼 `prologue/ch4.ts startRumorTutorial`·`onRumorLogViewed`, `ui/objective.ts`: 심판 날 금광인 등록 직후 구경꾼 수군거림을 들은 뒤 기록창 `[소문]` 탭을 열어 보게 하는 안내(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `[목표]` 제목·안내 2줄). 현재 `[임시]` 문장:
-  - `prologue/ch4.ts startRumorTutorial`: `[임시] 방금 들은 수군거림이 소문으로 남았다. 메뉴의 [기록]을 열고 위쪽 [소문]을 누르면 들은 소문만 따로 모아 볼 수 있다.`
-  - `prologue/ch4.ts startRumorTutorial`: `[임시] 기록창에서 방금 들은 소문을 찾아볼까?` / `[임시] 기록창에서 찾아본다` / `[임시] 건너뛴다`
-  - `prologue/ch4.ts onRumorLogViewed`: `[임시] 들은 소문은 이렇게 기록창의 [소문]에 모인다. 저녁 일곱 시 전까지 마을을 둘러보거나 집으로 돌아가면 된다.`
-  - `ui/objective.ts mainGoal`: `[임시] 기록창에서 소문 확인` / `[임시] 메뉴의 [기록]에서 [소문]을 눌러 방금 들은 소문을 본다`
-- 프롤로그 새 2장(코드 3장) 인물 고르기·인물 카드 튜토리얼 `prologue/ch3.ts startCardTutorial`·`onClassCardOpened`, `ui/objective.ts`: 첫째 시간 끝 쉬는 시간에 교실 안 반 친구를 눌러 고른 뒤 `[정보]`로 인물 카드를 열어 보게 하는 안내(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `[목표]` 제목·안내·상세 3줄). 현재 `[임시]` 문장:
-  - `prologue/ch3.ts startCardTutorial`: `[임시] 쉬는 시간이다. 교실 안의 반 친구를 한 번 눌러 고른 뒤, 화면 왼쪽 위 정보 상자의 [정보]를 누르면 그 사람의 인물 카드를 볼 수 있다.`
-  - `prologue/ch3.ts startCardTutorial`: `[임시] 반 친구의 인물 카드를 열어 볼까?` / `[임시] 열어 본다` / `[임시] 건너뛴다`
-  - `prologue/ch3.ts onClassCardOpened`: `[임시] 이렇게 인물의 재질과 사이, 겪은 일을 카드에서 볼 수 있다. 이제 교실 앞 철의 기사에게 말을 걸면 둘째 시간이 시작된다.`
-  - `ui/objective.ts mainGoal`: `[임시] 반 친구의 인물 카드 보기` / `[임시] 교실 안 반 친구를 누른 뒤 왼쪽 위 [정보]를 누른다` / `[임시] 바로 둘째 시간을 들으려면 철의 기사에게 말을 건다.`
-- 프롤로그 새 5장(코드 6장) ① 날씨·계절, ② 인연 튜토리얼 `prologue/ch6.ts`, `ui/objective.ts`: 둘째 날 아침 왼쪽 위 계절·날씨 HUD 확인과 집 앞 밭일(`나레이션` 2줄(완료 시 날씨별 2갈래), `choose` 질문 1줄 + 선택지 2개, `[목표]` 3줄), 방문 뒤 인연 상승과 카드·`[내 정보]` 확인(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `log` 1줄, `[목표]` 6줄). 현재 `[임시]` 문장:
-  - `prologue/ch6.ts startWeatherTutorial`: `[임시] 오늘 아침 계절은 {s}, 날씨는 {w}다. 왼쪽 위에서 계절과 날씨를 늘 볼 수 있다. 비나 폭풍이 오면 밭 고랑이 저절로 젖어 우물물을 주지 않아도 되고, 계절이 바뀌면 철 지난 덜 자란 작물은 말라 죽는다.`
-  - `prologue/ch6.ts startWeatherTutorial`: `[임시] 오늘 날씨에 맞춰 집 앞 밭에서 일을 한 번 해 볼까?` / `[임시] 밭에서 해 본다` / `[임시] 건너뛴다`
-  - `prologue/ch6.ts onCh6WeatherFarm`: `[임시] 비가 오는 날엔 고랑이 빗물에 젖어 우물물을 따로 주지 않아도 된다.` / `[임시] 마른 날엔 집 앞 우물에서 물을 길어 줘야 자정마다 자란다. 계절이 바뀌기 전에 익은 작물부터 거두자.`
-  - `prologue/ch6.ts onCh6VisitEnded`: `[임시] 방금처럼 행동이나 대화가 쌓이면 사람과의 인연이 바뀐다. 아무 주민에게나 하루에 한 번 말을 걸어 인연을 조금씩 쌓을 수 있다.`
-  - `prologue/ch6.ts onCh6VisitEnded`: `[임시] 주민에게 말을 걸어 인연이 오른 뒤, 인물 카드나 [내 정보]에서 확인해 볼까?` / `[임시] 확인해 본다` / `[임시] 건너뛴다`
-  - `prologue/ch6.ts onCh6BondTalk`: `[임시] 인연이 올랐다. 이제 그 사람의 [정보] 카드나 메뉴의 [내 정보]에서 [인연]을 열어 보자.`
-  - `prologue/ch6.ts onCh6BondViewed`: `[임시] 이렇게 쌓인 인연은 상대의 인물 카드와 [내 정보]에서 볼 수 있다. 인연이 깊어지면 속내를 듣거나 도움을 청할 수도 있다.`
-  - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 오늘 날씨에 맞춰 밭 돌보기` / `[임시] 집 앞 밭에서 괭이·씨앗·물뿌리개·낫 중 하나를 써 본다` / `[임시] 왼쪽 위에서 계절과 날씨를 보고 집 앞 밭에 나가 일 한 번 해 본다.`
-  - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 주민에게 말을 걸어 인연 쌓기` / `[임시] 아무 주민에게나 말을 걸어 인연을 올린다` / `[임시] 주민을 향해 [말 걸기]를 누르면 하루 한 번 인연이 오른다.`
-  - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 인연 확인하기` / `[임시] 주민을 눌러 [정보] 카드를 보거나 [내 정보]를 연다` / `[임시] 인물 카드나 메뉴의 [내 정보] [인연] 줄에서 오른 인연을 확인할 수 있다.`
-- 프롤로그 새 6장(코드 6장 전반) 채집 → 장인 판매 → 닢 → 장터 튜토리얼 `prologue/ch6.ts`, `ui/objective.ts`: 오른팔이 살을 갉기 시작한 뒤(`P.arm.bites >= 1`) 맨손 채집 → 장인 판매 → 장터/가게 구매 흐름 안내(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `log` 2줄, `[목표]` 9줄). 현재 `[임시]` 문장:
-  - `prologue/ch6.ts startGatherTutorial`: `[임시] 집 앞 밭만으로는 빠듯하다. 성 안 풀밭이나 성 밖에서 약초·섬유·풀을 맨손([E])으로 뜯어 의원이나 재봉사에게 팔면 닢을 벌 수 있다. 번 닢으로는 장터나 잡화점에서 먹을 것과 씨앗을 살 수 있다.`
-  - `prologue/ch6.ts startGatherTutorial`: `[임시] 채집해서 장인에게 팔고, 번 닢으로 장터나 가게에서 물건을 사 볼까?` / `[임시] 해 본다` / `[임시] 건너뛴다`
-  - `prologue/ch6.ts onCh6GatherDone`: `[임시] 채집을 마쳤다. 이제 의원에게 [약초를 판다]나 재봉사에게 [섬유·풀을 판다]로 팔아 닢을 받아 보자.`
-  - `prologue/ch6.ts onCh6GatherSold`: `[임시] 장인에게 팔아 닢을 받았다. 이제 장터 상인이나 잡화점에서 물건을 하나 사 보자.`
-  - `prologue/ch6.ts onCh6StoreBought`: `[임시] 이렇게 채집해 장인에게 팔고 번 닢으로 장터와 가게를 오갈 수 있다. 도끼나 곡괭이를 사면 나무와 광석도 캘 수 있다.`
-  - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 맨손으로 재료 채집하기` / `[임시] 성 안이나 성 밖에서 약초·섬유·풀을 바라보고 [E]로 뜯는다` / `[임시] 꽃은 팔 수 없다. 약초는 의원이, 섬유와 풀은 재봉사가 사 준다.`
-  - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 장인에게 채집물 팔기` / `[임시] 의원이나 재봉사에게 말을 걸어 채집한 재료를 판다` / `[임시] 의원에게 [약초를 판다], 재봉사에게 [섬유·풀을 판다]를 고른다.`
-  - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 장터나 가게에서 물건 사기` / `[임시] 장터 상인이나 잡화점에서 [사기]로 물건 하나를 산다` / `[임시] 번 닢으로 씨앗이나 먹을 것을 살 수 있다.`
-- 프롤로그 새 8장(코드 6장, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 `prologue/ch6.ts`, `ui/objective.ts` 및 본편 첫 제작법 `[제작]` 안내 `player/actions.ts`: 약을 먹인 다음 날 낮에 소문 엿듣기(아침 한마디 포함)·꽃 선물(겨울엔 아무 선물)·`[연대기]` 열기를 순서 없이 해 보게 하는 안내(`나레이션` 2줄(계절별 선물 구절 2갈래), `choose` 질문 1줄 + 선택지 2개, `log` 3줄, `[목표]` 3줄) + 첫 제작법 학습 시 `[제작]` 단추·`[C]` 키 안내 `log` 1줄. 현재 `[임시]` 문장:
-  - `prologue/ch6.ts startMindTutorial`: `[임시] 오른팔이 가라앉은 뒤부터 마을의 하루도 다시 눈에 들어온다. 주민 둘이 나누는 대화를 가까이서 엿들으면 마을 소문을 들을 수 있고, 성 밖이나 풀밭에서 꺾은 꽃을 주민에게 선물해 보자. (겨울: 겨울이라 꽃이 시들었으니 가진 물건 가운데 하나를 주민에게 선물해 보자.) 들은 일과 마을의 큰 흐름은 [연대기] 탭에 차곡차곡 쌓인다.`
-  - `prologue/ch6.ts startMindTutorial`: `[임시] 마을 소문 듣기, 선물 건네기, [연대기] 열어 보기를 차례없이 하나씩 해 볼까?` / `[임시] 해 본다` / `[임시] 건너뛴다`
-  - `prologue/ch6.ts onCh6MindGossip`: `[임시] 마을 소문을 들었다. 아침에 아는 사람 곁을 스치거나 주민끼리의 말을 엿들으면 이렇게 소식이 들어온다.`
-  - `prologue/ch6.ts onCh6MindFlower`: `[임시] 주민에게 선물을 건넸다. 좋아하는 물건을 자주 챙겨 주면 인연이 더 빨리 깊어진다.`
-  - `prologue/ch6.ts onCh6MindChronicle`: `[임시] [연대기]를 열어 마을에 쌓인 큰일을 살펴보았다.`
-  - `prologue/ch6.ts completeMindStep`: `[임시] 아침 소문과 엿듣기, 선물, [연대기]까지 모두 살펴보았다. 마을 사람들이 겪는 일은 이렇게 서로 이어져 흘러간다.`
-  - `prologue/ch6.ts ch6TutorialObjective`: `[임시] 마을 소문·선물·연대기 살피기` / `[임시] 남은 일: {left}` / `[임시] {hints}`
-  - `player/actions.ts learnRecipe`: `[임시] 첫 제작법을 배웠다. 소지품의 [제작] 단추나 [C] 키로 배운 물건을 만들 수 있다.`
-- 프롤로그 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼 `prologue/ch6.ts startDuelTutorial`·`onCh6DuelFinished`·`ch6TutorialObjective`: 숲의 왕 첫 대치 직전 요령 안내(`나레이션` 5줄, `choose` 질문 2줄 + 선택지 3개, 완료 `log` 1줄, `[목표]` 3줄). 현재 `[임시]` 문장:
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] 바위산 꼭대기의 숲의 왕은 지금까지 맞선 것들과 격이 다르다.`
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] 맞서기 전에 대치 전투의 요령을 떠올려 볼까?` / `[임시] 요령을 떠올린다` / `[임시] 바로 싸운다`
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] ① 부위 노리기: 공격 기술을 고른 뒤 오른쪽 적 판의 [머리]·[왼팔]·[오른팔]·[다리] 단추를 누르면 그 부위를 노린다. 부위가 부서지면 적은 그 부위 공격을 못 쓴다.`
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] ② 긴장 다루기: 왼쪽 판의 [긴장]이 100에 차면 몸이 굳거나 흔들린다. [방어·도주]의 [숨 고르기]나 [봉 세워 막기]로 긴장을 낮출 수 있다.`
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] ③ 몸 바꾸기: [재질·기술]의 [팔을 굳혀 막기]는 다음 두 공격의 피해를 반으로 줄인다. 다만 한 번 굳힌 팔은 되돌릴 수 없다.`
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] ④ 오른팔 기술: [재질·기술]의 [분사 돌진]·[팔 내려찍기]·[분사 쏘기]·[분사 비행]은 기력 대신 [오른팔] 굶주림을 써서 거리와 흐름을 바꾼다.`
-  - `prologue/ch6.ts startDuelTutorial`: `[임시] 준비가 끝났다. 숲의 왕과 맞설까?` / `[임시] 맞선다`
-  - `prologue/ch6.ts onCh6DuelFinished`: `[임시] 숲의 왕과의 대치에서 부위 노리기·긴장 다루기·몸 바꾸기·오른팔 기술 가운데 하나를 실전에 써 보았다.`
-  - `prologue/ch6.ts ch6TutorialObjective`: `[임시] 숲의 왕 대치 요령 써 보기` / `[임시] 숲의 왕과 맞서 부위 노리기·긴장 다루기·오른팔 기술 중 하나를 써 본다` / `[임시] 오른쪽 적 부위 단추, [방어·도주]의 [숨 고르기]·[봉 세워 막기], [재질·기술]의 오른팔 기술 가운데 하나를 쓰면 끝난다.`
-- 프롤로그 새 1장(코드 2장, 16세 골목 싸움) 대치 전투 기본 안내·전용 프로필·버팀 끝 카드 `prologue/ch1.ts`, `battle/engine.ts`, `battle/fighters.ts`, `battle/view.ts`: 기존 `say('조작', …)`을 대체하는 기본 안내(`나레이션` 4줄, `choose` 질문 2줄 + 선택지 2개, 완료 `log` 1줄), `alleyYouth`/`alleyThug`/`throwStone` 설명·부제목, 5라운드 버팀 끝 카드 제목·설명. 현재 `[임시]` 문장:
-  - `prologue/ch1.ts chapter2`: `[임시] 아직 아무것도 바꾸지 못한다. 주먹질과 돌 던지기, 숨 고르기와 도망치기뿐이다. 쓰러져도 죽지는 않는다.`
-  - `prologue/ch1.ts chapter2`: `[임시] 사내 하나가 돌아본다. “꼬맹이는 꺼져.” 싸움 전에 대치 화면 보는 법을 짧게 알아둘까?` / `[임시] 안내 보기` / `[임시] 바로 싸우기`
-  - `prologue/ch1.ts chapter2`: `[임시] 아래 가운데 기술 칸에서 [주먹질]·[돌 던지기]·[숨 고르기]·[도망치기]를 골라 실행한다.`
-  - `prologue/ch1.ts chapter2`: `[임시] 상대와의 거리는 [붙음]·[한 걸음]·[멀리] 세 칸이다. [다가가기]로 붙어 [주먹질]을 하거나, 떨어져서 [돌 던지기]를 쓸 수 있다.`
-  - `prologue/ch1.ts chapter2`: `[임시] [물러서기]로 [멀리]까지 물러나면 [도망치기]를 쓸 수 있고, 5라운드를 버티거나 쓰러져도 죽지 않고 이야기가 이어진다.`
-  - `prologue/ch1.ts chapter2`: `[임시] 사내 둘이 성큼 다가선다.`
-  - `prologue/ch1.ts fight2`: `[임시] 뒷골목 사내 · 사람` / `[임시] 사내들이 숨을 몰아쉰다. 끝까지 버텨 냈다.` / `[임시] 첫 대치 전투에서 직접 행동을 골라 치러 보았다.`
-  - `battle/engine.ts HERO_SKILLS.throwStone`: `[임시] 발밑의 돌을 주워 떨어진 상대에게 던진다.`
-  - `battle/engine.ts advance`: `[임시] 끝까지 버텨 냈다.`
-  - `battle/fighters.ts alleyYouth`·`alleyThug`: `[임시] 붙어서 주먹을 내지른다.` / `[임시] 주먹과 몽둥이로 거칠게 휘두른다.`
-  - `battle/view.ts battleEndCopy`: `[임시] 끝까지 버텨 냈다` / `[임시] 사내들이 숨을 몰아쉬며 멈칫한다.`
+(없음. 2026-12-15에 225개를 모두 채웠다. 새 `[임시]` 문장을 넣으면 여기에 항목을 더한다.)
 
 ## 채운 문장
+
+- 2026-12-15 한꺼번에 채움(`scripts/temp-text.mjs`, 제미나이 답 225개, 코드 239곳). 아래는 그때 남아 있던 항목들이다. 변수 뒤 조사가 틀어지는 곳은 고쳐 넣었다(이웃 도움·보답 연대기는 `${item} 한 몫`, 대치 끝 카드 항복·호소 제목은 `J()`, 날씨 튜토리얼은 `날씨는 ${w}.`). 옛 자리표시 문구를 확인하던 테스트 넷은 같은 뜻을 새 문장으로 확인하게 고쳤다.
+
+  - 철의 기사 셋째 시간 `prologue/ch3.ts lesson3`(그림 수업): 3단계 시연. 굳은 쇠 손(검지를 세운 손)의 검지 끝을 칼날 모양으로 빚었다가 다시 손가락으로 돌리는 나레이션 1줄(그림 `art/story/iron-hand-blade.webp`. 예전 문장은 "갈고리 모양으로 휘었다가 다시 펴진다"). 2단계 시연. 쇠 껍질이 떨어져 나가고 살과 뼈가 다시 차오르는 동안의 고통을 담담하게 보여 주는 나레이션 1줄(그림 `iron-hand-revert.webp`, 살로 되돌릴 때 가장 아프다).
+
+  - 마음의 빚이 바꾼 전투 편성 `combat/combat.ts`: 중립 주민의 합류 이유를 알려 주는 전투 시작 기록과, 전투가 끝난 뒤 가장 큰 빚 기억을 원인으로 잇는 보답 연대기. 주민 이름을 넣는다.
+  - 도움 기억으로 소문 막기 `village/rumor.ts withholdHostileRumor`: 곁에서 볼 수 있거나 엿들을 수 있을 때만 뜨는 짧은 반박 말풍선.
+
+  - 인물 카드 `units/mood.ts THOUGHT_MOOD.helped`: 도움을 받아 고마운 기분 낱말, 도움 준 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 주민 보답 `village/repay.ts`, `village/socialDrama.ts`: 찾아가는 일과 1줄, 물건이나 돈을 건넨 연대기, 주인공이 비웠을 때 집 문 앞에 음식을 둔 연대기, 거짓 소문 반박을 한 보답의 설명. 연대기는 주는 사람·받는 사람·품목을 쓴다.
+  - 주민이 남에게 준 도움 연대기 `village/lifeStories.ts recordNeighborAid`, `village/tradeEconomy.ts doctorTreatDowned`: 곡식, 4닢, 의원이 깎아 준 약값. 주는 사람과 받는 사람을 넣는다.
+
+  - 상대에게 지은 빚을 풀려는 사과 `village/socialDrama.ts`: 이동 일과 1줄, 사과하는 사람의 말 1줄, 받아들이거나 물리치는 말 각 1줄. 수락·거절 연대기 각 1줄도 필요하며, 사과하는 사람과 받는 사람의 이름을 넣는다. 몸싸움 이외의 출처에도 맞는 말을 쓴다.
+  - 인물 카드 `units/mood.ts THOUGHT_MOOD.brawl`: 몸싸움의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.injury`: 싸워 다친 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.kinBrawl`: 식구가 몸싸움한 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.apology`: 사과를 받은 뒤의 기분 낱말, 사과한 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.reconcile`: 화해한 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.revengeDone`: 앙갚음으로 분을 푼 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.fear`: 앙갚음하러 갔다가 다친 뒤의 겁을 나타내는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.oldGrudge`: 묵은 원한을 나타내는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.remorse`: 몸싸움·부풀린 소문·도둑질 적발·굶는 친구의 부탁 거절 뒤 공통으로 뉘우치는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+  - 인물 카드 `THOUGHT_MOOD.apologyRejected`: 사과를 거절당한 사람이 느끼는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+
+  - 도둑이 들키지 않고 돌아간 뒤의 피해 연대기 `village/economy.ts storeAtHomeSpot`: 누가 훔쳤는지 밝히지 않고 피해 집 호칭과 건물 이름을 전한다. 식구 대화와 아침 소식에도 쓰이는 한 문장.
+  - 집안 도움 대화 `player/actions.ts openHouseholdHelp`: 한 끼 거른 집의 짧은 형편 설명과 도둑질 피해 집에 기존 20닢을 보태는 선택지.
+  - 집안 도움 연대기 4줄 `village/gifts.ts giveGift`, `player/actions.ts openHouseholdHelp`: 먹을 것(품목 이름), 보온석 대납, 굶는 집에 20닢, 도둑질 피해 집에 20닢. 주인공과 받는 식구의 이름이 들어간다. 도둑질 피해 도움 줄은 인연 기억과 즉시 기록에도 쓰인다.
+
+  - 쇠뇌 팔·화포 팔 기술 설명 `battle/engine.ts HERO_SKILLS` (`limbBolt`·`limbCannon` `desc`): 지금 자리표시 "원거리 화살 한 발, 쏜 뒤 한 턴 장전" / "앞 범위를 터뜨린다. 소리가 커서 둘레가 알아챈다". 다른 기술 설명처럼 한 문장, 마침표로 끝.
+  - 대치 전투에서 팔 의수 공격을 못 쓰는 이유 `battle/engine.ts heroActions` (버튼 아래 짧은 말 4개): 의수가 부서졌을 때 / 내구도가 0이라 멈췄을 때 / 화살·화약이 없을 때 / 쏜 바로 다음 차례(장전 중)
+  - 대치 전투 중 의수가 다 닳아 멈출 때 외침 `battle/engine.ts` (`call`, 나쁜 일): "의수가 닳아 멈췄다"
+  - 쇠갈고리 팔 기술 설명 `battle/engine.ts HERO_SKILLS.limbHook` `desc`: 지금 자리표시 "한 걸음 떨어진 맨 앞 적에 갈고리를 걸어 서로 붙는다"
+  - 대치 전투에서 갈고리를 못 거는 이유 `battle/engine.ts heroActions`: 노린 적이 맨 앞(1번 칸)이 아닐 때 (짧은 말)
+  - 대치 전투 방패 팔 외침 `battle/engine.ts damageHero` (`call`, 좋은 일): 방패를 낀 자리를 맞아 통째로 막았을 때
+  - 지도 전투 갈고리 기록 `combat/combat.ts pullIn` 2줄: 건 상대가 끌려올 때 (`{name}`) / 상대가 무거워 주인공이 끌려갈 때 (`{name}`·상대 이름)
+  - 지도 전투 방패 팔 기록 `combat/combat.ts applyDmg`: 방패를 낀 자리(`{part}`)를 맞아 살이 다치지 않았을 때
+  - 농부 동료 기술 이름·설명 `battle/fighters.ts farmer.labels` 4개: 괭이 휘두르기(가까운 부위를 찍는다) / 괭이 내려찍기(어깨 위로 들어 힘껏 내려찍는다, 기력이 많이 들고 잘 빗나간다). 흙꾼의 삽 문장과 같은 꼴
+  - 화포 소리 기록 `combat/limbArms.ts cannonNoise` 2줄: 둘레 12칸 안의 잠든 짐승·사람이 깨어 이쪽을 볼 때 / 깬 것이 없을 때(소리만 퍼짐)
+  - 대치 전투 마을 사람 적 프로필 `battle/foes.ts personFoe.texts`: `win`·`subdued`·`calmTalk`·`fled`·`fleeRun`·`fleeFail`·`stunned`·`approach`·`approachTell`·`rest`·`talkNo`·`backoff`·`broke`(`head`/`larm`/`rarm`/`legs`)
+  - 대치 전투 마을 사람 적 기술 `battle/engine.ts`: `KING_MOVES` (`pSlash`~`pBite` 11개 `tell`), `OPENING_MOVES` (`pCleave`·`pStone`의 `act`/`whiff`/`gap`), `kingTurn` (`pSlash`·`pThrust`·`pLunge`·`pSpear`·`pBow`·`pBracelet`·`pWand`·`pFrost`·`pBite` 행동 줄), `damageKing` 문턱 버티기 알람(`{name} 버텼다`), `heroActions` `surrender` 사람 적 설명
+  - 대치 전투 끝 카드(마을 사람) `battle/view.ts OUTCOME.person` & `showEnd`: `title` 4개(`win`/`subdued`/`calm`/`fled`), `world` 4줄, `arena` 4줄, `showEnd` 내 `foe.person` `surrender`/`bond`/`gearEnd`/`deal` 줄
+  - 마을 사람과 대치 시작·생포 기록 `combat/duel.ts`: `startDuel` `opening.person` 1줄, `applyPerson` 힘 조절 기절 제압 1줄
+  - 치료비 대납 뒤 기억 `data/dialogue/care.json callback.injuryAid` 4줄 정도: 몸싸움으로 다쳐 누웠을 때 주인공이 치료비를 대신 내 줬고, 2~5일 뒤 다 나아 일하러 나온 그 사람이 먼저 꺼내는 말. `{days}`(며칠 전)를 쓰는 줄과 안 쓰는 줄을 섞는다. 같은 묶음의 `revived`·`moneyHelp` 줄과 같은 꼴
+  - 몸싸움 소문에 붙는 다친 사람 `village/socialDrama.ts playConflict` (`hurtNote`): 소문 끝에 붙는 한마디. 다친 사람이 한 명(`{name}`)일 때와 둘(`{name}`·`{other}`)일 때. 예: "…{name}은 얻어맞고 집에 누웠다더라."
+  - 프롤로그 새 3장(코드 4장) 소문·기록창 튜토리얼 `prologue/ch4.ts startRumorTutorial`·`onRumorLogViewed`, `ui/objective.ts`: 심판 날 금광인 등록 직후 구경꾼 수군거림을 들은 뒤 기록창 `[소문]` 탭을 열어 보게 하는 안내(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `[목표]` 제목·안내 2줄). 현재 `[임시]` 문장:
+    - `prologue/ch4.ts startRumorTutorial`: `[임시] 방금 들은 수군거림이 소문으로 남았다. 메뉴의 [기록]을 열고 위쪽 [소문]을 누르면 들은 소문만 따로 모아 볼 수 있다.`
+    - `prologue/ch4.ts startRumorTutorial`: `[임시] 기록창에서 방금 들은 소문을 찾아볼까?` / `[임시] 기록창에서 찾아본다` / `[임시] 건너뛴다`
+    - `prologue/ch4.ts onRumorLogViewed`: `[임시] 들은 소문은 이렇게 기록창의 [소문]에 모인다. 저녁 일곱 시 전까지 마을을 둘러보거나 집으로 돌아가면 된다.`
+    - `ui/objective.ts mainGoal`: `[임시] 기록창에서 소문 확인` / `[임시] 메뉴의 [기록]에서 [소문]을 눌러 방금 들은 소문을 본다`
+  - 프롤로그 새 2장(코드 3장) 인물 고르기·인물 카드 튜토리얼 `prologue/ch3.ts startCardTutorial`·`onClassCardOpened`, `ui/objective.ts`: 첫째 시간 끝 쉬는 시간에 교실 안 반 친구를 눌러 고른 뒤 `[정보]`로 인물 카드를 열어 보게 하는 안내(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `[목표]` 제목·안내·상세 3줄). 현재 `[임시]` 문장:
+    - `prologue/ch3.ts startCardTutorial`: `[임시] 쉬는 시간이다. 교실 안의 반 친구를 한 번 눌러 고른 뒤, 화면 왼쪽 위 정보 상자의 [정보]를 누르면 그 사람의 인물 카드를 볼 수 있다.`
+    - `prologue/ch3.ts startCardTutorial`: `[임시] 반 친구의 인물 카드를 열어 볼까?` / `[임시] 열어 본다` / `[임시] 건너뛴다`
+    - `prologue/ch3.ts onClassCardOpened`: `[임시] 이렇게 인물의 재질과 사이, 겪은 일을 카드에서 볼 수 있다. 이제 교실 앞 철의 기사에게 말을 걸면 둘째 시간이 시작된다.`
+    - `ui/objective.ts mainGoal`: `[임시] 반 친구의 인물 카드 보기` / `[임시] 교실 안 반 친구를 누른 뒤 왼쪽 위 [정보]를 누른다` / `[임시] 바로 둘째 시간을 들으려면 철의 기사에게 말을 건다.`
+  - 프롤로그 새 5장(코드 6장) ① 날씨·계절, ② 인연 튜토리얼 `prologue/ch6.ts`, `ui/objective.ts`: 둘째 날 아침 왼쪽 위 계절·날씨 HUD 확인과 집 앞 밭일(`나레이션` 2줄(완료 시 날씨별 2갈래), `choose` 질문 1줄 + 선택지 2개, `[목표]` 3줄), 방문 뒤 인연 상승과 카드·`[내 정보]` 확인(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `log` 1줄, `[목표]` 6줄). 현재 `[임시]` 문장:
+    - `prologue/ch6.ts startWeatherTutorial`: `[임시] 오늘 아침 계절은 {s}, 날씨는 {w}다. 왼쪽 위에서 계절과 날씨를 늘 볼 수 있다. 비나 폭풍이 오면 밭 고랑이 저절로 젖어 우물물을 주지 않아도 되고, 계절이 바뀌면 철 지난 덜 자란 작물은 말라 죽는다.`
+    - `prologue/ch6.ts startWeatherTutorial`: `[임시] 오늘 날씨에 맞춰 집 앞 밭에서 일을 한 번 해 볼까?` / `[임시] 밭에서 해 본다` / `[임시] 건너뛴다`
+    - `prologue/ch6.ts onCh6WeatherFarm`: `[임시] 비가 오는 날엔 고랑이 빗물에 젖어 우물물을 따로 주지 않아도 된다.` / `[임시] 마른 날엔 집 앞 우물에서 물을 길어 줘야 자정마다 자란다. 계절이 바뀌기 전에 익은 작물부터 거두자.`
+    - `prologue/ch6.ts onCh6VisitEnded`: `[임시] 방금처럼 행동이나 대화가 쌓이면 사람과의 인연이 바뀐다. 아무 주민에게나 하루에 한 번 말을 걸어 인연을 조금씩 쌓을 수 있다.`
+    - `prologue/ch6.ts onCh6VisitEnded`: `[임시] 주민에게 말을 걸어 인연이 오른 뒤, 인물 카드나 [내 정보]에서 확인해 볼까?` / `[임시] 확인해 본다` / `[임시] 건너뛴다`
+    - `prologue/ch6.ts onCh6BondTalk`: `[임시] 인연이 올랐다. 이제 그 사람의 [정보] 카드나 메뉴의 [내 정보]에서 [인연]을 열어 보자.`
+    - `prologue/ch6.ts onCh6BondViewed`: `[임시] 이렇게 쌓인 인연은 상대의 인물 카드와 [내 정보]에서 볼 수 있다. 인연이 깊어지면 속내를 듣거나 도움을 청할 수도 있다.`
+    - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 오늘 날씨에 맞춰 밭 돌보기` / `[임시] 집 앞 밭에서 괭이·씨앗·물뿌리개·낫 중 하나를 써 본다` / `[임시] 왼쪽 위에서 계절과 날씨를 보고 집 앞 밭에 나가 일 한 번 해 본다.`
+    - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 주민에게 말을 걸어 인연 쌓기` / `[임시] 아무 주민에게나 말을 걸어 인연을 올린다` / `[임시] 주민을 향해 [말 걸기]를 누르면 하루 한 번 인연이 오른다.`
+    - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 인연 확인하기` / `[임시] 주민을 눌러 [정보] 카드를 보거나 [내 정보]를 연다` / `[임시] 인물 카드나 메뉴의 [내 정보] [인연] 줄에서 오른 인연을 확인할 수 있다.`
+  - 프롤로그 새 6장(코드 6장 전반) 채집 → 장인 판매 → 닢 → 장터 튜토리얼 `prologue/ch6.ts`, `ui/objective.ts`: 오른팔이 살을 갉기 시작한 뒤(`P.arm.bites >= 1`) 맨손 채집 → 장인 판매 → 장터/가게 구매 흐름 안내(`나레이션` 2줄, `choose` 질문 1줄 + 선택지 2개, `log` 2줄, `[목표]` 9줄). 현재 `[임시]` 문장:
+    - `prologue/ch6.ts startGatherTutorial`: `[임시] 집 앞 밭만으로는 빠듯하다. 성 안 풀밭이나 성 밖에서 약초·섬유·풀을 맨손([E])으로 뜯어 의원이나 재봉사에게 팔면 닢을 벌 수 있다. 번 닢으로는 장터나 잡화점에서 먹을 것과 씨앗을 살 수 있다.`
+    - `prologue/ch6.ts startGatherTutorial`: `[임시] 채집해서 장인에게 팔고, 번 닢으로 장터나 가게에서 물건을 사 볼까?` / `[임시] 해 본다` / `[임시] 건너뛴다`
+    - `prologue/ch6.ts onCh6GatherDone`: `[임시] 채집을 마쳤다. 이제 의원에게 [약초를 판다]나 재봉사에게 [섬유·풀을 판다]로 팔아 닢을 받아 보자.`
+    - `prologue/ch6.ts onCh6GatherSold`: `[임시] 장인에게 팔아 닢을 받았다. 이제 장터 상인이나 잡화점에서 물건을 하나 사 보자.`
+    - `prologue/ch6.ts onCh6StoreBought`: `[임시] 이렇게 채집해 장인에게 팔고 번 닢으로 장터와 가게를 오갈 수 있다. 도끼나 곡괭이를 사면 나무와 광석도 캘 수 있다.`
+    - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 맨손으로 재료 채집하기` / `[임시] 성 안이나 성 밖에서 약초·섬유·풀을 바라보고 [E]로 뜯는다` / `[임시] 꽃은 팔 수 없다. 약초는 의원이, 섬유와 풀은 재봉사가 사 준다.`
+    - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 장인에게 채집물 팔기` / `[임시] 의원이나 재봉사에게 말을 걸어 채집한 재료를 판다` / `[임시] 의원에게 [약초를 판다], 재봉사에게 [섬유·풀을 판다]를 고른다.`
+    - `ui/objective.ts` (`ch6TutorialObjective`): `[임시] 장터나 가게에서 물건 사기` / `[임시] 장터 상인이나 잡화점에서 [사기]로 물건 하나를 산다` / `[임시] 번 닢으로 씨앗이나 먹을 것을 살 수 있다.`
+  - 프롤로그 새 8장(코드 6장, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 `prologue/ch6.ts`, `ui/objective.ts` 및 본편 첫 제작법 `[제작]` 안내 `player/actions.ts`: 약을 먹인 다음 날 낮에 소문 엿듣기(아침 한마디 포함)·꽃 선물(겨울엔 아무 선물)·`[연대기]` 열기를 순서 없이 해 보게 하는 안내(`나레이션` 2줄(계절별 선물 구절 2갈래), `choose` 질문 1줄 + 선택지 2개, `log` 3줄, `[목표]` 3줄) + 첫 제작법 학습 시 `[제작]` 단추·`[C]` 키 안내 `log` 1줄. 현재 `[임시]` 문장:
+    - `prologue/ch6.ts startMindTutorial`: `[임시] 오른팔이 가라앉은 뒤부터 마을의 하루도 다시 눈에 들어온다. 주민 둘이 나누는 대화를 가까이서 엿들으면 마을 소문을 들을 수 있고, 성 밖이나 풀밭에서 꺾은 꽃을 주민에게 선물해 보자. (겨울: 겨울이라 꽃이 시들었으니 가진 물건 가운데 하나를 주민에게 선물해 보자.) 들은 일과 마을의 큰 흐름은 [연대기] 탭에 차곡차곡 쌓인다.`
+    - `prologue/ch6.ts startMindTutorial`: `[임시] 마을 소문 듣기, 선물 건네기, [연대기] 열어 보기를 차례없이 하나씩 해 볼까?` / `[임시] 해 본다` / `[임시] 건너뛴다`
+    - `prologue/ch6.ts onCh6MindGossip`: `[임시] 마을 소문을 들었다. 아침에 아는 사람 곁을 스치거나 주민끼리의 말을 엿들으면 이렇게 소식이 들어온다.`
+    - `prologue/ch6.ts onCh6MindFlower`: `[임시] 주민에게 선물을 건넸다. 좋아하는 물건을 자주 챙겨 주면 인연이 더 빨리 깊어진다.`
+    - `prologue/ch6.ts onCh6MindChronicle`: `[임시] [연대기]를 열어 마을에 쌓인 큰일을 살펴보았다.`
+    - `prologue/ch6.ts completeMindStep`: `[임시] 아침 소문과 엿듣기, 선물, [연대기]까지 모두 살펴보았다. 마을 사람들이 겪는 일은 이렇게 서로 이어져 흘러간다.`
+    - `prologue/ch6.ts ch6TutorialObjective`: `[임시] 마을 소문·선물·연대기 살피기` / `[임시] 남은 일: {left}` / `[임시] {hints}`
+    - `player/actions.ts learnRecipe`: `[임시] 첫 제작법을 배웠다. 소지품의 [제작] 단추나 [C] 키로 배운 물건을 만들 수 있다.`
+  - 프롤로그 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼 `prologue/ch6.ts startDuelTutorial`·`onCh6DuelFinished`·`ch6TutorialObjective`: 숲의 왕 첫 대치 직전 요령 안내(`나레이션` 5줄, `choose` 질문 2줄 + 선택지 3개, 완료 `log` 1줄, `[목표]` 3줄). 현재 `[임시]` 문장:
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] 바위산 꼭대기의 숲의 왕은 지금까지 맞선 것들과 격이 다르다.`
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] 맞서기 전에 대치 전투의 요령을 떠올려 볼까?` / `[임시] 요령을 떠올린다` / `[임시] 바로 싸운다`
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] ① 부위 노리기: 공격 기술을 고른 뒤 오른쪽 적 판의 [머리]·[왼팔]·[오른팔]·[다리] 단추를 누르면 그 부위를 노린다. 부위가 부서지면 적은 그 부위 공격을 못 쓴다.`
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] ② 긴장 다루기: 왼쪽 판의 [긴장]이 100에 차면 몸이 굳거나 흔들린다. [방어·도주]의 [숨 고르기]나 [봉 세워 막기]로 긴장을 낮출 수 있다.`
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] ③ 몸 바꾸기: [재질·기술]의 [팔을 굳혀 막기]는 다음 두 공격의 피해를 반으로 줄인다. 다만 한 번 굳힌 팔은 되돌릴 수 없다.`
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] ④ 오른팔 기술: [재질·기술]의 [분사 돌진]·[팔 내려찍기]·[분사 쏘기]·[분사 비행]은 기력 대신 [오른팔] 굶주림을 써서 거리와 흐름을 바꾼다.`
+    - `prologue/ch6.ts startDuelTutorial`: `[임시] 준비가 끝났다. 숲의 왕과 맞설까?` / `[임시] 맞선다`
+    - `prologue/ch6.ts onCh6DuelFinished`: `[임시] 숲의 왕과의 대치에서 부위 노리기·긴장 다루기·몸 바꾸기·오른팔 기술 가운데 하나를 실전에 써 보았다.`
+    - `prologue/ch6.ts ch6TutorialObjective`: `[임시] 숲의 왕 대치 요령 써 보기` / `[임시] 숲의 왕과 맞서 부위 노리기·긴장 다루기·오른팔 기술 중 하나를 써 본다` / `[임시] 오른쪽 적 부위 단추, [방어·도주]의 [숨 고르기]·[봉 세워 막기], [재질·기술]의 오른팔 기술 가운데 하나를 쓰면 끝난다.`
+  - 프롤로그 새 1장(코드 2장, 16세 골목 싸움) 대치 전투 기본 안내·전용 프로필·버팀 끝 카드 `prologue/ch1.ts`, `battle/engine.ts`, `battle/fighters.ts`, `battle/view.ts`: 기존 `say('조작', …)`을 대체하는 기본 안내(`나레이션` 4줄, `choose` 질문 2줄 + 선택지 2개, 완료 `log` 1줄), `alleyYouth`/`alleyThug`/`throwStone` 설명·부제목, 5라운드 버팀 끝 카드 제목·설명. 현재 `[임시]` 문장:
+    - `prologue/ch1.ts chapter2`: `[임시] 아직 아무것도 바꾸지 못한다. 주먹질과 돌 던지기, 숨 고르기와 도망치기뿐이다. 쓰러져도 죽지는 않는다.`
+    - `prologue/ch1.ts chapter2`: `[임시] 사내 하나가 돌아본다. “꼬맹이는 꺼져.” 싸움 전에 대치 화면 보는 법을 짧게 알아둘까?` / `[임시] 안내 보기` / `[임시] 바로 싸우기`
+    - `prologue/ch1.ts chapter2`: `[임시] 아래 가운데 기술 칸에서 [주먹질]·[돌 던지기]·[숨 고르기]·[도망치기]를 골라 실행한다.`
+    - `prologue/ch1.ts chapter2`: `[임시] 상대와의 거리는 [붙음]·[한 걸음]·[멀리] 세 칸이다. [다가가기]로 붙어 [주먹질]을 하거나, 떨어져서 [돌 던지기]를 쓸 수 있다.`
+    - `prologue/ch1.ts chapter2`: `[임시] [물러서기]로 [멀리]까지 물러나면 [도망치기]를 쓸 수 있고, 5라운드를 버티거나 쓰러져도 죽지 않고 이야기가 이어진다.`
+    - `prologue/ch1.ts chapter2`: `[임시] 사내 둘이 성큼 다가선다.`
+    - `prologue/ch1.ts fight2`: `[임시] 뒷골목 사내 · 사람` / `[임시] 사내들이 숨을 몰아쉰다. 끝까지 버텨 냈다.` / `[임시] 첫 대치 전투에서 직접 행동을 골라 치러 보았다.`
+    - `battle/engine.ts HERO_SKILLS.throwStone`: `[임시] 발밑의 돌을 주워 떨어진 상대에게 던진다.`
+    - `battle/engine.ts advance`: `[임시] 끝까지 버텨 냈다.`
+    - `battle/fighters.ts alleyYouth`·`alleyThug`: `[임시] 붙어서 주먹을 내지른다.` / `[임시] 주먹과 몽둥이로 거칠게 휘두른다.`
+    - `battle/view.ts battleEndCopy`: `[임시] 끝까지 버텨 냈다` / `[임시] 사내들이 숨을 몰아쉬며 멈칫한다.`
 
 - 부상 상태 낱말 `units/mood.ts`: "몸을 추스르고 있다"(이유: "몸싸움에서 다쳐서")
 - 부상 연대기 `village/socialDrama.ts recordBrawlInjury`: "몸싸움 끝에 {name}이 다쳐 이틀 동안 일손을 놓았다."

@@ -552,7 +552,7 @@ export function recordHouseholdHelp(home: Building, giverId: number, causeId: nu
 
 function recordNeighborAid(a: Npc, b: Npc, item: string) {
   const event = addChronicle({
-    kind: 'aid', text: `[임시] 이웃 도움 (${a.name} → ${b.name}, ${item})`,
+    kind: 'aid', text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)],
     witnessed: !P.gone && awareOf(a.x, a.y, 'sight') === 'seen',
   });

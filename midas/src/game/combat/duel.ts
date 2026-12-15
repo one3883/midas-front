@@ -533,7 +533,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
       moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
       twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
       dog: '이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.',
-      person: '[임시] 길을 막아서며 맞설 채비를 한다.',
+      person: '앞을 가로막으며 싸울 자세를 잡는다.',
     };
     const foeName = script?.personFoe?.name ?? (isFoeUnit(foe) ? foe.name : who(foe));
     log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
@@ -776,7 +776,7 @@ function applyPerson(e: FoeEnd, n: Npc, ally: Npc | null, survivors: Npc[]) {
     if (e.gearEnd) {
       log(`${J(name, '이', '가')} ${e.gearEnd === 'dew' ? '이슬을 맞고 잠든다' : e.gearEnd === 'soap' ? '힘이 빠져 주저앉는다' : '고무줄에 묶여 움직임을 멈춘다'}.`);
     } else {
-      log(`${J(name, '이', '가')} [임시] 힘을 조절한 타격에 정신을 잃고 쓰러진다. 죽이지는 않았다.`);
+      log(`${J(name, '이', '가')} 힘을 낮춘 타격에 정신을 잃고 쓰러진다. 목숨은 붙어 있다.`);
     }
     return;
   }

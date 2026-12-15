@@ -3254,7 +3254,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(injuries[0].houses, [B.indexOf(target.home)]);
   // 몸싸움 소문에 다쳐 누운 사람 이름이 붙어, 들은 주인공이 찾아갈 사람을 안다
   const brawlRumor = G.rumorFeed.find((r) => r.topic === 'brawl' && r.actorId === actor.id)!;
-  assert.ok(brawlRumor.t.includes(`다쳐 누운 사람: ${target.name}, ${actor.name}`), brawlRumor.t);
+  assert.ok(brawlRumor.t.includes(`그 일로 ${target.name}, ${actor.name} 쪽이 다쳐 누웠다`), brawlRumor.t);
 
   saveGame();
   loadGame();
@@ -3446,7 +3446,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(takeCallbackLine(patient), null, '나은 뒤에야 꺼낸다');
   const aidMins = G.mins;
   G.mins = aidCallback.after * 1440 + 9 * 60;
-  assert.ok(takeCallbackLine(patient)?.includes('치료비 대납 고마움'));
+  assert.ok(/약값|치료비/.test(takeCallbackLine(patient) ?? ''), '치료비 대납 고마움 대사(care.json callback.injuryAid)가 나와야 함');
   G.mins = aidMins;
 
   G.mins = dayOf() * 1440 + 21 * 60;
@@ -3686,7 +3686,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   hear(loss);
   G.money = 40;
   speakToSmith();
-  pick('도둑질 피해에 20닢');
+  pick('도둑 피해에 20닢');
   assert.equal(home.money, 20);
   assert.equal(G.money, 20);
   const aid = G.chronicle.at(-1)!;
@@ -3699,7 +3699,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(restoredSmith.thoughts?.some((t) => t.kind === 'helped' && t.causeId === aid.id));
   G.sel = restoredSmith;
   talk();
-  assert.ok(!frontChoiceLabels().some((line) => line.includes('도둑질 피해에 20닢')), '불러온 뒤에도 같은 피해에 거듭 내지 않는다');
+  assert.ok(!frontChoiceLabels().some((line) => line.includes('도둑 피해에 20닢')), '불러온 뒤에도 같은 피해에 거듭 내지 않는다');
   pick('그만 간다');
   const reaction = restoredSmith.callback!;
   assert.ok(reaction.after - reaction.day >= 2 && reaction.after - reaction.day <= 5);
@@ -11656,7 +11656,7 @@ function awaitWaitForMoveReset() {
   P.gone = false;
   assert.equal(spreadRumorOnMeet(n, listener), null);
   assert.equal(publicRumor.refuted?.by, n.id);
-  assert.ok(n.speech?.text.startsWith('[임시]'));
+  assert.ok(n.speech?.text, '은인에 대한 나쁜 소문을 반박하는 말풍선이 떠야 함');
   assert.deepEqual(publicRumor.heardBy, [n.id]);
   assert.equal(publicRumor.playerTrace, undefined);
   assert.equal(n.bond, bond);

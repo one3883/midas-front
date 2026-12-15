@@ -94,7 +94,7 @@ function recordRepayment(n: Npc, target: Target, sourceId: number | undefined, i
   const day = dayOf();
   const witnessed = target.id === PLAYER_ID || (!P.gone && awareOf(n.x, n.y, 'sight') === 'seen');
   const event = addChronicle({
-    kind: 'repay', text: stored ? `[임시] 문 앞에 둔 보답 (${n.name} → ${target.name}, ${item})` : `[임시] 보답 (${n.name} → ${target.name}, ${item})`,
+    kind: 'repay', text: stored ? `${n.name} 쪽에서 ${target.name} 집 문 앞에 보답으로 ${item} 한 몫을 두고 갔다.` : `${n.name} 쪽에서 ${target.name}에게 보답으로 ${item} 한 몫을 건넸다.`,
     who: target.id === PLAYER_ID ? [n.id] : [n.id, target.id],
     houses: [B.indexOf(n.home), B.indexOf(target.home)], causeId: sourceId ?? null, witnessed,
   });
@@ -167,7 +167,7 @@ export function stepPlayerRepayment(n: Npc, stepTo: (npc: Npc, cell: number) => 
   }
   if (n.key !== 'confront') n.path = [];
   n.key = 'confront';
-  n.label = '[임시] 보답하러 간다';
+  n.label = '보답하러 가는 길';
   let walked = false;
   stepTowardHouseDoor(n, P.home, (actor, cell) => {
     walked = true;

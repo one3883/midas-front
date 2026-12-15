@@ -12,6 +12,7 @@
 // - 적 무리(다키스트 던전식): 맞은편 적이 여럿이면 1번 칸부터 한 칸씩 서고, 적을 한 번 눌러 노릴 적을 고른다.
 //   발밑 판마다 체력과 다음 행동 이름이 붙고, 오른쪽 적 판과 위 예고판은 노리는 적을 보여 준다.
 //   한 마리가 쓰러지거나 물러나면 흐려져 사라지고 남은 적이 앞으로 당겨 선다.
+import { J } from '../core/korean';
 import heroIdle from '../../../art/combat/heroine-idle.png';
 import heroAttack from '../../../art/combat/heroine-attack.png';
 import manIdle from '../../../art/combat/hero/hero-m-01-idle.png';
@@ -304,19 +305,19 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
     },
   },
   person: {
-    title: { win: '[임시] 상대를 쓰러뜨렸다', subdued: '[임시] 상대를 제압했다 — 숨은 붙어 있다', calm: '[임시] 싸움을 멈췄다', fled: '[임시] 상대에게서 달아났다', lose: '쓰러졌다' },
+    title: { win: '상대를 쓰러뜨렸다', subdued: '상대를 제압했다 — 숨은 붙어 있다', calm: '싸움을 멈췄다', fled: '상대에게서 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 상대의 숨이 멎었다.',
-      subdued: '[임시] 쓰러진 상대를 어떻게 할지 고른다.',
-      calm: '[임시] 상대가 무기를 거두고 물러났다.',
-      fled: '[임시] 상대는 그 자리에 남는다.',
+      win: '상대의 숨이 멎었다.',
+      subdued: '쓰러진 상대를 어떻게 할지 고른다.',
+      calm: '상대가 손에 든 것을 거두고 물러났다.',
+      fled: '상대는 그 자리에 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 상대의 숨이 멎었다.',
-      subdued: '[임시] 놓아줄지, 초소에 알릴지, 두고 떠날지는 세계에서 고른다.',
-      calm: '[임시] 상대가 무기를 거두고 물러났다.',
-      fled: '[임시] 상대는 그 자리에 남는다.',
+      win: '상대의 숨이 멎었다.',
+      subdued: '놓아줄지, 초소에 넘길지, 두고 갈지는 밖에서 정한다.',
+      calm: '상대가 손에 든 것을 거두고 물러났다.',
+      fled: '상대는 그 자리에 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
@@ -326,26 +327,26 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
 export function battleEndCopy(b: Battle, outcome: Outcome, world: boolean): { title: string; note: string } {
   if (b.survived) {
     return {
-      title: '[임시] 끝까지 버텨 냈다',
-      note: '[임시] 사내들이 숨을 몰아쉬며 멈칫한다.',
+      title: '끝까지 버텨 냈다',
+      note: '사내들이 숨을 몰아쉬며 멈칫한다.',
     };
   }
   const deal = outcome === 'calm' ? b.peace : undefined;
   const foe = b.foe;
   const title = outcome === 'twist' ? '몸이 뒤틀렸다' : b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
-    surrender: foe.person ? `[임시] ${foe.name}이 항복했다` : '도적이 항복했다',
-    bond: foe.person ? `[임시] ${foe.name}이 호소를 받아들였다` : '도적이 호소를 받아들였다',
+    surrender: foe.person ? `${J(foe.name, '이', '가')} 무기를 거두었다` : '도적이 항복했다',
+    bond: foe.person ? `${J(foe.name, '이', '가')} 호소에 고개를 끄덕였다` : '도적이 호소를 받아들였다',
     silver: '돈을 주고 싸움을 멈췄다',
     food: '음식을 주고 싸움을 멈췄다',
     scare: `${foe.name} 겁주기에 성공했다`,
   }[deal.kind] : OUTCOME[foe.id].title[outcome];
   const note = outcome === 'twist' ? (world ? '돌아가면 뒤틀리는 몸의 고통을 견딜지 고른다.' : '팔을 굳히려다 싸움이 끝났다.')
-    : b.gearEnd ? (foe.person ? '[임시] 쓰러진 상대를 어떻게 할지 고른다.' : foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
+    : b.gearEnd ? (foe.person ? '쓰러진 상대를 어떻게 할지 고른다.' : foe.surrenders ? '쓰러진 도적을 어떻게 할지 고른다.' : '적은 그 자리에 잠든다.') : deal ? (
       deal.kind === 'silver' ? `${deal.cost}닢을 건넸다.`
         : deal.kind === 'food' ? `${deal.food.name} 한 개를 건넸다.`
         : deal.kind === 'scare' && deal.method === 'bracelet' ? '팔찌 한 개를 썼다. 짐승은 한동안 덤비지 않는다.'
         : deal.kind === 'scare' ? '횃불을 거뒀다. 짐승은 한동안 덤비지 않는다.'
-        : foe.person ? '[임시] 상대가 싸움을 멈추고 물러난다.' : '도적은 길 밖으로 물러난다.'
+        : foe.person ? '상대가 싸움을 접고 뒤로 물러난다.' : '도적은 길 밖으로 물러난다.'
     ) : OUTCOME[foe.id][world ? 'world' : 'arena'][outcome];
   return { title, note };
 }

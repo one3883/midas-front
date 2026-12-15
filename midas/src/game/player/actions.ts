@@ -456,7 +456,7 @@ function openRecipeLessons(n: Npc) {
           const res = learnRecipe(P, n, r.id);
           log(res.msg);
           if (res.ok && wasFirst) {
-            log('[임시] 첫 제작법을 배웠다. 소지품의 [제작] 단추나 [C] 키로 배운 물건을 만들 수 있다.');
+            log('첫 제작법을 익혔다. 소지품의 [제작] 단추나 [C] 키로 배운 물건을 만들 수 있다.');
           }
           say(n, r.teachLine ?? '“이렇게 하면 돼. 잘 봐 둬.”');
         },
@@ -1083,7 +1083,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
         setCallback(n, 'coldHelp');
         const aid = addChronicle({
-          kind: 'aid', text: `[임시] 보온석 대납: ${P.name} → ${n.name}`,
+          kind: 'aid', text: `${P.name} 편에서 ${n.name}네 겨울 보온석 값을 대신 치러 주었다.`,
           who: [n.id], houses: [houseIdx], causeId: cause?.id,
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
@@ -1094,7 +1094,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   }
   if (h.hunger >= 2 || loss) {
     opts.push({
-      label: loss ? '[임시] 도둑질 피해에 20닢을 보탠다' : '20닢을 쥐여준다',
+      label: loss ? '도둑 피해에 20닢을 보탠다' : '20닢을 쥐여준다',
       disabled: G.money < 20,
       fn: () => {
         if (G.money < 20 || (loss ? pendingTheftLoss(h) !== loss : h.hunger < 2)) return;
@@ -1102,8 +1102,8 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         h.money += 20;
         for (const m of family(h)) addBond(m, 15);
         const memory = loss
-          ? `[임시] 도둑질 피해에 20닢 도움: ${P.name} → ${n.name}`
-          : `[임시] 굶는 집에 20닢 도움: ${P.name} → ${n.name}`;
+          ? `${P.name} 편에서 도둑맞은 ${n.name}네에 20닢을 보태 주었다.`
+          : `${P.name} 편에서 굶주린 ${n.name}네에 20닢을 건네 급한 불을 껐다.`;
         recordPlayerBond(n, loss ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
         setCallback(n, 'moneyHelp');
         const aid = addChronicle({
@@ -1120,7 +1120,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
 
   const why = [];
   if (h.hunger >= 2) why.push('며칠째 굶고 있다.');
-  else if (h.hunger === 1) why.push('[임시] 끼니 부족.');
+  else if (h.hunger === 1) why.push('끼니가 간당간당하다.');
   if (needsWarmth) why.push('겨울 보온석 값을 못 내 추위에 떨고 있다.');
   const situation = why.length ? `${n.name}의 집은 ${why.join(' ')}` : undefined;
   n.met = true;

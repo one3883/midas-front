@@ -251,10 +251,10 @@ function lesson1b() {
  */
 function startCardTutorial() {
   if (P.story !== 'ch3' || cardTut) return;
-  say('나레이션', '[임시] 쉬는 시간이다. 교실 안의 반 친구를 한 번 눌러 고른 뒤, 화면 왼쪽 위 정보 상자의 [정보]를 누르면 그 사람의 인물 카드를 볼 수 있다.');
-  choose('[임시] 반 친구의 인물 카드를 열어 볼까?', [
-    { label: '[임시] 열어 본다', fn: () => { if (period < 2) cardTut = 'active'; } },
-    { label: '[임시] 건너뛴다', fn: () => { cardTut = 'done'; } },
+  say('나레이션', '쉬는 시간이다. 교실 안 반 친구를 한 번 눌러 고른 뒤 왼쪽 위 정보 상자의 [정보]를 누르면 인물 카드를 볼 수 있다.');
+  choose('반 친구의 인물 카드를 한 번 열어 볼까.', [
+    { label: '열어 본다', fn: () => { if (period < 2) cardTut = 'active'; } },
+    { label: '건너뛴다', fn: () => { cardTut = 'done'; } },
   ], '나레이션');
 }
 
@@ -266,7 +266,7 @@ export function onClassCardOpened(who: Npc | Foe): boolean {
   if (P.story !== 'ch3' || cardTut !== 'active') return false;
   if (isFoeUnit(who) || !G.students.includes(who)) return false;
   cardTut = 'done';
-  say('나레이션', '[임시] 이렇게 인물의 재질과 사이, 겪은 일을 카드에서 볼 수 있다. 이제 교실 앞 철의 기사에게 말을 걸면 둘째 시간이 시작된다.');
+  say('나레이션', '카드에는 그 사람의 재질과 사이, 겪은 일이 적힌다. 교실 앞 철의 기사에게 말을 걸면 둘째 시간이 시작된다.');
   return true;
 }
 
@@ -317,12 +317,12 @@ function lesson3() {
   say('철의 기사', '“1단계로 바꾼 곳은 영영 못 쓴다. 바꾼 순간의 모양 그대로 굳는다. 너희가 4년 동안 배우는 게 이거다. 한 번도 바꿔 보지 않고, 신경을 더듬는 법만.”', undefined, 'iron-hand-iron');
   note(N.s1);
   // 그림(iron-hand-blade)에 맞춰 갈고리 → 손끝 칼날로 바꾼다. 문장은 제미나이 목록(docs/text-todo.md)
-  say('나레이션', '[임시] 3단계. 굳은 쇠 손의 검지 끝이 칼날로 벼려졌다가 다시 손가락 모양으로 돌아온다.', undefined, 'iron-hand-blade');
+  say('나레이션', '셋째 단계. 굳은 쇠 손의 검지 끝이 날 선 칼날로 길게 벼려졌다가 다시 손가락 모양으로 돌아온다.', undefined, 'iron-hand-blade');
   note(N.s3);
   knightFlash();
   say('나레이션', '2단계. 쇠 손이 살로 돌아온다.', undefined, 'iron-hand-revert');
   // 살로 되돌릴 때 가장 아프다(세계관 3장 발생 메커니즘). 문장은 제미나이 목록(docs/text-todo.md)
-  say('나레이션', '[임시] 쇠 껍질이 갈라져 떨어지고 그 밑에서 살과 뼈가 다시 차오르는 동안, 철의 기사의 턱에 힘이 들어간다.', undefined, 'iron-hand-revert');
+  say('나레이션', '쇠 껍질이 갈라져 떨어지고 그 밑에서 살과 뼈가 다시 차오른다. 철의 기사가 이를 악무는 사이, 턱에 굵은 힘줄이 선다.', undefined, 'iron-hand-revert');
   say('나레이션', '그가 손가락을 구부려 보인다.', undefined, 'iron-hand-flesh');
   say('철의 기사', '“2단계는 살로 되돌리는 거다. 연방 기관에서만 가르친다. 밖에서 배우면 가르친 놈도 배운 놈도 끝이다. 쓸 만한 재질이면 공짜로 뽑혀 가고, 아니면 학비를 내야 한다. 너희 집 형편으로는 못 낸다.”');
   note(N.s2);
