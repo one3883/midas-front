@@ -40,6 +40,7 @@ import { noteRecent } from './recent';
 import { addChronicle, findHouseChronicle, findTheftCause, recentSameKind } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { createSecret } from './secrets';
+import { rememberDebt, remorseStrength } from './debtMemory';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { CROPS } from '../map/crops';
 import { awareOf } from './awareness';
@@ -397,13 +398,19 @@ function catchThief(n: Npc, v: Building | undefined) {
   reportDisturbance('theft', n.x, n.y, awareness === 'seen' ? `${J(n.name, '이', '가')} 도둑질하다 경비병에게 붙잡혔다` : heard);
   if (v) leaveAftermath(...outsideOf(v), 'repair'); // 비집고 들어가려던 문을 아침에 덧대 고친다
   const homeIdx = B.indexOf(n.home);
-  addChronicle({
+  const caught = addChronicle({
     kind: 'theft',
     text: `${J(n.name, '이', '가')} ${v ? houseName(v) + ' 집에서 ' : ''}도둑질하다 붙잡혔다.`,
     who: [n.id],
     houses: [homeIdx, v ? B.indexOf(v) : -1],
     causeId: findTheftCause(homeIdx)?.id,
   });
+  if (v) {
+    for (const victim of family(v)) {
+      const strength = remorseStrength(n, victim, caught.day);
+      if (strength) rememberDebt(n, victim.id, 'remorse', caught.day, caught.id, strength, 'theft');
+    }
+  }
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx);
   if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);
 }

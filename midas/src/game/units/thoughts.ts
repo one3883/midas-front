@@ -3,6 +3,7 @@ import type { Npc, Thought, ThoughtKind } from '../core/types';
 export const THOUGHT_LIMIT = 16;
 export const PLAYER_ID = -1;
 export const gratitudeObserver: { record?: (kind: 'combat' | 'siding' | 'rumor' | 'mediation' | 'aid') => void } = {};
+export const isDebtThought = (thought: Thought) => thought.kind === 'remorse' || thought.kind === 'helped';
 const STACK_SCALE = [1, 0.5, 0.25];
 
 export const thoughtStrength = (thought: Thought, day: number) =>
@@ -50,7 +51,7 @@ export function addThought(thoughts: readonly Thought[], thought: Thought): Thou
   return next;
 }
 
-/** 겁·뉘우침·받은 도움은 따로 센다. 보답은 도움과 원한을 합쳐 읽는다. */
+/** 뉘우침과 받은 도움을 함께 읽는 행동은 owe를 쓴다. */
 export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, day: number) {
   let sum = 0;
   let fear = 0;
@@ -87,7 +88,10 @@ export function thoughtsAbout(thoughts: readonly Thought[], targetId: number, da
       if (strength > (strongestRepair ? thoughtStrength(strongestRepair, day) : 0)) strongestRepair = thought;
     }
   }
-  return { sum, fear, strongest, grudge, repair, strongestRepair, remorse, strongestRemorse, helped, strongestHelp };
+  const strongestDebt = strongestRemorse && (!strongestHelp ||
+    thoughtStrength(strongestRemorse, day) >= thoughtStrength(strongestHelp, day)) ? strongestRemorse : strongestHelp;
+  return { sum, fear, strongest, grudge, repair, strongestRepair, remorse, strongestRemorse, helped, strongestHelp,
+    owe: remorse + helped, strongestDebt };
 }
 
 export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, days: number]> = {

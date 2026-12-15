@@ -17,14 +17,14 @@
 
 ## 남은 문장
 
-- 도움 기억이 바꾼 전투 편성 `combat/combat.ts`: 중립 주민의 합류 이유를 알려 주는 전투 시작 기록과, 전투가 끝난 뒤 처음 도움을 원인으로 잇는 보답 연대기. 주민 이름을 넣는다.
+- 마음의 빚이 바꾼 전투 편성 `combat/combat.ts`: 중립 주민의 합류 이유를 알려 주는 전투 시작 기록과, 전투가 끝난 뒤 가장 큰 빚 기억을 원인으로 잇는 보답 연대기. 주민 이름을 넣는다.
 - 도움 기억으로 소문 막기 `village/rumor.ts withholdHostileRumor`: 곁에서 볼 수 있거나 엿들을 수 있을 때만 뜨는 짧은 반박 말풍선.
 
 - 인물 카드 `units/mood.ts THOUGHT_MOOD.helped`: 도움을 받아 고마운 기분 낱말, 도움 준 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 주민 보답 `village/repay.ts`, `village/socialDrama.ts`: 찾아가는 일과 1줄, 물건이나 돈을 건넨 연대기, 주인공이 비웠을 때 집 문 앞에 음식을 둔 연대기, 거짓 소문 반박을 한 보답의 설명. 연대기는 주는 사람·받는 사람·품목을 쓴다.
 - 주민이 남에게 준 도움 연대기 `village/lifeStories.ts recordNeighborAid`, `village/tradeEconomy.ts doctorTreatDowned`: 곡식, 4닢, 의원이 깎아 준 약값. 주는 사람과 받는 사람을 넣는다.
 
-- 몸싸움 뒤 사과 `village/socialDrama.ts`: 이동 일과 1줄, 사과하는 사람의 말 1줄, 받아들이거나 물리치는 말 각 1줄. 수락·거절 연대기 각 1줄도 필요하며, 사과하는 사람과 받는 사람의 이름을 넣는다.
+- 상대에게 지은 빚을 풀려는 사과 `village/socialDrama.ts`: 이동 일과 1줄, 사과하는 사람의 말 1줄, 받아들이거나 물리치는 말 각 1줄. 수락·거절 연대기 각 1줄도 필요하며, 사과하는 사람과 받는 사람의 이름을 넣는다. 몸싸움 이외의 출처에도 맞는 말을 쓴다.
 - 인물 카드 `units/mood.ts THOUGHT_MOOD.brawl`: 몸싸움의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 인물 카드 `THOUGHT_MOOD.injury`: 싸워 다친 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 인물 카드 `THOUGHT_MOOD.kinBrawl`: 식구가 몸싸움한 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
@@ -33,7 +33,7 @@
 - 인물 카드 `THOUGHT_MOOD.revengeDone`: 앙갚음으로 분을 푼 뒤의 기분 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 인물 카드 `THOUGHT_MOOD.fear`: 앙갚음하러 갔다가 다친 뒤의 겁을 나타내는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 인물 카드 `THOUGHT_MOOD.oldGrudge`: 묵은 원한을 나타내는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
-- 인물 카드 `THOUGHT_MOOD.remorse`: 먼저 손댄 사람이 뒤늦게 뉘우치는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
+- 인물 카드 `THOUGHT_MOOD.remorse`: 몸싸움·부풀린 소문·도둑질 적발·굶는 친구의 부탁 거절 뒤 공통으로 뉘우치는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 인물 카드 `THOUGHT_MOOD.apologyRejected`: 사과를 거절당한 사람이 느끼는 낱말, 상대를 아는 까닭(`{name}`), 이름을 모르는 까닭.
 
 - 도둑이 들키지 않고 돌아간 뒤의 피해 연대기 `village/economy.ts storeAtHomeSpot`: 누가 훔쳤는지 밝히지 않고 피해 집 호칭과 건물 이름을 전한다. 식구 대화와 아침 소식에도 쓰이는 한 문장.

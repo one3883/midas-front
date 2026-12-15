@@ -18,6 +18,7 @@ import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { revengeObserver } from '../src/game/village/socialDrama';
 import { repayObserver } from '../src/game/village/repay';
 import { gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
+import { debtMemoryObserver } from '../src/game/village/debtMemory';
 import { measureChains } from './sim-chains.mjs';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
@@ -29,6 +30,8 @@ const repayments: Parameters<NonNullable<typeof repayObserver.record>>[0][] = []
 if (mode === 'report' && chainFile) repayObserver.record = (event) => { repayments.push(event); };
 const gratitudeStats = { combat: 0, siding: 0, rumor: 0, mediation: 0, aid: 0 };
 if (mode === 'report' && chainFile) gratitudeObserver.record = (kind) => { gratitudeStats[kind]++; };
+const debtSources: Partial<Record<Parameters<NonNullable<typeof debtMemoryObserver.record>>[0], number>> = {};
+if (mode === 'report' && chainFile) debtMemoryObserver.record = (source) => { debtSources[source] = (debtSources[source] ?? 0) + 1; };
 seedEvents(seed);
 initVillage();
 const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
@@ -48,7 +51,7 @@ let minPopulation = initial;
 let peakHungry = 0;
 let peakHungryDay = 0;
 let chronicleMark = G.nextChronicleId;
-let observedDeaths = 0;
+const deaths: { day: number; text: string }[] = [];
 for (let day = 1; day <= days; day++) {
   const times = [];
   const paths = pathSearches;
@@ -61,7 +64,8 @@ for (let day = 1; day <= days; day++) {
     times.push(performance.now() - before);
     if (chainFile && chronicleMark !== G.nextChronicleId) {
       for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].id >= chronicleMark; i--) {
-        if (G.chronicle[i].kind === 'death') observedDeaths++;
+        const { kind, day, text } = G.chronicle[i];
+        if (kind === 'death') deaths.push({ day, text });
       }
       chronicleMark = G.nextChronicleId;
     }
@@ -106,7 +110,7 @@ else {
 }
 
 if (mode === 'report' && chainFile) {
-  console.log(JSON.stringify({ seed, gratitudeStats, observedDeaths }));
+  console.log(JSON.stringify({ seed, gratitudeStats, debtSources, observedDeaths: deaths.length, deaths }));
   const pairs = new Map<string, { slander: number; confront: number }>();
   const repaired = { apology: new Set<number>(), reconcile: new Set<number>() };
   const fightApologies = { accepted: 0, rejected: 0 };
