@@ -11,6 +11,42 @@ const TRACKS = {
 export type MusicTrack = keyof typeof TRACKS;
 const FADE_SECONDS = 0.25;
 
+/** 0.1초짜리 무음 WAV (8kHz·8비트·모노). iOS 무음 스위치 우회용 */
+function silentWavUrl(): string {
+  const samples = 800;
+  const bytes = new Uint8Array(44 + samples);
+  const view = new DataView(bytes.buffer);
+  const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); };
+  text(0, 'RIFF'); view.setUint32(4, 36 + samples, true); text(8, 'WAVE');
+  text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true); view.setUint32(28, 8000, true); view.setUint16(32, 1, true); view.setUint16(34, 8, true);
+  text(36, 'data'); view.setUint32(40, samples, true);
+  bytes.fill(128, 44);
+  return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+
+let silentSwitchHandled = false;
+/**
+ * iPhone은 옆면 무음 스위치를 켜 두면 Web Audio 소리를 통째로 끈다(<audio> 태그는 그대로 난다).
+ * Safari 17 이상은 audioSession을 '재생'으로 바꾸면 되고, 그 전 판은 무음 <audio>를 함께 틀어 재생 모드로 바꾼다.
+ * 사용자 입력 안에서 불러야 한다.
+ */
+function allowWithSilentSwitch() {
+  if (silentSwitchHandled) return;
+  silentSwitchHandled = true;
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) {
+    try { session.type = 'playback'; } catch { /* 지원하지 않으면 그대로 둔다 */ }
+    return;
+  }
+  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!iOS) return;
+  const tag = new Audio(silentWavUrl());
+  tag.loop = true;
+  tag.setAttribute('playsinline', '');
+  void tag.play().catch(() => { silentSwitchHandled = false; }); // 막히면 다음 입력 때 다시
+}
+
 /** 첫 실제 입력부터 배경음악을 재생하고 상황이 바뀌면 곡을 교체한다. */
 export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.44) {
   let context: AudioContext | undefined;
@@ -18,7 +54,8 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
   let timer: number | undefined;
   let disposed = false;
   const buffers: Partial<Record<MusicTrack, AudioBuffer>> = {};
-  const inputs = ['pointerup', 'click', 'keydown'] as const;
+  // iOS Safari는 touchend를 사용자 입력으로 가장 확실하게 인정한다
+  const inputs = ['touchend', 'pointerup', 'click', 'keydown'] as const;
 
   function sync() {
     if (!context || context.state !== 'running' || disposed) return;
@@ -62,29 +99,50 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
     for (const event of inputs) window.removeEventListener(event, start, true);
   }
 
-  async function start() {
-    if (disposed || timer !== undefined || !window.AudioContext) return;
-    try {
-      const ctx = context ??= new AudioContext();
-      await ctx.resume();
-      if (disposed || timer !== undefined || ctx.state !== 'running') return;
-      removeInputs();
-      for (const track of Object.keys(TRACKS) as MusicTrack[]) {
-        void load(ctx, track).catch((error: unknown) => {
-          if (!disposed) console.warn('[midas music]', error);
-        });
+  /** 지금 곡을 먼저, 나머지는 하나씩 디코딩한다. 휴대폰에서 세 곡을 한꺼번에 풀면 메모리가 모자랄 수 있다 */
+  async function loadAll(ctx: AudioContext) {
+    const first = currentTrack();
+    const order = [first, ...(Object.keys(TRACKS) as MusicTrack[]).filter((t) => t !== first)];
+    for (const track of order) {
+      try {
+        await load(ctx, track);
+      } catch (error: unknown) {
+        if (!disposed) console.warn('[midas music]', error);
       }
+      if (disposed) return;
+    }
+  }
+
+  // 입력 때마다 불린다. 휴대폰은 앱을 바꾸거나 전화가 오면 소리를 멈추므로(suspended·interrupted),
+  // 처음 한 번만이 아니라 멈춰 있을 때마다 다시 깨운다.
+  async function start() {
+    if (disposed) return;
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    try {
+      allowWithSilentSwitch();
+      const ctx = context ??= new Ctor();
+      if (ctx.state !== 'running') await ctx.resume();
+      if (disposed || ctx.state !== 'running' || timer !== undefined) return;
+      void loadAll(ctx);
       timer = window.setInterval(sync, 150);
     } catch {
       // 브라우저가 아직 소리를 허용하지 않으면 다음 실제 입력을 기다린다.
     }
   }
 
+  // 다른 앱에 갔다가 돌아오면 바로 다시 깨워 본다 (막히면 다음 입력 때 깨운다)
+  const onVisible = () => {
+    if (document.visibilityState === 'visible' && context && context.state !== 'running') void start();
+  };
+
   for (const event of inputs) window.addEventListener(event, start, true);
+  document.addEventListener('visibilitychange', onVisible);
 
   return () => {
     disposed = true;
     removeInputs();
+    document.removeEventListener('visibilitychange', onVisible);
     window.clearInterval(timer);
     if (context) void context.close().catch(() => {});
   };

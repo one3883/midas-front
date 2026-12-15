@@ -1,6 +1,6 @@
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Building, Npc, VillageRumor } from '../core/types';
+import type { Building, Npc } from '../core/types';
 import { B, OUTDOOR_H, parentsH } from '../map/map';
 import { cheb } from '../map/path';
 import { hasRoom } from '../player/inventory';
@@ -11,10 +11,9 @@ import { isInjured } from '../units/body';
 import { family } from '../units/people';
 import { PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { awareOf } from './awareness';
-import { addChronicle, pendingTheftLoss } from './chronicle';
+import { addChronicle, findRecentChronicle, pendingTheftLoss } from './chronicle';
 import { addStock, dailyMealsOf, ensureHouseFields, pantryMealsOf, relieveHouseHunger, stepTowardHouseDoor } from './farmEconomy';
 import { canSocializeNow, recordHouseholdHelp } from './lifeStories';
-import { canRefute, refuteRumor } from './rumorTruth';
 import { privateParticipant } from './secrets';
 import { foodInfoOf } from './storage';
 import { transferMoney } from './tradeEconomy';
@@ -60,6 +59,11 @@ function sourceFor(n: Npc, target: Target, day: number) {
   // 같은 집에서 같은 날 연달아 곳간을 덜어 내지 않는다.
   if (pair.length >= PAIR_LIMIT || pair.some((entry) => day - entry.day < REPAY_COOLDOWN) ||
       family(n.home).some((member) => member.repayHistory?.some((entry) => entry.day === day))) return;
+  if (target.id !== PLAYER_ID) {
+    const from = B.indexOf(n.home);
+    const to = B.indexOf(target.home);
+    if (findRecentChronicle(['aid'], (event) => event.who.length === 2 && event.houses[0] === from && event.houses[1] === to, 0)) return;
+  }
   return feelings.strongestHelp;
 }
 
@@ -105,12 +109,6 @@ function recordRepayment(n: Npc, target: Target, sourceId: number | undefined, i
   repayObserver.record?.({ from: n.id, to: target.id, hungry, relieved });
 }
 
-function refutablePlayerRumor(n: Npc): VillageRumor | undefined {
-  if (P.y >= OUTDOOR_H || n.y >= OUTDOOR_H || cheb(n, P) > 2) return;
-  return G.rumorFeed.findLast((r) => r.secretId === undefined && r.topic !== 'secretLeak' && r.topic !== 'twistedKin' &&
-    (r.actorId === PLAYER_ID || (r.actorId === undefined && P.name && r.t.includes(P.name))) && canRefute(r, n));
-}
-
 /** 찾아갈 형편이 되는 주민만 기존 대면 계획을 잡는다. 출발할 때는 곳간을 비우지 않는다. */
 export function stepRepayments(day = dayOf()): number {
   let acted = 0;
@@ -123,21 +121,14 @@ export function stepRepayments(day = dayOf()): number {
       const target = targetFor(id);
       const source = target ? sourceFor(n, target, day) : undefined;
       if (!target || !source) return [];
-      const offer = offerFor(n, target);
-      const rumor = id === PLAYER_ID && (!offer || n.tr.자기보호 < 65) ? refutablePlayerRumor(n) : undefined;
-      return rumor || offer ? [{ target, source, rumor }] : [];
+      return offerFor(n, target) ? [{ target, source }] : [];
     });
     const choice = choices.sort((a, b) => thoughtsAbout(n.thoughts ?? [], b.target.id, day).helped -
       thoughtsAbout(n.thoughts ?? [], a.target.id, day).helped || a.target.id - b.target.id)[0];
     if (!choice) continue;
-    if (choice.rumor) {
-      refuteRumor(choice.rumor, n);
-      recordRepayment(n, choice.target, choice.source.causeId, '[임시] 소문 반박', false, false);
-    } else {
-      n.confront = { why: 'repay', targetId: choice.target.id, causeId: choice.source.causeId,
-        hops: 0, until: (day + 1) * 1440 + 21 * 60 };
-      n.path = [];
-    }
+    n.confront = { why: 'repay', targetId: choice.target.id, causeId: choice.source.causeId,
+      hops: 0, until: (day + 1) * 1440 + 21 * 60 };
+    n.path = [];
     acted++;
   }
   return acted;

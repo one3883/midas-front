@@ -11565,7 +11565,7 @@ function awaitWaitForMoveReset() {
   assert.equal(P.home.goods?.bread, pantryBefore + 1, '집에 없으면 기존 곳간에서 보답을 찾을 수 있다');
 }
 
-// 48.8 직접 본 주민은 기존 소문 반박으로도 주인공에게 보답한다.
+// 48.8 소문은 마주쳤을 때 막고, 보이거나 들릴 때만 말풍선과 반박 표시를 남긴다.
 {
   initVillage();
   ensureLifeRecords();
@@ -11574,6 +11574,7 @@ function awaitWaitForMoveReset() {
   G.mystery = null;
   G.mins = 8 * 1440 + 12 * 60;
   const n = G.npcs.find((npc) => npc.job === '농부' && !npc.outsider && npc.home !== P.home && npc.home !== parentsH)!;
+  const listener = G.npcs.find((npc) => npc.id !== n.id && npc.home !== n.home)!;
   n.key = 'noon';
   n.home.hunger = 0;
   n.home.noStone = false;
@@ -11583,16 +11584,173 @@ function awaitWaitForMoveReset() {
   const aid = addChronicle({ kind: 'aid', text: '[test] repay by refuting a rumor', who: [n.id] });
   n.thoughts = [{ kind: 'helped', targetId: PLAYER_ID, strength: 44, day: dayOf(), expires: dayOf() + 14, causeId: aid.id }];
   const publicRumor = emitWitnessedRumor({ x: n.x, y: n.y, topic: 'other', t: '[test] public player rumor', actorId: PLAYER_ID });
-  const secretRumor = emitWitnessedRumor({ x: n.x, y: n.y, topic: 'secretLeak', t: '[test] secret player rumor', actorId: PLAYER_ID, secretId: 99 });
-  for (const r of [publicRumor, secretRumor]) {
-    r.distortion = 1;
-    r.playerHeard = { day: dayOf() };
-  }
-  assert.equal(stepRepayments(), 1);
+  publicRumor.distortion = 1;
+  publicRumor.heardBy = [n.id];
+  while (hash01(n.id, publicRumor.id, dayOf() + 811) >= 0.7) publicRumor.id++;
+  const records = G.chronicle.length;
+  const bond = n.bond;
+  P.gone = true;
+  assert.equal(spreadRumorOnMeet(n, listener), null);
+  assert.equal(n.speech, undefined);
+  assert.equal(publicRumor.refuted, undefined);
+  P.gone = false;
+  assert.equal(spreadRumorOnMeet(n, listener), null);
   assert.equal(publicRumor.refuted?.by, n.id);
+  assert.ok(n.speech?.text.startsWith('[임시]'));
+  assert.deepEqual(publicRumor.heardBy, [n.id]);
+  assert.equal(publicRumor.playerTrace, undefined);
+  assert.equal(n.bond, bond);
+  const secretRumor = emitWitnessedRumor({ x: n.x, y: n.y, topic: 'secretLeak', t: '[test] secret player rumor', actorId: PLAYER_ID, secretId: 99 });
+  secretRumor.distortion = 1;
+  secretRumor.heardBy = [n.id];
+  assert.equal(spreadRumorOnMeet(n, listener), secretRumor);
   assert.equal(secretRumor.refuted, undefined);
-  assert.equal(G.chronicle.at(-1)?.causeId, aid.id);
+  assert.equal(G.chronicle.length, records);
+  assert.ok(n.thoughts.some((t) => t.causeId === aid.id));
   assert.equal(n.confront, undefined);
+}
+
+// 48.9 실제 전투에 합류한 중립 주민만 기억을 써서 보답한다.
+{
+  initVillage();
+  P.gone = false;
+  P.form = 'human';
+  P.story = 'free';
+  P.wantedLevel = 0;
+  G.mystery = null;
+  const ally = G.npcs.find((n) => FIGHTERS.includes(n.job))!;
+  const enemy = G.npcs.find((n) => n.home !== ally.home && n.home !== parentsH && n.job === '농부')!;
+  G.npcs = [enemy, ally];
+  G.foes = [];
+  [P.x, P.y] = marketCells[0];
+  [ally.x, ally.y] = [P.x + 1, P.y];
+  [enemy.x, enemy.y] = [P.x + 2, P.y];
+  ally.attitude = '중립';
+  ally.met = true;
+  ally.key = null;
+  const aid = addChronicle({ kind: 'aid', text: '[test] gratitude combat', who: [ally.id] });
+  const help: Thought = { kind: 'helped', targetId: PLAYER_ID, strength: 44, day: dayOf(), expires: dayOf() + 14, causeId: aid.id };
+  ally.thoughts = [{ ...help, strength: 34 }];
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  ally.thoughts = [help, { ...help, kind: 'oldGrudge', strength: -20 }];
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  ally.thoughts = [help, { ...help, targetId: enemy.id }];
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  ally.thoughts = [help];
+  const previousHome = enemy.home;
+  enemy.home = ally.home;
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  enemy.home = previousHome;
+  P.wantedLevel = 2;
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  P.wantedLevel = 0;
+  P.form = 'twisted';
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  P.form = 'human';
+  const allyHome = ally.home;
+  ally.home = parentsH;
+  assert.ok(combatSides([enemy]).allies.includes(ally));
+  ally.home = allyHome;
+  assert.deepEqual(combatSides([enemy]).allies, [ally]);
+  assert.deepEqual(ally.thoughts, [help], '편성 조회에는 부작용이 없다');
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    cap.opts = opts;
+    cap.done = done;
+    return { destroy() {} };
+  });
+  try {
+    startCombat([enemy], '대화');
+    assert.ok(duelOpen() && !CB);
+    startCombat([enemy], '대화');
+    assert.ok(duelOpen() && !CB, '열린 대치 전투에 새 전투가 겹치지 않는다');
+    const battle = newBattle(cap.opts!);
+    assert.equal(battle.ally?.name, ally.name, '실제 대치 전투의 2번 칸 동료');
+    assert.deepEqual(ally.thoughts, [help], '전투 중에는 기억을 유지한다');
+    battle.over = 'fled';
+    cap.done!(battle);
+  } finally {
+    setDuelView(null);
+  }
+  assert.equal(G.chronicle.at(-1)?.kind, 'repay');
+  assert.equal(G.chronicle.at(-1)?.causeId, aid.id);
+  assert.deepEqual(ally.thoughts, []);
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+}
+
+// 48.10 기존 편들기, 중재, 이웃 돕기의 판단이 도움 기억으로 바뀐다.
+{
+  initVillage();
+  ensureLifeRecords();
+  P.gone = true;
+  G.mystery = null;
+  const [a, b, w] = [...new Map(G.npcs.filter((n) => n.job === '농부' && !n.outsider && n.home !== P.home &&
+    n.home !== parentsH).map((n) => [n.home, n])).values()];
+  G.npcs = [a, b, w];
+  G.foes = [];
+  for (const n of G.npcs) {
+    [n.x, n.y] = marketCells[0];
+    n.key = 'noon';
+    n.trauma = 0;
+    n.tr.연방신뢰 = 0;
+    n.home.noStone = false;
+  }
+  w.tr.의리 = 70;
+  w.tr.인정 = 90;
+  while (hash01(w.id, a.id + b.id, dayOf() + 31) >= 0.7 || hash01(a.id, b.id, dayOf() + 701) >= 0.15) G.mins += 1440;
+  const help = (targetId: number): Thought => ({ kind: 'helped', targetId, strength: 44, day: dayOf(), expires: dayOf() + 14 });
+  ensureNpcRel(w, a.id, a.name)!.score = 0;
+  ensureNpcRel(w, b.id, b.name)!.score = -14;
+  assert.deepEqual(resolveBystanders(a, b, '장터').supportersA, []);
+  w.thoughts = [help(a.id)];
+  const watched = resolveBystanders(a, b, '장터');
+  assert.deepEqual(watched.supportersA, [w]);
+  assert.ok(w.life!.events.some((event) => event.tag === 'quarrel'));
+  assert.equal(getNpcRelScore(w, b.id), -20);
+  let conflictDay = dayOf() + 1;
+  while (hash01(Math.min(w.id, b.id), Math.max(w.id, b.id), conflictDay * 1440 + 101) >= 0.48 ||
+      hash01(w.id, b.id, conflictDay * 1440 + 211) < 0.45) conflictDay++;
+  const mediationMins = G.mins;
+  G.mins = conflictDay * 1440;
+  assert.equal(maybeConflictInEncounter(w, b, '장터'), 'quarrel', '편들기가 내려놓은 관계 점수에서 다음 시비가 시작된다');
+  w.lastConflictDay = undefined;
+  b.lastConflictDay = undefined;
+  G.mins = mediationMins;
+  addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '원수', note: '' });
+  assert.equal(stepReconcile(), 0);
+  w.thoughts.push(help(b.id));
+  assert.equal(stepReconcile(), 1);
+  assert.equal(G.chronicle.at(-1)?.kind, 'reconcile');
+
+  G.npcs = [w, b];
+  w.chat = undefined;
+  b.chat = undefined;
+  w.life!.events = [];
+  w.life!.rels[b.id]!.score = 15;
+  w.life!.rels[b.id]!.lastMins = -9999;
+  w.tr.인정 = 50;
+  w.home.money = 10;
+  w.home.pantry = {};
+  w.home.hunger = 0;
+  b.home.hunger = 1;
+  let seed = 1;
+  while (mulberry32(seed)() >= 0.55) seed++;
+  G.mins = dayOf() * 1440 + 12 * 60;
+  w.repayHistory = [{ targetId: b.id, day: dayOf() }];
+  seedEvents(seed);
+  stepNpcSocial(12 * 60);
+  assert.equal(w.home.money, 10, '먼저 보답한 집에는 같은 날 다시 주지 않는다');
+  G.mins += 1440;
+  delete w.repayHistory;
+  w.life!.rels[b.id]!.lastMins = -9999;
+  seedEvents(seed);
+  stepNpcSocial(12 * 60);
+  assert.equal(w.home.money, 6, '은인에게는 친분 문턱을 낮춰 이웃 도움을 준다');
+  assert.equal(G.chronicle.at(-1)?.kind, 'aid');
+  w.home.goods = { bread: 30 };
+  assert.equal(stepRepayments(), 0, '이웃을 먼저 도왔으면 정시 보답으로 같은 집에 다시 주지 않는다');
+  G.mins += 1440;
+  assert.equal(stepRepayments(), 1, '형편이 다음 날도 어려우면 평소 보답 후보가 된다');
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -2,6 +2,7 @@ import type { Npc, Thought, ThoughtKind } from '../core/types';
 
 export const THOUGHT_LIMIT = 16;
 export const PLAYER_ID = -1;
+export const gratitudeObserver: { record?: (kind: 'combat' | 'siding' | 'rumor' | 'mediation' | 'aid') => void } = {};
 const STACK_SCALE = [1, 0.5, 0.25];
 
 export const thoughtStrength = (thought: Thought, day: number) =>

@@ -17,6 +17,9 @@
 
 ## 남은 문장
 
+- 도움 기억이 바꾼 전투 편성 `combat/combat.ts`: 중립 주민의 합류 이유를 알려 주는 전투 시작 기록과, 전투가 끝난 뒤 처음 도움을 원인으로 잇는 보답 연대기. 주민 이름을 넣는다.
+- 도움 기억으로 소문 막기 `village/rumor.ts withholdHostileRumor`: 곁에서 볼 수 있거나 엿들을 수 있을 때만 뜨는 짧은 반박 말풍선.
+
 - 인물 카드 `units/mood.ts THOUGHT_MOOD.helped`: 도움을 받아 고마운 기분 낱말, 도움 준 사람을 아는 까닭(`{name}`), 이름을 모르는 까닭.
 - 주민 보답 `village/repay.ts`, `village/socialDrama.ts`: 찾아가는 일과 1줄, 물건이나 돈을 건넨 연대기, 주인공이 비웠을 때 집 문 앞에 음식을 둔 연대기, 거짓 소문 반박을 한 보답의 설명. 연대기는 주는 사람·받는 사람·품목을 쓴다.
 - 주민이 남에게 준 도움 연대기 `village/lifeStories.ts recordNeighborAid`, `village/tradeEconomy.ts doctorTreatDowned`: 곡식, 4닢, 의원이 깎아 준 약값. 주는 사람과 받는 사람을 넣는다.

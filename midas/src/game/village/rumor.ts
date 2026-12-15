@@ -12,7 +12,10 @@ import { cheb } from '../map/path';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { observing } from '../ui/observe';
+import { gratitudeObserver, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
+import { awareOf } from './awareness';
 import { pendingTheftLoss } from './chronicle';
+import { privateParticipant } from './secrets';
 
 export interface Rumor {
   t: string;
@@ -62,6 +65,7 @@ export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 
 
 /** 엿듣기 거리: 주인공 2칸 안, 같은 방 (AGENTS.md "정해 둔 결정" 소문 설계) */
 export const OVERHEAR_RANGE = 2;
+const room = (x: number, y: number) => Math.max(-1, bidA[I(x, y)]);
 
 /**
  * 주민끼리 소문을 옮길 때(spreadRumorOnMeet) 주인공이 곁에 있으면 함께 듣는다.
@@ -71,13 +75,31 @@ export const OVERHEAR_RANGE = 2;
 export function overhearRumor(r: VillageRumor, speaker: Npc, listener: Npc): boolean {
   if (P.gone || observing()) return false;
   if (speaker.home && r.houseIdx === B.indexOf(speaker.home)) return false; // 제 집 이야기를 남의 소문처럼 하지 않는다
-  const room =(x: number, y: number) => Math.max(-1, bidA[I(x, y)]);
   if (room(speaker.x, speaker.y) !== room(P.x, P.y) || cheb(speaker, P) > OVERHEAR_RANGE) return false;
   const now = G.mins;
   if (!speaker.speech || speaker.speech.until <= now) {
     speaker.speech = { kind: 'chatter', text: r.t, at: now, until: now + 20 };
   }
   notePlayerHeard({ text: r.t, feed: r }, speaker, listener);
+  return true;
+}
+
+function withholdHostileRumor(r: VillageRumor, speaker: Npc, listener: Npc, day: number): boolean {
+  if (r.distortion < 1 || !speaker.thoughts?.length || r.secretId !== undefined ||
+      r.topic === 'secretLeak' || r.topic === 'twistedKin' || r.distortedBy === speaker.id) return false;
+  const actorId = r.actorId ?? (P.name && r.t.includes(P.name) ? PLAYER_ID : undefined);
+  if (actorId === undefined || privateParticipant(actorId) || privateParticipant(speaker.id)) return false;
+  const { helped, sum } = thoughtsAbout(speaker.thoughts, actorId, day);
+  if (helped < 30 || helped + sum < 30 || hash01(speaker.id, r.id, day + 811) >= 0.7) return false;
+  gratitudeObserver.record?.('rumor');
+  if (P.gone || observing() || (r.houseIdx !== undefined && r.houseIdx === B.indexOf(speaker.home))) return true;
+  const canOverhear = room(speaker.x, speaker.y) === room(P.x, P.y) && cheb(speaker, P) <= OVERHEAR_RANGE;
+  if (canOverhear || awareOf(speaker.x, speaker.y, 'sight') === 'seen' || awareOf(listener.x, listener.y, 'sight') === 'seen') {
+    if (!speaker.speech || speaker.speech.until <= G.mins) {
+      speaker.speech = { kind: 'event', text: '[임시] 은인에 대한 나쁜 소문을 눈앞에서 부정', until: G.mins + 20 };
+      if (!r.refuted && r.toldBy?.[speaker.id] === undefined) r.refuted = { by: speaker.id, day };
+    }
+  }
   return true;
 }
 
@@ -179,6 +201,7 @@ export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | n
       const r = G.rumorFeed[i];
       if (d - r.day > 3 || !r.heardBy.length) continue;
       if (!r.heardBy.includes(speaker.id) || r.heardBy.includes(listener.id)) continue;
+      if (withholdHostileRumor(r, speaker, listener, d)) continue;
       r.heardBy.push(listener.id);
       r.toldBy ??= {};
       r.toldBy[listener.id] = speaker.id;

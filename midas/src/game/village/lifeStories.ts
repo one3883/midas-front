@@ -26,7 +26,7 @@ import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle, findPersonalCause } from './chronicle';
 import { awareOf } from './awareness';
-import { addThought, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, gratitudeObserver, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
@@ -562,17 +562,25 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
   if (a.home === b.home || !a.home || !b.home) return false;
   const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
   if (!needHelp) return false;
+  const day = dayOf();
+  const receivers = family(b.home);
+  if (family(a.home).some((member) => member.repayHistory?.some((entry) => entry.day === day &&
+      receivers.some((resident) => resident.id === entry.targetId)))) return false;
   ensureHouseFields(a.home);
   ensureHouseFields(b.home);
   if (a.life?.events.some((e) => e.day === dayOf() && e.tag === 'help')) return false;
   if (a.life?.events.some((e) => e.day === dayOf() && e.tag === 'refusal' && e.text.includes(b.name))) return false;
 
-  const friend = getNpcRelScore(a, b.id) >= 25 || hasNpcTieOrFriend(a, b.id);
+  const relation = getNpcRelScore(a, b.id);
+  const friend = relation >= 25 || hasNpcTieOrFriend(a, b.id);
+  const { helped, sum } = thoughtsAbout(a.thoughts ?? [], b.id, day);
+  const reduction = helped > 0 ? Math.max(0, Math.min(15, Math.floor((helped + sum) / 3))) : 0;
+  const gratefulFriend = !friend && relation >= 25 - reduction;
   const grain = Object.entries(a.home.pantry ?? {}).find(([id, q]) => q > 0 && CROPS[id]);
   const spareFood = pantryMealsOf(a.home) > dailyMealsOf(a.home) * 1.5;
 
   // 1) 오랜 친구·동료: 인정이 낮아도 의리가 높고 식량/돈이 남으면(또는 의리 극대) 내어준다
-  if (friend && a.tr.의리 >= 60 && (a.home.hunger === 0 || a.tr.의리 >= 75)) {
+  if ((friend || gratefulFriend) && a.tr.의리 >= 60 && (a.home.hunger === 0 || a.tr.의리 >= 75)) {
     if (grain && (spareFood || a.tr.의리 >= 75)) {
       const [cid] = grain;
       const cName = CROPS[cid].name;
@@ -588,6 +596,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       const bMsg = `궁하던 날 ${place}에서 ${J(a.name, '이', '가')} 제 집 ${cName} 자루를 내주어 버틸 수 있었다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
       recordNeighborAid(a, b, cName);
+      if (gratefulFriend) gratitudeObserver.record?.('aid');
       showEncounter(a, b, place, 'food', cName);
       return true;
     }
@@ -598,6 +607,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4닢을 도움받았다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
       recordNeighborAid(a, b, '4닢');
+      if (gratefulFriend) gratitudeObserver.record?.('aid');
       showEncounter(a, b, place, 'money');
       return true;
     }

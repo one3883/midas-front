@@ -17,7 +17,7 @@ import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
 import { isInjured } from '../units/body';
-import { addThought, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
 import {
@@ -33,7 +33,7 @@ import {
 import { addChronicle, findRecentDispute } from './chronicle';
 import { awareOf } from './awareness';
 import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
-import { activeSecrets, addSecretClue, reportSecretToCaptain, secretHouseLabel } from './secrets';
+import { activeSecrets, addSecretClue, privateParticipant, reportSecretToCaptain, secretHouseLabel } from './secrets';
 import { canContinueRepayment, deliverRepayment, stepPlayerRepayment } from './repay';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
@@ -106,14 +106,15 @@ export function resolveBystanders(
     .filter((w) => w !== a && w !== b && w.job !== '아이' && cheb(w, a) <= 5 && w.key !== 'sleep')
     .sort((x, y) => cheb(x, a) - cheb(y, a) || x.id - y.id)
     .slice(0, 3);
+  const publicDispute = !privateParticipant(a.id) && !privateParticipant(b.id);
 
   for (const w of nearby) {
     const sa = relationEdgeScore(w, a);
     const sb = relationEdgeScore(w, b);
-    const diff = sa - sb;
+    const oldDiff = sa - sb;
     const isGuard = w.job === '경비병' || w.job === '경비대장';
 
-    if (!mediator && (isGuard || (w.tr.연방신뢰 >= 70 && Math.abs(diff) < 20))) {
+    if (!mediator && (isGuard || (w.tr.연방신뢰 >= 70 && Math.abs(oldDiff) < 20))) {
       mediator = w;
       w.dramaState = { kind: 'sided', otherId: a.id, until: G.mins + 20 };
       if (w.life) {
@@ -126,7 +127,20 @@ export function resolveBystanders(
       continue;
     }
 
-    if (Math.abs(diff) >= 25 && w.tr.의리 >= 45 && hash01(w.id, a.id + b.id, d + 31) < 0.7) {
+    let diff = oldDiff;
+    if (publicDispute && w.thoughts?.length && !privateParticipant(w.id)) {
+      const toA = thoughtsAbout(w.thoughts, a.id, d);
+      const toB = thoughtsAbout(w.thoughts, b.id, d);
+      if (toA.helped > 0 || toB.helped > 0) {
+        const memoryEdge = toA.helped + toA.sum - toB.helped - toB.sum;
+        diff += Math.max(-15, Math.min(15, memoryEdge));
+      }
+    }
+    const loyal = w.tr.의리 >= 45;
+    if (loyal && gratitudeObserver.record && Math.abs(oldDiff) >= 25 &&
+        Math.abs(diff) < 25 && hash01(w.id, a.id + b.id, d + 31) < 0.7) gratitudeObserver.record('siding');
+    if (Math.abs(diff) >= 25 && loyal && hash01(w.id, a.id + b.id, d + 31) < 0.7) {
+      if (Math.abs(oldDiff) < 25 || Math.sign(diff) !== Math.sign(oldDiff)) gratitudeObserver.record?.('siding');
       const ally = diff > 0 ? a : b;
       const foe = diff > 0 ? b : a;
       if (diff > 0) supportersA.push(w);
@@ -888,14 +902,22 @@ export function stepReconcile(d = dayOf()): number {
       if (tie.kind !== '원수') continue;
       const b = live.find((x) => x.id === tie.targetId);
       if (!b || used.has(b.id) || b.confront || a.lastConflictDay === d || b.lastConflictDay === d) continue; // 오늘 싸운 사이는 아직 이르다
-      const m = live.find(
-        (x) => x !== a && x !== b && !used.has(x.id) && !x.confront && x.tr.인정 >= 65 && getNpcRelScore(x, a.id) >= 25 && getNpcRelScore(x, b.id) >= 25,
-      );
+      const available = (x: Npc) => x !== a && x !== b && !used.has(x.id) && !x.confront && x.tr.인정 >= 65;
+      const familiar = live.find((x) => available(x) && getNpcRelScore(x, a.id) >= 25 && getNpcRelScore(x, b.id) >= 25);
+      const fallback = !familiar && !privateParticipant(a.id) && !privateParticipant(b.id)
+        ? live.find((x) => available(x) && !!x.thoughts?.length && !privateParticipant(x.id) &&
+          [a, b].every((person) => {
+            const { helped, sum } = thoughtsAbout(x.thoughts!, person.id, d);
+            return helped >= 20 && helped + sum >= 20;
+          }))
+        : undefined;
+      const m = familiar ?? fallback;
       if (!m) continue;
       const p = 0.3 + (a.tr.의리 >= 60 ? 0.1 : 0) + (b.tr.의리 >= 60 ? 0.1 : 0) - (copingOf(a) === '분노' || copingOf(b) === '분노' ? 0.15 : 0);
       if (hash01(a.id, b.id, d + 701) >= p) continue;
       used.add(a.id).add(b.id).add(m.id);
       reconcile(a, b, m, d);
+      if (fallback) gratitudeObserver.record?.('mediation');
       made++;
       break;
     }

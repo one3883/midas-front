@@ -63,6 +63,8 @@
 
 ## 규칙과 화면의 경계
 
+도움을 기억해 합류할 주민은 `combat/combat.ts combatSides`가 읽기 전용으로 고른다. 실제 참가자에게만 지도 전투 `CB` 또는 대치 전투 `DUEL`의 종료 처리에서 도움을 차감하고 원인 연대기를 잇는다. 진행 중인 전투가 가진 종료 처리는 저장 필드가 아니다. `village/rumor.ts`의 반박은 기존 소문 피드의 반박 표시를 쓰고, 정시 보답은 자원 전달만 처리한다.
+
 농사 경로는 `ui/input.farmButton → player/farming.workFarm → rules/farming.applyFarm`이다. 규칙이 현재 장비·대상·자원·작물 상태를 확인하고 변경을 끝낸 뒤 결과를 반환한다. 괭이질·낫질·수확·물 주기·물 긷기는 한 번에 0.5초(`player/farmWork.ts FARM_WORK_MS`)가 걸린다: 누를 때 `applyFarm(..., dry = true)`로 할 수 있는지만 보고 동작·소리를 시작하며, 그동안 걸음(`player/actions.ts canStep`, `move`)이 막히고, 끝나면 `player/farming.ts farmWorkTick()`(main.ts 매 프레임)이 같은 자리·같은 방향일 때만 진짜로 바꾼다. 씨 뿌리기는 바로 된다. 일굴 수 있는 칸은 `rules/farming.ts ownFarmCell()`: 주인공 몫 고랑(HOME_FIELD)과 같은 집 몫으로 잡힌 성안 밭(FIELD, `fieldOwner`)이다. 씨앗 선택 창을 닫았을 때도 다시 검사한다. 호출자가 결과를 기록하고 성공한 행동에만 효과와 한 턴을 적용한다. 기존 밸런스대로 수확·파종의 기력 비용은 0이다. 월드 상태는 현재 프로세스마다 하나이며, 시뮬레이션 실행끼리는 이를 공유하지 않는다.
 
 `rules/` 및 분리한 지도·상태 모듈의 UI·Phaser·브라우저 전역 직접 참조를 ESLint가 검사한다. 이 계층에 새 모듈을 연결하면 그 모듈의 하위 의존성도 확인한다. 기존 전투·사건·대화와 세계 턴에는 UI 호출이 남아 있다. 그 경로를 수정할 때 상태 변경은 규칙에, 대화·화면 효과는 호출자에 둔다.
