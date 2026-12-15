@@ -255,7 +255,7 @@ function playConflict(
     const hurtActor = hash01(target.id, actor.id, G.mins + 337) < 0.25;
     const hurt = [hurtTarget && target, hurtActor && actor].filter((n): n is Npc => !!n);
     // 소문을 들은 주인공이 다친 사람을 찾아가 치료비를 대신 낼 수 있게 다친 사람 이름을 붙인다
-    const hurtNote = hurt.length ? ` [임시] 몸싸움 소문 뒤 다쳐 누운 사람: ${hurt.map((n) => n.name).join(', ')}` : '';
+    const hurtNote = hurt.length ? ` …그 일로 ${hurt.map((n) => n.name).join(', ')} 쪽이 다쳐 누웠다더라.` : '';
     const brawlRumor = emitWitnessedRumor({
       x: actor.x,
       y: actor.y,
@@ -559,12 +559,12 @@ function resolveFightApology(a: Npc, b: Npc, d: number, causeId?: number | null)
   const witnessed = !P.gone && (awareOf(a.x, a.y, 'sight') === 'seen' || awareOf(b.x, b.y, 'sight') === 'seen');
   const event = addChronicle({
     kind: accepted ? 'apology' : 'apologyRejected',
-    text: accepted ? `[임시] 사과 수락 (${a.name}, ${b.name})` : `[임시] 사과 거절 (${a.name}, ${b.name})`,
+    text: accepted ? `${a.name} 쪽의 사과를 ${b.name} 쪽에서 받아들였다.` : `${a.name} 쪽이 내민 사과를 ${b.name} 쪽에서 물리쳤다.`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], causeId: causeId ?? null, witnessed,
   });
   a.thoughts = (a.thoughts ?? []).filter((t) => t.kind !== 'remorse' || t.targetId !== b.id); // 받은 도움의 기억은 남는다
-  a.speech = { kind: 'event', text: '[임시] 사과', until: G.mins + 30 };
-  b.speech = { kind: 'event', text: accepted ? '[임시] 사과를 받아들임' : '[임시] 사과를 물리침', until: G.mins + 30 };
+  a.speech = { kind: 'event', text: '미안하게 됐네.', until: G.mins + 30 };
+  b.speech = { kind: 'event', text: accepted ? '알겠네. 이만 털지.' : '말 몇 마디로 될 일이 아니야.', until: G.mins + 30 };
   a.dramaState = { kind: accepted ? 'apology' : 'quarrel', otherId: b.id, until: G.mins + 30, causeId: event.id };
   b.dramaState = { kind: accepted ? 'reconcile' : 'quarrel', otherId: a.id, until: G.mins + 30, causeId: event.id };
   if (accepted) {
@@ -647,7 +647,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
     return true;
   }
   n.key = 'confront';
-  n.label = repay ? '[임시] 보답하러 간다' : c.why === 'apologize' ? '[임시] 사과하러 간다' : c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
+  n.label = repay ? '보답하러 가는 길' : c.why === 'apologize' ? '사과하러 가는 길' : c.why === 'jealous' ? `${target.name}에게 다가간다` : c.why === 'revenge' ? `${target.name}을 찾아간다` : `${target.name}에게 따지러 간다`;
   if (!n.path.length || G.tick % 4 === 0) {
     const pth = bfs(n.x, n.y, target.x, target.y) ?? [];
     pth.pop(); // 상대 바로 앞에서 멈춘다

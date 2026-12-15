@@ -68,9 +68,9 @@ function mainGoal(): JournalGoal {
     next = '사내들에게서 친구를 떼어내라';
   } else if (P.story === 'ch3') {
     if (ch3CardTutActive()) {
-      title = '[임시] 반 친구의 인물 카드 보기';
-      next = '[임시] 교실 안 반 친구를 누른 뒤 왼쪽 위 [정보]를 누른다';
-      detail = '[임시] 바로 둘째 시간을 들으려면 철의 기사에게 말을 건다.';
+      title = '반 친구 인물 카드 보기';
+      next = '교실 안 반 친구를 누른 뒤 왼쪽 위 [정보]를 누른다';
+      detail = '바로 둘째 시간을 들으려면 철의 기사에게 말을 건다.';
     } else {
       title = '수업 이어 가기';
       next = '철의 기사(교실 앞)에게 말을 걸어 수업을 이어 가라';
@@ -90,8 +90,8 @@ function mainGoal(): JournalGoal {
     next = heist ?? '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
   } else if (P.story === 'ch4' && P.registered) {
     if (P.ch4RumorTut === 'active') {
-      title = '[임시] 기록창에서 소문 확인';
-      next = '[임시] 메뉴의 [기록]에서 [소문]을 눌러 방금 들은 소문을 본다';
+      title = '기록창에서 소문 확인하기';
+      next = '메뉴의 [기록]에서 [소문]을 눌러 방금 들은 소문을 본다';
     } else {
       title = '집으로 돌아가기';
       next = '저녁 7시, 집으로 돌아간다';

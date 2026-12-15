@@ -184,7 +184,7 @@ export function giveGift(n: Npc, id: string): string | null {
     if (h !== P.home && !h.visitor) {
       const aid = addChronicle({
         kind: 'aid',
-        text: `[임시] 굶는 집에 먹을 것 도움: ${P.name} → ${n.name} (${name})`,
+        text: `${P.name}에게서 받은 ${name} 덕분에 ${n.name}네가 하루 끼니를 이었다.`,
         who: [n.id], houses: [B.indexOf(h)], causeId: cause?.id,
       });
       aidId = aid.id;

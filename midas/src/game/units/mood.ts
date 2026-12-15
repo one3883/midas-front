@@ -33,17 +33,17 @@ const DRAMA_MOOD: Record<DramaKind, { word: string; why: (o: string) => string }
 const nameOf = (id: number) => G.npcs.find((m) => m.id === id)?.name ?? '누군가';
 
 const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, anonymous: string]> = {
-  brawl: ['[임시] 앙심', '[임시] {name}에게 맞붙어서', '[임시] 누군가와 맞붙어서'],
-  injury: ['[임시] 부상 원한', '[임시] {name}과 싸워 다쳐서', '[임시] 싸움에서 다쳐서'],
-  kinBrawl: ['[임시] 식구 걱정', '[임시] {name}과 식구가 맞붙어서', '[임시] 식구가 누군가와 맞붙어서'],
-  apology: ['[임시] 누그러짐', '[임시] {name}에게 사과를 받아서', '[임시] 사과를 받아서'],
-  reconcile: ['[임시] 홀가분함', '[임시] {name}과 화해해서', '[임시] 누군가와 화해해서'],
-  revengeDone: ['[임시] 분이 풀림', '[임시] {name}에게 앙갚음해서', '[임시] 앙갚음하고 나서'],
-  fear: ['[임시] 두려움', '[임시] {name}에게 다친 일이 두려워서', '[임시] 다쳤던 일이 두려워서'],
-  oldGrudge: ['[임시] 묵은 앙금', '[임시] {name}에게 묵은 앙금이 있어서', '[임시] 묵은 앙금이 있어서'],
-  remorse: ['[임시] 뉘우침', '[임시] {name}에게 한 일이 마음에 걸려서', '[임시] 지난 일이 마음에 걸려서'],
-  apologyRejected: ['[임시] 씁쓸함', '[임시] {name}에게 사과했으나 거절당해서', '[임시] 사과를 거절당해서'],
-  helped: ['[임시] 고마움', '[임시] {name}에게 도움을 받아서', '[임시] 도움을 받아서'],
+  brawl: ['앙심을 품었다', '{name}과 주먹질까지 벌여서', '누군가와 맞붙은 뒤라'],
+  injury: ['원한이 깊다', '{name}에게 맞아 다쳐서', '싸움에서 크게 다쳐서'],
+  kinBrawl: ['뒤숭숭하다', '식구가 {name}과 다퉈서', '식구가 누군가와 맞붙어서'],
+  apology: ['누그러졌다', '{name}에게 사과를 받아서', '먼저 사과를 받아서'],
+  reconcile: ['홀가분하다', '{name}과 앙금을 풀어서', '묵은 다툼을 풀어서'],
+  revengeDone: ['분이 풀렸다', '{name}에게 앙갚음을 마쳐서', '앙갚음을 끝내고 나서'],
+  fear: ['겁이 난다', '{name}에게 당한 일이 서늘해서', '다쳤던 일이 아직 두려워서'],
+  oldGrudge: ['앙금이 남았다', '{name}에게 묵은 앙금이 있어서', '풀리지 않은 앙금이 있어서'],
+  remorse: ['마음에 걸린다', '{name}에게 진 빚이 걸려서', '지나간 잘못이 걸려서'],
+  apologyRejected: ['씁쓸하다', '{name}이 사과를 뿌리쳐서', '내민 사과를 거절당해서'],
+  helped: ['고마워한다', '{name}에게 신세를 져서', '큰 도움을 받아서'],
 };
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));

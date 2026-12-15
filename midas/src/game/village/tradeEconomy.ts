@@ -967,7 +967,7 @@ export function doctorTreatDowned(doc: Npc, p: Npc, selfTight = clinicSelfTight(
   }
   if (p.home !== doc.home && terms.fee < 3) {
     const aid = addChronicle({
-      kind: 'aid', text: `[임시] 의원의 약값 감면 (${doc.name} → ${p.name})`,
+      kind: 'aid', text: `의원 ${doc.name} 편에서 ${p.name}의 치료비 부담을 덜어 주었다.`,
       who: [doc.id, p.id], houses: [B.indexOf(doc.home), B.indexOf(p.home)],
       witnessed: !P.gone && awareOf(p.x, p.y, 'sight') === 'seen',
     });

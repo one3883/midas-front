@@ -415,17 +415,17 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   twSmash: { name: '갑옷 내리치기', tell: '몸을 뒤로 젖힌다', hunger: 13, mins: 2, tier: 'heavy' },
   twShot: { name: '갑옷 조각 쏘기', tell: '갑옷이 덮인 쪽을 이쪽으로 돌린다', hunger: 12, mins: 1, tier: 'basic' },
   // 마을 사람 적
-  pSlash: { name: '베기', tell: '[임시] 손에 든 것을 고쳐 쥔다', hunger: 0, mins: 1, tier: 'basic' },
-  pCleave: { name: '내려베기', tell: '[임시] 무기를 어깨 위로 치켜든다', hunger: 0, mins: 2, tier: 'heavy' },
-  pThrust: { name: '찌르고 빠지기', tell: '[임시] 갑옷 틈을 노리며 발을 뺀다', hunger: 0, mins: 1, tier: 'status' },
-  pLunge: { name: '파고들기', tell: '[임시] 몸을 숙여 뛰어들 틈을 잰다', hunger: 0, mins: 2, tier: 'basic' },
-  pSpear: { name: '창 찌르기', tell: '[임시] 창끝을 앞으로 겨눈다', hunger: 0, mins: 1, tier: 'basic' },
-  pBow: { name: '활 쏘기', tell: '[임시] 시위를 당겨 이쪽을 겨눈다', hunger: 0, mins: 1, tier: 'basic', hits: [['torso', 40], ['head', 25], ['larm', 15], ['rarm', 15], ['legs', 5]] },
-  pStone: { name: '돌 팔뚝 내려치기', tell: '[임시] 굳은 팔뚝을 높이 들어 올린다', hunger: 0, mins: 2, tier: 'heavy' },
-  pBracelet: { name: '바람통 팔찌', tell: '[임시] 팔찌를 찬 주먹을 치켜든다', hunger: 0, mins: 1, tier: 'status' },
-  pWand: { name: '유물 지팡이', tell: '[임시] 지팡이 끝을 이쪽으로 들어 올린다', hunger: 0, mins: 1, tier: 'heavy', hits: [['torso', 55], ['head', 15], ['larm', 10], ['rarm', 10], ['legs', 10]] },
-  pFrost: { name: '얼음 손톱', tell: '[임시] 손끝이 푸르게 빛난다', hunger: 0, mins: 1, tier: 'basic' },
-  pBite: { name: '물어뜯기', tell: '[임시] 이를 악물고 고개를 들이민다', hunger: 0, mins: 1, tier: 'basic' },
+  pSlash: { name: '베기', tell: '손에 쥔 무기를 고쳐 쥔다', hunger: 0, mins: 1, tier: 'basic' },
+  pCleave: { name: '내려베기', tell: '무기를 어깨 위로 높이 든다', hunger: 0, mins: 2, tier: 'heavy' },
+  pThrust: { name: '찌르고 빠지기', tell: '갑옷 틈을 노리며 발을 뺀다', hunger: 0, mins: 1, tier: 'status' },
+  pLunge: { name: '파고들기', tell: '몸을 숙여 파고들 틈을 잰다', hunger: 0, mins: 2, tier: 'basic' },
+  pSpear: { name: '창 찌르기', tell: '창끝을 앞으로 겨눈다', hunger: 0, mins: 1, tier: 'basic' },
+  pBow: { name: '활 쏘기', tell: '시위를 당겨 이쪽을 겨눈다', hunger: 0, mins: 1, tier: 'basic', hits: [['torso', 40], ['head', 25], ['larm', 15], ['rarm', 15], ['legs', 5]] },
+  pStone: { name: '돌 팔뚝 내려치기', tell: '굳은 팔뚝을 머리 위로 든다', hunger: 0, mins: 2, tier: 'heavy' },
+  pBracelet: { name: '바람통 팔찌', tell: '팔찌 낀 주먹을 치켜든다', hunger: 0, mins: 1, tier: 'status' },
+  pWand: { name: '유물 지팡이', tell: '지팡이 끝을 이쪽으로 들어 올린다', hunger: 0, mins: 1, tier: 'heavy', hits: [['torso', 55], ['head', 15], ['larm', 10], ['rarm', 10], ['legs', 10]] },
+  pFrost: { name: '얼음 손톱', tell: '손끝이 푸른빛을 띤다', hunger: 0, mins: 1, tier: 'basic' },
+  pBite: { name: '물어뜯기', tell: '이를 악물고 고개를 들이민다', hunger: 0, mins: 1, tier: 'basic' },
 };
 
 /** 붙어서만 닿는 큰 공격: 물러서거나 떠 있으면 빈 바닥을 치고 틈이 난다 */
@@ -435,8 +435,8 @@ const OPENING_MOVES: Partial<Record<KingMove, { act: string; whiff: string; gap:
   chop: { act: '도적이 칼을 내려벤다.', whiff: '칼이 빈 바닥을 찍는다.', gap: '칼이 땅에 박혔다 — 지금이 틈!' },
   antler: { act: '큰사슴이 뿔을 들이민다.', whiff: '뿔이 덤불을 헤집는다.', gap: '뿔이 덤불에 걸렸다 — 지금이 틈!' },
   twSmash: { act: '뒤틀린 자가 갑옷으로 덮인 몸을 내리친다.', whiff: '갑옷이 빈 바닥을 친다.', gap: '뒤틀린 자가 앞으로 쏠렸다 — 지금이 틈!' },
-  pCleave: { act: '[임시] 상대가 힘껏 내려친다.', whiff: '[임시] 허공을 가르고 헛친다.', gap: '[임시] 중심이 앞으로 쏠렸다 — 지금이 틈!' },
-  pStone: { act: '[임시] 상대가 굳은 팔뚝을 내려친다.', whiff: '[임시] 돌 팔뚝이 빈 바닥을 친다.', gap: '[임시] 팔뚝 무게에 쏠렸다 — 지금이 틈!' },
+  pCleave: { act: '상대가 힘껏 내려친다.', whiff: '무기가 허공을 가르고 빈 바닥을 친다.', gap: '무게가 앞으로 쏠렸다 — 지금이 틈!' },
+  pStone: { act: '상대가 굳은 팔뚝을 내리친다.', whiff: '돌 팔뚝이 빈 바닥을 부순다.', gap: '팔뚝 무게에 중심이 쏠렸다 — 지금이 틈!' },
 };
 
 export type HeroActId =
@@ -499,7 +499,7 @@ interface SkillDef {
 
 export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   slash: { name: '베기', group: 'attack', tier: 'basic', aim: true, ranges: [0], stamina: 2, mins: 1, acc: 0, desc: '붙어서 노린 부위를 벤다. 잘 맞고 기력이 적게 든다.' },
-  throwStone: { name: '돌 던지기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, dmg: [1, 3], accuracy: 75, desc: '[임시] 발밑의 돌을 주워 떨어진 상대에게 던진다.' },
+  throwStone: { name: '돌 던지기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, dmg: [1, 3], accuracy: 75, desc: '발밑의 돌을 주워 떨어진 상대에게 던진다.' },
   cleave: {
     name: '내려베기', group: 'attack', tier: 'heavy', aim: true, ranges: [0], stamina: 6, mins: 2, acc: -15,
     desc: '칼을 크게 들어 온몸으로 내려벤다. 부위를 부수기 좋지만 잘 빗나가고 기력이 많이 든다.',
@@ -547,9 +547,9 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   talk: { name: '말 걸기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '낮은 목소리로 말을 건다. 생존만 남은 뒤틀린 자에게 말은 잘 닿지 않는다.' },
   gearBow: { name: '활 쏘기', group: 'attack', tier: 'basic', ranges: [1, 2], stamina: 2, mins: 1, aim: true, accuracy: 88, dmg: [4, 6], desc: '한 걸음 이상 떨어져 노린 부위에 쏜다.' },
   // 팔 의수: 탄을 쓰고 의수가 닳는다. 쏜 바로 다음 차례는 장전(포신 식히기)이라 못 쏜다 (gear.ts LIMB_SHOTS)
-  limbBolt: { name: '쇠뇌 팔', group: 'attack', tier: 'basic', ranges: [0, 1, 2], stamina: 1, mins: 1, aim: true, accuracy: LIMB_SHOTS.crossbowArm.acc, dmg: LIMB_SHOTS.crossbowArm.dmg, desc: '[임시] 원거리 화살 한 발, 쏜 뒤 한 턴 장전' },
-  limbCannon: { name: '화포 팔', group: 'attack', tier: 'heavy', ranges: [0, 1], stamina: 2, mins: 1, accuracy: LIMB_SHOTS.cannonArm.acc, dmg: LIMB_SHOTS.cannonArm.dmg, desc: '[임시] 앞 범위를 터뜨린다. 소리가 커서 둘레가 알아챈다' },
-  limbHook: { name: '쇠갈고리 팔', group: 'attack', tier: 'basic', ranges: [1], stamina: 1, mins: 1, accuracy: LIMB_HOOK.acc, dmg: LIMB_HOOK.dmg, desc: '[임시] 한 걸음 떨어진 맨 앞 적에 갈고리를 걸어 서로 붙는다' },
+  limbBolt: { name: '쇠뇌 팔', group: 'attack', tier: 'basic', ranges: [0, 1, 2], stamina: 1, mins: 1, aim: true, accuracy: LIMB_SHOTS.crossbowArm.acc, dmg: LIMB_SHOTS.crossbowArm.dmg, desc: '먼 거리에서도 화살 한 발을 쏘고, 다음 한 차례 동안 장전한다.' },
+  limbCannon: { name: '화포 팔', group: 'attack', tier: 'heavy', ranges: [0, 1], stamina: 2, mins: 1, accuracy: LIMB_SHOTS.cannonArm.acc, dmg: LIMB_SHOTS.cannonArm.dmg, desc: '앞 범위를 화포로 터뜨린다. 큰 소리에 둘레의 잠든 자들도 깬다.' },
+  limbHook: { name: '쇠갈고리 팔', group: 'attack', tier: 'basic', ranges: [1], stamina: 1, mins: 1, accuracy: LIMB_HOOK.acc, dmg: LIMB_HOOK.dmg, desc: '한 걸음 떨어진 맨 앞 적에게 갈고리를 걸어 단숨에 붙는다.' },
   hardenedStrike: { name: '굳힌 팔 후려치기', group: 'skill', tier: 'heavy', ranges: [0], stamina: 5, mins: 2, aim: true, accuracy: 85, dmg: [5, 7], stun: 0.2, desc: '이미 굳힌 팔로 후려친다. 맞으면 상대가 휘청일 수 있다.' },
   harden: { name: '팔을 굳혀 막기', group: 'skill', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '앞에 든 팔로 다음 두 공격의 피해를 반으로 줄인다. 굳은 팔은 무기나 활을 쥘 수 없다.' },
   dew: { name: '사흘 이슬', group: 'item', tier: 'support', ranges: [0, 1], stamina: 0, mins: 1, accuracy: 95, desc: '맞으면 적을 잠재우고 싸움이 끝난다.' },
@@ -1102,11 +1102,11 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const armLimbKind = shot ?? (id === 'limbHook' ? 'hookArm' : undefined);
     const shotLimb = armLimbKind && gear ? armShotLimb(gear, armLimbKind) : undefined;
     if (armLimbKind && gear) {
-      if (!shotLimb || shotLimb.broken) why = '[임시] 의수가 부서졌다';
-      else if (shotLimb.dur <= 0) why = '[임시] 의수가 닳아 움직이지 않는다';
-      else if (shot && (gear.ammo[shot] ?? 0) <= 0) why = '[임시] 탄이 없다';
-      else if (shot && (gear.cool[shot] ?? 0) > 0) why = '[임시] 장전 중';
-      else if (id === 'limbHook' && foeRank(b) > 0) why = '[임시] 맨 앞 적에게만 건다';
+      if (!shotLimb || shotLimb.broken) why = '의수가 부서졌다';
+      else if (shotLimb.dur <= 0) why = '의수가 닳아 움직이지 않는다';
+      else if (shot && (gear.ammo[shot] ?? 0) <= 0) why = '남은 탄이 없다';
+      else if (shot && (gear.cool[shot] ?? 0) > 0) why = '장전 중이다';
+      else if (id === 'limbHook' && foeRank(b) > 0) why = '맨 앞 적에게만 걸 수 있다';
     }
     const peace = peaceOffer(b, id);
     if (peace?.why) why = peace.why;
@@ -1119,7 +1119,7 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const surrender = id === 'talk' && b.parley;
     const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : surrender ? '항복 설득' : s === HERO_SKILLS[id] ? label?.name ?? s.name : s.name;
     const desc = id === 'harden' && b.harden ? `${s.desc} ${b.harden.skilled ? '즉시 굳는다.' : '다음 차례에 굳는다. 빛나는 팔을 맞으면 끊긴다.'} 뒤틀림 위험 ${Math.round(hardenRisk(b) * 100)}%.`
-      : surrender ? (b.foe.person ? '[임시] 상대에게 무기를 거두고 물러나라고 설득한다.' : '도적에게 무기를 거두고 물러나라고 설득한다.')
+      : surrender ? (b.foe.person ? '무기를 거두고 물러나라고 낮게 설득한다.' : '도적에게 무기를 거두고 물러나라고 설득한다.')
       : id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : s === HERO_SKILLS[id] ? label?.desc ?? s.desc : s.desc;
     return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg, uses: shot && gear ? gear.ammo[shot] ?? 0 : uses };
   });
@@ -1216,7 +1216,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       const aimed = b.focus;
       heroStrike(b, id, part, w);
       if (rule.blast && !b.over) blastAround(b, aimed, w);
-      if (!b.over && limb.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+      if (!b.over && limb.dur <= 0) call(b, '의수가 닳아 멈췄다', 'bad');
       break;
     }
     case 'limbHook': {
@@ -1225,7 +1225,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       emit(b, { t: 'act', who: w, name, text: `${h.name}의 ${name}.`, strike: true });
       // 걸리면 서로 붙는다(누가 끌려가든 거리는 붙음이 된다)
       if (heroStrike(b, id, part, w) && !b.over) setDist(b, 0);
-      if (!b.over && limb.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+      if (!b.over && limb.dur <= 0) call(b, '의수가 닳아 멈췄다', 'bad');
       break;
     }
     case 'dew':
@@ -1533,7 +1533,7 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
         return;
       }
       k.doorHits = (k.doorHits ?? 0) + 1;
-      call(b, `[임시] ${k.name} 버텼다 (다음 버티기 ${Math.max(20, 70 - 15 * k.doorHits)}%)`, 'info');
+      call(b, `${k.name} 버텼다 (다음 버티기 ${Math.max(20, 70 - 15 * k.doorHits)}%)`, 'info');
       return;
     }
     if (target === 'torso' || target === 'head') {
@@ -1820,13 +1820,13 @@ function kingTurn(b: Battle) {
     }
     case 'pSlash': {
       const label = personMoveName(b.foe, m);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 무기를 휘두른다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 쥔 것을 크게 휘두른다.`, strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     }
     case 'pThrust': {
       const label = personMoveName(b.foe, m);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 빈틈을 찌르고 물러선다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 빈틈을 찌르고 한 걸음 빠진다.`, strike: true });
       const part = kingStrikePart(b, m, TIERS.status.dmg, 5);
       if (part && !b.over && b.hero.parts[part].armor > 0) {
         b.hero.parts[part].armor--;
@@ -1837,20 +1837,20 @@ function kingTurn(b: Battle) {
     }
     case 'pLunge': {
       const label = personMoveName(b.foe, m);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 거리를 좁히며 파고든다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 거리를 좁히며 파고든다.`, strike: true });
       setDist(b, 0);
       kingStrike(b, m, TIERS.basic.dmg, -5);
       break;
     }
     case 'pSpear': {
       const label = personMoveName(b.foe, m);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 창을 내질러 찌른다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 창을 곧게 내질러 찌른다.`, strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     }
     case 'pBow': {
       const label = personMoveName(b.foe, m);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 화살을 쏜다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 시위를 놓아 화살을 쏜다.`, strike: true });
       const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
       kingStrike(b, m, TIERS.basic.dmg, 0, undefined, w);
       break;
@@ -1858,7 +1858,7 @@ function kingTurn(b: Battle) {
     case 'pBracelet': {
       const label = personMoveName(b.foe, m);
       k.bracelets = Math.max(0, (k.bracelets ?? 1) - 1);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 팔찌로 공기포를 쏜다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 팔찌를 울려 공기포를 쏜다.`, strike: true });
       const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
       if (kingStrike(b, m, TIERS.status.dmg, 0, undefined, w) && !b.over && w === 'hero' && b.dist < 2) {
         pushHero(b, (b.dist + 1) as Dist);
@@ -1868,7 +1868,7 @@ function kingTurn(b: Battle) {
     case 'pWand': {
       const label = personMoveName(b.foe, m);
       k.charges = Math.max(0, k.charges - 1);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 지팡이를 겨눠 쏜다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 지팡이 끝으로 힘을 쏜다.`, strike: true });
       const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
       kingStrike(b, m, TIERS.heavy.dmg, 8, undefined, w);
       break;
@@ -1876,13 +1876,13 @@ function kingTurn(b: Battle) {
     case 'pFrost': {
       const label = personMoveName(b.foe, m);
       k.nails = Math.max(0, (k.nails ?? 1) - 1);
-      emit(b, { t: 'act', who: 'king', name: label, text: `[임시] ${iga(k.name)} 얼음 손톱을 튕긴다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 얼음 손톱을 튕겨 날린다.`, strike: true });
       const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
       kingStrike(b, m, TIERS.basic.dmg, 5, undefined, w);
       break;
     }
     case 'pBite':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: `[임시] ${iga(k.name)} 달려들어 물어뜯는다.`, strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 덤벼들어 거칠게 물어뜯는다.`, strike: true });
       kingStrike(b, m, BITE.dmg, -5);
       break;
     case 'twSwipe':
@@ -2128,12 +2128,12 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
     const slotHit = shield.slot === part;
     shield.dur = Math.max(0, shield.dur - (slotHit ? LIMB_SHIELD.slotWear : LIMB_SHIELD.wear));
     if (slotHit) {
-      call(b, '[임시] 방패 팔이 막아냈다', 'good');
-      if (shield.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+      call(b, '방패 팔로 막아냈다', 'good');
+      if (shield.dur <= 0) call(b, '의수가 닳아 멈췄다', 'bad');
       return;
     }
     dmg = Math.max(1, dmg - LIMB_SHIELD.cut);
-    if (shield.dur <= 0) call(b, '[임시] 의수가 닳아 멈췄다', 'bad');
+    if (shield.dur <= 0) call(b, '의수가 닳아 멈췄다', 'bad');
   }
   if (w === 'hero' && b.gear && !h.atDoor) {
     const limbs = b.gear.limbs.filter((limb) => !limb.broken && (part === 'legs' ? isLeg(limb) : limb.slot === part));
@@ -2260,7 +2260,7 @@ function advance(b: Battle) {
     if (!b.order.length) {
       if (b.surviveRounds && b.round >= b.surviveRounds) {
         b.survived = true;
-        finish(b, 'calm', b.surviveText ?? '[임시] 끝까지 버텨 냈다.');
+        finish(b, 'calm', b.surviveText ?? '끝까지 버텨 냈다.');
         return;
       }
       rollRound(b);

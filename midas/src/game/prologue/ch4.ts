@@ -123,10 +123,10 @@ export function startRumorTutorial() {
     notePlayerHeard(globalRumorSelection(latest), speaker);
     if (speaker) say(speaker.name, latest.t);
   }
-  say('나레이션', '[임시] 방금 들은 수군거림이 소문으로 남았다. 메뉴의 [기록]을 열고 위쪽 [소문]을 누르면 들은 소문만 따로 모아 볼 수 있다.');
-  choose('[임시] 기록창에서 방금 들은 소문을 찾아볼까?', [
-    { label: '[임시] 기록창에서 찾아본다', fn: () => { P.ch4RumorTut = 'active'; } },
-    { label: '[임시] 건너뛴다', fn: () => { P.ch4RumorTut = 'done'; } },
+  say('나레이션', '방금 들은 수군거림이 기록으로 남았다. 메뉴의 [기록]을 열고 위쪽 [소문]을 누르면 들은 소문만 따로 모아 볼 수 있다.');
+  choose('기록창에서 방금 들은 소문을 찾아볼까.', [
+    { label: '기록창에서 찾아본다', fn: () => { P.ch4RumorTut = 'active'; } },
+    { label: '건너뛴다', fn: () => { P.ch4RumorTut = 'done'; } },
   ], '나레이션');
 }
 
@@ -134,7 +134,7 @@ export function startRumorTutorial() {
 export function onRumorLogViewed(): boolean {
   if (P.story !== 'ch4' || P.ch4RumorTut !== 'active') return false;
   P.ch4RumorTut = 'done';
-  say('나레이션', '[임시] 들은 소문은 이렇게 기록창의 [소문]에 모인다. 저녁 일곱 시 전까지 마을을 둘러보거나 집으로 돌아가면 된다.');
+  say('나레이션', '들은 소문은 이렇게 기록창의 [소문]에 모인다. 저녁 일곱 시 전까지 마을을 둘러보거나 집으로 돌아가면 된다.');
   return true;
 }
 

@@ -103,7 +103,7 @@ function withholdHostileRumor(r: VillageRumor, speaker: Npc, listener: Npc, day:
   const canOverhear = room(speaker.x, speaker.y) === room(P.x, P.y) && cheb(speaker, P) <= OVERHEAR_RANGE;
   if (canOverhear || awareOf(speaker.x, speaker.y, 'sight') === 'seen' || awareOf(listener.x, listener.y, 'sight') === 'seen') {
     if (!speaker.speech || speaker.speech.until <= G.mins) {
-      speaker.speech = { kind: 'event', text: '[임시] 은인에 대한 나쁜 소문을 눈앞에서 부정', until: G.mins + 20 };
+      speaker.speech = { kind: 'event', text: '그 사람, 그런 짓 할 위인이 아니야.', until: G.mins + 20 };
       if (!r.refuted && r.toldBy?.[speaker.id] === undefined) r.refuted = { by: speaker.id, day };
     }
   }
