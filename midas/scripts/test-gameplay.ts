@@ -12302,6 +12302,12 @@ function awaitWaitForMoveReset() {
     setupPrologue();
     G.foes = [];
     chapter3();
+    // 교실은 워프 실내 방이다: 철의 기사와 반 친구 모두 교실 안에 서고, 반 친구끼리 한 칸에 겹치지 않는다
+    const inSchool = (x: number, y: number) => school.floors.some(([fx, fy]) => fx === x && fy === y);
+    assert.ok(inSchool(knightOf()!.x, knightOf()!.y), `철의 기사가 교실 안에 서야 함 (${knightOf()!.x},${knightOf()!.y})`);
+    assert.ok(G.students.every((s) => inSchool(s.x, s.y)), '반 친구가 모두 교실 안에 앉아야 함');
+    assert.equal(new Set(G.students.map((s) => `${s.x},${s.y}`)).size, G.students.length, '반 친구가 한 칸에 겹쳐 앉지 않아야 함');
+    assert.ok(!G.students.some((s) => s.x === knightOf()!.x && s.y === knightOf()!.y), '철의 기사 자리에 학생이 앉지 않아야 함');
     for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
     assert.equal(dialogOpen(), false);
     const knight = knightOf()!;

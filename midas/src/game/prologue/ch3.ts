@@ -121,7 +121,16 @@ export function restoreSchool(state?: SchoolSave) {
   }
 }
 
-const KNIGHT_SPOT: Pos = offset(school.door, 1, -3);
+const posKey = ([x, y]: Pos) => `${x},${y}`;
+/** 학생이 앉을 수 있는 맨 뒷줄 y. 교실이 워프 실내 방이면 출입구 두 줄 위까지, 아니면 옛 바깥 교실의 문 두 줄 위까지 */
+const seatRowLimit = () => (school.warp ? school.warp.exit[1] - 2 : school.door[1] - 2);
+/** 철의 기사가 서는 교탁 자리: 교실 맨 앞줄에서 책상이 아닌 첫 칸 (워프 실내 교실). 옛 바깥 교실이면 문 위 3칸 */
+function knightSpot(): Pos {
+  if (!school.warp) return offset(school.door, 1, -3);
+  const desks = new Set((school.desks ?? []).map(posKey));
+  const front = school.floors.slice().sort((a, c) => a[1] - c[1] || a[0] - c[0]);
+  return front.find((p) => !desks.has(posKey(p))) ?? front[0] ?? school.door;
+}
 // 쇠 빛깔. 모듈을 불러오는 순서에 따라 MAT_COLOR가 아직 비어 있을 수 있어 쓸 때 읽는다
 const iron = () => MAT_COLOR['쇠'] ?? [170, 90, 60];
 
@@ -143,16 +152,17 @@ export function chapter3() {
     n.path = [];
     n.facing = [0, -1]; // 앞(칠판)을 본다
   };
+  const kSpot = knightSpot();
   if (k) {
-    seat(k, KNIGHT_SPOT);
+    seat(k, kSpot);
     k.facing = [0, 1];
   }
   // 주인공은 뒷줄 왼쪽, {친구}는 그 옆 책상, 나머지 학생은 앞줄 책상과 교실 빈 자리에 나눠 앉는다
   [P.x, P.y] = desks[3] ?? school.door;
   P.facing = [0, -1];
   if (f) seat(f, desks[4] ?? school.door);
-  const used = new Set(desks.map(([x, y]) => `${x},${y}`));
-  const extraSeats = school.floors.filter(([x, y]) => y < school.door[1] - 1 && !used.has(`${x},${y}`));
+  const used = new Set([...desks, kSpot].map(posKey));
+  const extraSeats = school.floors.filter((p) => p[1] <= seatRowLimit() && !used.has(posKey(p)));
   const restSeats = [0, 1, 2, 5].map((idx) => desks[idx]).filter(Boolean).concat(extraSeats);
   G.students.filter((s) => s !== f).forEach((s, i) => seat(s, restSeats[i] ?? desks[5] ?? school.door));
 
