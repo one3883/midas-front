@@ -25,7 +25,7 @@ import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { GOODS } from './goods';
-import { getNpcRelScore, hasNpcTieOrFriend, recordMutualAction } from './lifeStories';
+import { getNpcRelScore, hasNpcTieOrFriend, recordHouseholdHelp, recordMutualAction } from './lifeStories';
 import { addChronicle, findRecentChronicle } from './chronicle';
 import { emitWitnessedRumor, rumor } from './rumor';
 import { markSpree, stepUpFor } from './quirks';
@@ -959,6 +959,14 @@ export function doctorTreatDowned(doc: Npc, p: Npc, selfTight = clinicSelfTight(
     G.money -= paid;
     doc.home.money += paid;
     return { result: 'revived', paid };
+  }
+  if (p.home !== doc.home && terms.fee < 3) {
+    const aid = addChronicle({
+      kind: 'aid', text: `[임시] 의원의 약값 감면 (${doc.name} → ${p.name})`,
+      who: [doc.id, p.id], houses: [B.indexOf(doc.home), B.indexOf(p.home)],
+      witnessed: !P.gone && awareOf(p.x, p.y, 'sight') === 'seen',
+    });
+    recordHouseholdHelp(p.home, doc.id, aid.id, 50, p);
   }
   return { result: 'revived', paid: terms.fee > 0 ? transferMoney(p.home, doc.home, terms.fee, doc) : 0 };
 }

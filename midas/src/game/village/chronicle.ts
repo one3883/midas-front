@@ -30,19 +30,24 @@ export function findRecentChronicle(kinds: readonly string[], pred: (entry: Chro
 }
 
 /** 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다. */
-export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number }): ChronicleEntry {
+export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean }): ChronicleEntry {
   const d = dayOf();
+  const sameCauseRequired = e.kind === 'injury' || (e.causeId !== undefined && (e.kind === 'apology' || e.kind === 'apologyRejected'));
   // 같은 날 똑같은 일(같은 문장)은 한 줄로 친다. 하루에 여러 번 난동을 부려도 연대기에는 한 번만 남는다
   for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].day === d; i--) {
     const prev = G.chronicle[i];
-    if (prev.text === e.text && (e.kind !== 'injury' || prev.causeId === e.causeId)) return prev;
+    if (prev.text === e.text && (!sameCauseRequired || prev.causeId === (e.causeId ?? undefined))) {
+      if (e.witnessed) prev.playerWitnessed = true;
+      return prev;
+    }
   }
   const who = [...new Set(e.who ?? [])];
   const houses = [...new Set((e.houses ?? []).filter((h) => h >= 0))];
-  const causeId = e.causeId ?? (who.length >= 2
+  const causeId = e.causeId === null ? undefined : e.causeId ?? (who.length >= 2
     ? findRecentChronicle([], (prev) => who.filter((id) => prev.who.includes(id)).length >= 2, LINK_DAYS)?.id
     : undefined);
   const entry: ChronicleEntry = { id: G.nextChronicleId++, day: d, kind: e.kind, text: e.text, who, houses, causeId };
+  if (e.witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
   if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
   return entry;

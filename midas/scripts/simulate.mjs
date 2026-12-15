@@ -1,9 +1,10 @@
 import { build } from 'vite';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { printChainReport } from './sim-chains.mjs';
 
 const { values } = parseArgs({ options: {
   days: { type: 'string', default: '1000' },
@@ -11,6 +12,7 @@ const { values } = parseArgs({ options: {
   npcs: { type: 'string', default: '0' },
   daily: { type: 'boolean' },
   verify: { type: 'boolean' },
+  chains: { type: 'boolean' },
 } });
 function numbers(value, min) {
   return value.split(',').map(part => {
@@ -29,13 +31,17 @@ try {
     ssr: 'scripts/village-sim.ts', outDir: dir, minify: false,
     rolldownOptions: { output: { entryFileNames: 'village.mjs' } },
   } });
-  function run(days, seed, count, framed, daily) {
-    const r = spawnSync(process.execPath, [join(dir, 'village.mjs'), days, seed, count, framed, daily].map(String),
+  function run(days, seed, count, framed, daily, chainFile) {
+    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily].map(String);
+    if (chainFile) args.push(chainFile);
+    const r = spawnSync(process.execPath, args,
       { stdio: ['ignore', framed === 'normal' || framed === 'batch' ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8' });
     if (r.error) throw r.error;
     if (r.status !== 0) throw Error('실행 실패 ' + [days, seed, count, framed].join('/'));
     return r.stdout;
   }
+  const chainFile = values.chains ? join(dir, 'chains.json') : undefined;
+  const chainRuns = [];
   for (const seed of seeds) for (const count of sizes) {
     if (values.verify) {
       const normal = run(1, seed, count, 'normal', false);
@@ -43,8 +49,14 @@ try {
       if (normal !== batch) throw Error('하루 뒤 세계 상태가 다릅니다.');
       console.log('하루 재현 일치', seed, count, normal.trim());
     }
-    run(days, seed, count, 'report', !!values.daily);
+    run(days, seed, count, 'report', !!values.daily, chainFile);
+    if (chainFile) {
+      const stats = JSON.parse(await readFile(chainFile, 'utf8'));
+      chainRuns.push(stats);
+      printChainReport([stats]);
+    }
   }
+  if (chainRuns.length > 1) printChainReport(chainRuns);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

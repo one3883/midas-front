@@ -15,6 +15,9 @@
 | 게임 배경음악 | `main.ts`에서 `ui/worldMusic.ts`가 이미 알려진 추격·길목 대치와 전투 상대를 읽어 광장·일반 전투·긴박한 상황 중 한 곡을 고른다. `ui/music.ts`는 첫 실제 입력에 Web Audio를 열고 `art/audio/`의 곡을 전환해 반복 재생한다. 대치 전투 시험장도 재생기를 쓰고, 마을 위의 대치 화면은 마을 재생기를 공유한다. 재생 상태와 MP3는 클라이언트에 있다. |
 | 경제 사건의 목격과 청취 | `village/awareness.ts awareOf()`가 화면·실내·거리로 목격/청취를 판정한다. `village/economy.ts`는 그 결과로 자세한 기록, 들린 말, 소문을 고른다. `ui/disturbanceAlert.ts`는 같은 청취 거리 상수를 쓰며, 실내 워프의 바깥 거리 계산은 건물 문을 기준으로 한다. |
 | 집안 형편과 주인공의 도움 | `village/rumor.ts morningGossipFor()`는 아직 도울 수 있는 집안 사건의 연대기를 먼저 고른다. `player/actions.ts openHouseholdHelp()`에서 식구에게 먹을 것·보온석 대납·20닢 지원을 제안한다. 먹을 것은 `village/gifts.ts giveGift()`가 처리한다. 보온석 대납과 21시 결산은 `village/economy.ts`가 `Building.stonePaidDay`로 잇는다. 이 선택 필드는 `save.ts`의 가구 저장에 들어간다. 도둑질 피해 지원 여부는 기존 연대기의 `theftLoss → aid` 사슬을 읽는다. |
+| 주민의 감정 기억과 앙갚음 | 각 주민이 선택 필드 `Npc.thoughts`를 소유한다. `units/thoughts.ts`는 날짜로 세기·한도·대상별 합을 계산하고 새 배열을 돌려준다. `village/socialDrama.ts`가 몸싸움·부상·사과·화해·앙갚음에서 기억을 넣고, 정시 앙갚음은 기억 합과 겁을 읽는다. 선택된 원인 ID는 `Npc.confront`에 남겨 도착 때 기존 연대기에 잇는다. `world.ts`의 자정 턴이 만료를 정리하고 `save.ts`가 저장 및 옛 v15의 묵은 원한 복원을 맡는다. |
+| 몸싸움 뒤 사과와 인물 카드 | `village/events.ts → socialDrama.ts stepApologies()`가 뉘우침과 상대에 대한 기억을 읽어 기존 `Npc.confront`에 사과 계획을 넣는다. 같은 대면 경로에서 상대가 수락·거절하고, 수락으로 원한이 문턱을 넘으면 그 상대에게 향하던 앙갚음도 멈춘다. `units/mood.ts`는 더 급한 현재 상태가 없을 때 가장 강한 공개 가능한 기억을 카드에 표시한다. 이름 표시 여부는 해당 연대기의 `playerWitnessed` 또는 `playerHeard`로 정하고, 정확한 몸싸움 소문이 전해지면 `rumor.ts`가 연결된 연대기의 들은 표시도 갱신한다. |
+| 받은 도움과 보답 | `village/lifeStories.ts recordHouseholdHelp()`가 기존 도움의 연대기 ID를 가구 주민의 `Npc.thoughts`에 넣는다. `village/repay.ts`가 정시에 기억과 가구 여유를 읽어 `Npc.confront`의 `repay` 계획을 세우고, 기존 대면·집 앞 이동을 거쳐 가방·곳간·가구 지갑에 실물을 보낸다. 성공한 보답의 상대와 날은 선택 필드 `Npc.repayHistory`에 기록되어 일반 NPC 저장에 포함되며, 자정에 만료를 정리한다. |
 | 주인공이 들은 소문과 기록 보기 | `village/rumor.ts rumorForNpc()`가 구전·연대기·전역 소문의 원본을 찾고, `units/dialogue.ts`에서 해당 대사를 골랐을 때 `notePlayerHeard()`가 피드 또는 연대기에 `playerHeard`를 붙인다. `village/briefing.ts`의 안내판·여관 브리핑도 같은 표시를 쓴다. 목표 장부는 이 표시를 읽는다. 피드·연대기는 기존 방식으로 저장하고, `ui/panels.ts`의 [기록]은 세션 중 `ui/log.ts`에 쌓인 줄을 전체 또는 소문으로 보여 준다. 들은 부풀린 소문의 반박과 출처 거슬러 오르기는 `village/rumorTruth.ts`가 `VillageRumor.refuted`·`playerTrace`에 남기고, 범인의 누명 소문이면 `village/mystery.ts noteSlanderTraced()`가 단서를 더한다. |
 | 주민 발언과 말풍선 | 사건·인사·수다를 내보내는 쪽이 `Npc.speech`에 문장·유효 시간을 넣는다. `units/speech.ts activeSpeech`가 유효 시간을 읽고 `ui/hud.ts drawSelection`이 고른 주민의 발언을 `방금 한 말` 한 줄로 그린다. 머리 위에는 `render/sprites.ts npcBubbleOf`가 `chatPartner`인 두 주민에게 실제 시간 1초마다 번갈아 `…` 그림을 고른다. 쓰러짐·놀람·겁·화남이 먼저 보이며, 외침과 시비 대사도 이 순위에 따른다. 주인공에게 먼저 건네는 말은 가까이 있는 동안 `…`와 주인공을 향한 그림 방향을 쓴다. 화면 표시는 주민 상태와 기록을 바꾸지 않는다. |
 | 마을 시작과 시간 진행 | `main.ts`에서 시작해 `initVillage.ts`가 마을을 준비하고 `units/schedule.ts initNpcPlans()`로 초기 일과·경로를 계산한다. `clock.ts`가 세계 턴을 호출하고 `world.ts`가 처리 순서를 정한다. |
@@ -60,6 +63,8 @@
 
 ## 규칙과 화면의 경계
 
+도움을 기억해 합류할 주민은 `combat/combat.ts combatSides`가 읽기 전용으로 고른다. 실제 참가자에게만 지도 전투 `CB` 또는 대치 전투 `DUEL`의 종료 처리에서 도움을 차감하고 원인 연대기를 잇는다. 진행 중인 전투가 가진 종료 처리는 저장 필드가 아니다. `village/rumor.ts`의 반박은 기존 소문 피드의 반박 표시를 쓰고, 정시 보답은 자원 전달만 처리한다.
+
 농사 경로는 `ui/input.farmButton → player/farming.workFarm → rules/farming.applyFarm`이다. 규칙이 현재 장비·대상·자원·작물 상태를 확인하고 변경을 끝낸 뒤 결과를 반환한다. 괭이질·낫질·수확·물 주기·물 긷기는 한 번에 0.5초(`player/farmWork.ts FARM_WORK_MS`)가 걸린다: 누를 때 `applyFarm(..., dry = true)`로 할 수 있는지만 보고 동작·소리를 시작하며, 그동안 걸음(`player/actions.ts canStep`, `move`)이 막히고, 끝나면 `player/farming.ts farmWorkTick()`(main.ts 매 프레임)이 같은 자리·같은 방향일 때만 진짜로 바꾼다. 씨 뿌리기는 바로 된다. 일굴 수 있는 칸은 `rules/farming.ts ownFarmCell()`: 주인공 몫 고랑(HOME_FIELD)과 같은 집 몫으로 잡힌 성안 밭(FIELD, `fieldOwner`)이다. 씨앗 선택 창을 닫았을 때도 다시 검사한다. 호출자가 결과를 기록하고 성공한 행동에만 효과와 한 턴을 적용한다. 기존 밸런스대로 수확·파종의 기력 비용은 0이다. 월드 상태는 현재 프로세스마다 하나이며, 시뮬레이션 실행끼리는 이를 공유하지 않는다.
 
 `rules/` 및 분리한 지도·상태 모듈의 UI·Phaser·브라우저 전역 직접 참조를 ESLint가 검사한다. 이 계층에 새 모듈을 연결하면 그 모듈의 하위 의존성도 확인한다. 기존 전투·사건·대화와 세계 턴에는 UI 호출이 남아 있다. 그 경로를 수정할 때 상태 변경은 규칙에, 대화·화면 효과는 호출자에 둔다.
@@ -78,5 +83,8 @@
 | `npm run sim -- --days 1 --seeds 412 --verify` | 두 행동자의 중복 수확·파종과 거리·기력 검사. 같은 초기 마을의 프레임식 진행과 일괄 진행에서 주민 위치·몸·가계·작물 등 하루 뒤 상태의 해시를 비교한다. |
 | `npm run sim` | 시드 412·413 각각 1,000일. 기본 마을에서 실제 주민·적·방문객·경제가 변하도록 두고 매 턴 시계, 매일 가계와 가방을 검사한다. |
 | `npm run sim -- --days 1 --seeds 412 --npcs 23,100,300 --daily` | 시작 주민 수에 맞춰 기존 가구에 농부를 더한다. 매 24시간의 주민 수·굶는 가구·가구별 재산·BFS 호출 수·턴 처리시간 99백분위를 출력한다. |
+| `npm run sim -- --days 30 --seeds 412,413 --chains` | 실행이 끝난 뒤 남은 연대기를 읽어 끝 사건별 사슬 길이, 종류별 이음, 상위 고리, 들은 비율을 출력한다. 실행별 표와 JSON을 내고, 여러 실행의 합계도 낸다. |
 
 매 시드는 새 프로세스에서 시작한다. 관찰 조건은 자유 시작, 플레이어 부재(`P.gone`)다. 개인 대화·주인공 전투·프롤로그의 선택은 별도 플레이 검증 대상이다. 1,000일은 720,000턴이다. 성능은 Node에서 잰 세계 계산 시간이며 브라우저 프레임 시간은 장면과 기기에서 따로 측정한다.
+
+`--chains`의 통계는 남은 연대기 240줄 한도 안에서 계산한다. 길이 3 이상 인지율은 해당 사슬에 속한 서로 다른 사건을 분모로 삼는다. 잘려서 끝만 남은 사슬은 외톨이 사건과 따로 센다. 밀려난 줄 수는 새 마을에서 할당한 연대기 ID 수에서 남은 줄 수를 빼 구한다. 종류별 원인 비율은 원인 ID가 있을 때 세고, 종류 쌍은 양쪽 기록이 남은 경우를 센다.

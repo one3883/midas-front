@@ -7,6 +7,7 @@
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { dateStr, dayOf, hourOf } from './core/time';
+import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
 import { abandonedFields, B, I, W, guardH, houses, lodgeH, pass, resetDynamicBuildings, restoredHomeGround, VISIT, tile } from './map/map';
 import { migrateFarmHutPosition, oldFarmDoor, restoreFarmHutFields } from './map/farmHutSave';
@@ -65,6 +66,7 @@ export function saveGame() {
     const ser = (n: Npc) => {
       const o: Record<string, unknown> = { ...n };
       o.home = hIdx(n.home);
+      o.thoughts = n.thoughts ?? [];
       delete o.path;
       delete o.plan;
       delete o.pastime; // 같은 날·같은 칸이면 불러온 뒤에도 같은 답이 다시 나온다
@@ -392,6 +394,7 @@ export function loadGame() {
     key: null,
   });
   G.npcs = (st.npcs as any[]).map(de);
+  for (const n of G.npcs) n.thoughts = legacyThoughts(n, dayOf());
   // 정거장 숙소가 외지인 숙소가 되기 전 판: 거기 살던 경비대장 식구는 경비 초소로 옮긴다 (village/lodging.ts)
   if (lodgeH && G.npcs.some((n) => n.home === lodgeH)) {
     const from = lodgeH as unknown as Record<string, unknown>, to = guardH as unknown as Record<string, unknown>;

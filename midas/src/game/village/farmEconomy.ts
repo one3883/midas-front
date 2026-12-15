@@ -160,6 +160,11 @@ export function pantryMealsOf(h: Building): number {
   return mealsInStock(h.pantry) + edibleGoodsMealsOf(h) + (h.mealCredit ?? 0);
 }
 
+export function relieveHouseHunger(h: Building) {
+  h.hunger = Math.max(0, h.hunger - 1);
+  if (h.hunger === 0) delete h.hungerSince;
+}
+
 /** 한 집의 빈 곳간·씨앗·매물·생산품 구조 보장 */
 export function ensureHouseFields(h: Building) {
   h.pantry ??= {};
@@ -1293,8 +1298,7 @@ export function eatDinnerFromPantry(h: Building): { need: number; fed: number; r
 
   G.econStats.consumedMeals += fed;
   if (fed >= need) {
-    h.hunger = Math.max(0, h.hunger - 1);
-    if (h.hunger === 0) delete h.hungerSince;
+    relieveHouseHunger(h);
     h.lastMealInfo = `저녁 식사 완료 (${fed}끼)`;
     return { need, fed, reason: '' };
   }

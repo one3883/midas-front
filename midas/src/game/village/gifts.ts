@@ -17,14 +17,15 @@ import { addBond } from '../units/relations';
 import { addTrauma, family } from '../units/people';
 import { log } from '../ui/log';
 import { EDIBLE_GOOD_ORDER, GOODS } from './goods';
-import { addStock, eatDinnerFromPantry, ensureHouseFields } from './farmEconomy';
-import { recordPlayerBond } from './lifeStories';
+import { addStock, eatDinnerFromPantry, ensureHouseFields, relieveHouseHunger } from './farmEconomy';
+import { recordHouseholdHelp, recordPlayerBond } from './lifeStories';
 import { refreshVillageShortages } from '../rules/trade';
 import { rumor } from './rumor';
 import { setCallback } from './callbacks';
 import { FLOWER_ITEMS } from '../rules/gathering';
 import { gruffGiftLine } from './quirks';
 import { addChronicle, hungerCause } from './chronicle';
+import { PLAYER_ID } from '../units/thoughts';
 
 export type Tone = 'blunt' | 'plain' | 'warm';
 export type TasteKind = 'loved' | 'liked' | 'neutral' | 'disliked';
@@ -176,16 +177,16 @@ export function giveGift(n: Npc, id: string): string | null {
   const name = itemName(id);
   if (r.needed) {
     const cause = hungerCause(h);
-    h.hunger = Math.max(0, h.hunger - 1);
-    if (h.hunger === 0) delete h.hungerSince;
+    relieveHouseHunger(h);
     for (const m of family(h)) if (m !== n) addBond(m, Math.max(1, Math.round(r.value / 2)));
     recordPlayerBond(n, `굶주리던 날 ${J(P.name, '에게', '에게')} ${J(name, '을', '를')} 받아 한숨 돌렸다.`, undefined, true);
     if (h !== P.home && !h.visitor) {
-      addChronicle({
+      const aid = addChronicle({
         kind: 'aid',
         text: `[임시] 굶는 집에 먹을 것 도움: ${P.name} → ${n.name} (${name})`,
         who: [n.id], houses: [B.indexOf(h)], causeId: cause?.id,
       });
+      recordHouseholdHelp(h, PLAYER_ID, aid.id);
     }
     rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`);
   }

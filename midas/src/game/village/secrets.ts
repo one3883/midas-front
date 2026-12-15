@@ -99,6 +99,16 @@ export function activeSecrets(): VillageSecret[] {
   return G.secrets.filter((s) => s.status === 'hidden');
 }
 
+/** 카드의 사연이나 찾아가는 행동에서 이름·가구를 드러내면 안 되는 사람. */
+export function privateParticipant(id: number): boolean {
+  if (G.mysteryEnd !== 'told' && G.mystery?.culpritId === id) return true;
+  const resident = G.npcs.find((n) => n.id === id);
+  return G.secrets.some((secret) => secret.status !== 'reported' && (
+    secret.culpritId === id ||
+    (secret.kind === 'twistedKin' && resident !== undefined && B[secret.houseIdx] === resident.home)
+  ));
+}
+
 export function secretForHouse(h: Building | undefined): VillageSecret | undefined {
   if (!h) return undefined;
   const idx = B.indexOf(h);

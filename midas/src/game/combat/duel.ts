@@ -64,7 +64,7 @@ import { cannonNoise, shotsLeft } from './limbArms';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
 
 /** 지금 열린 대치 전투 (없으면 null) */
-let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart } | null = null;
+let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; handle: BattleHandle; clock0: number; start: DuelStart; settleGratitude?: () => void } | null = null;
 
 /** 대치 화면을 띄우는 곳. 게임은 화면 위에 덮고, 테스트는 화면 없이 바꿔 끼운다 (setDuelView) */
 type DuelView = (
@@ -482,7 +482,7 @@ function packOption(u: Unit, parleyFoods: readonly { id: string; name: string; c
 const weatherOf = (): 'clear' | 'rain' | 'snow' => (G.weather === '눈' ? 'snow' : G.weather === '비' || G.weather === '폭풍' ? 'rain' : 'clear');
 
 /** 대치 전투를 연다 (combat.ts startCombat이 부른다) */
-export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = []) {
+export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void) {
   if (DUEL) return;
   dropCarriedCorpse(true);
   const foes = [foe, ...pack];
@@ -513,17 +513,18 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [])
   if (ally) log(`${J(who(ally), '이', '가')} 곁으로 와 뒤에 선다.`);
   const { battle, start, heroine, allyCast, foeCast, packCasts } = duelOptions(foe, ally, pack);
   const clock0 = battle.clock!;
-  DUEL = { foe, pack, ally, handle: { destroy() {} }, clock0, start };
+  DUEL = { foe, pack, ally, handle: { destroy() {} }, clock0, start, settleGratitude };
   DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), { heroine, foe, allyCast, pack, foeCast, packCasts });
 }
 
 /** 끝난 판을 세계로 돌려준다 */
 export function finishDuel(b: Battle) {
   if (!DUEL) return;
-  const { foe, pack, ally, handle, clock0, start } = DUEL;
+  const { foe, pack, ally, handle, clock0, start, settleGratitude } = DUEL;
   DUEL = null;
   handle.destroy();
   applyDuel(b, foe, start, ally, pack);
+  settleGratitude?.();
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   const mins = Math.max(0, b.clock - clock0);
   for (let i = 0; i < Math.round(mins / 2); i++) combatClock();

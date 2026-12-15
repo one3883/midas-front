@@ -46,6 +46,8 @@ import { stepRoadGuardProximity } from './combat/encounters';
 import { stepNightWitness, stepRoadsideWorldEffects } from './village/roadside';
 import { stepConfidantsMidnight } from './village/confidants';
 import { stepScars } from './village/chronicle';
+import { expireThoughts } from './units/thoughts';
+import { recentRepayments } from './village/repay';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
@@ -154,6 +156,8 @@ export function stepWorld() {
     G.weather = pickWeather(d, eventRandom());
     stepConfidantsMidnight(d); // 깊이 아는 이웃 명단: 사라진 사람 자리 비우기, 빈자리 채우기
     stepScars(); // 새로 잃은 몸을 흉터와 사연으로 남긴다 (village/chronicle.ts)
+    for (const n of G.npcs) if (n.thoughts?.length) n.thoughts = expireThoughts(n.thoughts, d);
+    for (const n of G.npcs) if (n.repayHistory?.length) n.repayHistory = recentRepayments(n.repayHistory, d);
     regrowGathered(); // 벤 지 오래된 나무가 다시 자라고, 캔 광맥이 다시 드러난다 (rules/gathering.ts)
     // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
     for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);
