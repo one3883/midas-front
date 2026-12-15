@@ -113,7 +113,8 @@ import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
-import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
+import { IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
+import { inspectChain, inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
 import { ch3CardTutActive, ch3Talk, chapter3, renameOldNote, skipChapter3 } from '../src/game/prologue/ch3';
 import { chapter2 } from '../src/game/prologue/ch1';
 import linesJson from '../data/dialogue/lines.json';
@@ -13290,6 +13291,71 @@ function awaitWaitForMoveReset() {
 
   setDuelView(null);
   P.story = 'free';
+}
+
+// 70. 말 걸기가 제 기억을 말한다 (6단계 보이게 하기, units/dialogue.ts memoryLine)
+//     오늘 첫 말 걸기에만 가장 큰 기억을 꺼내고, 남과 얽힌 일은 들은 일이 되며, 비밀 가진 사람이 끼면 말하지 않는다
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.gone = false;
+  P.story = 'free';
+  P.bondTalk = {};
+  const speaker = G.npcs.find((n) => n.home !== P.home && n.job !== '아이' && n.job !== '학생')!;
+  const foe = G.npcs.find((n) => n.home !== P.home && n.home !== speaker.home && n.job !== '아이')!;
+  const fight = addChronicle({ kind: 'brawl', text: '70 장터 몸싸움', who: [speaker.id, foe.id], houses: [B.indexOf(speaker.home), B.indexOf(foe.home)], witnessed: false });
+  speaker.thoughts = addThought([], { targetId: foe.id, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
+
+  // ① 오늘 첫 말 걸기: 상대 이름과 맞는 조사로 제 일을 말하고, 그 몸싸움은 들은 일이 된다
+  const said = memoryLine(speaker);
+  assert.ok(said?.includes(`${J(foe.name, '과', '와')} 주먹질`), `기억을 말해야 함: ${said}`);
+  assert.deepEqual(fight.playerHeard, { day: dayOf(), from: speaker.id }, '말한 일은 들은 일로 남아야 함');
+
+  // ② 같은 날 다시 말을 걸면(인연이 이미 쌓였으면) 평소 말로 돌아간다
+  P.bondTalk[speaker.id] = dayOf();
+  assert.equal(memoryLine(speaker), undefined, '같은 날 두 번째부터는 기억을 꺼내지 않음');
+  P.bondTalk = {};
+
+  // ③ 주인공과 얽힌 기억이면 주인공에게 하는 말이고, 연대기 줄은 건드리지 않는다
+  const quiet = G.npcs.find((n) => n.home !== P.home && n !== speaker && n !== foe && n.job !== '아이' && n.job !== '학생')!;
+  const withPlayer = addChronicle({ kind: 'brawl', text: '70 주인공과 몸싸움', who: [quiet.id], houses: [B.indexOf(quiet.home)], witnessed: false });
+  quiet.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: withPlayer.id });
+  assert.ok(memoryLine(quiet)?.includes('너와 주먹질'), '주인공에게 하는 말');
+  assert.equal(withPlayer.playerHeard, undefined);
+
+  // ④ 상대가 비밀을 가진 사람이면 그 기억은 꺼내지 않는다 (체크리스트 4)
+  const fight2 = addChronicle({ kind: 'brawl', text: '70 비밀 가진 사람과 몸싸움', who: [speaker.id, foe.id], houses: [B.indexOf(speaker.home), B.indexOf(foe.home)], witnessed: false });
+  speaker.thoughts = addThought([], { targetId: foe.id, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: fight2.id });
+  G.mystery = { culpritId: foe.id } as typeof G.mystery;
+  assert.equal(memoryLine(speaker), undefined, '비밀 가진 사람과 얽힌 일은 말하지 않음');
+  assert.equal(fight2.playerHeard, undefined);
+  G.mystery = null;
+}
+
+// 71. 개발자 보기: 주민의 기억·상대별 합·문턱과 연대기(주인공이 아는지)를 글로 보여 주고, 상태는 바꾸지 않는다 (dev/inspect.ts)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  const a = G.npcs.find((n) => n.home !== P.home && n.job !== '아이')!;
+  const b = G.npcs.find((n) => n.home !== P.home && n.home !== a.home && n.job !== '아이')!;
+  const fight = addChronicle({ kind: 'brawl', text: '71 몸싸움', who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], witnessed: false });
+  const hurt = addChronicle({ kind: 'injury', text: '71 다침', who: [a.id], houses: [B.indexOf(a.home)], causeId: fight.id, witnessed: false });
+  hurt.playerHeard = { day: dayOf() };
+  a.thoughts = addThought([], { targetId: b.id, kind: 'injury', strength: -42, day: dayOf(), expires: dayOf() + 4, causeId: hurt.id });
+  a.thoughts = addThought(a.thoughts, { targetId: b.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
+  const before = JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard });
+  const lines = inspectNpc(a).join('\n');
+  assert.ok(lines.includes(`injury → ${b.name}: -42`), lines);
+  assert.ok(lines.includes('앙갚음 문턱 넘음'), '합 -78은 앙갚음 문턱을 넘는다');
+  assert.ok(lines.includes(`←#${fight.id} 71 몸싸움`), '기억의 원인 줄을 보여 준다');
+  const chron = inspectChronicle(5).join('\n');
+  assert.ok(chron.includes(`#${hurt.id}`) && chron.includes('injury·들음') && chron.includes('brawl·모름'), chron);
+  assert.deepEqual(inspectChain(hurt.id).map((l) => l.split(' ')[0]), [`#${hurt.id}`, `#${fight.id}`], '사슬을 원인 쪽으로 따라간다');
+  assert.equal(JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard }), before, '읽기만 한다');
 }
 
 console.log('TEST SUITE PASSED:', {

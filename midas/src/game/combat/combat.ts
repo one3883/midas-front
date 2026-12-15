@@ -234,13 +234,16 @@ function canFight(u: Unit): boolean {
 
 // ───────── 전투 시작 ─────────
 
+/** 주인공에게 진 빚이 이만큼이면 중립 주민이 주인공 편으로 싸움에 끼어든다 */
+export const COMBAT_ALLY_DEBT = 35;
+
 function gratitudeForCombat(n: Npc, enemies: Unit[]): Thought | undefined {
   if (P.gone || pMonster() || (P.wantedLevel ?? 0) >= 2 || attitudeOf(n) !== '중립' || privateParticipant(n.id)) return;
   const day = dayOf();
   const towardsPlayer = thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day);
-  if (towardsPlayer.owe < 35 || towardsPlayer.owe + towardsPlayer.sum < 35) return;
+  if (towardsPlayer.owe < COMBAT_ALLY_DEBT || towardsPlayer.owe + towardsPlayer.sum < COMBAT_ALLY_DEBT) return;
   if (enemies.some((u) => !isFoeUnit(u) && (u.home === n.home ||
-    thoughtsAbout(n.thoughts ?? [], u.id, day).owe >= 35))) return;
+    thoughtsAbout(n.thoughts ?? [], u.id, day).owe >= COMBAT_ALLY_DEBT))) return;
   return towardsPlayer.strongestDebt;
 }
 

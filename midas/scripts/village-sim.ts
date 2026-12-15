@@ -21,12 +21,16 @@ import { gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
 import { debtMemoryObserver } from '../src/game/village/debtMemory';
 import { measureChains } from './sim-chains.mjs';
 import { attitudeOf, canSee } from '../src/game/units/awareness';
+import { inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
+import { dayOf } from '../src/game/core/time';
 import { missReport, noteChronicle, setupVirtualPlayer, stepVirtualPlayer, virtualPlayerStats } from './sim-player';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
 const chainFile = process.argv[7] || undefined;
 const withPlayer = process.argv[8] === 'player';
+/** --dump <날>: 그날이 끝날 때 주민 모두의 속과 연대기를 글로 찍는다 (src/game/dev/inspect.ts, docs/emergent-story.md "개발자 보기") */
+const dumpDay = Number(process.argv[10] || 0);
 const revengeEvents: Parameters<NonNullable<typeof revengeObserver.record>>[0][] = [];
 if (mode === 'report' && chainFile) revengeObserver.record = (event) => { revengeEvents.push(event); };
 const repayments: Parameters<NonNullable<typeof repayObserver.record>>[0][] = [];
@@ -44,7 +48,7 @@ const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) 
 if (mode !== 'report') verifyFarm(P);
 P.story = 'free';
 P.gone = true;
-if (withPlayer) setupVirtualPlayer();
+if (withPlayer) setupVirtualPlayer(process.argv[9]);
 while (G.npcs.length < target) mk('농부', houses[G.npcs.length % houses.length], 30);
 const initial = G.npcs.length;
 const start = G.mins;
@@ -85,6 +89,11 @@ for (let day = 1; day <= days; day++) {
       chronicleMark = G.nextChronicleId;
     }
     assert.equal(G.mins, start + ((day - 1) * 720 + turn + 1) * 2, '세계 시계 정지');
+  }
+  if (day === dumpDay) {
+    console.log(`\n===== 개발자 보기 · 시뮬 ${day}일째 끝 · 게임 ${dayOf()}일 (시드 ${seed}) =====`);
+    for (const n of G.npcs) console.log(['', ...inspectNpc(n)].join('\n'));
+    console.log(['', ...inspectChronicle(80)].join('\n'));
   }
   sum += times.reduce((a,b) => a+b, 0);
   times.sort((a,b) => a-b);

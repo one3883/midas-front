@@ -57,16 +57,25 @@ function thoughtSource(thought: Thought): ChronicleEntry | undefined {
   return G.chronicle.find((event) => event.id === entry.causeId && event.kind === 'brawl');
 }
 
-function thoughtMood(n: Npc, day: number): Mood | null {
-  if (!n.thoughts?.length || privateParticipant(n.id)) return null;
+/**
+ * 남에게 드러내도 되는 가장 큰 기억. 비밀을 가진 사람(본인·상대·그 일에 얽힌 사람)이 끼면 고르지 않는다.
+ * 인물 카드의 기분(thoughtMood)과 말 걸기의 첫마디(dialogue.ts memoryLine)가 같이 쓴다.
+ */
+export function speakableThought(n: Npc, day: number): { thought: Thought; entry?: ChronicleEntry } | undefined {
+  if (!n.thoughts?.length || privateParticipant(n.id)) return;
   const visible = n.thoughts.filter((thought) => {
     if (privateParticipant(thought.targetId)) return false;
     const source = thoughtSource(thought);
     return !source || publicParticipants(source);
   });
   const thought = strongestThought(visible, day);
-  if (!thought) return null;
-  const entry = thoughtSource(thought);
+  return thought && { thought, entry: thoughtSource(thought) };
+}
+
+function thoughtMood(n: Npc, day: number): Mood | null {
+  const picked = speakableThought(n, day);
+  if (!picked) return null;
+  const { thought, entry } = picked;
   const known = entry && knownEvent(entry) && entry.who.includes(thought.targetId);
   const [word, named, anonymous] = THOUGHT_MOOD[thought.kind];
   const name = thought.targetId === PLAYER_ID ? P.name : known ? nameOf(thought.targetId) : undefined;

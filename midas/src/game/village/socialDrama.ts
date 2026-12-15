@@ -541,8 +541,8 @@ function reachable(n: Npc, target: Npc): boolean {
   return tb < 0 || tb === bidA[I(n.x, n.y)] || B[tb] === innH;
 }
 
-const APOLOGY_THRESHOLD = 25;
-const REFUSE_APOLOGY = -60;
+export const APOLOGY_THRESHOLD = 25;
+export const REFUSE_APOLOGY = -60;
 const FIGHT_APOLOGY_STRENGTH = 56;
 
 function apologyImpulse(n: Npc, target: Npc, day: number): boolean {
@@ -791,8 +791,8 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
 // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 둘을 불러 앉혀 원한을 풀어 주기도 한다. 판정은 hash01만 쓴다.
 
 const REVENGE_COOLDOWN = 3; // 한 번 앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않는다
-const REVENGE_THRESHOLD = -22;
-const REVENGE_FEAR = 20;
+export const REVENGE_THRESHOLD = -22;
+export const REVENGE_FEAR = 20;
 
 type RevengeObservation =
   | { kind: 'slander' | 'confront'; actorId: number; targetId: number; causeId?: number; fromKin: boolean }

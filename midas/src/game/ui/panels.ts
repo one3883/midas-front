@@ -42,7 +42,9 @@ import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives', page: 0 };
+export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives' | 'dev', page: 0 };
+/** 개발자 보기 창의 제목과 글 (ui/devView.ts가 채운다. 개발 서버에서만 열린다) */
+const devView = { title: '', lines: [] as string[] };
 const objectiveView: ObjectiveView = { selection: null, listPage: 0, detailPage: 0 };
 let logFilter: 'all' | 'rumor' = 'all';
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
@@ -75,6 +77,14 @@ export function openBag() {
 export function openCraft() {
   panel.kind = 'bag';
   bagView.craft = true;
+  playSfx('panel_open');
+}
+/** 개발자 보기 창 (docs/emergent-story.md "개발자 보기"). 글은 열 때 한 번 만들어 둔다 */
+export function openDevPanel(title: string, lines: string[]) {
+  panel.kind = 'dev';
+  panel.page = 0;
+  devView.title = title;
+  devView.lines = lines;
   playSfx('panel_open');
 }
 /** 기록 창 (지나간 글 다시 읽기, 마지막 쪽부터) */
@@ -372,6 +382,7 @@ export function drawPanels() {
   }
   else if (panel.kind === 'chronicle') drawTextPanel('마을 연대기', chronicleLines(), false, 'chronicle', true);
   else if (panel.kind === 'notes') drawTextPanel('수첩: 몸 바꾸기', noteLines());
+  else if (panel.kind === 'dev') drawTextPanel(devView.title, devView.lines, false, undefined, true);
 }
 
 /** 수첩 '변환' 쪽: 3장 수업에서 적은 줄 (prologue/ch3.ts note) + 방과 후에 고른 태그 */

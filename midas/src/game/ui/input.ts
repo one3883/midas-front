@@ -44,6 +44,7 @@ import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, openBag, openCraft, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
+import { devViewEnabled, openDevView } from './devView';
 import { unlockSfx } from './sfx';
 import { log } from './log';
 import { markMove, moveMark } from './moveMark';
@@ -599,5 +600,6 @@ export function setupInput(scene: Phaser.Scene) {
     else if (k === 'o') toggleObserve();
     else if (k === 'x') transformMenu();
     else if (k === 'v') toggleZoom();
+    else if (k === 'g' && devViewEnabled()) openDevView(); // 개발 서버에서만: 개발자 보기 (ui/devView.ts)
   });
 }

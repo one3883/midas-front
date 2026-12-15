@@ -3,11 +3,14 @@
 // 측정 전용이다. 게임 코드는 바꾸지 않고, 주인공이 실제로 서는 자리와 카메라만 옮긴다.
 // 보는 것(awareOf의 화면 안)과 듣는 것(60칸 안 소리, 2칸 안 엿듣기, 아침 한마디, 여관 주인 이야기)은
 // 게임 규칙 그대로 연대기의 playerWitnessed·playerHeard에 남는다.
-// 주인공은 말을 걸지 않는다. 여관에서 저녁마다 주인에게 마을 이야기를 한 번 듣는 것만 한다.
+// 여관에서 저녁마다 주인에게 마을 이야기를 한 번 듣는다.
+// --ask any|marked 이면 하루 두 번(장터 11~13시, 여관 17~21시) 화면 안 주민 하나에게 실제 말 걸기(talk)를 한다.
+//   any: 아무에게나. marked: 머리 위에 표시(npcBubbleOf)가 뜬 사람을 먼저 고른다. 둘의 차이가 "보이게 하기"의 효과다.
+//   talkLine이 세계 난수(chance)를 쓰므로 --ask를 켜면 세계 흐름이 달라진다. 기준선은 --ask 판끼리만 비교한다.
 
 import { G } from '../src/game/core/state';
 import { hourOf, dayOf } from '../src/game/core/time';
-import { B, I, bidA, firstOpenFloor, homePlot, innH, marketT, outsideOf, W, OUTDOOR_H } from '../src/game/map/map';
+import { B, I, bidA, firstOpenFloor, homePlot, innH, marketT, outsideOf, pass, W, OUTDOOR_H } from '../src/game/map/map';
 import { roadPath } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { cam, seen } from '../src/game/render/screen';
@@ -16,6 +19,15 @@ import { villageBriefingText } from '../src/game/village/briefing';
 import { HEAR } from '../src/game/village/awareness';
 import { attitudeOf, sightOf } from '../src/game/units/awareness';
 import { PLAYER_ID } from '../src/game/units/thoughts';
+import { hash01 } from '../src/game/core/random';
+import { talk } from '../src/game/player/actions';
+import { npcBubbleOf } from '../src/game/render/sprites';
+import { closeStore } from '../src/game/ui/storePanel';
+import { closeLimbShop } from '../src/game/ui/limbShop';
+import { CB } from '../src/game/combat/combat';
+import { duelOpen } from '../src/game/combat/duel';
+import { fishing } from '../src/game/player/fishingMini';
+import { storeOpen } from '../src/game/ui/storePanel';
 import type { Building, ChronicleEntry, Pos } from '../src/game/core/types';
 
 /** 한 턴(2분)에 걷는 칸 수 */
@@ -48,9 +60,20 @@ export const virtualPlayerStats = {
   hidDays: {} as Record<number, number>,
   /** 집 안 일(집 난동·돌손·팔 팔기) 연대기 줄 가운데 문 밖 소문(chronicleId)이 생긴 수와 안 생긴 수 */
   doorstep: {} as Record<string, { rumor: number; none: number }>,
+  /** 말 걸기(--ask): 건 횟수, 표시가 뜬 사람에게 건 횟수, 고를 사람이 없던 횟수, 말 걸기로 새로 알게 된 연대기 줄 수 */
+  asks: 0, asksMarked: 0, askNoOne: 0, askHeard: 0, askStuck: 0,
+  /** 세계 턴 직전에 게임이 멈춰 있던 까닭 (측정 도구가 풀지 못한 창) */
+  pausedBy: {} as Record<string, number>,
+  /** 말을 건 사람의 머리 위 표시 (없으면 '표시 없음') */
+  askMarks: {} as Record<string, number>,
 };
 
-export function setupVirtualPlayer() {
+type AskMode = '' | 'any' | 'marked';
+let askMode: AskMode = '';
+const askedSlot = new Set<string>();
+
+export function setupVirtualPlayer(mode = '') {
+  askMode = mode === 'any' || mode === 'marked' ? mode : '';
   P.gone = false;
   P.story = 'free';
   [P.x, P.y] = firstOpenFloor(P.home);
@@ -68,9 +91,8 @@ function placeCamera() {
   cam.camY = room ? fit(P.y, room.y, room.h, cam.rows) : fit(P.y, 0, OUTDOOR_H, cam.rows);
 }
 
-/** 세계 한 턴 전에 부른다: 주인공을 오늘 이 시각의 자리로 걸리고, 카메라를 맞추고, 떠 있는 대화창을 닫는다. */
-export function stepVirtualPlayer() {
-  // 말은 넘기고, 선택지는 마지막 것(대개 그냥 둔다·거절)을 고른다. Enter는 첫 선택지(돈을 쓰거나 일을 떠맡는 쪽)를 고르므로 쓰지 않는다
+/** 떠 있는 대화창을 닫는다. 말은 넘기고, 선택지는 마지막 것(대개 그냥 둔다·거절)을 고른다. Enter는 첫 선택지(돈을 쓰거나 일을 떠맡는 쪽)를 고르므로 쓰지 않는다 */
+function closeDialogs() {
   for (let guard = 0; dialogOpen() && guard < 50; guard++) {
     virtualPlayerStats.dialogs++;
     const labels = frontChoiceLabels();
@@ -81,6 +103,47 @@ export function stepVirtualPlayer() {
     dialogKey('Enter');
     virtualPlayerStats.choices[picked] = (virtualPlayerStats.choices[picked] ?? 0) + 1;
   }
+}
+
+/**
+ * 화면 안 가까운 주민 하나 곁에 서서 실제 말 걸기(talk)를 한다. 하루 자리(slot)마다 한 번.
+ * 고르기는 hash01이라 세계 난수를 쓰지 않는다(말 걸기 안의 talkLine은 쓴다).
+ */
+function askSomeone(slot: number) {
+  const key = `${dayOf()}:${slot}`;
+  if (!askMode || askedSlot.has(key)) return;
+  const near = (n: { x: number; y: number }) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y));
+  const all = G.npcs.filter((n) => near(n) <= 8 && seen(n.x, n.y) && n.key !== 'sleep' && n.home !== P.home
+    && attitudeOf(n) !== '적대' && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
+  if (!all.length) return; // 아직 아무도 없으면 다음 턴에 다시 본다 (이 자리에 있는 동안)
+  askedSlot.add(key);
+  const marked = askMode === 'marked' ? all.filter((n) => npcBubbleOf(n, G.mins)) : [];
+  const pool = marked.length ? marked : all;
+  const n = pool[Math.floor(hash01(dayOf(), slot, 7717) * pool.length)];
+  const spotNext = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
+    .map(([dx, dy]) => [n.x + dx, n.y + dy] as Pos).find(([x, y]) => pass(x, y) && buildingAt(x, y) === buildingAt(n.x, n.y));
+  if (!spotNext) { virtualPlayerStats.askNoOne++; return; }
+  [P.x, P.y] = spotNext;
+  path = [];
+  const mark = npcBubbleOf(n, G.mins);
+  const tag = mark ? (mark.kind === 'emotion' ? mark.emotion : mark.kind) : '표시 없음';
+  virtualPlayerStats.askMarks[tag] = (virtualPlayerStats.askMarks[tag] ?? 0) + 1;
+  virtualPlayerStats.asks++;
+  if (mark) virtualPlayerStats.asksMarked++;
+  const knownBefore = G.chronicle.filter((e) => e.playerHeard || e.playerWitnessed).length;
+  G.sel = n;
+  talk();
+  closeDialogs(); // 대화창이 떠 있으면 세계 턴이 멈추므로 그 자리에서 닫는다
+  closeStore(); // 가게 주인에게 말을 걸면 가게 창이 열린다. 사지 않고 닫는다
+  closeLimbShop();
+  closeDialogs();
+  if (G.paused) virtualPlayerStats.askStuck++;
+  virtualPlayerStats.askHeard += G.chronicle.filter((e) => e.playerHeard || e.playerWitnessed).length - knownBefore;
+}
+
+/** 세계 한 턴 전에 부른다: 주인공을 오늘 이 시각의 자리로 걸리고, 카메라를 맞추고, 떠 있는 대화창을 닫는다. */
+export function stepVirtualPlayer() {
+  closeDialogs();
   P.full = Math.max(P.full, 60);
   P.stamina = P.maxStamina;
   // 적대하는 것이 가까이 있으면 그 턴은 집 안으로 피한다. 전투 화면은 브라우저가 있어야 열리므로 측정에서는 싸우지 않는다
@@ -107,6 +170,7 @@ export function stepVirtualPlayer() {
       villageBriefingText('inn', G.npcs.find((n) => n.home === innH));
       virtualPlayerStats.briefings++;
     }
+    if (spot.building === innH) askSomeone(1);
   } else {
     if (here) {
       [P.x, P.y] = outsideOf(here);
@@ -126,8 +190,17 @@ export function stepVirtualPlayer() {
       P.y = Math.floor(c / W);
     }
     if (!path.length && spot.inside && P.x === spot.outside[0] && P.y === spot.outside[1]) [P.x, P.y] = spot.inside;
+    if (!path.length && spot.name === '장터') askSomeone(0);
   }
   placeCamera();
+  closeStore();
+  closeLimbShop();
+  closeDialogs();
+  if (G.paused) {
+    const why = `대화창 ${dialogOpen()} · 가게 ${storeOpen()} · 대치 ${duelOpen()} · 지도 전투 ${!!CB} · 낚시 ${fishing.phase}`;
+    virtualPlayerStats.pausedBy[why] = (virtualPlayerStats.pausedBy[why] ?? 0) + 1;
+    console.error(JSON.stringify({ paused: why, day: dayOf(), hour: hourOf(), P: [P.x, P.y], combat: CB && { reason: CB.reason, fighters: CB.fighters.map((f) => `${f.side}:${f.name}`) } }));
+  }
 }
 
 // ── 놓친 사건 진단 ──────────────────────────────────────────────

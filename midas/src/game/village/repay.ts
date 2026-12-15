@@ -18,7 +18,7 @@ import { privateParticipant } from './secrets';
 import { foodInfoOf } from './storage';
 import { transferMoney } from './tradeEconomy';
 
-const REPAY_THRESHOLD = 30;
+export const REPAY_THRESHOLD = 30;
 const REPAY_COOLDOWN = 6;
 const PAIR_WINDOW = 30;
 const PAIR_LIMIT = 2;

@@ -7,7 +7,7 @@ import { fill } from '../core/korean';
 import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf, type Season, type Weather } from '../core/time';
-import type { Npc, TraitName } from '../core/types';
+import type { Npc, ThoughtKind, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { notePlayerHeard, rumorForNpc } from '../village/rumor';
 import { isDowned, isInjured, lostParts } from './body';
@@ -17,6 +17,8 @@ import { takeCallbackLine } from '../village/callbacks';
 import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
 import { villageLine } from '../village/recent';
+import { speakableThought } from './mood';
+import { PLAYER_ID } from './thoughts';
 
 // ───────── 대사 데이터 (Gemini 작성, docs/gemini-dialogue-handoff.md 7장) ─────────
 // lines.json = 직업별 평소 대사, talk.json = 성향·계절·날씨·때·사이·죽음·함께 겪은 일·연애.
@@ -132,6 +134,45 @@ function copingLine(n: Npc): string | null {
   }
 }
 
+// ───────── 제가 겪은 일 (6단계 보이게 하기) ─────────
+// 그날 처음 말을 걸면, 드러내도 되는 가장 큰 기억(units/mood.ts speakableThought)을 제 일로 꺼낸다.
+// 남과 얽힌 일이면 그 연대기 줄을 주인공이 들은 일로 남긴다. 주인공과 얽힌 일이면 인사가 차가워지거나 누그러진다.
+// [임시] 문장은 docs/text-todo.md에 올렸다. 판단에 난수를 쓰지 않는다.
+
+/** 기억 종류 → [남 이야기({name}), 주인공에게 하는 말] */
+const MEMORY_TALK: Record<ThoughtKind, readonly [other: string, player: string]> = {
+  brawl: ['[임시] {name}과 주먹질한 일이 아직 분하다', '[임시] 너와 주먹질한 뒤라 말을 짧게 끊는다'],
+  injury: ['[임시] {name}에게 맞아 다친 데가 아직 쑤신다', '[임시] 너에게 맞은 데가 아직 쑤신다며 눈을 피한다'],
+  kinBrawl: ['[임시] 식구가 {name}과 맞붙어서 집안이 뒤숭숭하다', '[임시] 네가 우리 식구와 맞붙은 일을 잊지 않았다'],
+  apology: ['[임시] {name}이 먼저 사과해 와서 마음이 좀 풀렸다', '[임시] 네 사과를 받고 나니 마음이 좀 풀렸다'],
+  reconcile: ['[임시] {name}과 묵은 다툼을 풀어서 홀가분하다', '[임시] 너와 앙금을 풀어서 홀가분하다'],
+  revengeDone: ['[임시] {name}에게 갚을 건 갚았다', '[임시] 너에게 갚을 건 갚았으니 이제 됐다'],
+  fear: ['[임시] {name}에게 당한 일이 아직 서늘하다', '[임시] 너를 보면 그날 일이 떠올라 몸이 굳는다'],
+  oldGrudge: ['[임시] {name}에게는 아직 묵은 앙금이 있다', '[임시] 너한테는 아직 풀리지 않은 게 있다'],
+  remorse: ['[임시] {name}에게 진 빚이 마음에 걸린다', '[임시] 너한테 진 빚이 마음에 걸린다'],
+  apologyRejected: ['[임시] {name}이 내 사과를 뿌리쳐서 씁쓸하다', '[임시] 네가 내 사과를 뿌리친 게 씁쓸하다'],
+  helped: ['[임시] {name}에게 큰 신세를 졌다', '[임시] 너한테 큰 신세를 졌다'],
+};
+
+const PAIR: Record<string, string> = { 과: '과/와', 와: '과/와', 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 은: '은/는', 는: '은/는' };
+
+/** 오늘 처음 말을 걸었을 때만 제 기억을 꺼낸다 (같은 날 다시 말을 걸면 평소 말). 새 저장 필드 없이 P.bondTalk를 읽는다 */
+export function memoryLine(n: Npc): string | undefined {
+  if (P.bondTalk[n.id] === dayOf()) return;
+  const picked = speakableThought(n, dayOf());
+  if (!picked) return;
+  const { thought, entry } = picked;
+  const [other, toPlayer] = MEMORY_TALK[thought.kind];
+  if (thought.targetId === PLAYER_ID) return toPlayer;
+  const target = G.npcs.find((m) => m.id === thought.targetId);
+  if (!target) return;
+  // 문장 채우기 도구(scripts/temp-text.mjs)가 {name} 꼴만 빈칸으로 보므로, 문장은 "{name}과"로 두고 조사는 여기서 맞춘다
+  const line = fill(other.replace(/\{name\}(과|와|이|가|을|를|은|는)/g, (_m, p: string) => `{name:${PAIR[p]}}`), { name: target.name });
+  // 제 입으로 겪은 일을 말했으니 그 일은 들은 일이 된다 (기록창 "소문 · ○○에게서")
+  if (entry) notePlayerHeard({ text: line, chronicle: entry }, n);
+  return line;
+}
+
 function injuryLine(n: Npc): string | undefined {
   const d = dayOf();
   if (isInjured(n, G.mins)) return TALK.injured[Math.floor(hash01(n.id, d, 1297) * TALK.injured.length)];
@@ -163,6 +204,8 @@ export function talkLine(n: Npc): string | null {
   if (coping) return coping;
   const quirk = quirkLine(n); // 겉과 속이 다른 결 (village/quirks.ts)
   if (quirk) return quirk;
+  const ownMemory = memoryLine(n); // 제가 겪은 일 (오늘 첫 말 걸기만)
+  if (ownMemory) return ownMemory;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return say(n, LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return say(n, LINES.hungry);
   const family = n.home === P.home;

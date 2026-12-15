@@ -14,6 +14,8 @@ const { values } = parseArgs({ options: {
   verify: { type: 'boolean' },
   chains: { type: 'boolean' },
   player: { type: 'boolean' }, // 가상의 주인공이 평범한 하루를 걷는다 (scripts/sim-player.ts)
+  dump: { type: 'string', default: '' }, // 그날이 끝날 때 주민 속과 연대기를 찍는다 (개발자 보기)
+  ask: { type: 'string', default: '' }, // --player와 함께 any 또는 marked: 가상 주인공이 하루 두 번 주민에게 말을 건다
 } });
 function numbers(value, min) {
   return value.split(',').map(part => {
@@ -33,7 +35,7 @@ try {
     rolldownOptions: { output: { entryFileNames: 'village.mjs' } },
   } });
   function run(days, seed, count, framed, daily, chainFile) {
-    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily, chainFile ?? '', values.player ? 'player' : ''].map(String);
+    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily, chainFile ?? '', values.player ? 'player' : '', values.ask, framed === 'report' ? values.dump : ''].map(String);
     const r = spawnSync(process.execPath, args,
       { stdio: ['ignore', framed === 'normal' || framed === 'batch' ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8' });
     if (r.error) throw r.error;
