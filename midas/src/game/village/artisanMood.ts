@@ -301,7 +301,7 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
   G.artisanMood = null;
 
   log(`${moodBuilding(mood)?.name ?? '공방'}의 빛이 잦아들며 전설 유물 [${mood.relicName}]이(가) 완성되었다! ${J(artisan.name, '이', '가')} 감사의 뜻으로 네 손에 쥐여 주었다.`);
-  rumor(`글쎄 ${J(artisan.name, '이', '가')} 끝내 [${mood.relicName}]을 빚어내서 ${J(P.name, '에게', '에게')} 맡겼대! 저녁 여관이 그 얘기로 떠들썩해.`);
+  rumor(`글쎄 ${J(artisan.name, '이', '가')} 끝내 [${mood.relicName}]을 빚어내서 ${J(P.name, '에게', '에게')} 맡겼대! 저녁 여관이 그 얘기로 떠들썩해.`, undefined, made.id);
 }
 
 function failArtisanMood(artisan: Npc, mood: ArtisanMood) {

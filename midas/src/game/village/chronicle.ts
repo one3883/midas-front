@@ -10,7 +10,11 @@ import { dayLabel, dayOf } from '../core/time';
 import { G } from '../core/state';
 import type { Building, ChronicleEntry, Npc } from '../core/types';
 import { B } from '../map/map';
+import { P } from '../player/player';
+import { log } from '../ui/log';
 import { lostParts } from '../units/body';
+import { PLAYER_ID } from '../units/thoughts';
+import { awareOf } from './awareness';
 
 const MAX_ENTRIES = 240;
 /** 며칠 안의 일까지 원인으로 잇는가 */
@@ -29,15 +33,52 @@ export function findRecentChronicle(kinds: readonly string[], pred: (entry: Chro
   return undefined;
 }
 
-/** 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다. */
-export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean }): ChronicleEntry {
+/**
+ * 주인공이 이 일을 제 눈으로 봤는가: 얽힌 사람 가운데 한 명이라도 지금 주인공 눈에 보이면 본 것이다(village/awareness.ts awareOf).
+ * 주인공 본인이 얽힌 일은 늘 본 것이다. 이미 지도에서 빠진 사람(죽은 사람)은 at으로 자리를 넘긴다.
+ * 난수를 쓰지 않고, 기록 표시(playerWitnessed)만 정한다.
+ */
+function playerSaw(who: readonly number[], at: readonly { x: number; y: number }[]): boolean {
+  if (P.gone) return false;
+  if (who.includes(PLAYER_ID)) return true;
+  const spots = [...at, ...G.npcs.filter((n) => who.includes(n.id))];
+  return spots.some((n) => awareOf(n.x, n.y, 'sight') === 'seen');
+}
+
+/**
+ * 주인공과 한 집에 사는 식구가 얽힌 일(또는 주인공 집 일)이면, 그 일을 주인공에게 전해 줄 식구.
+ * 자유 시작과 관찰 시뮬에서는 부모가 주인공 집에 함께 산다. 식구 일은 보지 못했어도 집에서 듣는다(AGENTS.md 체크리스트 3, 주인공 집 일은 예외).
+ * 얽히지 않은 식구가 있으면 그 사람이, 없으면 얽힌 식구가 전한다. 식구가 없으면(혼자 사는 집) 아무도 전하지 않는다. 난수를 쓰지 않는다.
+ */
+function householdTeller(who: readonly number[], houses: readonly number[]): Npc | undefined {
+  if (P.gone || !P.home) return undefined;
+  const kin = G.npcs.filter((n) => n.home === P.home);
+  const involved = kin.filter((n) => who.includes(n.id));
+  if (!involved.length && !houses.includes(B.indexOf(P.home))) return undefined;
+  return kin.find((n) => !who.includes(n.id)) ?? involved[0];
+}
+
+/** 식구에게서 들은 일로 표시하고 기록창에 소문 줄로 남긴다(rumor.ts notePlayerHeard와 같은 꼴). 이미 알면 아무것도 안 한다. */
+function hearFromHousehold(entry: ChronicleEntry, teller: Npc | undefined) {
+  if (!teller || entry.playerHeard || entry.playerWitnessed) return;
+  entry.playerHeard = { day: dayOf(), from: teller.id };
+  log(`소문 · ${teller.name}에게서: ${entry.text}`, 'rumor');
+}
+
+/**
+ * 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다.
+ * witnessed를 주지 않으면 얽힌 사람이 주인공 눈에 보이는지로 정한다(playerSaw). 호출부가 더 엄격하게 정했으면 그 값을 쓴다.
+ */
+export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[] }): ChronicleEntry {
   const d = dayOf();
+  const witnessed = e.witnessed ?? playerSaw(e.who ?? [], e.at ?? []);
   const sameCauseRequired = e.kind === 'injury' || (e.causeId !== undefined && (e.kind === 'apology' || e.kind === 'apologyRejected'));
   // 같은 날 똑같은 일(같은 문장)은 한 줄로 친다. 하루에 여러 번 난동을 부려도 연대기에는 한 번만 남는다
   for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].day === d; i--) {
     const prev = G.chronicle[i];
     if (prev.text === e.text && (!sameCauseRequired || prev.causeId === (e.causeId ?? undefined))) {
-      if (e.witnessed) prev.playerWitnessed = true;
+      if (witnessed) prev.playerWitnessed = true;
+      else hearFromHousehold(prev, householdTeller(e.who ?? [], e.houses ?? []));
       return prev;
     }
   }
@@ -47,9 +88,10 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
     ? findRecentChronicle([], (prev) => who.filter((id) => prev.who.includes(id)).length >= 2, LINK_DAYS)?.id
     : undefined);
   const entry: ChronicleEntry = { id: G.nextChronicleId++, day: d, kind: e.kind, text: e.text, who, houses, causeId };
-  if (e.witnessed) entry.playerWitnessed = true;
+  if (witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
   if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
+  if (!witnessed) hearFromHousehold(entry, householdTeller(who, houses));
   return entry;
 }
 

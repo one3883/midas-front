@@ -831,7 +831,7 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
   const homeIdx = B.indexOf(npc.home);
   const causeId = findPersonalCause(npc.id, homeIdx)?.id;
-  addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
+  const entry = addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
   const copiedRels: Record<number, NpcRel> | undefined = life.rels
     ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
     : undefined;
@@ -853,6 +853,7 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
       addLifeEvent(m, `${rel}${J(npc.name, '이', '가')} 한밤중 집을 나간 뒤 소식이 끊겼다.`, 'missing');
     }
   }
+  return entry;
 }
 
 const WILD_JOBS = ['무역주 상단 짐꾼', '잿빛 하류 약초꾼', '떠돌이 대장장이', '길 잃은 순찰병', '등잔주 옛 소농', '무역로 마부'];

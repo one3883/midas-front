@@ -17,7 +17,7 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { EARTH, MAT_COLOR, SELLABLE, family } from '../units/people';
 import { addBond } from '../units/relations';
-import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, goldNight, inPrologue, playerTurn } from '../prologue/ch4';
+import { FRIEND_RES, GOLD_RES, friendJudged, friendOf, goldNight, inPrologue, playerTurn, startRumorTutorial } from '../prologue/ch4';
 import { awareOf } from './awareness';
 import { emitWitnessedRumor, rumor } from './rumor';
 
@@ -181,6 +181,7 @@ export function runJudgment(d: number, t: number) {
         log('심판관이 장부에 네 이름을 적는다. “금광인으로 등록한다. 이제 연방이 너를 지킨다. 집에서 하던 대로 살면 된다. 머리카락과 손톱은 정해진 날 관리가 거두러 온다.”');
       } else log('금빛이다. 학교 앞이 술렁인다. 심판관이 장부에 네 이름을 적는다. 너는 금광인으로 등록된다. 연방이 지키고, 너는 집에서 그대로 산다.');
       rumor(`${J(P.name, '이', '가')} 금이래. 그 집 형편이 피겠어.`);
+      if (inPrologue()) startRumorTutorial();
     }
     for (const m of family(P.home)) if (r.kind !== 'gold') m.met = true;
   }

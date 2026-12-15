@@ -10,7 +10,8 @@ import type { Npc, Player } from '../core/types';
 import { W } from '../map/map';
 import { farmAction } from '../render/farmAction';
 import { farmTarget } from '../rules/farming';
-import { GATHER_INFO, JOB_MATERIALS, MATERIAL_GROUP_NAME, TOOL_COST, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, materialGroupOf, materialTier, type GatherTool, type MaterialGroup } from '../rules/gathering';
+import { FLOWER_ITEMS, GATHER_INFO, JOB_MATERIALS, MATERIAL_GROUP_NAME, TOOL_COST, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, materialGroupOf, materialTier, type GatherTool, type MaterialGroup } from '../rules/gathering';
+import { onCh6GatherDone, onCh6GatherSold } from '../prologue/ch6';
 import { shortagePrice } from '../rules/trade';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { log } from '../ui/log';
@@ -75,6 +76,7 @@ export function sellGathered(actor: Player, npc: Npc, prices: Record<string, num
   if (!paid) return { ok: false, msg: hasAny(actor, prices) ? `${npc.name}네 돈이 바닥났다. 다음에 팔자.` : `팔 ${J(what, '이', '가')} 없다.` };
   npc.home.money -= paid;
   G.money += paid;
+  onCh6GatherSold();
   const bonus = extra > 0 ? ` 모자라던 재료라 ${extra}닢을 더 쳐 줬다.` : '';
   return { ok: true, msg: `${sold.join(', ')}개를 넘기고 ${paid}닢을 받았다.${bonus}` };
 }
@@ -166,6 +168,7 @@ export function gatherWorkTick() {
   pending = null;
   // 그사이 싸움이 났거나, 자리를 옮겼거나, 돌아섰으면 하던 일은 없던 것이 된다
   if (CB || p.actor.x !== p.x || p.actor.y !== p.y || p.actor.facing[0] !== p.fx || p.actor.facing[1] !== p.fy) return;
+  const target = gatherTargetAt(p.cell);
   const result = applyGather(p.actor, p.cell);
   if (result.status !== 'done') {
     if (result.message) log(result.message);
@@ -175,6 +178,9 @@ export function gatherWorkTick() {
   if (result.tool !== 'hand') { gatherFx.cell = result.key; gatherFx.at = performance.now(); }
   if (result.warning) log(result.warning);
   log(result.message);
+  if (result.finished && target && !(FLOWER_ITEMS as readonly string[]).includes(GATHER_INFO[target.kind].item)) {
+    onCh6GatherDone();
+  }
   // 한 번 치는 데 세계 한 턴(2분). 못 쓰는 팔이 있으면 그만큼 더 흐른다
   const extra = armWorkExtra(p.actor, result.tool === 'axe' ? '도끼질' : result.tool === 'pickaxe' ? '곡괭이질' : '약초 뜯기');
   step();

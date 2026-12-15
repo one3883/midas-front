@@ -38,7 +38,7 @@ import { copingOf, traumaBand } from '../units/coping';
 import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
 import { addChronicle, findHouseChronicle, findTheftCause, recentSameKind } from './chronicle';
-import { emitWitnessedRumor, rumor } from './rumor';
+import { emitDoorstepRumor, emitWitnessedRumor, rumor } from './rumor';
 import { createSecret } from './secrets';
 import { rememberDebt, remorseStrength } from './debtMemory';
 import { leaveAftermath, reportDisturbance } from './disturbance';
@@ -300,7 +300,7 @@ export function finishTransform(a: Npc) {
   // (실패해 뒤틀린 쪽은 twistNpc가 'twist'로 남기고, 본인의 최근 기록에 잇는다)
   // 같은 날 다른 사람이, 또는 같은 집에서 5일 안에 이미 올랐으면 새 줄 없이 아래 소문으로만 남긴다
   const homeIdx = B.indexOf(a.home);
-  if (!recentSameKind(BODY_GIVEN, homeIdx)) addChronicle({
+  const bodyEntry = !recentSameKind(BODY_GIVEN, homeIdx) ? addChronicle({
     kind: tf.isEarth ? 'stoneHand' : 'armSold',
     text: tf.isEarth
       ? `${J(a.name, '이', '가')} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.`
@@ -308,15 +308,25 @@ export function finishTransform(a: Npc) {
     who: [a.id],
     houses: [homeIdx],
     causeId: findHouseChronicle(homeIdx, 'hunger', 'noStone', 'injury')?.id,
-  });
+  }) : undefined;
   if (tf.isEarth) {
     a.job = '강꾼';
     if (witnessed) log(`날이 밝기 전, ${J(a.name, '이', '가')} 왼손을 오므린 채 돌로 굳혔다는 말이 돈다. 이제 강꾼이다.`);
-    rumor(`${J(a.name, '이', '가')} 손을 돌로 굳혔어. 강꾼 품삯이 좋거든. 그 손은 다시 안 돌아와.`);
+    emitDoorstepRumor({
+      house: a.home,
+      actorId: a.id,
+      chronicleId: bodyEntry?.id,
+      t: `${J(a.name, '이', '가')} 손을 돌로 굳혔어. 강꾼 품삯이 좋거든. 그 손은 다시 안 돌아와.`,
+    });
   } else {
     a.home.money += 40;
     if (witnessed) log(`${J(a.name, '이', '가')} ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 상인에게 넘겼다는 말이 돈다. 40닢.`);
-    rumor(`${J(a.name, '이', '가')} 팔을 팔았대. ${a.mat} 팔은 무역주에서 쓸 데가 있다나.`);
+    emitDoorstepRumor({
+      house: a.home,
+      actorId: a.id,
+      chronicleId: bodyEntry?.id,
+      t: `${J(a.name, '이', '가')} 팔을 팔았대. ${a.mat} 팔은 무역주에서 쓸 데가 있다나.`,
+    });
   }
 }
 
@@ -411,7 +421,7 @@ function catchThief(n: Npc, v: Building | undefined) {
       if (strength) rememberDebt(n, victim.id, 'remorse', caught.day, caught.id, strength, 'theft');
     }
   }
-  rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx);
+  rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx, caught.id);
   if (v) addHouseLog(v, `${n.name}이(가) 도둑질을 하려다 경비병에게 잡혔다`);
 }
 
@@ -539,30 +549,31 @@ function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
   ensureHouseFields(n.home);
   const what = stolenWhatText(th);
   const victimIdx = B.indexOf(v);
-  if (th.goodId && th.qty) {
-    addStock(n.home.goods!, th.goodId, th.qty);
-    addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
-    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
-    rumor(`${houseName(v)} 집 먹을 것이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx);
-  } else if (th.cropId && th.qty) {
-    addStock(n.home.pantry!, th.cropId, th.qty);
-    addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
-    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
-    rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx);
-  } else if (th.cash) {
-    n.home.money += th.cash;
-    addHouseLog(n.home, `${n.name}: 밤사이 ${what}을 가져옴`);
-    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}을 훔쳐 왔다`);
-    rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx);
-  }
+  let lossId: number | undefined;
   if (what) {
     ensureHouseFields(v);
     const spot: 'pantry' | 'chest' | 'hidden' =
       th.source === 'chest' ? 'chest' : th.source === 'hidden' ? 'hidden' : 'pantry';
     v.robbedLog = [...(v.robbedLog ?? []), { day: dayOf(), what, spot }].slice(-5);
     // 피해 사실만 공개한다. 범인과 범인의 집안 형편은 적발 전에는 알려지지 않는다.
-    addChronicle({ kind: 'theftLoss', text: `[임시] 밤사이 도둑질 피해: ${houseName(v)} 집 (${v.name})`, houses: [victimIdx] });
+    lossId = addChronicle({ kind: 'theftLoss', text: `[임시] 밤사이 도둑질 피해: ${houseName(v)} 집 (${v.name})`, houses: [victimIdx] }).id;
     leaveAftermath(...outsideOf(v), 'crate'); // 아침에 문 앞에 뒤집힌 상자와 쏟아진 짐이 남는다
+  }
+  if (th.goodId && th.qty) {
+    addStock(n.home.goods!, th.goodId, th.qty);
+    addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
+    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
+    rumor(`${houseName(v)} 집 먹을 것이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx, lossId);
+  } else if (th.cropId && th.qty) {
+    addStock(n.home.pantry!, th.cropId, th.qty);
+    addHouseLog(n.home, `${n.name}: 밤사이 ${what}를 가져옴`);
+    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}를 훔쳐 왔다`);
+    rumor(`${houseName(v)} 집 곡식이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx, lossId);
+  } else if (th.cash) {
+    n.home.money += th.cash;
+    addHouseLog(n.home, `${n.name}: 밤사이 ${what}을 가져옴`);
+    addNpcLog(n, `밤사이 ${houseName(v)} 집에서 ${what}을 훔쳐 왔다`);
+    rumor(`${houseName(v)} 집 돈이 밤새 없어졌대. 누군지는 다들 짐작만 해.`, victimIdx, lossId);
   }
   if (chance(0.55)) createSecret({ kind: 'theftRing', house: n.home, culprit: n, lootWhat: what || undefined });
   clearTheft(n);
@@ -805,7 +816,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
       : `어제까지 ${J(a.job, '이었던', '였던')} ${a.name}. ${J(m, '이', '가')} 왼팔에서부터 뒤틀려 온몸을 덮었다.`,
   };
   G.foes.push(f);
-  transferLifeToTwisted(
+  const twist = transferLifeToTwisted(
     a,
     f,
     isTantrum
@@ -828,6 +839,8 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
       brokeAtHome
         ? `${hn} 집에서 ${J(a.name, '이', '가')} 그만 뒤틀려 버렸대. 요즘 통 밖에 안 나오더니.`
         : `여관에서 ${J(a.name, '이', '가')} 난동을 부리다 그만 뒤틀려 버렸대. 여관 안이 아수라장이 됐대.`,
+      B.indexOf(h),
+      twist.id,
     );
     return f;
   }
@@ -862,7 +875,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   if (awareness === 'seen') {
     log(`${hn} 집에서 비명이 터진다. ${J(a.name, '이', '가')} 몸을 바꾸다 실수했다. ${m} 갑옷이 온몸을 뒤덮는다.`);
   } else if (awareness === 'heard') log(`멀리서 ${h.name} 쪽 비명이 들린다.`);
-  rumor(`${J(a.name, '이', '가')} 뒤틀렸어. 굶다가 손가락 하나 팔려던 거래.`);
+  rumor(`${J(a.name, '이', '가')} 뒤틀렸어. 굶다가 손가락 하나 팔려던 거래.`, undefined, twist.id);
   const atHome = !P.fugitive && indoor(P.x, P.y) && bidA[I(P.x, P.y)] === P.home.id;
   const nearP = cheb(P, f) <= 12;
   if (pleader && !P.gone && !pMonster() && (atHome || nearP)) {
@@ -921,8 +934,8 @@ export function stepDownedDeaths(d: number) {
     }
     if (d - n.downSince < DOWNED_DAYS) continue;
     const home = n.home;
-    npcDie(n, '쓰러진 채 일어나지 못하고');
-    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home));
+    const died = npcDie(n, '쓰러진 채 일어나지 못하고');
+    rumor(`${houseName(home)} 집 ${J(n.name, '이', '가')} 끝내 일어나지 못했대. 의원 손이 닿지 않았다나.`, B.indexOf(home), died.id);
   }
 }
 

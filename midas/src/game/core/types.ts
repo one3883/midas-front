@@ -546,6 +546,13 @@ export interface Player {
   goWithCart?: boolean; // 옛 저장 호환용. 금광인 마차는 없어졌다 (금광인은 제 집에서 산다)
   sawPilgrim?: boolean; // 2장 골목에서 손을 뒤틀린 것의 손으로 바꿨다가 되돌리는 여행자를 봤다 (prologue/ch1.ts)
   story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
+  ch4RumorTut?: 'active' | 'done'; // 새 3장(코드 4장) 소문·기록창 튜토리얼 상태 (prologue/ch4.ts). 옛 저장에는 없다
+  ch6WeatherTut?: 'active' | 'done'; // 새 5장(코드 6장) 날씨·계절 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6BondTut?: 'talk' | 'check' | 'done'; // 새 5장(코드 6장) 인연 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6GatherTut?: 'gather' | 'sell' | 'buy' | 'done'; // 새 6장(코드 6장 전반) 채집→장인 판매→장터 구매 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6DuelTut?: 'active' | 'done'; // 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼 상태 (prologue/ch6.ts, combat/duel.ts). 옛 저장에는 없다
+  potionDay?: number; // 학자의 약을 먹인 날 (prologue/ch6.ts feedPotion). 옛 저장에는 없다
+  ch6MindTut?: { gossip?: true; flower?: true; chronicle?: true; done?: true }; // 새 8장(코드 6장, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
   notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
   tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)
@@ -881,6 +888,8 @@ export interface ChronicleEntry {
   causeId?: number;
   playerHeard?: { day: number; from?: number };
   playerWitnessed?: true;
+  /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 아침 한마디가 이 일을 먼저 꺼낸다 (village/rumor.ts morningGossipFor) */
+  playerNoise?: number;
 }
 
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */

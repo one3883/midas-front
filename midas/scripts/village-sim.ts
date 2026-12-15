@@ -20,10 +20,13 @@ import { repayObserver } from '../src/game/village/repay';
 import { gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
 import { debtMemoryObserver } from '../src/game/village/debtMemory';
 import { measureChains } from './sim-chains.mjs';
+import { attitudeOf, canSee } from '../src/game/units/awareness';
+import { missReport, noteChronicle, setupVirtualPlayer, stepVirtualPlayer, virtualPlayerStats } from './sim-player';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
-const chainFile = process.argv[7];
+const chainFile = process.argv[7] || undefined;
+const withPlayer = process.argv[8] === 'player';
 const revengeEvents: Parameters<NonNullable<typeof revengeObserver.record>>[0][] = [];
 if (mode === 'report' && chainFile) revengeObserver.record = (event) => { revengeEvents.push(event); };
 const repayments: Parameters<NonNullable<typeof repayObserver.record>>[0][] = [];
@@ -41,6 +44,7 @@ const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) 
 if (mode !== 'report') verifyFarm(P);
 P.story = 'free';
 P.gone = true;
+if (withPlayer) setupVirtualPlayer();
 while (G.npcs.length < target) mk('농부', houses[G.npcs.length % houses.length], 30);
 const initial = G.npcs.length;
 const start = G.mins;
@@ -56,13 +60,24 @@ for (let day = 1; day <= days; day++) {
   const times = [];
   const paths = pathSearches;
   for (let turn = 0; turn < 720; turn++) {
+    if (withPlayer) stepVirtualPlayer();
     const before = performance.now();
     if (mode === 'normal') {
       for (let frame = 0; frame < 60; frame++) advanceClock(16);
       advanceClock(40);
+    } else if (withPlayer) {
+      try { stepWorld(); } catch (err) {
+        const near = [...G.foes, ...G.npcs].map((u) => ({ name: 'name' in u ? u.name : '', kind: 'kind' in u ? u.kind : '', job: 'job' in u ? u.job : '', att: u.attitude, home: 'home' in u ? u.home?.name : '', key: 'key' in u ? u.key : '', x: u.x, y: u.y, d: Math.max(Math.abs(u.x - P.x), Math.abs(u.y - P.y)) })).filter((u) => u.d <= 20);
+        const party = [P, ...G.foes.filter((f) => f.follow)];
+        const hostile = [...G.foes, ...G.npcs].filter((u) => attitudeOf(u) === '적대').map((u) => ({ name: u.name, x: u.x, y: u.y, sees: party.filter((m) => canSee(u, m)).map((m) => [m.x, m.y, 'kind' in m ? m.kind : 'P']) }));
+        console.error(JSON.stringify({ hostile, party: party.map((m) => [m.x, m.y]) }));
+        console.error(JSON.stringify({ day, turn, mins: G.mins, P: [P.x, P.y], home: P.home?.name, form: P.form, wanted: P.wantedLevel, near }));
+        throw err;
+      }
     } else stepWorld();
     times.push(performance.now() - before);
     if (chainFile && chronicleMark !== G.nextChronicleId) {
+      if (withPlayer) noteChronicle(G.chronicle.filter((e) => e.id >= chronicleMark));
       for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].id >= chronicleMark; i--) {
         const { kind, day, text } = G.chronicle[i];
         if (kind === 'death') deaths.push({ day, text });
@@ -110,7 +125,7 @@ else {
 }
 
 if (mode === 'report' && chainFile) {
-  console.log(JSON.stringify({ seed, gratitudeStats, debtSources, observedDeaths: deaths.length, deaths }));
+  console.log(JSON.stringify({ seed, gratitudeStats, debtSources, observedDeaths: deaths.length, deaths, ...(withPlayer ? { virtualPlayer: virtualPlayerStats, missReport: missReport(G.chronicle, chainOf) } : {}) }));
   const pairs = new Map<string, { slander: number; confront: number }>();
   const repaired = { apology: new Set<number>(), reconcile: new Set<number>() };
   const fightApologies = { accepted: 0, rejected: 0 };
@@ -161,6 +176,6 @@ if (mode === 'report' && chainFile) {
     preventedReconcileRecords: G.chronicle.filter((e) => e.kind === 'reconcile' && repaired.reconcile.has(e.id)).length,
   } }));
   // 새 마을은 ID 1부터 시작하고, 실제로 추가된 줄만 ID 하나를 소비한다.
-  const stats = measureChains(G.chronicle, chainOf, { seed, target, created: G.nextChronicleId - 1 });
+  const stats = measureChains(G.chronicle, chainOf, { seed, target, created: G.nextChronicleId - 1, player: withPlayer });
   writeFileSync(chainFile, JSON.stringify(stats));
 }

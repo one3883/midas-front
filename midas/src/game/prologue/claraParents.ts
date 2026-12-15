@@ -25,6 +25,7 @@ import { family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeEvent } from '../village/lifeStories';
 import { FRIEND_NAME, friendOf } from './ch4';
+import { onCh6VisitEnded } from './ch6';
 
 /** 숨어 지내기 시작한 날로부터 며칠 뒤에 오나 */
 const VISIT_AFTER = 5;
@@ -101,6 +102,7 @@ function ask(n: Npc) {
         say(n, '“……그래. 혹시 보면 집에 오라고 해 줘. 혼내지 않는다고.”');
         log(`${J(n.name, '이', '가')} 돌아간다. 오른팔이 한참 동안 그쪽을 향해 있다.`);
         addLifeEvent(n, `${J(kid, '을', '를')} 찾아 ${P.name}에게 물었지만 모른다는 말만 들었다.`, 'missingKid');
+        onCh6VisitEnded();
       },
     },
     {
@@ -115,6 +117,7 @@ function ask(n: Npc) {
         receive('basinRadish', 2);
         log(`분지무 두 뿌리를 받았다. ${J(n.name, '이', '가')} 몇 번이나 돌아보며 간다.`);
         addLifeEvent(n, `${P.name}의 오른팔에서 ${kid}의 머리끈을 보았다. 아무에게도 말하지 않기로 했다.`, 'missingKid');
+        onCh6VisitEnded();
       },
     },
     {
@@ -123,6 +126,7 @@ function ask(n: Npc) {
         addBond(n, -6);
         log('너는 문을 닫는다. 문 너머에서 한참 동안 발소리가 나지 않는다. 오른팔이 문 쪽으로 뻗는 것을 왼손으로 누른다.');
         addLifeEvent(n, `${J(kid, '을', '를')} 찾아 ${P.name}에게 갔지만 문이 닫혔다.`, 'missingKid');
+        onCh6VisitEnded();
       },
     },
   ], n);

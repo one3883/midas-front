@@ -10,6 +10,7 @@ import { generalStore } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, bagUsed, BAG_SLOTS, countItem, hasRoom } from '../player/inventory';
 import { RELICS } from '../player/relics';
 import { P } from '../player/player';
+import { onCh6StoreBought } from '../prologue/ch6';
 import {
   STORE_SEEDS,
   STORE_SUPPLIES,
@@ -329,7 +330,7 @@ function money(rx: number, y: number, n: number, color = PARCH_GOLD) {
   text(s, rx - w, y, 9, color);
 }
 
-function executeEntryTrade(entry: ShopEntry, qty: number) {
+export function executeEntryTrade(entry: ShopEntry, qty: number) {
   const q = Math.max(1, Math.min(qty, entry.maxQty));
   // 사는 물건이 가방에 들어갈 자리가 없으면 돈을 치르기 전에 막는다 (유물·집에 다는 것은 가방에 들지 않는다)
   const buying = entry.actionLabel === '사기' || entry.actionLabel === '묶음 사기';
@@ -342,6 +343,7 @@ function executeEntryTrade(entry: ShopEntry, qty: number) {
   if (res.ok) {
     playSfx('coin');
     log(res.msg);
+    if (buying) onCh6StoreBought();
     if (res.switchToKey) store.pickedKey = res.switchToKey;
   }
 }

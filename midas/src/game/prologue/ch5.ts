@@ -111,7 +111,7 @@ function startFight() {
   clearHunters();
   setArmAwake(false); // 다시 하기면 오른팔도 처음부터 (크게 다치면 또 깨어난다)
   const ex = findExit(8);
-  if (!ex) return log('5장: 둘레에 출구로 쓸 칸이 없다. 넓은 곳에서 다시 열어라.');
+  if (!ex) return log('4장: 둘레에 출구로 쓸 칸이 없다. 넓은 곳에서 다시 열어라.');
   const [dx, dy] = ex.dir;
   // 헌터는 출구로 가는 길목에 선다: 돌 팔은 바로 앞, 우두머리는 가운데, 불 손톱은 뒤에서 쏜다
   const spots = [

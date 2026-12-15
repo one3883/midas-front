@@ -569,3 +569,12 @@
 3단계부터는 그 차례에 팔이 굳는다. 서툰 주인공은 재질 빛이 켜지고 다음에 행동을 고를 차례가 왔을 때 다 굳는다. 그사이 빛나는 팔에 피해를 입으면 빛과 남은 막기가 사라진다. 다 굳은 팔은 무기나 활을 쥐는 손에서 빠지고, 붙어서 후려치기에 쓸 수 있다. 판이 끝날 때 `applyDuel`이 끝까지 굳은 팔만 세계 몸에 남긴다.
 
 뒤틀림 위험은 지도 전투와 같은 `transformChance() × 1.5`다. 수련·굶주림·이론 숙지를 들고 오며 몸통이 세계 기준 6 미만으로 다치면 위험이 오른다. 대치에서는 시작할 때 위험을 표시하고 전투 시드로 판정한다. 위험 판정에 걸리면 판을 닫고 세계의 기존 뒤틀림 선택으로 이어진다.
+
+#### 대본 대치 옵션 (`DuelScript`, 2026-12-15)
+
+프롤로그 새 1장(코드 `ch2`, 16세 골목 싸움)처럼 대본 전투를 대치 화면으로 열 때는 `combat/duel.ts startDuel(..., script?: DuelScript)`에 선택 옵션을 넘긴다. 생략하면 일반 대치 전투와 완전히 같다.
+
+- `surviveRounds` · `surviveText`: 지정한 라운드가 끝날 때 `Battle.survived = true`와 함께 `calm`으로 판 전체(적 무리 포함)를 마친다. `battle/view.ts battleEndCopy()`는 `b.survived`일 때 `calm` 기본 제목 대신 `[임시] 끝까지 버텨 냈다`를 띄운다.
+- `noParley`: `parleyOf()`가 `undefined`를 돌려 항복 설득·뇌물·호소 갈래를 끈다.
+- `noWriteBack` · `noDeath` · `noTwist`: 회상 장면 등에서 판이 끝날 때 `applyDuel`·`combatClock`·`armAfterCombat`·`die`·`claimKills`를 모두 건너뛰고, `b.over`를 `'down' | 'flee' | 'win'`으로 옮겨 `onEnd(res, b)`만 부른다.
+- `alleyYouth` · `alleyThug` (`battle/fighters.ts`) · `throwStone` (`battle/engine.ts HERO_SKILLS`): 16세 주인공(`주먹질`·`돌 던지기`·`숨 고르기`·`다가가기`·`물러서기`·`도망치기`)과 약한 골목 사내(`몸통 14`, `명중 65`, `주먹·몽둥이`) 전용 프로필. 다른 싸움꾼과 자동 플레이 승률 테스트에는 들어가지 않는다.

@@ -231,6 +231,13 @@ export interface Battle {
   over: Outcome | null;
   events: BattleEvent[];
   log: string[];
+  /** 이 판에서 주인공이 실행한 행동 기록 (60줄 한도인 log와 달리 판이 끝날 때까지 유지, 튜토리얼 완료 판정용) */
+  usedActs?: { id: HeroActId; part: PartKey }[];
+  /** 대본 대치 목표: 이 라운드가 끝나면 버텨 낸 것으로 판을 마친다 */
+  surviveRounds?: number;
+  surviveText?: string;
+  /** surviveRounds를 채워 끝났는지 (끝 화면 제목 분기용) */
+  survived?: boolean;
   foeStartHp: number;
   foeMaxHp?: number;
   parley?: { traits: Readonly<Traits>; bond?: number; money: number; foods: ParleyFood[]; spentFoods: string[] };
@@ -308,6 +315,11 @@ export interface BattleOptions {
   stress?: number;
   /** 오른팔 굶주림. null이면 오른팔이 없다 (오른팔 기술이 메뉴에서 빠진다). 생략하면 직업대로 */
   armHunger?: number | null;
+  /** 대본 대치: N라운드가 끝나면 버텨 낸 것으로 종료 */
+  surviveRounds?: number;
+  surviveText?: string;
+  /** 대본 대치: 항복·뇌물·호소 갈래를 끈다 */
+  noParley?: boolean;
 }
 
 // ───────── 난수 (전투 안에서만) ─────────
@@ -429,6 +441,7 @@ const OPENING_MOVES: Partial<Record<KingMove, { act: string; whiff: string; gap:
 
 export type HeroActId =
   | 'slash'
+  | 'throwStone'
   | 'cleave'
   | 'thrust'
   | 'lunge'
@@ -486,6 +499,7 @@ interface SkillDef {
 
 export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   slash: { name: '베기', group: 'attack', tier: 'basic', aim: true, ranges: [0], stamina: 2, mins: 1, acc: 0, desc: '붙어서 노린 부위를 벤다. 잘 맞고 기력이 적게 든다.' },
+  throwStone: { name: '돌 던지기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, dmg: [1, 3], accuracy: 75, desc: '[임시] 발밑의 돌을 주워 떨어진 상대에게 던진다.' },
   cleave: {
     name: '내려베기', group: 'attack', tier: 'heavy', aim: true, ranges: [0], stamina: 6, mins: 2, acc: -15,
     desc: '칼을 크게 들어 온몸으로 내려벤다. 부위를 부수기 좋지만 잘 빗나가고 기력이 많이 든다.',
@@ -651,9 +665,12 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     over: null,
     events: [],
     log: [],
+    usedActs: [],
+    surviveRounds: opts.surviveRounds,
+    surviveText: opts.surviveText,
     foeStartHp: opts.foeHpRatio ?? 1,
     foeMaxHp: opts.foeMaxHp,
-    parley: parleyOf(foe, opts.parley),
+    parley: parleyOf(foe, opts.parley, opts.noParley),
     scare: scareOf(foe, opts),
     gear: gear || opts.harden ? {
       ...gear, hardenedMaterial: opts.harden?.material ?? gear?.hardenedMaterial,
@@ -687,7 +704,7 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     setKingBody(king, extra.person?.body);
     b.pack.push({
       foe: f, king, startHp: extra.hpRatio ?? 1, maxHp: extra.maxHp,
-      parley: parleyOf(f, extra.parley ?? opts.parley), scare: scareOf(f, opts), out: null,
+      parley: parleyOf(f, extra.parley ?? opts.parley, opts.noParley), scare: scareOf(f, opts), out: null,
     });
   }
   // 마을에서 넘어온 몸·물건·긴장 (시험장에서는 쓰지 않는다)
@@ -737,8 +754,8 @@ function kingState(foe: FoeProfile, charges?: number): KingState {
   };
 }
 
-function parleyOf(foe: FoeProfile, parley?: BattleOptions['parley']): Battle['parley'] {
-  return foe.surrenders ? {
+function parleyOf(foe: FoeProfile, parley?: BattleOptions['parley'], noParley?: boolean): Battle['parley'] {
+  return !noParley && foe.surrenders ? {
     traits: { ...(parley?.traits ?? DEFAULT_COMBAT_TRAITS) },
     bond: parley?.bond,
     money: parley?.money ?? 0,
@@ -1129,6 +1146,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
   const w = actor(b);
   const info = heroActions(b, w).find((a) => a.id === id);
   if (!info?.ok) return;
+  if (w === 'hero') (b.usedActs ??= []).push({ id, part });
   const h = memberOf(b, w);
   if (id === 'gentle') {
     h.gentle = !h.gentle;
@@ -1163,6 +1181,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       if (b.over) return;
       break;
     case 'slash':
+    case 'throwStone':
     case 'cleave':
     case 'gearBow':
     case 'hardenedStrike':
@@ -1639,7 +1658,7 @@ const FOE_ENDS: ReadonlySet<Outcome> = new Set(['win', 'subdued', 'calm']);
 
 function finish(b: Battle, outcome: Outcome, text: string) {
   // 적 무리: 한 마리가 쓰러지거나 물러나도 남은 적이 있으면 판은 이어진다
-  if (FOE_ENDS.has(outcome) && b.pack.length > 1) {
+  if (FOE_ENDS.has(outcome) && b.pack.length > 1 && !b.survived) {
     const cur = b.pack[b.focus];
     if (!cur.out) {
       Object.assign(cur, { out: outcome, outText: text, peace: b.peace, gearEnd: b.gearEnd });
@@ -2238,7 +2257,14 @@ function rollRound(b: Battle) {
 /** 플레이어가 고를 차례(주인공 또는 동료)가 올 때까지(또는 끝날 때까지) 진행한다 */
 function advance(b: Battle) {
   for (let guard = 0; guard < 50 && !b.over; guard++) {
-    if (!b.order.length) rollRound(b);
+    if (!b.order.length) {
+      if (b.surviveRounds && b.round >= b.surviveRounds) {
+        b.survived = true;
+        finish(b, 'calm', b.surviveText ?? '[임시] 끝까지 버텨 냈다.');
+        return;
+      }
+      rollRound(b);
+    }
     const who = b.order[0];
     if (who === 'ally' && !allyUp(b)) {
       b.order.shift();
