@@ -9,7 +9,7 @@ import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
 import { isInjured } from '../units/body';
 import { family } from '../units/people';
-import { PLAYER_ID, thoughtsAbout } from '../units/thoughts';
+import { isDebtThought, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { awareOf } from './awareness';
 import { addChronicle, findRecentChronicle, pendingTheftLoss } from './chronicle';
 import { addStock, dailyMealsOf, ensureHouseFields, pantryMealsOf, relieveHouseHunger, stepTowardHouseDoor } from './farmEconomy';
@@ -50,7 +50,7 @@ function targetFor(id: number): Target | undefined {
 function sourceFor(n: Npc, target: Target, day: number) {
   if (!canGive(n) || n.home === target.home) return;
   const feelings = thoughtsAbout(n.thoughts ?? [], target.id, day);
-  if (feelings.helped < REPAY_THRESHOLD || feelings.helped + feelings.sum < 0) return;
+  if (feelings.owe < REPAY_THRESHOLD || feelings.owe + feelings.sum < 0) return;
   const personally = recentRepayments(n.repayHistory ?? [], day);
   const other = G.npcs.find((npc) => npc.id === target.id);
   const pair = personally.filter((entry) => entry.targetId === target.id).concat(
@@ -64,7 +64,7 @@ function sourceFor(n: Npc, target: Target, day: number) {
     const to = B.indexOf(target.home);
     if (findRecentChronicle(['aid'], (event) => event.who.length === 2 && event.houses[0] === from && event.houses[1] === to, 0)) return;
   }
-  return feelings.strongestHelp;
+  return feelings.strongestDebt;
 }
 
 function spareFood(home: Building, forPlayer: boolean): Offer | undefined {
@@ -79,11 +79,11 @@ function spareFood(home: Building, forPlayer: boolean): Offer | undefined {
 }
 
 function offerFor(n: Npc, target: Target): Offer | undefined {
+  const { home } = target;
+  if (!home.hunger && !home.noStone && !pendingTheftLoss(home)) return;
   if (target.id === PLAYER_ID) {
     return (atDoor(P, P.home) ? spareFood(n.home, true) : undefined) ?? spareFood(n.home, false);
   }
-  const { home } = target;
-  if (!home.hunger && !home.noStone && !pendingTheftLoss(home)) return;
   const amount = home.noStone ? Math.max(MONEY_GIFT, G.stonePrice - home.money) : MONEY_GIFT;
   const cash = n.home.money >= 8 + G.stonePrice + amount ? { money: amount } : undefined;
   const food = spareFood(n.home, false);
@@ -101,7 +101,7 @@ function recordRepayment(n: Npc, target: Target, sourceId: number | undefined, i
   const paid = new Set(n.thoughts?.filter((t) => t.kind === 'helped' && t.targetId === target.id).map((t) => t.causeId));
   for (const member of family(n.home)) {
     if (member.thoughts) member.thoughts = member.thoughts.filter((t) =>
-      t.kind !== 'helped' || t.targetId !== target.id || (member !== n && !paid.has(t.causeId)));
+      t.targetId !== target.id || (member === n ? !isDebtThought(t) : t.kind !== 'helped' || !paid.has(t.causeId)));
   }
   n.repayHistory = [...recentRepayments(n.repayHistory ?? [], day), { targetId: target.id, day }];
   if (target.id !== PLAYER_ID) recordHouseholdHelp(target.home, n.id, event.id, 20);
@@ -109,29 +109,14 @@ function recordRepayment(n: Npc, target: Target, sourceId: number | undefined, i
   repayObserver.record?.({ from: n.id, to: target.id, hungry, relieved });
 }
 
-/** 찾아갈 형편이 되는 주민만 기존 대면 계획을 잡는다. 출발할 때는 곳간을 비우지 않는다. */
-export function stepRepayments(day = dayOf()): number {
-  let acted = 0;
-  for (const n of G.npcs) {
-    if (n.confront || !n.thoughts?.length) continue;
-    const ids = new Set(n.thoughts.filter((thought) => thought.kind === 'helped').map((thought) => thought.targetId));
-    const household = family(n.home);
-    const choices = [...ids].flatMap((id) => {
-      if (household.some((member) => member.confront?.why === 'repay' && member.confront.targetId === id)) return [];
-      const target = targetFor(id);
-      const source = target ? sourceFor(n, target, day) : undefined;
-      if (!target || !source) return [];
-      return offerFor(n, target) ? [{ target, source }] : [];
-    });
-    const choice = choices.sort((a, b) => thoughtsAbout(n.thoughts ?? [], b.target.id, day).helped -
-      thoughtsAbout(n.thoughts ?? [], a.target.id, day).helped || a.target.id - b.target.id)[0];
-    if (!choice) continue;
-    n.confront = { why: 'repay', targetId: choice.target.id, causeId: choice.source.causeId,
-      hops: 0, until: (day + 1) * 1440 + 21 * 60 };
-    n.path = [];
-    acted++;
-  }
-  return acted;
+export function planRepayment(n: Npc, id: number, day: number): boolean {
+  if (family(n.home).some((member) => member.confront?.why === 'repay' && member.confront.targetId === id)) return false;
+  const target = targetFor(id);
+  const source = target ? sourceFor(n, target, day) : undefined;
+  if (!target || !source || !offerFor(n, target)) return false;
+  n.confront = { why: 'repay', targetId: id, causeId: source.causeId, hops: 0, until: (day + 1) * 1440 + 21 * 60 };
+  n.path = [];
+  return true;
 }
 
 export function canContinueRepayment(n: Npc, id: number): boolean {

@@ -89,8 +89,8 @@ function withholdHostileRumor(r: VillageRumor, speaker: Npc, listener: Npc, day:
       r.topic === 'secretLeak' || r.topic === 'twistedKin' || r.distortedBy === speaker.id) return false;
   const actorId = r.actorId ?? (P.name && r.t.includes(P.name) ? PLAYER_ID : undefined);
   if (actorId === undefined || privateParticipant(actorId) || privateParticipant(speaker.id)) return false;
-  const { helped, sum } = thoughtsAbout(speaker.thoughts, actorId, day);
-  if (helped < 30 || helped + sum < 30 || hash01(speaker.id, r.id, day + 811) >= 0.7) return false;
+  const { owe, sum } = thoughtsAbout(speaker.thoughts, actorId, day);
+  if (owe < 30 || owe + sum < 30 || hash01(speaker.id, r.id, day + 811) >= 0.7) return false;
   gratitudeObserver.record?.('rumor');
   if (P.gone || observing() || (r.houseIdx !== undefined && r.houseIdx === B.indexOf(speaker.home))) return true;
   const canOverhear = room(speaker.x, speaker.y) === room(P.x, P.y) && cheb(speaker, P) <= OVERHEAR_RANGE;

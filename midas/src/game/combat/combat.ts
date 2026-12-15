@@ -57,7 +57,7 @@ import { duelAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
-import { gratitudeObserver, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
+import { gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { addChronicle } from '../village/chronicle';
 import { privateParticipant } from '../village/secrets';
 
@@ -238,10 +238,10 @@ function gratitudeForCombat(n: Npc, enemies: Unit[]): Thought | undefined {
   if (P.gone || pMonster() || (P.wantedLevel ?? 0) >= 2 || attitudeOf(n) !== '중립' || privateParticipant(n.id)) return;
   const day = dayOf();
   const towardsPlayer = thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day);
-  if (towardsPlayer.helped < 35 || towardsPlayer.helped + towardsPlayer.sum < 35) return;
+  if (towardsPlayer.owe < 35 || towardsPlayer.owe + towardsPlayer.sum < 35) return;
   if (enemies.some((u) => !isFoeUnit(u) && (u.home === n.home ||
-    thoughtsAbout(n.thoughts ?? [], u.id, day).helped >= 35))) return;
-  return towardsPlayer.strongestHelp;
+    thoughtsAbout(n.thoughts ?? [], u.id, day).owe >= 35))) return;
+  return towardsPlayer.strongestDebt;
 }
 
 /** 이 싸움에 함께 설 적 편과 우리 편. 합류할 까닭을 읽기만 한다. */
@@ -296,8 +296,8 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
     if (isFoeUnit(u)) return [];
     const source = gratitude.get(u);
     if (!source) return [];
-    const paid = new Set(u.thoughts?.filter((t) => t.kind === 'helped' && t.targetId === PLAYER_ID));
-    log(`[임시] 받은 도움을 기억해 싸움에 합류 (${who(u)})`);
+    const paid = new Set(u.thoughts?.filter((t) => isDebtThought(t) && t.targetId === PLAYER_ID));
+    log(`[임시] 마음의 빚을 기억해 싸움에 합류 (${who(u)})`);
     gratitudeObserver.record?.('combat');
     return [{ u, source, paid }];
   });
@@ -305,7 +305,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
   return () => {
     for (const { u, source, paid } of repayments) {
       u.thoughts = u.thoughts?.filter((t) => !paid.has(t));
-      addChronicle({ kind: 'repay', text: `[임시] 싸움에서 받은 도움에 보답 (${u.name})`,
+      addChronicle({ kind: 'repay', text: `[임시] 싸움에서 마음의 빚에 보답 (${u.name})`,
         who: [u.id], causeId: source.causeId ?? null, witnessed: true });
     }
   };

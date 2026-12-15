@@ -17,7 +17,7 @@ import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
 import { isInjured } from '../units/body';
-import { addThought, gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
 import {
@@ -34,7 +34,8 @@ import { addChronicle, findRecentDispute } from './chronicle';
 import { awareOf } from './awareness';
 import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, privateParticipant, reportSecretToCaptain, secretHouseLabel } from './secrets';
-import { canContinueRepayment, deliverRepayment, stepPlayerRepayment } from './repay';
+import { canContinueRepayment, deliverRepayment, planRepayment, stepPlayerRepayment } from './repay';
+import { rememberAcceptedGesture, rememberDebt, rememberTracedSlander, remorseStrength } from './debtMemory';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
   if (n.dramaTraumaDay !== d) {
@@ -131,8 +132,8 @@ export function resolveBystanders(
     if (publicDispute && w.thoughts?.length && !privateParticipant(w.id)) {
       const toA = thoughtsAbout(w.thoughts, a.id, d);
       const toB = thoughtsAbout(w.thoughts, b.id, d);
-      if (toA.helped > 0 || toB.helped > 0) {
-        const memoryEdge = toA.helped + toA.sum - toB.helped - toB.sum;
+      if (toA.owe > 0 || toB.owe > 0) {
+        const memoryEdge = toA.owe + toA.sum - toB.owe - toB.sum;
         diff += Math.max(-15, Math.min(15, memoryEdge));
       }
     }
@@ -271,8 +272,8 @@ function playConflict(
     target.dramaState.causeId = brawl.id;
     remember(actor, target, 'brawl', d, brawl.id, -14);
     remember(target, actor, 'brawl', d, brawl.id);
-    const remorse = remorseAfterBrawl(actor, target, hurtTarget, d);
-    if (remorse > 0) remember(actor, target, 'remorse', d, brawl.id, remorse);
+    const remorse = remorseStrength(actor, target, d, hurtTarget ? 14 : 0);
+    if (remorse > 0) rememberDebt(actor, target.id, 'remorse', d, brawl.id, remorse, 'brawl');
     if (hurtTarget) recordBrawlInjury(target, actor, brawl.id, false);
     if (hurtActor) recordBrawlInjury(actor, target, brawl.id, revenge);
     reportDisturbance('brawl', actor.x, actor.y,
@@ -539,22 +540,16 @@ function reachable(n: Npc, target: Npc): boolean {
   return tb < 0 || tb === bidA[I(n.x, n.y)] || B[tb] === innH;
 }
 
-function remorseAfterBrawl(actor: Npc, target: Npc, injured: boolean, day: number): number {
-  const empathy = actor.tr.인정;
-  const caution = actor.tr.자기보호;
-  if (empathy < 55 || caution >= 80) return 0;
-  const chanceToRegret = 0.65 + (empathy - 55) / 150 + (80 - caution) / 320;
-  if (hash01(actor.id, target.id, G.mins + day + 739) >= chanceToRegret) return 0;
-  return THOUGHT_VALUES.remorse[0] + Math.floor((empathy - 55) / 3) + Math.floor((80 - caution) / 8) + (injured ? 14 : 0);
-}
-
 const APOLOGY_THRESHOLD = 25;
 const REFUSE_APOLOGY = -60;
 const FIGHT_APOLOGY_STRENGTH = 56;
 
-function apologyImpulse(n: Npc, targetId: number, day: number) {
-  const feelings = thoughtsAbout(n.thoughts ?? [], targetId, day);
-  return feelings.remorse >= APOLOGY_THRESHOLD && feelings.remorse > -feelings.sum ? feelings : undefined;
+function apologyImpulse(n: Npc, target: Npc, day: number): boolean {
+  if (!target.life || privateParticipant(n.id) || privateParticipant(target.id)) return false;
+  const feelings = thoughtsAbout(n.thoughts ?? [], target.id, day);
+  // 사과는 내가 잘못한 일(뉘우침)이 있을 때만 한다. 받은 도움만 있는 빚은 다른 갈림길이 읽는다
+  return feelings.remorse > 0 && feelings.owe >= APOLOGY_THRESHOLD && feelings.owe > -feelings.sum &&
+    thoughtsAbout(target.thoughts ?? [], n.id, day).sum < 0;
 }
 
 function resolveFightApology(a: Npc, b: Npc, d: number, causeId?: number | null) {
@@ -563,16 +558,17 @@ function resolveFightApology(a: Npc, b: Npc, d: number, causeId?: number | null)
   const witnessed = !P.gone && (awareOf(a.x, a.y, 'sight') === 'seen' || awareOf(b.x, b.y, 'sight') === 'seen');
   const event = addChronicle({
     kind: accepted ? 'apology' : 'apologyRejected',
-    text: accepted ? `[임시] 몸싸움 뒤 사과 수락 (${a.name}, ${b.name})` : `[임시] 몸싸움 뒤 사과 거절 (${a.name}, ${b.name})`,
+    text: accepted ? `[임시] 사과 수락 (${a.name}, ${b.name})` : `[임시] 사과 거절 (${a.name}, ${b.name})`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], causeId: causeId ?? null, witnessed,
   });
-  a.thoughts = (a.thoughts ?? []).filter((t) => t.kind !== 'remorse' || t.targetId !== b.id);
-  a.speech = { kind: 'event', text: '[임시] 몸싸움 사과', until: G.mins + 30 };
+  a.thoughts = (a.thoughts ?? []).filter((t) => t.kind !== 'remorse' || t.targetId !== b.id); // 받은 도움의 기억은 남는다
+  a.speech = { kind: 'event', text: '[임시] 사과', until: G.mins + 30 };
   b.speech = { kind: 'event', text: accepted ? '[임시] 사과를 받아들임' : '[임시] 사과를 물리침', until: G.mins + 30 };
   a.dramaState = { kind: accepted ? 'apology' : 'quarrel', otherId: b.id, until: G.mins + 30, causeId: event.id };
   b.dramaState = { kind: accepted ? 'reconcile' : 'quarrel', otherId: a.id, until: G.mins + 30, causeId: event.id };
   if (accepted) {
     remember(b, a, 'apology', d, event.id, FIGHT_APOLOGY_STRENGTH);
+    rememberAcceptedGesture(a, b, d, event.id, 'apology');
     if (b.confront?.why === 'revenge' && b.confront.targetId === a.id && before <= REVENGE_THRESHOLD &&
         thoughtsAbout(b.thoughts ?? [], a.id, d).sum > REVENGE_THRESHOLD) {
       b.confront = undefined;
@@ -589,20 +585,24 @@ function resolveFightApology(a: Npc, b: Npc, d: number, causeId?: number | null)
   revengeObserver.record?.({ kind: 'fightApology', accepted, causeId: event.id });
 }
 
-/** 기억이 남은 가해자가 평소의 대면 경로로 사과하러 간다. */
-export function stepApologies(d = dayOf()): number {
+/** 정시에 가장 큰 빚을 하나 고르고, 상대의 현재 원한과 집 형편을 본다. */
+export function stepSettleDebts(d = dayOf()): number {
   let started = 0;
   for (const n of G.npcs) {
-    if (n.confront || !canSocializeNow(n) || isInjured(n, G.mins) || !n.thoughts?.length) continue;
-    const targets = [...new Set(n.thoughts.filter((t) => t.kind === 'remorse').map((t) => t.targetId))];
-    const choice = targets.flatMap((id) => {
+    if (n.confront || !n.thoughts?.length || !canSocializeNow(n) || isInjured(n, G.mins) || privateParticipant(n.id)) continue;
+    const ids = new Set(n.thoughts.filter(isDebtThought).map((t) => t.targetId));
+    const choice = [...ids].flatMap((id) => {
       const target = npcById(id);
-      const impulse = target?.life ? apologyImpulse(n, id, d) : undefined;
-      return target && impulse ? [{ target, impulse }] : [];
-    }).sort((a, b) => b.impulse.remorse - a.impulse.remorse || a.target.id - b.target.id)[0];
+      if (id !== PLAYER_ID && (!target || target === n || privateParticipant(id))) return [];
+      const feelings = thoughtsAbout(n.thoughts!, id, d);
+      return feelings.strongestDebt && feelings.owe >= APOLOGY_THRESHOLD && feelings.owe > -feelings.sum
+        ? [{ id, target, owe: feelings.owe, causeId: feelings.strongestDebt.causeId }] : [];
+    }).sort((a, b) => b.owe - a.owe || a.id - b.id)[0];
     if (!choice) continue;
-    n.confront = { targetId: choice.target.id, why: 'apologize', causeId: choice.impulse.strongestRemorse?.causeId,
-      hops: 0, until: (d + 1) * 1440 + 21 * 60 };
+    if (choice.target && apologyImpulse(n, choice.target, d)) {
+      n.confront = { targetId: choice.id, why: 'apologize', causeId: choice.causeId,
+        hops: 0, until: (d + 1) * 1440 + 21 * 60 };
+    } else if (!planRepayment(n, choice.id, d)) continue;
     started++;
   }
   return started;
@@ -617,7 +617,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   const toPlayer = repay && c.targetId === PLAYER_ID;
   const h = hourOf();
   if ((!target && !toPlayer) || G.mins > c.until || (repay && !canContinueRepayment(n, c.targetId)) ||
-      (c.why === 'apologize' && !apologyImpulse(n, c.targetId, dayOf()))) {
+      (c.why === 'apologize' && (!target || !apologyImpulse(n, target, dayOf())))) {
     n.confront = undefined;
     if ((repay || c.why === 'apologize') && n.key === 'confront') {
       n.key = null;
@@ -679,6 +679,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
   const r = G.rumorFeed.find((x) => x.id === c.rumorId);
   const guilty = !r || r.distortedBy === b.id;
   if (guilty) {
+    if (r) rememberTracedSlander(r, b);
     // 부풀린 장본인: 의리·인정이 있거나 상대가 무서우면 사과한다
     const soft = (b.tr.의리 >= 55 ? 0.3 : 0) + (b.tr.인정 >= 60 ? 0.3 : 0) + (copingOf(a) === '분노' && b.tr.자기보호 >= 65 ? 0.3 : 0);
     if (hash01(b.id, a.id, G.mins + 307) < soft) {
@@ -702,6 +703,8 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
       a.dramaState.causeId = apology.id;
       b.dramaState.causeId = apology.id;
       remember(a, b, 'apology', d, apology.id);
+      b.thoughts = b.thoughts?.filter((thought) => thought.kind !== 'remorse' || thought.targetId !== a.id);
+      rememberAcceptedGesture(b, a, d, apology.id, 'apology');
       if (playerSees(a)) log(`${place}에서 ${J(who(b), '이', '가')} ${who(a)}에게 고개를 숙인다. 부풀린 소문을 사과하는 모양이다.`);
       return;
     }
@@ -907,8 +910,8 @@ export function stepReconcile(d = dayOf()): number {
       const fallback = !familiar && !privateParticipant(a.id) && !privateParticipant(b.id)
         ? live.find((x) => available(x) && !!x.thoughts?.length && !privateParticipant(x.id) &&
           [a, b].every((person) => {
-            const { helped, sum } = thoughtsAbout(x.thoughts!, person.id, d);
-            return helped >= 20 && helped + sum >= 20;
+            const { owe, sum } = thoughtsAbout(x.thoughts!, person.id, d);
+            return owe >= 20 && owe + sum >= 20;
           }))
         : undefined;
       const m = familiar ?? fallback;
@@ -963,5 +966,7 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   for (const n of [a, b, m]) if (n.dramaState) n.dramaState.causeId = peace.id;
   remember(a, b, 'reconcile', d, peace.id);
   remember(b, a, 'reconcile', d, peace.id);
+  rememberAcceptedGesture(a, m, d, peace.id, 'mediation');
+  rememberAcceptedGesture(b, m, d, peace.id, 'mediation');
   if (playerSees(a) || playerSees(b) || playerSees(m)) log(`${J(who(m), '이', '가')} ${J(who(a), '과', '와')} ${who(b)}를 불러 앉힌다. 오래 묵은 일을 풀 모양이다.`);
 }

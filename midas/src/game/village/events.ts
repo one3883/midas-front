@@ -34,8 +34,7 @@ import { judgmentEvening, runJudgment } from './judgment';
 import { stepNpcSocial } from './lifeStories';
 import { stepSecretGiving } from './quirks';
 import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
-import { stepApologies, stepReconcile, stepRevenge, stepSocialDrama } from './socialDrama';
-import { stepRepayments } from './repay';
+import { stepReconcile, stepRevenge, stepSettleDebts, stepSocialDrama } from './socialDrama';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -102,8 +101,7 @@ export function timedEvents(d: number, t: number) {
   judgmentEvening(d, t);
   stepSocialDrama(t);
   stepNpcSocial(t);
-  if (t === 9 * 60 || t === 14 * 60) stepApologies();
-  if (t === 12 * 60 || t === 17 * 60) stepRepayments();
+  if (t === 9 * 60 || t === 17 * 60) stepSettleDebts();
   // 10:00·15:00 원수에게 앙갚음 · 18:00 이웃의 화해 주선 (4단계 창발, village/socialDrama.ts)
   if (t === 10 * 60 || t === 15 * 60) stepRevenge();
   if (t === 18 * 60) stepReconcile();

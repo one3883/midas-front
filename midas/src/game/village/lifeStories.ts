@@ -24,12 +24,14 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
-import { addChronicle, findPersonalCause } from './chronicle';
+import { addChronicle, findPersonalCause, hungerCause } from './chronicle';
 import { awareOf } from './awareness';
-import { addThought, gratitudeObserver, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
+import { hasRemorseSince, rememberDebt, remorseStrength } from './debtMemory';
+import { privateParticipant } from './secrets';
 
 const MAX_EVENTS = 24;
 
@@ -540,12 +542,11 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
 /** 곳간이나 돈에 들어간 도움은 식구가 함께 받는다. 치료받은 사람의 기억은 가장 강하다. */
 export function recordHouseholdHelp(home: Building, giverId: number, causeId: number, strength = THOUGHT_VALUES.helped[0], patient?: Npc) {
   const day = dayOf();
+  const source = giverId === PLAYER_ID ? 'playerAid' : patient ? 'clinicAid' :
+    strength === THOUGHT_VALUES.helped[0] ? 'neighborAid' : 'repayment';
   for (const n of family(home)) {
     if (n.id === giverId) continue;
-    n.thoughts = addThought(n.thoughts ?? [], {
-      kind: 'helped', targetId: giverId, causeId, day, expires: day + THOUGHT_VALUES.helped[1],
-      strength: patient && n !== patient ? 20 : strength,
-    });
+    rememberDebt(n, giverId, 'helped', day, causeId, patient && n !== patient ? 20 : strength, source);
   }
 }
 
@@ -573,8 +574,9 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
 
   const relation = getNpcRelScore(a, b.id);
   const friend = relation >= 25 || hasNpcTieOrFriend(a, b.id);
-  const { helped, sum } = thoughtsAbout(a.thoughts ?? [], b.id, day);
-  const reduction = helped > 0 ? Math.max(0, Math.min(15, Math.floor((helped + sum) / 3))) : 0;
+  const { owe, sum } = thoughtsAbout(a.thoughts ?? [], b.id, day);
+  const reduction = owe > 0 && !privateParticipant(a.id) && !privateParticipant(b.id)
+    ? Math.max(0, Math.min(15, Math.floor((owe + sum) / 3))) : 0;
   const gratefulFriend = !friend && relation >= 25 - reduction;
   const grain = Object.entries(a.home.pantry ?? {}).find(([id, q]) => q > 0 && CROPS[id]);
   const spareFood = pantryMealsOf(a.home) > dailyMealsOf(a.home) * 1.5;
@@ -611,6 +613,13 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       showEncounter(a, b, place, 'money');
       return true;
     }
+  }
+
+  if (friend && b.home.hunger > 0) {
+    // 굶는 친구를 돕지 못한 뉘우침. 원인은 그 집의 굶주림 기록이고, 연대기 줄을 새로 만들지 않는다.
+    // 같은 굶주림 동안 몇 번 마주쳐도 한 번만 남긴다.
+    const strength = hasRemorseSince(a, b.id, b.home.hungerSince ?? day) ? 0 : remorseStrength(a, b, day);
+    if (strength) rememberDebt(a, b.id, 'remorse', day, hungerCause(b.home)?.id, strength, 'refusal');
   }
 
   // 2) 낯선 사람: 인정이 높고 자기 집 여유가 있어야 돕고, 인정이 낮으면 거절한다

@@ -40,6 +40,7 @@ export function measureChains(entries, chainOf, { seed, target, created }) {
   const causeIds = new Set(entries.map((event) => event.causeId));
   const kinds = new Map();
   const pairs = new Map();
+  const shapes = new Map();
   const lengthCounts = emptyLengths();
   const longIds = new Set();
   const longest = [];
@@ -56,6 +57,10 @@ export function measureChains(entries, chainOf, { seed, target, created }) {
 
     const chain = fullChain(event, byId, chainOf);
     const truncated = chain[0].causeId !== undefined && !byId.has(chain[0].causeId);
+    if (!truncated) {
+      const shape = chain.map((item) => item.kind).join(' → ');
+      shapes.set(shape, (shapes.get(shape) ?? 0) + 1);
+    }
     if (chain.length === 1 && truncated) truncatedSingletons++;
     else lengthCounts[chain.length >= 5 ? '5+' : String(chain.length)]++;
     if (chain.length >= 3) for (const item of chain) longIds.add(item.id);
@@ -65,7 +70,7 @@ export function measureChains(entries, chainOf, { seed, target, created }) {
     seed, target, lengthCounts, truncatedSingletons, missingCauses,
     retained: entries.length, evicted: created - entries.length,
     reachedLimit: entries.length >= CHRONICLE_LIMIT,
-    kinds: [...kinds.values()], pairs: [...pairs.values()],
+    kinds: [...kinds.values()], pairs: [...pairs.values()], shapes: [...shapes],
     longest: longest.sort(longestFirst).slice(0, CHAIN_LIMIT),
     heard: {
       all: { heard: entries.filter((event) => event.playerHeard).length, count: entries.length },
@@ -82,6 +87,7 @@ export function summarizeChains(runs) {
   const lengthCounts = emptyLengths();
   const kinds = new Map();
   const pairs = new Map();
+  const shapes = new Map();
   const heard = { all: { heard: 0, count: 0 }, long: { heard: 0, count: 0 } };
   const retention = { limitPerRun: CHRONICLE_LIMIT, retained: 0, evicted: 0, runsAtLimit: 0, missingCauses: 0 };
   let truncatedSingletons = 0;
@@ -89,6 +95,7 @@ export function summarizeChains(runs) {
     for (const length of LENGTHS) lengthCounts[length] += run.lengthCounts[length];
     for (const kind of run.kinds) addKind(kinds, kind);
     for (const pair of run.pairs) addPair(pairs, pair);
+    for (const [shape, count] of run.shapes) shapes.set(shape, (shapes.get(shape) ?? 0) + count);
     for (const group of ['all', 'long']) {
       heard[group].heard += run.heard[group].heard;
       heard[group].count += run.heard[group].count;
@@ -105,6 +112,11 @@ export function summarizeChains(runs) {
   return {
     runs: runs.map(({ seed, target }) => ({ seed, target })),
     lengthCounts, truncatedSingletons, byKind,
+    diversity: {
+      distinct: shapes.size,
+      singletonRate: rate([...shapes.values()].filter((count) => count === 1).length, shapes.size),
+      top: [...shapes].sort(([a, n], [b, m]) => m - n || labelOrder(a, b)).slice(0, 5),
+    },
     topPairs: [...pairs.values()].sort((a, b) => b.count - a.count || labelOrder(a.cause, b.cause) || labelOrder(a.effect, b.effect)).slice(0, PAIR_LIMIT),
     deadEnds: byKind.filter((row) => row.count >= 10 && row.asCauseRate < 0.1).map((row) => row.kind),
     longest: runs.flatMap((run) => run.longest).sort(longestFirst).slice(0, CHAIN_LIMIT),
@@ -123,6 +135,10 @@ export function printChainReport(runs) {
   console.log('| 사슬 길이 | 1 (외톨이) | 2 | 3 | 4 | 5 이상 |');
   console.log('| --- | ---: | ---: | ---: | ---: | ---: |');
   console.log(`| 끝 사건 수 | ${LENGTHS.map((length) => stats.lengthCounts[length]).join(' | ')} |`);
+  console.log(`\n온전한 사슬 모양 ${stats.diversity.distinct}종 · 한 번만 나온 비율 ${percent(stats.diversity.singletonRate)}`);
+  console.log('| 사슬 모양 (상위 5개) | 횟수 |');
+  console.log('| --- | ---: |');
+  for (const [shape, count] of stats.diversity.top) console.log(`| ${shape} | ${count} |`);
   console.log('\n| 종류 | 발생 | 원인 있음 | 다른 사건의 원인이 됨 |');
   console.log('| --- | ---: | ---: | ---: |');
   for (const row of stats.byKind) {
