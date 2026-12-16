@@ -63,7 +63,7 @@ import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHA
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
-import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
+import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, keepSeedFromHarvest, marketOffersFor, pantryMealsOf, plotTilesOf, STORE_GRAIN_RESERVE_MEALS, STORE_INITIAL_MONEY, STORE_STOCK_CAP_MEALS, storeBuysFarmSurplus, storeExportsGrain } from '../src/game/village/farmEconomy';
 import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEconomy';
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
 import { RECIPES, STATION_REACH, canLearn, craft, learnRecipe, learnableFrom, nearStation, recipesTaughtBy } from '../src/game/rules/recipes';
@@ -14237,6 +14237,55 @@ function awaitWaitForMoveReset() {
   assert.ok(pushed > 0 && pushed < days.length, `잠잠할 때 공급 위기는 일부 날만 당겨진다: ${pushed}/${days.length}`);
   assert.ok(days.every((dd) => !paced('dogs', false, dd)), '들개는 당기지 않는다');
   assert.deepEqual(days.map((dd) => paced('crisis', false, dd)), days.map((dd) => paced('crisis', false, dd)), '같은 날은 같은 답');
+}
+
+// 87. 겨울 추위 사망 원인 고치기: 씨앗값이 잡화점 금고에 고이기만 해서 겨울 들머리에 집집이 빈털터리였다.
+//     농가는 거둘 때 한 칸에 한 단을 씨앗으로 남기고(핵심 규칙 56), 잡화점은 못 팔린 농가 곡식을 사들이고 비축분 넘는 몫을 바깥에 넘긴다
+{
+  const farm = houses.find((h) => family(h).length > 0 && plotTilesOf(h).length > 0 && h !== generalStore)!;
+  const others = houses.map((h) => [h, h.forSale, h.money] as const);
+  const store0 = { money: generalStore.money, forSale: generalStore.forSale, todayLog: generalStore.todayLog };
+  const seeds0 = { ...farm.seeds };
+  for (const h of houses) h.forSale = {};
+  ensureHouseFields(farm);
+  const wheat = CROPS[WHEAT_ID];
+  // 잡화점은 운영 자금을 남기고 남는 돈만큼 장터 값에 산다
+  generalStore.forSale = {};
+  generalStore.money = STORE_INITIAL_MONEY + wheat.salePrice * 10;
+  farm.forSale = { [WHEAT_ID]: 20 };
+  const farmMoney = farm.money;
+  const spent = storeBuysFarmSurplus();
+  assert.equal(spent, wheat.salePrice * 10, '운영 자금을 뺀 만큼 산다');
+  assert.equal(farm.money, farmMoney + spent, '판 돈은 농가로 간다');
+  assert.equal(generalStore.money, STORE_INITIAL_MONEY, '운영 자금은 남긴다');
+  assert.equal(generalStore.forSale[WHEAT_ID], 10, '산 곡식은 잡화점 장터 매물이 된다');
+  assert.equal(farm.forSale[WHEAT_ID], 10);
+  assert.ok(marketOffersFor(farm).some((o) => o.seller === generalStore && o.cropId === WHEAT_ID), '주민이 잡화점에서 다시 사 갈 수 있다');
+  // 쌓인 곡식이 한도면 더 사지 않는다
+  generalStore.money = STORE_INITIAL_MONEY + 100;
+  generalStore.forSale = { [WHEAT_ID]: Math.ceil(STORE_STOCK_CAP_MEALS / wheat.foodMeals) };
+  assert.equal(storeBuysFarmSurplus(), 0, '한도가 차면 사지 않는다');
+  // 비축분을 넘는 곡식만 바깥에 절반 값으로 넘긴다 (행상이면 하루 48끼니까지)
+  generalStore.forSale = { [WHEAT_ID]: (STORE_GRAIN_RESERVE_MEALS + 20) / wheat.foodMeals };
+  const before = generalStore.money;
+  const rev = storeExportsGrain(false);
+  assert.equal(generalStore.forSale[WHEAT_ID], STORE_GRAIN_RESERVE_MEALS / wheat.foodMeals, '비축분은 남긴다');
+  assert.equal(rev, (20 / wheat.foodMeals) * Math.max(1, Math.floor(wheat.salePrice / 2)), '도매값은 장터 값의 절반');
+  assert.equal(generalStore.money, before + rev);
+  generalStore.forSale = { [WHEAT_ID]: STORE_GRAIN_RESERVE_MEALS / wheat.foodMeals };
+  assert.equal(storeExportsGrain(true), 0, '비축분만 있으면 내보내지 않는다');
+  // 씨 받기: 두 단 넘게 거두면 한 단을 씨앗으로, 밭 칸만큼 모이면 그만. 하룻밤 씨앗(1단)·비싼 작물은 받지 않는다
+  farm.seeds![wheat.seedItem] = 0;
+  assert.equal(keepSeedFromHarvest(farm, WHEAT_ID, 3), 1, '한 단을 씨앗으로 남긴다');
+  assert.equal(farm.seeds![wheat.seedItem], 1);
+  assert.equal(keepSeedFromHarvest(farm, WHEAT_ID, 1), 0, '한 단뿐이면(하룻밤 씨앗) 씨를 남기지 않는다');
+  farm.seeds![wheat.seedItem] = plotTilesOf(farm).length;
+  assert.equal(keepSeedFromHarvest(farm, WHEAT_ID, 3), 0, '밭 칸만큼 있으면 더 남기지 않는다');
+  const premiumId = Object.keys(CROPS).find((id) => CROPS[id].premium && (CROPS[id].harvestYield ?? 1) >= 2)!;
+  assert.equal(keepSeedFromHarvest(farm, premiumId, 3), 0, '비싼 한 계절 작물은 씨를 받지 않는다');
+  farm.seeds = seeds0;
+  for (const [h, fs, m] of others) { h.forSale = fs; h.money = m; }
+  Object.assign(generalStore, store0);
 }
 
 /** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */

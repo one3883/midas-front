@@ -25,6 +25,8 @@ export const MARKET_CARRY_CAP = 8; // 한 번에 집과 장터 사이를 나르�
 export const FOOD_RESERVE_DAYS = 3; // 장터 출품 전 집에 남기는 식량 일수
 export const MARKET_TARGET_DAYS = 2; // 장터에서 식량 구매 시 채우는 목표 일수
 export const STORE_INITIAL_MONEY = 60; // 잡화점이 수확물을 사들이는 초기 운영 자금
+export const STORE_STOCK_CAP_MEALS = 240; // 잡화점이 농가 곡식을 사들여 쌓아 두는 끼니 한도
+export const STORE_GRAIN_RESERVE_MEALS = 120; // 잡화점이 내보내지 않고 마을에 남겨 두는 곡식 끼니
 
 // 하루 최대 소비량 × 120일.
 export const ARTISAN_START_STOCK = {
@@ -580,6 +582,82 @@ export function listSurplusAtMarket(h: Building, actor?: Npc): number {
   return total;
 }
 
+/**
+ * 17:30 잡화점이 마을 비축분(STORE_GRAIN_RESERVE_MEALS)을 넘는 곡식을 바깥에 도매값(장터 값의 절반)으로 내보낸다.
+ * 등잔주는 곡식을 다른 주에 내다 팔아 산다. 무역주 상단이 머무는 날은 많이, 아니면 행상 몫만큼 적게 나간다.
+ * 장터 값에 사서 절반에 넘기므로, 씨앗값으로 고인 잡화점 금고가 농가 쪽으로 풀린다.
+ */
+export function storeExportsGrain(hasCaravan: boolean): number {
+  ensureHouseFields(generalStore);
+  if (!family(generalStore).length) return 0;
+  let room = Math.min(hasCaravan ? 120 : 48, mealsInStock(generalStore.forSale) - STORE_GRAIN_RESERVE_MEALS);
+  if (room <= 0) return 0;
+  let rev = 0;
+  const parts: string[] = [];
+  for (const cropId of Object.keys(generalStore.forSale!).sort()) {
+    const c = CROPS[cropId];
+    const qty = generalStore.forSale![cropId] ?? 0;
+    if (!c || qty <= 0 || room < c.foodMeals) continue;
+    const take = Math.min(qty, Math.floor(room / c.foodMeals));
+    addStock(generalStore.forSale!, cropId, -take);
+    room -= take * c.foodMeals;
+    rev += take * Math.max(1, Math.floor(c.salePrice / 2));
+    parts.push(`${c.name} ${take}${c.unit}`);
+  }
+  if (rev <= 0) return 0;
+  generalStore.money += rev;
+  generalStore.dailyEarned = (generalStore.dailyEarned ?? 0) + rev;
+  G.econStats.exported += rev;
+  generalStore.todayLog!.push(`${hasCaravan ? '상단' : '행상'}에 ${parts.join(', ')} 수출 (+${rev}닢)`);
+  return rev;
+}
+
+/**
+ * 17:30 잡화점이 농가가 장터에 내놓고 못 판 곡식을 장터 값에 사들인다.
+ * 주민이 낸 씨앗값이 잡화점 금고에 고이기만 하던 것을, 주인공에게 사 주듯 농가에도 사 주어 마을 안으로 되돌린다.
+ * 산 곡식은 잡화점 장터 매물(forSale)에 올라 다른 집이 같은 값에 사 간다.
+ * 운영 자금(STORE_INITIAL_MONEY)은 남기고, 쌓인 곡식이 한도를 넘으면 더 사지 않는다.
+ * 가난한 집 매물부터 산다(같은 순서로 정해지고 난수를 쓰지 않는다).
+ */
+export function storeBuysFarmSurplus(): number {
+  ensureHouseFields(generalStore);
+  if (!family(generalStore).length) return 0;
+  let budget = generalStore.money - STORE_INITIAL_MONEY;
+  let room = STORE_STOCK_CAP_MEALS - mealsInStock(generalStore.forSale);
+  if (budget <= 0 || room <= 0) return 0;
+  const sellers = houses
+    .filter((h) => h !== generalStore && family(h).length > 0 && Object.entries(h.forSale ?? {}).some(([id, q]) => q > 0 && CROPS[id]))
+    .sort((a, b) => a.money - b.money || a.name.localeCompare(b.name));
+  let spent = 0;
+  for (const h of sellers) {
+    if (budget <= 0 || room <= 0) break;
+    const parts: string[] = [];
+    let paid = 0;
+    for (const [cropId, qty] of Object.entries(h.forSale!)) {
+      const c = CROPS[cropId];
+      if (!c || qty <= 0) continue;
+      const take = Math.min(qty, Math.floor(budget / c.salePrice), Math.floor(room / c.foodMeals));
+      if (take <= 0) continue;
+      const cost = take * c.salePrice;
+      addStock(h.forSale!, cropId, -take);
+      addStock(generalStore.forSale!, cropId, take);
+      budget -= cost;
+      room -= take * c.foodMeals;
+      paid += cost;
+      parts.push(`${c.name} ${take}${c.unit}`);
+    }
+    if (paid <= 0) continue;
+    h.money += paid;
+    h.dailyEarned = (h.dailyEarned ?? 0) + paid;
+    generalStore.money -= paid;
+    generalStore.dailySpent = (generalStore.dailySpent ?? 0) + paid;
+    addHouseLog(h, `잡화점에 ${parts.join(', ')} 넘김 (+${paid}닢)`);
+    generalStore.todayLog!.push(`${h.householdLabel ?? h.name} ${parts.join(', ')} 매입 (-${paid}닢, 장터 진열)`);
+    spent += paid;
+  }
+  return spent;
+}
+
 /** 장터에서 곡식을 사서 구매자가 손에 든다 (actor가 없으면 즉시 곳간에 넣음) */
 export function buyFoodAtMarket(buyer: Building, actor?: Npc, targetDays = MARKET_TARGET_DAYS): { units: number; spent: number } {
   ensureHouseFields(buyer);
@@ -645,6 +723,22 @@ function pathToTile(n: Npc, targetTile: number, adjacentOnly: boolean): number[]
   return adjacentOnly && p.length > 0 ? p.slice(0, -1) : p;
 }
 
+/**
+ * 평범한 씨앗은 씨를 남긴다(핵심 규칙 56. 하룻밤 씨앗만 씨를 남기지 않는다).
+ * 농가는 한 칸에서 두 단 이상 거두면 한 단을 다음 씨앗으로 떼어 둔다. 집 밭 칸 수만큼 씨앗이 있으면 더 떼지 않는다.
+ * 비싼 한 계절 작물·다시 자라는 작물·실패작은 씨를 받지 않는다(장터에서 산다).
+ * 씨앗을 매번 잡화점에서 사느라 마을 돈이 잡화점 금고로 빨려 들어가 겨울에 보온석 살 돈이 없던 것을 막는다.
+ * 떼어 둔 수만 돌려준다.
+ */
+export function keepSeedFromHarvest(h: Building, cropId: string, qty: number): number {
+  const c = CROPS[cropId];
+  if (!c || qty < 2 || c.premium || c.regrows || c.special || c.sky) return 0;
+  ensureHouseFields(h);
+  if ((h.seeds![c.seedItem] ?? 0) >= plotTilesOf(h).length) return 0;
+  addStock(h.seeds!, c.seedItem, 1);
+  return 1;
+}
+
 /** 한 칸에서 실제 밭일 수행 (공용 농사 규칙 호출). 수확물은 곳간이 아니라 먼저 작업자의 품(carry)에 담긴다 */
 function executeFarmAction(actor: Npc, tileIdx: number, act: FarmAct, ownerHouse: Building, season: Season): { ok: boolean; harvestedCrop?: string; harvestedQty?: number } {
   ensureHouseFields(ownerHouse);
@@ -659,12 +753,15 @@ function executeFarmAction(actor: Npc, tileIdx: number, act: FarmAct, ownerHouse
     }
     const res = sickleCropCell(tileIdx, season);
     if (!res || res.kind !== 'harvested') return { ok: false };
-    if (actor.carry) {
-      actor.carry.qty += res.qty;
-    } else {
-      actor.carry = { cropId: res.cropId, qty: res.qty, purpose: 'harvest', targetHouseIdx: ownerIdx };
+    const qty = res.qty - keepSeedFromHarvest(ownerHouse, res.cropId, res.qty);
+    if (qty > 0) {
+      if (actor.carry) {
+        actor.carry.qty += qty;
+      } else {
+        actor.carry = { cropId: res.cropId, qty, purpose: 'harvest', targetHouseIdx: ownerIdx };
+      }
     }
-    return { ok: true, harvestedCrop: res.cropId, harvestedQty: res.qty };
+    return { ok: true, harvestedCrop: res.cropId, harvestedQty: qty };
   }
   if (act === 'clearDead') {
     const res = sickleCropCell(tileIdx, season);
