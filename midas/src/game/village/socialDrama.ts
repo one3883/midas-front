@@ -12,7 +12,7 @@ import { dayOf, hourOf } from '../core/time';
 import type { Confront, Npc, ThoughtKind, VillageSecret } from '../core/types';
 import { B, I, OUTDOOR_H, bidA, innH, insideTownWalls } from '../map/map';
 import { bfs, cheb } from '../map/path';
-import { P } from '../player/player';
+import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
@@ -535,8 +535,8 @@ export function tipOffDistortedRumors(d = dayOf()) {
  * 상대가 누구네 집 안에 있으면 쳐들어가지 않고 기다린다 (바깥·여관·같은 건물이면 간다).
  * 상대가 성 밖 야외에 있어도 기다린다. 따지려고 성문 밖까지 쫓아 나가지 않는다 (이미 성 밖에 있는 사람은 그대로 간다)
  */
-function reachable(n: Npc, target: Npc): boolean {
-  const outsideWalls = (u: Npc) => u.y < OUTDOOR_H && bidA[I(u.x, u.y)] < 0 && !insideTownWalls(u.x, u.y);
+function reachable(n: Npc, target: { x: number; y: number }): boolean {
+  const outsideWalls = (u: { x: number; y: number }) => u.y < OUTDOOR_H && bidA[I(u.x, u.y)] < 0 && !insideTownWalls(u.x, u.y);
   if (outsideWalls(target) && !outsideWalls(n)) return false;
   const tb = bidA[I(target.x, target.y)];
   return tb < 0 || tb === bidA[I(n.x, n.y)] || B[tb] === innH;
@@ -616,7 +616,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   if (!c) return false;
   const target = npcById(c.targetId);
   const repay = c.why === 'repay';
-  const toPlayer = repay && c.targetId === PLAYER_ID;
+  const toPlayer = c.targetId === PLAYER_ID && (repay || c.why === 'revenge');
   const h = hourOf();
   if ((!target && !toPlayer) || G.mins > c.until || (repay && !canContinueRepayment(n, c.targetId)) ||
       (c.why === 'apologize' && (!target || !apologyImpulse(n, target, dayOf())))) {
@@ -636,7 +636,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
     }
     return false;
   }
-  if (toPlayer) return stepPlayerRepayment(n, stepTo);
+  if (toPlayer) return repay ? stepPlayerRepayment(n, stepTo) : stepPlayerRevenge(n, c, stepTo);
   if (!target || !canSocializeNow(target) || !reachable(n, target)) return false; // 상대가 자거나 집 안이면 하던 일을 하며 기다린다
   if (cheb(n, target) <= 1 && bidA[I(n.x, n.y)] === bidA[I(target.x, target.y)]) {
     n.confront = undefined;
@@ -826,7 +826,15 @@ export function stepRevenge(d = dayOf()): number {
       return feelings.fear < REVENGE_FEAR ? [{ target, ...feelings }] : [];
     });
     const choice = candidates.sort((a, b) => a.sum - b.sum || a.target.id - b.target.id)[0];
-    const passes = (target: Npc) => hash01(n.id, target.id, d * 24 + hourOf() + 601) < 0.45;
+    const passes = (target: { id: number }) => hash01(n.id, target.id, d * 24 + hourOf() + 601) < 0.45;
+    // 주인공도 같은 문턱으로 후보가 된다 (village/playerGrudge.ts가 남긴 기억). 원한이 가장 깊은 상대가 주인공이면 주인공에게 간다
+    const atPlayer = canTargetPlayer(n) ? thoughtsAbout(thoughts, PLAYER_ID, d) : undefined;
+    if (atPlayer && atPlayer.fear < REVENGE_FEAR && atPlayer.sum <= REVENGE_THRESHOLD && (!choice || atPlayer.sum <= choice.sum)) {
+      if (!passes({ id: PLAYER_ID })) continue;
+      revengeOnPlayer(n, atPlayer.grudge?.causeId, d);
+      acted++;
+      continue;
+    }
     if (revengeObserver.record) {
       // 같은 조건과 해시에서 사과·화해만 뺐을 때, 원래 선택됐을 상대를 다시 고른다.
       const without = [...candidates].sort((a, b) => (a.sum - a.repair) - (b.sum - b.repair) || a.target.id - b.target.id)[0];
@@ -860,6 +868,84 @@ export function stepRevenge(d = dayOf()): number {
     if (playerSees(n)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${foe.name}을 찾아 나선다.`);
   }
   return acted;
+}
+
+/** 주인공을 앙갚음 상대로 삼을 수 있나: 마을에 사람 모습으로 있고, 중범죄 수배로 이미 쫓기는 중이 아니다 */
+function canTargetPlayer(n: Npc): boolean {
+  return !P.gone && !pMonster() && P.story === 'free' && n.home !== P.home && (P.wantedLevel ?? 0) < 2;
+}
+
+function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength: THOUGHT_VALUES[kind][0], day, expires: day + THOUGHT_VALUES[kind][1], causeId });
+}
+
+/** 주인공에게 앙갚음: 주민끼리와 같은 규칙으로 뒤에서 험담하거나(주인공이 엿들을 수 있다) 찾아가 따진다. 주먹질까지는 가지 않는다 */
+function revengeOnPlayer(n: Npc, causeId: number | undefined, d: number) {
+  n.revengeDay = d;
+  const slanders = n.revengeSlanders?.[PLAYER_ID] ?? 0;
+  if (slanders < 2 && (n.tr.자기보호 >= 55 || hash01(n.id, PLAYER_ID, d + 607) < 0.35)) {
+    const line = SLANDERS[Math.floor(hash01(n.id, PLAYER_ID, d + 613) * SLANDERS.length)](P.name);
+    emitSlander(n, { id: PLAYER_ID, name: P.name, home: P.home }, line, d);
+    rememberPlayer(n, 'revengeDone', d);
+    (n.revengeSlanders ??= {})[PLAYER_ID] = slanders + 1;
+    addNpcLog(n, `원수 ${P.name}에 대한 험한 말을 뒤에서 퍼뜨렸다`);
+    n.speech = { kind: 'event', text: line, until: G.mins + 30 };
+    if (playerSees(n)) log(`${J(who(n), '이', '가')} 목소리를 낮춰 ${P.name} 이야기를 한다.`);
+    return;
+  }
+  if (n.revengeSlanders) delete n.revengeSlanders[PLAYER_ID];
+  n.confront = { targetId: PLAYER_ID, why: 'revenge', hops: 0, until: (d + 1) * 1440 + 21 * 60, causeId: causeId ?? null };
+  n.speech = { kind: 'event', text: `${P.name}… 오늘은 끝을 봐야겠다.`, until: G.mins + 30 };
+  addNpcLog(n, `원수 ${P.name}을 찾아 나섰다`);
+  if (playerSees(n)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${P.name}을 찾아 나선다.`);
+}
+
+/** 주인공을 찾아가는 한 걸음. 주인공이 남의 집이나 제 집 안, 성 밖에 있으면 하던 일을 하며 기다린다 */
+function stepPlayerRevenge(n: Npc, c: Confront, stepTo: (npc: Npc, cell: number) => void): boolean {
+  if (!canTargetPlayer(n)) {
+    n.confront = undefined;
+    if (n.key === 'confront') {
+      n.key = null;
+      n.path = [];
+    }
+    return false;
+  }
+  if (!reachable(n, P)) return false;
+  if (cheb(n, P) <= 1 && bidA[I(n.x, n.y)] === bidA[I(P.x, P.y)]) {
+    n.confront = undefined;
+    n.path = [];
+    n.key = null;
+    resolvePlayerRevenge(n, c);
+    return true;
+  }
+  n.key = 'confront';
+  n.label = `${P.name}을 찾아간다`;
+  if (!n.path.length || G.tick % 4 === 0) {
+    const pth = bfs(n.x, n.y, P.x, P.y) ?? [];
+    pth.pop();
+    n.path = pth;
+  }
+  if (!n.path.length) return false;
+  stepTo(n, n.path.shift()!);
+  return true;
+}
+
+/** 앙갚음하러 온 사람이 주인공 앞에 섰다. 주인공 일이라 늘 본 것으로 남는다 */
+function resolvePlayerRevenge(n: Npc, c: Confront) {
+  const d = dayOf();
+  const place = placeLabelNear(n.x, n.y);
+  const revenge = addChronicle({
+    kind: 'revenge',
+    text: `${J(n.name, '이', '가')} 묵은 원한으로 ${place}에서 ${J(P.name, '을', '를')} 찾아갔다.`,
+    who: [n.id],
+    houses: [B.indexOf(n.home)],
+    causeId: c.causeId ?? undefined,
+    witnessed: true,
+  });
+  rememberPlayer(n, 'revengeDone', d, revenge.id);
+  n.speech = { kind: 'event', text: '지난 일, 잊은 줄 알았냐.', until: G.mins + 30 };
+  addNpcLog(n, `${place}에서 ${P.name}에게 지난 일을 따졌다`);
+  log(revenge.text);
 }
 
 /** 앙갚음하러 간 사람이 원수와 마주쳤을 때 */

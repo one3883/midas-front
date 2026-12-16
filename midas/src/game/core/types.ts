@@ -330,7 +330,7 @@ export interface NpcSpeech {
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
-export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped';
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed';
 
 export interface Thought {
   targetId: number; // 주인공은 -1

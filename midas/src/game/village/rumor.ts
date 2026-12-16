@@ -14,6 +14,7 @@ import { onCh6MindGossip } from '../prologue/ch6';
 import { log } from '../ui/log';
 import { observing } from '../ui/observe';
 import { gratitudeObserver, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
+import { addBond } from '../units/relations';
 import { awareOf } from './awareness';
 import { pendingTheftLoss } from './chronicle';
 import { privateParticipant } from './secrets';
@@ -279,14 +280,19 @@ export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | n
  * 4단계 창발: 원수가 뒤에서 퍼뜨리는 흉흉한 말. 처음부터 부풀린 말(distortion 2)이고 부풀린 사람이 남아서,
  * 2단계의 귀띔 → 출처 역추적으로 그대로 이어진다. 당사자는 처음엔 듣지 못한다.
  */
-export function emitSlander(speaker: Npc, target: Npc, t: string, d = dayOf()): VillageRumor {
+export function emitSlander(speaker: Npc, target: Pick<Npc, 'id' | 'name' | 'home'>, t: string, d = dayOf()): VillageRumor {
   const room = bidA[I(speaker.x, speaker.y)];
   const heard = [speaker.id];
   const toldBy: Record<number, number> = {};
   for (const n of [...G.npcs].sort((a, b) => a.id - b.id)) {
-    if (n === speaker || n === target || n.key === 'sleep' || bidA[I(n.x, n.y)] !== room || cheb(n, speaker) > 5) continue;
+    if (n === speaker || n.id === target.id || n.key === 'sleep' || bidA[I(n.x, n.y)] !== room || cheb(n, speaker) > 5) continue;
     heard.push(n.id);
     toldBy[n.id] = speaker.id;
+    // 주인공 험담을 처음 들은 사람은 주인공과의 인연이 조금 식는다 (이미 가까운 사이면 흘려듣는다)
+    if (target.id === PLAYER_ID) {
+      if (n.home !== target.home && (n.bond ?? 0) < 25) addBond(n, -4);
+      continue;
+    }
     // 처음 들은 사람은 당사자를 조금 꺼리게 된다 (이미 가까운 사이면 흘려듣는다)
     if (n.life && n.home !== target.home) {
       n.life.rels ??= {};

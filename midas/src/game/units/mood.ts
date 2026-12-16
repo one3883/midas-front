@@ -45,6 +45,7 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   remorse: ['마음에 걸린다', '{name}에게 진 빚이 걸려서', '지나간 잘못이 걸려서'],
   apologyRejected: ['씁쓸하다', '{name}이 사과를 뿌리쳐서', '내민 사과를 거절당해서'],
   helped: ['고마워한다', '{name}에게 신세를 져서', '큰 도움을 받아서'],
+  robbed: ['[임시] 분을 삭이지 못한다', '[임시] {name}에게 털려서', '[임시] 도둑을 맞아서'],
 };
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));

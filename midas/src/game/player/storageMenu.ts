@@ -1,5 +1,6 @@
 // 주인공 집 안의 곳간·궤짝·숨긴 자리 메뉴 (player/actions.ts talk()에서 부른다).
 
+import { rememberPlayerTheft } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { chance } from '../core/random';
 import { G } from '../core/state';
@@ -309,6 +310,7 @@ function wakeSleeperOnLock(h: Building, prob: number): boolean {
   n.key = null;
   n.speech = { kind: 'alarm', text: '도둑이야!!', until: G.mins + 80 };
   for (const m of family(h)) addBond(m, -15);
+  rememberPlayerTheft(family(h)); // 들킨 도둑질은 그 집 식구가 기억한다 (village/playerGrudge.ts)
   log(`금고 빗장을 만지다 ${J(who(n), '을', '를')} 깨웠다! “도둑이야!”`);
   noteMinorCrime(`${h.name} 집에서 도둑이 들켰대.`, 15);
   return true;

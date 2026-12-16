@@ -12,6 +12,7 @@
 //   한쪽이 전멸(또는 달아남)하면 endCombat → 탐험으로 돌아간다
 // 전투 중에는 G.paused = true라서 세계 시간이 멈춘다.
 
+import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
@@ -342,6 +343,8 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     if (isFoeUnit(u)) u.provoked = true;
     else u.attitude = '적대';
   }
+  // 맞붙은 마을 사람과 식구는 이 싸움을 기억한다 (village/playerGrudge.ts). 대본 전투는 빼고
+  if (!script) rememberPlayerFight(enemies.filter((u): u is Npc => !isFoeUnit(u)));
 
   // 5) 전투원과 이니셔티브 순서
   const pc = mkFighter(P, 'p');

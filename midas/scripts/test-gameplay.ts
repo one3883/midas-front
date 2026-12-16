@@ -79,7 +79,7 @@ import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
-import { addThought, expireThoughts, PLAYER_ID, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
+import { addThought, expireThoughts, PLAYER_ID, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
 import { repayObserver } from '../src/game/village/repay';
 import { moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
@@ -88,6 +88,7 @@ import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
 import { BANDAGE_EXTRA_DAYS, hasBandage, hurt, isDowned, makeBody, markBandage, PARTS } from '../src/game/units/body';
 import { raiseDowned } from '../src/game/village/tradeEconomy';
+import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -13408,6 +13409,91 @@ function awaitWaitForMoveReset() {
   assert.equal(hasBandage(walker, G.mins), false, '기한이 지나면 붕대가 풀린다');
   assert.equal(bandageLine(walker), undefined);
   G.mins = start;
+}
+
+// 73. 주인공을 상대 후보에(6단계 3): 주인공과 싸우거나 도둑질을 들킨 집은 주인공을 향한 원한을 갖고,
+//     같은 앙갚음 문턱으로 주인공을 고른다. 뒤에서 험담하거나 찾아와 따지고, 주먹질까지는 가지 않는다 (village/playerGrudge.ts)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  G.rumorFeed = [];
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  P.wantedLevel = 0;
+  const homes = houses.filter((h) => h !== P.home && family(h).filter((n) => n.life && n.job !== '아이').length >= 2);
+  const [rival, kin] = family(homes[0]).filter((n) => n.life && n.job !== '아이');
+  const victim = family(homes[1]).find((n) => n.life && n.job !== '아이')!;
+  for (const n of G.npcs) n.thoughts = [];
+
+  // ① 싸움: 맞붙은 사람은 몸싸움, 같은 집 식구는 "식구가 맞붙음"으로 주인공을 기억한다
+  rememberPlayerFight([rival]);
+  assert.equal(thoughtsAbout(rival.thoughts!, PLAYER_ID, dayOf()).sum, THOUGHT_VALUES.brawl[0]);
+  assert.ok(kin.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'kinBrawl'), '식구도 기억');
+  assert.ok(!family(P.home).some((n) => n.thoughts?.length), '주인공 집 식구는 원한을 품지 않음');
+  // ② 들킨 도둑질: 그 집 식구 모두 "털림"
+  rememberPlayerTheft([victim]);
+  assert.ok(family(victim.home).every((n) => !n.life || n.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'robbed')));
+  // ③ 뒤틀린 모습이면 주인공인 줄 모른다
+  const before = JSON.stringify(victim.thoughts);
+  P.form = 'twisted';
+  rememberPlayerTheft([victim]);
+  assert.equal(JSON.stringify(victim.thoughts), before);
+  P.form = 'human';
+
+  // ④ 앙갚음 후보: 앙심을 품는 성향이면 원한이 가장 깊은 상대로 주인공을 고른다. 험담을 두 번 한 뒤라 직접 찾아온다
+  for (const n of G.npcs) { n.tr.야망 = 10; n.tr.연방신뢰 = 90; n.confront = undefined; delete n.revengeDay; }
+  rival.tr.야망 = 80; rival.tr.연방신뢰 = 30; rival.tr.자기보호 = 30;
+  rival.key = null;
+  rival.revengeSlanders = { [PLAYER_ID]: 2 };
+  let d = dayOf();
+  while (hash01(rival.id, PLAYER_ID, d * 24 + 10 + 601) >= 0.45) d++;
+  G.mins = d * 1440 + 10 * 60;
+  rival.thoughts = [{ targetId: PLAYER_ID, kind: 'brawl', strength: -36, day: d, expires: d + 8 }];
+  assert.equal(stepRevenge(d), 1, '주인공을 향한 원한도 같은 문턱으로 읽힌다');
+  assert.equal(rival.confront?.targetId, PLAYER_ID);
+  assert.equal(rival.confront?.why, 'revenge');
+
+  // ⑤ 성 안 바깥에서 주인공 곁에 닿으면 따진다: 주인공 일이라 본 것으로 남고, 분을 푼 기억이 생긴다
+  let spot: [number, number] | undefined;
+  for (let y = 120; y < 200 && !spot; y++) for (let x = 60; x < 240 && !spot; x++) {
+    if (pass(x, y) && pass(x + 1, y) && bidA[I(x, y)] < 0 && bidA[I(x + 1, y)] < 0) spot = [x, y];
+  }
+  assert.ok(spot);
+  [P.x, P.y] = spot!;
+  [rival.x, rival.y] = [spot![0] + 1, spot![1]];
+  rival.path = [];
+  const len = G.chronicle.length;
+  assert.equal(stepConfront(rival, () => {}), true);
+  const met = G.chronicle.at(-1)!;
+  assert.equal(G.chronicle.length, len + 1);
+  assert.equal(met.kind, 'revenge');
+  assert.ok(met.playerWitnessed, '주인공 앞에서 난 일');
+  assert.equal(rival.confront, undefined);
+  assert.ok(rival.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'revengeDone'));
+  assert.equal(P.body.몸통.hp, P.body.몸통.max, '주먹질은 하지 않는다');
+
+  // ⑥ 몸을 사리는 사람은 뒤에서 험담한다: 주인공을 당사자로 한 부풀린 소문이 생긴다
+  const teller = victim;
+  teller.tr.야망 = 80; teller.tr.연방신뢰 = 30; teller.tr.자기보호 = 80;
+  teller.key = null;
+  let d2 = d + 1;
+  while (hash01(teller.id, PLAYER_ID, d2 * 24 + 10 + 601) >= 0.45) d2++;
+  G.mins = d2 * 1440 + 10 * 60;
+  teller.thoughts = [{ targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: d2, expires: d2 + 10 }];
+  rival.thoughts = [];
+  stepRevenge(d2);
+  const sl = G.rumorFeed.at(-1)!;
+  assert.equal(sl?.actorId, PLAYER_ID, '주인공 험담');
+  assert.equal(sl.distortedBy, teller.id);
+  assert.equal(teller.revengeSlanders?.[PLAYER_ID], 1);
+
+  // ⑦ 주인공을 향한 기억이 없으면 주인공은 후보가 되지 않는다
+  for (const n of G.npcs) n.thoughts = [];
+  G.mins = (d2 + 5) * 1440 + 10 * 60;
+  assert.equal(stepRevenge(d2 + 5), 0);
 }
 
 console.log('TEST SUITE PASSED:', {
