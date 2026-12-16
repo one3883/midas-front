@@ -1022,13 +1022,36 @@ const seFloorAt = (x, y) => {
 };
 for (let y = 0; y < OUTDOOR_H; y++) for (let x = 0; x < W; x++) if (inSEZone(x, y)) seFloorAt(x, y);
 
-// 비워 둘 자리: 나무꾼 집과 집 앞 길, 무덤 터·소각로 공터, 새터 부지, 남문에서 내려가는 길, 성벽 밑
+// 동쪽 광산 (노천 채석장): 성벽 동남쪽 모서리 바로 옆, 남동 거대 수관 아래. 바위로 둘러 판 구덩이처럼 보이게 하고 안에 철·구리 광맥을 둔다.
+// 지대마다 한 광석이라는 개성을 지키려고 광맥은 적게 둔다(다시 드러나는 날·조우는 게임 rules/gathering.ts MINE_RULES).
+// 남문에서 동쪽으로 가는 통로(y≈190)에서 북쪽으로 올라오는 짧은 통로(gateX..gateX+2)로 들어간다. 숫자는 이 표 한 곳에서 고친다
+const MINE = { name: '동쪽 광산', x: 208, y: 155, w: 16, h: 14, gateX: 214, ores: [['iron', 3], ['copper', 3]] };
+const inMine = (x, y, pad = 0) => x >= MINE.x - pad && x < MINE.x + MINE.w + pad && y >= MINE.y - pad && y < MINE.y + MINE.h + pad;
+// 비워 둘 자리: 나무꾼 집과 집 앞 길, 무덤 터·소각로 공터, 새터 부지, 남문에서 내려가는 길, 성벽 밑, 동쪽 광산
 const SE_KEEP = [
   { x: 183, y: 195, w: 23, h: 25 }, // 나무꾼 집 (185..203 × 198..214) + 집 앞 길 (192..193 × 208..218)
   { x: 221, y: 169, w: 35, h: 29 }, // 무덤 터·외곽 소각로 공터 (224..251 × 172..192)
   { x: 156, y: 182, w: 21, h: 20 }, // 새터 부지 4곳 (158..174 × 184..199)
   { x: 144, y: 166, w: 15, h: 74 }, // 남문 길
+  { x: MINE.x - 1, y: MINE.y - 1, w: MINE.w + 2, h: MINE.h + 2 }, // 동쪽 광산
 ];
+// 광산 들머리 통로: 광산 아래 문턱에서 남쪽으로 내려가 남문 동서 통로에 닿을 때까지
+for (let y = MINE.y + MINE.h - 1; y < OUTDOOR_H && !sePathCells.has(I(MINE.gateX + 1, y)); y++) addSePath(MINE.gateX, y, 3, 1);
+objects.push({ name: MINE.name, type: 'mine', x: MINE.x * T, y: MINE.y * T, w: MINE.w * T, h: MINE.h * T });
+// 구덩이 둘레 바위 (Meadow Of Seasons 가을 줄 둥근 바위 셋, 2×2칸 남짓). 아래 문턱(gateX..gateX+2)만 비운다. 바위는 소품 층이라 칸을 막는다
+{
+  const RIM = [{ x: 130, y: 268, w: 11, h: 17 }, { x: 147, y: 272, w: 11, h: 13 }, { x: 162, y: 272, w: 11, h: 13 }];
+  const spots = [];
+  for (let x = MINE.x; x <= MINE.x + MINE.w - 2; x += 2) spots.push([x, MINE.y], [x, MINE.y + MINE.h - 2]);
+  for (let y = MINE.y + 2; y <= MINE.y + MINE.h - 4; y += 2) spots.push([MINE.x, y], [MINE.x + MINE.w - 2, y]);
+  let rocks = 0;
+  for (const [x, y] of spots) {
+    if (y === MINE.y + MINE.h - 2 && x + 1 >= MINE.gateX && x <= MINE.gateX + 2) continue; // 들머리
+    artBlock('prop', MOS_PROPS, RIM[(x + y * 3) % RIM.length], x, y, 12);
+    rocks++;
+  }
+  console.log(`${MINE.name}: (${MINE.x},${MINE.y}) ${MINE.w}×${MINE.h}칸, 둘레 바위 ${rocks}개`);
+}
 const keepCell = (x, y) => SE_KEEP.some((k) => x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h)
   || (x < 207 && y < 171); // 성벽과 모서리 탑 둘레
 const nearPath = (x, y) => {
@@ -3155,6 +3178,7 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     return grey > T * T / 2 || drawn > 6;
   };
   const fits = (x, y, kind, inZone) => {
+    if (inMine(x, y, 2)) return false; // 동쪽 광산 구덩이에는 광맥만 둔다
     // 밑동 둘레 2칸에 길·물·밭이 없고, 둘레 1칸은 비어 있어야 한다(좁은 길을 막지 않게)
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const nx = x + dx, ny = y + dy, n = I(nx, ny);
@@ -3191,11 +3215,12 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     console.log(`벌목 나무 ${z.name}: ${placed}그루`);
   }
   // 광맥 (Crafting And Professions Mining 바위, 한 칸). 지역마다 그 지역에서만 나는 광석 하나:
-  // 바이킹 영지 철, 요정의 심연 주석, 가을빛 구릉 구리, 고대 단풍 숲 석탄. 금·은·보석은 사람 몸에서 나는 재질이라 캐지 않는다.
+  // 바이킹 영지 철, 요정의 심연 주석, 가을빛 구릉 구리, 고대 단풍 숲 석탄. 금·은·보석은 사람 몸에서 나는 재질이라 캐지 않는다. 예외로 동쪽 광산(MINE) 안에 철·구리를 3개씩 따로 놓는다(아래).
   // '광맥'(type oreNode, 이름 = 광석) 점으로 남기고 그 칸을 막는다. 그림은 게임이 그린다(render/render.ts)
   const ORE_ZONES = [['iron', ZONES[0]], ['tin', ZONES[1]], ['copper', ZONES[2]], ['coal', ZONES[3]]];
   const ores = [];
   const oreFits = (x, y, inZone) => {
+    if (inMine(x, y, 2)) return false; // 지대 광맥은 광산 밖에만 (광산은 아래에서 따로 채운다)
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const nx = x + dx, ny = y + dy, n = I(nx, ny);
       if (!inOut(nx, ny) || !inZone(nx, ny) || pathy(n) || solid(n) || !L[LAYER.grass][n] || busyCell(nx, ny)) return false;
@@ -3219,6 +3244,30 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     }
     console.log(`광맥 ${z.name} ${ore}: ${placed}곳`);
   }
+  // 동쪽 광산: 둘레 바위 안쪽(가장자리 2칸 띄움)에서 철·구리를 번갈아 놓는다. 들머리 줄과 그 위 한 칸은 비워 길을 막지 않는다
+  {
+    const cand = [];
+    for (let y = MINE.y + 2; y < MINE.y + MINE.h - 2; y++) for (let x = MINE.x + 2; x < MINE.x + MINE.w - 2; x++) {
+      if (x >= MINE.gateX - 1 && x <= MINE.gateX + 3 && y >= MINE.y + MINE.h - 4) continue;
+      cand.push([x, y, h01(x, y, 951)]);
+    }
+    cand.sort((p, q) => p[2] - q[2]);
+    // 철·구리·철·구리… 순서로 번갈아 (한쪽 광석이 한구석에 몰리지 않게)
+    const want = [];
+    for (let k = 0; want.length < MINE.ores.reduce((s, [, n]) => s + n, 0); k++) for (const [ore, n] of MINE.ores) if (k < n) want.push(ore);
+    const mineOres = [];
+    for (const [x, y] of cand) {
+      if (mineOres.length >= want.length) break;
+      const n = I(x, y);
+      if (solid(n) || ores.some((o) => Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) < 3)) continue;
+      const o = { x, y, ore: want[mineOres.length] };
+      ores.push(o); mineOres.push(o);
+      L[LAYER.block][n] = T_CLEAR;
+      obj(o.ore, 'oreNode', x, y);
+    }
+    if (mineOres.length < want.length) throw new Error(`${MINE.name} 광맥 자리가 모자라다: ${mineOres.length}/${want.length}`);
+    console.log(`광맥 ${MINE.name}: ${mineOres.map((o) => o.ore).join('·')}`);
+  }
   oreNodes.push(...ores);
   // 맨손으로 뜯는 것. 작은 풀이라 칸을 막지 않는다. 군락을 잡고 둘레에 2~3포기씩 뭉쳐 심는다.
   //   약초 (Crafting And Professions Potion Herbs, type herbNode): 바이킹 사리풀, 요정 심연 버섯·벨라돈나, 남서 양귀비, 남동 만드라고라. 군락 6곳(벨라돈나 4곳)
@@ -3233,6 +3282,7 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     { type: 'fiberNode', label: '섬유', clusters: 5, salt: 170, zones: [['linen', ZONES[0], { clusters: 3 }], ['hemp', ZONES[0], { salt: 11, clusters: 3 }], ['ramie', ZONES[1]], ['cotton', ZONES[2]], ['agave', ZONES[3]]] },
   ];
   const herbFits = (x, y, inZone) => {
+    if (inMine(x, y, 1)) return false;
     const n = I(x, y);
     if (!inOut(x, y) || !inZone(x, y) || pathy(n) || solid(n) || !L[LAYER.grass][n] || busyCell(x, y)) return false;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (pathy(I(x + dx, y + dy))) return false;

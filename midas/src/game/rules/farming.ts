@@ -1,7 +1,7 @@
 import { G } from '../core/state';
 import { J } from '../core/korean';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
-import { CROP_IDS, CROPS, WHEAT_ID, clearPlant, cropAt, cropIdAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind, plantStage, ripeStageOf } from '../map/crops';
+import { CROP_IDS, CROPS, WHEAT_ID, bigPlantOf, clearPlant, cropAt, cropIdAt, harvestAt, harvestQtyAt, isDead, isRipe, isWilted, plant, plantKind, plantStage, ripeStageOf } from '../map/crops';
 import { B, H, I, W, tile } from '../map/map';
 import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -16,7 +16,7 @@ export type FarmTool = 'hoe' | 'wateringCan' | 'seed' | 'sickle';
 type FarmResult =
   | { status: 'seeds' }
   | { status: 'failed'; message: string }
-  | { status: 'done'; work: FarmTool | 'refill'; message: string; warning: string };
+  | { status: 'done'; work: FarmTool | 'refill'; message: string; warning: string; harvested?: number }; // harvested: 낫으로 거둔 작물 수
 
 /** 공용 농사 규칙: 맨땅을 간다. 이미 갈려 있으면 false */
 export function tillSoilCell(i: number, weather: string): boolean {
@@ -122,8 +122,8 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     warning = result.message;
     return result.ok;
   }
-  const done = (message: string): FarmResult => ({
-    status: 'done', work: tile[i] === WELL ? 'refill' : tool, message, warning,
+  const done = (message: string, harvested?: number): FarmResult => ({
+    status: 'done', work: tile[i] === WELL ? 'refill' : tool, message, warning, ...(harvested ? { harvested } : {}),
   });
   const debris = fieldDebris[tile[i]];
   if (debris) {
@@ -177,13 +177,15 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       if (isWilted(i)) return fail(`${J(c.name, '이', '가')} 시들어 간다. 오늘 안에 물을 줘야 한다.`);
       if (!isDead(i) && !hasRoom(actor.inv, cropIdAt(i) ?? '')) return fail(BAG_FULL_MSG);
       if (dry) return isDead(i) || isRipe(i) ? done('') : fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);
+      const big = bigPlantOf(i) >= 0;
       const res = sickleCropCell(i, season);
       if (!res) return fail(`${J(c.name, '이', '가')} 아직 여물지 않았다.`);
       if (res.kind === 'cleared') return done(`말라 죽은 ${J(c.name, '을', '를')} 뽑아냈다. 고랑은 다시 심을 수 있다.`);
       addItem(actor.inv, res.cropId, res.qty);
+      if (big) return done(`한 몸이 된 ${J(c.name, '을', '를')} 낫으로 갈라 ${res.qty}${J(c.unit, '을', '를')} 챙겼다. 네 고랑이 비었다.`, res.qty);
       return done(plantKind[i]
         ? `${c.name} ${res.qty}${J(c.unit, '을', '를')} 땄다. 포기는 남아 며칠 뒤 다시 열린다.`
-        : `낫으로 ${c.name} ${res.qty}${J(c.unit, '을', '를')} 베어 챙겼다.`);
+        : `낫으로 ${c.name} ${res.qty}${J(c.unit, '을', '를')} 베어 챙겼다.`, res.qty);
     } else if (tool === 'hoe') {
       if (farmSoil[i] !== BARE) return fail('이미 갈아 놓은 땅이다.');
       if (!pay(2, '밭일')) return fail(warning);

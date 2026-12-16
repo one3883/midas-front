@@ -244,6 +244,8 @@ for (const [k, img] of Object.entries(cfg.world)) if (!k.startsWith('_') && !img
     },
     // 하늘줄기(y 232): 옥수수 줄기를 하늘빛으로. 다 자란 줄기는 게임이 위로 길게 이어 그린다 (render/ground.ts skyStalkImg)
     { name: '하늘줄기(옥수수)', from: [80, 32], hue: [40, 170], to: 185, sat: 0.8, lit: 1.15 },
+    // 한몸박(y 248): 호박을 희누런 박 빛으로. 합쳐진 큰 박은 게임이 따로 그린다 (render/ground.ts bigGourdImg)
+    { name: '한몸박(호박)', from: [0, 0], hue: [10, 50], to: 50, sat: 0.5, lit: 1.3 },
   ];
   const gloomProps = PNG.sync.read(readFileSync(join(src, 'Minifantasy_Gloom_Hollows_v1.0/Minifantasy_Gloom_Hollows_Assets/Props/Props.png')));
   const H0 = sheet.height;

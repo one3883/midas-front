@@ -6,6 +6,8 @@ import { pillarH } from '../map/map';
 import { artisanShortages } from '../player/gathering';
 import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
+import { cropGoalEntry } from '../prologue/cropGoal';
+import { firstStepsEntry } from '../prologue/firstSteps';
 import { ch3CardTutActive } from '../prologue/ch3';
 import { ch6TutorialObjective } from '../prologue/ch6';
 import { heistObjective, scholarObjective } from '../prologue/scholar';
@@ -158,6 +160,10 @@ function sideGoals(): JournalGoal[] {
   if (P.hunger >= 1 || P.home.hunger >= 1) {
     goals.push({ id: 'hunger', title: '먹을 것 마련하기', next: '장터 상인에게 먹을 것을 구하거나 저녁에 집으로 돌아간다', urgent: true });
   }
+  const crops = cropGoalEntry();
+  if (crops) goals.push(crops);
+  const steps = firstStepsEntry();
+  if (steps) goals.push(steps);
   const mystery = mysteryObjective();
   if (mystery) goals.push({ id: 'mystery', title: `${pillarH.name} 사건 조사하기`, next: mystery });
   const known = P.knownArtisanShortages;

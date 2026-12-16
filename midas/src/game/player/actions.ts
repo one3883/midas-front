@@ -2,6 +2,7 @@
 
 import { farmBusy } from './farmWork';
 import { PLAYER_STEP_MS } from '../rules/movement';
+import { creatorStepMul } from './creatorMode';
 import { J } from '../core/korean';
 import { hash01, rpick } from '../core/random';
 import { G } from '../core/state';
@@ -292,7 +293,7 @@ function stepMs(dx: number, dy: number) {
   const carryCorpse = P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
   const carryMul = carryCorpse ? (carryCorpse.kind === 'twisted' ? 2 : 1.5) : P.carryDowned !== undefined ? 1.5 : 1; // 사람을 업어도 1.5배
   const paved = pavedAt(P.x, P.y) ? PAVED_STEP : 1;
-  return PLAYER_STEP_MS * diag * cloakBoost * paved * Math.min(4, legMul * tired * carryMul);
+  return PLAYER_STEP_MS * creatorStepMul() * diag * cloakBoost * paved * Math.min(4, legMul * tired * carryMul);
 }
 
 /** 지금 한 걸음을 뗄 수 있나 (자동 걷기가 길을 찾기 전에 묻는다) */

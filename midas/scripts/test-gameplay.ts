@@ -38,6 +38,8 @@ import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
+import { creatorAttackMul, creatorOn, creatorStepMul, enterCreatorMode } from '../src/game/player/creatorMode';
+import { die } from '../src/game/ui/endings';
 import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
@@ -83,6 +85,9 @@ import { addThought, distressOf, dominantPain, expireThoughts, FEAR_SPLIT, feelF
 import { repayObserver } from '../src/game/village/repay';
 import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
+import { MINE, inMine } from '../src/game/map/map';
+import { MINE_RULES, regrowDaysOf } from '../src/game/rules/gathering';
+import { clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
@@ -159,6 +164,8 @@ import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForest
 import { H as MAP_H, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
 import { nearestWell } from '../src/game/village/farmEconomy';
 import { objectiveJournal } from '../src/game/ui/objective';
+import { CROP_GOAL, CROP_GOAL_REWARD, noteHarvest } from '../src/game/prologue/cropGoal';
+import { FIRST_STEPS, stepFirstSteps } from '../src/game/prologue/firstSteps';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
@@ -167,7 +174,9 @@ import { plan } from '../src/game/units/schedule';
 import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
 import { expeditionEvents } from '../src/game/village/expedition';
 import { OUTER_ZONES } from '../src/game/village/outerZones';
-import { canWorkNpc } from '../src/game/village/farmEconomy';
+import { canWorkNpc, inSeasonSeedCount } from '../src/game/village/farmEconomy';
+import { growFarmOvernight } from '../src/game/rules/cropGrowth';
+import { seedDropOf } from '../src/game/rules/seedDrops';
 import { stepCopingRelief, stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
 import { CALM_AFTER_DEATH, CALM_BIG, paceOf, paced, QUIET_DAYS } from '../src/game/village/storyteller';
 import { ETCH_CAP, ETCH_GAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
@@ -176,7 +185,7 @@ import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/v
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
 import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
 import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
-import { applyFarm, farmTarget, hoeCells, hoeStaminaCost } from '../src/game/rules/farming';
+import { applyFarm, farmTarget, hoeCells, hoeStaminaCost, sickleCropCell } from '../src/game/rules/farming';
 import { TOOL_TIERS, UPGRADE_INGOTS, collectUpgrade, orderUpgrade, tieredName, toolTier, upgradeBlockReason } from '../src/game/rules/tools';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
@@ -409,6 +418,92 @@ saveGame();
 loadGame();
 startChapter6();
 assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
+
+// 8-1. 6장 첫 목표: 작물 4개 기르기 (prologue/cropGoal.ts)
+{
+  assert.equal(P.cropGoal, 0, '6장을 시작하면 작물 기르기 목표가 열린다');
+  const goalOf = () => objectiveJournal().side.find((g) => g.id === 'cropGoal');
+  assert.ok(goalOf()?.title.includes(`0/${CROP_GOAL}`), '목표 장부 서브 목표에 0/4로 보인다');
+  // 집 앞 밭에서 다 자란 등잔밀 한 포기를 낫으로 거두면 거둔 수가 결과에 실린다
+  const i = tile.findIndex((t, j) => t === HOME_FIELD && !cropRules.plantKind[j]);
+  assert.ok(i >= 0);
+  const prev = { x: P.x, y: P.y, facing: P.facing, stamina: P.stamina, hand: P.hand };
+  const wasPaused = G.paused;
+  G.paused = false; // 6장 첫 대화창이 열려 있으면 밭일이 멈춘다
+  cropRules.plant(i, 'lampWheat', false);
+  while (!cropRules.isRipe(i)) cropRules.growAt(i, true);
+  P.x = i % W; P.y = Math.floor(i / W) + 1; P.facing = [0, -1]; P.stamina = 100;
+  P.hand = P.inv.findIndex((s) => s.id === 'sickle');
+  const r = applyFarm(P, i, 'sickle');
+  assert.ok(r.status === 'done' && (r.harvested ?? 0) >= 1, '낫으로 거두면 거둔 작물 수가 나온다');
+  noteHarvest(1);
+  assert.equal(P.cropGoal, 1);
+  assert.ok(goalOf()?.title.includes(`1/${CROP_GOAL}`), '거둔 만큼 숫자가 오른다');
+  const moneyBefore = G.money;
+  noteHarvest(5);
+  assert.equal(P.cropGoal, CROP_GOAL, '목표 수를 넘겨 세지 않는다');
+  assert.equal(goalOf(), undefined, '넷을 거두면 서브 목표가 사라진다');
+  assert.equal(G.money, moneyBefore + CROP_GOAL_REWARD, '목표를 마치면 30닢을 받는다');
+  noteHarvest(1);
+  assert.equal(G.money, moneyBefore + CROP_GOAL_REWARD, '보상은 한 번만 받는다');
+  assert.equal(P.firstSteps, 0, '작물 목표를 마치면 첫걸음 목표 사다리가 열린다');
+  G.money = moneyBefore;
+  cropRules.clearPlant(i);
+  Object.assign(P, prev);
+  P.cropGoal = 0;
+  G.paused = wasPaused;
+}
+
+// 8-2. 첫걸음 목표 사다리: 도끼·곡괭이 → 작업대 → 용광로 → 구리 주괴 → 연장 벼리기 (prologue/firstSteps.ts)
+{
+  const prevInv = P.inv.map((s) => ({ ...s }));
+  const prevMachines = G.placedMachines.slice();
+  const prevTier = P.toolTier;
+  const prevUpgrade = P.toolUpgrade;
+  const money0 = G.money;
+  const stepOf = () => objectiveJournal().side.find((g) => g.id.startsWith('firstSteps-'));
+  P.firstSteps = 0;
+  for (const id of ['axe', 'pickaxe']) while (countItem(P.inv, id) > 0) removeItem(P.inv, id, 1);
+  G.placedMachines = [];
+  P.toolTier = undefined;
+  P.toolUpgrade = undefined;
+  assert.ok(stepOf()?.title.includes('도끼와 곡괭이') && stepOf()?.title.includes('0/2'), '첫 단계는 도끼와 곡괭이, 0/2');
+  addItem(P.inv, 'axe');
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 0, '도끼만으로는 넘어가지 않는다');
+  assert.ok(stepOf()?.title.includes('1/2'));
+  addItem(P.inv, 'pickaxe');
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 1, '둘 다 갖추면 다음 단계로');
+  assert.equal(G.money, money0 + FIRST_STEPS[0].reward, '단계 보상을 받는다');
+  stepFirstSteps();
+  assert.equal(G.money, money0 + FIRST_STEPS[0].reward, '같은 단계 보상은 한 번만');
+  assert.ok(stepOf()?.title.includes('작업대'), '다음은 작업대 놓기');
+  // 순서를 건너뛰어 미리 해 둔 단계는 한 번에 넘어간다
+  G.placedMachines.push({ i: 0, kind: 'workbench' }, { i: 1, kind: 'furnace' });
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 3, '작업대·용광로를 이미 놓았으면 둘 다 넘어간다');
+  assert.ok(stepOf()?.title.includes('0/5'), '구리 주괴 0/5');
+  addItem(P.inv, 'ingotCopper', 5);
+  stepFirstSteps();
+  assert.equal(P.firstSteps, 4, '주괴 다섯이면 연장 벼리기 단계로');
+  P.toolTier = { axe: 1 };
+  stepFirstSteps();
+  assert.equal(P.firstSteps, FIRST_STEPS.length, '연장을 벼리면 사다리가 끝난다');
+  assert.equal(stepOf(), undefined, '다 마치면 장부에서 사라진다');
+  const total = FIRST_STEPS.reduce((sum, s) => sum + s.reward, 0);
+  assert.equal(G.money, money0 + total, '보상 합이 맞다');
+  // 열리지 않았으면(옛 저장) 아무것도 하지 않는다
+  P.firstSteps = undefined;
+  stepFirstSteps();
+  assert.equal(P.firstSteps, undefined);
+  assert.equal(stepOf(), undefined);
+  P.inv = prevInv;
+  G.placedMachines = prevMachines;
+  P.toolTier = prevTier;
+  P.toolUpgrade = prevUpgrade;
+  G.money = money0;
+}
 
 // 9. 철의 기사(한쪽 다리 결손 포함) 곰 교전·승리, 사냥꾼 비번 중 곰 추적, 철의 기사 art/portraits 기사 초상화 무작위 배정 검증
 seedEvents(412);
@@ -5294,8 +5389,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 // 한 계절이 30일이 되면서(core/time.ts) 80일·170일이던 것을 일수·값 모두 1/3로 줄였다 (하루 이익은 그대로)
 {
   const PREMIUM = ['whiteBellflower', 'honeyMelon', 'basinSongi', 'snowGinseng', 'goldSunflower'];
-  assert.deepEqual(CROP_IDS.slice(-6, -1), PREMIUM, '한 계절 작물은 crops.json 뒤에 붙는다 (저장이 순서 번호를 쓴다)');
-  assert.equal(CROP_IDS.at(-1), 'skyStalk', '하늘줄기는 맨 뒤');
+  assert.deepEqual(CROP_IDS.slice(-7, -2), PREMIUM, '한 계절 작물은 crops.json 뒤에 붙는다 (저장이 순서 번호를 쓴다)');
+  assert.deepEqual(CROP_IDS.slice(-2), ['skyStalk', 'oneBodyGourd'], '새 작물은 하늘줄기 뒤에 붙는다');
   const dayProfit = (c: (typeof CROPS)[string]) => ((c.harvestYield ?? 1) * c.salePrice - c.seedPrice) / c.growthDays;
   const bestNormal = Math.max(...CROP_IDS.map((id) => CROPS[id]).filter((c) => !c.premium && !c.regrows).map(dayProfit));
   for (const id of PREMIUM) assert.ok(CROPS[id].growthDays < 30 || id === 'goldSunflower', `${CROPS[id].name}는 한 계절(30일) 안에 여문다`);
@@ -14148,6 +14243,210 @@ function awaitWaitForMoveReset() {
 function crisis(n: { thoughts?: Thought[] }) {
   // 분한 마음(분노). 슬픔·두려움이면 75~94에서 난동 대신 틀어박히므로(다음 단계 7) 난동을 보려는 테스트는 분노를 준다
   n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', feel: 'anger', strength: -60, day: 0, expires: 1_000_000 }];
+}
+
+// 동쪽 광산: 성벽 동남쪽 노천 광산에 철·구리 광맥 6개. 늦게 드러나고(45일), 곁에서는 조우가 잦다(같은 chance() 한 번에 배율만)
+{
+  assert.ok(MINE, '지도에 동쪽 광산(type mine)이 있다');
+  const inside = ORE_NODES.filter((o) => inMine(o.x, o.y));
+  assert.equal(inside.filter((o) => o.ore === 'iron').length, 3, '광산 안 철 광맥 3개');
+  assert.equal(inside.filter((o) => o.ore === 'copper').length, 3, '광산 안 구리 광맥 3개');
+  assert.ok(inside.every((o) => o.ore === 'iron' || o.ore === 'copper'), '광산에는 철·구리만 있다(금·은·보석은 땅에서 캐지 않는다)');
+  const mineOre = inside[0], outsideOre = ORE_NODES.find((o) => !inMine(o.x, o.y, 2))!;
+  assert.equal(regrowDaysOf(I(mineOre.x, mineOre.y)), MINE_RULES.regrowDays, '광산 광맥은 45일 뒤 다시 드러난다');
+  assert.equal(regrowDaysOf(I(outsideOre.x, outsideOre.y)), GATHER_INFO[outsideOre.ore].regrow, '다른 광맥은 그대로 30일');
+  // 남문에서 광산 광맥마다 걸어서 닿는다(막힌 곳이 없다)
+  const gate = places.find((p) => p.type === 'walk' && p.name === '남문 통로')!;
+  const gx = Math.floor((Number(gate.x) + Number(gate.width) / 2) / 8), gy = Math.floor((Number(gate.y) + Number(gate.height)) / 8);
+  for (const o of inside) {
+    const reach = D8.map(([dx, dy]) => [o.x + dx, o.y + dy]).find(([x, y]) => pass(x, y) && bfs(gx, gy, x, y));
+    assert.ok(reach, `남문에서 광산 광맥(${o.x},${o.y})까지 길이 있다`);
+  }
+  // 종이 지도 기호: 같은 광석 이웃은 한 무리, 구역 한 줄 설명에 철·구리가 들어간다
+  const mineNodes = places.filter((p) => p.type === 'oreNode' && inMine(Math.floor(Number(p.x) / 8), Math.floor(Number(p.y) / 8)))
+    .map((p) => ({ type: p.type, name: p.name, x: Number(p.x), y: Number(p.y) }));
+  const cl = clusterNodes(mineNodes);
+  assert.deepEqual(cl.map((c) => c.name).sort(), ['copper', 'iron'], '광산 광맥은 철 무리·구리 무리 둘로 묶인다');
+  const line = yieldLine(mineNodes, { x: MINE!.x * 8, y: MINE!.y * 8, width: MINE!.w * 8, height: MINE!.h * 8 });
+  assert.ok(line.includes('철') && line.includes('구리'), `구역 설명에 철·구리가 적힌다: ${line}`);
+}
+
+// ───────── 한몸박: 다 익은 2×2가 자정에 합쳐지고, 씨앗은 몬스터에게서만 나온다 ─────────
+{
+  const G_ID = 'oneBodyGourd', gourd = CROPS[G_ID];
+  // 밭 한가운데처럼 쓸 빈 네모 자리 (5×3칸)
+  const free = (i: number) => !cropRules.plantKind[i];
+  const base = cropRules.plantKind.findIndex((_, i) => i % W < W - 6 && i > W && [0, 1, 2].every((y) => [0, 1, 2, 3, 4].every((x) => free(i + y * W + x))));
+  const at = (x: number, y: number) => base + y * W + x;
+  const ripe = (x: number, y: number, id = G_ID) => { cropRules.plant(at(x, y), id, false); cropRules.plantStage[at(x, y)] = cropRules.ripeStageOf(CROPS[id]); };
+  const wipe = () => { for (let y = 0; y < 3; y++) for (let x = 0; x < 5; x++) cropRules.clearPlant(at(x, y)); };
+  const square = (w: number, h: number, id = G_ID) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ripe(x, y, id); };
+  assert.equal(cropRules.bigPlants.size, 0);
+  // 세 칸만 익음 / 한 칸이 죽음 / 다른 작물 → 합쳐지지 않는다
+  square(2, 2);
+  cropRules.plantStage[at(1, 1)] = gourd.growthDays;
+  assert.equal(cropRules.mergeRipePlants(), 0, '세 칸만 익으면 기다린다');
+  // 실제 자정 성장에서 마지막 칸이 익는 그 밤에 합쳐진다
+  const soilKeep = farmSoil.slice(), kindKeep = cropRules.plantKind.slice(), stageKeep = cropRules.plantStage.slice(), dryKeep = cropRules.plantDry.slice();
+  farmSoil[at(1, 1)] = WATERED;
+  assert.equal(growFarmOvernight('맑음').merged, 1, '마지막 칸이 익은 자정에 합쳐진다');
+  farmSoil.set(soilKeep); cropRules.plantKind.set(kindKeep); cropRules.plantStage.set(stageKeep); cropRules.plantDry.set(dryKeep);
+  wipe();
+  square(2, 2);
+  cropRules.plantStage[at(0, 1)] = 3;
+  cropRules.plantDry[at(0, 1)] = cropRules.DIE_AT;
+  assert.equal(cropRules.mergeRipePlants(), 0, '죽은 칸이 있으면 합쳐지지 않는다');
+  wipe();
+  square(2, 2, 'lampWheat');
+  assert.equal(cropRules.mergeRipePlants(), 0, '한몸박만 합쳐진다');
+  wipe();
+  square(3, 2);
+  assert.equal(cropRules.mergeRipePlants(), 1, '2×3은 하나만');
+  assert.equal(cropRules.mergeRipePlants(), 0, '합쳐진 칸은 다시 쓰지 않는다');
+  assert.equal(cropRules.harvestQtyAt(at(2, 0)), 1, '남은 칸은 한 통');
+  wipe();
+  assert.equal(cropRules.bigPlants.size, 0, '칸을 비우면 큰 박도 사라진다');
+  square(4, 2);
+  assert.equal(cropRules.mergeRipePlants(), 2, '2×4는 둘');
+  wipe();
+  // 어느 칸을 베어도 6통, 네 칸이 빈다
+  for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    square(2, 2);
+    cropRules.mergeRipePlants();
+    assert.equal(cropRules.seasonTurnAt(at(x, y), '겨울'), false, '큰 박은 철이 바뀌어도 남는다');
+    assert.deepEqual(sickleCropCell(at(x, y), '가을'), { kind: 'harvested', cropId: G_ID, qty: 6 });
+    assert.ok([at(0, 0), at(1, 0), at(0, 1), at(1, 1)].every(free) && cropRules.bigPlants.size === 0);
+  }
+  // 저장하고 불러와도 그대로, 옛 저장(bigPlants 없음)도 열린다. 네 칸이 온전하지 않으면 버린다
+  const key = 'midas-deungjan-v15', current = localStorage.getItem(key);
+  square(2, 2);
+  cropRules.mergeRipePlants();
+  saveGame();
+  const st = JSON.parse(localStorage.getItem(key)!);
+  cropRules.bigPlants.clear();
+  loadGame();
+  assert.deepEqual([...cropRules.bigPlants], [at(0, 0)], '큰 박이 저장에 남는다');
+  delete st.bigPlants;
+  localStorage.setItem(key, JSON.stringify(st));
+  loadGame();
+  assert.equal(cropRules.bigPlants.size, 0, '옛 저장도 열리고, 앞 판의 큰 박이 남지 않는다');
+  cropRules.restoreBigPlants([at(0, 0), at(1, 0), at(3, 0), 'x', -5]);
+  assert.deepEqual([...cropRules.bigPlants], [at(0, 0)], '온전하고 겹치지 않는 것만 되살린다');
+  wipe();
+  saveGame();
+  if (current === null) localStorage.removeItem(key); else localStorage.setItem(key, current);
+  // 가게·농가·취향·축제에는 나오지 않는다
+  assert.ok(!STORE_SEEDS.some((w) => w.item === gourd.seedItem), '잡화점은 한몸박 씨앗을 팔지 않는다');
+  assert.ok(!cropRules.ORDINARY_CROP_IDS.includes(G_ID) && cropRules.ORDINARY_CROP_IDS.length === CROP_IDS.length - 2, '취향·축제 목록은 전과 같다');
+  const seedsKeep = houses[0].seeds;
+  houses[0].seeds = { [gourd.seedItem]: 5 };
+  assert.equal(inSeasonSeedCount(houses[0], '가을'), 0, 'NPC 농가는 한몸박을 심지 않는다');
+  houses[0].seeds = seedsKeep;
+  // 씨앗 전리품: 같은 자리·같은 날이면 늘 같고, 센 적은 네 알, 사람이었던 것·물속 생물·도적에게서는 안 나온다
+  const foe = (over: Partial<Foe>) => ({ ...makeBear(40, 40), ...over }) as Foe;
+  assert.deepEqual(seedDropOf(foe({}), 3), { item: gourd.seedItem, n: 4 });
+  assert.deepEqual(seedDropOf(foe({ kind: 'tw' }), 3), { item: gourd.seedItem, n: 4 });
+  for (const over of [{ kind: 'bandit' }, { kind: 'squirrel' }, { kind: 'shark' }, { kind: 'tw', origin: '한스' }, { kind: 'tw', aquatic: true }, { kind: 'tw', nameless: true }] as Partial<Foe>[]) assert.equal(seedDropOf(foe(over), 3), null);
+  let dogs = 0;
+  for (let x = 0; x < 100; x++) for (let d = 0; d < 10; d++) if (seedDropOf(foe({ kind: 'dog', x }), d)) dogs++;
+  assert.ok(dogs > 230 && dogs < 370, `들개는 열에 셋쯤 (${dogs}/1000)`);
+  // 두 전투 길 모두 주인공 가방에 들어온다. 주민이 잡으면 들어오지 않는다
+  const keep = { inv: P.inv, foes: G.foes, money: G.money, crisis: G.crisis, paused: G.paused, sel: G.sel };
+  G.crisis = null;
+  P.inv = P.inv.slice(0, 4).map((x) => ({ ...x }));
+  const seeds = () => countItem(P.inv, gourd.seedItem);
+  const b1 = foe({});
+  G.foes = [b1];
+  killFoe(b1, G.npcs[0]);
+  assert.equal(seeds(), 0, '주민이 잡으면 주인공이 얻지 않는다');
+  const b2 = foe({});
+  G.foes = [b2];
+  killFoe(b2, P);
+  assert.equal(seeds(), 4);
+  const b3 = foe({ x: P.x + 1, y: P.y });
+  G.foes = [b3];
+  startCombat([b3], '대본', {});
+  CB!.kills.push(b3);
+  endCombat('win');
+  assert.equal(seeds(), 8, '턴제 전투에서 이겨도 나온다');
+  // 대치 전투로 쓰러뜨려도 같은 전리품 함수(claimKills)로 나온다
+  const b4 = foe({ x: P.x + 1, y: P.y });
+  G.foes = [b4];
+  const o4 = duelOptions(b4), d4 = newBattle(o4.battle);
+  d4.over = 'win';
+  const body4 = structuredClone(P.body), st4 = [P.stamina, P.stress] as const;
+  applyDuel(d4, b4, o4.start);
+  assert.equal(seeds(), 12, '대치 전투에서 이겨도 나온다');
+  P.body = body4;
+  [P.stamina, P.stress] = st4;
+  Object.assign(P, { inv: keep.inv });
+  Object.assign(G, { foes: keep.foes, money: keep.money, crisis: keep.crisis, paused: keep.paused, sel: keep.sel });
+}
+
+// ── 제작자 모드 (player/creatorMode.ts) ──
+{
+  const keep = { body: structuredClone(P.body), hunger: P.hunger, stress: P.stress, affl: P.affl, doll: P.doll, money: G.money, foes: G.foes, paused: G.paused, dead: G.dead, sel: G.sel, gone: P.gone, inv: P.inv };
+  Object.assign(P, { stress: 0, affl: null, doll: 0, gone: false });
+  assert.ok(!creatorOn() && creatorStepMul() === 1 && creatorAttackMul() === 1, '켜지 않은 판은 그대로다');
+  enterCreatorMode();
+  assert.ok(creatorOn());
+  assert.equal(G.money, 100000);
+  G.money = 5;
+  enterCreatorMode();
+  assert.equal(G.money, 5, '다시 켜도 돈을 또 주지 않는다');
+  assert.equal(creatorStepMul(), 1 / 3);
+  // 공격 10배, 맞아도 그대로, 크게 다쳐야 이어지는 대본도 이어진다
+  const foe: Foe = { ...makeBear(P.x + 1, P.y), hp: 1000, max: 1000, armor: 0 };
+  G.foes = [foe];
+  let low = 0;
+  startCombat([foe], '대본', { onLow: () => low++ });
+  const foeF = CB!.fighters.find((f) => f.isFoe)!;
+  const body = JSON.stringify(P.body);
+  const atk = { ...attacksOf(CB!.pc)[0], dmg: [7, 7] as [number, number], acc: 999, bleed: 2, stun: 1 };
+  hit(CB!.pc, atk, foeF);
+  assert.ok([930, 895].includes(foe.hp), `피해 7이 70(급소 105)이 된다 (남은 체력 ${foe.hp})`);
+  for (let i = 0; i < 5; i++) hit(foeF, { ...atk, dmg: [999, 999] }, CB!.pc);
+  assert.equal(JSON.stringify(P.body), body, '맞아도 몸이 닳지 않는다');
+  assert.ok(!CB!.pc.dead && !CB!.pc.door && !CB!.pc.status.stun && !CB!.pc.status.bleed.length);
+  assert.equal(low, 1);
+  endCombat('flee');
+  // 대치 전투(battle/)에서도 같다: 다치지도 긴장하지도 않고, 주는 피해는 10배
+  const duelWith = (creator: boolean) => {
+    if (creator) P.creator = true; else delete P.creator;
+    const d = newBattle({ ...duelOptions(makeBear(P.x + 1, P.y)).battle, seed: 7, dist: 0 });
+    return d;
+  };
+  assert.equal(duelWith(false).creatorAttack, undefined, '켜지 않은 판에는 배율이 없다');
+  const db = duelWith(true);
+  assert.equal(db.creatorAttack, 10);
+  const partsAt = JSON.stringify(db.hero.parts), stressAt = db.hero.stress;
+  const bearHp = db.king.parts.torso.hp;
+  for (let i = 0; i < 12 && !db.over; i++) battleAct(db, battleActions(db).find((x) => x.ok && x.group === 'skill')!.id);
+  assert.equal(JSON.stringify(db.hero.parts), partsAt, '대치 전투에서도 다치지 않는다');
+  assert.ok(db.hero.stress <= stressAt && !db.hero.atDoor);
+  assert.ok(db.over === 'win' && db.king.parts.torso.hp < bearHp, `곰이 금방 쓰러진다 (${db.over})`);
+  // 굶어도 죽지 않는다
+  P.body.몸통.hp = 0;
+  P.hunger = 9;
+  die('시험');
+  assert.ok(!G.dead && P.body.몸통.hp === P.body.몸통.max && P.hunger === 0);
+  // 저장에 남는다. 켜지 않은 옛 저장을 불러오면 꺼진다
+  const key = 'midas-deungjan-v15';
+  const current = localStorage.getItem(key);
+  G.paused = false;
+  saveGame();
+  const st = JSON.parse(localStorage.getItem(key)!);
+  delete P.creator;
+  loadGame();
+  assert.ok(creatorOn(), '저장에 남는다');
+  delete st.P.creator;
+  localStorage.setItem(key, JSON.stringify(st));
+  loadGame();
+  assert.ok(!creatorOn(), '제작자 모드가 아닌 저장을 불러오면 꺼진다');
+  if (current === null) localStorage.removeItem(key); else localStorage.setItem(key, current);
+  const { body: b, foes, money, paused, dead, sel, ...p } = keep;
+  Object.assign(P, p, { body: b });
+  Object.assign(G, { foes, money, paused, dead, sel });
 }
 
 console.log('TEST SUITE PASSED:', {

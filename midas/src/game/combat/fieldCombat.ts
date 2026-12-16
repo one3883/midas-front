@@ -9,7 +9,7 @@ import type { Foe, Person } from '../core/types';
 import { addDecal, type DecalKind } from '../map/traces';
 import { dropTwistedCorpse } from '../map/corpses';
 import { P, pMonster } from '../player/player';
-import { addStoryItem } from '../player/inventory';
+import { addStoryItem, ITEM_NAMES } from '../player/inventory';
 import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { seen } from '../render/screen';
@@ -24,6 +24,7 @@ import { addBond } from '../units/relations';
 import { startCombat } from './combat';
 import { impact, startSwing } from './effects';
 import { receive } from '../player/pickup';
+import { seedDropOf } from '../rules/seedDrops';
 
 const ANIMAL_DROP: Partial<Record<Foe['kind'], { meat?: number; hide?: number; silver?: number; hunterBounty: number }>> = {
   bear: { meat: 2, hide: 1, silver: 2, hunterBounty: 4 },
@@ -117,8 +118,15 @@ export function humanAttack(a: Person, f: Foe) {
   if (f.hp <= 0) killFoe(f, a);
 }
 
-/** 적이 쓰러진다. 뒤틀린 자면 핵이 나온다 */
+/** 적이 쓰러진다. 주인공이 잡았으면 버려진 씨앗이 나오기도 한다 (rules/seedDrops.ts) */
 export function killFoe(f: Foe, by: Person) {
+  fellFoe(f, by);
+  const seed = by.isPlayer ? seedDropOf(f) : null;
+  if (seed && receive(seed.item, seed.n)) log(`${f.name}의 몸에서 ${ITEM_NAMES[seed.item]} ${seed.n}개가 나왔다.`);
+}
+
+/** 쓰러진 뒤처리: 뒤틀린 자면 핵이 나온다 */
+function fellFoe(f: Foe, by: Person) {
   G.foes = G.foes.filter((x) => x !== f);
   if (G.sel === f) G.sel = null;
   // 무리가 하나 쓰러지면 나머지가 반쯤 달아난다

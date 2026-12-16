@@ -6,6 +6,7 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import { render } from '../render/render';
 import { die } from '../ui/endings';
+import { creatorOn } from './creatorMode';
 import { log } from '../ui/log';
 import { J } from '../core/korean';
 import { heal, hurt } from '../units/body';
@@ -70,7 +71,7 @@ function monthDay() {
       G.pknots++;
       m.knots++;
     }
-    if (chance(0.07)) {
+    if (chance(0.07) && !creatorOn()) {
       const r = hurt(P.body, 3);
       m.hurt++;
       if (r.lost) log(`사냥 중 ${J(r.part, '을', '를')} 잃었다.`);

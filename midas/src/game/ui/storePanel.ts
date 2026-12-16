@@ -179,7 +179,7 @@ function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): 
   });
 
   if (wholesale) {
-    const offSeeds = CROP_IDS.filter((id) => !CROPS[id].premium && (!inSeason(CROPS[id], season) || id !== WHEAT_ID)).slice(0, 3);
+    const offSeeds = CROP_IDS.filter((id) => !CROPS[id].premium && !CROPS[id].special && (!inSeason(CROPS[id], season) || id !== WHEAT_ID)).slice(0, 3);
     const bundlePrice = 15;
     const names = [...offSeeds.map((id) => CROPS[id].name), '하룻밤 밀'].join(', ');
     entries.push({

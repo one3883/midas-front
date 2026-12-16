@@ -50,7 +50,21 @@ canvas#screen {
 .plaza-overview span.home { color: #523e28; font-weight: 500; }
 /* 구역 이름: 건물 이름보다 작고 옅게, 바탕에 깔린 글씨처럼 */
 .plaza-overview em {
-  color: #5a463078; font: italic 500 clamp(7px, 0.95vw, 12px) serif; letter-spacing: 1px;
+  color: #5a4630b0; font: italic 500 clamp(7px, 0.95vw, 12px) serif; letter-spacing: 1px; text-align: center;
 }
+/* 지대마다 나는 것 한 줄 */
+.plaza-overview em b { color: #3b2b1ad0; font: normal 600 clamp(6px, 0.72vw, 10px) serif; letter-spacing: 0; text-shadow: 0 0 2px #efe2bd, 0 0 2px #efe2bd; }
+/* 채집 무리·남문·우리 집 기호 */
+.plaza-overview b.sym { position: absolute; transform: translate(-50%, -50%); pointer-events: none; line-height: 0; filter: drop-shadow(0 0 1px #efe2bd); }
+.plaza-overview b.sym svg { width: clamp(8px, 1vw, 13px); height: auto; }
+.plaza-overview span.gate { color: #2c2218; font-size: clamp(8px, 1vw, 13px); letter-spacing: 1px; }
+.plaza-overview span.myhome { color: #fff4d9; background: #7a1d12; padding: 0 3px; text-decoration: none; text-shadow: none; border-radius: 2px; }
+/* 범례: 왼쪽 아래 귀퉁이의 종이 쪽지 */
+.plaza-overview aside {
+  position: absolute; left: 2%; bottom: 3%; pointer-events: none; padding: 3px 6px;
+  background: #efe2bde6; border: 1px solid #3b2b1a; color: #3b2b1a; font: 600 clamp(6px, 0.7vw, 10px) serif;
+}
+.plaza-overview aside p { margin: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.plaza-overview aside svg { width: clamp(7px, 0.85vw, 11px); height: auto; }
 .plaza-overview small { left: auto !important; right: 2%; top: 5%; transform: none; color: #3b2b1a; font: 600 clamp(9px, 1.1vw, 14px) serif; }
 .plaza-overview i { width: 9px; height: 9px; border-radius: 50%; background: #c8311f; border: 2px solid #fff4d9; box-shadow: 0 0 0 2px #3b2b1a; }
