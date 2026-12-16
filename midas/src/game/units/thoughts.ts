@@ -107,6 +107,7 @@ export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, day
   apologyRejected: [-12, 4],
   helped: [44, 14],
   robbed: [-34, 10],
+  refused: [-14, 6],
 };
 
 /** 새 저장의 빈 목록과 목록 자체가 없었던 v15를 구분해 한 번만 옮긴다. */

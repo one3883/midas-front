@@ -26,7 +26,7 @@ import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle, findPersonalCause, hungerCause } from './chronicle';
 import { awareOf } from './awareness';
-import { gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
@@ -564,7 +564,7 @@ function recordNeighborAid(a: Npc, b: Npc, item: string) {
   recordHouseholdHelp(b.home, a.id, event.id);
 }
 
-function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
+export function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
   if (a.home === b.home || !a.home || !b.home) return false;
   const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
   if (!needHelp) return false;
@@ -655,6 +655,10 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaA: 0,
         deltaB: -4,
       });
+      // 굶던 날 거절당한 일은 약한 원한으로 남는다. 혼자로는 앙갚음 문턱(-22)에 못 미치고, 다른 일과 겹칠 때 무게가 된다.
+      // 연대기 줄이 없는 일이라 원인(causeId)은 두지 않는다. 난수를 쓰지 않는다
+      const [refused, days] = THOUGHT_VALUES.refused;
+      if (!privateParticipant(a.id) && !privateParticipant(b.id)) b.thoughts = addThought(b.thoughts ?? [], { targetId: a.id, kind: 'refused', strength: refused, day, expires: day + days });
       showEncounter(b, a, place, 'refusal');
       return true;
     }

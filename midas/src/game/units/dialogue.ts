@@ -153,6 +153,7 @@ const MEMORY_TALK: Record<ThoughtKind, readonly [other: string, player: string]>
   apologyRejected: ['[임시] {name}이 내 사과를 뿌리쳐서 씁쓸하다', '[임시] 네가 내 사과를 뿌리친 게 씁쓸하다'],
   helped: ['[임시] {name}에게 큰 신세를 졌다', '[임시] 너한테 큰 신세를 졌다'],
   robbed: ['[임시] {name}에게 털린 일이 아직 분하다', '[임시] 우리 집을 턴 게 너라는 걸 안다'],
+  refused: ['[임시] 굶던 날 {name}이 매정하게 돌아선 걸 잊지 않았다', '[임시] 굶던 날 네가 돌아선 걸 잊지 않았다'],
 };
 
 const PAIR: Record<string, string> = { 과: '과/와', 와: '과/와', 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 은: '은/는', 는: '은/는' };

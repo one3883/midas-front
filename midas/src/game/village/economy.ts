@@ -8,6 +8,7 @@ import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
+import { addThought, THOUGHT_VALUES } from '../units/thoughts';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
 import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
@@ -39,7 +40,7 @@ import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
 import { addChronicle, findHouseChronicle, findTheftCause, recentSameKind } from './chronicle';
 import { emitDoorstepRumor, emitWitnessedRumor, rumor } from './rumor';
-import { createSecret } from './secrets';
+import { createSecret, privateParticipant } from './secrets';
 import { rememberDebt, remorseStrength } from './debtMemory';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { CROPS } from '../map/crops';
@@ -419,6 +420,12 @@ function catchThief(n: Npc, v: Building | undefined) {
     for (const victim of family(v)) {
       const strength = remorseStrength(n, victim, caught.day);
       if (strength) rememberDebt(n, victim.id, 'remorse', caught.day, caught.id, strength, 'theft');
+      // 털릴 뻔한 집 식구는 붙잡힌 도둑을 기억한다 (주인공이 들킨 도둑질과 같은 털림 기억, village/playerGrudge.ts).
+      // 앙갚음·비켜 감·말 걸기 첫마디·기분 카드가 이 기억을 읽는다. 난수를 쓰지 않는다.
+      // 비밀을 가진 도둑(도둑 무리 등)은 뉘우침과 같이 새 기억으로 드러내지 않는다 (debtMemory.ts remorseStrength)
+      if (privateParticipant(n.id) || privateParticipant(victim.id)) continue;
+      const [robbed, days] = THOUGHT_VALUES.robbed;
+      victim.thoughts = addThought(victim.thoughts ?? [], { targetId: n.id, kind: 'robbed', strength: robbed, day: caught.day, expires: caught.day + days, causeId: caught.id });
     }
   }
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx, caught.id);

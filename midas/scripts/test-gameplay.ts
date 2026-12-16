@@ -136,7 +136,7 @@ import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdown
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
-import { avoidingNow, canSocializeNow, meetChat } from '../src/game/village/lifeStories';
+import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
 import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
 import assetCfg from '../assets.json';
@@ -3517,12 +3517,16 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(caught.kind, 'theft');
   assert.deepEqual(chainOf(caught).map((e) => e.id), [brawl.id, injury.id, hunger.id, caught.id]);
   assert.ok(family(victim).every((n) => thief.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === n.id && t.causeId === caught.id)));
+  // 털릴 뻔한 집 식구는 붙잡힌 도둑을 털림으로 기억한다 (다음 단계 2: 피해 쪽 기억)
+  assert.ok(family(victim).every((n) => n.thoughts?.some((t) => t.kind === 'robbed' && t.targetId === thief.id && t.causeId === caught.id)));
+  for (const n of family(victim)) n.thoughts = [];
   assert.ok(createSecret({ kind: 'theftRing', house: thief.home, culprit: thief }));
   thief.theft = { victimIdx: B.indexOf(victim), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
   thief.thoughts = [];
   delete thief.jailedUntil;
   assert.equal(stepTheft(thief, stepCell), true);
   assert.ok(!thief.thoughts.length, '비밀을 가진 도둑은 새 기억으로 드러나지 않는다');
+  assert.ok(family(victim).every((n) => !n.thoughts?.length), '비밀을 가진 도둑은 피해 집 기억으로도 드러나지 않는다');
   assert.ok(!G.chronicle.some((e) => e.kind === 'theftLoss'), '적발해서 장물을 돌려준 사건에는 피해 지원이 열리지 않는다');
 
   G.mins += 1440;
@@ -13621,6 +13625,32 @@ function awaitWaitForMoveReset() {
     if (open) assert.equal(atCounter(clerk), false, '닫힌 잡화점');
     for (const n of storeKin) n.injuredUntil = undefined;
   }
+}
+
+// 76. 굶던 날 거절당한 기억(다음 단계 2): 굶는 집 사람이 낯선 이웃에게 청했다 거절당하면 그 이웃을 향한 약한 원한(-14, 6일)이 남는다.
+//     혼자로는 앙갚음 문턱(-22)에 못 미치고, 같은 날 같은 사람에게는 다시 남지 않는다 (lifeStories.ts maybeHelpInEncounter)
+{
+  initVillage();
+  G.secrets = [];
+  G.mystery = null;
+  const people = G.npcs.filter((n) => n.life && n.home && !n.home.visitor && n.job !== '아이');
+  const a = people[0];
+  const b = people.find((n) => n.home !== a.home && n.home !== P.home)!;
+  for (const n of [a, b]) { n.thoughts = []; n.life!.ties = []; n.life!.events = []; }
+  if (a.life!.rels) delete a.life!.rels[b.id];
+  a.tr.인정 = 30;
+  b.home.hunger = 1;
+  const d = dayOf();
+  assert.equal(maybeHelpInEncounter(a, b, '장터'), true, '낯선 사람의 청을 거절했다');
+  const t = b.thoughts!.find((x) => x.kind === 'refused' && x.targetId === a.id)!;
+  assert.ok(t, '거절당한 기억');
+  assert.equal(t.strength, THOUGHT_VALUES.refused[0]);
+  assert.equal(t.expires - t.day, THOUGHT_VALUES.refused[1]);
+  assert.ok(!a.thoughts?.length, '거절한 쪽에는 새 기억이 없다');
+  assert.ok(thoughtsAbout(b.thoughts!, a.id, d).sum > -22, '혼자로는 앙갚음 문턱에 못 미친다');
+  assert.equal(maybeHelpInEncounter(a, b, '장터'), false, '같은 날 다시 거절하지 않는다');
+  assert.equal(b.thoughts!.filter((x) => x.kind === 'refused').length, 1);
+  b.home.hunger = 0;
 }
 
 console.log('TEST SUITE PASSED:', {
