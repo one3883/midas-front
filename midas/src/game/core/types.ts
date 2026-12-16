@@ -330,7 +330,12 @@ export interface NpcSpeech {
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
-export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused';
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused'
+  // 상대 없는 기억 (감정 넓히기 1차, units/thoughts.ts NO_TARGET): 굶주림·식구나 가까운 사람의 죽음·냉골 밤·잔치에서 상을 탐
+  | 'hunger' | 'grief' | 'cold' | 'festive';
+
+/** 기억에 붙은 감정 (감정 넓히기). 저장된 기억에 없으면 종류의 기본 감정으로 읽는다 (units/thoughts.ts feelOf) */
+export type Feel = 'anger' | 'fear' | 'sorrow' | 'joy' | 'thanks' | 'sorry' | 'hurt' | 'relief';
 
 export interface Thought {
   targetId: number; // 주인공은 -1
@@ -339,6 +344,8 @@ export interface Thought {
   day: number;
   expires: number;
   causeId?: number;
+  /** 감정이 종류의 기본 감정과 다를 때만 남긴다 (같은 몸싸움도 겁 많은 사람에겐 두려움) */
+  feel?: Feel;
 }
 
 export interface Npc {

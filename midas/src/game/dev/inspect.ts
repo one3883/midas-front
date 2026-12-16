@@ -8,14 +8,14 @@ import { dayOf } from '../core/time';
 import type { ChronicleEntry, Npc, Thought } from '../core/types';
 import { P } from '../player/player';
 import { COMBAT_ALLY_DEBT } from '../combat/combat';
-import { PLAYER_ID, thoughtStrength, thoughtsAbout } from '../units/thoughts';
+import { feelOf, NO_TARGET, PLAYER_ID, thoughtStrength, thoughtsAbout } from '../units/thoughts';
 import { houseName } from '../village/economy';
 import { REPAY_THRESHOLD } from '../village/repay';
 import { APOLOGY_THRESHOLD, REFUSE_APOLOGY, REVENGE_FEAR, REVENGE_THRESHOLD } from '../village/socialDrama';
 import { chronicleById } from '../village/chronicleStore';
 
 const r = (v: number) => Math.round(v);
-const nameOf = (id: number) => (id === PLAYER_ID ? `주인공(${P.name || '너'})` : G.npcs.find((m) => m.id === id)?.name ?? `#${id}(없음)`);
+const nameOf = (id: number) => (id === PLAYER_ID ? `주인공(${P.name || '너'})` : id === NO_TARGET ? '(상대 없음)' : G.npcs.find((m) => m.id === id)?.name ?? `#${id}(없음)`);
 
 /** 연대기 줄을 주인공이 아는지: 봄·들음·소리만·모름 */
 export function knownMark(e: ChronicleEntry): string {
@@ -30,7 +30,7 @@ const entryLine = (e: ChronicleEntry) => `#${e.id} ${e.day}일 [${e.kind}·${kno
 function thoughtLine(t: Thought, day: number): string {
   const cause = chronicleById(t.causeId);
   const src = t.causeId === undefined ? '' : cause ? ` ←#${cause.id} ${cause.text.slice(0, 24)}` : ` ←#${t.causeId}(밀려남)`;
-  return `  ${t.kind} → ${nameOf(t.targetId)}: ${r(thoughtStrength(t, day))} (처음 ${t.strength}, ${t.expires - day}일 남음)${src}`;
+  return `  ${t.kind}·${feelOf(t)} → ${nameOf(t.targetId)}: ${r(thoughtStrength(t, day))} (처음 ${t.strength}, ${t.expires - day}일 남음)${src}`;
 }
 
 /** 상대 하나에 대한 합과, 행동 문턱에 닿았는지 */
@@ -65,7 +65,7 @@ export function inspectNpc(n: Npc, day = dayOf()): string[] {
   const thoughts = (n.thoughts ?? []).slice().sort((a, b) => Math.abs(thoughtStrength(b, day)) - Math.abs(thoughtStrength(a, day)));
   out.push(`기억 ${thoughts.length}개`);
   for (const t of thoughts) out.push(thoughtLine(t, day));
-  const targets = [...new Set(thoughts.map((t) => t.targetId))];
+  const targets = [...new Set(thoughts.map((t) => t.targetId))].filter((id) => id !== NO_TARGET);
   if (targets.length) out.push('상대별 합');
   for (const id of targets) out.push(feelingLine(n, id, day));
   const ties = n.life?.ties ?? [];

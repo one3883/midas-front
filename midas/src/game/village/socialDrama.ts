@@ -58,7 +58,7 @@ function nonLethalHit(n: Npc, dmg: number) {
 }
 
 function remember(n: Npc, target: Npc, kind: ThoughtKind, day: number, causeId?: number, strength = THOUGHT_VALUES[kind][0]) {
-  n.thoughts = addThought(n.thoughts ?? [], { targetId: target.id, kind, strength, day, expires: day + THOUGHT_VALUES[kind][1], causeId });
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: target.id, kind, strength, day, expires: day + THOUGHT_VALUES[kind][1], causeId }, n);
   // 기록에 남은 옛일이 함께 되살아난다 (village/oldWounds.ts). 비밀을 가진 사람은 새 기억으로 드러내지 않는다
   if (!privateParticipant(n.id) && !privateParticipant(target.id)) reopenOldWound(n, { targetId: target.id, kind, day });
 }
@@ -954,7 +954,7 @@ function canTargetPlayer(n: Npc): boolean {
 }
 
 function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
-  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength: THOUGHT_VALUES[kind][0], day, expires: day + THOUGHT_VALUES[kind][1], causeId });
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength: THOUGHT_VALUES[kind][0], day, expires: day + THOUGHT_VALUES[kind][1], causeId }, n);
   if (!privateParticipant(n.id)) reopenOldWound(n, { targetId: PLAYER_ID, kind, day });
 }
 

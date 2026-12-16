@@ -18,7 +18,7 @@ import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
 import { villageLine } from '../village/recent';
 import { speakableThought } from './mood';
-import { PLAYER_ID } from './thoughts';
+import { feelOf, NO_TARGET, PLAYER_ID } from './thoughts';
 
 // ───────── 대사 데이터 (Gemini 작성, docs/gemini-dialogue-handoff.md 7장) ─────────
 // lines.json = 직업별 평소 대사, talk.json = 성향·계절·날씨·때·사이·죽음·함께 겪은 일·연애.
@@ -154,6 +154,11 @@ const MEMORY_TALK: Record<ThoughtKind, readonly [other: string, player: string]>
   helped: ['[임시] {name}에게 큰 신세를 졌다', '[임시] 너한테 큰 신세를 졌다'],
   robbed: ['[임시] {name}에게 털린 일이 아직 분하다', '[임시] 우리 집을 턴 게 너라는 걸 안다'],
   refused: ['[임시] 굶던 날 {name}이 매정하게 돌아선 걸 잊지 않았다', '[임시] 굶던 날 네가 돌아선 걸 잊지 않았다'],
+  // 상대 없는 기억: 이름 없이 제 일만 말한다 (주인공에게 하는 말도 같다)
+  hunger: ['[임시] 요 며칠 끼니를 걸러서 기운이 없다', '[임시] 요 며칠 끼니를 걸러서 기운이 없다'],
+  grief: ['[임시] 식구를 잃은 뒤로 아무것도 손에 안 잡힌다', '[임시] 식구를 잃은 뒤로 아무것도 손에 안 잡힌다'],
+  cold: ['[임시] 냉골에서 밤을 나서 뼈마디가 시리다', '[임시] 냉골에서 밤을 나서 뼈마디가 시리다'],
+  festive: ['[임시] 잔치에서 상을 받아서 아직 들떠 있다', '[임시] 잔치에서 상을 받아서 아직 들떠 있다'],
 };
 
 const PAIR: Record<string, string> = { 과: '과/와', 와: '과/와', 이: '이/가', 가: '이/가', 을: '을/를', 를: '을/를', 은: '은/는', 는: '은/는' };
@@ -164,8 +169,13 @@ export function memoryLine(n: Npc): string | undefined {
   const picked = speakableThought(n, dayOf());
   if (!picked) return;
   const { thought, entry } = picked;
-  const [other, toPlayer] = MEMORY_TALK[thought.kind];
+  // 겁 많은 사람이 맞거나 털린 일은 분함이 아니라 두려움으로 말한다 (units/thoughts.ts feelOf)
+  const [other, toPlayer] = MEMORY_TALK[feelOf(thought) === 'fear' ? 'fear' : thought.kind];
   if (thought.targetId === PLAYER_ID) return toPlayer;
+  if (thought.targetId === NO_TARGET) {
+    if (entry) notePlayerHeard({ text: other, chronicle: entry }, n);
+    return other;
+  }
   const target = G.npcs.find((m) => m.id === thought.targetId);
   if (!target) return;
   // 문장 채우기 도구(scripts/temp-text.mjs)가 {name} 꼴만 빈칸으로 보므로, 문장은 "{name}과"로 두고 조사는 여기서 맞춘다

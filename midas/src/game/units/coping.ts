@@ -18,6 +18,7 @@ import type { GriefCause, Npc } from '../core/types';
 import copingData from '../../../data/dialogue/coping.json';
 import { fill, J } from '../core/korean';
 import { dayOf } from '../core/time';
+import { distressOf } from './thoughts';
 
 /** 버티는 법 */
 export type Coping = '분노' | '일에 몰두' | '술' | '틀어박힘' | '털어놓음';
@@ -94,6 +95,25 @@ export function copingReliefToday(n: Npc, d: number): number {
   }
 }
 
+/** 무너지려면 짧은 층 괴로움이 이만큼은 있어야 한다 */
+export const BREAK_DISTRESS = 20;
+/** 21시: 짧은 층이 이 이상이면 트라우마가 쌓이고, 이 미만이면 삭는다 */
+export const DISTRESS_HIGH = 40;
+export const DISTRESS_QUIET = 10;
+export const DISTRESS_RISE = 3;
+export const QUIET_RELIEF = 2;
+
+/**
+ * 21시: 짧은 층이 긴 층을 움직이는 양 (감정 넓히기 2차). 괴로운 일이 겹친 날은 쌓이고, 큰 일 없이 지낸 날은 삭는다.
+ * 상태를 바꾸지 않고 양만 돌려준다 (village/tradeEconomy.ts stepCopingRelief가 addTrauma로 적용)
+ */
+export function distressDrift(n: Npc, d: number): number {
+  const short = distressOf(n.thoughts, d);
+  if (short >= DISTRESS_HIGH) return DISTRESS_RISE;
+  if (short < DISTRESS_QUIET && (n.trauma ?? 0) > 0) return -QUIET_RELIEF;
+  return 0;
+}
+
 /** 무너지는 모양 */
 export type Breakdown = 'none' | 'tantrum' | 'twist';
 
@@ -104,6 +124,8 @@ export type Breakdown = 'none' | 'tantrum' | 'twist';
 export function breakdownOf(n: Npc, d: number): Breakdown {
   const band = traumaBand(n);
   if (band < 2) return 'none';
+  // 긴 층(트라우마)만 높고 요즘 괴로운 일(짧은 층)이 없으면 무너지지 않는다 (감정 넓히기 2차, units/thoughts.ts distressOf)
+  if (distressOf(n.thoughts, d) < BREAK_DISTRESS) return 'none';
   const roll = hash01(n.id, d, 41);
   // 심판 전(재질 '아직 모름')에는 몸을 바꿀 수 없으므로 뒤틀리지 않는다. 무너지면 난동으로 터진다 (세계관 핵심 규칙 3·18)
   if (n.mat.startsWith('아직')) return band === 3 || copingOf(n) === '분노' || roll < 0.06 ? 'tantrum' : 'none';

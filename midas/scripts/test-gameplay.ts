@@ -79,9 +79,9 @@ import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
-import { addThought, expireThoughts, PLAYER_ID, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
+import { addThought, distressOf, expireThoughts, FEAR_SPLIT, feelFor, feelOf, NO_TARGET, PLAYER_ID, rememberAlone, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
 import { repayObserver } from '../src/game/village/repay';
-import { moodOf, recentMemoryLine } from '../src/game/units/mood';
+import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
@@ -136,7 +136,7 @@ import { CHRONICLE_TEMPLATES, entryText, playerEntryText, RELATION_WORDS, relati
 import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/village/stories';
 import { chronicleById } from '../src/game/village/chronicleStore';
 import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
@@ -162,7 +162,7 @@ import { objectiveJournal } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
-import { COPING_RELIEF, breakdownOf, copingOf, copingReliefToday } from '../src/game/units/coping';
+import { BREAK_DISTRESS, COPING_RELIEF, DISTRESS_QUIET, DISTRESS_RISE, QUIET_RELIEF, breakdownOf, copingOf, copingReliefToday, distressDrift } from '../src/game/units/coping';
 import { plan } from '../src/game/units/schedule';
 import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
 import { expeditionEvents } from '../src/game/village/expedition';
@@ -528,6 +528,7 @@ assert.equal(tKin.grief?.name, tVictim.name, 'grief에 죽은 식구 이름이 �
 tKin.tr.인정 = 20;
 tKin.tr.자기보호 = 20;
 tKin.trauma = 78;
+crisis(tKin);
 const innPatron = G.npcs.find((n) => n !== tKin && n.home !== innH && n.job !== '아이')!;
 innPatron.trauma = 0;
 innPatron.x = innH.floors[0][0];
@@ -544,6 +545,7 @@ const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !==
 spiralNpc.tr.인정 = 20; // 95 이상 분노형은 반드시 뒤틀린다 (다른 사람은 70%)
 spiralNpc.tr.자기보호 = 20;
 spiralNpc.trauma = 96;
+crisis(spiralNpc);
 spiralNpc.x = innH.floors[0][0];
 spiralNpc.y = innH.floors[0][1];
 spiralNpc.tavernSlot = undefined;
@@ -756,6 +758,7 @@ const calmNpc = adultsForCoping[0];
 Object.assign(calmNpc.tr, { 인정: 60, 자기보호: 60, 야망: 30, 사교성: 50, 의리: 70 });
 assert.equal(copingOf(calmNpc), '털어놓음', '두드러진 성향이 없으면 털어놓아 버텨야 함');
 calmNpc.trauma = 80;
+crisis(calmNpc);
 let calmTantrums = 0;
 for (let dd = 0; dd < 400; dd++) if (breakdownOf(calmNpc, dd) === 'tantrum') calmTantrums++;
 assert.ok(calmTantrums > 0 && calmTantrums < 80, `분노형이 아니면 75~94 난동은 낮은 확률(약 10%)이어야 함: ${calmTantrums}/400`);
@@ -771,12 +774,14 @@ assert.ok(G.npcs.includes(calmNpc) && (calmNpc.trauma ?? 0) >= 70, '무너지지
 const angryNpc = adultsForCoping[1];
 Object.assign(angryNpc.tr, { 인정: 20, 자기보호: 20 });
 angryNpc.trauma = 80;
+crisis(angryNpc);
 assert.equal(copingOf(angryNpc), '분노');
 assert.ok([...Array(50).keys()].every((dd) => breakdownOf(angryNpc, dd) === 'tantrum'), '분노형은 75~84에서 늘 난동이어야 함');
 
 const shutIn = adultsForCoping.find((n) => n.job === '농부' && n !== calmNpc && n !== angryNpc)!;
 Object.assign(shutIn.tr, { 인정: 50, 자기보호: 70, 야망: 30, 사교성: 20, 의리: 50 });
 shutIn.trauma = 80;
+crisis(shutIn);
 assert.equal(copingOf(shutIn), '틀어박힘');
 assert.equal(plan(shutIn, 10).key, 'withdraw', '틀어박힘형은 트라우마 75 이상이면 낮에도 집에 틀어박혀야 함');
 assert.equal(canWorkNpc(shutIn), false, '틀어박힌 날은 일을 안 나가야 함 (품삯 0)');
@@ -815,6 +820,7 @@ assert.equal(copingReliefToday(workaholic, dayOf()), COPING_RELIEF, '쉬는 시�
 
 // 여관에 안 간 날, 트라우마 95 이상이면 누구든 집에서 무너진다
 shutIn.trauma = 97;
+crisis(shutIn);
 shutIn.x = shutIn.home.floors[0][0];
 shutIn.y = shutIn.home.floors[0][1];
 shutIn.tavernSlot = undefined;
@@ -1287,6 +1293,7 @@ assert.ok(talked > G.npcs.length, '깨어 있는 주민이 말을 한다');
 // 다친 사람은 절반 넘게 다친 말을 하므로(dialogue.ts), 사이에 따른 말을 보려면 몸이 성한 농부를 고른다
 const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life && !lostParts(n.body).length)!;
 setTr(talkSpeaker, {});
+talkSpeaker.thoughts = []; // 앞선 장면에서 생긴 상대 없는 기억(굶주림·냉골)이 첫마디로 먼저 나오지 않게
 const heard = (lines: string[], who?: string) => {
   const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
   for (let i = 0; i < 1000; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true; // 앞 칸 말(고마움·소문)이 자주 끼어 사이 말은 한 번에 1%쯤이다
@@ -7792,10 +7799,12 @@ function awaitWaitForMoveReset() {
   let d = dayOf();
   const tantrumDay = (from: number) => {
     let k = from;
+    crisis(rampager);
     while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, k) !== 'tantrum') k++;
     return k;
   };
   rampager.trauma = 100;
+  crisis(rampager);
   d = tantrumDay(d);
   G.mins += (d - dayOf()) * 1440;
   const rampageArrears = addChronicle({ kind: 'noStone', text: 'rampage arrears', houses: [roomBid] });
@@ -7813,12 +7822,14 @@ function awaitWaitForMoveReset() {
   // 쓰러진 사람은 다시 맞지 않는다: 방에 쓰러진 사람뿐이면 아무도 맞지 않는다
   const bodyBefore = JSON.stringify(victim.body);
   rampager.trauma = 100;
+  crisis(rampager);
   const d2 = tantrumDay(d + 1);
   G.mins += (d2 - dayOf()) * 1440;
   stepHomeBreakdowns(d2);
   assert.equal(JSON.stringify(victim.body), bodyBefore, '쓰러진 사람은 난동 대상이 아니다');
   // 쓰러진 사람은 난동을 부리지도 않는다
   victim.trauma = 100;
+  crisis(victim);
   victim.tavernSlot = undefined;
   const rampBody = JSON.stringify(rampager.body);
   rampager.trauma = 0;
@@ -7846,6 +7857,7 @@ function awaitWaitForMoveReset() {
   const torsoHp = tavernVictim.body.몸통.hp;
   tavernVictim.body.몸통.hp = 0;
   tavernVictim.trauma = 100;
+  crisis(tavernVictim);
   tavernVictim.tavernSlot = undefined;
   [tavernVictim.x, tavernVictim.y] = innH.floors[0];
   let tavernDay = d2;
@@ -8501,9 +8513,11 @@ function awaitWaitForMoveReset() {
     delete other.downSince;
     rampager.tavernSlot = undefined;
     d += 1;
+    crisis(rampager);
     while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
     G.mins += (d - dayOf()) * 1440;
     rampager.trauma = 100;
+    crisis(rampager);
     if (mode === 'seen') {
       [P.x, P.y] = home.floors[2] ?? home.floors[0];
       [cam.camX, cam.camY] = [rampager.x - 3, rampager.y - 3];
@@ -12062,9 +12076,11 @@ function awaitWaitForMoveReset() {
   [neighbor.x, neighbor.y] = [ox, oy];
   neighbor.key = null;
   let d = dayOf() + 1;
+  crisis(rampager);
   while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
   G.mins += (d - dayOf()) * 1440;
   rampager.trauma = 100;
+  crisis(rampager);
   G.rumorFeed = [];
   stepHomeBreakdowns(d);
   const rampageChron = G.chronicle.findLast((e) => e.kind === 'rampage' && e.who.includes(rampager.id))!;
@@ -12080,7 +12096,9 @@ function awaitWaitForMoveReset() {
   rumors.length = 0;
   [neighbor.x, neighbor.y] = [0, 0];
   rampager.trauma = 100;
+  crisis(rampager);
   d += 1;
+  crisis(rampager);
   while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
   G.mins += (d - dayOf()) * 1440;
   stepHomeBreakdowns(d);
@@ -13370,7 +13388,7 @@ function awaitWaitForMoveReset() {
   a.thoughts = addThought(a.thoughts, { targetId: b.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
   const before = JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard });
   const lines = inspectNpc(a).join('\n');
-  assert.ok(lines.includes(`injury → ${b.name}: -42`), lines);
+  assert.ok(lines.includes(`injury·anger → ${b.name}: -42`), lines);
   assert.ok(lines.includes('앙갚음 문턱 넘음'), '합 -78은 앙갚음 문턱을 넘는다');
   assert.ok(lines.includes(`←#${fight.id} 71 몸싸움`), '기억의 원인 줄을 보여 준다');
   const chron = inspectChronicle(5).join('\n');
@@ -13918,6 +13936,86 @@ function awaitWaitForMoveReset() {
   // ④ 주인공과 한 집 식구가 주인공을 찾아가면 주인공 쪽 식구로 읽힌다
   const kid = G.npcs.find((n) => n.home === P.home && n.life && n.job !== '아이');
   if (kid) assert.equal(relationBetween(kid.id, PLAYER_ID), 'kin');
+}
+
+// 82. 감정 넓히기 1차: 기억에 감정이 붙고, 맞거나 털린 일은 성향에 따라 분노와 두려움으로 갈리며(두려움은 원한 합이 아니라 겁에 든다),
+//     상대 없는 기억(굶주림·식구의 죽음·냉골·잔치)이 기분 카드와 말 걸기에 보인다 (units/thoughts.ts)
+{
+  initVillage();
+  P.gone = false;
+  const [a, b] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 2);
+  const day = dayOf();
+  // ① 같은 몸싸움도 겁 많은 사람(자기보호 높고 의리 낮음)은 두려움, 의리 깊은 사람은 분노
+  const timid = { id: a.id, tr: { ...a.tr, 자기보호: 95, 의리: 10 } };
+  const loyal = { id: a.id, tr: { ...a.tr, 자기보호: 10, 의리: 95 } };
+  const brawlT = { targetId: b.id, kind: 'brawl' as const, day };
+  assert.equal(feelFor(timid, brawlT), 'fear');
+  assert.equal(feelFor(loyal, brawlT), 'anger');
+  assert.equal(feelFor(timid, { ...brawlT, kind: 'helped' }), 'thanks', '갈리지 않는 종류는 기본 감정');
+  assert.ok(FEAR_SPLIT > 0);
+  const [s, days] = THOUGHT_VALUES.brawl;
+  const scared = addThought([], { targetId: b.id, kind: 'brawl', strength: s, day, expires: day + days }, timid);
+  assert.equal(scared[0].feel, 'fear');
+  const f = thoughtsAbout(scared, b.id, day);
+  assert.equal(f.sum, 0, '두려움으로 남은 몸싸움은 원한 합에 들지 않는다');
+  assert.ok(f.fear >= REVENGE_FEAR, '겁으로 든다: 앙갚음 대신 비켜 간다');
+  const angry = addThought([], { targetId: b.id, kind: 'brawl', strength: s, day, expires: day + days }, loyal);
+  assert.equal(angry[0].feel, undefined, '기본 감정이면 따로 남기지 않는다(저장 모양 그대로)');
+  assert.equal(feelOf(angry[0]), 'anger');
+  assert.ok(thoughtsAbout(angry, b.id, day).sum <= REVENGE_THRESHOLD);
+  // ② 상대 없는 기억은 원한 합에 들지 않고 기분 카드·말 걸기에 보인다
+  a.thoughts = [];
+  rememberAlone(a, 'grief', day);
+  assert.equal(a.thoughts[0].targetId, NO_TARGET);
+  assert.equal(thoughtsAbout(a.thoughts, b.id, day).sum, 0);
+  a.dramaState = undefined;
+  a.key = null;
+  a.trauma = 0;
+  if (a.home) { a.home.hunger = 0; a.home.noStone = false; }
+  assert.ok(moodLine(a, G.mins).includes('가까운 사람을 잃어서'), moodLine(a, G.mins));
+  delete P.bondTalk[a.id];
+  assert.ok(memoryLine(a)?.includes('식구를 잃은'), memoryLine(a));
+  // ③ 출처: 식구가 죽으면 남은 식구에게 슬픔이 남는다
+  const kin = G.npcs.filter((n) => n.home === b.home && n !== b);
+  if (kin.length) {
+    for (const k of kin) k.thoughts = [];
+    npcDie(b, '병으로');
+    assert.ok(kin.every((k) => k.thoughts?.some((t) => t.kind === 'grief' && t.targetId === NO_TARGET)), '식구는 슬픔을 품는다');
+  }
+}
+
+// 83. 감정 넓히기 2차: 괴로움 두 층. 짧은 층(지금 품은 괴로운 기억)이 높은 날은 트라우마(긴 층)가 쌓이고, 큰 일 없는 날은 삭으며,
+//     무너짐은 두 층이 모두 높을 때만 온다 (units/thoughts.ts distressOf, units/coping.ts distressDrift·breakdownOf)
+{
+  initVillage();
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직'))!;
+  const day = dayOf();
+  n.thoughts = [];
+  assert.equal(distressOf(n.thoughts, day), 0);
+  rememberAlone(n, 'grief', day);
+  assert.equal(distressOf(n.thoughts, day), 60, '슬픔 한 겹');
+  rememberAlone(n, 'festive', day);
+  assert.equal(distressOf(n.thoughts, day), 48, '좋은 일은 절반만큼 덜어 준다');
+  // 짧은 층이 높으면 쌓이고, 없으면 삭는다
+  n.trauma = 50;
+  assert.equal(distressDrift(n, day), DISTRESS_RISE);
+  n.thoughts = [];
+  assert.equal(distressDrift(n, day), -QUIET_RELIEF);
+  n.trauma = 0;
+  assert.equal(distressDrift(n, day), 0, '트라우마가 없으면 더 삭지 않는다');
+  // 무너짐: 트라우마가 높아도 요즘 괴로운 일이 없으면 무너지지 않는다
+  n.trauma = 100;
+  assert.ok([...Array(60).keys()].every((dd) => breakdownOf(n, dd) === 'none'), '긴 층만 높으면 무너지지 않는다');
+  crisis(n);
+  assert.ok([...Array(60).keys()].some((dd) => breakdownOf(n, dd) !== 'none'), '두 층이 모두 높으면 무너진다');
+  assert.ok(BREAK_DISTRESS > DISTRESS_QUIET);
+  n.trauma = 0;
+}
+
+/** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */
+function crisis(n: { thoughts?: Thought[] }) {
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day: 0, expires: 1_000_000 }];
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -8,7 +8,7 @@ import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
-import { addThought, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, rememberAlone, THOUGHT_VALUES } from '../units/thoughts';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
 import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
@@ -167,13 +167,14 @@ export function settle() {
       h.noStone = true;
       h.coldNights = (h.coldNights || 0) + 1;
       if (h.coldNights === 1) {
-        addChronicle({ kind: 'noStone', tpl: 'noStone', vars: { house: houseName(h) }, text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [homeIdx], causeId: findHouseChronicle(homeIdx, 'injury')?.id });
+        const cold = addChronicle({ kind: 'noStone', tpl: 'noStone', vars: { house: houseName(h) }, text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [homeIdx], causeId: findHouseChronicle(homeIdx, 'injury')?.id });
+        for (const m of fam) rememberAlone(m, 'cold', d, cold.id); // 상대 없는 기억 (감정 넓히기)
       }
     }
 
     if (h.hunger >= 2 && h.hungerSince === undefined) {
       h.hungerSince = d;
-      addChronicle({
+      const hungry = addChronicle({
         kind: 'hunger',
         tpl: 'hunger',
         vars: { house: houseName(h) },
@@ -182,6 +183,7 @@ export function settle() {
         houses: [homeIdx],
         causeId: findHouseChronicle(homeIdx, 'injury', 'noStone')?.id,
       });
+      for (const m of fam) rememberAlone(m, 'hunger', d, hungry.id); // 상대 없는 기억 (감정 넓히기)
     }
 
     // 굶주림·겨울 보온석 체납은 식구의 트라우마를 쌓고, 넉넉하고 따뜻하면 조금씩 누그러진다
@@ -436,7 +438,7 @@ function catchThief(n: Npc, v: Building | undefined) {
       // 비밀을 가진 도둑(도둑 무리 등)은 뉘우침과 같이 새 기억으로 드러내지 않는다 (debtMemory.ts remorseStrength)
       if (privateParticipant(n.id) || privateParticipant(victim.id)) continue;
       const [robbed, days] = THOUGHT_VALUES.robbed;
-      victim.thoughts = addThought(victim.thoughts ?? [], { targetId: n.id, kind: 'robbed', strength: robbed, day: caught.day, expires: caught.day + days, causeId: caught.id });
+      victim.thoughts = addThought(victim.thoughts ?? [], { targetId: n.id, kind: 'robbed', strength: robbed, day: caught.day, expires: caught.day + days, causeId: caught.id }, victim);
       reopenOldWound(victim, { targetId: n.id, kind: 'robbed', day: caught.day });
     }
   }

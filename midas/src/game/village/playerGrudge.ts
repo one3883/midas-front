@@ -18,7 +18,7 @@ const knowsPlayer = (n: Npc) => !pMonster() && G.npcs.includes(n) && n.home !== 
 
 function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
   const [strength, days] = THOUGHT_VALUES[kind];
-  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength, day, expires: day + days, causeId });
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength, day, expires: day + days, causeId }, n);
   reopenOldWound(n, { targetId: PLAYER_ID, kind, day }); // 기록에 남은 옛일이 함께 되살아난다 (village/oldWounds.ts)
 }
 

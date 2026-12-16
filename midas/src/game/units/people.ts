@@ -12,6 +12,7 @@ import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
 import { initLifeStories } from '../village/lifeStories';
 import { makeBody, upgradeBody, type BodyTier } from './body';
+import { rememberAlone } from './thoughts';
 import { P } from '../player/player';
 import { heldRelic } from '../player/relics';
 import { awareOf } from '../village/awareness';
@@ -388,8 +389,13 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   for (const other of G.npcs) {
     if (other.home === n.home) continue;
     const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;
-    if (closeRel) addTrauma(other, 25, 'friendDeath', n.name);
+    if (closeRel) {
+      addTrauma(other, 25, 'friendDeath', n.name);
+      rememberAlone(other, 'grief', dayOf(), entry.id);
+    }
   }
+  // 식구를 잃은 슬픔: 상대 없는 기억 (감정 넓히기). 트라우마와 함께 남는다
+  for (const m of family(n.home)) rememberAlone(m, 'grief', dayOf(), entry.id);
   return entry;
 }
 

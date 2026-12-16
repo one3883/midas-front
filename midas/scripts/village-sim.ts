@@ -18,7 +18,7 @@ import { entryText } from '../src/game/village/chronicleText';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { revengeObserver } from '../src/game/village/socialDrama';
 import { repayObserver } from '../src/game/village/repay';
-import { gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
+import { feelOf, gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
 import { debtMemoryObserver } from '../src/game/village/debtMemory';
 import { oldWoundObserver } from '../src/game/village/oldWounds';
 import { measureChains } from './sim-chains.mjs';
@@ -128,7 +128,7 @@ if (mode === 'report') {
   const templated = G.chronicle.filter((e) => e.tpl);
   const tplMismatch = templated.filter((e) => entryText(e, { plain: true }) !== e.text).map((e) => `${e.tpl}: ${e.text} ≠ ${entryText(e, { plain: true })}`);
   const untemplated = [...new Set(G.chronicle.filter((e) => !e.tpl).map((e) => e.kind))];
-  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, related: G.chronicle.reduce<Record<string, number>>((m, e) => (e.vars?.rel ? { ...m, [e.vars.rel]: (m[e.vars.rel] ?? 0) + 1 } : m), {}), archived: G.chronicleArchive?.length ?? 0, oldWounds, tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
+  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, feelings: G.npcs.flatMap((n) => n.thoughts ?? []).reduce<Record<string, number>>((m, t) => { const k = `${t.kind}·${feelOf(t)}`; m[k] = (m[k] ?? 0) + 1; return m; }, {}), related: G.chronicle.reduce<Record<string, number>>((m, e) => (e.vars?.rel ? { ...m, [e.vars.rel]: (m[e.vars.rel] ?? 0) + 1 } : m), {}), archived: G.chronicleArchive?.length ?? 0, oldWounds, tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }

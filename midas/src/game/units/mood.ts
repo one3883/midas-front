@@ -12,7 +12,7 @@ import { privateParticipant } from '../village/secrets';
 import { griefText } from './coping';
 import { hasBandage } from './body';
 import { activeSpeech } from './speech';
-import { PLAYER_ID, strongestThought } from './thoughts';
+import { feelOf, PLAYER_ID, strongestThought } from './thoughts';
 import { chronicleById } from '../village/chronicleStore';
 
 export interface Mood {
@@ -49,6 +49,11 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   helped: ['고마워한다', '{name}에게 신세를 져서', '큰 도움을 받아서'],
   robbed: ['[임시] 분을 삭이지 못한다', '[임시] {name}에게 털려서', '[임시] 도둑을 맞아서'],
   refused: ['[임시] 서운하다', '[임시] 굶던 날 {name}에게 거절당해서', '[임시] 굶던 날 도움을 청했다 거절당해서'],
+  // 상대 없는 기억 (named는 쓰지 않는다)
+  hunger: ['[임시] 기운이 없다', '', '[임시] 며칠 끼니를 걸러서'],
+  grief: ['[임시] 슬픔에 잠겼다', '', '[임시] 가까운 사람을 잃어서'],
+  cold: ['[임시] 몸이 시리다', '', '[임시] 냉골에서 밤을 나서'],
+  festive: ['[임시] 들떠 있다', '', '[임시] 잔치에서 상을 받아서'],
 };
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));
@@ -83,7 +88,7 @@ function thoughtMood(n: Npc, day: number): Mood | null {
   if (!picked) return null;
   const { thought, entry } = picked;
   const known = entry && knownEvent(entry) && entry.who.includes(thought.targetId);
-  const [word, named, anonymous] = THOUGHT_MOOD[thought.kind];
+  const [word, named, anonymous] = THOUGHT_MOOD[feelOf(thought) === 'fear' ? 'fear' : thought.kind];
   const name = thought.targetId === PLAYER_ID ? P.name : known ? nameOf(thought.targetId) : undefined;
   return { word, why: name && name !== '누군가' ? fill(named, { name }) : anonymous };
 }
@@ -119,6 +124,8 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   // 4) 살림 걱정
   if (n.home && n.home.hunger > 0) return { word: '굶주렸다', why: '집에 먹을 것이 떨어져서' };
   if (n.home?.noStone) return { word: '걱정한다', why: '오늘 밤 보온석이 없어서' };
+  // 우울은 감정이 아니라 긴 층(트라우마)이 높은 상태다: 울적하다 → 우울하다 → 무너져 있다 (감정 넓히기 2차)
+  if ((n.trauma ?? 0) >= 50) return { word: '[임시] 우울하다', why: griefText(n) ?? undefined };
   if ((n.trauma ?? 0) >= 35) return { word: '울적하다', why: griefText(n) ?? undefined };
   // 5) 좋은 기분
   if (n.life?.romance.stage === '연인') {
