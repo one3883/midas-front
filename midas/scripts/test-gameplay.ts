@@ -79,14 +79,18 @@ import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
-import { addThought, expireThoughts, PLAYER_ID, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
+import { addThought, distressOf, dominantPain, expireThoughts, FEAR_SPLIT, feelFor, feelOf, NO_TARGET, PLAYER_ID, rememberAlone, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
 import { repayObserver } from '../src/game/village/repay';
-import { moodOf, recentMemoryLine } from '../src/game/units/mood';
+import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
-import { hurt, isDowned, makeBody, PARTS } from '../src/game/units/body';
+import { BANDAGE_EXTRA_DAYS, hasBandage, hurt, isDowned, makeBody, markBandage, PARTS } from '../src/game/units/body';
+import { buyGoodFromVillage, raiseDowned } from '../src/game/village/tradeEconomy';
+import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shopClosure';
+import { isOpenAt as shopOpenAt, lockedShopDoor as shopDoorLocked, shopOf as shopOfB } from '../src/game/rules/shops';
+import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -113,7 +117,8 @@ import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
-import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
+import { bandageLine, IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
+import { inspectChain, inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
 import { ch3CardTutActive, ch3Talk, chapter3, renameOldNote, skipChapter3 } from '../src/game/prologue/ch3';
 import { chapter2 } from '../src/game/prologue/ch1';
 import linesJson from '../data/dialogue/lines.json';
@@ -127,11 +132,15 @@ import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSoc
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { CHRONICLE_TEMPLATES, entryText, playerEntryText, RELATION_WORDS, relationBetween } from '../src/game/village/chronicleText';
+import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/village/stories';
+import { chronicleById } from '../src/game/village/chronicleStore';
+import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
-import { canSocializeNow, meetChat } from '../src/game/village/lifeStories';
+import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
 import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
 import assetCfg from '../assets.json';
@@ -143,7 +152,7 @@ import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
-import { FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
+import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
@@ -153,13 +162,14 @@ import { objectiveJournal } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
-import { COPING_RELIEF, breakdownOf, copingOf, copingReliefToday } from '../src/game/units/coping';
+import { BREAK_DISTRESS, COPING_RELIEF, DISTRESS_QUIET, DRIFT_CEIL, DISTRESS_RISE, QUIET_RELIEF, breakdownOf, copingOf, copingReliefToday, dazedToday, distressDrift, withdrawnToday } from '../src/game/units/coping';
 import { plan } from '../src/game/units/schedule';
 import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
 import { expeditionEvents } from '../src/game/village/expedition';
 import { OUTER_ZONES } from '../src/game/village/outerZones';
 import { canWorkNpc } from '../src/game/village/farmEconomy';
-import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { stepCopingRelief, stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { ETCH_CAP, ETCH_GAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
@@ -519,6 +529,7 @@ assert.equal(tKin.grief?.name, tVictim.name, 'grief에 죽은 식구 이름이 �
 tKin.tr.인정 = 20;
 tKin.tr.자기보호 = 20;
 tKin.trauma = 78;
+crisis(tKin);
 const innPatron = G.npcs.find((n) => n !== tKin && n.home !== innH && n.job !== '아이')!;
 innPatron.trauma = 0;
 innPatron.x = innH.floors[0][0];
@@ -535,6 +546,7 @@ const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !==
 spiralNpc.tr.인정 = 20; // 95 이상 분노형은 반드시 뒤틀린다 (다른 사람은 70%)
 spiralNpc.tr.자기보호 = 20;
 spiralNpc.trauma = 96;
+crisis(spiralNpc);
 spiralNpc.x = innH.floors[0][0];
 spiralNpc.y = innH.floors[0][1];
 spiralNpc.tavernSlot = undefined;
@@ -747,6 +759,7 @@ const calmNpc = adultsForCoping[0];
 Object.assign(calmNpc.tr, { 인정: 60, 자기보호: 60, 야망: 30, 사교성: 50, 의리: 70 });
 assert.equal(copingOf(calmNpc), '털어놓음', '두드러진 성향이 없으면 털어놓아 버텨야 함');
 calmNpc.trauma = 80;
+crisis(calmNpc);
 let calmTantrums = 0;
 for (let dd = 0; dd < 400; dd++) if (breakdownOf(calmNpc, dd) === 'tantrum') calmTantrums++;
 assert.ok(calmTantrums > 0 && calmTantrums < 80, `분노형이 아니면 75~94 난동은 낮은 확률(약 10%)이어야 함: ${calmTantrums}/400`);
@@ -762,12 +775,14 @@ assert.ok(G.npcs.includes(calmNpc) && (calmNpc.trauma ?? 0) >= 70, '무너지지
 const angryNpc = adultsForCoping[1];
 Object.assign(angryNpc.tr, { 인정: 20, 자기보호: 20 });
 angryNpc.trauma = 80;
+crisis(angryNpc);
 assert.equal(copingOf(angryNpc), '분노');
 assert.ok([...Array(50).keys()].every((dd) => breakdownOf(angryNpc, dd) === 'tantrum'), '분노형은 75~84에서 늘 난동이어야 함');
 
 const shutIn = adultsForCoping.find((n) => n.job === '농부' && n !== calmNpc && n !== angryNpc)!;
 Object.assign(shutIn.tr, { 인정: 50, 자기보호: 70, 야망: 30, 사교성: 20, 의리: 50 });
 shutIn.trauma = 80;
+crisis(shutIn);
 assert.equal(copingOf(shutIn), '틀어박힘');
 assert.equal(plan(shutIn, 10).key, 'withdraw', '틀어박힘형은 트라우마 75 이상이면 낮에도 집에 틀어박혀야 함');
 assert.equal(canWorkNpc(shutIn), false, '틀어박힌 날은 일을 안 나가야 함 (품삯 0)');
@@ -806,6 +821,7 @@ assert.equal(copingReliefToday(workaholic, dayOf()), COPING_RELIEF, '쉬는 시�
 
 // 여관에 안 간 날, 트라우마 95 이상이면 누구든 집에서 무너진다
 shutIn.trauma = 97;
+crisis(shutIn);
 shutIn.x = shutIn.home.floors[0][0];
 shutIn.y = shutIn.home.floors[0][1];
 shutIn.tavernSlot = undefined;
@@ -1278,6 +1294,7 @@ assert.ok(talked > G.npcs.length, '깨어 있는 주민이 말을 한다');
 // 다친 사람은 절반 넘게 다친 말을 하므로(dialogue.ts), 사이에 따른 말을 보려면 몸이 성한 농부를 고른다
 const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life && !lostParts(n.body).length)!;
 setTr(talkSpeaker, {});
+talkSpeaker.thoughts = []; // 앞선 장면에서 생긴 상대 없는 기억(굶주림·냉골)이 첫마디로 먼저 나오지 않게
 const heard = (lines: string[], who?: string) => {
   const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
   for (let i = 0; i < 1000; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true; // 앞 칸 말(고마움·소문)이 자주 끼어 사이 말은 한 번에 1%쯤이다
@@ -3135,8 +3152,11 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(chainOf(scarE).map((c) => c.id), [brawl.id, feud.id, repeatBrawl.id, scarE.id]);
   stepScars();
   assert.equal(ca.scars!.length, 1, '같은 흉터는 두 번 남지 않아야 함');
+  // 연대기 창은 주인공이 아는 일만 보인다(village/chronicleText.ts): 이 사슬을 본 것으로 둔다
+  for (const c of chainOf(scarE)) c.playerWitnessed = true;
   const lines47 = chronicleLines();
-  assert.ok(lines47.some((l) => l.includes('사슬 4')) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 사슬을 화살표로 보여 줘야 함');
+  // 이어진 줄은 이야기 묶음 하나로 보인다: 제목(두 사람 사이의 원한) 아래 화살표로 (village/stories.ts, 다음 단계 4)
+  assert.ok(lines47.some((l) => l.includes(`${J(ca.name, '과', '와')} ${cb.name} 사이의 원한`)) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 이야기 제목 아래 사슬을 화살표로 보여 줘야 함');
   assert.ok(npcHistoryLines(ca).some((l) => l.startsWith('[흉터]')), '인물 기록에 흉터 내력이 보여야 함');
   npcDie(cb, '시험 중에');
   assert.equal(G.chronicle[G.chronicle.length - 1].kind, 'death', '죽음은 연대기에 남아야 함');
@@ -3240,6 +3260,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const playerBody = structuredClone(P.body);
   assert.equal(maybeConflictInEncounter(actor, target, '장터 앞'), 'brawl');
   assert.equal(target.injuredUntil, healAt);
+  assert.equal(target.bandageUntil, healAt + BANDAGE_EXTRA_DAYS * 1440, '몸싸움 부상은 일손을 놓는 기간보다 붕대가 사흘 더 남는다');
   assert.equal(canWorkNpc(target), false);
   assert.equal(actor.injuredUntil, healAt + 1440);
   assert.equal(actor.injuryTreated, undefined);
@@ -3511,12 +3532,16 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(caught.kind, 'theft');
   assert.deepEqual(chainOf(caught).map((e) => e.id), [brawl.id, injury.id, hunger.id, caught.id]);
   assert.ok(family(victim).every((n) => thief.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === n.id && t.causeId === caught.id)));
+  // 털릴 뻔한 집 식구는 붙잡힌 도둑을 털림으로 기억한다 (다음 단계 2: 피해 쪽 기억)
+  assert.ok(family(victim).every((n) => n.thoughts?.some((t) => t.kind === 'robbed' && t.targetId === thief.id && t.causeId === caught.id)));
+  for (const n of family(victim)) n.thoughts = [];
   assert.ok(createSecret({ kind: 'theftRing', house: thief.home, culprit: thief }));
   thief.theft = { victimIdx: B.indexOf(victim), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
   thief.thoughts = [];
   delete thief.jailedUntil;
   assert.equal(stepTheft(thief, stepCell), true);
   assert.ok(!thief.thoughts.length, '비밀을 가진 도둑은 새 기억으로 드러나지 않는다');
+  assert.ok(family(victim).every((n) => !n.thoughts?.length), '비밀을 가진 도둑은 피해 집 기억으로도 드러나지 않는다');
   assert.ok(!G.chronicle.some((e) => e.kind === 'theftLoss'), '적발해서 장물을 돌려준 사건에는 피해 지원이 열리지 않는다');
 
   G.mins += 1440;
@@ -4058,7 +4083,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   for (const r of G.rumorFeed) r.heardBy = r.heardBy.filter((id) => id !== gossiper.id);
   while (hash01(gossiper.id, dayOf(), G.mins + 23) >= 0.6) G.mins += 1;
   const gl = rumorLineForNpc(gossiper, dayOf());
-  assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
+  // 세 고리 넘게 이어진 이야기면 처음부터 들려준다(village/stories.ts storyTell). 어느 쪽이든 최근 큰일 문장이 들어 있다
+  assert.ok(gl?.includes(rc.text), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
 // 49. 목표 장부 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
@@ -5538,6 +5564,7 @@ function awaitWaitForMoveReset() {
   };
   G.clues = [];
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [];
   rumors.length = 0;
   const distorted = emitWitnessedRumor({
@@ -7773,10 +7800,12 @@ function awaitWaitForMoveReset() {
   let d = dayOf();
   const tantrumDay = (from: number) => {
     let k = from;
+    crisis(rampager);
     while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, k) !== 'tantrum') k++;
     return k;
   };
   rampager.trauma = 100;
+  crisis(rampager);
   d = tantrumDay(d);
   G.mins += (d - dayOf()) * 1440;
   const rampageArrears = addChronicle({ kind: 'noStone', text: 'rampage arrears', houses: [roomBid] });
@@ -7794,12 +7823,14 @@ function awaitWaitForMoveReset() {
   // 쓰러진 사람은 다시 맞지 않는다: 방에 쓰러진 사람뿐이면 아무도 맞지 않는다
   const bodyBefore = JSON.stringify(victim.body);
   rampager.trauma = 100;
+  crisis(rampager);
   const d2 = tantrumDay(d + 1);
   G.mins += (d2 - dayOf()) * 1440;
   stepHomeBreakdowns(d2);
   assert.equal(JSON.stringify(victim.body), bodyBefore, '쓰러진 사람은 난동 대상이 아니다');
   // 쓰러진 사람은 난동을 부리지도 않는다
   victim.trauma = 100;
+  crisis(victim);
   victim.tavernSlot = undefined;
   const rampBody = JSON.stringify(rampager.body);
   rampager.trauma = 0;
@@ -7827,6 +7858,7 @@ function awaitWaitForMoveReset() {
   const torsoHp = tavernVictim.body.몸통.hp;
   tavernVictim.body.몸통.hp = 0;
   tavernVictim.trauma = 100;
+  crisis(tavernVictim);
   tavernVictim.tavernSlot = undefined;
   [tavernVictim.x, tavernVictim.y] = innH.floors[0];
   let tavernDay = d2;
@@ -7909,6 +7941,7 @@ function awaitWaitForMoveReset() {
   assert.equal(deathFeed.houseIdx, deathHouse, '피드에도 같은 가구를 남긴다');
 
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [deathFeed];
   rumors.splice(0, rumors.length, deathRumor);
   const kinSpeaker = { ...otherLoaded, home: B[deathHouse] };
@@ -8481,9 +8514,11 @@ function awaitWaitForMoveReset() {
     delete other.downSince;
     rampager.tavernSlot = undefined;
     d += 1;
+    crisis(rampager);
     while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
     G.mins += (d - dayOf()) * 1440;
     rampager.trauma = 100;
+    crisis(rampager);
     if (mode === 'seen') {
       [P.x, P.y] = home.floors[2] ?? home.floors[0];
       [cam.camX, cam.camY] = [rampager.x - 3, rampager.y - 3];
@@ -12042,9 +12077,11 @@ function awaitWaitForMoveReset() {
   [neighbor.x, neighbor.y] = [ox, oy];
   neighbor.key = null;
   let d = dayOf() + 1;
+  crisis(rampager);
   while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
   G.mins += (d - dayOf()) * 1440;
   rampager.trauma = 100;
+  crisis(rampager);
   G.rumorFeed = [];
   stepHomeBreakdowns(d);
   const rampageChron = G.chronicle.findLast((e) => e.kind === 'rampage' && e.who.includes(rampager.id))!;
@@ -12060,7 +12097,9 @@ function awaitWaitForMoveReset() {
   rumors.length = 0;
   [neighbor.x, neighbor.y] = [0, 0];
   rampager.trauma = 100;
+  crisis(rampager);
   d += 1;
+  crisis(rampager);
   while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
   G.mins += (d - dayOf()) * 1440;
   stepHomeBreakdowns(d);
@@ -12280,6 +12319,8 @@ function awaitWaitForMoveReset() {
     G.rumorFeed = [];
     rumors.length = 0;
     G.chronicle = [];
+    G.chronicleArchive = [];
+  G.chronicleArchive = [];
     twistNpc(victim, reason);
     const latestRumor = rumors.at(-1)!;
     const latestFeed = G.rumorFeed.at(-1)!;
@@ -13290,6 +13331,795 @@ function awaitWaitForMoveReset() {
 
   setDuelView(null);
   P.story = 'free';
+}
+
+// 70. 말 걸기가 제 기억을 말한다 (6단계 보이게 하기, units/dialogue.ts memoryLine)
+//     오늘 첫 말 걸기에만 가장 큰 기억을 꺼내고, 남과 얽힌 일은 들은 일이 되며, 비밀 가진 사람이 끼면 말하지 않는다
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.gone = false;
+  P.story = 'free';
+  P.bondTalk = {};
+  const speaker = G.npcs.find((n) => n.home !== P.home && n.job !== '아이' && n.job !== '학생')!;
+  const foe = G.npcs.find((n) => n.home !== P.home && n.home !== speaker.home && n.job !== '아이')!;
+  const fight = addChronicle({ kind: 'brawl', text: '70 장터 몸싸움', who: [speaker.id, foe.id], houses: [B.indexOf(speaker.home), B.indexOf(foe.home)], witnessed: false });
+  speaker.thoughts = addThought([], { targetId: foe.id, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
+
+  // ① 오늘 첫 말 걸기: 상대 이름과 맞는 조사로 제 일을 말하고, 그 몸싸움은 들은 일이 된다
+  const said = memoryLine(speaker);
+  assert.ok(said?.includes(`${J(foe.name, '과', '와')} 주먹질`), `기억을 말해야 함: ${said}`);
+  assert.deepEqual(fight.playerHeard, { day: dayOf(), from: speaker.id }, '말한 일은 들은 일로 남아야 함');
+
+  // ② 같은 날 다시 말을 걸면(인연이 이미 쌓였으면) 평소 말로 돌아간다
+  P.bondTalk[speaker.id] = dayOf();
+  assert.equal(memoryLine(speaker), undefined, '같은 날 두 번째부터는 기억을 꺼내지 않음');
+  P.bondTalk = {};
+
+  // ③ 주인공과 얽힌 기억이면 주인공에게 하는 말이고, 연대기 줄은 건드리지 않는다
+  const quiet = G.npcs.find((n) => n.home !== P.home && n !== speaker && n !== foe && n.job !== '아이' && n.job !== '학생')!;
+  const withPlayer = addChronicle({ kind: 'brawl', text: '70 주인공과 몸싸움', who: [quiet.id], houses: [B.indexOf(quiet.home)], witnessed: false });
+  quiet.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: withPlayer.id });
+  assert.ok(memoryLine(quiet)?.includes('너와 주먹질'), '주인공에게 하는 말');
+  assert.equal(withPlayer.playerHeard, undefined);
+
+  // ④ 상대가 비밀을 가진 사람이면 그 기억은 꺼내지 않는다 (체크리스트 4)
+  const fight2 = addChronicle({ kind: 'brawl', text: '70 비밀 가진 사람과 몸싸움', who: [speaker.id, foe.id], houses: [B.indexOf(speaker.home), B.indexOf(foe.home)], witnessed: false });
+  speaker.thoughts = addThought([], { targetId: foe.id, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: fight2.id });
+  G.mystery = { culpritId: foe.id } as typeof G.mystery;
+  assert.equal(memoryLine(speaker), undefined, '비밀 가진 사람과 얽힌 일은 말하지 않음');
+  assert.equal(fight2.playerHeard, undefined);
+  G.mystery = null;
+}
+
+// 71. 개발자 보기: 주민의 기억·상대별 합·문턱과 연대기(주인공이 아는지)를 글로 보여 주고, 상태는 바꾸지 않는다 (dev/inspect.ts)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  const a = G.npcs.find((n) => n.home !== P.home && n.job !== '아이')!;
+  const b = G.npcs.find((n) => n.home !== P.home && n.home !== a.home && n.job !== '아이')!;
+  const fight = addChronicle({ kind: 'brawl', text: '71 몸싸움', who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], witnessed: false });
+  const hurt = addChronicle({ kind: 'injury', text: '71 다침', who: [a.id], houses: [B.indexOf(a.home)], causeId: fight.id, witnessed: false });
+  hurt.playerHeard = { day: dayOf() };
+  a.thoughts = addThought([], { targetId: b.id, kind: 'injury', strength: -42, day: dayOf(), expires: dayOf() + 4, causeId: hurt.id });
+  a.thoughts = addThought(a.thoughts, { targetId: b.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
+  const before = JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard });
+  const lines = inspectNpc(a).join('\n');
+  assert.ok(lines.includes(`injury·anger → ${b.name}: -42`), lines);
+  assert.ok(lines.includes('앙갚음 문턱 넘음'), '합 -78은 앙갚음 문턱을 넘는다');
+  assert.ok(lines.includes(`←#${fight.id} 71 몸싸움`), '기억의 원인 줄을 보여 준다');
+  const chron = inspectChronicle(5).join('\n');
+  assert.ok(chron.includes(`#${hurt.id}`) && chron.includes('injury·들음') && chron.includes('brawl·모름'), chron);
+  assert.deepEqual(inspectChain(hurt.id).map((l) => l.split(' ')[0]), [`#${hurt.id}`, `#${fight.id}`], '사슬을 원인 쪽으로 따라간다');
+  assert.equal(JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard }), before, '읽기만 한다');
+}
+
+// 72. 부상 표식(6단계 2a): 다친 일은 일손을 놓는 기간이 끝나고도 며칠 붕대로 남고, 대화·기분 카드·개발자 보기가 그것을 읽는다 (units/body.ts markBandage)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.story = 'free';
+  P.bondTalk = {};
+  const [downed, walker] = G.npcs.filter((n) => n.home !== P.home && n.job !== '아이' && n.job !== '학생');
+  // ① 쓰러졌다가 일으켜진 사람은 일손은 놓지 않지만 붕대를 감는다 (두 번째 출처)
+  downed.body.몸통.hp = 0;
+  downed.downSince = G.mins;
+  raiseDowned(downed);
+  assert.equal(downed.bandageUntil, (dayOf() + 2 + BANDAGE_EXTRA_DAYS) * 1440 + 6 * 60);
+  assert.ok(hasBandage(downed, G.mins) && !isDowned(downed.body));
+  assert.ok(inspectNpc(downed).join('\n').includes('붕대'), '개발자 보기에 붕대 기한');
+  // ② 이미 더 긴 붕대를 감았으면 짧은 기한으로 덮지 않는다
+  const long = downed.bandageUntil!;
+  markBandage(downed, long - 1440);
+  assert.equal(downed.bandageUntil, long);
+
+  // ③ 겪은 일이 없으면 기분 카드에 붕대가 보인다
+  walker.thoughts = [];
+  walker.trauma = 0;
+  walker.key = 'square';
+  walker.home.hunger = 0;
+  walker.home.noStone = false;
+  if (walker.life) walker.life.romance.stage = '없음';
+  assert.equal(moodOf(walker), null, '붕대 전에는 카드에 줄이 없음');
+  markBandage(walker, G.mins + 4 * 1440);
+  assert.ok(moodOf(walker)?.word.includes('붕대'), `기분 카드: ${moodOf(walker)?.word}`);
+
+  // ④ 붕대 대화: 일손을 놓은 동안은 부상 말이 먼저라 하지 않고, 날마다 반쯤은 다른 말을 하도록 hash01로 고른다
+  walker.injuredUntil = G.mins + 600;
+  assert.equal(bandageLine(walker), undefined, '일손을 놓은 동안은 부상 말이 먼저');
+  delete walker.injuredUntil;
+  const start = G.mins;
+  let said: string | undefined;
+  for (let i = 0; i < 6 && !said; i++) {
+    G.mins = start + i * 1440;
+    said = bandageLine(walker);
+  }
+  assert.ok(said?.startsWith('[임시]'), `붕대 말: ${said}`);
+  assert.equal(bandageLine(walker), said, '같은 날에는 같은 말');
+  G.mins = walker.bandageUntil!;
+  assert.equal(hasBandage(walker, G.mins), false, '기한이 지나면 붕대가 풀린다');
+  assert.equal(bandageLine(walker), undefined);
+  G.mins = start;
+}
+
+// 73. 주인공을 상대 후보에(6단계 3): 주인공과 싸우거나 도둑질을 들킨 집은 주인공을 향한 원한을 갖고,
+//     같은 앙갚음 문턱으로 주인공을 고른다. 뒤에서 험담하거나 찾아와 따지고, 주먹질까지는 가지 않는다 (village/playerGrudge.ts)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  G.rumorFeed = [];
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  P.wantedLevel = 0;
+  const homes = houses.filter((h) => h !== P.home && family(h).filter((n) => n.life && n.job !== '아이').length >= 2);
+  const [rival, kin] = family(homes[0]).filter((n) => n.life && n.job !== '아이');
+  const victim = family(homes[1]).find((n) => n.life && n.job !== '아이')!;
+  for (const n of G.npcs) n.thoughts = [];
+
+  // ① 싸움: 맞붙은 사람은 몸싸움, 같은 집 식구는 "식구가 맞붙음"으로 주인공을 기억한다
+  rememberPlayerFight([rival]);
+  assert.equal(thoughtsAbout(rival.thoughts!, PLAYER_ID, dayOf()).sum, THOUGHT_VALUES.brawl[0]);
+  assert.ok(kin.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'kinBrawl'), '식구도 기억');
+  assert.ok(!family(P.home).some((n) => n.thoughts?.length), '주인공 집 식구는 원한을 품지 않음');
+  // ② 들킨 도둑질: 그 집 식구 모두 "털림"
+  rememberPlayerTheft([victim]);
+  assert.ok(family(victim.home).every((n) => !n.life || n.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'robbed')));
+  // ③ 뒤틀린 모습이면 주인공인 줄 모른다
+  const before = JSON.stringify(victim.thoughts);
+  P.form = 'twisted';
+  rememberPlayerTheft([victim]);
+  assert.equal(JSON.stringify(victim.thoughts), before);
+  P.form = 'human';
+
+  // ④ 앙갚음 후보: 앙심을 품는 성향이면 원한이 가장 깊은 상대로 주인공을 고른다. 험담을 두 번 한 뒤라 직접 찾아온다
+  for (const n of G.npcs) { n.tr.야망 = 10; n.tr.연방신뢰 = 90; n.confront = undefined; delete n.revengeDay; }
+  rival.tr.야망 = 80; rival.tr.연방신뢰 = 30; rival.tr.자기보호 = 30;
+  rival.key = null;
+  rival.revengeSlanders = { [PLAYER_ID]: 2 };
+  let d = dayOf();
+  while (hash01(rival.id, PLAYER_ID, d * 24 + 10 + 601) >= 0.45) d++;
+  G.mins = d * 1440 + 10 * 60;
+  rival.thoughts = [{ targetId: PLAYER_ID, kind: 'brawl', strength: -36, day: d, expires: d + 8 }];
+  assert.equal(stepRevenge(d), 1, '주인공을 향한 원한도 같은 문턱으로 읽힌다');
+  assert.equal(rival.confront?.targetId, PLAYER_ID);
+  assert.equal(rival.confront?.why, 'revenge');
+
+  // ⑤ 성 안 바깥에서 주인공 곁에 닿으면 따진다: 주인공 일이라 본 것으로 남고, 분을 푼 기억이 생긴다
+  let spot: [number, number] | undefined;
+  for (let y = 120; y < 200 && !spot; y++) for (let x = 60; x < 240 && !spot; x++) {
+    if (pass(x, y) && pass(x + 1, y) && bidA[I(x, y)] < 0 && bidA[I(x + 1, y)] < 0) spot = [x, y];
+  }
+  assert.ok(spot);
+  [P.x, P.y] = spot!;
+  [rival.x, rival.y] = [spot![0] + 1, spot![1]];
+  rival.path = [];
+  const len = G.chronicle.length;
+  assert.equal(stepConfront(rival, () => {}), true);
+  const met = G.chronicle.at(-1)!;
+  assert.equal(G.chronicle.length, len + 1);
+  assert.equal(met.kind, 'revenge');
+  assert.ok(met.playerWitnessed, '주인공 앞에서 난 일');
+  assert.equal(rival.confront, undefined);
+  assert.ok(rival.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'revengeDone'));
+  assert.equal(P.body.몸통.hp, P.body.몸통.max, '주먹질은 하지 않는다');
+
+  // ⑥ 몸을 사리는 사람은 뒤에서 험담한다: 주인공을 당사자로 한 부풀린 소문이 생긴다
+  const teller = victim;
+  teller.tr.야망 = 80; teller.tr.연방신뢰 = 30; teller.tr.자기보호 = 80;
+  teller.key = null;
+  let d2 = d + 1;
+  while (hash01(teller.id, PLAYER_ID, d2 * 24 + 10 + 601) >= 0.45) d2++;
+  G.mins = d2 * 1440 + 10 * 60;
+  teller.thoughts = [{ targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: d2, expires: d2 + 10 }];
+  rival.thoughts = [];
+  stepRevenge(d2);
+  const sl = G.rumorFeed.at(-1)!;
+  assert.equal(sl?.actorId, PLAYER_ID, '주인공 험담');
+  assert.equal(sl.distortedBy, teller.id);
+  assert.equal(teller.revengeSlanders?.[PLAYER_ID], 1);
+
+  // ⑦ 주인공을 향한 기억이 없으면 주인공은 후보가 되지 않는다
+  for (const n of G.npcs) n.thoughts = [];
+  G.mins = (d2 + 5) * 1440 + 10 * 60;
+  assert.equal(stepRevenge(d2 + 5), 0);
+}
+
+// 74. 원한 둘이 비켜 감(6단계 2b): 원한 합이 앙갚음 문턱 이하거나 겁이 있는 사람은 마주친 상대를 피해 한 칸 비켜서고,
+//     "비켜 감" 표시·기분 카드가 30분 남으며 그동안 잡담하지 않는다. 주인공에게 원한이 있어도 같다 (socialDrama.ts maybeAvoid)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  const people = G.npcs.filter((n) => n.life && canSocializeNow(n) && n.home !== P.home && n.job !== '아이');
+  const a = people[0];
+  const b = people.find((n) => n.home !== a.home)!;
+  const c = people.find((n) => n.home !== a.home && n.home !== b.home)!;
+  let row: [number, number] | undefined;
+  for (let y = 120; y < 200 && !row; y++) for (let x = 60; x < 240 && !row; x++) {
+    let ok = true;
+    for (let k = -2; k < 6 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row);
+  // 다른 사람은 모두 멀리 둔다
+  for (const n of G.npcs) { [n.x, n.y] = [5, 5]; n.thoughts = []; n.dramaState = undefined; n.trauma = 0; n.key = null; n.path = []; }
+  [P.x, P.y] = [5, 30];
+  [a.x, a.y] = row!;
+  [b.x, b.y] = [row![0] + 1, row![1]];
+  [c.x, c.y] = [row![0] + 40, row![1]];
+  G.mins = dayOf() * 1440 + 10 * 60;
+  const d = dayOf();
+
+  // ① 기억이 없으면 아무 일도 없다
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState, undefined);
+
+  // ② a만 b에게 원한: a가 한 칸 비켜서고 등을 돌린다. b는 그대로
+  a.thoughts = addThought([], { targetId: b.id, kind: 'brawl', strength: -36, day: d, expires: d + 8 });
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState?.kind, 'avoid');
+  assert.equal(a.dramaState?.otherId, b.id);
+  assert.equal(b.dramaState, undefined, '원한 없는 쪽은 비키지 않는다');
+  assert.equal(cheb(a, b), 2, '한 칸 비켜선다');
+  assert.ok(avoidingNow(a, b.id));
+  assert.equal(npcBubbleOf(a, G.mins)?.tag, '[임시] 비켜 감');
+  assert.ok(moodOf(a)?.word.includes('피한다'), `기분 카드: ${moodOf(a)?.word}`);
+  assert.ok(inspectNpc(a).join('\n').includes('마주치면 비켜 감'));
+  // 30분이 지나면 풀린다
+  G.mins += 31;
+  assert.equal(avoidingNow(a, b.id), false);
+
+  // ③ 겁만 있어도 비킨다
+  a.dramaState = undefined;
+  a.thoughts = addThought([], { targetId: b.id, kind: 'fear', strength: -36, day: d, expires: d + 8 });
+  [a.x, a.y] = row!;
+  G.mins = d * 1440 + 11 * 60;
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState?.kind, 'avoid', '겁도 피하게 한다');
+
+  // ④ 주인공에게 원한이 있는 사람은 곁에 온 주인공을 피한다. 카드의 까닭에 주인공 이름
+  c.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: d, expires: d + 10 });
+  [P.x, P.y] = [c.x - 1, c.y];
+  G.mins = d * 1440 + 12 * 60;
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(c.dramaState?.kind, 'avoid');
+  assert.equal(c.dramaState?.otherId, PLAYER_ID);
+  assert.ok(moodOf(c)?.why?.includes(P.name), `까닭: ${moodOf(c)?.why}`);
+  assert.equal(cheb(c, P), 2);
+}
+
+// 75. 닫힌 가게(6단계 2c): 가게 어른이 모두 일을 못 하는 날(다침 등)은 영업시간이어도 문이 잠기고 쪽지가 붙으며,
+//     마을 사람도 그 집 물건을 사 가지 못한다. 주인공에게 원한이 깊은 사람은 주인공과 장사하지 않는다 (village/shopClosure.ts)
+{
+  initVillage();
+  P.gone = false;
+  P.form = 'human';
+  const shop = B.find((b) => b !== innH && b !== generalStore && shopOfB(b) && family(b).some((n) => n.job !== '아이' && n.job !== '학생'))!;
+  assert.ok(shop, '가게 집');
+  const keepers = family(shop).filter((n) => n.job !== '아이' && n.job !== '학생');
+  for (const n of G.npcs) { n.injuredUntil = undefined; n.thoughts = []; n.jailedUntil = undefined; }
+  const s = shopOfB(shop)!;
+  const h = [...Array(24).keys()].find((k) => shopOpenAt(s, k))!;
+  assert.notEqual(h, undefined);
+  G.mins = dayOf() * 1440 + 60;
+
+  // ① 평소에는 열려 있다
+  assert.equal(shopShut(shop), false);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut), undefined);
+
+  // ② 어른이 모두 다치면 닫힌다: 문이 잠기고 쪽지는 몸이 상했다고 한다
+  for (const n of keepers) n.injuredUntil = G.mins + 3 * 1440;
+  assert.equal(shopShut(shop), true);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut)?.name, s.name);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h), undefined, '닫힌 날 판단을 넘기지 않으면 시간만 본다');
+  assert.ok(shutNote(shop).includes('몸이 상해'));
+  // 한 사람이라도 나으면 다시 연다
+  keepers[0].injuredUntil = undefined;
+  assert.equal(shopShut(shop), false);
+  for (const n of keepers) n.injuredUntil = G.mins + 3 * 1440;
+
+  // ③ 닫은 가게의 물건은 마을 사람도 못 산다. 다시 열면 산다
+  for (const b of [...houses, generalStore]) if (b.goods) b.goods.flour = 0;
+  shop.goods = { ...(shop.goods ?? {}), flour: 3 };
+  innH.money = 500;
+  assert.equal(buyGoodFromVillage(innH, 'flour', 2), 0, '닫힌 날은 못 산다');
+  for (const n of keepers) n.injuredUntil = undefined;
+  assert.equal(buyGoodFromVillage(innH, 'flour', 2), 2, '열면 산다');
+
+  // ④ 주인공에게 원한이 깊은 사람은 주인공과 장사하지 않는다. 기억이 없으면 한다
+  const k = keepers[0];
+  assert.equal(refusesPlayerTrade(k), false);
+  k.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: dayOf(), expires: dayOf() + 10 });
+  assert.equal(refusesPlayerTrade(k), true);
+
+  // ⑤ 잡화점 식구가 모두 다친 날은 길에서 만나도 진열대를 열지 않는다
+  const storeKin = family(generalStore).filter((n) => n.job !== '아이' && n.job !== '학생');
+  if (storeKin.length) {
+    const clerk = storeKin[0];
+    clerk.key = null;
+    for (const n of storeKin) n.injuredUntil = undefined;
+    const open = atCounter(clerk);
+    for (const n of storeKin) n.injuredUntil = G.mins + 1440;
+    if (open) assert.equal(atCounter(clerk), false, '닫힌 잡화점');
+    for (const n of storeKin) n.injuredUntil = undefined;
+  }
+}
+
+// 76. 굶던 날 거절당한 기억(다음 단계 2): 굶는 집 사람이 낯선 이웃에게 청했다 거절당하면 그 이웃을 향한 약한 원한(-14, 6일)이 남는다.
+//     혼자로는 앙갚음 문턱(-22)에 못 미치고, 같은 날 같은 사람에게는 다시 남지 않는다 (lifeStories.ts maybeHelpInEncounter)
+{
+  initVillage();
+  G.secrets = [];
+  G.mystery = null;
+  const people = G.npcs.filter((n) => n.life && n.home && !n.home.visitor && n.job !== '아이');
+  const a = people[0];
+  const b = people.find((n) => n.home !== a.home && n.home !== P.home)!;
+  for (const n of [a, b]) { n.thoughts = []; n.life!.ties = []; n.life!.events = []; }
+  if (a.life!.rels) delete a.life!.rels[b.id];
+  a.tr.인정 = 30;
+  b.home.hunger = 1;
+  const d = dayOf();
+  assert.equal(maybeHelpInEncounter(a, b, '장터'), true, '낯선 사람의 청을 거절했다');
+  const t = b.thoughts!.find((x) => x.kind === 'refused' && x.targetId === a.id)!;
+  assert.ok(t, '거절당한 기억');
+  assert.equal(t.strength, THOUGHT_VALUES.refused[0]);
+  assert.equal(t.expires - t.day, THOUGHT_VALUES.refused[1]);
+  assert.ok(!a.thoughts?.length, '거절한 쪽에는 새 기억이 없다');
+  assert.ok(thoughtsAbout(b.thoughts!, a.id, d).sum > -22, '혼자로는 앙갚음 문턱에 못 미친다');
+  assert.equal(maybeHelpInEncounter(a, b, '장터'), false, '같은 날 다시 거절하지 않는다');
+  assert.equal(b.thoughts!.filter((x) => x.kind === 'refused').length, 1);
+  b.home.hunger = 0;
+}
+
+// 77. 사건 구조화(다음 단계 3): 연대기 한 줄은 틀 이름·역할·장소를 자료로 갖고, 문장은 볼 때 틀에 끼운다.
+//     틀로 만든 문장은 그동안 남기던 문장과 같다. 플레이어 연대기 창은 주인공이 아는 만큼만 보인다 (village/chronicleText.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  // 서로 다른 집 사람끼리: 식구 사이면 관계 빈칸(테스트 81)이 붙어 예전 문장과 달라진다
+  const [a, b, m] = G.npcs.filter((n) => n.home !== P.home && n.life)
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 3);
+  const mk = (tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, place?: string) => {
+    const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, id === PLAYER_ID ? P.name : G.npcs.find((n) => n.id === id)!.name]));
+    const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, place });
+    return addChronicle({ kind: tpl, tpl, roles, place, text, who: Object.values(roles).filter((id) => id !== PLAYER_ID), witnessed: false });
+  };
+  // ① 틀마다 문장이 예전 문장 모양 그대로 나온다 (조사까지)
+  const brawl = mk('brawl', { actor: a.id, target: b.id }, '장터 좌판 앞');
+  assert.equal(brawl.text, `장터 좌판 앞에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`);
+  assert.equal(entryText(brawl), brawl.text);
+  const rev = mk('revenge', { actor: a.id, target: PLAYER_ID }, '마을 길목');
+  assert.equal(entryText(rev), `${J(a.name, '이', '가')} 묵은 원한으로 마을 길목에서 ${J(P.name, '을', '를')} 찾아갔다.`);
+  const peace = mk('reconcile', { actor: a.id, target: b.id, mediator: m.id });
+  assert.equal(entryText(peace), `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 원한을 풀었다.`);
+  // 나머지 틀도 각 호출부가 남기던 문장과 같다 (socialDrama.ts)
+  assert.equal(entryText(mk('injury', { actor: a.id })), `몸싸움 끝에 ${J(a.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`);
+  assert.equal(entryText(mk('fightApology', { actor: a.id, target: b.id })), `${a.name} 쪽의 사과를 ${b.name} 쪽에서 받아들였다.`);
+  assert.equal(entryText(mk('fightApologyRejected', { actor: a.id, target: b.id })), `${a.name} 쪽이 내민 사과를 ${b.name} 쪽에서 물리쳤다.`);
+  assert.equal(entryText(mk('rumorApology', { actor: b.id, target: a.id })), `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`);
+  assert.equal(entryText(mk('reconcileUneasy', { actor: a.id, target: b.id, mediator: m.id })), `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`);
+  for (const tpl of Object.keys(CHRONICLE_TEMPLATES)) assert.ok(!CHRONICLE_TEMPLATES[tpl][0].includes('[임시]'), `이름 문장은 기존 문장: ${tpl}`);
+
+  // ② 아는 만큼: 모르는 일은 안 보이고, 소리만 들은 몸싸움은 이름 없이, 본 일은 이름째
+  assert.equal(playerEntryText(brawl), undefined, '모르는 일');
+  assert.ok(!chronicleLines().some((l) => l.includes(a.name) && l.includes('몸싸움')));
+  brawl.playerNoise = dayOf();
+  const heard = playerEntryText(brawl)!;
+  assert.ok(heard.includes('장터 좌판 앞') && !heard.includes(a.name) && !heard.includes(b.name), `소리만: ${heard}`);
+  brawl.playerWitnessed = true;
+  assert.equal(playerEntryText(brawl), brawl.text);
+  // 주인공 본인 일은 늘 보인다
+  assert.equal(playerEntryText(rev), entryText(rev));
+  // 인물 기록 창도 같다: b의 내력에는 본 몸싸움만, 모르는 화해는 없다
+  const hist = npcHistoryLines(b);
+  assert.ok(hist.some((l) => l.includes('몸싸움')) && !hist.some((l) => l.includes('주선')));
+  // 사슬은 아는 고리만 잇는다
+  const lines = chronicleLines();
+  assert.ok(lines.some((l) => l.includes('몸싸움')) && !lines.some((l) => l.includes('주선')));
+
+  // ③ 이름을 찾을 수 없는 사람(지도에서 빠진 사람)이 얽혔으면 그때 남긴 문장을 쓴다
+  const ghost = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: 999999, target: b.id }, place: '장터', text: '그때 남긴 문장', who: [b.id], witnessed: false });
+  assert.equal(entryText(ghost), '그때 남긴 문장');
+  // 틀이 없는 옛 줄은 text 그대로
+  const old = addChronicle({ kind: 'other', text: '옛 줄', who: [] });
+  assert.equal(entryText(old), '옛 줄');
+
+  // ④ 기록할 때의 이름이 남아, 지도에서 빠진 사람도 틀 문장에 이름이 들어간다 (죽음·뒤틀림·떠남)
+  const gone = m;
+  const death = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: gone.id }, vars: { job: gone.job, cause: '병으로' }, text: `${gone.job} ${J(gone.name, '이', '가')} 병으로 죽었다.`, who: [gone.id], witnessed: true });
+  assert.equal(death.vars?.actor, gone.name, '역할 이름을 같이 남긴다');
+  G.npcs = G.npcs.filter((n) => n !== gone);
+  assert.equal(entryText(death), death.text);
+  assert.equal(playerEntryText(death), death.text);
+  // 빈칸을 못 채우면 그때 문장
+  const half = addChronicle({ kind: 'theftLoss', tpl: 'theftLoss', vars: { house: 'X네' }, text: '그때 문장', houses: [] });
+  assert.equal(entryText(half), '그때 문장', 'building 빈칸이 없으면 그때 문장');
+
+  // ⑤ 고함만 들은 도둑 붙잡힘은 이름 없이 보인다
+  const caughtE = addChronicle({ kind: 'theft', tpl: 'theftAt', roles: { actor: a.id }, vars: { house: 'Y네' }, text: `${J(a.name, '이', '가')} Y네 집에서 도둑질하다 붙잡혔다.`, who: [a.id], witnessed: false });
+  assert.equal(entryText(caughtE), caughtE.text);
+  assert.equal(playerEntryText(caughtE), undefined);
+  caughtE.playerNoise = dayOf();
+  const noise = playerEntryText(caughtE)!;
+  assert.ok(noise.includes('고함') && !noise.includes(a.name) && !noise.includes('Y네'), `고함만: ${noise}`);
+}
+
+// 78. 이야기 묶음(다음 단계 4): 원인으로 이어진 줄들이 이야기 하나가 되고, 종류·제목·끝남이 정해진다.
+//     연대기 창은 아는 고리로만 제목을 짓고, 주민은 세 고리 넘는 이야기를 처음부터 들려주며 첫 줄도 들은 일이 된다 (village/stories.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  G.rumorFeed = [];
+  const [a, b, m, teller] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 4);
+  const add = (kind: string, tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, causeId?: number, vars?: Record<string, string>) => {
+    const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, G.npcs.find((n) => n.id === id)!.name]));
+    const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, ...vars, place: '장터' });
+    return addChronicle({ kind, tpl, roles, vars, place: '장터', text, who: Object.values(roles), houses: Object.values(roles).map((id) => B.indexOf(G.npcs.find((n) => n.id === id)!.home)), causeId: causeId ?? null, witnessed: false });
+  };
+  const brawl = add('brawl', 'brawl', { actor: a.id, target: b.id });
+  const injury = add('injury', 'injury', { actor: b.id }, brawl.id);
+  const revenge = add('revenge', 'revenge', { actor: b.id, target: a.id }, injury.id);
+  const lone = addChronicle({ kind: 'other', text: '외톨이 줄', who: [], causeId: null });
+
+  // ① 묶음: 이어진 세 줄이 원한 이야기 하나, 외톨이는 묶음이 아니다
+  const stories = villageStories();
+  assert.equal(stories.length, 1);
+  assert.equal(stories[0].kind, 'grudge');
+  assert.deepEqual(stories[0].entries.map((e) => e.id), [brawl.id, injury.id, revenge.id]);
+  assert.equal(stories[0].ended, false);
+  assert.equal(storyOf(lone), undefined);
+  assert.equal(storyTitle(stories[0]), `[임시] ${J(a.name, '과', '와')} ${b.name} 사이의 원한`);
+
+  // ② 화해로 끝나면 끝난 이야기다
+  const peace = add('reconcile', 'reconcile', { actor: a.id, target: b.id, mediator: m.id }, revenge.id);
+  const ended = storyOf(peace)!;
+  assert.equal(ended.ended, true);
+  assert.ok(storyTitle(ended)!.includes('(지난 일)'));
+
+  // ③ 주민의 옛이야기: 처음부터 들려준다. 제 이야기면 꺼내지 않는다
+  const told = storyTell(peace, '오늘', dayOf(), teller)!;
+  assert.ok(told.text.includes(brawl.text) && told.text.includes(peace.text), told.text);
+  assert.equal(told.first, brawl);
+  assert.equal(storyTell(peace, '오늘', dayOf(), a), undefined, '제 이야기는 남의 소문처럼 꺼내지 않는다');
+  assert.equal(storyTell(brawl, '오늘', dayOf(), teller), undefined, '첫 줄이면 처음부터 들려줄 게 없다');
+  // 들려준 첫 줄도 주인공이 들은 일이 된다
+  notePlayerHeard({ text: told.text, chronicle: peace, alsoHeard: told.first }, teller);
+  assert.ok(brawl.playerHeard && peace.playerHeard);
+  assert.equal(injury.playerHeard, undefined, '가운데 줄은 듣지 않았다');
+
+  // ④ 연대기 창: 아는 고리로만 제목을 짓는다. 아는 줄이 하나면 제목 없이 한 줄
+  const lines = chronicleLines();
+  assert.ok(lines.some((l) => l.includes('사이의 원한')), lines.join('|'));
+  assert.ok(!lines.some((l) => l.includes(injury.text)), '모르는 가운데 줄은 안 보인다');
+  for (const e of [brawl, peace]) delete e.playerHeard;
+  peace.playerWitnessed = true;
+  const one = chronicleLines();
+  assert.ok(!one.some((l) => l.includes('사이의 원한')) && one.some((l) => l.includes(peace.text)), one.join('|'));
+}
+
+// 79. 영구 기록과 기록이 다시 원인이 되기(다음 단계 5): 240줄 창에서 밀려난 큰일·잘못·이야기의 시작은 보관소에 남고,
+//     새로 서운한 일을 겪으면 기록에 남은 옛일이 묵은 앙금으로 되살아난다 (village/chronicleStore.ts, village/oldWounds.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  const [a, b, c] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 3);
+  const day = dayOf();
+  const brawl = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: a.id, target: b.id }, place: '장터', text: `장터에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`, who: [a.id, b.id], causeId: null, witnessed: true });
+  const small = addChronicle({ kind: 'other', text: '작은 일', who: [], causeId: null });
+  const root = addChronicle({ kind: 'hunger', text: '굶주림 시작', who: [], causeId: null });
+  const child = addChronicle({ kind: 'aid', text: '도움', who: [], causeId: root.id });
+  for (let k = 0; k < 240; k++) addChronicle({ kind: 'other', text: `채우는 줄 ${k}`, who: [], causeId: null });
+  // ① 밀려남: 몸싸움(잘못을 남긴 일)과 창 안 줄의 원인은 보관소에 남고, 작은 일은 사라진다
+  assert.equal(G.chronicle.length, 240);
+  assert.ok(!G.chronicle.includes(brawl) && !G.chronicle.includes(root));
+  assert.equal(chronicleById(brawl.id), brawl);
+  assert.equal(chronicleById(small.id), undefined, '작은 일은 보관하지 않는다');
+  if (G.chronicle.includes(child)) assert.equal(chronicleById(root.id), root, '창 안 줄의 원인은 남는다');
+  // ② 기록이 다시 원인이 된다: 기억이 사라졌을 만큼 오래된 몸싸움이 새 서운함에 얹힌다
+  brawl.day = day - 20;
+  b.thoughts = addThought([], { targetId: a.id, kind: 'refused', strength: THOUGHT_VALUES.refused[0], day, expires: day + THOUGHT_VALUES.refused[1] });
+  assert.ok(thoughtsAbout(b.thoughts, a.id, day).sum > REVENGE_THRESHOLD, '거절 하나로는 앙갚음 문턱에 못 미친다');
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day });
+  const revived = b.thoughts.find((t) => t.kind === 'oldGrudge');
+  assert.ok(revived && revived.causeId === brawl.id && revived.targetId === a.id, JSON.stringify(b.thoughts));
+  assert.equal(revived.strength, THOUGHT_VALUES.oldGrudge[0] * REOPEN_SCALE);
+  assert.ok(thoughtsAbout(b.thoughts, a.id, day).sum <= REVENGE_THRESHOLD, '옛일과 겹치면 문턱을 넘는다');
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day });
+  assert.equal(b.thoughts.filter((t) => t.kind === 'oldGrudge').length, 1, '같은 옛일은 앙금이 남아 있는 동안 다시 얹히지 않는다');
+  // 고마운 기억은 옛일을 들추지 않는다. 몸싸움은 서로에게 잘못이다. 상관없는 사람에게는 없다
+  const c0 = c.thoughts?.length ?? 0;
+  reopenOldWound(c, { targetId: a.id, kind: 'brawl', day });
+  assert.equal(c.thoughts?.length ?? 0, c0);
+  assert.equal(oldWrongBy(a, b.id, day), brawl);
+  a.thoughts = [];
+  reopenOldWound(a, { targetId: b.id, kind: 'helped', day });
+  assert.equal(a.thoughts.length, 0);
+  // 아직 기억에 남을 만큼 가까운 일은 다시 읽지 않는다
+  brawl.day = day - 5;
+  assert.equal(oldWrongBy(a, b.id, day), undefined);
+  brawl.day = day - 20;
+  // ③ 둘이 풀었다는 기록이 그 뒤에 있으면 옛일은 다시 들춰지지 않는다
+  addChronicle({ kind: 'reconcile', tpl: 'reconcile', roles: { actor: b.id, target: a.id, mediator: c.id }, text: '화해', who: [a.id, b.id, c.id], causeId: null });
+  assert.equal(oldWrongBy(b, a.id, day), undefined);
+  // ④ 연대기 창·인물 내력은 보관소의 아는 일도 보인다
+  assert.ok(chronicleLines().some((l) => l.includes(brawl.text)), '본 옛 몸싸움은 연대기 창에 남는다');
+  assert.ok(npcHistoryLines(a).some((l) => l.includes(brawl.text)));
+}
+
+// 80. 프롤로그 4장 밤 추격의 싸움(경비병·아버지)은 지도 전투가 아니라 대치 전투로 넘어가고,
+//     곁의 친구(클라라)는 2번 칸 동료로 예전 여주인공 그림을 쓴다 (prologue/ch4.ts scuffle, battle/view.ts allyCast 'heroine')
+{
+  seedEvents(412);
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  P.story = 'ch4chase';
+  const f = friendOf()!;
+  f.follow = true;
+  [f.x, f.y] = [P.x + 1, P.y];
+  const g = G.npcs.find((n) => n.job === '경비병')!;
+  g.bribed = false;
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void; extra?: { allyCast?: string } } = {};
+  setDuelView((o, _w, done, extra) => Object.assign(cap, { opts: o, done, extra }) && { destroy() {} });
+  assert.ok(chaseTalk(g));
+  dialogKey('1'); // 도와 달라고 한다
+  for (let i = 0; i < 20 && dialogOpen() && frontChoiceLabels()[0] !== '맞선다'; i++) dialogKey('Enter');
+  dialogKey('1'); // 맞선다
+  assert.equal(CB, null, '추격 싸움은 지도 전투가 아니어야 함');
+  assert.ok(duelOpen() && G.paused, '대치 전투 화면이 열려야 함');
+  assert.equal(cap.opts?.fighter, 'alleyYouth', '아무것도 들지 않은 주인공');
+  assert.equal(cap.opts?.noParley, true);
+  assert.equal(cap.opts?.allyName, who(f), '친구가 동료로 선다');
+  assert.equal(cap.extra?.allyCast, 'heroine', '친구는 여주인공 그림');
+  const hp0 = P.body['몸통'].hp;
+  const b = newBattle(cap.opts!);
+  b.over = 'lose';
+  cap.done!(b);
+  setDuelView(null);
+  assert.ok(!duelOpen() && !G.paused, '돌아가면 세계가 다시 돈다');
+  assert.equal(P.body['몸통'].hp, hp0, '대본 싸움은 몸에 흔적을 남기지 않는다');
+  assert.equal(P.gone, false, '쓰러져도 죽지 않는다');
+  assert.equal(g.attitude, '경계');
+  P.story = 'free';
+}
+
+// 81. 관계 빈칸: 연대기 줄은 기록하는 순간 두 사람의 관계를 남기고, 볼 때 대상 이름 앞에 관계 말을 붙인다 (village/chronicleText.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  const home = G.npcs.find((n) => n.home !== P.home && n.life && n.job !== '아이' &&
+    G.npcs.filter((m) => m.home === n.home && m.life && m.job !== '아이').length >= 2)!.home;
+  const [k1, k2] = G.npcs.filter((n) => n.home === home && n.life && n.job !== '아이');
+  const brawlOf = (a: Npc, b: Npc) => addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: a.id, target: b.id }, place: '장터',
+    text: `장터에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`, who: [a.id, b.id], causeId: null, witnessed: true });
+  // ① 한 집 식구 사이의 일
+  const kinFight = brawlOf(k1, k2);
+  assert.equal(kinFight.vars?.rel, 'kin');
+  assert.equal(entryText(kinFight), `장터에서 ${J(k1.name, '과', '와')} ${RELATION_WORDS.kin} ${k2.name} 사이에 몸싸움이 났다.`);
+  assert.equal(entryText(kinFight, { plain: true }), kinFight.text, '관계 말을 빼면 그때 문장 그대로');
+  // ② 연인 끈, 그리고 관계는 기록할 때 것으로 남는다
+  const other = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.life && n.job !== '아이')!;
+  k1.life!.ties.push({ targetId: other.id, name: other.name, kind: '연인' });
+  const loverFight = brawlOf(k1, other);
+  assert.equal(loverFight.vars?.rel, 'lover');
+  k1.life!.ties = k1.life!.ties.filter((t) => t.targetId !== other.id);
+  assert.equal(relationBetween(k1.id, other.id), undefined);
+  assert.ok(entryText(loverFight).includes(`${RELATION_WORDS.lover} ${other.name}`), '끈이 끊겨도 옛 줄은 그때 관계로 읽힌다');
+  // ③ 남이면 붙지 않는다. 대상 빈칸이 없는 틀에도 붙지 않는다
+  const stranger = G.npcs.find((n) => n.home !== home && n.home !== other.home && n.home !== P.home && n.life && n.job !== '아이' &&
+    relationBetween(other.id, n.id) === undefined)!;
+  const plainFight = brawlOf(other, stranger);
+  assert.equal(plainFight.vars?.rel, undefined);
+  assert.equal(entryText(plainFight), plainFight.text);
+  // ④ 주인공과 한 집 식구가 주인공을 찾아가면 주인공 쪽 식구로 읽힌다
+  const kid = G.npcs.find((n) => n.home === P.home && n.life && n.job !== '아이');
+  if (kid) assert.equal(relationBetween(kid.id, PLAYER_ID), 'kin');
+}
+
+// 82. 감정 넓히기 1차: 기억에 감정이 붙고, 맞거나 털린 일은 성향에 따라 분노와 두려움으로 갈리며(두려움은 원한 합이 아니라 겁에 든다),
+//     상대 없는 기억(굶주림·식구의 죽음·냉골·잔치)이 기분 카드와 말 걸기에 보인다 (units/thoughts.ts)
+{
+  initVillage();
+  P.gone = false;
+  const [a, b] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 2);
+  const day = dayOf();
+  // ① 같은 몸싸움도 겁 많은 사람(자기보호 높고 의리 낮음)은 두려움, 의리 깊은 사람은 분노
+  const timid = { id: a.id, tr: { ...a.tr, 자기보호: 95, 의리: 10 } };
+  const loyal = { id: a.id, tr: { ...a.tr, 자기보호: 10, 의리: 95 } };
+  const brawlT = { targetId: b.id, kind: 'brawl' as const, day };
+  assert.equal(feelFor(timid, brawlT), 'fear');
+  assert.equal(feelFor(loyal, brawlT), 'anger');
+  assert.equal(feelFor(timid, { ...brawlT, kind: 'helped' }), 'thanks', '갈리지 않는 종류는 기본 감정');
+  assert.ok(FEAR_SPLIT > 0);
+  const [s, days] = THOUGHT_VALUES.brawl;
+  const scared = addThought([], { targetId: b.id, kind: 'brawl', strength: s, day, expires: day + days }, timid);
+  assert.equal(scared[0].feel, 'fear');
+  const f = thoughtsAbout(scared, b.id, day);
+  assert.equal(f.sum, 0, '두려움으로 남은 몸싸움은 원한 합에 들지 않는다');
+  assert.ok(f.fear >= REVENGE_FEAR, '겁으로 든다: 앙갚음 대신 비켜 간다');
+  const angry = addThought([], { targetId: b.id, kind: 'brawl', strength: s, day, expires: day + days }, loyal);
+  assert.equal(angry[0].feel, undefined, '기본 감정이면 따로 남기지 않는다(저장 모양 그대로)');
+  assert.equal(feelOf(angry[0]), 'anger');
+  assert.ok(thoughtsAbout(angry, b.id, day).sum <= REVENGE_THRESHOLD);
+  // ② 상대 없는 기억은 원한 합에 들지 않고 기분 카드·말 걸기에 보인다
+  a.thoughts = [];
+  rememberAlone(a, 'grief', day);
+  assert.equal(a.thoughts[0].targetId, NO_TARGET);
+  assert.equal(thoughtsAbout(a.thoughts, b.id, day).sum, 0);
+  a.dramaState = undefined;
+  a.key = null;
+  a.trauma = 0;
+  if (a.home) { a.home.hunger = 0; a.home.noStone = false; }
+  assert.ok(moodLine(a, G.mins).includes('가까운 사람을 잃어서'), moodLine(a, G.mins));
+  delete P.bondTalk[a.id];
+  assert.ok(memoryLine(a)?.includes('식구를 잃은'), memoryLine(a));
+  // ③ 출처: 식구가 죽으면 남은 식구에게 슬픔이 남는다
+  const kin = G.npcs.filter((n) => n.home === b.home && n !== b);
+  if (kin.length) {
+    for (const k of kin) k.thoughts = [];
+    npcDie(b, '병으로');
+    assert.ok(kin.every((k) => k.thoughts?.some((t) => t.kind === 'grief' && t.targetId === NO_TARGET)), '식구는 슬픔을 품는다');
+  }
+}
+
+// 83. 감정 넓히기 2차: 괴로움 두 층. 짧은 층(지금 품은 괴로운 기억)이 높은 날은 트라우마(긴 층)가 쌓이고, 큰 일 없는 날은 삭으며,
+//     무너짐은 두 층이 모두 높을 때만 온다 (units/thoughts.ts distressOf, units/coping.ts distressDrift·breakdownOf)
+{
+  initVillage();
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직'))!;
+  const day = dayOf();
+  n.thoughts = [];
+  assert.equal(distressOf(n.thoughts, day), 0);
+  rememberAlone(n, 'grief', day);
+  assert.equal(distressOf(n.thoughts, day), 60, '슬픔 한 겹');
+  rememberAlone(n, 'festive', day);
+  assert.equal(distressOf(n.thoughts, day), 48, '좋은 일은 절반만큼 덜어 준다');
+  // 짧은 층이 높으면 쌓이고, 없으면 삭는다
+  n.trauma = 50;
+  assert.equal(distressDrift(n, day), DISTRESS_RISE);
+  // 짧은 층만으로는 DRIFT_CEIL(90) 위로 오르지 않는다. 95 이상은 실제 사건으로만 (다음 단계 7)
+  n.trauma = DRIFT_CEIL - 1;
+  assert.equal(distressDrift(n, day), 1);
+  n.trauma = 96;
+  assert.equal(distressDrift(n, day), 0);
+  n.trauma = 50;
+  n.thoughts = [];
+  assert.equal(distressDrift(n, day), -QUIET_RELIEF);
+  n.trauma = 0;
+  assert.equal(distressDrift(n, day), 0, '트라우마가 없으면 더 삭지 않는다');
+  // 무너짐: 트라우마가 높아도 요즘 괴로운 일이 없으면 무너지지 않는다
+  n.trauma = 100;
+  assert.ok([...Array(60).keys()].every((dd) => breakdownOf(n, dd) === 'none'), '긴 층만 높으면 무너지지 않는다');
+  crisis(n);
+  assert.ok([...Array(60).keys()].some((dd) => breakdownOf(n, dd) !== 'none'), '두 층이 모두 높으면 무너진다');
+  assert.ok(BREAK_DISTRESS > DISTRESS_QUIET);
+  n.trauma = 0;
+}
+
+// 84. 다음 단계 6 겪은 일이 사람을 바꾸기: 며칠 품은 아주 강한 기억이 21시에 성향 하나를 조금 옮긴다(units/traitShift.ts).
+//     기억 하나는 한 번만, 하루 한 번만, 처음 값에서 ETCH_CAP 넘게는 못 간다. 그 일을 아는 주인공에게는 인물 내력에 보인다
+{
+  initVillage();
+  G.chronicle = []; G.chronicleArchive = [];
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직'))!;
+  const other = G.npcs.find((m) => m !== n && m.home !== n.home && m.home !== P.home)!;
+  const day = dayOf();
+  n.shifts = undefined; n.trBase = undefined;
+  n.tr = { ...n.tr, 인정: 50, 자기보호: 50 };
+  // 도움받은 일(고마움) → 인정이 오른다
+  const help = addChronicle({ kind: 'help', text: '도움', who: [other.id, n.id] });
+  n.thoughts = addThought([], { targetId: other.id, kind: 'helped', strength: 50, day, expires: day + 14, causeId: help.id });
+  assert.equal(etchCandidate(n.thoughts, day), undefined, '갓 생긴 기억은 아직 사람을 바꾸지 않는다');
+  assert.equal(stepTraitShift(n, day + 1), undefined);
+  const shift = stepTraitShift(n, day + ETCH_HOLD)!;
+  assert.ok(shift, '며칠 품은 강한 기억은 성향을 옮긴다');
+  assert.equal(shift.trait, '인정');
+  assert.equal(n.tr.인정, 50 + ETCH_STEP);
+  assert.equal(n.trBase?.인정, 50, '처음 값을 남긴다');
+  assert.ok(n.thoughts!.every((t) => t.etched), '옮긴 기억에 표시가 남는다');
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD + 1), undefined, '같은 기억은 두 번 옮기지 않는다');
+  // 약한 기억은 사람을 바꾸지 않는다
+  n.thoughts = addThought(n.thoughts!, { targetId: other.id, kind: 'refused', strength: -14, day, expires: day + 6 });
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD), undefined);
+  // 간격: 옮긴 뒤 ETCH_GAP일 안에는 다시 옮기지 않는다
+  n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: day + 1, expires: day + 13, feel: 'thanks' }];
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD + 1), undefined, '방금 바뀐 사람은 며칠 쉬어 간다');
+  assert.ok(stepTraitShift(n, day + ETCH_HOLD + ETCH_GAP), '간격이 지나면 다시 옮긴다');
+  // 한도: 같은 쪽 기억이 아무리 쌓여도 처음 값 + ETCH_CAP에서 멈춘다
+  for (let i = 0; i < 20; i++) {
+    const at = day + 10 + i * ETCH_GAP;
+    n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: at, expires: at + 12, feel: 'thanks' }];
+    stepTraitShift(n, at + ETCH_HOLD);
+  }
+  assert.equal(n.tr.인정, 50 + ETCH_CAP, '처음 값에서 한도 넘게 가지 않는다');
+  // 겁을 먹은 일 → 자기보호가 오른다. 21시 결산(stepCopingRelief)이 부른다
+  const hurt = addChronicle({ kind: 'injury', text: '다침', who: [n.id] });
+  const late = day + 10 + 20 * ETCH_GAP;
+  n.thoughts = [{ targetId: other.id, kind: 'injury', strength: -42, day: late, expires: late + 4, feel: 'fear', causeId: hurt.id }];
+  stepCopingRelief(late + ETCH_HOLD);
+  assert.equal(n.tr.자기보호, 50 + ETCH_STEP, '21시 결산이 성향을 옮긴다');
+  // 인물 내력: 원인을 모르면 안 보이고, 들은 일이면 보인다
+  const last = n.shifts!.at(-1)!;
+  assert.equal(last.trait, '자기보호');
+  const hist = () => npcHistoryLines(n).filter((l) => l.startsWith('[달라짐]'));
+  assert.equal(hist().length, 0, '주인공이 모르는 일로 달라진 것은 보이지 않는다');
+  hurt.playerHeard = true;
+  assert.ok(hist().some((l) => l.includes('다침')), '들은 일로 달라진 것은 내력에 보인다');
+  assert.ok(!hist().some((l) => l.includes('도움')), '모르는 일은 여전히 안 보인다');
+  n.thoughts = []; n.shifts = undefined; n.trBase = undefined;
+}
+
+// 85. 다음 단계 7 상태 전염: 눈앞의 뒤틀림이 곁의 사람을 섬뜩하게 하고(shaken, 상대 없음, 두려움) 식구에게 슬픔을 남긴다.
+//     슬픔·두려움이 큰 사람은 75~94에서 난동 대신 넋을 놓고 틀어박힌다(dazedToday → withdrawnToday). 분노형은 그대로 터진다
+{
+  initVillage();
+  G.chronicle = []; G.chronicleArchive = [];
+  const day = dayOf();
+  // 무너짐 갈래
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직') && !m.outsider && !m.home.visitor)!;
+  n.tr = { ...n.tr, 인정: 60, 자기보호: 45, 야망: 40, 사교성: 50, 의리: 50 };
+  assert.notEqual(copingOf(n), '틀어박힘');
+  assert.notEqual(copingOf(n), '분노');
+  n.trauma = 80;
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day, expires: day + 20 }];
+  assert.equal(dominantPain(n.thoughts, day), 'sorrow');
+  assert.ok(dazedToday(n, day), '슬픔에 잠긴 깊은 상처는 넋을 놓는다');
+  assert.ok(withdrawnToday(n, day), '틀어박힘형이 아니어도 집에 틀어박힌다');
+  assert.equal(breakdownOf(n, day), 'none', '75~94에서는 난동 대신 틀어박힌다');
+  assert.equal(copingReliefToday(n, day), COPING_RELIEF, '넋을 놓고 틀어박힌 날도 조금 삭는다');
+  n.thoughts = [{ targetId: 1, kind: 'brawl', strength: -60, day, expires: day + 20 }];
+  assert.equal(dominantPain(n.thoughts, day), 'anger');
+  assert.ok(!dazedToday(n, day), '분한 마음이 크면 넋을 놓지 않는다');
+  n.trauma = 60;
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day, expires: day + 20 }];
+  assert.ok(!dazedToday(n, day), '상처가 아직 얕으면 넋을 놓지 않는다');
+  n.trauma = 0; n.thoughts = [];
+  // 전염: 눈앞의 뒤틀림
+  const a = G.npcs.find((m) => m !== n && m.home !== P.home && !m.mat.startsWith('아직') && m.job !== '아이' && family(m.home).length >= 2)!;
+  const kin = family(a.home).find((m) => m !== a)!;
+  const by = G.npcs.find((m) => m.home !== a.home && m.home !== P.home && m.job !== '아이')!;
+  [by.x, by.y] = [a.x + 1, a.y];
+  for (const m of [kin, by]) m.thoughts = [];
+  twistNpc(a, 'tantrum');
+  assert.ok(kin.thoughts!.some((t) => t.kind === 'grief' && t.targetId === NO_TARGET), '식구는 슬픔을 받는다');
+  const sh = by.thoughts!.find((t) => t.kind === 'shaken');
+  assert.ok(sh && sh.targetId === NO_TARGET && feelOf(sh) === 'fear', '곁에서 본 사람은 섬뜩해진다');
+  // 섬뜩함 하나만으로는 무너지지 않는다(서로의 난동을 보고 번갈아 터지는 고리를 막는다). 다른 괴로움과 겹치면 넘는다
+  assert.ok(distressOf(by.thoughts, dayOf()) > 0 && distressOf(by.thoughts, dayOf()) < BREAK_DISTRESS, '섬뜩함 하나로는 무너질 만큼 괴롭지 않다');
+  by.thoughts = addThought(by.thoughts!, { targetId: NO_TARGET, kind: 'hunger', strength: -20, day: dayOf(), expires: dayOf() + 5 });
+  assert.ok(distressOf(by.thoughts, dayOf()) >= BREAK_DISTRESS, '다른 괴로움과 겹치면 무너질 수 있다');
+  assert.equal(thoughtsAbout(by.thoughts!, a.id, dayOf()).sum, 0, '누구를 향한 원한도 아니다');
+  for (const m of [kin, by]) m.thoughts = [];
+}
+
+/** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */
+function crisis(n: { thoughts?: Thought[] }) {
+  // 분한 마음(분노). 슬픔·두려움이면 75~94에서 난동 대신 틀어박히므로(다음 단계 7) 난동을 보려는 테스트는 분노를 준다
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', feel: 'anger', strength: -60, day: 0, expires: 1_000_000 }];
 }
 
 console.log('TEST SUITE PASSED:', {

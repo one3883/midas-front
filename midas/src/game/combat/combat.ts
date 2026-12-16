@@ -12,6 +12,7 @@
 //   한쪽이 전멸(또는 달아남)하면 endCombat → 탐험으로 돌아간다
 // 전투 중에는 G.paused = true라서 세계 시간이 멈춘다.
 
+import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
@@ -234,13 +235,16 @@ function canFight(u: Unit): boolean {
 
 // ───────── 전투 시작 ─────────
 
+/** 주인공에게 진 빚이 이만큼이면 중립 주민이 주인공 편으로 싸움에 끼어든다 */
+export const COMBAT_ALLY_DEBT = 35;
+
 function gratitudeForCombat(n: Npc, enemies: Unit[]): Thought | undefined {
   if (P.gone || pMonster() || (P.wantedLevel ?? 0) >= 2 || attitudeOf(n) !== '중립' || privateParticipant(n.id)) return;
   const day = dayOf();
   const towardsPlayer = thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day);
-  if (towardsPlayer.owe < 35 || towardsPlayer.owe + towardsPlayer.sum < 35) return;
+  if (towardsPlayer.owe < COMBAT_ALLY_DEBT || towardsPlayer.owe + towardsPlayer.sum < COMBAT_ALLY_DEBT) return;
   if (enemies.some((u) => !isFoeUnit(u) && (u.home === n.home ||
-    thoughtsAbout(n.thoughts ?? [], u.id, day).owe >= 35))) return;
+    thoughtsAbout(n.thoughts ?? [], u.id, day).owe >= COMBAT_ALLY_DEBT))) return;
   return towardsPlayer.strongestDebt;
 }
 
@@ -305,7 +309,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
   return () => {
     for (const { u, source, paid } of repayments) {
       u.thoughts = u.thoughts?.filter((t) => !paid.has(t));
-      addChronicle({ kind: 'repay', text: `${u.name} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.`,
+      addChronicle({ kind: 'repay', tpl: 'repayCombat', roles: { actor: u.id }, text: `${u.name} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.`,
         who: [u.id], causeId: source.causeId ?? null, witnessed: true });
     }
   };
@@ -339,6 +343,8 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     if (isFoeUnit(u)) u.provoked = true;
     else u.attitude = '적대';
   }
+  // 맞붙은 마을 사람과 식구는 이 싸움을 기억한다 (village/playerGrudge.ts). 대본 전투는 빼고
+  if (!script) rememberPlayerFight(enemies.filter((u): u is Npc => !isFoeUnit(u)));
 
   // 5) 전투원과 이니셔티브 순서
   const pc = mkFighter(P, 'p');

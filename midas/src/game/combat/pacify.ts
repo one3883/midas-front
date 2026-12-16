@@ -3,6 +3,7 @@
 //   ③ 대화·설득·거래 (Foe.tr / Npc.tr 6성향과 체력·인연·닢·음식 협상)
 //   ④ 야생동물 먹이 투척 & 위협 추방 (횃불·바람통 팔찌 공기포)
 
+import { rememberPlayerTheft } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
@@ -143,6 +144,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
       n.key = null;
       n.path = [];
       addBond(n, -15);
+      rememberPlayerTheft([n]); // 품을 털린 사람과 그 식구가 기억한다 (village/playerGrudge.ts)
       noteMinorCrime('무력 제압 후 금품 탈취', 15);
     }
     G.money += silver;

@@ -24,6 +24,7 @@ import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { FISH_MAP, FISH_TABLE } from './fishing';
 import { rumor } from './rumor';
+import { rememberAlone } from '../units/thoughts';
 
 export type FestSeason = '봄' | '여름' | '가을' | '겨울';
 
@@ -160,6 +161,11 @@ function judge(f: FestivalInfo) {
   const top = ranked.slice(0, 3).map((e, k) => `${k + 1}등 ${e.name}(${name(e.item)})`).join(', ');
   log(`${f.name} 품평회 결과: ${top}.`);
   rumor(`${f.name}에서 ${J(ranked[0].name, '이', '가')} ${name(ranked[0].item)}로 1등을 했대.`);
+  // 상을 받은 주민은 며칠 들떠 있다 (상대 없는 기억, 감정 넓히기)
+  for (const e of ranked.slice(0, 3)) {
+    const winner = e.player ? undefined : G.npcs.find((n) => n.name === e.name);
+    if (winner) rememberAlone(winner, 'festive', dayOf());
+  }
 
   const me = ranked.findIndex((e) => e.player);
   if (me < 0) return;

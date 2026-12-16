@@ -18,7 +18,7 @@ import { privateParticipant } from './secrets';
 import { foodInfoOf } from './storage';
 import { transferMoney } from './tradeEconomy';
 
-const REPAY_THRESHOLD = 30;
+export const REPAY_THRESHOLD = 30;
 const REPAY_COOLDOWN = 6;
 const PAIR_WINDOW = 30;
 const PAIR_LIMIT = 2;
@@ -94,7 +94,7 @@ function recordRepayment(n: Npc, target: Target, sourceId: number | undefined, i
   const day = dayOf();
   const witnessed = target.id === PLAYER_ID || (!P.gone && awareOf(n.x, n.y, 'sight') === 'seen');
   const event = addChronicle({
-    kind: 'repay', text: stored ? `${n.name} 쪽에서 ${target.name} 집 문 앞에 보답으로 ${item} 한 몫을 두고 갔다.` : `${n.name} 쪽에서 ${target.name}에게 보답으로 ${item} 한 몫을 건넸다.`,
+    kind: 'repay', tpl: stored ? 'repayStored' : 'repayGive', roles: { actor: n.id, target: target.id }, vars: { item, target: target.name }, text: stored ? `${n.name} 쪽에서 ${target.name} 집 문 앞에 보답으로 ${item} 한 몫을 두고 갔다.` : `${n.name} 쪽에서 ${target.name}에게 보답으로 ${item} 한 몫을 건넸다.`,
     who: target.id === PLAYER_ID ? [n.id] : [n.id, target.id],
     houses: [B.indexOf(n.home), B.indexOf(target.home)], causeId: sourceId ?? null, witnessed,
   });

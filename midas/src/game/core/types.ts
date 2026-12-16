@@ -330,7 +330,12 @@ export interface NpcSpeech {
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 
-export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped';
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused'
+  // 상대 없는 기억 (감정 넓히기 1차, units/thoughts.ts NO_TARGET): 굶주림·식구나 가까운 사람의 죽음·냉골 밤·잔치에서 상을 탐
+  | 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken';
+
+/** 기억에 붙은 감정 (감정 넓히기). 저장된 기억에 없으면 종류의 기본 감정으로 읽는다 (units/thoughts.ts feelOf) */
+export type Feel = 'anger' | 'fear' | 'sorrow' | 'joy' | 'thanks' | 'sorry' | 'hurt' | 'relief';
 
 export interface Thought {
   targetId: number; // 주인공은 -1
@@ -339,6 +344,10 @@ export interface Thought {
   day: number;
   expires: number;
   causeId?: number;
+  /** 감정이 종류의 기본 감정과 다를 때만 남긴다 (같은 몸싸움도 겁 많은 사람에겐 두려움) */
+  feel?: Feel;
+  /** 이 기억이 이미 성향을 옮겼다 (units/traitShift.ts, 다음 단계 6) */
+  etched?: boolean;
 }
 
 export interface Npc {
@@ -467,8 +476,11 @@ export interface Npc {
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
+  shifts?: TraitShift[]; // 겪은 일로 옮겨 간 성향의 기록 (units/traitShift.ts, 다음 단계 6)
+  trBase?: Partial<Traits>; // 처음 옮겨 가기 전의 성향 값. 옮겨 갈 수 있는 한도의 기준
   injuredUntil?: number; // 몸싸움 부상으로 일할 수 없는 기한 (게임 분)
   injuryTreated?: boolean; // 이번 몸싸움 부상의 치료비를 냈는지
+  bandageUntil?: number; // 머리에 붕대를 감고 다니는 기한 (게임 분). 일손을 놓는 기간보다 며칠 더 남는 흔적 (units/body.ts markBandage)
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
   revengeSlanders?: Record<number, number>; // 원수 ID별로 앙갚음 삼아 험담한 횟수
@@ -869,8 +881,18 @@ export interface FarmAnimal {
   fedDay?: number;
 }
 
-export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile';
+export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile' | 'avoid';
 /** 잃은 몸 한 군데와 그렇게 된 사연 */
+/** 강한 기억 하나가 성향 하나를 옮긴 기록. 드워프의 핵심 기억처럼 어느 값이 몇에서 몇으로 갔는지 남긴다 */
+export interface TraitShift {
+  trait: TraitName;
+  from: number;
+  to: number;
+  day: number;
+  feel: Feel;
+  causeId?: number;
+}
+
 export interface Scar {
   part: string;
   day: number;
@@ -878,6 +900,9 @@ export interface Scar {
 }
 
 /** 마을 연대기 한 줄. causeId로 앞선 일과 이어져 원인 → 결과 사슬이 된다 */
+/** 연대기 역할: 한 쪽·상대·주선한 사람·얽힌 다른 사람 (village/chronicleText.ts) */
+export type ChronicleRole = 'actor' | 'target' | 'mediator' | 'partner';
+
 export interface ChronicleEntry {
   id: number;
   day: number;
@@ -886,6 +911,14 @@ export interface ChronicleEntry {
   who: number[];
   houses: number[];
   causeId?: number;
+  /** 사건 구조화(village/chronicleText.ts): 문장 틀 이름. 있으면 볼 때 roles·place를 틀에 끼운다. 없으면 text 그대로 */
+  tpl?: string;
+  /** 역할별 사람 id (주인공은 PLAYER_ID) */
+  roles?: Partial<Record<ChronicleRole, number>>;
+  /** 틀의 사람 아닌 빈칸(집 이름·물건·직업·부위 등)과, 기록할 때의 역할 이름(지도에서 빠진 사람을 위해) */
+  vars?: Record<string, string>;
+  /** 일이 난 곳의 이름 (rules/wayfinding placeLabelNear 등) */
+  place?: string;
   playerHeard?: { day: number; from?: number };
   playerWitnessed?: true;
   /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 아침 한마디가 이 일을 먼저 꺼낸다 (village/rumor.ts morningGossipFor) */

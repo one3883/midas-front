@@ -26,12 +26,13 @@ import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle, findPersonalCause, hungerCause } from './chronicle';
 import { awareOf } from './awareness';
-import { gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
+import { addThought, gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
 import { hasRemorseSince, rememberDebt, remorseStrength } from './debtMemory';
 import { privateParticipant } from './secrets';
+import { reopenOldWound } from './oldWounds';
 
 const MAX_EVENTS = 24;
 
@@ -478,6 +479,11 @@ export function placeLabelNear(x: number, y: number): string {
   return '마을 길목';
 }
 
+/** 지금 이 사람(주민 id 또는 주인공 PLAYER_ID)을 피해 비켜 서 있는 중인가 (village/socialDrama.ts maybeAvoid) */
+export function avoidingNow(n: Npc, otherId: number): boolean {
+  return n.dramaState?.kind === 'avoid' && n.dramaState.otherId === otherId && n.dramaState.until > G.mins;
+}
+
 export function canSocializeNow(n: Npc): boolean {
   if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
   if (isDowned(n.body)) return false; // 쓰러진 사람은 일과 이름(여관 모임 등)이 남아 있어도 어울리지 못한다
@@ -552,14 +558,14 @@ export function recordHouseholdHelp(home: Building, giverId: number, causeId: nu
 
 function recordNeighborAid(a: Npc, b: Npc, item: string) {
   const event = addChronicle({
-    kind: 'aid', text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
+    kind: 'aid', tpl: 'neighborAid', roles: { actor: a.id, target: b.id }, vars: { item }, text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)],
     witnessed: !P.gone && awareOf(a.x, a.y, 'sight') === 'seen',
   });
   recordHouseholdHelp(b.home, a.id, event.id);
 }
 
-function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
+export function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
   if (a.home === b.home || !a.home || !b.home) return false;
   const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
   if (!needHelp) return false;
@@ -650,6 +656,13 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaA: 0,
         deltaB: -4,
       });
+      // 굶던 날 거절당한 일은 약한 원한으로 남는다. 혼자로는 앙갚음 문턱(-22)에 못 미치고, 다른 일과 겹칠 때 무게가 된다.
+      // 연대기 줄이 없는 일이라 원인(causeId)은 두지 않는다. 난수를 쓰지 않는다
+      const [refused, days] = THOUGHT_VALUES.refused;
+      if (!privateParticipant(a.id) && !privateParticipant(b.id)) {
+        b.thoughts = addThought(b.thoughts ?? [], { targetId: a.id, kind: 'refused', strength: refused, day, expires: day + days });
+        reopenOldWound(b, { targetId: a.id, kind: 'refused', day }); // 예전에 당한 일이 기록에 있으면 함께 되살아난다
+      }
       showEncounter(b, a, place, 'refusal');
       return true;
     }
@@ -686,7 +699,8 @@ export function stepNpcSocial(t: number) {
     if (!partner || !partner.life) continue;
     if (
       (a.lastConflictDay === d && a.dramaState?.otherId === partner.id) ||
-      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id)
+      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id) ||
+      avoidingNow(a, partner.id) || avoidingNow(partner, a.id) // 방금 서로 비켜 간 사이는 잡담하지 않는다 (socialDrama.ts maybeAvoid)
     ) {
       continue;
     }
@@ -831,7 +845,7 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
   const homeIdx = B.indexOf(npc.home);
   const causeId = findPersonalCause(npc.id, homeIdx)?.id;
-  const entry = addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
+  const entry = addChronicle({ kind: 'twist', tpl: 'twist', roles: { actor: npc.id }, vars: { cause: causeText, actor: npc.name }, text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
   const copiedRels: Record<number, NpcRel> | undefined = life.rels
     ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
     : undefined;

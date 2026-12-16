@@ -35,6 +35,7 @@ import { npcAt } from '../units/occupancy';
 import { dialogKey, dialogOpen, say } from './choice';
 import { signAt, signFront, signNear } from '../rules/wayfinding';
 import { lockedShopDoor } from '../rules/shops';
+import { shopShut } from '../village/shopClosure';
 import { hourOf } from '../core/time';
 import { atCounter, counterReach, shopLockedNotice } from '../village/shops';
 import { readSign } from '../village/wayfinding';
@@ -44,6 +45,7 @@ import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, openBag, openCraft, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { toggleObserve } from './observe';
+import { devViewEnabled, openDevView } from './devView';
 import { unlockSfx } from './sfx';
 import { log } from './log';
 import { markMove, moveMark } from './moveMark';
@@ -163,7 +165,7 @@ export function autoWalkTick() {
   const h = hourOf();
   // 헤엄치는 중이면 물 위로도 길을 잡는다 (물가에서 누르면 낚시이므로 뭍에서는 물로 길을 잡지 않는다)
   const swimNow = tile[I(P.x, P.y)] === LAKE;
-  const walkable = (x: number, y: number) => (pass(x, y) || (swimNow && tile[I(x, y)] === LAKE)) && !lockedShopDoor(x, y, P.x, P.y, h);
+  const walkable = (x: number, y: number) => (pass(x, y) || (swimNow && tile[I(x, y)] === LAKE)) && !lockedShopDoor(x, y, P.x, P.y, h, shopShut);
   const warpAdj = (px: number, py: number, qx: number, qy: number) => {
     const wt = warpIn.get(I(px, py)) ?? warpOut.get(I(px, py));
     return !!wt && wt[0] === qx && wt[1] === qy;
@@ -181,7 +183,7 @@ export function autoWalkTick() {
     autoWalk.path = bfs(P.x, P.y, tx, ty, walkable) ?? [];
     if (!autoWalk.path.length) {
       // 문이 잠겨서 못 가는 거라면 그렇다고 알린다
-      const shut = (bfs(P.x, P.y, tx, ty, pass) ?? []).map((c) => lockedShopDoor(c % W, (c / W) | 0, P.x, P.y, h)).find((s) => s);
+      const shut = (bfs(P.x, P.y, tx, ty, pass) ?? []).map((c) => lockedShopDoor(c % W, (c / W) | 0, P.x, P.y, h, shopShut)).find((s) => s);
       if (shut) shopLockedNotice(shut);
     }
   }
@@ -599,5 +601,6 @@ export function setupInput(scene: Phaser.Scene) {
     else if (k === 'o') toggleObserve();
     else if (k === 'x') transformMenu();
     else if (k === 'v') toggleZoom();
+    else if (k === 'g' && devViewEnabled()) openDevView(); // 개발 서버에서만: 개발자 보기 (ui/devView.ts)
   });
 }

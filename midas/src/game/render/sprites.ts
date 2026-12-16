@@ -330,6 +330,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   }
   if (speech?.inPassing) return e('dots');
   if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
+  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '[임시] 비켜 감' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
   if (drama === 'apology' || drama === 'leaked') return e('sweat');
   if (drama === 'reconcile') return e('happy');
   if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };
@@ -370,6 +371,7 @@ export interface Anim {
   idleN: number; // 가만히 프레임 수
   walkN: number; // 걷기 프레임 수
   foot: number; // 프레임 안에서 발끝 y
+  top: number; // 프레임 안에서 머리 꼭대기 y (붕대 자리)
   cx: number; // 프레임 안에서 몸 가운데 x
   icon: HTMLCanvasElement; // 12×12 얼굴 (전투 순서 표시줄)
   /** 고개를 돌려 둘러보는 프레임을 뺀 가만히 프레임 (마주보고 이야기할 때 쓴다) */
@@ -388,7 +390,7 @@ function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
   const [icon, g] = canvas(12, 12);
   g.drawImage(idle, cx - 6, cy - 6, 12, 12, 0, 0, 12, 12);
   const idleN = Math.max(1, idle.width / FR);
-  return { idle, walk, idleN, walkN: Math.max(1, walk.width / FR), foot: bb[3], cx, icon, calm: calmFrames(idle, idleN) };
+  return { idle, walk, idleN, walkN: Math.max(1, walk.width / FR), foot: bb[3], top: bb[1], cx, icon, calm: calmFrames(idle, idleN) };
 }
 
 /**

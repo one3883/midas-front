@@ -7,6 +7,7 @@ import { H, I, W, indoor, pass, tile, warpIn, warpOut } from '../map/map';
 import { D8 } from '../map/path';
 import { DOOR, FLOOR, LAKE } from '../map/tiles';
 import { lockedShopDoor } from '../rules/shops';
+import { shopShut } from '../village/shopClosure';
 import { P } from '../player/player';
 
 /** 누른 칸: at = 누른 시각(ms), walking = 그 칸으로 걷는 중 */
@@ -33,7 +34,7 @@ function refresh() {
   const swimNow = tile[I(P.x, P.y)] === LAKE;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = I(x, y);
-    walk[i] = (pass(x, y) || (swimNow && tile[i] === LAKE)) && (tile[i] !== DOOR || !lockedShopDoor(x, y, P.x, P.y, h)) ? 1 : 0;
+    walk[i] = (pass(x, y) || (swimNow && tile[i] === LAKE)) && (tile[i] !== DOOR || !lockedShopDoor(x, y, P.x, P.y, h, shopShut)) ? 1 : 0;
   }
   // map/path.ts canStep과 같은 규칙을 배열로: 대각선은 양옆 두 칸이 다 열려 있어야 하고, 문 아닌 곳으로 실내·실외를 건너뛰지 못한다
   const q = [I(P.x, P.y)];

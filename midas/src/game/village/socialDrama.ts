@@ -4,25 +4,26 @@
 // - 모든 판정·선택은 순수 해시 hash01(...)로만 수행한다 (eventRandom/Math.random 미사용).
 // - 프레임식(advanceClock)과 일괄(stepWorld --verify) 실행에서 항상 같은 결과를 보장한다.
 
-import { J } from '../core/korean';
+import { fill, J } from '../core/korean';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Confront, Npc, ThoughtKind, VillageSecret } from '../core/types';
-import { B, I, OUTDOOR_H, bidA, innH, insideTownWalls } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, innH, insideTownWalls, pass } from '../map/map';
 import { bfs, cheb } from '../map/path';
-import { P } from '../player/player';
+import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
-import { isInjured } from '../units/body';
+import { BANDAGE_EXTRA_DAYS, isInjured, markBandage } from '../units/body';
 import { addThought, gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
 import {
   addLifeEvent,
   addLifeTie,
+  avoidingNow,
   canSocializeNow,
   ensureLifeRecords,
   ensureNpcRel,
@@ -36,6 +37,8 @@ import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, privateParticipant, reportSecretToCaptain, secretHouseLabel } from './secrets';
 import { canContinueRepayment, deliverRepayment, planRepayment, stepPlayerRepayment } from './repay';
 import { rememberAcceptedGesture, rememberDebt, rememberTracedSlander, remorseStrength } from './debtMemory';
+import { chronicleById } from './chronicleStore';
+import { reopenOldWound } from './oldWounds';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
   if (n.dramaTraumaDay !== d) {
@@ -55,13 +58,16 @@ function nonLethalHit(n: Npc, dmg: number) {
 }
 
 function remember(n: Npc, target: Npc, kind: ThoughtKind, day: number, causeId?: number, strength = THOUGHT_VALUES[kind][0]) {
-  n.thoughts = addThought(n.thoughts ?? [], { targetId: target.id, kind, strength, day, expires: day + THOUGHT_VALUES[kind][1], causeId });
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: target.id, kind, strength, day, expires: day + THOUGHT_VALUES[kind][1], causeId }, n);
+  // 기록에 남은 옛일이 함께 되살아난다 (village/oldWounds.ts). 비밀을 가진 사람은 새 기억으로 드러내지 않는다
+  if (!privateParticipant(n.id) && !privateParticipant(target.id)) reopenOldWound(n, { targetId: target.id, kind, day });
 }
 
 function recordBrawlInjury(n: Npc, opponent: Npc, brawlId: number, afraid: boolean) {
   n.injuredUntil = Math.max(n.injuredUntil ?? 0, (dayOf() + 2) * 1440 + 6 * 60);
+  markBandage(n, n.injuredUntil + BANDAGE_EXTRA_DAYS * 1440);
   delete n.injuryTreated;
-  const injury = addChronicle({ kind: 'injury', text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
+  const injury = addChronicle({ kind: 'injury', tpl: 'injury', roles: { actor: n.id }, text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
   remember(n, opponent, 'injury', injury.day, injury.id);
   if (afraid) remember(n, opponent, 'fear', injury.day, injury.id);
 }
@@ -266,7 +272,7 @@ function playConflict(
     });
     actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
     target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
-    const brawl = addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], witnessed: !P.gone && awareness === 'seen' });
+    const brawl = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: actor.id, target: target.id }, place, text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], witnessed: !P.gone && awareness === 'seen' });
     brawlRumor.chronicleId = brawl.id;
     if (awareness === 'heard' && !brawl.playerWitnessed) brawl.playerNoise = d; // 소리만 들었다: 이튿날 아침 한마디가 먼저 꺼낸다
     actor.dramaState.causeId = brawl.id;
@@ -437,11 +443,82 @@ export function stepSocialDrama(t: number) {
 
     // 3) 원수·분노·악성 소문에 따른 시비·편들기
     const res = maybeConflictInEncounter(a, partner, place, d);
-    if (res) {
+    // 4) 시비가 나지 않았어도 원한이 깊거나 겁이 나면 길을 비켜 간다 (6단계 2b)
+    if (res || maybeAvoid(a, partner, d)) {
       busy.add(a.id);
       busy.add(partner.id);
     }
   }
+  // 주인공에게 원한이나 겁이 있는 사람은 주인공이 다가와도 비켜 간다 (village/playerGrudge.ts가 남긴 기억)
+  if (!P.gone && !pMonster()) {
+    for (const n of pool) if (!busy.has(n.id) && cheb(n, P) <= 2 && bidA[I(n.x, n.y)] === bidA[I(P.x, P.y)]) avoidPlayer(n, d);
+  }
+}
+
+// ───────── 6단계 2b: 원한 있는 두 사람이 길에서 비켜 감 ─────────
+// 시비로 번지지 않은 만남에서, 상대를 향한 기억 합이 앙갚음 문턱 이하이거나 겁이 앙갚음을 막는 만큼 있으면
+// 한 칸 비켜서서 등을 돌린다. 30분 동안 "비켜 감" 표시가 뜨고, 그동안 둘은 잡담을 하지 않는다(lifeStories.ts stepNpcSocial).
+// 기억(원한·겁)만 읽는다. 판단과 비켜설 칸 고르기에 난수를 쓰지 않는다.
+
+const AVOID_MINS = 30;
+
+/** n이 상대(주민 또는 주인공 PLAYER_ID)를 피하고 싶은가: 원한 합이 앙갚음 문턱 이하이거나 겁이 앙갚음을 막는 만큼 있다 */
+export function wantsToAvoid(n: Npc, otherId: number, d = dayOf()): boolean {
+  if (!n.thoughts?.length) return false;
+  const f = thoughtsAbout(n.thoughts, otherId, d);
+  return f.fear >= REVENGE_FEAR || f.sum <= REVENGE_THRESHOLD;
+}
+
+/** 피할 상대에게서 가장 멀어지는 옆 칸으로 한 걸음 비켜서고 등을 돌린다. 같은 방 안, 다른 사람이 없는 칸만. 칸이 없으면 등만 돌린다 */
+function stepAside(n: Npc, from: { x: number; y: number }) {
+  const room = bidA[I(n.x, n.y)];
+  let best: [number, number] | undefined;
+  let bestDist = cheb(n, from);
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const x = n.x + dx;
+    const y = n.y + dy;
+    if (x < 0 || x >= W || !pass(x, y) || bidA[I(x, y)] !== room) continue;
+    if (G.npcs.some((m) => m.x === x && m.y === y) || (P.x === x && P.y === y)) continue;
+    const dist = cheb({ x, y }, from);
+    if (dist > bestDist) {
+      best = [x, y];
+      bestDist = dist;
+    }
+  }
+  if (best) [n.x, n.y] = best;
+  n.path = [];
+  n.facing = [Math.sign(n.x - from.x), Math.sign(n.y - from.y)];
+}
+
+function startAvoid(n: Npc, otherId: number, from: { x: number; y: number }, d: number) {
+  const grudge = thoughtsAbout(n.thoughts ?? [], otherId, d).grudge;
+  stepAside(n, from);
+  n.dramaState = { kind: 'avoid', otherId, until: G.mins + AVOID_MINS, causeId: grudge?.causeId };
+}
+
+/** 두 주민이 마주쳤을 때. 비켜 갔으면 true */
+function maybeAvoid(a: Npc, b: Npc, d: number): boolean {
+  if (!a.life || !b.life || a.home === b.home) return false;
+  if ([a, b].some((x) => x.dramaState && x.dramaState.until > G.mins)) return false; // 방금 다른 일을 겪는 중이면 그 일이 먼저 보인다
+  const aWants = wantsToAvoid(a, b.id, d);
+  const bWants = wantsToAvoid(b, a.id, d);
+  if (!aWants && !bWants) return false;
+  // 둘 다 피하고 싶으면 둘 다 비켜선다. 한쪽만이면 그 사람만
+  if (aWants) startAvoid(a, b.id, b, d);
+  if (bWants) startAvoid(b, a.id, a, d);
+  if (playerSees(a)) {
+    const [mover, other] = aWants ? [a, b] : [b, a];
+    log(fill('[임시] {a:이/가} {b:을/를} 보고 길을 비켜 간다.', { a: who(mover), b: who(other) }));
+  }
+  return true;
+}
+
+/** 주인공에게 원한이나 겁이 있는 사람이 곁에 온 주인공을 피한다 */
+function avoidPlayer(n: Npc, d: number) {
+  if (!n.life || n.home === P.home || avoidingNow(n, PLAYER_ID) || (n.dramaState && n.dramaState.until > G.mins)) return;
+  if (!wantsToAvoid(n, PLAYER_ID, d)) return;
+  startAvoid(n, PLAYER_ID, P, d);
+  log(fill('[임시] {a:이/가} 나를 보더니 길을 비켜 간다.', { a: who(n) }));
 }
 
 // ───────── 2단계 창발: 집안 편가르기 · 왜곡 소문 역추적 · 질투와 삼각관계 ─────────
@@ -488,7 +565,7 @@ function feudSpreads(actor: Npc, target: Npc, d: number, amount: number, brawlId
   }
   const hn = (n: Npc) => n.home?.householdLabel ?? n.home?.name ?? '어느 집';
   if (sworn) {
-    addChronicle({ kind: 'feud', text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], causeId: brawlId });
+    addChronicle({ kind: 'feud', tpl: 'feud', roles: { actor: actor.id, target: target.id }, vars: { actorHouse: hn(actor), targetHouse: hn(target) }, text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], causeId: brawlId });
   }
   if ((actor.home === P.home || target.home === P.home || awareOf(actor.x, actor.y, 'sight') || awareOf(target.x, target.y, 'sight')) &&
       hash01(actor.id, target.id, d + 503) < 0.5) {
@@ -534,15 +611,15 @@ export function tipOffDistortedRumors(d = dayOf()) {
  * 상대가 누구네 집 안에 있으면 쳐들어가지 않고 기다린다 (바깥·여관·같은 건물이면 간다).
  * 상대가 성 밖 야외에 있어도 기다린다. 따지려고 성문 밖까지 쫓아 나가지 않는다 (이미 성 밖에 있는 사람은 그대로 간다)
  */
-function reachable(n: Npc, target: Npc): boolean {
-  const outsideWalls = (u: Npc) => u.y < OUTDOOR_H && bidA[I(u.x, u.y)] < 0 && !insideTownWalls(u.x, u.y);
+function reachable(n: Npc, target: { x: number; y: number }): boolean {
+  const outsideWalls = (u: { x: number; y: number }) => u.y < OUTDOOR_H && bidA[I(u.x, u.y)] < 0 && !insideTownWalls(u.x, u.y);
   if (outsideWalls(target) && !outsideWalls(n)) return false;
   const tb = bidA[I(target.x, target.y)];
   return tb < 0 || tb === bidA[I(n.x, n.y)] || B[tb] === innH;
 }
 
-const APOLOGY_THRESHOLD = 25;
-const REFUSE_APOLOGY = -60;
+export const APOLOGY_THRESHOLD = 25;
+export const REFUSE_APOLOGY = -60;
 const FIGHT_APOLOGY_STRENGTH = 56;
 
 function apologyImpulse(n: Npc, target: Npc, day: number): boolean {
@@ -559,6 +636,8 @@ function resolveFightApology(a: Npc, b: Npc, d: number, causeId?: number | null)
   const witnessed = !P.gone && (awareOf(a.x, a.y, 'sight') === 'seen' || awareOf(b.x, b.y, 'sight') === 'seen');
   const event = addChronicle({
     kind: accepted ? 'apology' : 'apologyRejected',
+    tpl: accepted ? 'fightApology' : 'fightApologyRejected',
+    roles: { actor: a.id, target: b.id },
     text: accepted ? `${a.name} 쪽의 사과를 ${b.name} 쪽에서 받아들였다.` : `${a.name} 쪽이 내민 사과를 ${b.name} 쪽에서 물리쳤다.`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], causeId: causeId ?? null, witnessed,
   });
@@ -615,7 +694,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
   if (!c) return false;
   const target = npcById(c.targetId);
   const repay = c.why === 'repay';
-  const toPlayer = repay && c.targetId === PLAYER_ID;
+  const toPlayer = c.targetId === PLAYER_ID && (repay || c.why === 'revenge');
   const h = hourOf();
   if ((!target && !toPlayer) || G.mins > c.until || (repay && !canContinueRepayment(n, c.targetId)) ||
       (c.why === 'apologize' && (!target || !apologyImpulse(n, target, dayOf())))) {
@@ -635,7 +714,7 @@ export function stepConfront(n: Npc, stepTo: (npc: Npc, cell: number) => void): 
     }
     return false;
   }
-  if (toPlayer) return stepPlayerRepayment(n, stepTo);
+  if (toPlayer) return repay ? stepPlayerRepayment(n, stepTo) : stepPlayerRevenge(n, c, stepTo);
   if (!target || !canSocializeNow(target) || !reachable(n, target)) return false; // 상대가 자거나 집 안이면 하던 일을 하며 기다린다
   if (cheb(n, target) <= 1 && bidA[I(n.x, n.y)] === bidA[I(target.x, target.y)]) {
     n.confront = undefined;
@@ -700,7 +779,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
         r.t = `${a.name} 이야기는 ${J(b.name, '이', '가')} 부풀린 헛소문이었대. 사과까지 했다더라.`;
         delete r.chronicleId;
       }
-      const apology = addChronicle({ kind: 'apology', text: `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`, who: [a.id, b.id], witnessed: playerSees(a) });
+      const apology = addChronicle({ kind: 'apology', tpl: 'rumorApology', roles: { actor: b.id, target: a.id }, text: `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`, who: [a.id, b.id], witnessed: playerSees(a) });
       a.dramaState.causeId = apology.id;
       b.dramaState.causeId = apology.id;
       remember(a, b, 'apology', d, apology.id);
@@ -768,7 +847,7 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
     jealous.life.romance.stage = '결별';
     addLifeEvent(x, `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 거는 걸 보고 마음이 식어 헤어졌다.`, 'romance', d);
     addLifeEvent(jealous, `${rival.name} 일로 다투다 ${J(x.name, '과', '와')} 헤어졌다.`, 'romance', d);
-    addChronicle({ kind: 'breakup', text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${J(x.name, '과', '와')} 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
+    addChronicle({ kind: 'breakup', tpl: 'breakup', roles: { actor: jealous.id, target: rival.id, partner: x.id }, text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${J(x.name, '과', '와')} 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
     shiftRel(jealous, rival, -12, `${rival.name} 때문에 ${J(x.name, '과', '와')} 헤어졌다.`);
     addDramaTrauma(jealous, 6, d);
     if (rival.life && rival.life.romance.partnerId === undefined && getNpcRelScore(rival, x.id) >= 40) {
@@ -791,8 +870,8 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
 // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 둘을 불러 앉혀 원한을 풀어 주기도 한다. 판정은 hash01만 쓴다.
 
 const REVENGE_COOLDOWN = 3; // 한 번 앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않는다
-const REVENGE_THRESHOLD = -22;
-const REVENGE_FEAR = 20;
+export const REVENGE_THRESHOLD = -22;
+export const REVENGE_FEAR = 20;
 
 type RevengeObservation =
   | { kind: 'slander' | 'confront'; actorId: number; targetId: number; causeId?: number; fromKin: boolean }
@@ -825,7 +904,15 @@ export function stepRevenge(d = dayOf()): number {
       return feelings.fear < REVENGE_FEAR ? [{ target, ...feelings }] : [];
     });
     const choice = candidates.sort((a, b) => a.sum - b.sum || a.target.id - b.target.id)[0];
-    const passes = (target: Npc) => hash01(n.id, target.id, d * 24 + hourOf() + 601) < 0.45;
+    const passes = (target: { id: number }) => hash01(n.id, target.id, d * 24 + hourOf() + 601) < 0.45;
+    // 주인공도 같은 문턱으로 후보가 된다 (village/playerGrudge.ts가 남긴 기억). 원한이 가장 깊은 상대가 주인공이면 주인공에게 간다
+    const atPlayer = canTargetPlayer(n) ? thoughtsAbout(thoughts, PLAYER_ID, d) : undefined;
+    if (atPlayer && atPlayer.fear < REVENGE_FEAR && atPlayer.sum <= REVENGE_THRESHOLD && (!choice || atPlayer.sum <= choice.sum)) {
+      if (!passes({ id: PLAYER_ID })) continue;
+      revengeOnPlayer(n, atPlayer.grudge?.causeId, d);
+      acted++;
+      continue;
+    }
     if (revengeObserver.record) {
       // 같은 조건과 해시에서 사과·화해만 뺐을 때, 원래 선택됐을 상대를 다시 고른다.
       const without = [...candidates].sort((a, b) => (a.sum - a.repair) - (b.sum - b.repair) || a.target.id - b.target.id)[0];
@@ -861,11 +948,96 @@ export function stepRevenge(d = dayOf()): number {
   return acted;
 }
 
+/** 주인공을 앙갚음 상대로 삼을 수 있나: 마을에 사람 모습으로 있고, 중범죄 수배로 이미 쫓기는 중이 아니다 */
+function canTargetPlayer(n: Npc): boolean {
+  return !P.gone && !pMonster() && P.story === 'free' && n.home !== P.home && (P.wantedLevel ?? 0) < 2;
+}
+
+function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength: THOUGHT_VALUES[kind][0], day, expires: day + THOUGHT_VALUES[kind][1], causeId }, n);
+  if (!privateParticipant(n.id)) reopenOldWound(n, { targetId: PLAYER_ID, kind, day });
+}
+
+/** 주인공에게 앙갚음: 주민끼리와 같은 규칙으로 뒤에서 험담하거나(주인공이 엿들을 수 있다) 찾아가 따진다. 주먹질까지는 가지 않는다 */
+function revengeOnPlayer(n: Npc, causeId: number | undefined, d: number) {
+  n.revengeDay = d;
+  const slanders = n.revengeSlanders?.[PLAYER_ID] ?? 0;
+  if (slanders < 2 && (n.tr.자기보호 >= 55 || hash01(n.id, PLAYER_ID, d + 607) < 0.35)) {
+    const line = SLANDERS[Math.floor(hash01(n.id, PLAYER_ID, d + 613) * SLANDERS.length)](P.name);
+    emitSlander(n, { id: PLAYER_ID, name: P.name, home: P.home }, line, d);
+    rememberPlayer(n, 'revengeDone', d);
+    (n.revengeSlanders ??= {})[PLAYER_ID] = slanders + 1;
+    addNpcLog(n, `원수 ${P.name}에 대한 험한 말을 뒤에서 퍼뜨렸다`);
+    n.speech = { kind: 'event', text: line, until: G.mins + 30 };
+    if (playerSees(n)) log(`${J(who(n), '이', '가')} 목소리를 낮춰 ${P.name} 이야기를 한다.`);
+    return;
+  }
+  if (n.revengeSlanders) delete n.revengeSlanders[PLAYER_ID];
+  n.confront = { targetId: PLAYER_ID, why: 'revenge', hops: 0, until: (d + 1) * 1440 + 21 * 60, causeId: causeId ?? null };
+  n.speech = { kind: 'event', text: `${P.name}… 오늘은 끝을 봐야겠다.`, until: G.mins + 30 };
+  addNpcLog(n, `원수 ${P.name}을 찾아 나섰다`);
+  if (playerSees(n)) log(`${J(who(n), '이', '가')} 굳은 얼굴로 ${P.name}을 찾아 나선다.`);
+}
+
+/** 주인공을 찾아가는 한 걸음. 주인공이 남의 집이나 제 집 안, 성 밖에 있으면 하던 일을 하며 기다린다 */
+function stepPlayerRevenge(n: Npc, c: Confront, stepTo: (npc: Npc, cell: number) => void): boolean {
+  if (!canTargetPlayer(n)) {
+    n.confront = undefined;
+    if (n.key === 'confront') {
+      n.key = null;
+      n.path = [];
+    }
+    return false;
+  }
+  if (!reachable(n, P)) return false;
+  if (cheb(n, P) <= 1 && bidA[I(n.x, n.y)] === bidA[I(P.x, P.y)]) {
+    n.confront = undefined;
+    n.path = [];
+    n.key = null;
+    resolvePlayerRevenge(n, c);
+    return true;
+  }
+  n.key = 'confront';
+  n.label = `${P.name}을 찾아간다`;
+  if (!n.path.length || G.tick % 4 === 0) {
+    const pth = bfs(n.x, n.y, P.x, P.y) ?? [];
+    pth.pop();
+    n.path = pth;
+  }
+  if (!n.path.length) return false;
+  stepTo(n, n.path.shift()!);
+  return true;
+}
+
+/** 앙갚음하러 온 사람이 주인공 앞에 섰다. 주인공 일이라 늘 본 것으로 남는다 */
+function resolvePlayerRevenge(n: Npc, c: Confront) {
+  const d = dayOf();
+  const place = placeLabelNear(n.x, n.y);
+  const revenge = addChronicle({
+    kind: 'revenge',
+    tpl: 'revenge',
+    roles: { actor: n.id, target: PLAYER_ID },
+    place,
+    text: `${J(n.name, '이', '가')} 묵은 원한으로 ${place}에서 ${J(P.name, '을', '를')} 찾아갔다.`,
+    who: [n.id],
+    houses: [B.indexOf(n.home)],
+    causeId: c.causeId ?? undefined,
+    witnessed: true,
+  });
+  rememberPlayer(n, 'revengeDone', d, revenge.id);
+  n.speech = { kind: 'event', text: '지난 일, 잊은 줄 알았냐.', until: G.mins + 30 };
+  addNpcLog(n, `${place}에서 ${P.name}에게 지난 일을 따졌다`);
+  log(revenge.text);
+}
+
 /** 앙갚음하러 간 사람이 원수와 마주쳤을 때 */
 function resolveRevenge(a: Npc, b: Npc, place: string, d: number, c: Confront) {
   const causeId = c.causeId === undefined ? findRecentDispute(['feud', 'brawl'], a, b.id)?.id : c.causeId;
   const revenge = addChronicle({
     kind: 'revenge',
+    tpl: 'revenge',
+    roles: { actor: a.id, target: b.id },
+    place,
     text: `${J(a.name, '이', '가')} 묵은 원한으로 ${place}에서 ${J(b.name, '을', '를')} 찾아갔다.`,
     who: [a.id, b.id],
     houses: [B.indexOf(a.home), B.indexOf(b.home)],
@@ -873,7 +1045,7 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number, c: Confront) {
   });
   remember(a, b, 'revengeDone', d, revenge.id);
   if (revengeObserver.record) {
-    const source = G.chronicle.find((entry) => entry.id === causeId);
+    const source = chronicleById(causeId ?? undefined);
     revengeObserver.record({ kind: 'confront', actorId: a.id, targetId: b.id, causeId: causeId ?? undefined,
       fromKin: source?.kind === 'brawl' && !source.who.includes(a.id) });
   }
@@ -956,6 +1128,8 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   addLifeEvent(m, `${J(a.name, '과', '와')} ${b.name} 사이의 원한을 풀어 주려 두 사람을 불러 앉혔다.`, 'reconcile', d);
   const peace = addChronicle({
     kind: 'reconcile',
+    tpl: freed ? 'reconcile' : 'reconcileUneasy',
+    roles: { actor: a.id, target: b.id, mediator: m.id },
     text: freed
       ? `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 원한을 풀었다.`
       : `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`,

@@ -6,7 +6,8 @@ import { rpick } from '../core/random';
 import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { I, bidA } from '../map/map';
+import { B, I, bidA, generalStore } from '../map/map';
+import { shopShut, shutNote } from './shopClosure';
 import { hoursText, isOpenAt, shopNamed, shopOf, type Shop } from '../rules/shops';
 import type { Signpost } from '../rules/wayfinding';
 import { say } from '../ui/choice';
@@ -21,7 +22,8 @@ export function readHoursSign(s: Signpost) {
     say('영업시간 팻말', '글자가 지워져 읽을 수 없다.');
     return;
   }
-  const now = isOpenAt(shop, hourOf()) ? '지금은 문을 열어 둘 시간이다.' : '지금은 문을 닫은 시간이다.';
+  const b = B.find((k) => k.name === shop.name);
+  const now = !isOpenAt(shop, hourOf()) ? '지금은 문을 닫은 시간이다.' : b && shopShut(b) ? shutNote(b) : '지금은 문을 열어 둘 시간이다.';
   say('영업시간 팻말', `「${shop.name}」\n${hoursText(shop)}.${shop.note ? `\n${shop.note}` : ''}\n\n${now}`);
 }
 
@@ -33,6 +35,12 @@ let visit = { id: -1, seen: -999 };
 export function shopLockedNotice(s: Shop) {
   if (lockedNotice.shop === s.name && G.mins - lockedNotice.at < 30) return;
   lockedNotice = { shop: s.name, at: G.mins };
+  // 영업시간인데 잠겼으면 일손이 없어 닫은 날이다 (village/shopClosure.ts)
+  const b = B.find((k) => k.name === s.name);
+  if (isOpenAt(s, hourOf()) && b && shopShut(b)) {
+    log(`${s.name} 문이 잠겨 있다. ${shutNote(b)}`);
+    return;
+  }
   log(`${s.name} 문이 잠겨 있다. 문 곁 팻말: ${hoursText(s)}.`);
 }
 
@@ -49,7 +57,8 @@ export function atCounter(n: Npc) {
   const isStoreStaff = n.home.name === '잡화점' || (n.job === '상인' && !!n.shift);
   if (!isStoreStaff || n.key === 'sleep' || n.fugitive) return false;
   const shop = shopNamed('잡화점');
-  return !!shop && isOpenAt(shop, hourOf());
+  // 식구가 모두 다쳐 닫은 날(village/shopClosure.ts)은 길에서 만나도 팔지 않는다
+  return !!shop && isOpenAt(shop, hourOf()) && !shopShut(generalStore);
 }
 
 /**
@@ -78,7 +87,7 @@ export function shopVisit(b: Building, staff: Npc[]): 'welcome' | 'closed' | nul
   const fresh = visit.id !== b.id || G.mins - visit.seen > 4; // 방금 들어왔다 (2분 한 턴마다 불린다)
   visit = { id: b.id, seen: G.mins };
   const awake = staff.filter((n) => n.key !== 'sleep');
-  if (isOpenAt(shop, hourOf())) {
+  if (isOpenAt(shop, hourOf()) && !shopShut(b)) {
     const host = awake.find((n) => n.key === 'shop') ?? awake[0];
     if (fresh && host) log(`${who(host)}: “${rpick(WELCOME)}”`);
     return 'welcome';

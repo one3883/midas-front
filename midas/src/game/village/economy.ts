@@ -8,6 +8,7 @@ import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
+import { addThought, rememberAlone, THOUGHT_VALUES } from '../units/thoughts';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
 import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
 import { FLOOR } from '../map/tiles';
@@ -39,12 +40,13 @@ import { eatDinnerWithGifts } from './gifts';
 import { noteRecent } from './recent';
 import { addChronicle, findHouseChronicle, findTheftCause, recentSameKind } from './chronicle';
 import { emitDoorstepRumor, emitWitnessedRumor, rumor } from './rumor';
-import { createSecret } from './secrets';
+import { createSecret, privateParticipant } from './secrets';
 import { rememberDebt, remorseStrength } from './debtMemory';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { CROPS } from '../map/crops';
 import { awareOf } from './awareness';
 import { transferMoney } from './tradeEconomy';
+import { reopenOldWound } from './oldWounds';
 
 export const INJURY_FEE = 2;
 
@@ -165,19 +167,23 @@ export function settle() {
       h.noStone = true;
       h.coldNights = (h.coldNights || 0) + 1;
       if (h.coldNights === 1) {
-        addChronicle({ kind: 'noStone', text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [homeIdx], causeId: findHouseChronicle(homeIdx, 'injury')?.id });
+        const cold = addChronicle({ kind: 'noStone', tpl: 'noStone', vars: { house: houseName(h) }, text: `${houseName(h)} 집이 보온석 값을 못 내 냉골에서 밤을 났다.`, who: fam.map((m) => m.id), houses: [homeIdx], causeId: findHouseChronicle(homeIdx, 'injury')?.id });
+        for (const m of fam) rememberAlone(m, 'cold', d, cold.id); // 상대 없는 기억 (감정 넓히기)
       }
     }
 
     if (h.hunger >= 2 && h.hungerSince === undefined) {
       h.hungerSince = d;
-      addChronicle({
+      const hungry = addChronicle({
         kind: 'hunger',
+        tpl: 'hunger',
+        vars: { house: houseName(h) },
         text: `${houseName(h)} 집 곳간이 비어 식구들이 끼니를 굶었다.`,
         who: fam.map((m) => m.id),
         houses: [homeIdx],
         causeId: findHouseChronicle(homeIdx, 'injury', 'noStone')?.id,
       });
+      for (const m of fam) rememberAlone(m, 'hunger', d, hungry.id); // 상대 없는 기억 (감정 넓히기)
     }
 
     // 굶주림·겨울 보온석 체납은 식구의 트라우마를 쌓고, 넉넉하고 따뜻하면 조금씩 누그러진다
@@ -302,6 +308,9 @@ export function finishTransform(a: Npc) {
   const homeIdx = B.indexOf(a.home);
   const bodyEntry = !recentSameKind(BODY_GIVEN, homeIdx) ? addChronicle({
     kind: tf.isEarth ? 'stoneHand' : 'armSold',
+    tpl: tf.isEarth ? 'stoneHand' : 'armSold',
+    roles: { actor: a.id },
+    vars: { mat: a.mat },
     text: tf.isEarth
       ? `${J(a.name, '이', '가')} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.`
       : `${J(a.name, '이', '가')} 식구를 먹이려고 ${J(a.mat, '으로', '로')} 굳힌 왼팔을 잘라 40닢에 팔았다.`,
@@ -410,15 +419,27 @@ function catchThief(n: Npc, v: Building | undefined) {
   const homeIdx = B.indexOf(n.home);
   const caught = addChronicle({
     kind: 'theft',
+    tpl: v ? 'theftAt' : 'theft',
+    roles: { actor: n.id },
+    vars: v ? { house: houseName(v) } : undefined,
     text: `${J(n.name, '이', '가')} ${v ? houseName(v) + ' 집에서 ' : ''}도둑질하다 붙잡혔다.`,
     who: [n.id],
     houses: [homeIdx, v ? B.indexOf(v) : -1],
     causeId: findTheftCause(homeIdx)?.id,
   });
+  // 고함만 들었으면 연대기 창에 이름 없이 남고, 이튿날 아침 한마디가 먼저 꺼낸다 (몸싸움과 같다, village/chronicleText.ts)
+  if (awareness === 'heard' && !caught.playerWitnessed) caught.playerNoise = dayOf();
   if (v) {
     for (const victim of family(v)) {
       const strength = remorseStrength(n, victim, caught.day);
       if (strength) rememberDebt(n, victim.id, 'remorse', caught.day, caught.id, strength, 'theft');
+      // 털릴 뻔한 집 식구는 붙잡힌 도둑을 기억한다 (주인공이 들킨 도둑질과 같은 털림 기억, village/playerGrudge.ts).
+      // 앙갚음·비켜 감·말 걸기 첫마디·기분 카드가 이 기억을 읽는다. 난수를 쓰지 않는다.
+      // 비밀을 가진 도둑(도둑 무리 등)은 뉘우침과 같이 새 기억으로 드러내지 않는다 (debtMemory.ts remorseStrength)
+      if (privateParticipant(n.id) || privateParticipant(victim.id)) continue;
+      const [robbed, days] = THOUGHT_VALUES.robbed;
+      victim.thoughts = addThought(victim.thoughts ?? [], { targetId: n.id, kind: 'robbed', strength: robbed, day: caught.day, expires: caught.day + days, causeId: caught.id }, victim);
+      reopenOldWound(victim, { targetId: n.id, kind: 'robbed', day: caught.day });
     }
   }
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx, caught.id);
@@ -556,7 +577,7 @@ function storeAtHomeSpot(n: Npc, v: Building, th: NonNullable<Npc['theft']>) {
       th.source === 'chest' ? 'chest' : th.source === 'hidden' ? 'hidden' : 'pantry';
     v.robbedLog = [...(v.robbedLog ?? []), { day: dayOf(), what, spot }].slice(-5);
     // 피해 사실만 공개한다. 범인과 범인의 집안 형편은 적발 전에는 알려지지 않는다.
-    lossId = addChronicle({ kind: 'theftLoss', text: `밤사이 ${houseName(v)} 집(${v.name})에서 훔쳐 간 흔적이 남았다.`, houses: [victimIdx] }).id;
+    lossId = addChronicle({ kind: 'theftLoss', tpl: 'theftLoss', vars: { house: houseName(v), building: v.name }, text: `밤사이 ${houseName(v)} 집(${v.name})에서 훔쳐 간 흔적이 남았다.`, houses: [victimIdx] }).id;
     leaveAftermath(...outsideOf(v), 'crate'); // 아침에 문 앞에 뒤집힌 상자와 쏟아진 짐이 남는다
   }
   if (th.goodId && th.qty) {
@@ -825,12 +846,17 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   );
   const fam = family(h);
   const awareness = h === P.home ? 'seen' : awareOf(a.x, a.y, 'sound');
-  for (const mem of fam) addTrauma(mem, 30, 'twisted', a.name);
+  for (const mem of fam) {
+    addTrauma(mem, 30, 'twisted', a.name);
+    rememberAlone(mem, 'grief', dayOf(), twist?.id); // 식구를 잃은 슬픔 (죽음과 같은 기억, 다음 단계 7)
+  }
   if (isTantrum) {
     const placeBid = B.indexOf(brokeAtHome ? h : innH);
     for (const witness of G.npcs) {
       if (witness.home === h) continue; // 식구는 위에서 이미 더 크게 받았다
-      if (bidA[I(witness.x, witness.y)] === placeBid || cheb(witness, f) <= 4) addTrauma(witness, 20, 'twistSeen', a.name);
+      if (bidA[I(witness.x, witness.y)] !== placeBid && cheb(witness, f) > 4) continue;
+      addTrauma(witness, 20, 'twistSeen', a.name);
+      rememberAlone(witness, 'shaken', dayOf(), twist?.id); // 눈앞의 뒤틀림 (다음 단계 7 상태 전염)
     }
     if (awareness === 'seen') {
       log(`${placeName}에서 고함 소리와 함께 비명이 터진다! ${J(a.name, '이', '가')} 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓쳐 그 자리에서 뒤틀려 버렸다!`);

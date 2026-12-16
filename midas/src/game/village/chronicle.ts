@@ -14,7 +14,11 @@ import { P } from '../player/player';
 import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
+import { shiftWord } from '../units/traitShift';
 import { awareOf } from './awareness';
+import { entryText, knowsByName, playerEntryText, relationBetween, roleNames } from './chronicleText';
+import { allChronicle, archiveShifted, chronicleById } from './chronicleStore';
+import { storyTitle, villageStories } from './stories';
 
 const MAX_ENTRIES = 240;
 /** 며칠 안의 일까지 원인으로 잇는가 */
@@ -69,7 +73,7 @@ function hearFromHousehold(entry: ChronicleEntry, teller: Npc | undefined) {
  * 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다.
  * witnessed를 주지 않으면 얽힌 사람이 주인공 눈에 보이는지로 정한다(playerSaw). 호출부가 더 엄격하게 정했으면 그 값을 쓴다.
  */
-export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[] }): ChronicleEntry {
+export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[]; tpl?: string; roles?: ChronicleEntry['roles']; place?: string; vars?: Record<string, string> }): ChronicleEntry {
   const d = dayOf();
   const witnessed = e.witnessed ?? playerSaw(e.who ?? [], e.at ?? []);
   const sameCauseRequired = e.kind === 'injury' || (e.causeId !== undefined && (e.kind === 'apology' || e.kind === 'apologyRejected'));
@@ -88,14 +92,25 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
     ? findRecentChronicle([], (prev) => who.filter((id) => prev.who.includes(id)).length >= 2, LINK_DAYS)?.id
     : undefined);
   const entry: ChronicleEntry = { id: G.nextChronicleId++, day: d, kind: e.kind, text: e.text, who, houses, causeId };
+  // 사건 구조화: 틀 이름·역할·장소는 있을 때만 남긴다 (옛 저장과 같은 모양을 지킨다)
+  if (e.tpl) entry.tpl = e.tpl;
+  if (e.roles) entry.roles = { ...e.roles };
+  if (e.place) entry.place = e.place;
+  // 역할 이름은 기록할 때의 이름도 남긴다: 죽거나 떠나 지도에서 빠진 사람도 틀 문장에 이름이 들어간다
+  const snapshot: Record<string, string> = { ...(e.vars ?? {}), ...roleNames(e.roles) };
+  // 관계 빈칸: 기록하는 순간 행위자와 대상의 관계를 남긴다 (chronicleText.ts entryText가 볼 때 붙인다)
+  const rel = relationBetween(e.roles?.actor, e.roles?.target);
+  if (rel) snapshot.rel = rel;
+  if (Object.keys(snapshot).length) entry.vars = snapshot;
   if (witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
-  if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
+  // 창에서 밀려나는 줄 가운데 큰일·잘못·이야기의 시작은 영구 기록으로 옮긴다 (village/chronicleStore.ts)
+  if (G.chronicle.length > MAX_ENTRIES) archiveShifted(G.chronicle.shift()!);
   if (!witnessed) hearFromHousehold(entry, householdTeller(who, houses));
   return entry;
 }
 
-const byId = (id: number | undefined) => (id === undefined ? undefined : G.chronicle.find((c) => c.id === id));
+const byId = chronicleById;
 
 /**
  * 같은 날(어느 집이든), 또는 같은 집에서 5일 안에 이 종류의 일이 이미 올랐는가.
@@ -175,35 +190,59 @@ const fmt = (d: number) => {
 
 /**
  * 연대기 창의 줄들 (최근 것부터).
- * 뒤에 이어지는 일이 없는 '끝'마다 사슬 하나를 보여 준다. 사슬에 들어간 앞의 일은 따로 다시 적지 않는다.
+ * 원인으로 이어진 줄들은 이야기 하나(제목 + 아는 고리)로, 나머지는 한 줄씩 보여 준다.
  */
 export function chronicleLines(): string[] {
-  if (!G.chronicle.length) return ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
-  const hasNext = new Set(G.chronicle.map((c) => c.causeId).filter((x): x is number => x !== undefined));
-  const shown = new Set<number>();
-  const lines: string[] = [];
-  for (let i = G.chronicle.length - 1; i >= 0; i--) {
-    const tail = G.chronicle[i];
-    if (hasNext.has(tail.id) || shown.has(tail.id)) continue;
-    const chain = chainOf(tail);
-    chain.forEach((c) => shown.add(c.id));
-    if (chain.length === 1) {
-      lines.push(`[${fmt(tail.day)}] ${tail.text}`);
-    } else {
-      lines.push(`[${fmt(chain[0].day)} ~ ${fmt(tail.day)}] 사슬 ${chain.length}`);
-      chain.forEach((c, k) => lines.push(`${k === 0 ? '  ' : '  → '}${c.text}`));
+  const empty = ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
+  if (!G.chronicle.length) return empty;
+  // 이야기 묶음(village/stories.ts)마다 제목 아래 아는 고리를 모으고, 묶음에 들지 않은 줄은 한 줄로 둔다.
+  // 주인공이 아는 만큼만 보인다 (village/chronicleText.ts playerEntryText). 최근에 움직인 것부터
+  const blocks: { last: number; lines: string[] }[] = [];
+  const inStory = new Set<number>();
+  for (const story of villageStories()) {
+    story.entries.forEach((c) => inStory.add(c.id));
+    const shown = story.entries.flatMap((c) => {
+      const text = playerEntryText(c);
+      return text === undefined ? [] : [{ entry: c, text }];
+    });
+    if (!shown.length) continue;
+    const last = shown.at(-1)!.entry;
+    if (shown.length === 1) {
+      blocks.push({ last: last.id, lines: [`[${fmt(last.day)}] ${shown[0].text}`] });
+      continue;
     }
-    lines.push('');
+    const title = storyTitle(story, shown.map((s) => s.entry)) ?? `사슬 ${shown.length}`;
+    blocks.push({
+      last: last.id,
+      lines: [`[${fmt(shown[0].entry.day)} ~ ${fmt(last.day)}] ${title}`, ...shown.map((s, k) => `${k === 0 ? '  ' : '  → '}${s.text}`)],
+    });
   }
-  return lines;
+  for (const c of allChronicle()) {
+    if (inStory.has(c.id)) continue;
+    const text = playerEntryText(c);
+    if (text !== undefined) blocks.push({ last: c.id, lines: [`[${fmt(c.day)}] ${text}`] });
+  }
+  if (!blocks.length) return empty;
+  return blocks.sort((x, y) => y.last - x.last).flatMap((b) => [...b.lines, '']);
 }
 
 /** 인물 기록 창의 '내력': 이 사람이 얽힌 연대기와 잃은 몸 */
 export function npcHistoryLines(n: Npc): string[] {
   const lines: string[] = [];
   for (const s of n.scars ?? []) lines.push(`[흉터] ${fmt(s.day)} ${J(s.part, '을', '를')} 잃었다${s.cause ? ` — ${s.cause}` : ''}`);
-  const mine = G.chronicle.filter((c) => c.who.includes(n.id)).slice(-6);
+  // 주인공이 아는 만큼만 (village/chronicleText.ts playerEntryText)
+  // 영구 기록에 남은 옛일도 함께 본다 (village/chronicleStore.ts)
+  const mine = allChronicle().filter((c) => c.who.includes(n.id)).flatMap((c) => {
+    const text = playerEntryText(c);
+    return text === undefined ? [] : [{ day: c.day, text }];
+  }).slice(-6);
   for (const c of mine) lines.push(`[연대기] ${fmt(c.day)} ${c.text}`);
+  // 겪은 일로 달라진 것 (units/traitShift.ts). 그 일을 주인공이 이름째 알 때만 보인다
+  for (const s of (n.shifts ?? []).slice(-4)) {
+    const cause = s.causeId === undefined ? undefined : chronicleById(s.causeId);
+    if (!cause || !knowsByName(cause)) continue;
+    lines.push(`[달라짐] ${fmt(s.day)} ${entryText(cause)} — ${shiftWord(s)}`);
+  }
   return lines;
 }
 
@@ -220,7 +259,7 @@ export function stepScars() {
       if (n.scars.some((s) => s.part === part)) continue;
       const cause = latestAbout(n.id);
       n.scars.push({ part, day: dayOf(), cause: cause?.text });
-      addChronicle({ kind: 'scar', text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
+      addChronicle({ kind: 'scar', tpl: 'scar', roles: { actor: n.id }, vars: { part }, text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
     }
   }
 }

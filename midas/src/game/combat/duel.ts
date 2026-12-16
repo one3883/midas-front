@@ -17,6 +17,7 @@
 // 지도 전투가 부르던 세계 난수를 그대로 부른다 (주인공이 싸운 판에서만).
 // 몸 바꾸기(부위 변환)는 대치 전투에 아직 없다. 굳은 부위·의수는 다치지 않은 것으로 둔다.
 
+import { rememberPlayerFight } from '../village/playerGrudge';
 import '../battle/battle.css';
 import { J } from '../core/korean';
 import { G } from '../core/state';
@@ -76,6 +77,8 @@ export interface DuelScript {
   noWriteBack?: boolean;
   foeCast?: string;
   packCasts?: (string | undefined)[];
+  /** 동료 그림을 정해 둘 때 (cast.json id 또는 'heroine' 예전 여주인공 그림). 없으면 직업에 맞는 출연진 */
+  allyCast?: string;
   personFoe?: PersonFoeOptions;
   personPack?: PersonFoeOptions[];
   onEnd?: (res: CombatResult, b: Battle) => void;
@@ -465,7 +468,7 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     battle.allyName = who(ally);
     battle.allyBody = toBattleBody(ally.body);
     battle.allyStamina = 70;
-    allyCast = castFor(key, ally.gender ?? 'M', ally.id)?.id;
+    allyCast = script?.allyCast ?? castFor(key, ally.gender ?? 'M', ally.id)?.id;
   }
   const foeCast = script?.foeCast ?? (foeNpc ? npcCastId(foeNpc) : undefined);
   const packCasts = script?.packCasts ?? (pack.length ? pack.map((u) => (!isFoeUnit(u) ? npcCastId(u) : undefined)) : undefined);
@@ -516,6 +519,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
     else f.attitude = '적대';
   }
   if (!script?.noWriteBack) recordCombatEncounter(foes.filter(isFoeUnit));
+  if (!script) rememberPlayerFight(foes.filter((u): u is Npc => !isFoeUnit(u))); // 맞붙은 마을 사람과 식구의 기억 (village/playerGrudge.ts)
   const wasObserving = observing();
   G.paused = true;
   stopObserve();

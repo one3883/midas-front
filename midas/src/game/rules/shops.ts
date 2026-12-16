@@ -41,12 +41,13 @@ export const hoursText = (s: Shop) =>
 /**
  * 주인공이 (fromX, fromY)에서 (x, y)로 걸어 들어가려는데 그 칸이 닫힌 가게 문이면 그 가게.
  * 안에서 밖으로 나가는 길은 막지 않는다 (닫을 때 안에 있었어도 나올 수 있다).
+ * shut이 주어지면 영업시간이어도 그날 닫은 가게(일손이 없는 날, village/shopClosure.ts shopShut)를 잠긴 것으로 본다.
  */
-export function lockedShopDoor(x: number, y: number, fromX: number, fromY: number, h: number): Shop | undefined {
+export function lockedShopDoor(x: number, y: number, fromX: number, fromY: number, h: number, shut?: (b: Building) => boolean): Shop | undefined {
   if (tile[I(x, y)] !== DOOR || indoor(fromX, fromY)) return undefined;
   const b = B.find((k) => k.door[0] === x && k.door[1] === y);
   const s = shopOf(b);
-  return s && !isOpenAt(s, h) ? s : undefined;
+  return s && (!isOpenAt(s, h) || !!shut?.(b!)) ? s : undefined;
 }
 
 // ───────── 잡화점 교대 ─────────

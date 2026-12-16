@@ -76,7 +76,7 @@ export interface ViewOptions {
    * 출연진 id(cast.json)면 그 사람. 공격 그림(art/combat/cast-attack)이 있으면 그것으로, 없으면 대기 그림으로 돌진한다
    */
   heroCast?: string;
-  /** 2번 칸에 세울 동료 출연진 id (cast.json). 없으면 혼자 싸운다 */
+  /** 2번 칸에 세울 동료 출연진 id (cast.json). 'heroine'이면 예전 여주인공(칼) 그림. 없으면 혼자 싸운다 */
   allyCast?: string;
   /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose·dog·person). world.battle.foe가 있으면 그것을 쓴다 */
   foe?: string;
@@ -497,16 +497,18 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       : '<div class="bt-portrait hero"></div>';
   // 출연진 그림은 둘레를 잘라 발끝까지 꽉 차므로, 주인공 그림(위아래 여백 4%)과 키를 맞추고 사람마다 키 비율을 곱한다
   if (cast && castSrc) heroFig.style.height = `${73 * (cast.scale ?? 1)}%`;
-  const allyCast = opts.allyCast ? castById(opts.allyCast) : null;
-  const allySrc = allyCast ? castUrl(allyCast.id) : null;
-  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : null;
+  // 동료 자리에 예전 여주인공 그림을 세울 수 있다 (프롤로그 4장 클라라, prologue/ch4.ts scuffle)
+  const allyHeroine = opts.allyCast === 'heroine';
+  const allyCast = opts.allyCast && !allyHeroine ? castById(opts.allyCast) : null;
+  const allySrc = allyCast ? castUrl(allyCast.id) : allyHeroine ? heroIdle : null;
+  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : allyHeroine ? heroAttack : null;
   const allyHitSrc = allyCast ? castHitUrl(allyCast.id) : null;
-  const allyPortrait = allySrc
+  const allyPortrait = allyCast && allySrc
     ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(allySrc)}')"></div>`
     : '<div class="bt-portrait hero"></div>';
   // 동료는 한 칸 뒤라 조금 작게 (원근)
   if (allyCast) allyFig.style.height = `${70 * (allyCast.scale ?? 1)}%`;
-  allyFig.hidden = !allyCast;
+  allyFig.hidden = !allySrc;
   const preload = man ? [manAttack, manHit, manJetDash, manJetSlam, manJetShot] : [heroAttackSrc];
   for (const src of [allyAttackSrc, allyHitSrc, man ? null : heroHitSrc]) if (src) preload.push(src);
   for (const src of [...preload, foeAttack, foeHit]) if (src) new Image().src = src; // 공격·피격 그림을 미리 받아 둔다
@@ -589,7 +591,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       return c ? { foe: 'person', person: { fighter: c.job, name: fighterFor(c.job).name, sub: `${fighterFor(c.job).name} · 사람` } } : { foe: id };
     });
     b = newBattle({
-      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job, foe: foe.id, twisted, person: arenaPerson,
+      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job ?? (allyHeroine ? 'hero' : undefined), foe: foe.id, twisted, person: arenaPerson,
       parley: { money: 40, foods: [{ id: 'bread', name: '빵', count: 2 }] }, scare: { torch: true },
       pack: arenaPack,
       ...opts.world?.battle,
@@ -613,7 +615,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     allyFig.classList.remove('frost-charging', 'down');
     if (cast?.job === 'frostMage') heroFig.dataset.frostCast = cast.gender;
     if (allyCast?.job === 'frostMage') allyFig.dataset.frostCast = allyCast.gender;
-    if (allyCast && allySrc && b.ally) {
+    if (allySrc && b.ally) {
       allyImg.src = allySrc;
       allyImg.alt = b.ally.name;
     }

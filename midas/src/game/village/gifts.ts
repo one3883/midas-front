@@ -184,6 +184,9 @@ export function giveGift(n: Npc, id: string): string | null {
     if (h !== P.home && !h.visitor) {
       const aid = addChronicle({
         kind: 'aid',
+        tpl: 'playerFood',
+        roles: { actor: PLAYER_ID, target: n.id },
+        vars: { item: name },
         text: `${P.name}에게서 받은 ${name} 덕분에 ${n.name}네가 하루 끼니를 이었다.`,
         who: [n.id], houses: [B.indexOf(h)], causeId: cause?.id,
       });

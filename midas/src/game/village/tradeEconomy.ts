@@ -16,10 +16,12 @@ import type { Building, Npc } from '../core/types';
 import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, workFloors } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { ARTISAN_MATERIALS } from '../rules/gathering';
-import { hurt, isDowned, PARTS } from '../units/body';
+import { BANDAGE_EXTRA_DAYS, hurt, isDowned, markBandage, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
-import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, traumaBand } from '../units/coping';
+import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, distressDrift, traumaBand } from '../units/coping';
+import { stepTraitShift, traitShiftObserver } from '../units/traitShift';
+import { rememberAlone } from '../units/thoughts';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
@@ -32,6 +34,7 @@ import { markSpree, stepUpFor } from './quirks';
 import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
 import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
 import { stepLodging } from './lodging';
+import { shopShut } from './shopClosure';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -83,11 +86,12 @@ export function transferMoney(from: Building, to: Building, amount: number, work
 }
 
 /** 다른 집의 goods에서 품목 1종을 최대 qty개 매입 (가진 돈 한도 내) */
-function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, noteTag?: string): number {
+export function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, noteTag?: string): number {
   const info = GOODS[goodId];
   if (!info || maxQty <= 0) return 0;
   const sellers = [...houses, generalStore]
-    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && (s === generalStore || family(s).length > 0))
+    // 일손이 없어 닫은 가게(village/shopClosure.ts)의 물건은 그날 사 가지 못한다
+    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && (s === generalStore || family(s).length > 0) && !shopShut(s))
     .sort((a, b) => (b.goods![goodId] ?? 0) - (a.goods![goodId] ?? 0) || a.money - b.money);
 
   let bought = 0;
@@ -830,6 +834,9 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const homeIdx = B.indexOf(n.home);
   const rampage = addChronicle({
     kind: 'rampage',
+    tpl: 'rampage',
+    roles: { actor: n.id },
+    vars: { where, room: room.name },
     text: `${J(n.name, '이', '가')} 쌓인 울분을 못 참고 ${where}에서 난동을 부렸다.`,
     who: [n.id, ...(target ? [target.id] : [])],
     houses: [homeIdx],
@@ -846,6 +853,8 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     );
   } else if (awareness === 'heard') {
     log(`멀리서 ${room.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
+    // 소리만 들었다: 연대기 창에 이름 없이 남고, 이튿날 아침 한마디가 먼저 꺼낸다 (몸싸움과 같다)
+    if (!rampage.playerWitnessed) rampage.playerNoise = dayOf();
   }
   if (atInn) {
     rumor(`${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`, undefined, rampage.id);
@@ -877,6 +886,8 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     });
     resolveBystanders(n, hit, where, dayOf(), true);
     for (const p of patrons) addTrauma(p, p === hit ? 14 : 6, 'brawl', n.name);
+    // 곁에서 난동을 본 사람은 섬뜩해진다. 이 마음이 그 사람의 괴로움을 올려 다음 무너짐으로 번질 수 있다 (다음 단계 7 상태 전염)
+    for (const p of patrons) rememberAlone(p, 'shaken', dayOf(), rampage.id);
     if (shield && shield.life && target.life) {
       recordMutualAction(shield, target, {
         aText: `${where}에서 난동 부리던 ${n.name} 앞을 막아서 ${target.name} 대신 맞았다.`,
@@ -967,7 +978,7 @@ export function doctorTreatDowned(doc: Npc, p: Npc, selfTight = clinicSelfTight(
   }
   if (p.home !== doc.home && terms.fee < 3) {
     const aid = addChronicle({
-      kind: 'aid', text: `의원 ${doc.name} 편에서 ${p.name}의 치료비 부담을 덜어 주었다.`,
+      kind: 'aid', tpl: 'doctorAid', roles: { actor: doc.id, target: p.id }, text: `의원 ${doc.name} 편에서 ${p.name}의 치료비 부담을 덜어 주었다.`,
       who: [doc.id, p.id], houses: [B.indexOf(doc.home), B.indexOf(p.home)],
       witnessed: !P.gone && awareOf(p.x, p.y, 'sight') === 'seen',
     });
@@ -982,6 +993,8 @@ export const PLAYER_DOWNED_FEE = 3;
 /** 쓰러진 사람을 일으킨다 (몸과 일과만): 0인 머리·몸통을 2로 올리고 쓰러진 날·가던 길·일과를 지운다. 의원과 주인공(village/downedHelp.ts)이 같이 쓴다 */
 export function raiseDowned(p: Npc) {
   for (const part of ['머리', '몸통'] as const) if (p.body[part].hp <= 0) p.body[part].hp = Math.min(p.body[part].max, 2);
+  // 쓰러졌다 일어난 사람은 일손을 놓지는 않지만 붕대를 감고 다닌다 (몸싸움 부상과 같은 기한: 이틀 + 사흘)
+  markBandage(p, (dayOf() + 2 + BANDAGE_EXTRA_DAYS) * 1440 + 6 * 60);
   delete p.downSince;
   delete p.carriedBy;
   p.path.length = 0;
@@ -1014,6 +1027,12 @@ export function stepCopingRelief(d: number) {
   for (const n of G.npcs) {
     const relief = copingReliefToday(n, d);
     if (relief > 0) addTrauma(n, -relief);
+    // 짧은 층(요즘 품은 괴로운 기억)이 긴 층(트라우마)을 움직인다 (감정 넓히기 2차, units/coping.ts distressDrift)
+    const drift = distressDrift(n, d);
+    if (drift) addTrauma(n, drift);
+    // 며칠 품은 아주 강한 기억이 성향 하나를 조금 옮긴다 (다음 단계 6, units/traitShift.ts)
+    const shift = stepTraitShift(n, d);
+    if (shift) traitShiftObserver.record?.(n, shift);
   }
 }
 

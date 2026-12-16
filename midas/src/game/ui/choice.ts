@@ -280,6 +280,16 @@ export function drawDialog() {
 }
 
 /** 키보드: 위아래로 고르고 Enter/스페이스로 결정, 숫자로 바로 고르기 */
+/** 시뮬·테스트용: 맨 앞 창의 마지막 선택지(대개 "그만 간다")를 쪽 넘김과 상관없이 고른다. 고른 글을 돌려준다 */
+export function pickLastChoice(): string {
+  const e = queue[0];
+  const last = e?.opts?.at(-1);
+  if (!e || !last) return '';
+  view.page = pagesOf(e).length - 1;
+  pick(e, { o: last });
+  return last.label;
+}
+
 export function dialogKey(k: string): boolean {
   const e = queue[0];
   if (!e) return false;

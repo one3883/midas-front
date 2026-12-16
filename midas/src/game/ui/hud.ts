@@ -28,6 +28,7 @@ import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
 import { drawItemIcon } from './itemIcons';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
+import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
 import { tieredName } from '../rules/tools';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
@@ -480,6 +481,10 @@ function drawSelection() {
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
+  if (npc && devViewEnabled()) {
+    // 개발 서버에서만: 이 사람의 속 (ui/devView.ts). 카드 아래에 붙인다
+    button('sel-dev', x + 3, y + H + 2, '속', openDevView, { dark: true }, Math.max(30, buttonWidth('속', { dark: true })));
+  }
   if (hSum && npc) {
     button('sel-house', x + W - houseW - 3, y + 2, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';

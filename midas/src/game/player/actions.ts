@@ -3,7 +3,7 @@
 import { farmBusy } from './farmWork';
 import { PLAYER_STEP_MS } from '../rules/movement';
 import { J } from '../core/korean';
-import { rpick } from '../core/random';
+import { hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
 import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types';
@@ -46,6 +46,10 @@ import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
 import { lockedShopDoor } from '../rules/shops';
+import { refusesPlayerTrade, shopShut } from '../village/shopClosure';
+
+/** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
+const TRADE_REFUSE = ['[임시] 너한테는 안 판다.', '[임시] 딴 데 가서 알아봐.', '[임시] 네 돈은 안 받아.'];
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
@@ -209,7 +213,7 @@ export function move(dx: number, dy: number) {
     pushing = null;
   } else pushing = null;
   // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
-  const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf());
+  const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf(), shopShut);
   if (locked) {
     shopLockedNotice(locked);
     return;
@@ -708,8 +712,17 @@ export function talk() {
     say(npc, '“지명수배범과는 거래 못 해. 당장 비켜!”');
     return true;
   };
+  // 주인공에게 원한이 깊은 사람은 장사를 거절한다 (village/shopClosure.ts). 지명수배 거절과 같은 길목을 쓴다
+  const tradeRefusal = (npc: Npc): boolean => {
+    if (wantedTradeRefusal(npc)) return true;
+    if (pMonster() || !refusesPlayerTrade(npc)) return false;
+    const line = TRADE_REFUSE[Math.floor(hash01(npc.id, dayOf(), 1427) * TRADE_REFUSE.length)];
+    log(`${who(npc)}: “${line}”`);
+    say(npc, `“${line}”`);
+    return true;
+  };
   if (atCounter(n)) {
-    if (wantedTradeRefusal(n)) return;
+    if (tradeRefusal(n)) return;
     // 깨어 있는 잡화점 식구: 씨앗을 팔고 작물·물건을 사들인다 (village/shops.ts atCounter).
     // 어느 시작 방식이든, 프롤로그 숨어 지내기(6장) 중이든 쓸 수 있게 이야기 대화보다 먼저 본다
     n.met = true;
@@ -727,7 +740,7 @@ export function talk() {
   if (n.roadRole && openRoadVisitorMenu(n)) return;
   if (chaseTalk(n)) return; // 프롤로그 4장 밤 추격 중 (경비병에게 도움 청하기)
   if (hidingTalk(n)) return; // 프롤로그 6장 숨어 지내는 중 (부모, 눈을 피하는 마을 사람)
-  if (!openHouseholdHelp(n, () => talkByRole(n, wantedTradeRefusal))) talkByRole(n, wantedTradeRefusal);
+  if (!openHouseholdHelp(n, () => talkByRole(n, tradeRefusal))) talkByRole(n, tradeRefusal);
 }
 
 function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
@@ -1083,7 +1096,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
         setCallback(n, 'coldHelp');
         const aid = addChronicle({
-          kind: 'aid', text: `${P.name} 편에서 ${n.name}네 겨울 보온석 값을 대신 치러 주었다.`,
+          kind: 'aid', tpl: 'playerStone', roles: { actor: PLAYER_ID, target: n.id }, text: `${P.name} 편에서 ${n.name}네 겨울 보온석 값을 대신 치러 주었다.`,
           who: [n.id], houses: [houseIdx], causeId: cause?.id,
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
@@ -1107,7 +1120,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordPlayerBond(n, loss ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
         setCallback(n, 'moneyHelp');
         const aid = addChronicle({
-          kind: 'aid', text: memory, who: [n.id], houses: [houseIdx],
+          kind: 'aid', tpl: loss ? 'playerMoneyLoss' : 'playerMoneyHunger', roles: { actor: PLAYER_ID, target: n.id }, text: memory, who: [n.id], houses: [houseIdx],
           causeId: (loss ?? hungerCause(h))?.id,
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
@@ -1141,6 +1154,8 @@ function sponsorInjury(n: Npc) {
   const injury = findRecentChronicle(['injury'], (e) => e.who.includes(n.id), Infinity);
   const aid = addChronicle({
     kind: 'aid',
+    tpl: 'playerInjuryFee',
+    roles: { actor: PLAYER_ID, target: n.id },
     text: `${J(P.name, '이', '가')} 몸싸움에서 다친 ${n.name}의 치료비를 대신 치렀다.`,
     who: [n.id],
     houses: [B.indexOf(n.home)],

@@ -16,7 +16,8 @@ import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { hourOf, dayOf } from '../core/time';
 import type { JudgeResult, Npc } from '../core/types';
-import { CB, type CombatResult, startCombat } from '../combat/combat';
+import { CB, type CombatResult } from '../combat/combat';
+import { startDuel } from '../combat/duel';
 import { unitAt } from '../combat/grid';
 import { doorsOut, epass, firstOpenFloor, houses } from '../map/map';
 import { cheb } from '../map/path';
@@ -293,20 +294,24 @@ function guardBribe(g: Npc, asked: boolean) {
   ], '나레이션');
 }
 
-/** 추격 중 싸움: 죽지 않는다. 쓰러지면 {친구}가 끌어낸다 */
+/**
+ * 추격 중 싸움: 대치 전투 화면으로 넘어간다(combat/duel.ts, 2장 골목 싸움과 같은 대본 판).
+ * 주인공은 아직 아무것도 들지 않은 채 주먹·돌·숨 고르기·물러서기·도망치기로 싸우고, {친구}가 곁에 있으면 2번 칸 동료로
+ * 예전 여주인공 그림(칼)으로 선다. 죽지 않고 세계에 흔적을 남기지 않는다(noWriteBack). 쓰러지면 {친구}가 끌어낸다
+ */
 function scuffle(foe: Npc, after: (res: CombatResult) => void) {
   const f = friendOf();
   foe.attitude = '적대';
-  startCombat([foe], '대본', {
+  startDuel(foe, f && G.npcs.includes(f) ? f : null, [], undefined, {
+    fighter: 'alleyYouth',
+    noParley: true,
     noDeath: true,
-    allies: f && G.npcs.includes(f) ? [f] : [],
+    noTwist: true,
+    noWriteBack: true,
+    allyCast: 'heroine',
     onEnd: (res) => {
       foe.attitude = '경계';
-      if (res === 'down') {
-        // 쓰러진 채 끌려가지 않게 몸통·머리는 숨만 붙여 둔다
-        for (const part of ['몸통', '머리'] as const) P.body[part].hp = Math.max(2, P.body[part].hp);
-        log(`${f ? J(f.name, '이', '가') : '누군가'} 돌멩이로 상대의 뒤통수를 내리친다. 너를 끌어 일으켜 다시 달린다.`);
-      }
+      if (res === 'down') log(`${f ? J(f.name, '이', '가') : '누군가'} 돌멩이로 상대의 뒤통수를 내리친다. 너를 끌어 일으켜 다시 달린다.`);
       after(res);
     },
   });
