@@ -18,6 +18,7 @@ import { migrantPurse } from '../rules/lodging';
 import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
+import { paced } from './storyteller';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
 export function spawnFugitive() {
@@ -173,7 +174,7 @@ export function caravan() {
   log('무역주 상단이 서쪽 길로 들어온다. 짐수레에 보온석과 유물이 실렸다.');
   G.stonePrice = 2;
   rumor('상단이 왔어. 보온석 값이 좀 내렸어. 유물도 판대.');
-  if (chance(0.5) || dayOf() === 4) spawnBandits();
+  if (paced('bandits', chance(0.5), dayOf()) || dayOf() === 4) spawnBandits(); // 사망 직후면 도적이 따라붙지 않는다 (village/storyteller.ts)
 }
 
 /** 새벽 2시, 교단이 뒤틀린 마을 사람을 몰래 데려간다 */
