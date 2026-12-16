@@ -172,7 +172,7 @@ function farmEdgeSheet(): HTMLCanvasElement | null {
   g.putImageData(d, 0, 0);
   return farmEdge;
 }
-const isFieldTile = (t: number) => t === FIELD || t === HOME_FIELD || !!fieldDebris[t];
+export const isFieldTile = (t: number) => t === FIELD || t === HOME_FIELD || !!fieldDebris[t];
 /** 이웃 밭 칸 (1 위, 2 오른, 4 아래, 8 왼) */
 function fieldMask(i: number): number {
   const x = i % W;
@@ -211,6 +211,31 @@ function farmFieldImg(i: number, look: number): HTMLCanvasElement {
   c = cv;
   groundCache.set(key, c);
   return c;
+}
+
+/**
+ * 밭 칸 그림에서 흙이 칠해진 테두리 안쪽 여백 [왼, 위, 오른, 아래] (그림 픽셀, 칸은 8).
+ * 가장자리 칸은 바깥쪽 몇 픽셀이 투명(풀)이라, 작물 그림을 이 안쪽에서만 보이게 자를 때 쓴다 (render.ts standFieldProp).
+ * 그림이 아직 없으면 0을 돌려준다
+ */
+const fieldInsetCache = new Map<string, [number, number, number, number]>();
+export function fieldInset(i: number): [number, number, number, number] {
+  const key = `${fieldMask(i)}-${vari[i] % 3}`;
+  const hit = fieldInsetCache.get(key);
+  if (hit) return hit;
+  if (!SHEET.farmTiles || !farmEdgeSheet()) return [0, 0, 0, 0];
+  const data = farmFieldImg(i, 0).getContext('2d')!.getImageData(0, 0, 8, 8).data;
+  const solid = (x: number, y: number) => data[(y * 8 + x) * 4 + 3] > 0;
+  const col = (x: number) => [0, 1, 2, 3, 4, 5, 6, 7].some((y) => solid(x, y));
+  const row = (y: number) => [0, 1, 2, 3, 4, 5, 6, 7].some((x) => solid(x, y));
+  let l = 0, t = 0, r = 0, b = 0;
+  while (l < 8 && !col(l)) l++;
+  while (r < 8 && !col(7 - r)) r++;
+  while (t < 8 && !row(t)) t++;
+  while (b < 8 && !row(7 - b)) b++;
+  const inset: [number, number, number, number] = l >= 8 ? [0, 0, 0, 0] : [l, t, r, b];
+  fieldInsetCache.set(key, inset);
+  return inset;
 }
 
 function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
@@ -445,6 +470,12 @@ function bigGourdImg(): HTMLCanvasElement {
   }));
   propCache.set('bigGourd', cv);
   return cv;
+}
+
+/** 칸 i의 작물이 다 자란 하늘줄기인지 (구름까지 뻗어 밭 밖으로 넘쳐야 하는 그림) */
+export function isSkyStalk(i: number): boolean {
+  const c = cropAt(i);
+  return !!c?.sky && plantStage[i] >= ripeStageOf(c);
 }
 
 /** 다 자란 하늘줄기: 맨 아래는 작물 그림, 그 위로 잎 달린 줄기가 위로 뻗고 꼭대기는 구름에 묻힌다 */

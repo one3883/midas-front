@@ -5,7 +5,9 @@
 
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { G } from '../core/state';
+import { hasBandage } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
+import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
@@ -34,7 +36,7 @@ import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
-import { boulderImg, decalImg, grassImg, propImg, groundImg } from './ground';
+import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
 import { stage } from './stage';
@@ -42,12 +44,45 @@ import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
 import { playerRemarkFacing } from '../units/speech';
+import { chatPartner } from '../units/chat';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number, depth?: number) {
   if (depth !== undefined) stage.setDepth(depth);
   stage.image(img, Math.round(X + (S - img.width * z) / 2), Y + S - img.height * z, img.width * z, img.height * z);
+}
+
+/**
+ * 밭 칸(i, 화면 X·Y) 위 작물·씨앗 그림을 밭 바닥 밖으로 넘치지 않게 잘라 세운다.
+ * 왼·오른 이웃이 밭이 아니면 그 칸 옆 경계에서, 위로는 이어진 밭 칸이 끝나는 곳에서 자른다.
+ * 그림 픽셀 단위로 잘라 stage.image의 원본 범위(sx, sy, sw, sh)로 넘긴다 (그림 자체는 건드리지 않는다)
+ */
+function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number, S: number, z: number, depth: number) {
+  stage.setDepth(depth);
+  const x = i % W;
+  const y = (i / W) | 0;
+  const w = img.width * z;
+  const h = img.height * z;
+  const left = Math.round(X + (S - w) / 2);
+  const top = Y + S - h;
+  // 위로 몇 칸까지 밭이 이어지는지 (그림 높이만큼만 본다)
+  let up = 0;
+  while (up * S < h - S && y - up - 1 >= 0 && isFieldTile(tile[i - (up + 1) * W])) up++;
+  // 가장자리 칸은 흙이 칸 안쪽까지만 칠해져 있다: 흙 테두리에서 자른다 (바깥 풀 위로 싹이 삐져나오지 않게)
+  const px = S / 8;
+  const [il, , ir, ib] = fieldInset(i);
+  const it = fieldInset(i - up * W)[1];
+  const minX = x > 0 && isFieldTile(tile[i - 1]) ? -Infinity : X + il * px;
+  const maxX = x + 1 < W && isFieldTile(tile[i + 1]) ? Infinity : X + S - ir * px;
+  const minY = Y - up * S + it * px;
+  const maxY = y + 1 < H && isFieldTile(tile[i + W]) ? Infinity : Y + S - ib * px;
+  const sx = Math.max(0, Math.ceil((minX - left) / z));
+  const sy = Math.max(0, Math.ceil((minY - top) / z));
+  const ex = Math.min(img.width, Math.floor((maxX - left) / z));
+  const ey = Math.min(img.height, Math.floor((maxY - top) / z));
+  if (ex <= sx || ey <= sy) return;
+  stage.image(img, left + sx * z, top + sy * z, (ex - sx) * z, (ey - sy) * z, sx, sy, ex - sx, ey - sy);
 }
 
 // ───────── 걷는지, 어느 쪽을 보는지, 지금 어디에 그릴지 ─────────
@@ -122,6 +157,55 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
   return { row: m.row, moving: now - m.at < 260 };
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
+
+/**
+ * 비·폭풍·눈 오는 날 바깥 화면에 빗줄기와 눈송이를 그린다. 날씨는 위 글씨와 어둑함만으로는 잘 안 보여서,
+ * 비 오는 날 괭이로 간 흙이 벌써 젖어 있는 이유(rules/farming.ts tillSoilCell)가 눈에 보이게 한다.
+ * 자리는 hash01과 시각으로만 정한다 (세계 난수를 쓰지 않는다)
+ */
+/**
+ * 머리에 감은 붕대 (units/body.ts hasBandage): 이마를 가로지르는 흰 띠와 핏자국 한 점.
+ * 일손을 놓는 이틀이 지나고도 며칠 남아서, 다친 일이 지도에서 눈에 띈다. 그리기만 하고 상태는 바꾸지 않는다
+ */
+function drawBandage(a: Anim, X: number, Y: number, S: number) {
+  const z = S / 8;
+  const dx = Math.round(X + S / 2 - (a.cx + 0.5) * z);
+  const dy = Math.round(Y + S - (a.foot + 2) * z);
+  const x = Math.round(dx + (a.cx - 2) * z);
+  const y = Math.round(dy + (a.top + 2) * z);
+  const w = Math.round(5 * z);
+  const h = Math.max(1, Math.round(z));
+  ctx.fillStyle = '#3b2a20';
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  ctx.fillStyle = '#ece4d2';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#9c2f25';
+  ctx.fillRect(x + w - h * 2, y, h, h);
+}
+
+function drawWeather(now: number) {
+  const w = G.weather;
+  if (!isWet(w) && w !== '눈') return;
+  const snow = w === '눈';
+  const storm = w === '폭풍';
+  const n = storm ? 150 : snow ? 80 : 95;
+  const slant = storm ? 0.45 : snow ? 0 : 0.18;
+  const span = BASE_W + 60;
+  ctx.fillStyle = snow ? 'rgba(240,244,255,.75)' : storm ? 'rgba(190,205,235,.5)' : 'rgba(180,200,235,.42)';
+  for (let k = 0; k < n; k++) {
+    const speed = snow ? 0.018 + hash01(k, 3, 911) * 0.014 : (storm ? 0.3 : 0.22) + hash01(k, 1, 911) * 0.08;
+    const y = ((hash01(k, 11, 911) * BASE_H + now * speed) % (BASE_H + 20)) - 10;
+    const drift = snow ? Math.sin(now / 700 + k) * 3 : 0;
+    const x = ((((hash01(k, 7, 911) * span - y * slant + drift) % span) + span) % span) - 30;
+    if (snow) {
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+      continue;
+    }
+    // 짧게 비스듬한 빗줄기: 1px 점을 몇 개 이어 찍는다
+    const len = storm ? 7 : 5;
+    for (let s = 0; s < len; s++) ctx.fillRect(Math.round(x - s * slant), Math.round(y - s), 1, 1);
+  }
+}
 
 export function render() {
   if (!stage) return;
@@ -423,9 +507,12 @@ export function render() {
     if (p) {
       // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
       // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
-      const propDepth = (t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
-      const wide = (t === FIELD || t === HOME_FIELD) && bigPlantOf(i) >= 0; // 큰 한몸박은 두 칸 가운데에 선다
-      standProp(p, wide ? X + S / 2 : X, Y, S, z, propDepth);
+      const onField = t === FIELD || t === HOME_FIELD;
+      const propDepth = (onField ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
+      const wide = onField && bigPlantOf(i) >= 0; // 큰 한몸박은 두 칸 가운데에 선다
+      // 밭 위 작물·씨앗은 밭 바닥 밖으로 넘치지 않게 자른다. 다 자란 하늘줄기만 구름까지 뻗는다
+      if (onField && !isSkyStalk(i) && !wide) standFieldProp(p, i, X, Y, S, z, propDepth);
+      else standProp(p, wide ? X + S / 2 : X, Y, S, z, propDepth);
     }
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
     if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
@@ -584,7 +671,10 @@ export function render() {
       stage.image(SHEET.buildersHammer, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
     } else {
       const sit = !CB && !pose.moving && u !== P && isSeated(u as Npc) ? SIT_CUT : 0; // 여관 의자에 앉은 손님 (units/seats.ts)
-      drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit);
+      // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
+      const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
+      drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking);
+      if (bubble?.kind === 'npc' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X, Y, S);
     }
     stage.setDepth(ud + 0.00002);
     if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
@@ -713,6 +803,7 @@ export function render() {
     corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
+  if (inside < 0 && !warpRoom && !sleepRunning()) drawWeather(now); // 바깥이면 빗줄기·눈송이
 
   // 자는 동안(player/sleepRun.ts): 지도를 어둡게 덮고 가운데에 'Z'를 띄운다. 위 HUD 시계는 밤이 흐르는 대로 돈다
   if (sleepRunning()) {

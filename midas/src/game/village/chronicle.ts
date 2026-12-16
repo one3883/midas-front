@@ -1,15 +1,24 @@
 // 3단계 창발: 마을 연대기(Legends).
 //
 // 마을에 드러난 큰일(몸싸움·도둑질 적발·밀고·죽음·뒤틀림·유물·집안 원수 등)을 한 줄씩 남기고,
-// 같은 사람이나 같은 집이 얽힌 바로 앞의 일과 이어 "원인 → 결과" 사슬로 엮는다.
-//   예) 보온석 체납 → 도둑질 적발 → 몸싸움 → 두 집안 원수 → 장인이 빚은 유물
-// 판정에 난수를 쓰지 않는다. 사슬은 기록 순서와 얽힌 사람만으로 정해진다.
+// 호출부에서 찾은 원인을 우선 쓰고, 없으면 최근 5일 안에 같은 두 사람 이상이 얽힌 일과 잇는다.
+//   예) 몸싸움 → 두 집안 원수 → 앙갚음, 보온석 체납 → 같은 집 사람의 도둑질 적발
+// 원인을 찾거나 사슬을 이을 때 난수를 쓰지 않는다.
 
 import { J } from '../core/korean';
 import { dayLabel, dayOf } from '../core/time';
 import { G } from '../core/state';
-import type { ChronicleEntry, Npc } from '../core/types';
+import type { Building, ChronicleEntry, Npc } from '../core/types';
+import { B } from '../map/map';
+import { P } from '../player/player';
+import { log } from '../ui/log';
 import { lostParts } from '../units/body';
+import { PLAYER_ID } from '../units/thoughts';
+import { shiftWord } from '../units/traitShift';
+import { awareOf } from './awareness';
+import { entryText, knowsByName, playerEntryText, relationBetween, roleNames } from './chronicleText';
+import { allChronicle, archiveShifted, chronicleById } from './chronicleStore';
+import { storyTitle, villageStories } from './stories';
 
 const MAX_ENTRIES = 240;
 /** 며칠 안의 일까지 원인으로 잇는가 */
@@ -17,35 +26,100 @@ const LINK_DAYS = 5;
 /** 사슬을 거슬러 올라가는 최대 길이 */
 const MAX_CHAIN = 8;
 
-const shares = (a: readonly number[], b: readonly number[]) => a.some((x) => b.includes(x));
-
-/** 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 사람·집이 얽힌 가장 가까운 앞의 일과 잇는다 */
-export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number }): ChronicleEntry {
+/** 최근 기록부터 훑어 조건에 맞는 사건을 찾는다. kinds가 비어 있으면 모든 종류를 본다. */
+export function findRecentChronicle(kinds: readonly string[], pred: (entry: ChronicleEntry) => boolean, days: number): ChronicleEntry | undefined {
   const d = dayOf();
+  for (let i = G.chronicle.length - 1; i >= 0; i--) {
+    const entry = G.chronicle[i];
+    if (d - entry.day > days) break;
+    if ((!kinds.length || kinds.includes(entry.kind)) && pred(entry)) return entry;
+  }
+  return undefined;
+}
+
+/**
+ * 주인공이 이 일을 제 눈으로 봤는가: 얽힌 사람 가운데 한 명이라도 지금 주인공 눈에 보이면 본 것이다(village/awareness.ts awareOf).
+ * 주인공 본인이 얽힌 일은 늘 본 것이다. 이미 지도에서 빠진 사람(죽은 사람)은 at으로 자리를 넘긴다.
+ * 난수를 쓰지 않고, 기록 표시(playerWitnessed)만 정한다.
+ */
+function playerSaw(who: readonly number[], at: readonly { x: number; y: number }[]): boolean {
+  if (P.gone) return false;
+  if (who.includes(PLAYER_ID)) return true;
+  const spots = [...at, ...G.npcs.filter((n) => who.includes(n.id))];
+  return spots.some((n) => awareOf(n.x, n.y, 'sight') === 'seen');
+}
+
+/**
+ * 주인공과 한 집에 사는 식구가 얽힌 일(또는 주인공 집 일)이면, 그 일을 주인공에게 전해 줄 식구.
+ * 자유 시작과 관찰 시뮬에서는 부모가 주인공 집에 함께 산다. 식구 일은 보지 못했어도 집에서 듣는다(AGENTS.md 체크리스트 3, 주인공 집 일은 예외).
+ * 얽히지 않은 식구가 있으면 그 사람이, 없으면 얽힌 식구가 전한다. 식구가 없으면(혼자 사는 집) 아무도 전하지 않는다. 난수를 쓰지 않는다.
+ */
+function householdTeller(who: readonly number[], houses: readonly number[]): Npc | undefined {
+  if (P.gone || !P.home) return undefined;
+  const kin = G.npcs.filter((n) => n.home === P.home);
+  const involved = kin.filter((n) => who.includes(n.id));
+  if (!involved.length && !houses.includes(B.indexOf(P.home))) return undefined;
+  return kin.find((n) => !who.includes(n.id)) ?? involved[0];
+}
+
+/** 식구에게서 들은 일로 표시하고 기록창에 소문 줄로 남긴다(rumor.ts notePlayerHeard와 같은 꼴). 이미 알면 아무것도 안 한다. */
+function hearFromHousehold(entry: ChronicleEntry, teller: Npc | undefined) {
+  if (!teller || entry.playerHeard || entry.playerWitnessed) return;
+  entry.playerHeard = { day: dayOf(), from: teller.id };
+  log(`소문 · ${teller.name}에게서: ${entry.text}`, 'rumor');
+}
+
+/**
+ * 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다.
+ * witnessed를 주지 않으면 얽힌 사람이 주인공 눈에 보이는지로 정한다(playerSaw). 호출부가 더 엄격하게 정했으면 그 값을 쓴다.
+ */
+export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[]; tpl?: string; roles?: ChronicleEntry['roles']; place?: string; vars?: Record<string, string> }): ChronicleEntry {
+  const d = dayOf();
+  const witnessed = e.witnessed ?? playerSaw(e.who ?? [], e.at ?? []);
+  const sameCauseRequired = e.kind === 'injury' || (e.causeId !== undefined && (e.kind === 'apology' || e.kind === 'apologyRejected'));
   // 같은 날 똑같은 일(같은 문장)은 한 줄로 친다. 하루에 여러 번 난동을 부려도 연대기에는 한 번만 남는다
   for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].day === d; i--) {
-    if (G.chronicle[i].text === e.text) return G.chronicle[i];
+    const prev = G.chronicle[i];
+    if (prev.text === e.text && (!sameCauseRequired || prev.causeId === (e.causeId ?? undefined))) {
+      if (witnessed) prev.playerWitnessed = true;
+      else hearFromHousehold(prev, householdTeller(e.who ?? [], e.houses ?? []));
+      return prev;
+    }
   }
   const who = [...new Set(e.who ?? [])];
   const houses = [...new Set((e.houses ?? []).filter((h) => h >= 0))];
-  let causeId = e.causeId;
-  if (causeId === undefined) {
-    for (let i = G.chronicle.length - 1; i >= 0; i--) {
-      const prev = G.chronicle[i];
-      if (d - prev.day > LINK_DAYS) break;
-      if (shares(prev.who, who) || shares(prev.houses, houses)) {
-        causeId = prev.id;
-        break;
-      }
-    }
-  }
+  const causeId = e.causeId === null ? undefined : e.causeId ?? (who.length >= 2
+    ? findRecentChronicle([], (prev) => who.filter((id) => prev.who.includes(id)).length >= 2, LINK_DAYS)?.id
+    : undefined);
   const entry: ChronicleEntry = { id: G.nextChronicleId++, day: d, kind: e.kind, text: e.text, who, houses, causeId };
+  // 사건 구조화: 틀 이름·역할·장소는 있을 때만 남긴다 (옛 저장과 같은 모양을 지킨다)
+  if (e.tpl) entry.tpl = e.tpl;
+  if (e.roles) entry.roles = { ...e.roles };
+  if (e.place) entry.place = e.place;
+  // 역할 이름은 기록할 때의 이름도 남긴다: 죽거나 떠나 지도에서 빠진 사람도 틀 문장에 이름이 들어간다
+  const snapshot: Record<string, string> = { ...(e.vars ?? {}), ...roleNames(e.roles) };
+  // 관계 빈칸: 기록하는 순간 행위자와 대상의 관계를 남긴다 (chronicleText.ts entryText가 볼 때 붙인다)
+  const rel = relationBetween(e.roles?.actor, e.roles?.target);
+  if (rel) snapshot.rel = rel;
+  if (Object.keys(snapshot).length) entry.vars = snapshot;
+  if (witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
-  if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
+  // 창에서 밀려나는 줄 가운데 큰일·잘못·이야기의 시작은 영구 기록으로 옮긴다 (village/chronicleStore.ts)
+  if (G.chronicle.length > MAX_ENTRIES) archiveShifted(G.chronicle.shift()!);
+  if (!witnessed) hearFromHousehold(entry, householdTeller(who, houses));
   return entry;
 }
 
-const byId = (id: number | undefined) => (id === undefined ? undefined : G.chronicle.find((c) => c.id === id));
+const byId = chronicleById;
+
+/**
+ * 같은 날(어느 집이든), 또는 같은 집에서 5일 안에 이 종류의 일이 이미 올랐는가.
+ * 비슷한 줄이 한 달 연대기를 덮지 않게, 뒤따른 사람의 일은 새 줄 없이 소문으로만 남길 때 쓴다(난수를 쓰지 않는다).
+ */
+export function recentSameKind(kinds: readonly string[], homeIdx: number): ChronicleEntry | undefined {
+  const d = dayOf();
+  return findRecentChronicle(kinds, (entry) => entry.day === d || (homeIdx >= 0 && entry.houses.includes(homeIdx)), LINK_DAYS);
+}
 
 /** 이 일에 이르기까지의 사슬 (오래된 것 → 이 일) */
 export function chainOf(entry: ChronicleEntry): ChronicleEntry[] {
@@ -60,13 +134,54 @@ export function chainOf(entry: ChronicleEntry): ChronicleEntry[] {
 
 /** 이 사람이 얽힌 가장 최근의 일 (days일 안) */
 export function latestAbout(id: number, days = 3): ChronicleEntry | undefined {
-  const d = dayOf();
-  for (let i = G.chronicle.length - 1; i >= 0; i--) {
-    const c = G.chronicle[i];
-    if (d - c.day > days) return undefined;
-    if (c.who.includes(id)) return c;
+  return findRecentChronicle([], (entry) => entry.who.includes(id), days);
+}
+
+/** 한 사람의 내력은 최근 본인 기록부터, 없으면 그 집의 보온석 체납에서 잇는다. */
+export function findPersonalCause(id: number, homeIdx: number): ChronicleEntry | undefined {
+  return latestAbout(id, LINK_DAYS) ?? findRecentChronicle(['noStone'], (entry) => entry.houses.includes(homeIdx), LINK_DAYS);
+}
+
+/** 같은 집의 최근 5일 기록을 종류의 우선순위대로 찾는다. */
+export function findHouseChronicle(homeIdx: number, ...kinds: string[]): ChronicleEntry | undefined {
+  const sameHome = (entry: ChronicleEntry) => entry.houses.includes(homeIdx);
+  for (const kind of kinds) {
+    const entry = findRecentChronicle([kind], sameHome, LINK_DAYS);
+    if (entry) return entry;
   }
   return undefined;
+}
+
+/** 도둑이 사는 집에서 체납, 굶주림, 부상 순으로 원인을 찾는다. */
+export function findTheftCause(homeIdx: number): ChronicleEntry | undefined {
+  return findHouseChronicle(homeIdx, 'noStone', 'hunger', 'injury');
+}
+
+/** 실제로 물건을 잃은 집은 사건 당일부터 모레까지 한 번 도움을 받을 수 있다. */
+export function pendingTheftLoss(home: Building): ChronicleEntry | undefined {
+  const idx = B.indexOf(home);
+  const loss = findRecentChronicle(['theftLoss'], (e) => e.houses.includes(idx), 2);
+  if (loss && !G.chronicle.some((e) => e.kind === 'aid' && e.causeId === loss.id)) return loss;
+}
+
+export function hungerCause(home: Building): ChronicleEntry | undefined {
+  const since = home.hungerSince;
+  if (since === undefined) return;
+  const idx = B.indexOf(home);
+  return findRecentChronicle(['hunger'], (e) => e.day === since && e.houses.includes(idx), dayOf() - since);
+}
+
+/** 두 당사자가 직접 얽힌 일과 두 집 식구 사이에 난 일을 함께 찾는다. */
+export function findRecentDispute(kinds: readonly string[], actor: Npc, targetId: number): ChronicleEntry | undefined {
+  const target = G.npcs.find((n) => n.id === targetId);
+  const actorHome = B.indexOf(actor.home);
+  const targetHome = target ? B.indexOf(target.home) : -1;
+  return findRecentChronicle(
+    kinds,
+    (entry) => (entry.who.includes(actor.id) && entry.who.includes(targetId)) ||
+      (actorHome >= 0 && targetHome >= 0 && entry.houses.includes(actorHome) && entry.houses.includes(targetHome)),
+    30,
+  );
 }
 
 const fmt = (d: number) => {
@@ -75,35 +190,59 @@ const fmt = (d: number) => {
 
 /**
  * 연대기 창의 줄들 (최근 것부터).
- * 뒤에 이어지는 일이 없는 '끝'마다 사슬 하나를 보여 준다. 사슬에 들어간 앞의 일은 따로 다시 적지 않는다.
+ * 원인으로 이어진 줄들은 이야기 하나(제목 + 아는 고리)로, 나머지는 한 줄씩 보여 준다.
  */
 export function chronicleLines(): string[] {
-  if (!G.chronicle.length) return ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
-  const hasNext = new Set(G.chronicle.map((c) => c.causeId).filter((x): x is number => x !== undefined));
-  const shown = new Set<number>();
-  const lines: string[] = [];
-  for (let i = G.chronicle.length - 1; i >= 0; i--) {
-    const tail = G.chronicle[i];
-    if (hasNext.has(tail.id) || shown.has(tail.id)) continue;
-    const chain = chainOf(tail);
-    chain.forEach((c) => shown.add(c.id));
-    if (chain.length === 1) {
-      lines.push(`[${fmt(tail.day)}] ${tail.text}`);
-    } else {
-      lines.push(`[${fmt(chain[0].day)} ~ ${fmt(tail.day)}] 사슬 ${chain.length}`);
-      chain.forEach((c, k) => lines.push(`${k === 0 ? '  ' : '  → '}${c.text}`));
+  const empty = ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
+  if (!G.chronicle.length) return empty;
+  // 이야기 묶음(village/stories.ts)마다 제목 아래 아는 고리를 모으고, 묶음에 들지 않은 줄은 한 줄로 둔다.
+  // 주인공이 아는 만큼만 보인다 (village/chronicleText.ts playerEntryText). 최근에 움직인 것부터
+  const blocks: { last: number; lines: string[] }[] = [];
+  const inStory = new Set<number>();
+  for (const story of villageStories()) {
+    story.entries.forEach((c) => inStory.add(c.id));
+    const shown = story.entries.flatMap((c) => {
+      const text = playerEntryText(c);
+      return text === undefined ? [] : [{ entry: c, text }];
+    });
+    if (!shown.length) continue;
+    const last = shown.at(-1)!.entry;
+    if (shown.length === 1) {
+      blocks.push({ last: last.id, lines: [`[${fmt(last.day)}] ${shown[0].text}`] });
+      continue;
     }
-    lines.push('');
+    const title = storyTitle(story, shown.map((s) => s.entry)) ?? `사슬 ${shown.length}`;
+    blocks.push({
+      last: last.id,
+      lines: [`[${fmt(shown[0].entry.day)} ~ ${fmt(last.day)}] ${title}`, ...shown.map((s, k) => `${k === 0 ? '  ' : '  → '}${s.text}`)],
+    });
   }
-  return lines;
+  for (const c of allChronicle()) {
+    if (inStory.has(c.id)) continue;
+    const text = playerEntryText(c);
+    if (text !== undefined) blocks.push({ last: c.id, lines: [`[${fmt(c.day)}] ${text}`] });
+  }
+  if (!blocks.length) return empty;
+  return blocks.sort((x, y) => y.last - x.last).flatMap((b) => [...b.lines, '']);
 }
 
 /** 인물 기록 창의 '내력': 이 사람이 얽힌 연대기와 잃은 몸 */
 export function npcHistoryLines(n: Npc): string[] {
   const lines: string[] = [];
   for (const s of n.scars ?? []) lines.push(`[흉터] ${fmt(s.day)} ${J(s.part, '을', '를')} 잃었다${s.cause ? ` — ${s.cause}` : ''}`);
-  const mine = G.chronicle.filter((c) => c.who.includes(n.id)).slice(-6);
+  // 주인공이 아는 만큼만 (village/chronicleText.ts playerEntryText)
+  // 영구 기록에 남은 옛일도 함께 본다 (village/chronicleStore.ts)
+  const mine = allChronicle().filter((c) => c.who.includes(n.id)).flatMap((c) => {
+    const text = playerEntryText(c);
+    return text === undefined ? [] : [{ day: c.day, text }];
+  }).slice(-6);
   for (const c of mine) lines.push(`[연대기] ${fmt(c.day)} ${c.text}`);
+  // 겪은 일로 달라진 것 (units/traitShift.ts). 그 일을 주인공이 이름째 알 때만 보인다
+  for (const s of (n.shifts ?? []).slice(-4)) {
+    const cause = s.causeId === undefined ? undefined : chronicleById(s.causeId);
+    if (!cause || !knowsByName(cause)) continue;
+    lines.push(`[달라짐] ${fmt(s.day)} ${entryText(cause)} — ${shiftWord(s)}`);
+  }
   return lines;
 }
 
@@ -120,7 +259,7 @@ export function stepScars() {
       if (n.scars.some((s) => s.part === part)) continue;
       const cause = latestAbout(n.id);
       n.scars.push({ part, day: dayOf(), cause: cause?.text });
-      addChronicle({ kind: 'scar', text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
+      addChronicle({ kind: 'scar', tpl: 'scar', roles: { actor: n.id }, vars: { part }, text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
     }
   }
 }

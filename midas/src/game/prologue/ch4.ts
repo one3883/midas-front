@@ -16,7 +16,8 @@ import { chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { hourOf, dayOf } from '../core/time';
 import type { JudgeResult, Npc } from '../core/types';
-import { CB, type CombatResult, startCombat } from '../combat/combat';
+import { CB, type CombatResult } from '../combat/combat';
+import { startDuel } from '../combat/duel';
 import { unitAt } from '../combat/grid';
 import { doorsOut, epass, firstOpenFloor, houses } from '../map/map';
 import { cheb } from '../map/path';
@@ -28,7 +29,7 @@ import { FEMALE_NAMES, family, removeNpc, syncFighterBody, who } from '../units/
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
-import { rumor } from '../village/rumor';
+import { globalRumorSelection, notePlayerHeard, rumor, rumors } from '../village/rumor';
 import { stepWorld } from '../world';
 import { chapter5 } from './ch5';
 
@@ -106,6 +107,38 @@ export function playerTurn(glow: () => void) {
   ], '나레이션');
 }
 
+/**
+ * 새 3장(코드 4장) 소문·기록창 튜토리얼 (village/judgment.ts에서 금광인 등록 직후 부른다).
+ * 심판 직후 구경꾼의 수군거림을 소문으로 듣고, 기록창 [소문] 필터에서 다시 찾아보게 한다.
+ * 난수를 쓰지 않는다. 옛 저장(P.ch4RumorTut 없음)이나 19:00 밤 장면 진행을 막지 않는다.
+ */
+export function startRumorTutorial() {
+  if (P.story !== 'ch4' || !P.registered || P.ch4RumorTut) return;
+  const latest = rumors[rumors.length - 1];
+  if (latest) {
+    const f = friendOf();
+    const k = knightOf();
+    const speaker = G.npcs
+      .filter((n) => n.home !== P.home && n !== f && n !== k)
+      .sort((a, b) => cheb(a, P) - cheb(b, P) || a.id - b.id)[0];
+    notePlayerHeard(globalRumorSelection(latest), speaker);
+    if (speaker) say(speaker.name, latest.t);
+  }
+  say('나레이션', '방금 들은 수군거림이 기록으로 남았다. 메뉴의 [기록]을 열고 위쪽 [소문]을 누르면 들은 소문만 따로 모아 볼 수 있다.');
+  choose('기록창에서 방금 들은 소문을 찾아볼까.', [
+    { label: '기록창에서 찾아본다', fn: () => { P.ch4RumorTut = 'active'; } },
+    { label: '건너뛴다', fn: () => { P.ch4RumorTut = 'done'; } },
+  ], '나레이션');
+}
+
+/** 기록창에서 [소문] 필터를 눌렀을 때(ui/panels.ts setLogFilter). 튜토리얼을 마쳤으면 true */
+export function onRumorLogViewed(): boolean {
+  if (P.story !== 'ch4' || P.ch4RumorTut !== 'active') return false;
+  P.ch4RumorTut = 'done';
+  say('나레이션', '들은 소문은 이렇게 기록창의 [소문]에 모인다. 저녁 일곱 시 전까지 마을을 둘러보거나 집으로 돌아가면 된다.');
+  return true;
+}
+
 // ───────── 밤 장면 (world.ts 19:00) ─────────
 
 /** 플레이어 집 근처 빈 바깥 칸 (가까운 칸부터) */
@@ -124,6 +157,7 @@ function freeOutside(x: number, y: number, r = 4): [number, number] {
 }
 
 export function goldNight() {
+  if (P.ch4RumorTut === 'active') P.ch4RumorTut = 'done';
   const fa = fatherOf();
   const f = friendOf();
   // 집 안으로 (어디 있었든 저녁에는 집에 돌아왔다)
@@ -260,20 +294,24 @@ function guardBribe(g: Npc, asked: boolean) {
   ], '나레이션');
 }
 
-/** 추격 중 싸움: 죽지 않는다. 쓰러지면 {친구}가 끌어낸다 */
+/**
+ * 추격 중 싸움: 대치 전투 화면으로 넘어간다(combat/duel.ts, 2장 골목 싸움과 같은 대본 판).
+ * 주인공은 아직 아무것도 들지 않은 채 주먹·돌·숨 고르기·물러서기·도망치기로 싸우고, {친구}가 곁에 있으면 2번 칸 동료로
+ * 예전 여주인공 그림(칼)으로 선다. 죽지 않고 세계에 흔적을 남기지 않는다(noWriteBack). 쓰러지면 {친구}가 끌어낸다
+ */
 function scuffle(foe: Npc, after: (res: CombatResult) => void) {
   const f = friendOf();
   foe.attitude = '적대';
-  startCombat([foe], '대본', {
+  startDuel(foe, f && G.npcs.includes(f) ? f : null, [], undefined, {
+    fighter: 'alleyYouth',
+    noParley: true,
     noDeath: true,
-    allies: f && G.npcs.includes(f) ? [f] : [],
+    noTwist: true,
+    noWriteBack: true,
+    allyCast: 'heroine',
     onEnd: (res) => {
       foe.attitude = '경계';
-      if (res === 'down') {
-        // 쓰러진 채 끌려가지 않게 몸통·머리는 숨만 붙여 둔다
-        for (const part of ['몸통', '머리'] as const) P.body[part].hp = Math.max(2, P.body[part].hp);
-        log(`${f ? J(f.name, '이', '가') : '누군가'} 돌멩이로 상대의 뒤통수를 내리친다. 너를 끌어 일으켜 다시 달린다.`);
-      }
+      if (res === 'down') log(`${f ? J(f.name, '이', '가') : '누군가'} 돌멩이로 상대의 뒤통수를 내리친다. 너를 끌어 일으켜 다시 달린다.`);
       after(res);
     },
   });

@@ -25,6 +25,9 @@ export function tillSoilCell(i: number, weather: string): boolean {
   return true;
 }
 
+/** 비 오는 날 간 고랑은 빗물에 바로 젖는다 (tillSoilCell). 물을 안 줬는데 젖은 까닭을 알린다 */
+const rainNote = () => (isWet(G.weather) ? ' 빗물에 고랑이 금세 젖는다.' : '');
+
 /** 공용 농사 규칙: 갈린 땅에 물을 준다. 이미 젖었거나 맨땅이면 false */
 export function waterSoilCell(i: number): boolean {
   if (farmSoil[i] === BARE || farmSoil[i] === WATERED) return false;
@@ -140,7 +143,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     if (!pay(hoeStaminaCost(cells.length, tier), '밭일')) return fail(warning);
     if (dry) return done('');
     for (const c of cells) tillSoilCell(c, G.weather);
-    return done(cells.length > 1 ? `괭이로 고랑 ${cells.length}칸을 한 번에 냈다.` : '괭이로 흙을 뒤집어 고랑을 냈다.');
+    return done((cells.length > 1 ? `괭이로 고랑 ${cells.length}칸을 한 번에 냈다.` : '괭이로 흙을 뒤집어 고랑을 냈다.') + rainNote());
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
     if (dry) return done('');
@@ -188,10 +191,10 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       if (!pay(2, '밭일')) return fail(warning);
       if (dry) return done('');
       tillSoilCell(i, G.weather);
-      return done('괭이로 흙을 뒤집어 고랑을 냈다.');
+      return done('괭이로 흙을 뒤집어 고랑을 냈다.' + rainNote());
     } else {
       if (farmSoil[i] === BARE) return fail('먼저 괭이로 흙을 갈아야 한다.');
-      if (farmSoil[i] === WATERED) return fail('흙에 물기가 충분하다.');
+      if (farmSoil[i] === WATERED) return fail(isWet(G.weather) ? '비에 흙이 젖어 있다. 오늘은 따로 물을 줄 필요가 없다.' : '흙에 물기가 충분하다.');
       if (!actor.canWater) return fail('물뿌리개가 비었다. 우물을 바라보고 물을 긷자.');
       if (!pay(1, '물 주는 일')) return fail(warning);
       if (dry) return done('');

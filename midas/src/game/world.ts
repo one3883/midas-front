@@ -26,6 +26,7 @@ import { endPlayer } from './ui/endings';
 import { log } from './ui/log';
 import { heal } from './units/body';
 import { updateFoe } from './units/foes';
+import { senseTurn } from './units/perception';
 import { stepSwim, updateAquatic } from './units/lakeLife';
 import { checkDiscovery } from './units/awareness';
 import { dropWalkingTurn, finishWalkingTurn, stepNpc } from './units/npcAI';
@@ -47,6 +48,8 @@ import { stepRoadGuardProximity } from './combat/encounters';
 import { stepNightWitness, stepRoadsideWorldEffects } from './village/roadside';
 import { stepConfidantsMidnight } from './village/confidants';
 import { stepScars } from './village/chronicle';
+import { expireThoughts } from './units/thoughts';
+import { recentRepayments } from './village/repay';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
@@ -119,6 +122,7 @@ export function stepWorld() {
 
   // 모두 한 걸음씩
   // 앞사람 차례에 죽거나 뒤틀려 빠진 사람은 건너뛴다 (난동·싸움으로 같은 틱에 빠질 수 있다)
+  senseTurn(); // 주민은 둘레 위험을, 위험은 둘레 사람을 알아채고 잠깐 기억한다 (units/perception.ts)
   for (const n of G.npcs.slice()) if (G.npcs.includes(n)) stepNpc(n, h);
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
   for (const f of G.foes.slice()) (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
@@ -155,6 +159,8 @@ export function stepWorld() {
     G.weather = pickWeather(d, eventRandom());
     stepConfidantsMidnight(d); // 깊이 아는 이웃 명단: 사라진 사람 자리 비우기, 빈자리 채우기
     stepScars(); // 새로 잃은 몸을 흉터와 사연으로 남긴다 (village/chronicle.ts)
+    for (const n of G.npcs) if (n.thoughts?.length) n.thoughts = expireThoughts(n.thoughts, d);
+    for (const n of G.npcs) if (n.repayHistory?.length) n.repayHistory = recentRepayments(n.repayHistory, d);
     regrowGathered(); // 벤 지 오래된 나무가 다시 자라고, 캔 광맥이 다시 드러난다 (rules/gathering.ts)
     // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
     for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);

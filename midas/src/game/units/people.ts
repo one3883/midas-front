@@ -6,12 +6,13 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
 import { B, firstOpenFloor, fishHouse, generalStore, hideout, houses, lodgeH, parentsH, pass, pillarH, prostheticH, wizardH } from '../map/map';
-import { addChronicle } from '../village/chronicle';
+import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
 import { initLifeStories } from '../village/lifeStories';
 import { makeBody, upgradeBody, type BodyTier } from './body';
+import { rememberAlone } from './thoughts';
 import { P } from '../player/player';
 import { heldRelic } from '../player/relics';
 import { awareOf } from '../village/awareness';
@@ -367,15 +368,17 @@ export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: stri
 }
 
 /** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
-export function npcDie(n: Npc, cause: string) {
-  const witnessed = n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
+export function npcDie(n: Npc, cause: string, besidePlayer = false) {
+  const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
   removeNpc(n);
   deathHook.drop(n, cause);
   G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
   if (witnessed) log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
   for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
-  addChronicle({ kind: 'death', text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [B.indexOf(n.home)] });
+  const homeIdx = B.indexOf(n.home);
+  const causeId = findPersonalCause(n.id, homeIdx)?.id;
+  const entry = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: n.id }, vars: { job: n.job, cause, actor: n.name }, text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId, at: [n], witnessed: witnessed ? true : undefined }); // 이미 지도에서 빠졌으므로 쓰러진 자리를 넘긴다. 위에서 알린 죽음(곁·식구)은 본 것으로 둔다
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();
   const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;
@@ -386,8 +389,14 @@ export function npcDie(n: Npc, cause: string) {
   for (const other of G.npcs) {
     if (other.home === n.home) continue;
     const closeRel = (n.life?.rels?.[other.id]?.score ?? 0) >= 40 || other.life?.romance.partnerId === n.id;
-    if (closeRel) addTrauma(other, 25, 'friendDeath', n.name);
+    if (closeRel) {
+      addTrauma(other, 25, 'friendDeath', n.name);
+      rememberAlone(other, 'grief', dayOf(), entry.id);
+    }
   }
+  // 식구를 잃은 슬픔: 상대 없는 기억 (감정 넓히기). 트라우마와 함께 남는다
+  for (const m of family(n.home)) rememberAlone(m, 'grief', dayOf(), entry.id);
+  return entry;
 }
 
 // ───────── 겉모습 ─────────

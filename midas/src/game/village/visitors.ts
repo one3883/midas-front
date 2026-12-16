@@ -18,6 +18,7 @@ import { migrantPurse } from '../rules/lodging';
 import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
+import { paced } from './storyteller';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
 export function spawnFugitive() {
@@ -77,7 +78,7 @@ export function fugitiveMeet(n: Npc) {
  * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사, 남쪽 새터에 집을 지어 정착할 새 식구.
  * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다(경비병은 영주가 그냥 내준다).
  * 그게 안 되면 목수(목수 겸 수레공)에게 건축비(60닢)를 낼 수 있을 때 며칠에 걸쳐 남쪽 새터에 집을 짓고,
- * 돈·목수·부지가 없으면 바깥을 배회하다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
+ * 돈·목수·부지가 없으면 성 안을 떠돌다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
  */
 export function newcomers(d: number) {
   const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.buildSiteId !== undefined || n.nomad !== undefined || !!n.lodger));
@@ -153,7 +154,7 @@ export function newcomers(d: number) {
       } else {
         const leaveAt = G.mins + (1 + R(2)) * 1440;
         for (const m of members) m.nomad = { arrivedAt: G.mins, leaveAt };
-        if (members.some((m) => awareOf(m.x, m.y, 'sight'))) log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈도 방값도 없어 마을 바깥을 배회하고 있다.');
+        if (members.some((m) => awareOf(m.x, m.y, 'sight'))) log('잿빛 하류에서 정착하러 온 이들이 집 지을 돈도 방값도 없어 마을을 떠돌고 있다.');
         rumor('돈 없이 정착하러 온 이주민들이 숙소 방도 못 잡고 밖을 떠돈대.');
       }
     }
@@ -173,7 +174,7 @@ export function caravan() {
   log('무역주 상단이 서쪽 길로 들어온다. 짐수레에 보온석과 유물이 실렸다.');
   G.stonePrice = 2;
   rumor('상단이 왔어. 보온석 값이 좀 내렸어. 유물도 판대.');
-  if (chance(0.5) || dayOf() === 4) spawnBandits();
+  if (paced('bandits', chance(0.5), dayOf()) || dayOf() === 4) spawnBandits(); // 사망 직후면 도적이 따라붙지 않는다 (village/storyteller.ts)
 }
 
 /** 새벽 2시, 교단이 뒤틀린 마을 사람을 몰래 데려간다 */

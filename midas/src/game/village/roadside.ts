@@ -2,6 +2,7 @@
 // - 마을 주민 워프 금지: 외지인만 외곽 길목에 스폰하고, 마을 주민 사건은 실제 이동 경로가 시야와 겹칠 때만 발동.
 // - 모든 플레이어 조우는 !P.gone 가드로 시뮬레이션 해시를 보존하며, 뒤틀린 식구 배식은 P.gone 포함 결정론적으로 진행.
 
+import { PLAYER_ID } from '../units/thoughts';
 import { J } from '../core/korean';
 import { R, chance, pick } from '../core/random';
 import { G } from '../core/state';
@@ -25,7 +26,7 @@ import { log } from '../ui/log';
 import { openWholesaleStore } from '../ui/storePanel';
 import { dress, mk, who } from '../units/people';
 import { addBond } from '../units/relations';
-import { addChronicle } from './chronicle';
+import { addChronicle, findRecentDispute, findTheftCause } from './chronicle';
 import { awareOf } from './awareness';
 import { clearTheft } from './economy';
 import { addHouseLog, addNpcLog, addStock, ensureHouseFields } from './farmEconomy';
@@ -176,6 +177,9 @@ export function finishWoundedEscort(n: Npc, byEscort: boolean) {
   log(`${n.name}: ${clue}`);
   addChronicle({
     kind: 'aid',
+    tpl: 'roadAid',
+    roles: { actor: PLAYER_ID, target: n.id },
+    vars: { job: n.job },
     text: `${P.name}이(가) 길 밖에서 다친 ${n.job} ${J(n.name, '을', '를')} 도와주었다.`,
     who: [n.id],
   });
@@ -290,7 +294,7 @@ export function stepNightWitness(): boolean {
   const seenNpc = G.npcs.find((n) => {
     if (n.witnessCooldownDay === d || indoor(n.x, n.y)) return false;
     const isStealing = !!n.theft;
-    const isRevengeWalk = n.confront?.why === 'revenge';
+    const isRevengeWalk = n.confront?.why === 'revenge' && n.key === 'confront';
     if (!isStealing && !isRevengeWalk) return false;
     if (cheb(P, n) > 7) return false;
     return clearLine(P.x, P.y, n.x, n.y);
@@ -343,6 +347,7 @@ export function stepNightWitness(): boolean {
           const captainAlive = G.npcs.some((g) => g.job === '경비대장' || g.job === '경비병');
           const reward = isTheft ? 20 : 15;
           if (captainAlive) G.money += reward;
+          const targetId = seenNpc.confront?.targetId;
           if (isTheft) {
             clearTheft(seenNpc, true);
             seenNpc.jailedUntil = G.mins + 1440;
@@ -353,10 +358,17 @@ export function stepNightWitness(): boolean {
           seenNpc.path = [];
           addBond(seenNpc, -35);
           for (const g of G.npcs) if (g.job === '경비대장' || g.job === '경비병') addBond(g, 6);
+          const homeIdx = B.indexOf(seenNpc.home);
+          const cause = isTheft
+            ? findTheftCause(homeIdx)
+            : targetId === undefined ? undefined : findRecentDispute(['feud', 'brawl'], seenNpc, targetId);
           addChronicle({
             kind: isTheft ? 'theftCaught' : 'revengeStopped',
+            tpl: isTheft ? 'theftCaught' : 'revengeStopped',
+            roles: { actor: PLAYER_ID, target: seenNpc.id },
             text: `${P.name}이(가) 한밤중 ${isTheft ? '도둑질하던' : '앙갚음에 나서던'} ${J(seenNpc.name, '을', '를')} 경비대에 넘겼다.`,
             who: [seenNpc.id],
+            causeId: cause?.id,
           });
           rumor(`${seenNpc.name}이(가) 어젯밤 어둠 속에서 수상한 짓을 하다 ${P.name}한테 딱 걸렸대.`);
           log(`경비대에 사실을 알려 ${J(seenNpc.name, '을', '를')} 막았다.${captainAlive ? ` 포상금 ${reward}닢을 받았다.` : ''}`);

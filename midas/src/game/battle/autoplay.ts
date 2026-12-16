@@ -1,0 +1,136 @@
+// 대치 전투 자동 플레이: 난이도를 숫자로 재는 데 쓴다 (테스트·밸런스 확인용, 화면에서는 안 쓴다).
+//
+// - 아무렇게나: 쓸 수 있는 행동 가운데 아무거나 누른다
+// - 예고 읽기: 큰 공격(내려찍기·물어뜯기·내려베기) 예고를 보면 물러서고, 긴장이 높으면 숨을 고른다. 노리는 곳은 몸통뿐
+// - 달래기: 예고를 읽으며 막고 버티다가, 지치면 먹이를 던진다
+// - 부위 부수기: 예고 읽기에 더해, 나무 관(이끼 덮기 회복)을 먼저 꺾은 뒤 몸통을 친다
+import { ARM, KING_MOVES, act, actor, heroActions, isHeroTurn, newBattle, type Battle, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
+import { FIGHTER_PROFILES } from './fighters';
+
+export type Policy = (b: Battle, coin: () => number) => [HeroActId, PartKey];
+
+const can = (b: Battle, id: HeroActId) => heroActions(b).some((a) => a.id === id && a.ok);
+
+export const randomPolicy: Policy = (b, coin) => {
+  const ok = heroActions(b).filter((a) => a.ok && a.id !== 'gentle');
+  const a = ok[Math.floor(coin() * ok.length)];
+  const parts: PartKey[] = ['head', 'torso', 'larm', 'rarm', 'legs'];
+  return [a.id, parts[Math.floor(coin() * parts.length)]];
+};
+
+function readTells(b: Battle, feed = false): HeroActId | null {
+  const k = b.king;
+  if (feed && k.tired > 0 && b.hero.food > 0 && can(b, 'feed')) return 'feed';
+  if (!k.intentHidden && KING_MOVES[k.intent].tier === 'heavy' && b.dist === 0) {
+    if (can(b, 'thrust')) return 'thrust';
+    if (can(b, 'retreat')) return 'retreat';
+    return 'guard';
+  }
+  if (b.hero.stress >= 70 && can(b, 'breathe')) return 'breathe';
+  const h = b.hero;
+  if ((h.atDoor || h.parts.torso.hp <= 8) && can(b, 'bandage')) return 'bandage';
+  return null;
+}
+
+function closeIn(b: Battle): HeroActId {
+  if (b.dist > 0) return can(b, 'lunge') ? 'lunge' : can(b, 'advance') ? 'advance' : 'guard';
+  // 틈(주먹이 박힘·지침)이 보이면 강타를 넣는다
+  const k = b.king;
+  if ((k.stuck || k.tired > 0) && b.hero.stamina >= 6 && can(b, 'cleave')) return 'cleave';
+  return 'slash';
+}
+
+function fighterAttack(b: Battle): HeroActId {
+  if (b.gear) {
+    if (can(b, 'excalibur')) return 'excalibur';
+    if (b.dist > 0 && b.gear.weapon && can(b, 'slash')) return 'slash';
+    if (can(b, 'gearBow')) return 'gearBow';
+    if (b.dist === 0 && !b.gear.weapon && can(b, 'hardenedStrike')) return 'hardenedStrike';
+  }
+  if (b.fighter === FIGHTER_PROFILES.hero) return closeIn(b);
+  if (b.fighter === FIGHTER_PROFILES.protagonist) {
+    // 남자 주인공: 오른팔이 몸통을 갉아먹기 전까지만 분사를 쓴다 (멀면 돌진, 틈이 보이면 내려찍기), 나머지는 봉
+    const k = b.king;
+    if ((b.arm?.hunger ?? ARM.stop) + ARM.perUse < ARM.bite) {
+      if (b.dist > 0 && can(b, 'jetDash')) return 'jetDash';
+      if ((k.stuck || k.tired > 0) && can(b, 'jetSlam')) return 'jetSlam';
+    }
+    return closeIn(b);
+  }
+
+  const ready = new Set(heroActions(b).filter((a) => a.ok).map((a) => a.id));
+  const k = b.king;
+  if (ready.has('wand')) return 'wand';
+  if (ready.has('bracelet') && k.tired === 0 && !k.stuck) return 'bracelet';
+  const canCharge = !k.intentHidden && (k.intent === 'rest' || k.intent === 'moss' || k.intent === 'approach');
+  if (ready.has('frost') && (canCharge || b.dist > 0)) return 'frost';
+  if (ready.has('cleave') && b.hero.stamina >= 6 && (k.stuck || k.tired > 0)) return 'cleave';
+  const attacks: HeroActId[] = ['bow', 'spear', 'stoneArm', 'slash', 'lunge', 'advance', 'guard'];
+  return attacks.find((id) => ready.has(id)) ?? 'guard';
+}
+
+export const tellPolicy: Policy = (b) => {
+  const target = b.fighter === FIGHTER_PROFILES.hunter && b.king.parts.head.hp > 0 ? 'head' : 'torso';
+  return [readTells(b) ?? fighterAttack(b), target];
+};
+
+/** 예고를 읽으며 버티다가 지치면 먹이를 던진다 (죽이지 않는 길) */
+export const calmPolicy: Policy = (b) => {
+  const pre = readTells(b, true);
+  if (pre) return [pre, 'torso'];
+  // 지칠 때까지 버틴다: 붙어 있으면 막고, 떨어져 있으면 숨을 고른다
+  return [b.dist === 0 ? 'guard' : 'breathe', 'torso'];
+};
+
+export const breakerPolicy: Policy = (b) => {
+  const k = b.king;
+  const pre = readTells(b);
+  const target: PartKey = k.parts.head.hp > 0 ? 'head' : 'torso';
+  if (pre) return [pre, target];
+  return [fighterAttack(b), target];
+};
+
+/**
+ * 2번 칸 동료의 자동 행동 (모든 정책 공통): 다치면 지혈, 긴장이 높으면 숨 고르기,
+ * 아니면 닿는 공격(유물 지팡이 → 창 → 활 → 얼음 손톱 → 팔찌), 닿는 게 없으면 막는다.
+ */
+export function allyMove(b: Battle): [HeroActId, PartKey] {
+  const ready = new Set(heroActions(b).filter((a) => a.ok).map((a) => a.id));
+  const a = b.ally!;
+  if ((a.atDoor || a.parts.torso.hp <= 8) && ready.has('bandage')) return ['bandage', 'torso'];
+  if (a.stress >= 70 && ready.has('breathe')) return ['breathe', 'torso'];
+  const attacks: HeroActId[] = ['wand', 'spear', 'bow', 'frost', 'bracelet'];
+  return [attacks.find((id) => ready.has(id)) ?? 'guard', 'torso'];
+}
+
+/** 끝까지 자동으로 싸운다 */
+export function playOut(seed: number, policy: Policy, opts: BattleOptions = {}): { outcome: Outcome; rounds: number; clock: number; b: Battle } {
+  const b = newBattle({ seed, ...opts });
+  let s = (seed * 7919 + 13) | 0;
+  const coin = () => {
+    s = (Math.imul(s, 1103515245) + 12345) | 0;
+    return ((s >>> 8) & 0xffff) / 0x10000;
+  };
+  for (let i = 0; i < 400 && !b.over; i++) {
+    if (!isHeroTurn(b)) break;
+    const [id, part] = actor(b) === 'ally' ? allyMove(b) : policy(b, coin);
+    const before = b.events.length + b.round * 1000 + b.order.length;
+    act(b, id, part);
+    if (b.events.length + b.round * 1000 + b.order.length === before) act(b, 'guard'); // 못 쓰는 행동이었다
+  }
+  return { outcome: b.over ?? 'lose', rounds: b.round, clock: b.clock, b };
+}
+
+export function winRates(policy: Policy, n: number, opts: BattleOptions = {}) {
+  const count: Record<Outcome, number> = { win: 0, subdued: 0, calm: 0, fled: 0, lose: 0, twist: 0 };
+  let rounds = 0;
+  let mins = 0;
+  const start = opts.clock ?? 17 * 60 + 30;
+  for (let i = 0; i < n; i++) {
+    const r = playOut(1000 + i, policy, opts);
+    count[r.outcome]++;
+    rounds += r.rounds;
+    mins += r.clock - start;
+  }
+  return { count, avgRounds: rounds / n, avgMinutes: mins / n };
+}

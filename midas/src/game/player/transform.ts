@@ -28,12 +28,12 @@ import { drainStamina } from './stamina';
 const LIMBS: LimbName[] = ['왼팔', '오른팔', '왼다리', '오른다리'];
 
 /** 지금 변환하면 실수할 확률. 수련할수록 줄고, 굶거나 크게 다치면 는다 */
-export function transformChance(): number {
+export function transformChance(torsoHp = P.body.몸통.hp): number {
   let f = Math.max(0.02, 0.12 - P.skill * 0.01);
   const band = fullBand();
   if (band === '굶주림') f += 0.06;
   else if (band === '몹시 배고픔') f += 0.03;
-  if (P.body.몸통.hp < 6) f += 0.05;
+  if (torsoHp < 6) f += 0.05;
   if (P.tags?.includes('이론숙지')) f *= 0.6; // 3장 방과 후: 변환 안정성 이론을 팠다
   return f;
 }

@@ -34,6 +34,7 @@ import { addBond } from '../units/relations';
 import { rumor } from '../village/rumor';
 import { transferLifeToTwisted } from '../village/lifeStories';
 import { friendOf } from './ch4';
+import { onCh6VisitEnded } from './ch6';
 
 /** 이 사건이 일어날 날: 숨어 지내기 시작한 날에서 사흘 뒤 (prologue/ch6.ts startHiding이 정한다) */
 export function planClassmate() {
@@ -166,6 +167,7 @@ function plead(n: Npc) {
       fn: () => {
         addBond(n, 20);
         say('나레이션', `${kidName}네 마당으로 간다. 곁에 서서 [말 걸기]를 하면 거둔 작물을 내밀 수 있다. 먹이를 받으면 따라온다. 서쪽 황무지 경계 너머까지 데려가면 숨어 살 수 있다.`);
+        onCh6VisitEnded();
       },
     },
     {
@@ -175,6 +177,7 @@ function plead(n: Npc) {
         addBond(n, -10);
         say(n, '“……그래야 마당에 누운 사람을 묻을 수 있겠지.”');
         log(`${J(n.name, '이', '가')} 초소 쪽으로 걸어간다. 돌아보지 않는다.`);
+        onCh6VisitEnded();
       },
     },
     {
@@ -182,6 +185,7 @@ function plead(n: Npc) {
       fn: () => {
         addBond(n, -5);
         log('너는 문을 닫는다. 문 너머에서 한참 동안 발소리가 나지 않는다.');
+        onCh6VisitEnded();
       },
     },
   ], n);

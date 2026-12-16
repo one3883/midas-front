@@ -1,0 +1,56 @@
+// 전투 출연진: 마을 사람을 전투 화면에 세울 대기 그림 목록 (cast.json).
+// 그림은 art/combat/idle/의 미드저니 원본을 scripts/build-cast.mjs가 오려서 art/combat/cast/<id>.png로 만든다.
+// 직업 이름은 대화창 초상화 묶음(ui/portrait.ts PoolKey)과 같은 이름을 쓴다(주인공만 'hero').
+// 여기는 순수한 목록·고르기만 두고, 그림 주소는 castArt.ts가 붙인다(테스트가 그림 없이 돌게).
+import list from './cast.json';
+
+export type CastGender = 'M' | 'F';
+export interface CastEntry {
+  /** `직업-성별-번호` (예: knight-f-01). 그림 파일 이름이기도 하다 */
+  id: string;
+  job: string;
+  gender: CastGender;
+  /** art/combat/idle/ 원본 파일 이름 */
+  src: string;
+  /** 원본이 왼쪽을 보고 있어 오릴 때 뒤집었다 */
+  flip?: boolean;
+  /** 화면 키 비율 (노인 0.92, 덩치 큰 사람 1.04 등). 없으면 1 */
+  scale?: number;
+  /** 사람이 아직 확인하지 않은 것 (예: 성별 확인) */
+  check?: string;
+  /**
+   * 제 공격·피격 그림이 없을 때 먼저 빌려 쓸 사람의 id (같은 직업에서 가장 닮은 사람).
+   * 적지 않아도 같은 직업·성별 그림을 함께 쓴다(poseIds). 다른 성별 그림을 빌릴 때만 꼭 적는다
+   */
+  poseFrom?: string;
+}
+
+export const CAST: readonly CastEntry[] = list as CastEntry[];
+
+/**
+ * 직업·성별에 맞는 대기 그림 하나를 고른다. 같은 seed면 늘 같은 그림이다(무작위 수를 쓰지 않는다).
+ * 그 성별 그림이 없으면 다른 성별, 그 직업 그림이 아예 없으면 null.
+ */
+export function castFor(job: string, gender: CastGender, seed: number): CastEntry | null {
+  const same = CAST.filter((c) => c.job === job && c.gender === gender);
+  const pool = same.length ? same : CAST.filter((c) => c.job === job);
+  if (!pool.length) return null;
+  const i = ((Math.floor(seed) % pool.length) + pool.length) % pool.length;
+  return pool[i];
+}
+
+export const castById = (id: string): CastEntry | null => CAST.find((c) => c.id === id) ?? null;
+
+/**
+ * 공격·피격 그림을 찾을 순서: 제 그림 → poseFrom → 같은 직업·성별의 다른 사람(목록 순서).
+ * 직업·성별이 같고 얼굴만 다른 사람들은 공격·피격 그림을 하나만 뽑아 함께 쓴다(2026-12-14 사용자 결정).
+ * 다른 성별 그림은 poseFrom에 적었을 때만 빌린다
+ */
+export function poseIds(id: string): string[] {
+  const me = castById(id);
+  if (!me) return [id];
+  const ids = [id];
+  if (me.poseFrom) ids.push(me.poseFrom);
+  for (const c of CAST) if (c.job === me.job && c.gender === me.gender && !ids.includes(c.id)) ids.push(c.id);
+  return ids;
+}

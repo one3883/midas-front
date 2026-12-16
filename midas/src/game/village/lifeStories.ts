@@ -18,16 +18,21 @@ import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
-import { faceToward, inChat, startChat } from '../units/chat';
+import { extendChat, faceToward, inChat, startChat } from '../units/chat';
 import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
-import { addChronicle } from './chronicle';
+import { addChronicle, findPersonalCause, hungerCause } from './chronicle';
+import { awareOf } from './awareness';
+import { addThought, gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
 import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
+import { hasRemorseSince, rememberDebt, remorseStrength } from './debtMemory';
+import { privateParticipant } from './secrets';
+import { reopenOldWound } from './oldWounds';
 
 const MAX_EVENTS = 24;
 
@@ -441,21 +446,19 @@ export function ensureLifeRecords() {
 
 const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
 
-/** 쉬는 중인가: 쉬는 일과(FREE_SOCIAL_KEYS)이거나 여관에 모이는 중. 이야기하려고 멈춰 서는 기준이다 */
+/** 쉬는 중인가: 쉬는 일과(FREE_SOCIAL_KEYS)이거나 여관 모임(tavern) */
 const restingForChat = (n: Npc) => FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
 
-/**
- * 평소 만남이 성립했을 때: 둘 다 쉬는 중이면 마주보고 잠깐 선다(units/chat.ts startChat).
- * 한쪽이라도 일하는 중이거나 일하러 가는 길이면 서로 한 번 돌아보기만 하고 각자 갈 길을 간다.
- * 시비·따지기·사과·화해 같은 사건 대화는 이 기준을 거치지 않고 늘 멈춘다 (village/socialDrama.ts)
- */
+const workingInField = (n: Npc) => n.key === 'f1' || n.key === 'f2';
+
+/** 평소 만남에서는 마주 보고 선다. 밭일 중인 사람이 있으면 서로 돌아보고 가던 길을 잇는다. */
 export function meetChat(a: Npc, b: Npc) {
-  if (restingForChat(a) && restingForChat(b)) {
-    startChat(a, b);
+  if (workingInField(a) || workingInField(b)) {
+    faceToward(a, b);
+    faceToward(b, a);
     return;
   }
-  faceToward(a, b);
-  faceToward(b, a);
+  startChat(a, b);
 }
 const SOCIAL_COOLDOWN_MINS = 180;
 
@@ -474,6 +477,11 @@ export function placeLabelNear(x: number, y: number): string {
     }
   }
   return '마을 길목';
+}
+
+/** 지금 이 사람(주민 id 또는 주인공 PLAYER_ID)을 피해 비켜 서 있는 중인가 (village/socialDrama.ts maybeAvoid) */
+export function avoidingNow(n: Npc, otherId: number): boolean {
+  return n.dramaState?.kind === 'avoid' && n.dramaState.otherId === otherId && n.dramaState.until > G.mins;
 }
 
 export function canSocializeNow(n: Npc): boolean {
@@ -519,12 +527,17 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
   const pair = pickChatter(topics, a.id, b.id, now, vars, saidA, saidB);
   if (pair && canSpeak) {
     // 첫 말이 닫히는 턴부터 답을 보여 바로 옆 두 말풍선이 겹치지 않게 한다.
+    // 둘 다 쉬는 중이면 답이 30분(총 40분), 한쪽이라도 일하는 중이면 답이 10분(총 20분) 남는다.
     const replyAt = now + 10;
+    const replyMins = restingForChat(a) && restingForChat(b) ? 30 : 10;
+    const endAt = replyAt + replyMins;
     const kind = outcome ? 'event' : 'chatter';
-    a.speech = { kind, text: pair.a, at: now, until: replyAt };
-    b.speech = { kind, text: pair.b, at: replyAt, until: replyAt + 30 };
+    const inPassing = workingInField(a) || workingInField(b) || undefined;
+    a.speech = { kind, text: pair.a, at: now, until: replyAt, inPassing };
+    b.speech = { kind, text: pair.b, at: replyAt, until: endAt, inPassing };
     a.chatterToday = { day, lines: [...saidA, pair.a] };
     b.chatterToday = { day, lines: [...saidB, pair.b] };
+    extendChat(a, b, endAt);
   }
   const topic = outcome ?? pair?.topic;
   if (!logEncounter || !topic) return;
@@ -532,21 +545,50 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
   log(`${place}에서 ${fill(chatterSummary[topic], vars)}`, 'chatter');
 }
 
-function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
+/** 곳간이나 돈에 들어간 도움은 식구가 함께 받는다. 치료받은 사람의 기억은 가장 강하다. */
+export function recordHouseholdHelp(home: Building, giverId: number, causeId: number, strength = THOUGHT_VALUES.helped[0], patient?: Npc) {
+  const day = dayOf();
+  const source = giverId === PLAYER_ID ? 'playerAid' : patient ? 'clinicAid' :
+    strength === THOUGHT_VALUES.helped[0] ? 'neighborAid' : 'repayment';
+  for (const n of family(home)) {
+    if (n.id === giverId) continue;
+    rememberDebt(n, giverId, 'helped', day, causeId, patient && n !== patient ? 20 : strength, source);
+  }
+}
+
+function recordNeighborAid(a: Npc, b: Npc, item: string) {
+  const event = addChronicle({
+    kind: 'aid', tpl: 'neighborAid', roles: { actor: a.id, target: b.id }, vars: { item }, text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
+    who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)],
+    witnessed: !P.gone && awareOf(a.x, a.y, 'sight') === 'seen',
+  });
+  recordHouseholdHelp(b.home, a.id, event.id);
+}
+
+export function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
   if (a.home === b.home || !a.home || !b.home) return false;
   const needHelp = b.home.hunger >= 1 || !!b.home.noStone;
   if (!needHelp) return false;
+  const day = dayOf();
+  const receivers = family(b.home);
+  if (family(a.home).some((member) => member.repayHistory?.some((entry) => entry.day === day &&
+      receivers.some((resident) => resident.id === entry.targetId)))) return false;
   ensureHouseFields(a.home);
   ensureHouseFields(b.home);
   if (a.life?.events.some((e) => e.day === dayOf() && e.tag === 'help')) return false;
   if (a.life?.events.some((e) => e.day === dayOf() && e.tag === 'refusal' && e.text.includes(b.name))) return false;
 
-  const friend = getNpcRelScore(a, b.id) >= 25 || hasNpcTieOrFriend(a, b.id);
+  const relation = getNpcRelScore(a, b.id);
+  const friend = relation >= 25 || hasNpcTieOrFriend(a, b.id);
+  const { owe, sum } = thoughtsAbout(a.thoughts ?? [], b.id, day);
+  const reduction = owe > 0 && !privateParticipant(a.id) && !privateParticipant(b.id)
+    ? Math.max(0, Math.min(15, Math.floor((owe + sum) / 3))) : 0;
+  const gratefulFriend = !friend && relation >= 25 - reduction;
   const grain = Object.entries(a.home.pantry ?? {}).find(([id, q]) => q > 0 && CROPS[id]);
   const spareFood = pantryMealsOf(a.home) > dailyMealsOf(a.home) * 1.5;
 
   // 1) 오랜 친구·동료: 인정이 낮아도 의리가 높고 식량/돈이 남으면(또는 의리 극대) 내어준다
-  if (friend && a.tr.의리 >= 60 && (a.home.hunger === 0 || a.tr.의리 >= 75)) {
+  if ((friend || gratefulFriend) && a.tr.의리 >= 60 && (a.home.hunger === 0 || a.tr.의리 >= 75)) {
     if (grain && (spareFood || a.tr.의리 >= 75)) {
       const [cid] = grain;
       const cName = CROPS[cid].name;
@@ -561,6 +603,8 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
           : `${place}에서 친구 ${b.name}의 집 사정을 듣고 ${cName} 한 자루를 나눠 주었다.`;
       const bMsg = `궁하던 날 ${place}에서 ${J(a.name, '이', '가')} 제 집 ${cName} 자루를 내주어 버틸 수 있었다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      recordNeighborAid(a, b, cName);
+      if (gratefulFriend) gratitudeObserver.record?.('aid');
       showEncounter(a, b, place, 'food', cName);
       return true;
     }
@@ -570,9 +614,18 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       const aMsg = `${place}에서 곤란해하는 친구 ${b.name}에게 4닢을 내어주며 체면을 세워 주었다.`;
       const bMsg = `형편이 막혔던 날 ${place}에서 ${a.name}에게 4닢을 도움받았다.`;
       recordMutualAction(a, b, { aText: aMsg, bText: bMsg, tag: 'help', deltaA: 8, deltaB: 16, helpedB: true, tieKind: '친구' });
+      recordNeighborAid(a, b, '4닢');
+      if (gratefulFriend) gratitudeObserver.record?.('aid');
       showEncounter(a, b, place, 'money');
       return true;
     }
+  }
+
+  if (friend && b.home.hunger > 0) {
+    // 굶는 친구를 돕지 못한 뉘우침. 원인은 그 집의 굶주림 기록이고, 연대기 줄을 새로 만들지 않는다.
+    // 같은 굶주림 동안 몇 번 마주쳐도 한 번만 남긴다.
+    const strength = hasRemorseSince(a, b.id, b.home.hungerSince ?? day) ? 0 : remorseStrength(a, b, day);
+    if (strength) rememberDebt(a, b.id, 'remorse', day, hungerCause(b.home)?.id, strength, 'refusal');
   }
 
   // 2) 낯선 사람: 인정이 높고 자기 집 여유가 있어야 돕고, 인정이 낮으면 거절한다
@@ -591,6 +644,7 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaB: 14,
         helpedB: true,
       });
+      recordNeighborAid(a, b, cName);
       showEncounter(a, b, place, 'food', cName);
       return true;
     }
@@ -602,6 +656,13 @@ function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
         deltaA: 0,
         deltaB: -4,
       });
+      // 굶던 날 거절당한 일은 약한 원한으로 남는다. 혼자로는 앙갚음 문턱(-22)에 못 미치고, 다른 일과 겹칠 때 무게가 된다.
+      // 연대기 줄이 없는 일이라 원인(causeId)은 두지 않는다. 난수를 쓰지 않는다
+      const [refused, days] = THOUGHT_VALUES.refused;
+      if (!privateParticipant(a.id) && !privateParticipant(b.id)) {
+        b.thoughts = addThought(b.thoughts ?? [], { targetId: a.id, kind: 'refused', strength: refused, day, expires: day + days });
+        reopenOldWound(b, { targetId: a.id, kind: 'refused', day }); // 예전에 당한 일이 기록에 있으면 함께 되살아난다
+      }
       showEncounter(b, a, place, 'refusal');
       return true;
     }
@@ -638,7 +699,8 @@ export function stepNpcSocial(t: number) {
     if (!partner || !partner.life) continue;
     if (
       (a.lastConflictDay === d && a.dramaState?.otherId === partner.id) ||
-      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id)
+      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id) ||
+      avoidingNow(a, partner.id) || avoidingNow(partner, a.id) // 방금 서로 비켜 간 사이는 잡담하지 않는다 (socialDrama.ts maybeAvoid)
     ) {
       continue;
     }
@@ -651,7 +713,7 @@ export function stepNpcSocial(t: number) {
 
     handled.add(a.id);
     handled.add(partner.id);
-    meetChat(a, partner); // 둘 다 쉬는 중이면 마주보고 선다. 아니면 돌아보기만 한다
+    meetChat(a, partner);
     const place = placeLabelNear(a.x, a.y);
 
     // 곤란한 집 도움/거절 사건 우선 판정 (양방향 순서대로 확인)
@@ -781,7 +843,9 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
   ensureLifeRecords();
   const life = npc.life!;
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
-  addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [B.indexOf(npc.home)] });
+  const homeIdx = B.indexOf(npc.home);
+  const causeId = findPersonalCause(npc.id, homeIdx)?.id;
+  const entry = addChronicle({ kind: 'twist', tpl: 'twist', roles: { actor: npc.id }, vars: { cause: causeText, actor: npc.name }, text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
   const copiedRels: Record<number, NpcRel> | undefined = life.rels
     ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
     : undefined;
@@ -803,6 +867,7 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
       addLifeEvent(m, `${rel}${J(npc.name, '이', '가')} 한밤중 집을 나간 뒤 소식이 끊겼다.`, 'missing');
     }
   }
+  return entry;
 }
 
 const WILD_JOBS = ['무역주 상단 짐꾼', '잿빛 하류 약초꾼', '떠돌이 대장장이', '길 잃은 순찰병', '등잔주 옛 소농', '무역로 마부'];

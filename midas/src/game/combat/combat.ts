@@ -12,11 +12,12 @@
 //   한쪽이 전멸(또는 달아남)하면 endCombat → 탐험으로 돌아간다
 // 전투 중에는 G.paused = true라서 세계 시간이 멈춘다.
 
+import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Body, Foe, Npc, Person, RGB } from '../core/types';
+import type { Body, Foe, Npc, Person, RGB, Thought } from '../core/types';
 import { H, I, W, pass, tile } from '../map/map';
 import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
@@ -55,7 +56,13 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { seedDropOf } from '../rules/seedDrops';
+import { duelAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
+import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
+import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
+import { gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
+import { addChronicle } from '../village/chronicle';
+import { privateParticipant } from '../village/secrets';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
 
@@ -105,6 +112,7 @@ export interface Fighter {
   glowed?: boolean;
   killer?: string;
   charge: Charge | null; // 변환을 모으는 중 (서툰 자: 한 차례 빛난 뒤 다음 차례에 들어간다)
+  limbCool?: Partial<Record<ShotLimb, number>>; // 팔 의수 장전: 쏜 바로 다음 제 차례는 못 쏜다 (combat/limbArms.ts)
 }
 
 /**
@@ -133,6 +141,7 @@ interface Combat {
   pc: Fighter; // 플레이어
   kills: Foe[]; // 쓰러뜨린 적 (전리품 계산용)
   script: ScriptOpts | null; // 대본 전투면 그 규칙
+  settleGratitude?: () => void;
   inspected?: Fighter | null; // 전투 중 인물 기록으로 확인 중인 전투원
 }
 
@@ -228,15 +237,21 @@ function canFight(u: Unit): boolean {
 
 // ───────── 전투 시작 ─────────
 
-/**
- * 전투를 시작한다.
- * participants: 플레이어와 맞서는 쪽 유닛들 (처음 덤빈 / 처음 맞은 유닛)
- * reason: '발견' | '선제공격' | '대화' | '대본'
- * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
- */
-export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
-  if (CB || P.gone || G.dead || !participants.length) return;
-  dropCarriedCorpse(true);
+/** 주인공에게 진 빚이 이만큼이면 중립 주민이 주인공 편으로 싸움에 끼어든다 */
+export const COMBAT_ALLY_DEBT = 35;
+
+function gratitudeForCombat(n: Npc, enemies: Unit[]): Thought | undefined {
+  if (P.gone || pMonster() || (P.wantedLevel ?? 0) >= 2 || attitudeOf(n) !== '중립' || privateParticipant(n.id)) return;
+  const day = dayOf();
+  const towardsPlayer = thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day);
+  if (towardsPlayer.owe < COMBAT_ALLY_DEBT || towardsPlayer.owe + towardsPlayer.sum < COMBAT_ALLY_DEBT) return;
+  if (enemies.some((u) => !isFoeUnit(u) && (u.home === n.home ||
+    thoughtsAbout(n.thoughts ?? [], u.id, day).owe >= COMBAT_ALLY_DEBT))) return;
+  return towardsPlayer.strongestDebt;
+}
+
+/** 이 싸움에 함께 설 적 편과 우리 편. 합류할 까닭을 읽기만 한다. */
+export function combatSides(participants: Unit[], script?: ScriptOpts) {
   const near = (u: Unit, list: { x: number; y: number }[]) => list.some((m) => cheb(u, m) <= JOIN_RANGE);
   // 대본 전투면 아무도 끼어들지 않는다 (합류 후보를 비운다)
   const byDist = script ? [] : allUnits().sort((a, b) => cheb(a, P) - cheb(b, P)); // 가까운 순서로 합류
@@ -252,11 +267,13 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     const a = attitudeOf(u);
     if (a === '우호') continue;
     if (!villageFight && a === '중립') continue;
+    if (!isFoeUnit(u) && gratitudeForCombat(u, participants)) continue;
     enemies.push(u);
   }
 
   // 2) 우리 편: 플레이어나 처음 참가자 근처 8칸 안의 우호 유닛, 그리고 짐승·도적과 싸울 땐 마을 경비
   const allies: Unit[] = script?.allies ? [...script.allies] : [];
+  const gratitude = new Map<Npc, Thought>();
   // 물속 싸움: 마을 사람은 헤엄치지 않으니 끼어들지 못하고, 돌고래는 주인공이 물에 있을 때만 곁에 선다
   const lakeFight = enemies.every((u) => isFoeUnit(u) && u.aquatic);
   const swimming = inLakeTile(P.x, P.y);
@@ -269,7 +286,54 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     const a = attitudeOf(u);
     const guard = !isFoeUnit(u) && !villageFight && !pMonster() && a !== '적대';
     if (a === '우호' || guard) allies.push(u);
+    else if (!isFoeUnit(u)) {
+      const source = gratitudeForCombat(u, enemies);
+      if (source) {
+        allies.push(u);
+        gratitude.set(u, source);
+      }
+    }
   }
+  return { enemies, allies, gratitude };
+}
+
+function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => void) | undefined {
+  const repayments = allies.flatMap((u) => {
+    if (isFoeUnit(u)) return [];
+    const source = gratitude.get(u);
+    if (!source) return [];
+    const paid = new Set(u.thoughts?.filter((t) => isDebtThought(t) && t.targetId === PLAYER_ID));
+    log(`마음의 빚을 떠올린 ${who(u)} — 싸움에 함께 선다.`);
+    gratitudeObserver.record?.('combat');
+    return [{ u, source, paid }];
+  });
+  if (!repayments.length) return;
+  return () => {
+    for (const { u, source, paid } of repayments) {
+      u.thoughts = u.thoughts?.filter((t) => !paid.has(t));
+      addChronicle({ kind: 'repay', tpl: 'repayCombat', roles: { actor: u.id }, text: `${u.name} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.`,
+        who: [u.id], causeId: source.causeId ?? null, witnessed: true });
+    }
+  };
+}
+
+/**
+ * 전투를 시작한다.
+ * participants: 플레이어와 맞서는 쪽 유닛들 (처음 덤빈 / 처음 맞은 유닛)
+ * reason: '발견' | '선제공격' | '대화' | '대본'
+ * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
+ */
+export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
+  if (CB || duelOpen() || P.gone || G.dead || !participants.length) return;
+  const { enemies, allies, gratitude } = combatSides(participants, script);
+  // 대치 전투로 넘기는 싸움 (숲의 왕, 넘길 수 있는 적 넷까지의 무리. 우리 편이 하나면 2번 칸 동료로): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
+  const duelFoe = script ? null : duelTarget(participants, { enemies, allies });
+  if (duelFoe) {
+    const ally = duelAlly({ allies });
+    startDuel(duelFoe, ally, duelPack(duelFoe, { enemies }), ally ? beginGratitude([ally], gratitude) : undefined);
+    return;
+  }
+  dropCarriedCorpse(true);
 
   // 3) 기습: 선제공격일 때, 주인공 일행을 못 보고 있던 적은 첫 라운드를 쉰다
   const party = partyMembers();
@@ -281,6 +345,8 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
     if (isFoeUnit(u)) u.provoked = true;
     else u.attitude = '적대';
   }
+  // 맞붙은 마을 사람과 식구는 이 싸움을 기억한다 (village/playerGrudge.ts). 대본 전투는 빼고
+  if (!script) rememberPlayerFight(enemies.filter((u): u is Npc => !isFoeUnit(u)));
 
   // 5) 전투원과 이니셔티브 순서
   const pc = mkFighter(P, 'p');
@@ -291,6 +357,7 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
   }
   const order = fighters.slice().sort((a, b) => b.init - a.init);
   CB = { fighters, order, idx: -1, round: 1, reason, turn: null, movesLeft: 0, pending: null, busy: false, log: [], ended: false, pc, kills: [], script: script ?? null, inspected: null };
+  CB.settleGratitude = beginGratitude(allies, gratitude);
 
   recordCombatEncounter(enemies.filter(isFoeUnit));
 
@@ -486,6 +553,7 @@ function nextTurn() {
     return endTurn(500);
   }
   if (f.isP) armTurnStart(); // 굶주린 오른팔이 몸통을 갉아먹는다
+  if (f.limbCool) for (const k of SHOT_LIMBS) if (f.limbCool[k]) f.limbCool[k]!--; // 팔 의수 장전
   // 모아 둔 변환: 이번 차례에 끝난다
   if (f.charge) {
     f.charge.due = true;
@@ -543,6 +611,16 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (atk.uses === 'ndew') (c.ref as Npc).dew = 0;
   if (atk.uses === 'wand') P.wand = (P.wand || 1) - 1;
   if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
+  if (atk.uses === 'bolt' || atk.uses === 'cannon') {
+    const kind = atk.uses === 'bolt' ? 'crossbowArm' : 'cannonArm';
+    spendShots(kind);
+    (c.limbCool ??= {})[kind] = SHOT_COOL;
+    if (kind === 'cannonArm') cannonNoise();
+  }
+  if (atk.uses === 'hook') {
+    const l = wornArmLimb('hookArm');
+    if (l) wearDown(l, LIMB_HOOK.wear);
+  }
 }
 
 /**
@@ -648,6 +726,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     blog(`${J(t.name, '이', '가')} 휘청인다.`);
   }
   if (atk.push) pushAway(c, t);
+  if (atk.pull) pullIn(c, t);
 }
 
 /** 주인공의 쇠받침 다리가 밀림·휘청임을 버틴다. 버티면 내구도 -5 (player/limbs.ts) */
@@ -657,6 +736,23 @@ function ironLegHolds(): boolean {
   blog('쇠받침 다리가 땅에 박힌다. 밀려나지도 휘청이지도 않는다.');
   wearDown(l, 5);
   return true;
+}
+
+/** 쇠갈고리 팔로 끌어오지 못하는 무거운 상대: 걸면 거는 쪽이 끌려간다 */
+const HEAVY_KINDS = new Set(['bear', 'moose', 'sixleg', 'shark', 'kraken', 'tentacle']);
+
+/** 쇠갈고리 팔: 건 상대를 한 칸 끌어온다. 무겁거나 버티면(쇠받침 다리) 거는 쪽이 한 칸 다가간다. 이미 붙어 있으면 그대로 */
+function pullIn(c: Fighter, t: Fighter) {
+  if (cheb(c.ref, t.ref) <= 1) return;
+  const heavy = t.isFoe && HEAVY_KINDS.has((t.ref as Foe).kind);
+  const [mover, toward] = heavy || (t.isP && holdingIronLeg()) ? [c, t] : [t, c];
+  const x = mover.ref.x + Math.sign(toward.ref.x - mover.ref.x);
+  const y = mover.ref.y + Math.sign(toward.ref.y - mover.ref.y);
+  if (walkable(mover.ref, x, y) && !unitAt(x, y, mover.ref)) {
+    mover.ref.x = x;
+    mover.ref.y = y;
+    blog(mover === t ? `${J(t.name, '이', '가')} 갈고리에 걸려 이쪽으로 끌려온다.` : `${J(c.name, '이', '가')} 갈고리 줄을 당기다 오히려 ${t.name} 쪽으로 끌려간다.`);
+  }
 }
 
 /** 맞은 상대를 공격한 쪽 반대로 한 칸 민다 */
@@ -748,8 +844,17 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
     }
     return;
   }
+  // 방패 팔이 오는 피해를 3 줄인다(최소 1). 방패 자리를 맞으면 아래에서 통째로 받는다
+  const shielded = t.isP && !!wornArmLimb('shieldArm');
+  if (shielded) d = Math.max(1, d - LIMB_SHIELD.cut);
   // 주인공의 의수 자리(잃은 팔다리에 낀 의수)도 맞을 수 있다. 맞으면 살 대신 의수가 부서진다
   const r = hurt(body, d, t.isP ? limbTargets() : []);
+  if (r.prosthetic && shielded && wornArmLimb('shieldArm')?.on === r.part) {
+    shieldTakes(d, true);
+    blog(`${r.part}의 방패 팔에 맞아 쇠판이 울린다. 살은 상하지 않았다.`);
+    return true;
+  }
+  if (shielded) shieldTakes(d, false);
   if (r.prosthetic) {
     const l = breakLimbAt(r.part);
     blog(l ? `${r.part}의 ${J(LIMBS[l.id as LimbId].name, '이', '가')} 맞아 부서진다. 쇠가 꺾였다. 의수상점에서 고쳐야 한다.` : `${r.part}의 의수가 맞는다.`);
@@ -778,16 +883,16 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
 }
 
 /** 전투 중 NPC가 죽었다 */
-function personDied(t: Fighter, src: Fighter | null) {
+export function personDied(t: Fighter, src: Fighter | null, survivors?: Npc[], besidePlayer = false) {
   const n = t.ref as Npc;
   const byPlayer = !!src?.isP;
-  npcDie(n, byPlayer ? (pMonster() ? '뒤틀린 것(너)에게 당해' : '너와 싸우다') : `${src ? src.name : '피를 흘리다'}에게 당해`);
+  npcDie(n, byPlayer ? (pMonster() ? '뒤틀린 것(너)에게 당해' : '너와 싸우다') : `${src ? src.name : '피를 흘리다'}에게 당해`, besidePlayer);
   if (byPlayer && !pMonster()) {
     for (const m of family(n.home)) addBond(m, -60);
-    const survivors = CB
+    const seen = survivors ?? (CB
       ? CB.fighters.filter((f) => !f.isP && !f.dead && !f.fled && f !== t && !isFoeUnit(f.ref)).map((f) => f.ref as Npc)
-      : [];
-    crimeHook.onMurder?.(n, survivors);
+      : []);
+    crimeHook.onMurder?.(n, seen);
   }
 }
 
@@ -986,18 +1091,13 @@ export function checkEnd(): boolean {
   return false;
 }
 
-/** 전투를 끝내고 탐험으로 돌아간다: 전리품, 살아남은 적, 다친 사람 정리 */
-export function endCombat(res: CombatResult) {
-  if (!CB) return;
-  const B0 = CB;
-  B0.ended = true;
-  clearCombatEffects();
-  for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
-  CB = null;
-
-  // 쓰러뜨린 적에게서 얻은 것
+/**
+ * 쓰러뜨린 적에게서 얻는 것 (돈·고기·가죽·핵)과, 그 적이 막던 길(곰·도적 위기)이 풀리는지.
+ * 지도 전투(endCombat)와 대치 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다
+ */
+export function claimKills(kills: readonly Foe[]): string[] {
   const loot: string[] = [];
-  for (const r of B0.kills) {
+  for (const r of kills) {
     if (r.kind === 'dog') addDecal(r.x, r.y, 'dog', 600);
     else if (r.kind === 'bandit') {
       const m = 10 + R(20);
@@ -1055,20 +1155,34 @@ export function endCombat(res: CombatResult) {
     }
   }
   // 짐승과 뒤틀린 자가 주워 먹은 버려진 씨앗 (rules/seedDrops.ts)
-  for (const r of B0.kills) {
+  for (const r of kills) {
     const seed = seedDropOf(r);
     if (seed && receive(seed.item, seed.n)) loot.push(`${ITEM_NAMES[seed.item]} ${seed.n}개`);
   }
-  if (B0.kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
+  if (kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
     log('사나운 곰을 쓰러뜨려 숲 사냥길이 다시 열렸다!');
     noteRecent({ kind: 'crisisSolved', crisis: 'bear', byPlayer: true });
     rumorOf('bearSolved');
   }
-  if (B0.kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
+  if (kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
     log('길목 도적들을 물리쳐 교역로가 다시 열렸다!');
     noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
     rumorOf('banditSolved');
   }
+  return loot;
+}
+
+/** 전투를 끝내고 탐험으로 돌아간다: 전리품, 살아남은 적, 다친 사람 정리 */
+export function endCombat(res: CombatResult) {
+  if (!CB) return;
+  const B0 = CB;
+  B0.ended = true;
+  clearCombatEffects();
+  for (const f of B0.fighters) endCharge(f); // 모으던 빛은 모두 꺼진다
+  CB = null;
+  B0.settleGratitude?.();
+
+  const loot = claimKills(B0.kills);
   // 살아남은 사람·적
   // 달아났거나(flee), 대본 판이 쓰러짐·탈출로 끝났으면 적이 곧바로 다시 덤비지 않게 한다
   const calm = res === 'flee' || res === 'down' || res === 'escape';

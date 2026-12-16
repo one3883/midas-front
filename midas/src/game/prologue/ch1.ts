@@ -17,6 +17,7 @@ import { J } from '../core/korean';
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, PlayerBody, Pos } from '../core/types';
 import { type CombatResult, startCombat } from '../combat/combat';
+import { startDuel } from '../combat/duel';
 import { unitAt } from '../combat/grid';
 import { burst } from '../combat/effects';
 import { EXIT_W, epass, houses, pass } from '../map/map';
@@ -215,8 +216,19 @@ export function chapter2(done: () => void) {
   say('나레이션', '아버지는 빚이 늘 때마다 그 품삯을 가져간다. 이제는 학교를 빠지고 일을 더 하라고 한다. 싫다고 한 날, 회초리를 맞았다.');
   say('나레이션', `집을 뛰쳐나온 밤. 골목 안쪽에서 ${J(fname, '이', '가')} 낯선 사내 둘에게 끌려가고 있다.`);
   if (f) say(f, '“놔! 놓으라고!”');
-  say('조작', '아직 아무것도 바꾸지 못한다. 주먹질과 돌 던지기뿐이다. 숨 고르기로 버티거나, 도망칠 수도 있다. 쓰러져도 죽지는 않는다.');
-  choose('사내 하나가 돌아본다. “꼬맹이는 꺼져.”', [{ label: '달려든다', fn: fight2 }], '나레이션');
+  say('나레이션', '아직은 아무것도 바꿀 수 없다. 쓸 수 있는 건 주먹질과 돌 던지기, 숨 고르기와 도망치기뿐. 쓰러져도 죽지는 않는다.');
+  choose('사내 하나가 고개를 돌린다. “꼬맹이는 꺼져.” 맞서기 전에 대치 화면 보는 법부터 짚어 둘까.', [
+    {
+      label: '안내 보기',
+      fn: () => {
+        say('나레이션', '아래 가운데 기술 칸에서 [주먹질]·[돌 던지기]·[숨 고르기]·[도망치기]를 골라 실행한다.');
+        say('나레이션', '상대와의 거리는 [붙음]·[한 걸음]·[멀리] 세 칸이다. [다가가기]로 붙어 [주먹질]을 쓰거나, 떨어진 자리에서 [돌 던지기]를 날릴 수 있다.');
+        say('나레이션', '[물러서기]로 [멀리]까지 빠지면 [도망치기]가 열린다. 다섯 라운드를 버티거나 쓰러져도 죽지 않고 다음으로 이어진다.');
+        choose('사내 둘이 골목을 막고 성큼 다가선다.', [{ label: '달려든다', fn: fight2 }], '나레이션');
+      },
+    },
+    { label: '바로 싸우기', fn: fight2 },
+  ], '나레이션');
 }
 
 function fight2() {
@@ -230,7 +242,24 @@ function fight2() {
       ],
     });
   thugs = [thug(ALLEY[0], ALLEY[1] - 2), thug(ALLEY[0] + 1, ALLEY[1] - 2)].filter((t): t is Foe => !!t);
-  startCombat([...thugs], '대본', { goal: { kind: 'survive', rounds: 5 }, noDeath: true, noTwist: true, onEnd: after2 });
+  const thugOpt = () => ({ fighter: 'alleyThug', name: '낯선 사내', sub: '뒷골목 사내 · 사람' });
+  startDuel(thugs[0], null, thugs.slice(1), undefined, {
+    fighter: 'alleyYouth',
+    surviveRounds: 5,
+    surviveText: '사내들이 거친 숨을 몰아쉰다. 끝까지 버텨 냈다.',
+    noParley: true,
+    noDeath: true,
+    noTwist: true,
+    noWriteBack: true,
+    foeCast: 'scout-m-01',
+    packCasts: thugs.slice(1).map(() => 'scout-m-02'),
+    personFoe: thugOpt(),
+    personPack: thugs.slice(1).map(() => thugOpt()),
+    onEnd: (res, b) => {
+      if ((b.usedActs?.length ?? 0) >= 1) log('첫 대치 전투에서 직접 행동을 골라 한 차례를 치렀다.');
+      after2(res);
+    },
+  });
 }
 
 function after2(res: CombatResult) {

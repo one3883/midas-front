@@ -57,7 +57,7 @@ function getCtx(): AudioContext | null {
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!ac) ac = new Ctor();
-  if (ac.state === 'suspended') void ac.resume().catch(() => {});
+  if (ac.state !== 'running') void ac.resume().catch(() => {}); // iOS는 전화·앱 전환 뒤 'interrupted'가 된다
   return ac;
 }
 

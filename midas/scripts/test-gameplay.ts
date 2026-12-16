@@ -1,4 +1,14 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { measureChains, summarizeChains } from './sim-chains.mjs';
+import { foeDist as battleFoeDist, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
+import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
+import { twistedFoe } from '../src/game/battle/foes';
+import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
+import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
+import { castAttackUrl, castHitUrl, castUrl } from '../src/game/battle/castArt';
+import { battleEndCopy, castFoeArt } from '../src/game/battle/view';
+import { FIGHTER_PROFILES, fighterFor } from '../src/game/battle/fighters';
 
 const storage = new Map<string, string>();
 (globalThis as Record<string, unknown>).localStorage = {
@@ -16,6 +26,7 @@ class FakeImage {
 (globalThis as Record<string, unknown>).HTMLImageElement = FakeImage;
 
 import { initVillage } from '../src/game/initVillage';
+import { worldMusicTrack } from '../src/game/ui/worldMusic';
 import { G, glowers } from '../src/game/core/state';
 import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
@@ -25,11 +36,12 @@ import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
+import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
 import { creatorAttackMul, creatorOn, creatorStepMul, enterCreatorMode } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
-import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
-import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
+import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
+import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
@@ -42,10 +54,10 @@ import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
 import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { selectionSpeechLine } from '../src/game/ui/hud';
-import { layersOf } from '../src/game/render/sprites';
+import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
-import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
+import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { BARE, decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
@@ -59,12 +71,19 @@ import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '.
 import { HOME_REACH, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { artisanShortages, buyAxe, buyTool, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from '../src/game/player/gathering';
+import { artisanShortages, buyAxe, buyTool, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
-import { CB, checkEnd, endCombat, hit, startCombat } from '../src/game/combat/combat';
+import { CB, checkEnd, combatSides, doAttack, endCombat, hit, startCombat } from '../src/game/combat/combat';
+import { combatClick } from '../src/game/combat/combatInput';
+import { allyFighterKey, applyDuel, duelAlly, duelOpen, duelOptions, duelPack, duelTarget, setDuelKinds, setDuelView, startDuel } from '../src/game/combat/duel';
+import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
+import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
-import type { Foe, Npc, Pos } from '../src/game/core/types';
+import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
+import { addThought, distressOf, dominantPain, expireThoughts, FEAR_SPLIT, feelFor, feelOf, NO_TARGET, PLAYER_ID, rememberAlone, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
+import { repayObserver } from '../src/game/village/repay';
+import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
 import { MINE, inMine } from '../src/game/map/map';
 import { MINE_RULES, regrowDaysOf } from '../src/game/rules/gathering';
@@ -72,7 +91,11 @@ import { clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
-import { hurt, isDowned, makeBody, PARTS } from '../src/game/units/body';
+import { BANDAGE_EXTRA_DAYS, hasBandage, hurt, isDowned, makeBody, markBandage, PARTS } from '../src/game/units/body';
+import { buyGoodFromVillage, raiseDowned } from '../src/game/village/tradeEconomy';
+import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shopClosure';
+import { isOpenAt as shopOpenAt, lockedShopDoor as shopDoorLocked, shopOf as shopOfB } from '../src/game/rules/shops';
+import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -86,10 +109,10 @@ import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startA
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
 import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
 import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepRoadGuardProximity } from '../src/game/combat/encounters';
-import { storeOpen, closeStore, storeSnapshot } from '../src/game/ui/storePanel';
+import { storeOpen, closeStore, executeEntryTrade, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { DOWNED_DAYS, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
+import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -99,43 +122,54 @@ import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
-import { IRON_KNIGHT, LINES, talkLine } from '../src/game/units/dialogue';
-import { renameOldNote } from '../src/game/prologue/ch3';
+import { bandageLine, IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
+import { inspectChain, inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
+import { ch3CardTutActive, ch3Talk, chapter3, renameOldNote, skipChapter3 } from '../src/game/prologue/ch3';
+import { chapter2 } from '../src/game/prologue/ch1';
 import linesJson from '../data/dialogue/lines.json';
 import talkJson from '../data/dialogue/talk.json';
 import villageJson from '../data/dialogue/village.json';
 import rumorsJson from '../data/dialogue/rumors.json';
 import { noteRecent, RECENT_DAYS, villageTopics } from '../src/game/village/recent';
-import { emitSlander, emitWitnessedRumor, idleRumor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
+import { addBond } from '../src/game/units/relations';
+import { emitSlander, emitWitnessedRumor, globalRumorSelection, idleRumor, morningGossipFor, notePlayerHeard, overhearRumor, rumor, rumorForNpc, rumorLineForNpc, rumorOf, rumors, spreadRumorOnMeet } from '../src/game/village/rumor';
 import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSocial } from '../src/game/village/lifeStories';
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
-import { addChronicle, chainOf, chronicleLines, npcHistoryLines, stepScars } from '../src/game/village/chronicle';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
+import { CHRONICLE_TEMPLATES, entryText, playerEntryText, RELATION_WORDS, relationBetween } from '../src/game/village/chronicleText';
+import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/village/stories';
+import { chronicleById } from '../src/game/village/chronicleStore';
+import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
-import { CHAT_MINS, chatPartner, holdChat, inChat, startChat } from '../src/game/units/chat';
+import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
-import { canSocializeNow, meetChat } from '../src/game/village/lifeStories';
+import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
 import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
 import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
-import { armDay, feedPotion, foodMenu, startChapter6 } from '../src/game/prologue/ch6';
+import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, startChapter6 } from '../src/game/prologue/ch6';
+import { classmateTurn } from '../src/game/prologue/classmate';
+import { farmWorkTick, workFarm } from '../src/game/player/farming';
+import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
-import { FRIEND_NAME, friendOf, setupPrologue } from '../src/game/prologue/ch4';
+import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
-import { H as MAP_H, inWalls } from '../src/game/map/map';
+import { H as MAP_H, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
+import { nearestWell } from '../src/game/village/farmEconomy';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { CROP_GOAL, CROP_GOAL_REWARD, noteHarvest } from '../src/game/prologue/cropGoal';
 import { FIRST_STEPS, stepFirstSteps } from '../src/game/prologue/firstSteps';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
-import { COPING_RELIEF, breakdownOf, copingOf, copingReliefToday } from '../src/game/units/coping';
+import { BREAK_DISTRESS, COPING_RELIEF, DISTRESS_QUIET, DRIFT_CEIL, DISTRESS_RISE, QUIET_RELIEF, breakdownOf, copingOf, copingReliefToday, dazedToday, distressDrift, withdrawnToday } from '../src/game/units/coping';
 import { plan } from '../src/game/units/schedule';
 import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
 import { expeditionEvents } from '../src/game/village/expedition';
@@ -143,7 +177,9 @@ import { OUTER_ZONES } from '../src/game/village/outerZones';
 import { canWorkNpc, inSeasonSeedCount } from '../src/game/village/farmEconomy';
 import { growFarmOvernight } from '../src/game/rules/cropGrowth';
 import { seedDropOf } from '../src/game/rules/seedDrops';
-import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { stepCopingRelief, stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { CALM_AFTER_DEATH, CALM_BIG, paceOf, paced, QUIET_DAYS } from '../src/game/village/storyteller';
+import { ETCH_CAP, ETCH_GAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
@@ -164,9 +200,11 @@ import { buyLordHouse, checkInMigrants, lordHouseForSale, stepLodging } from '..
 import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
 import { LODGE_NIGHT } from '../src/game/rules/lodging';
 import { hourOf } from '../src/game/core/time';
+import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, senseTurn, threatLine } from '../src/game/units/perception';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
-import { dialogKey, dialogOpen, frontChoiceLabels, lastChoiceLabels } from '../src/game/ui/choice';
+import { choose, dialogKey, dialogOpen, frontArt, frontChoiceLabels, frontSpeakerName, frontText, lastChoiceLabels, say } from '../src/game/ui/choice';
+import { storyArtUrl } from '../src/game/ui/storyArt';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
 import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
@@ -175,15 +213,16 @@ import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
 import { awareOf, HEAR } from '../src/game/village/awareness';
 import { disturbances } from '../src/game/village/disturbance';
-import { doorHpAt, DOOR_MAX_HP } from '../src/game/map/doors';
-import { hideout, patrolT, pillarH } from '../src/game/map/map';
+import { doorHpAt, DOOR_MAX_HP, isDoorBroken } from '../src/game/map/doors';
+import { hideout, parentsH, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
-import { closePanel, drawPanels, openObjectives, panelOpen } from '../src/game/ui/panels';
+import { closePanel, drawPanels, openChronicle, openLog, openObjectives, openStats, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
+import { closeRecord, openRecord } from '../src/game/ui/recordPanel';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
 import { makeFugitive } from '../src/game/village/visitors';
-import { villageBriefingText } from '../src/game/village/briefing';
+import { recentChronicleEntries, villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
 import { SIGNPOSTS } from '../src/game/rules/wayfinding';
 import { ensureMysteryState, inspectPillarMenu, mysteryEvents, mysteryObjective, mysteryOptions, stepMysteryProximity } from '../src/game/village/mystery';
@@ -280,6 +319,18 @@ const docImg = portraitOf(doc) as FakeImage | null;
 // 의원 풀은 의원 그림과 학자 그림(ui/portrait.ts JOB_POOLS '의원')이고 그중 하나를 씨앗으로 고른다. 늙은이 그림이 아니면 된다
 const docSrc = docImg ? decodeURIComponent(docImg.src) : '';
 assert.ok(/village_physician|bbdf89ed|d3bba67f/.test(docSrc) && !docSrc.includes('옛 세대'), `55세가 넘은 의원도 의원·학자 초상화여야 함: ${docSrc}`);
+
+// 4-1. 돌 팔뚝 초상화는 남녀 모두 강꾼 몫이다 (여자 쪽 파일 이름은 'one_forearm_and_hand_tu'에서 잘린다)
+for (const gender of ['M', 'F'] as const) {
+  for (let s = 1; s <= 12; s++) {
+    clearPortraitCache();
+    const river = portraitOf({ ...doc, id: 90000 + s, job: '강꾼', gender, age: 20, item: undefined, mat: undefined, portraitSeed: s * 131 }) as FakeImage | null;
+    assert.ok(river && decodeURIComponent(river.src).includes('one_forearm_and_hand_tu'), `${gender} 강꾼은 돌 팔뚝 초상화여야 함`);
+    const farmer = portraitOf({ ...doc, id: 91000 + s, job: '농부', gender, age: 20, item: undefined, mat: undefined, portraitSeed: s * 131 }) as FakeImage | null;
+    assert.ok(!farmer || !decodeURIComponent(farmer.src).includes('one_forearm_and_hand_tu'), `${gender} 농부에게 돌 팔뚝 초상화가 가면 안 됨`);
+  }
+}
+clearPortraitCache();
 
 // 5. 전 품목 아이콘 + 잡화점 수확물 매입 -> 장터 판매 -> 주민 운반/저녁식사 + 여관/상인 초기 재고
 import { atCounter } from '../src/game/village/shops';
@@ -574,6 +625,7 @@ assert.equal(tKin.grief?.name, tVictim.name, 'grief에 죽은 식구 이름이 �
 tKin.tr.인정 = 20;
 tKin.tr.자기보호 = 20;
 tKin.trauma = 78;
+crisis(tKin);
 const innPatron = G.npcs.find((n) => n !== tKin && n.home !== innH && n.job !== '아이')!;
 innPatron.trauma = 0;
 innPatron.x = innH.floors[0][0];
@@ -590,6 +642,7 @@ const spiralNpc = G.npcs.find((n) => n !== tKin && n !== innPatron && n.home !==
 spiralNpc.tr.인정 = 20; // 95 이상 분노형은 반드시 뒤틀린다 (다른 사람은 70%)
 spiralNpc.tr.자기보호 = 20;
 spiralNpc.trauma = 96;
+crisis(spiralNpc);
 spiralNpc.x = innH.floors[0][0];
 spiralNpc.y = innH.floors[0][1];
 spiralNpc.tavernSlot = undefined;
@@ -622,9 +675,12 @@ G.tick = 4;
 stepArtisanMoodTick();
 assert.ok(glowers.some((g) => g.n === smith), '제작 중 장인 위치에서 재질 형광빛이 나와야 함');
 G.mins = mood1.craftUntil!;
+const smithEvent = addChronicle({ kind: 'other', text: 'smith event', who: [smith.id] });
+addChronicle({ kind: 'noStone', text: 'smith household arrears', houses: [B.indexOf(smith.home)] });
 stepArtisanMoodTick();
 assert.equal(P.excalibur, 1, '대장장이 제작 완료 시 엑스칼리버를 받아야 함');
 assert.ok(G.craftedRelics.excalibur?.maker === smith.name);
+assert.deepEqual(G.craftedRelics.excalibur?.history, [smithEvent.text]);
 assert.ok(attacksOf(pDummy).some((a) => a.n === '엑스칼리버 일격'), '엑스칼리버 장착 시 전용 전투 스킬 해금');
 
 const tailor = G.npcs.find((n) => n.job === '재봉사')!;
@@ -799,6 +855,7 @@ const calmNpc = adultsForCoping[0];
 Object.assign(calmNpc.tr, { 인정: 60, 자기보호: 60, 야망: 30, 사교성: 50, 의리: 70 });
 assert.equal(copingOf(calmNpc), '털어놓음', '두드러진 성향이 없으면 털어놓아 버텨야 함');
 calmNpc.trauma = 80;
+crisis(calmNpc);
 let calmTantrums = 0;
 for (let dd = 0; dd < 400; dd++) if (breakdownOf(calmNpc, dd) === 'tantrum') calmTantrums++;
 assert.ok(calmTantrums > 0 && calmTantrums < 80, `분노형이 아니면 75~94 난동은 낮은 확률(약 10%)이어야 함: ${calmTantrums}/400`);
@@ -814,12 +871,14 @@ assert.ok(G.npcs.includes(calmNpc) && (calmNpc.trauma ?? 0) >= 70, '무너지지
 const angryNpc = adultsForCoping[1];
 Object.assign(angryNpc.tr, { 인정: 20, 자기보호: 20 });
 angryNpc.trauma = 80;
+crisis(angryNpc);
 assert.equal(copingOf(angryNpc), '분노');
 assert.ok([...Array(50).keys()].every((dd) => breakdownOf(angryNpc, dd) === 'tantrum'), '분노형은 75~84에서 늘 난동이어야 함');
 
 const shutIn = adultsForCoping.find((n) => n.job === '농부' && n !== calmNpc && n !== angryNpc)!;
 Object.assign(shutIn.tr, { 인정: 50, 자기보호: 70, 야망: 30, 사교성: 20, 의리: 50 });
 shutIn.trauma = 80;
+crisis(shutIn);
 assert.equal(copingOf(shutIn), '틀어박힘');
 assert.equal(plan(shutIn, 10).key, 'withdraw', '틀어박힘형은 트라우마 75 이상이면 낮에도 집에 틀어박혀야 함');
 assert.equal(canWorkNpc(shutIn), false, '틀어박힌 날은 일을 안 나가야 함 (품삯 0)');
@@ -858,6 +917,7 @@ assert.equal(copingReliefToday(workaholic, dayOf()), COPING_RELIEF, '쉬는 시�
 
 // 여관에 안 간 날, 트라우마 95 이상이면 누구든 집에서 무너진다
 shutIn.trauma = 97;
+crisis(shutIn);
 shutIn.x = shutIn.home.floors[0][0];
 shutIn.y = shutIn.home.floors[0][1];
 shutIn.tavernSlot = undefined;
@@ -1330,6 +1390,7 @@ assert.ok(talked > G.npcs.length, '깨어 있는 주민이 말을 한다');
 // 다친 사람은 절반 넘게 다친 말을 하므로(dialogue.ts), 사이에 따른 말을 보려면 몸이 성한 농부를 고른다
 const talkSpeaker = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && n.life && !lostParts(n.body).length)!;
 setTr(talkSpeaker, {});
+talkSpeaker.thoughts = []; // 앞선 장면에서 생긴 상대 없는 기억(굶주림·냉골)이 첫마디로 먼저 나오지 않게
 const heard = (lines: string[], who?: string) => {
   const want = new Set(lines.map((t) => fill(t, { player: P.name, name: talkSpeaker.name, mat: talkSpeaker.mat, job: talkSpeaker.job, who })));
   for (let i = 0; i < 1000; i++) if (want.has(talkLine(talkSpeaker) ?? '')) return true; // 앞 칸 말(고마움·소문)이 자주 끼어 사이 말은 한 번에 1%쯤이다
@@ -1601,10 +1662,15 @@ sleeper!.y = pHomeAfterLoad.floors[0][1];
 thief!.x = houseSpots(pHomeAfterLoad).chest[0];
 thief!.y = houseSpots(pHomeAfterLoad).chest[1];
 thief!.theft = { victimIdx: pHomeIdx, phase: 'go', startedAt: G.mins };
+const thiefArrears = addChronicle({ kind: 'noStone', text: 'thief arrears', houses: [B.indexOf(thief!.home)] });
+addChronicle({ kind: 'noStone', text: 'victim arrears', houses: [pHomeIdx] });
+addChronicle({ kind: 'injury', text: 'thief household injury', houses: [B.indexOf(thief!.home)] });
 for (let i = 0; i < 10 && thief!.theft; i++) stepTheft(thief!, stepCell, 1);
 assert.equal(thief!.theft, null, '자는 어른이 깨면 도둑질이 즉시 중단되어야 함');
 assert.ok((thief!.jailedUntil ?? 0) > G.mins, '깨어난 식구에게 잡혀 감옥에 가야 함');
 assert.equal(pHomeAfterLoad.chest.money, 10, '잡히면 돈이 줄지 않아야 함');
+assert.equal(G.chronicle.at(-1)?.kind, 'theft');
+assert.equal(G.chronicle.at(-1)?.causeId, thiefArrears.id, '도둑질 적발은 도둑이 사는 집의 보온석 체납과 이어져야 함');
 
 // 9.6 + 9.9 + 9.7: 앞에서 가져간 게 있으면 숨긴 자리는 건드리지 않고, 들고 문->곳간 칸까지 가서 넣으며, 아침 알림이 뜬다
 resetThief();
@@ -2642,6 +2708,8 @@ const capBandit = {
 attachBanditLife(capBandit);
 assert.ok(capBandit.tr && typeof capBandit.tr.자기보호 === 'number', '도적에게 6성향(Foe.tr)이 부여되어야 함');
 G.foes.push(capBandit);
+// 여기부터 들개까지는 지도 전투의 생포·협상·먹이 기능을 시험한다. 혼자 덤빈 도적·곰은 대치 전투로 넘어가므로 지도 전투로 고정한다
+setDuelKinds(['forestKing']);
 startCombat([capBandit], '선제공격');
 assert.ok(CB);
 const pcAtks = attacksOf(CB.pc);
@@ -2756,6 +2824,7 @@ for (let k = 0; k < 5 && !scared && CB; k++) {
 assert.equal(scared, true, '횃불로 위협해 들개를 도망치게 할 수 있어야 함');
 assert.equal(dogFoe.fleeing, true);
 assert.equal(CB, null);
+setDuelKinds(null);
 
 // 40. Web Audio API 16종 효과음 무음 토글 및 헤드리스 안전 호출
 const sfxAll: SfxId[] = [
@@ -2971,6 +3040,20 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(CB.fighters.some((f) => f.ref === dolphin && f.side === 'p'), '돌고래가 우리 편으로 끼어들어야 함');
   assert.ok(!CB.fighters.some((f) => f.side === 'p' && !f.isP && !f.isFoe), '마을 사람은 물속 싸움에 끼어들지 않아야 함');
   assert.ok(!attacksOf(CB.pc).some((a) => a.n === '활 쏘기'), '헤엄치는 중에는 활을 쏠 수 없어야 함');
+  const oldBusy = CB.busy;
+  const oldTurn = CB.turn;
+  const oldPending = CB.pending;
+  const oldDolphinPos = [dolphin.x, dolphin.y] as const;
+  CB.busy = true;
+  dolphin.x = shark.x + 1; // 차례 시작 때 이동한 두 전투원의 검사 좌표를 구분한다
+  combatClick(shark.x, shark.y);
+  assert.equal(CB.inspected?.ref, shark, '적 차례에도 적 정보를 고를 수 있다');
+  combatClick(dolphin.x, dolphin.y);
+  assert.equal(CB.inspected?.ref, dolphin, '같은 편의 정보도 볼 수 있다');
+  assert.equal(CB.turn, oldTurn, '전투원을 확인해도 차례가 지나지 않는다');
+  assert.equal(CB.pending, oldPending, '전투원을 확인해도 고른 행동이 그대로다');
+  CB.busy = oldBusy;
+  [dolphin.x, dolphin.y] = oldDolphinPos;
   P.x = shoreNext[0];
   P.y = shoreNext[1];
   assert.equal(checkEnd(), true, '뭍으로 올라서면 물속 것들과의 싸움이 끝나야 함');
@@ -3027,10 +3110,15 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // 엉뚱한 사람(relay)을 찾아가면 그 사람이 들은 곳(twister)으로 한 칸 더 거슬러 간다
   victim.confront = { targetId: relay.id, why: 'rumor', rumorId: r46.id, hops: 0, until: G.mins + 300 };
   relay.tr.의리 = 20;
+  twister.tr.인정 = 100;
+  twister.tr.자기보호 = 0;
+  G.mystery = null;
+  G.secrets = [];
   at(victim, 0); at(relay, 1);
   assert.equal(stepConfront(victim, walk), true);
   assert.equal(victim.confront?.targetId, twister.id, '억울한 사람은 누구에게서 들었는지 말해 주고, 당사자는 다시 찾아가야 함');
   assert.equal(victim.confront?.hops, 1);
+  assert.ok(!twister.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === victim.id), '추궁하기 전에는 짐작만으로 빚을 남기지 않는다');
   assert.ok(getNpcRelScore(relay, victim.id) < 0, '헛소문 퍼뜨린 사람으로 몰린 쪽은 서운해해야 함');
 
   // 멀리 있으면 걸어서 다가간다
@@ -3040,14 +3128,38 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(stepConfront(victim, walk), true, '따지러 가는 중에는 걸음을 옮겨야 함');
   assert.ok(victim.x > before && victim.key === 'confront', '상대 쪽으로 한 걸음 다가가야 함');
 
+  // 상대가 성 밖 야외에 있으면 성문 밖까지 쫓아 나가지 않고 그 자리에서 기다린다
+  let outSpot: [number, number] | null = null;
+  for (let y = 180; y < 210 && !outSpot; y++) for (let x = 150; x < 200 && !outSpot; x++) {
+    if (pass(x, y) && bidA[I(x, y)] < 0 && !insideTownWalls(x, y)) outSpot = [x, y];
+  }
+  assert.ok(outSpot, '남문 밖에 빈칸이 있어야 함');
+  const keepTw: [number, number] = [twister.x, twister.y];
+  const keepVi: [number, number] = [victim.x, victim.y];
+  [victim.x, victim.y] = marketCells[0];
+  assert.ok(insideTownWalls(victim.x, victim.y), '장터는 성 안이다');
+  [twister.x, twister.y] = outSpot!;
+  victim.path = [];
+  assert.equal(stepConfront(victim, walk), false, '상대가 성 밖이면 따지러 나가지 않는다');
+  assert.ok(victim.x === marketCells[0][0] && victim.y === marketCells[0][1] && victim.confront, '그 자리에 남아 상대가 돌아오기를 기다린다');
+  [twister.x, twister.y] = keepTw;
+  [victim.x, victim.y] = keepVi;
+
   // 마주치면: 의리·인정 깊은 장본인은 사과하고, 소문이 바로잡힌다
   twister.tr.의리 = 90; twister.tr.인정 = 90;
   while (hash01(twister.id, victim.id, G.mins + 307) >= 0.6) G.mins += 1;
   at(victim, 5); at(twister, 6);
+  const victimScore = getNpcRelScore(victim, twister.id);
+  const twisterScore = getNpcRelScore(twister, victim.id);
   stepConfront(victim, walk);
   assert.equal(victim.confront, undefined);
   assert.equal(twister.dramaState?.kind, 'apology', '부풀린 장본인이 사과해야 함');
+  assert.ok(!G.chronicle.some((e) => e.kind === 'slanderTraced'), '기억의 출처를 남기려고 연대기 줄을 새로 만들지 않는다');
+  assert.ok(!twister.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === victim.id));
+  assert.ok(twister.thoughts?.some((t) => t.kind === 'helped' && t.targetId === victim.id && t.causeId === twister.dramaState?.causeId));
   assert.equal(r46.distortion, 0, '사과 뒤 소문이 바로잡혀야 함');
+  assert.equal(getNpcRelScore(victim, twister.id), victimScore + 3);
+  assert.equal(getNpcRelScore(twister, victim.id), twisterScore + 2);
 
   // 질투와 삼각관계: lover가 rival과 다정한 걸 본 jealousL이 다가가 시비 → lover가 rival 편이면 헤어진다
   jealousL.life!.romance = { partnerId: lover.id, partnerName: lover.name, stage: '연인', score: 10 };
@@ -3082,34 +3194,835 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.chronicle.length, 0, '새 게임은 연대기가 비어 있어야 함');
   const ppl = G.npcs.filter((n) => n.life && n.job !== '아이' && n.job !== '현자' && !n.outsider);
   const ca = ppl[0];
-  const cb = ppl.find((n) => n.home !== ca.home)!;
+  const cb = ppl.find((n) => n.home !== ca.home && ppl.some((m) => m !== n && m.home === n.home))!;
+  const cbKin = ppl.find((n) => n !== cb && n.home === cb.home)!;
+  const cc = ppl.find((n) => n.home !== ca.home && n.home !== cb.home)!;
+  const listener = ppl.find((n) => n.home !== ca.home && n.home !== cb.home && n.home !== cc.home)!;
   const cHouse = B.indexOf(ca.home);
-  const e1 = addChronicle({ kind: 'noStone', text: `${ca.home.name} 집이 냉골에서 밤을 났다.`, who: family(ca.home).map((m) => m.id), houses: [cHouse] });
-  const e2 = addChronicle({ kind: 'theft', text: `${ca.name}이(가) 도둑질하다 붙잡혔다.`, who: [ca.id] });
-  assert.equal(e2.causeId, e1.id, '같은 집 사람의 일은 앞선 일과 원인으로 이어져야 함');
-  const e3 = addChronicle({ kind: 'brawl', text: `${ca.name}와 ${cb.name}가 몸싸움을 했다.`, who: [ca.id, cb.id] });
-  assert.equal(e3.causeId, e2.id);
+  ensureNpcRel(cbKin, ca.id, ca.name)!.score = -28;
+  cbKin.life!.ties = cbKin.life!.ties.filter((tie) => tie.targetId !== ca.id || tie.kind !== '원수');
+  ensureNpcRel(ca, cb.id, cb.name)!.score = -45;
+  ensureNpcRel(cb, ca.id, ca.name)!.score = -30;
+  ca.tr.자기보호 = 20;
+  const [lo, hi] = [ca.id, cb.id].sort((a, b) => a - b);
+  while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(ca.id, cb.id, G.mins + 211) >= 0.45) G.mins++;
+  assert.equal(maybeConflictInEncounter(ca, cb, '장터 앞'), 'brawl');
+  const brawl = G.chronicle.find((e) => e.kind === 'brawl')!;
+  const feud = G.chronicle.find((e) => e.kind === 'feud')!;
+  assert.ok(brawl && feud);
+  assert.equal(feud.causeId, brawl.id, '원수 집안은 바로 앞 몸싸움과 이어져야 함');
+
+  G.mins += 1440;
+  const otherBrawl = addChronicle({ kind: 'brawl', text: 'A-C brawl', who: [ca.id, cc.id], houses: [cHouse, B.indexOf(cc.home)] });
+  assert.equal(otherBrawl.causeId, undefined, '한 사람만 겹치는 두 몸싸움은 이어지지 않아야 함');
+  const gossip = morningGossipFor(listener);
+  assert.equal(gossip?.chronicle, otherBrawl);
+  assert.ok(!gossip!.text.includes('그 앞에'), '몸싸움 뒷말에 관계없는 앞 사건이 붙지 않아야 함');
+  const sameHouse = addChronicle({ kind: 'other', text: 'same house', houses: [cHouse] });
+  assert.equal(sameHouse.causeId, undefined, '집만 겹치는 사건은 이어지지 않아야 함');
+
+  assert.ok(cbKin.life!.ties.some((tie) => tie.kind === '원수' && tie.targetId === ca.id));
+  assert.ok(!feud.who.includes(cbKin.id));
+  G.mins = dayOf() * 1440 + 10 * 60;
+  [ca.x, ca.y] = ca.home.door;
+  [cbKin.x, cbKin.y] = [ca.x, ca.y];
+  ca.key = 'noon';
+  cbKin.key = 'noon';
+  cbKin.tr.자기보호 = 50;
+  cbKin.confront = { targetId: ca.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  assert.equal(stepConfront(cbKin, stepCell), true);
+  const familyRevenge = G.chronicle.find((e) => e.kind === 'revenge' && e.who.includes(cbKin.id));
+  assert.ok(familyRevenge);
+  assert.equal(familyRevenge.causeId, feud.id);
+
+  const repeatBrawl = addChronicle({ kind: 'brawl', text: 'A-B brawl again', who: [ca.id, cb.id], houses: [cHouse, B.indexOf(cb.home)] });
+  assert.equal(repeatBrawl.causeId, feud.id, '같은 두 사람이 얽힌 가장 최근 사건과 이어져야 함');
   const loneE = addChronicle({ kind: 'other', text: '아무와도 얽히지 않은 일', who: [] });
   assert.equal(loneE.causeId, undefined, '얽힌 사람이 없으면 원인이 없어야 함');
   ca.body['왼팔'].hp = 0;
   stepScars();
   assert.equal(ca.scars?.[0]?.part, '왼팔', '잃은 몸은 흉터로 남아야 함');
-  assert.equal(ca.scars?.[0]?.cause, e3.text, '흉터 사연은 그 사람이 얽힌 최근 일이어야 함');
+  assert.equal(ca.scars?.[0]?.cause, repeatBrawl.text, '흉터 사연은 그 사람이 얽힌 최근 일이어야 함');
   const scarE = G.chronicle[G.chronicle.length - 1];
   assert.equal(scarE.kind, 'scar');
-  assert.deepEqual(chainOf(scarE).map((c) => c.id), [e1.id, e2.id, e3.id, scarE.id], '연대기 사슬이 냉골 → 도둑질 → 몸싸움 → 흉터로 이어져야 함');
+  assert.deepEqual(chainOf(scarE).map((c) => c.id), [brawl.id, feud.id, repeatBrawl.id, scarE.id]);
   stepScars();
   assert.equal(ca.scars!.length, 1, '같은 흉터는 두 번 남지 않아야 함');
+  // 연대기 창은 주인공이 아는 일만 보인다(village/chronicleText.ts): 이 사슬을 본 것으로 둔다
+  for (const c of chainOf(scarE)) c.playerWitnessed = true;
   const lines47 = chronicleLines();
-  assert.ok(lines47.some((l) => l.includes('사슬 4')) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 사슬을 화살표로 보여 줘야 함');
+  // 이어진 줄은 이야기 묶음 하나로 보인다: 제목(두 사람 사이의 원한) 아래 화살표로 (village/stories.ts, 다음 단계 4)
+  assert.ok(lines47.some((l) => l.includes(`${J(ca.name, '과', '와')} ${cb.name} 사이의 원한`)) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 이야기 제목 아래 사슬을 화살표로 보여 줘야 함');
   assert.ok(npcHistoryLines(ca).some((l) => l.startsWith('[흉터]')), '인물 기록에 흉터 내력이 보여야 함');
   npcDie(cb, '시험 중에');
   assert.equal(G.chronicle[G.chronicle.length - 1].kind, 'death', '죽음은 연대기에 남아야 함');
-  assert.equal(G.chronicle[G.chronicle.length - 1].causeId, e3.id, '죽음은 그 사람이 얽힌 앞선 몸싸움과 이어져야 함');
+  assert.equal(G.chronicle.at(-1)?.causeId, repeatBrawl.id);
+
+  G.mins += 5 * 1440;
+  [cc.x, cc.y] = firstOpenFloor(cc.home);
+  twistNpc(cc, 'tantrumHome');
+  const twist = G.chronicle.at(-1)!;
+  assert.equal(twist.kind, 'twist');
+  assert.equal(twist.day - otherBrawl.day, 5);
+  assert.equal(twist.causeId, otherBrawl.id);
+
+  const listenerArrears = addChronicle({ kind: 'noStone', text: 'listener household arrears', houses: [B.indexOf(listener.home)] });
+  npcDie(listener, '시험 중에');
+  assert.equal(G.chronicle.at(-1)?.kind, 'death');
+  assert.equal(G.chronicle.at(-1)?.causeId, listenerArrears.id);
   saveGame();
   const n47 = G.chronicle.length;
   loadGame();
   assert.equal(G.chronicle.length, n47, '연대기는 저장·불러오기 뒤에도 남아야 함');
+  assert.equal(G.chronicle.find((e) => e.id === twist.id)?.causeId, otherBrawl.id);
+}
+
+// 47.0a 관찰 시뮬의 연대기 통계는 끝 사건별로 세고, 갈라지는 사슬의 공통 사건은 한 번만 센다.
+{
+  const saved = G.chronicle;
+  const entry = (id: number, kind: string, causeId?: number, heard = false, witnessed = false) => Object.freeze({
+    id, day: id, kind, text: `event ${id}`, who: [], houses: [], causeId,
+    playerHeard: heard ? { day: id } : undefined,
+    playerWitnessed: witnessed ? true as const : undefined,
+  });
+  try {
+    G.chronicle = [
+      entry(2, 'start'), entry(3, 'middle', 2, true), entry(4, 'end', 3, false, true), entry(5, 'end', 3),
+      entry(6, 'lost', 1), entry(7, 'two'), entry(8, 'two', 7),
+      ...Array.from({ length: 10 }, (_, i) => entry(9 + i, 'dead')),
+      ...Array.from({ length: 10 }, (_, i) => entry(19 + i, 'boundary')),
+      entry(29, 'other', 19),
+      ...Array.from({ length: 9 }, (_, i) => entry(30 + i, 'long', i ? 29 + i : undefined)),
+      entry(39, 'four'), entry(40, 'four', 39), entry(41, 'four', 40), entry(42, 'four', 41),
+    ];
+    Object.freeze(G.chronicle);
+    const run = measureChains(G.chronicle, chainOf, { seed: 412, target: 0, created: 42 });
+    const stats = summarizeChains([run]);
+    assert.deepEqual(stats.lengthCounts, { 1: 19, 2: 2, 3: 2, 4: 1, '5+': 1 });
+    assert.equal(stats.truncatedSingletons, 1);
+    assert.equal(stats.diversity.distinct, 7);
+    assert.equal(stats.diversity.singletonRate, 4 / 7);
+    assert.deepEqual(stats.diversity.top[0], ['dead', 10]);
+    assert.deepEqual(stats.topPairs.find(({ cause, effect }) => cause === 'middle' && effect === 'end'), {
+      cause: 'middle', effect: 'end', count: 2,
+    });
+    assert.deepEqual(stats.deadEnds, ['dead'], '정확히 10%인 boundary는 막다른 종류에서 뺀다');
+    assert.equal(stats.byKind.find(({ kind }) => kind === 'lost')?.withCauseRate, 1);
+    assert.deepEqual(stats.heard.long, { heard: 1, count: 17, rate: 1 / 17 });
+    // 닿은 사슬: 길이 3 이상 사슬 4개(start→middle→end 둘, long, four). 들은 middle을 함께 지난 두 사슬이 한 고리 이상,
+    // 그 가운데 끝(4)을 직접 본 사슬 하나만 두 고리 이상이다.
+    assert.deepEqual(stats.reach, { long: 4, touched: 2, reached: 1, touchedRate: 2 / 4, reachedRate: 1 / 4 });
+    assert.deepEqual(stats.known, { witnessed: 1, heard: 1, either: 2, count: G.chronicle.length, rate: 2 / G.chronicle.length });
+    assert.deepEqual(stats.longest[0].events.map(({ day }) => day), [30, 31, 32, 33, 34, 35, 36, 37, 38]);
+    assert.equal(stats.retention.evicted, 1);
+    assert.equal(stats.retention.missingCauses, 1);
+    const total = summarizeChains([run, { ...run, seed: 413 }]);
+    assert.equal(total.lengthCounts[3], 4);
+    assert.equal(total.heard.long.count, 34);
+    assert.equal(total.reach.reached, 2);
+    assert.equal(total.topPairs[0].count, 16);
+
+    G.chronicle = Array.from({ length: 240 }, (_, i) => entry(11 + i, 'retained'));
+    const atLimit = measureChains(G.chronicle, chainOf, { seed: 412, target: 0, created: 250 });
+    assert.equal(atLimit.reachedLimit, true);
+    assert.equal(atLimit.evicted, 10);
+  } finally {
+    G.chronicle = saved;
+  }
+}
+
+// 47.1 몸싸움 부상과 품일, 저장, 도둑질 원인
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  const workers = G.npcs.filter((n) => n.life && canWorkNpc(n));
+  const actor = workers[0];
+  const target = workers.find((n) => n.home !== actor.home && workers.some((m) => m !== n && m.home === n.home))!;
+  assert.ok(actor && target);
+  [actor.x, actor.y] = marketCells[0];
+  [target.x, target.y] = marketCells[1];
+  actor.tr.자기보호 = 20;
+  ensureNpcRel(actor, target.id, target.name)!.score = -45;
+  ensureNpcRel(target, actor.id, actor.name)!.score = -20;
+  const [lo, hi] = [actor.id, target.id].sort((a, b) => a - b);
+  while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(actor.id, target.id, G.mins + 211) >= 0.45 ||
+    hash01(actor.id, target.id, G.mins + 331) >= 0.5 || hash01(target.id, actor.id, G.mins + 337) >= 0.25) G.mins++;
+  const healAt = (dayOf() + 2) * 1440 + 6 * 60;
+  actor.body.몸통.hp = 3;
+  actor.injuredUntil = healAt + 1440;
+  actor.injuryTreated = true;
+  const playerBody = structuredClone(P.body);
+  assert.equal(maybeConflictInEncounter(actor, target, '장터 앞'), 'brawl');
+  assert.equal(target.injuredUntil, healAt);
+  assert.equal(target.bandageUntil, healAt + BANDAGE_EXTRA_DAYS * 1440, '몸싸움 부상은 일손을 놓는 기간보다 붕대가 사흘 더 남는다');
+  assert.equal(canWorkNpc(target), false);
+  assert.equal(actor.injuredUntil, healAt + 1440);
+  assert.equal(actor.injuryTreated, undefined);
+  assert.equal(actor.body.몸통.hp, 2);
+  assert.ok(target.body.몸통.hp >= 2 && !isDowned(target.body) && !isDowned(actor.body));
+  assert.deepEqual(P.body, playerBody);
+
+  const brawl = G.chronicle.find((e) => e.kind === 'brawl')!;
+  const injuries = G.chronicle.filter((e) => e.kind === 'injury');
+  assert.deepEqual(injuries.map((e) => e.who), [[target.id], [actor.id]]);
+  assert.ok(injuries.every((e) => e.causeId === brawl.id));
+  assert.deepEqual(injuries[0].houses, [B.indexOf(target.home)]);
+  // 몸싸움 소문에 다쳐 누운 사람 이름이 붙어, 들은 주인공이 찾아갈 사람을 안다
+  const brawlRumor = G.rumorFeed.find((r) => r.topic === 'brawl' && r.actorId === actor.id)!;
+  assert.ok(brawlRumor.t.includes(`그 일로 ${target.name}, ${actor.name} 쪽이 다쳐 누웠다`), brawlRumor.t);
+
+  saveGame();
+  loadGame();
+  const restored = G.npcs.find((n) => n.id === target.id)!;
+  assert.equal(restored.injuredUntil, healAt);
+  assert.equal(canWorkNpc(restored), false);
+  assert.equal(G.chronicle.find((e) => e.id === injuries[0].id)?.causeId, brawl.id);
+
+  G.mins += 1440;
+  const injuredKin = G.npcs.find((n) => n !== restored && n.home === restored.home && canWorkNpc(n))!;
+  assert.ok(injuredKin);
+  const victimHome = houses.find((h) => h.warp && h !== restored.home && h !== P.home)!;
+  [injuredKin.x, injuredKin.y] = outsideOf(victimHome);
+  assert.equal(indoor(injuredKin.x, injuredKin.y), false);
+  injuredKin.theft = { victimIdx: B.indexOf(victimHome), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
+  assert.equal(stepTheft(injuredKin, stepCell), true);
+  assert.equal(G.chronicle.at(-1)?.kind, 'theft');
+  assert.equal(G.chronicle.at(-1)?.causeId, injuries[0].id);
+
+  G.mins = healAt - 2;
+  assert.equal(canWorkNpc(restored), false);
+  G.mins = healAt;
+  assert.equal(canWorkNpc(restored), true);
+  G.mins = dayOf() * 1440 + 21 * 60;
+  restored.injuryTreated = true;
+  timedEvents(dayOf(), 21 * 60);
+  assert.equal(restored.injuredUntil, undefined);
+  assert.equal(restored.injuryTreated, undefined);
+  assert.equal(G.npcs.find((n) => n.id === actor.id)?.injuredUntil, healAt + 1440);
+}
+
+// 47.2 몸싸움 부상의 치료비와 회복 기한
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  G.mins = 10 * 1440 + 21 * 60;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const [paid, short, poor] = houses
+    .filter((h) => h !== doctor.home && h !== P.home)
+    .flatMap((h) => family(h).find((n) => n.job !== '아이') ?? [])
+    .slice(0, 3);
+  assert.ok(doctor && paid && short && poor);
+  const morning = (dayOf() + 1) * 1440 + 6 * 60;
+  paid.injuredUntil = morning + 2 * 1440;
+  short.injuredUntil = morning;
+  poor.injuredUntil = morning + 2 * 1440;
+  paid.home.money = 6;
+  short.home.money = 2;
+  poor.home.money = 1;
+  const doctorBefore = doctor.home.money;
+  const serviceBefore = G.econStats.servicePaid;
+  const herbsBefore = doctor.home.goods?.herbHenbane;
+
+  settle();
+  assert.equal(paid.home.money, 4);
+  assert.equal(paid.injuredUntil, morning + 1440);
+  assert.equal(paid.injuryTreated, true);
+  assert.equal(short.home.money, 0);
+  assert.equal(short.injuredUntil, morning);
+  assert.equal(short.injuryTreated, true);
+  assert.equal(doctor.home.money, doctorBefore + 4);
+  assert.equal(G.econStats.servicePaid, serviceBefore + 4);
+  assert.equal(G.econStats.injuryFeesPaid, 4);
+  assert.equal(doctor.home.goods?.herbHenbane, herbsBefore);
+  assert.equal(poor.home.money, 1);
+  assert.equal(poor.injuredUntil, morning + 2 * 1440);
+  assert.equal(poor.injuryTreated, undefined);
+
+  G.mins += 1440;
+  settle();
+  assert.equal(paid.home.money, 4);
+  assert.equal(paid.injuredUntil, morning + 1440);
+  assert.equal(doctor.home.money, doctorBefore + 4);
+  assert.equal(G.econStats.injuryFeesPaid, 4);
+
+  saveGame();
+  loadGame();
+  const restored = G.npcs.find((n) => n.id === paid.id)!;
+  assert.equal(restored.injuryTreated, true);
+  const restoredPoor = G.npcs.find((n) => n.id === poor.id)!;
+  G.npcs = G.npcs.filter((n) => n.job !== '의원');
+  restoredPoor.home.money = 2;
+  G.mins += 1440;
+  settle();
+  assert.equal(restoredPoor.home.money, 2);
+  assert.equal(restoredPoor.injuredUntil, morning + 2 * 1440);
+  assert.equal(restoredPoor.injuryTreated, undefined);
+  assert.equal(G.econStats.injuryFeesPaid, 4);
+}
+
+// 47.2a 주인공의 부상 치료비 대납
+{
+  initVillage();
+  G.paused = false;
+  G.dead = false;
+  P.story = 'free';
+  P.gone = false;
+  P.form = 'human';
+  G.mins = 10 * 1440 + 10 * 60;
+  const doctor = G.npcs.find((n) => n.job === '의원')!;
+  const patient = G.npcs.find((n) => n.job === '농부' && n.home !== P.home &&
+    n.home !== doctor.home && family(n.home).length >= 2)!;
+  assert.ok(patient);
+  const kin = family(patient.home).filter((n) => n !== patient);
+  patient.bond = 0;
+  patient.key = 'work';
+  G.mysteryEnd = 'silent';
+  P.bondTalk[patient.id] = dayOf();
+  [patient.x, patient.y] = outsideOf(patient.home);
+  P.x = patient.x;
+  P.y = patient.y;
+  G.sel = patient;
+  const openPatientTalk = () => {
+    talk();
+    const count = frontChoiceLabels().length;
+    assert.ok(count > 0);
+    for (let i = 0; i < 4; i++) dialogKey('Escape');
+    return count;
+  };
+  const leavePatientTalk = (count: number) => {
+    const page = count > 5 ? Math.floor((count - 1) / 4) : 0;
+    for (let i = 0; i < page; i++) dialogKey('5');
+    dialogKey(String(count - page * 4));
+    assert.equal(dialogOpen(), false);
+  };
+  G.money = 2;
+  const ordinaryCount = openPatientTalk();
+  leavePatientTalk(ordinaryCount);
+
+  const morning = (dayOf() + 1) * 1440 + 6 * 60;
+  patient.injuredUntil = morning + 2 * 1440;
+  const residents = G.npcs;
+  G.npcs = residents.filter((n) => n !== doctor);
+  assert.equal(openPatientTalk(), ordinaryCount);
+  leavePatientTalk(ordinaryCount);
+  G.npcs = residents;
+
+  patient.injuryTreated = true;
+  assert.equal(openPatientTalk(), ordinaryCount);
+  leavePatientTalk(ordinaryCount);
+  delete patient.injuryTreated;
+
+  G.money = 1;
+  const sponsorCount = openPatientTalk();
+  assert.equal(sponsorCount, ordinaryCount + 1);
+  dialogKey('1');
+  assert.equal(G.money, 1);
+  assert.equal(patient.injuryTreated, undefined);
+  assert.equal(frontChoiceLabels().length, sponsorCount);
+  leavePatientTalk(sponsorCount);
+
+  G.money = 2;
+  patient.home.money = 6;
+  const clinicBefore = doctor.home.money;
+  const serviceBefore = G.econStats.servicePaid;
+  const feesBefore = G.econStats.injuryFeesPaid;
+  const kinBonds = kin.map((n) => n.bond ?? 0);
+  const houses = [B.indexOf(patient.home)];
+  addChronicle({ kind: 'injury', text: 'old injury', who: [patient.id], houses });
+  const injury = addChronicle({ kind: 'injury', text: 'current injury', who: [patient.id], houses });
+  addChronicle({ kind: 'injury', text: 'kin injury', who: [kin[0].id], houses });
+  assert.equal(openPatientTalk(), sponsorCount);
+  dialogKey('1');
+  assert.equal(G.money, 0);
+  assert.equal(doctor.home.money, clinicBefore + 2);
+  assert.equal(patient.home.money, 6);
+  assert.equal(patient.injuredUntil, morning + 1440);
+  assert.equal(patient.injuryTreated, true);
+  assert.equal(G.econStats.servicePaid, serviceBefore + 2);
+  assert.equal(G.econStats.injuryFeesPaid, feesBefore + 2);
+  assert.equal(patient.bond, 8);
+  assert.deepEqual(kin.map((n) => n.bond), kinBonds.map((bond) => bond + 3));
+  const aid = G.chronicle.at(-1);
+  assert.equal(aid?.kind, 'aid');
+  assert.equal(aid?.causeId, injury.id);
+  assert.deepEqual(aid?.who, [patient.id]);
+  assert.deepEqual(aid?.houses, houses);
+  assert.equal(frontChoiceLabels().length, 1);
+  leavePatientTalk(1);
+  // 다 나은 뒤(2~5일 뒤) 그 사람이 먼저 치료비 이야기를 꺼낸다
+  const aidCallback = patient.callback!;
+  assert.equal(aidCallback.kind, 'injuryAid');
+  assert.ok(patient.thoughts?.some((t) => t.kind === 'helped' && t.targetId === PLAYER_ID && t.strength === 50));
+  assert.ok(family(patient.home).filter((n) => n !== patient).every((n) =>
+    n.thoughts?.some((t) => t.kind === 'helped' && t.targetId === PLAYER_ID && t.strength === 20)));
+  assert.ok(aidCallback.after >= dayOf() + 2 && aidCallback.after * 1440 >= patient.injuredUntil!);
+  assert.equal(takeCallbackLine(patient), null, '나은 뒤에야 꺼낸다');
+  const aidMins = G.mins;
+  G.mins = aidCallback.after * 1440 + 9 * 60;
+  assert.ok(/약값|치료비/.test(takeCallbackLine(patient) ?? ''), '치료비 대납 고마움 대사(care.json callback.injuryAid)가 나와야 함');
+  G.mins = aidMins;
+
+  G.mins = dayOf() * 1440 + 21 * 60;
+  settle();
+  assert.equal(patient.home.money, 6);
+  assert.equal(doctor.home.money, clinicBefore + 2);
+  assert.equal(patient.injuredUntil, morning + 1440);
+  assert.equal(G.econStats.injuryFeesPaid, feesBefore + 2);
+
+  // 다음 부상의 회복일이 가까우면 다음 날 아침까지만 앞당긴다.
+  G.mins += 1440;
+  const nextMorning = morning + 1440;
+  patient.injuredUntil = nextMorning + 8 * 60;
+  delete patient.injuryTreated;
+  G.money = 2;
+  openPatientTalk();
+  dialogKey('1');
+  assert.equal(patient.injuredUntil, nextMorning);
+  leavePatientTalk(1);
+}
+
+// 47.3 부상 → 굶주림 → 도둑질 적발과 첫 냉골 밤
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  G.mins = 10 * 1440 + 21 * 60;
+  const h = houses.find((home) => home !== P.home && family(home).length >= 2)!;
+  const who = family(h).map((n) => n.id);
+  const homeIdx = B.indexOf(h);
+  const brawl = addChronicle({ kind: 'brawl', text: 'house brawl' });
+  const injury = addChronicle({ kind: 'injury', text: 'house injury', who: [who[0]], houses: [homeIdx], causeId: brawl.id });
+  const hungryEntries = () => G.chronicle.filter((e) => e.kind === 'hunger' && e.houses.includes(homeIdx));
+  const dinner = (fed: boolean) => {
+    h.goods = {};
+    h.pantry = {};
+    h.mealCredit = fed ? dailyMealsOf(h) : 0;
+    settle();
+  };
+  assert.equal(findTheftCause(homeIdx)?.id, injury.id);
+  h.hunger = 1;
+  dinner(false);
+  assert.equal(h.hunger, 2);
+  const [hunger] = hungryEntries();
+  assert.equal(hungryEntries().length, 1);
+  assert.deepEqual(hunger.who, who);
+  assert.equal(hunger.causeId, injury.id);
+  assert.equal(h.hungerSince, dayOf());
+  assert.equal(findTheftCause(homeIdx)?.id, hunger.id);
+
+  const thief = family(h)[0];
+  const victim = houses.find((home) => home.warp && home !== h && family(home).length > 0 && !indoor(...outsideOf(home)))!;
+  G.mystery = null;
+  G.secrets = [];
+  thief.tr.인정 = 100;
+  thief.tr.자기보호 = 0;
+  [thief.x, thief.y] = outsideOf(victim);
+  thief.theft = { victimIdx: B.indexOf(victim), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
+  assert.equal(stepTheft(thief, stepCell), true);
+  const caught = G.chronicle.at(-1)!;
+  assert.equal(caught.kind, 'theft');
+  assert.deepEqual(chainOf(caught).map((e) => e.id), [brawl.id, injury.id, hunger.id, caught.id]);
+  assert.ok(family(victim).every((n) => thief.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === n.id && t.causeId === caught.id)));
+  // 털릴 뻔한 집 식구는 붙잡힌 도둑을 털림으로 기억한다 (다음 단계 2: 피해 쪽 기억)
+  assert.ok(family(victim).every((n) => n.thoughts?.some((t) => t.kind === 'robbed' && t.targetId === thief.id && t.causeId === caught.id)));
+  for (const n of family(victim)) n.thoughts = [];
+  assert.ok(createSecret({ kind: 'theftRing', house: thief.home, culprit: thief }));
+  thief.theft = { victimIdx: B.indexOf(victim), phase: 'return', startedAt: G.mins, caught: true, catchAfter: 1 };
+  thief.thoughts = [];
+  delete thief.jailedUntil;
+  assert.equal(stepTheft(thief, stepCell), true);
+  assert.ok(!thief.thoughts.length, '비밀을 가진 도둑은 새 기억으로 드러나지 않는다');
+  assert.ok(family(victim).every((n) => !n.thoughts?.length), '비밀을 가진 도둑은 피해 집 기억으로도 드러나지 않는다');
+  assert.ok(!G.chronicle.some((e) => e.kind === 'theftLoss'), '적발해서 장물을 돌려준 사건에는 피해 지원이 열리지 않는다');
+
+  G.mins += 1440;
+  dinner(false);
+  assert.equal(h.hunger, 3);
+  assert.equal(hungryEntries().length, 1);
+  saveGame();
+  loadGame();
+  assert.equal(h.hungerSince, hunger.day);
+  for (let i = 0; i < 3; i++) {
+    G.mins += 1440;
+    dinner(true);
+  }
+  assert.equal(h.hunger, 0);
+  assert.equal(h.hungerSince, undefined);
+  G.mins += 1440;
+  dinner(false);
+  assert.equal(hungryEntries().length, 1);
+  G.mins += 1440;
+  dinner(false);
+  assert.equal(hungryEntries().length, 2);
+
+  G.mins = 30 * 1440 + 21 * 60;
+  const winterInjury = addChronicle({ kind: 'injury', text: 'winter injury', houses: [homeIdx] });
+  h.money = 0;
+  h.coldNights = 0;
+  dinner(false);
+  const arrears = G.chronicle.find((e) => e.kind === 'noStone' && e.houses.includes(homeIdx))!;
+  assert.ok(arrears);
+  assert.equal(arrears.causeId, winterInjury.id);
+  G.mins += 1440;
+  addChronicle({ kind: 'hunger', text: 'later hunger', houses: [homeIdx] });
+  assert.equal(findTheftCause(homeIdx)?.id, arrears.id);
+}
+
+// 47.3a 집안 소식 → 식구 대화 → 도움 → 연대기와 기억
+{
+  initVillage();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = false;
+  P.form = 'human';
+  G.mysteryEnd = 'silent';
+  const smith = G.npcs.find((n) => n.job === '대장장이')!;
+  const home = smith.home;
+  const houseIdx = B.indexOf(home);
+  const thief = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.home.warp && n.job === '농부')!;
+  const neighbor = G.npcs.find((n) => n.home !== home && n.home !== thief.home && n.home !== P.home)!;
+  const speakToSmith = () => {
+    [smith.x, smith.y] = outsideOf(home);
+    [P.x, P.y] = [smith.x, smith.y];
+    smith.key = 'work';
+    G.sel = smith;
+    talk();
+  };
+  const pick = (label: string) => {
+    const labels = frontChoiceLabels();
+    const index = labels.findIndex((line) => line.includes(label));
+    assert.ok(index >= 0, labels.join(' | '));
+    for (let i = 0; i < 4; i++) dialogKey('Escape');
+    const page = labels.length > 5 ? Math.floor(index / 4) : 0;
+    for (let i = 0; i < page; i++) dialogKey('5');
+    dialogKey(String(index - page * 4 + 1));
+  };
+  const hear = (event: NonNullable<ReturnType<typeof morningGossipFor>>['chronicle']) => {
+    const gossip = morningGossipFor(neighbor);
+    assert.ok(gossip && event);
+    assert.equal(gossip.chronicle, event);
+    assert.ok(gossip.text.includes(smith.name));
+    assert.notEqual(morningGossipFor(smith)?.chronicle, event, '식구는 자기 집 일을 남의 소문으로 말하지 않는다');
+    notePlayerHeard(gossip, neighbor);
+    assert.ok(event.playerHeard);
+  };
+  const later = (kind: string, text: RegExp) => {
+    const callback = smith.callback!;
+    assert.equal(callback?.kind, kind);
+    assert.ok(callback.after - callback.day >= 2 && callback.after - callback.day <= 5);
+    assert.equal(takeCallbackLine(smith), null);
+    G.mins = callback.after * 1440 + 9 * 60;
+    assert.match(talkLine(smith) ?? '', text);
+    assert.equal(takeCallbackLine(smith), null);
+  };
+
+  G.mins = 10 * 1440 + 21 * 60;
+  home.hunger = 1;
+  home.goods = {};
+  home.pantry = {};
+  home.mealCredit = 0;
+  settle();
+  const hunger = G.chronicle.find((e) => e.kind === 'hunger' && e.houses.includes(houseIdx))!;
+  G.mins = 11 * 1440 + 8 * 60;
+  addChronicle({ kind: 'other', text: 'newer ordinary news' });
+  hear(hunger);
+  home.hunger = 1; // 한 끼를 다시 먹었어도 형편이 완전히 풀리기 전에는 식량을 건넬 수 있다.
+  P.inv = [{ id: 'bread', n: 1 }];
+  speakToSmith();
+  assert.ok(!frontChoiceLabels().includes('20닢을 쥐여준다'));
+  pick('먹을 것을 건넨다');
+  pick('빵');
+  pick('고개를 끄덕인다');
+  assert.equal(dialogOpen(), false);
+  assert.equal(home.hunger, 0);
+  assert.equal(home.goods?.bread, 1);
+  assert.equal(G.chronicle.at(-1)?.kind, 'aid');
+  assert.equal(G.chronicle.at(-1)?.causeId, hunger.id);
+  later('hungerHelp', /빵/);
+
+  G.mins = 30 * 1440 + 21 * 60;
+  home.money = 0;
+  home.mealCredit = dailyMealsOf(home);
+  settle();
+  const arrears = G.chronicle.find((e) => e.kind === 'noStone' && e.houses.includes(houseIdx))!;
+  G.mins = 31 * 1440 + 8 * 60;
+  addChronicle({ kind: 'other', text: 'newer winter news' });
+  assert.equal(!!home.noStone, true);
+  // 결산 때 생긴 다른 체납 소식이 있더라도 이 집의 소식이 경쟁할 수 있다.
+  for (const e of G.chronicle.filter((e) => e.kind === 'noStone' && e !== arrears)) e.playerHeard = { day: dayOf() };
+  hear(arrears);
+  G.money = G.stonePrice - 1;
+  speakToSmith();
+  pick('보온석 값 대신 내주기');
+  assert.equal(home.noStone, true);
+  pick('다른 이야기를 한다');
+  assert.ok(frontChoiceLabels().some((line) => line.includes('대장간 거래 장부')));
+  pick('그만 간다');
+  G.money = G.stonePrice;
+  speakToSmith();
+  pick('보온석 값 대신 내주기');
+  assert.equal(G.money, 0);
+  assert.equal(home.noStone, false);
+  assert.equal(home.coldNights, 0);
+  assert.equal(G.chronicle.at(-1)?.causeId, arrears.id);
+  assert.ok(smith.thoughts?.some((t) => t.targetId === PLAYER_ID && t.kind === 'helped' && t.causeId === G.chronicle.at(-1)?.id));
+  G.mins = 31 * 1440 + 21 * 60;
+  settle();
+  assert.equal(home.noStone, false, '아침에 대신 낸 보온석 값은 저녁 결산을 지나 그 밤에 쓰인다');
+  assert.equal(home.money, 0);
+  later('coldHelp', /보온석|돌/);
+
+  // 들키지 않은 도둑질은 피해 집을 알려 주되 범인과 범인의 형편을 밝히지 않는다.
+  G.mins = 38 * 1440 + 2 * 60;
+  const thiefHomeIdx = B.indexOf(thief.home);
+  const hiddenCause = addChronicle({ kind: 'hunger', text: 'private test cause', houses: [thiefHomeIdx] });
+  assert.equal(findTheftCause(thiefHomeIdx), hiddenCause);
+  home.money = 0;
+  home.hunger = 0;
+  [thief.x, thief.y] = firstOpenFloor(thief.home);
+  thief.theft = { victimIdx: houseIdx, phase: 'return', startedAt: G.mins, caught: false, cash: 4 };
+  const beforeLogs = logLines.length;
+  for (let i = 0; i < 40 && thief.theft; i++) stepTheft(thief, stepCell);
+  assert.equal(thief.theft, null);
+  assert.equal(logLines.length, beforeLogs);
+  const loss = G.chronicle.at(-1)!;
+  assert.equal(loss.kind, 'theftLoss');
+  assert.deepEqual(loss.houses, [houseIdx]);
+  assert.deepEqual(loss.who, []);
+  assert.equal(loss.causeId, undefined);
+  assert.ok(!loss.text.includes(thief.name));
+  const feed = G.rumorFeed.at(-1)!;
+  assert.equal(feed.houseIdx, houseIdx);
+  assert.ok(!feed.heardBy.includes(thief.id) && !feed.t.includes(thief.name));
+  G.mins = (loss.day + 2) * 1440 + 23 * 60 + 59;
+  assert.equal(pendingTheftLoss(home), loss);
+  G.mins++;
+  assert.equal(pendingTheftLoss(home), undefined, '도둑질 피해 지원은 모레 자정에 닫힌다');
+  G.mins = 38 * 1440 + 8 * 60;
+  hear(loss);
+  G.money = 40;
+  speakToSmith();
+  pick('도둑 피해에 20닢');
+  assert.equal(home.money, 20);
+  assert.equal(G.money, 20);
+  const aid = G.chronicle.at(-1)!;
+  assert.deepEqual(chainOf(aid).map((e) => e.id), [loss.id, aid.id]);
+  saveGame();
+  loadGame();
+  assert.equal(G.chronicle.find((e) => e.id === loss.id)?.playerHeard?.from, neighbor.id);
+  assert.equal(G.npcs.find((n) => n.id === smith.id)?.callback?.kind, 'moneyHelp');
+  const restoredSmith = G.npcs.find((n) => n.id === smith.id)!;
+  assert.ok(restoredSmith.thoughts?.some((t) => t.kind === 'helped' && t.causeId === aid.id));
+  G.sel = restoredSmith;
+  talk();
+  assert.ok(!frontChoiceLabels().some((line) => line.includes('도둑 피해에 20닢')), '불러온 뒤에도 같은 피해에 거듭 내지 않는다');
+  pick('그만 간다');
+  const reaction = restoredSmith.callback!;
+  assert.ok(reaction.after - reaction.day >= 2 && reaction.after - reaction.day <= 5);
+  assert.equal(takeCallbackLine(restoredSmith), null);
+  G.mins = reaction.after * 1440 + 9 * 60;
+  assert.match(talkLine(restoredSmith) ?? '', /20닢/);
+  assert.equal(takeCallbackLine(restoredSmith), null);
+}
+
+// 47.3a-2 추위가 닥친 뒤에 대신 치른 보온석 값은 다음 밤까지 저장한다.
+{
+  initVillage();
+  G.mins = 30 * 1440 + 23 * 60;
+  const home = G.npcs.find((n) => n.job === '대장장이')!.home;
+  home.noStone = true;
+  home.coldNights = 1;
+  home.money = G.stonePrice;
+  G.money = G.stonePrice;
+  assert.equal(sponsorWarmth(home), true);
+  assert.equal(sponsorWarmth(home), false);
+  assert.equal(home.stonePaidDay, 31);
+  saveGame();
+  loadGame();
+  assert.equal(home.stonePaidDay, 31);
+  G.mins = 31 * 1440 + 21 * 60;
+  settle();
+  assert.equal(home.noStone, false);
+  assert.equal(home.money, G.stonePrice, '이미 대납한 밤에는 집에서 같은 값을 다시 내지 않는다');
+  G.mins += 1440;
+  settle();
+  assert.equal(home.stonePaidDay, undefined);
+  assert.equal(home.money, 0, '그다음 밤부터는 원래대로 결산한다');
+}
+
+// 47.3b 굶주림 끝에 몸을 내놓은 일(강꾼이 되기·팔 팔기)도 연대기에 남고 그 집의 굶주림에 이어진다
+{
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  const adults = G.npcs.filter((n) => n.job !== '아이' && n.job !== '강꾼' && n.home !== P.home && !n.home.visitor);
+  const stoner = adults[0];
+  const seller = adults.find((n) => n.home !== stoner.home)!;
+  const stonerHome = B.indexOf(stoner.home);
+  const sellerHome = B.indexOf(seller.home);
+
+  const hunger = addChronicle({ kind: 'hunger', text: 'stoner hunger', who: [stoner.id], houses: [stonerHome] });
+  stoner.transforming = { until: G.mins, fail: false, isEarth: true };
+  finishTransform(stoner);
+  const stone = G.chronicle.at(-1)!;
+  assert.equal(stone.kind, 'stoneHand', '손을 굳혀 강꾼이 된 일이 연대기에 남아야 함');
+  assert.equal(stone.causeId, hunger.id, '강꾼이 된 일은 그 집의 굶주림에 이어져야 함');
+  assert.deepEqual(stone.who, [stoner.id]);
+  assert.equal(stoner.job, '강꾼');
+  assert.ok(stoner.body.trans?.왼팔 && stoner.body.왼팔.hp > 0, '돌손은 잃은 팔이 아니라 몸에 붙은 굳은 팔이다');
+
+  G.mins += 1440; // 같은 날 다른 집 일은 한 줄로 묶이므로 다음 날로 (47.3c)
+  const injury = addChronicle({ kind: 'injury', text: 'seller injury', who: [seller.id], houses: [sellerHome] });
+  const before = seller.home.money;
+  seller.transforming = { until: G.mins, fail: false, isEarth: false };
+  finishTransform(seller);
+  const sold = G.chronicle.at(-1)!;
+  assert.equal(sold.kind, 'armSold', '팔을 판 일이 연대기에 남아야 함');
+  assert.equal(sold.causeId, injury.id, '굶주림·체납이 없으면 같은 집의 부상에 이어져야 함');
+  assert.equal(seller.home.money, before + 40);
+  assert.ok(seller.body.왼팔.hp === 0 && !seller.body.trans?.왼팔, '판 팔은 잘라 냈으니 잃는다');
+  // 옛 저장의 돌손 강꾼(왼팔 0)은 불러올 때 굳은 팔로 바뀐다
+  stoner.body.왼팔.hp = 0;
+  delete stoner.body.trans!.왼팔;
+  saveGame();
+  loadGame();
+  const loaded = G.npcs.find((n) => n.id === stoner.id)!;
+  assert.ok(loaded.body.trans?.왼팔 && loaded.body.왼팔.hp === loaded.body.왼팔.max, '옛 돌손 강꾼은 굳은 팔로 불러온다');
+  assert.equal(G.npcs.find((n) => n.id === seller.id)!.body.왼팔.hp, 0, '팔 판 사람은 그대로 잃은 팔');
+}
+
+// 47.3c 몸을 내놓은 일이 같은 날 여럿이거나 같은 집에서 잇따르면 첫 사람만 연대기에 오르고 나머지는 소문으로만 남는다
+{
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  const adults = G.npcs.filter((n) => n.job !== '아이' && n.job !== '강꾼' && n.home !== P.home && !n.home.visitor);
+  const first = adults.find((n) => adults.some((m) => m !== n && m.home === n.home))!;
+  const kin = adults.find((n) => n !== first && n.home === first.home)!;
+  const others = adults.filter((n) => n.home !== first.home);
+  const sameDay = others[0];
+  const nextDay = others.find((n) => n.home !== sameDay.home)!;
+  const give = (n: Npc, isEarth: boolean) => {
+    n.transforming = { until: G.mins, fail: false, isEarth };
+    finishTransform(n);
+  };
+  const count = () => G.chronicle.filter((e) => e.kind === 'stoneHand' || e.kind === 'armSold').length;
+
+  const witness = others.find((n) => n.home !== sameDay.home)!;
+  [witness.x, witness.y] = outsideOf(sameDay.home);
+  witness.key = null;
+
+  give(first, true);
+  assert.equal(count(), 1, '첫 사람은 연대기에 올라야 함');
+  give(sameDay, false);
+  assert.equal(count(), 1, '같은 날 다른 집 사람은 새 줄을 만들지 않아야 함');
+  assert.equal(sameDay.body.왼팔.hp, 0, '몸을 내놓은 일 자체는 그대로 일어나야 함');
+  assert.ok(G.rumorFeed.some((r) => r.t.startsWith(J(sameDay.name, '이', '가')) && r.t.includes('팔을 팔았대')), '뒤따른 사람의 일은 소문으로 남아야 함');
+
+  G.mins += 1440 * 2;
+  give(kin, true);
+  assert.equal(count(), 1, '같은 집에서 5일 안에 잇따르면 새 줄을 만들지 않아야 함');
+  assert.equal(kin.job, '강꾼');
+  give(nextDay, true);
+  assert.equal(count(), 2, '다른 날 다른 집이면 새 줄이 올라야 함');
+  assert.deepEqual(G.chronicle.at(-1)!.who, [nextDay.id]);
+}
+
+// 47.4 부상 일과, 앙갚음 중단과 재개, 직접 건네는 대사
+{
+  initVillage();
+  G.foes = [];
+  P.story = 'free';
+  P.gone = true;
+  ensureLifeRecords();
+  for (const n of G.npcs) if (n.life) n.life.ties = n.life.ties.filter((t) => t.kind !== '원수');
+  const injured = G.npcs.find((n) => n.job === '농부' && family(n.home).some((m) => m !== n && m.job !== '아이'))!;
+  const kin = family(injured.home).find((n) => n !== injured && n.job !== '아이')!;
+  const foe = G.npcs.find((n) => n.job === '농부' && n.home !== injured.home)!;
+  let d = dayOf();
+  while (hash01(kin.id, d, 1301) >= 0.5 || hash01(injured.id, foe.id, d * 24 + 10 + 601) >= 0.45) d++;
+  G.mins = d * 1440 + 10 * 60;
+  const regularPlan = plan(injured, 10);
+  injured.injuredUntil = G.mins + 1440;
+  assert.equal(plan(injured, 10).key, 'injuredRest');
+  assert.equal(plan(injured, 10).zone, 'home');
+  assert.equal(plan(injured, 23).key, 'sleep');
+
+  injured.theft = { victimIdx: B.indexOf(foe.home), phase: 'go', startedAt: G.mins };
+  G.expedition = { day: d, zone: '산악 요새', outpost: '북문 초소', members: [injured.id], hurt: [], done: false };
+  assert.equal(plan(injured, 10).key, 'expField');
+  G.expedition = null;
+  assert.equal(plan(injured, 10).key, 'steal');
+  injured.theft = null;
+
+  [injured.x, injured.y] = firstOpenFloor(injured.home);
+  injured.key = 'f1';
+  injured.carry = { cropId: WHEAT_ID, qty: 1, purpose: 'toMarket', targetHouseIdx: B.indexOf(injured.home) };
+  assert.equal(plan(injured, 23).key, 'sleep');
+  for (const hour of [10, 15, 19]) {
+    G.mins = d * 1440 + hour * 60;
+    for (let turn = 0; turn < 6; turn++) {
+      G.mins += 2;
+      G.tick++;
+      stepNpc(injured, hourOf());
+      assert.equal(injured.key, 'injuredRest');
+      assert.equal(bidA[I(injured.x, injured.y)], B.indexOf(injured.home));
+    }
+  }
+  assert.equal(injured.carry?.purpose, 'toMarket');
+  injured.carry = null;
+
+  kin.key = 'noon';
+  injured.trauma = 55;
+  kin.trauma = 55;
+  seedEvents(412);
+  const ownLine = talkLine(injured);
+  const kinLine = talkLine(kin);
+  assert.ok(talkJson.injured.includes(ownLine!));
+  assert.ok(talkJson.injuredKin.some((line) => fill(line, { who: injured.name }) === kinLine));
+  assert.equal(talkLine(injured), ownLine);
+  assert.equal(talkLine(kin), kinLine);
+  assert.equal(eventRandom(), mulberry32(412)());
+  const head = injured.body.머리.hp;
+  injured.body.머리.hp = 0;
+  assert.equal(talkLine(injured), null);
+  injured.body.머리.hp = head;
+
+  G.mins = d * 1440 + 10 * 60;
+  injured.tr.야망 = 90;
+  injured.tr.연방신뢰 = 0;
+  injured.tr.자기보호 = 90;
+  ensureNpcRel(injured, foe.id, foe.name)!.score = -40;
+  addLifeTie(injured.life, { targetId: foe.id, name: foe.name, kind: '원수' });
+  injured.thoughts = [{ targetId: foe.id, kind: 'brawl', strength: -40, day: d, expires: d + 8 }];
+  injured.revengeSlanders = { [foe.id]: 2 };
+  while (hash01(injured.id, foe.id, d * 24 + hourOf() + 601) >= 0.45) G.mins++;
+  assert.equal(stepRevenge(), 0);
+  assert.equal(injured.revengeDay, undefined);
+  assert.equal(injured.revengeSlanders[foe.id], 2);
+
+  const pursuit = { targetId: foe.id, why: 'revenge' as const, hops: 0, until: G.mins + 1440 + 60 };
+  injured.confront = pursuit;
+  injured.key = 'confront';
+  injured.path = [I(...marketCells[0])];
+  assert.equal(stepConfront(injured, stepCell), false);
+  assert.equal(injured.confront, pursuit);
+  assert.equal(injured.key, null);
+  assert.deepEqual(injured.path, []);
+
+  G.mins = injured.injuredUntil!;
+  assert.equal(plan(injured, 10).key, regularPlan.key);
+  [injured.x, injured.y] = firstOpenFloor(injured.home);
+  [foe.x, foe.y] = [injured.x, injured.y];
+  foe.key = 'noon';
+  assert.equal(stepConfront(injured, stepCell), true);
+  assert.equal(injured.confront, undefined);
+  assert.ok(G.chronicle.some((e) => e.kind === 'revenge' && e.who.includes(injured.id)));
 }
 
 // 48. 4단계 창발: 원수의 앙갚음(뒤에서 험한 말 → 2단계 귀띔 / 찾아가 시비) · 이웃의 화해 주선 · 연대기 뒷말
@@ -3152,41 +4065,99 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // 몸 사리는 원수는 뒤에서 험한 말을 퍼뜨린다 → 곁에서 들은 당사자 친구가 귀띔 → 당사자가 따지러 간다 (2단계로 이어짐)
   at(av, 0); at(friend, 2); at(foe, 8); foe.y -= 40;
-  let d48 = dayOf();
-  while (hash01(av.id, foe.id, d48 * 24 + hourOf() + 601) >= 0.45) d48++;
-  assert.equal(stepRevenge(d48), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
+  const findRevengeDay = (from: number) => {
+    let d = from;
+    while (hash01(av.id, foe.id, d * 24 + 10 + 601) >= 0.45) d++;
+    return d;
+  };
+  const firstSlanderDay = findRevengeDay(dayOf());
+  G.mins = firstSlanderDay * 1440 + 10 * 60;
+  av.thoughts = [{ targetId: foe.id, kind: 'oldGrudge', strength: -100, day: dayOf(), expires: dayOf() + 60 }];
+  assert.equal(stepRevenge(), 1, '원수에게 앙심을 품은 사람이 앙갚음을 꾀해야 함');
+  assert.equal(av.revengeSlanders?.[foe.id], 1);
   const sl = G.rumorFeed[G.rumorFeed.length - 1];
   assert.equal(sl.distortedBy, av.id, '험한 말은 퍼뜨린 사람이 남아야 함');
   assert.equal(sl.actorId, foe.id);
   assert.ok(sl.heardBy.includes(friend.id) && !sl.heardBy.includes(foe.id), '곁에 있던 사람만 듣고 당사자는 처음엔 못 들어야 함');
   assert.equal(sl.toldBy?.[friend.id], av.id);
-  tipOffDistortedRumors(d48);
+  tipOffDistortedRumors(firstSlanderDay);
   assert.equal(foe.confront?.targetId, av.id, '귀띔받은 당사자는 험한 말의 출처를 찾아가야 함');
   foe.confront = undefined;
   const feedLen = G.rumorFeed.length;
-  stepRevenge(d48 + 1);
+  G.mins += 1440;
+  stepRevenge();
   assert.ok(G.rumorFeed.length === feedLen && !av.confront, '앙갚음을 꾀한 사람은 사흘 동안 다시 나서지 않아야 함');
 
-  // 몸 사리지 않는 원수는 직접 찾아가 시비를 건다. 연대기에 앙갚음 → 다툼이 이어진다
-  av.tr.자기보호 = 20;
-  let d48b = d48 + 5;
-  while (hash01(av.id, foe.id, d48b * 24 + hourOf() + 601) >= 0.45 || hash01(av.id, foe.id, d48b + 607) < 0.35) d48b++;
-  stepRevenge(d48b);
-  assert.equal(av.confront?.why, 'revenge', '원수를 직접 찾아가야 함');
-  foe.y = row![1];
-  at(av, 0); at(foe, 1);
+  const secondSlanderDay = findRevengeDay(firstSlanderDay + 3);
+  G.mins = secondSlanderDay * 1440 + 10 * 60;
+  assert.equal(stepRevenge(), 1);
+  assert.equal(av.revengeSlanders?.[foe.id], 2);
+  assert.equal(av.confront, undefined);
+
+  // 같은 사람을 두 번 험담한 뒤에는 자기보호가 높아도 직접 찾아간다.
+  const pursuitDay = findRevengeDay(secondSlanderDay + 9);
+  G.mins = (pursuitDay - 9) * 1440 + 10 * 60;
+  const oldFeud = addChronicle({ kind: 'feud', text: 'old feud', who: [av.id, foe.id] });
+  G.mins = pursuitDay * 1440 + 10 * 60;
+  addChronicle({ kind: 'brawl', text: 'unrelated brawl', who: [av.id, friend.id] });
+  av.thoughts = addThought(av.thoughts, { targetId: foe.id, kind: 'brawl', strength: -100, day: dayOf(), expires: dayOf() + 8, causeId: oldFeud.id });
+  const beforePursuit = G.rumorFeed.length;
+  assert.equal(stepRevenge(), 1);
+  const pursuit = av.confront!;
+  assert.equal(pursuit?.why, 'revenge', '원수를 직접 찾아가야 함');
+  assert.equal(pursuit.targetId, foe.id);
+  assert.equal(pursuit.until, (pursuitDay + 1) * 1440 + 21 * 60);
+  assert.equal(av.revengeSlanders?.[foe.id], undefined);
+  assert.equal(G.rumorFeed.length, beforePursuit);
+
+  at(av, 0); at(foe, 8);
   av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
   assert.equal(stepConfront(av, walk), true);
+  assert.equal(av.key, 'confront');
+  assert.ok(av.path.length > 0);
+  G.mins = pursuitDay * 1440 + 22 * 60 + 2;
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, pursuit);
+  assert.equal(av.key, null);
+  assert.deepEqual(av.path, []);
+
+  G.mins = (pursuitDay + 1) * 1440 + 6 * 60;
+  av.key = 'sleep';
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, pursuit);
+  assert.equal(av.key, 'sleep');
+  av.key = 'noon';
+  assert.equal(stepConfront(av, walk), true);
+  assert.equal(av.key, 'confront');
+  for (let i = 0; i < 9 && av.confront; i++) assert.equal(stepConfront(av, walk), true);
   assert.equal(av.confront, undefined);
-  assert.ok(G.chronicle.some((e) => e.kind === 'revenge' && e.who.includes(av.id)), '앙갚음은 연대기에 남아야 함');
+  const revenge = G.chronicle.find((e) => e.kind === 'revenge' && e.who.includes(av.id));
+  assert.ok(revenge, '앙갚음은 연대기에 남아야 함');
+  assert.equal(revenge.day - oldFeud.day, 10);
+  assert.equal(revenge.causeId, oldFeud.id, '앙갚음은 10일 전 두 사람의 원수 사건과 이어져야 함');
   assert.equal(av.lastConflictDay, dayOf(), '찾아간 사람은 원수와 시비가 붙어야 함');
 
+  // 기한이 지난 추적은 상대가 잠들어 있어도 취소한다.
+  av.confront = pursuit;
+  foe.key = 'sleep';
+  G.mins = pursuit.until;
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, pursuit);
+  G.mins += 2;
+  assert.equal(stepConfront(av, walk), false);
+  assert.equal(av.confront, undefined);
+  foe.key = 'noon';
+
   // 두 사람 모두와 가까운 마음 넓은 이웃이 저녁에 불러 앉혀 원한을 풀어 준다
+  const lastConflict = G.chronicle.at(-1)!;
+  G.mins += 6 * 1440;
   mid.tr.인정 = 90;
   ensureNpcRel(mid, av.id, av.name)!.score = 40;
   ensureNpcRel(mid, foe.id, foe.name)!.score = 40;
   ensureNpcRel(av, foe.id, foe.name)!.score = -20;
   ensureNpcRel(foe, av.id, av.name)!.score = -20;
+  av.revengeSlanders = { [foe.id]: 2, [friend.id]: 1 };
+  foe.revengeSlanders = { [av.id]: 1 };
   av.tr.의리 = 80; foe.tr.의리 = 80;
   av.lastConflictDay = undefined; foe.lastConflictDay = undefined;
   const [lo48, hi48] = av.id < foe.id ? [av.id, foe.id] : [foe.id, av.id];
@@ -3194,8 +4165,13 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   while (hash01(lo48, hi48, d48c + 701) >= 0.35) d48c++;
   assert.equal(stepReconcile(d48c), 1, '이웃이 원수 사이를 화해시켜야 함');
   assert.ok(!av.life!.ties.some((t) => t.targetId === foe.id && t.kind === '원수') && !foe.life!.ties.some((t) => t.targetId === av.id && t.kind === '원수'), '화해하면 원수 인연이 지워져야 함');
+  assert.deepEqual(av.revengeSlanders, { [friend.id]: 1 });
+  assert.deepEqual(foe.revengeSlanders, {});
   const rc = G.chronicle[G.chronicle.length - 1];
   assert.equal(rc.kind, 'reconcile');
+  assert.ok(av.thoughts?.some((t) => t.kind === 'reconcile' && t.causeId === rc.id && t.strength > 0));
+  assert.ok(foe.thoughts?.some((t) => t.kind === 'reconcile' && t.causeId === rc.id && t.strength > 0));
+  assert.equal(rc.causeId, lastConflict.id, '화해는 5일을 넘긴 두 사람의 최근 사건과 이어져야 함');
   assert.ok(chainOf(rc).some((e) => e.kind === 'revenge'), '화해는 앞선 앙갚음과 사슬로 이어져야 함');
   assert.equal(av.dramaState?.kind, 'reconcile');
 
@@ -3203,7 +4179,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   for (const r of G.rumorFeed) r.heardBy = r.heardBy.filter((id) => id !== gossiper.id);
   while (hash01(gossiper.id, dayOf(), G.mins + 23) >= 0.6) G.mins += 1;
   const gl = rumorLineForNpc(gossiper, dayOf());
-  assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
+  // 세 고리 넘게 이어진 이야기면 처음부터 들려준다(village/stories.ts storyTell). 어느 쪽이든 최근 큰일 문장이 들어 있다
+  assert.ok(gl?.includes(rc.text), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
 // 49. 목표 장부 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
@@ -3485,7 +4462,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   G.mystery!.confessedInCombat = false;
   culprit50.x = P.x + 1;
   culprit50.y = P.y;
+  setDuelKinds(['forestKing']);
   startCombat([culprit50], '선제공격');
+  setDuelKinds(null);
   assert.ok(CB);
   const cFighter = CB!.fighters.find((f) => f.ref === culprit50)!;
   cFighter.status.subdued = true;
@@ -3628,9 +4607,23 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(stepRoadGuardProximity(), true, '거리 6~7칸 이내 접근 시 선제 선택창이 열려야 함');
   assert.equal(dialogOpen(), true);
   assert.equal(CB, null, '선제 선택창 단계에서는 곧바로 전투에 돌입하지 않아야 함');
+  // 도적 무리는 지도 전투 대신 대치 전투로 넘어간다 (적 무리 3단계, combat/duel.ts). 화면 대신 받은 옵션만 본다
+  const roadCap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((o, _w, done) => {
+    roadCap.opts = o;
+    roadCap.done = done;
+    return { destroy() {} };
+  });
+  const roadGroup = G.foes.filter((f) => f.roadGuard);
   dialogKey('3'); // ③ 다가가 맞선다 -> 전투 진입
-  assert.ok(CB, '맞서기 선택 시 전투에 돌입해야 함');
-  endCombat(true);
+  assert.ok(!CB && duelOpen(), '맞서기 선택 시 도적 무리와 대치 전투에 돌입해야 함');
+  assert.equal((roadCap.opts?.pack ?? []).length, roadGroup.length - 1, '함께 선 도적이 모두 맞은편 무리로 선다');
+  const roadB = newBattle(roadCap.opts!);
+  roadB.over = 'fled';
+  roadCap.done!(roadB);
+  setDuelView(null);
+  assert.ok(!duelOpen(), '달아나면 세계로 돌아온다');
+  assert.ok(roadGroup.every((f) => !f.provoked), '달아나면 도적 무리 모두 더 쫓아오지 않는다');
   closeRoadDialogs();
 
   // 미다스 강가 안개 근처에서 Foe.life 가진 뒤틀린 자 생성 및 전투 중 옛 이름 부르기(pacify) 확인
@@ -3649,14 +4642,19 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(mistTw && mistTw.life?.humanName, '강가 안개 근처에서는 사람 시절 사연(Foe.life)을 가진 뒤틀린 자가 등장해야 함');
   mistTw!.roadGuard = false;
   mistTw!.hp = Math.floor(mistTw!.max * 0.5);
-  startCombat([mistTw!], '선제공격');
-  assert.ok(CB);
-  assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(먹을 것 건네기)가 열려야 함');
-  openCombatTalkMenu();
-  assert.ok(lastChoiceLabels().length > 0, '뒤틀린 자에게 말 걸기 창이 떠야 함');
-  assert.equal(lastChoiceLabels().some((l) => l.includes('옛 이름')), false, '옛 이름 부르기는 없앴다 (세계관 44번)');
-  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  endCombat(true);
+  setDuelKinds(['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose']);
+  try {
+    startCombat([mistTw!], '선제공격');
+    assert.ok(CB);
+    assert.ok(playerSelfActions().some((a) => a.id === 'talk'), '사연 있는 뒤틀린 자 전투에서도 말 걸기(먹을 것 건네기)가 열려야 함');
+    openCombatTalkMenu();
+    assert.ok(lastChoiceLabels().length > 0, '뒤틀린 자에게 말 걸기 창이 떠야 함');
+    assert.equal(lastChoiceLabels().some((l) => l.includes('옛 이름')), false, '옛 이름 부르기는 없앴다 (세계관 44번)');
+    for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
+    endCombat(true);
+  } finally {
+    setDuelKinds(null);
+  }
   closeRoadDialogs();
 
   // (2) 외지인 방문객: 바퀴 부러진 행상인(기력 10 수리 -> 30% 도매 상점) · 다친 사냥꾼 부축(의원/여관 호송 완료)
@@ -3736,6 +4734,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   thief.x = thief.home.door[0];
   thief.y = thief.home.door[1] + 1;
   G.mins = dayOf() * 1440 + 23 * 60;
+  const nightArrears = addChronicle({ kind: 'noStone', text: 'night arrears', houses: [B.indexOf(thief.home)] });
   P.x = thief.x;
   P.y = thief.y + 1;
   thief.witnessCooldownDay = undefined;
@@ -3743,7 +4742,25 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(dialogOpen(), true);
   dialogKey('3'); // 경비대에 알린다
   assert.ok((thief.jailedUntil ?? 0) > G.mins, '경비대에 알리면 도둑이 구금되어야 함');
+  assert.equal(G.chronicle.at(-1)?.kind, 'theftCaught');
+  assert.equal(G.chronicle.at(-1)?.causeId, nightArrears.id);
   thief.jailedUntil = undefined;
+  closeRoadDialogs();
+
+  const target = G.npcs.find((n) => n.home !== thief.home && n.life && n.job !== '아이');
+  assert.ok(target);
+  const nightFeud = addChronicle({ kind: 'feud', text: 'night feud', who: [thief.id, target.id] });
+  G.mins += 10 * 1440;
+  thief.confront = { targetId: target.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  thief.key = 'idle';
+  assert.equal(stepNightWitness(), false);
+  assert.equal(dialogOpen(), false);
+  thief.key = 'confront';
+  assert.equal(stepNightWitness(), true);
+  dialogKey('3');
+  assert.equal(thief.confront, undefined);
+  assert.equal(G.chronicle.at(-1)?.kind, 'revengeStopped');
+  assert.equal(G.chronicle.at(-1)?.causeId, nightFeud.id);
   closeRoadDialogs();
 
   // 뒤틀린 식구 야간 배식 일과 (방식 A)
@@ -4207,6 +5224,167 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.arm = prevArm;
 }
 
+// 5단계 팔 의수 공격: 쇠뇌 팔·화포 팔은 탄을 쓰고 닳으며, 쏜 바로 다음 차례는 장전한다. 지도 전투와 대치 전투가 같은 규칙
+{
+  const prev = { body: JSON.parse(JSON.stringify(P.body)), limbs: P.limbs, inv: JSON.parse(JSON.stringify(P.inv)), arm: P.arm ? { ...P.arm } : null, foes: G.foes.slice(), x: P.x, y: P.y };
+  for (const k of ['왼팔', '오른팔', '왼다리', '오른다리'] as const) { P.body[k].hp = P.body[k].max; P.body.trans[k] = false; }
+  P.arm = null;
+  P.limbs = [];
+  P.body['왼팔'].hp = 0;
+  removeItem(P.inv, 'crossbowBolt', countItem(P.inv, 'crossbowBolt'));
+  removeItem(P.inv, 'gunpowder', countItem(P.inv, 'gunpowder'));
+  const xbow = gainLimb('crossbowArm');
+  assert.equal(wearLimb(xbow), null, '잃은 왼팔에 쇠뇌 팔을 낀다');
+  const limbAtk = (n: string) => attacksOf(pDummy).find((a) => a.n.startsWith(n));
+  assert.equal(limbAtk('쇠뇌 팔'), undefined, '화살이 없으면 쏘지 못한다');
+  addItem(P.inv, 'crossbowBolt', 3);
+  const bolt = limbAtk('쇠뇌 팔')!;
+  assert.ok(bolt && bolt.n === '쇠뇌 팔 (3)' && bolt.range === 4 && bolt.uses === 'bolt', '쇠뇌 팔 공격: 남은 화살과 사거리');
+  // 지도 전투에서 한 발: 화살 -1, 내구도 -2, 바로 다음 차례는 장전
+  const beast: Foe = { kind: 'beast', name: '여섯다리 짐승', x: P.x + 3, y: P.y, hp: 30, max: 30, armor: 0, dmg: 1, hit: 0.1, sleep: 0, aggr: true, sight: 8, desc: '' };
+  const sleeper = makeBear(P.x + 11, P.y);
+  sleeper.sleep = 200;
+  const farBear = makeBear(P.x + 30, P.y);
+  farBear.sleep = 200;
+  G.foes = [beast, sleeper, farBear];
+  startCombat([beast], '발견');
+  assert.ok(CB && !duelOpen(), '여섯다리 짐승은 지도 전투');
+  const target = CB!.fighters.find((f) => f.ref === beast)!;
+  doAttack(CB!.pc, attacksOf(CB!.pc).find((a) => a.uses === 'bolt')!, target);
+  assert.deepEqual([countItem(P.inv, 'crossbowBolt'), xbow.dur], [2, 98], '화살 하나를 쓰고 의수가 2 닳는다');
+  assert.ok(!attacksOf(CB!.pc).some((a) => a.uses === 'bolt'), '쏜 바로 다음 차례는 장전이라 쏘지 못한다');
+  CB!.pc.limbCool!.crossbowArm = 0;
+  assert.ok(attacksOf(CB!.pc).some((a) => a.n === '쇠뇌 팔 (2)'), '장전이 끝나면 다시 쏜다');
+  // 화포 팔: 화약 하나, 내구도 -5, 둘레 12칸 안의 잠든 곰이 깨어 이쪽을 노린다 (30칸 밖은 그대로)
+  takeOffLimb(xbow);
+  const cannon = gainLimb('cannonArm');
+  assert.equal(wearLimb(cannon), null);
+  addItem(P.inv, 'gunpowder', 1);
+  const boom = attacksOf(CB!.pc).find((a) => a.uses === 'cannon')!;
+  assert.ok(boom && boom.blast && boom.motion === 'cannon', '화포 팔은 둘레를 함께 터뜨린다');
+  doAttack(CB!.pc, boom, target);
+  assert.deepEqual([countItem(P.inv, 'gunpowder'), cannon.dur], [0, 95], '화약 하나를 쓰고 의수가 5 닳는다');
+  assert.ok(sleeper.sleep === 0 && sleeper.provoked, '화포 소리에 둘레의 잠든 곰이 깬다');
+  assert.equal(farBear.sleep, 200, '멀리 있는 곰은 듣지 못한다');
+  endCombat('flee');
+  // 부서지거나 다 닳은 의수는 쏘지 못한다
+  addItem(P.inv, 'gunpowder', 1);
+  cannon.broken = true;
+  assert.ok(!attacksOf(pDummy).some((a) => a.uses === 'cannon'), '부서진 화포 팔은 쏘지 못한다');
+  cannon.broken = false;
+
+  // 대치 전투 엔진: 같은 규칙 (탄·내구도·장전, 화포는 옆 칸 적까지)
+  const limbGear = (kind: 'crossbowArm' | 'cannonArm', ammo: number) => ({
+    limbs: [{ slot: 'larm' as const, kind, name: LIMBS[kind].name, dur: 100, broken: false }],
+    ammo: { [kind]: ammo },
+  });
+  const xb = newBattle({ seed: 5, foe: 'bear', dist: 1, gear: limbGear('crossbowArm', 2), body: { larm: { hp: 0, max: 20 } } });
+  const boltInfo = () => battleActions(xb, 'hero').find((a) => a.id === 'limbBolt');
+  assert.ok(boltInfo()?.ok && boltInfo()?.uses === 2, '대치 전투 메뉴에 쇠뇌 팔 (남은 화살 2)');
+  battleAct(xb, 'limbBolt', 'torso');
+  assert.deepEqual([xb.gear!.ammo.crossbowArm, xb.gear!.limbs[0].dur], [1, 98], '대치에서도 화살 -1, 내구도 -2');
+  if (!xb.over) {
+    assert.equal(boltInfo()?.ok, false, '바로 다음 차례는 장전');
+    battleAct(xb, 'guard');
+  }
+  if (!xb.over) {
+    assert.equal(boltInfo()?.ok, true, '한 차례 지나면 다시 쏜다');
+    battleAct(xb, 'limbBolt', 'torso');
+    if (!xb.over) battleAct(xb, 'guard');
+    if (!xb.over) assert.ok(boltInfo()?.why && !boltInfo()?.ok, '화살이 다 떨어지면 쏘지 못한다');
+  }
+  // 화포: 도적 셋 가운데를 노리면 앞뒤 도적의 몸통도 터진 쇳조각을 맞는다
+  const cb = newBattle({ seed: 9, foe: 'bandit', pack: [{ foe: 'bandit' }, { foe: 'bandit' }], dist: 0, gear: limbGear('cannonArm', 1), body: { larm: { hp: 0, max: 20 } } });
+  const torsos = () => cb.pack.map((p) => p.king.parts.torso.hp);
+  const before = torsos();
+  battleAct(cb, 'limbCannon', 'torso', 1);
+  const after = torsos();
+  assert.ok(after[0] < before[0] && after[2] < before[2], `옆 칸 도적도 맞는다 ${before} → ${after}`);
+  assert.ok(cb.gear!.loud && cb.gear!.ammo.cannonArm === 0 && cb.gear!.limbs[0].dur === 95, '화약 -1, 내구도 -5, 소리');
+
+  // 마을에서 넘어간 대치 전투: 가방의 탄을 들고 가고, 쏜 만큼 빼고, 닳은 만큼 돌려준다
+  takeOffLimb(cannon);
+  assert.equal(wearLimb(xbow), null);
+  const kept = countItem(P.inv, 'crossbowBolt');
+  const dOpt = duelOptions(makeBear(P.x + 1, P.y));
+  assert.equal(dOpt.battle.gear?.ammo?.crossbowArm, kept, '가방의 쇠뇌 화살을 들고 간다');
+  const dB = newBattle(dOpt.battle);
+  dB.gear!.ammo.crossbowArm = kept - 1;
+  dB.gear!.limbs.find((l) => l.kind === 'crossbowArm')!.dur -= 2;
+  dB.over = 'fled';
+  const dur0 = xbow.dur;
+  applyDuel(dB, makeBear(P.x + 1, P.y), dOpt.start);
+  assert.deepEqual([countItem(P.inv, 'crossbowBolt'), xbow.dur], [kept - 1, dur0 - 2], '쏜 화살과 닳은 내구도가 세계로 돌아온다');
+
+  // 쇠갈고리 팔: 잃은 팔 자리에 끼우면 손일에서 팔 노릇을 한다. 싸움에서는 두 칸 떨어진 적을 걸어 붙인다
+  takeOffLimb(xbow);
+  const hook = gainLimb('hookArm');
+  assert.equal(wearLimb(hook), null);
+  assert.equal(missingArms(P), 0, '쇠갈고리 팔은 괭이 자루를 걸어 쥔다');
+  hook.dur = 0;
+  assert.equal(missingArms(P), 1, '다 닳은 갈고리는 팔 노릇을 못 한다');
+  hook.dur = 100;
+  const hookFoe: Foe = { kind: 'beast', name: '여섯다리 짐승', x: P.x + 2, y: P.y, hp: 30, max: 30, armor: 0, dmg: 1, hit: 0.1, sleep: 0, aggr: true, sight: 8, desc: '' };
+  G.foes = [hookFoe];
+  startCombat([hookFoe], '발견');
+  const hookT = CB!.fighters.find((f) => f.ref === hookFoe)!;
+  const hookAtk = attacksOf(CB!.pc).find((a) => a.uses === 'hook')!;
+  assert.ok(hookAtk && hookAtk.range === 2 && hookAtk.pull, '쇠갈고리 팔 공격은 두 칸, 끌어오기');
+  hookT.status.sleep = 1; // 잠든 상대는 반드시 맞는다
+  doAttack(CB!.pc, hookAtk, hookT);
+  assert.equal(hook.dur, 98, '걸 때마다 내구도 -2');
+  hit(CB!.pc, hookAtk, hookT); // 지도 공격은 휘두른 뒤 타이머로 맞으므로 맞는 순간을 바로 부른다
+  assert.equal(Math.max(Math.abs(hookFoe.x - P.x), Math.abs(hookFoe.y - P.y)), 1, '걸린 짐승이 한 칸 끌려와 붙는다');
+  // 방패 팔: 맞는 피해 -3, 방패 자리를 맞으면 살도 의수도 안 다친다
+  takeOffLimb(hook);
+  const shield = gainLimb('shieldArm');
+  assert.equal(wearLimb(shield), null);
+  const hpSum = () => (['머리', '몸통', '오른팔', '왼다리', '오른다리'] as const).reduce((n, k) => n + P.body[k].hp, 0);
+  for (let i = 0; i < 6 && CB; i++) {
+    const before = hpSum();
+    const dur0 = shield.dur;
+    hit(hookT, { n: '시험 타격', range: 1, dmg: [6, 6], acc: 1000 }, CB.pc); // 명중 1000: 반드시 맞는다
+    const loss = before - hpSum();
+    if (shield.dur === dur0 - 5) assert.equal(loss, 0, '방패 자리를 맞으면 통째로 막는다');
+    else {
+      assert.equal(shield.dur, dur0 - 2, '방패로 받을 때마다 내구도 -2');
+      assert.ok(loss === 3 || loss === 6, `방패가 피해를 3 줄인다 (6, 급소면 9 → 잃은 체력 ${loss})`);
+    }
+    assert.ok(!shield.broken, '방패 팔은 맞아도 부서지지 않는다');
+    for (const k of ['머리', '몸통', '오른팔', '왼다리', '오른다리'] as const) P.body[k].hp = P.body[k].max;
+  }
+  if (CB) endCombat('flee');
+
+  // 대치 전투: 갈고리는 한 걸음에서 맨 앞 적에 걸어 붙고, 방패는 피해를 줄인다
+  const hb = newBattle({ seed: 3, foe: 'bear', dist: 1, gear: { limbs: [{ slot: 'larm', kind: 'hookArm', name: LIMBS.hookArm.name, dur: 100, broken: false }] }, body: { larm: { hp: 0, max: 20 } } });
+  const hookInfo = () => battleActions(hb, 'hero').find((a) => a.id === 'limbHook');
+  assert.ok(hookInfo(), '대치 메뉴에 쇠갈고리 팔');
+  let hooked = false;
+  let tried = 0;
+  for (let i = 0; i < 12 && !hb.over && !hooked; i++) {
+    if (hb.dist !== 1) { battleAct(hb, 'retreat'); continue; }
+    assert.ok(hookInfo()?.ok, '한 걸음에서 쇠갈고리 팔을 쓸 수 있다');
+    tried++;
+    const d0 = hb.gear!.limbs[0].dur;
+    battleAct(hb, 'limbHook', 'torso');
+    assert.equal(hb.gear!.limbs[0].dur, d0 - 2, '대치에서도 걸 때마다 -2');
+    hooked = hb.dist === 0;
+  }
+  assert.ok(tried > 0 && (hooked || hb.over), `갈고리가 걸리면 붙음이 된다 (${tried}번 걸어 봄)`);
+  const sb = newBattle({ seed: 4, foe: 'bear', dist: 0, gear: { limbs: [{ slot: 'larm', kind: 'shieldArm', name: LIMBS.shieldArm.name, dur: 100, broken: false }] }, body: { larm: { hp: 0, max: 20 } } });
+  for (let i = 0; i < 6 && !sb.over; i++) battleAct(sb, 'guard');
+  assert.ok(sb.gear!.limbs[0].dur < 100 && !sb.gear!.limbs[0].broken, '대치에서 방패 팔이 받고 닳되 부서지지 않는다');
+
+  for (const k of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body[k] = prev.body[k];
+  P.body.trans = prev.body.trans;
+  P.limbs = prev.limbs;
+  P.inv = prev.inv;
+  P.arm = prev.arm;
+  G.foes = prev.foes;
+  P.x = prev.x;
+  P.y = prev.y;
+}
+
 // ───────── 한 계절 작물 5종 (비율 2.0 · 27/57일 · 하루 더 버팀) ─────────
 // 한 계절이 30일이 되면서(core/time.ts) 80일·170일이던 것을 일수·값 모두 1/3로 줄였다 (하루 이익은 그대로)
 {
@@ -4482,6 +5660,7 @@ function awaitWaitForMoveReset() {
   };
   G.clues = [];
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [];
   rumors.length = 0;
   const distorted = emitWitnessedRumor({
@@ -4664,6 +5843,7 @@ function awaitWaitForMoveReset() {
     ensureNpcRel(a, b.id, b.name)!.score = -40;
     ensureNpcRel(b, a.id, a.name)!.score = -30;
     while (hash01(a.id, b.id, G.mins + 101) >= 0.48 || hash01(a.id, b.id, G.mins + 211) >= 0.45) G.mins++;
+    G.chronicle = G.chronicle.filter((e) => e.kind !== 'brawl'); // 같은 날 같은 문장은 한 줄로 합쳐지므로 앞 판의 줄을 치운다
     const before = snapshot();
     assert.equal(maybeConflictInEncounter(a, b, '마을 길목'), 'brawl');
     const alert = disturbances.at(-1)!;
@@ -4672,6 +5852,10 @@ function awaitWaitForMoveReset() {
     if (mode === 'heard') assert.equal(snapshot()?.t, '멀리서 몸싸움 소리가 들린다.');
     if (mode === 'seen') assert.equal(snapshot()?.t, '마을 길목에서 싸움 첫째와 싸움 둘째가 감정을 참지 못하고 멱살을 잡는다!');
     assert.equal(G.rumorFeed.at(-1)?.topic, 'brawl');
+    // 소리만 들은 몸싸움은 연대기에 들은 날을 남긴다(이름은 모르므로 playerHeard가 아니다)
+    const brawlEntry = G.chronicle.findLast((e) => e.kind === 'brawl');
+    assert.equal(brawlEntry?.playerNoise, mode === 'heard' ? dayOf() : undefined, `${mode}: 소리만 들은 날`);
+    assert.equal(brawlEntry?.playerHeard, undefined);
   }
 
   const reportsBefore = G.rumorFeed.filter((r) => r.day === dayOf() && r.t === '사람을 덮치는 것이 있다고 누가 경비병에게 알렸대.').length;
@@ -5087,11 +6271,12 @@ function awaitWaitForMoveReset() {
   assert.equal(canRefute(r, framed), true);
   assert.equal(rumorTruthOptions(framed).length, 1);
 
-  const before = logLines.filter((l) => l.kind === 'rumor').length;
+  // 기록창은 300줄에서 앞줄이 밀리므로 개수 대신 마지막 줄 뒤에 붙은 줄을 센다
+  const markLine = logLines.at(-1);
   refuteRumor(r, framed);
   assert.equal(r.refuted?.by, framed.id);
   assert.equal(r.playerTrace?.ask, y.id, '들려준 사람부터 거슬러 오른다');
-  assert.ok(logLines.filter((l) => l.kind === 'rumor').length >= before + 2);
+  assert.ok(logLines.slice(logLines.indexOf(markLine!) + 1).filter((l) => l.kind === 'rumor').length >= 2);
   assert.equal(canRefute(r, framed), false, '같은 소문은 두 번 반박하지 않는다');
   assert.equal(rumorTruthOptions(y).length, 1, '들려준 사람에게 누구에게 들었는지 묻는 선택지');
   assert.equal(rumorTruthOptions(x).length, 0, '아직 물을 차례가 아닌 사람에게는 없다');
@@ -5107,6 +6292,17 @@ function awaitWaitForMoveReset() {
   assert.equal(m.slanderSourceId, culprit.id);
   assert.equal(m.stage, stage0, '단서만 남고 진행 단계는 그대로');
   assert.equal(m.culpritId, culprit.id);
+  assert.ok(!culprit.thoughts?.some((t) => t.kind === 'remorse'), '숨은 범인은 빚의 출처에서도 제외한다');
+  G.mysteryEnd = 'told';
+  culprit.tr.인정 = 100;
+  culprit.tr.자기보호 = 0;
+  const exposed = emitSlander(culprit, framed, '[test] public slander');
+  const chronicleBefore = G.chronicle.length;
+  traceRumorStep(exposed, culprit);
+  assert.equal(G.chronicle.length, chronicleBefore, '출처 확인은 연대기 줄을 새로 만들지 않는다');
+  assert.ok(culprit.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === framed.id && t.causeId === exposed.chronicleId));
+  traceRumorStep(exposed, culprit);
+  assert.equal(culprit.thoughts?.filter((t) => t.kind === 'remorse' && t.targetId === framed.id).length, 1, '같은 소문으로 뉘우침을 다시 쌓지 않는다');
   assert.equal(rumorTruthOptions(culprit).length, 0, '찾은 뒤로는 더 묻지 않는다');
 
   // 출처가 없는 소문: 사람에게서 듣지 않았으면 거슬러 오를 수 없다
@@ -5786,6 +6982,25 @@ function awaitWaitForMoveReset() {
     farmSoil[c] = keep[k].soil;
   });
 
+  // 맑은 날 간 고랑은 마른 채(TILLED)이고, 비 오는 날만 빗물에 바로 젖는다. 젖은 까닭은 말로 알린다
+  {
+    const keepWeather = G.weather;
+    const keepSoil = farmSoil[row];
+    P.toolTier = { axe: 1, pickaxe: 0, hoe: 0 };
+    [P.x, P.y, P.facing] = [(row % W) - 1, Math.floor(row / W), [1, 0]];
+    for (const [w, wet] of [['맑음', false], ['비', true]] as const) {
+      G.weather = w;
+      farmSoil[row] = BARE;
+      P.stamina = 100;
+      const r = applyFarm(P, row, 'hoe');
+      assert.equal(r.status, 'done', `${w}에 밭을 갈 수 있어야 함`);
+      assert.equal(farmSoil[row], wet ? WATERED : 1, `${w}에 간 고랑의 물기가 맞아야 함`);
+      assert.equal(r.status === 'done' && r.message.includes('빗물'), wet, `${w}의 갈기 문장에 빗물 설명 여부가 맞아야 함`);
+    }
+    G.weather = keepWeather;
+    farmSoil[row] = keepSoil;
+  }
+
   // 큰 바위의 석탄 덤은 칸과 날로 정한다: 같은 칸·같은 날이면 늘 같다 (hash01, 난수를 새로 뽑지 않는다)
   for (const b of BOULDERS.slice(0, 3)) {
     const key = I(b.x, b.y);
@@ -6105,6 +7320,8 @@ function awaitWaitForMoveReset() {
 // 7장: 바위산 꼭대기의 숲의 왕. 늘 같은 자리에 있고, 쓰러뜨리면 고유한 "숲의 왕의 핵"이 나오며, 열흘 뒤 다시 선다
 {
   const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, knots: G.pknots, dead: G.forestKingDeadDay, stage: G.scholarStage };
+  const keepGender = P.gender;
+  P.gender = 'M';
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
   G.paused = false;
   G.foes = G.foes.filter((f) => !f.forestKing);
@@ -6132,11 +7349,24 @@ function awaitWaitForMoveReset() {
   P.x = FOREST_KING_ANCHOR[0];
   P.y = FOREST_KING_ANCHOR[1] - 1;
   const cores = countItem(P.inv, FOREST_KING_CORE);
+  // 숲의 왕과의 싸움은 지도 전투가 아니라 대치 전투로 넘어간다 (combat/duel.ts). 화면 대신 받은 옵션으로 판을 끝까지 돌린 셈 친다
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((o, _w, done) => {
+    cap.opts = o;
+    cap.done = done;
+    return { destroy() {} };
+  });
   startCombat([fk], '선제공격');
-  assert.ok(CB, '숲의 왕과 싸움이 열린다');
-  const fkF = CB!.fighters.find((f) => f.ref === fk)!;
-  for (let i = 0; i < 10 && CB && !fkF.dead; i++) hit(CB.pc, { ...attacksOf(CB.pc)[0], dmg: [999, 999], acc: 999 }, fkF);
-  checkEnd();
+  assert.ok(!CB && duelOpen() && G.paused, '숲의 왕과는 대치 전투가 열린다');
+  assert.equal(cap.opts?.fighter, 'protagonist', '남자 주인공으로 싸운다');
+  const mins0 = G.mins;
+  const duelB = newBattle(cap.opts!);
+  duelB.clock += 10;
+  duelB.over = 'win';
+  cap.done!(duelB);
+  setDuelView(null);
+  assert.ok(!duelOpen() && !G.paused, '돌아가면 세계가 다시 돈다');
+  assert.equal(G.mins - mins0, 10, '싸운 시간만큼 세계 시계가 간다');
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
   assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1, '숲의 왕의 핵이 소지품에 들어온다');
   assert.equal(G.pknots, keep.knots, '흔한 핵은 나오지 않는다');
@@ -6162,6 +7392,7 @@ function awaitWaitForMoveReset() {
   G.foes = G.foes.filter((f) => !f.forestKing);
   G.forestKingDeadDay = keep.dead;
   G.scholarStage = keep.stage;
+  P.gender = keepGender;
   P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
   G.paused = keep.paused;
 }
@@ -6665,13 +7896,17 @@ function awaitWaitForMoveReset() {
   let d = dayOf();
   const tantrumDay = (from: number) => {
     let k = from;
+    crisis(rampager);
     while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, k) !== 'tantrum') k++;
     return k;
   };
   rampager.trauma = 100;
+  crisis(rampager);
   d = tantrumDay(d);
   G.mins += (d - dayOf()) * 1440;
+  const rampageArrears = addChronicle({ kind: 'noStone', text: 'rampage arrears', houses: [roomBid] });
   stepHomeBreakdowns(d);
+  assert.equal(G.chronicle.find((e) => e.kind === 'rampage')?.causeId, rampageArrears.id);
   assert.ok(isDowned(victim.body), '머리나 몸통이 0이 되어 쓰러져야 함');
   assert.equal(victim.downSince, d, '쓰러진 날이 적혀야 함');
   assert.ok(G.npcs.includes(victim), '쓰러졌다고 바로 죽지는 않는다');
@@ -6684,12 +7919,14 @@ function awaitWaitForMoveReset() {
   // 쓰러진 사람은 다시 맞지 않는다: 방에 쓰러진 사람뿐이면 아무도 맞지 않는다
   const bodyBefore = JSON.stringify(victim.body);
   rampager.trauma = 100;
+  crisis(rampager);
   const d2 = tantrumDay(d + 1);
   G.mins += (d2 - dayOf()) * 1440;
   stepHomeBreakdowns(d2);
   assert.equal(JSON.stringify(victim.body), bodyBefore, '쓰러진 사람은 난동 대상이 아니다');
   // 쓰러진 사람은 난동을 부리지도 않는다
   victim.trauma = 100;
+  crisis(victim);
   victim.tavernSlot = undefined;
   const rampBody = JSON.stringify(rampager.body);
   rampager.trauma = 0;
@@ -6717,6 +7954,7 @@ function awaitWaitForMoveReset() {
   const torsoHp = tavernVictim.body.몸통.hp;
   tavernVictim.body.몸통.hp = 0;
   tavernVictim.trauma = 100;
+  crisis(tavernVictim);
   tavernVictim.tavernSlot = undefined;
   [tavernVictim.x, tavernVictim.y] = innH.floors[0];
   let tavernDay = d2;
@@ -6799,6 +8037,7 @@ function awaitWaitForMoveReset() {
   assert.equal(deathFeed.houseIdx, deathHouse, '피드에도 같은 가구를 남긴다');
 
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [deathFeed];
   rumors.splice(0, rumors.length, deathRumor);
   const kinSpeaker = { ...otherLoaded, home: B[deathHouse] };
@@ -6844,12 +8083,17 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(a.facing, [1, 0], '왼쪽 사람은 오른쪽을 본다');
   assert.deepEqual(b.facing, [-1, 0], '오른쪽 사람은 왼쪽을 본다');
   assert.equal(a.chat?.withId, b.id);
+  assert.deepEqual(a.chat?.spot, [sx + 1, sy], '말을 건 쪽은 상대 바로 옆칸을 고른다');
 
-  // 이야기하는 동안은 가던 길이 있어도 걷지 않고 상대를 본다
+  // 이야기하는 동안은 가던 길이 있어도 원래 길로 걷지 않고, 상대 옆칸으로 붙은 뒤 제자리에 선다
   a.path = [I(sx - 1, sy)];
+  stepNpc(a, hourOf());
+  assert.deepEqual([a.x, a.y], [sx + 1, sy], '상대 바로 왼쪽 칸으로 와서 선다');
+  assert.equal(a.chat?.spot, undefined, '도착하면 자리 표시를 지운다');
+  assert.deepEqual(a.facing, [1, 0], '도착 뒤에도 오른쪽 상대를 본다');
   a.facing = [-1, 0];
   stepNpc(a, hourOf());
-  assert.deepEqual([a.x, a.y], [sx, sy], '이야기하는 동안 제자리에 선다');
+  assert.deepEqual([a.x, a.y], [sx + 1, sy], '도착한 뒤에는 제자리에 선다');
   assert.deepEqual(a.facing, [1, 0], '다시 상대 쪽을 본다');
   assert.ok(a.path.length > 0, '가던 길은 그대로 남는다');
 
@@ -6863,13 +8107,19 @@ function awaitWaitForMoveReset() {
   b.x = sx + 10;
   assert.equal(holdChat(a), false, '상대가 멀어지면 끝난다');
   assert.equal(a.chat, undefined);
-  // 위아래로 서 있으면 앞모습과 뒷모습으로 마주본다
+  // 위아래로 서 있으면 대화 밖 faceToward는 4방향 그대로, 대화 중엔 오른쪽 빈칸으로 붙어 좌우([±1,0])로만 마주본다
+  [a.x, a.y] = [sx, sy];
   [b.x, b.y] = [sx, sy + 1];
-  startChat(a, b);
-  assert.deepEqual(a.facing, [0, 1]);
+  faceToward(a, b);
+  faceToward(b, a);
+  assert.deepEqual(a.facing, [0, 1], '대화 밖 faceToward는 위아래 4방향 그대로');
   assert.deepEqual(b.facing, [0, -1]);
+  startChat(a, b);
+  assert.deepEqual(a.chat?.spot, [sx + 1, sy + 1], '같은 x이면 오른쪽 빈칸부터 고른다');
+  assert.deepEqual(a.facing, [-1, 0], '대화 중에는 좌우([±1,0])로만 마주본다');
+  assert.deepEqual(b.facing, [1, 0]);
 
-  // 평소 만남: 둘 다 쉬는 중이면 멈춰 서고, 한쪽이라도 일하면 돌아보기만 한다
+  // 평소 만남: 쉬는 중이면 멈춰 서고, 밭일 중인 사람이 있으면 서로 돌아본다
   delete a.chat;
   delete b.chat;
   [b.x, b.y] = [sx + 2, sy];
@@ -6902,9 +8152,9 @@ function awaitWaitForMoveReset() {
   b.facing = [1, 0];
   b.key = 'f1';
   meetChat(a, b);
-  assert.equal(a.chat, undefined, '한쪽이 일하는 중이면 멈추지 않는다');
+  assert.equal(a.chat, undefined, '상대가 밭일 중이면 일상 만남에서 멈추지 않는다');
   assert.equal(b.chat, undefined);
-  assert.deepEqual(a.facing, [1, 0], '그래도 서로 한 번 돌아본다');
+  assert.deepEqual(a.facing, [1, 0], '서로 한 번 돌아본다');
   assert.deepEqual(b.facing, [-1, 0]);
 }
 
@@ -6931,8 +8181,8 @@ function awaitWaitForMoveReset() {
   G.npcs = [a, b, c]; // 다른 주민이 길을 막아 테스트가 통과하지 않게 한다
   for (const n of G.npcs) { n.key = 'rest'; delete n.chat; n.path = []; }
   [a.x, a.y] = [sx + 3, sy];
-  [c.x, c.y] = [sx + 4, sy];
-  [b.x, b.y] = [sx + 5, sy];
+  [b.x, b.y] = [sx + 4, sy];
+  [c.x, c.y] = [sx + 5, sy];
 
   // 턴 사이에도 이야기하는 동안은 가던 길(세 칸)을 남겨 둔 채 서 있는다
   startChat(a, b);
@@ -6945,6 +8195,8 @@ function awaitWaitForMoveReset() {
   assert.equal(a.chat?.withId, b.id, '평소 일과 자리에서는 이야기가 이어진다');
 
   // A와 B가 이야기하던 중 A와 C의 사건이 시작되면 B는 풀려 가던 길을 간다
+  [b.x, b.y] = [sx + 5, sy];
+  [c.x, c.y] = [sx + 4, sy];
   startChat(a, c);
   assert.equal(a.chat?.withId, c.id);
   assert.equal(b.chat, undefined, '새 이야기를 시작하면 옛 상대의 이야기도 풀린다');
@@ -7002,6 +8254,262 @@ function awaitWaitForMoveReset() {
   assert.equal(sleeper!.chat, undefined, '잠자리로 가는 턴에는 이야기를 끝낸다');
   assert.equal(mate.chat, undefined, '상대도 풀려 혼자 서 있지 않는다');
   G.npcs = residents;
+}
+
+// 밭일 중인 주민은 말풍선을 주고받으며 이동한다. 멈춰서 하는 대화는 끊기면 말풍선도 닫힌다.
+{
+  initVillage();
+  P.story = 'free';
+  P.gone = true;
+  G.foes = [];
+  G.corpses = [];
+  const dayStart = G.mins - (G.mins % 1440);
+  // 1) 일하는 사람 둘이 점심때 만나 말풍선을 주고받으면 둘 다 20분 멈추고, 끝나면 다시 걷는다
+  ensureLifeRecords();
+  const workers = G.npcs.filter((n) => !n.outsider && !n.home.visitor && !n.follow && !n.chaseP && !n.watch && !n.plead && !n.roadRole && !['아이', '현자', '학생', '농부'].includes(n.job) && plan(n, 11).key !== 'sleep' && !!n.life);
+  assert.ok(workers.length >= 2);
+  const [w1, w2] = [workers[0], workers[1]];
+  const blockers = G.npcs.filter((n) => n !== w1 && n !== w2 && n.job !== '아이');
+  const [blocker1, blocker2] = [blockers[0], blockers[1]];
+  let openSpot: [number, number] | undefined;
+  for (let y = 90; y < 160 && !openSpot; y++) {
+    for (let x = 110; x < 190 && !openSpot; x++) {
+      const ok = [-1, 0, 1, 2, 3].every((dx) => [-1, 0, 1].every((dy) => pass(x + dx, y + dy) && bidA[I(x + dx, y + dy)] < 0 && insideTownWalls(x + dx, y + dy)));
+      if (ok) openSpot = [x, y];
+    }
+  }
+  assert.ok(openSpot);
+  const [ox, oy] = openSpot!;
+  const keepNpcs = G.npcs;
+  G.npcs = [w1, w2];
+  G.mins = dayStart + 11 * 60; // 11:00 (20분 슬롯 · stepNpcSocial 일하는 중 만남 가능)
+  for (const w of [w1, w2]) {
+    delete w.chat;
+    delete w.speech;
+    delete w.chatterToday;
+    w.key = 'work';
+    w.plan = { key: 'work', label: '일과', zone: 'home' };
+    w.path = [];
+    w.carry = null;
+  }
+  [w1.x, w1.y] = [ox, oy];
+  [w2.x, w2.y] = [ox + 2, oy + 1]; // 2칸 대각선 (y도 다름)
+  for (let s = 1; s <= 30 && !w1.chat; s++) {
+    seedEvents(s);
+    ensureNpcRel(w1, w2.id, w2.name).score = 80;
+    ensureNpcRel(w1, w2.id, w2.name).lastMins = -9999;
+    ensureNpcRel(w2, w1.id, w1.name).lastMins = -9999;
+    stepNpcSocial(11 * 60);
+  }
+  assert.ok(w1.chat && w2.chat, '일하는 중이어도 일상 만남에서 둘 다 chat 상태가 되어야 함');
+  assert.ok(w1.speech && w2.speech && w2.speech.at === G.mins + 10 && w2.speech.until === w2.speech.at + 10, '일하는 사람 말풍선은 첫 말 10분 + 답 10분(replyAt + 10)이어야 함');
+  assert.equal(w1.chat!.until, G.mins + 20, '일하는 사람 대화 멈춤 시간은 20분이어야 함');
+  assert.equal(w2.chat!.until, G.mins + 20);
+  assert.deepEqual(w1.chat!.spot, [ox + 1, oy + 1], '먼저 말을 건 w1이 w2 바로 옆(x-1, 같은 y)을 목표로 잡아야 함');
+
+  // 대화 중 facing이 끝날 때까지 좌우로 고정되고 한 번도 안 바뀌며, 도착 뒤에는 걷지 않는다
+  const f1Init = [...w1.facing!];
+  const f2Init = [...w2.facing!];
+  assert.deepEqual(f1Init, [1, 0]);
+  assert.deepEqual(f2Init, [-1, 0]);
+  const originalPath = [I(ox - 1, oy), I(ox - 1, oy + 1)];
+  w1.path = [...originalPath];
+  for (let i = 0; i < 6; i++) {
+    finishWalkingTurn();
+    stepNpc(w1, hourOf());
+    stepNpc(w2, hourOf());
+    assert.deepEqual(w1.facing, f1Init, '대화 중 w1 facing이 한 번도 안 바뀌어야 함');
+    assert.deepEqual(w2.facing, f2Init, '대화 중 w2 facing이 한 번도 안 바뀌어야 함');
+  }
+  assert.deepEqual([w1.x, w1.y], [ox + 1, oy + 1], '말을 건 w1이 w2 바로 왼쪽 옆칸에 도착해 서야 함');
+  assert.deepEqual([w2.x, w2.y], [ox + 2, oy + 1], '듣는 w2는 제자리에 서 있어야 함');
+  assert.equal(w1.chat?.spot, undefined, '도착 후 spot은 비어야 함');
+  assert.deepEqual(w1.path.slice(-2), originalPath, '원래 가던 길은 남겨 둔다');
+  const resume = w1.path[0];
+  const resumeX = resume % W, resumeY = (resume / W) | 0;
+  assert.equal(cheb(w1, { x: resumeX, y: resumeY }), 1, '첫 걸음은 대화 자리 바로 옆이어야 함');
+  assert.ok(canStep(w1.x, w1.y, resumeX, resumeY), '원래 길까지 걸어서 잇는다');
+
+  // 20분 말풍선이 끝날 때까지 이어지고, 끝나면 둘 다 다시 걷는다
+  G.mins += 18; // 총 18분 경과 (아직 20분 전)
+  stepNpc(w1, hourOf());
+  stepNpc(w2, hourOf());
+  assert.ok(w1.chat && w2.chat, '20분 전에는 대화가 계속 이어져야 함');
+  assert.deepEqual(w1.facing, f1Init);
+  assert.deepEqual(w2.facing, f2Init);
+  G.mins += 4; // 20분 초과 → 대화 종료
+  stepNpc(w1, hourOf());
+  stepNpc(w2, hourOf());
+  assert.equal(w1.chat, undefined, '20분 말풍선이 끝나면 대화가 끝나야 함');
+  assert.equal(w2.chat, undefined);
+  w2.path = [I(ox + 3, oy + 1), I(ox + 3, oy)];
+  finishWalkingTurn();
+  assert.notDeepEqual([w1.x, w1.y], [ox + 1, oy + 1], '대화가 끝나면 w1이 남겨 둔 원래 길로 다시 걸어야 함');
+  assert.notDeepEqual([w2.x, w2.y], [ox + 2, oy + 1], '대화가 끝나면 w2도 다시 걸어야 함');
+
+  // 1-b) 쉬는 사람끼리(rest · tavern) 만나면 첫 말 10분 + 답 30분 = 40분 멈춘다
+  const d1 = G.mins - (G.mins % 1440) + 1440;
+  G.mins = d1 + 12 * 60;
+  [w1.x, w1.y] = [ox + 1, oy];
+  [w2.x, w2.y] = [ox + 2, oy];
+  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; w.path = []; }
+  w1.key = 'rest';
+  w2.key = 'tavern';
+  for (let s = 1; s <= 30 && !w1.chat; s++) {
+    seedEvents(s);
+    ensureNpcRel(w1, w2.id, w2.name).score = 80;
+    ensureNpcRel(w1, w2.id, w2.name).lastMins = -9999;
+    ensureNpcRel(w2, w1.id, w1.name).lastMins = -9999;
+    stepNpcSocial(12 * 60);
+  }
+  assert.ok(w1.chat && w2.chat);
+  assert.equal(w2.speech?.until, w2.speech!.at! + 30, '쉬는 사람끼리는 답 말풍선이 30분 남아야 함');
+  assert.equal(w1.chat!.until, G.mins + 40, '쉬는 사람끼리는 40분 멈춰야 함');
+  assert.equal(w2.chat!.until, G.mins + 40);
+  G.mins += 38;
+  stepNpc(w1, 12);
+  stepNpc(w2, 12);
+  assert.ok(w1.chat && w2.chat, '쉬는 사람끼리는 38분에도 대화가 이어져야 함');
+  G.mins += 4;
+  stepNpc(w1, 12);
+  stepNpc(w2, 12);
+  assert.equal(w1.chat, undefined, '40분이 지나면 쉬는 사람 대화도 끝난다');
+
+  // 1-c) 한쪽만 일하는 중(rest · work)이어도 20분(replyAt + 10)만 멈춘다
+  const d2 = d1 + 1440;
+  G.mins = d2 + 12 * 60;
+  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; w.path = []; }
+  w1.key = 'rest';
+  w2.key = 'work';
+  for (let s = 1; s <= 30 && !w1.chat; s++) {
+    seedEvents(s);
+    ensureNpcRel(w1, w2.id, w2.name).score = 80;
+    ensureNpcRel(w1, w2.id, w2.name).lastMins = -9999;
+    ensureNpcRel(w2, w1.id, w1.name).lastMins = -9999;
+    stepNpcSocial(12 * 60);
+  }
+  assert.ok(w1.chat && w2.chat);
+  assert.equal(w2.speech?.until, w2.speech!.at! + 10, '한쪽만 일하는 중이어도 답 말풍선은 replyAt + 10이어야 함');
+  assert.equal(w1.chat!.until, G.mins + 20, '한쪽만 일하는 중이어도 20분만 멈춰야 함');
+  assert.equal(w2.chat!.until, G.mins + 20);
+  endChat(w1);
+
+  // 1-d) 오후 밭일 중인 농부가 먼저 말을 걸면 둘 다 경로를 잇고 20분 동안 번갈아 말한다
+  const farmer = keepNpcs.find((n) => n.job === '농부' && !n.outsider && !n.home.visitor)!;
+  assert.ok(farmer);
+  G.npcs = [farmer, w2];
+  G.mins = d2 + 17 * 60;
+  [farmer.x, farmer.y] = [ox + 1, oy];
+  [w2.x, w2.y] = [ox + 2, oy + 1];
+  farmer.key = 'f2';
+  w2.key = 'work';
+  delete farmer.chat;
+  delete farmer.speech;
+  delete farmer.chatterToday;
+  delete w2.chatterToday;
+  farmer.path = [I(ox, oy), I(ox - 1, oy)];
+  w2.path = [I(ox + 3, oy + 1), I(ox + 3, oy)];
+  for (let s = 1; s <= 30 && !farmer.speech; s++) {
+    seedEvents(s);
+    ensureNpcRel(farmer, w2.id, w2.name).score = 80;
+    stepNpcSocial(17 * 60);
+  }
+  assert.equal(farmer.chat, undefined);
+  assert.equal(w2.chat, undefined);
+  assert.deepEqual(farmer.facing, [1, 1]);
+  assert.deepEqual(w2.facing, [-1, -1]);
+  assert.equal(farmer.speech?.until, G.mins + 10);
+  assert.equal(w2.speech?.at, G.mins + 10);
+  assert.equal(w2.speech?.until, G.mins + 20);
+  const dots = { kind: 'emotion', emotion: 'dots', tag: undefined };
+  assert.deepEqual(npcBubbleOf(farmer, G.mins), dots);
+  assert.notDeepEqual(npcBubbleOf(w2, G.mins), dots);
+  finishWalkingTurn();
+  assert.deepEqual([farmer.x, farmer.y], [ox, oy], '농부가 말하는 중에도 가던 경로를 걷는다');
+  assert.deepEqual([w2.x, w2.y], [ox + 3, oy + 1], '대화 상대도 가던 경로를 걷는다');
+  G.mins += 10;
+  assert.notDeepEqual(npcBubbleOf(farmer, G.mins), dots);
+  assert.deepEqual(npcBubbleOf(w2, G.mins), dots);
+  G.mins += 10;
+  assert.notDeepEqual(npcBubbleOf(w2, G.mins), dots);
+
+  // 2) 양옆이 막히면 지금 자리에서 그대로 대화한다
+  G.npcs = [w1, w2, blocker1, blocker2];
+  [w1.x, w1.y] = [ox + 1, oy - 1];
+  [w2.x, w2.y] = [ox + 1, oy];
+  [blocker1.x, blocker1.y] = [ox, oy];
+  [blocker2.x, blocker2.y] = [ox + 2, oy];
+  for (const n of G.npcs) { delete n.chat; n.path = []; }
+  w1.facing = [-1, 0];
+  w2.facing = [1, 0];
+  startChat(w1, w2);
+  assert.equal(w1.chat?.spot, undefined, '양옆(x±1)이 막혔으면 그 자리에서 그대로 해야 함');
+  assert.deepEqual(w1.facing, [-1, 0], '같은 x이면 지난 좌우를 유지해야 함');
+  assert.deepEqual(w2.facing, [1, 0]);
+  stepNpc(w1, hourOf());
+  assert.deepEqual([w1.x, w1.y], [ox + 1, oy - 1], '양옆 막힘 시 제자리에서 대화');
+  assert.deepEqual(w1.facing, [-1, 0], '대화 중 facing 유지');
+
+  // 3) endChat으로 끊기면 두 사람의 대화 말풍선도 닫히고, alarm 말풍선은 닫히지 않는다
+  G.npcs = [w1, w2];
+  w1.speech = { kind: 'chatter', text: '안녕', at: G.mins, until: G.mins + 40 };
+  w2.speech = { kind: 'chatter', text: '잘 지냈어', at: G.mins + 10, until: G.mins + 40 };
+  startChat(w1, w2, 40);
+  assert.ok(w1.speech && w2.speech);
+  endChat(w1);
+  assert.equal(w1.chat, undefined);
+  assert.equal(w2.chat, undefined);
+  assert.equal(w1.speech, undefined, 'endChat 시 대화 말풍선이 닫혀야 함');
+  assert.equal(w2.speech, undefined, '상대방의 대화 말풍선도 함께 닫혀야 함');
+
+  // 비명(alarm) 말풍선은 endChat이 닫지 않아야 함
+  startChat(w1, w2, 30);
+  w1.speech = { kind: 'alarm', text: '도망쳐!', at: G.mins, until: G.mins + 30 };
+  w2.speech = { kind: 'event', text: '무슨 일이야?', until: G.mins + 30 };
+  endChat(w1);
+  assert.equal(w1.speech?.kind, 'alarm', '대화 말풍선이 아닌 alarm은 유지되어야 함');
+  assert.equal(w2.speech, undefined, 'event 대화 말풍선은 닫혀야 함');
+
+  // 4) 사건 대화(socialDrama): leakSecretToNpc 및 앙갚음(confront) 대화가 일하던 사람도 옆칸 좌우로 멈춰 세우고 말풍선 길이(30분)만큼 이어지며 endChat 시 말풍선 닫힘
+  [w1.x, w1.y] = [ox, oy];
+  [w2.x, w2.y] = [ox + 2, oy + 1];
+  delete w1.speech;
+  delete w2.speech;
+  ensureLifeRecords();
+  leakSecretToNpc(w1, w2, { id: 1, houseIdx: 0, kind: 'theftRing', culpritId: 999999, culpritName: '제삼자', day: 1, clues: [], status: 'active', fedMeat: 0, starveNights: 0 }, '마을 길목');
+  assert.equal(w1.chat?.withId, w2.id, '사건 대화도 일하던 사람끼리 chat 시작');
+  assert.deepEqual(w1.chat?.spot, [ox + 1, oy + 1], '사건 대화도 옆칸으로 붙는다');
+  assert.deepEqual(w1.facing, [1, 0]);
+  assert.deepEqual(w2.facing, [-1, 0]);
+  endChat(w1);
+
+  [w1.x, w1.y] = [ox, oy];
+  [w2.x, w2.y] = [ox + 1, oy];
+  delete w1.speech;
+  delete w2.speech;
+  w1.lastConflictDay = -1;
+  w2.lastConflictDay = -1;
+  const tie1 = { targetId: w2.id, name: w2.name, kind: '원수' as const, note: '테스트' };
+  const tie2 = { targetId: w1.id, name: w1.name, kind: '원수' as const, note: '테스트' };
+  w1.life!.ties.push(tie1);
+  w2.life!.ties.push(tie2);
+  w1.key = 'work';
+  w2.key = 'work';
+  w1.injuredUntil = 0;
+  w2.injuredUntil = 0;
+  w1.confront = { targetId: w2.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  stepNpc(w1, 11);
+  assert.equal(w1.chat?.withId, w2.id, '앙갚음 사건 대화도 멈춰 서서 시작');
+  assert.equal(w1.chat!.until, G.mins + 30, '사건 대화 멈춤 시간이 말풍선 길이(30분)와 같아야 함');
+  assert.ok(w1.speech && w2.speech, '사건 대화 말풍선이 둘 다 떠야 함');
+  endChat(w1);
+  assert.equal(w1.speech, undefined, '사건 대화 endChat 시 양쪽 말풍선도 함께 닫혀야 함');
+  assert.equal(w2.speech, undefined);
+  w1.life!.ties = w1.life!.ties.filter((t) => t !== tie1);
+  w2.life!.ties = w2.life!.ties.filter((t) => t !== tie2);
+
+  G.npcs = keepNpcs;
+  P.gone = false;
 }
 
 
@@ -7102,9 +8610,11 @@ function awaitWaitForMoveReset() {
     delete other.downSince;
     rampager.tavernSlot = undefined;
     d += 1;
+    crisis(rampager);
     while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
     G.mins += (d - dayOf()) * 1440;
     rampager.trauma = 100;
+    crisis(rampager);
     if (mode === 'seen') {
       [P.x, P.y] = home.floors[2] ?? home.floors[0];
       [cam.camX, cam.camY] = [rampager.x - 3, rampager.y - 3];
@@ -7419,6 +8929,5322 @@ function awaitWaitForMoveReset() {
   assert.ok(!isSeated(a), '의자가 아닌 칸에서는 앉지 않는다');
 }
 
+// ── 알아차림 층 1단계 (units/perception.ts): 주민은 위험을, 위험은 사람을 알아채고 잠깐 기억한다. 행동은 아직 안 바꾼다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60; // 한낮 (밤에는 시야가 반으로 준다)
+  // 가로 아홉 칸이 다 트인 바깥 줄을 찾는다
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -1; k <= 8 && ok; k++) ok = pass(x + k, y) && bidA[I(x + k, y)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '알아차림 시험용 트인 줄이 있어야 함');
+  const [rx, ry] = row!;
+  const watcher = G.npcs.find((n) => !FIGHTERS.includes(n.job))!;
+  const keepW = { x: watcher.x, y: watcher.y, facing: watcher.facing, key: watcher.key, downSince: watcher.downSince, threat: watcher.threat };
+  const keepGone = P.gone;
+  P.gone = true; // 주인공은 이 시험에 끼지 않는다
+  const tw = { kind: 'tw', name: '뒤틀린 자', x: rx + 5, y: ry, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr: false, sight: 6, slow: true, facing: [-1, 0], desc: '' } as Foe;
+  watcher.x = rx; watcher.y = ry; watcher.key = null; watcher.downSince = undefined; watcher.threat = undefined;
+
+  // 바라보는 쪽 5칸: 눈으로 본다
+  watcher.facing = [1, 0];
+  assert.equal(senseOf(watcher, tw), 'sight', '앞쪽 시야 안이면 본다');
+  senseThreatsFor(watcher, [tw]);
+  assert.ok(watcher.threat && watcher.threat.how === 'sight' && watcher.threat.kind === 'tw' && !watcher.threat.hostile, '순한 뒤틀린 자도 위험으로 기억해야 함');
+  assert.ok(threatLine(watcher).includes('뒤틀린 자를 봤다'), '고른 주민 카드에 경계 줄이 나와야 함: ' + threatLine(watcher));
+
+  // 등을 돌리면 5칸은 못 보고, 2칸이면 기척으로 안다
+  watcher.facing = [-1, 0];
+  watcher.threat = undefined;
+  assert.equal(senseOf(watcher, tw), null, '등 뒤 5칸은 모른다');
+  tw.x = rx + 2;
+  assert.equal(senseOf(watcher, tw), 'near', '등 뒤라도 2칸이면 기척으로 안다');
+  // 자는 사람·쓰러진 사람은 바로 곁이어도 모른다
+  tw.x = rx + 1;
+  watcher.key = 'sleep';
+  assert.equal(senseOf(watcher, tw), null, '자는 사람은 모른다');
+  assert.equal(senseThreatsFor(watcher, [tw]), undefined);
+  watcher.key = null;
+  watcher.downSince = 1;
+  assert.equal(senseThreatsFor(watcher, [tw]), undefined, '쓰러진 사람은 모른다');
+  watcher.downSince = undefined;
+
+  // 사나운 것을 가까운 순한 것보다 먼저 기억한다
+  watcher.facing = [1, 0];
+  const dog = { ...tw, kind: 'dog', name: '들개', x: rx + 6, aggr: true, sight: 10 } as Foe;
+  senseThreatsFor(watcher, [tw, dog]);
+  assert.ok(watcher.threat?.kind === 'dog' && watcher.threat.hostile, '사나운 들개를 먼저 기억해야 함');
+
+  // 위험이 사라져도 MEMORY_MINS 동안은 기억하고, 그 뒤에 잊는다
+  const seenAt = G.mins;
+  senseThreatsFor(watcher, [], seenAt + MEMORY_MINS - 2);
+  assert.ok(watcher.threat, '기억하는 시간 안에는 남아야 함');
+  senseThreatsFor(watcher, [], seenAt + MEMORY_MINS);
+  assert.equal(watcher.threat, undefined, '시간이 지나면 잊어야 함');
+
+  // 숨어 사는 것·호수 생물·순한 들짐승은 위험으로 세지 않는다
+  assert.ok(isThreatFoe(tw) && isThreatFoe(dog));
+  assert.ok(!isThreatFoe({ ...tw, settled: true } as Foe) && !isThreatFoe({ ...tw, aquatic: true } as Foe) && !isThreatFoe({ ...tw, kind: 'squirrel' } as Foe));
+
+  // 위험 쪽: 가장 가까운 사람을 기억한다
+  tw.x = rx + 3;
+  tw.facing = [-1, 0];
+  sensePeopleFor(tw, [watcher]);
+  assert.ok(tw.seen?.key === `N:${watcher.id}` && tw.seen.how === 'sight', '뒤틀린 자도 앞에 선 주민을 알아채야 함');
+
+  Object.assign(watcher, keepW);
+  P.gone = keepGone;
+}
+
+// ── 알아차림 층 2단계 (units/npcAI.ts waryTurn): 순한 위험을 알아챈 주민은 거리를 두고, 아이는 숨고, 성향 따라 초소에 알린다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  const noon = hourOf();
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -6; k <= 8 && ok; k++) for (let dy = -2; dy <= 2 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0 && inWalls(x + k, y + dy); // 신고는 성벽 안 위험만
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '경계 시험용 트인 자리가 있어야 함');
+  const [rx, ry] = row!;
+  const keepFoes = G.foes;
+  const keepGone = P.gone;
+  P.gone = true;
+  const mkTw = (aggr: boolean) => ({ kind: 'tw', name: '뒤틀린 자', x: rx + 3, y: ry, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr, sight: 6, slow: true, facing: [1, 0], desc: '' } as Foe);
+  const civs = G.npcs.filter((n) => !FIGHTERS.includes(n.job) && n.job !== '아이' && !n.home.visitor && n.name !== IRON_KNIGHT);
+  const others = G.npcs.slice();
+  const park = () => { for (const o of others) if (cheb(o, { x: rx, y: ry }) <= 14) { o.x = o.home.door[0]; o.y = o.home.door[1]; o.path = []; } };
+  const setUp = (n: Npc, trust: number) => {
+    park();
+    const keep = { x: n.x, y: n.y, facing: n.facing, key: n.key, alarm: n.alarm, alarmPos: n.alarmPos, threat: n.threat, speech: n.speech, tr: { ...n.tr }, path: n.path, plan: n.plan, label: n.label };
+    n.x = rx; n.y = ry; n.facing = [1, 0]; n.key = null; n.alarm = null; n.alarmPos = undefined; n.threat = undefined; n.speech = undefined; n.path = [];
+    n.tr.연방신뢰 = trust; n.tr.인정 = Math.min(n.tr.인정, 40);
+    return () => Object.assign(n, keep, { tr: keep.tr });
+  };
+
+  // 성향이 신고와 먼 어른: 말풍선을 남기고 물러나 거리를 둔다
+  const calm = civs[0];
+  let tw = mkTw(false);
+  G.foes = [tw];
+  let undo = setUp(calm, 20);
+  senseTurn();
+  assert.ok(calm.threat && !calm.threat.hostile, '순한 뒤틀린 자를 기억해야 함');
+  stepNpc(calm, noon);
+  assert.equal(calm.alarm ?? null, null, '신고 성향이 낮으면 초소로 가지 않는다');
+  assert.ok(calm.key === 'wary' && cheb(calm, tw) > 3, '물러나 거리를 둬야 함: ' + calm.key + ' ' + cheb(calm, tw));
+  assert.equal(calm.speech?.kind, 'alarm', '경계 말풍선을 남긴다');
+  undo();
+
+  // 연방을 믿는 어른: 초소로 알리러 가고, 닿으면 경비가 그 뒤틀린 자를 사냥한다
+  const loyal = civs[1];
+  tw = mkTw(false);
+  G.foes = [tw];
+  undo = setUp(loyal, 80);
+  senseTurn();
+  stepNpc(loyal, noon);
+  assert.equal(loyal.alarm, 'wary', '연방을 믿는 어른은 초소로 알리러 간다');
+  assert.deepEqual(loyal.alarmPos, [tw.x, tw.y]);
+  const post = lodgeGuardH.floors[lodgeGuardH.floors.length - 1];
+  [loyal.x, loyal.y] = post;
+  stepNpc(loyal, noon);
+  assert.ok(tw.hunted && !loyal.alarm, '초소에 닿으면 그 뒤틀린 자를 사냥하게 해야 함');
+  undo();
+
+  // 그 뒤틀린 자의 식구는 연방을 믿어도 알리지 않는다
+  const kinN = civs[2];
+  tw = mkTw(false);
+  tw.originHome = kinN.home;
+  G.foes = [tw];
+  undo = setUp(kinN, 90);
+  senseTurn();
+  stepNpc(kinN, noon);
+  assert.ok(kinN.alarm !== 'wary' && !tw.hunted, '식구는 알리지 않아야 함');
+  undo();
+
+  // 아이는 가까운 건물로 숨는다
+  const child = G.npcs.find((n) => n.job === '아이');
+  if (child) {
+    tw = mkTw(false);
+    G.foes = [tw];
+    undo = setUp(child, 50);
+    senseTurn();
+    stepNpc(child, noon);
+    assert.ok(child.key === 'flee2' && child.plan?.zone === 'to', '아이는 건물로 숨으러 가야 함: ' + child.key);
+    undo();
+  }
+
+  // 사나운 뒤틀린 자는 이 갈래가 아니라 기존 비명·대피가 맡는다
+  tw = mkTw(true);
+  G.foes = [tw];
+  undo = setUp(calm, 90);
+  senseTurn();
+  assert.ok(calm.threat?.hostile, '사나운 것으로 기억해야 함');
+  stepNpc(calm, noon);
+  assert.notEqual(calm.alarm, 'wary', '사나운 것은 순한 위험 신고 갈래로 가지 않는다');
+  undo();
+
+  // 근무 중인 경비는 성벽 안에 들어온 순한 뒤틀린 자를 보면 사냥에 나선다. 성 밖 황무지를 떠도는 것은 쫓지 않는다
+  // (성 밖까지 쫓게 했더니 30일 시뮬에서 뒤틀림이 두세 배로 늘었다)
+  const guard = G.npcs.find((n) => n.job === '경비병' && planOf(n, noon).duty);
+  if (guard) {
+    tw = mkTw(false);
+    G.foes = [tw];
+    undo = setUp(guard, 50);
+    senseTurn();
+    stepNpc(guard, noon);
+    assert.ok(tw.hunted, '근무 중인 경비는 성 안의 순한 뒤틀린 자를 사냥하러 나서야 함');
+    undo();
+    // 성 밖 트인 자리
+    let outRow: [number, number] | null = null;
+    for (let y = 20; y < 230 && !outRow; y += 2) for (let x = 10; x < 300 && !outRow; x += 2) {
+      let ok = !inBasin(x, y);
+      for (let k = -1; k <= 4 && ok; k++) ok = pass(x + k, y) && bidA[I(x + k, y)] < 0 && !inWalls(x + k, y);
+      if (ok) outRow = [x, y];
+    }
+    if (outRow) {
+      tw = mkTw(false);
+      G.foes = [tw];
+      undo = setUp(guard, 50);
+      [guard.x, guard.y] = outRow;
+      [tw.x, tw.y] = [outRow[0] + 3, outRow[1]];
+      senseTurn();
+      stepNpc(guard, noon);
+      assert.ok(!tw.hunted, '성 밖 뒤틀린 자는 보는 족족 쫓지 않아야 함');
+      undo();
+    }
+  }
+
+  G.foes = keepFoes;
+  P.gone = keepGone;
+}
+
+// ── 알아차림 층 3단계 (units/perception.ts shoutFrom, npcAI shoutedShelterTurn): 본 사람이 외치면 8칸 안 같은 공간 주민이 전해 듣고, 사나운 것이면 미리 피한다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  const noon = hourOf();
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -12; k <= 6 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '외침 시험용 트인 줄이 있어야 함');
+  const [rx, ry] = row!;
+  const keepFoes = G.foes;
+  const keepGone = P.gone;
+  P.gone = true;
+  const civs = G.npcs.filter((n) => !FIGHTERS.includes(n.job) && n.job !== '아이' && !n.home.visitor && n.name !== IRON_KNIGHT);
+  const [A, Bn, D, C] = civs;
+  const roomB = B.find((b) => !b.visitor && b.floors.length > 2)!;
+  const cast = [A, Bn, D, C];
+  const keeps = cast.map((n) => ({ x: n.x, y: n.y, facing: n.facing, key: n.key, alarm: n.alarm, threat: n.threat, speech: n.speech, tr: { ...n.tr }, path: n.path, plan: n.plan, label: n.label, hideUntil: n.hideUntil, downSince: n.downSince }));
+  for (const o of G.npcs) if (!cast.includes(o) && cheb(o, { x: rx, y: ry }) <= 20) { o.x = o.home.door[0]; o.y = o.home.door[1]; o.path = []; o.threat = undefined; }
+  for (const n of cast) { n.key = null; n.alarm = null; n.threat = undefined; n.speech = undefined; n.path = []; n.downSince = undefined; n.tr.자기보호 = 20; }
+  // A는 동쪽 4칸의 사나운 뒤틀린 자를 본다. B는 A의 5칸 뒤(서쪽)에서 등지고 있어 못 본다. D는 B의 6칸 뒤라 A에게서 11칸이다. C는 건물 안이다
+  A.x = rx; A.y = ry; A.facing = [1, 0];
+  Bn.x = rx - 5; Bn.y = ry; Bn.facing = [-1, 0];
+  D.x = rx - 11; D.y = ry; D.facing = [-1, 0];
+  [C.x, C.y] = roomB.floors[1];
+  const tw = { kind: 'tw', name: '뒤틀린 자', x: rx + 4, y: ry, hp: 26, max: 26, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr: true, sight: 6, slow: true, facing: [1, 0], desc: '' } as Foe;
+  G.foes = [tw];
+  assert.equal(senseOf(Bn, tw), null, 'B는 제 눈으로 못 본다');
+  senseTurn();
+  assert.equal(A.threat?.how, 'sight', 'A는 제 눈으로 본다');
+  assert.ok(Bn.threat?.how === 'told' && Bn.threat.hostile && Bn.threat.x === tw.x, 'B는 A의 외침으로 전해 들어야 함: ' + JSON.stringify(Bn.threat));
+  assert.equal(D.threat, undefined, '전해 들은 사람은 다시 외치지 않는다 (한 다리만)');
+  assert.equal(C.threat, undefined, '건물 안에서는 바깥 외침을 못 듣는다');
+  assert.equal(A.speech?.kind, 'alarm', '외친 사람은 말풍선을 남긴다');
+  assert.ok(threatLine(Bn).includes('외침을 들었다'), '전해 들은 사람 카드: ' + threatLine(Bn));
+  assert.ok(tw.shoutedAt === G.mins || tw.shoutedAt === undefined);
+
+  // 같은 위험을 계속 보고 있으면 다시 외치지 않는다 (새로 알아챘을 때만)
+  A.speech = undefined;
+  G.mins += 2;
+  senseTurn();
+  assert.equal(A.threat?.how, 'sight');
+  assert.equal(A.speech, undefined, '계속 보고 있는 위험으로는 다시 외치지 않는다');
+
+  // 전해 들은 사나운 위험: 싸우지 않는 B는 미리 건물로 피한다
+  stepNpc(Bn, noon);
+  assert.ok(Bn.key === 'flee2' && Bn.plan?.zone === 'to' && (Bn.label ?? '').includes('고함'), '고함을 들은 주민은 건물로 피해야 함: ' + Bn.key + ' ' + Bn.label);
+
+  // 순한 위험은 전해 들어도 피하지 않는다 (2단계 경계 갈래가 맡는다)
+  Bn.key = null; Bn.path = []; Bn.x = rx - 5; Bn.y = ry; Bn.threat = undefined; Bn.hideUntil = undefined;
+  A.threat = undefined;
+  tw.aggr = false;
+  senseTurn();
+  assert.ok(Bn.threat?.how === 'told' && !Bn.threat.hostile, '순한 위험도 전해 듣는다');
+  stepNpc(Bn, noon);
+  assert.notEqual(Bn.key, 'flee2', '순한 위험을 전해 들었다고 숨지는 않는다');
+
+  cast.forEach((n, i) => Object.assign(n, keeps[i], { tr: keeps[i].tr }));
+  G.foes = keepFoes;
+  P.gone = keepGone;
+}
+
+// ── 알아차림 층 4단계 (units/foes.ts seenLead): 사나운 것은 기억한 사람 자리를 찾아가고, 순한 것은 본 사람에게서 비켜 간다 ──
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  let row: [number, number] | null = null;
+  for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
+    let ok = true;
+    for (let k = -8; k <= 8 && ok; k++) for (let dy = -2; dy <= 2 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row, '추적 시험용 트인 자리가 있어야 함');
+  const [rx, ry] = row!;
+  const keepFoes = G.foes;
+  const keepNpcs = G.npcs;
+  const keepGone = P.gone;
+  P.gone = true;
+  G.npcs = []; // 아무도 보이지 않는 상태에서 기억만으로 움직이는지 본다
+  const mk = (aggr: boolean) => ({ kind: 'tw', name: '뒤틀린 자', origin: '시험', x: rx, y: ry, hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.5, sleep: 0, aggr, sight: 6, slow: true, facing: [1, 0], desc: '' } as Foe);
+  const spot = { x: rx + 6, y: ry };
+
+  // 사나운 것: 6칸 앞에서 본 사람 자리로 다가간다
+  let tw = mk(true);
+  G.foes = [tw];
+  tw.seen = { key: 'N:1', ...spot, at: G.mins - 4, until: G.mins + 56, how: 'sight' };
+  assert.deepEqual(seenLead(tw), { ...spot, away: false });
+  updateFoe(tw, 0);
+  assert.ok(cheb(tw, spot) < 6, '사나운 것은 기억한 자리로 다가가야 함: ' + cheb(tw, spot));
+  // 본 지 오래면(SEARCH_MINS 넘게) 찾지 않는다
+  tw.seen.at = G.mins - SEARCH_MINS - 2;
+  assert.equal(seenLead(tw), null, '오래된 기억으로는 찾아가지 않는다');
+  // 와 보니 아무도 없으면 잊는다
+  tw.seen.at = G.mins;
+  [tw.x, tw.y] = [spot.x - 1, spot.y];
+  assert.equal(seenLead(tw), null);
+  assert.ok(tw.seen.until <= G.mins, '빈자리에 닿으면 기억을 지운다');
+  // 황무지에서 온 것은 성 쪽 깊이까지 찾아 들어오지 않는다
+  tw = mk(true);
+  tw.origin = undefined;
+  tw.seen = { key: 'N:1', ...spot, at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.equal(seenLead(tw), null, '황무지 것은 동쪽 깊이 본 사람을 쫓지 않는다');
+  // 문 닫힌 집 안에서 본 사람은 이 갈래가 아니다
+  const room = B.find((b) => !b.visitor && b.floors.length > 2 && !isDoorBroken(b.door[0], b.door[1]))!;
+  tw = mk(true);
+  [tw.x, tw.y] = [room.door[0], room.door[1] + 4];
+  tw.seen = { key: 'N:1', x: room.floors[1][0], y: room.floors[1][1], at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.equal(seenLead(tw), null, '닫힌 집 안은 쫓지 않는다');
+
+  // 순한 것: 3칸 곁에서 방금 본 사람에게서 멀어진다
+  tw = mk(false);
+  G.foes = [tw];
+  const near = { x: rx + 3, y: ry };
+  tw.seen = { key: 'N:1', ...near, at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.deepEqual(seenLead(tw), { ...near, away: true });
+  updateFoe(tw, 0);
+  assert.ok(cheb(tw, near) > 3, '순한 것은 본 사람에게서 비켜 가야 함: ' + cheb(tw, near));
+  // 멀리서 봤으면 신경 쓰지 않는다
+  tw.seen = { key: 'N:1', x: tw.x + 9, y: tw.y, at: G.mins, until: G.mins + 60, how: 'sight' };
+  assert.equal(seenLead(tw), null);
+
+  G.foes = keepFoes;
+  G.npcs = keepNpcs;
+  P.gone = keepGone;
+}
+
+// ── 성 안에서 연고 없이 죽은 뒤틀린 자 시신은 경비병이 무덤 터에 갑옷째 묻는다 (map/corpses.ts guardBury) ──
+// 예전에는 아무도 안 와서('none') 광장 곁에 열흘 넘게 남았고, 지나는 사람마다 괴로움이 쌓여 여관에서 줄줄이 무너졌다
+{
+  G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60;
+  const keepFoes = G.foes;
+  G.foes = [];
+  let spotIn: [number, number] | null = null;
+  for (let y = 60; y < 230 && !spotIn; y++) for (let x = 60; x < 260 && !spotIn; x++) if (inWalls(x, y) && pass(x, y) && bidA[I(x, y)] < 0 && pass(x, y + 1) && !corpseAt(x, y)) spotIn = [x, y];
+  let spotOut: [number, number] | null = null;
+  for (let y = 20; y < 230 && !spotOut; y += 2) for (let x = 10; x < 300 && !spotOut; x += 2) if (!inWalls(x, y) && pass(x, y) && bidA[I(x, y)] < 0 && !corpseAt(x, y)) spotOut = [x, y];
+  assert.ok(spotIn && spotOut, '성 안·밖 빈자리가 있어야 함');
+  const mkTwF = (x: number, y: number) => ({ kind: 'tw' as const, name: '뒤틀린 자', x, y, hp: 1, max: 1, armor: 0, dmg: 1, hit: 0.5, sleep: 0, aggr: false, sight: 5, desc: '', origin: '떠돌이', originHome: null, mat: '화강암' });
+  dropTwistedCorpse(mkTwF(...spotOut!));
+  const outC = corpseAt(...spotOut!)!;
+  assert.equal(outC.plan, 'none', '성 밖에서 죽은 연고 없는 뒤틀린 자는 아무도 찾으러 가지 않는다');
+  G.corpses = G.corpses.filter((c) => c !== outC);
+
+  dropTwistedCorpse(mkTwF(...spotIn!));
+  const inC = corpseAt(...spotIn!)!;
+  assert.equal(inC.plan, 'guardBury', '성 안에서 죽은 연고 없는 뒤틀린 자는 경비병이 묻는다');
+  assert.ok(inC.claimAt <= G.mins, '기다리지 않고 바로 치운다');
+  // 옛 저장('none')도 다음 턴에 경비병 몫으로 바뀐다
+  inC.plan = 'none';
+  corpseTurn(1);
+  assert.equal(inC.plan, 'guardBury', '옛 저장의 성 안 뒤틀린 시신도 경비병이 묻는다');
+
+  // 신고를 받은 경비병이 와서 무덤 터로 끌고 가 묻는다 (소각로가 아니다)
+  const g = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2 && lostParts(n.body).length < 2)!;
+  const keepG = { x: g.x, y: g.y, key: g.key, corpse: g.corpse, inspectCorpse: g.inspectCorpse, alarm: g.alarm, path: g.path, label: g.label, wait: g.wait };
+  Object.assign(g, { corpse: undefined, inspectCorpse: undefined, alarm: null, follow: undefined, chaseP: undefined, watch: undefined, plead: undefined, arrest: undefined, transforming: undefined, key: null, wait: 0 });
+  inC.handler = undefined;
+  const by = G.npcs.find((n) => n !== g && !FIGHTERS.includes(n.job))!;
+  reportCorpse(inC, by, g);
+  assert.equal(g.corpse, inC.id, '경비병이 그 시신을 맡아야 함');
+  [g.x, g.y] = [spotIn![0], spotIn![1] + 1];
+  g.path = [];
+  stepNpc(g, 12);
+  assert.equal(inC.carrier, g.id, '경비병이 갑옷째 묶어 끌기 시작한다');
+  assert.notDeepEqual(inC.dest, crematoriumSpot(), '갑옷은 타지 않으니 소각로로 가지 않는다');
+  [g.x, g.y] = inC.dest!;
+  stepNpc(g, 12);
+  assert.ok(!G.corpses.includes(inC), '무덤 터에 닿으면 묻는다');
+  Object.assign(g, keepG);
+  G.foes = keepFoes;
+}
+
+{
+  // 싸우지 않는 사람의 둘러보기·바라보기 일과는 성 밖(강둑·서쪽 길목·동쪽 철교)으로 나가지 않는다
+  assert.ok(townPatrolT.length >= 3 && townPatrolT.every(([x, y]) => inWalls(x, y)), '성 안 둘러보기 자리는 모두 성벽 안이다');
+  assert.ok(moatShoreT.length && moatShoreT.every(([x, y]) => inWalls(x, y)), '해자 물가는 성벽 안이다');
+  const walker = G.npcs.find((n) => !FIGHTERS.includes(n.job) && !n.outsider && !n.home.visitor)!;
+  const keepW = { x: walker.x, y: walker.y, plan: walker.plan, key: walker.key, path: walker.path, anchor: walker.anchor };
+  [walker.x, walker.y] = marketCells[0];
+  for (const zone of ['townPatrol', 'moat', 'bank']) {
+    for (let k = 0; k < 12; k++) {
+      walker.plan = { key: 'test', label: '', zone, wander: 1 };
+      retarget(walker, false);
+      assert.ok(walker.anchor && inWalls(walker.anchor[0], walker.anchor[1]), `${zone} 목적지는 성벽 안이다 ${walker.anchor}`);
+    }
+  }
+  for (const job of ['운반꾼', '영주', '학자']) {
+    const h = job === '학자' ? 7 : 15;
+    const base = planOf({ ...walker, job, nomad: undefined, roadRole: undefined, fugitive: undefined, lodger: undefined, buildSiteId: undefined } as Npc, h);
+    if (['haul2', 'lord2', 'survey'].includes(base.key ?? '')) assert.equal(base.zone, 'townPatrol', `${job} 둘러보기는 성 안만 돈다`);
+  }
+  Object.assign(walker, keepW);
+  // 농부가 물 긷는 우물은 성 안 우물이다. 밭 어느 칸에서 재도 남문 밖 움막 곁 버려진 우물로 나가지 않는다
+  for (const [fx, fy] of fieldT) {
+    const w = nearestWell(fx, fy);
+    assert.notEqual(w, I(...abandonedWell), `밭 ${fx},${fy}의 우물이 성 밖 버려진 우물이면 안 된다`);
+    const [wx, wy] = [w % W, (w / W) | 0];
+    // inWalls 구역은 남쪽 성벽(y 172)보다 조금 짧아서, 성벽 바로 안쪽 띠(y 167~171)도 성 안으로 친다
+    assert.ok(inWalls(wx, wy) || (wx >= 100 && wx <= 202 && wy >= 68 && wy <= 171), `밭 ${fx},${fy}의 우물 ${wx},${wy}는 성 안이다`);
+  }
+}
+
+// ───────── 전투 출연진 (battle/cast.ts·cast.json, scripts/build-cast.mjs) ─────────
+{
+  const ids = new Set(CAST.map((c) => c.id));
+  assert.equal(ids.size, CAST.length, '출연진 id는 겹치지 않는다');
+  for (const c of CAST) {
+    assert.ok(c.gender === 'M' || c.gender === 'F', `${c.id}: 성별은 M·F`);
+    assert.ok(c.id.startsWith(`${c.job}-${c.gender.toLowerCase()}-`), `${c.id}: id는 직업-성별-번호`);
+    assert.ok(existsSync(`art/combat/cast/${c.id}.png`), `${c.id}: 오린 그림이 있다 (node scripts/build-cast.mjs)`);
+  }
+  // 같은 seed면 같은 그림, 직업·성별이 맞는다
+  const k1 = castFor('hunter', 'M', 5);
+  assert.equal(k1?.id, castFor('hunter', 'M', 5)?.id, '같은 seed는 같은 그림');
+  assert.equal(k1?.job, 'hunter');
+  assert.equal(k1?.gender, 'M');
+  assert.ok(castFor('hunter', 'F', -3), '음수 seed도 고른다');
+  // 그 성별 그림이 없으면 다른 성별, 직업 그림이 아예 없으면 null
+  assert.equal(castFor('lord', 'F', 0)?.id, 'lord-m-01', '여자 영주 그림이 없으면 남자 영주');
+  assert.equal(castFor('없는직업', 'M', 0), null);
+  assert.equal(castById('knight-f-01')?.flip, true, '왼쪽을 보던 기사 그림은 뒤집었다');
+  // 공격·피격 그림: 직업·성별이 같고 얼굴만 다른 사람은 한 장을 함께 쓴다 (제 것 → poseFrom → 같은 직업·성별)
+  const poseOf = (id: string) => poseIds(id).find((p) => existsSync(`art/combat/cast-attack/${p}.png`));
+  assert.equal(poseOf('scout-f-03'), 'scout-f-01', '척후 여자 셋은 scout-f-01 공격 그림을 함께 쓴다');
+  assert.equal(poseOf('hunter-m-02'), 'hunter-m-03');
+  assert.equal(poseOf('guard-f-02'), 'guard-f-02', '제 그림이 있으면 제 것');
+  assert.equal(poseOf('forestHunter-m-01'), 'forestHunter-m-01', '남자 숲 사냥꾼은 제 공격 그림');
+  assert.equal(poseOf('lord-m-01'), 'lord-m-01', '영주 공격 그림');
+  assert.equal(poseOf('farmer-m-02'), 'farmer-m-01', '농부 남자 둘은 farmer-m-01 공격 그림을 함께 쓴다');
+  assert.ok(!poseIds('scout-m-02').some((p) => p.startsWith('scout-f-')), 'poseFrom 없이 다른 성별 그림은 빌리지 않는다');
+  for (const c of CAST) {
+    if (c.job === 'hero') continue;
+    assert.ok(poseOf(c.id), `${c.id}: 공격 그림(제 것이나 같은 직업·성별 것)이 있다`);
+  }
+}
+
+// ───────── 대치 전투 시험장 (battle/engine.ts, docs/combat.md "대치 전투 시험장") ─────────
+{
+  // 같은 시드면 같은 싸움 (전투 안 난수만 쓴다)
+  const r1 = battlePlayOut(77, breakerPolicy);
+  const r2 = battlePlayOut(77, breakerPolicy);
+  assert.equal(r1.outcome, r2.outcome);
+  assert.deepEqual(r1.b.log, r2.b.log, '같은 시드는 같은 기록');
+
+  // 싸움꾼 선택을 넣기 전의 기록과 기력별 자동 플레이 결과
+  const legacy = [
+    [tellPolicy, '1ec9e61987b60c14b5d801be69b6ce3af7386131f7566fae43d9be32d2bd22e3', [[579, 0, 0, 0, 421], [490, 0, 0, 0, 510]]],
+    [breakerPolicy, 'afa21d76ebcd10c39a430d9f8bec30fab9d9b023641fbe0e8b58483ace7c0187', [[728, 0, 0, 0, 272], [528, 0, 0, 0, 472]]],
+    [calmPolicy, 'e644eadb47580e2e374dc2df63a10350c5ba7ca2dad812aa85f508df75b751ce', [[0, 0, 931, 0, 69], [0, 0, 932, 0, 68]]],
+    [battleRandom, '6701a67c6e4a1b339afe1e70d5004e77e45060c73fabfb41ea6bb272331c5723', [[3, 0, 51, 87, 859], [2, 0, 50, 85, 863]]],
+  ] as const;
+  for (const [policy, digest, counts] of legacy) {
+    const logs = [3, 77, 412, 1000].map((seed) => battlePlayOut(seed, policy).b.log);
+    assert.equal(createHash('sha256').update(JSON.stringify(logs)).digest('hex'), digest, `${policy.name} 기본 주인공 기록`);
+    for (const [i, stamina] of [70, 25].entries()) {
+      const { win, subdued, calm, fled, lose } = winRates(policy, 1000, { stamina }).count;
+      assert.deepEqual([win, subdued, calm, fled, lose], counts[i], `${policy.name} 기력 ${stamina} 결과`);
+    }
+  }
+
+  // 내려찍기 예고를 보고 물러서면 주먹이 빈 바닥에 박히고, 그 틈에 명중이 오른다
+  const dodge = newBattle({ seed: 3, dist: 0 });
+  dodge.order = ['hero', 'king'];
+  dodge.king.intent = 'smash';
+  dodge.king.intentHidden = false;
+  const torsoBefore = dodge.hero.parts.torso.hp;
+  const hitBefore = battleHit(dodge, 'slash', 'torso');
+  battleAct(dodge, 'retreat');
+  assert.ok(dodge.log.some((l) => l.includes('빈 바닥')), '물러서면 내려찍기가 헛친다');
+  assert.equal(dodge.hero.parts.torso.hp, torsoBefore, '헛친 내려찍기는 피해가 없다');
+  if (dodge.king.stuck) assert.ok(battleHit(dodge, 'slash', 'torso') > hitBefore, '주먹이 박힌 동안은 맞히기 쉽다');
+
+  // 오른팔이 부서지면 내려찍기를 계획하지 않는다
+  const noArm = newBattle({ seed: 9, dist: 0 });
+  noArm.king.parts.rarm.hp = 0;
+  for (const k of ['head', 'torso', 'larm', 'rarm', 'legs'] as const) noArm.hero.parts[k] = { ...noArm.hero.parts[k], hp: 999, max: 999 };
+  for (let i = 0; i < 25 && !noArm.over; i++) {
+    battleAct(noArm, 'guard');
+    assert.notEqual(noArm.king.intent, 'smash', '오른팔 없이 내려찍기 예고는 없다');
+  }
+
+  // 지쳤을 때 먹이면 싸움을 거두고, 아닐 때 먹이면 배가 차서 날뛴다
+  const tired = newBattle({ seed: 4 });
+  tired.order = ['hero', 'king'];
+  tired.king.tired = 1;
+  battleAct(tired, 'feed');
+  assert.equal(tired.over, 'calm', '지친 숲의 왕에게 먹이 → 물러남');
+  const full = newBattle({ seed: 4 });
+  full.order = ['hero', 'king'];
+  full.king.hunger = 60;
+  battleAct(full, 'feed');
+  assert.equal(full.over, null);
+  assert.ok(full.king.hunger <= 60 - 40 + 12, '먹이를 먹으면 허기가 준다');
+  assert.ok(full.log.some((l) => l.includes('말린 고기')));
+
+  // 기력이 바닥나면 명중이 떨어지고, 행동마다 긴장이 오른다
+  const rested = newBattle({ seed: 5, stamina: 70, dist: 0 });
+  const spent = newBattle({ seed: 5, stamina: 0, dist: 0 });
+  assert.equal(battleHit(rested, 'slash', 'torso') - battleHit(spent, 'slash', 'torso'), 15, '기력 바닥이면 명중 -15');
+  spent.order = ['hero', 'king'];
+  spent.king.intent = 'approach';
+  const st = spent.hero.stress;
+  const clock0 = spent.clock;
+  battleAct(spent, 'slash', 'torso');
+  assert.ok(spent.hero.stress >= st + 5 || spent.over, '기력 없이 휘두르면 긴장이 오른다');
+  assert.ok(spent.clock >= clock0 + HERO_SKILLS.slash.mins, '행동 하나마다 시간이 흐른다');
+  assert.ok(battleActions(rested).some((a) => a.id === 'slash' && a.ok) && !battleActions(rested).find((a) => a.id === 'flee')!.ok, '도망은 멀리서만');
+
+  // 난이도: 예고를 읽고 부위를 고르면 대체로 이기고, 아무렇게나 누르면 거의 진다. 지친 몸은 더 자주 진다
+  const N = 300;
+  const breakRested = winRates(breakerPolicy, N, { stamina: 70 });
+  const breakTired = winRates(breakerPolicy, N, { stamina: 25 });
+  const tells = winRates(tellPolicy, N, { stamina: 70 });
+  const rnd = winRates(battleRandom, N, { stamina: 70 });
+  const calm = winRates(calmPolicy, N, { stamina: 70 });
+  assert.ok(breakRested.count.win / N >= 0.6, `부위 부수기 승률 ${breakRested.count.win / N}`);
+  assert.ok(tells.count.win / N >= 0.5, `예고 읽기 승률 ${tells.count.win / N}`);
+  assert.ok(rnd.count.win / N <= 0.2, `아무렇게나 승률 ${rnd.count.win / N}`);
+  assert.ok(calm.count.calm / N >= 0.6, `달래기 성공률 ${calm.count.calm / N}`);
+  assert.ok(breakTired.count.win < breakRested.count.win, '기력이 적으면 더 어렵다');
+  assert.ok(breakRested.avgMinutes >= 15 && breakRested.avgMinutes <= 120, `싸움 한 판 ${breakRested.avgMinutes}분`);
+
+  // 기술 성격: 공격 기술은 모두 성격이 있고, 강타는 기본보다 잘 빗나간다
+  for (const s of Object.values(HERO_SKILLS)) assert.ok(s.tier in BATTLE_TIERS, `${s.name}에 기술 성격이 있다`);
+  const tierB = newBattle({ seed: 6, dist: 0 });
+  assert.ok(battleHit(tierB, 'cleave', 'torso') < battleHit(tierB, 'slash', 'torso'), '강타는 기본 공격보다 명중이 낮다');
+  assert.ok(HERO_SKILLS.cleave.stamina > HERO_SKILLS.slash.stamina, '강타는 기력이 더 든다');
+  // 맞힌 피해는 성격의 피해 폭 - 갑옷 안에 든다 (치명타는 1.5배·갑옷 무시)
+  for (let seed = 1; seed <= 40; seed++) {
+    const tb = newBattle({ seed, dist: 0 });
+    tb.order = ['hero', 'king'];
+    tb.king.intent = 'approach';
+    const before = tb.king.parts.legs.hp;
+    battleAct(tb, 'slash', 'legs');
+    const hit = before - tb.king.parts.legs.hp;
+    if (hit > 0) assert.ok(hit <= Math.ceil(BATTLE_TIERS.basic.dmg[1] * 1.5), `베기 피해 ${hit}`);
+  }
+  // 응급 지혈: 가장 다친 부위를 되살리고, 쓰러진 몸통이면 문턱에서 끌어낸다. 천은 두 번
+  const bandaged = newBattle({ seed: 8 });
+  bandaged.order = ['hero', 'king'];
+  bandaged.king.intent = 'approach';
+  bandaged.hero.parts.torso.hp = 0;
+  bandaged.hero.atDoor = true;
+  battleAct(bandaged, 'bandage');
+  assert.ok(bandaged.hero.parts.torso.hp > 0 || bandaged.over, '지혈하면 몸통이 되살아난다');
+  if (!bandaged.over && bandaged.hero.parts.head.hp > 0) assert.equal(bandaged.hero.atDoor, false, '머리·몸통이 살아 있으면 문턱에서 물러선다');
+  assert.equal(bandaged.hero.bandage, 1, '천이 하나 준다');
+  const lostArm = newBattle({ seed: 8 });
+  lostArm.hero.parts.larm.hp = 0;
+  assert.ok(!battleActions(lostArm).find((a) => a.id === 'bandage')!.ok, '잃은 팔만 있으면 지혈할 데가 없다');
+
+  // 화면 말: "변환"을 쓰지 않는다
+  const texts = [
+    ...Object.values(HERO_SKILLS).flatMap((s) => [s.name, s.desc]),
+    ...Object.values(KING_MOVES).flatMap((m) => [m.name, m.tell]),
+    ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((s) => battlePlayOut(s, battleRandom).b.log),
+  ];
+  assert.ok(!texts.some((t) => t.includes('변환')), '전투 문장에 "변환"이 없다');
+}
+
+// ───────── 출연진 싸움꾼과 전용 기술 ─────────
+{
+  for (const job of new Set(CAST.map((c) => c.job))) {
+    assert.ok(Object.hasOwn(FIGHTER_PROFILES, job), `${job} 싸움꾼 정보`);
+    const b = newBattle({ fighter: job, seed: 77 });
+    assert.equal(b.hero.name, b.fighter.name);
+    assert.equal(b.hero.staminaMax, b.fighter.staminaMax);
+    assert.deepEqual(battleActions(b).map((a) => a.id), b.fighter.skills);
+    assert.ok(battleActions(b).every((a) => ![a.name, a.desc].some((s) => s.includes('변환'))));
+    for (const key of BATTLE_PARTS) {
+      assert.deepEqual([b.hero.parts[key].max, b.hero.parts[key].armor], b.fighter.parts[key]);
+    }
+  }
+  assert.equal(fighterFor('farmer'), FIGHTER_PROFILES.farmer, '농부는 제 싸움꾼 정보가 있다');
+  assert.equal(fighterFor('없는직업'), FIGHTER_PROFILES.hero);
+  assert.deepEqual(newBattle({ fighter: 'constructor' }), newBattle(), '없는 직업은 주인공으로 대체한다');
+
+  const river = newBattle({ fighter: 'riverWorker', dist: 0 });
+  assert.ok(!battleActions(river).some((a) => ['slash', 'cleave', 'thrust', 'lunge'].includes(a.id)));
+  river.dist = 0;
+  assert.ok(battleActions(river).find((a) => a.id === 'stoneArm')?.ok);
+  river.order = ['hero', 'king'];
+  river.king.intent = 'approach';
+  drainBattleEvents(river);
+  battleAct(river, 'stoneArm');
+  const stoneStrike = drainBattleEvents(river);
+  assert.ok(stoneStrike.some((e) => e.t === 'act' && e.name === '돌 팔뚝 내려치기' && e.strike));
+  assert.ok(!stoneStrike.some((e) => e.t === 'frost'), '굳은 팔은 치는 동안 빛나지 않는다');
+  river.dist = 0;
+  river.hero.parts.rarm.hp = 0;
+  assert.equal(battleActions(river).find((a) => a.id === 'stoneArm')?.ok, false);
+
+  const scout = newBattle({ fighter: 'scout', dist: 2 });
+  scout.dist = 2;
+  assert.ok(battleActions(scout).find((a) => a.id === 'bow')?.ok);
+  assert.equal(tellPolicy(scout, () => 0)[0], 'bow');
+  scout.dist = 0;
+  assert.equal(battleActions(scout).find((a) => a.id === 'bow')?.ok, false);
+
+  const guard = newBattle({ fighter: 'guard' });
+  for (const dist of [0, 1, 2] as const) {
+    guard.dist = dist;
+    assert.equal(battleActions(guard).find((a) => a.id === 'spear')?.ok, dist < 2);
+  }
+  assert.equal(battleActions(guard).find((a) => a.id === 'guard')?.name, '방패 막기');
+
+  const incoming = [true, false].map((armored) => {
+    const b = newBattle({ fighter: 'knight' });
+    if (!armored) for (const part of Object.values(b.hero.parts)) part.armor = 0;
+    b.rng = 0;
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sweep';
+    drainBattleEvents(b);
+    battleAct(b, 'breathe');
+    const hit = drainBattleEvents(b).find((e) => e.t === 'hit' && e.who === 'hero');
+    assert.ok(hit?.t === 'hit');
+    return hit;
+  });
+  assert.equal(incoming[0].part, incoming[1].part);
+  const armor = FIGHTER_PROFILES.knight.parts[incoming[0].part][1];
+  assert.ok(armor > 0);
+  assert.equal(incoming[0].dmg, Math.max(1, incoming[1].dmg - armor));
+
+  const frost = newBattle({ fighter: 'frostMage', seed: 8 });
+  frost.king.parts.torso.hp = frost.king.parts.torso.max = 999;
+  for (let n = 10; n > 0; n--) {
+    frost.order = ['hero', 'king'];
+    frost.king.stunned = 3;
+    drainBattleEvents(frost);
+    const aim = n === 10 ? 'larm' : 'torso';
+    battleAct(frost, 'frost', aim);
+    const events = drainBattleEvents(frost);
+    const charge = events.findIndex((e) => e.t === 'frost' && e.charging);
+    const nextTurn = events.findIndex((e) => e.t === 'turn' && e.who === 'hero');
+    const release = events.findIndex((e) => e.t === 'frost' && !e.charging);
+    const shot = events.findIndex((e) => e.t === 'act' && e.name === '얼음 손톱');
+    assert.ok(0 <= charge && charge < nextTurn && nextTurn < release && release < shot, '손톱을 모은 뒤 다음 차례에 한 발 쏜다');
+    assert.deepEqual(events.filter((e) => e.t === 'frost').map((e) => e.nails), [n, n - 1]);
+    const hit = events.find((e) => e.t === 'hit' && e.who === 'king');
+    if (hit?.t === 'hit') assert.equal(hit.part, aim, '모으기 시작할 때 고른 부위를 맞힌다');
+    assert.equal(frost.hero.nails, n - 1);
+    assert.equal(frost.hero.frostTarget, null);
+  }
+  assert.equal(battleActions(frost).find((a) => a.id === 'frost')?.why, '남은 손톱이 없다');
+
+  const interrupted = newBattle({ fighter: 'frostMage' });
+  interrupted.rng = 0;
+  interrupted.dist = 0;
+  interrupted.order = ['hero', 'king'];
+  interrupted.king.intent = 'sweep';
+  drainBattleEvents(interrupted);
+  battleAct(interrupted, 'frost', 'head');
+  const cut = drainBattleEvents(interrupted);
+  assert.ok(cut.some((e) => e.t === 'hit' && e.who === 'hero'));
+  assert.ok(cut.some((e) => e.t === 'call' && e.text.includes('손톱 바꾸기가 끊겼다')));
+  assert.ok(!cut.some((e) => e.t === 'act' && e.name === '얼음 손톱'));
+  assert.equal(interrupted.hero.frostTarget, null);
+  assert.equal(interrupted.hero.nails, 10, '날아가지 않은 손톱은 남는다');
+
+  for (const [job, item, total] of [['braceletMage', 'bracelet', 5], ['wandMage', 'wand', 1]] as const) {
+    const b = newBattle({ fighter: job, seed: 8 });
+    b.king.parts.torso.hp = b.king.parts.torso.max = 999;
+    for (let n = total; n > 0; n--) {
+      b.dist = 1;
+      b.order = ['hero', 'king'];
+      b.king.intent = 'approach';
+      drainBattleEvents(b);
+      battleAct(b, item);
+      assert.equal(b.hero[item], n - 1);
+      assert.ok(!drainBattleEvents(b).some((e) => e.t === 'frost'), '일반 유물은 쓰는 동안 빛나지 않는다');
+    }
+    b.dist = 1;
+    assert.equal(battleActions(b).find((a) => a.id === item)?.ok, false);
+    assert.equal(newBattle({ fighter: job }).hero[item], total, '새 판은 시작 소지품을 다시 받는다');
+  }
+}
+// ───────── 대치 전투: 2번 칸 동료 (battle/engine.ts, docs/combat.md "동료") ─────────
+{
+  const solo = newBattle({ seed: 5 });
+  assert.equal(solo.ally, null, '동료를 고르지 않으면 혼자 싸운다');
+  assert.ok(!solo.order.includes('ally'));
+
+  // 동료는 주인공 뒤 칸이라 한 걸음 더 멀고(멀리가 끝), 대열을 움직이는 행동은 못 한다
+  const duo = newBattle({ seed: 5, ally: 'guard', dist: 0 });
+  assert.ok(duo.ally && duo.allyFighter === FIGHTER_PROFILES.guard, '동료가 경비병으로 선다');
+  assert.equal(battleDistOf(duo, 'hero'), 0);
+  assert.equal(battleDistOf(duo, 'ally'), 1, '주인공이 붙으면 동료는 한 걸음');
+  duo.dist = 2;
+  assert.equal(battleDistOf(duo, 'ally'), 2, '멀리보다 멀어지지 않는다');
+  duo.dist = 0;
+  duo.order = ['ally', 'hero', 'king'];
+  assert.equal(battleActor(duo), 'ally');
+  const allyActs = battleActions(duo);
+  for (const id of ['advance', 'retreat', 'flee', 'lunge', 'thrust']) assert.ok(!allyActs.some((a) => a.id === id), `동료는 ${id}를 못 한다`);
+  assert.ok(allyActs.find((a) => a.id === 'spear')?.ok, '경비병 동료는 2번 칸에서 창으로 닿는다');
+  const smith = newBattle({ seed: 5, ally: 'blacksmith', dist: 0 });
+  smith.order = ['ally', 'hero', 'king'];
+  const smithSwing = battleActions(smith).find((a) => a.id === 'slash')!;
+  assert.ok(!smithSwing.ok && smithSwing.why === '붙음에서만', '망치는 2번 칸에서 닿지 않는다');
+  assert.ok(battleActions(smith, 'hero').find((a) => a.id === 'slash')?.ok, '주인공 메뉴는 따로 본다');
+
+  // 동료 차례에 고른 행동은 동료가 한다 (기력·긴장도 동료 것)
+  const turn = newBattle({ seed: 5, ally: 'guard', dist: 0 });
+  turn.order = ['ally', 'hero', 'king'];
+  const heroSt = turn.hero.stamina;
+  const allySt = turn.ally!.stamina;
+  battleAct(turn, 'spear', 'torso');
+  assert.equal(turn.hero.stamina, heroSt, '주인공 기력은 그대로');
+  assert.equal(turn.ally!.stamina, allySt - HERO_SKILLS.spear.stamina, '동료 기력이 준다');
+  assert.ok(turn.log.some((l) => l.includes(`${turn.ally!.name}의`)), '기록에 동료 이름으로 남는다');
+
+  // 내려찍기는 1번 칸만, 휩쓸기·땅울림은 둘 다 친다
+  const firstKingMove = (b: ReturnType<typeof newBattle>) => {
+    const ev = drainBattleEvents(b);
+    const i = ev.findIndex((e) => e.t === 'act' && e.who === 'king');
+    const end = ev.findIndex((e, j) => j > i && (e.t === 'turn' || e.t === 'round'));
+    return ev.slice(i, end < 0 ? undefined : end);
+  };
+  const hits = (ev: ReturnType<typeof drainBattleEvents>, who: string) => ev.filter((e) => (e.t === 'hit' || e.t === 'miss') && e.who === who).length;
+  for (let seed = 1; seed <= 20; seed++) {
+    const smash = newBattle({ seed, ally: 'guard', dist: 0 });
+    smash.dist = 0; // 판을 열 때 숲의 왕이 먼저 움직였을 수 있다
+    smash.order = ['hero', 'king'];
+    smash.king.intent = 'smash';
+    drainBattleEvents(smash);
+    battleAct(smash, 'guard');
+    const ev = firstKingMove(smash);
+    assert.equal(hits(ev, 'ally'), 0, '내려찍기는 동료에게 닿지 않는다');
+    assert.equal(hits(ev, 'hero'), 1, '내려찍기는 주인공을 노린다');
+
+    const sweep = newBattle({ seed, ally: 'guard', dist: 0 });
+    sweep.dist = 0;
+    sweep.order = ['hero', 'king'];
+    sweep.king.intent = 'sweep';
+    drainBattleEvents(sweep);
+    battleAct(sweep, 'guard');
+    const sev = firstKingMove(sweep);
+    assert.equal(hits(sev, 'hero'), 1, '휩쓸기는 주인공을 친다');
+    assert.equal(hits(sev, 'ally'), 1, '휩쓸기는 2번 칸 동료까지 닿는다');
+
+    const quake = newBattle({ seed, ally: 'guard', dist: 1 });
+    quake.order = ['hero', 'king'];
+    quake.king.intent = 'quake';
+    drainBattleEvents(quake);
+    battleAct(quake, 'guard');
+    const qev = firstKingMove(quake);
+    assert.equal(hits(qev, 'hero'), 1, '땅울림은 주인공을 친다');
+    assert.equal(hits(qev, 'ally'), 1, '땅울림은 동료도 친다');
+  }
+
+  // 뿌리는 둘 중 하나를 감고, 동료가 감기면 대열은 그대로다
+  let rootAlly = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const rb = newBattle({ seed, ally: 'guard', dist: 2 });
+    rb.order = ['hero', 'king'];
+    rb.king.intent = 'roots';
+    drainBattleEvents(rb);
+    battleAct(rb, 'guard');
+    const ev = firstKingMove(rb);
+    if (ev.some((e) => e.t === 'hit' && e.who === 'ally')) {
+      rootAlly++;
+      assert.ok(ev.some((e) => e.t === 'call' && e.text === `${rb.ally!.name} — 다리가 묶였다 (2차례)`), '감긴 동료가 묶인다');
+      assert.equal(hits(ev, 'hero'), 0, '뿌리는 한 사람만 감는다');
+      assert.ok(!ev.some((e) => e.t === 'dist'), '동료가 감기면 주인공이 끌려가지 않는다');
+    }
+  }
+  assert.ok(rootAlly > 0, '뿌리가 동료를 감는 판이 있다');
+
+  // 동료가 문턱에서 쓰러지면 싸움에서 빠지고 싸움은 이어진다
+  let fell = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const fb = newBattle({ seed, ally: 'youth', dist: 1 });
+    fb.ally!.atDoor = true;
+    fb.ally!.doorHits = 10;
+    fb.order = ['hero', 'king'];
+    fb.king.intent = 'quake';
+    const stress0 = fb.hero.stress;
+    drainBattleEvents(fb);
+    battleAct(fb, 'guard');
+    if (!fb.ally!.down) continue;
+    fell++;
+    assert.notEqual(fb.over, 'lose', '동료가 쓰러져도 지지 않는다');
+    assert.ok(!fb.order.includes('ally'), '쓰러진 동료는 순서에서 빠진다');
+    assert.ok(fb.log.some((l) => l.includes('더는 일어서지 못한다')));
+    assert.ok(fb.hero.stress > stress0, '지켜본 주인공이 흔들린다');
+    if (!fb.over) assert.equal(battleActor(fb), 'hero', '이제 주인공만 고른다');
+    if (!fb.over) {
+      battleAct(fb, 'guard');
+      assert.ok(!fb.order.includes('ally'), '다음 라운드에도 동료는 빠져 있다');
+    }
+  }
+  assert.ok(fell > 0, '동료가 쓰러지는 판이 있다');
+
+  // 동료가 있어도 같은 시드면 같은 싸움
+  const a1 = battlePlayOut(77, tellPolicy, { ally: 'guard' });
+  const a2 = battlePlayOut(77, tellPolicy, { ally: 'guard' });
+  assert.deepEqual(a1.b.log, a2.b.log, '동료 판도 같은 시드는 같은 기록');
+  assert.ok(a1.b.log.some((l) => l.includes('경비병의')), '자동 플레이에서 동료도 싸운다');
+}
+// ───────── 대치 전투: 남자 주인공의 오른팔 분사 (battle/engine.ts ARM, docs/combat.md "오른팔") ─────────
+{
+  const plain = newBattle({ seed: 3 });
+  assert.equal(plain.arm, null, '칼 든 주인공에게는 오른팔이 없다');
+  assert.ok(!battleActions(plain).some((a) => ARM_SKILLS.has(a.id)), '오른팔 기술이 메뉴에 없다');
+  const man = newBattle({ seed: 3, fighter: 'protagonist', dist: 1 });
+  assert.equal(man.fighter, FIGHTER_PROFILES.protagonist);
+  assert.deepEqual(man.arm, { hunger: 0 });
+  const menu = battleActions(man, 'hero');
+  for (const id of ARM_SKILLS) assert.ok(menu.some((a) => a.id === id), `${id}가 메뉴에 있다`);
+  assert.equal(menu.find((a) => a.id === 'slash')?.name, '봉 휘두르기', '남자 주인공은 봉을 쓴다');
+  // 동료는 오른팔 기술을 쓰지 않는다
+  const withAlly = newBattle({ seed: 3, fighter: 'protagonist', ally: 'guard' });
+  assert.ok(!battleActions(withAlly, 'ally').some((a) => ARM_SKILLS.has(a.id)));
+
+  // 쓰면 굶주리고, 가끔 말을 안 듣는다 (기력은 들지 않는다)
+  let obeyed = 0;
+  let refused = 0;
+  let pushed = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const b = newBattle({ seed, fighter: 'protagonist', dist: 0 });
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    const st = b.hero.stamina;
+    drainBattleEvents(b);
+    battleAct(b, 'jetShot', 'torso');
+    const ev = drainBattleEvents(b);
+    assert.equal(b.hero.stamina, st, '분사는 기력을 쓰지 않는다');
+    if (b.log.some((l) => l.includes('오른팔이 말을 듣지 않는다'))) {
+      refused++;
+      assert.equal(b.arm!.hunger, 0, '말을 안 들으면 굶주리지 않는다');
+      continue;
+    }
+    obeyed++;
+    assert.equal(b.arm!.hunger, ARM.perUse, '한 번 쓰면 굶주림이 오른다');
+    const shot = ev.findIndex((e) => e.t === 'act' && e.who === 'hero');
+    if (ev[shot + 1]?.t === 'hit' && ev.slice(shot).some((e) => e.t === 'call' && e.text === '숲의 왕이 한 걸음 밀려난다')) pushed++;
+  }
+  assert.ok(obeyed > 0 && refused > 0, `말을 듣는 판과 안 듣는 판이 다 있다 (${obeyed}/${refused})`);
+  assert.ok(pushed > 0, '분사 쏘기에 맞으면 숲의 왕이 밀린다');
+
+  // 굶주림 100이면 멈추고, 오른팔이 부서져도 못 쓴다
+  const starving = newBattle({ seed: 4, fighter: 'protagonist' });
+  starving.arm!.hunger = ARM.stop;
+  assert.equal(battleActions(starving, 'hero').find((a) => a.id === 'jetShot')?.why, '오른팔이 굶주려 움직이지 않는다');
+  const broke = newBattle({ seed: 4, fighter: 'protagonist' });
+  broke.hero.parts.rarm.hp = 0;
+  assert.equal(battleActions(broke, 'hero').find((a) => a.id === 'jetShot')?.why, '오른팔이 부서졌다');
+  broke.hero.parts.rarm.hp = 5;
+  broke.hero.bound = 2;
+  assert.equal(battleActions(broke, 'hero').find((a) => a.id === 'jetFly')?.why, '다리가 묶였다');
+
+  // 분사 비행: 떠 있는 동안 내려찍기는 빈 바닥을, 휩쓸기는 허공을 친다. 다음 내 차례에 내려선다
+  let flew = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    for (const intent of ['smash', 'sweep'] as const) {
+      const b = newBattle({ seed, fighter: 'protagonist', dist: 0 });
+      b.dist = 0;
+      b.order = ['hero', 'king'];
+      b.king.intent = intent;
+      b.king.intentHidden = false;
+      drainBattleEvents(b);
+      battleAct(b, 'jetFly');
+      const ev = drainBattleEvents(b);
+      if (!ev.some((e) => e.t === 'air' && e.on)) continue;
+      flew++;
+      const k = ev.findIndex((e) => e.t === 'act' && e.who === 'king');
+      const kingPart = ev.slice(k, ev.findIndex((e, j) => j > k && (e.t === 'turn' || e.t === 'round')));
+      assert.ok(!kingPart.some((e) => e.t === 'hit' && e.who === 'hero'), `떠 있으면 ${intent}가 닿지 않는다`);
+      if (intent === 'smash') assert.ok(b.king.stuck, '내려찍기 주먹이 땅에 박힌다');
+      assert.ok(ev.some((e) => e.t === 'air' && !e.on), '다음 차례에 내려선다');
+      if (!b.over) assert.equal(b.hero.airborne, false);
+    }
+  }
+  assert.ok(flew > 0, '분사 비행으로 뜨는 판이 있다');
+
+  // 60 넘게 굶주리면 내 차례가 올 때마다 몸통을 갉아먹는다
+  const bite = newBattle({ seed: 9, fighter: 'protagonist', dist: 2 });
+  bite.order = ['hero', 'king'];
+  bite.arm!.hunger = ARM.bite;
+  bite.king.intent = 'rest';
+  bite.king.tired = 1;
+  const torso0 = bite.hero.parts.torso.hp;
+  drainBattleEvents(bite);
+  battleAct(bite, 'breathe');
+  const bev = drainBattleEvents(bite);
+  assert.ok(bev.some((e) => e.t === 'call' && e.text === '굶주린 오른팔이 몸통을 갉아먹는다'));
+  assert.ok(bite.hero.parts.torso.hp < torso0, '몸통이 깎인다');
+
+  // 같은 시드는 같은 싸움, 자동 플레이에서 분사를 쓴다
+  const m1 = battlePlayOut(91, tellPolicy, { fighter: 'protagonist' });
+  const m2 = battlePlayOut(91, tellPolicy, { fighter: 'protagonist' });
+  assert.deepEqual(m1.b.log, m2.b.log, '남자 주인공 판도 같은 시드는 같은 기록');
+  const used = [1, 2, 3, 4, 5, 6].some((sd) => battlePlayOut(sd, tellPolicy, { fighter: 'protagonist' }).b.log.some((l) => l.includes('점토')));
+  assert.ok(used, '자동 플레이에서 오른팔을 쓴다');
+}
+// ───────── 마을 싸움 → 대치 전투 (combat/duel.ts, docs/combat.md "마을에서 넘어오는 대치 전투") ─────────
+{
+  const keep = {
+    body: JSON.parse(JSON.stringify(P.body)), inv: JSON.parse(JSON.stringify(P.inv)), arm: P.arm, stamina: P.stamina, stress: P.stress,
+    affl: P.affl, bracelet: P.bracelet, wand: P.wand, x: P.x, y: P.y, form: P.form, foes: G.foes.slice(), dead: G.forestKingDeadDay,
+  };
+  const king = makeForestKing();
+  // 누구를 넘기나: 숲의 왕 일대일만
+  assert.equal(duelTarget([king]), king);
+  assert.equal(duelTarget([{ ...king, forestKing: false }]), null, '다른 적은 아직 지도 전투');
+  assert.equal(duelTarget([king, { ...king }]), null, '여럿이면 지도 전투');
+  P.form = 'twisted';
+  assert.equal(duelTarget([king]), null, '뒤틀린 몸이면 지도 전투');
+  P.form = keep.form;
+
+  // 세계의 몸·물건을 대치 전투 옵션으로
+  for (const n of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body[n].hp = P.body[n].max;
+  for (const n of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as const) P.body.trans[n] = false;
+  P.body.왼다리.hp = 3;
+  P.arm = null;
+  P.stamina = 40;
+  P.stress = 30;
+  P.bracelet = 1;
+  P.wand = 0;
+  P.inv = P.inv.filter((it) => it.id !== 'cloth' && it.id !== 'meat');
+  addItem(P.inv, 'cloth', 2);
+  addItem(P.inv, 'meat', 1);
+  const { battle: o, start } = duelOptions();
+  assert.deepEqual(o.body!.torso, { hp: P.body.몸통.max * 2, max: P.body.몸통.max * 2 }, '머리·몸통·팔은 두 배로');
+  assert.deepEqual(o.body!.legs, { hp: 3 + P.body.오른다리.hp, max: P.body.왼다리.max + P.body.오른다리.max }, '두 다리는 합친다');
+  assert.equal(o.armHunger, null, '친구 팔이 없으면 오른팔이 없다');
+  assert.ok(o.extraSkills!.includes('bracelet'), '가진 팔찌를 쓸 수 있다');
+  const b = newBattle(o);
+  assert.equal(b.arm, null);
+  assert.ok(!battleActions(b, 'hero').some((a) => ARM_SKILLS.has(a.id)), '오른팔 기술이 메뉴에 없다');
+  assert.ok(battleActions(b, 'hero').some((a) => a.id === 'bracelet'), '팔찌가 메뉴에 있다');
+  assert.equal(b.hero.bandage, 2, '천 2장이 지혈 2번');
+  assert.ok(b.hero.food >= 1, '고기를 먹이로 던진다');
+  assert.equal(b.hero.stamina, 40);
+  assert.equal(b.hero.stress, 30);
+  // 오른팔 자리에 친구가 묶여 있으면 오른팔 기술을 쓰고, 굶주림을 들고 들어간다
+  P.arm = { name: '친구', hunger: 24 };
+  P.body.오른팔.hp = 0;
+  const keepGender = P.gender;
+  P.gender = 'M';
+  const withArm = duelOptions();
+  assert.equal(withArm.battle.armHunger, 24);
+  assert.equal(withArm.battle.body!.rarm!.hp, P.body.오른팔.max * 2, '친구 팔은 성한 팔로 싸운다');
+  const ba = newBattle(withArm.battle);
+  assert.deepEqual(ba.arm, { hunger: 24 });
+  assert.equal(withArm.battle.fighter, 'protagonist', '남자 주인공은 봉과 분사');
+  // 자유 시작의 여자 주인공은 칼(예전 여주인공 그림)로 싸우고, 묶인 친구가 있으면 분사를 더한다
+  P.gender = 'F';
+  const her = duelOptions();
+  assert.ok(her.heroine && her.battle.fighter === 'hero');
+  const hb = newBattle(her.battle);
+  assert.deepEqual(hb.arm, { hunger: 24 }, '여자 주인공도 친구 팔의 굶주림을 들고 간다');
+  assert.ok(battleActions(hb, 'hero').some((a) => a.id === 'jetShot') && battleActions(hb, 'hero').some((a) => a.id === 'slash'), '칼과 분사를 함께 쓴다');
+  P.gender = keepGender;
+
+  // 끝난 판을 세계로: 몸통 반, 왼팔 잃음, 다리 2 깎임, 오른팔(친구)은 그대로, 쓴 물건 빠짐
+  ba.hero.parts.torso.hp = 9;
+  ba.hero.parts.larm.hp = 0;
+  ba.hero.parts.legs.hp -= 2;
+  ba.hero.parts.rarm.hp = 1;
+  ba.hero.bandage = 1;
+  ba.hero.food = withArm.start.food - 1;
+  ba.hero.bracelet = 0;
+  ba.hero.stamina = 25;
+  ba.hero.stress = 50;
+  ba.arm!.hunger = 48;
+  ba.over = 'calm';
+  const leftBefore = P.body.왼다리.hp;
+  const rightBefore = P.body.오른다리.hp;
+  G.foes = [...G.foes, king];
+  applyDuel(ba, king, withArm.start);
+  assert.equal(P.body.몸통.hp, 5, '몸통 9 → 세계 5 (반올림 위로)');
+  assert.equal(P.body.왼팔.hp, 0, '0이 된 팔은 잃는다');
+  assert.equal(P.body.오른팔.hp, 0, '친구 팔의 피해는 살에 돌려주지 않는다');
+  assert.equal(leftBefore + rightBefore - P.body.왼다리.hp - P.body.오른다리.hp, 2, '다리 피해 2');
+  assert.equal(P.body.왼다리.hp, leftBefore, '성한 다리부터 깎인다');
+  assert.equal(countItem(P.inv, 'cloth'), 1, '쓴 천이 빠진다');
+  assert.equal(countItem(P.inv, 'meat'), 0, '던진 고기가 빠진다');
+  assert.equal(P.bracelet, 0, '쓴 팔찌가 빠진다');
+  assert.equal(P.stamina, 25);
+  assert.equal(P.stress, 30 + 20, '긴장은 오른 만큼');
+  assert.equal(P.arm!.hunger, 48, '오른팔 굶주림을 들고 나온다');
+  assert.ok(G.foes.includes(king) && !king.provoked && king.sleep >= 60, '달래면 숲의 왕이 남아 물러난다');
+
+  // 달아나면 숲의 왕에게서 멀어진다
+  P.x = FOREST_KING_ANCHOR[0];
+  P.y = FOREST_KING_ANCHOR[1] + 1;
+  const fled = newBattle(duelOptions().battle);
+  fled.over = 'fled';
+  applyDuel(fled, king, duelOptions().start);
+  assert.ok(Math.max(Math.abs(P.x - king.x), Math.abs(P.y - king.y)) > 1, '달아나면 숲의 왕에게서 떨어진다');
+
+  // 이기면 숲의 왕의 핵, 쓰러진 날, 지도에서 사라짐
+  const cores = countItem(P.inv, FOREST_KING_CORE);
+  const won = newBattle(duelOptions().battle);
+  won.over = 'win';
+  applyDuel(won, king, duelOptions().start);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1);
+  assert.equal(G.forestKingDeadDay, dayOf());
+  assert.ok(!G.foes.includes(king));
+
+  Object.assign(P, { arm: keep.arm, stamina: keep.stamina, stress: keep.stress, affl: keep.affl, bracelet: keep.bracelet, wand: keep.wand, x: keep.x, y: keep.y, form: keep.form });
+  P.body = keep.body;
+  P.inv = keep.inv;
+  G.foes = keep.foes;
+  G.forestKingDeadDay = keep.dead;
+}
+
+// ───────── 곰·도적 대치 전투 (battle/foes.ts, combat/duel.ts 2단계) ─────────
+{
+  // 엔진: 적마다 이름·부위·능력치가 다르다
+  const bearB = newBattle({ seed: 5, foe: 'bear' });
+  assert.equal(bearB.king.name, '곰');
+  assert.equal(bearB.king.parts.larm.name, '왼 앞발');
+  assert.equal(bearB.foe.stats.speed, FOES.bear.stats.speed);
+  const banditB = newBattle({ seed: 5, foe: 'bandit' });
+  assert.equal(banditB.king.name, '도적');
+  assert.equal(newBattle({ seed: 5 }).king.name, '숲의 왕', '생략하면 숲의 왕');
+  assert.equal(newBattle({ seed: 5, foe: 'nope' }).king.name, '숲의 왕', '모르는 적이면 숲의 왕');
+  // 도적은 먹이 투척을 받지 않는다. 항복은 성향과 체력으로 판정한다.
+  const feedB = battleActions(banditB, 'hero').find((a) => a.id === 'feed')!;
+  assert.ok(!feedB.ok && feedB.why === '먹이로 달랠 상대가 아니다');
+  battleAct(banditB, 'talk');
+  assert.equal(banditB.over, null, '이 시드에서 성한 도적은 설득을 거절한다');
+  assert.ok(banditB.log.some((l) => l.includes('설득이 통하지 않았다')));
+  const giveUp = newBattle({ seed: 6, foe: 'bandit' });
+  giveUp.king.parts.torso.hp = giveUp.king.parts.torso.max / 2;
+  battleAct(giveUp, 'talk');
+  assert.equal(giveUp.over, 'calm', '체력 절반 이하이고 기본 자기보호가 65인 도적은 항복한다');
+  // 도적은 날래서 처음부터 한 라운드에 두 번 움직인다. 곰은 성나기 전엔 한 번
+  const countKingTurns = (foe: string) => {
+    const b = newBattle({ seed: 17, foe, stamina: 100 });
+    const ev = drainBattleEvents(b);
+    for (let i = 0; i < 12 && !b.over && b.round < 4; i++) {
+      battleAct(b, 'guard');
+      ev.push(...drainBattleEvents(b));
+    }
+    const per: number[] = [];
+    for (const e of ev) {
+      if (e.t === 'round') per.push(0);
+      else if (e.t === 'turn' && e.who === 'king' && per.length) per[per.length - 1]++;
+    }
+    return per.slice(0, 3);
+  };
+  assert.deepEqual(countKingTurns('bandit'), [2, 2, 2], '도적은 라운드마다 두 번');
+  assert.deepEqual(countKingTurns('bear'), [1, 1, 1], '곰은 성나기 전엔 한 번');
+  // 곰의 물어뜯기·도적의 내려베기는 물러서면 헛치고 틈이 난다 (숲의 왕 내려찍기와 같은 읽기)
+  for (const [foe, move, whiff] of [['bear', 'bite', '이빨이 허공을 문다.'], ['bandit', 'chop', '칼이 빈 바닥을 찍는다.']] as const) {
+    const b = newBattle({ seed: 3, foe, dist: 0 });
+    b.dist = 1;
+    b.king.intent = move;
+    b.king.intentHidden = false;
+    b.order = ['hero', 'king'];
+    battleAct(b, 'guard');
+    assert.ok(b.log.includes(whiff), `${foe}: 떨어져 있으면 ${move}가 빈 데를 친다`);
+  }
+  // 곰의 들이받기는 멀리서 단숨에 붙는다
+  const charge = newBattle({ seed: 3, foe: 'bear', dist: 2 });
+  charge.dist = 2;
+  charge.king.intent = 'charge';
+  charge.order = ['hero', 'king'];
+  battleAct(charge, 'guard');
+  assert.ok(charge.log.includes('곰이 땅을 박차고 들이받는다.') && charge.dist === 0, '들이받기는 붙음으로 끝난다');
+  // 같은 시드는 같은 싸움
+  for (const foe of ['bear', 'bandit']) {
+    assert.deepEqual(battlePlayOut(33, tellPolicy, { foe }).b.log, battlePlayOut(33, tellPolicy, { foe }).b.log, `${foe}: 같은 시드는 같은 기록`);
+  }
+  // 난이도: 숲의 왕보다 쉽고, 아무렇게나 누르면 진다
+  const N2 = 400;
+  const rate = (foe: string, policy: typeof tellPolicy) => winRates(policy, N2, { foe, fighter: 'protagonist' }).count.win / N2;
+  const bearTell = rate('bear', tellPolicy);
+  const banditTell = rate('bandit', tellPolicy);
+  assert.ok(bearTell > 0.7 && bearTell < 0.95, `곰 예고 읽기 승률 ${bearTell}`);
+  assert.ok(banditTell > 0.8 && banditTell < 0.99, `도적 예고 읽기 승률 ${banditTell}`);
+  assert.ok(rate('bear', battleRandom) < 0.2 && rate('bandit', battleRandom) < 0.25, '아무렇게나 누르면 대개 진다');
+
+  // 세계: 누구를 넘기나
+  const keep = { foes: G.foes.slice(), x: P.x, y: P.y, money: G.money, inv: JSON.parse(JSON.stringify(P.inv)), body: JSON.parse(JSON.stringify(P.body)), stress: P.stress, stamina: P.stamina };
+  const bear = makeBear(P.x + 1, P.y);
+  const mkBandit = (x: number, y: number) => {
+    const r = { kind: 'bandit' as const, name: '도적', x, y, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0] as [number, number], desc: '시험 도적' };
+    attachBanditLife(r);
+    return r;
+  };
+  const bandit = mkBandit(P.x + 1, P.y);
+  assert.equal(duelTarget([bear]), bear, '곰 일대일은 대치 전투');
+  assert.equal(duelTarget([bandit]), bandit, '도적 일대일은 대치 전투');
+  const wb = { ...bandit, kind: 'wandbandit' as const, charges: 2 };
+  assert.equal(duelTarget([wb]), wb, '지팡이 도적도 대치 전투');
+  assert.equal(duelOptions(wb).battle.foe, 'wandBandit');
+  assert.equal(duelOptions(wb).battle.foeCharges, 2, '쓰고 남은 번개를 들고 온다');
+  // 같은 편이 더 붙으면 적 무리로 함께 대치 전투에 선다 (넷까지, 숲의 왕은 늘 혼자)
+  const bear2 = makeBear(P.x + 2, P.y);
+  assert.equal(duelTarget([bear], { enemies: [bear, bear2], allies: [] }), bear, '같은 편이 더 붙으면 적 무리로 대치 전투');
+  assert.deepEqual(duelPack(bear, { enemies: [bear, bear2] }), [bear2], '뒤에 붙은 곰은 2번 칸');
+  assert.equal(duelTarget([bear], { enemies: [bear, bear2, makeBear(P.x + 3, P.y), makeBear(P.x + 4, P.y), makeBear(P.x + 5, P.y)], allies: [] }), null, '다섯이면 지도 전투');
+  assert.equal(duelTarget([bear], { enemies: [bear, { ...bear, kind: 'beast' }], allies: [] }), null, '넘기지 못하는 적이 섞이면 지도 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), bandit, '우리 편이 한 사람이면 동료로 함께 대치 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0], G.npcs[1]] }), null, '우리 편이 둘 이상이면 지도 전투');
+  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [makeBear(P.x + 3, P.y)] }), null, '짐승 동료는 아직 지도 전투');
+  assert.equal(duelAlly({ allies: [G.npcs[0]] }), G.npcs[0]);
+  assert.equal(duelAlly({ allies: [] }), null);
+  assert.equal(duelOptions(bear).battle.foe, 'bear');
+  assert.equal(duelOptions(bandit).battle.foe, 'bandit');
+
+  // 실제로 싸움이 나면: 둘레에 아무도 없는 바위고원에서 곰과 마주친다
+  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.y = FOREST_KING_ANCHOR[1] + 2;
+  for (const o of G.npcs) if (Math.max(Math.abs(o.x - P.x), Math.abs(o.y - P.y)) <= 12) {
+    o.x = o.home.door[0];
+    o.y = o.home.door[1];
+    o.path = [];
+  }
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((o, _w, done) => {
+    cap.opts = o;
+    cap.done = done;
+    return { destroy() {} };
+  });
+  const lone = makeBear(P.x + 1, P.y);
+  G.foes = [lone];
+  const sides = combatSides([lone]);
+  assert.deepEqual([sides.enemies.length, sides.allies.length], [1, 0], '둘레에 끼어들 이가 없다');
+  startCombat([lone], '발견');
+  assert.ok(!CB && duelOpen() && cap.opts?.foe === 'bear', '혼자 덤빈 곰과는 대치 전투');
+  const meat0 = countItem(P.inv, 'meat');
+  const hide0 = countItem(P.inv, 'hide');
+  const money0 = G.money;
+  const wonBear = newBattle(cap.opts!);
+  wonBear.over = 'win';
+  cap.done!(wonBear);
+  assert.ok(!duelOpen() && !G.foes.includes(lone), '이기면 곰이 지도에서 사라진다');
+  assert.deepEqual([countItem(P.inv, 'meat') - meat0, countItem(P.inv, 'hide') - hide0, G.money - money0], [2, 1, 2], '지도 전투와 같은 곰 전리품');
+  // 곰이 둘이면 둘 다 맞은편 무리로 대치 전투에 선다 (적 무리 3단계). 둘 다 쓰러뜨리면 둘의 전리품
+  const pair = [makeBear(P.x + 1, P.y), makeBear(P.x + 2, P.y)];
+  G.foes = [...pair];
+  startCombat([pair[0]], '발견');
+  assert.ok(!CB && duelOpen(), '곰이 둘이면 적 무리로 대치 전투');
+  assert.deepEqual(cap.opts?.pack?.map((p) => p.foe), ['bear'], '뒤에 붙은 곰이 2번 칸');
+  const meatPair = countItem(P.inv, 'meat');
+  const wonPair = newBattle(cap.opts!);
+  wonPair.pack[0].out = wonPair.pack[1].out = 'win';
+  wonPair.over = 'win';
+  cap.done!(wonPair);
+  assert.ok(!duelOpen() && pair.every((f) => !G.foes.includes(f)), '곰 둘이 지도에서 사라진다');
+  assert.equal(countItem(P.inv, 'meat') - meatPair, 4, '곰 둘의 고기');
+  // 먹이를 받은 곰은 물러난다
+  const fedBear = makeBear(P.x + 1, P.y);
+  G.foes = [fedBear];
+  const fedB = newBattle(duelOptions(fedBear).battle);
+  fedB.over = 'calm';
+  applyDuel(fedB, fedBear, duelOptions(fedBear).start);
+  assert.ok(fedBear.fleeing && (fedBear.calmUntil ?? 0) > G.mins && !fedBear.provoked, '먹이를 받은 곰은 한동안 덤비지 않고 물러난다');
+  // 도적: 이기면 지닌 돈, 항복하면 길 밖으로, 힘 조절로 쓰러뜨리면 생포 처분 창
+  const robber = mkBandit(P.x + 1, P.y);
+  G.foes = [robber];
+  const m1 = G.money;
+  const wonBandit = newBattle(duelOptions(robber).battle);
+  wonBandit.over = 'win';
+  applyDuel(wonBandit, robber, duelOptions(robber).start);
+  assert.ok(G.money - m1 >= 10 && G.money - m1 < 30 && !G.foes.includes(robber), '도적이 지닌 돈 10~29닢');
+  const quitter = mkBandit(P.x + 1, P.y);
+  G.foes = [quitter];
+  const quitB = newBattle(duelOptions(quitter).battle);
+  quitB.over = 'calm';
+  applyDuel(quitB, quitter, duelOptions(quitter).start);
+  assert.ok(quitter.fleeing && G.foes.includes(quitter), '항복한 도적은 달아난다');
+  const sleeper = mkBandit(P.x + 1, P.y);
+  G.foes = [sleeper];
+  startCombat([sleeper], '선제공격');
+  assert.ok(duelOpen() && cap.opts?.foe === 'bandit', '혼자 덤빈 도적과는 대치 전투');
+  const subB = newBattle(cap.opts!);
+  subB.over = 'subdued';
+  cap.done!(subB);
+  assert.ok(dialogOpen(), '쓰러뜨린 도적을 어떻게 할지 묻는다');
+  drainDialog('3'); // ③ 그대로 두고 떠나기
+  assert.ok(G.foes.includes(sleeper) && sleeper.sleep >= 40, '두고 떠나면 도적이 잠든 채 남는다');
+
+  // 동료 합류 (3단계): 8칸 안 우리 편이 한 사람이면 2번 칸에 선다
+  const guard = G.npcs.find((n) => n.job === '경비병')!;
+  Object.assign(guard, { age: 20, item: undefined, mat: '화강암' });
+  assert.equal(allyFighterKey(guard), 'guard', '경비병은 경비병 싸움꾼');
+  assert.equal(allyFighterKey({ ...guard, job: '대장장이', age: 20, item: undefined, mat: '화강암' }), 'blacksmith');
+  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 80, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
+  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 20, item: undefined, mat: '화강암' }), 'farmer', '농부는 괭이를 든 농부 싸움꾼');
+  assert.equal(castFor('farmer', 'M', 1)?.job, 'farmer', '농부 출연진 그림이 있다');
+  const gBody0 = JSON.parse(JSON.stringify(guard.body));
+
+  guard.x = P.x - 2;
+  guard.y = P.y;
+  guard.path = [];
+  const helped = mkBandit(P.x + 1, P.y);
+  G.foes = [helped];
+  const hs = combatSides([helped]);
+  assert.deepEqual([hs.enemies.length, hs.allies.length, hs.allies[0]], [1, 1, guard], '곁의 경비병이 우리 편으로 선다');
+  startCombat([helped], '발견');
+  assert.ok(!CB && duelOpen(), '경비병 하나가 곁에 있으면 함께 대치 전투');
+  assert.equal(cap.opts?.ally, 'guard');
+  assert.equal(cap.opts?.allyName, who(guard));
+  assert.equal(cap.opts?.allyBody?.torso?.max, guard.body['몸통'].max * 2, '동료 몸도 세계 몸 그대로');
+  const allyB = newBattle(cap.opts!);
+  assert.ok(allyB.ally && allyB.ally.parts.torso.max === guard.body['몸통'].max * 2, '엔진이 동료 몸을 받는다');
+  // 동료가 다쳐서 이기면 다친 몸이 마을로 돌아간다
+  allyB.ally!.parts.torso.hp = 2;
+  allyB.ally!.parts.legs.hp = allyB.ally!.parts.legs.max - 3;
+  allyB.over = 'win';
+  cap.done!(allyB);
+  assert.ok(!duelOpen() && G.npcs.includes(guard), '버틴 동료는 산다');
+  assert.equal(guard.body['몸통'].hp, 1, '동료 몸통 피해가 남는다');
+  const legSum = (b: typeof guard.body) => b['왼다리'].hp + b['오른다리'].hp;
+  assert.equal(legSum(gBody0) - legSum(guard.body), 3, '동료 다리 피해가 남는다');
+  // 동료가 문턱에서 쓰러지면 죽는다 (지도 전투에서 문턱을 넘은 것과 같다)
+  const doomed = mkBandit(P.x + 1, P.y);
+  G.foes = [doomed];
+  const deadB = newBattle(duelOptions(doomed, guard).battle);
+  deadB.ally!.down = true;
+  deadB.over = 'win';
+  applyDuel(deadB, doomed, duelOptions(doomed, guard).start, guard);
+  assert.ok(!G.npcs.includes(guard), '쓰러진 동료는 숨이 멎는다');
+  assert.ok(logLines.some((l) => l.t.includes('도적에게 당해 숨이 멎었다')), '동료가 죽은 것을 본다');
+
+  // 동료 장비: 팔찌를 찬 헌터는 헌터 기술에 공기포를 더한다. 사흘 이슬은 쓴 만큼 세계에서 준다
+  const kit = G.npcs.find((n) => n.job === '헌터')!;
+  const kit0 = { item: kit.item, dew: kit.dew, age: kit.age, mat: kit.mat };
+  Object.assign(kit, { item: '바람통 팔찌', dew: 1, age: 20, mat: '화강암' });
+  const kitFoe = mkBandit(P.x + 1, P.y);
+  G.foes = [kitFoe];
+  const kitOpt = duelOptions(kitFoe, kit);
+  assert.equal(allyFighterKey(kit), 'braceletMage', '그림은 초상화처럼 팔찌 마법사');
+  assert.equal(kitOpt.battle.ally, 'hunter', '싸움은 헌터 직업 그대로');
+  const kitB = newBattle(kitOpt.battle);
+  kitB.dist = 0;
+  kitB.order = ['ally', 'hero', 'king'];
+  const kitActs = battleActions(kitB, 'ally');
+  // 2번 칸이라 칼은 닿지 않는다. 헌터 동료도 팔찌가 있으면 뒤에서 공기포를 쏜다
+  assert.ok(kitActs.some((a) => a.id === 'slash') && ['bracelet', 'dew'].every((id) => kitActs.some((a) => a.id === id && a.ok)), '헌터 칼에 팔찌·이슬을 더한다');
+  assert.equal(kitB.ally!.bracelet, FIGHTER_PROFILES.braceletMage.items.bracelet, '팔찌 공기포 수');
+  const pdew0 = G.pdew;
+  battleAct(kitB, 'dew', 'torso');
+  assert.equal(kitB.allyRelics?.dew, 0, '동료가 이슬 하나를 쓴다');
+  assert.ok(!battleActions(kitB, 'ally').find((a) => a.id === 'dew')?.ok, '다 쓴 이슬은 못 고른다');
+  kitB.over = 'win';
+  applyDuel(kitB, kitFoe, kitOpt.start, kit);
+  assert.equal(kit.dew, 0, '쓴 이슬이 세계에서 준다');
+  assert.equal(G.pdew, pdew0, '주인공 이슬은 그대로');
+  assert.equal(kit.item, '바람통 팔찌', '마을 사람 팔찌는 닳지 않는다 (지도 전투와 같다)');
+  // 팔을 잃은 동료: 다 잃으면 물어뜯고 크게 못 휘두른다. 활은 두 손이 있어야 당긴다
+  const armless = newBattle({ seed: 3, foe: 'bandit', dist: 0, ally: 'hunter', allyExtraSkills: ['bracelet'], allyItems: { bracelet: 2 } });
+  armless.ally!.parts.larm.hp = armless.ally!.parts.rarm.hp = 0;
+  const armlessActs = battleActions(armless, 'ally');
+  assert.equal(armlessActs.find((a) => a.id === 'slash')?.name, '물어뜯기', '팔이 없으면 물어뜯는다');
+  assert.ok(!armlessActs.some((a) => a.id === 'cleave'), '팔이 없으면 내려베기가 없다');
+  assert.ok(!armlessActs.find((a) => a.id === 'bracelet')?.ok, '팔이 없으면 팔찌도 못 쓴다');
+  const oneArm = newBattle({ seed: 3, foe: 'bandit', dist: 1, ally: 'forestHunter' });
+  oneArm.ally!.parts.larm.hp = 0;
+  assert.ok(!battleActions(oneArm, 'ally').find((a) => a.id === 'bow')?.ok, '한 팔로는 활을 못 당긴다');
+  assert.ok(battleActions(newBattle({ seed: 3, foe: 'bandit', dist: 1, ally: 'forestHunter' }), 'ally').find((a) => a.id === 'bow')?.ok, '두 팔이면 활을 쏜다');
+  Object.assign(kit, kit0);
+  // 돌손 강꾼 동료: 세계의 굳은 왼팔을 들고 와서, 그 팔은 맞아도 다치지 않고 무기를 쥐지 못한다
+  const river = G.npcs.find((n) => n !== kit && n.job !== '헌터' && n.job !== '아이' && G.npcs.includes(n))!;
+  const river0 = { job: river.job, item: river.item, dew: river.dew, age: river.age, mat: river.mat, trans: river.body.trans };
+  Object.assign(river, { job: '강꾼', item: undefined, dew: 0, age: 20, mat: '화강암' });
+  river.body.trans = { 왼팔: true };
+  const riverOpt = duelOptions(kitFoe, river).battle;
+  assert.equal(riverOpt.ally, 'riverWorker');
+  assert.deepEqual(riverOpt.allyStoneArms, ['larm'], '돌손은 왼팔');
+  let blocked = false;
+  for (let seed = 1; seed <= 200 && !blocked; seed++) {
+    const rb = newBattle({ ...riverOpt, seed, foe: 'forestKing', dist: 0, stamina: 100, body: undefined });
+    const larm0 = rb.ally!.parts.larm.hp;
+    for (let i = 0; i < 80 && !rb.over; i++) battleAct(rb, 'guard');
+    blocked = rb.events.some((e) => e.t === 'call' && e.text.includes('굳은 왼팔이 막아냈다'));
+    assert.equal(rb.ally!.parts.larm.hp, larm0, '굳은 팔은 다치지 않는다');
+  }
+  assert.ok(blocked, '숲의 왕의 공격을 돌손이 막아내는 판이 있다');
+  Object.assign(river, { job: river0.job, item: river0.item, dew: river0.dew, age: river0.age, mat: river0.mat });
+  river.body.trans = river0.trans;
+  setDuelView(null);
+
+  // ── 적 무리 (다키스트 던전식): 적이 여럿이면 1번 칸부터 서고, 뒤 칸은 한 걸음씩 멀다 ──
+  {
+    const pk = newBattle({ seed: 21, foe: 'bandit', pack: [{ foe: 'bandit' }], dist: 0 });
+    assert.equal(pk.pack.length, 2, '도적 둘이 선다');
+    assert.deepEqual([battleFoeDist(pk, 0), battleFoeDist(pk, 1)], [0, 1], '뒤 칸 도적은 한 걸음 더 멀다');
+    pk.order = ['hero', 'king', 'king1'];
+    battleTarget(pk, 1);
+    assert.equal(pk.king, pk.pack[1].king, '고른 적을 가리킨다');
+    assert.ok(!battleActions(pk, 'hero').find((a) => a.id === 'slash')?.ok, '뒤 칸 적에게는 칼이 닿지 않는다');
+    battleTarget(pk, 0);
+    assert.ok(battleActions(pk, 'hero').find((a) => a.id === 'slash')?.ok, '앞 칸 적은 벤다');
+    // 앞 적이 쓰러져도 판은 이어지고, 뒤 적이 앞으로 선다
+    pk.pack[0].king.parts.torso.hp = 1;
+    pk.pack[0].king.parts.torso.armor = 0;
+    for (let i = 0; i < 30 && !pk.pack[0].out && !pk.over; i++) {
+      if (battleActor(pk) === 'hero') battleAct(pk, 'slash', 'torso', 0);
+      else battleAct(pk, 'guard');
+    }
+    assert.equal(pk.pack[0].out, 'win', '앞 도적이 쓰러진다');
+    assert.equal(pk.over, null, '남은 도적이 있으면 판이 이어진다');
+    assert.deepEqual(battleStanding(pk), [1]);
+    assert.equal(battleFoeDist(pk, 1), pk.dist, '남은 도적이 맨 앞 거리에 선다');
+    assert.ok(!pk.order.includes('king'), '쓰러진 적은 차례가 없다');
+    assert.equal(pk.target, 1, '노리던 적이 빠지면 곧바로 남은 적을 노린다');
+    pk.pack[1].king.parts.torso.hp = 1;
+    pk.pack[1].king.parts.torso.armor = 0;
+    for (let i = 0; i < 40 && !pk.over; i++) {
+      if (battleActor(pk) === 'hero' && pk.dist === 0) battleAct(pk, 'slash', 'torso');
+      else if (battleActor(pk) === 'hero') battleAct(pk, 'advance');
+      else battleAct(pk, 'guard');
+    }
+    assert.equal(pk.over, 'win', '모두 쓰러지면 이긴다');
+    // 뒤 칸 적의 행동에는 칸 번호가 붙고, 같은 시드는 같은 기록
+    const packRun = () => battlePlayOut(33, tellPolicy, { foe: 'bandit', pack: [{ foe: 'bandit' }, { foe: 'bandit' }] }).b;
+    const r1 = packRun();
+    assert.ok(r1.over, '도적 셋과의 판이 끝난다');
+    assert.deepEqual(r1.log, packRun().log, '같은 시드 같은 기록');
+    assert.ok(r1.pack.every((p, i) => i === 0 || p.out !== undefined), '무리 상태가 남는다');
+  }
+
+  // ── 지팡이 도적·독사·큰사슴 (4단계) ──
+  // 엔진: 번개는 들고 온 만큼만 쏘고, 다하면 고르지 않는다
+  const wbB = newBattle({ seed: 8, foe: 'wandBandit', foeCharges: 1, dist: 2 });
+  assert.equal(wbB.king.charges, 1);
+  assert.equal(newBattle({ seed: 8, foe: 'wandBandit' }).king.charges, 3, '기본 번개 세 번');
+  wbB.king.intent = 'bolt';
+  wbB.king.intentHidden = false;
+  wbB.order = ['hero', 'king'];
+  battleAct(wbB, 'guard');
+  assert.ok(wbB.log.some((l) => l.includes('번개가 뻗어 온다')) && wbB.king.charges === 0, '번개를 쏘면 하나 준다');
+  for (let i = 0; i < 20 && !wbB.over; i++) {
+    assert.notEqual(wbB.king.intent, 'bolt', '번개가 다하면 번개를 고르지 않는다');
+    battleAct(wbB, 'guard');
+  }
+  // 독사: 물리면 독이 남아 내 차례마다 몸통이 상하고, 천으로 동여매면 짜낸다
+  const snB = newBattle({ seed: 4, foe: 'snake', dist: 0, items: { bandage: 2 } });
+  snB.hero.poison = 2;
+  snB.order = ['hero', 'king'];
+  snB.king.intent = 'slither';
+  drainBattleEvents(snB);
+  battleAct(snB, 'guard');
+  assert.ok(snB.hero.poison === 1 && drainBattleEvents(snB).some((e) => e.t === 'hit' && e.who === 'hero' && e.part === 'torso' && e.dmg === 1), '독이 돌면 내 차례에 몸통이 1 상한다');
+  assert.ok(battleActions(snB, 'hero').find((a) => a.id === 'bandage')?.ok, '독이 들면 천을 쓸 수 있다');
+  if (snB.order[0] === 'hero' && !snB.over) {
+    battleAct(snB, 'bandage');
+    assert.ok(drainBattleEvents(snB).some((e) => e.t === 'call' && e.text === '독을 짜냈다'), '천으로 독을 짜낸다');
+  }
+  const fangB = newBattle({ seed: 2, foe: 'snake', dist: 0 });
+  for (let i = 0; i < 30 && !fangB.hero.poison && !fangB.over; i++) {
+    fangB.king.intent = 'fangs';
+    fangB.order = ['hero', 'king'];
+    battleAct(fangB, 'guard');
+  }
+  assert.ok(fangB.log.some((l) => l.includes('독사가 튀어 올라 문다')) && fangB.hero.poison > 0, '독니에 물리면 독이 든다');
+  // 짐승은 크게 다치면 달아난다 (꼬리·뒷다리를 부수면 못 달아난다)
+  const mooseB = newBattle({ seed: 9, foe: 'moose', dist: 0 });
+  mooseB.king.intent = 'runoff';
+  mooseB.order = ['hero', 'king'];
+  battleAct(mooseB, 'guard');
+  assert.equal(mooseB.over, 'calm', '큰사슴이 달아나면 싸움이 끝난다');
+  assert.ok(mooseB.log.includes(FOES.moose.texts.runOff!));
+  const lame = newBattle({ seed: 9, foe: 'moose', dist: 0 });
+  lame.king.parts.legs.hp = 0;
+  lame.king.parts.torso.hp = 3;
+  for (let i = 0; i < 15 && !lame.over; i++) {
+    assert.notEqual(lame.king.intent, 'runoff', '뒷다리가 꺾이면 달아나지 못한다');
+    battleAct(lame, 'guard');
+  }
+  // 뿔은 물러서면 헛친다
+  const antB = newBattle({ seed: 3, foe: 'moose', dist: 0 });
+  antB.dist = 1;
+  antB.king.intent = 'antler';
+  antB.king.intentHidden = false;
+  antB.order = ['hero', 'king'];
+  battleAct(antB, 'guard');
+  assert.ok(antB.log.includes('뿔이 덤불을 헤집는다.'), '떨어져 있으면 뿔이 빈 데를 친다');
+  for (const foe of ['wandBandit', 'snake', 'moose']) {
+    assert.deepEqual(battlePlayOut(33, tellPolicy, { foe }).b.log, battlePlayOut(33, tellPolicy, { foe }).b.log, `${foe}: 같은 시드는 같은 기록`);
+  }
+  const wbTell = rate('wandBandit', tellPolicy);
+  assert.ok(wbTell > 0.75 && wbTell < 0.95, `지팡이 도적 예고 읽기 승률 ${wbTell}`);
+  const lostTo = (foe: string) => winRates(tellPolicy, N2, { foe, fighter: 'protagonist' }).count.lose / N2;
+  assert.ok(lostTo('snake') < 0.05 && lostTo('moose') < 0.05, '독사·큰사슴은 예고를 읽으면 좀처럼 지지 않는다');
+
+  // 세계: 누구를 넘기나와 결과
+  const snake = makeSnake(P.x + 1, P.y);
+  const moose = makeMoose(P.x + 1, P.y);
+  const wand = wandBandit(P.x + 1, P.y);
+  assert.equal(duelTarget([snake]), snake, '독사 일대일은 대치 전투');
+  assert.equal(duelTarget([moose]), moose, '큰사슴 일대일은 대치 전투');
+  assert.equal(duelTarget([wand]), wand, '지팡이 도적 일대일은 대치 전투');
+  // 독사를 잡으면 지도 전투와 같이 2닢
+  G.foes = [snake];
+  const mSn = G.money;
+  const snWin = newBattle(duelOptions(snake).battle);
+  snWin.over = 'win';
+  applyDuel(snWin, snake, duelOptions(snake).start);
+  assert.ok(!G.foes.includes(snake) && G.money - mSn === 2, '독사 전리품 2닢');
+  // 큰사슴: 잡으면 고기 1·2닢, 달아나면 한동안 덤비지 않는다
+  G.foes = [moose];
+  const meatM = countItem(P.inv, 'meat');
+  const mMo = G.money;
+  const moWin = newBattle(duelOptions(moose).battle);
+  moWin.over = 'win';
+  applyDuel(moWin, moose, duelOptions(moose).start);
+  assert.deepEqual([countItem(P.inv, 'meat') - meatM, G.money - mMo], [1, 2], '큰사슴 전리품');
+  const runner = makeMoose(P.x + 1, P.y);
+  G.foes = [runner];
+  const runB = newBattle(duelOptions(runner).battle);
+  runB.over = 'calm';
+  applyDuel(runB, runner, duelOptions(runner).start);
+  assert.ok(runner.fleeing && (runner.calmUntil ?? 0) > G.mins && G.foes.includes(runner), '달아난 큰사슴은 남지만 덤비지 않는다');
+  assert.ok(logLines.at(-1)?.t.includes('덤불을 뚫고 달아난다'));
+  // 지팡이 도적: 번개를 쓴 만큼 줄고, 이기면 남은 번개째 지팡이를 챙긴다
+  G.foes = [wand];
+  const wand0 = P.wand || 0;
+  const wbWin = newBattle(duelOptions(wand).battle);
+  wbWin.king.charges = 1;
+  wbWin.over = 'win';
+  applyDuel(wbWin, wand, duelOptions(wand).start);
+  assert.equal((P.wand || 0) - wand0, 1, '남은 번개 1번째 지팡이를 챙긴다');
+  const wandQuit = wandBandit(P.x + 1, P.y);
+  G.foes = [wandQuit];
+  const wqB = newBattle(duelOptions(wandQuit).battle);
+  wqB.king.charges = 0;
+  wqB.over = 'calm';
+  applyDuel(wqB, wandQuit, duelOptions(wandQuit).start);
+  assert.ok(wandQuit.fleeing && wandQuit.charges === 0, '항복한 지팡이 도적은 다 쓴 지팡이를 들고 달아난다');
+  P.wand = wand0;
+
+  // 적 무리 (3단계): 들개 무리·도적 둘이 대치 전투로 넘어가고, 결과는 적마다 세계로 돌아간다
+  const survive = (opts: DuelOptions) => 1 - (winRates(tellPolicy, 300, { fighter: 'protagonist', ...opts }).count.lose ?? 0) / 300;
+  const twoBandits = survive({ foe: 'bandit', pack: [{ foe: 'bandit' }] });
+  const threeDogs = survive({ foe: 'dog', pack: [{ foe: 'dog' }, { foe: 'dog' }] });
+  assert.ok(twoBandits > 0.7 && twoBandits < 0.95, `도적 둘 예고 읽기 생존율 ${twoBandits}`);
+  assert.ok(threeDogs > 0.65 && threeDogs < 0.95, `들개 셋 예고 읽기 생존율 ${threeDogs}`);
+  const dogAt = (x: number): Foe => ({ kind: 'dog', name: '들개', x, y: P.y, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, desc: '' });
+  const [d1, d2, d3] = [dogAt(P.x + 1), dogAt(P.x + 2), dogAt(P.x + 3)];
+  assert.equal(duelTarget([d1, d2, d3], { enemies: [d1, d2, d3], allies: [] }), d1, '들개 무리는 대치 전투');
+  assert.deepEqual(duelPack(d1, { enemies: [d1, d2, d3] }), [d2, d3]);
+  const dogOpt = duelOptions(d1, null, [d2, d3]);
+  assert.deepEqual(dogOpt.battle.pack?.map((p) => p.foe), ['dog', 'dog'], '뒤 칸 들개 둘');
+  G.foes = [d1, d2, d3];
+  const dogB = newBattle(dogOpt.battle);
+  assert.equal(dogB.pack.length, 3);
+  dogB.pack[0].out = 'win';
+  dogB.pack[1].out = 'calm';
+  dogB.pack[1].outText = dogB.pack[1].foe.texts.runOff;
+  dogB.over = 'fled';
+  applyDuel(dogB, d1, dogOpt.start, null, [d2, d3]);
+  assert.ok(!G.foes.includes(d1), '쓰러진 들개는 지도에서 빠진다');
+  assert.ok(G.foes.includes(d2) && d2.fleeing, '다쳐 달아난 들개는 남되 덤비지 않는다');
+  assert.ok(G.foes.includes(d3) && !d3.provoked && d3.sleep >= 20, '끝까지 서 있던 들개는 주인공이 달아나면 더 쫓아오지 않는다');
+  // 도적과 지팡이 도적: 둘 다 쓰러뜨리면 둘의 돈과 남은 번개째 지팡이를 한 번에 거둔다
+  const b1: Foe = { kind: 'bandit', name: '도적', x: P.x + 1, y: P.y, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '' };
+  const w1 = wandBandit(P.x + 2, P.y);
+  G.foes = [b1, w1];
+  const pairOpt = duelOptions(b1, null, [w1]);
+  assert.equal(pairOpt.battle.pack?.[0].charges, 3, '뒤 칸 지팡이 도적도 남은 번개를 들고 온다');
+  const pairB = newBattle(pairOpt.battle);
+  pairB.pack[1].king.charges = 2;
+  pairB.pack[0].out = pairB.pack[1].out = 'win';
+  pairB.over = 'win';
+  const mPair = G.money;
+  const wPair = P.wand || 0;
+  applyDuel(pairB, b1, pairOpt.start, null, [w1]);
+  assert.equal(G.foes.length, 0, '둘 다 지도에서 빠진다');
+  assert.ok(G.money - mPair >= 20 && G.money - mPair <= 58, `두 도적의 돈 ${G.money - mPair}`);
+  assert.equal((P.wand || 0) - wPair, 2, '남은 번개 2번째 지팡이');
+  P.wand = wand0;
+
+  Object.assign(P, { x: keep.x, y: keep.y, stress: keep.stress, stamina: keep.stamina });
+  P.inv = keep.inv;
+  P.body = keep.body;
+  G.money = keep.money;
+  G.foes = keep.foes;
+}
+
+// ───────── 재질별 뒤틀린 자 대치 전투 (5단계) ─────────
+{
+  const legacy = {
+    forestKing: 'bd81b5b2e4f49c904e8fb6608d821651ded8615da203c5844ee865bd4ce119a8',
+    bear: 'b5ebaf813cf8e6682d481d005c0054d42a8da0ed2e4ba3c8f99aa4d9f56dbac9',
+    // 기존 도적의 반 체력 확정 항복 자리에 성향 설득과 정에 호소가 들어갔다.
+    bandit: '36b2c19019953c71699cb8814d4a3025c86e5eb39e45b2e997a39548b5462d31',
+    wandBandit: '9aff66d6a1bbf7fa8bd177ab8be887048156e5270a20ad270238a0d1fc5b1ba9',
+    snake: '5efe74617d4d138a6e13c3aa0afa59e90e57a63b7c20a0781eb0260807c658e1',
+    moose: '06a03dd76a16d86f1654fb3f5e9b13dd83a944fed135c6efcac61b87e2c7ab30',
+    twisted: '16bb2835053d2464c20511b1146df4d9079ade08c5b2133c84411d0b6cc134e2',
+  };
+  for (const [foe, digest] of Object.entries(legacy)) {
+    const logs = [1, 7, 77, 412, 1000].flatMap((seed) =>
+      [tellPolicy, battleRandom, calmPolicy].map((policy) => battlePlayOut(seed, policy, {
+        foe, fighter: 'protagonist', stamina: 70, twisted: { material: '냉기', part: '왼팔' },
+      }).b.log));
+    assert.equal(createHash('sha256').update(JSON.stringify(logs)).digest('hex'), digest, `${foe}: 고정 시드 기록`);
+  }
+  const hard = twistedFoe('화강암', '왼팔');
+  const soft = twistedFoe('진흙', '머리');
+  const ranged = twistedFoe('냉기', '왼팔');
+  assert.deepEqual([hard.twisted?.family, soft.twisted?.family, ranged.twisted?.family], ['hard', 'soft', 'ranged']);
+  assert.ok(hard.stats.speed < soft.stats.speed && hard.parts.torso[2] > soft.parts.torso[2]);
+  assert.equal(hard.parts.larm[1], hard.parts.rarm[1] + 3);
+  assert.equal(soft.parts.head[0], '진흙 머리');
+  assert.ok(hard.options(0, () => true, false, null).some(([m]) => m === 'twSmash'));
+  assert.ok(soft.options(1, () => true, false, null).some(([m]) => m === 'charge'));
+  assert.ok(ranged.options(2, () => true, false, null).some(([m]) => m === 'twShot'));
+
+  const opts = { foe: 'twisted', fighter: 'protagonist', stamina: 70 };
+  const cold = newBattle({ ...opts, twisted: { material: '냉기', part: '왼팔' } });
+  cold.rng = 0;
+  cold.dist = 2;
+  cold.king.intent = 'twShot';
+  cold.king.hunger = 95;
+  cold.order = ['hero', 'king'];
+  drainBattleEvents(cold);
+  battleAct(cold, 'guard');
+  const shot = drainBattleEvents(cold);
+  assert.ok(shot.some((e) => e.t === 'act' && e.name === '서리 조각 쏘기'));
+  assert.ok(shot.some((e) => e.t === 'hit' && e.who === 'hero'), '준비 차례 없이 발사해 맞힌다');
+  assert.ok(cold.hero.bound > 0 && cold.king.tired > 0, '발이 묶이고 공격한 적에게 허기가 쌓인다');
+  cold.king.tired = 0;
+  cold.king.intent = 'twShot';
+  cold.order = ['hero', 'king'];
+  cold.king.parts.larm.hp = 0;
+  battleAct(cold, 'guard');
+  assert.ok(!drainBattleEvents(cold).some((e) => e.t === 'act' && e.name === '서리 조각 쏘기'), '갑옷 부위를 잃으면 발사하지 못한다');
+  assert.doesNotMatch(KING_MOVES.twShot.tell, /빛|번쩍/, '발사 예고는 자세만 보여 준다');
+  const preparedShot = (material: string, dist: 0 | 1) => {
+    const b = newBattle({ ...opts, twisted: { material } });
+    b.rng = 0;
+    b.dist = dist;
+    b.king.intent = 'twShot';
+    b.order = ['hero', 'king'];
+    battleAct(b, 'guard');
+    return b;
+  };
+  assert.ok(preparedShot('독', 1).hero.poison > 0, '독을 맞으면 중독된다');
+  assert.equal(preparedShot('돌풍', 0).dist, 1, '쏘기 전에 붙은 주인공은 돌풍에 한 걸음 밀린다');
+
+  for (const [material, part] of [['화강암', '팔'], ['진흙', '머리'], ['불', '왼팔']] as const) {
+    const profile = { ...opts, twisted: { material, part } };
+    const run = () => battlePlayOut(77, tellPolicy, profile).b.log;
+    assert.deepEqual(run(), run(), `${material}: 같은 시드는 같은 기록`);
+    assert.ok(!run().some((line) => /변환|빛이 모인다/.test(line)));
+    const wins = winRates(tellPolicy, 300, profile).count.win;
+    const random = winRates(battleRandom, 300, profile).count;
+    assert.ok(wins >= 150 && wins <= 285, `${material} 예고 읽기 ${wins}/300`);
+    assert.ok(random.win <= 45 && random.lose > 150, `${material} 아무렇게나 이김 ${random.win}/300, 짐 ${random.lose}/300`);
+  }
+
+  const keep = { foes: G.foes, inv: P.inv, x: P.x, y: P.y };
+  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.y = FOREST_KING_ANCHOR[1] + 2;
+  P.inv = [];
+  addItem(P.inv, 'stew', 2);
+  const makeTw = (extra: Partial<Foe> = {}): Foe => ({
+    kind: 'tw', name: '뒤틀린 자', x: P.x + 1, y: P.y, hp: 40, max: 40, armor: 2, dmg: 4, hit: 0.55,
+    sleep: 0, aggr: true, sight: 7, mat: '화강암', desc: '', ...extra,
+  });
+  const wild = makeTw({ twistedPart: '팔' });
+  const injured = newBattle(duelOptions(makeTw({ hp: 20 })).battle).king.parts.torso;
+  assert.equal(injured.hp, Math.ceil(injured.max / 2), '이미 다친 개체의 체력을 들고 온다');
+  assert.equal(duelTarget([wild]), wild);
+  assert.equal(duelTarget([wild], { enemies: [wild], allies: [G.npcs[0]] }), wild);
+  assert.equal(duelTarget([wild], { enemies: [wild, makeTw()], allies: [] }), wild, '뒤틀린 자 둘도 적 무리로 대치 전투');
+  assert.equal(duelTarget([wild], { enemies: [wild], allies: G.npcs.slice(0, 2) }), null);
+  for (const extra of [
+    { aquatic: true }, { hidden: true }, { settled: true }, { nameless: true }, { classmate: true },
+    { feedingSecretId: 0 }, { anchor: [1, 1] as [number, number] }, { attacks: [] }, { mat: undefined }, { mat: '생기' },
+  ]) assert.equal(duelTarget([makeTw(extra)]), null, JSON.stringify(extra));
+  const scripted = makeTw();
+  G.foes = [scripted];
+  startCombat([scripted], '발견', { noHurt: true });
+  assert.ok(CB && !duelOpen(), '대본 판은 지도 전투로 연다');
+  endCombat('flee');
+
+  const captured: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((battle, _weather, done) => {
+    captured.opts = battle;
+    captured.done = done;
+    return { destroy() {} };
+  });
+  G.foes = [wild];
+  startCombat([wild], '발견');
+  assert.ok(!CB && duelOpen() && captured.opts?.foe === 'twisted');
+  assert.equal(captured.opts?.twisted?.part, '팔');
+  const knots = G.pknots;
+  const won = newBattle(captured.opts!);
+  won.over = 'win';
+  captured.done!(won);
+  assert.ok(!duelOpen() && !G.foes.includes(wild));
+  assert.equal(G.pknots, knots + 1);
+  assert.equal(G.twDeadDay, dayOf());
+
+  const resident = G.npcs[0];
+  const bond = resident.bond ?? 0;
+  const gold = makeTw({ mat: '금', origin: '시험 가족', originHome: resident.home });
+  G.foes = [gold];
+  const goldOpts = duelOptions(gold);
+  const goldBattle = newBattle(goldOpts.battle);
+  goldBattle.over = 'win';
+  applyDuel(goldBattle, gold, goldOpts.start);
+  assert.equal(G.pknots, knots + 2);
+  const corpse = G.corpses.find((c) => c.name === gold.origin);
+  assert.equal(corpse?.kind, 'twisted');
+  assert.equal(corpse?.plan, 'collect', '금 갑옷 시신은 연방이 거둔다');
+  assert.equal(corpse?.claimAt, (dayOf() + 1) * 1440 + 8 * 60);
+  assert.equal(resident.bond, Math.max(-50, bond - 40));
+  assert.ok(rumors.some((r) => r.t.includes('시험 가족')));
+
+  for (const action of ['talk', 'feed'] as const) {
+    const named = makeTw(action === 'talk' ? { origin: '먹이를 받는 사람', needTier: 2 } : {});
+    G.foes = [named];
+    const { battle, start } = duelOptions(named);
+    const b = newBattle(battle);
+    b.order = ['hero', 'king'];
+    if (action === 'feed') b.king.tired = 1;
+    assert.equal(battleActions(b, 'hero').find((a) => a.id === 'talk')?.ok, action === 'talk');
+    const food = countItem(P.inv, 'stew');
+    battleAct(b, action);
+    assert.equal(b.over, 'calm');
+    applyDuel(b, named, start);
+    assert.equal(countItem(P.inv, 'stew'), food - 1);
+    assert.equal(named.calmUntil, G.mins + 360);
+    assert.equal(named.needTier, action === 'talk' ? 3 : undefined);
+    assert.ok(!named.aggr && !named.provoked && G.foes.includes(named));
+  }
+  const live = makeTw();
+  G.foes = [live];
+  const liveOpts = duelOptions(live);
+  const sub = newBattle(liveOpts.battle);
+  sub.king.parts.torso.hp = 1;
+  sub.dist = 0;
+  sub.order = ['hero', 'king'];
+  sub.rng = 0;
+  battleAct(sub, 'gentle');
+  battleAct(sub, 'slash');
+  assert.equal(sub.over, 'subdued');
+  const corpses = G.corpses.length;
+  applyDuel(sub, live, liveOpts.start);
+  assert.equal(live.hp, 1);
+  assert.equal(live.sleep, 0, '지도 전투처럼 제압으로 수면을 걸지 않는다');
+  assert.ok(G.foes.includes(live) && G.pknots === knots + 2 && G.corpses.length === corpses);
+  setDuelView(null);
+  G.foes = keep.foes;
+  Object.assign(P, { inv: keep.inv, x: keep.x, y: keep.y });
+}
+
+// ───────── 지도·대치 전투의 협상과 위협 추방 ─────────
+{
+  const common = DEFAULT_COMBAT_TRAITS;
+  const stubborn = { ...common, 야망: 95, 자기보호: 40, 인정: 20, 의리: 20 };
+  const almost = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-10, `${actual} ≠ ${expected}`);
+  assert.equal(surrenderOdds(common, 0.5), 1);
+  almost(surrenderOdds(stubborn, 0.5), 0.46);
+  assert.equal(surrenderOdds(stubborn, 1), 0.1);
+  assert.equal(surrenderOdds({ ...common, 자기보호: 100, 인정: 100 }, 0.51), 0.88);
+  assert.deepEqual([bribeSilverCost(common, 1), bribeSilverCost(common, 0.5), bribeSilverCost(stubborn, 0.5), bribeSilverCost({ ...common, 야망: 0 }, 0.5)], [33, 16, 21, 8]);
+  almost(bondAppealChance(common), 0.33);
+  almost(bondAppealChance(common, 0), 0.34);
+  assert.equal(bondAppealChance(common, 20), 1);
+  assert.deepEqual([bribeFoodChance(stubborn, 1), bribeFoodChance(stubborn, 0.75), bribeFoodChance(common, 1),
+    bribeFoodChance({ ...stubborn, 인정: 30 }, 1)], [0.7, 1, 1, 1]);
+  almost(scareChance('torch', true, 2, 1), 0.75);
+  almost(scareChance('bracelet', true, 1, 0.5), 0.825);
+  almost(scareChance('torch', false, 1, 1), 0.85);
+  almost(scareChance('bracelet', false, 1, 1), 0.92);
+  assert.equal(scareChance('bracelet', false, 2, 0.25), 0.96);
+
+  const banditOpts = { foe: 'bandit', parley: { traits: stubborn } };
+  for (const [action, result] of [['talk', 'surrender'], ['appeal', 'bond']] as const) {
+    const attempt = (seed: number) => {
+      const b = newBattle({ ...banditOpts, seed, stress: 10 });
+      b.order = ['hero', 'king'];
+      drainBattleEvents(b);
+      battleAct(b, action);
+      return b;
+    };
+    const success = attempt(4);
+    assert.equal(success.over, 'calm');
+    assert.equal(success.peace?.kind, result);
+    assert.equal(success.hero.stress, 7, '지도 전투처럼 협상 성공 때 긴장 -3');
+    const fail = attempt(0);
+    assert.equal(fail.over, null);
+    assert.ok(fail.events.some((e) => e.t === 'act' && e.who === 'king'), '실패한 차례 뒤 적이 움직인다');
+    assert.deepEqual(attempt(4).log, success.log);
+    assert.deepEqual(attempt(0).log, fail.log);
+  }
+  const poor = newBattle({ ...banditOpts, parley: { ...banditOpts.parley, money: 7 } });
+  assert.equal(battleActions(poor).find((a) => a.id === 'bribeSilver')?.ok, false);
+  const poorState = [poor.clock, poor.rng, poor.parley?.money];
+  battleAct(poor, 'bribeSilver');
+  assert.deepEqual([poor.clock, poor.rng, poor.parley?.money], poorState, '돈이 모자라면 차례와 난수를 쓰지 않는다');
+
+  const noTools = newBattle({ foe: 'bear', fighter: 'protagonist' });
+  assert.ok(!battleActions(noTools).some((a) => a.id.startsWith('scare')));
+  const stowed = newBattle({ foe: 'bear', items: { bracelet: 1 }, scare: { bracelet: false } });
+  assert.ok(!battleActions(stowed).some((a) => a.id === 'scareBracelet'));
+  for (const foe of ['forestKing', 'twisted']) {
+    const b = newBattle({ foe, scare: { torch: true }, parley: { money: 50 } });
+    assert.ok(!battleActions(b, 'hero').some((a) => a.id.startsWith('scare') || a.id.startsWith('bribe') || a.id === 'appeal'));
+  }
+  const scareFail = newBattle({ foe: 'bear', seed: 1, scare: { torch: true } });
+  scareFail.order = ['hero', 'king'];
+  drainBattleEvents(scareFail);
+  battleAct(scareFail, 'scareTorch');
+  assert.equal(scareFail.over, null);
+  assert.equal(scareFail.scare?.attempts, 1);
+  assert.ok(scareFail.events.some((e) => e.t === 'act' && e.name === '휘청임'));
+  almost(battleActions(scareFail, 'hero').find((a) => a.id === 'scareTorch')!.peace!.chance, 0.75);
+
+  const keep = { money: G.money, inv: P.inv, foes: G.foes, bar: P.bar, bracelet: P.bracelet };
+  G.money = 50;
+  P.inv = [];
+  addItem(P.inv, 'stew', 1);
+  addItem(P.inv, 'bread', 1);
+  addItem(P.inv, 'torch', 1);
+  P.bar = ['bracelet'];
+  P.bracelet = 1;
+  const makeRobber = (kind: 'bandit' | 'wandbandit' = 'bandit'): Foe => ({
+    kind, name: '도적', x: P.x + 1, y: P.y, hp: 12, max: 12, armor: 0, dmg: 3,
+    hit: 0.55, sleep: 0, aggr: true, sight: 12, desc: '', tr: stubborn,
+  });
+  const robber = makeRobber('wandbandit');
+  robber.hp = 6;
+  G.foes = [robber];
+  const silverOpt = duelOptions(robber);
+  const silver = newBattle(silverOpt.battle);
+  silver.order = ['hero', 'king'];
+  const moneyRng = silver.rng;
+  battleAct(silver, 'bribeSilver');
+  assert.equal(silver.rng, moneyRng, '돈 거래는 난수를 쓰지 않는다');
+  assert.equal(silver.peace?.kind, 'silver');
+  applyDuel(silver, robber, silverOpt.start);
+  assert.equal(G.money, 50 - 21, '세계에서 실제로 부른 값을 낸다');
+  assert.equal(robber.hp, 6);
+  assert.ok(robber.fleeing && robber.sleep === 20 && robber.calmUntil === G.mins + 240 && robber.leaveAt === G.mins + 20);
+
+  const hungry = makeRobber();
+  G.foes = [hungry];
+  const foodOpt = duelOptions(hungry);
+  const food = newBattle({ ...foodOpt.battle, seed: 3, fighter: 'hero' });
+  food.order = ['hero', 'king'];
+  battleAct(food, 'bribeFood');
+  assert.equal(food.over, null, '70% 음식 거래도 실패한다');
+  assert.deepEqual(food.parley?.spentFoods, ['stew']);
+  assert.equal(countItem(P.inv, 'stew'), 1, '가방 기록은 세계에 돌아갈 때 반영한다');
+  food.king.parts.torso.hp = food.king.parts.torso.max / 2;
+  food.order = ['hero', 'king'];
+  const foodRng = food.rng;
+  battleAct(food, 'bribeFood');
+  assert.equal(food.rng, foodRng, '음식 확정 조건은 난수를 쓰지 않는다');
+  assert.equal(food.peace?.kind === 'food' && food.peace.food.id, 'bread');
+  applyDuel(food, hungry, foodOpt.start);
+  assert.deepEqual([countItem(P.inv, 'stew'), countItem(P.inv, 'bread')], [0, 0], '실패에 쓴 음식과 마지막에 받은 음식을 종류별로 뺀다');
+  assert.equal(hungry.hp, 6);
+
+  const animal = makeBear(P.x + 1, P.y);
+  animal.scares = 1;
+  G.foes = [animal];
+  const animalOpt = duelOptions(animal);
+  const scare = newBattle({ ...animalOpt.battle, fighter: 'hero', seed: 0 });
+  scare.order = ['hero', 'king'];
+  almost(battleActions(scare, 'hero').find((a) => a.id === 'scareBracelet')!.peace!.chance, 0.9);
+  battleAct(scare, 'scareBracelet');
+  assert.equal(scare.peace?.kind === 'scare' && scare.peace.method, 'bracelet');
+  applyDuel(scare, animal, animalOpt.start);
+  assert.equal(animal.scares, 2);
+  assert.equal(P.bracelet, 0);
+  assert.equal(countItem(P.inv, 'torch'), 1);
+  assert.ok(animal.fleeing && !animal.aggr && animal.sleep === 15 && animal.calmUntil === G.mins + 360);
+  Object.assign(P, { inv: keep.inv, bar: keep.bar, bracelet: keep.bracelet });
+  Object.assign(G, { money: keep.money, foes: keep.foes });
+}
+
+// ───────── 대치 전투의 주인공 장비 ─────────
+{
+  const swords: BattleGearOptions = { weapon: { hands: 2, attacks: GEAR.greatsword.attacks! }, bow: true };
+  const armed = newBattle({ gear: swords, dist: 1, ally: 'hero' });
+  armed.dist = 0;
+  const ready = (b: DuelBattle, id: Parameters<typeof battleAct>[1]) => battleActions(b, 'hero').find((a) => a.id === id);
+  assert.equal(ready(armed, 'slash')?.name, '대검 내려치기');
+  assert.deepEqual(ready(armed, 'slash')?.damage, [14, 18]);
+  assert.equal(ready(armed, 'slash')?.tier, 'heavy');
+  assert.equal(ready(armed, 'cleave')?.name, '대검 휩쓸기');
+  assert.equal(battleActions(armed, 'ally').find((a) => a.id === 'slash')?.name, '베기');
+  assert.equal(ready(armed, 'gearBow')?.ok, false);
+  armed.dist = 2;
+  assert.equal(ready(armed, 'gearBow')?.ok, true);
+  armed.hero.parts.rarm.hp = 0;
+  assert.equal(ready(armed, 'slash')?.name, '단검 찌르기');
+  assert.ok(!ready(armed, 'cleave'), '한 팔로 대검을 휘두르지 못한다');
+  armed.hero.parts.larm.hp = 0;
+  assert.equal(ready(armed, 'slash')?.name, '물어뜯기');
+  assert.equal(ready(armed, 'gearBow')?.why, '쓸 수 있는 팔이 없다');
+
+  const hard = newBattle({ gear: { fixedArms: ['larm'], hardenedMaterial: '화강암' } });
+  hard.dist = 0;
+  hard.order = ['hero', 'hero'];
+  assert.equal(ready(hard, 'hardenedStrike')?.name, '화강암 팔 후려치기');
+  assert.equal(ready(hard, 'hardenedStrike')?.tier, 'heavy');
+  drainBattleEvents(hard);
+  battleAct(hard, 'hardenedStrike');
+  assert.ok(drainBattleEvents(hard).some((e) => e.t === 'act' && e.name === '화강암 팔 후려치기' && !e.glow));
+  assert.ok(!ready(newBattle({ gear: { hardenedMaterial: '화강암' } }), 'hardenedStrike'));
+
+  const iron: BattleLimb = { slot: 'lleg', kind: 'ironLeg', name: '쇠받침 다리', dur: 100, broken: false };
+  const spring: BattleLimb = { slot: 'rleg', kind: 'springLeg', name: '용수철 다리', dur: 100, broken: false };
+  const legs = { legs: { hp: 0, max: 14 } };
+  const supported = newBattle({ body: legs, gear: { limbs: [iron] } });
+  supported.dist = 2;
+  assert.equal(ready(supported, 'flee')?.ok, true);
+  supported.gear!.limbs[0].broken = true;
+  assert.equal(ready(supported, 'flee')?.ok, false);
+  const stepping = newBattle({ body: legs, gear: { limbs: [spring] } });
+  stepping.dist = 2;
+  stepping.order = ['hero', 'hero'];
+  battleAct(stepping, 'advance');
+  assert.equal(stepping.dist, 0);
+  assert.equal(stepping.gear?.limbs[0].dur, 98);
+  assert.equal(spring.dur, 100, '판은 장비 시작 정보에 영향을 주지 않는다');
+  const rooted = newBattle({ body: legs, gear: { limbs: [iron] } });
+  rooted.dist = 1;
+  rooted.rng = 0;
+  rooted.king.intent = 'roots';
+  rooted.order = ['hero', 'king', 'hero'];
+  const torso = rooted.hero.parts.torso.hp;
+  battleAct(rooted, 'guard');
+  assert.equal(rooted.gear?.limbs[0].broken, true, '살 대신 다리 의수를 맞혀 꺾는다');
+  assert.equal(rooted.hero.parts.torso.hp, torso);
+  const braced = newBattle({ body: { legs: { hp: 7, max: 14 } }, gear: { limbs: [iron] } });
+  braced.dist = 0;
+  braced.rng = 0;
+  braced.order = ['hero', 'king', 'hero'];
+  braced.king.intent = 'smash';
+  battleAct(braced, 'guard');
+  assert.equal(braced.dist, 0);
+  assert.equal(braced.gear?.limbs[0].dur, 95, '밀림을 버티면 내구도 5가 닳는다');
+
+  const legendary = newBattle({ gear: { relics: { excalibur: 1, skyCloak: 1 } } });
+  legendary.dist = 0;
+  legendary.rng = 0;
+  legendary.king.parts.torso.armor = 99;
+  legendary.order = ['hero', 'hero'];
+  drainBattleEvents(legendary);
+  battleAct(legendary, 'excalibur');
+  const flash = drainBattleEvents(legendary);
+  assert.ok(flash.some((e) => e.t === 'act' && e.glow));
+  assert.ok(flash.some((e) => e.t === 'hit' && e.who === 'king' && e.dmg >= 10), '엑스칼리버는 갑옷 무시');
+  assert.equal(legendary.gear?.relics.excalibur, 1);
+  legendary.dist = 2;
+  legendary.rng = 0;
+  legendary.order = ['hero', 'hero'];
+  battleAct(legendary, 'skyLeap');
+  assert.equal(legendary.dist, 1, '바람 도약은 붙어 맞힌 뒤 한 걸음 민다');
+  assert.equal(legendary.gear?.relics.skyCloak, 1);
+  assert.ok(!drainBattleEvents(legendary).some((e) => e.t === 'act' && e.glow));
+
+  const keep = {
+    body: P.body, mat: P.mat, inv: P.inv, gear: P.gear, bar: P.bar, limbs: P.limbs, arm: P.arm,
+    x: P.x, y: P.y, soap: P.soap, rubberBand: P.rubberBand, excalibur: P.excalibur, skyCloak: P.skyCloak,
+  };
+  const worldKeep = { pdew: G.pdew, foes: G.foes };
+  P.body = { ...makeBody(), trans: {} };
+  P.inv = [];
+  P.arm = undefined;
+  P.mat = '화강암';
+  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.y = FOREST_KING_ANCHOR[1] + 2;
+  addItem(P.inv, 'bow', 1);
+  P.gear = { weapon: 'longsword' };
+  P.bar = ['dew', 'soap', 'rubberBand', 'excalibur'];
+  P.excalibur = P.skyCloak = 1;
+  G.pdew = P.soap = P.rubberBand = 2;
+  const bear = makeBear(P.x + 1, P.y);
+  const worldGear = duelOptions(bear);
+  const sleep = newBattle(worldGear.battle);
+  assert.equal(ready(sleep, 'slash')?.name, '롱소드 베기');
+  assert.ok(ready(sleep, 'gearBow') && ready(sleep, 'excalibur'));
+  assert.ok(!ready(sleep, 'skyLeap'), '유물 칸에 끼운 것만 가져온다');
+  assert.equal(ready(sleep, 'rubberBand')?.ok, false, '짐승은 고무줄로 포박하지 않는다');
+  sleep.rng = 0;
+  sleep.dist = 1;
+  sleep.order = ['hero', 'hero'];
+  battleAct(sleep, 'dew');
+  assert.equal(sleep.king.sleep, 3);
+  assert.equal(sleep.gearEnd, 'dew');
+  applyDuel(sleep, bear, worldGear.start);
+  assert.equal(G.pdew, 1);
+  assert.equal(bear.sleep, 300, '잠든 짐승은 지도에서 이슬을 맞은 것처럼 오래 잔다');
+
+  const duelView: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    Object.assign(duelView, { opts, done });
+    return { destroy() {} };
+  });
+  for (const action of ['soap', 'rubberBand'] as const) {
+    const bandit = wandBandit(P.x + 1, P.y);
+    G.foes = [bandit];
+    startDuel(bandit);
+    const b = newBattle(duelView.opts!);
+    b.dist = 1;
+    b.king.parts.torso.hp = Math.floor(b.king.parts.torso.max / 2);
+    b.rng = 0;
+    b.order = ['hero', 'hero'];
+    battleAct(b, action);
+    assert.equal(b.over, 'subdued');
+    assert.equal(b.gearEnd, action);
+    if (action === 'rubberBand') assert.equal(b.king.bound, 4);
+    duelView.done!(b);
+    assert.equal(P[action], 1, '제압에 쓴 유물은 세계로 돌아올 때 줄어든다');
+    assert.ok(dialogOpen(), '제압한 도적은 지도 전투의 생포 처분 창으로 간다');
+    drainDialog('3');
+    assert.equal(bandit.sleep, 40);
+    assert.ok(bandit.hp > 1, '비누와 고무줄은 상대 체력을 1로 깎지 않는다');
+  }
+  setDuelView(null);
+  const washed = newBattle({ foe: 'bear', gear: { relics: { soap: 1 } } });
+  washed.dist = 1;
+  washed.rng = 0;
+  washed.order = ['hero', 'hero'];
+  battleAct(washed, 'soap');
+  assert.equal(washed.over, null);
+  assert.equal(washed.king.stunned, 2);
+  assert.ok(Object.values(washed.king.parts).every((p) => p.armor === 0));
+  assert.equal(ready(washed, 'soap')?.why, '남은 유물이 없다');
+
+  P.body['왼다리'].hp = 0;
+  P.limbs = [{ id: 'ironLeg', on: '왼다리', dur: 100 }];
+  const limbOpt = duelOptions(bear);
+  const limbBattle = newBattle(limbOpt.battle);
+  limbBattle.gear!.limbs[0].dur = 95;
+  limbBattle.gear!.limbs[0].broken = true;
+  applyDuel(limbBattle, bear, limbOpt.start);
+  assert.deepEqual([P.limbs[0].dur, P.limbs[0].broken, P.body['왼다리'].hp], [95, true, 0]);
+  Object.assign(P, keep);
+  Object.assign(G, worldKeep);
+}
+
+// 전투 중 팔 굳히기: 두 번 막고, 빛나는 팔을 맞으면 끊기고, 끝까지 굳은 팔만 세계에 남는다.
+{
+  const harden = { material: '화강암', skilled: false, risk: 0 };
+  const skill = (b: DuelBattle, id: string) => battleActions(b, 'hero').find((a) => a.id === id);
+  const slow = newBattle({ ally: 'hero', harden });
+  slow.order = ['hero', 'ally', 'hero'];
+  assert.ok(skill(slow, 'harden')?.ok);
+  assert.ok(!battleActions(slow, 'ally').some((a) => a.id === 'harden'));
+  battleAct(slow, 'harden');
+  assert.equal(slow.harden!.charging, 'larm');
+  assert.equal(slow.harden!.blocks, 2);
+  assert.ok(!skill(slow, 'hardenedStrike'), '빛나는 팔은 아직 둔기로 쓸 수 없다');
+  battleAct(slow, 'guard');
+  assert.deepEqual(slow.order, ['hero'], '굳히기가 끝나도 다음 행동을 고른다');
+  assert.deepEqual(slow.gear!.fixedArms, ['larm']);
+  assert.equal(skill(slow, 'hardenedStrike')?.name, '화강암 팔 후려치기');
+  assert.deepEqual(drainBattleEvents(slow).flatMap((e) => e.t === 'harden' ? [e.arm] : []), ['larm', null]);
+
+  const interrupted = newBattle({ harden });
+  interrupted.dist = 0;
+  interrupted.king.intent = 'smash';
+  interrupted.rng = 42; // 굳히기 판정 뒤 내려찍기가 왼팔에 닿는다.
+  interrupted.order = ['hero', 'king', 'hero'];
+  battleAct(interrupted, 'harden');
+  assert.equal(interrupted.harden!.charging, null);
+  assert.equal(interrupted.harden!.blocks, 0);
+  assert.deepEqual(interrupted.gear!.fixedArms, []);
+  assert.ok(interrupted.log.some((s) => s.includes('팔 굳히기가 끊겼다')));
+
+  const atDoor = newBattle({ harden: { ...harden, skilled: true } });
+  atDoor.dist = 0;
+  atDoor.hero.atDoor = true;
+  atDoor.hero.parts.torso.hp = 0;
+  atDoor.hero.parts.larm.hp = 1;
+  atDoor.king.intent = 'smash';
+  atDoor.rng = 42;
+  atDoor.order = ['hero', 'king', 'hero'];
+  battleAct(atDoor, 'harden');
+  assert.equal(atDoor.hero.doorHits, 1, '굳은 팔을 맞아도 문턱에서는 버티기를 판정한다');
+  assert.equal(atDoor.hero.parts.larm.hp, 1, '굳은 팔 자체는 부서지지 않는다');
+
+  const fast = newBattle({ harden: { ...harden, skilled: true } });
+  const plain = newBattle();
+  fast.order = ['hero', 'hero'];
+  battleAct(fast, 'harden');
+  assert.deepEqual(fast.gear!.fixedArms, ['larm'], '숙련자는 행동한 차례에 굳는다');
+  assert.equal(fast.harden!.charging, null);
+  const hit = (b: DuelBattle) => {
+    drainBattleEvents(b);
+    b.dist = 0;
+    b.king.intent = 'smash';
+    b.rng = 1; // 내려찍기가 몸통에 닿는 시드
+    b.order = ['hero', 'king', 'hero'];
+    battleAct(b, 'breathe');
+    return drainBattleEvents(b).find((e) => e.t === 'hit' && e.who === 'hero');
+  };
+  const full = hit(plain);
+  assert.ok(full?.t === 'hit' && full.part === 'torso');
+  const first = hit(fast);
+  assert.ok(first?.t === 'hit' && first.dmg < full.dmg);
+  assert.equal(fast.harden!.blocks, 1);
+  const second = hit(fast);
+  assert.ok(second?.t === 'hit' && second.dmg < full.dmg);
+  assert.equal(fast.harden!.blocks, 0);
+  const third = hit(fast);
+  assert.ok(third?.t === 'hit' && third.dmg === full.dmg);
+  fast.order = ['hero', 'hero'];
+  battleAct(fast, 'harden');
+  assert.deepEqual(fast.gear!.fixedArms, ['larm', 'rarm']);
+  assert.ok(!skill(fast, 'harden'));
+
+  for (const torsoHp of [11, 10]) {
+    const b = newBattle({ harden: { ...harden, risk: 0.2, wounded: { torsoHp: 10, risk: 0.3 } } });
+    b.hero.parts.torso.hp = torsoHp;
+    b.rng = 0; // 첫 판정은 20%보다 크고 30%보다 작다.
+    b.order = ['hero', 'hero'];
+    assert.ok(skill(b, 'harden')?.desc.includes(torsoHp === 10 ? '30%' : '20%'));
+    battleAct(b, 'harden');
+    assert.equal(b.over, torsoHp === 10 ? 'twist' : null);
+  }
+
+  const keep = { body: P.body, mat: P.mat, form: P.form, nameless: P.nameless, arm: P.arm };
+  P.body = { ...makeBody(), trans: {} };
+  P.mat = '진흙';
+  P.form = 'human';
+  P.nameless = false;
+  P.arm = undefined;
+  const bear = makeBear(P.x + 1, P.y);
+  assert.equal(duelOptions(bear).battle.harden, undefined, '무른 재질은 굳히기 메뉴가 없다');
+  P.mat = '화강암';
+  const world = duelOptions(bear);
+  assert.equal(world.battle.harden?.material, '화강암');
+  applyDuel(interrupted, bear, world.start);
+  assert.ok(!P.body.trans.왼팔);
+  applyDuel(slow, bear, world.start);
+  assert.equal(P.body.trans.왼팔, true);
+  assert.ok(!P.body.trans.오른팔);
+
+  const capture: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    Object.assign(capture, { opts, done });
+    return { destroy() {} };
+  });
+  const wild: Foe = {
+    ...bear, kind: 'tw', name: '뒤틀린 자', mat: '화강암', hp: 40, max: 40,
+  };
+  startDuel(wild);
+  const fail = () => {
+    const b = newBattle({ ...capture.opts!, seed: 42, harden: { ...harden, risk: 1 } });
+    const torso = b.king.parts.torso;
+    torso.hp = Math.floor(torso.max / 2);
+    b.order = ['hero', 'king'];
+    battleAct(b, 'harden');
+    return b;
+  };
+  const twisted = fail();
+  assert.equal(twisted.over, 'twist');
+  assert.equal(twisted.harden!.charging, null);
+  assert.deepEqual(twisted.harden!.completed, []);
+  assert.deepEqual(twisted.log, fail().log, '같은 시드의 뒤틀림 기록은 같다');
+  capture.done!(twisted);
+  assert.ok(!duelOpen() && dialogOpen());
+  assert.deepEqual(lastChoiceLabels(), ['고통을 견딘다', '놓아버린다']);
+  assert.equal(wild.hp, Math.ceil(40 * twisted.king.parts.torso.hp / twisted.king.parts.torso.max));
+  assert.ok(!P.body.trans.오른팔, '굳히기에 실패한 팔은 세계 몸에 남지 않는다');
+  setDuelView(null);
+  Object.assign(P, keep);
+}
+
+// 음악은 발견한 위험과 실제 전투 참가자를 읽고, 판이 끝나면 평소 곡으로 돌아간다.
+{
+  initVillage();
+  G.dead = false;
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  P.stage = 0;
+  P.nameless = false;
+  P.arm = undefined;
+  const knight = G.npcs.find((n) => n.job === '경비대장')!;
+  G.npcs = [];
+  const bear = makeBear(P.x + 1, P.y);
+  G.foes = [bear];
+  assert.equal(worldMusicTrack(), 'town', '알려지지 않은 강적');
+  bear.roadGuard = bear.roadPrompted = true;
+  assert.equal(worldMusicTrack(), 'threat', '알아챈 길목 대치');
+  bear.roadGuard = false;
+  assert.equal(worldMusicTrack(), 'town', '길목 대치를 벗어남');
+
+  P.story = 'ch4chase';
+  assert.equal(worldMusicTrack(), 'threat', '프롤로그 추격');
+  P.story = 'free';
+  const fox: Foe = { ...makeSnake(P.x + 1, P.y), kind: 'fox' };
+  startCombat([fox], '선제공격');
+  assert.ok(CB);
+  assert.equal(worldMusicTrack(), 'battle', '일반 지도 전투');
+  endCombat('down');
+  setDuelKinds(['forestKing']);
+  startCombat([knight], '선제공격');
+  setDuelKinds(null);
+  assert.ok(CB);
+  assert.equal(worldMusicTrack(), 'threat', '지도에서 싸우는 전투 직업 NPC');
+  endCombat('down');
+  assert.equal(worldMusicTrack(), 'town', '지도 전투 종료');
+
+  const capture: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    Object.assign(capture, { opts, done });
+    return { destroy() {} };
+  });
+  const snake = makeSnake(P.x + 1, P.y);
+  const twisted: Foe = { ...bear, kind: 'tw', mat: '화강암' };
+  const farmerNpc: Npc = { ...knight, id: 9901, job: '농부', name: '농부A' };
+  for (const [foes, track] of [
+    [[snake], 'battle'],
+    [[bear], 'threat'],
+    [[twisted], 'threat'],
+    [[snake, { ...snake }, { ...snake }], 'threat'],
+    [[knight], 'threat'],
+    [[farmerNpc], 'battle'],
+  ] as const) {
+    const [lead, ...pack] = foes;
+    G.foes = [lead, ...pack].filter((u): u is Foe => 'kind' in u);
+    G.npcs = [lead, ...pack].filter((u): u is Npc => !('kind' in u));
+    startDuel(lead, null, pack);
+    assert.equal(worldMusicTrack(), track, '대치 전투 음악');
+    const battle = newBattle(capture.opts!);
+    battle.over = 'fled';
+    capture.done!(battle);
+    assert.equal(worldMusicTrack(), 'town', '대치에서 돌아온 뒤 평소 음악');
+  }
+  setDuelView(null);
+}
+
+// 길거리 마을 사람과의 싸움도 넷까지 대치 전투로 넘어가고, 출연진 그림을 뒤집어 쓰며 생사·생포가 지도 전투와 같다.
+{
+  const closeAll = () => {
+    for (let i = 0; i < 40 && dialogOpen(); i++) {
+      dialogKey('Escape');
+      if (dialogOpen()) dialogKey('1');
+    }
+    G.paused = false;
+  };
+  closeAll();
+  initVillage();
+  G.dead = false;
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  P.stage = 0;
+  P.nameless = false;
+  P.arm = undefined;
+  P.stress = 0;
+  P.wantedLevel = 0;
+  P.bounty = 0;
+
+  const cap5 = { opts: undefined as DuelOptions | undefined, foeCast: undefined as string | undefined, packCasts: undefined as (string | undefined)[] | undefined, done: undefined as ((b: DuelBattle) => void) | undefined };
+  setDuelView((opts, _w, done, extra) => {
+    cap5.opts = opts;
+    cap5.foeCast = extra?.foeCast;
+    cap5.packCasts = extra?.packCasts;
+    cap5.done = done;
+    return { destroy() {} };
+  });
+
+  // 1) 주민 하나에게 싸움 걸기 → 대치로 넘어간다
+  const kinHouse = houses.find((h) => h !== P.home && !h.visitor && family(h).filter((m) => m.job !== '아이').length >= 2)!;
+  const farmer = family(kinHouse).find((m) => m.job !== '아이')!;
+  const kinMember = family(kinHouse).find((m) => m !== farmer && m.job !== '아이')!;
+  farmer.job = '농부';
+  farmer.met = true;
+  farmer.age = 30;
+  farmer.x = P.x + 1;
+  farmer.y = P.y;
+  // 다른 주민·경비를 8칸 밖으로 치워 혼자 맞서게 한다
+  for (const n of G.npcs) if (n !== farmer) { n.x = P.x + 30; n.y = P.y + 30; }
+  startCombat([farmer], '선제공격');
+  assert.equal(CB, null, '주민과 싸움 시 지도 전투로 떨어지지 않아야 함');
+  assert.ok(duelOpen(), '주민과 싸움 시 대치 전투가 열려야 함');
+  assert.equal(cap5.opts!.foe, 'person');
+  assert.equal(cap5.opts!.person!.name, farmer.name);
+  assert.equal(cap5.opts!.person!.sub, '농부 · 사람');
+  {
+    const fleeB = newBattle(cap5.opts!);
+    fleeB.over = 'fled';
+    cap5.done!(fleeB);
+  }
+  assert.equal(duelOpen(), false);
+  assert.equal(farmer.attitude, '경계', '대치에서 달아나면 적대 주민은 경계로 내려감');
+
+  // 2) 근처 경비가 끼면 적 무리(pack)로 선다
+  const guards = G.npcs.filter((n) => FIGHTERS.includes(n.job) && n !== farmer).slice(0, 4);
+  assert.equal(guards.length, 4);
+  guards[0].x = P.x + 2;
+  guards[0].y = P.y;
+  startCombat([farmer], '선제공격');
+  assert.ok(duelOpen(), '주민 + 경비 1명은 2인 적 무리로 대치에 섬');
+  assert.equal(cap5.opts!.pack?.length, 1);
+  assert.equal(cap5.opts!.pack?.[0].foe, 'person');
+  assert.ok(cap5.packCasts?.[0], '뒤 칸 경비의 출연진 그림 키가 넘어감');
+  {
+    const fleeB = newBattle(cap5.opts!);
+    fleeB.over = 'fled';
+    cap5.done!(fleeB);
+  }
+
+  // 3) 적 다섯 이상이면 지도 전투 그대로, 짐승·사람이 섞여도 지도 전투 그대로
+  for (let i = 0; i < 4; i++) {
+    guards[i].x = P.x + 2 + i;
+    guards[i].y = P.y;
+  }
+  startCombat([farmer], '선제공격');
+  assert.equal(duelOpen(), false, '적이 다섯 이상이면 대치 전투로 넘어가지 않음');
+  assert.ok(CB, '적이 다섯 이상이면 지도 전투 그대로');
+  assert.equal(CB!.fighters.filter((f) => f.side === 'e').length, 5);
+  endCombat('down');
+  const mixedWolf = makeBear(P.x + 1, P.y);
+  assert.equal(duelTarget([mixedWolf, farmer], { enemies: [mixedWolf, farmer], allies: [] }), null, '짐승과 사람이 섞이면 지도 전투');
+  for (const g of guards) { g.x = P.x + 30; g.y = P.y + 30; }
+
+  // 4) 동료 직업 프로필(나이·냉기 재질·팔찌·굳은 돌팔)과 출연진 그림 뒤집기
+  const bracNpc: Npc = { ...farmer, id: 9911, job: '헌터', gender: 'F', item: '바람통 팔찌', body: makeBody() };
+  bracNpc.body.trans = { 왼팔: true };
+  const coldNpc: Npc = { ...farmer, id: 9912, job: '농부', gender: 'M', mat: '냉기' };
+  const elderNpc: Npc = { ...farmer, id: 9913, job: '농부', gender: 'M', age: 60 };
+  const { battle: bracB, foeCast: bracCast } = duelOptions(bracNpc);
+  const { battle: coldB } = duelOptions(coldNpc);
+  const { battle: elderB } = duelOptions(elderNpc);
+  assert.equal(bracB.person!.fighter, 'hunter', '몸·직업 프로필은 직업 기준');
+  assert.deepEqual(bracB.person!.extraSkills, ['bracelet'], '바람통 팔찌 기술 추가');
+  assert.deepEqual(bracB.person!.stoneArms, ['larm'], '굳은 돌팔 반영');
+  assert.equal(coldB.person!.fighter, 'frostMage', '냉기 재질이면 냉기 마법사 프로필');
+  assert.equal(elderB.person!.fighter, 'elder', '56세 이상 일반 직은 어르신 프로필');
+  assert.ok(bracCast && bracCast.startsWith('braceletMage-'), '팔찌를 차면 팔찌 마법사 출연진 그림');
+  const flippedArt = castFoeArt(bracCast!);
+  assert.equal(flippedArt.flip, true, '사람 적 그림은 좌우 뒤집기');
+  assert.equal(flippedArt.idle, castUrl(bracCast!) ?? '');
+  assert.equal(flippedArt.attack, castAttackUrl(bracCast!) ?? undefined);
+  assert.equal(flippedArt.hit, castHitUrl(bracCast!) ?? undefined);
+
+  // 5) 대치에서 입은 부위 피해가 body에 남고, 살아남으면 몸통·머리 0 → 1, key/path 초기화
+  farmer.attitude = '적대';
+  farmer.key = 'work';
+  farmer.path = [[P.x, P.y]];
+  startCombat([farmer], '선제공격');
+  assert.ok(duelOpen());
+  {
+    const dmgB = newBattle(cap5.opts!);
+    dmgB.king.parts.larm.hp = 0;
+    dmgB.king.parts.torso.hp = 0;
+    dmgB.over = 'fled';
+    cap5.done!(dmgB);
+  }
+  assert.equal(farmer.body.왼팔.hp, 0, '대치에서 잃은 팔은 세계 몸에서도 0');
+  assert.equal(farmer.body.몸통.hp, 1, '살아남았으면 몸통 0은 1로 복원');
+  assert.equal(farmer.key, null, '생존 시 일과 키 초기화');
+  assert.deepEqual(farmer.path, [], '생존 시 경로 초기화');
+  assert.equal(farmer.attitude, '경계', '도망 후 적대 → 경계');
+
+  // 6) 힘 조절 기절 제압이면 생포 처리 (엔진 + 세계 선택 창)
+  const gentleB = newBattle({ foe: 'person', person: { fighter: 'farmer', name: '농부', sub: '농부 · 사람' }, dist: 0, seed: 5 });
+  gentleB.king.atDoor = true;
+  gentleB.hero.gentle = true;
+  gentleB.king.parts.torso.armor = 0;
+  gentleB.order = ['hero', 'king'];
+  for (let i = 0; i < 15 && !gentleB.over; i++) {
+    if (battleActor(gentleB) === 'hero') battleAct(gentleB, 'slash', 'torso');
+    else break;
+  }
+  assert.equal(gentleB.over, 'subdued', '힘 조절 타격은 문턱의 사람 적을 죽이지 않고 제압');
+  farmer.body = makeBody();
+  startCombat([farmer], '선제공격');
+  assert.ok(duelOpen());
+  {
+    const subB = newBattle(cap5.opts!);
+    subB.over = 'subdued';
+    cap5.done!(subB);
+  }
+  assert.equal(dialogOpen(), true, '사람 적 기절 제압 시 생포 처분 창이 열려야 함');
+  dialogKey('3');
+  closeAll();
+
+  // 7) 급소로 죽으면 npcDie · 식구 사이 -60 · 살인 목격 처리
+  const killTarget = G.npcs.find((n) => n !== farmer && n !== kinMember && n.job !== '아이' && family(n.home).length >= 2 && !FIGHTERS.includes(n.job)) ?? farmer;
+  const killKin = family(killTarget.home).find((m) => m !== killTarget)!;
+  const witnessNpc = G.npcs.find((n) => n !== killTarget && n !== killKin && !FIGHTERS.includes(n.job) && n.job !== '아이')!;
+  witnessNpc.x = P.x + 2;
+  witnessNpc.y = P.y;
+  witnessNpc.facing = [-1, 0];
+  witnessNpc.key = 'work';
+  killTarget.met = true;
+  killTarget.x = P.x + 1;
+  killTarget.y = P.y;
+  killKin.bond = 30;
+  const bondBeforeKill = killKin.bond;
+  const stressBeforeKill = P.stress;
+  // 엔진에서 문턱(atDoor) 추가 타격으로 사망 판정 검증
+  const lethalB = newBattle({ foe: 'person', person: { fighter: 'farmer', name: killTarget.name, sub: `${killTarget.job} · 사람` }, dist: 0, seed: 11 });
+  lethalB.king.atDoor = true;
+  lethalB.king.doorHits = 5;
+  lethalB.king.parts.torso.armor = 0;
+  for (let i = 0; i < 20 && !lethalB.over; i++) {
+    lethalB.order = ['hero', 'king'];
+    battleAct(lethalB, 'slash', 'torso');
+  }
+  assert.equal(lethalB.over, 'win', '문턱에서 계속 맞으면 사람이 죽음');
+  assert.equal(lethalB.king.dead, true);
+  // 주인공이 낸 출혈로 문턱을 넘어도 주인공이 죽인 것이다 (식구 사이·살인 목격이 빠지지 않게)
+  const bleedB = newBattle({ foe: 'person', person: { fighter: 'farmer', name: killTarget.name, sub: `${killTarget.job} · 사람` }, dist: 0, seed: 12 });
+  bleedB.king.atDoor = true;
+  bleedB.king.doorHits = 5;
+  for (let i = 0; i < 30 && !bleedB.over; i++) {
+    bleedB.king.bleeding = [{ damage: 2, turns: 3, by: 'hero' }];
+    bleedB.order = ['hero', 'king'];
+    battleAct(bleedB, 'guard');
+  }
+  assert.equal(bleedB.king.dead, true, '출혈로 문턱을 넘으면 사람이 죽는다');
+  assert.equal(bleedB.king.killer, 'hero', '주인공이 낸 출혈로 죽으면 죽인 쪽은 주인공');
+
+  startCombat([killTarget], '선제공격');
+  assert.ok(duelOpen());
+  {
+    const winB = newBattle(cap5.opts!);
+    winB.pack[0].king.dead = true;
+    winB.pack[0].king.killer = 'hero';
+    winB.pack[0].king.parts.torso.hp = 0;
+    winB.pack[0].out = 'win';
+    winB.over = 'win';
+    cap5.done!(winB);
+  }
+  assert.equal(G.npcs.includes(killTarget), false, '죽은 마을 사람은 목록에서 제거');
+  assert.ok(corpseAt(killTarget.x, killTarget.y), '죽은 자리에 시체가 남아야 함');
+  assert.equal(killKin.bond ?? 0, bondBeforeKill - 60, '죽인 사람 식구 인연 -60');
+  assert.ok(P.stress >= stressBeforeKill + 25, '사람을 죽이면 스트레스 +25');
+  assert.ok((P.wantedLevel ?? 0) >= 1, '목격자가 살아있으면 살인 신고(crimeHook.onMurder)가 들어가야 함');
+
+  setDuelView(null);
+  setDuelKinds(null);
+  closeAll();
+}
+
+// 48.1 기억은 날짜에 따라 흐려지고, 같은 기억과 목록 전체에 한도가 있다.
+{
+  const base: Thought = { targetId: -1, kind: 'brawl', strength: -32, day: 2, expires: 10 };
+  assert.equal(thoughtStrength(base, 6), -16);
+  assert.deepEqual(expireThoughts([base], 10), []);
+  let stack: Thought[] = [];
+  for (let i = 0; i < 4; i++) stack = addThought(stack, { ...base, causeId: i });
+  assert.deepEqual(stack.map((t) => t.strength), [-32, -16, -8]);
+  assert.deepEqual(addThought(stack, { ...base, causeId: 0 }), stack, '같은 사건은 같은 기억을 또 남기지 않는다');
+  assert.equal(thoughtsAbout(stack, -1, 6).strongest?.causeId, 0);
+  for (let i = 0; i < 16; i++) stack = addThought(stack, { ...base, targetId: i, strength: -20 });
+  assert.equal(stack.length, 16);
+  assert.ok(!stack.some((t) => t.strength === -8));
+  let fear = addThought([], { ...base, kind: 'fear' });
+  fear = addThought(fear, base);
+  const feelings = thoughtsAbout(fear, -1, 6);
+  assert.equal(feelings.fear, 16);
+  assert.equal(feelings.sum, -16, '겁은 원한 합에 섞이지 않는다');
+
+  initVillage();
+  G.paused = false;
+  P.gone = true;
+  G.npcs[0].thoughts = [base];
+  G.mins = 10 * 1440 - 2;
+  stepWorld();
+  assert.deepEqual(G.npcs[0].thoughts, [], '만료된 기억은 자정에 정리한다');
+}
+
+// 48.2 몸싸움의 실제 식구 기억, 가장 강한 원한, 대면 뒤 겁, 사과로 막힌 앙갚음
+{
+  initVillage();
+  ensureLifeRecords();
+  P.gone = true;
+  const eligible = G.npcs.filter((n) => n.life && !n.outsider && n.job !== '아이' && n.job !== '현자');
+  const victim = eligible.find((n) => eligible.some((other) => n !== other && n.home === other.home))!;
+  const kin = eligible.find((n) => n !== victim && n.home === victim.home)!;
+  const actor = eligible.find((n) => n.home !== victim.home)!;
+  const other = eligible.find((n) => n.home !== victim.home && n.home !== actor.home)!;
+  for (const n of G.npcs) {
+    n.tr.연방신뢰 = 90;
+    n.key = 'noon';
+  }
+  kin.tr.연방신뢰 = 0;
+  kin.tr.야망 = 90;
+  kin.tr.자기보호 = 30;
+  actor.tr.야망 = 80;
+  actor.tr.인정 = 0;
+  actor.tr.자기보호 = 40;
+  const stand = (n: Npc) => { [n.x, n.y] = marketCells[0]; };
+  for (const n of [actor, victim, kin, other]) stand(n);
+  let d = 6;
+  while (hash01(kin.id, actor.id, d + 619) >= 0.6) d++;
+  G.mins = d * 1440 + 10 * 60;
+  const [lo, hi] = [actor.id, victim.id].sort((a, b) => a - b);
+  while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(actor.id, victim.id, G.mins + 211) >= 0.45 ||
+    hash01(actor.id, victim.id, G.mins + 331) >= 0.5 || hash01(victim.id, actor.id, G.mins + 337) >= 0.25) G.mins++;
+  ensureNpcRel(actor, victim.id, victim.name)!.score = -45;
+  ensureNpcRel(victim, actor.id, actor.name)!.score = -20;
+  assert.equal(maybeConflictInEncounter(actor, victim, '장터 앞'), 'brawl');
+  const brawl = G.chronicle.find((e) => e.kind === 'brawl')!;
+  const harm = (n: Npc) => n.thoughts!.find((t) => t.kind === 'brawl')!.strength;
+  assert.ok(harm(victim) < harm(actor));
+  assert.ok(victim.thoughts?.some((t) => t.kind === 'injury' && t.strength < harm(victim) &&
+    G.chronicle.some((entry) => entry.id === t.causeId && entry.kind === 'injury')));
+  assert.ok(kin.thoughts?.some((t) => t.kind === 'kinBrawl' && t.causeId === brawl.id));
+  assert.ok(family(victim.home).filter((n) => n.job === '아이').every((child) => !child.thoughts?.length));
+
+  ensureNpcRel(kin, other.id, other.name)!.score = -50;
+  addLifeTie(kin.life, { targetId: other.id, name: other.name, kind: '원수' });
+  const seek = (time: number, target: Npc, accept = () => true) => {
+    G.mins = time;
+    while (hash01(kin.id, target.id, dayOf() * 24 + hourOf() + 601) >= 0.45 || !accept()) G.mins++;
+  };
+  assert.ok(!kin.life?.ties.some((t) => t.kind === '원수' && t.targetId === actor.id));
+  const now = G.mins;
+  seek(now, other);
+  const kinMemory = kin.thoughts!;
+  kin.thoughts = [];
+  assert.equal(stepRevenge(), 0, '원수 인연과 관계 점수만으로는 나서지 않는다');
+  kin.thoughts = addThought(kinMemory, { targetId: other.id, kind: 'brawl', strength: -24, day: d, expires: d + 8 });
+  seek(G.mins, actor, () => hash01(actor.id, kin.id, G.mins + 337) < 0.25);
+  kin.revengeSlanders = { [actor.id]: 2 };
+  assert.equal(stepRevenge(), 1);
+  assert.equal(kin.confront?.targetId, actor.id, '원수 인연이 있는 다른 주민보다 기억 합이 나쁜 상대를 고른다');
+  assert.equal(kin.confront?.causeId, brawl.id);
+  assert.equal(stepConfront(kin, stepCell), true);
+  const done = G.chronicle.find((e) => e.kind === 'revenge')!;
+  assert.equal(done.causeId, brawl.id);
+  assert.ok(!brawl.who.includes(kin.id));
+  assert.ok(kin.thoughts?.some((t) => t.kind === 'revengeDone' && t.causeId === done.id && t.strength > 0));
+  const fear = kin.thoughts!.find((t) => t.kind === 'fear')!;
+  assert.equal(G.chronicle.find((e) => e.id === fear.causeId)?.kind, 'injury');
+  seek((d + 3) * 1440 + 10 * 60, actor);
+  kin.thoughts = [fear, { targetId: actor.id, kind: 'brawl', strength: -42, day: dayOf(), expires: dayOf() + 8 }];
+  assert.equal(stepRevenge(), 0, '부상이 나은 뒤에도 살아 있는 겁 기억이 앙갚음을 막는다');
+
+  seek((d + 4) * 1440 + 10 * 60, other, () => hash01(other.id, kin.id, G.mins + 307) < 0.6);
+  other.tr.의리 = 90;
+  other.tr.인정 = 90;
+  kin.thoughts = [{ targetId: other.id, kind: 'brawl', strength: -34, day: dayOf(), expires: dayOf() + 8 }];
+  kin.confront = { targetId: other.id, why: 'rumor', hops: 0, until: G.mins + 30 };
+  assert.equal(stepConfront(kin, stepCell), true);
+  const apology = G.chronicle.at(-1)!;
+  assert.equal(apology.kind, 'apology');
+  assert.ok(kin.thoughts?.some((t) => t.kind === 'apology' && t.causeId === apology.id && t.strength > 0));
+  const blocked: number[] = [];
+  revengeObserver.record = (event) => { if (event.kind === 'repair' && event.causeId !== undefined) blocked.push(event.causeId); };
+  try {
+    assert.equal(stepRevenge(), 0);
+    assert.deepEqual(blocked, [apology.id]);
+    assert.equal(G.chronicle.at(-1), apology, '막힌 행동을 새 연대기나 소문으로 만들지 않는다');
+
+    actor.tr.인정 = 90;
+    ensureNpcRel(actor, kin.id, kin.name)!.score = 40;
+    ensureNpcRel(actor, other.id, other.name)!.score = 40;
+    ensureNpcRel(kin, other.id, other.name)!.score = -20;
+    ensureNpcRel(other, kin.id, kin.name)!.score = -20;
+    for (const n of G.npcs) if (n.life) n.life.ties = n.life.ties.filter((t) => t.kind !== '원수');
+    addLifeTie(kin.life, { targetId: other.id, name: other.name, kind: '원수' });
+    addLifeTie(other.life, { targetId: kin.id, name: kin.name, kind: '원수' });
+    kin.tr.의리 = 90;
+    other.tr.의리 = 90;
+    const [first, second] = [kin.id, other.id].sort((a, b) => a - b);
+    let peaceDay = dayOf() + 1;
+    while (hash01(first, second, peaceDay + 701) >= 0.35) peaceDay++;
+    G.mins = peaceDay * 1440 + 18 * 60;
+    kin.thoughts = [{ targetId: other.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8 }];
+    assert.equal(stepReconcile(), 1);
+    const peace = G.chronicle.at(-1)!;
+    assert.equal(peace.kind, 'reconcile');
+    assert.ok(kin.thoughts?.some((t) => t.targetId === other.id && t.kind === 'reconcile' && t.causeId === peace.id));
+    seek((peaceDay + 1) * 1440 + 10 * 60, other);
+    assert.equal(stepRevenge(), 0);
+    assert.deepEqual(blocked, [apology.id, peace.id]);
+  } finally {
+    delete revengeObserver.record;
+  }
+}
+
+// 48.3 기억이 없는 옛 v15만 묵은 원한을 받으며, 저장 후에는 빈 목록도 그대로 읽는다.
+{
+  initVillage();
+  ensureLifeRecords();
+  G.paused = false;
+  const n = G.npcs.find((npc) => npc.life)!;
+  const f = G.npcs.find((npc) => npc.life && npc.home !== n.home)!;
+  const id = n.id;
+  for (const [a, b, score] of [[n, f, -30], [f, n, -29]] as const) {
+    ensureNpcRel(a, b.id, b.name)!.score = score;
+    addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '원수' });
+  }
+  saveGame();
+  const key = 'midas-deungjan-v15';
+  const old = JSON.parse(storage.get(key)!);
+  for (const npc of old.npcs) delete npc.thoughts;
+  storage.set(key, JSON.stringify(old));
+  loadGame();
+  const restored = G.npcs.find((npc) => npc.id === id)!;
+  const memory = restored.thoughts!.find((t) => t.targetId === f.id)!;
+  assert.equal(memory.kind, 'oldGrudge');
+  assert.equal(memory.expires - memory.day, 10);
+  assert.ok(!G.npcs.find((npc) => npc.id === f.id)?.thoughts?.some((t) => t.targetId === id));
+  G.paused = false;
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.npcs.find((npc) => npc.id === id)?.thoughts, [memory]);
+  G.npcs.find((npc) => npc.id === id)!.thoughts = [];
+  G.paused = false;
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.npcs.find((npc) => npc.id === id)?.thoughts, []);
+}
+
+// 48.4 몸싸움 뒤 기억이 부른 사과, 새 대면 계획 저장, 받아들임과 물리침
+{
+  initVillage();
+  ensureLifeRecords();
+  G.paused = false;
+  P.gone = true;
+  G.mystery = null;
+  const candidates = G.npcs.filter((n) => n.life && !n.outsider && n.job !== '아이' && n.job !== '현자');
+  let a = candidates[0];
+  let b = candidates.find((n) => n.home !== a.home && n.home.warp)!;
+  const aId = a.id, bId = b.id;
+  for (const n of G.npcs) n.tr.연방신뢰 = 90;
+  const outside = () => {
+    for (const n of [a, b]) {
+      [n.x, n.y] = marketCells[0];
+      n.key = 'noon';
+    }
+  };
+  const brawl = (day: number, empathy: number, caution: number, hurt: boolean) => {
+    outside();
+    a.tr.인정 = empathy;
+    a.tr.야망 = 90;
+    a.tr.자기보호 = caution;
+    ensureNpcRel(a, b.id, b.name)!.score = -45;
+    ensureNpcRel(b, a.id, a.name)!.score = -20;
+    const [lo, hi] = [a.id, b.id].sort((x, y) => x - y);
+    G.mins = day * 1440 + 10 * 60;
+    while (hash01(lo, hi, G.mins + 101) >= 0.48 || hash01(a.id, b.id, G.mins + 211) >= 0.45 ||
+      (hash01(a.id, b.id, G.mins + 331) < 0.5) !== hurt || hash01(b.id, a.id, G.mins + 337) < 0.25 ||
+      hash01(a.id, b.id, G.mins + day + 739) >= 0.6) G.mins++;
+    assert.equal(dayOf(), day);
+    assert.equal(maybeConflictInEncounter(a, b, '장터 앞'), 'brawl');
+    return G.chronicle.findLast((event) => event.kind === 'brawl')!;
+  };
+  brawl(10, 54, 20, false);
+  assert.ok(!a.thoughts?.some((thought) => thought.kind === 'remorse'));
+  brawl(17, 95, 85, false);
+  assert.ok(!a.thoughts?.some((thought) => thought.kind === 'remorse'));
+  const light = brawl(24, 95, 20, false);
+  const lightRemorse = a.thoughts!.find((t) => t.kind === 'remorse' && t.causeId === light.id)!;
+  assert.ok(lightRemorse && !b.thoughts?.some((t) => t.kind === 'remorse'));
+  const heavy = brawl(33, 95, 20, true);
+  const remorse = a.thoughts!.find((t) => t.kind === 'remorse' && t.causeId === heavy.id)!;
+  assert.equal(remorse.strength - lightRemorse.strength, 14);
+  assert.equal(remorse.expires - remorse.day, 8);
+
+  const original = a.thoughts!;
+  a.thoughts = [...original, { targetId: b.id, kind: 'oldGrudge', strength: -100, day: dayOf(), expires: dayOf() + 5 }];
+  assert.equal(stepSettleDebts(), 0, '뉘우침보다 원한이 크면 출발하지 않는다');
+  a.thoughts = original;
+  const seekingDay = dayOf() + 2;
+  G.mins = seekingDay * 1440 + 10 * 60;
+  b.tr.연방신뢰 = 0;
+  b.tr.야망 = 90;
+  b.revengeSlanders = { [a.id]: 2 };
+  while (hash01(b.id, a.id, dayOf() * 24 + hourOf() + 601) >= 0.45) G.mins++;
+  assert.equal(stepRevenge(), 1);
+  assert.equal(b.confront?.why, 'revenge');
+  assert.equal(stepSettleDebts(), 1);
+  const plan = a.confront!;
+  assert.equal(plan.why, 'apologize');
+  assert.equal(plan.causeId, heavy.id);
+  saveGame();
+  loadGame();
+  a = G.npcs.find((n) => n.id === aId)!;
+  b = G.npcs.find((n) => n.id === bId)!;
+  assert.deepEqual(a.confront, plan);
+  assert.ok(a.thoughts?.some((t) => t.kind === 'remorse' && t.causeId === heavy.id));
+  outside();
+  [b.x, b.y] = firstOpenFloor(b.home);
+  assert.equal(stepConfront(a, stepCell), false);
+  assert.equal(a.confront?.why, 'apologize', '남의 집에 들어가 사과하지 않고 기다린다');
+  outside();
+  const blocked: number[] = [];
+  revengeObserver.record = (event) => { if (event.kind === 'repair' && event.causeId !== undefined) blocked.push(event.causeId); };
+  try {
+    assert.equal(stepConfront(a, stepCell), true);
+    const accepted = G.chronicle.at(-1)!;
+    assert.equal(accepted.kind, 'apology');
+    assert.equal(accepted.causeId, heavy.id);
+    assert.deepEqual(blocked, [accepted.id]);
+    assert.equal(b.confront, undefined, '사과를 받은 상대가 준비 중이던 앙갚음을 접는다');
+    assert.ok(b.thoughts?.some((t) => t.kind === 'apology' && t.causeId === accepted.id));
+    assert.ok(!a.thoughts?.some((t) => t.kind === 'remorse'));
+    assert.ok(a.thoughts?.some((t) => t.kind === 'helped' && t.targetId === b.id && t.causeId === accepted.id && t.strength === 12));
+  } finally {
+    delete revengeObserver.record;
+  }
+
+  G.mins += 1440;
+  const d = dayOf();
+  a.thoughts = [{ targetId: b.id, kind: 'remorse', strength: 55, day: d, expires: d + 8, causeId: heavy.id }];
+  b.thoughts = [{ targetId: a.id, kind: 'oldGrudge', strength: -90, day: d, expires: d + 8 }];
+  assert.equal(stepSettleDebts(), 1);
+  const hp = [a.body.몸통.hp, b.body.몸통.hp];
+  assert.equal(stepConfront(a, stepCell), true);
+  const rejected = G.chronicle.at(-1)!;
+  assert.equal(rejected.kind, 'apologyRejected');
+  assert.equal(rejected.causeId, heavy.id);
+  assert.deepEqual([a.body.몸통.hp, b.body.몸통.hp], hp, '거절은 다시 몸싸움으로 번지지 않는다');
+  assert.ok(a.thoughts?.some((t) => t.kind === 'apologyRejected' && t.causeId === rejected.id));
+  assert.equal(stepSettleDebts(), 0, '거절된 같은 사과를 곧장 반복하지 않는다');
+
+  a.thoughts = [];
+  b.thoughts = [];
+  const fresh = brawl(dayOf() + 1, 95, 20, true);
+  assert.equal(thoughtsAbout(b.thoughts ?? [], a.id, dayOf()).sum, -78);
+  assert.equal(stepSettleDebts(), 1);
+  assert.equal(stepConfront(a, stepCell), true);
+  assert.equal(G.chronicle.at(-1)?.kind, 'apologyRejected', '실제 몸싸움과 부상만 겹쳐도 사과를 거절한다');
+  assert.equal(G.chronicle.at(-1)?.causeId, fresh.id);
+}
+
+// 48.5 인물 카드는 들은 이름만 보여 주며, 더 급한 상태와 비밀을 우선한다.
+{
+  initVillage();
+  ensureLifeRecords();
+  G.mystery = null;
+  G.secrets = [];
+  const [a, b] = G.npcs.filter((n) => n.life && n.home !== P.home);
+  a.key = 'noon';
+  a.alarm = null;
+  a.dramaState = undefined;
+  a.trauma = 0;
+  a.home.hunger = 0;
+  a.home.noStone = false;
+  const event = addChronicle({ kind: 'brawl', text: 'card fixture', who: [a.id, b.id] });
+  a.thoughts = [{ targetId: b.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8, causeId: event.id }];
+  assert.ok(moodOf(a)?.why?.includes('누군가'));
+  assert.ok(!moodOf(a)?.why?.includes(b.name));
+  const feed = emitWitnessedRumor({ x: a.x, y: a.y, topic: 'brawl', t: 'card fixture rumor', actorId: a.id, targetId: b.id });
+  feed.chronicleId = event.id;
+  feed.distortion = 2;
+  notePlayerHeard({ text: feed.t, feed });
+  assert.ok(!moodOf(a)?.why?.includes(b.name), '부풀린 소문으로는 상대를 밝히지 않는다');
+  feed.distortion = 0;
+  notePlayerHeard({ text: feed.t, feed });
+  assert.ok(moodOf(a)?.why?.includes(b.name));
+  delete event.playerHeard;
+  event.playerWitnessed = true;
+  const frozen = JSON.stringify(a.thoughts);
+  assert.ok(moodOf(a)?.why?.includes(b.name));
+  assert.equal(JSON.stringify(a.thoughts), frozen);
+  a.life!.events.push({ day: dayOf(), tag: 'brawl', text: b.name });
+  assert.ok(recentMemoryLine(a).includes(b.name));
+  a.alarm = 'foe';
+  assert.equal(moodOf(a)?.word, '겁에 질렸다');
+  assert.equal(npcBubbleOf(a, G.mins)?.tag, '비상!');
+  a.alarm = null;
+  assert.ok(createSecret({ kind: 'theftRing', house: b.home, culprit: b }));
+  assert.ok(!moodOf(a)?.why?.includes(b.name));
+  assert.ok(!recentMemoryLine(a).includes(b.name));
+}
+
+// 48.6 가구에 남은 기억은 문턱과 원한을 함께 읽고, 실제 음식과 다음 도움 기억으로 이어진다.
+{
+  initVillage();
+  ensureLifeRecords();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = true;
+  G.mystery = null;
+  const a = G.npcs.find((n) => n.job === '농부' && !n.outsider && n.home !== P.home && n.home !== parentsH)!;
+  const b = G.npcs.find((n) => n.job === '농부' && !n.outsider && n.home !== P.home && n.home !== a.home && n.home !== parentsH)!;
+  const standTogether = () => {
+    for (const n of [a, b]) {
+      [n.x, n.y] = marketCells[0];
+      n.key = 'noon';
+      n.home.noStone = false;
+    }
+  };
+  const help = (giver: Npc, receiver: Npc, strength: number) => {
+    const aid = addChronicle({ kind: 'aid', text: `repayment fixture ${giver.id} ${receiver.id} ${dayOf()}`, who: [giver.id, receiver.id] });
+    receiver.thoughts = [{ kind: 'helped', targetId: giver.id, strength, day: dayOf(), expires: dayOf() + 14, causeId: aid.id }];
+    return aid;
+  };
+  standTogether();
+  G.mins = 7 * 1440 + 12 * 60;
+  a.home.hunger = 1;
+  b.home.hunger = 0;
+  b.home.money = 16;
+  b.home.pantry = {};
+  b.tr.의리 = 90;
+  ensureNpcRel(b, a.id, a.name)!.score = 40;
+  let seed = 1;
+  while (mulberry32(seed)() >= 0.55) seed++;
+  seedEvents(seed);
+  const village = G.npcs;
+  G.npcs = [b, a];
+  try { stepNpcSocial(12 * 60); } finally { G.npcs = village; }
+  const source = G.chronicle.at(-1)!;
+  assert.equal(source.kind, 'aid');
+  assert.ok(a.thoughts?.some((t) => t.kind === 'helped' && t.targetId === b.id && t.causeId === source.id));
+  a.home.hunger = 0;
+  b.home.hunger = 1;
+  a.home.goods = { bread: 30 };
+  a.thoughts = [{ ...a.thoughts!.find((t) => t.causeId === source.id)!, strength: 29 }];
+  assert.equal(stepSettleDebts(), 0, '도움 기억이 문턱 미만이면 찾아가지 않는다');
+  a.thoughts = addThought([{ ...a.thoughts![0], strength: 44 }], {
+    kind: 'oldGrudge', targetId: b.id, strength: -65, day: dayOf(), expires: dayOf() + 10,
+  });
+  assert.equal(stepSettleDebts(), 0, '강한 원한이 도움보다 크면 찾아가지 않는다');
+  a.thoughts = a.thoughts.filter((thought) => thought.kind === 'helped');
+  const privateAid = createSecret({ kind: 'theftRing', house: b.home, culprit: b })!;
+  assert.equal(stepSettleDebts(), 0, '비밀을 숨기는 상대에게 보답하러 움직이지 않는다');
+  privateAid.status = 'reported';
+  const beforeLogs = logLines.at(-1);
+  const oldStock = b.home.goods?.bread ?? 0;
+  assert.equal(stepSettleDebts(), 1);
+  assert.equal(a.home.goods.bread, 30, '도착하기 전에는 빵을 차감하지 않는다');
+  assert.equal(stepConfront(a, stepCell), true);
+  assert.equal(logLines.at(-1), beforeLogs, '주인공이 보지 못한 보답을 기록창에 바로 쓰지 않는다');
+  assert.equal(a.home.goods.bread, 29);
+  assert.equal(b.home.goods?.bread, oldStock + 1);
+  assert.equal(b.home.hunger, 0);
+  const payment = G.chronicle.at(-1)!;
+  assert.equal(payment.kind, 'repay');
+  assert.deepEqual(chainOf(payment).map((event) => event.id), [source.id, payment.id]);
+  assert.ok(b.thoughts?.some((t) => t.kind === 'helped' && t.targetId === a.id && t.causeId === payment.id));
+  assert.ok(!a.thoughts?.some((t) => t.kind === 'helped'));
+
+  a.home.noStone = true;
+  b.home.goods = { bread: 30 };
+  b.home.money = 30;
+  const cash = a.home.money;
+  G.mins += 5 * 1440;
+  help(a, b, 44);
+  assert.equal(stepSettleDebts(), 0, '쿨다운은 반대 방향의 즉시 보답도 막는다');
+  G.mins += 1440;
+  assert.equal(stepSettleDebts(), 1);
+  assert.equal(stepConfront(b, stepCell), true);
+  assert.equal(a.home.money, cash + 4, '보온석 값이 밀린 집에는 실제 돈으로 보답한다');
+  assert.equal(b.home.money, 26);
+  a.home.noStone = false;
+  G.mins += 6 * 1440;
+  b.home.hunger = 1;
+  help(b, a, 44);
+  assert.equal(stepSettleDebts(), 0, '한 쌍의 30일 왕복 한도는 양방향 두 번이다');
+}
+
+// 48.7 굶는 집에 준 한 끼가 저장을 건너 실제 보답으로 돌아온다.
+{
+  initVillage();
+  ensureLifeRecords();
+  G.paused = false;
+  P.story = 'free';
+  P.gone = false;
+  P.form = 'human';
+  G.mystery = null;
+  let n = G.npcs.find((npc) => npc.job === '농부' && !npc.outsider && npc.home !== P.home && npc.home !== parentsH)!;
+  const id = n.id;
+  n.key = 'noon';
+  n.home.hunger = 1;
+  n.home.noStone = false;
+  n.home.goods = { bread: 30 };
+  G.mins = 8 * 1440 + 12 * 60;
+  P.inv = [{ id: 'bread', n: 1 }];
+  assert.ok(giveGift(n, 'bread'));
+  const aid = G.chronicle.at(-1)!;
+  assert.equal(aid.kind, 'aid');
+  assert.ok(family(n.home).every((member) =>
+    member.thoughts?.some((thought) => thought.kind === 'helped' && thought.targetId === PLAYER_ID && thought.causeId === aid.id)));
+  for (const member of family(n.home)) if (member !== n) member.key = 'sleep';
+  const [doorX, doorY] = P.home.door;
+  n.x = doorX;
+  n.y = doorY;
+  P.home.noStone = true;
+  const stock = n.home.goods.bread;
+  assert.equal(stepSettleDebts(), 1);
+  saveGame();
+  loadGame();
+  n = G.npcs.find((npc) => npc.id === id)!;
+  n.key = 'noon';
+  n.x = doorX;
+  n.y = doorY;
+  n.trauma = 0;
+  n.dramaState = undefined;
+  assert.equal(n.confront?.why, 'repay');
+  assert.ok(n.thoughts?.some((thought) => thought.targetId === PLAYER_ID && thought.causeId === aid.id));
+  assert.ok(moodOf(n)?.why?.includes(P.name), '주인공이 준 도움은 별도로 소문을 듣지 않아도 이름을 보인다');
+  [P.x, P.y] = [doorX, doorY];
+  const seen: number[] = [];
+  repayObserver.record = (event) => seen.push(event.to);
+  try {
+    assert.equal(stepConfront(n, stepCell), true);
+    assert.deepEqual(seen, [PLAYER_ID]);
+  } finally {
+    delete repayObserver.record;
+  }
+  assert.equal(countItem(P.inv, 'bread'), 1);
+  assert.equal(n.home.goods?.bread, stock - 1);
+  assert.equal(G.chronicle.at(-1)?.causeId, aid.id);
+  assert.equal(n.repayHistory?.[0]?.targetId, PLAYER_ID);
+  n.thoughts = [{ kind: 'helped', targetId: PLAYER_ID, strength: 44, day: dayOf(), expires: dayOf() + 14 }];
+  G.mins += 1440;
+  assert.equal(stepSettleDebts(), 0, '주인공에게도 쿨다운 중 다시 찾아오지 않는다');
+  G.paused = false;
+  saveGame();
+  loadGame();
+  n = G.npcs.find((npc) => npc.id === id)!;
+  assert.equal(n.repayHistory?.[0]?.targetId, PLAYER_ID);
+  G.mins += 6 * 1440;
+  n.key = 'noon';
+  n.x = doorX;
+  n.y = doorY;
+  [P.x, P.y] = marketCells[0];
+  P.home.noStone = true;
+  assert.equal(stepSettleDebts(), 0, '첫 도움은 쿨다운이 끝날 때쯤 이미 문턱 아래로 흐려졌다');
+  n.home.hunger = 1;
+  P.inv = [{ id: 'bread', n: 2 }];
+  assert.ok(giveGift(n, 'bread'));
+  for (const member of family(n.home)) if (member !== n) member.key = 'sleep';
+  const pantryBefore = P.home.goods?.bread ?? 0;
+  assert.equal(stepSettleDebts(), 1);
+  assert.equal(stepConfront(n, stepCell), true);
+  assert.equal(countItem(P.inv, 'bread'), 1);
+  assert.equal(P.home.goods?.bread, pantryBefore + 1, '집에 없으면 기존 곳간에서 보답을 찾을 수 있다');
+}
+
+// 48.8 소문은 마주쳤을 때 막고, 보이거나 들릴 때만 말풍선과 반박 표시를 남긴다.
+{
+  initVillage();
+  ensureLifeRecords();
+  P.gone = false;
+  P.form = 'human';
+  G.mystery = null;
+  G.mins = 8 * 1440 + 12 * 60;
+  const n = G.npcs.find((npc) => npc.job === '농부' && !npc.outsider && npc.home !== P.home && npc.home !== parentsH)!;
+  const listener = G.npcs.find((npc) => npc.id !== n.id && npc.home !== n.home)!;
+  n.key = 'noon';
+  n.home.hunger = 0;
+  n.home.noStone = false;
+  n.tr.자기보호 = 40;
+  [n.x, n.y] = P.home.door;
+  [P.x, P.y] = P.home.door;
+  const aid = addChronicle({ kind: 'aid', text: '[test] repay by refuting a rumor', who: [n.id] });
+  n.thoughts = [{ kind: 'helped', targetId: PLAYER_ID, strength: 44, day: dayOf(), expires: dayOf() + 14, causeId: aid.id }];
+  const publicRumor = emitWitnessedRumor({ x: n.x, y: n.y, topic: 'other', t: '[test] public player rumor', actorId: PLAYER_ID });
+  publicRumor.distortion = 1;
+  publicRumor.heardBy = [n.id];
+  while (hash01(n.id, publicRumor.id, dayOf() + 811) >= 0.7) publicRumor.id++;
+  const records = G.chronicle.length;
+  const bond = n.bond;
+  P.gone = true;
+  n.thoughts = n.thoughts.map((t) => ({ ...t, kind: 'remorse' }));
+  assert.equal(spreadRumorOnMeet(n, listener), null);
+  assert.equal(n.speech, undefined);
+  assert.equal(publicRumor.refuted, undefined);
+  P.gone = false;
+  assert.equal(spreadRumorOnMeet(n, listener), null);
+  assert.equal(publicRumor.refuted?.by, n.id);
+  assert.ok(n.speech?.text, '은인에 대한 나쁜 소문을 반박하는 말풍선이 떠야 함');
+  assert.deepEqual(publicRumor.heardBy, [n.id]);
+  assert.equal(publicRumor.playerTrace, undefined);
+  assert.equal(n.bond, bond);
+  const secretRumor = emitWitnessedRumor({ x: n.x, y: n.y, topic: 'secretLeak', t: '[test] secret player rumor', actorId: PLAYER_ID, secretId: 99 });
+  secretRumor.distortion = 1;
+  secretRumor.heardBy = [n.id];
+  assert.equal(spreadRumorOnMeet(n, listener), secretRumor);
+  assert.equal(secretRumor.refuted, undefined);
+  assert.equal(G.chronicle.length, records);
+  assert.ok(n.thoughts.some((t) => t.causeId === aid.id));
+  assert.equal(n.confront, undefined);
+}
+
+// 48.9 실제 전투에 합류한 중립 주민만 기억을 써서 보답한다.
+{
+  initVillage();
+  P.gone = false;
+  P.form = 'human';
+  P.story = 'free';
+  P.wantedLevel = 0;
+  G.mystery = null;
+  const ally = G.npcs.find((n) => FIGHTERS.includes(n.job))!;
+  const enemy = G.npcs.find((n) => n.home !== ally.home && n.home !== parentsH && n.job === '농부')!;
+  G.npcs = [enemy, ally];
+  G.foes = [];
+  [P.x, P.y] = marketCells[0];
+  [ally.x, ally.y] = [P.x + 1, P.y];
+  [enemy.x, enemy.y] = [P.x + 2, P.y];
+  ally.attitude = '중립';
+  ally.met = true;
+  ally.key = null;
+  const aid = addChronicle({ kind: 'aid', text: '[test] gratitude combat', who: [ally.id] });
+  const help: Thought = { kind: 'helped', targetId: PLAYER_ID, strength: 44, day: dayOf(), expires: dayOf() + 14, causeId: aid.id };
+  ally.thoughts = [{ ...help, strength: 34 }];
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  ally.thoughts = [help, { ...help, kind: 'oldGrudge', strength: -20 }];
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  ally.thoughts = [help, { ...help, targetId: enemy.id }];
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  ally.thoughts = [help];
+  const previousHome = enemy.home;
+  enemy.home = ally.home;
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  enemy.home = previousHome;
+  P.wantedLevel = 2;
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  P.wantedLevel = 0;
+  P.form = 'twisted';
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+  P.form = 'human';
+  const allyHome = ally.home;
+  ally.home = parentsH;
+  assert.ok(combatSides([enemy]).allies.includes(ally));
+  ally.home = allyHome;
+  assert.deepEqual(combatSides([enemy]).allies, [ally]);
+  assert.deepEqual(ally.thoughts, [help], '편성 조회에는 부작용이 없다');
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+  setDuelView((opts, _weather, done) => {
+    cap.opts = opts;
+    cap.done = done;
+    return { destroy() {} };
+  });
+  try {
+    startCombat([enemy], '대화');
+    assert.ok(duelOpen() && !CB);
+    startCombat([enemy], '대화');
+    assert.ok(duelOpen() && !CB, '열린 대치 전투에 새 전투가 겹치지 않는다');
+    const battle = newBattle(cap.opts!);
+    assert.equal(battle.ally?.name, ally.name, '실제 대치 전투의 2번 칸 동료');
+    assert.deepEqual(ally.thoughts, [help], '전투 중에는 기억을 유지한다');
+    battle.over = 'fled';
+    cap.done!(battle);
+  } finally {
+    setDuelView(null);
+  }
+  assert.equal(G.chronicle.at(-1)?.kind, 'repay');
+  assert.equal(G.chronicle.at(-1)?.causeId, aid.id);
+  assert.deepEqual(ally.thoughts, []);
+  assert.ok(!combatSides([enemy]).allies.includes(ally));
+}
+
+// 48.10 기존 편들기, 중재, 이웃 돕기의 판단이 도움 기억으로 바뀐다.
+{
+  initVillage();
+  ensureLifeRecords();
+  P.gone = true;
+  G.mystery = null;
+  const [a, b, w] = [...new Map(G.npcs.filter((n) => n.job === '농부' && !n.outsider && n.home !== P.home &&
+    n.home !== parentsH).map((n) => [n.home, n])).values()];
+  G.npcs = [a, b, w];
+  G.foes = [];
+  for (const n of G.npcs) {
+    [n.x, n.y] = marketCells[0];
+    n.key = 'noon';
+    n.trauma = 0;
+    n.tr.연방신뢰 = 0;
+    n.home.noStone = false;
+  }
+  w.tr.의리 = 70;
+  w.tr.인정 = 90;
+  while (hash01(w.id, a.id + b.id, dayOf() + 31) >= 0.7 || hash01(a.id, b.id, dayOf() + 701) >= 0.15) G.mins += 1440;
+  const help = (targetId: number): Thought => ({ kind: 'helped', targetId, strength: 44, day: dayOf(), expires: dayOf() + 14 });
+  ensureNpcRel(w, a.id, a.name)!.score = 0;
+  ensureNpcRel(w, b.id, b.name)!.score = -14;
+  assert.deepEqual(resolveBystanders(a, b, '장터').supportersA, []);
+  w.thoughts = [{ ...help(a.id), kind: 'remorse' }];
+  const watched = resolveBystanders(a, b, '장터');
+  assert.deepEqual(watched.supportersA, [w]);
+  assert.ok(w.life!.events.some((event) => event.tag === 'quarrel'));
+  assert.equal(getNpcRelScore(w, b.id), -20);
+  let conflictDay = dayOf() + 1;
+  while (hash01(Math.min(w.id, b.id), Math.max(w.id, b.id), conflictDay * 1440 + 101) >= 0.48 ||
+      hash01(w.id, b.id, conflictDay * 1440 + 211) < 0.45) conflictDay++;
+  const mediationMins = G.mins;
+  G.mins = conflictDay * 1440;
+  assert.equal(maybeConflictInEncounter(w, b, '장터'), 'quarrel', '편들기가 내려놓은 관계 점수에서 다음 시비가 시작된다');
+  w.lastConflictDay = undefined;
+  b.lastConflictDay = undefined;
+  G.mins = mediationMins;
+  addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '원수', note: '' });
+  assert.equal(stepReconcile(), 0);
+  w.thoughts.push(help(b.id));
+  assert.equal(stepReconcile(), 1);
+  const peace = G.chronicle.at(-1)!;
+  assert.equal(peace.kind, 'reconcile');
+  for (const neighbor of [a, b]) assert.ok(neighbor.thoughts?.some((t) =>
+    t.kind === 'helped' && t.targetId === w.id && t.causeId === peace.id && t.strength === 12));
+
+  G.npcs = [w, b];
+  w.chat = undefined;
+  b.chat = undefined;
+  w.life!.events = [];
+  w.life!.rels[b.id]!.score = 15;
+  w.life!.rels[b.id]!.lastMins = -9999;
+  w.tr.인정 = 50;
+  w.home.money = 10;
+  w.home.pantry = {};
+  w.home.hunger = 0;
+  b.home.hunger = 1;
+  let seed = 1;
+  while (mulberry32(seed)() >= 0.55) seed++;
+  G.mins = dayOf() * 1440 + 12 * 60;
+  w.repayHistory = [{ targetId: b.id, day: dayOf() }];
+  seedEvents(seed);
+  stepNpcSocial(12 * 60);
+  assert.equal(w.home.money, 10, '먼저 보답한 집에는 같은 날 다시 주지 않는다');
+  G.mins += 1440;
+  delete w.repayHistory;
+  w.life!.rels[b.id]!.lastMins = -9999;
+  seedEvents(seed);
+  stepNpcSocial(12 * 60);
+  assert.equal(w.home.money, 6, '은인에게는 친분 문턱을 낮춰 이웃 도움을 준다');
+  assert.equal(G.chronicle.at(-1)?.kind, 'aid');
+  w.home.goods = { bread: 30 };
+  assert.equal(stepSettleDebts(), 0, '이웃을 먼저 도왔으면 정시 보답으로 같은 집에 다시 주지 않는다');
+  G.mins += 1440;
+  assert.equal(stepSettleDebts(), 1, '형편이 다음 날도 어려우면 평소 보답 후보가 된다');
+
+  w.confront = undefined;
+  w.thoughts = [];
+  w.tr.인정 = 100;
+  w.tr.자기보호 = 0;
+  w.home.pantry = {};
+  w.home.goods = {};
+  w.home.money = 0;
+  w.life!.rels[b.id]!.score = 26;
+  w.life!.rels[b.id]!.lastMins = -9999;
+  b.home.hunger = 1;
+  seedEvents(seed);
+  const chronicleBeforeRefusal = G.chronicle.length;
+  stepNpcSocial(12 * 60);
+  assert.equal(G.chronicle.length, chronicleBeforeRefusal, '거절의 뉘우침은 연대기 줄을 새로 만들지 않는다');
+  assert.ok(w.thoughts?.some((t) => t.kind === 'remorse' && t.targetId === b.id && t.causeId === hungerCause(b.home)?.id));
+  w.life!.rels[b.id]!.lastMins = -9999;
+  seedEvents(seed);
+  stepNpcSocial(12 * 60);
+  assert.equal(w.thoughts?.filter((t) => t.kind === 'remorse' && t.targetId === b.id).length, 1, '같은 굶주림 동안 다시 쌓지 않는다');
+}
+
+// 48.11 마음의 빚은 상대의 현재 형편과 원한에 따라 다른 대면을 고른다.
+{
+  initVillage();
+  ensureLifeRecords();
+  P.gone = true;
+  G.mystery = null;
+  G.secrets = [];
+  let [a, b, c] = [...new Map(G.npcs.filter((n) => n.job === '농부' && n.home !== P.home &&
+    n.home !== parentsH).map((n) => [n.home, n])).values()];
+  G.npcs = [a, b, c];
+  G.mins = 8 * 1440 + 12 * 60;
+  const day = dayOf();
+  for (const n of G.npcs) {
+    n.key = 'noon';
+    n.trauma = 0;
+    n.home.hunger = 0;
+    n.home.noStone = false;
+  }
+  const legacyDebt: Thought[] = [
+    { kind: 'remorse', targetId: b.id, day, expires: day + 8, strength: 24 },
+    { kind: 'helped', targetId: b.id, day, expires: day + 14, strength: 20 },
+    { kind: 'helped', targetId: c.id, day, expires: day + 14, strength: 35 },
+  ];
+  a.thoughts = legacyDebt;
+  a.home.goods = { bread: 30 };
+  c.home.hunger = 1;
+  saveGame();
+  loadGame();
+  [a, b, c] = [a, b, c].map(({ id }) => G.npcs.find((n) => n.id === id)!);
+  G.mystery = null;
+  P.gone = true;
+  for (const n of [a, b, c]) n.key = 'noon';
+  assert.deepEqual(a.thoughts, legacyDebt);
+  assert.equal(thoughtsAbout(a.thoughts!, b.id, day).owe, 44);
+  assert.equal(stepSettleDebts(), 0, '가장 큰 빚의 상대가 멀쩡하면 그보다 작은 빚을 먼저 갚으러 가지 않는다');
+  b.home.hunger = 1;
+  assert.equal(stepSettleDebts(), 1, '가장 큰 빚의 상대가 굶으면 보답을 고른다');
+  assert.equal(a.confront?.why, 'repay');
+  assert.equal(a.confront?.targetId, b.id);
+  a.confront = undefined;
+  b.thoughts = [{ kind: 'oldGrudge', targetId: a.id, day, expires: day + 10, strength: -26 }];
+  assert.equal(stepSettleDebts(), 1);
+  assert.equal(a.confront?.why, 'apologize', '굶주림과 원한이 함께 있으면 사과를 먼저 한다');
+}
+
+// 56. 마주보고 이야기할 때는 가만히 시트의 고개 돌리는 프레임(Minifantasy 주민 시트 8~10번)을 건너뛴다
+{
+  const FR = 32, n = 16, rows = 4, width = FR * n, height = FR * rows;
+  const px = new Uint8ClampedArray(width * height * 4).fill(255);
+  const paint = (frame: number, count: number) => {
+    for (let r = 0; r < rows; r++) for (let k = 0; k < count; k++) {
+      const i = ((r * FR + 10 + (k >> 3)) * width + frame * FR + 8 + (k & 7)) * 4;
+      px[i] = 0;
+    }
+  };
+  for (let f = 1; f < n; f++) paint(f, f % 4 === 3 ? 4 : 2); // 숨쉬기·눈 깜빡임
+  for (const f of [8, 9, 10]) paint(f, 24); // 고개를 옆으로 돌린다
+  assert.deepEqual(calmFrameIndices(px, width, height, n), [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14, 15]);
+  const still = new Uint8ClampedArray(width * height * 4).fill(255);
+  assert.equal(calmFrameIndices(still, width, height, n).length, n, '둘러보는 프레임이 없으면 모두 쓴다');
+  assert.deepEqual(calmFrameIndices(px, FR * 3, height, 3), [0, 1, 2]);
+}
+
+// 57. 연대기 한 줄의 "주인공이 봤다"는 얽힌 사람이 주인공 눈에 보이는지로 정한다 (village/chronicle.ts playerSaw)
+{
+  initVillage();
+  G.paused = false;
+  P.gone = false;
+  P.story = 'free';
+  const [a, b] = G.npcs.filter((n) => n.life && n.home !== P.home);
+  const outside = outsideOf(a.home);
+  [a.x, a.y] = outside;
+  [P.x, P.y] = outside;
+  cam.camX = a.x - 3;
+  cam.camY = a.y - 3;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 보이는 곳', who: [a.id] }).playerWitnessed, true, '눈앞에서 난 일은 본 것이다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57 호출부가 못 봤다고 정함', who: [a.id], witnessed: false }).playerWitnessed, undefined, '호출부가 정한 값을 따른다');
+  cam.camX = W;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 화면 밖', who: [a.id, b.id] }).playerWitnessed, undefined, '화면 밖의 일은 보지 못했다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57 주인공 본인', who: [PLAYER_ID, a.id] }).playerWitnessed, true, '주인공 본인의 일은 늘 본 것이다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57 집안 일', houses: [B.indexOf(a.home)] }).playerWitnessed, undefined, '얽힌 사람이 없으면 보지 못했다');
+  // 이미 지도에서 빠진 사람(죽은 사람)은 쓰러진 자리로 본다
+  cam.camX = a.x - 3;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 빠진 사람', who: [999999], at: [{ x: a.x, y: a.y }] }).playerWitnessed, true);
+  P.gone = true;
+  assert.equal(addChronicle({ kind: 'test57', text: '57 주인공 없음', who: [a.id] }).playerWitnessed, undefined, '관찰 시뮬(주인공 없음)은 보지 않는다');
+  P.gone = false;
+
+  // 57a. 주인공과 한 집에 사는 식구의 일은 보지 못했어도 식구에게서 듣는다 (chronicle.ts householdTeller)
+  const homes = [a.home, b.home];
+  a.home = P.home;
+  b.home = P.home;
+  const kin = G.npcs.filter((n) => n.home === P.home);
+  const stranger = G.npcs.find((n) => n.life && n.home !== P.home)!;
+  cam.camX = W;
+  const kinFight = addChronicle({ kind: 'test57', text: '57a 식구 싸움', who: [a.id, stranger.id] });
+  assert.equal(kinFight.playerWitnessed, undefined, '식구 일도 화면 밖이면 본 것은 아니다');
+  assert.equal(kinFight.playerHeard?.day, dayOf(), '식구 일은 그날 듣는다');
+  assert.ok(kin.some((n) => n.id === kinFight.playerHeard?.from && n.id !== a.id), '얽히지 않은 식구가 전한다');
+  assert.ok(logLines.slice(-3).some((l) => l.kind === 'rumor' && l.t.includes('57a 식구 싸움')), '기록창에 소문 줄로 남는다');
+  assert.ok(addChronicle({ kind: 'test57', text: '57a 집안 일', houses: [B.indexOf(P.home)] }).playerHeard, '주인공 집 일은 듣는다');
+  assert.equal(addChronicle({ kind: 'test57', text: '57a 남의 집 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] }).playerHeard, undefined, '남의 집 일은 듣지 않는다');
+  const lastLog = logLines.at(-1);
+  cam.camX = a.x - 3;
+  assert.equal(addChronicle({ kind: 'test57', text: '57a 눈앞 식구 일', who: [a.id] }).playerHeard, undefined, '본 일은 들은 줄을 따로 남기지 않는다');
+  assert.equal(logLines.at(-1), lastLog, '기록창에 새 줄이 없다');
+  P.gone = true;
+  cam.camX = W;
+  assert.equal(addChronicle({ kind: 'test57', text: '57a 주인공 없음', who: [a.id] }).playerHeard, undefined, '관찰 시뮬(주인공 없음)은 듣지 않는다');
+  P.gone = false;
+  [a.home, b.home] = homes;
+
+  // 57b. 소리만 들은 일(playerNoise)은 아침 한마디가 가장 최근 일보다 먼저 꺼낸다 (rumor.ts morningGossipFor)
+  cam.camX = W;
+  const listener = G.npcs.find((n) => n.life && n.home !== P.home && n.home !== stranger.home && n !== a && n !== b)!;
+  const heardNoise = addChronicle({ kind: 'test57', text: '57b 멀리서 들린 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
+  heardNoise.playerNoise = dayOf();
+  const newer = addChronicle({ kind: 'test57', text: '57b 더 최근 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
+  assert.equal(morningGossipFor(listener)?.chronicle, heardNoise, '소리만 들은 일을 먼저 꺼낸다');
+  heardNoise.playerHeard = { day: dayOf() };
+  assert.equal(morningGossipFor(listener)?.chronicle, newer, '이미 들은 뒤에는 가장 최근 일로 돌아간다');
+
+  // 57c. 브리핑의 [최근 큰일]은 주인공이 모르는 일을 먼저 짚고, 읽은 줄은 들은 일이 된다 (village/briefing.ts)
+  for (const e of G.chronicle) e.playerHeard ??= { day: dayOf() };
+  const missed = addChronicle({ kind: 'test57', text: '57c 놓친 일', who: [stranger.id], houses: [B.indexOf(stranger.home)] });
+  const ownNews = addChronicle({ kind: 'test57', text: '57c 말하는 사람 집 일', who: [listener.id], houses: [B.indexOf(listener.home)] });
+  for (const t of ['57c 아는 일 하나', '57c 아는 일 둘', '57c 아는 일 셋']) {
+    addChronicle({ kind: 'test57', text: t, who: [stranger.id], houses: [B.indexOf(stranger.home)] }).playerHeard = { day: dayOf() };
+  }
+  const briefed = recentChronicleEntries(3, listener);
+  assert.equal(briefed[0], missed, '모르는 일을 최근 아는 일보다 먼저 짚는다');
+  assert.ok(!briefed.includes(ownNews), '말하는 사람 제 집 일은 꺼내지 않는다');
+  assert.equal(briefed.length, 3, '모자라면 아는 일로 채운다');
+  assert.ok(villageBriefingText('inn', listener).includes('57c 놓친 일'));
+  assert.equal(missed.playerHeard?.day, dayOf(), '브리핑으로 읽은 일은 들은 일이 된다');
+  assert.equal(ownNews.playerHeard, undefined);
+}
+
+// 58. 이야기 삽화: say·choose에 그림 이름을 넘기면 그 말이 떠 있는 동안만 그림이 붙는다 (ui/storyArt.ts)
+{
+  while (dialogOpen()) dialogKey('Escape') || dialogKey('Enter');
+  for (const id of ['iron-hand-flesh', 'iron-hand-iron', 'iron-hand-blade', 'iron-hand-revert'] as const) {
+    assert.ok(storyArtUrl(id), `${id} 그림 파일이 art/story에 있어야 함`);
+  }
+  say('나레이션', '그림 하나', undefined, 'iron-hand-flesh');
+  say('나레이션', '그림 없음');
+  choose('그림 둘', [{ label: '본다' }], '나레이션', 'iron-hand-iron');
+  assert.equal(frontArt(), 'iron-hand-flesh');
+  dialogKey('Enter');
+  assert.equal(frontArt(), undefined, '그림을 넘기지 않은 말에는 그림이 없다');
+  dialogKey('Enter');
+  assert.equal(frontArt(), 'iron-hand-iron');
+  dialogKey('Enter');
+  assert.equal(dialogOpen(), false);
+  assert.equal(frontArt(), undefined);
+}
+
+// 59. 철의 기사 셋째 시간은 손 그림 넷을 사람 손 → 1단계 쇠 손 → 3단계 칼날 → 2단계 되돌리기 → 사람 손 순서로 보여 준다
+{
+  initVillage();
+  while (dialogOpen()) dialogKey('Escape') || dialogKey('Enter');
+  const { setupPrologue, knightOf } = await import('../src/game/prologue/ch4');
+  const { chapter3, ch3Talk } = await import('../src/game/prologue/ch3');
+  setupPrologue();
+  chapter3();
+  const arts: string[] = [];
+  const drain = () => {
+    for (let guard = 0; dialogOpen() && guard < 200; guard++) {
+      const art = frontArt();
+      if (art && arts.at(-1) !== art) arts.push(art);
+      dialogKey('Enter');
+    }
+  };
+  drain();
+  const knight = knightOf()!;
+  for (let period = 0; period < 2; period++) {
+    ch3Talk(knight);
+    drain();
+  }
+  arts.length = 0;
+  ch3Talk(knight); // 셋째 시간
+  drain();
+  assert.deepEqual(arts, ['iron-hand-flesh', 'iron-hand-iron', 'iron-hand-blade', 'iron-hand-revert', 'iron-hand-flesh']);
+  P.story = 'free';
+}
+
+// 60. 집 안 난동·돌손 소문은 그 집 식구를 빼고 문 밖 이웃에게만 처음 들어가며 연대기 줄과 이어진다.
+//     들을 이웃이 없으면 집 번호를 붙인 공용 소문(rumors)으로 남는다
+{
+  // 60a. 집 안 난동 (tradeEconomy.ts handleBreakdown)
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  for (const n of G.npcs) n.trauma = 0;
+  const home = houses.find((h) => h !== P.home && !h.visitor && family(h).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+  const [rampager, kin] = family(home).filter((m) => m.job !== '아이' && !m.outsider);
+  const neighbor = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.job !== '아이')!;
+  const [ox, oy] = outsideOf(home);
+  for (const n of G.npcs) {
+    if (n !== rampager && n !== kin) [n.x, n.y] = [0, 0];
+  }
+  [rampager.x, rampager.y] = home.floors[0];
+  [kin.x, kin.y] = home.floors[1] ?? home.floors[0];
+  [neighbor.x, neighbor.y] = [ox, oy];
+  neighbor.key = null;
+  let d = dayOf() + 1;
+  crisis(rampager);
+  while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
+  G.mins += (d - dayOf()) * 1440;
+  rampager.trauma = 100;
+  crisis(rampager);
+  G.rumorFeed = [];
+  stepHomeBreakdowns(d);
+  const rampageChron = G.chronicle.findLast((e) => e.kind === 'rampage' && e.who.includes(rampager.id))!;
+  const rampageRumor = G.rumorFeed.find((r) => r.t.includes(`${rampager.name}네 집에서 밤새 뭐가 깨지는 소리가 났대`))!;
+  assert.ok(rampageChron, '집 안 난동 연대기가 남아야 함');
+  assert.ok(rampageRumor, '문 밖에 깨어 있는 이웃이 있으면 집 안 난동 소문이 생겨야 함');
+  assert.equal(rampageRumor.chronicleId, rampageChron.id, '집 안 난동 소문에 연대기 chronicleId가 붙어야 함');
+  assert.ok(rampageRumor.heardBy.includes(neighbor.id), '문 밖 이웃이 처음 소문을 들어야 함');
+  assert.ok(family(home).every((m) => !rampageRumor.heardBy.includes(m.id)), '그 집 식구는 첫 귀에 들지 않아야 함');
+
+  // 문 밖에 들을 이웃이 없으면 처음 들은 사람 없이 집 번호를 붙인 공용 소문으로 남긴다
+  G.rumorFeed = [];
+  rumors.length = 0;
+  [neighbor.x, neighbor.y] = [0, 0];
+  rampager.trauma = 100;
+  crisis(rampager);
+  d += 1;
+  crisis(rampager);
+  while (breakdownOf({ ...rampager, trauma: 100 } as typeof rampager, d) !== 'tantrum') d++;
+  G.mins += (d - dayOf()) * 1440;
+  stepHomeBreakdowns(d);
+  const lonelyRampage = G.rumorFeed.find((r) => r.t.includes('밤새 뭐가 깨지는 소리가'));
+  assert.ok(lonelyRampage, '문 밖 이웃이 없어도 집 안 난동은 공용 소문으로 남아야 함');
+  assert.equal(lonelyRampage.heardBy.length, 0, '문 밖 이웃이 없으면 처음 들은 사람이 없어야 함');
+  assert.equal(lonelyRampage.houseIdx, B.indexOf(home), '공용 소문에도 그 집 번호가 붙어 식구가 남 일처럼 꺼내지 않아야 함');
+  assert.ok(rumors.some((r) => r.t.includes('밤새 뭐가 깨지는 소리가') && r.houseIdx === B.indexOf(home)), '공용 소문 목록(rumors)에 들어가야 함');
+
+  // 60b. 돌손 (economy.ts finishTransform)
+  initVillage();
+  G.foes = [];
+  P.gone = true;
+  const stonerHome = houses.find((h) => h !== P.home && !h.visitor && family(h).some((m) => m.job !== '아이' && m.job !== '강꾼'))!;
+  const stoner = family(stonerHome).find((m) => m.job !== '아이' && m.job !== '강꾼')!;
+  const stoneNeighbor = G.npcs.find((n) => n.home !== stonerHome && n.home !== P.home && n.job !== '아이')!;
+  const [sx, sy] = outsideOf(stonerHome);
+  for (const n of G.npcs) {
+    if (n.home !== stonerHome) [n.x, n.y] = [0, 0];
+  }
+  [stoneNeighbor.x, stoneNeighbor.y] = [sx, sy];
+  stoneNeighbor.key = null;
+  G.rumorFeed = [];
+  stoner.transforming = { until: G.mins, fail: false, isEarth: true };
+  finishTransform(stoner);
+  const stoneChron = G.chronicle.findLast((e) => e.kind === 'stoneHand' && e.who.includes(stoner.id))!;
+  const stoneRumor = G.rumorFeed.find((r) => r.t.includes('손을 돌로 굳혔어'))!;
+  assert.ok(stoneChron, '돌손 연대기가 남아야 함');
+  assert.ok(stoneRumor, '문 밖 이웃이 있으면 돌손 소문이 생겨야 함');
+  assert.equal(stoneRumor.chronicleId, stoneChron.id, '돌손 소문에 연대기 chronicleId가 붙어야 함');
+  assert.ok(stoneRumor.heardBy.includes(stoneNeighbor.id), '문 밖 이웃이 돌손 소문을 처음 들어야 함');
+  assert.ok(family(stonerHome).every((m) => !stoneRumor.heardBy.includes(m.id)), '돌손 집 식구는 첫 귀에 들지 않아야 함');
+
+  // 돌손도 문 밖 이웃이 없으면 집 번호를 붙인 공용 소문으로 남긴다
+  const nextHome = houses.find((h) => h !== P.home && h !== stonerHome && !h.visitor && family(h).some((m) => m.job !== '아이' && m.job !== '강꾼'))!;
+  const stoner2 = family(nextHome).find((m) => m.job !== '아이' && m.job !== '강꾼')!;
+  for (const n of G.npcs) {
+    if (n.home !== nextHome) [n.x, n.y] = [0, 0];
+  }
+  G.rumorFeed = [];
+  stoner2.transforming = { until: G.mins, fail: false, isEarth: true };
+  finishTransform(stoner2);
+  const lonelyStone = G.rumorFeed.find((r) => r.t.includes('손을 돌로 굳혔어'));
+  assert.ok(lonelyStone, '문 밖 이웃이 없어도 돌손은 공용 소문으로 남아야 함');
+  assert.equal(lonelyStone.heardBy.length, 0, '문 밖 이웃이 없으면 돌손 소문을 처음 들은 사람이 없어야 함');
+  assert.equal(lonelyStone.houseIdx, B.indexOf(nextHome), '돌손 공용 소문에도 그 집 번호가 붙어야 함');
+}
+
+// 61. 마을 공용 소문(rumor)이 연대기 줄(chronicleId)과 이어져 피드·fallback 어느 쪽으로 들어도 playerHeard가 남는다
+{
+  initVillage();
+  G.foes = [];
+  P.gone = false;
+  P.story = 'free';
+  const teller = G.npcs.find((n) => n.home !== P.home && n.job !== '아이')!;
+  const other = G.npcs.find((n) => n.home !== P.home && n.home !== teller.home && n.job !== '아이')!;
+  const otherHome = B.indexOf(other.home);
+
+  // ① 피드에 남은 공용 소문을 들으면 그 연대기 줄에 playerHeard가 남는다
+  G.rumorFeed = [];
+  rumors.length = 0;
+  const c1 = addChronicle({ kind: 'test61', text: '61 피드 공용 소문 사건', who: [other.id], houses: [otherHome], witnessed: false });
+  rumor('61 피드에 남은 공용 소문', otherHome, c1.id);
+  const sel1 = globalRumorSelection(rumors.at(-1)!);
+  assert.ok(sel1.feed && sel1.feed.chronicleId === c1.id, '피드 항목에 chronicleId가 붙어야 함');
+  notePlayerHeard(sel1, teller);
+  assert.deepEqual(c1.playerHeard, { day: dayOf(), from: teller.id }, '피드 공용 소문을 들으면 연대기 줄에 playerHeard가 남아야 함');
+
+  // ② 피드에서 밀려나 fallback으로 들어도 playerHeard가 남고, 이미 있으면 덮어쓰지 않는다
+  const c2 = addChronicle({ kind: 'test61', text: '61 폴백 공용 소문 사건', who: [other.id], houses: [otherHome], witnessed: false });
+  rumor('61 피드에서 밀려날 공용 소문', otherHome, c2.id);
+  const savedRumor = rumors.at(-1)!;
+  assert.equal(savedRumor.chronicleId, c2.id, '공용 목록 항목에도 chronicleId가 남아야 함');
+  G.rumorFeed = []; // 피드에서 밀려난 상태
+  const sel2 = globalRumorSelection(savedRumor);
+  assert.ok(sel2.fallback && !sel2.feed, '피드에서 밀려나면 fallback으로 가야 함');
+  notePlayerHeard(sel2, teller);
+  assert.deepEqual(c2.playerHeard, { day: dayOf(), from: teller.id }, 'fallback 공용 소문을 들어도 연대기 줄에 playerHeard가 남아야 함');
+  notePlayerHeard(sel2); // 두 번째 들어도 기존 playerHeard를 덮어쓰지 않음
+  assert.deepEqual(c2.playerHeard, { day: dayOf(), from: teller.id }, '이미 있는 playerHeard는 덮어쓰지 않아야 함');
+
+  // ③ chronicleId 없는 공용 소문은 예전처럼 아무 연대기 줄도 건드리지 않는다
+  const c3 = addChronicle({ kind: 'test61', text: '61 연결 없는 사건', who: [other.id], houses: [otherHome], witnessed: false });
+  rumor('61 연결 없는 공용 소문', otherHome);
+  notePlayerHeard(globalRumorSelection(rumors.at(-1)!), teller);
+  assert.equal(c3.playerHeard, undefined, 'chronicleId 없는 공용 소문은 연대기 줄을 건드리지 않아야 함');
+
+  // ④ 옛 저장 꼴(chronicleId 없는 rumors)을 불러와도 깨지지 않는다
+  saveGame();
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  raw.rumors = [{ t: '옛 저장 공용 소문', day: dayOf() }];
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  loadGame();
+  assert.equal(rumors.length, 1);
+  assert.equal(rumors[0].t, '옛 저장 공용 소문');
+  assert.equal(rumors[0].chronicleId, undefined);
+  notePlayerHeard(globalRumorSelection(rumors[0]));
+}
+
+// 62. 새 3장(코드 4장, prologue/ch4.ts) 소문·기록창 튜토리얼: 뜨는 지점 · 끝 판정 · 건너뛰기 · 옛 저장 호환
+{
+  const clearDialogs = () => {
+    for (let i = 0; i < 60 && dialogOpen(); i++) {
+      const labels = frontChoiceLabels();
+      if (!labels.length) { dialogKey('Enter'); continue; }
+      const idx = labels.findIndex((l) => l === '다 봤다' || l === '“불” 병' || l === '“알 수 없음” 병');
+      if (idx >= 4) { dialogKey('5'); dialogKey(String(idx - 3)); }
+      else dialogKey(String(idx >= 0 ? idx + 1 : 1));
+    }
+    assert.equal(dialogOpen(), false, '이전 테스트의 대화창이 정리되어야 함');
+  };
+  clearDialogs();
+  const runCh4JudgmentToGold = () => {
+    initVillage();
+    setupPrologue();
+    G.foes = [];
+    logLines.length = 0;
+    rumors.length = 0;
+    G.rumorFeed = [];
+    G.mins = JDAY * 1440 + 10 * 60 + 40;
+    runJudgment(JDAY, 10 * 60 + 40);
+    assert.equal(dialogOpen(), true, '10:40 주인공 심판 선택지가 열려야 함');
+    drainDialog('1'); // 머리카락을 바꾼다
+    G.mins = JDAY * 1440 + 10 * 60 + 56;
+    runJudgment(JDAY, 10 * 60 + 56);
+  };
+
+  // ① 뜨는 지점 + 구경꾼 소문 발화 우선 + 소문 적재 + 기록창 [소문] 전환으로 끝 판정
+  runCh4JudgmentToGold();
+  assert.equal(P.registered, true, '프롤로그 심판은 금광인으로 등록되어야 함');
+  const goldRumor = logLines.find((l) => l.kind === 'rumor' && l.t.includes(P.name));
+  assert.ok(goldRumor, '심판 직후 들은 소문이 기록창 rumor로 남아야 함');
+  assert.equal(dialogOpen(), true, '심판 직후 소문 대화창이 떠야 함');
+  assert.notEqual(frontSpeakerName(), '나레이션', '나레이션보다 먼저 구경꾼이 소문을 말해야 함');
+  assert.equal(frontText(), rumors.at(-1)!.t, '구경꾼 대사는 기존 소문 문장 그대로여야 함');
+  dialogKey('Enter'); // 구경꾼 대사 닫기
+  assert.equal(frontSpeakerName(), '나레이션', '구경꾼 대사 바로 뒤에 안내 나레이션이 이어져야 함');
+  assert.ok(frontText().includes('방금 들은 수군거림'), '안내 나레이션이 나와야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2, '튜토리얼 진행/건너뛰기 선택지 둘이 떠야 함');
+  drainDialog('1'); // 기록창에서 찾아본다
+  assert.equal(P.ch4RumorTut, 'active', '진행을 고르면 튜토리얼이 활성 상태가 되어야 함');
+  assert.ok(objectiveJournal().main.title.includes('소문'), '[목표]에 소문 확인 안내가 떠야 함');
+
+  openLog();
+  setLogFilter('rumor');
+  assert.equal(P.ch4RumorTut, 'done', '기록창에서 [소문] 필터를 누르면 튜토리얼이 끝나야 함');
+  assert.equal(dialogOpen(), true, '완료 직후 짧은 마무리 나레이션이 떠야 함');
+  drainDialog();
+  closePanel();
+  assert.equal(objectiveJournal().main.title, '집으로 돌아가기', '튜토리얼이 끝나면 원래 [목표]로 돌아가야 함');
+
+  // ② 건너뛰기 경로 (두 번째 플레이)
+  runCh4JudgmentToGold();
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('2'); // 건너뛴다
+  assert.equal(P.ch4RumorTut, 'done', '건너뛰기를 고르면 바로 완료 상태가 되어야 함');
+  assert.equal(objectiveJournal().main.title, '집으로 돌아가기');
+
+  // ③ 옛 저장 불러오기 — 심판 뒤(ch4RumorTut 없음)에서도 막히지 않고 19:00 밤 장면으로 이어진다
+  saveGame();
+  const rawAfter = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawAfter.P.ch4RumorTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawAfter));
+  loadGame();
+  assert.equal(P.story, 'ch4');
+  assert.equal(P.registered, true);
+  assert.equal(P.ch4RumorTut, undefined, '옛 저장에는 ch4RumorTut 필드가 없어야 함');
+  assert.equal(objectiveJournal().main.title, '집으로 돌아가기', '옛 저장 심판 뒤에는 막히지 않고 집으로 돌아가기가 떠야 함');
+  goldNight();
+  assert.equal(dialogOpen(), true, '옛 저장에서 19:00 밤 장면이 정상 시작되어야 함');
+  drainDialog('1');
+
+  // ④ 옛 저장 불러오기 — 심판 전(ch4RumorTut 없음)에서 불러와도 10:56 심판 뒤 튜토리얼이 정상 뜬다
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  G.mins = JDAY * 1440 + 10 * 60;
+  saveGame();
+  const rawBefore = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawBefore.P.ch4RumorTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawBefore));
+  loadGame();
+  G.mins = JDAY * 1440 + 10 * 60 + 40;
+  runJudgment(JDAY, 10 * 60 + 40);
+  drainDialog('1');
+  G.mins = JDAY * 1440 + 10 * 60 + 56;
+  runJudgment(JDAY, 10 * 60 + 56);
+  assert.equal(dialogOpen(), true, '심판 전 옛 저장에서도 심판 뒤 튜토리얼이 정상 떠야 함');
+  drainDialog('2');
+  // ⑤ 구경꾼(speaker)이 없을 때는 나레이션부터 바로 뜬다
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  const fOnly = friendOf();
+  const kOnly = knightOf();
+  G.npcs = G.npcs.filter((n) => n.home === P.home || n === fOnly || n === kOnly);
+  G.mins = JDAY * 1440 + 10 * 60 + 40;
+  runJudgment(JDAY, 10 * 60 + 40);
+  drainDialog('1');
+  G.mins = JDAY * 1440 + 10 * 60 + 56;
+  runJudgment(JDAY, 10 * 60 + 56);
+  assert.equal(frontSpeakerName(), '나레이션', '구경꾼이 없으면 소문 발화를 건너뛰고 나레이션이 바로 떠야 함');
+  drainDialog('2');
+}
+
+// 63. twistNpc isTantrum 갈래 소문은 집·여관 어디서 뒤틀려도 당사자 집 번호가 붙어 식구가 남의 소문처럼 꺼내지 않는다
+{
+  for (const reason of ['tantrumHome', 'tantrum'] as const) {
+    initVillage();
+    G.foes = [];
+    P.gone = false;
+    const h = houses.find((b) => b !== P.home && !b.visitor && family(b).filter((m) => m.job !== '아이' && !m.outsider).length >= 2)!;
+    const [victim, kin] = family(h).filter((m) => m.job !== '아이' && !m.outsider);
+    const outsider = G.npcs.find((n) => n.home !== h && n.home !== P.home && n.job !== '아이')!;
+    const hIdx = B.indexOf(h);
+    G.rumorFeed = [];
+    rumors.length = 0;
+    G.chronicle = [];
+    G.chronicleArchive = [];
+  G.chronicleArchive = [];
+    twistNpc(victim, reason);
+    const latestRumor = rumors.at(-1)!;
+    const latestFeed = G.rumorFeed.at(-1)!;
+    assert.ok(latestRumor && latestFeed, `${reason} 난동 뒤틀림 소문이 남아야 함`);
+    assert.equal(latestRumor.houseIdx, hIdx, `${reason} 난동 뒤틀림 공용 소문에 당사자 집 번호가 붙어야 함`);
+    assert.equal(latestFeed.houseIdx, hIdx, `${reason} 난동 뒤틀림 피드 소문에도 당사자 집 번호가 붙어야 함`);
+    assert.equal(rumorForNpc(kin), null, `${reason} 난동 뒤틀림 소문을 그 집 식구가 남의 소문처럼 꺼내지 않아야 함`);
+    // 엿듣기 경로에서도 제 집 소문은 말하지 않는다
+    [kin.x, kin.y] = [P.x, P.y];
+    assert.equal(overhearRumor(latestFeed, kin, outsider), false, `${reason} 난동 뒤틀림 소문을 그 집 식구가 엿듣기로도 말하지 않아야 함`);
+    assert.ok(rumorForNpc(outsider)?.text.includes(victim.name), `${reason} 난동 뒤틀림 소문은 다른 집 주민이 꺼낼 수 있어야 함`);
+  }
+}
+
+// 64. 새 2장(코드 3장, prologue/ch3.ts) 인물 고르기·인물 카드 튜토리얼:
+//     쉬는 시간 트리거 · 반 친구 카드로 완료(철의 기사/주인공 제외) · 건너뛰기 · 둘째 시간 미차단 · 학교 중 저장/불러오기 · 옛 저장 호환
+{
+  const drainCh3IntroToBreak = () => {
+    initVillage();
+    setupPrologue();
+    G.foes = [];
+    chapter3();
+    // 교실은 워프 실내 방이다: 철의 기사와 반 친구 모두 교실 안에 서고, 반 친구끼리 한 칸에 겹치지 않는다
+    const inSchool = (x: number, y: number) => school.floors.some(([fx, fy]) => fx === x && fy === y);
+    assert.ok(inSchool(knightOf()!.x, knightOf()!.y), `철의 기사가 교실 안에 서야 함 (${knightOf()!.x},${knightOf()!.y})`);
+    assert.ok(G.students.every((s) => inSchool(s.x, s.y)), '반 친구가 모두 교실 안에 앉아야 함');
+    assert.equal(new Set(G.students.map((s) => `${s.x},${s.y}`)).size, G.students.length, '반 친구가 한 칸에 겹쳐 앉지 않아야 함');
+    assert.ok(!G.students.some((s) => s.x === knightOf()!.x && s.y === knightOf()!.y), '철의 기사 자리에 학생이 앉지 않아야 함');
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+    assert.equal(dialogOpen(), false);
+    const knight = knightOf()!;
+    ch3Talk(knight); // 첫째 시간 시작
+    for (let i = 0; i < 30 && dialogOpen() && !frontChoiceLabels().some((l) => l.includes('열어 본다')); i++) {
+      dialogKey('Enter');
+    }
+    assert.equal(dialogOpen(), true, '첫째 시간 뒤 쉬는 시간에 인물 카드 튜토리얼 선택지가 떠야 함');
+    assert.equal(frontChoiceLabels().length, 2, '인물 카드 튜토리얼 진행/건너뛰기 선택지 둘이 떠야 함');
+  };
+
+  // ① 뜨는 지점 + 철의 기사/주인공 카드는 무시 + 반 친구(클라라) 카드로 완료
+  drainCh3IntroToBreak();
+  drainDialog('1'); // 열어 본다
+  assert.equal(ch3CardTutActive(), true, '진행을 고르면 인물 카드 튜토리얼이 활성 상태가 되어야 함');
+  assert.ok(objectiveJournal().main.title.includes('인물 카드'), '[목표]에 인물 카드 보기 안내가 떠야 함');
+
+  openRecord(knightOf()!);
+  assert.equal(ch3CardTutActive(), true, '철의 기사 카드로는 튜토리얼이 끝나지 않아야 함');
+  closeRecord();
+
+  openStats();
+  assert.equal(ch3CardTutActive(), true, '주인공 자신(내 정보) 카드로는 튜토리얼이 끝나지 않아야 함');
+  closePanel();
+
+  openRecord(friendOf()!);
+  assert.equal(ch3CardTutActive(), false, '반 친구(클라라) 카드를 열면 튜토리얼이 끝나야 함');
+  assert.equal(dialogOpen(), true, '완료 직후 마무리 나레이션이 떠야 함');
+  drainDialog();
+  closeRecord();
+  assert.equal(objectiveJournal().main.title, '수업 이어 가기', '완료 후 원래 [목표]로 돌아와야 함');
+
+  // ② 건너뛰기 경로 (쉬는 시간 선택지 + 시작 메뉴 skipChapter3)
+  drainCh3IntroToBreak();
+  drainDialog('2'); // 건너뛴다
+  assert.equal(ch3CardTutActive(), false, '건너뛰기를 고르면 바로 끝나야 함');
+  assert.equal(objectiveJournal().main.title, '수업 이어 가기');
+
+  initVillage();
+  setupPrologue();
+  skipChapter3();
+  assert.equal(ch3CardTutActive(), false);
+  assert.equal(P.story, 'ch4');
+
+  // ③ 끝내지 않고 철의 기사에게 말을 걸어도 둘째 시간으로 진행되며 튜토리얼이 정리된다
+  drainCh3IntroToBreak();
+  drainDialog('1'); // 열어 본다
+  assert.equal(ch3CardTutActive(), true);
+  ch3Talk(knightOf()!);
+  assert.equal(ch3CardTutActive(), false, '둘째 시간에 들어가면 진행 중이던 튜토리얼이 정리되어야 함');
+  assert.equal(dialogOpen(), true, '둘째 시간 대화가 열려야 함');
+  assert.ok(frontText().includes('둘째 시간'), '둘째 시간으로 바로 넘어가야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  // 견본 병("불", "알 수 없음")을 보고 닫기
+  for (let i = 0; i < 40 && dialogOpen(); i++) {
+    const labels = frontChoiceLabels();
+    if (!labels.length) { dialogKey('Enter'); continue; }
+    const idx = labels.findIndex((l) => l === '다 봤다' || l === '“불” 병' || l === '“알 수 없음” 병');
+    if (idx >= 4) { dialogKey('5'); dialogKey(String(idx - 3)); }
+    else dialogKey(String(idx >= 0 ? idx + 1 : 1));
+  }
+  assert.equal(dialogOpen(), false);
+
+  // ④ 학교 도중 저장·불러오기 뒤에도 상태가 유지된다 (활성 유지 → 다른 반 친구 카드로 완료 / 완료 유지)
+  drainCh3IntroToBreak();
+  drainDialog('1'); // 열어 본다 (active)
+  saveGame();
+  initVillage(); // 메모리 초기화
+  loadGame();
+  assert.equal(P.story, 'ch3');
+  assert.equal(ch3CardTutActive(), true, '활성 상태에서 저장했다 불러와도 유지되어야 함');
+  assert.ok(objectiveJournal().main.title.includes('인물 카드'));
+  const classmate = G.students[1] ?? friendOf()!;
+  openRecord(classmate);
+  assert.equal(ch3CardTutActive(), false, '불러온 뒤 반 친구 카드를 열어도 완료되어야 함');
+  drainDialog();
+  closeRecord();
+  saveGame();
+  loadGame();
+  assert.equal(ch3CardTutActive(), false, '완료 후 저장했다 불러와도 다시 켜지지 않아야 함');
+
+  // ⑤ 옛 저장(school.cardTut 없음) 불러오기: 깨지지 않고 둘째 시간 진행이 막히지 않는다
+  drainCh3IntroToBreak();
+  drainDialog('1');
+  saveGame();
+  const oldBreakSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete oldBreakSave.school.cardTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(oldBreakSave));
+  loadGame();
+  assert.equal(P.story, 'ch3');
+  assert.equal(ch3CardTutActive(), false);
+  ch3Talk(knightOf()!);
+  assert.ok(frontText().includes('둘째 시간'), '옛 저장에서 쉬는 시간 불러오기 뒤에도 둘째 시간이 정상 시작되어야 함');
+  for (let i = 0; i < 40 && dialogOpen(); i++) {
+    const labels = frontChoiceLabels();
+    if (!labels.length) { dialogKey('Enter'); continue; }
+    const idx = labels.findIndex((l) => l === '다 봤다' || l === '“불” 병' || l === '“알 수 없음” 병');
+    if (idx >= 4) { dialogKey('5'); dialogKey(String(idx - 3)); }
+    else dialogKey(String(idx >= 0 ? idx + 1 : 1));
+  }
+  assert.equal(dialogOpen(), false);
+}
+
+// 65. 새 5장(코드 6장, prologue/ch6.ts) ① 날씨·계절 · ② 인연 튜토리얼:
+//     둘째 날 아침 트리거 · 날씨 운 무관 완료 · 방문 뒤 1회 인연 튜토리얼 · 말 걸기 후 카드/[내 정보] 완료 · 건너뛰기 · 본편 정리 · 저장/옛 저장 호환
+{
+  const resetCh6Test = () => {
+    seedEvents(412);
+    G.cmDay = -1;
+    G.cmStage = 0;
+    G.claraDay = -1;
+    G.claraStage = 0;
+    G.scholarStage = 0;
+    G.scholarId = -1;
+    G.scholarDay = -1;
+    G.paused = false;
+    G.dead = false;
+    initVillage();
+    G.foes = [];
+    startChapter6();
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+    assert.equal(dialogOpen(), false);
+  };
+
+  // ① 날씨·계절: "5장 농사부터"(startChapter6) 직후 첫날에는 안 뜨고 둘째 날 아침 06:02에 뜬다
+  resetCh6Test();
+  const day1 = dayOf();
+  hiddenLifeTurn(day1, 6 * 60 + 2);
+  assert.equal(dialogOpen(), false, '첫날 아침에는 날씨·계절 튜토리얼이 뜨지 않아야 함');
+
+  // 둘째 날 06:00 정각에는 잠 기상을 끊지 않도록 안 뜨고, 06:02에 뜬다
+  G.mins = (day1 + 1) * 1440 + 6 * 60;
+  G.weather = '맑음';
+  hiddenLifeTurn(day1 + 1, 6 * 60);
+  assert.equal(dialogOpen(), false, '둘째 날 06:00 정각에는 뜨지 않아야 함');
+  G.mins = (day1 + 1) * 1440 + 6 * 60 + 2;
+  hiddenLifeTurn(day1 + 1, 6 * 60 + 2);
+  assert.equal(dialogOpen(), true, '둘째 날 아침 06:02에 날씨·계절 튜토리얼이 떠야 함');
+  assert.ok(frontText().includes('맑음'), '오늘 날씨를 읽어 안내에 넣어야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1'); // 밭에서 해 본다
+  assert.equal(P.ch6WeatherTut, 'active');
+  assert.ok(objectiveJournal().main.title.includes('날씨'), '[목표]에 날씨·밭일 안내가 떠야 함');
+
+  // 맑은 날 밭일 1회(괭이질) 완료 → 완료 나레이션 + 원래 [목표] 복귀
+  const [fx, fy] = homePlot;
+  const fCell = I(fx, fy);
+  farmSoil[fCell] = BARE;
+  P.x = fx;
+  P.y = fy - 1;
+  P.facing = [0, 1];
+  P.hand = P.inv.findIndex((s) => s.id === 'hoe');
+  assert.ok(P.hand >= 0);
+  workFarm(P, fCell);
+  farmWork.until = 0;
+  farmWorkTick();
+  assert.equal(P.ch6WeatherTut, 'done', '맑은 날 밭일 1회를 마치면 완료되어야 함');
+  assert.equal(dialogOpen(), true, '완료 뒤 마무리 나레이션이 떠야 함');
+  drainDialog();
+  assert.equal(objectiveJournal().main.title, '스무 살이 될 때까지 버티기');
+
+  // 비 오는 날: 이미 젖은 고랑을 물뿌리개로 짚어 확인해도 날씨 운에 묶이지 않고 완료된다
+  resetCh6Test();
+  const rainDay = dayOf() + 1;
+  G.mins = rainDay * 1440 + 6 * 60 + 2;
+  G.weather = '비';
+  hiddenLifeTurn(rainDay, 6 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1');
+  const [rx, ry] = homePlot;
+  const rCell = I(rx, ry);
+  farmSoil[rCell] = WATERED;
+  P.x = rx;
+  P.y = ry - 1;
+  P.facing = [0, 1];
+  P.hand = P.inv.findIndex((s) => s.id === 'wateringCan');
+  workFarm(P, rCell);
+  assert.equal(P.ch6WeatherTut, 'done', '비 오는 날 이미 젖은 고랑 확인으로도 완료되어야 함');
+  drainDialog();
+
+  // ② 인연: 반 친구 식구 방문 뒤 1회 발동 → 말 걸기 전엔 안 끝남 → 말 걸기로 인연 오름 → 카드 또는 [내 정보]로 완료
+  resetCh6Test();
+  P.ch6WeatherTut = 'done';
+  // 사흘째 밤 반 친구 뒤틀림 → 나흘째 아침 7시 식구 방문 (어른 2명 이상 있는 집 학생으로 고정해 방문 보장)
+  const cmKid = G.students.find((k) => k !== friendOf() && family(k.home).filter((m) => m.job !== '아이' && m.job !== '학생').length >= 2);
+  if (cmKid) {
+    for (const s of G.students) s.plannedClassmate = s === cmKid;
+  }
+  G.mins = G.cmDay * 1440 + 19 * 60 + 30;
+  classmateTurn(G.cmDay, 19 * 60 + 30);
+  drainDialog();
+  G.mins = (G.cmDay + 1) * 1440 + 7 * 60;
+  classmateTurn(G.cmDay + 1, 7 * 60);
+  const pleader = G.npcs.find((n) => n.plead && !n.seekKid && !n.scholar)!;
+  assert.ok(pleader, '반 친구 식구가 찾아와야 함');
+  pleader.x = P.x + 1;
+  pleader.y = P.y;
+  G.mins += 2;
+  classmateTurn(G.cmDay + 1, 7 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('3'); // 대답하지 않는다 (방문 선택지 하나만 닫음)
+  assert.equal(dialogOpen(), true, '방문 선택지 바로 뒤에 인연 튜토리얼이 이어져야 함');
+  assert.ok(frontText().includes('인연'), '방문 뒤 인연 튜토리얼 나레이션이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('1'); // 확인해 본다
+  assert.equal(P.ch6BondTut, 'talk');
+
+  // 튜토리얼이 인연을 직접 올리지 않으며, 말 걸기 전에는 카드/[내 정보]로 끝나지 않는다
+  const villager = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && !n.watch && !n.roadRole)!;
+  villager.home.hunger = 0;
+  villager.home.noStone = false;
+  const bondBefore = villager.bond ?? 0;
+  villager.met = true;
+  openRecord(villager);
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 인물 카드로 인연 튜토리얼이 끝나지 않아야 함');
+  closeRecord();
+  openStats();
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 [내 정보]로도 끝나지 않아야 함');
+  closePanel();
+  assert.equal(villager.bond ?? 0, bondBefore, '튜토리얼이 주민 인연을 직접 올리지 않아야 함');
+  // 마을 일로 저절로 오른 인연(말 걸기가 아님)은 확인 단계로 넘기지 않는다
+  const bystander = G.npcs.find((n) => n !== villager && n.home !== P.home && !n.watch)!;
+  addBond(bystander, 5);
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기가 아닌 인연 상승으로는 확인 단계로 넘어가지 않아야 함');
+
+  // 주민에게 말을 걸어 기존 대화가 인연을 올리면 'check'로 넘어간다
+  const closeTalkMenu = () => {
+    for (let i = 0; i < 40 && dialogOpen(); i++) {
+      const labels = frontChoiceLabels();
+      if (!labels.length) { dialogKey('Enter'); continue; }
+      const q = labels.findIndex((l) => l.includes('그만') || l === '돌아간다');
+      if (q >= 4) { dialogKey('5'); continue; }
+      dialogKey(String(q >= 0 ? q + 1 : labels.length));
+    }
+    assert.equal(dialogOpen(), false, '대화 선택지가 닫혀야 함');
+  };
+  [P.x, P.y] = [villager.x, villager.y - 1];
+  P.facing = [0, 1];
+  villager.key = 'noon';
+  G.sel = null;
+  talk();
+  assert.equal(villager.bond, bondBefore + 2, '기존 말 걸기가 인연을 올려야 함');
+  assert.equal(P.ch6BondTut, 'check', '인연이 오르면 확인 단계로 넘어가야 함');
+  closeTalkMenu();
+  assert.ok(objectiveJournal().main.title.includes('인연 확인'));
+
+  // 저장·불러오기 뒤에도 'check' 상태가 유지되고, 이후 카드 열기로 완료된다
+  saveGame();
+  initVillage();
+  loadGame();
+  assert.equal(P.ch6BondTut, 'check', '저장·불러오기 뒤에도 인연 튜토리얼 상태가 유지되어야 함');
+  const loadedVillager = G.npcs.find((n) => n.id === villager.id)!;
+  openRecord(loadedVillager);
+  assert.equal(P.ch6BondTut, 'done', '인연 상승 뒤 상대 인물 카드를 열면 완료되어야 함');
+  drainDialog();
+  closeRecord();
+
+  // 완료 후 저장·불러오기, 그리고 늦게 온 클라라 부모 방문 뒤에도 두 번 뜨지 않는다
+  saveGame();
+  loadGame();
+  assert.equal(P.ch6BondTut, 'done');
+  G.mins = G.claraDay * 1440 + 8 * 60;
+  claraParentsTurn(G.claraDay, 8 * 60);
+  const cp = G.npcs.find((n) => n.seekKid);
+  if (cp) {
+    cp.x = P.x + 1;
+    cp.y = P.y;
+    claraParentsTurn(G.claraDay, 8 * 60 + 2);
+    for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+    dialogKey('1'); // 모른다고 한다
+    drainDialog(); // 추가 튜토리얼 없이 모두 닫혀야 함
+  }
+  assert.equal(P.ch6BondTut, 'done');
+
+  // 반 친구 식구를 못 만나 지나가고 클라라 부모 방문이 먼저 끝난 경우에도 1회 뜨며 [내 정보]로 완료 가능
+  resetCh6Test();
+  P.ch6WeatherTut = 'done';
+  G.cmStage = 3; // 반 친구 사건이 대화 없이 끝난 상황
+  G.mins = G.claraDay * 1440 + 8 * 60;
+  claraParentsTurn(G.claraDay, 8 * 60);
+  const cp2 = G.npcs.find((n) => n.seekKid)!;
+  cp2.x = P.x + 1;
+  cp2.y = P.y;
+  claraParentsTurn(G.claraDay, 8 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('1');
+  assert.equal(dialogOpen(), true, '클라라 부모 방문이 먼저 끝났을 때 인연 튜토리얼이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1'); // talk 상태
+  const v2 = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && !n.watch && !n.roadRole)!;
+  v2.home.hunger = 0;
+  v2.home.noStone = false;
+  [P.x, P.y] = [v2.x, v2.y - 1];
+  P.facing = [0, 1];
+  v2.key = 'noon';
+  talk();
+  closeTalkMenu();
+  assert.equal(P.ch6BondTut, 'check');
+  openStats();
+  assert.equal(P.ch6BondTut, 'done', '[내 정보]를 열어도 인연 튜토리얼이 완료되어야 함');
+  drainDialog();
+  closePanel();
+
+  // 건너뛰기 · 미완료 상태 학자 미차단 · 본편(endPrologue) 전환 시 정리 · 옛 저장 호환
+  resetCh6Test();
+  const dSkip = dayOf() + 1;
+  G.mins = dSkip * 1440 + 6 * 60 + 2;
+  hiddenLifeTurn(dSkip, 6 * 60 + 2);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('2'); // 날씨 튜토리얼 건너뛰기
+  assert.equal(P.ch6WeatherTut, 'done');
+
+  // 미완료 상태로 학자 조건 충족 시 막히지 않고 학자가 나타난다 + endPrologue 시 튜토리얼 정리
+  P.ch6WeatherTut = 'active';
+  P.ch6BondTut = 'talk';
+  P.arm!.bites = 3;
+  [P.x, P.y] = [180, 190]; // 성 밖 바깥 칸 근처
+  scholarTurn(10 * 60);
+  assert.equal(G.scholarStage, 1, '튜토리얼을 끝내지 않아도 학자 진행이 막히지 않아야 함');
+  endPrologue();
+  assert.equal(P.story, 'main');
+  assert.equal(P.ch6WeatherTut, 'done', '5장이 끝나면 진행 중이던 날씨 튜토리얼이 정리되어야 함');
+  assert.equal(P.ch6BondTut, 'done', '5장이 끝나면 진행 중이던 인연 튜토리얼이 정리되어야 함');
+  drainDialog();
+
+  // 옛 저장(ch6WeatherTut/ch6BondTut 없음) 불러오기: 둘째 날 이후에는 뒤늦게 다시 뜨지 않는다
+  resetCh6Test();
+  const lateDay = dayOf() + 2; // 셋째 날
+  G.mins = lateDay * 1440 + 7 * 60;
+  saveGame();
+  const rawCh6Old = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawCh6Old.P.ch6WeatherTut;
+  delete rawCh6Old.P.ch6BondTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawCh6Old));
+  loadGame();
+  assert.equal(P.ch6WeatherTut, undefined);
+  assert.equal(P.ch6BondTut, undefined);
+  hiddenLifeTurn(lateDay, 7 * 60);
+  assert.equal(dialogOpen(), false, '옛 저장에서 둘째 날 이후로 불러와도 날씨 튜토리얼이 뒤늦게 뜨지 않아야 함');
+  P.story = 'free';
+}
+
+// 66. 새 6장(코드 6장 전반, prologue/ch6.ts) 채집 → 장인에게 팔기 → 닢 → 장터 튜토리얼:
+//     bites >= 1 트리거 · 순서대로 전이 · 순서 건너뛰기/꽃/저절로 생긴 아이템/주민 거래 무시 · 학자 [목표] 비가림 · 건너뛰기 · 본편 정리 · 저장/옛 저장 호환
+{
+  const resetGatherTest = () => {
+    seedEvents(412);
+    G.cmDay = -1;
+    G.cmStage = 0;
+    G.claraDay = -1;
+    G.claraStage = 0;
+    G.scholarStage = 0;
+    G.scholarId = -1;
+    G.scholarDay = -1;
+    G.paused = false;
+    G.dead = false;
+    G.sleeping = false;
+    initVillage();
+    G.foes = [];
+    startChapter6();
+    for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+    assert.equal(dialogOpen(), false);
+    P.ch6WeatherTut = 'done';
+    P.ch6BondTut = 'done';
+  };
+
+  // ① 뜨는 지점: bites === 0이나 잠자는 중에는 안 뜨고, bites >= 1 깨어 있는 턴에 1회 뜬다
+  resetGatherTest();
+  const curDay = dayOf();
+  hiddenLifeTurn(curDay, 10 * 60);
+  assert.equal(dialogOpen(), false, '오른팔이 살을 갉기 전(bites 0)에는 채집 튜토리얼이 뜨지 않아야 함');
+  P.arm!.bites = 1;
+  G.sleeping = true;
+  hiddenLifeTurn(curDay, 10 * 60 + 2);
+  assert.equal(dialogOpen(), false, '잠자는 중에는 채집 튜토리얼이 뜨지 않아야 함');
+  G.sleeping = false;
+  hiddenLifeTurn(curDay, 18 * 60);
+  assert.equal(dialogOpen(), false, '가게·장인이 문을 닫은 저녁에는 채집 튜토리얼이 뜨지 않아야 함');
+  hiddenLifeTurn(curDay, 10 * 60 + 4);
+  assert.equal(dialogOpen(), true, 'bites >= 1이고 깨어 있을 때 채집 튜토리얼이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('1'); // 해 본다
+  assert.equal(P.ch6GatherTut, 'gather');
+  assert.ok(objectiveJournal().main.title.includes('채집'), '[목표]에 채집 안내가 떠야 함');
+
+  // ② 순서를 건너뛴 구매, 저절로 생긴 아이템, 꽃 꺾기, 주민 장터 거래로는 넘어가지 않는다
+  G.money = 30;
+  const openMarketBuy = () => {
+    const merchant = G.npcs.find((n) => n.job === '상인') ?? G.npcs[0];
+    openMerchantStore(merchant, false);
+  };
+  openMarketBuy();
+  const preBuy = storeSnapshot().entries.find((e) => e.actionLabel === '사기' && e.maxQty >= 1)!;
+  assert.ok(preBuy, '장터에 살 수 있는 품목이 있어야 함');
+  executeEntryTrade(preBuy, 1);
+  closeStore();
+  assert.equal(P.ch6GatherTut, 'gather', '채집 전에 가게에서 사도 다음 단계로 넘어가지 않아야 함');
+
+  addItem(P.inv, 'herbHenbane', 1);
+  assert.equal(P.ch6GatherTut, 'gather', '저절로 생긴 아이템으로는 채집 단계가 넘어가지 않아야 함');
+
+  const fl = FLOWER_NODES[0];
+  [P.x, P.y] = [fl.x, fl.y + 1];
+  P.facing = [0, -1];
+  assert.equal(tryGather(P), true);
+  farmWork.until = 0;
+  gatherWorkTick();
+  assert.equal(P.ch6GatherTut, 'gather', '팔지 않는 꽃을 꺾어서는 채집 단계가 넘어가지 않아야 함');
+
+  const otherHouse = houses.find((h) => h !== P.home && !h.visitor && family(h).length > 0)!;
+  otherHouse.money = 50;
+  buyFoodAtMarket(otherHouse, family(otherHouse)[0]);
+  assert.equal(P.ch6GatherTut, 'gather', '주민의 장터 거래로는 넘어가지 않아야 함');
+
+  // ③ 1단계 채집 완료 (약초 맨손 채집) → 'sell'
+  const hb = HERB_NODES[0];
+  [P.x, P.y] = [hb.x, hb.y + 1];
+  P.facing = [0, -1];
+  P.stamina = 50;
+  assert.equal(tryGather(P), true);
+  farmWork.until = 0;
+  gatherWorkTick();
+  assert.equal(P.ch6GatherTut, 'sell', '약초 맨손 채집 완료 시 팔기 단계로 넘어가야 함');
+  assert.ok(objectiveJournal().main.title.includes('팔기'));
+
+  // 'sell' 단계에서 장터 구매를 먼저 해도 넘어가지 않는다
+  openMarketBuy();
+  const midBuy = storeSnapshot().entries.find((e) => e.actionLabel === '사기' && e.maxQty >= 1)!;
+  executeEntryTrade(midBuy, 1);
+  closeStore();
+  assert.equal(P.ch6GatherTut, 'sell', '장인에게 팔기 전에 사도 완료되지 않아야 함');
+
+  // 저장·불러오기 뒤에도 'sell' 상태가 유지되고 두 번 뜨지 않는다
+  saveGame();
+  initVillage();
+  loadGame();
+  assert.equal(P.ch6GatherTut, 'sell', '저장·불러오기 뒤에도 진행 단계가 유지되어야 함');
+  hiddenLifeTurn(dayOf(), 10 * 60 + 6);
+  assert.equal(dialogOpen(), false, '불러온 뒤 튜토리얼이 두 번 뜨지 않아야 함');
+
+  // ④ 2단계 장인에게 팔기 완료 (의원에게 약초 판매) → 'buy'
+  const doc = G.npcs.find((n) => n.job === '의원')!;
+  doc.home.money = Math.max(doc.home.money, 50);
+  const soldRes = sellGathered(P, doc, HERB_PRICES, '약초');
+  assert.equal(soldRes.ok, true, '의원에게 약초를 팔 수 있어야 함');
+  assert.equal(P.ch6GatherTut, 'buy', '장인에게 팔면 장터 구매 단계로 넘어가야 함');
+  assert.ok(objectiveJournal().main.title.includes('사기'));
+
+  // 'buy' 단계에서 주민 장터 구매로는 끝나지 않는다
+  buyFoodAtMarket(otherHouse, family(otherHouse)[0]);
+  assert.equal(P.ch6GatherTut, 'buy', '주민 거래로는 사기 단계가 끝나지 않아야 함');
+
+  // 학자 목표(bites >= 3)가 떠 있을 때는 학자 목표를 main에 유지하고 튜토리얼을 side에 함께 표시한다
+  P.arm!.bites = 3;
+  const journalBoth = objectiveJournal();
+  assert.ok(journalBoth.main.next.includes('성 밖'), '학자 목표가 main에서 가려지지 않아야 함');
+  assert.ok(journalBoth.side.some((g) => g.id === 'ch6-tut' && g.title.includes('사기')), '튜토리얼은 보조 목표로 함께 보여야 함');
+
+  // ⑤ 3단계 장터·가게에서 사기 완료 → 'done' + 마무리 나레이션
+  openMarketBuy();
+  const finalBuy = storeSnapshot().entries.find((e) => e.actionLabel === '사기' && e.maxQty >= 1)!;
+  executeEntryTrade(finalBuy, 1);
+  closeStore();
+  assert.equal(P.ch6GatherTut, 'done', '장터·가게에서 사기를 마치면 튜토리얼이 끝나야 함');
+  assert.equal(dialogOpen(), true, '완료 뒤 마무리 나레이션이 떠야 함');
+  drainDialog();
+
+  // 완료 후 저장·불러오기 뒤에도 두 번 뜨지 않는다
+  saveGame();
+  loadGame();
+  assert.equal(P.ch6GatherTut, 'done');
+  hiddenLifeTurn(dayOf(), 10 * 60 + 8);
+  assert.equal(dialogOpen(), false);
+
+  // ⑥ 건너뛰기 · 학자 진행 미차단 · 본편 전환 정리 · 옛 저장(필드 없음) 호환
+  resetGatherTest();
+  P.arm!.bites = 1;
+  hiddenLifeTurn(dayOf(), 10 * 60);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('2'); // 건너뛴다
+  assert.equal(P.ch6GatherTut, 'done');
+
+  resetGatherTest();
+  P.ch6GatherTut = 'gather';
+  P.arm!.bites = 3;
+  [P.x, P.y] = [180, 190]; // 성 밖 바깥 칸
+  scholarTurn(10 * 60);
+  assert.equal(G.scholarStage, 1, '채집 튜토리얼을 끝내지 않아도 학자가 정상 등장해야 함');
+  endPrologue();
+  assert.equal(P.story, 'main');
+  assert.equal(P.ch6GatherTut, 'done', '본편 전환 시 진행 중이던 채집 튜토리얼이 정리되어야 함');
+  drainDialog();
+
+  resetGatherTest();
+  saveGame();
+  const rawOld6 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawOld6.P.ch6GatherTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld6));
+  loadGame();
+  assert.equal(P.ch6GatherTut, undefined, '옛 저장에는 ch6GatherTut 필드가 없어야 함');
+  P.story = 'free';
+}
+
+// 67. 새 8장(코드 ch6, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 + 첫 제작법 [제작] 안내
+{
+  const drainDialog = (pick?: string) => {
+    for (let i = 0; i < 30 && dialogOpen(); i++) {
+      dialogKey(frontChoiceLabels().length && pick ? pick : 'Enter');
+    }
+  };
+  const pickChoiceContaining = (needle: string) => {
+    for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+    const labels = frontChoiceLabels();
+    const idx = labels.findIndex((l) => l.includes(needle));
+    assert.ok(idx >= 0, `선택지 '${needle}'가 있어야 함 (실제: ${labels.join(' | ')})`);
+    dialogKey(String(idx + 1));
+  };
+  const resetMindTest = (day = 15) => {
+    seedEvents(412);
+    initVillage();
+    startChapter6();
+    drainDialog();
+    P.ch6WeatherTut = 'done';
+    P.ch6BondTut = 'done';
+    P.ch6GatherTut = 'done';
+    P.ch6MindTut = undefined;
+    P.potionDay = undefined;
+    G.paused = false;
+    G.sleeping = false;
+    G.scholarStage = 4;
+    G.mins = day * 1440 + 10 * 60;
+    addItem(P.inv, MIND_POTION, 1);
+    feedPotion();
+    drainDialog();
+  };
+
+  // ① 약을 먹인 그날에는 뜨지 않고, 다음 날 18시에는 안 뜨며, 채집 튜토리얼 진행 중이면 기다린다
+  resetMindTest(15);
+  assert.equal(P.potionDay, 15, 'feedPotion에서 약을 먹인 날을 기록해야 함');
+  assert.equal(P.arm?.potion, true);
+  hiddenLifeTurn(15, 10 * 60 + 2);
+  assert.equal(dialogOpen(), false, '약을 먹인 그날에는 8장 튜토리얼이 뜨지 않아야 함');
+
+  // 다음 날 18시에는 뜨지 않는다
+  G.mins = 16 * 1440 + 18 * 60;
+  hiddenLifeTurn(16, 18 * 60);
+  assert.equal(dialogOpen(), false, '18시에는 8장 튜토리얼이 뜨지 않아야 함');
+
+  // 다음 날 낮이지만 6장 채집 튜토리얼이 진행 중이면 뜨지 않는다
+  G.mins = 16 * 1440 + 10 * 60;
+  P.ch6GatherTut = 'gather';
+  hiddenLifeTurn(16, 10 * 60);
+  assert.equal(dialogOpen(), false, '6장 채집 튜토리얼 진행 중에는 8장 튜토리얼이 뜨지 않아야 함');
+
+  // 채집 튜토리얼이 끝난 뒤 다음 날 낮에 뜬다 + 건너뛰기
+  P.ch6GatherTut = 'done';
+  hiddenLifeTurn(16, 10 * 60 + 2);
+  assert.equal(dialogOpen(), true, '다음 날 낮에는 8장 튜토리얼이 떠야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('2'); // 건너뛴다
+  assert.equal(P.ch6MindTut?.done, true, '건너뛰면 done이어야 함');
+
+  // ② 해 본다 → 학자 목표(과자 굽기)와 함께 보조 목표('ch6-tut')로 표시 + 순서 A (연대기 → 선물 → 엿듣기)
+  resetMindTest(15);
+  G.mins = 16 * 1440 + 10 * 60;
+  hiddenLifeTurn(16, 10 * 60);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1'); // 해 본다
+  assert.ok(P.ch6MindTut && !P.ch6MindTut.done);
+  const jMind0 = objectiveJournal();
+  assert.ok(jMind0.side.some((g) => g.id === 'ch6-tut' && g.next.includes('소문') && g.next.includes('꽃 선물') && g.next.includes('연대기')), '학자 목표가 있을 때 보조 목표에 남은 행동 셋이 표시되어야 함');
+
+  // ③-1 연대기 열기 (openChronicle)
+  openChronicle();
+  assert.equal(P.ch6MindTut?.chronicle, true, 'openChronicle로 연대기 단계가 표시되어야 함');
+  assert.equal(P.ch6MindTut?.done, undefined, '하나만 해서는 끝나지 않아야 함');
+  closePanel();
+  const jMind1 = objectiveJournal();
+  assert.ok(jMind1.side.some((g) => g.id === 'ch6-tut' && !g.next.includes('연대기')), '끝낸 연대기는 남은 일에서 빠져야 함');
+
+  // ③-2 가을에는 꽃이 아닌 선물로는 ②가 표시되지 않고, 꽃 선물이어야 표시된다
+  const friend = G.npcs.find((n) => n.job !== '경비병' && n.job !== '경비대장' && n.home !== parentsH && !n.watch && !n.outsider && n.job !== '현자')!;
+  friend.met = true;
+  friend.bond = 20;
+  [P.x, P.y] = [TX, TY];
+  [friend.x, friend.y] = [TX + 1, TY];
+  P.facing = [1, 0];
+  addItem(P.inv, 'bread', 1);
+  addItem(P.inv, 'flowerCornflower', 1);
+  P.giftLog = {};
+  talk();
+  pickChoiceContaining('선물한다');
+  pickChoiceContaining('빵');
+  drainDialog();
+  assert.equal(P.ch6MindTut?.flower, undefined, '가을에는 꽃이 아닌 선물로 ②가 완료되지 않아야 함');
+
+  P.giftLog = {};
+  talk();
+  pickChoiceContaining('선물한다');
+  pickChoiceContaining('수레국화');
+  drainDialog();
+  assert.equal(P.ch6MindTut?.flower, true, '꽃을 선물하면 ②가 완료되어야 함');
+  assert.equal(P.ch6MindTut?.done, undefined, '둘만 해서는 끝나지 않아야 함');
+
+  // ③-3 엿듣기(overhearRumor)로 ① 완료 → 셋 다 완료되어 done + 마무리 나레이션
+  const listener = G.npcs.find((n) => n !== friend && n.home !== friend.home && n.home !== parentsH && !n.outsider)!;
+  [listener.x, listener.y] = [TX + 2, TY];
+  const r67 = emitWitnessedRumor({ x: TX, y: TY, topic: 'quarrel', t: '장터에서 큰 소리가 났대.' });
+  assert.equal(overhearRumor(r67, friend, listener), true);
+  assert.equal(P.ch6MindTut?.gossip, true, '엿듣기로 소문 단계가 완료되어야 함');
+  assert.equal(P.ch6MindTut?.done, true, '세 행동을 모두 마치면 done이어야 함');
+  assert.equal(dialogOpen(), true, '세 행동을 모두 마치면 마무리 나레이션이 떠야 함');
+  drainDialog();
+
+  // ③ 순서 B: 겨울 예외(아무 선물이나 허용) + 엿듣기 먼저 + switchGrimTab('chronicle')
+  resetMindTest(34); // 겨울 5일 (seasonOf(34) === '겨울')
+  assert.equal(seasonOf(35), '겨울');
+  G.mins = 35 * 1440 + 8 * 60;
+  hiddenLifeTurn(35, 8 * 60);
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  drainDialog('1');
+
+  // 엿듣기로 ① 완료 (ch6에서는 villageLifeStarted()가 false라 stepNpcCare 아침 한마디가 돌지 않음)
+  const speaker = G.npcs.find((n) => n.job !== '경비병' && n.job !== '경비대장' && n.home !== parentsH && !n.watch && !n.outsider && n.job !== '현자')!;
+  const listener2 = G.npcs.find((n) => n !== speaker && n.home !== speaker.home && n.home !== parentsH && !n.outsider)!;
+  speaker.met = true;
+  speaker.bond = 20;
+  [P.x, P.y] = [TX, TY];
+  [speaker.x, speaker.y] = [TX + 1, TY];
+  [listener2.x, listener2.y] = [TX + 2, TY];
+  P.facing = [1, 0];
+  const r67b = emitWitnessedRumor({ x: TX, y: TY, topic: 'quarrel', t: '겨울 장터에서 말다툼이 있었대.' });
+  assert.equal(overhearRumor(r67b, speaker, listener2), true);
+  assert.equal(P.ch6MindTut?.gossip, true, '엿듣기로 소문 단계가 완료되어야 함');
+
+  // 겨울에는 꽃이 아닌 선물(빵)도 ②로 인정
+  addItem(P.inv, 'bread', 1);
+  P.giftLog = {};
+  talk();
+  pickChoiceContaining('선물한다');
+  pickChoiceContaining('빵');
+  drainDialog();
+  assert.equal(P.ch6MindTut?.flower, true, '겨울에는 꽃이 아닌 선물도 ②로 인정되어야 함');
+
+  // switchGrimTab('chronicle')로 ③ 완료 → done
+  switchGrimTab('chronicle');
+  assert.equal(P.ch6MindTut?.chronicle, true, 'switchGrimTab(chronicle)에서도 ③이 표시되어야 함');
+  assert.equal(P.ch6MindTut?.done, true, '겨울 순서 B에서도 셋 다 마치면 done이어야 함');
+  closePanel();
+  drainDialog();
+
+  // ④ 본편 전환 시 미완료 상태 정리 + 옛 저장(새 필드 없음) 호환
+  resetMindTest(15);
+  P.ch6MindTut = { gossip: true };
+  endPrologue();
+  assert.equal(P.ch6MindTut?.done, true, '본편 전환 시 진행 중이던 8장 튜토리얼이 done으로 정리되어야 함');
+  drainDialog();
+
+  resetMindTest(15);
+  saveGame();
+  const rawOld8 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawOld8.P.potionDay;
+  delete rawOld8.P.ch6MindTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld8));
+  loadGame();
+  assert.equal(P.potionDay, undefined, '옛 저장에는 potionDay가 없어야 함');
+  assert.equal(P.ch6MindTut, undefined, '옛 저장에는 ch6MindTut이 없어야 함');
+
+  // ⑤ 덤: 본편에서 첫 제작법을 배울 때만 [제작] 안내 로그가 나오고, 두 번째에는 나오지 않는다
+  P.story = 'main';
+  P.knownRecipes = [];
+  G.money = 200;
+  const carp = G.npcs.find((n) => recipesTaughtBy(n.job).length >= 2)!;
+  assert.ok(carp, '제작법을 2개 이상 가르치는 목수가 있어야 함');
+  [P.x, P.y] = [TX, TY];
+  [carp.x, carp.y] = [TX + 1, TY];
+  P.facing = [1, 0];
+  const craftHintCount = () => logLines.filter((l) => l.t.includes('[제작]') && l.t.includes('[C]')).length;
+  const beforeCraftHints = craftHintCount();
+  talk();
+  pickChoiceContaining('제작법을 배운다');
+  dialogKey('1');
+  drainDialog();
+  assert.equal(P.knownRecipes.length, 1, '첫 제작법을 배웠어야 함');
+  assert.equal(craftHintCount(), beforeCraftHints + 1, '첫 제작법을 배울 때 [제작] 안내가 한 줄 나와야 함');
+
+  talk();
+  pickChoiceContaining('제작법을 배운다');
+  dialogKey('1');
+  drainDialog();
+  assert.equal(P.knownRecipes.length, 2, '두 번째 제작법을 배웠어야 함');
+  assert.equal(craftHintCount(), beforeCraftHints + 1, '두 번째 제작법을 배울 때는 [제작] 안내가 다시 나오지 않아야 함');
+
+  P.story = 'free';
+}
+
+// 68. 새 7장(코드 ch6 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼
+{
+  const drainDialog = (pick?: string) => {
+    for (let i = 0; i < 30 && dialogOpen(); i++) {
+      dialogKey(frontChoiceLabels().length && pick ? pick : 'Enter');
+    }
+  };
+  const resetDuelTutTest = (scholarStage = 2) => {
+    seedEvents(412);
+    initVillage();
+    startChapter6();
+    drainDialog();
+    P.ch6WeatherTut = 'done';
+    P.ch6BondTut = 'done';
+    P.ch6GatherTut = 'done';
+    P.ch6DuelTut = undefined;
+    G.paused = false;
+    G.sleeping = false;
+    G.scholarStage = scholarStage;
+    G.forestKingDeadDay = -99;
+    G.foes = G.foes.filter((f) => !f.forestKing);
+    ensureForestKing();
+    const fk = forestKingOf()!;
+    [P.x, P.y] = [fk.x, fk.y - 1];
+    return fk;
+  };
+  const captureDuel = () => {
+    const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void } = {};
+    setDuelView((o, _w, done) => {
+      cap.opts = o;
+      cap.done = done;
+      return { destroy() {} };
+    });
+    return cap;
+  };
+
+  // ① scholarStage !== 2이거나 다른 적(곰)이면 안내 없이 바로 대치 화면이 열린다
+  const fkNotReady = resetDuelTutTest(1);
+  const cap1 = captureDuel();
+  startCombat([fkNotReady], '선제공격');
+  assert.equal(dialogOpen(), false, 'scholarStage가 2가 아니면 7장 안내가 뜨지 않아야 함');
+  assert.equal(duelOpen(), true, '바로 대치 전투가 열려야 함');
+  const b1 = newBattle(cap1.opts!);
+  b1.over = 'fled';
+  cap1.done!(b1);
+
+  resetDuelTutTest(2);
+  const bear68 = makeBear(TX, TY);
+  G.foes.push(bear68);
+  [P.x, P.y] = [TX, TY - 1];
+  const capBear = captureDuel();
+  startCombat([bear68], '선제공격');
+  assert.equal(dialogOpen(), false, '다른 적(곰)에게는 7장 안내가 뜨지 않아야 함');
+  assert.equal(duelOpen(), true);
+  const bBear = newBattle(capBear.opts!);
+  bBear.over = 'fled';
+  capBear.done!(bBear);
+
+  // ② ch6 + scholarStage 2 + 숲의 왕 첫 대치 → 안내 뜸, '바로 싸운다' → 'done'
+  const fkSkip = resetDuelTutTest(2);
+  const capSkip = captureDuel();
+  startCombat([fkSkip], '선제공격');
+  assert.equal(dialogOpen(), true, '숲의 왕 첫 대치에서 안내 대화창이 떠야 함');
+  assert.equal(duelOpen(), false, '대치 화면은 안내가 끝날 때까지 열리지 않아야 함');
+  assert.equal(G.paused, true, '안내 동안 세계가 멈춰 있어야 함');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.equal(frontChoiceLabels().length, 2);
+  drainDialog('2'); // 바로 싸운다
+  assert.equal(P.ch6DuelTut, 'done', '바로 싸운다를 고르면 done이어야 함');
+  assert.equal(duelOpen(), true, '선택 뒤 곧장 대치 화면이 열려야 함');
+  assert.equal(G.paused, true, '안내를 닫고 열린 대치 화면 동안에도 세계가 멈춰 있어야 함 (choice.ts close가 G.paused를 푼 뒤 콜백을 부름)');
+  const bSkip = newBattle(capSkip.opts!);
+  bSkip.over = 'fled';
+  capSkip.done!(bSkip);
+
+  // ③ '요령을 떠올린다' → 4줄 안내 뒤 열림 → 기본 공격(몸통)만 쓴 판은 'active' 유지
+  const fkLearn = resetDuelTutTest(2);
+  const capBasic = captureDuel();
+  startCombat([fkLearn], '선제공격');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('1'); // 요령을 떠올린다
+  assert.equal(P.ch6DuelTut, 'active');
+  assert.equal(duelOpen(), false, '4줄 안내가 끝날 때까지 대치 화면이 열리지 않아야 함');
+  drainDialog('1'); // 4줄 나레이션 + [임시] 맞선다
+  assert.equal(duelOpen(), true, '안내가 끝나면 대치 화면이 열려야 함');
+  assert.equal(G.paused, true, '4줄 안내 뒤 열린 대치 화면 동안에도 세계가 멈춰 있어야 함');
+  const jDuel = objectiveJournal();
+  assert.ok(jDuel.side.some((g) => g.id === 'ch6-tut' && g.title.includes('숲의 왕')), '학자 목표가 있을 때 보조 목표에 7장 튜토리얼이 보여야 함');
+
+  const bBasic = newBattle(capBasic.opts!);
+  // 기본 공격(몸통)만 실행하고 도주
+  bBasic.dist = 0;
+  bBasic.order = ['hero', 'king'];
+  battleAct(bBasic, 'slash', 'torso');
+  bBasic.over = 'fled';
+  capBasic.done!(bBasic);
+  assert.equal(P.ch6DuelTut, 'active', '기본 공격(몸통)만 쓴 판이면 active로 남아야 함');
+
+  // ④ 두 번째 대치에서는 안내가 다시 뜨지 않고, ①~④ 중 하나를 쓰면 'done' + 로그 1줄
+  [P.x, P.y] = [fkLearn.x, fkLearn.y - 1];
+  const capSecond = captureDuel();
+  startCombat([fkLearn], '선제공격');
+  assert.equal(dialogOpen(), false, '두 번째 대치에서는 안내가 다시 뜨지 않아야 함');
+  assert.equal(duelOpen(), true);
+  const beforeDuelLogs = logLines.filter((l) => l.t.includes('실전에 써 보았다')).length;
+  const bSecond = newBattle(capSecond.opts!);
+  bSecond.dist = 0;
+  bSecond.order = ['hero', 'king'];
+  battleAct(bSecond, 'slash', 'rarm'); // ① 부위 노리기 (오른팔)
+  bSecond.over = 'fled';
+  capSecond.done!(bSecond);
+  assert.equal(P.ch6DuelTut, 'done', '부위 노리기를 쓴 판이 끝나면 done이어야 함');
+  assert.equal(logLines.filter((l) => l.t.includes('실전에 써 보았다')).length, beforeDuelLogs + 1, '완료 로그가 한 줄 남아야 함');
+
+  // 오른팔 기술(④), 긴장 다루기(②), 몸 바꾸기(③)도 각각 완료 판정이 되는지 확인
+  for (const actId of ['jetShot', 'breathe', 'harden'] as const) {
+    const fkCase = resetDuelTutTest(2);
+    P.ch6DuelTut = 'active';
+    const capCase = captureDuel();
+    startCombat([fkCase], '선제공격');
+    const bCase = newBattle(capCase.opts!);
+    bCase.order = ['hero', 'king'];
+    battleAct(bCase, actId, 'torso');
+    bCase.over = 'fled';
+    capCase.done!(bCase);
+    assert.equal(P.ch6DuelTut, 'done', `${actId}를 쓴 판이 끝나면 done이어야 함`);
+  }
+
+  // ⑤ 본편 전환 정리 + 옛 저장(ch6DuelTut 없음) 호환
+  resetDuelTutTest(2);
+  P.ch6DuelTut = 'active';
+  endPrologue();
+  assert.equal(P.ch6DuelTut, 'done', '본편 전환 시 진행 중이던 7장 튜토리얼이 done으로 정리되어야 함');
+  drainDialog();
+
+  resetDuelTutTest(2);
+  saveGame();
+  const rawOld7 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawOld7.P.ch6DuelTut;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld7));
+  loadGame();
+  assert.equal(P.ch6DuelTut, undefined, '옛 저장에는 ch6DuelTut 필드가 없어야 함');
+
+  setDuelView(null);
+  P.story = 'free';
+}
+
+// 69. 새 1장(코드 ch2, 16세 골목 싸움) 대치 전투 전환 · 기본 안내 · 5라운드 버팀 · 회상 무흔적
+{
+  const drainDialog = (pick?: string) => {
+    for (let i = 0; i < 30 && dialogOpen(); i++) {
+      dialogKey(frontChoiceLabels().length && pick ? pick : 'Enter');
+    }
+  };
+  const captureDuel = () => {
+    const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void; extra?: { foeCast?: string; packCasts?: (string | undefined)[] } } = {};
+    setDuelView((o, _w, done, extra) => {
+      cap.opts = o;
+      cap.done = done;
+      cap.extra = extra;
+      return { destroy() {} };
+    });
+    return cap;
+  };
+
+  // ① 안내 보기 → 대치 전투 시작 · 옵션·스킬 확인 · 5라운드 버팀 · 끝 카드 제목 · 사내 곁 여행자 · 회상 무흔적
+  seedEvents(412);
+  initVillage();
+  const snapBefore = {
+    body: structuredClone(P.body),
+    stamina: P.stamina,
+    stress: P.stress,
+    inv: structuredClone(P.inv),
+    money: G.money,
+    mins: G.mins,
+  };
+  let ch2Done = false;
+  const cap1 = captureDuel();
+  chapter2(() => { ch2Done = true; });
+  assert.equal(dialogOpen(), true);
+  // 안내 보기 선택지까지 진행
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) {
+    assert.notEqual(frontSpeakerName(), '조작', '기존 say(조작)은 없어야 함');
+    dialogKey('Enter');
+  }
+  assert.equal(frontChoiceLabels().length, 2, '안내 보기 / 바로 싸우기 두 선택지가 있어야 함');
+  dialogKey('1'); // 안내 보기
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('1'); // 달려든다
+  assert.equal(CB, null, '새 1장 골목 싸움은 지도 전투가 아니라 대치 전투여야 함');
+  assert.equal(duelOpen(), true, '대치 전투 화면이 열려야 함');
+  assert.equal(G.paused, true, '대치 화면이 열린 동안 세계가 멈춰 있어야 함');
+
+  // 옵션·스킬·그림 검증
+  assert.equal(cap1.opts?.fighter, 'alleyYouth');
+  assert.equal(cap1.opts?.harden, undefined, '16세 주인공은 몸 바꾸기(harden)가 없어야 함');
+  assert.equal(cap1.opts?.armHunger, null, '16세 주인공은 오른팔이 없어야 함');
+  assert.equal(cap1.opts?.noParley, true);
+  assert.equal(cap1.opts?.surviveRounds, 5);
+  assert.equal(cap1.opts?.pack?.length, 1, '낯선 사내 둘(1번+2번 칸)이 서야 함');
+  assert.equal(cap1.extra?.foeCast, 'scout-m-01');
+  assert.equal(cap1.extra?.packCasts?.[0], 'scout-m-02');
+
+  const b1 = newBattle(cap1.opts!);
+  assert.equal(b1.parley, undefined, '항복·뇌물·호소 갈래가 꺼져 있어야 함');
+  assert.equal(b1.arm, null);
+  const acts1 = battleActions(b1);
+  const actIds = new Set(acts1.map((a) => a.id));
+  const actNames = new Set(acts1.map((a) => a.name));
+  assert.ok(actNames.has('주먹질') && actNames.has('돌 던지기') && actNames.has('숨 고르기') && actNames.has('도망치기'), '네 기본 행동이 모두 있어야 함');
+  assert.ok(!actIds.has('harden') && !actIds.has('jetDash') && !actIds.has('bribeSilver') && !actIds.has('appeal'), '금지 행동이 나오면 안 됨');
+
+  // 5라운드 버팀 종료 확인 (숨 고르기 반복, 체력 유지해 5라운드 끝까지 도달)
+  let guardLoops = 0;
+  while (!b1.over && guardLoops++ < 20) {
+    b1.hero.parts.torso.hp = b1.hero.parts.torso.max;
+    b1.hero.parts.head.hp = b1.hero.parts.head.max;
+    battleAct(b1, 'breathe');
+  }
+  assert.equal(b1.over, 'calm', '5라운드 버팀 완료 시 판이 끝나야 함');
+  assert.equal(b1.survived, true, 'surviveRounds로 끝난 판은 survived 표시가 있어야 함');
+  const endCopy = battleEndCopy(b1, b1.over!, true);
+  assert.ok(endCopy.title.includes('버텨 냈다'), `버팀 끝 카드 제목이어야 함 (실제: ${endCopy.title})`);
+  assert.ok(!endCopy.title.includes('싸움을 멈췄다'), 'calm 기본 제목이 나오면 안 됨');
+
+  const beforeFirstLogs = logLines.filter((l) => l.t.includes('첫 대치 전투')).length;
+  cap1.done!(b1);
+  assert.equal(duelOpen(), false);
+  assert.equal(logLines.filter((l) => l.t.includes('첫 대치 전투')).length, beforeFirstLogs + 1, '첫 행동 완료 로그가 남아야 함');
+  assert.ok(G.foes.some((f) => f.name === '낯선 사내'), '끝난 뒤에도 사내들이 G.foes에 남아 있어야 함');
+  assert.ok(G.foes.some((f) => f.name === '여행자'), 'knife()가 사내 곁에 여행자를 세워야 함');
+  drainDialog('1');
+  assert.equal(ch2Done, true, '이야기가 끝나고 onDone2가 불려야 함');
+  assert.equal(P.sawPilgrim, true);
+
+  // 회상 무흔적 확인 (giveBack 뒤 모든 상태가 시작 전과 동일)
+  assert.deepEqual(P.body, snapBefore.body, '회상 뒤 몸 상태가 시작 전과 같아야 함');
+  assert.equal(P.stamina, snapBefore.stamina, '회상 뒤 기력이 시작 전과 같아야 함');
+  assert.equal(P.stress, snapBefore.stress, '회상 뒤 긴장이 시작 전과 같아야 함');
+  assert.deepEqual(P.inv, snapBefore.inv, '회상 뒤 소지품이 시작 전과 같아야 함');
+  assert.equal(G.money, snapBefore.money, '회상 뒤 소지금이 시작 전과 같아야 함');
+  assert.equal(G.mins, snapBefore.mins, '회상 뒤 세계 시각이 시작 전과 같아야 함');
+
+  // ② 바로 싸우기 + 쓰러짐(lose) → die() 미호출, after2('down') 선택지
+  seedEvents(412);
+  initVillage();
+  const capDown = captureDuel();
+  chapter2(() => {});
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('2'); // 바로 싸우기
+  assert.equal(duelOpen(), true);
+  const bDown = newBattle(capDown.opts!);
+  bDown.over = 'lose';
+  capDown.done!(bDown);
+  assert.equal(G.dead, false, 'noDeath 판에서 쓰러져도 죽지 않아야 함');
+  assert.ok(frontChoiceLabels().includes('침을 뱉는다'), '쓰러짐 시 after2(down) 선택지가 떠야 함');
+  drainDialog('1');
+
+  // ③ 도주(fled) → after2('flee')
+  seedEvents(412);
+  initVillage();
+  const capFlee = captureDuel();
+  chapter2(() => {});
+  for (let i = 0; i < 15 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('2');
+  const bFlee = newBattle(capFlee.opts!);
+  bFlee.over = 'fled';
+  capFlee.done!(bFlee);
+  assert.ok(frontText().includes('골목 어귀까지 달렸다'), '도주 시 after2(flee) 갈래로 이어져야 함');
+  drainDialog('1');
+
+  // ④ 다른 대본 전투는 여전히 지도 전투(CB)로 열린다
+  seedEvents(412);
+  initVillage();
+  const bearScript = makeBear(TX, TY);
+  G.foes.push(bearScript);
+  [P.x, P.y] = [TX, TY - 1];
+  startCombat([bearScript], '대본', { noDeath: true });
+  assert.ok(CB && !duelOpen(), '다른 대본 전투는 지도 전투 그대로 열려야 함');
+  endCombat();
+
+  setDuelView(null);
+  P.story = 'free';
+}
+
+// 70. 말 걸기가 제 기억을 말한다 (6단계 보이게 하기, units/dialogue.ts memoryLine)
+//     오늘 첫 말 걸기에만 가장 큰 기억을 꺼내고, 남과 얽힌 일은 들은 일이 되며, 비밀 가진 사람이 끼면 말하지 않는다
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.gone = false;
+  P.story = 'free';
+  P.bondTalk = {};
+  const speaker = G.npcs.find((n) => n.home !== P.home && n.job !== '아이' && n.job !== '학생')!;
+  const foe = G.npcs.find((n) => n.home !== P.home && n.home !== speaker.home && n.job !== '아이')!;
+  const fight = addChronicle({ kind: 'brawl', text: '70 장터 몸싸움', who: [speaker.id, foe.id], houses: [B.indexOf(speaker.home), B.indexOf(foe.home)], witnessed: false });
+  speaker.thoughts = addThought([], { targetId: foe.id, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
+
+  // ① 오늘 첫 말 걸기: 상대 이름과 맞는 조사로 제 일을 말하고, 그 몸싸움은 들은 일이 된다
+  const said = memoryLine(speaker);
+  assert.ok(said?.includes(`${J(foe.name, '과', '와')} 주먹질`), `기억을 말해야 함: ${said}`);
+  assert.deepEqual(fight.playerHeard, { day: dayOf(), from: speaker.id }, '말한 일은 들은 일로 남아야 함');
+
+  // ② 같은 날 다시 말을 걸면(인연이 이미 쌓였으면) 평소 말로 돌아간다
+  P.bondTalk[speaker.id] = dayOf();
+  assert.equal(memoryLine(speaker), undefined, '같은 날 두 번째부터는 기억을 꺼내지 않음');
+  P.bondTalk = {};
+
+  // ③ 주인공과 얽힌 기억이면 주인공에게 하는 말이고, 연대기 줄은 건드리지 않는다
+  const quiet = G.npcs.find((n) => n.home !== P.home && n !== speaker && n !== foe && n.job !== '아이' && n.job !== '학생')!;
+  const withPlayer = addChronicle({ kind: 'brawl', text: '70 주인공과 몸싸움', who: [quiet.id], houses: [B.indexOf(quiet.home)], witnessed: false });
+  quiet.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: withPlayer.id });
+  assert.ok(memoryLine(quiet)?.includes('너와 주먹질'), '주인공에게 하는 말');
+  assert.equal(withPlayer.playerHeard, undefined);
+
+  // ④ 상대가 비밀을 가진 사람이면 그 기억은 꺼내지 않는다 (체크리스트 4)
+  const fight2 = addChronicle({ kind: 'brawl', text: '70 비밀 가진 사람과 몸싸움', who: [speaker.id, foe.id], houses: [B.indexOf(speaker.home), B.indexOf(foe.home)], witnessed: false });
+  speaker.thoughts = addThought([], { targetId: foe.id, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: fight2.id });
+  G.mystery = { culpritId: foe.id } as typeof G.mystery;
+  assert.equal(memoryLine(speaker), undefined, '비밀 가진 사람과 얽힌 일은 말하지 않음');
+  assert.equal(fight2.playerHeard, undefined);
+  G.mystery = null;
+}
+
+// 71. 개발자 보기: 주민의 기억·상대별 합·문턱과 연대기(주인공이 아는지)를 글로 보여 주고, 상태는 바꾸지 않는다 (dev/inspect.ts)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  const a = G.npcs.find((n) => n.home !== P.home && n.job !== '아이')!;
+  const b = G.npcs.find((n) => n.home !== P.home && n.home !== a.home && n.job !== '아이')!;
+  const fight = addChronicle({ kind: 'brawl', text: '71 몸싸움', who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], witnessed: false });
+  const hurt = addChronicle({ kind: 'injury', text: '71 다침', who: [a.id], houses: [B.indexOf(a.home)], causeId: fight.id, witnessed: false });
+  hurt.playerHeard = { day: dayOf() };
+  a.thoughts = addThought([], { targetId: b.id, kind: 'injury', strength: -42, day: dayOf(), expires: dayOf() + 4, causeId: hurt.id });
+  a.thoughts = addThought(a.thoughts, { targetId: b.id, kind: 'brawl', strength: -36, day: dayOf(), expires: dayOf() + 8, causeId: fight.id });
+  const before = JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard });
+  const lines = inspectNpc(a).join('\n');
+  assert.ok(lines.includes(`injury·anger → ${b.name}: -42`), lines);
+  assert.ok(lines.includes('앙갚음 문턱 넘음'), '합 -78은 앙갚음 문턱을 넘는다');
+  assert.ok(lines.includes(`←#${fight.id} 71 몸싸움`), '기억의 원인 줄을 보여 준다');
+  const chron = inspectChronicle(5).join('\n');
+  assert.ok(chron.includes(`#${hurt.id}`) && chron.includes('injury·들음') && chron.includes('brawl·모름'), chron);
+  assert.deepEqual(inspectChain(hurt.id).map((l) => l.split(' ')[0]), [`#${hurt.id}`, `#${fight.id}`], '사슬을 원인 쪽으로 따라간다');
+  assert.equal(JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard }), before, '읽기만 한다');
+}
+
+// 72. 부상 표식(6단계 2a): 다친 일은 일손을 놓는 기간이 끝나고도 며칠 붕대로 남고, 대화·기분 카드·개발자 보기가 그것을 읽는다 (units/body.ts markBandage)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.story = 'free';
+  P.bondTalk = {};
+  const [downed, walker] = G.npcs.filter((n) => n.home !== P.home && n.job !== '아이' && n.job !== '학생');
+  // ① 쓰러졌다가 일으켜진 사람은 일손은 놓지 않지만 붕대를 감는다 (두 번째 출처)
+  downed.body.몸통.hp = 0;
+  downed.downSince = G.mins;
+  raiseDowned(downed);
+  assert.equal(downed.bandageUntil, (dayOf() + 2 + BANDAGE_EXTRA_DAYS) * 1440 + 6 * 60);
+  assert.ok(hasBandage(downed, G.mins) && !isDowned(downed.body));
+  assert.ok(inspectNpc(downed).join('\n').includes('붕대'), '개발자 보기에 붕대 기한');
+  // ② 이미 더 긴 붕대를 감았으면 짧은 기한으로 덮지 않는다
+  const long = downed.bandageUntil!;
+  markBandage(downed, long - 1440);
+  assert.equal(downed.bandageUntil, long);
+
+  // ③ 겪은 일이 없으면 기분 카드에 붕대가 보인다
+  walker.thoughts = [];
+  walker.trauma = 0;
+  walker.key = 'square';
+  walker.home.hunger = 0;
+  walker.home.noStone = false;
+  if (walker.life) walker.life.romance.stage = '없음';
+  assert.equal(moodOf(walker), null, '붕대 전에는 카드에 줄이 없음');
+  markBandage(walker, G.mins + 4 * 1440);
+  assert.ok(moodOf(walker)?.word.includes('붕대'), `기분 카드: ${moodOf(walker)?.word}`);
+
+  // ④ 붕대 대화: 일손을 놓은 동안은 부상 말이 먼저라 하지 않고, 날마다 반쯤은 다른 말을 하도록 hash01로 고른다
+  walker.injuredUntil = G.mins + 600;
+  assert.equal(bandageLine(walker), undefined, '일손을 놓은 동안은 부상 말이 먼저');
+  delete walker.injuredUntil;
+  const start = G.mins;
+  let said: string | undefined;
+  for (let i = 0; i < 6 && !said; i++) {
+    G.mins = start + i * 1440;
+    said = bandageLine(walker);
+  }
+  assert.ok(said?.startsWith('[임시]'), `붕대 말: ${said}`);
+  assert.equal(bandageLine(walker), said, '같은 날에는 같은 말');
+  G.mins = walker.bandageUntil!;
+  assert.equal(hasBandage(walker, G.mins), false, '기한이 지나면 붕대가 풀린다');
+  assert.equal(bandageLine(walker), undefined);
+  G.mins = start;
+}
+
+// 73. 주인공을 상대 후보에(6단계 3): 주인공과 싸우거나 도둑질을 들킨 집은 주인공을 향한 원한을 갖고,
+//     같은 앙갚음 문턱으로 주인공을 고른다. 뒤에서 험담하거나 찾아와 따지고, 주먹질까지는 가지 않는다 (village/playerGrudge.ts)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  G.rumorFeed = [];
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  P.wantedLevel = 0;
+  const homes = houses.filter((h) => h !== P.home && family(h).filter((n) => n.life && n.job !== '아이').length >= 2);
+  const [rival, kin] = family(homes[0]).filter((n) => n.life && n.job !== '아이');
+  const victim = family(homes[1]).find((n) => n.life && n.job !== '아이')!;
+  for (const n of G.npcs) n.thoughts = [];
+
+  // ① 싸움: 맞붙은 사람은 몸싸움, 같은 집 식구는 "식구가 맞붙음"으로 주인공을 기억한다
+  rememberPlayerFight([rival]);
+  assert.equal(thoughtsAbout(rival.thoughts!, PLAYER_ID, dayOf()).sum, THOUGHT_VALUES.brawl[0]);
+  assert.ok(kin.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'kinBrawl'), '식구도 기억');
+  assert.ok(!family(P.home).some((n) => n.thoughts?.length), '주인공 집 식구는 원한을 품지 않음');
+  // ② 들킨 도둑질: 그 집 식구 모두 "털림"
+  rememberPlayerTheft([victim]);
+  assert.ok(family(victim.home).every((n) => !n.life || n.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'robbed')));
+  // ③ 뒤틀린 모습이면 주인공인 줄 모른다
+  const before = JSON.stringify(victim.thoughts);
+  P.form = 'twisted';
+  rememberPlayerTheft([victim]);
+  assert.equal(JSON.stringify(victim.thoughts), before);
+  P.form = 'human';
+
+  // ④ 앙갚음 후보: 앙심을 품는 성향이면 원한이 가장 깊은 상대로 주인공을 고른다. 험담을 두 번 한 뒤라 직접 찾아온다
+  for (const n of G.npcs) { n.tr.야망 = 10; n.tr.연방신뢰 = 90; n.confront = undefined; delete n.revengeDay; }
+  rival.tr.야망 = 80; rival.tr.연방신뢰 = 30; rival.tr.자기보호 = 30;
+  rival.key = null;
+  rival.revengeSlanders = { [PLAYER_ID]: 2 };
+  let d = dayOf();
+  while (hash01(rival.id, PLAYER_ID, d * 24 + 10 + 601) >= 0.45) d++;
+  G.mins = d * 1440 + 10 * 60;
+  rival.thoughts = [{ targetId: PLAYER_ID, kind: 'brawl', strength: -36, day: d, expires: d + 8 }];
+  assert.equal(stepRevenge(d), 1, '주인공을 향한 원한도 같은 문턱으로 읽힌다');
+  assert.equal(rival.confront?.targetId, PLAYER_ID);
+  assert.equal(rival.confront?.why, 'revenge');
+
+  // ⑤ 성 안 바깥에서 주인공 곁에 닿으면 따진다: 주인공 일이라 본 것으로 남고, 분을 푼 기억이 생긴다
+  let spot: [number, number] | undefined;
+  for (let y = 120; y < 200 && !spot; y++) for (let x = 60; x < 240 && !spot; x++) {
+    if (pass(x, y) && pass(x + 1, y) && bidA[I(x, y)] < 0 && bidA[I(x + 1, y)] < 0) spot = [x, y];
+  }
+  assert.ok(spot);
+  [P.x, P.y] = spot!;
+  [rival.x, rival.y] = [spot![0] + 1, spot![1]];
+  rival.path = [];
+  const len = G.chronicle.length;
+  assert.equal(stepConfront(rival, () => {}), true);
+  const met = G.chronicle.at(-1)!;
+  assert.equal(G.chronicle.length, len + 1);
+  assert.equal(met.kind, 'revenge');
+  assert.ok(met.playerWitnessed, '주인공 앞에서 난 일');
+  assert.equal(rival.confront, undefined);
+  assert.ok(rival.thoughts!.some((t) => t.targetId === PLAYER_ID && t.kind === 'revengeDone'));
+  assert.equal(P.body.몸통.hp, P.body.몸통.max, '주먹질은 하지 않는다');
+
+  // ⑥ 몸을 사리는 사람은 뒤에서 험담한다: 주인공을 당사자로 한 부풀린 소문이 생긴다
+  const teller = victim;
+  teller.tr.야망 = 80; teller.tr.연방신뢰 = 30; teller.tr.자기보호 = 80;
+  teller.key = null;
+  let d2 = d + 1;
+  while (hash01(teller.id, PLAYER_ID, d2 * 24 + 10 + 601) >= 0.45) d2++;
+  G.mins = d2 * 1440 + 10 * 60;
+  teller.thoughts = [{ targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: d2, expires: d2 + 10 }];
+  rival.thoughts = [];
+  stepRevenge(d2);
+  const sl = G.rumorFeed.at(-1)!;
+  assert.equal(sl?.actorId, PLAYER_ID, '주인공 험담');
+  assert.equal(sl.distortedBy, teller.id);
+  assert.equal(teller.revengeSlanders?.[PLAYER_ID], 1);
+
+  // ⑦ 주인공을 향한 기억이 없으면 주인공은 후보가 되지 않는다
+  for (const n of G.npcs) n.thoughts = [];
+  G.mins = (d2 + 5) * 1440 + 10 * 60;
+  assert.equal(stepRevenge(d2 + 5), 0);
+}
+
+// 74. 원한 둘이 비켜 감(6단계 2b): 원한 합이 앙갚음 문턱 이하거나 겁이 있는 사람은 마주친 상대를 피해 한 칸 비켜서고,
+//     "비켜 감" 표시·기분 카드가 30분 남으며 그동안 잡담하지 않는다. 주인공에게 원한이 있어도 같다 (socialDrama.ts maybeAvoid)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  const people = G.npcs.filter((n) => n.life && canSocializeNow(n) && n.home !== P.home && n.job !== '아이');
+  const a = people[0];
+  const b = people.find((n) => n.home !== a.home)!;
+  const c = people.find((n) => n.home !== a.home && n.home !== b.home)!;
+  let row: [number, number] | undefined;
+  for (let y = 120; y < 200 && !row; y++) for (let x = 60; x < 240 && !row; x++) {
+    let ok = true;
+    for (let k = -2; k < 6 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row);
+  // 다른 사람은 모두 멀리 둔다
+  for (const n of G.npcs) { [n.x, n.y] = [5, 5]; n.thoughts = []; n.dramaState = undefined; n.trauma = 0; n.key = null; n.path = []; }
+  [P.x, P.y] = [5, 30];
+  [a.x, a.y] = row!;
+  [b.x, b.y] = [row![0] + 1, row![1]];
+  [c.x, c.y] = [row![0] + 40, row![1]];
+  G.mins = dayOf() * 1440 + 10 * 60;
+  const d = dayOf();
+
+  // ① 기억이 없으면 아무 일도 없다
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState, undefined);
+
+  // ② a만 b에게 원한: a가 한 칸 비켜서고 등을 돌린다. b는 그대로
+  a.thoughts = addThought([], { targetId: b.id, kind: 'brawl', strength: -36, day: d, expires: d + 8 });
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState?.kind, 'avoid');
+  assert.equal(a.dramaState?.otherId, b.id);
+  assert.equal(b.dramaState, undefined, '원한 없는 쪽은 비키지 않는다');
+  assert.equal(cheb(a, b), 2, '한 칸 비켜선다');
+  assert.ok(avoidingNow(a, b.id));
+  assert.equal(npcBubbleOf(a, G.mins)?.tag, '[임시] 비켜 감');
+  assert.ok(moodOf(a)?.word.includes('피한다'), `기분 카드: ${moodOf(a)?.word}`);
+  assert.ok(inspectNpc(a).join('\n').includes('마주치면 비켜 감'));
+  // 30분이 지나면 풀린다
+  G.mins += 31;
+  assert.equal(avoidingNow(a, b.id), false);
+
+  // ③ 겁만 있어도 비킨다
+  a.dramaState = undefined;
+  a.thoughts = addThought([], { targetId: b.id, kind: 'fear', strength: -36, day: d, expires: d + 8 });
+  [a.x, a.y] = row!;
+  G.mins = d * 1440 + 11 * 60;
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState?.kind, 'avoid', '겁도 피하게 한다');
+
+  // ④ 주인공에게 원한이 있는 사람은 곁에 온 주인공을 피한다. 카드의 까닭에 주인공 이름
+  c.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: d, expires: d + 10 });
+  [P.x, P.y] = [c.x - 1, c.y];
+  G.mins = d * 1440 + 12 * 60;
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(c.dramaState?.kind, 'avoid');
+  assert.equal(c.dramaState?.otherId, PLAYER_ID);
+  assert.ok(moodOf(c)?.why?.includes(P.name), `까닭: ${moodOf(c)?.why}`);
+  assert.equal(cheb(c, P), 2);
+}
+
+// 75. 닫힌 가게(6단계 2c): 가게 어른이 모두 일을 못 하는 날(다침 등)은 영업시간이어도 문이 잠기고 쪽지가 붙으며,
+//     마을 사람도 그 집 물건을 사 가지 못한다. 주인공에게 원한이 깊은 사람은 주인공과 장사하지 않는다 (village/shopClosure.ts)
+{
+  initVillage();
+  P.gone = false;
+  P.form = 'human';
+  const shop = B.find((b) => b !== innH && b !== generalStore && shopOfB(b) && family(b).some((n) => n.job !== '아이' && n.job !== '학생'))!;
+  assert.ok(shop, '가게 집');
+  const keepers = family(shop).filter((n) => n.job !== '아이' && n.job !== '학생');
+  for (const n of G.npcs) { n.injuredUntil = undefined; n.thoughts = []; n.jailedUntil = undefined; }
+  const s = shopOfB(shop)!;
+  const h = [...Array(24).keys()].find((k) => shopOpenAt(s, k))!;
+  assert.notEqual(h, undefined);
+  G.mins = dayOf() * 1440 + 60;
+
+  // ① 평소에는 열려 있다
+  assert.equal(shopShut(shop), false);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut), undefined);
+
+  // ② 어른이 모두 다치면 닫힌다: 문이 잠기고 쪽지는 몸이 상했다고 한다
+  for (const n of keepers) n.injuredUntil = G.mins + 3 * 1440;
+  assert.equal(shopShut(shop), true);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut)?.name, s.name);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h), undefined, '닫힌 날 판단을 넘기지 않으면 시간만 본다');
+  assert.ok(shutNote(shop).includes('몸이 상해'));
+  // 한 사람이라도 나으면 다시 연다
+  keepers[0].injuredUntil = undefined;
+  assert.equal(shopShut(shop), false);
+  for (const n of keepers) n.injuredUntil = G.mins + 3 * 1440;
+
+  // ③ 닫은 가게의 물건은 마을 사람도 못 산다. 다시 열면 산다
+  for (const b of [...houses, generalStore]) if (b.goods) b.goods.flour = 0;
+  shop.goods = { ...(shop.goods ?? {}), flour: 3 };
+  innH.money = 500;
+  assert.equal(buyGoodFromVillage(innH, 'flour', 2), 0, '닫힌 날은 못 산다');
+  for (const n of keepers) n.injuredUntil = undefined;
+  assert.equal(buyGoodFromVillage(innH, 'flour', 2), 2, '열면 산다');
+
+  // ④ 주인공에게 원한이 깊은 사람은 주인공과 장사하지 않는다. 기억이 없으면 한다
+  const k = keepers[0];
+  assert.equal(refusesPlayerTrade(k), false);
+  k.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: dayOf(), expires: dayOf() + 10 });
+  assert.equal(refusesPlayerTrade(k), true);
+
+  // ⑤ 잡화점 식구가 모두 다친 날은 길에서 만나도 진열대를 열지 않는다
+  const storeKin = family(generalStore).filter((n) => n.job !== '아이' && n.job !== '학생');
+  if (storeKin.length) {
+    const clerk = storeKin[0];
+    clerk.key = null;
+    for (const n of storeKin) n.injuredUntil = undefined;
+    const open = atCounter(clerk);
+    for (const n of storeKin) n.injuredUntil = G.mins + 1440;
+    if (open) assert.equal(atCounter(clerk), false, '닫힌 잡화점');
+    for (const n of storeKin) n.injuredUntil = undefined;
+  }
+}
+
+// 76. 굶던 날 거절당한 기억(다음 단계 2): 굶는 집 사람이 낯선 이웃에게 청했다 거절당하면 그 이웃을 향한 약한 원한(-14, 6일)이 남는다.
+//     혼자로는 앙갚음 문턱(-22)에 못 미치고, 같은 날 같은 사람에게는 다시 남지 않는다 (lifeStories.ts maybeHelpInEncounter)
+{
+  initVillage();
+  G.secrets = [];
+  G.mystery = null;
+  const people = G.npcs.filter((n) => n.life && n.home && !n.home.visitor && n.job !== '아이');
+  const a = people[0];
+  const b = people.find((n) => n.home !== a.home && n.home !== P.home)!;
+  for (const n of [a, b]) { n.thoughts = []; n.life!.ties = []; n.life!.events = []; }
+  if (a.life!.rels) delete a.life!.rels[b.id];
+  a.tr.인정 = 30;
+  b.home.hunger = 1;
+  const d = dayOf();
+  assert.equal(maybeHelpInEncounter(a, b, '장터'), true, '낯선 사람의 청을 거절했다');
+  const t = b.thoughts!.find((x) => x.kind === 'refused' && x.targetId === a.id)!;
+  assert.ok(t, '거절당한 기억');
+  assert.equal(t.strength, THOUGHT_VALUES.refused[0]);
+  assert.equal(t.expires - t.day, THOUGHT_VALUES.refused[1]);
+  assert.ok(!a.thoughts?.length, '거절한 쪽에는 새 기억이 없다');
+  assert.ok(thoughtsAbout(b.thoughts!, a.id, d).sum > -22, '혼자로는 앙갚음 문턱에 못 미친다');
+  assert.equal(maybeHelpInEncounter(a, b, '장터'), false, '같은 날 다시 거절하지 않는다');
+  assert.equal(b.thoughts!.filter((x) => x.kind === 'refused').length, 1);
+  b.home.hunger = 0;
+}
+
+// 77. 사건 구조화(다음 단계 3): 연대기 한 줄은 틀 이름·역할·장소를 자료로 갖고, 문장은 볼 때 틀에 끼운다.
+//     틀로 만든 문장은 그동안 남기던 문장과 같다. 플레이어 연대기 창은 주인공이 아는 만큼만 보인다 (village/chronicleText.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  // 서로 다른 집 사람끼리: 식구 사이면 관계 빈칸(테스트 81)이 붙어 예전 문장과 달라진다
+  const [a, b, m] = G.npcs.filter((n) => n.home !== P.home && n.life)
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 3);
+  const mk = (tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, place?: string) => {
+    const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, id === PLAYER_ID ? P.name : G.npcs.find((n) => n.id === id)!.name]));
+    const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, place });
+    return addChronicle({ kind: tpl, tpl, roles, place, text, who: Object.values(roles).filter((id) => id !== PLAYER_ID), witnessed: false });
+  };
+  // ① 틀마다 문장이 예전 문장 모양 그대로 나온다 (조사까지)
+  const brawl = mk('brawl', { actor: a.id, target: b.id }, '장터 좌판 앞');
+  assert.equal(brawl.text, `장터 좌판 앞에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`);
+  assert.equal(entryText(brawl), brawl.text);
+  const rev = mk('revenge', { actor: a.id, target: PLAYER_ID }, '마을 길목');
+  assert.equal(entryText(rev), `${J(a.name, '이', '가')} 묵은 원한으로 마을 길목에서 ${J(P.name, '을', '를')} 찾아갔다.`);
+  const peace = mk('reconcile', { actor: a.id, target: b.id, mediator: m.id });
+  assert.equal(entryText(peace), `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 원한을 풀었다.`);
+  // 나머지 틀도 각 호출부가 남기던 문장과 같다 (socialDrama.ts)
+  assert.equal(entryText(mk('injury', { actor: a.id })), `몸싸움 끝에 ${J(a.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`);
+  assert.equal(entryText(mk('fightApology', { actor: a.id, target: b.id })), `${a.name} 쪽의 사과를 ${b.name} 쪽에서 받아들였다.`);
+  assert.equal(entryText(mk('fightApologyRejected', { actor: a.id, target: b.id })), `${a.name} 쪽이 내민 사과를 ${b.name} 쪽에서 물리쳤다.`);
+  assert.equal(entryText(mk('rumorApology', { actor: b.id, target: a.id })), `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`);
+  assert.equal(entryText(mk('reconcileUneasy', { actor: a.id, target: b.id, mediator: m.id })), `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`);
+  for (const tpl of Object.keys(CHRONICLE_TEMPLATES)) assert.ok(!CHRONICLE_TEMPLATES[tpl][0].includes('[임시]'), `이름 문장은 기존 문장: ${tpl}`);
+
+  // ② 아는 만큼: 모르는 일은 안 보이고, 소리만 들은 몸싸움은 이름 없이, 본 일은 이름째
+  assert.equal(playerEntryText(brawl), undefined, '모르는 일');
+  assert.ok(!chronicleLines().some((l) => l.includes(a.name) && l.includes('몸싸움')));
+  brawl.playerNoise = dayOf();
+  const heard = playerEntryText(brawl)!;
+  assert.ok(heard.includes('장터 좌판 앞') && !heard.includes(a.name) && !heard.includes(b.name), `소리만: ${heard}`);
+  brawl.playerWitnessed = true;
+  assert.equal(playerEntryText(brawl), brawl.text);
+  // 주인공 본인 일은 늘 보인다
+  assert.equal(playerEntryText(rev), entryText(rev));
+  // 인물 기록 창도 같다: b의 내력에는 본 몸싸움만, 모르는 화해는 없다
+  const hist = npcHistoryLines(b);
+  assert.ok(hist.some((l) => l.includes('몸싸움')) && !hist.some((l) => l.includes('주선')));
+  // 사슬은 아는 고리만 잇는다
+  const lines = chronicleLines();
+  assert.ok(lines.some((l) => l.includes('몸싸움')) && !lines.some((l) => l.includes('주선')));
+
+  // ③ 이름을 찾을 수 없는 사람(지도에서 빠진 사람)이 얽혔으면 그때 남긴 문장을 쓴다
+  const ghost = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: 999999, target: b.id }, place: '장터', text: '그때 남긴 문장', who: [b.id], witnessed: false });
+  assert.equal(entryText(ghost), '그때 남긴 문장');
+  // 틀이 없는 옛 줄은 text 그대로
+  const old = addChronicle({ kind: 'other', text: '옛 줄', who: [] });
+  assert.equal(entryText(old), '옛 줄');
+
+  // ④ 기록할 때의 이름이 남아, 지도에서 빠진 사람도 틀 문장에 이름이 들어간다 (죽음·뒤틀림·떠남)
+  const gone = m;
+  const death = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: gone.id }, vars: { job: gone.job, cause: '병으로' }, text: `${gone.job} ${J(gone.name, '이', '가')} 병으로 죽었다.`, who: [gone.id], witnessed: true });
+  assert.equal(death.vars?.actor, gone.name, '역할 이름을 같이 남긴다');
+  G.npcs = G.npcs.filter((n) => n !== gone);
+  assert.equal(entryText(death), death.text);
+  assert.equal(playerEntryText(death), death.text);
+  // 빈칸을 못 채우면 그때 문장
+  const half = addChronicle({ kind: 'theftLoss', tpl: 'theftLoss', vars: { house: 'X네' }, text: '그때 문장', houses: [] });
+  assert.equal(entryText(half), '그때 문장', 'building 빈칸이 없으면 그때 문장');
+
+  // ⑤ 고함만 들은 도둑 붙잡힘은 이름 없이 보인다
+  const caughtE = addChronicle({ kind: 'theft', tpl: 'theftAt', roles: { actor: a.id }, vars: { house: 'Y네' }, text: `${J(a.name, '이', '가')} Y네 집에서 도둑질하다 붙잡혔다.`, who: [a.id], witnessed: false });
+  assert.equal(entryText(caughtE), caughtE.text);
+  assert.equal(playerEntryText(caughtE), undefined);
+  caughtE.playerNoise = dayOf();
+  const noise = playerEntryText(caughtE)!;
+  assert.ok(noise.includes('고함') && !noise.includes(a.name) && !noise.includes('Y네'), `고함만: ${noise}`);
+}
+
+// 78. 이야기 묶음(다음 단계 4): 원인으로 이어진 줄들이 이야기 하나가 되고, 종류·제목·끝남이 정해진다.
+//     연대기 창은 아는 고리로만 제목을 짓고, 주민은 세 고리 넘는 이야기를 처음부터 들려주며 첫 줄도 들은 일이 된다 (village/stories.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  G.rumorFeed = [];
+  const [a, b, m, teller] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 4);
+  const add = (kind: string, tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, causeId?: number, vars?: Record<string, string>) => {
+    const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, G.npcs.find((n) => n.id === id)!.name]));
+    const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, ...vars, place: '장터' });
+    return addChronicle({ kind, tpl, roles, vars, place: '장터', text, who: Object.values(roles), houses: Object.values(roles).map((id) => B.indexOf(G.npcs.find((n) => n.id === id)!.home)), causeId: causeId ?? null, witnessed: false });
+  };
+  const brawl = add('brawl', 'brawl', { actor: a.id, target: b.id });
+  const injury = add('injury', 'injury', { actor: b.id }, brawl.id);
+  const revenge = add('revenge', 'revenge', { actor: b.id, target: a.id }, injury.id);
+  const lone = addChronicle({ kind: 'other', text: '외톨이 줄', who: [], causeId: null });
+
+  // ① 묶음: 이어진 세 줄이 원한 이야기 하나, 외톨이는 묶음이 아니다
+  const stories = villageStories();
+  assert.equal(stories.length, 1);
+  assert.equal(stories[0].kind, 'grudge');
+  assert.deepEqual(stories[0].entries.map((e) => e.id), [brawl.id, injury.id, revenge.id]);
+  assert.equal(stories[0].ended, false);
+  assert.equal(storyOf(lone), undefined);
+  assert.equal(storyTitle(stories[0]), `[임시] ${J(a.name, '과', '와')} ${b.name} 사이의 원한`);
+
+  // ② 화해로 끝나면 끝난 이야기다
+  const peace = add('reconcile', 'reconcile', { actor: a.id, target: b.id, mediator: m.id }, revenge.id);
+  const ended = storyOf(peace)!;
+  assert.equal(ended.ended, true);
+  assert.ok(storyTitle(ended)!.includes('(지난 일)'));
+
+  // ③ 주민의 옛이야기: 처음부터 들려준다. 제 이야기면 꺼내지 않는다
+  const told = storyTell(peace, '오늘', dayOf(), teller)!;
+  assert.ok(told.text.includes(brawl.text) && told.text.includes(peace.text), told.text);
+  assert.equal(told.first, brawl);
+  assert.equal(storyTell(peace, '오늘', dayOf(), a), undefined, '제 이야기는 남의 소문처럼 꺼내지 않는다');
+  assert.equal(storyTell(brawl, '오늘', dayOf(), teller), undefined, '첫 줄이면 처음부터 들려줄 게 없다');
+  // 들려준 첫 줄도 주인공이 들은 일이 된다
+  notePlayerHeard({ text: told.text, chronicle: peace, alsoHeard: told.first }, teller);
+  assert.ok(brawl.playerHeard && peace.playerHeard);
+  assert.equal(injury.playerHeard, undefined, '가운데 줄은 듣지 않았다');
+
+  // ④ 연대기 창: 아는 고리로만 제목을 짓는다. 아는 줄이 하나면 제목 없이 한 줄
+  const lines = chronicleLines();
+  assert.ok(lines.some((l) => l.includes('사이의 원한')), lines.join('|'));
+  assert.ok(!lines.some((l) => l.includes(injury.text)), '모르는 가운데 줄은 안 보인다');
+  for (const e of [brawl, peace]) delete e.playerHeard;
+  peace.playerWitnessed = true;
+  const one = chronicleLines();
+  assert.ok(!one.some((l) => l.includes('사이의 원한')) && one.some((l) => l.includes(peace.text)), one.join('|'));
+}
+
+// 79. 영구 기록과 기록이 다시 원인이 되기(다음 단계 5): 240줄 창에서 밀려난 큰일·잘못·이야기의 시작은 보관소에 남고,
+//     새로 서운한 일을 겪으면 기록에 남은 옛일이 묵은 앙금으로 되살아난다 (village/chronicleStore.ts, village/oldWounds.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  const [a, b, c] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 3);
+  const day = dayOf();
+  const brawl = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: a.id, target: b.id }, place: '장터', text: `장터에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`, who: [a.id, b.id], causeId: null, witnessed: true });
+  const small = addChronicle({ kind: 'other', text: '작은 일', who: [], causeId: null });
+  const root = addChronicle({ kind: 'hunger', text: '굶주림 시작', who: [], causeId: null });
+  const child = addChronicle({ kind: 'aid', text: '도움', who: [], causeId: root.id });
+  for (let k = 0; k < 240; k++) addChronicle({ kind: 'other', text: `채우는 줄 ${k}`, who: [], causeId: null });
+  // ① 밀려남: 몸싸움(잘못을 남긴 일)과 창 안 줄의 원인은 보관소에 남고, 작은 일은 사라진다
+  assert.equal(G.chronicle.length, 240);
+  assert.ok(!G.chronicle.includes(brawl) && !G.chronicle.includes(root));
+  assert.equal(chronicleById(brawl.id), brawl);
+  assert.equal(chronicleById(small.id), undefined, '작은 일은 보관하지 않는다');
+  if (G.chronicle.includes(child)) assert.equal(chronicleById(root.id), root, '창 안 줄의 원인은 남는다');
+  // ② 기록이 다시 원인이 된다: 기억이 사라졌을 만큼 오래된 몸싸움이 새 서운함에 얹힌다
+  brawl.day = day - 20;
+  b.thoughts = addThought([], { targetId: a.id, kind: 'refused', strength: THOUGHT_VALUES.refused[0], day, expires: day + THOUGHT_VALUES.refused[1] });
+  assert.ok(thoughtsAbout(b.thoughts, a.id, day).sum > REVENGE_THRESHOLD, '거절 하나로는 앙갚음 문턱에 못 미친다');
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day });
+  const revived = b.thoughts.find((t) => t.kind === 'oldGrudge');
+  assert.ok(revived && revived.causeId === brawl.id && revived.targetId === a.id, JSON.stringify(b.thoughts));
+  assert.equal(revived.strength, THOUGHT_VALUES.oldGrudge[0] * REOPEN_SCALE);
+  assert.ok(thoughtsAbout(b.thoughts, a.id, day).sum <= REVENGE_THRESHOLD, '옛일과 겹치면 문턱을 넘는다');
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day });
+  assert.equal(b.thoughts.filter((t) => t.kind === 'oldGrudge').length, 1, '같은 옛일은 앙금이 남아 있는 동안 다시 얹히지 않는다');
+  // 고마운 기억은 옛일을 들추지 않는다. 몸싸움은 서로에게 잘못이다. 상관없는 사람에게는 없다
+  const c0 = c.thoughts?.length ?? 0;
+  reopenOldWound(c, { targetId: a.id, kind: 'brawl', day });
+  assert.equal(c.thoughts?.length ?? 0, c0);
+  assert.equal(oldWrongBy(a, b.id, day), brawl);
+  a.thoughts = [];
+  reopenOldWound(a, { targetId: b.id, kind: 'helped', day });
+  assert.equal(a.thoughts.length, 0);
+  // 아직 기억에 남을 만큼 가까운 일은 다시 읽지 않는다
+  brawl.day = day - 5;
+  assert.equal(oldWrongBy(a, b.id, day), undefined);
+  brawl.day = day - 20;
+  // ③ 둘이 풀었다는 기록이 그 뒤에 있으면 옛일은 다시 들춰지지 않는다
+  addChronicle({ kind: 'reconcile', tpl: 'reconcile', roles: { actor: b.id, target: a.id, mediator: c.id }, text: '화해', who: [a.id, b.id, c.id], causeId: null });
+  assert.equal(oldWrongBy(b, a.id, day), undefined);
+  // ④ 연대기 창·인물 내력은 보관소의 아는 일도 보인다
+  assert.ok(chronicleLines().some((l) => l.includes(brawl.text)), '본 옛 몸싸움은 연대기 창에 남는다');
+  assert.ok(npcHistoryLines(a).some((l) => l.includes(brawl.text)));
+}
+
+// 80. 프롤로그 4장 밤 추격의 싸움(경비병·아버지)은 지도 전투가 아니라 대치 전투로 넘어가고,
+//     곁의 친구(클라라)는 2번 칸 동료로 예전 여주인공 그림을 쓴다 (prologue/ch4.ts scuffle, battle/view.ts allyCast 'heroine')
+{
+  seedEvents(412);
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  P.story = 'ch4chase';
+  const f = friendOf()!;
+  f.follow = true;
+  [f.x, f.y] = [P.x + 1, P.y];
+  const g = G.npcs.find((n) => n.job === '경비병')!;
+  g.bribed = false;
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void; extra?: { allyCast?: string } } = {};
+  setDuelView((o, _w, done, extra) => Object.assign(cap, { opts: o, done, extra }) && { destroy() {} });
+  assert.ok(chaseTalk(g));
+  dialogKey('1'); // 도와 달라고 한다
+  for (let i = 0; i < 20 && dialogOpen() && frontChoiceLabels()[0] !== '맞선다'; i++) dialogKey('Enter');
+  dialogKey('1'); // 맞선다
+  assert.equal(CB, null, '추격 싸움은 지도 전투가 아니어야 함');
+  assert.ok(duelOpen() && G.paused, '대치 전투 화면이 열려야 함');
+  assert.equal(cap.opts?.fighter, 'alleyYouth', '아무것도 들지 않은 주인공');
+  assert.equal(cap.opts?.noParley, true);
+  assert.equal(cap.opts?.allyName, who(f), '친구가 동료로 선다');
+  assert.equal(cap.extra?.allyCast, 'heroine', '친구는 여주인공 그림');
+  const hp0 = P.body['몸통'].hp;
+  const b = newBattle(cap.opts!);
+  b.over = 'lose';
+  cap.done!(b);
+  setDuelView(null);
+  assert.ok(!duelOpen() && !G.paused, '돌아가면 세계가 다시 돈다');
+  assert.equal(P.body['몸통'].hp, hp0, '대본 싸움은 몸에 흔적을 남기지 않는다');
+  assert.equal(P.gone, false, '쓰러져도 죽지 않는다');
+  assert.equal(g.attitude, '경계');
+  P.story = 'free';
+}
+
+// 81. 관계 빈칸: 연대기 줄은 기록하는 순간 두 사람의 관계를 남기고, 볼 때 대상 이름 앞에 관계 말을 붙인다 (village/chronicleText.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  const home = G.npcs.find((n) => n.home !== P.home && n.life && n.job !== '아이' &&
+    G.npcs.filter((m) => m.home === n.home && m.life && m.job !== '아이').length >= 2)!.home;
+  const [k1, k2] = G.npcs.filter((n) => n.home === home && n.life && n.job !== '아이');
+  const brawlOf = (a: Npc, b: Npc) => addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: a.id, target: b.id }, place: '장터',
+    text: `장터에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`, who: [a.id, b.id], causeId: null, witnessed: true });
+  // ① 한 집 식구 사이의 일
+  const kinFight = brawlOf(k1, k2);
+  assert.equal(kinFight.vars?.rel, 'kin');
+  assert.equal(entryText(kinFight), `장터에서 ${J(k1.name, '과', '와')} ${RELATION_WORDS.kin} ${k2.name} 사이에 몸싸움이 났다.`);
+  assert.equal(entryText(kinFight, { plain: true }), kinFight.text, '관계 말을 빼면 그때 문장 그대로');
+  // ② 연인 끈, 그리고 관계는 기록할 때 것으로 남는다
+  const other = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.life && n.job !== '아이')!;
+  k1.life!.ties.push({ targetId: other.id, name: other.name, kind: '연인' });
+  const loverFight = brawlOf(k1, other);
+  assert.equal(loverFight.vars?.rel, 'lover');
+  k1.life!.ties = k1.life!.ties.filter((t) => t.targetId !== other.id);
+  assert.equal(relationBetween(k1.id, other.id), undefined);
+  assert.ok(entryText(loverFight).includes(`${RELATION_WORDS.lover} ${other.name}`), '끈이 끊겨도 옛 줄은 그때 관계로 읽힌다');
+  // ③ 남이면 붙지 않는다. 대상 빈칸이 없는 틀에도 붙지 않는다
+  const stranger = G.npcs.find((n) => n.home !== home && n.home !== other.home && n.home !== P.home && n.life && n.job !== '아이' &&
+    relationBetween(other.id, n.id) === undefined)!;
+  const plainFight = brawlOf(other, stranger);
+  assert.equal(plainFight.vars?.rel, undefined);
+  assert.equal(entryText(plainFight), plainFight.text);
+  // ④ 주인공과 한 집 식구가 주인공을 찾아가면 주인공 쪽 식구로 읽힌다
+  const kid = G.npcs.find((n) => n.home === P.home && n.life && n.job !== '아이');
+  if (kid) assert.equal(relationBetween(kid.id, PLAYER_ID), 'kin');
+}
+
+// 82. 감정 넓히기 1차: 기억에 감정이 붙고, 맞거나 털린 일은 성향에 따라 분노와 두려움으로 갈리며(두려움은 원한 합이 아니라 겁에 든다),
+//     상대 없는 기억(굶주림·식구의 죽음·냉골·잔치)이 기분 카드와 말 걸기에 보인다 (units/thoughts.ts)
+{
+  initVillage();
+  P.gone = false;
+  const [a, b] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 2);
+  const day = dayOf();
+  // ① 같은 몸싸움도 겁 많은 사람(자기보호 높고 의리 낮음)은 두려움, 의리 깊은 사람은 분노
+  const timid = { id: a.id, tr: { ...a.tr, 자기보호: 95, 의리: 10 } };
+  const loyal = { id: a.id, tr: { ...a.tr, 자기보호: 10, 의리: 95 } };
+  const brawlT = { targetId: b.id, kind: 'brawl' as const, day };
+  assert.equal(feelFor(timid, brawlT), 'fear');
+  assert.equal(feelFor(loyal, brawlT), 'anger');
+  assert.equal(feelFor(timid, { ...brawlT, kind: 'helped' }), 'thanks', '갈리지 않는 종류는 기본 감정');
+  assert.ok(FEAR_SPLIT > 0);
+  const [s, days] = THOUGHT_VALUES.brawl;
+  const scared = addThought([], { targetId: b.id, kind: 'brawl', strength: s, day, expires: day + days }, timid);
+  assert.equal(scared[0].feel, 'fear');
+  const f = thoughtsAbout(scared, b.id, day);
+  assert.equal(f.sum, 0, '두려움으로 남은 몸싸움은 원한 합에 들지 않는다');
+  assert.ok(f.fear >= REVENGE_FEAR, '겁으로 든다: 앙갚음 대신 비켜 간다');
+  const angry = addThought([], { targetId: b.id, kind: 'brawl', strength: s, day, expires: day + days }, loyal);
+  assert.equal(angry[0].feel, undefined, '기본 감정이면 따로 남기지 않는다(저장 모양 그대로)');
+  assert.equal(feelOf(angry[0]), 'anger');
+  assert.ok(thoughtsAbout(angry, b.id, day).sum <= REVENGE_THRESHOLD);
+  // ② 상대 없는 기억은 원한 합에 들지 않고 기분 카드·말 걸기에 보인다
+  a.thoughts = [];
+  rememberAlone(a, 'grief', day);
+  assert.equal(a.thoughts[0].targetId, NO_TARGET);
+  assert.equal(thoughtsAbout(a.thoughts, b.id, day).sum, 0);
+  a.dramaState = undefined;
+  a.key = null;
+  a.trauma = 0;
+  if (a.home) { a.home.hunger = 0; a.home.noStone = false; }
+  assert.ok(moodLine(a, G.mins).includes('가까운 사람을 잃어서'), moodLine(a, G.mins));
+  delete P.bondTalk[a.id];
+  assert.ok(memoryLine(a)?.includes('식구를 잃은'), memoryLine(a));
+  // ③ 출처: 식구가 죽으면 남은 식구에게 슬픔이 남는다
+  const kin = G.npcs.filter((n) => n.home === b.home && n !== b);
+  if (kin.length) {
+    for (const k of kin) k.thoughts = [];
+    npcDie(b, '병으로');
+    assert.ok(kin.every((k) => k.thoughts?.some((t) => t.kind === 'grief' && t.targetId === NO_TARGET)), '식구는 슬픔을 품는다');
+  }
+}
+
+// 83. 감정 넓히기 2차: 괴로움 두 층. 짧은 층(지금 품은 괴로운 기억)이 높은 날은 트라우마(긴 층)가 쌓이고, 큰 일 없는 날은 삭으며,
+//     무너짐은 두 층이 모두 높을 때만 온다 (units/thoughts.ts distressOf, units/coping.ts distressDrift·breakdownOf)
+{
+  initVillage();
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직'))!;
+  const day = dayOf();
+  n.thoughts = [];
+  assert.equal(distressOf(n.thoughts, day), 0);
+  rememberAlone(n, 'grief', day);
+  assert.equal(distressOf(n.thoughts, day), 60, '슬픔 한 겹');
+  rememberAlone(n, 'festive', day);
+  assert.equal(distressOf(n.thoughts, day), 48, '좋은 일은 절반만큼 덜어 준다');
+  // 짧은 층이 높으면 쌓이고, 없으면 삭는다
+  n.trauma = 50;
+  assert.equal(distressDrift(n, day), DISTRESS_RISE);
+  // 짧은 층만으로는 DRIFT_CEIL(90) 위로 오르지 않는다. 95 이상은 실제 사건으로만 (다음 단계 7)
+  n.trauma = DRIFT_CEIL - 1;
+  assert.equal(distressDrift(n, day), 1);
+  n.trauma = 96;
+  assert.equal(distressDrift(n, day), 0);
+  n.trauma = 50;
+  n.thoughts = [];
+  assert.equal(distressDrift(n, day), -QUIET_RELIEF);
+  n.trauma = 0;
+  assert.equal(distressDrift(n, day), 0, '트라우마가 없으면 더 삭지 않는다');
+  // 무너짐: 트라우마가 높아도 요즘 괴로운 일이 없으면 무너지지 않는다
+  n.trauma = 100;
+  assert.ok([...Array(60).keys()].every((dd) => breakdownOf(n, dd) === 'none'), '긴 층만 높으면 무너지지 않는다');
+  crisis(n);
+  assert.ok([...Array(60).keys()].some((dd) => breakdownOf(n, dd) !== 'none'), '두 층이 모두 높으면 무너진다');
+  assert.ok(BREAK_DISTRESS > DISTRESS_QUIET);
+  n.trauma = 0;
+}
+
+// 84. 다음 단계 6 겪은 일이 사람을 바꾸기: 며칠 품은 아주 강한 기억이 21시에 성향 하나를 조금 옮긴다(units/traitShift.ts).
+//     기억 하나는 한 번만, 하루 한 번만, 처음 값에서 ETCH_CAP 넘게는 못 간다. 그 일을 아는 주인공에게는 인물 내력에 보인다
+{
+  initVillage();
+  G.chronicle = []; G.chronicleArchive = [];
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직'))!;
+  const other = G.npcs.find((m) => m !== n && m.home !== n.home && m.home !== P.home)!;
+  const day = dayOf();
+  n.shifts = undefined; n.trBase = undefined;
+  n.tr = { ...n.tr, 인정: 50, 자기보호: 50 };
+  // 도움받은 일(고마움) → 인정이 오른다
+  const help = addChronicle({ kind: 'help', text: '도움', who: [other.id, n.id] });
+  n.thoughts = addThought([], { targetId: other.id, kind: 'helped', strength: 50, day, expires: day + 14, causeId: help.id });
+  assert.equal(etchCandidate(n.thoughts, day), undefined, '갓 생긴 기억은 아직 사람을 바꾸지 않는다');
+  assert.equal(stepTraitShift(n, day + 1), undefined);
+  const shift = stepTraitShift(n, day + ETCH_HOLD)!;
+  assert.ok(shift, '며칠 품은 강한 기억은 성향을 옮긴다');
+  assert.equal(shift.trait, '인정');
+  assert.equal(n.tr.인정, 50 + ETCH_STEP);
+  assert.equal(n.trBase?.인정, 50, '처음 값을 남긴다');
+  assert.ok(n.thoughts!.every((t) => t.etched), '옮긴 기억에 표시가 남는다');
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD + 1), undefined, '같은 기억은 두 번 옮기지 않는다');
+  // 약한 기억은 사람을 바꾸지 않는다
+  n.thoughts = addThought(n.thoughts!, { targetId: other.id, kind: 'refused', strength: -14, day, expires: day + 6 });
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD), undefined);
+  // 간격: 옮긴 뒤 ETCH_GAP일 안에는 다시 옮기지 않는다
+  n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: day + 1, expires: day + 13, feel: 'thanks' }];
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD + 1), undefined, '방금 바뀐 사람은 며칠 쉬어 간다');
+  assert.ok(stepTraitShift(n, day + ETCH_HOLD + ETCH_GAP), '간격이 지나면 다시 옮긴다');
+  // 한도: 같은 쪽 기억이 아무리 쌓여도 처음 값 + ETCH_CAP에서 멈춘다
+  for (let i = 0; i < 20; i++) {
+    const at = day + 10 + i * ETCH_GAP;
+    n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: at, expires: at + 12, feel: 'thanks' }];
+    stepTraitShift(n, at + ETCH_HOLD);
+  }
+  assert.equal(n.tr.인정, 50 + ETCH_CAP, '처음 값에서 한도 넘게 가지 않는다');
+  // 겁을 먹은 일 → 자기보호가 오른다. 21시 결산(stepCopingRelief)이 부른다
+  const hurt = addChronicle({ kind: 'injury', text: '다침', who: [n.id] });
+  const late = day + 10 + 20 * ETCH_GAP;
+  n.thoughts = [{ targetId: other.id, kind: 'injury', strength: -42, day: late, expires: late + 4, feel: 'fear', causeId: hurt.id }];
+  stepCopingRelief(late + ETCH_HOLD);
+  assert.equal(n.tr.자기보호, 50 + ETCH_STEP, '21시 결산이 성향을 옮긴다');
+  // 인물 내력: 원인을 모르면 안 보이고, 들은 일이면 보인다
+  const last = n.shifts!.at(-1)!;
+  assert.equal(last.trait, '자기보호');
+  const hist = () => npcHistoryLines(n).filter((l) => l.startsWith('[달라짐]'));
+  assert.equal(hist().length, 0, '주인공이 모르는 일로 달라진 것은 보이지 않는다');
+  hurt.playerHeard = true;
+  assert.ok(hist().some((l) => l.includes('다침')), '들은 일로 달라진 것은 내력에 보인다');
+  assert.ok(!hist().some((l) => l.includes('도움')), '모르는 일은 여전히 안 보인다');
+  n.thoughts = []; n.shifts = undefined; n.trBase = undefined;
+}
+
+// 85. 다음 단계 7 상태 전염: 눈앞의 뒤틀림이 곁의 사람을 섬뜩하게 하고(shaken, 상대 없음, 두려움) 식구에게 슬픔을 남긴다.
+//     슬픔·두려움이 큰 사람은 75~94에서 난동 대신 넋을 놓고 틀어박힌다(dazedToday → withdrawnToday). 분노형은 그대로 터진다
+{
+  initVillage();
+  G.chronicle = []; G.chronicleArchive = [];
+  const day = dayOf();
+  // 무너짐 갈래
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직') && !m.outsider && !m.home.visitor)!;
+  n.tr = { ...n.tr, 인정: 60, 자기보호: 45, 야망: 40, 사교성: 50, 의리: 50 };
+  assert.notEqual(copingOf(n), '틀어박힘');
+  assert.notEqual(copingOf(n), '분노');
+  n.trauma = 80;
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day, expires: day + 20 }];
+  assert.equal(dominantPain(n.thoughts, day), 'sorrow');
+  assert.ok(dazedToday(n, day), '슬픔에 잠긴 깊은 상처는 넋을 놓는다');
+  assert.ok(withdrawnToday(n, day), '틀어박힘형이 아니어도 집에 틀어박힌다');
+  assert.equal(breakdownOf(n, day), 'none', '75~94에서는 난동 대신 틀어박힌다');
+  assert.equal(copingReliefToday(n, day), COPING_RELIEF, '넋을 놓고 틀어박힌 날도 조금 삭는다');
+  n.thoughts = [{ targetId: 1, kind: 'brawl', strength: -60, day, expires: day + 20 }];
+  assert.equal(dominantPain(n.thoughts, day), 'anger');
+  assert.ok(!dazedToday(n, day), '분한 마음이 크면 넋을 놓지 않는다');
+  n.trauma = 60;
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day, expires: day + 20 }];
+  assert.ok(!dazedToday(n, day), '상처가 아직 얕으면 넋을 놓지 않는다');
+  n.trauma = 0; n.thoughts = [];
+  // 전염: 눈앞의 뒤틀림
+  const a = G.npcs.find((m) => m !== n && m.home !== P.home && !m.mat.startsWith('아직') && m.job !== '아이' && family(m.home).length >= 2)!;
+  const kin = family(a.home).find((m) => m !== a)!;
+  const by = G.npcs.find((m) => m.home !== a.home && m.home !== P.home && m.job !== '아이')!;
+  [by.x, by.y] = [a.x + 1, a.y];
+  for (const m of [kin, by]) m.thoughts = [];
+  twistNpc(a, 'tantrum');
+  assert.ok(kin.thoughts!.some((t) => t.kind === 'grief' && t.targetId === NO_TARGET), '식구는 슬픔을 받는다');
+  const sh = by.thoughts!.find((t) => t.kind === 'shaken');
+  assert.ok(sh && sh.targetId === NO_TARGET && feelOf(sh) === 'fear', '곁에서 본 사람은 섬뜩해진다');
+  // 섬뜩함 하나만으로는 무너지지 않는다(서로의 난동을 보고 번갈아 터지는 고리를 막는다). 다른 괴로움과 겹치면 넘는다
+  assert.ok(distressOf(by.thoughts, dayOf()) > 0 && distressOf(by.thoughts, dayOf()) < BREAK_DISTRESS, '섬뜩함 하나로는 무너질 만큼 괴롭지 않다');
+  by.thoughts = addThought(by.thoughts!, { targetId: NO_TARGET, kind: 'hunger', strength: -20, day: dayOf(), expires: dayOf() + 5 });
+  assert.ok(distressOf(by.thoughts, dayOf()) >= BREAK_DISTRESS, '다른 괴로움과 겹치면 무너질 수 있다');
+  assert.equal(thoughtsAbout(by.thoughts!, a.id, dayOf()).sum, 0, '누구를 향한 원한도 아니다');
+  for (const m of [kin, by]) m.thoughts = [];
+}
+
+// 86. 다음 단계 8 이야기꾼: 사망 직후·큰일이 몰린 날은 바깥 위협이 물러서고, 오래 잠잠하면 공급 위기가 한 번 더 굴린다(village/storyteller.ts).
+//     굴림은 그대로 하고 결과만 거르며, 새 상태는 없다
+{
+  G.chronicle = []; G.chronicleArchive = [];
+  const d = 20;
+  assert.equal(paceOf(d), 'quiet', '큰일 없이 오래 지나면 잠잠하다');
+  assert.equal(paceOf(QUIET_DAYS - 1), 'normal', '첫 주는 잠잠함으로 치지 않는다');
+  G.chronicle.push({ id: 9001, day: d - 1, kind: 'death', text: '죽음', who: [], houses: [] });
+  assert.equal(paceOf(d), 'calm', '사망 직후는 물러선다');
+  assert.equal(paced('dogs', true, d), false, '물러섬이면 들개가 오지 않는다');
+  assert.equal(paced('bandits', true, d), false);
+  assert.equal(paceOf(d - 1 + CALM_AFTER_DEATH), 'normal', '며칠 지나면 예전대로');
+  assert.equal(paced('dogs', true, d - 1 + CALM_AFTER_DEATH), true);
+  G.chronicle = [];
+  for (let i = 0; i < CALM_BIG; i++) G.chronicle.push({ id: 9100 + i, day: d, kind: 'rampage', text: '난동', who: [], houses: [] });
+  assert.equal(paceOf(d), 'calm', '큰일이 몰리면 물러선다');
+  G.chronicle.pop();
+  assert.equal(paceOf(d), 'normal', '조금 적으면 예전대로');
+  // 잠잠할 때: 굴림이 실패해도 공급 위기만 hash01로 한 번 더 (들개는 당기지 않는다)
+  G.chronicle = [];
+  const days = [...Array(40).keys()].map((i) => 100 + i);
+  const pushed = days.filter((dd) => paced('crisis', false, dd)).length;
+  assert.ok(pushed > 0 && pushed < days.length, `잠잠할 때 공급 위기는 일부 날만 당겨진다: ${pushed}/${days.length}`);
+  assert.ok(days.every((dd) => !paced('dogs', false, dd)), '들개는 당기지 않는다');
+  assert.deepEqual(days.map((dd) => paced('crisis', false, dd)), days.map((dd) => paced('crisis', false, dd)), '같은 날은 같은 답');
+}
+
+/** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */
+function crisis(n: { thoughts?: Thought[] }) {
+  // 분한 마음(분노). 슬픔·두려움이면 75~94에서 난동 대신 틀어박히므로(다음 단계 7) 난동을 보려는 테스트는 분노를 준다
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', feel: 'anger', strength: -60, day: 0, expires: 1_000_000 }];
+}
+
 // 동쪽 광산: 성벽 동남쪽 노천 광산에 철·구리 광맥 6개. 늦게 드러나고(45일), 곁에서는 조우가 잦다(같은 chance() 한 번에 배율만)
 {
   assert.ok(MINE, '지도에 동쪽 광산(type mine)이 있다');
@@ -7543,6 +14369,16 @@ function awaitWaitForMoveReset() {
   CB!.kills.push(b3);
   endCombat('win');
   assert.equal(seeds(), 8, '턴제 전투에서 이겨도 나온다');
+  // 대치 전투로 쓰러뜨려도 같은 전리품 함수(claimKills)로 나온다
+  const b4 = foe({ x: P.x + 1, y: P.y });
+  G.foes = [b4];
+  const o4 = duelOptions(b4), d4 = newBattle(o4.battle);
+  d4.over = 'win';
+  const body4 = structuredClone(P.body), st4 = [P.stamina, P.stress] as const;
+  applyDuel(d4, b4, o4.start);
+  assert.equal(seeds(), 12, '대치 전투에서 이겨도 나온다');
+  P.body = body4;
+  [P.stamina, P.stress] = st4;
   Object.assign(P, { inv: keep.inv });
   Object.assign(G, { foes: keep.foes, money: keep.money, crisis: keep.crisis, paused: keep.paused, sel: keep.sel });
 }
@@ -7574,6 +14410,21 @@ function awaitWaitForMoveReset() {
   assert.ok(!CB!.pc.dead && !CB!.pc.door && !CB!.pc.status.stun && !CB!.pc.status.bleed.length);
   assert.equal(low, 1);
   endCombat('flee');
+  // 대치 전투(battle/)에서도 같다: 다치지도 긴장하지도 않고, 주는 피해는 10배
+  const duelWith = (creator: boolean) => {
+    if (creator) P.creator = true; else delete P.creator;
+    const d = newBattle({ ...duelOptions(makeBear(P.x + 1, P.y)).battle, seed: 7, dist: 0 });
+    return d;
+  };
+  assert.equal(duelWith(false).creatorAttack, undefined, '켜지 않은 판에는 배율이 없다');
+  const db = duelWith(true);
+  assert.equal(db.creatorAttack, 10);
+  const partsAt = JSON.stringify(db.hero.parts), stressAt = db.hero.stress;
+  const bearHp = db.king.parts.torso.hp;
+  for (let i = 0; i < 12 && !db.over; i++) battleAct(db, battleActions(db).find((x) => x.ok && x.group === 'skill')!.id);
+  assert.equal(JSON.stringify(db.hero.parts), partsAt, '대치 전투에서도 다치지 않는다');
+  assert.ok(db.hero.stress <= stressAt && !db.hero.atDoor);
+  assert.ok(db.over === 'win' && db.king.parts.torso.hp < bearHp, `곰이 금방 쓰러진다 (${db.over})`);
   // 굶어도 죽지 않는다
   P.body.몸통.hp = 0;
   P.hunger = 9;

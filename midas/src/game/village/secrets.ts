@@ -3,6 +3,7 @@
 // - 단서 단계: 'inn' (중앙 여관 소문 유출 또는 엿듣기) -> 'witness' (혐의 가구 추궁·현장 확인)
 // - 3가지 결말: 협박 갈취(extorted) / 고기·돌값 은폐 조력(covered -> smuggleFavor) / 경비대장 고발(reported -> 포상금·체포/토벌)
 
+import { PLAYER_ID } from '../units/thoughts';
 import { J } from '../core/korean';
 import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
@@ -97,6 +98,16 @@ export function secretHouseLabel(h: Building | undefined): string {
 
 export function activeSecrets(): VillageSecret[] {
   return G.secrets.filter((s) => s.status === 'hidden');
+}
+
+/** 카드의 사연이나 찾아가는 행동에서 이름·가구를 드러내면 안 되는 사람. */
+export function privateParticipant(id: number): boolean {
+  if (G.mysteryEnd !== 'told' && G.mystery?.culpritId === id) return true;
+  const resident = G.npcs.find((n) => n.id === id);
+  return G.secrets.some((secret) => secret.status !== 'reported' && (
+    secret.culpritId === id ||
+    (secret.kind === 'twistedKin' && resident !== undefined && B[secret.houseIdx] === resident.home)
+  ));
 }
 
 export function secretForHouse(h: Building | undefined): VillageSecret | undefined {
@@ -356,6 +367,9 @@ export function reportSecretToCaptain(s: VillageSecret): { reward: number; house
   s.status = 'reported';
   addChronicle({
     kind: 'report',
+    tpl: 'report',
+    roles: { actor: PLAYER_ID }, // 주인공이 알린 일이다 (연대기 창에 늘 보인다)
+    vars: { house: hn, what: s.kind === 'twistedKin' ? '뒤틀린 식구를 숨긴' : s.kind === 'theftRing' ? '도둑질' : '밀수' },
     text: `${hn}의 ${s.kind === 'twistedKin' ? '뒤틀린 식구를 숨긴' : s.kind === 'theftRing' ? '도둑질' : '밀수'} 일이 경비 초소에 알려졌다.`,
     who: s.culpritId !== undefined ? [s.culpritId] : [],
     houses: [s.houseIdx],

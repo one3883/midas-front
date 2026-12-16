@@ -3,6 +3,7 @@
 //   ③ 대화·설득·거래 (Foe.tr / Npc.tr 6성향과 체력·인연·닢·음식 협상)
 //   ④ 야생동물 먹이 투척 & 위협 추방 (횃불·바람통 팔찌 공기포)
 
+import { rememberPlayerTheft } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
@@ -13,6 +14,10 @@ import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { equipped, equipRelic } from '../player/relics';
 import { resolveSupplyCrisis } from '../rules/trade';
+import {
+  DEFAULT_COMBAT_TRAITS, bondAppealChance as bondOdds, bribeFoodChance, bribeSilverCost as silverCost,
+  scareChance, surrenderChance as surrenderOdds, type ScareMethod,
+} from '../rules/combatPeace';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
@@ -42,8 +47,10 @@ export function isHumanEnemy(f: Fighter): boolean {
 
 /** 인간 시절 이름·사연이 남아 있는 뒤틀린 자 여부 (먹을 것을 건네 달래는 대상. 옛 이름 부르기는 없앴다, 세계관 44번) */
 export function isNamedTwistedEnemy(f: Fighter): boolean {
-  if (!f.isFoe) return false;
-  const r = f.ref as Foe;
+  return f.isFoe && isNamedTwisted(f.ref as Foe);
+}
+
+export function isNamedTwisted(r: Foe): boolean {
   return r.kind === 'tw' && !!(r.rescueNpc || r.origin || r.life?.humanName);
 }
 
@@ -56,16 +63,7 @@ export function isWildlifeEnemy(f: Fighter): boolean {
 export function foeTraitsOf(f: Fighter): Traits {
   if (!f.isFoe) return (f.ref as Npc).tr;
   const r = f.ref as Foe;
-  return (
-    r.tr ?? {
-      연방신뢰: 15,
-      인정: 30,
-      자기보호: 65,
-      야망: 65,
-      의리: 40,
-      사교성: 35,
-    }
-  );
+  return r.tr ?? { ...DEFAULT_COMBAT_TRAITS };
 }
 
 function pushUnitAway(u: Person | Foe, steps: number) {
@@ -93,6 +91,23 @@ function banditSurrenderCleanup(r: Foe) {
   r.sleep = Math.max(r.sleep || 0, 20);
   r.fleeing = true;
   r.leaveAt = Math.min(r.leaveAt ?? Infinity, G.mins + 20);
+}
+
+/** 대치 전투(combat/duel.ts)에서 말을 듣고 항복한 도적: 무기를 거두고 길 밖으로 물러난다 */
+export function banditSurrendered(r: Foe) {
+  banditSurrenderCleanup(r);
+  pushUnitAway(r, 3);
+}
+
+/** 대치 전투에서 지쳤을 때 먹이를 받은 짐승: 먹이에 정신이 팔려 물러난다 */
+export function wildlifeFed(r: Foe) {
+  wildlifeCalmCleanup(r, 360);
+  pushUnitAway(r, 2);
+}
+
+export function wildlifeScared(r: Foe) {
+  wildlifeCalmCleanup(r, 360);
+  pushUnitAway(r, 3);
 }
 
 function wildlifeCalmCleanup(r: Foe, mins = 360) {
@@ -129,6 +144,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
       n.key = null;
       n.path = [];
       addBond(n, -15);
+      rememberPlayerTheft([n]); // 품을 털린 사람과 그 식구가 기억한다 (village/playerGrudge.ts)
       noteMinorCrime('무력 제압 후 금품 탈취', 15);
     }
     G.money += silver;
@@ -228,33 +244,22 @@ export function handleCapturedEnemies(captured: Fighter[]) {
 // ───────── ③ 대화 · 설득 · 거래 (성향 협상 루트) ─────────
 
 export function surrenderChance(t: Fighter): number {
-  const tr = foeTraitsOf(t);
-  const ratio = hpRatio(t);
-  if (ratio <= 0.5 && tr.자기보호 >= 50) return 1;
-  return Math.max(0.1, Math.min(0.88, (1 - ratio) * 0.72 + (tr.자기보호 - 35) * 0.008 + tr.인정 * 0.003));
+  return surrenderOdds(foeTraitsOf(t), hpRatio(t));
 }
 
 export function bribeSilverCost(t: Fighter): number {
-  const tr = foeTraitsOf(t);
-  return Math.max(8, Math.round((tr.야망 * 0.32 + 12) * Math.max(0.5, hpRatio(t))));
+  return silverCost(foeTraitsOf(t), hpRatio(t));
 }
 
 export function bondAppealChance(t: Fighter): number {
-  const tr = foeTraitsOf(t);
-  if (!t.isFoe) {
-    const bond = (t.ref as Npc).bond ?? 0;
-    if (bond >= 20) return 1;
-    return Math.max(0.12, Math.min(0.92, bond * 0.025 + tr.인정 * 0.006 + tr.의리 * 0.004));
-  }
-  return Math.max(0.1, Math.min(0.75, tr.인정 * 0.007 + tr.의리 * 0.003));
+  return bondOdds(foeTraitsOf(t), t.isFoe ? undefined : (t.ref as Npc).bond ?? 0);
 }
 
 function finishPeacefulExit(t: Fighter, line: string) {
   t.fled = true;
   if (t.isFoe) {
     const r = t.ref as Foe;
-    banditSurrenderCleanup(r);
-    pushUnitAway(r, 3);
+    banditSurrendered(r);
   } else {
     const n = t.ref as Npc;
     n.attitude = '중립';
@@ -307,11 +312,14 @@ export function negotiateFoodsInBag(): string[] {
   return FOOD_BRIBE_IDS.filter((id) => countItem(P.inv, id) > 0);
 }
 
+export const negotiateFoodName = (id: string) => ITEM_NAMES[id] ?? GOODS[id]?.name ?? id;
+
 export function negotiateBribeFood(t: Fighter, foodId: string): boolean {
   if (!removeItem(P.inv, foodId, 1)) return false;
-  const name = ITEM_NAMES[foodId] ?? GOODS[foodId]?.name ?? foodId;
+  const name = negotiateFoodName(foodId);
   const tr = foeTraitsOf(t);
-  if (tr.야망 <= 80 || tr.인정 >= 30 || hpRatio(t) <= 0.75 || chance(0.7)) {
+  const p = bribeFoodChance(tr, hpRatio(t));
+  if (p === 1 || chance(p)) {
     finishPeacefulExit(t, `${J(name, '을', '를')} 건네자 ${J(t.name, '이', '가')} 배고픔을 달래며 순순히 물러난다.`);
     return true;
   }
@@ -345,7 +353,7 @@ function openNegotiateTarget(t: Fighter) {
   ];
   if (foods.length > 0) {
     const fId = foods[0]!;
-    const fName = ITEM_NAMES[fId] ?? GOODS[fId]?.name ?? fId;
+    const fName = negotiateFoodName(fId);
     opts.push({
       label: `음식(${fName})을 나누며 달랜다 (가진 것 ${countItem(P.inv, fId)}개)`,
       fn: () => negotiateBribeFood(t, fId),
@@ -382,17 +390,13 @@ function openTwistedTalkTarget(t: Fighter) {
   const opts: ChoiceOption[] = [];
   if (foods.length > 0) {
     const fId = foods[0]!;
-    const fName = ITEM_NAMES[fId] ?? GOODS[fId]?.name ?? fId;
+    const fName = negotiateFoodName(fId);
     opts.push({
       label: `${fName} 1개를 던져 진정시킨다 (가진 것 ${countItem(P.inv, fId)}개)`,
       fn: () => {
         if (!removeItem(P.inv, fId, 1)) return;
-        r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
-        r.calmUntil = G.mins + 360;
-        r.aggr = false;
-        r.provoked = false;
+        twistedFed(r);
         t.fled = true;
-        pushUnitAway(r, 2);
         blog(`${J(fName, '을', '를')} 내밀자 ${J(oldName, '이었던', '였던')} 것이 허겁지겁 받아먹고 발길을 돌린다.`);
         if (!checkEnd()) endTurn();
       },
@@ -400,6 +404,15 @@ function openTwistedTalkTarget(t: Fighter) {
   }
   opts.push({ label: '다른 행동 고르기', fn: () => {} });
   choose(`${r.mat ?? ''} 갑옷으로 덮인 ${r.name}(옛 이름: ${oldName})에게 무엇을 건넬까? 이름은 닿지 않는다.`, opts);
+}
+
+/** 뒤틀린 자에게 먹이를 건넨 결과. 지도와 대치 전투가 함께 쓴다. */
+export function twistedFed(r: Foe) {
+  if (isNamedTwisted(r)) r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
+  r.calmUntil = G.mins + 360;
+  r.aggr = false;
+  r.provoked = false;
+  pushUnitAway(r, 2);
 }
 
 // ───────── ④ 먹이 투척 & 위협 추방 (야생동물 공존 루트) ─────────
@@ -426,16 +439,14 @@ export function throwFoodAtWildlife(t: Fighter, foodId: string): boolean {
 }
 
 /** 횃불이나 바람통 팔찌(공기포)로 위협해 야생동물을 쫓아낸다 */
-export function scareWildlife(t: Fighter, method: 'torch' | 'bracelet'): boolean {
+export function scareWildlife(t: Fighter, method: ScareMethod): boolean {
   if (!CB || !isWildlifeEnemy(t)) return false;
   const r = t.ref as Foe;
   r.scares = (r.scares ?? 0) + 1;
   const large = r.kind === 'bear' || r.kind === 'moose' || r.kind === 'beast';
-  const base = large ? (method === 'bracelet' ? 0.65 : 0.5) : method === 'bracelet' ? 0.92 : 0.85;
-  const p = Math.min(0.96, base + (r.scares - 1) * 0.25 + (1 - hpRatio(t)) * 0.35);
+  const p = scareChance(method, large, r.scares, hpRatio(t));
   if (chance(p)) {
-    wildlifeCalmCleanup(r, 360);
-    pushUnitAway(r, 3);
+    wildlifeScared(r);
     t.fled = true;
     const toolLabel = method === 'bracelet' ? '공기포 폭음' : '타오르는 횃불';
     blog(`${toolLabel}에 겁을 먹은 ${J(t.name, '이', '가')} 수풀 속으로 달아난다!`);

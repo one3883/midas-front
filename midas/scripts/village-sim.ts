@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import { initVillage } from '../src/game/initVillage';
 import { G } from '../src/game/core/state';
 import { seedEvents } from '../src/game/core/random';
@@ -13,10 +14,49 @@ import { advanceClock } from '../src/game/clock';
 import { verifyFarm } from './verify-farm';
 import { stepWorld } from '../src/game/world';
 import { chainOf } from '../src/game/village/chronicle';
+import { entryText } from '../src/game/village/chronicleText';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
+import { revengeObserver } from '../src/game/village/socialDrama';
+import { repayObserver } from '../src/game/village/repay';
+import { feelOf, gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
+import { debtMemoryObserver } from '../src/game/village/debtMemory';
+import { oldWoundObserver } from '../src/game/village/oldWounds';
+import { traitShiftObserver } from '../src/game/units/traitShift';
+import { dazedToday } from '../src/game/units/coping';
+import { paceObserver } from '../src/game/village/storyteller';
+import { measureChains } from './sim-chains.mjs';
+import { attitudeOf, canSee } from '../src/game/units/awareness';
+import { inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
+import { dayOf } from '../src/game/core/time';
+import { missReport, noteChronicle, setupVirtualPlayer, stepVirtualPlayer, virtualPlayerStats } from './sim-player';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
+const chainFile = process.argv[7] || undefined;
+const withPlayer = process.argv[8] === 'player';
+/** --dump <날>: 그날이 끝날 때 주민 모두의 속과 연대기를 글로 찍는다 (src/game/dev/inspect.ts, docs/emergent-story.md "개발자 보기") */
+const dumpDay = Number(process.argv[10] || 0);
+const revengeEvents: Parameters<NonNullable<typeof revengeObserver.record>>[0][] = [];
+if (mode === 'report' && chainFile) revengeObserver.record = (event) => { revengeEvents.push(event); };
+const repayments: Parameters<NonNullable<typeof repayObserver.record>>[0][] = [];
+if (mode === 'report' && chainFile) repayObserver.record = (event) => { repayments.push(event); };
+const gratitudeStats = { combat: 0, siding: 0, rumor: 0, mediation: 0, aid: 0 };
+if (mode === 'report' && chainFile) gratitudeObserver.record = (kind) => { gratitudeStats[kind]++; };
+const debtSources: Partial<Record<Parameters<NonNullable<typeof debtMemoryObserver.record>>[0], number>> = {};
+if (mode === 'report' && chainFile) debtMemoryObserver.record = (source) => { debtSources[source] = (debtSources[source] ?? 0) + 1; };
+/** 기록이 다시 원인이 된 횟수 (village/oldWounds.ts): 되살아난 묵은 앙금, 옛일과 지금 사이의 날 수 */
+const oldWounds = { count: 0, gapDays: 0 };
+if (mode === 'report') oldWoundObserver.record = (_v, _d, recordId) => {
+  oldWounds.count++;
+  const old = [...(G.chronicleArchive ?? []), ...G.chronicle].find((e) => e.id === recordId);
+  if (old) oldWounds.gapDays += dayOf() - old.day;
+};
+/** 겪은 일로 옮겨 간 성향 (units/traitShift.ts, 다음 단계 6): 성향·방향별 횟수 */
+const traitShifts: Record<string, number> = {};
+if (mode === 'report') traitShiftObserver.record = (_n, s) => { const k = `${s.trait}${s.to > s.from ? '+' : '-'}`; traitShifts[k] = (traitShifts[k] ?? 0) + 1; };
+/** 이야기꾼이 거르거나 당긴 바깥 사건 (village/storyteller.ts, 다음 단계 8) */
+const paceStats: Record<string, number> = {};
+if (mode === 'report') paceObserver.record = (ev, how) => { const k = `${ev}·${how}`; paceStats[k] = (paceStats[k] ?? 0) + 1; };
 seedEvents(seed);
 initVillage();
 const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
@@ -26,6 +66,7 @@ const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) 
 if (mode !== 'report') verifyFarm(P);
 P.story = 'free';
 P.gone = true;
+if (withPlayer) setupVirtualPlayer(process.argv[9]);
 while (G.npcs.length < target) mk('농부', houses[G.npcs.length % houses.length], 30);
 const initial = G.npcs.length;
 const start = G.mins;
@@ -35,17 +76,42 @@ let sum = 0;
 let minPopulation = initial;
 let peakHungry = 0;
 let peakHungryDay = 0;
+let chronicleMark = G.nextChronicleId;
+const deaths: { day: number; text: string }[] = [];
 for (let day = 1; day <= days; day++) {
   const times = [];
   const paths = pathSearches;
   for (let turn = 0; turn < 720; turn++) {
+    if (withPlayer) stepVirtualPlayer();
     const before = performance.now();
     if (mode === 'normal') {
       for (let frame = 0; frame < 60; frame++) advanceClock(16);
       advanceClock(40);
+    } else if (withPlayer) {
+      try { stepWorld(); } catch (err) {
+        const near = [...G.foes, ...G.npcs].map((u) => ({ name: 'name' in u ? u.name : '', kind: 'kind' in u ? u.kind : '', job: 'job' in u ? u.job : '', att: u.attitude, home: 'home' in u ? u.home?.name : '', key: 'key' in u ? u.key : '', x: u.x, y: u.y, d: Math.max(Math.abs(u.x - P.x), Math.abs(u.y - P.y)) })).filter((u) => u.d <= 20);
+        const party = [P, ...G.foes.filter((f) => f.follow)];
+        const hostile = [...G.foes, ...G.npcs].filter((u) => attitudeOf(u) === '적대').map((u) => ({ name: u.name, x: u.x, y: u.y, sees: party.filter((m) => canSee(u, m)).map((m) => [m.x, m.y, 'kind' in m ? m.kind : 'P']) }));
+        console.error(JSON.stringify({ hostile, party: party.map((m) => [m.x, m.y]) }));
+        console.error(JSON.stringify({ day, turn, mins: G.mins, P: [P.x, P.y], home: P.home?.name, form: P.form, wanted: P.wantedLevel, near }));
+        throw err;
+      }
     } else stepWorld();
     times.push(performance.now() - before);
+    if (chainFile && chronicleMark !== G.nextChronicleId) {
+      if (withPlayer) noteChronicle(G.chronicle.filter((e) => e.id >= chronicleMark));
+      for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].id >= chronicleMark; i--) {
+        const { kind, day, text } = G.chronicle[i];
+        if (kind === 'death') deaths.push({ day, text });
+      }
+      chronicleMark = G.nextChronicleId;
+    }
     assert.equal(G.mins, start + ((day - 1) * 720 + turn + 1) * 2, '세계 시계 정지');
+  }
+  if (day === dumpDay) {
+    console.log(`\n===== 개발자 보기 · 시뮬 ${day}일째 끝 · 게임 ${dayOf()}일 (시드 ${seed}) =====`);
+    for (const n of G.npcs) console.log(['', ...inspectNpc(n)].join('\n'));
+    console.log(['', ...inspectChronicle(80)].join('\n'));
   }
   sum += times.reduce((a,b) => a+b, 0);
   times.sort((a,b) => a-b);
@@ -67,7 +133,11 @@ if (mode === 'report') {
   const byKind: Record<string, number> = {};
   for (const e of G.chronicle) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
   const longest = G.chronicle.map(chainOf).sort((x, y) => y.length - x.length)[0] ?? [];
-  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
+  // 사건 구조화 확인: 틀로 만든 문장이 그때 남긴 문장과 같아야 한다 (village/chronicleText.ts). 다르면 틀이나 호출부가 어긋난 것이다
+  const templated = G.chronicle.filter((e) => e.tpl);
+  const tplMismatch = templated.filter((e) => entryText(e, { plain: true }) !== e.text).map((e) => `${e.tpl}: ${e.text} ≠ ${entryText(e, { plain: true })}`);
+  const untemplated = [...new Set(G.chronicle.filter((e) => !e.tpl).map((e) => e.kind))];
+  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, feelings: G.npcs.flatMap((n) => n.thoughts ?? []).reduce<Record<string, number>>((m, t) => { const k = `${t.kind}·${feelOf(t)}`; m[k] = (m[k] ?? 0) + 1; return m; }, {}), related: G.chronicle.reduce<Record<string, number>>((m, e) => (e.vars?.rel ? { ...m, [e.vars.rel]: (m[e.vars.rel] ?? 0) + 1 } : m), {}), archived: G.chronicleArchive?.length ?? 0, oldWounds, dazedNow: G.npcs.filter((n) => dazedToday(n, dayOf())).length, paceStats, deathBy: [...(G.chronicleArchive ?? []), ...G.chronicle].filter((e) => e.kind === 'death').reduce<Record<string, number>>((m, e) => { const k = e.vars?.cause ?? '?'; m[k] = (m[k] ?? 0) + 1; return m; }, {}), rampageBy: Object.entries([...(G.chronicleArchive ?? []), ...G.chronicle].filter((e) => e.kind === 'rampage').reduce<Record<string, number>>((m, e) => { const k = e.vars?.actor ?? e.text.slice(0, 6); m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8), traitShifts, maxDrift: G.npcs.reduce((m, n) => Math.max(m, ...Object.entries(n.trBase ?? {}).map(([k, v]) => Math.abs(n.tr[k as keyof typeof n.tr] - (v ?? 0)))), 0), tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
@@ -80,7 +150,63 @@ if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, populat
   // 집마다 지금 사는 사람의 직업 (money와 같은 순서. 장인 집 돈을 비교할 때 쓴다)
   jobs: houses.map(h => [...new Set(G.npcs.filter(n => n.home === h).map(n => n.job))].join('/')) }));
 else {
-  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body]), G.foes,
+  const state = [G.mins, G.weather, G.npcs.map(n => [n.id,n.x,n.y,n.key,n.path,n.body,n.thoughts,n.confront,n.repayHistory]), G.foes,
     houses.map(h => [h.money,h.hunger]), farmSoil, plantKind, plantDry, plantStage, P.inv];
   console.log(createHash('sha256').update(JSON.stringify(state)).digest('hex'));
+}
+
+if (mode === 'report' && chainFile) {
+  console.log(JSON.stringify({ seed, gratitudeStats, debtSources, observedDeaths: deaths.length, deaths, ...(withPlayer ? { virtualPlayer: virtualPlayerStats, missReport: missReport(G.chronicle, chainOf) } : {}) }));
+  const pairs = new Map<string, { slander: number; confront: number }>();
+  const repaired = { apology: new Set<number>(), reconcile: new Set<number>() };
+  const fightApologies = { accepted: 0, rejected: 0 };
+  const fightApologyIds = new Set<number>();
+  let kinSlanders = 0;
+  let kinConfronts = 0;
+  for (const event of revengeEvents) {
+    if (event.kind === 'fightApology') {
+      fightApologies[event.accepted ? 'accepted' : 'rejected']++;
+      if (event.accepted) fightApologyIds.add(event.causeId);
+      continue;
+    }
+    if (event.kind === 'repair') {
+      if (event.causeId !== undefined && (event.repair === 'apology' || event.repair === 'reconcile')) {
+        repaired[event.repair].add(event.causeId);
+      }
+      continue;
+    }
+    const pair = [event.actorId, event.targetId].sort((a, b) => a - b).join('/');
+    const counts = pairs.get(pair) ?? { slander: 0, confront: 0 };
+    counts[event.kind]++;
+    pairs.set(pair, counts);
+    if (event.fromKin) {
+      if (event.kind === 'slander') kinSlanders++;
+      else kinConfronts++;
+    }
+  }
+  const most = [...pairs].sort(([, a], [, b]) => b.confront + b.slander - a.confront - a.slander)[0] ?? null;
+  const repayPairs = new Map<string, number>();
+  for (const event of repayments) {
+    const pair = [event.from, event.to].sort((a, b) => a - b).join('/');
+    repayPairs.set(pair, (repayPairs.get(pair) ?? 0) + 1);
+  }
+  console.log(JSON.stringify({ seed, repayStats: {
+    toNpc: repayments.filter((event) => event.to !== PLAYER_ID).length,
+    toPlayer: repayments.filter((event) => event.to === PLAYER_ID).length,
+    toHungryHouse: repayments.filter((event) => event.hungry).length,
+    relievedHungryHouse: repayments.filter((event) => event.relieved).length,
+    maxPair: Math.max(0, ...repayPairs.values()),
+  } }));
+  console.log(JSON.stringify({ seed, revengeStats: {
+    maxConfronts: Math.max(0, ...[...pairs.values()].map(({ confront }) => confront)),
+    maxActions: most ? most[1].slander + most[1].confront : 0,
+    most, kinSlanders, kinConfronts,
+    fightApologies, fightApologiesPreventingRevenge: [...repaired.apology].filter((id) => fightApologyIds.has(id)).length,
+    preventedByApology: [...repaired.apology], preventedByReconcile: [...repaired.reconcile],
+    preventedApologyRecords: G.chronicle.filter((e) => e.kind === 'apology' && repaired.apology.has(e.id)).length,
+    preventedReconcileRecords: G.chronicle.filter((e) => e.kind === 'reconcile' && repaired.reconcile.has(e.id)).length,
+  } }));
+  // 새 마을은 ID 1부터 시작하고, 실제로 추가된 줄만 ID 하나를 소비한다.
+  const stats = measureChains(G.chronicle, chainOf, { seed, target, created: G.nextChronicleId - 1, player: withPlayer });
+  writeFileSync(chainFile, JSON.stringify(stats));
 }

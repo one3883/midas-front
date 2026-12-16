@@ -124,7 +124,7 @@ export interface Part {
   max: number;
 }
 
-/** 부위별 체력. trans는 1단계 변환으로 굳은 부위 표시 (플레이어만 쓴다) */
+/** 부위별 체력. trans는 1단계 변환으로 굳은 부위 표시 (주인공과 돌손 강꾼. 굳은 부위는 맞아도 다치지 않는다) */
 export type Body = Record<PartName, Part> & { trans?: Partial<Record<PartName, boolean>> };
 export type PlayerBody = Body & { trans: Partial<Record<PartName, boolean>> };
 
@@ -154,7 +154,9 @@ export interface Building {
   upper?: SideRoom;
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
+  hungerSince?: number; // 이번 굶주림이 연대기에 오른 날
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
+  stonePaidDay?: number; // 주인공이 보온석 값을 대신 낸 밤
   coldNights?: number; // 보온석 없이 보낸 밤 수
   lastName?: string; // 식구가 다 없어진 뒤 부를 이름
   beds?: Pos[];
@@ -325,9 +327,32 @@ export interface NpcSpeech {
   at?: number;
   kind?: SpeechKind;
   emotion?: 'angry'; // 시비 대사는 유효 시간 동안 화남 그림을 쓴다
+  inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
+}
+
+export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused'
+  // 상대 없는 기억 (감정 넓히기 1차, units/thoughts.ts NO_TARGET): 굶주림·식구나 가까운 사람의 죽음·냉골 밤·잔치에서 상을 탐
+  | 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken';
+
+/** 기억에 붙은 감정 (감정 넓히기). 저장된 기억에 없으면 종류의 기본 감정으로 읽는다 (units/thoughts.ts feelOf) */
+export type Feel = 'anger' | 'fear' | 'sorrow' | 'joy' | 'thanks' | 'sorry' | 'hurt' | 'relief';
+
+export interface Thought {
+  targetId: number; // 주인공은 -1
+  kind: ThoughtKind;
+  strength: number;
+  day: number;
+  expires: number;
+  causeId?: number;
+  /** 감정이 종류의 기본 감정과 다를 때만 남긴다 (같은 몸싸움도 겁 많은 사람에겐 두려움) */
+  feel?: Feel;
+  /** 이 기억이 이미 성향을 옮겼다 (units/traitShift.ts, 다음 단계 6) */
+  etched?: boolean;
 }
 
 export interface Npc {
+  thoughts?: Thought[];
+  repayHistory?: { targetId: number; day: number }[];
   isPlayer?: undefined; // 플레이어와 구별하는 표시 (NPC는 항상 비어 있다)
   id: number;
   name: string;
@@ -352,7 +377,8 @@ export interface Npc {
   pastime?: { slot: string; plan: Plan } | null; // 쉬는 시간에 고른 일 (units/leisure.ts). 칸이 끝날 때까지 유지
   why?: string; // 그 일을 고른 이유 (예: '유대 82 → 이웃집에 들른다')
   otDay?: number; // 쉬는 시간에도 일한 날 (그날 품삯 +2)
-  alarm?: 'foe' | 'tw' | 'corpse' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다, corpse = 시체 발견)
+  alarm?: 'foe' | 'tw' | 'corpse' | 'wary' | null; // 비상: 초소로 달려가는 중 (foe = 적이 왔다, tw = 뒤틀린 너를 봤다, corpse = 시체 발견, wary = 순한 위험을 봤다: units/npcAI.ts waryTurn)
+  alarmPos?: Pos; // alarm 'wary': 알린 위험을 마지막으로 본 자리
   alarmCorpse?: number; // 경비병에게 알리러 가는 시체 번호 (units/npcAI.ts)
   path: number[]; // 앞으로 밟을 칸 번호들
   wait: number;
@@ -382,6 +408,7 @@ export interface Npc {
   leavingWest?: boolean;
   jailedUntil?: number;
   scaredUntil?: number;
+  threat?: ThreatMemory; // 알아챈 위험 (units/perception.ts). 1단계는 기억만 하고 행동은 바꾸지 않는다
   trauma?: number; // 누적 트라우마·분노 (0~100, 높으면 여관 난동·우발 뒤틀림 연쇄 위험)
   traumaCorpseDay?: number; // 시체 목격 트라우마는 하루 1회만 반영
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
@@ -396,7 +423,7 @@ export interface Npc {
   giverTalked?: boolean; // 들킨 뒤 둘이 이야기했다
   remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
   steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
-  chat?: { withId: number; until: number }; // 다른 주민과 이야기하는 중: 서로 마주보고 잠깐 선다 (units/chat.ts)
+  chat?: { withId: number; until: number; startedAt?: number; spot?: Pos }; // 다른 주민과 이야기하는 중: 빈 옆칸에 붙어 좌우로 마주보고 선다 (units/chat.ts)
   downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty)
@@ -449,8 +476,14 @@ export interface Npc {
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
+  shifts?: TraitShift[]; // 겪은 일로 옮겨 간 성향의 기록 (units/traitShift.ts, 다음 단계 6)
+  trBase?: Partial<Traits>; // 처음 옮겨 가기 전의 성향 값. 옮겨 갈 수 있는 한도의 기준
+  injuredUntil?: number; // 몸싸움 부상으로 일할 수 없는 기한 (게임 분)
+  injuryTreated?: boolean; // 이번 몸싸움 부상의 치료비를 냈는지
+  bandageUntil?: number; // 머리에 붕대를 감고 다니는 기한 (게임 분). 일손을 놓는 기간보다 며칠 더 남는 흔적 (units/body.ts markBandage)
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
+  revengeSlanders?: Record<number, number>; // 원수 ID별로 앙갚음 삼아 험담한 횟수
   dramaState?: DramaState; // 1단계 창발: 최근 시비/편들기/누설 감정 말풍선 표시용
   dramaTraumaDay?: number; // 1단계 창발: 소문/시비로 하루에 누적되는 트라우마 상한 추적
   dramaTraumaAmt?: number;
@@ -525,6 +558,13 @@ export interface Player {
   goWithCart?: boolean; // 옛 저장 호환용. 금광인 마차는 없어졌다 (금광인은 제 집에서 산다)
   sawPilgrim?: boolean; // 2장 골목에서 손을 뒤틀린 것의 손으로 바꿨다가 되돌리는 여행자를 봤다 (prologue/ch1.ts)
   story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
+  ch4RumorTut?: 'active' | 'done'; // 새 3장(코드 4장) 소문·기록창 튜토리얼 상태 (prologue/ch4.ts). 옛 저장에는 없다
+  ch6WeatherTut?: 'active' | 'done'; // 새 5장(코드 6장) 날씨·계절 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6BondTut?: 'talk' | 'check' | 'done'; // 새 5장(코드 6장) 인연 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6GatherTut?: 'gather' | 'sell' | 'buy' | 'done'; // 새 6장(코드 6장 전반) 채집→장인 판매→장터 구매 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6DuelTut?: 'active' | 'done'; // 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼 상태 (prologue/ch6.ts, combat/duel.ts). 옛 저장에는 없다
+  potionDay?: number; // 학자의 약을 먹인 날 (prologue/ch6.ts feedPotion). 옛 저장에는 없다
+  ch6MindTut?: { gossip?: true; flower?: true; chronicle?: true; done?: true }; // 새 8장(코드 6장, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)
   notes?: string[]; // 수첩 '변환' 쪽: 3장 수업에서 배운 것 (prologue/ch3.ts)
   tags?: string[]; // 3장 방과 후에 고른 태그: '이론숙지'(변환 실수 ↓), '전투감각'(이니셔티브·명중 ↑)
@@ -586,6 +626,7 @@ export interface Foe {
   facing?: Pos;
   charges?: number; // 번개 지팡이에 남은 번개
   mat?: string;
+  twistedPart?: string; // 알려진 뒤틀린 부위. 옛 저장에는 없을 수 있다
   color?: RGB;
   slow?: boolean;
   leaveAt?: number;
@@ -627,6 +668,33 @@ export interface Foe {
   roadPrompted?: boolean; // 이미 거리 선제 선택을 마쳤는지
   feedingSecretId?: number; // 뒤틀린 식구 야간 배식 중 잠깐 모습을 드러낸 비밀 번호
   feedRevealUntil?: number; // 배식 후 다시 은신처로 숨는 시각
+  seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). units/foes.ts seenLead가 읽어 찾아가거나 비켜 간다
+  shoutedAt?: number; // 이 위험을 보고 누가 마지막으로 외친 때 (기록창에 고함을 남기는 간격, units/perception.ts)
+}
+
+/** 알아챈 방법: 눈으로 봤다 / 아주 가까워 기척으로 느꼈다 / 본 사람이 외쳐서 전해 들었다 (units/perception.ts) */
+export type SenseHow = 'sight' | 'near' | 'told';
+
+/** 주민이 알아챈 위험 (units/perception.ts). 적을 가리키는 번호가 없어서 종류·이름·자리로 기억한다 */
+export interface ThreatMemory {
+  kind: Foe['kind'];
+  name: string; // 화면에 쓰는 이름 ("뒤틀린 자", "들개")
+  hostile: boolean; // 알아챈 그때 사나웠나 (aggr·provoked)
+  x: number;
+  y: number;
+  at: number; // 마지막으로 알아챈 때 (G.mins)
+  until: number; // 이때까지 기억한다
+  how: SenseHow;
+}
+
+/** 적이 알아챈 사람 (units/perception.ts) */
+export interface PersonSighting {
+  key: string; // 'P' 또는 'N:' + 주민 id
+  x: number;
+  y: number;
+  at: number;
+  until: number;
+  how: SenseHow;
 }
 
 /**
@@ -644,7 +712,7 @@ export interface Corpse {
   kind: 'person' | 'twisted'; // twisted = 핵을 꺼낸 뒤틀린 자의 갑옷과 그 속의 몸
   home: Building | null; // 식구가 사는 집 (치우러 올 사람)
   known: boolean; // 주인공이 이름을 아는 사람인지
-  plan: 'bury' | 'burn' | 'collect' | 'none'; // 누가 어떻게 치울지 (bury = 식구가 묻는다, burn = 경비병이 태운다, collect = 연방 관리가 실어 간다(귀금속 갑옷), none = 아무도 안 온다)
+  plan: 'bury' | 'burn' | 'guardBury' | 'collect' | 'none'; // 누가 어떻게 치울지 (bury = 식구가 묻는다, burn = 경비병이 태운다, guardBury = 성 안에서 연고 없이 죽은 뒤틀린 자를 경비병이 갑옷째 묻는다(갑옷은 타지 않는다), collect = 연방 관리가 실어 간다(귀금속 갑옷), none = 아무도 안 온다)
   claimAt: number; // 이 시각부터 치우러 온다
   look: { id: number; job: string; age: number; skin?: RGB; hair?: RGB; cloth?: RGB }; // 그림
   mat?: string; // 뒤틀린 자의 재질
@@ -745,7 +813,7 @@ export interface VillageSecret {
 }
 
 /** 며칠 뒤 그 사람이 주인공에게 먼저 꺼낼 기억. kind는 data/dialogue 대사 묶음 이름 */
-export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived';
+export type CallbackKind = 'dinner' | 'gift' | 'comfort' | 'hungerHelp' | 'coldHelp' | 'moneyHelp' | 'revived' | 'injuryAid';
 export interface NpcCallback {
   kind: CallbackKind;
   item?: string; // 물건 id (선물·저녁·먹을 것)
@@ -816,8 +884,18 @@ export interface FarmAnimal {
   fedDay?: number;
 }
 
-export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile';
+export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile' | 'avoid';
 /** 잃은 몸 한 군데와 그렇게 된 사연 */
+/** 강한 기억 하나가 성향 하나를 옮긴 기록. 드워프의 핵심 기억처럼 어느 값이 몇에서 몇으로 갔는지 남긴다 */
+export interface TraitShift {
+  trait: TraitName;
+  from: number;
+  to: number;
+  day: number;
+  feel: Feel;
+  causeId?: number;
+}
+
 export interface Scar {
   part: string;
   day: number;
@@ -825,6 +903,9 @@ export interface Scar {
 }
 
 /** 마을 연대기 한 줄. causeId로 앞선 일과 이어져 원인 → 결과 사슬이 된다 */
+/** 연대기 역할: 한 쪽·상대·주선한 사람·얽힌 다른 사람 (village/chronicleText.ts) */
+export type ChronicleRole = 'actor' | 'target' | 'mediator' | 'partner';
+
 export interface ChronicleEntry {
   id: number;
   day: number;
@@ -833,14 +914,26 @@ export interface ChronicleEntry {
   who: number[];
   houses: number[];
   causeId?: number;
+  /** 사건 구조화(village/chronicleText.ts): 문장 틀 이름. 있으면 볼 때 roles·place를 틀에 끼운다. 없으면 text 그대로 */
+  tpl?: string;
+  /** 역할별 사람 id (주인공은 PLAYER_ID) */
+  roles?: Partial<Record<ChronicleRole, number>>;
+  /** 틀의 사람 아닌 빈칸(집 이름·물건·직업·부위 등)과, 기록할 때의 역할 이름(지도에서 빠진 사람을 위해) */
+  vars?: Record<string, string>;
+  /** 일이 난 곳의 이름 (rules/wayfinding placeLabelNear 등) */
+  place?: string;
   playerHeard?: { day: number; from?: number };
+  playerWitnessed?: true;
+  /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 아침 한마디가 이 일을 먼저 꺼낸다 (village/rumor.ts morningGossipFor) */
+  playerNoise?: number;
 }
 
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */
 export interface Confront {
   targetId: number;
-  why: 'rumor' | 'jealous' | 'revenge';
+  why: 'rumor' | 'jealous' | 'revenge' | 'apologize' | 'repay';
   rumorId?: number;
+  causeId?: number | null; // 기억에서 찾은 원인. null이면 기록이 없는 기억이다
   /** 소문을 거슬러 올라간 횟수 (엉뚱한 사람을 찾아가면 한 칸 더 거슬러 간다) */
   hops: number;
   until: number;
@@ -850,6 +943,7 @@ export interface DramaState {
   kind: DramaKind;
   otherId: number;
   until: number;
+  causeId?: number;
 }
 
 export type MysteryArchetype = 'grudge' | 'ambition' | 'secret';
@@ -879,6 +973,7 @@ export interface MysteryState {
 
 export type RumorTopic = 'brawl' | 'quarrel' | 'secretLeak' | 'theft' | 'twistedKin' | 'smuggle' | 'other';
 export interface VillageRumor {
+  chronicleId?: number;
   id: number;
   day: number;
   mins: number;

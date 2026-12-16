@@ -28,3 +28,12 @@ assets/
 
 # 갈무리 BDF에서 만드는 글꼴 (npm run font)
 public/fonts/*.bin
+
+# 전투 출연진 원본(미드저니 대기·공격·피격 그림). 오린 art/combat/cast·cast-attack·cast-hit만 올린다. 원본은 각자 PC에 둔다
+/art/combat/idle/
+/art/combat/attack/
+# 남자 주인공 전투 그림 원본(미드저니). 오린 art/combat/hero/*.png만 올린다
+/art/combat/hero/src/
+
+# [임시] 문장 제미나이 묶음 (scripts/temp-text.mjs)
+tmp-text/

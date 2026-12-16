@@ -10,19 +10,22 @@ import { hash01, rpick } from '../core/random';
 import { P } from '../player/player';
 import { countItem, ITEM_NAMES, removeItem } from '../player/inventory';
 import { CROPS, ORDINARY_CROP_IDS } from '../map/crops';
+import { B } from '../map/map';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, KnownTaste, Npc } from '../core/types';
 import { addBond } from '../units/relations';
 import { addTrauma, family } from '../units/people';
 import { log } from '../ui/log';
 import { EDIBLE_GOOD_ORDER, GOODS } from './goods';
-import { addStock, eatDinnerFromPantry, ensureHouseFields } from './farmEconomy';
-import { recordPlayerBond } from './lifeStories';
+import { addStock, eatDinnerFromPantry, ensureHouseFields, relieveHouseHunger } from './farmEconomy';
+import { recordHouseholdHelp, recordPlayerBond } from './lifeStories';
 import { refreshVillageShortages } from '../rules/trade';
 import { rumor } from './rumor';
 import { setCallback } from './callbacks';
 import { FLOWER_ITEMS } from '../rules/gathering';
 import { gruffGiftLine } from './quirks';
+import { addChronicle, hungerCause } from './chronicle';
+import { PLAYER_ID } from '../units/thoughts';
 
 export type Tone = 'blunt' | 'plain' | 'warm';
 export type TasteKind = 'loved' | 'liked' | 'neutral' | 'disliked';
@@ -173,10 +176,24 @@ export function giveGift(n: Npc, id: string): string | null {
 
   const name = itemName(id);
   if (r.needed) {
-    h.hunger = Math.max(0, h.hunger - 1);
+    const cause = hungerCause(h);
+    relieveHouseHunger(h);
     for (const m of family(h)) if (m !== n) addBond(m, Math.max(1, Math.round(r.value / 2)));
     recordPlayerBond(n, `굶주리던 날 ${J(P.name, '에게', '에게')} ${J(name, '을', '를')} 받아 한숨 돌렸다.`, undefined, true);
-    rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`);
+    let aidId: number | undefined;
+    if (h !== P.home && !h.visitor) {
+      const aid = addChronicle({
+        kind: 'aid',
+        tpl: 'playerFood',
+        roles: { actor: PLAYER_ID, target: n.id },
+        vars: { item: name },
+        text: `${P.name}에게서 받은 ${name} 덕분에 ${n.name}네가 하루 끼니를 이었다.`,
+        who: [n.id], houses: [B.indexOf(h)], causeId: cause?.id,
+      });
+      aidId = aid.id;
+      recordHouseholdHelp(h, PLAYER_ID, aid.id);
+    }
+    rumor(`${J(P.name, '이', '가')} ${n.name}네에 먹을 걸 나눠줬대.`, undefined, aidId);
   }
   if (isFood(id) || GOODS[id]) refreshVillageShortages();
   // 며칠 뒤 그 사람이 먼저 꺼낸다 (village/callbacks.ts). 싫어한 선물은 기억으로 남기지 않는다

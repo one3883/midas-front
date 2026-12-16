@@ -22,7 +22,7 @@ import { log } from '../ui/log';
 import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { transferLifeToTwisted } from './lifeStories';
-import { addChronicle, chainOf } from './chronicle';
+import { addChronicle, chainOf, findPersonalCause } from './chronicle';
 import { rumor } from './rumor';
 import { OUTER_ZONES, outerZoneOfMat } from './outerZones';
 import { ITEM_NAMES } from '../player/inventory';
@@ -202,7 +202,7 @@ const LIMB_NAMES: LimbName[] = ['왼팔', '오른팔', '왼다리', '오른다�
 
 /** 아직 온전해 떼어 낼 수 있는 팔다리 목록 */
 export function intactLimbsOf(n: Npc): LimbName[] {
-  return LIMB_NAMES.filter((l) => n.body[l].hp > 0);
+  return LIMB_NAMES.filter((l) => n.body[l].hp > 0 && !n.body.trans?.[l]); // 강꾼 돌손은 일하는 손이라 내주지 않는다
 }
 
 /** 재질 희귀도에 따른 팔다리/파편 매입가 (금·귀금속·특수 재질 600닢, 화강암 등 일반 재질 300닢) */
@@ -271,7 +271,18 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
     mood.relicId === 'excalibur'
       ? `${artisan.name}이(가) ${mood.specialMat}과 야수의 가죽을 두드려 벼린 성검.`
       : `${artisan.name}이(가) ${mood.specialMat}의 기운과 바람을 엮어 지은 비상의 외투.`;
-  const made = addChronicle({ kind: 'relic', text: `${J(artisan.name, '이', '가')} 전설 유물 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚었다.`, who: [artisan.id], houses: [B.indexOf(artisan.home)] });
+  const homeIdx = B.indexOf(artisan.home);
+  const causeId = findPersonalCause(artisan.id, homeIdx)?.id;
+  const made = addChronicle({
+    kind: 'relic',
+    tpl: 'relic',
+    roles: { actor: artisan.id },
+    vars: { relic: mood.relicName, relicObj: J(mood.relicName, '을', '를').slice(mood.relicName.length) },
+    text: `${J(artisan.name, '이', '가')} 전설 유물 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚었다.`,
+    who: [artisan.id],
+    houses: [homeIdx],
+    causeId,
+  });
   G.craftedRelics[mood.relicId] = {
     id: mood.relicId,
     name: mood.relicName,
@@ -293,7 +304,7 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
   G.artisanMood = null;
 
   log(`${moodBuilding(mood)?.name ?? '공방'}의 빛이 잦아들며 전설 유물 [${mood.relicName}]이(가) 완성되었다! ${J(artisan.name, '이', '가')} 감사의 뜻으로 네 손에 쥐여 주었다.`);
-  rumor(`글쎄 ${J(artisan.name, '이', '가')} 끝내 [${mood.relicName}]을 빚어내서 ${J(P.name, '에게', '에게')} 맡겼대! 저녁 여관이 그 얘기로 떠들썩해.`);
+  rumor(`글쎄 ${J(artisan.name, '이', '가')} 끝내 [${mood.relicName}]을 빚어내서 ${J(P.name, '에게', '에게')} 맡겼대! 저녁 여관이 그 얘기로 떠들썩해.`, undefined, made.id);
 }
 
 function failArtisanMood(artisan: Npc, mood: ArtisanMood) {

@@ -8,6 +8,8 @@ import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
 import { cropGoalEntry } from '../prologue/cropGoal';
 import { firstStepsEntry } from '../prologue/firstSteps';
+import { ch3CardTutActive } from '../prologue/ch3';
+import { ch6TutorialObjective } from '../prologue/ch6';
 import { heistObjective, scholarObjective } from '../prologue/scholar';
 import { MATERIAL_GROUP_NAME, type MaterialGroup } from '../rules/gathering';
 import { dailyMealsOf, pantryMealsOf } from '../village/farmEconomy';
@@ -67,22 +69,35 @@ function mainGoal(): JournalGoal {
     title = '친구 구하기';
     next = '사내들에게서 친구를 떼어내라';
   } else if (P.story === 'ch3') {
-    title = '수업 이어 가기';
-    next = '철의 기사(교실 앞)에게 말을 걸어 수업을 이어 가라';
+    if (ch3CardTutActive()) {
+      title = '반 친구 인물 카드 보기';
+      next = '교실 안 반 친구를 누른 뒤 왼쪽 위 [정보]를 누른다';
+      detail = '바로 둘째 시간을 들으려면 철의 기사에게 말을 건다.';
+    } else {
+      title = '수업 이어 가기';
+      next = '철의 기사(교실 앞)에게 말을 걸어 수업을 이어 가라';
+    }
   } else if (P.story === 'ch4chase') {
     title = '담임 집으로 피하기';
     next = '철의 기사(담임)의 집으로 달아나라. 학교 앞 공터 바로 옆이다';
   } else if (P.story === 'ch6') {
-    title = '스무 살이 될 때까지 버티기';
-    next = scholarObjective() ?? '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
-    detail = '집 앞 버려진 밭을 일궈 작물을 모으고 해가 바뀔 때까지 버틴다.';
+    const tut = ch6TutorialObjective();
+    const scholar = scholarObjective();
+    title = !scholar && tut ? tut.title : '스무 살이 될 때까지 버티기';
+    next = scholar ?? tut?.next ?? '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
+    detail = !scholar && tut ? tut.detail : '집 앞 버려진 밭을 일궈 작물을 모으고 해가 바뀔 때까지 버틴다.';
   } else if (P.story === 'main') {
     const heist = heistObjective();
     title = heist ? '십자회의 첫 명령' : '등잔주에서 살아가기';
     next = heist ?? '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
   } else if (P.story === 'ch4' && P.registered) {
-    title = '집으로 돌아가기';
-    next = '저녁 7시, 집으로 돌아간다';
+    if (P.ch4RumorTut === 'active') {
+      title = '기록창에서 소문 확인하기';
+      next = '메뉴의 [기록]에서 [소문]을 눌러 방금 들은 소문을 본다';
+    } else {
+      title = '집으로 돌아가기';
+      next = '저녁 7시, 집으로 돌아간다';
+    }
   } else if (P.fugitive) {
     title = '등잔주에서 달아나기';
     next = '동쪽 강둑길 남쪽 끝까지 달아나라';
@@ -129,6 +144,10 @@ function sideGoals(): JournalGoal[] {
     });
   }
   if (P.nameless || (P.pilgrim && pMonster())) return goals;
+  if (P.story === 'ch6' && scholarObjective()) {
+    const tut = ch6TutorialObjective();
+    if (tut) goals.push({ id: 'ch6-tut', title: tut.title, next: tut.next, detail: tut.detail });
+  }
   const townLife = P.story === 'free' || P.story === 'main' || P.story === 'ch6' || P.story === undefined;
   if (!townLife) return goals;
   if (!P.fugitive && (P.wantedLevel ?? 0) > 0) {

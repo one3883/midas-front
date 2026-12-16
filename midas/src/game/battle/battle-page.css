@@ -1,0 +1,4 @@
+/* 대치 전투 시험장 페이지(battle.html)만의 전체 규칙. 마을 게임에 얹는 대치 전투(combat/duel.ts)는 battle.css만 쓴다 */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0a0908; overflow: hidden; }
+#battle-root { width: 100vw; height: 100dvh; display: grid; place-items: center; }

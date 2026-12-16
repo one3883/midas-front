@@ -6,6 +6,7 @@
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
 import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
 import { PLACEABLES } from '../player/placeables';
 import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
@@ -228,7 +229,7 @@ const KEY_ICON: Record<string, string> = {
   depot: 'FLAME', round: 'FLAME', transform: 'SPARK', idle: 'DOTS', wait: 'DOTS', fight: 'SWORD', flee: 'EXCL', flee2: 'EXCL',
   noon: 'SUN', eve: 'CHAT', judg: 'EYE', jail: 'BARS', hurt: 'CROSS', exitW: 'BAG', leave: 'BAG', heir: 'EYE', porch: 'EYE',
   // 쉬는 시간에 성향으로 고른 일 (units/leisure.ts)과 비상 반응 (units/npcAI.ts)
-  visit: 'CHAT', tavern: 'CHAT', care: 'BAG', tell: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
+  visit: 'CHAT', tavern: 'CHAT', care: 'BAG', tell: 'EYE', wary: 'EYE', gaze: 'DOTS', lock: 'BARS', book: 'BOOK', scrounge: 'EXCL', borrow: 'COIN', alarm: 'EXCL',
   mood: 'EXCL',
   withdraw: 'DOTS', // 트라우마로 집에 틀어박혔다 (units/coping.ts)
   corpse: 'CART', // 시신을 거두러 가거나 끌고 간다 (map/corpses.ts)
@@ -327,7 +328,9 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
     const firstSpeaker = Math.floor(nowMs / 1000) % 2 === 0;
     return (n.id < partner.id) === firstSpeaker ? e('dots') : null;
   }
+  if (speech?.inPassing) return e('dots');
   if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
+  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '[임시] 비켜 감' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
   if (drama === 'apology' || drama === 'leaked') return e('sweat');
   if (drama === 'reconcile') return e('happy');
   if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };
@@ -368,8 +371,11 @@ export interface Anim {
   idleN: number; // 가만히 프레임 수
   walkN: number; // 걷기 프레임 수
   foot: number; // 프레임 안에서 발끝 y
+  top: number; // 프레임 안에서 머리 꼭대기 y (붕대 자리)
   cx: number; // 프레임 안에서 몸 가운데 x
   icon: HTMLCanvasElement; // 12×12 얼굴 (전투 순서 표시줄)
+  /** 고개를 돌려 둘러보는 프레임을 뺀 가만히 프레임 (마주보고 이야기할 때 쓴다) */
+  calm: number[];
 }
 
 const FR = 32;
@@ -383,7 +389,45 @@ function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
   const cy = Math.round((bb[1] + bb[3]) / 2);
   const [icon, g] = canvas(12, 12);
   g.drawImage(idle, cx - 6, cy - 6, 12, 12, 0, 0, 12, 12);
-  return { idle, walk, idleN: Math.max(1, idle.width / FR), walkN: Math.max(1, walk.width / FR), foot: bb[3], cx, icon };
+  const idleN = Math.max(1, idle.width / FR);
+  return { idle, walk, idleN, walkN: Math.max(1, walk.width / FR), foot: bb[3], top: bb[1], cx, icon, calm: calmFrames(idle, idleN) };
+}
+
+/**
+ * 가만히 시트에서 고개를 옆으로 돌리는 프레임을 뺀 번호들.
+ * Minifantasy 주민 시트는 16프레임 가운데 8~10번이 고개를 돌려 둘러보는 동작이다(머리가 20칸 넘게 바뀐다).
+ * 숨쉬기·눈 깜빡임은 첫 프레임과 몇 칸만 다르므로, 줄마다 첫 프레임과 다른 칸 수가 보통 프레임의 2.5배를 넘는 것을 둘러보기로 본다.
+ */
+function calmFrames(idle: HTMLCanvasElement, n: number): number[] {
+  try {
+    const p = idle.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, idle.width, idle.height).data;
+    return calmFrameIndices(p, idle.width, idle.height, n);
+  } catch {
+    return Array.from({ length: n }, (_, k) => k);
+  }
+}
+
+/** calmFrames의 판정만 (RGBA 픽셀 배열, 시트 너비·높이, 프레임 수). 테스트에서 그림 없이 부른다 */
+export function calmFrameIndices(p: ArrayLike<number>, width: number, height: number, n: number): number[] {
+  const all = Array.from({ length: n }, (_, k) => k);
+  if (n < 4) return all;
+  const rows = Math.max(1, Math.floor(height / FR));
+  const diff = all.map((k) => {
+    let d = 0;
+    for (let r = 0; r < rows; r++)
+      for (let y = 0; y < FR; y++)
+        for (let x = 0; x < FR; x++) {
+          const a = ((r * FR + y) * width + x) * 4;
+          const b = a + k * FR * 4;
+          if (p[a] !== p[b] || p[a + 1] !== p[b + 1] || p[a + 2] !== p[b + 2] || p[a + 3] !== p[b + 3]) d++;
+        }
+    return d;
+  });
+  const sorted = diff.slice(1).sort((a, b) => a - b);
+  const typical = sorted[Math.floor(sorted.length / 2)];
+  const limit = Math.max(6 * rows, typical * 2.5);
+  const calm = all.filter((k) => diff[k] <= limit);
+  return calm.length ? calm : all;
 }
 
 /**
@@ -391,13 +435,16 @@ function makeAnim(idle: HTMLCanvasElement, walk: HTMLCanvasElement): Anim {
  * row: 방향 줄 (0 오른아래, 1 왼아래, 2 오른위, 3 왼위), moving: 걷는 중, seed: 사람마다 숨쉬기 박자를 어긋나게, still: 멈춘 그림
  * sitCut: 의자에 앉은 사람이면 발끝에서 이만큼(그림 픽셀) 다리를 잘라 그린다. 원본에 앉는 동작이 없어 의자 위에 윗몸만 얹어 앉은 것처럼 보이게 한다
  */
-export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>, sitCut = 0) {
+export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>, sitCut = 0, calm = false) {
   const z = S / 8;
   const attacking = action && a.attack;
   const sheet = attacking || (moving ? a.walk : a.idle);
   const n = moving ? a.walkN : a.idleN;
   const now = performance.now();
-  const f = attacking ? Math.floor(action.progress * sheet.width / FR) : still ? 0 : Math.floor((now + seed * 137) / (moving ? 110 : 150)) % n;
+  const beat = Math.floor((now + seed * 137) / (moving ? 110 : 150));
+  // 마주보고 이야기하는 사람은 고개를 돌려 둘러보는 프레임을 건너뛰고 숨쉬기만 한다
+  const idleFrame = calm && a.calm.length ? a.calm[beat % a.calm.length] : beat % n;
+  const f = attacking ? Math.floor(action.progress * sheet.width / FR) : still ? 0 : moving ? beat % n : idleFrame;
   const r = Math.min(action?.row ?? row, sheet.height / FR - 1);
   const dx = Math.round(X + S / 2 - (a.cx + 0.5) * z);
   const dy = Math.round(Y + S - (a.foot + 2) * z);
@@ -735,10 +782,6 @@ export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined):
 }
 
 // ───────── 적 ─────────
-/** 뒤틀린 자 모양 셋 (모두 Minifantasy Nightmare Creatures): 0 = 변이체(Shifted), 1 = 촉수(Observer), 2 = 기는 것(Stalker) */
-const TW_SHEETS = ['shifted', 'observer', 'stalker'];
-const TW_SHAPE: Record<string, number> = { '화강암': 0, '진흙': 0, '기름': 1, '뼈': 1, '소금': 2, '모래': 2, '석회석': 0, '이끼 낀 돌': 0, '연기': 1, '근육': 0, '잿가루': 2, '점토': 0, '심판관도 몰랐다는 무언가': 1 };
-
 /** 적 그림에 필요한 정보 */
 type FoeLook = Pick<Foe, 'kind' | 'sleep'> & { mat?: string; color?: RGB };
 
@@ -747,12 +790,7 @@ const foeCache: Record<string, Anim> = {};
 /** Nightmare 팩 괴물은 몸이 거의 까맣다. 이런 시트는 어두운 몸까지 재질 색으로 칠한다 */
 const DARK_BODY = new Set(['lobster', 'observer', 'shifted', 'stalker']);
 const tintDark = (src: HTMLCanvasElement, col: RGB) =>
-  recolor(src, (r, g, b) => {
-    if (r > 150 && g < 90 && b < 90) return null; // 빨간 눈
-    const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    const k = l < 0.12 ? 0.55 + l * 2 : 0.25 + l * 0.5; // 까만 몸은 밝게, 밝은 테두리는 어둡게 (뒤집는다)
-    return [col[0] * k, col[1] * k, col[2] * k];
-  });
+  recolor(src, (r, g, b) => darkCreatureTone(r, g, b, col));
 
 /** 시트 이름으로 Anim. col이 있으면 그 색으로 물들인다, k < 1이면 어둡게 */
 function creature(name: string, col?: RGB, k = 1): Anim {
@@ -790,7 +828,7 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
     return (foeCache[key] = creature(f.kind, f.color, k));
   }
-  return (foeCache[key] = creature(TW_SHEETS[TW_SHAPE[f.mat!] ?? 0], f.color, k));
+  return (foeCache[key] = creature(twistedSheetName(f.mat), f.color, k));
 }
 
 /** 헤엄치는 주인공 그림 (머리만 물 위로 나온다) */

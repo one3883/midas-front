@@ -12,6 +12,7 @@ import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { addBond } from '../units/relations';
 import { noteSlanderTraced } from './mystery';
+import { rememberTracedSlander } from './debtMemory';
 
 /** 거슬러 오르는 걸음 한도 (사슬이 꼬여도 끝나게) */
 const MAX_HOPS = 12;
@@ -60,6 +61,7 @@ export function traceRumorStep(r: VillageRumor, n: Npc): string {
     tr.ask = undefined;
     addBond(n, -3);
     log(`소문 · 부풀린 사람은 ${J(n.name, '이었다', '였다')}.`, 'rumor');
+    rememberTracedSlander(r, n);
     noteSlanderTraced(r, n);
     return '…내가 좀 보탰는지도 모르지. 다들 그렇게 말하던걸.';
   }

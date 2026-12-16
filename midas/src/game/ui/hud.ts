@@ -28,6 +28,7 @@ import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
 import { drawItemIcon } from './itemIcons';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
+import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
 import { tieredName } from '../rules/tools';
 import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
@@ -48,6 +49,7 @@ import { addHit } from './hits';
 import { logLines, toastLines } from './log';
 import { hungryArm } from './objective';
 import { moodLine, recentMemoryLine } from '../units/mood';
+import { threatLine } from '../units/perception';
 import { activeSpeech } from '../units/speech';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
@@ -431,7 +433,9 @@ function drawSelection() {
   const mood = npc ? moodLine(npc) : '';
   const speechLine = npc ? selectionSpeechLine(npc, G.mins, W - 12) : '';
   const memRows = npc ? wrap(recentMemoryLine(npc), 7, W - 12).slice(0, 2) : [];
-  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + memRows.length;
+  // 알아챈 위험 (units/perception.ts). 읽기만 한다
+  const threat = npc ? threatLine(npc) : '';
+  const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + (threat ? 1 : 0) + memRows.length;
   const H = 37 + extraRows * 9;
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
@@ -451,6 +455,10 @@ function drawSelection() {
     }
     if (speechLine) {
       text(speechLine, x + 6, rowY, 7, INK);
+      rowY += 9;
+    }
+    if (threat) {
+      text(clip(threat, 7, W - 12), x + 6, rowY, 7, '#e8a060');
       rowY += 9;
     }
     for (const [i, row] of memRows.entries()) {
@@ -473,6 +481,10 @@ function drawSelection() {
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
+  if (npc && devViewEnabled()) {
+    // 개발 서버에서만: 이 사람의 속 (ui/devView.ts). 카드 아래에 붙인다
+    button('sel-dev', x + 3, y + H + 2, '속', openDevView, { dark: true }, Math.max(30, buttonWidth('속', { dark: true })));
+  }
   if (hSum && npc) {
     button('sel-house', x + W - houseW - 3, y + 2, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
@@ -481,14 +493,14 @@ function drawSelection() {
   }
 }
 
-/** 전투 중 현재 주시 중인 적 초상화 카드: 한 번 누르면 인물 기록 창을 연다 */
+/** 선택한 전투원의 카드. 선택이 없으면 첫 적을 보여 준다. */
 function drawCombatTargetCard() {
   if (!CB || panelOpen() || dialogOpen() || endingOpen()) {
     placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
     return;
   }
   const enemies = CB.fighters.filter((f) => f.side === 'e' && !f.dead && !f.fled);
-  const target = (CB.inspected && !CB.inspected.dead && !CB.inspected.fled && CB.inspected.side === 'e' ? CB.inspected : enemies[0]) ?? null;
+  const target = (CB.inspected && !CB.inspected.dead && !CB.inspected.fled ? CB.inspected : enemies[0]) ?? null;
   if (!target || target.isP) {
     placePortraitOverlay('combatTarget', null, 0, 0, 0, 0);
     return;
@@ -513,11 +525,13 @@ function drawCombatTargetCard() {
       if (ic) ctx.drawImage(ic, x + 7, y + 7, ps - 6, ps - 6);
     }
   }
-  corners('Red', x + 4, y + 4, ps, ps);
+  corners(target.side === 'e' ? 'Red' : 'White', x + 4, y + 4, ps, ps);
 
   const tx = x + 34;
   const title = isFoeUnit(ref) && ref.kind === 'tw' && ref.life ? `${ref.life.humanName} · 뒤틀림` : isFoeUnit(ref) && ref.life ? ref.life.humanName : target.name;
-  const hpTxt = isFoeUnit(ref) ? `HP ${Math.max(0, ref.hp)}/${ref.max}` : '전투 중';
+  const hpTxt = isFoeUnit(ref)
+    ? `HP ${Math.max(0, ref.hp)}/${ref.max}`
+    : `몸 ${Math.max(0, ref.body.몸통.hp)}/${ref.body.몸통.max} · 머 ${Math.max(0, ref.body.머리.hp)}/${ref.body.머리.max}`;
   const woundCount = isFoeUnit(ref) ? ref.wounds?.length ?? 0 : 0;
   text(clip(title, 7, W - 38), tx, y + 5, 7, GOLD);
   text(clip(woundCount ? `${hpTxt} · 부상 ${woundCount}` : hpTxt, 7, W - 38), tx, y + 14, 7, INK);

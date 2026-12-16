@@ -16,6 +16,9 @@ import { cheb } from '../map/path';
 import { I, tile } from '../map/map';
 import { LAKE } from '../map/tiles';
 import type { AttackMotion } from './effects';
+import { LIMB_HOOK, LIMB_SHOTS, SHOT_LIMBS } from '../battle/gear';
+import { LIMBS } from '../player/limbs';
+import { shotsLeft, wornArmLimb, wornShotLimb } from './limbArms';
 
 export interface Attack {
   motion?: AttackMotion;
@@ -31,6 +34,7 @@ export interface Attack {
   wash?: boolean; // 변환·기세 씻기 (힘 씻는 비누)
   ignore?: boolean; // 갑옷 무시
   push?: boolean; // 맞은 상대를 한 칸 밀어낸다
+  pull?: boolean; // 맞은 상대를 한 칸 끌어온다 (무거운 상대면 내가 끌려간다. 쇠갈고리 팔)
   area?: 'adjacent' | 'near2'; // 붙어 있는 적 모두 / 2칸 안 적 모두
   blast?: boolean; // 맞은 상대 둘레 한 칸의 적까지 함께 맞는다 (대포 의수)
   glow?: boolean; // 변환 빛이 난다 (기사)
@@ -39,7 +43,7 @@ export interface Attack {
   devote?: boolean; // 전신 헌신: 반경 2칸 모두(같은 편 포함), 쓴 자는 죽는다
   finisher?: boolean; // 팔 내리치기 (필살기)
   cut?: boolean; // 빛나는 부위 베기 (서툰 적이 변환 중인 부위를 자른다)
-  uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand' | 'cannon'; // 쓰면 줄어드는 것 (cannon: 쏜 뒤 포신을 식힌다, player/limbs.ts)
+  uses?: 'dew' | 'ndew' | 'wand' | 'charges' | 'soap' | 'rubberBand' | 'bolt' | 'cannon' | 'hook'; // 쓰면 줄어드는 것 (bolt·cannon: 팔 의수 탄과 내구도, 쏜 뒤 한 차례 장전 — combat/limbArms.ts)
 }
 
 /** 공격 말고 플레이어만 하는 행동 */
@@ -150,6 +154,7 @@ function npcAttacks(r: Npc): Attack[] {
 
 /** 주인공이 호수에서 헤엄치는 중인지 (물속에서는 활을 당기거나 돌을 주워 던지지 못한다) */
 const swimming = () => tile[I(P.x, P.y)] === LAKE;
+export const canShootBow = () => countItem(P.inv, 'bow') > 0 && !swimming();
 
 /** 성한(잃지도 굳지도 않은) 팔 수 */
 const freeArms = () => (['왼팔', '오른팔'] as const).filter((a) => !lostParts(P.body).includes(a) && !P.body.trans[a]).length;
@@ -190,7 +195,17 @@ function playerAttacks(): Attack[] {
     s.push({ n: '힘 조절', range: 1, dmg: [Math.max(1, 2 + Math.floor(ad / 2)), Math.max(2, 4 + Math.floor(ad / 2))], acc: 92, nonlethal: true, stun: 0.35 });
   }
   if (arms && !swimming()) s.push({ n: '돌 던지기', range: 3, dmg: [1, 3], acc: 80, motion: 'throw' });
-  if (arms && countItem(P.inv, 'bow') > 0 && !swimming()) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
+  if (arms && canShootBow()) s.push({ n: '활 쏘기', range: 4, dmg: [4, 6], acc: 88, motion: 'bow' });
+  // 팔 의수 (잃은 팔 자리에 낀 쇠뇌 팔·화포 팔): 탄이 있고 장전 중이 아닐 때. 물속에서는 시위도 화약도 젖는다
+  for (const kind of SHOT_LIMBS) {
+    const rule = LIMB_SHOTS[kind];
+    const left = shotsLeft(kind);
+    if (swimming() || !wornShotLimb(kind) || left <= 0 || (CB?.pc.limbCool?.[kind] ?? 0) > 0) continue;
+    const bolt = kind === 'crossbowArm';
+    s.push({ n: `${LIMBS[kind].name} (${left})`, range: rule.range, dmg: rule.dmg, acc: rule.acc, motion: bolt ? 'bolt' : 'cannon', blast: rule.blast, uses: bolt ? 'bolt' : 'cannon' });
+  }
+  // 쇠갈고리 팔: 두 칸 안의 적에 걸어 서로 붙는다 (탄은 없고 걸 때마다 닳는다)
+  if (!swimming() && wornArmLimb('hookArm')) s.push({ n: LIMBS.hookArm.name, range: LIMB_HOOK.range, dmg: LIMB_HOOK.dmg, acc: LIMB_HOOK.acc, pull: true, uses: 'hook' });
   // 빛나는 부위 베기: 붙어 있는 적이 서툴게 변환하는 중이면 (단검 명중 85 - 20. 전신 헌신은 벨 곳이 없다)
   if (arms && glowingNear().length) s.push({ n: '빛나는 부위 베기', range: 1, dmg: [2, 4], acc: 65, cut: true });
   // 굳혀 둔 팔: 빛 없이 둔기로 후려친다 (변환이 이미 끝난 팔이라 빛이 없다)
