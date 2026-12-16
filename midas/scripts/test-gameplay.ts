@@ -169,6 +169,7 @@ import { expeditionEvents } from '../src/game/village/expedition';
 import { OUTER_ZONES } from '../src/game/village/outerZones';
 import { canWorkNpc } from '../src/game/village/farmEconomy';
 import { stepCopingRelief, stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { CALM_AFTER_DEATH, CALM_BIG, paceOf, paced, QUIET_DAYS } from '../src/game/village/storyteller';
 import { ETCH_CAP, ETCH_GAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
@@ -14114,6 +14115,33 @@ function awaitWaitForMoveReset() {
   assert.ok(distressOf(by.thoughts, dayOf()) >= BREAK_DISTRESS, '다른 괴로움과 겹치면 무너질 수 있다');
   assert.equal(thoughtsAbout(by.thoughts!, a.id, dayOf()).sum, 0, '누구를 향한 원한도 아니다');
   for (const m of [kin, by]) m.thoughts = [];
+}
+
+// 86. 다음 단계 8 이야기꾼: 사망 직후·큰일이 몰린 날은 바깥 위협이 물러서고, 오래 잠잠하면 공급 위기가 한 번 더 굴린다(village/storyteller.ts).
+//     굴림은 그대로 하고 결과만 거르며, 새 상태는 없다
+{
+  G.chronicle = []; G.chronicleArchive = [];
+  const d = 20;
+  assert.equal(paceOf(d), 'quiet', '큰일 없이 오래 지나면 잠잠하다');
+  assert.equal(paceOf(QUIET_DAYS - 1), 'normal', '첫 주는 잠잠함으로 치지 않는다');
+  G.chronicle.push({ id: 9001, day: d - 1, kind: 'death', text: '죽음', who: [], houses: [] });
+  assert.equal(paceOf(d), 'calm', '사망 직후는 물러선다');
+  assert.equal(paced('dogs', true, d), false, '물러섬이면 들개가 오지 않는다');
+  assert.equal(paced('bandits', true, d), false);
+  assert.equal(paceOf(d - 1 + CALM_AFTER_DEATH), 'normal', '며칠 지나면 예전대로');
+  assert.equal(paced('dogs', true, d - 1 + CALM_AFTER_DEATH), true);
+  G.chronicle = [];
+  for (let i = 0; i < CALM_BIG; i++) G.chronicle.push({ id: 9100 + i, day: d, kind: 'rampage', text: '난동', who: [], houses: [] });
+  assert.equal(paceOf(d), 'calm', '큰일이 몰리면 물러선다');
+  G.chronicle.pop();
+  assert.equal(paceOf(d), 'normal', '조금 적으면 예전대로');
+  // 잠잠할 때: 굴림이 실패해도 공급 위기만 hash01로 한 번 더 (들개는 당기지 않는다)
+  G.chronicle = [];
+  const days = [...Array(40).keys()].map((i) => 100 + i);
+  const pushed = days.filter((dd) => paced('crisis', false, dd)).length;
+  assert.ok(pushed > 0 && pushed < days.length, `잠잠할 때 공급 위기는 일부 날만 당겨진다: ${pushed}/${days.length}`);
+  assert.ok(days.every((dd) => !paced('dogs', false, dd)), '들개는 당기지 않는다');
+  assert.deepEqual(days.map((dd) => paced('crisis', false, dd)), days.map((dd) => paced('crisis', false, dd)), '같은 날은 같은 답');
 }
 
 /** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */

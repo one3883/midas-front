@@ -35,6 +35,7 @@ import { stepNpcSocial } from './lifeStories';
 import { stepSecretGiving } from './quirks';
 import { stepCopingRelief, stepHomeBreakdowns, stepTradeEconomy } from './tradeEconomy';
 import { stepReconcile, stepRevenge, stepSettleDebts, stepSocialDrama } from './socialDrama';
+import { paced } from './storyteller';
 
 /** 시각에 맞춰 일어나는 마을 사건들. d = 며칠째, t = 그날 몇 분째 */
 export function timedEvents(d: number, t: number) {
@@ -134,7 +135,8 @@ export function timedEvents(d: number, t: number) {
   }
   // 22:00 들개
   // 썩는 시체가 있으면 냄새를 맡고 더 자주 내려온다 (map/corpses.ts)
-  if (t === 22 * 60 && (d === JDAY || chance(rottingCorpse() ? 0.8 : 0.4))) {
+  // 사망 직후나 큰일이 몰린 날은 물러선다 (village/storyteller.ts). 굴림은 그대로 하고 결과만 거른다
+  if (t === 22 * 60 && (d === JDAY || paced('dogs', chance(rottingCorpse() ? 0.8 : 0.4), d))) {
     spawnDogs();
     noteRecent({ kind: 'dogsNight' });
   }
@@ -273,7 +275,8 @@ function stepSupplyCrisis(d: number) {
       rumor('이제 물자 값이 좀 진정된다더라.');
     }
   }
-  if (!G.crisis && d >= 3 && d - G.lastCrisisDay >= 4 && chance(0.35)) {
+  // 물러섬이면 막고, 오래 잠잠하면 한 번 더 굴린다 (village/storyteller.ts)
+  if (!G.crisis && d >= 3 && d - G.lastCrisisDay >= 4 && paced('crisis', chance(0.35), d)) {
     const hasBandit = G.foes.some((f) => f.kind === 'bandit' || f.kind === 'wandbandit');
     if (hasBandit) {
       G.crisis = { kind: 'bandit', untilDay: d + 2, reason: '서쪽 길목 도적 떼 때문에 교역 물자가 막혔다', goods: ['tool', 'cloth', 'flour'] };
