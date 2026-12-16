@@ -15,7 +15,8 @@ import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
 import { awareOf } from './awareness';
-import { playerEntryText, roleNames } from './chronicleText';
+import { playerEntryText, relationBetween, roleNames } from './chronicleText';
+import { allChronicle, archiveShifted, chronicleById } from './chronicleStore';
 import { storyTitle, villageStories } from './stories';
 
 const MAX_ENTRIES = 240;
@@ -95,16 +96,20 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
   if (e.roles) entry.roles = { ...e.roles };
   if (e.place) entry.place = e.place;
   // 역할 이름은 기록할 때의 이름도 남긴다: 죽거나 떠나 지도에서 빠진 사람도 틀 문장에 이름이 들어간다
-  const snapshot = { ...(e.vars ?? {}), ...roleNames(e.roles) };
+  const snapshot: Record<string, string> = { ...(e.vars ?? {}), ...roleNames(e.roles) };
+  // 관계 빈칸: 기록하는 순간 행위자와 대상의 관계를 남긴다 (chronicleText.ts entryText가 볼 때 붙인다)
+  const rel = relationBetween(e.roles?.actor, e.roles?.target);
+  if (rel) snapshot.rel = rel;
   if (Object.keys(snapshot).length) entry.vars = snapshot;
   if (witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
-  if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
+  // 창에서 밀려나는 줄 가운데 큰일·잘못·이야기의 시작은 영구 기록으로 옮긴다 (village/chronicleStore.ts)
+  if (G.chronicle.length > MAX_ENTRIES) archiveShifted(G.chronicle.shift()!);
   if (!witnessed) hearFromHousehold(entry, householdTeller(who, houses));
   return entry;
 }
 
-const byId = (id: number | undefined) => (id === undefined ? undefined : G.chronicle.find((c) => c.id === id));
+const byId = chronicleById;
 
 /**
  * 같은 날(어느 집이든), 또는 같은 집에서 5일 안에 이 종류의 일이 이미 올랐는가.
@@ -211,7 +216,7 @@ export function chronicleLines(): string[] {
       lines: [`[${fmt(shown[0].entry.day)} ~ ${fmt(last.day)}] ${title}`, ...shown.map((s, k) => `${k === 0 ? '  ' : '  → '}${s.text}`)],
     });
   }
-  for (const c of G.chronicle) {
+  for (const c of allChronicle()) {
     if (inStory.has(c.id)) continue;
     const text = playerEntryText(c);
     if (text !== undefined) blocks.push({ last: c.id, lines: [`[${fmt(c.day)}] ${text}`] });
@@ -225,7 +230,8 @@ export function npcHistoryLines(n: Npc): string[] {
   const lines: string[] = [];
   for (const s of n.scars ?? []) lines.push(`[흉터] ${fmt(s.day)} ${J(s.part, '을', '를')} 잃었다${s.cause ? ` — ${s.cause}` : ''}`);
   // 주인공이 아는 만큼만 (village/chronicleText.ts playerEntryText)
-  const mine = G.chronicle.filter((c) => c.who.includes(n.id)).flatMap((c) => {
+  // 영구 기록에 남은 옛일도 함께 본다 (village/chronicleStore.ts)
+  const mine = allChronicle().filter((c) => c.who.includes(n.id)).flatMap((c) => {
     const text = playerEntryText(c);
     return text === undefined ? [] : [{ day: c.day, text }];
   }).slice(-6);

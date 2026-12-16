@@ -37,6 +37,8 @@ import { emitSlander, emitWitnessedRumor, rumor } from './rumor';
 import { activeSecrets, addSecretClue, privateParticipant, reportSecretToCaptain, secretHouseLabel } from './secrets';
 import { canContinueRepayment, deliverRepayment, planRepayment, stepPlayerRepayment } from './repay';
 import { rememberAcceptedGesture, rememberDebt, rememberTracedSlander, remorseStrength } from './debtMemory';
+import { chronicleById } from './chronicleStore';
+import { reopenOldWound } from './oldWounds';
 
 function addDramaTrauma(n: Npc, amount: number, d: number) {
   if (n.dramaTraumaDay !== d) {
@@ -57,6 +59,8 @@ function nonLethalHit(n: Npc, dmg: number) {
 
 function remember(n: Npc, target: Npc, kind: ThoughtKind, day: number, causeId?: number, strength = THOUGHT_VALUES[kind][0]) {
   n.thoughts = addThought(n.thoughts ?? [], { targetId: target.id, kind, strength, day, expires: day + THOUGHT_VALUES[kind][1], causeId });
+  // 기록에 남은 옛일이 함께 되살아난다 (village/oldWounds.ts). 비밀을 가진 사람은 새 기억으로 드러내지 않는다
+  if (!privateParticipant(n.id) && !privateParticipant(target.id)) reopenOldWound(n, { targetId: target.id, kind, day });
 }
 
 function recordBrawlInjury(n: Npc, opponent: Npc, brawlId: number, afraid: boolean) {
@@ -951,6 +955,7 @@ function canTargetPlayer(n: Npc): boolean {
 
 function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
   n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength: THOUGHT_VALUES[kind][0], day, expires: day + THOUGHT_VALUES[kind][1], causeId });
+  if (!privateParticipant(n.id)) reopenOldWound(n, { targetId: PLAYER_ID, kind, day });
 }
 
 /** 주인공에게 앙갚음: 주민끼리와 같은 규칙으로 뒤에서 험담하거나(주인공이 엿들을 수 있다) 찾아가 따진다. 주먹질까지는 가지 않는다 */
@@ -1040,7 +1045,7 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number, c: Confront) {
   });
   remember(a, b, 'revengeDone', d, revenge.id);
   if (revengeObserver.record) {
-    const source = G.chronicle.find((entry) => entry.id === causeId);
+    const source = chronicleById(causeId ?? undefined);
     revengeObserver.record({ kind: 'confront', actorId: a.id, targetId: b.id, causeId: causeId ?? undefined,
       fromKin: source?.kind === 'brawl' && !source.who.includes(a.id) });
   }

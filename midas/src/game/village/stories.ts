@@ -5,10 +5,10 @@
 
 import { fill } from '../core/korean';
 import { dayOf } from '../core/time';
-import { G } from '../core/state';
 import type { ChronicleEntry, Npc } from '../core/types';
 import { B } from '../map/map';
 import { entryText } from './chronicleText';
+import { allChronicle } from './chronicleStore';
 
 export type StoryKind = 'grudge' | 'hardship' | 'mystery' | 'other';
 
@@ -37,8 +37,8 @@ const GRUDGE = new Set(['brawl', 'feud', 'revenge', 'rampage', 'revengeStopped',
 const HARDSHIP = new Set(['hunger', 'noStone', 'stoneHand', 'armSold', 'theft', 'theftLoss', 'theftCaught', 'report']);
 const QUIET_DAYS = 7;
 
-/** 연대기 id → 줄 (연대기 창이 자주 부르므로 한 번에 만든다) */
-const indexOf = () => new Map(G.chronicle.map((c) => [c.id, c] as const));
+/** 연대기 id → 줄 (연대기 창이 자주 부르므로 한 번에 만든다). 영구 기록도 함께 본다 */
+const indexOf = () => new Map(allChronicle().map((c) => [c.id, c] as const));
 
 /** 이 줄이 속한 이야기의 첫 줄 (원인을 끝까지 거슬러 오른다. 밀려난 원인 앞에서 멈춘다) */
 function rootOf(e: ChronicleEntry, index: ReadonlyMap<number, ChronicleEntry>): ChronicleEntry {
@@ -71,7 +71,7 @@ function endedOf(kind: StoryKind, entries: readonly ChronicleEntry[], day: numbe
 export function villageStories(day = dayOf()): Story[] {
   const groups = new Map<number, ChronicleEntry[]>();
   const index = indexOf();
-  for (const e of G.chronicle) {
+  for (const e of allChronicle()) {
     const root = rootOf(e, index);
     const list = groups.get(root.id);
     if (list) list.push(e);
@@ -90,7 +90,7 @@ export function villageStories(day = dayOf()): Story[] {
 export function storyOf(e: ChronicleEntry, day = dayOf()): Story | undefined {
   const index = indexOf();
   const rootId = rootOf(e, index).id;
-  const entries = G.chronicle.filter((c) => rootOf(c, index).id === rootId);
+  const entries = allChronicle().filter((c) => rootOf(c, index).id === rootId);
   if (entries.length < 2) return undefined;
   const kind = kindOf(entries);
   return { id: rootId, kind, entries, ended: endedOf(kind, entries, day) };

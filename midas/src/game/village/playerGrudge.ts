@@ -11,6 +11,7 @@ import type { Npc, ThoughtKind } from '../core/types';
 import { P, pMonster } from '../player/player';
 import { family } from '../units/people';
 import { addThought, PLAYER_ID, THOUGHT_VALUES } from '../units/thoughts';
+import { reopenOldWound } from './oldWounds';
 
 /** 뒤틀린 모습이면 마을 사람은 그게 주인공인 줄 모른다. 주인공 집 식구는 제 식구를 원수로 삼지 않는다 */
 const knowsPlayer = (n: Npc) => !pMonster() && G.npcs.includes(n) && n.home !== P.home && !n.outsider;
@@ -18,6 +19,7 @@ const knowsPlayer = (n: Npc) => !pMonster() && G.npcs.includes(n) && n.home !== 
 function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {
   const [strength, days] = THOUGHT_VALUES[kind];
   n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind, strength, day, expires: day + days, causeId });
+  reopenOldWound(n, { targetId: PLAYER_ID, kind, day }); // 기록에 남은 옛일이 함께 되살아난다 (village/oldWounds.ts)
 }
 
 /** 당한 사람은 kind로, 같은 집 식구는 kinKind로 기억한다. 한 사람이 둘 다 해당하면 당한 쪽만 남긴다 */

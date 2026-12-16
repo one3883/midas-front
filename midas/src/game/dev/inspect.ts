@@ -12,6 +12,7 @@ import { PLAYER_ID, thoughtStrength, thoughtsAbout } from '../units/thoughts';
 import { houseName } from '../village/economy';
 import { REPAY_THRESHOLD } from '../village/repay';
 import { APOLOGY_THRESHOLD, REFUSE_APOLOGY, REVENGE_FEAR, REVENGE_THRESHOLD } from '../village/socialDrama';
+import { chronicleById } from '../village/chronicleStore';
 
 const r = (v: number) => Math.round(v);
 const nameOf = (id: number) => (id === PLAYER_ID ? `주인공(${P.name || '너'})` : G.npcs.find((m) => m.id === id)?.name ?? `#${id}(없음)`);
@@ -27,7 +28,7 @@ export function knownMark(e: ChronicleEntry): string {
 const entryLine = (e: ChronicleEntry) => `#${e.id} ${e.day}일 [${e.kind}·${knownMark(e)}]${e.causeId !== undefined ? ` ←#${e.causeId}` : ''} ${e.text}`;
 
 function thoughtLine(t: Thought, day: number): string {
-  const cause = t.causeId === undefined ? undefined : G.chronicle.find((e) => e.id === t.causeId);
+  const cause = chronicleById(t.causeId);
   const src = t.causeId === undefined ? '' : cause ? ` ←#${cause.id} ${cause.text.slice(0, 24)}` : ` ←#${t.causeId}(밀려남)`;
   return `  ${t.kind} → ${nameOf(t.targetId)}: ${r(thoughtStrength(t, day))} (처음 ${t.strength}, ${t.expires - day}일 남음)${src}`;
 }
@@ -87,11 +88,11 @@ export function inspectChronicle(limit = 60): string[] {
 /** 연대기 줄 하나에서 원인 쪽으로 사슬을 따라간다 */
 export function inspectChain(id: number): string[] {
   const out: string[] = [];
-  let e = G.chronicle.find((x) => x.id === id);
+  let e = chronicleById(id);
   for (let guard = 0; e && guard < 20; guard++) {
     out.push(entryLine(e));
     const causeId = e.causeId;
-    e = causeId === undefined ? undefined : G.chronicle.find((x) => x.id === causeId);
+    e = chronicleById(causeId);
   }
   return out;
 }

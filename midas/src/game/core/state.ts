@@ -111,6 +111,7 @@ export const G = {
   outerGathered: {} as Record<string, number>, // 바깥 지대별 주인공이 마지막으로 재료를 뒤진 날 (village/outerZones.ts)
   chronicle: [] as ChronicleEntry[], // 마을 연대기: 원인 → 결과 사슬 (village/chronicle.ts)
   nextChronicleId: 1,
+  chronicleArchive: [] as ChronicleEntry[], // 영구 기록: 240줄 창에서 밀려난 큰일 (village/chronicleStore.ts). 옛 저장에는 없다
   secrets: [] as VillageSecret[], // 4번: 마을 내 비밀 은닉 · 여관 소문 수사 사건
   nextSecretId: 1,
   rumorFeed: [] as VillageRumor[], // 1단계 창발: 목격자 기반 소문 전파 & 왜곡 저장소

@@ -19,6 +19,7 @@ import { awareOf } from './awareness';
 import { pendingTheftLoss } from './chronicle';
 import { storyTell } from './stories';
 import { privateParticipant } from './secrets';
+import { chronicleById } from './chronicleStore';
 
 export interface Rumor {
   t: string;
@@ -53,7 +54,7 @@ export function globalRumorSelection(r: Rumor): RumorSelection {
 export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 'name'>, overheardTo?: Pick<Npc, 'name'>) {
   const markChronicle = (chronicleId: number | undefined) => {
     if (chronicleId === undefined) return;
-    const cause = G.chronicle.find((record) => record.id === chronicleId);
+    const cause = chronicleById(chronicleId);
     if (cause) cause.playerHeard ??= n ? { day: dayOf(), from: n.id } : { day: dayOf() };
   };
   markChronicle(selection.alsoHeard?.id);
@@ -320,7 +321,7 @@ function gossipOf(e: ChronicleEntry, d: number, teller?: Npc): RumorSelection {
   const when = d === e.day ? '오늘' : d - e.day === 1 ? '어제' : '며칠 전';
   const told = storyTell(e, when, d, teller);
   if (told) return { text: told.text, chronicle: e, alsoHeard: told.first };
-  const cause = e.causeId !== undefined ? G.chronicle.find((c) => c.id === e.causeId) : undefined;
+  const cause = chronicleById(e.causeId);
   const text = cause ? `${when} 일 들었어? ${e.text} 그 앞에 ${cause.text.replace(/다\.$/, '던')} 일이 있었다잖아.` : `${when} 일 들었어? ${e.text}`;
   return { text, chronicle: e };
 }

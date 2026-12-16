@@ -13,6 +13,7 @@ import { griefText } from './coping';
 import { hasBandage } from './body';
 import { activeSpeech } from './speech';
 import { PLAYER_ID, strongestThought } from './thoughts';
+import { chronicleById } from '../village/chronicleStore';
 
 export interface Mood {
   word: string; // 한 단어: 언짢다, 겁에 질렸다 …
@@ -55,10 +56,11 @@ const knownEvent = (entry: ChronicleEntry) => !!(entry.playerHeard || entry.play
 
 function thoughtSource(thought: Thought): ChronicleEntry | undefined {
   if (thought.causeId === undefined) return;
-  const entry = G.chronicle.find((event) => event.id === thought.causeId);
+  const entry = chronicleById(thought.causeId);
   if (entry?.kind !== 'injury') return entry;
   // 다친 사실만 들으면 상대는 모른다. 상대까지 적힌 몸싸움 기록으로 확인한다.
-  return G.chronicle.find((event) => event.id === entry.causeId && event.kind === 'brawl');
+  const cause = chronicleById(entry.causeId);
+  return cause?.kind === 'brawl' ? cause : undefined;
 }
 
 /**
@@ -104,7 +106,7 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
     const { kind, causeId, otherId } = n.dramaState;
     const d = DRAMA_MOOD[kind];
     if (causeId === undefined && kind !== 'brawl') return { word: d.word, why: d.why(nameOf(otherId)) };
-    const entry = G.chronicle.find((event) => event.id === causeId);
+    const entry = chronicleById(causeId);
     if (privateParticipant(n.id) || privateParticipant(otherId) || (entry && !publicParticipants(entry))) return { word: d.word };
     return { word: d.word, why: d.why(entry && knownEvent(entry) ? nameOf(otherId) : '누군가') };
   }

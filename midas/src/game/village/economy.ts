@@ -46,6 +46,7 @@ import { leaveAftermath, reportDisturbance } from './disturbance';
 import { CROPS } from '../map/crops';
 import { awareOf } from './awareness';
 import { transferMoney } from './tradeEconomy';
+import { reopenOldWound } from './oldWounds';
 
 export const INJURY_FEE = 2;
 
@@ -436,6 +437,7 @@ function catchThief(n: Npc, v: Building | undefined) {
       if (privateParticipant(n.id) || privateParticipant(victim.id)) continue;
       const [robbed, days] = THOUGHT_VALUES.robbed;
       victim.thoughts = addThought(victim.thoughts ?? [], { targetId: n.id, kind: 'robbed', strength: robbed, day: caught.day, expires: caught.day + days, causeId: caught.id });
+      reopenOldWound(victim, { targetId: n.id, kind: 'robbed', day: caught.day });
     }
   }
   rumor(`${J(n.name, '이', '가')} 도둑질하다 잡혔대.`, homeIdx, caught.id);

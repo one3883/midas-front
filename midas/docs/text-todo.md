@@ -156,6 +156,7 @@
 - 치료비 대납 뒤 주민 대답 `player/actions.ts sponsorInjury()`: `'“치료비까지 내 주다니… 이 빚은 잊지 않을게. 얼른 추스르고 일터로 돌아가야지.”'`
 - 치료비 대납 기억 `player/actions.ts sponsorInjury()`: `` `몸싸움으로 다쳐 일손을 놓았을 때 ${J(P.name, '이', '가')} 치료비를 대신 내 주었다.` ``
 - 부상 치료비 대납 연대기 `player/actions.ts sponsorInjury()`: `` `${J(P.name, '이', '가')} 몸싸움에서 다친 ${n.name}의 치료비를 대신 치렀다.` ``
+- 관계 빈칸 `village/chronicleText.ts RELATION_WORDS`(관계 빈칸, 2026-12-16): 연대기 줄에서 대상 이름 앞에 붙는 관계 말 4개. 행위자 쪽에서 본 관계이고, 바로 뒤에 이름이 온다("○○와 [말] △△ 사이에 몸싸움이 났다", "○○가 묵은 원한으로 [말] △△를 찾아갔다", "[말] △△ 쪽에서 받아들였다"). ① 한 집 식구(지금 "제 식구") ② 연인("제 연인") ③ 원수("원수") ④ 친구("오랜 벗"). 행위자가 주인공일 때도 같은 말을 쓰므로 "제"가 어색하지 않은 말이면 좋다.
 - 강꾼이 된 연대기 `village/economy.ts finishTransform` `stoneHand`: "{name}이 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다." (사용자 요청으로 Claude가 직접 씀)
 - 팔을 판 연대기 `village/economy.ts finishTransform` `armSold`: "{name}이 식구를 먹이려고 {재질}로 굳힌 왼팔을 잘라 40닢에 팔았다." (사용자 요청으로 Claude가 직접 씀)
 - 대치 전투 적 무리 화면 낱말 `battle/view.ts renderFoe()`:

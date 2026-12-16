@@ -132,9 +132,11 @@ import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSoc
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
-import { CHRONICLE_TEMPLATES, entryText, playerEntryText } from '../src/game/village/chronicleText';
+import { CHRONICLE_TEMPLATES, entryText, playerEntryText, RELATION_WORDS, relationBetween } from '../src/game/village/chronicleText';
 import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/village/stories';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { chronicleById } from '../src/game/village/chronicleStore';
+import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
@@ -150,7 +152,7 @@ import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
-import { FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
+import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { claraParentsTurn } from '../src/game/prologue/claraParents';
 import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
@@ -5554,6 +5556,7 @@ function awaitWaitForMoveReset() {
   };
   G.clues = [];
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [];
   rumors.length = 0;
   const distorted = emitWitnessedRumor({
@@ -7925,6 +7928,7 @@ function awaitWaitForMoveReset() {
   assert.equal(deathFeed.houseIdx, deathHouse, '피드에도 같은 가구를 남긴다');
 
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [deathFeed];
   rumors.splice(0, rumors.length, deathRumor);
   const kinSpeaker = { ...otherLoaded, home: B[deathHouse] };
@@ -12296,6 +12300,8 @@ function awaitWaitForMoveReset() {
     G.rumorFeed = [];
     rumors.length = 0;
     G.chronicle = [];
+    G.chronicleArchive = [];
+  G.chronicleArchive = [];
     twistNpc(victim, reason);
     const latestRumor = rumors.at(-1)!;
     const latestFeed = G.rumorFeed.at(-1)!;
@@ -13665,7 +13671,10 @@ function awaitWaitForMoveReset() {
   initVillage();
   P.gone = false;
   G.chronicle = [];
-  const [a, b, m] = G.npcs.filter((n) => n.home !== P.home && n.life).slice(0, 3);
+  G.chronicleArchive = [];
+  // 서로 다른 집 사람끼리: 식구 사이면 관계 빈칸(테스트 81)이 붙어 예전 문장과 달라진다
+  const [a, b, m] = G.npcs.filter((n) => n.home !== P.home && n.life)
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 3);
   const mk = (tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, place?: string) => {
     const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, id === PLAYER_ID ? P.name : G.npcs.find((n) => n.id === id)!.name]));
     const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, place });
@@ -13737,6 +13746,7 @@ function awaitWaitForMoveReset() {
   initVillage();
   P.gone = false;
   G.chronicle = [];
+  G.chronicleArchive = [];
   G.rumorFeed = [];
   const [a, b, m, teller] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
     .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 4);
@@ -13784,6 +13794,130 @@ function awaitWaitForMoveReset() {
   peace.playerWitnessed = true;
   const one = chronicleLines();
   assert.ok(!one.some((l) => l.includes('사이의 원한')) && one.some((l) => l.includes(peace.text)), one.join('|'));
+}
+
+// 79. 영구 기록과 기록이 다시 원인이 되기(다음 단계 5): 240줄 창에서 밀려난 큰일·잘못·이야기의 시작은 보관소에 남고,
+//     새로 서운한 일을 겪으면 기록에 남은 옛일이 묵은 앙금으로 되살아난다 (village/chronicleStore.ts, village/oldWounds.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  const [a, b, c] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 3);
+  const day = dayOf();
+  const brawl = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: a.id, target: b.id }, place: '장터', text: `장터에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`, who: [a.id, b.id], causeId: null, witnessed: true });
+  const small = addChronicle({ kind: 'other', text: '작은 일', who: [], causeId: null });
+  const root = addChronicle({ kind: 'hunger', text: '굶주림 시작', who: [], causeId: null });
+  const child = addChronicle({ kind: 'aid', text: '도움', who: [], causeId: root.id });
+  for (let k = 0; k < 240; k++) addChronicle({ kind: 'other', text: `채우는 줄 ${k}`, who: [], causeId: null });
+  // ① 밀려남: 몸싸움(잘못을 남긴 일)과 창 안 줄의 원인은 보관소에 남고, 작은 일은 사라진다
+  assert.equal(G.chronicle.length, 240);
+  assert.ok(!G.chronicle.includes(brawl) && !G.chronicle.includes(root));
+  assert.equal(chronicleById(brawl.id), brawl);
+  assert.equal(chronicleById(small.id), undefined, '작은 일은 보관하지 않는다');
+  if (G.chronicle.includes(child)) assert.equal(chronicleById(root.id), root, '창 안 줄의 원인은 남는다');
+  // ② 기록이 다시 원인이 된다: 기억이 사라졌을 만큼 오래된 몸싸움이 새 서운함에 얹힌다
+  brawl.day = day - 20;
+  b.thoughts = addThought([], { targetId: a.id, kind: 'refused', strength: THOUGHT_VALUES.refused[0], day, expires: day + THOUGHT_VALUES.refused[1] });
+  assert.ok(thoughtsAbout(b.thoughts, a.id, day).sum > REVENGE_THRESHOLD, '거절 하나로는 앙갚음 문턱에 못 미친다');
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day });
+  const revived = b.thoughts.find((t) => t.kind === 'oldGrudge');
+  assert.ok(revived && revived.causeId === brawl.id && revived.targetId === a.id, JSON.stringify(b.thoughts));
+  assert.equal(revived.strength, THOUGHT_VALUES.oldGrudge[0] * REOPEN_SCALE);
+  assert.ok(thoughtsAbout(b.thoughts, a.id, day).sum <= REVENGE_THRESHOLD, '옛일과 겹치면 문턱을 넘는다');
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day });
+  assert.equal(b.thoughts.filter((t) => t.kind === 'oldGrudge').length, 1, '같은 옛일은 앙금이 남아 있는 동안 다시 얹히지 않는다');
+  // 고마운 기억은 옛일을 들추지 않는다. 몸싸움은 서로에게 잘못이다. 상관없는 사람에게는 없다
+  const c0 = c.thoughts?.length ?? 0;
+  reopenOldWound(c, { targetId: a.id, kind: 'brawl', day });
+  assert.equal(c.thoughts?.length ?? 0, c0);
+  assert.equal(oldWrongBy(a, b.id, day), brawl);
+  a.thoughts = [];
+  reopenOldWound(a, { targetId: b.id, kind: 'helped', day });
+  assert.equal(a.thoughts.length, 0);
+  // 아직 기억에 남을 만큼 가까운 일은 다시 읽지 않는다
+  brawl.day = day - 5;
+  assert.equal(oldWrongBy(a, b.id, day), undefined);
+  brawl.day = day - 20;
+  // ③ 둘이 풀었다는 기록이 그 뒤에 있으면 옛일은 다시 들춰지지 않는다
+  addChronicle({ kind: 'reconcile', tpl: 'reconcile', roles: { actor: b.id, target: a.id, mediator: c.id }, text: '화해', who: [a.id, b.id, c.id], causeId: null });
+  assert.equal(oldWrongBy(b, a.id, day), undefined);
+  // ④ 연대기 창·인물 내력은 보관소의 아는 일도 보인다
+  assert.ok(chronicleLines().some((l) => l.includes(brawl.text)), '본 옛 몸싸움은 연대기 창에 남는다');
+  assert.ok(npcHistoryLines(a).some((l) => l.includes(brawl.text)));
+}
+
+// 80. 프롤로그 4장 밤 추격의 싸움(경비병·아버지)은 지도 전투가 아니라 대치 전투로 넘어가고,
+//     곁의 친구(클라라)는 2번 칸 동료로 예전 여주인공 그림을 쓴다 (prologue/ch4.ts scuffle, battle/view.ts allyCast 'heroine')
+{
+  seedEvents(412);
+  initVillage();
+  setupPrologue();
+  G.foes = [];
+  P.story = 'ch4chase';
+  const f = friendOf()!;
+  f.follow = true;
+  [f.x, f.y] = [P.x + 1, P.y];
+  const g = G.npcs.find((n) => n.job === '경비병')!;
+  g.bribed = false;
+  const cap: { opts?: DuelOptions; done?: (b: DuelBattle) => void; extra?: { allyCast?: string } } = {};
+  setDuelView((o, _w, done, extra) => Object.assign(cap, { opts: o, done, extra }) && { destroy() {} });
+  assert.ok(chaseTalk(g));
+  dialogKey('1'); // 도와 달라고 한다
+  for (let i = 0; i < 20 && dialogOpen() && frontChoiceLabels()[0] !== '맞선다'; i++) dialogKey('Enter');
+  dialogKey('1'); // 맞선다
+  assert.equal(CB, null, '추격 싸움은 지도 전투가 아니어야 함');
+  assert.ok(duelOpen() && G.paused, '대치 전투 화면이 열려야 함');
+  assert.equal(cap.opts?.fighter, 'alleyYouth', '아무것도 들지 않은 주인공');
+  assert.equal(cap.opts?.noParley, true);
+  assert.equal(cap.opts?.allyName, who(f), '친구가 동료로 선다');
+  assert.equal(cap.extra?.allyCast, 'heroine', '친구는 여주인공 그림');
+  const hp0 = P.body['몸통'].hp;
+  const b = newBattle(cap.opts!);
+  b.over = 'lose';
+  cap.done!(b);
+  setDuelView(null);
+  assert.ok(!duelOpen() && !G.paused, '돌아가면 세계가 다시 돈다');
+  assert.equal(P.body['몸통'].hp, hp0, '대본 싸움은 몸에 흔적을 남기지 않는다');
+  assert.equal(P.gone, false, '쓰러져도 죽지 않는다');
+  assert.equal(g.attitude, '경계');
+  P.story = 'free';
+}
+
+// 81. 관계 빈칸: 연대기 줄은 기록하는 순간 두 사람의 관계를 남기고, 볼 때 대상 이름 앞에 관계 말을 붙인다 (village/chronicleText.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.chronicleArchive = [];
+  const home = G.npcs.find((n) => n.home !== P.home && n.life && n.job !== '아이' &&
+    G.npcs.filter((m) => m.home === n.home && m.life && m.job !== '아이').length >= 2)!.home;
+  const [k1, k2] = G.npcs.filter((n) => n.home === home && n.life && n.job !== '아이');
+  const brawlOf = (a: Npc, b: Npc) => addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: a.id, target: b.id }, place: '장터',
+    text: `장터에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`, who: [a.id, b.id], causeId: null, witnessed: true });
+  // ① 한 집 식구 사이의 일
+  const kinFight = brawlOf(k1, k2);
+  assert.equal(kinFight.vars?.rel, 'kin');
+  assert.equal(entryText(kinFight), `장터에서 ${J(k1.name, '과', '와')} ${RELATION_WORDS.kin} ${k2.name} 사이에 몸싸움이 났다.`);
+  assert.equal(entryText(kinFight, { plain: true }), kinFight.text, '관계 말을 빼면 그때 문장 그대로');
+  // ② 연인 끈, 그리고 관계는 기록할 때 것으로 남는다
+  const other = G.npcs.find((n) => n.home !== home && n.home !== P.home && n.life && n.job !== '아이')!;
+  k1.life!.ties.push({ targetId: other.id, name: other.name, kind: '연인' });
+  const loverFight = brawlOf(k1, other);
+  assert.equal(loverFight.vars?.rel, 'lover');
+  k1.life!.ties = k1.life!.ties.filter((t) => t.targetId !== other.id);
+  assert.equal(relationBetween(k1.id, other.id), undefined);
+  assert.ok(entryText(loverFight).includes(`${RELATION_WORDS.lover} ${other.name}`), '끈이 끊겨도 옛 줄은 그때 관계로 읽힌다');
+  // ③ 남이면 붙지 않는다. 대상 빈칸이 없는 틀에도 붙지 않는다
+  const stranger = G.npcs.find((n) => n.home !== home && n.home !== other.home && n.home !== P.home && n.life && n.job !== '아이' &&
+    relationBetween(other.id, n.id) === undefined)!;
+  const plainFight = brawlOf(other, stranger);
+  assert.equal(plainFight.vars?.rel, undefined);
+  assert.equal(entryText(plainFight), plainFight.text);
+  // ④ 주인공과 한 집 식구가 주인공을 찾아가면 주인공 쪽 식구로 읽힌다
+  const kid = G.npcs.find((n) => n.home === P.home && n.life && n.job !== '아이');
+  if (kid) assert.equal(relationBetween(kid.id, PLAYER_ID), 'kin');
 }
 
 console.log('TEST SUITE PASSED:', {

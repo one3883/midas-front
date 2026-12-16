@@ -6,8 +6,8 @@
 
 import { fill } from '../core/korean';
 import { G } from '../core/state';
-import type { ChronicleEntry } from '../core/types';
-import { B } from '../map/map';
+import type { ChronicleEntry, Npc } from '../core/types';
+import { B, parentsH } from '../map/map';
 import { P } from '../player/player';
 import { observing } from '../ui/observe';
 import { PLAYER_ID } from '../units/thoughts';
@@ -81,11 +81,51 @@ export function roleNames(roles: ChronicleEntry['roles']): Record<string, string
   return out;
 }
 
+// ───────── 관계 빈칸 ─────────
+// 같은 사건 자료에서 두 사람의 관계를 거꾸로 찾아 말을 붙인다: "○○와 제 식구 △△ 사이에 몸싸움이 났다".
+// 관계는 기록하는 순간의 것을 vars.rel에 남긴다(나중에 화해하거나 이사해도 옛 줄은 그때의 관계로 읽힌다).
+// 비극을 짜 넣는 것이 아니라 볼 때 붙이는 말이다. 난수를 쓰지 않는다.
+
+export type ChronicleRelation = 'kin' | 'lover' | 'foe' | 'friend';
+/** 대상({target}) 이름 앞에 붙는 말. 행위자({actor}) 쪽에서 본 관계다 ([임시], docs/text-todo.md) */
+export const RELATION_WORDS: Record<ChronicleRelation, string> = {
+  kin: '[임시] 제 식구',
+  lover: '[임시] 제 연인',
+  foe: '[임시] 원수',
+  friend: '[임시] 오랜 벗',
+};
+const TIE_RELATION: Partial<Record<string, ChronicleRelation>> = { 가족: 'kin', 연인: 'lover', 원수: 'foe', 친구: 'friend' };
+const RELATION_RANK: readonly ChronicleRelation[] = ['kin', 'lover', 'foe', 'friend'];
+
+const npcOf = (id: number) => G.npcs.find((n) => n.id === id);
+/** 주인공의 식구: 한 집에 사는 사람과, 따로 나가 사는 부모(부모님 집) */
+const playerKin = (n: Npc) => (!!P.home && n.home === P.home) || (parentsH.name === '부모님 집' && n.home === parentsH);
+
+/** 두 사람(행위자 → 대상)의 관계. 식구 > 연인 > 원수 > 벗. 없으면 undefined */
+export function relationBetween(actorId: number | undefined, targetId: number | undefined): ChronicleRelation | undefined {
+  if (actorId === undefined || targetId === undefined || actorId === targetId) return undefined;
+  const found = new Set<ChronicleRelation>();
+  if (actorId === PLAYER_ID || targetId === PLAYER_ID) {
+    const n = npcOf(actorId === PLAYER_ID ? targetId : actorId);
+    if (!n) return undefined;
+    if (playerKin(n)) found.add('kin');
+    for (const tie of n.life?.ties ?? []) if (tie.targetId === PLAYER_ID && TIE_RELATION[tie.kind]) found.add(TIE_RELATION[tie.kind]!);
+  } else {
+    const a = npcOf(actorId);
+    const b = npcOf(targetId);
+    if (!a || !b) return undefined;
+    if (a.home && a.home === b.home) found.add('kin');
+    for (const tie of a.life?.ties ?? []) if (tie.targetId === targetId && TIE_RELATION[tie.kind]) found.add(TIE_RELATION[tie.kind]!);
+  }
+  return RELATION_RANK.find((r) => found.has(r));
+}
+
 /**
  * 이름이 보이는 문장. 사람 이름은 지금 이름 → 기록할 때 이름 순으로 찾고, 틀이 없거나 빈칸을 못 채우면 남겨 둔 text.
  * (첫 판의 줄은 vars 없이 roles만 있으므로 지금 이름으로 채운다)
+ * 기록할 때 관계(vars.rel)가 있으면 대상 이름 앞에 관계 말을 붙인다. plain이면 붙이지 않는다(그때 문장과 비교할 때).
  */
-export function entryText(e: ChronicleEntry): string {
+export function entryText(e: ChronicleEntry, opts: { plain?: boolean } = {}): string {
   const tpl = e.tpl && CHRONICLE_TEMPLATES[e.tpl]?.[0];
   if (!tpl) return e.text;
   const vars: Record<string, string | undefined> = { ...e.vars, place: e.place };
@@ -95,6 +135,8 @@ export function entryText(e: ChronicleEntry): string {
     vars[role] = name;
   }
   for (const [, key] of tpl.matchAll(/\{(\w+)/g)) if (vars[key] === undefined) return e.text;
+  const rel = e.vars?.rel as ChronicleRelation | undefined;
+  if (!opts.plain && rel && RELATION_WORDS[rel] && tpl.includes('{target')) vars.target = `${RELATION_WORDS[rel]} ${vars.target}`;
   return fill(tpl, vars);
 }
 

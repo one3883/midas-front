@@ -77,6 +77,8 @@ export interface DuelScript {
   noWriteBack?: boolean;
   foeCast?: string;
   packCasts?: (string | undefined)[];
+  /** 동료 그림을 정해 둘 때 (cast.json id 또는 'heroine' 예전 여주인공 그림). 없으면 직업에 맞는 출연진 */
+  allyCast?: string;
   personFoe?: PersonFoeOptions;
   personPack?: PersonFoeOptions[];
   onEnd?: (res: CombatResult, b: Battle) => void;
@@ -466,7 +468,7 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     battle.allyName = who(ally);
     battle.allyBody = toBattleBody(ally.body);
     battle.allyStamina = 70;
-    allyCast = castFor(key, ally.gender ?? 'M', ally.id)?.id;
+    allyCast = script?.allyCast ?? castFor(key, ally.gender ?? 'M', ally.id)?.id;
   }
   const foeCast = script?.foeCast ?? (foeNpc ? npcCastId(foeNpc) : undefined);
   const packCasts = script?.packCasts ?? (pack.length ? pack.map((u) => (!isFoeUnit(u) ? npcCastId(u) : undefined)) : undefined);

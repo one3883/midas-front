@@ -32,6 +32,7 @@ import { chatterSummary, pickChatter, type ChatterTopic } from './chatter';
 import { villageTopics } from './recent';
 import { hasRemorseSince, rememberDebt, remorseStrength } from './debtMemory';
 import { privateParticipant } from './secrets';
+import { reopenOldWound } from './oldWounds';
 
 const MAX_EVENTS = 24;
 
@@ -658,7 +659,10 @@ export function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {
       // 굶던 날 거절당한 일은 약한 원한으로 남는다. 혼자로는 앙갚음 문턱(-22)에 못 미치고, 다른 일과 겹칠 때 무게가 된다.
       // 연대기 줄이 없는 일이라 원인(causeId)은 두지 않는다. 난수를 쓰지 않는다
       const [refused, days] = THOUGHT_VALUES.refused;
-      if (!privateParticipant(a.id) && !privateParticipant(b.id)) b.thoughts = addThought(b.thoughts ?? [], { targetId: a.id, kind: 'refused', strength: refused, day, expires: day + days });
+      if (!privateParticipant(a.id) && !privateParticipant(b.id)) {
+        b.thoughts = addThought(b.thoughts ?? [], { targetId: a.id, kind: 'refused', strength: refused, day, expires: day + days });
+        reopenOldWound(b, { targetId: a.id, kind: 'refused', day }); // 예전에 당한 일이 기록에 있으면 함께 되살아난다
+      }
       showEncounter(b, a, place, 'refusal');
       return true;
     }

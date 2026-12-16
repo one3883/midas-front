@@ -20,6 +20,7 @@ import { revengeObserver } from '../src/game/village/socialDrama';
 import { repayObserver } from '../src/game/village/repay';
 import { gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts';
 import { debtMemoryObserver } from '../src/game/village/debtMemory';
+import { oldWoundObserver } from '../src/game/village/oldWounds';
 import { measureChains } from './sim-chains.mjs';
 import { attitudeOf, canSee } from '../src/game/units/awareness';
 import { inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
@@ -40,6 +41,13 @@ const gratitudeStats = { combat: 0, siding: 0, rumor: 0, mediation: 0, aid: 0 };
 if (mode === 'report' && chainFile) gratitudeObserver.record = (kind) => { gratitudeStats[kind]++; };
 const debtSources: Partial<Record<Parameters<NonNullable<typeof debtMemoryObserver.record>>[0], number>> = {};
 if (mode === 'report' && chainFile) debtMemoryObserver.record = (source) => { debtSources[source] = (debtSources[source] ?? 0) + 1; };
+/** 기록이 다시 원인이 된 횟수 (village/oldWounds.ts): 되살아난 묵은 앙금, 옛일과 지금 사이의 날 수 */
+const oldWounds = { count: 0, gapDays: 0 };
+if (mode === 'report') oldWoundObserver.record = (_v, _d, recordId) => {
+  oldWounds.count++;
+  const old = [...(G.chronicleArchive ?? []), ...G.chronicle].find((e) => e.id === recordId);
+  if (old) oldWounds.gapDays += dayOf() - old.day;
+};
 seedEvents(seed);
 initVillage();
 const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) => {
@@ -118,9 +126,9 @@ if (mode === 'report') {
   const longest = G.chronicle.map(chainOf).sort((x, y) => y.length - x.length)[0] ?? [];
   // 사건 구조화 확인: 틀로 만든 문장이 그때 남긴 문장과 같아야 한다 (village/chronicleText.ts). 다르면 틀이나 호출부가 어긋난 것이다
   const templated = G.chronicle.filter((e) => e.tpl);
-  const tplMismatch = templated.filter((e) => entryText(e) !== e.text).map((e) => `${e.tpl}: ${e.text} ≠ ${entryText(e)}`);
+  const tplMismatch = templated.filter((e) => entryText(e, { plain: true }) !== e.text).map((e) => `${e.tpl}: ${e.text} ≠ ${entryText(e, { plain: true })}`);
   const untemplated = [...new Set(G.chronicle.filter((e) => !e.tpl).map((e) => e.kind))];
-  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
+  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, related: G.chronicle.reduce<Record<string, number>>((m, e) => (e.vars?.rel ? { ...m, [e.vars.rel]: (m[e.vars.rel] ?? 0) + 1 } : m), {}), archived: G.chronicleArchive?.length ?? 0, oldWounds, tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
