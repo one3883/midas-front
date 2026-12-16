@@ -15,7 +15,7 @@ import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
 import { awareOf } from './awareness';
-import { playerEntryText } from './chronicleText';
+import { playerEntryText, roleNames } from './chronicleText';
 
 const MAX_ENTRIES = 240;
 /** 며칠 안의 일까지 원인으로 잇는가 */
@@ -70,7 +70,7 @@ function hearFromHousehold(entry: ChronicleEntry, teller: Npc | undefined) {
  * 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다.
  * witnessed를 주지 않으면 얽힌 사람이 주인공 눈에 보이는지로 정한다(playerSaw). 호출부가 더 엄격하게 정했으면 그 값을 쓴다.
  */
-export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[]; tpl?: string; roles?: ChronicleEntry['roles']; place?: string }): ChronicleEntry {
+export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[]; tpl?: string; roles?: ChronicleEntry['roles']; place?: string; vars?: Record<string, string> }): ChronicleEntry {
   const d = dayOf();
   const witnessed = e.witnessed ?? playerSaw(e.who ?? [], e.at ?? []);
   const sameCauseRequired = e.kind === 'injury' || (e.causeId !== undefined && (e.kind === 'apology' || e.kind === 'apologyRejected'));
@@ -93,6 +93,9 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
   if (e.tpl) entry.tpl = e.tpl;
   if (e.roles) entry.roles = { ...e.roles };
   if (e.place) entry.place = e.place;
+  // 역할 이름은 기록할 때의 이름도 남긴다: 죽거나 떠나 지도에서 빠진 사람도 틀 문장에 이름이 들어간다
+  const snapshot = { ...(e.vars ?? {}), ...roleNames(e.roles) };
+  if (Object.keys(snapshot).length) entry.vars = snapshot;
   if (witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
   if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
@@ -236,7 +239,7 @@ export function stepScars() {
       if (n.scars.some((s) => s.part === part)) continue;
       const cause = latestAbout(n.id);
       n.scars.push({ part, day: dayOf(), cause: cause?.text });
-      addChronicle({ kind: 'scar', text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
+      addChronicle({ kind: 'scar', tpl: 'scar', roles: { actor: n.id }, vars: { part }, text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
     }
   }
 }

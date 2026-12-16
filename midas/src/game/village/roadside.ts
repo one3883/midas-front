@@ -2,6 +2,7 @@
 // - 마을 주민 워프 금지: 외지인만 외곽 길목에 스폰하고, 마을 주민 사건은 실제 이동 경로가 시야와 겹칠 때만 발동.
 // - 모든 플레이어 조우는 !P.gone 가드로 시뮬레이션 해시를 보존하며, 뒤틀린 식구 배식은 P.gone 포함 결정론적으로 진행.
 
+import { PLAYER_ID } from '../units/thoughts';
 import { J } from '../core/korean';
 import { R, chance, pick } from '../core/random';
 import { G } from '../core/state';
@@ -176,6 +177,9 @@ export function finishWoundedEscort(n: Npc, byEscort: boolean) {
   log(`${n.name}: ${clue}`);
   addChronicle({
     kind: 'aid',
+    tpl: 'roadAid',
+    roles: { actor: PLAYER_ID, target: n.id },
+    vars: { job: n.job },
     text: `${P.name}이(가) 길 밖에서 다친 ${n.job} ${J(n.name, '을', '를')} 도와주었다.`,
     who: [n.id],
   });
@@ -360,6 +364,8 @@ export function stepNightWitness(): boolean {
             : targetId === undefined ? undefined : findRecentDispute(['feud', 'brawl'], seenNpc, targetId);
           addChronicle({
             kind: isTheft ? 'theftCaught' : 'revengeStopped',
+            tpl: isTheft ? 'theftCaught' : 'revengeStopped',
+            roles: { actor: PLAYER_ID, target: seenNpc.id },
             text: `${P.name}이(가) 한밤중 ${isTheft ? '도둑질하던' : '앙갚음에 나서던'} ${J(seenNpc.name, '을', '를')} 경비대에 넘겼다.`,
             who: [seenNpc.id],
             causeId: cause?.id,

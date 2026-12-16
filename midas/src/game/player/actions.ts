@@ -1096,7 +1096,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordPlayerBond(n, '겨울 보온석 값을 대신 내주어 밤추위를 넘기게 해 주었다.', undefined, true);
         setCallback(n, 'coldHelp');
         const aid = addChronicle({
-          kind: 'aid', text: `${P.name} 편에서 ${n.name}네 겨울 보온석 값을 대신 치러 주었다.`,
+          kind: 'aid', tpl: 'playerStone', roles: { actor: PLAYER_ID, target: n.id }, text: `${P.name} 편에서 ${n.name}네 겨울 보온석 값을 대신 치러 주었다.`,
           who: [n.id], houses: [houseIdx], causeId: cause?.id,
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
@@ -1120,7 +1120,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordPlayerBond(n, loss ? memory : '굶던 날 주인공에게 20닢을 도움받아 급한 불을 껐다.', undefined, true);
         setCallback(n, 'moneyHelp');
         const aid = addChronicle({
-          kind: 'aid', text: memory, who: [n.id], houses: [houseIdx],
+          kind: 'aid', tpl: loss ? 'playerMoneyLoss' : 'playerMoneyHunger', roles: { actor: PLAYER_ID, target: n.id }, text: memory, who: [n.id], houses: [houseIdx],
           causeId: (loss ?? hungerCause(h))?.id,
         });
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
@@ -1154,6 +1154,8 @@ function sponsorInjury(n: Npc) {
   const injury = findRecentChronicle(['injury'], (e) => e.who.includes(n.id), Infinity);
   const aid = addChronicle({
     kind: 'aid',
+    tpl: 'playerInjuryFee',
+    roles: { actor: PLAYER_ID, target: n.id },
     text: `${J(P.name, '이', '가')} 몸싸움에서 다친 ${n.name}의 치료비를 대신 치렀다.`,
     who: [n.id],
     houses: [B.indexOf(n.home)],

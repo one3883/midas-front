@@ -14,6 +14,7 @@ import { advanceClock } from '../src/game/clock';
 import { verifyFarm } from './verify-farm';
 import { stepWorld } from '../src/game/world';
 import { chainOf } from '../src/game/village/chronicle';
+import { entryText } from '../src/game/village/chronicleText';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { revengeObserver } from '../src/game/village/socialDrama';
 import { repayObserver } from '../src/game/village/repay';
@@ -115,7 +116,11 @@ if (mode === 'report') {
   const byKind: Record<string, number> = {};
   for (const e of G.chronicle) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
   const longest = G.chronicle.map(chainOf).sort((x, y) => y.length - x.length)[0] ?? [];
-  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
+  // 사건 구조화 확인: 틀로 만든 문장이 그때 남긴 문장과 같아야 한다 (village/chronicleText.ts). 다르면 틀이나 호출부가 어긋난 것이다
+  const templated = G.chronicle.filter((e) => e.tpl);
+  const tplMismatch = templated.filter((e) => entryText(e) !== e.text).map((e) => `${e.tpl}: ${e.text} ≠ ${entryText(e)}`);
+  const untemplated = [...new Set(G.chronicle.filter((e) => !e.tpl).map((e) => e.kind))];
+  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }

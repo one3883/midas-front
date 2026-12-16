@@ -309,7 +309,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
   return () => {
     for (const { u, source, paid } of repayments) {
       u.thoughts = u.thoughts?.filter((t) => !paid.has(t));
-      addChronicle({ kind: 'repay', text: `${u.name} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.`,
+      addChronicle({ kind: 'repay', tpl: 'repayCombat', roles: { actor: u.id }, text: `${u.name} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.`,
         who: [u.id], causeId: source.causeId ?? null, witnessed: true });
     }
   };

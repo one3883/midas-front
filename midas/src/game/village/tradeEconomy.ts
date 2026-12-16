@@ -832,6 +832,9 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
   const homeIdx = B.indexOf(n.home);
   const rampage = addChronicle({
     kind: 'rampage',
+    tpl: 'rampage',
+    roles: { actor: n.id },
+    vars: { where, room: room.name },
     text: `${J(n.name, '이', '가')} 쌓인 울분을 못 참고 ${where}에서 난동을 부렸다.`,
     who: [n.id, ...(target ? [target.id] : [])],
     houses: [homeIdx],
@@ -848,6 +851,8 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     );
   } else if (awareness === 'heard') {
     log(`멀리서 ${room.name} 쪽에서 무언가 깨지고 부서지는 소리가 들린다.`);
+    // 소리만 들었다: 연대기 창에 이름 없이 남고, 이튿날 아침 한마디가 먼저 꺼낸다 (몸싸움과 같다)
+    if (!rampage.playerWitnessed) rampage.playerNoise = dayOf();
   }
   if (atInn) {
     rumor(`${J(n.name, '이', '가')} 여관에서 눈이 뒤집혀 행패를 부렸대. 곧 큰일 날 것 같아.`, undefined, rampage.id);
@@ -969,7 +974,7 @@ export function doctorTreatDowned(doc: Npc, p: Npc, selfTight = clinicSelfTight(
   }
   if (p.home !== doc.home && terms.fee < 3) {
     const aid = addChronicle({
-      kind: 'aid', text: `의원 ${doc.name} 편에서 ${p.name}의 치료비 부담을 덜어 주었다.`,
+      kind: 'aid', tpl: 'doctorAid', roles: { actor: doc.id, target: p.id }, text: `의원 ${doc.name} 편에서 ${p.name}의 치료비 부담을 덜어 주었다.`,
       who: [doc.id, p.id], houses: [B.indexOf(doc.home), B.indexOf(p.home)],
       witnessed: !P.gone && awareOf(p.x, p.y, 'sight') === 'seen',
     });

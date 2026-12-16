@@ -275,6 +275,9 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
   const causeId = findPersonalCause(artisan.id, homeIdx)?.id;
   const made = addChronicle({
     kind: 'relic',
+    tpl: 'relic',
+    roles: { actor: artisan.id },
+    vars: { relic: mood.relicName, relicObj: J(mood.relicName, '을', '를').slice(mood.relicName.length) },
     text: `${J(artisan.name, '이', '가')} 전설 유물 [${mood.relicName}]${J(mood.relicName, '을', '를').slice(mood.relicName.length)} 빚었다.`,
     who: [artisan.id],
     houses: [homeIdx],

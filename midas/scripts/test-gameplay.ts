@@ -13707,6 +13707,25 @@ function awaitWaitForMoveReset() {
   // 틀이 없는 옛 줄은 text 그대로
   const old = addChronicle({ kind: 'other', text: '옛 줄', who: [] });
   assert.equal(entryText(old), '옛 줄');
+
+  // ④ 기록할 때의 이름이 남아, 지도에서 빠진 사람도 틀 문장에 이름이 들어간다 (죽음·뒤틀림·떠남)
+  const gone = m;
+  const death = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: gone.id }, vars: { job: gone.job, cause: '병으로' }, text: `${gone.job} ${J(gone.name, '이', '가')} 병으로 죽었다.`, who: [gone.id], witnessed: true });
+  assert.equal(death.vars?.actor, gone.name, '역할 이름을 같이 남긴다');
+  G.npcs = G.npcs.filter((n) => n !== gone);
+  assert.equal(entryText(death), death.text);
+  assert.equal(playerEntryText(death), death.text);
+  // 빈칸을 못 채우면 그때 문장
+  const half = addChronicle({ kind: 'theftLoss', tpl: 'theftLoss', vars: { house: 'X네' }, text: '그때 문장', houses: [] });
+  assert.equal(entryText(half), '그때 문장', 'building 빈칸이 없으면 그때 문장');
+
+  // ⑤ 고함만 들은 도둑 붙잡힘은 이름 없이 보인다
+  const caughtE = addChronicle({ kind: 'theft', tpl: 'theftAt', roles: { actor: a.id }, vars: { house: 'Y네' }, text: `${J(a.name, '이', '가')} Y네 집에서 도둑질하다 붙잡혔다.`, who: [a.id], witnessed: false });
+  assert.equal(entryText(caughtE), caughtE.text);
+  assert.equal(playerEntryText(caughtE), undefined);
+  caughtE.playerNoise = dayOf();
+  const noise = playerEntryText(caughtE)!;
+  assert.ok(noise.includes('고함') && !noise.includes(a.name) && !noise.includes('Y네'), `고함만: ${noise}`);
 }
 
 console.log('TEST SUITE PASSED:', {

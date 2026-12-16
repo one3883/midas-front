@@ -10,6 +10,7 @@
 //     ② 침묵·잿빛 하류 도주 방조(범인 가족 bond +40·LifeRecord 양면 기억)
 //     ③ 약점 거래·배후 추적(이웃 주 밀정 배후 단서 플래그 개방)
 
+import { PLAYER_ID } from '../units/thoughts';
 import { J } from '../core/korean';
 import { hash01, rpick } from '../core/random';
 import { G } from '../core/state';
@@ -670,6 +671,8 @@ export function openMysteryResolution(k: Npc) {
         addLifeEvent(k, `현자 살해 진범으로 고발되어 경비 초소에 무기한 구금되었다.`, 'mystery');
         const entry = addChronicle({
           kind: 'mystery',
+          tpl: 'mysteryCaught',
+          roles: { actor: PLAYER_ID, target: k.id },
           text: `${J(P.name, '이', '가')} 현자 살해 진범 ${J(k.name, '을', '를')} 밝혀 경비대에 넘겼다.`,
           who: [k.id],
           houses: [B.indexOf(k.home)],
@@ -699,6 +702,9 @@ export function openMysteryResolution(k: Npc) {
         removeNpc(k);
         addChronicle({
           kind: 'mystery',
+          tpl: 'mysteryFled',
+          roles: { actor: k.id },
+          vars: { actor: k.name },
           text: `현자 사건의 진범으로 몰리던 ${J(k.name, '이', '가')} 잿빛 하류로 자취를 감췄다.`,
           who: [k.id],
           houses: [B.indexOf(k.home)],
@@ -723,6 +729,9 @@ export function openMysteryResolution(k: Npc) {
         addLifeEvent(k, `약점을 잡힌 끝에 ${P.name}에게 이웃 주 밀정 배후 단서를 털어놓았다.`, 'mystery');
         addChronicle({
           kind: 'mystery',
+          tpl: 'mysterySpy',
+          roles: { actor: k.id },
+          vars: { house: pillarH.name },
           text: `${pillarH.name} 사건의 진실 뒤편에서 이웃 주 밀정의 그림자가 드러났다.`,
           who: [k.id],
           houses: [B.indexOf(k.home)],

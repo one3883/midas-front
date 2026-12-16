@@ -557,7 +557,7 @@ export function recordHouseholdHelp(home: Building, giverId: number, causeId: nu
 
 function recordNeighborAid(a: Npc, b: Npc, item: string) {
   const event = addChronicle({
-    kind: 'aid', text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
+    kind: 'aid', tpl: 'neighborAid', roles: { actor: a.id, target: b.id }, vars: { item }, text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)],
     witnessed: !P.gone && awareOf(a.x, a.y, 'sight') === 'seen',
   });
@@ -841,7 +841,7 @@ export function transferLifeToTwisted(npc: Npc, foe: Foe, causeText: string) {
   life.events.push({ day: dayOf(), text: causeText, tag: 'twist' });
   const homeIdx = B.indexOf(npc.home);
   const causeId = findPersonalCause(npc.id, homeIdx)?.id;
-  const entry = addChronicle({ kind: 'twist', text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
+  const entry = addChronicle({ kind: 'twist', tpl: 'twist', roles: { actor: npc.id }, vars: { cause: causeText, actor: npc.name }, text: `${J(npc.name, '이', '가')} 뒤틀렸다. ${causeText}`, who: [npc.id], houses: [homeIdx], causeId });
   const copiedRels: Record<number, NpcRel> | undefined = life.rels
     ? Object.fromEntries(Object.entries(life.rels).map(([k, v]) => [k, { ...v, memories: [...v.memories] }]))
     : undefined;

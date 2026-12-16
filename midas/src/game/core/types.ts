@@ -879,6 +879,9 @@ export interface Scar {
 }
 
 /** 마을 연대기 한 줄. causeId로 앞선 일과 이어져 원인 → 결과 사슬이 된다 */
+/** 연대기 역할: 한 쪽·상대·주선한 사람·얽힌 다른 사람 (village/chronicleText.ts) */
+export type ChronicleRole = 'actor' | 'target' | 'mediator' | 'partner';
+
 export interface ChronicleEntry {
   id: number;
   day: number;
@@ -890,7 +893,9 @@ export interface ChronicleEntry {
   /** 사건 구조화(village/chronicleText.ts): 문장 틀 이름. 있으면 볼 때 roles·place를 틀에 끼운다. 없으면 text 그대로 */
   tpl?: string;
   /** 역할별 사람 id (주인공은 PLAYER_ID) */
-  roles?: { actor?: number; target?: number; mediator?: number };
+  roles?: Partial<Record<ChronicleRole, number>>;
+  /** 틀의 사람 아닌 빈칸(집 이름·물건·직업·부위 등)과, 기록할 때의 역할 이름(지도에서 빠진 사람을 위해) */
+  vars?: Record<string, string>;
   /** 일이 난 곳의 이름 (rules/wayfinding placeLabelNear 등) */
   place?: string;
   playerHeard?: { day: number; from?: number };

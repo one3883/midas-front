@@ -561,7 +561,7 @@ function feudSpreads(actor: Npc, target: Npc, d: number, amount: number, brawlId
   }
   const hn = (n: Npc) => n.home?.householdLabel ?? n.home?.name ?? '어느 집';
   if (sworn) {
-    addChronicle({ kind: 'feud', text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], causeId: brawlId });
+    addChronicle({ kind: 'feud', tpl: 'feud', roles: { actor: actor.id, target: target.id }, vars: { actorHouse: hn(actor), targetHouse: hn(target) }, text: `${J(hn(actor), '과', '와')} ${J(hn(target), '이', '가')} 원수 집안이 되었다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], causeId: brawlId });
   }
   if ((actor.home === P.home || target.home === P.home || awareOf(actor.x, actor.y, 'sight') || awareOf(target.x, target.y, 'sight')) &&
       hash01(actor.id, target.id, d + 503) < 0.5) {
@@ -843,7 +843,7 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
     jealous.life.romance.stage = '결별';
     addLifeEvent(x, `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 거는 걸 보고 마음이 식어 헤어졌다.`, 'romance', d);
     addLifeEvent(jealous, `${rival.name} 일로 다투다 ${J(x.name, '과', '와')} 헤어졌다.`, 'romance', d);
-    addChronicle({ kind: 'breakup', text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${J(x.name, '과', '와')} 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
+    addChronicle({ kind: 'breakup', tpl: 'breakup', roles: { actor: jealous.id, target: rival.id, partner: x.id }, text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${J(x.name, '과', '와')} 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
     shiftRel(jealous, rival, -12, `${rival.name} 때문에 ${J(x.name, '과', '와')} 헤어졌다.`);
     addDramaTrauma(jealous, 6, d);
     if (rival.life && rival.life.romance.partnerId === undefined && getNpcRelScore(rival, x.id) >= 40) {
