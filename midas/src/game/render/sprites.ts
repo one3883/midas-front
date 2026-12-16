@@ -330,6 +330,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   }
   if (speech?.inPassing) return e('dots');
   if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
+  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '[임시] 비켜 감' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
   if (drama === 'apology' || drama === 'leaked') return e('sweat');
   if (drama === 'reconcile') return e('happy');
   if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };

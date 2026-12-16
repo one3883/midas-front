@@ -130,11 +130,11 @@ import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSoc
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
-import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, tipOffDistortedRumors } from '../src/game/village/socialDrama';
+import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
-import { canSocializeNow, meetChat } from '../src/game/village/lifeStories';
+import { avoidingNow, canSocializeNow, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
 import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
 import assetCfg from '../assets.json';
@@ -13494,6 +13494,74 @@ function awaitWaitForMoveReset() {
   for (const n of G.npcs) n.thoughts = [];
   G.mins = (d2 + 5) * 1440 + 10 * 60;
   assert.equal(stepRevenge(d2 + 5), 0);
+}
+
+// 74. 원한 둘이 비켜 감(6단계 2b): 원한 합이 앙갚음 문턱 이하거나 겁이 있는 사람은 마주친 상대를 피해 한 칸 비켜서고,
+//     "비켜 감" 표시·기분 카드가 30분 남으며 그동안 잡담하지 않는다. 주인공에게 원한이 있어도 같다 (socialDrama.ts maybeAvoid)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.gone = false;
+  P.story = 'free';
+  P.form = 'human';
+  const people = G.npcs.filter((n) => n.life && canSocializeNow(n) && n.home !== P.home && n.job !== '아이');
+  const a = people[0];
+  const b = people.find((n) => n.home !== a.home)!;
+  const c = people.find((n) => n.home !== a.home && n.home !== b.home)!;
+  let row: [number, number] | undefined;
+  for (let y = 120; y < 200 && !row; y++) for (let x = 60; x < 240 && !row; x++) {
+    let ok = true;
+    for (let k = -2; k < 6 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    if (ok) row = [x, y];
+  }
+  assert.ok(row);
+  // 다른 사람은 모두 멀리 둔다
+  for (const n of G.npcs) { [n.x, n.y] = [5, 5]; n.thoughts = []; n.dramaState = undefined; n.trauma = 0; n.key = null; n.path = []; }
+  [P.x, P.y] = [5, 30];
+  [a.x, a.y] = row!;
+  [b.x, b.y] = [row![0] + 1, row![1]];
+  [c.x, c.y] = [row![0] + 40, row![1]];
+  G.mins = dayOf() * 1440 + 10 * 60;
+  const d = dayOf();
+
+  // ① 기억이 없으면 아무 일도 없다
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState, undefined);
+
+  // ② a만 b에게 원한: a가 한 칸 비켜서고 등을 돌린다. b는 그대로
+  a.thoughts = addThought([], { targetId: b.id, kind: 'brawl', strength: -36, day: d, expires: d + 8 });
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState?.kind, 'avoid');
+  assert.equal(a.dramaState?.otherId, b.id);
+  assert.equal(b.dramaState, undefined, '원한 없는 쪽은 비키지 않는다');
+  assert.equal(cheb(a, b), 2, '한 칸 비켜선다');
+  assert.ok(avoidingNow(a, b.id));
+  assert.equal(npcBubbleOf(a, G.mins)?.tag, '[임시] 비켜 감');
+  assert.ok(moodOf(a)?.word.includes('피한다'), `기분 카드: ${moodOf(a)?.word}`);
+  assert.ok(inspectNpc(a).join('\n').includes('마주치면 비켜 감'));
+  // 30분이 지나면 풀린다
+  G.mins += 31;
+  assert.equal(avoidingNow(a, b.id), false);
+
+  // ③ 겁만 있어도 비킨다
+  a.dramaState = undefined;
+  a.thoughts = addThought([], { targetId: b.id, kind: 'fear', strength: -36, day: d, expires: d + 8 });
+  [a.x, a.y] = row!;
+  G.mins = d * 1440 + 11 * 60;
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(a.dramaState?.kind, 'avoid', '겁도 피하게 한다');
+
+  // ④ 주인공에게 원한이 있는 사람은 곁에 온 주인공을 피한다. 카드의 까닭에 주인공 이름
+  c.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: d, expires: d + 10 });
+  [P.x, P.y] = [c.x - 1, c.y];
+  G.mins = d * 1440 + 12 * 60;
+  stepSocialDrama(G.mins % 1440);
+  assert.equal(c.dramaState?.kind, 'avoid');
+  assert.equal(c.dramaState?.otherId, PLAYER_ID);
+  assert.ok(moodOf(c)?.why?.includes(P.name), `까닭: ${moodOf(c)?.why}`);
+  assert.equal(cheb(c, P), 2);
 }
 
 console.log('TEST SUITE PASSED:', {

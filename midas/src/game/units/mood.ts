@@ -29,9 +29,10 @@ const DRAMA_MOOD: Record<DramaKind, { word: string; why: (o: string) => string }
   sided: { word: '놀랐다', why: (o) => `${o} 편을 들고 나서서` },
   apology: { word: '쭈뼛거린다', why: (o) => `${o}에게 사과하는 중이라` },
   reconcile: { word: '홀가분하다', why: (o) => `${J(o, '과', '와')} 화해해서` },
+  avoid: { word: '[임시] 피한다', why: (o) => fill('[임시] {o:을/를} 마주치기 싫어서', { o }) },
 };
 
-const nameOf = (id: number) => G.npcs.find((m) => m.id === id)?.name ?? '누군가';
+const nameOf = (id: number) => (id === PLAYER_ID ? P.name : G.npcs.find((m) => m.id === id)?.name ?? '누군가');
 
 const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, anonymous: string]> = {
   brawl: ['앙심을 품었다', '{name}과 주먹질까지 벌여서', '누군가와 맞붙은 뒤라'],

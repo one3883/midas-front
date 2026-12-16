@@ -870,7 +870,7 @@ export interface FarmAnimal {
   fedDay?: number;
 }
 
-export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile';
+export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile' | 'avoid';
 /** 잃은 몸 한 군데와 그렇게 된 사연 */
 export interface Scar {
   part: string;

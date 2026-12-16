@@ -478,6 +478,11 @@ export function placeLabelNear(x: number, y: number): string {
   return '마을 길목';
 }
 
+/** 지금 이 사람(주민 id 또는 주인공 PLAYER_ID)을 피해 비켜 서 있는 중인가 (village/socialDrama.ts maybeAvoid) */
+export function avoidingNow(n: Npc, otherId: number): boolean {
+  return n.dramaState?.kind === 'avoid' && n.dramaState.otherId === otherId && n.dramaState.until > G.mins;
+}
+
 export function canSocializeNow(n: Npc): boolean {
   if (!n.life || n.outsider || n.fugitive || n.jailedUntil || n.transforming) return false;
   if (isDowned(n.body)) return false; // 쓰러진 사람은 일과 이름(여관 모임 등)이 남아 있어도 어울리지 못한다
@@ -686,7 +691,8 @@ export function stepNpcSocial(t: number) {
     if (!partner || !partner.life) continue;
     if (
       (a.lastConflictDay === d && a.dramaState?.otherId === partner.id) ||
-      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id)
+      (partner.lastConflictDay === d && partner.dramaState?.otherId === a.id) ||
+      avoidingNow(a, partner.id) || avoidingNow(partner, a.id) // 방금 서로 비켜 간 사이는 잡담하지 않는다 (socialDrama.ts maybeAvoid)
     ) {
       continue;
     }

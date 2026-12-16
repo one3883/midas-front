@@ -38,6 +38,7 @@ function feelingLine(n: Npc, targetId: number, day: number): string {
   const marks: string[] = [];
   if (f.sum <= REVENGE_THRESHOLD) marks.push(f.fear < REVENGE_FEAR ? `앙갚음 문턱 넘음(합 ≤ ${REVENGE_THRESHOLD})` : `앙갚음 문턱 넘었지만 겁 ${r(f.fear)} ≥ ${REVENGE_FEAR}`);
   else marks.push(`앙갚음까지 ${r(f.sum - REVENGE_THRESHOLD)}`);
+  if (f.sum <= REVENGE_THRESHOLD || f.fear >= REVENGE_FEAR) marks.push('마주치면 비켜 감');
   if (f.sum < REFUSE_APOLOGY) marks.push(`사과 받으면 거절(합 < ${REFUSE_APOLOGY})`);
   if (f.remorse > 0 && f.owe >= APOLOGY_THRESHOLD) marks.push(`사과·보답 후보(빚 ≥ ${APOLOGY_THRESHOLD})`);
   if (f.owe >= REPAY_THRESHOLD && f.owe + f.sum >= 0) marks.push(`보답 후보(빚 ≥ ${REPAY_THRESHOLD})`);

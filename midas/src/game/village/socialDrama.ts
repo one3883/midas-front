@@ -4,13 +4,13 @@
 // - 모든 판정·선택은 순수 해시 hash01(...)로만 수행한다 (eventRandom/Math.random 미사용).
 // - 프레임식(advanceClock)과 일괄(stepWorld --verify) 실행에서 항상 같은 결과를 보장한다.
 
-import { J } from '../core/korean';
+import { fill, J } from '../core/korean';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Confront, Npc, ThoughtKind, VillageSecret } from '../core/types';
-import { B, I, OUTDOOR_H, bidA, innH, insideTownWalls } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, innH, insideTownWalls, pass } from '../map/map';
 import { bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
@@ -23,6 +23,7 @@ import { addNpcLog } from './farmEconomy';
 import {
   addLifeEvent,
   addLifeTie,
+  avoidingNow,
   canSocializeNow,
   ensureLifeRecords,
   ensureNpcRel,
@@ -438,11 +439,82 @@ export function stepSocialDrama(t: number) {
 
     // 3) 원수·분노·악성 소문에 따른 시비·편들기
     const res = maybeConflictInEncounter(a, partner, place, d);
-    if (res) {
+    // 4) 시비가 나지 않았어도 원한이 깊거나 겁이 나면 길을 비켜 간다 (6단계 2b)
+    if (res || maybeAvoid(a, partner, d)) {
       busy.add(a.id);
       busy.add(partner.id);
     }
   }
+  // 주인공에게 원한이나 겁이 있는 사람은 주인공이 다가와도 비켜 간다 (village/playerGrudge.ts가 남긴 기억)
+  if (!P.gone && !pMonster()) {
+    for (const n of pool) if (!busy.has(n.id) && cheb(n, P) <= 2 && bidA[I(n.x, n.y)] === bidA[I(P.x, P.y)]) avoidPlayer(n, d);
+  }
+}
+
+// ───────── 6단계 2b: 원한 있는 두 사람이 길에서 비켜 감 ─────────
+// 시비로 번지지 않은 만남에서, 상대를 향한 기억 합이 앙갚음 문턱 이하이거나 겁이 앙갚음을 막는 만큼 있으면
+// 한 칸 비켜서서 등을 돌린다. 30분 동안 "비켜 감" 표시가 뜨고, 그동안 둘은 잡담을 하지 않는다(lifeStories.ts stepNpcSocial).
+// 기억(원한·겁)만 읽는다. 판단과 비켜설 칸 고르기에 난수를 쓰지 않는다.
+
+const AVOID_MINS = 30;
+
+/** n이 상대(주민 또는 주인공 PLAYER_ID)를 피하고 싶은가: 원한 합이 앙갚음 문턱 이하이거나 겁이 앙갚음을 막는 만큼 있다 */
+export function wantsToAvoid(n: Npc, otherId: number, d = dayOf()): boolean {
+  if (!n.thoughts?.length) return false;
+  const f = thoughtsAbout(n.thoughts, otherId, d);
+  return f.fear >= REVENGE_FEAR || f.sum <= REVENGE_THRESHOLD;
+}
+
+/** 피할 상대에게서 가장 멀어지는 옆 칸으로 한 걸음 비켜서고 등을 돌린다. 같은 방 안, 다른 사람이 없는 칸만. 칸이 없으면 등만 돌린다 */
+function stepAside(n: Npc, from: { x: number; y: number }) {
+  const room = bidA[I(n.x, n.y)];
+  let best: [number, number] | undefined;
+  let bestDist = cheb(n, from);
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const x = n.x + dx;
+    const y = n.y + dy;
+    if (x < 0 || x >= W || !pass(x, y) || bidA[I(x, y)] !== room) continue;
+    if (G.npcs.some((m) => m.x === x && m.y === y) || (P.x === x && P.y === y)) continue;
+    const dist = cheb({ x, y }, from);
+    if (dist > bestDist) {
+      best = [x, y];
+      bestDist = dist;
+    }
+  }
+  if (best) [n.x, n.y] = best;
+  n.path = [];
+  n.facing = [Math.sign(n.x - from.x), Math.sign(n.y - from.y)];
+}
+
+function startAvoid(n: Npc, otherId: number, from: { x: number; y: number }, d: number) {
+  const grudge = thoughtsAbout(n.thoughts ?? [], otherId, d).grudge;
+  stepAside(n, from);
+  n.dramaState = { kind: 'avoid', otherId, until: G.mins + AVOID_MINS, causeId: grudge?.causeId };
+}
+
+/** 두 주민이 마주쳤을 때. 비켜 갔으면 true */
+function maybeAvoid(a: Npc, b: Npc, d: number): boolean {
+  if (!a.life || !b.life || a.home === b.home) return false;
+  if ([a, b].some((x) => x.dramaState && x.dramaState.until > G.mins)) return false; // 방금 다른 일을 겪는 중이면 그 일이 먼저 보인다
+  const aWants = wantsToAvoid(a, b.id, d);
+  const bWants = wantsToAvoid(b, a.id, d);
+  if (!aWants && !bWants) return false;
+  // 둘 다 피하고 싶으면 둘 다 비켜선다. 한쪽만이면 그 사람만
+  if (aWants) startAvoid(a, b.id, b, d);
+  if (bWants) startAvoid(b, a.id, a, d);
+  if (playerSees(a)) {
+    const [mover, other] = aWants ? [a, b] : [b, a];
+    log(fill('[임시] {a:이/가} {b:을/를} 보고 길을 비켜 간다.', { a: who(mover), b: who(other) }));
+  }
+  return true;
+}
+
+/** 주인공에게 원한이나 겁이 있는 사람이 곁에 온 주인공을 피한다 */
+function avoidPlayer(n: Npc, d: number) {
+  if (!n.life || n.home === P.home || avoidingNow(n, PLAYER_ID) || (n.dramaState && n.dramaState.until > G.mins)) return;
+  if (!wantsToAvoid(n, PLAYER_ID, d)) return;
+  startAvoid(n, PLAYER_ID, P, d);
+  log(fill('[임시] {a:이/가} 나를 보더니 길을 비켜 간다.', { a: who(n) }));
 }
 
 // ───────── 2단계 창발: 집안 편가르기 · 왜곡 소문 역추적 · 질투와 삼각관계 ─────────
