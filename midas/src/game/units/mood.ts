@@ -10,6 +10,7 @@ import type { ChronicleEntry, DramaKind, Npc, Thought, ThoughtKind } from '../co
 import { P } from '../player/player';
 import { privateParticipant } from '../village/secrets';
 import { griefText } from './coping';
+import { hasBandage } from './body';
 import { activeSpeech } from './speech';
 import { PLAYER_ID, strongestThought } from './thoughts';
 
@@ -121,7 +122,8 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   }
   if (n.key === 'tavern') return { word: '흥겹다', why: '여관에서 한잔해서' };
   if (n.key === 'sleep' || n.key === 'cvs' || n.key === 'fight' || n.chaseP) return null;
-  return thoughtMood(n, Math.floor(nowMins / 1440));
+  // 겪은 일이 더 할 말이 많으므로 먼저 보이고, 없으면 붕대만 보인다
+  return thoughtMood(n, Math.floor(nowMins / 1440)) ?? (hasBandage(n, nowMins) ? { word: '[임시] 붕대를 감고 다닌다' } : null);
 }
 
 /** 카드에 쓰는 한 줄: "언짢다 · ○○와 말다툼한 뒤라" */

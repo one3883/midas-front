@@ -5,7 +5,7 @@
 // 게임 규칙 그대로 연대기의 playerWitnessed·playerHeard에 남는다.
 // 여관에서 저녁마다 주인에게 마을 이야기를 한 번 듣는다.
 // --ask any|marked 이면 하루 두 번(장터 11~13시, 여관 17~21시) 화면 안 주민 하나에게 실제 말 걸기(talk)를 한다.
-//   any: 아무에게나. marked: 머리 위에 표시(npcBubbleOf)가 뜬 사람을 먼저 고른다. 둘의 차이가 "보이게 하기"의 효과다.
+//   any: 아무에게나. marked: 머리 위에 표시(npcBubbleOf)가 뜨거나 붕대(hasBandage)를 감은 사람을 먼저 고른다. 둘의 차이가 "보이게 하기"의 효과다.
 //   talkLine이 세계 난수(chance)를 쓰므로 --ask를 켜면 세계 흐름이 달라진다. 기준선은 --ask 판끼리만 비교한다.
 
 import { G } from '../src/game/core/state';
@@ -22,6 +22,7 @@ import { PLAYER_ID } from '../src/game/units/thoughts';
 import { hash01 } from '../src/game/core/random';
 import { talk } from '../src/game/player/actions';
 import { npcBubbleOf } from '../src/game/render/sprites';
+import { hasBandage } from '../src/game/units/body';
 import { closeStore } from '../src/game/ui/storePanel';
 import { closeLimbShop } from '../src/game/ui/limbShop';
 import { CB } from '../src/game/combat/combat';
@@ -117,7 +118,7 @@ function askSomeone(slot: number) {
     && attitudeOf(n) !== '적대' && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
   if (!all.length) return; // 아직 아무도 없으면 다음 턴에 다시 본다 (이 자리에 있는 동안)
   askedSlot.add(key);
-  const marked = askMode === 'marked' ? all.filter((n) => npcBubbleOf(n, G.mins)) : [];
+  const marked = askMode === 'marked' ? all.filter((n) => npcBubbleOf(n, G.mins) || hasBandage(n, G.mins)) : [];
   const pool = marked.length ? marked : all;
   const n = pool[Math.floor(hash01(dayOf(), slot, 7717) * pool.length)];
   const spotNext = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
@@ -126,10 +127,12 @@ function askSomeone(slot: number) {
   [P.x, P.y] = spotNext;
   path = [];
   const mark = npcBubbleOf(n, G.mins);
-  const tag = mark ? (mark.kind === 'emotion' ? mark.emotion : mark.kind) : '표시 없음';
+  const bandaged = hasBandage(n, G.mins);
+  const tag = mark ? (mark.kind === 'emotion' ? mark.emotion : mark.kind) : bandaged ? '붕대' : '표시 없음';
   virtualPlayerStats.askMarks[tag] = (virtualPlayerStats.askMarks[tag] ?? 0) + 1;
+  if (mark && bandaged) virtualPlayerStats.askMarks['붕대(표시와 함께)'] = (virtualPlayerStats.askMarks['붕대(표시와 함께)'] ?? 0) + 1;
   virtualPlayerStats.asks++;
-  if (mark) virtualPlayerStats.asksMarked++;
+  if (mark || bandaged) virtualPlayerStats.asksMarked++;
   const knownBefore = G.chronicle.filter((e) => e.playerHeard || e.playerWitnessed).length;
   G.sel = n;
   talk();

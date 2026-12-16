@@ -16,7 +16,7 @@ import type { Building, Npc } from '../core/types';
 import { B, I, bidA, clinicH, generalStore, houses, innH, lordH, workFloors } from '../map/map';
 import { CROPS, WHEAT_ID } from '../map/crops';
 import { ARTISAN_MATERIALS } from '../rules/gathering';
-import { hurt, isDowned, PARTS } from '../units/body';
+import { BANDAGE_EXTRA_DAYS, hurt, isDowned, markBandage, PARTS } from '../units/body';
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
 import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, traumaBand } from '../units/coping';
@@ -982,6 +982,8 @@ export const PLAYER_DOWNED_FEE = 3;
 /** 쓰러진 사람을 일으킨다 (몸과 일과만): 0인 머리·몸통을 2로 올리고 쓰러진 날·가던 길·일과를 지운다. 의원과 주인공(village/downedHelp.ts)이 같이 쓴다 */
 export function raiseDowned(p: Npc) {
   for (const part of ['머리', '몸통'] as const) if (p.body[part].hp <= 0) p.body[part].hp = Math.min(p.body[part].max, 2);
+  // 쓰러졌다 일어난 사람은 일손을 놓지는 않지만 붕대를 감고 다닌다 (몸싸움 부상과 같은 기한: 이틀 + 사흘)
+  markBandage(p, (dayOf() + 2 + BANDAGE_EXTRA_DAYS) * 1440 + 6 * 60);
   delete p.downSince;
   delete p.carriedBy;
   p.path.length = 0;

@@ -54,6 +54,7 @@ export function inspectNpc(n: Npc, day = dayOf()): string[] {
     `주인공과 인연 ${r(n.bond ?? 0)}`,
     `트라우마 ${r(n.trauma ?? 0)}`,
     n.injuredUntil !== undefined && G.mins < n.injuredUntil ? `부상 ${Math.ceil((n.injuredUntil - G.mins) / 60)}시간 남음` : '',
+    n.bandageUntil !== undefined && G.mins < n.bandageUntil ? `붕대 ${Math.ceil((n.bandageUntil - G.mins) / 60)}시간 남음` : '',
     (n.scaredUntil ?? 0) > G.mins ? '겁먹음' : '',
     n.attitude ? `태도 ${n.attitude}` : '',
   ].filter(Boolean);

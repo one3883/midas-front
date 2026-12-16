@@ -86,7 +86,8 @@ import { place, places } from '../src/game/map/town';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
-import { hurt, isDowned, makeBody, PARTS } from '../src/game/units/body';
+import { BANDAGE_EXTRA_DAYS, hasBandage, hurt, isDowned, makeBody, markBandage, PARTS } from '../src/game/units/body';
+import { raiseDowned } from '../src/game/village/tradeEconomy';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
@@ -113,7 +114,7 @@ import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
-import { IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
+import { bandageLine, IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
 import { inspectChain, inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
 import { ch3CardTutActive, ch3Talk, chapter3, renameOldNote, skipChapter3 } from '../src/game/prologue/ch3';
 import { chapter2 } from '../src/game/prologue/ch1';
@@ -3241,6 +3242,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const playerBody = structuredClone(P.body);
   assert.equal(maybeConflictInEncounter(actor, target, '장터 앞'), 'brawl');
   assert.equal(target.injuredUntil, healAt);
+  assert.equal(target.bandageUntil, healAt + BANDAGE_EXTRA_DAYS * 1440, '몸싸움 부상은 일손을 놓는 기간보다 붕대가 사흘 더 남는다');
   assert.equal(canWorkNpc(target), false);
   assert.equal(actor.injuredUntil, healAt + 1440);
   assert.equal(actor.injuryTreated, undefined);
@@ -13356,6 +13358,56 @@ function awaitWaitForMoveReset() {
   assert.ok(chron.includes(`#${hurt.id}`) && chron.includes('injury·들음') && chron.includes('brawl·모름'), chron);
   assert.deepEqual(inspectChain(hurt.id).map((l) => l.split(' ')[0]), [`#${hurt.id}`, `#${fight.id}`], '사슬을 원인 쪽으로 따라간다');
   assert.equal(JSON.stringify({ t: a.thoughts, c: G.chronicle.length, h: hurt.playerHeard, f: fight.playerHeard }), before, '읽기만 한다');
+}
+
+// 72. 부상 표식(6단계 2a): 다친 일은 일손을 놓는 기간이 끝나고도 며칠 붕대로 남고, 대화·기분 카드·개발자 보기가 그것을 읽는다 (units/body.ts markBandage)
+{
+  initVillage();
+  G.foes = [];
+  G.secrets = [];
+  G.mystery = null;
+  P.story = 'free';
+  P.bondTalk = {};
+  const [downed, walker] = G.npcs.filter((n) => n.home !== P.home && n.job !== '아이' && n.job !== '학생');
+  // ① 쓰러졌다가 일으켜진 사람은 일손은 놓지 않지만 붕대를 감는다 (두 번째 출처)
+  downed.body.몸통.hp = 0;
+  downed.downSince = G.mins;
+  raiseDowned(downed);
+  assert.equal(downed.bandageUntil, (dayOf() + 2 + BANDAGE_EXTRA_DAYS) * 1440 + 6 * 60);
+  assert.ok(hasBandage(downed, G.mins) && !isDowned(downed.body));
+  assert.ok(inspectNpc(downed).join('\n').includes('붕대'), '개발자 보기에 붕대 기한');
+  // ② 이미 더 긴 붕대를 감았으면 짧은 기한으로 덮지 않는다
+  const long = downed.bandageUntil!;
+  markBandage(downed, long - 1440);
+  assert.equal(downed.bandageUntil, long);
+
+  // ③ 겪은 일이 없으면 기분 카드에 붕대가 보인다
+  walker.thoughts = [];
+  walker.trauma = 0;
+  walker.key = 'square';
+  walker.home.hunger = 0;
+  walker.home.noStone = false;
+  if (walker.life) walker.life.romance.stage = '없음';
+  assert.equal(moodOf(walker), null, '붕대 전에는 카드에 줄이 없음');
+  markBandage(walker, G.mins + 4 * 1440);
+  assert.ok(moodOf(walker)?.word.includes('붕대'), `기분 카드: ${moodOf(walker)?.word}`);
+
+  // ④ 붕대 대화: 일손을 놓은 동안은 부상 말이 먼저라 하지 않고, 날마다 반쯤은 다른 말을 하도록 hash01로 고른다
+  walker.injuredUntil = G.mins + 600;
+  assert.equal(bandageLine(walker), undefined, '일손을 놓은 동안은 부상 말이 먼저');
+  delete walker.injuredUntil;
+  const start = G.mins;
+  let said: string | undefined;
+  for (let i = 0; i < 6 && !said; i++) {
+    G.mins = start + i * 1440;
+    said = bandageLine(walker);
+  }
+  assert.ok(said?.startsWith('[임시]'), `붕대 말: ${said}`);
+  assert.equal(bandageLine(walker), said, '같은 날에는 같은 말');
+  G.mins = walker.bandageUntil!;
+  assert.equal(hasBandage(walker, G.mins), false, '기한이 지나면 붕대가 풀린다');
+  assert.equal(bandageLine(walker), undefined);
+  G.mins = start;
 }
 
 console.log('TEST SUITE PASSED:', {

@@ -16,7 +16,7 @@ import { P } from '../player/player';
 import { log } from '../ui/log';
 import { faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
-import { isInjured } from '../units/body';
+import { BANDAGE_EXTRA_DAYS, isInjured, markBandage } from '../units/body';
 import { addThought, gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { family, who } from '../units/people';
 import { addNpcLog } from './farmEconomy';
@@ -60,6 +60,7 @@ function remember(n: Npc, target: Npc, kind: ThoughtKind, day: number, causeId?:
 
 function recordBrawlInjury(n: Npc, opponent: Npc, brawlId: number, afraid: boolean) {
   n.injuredUntil = Math.max(n.injuredUntil ?? 0, (dayOf() + 2) * 1440 + 6 * 60);
+  markBandage(n, n.injuredUntil + BANDAGE_EXTRA_DAYS * 1440);
   delete n.injuryTreated;
   const injury = addChronicle({ kind: 'injury', text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
   remember(n, opponent, 'injury', injury.day, injury.id);

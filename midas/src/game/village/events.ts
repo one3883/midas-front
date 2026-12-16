@@ -128,6 +128,7 @@ export function timedEvents(d: number, t: number) {
         delete n.injuredUntil;
         delete n.injuryTreated;
       }
+      if (n.bandageUntil !== undefined && n.bandageUntil <= G.mins) delete n.bandageUntil;
     }
     refreshVillageShortages();
   }

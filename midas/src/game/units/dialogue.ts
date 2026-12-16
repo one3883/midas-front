@@ -10,7 +10,7 @@ import { dayOf, hourOf, seasonOf, type Season, type Weather } from '../core/time
 import type { Npc, ThoughtKind, TraitName } from '../core/types';
 import { P } from '../player/player';
 import { notePlayerHeard, rumorForNpc } from '../village/rumor';
-import { isDowned, isInjured, lostParts } from './body';
+import { hasBandage, isDowned, isInjured, lostParts } from './body';
 import { bondLabel } from './relations';
 import { COPING, copingOf, griefText, traumaBand } from './coping';
 import { takeCallbackLine } from '../village/callbacks';
@@ -173,6 +173,21 @@ export function memoryLine(n: Npc): string | undefined {
   return line;
 }
 
+/** 일손은 다시 잡았지만 아직 붕대를 감은 사람이 제 붕대를 두고 하는 말 (units/body.ts hasBandage) */
+const BANDAGE_TALK = [
+  '[임시] 붕대는 며칠 더 감고 있으래',
+  '[임시] 일은 하는데 머리가 아직 욱신거린다',
+  '[임시] 다 나았어. 붕대만 남았지',
+] as const;
+
+/** 붕대를 감은 사람의 말. 날마다 반쯤은 다른 말을 하도록 hash01로 고른다 */
+export function bandageLine(n: Npc): string | undefined {
+  if (!hasBandage(n, G.mins) || isInjured(n, G.mins)) return;
+  const d = dayOf();
+  if (hash01(n.id, d, 1319) >= 0.6) return;
+  return BANDAGE_TALK[Math.floor(hash01(n.id, d, 1321) * BANDAGE_TALK.length)];
+}
+
 function injuryLine(n: Npc): string | undefined {
   const d = dayOf();
   if (isInjured(n, G.mins)) return TALK.injured[Math.floor(hash01(n.id, d, 1297) * TALK.injured.length)];
@@ -206,6 +221,8 @@ export function talkLine(n: Npc): string | null {
   if (quirk) return quirk;
   const ownMemory = memoryLine(n); // 제가 겪은 일 (오늘 첫 말 걸기만)
   if (ownMemory) return ownMemory;
+  const bandage = bandageLine(n); // 다친 일이 며칠 남는 흔적
+  if (bandage) return bandage;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return say(n, LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return say(n, LINES.hungry);
   const family = n.home === P.home;

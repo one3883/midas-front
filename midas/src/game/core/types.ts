@@ -469,6 +469,7 @@ export interface Npc {
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
   injuredUntil?: number; // 몸싸움 부상으로 일할 수 없는 기한 (게임 분)
   injuryTreated?: boolean; // 이번 몸싸움 부상의 치료비를 냈는지
+  bandageUntil?: number; // 머리에 붕대를 감고 다니는 기한 (게임 분). 일손을 놓는 기간보다 며칠 더 남는 흔적 (units/body.ts markBandage)
   confront?: Confront; // 2단계 창발: 따지러 가는 상대 (village/socialDrama.ts stepConfront)
   revengeDay?: number; // 4단계 창발: 마지막으로 앙갚음을 꾀한 날 (village/socialDrama.ts stepRevenge)
   revengeSlanders?: Record<number, number>; // 원수 ID별로 앙갚음 삼아 험담한 횟수
