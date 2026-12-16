@@ -63,7 +63,7 @@ function recordBrawlInjury(n: Npc, opponent: Npc, brawlId: number, afraid: boole
   n.injuredUntil = Math.max(n.injuredUntil ?? 0, (dayOf() + 2) * 1440 + 6 * 60);
   markBandage(n, n.injuredUntil + BANDAGE_EXTRA_DAYS * 1440);
   delete n.injuryTreated;
-  const injury = addChronicle({ kind: 'injury', text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
+  const injury = addChronicle({ kind: 'injury', tpl: 'injury', roles: { actor: n.id }, text: `몸싸움 끝에 ${J(n.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`, who: [n.id], houses: [B.indexOf(n.home)], causeId: brawlId });
   remember(n, opponent, 'injury', injury.day, injury.id);
   if (afraid) remember(n, opponent, 'fear', injury.day, injury.id);
 }
@@ -268,7 +268,7 @@ function playConflict(
     });
     actor.speech = { kind: 'event', emotion: 'angry', text: lines[0], until: G.mins + 30 };
     target.speech = { kind: 'event', emotion: 'angry', text: lines[1], until: G.mins + 30 };
-    const brawl = addChronicle({ kind: 'brawl', text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], witnessed: !P.gone && awareness === 'seen' });
+    const brawl = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: actor.id, target: target.id }, place, text: `${place}에서 ${J(actor.name, '과', '와')} ${target.name} 사이에 몸싸움이 났다.`, who: [actor.id, target.id], houses: [B.indexOf(actor.home), B.indexOf(target.home)], witnessed: !P.gone && awareness === 'seen' });
     brawlRumor.chronicleId = brawl.id;
     if (awareness === 'heard' && !brawl.playerWitnessed) brawl.playerNoise = d; // 소리만 들었다: 이튿날 아침 한마디가 먼저 꺼낸다
     actor.dramaState.causeId = brawl.id;
@@ -632,6 +632,8 @@ function resolveFightApology(a: Npc, b: Npc, d: number, causeId?: number | null)
   const witnessed = !P.gone && (awareOf(a.x, a.y, 'sight') === 'seen' || awareOf(b.x, b.y, 'sight') === 'seen');
   const event = addChronicle({
     kind: accepted ? 'apology' : 'apologyRejected',
+    tpl: accepted ? 'fightApology' : 'fightApologyRejected',
+    roles: { actor: a.id, target: b.id },
     text: accepted ? `${a.name} 쪽의 사과를 ${b.name} 쪽에서 받아들였다.` : `${a.name} 쪽이 내민 사과를 ${b.name} 쪽에서 물리쳤다.`,
     who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], causeId: causeId ?? null, witnessed,
   });
@@ -773,7 +775,7 @@ function resolveConfront(a: Npc, b: Npc, c: Confront) {
         r.t = `${a.name} 이야기는 ${J(b.name, '이', '가')} 부풀린 헛소문이었대. 사과까지 했다더라.`;
         delete r.chronicleId;
       }
-      const apology = addChronicle({ kind: 'apology', text: `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`, who: [a.id, b.id], witnessed: playerSees(a) });
+      const apology = addChronicle({ kind: 'apology', tpl: 'rumorApology', roles: { actor: b.id, target: a.id }, text: `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`, who: [a.id, b.id], witnessed: playerSees(a) });
       a.dramaState.causeId = apology.id;
       b.dramaState.causeId = apology.id;
       remember(a, b, 'apology', d, apology.id);
@@ -1008,6 +1010,9 @@ function resolvePlayerRevenge(n: Npc, c: Confront) {
   const place = placeLabelNear(n.x, n.y);
   const revenge = addChronicle({
     kind: 'revenge',
+    tpl: 'revenge',
+    roles: { actor: n.id, target: PLAYER_ID },
+    place,
     text: `${J(n.name, '이', '가')} 묵은 원한으로 ${place}에서 ${J(P.name, '을', '를')} 찾아갔다.`,
     who: [n.id],
     houses: [B.indexOf(n.home)],
@@ -1025,6 +1030,9 @@ function resolveRevenge(a: Npc, b: Npc, place: string, d: number, c: Confront) {
   const causeId = c.causeId === undefined ? findRecentDispute(['feud', 'brawl'], a, b.id)?.id : c.causeId;
   const revenge = addChronicle({
     kind: 'revenge',
+    tpl: 'revenge',
+    roles: { actor: a.id, target: b.id },
+    place,
     text: `${J(a.name, '이', '가')} 묵은 원한으로 ${place}에서 ${J(b.name, '을', '를')} 찾아갔다.`,
     who: [a.id, b.id],
     houses: [B.indexOf(a.home), B.indexOf(b.home)],
@@ -1115,6 +1123,8 @@ function reconcile(a: Npc, b: Npc, m: Npc, d: number) {
   addLifeEvent(m, `${J(a.name, '과', '와')} ${b.name} 사이의 원한을 풀어 주려 두 사람을 불러 앉혔다.`, 'reconcile', d);
   const peace = addChronicle({
     kind: 'reconcile',
+    tpl: freed ? 'reconcile' : 'reconcileUneasy',
+    roles: { actor: a.id, target: b.id, mediator: m.id },
     text: freed
       ? `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 원한을 풀었다.`
       : `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`,

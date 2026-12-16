@@ -15,6 +15,7 @@ import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
 import { awareOf } from './awareness';
+import { playerEntryText } from './chronicleText';
 
 const MAX_ENTRIES = 240;
 /** 며칠 안의 일까지 원인으로 잇는가 */
@@ -69,7 +70,7 @@ function hearFromHousehold(entry: ChronicleEntry, teller: Npc | undefined) {
  * 연대기에 한 줄 남긴다. causeId를 주지 않으면 같은 두 사람 이상이 얽힌 최근 일과 잇는다.
  * witnessed를 주지 않으면 얽힌 사람이 주인공 눈에 보이는지로 정한다(playerSaw). 호출부가 더 엄격하게 정했으면 그 값을 쓴다.
  */
-export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[] }): ChronicleEntry {
+export function addChronicle(e: { kind: string; text: string; who?: number[]; houses?: number[]; causeId?: number | null; witnessed?: boolean; at?: { x: number; y: number }[]; tpl?: string; roles?: ChronicleEntry['roles']; place?: string }): ChronicleEntry {
   const d = dayOf();
   const witnessed = e.witnessed ?? playerSaw(e.who ?? [], e.at ?? []);
   const sameCauseRequired = e.kind === 'injury' || (e.causeId !== undefined && (e.kind === 'apology' || e.kind === 'apologyRejected'));
@@ -88,6 +89,10 @@ export function addChronicle(e: { kind: string; text: string; who?: number[]; ho
     ? findRecentChronicle([], (prev) => who.filter((id) => prev.who.includes(id)).length >= 2, LINK_DAYS)?.id
     : undefined);
   const entry: ChronicleEntry = { id: G.nextChronicleId++, day: d, kind: e.kind, text: e.text, who, houses, causeId };
+  // 사건 구조화: 틀 이름·역할·장소는 있을 때만 남긴다 (옛 저장과 같은 모양을 지킨다)
+  if (e.tpl) entry.tpl = e.tpl;
+  if (e.roles) entry.roles = { ...e.roles };
+  if (e.place) entry.place = e.place;
   if (witnessed) entry.playerWitnessed = true;
   G.chronicle.push(entry);
   if (G.chronicle.length > MAX_ENTRIES) G.chronicle.shift();
@@ -178,31 +183,42 @@ const fmt = (d: number) => {
  * 뒤에 이어지는 일이 없는 '끝'마다 사슬 하나를 보여 준다. 사슬에 들어간 앞의 일은 따로 다시 적지 않는다.
  */
 export function chronicleLines(): string[] {
-  if (!G.chronicle.length) return ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
+  const empty = ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
+  if (!G.chronicle.length) return empty;
   const hasNext = new Set(G.chronicle.map((c) => c.causeId).filter((x): x is number => x !== undefined));
   const shown = new Set<number>();
   const lines: string[] = [];
   for (let i = G.chronicle.length - 1; i >= 0; i--) {
     const tail = G.chronicle[i];
     if (hasNext.has(tail.id) || shown.has(tail.id)) continue;
-    const chain = chainOf(tail);
-    chain.forEach((c) => shown.add(c.id));
+    const full = chainOf(tail);
+    full.forEach((c) => shown.add(c.id));
+    // 주인공이 아는 만큼만 보인다 (village/chronicleText.ts playerEntryText). 모르는 고리는 빼고 아는 고리만 잇는다
+    const chain = full.flatMap((c) => {
+      const text = playerEntryText(c);
+      return text === undefined ? [] : [{ day: c.day, text }];
+    });
+    if (!chain.length) continue;
     if (chain.length === 1) {
-      lines.push(`[${fmt(tail.day)}] ${tail.text}`);
+      lines.push(`[${fmt(chain[0].day)}] ${chain[0].text}`);
     } else {
-      lines.push(`[${fmt(chain[0].day)} ~ ${fmt(tail.day)}] 사슬 ${chain.length}`);
+      lines.push(`[${fmt(chain[0].day)} ~ ${fmt(chain.at(-1)!.day)}] 사슬 ${chain.length}`);
       chain.forEach((c, k) => lines.push(`${k === 0 ? '  ' : '  → '}${c.text}`));
     }
     lines.push('');
   }
-  return lines;
+  return lines.length ? lines : empty;
 }
 
 /** 인물 기록 창의 '내력': 이 사람이 얽힌 연대기와 잃은 몸 */
 export function npcHistoryLines(n: Npc): string[] {
   const lines: string[] = [];
   for (const s of n.scars ?? []) lines.push(`[흉터] ${fmt(s.day)} ${J(s.part, '을', '를')} 잃었다${s.cause ? ` — ${s.cause}` : ''}`);
-  const mine = G.chronicle.filter((c) => c.who.includes(n.id)).slice(-6);
+  // 주인공이 아는 만큼만 (village/chronicleText.ts playerEntryText)
+  const mine = G.chronicle.filter((c) => c.who.includes(n.id)).flatMap((c) => {
+    const text = playerEntryText(c);
+    return text === undefined ? [] : [{ day: c.day, text }];
+  }).slice(-6);
   for (const c of mine) lines.push(`[연대기] ${fmt(c.day)} ${c.text}`);
   return lines;
 }

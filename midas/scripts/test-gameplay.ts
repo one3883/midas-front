@@ -132,6 +132,7 @@ import { addLifeTie, ensureLifeRecords, ensureNpcRel, getNpcRelScore, stepNpcSoc
 import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
+import { CHRONICLE_TEMPLATES, entryText, playerEntryText } from '../src/game/village/chronicleText';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
@@ -3140,6 +3141,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.deepEqual(chainOf(scarE).map((c) => c.id), [brawl.id, feud.id, repeatBrawl.id, scarE.id]);
   stepScars();
   assert.equal(ca.scars!.length, 1, '같은 흉터는 두 번 남지 않아야 함');
+  // 연대기 창은 주인공이 아는 일만 보인다(village/chronicleText.ts): 이 사슬을 본 것으로 둔다
+  for (const c of chainOf(scarE)) c.playerWitnessed = true;
   const lines47 = chronicleLines();
   assert.ok(lines47.some((l) => l.includes('사슬 4')) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 사슬을 화살표로 보여 줘야 함');
   assert.ok(npcHistoryLines(ca).some((l) => l.startsWith('[흉터]')), '인물 기록에 흉터 내력이 보여야 함');
@@ -13651,6 +13654,59 @@ function awaitWaitForMoveReset() {
   assert.equal(maybeHelpInEncounter(a, b, '장터'), false, '같은 날 다시 거절하지 않는다');
   assert.equal(b.thoughts!.filter((x) => x.kind === 'refused').length, 1);
   b.home.hunger = 0;
+}
+
+// 77. 사건 구조화(다음 단계 3): 연대기 한 줄은 틀 이름·역할·장소를 자료로 갖고, 문장은 볼 때 틀에 끼운다.
+//     틀로 만든 문장은 그동안 남기던 문장과 같다. 플레이어 연대기 창은 주인공이 아는 만큼만 보인다 (village/chronicleText.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  const [a, b, m] = G.npcs.filter((n) => n.home !== P.home && n.life).slice(0, 3);
+  const mk = (tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, place?: string) => {
+    const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, id === PLAYER_ID ? P.name : G.npcs.find((n) => n.id === id)!.name]));
+    const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, place });
+    return addChronicle({ kind: tpl, tpl, roles, place, text, who: Object.values(roles).filter((id) => id !== PLAYER_ID), witnessed: false });
+  };
+  // ① 틀마다 문장이 예전 문장 모양 그대로 나온다 (조사까지)
+  const brawl = mk('brawl', { actor: a.id, target: b.id }, '장터 좌판 앞');
+  assert.equal(brawl.text, `장터 좌판 앞에서 ${J(a.name, '과', '와')} ${b.name} 사이에 몸싸움이 났다.`);
+  assert.equal(entryText(brawl), brawl.text);
+  const rev = mk('revenge', { actor: a.id, target: PLAYER_ID }, '마을 길목');
+  assert.equal(entryText(rev), `${J(a.name, '이', '가')} 묵은 원한으로 마을 길목에서 ${J(P.name, '을', '를')} 찾아갔다.`);
+  const peace = mk('reconcile', { actor: a.id, target: b.id, mediator: m.id });
+  assert.equal(entryText(peace), `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 원한을 풀었다.`);
+  // 나머지 틀도 각 호출부가 남기던 문장과 같다 (socialDrama.ts)
+  assert.equal(entryText(mk('injury', { actor: a.id })), `몸싸움 끝에 ${J(a.name, '이', '가')} 다쳐 이틀 동안 일손을 놓았다.`);
+  assert.equal(entryText(mk('fightApology', { actor: a.id, target: b.id })), `${a.name} 쪽의 사과를 ${b.name} 쪽에서 받아들였다.`);
+  assert.equal(entryText(mk('fightApologyRejected', { actor: a.id, target: b.id })), `${a.name} 쪽이 내민 사과를 ${b.name} 쪽에서 물리쳤다.`);
+  assert.equal(entryText(mk('rumorApology', { actor: b.id, target: a.id })), `${J(b.name, '이', '가')} 부풀린 소문을 ${a.name}에게 사과했다.`);
+  assert.equal(entryText(mk('reconcileUneasy', { actor: a.id, target: b.id, mediator: m.id })), `${m.name}의 주선으로 ${J(a.name, '과', '와')} ${J(b.name, '이', '가')} 마주 앉았지만 앙금은 남았다.`);
+  for (const tpl of Object.keys(CHRONICLE_TEMPLATES)) assert.ok(!CHRONICLE_TEMPLATES[tpl][0].includes('[임시]'), `이름 문장은 기존 문장: ${tpl}`);
+
+  // ② 아는 만큼: 모르는 일은 안 보이고, 소리만 들은 몸싸움은 이름 없이, 본 일은 이름째
+  assert.equal(playerEntryText(brawl), undefined, '모르는 일');
+  assert.ok(!chronicleLines().some((l) => l.includes(a.name) && l.includes('몸싸움')));
+  brawl.playerNoise = dayOf();
+  const heard = playerEntryText(brawl)!;
+  assert.ok(heard.includes('장터 좌판 앞') && !heard.includes(a.name) && !heard.includes(b.name), `소리만: ${heard}`);
+  brawl.playerWitnessed = true;
+  assert.equal(playerEntryText(brawl), brawl.text);
+  // 주인공 본인 일은 늘 보인다
+  assert.equal(playerEntryText(rev), entryText(rev));
+  // 인물 기록 창도 같다: b의 내력에는 본 몸싸움만, 모르는 화해는 없다
+  const hist = npcHistoryLines(b);
+  assert.ok(hist.some((l) => l.includes('몸싸움')) && !hist.some((l) => l.includes('주선')));
+  // 사슬은 아는 고리만 잇는다
+  const lines = chronicleLines();
+  assert.ok(lines.some((l) => l.includes('몸싸움')) && !lines.some((l) => l.includes('주선')));
+
+  // ③ 이름을 찾을 수 없는 사람(지도에서 빠진 사람)이 얽혔으면 그때 남긴 문장을 쓴다
+  const ghost = addChronicle({ kind: 'brawl', tpl: 'brawl', roles: { actor: 999999, target: b.id }, place: '장터', text: '그때 남긴 문장', who: [b.id], witnessed: false });
+  assert.equal(entryText(ghost), '그때 남긴 문장');
+  // 틀이 없는 옛 줄은 text 그대로
+  const old = addChronicle({ kind: 'other', text: '옛 줄', who: [] });
+  assert.equal(entryText(old), '옛 줄');
 }
 
 console.log('TEST SUITE PASSED:', {

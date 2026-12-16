@@ -887,6 +887,12 @@ export interface ChronicleEntry {
   who: number[];
   houses: number[];
   causeId?: number;
+  /** 사건 구조화(village/chronicleText.ts): 문장 틀 이름. 있으면 볼 때 roles·place를 틀에 끼운다. 없으면 text 그대로 */
+  tpl?: string;
+  /** 역할별 사람 id (주인공은 PLAYER_ID) */
+  roles?: { actor?: number; target?: number; mediator?: number };
+  /** 일이 난 곳의 이름 (rules/wayfinding placeLabelNear 등) */
+  place?: string;
   playerHeard?: { day: number; from?: number };
   playerWitnessed?: true;
   /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 아침 한마디가 이 일을 먼저 꺼낸다 (village/rumor.ts morningGossipFor) */
