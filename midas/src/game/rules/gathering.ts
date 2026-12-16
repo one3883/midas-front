@@ -3,6 +3,7 @@
 //   - 벌목 나무(map.ts LOGGING_TREES): 지역마다 심은 Crafting 나무 5종. 밑동 한 칸
 //   - 큰 나무(map.ts BIG_TREES): 남서 가을빛 구릉 단풍나무, 남동 고대 단풍 숲 고목·마른 고목. 밑동이 여러 칸이다
 //   - 광맥(map.ts ORE_NODES): 바이킹 철, 요정 주석, 남서 구리, 남동 석탄. 지역마다 그 지역에서만 난다.
+//     예외로 성벽 동남쪽 옆 동쪽 광산(map.ts MINE)에 철·구리가 조금 있다. 가깝지만 대가가 있다(MINE_RULES: 적고, 늦게 드러나고, 뒤틀린 자가 잦다).
 //     금·은·보석은 사람 몸에서 나는 재질(금광인)이라 땅에서 캐지 않는다
 //   - 약초(map.ts HERB_NODES): 바이킹 사리풀, 요정 버섯·벨라돈나, 남서 양귀비, 남동 만드라고라. 칸을 막지 않고, 겨울에는 시들어 뜯지 못한다
 //   - 꽃 덤불(map.ts FLOWER_NODES): 바이킹 수레국화, 요정 패랭이꽃, 남서 금잔화, 남동 들장미. 약초와 같이 맨손으로 꺾고 겨울엔 시든다.
@@ -19,7 +20,7 @@ import { J } from '../core/korean';
 import { dayOf, seasonOf } from '../core/time';
 import type { Player } from '../core/types';
 import { hash01 } from '../core/random';
-import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, W, inMine, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { addItem, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
 import { canSpendStamina, trySpendStamina } from './stamina';
@@ -196,11 +197,23 @@ export const handPickLabel = (kind: GatherKind) => (kind === 'grass' ? '풀 뜯�
 /** 약초·꽃이 시드는 철인가 (겨울에는 모두 시들어 뜯지 못한다. 그림도 시든 모양: render.ts) */
 export const herbsWithered = () => seasonOf(dayOf()) === '겨울';
 
+/**
+ * 동쪽 광산(map.ts MINE)의 대가. 성에서 가까운 대신 지대 광맥보다 적고(광맥 수는 생성기 scripts/build-walled-town.mjs MINE.ores),
+ * 다 캔 뒤 다시 드러나는 날이 길고, 곁을 지나면 길 위 조우가 잦다(combat/encounters.ts maybeEncounter). 숫자는 임시
+ */
+export const MINE_RULES = { regrowDays: 45, encounterMul: 2, nearPad: 6 } as const;
+
+/** 이 대상(key)이 다시 살아나기까지 걸리는 날. 동쪽 광산 광맥은 MINE_RULES.regrowDays */
+export function regrowDaysOf(key: number, kind: GatherKind = kindByKey.get(key)!): number {
+  const info = GATHER_INFO[kind];
+  return info.tool === 'pickaxe' && kind !== 'boulder' && inMine(key % W, Math.floor(key / W)) ? MINE_RULES.regrowDays : info.regrow;
+}
+
 /** 이 대상(key)이 지금 다 친 상태(그루터기·빈 바위·뜯긴 약초)인가 */
 export function isDepleted(key: number): boolean {
   const day = G.depleted[key];
   const kind = kindByKey.get(key);
-  return day !== undefined && !!kind && dayOf() - day < GATHER_INFO[kind].regrow;
+  return day !== undefined && !!kind && dayOf() - day < regrowDaysOf(key, kind);
 }
 
 /** 날이 찬 대상을 되살린다 (world.ts 자정). 지도가 바뀌어 없어진 대상 기록도 지운다 */
@@ -231,7 +244,7 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
   const tree = info.tool === 'axe';
   if (info.tool === 'hand') return gatherHerb(actor, target, dry);
   if (isDepleted(target.key)) {
-    const left = info.regrow - (dayOf() - G.depleted[target.key]);
+    const left = regrowDaysOf(target.key, target.kind) - (dayOf() - G.depleted[target.key]);
     return fail(tree ? `${info.name} 그루터기만 남았다. ${left}일쯤 지나면 다시 자란다.` : `${info.name}은 다 캐냈다. ${left}일쯤 지나면 다시 드러난다.`);
   }
   if (countItem(actor.inv, info.tool) < 1) {
@@ -272,7 +285,7 @@ function gatherHerb(actor: Player, target: GatherTarget, dry: boolean): GatherRe
   // 집 아래 풀은 겨울에도 뜯는다 (약초·꽃·섬유 식물만 시든다)
   if (target.kind !== 'grass' && herbsWithered()) return { status: 'failed', message: `${J(info.name, '이', '가')} 겨울바람에 시들었다. 봄이 와야 다시 돋는다.` };
   if (isDepleted(target.key)) {
-    const left = info.regrow - (dayOf() - G.depleted[target.key]);
+    const left = regrowDaysOf(target.key, target.kind) - (dayOf() - G.depleted[target.key]);
     return { status: 'failed', message: flower ? `${info.name}은 꺾어 간 덤불만 남았다. ${left}일쯤 지나면 다시 핀다.` : `${info.name}은 뜯어 간 자리만 남았다. ${left}일쯤 지나면 다시 돋는다.` };
   }
   if (!hasRoom(actor.inv, info.item)) return { status: 'failed', message: BAG_FULL_MSG };

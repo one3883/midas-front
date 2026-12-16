@@ -407,7 +407,7 @@ function inSeasonSeeds(h: Building, season: Season): { cropId: string; seedItem:
   const ordered = [preferred, ...CROP_IDS.filter((id) => id !== preferred)];
   for (const cropId of ordered) {
     const c = CROPS[cropId];
-    if (!c.sowingSeasons.includes(season)) continue;
+    if (c.special || !c.sowingSeasons.includes(season)) continue; // 버려진 실패작 씨앗은 농가가 심지 않는다
     const count = h.seeds![c.seedItem] ?? 0;
     if (count > 0) out.push({ cropId, seedItem: c.seedItem, count });
   }

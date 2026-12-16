@@ -15,7 +15,7 @@ import { resetDynamicFurniture } from './map/furniture';
 import { applyBuiltHouse } from './village/construction';
 import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } from './village/livestock';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
-import { CROP_IDS, WHEAT_ID, plantDry, plantKind, plantStage } from './map/crops';
+import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { startingInventory } from './player/inventory';
 import { migrateLimbs } from './player/limbs';
@@ -90,6 +90,7 @@ export function saveGame() {
     st.plantKind = [...plantKind];
     st.plantStage = [...plantStage];
     st.plantDry = [...plantDry];
+    st.bigPlants = [...bigPlants];
     st.graves = [...graves];
     st.decals = [...decals];
     st.houses = B.map((b) => ({
@@ -351,6 +352,7 @@ export function loadGame() {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
   }
   restoreFarmHutFields(cleared, oldFarmLayout);
+  restoreBigPlants(st.bigPlants);
   G.laborJobs = Array.isArray(st.laborJobs) ? st.laborJobs.map((j: any) => ({ ...j, tiles: [...(j.tiles ?? [])] })) : [];
   if (st.econStats) {
     G.econStats = {

@@ -9,7 +9,7 @@ import { fill, J } from '../core/korean';
 import { hash01, rpick } from '../core/random';
 import { P } from '../player/player';
 import { countItem, ITEM_NAMES, removeItem } from '../player/inventory';
-import { CROPS, CROP_IDS } from '../map/crops';
+import { CROPS, ORDINARY_CROP_IDS } from '../map/crops';
 import { B } from '../map/map';
 import { dayOf, seasonOf } from '../core/time';
 import type { Building, KnownTaste, Npc } from '../core/types';
@@ -40,7 +40,7 @@ interface GiftLines {
 const LINES = giftData as unknown as GiftLines;
 
 /** 취향을 고르는 물건: 작물 5종 + 가축 산물·가공품·공산품. 꽃은 따로 고른다(이 목록이 바뀌면 모든 사람의 취향이 바뀌므로 꽃을 섞지 않는다) */
-const TASTE_ITEMS: string[] = [...CROP_IDS.filter((id) => !CROPS[id].sky), ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
+const TASTE_ITEMS: string[] = [...ORDINARY_CROP_IDS, ...Object.keys(GOODS).filter((id) => !GOODS[id].rare)];
 const FLOWERS: readonly string[] = FLOWER_ITEMS;
 export const isFlowerItem = (id: string) => FLOWERS.includes(id);
 /** 선물할 수 있는 물건: 취향 물건 + 꽃 4종 */
@@ -85,7 +85,7 @@ export function tasteOf(n: Npc): Taste {
   const add = (id: string) => {
     if (id !== disliked && !liked.includes(id)) liked.push(id);
   };
-  add(pickBy(CROP_IDS.filter((id) => !CROPS[id].sky), n, 2)); // 고향 작물 하나
+  add(pickBy(ORDINARY_CROP_IDS, n, 2)); // 고향 작물 하나
   for (const id of JOB_LIKES[n.job] ?? []) add(id);
   for (let k = 3; liked.length < 2 && k < 20; k++) add(pickBy(TASTE_ITEMS, n, k));
   liked.length = Math.min(liked.length, 3);

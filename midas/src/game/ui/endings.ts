@@ -4,6 +4,7 @@ import { G } from '../core/state';
 import { dateStr } from '../core/time';
 import { dropCarriedCorpse } from '../map/corpses';
 import { P, pname } from '../player/player';
+import { creatorOn, creatorRevive } from '../player/creatorMode';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { nine } from './assets';
 import { addHit } from './hits';
@@ -20,8 +21,12 @@ export function closeEnding() {
   ending = null;
 }
 
-/** 플레이어가 죽는다. 대역 인형이 있으면 한 번 대신 받는다 */
+/** 플레이어가 죽는다. 제작자 모드면 죽지 않고 몸이 다 찬다. 대역 인형이 있으면 한 번 대신 받는다 */
 export function die(why: string) {
+  if (creatorOn()) {
+    creatorRevive();
+    return;
+  }
   const pbody = P.body;
   if (P.doll > 0) {
     P.doll--;

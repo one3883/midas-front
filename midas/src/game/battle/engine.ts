@@ -236,6 +236,8 @@ export interface Battle {
   /** 대본 대치 목표: 이 라운드가 끝나면 버텨 낸 것으로 판을 마친다 */
   surviveRounds?: number;
   surviveText?: string;
+  /** 제작자 모드 배율 (BattleOptions.creatorAttack) */
+  creatorAttack?: number;
   /** surviveRounds를 채워 끝났는지 (끝 화면 제목 분기용) */
   survived?: boolean;
   foeStartHp: number;
@@ -318,6 +320,8 @@ export interface BattleOptions {
   /** 대본 대치: N라운드가 끝나면 버텨 낸 것으로 종료 */
   surviveRounds?: number;
   surviveText?: string;
+  /** 제작자 모드: 주인공은 다치지도 긴장하지도 않고, 주는 피해에 이 값을 곱한다 (player/creatorMode.ts) */
+  creatorAttack?: number;
   /** 대본 대치: 항복·뇌물·호소 갈래를 끈다 */
   noParley?: boolean;
 }
@@ -668,6 +672,7 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     usedActs: [],
     surviveRounds: opts.surviveRounds,
     surviveText: opts.surviveText,
+    creatorAttack: opts.creatorAttack,
     foeStartHp: opts.foeHpRatio ?? 1,
     foeMaxHp: opts.foeMaxHp,
     parley: parleyOf(foe, opts.parley, opts.noParley),
@@ -869,6 +874,7 @@ function eachMember(b: Battle, fn: (w: Who) => void) {
 }
 
 function addStress(b: Battle, delta: number, w: Who = 'hero') {
+  if (w === 'hero' && b.creatorAttack && delta > 0) return;
   const h = memberOf(b, w);
   const before = h.stress;
   h.stress = Math.max(0, Math.min(100, h.stress + delta));
@@ -1506,6 +1512,7 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
   const k = b.king;
   let p = k.parts[part];
   let target = part;
+  if (by === 'hero' && b.creatorAttack) dmg *= b.creatorAttack;
   if (b.foe.person && (part === 'larm' || part === 'rarm') && !k.atDoor && b.foe.person.stoneArms.includes(part) && !broken(p)) {
     call(b, `굳은 ${iga(p.name)} 막아냈다`, 'good');
     return;
@@ -2118,6 +2125,10 @@ function kingStrikePart(b: Battle, m: KingMove, [lo, hi]: [number, number], accB
 }
 
 function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean) {
+  if (w === 'hero' && b.creatorAttack) {
+    emit(b, { t: 'miss', who: w, text: '통하지 않는다' });
+    return;
+  }
   const h = memberOf(b, w);
   const f = profileOf(b, w);
   const fixedArm = (part === 'larm' || part === 'rarm') && !broken(h.parts[part])

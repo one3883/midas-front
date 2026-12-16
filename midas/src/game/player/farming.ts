@@ -14,6 +14,8 @@ import { playSfx } from '../ui/sfx';
 import { step } from '../world';
 import { RELIC_FIRST } from './relics';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
+import { noteHarvest } from '../prologue/cropGoal';
+import { P } from './player';
 import { armWorkExtra, armWorkMul } from './limbLoss';
 
 function sowMenu(actor: Player, i: number) {
@@ -100,6 +102,7 @@ export function farmWorkTick() {
   }
   if (result.warning) log(result.warning);
   log(result.message);
+  if (result.harvested && p.actor === P) noteHarvest(result.harvested);
   onCh6WeatherFarm();
   farmTurns(p.actor, p.tool);
 }

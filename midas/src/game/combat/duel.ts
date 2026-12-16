@@ -25,6 +25,7 @@ import type { Body, Foe, Npc, PartName } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { dropCarriedCorpse } from '../map/corpses';
+import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { equipped } from '../player/relics';
@@ -456,6 +457,7 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     surviveRounds: script?.surviveRounds,
     surviveText: script?.surviveText,
     noParley: script?.noParley,
+    creatorAttack: creatorOn() ? creatorAttackMul() : undefined,
     pack: script?.personPack?.length
       ? script.personPack.map((person) => ({ foe: 'person', person }))
       : pack.length ? pack.map((u) => packOption(u, parleyFoods)) : undefined,

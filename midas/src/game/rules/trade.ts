@@ -21,9 +21,10 @@ function addStoreStock(map: Record<string, number>, key: string, delta: number) 
   else map[key] = next;
 }
 
-/** 잡화점 씨앗 진열대: 다섯 작물 씨앗을 철과 상관없이 판다. 하룻밤 씨앗은 무역주 상단만 들고 온다 */
+/** 잡화점 씨앗 진열대: 다섯 작물 씨앗을 철과 상관없이 판다. 하룻밤 씨앗은 무역주 상단만 들고 온다.
+ *  버려진 실패작 씨앗(special)은 팔지 않는다. 몬스터에게서만 나온다 (rules/seedDrops.ts) */
 export interface SeedWare { item: string; crop: Crop; price: number }
-export const STORE_SEEDS: SeedWare[] = CROP_IDS.map((id) => ({ item: CROPS[id].seedItem, crop: CROPS[id], price: CROPS[id].seedPrice }));
+export const STORE_SEEDS: SeedWare[] = CROP_IDS.filter((id) => !CROPS[id].special).map((id) => ({ item: CROPS[id].seedItem, crop: CROPS[id], price: CROPS[id].seedPrice }));
 export interface SupplyWare { item: string; name: string; desc: string; price: number }
 export const STORE_SUPPLIES: SupplyWare[] = [
   { item: 'torch', name: '횃불', desc: '야생동물 위협 추방용', price: 12 },

@@ -3,12 +3,24 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { B, I, OUTDOOR_H, bidA, crematorium, hideout, houses, parentsH } from '../map/map';
+import { B, I, MINE, OUTDOOR_H, bidA, crematorium, hideout, houses, parentsH } from '../map/map';
 import { places, W, tileSize } from '../map/town';
 import { P } from '../player/player';
 import { mapPlaceLabel } from '../rules/wayfinding';
 import { householdOf } from '../village/households';
+import { GATE_SVG, HOME_SVG, LEGEND_ROWS, clusterNodes, nodeName, symbolSvg, yieldLine, type MapNode } from './mapSymbols';
 import { playSfx } from './sfx';
+
+/** 채집 점 (tmx oreNode·herbNode·fiberNode·loggingTree) */
+const gatherNodes: MapNode[] = places
+  .filter((p) => ['oreNode', 'herbNode', 'fiberNode', 'loggingTree'].includes(p.type))
+  .map((p) => ({ type: p.type, name: p.name, x: Number(p.x), y: Number(p.y) }));
+const gatherClusters = clusterNodes(gatherNodes);
+/** 남문: 성문 아치 통로(tmx walk '남문 통로')의 아래 끝 */
+const southGate = (() => {
+  const g = places.find((p) => p.type === 'walk' && p.name === '남문 통로');
+  return g ? [Number(g.x) + Number(g.width) / 2, Number(g.y) + Number(g.height)] as [number, number] : null;
+})();
 
 const districts = places.filter(o => o.type === 'district').map(o => ({
   name: o.name, x: Number(o.x), y: Number(o.y), width: Number(o.width), height: Number(o.height),
@@ -69,6 +81,19 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     else if (edge && px > 92) el.style.transform = 'translate(-100%, -50%)';
   };
 
+  // 움직이지 않는 기호(채집 무리·남문·우리 집). 이름표는 이 기호들을 피해 자리를 잡는다
+  const fixed: HTMLElement[] = [];
+  const markAt = (x: number, y: number, svg: string, label: string, cls = 'sym') => {
+    const el = document.createElement('b');
+    el.className = cls;
+    el.innerHTML = svg;
+    el.setAttribute('aria-label', label);
+    pct(x, y, el, false);
+    map.append(el);
+    return el;
+  };
+  for (const c of gatherClusters) fixed.push(markAt(c.x, c.y, symbolSvg(c.kind, c.name), c.names.map(nodeName).join('·')));
+
   // 건물 이름표: 공공 건물·가게·광장·여관·우리 집·부모님 집만 적는다. 남의 살림집('<직업>의 집')은 지도에서 숨긴다
   const nameLabels: Label[] = [];
   const myHome = P.home?.name;
@@ -96,8 +121,13 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     if (info.kind === 'public' && (MAP_HIDDEN.has(p.name) || ordinaryHome(info.text))) continue;
     const label = document.createElement('span');
     label.textContent = info.text;
-    if (info.kind !== 'public') label.className = info.kind;
     const x = Number(p.x), y = Number(p.y);
+    if (info.kind !== 'public') label.className = info.kind;
+    // 우리 집: 이름표를 붉은 띠로 눈에 띄게 하고, 문 자리에 집 기호를 찍는다
+    if (p.name === myHome) {
+      label.classList.add('myhome');
+      fixed.push(markAt(x, y - T, HOME_SVG, '우리 집'));
+    }
     // 문 바로 아래가 먼저, 겹치면 조금 더 아래·문 위(지붕)·옆으로
     const gap = WIDE_GAP[p.name];
     const far = gap ? [[x, y - 6 * T], [x - 10 * T, y + 10], [x + 10 * T, y + 10], [x, y + 10 + 7 * T]] as [number, number][] : [];
@@ -105,6 +135,19 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   }
   nameLabels.push({ el: Object.assign(document.createElement('span'), { textContent: '외곽 소각로' }), edge: true,
     spots: [[crematorium[0] * T, crematorium[1] * T + 10], [crematorium[0] * T, crematorium[1] * T - 2 * T]] });
+  // 남문: 성 밖으로 나가는 유일한 문이라 기호와 굵은 이름표로 둔다
+  if (southGate) {
+    const [gx, gy] = southGate;
+    fixed.push(markAt(gx, gy + T, GATE_SVG, '남문'));
+    nameLabels.unshift({ el: Object.assign(document.createElement('span'), { textContent: '남문', className: 'gate' }), edge: true,
+      spots: [[gx, gy + 3.5 * T], [gx + 5 * T, gy + T], [gx - 5 * T, gy + T]] });
+  }
+  // 동쪽 광산: 철·구리 광맥이 모인 노천 광산. 광맥 기호는 위 채집 무리가 찍고, 여기서는 이름만 둔다
+  if (MINE) {
+    const cx = (MINE.x + MINE.w / 2) * T, top = MINE.y * T, bottom = (MINE.y + MINE.h) * T;
+    nameLabels.push({ el: Object.assign(document.createElement('span'), { textContent: MINE.name }), edge: true,
+      spots: [[cx, top - 2 * T], [cx, bottom + 2 * T], [cx - 12 * T, top + 7 * T], [cx + 12 * T, top + 7 * T]] });
+  }
 
   // 구역 이름: 작고 옅게, 구역 안에서 건물 이름표와 겹치지 않는 여백을 고른다
   const districtLabels: Label[] = [];
@@ -114,6 +157,9 @@ export function openTownMap(opts: { here?: Pos } = {}) {
     labelled.add(d.name);
     const label = document.createElement('em');
     label.textContent = d.name;
+    // 이 지대에서 나는 것 한 줄 (철 광맥 · 사리풀 · 아마·대마 · 소나무·참나무)
+    const yields = yieldLine(gatherNodes, d);
+    if (yields) label.append(document.createElement('br'), Object.assign(document.createElement('b'), { textContent: yields }));
     const cx = d.x + d.width / 2, top = d.y + 3 * T, bottom = d.y + d.height - 3 * T, mid = d.y + d.height / 2;
     const spots = ([
       [cx, top], [cx, mid], [cx, bottom], [d.x + d.width * 0.25, top], [d.x + d.width * 0.75, top],
@@ -137,12 +183,17 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   pin.title = '지금 여기';
   pct(hx * tileSize, hy * tileSize, pin, false);
   map.append(pin);
+  // 범례: 왼쪽 아래 귀퉁이
+  const legend = document.createElement('aside');
+  legend.setAttribute('aria-label', '범례');
+  legend.innerHTML = LEGEND_ROWS.map(([svg, text]) => `<p>${svg}${text}</p>`).join('');
+  map.append(legend);
   panel.append(head, map);
   document.body.append(panel);
 
   // 그림 크기가 정해진 뒤 실제 글자 상자를 재서 겹침을 푼다. 건물 이름이 먼저 자리를 잡고, 구역 이름은 남은 여백으로 간다
   const settle = () => {
-    const taken: DOMRect[] = [pin.getBoundingClientRect()];
+    const taken: DOMRect[] = [pin, legend, ...fixed].map((el) => el.getBoundingClientRect());
     let g = LABEL_GAP;
     const overlap = (r: DOMRect) => taken.reduce((s, o) =>
       s + Math.max(0, Math.min(r.right + g, o.right + g) - Math.max(r.left - g, o.left - g)) * Math.max(0, Math.min(r.bottom + g, o.bottom + g) - Math.max(r.top - g, o.top - g)), 0);
