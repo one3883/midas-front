@@ -30,7 +30,7 @@ const entryLine = (e: ChronicleEntry) => `#${e.id} ${e.day}일 [${e.kind}·${kno
 function thoughtLine(t: Thought, day: number): string {
   const cause = chronicleById(t.causeId);
   const src = t.causeId === undefined ? '' : cause ? ` ←#${cause.id} ${cause.text.slice(0, 24)}` : ` ←#${t.causeId}(밀려남)`;
-  return `  ${t.kind}·${feelOf(t)} → ${nameOf(t.targetId)}: ${r(thoughtStrength(t, day))} (처음 ${t.strength}, ${t.expires - day}일 남음)${src}`;
+  return `  ${t.kind}·${feelOf(t)}${t.etched ? '·새김' : ''} → ${nameOf(t.targetId)}: ${r(thoughtStrength(t, day))} (처음 ${t.strength}, ${t.expires - day}일 남음)${src}`;
 }
 
 /** 상대 하나에 대한 합과, 행동 문턱에 닿았는지 */
@@ -52,6 +52,8 @@ export function inspectNpc(n: Npc, day = dayOf()): string[] {
   const out: string[] = [];
   out.push(`${n.name} · ${n.job} · ${n.home ? houseName(n.home) : '집 없음'} · 지금 ${n.key}${n.label ? ` (${n.label})` : ''}`);
   out.push(`성향: ${Object.entries(n.tr).map(([k, v]) => `${k} ${r(v)}`).join(' · ')}`);
+  // 겪은 일로 옮겨 간 성향 (units/traitShift.ts, 다음 단계 6)
+  for (const s of n.shifts ?? []) out.push(`  달라짐 ${s.day}일 ${s.trait} ${r(s.from)}→${r(s.to)} (${s.feel}${s.causeId === undefined ? '' : ` ←#${s.causeId}`}, 처음 ${r(n.trBase?.[s.trait] ?? s.from)})`);
   const flags = [
     `주인공과 인연 ${r(n.bond ?? 0)}`,
     `트라우마 ${r(n.trauma ?? 0)}`,

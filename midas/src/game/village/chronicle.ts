@@ -14,8 +14,9 @@ import { P } from '../player/player';
 import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
+import { shiftWord } from '../units/traitShift';
 import { awareOf } from './awareness';
-import { playerEntryText, relationBetween, roleNames } from './chronicleText';
+import { entryText, knowsByName, playerEntryText, relationBetween, roleNames } from './chronicleText';
 import { allChronicle, archiveShifted, chronicleById } from './chronicleStore';
 import { storyTitle, villageStories } from './stories';
 
@@ -236,6 +237,12 @@ export function npcHistoryLines(n: Npc): string[] {
     return text === undefined ? [] : [{ day: c.day, text }];
   }).slice(-6);
   for (const c of mine) lines.push(`[연대기] ${fmt(c.day)} ${c.text}`);
+  // 겪은 일로 달라진 것 (units/traitShift.ts). 그 일을 주인공이 이름째 알 때만 보인다
+  for (const s of (n.shifts ?? []).slice(-4)) {
+    const cause = s.causeId === undefined ? undefined : chronicleById(s.causeId);
+    if (!cause || !knowsByName(cause)) continue;
+    lines.push(`[달라짐] ${fmt(s.day)} ${entryText(cause)} — ${shiftWord(s)}`);
+  }
   return lines;
 }
 

@@ -20,6 +20,7 @@ import { BANDAGE_EXTRA_DAYS, hurt, isDowned, markBandage, PARTS } from '../units
 import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '../units/leisure';
 import { addTrauma, family, who } from '../units/people';
 import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, distressDrift, traumaBand } from '../units/coping';
+import { stepTraitShift, traitShiftObserver } from '../units/traitShift';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
@@ -1026,6 +1027,9 @@ export function stepCopingRelief(d: number) {
     // 짧은 층(요즘 품은 괴로운 기억)이 긴 층(트라우마)을 움직인다 (감정 넓히기 2차, units/coping.ts distressDrift)
     const drift = distressDrift(n, d);
     if (drift) addTrauma(n, drift);
+    // 며칠 품은 아주 강한 기억이 성향 하나를 조금 옮긴다 (다음 단계 6, units/traitShift.ts)
+    const shift = stepTraitShift(n, d);
+    if (shift) traitShiftObserver.record?.(n, shift);
   }
 }
 

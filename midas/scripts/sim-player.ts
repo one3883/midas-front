@@ -14,7 +14,7 @@ import { B, I, bidA, firstOpenFloor, homePlot, innH, marketT, outsideOf, pass, W
 import { roadPath } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { cam, seen } from '../src/game/render/screen';
-import { dialogKey, dialogOpen, frontChoiceLabels } from '../src/game/ui/choice';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontSpeakerName, frontText, pickLastChoice } from '../src/game/ui/choice';
 import { villageBriefingText } from '../src/game/village/briefing';
 import { HEAR } from '../src/game/village/awareness';
 import { attitudeOf, sightOf } from '../src/game/units/awareness';
@@ -98,10 +98,8 @@ function closeDialogs() {
     virtualPlayerStats.dialogs++;
     const labels = frontChoiceLabels();
     if (!labels.length) { dialogKey('Escape'); continue; }
-    for (let k = 0; k < 10; k++) dialogKey('Escape'); // 여러 쪽짜리 글이면 마지막 쪽까지 넘긴다 (마지막 쪽 선택지에서는 아무 일도 안 한다)
-    dialogKey('ArrowUp'); // 첫 칸에서 위로 가면 마지막 선택지
-    const picked = frontChoiceLabels().at(-1) ?? '';
-    dialogKey('Enter');
+    // 마지막 선택지를 고른다. 선택지가 다섯 개를 넘어 쪽이 나뉘면 "위로 가기"로는 마지막에 닿지 못해 대화창이 남았다
+    const picked = pickLastChoice();
     virtualPlayerStats.choices[picked] = (virtualPlayerStats.choices[picked] ?? 0) + 1;
   }
 }
@@ -202,7 +200,7 @@ export function stepVirtualPlayer() {
   if (G.paused) {
     const why = `대화창 ${dialogOpen()} · 가게 ${storeOpen()} · 대치 ${duelOpen()} · 지도 전투 ${!!CB} · 낚시 ${fishing.phase}`;
     virtualPlayerStats.pausedBy[why] = (virtualPlayerStats.pausedBy[why] ?? 0) + 1;
-    console.error(JSON.stringify({ paused: why, day: dayOf(), hour: hourOf(), P: [P.x, P.y], combat: CB && { reason: CB.reason, fighters: CB.fighters.map((f) => `${f.side}:${f.name}`) } }));
+    console.error(JSON.stringify({ paused: why, day: dayOf(), hour: hourOf(), P: [P.x, P.y], combat: CB && { reason: CB.reason, fighters: CB.fighters.map((f) => `${f.side}:${f.name}`) }, dialog: dialogOpen() ? `${frontSpeakerName()}: ${frontText()} [${frontChoiceLabels().join('/')}]` : undefined }));
   }
 }
 

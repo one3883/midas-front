@@ -168,7 +168,8 @@ import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/v
 import { expeditionEvents } from '../src/game/village/expedition';
 import { OUTER_ZONES } from '../src/game/village/outerZones';
 import { canWorkNpc } from '../src/game/village/farmEconomy';
-import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { stepCopingRelief, stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
+import { ETCH_CAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
@@ -14011,6 +14012,53 @@ function awaitWaitForMoveReset() {
   assert.ok([...Array(60).keys()].some((dd) => breakdownOf(n, dd) !== 'none'), '두 층이 모두 높으면 무너진다');
   assert.ok(BREAK_DISTRESS > DISTRESS_QUIET);
   n.trauma = 0;
+}
+
+// 84. 다음 단계 6 겪은 일이 사람을 바꾸기: 며칠 품은 아주 강한 기억이 21시에 성향 하나를 조금 옮긴다(units/traitShift.ts).
+//     기억 하나는 한 번만, 하루 한 번만, 처음 값에서 ETCH_CAP 넘게는 못 간다. 그 일을 아는 주인공에게는 인물 내력에 보인다
+{
+  initVillage();
+  G.chronicle = []; G.chronicleArchive = [];
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직'))!;
+  const other = G.npcs.find((m) => m !== n && m.home !== n.home && m.home !== P.home)!;
+  const day = dayOf();
+  n.shifts = undefined; n.trBase = undefined;
+  n.tr = { ...n.tr, 인정: 50, 자기보호: 50 };
+  // 도움받은 일(고마움) → 인정이 오른다
+  const help = addChronicle({ kind: 'help', text: '도움', who: [other.id, n.id] });
+  n.thoughts = addThought([], { targetId: other.id, kind: 'helped', strength: 50, day, expires: day + 14, causeId: help.id });
+  assert.equal(etchCandidate(n.thoughts, day), undefined, '갓 생긴 기억은 아직 사람을 바꾸지 않는다');
+  assert.equal(stepTraitShift(n, day + 1), undefined);
+  const shift = stepTraitShift(n, day + ETCH_HOLD)!;
+  assert.ok(shift, '며칠 품은 강한 기억은 성향을 옮긴다');
+  assert.equal(shift.trait, '인정');
+  assert.equal(n.tr.인정, 50 + ETCH_STEP);
+  assert.equal(n.trBase?.인정, 50, '처음 값을 남긴다');
+  assert.ok(n.thoughts!.every((t) => t.etched), '옮긴 기억에 표시가 남는다');
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD + 1), undefined, '같은 기억은 두 번 옮기지 않는다');
+  // 약한 기억은 사람을 바꾸지 않는다
+  n.thoughts = addThought(n.thoughts!, { targetId: other.id, kind: 'refused', strength: -14, day, expires: day + 6 });
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD), undefined);
+  // 한도: 같은 쪽 기억이 아무리 쌓여도 처음 값 + ETCH_CAP에서 멈춘다
+  for (let i = 0; i < 20; i++) {
+    n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: day + i * 3, expires: day + i * 3 + 12, feel: 'thanks' }];
+    stepTraitShift(n, day + i * 3 + ETCH_HOLD);
+  }
+  assert.equal(n.tr.인정, 50 + ETCH_CAP, '처음 값에서 한도 넘게 가지 않는다');
+  // 겁을 먹은 일 → 자기보호가 오른다. 21시 결산(stepCopingRelief)이 부른다
+  const hurt = addChronicle({ kind: 'injury', text: '다침', who: [n.id] });
+  n.thoughts = [{ targetId: other.id, kind: 'injury', strength: -42, day, expires: day + 4, feel: 'fear', causeId: hurt.id }];
+  stepCopingRelief(day + ETCH_HOLD);
+  assert.equal(n.tr.자기보호, 50 + ETCH_STEP, '21시 결산이 성향을 옮긴다');
+  // 인물 내력: 원인을 모르면 안 보이고, 들은 일이면 보인다
+  const last = n.shifts!.at(-1)!;
+  assert.equal(last.trait, '자기보호');
+  const hist = () => npcHistoryLines(n).filter((l) => l.startsWith('[달라짐]'));
+  assert.equal(hist().length, 0, '주인공이 모르는 일로 달라진 것은 보이지 않는다');
+  hurt.playerHeard = true;
+  assert.ok(hist().some((l) => l.includes('다침')), '들은 일로 달라진 것은 내력에 보인다');
+  assert.ok(!hist().some((l) => l.includes('도움')), '모르는 일은 여전히 안 보인다');
+  n.thoughts = []; n.shifts = undefined; n.trBase = undefined;
 }
 
 /** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */

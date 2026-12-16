@@ -156,8 +156,11 @@ function ownEvent(e: ChronicleEntry): boolean {
  * 주인공(플레이어 화면)에게 이 일이 어떻게 보이나. undefined면 보이지 않는다.
  * 관찰 모드에서는 전부 이름째 보인다.
  */
+/** 주인공이 이 일을 이름째 안다 (본 일·들은 일·주인공 일, 관찰 모드) */
+export const knowsByName = (e: ChronicleEntry): boolean => observing() || !!e.playerWitnessed || !!e.playerHeard || ownEvent(e);
+
 export function playerEntryText(e: ChronicleEntry): string | undefined {
-  if (observing() || e.playerWitnessed || e.playerHeard || ownEvent(e)) return entryText(e);
+  if (knowsByName(e)) return entryText(e);
   if (e.playerNoise !== undefined) return heardText(e);
   return undefined;
 }

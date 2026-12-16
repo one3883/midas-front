@@ -346,6 +346,8 @@ export interface Thought {
   causeId?: number;
   /** 감정이 종류의 기본 감정과 다를 때만 남긴다 (같은 몸싸움도 겁 많은 사람에겐 두려움) */
   feel?: Feel;
+  /** 이 기억이 이미 성향을 옮겼다 (units/traitShift.ts, 다음 단계 6) */
+  etched?: boolean;
 }
 
 export interface Npc {
@@ -474,6 +476,8 @@ export interface Npc {
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)
+  shifts?: TraitShift[]; // 겪은 일로 옮겨 간 성향의 기록 (units/traitShift.ts, 다음 단계 6)
+  trBase?: Partial<Traits>; // 처음 옮겨 가기 전의 성향 값. 옮겨 갈 수 있는 한도의 기준
   injuredUntil?: number; // 몸싸움 부상으로 일할 수 없는 기한 (게임 분)
   injuryTreated?: boolean; // 이번 몸싸움 부상의 치료비를 냈는지
   bandageUntil?: number; // 머리에 붕대를 감고 다니는 기한 (게임 분). 일손을 놓는 기간보다 며칠 더 남는 흔적 (units/body.ts markBandage)
@@ -879,6 +883,16 @@ export interface FarmAnimal {
 
 export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile' | 'avoid';
 /** 잃은 몸 한 군데와 그렇게 된 사연 */
+/** 강한 기억 하나가 성향 하나를 옮긴 기록. 드워프의 핵심 기억처럼 어느 값이 몇에서 몇으로 갔는지 남긴다 */
+export interface TraitShift {
+  trait: TraitName;
+  from: number;
+  to: number;
+  day: number;
+  feel: Feel;
+  causeId?: number;
+}
+
 export interface Scar {
   part: string;
   day: number;
