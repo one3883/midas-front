@@ -87,7 +87,9 @@ import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLi
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
 import { BANDAGE_EXTRA_DAYS, hasBandage, hurt, isDowned, makeBody, markBandage, PARTS } from '../src/game/units/body';
-import { raiseDowned } from '../src/game/village/tradeEconomy';
+import { buyGoodFromVillage, raiseDowned } from '../src/game/village/tradeEconomy';
+import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shopClosure';
+import { isOpenAt as shopOpenAt, lockedShopDoor as shopDoorLocked, shopOf as shopOfB } from '../src/game/rules/shops';
 import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
 import { handCost, hungerCostMul } from '../src/game/rules/stamina';
@@ -13562,6 +13564,63 @@ function awaitWaitForMoveReset() {
   assert.equal(c.dramaState?.otherId, PLAYER_ID);
   assert.ok(moodOf(c)?.why?.includes(P.name), `까닭: ${moodOf(c)?.why}`);
   assert.equal(cheb(c, P), 2);
+}
+
+// 75. 닫힌 가게(6단계 2c): 가게 어른이 모두 일을 못 하는 날(다침 등)은 영업시간이어도 문이 잠기고 쪽지가 붙으며,
+//     마을 사람도 그 집 물건을 사 가지 못한다. 주인공에게 원한이 깊은 사람은 주인공과 장사하지 않는다 (village/shopClosure.ts)
+{
+  initVillage();
+  P.gone = false;
+  P.form = 'human';
+  const shop = B.find((b) => b !== innH && b !== generalStore && shopOfB(b) && family(b).some((n) => n.job !== '아이' && n.job !== '학생'))!;
+  assert.ok(shop, '가게 집');
+  const keepers = family(shop).filter((n) => n.job !== '아이' && n.job !== '학생');
+  for (const n of G.npcs) { n.injuredUntil = undefined; n.thoughts = []; n.jailedUntil = undefined; }
+  const s = shopOfB(shop)!;
+  const h = [...Array(24).keys()].find((k) => shopOpenAt(s, k))!;
+  assert.notEqual(h, undefined);
+  G.mins = dayOf() * 1440 + 60;
+
+  // ① 평소에는 열려 있다
+  assert.equal(shopShut(shop), false);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut), undefined);
+
+  // ② 어른이 모두 다치면 닫힌다: 문이 잠기고 쪽지는 몸이 상했다고 한다
+  for (const n of keepers) n.injuredUntil = G.mins + 3 * 1440;
+  assert.equal(shopShut(shop), true);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut)?.name, s.name);
+  assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h), undefined, '닫힌 날 판단을 넘기지 않으면 시간만 본다');
+  assert.ok(shutNote(shop).includes('몸이 상해'));
+  // 한 사람이라도 나으면 다시 연다
+  keepers[0].injuredUntil = undefined;
+  assert.equal(shopShut(shop), false);
+  for (const n of keepers) n.injuredUntil = G.mins + 3 * 1440;
+
+  // ③ 닫은 가게의 물건은 마을 사람도 못 산다. 다시 열면 산다
+  for (const b of [...houses, generalStore]) if (b.goods) b.goods.flour = 0;
+  shop.goods = { ...(shop.goods ?? {}), flour: 3 };
+  innH.money = 500;
+  assert.equal(buyGoodFromVillage(innH, 'flour', 2), 0, '닫힌 날은 못 산다');
+  for (const n of keepers) n.injuredUntil = undefined;
+  assert.equal(buyGoodFromVillage(innH, 'flour', 2), 2, '열면 산다');
+
+  // ④ 주인공에게 원한이 깊은 사람은 주인공과 장사하지 않는다. 기억이 없으면 한다
+  const k = keepers[0];
+  assert.equal(refusesPlayerTrade(k), false);
+  k.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'robbed', strength: -34, day: dayOf(), expires: dayOf() + 10 });
+  assert.equal(refusesPlayerTrade(k), true);
+
+  // ⑤ 잡화점 식구가 모두 다친 날은 길에서 만나도 진열대를 열지 않는다
+  const storeKin = family(generalStore).filter((n) => n.job !== '아이' && n.job !== '학생');
+  if (storeKin.length) {
+    const clerk = storeKin[0];
+    clerk.key = null;
+    for (const n of storeKin) n.injuredUntil = undefined;
+    const open = atCounter(clerk);
+    for (const n of storeKin) n.injuredUntil = G.mins + 1440;
+    if (open) assert.equal(atCounter(clerk), false, '닫힌 잡화점');
+    for (const n of storeKin) n.injuredUntil = undefined;
+  }
 }
 
 console.log('TEST SUITE PASSED:', {

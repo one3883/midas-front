@@ -32,6 +32,7 @@ import { markSpree, stepUpFor } from './quirks';
 import { activeSecrets, maybeLeakSecretAtTavern } from './secrets';
 import { leakSecretToNpc, pickBreakdownTarget, resolveBystanders } from './socialDrama';
 import { stepLodging } from './lodging';
+import { shopShut } from './shopClosure';
 
 function addGood(h: Building, id: string, delta: number) {
   ensureHouseFields(h);
@@ -83,11 +84,12 @@ export function transferMoney(from: Building, to: Building, amount: number, work
 }
 
 /** 다른 집의 goods에서 품목 1종을 최대 qty개 매입 (가진 돈 한도 내) */
-function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, noteTag?: string): number {
+export function buyGoodFromVillage(buyer: Building, goodId: string, maxQty: number, noteTag?: string): number {
   const info = GOODS[goodId];
   if (!info || maxQty <= 0) return 0;
   const sellers = [...houses, generalStore]
-    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && (s === generalStore || family(s).length > 0))
+    // 일손이 없어 닫은 가게(village/shopClosure.ts)의 물건은 그날 사 가지 못한다
+    .filter((s) => s !== buyer && (s.goods?.[goodId] ?? 0) > 0 && (s === generalStore || family(s).length > 0) && !shopShut(s))
     .sort((a, b) => (b.goods![goodId] ?? 0) - (a.goods![goodId] ?? 0) || a.money - b.money);
 
   let bought = 0;
