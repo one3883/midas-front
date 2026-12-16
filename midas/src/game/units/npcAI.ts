@@ -36,6 +36,7 @@ import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
 import { heal, isDowned, isInjured, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
+import { rememberAlone } from './thoughts';
 import { addBond } from './relations';
 import { activePlanLabel, plan, retarget } from './schedule';
 import { npcAt, playerAt } from './occupancy';
@@ -1180,6 +1181,8 @@ function stepNpcTurn(n: Npc, h: number) {
       n.seenCorpses = [...(n.seenCorpses ?? []).slice(-11), seenC.id];
       face(n, seenC.x - n.x, seenC.y - n.y);
       const isKin = !!seenC.home && seenC.home === n.home;
+      // 식구가 아니고 시체를 늘 다루는 사람(경비)도 아니면 섬뜩해진다. 식구는 죽음에서 이미 슬픔을 받았다 (다음 단계 7 상태 전염)
+      if (!isKin && !FIGHTERS.includes(n.job) && n.job !== '아이') rememberAlone(n, 'shaken', dayOf());
       const isClose =
         !isKin &&
         ((n.life?.rels?.[seenC.look.id]?.score ?? 0) >= 40 || n.life?.romance.partnerId === seenC.look.id);

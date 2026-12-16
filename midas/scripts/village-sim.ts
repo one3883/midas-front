@@ -22,6 +22,7 @@ import { feelOf, gratitudeObserver, PLAYER_ID } from '../src/game/units/thoughts
 import { debtMemoryObserver } from '../src/game/village/debtMemory';
 import { oldWoundObserver } from '../src/game/village/oldWounds';
 import { traitShiftObserver } from '../src/game/units/traitShift';
+import { dazedToday } from '../src/game/units/coping';
 import { measureChains } from './sim-chains.mjs';
 import { attitudeOf, canSee } from '../src/game/units/awareness';
 import { inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
@@ -132,7 +133,7 @@ if (mode === 'report') {
   const templated = G.chronicle.filter((e) => e.tpl);
   const tplMismatch = templated.filter((e) => entryText(e, { plain: true }) !== e.text).map((e) => `${e.tpl}: ${e.text} ≠ ${entryText(e, { plain: true })}`);
   const untemplated = [...new Set(G.chronicle.filter((e) => !e.tpl).map((e) => e.kind))];
-  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, feelings: G.npcs.flatMap((n) => n.thoughts ?? []).reduce<Record<string, number>>((m, t) => { const k = `${t.kind}·${feelOf(t)}`; m[k] = (m[k] ?? 0) + 1; return m; }, {}), related: G.chronicle.reduce<Record<string, number>>((m, e) => (e.vars?.rel ? { ...m, [e.vars.rel]: (m[e.vars.rel] ?? 0) + 1 } : m), {}), archived: G.chronicleArchive?.length ?? 0, oldWounds, traitShifts, maxDrift: G.npcs.reduce((m, n) => Math.max(m, ...Object.entries(n.trBase ?? {}).map(([k, v]) => Math.abs(n.tr[k as keyof typeof n.tr] - (v ?? 0)))), 0), tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
+  console.log(JSON.stringify({ seed, emergent: { chronicle: byKind, total: G.chronicle.length, templated: templated.length, feelings: G.npcs.flatMap((n) => n.thoughts ?? []).reduce<Record<string, number>>((m, t) => { const k = `${t.kind}·${feelOf(t)}`; m[k] = (m[k] ?? 0) + 1; return m; }, {}), related: G.chronicle.reduce<Record<string, number>>((m, e) => (e.vars?.rel ? { ...m, [e.vars.rel]: (m[e.vars.rel] ?? 0) + 1 } : m), {}), archived: G.chronicleArchive?.length ?? 0, oldWounds, dazedNow: G.npcs.filter((n) => dazedToday(n, dayOf())).length, deathBy: [...(G.chronicleArchive ?? []), ...G.chronicle].filter((e) => e.kind === 'death').reduce<Record<string, number>>((m, e) => { const k = e.vars?.cause ?? '?'; m[k] = (m[k] ?? 0) + 1; return m; }, {}), rampageBy: Object.entries([...(G.chronicleArchive ?? []), ...G.chronicle].filter((e) => e.kind === 'rampage').reduce<Record<string, number>>((m, e) => { const k = e.vars?.actor ?? e.text.slice(0, 6); m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 8), traitShifts, maxDrift: G.npcs.reduce((m, n) => Math.max(m, ...Object.entries(n.trBase ?? {}).map(([k, v]) => Math.abs(n.tr[k as keyof typeof n.tr] - (v ?? 0)))), 0), tplMismatch: tplMismatch.slice(0, 5), tplMismatchCount: tplMismatch.length, untemplated, foeTies: G.npcs.reduce((k, n) => k + (n.life?.ties.filter(t => t.kind === '원수').length ?? 0), 0),
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }

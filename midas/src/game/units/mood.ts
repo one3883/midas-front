@@ -54,6 +54,7 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   grief: ['[임시] 슬픔에 잠겼다', '', '[임시] 가까운 사람을 잃어서'],
   cold: ['[임시] 몸이 시리다', '', '[임시] 냉골에서 밤을 나서'],
   festive: ['[임시] 들떠 있다', '', '[임시] 잔치에서 상을 받아서'],
+  shaken: ['[임시] 섬뜩해한다', '', '[임시] 끔찍한 것을 보아서'],
 };
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));

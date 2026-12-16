@@ -21,6 +21,7 @@ import { DAYOFF_JOBS, isDayOff, isRecklessTavernGoer, tavernCashReserve } from '
 import { addTrauma, family, who } from '../units/people';
 import { type Breakdown, COPING_RELIEF, breakdownOf, copingOf, copingReliefToday, distressDrift, traumaBand } from '../units/coping';
 import { stepTraitShift, traitShiftObserver } from '../units/traitShift';
+import { rememberAlone } from '../units/thoughts';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
@@ -885,6 +886,8 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     });
     resolveBystanders(n, hit, where, dayOf(), true);
     for (const p of patrons) addTrauma(p, p === hit ? 14 : 6, 'brawl', n.name);
+    // 곁에서 난동을 본 사람은 섬뜩해진다. 이 마음이 그 사람의 괴로움을 올려 다음 무너짐으로 번질 수 있다 (다음 단계 7 상태 전염)
+    for (const p of patrons) rememberAlone(p, 'shaken', dayOf(), rampage.id);
     if (shield && shield.life && target.life) {
       recordMutualAction(shield, target, {
         aText: `${where}에서 난동 부리던 ${n.name} 앞을 막아서 ${target.name} 대신 맞았다.`,

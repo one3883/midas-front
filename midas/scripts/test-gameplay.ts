@@ -79,7 +79,7 @@ import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
-import { addThought, distressOf, expireThoughts, FEAR_SPLIT, feelFor, feelOf, NO_TARGET, PLAYER_ID, rememberAlone, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
+import { addThought, distressOf, dominantPain, expireThoughts, FEAR_SPLIT, feelFor, feelOf, NO_TARGET, PLAYER_ID, rememberAlone, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
 import { repayObserver } from '../src/game/village/repay';
 import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
@@ -162,14 +162,14 @@ import { objectiveJournal } from '../src/game/ui/objective';
 import { saveGame, loadGame } from '../src/game/save';
 import { isHome, mapPlaceLabel } from '../src/game/rules/wayfinding';
 import { family } from '../src/game/units/people';
-import { BREAK_DISTRESS, COPING_RELIEF, DISTRESS_QUIET, DISTRESS_RISE, QUIET_RELIEF, breakdownOf, copingOf, copingReliefToday, distressDrift } from '../src/game/units/coping';
+import { BREAK_DISTRESS, COPING_RELIEF, DISTRESS_QUIET, DRIFT_CEIL, DISTRESS_RISE, QUIET_RELIEF, breakdownOf, copingOf, copingReliefToday, dazedToday, distressDrift, withdrawnToday } from '../src/game/units/coping';
 import { plan } from '../src/game/units/schedule';
 import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
 import { expeditionEvents } from '../src/game/village/expedition';
 import { OUTER_ZONES } from '../src/game/village/outerZones';
 import { canWorkNpc } from '../src/game/village/farmEconomy';
 import { stepCopingRelief, stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
-import { ETCH_CAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
+import { ETCH_CAP, ETCH_GAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
@@ -14001,6 +14001,12 @@ function awaitWaitForMoveReset() {
   // 짧은 층이 높으면 쌓이고, 없으면 삭는다
   n.trauma = 50;
   assert.equal(distressDrift(n, day), DISTRESS_RISE);
+  // 짧은 층만으로는 DRIFT_CEIL(90) 위로 오르지 않는다. 95 이상은 실제 사건으로만 (다음 단계 7)
+  n.trauma = DRIFT_CEIL - 1;
+  assert.equal(distressDrift(n, day), 1);
+  n.trauma = 96;
+  assert.equal(distressDrift(n, day), 0);
+  n.trauma = 50;
   n.thoughts = [];
   assert.equal(distressDrift(n, day), -QUIET_RELIEF);
   n.trauma = 0;
@@ -14039,16 +14045,22 @@ function awaitWaitForMoveReset() {
   // 약한 기억은 사람을 바꾸지 않는다
   n.thoughts = addThought(n.thoughts!, { targetId: other.id, kind: 'refused', strength: -14, day, expires: day + 6 });
   assert.equal(stepTraitShift(n, day + ETCH_HOLD), undefined);
+  // 간격: 옮긴 뒤 ETCH_GAP일 안에는 다시 옮기지 않는다
+  n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: day + 1, expires: day + 13, feel: 'thanks' }];
+  assert.equal(stepTraitShift(n, day + ETCH_HOLD + 1), undefined, '방금 바뀐 사람은 며칠 쉬어 간다');
+  assert.ok(stepTraitShift(n, day + ETCH_HOLD + ETCH_GAP), '간격이 지나면 다시 옮긴다');
   // 한도: 같은 쪽 기억이 아무리 쌓여도 처음 값 + ETCH_CAP에서 멈춘다
   for (let i = 0; i < 20; i++) {
-    n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: day + i * 3, expires: day + i * 3 + 12, feel: 'thanks' }];
-    stepTraitShift(n, day + i * 3 + ETCH_HOLD);
+    const at = day + 10 + i * ETCH_GAP;
+    n.thoughts = [{ targetId: other.id, kind: 'reconcile', strength: 54, day: at, expires: at + 12, feel: 'thanks' }];
+    stepTraitShift(n, at + ETCH_HOLD);
   }
   assert.equal(n.tr.인정, 50 + ETCH_CAP, '처음 값에서 한도 넘게 가지 않는다');
   // 겁을 먹은 일 → 자기보호가 오른다. 21시 결산(stepCopingRelief)이 부른다
   const hurt = addChronicle({ kind: 'injury', text: '다침', who: [n.id] });
-  n.thoughts = [{ targetId: other.id, kind: 'injury', strength: -42, day, expires: day + 4, feel: 'fear', causeId: hurt.id }];
-  stepCopingRelief(day + ETCH_HOLD);
+  const late = day + 10 + 20 * ETCH_GAP;
+  n.thoughts = [{ targetId: other.id, kind: 'injury', strength: -42, day: late, expires: late + 4, feel: 'fear', causeId: hurt.id }];
+  stepCopingRelief(late + ETCH_HOLD);
   assert.equal(n.tr.자기보호, 50 + ETCH_STEP, '21시 결산이 성향을 옮긴다');
   // 인물 내력: 원인을 모르면 안 보이고, 들은 일이면 보인다
   const last = n.shifts!.at(-1)!;
@@ -14061,9 +14073,53 @@ function awaitWaitForMoveReset() {
   n.thoughts = []; n.shifts = undefined; n.trBase = undefined;
 }
 
+// 85. 다음 단계 7 상태 전염: 눈앞의 뒤틀림이 곁의 사람을 섬뜩하게 하고(shaken, 상대 없음, 두려움) 식구에게 슬픔을 남긴다.
+//     슬픔·두려움이 큰 사람은 75~94에서 난동 대신 넋을 놓고 틀어박힌다(dazedToday → withdrawnToday). 분노형은 그대로 터진다
+{
+  initVillage();
+  G.chronicle = []; G.chronicleArchive = [];
+  const day = dayOf();
+  // 무너짐 갈래
+  const n = G.npcs.find((m) => m.home !== P.home && m.life && m.job !== '아이' && !m.mat.startsWith('아직') && !m.outsider && !m.home.visitor)!;
+  n.tr = { ...n.tr, 인정: 60, 자기보호: 45, 야망: 40, 사교성: 50, 의리: 50 };
+  assert.notEqual(copingOf(n), '틀어박힘');
+  assert.notEqual(copingOf(n), '분노');
+  n.trauma = 80;
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day, expires: day + 20 }];
+  assert.equal(dominantPain(n.thoughts, day), 'sorrow');
+  assert.ok(dazedToday(n, day), '슬픔에 잠긴 깊은 상처는 넋을 놓는다');
+  assert.ok(withdrawnToday(n, day), '틀어박힘형이 아니어도 집에 틀어박힌다');
+  assert.equal(breakdownOf(n, day), 'none', '75~94에서는 난동 대신 틀어박힌다');
+  assert.equal(copingReliefToday(n, day), COPING_RELIEF, '넋을 놓고 틀어박힌 날도 조금 삭는다');
+  n.thoughts = [{ targetId: 1, kind: 'brawl', strength: -60, day, expires: day + 20 }];
+  assert.equal(dominantPain(n.thoughts, day), 'anger');
+  assert.ok(!dazedToday(n, day), '분한 마음이 크면 넋을 놓지 않는다');
+  n.trauma = 60;
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day, expires: day + 20 }];
+  assert.ok(!dazedToday(n, day), '상처가 아직 얕으면 넋을 놓지 않는다');
+  n.trauma = 0; n.thoughts = [];
+  // 전염: 눈앞의 뒤틀림
+  const a = G.npcs.find((m) => m !== n && m.home !== P.home && !m.mat.startsWith('아직') && m.job !== '아이' && family(m.home).length >= 2)!;
+  const kin = family(a.home).find((m) => m !== a)!;
+  const by = G.npcs.find((m) => m.home !== a.home && m.home !== P.home && m.job !== '아이')!;
+  [by.x, by.y] = [a.x + 1, a.y];
+  for (const m of [kin, by]) m.thoughts = [];
+  twistNpc(a, 'tantrum');
+  assert.ok(kin.thoughts!.some((t) => t.kind === 'grief' && t.targetId === NO_TARGET), '식구는 슬픔을 받는다');
+  const sh = by.thoughts!.find((t) => t.kind === 'shaken');
+  assert.ok(sh && sh.targetId === NO_TARGET && feelOf(sh) === 'fear', '곁에서 본 사람은 섬뜩해진다');
+  // 섬뜩함 하나만으로는 무너지지 않는다(서로의 난동을 보고 번갈아 터지는 고리를 막는다). 다른 괴로움과 겹치면 넘는다
+  assert.ok(distressOf(by.thoughts, dayOf()) > 0 && distressOf(by.thoughts, dayOf()) < BREAK_DISTRESS, '섬뜩함 하나로는 무너질 만큼 괴롭지 않다');
+  by.thoughts = addThought(by.thoughts!, { targetId: NO_TARGET, kind: 'hunger', strength: -20, day: dayOf(), expires: dayOf() + 5 });
+  assert.ok(distressOf(by.thoughts, dayOf()) >= BREAK_DISTRESS, '다른 괴로움과 겹치면 무너질 수 있다');
+  assert.equal(thoughtsAbout(by.thoughts!, a.id, dayOf()).sum, 0, '누구를 향한 원한도 아니다');
+  for (const m of [kin, by]) m.thoughts = [];
+}
+
 /** 요즘 괴로운 일을 겪은 사람으로 만든다: 무너짐은 긴 층(트라우마)과 짧은 층(지금 품은 괴로운 기억)이 둘 다 높아야 온다 (감정 넓히기 2차, units/coping.ts breakdownOf) */
 function crisis(n: { thoughts?: Thought[] }) {
-  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', strength: -60, day: 0, expires: 1_000_000 }];
+  // 분한 마음(분노). 슬픔·두려움이면 75~94에서 난동 대신 틀어박히므로(다음 단계 7) 난동을 보려는 테스트는 분노를 준다
+  n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', feel: 'anger', strength: -60, day: 0, expires: 1_000_000 }];
 }
 
 console.log('TEST SUITE PASSED:', {

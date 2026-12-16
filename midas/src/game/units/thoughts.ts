@@ -13,7 +13,7 @@ export const NO_TARGET = -2;
 export const DEFAULT_FEEL: Record<ThoughtKind, Feel> = {
   brawl: 'anger', injury: 'anger', kinBrawl: 'anger', apology: 'relief', reconcile: 'relief', revengeDone: 'relief',
   fear: 'fear', oldGrudge: 'anger', remorse: 'sorry', apologyRejected: 'hurt', helped: 'thanks', robbed: 'anger', refused: 'hurt',
-  hunger: 'sorrow', grief: 'sorrow', cold: 'sorrow', festive: 'joy',
+  hunger: 'sorrow', grief: 'sorrow', cold: 'sorrow', festive: 'joy', shaken: 'fear',
 };
 /** 성향에 따라 분노와 두려움으로 갈리는 종류 */
 const SPLIT_KINDS = new Set<ThoughtKind>(['brawl', 'injury', 'kinBrawl', 'robbed']);
@@ -147,6 +147,8 @@ export const THOUGHT_VALUES: Record<ThoughtKind, readonly [strength: number, day
   grief: [-60, 20],
   cold: [-12, 4],
   festive: [24, 6],
+  // 곁에서 난동·뒤틀림·시체를 보고 섬뜩해짐 (다음 단계 7 상태 전염)
+  shaken: [-16, 3],
 };
 
 // ───────── 괴로움 두 층 (감정 넓히기 2차) ─────────
@@ -170,8 +172,21 @@ export function distressOf(thoughts: readonly Thought[] | undefined, day: number
   return Math.max(0, Math.min(100, Math.round(v)));
 }
 
+/** 괴로운 감정 가운데 지금 가장 큰 것 (없으면 undefined). 무너지는 모습과 틀어박힘이 읽는다 (다음 단계 7) */
+export function dominantPain(thoughts: readonly Thought[] | undefined, day: number): Feel | undefined {
+  const sums = new Map<Feel, number>();
+  for (const thought of thoughts ?? []) {
+    const feel = feelOf(thought);
+    if (PAINFUL.has(feel)) sums.set(feel, (sums.get(feel) ?? 0) + Math.abs(thoughtStrength(thought, day)));
+  }
+  let best: Feel | undefined;
+  let bestSum = 0;
+  for (const [feel, sum] of sums) if (sum > bestSum) { best = feel; bestSum = sum; }
+  return best;
+}
+
 /** 상대 없는 기억을 남긴다 (굶주림·식구의 죽음·냉골·잔치). 같은 일이 겹치면 addThought가 ½·¼로 줄인다 */
-export function rememberAlone(n: Npc, kind: 'hunger' | 'grief' | 'cold' | 'festive', day: number, causeId?: number) {
+export function rememberAlone(n: Npc, kind: 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken', day: number, causeId?: number) {
   const [strength, days] = THOUGHT_VALUES[kind];
   n.thoughts = addThought(n.thoughts ?? [], { targetId: NO_TARGET, kind, strength, day, expires: day + days, causeId });
 }

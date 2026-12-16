@@ -332,7 +332,7 @@ export interface NpcSpeech {
 
 export type ThoughtKind = 'brawl' | 'injury' | 'kinBrawl' | 'apology' | 'reconcile' | 'revengeDone' | 'fear' | 'oldGrudge' | 'remorse' | 'apologyRejected' | 'helped' | 'robbed' | 'refused'
   // 상대 없는 기억 (감정 넓히기 1차, units/thoughts.ts NO_TARGET): 굶주림·식구나 가까운 사람의 죽음·냉골 밤·잔치에서 상을 탐
-  | 'hunger' | 'grief' | 'cold' | 'festive';
+  | 'hunger' | 'grief' | 'cold' | 'festive' | 'shaken';
 
 /** 기억에 붙은 감정 (감정 넓히기). 저장된 기억에 없으면 종류의 기본 감정으로 읽는다 (units/thoughts.ts feelOf) */
 export type Feel = 'anger' | 'fear' | 'sorrow' | 'joy' | 'thanks' | 'sorry' | 'hurt' | 'relief';

@@ -846,12 +846,17 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   );
   const fam = family(h);
   const awareness = h === P.home ? 'seen' : awareOf(a.x, a.y, 'sound');
-  for (const mem of fam) addTrauma(mem, 30, 'twisted', a.name);
+  for (const mem of fam) {
+    addTrauma(mem, 30, 'twisted', a.name);
+    rememberAlone(mem, 'grief', dayOf(), twist?.id); // 식구를 잃은 슬픔 (죽음과 같은 기억, 다음 단계 7)
+  }
   if (isTantrum) {
     const placeBid = B.indexOf(brokeAtHome ? h : innH);
     for (const witness of G.npcs) {
       if (witness.home === h) continue; // 식구는 위에서 이미 더 크게 받았다
-      if (bidA[I(witness.x, witness.y)] === placeBid || cheb(witness, f) <= 4) addTrauma(witness, 20, 'twistSeen', a.name);
+      if (bidA[I(witness.x, witness.y)] !== placeBid && cheb(witness, f) > 4) continue;
+      addTrauma(witness, 20, 'twistSeen', a.name);
+      rememberAlone(witness, 'shaken', dayOf(), twist?.id); // 눈앞의 뒤틀림 (다음 단계 7 상태 전염)
     }
     if (awareness === 'seen') {
       log(`${placeName}에서 고함 소리와 함께 비명이 터진다! ${J(a.name, '이', '가')} 괴로움을 못 이겨 팔을 굳히려다 빛 속에서 제어를 놓쳐 그 자리에서 뒤틀려 버렸다!`);

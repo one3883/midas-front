@@ -4,7 +4,7 @@
 //
 //   트라우마   분노형                 그 밖의 사람
 //   50~74     날카로워짐·다툼         자기 버티는 법(틀어박힘·술·털어놓음·일에 몰두)
-//   75~94     여관 난동               버티는 법이 심해짐. 난동은 낮은 확률로만
+//   75~94     여관 난동               버티는 법이 심해짐. 난동은 낮은 확률로만. 슬픔·두려움이 크면 넋을 놓고 틀어박힘
 //   95 이상    우발 뒤틀림             누구나 난동(60%)이나 뒤틀림(40%)
 //
 // 버티는 법대로 지낸 날은 트라우마가 조금 삭는다(copingReliefToday). 분노형은 난동으로만 삭는다.
@@ -18,7 +18,7 @@ import type { GriefCause, Npc } from '../core/types';
 import copingData from '../../../data/dialogue/coping.json';
 import { fill, J } from '../core/korean';
 import { dayOf } from '../core/time';
-import { distressOf } from './thoughts';
+import { distressOf, dominantPain } from './thoughts';
 
 /** 버티는 법 */
 export type Coping = '분노' | '일에 몰두' | '술' | '틀어박힘' | '털어놓음';
@@ -61,11 +61,21 @@ function exemptFromWithdraw(n: Npc): boolean {
  * 50~74는 날마다 반반(hash01), 75 이상은 하루 종일.
  */
 export function withdrawnToday(n: Npc, d: number): boolean {
-  if (exemptFromWithdraw(n) || copingOf(n) !== '틀어박힘') return false;
+  if (exemptFromWithdraw(n)) return false;
+  // 버티는 법과 상관없이, 깊이 다친 사람이 요즘 슬픔·두려움에 잠겨 있으면 넋을 놓고 집에 틀어박힌다 (다음 단계 7)
+  if (copingOf(n) !== '틀어박힘') return dazedToday(n, d);
   const band = traumaBand(n);
   if (band >= 2) return true;
   if (band === 1) return hash01(n.id, d, 31) < 0.5;
   return false;
+}
+
+/** 슬픔·두려움으로 무너지는 사람: 난동 대신 넋을 놓고 틀어박힌다 (다음 단계 7 무너짐 갈래) */
+export function dazedToday(n: Npc, d: number): boolean {
+  if (traumaBand(n) < 2 || copingOf(n) === '분노') return false;
+  if (distressOf(n.thoughts, d) < BREAK_DISTRESS) return false;
+  const pain = dominantPain(n.thoughts, d);
+  return pain === 'sorrow' || pain === 'fear';
 }
 
 /** 버티는 법대로 하루를 보내면 이만큼 삭는다 (림월드의 '한바탕 쏟아낸 뒤 개운함'처럼) */
@@ -79,6 +89,8 @@ export const COPING_RELIEF = 8;
  */
 export function copingReliefToday(n: Npc, d: number): number {
   if (traumaBand(n) < 1) return 0;
+  // 넋을 놓고 틀어박힌 날도 틀어박힘형처럼 조금 삭는다. 삭지 않으면 집에 갇힌 채 95를 넘어 터지거나 뒤틀렸다 (다음 단계 7, 12시드 60일 비교)
+  if (copingOf(n) !== '틀어박힘' && dazedToday(n, d)) return COPING_RELIEF;
   switch (copingOf(n)) {
     case '틀어박힘':
       return withdrawnToday(n, d) || n.key === 'withdraw' ? COPING_RELIEF : 0;
@@ -102,6 +114,8 @@ export const DISTRESS_HIGH = 40;
 export const DISTRESS_QUIET = 10;
 export const DISTRESS_RISE = 3;
 export const QUIET_RELIEF = 2;
+/** 요즘 괴로운 일(짧은 층)만으로는 트라우마가 여기까지만 오른다. 95 이상(누구나 터짐)은 실제 사건(addTrauma)으로만 닿는다 (다음 단계 7) */
+export const DRIFT_CEIL = 90;
 
 /**
  * 21시: 짧은 층이 긴 층을 움직이는 양 (감정 넓히기 2차). 괴로운 일이 겹친 날은 쌓이고, 큰 일 없이 지낸 날은 삭는다.
@@ -109,7 +123,7 @@ export const QUIET_RELIEF = 2;
  */
 export function distressDrift(n: Npc, d: number): number {
   const short = distressOf(n.thoughts, d);
-  if (short >= DISTRESS_HIGH) return DISTRESS_RISE;
+  if (short >= DISTRESS_HIGH) return Math.max(0, Math.min(DISTRESS_RISE, DRIFT_CEIL - (n.trauma ?? 0)));
   if (short < DISTRESS_QUIET && (n.trauma ?? 0) > 0) return -QUIET_RELIEF;
   return 0;
 }
@@ -126,6 +140,8 @@ export function breakdownOf(n: Npc, d: number): Breakdown {
   if (band < 2) return 'none';
   // 긴 층(트라우마)만 높고 요즘 괴로운 일(짧은 층)이 없으면 무너지지 않는다 (감정 넓히기 2차, units/thoughts.ts distressOf)
   if (distressOf(n.thoughts, d) < BREAK_DISTRESS) return 'none';
+  // 슬픔·두려움으로 무너진 사람은 75~94에서는 난동 대신 틀어박힌다(dazedToday). 95 이상은 누구나 터진다
+  if (traumaBand(n) === 2 && dazedToday(n, d)) return 'none';
   const roll = hash01(n.id, d, 41);
   // 심판 전(재질 '아직 모름')에는 몸을 바꿀 수 없으므로 뒤틀리지 않는다. 무너지면 난동으로 터진다 (세계관 핵심 규칙 3·18)
   if (n.mat.startsWith('아직')) return band === 3 || copingOf(n) === '분노' || roll < 0.06 ? 'tantrum' : 'none';

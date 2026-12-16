@@ -21,6 +21,8 @@ export const ETCH_LEFT = 20;
 export const ETCH_STEP = 2;
 /** 한 성향이 처음 값에서 멀어질 수 있는 한도 */
 export const ETCH_CAP = 12;
+/** 한 사람이 성향을 옮긴 뒤 이만큼(일)은 다시 옮기지 않는다. 흔한 고마움으로 한 달 안에 한도까지 가던 것을 늦춘다 */
+export const ETCH_GAP = 5;
 /** 기록은 최근 것만 남긴다 */
 const SHIFT_LIMIT = 12;
 
@@ -60,6 +62,8 @@ export function originOf(n: Pick<Npc, 'tr' | 'trBase'>, trait: TraitName): numbe
  * 한도에 닿아 옮기지 못해도 그 기억은 다시 보지 않는다.
  */
 export function stepTraitShift(n: Npc, day: number): TraitShift | undefined {
+  const lastDay = n.shifts?.at(-1)?.day;
+  if (lastDay !== undefined && day < lastDay + ETCH_GAP) return undefined;
   const thought = etchCandidate(n.thoughts, day);
   if (!thought) return undefined;
   n.thoughts = (n.thoughts ?? []).map((t) => (t === thought ? { ...t, etched: true } : t));
