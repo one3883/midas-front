@@ -133,6 +133,7 @@ import { cam, initScreen } from '../src/game/render/screen';
 import chatterJson from '../data/dialogue/chatter.json';
 import { addChronicle, chainOf, chronicleLines, findTheftCause, hungerCause, npcHistoryLines, pendingTheftLoss, stepScars } from '../src/game/village/chronicle';
 import { CHRONICLE_TEMPLATES, entryText, playerEntryText } from '../src/game/village/chronicleText';
+import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/village/stories';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
@@ -3144,7 +3145,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   // 연대기 창은 주인공이 아는 일만 보인다(village/chronicleText.ts): 이 사슬을 본 것으로 둔다
   for (const c of chainOf(scarE)) c.playerWitnessed = true;
   const lines47 = chronicleLines();
-  assert.ok(lines47.some((l) => l.includes('사슬 4')) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 사슬을 화살표로 보여 줘야 함');
+  // 이어진 줄은 이야기 묶음 하나로 보인다: 제목(두 사람 사이의 원한) 아래 화살표로 (village/stories.ts, 다음 단계 4)
+  assert.ok(lines47.some((l) => l.includes(`${J(ca.name, '과', '와')} ${cb.name} 사이의 원한`)) && lines47.some((l) => l.startsWith('  → ')), '연대기 창은 이야기 제목 아래 사슬을 화살표로 보여 줘야 함');
   assert.ok(npcHistoryLines(ca).some((l) => l.startsWith('[흉터]')), '인물 기록에 흉터 내력이 보여야 함');
   npcDie(cb, '시험 중에');
   assert.equal(G.chronicle[G.chronicle.length - 1].kind, 'death', '죽음은 연대기에 남아야 함');
@@ -4071,7 +4073,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   for (const r of G.rumorFeed) r.heardBy = r.heardBy.filter((id) => id !== gossiper.id);
   while (hash01(gossiper.id, dayOf(), G.mins + 23) >= 0.6) G.mins += 1;
   const gl = rumorLineForNpc(gossiper, dayOf());
-  assert.ok(gl?.includes('들었어?'), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
+  // 세 고리 넘게 이어진 이야기면 처음부터 들려준다(village/stories.ts storyTell). 어느 쪽이든 최근 큰일 문장이 들어 있다
+  assert.ok(gl?.includes(rc.text), '연대기의 최근 큰일이 뒷말로 돌아야 함: ' + gl);
 }
 
 // 49. 목표 장부 · 시작 직후 소식 방문자 · 광장 안내판 & 중앙 여관 브리핑 · 구 세이브 호환
@@ -13726,6 +13729,61 @@ function awaitWaitForMoveReset() {
   caughtE.playerNoise = dayOf();
   const noise = playerEntryText(caughtE)!;
   assert.ok(noise.includes('고함') && !noise.includes(a.name) && !noise.includes('Y네'), `고함만: ${noise}`);
+}
+
+// 78. 이야기 묶음(다음 단계 4): 원인으로 이어진 줄들이 이야기 하나가 되고, 종류·제목·끝남이 정해진다.
+//     연대기 창은 아는 고리로만 제목을 짓고, 주민은 세 고리 넘는 이야기를 처음부터 들려주며 첫 줄도 들은 일이 된다 (village/stories.ts)
+{
+  initVillage();
+  P.gone = false;
+  G.chronicle = [];
+  G.rumorFeed = [];
+  const [a, b, m, teller] = G.npcs.filter((n) => n.home !== P.home && n.life && n.job !== '아이')
+    .filter((n, i, all) => all.findIndex((x) => x.home === n.home) === i).slice(0, 4);
+  const add = (kind: string, tpl: string, roles: NonNullable<Parameters<typeof addChronicle>[0]['roles']>, causeId?: number, vars?: Record<string, string>) => {
+    const names = Object.fromEntries(Object.entries(roles).map(([k, id]) => [k, G.npcs.find((n) => n.id === id)!.name]));
+    const text = fill(CHRONICLE_TEMPLATES[tpl][0], { ...names, ...vars, place: '장터' });
+    return addChronicle({ kind, tpl, roles, vars, place: '장터', text, who: Object.values(roles), houses: Object.values(roles).map((id) => B.indexOf(G.npcs.find((n) => n.id === id)!.home)), causeId: causeId ?? null, witnessed: false });
+  };
+  const brawl = add('brawl', 'brawl', { actor: a.id, target: b.id });
+  const injury = add('injury', 'injury', { actor: b.id }, brawl.id);
+  const revenge = add('revenge', 'revenge', { actor: b.id, target: a.id }, injury.id);
+  const lone = addChronicle({ kind: 'other', text: '외톨이 줄', who: [], causeId: null });
+
+  // ① 묶음: 이어진 세 줄이 원한 이야기 하나, 외톨이는 묶음이 아니다
+  const stories = villageStories();
+  assert.equal(stories.length, 1);
+  assert.equal(stories[0].kind, 'grudge');
+  assert.deepEqual(stories[0].entries.map((e) => e.id), [brawl.id, injury.id, revenge.id]);
+  assert.equal(stories[0].ended, false);
+  assert.equal(storyOf(lone), undefined);
+  assert.equal(storyTitle(stories[0]), `[임시] ${J(a.name, '과', '와')} ${b.name} 사이의 원한`);
+
+  // ② 화해로 끝나면 끝난 이야기다
+  const peace = add('reconcile', 'reconcile', { actor: a.id, target: b.id, mediator: m.id }, revenge.id);
+  const ended = storyOf(peace)!;
+  assert.equal(ended.ended, true);
+  assert.ok(storyTitle(ended)!.includes('(지난 일)'));
+
+  // ③ 주민의 옛이야기: 처음부터 들려준다. 제 이야기면 꺼내지 않는다
+  const told = storyTell(peace, '오늘', dayOf(), teller)!;
+  assert.ok(told.text.includes(brawl.text) && told.text.includes(peace.text), told.text);
+  assert.equal(told.first, brawl);
+  assert.equal(storyTell(peace, '오늘', dayOf(), a), undefined, '제 이야기는 남의 소문처럼 꺼내지 않는다');
+  assert.equal(storyTell(brawl, '오늘', dayOf(), teller), undefined, '첫 줄이면 처음부터 들려줄 게 없다');
+  // 들려준 첫 줄도 주인공이 들은 일이 된다
+  notePlayerHeard({ text: told.text, chronicle: peace, alsoHeard: told.first }, teller);
+  assert.ok(brawl.playerHeard && peace.playerHeard);
+  assert.equal(injury.playerHeard, undefined, '가운데 줄은 듣지 않았다');
+
+  // ④ 연대기 창: 아는 고리로만 제목을 짓는다. 아는 줄이 하나면 제목 없이 한 줄
+  const lines = chronicleLines();
+  assert.ok(lines.some((l) => l.includes('사이의 원한')), lines.join('|'));
+  assert.ok(!lines.some((l) => l.includes(injury.text)), '모르는 가운데 줄은 안 보인다');
+  for (const e of [brawl, peace]) delete e.playerHeard;
+  peace.playerWitnessed = true;
+  const one = chronicleLines();
+  assert.ok(!one.some((l) => l.includes('사이의 원한')) && one.some((l) => l.includes(peace.text)), one.join('|'));
 }
 
 console.log('TEST SUITE PASSED:', {

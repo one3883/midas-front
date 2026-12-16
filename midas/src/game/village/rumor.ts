@@ -17,6 +17,7 @@ import { gratitudeObserver, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { addBond } from '../units/relations';
 import { awareOf } from './awareness';
 import { pendingTheftLoss } from './chronicle';
+import { storyTell } from './stories';
 import { privateParticipant } from './secrets';
 
 export interface Rumor {
@@ -34,6 +35,8 @@ export interface RumorSelection {
   feed?: VillageRumor;
   chronicle?: ChronicleEntry;
   fallback?: Rumor; // 피드에서 밀려난 전역 소문
+  /** 이야기 묶음을 처음부터 들려줬으면 그 첫 줄 (village/stories.ts storyTell). 같이 들은 일이 된다 */
+  alsoHeard?: ChronicleEntry;
 }
 
 const heardFallbacks = new WeakSet<Rumor>();
@@ -53,6 +56,7 @@ export function notePlayerHeard(selection: RumorSelection, n?: Pick<Npc, 'id' | 
     const cause = G.chronicle.find((record) => record.id === chronicleId);
     if (cause) cause.playerHeard ??= n ? { day: dayOf(), from: n.id } : { day: dayOf() };
   };
+  markChronicle(selection.alsoHeard?.id);
   const entry = selection.feed ?? selection.chronicle;
   if (entry) {
     const feed = selection.feed;
@@ -308,11 +312,17 @@ export function emitSlander(speaker: Npc, target: Pick<Npc, 'id' | 'name' | 'hom
   return pushFeed({ day: d, mins: G.mins, topic: 'other', actorId: target.id, distortion: 2, distortedBy: speaker.id, toldBy, heardBy: heard, t });
 }
 
-/** 연대기의 최근 큰일을 사람들이 입에 올리는 말로 바꾼다 (4단계 창발: 연대기 뒷말) */
-function gossipOf(e: ChronicleEntry, d: number): string {
+/**
+ * 연대기의 최근 큰일을 사람들이 입에 올리는 말로 바꾼다 (4단계 창발: 연대기 뒷말).
+ * 세 줄 이상 이어진 이야기의 한 줄이면 이야기를 처음부터 들려준다 (village/stories.ts storyTell, 다음 단계 4 이야기 묶음).
+ */
+function gossipOf(e: ChronicleEntry, d: number, teller?: Npc): RumorSelection {
   const when = d === e.day ? '오늘' : d - e.day === 1 ? '어제' : '며칠 전';
+  const told = storyTell(e, when, d, teller);
+  if (told) return { text: told.text, chronicle: e, alsoHeard: told.first };
   const cause = e.causeId !== undefined ? G.chronicle.find((c) => c.id === e.causeId) : undefined;
-  return cause ? `${when} 일 들었어? ${e.text} 그 앞에 ${cause.text.replace(/다\.$/, '던')} 일이 있었다잖아.` : `${when} 일 들었어? ${e.text}`;
+  const text = cause ? `${when} 일 들었어? ${e.text} 그 앞에 ${cause.text.replace(/다\.$/, '던')} 일이 있었다잖아.` : `${when} 일 들었어? ${e.text}`;
+  return { text, chronicle: e };
 }
 
 /**
@@ -335,11 +345,11 @@ export function morningGossipFor(n: Npc, d = dayOf()): RumorSelection | null {
     if ((e.kind === 'hunger' && home.hunger > 0) ||
         (e.kind === 'noStone' && home.noStone && seasonOf(d) === '겨울') ||
         (e.kind === 'theftLoss' && pendingTheftLoss(home) === e)) {
-      return { text: gossipOf(e, d), chronicle: e };
+      return gossipOf(e, d, n);
     }
   }
   const pick = noise ?? latest;
-  return pick ? { text: gossipOf(pick, d), chronicle: pick } : null;
+  return pick ? gossipOf(pick, d, n) : null;
 }
 
 /** 특정 주민이 실제로 보고 들은 소문 1줄 (없으면 연대기의 최근 큰일, 그것도 없으면 전역 소문) */
@@ -357,7 +367,7 @@ export function rumorForNpc(n: Npc, d = dayOf()): RumorSelection | null {
   );
   if (told.length && hash01(n.id, d, G.mins + 23) < 0.6) {
     const chronicle = told[Math.floor(hash01(n.id, d, G.mins + 29) * told.length)];
-    return { text: gossipOf(chronicle, d), chronicle };
+    return gossipOf(chronicle, d, n);
   }
   const fresh = rumors.filter((r) => d - r.day <= 2 && r.houseIdx !== ownHouse);
   if (!fresh.length) return null;

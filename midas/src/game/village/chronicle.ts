@@ -16,6 +16,7 @@ import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
 import { awareOf } from './awareness';
 import { playerEntryText, roleNames } from './chronicleText';
+import { storyTitle, villageStories } from './stories';
 
 const MAX_ENTRIES = 240;
 /** 며칠 안의 일까지 원인으로 잇는가 */
@@ -183,34 +184,40 @@ const fmt = (d: number) => {
 
 /**
  * 연대기 창의 줄들 (최근 것부터).
- * 뒤에 이어지는 일이 없는 '끝'마다 사슬 하나를 보여 준다. 사슬에 들어간 앞의 일은 따로 다시 적지 않는다.
+ * 원인으로 이어진 줄들은 이야기 하나(제목 + 아는 고리)로, 나머지는 한 줄씩 보여 준다.
  */
 export function chronicleLines(): string[] {
   const empty = ['아직 마을 사람들 입에 오르내릴 만한 큰일이 없었다.'];
   if (!G.chronicle.length) return empty;
-  const hasNext = new Set(G.chronicle.map((c) => c.causeId).filter((x): x is number => x !== undefined));
-  const shown = new Set<number>();
-  const lines: string[] = [];
-  for (let i = G.chronicle.length - 1; i >= 0; i--) {
-    const tail = G.chronicle[i];
-    if (hasNext.has(tail.id) || shown.has(tail.id)) continue;
-    const full = chainOf(tail);
-    full.forEach((c) => shown.add(c.id));
-    // 주인공이 아는 만큼만 보인다 (village/chronicleText.ts playerEntryText). 모르는 고리는 빼고 아는 고리만 잇는다
-    const chain = full.flatMap((c) => {
+  // 이야기 묶음(village/stories.ts)마다 제목 아래 아는 고리를 모으고, 묶음에 들지 않은 줄은 한 줄로 둔다.
+  // 주인공이 아는 만큼만 보인다 (village/chronicleText.ts playerEntryText). 최근에 움직인 것부터
+  const blocks: { last: number; lines: string[] }[] = [];
+  const inStory = new Set<number>();
+  for (const story of villageStories()) {
+    story.entries.forEach((c) => inStory.add(c.id));
+    const shown = story.entries.flatMap((c) => {
       const text = playerEntryText(c);
-      return text === undefined ? [] : [{ day: c.day, text }];
+      return text === undefined ? [] : [{ entry: c, text }];
     });
-    if (!chain.length) continue;
-    if (chain.length === 1) {
-      lines.push(`[${fmt(chain[0].day)}] ${chain[0].text}`);
-    } else {
-      lines.push(`[${fmt(chain[0].day)} ~ ${fmt(chain.at(-1)!.day)}] 사슬 ${chain.length}`);
-      chain.forEach((c, k) => lines.push(`${k === 0 ? '  ' : '  → '}${c.text}`));
+    if (!shown.length) continue;
+    const last = shown.at(-1)!.entry;
+    if (shown.length === 1) {
+      blocks.push({ last: last.id, lines: [`[${fmt(last.day)}] ${shown[0].text}`] });
+      continue;
     }
-    lines.push('');
+    const title = storyTitle(story, shown.map((s) => s.entry)) ?? `사슬 ${shown.length}`;
+    blocks.push({
+      last: last.id,
+      lines: [`[${fmt(shown[0].entry.day)} ~ ${fmt(last.day)}] ${title}`, ...shown.map((s, k) => `${k === 0 ? '  ' : '  → '}${s.text}`)],
+    });
   }
-  return lines.length ? lines : empty;
+  for (const c of G.chronicle) {
+    if (inStory.has(c.id)) continue;
+    const text = playerEntryText(c);
+    if (text !== undefined) blocks.push({ last: c.id, lines: [`[${fmt(c.day)}] ${text}`] });
+  }
+  if (!blocks.length) return empty;
+  return blocks.sort((x, y) => y.last - x.last).flatMap((b) => [...b.lines, '']);
 }
 
 /** 인물 기록 창의 '내력': 이 사람이 얽힌 연대기와 잃은 몸 */
