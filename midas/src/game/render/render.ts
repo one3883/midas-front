@@ -33,6 +33,7 @@ import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
+import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, grassImg, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { computeLight, light, overheadTintOf, overlay } from './light';
@@ -423,7 +424,8 @@ export function render() {
       // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
       // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
       const propDepth = (t === FIELD || t === HOME_FIELD ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
-      standProp(p, X, Y, S, z, propDepth);
+      const wide = (t === FIELD || t === HOME_FIELD) && bigPlantOf(i) >= 0; // 큰 한몸박은 두 칸 가운데에 선다
+      standProp(p, wide ? X + S / 2 : X, Y, S, z, propDepth);
     }
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
     if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);

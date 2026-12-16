@@ -22,9 +22,10 @@ import { LAKE } from '../map/tiles';
 import { D8, cheb } from '../map/path';
 import { addDecal } from '../map/traces';
 import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
-import { addStoryItem } from '../player/inventory';
+import { addStoryItem, ITEM_NAMES } from '../player/inventory';
 import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
 import { P, pMonster, pname } from '../player/player';
+import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { resolveSupplyCrisis } from '../rules/trade';
 import { transformChance, twistPlayer } from '../player/transform';
 import { render } from '../render/render';
@@ -53,6 +54,7 @@ import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
+import { seedDropOf } from '../rules/seedDrops';
 import { armorBonus } from '../rules/weapons';
 
 export type CombatReason = '발견' | '선제공격' | '대화' | '대본';
@@ -543,8 +545,27 @@ export function doAttack(c: Fighter, atk: Attack, t: Fighter) {
   if (atk.uses === 'charges') (c.ref as Foe).charges = ((c.ref as Foe).charges || 1) - 1;
 }
 
+/**
+ * 제작자 모드의 주인공은 무엇을 맞아도 다치지 않는다. 막았으면 true.
+ * 크게 다쳐야 이어지는 대본(5장: 오른팔이 깨어난다)은 처음 맞는 순간 이어 준다
+ */
+function creatorShrug(t: Fighter): boolean {
+  if (!t.isP || !creatorOn()) return false;
+  const s = CB?.script;
+  if (s?.onLow && !s.lowFired) {
+    s.lowFired = true;
+    s.onLow();
+  }
+  return true;
+}
+
 /** 한 대상에게 한 번: 명중 → 피해 계산 → 부가 효과 */
 export function hit(c: Fighter, atk: Attack, t: Fighter) {
+  if (creatorShrug(t)) {
+    impact(c.ref, t.ref, 'block');
+    blog(`${c.name}의 ${atk.n}, ${t.name}에게 통하지 않는다.`);
+    return;
+  }
   const sleeping = t.status.sleep > 0;
   const accBonus =
     (c.isP && P.affl === '흔들림' ? -10 : 0) + (c.isP && P.affl === '결의' ? 10 : 0) + (c.isP && P.tags?.includes('전투감각') ? 5 : 0); // 3장 방과 후 태그
@@ -587,7 +608,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     } else blog(`${J(t.name, '은', '는')} ${atk.n}에 흔들리지 않는다.`);
     return;
   }
-  let d = rint(atk.dmg[0], atk.dmg[1]);
+  let d = rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1);
   const crit = !sleeping && chance(0.06);
   if (c.isP && P.affl === '결의') d += 2;
   if (crit) d = Math.ceil(d * 1.5);
@@ -657,6 +678,7 @@ function pushAway(c: Fighter, t: Fighter) {
  */
 function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false) {
   if (!CB) return;
+  if (creatorShrug(t)) return true;
   if (t.isFoe) {
     const f = t.ref as Foe;
     if (nonlethal && f.hp - d <= 1) {
@@ -771,7 +793,7 @@ function personDied(t: Fighter, src: Fighter | null) {
 
 /** 플레이어 스트레스. 100이 넘으면 결의(25%) 또는 흔들림, 200이면 죽음의 문턱 */
 export function addStress(v: number) {
-  if (!CB && v > 0) return;
+  if (v > 0 && (!CB || creatorOn())) return;
   P.stress = Math.max(0, Math.min(200, (P.stress || 0) + v));
   if (P.stress >= 100 && !P.affl) {
     if (chance(0.25)) {
@@ -847,7 +869,7 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
     if (r.attacks) r.attacks = r.attacks.filter((a) => a.n !== charged.n);
     if (charged.finisher) r.finisher = undefined;
   }
-  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]), c);
+  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1), c);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead || !t.isFoe) return;
   if (chance(0.2)) twistFoe(t);
@@ -1031,6 +1053,11 @@ export function endCombat(res: CombatResult) {
         noteRecent({ kind: 'twistedKilled', who: r.origin, byPlayer: true });
       }
     }
+  }
+  // 짐승과 뒤틀린 자가 주워 먹은 버려진 씨앗 (rules/seedDrops.ts)
+  for (const r of B0.kills) {
+    const seed = seedDropOf(r);
+    if (seed && receive(seed.item, seed.n)) loot.push(`${ITEM_NAMES[seed.item]} ${seed.n}개`);
   }
   if (B0.kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
     log('사나운 곰을 쓰러뜨려 숲 사냥길이 다시 열렸다!');

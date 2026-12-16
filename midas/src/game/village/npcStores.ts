@@ -125,7 +125,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
   }
 
   // 2) 제철 씨앗 (+ 상단 하룻밤 씨앗)
-  for (const id of CROP_IDS.filter((cid) => inSeason(CROPS[cid], season))) {
+  for (const id of CROP_IDS.filter((cid) => !CROPS[cid].special && inSeason(CROPS[cid], season))) {
     const c = CROPS[id];
     const seedId = c.seedItem;
     const have = countItem(P.inv, seedId);

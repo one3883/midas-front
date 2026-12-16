@@ -19,6 +19,7 @@ import { loadUiAssets } from './ui/assets';
 import { setupBackgroundMusic } from './ui/music';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
+import { creatorOn, enterCreatorMode } from './player/creatorMode';
 import { limbShopOpen } from './ui/limbShop';
 import { panel } from './ui/panels';
 import { fishingMinigameOpen, tickFishing } from './player/fishingMini';
@@ -95,7 +96,9 @@ choose('어떻게 시작할까?', [
       judgmentMorning();
     },
   },
-], '나레이션');
+], '나레이션', () => (creatorOn()
+  ? { label: '제작자 모드 켜짐', disabled: true, fn: () => {} }
+  : { label: '제작자 모드', fn: enterCreatorMode }));
 
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다

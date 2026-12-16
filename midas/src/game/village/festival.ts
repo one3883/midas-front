@@ -16,7 +16,7 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { calOf, dayOf } from '../core/time';
 import type { ChoiceOption, FestivalEntry, Npc, Plan } from '../core/types';
-import { CROP_IDS, CROPS } from '../map/crops';
+import { CROPS, ORDINARY_CROP_IDS } from '../map/crops';
 import { P } from '../player/player';
 import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { baseSellPrice } from '../rules/trade';
@@ -39,7 +39,7 @@ export interface FestivalInfo {
 }
 
 // 하늘줄기는 거둘 것이 없고 씨앗이 1만 닢이라 품평회에 내지 않는다
-const GROWN = CROP_IDS.filter((id) => !CROPS[id].sky);
+const GROWN = ORDINARY_CROP_IDS;
 const SEEDS = GROWN.map((id) => CROPS[id].seedItem);
 const FISH = FISH_TABLE.map((f) => f.id);
 const COOKED = ['stew', 'bread', 'meat', 'milk', 'egg'] as const;

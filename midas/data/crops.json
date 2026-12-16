@@ -361,5 +361,29 @@
       "growthX": [96, 104, 112, 120, 128],
       "harvestX": 144
     }
+  },
+  "oneBodyGourd": {
+    "name": "한몸박",
+    "desc": "곁에 같은 박이 있으면 살을 맞대고 한 몸이 되는 박. 속은 희고 심심하다.",
+    "seedDesc": "씨앗창고 현자가 하룻밤 씨앗을 만들다 버린 실패작. 가로세로 두 칸씩 네 알을 붙여 심으면, 모두 익은 날 밤 큰 박 하나로 합쳐진다.",
+    "unit": "통",
+    "seedItem": "oneBodyGourdSeed",
+    "growthDays": 8,
+    "seedPrice": 12,
+    "salePrice": 14,
+    "harvestYield": 1,
+    "foodMeals": 2,
+    "regrows": false,
+    "special": "merge",
+    "mergedYield": 6,
+    "sowingSeasons": ["봄", "가을"],
+    "sprite": {
+      "sheet": "crops",
+      "y": 248,
+      "width": 8,
+      "height": 16,
+      "growthX": [16, 32, 40, 48],
+      "harvestX": 64
+    }
   }
 }

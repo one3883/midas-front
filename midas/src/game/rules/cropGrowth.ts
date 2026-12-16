@@ -1,5 +1,5 @@
 import { isWet, type Season } from '../core/time';
-import { growAt, seasonTurnAt } from '../map/crops';
+import { growAt, mergeRipePlants, seasonTurnAt } from '../map/crops';
 import { farmSoil, TILLED, WATERED } from '../map/traces';
 
 export function growFarmOvernight(weather: string) {
@@ -11,7 +11,7 @@ export function growFarmOvernight(weather: string) {
     else if (result === 'die') died++;
     if (farmSoil[i]) farmSoil[i] = soil;
   }
-  return { wilted, died };
+  return { wilted, died, merged: mergeRipePlants() };
 }
 
 export function endGrowingSeason(newSeason: Season) {

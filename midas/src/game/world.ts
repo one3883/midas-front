@@ -20,6 +20,7 @@ import { announceHour } from './ui/timeNotices';
 import { decals, digGrave } from './map/traces';
 import { playerNeeds } from './player/needs';
 import { P, pname } from './player/player';
+import { creatorOn } from './player/creatorMode';
 import { render } from './render/render';
 import { endPlayer } from './ui/endings';
 import { log } from './ui/log';
@@ -110,7 +111,7 @@ export function stepWorld() {
       endPlayer(`강둑길 너머로 빠져나왔다. 잿빛 하류 어딘가에서 이름을 바꾸고 살게 될 것이다. 몸을 바꾸는 순간의 금빛이 곧 사형선고다. ${J(pname(), '은', '는')} 평생 능력을 쓰지 않는다.`);
     } else {
       const g = G.npcs.find((x) => x.job === '경비병' && plan(x, h).duty && cheb(x, P) <= 1);
-      if (g && chance(0.4)) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 헌신 명령, 온몸을 바꾸라는 명령이다. 바꾸는 건 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
+      if (g && chance(0.4) && !creatorOn()) endPlayer(`${J(who(g), '이', '가')} 네 팔을 붙잡는다. 등록된 금광인의 도주다. 연방이 내릴 것은 헌신 명령, 온몸을 바꾸라는 명령이다. 바꾸는 건 네 손으로 해야 한다. 식구의 배급이 거기 걸려 있다.`);
     }
   } else if ((P.wantedLevel ?? 0) >= 2 && !P.gone && !storyMode() && P.x === EXIT_E[0] && P.y === EXIT_E[1]) {
     endPlayer(`피가 마르지 않은 손을 감춘 채 동쪽 강둑길 너머로 달아났다. 등잔주에 걸린 현상금 ${P.bounty ?? 0}닢과 죄명은 강물 너머 소문으로 남았다.`);
@@ -157,8 +158,9 @@ export function stepWorld() {
     regrowGathered(); // 벤 지 오래된 나무가 다시 자라고, 캔 광맥이 다시 드러난다 (rules/gathering.ts)
     // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
     for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);
-    const { wilted, died } = growFarmOvernight(G.weather);
+    const { wilted, died, merged } = growFarmOvernight(G.weather);
     if (!G.monthRun) {
+      if (merged) log(merged > 1 ? `밤사이 한몸박이 넷씩 살을 맞대고 큰 박 ${merged}개가 되었다.` : '밤사이 한몸박 넷이 살을 맞대고 큰 박 하나가 되었다.');
       if (died) log(`물을 받지 못한 고랑 ${died}칸의 작물이 말라 죽었다. 낫으로 걷어내야 다시 심을 수 있다.`);
       if (wilted) log(`고랑 ${wilted}칸의 작물이 누렇게 시들었다. 오늘 물을 주면 되살아난다.`);
     }

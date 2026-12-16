@@ -11,7 +11,7 @@ import { recolorSeason } from './seasons';
 import { DOOR_MAX_HP } from '../map/doors';
 import { B, H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
-import { cropAt, growthFrame, isDead, isWilted, plantStage, ripeStageOf, type Crop } from '../map/crops';
+import { bigPlantOf, cropAt, growthFrame, isDead, isWilted, plantStage, ripeStageOf, type Crop } from '../map/crops';
 import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
 import { BANK, CREMATORIUM, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD, fieldDebris } from '../map/tiles';
 import { SHEET, type Rect, canvas, cut, darken, recolor, tint } from './world';
@@ -392,6 +392,9 @@ export function propImg(i: number): HTMLCanvasElement | null {
   if (planted) {
     // 다 자란 하늘줄기는 구름까지 뻗은 긴 줄기로 그린다
     if (planted.sky && plantStage[i] >= ripeStageOf(planted)) return skyStalkImg(planted);
+    // 한 몸이 된 큰 작물: 왼쪽 아래 칸에서 두 칸 너비로 한 번만 그린다 (render.ts가 반 칸 오른쪽으로 민다)
+    const big = bigPlantOf(i);
+    if (big >= 0) return i === big + W ? bigGourdImg() : null;
     // 하룻밤 씨앗(-1)은 막 뿌린 씨앗 그림으로 보인다
     const s = planted.sprite;
     // 그림 수가 자라는 날보다 적은 작물(한 계절 작물)은 성장도를 그림 수에 비율로 나눈다 (map/crops.ts growthFrame)
@@ -409,6 +412,39 @@ export function propImg(i: number): HTMLCanvasElement | null {
     return r ? prop('crop' + crop[i], 'crops', r) : null;
   }
   return null;
+}
+
+/** 큰 한몸박 (16×16, 밭 2×2칸): 박 넷이 살을 맞대고 붙은 자국이 남아 있다 */
+const BIG_GOURD = [
+  '.......kk.......',
+  '......kgGk......',
+  '...kkkkggkkkk...',
+  '..kaabbkkbaabk..',
+  '.kaabbbckbaabbk.',
+  'kaabbbbckbabbbck',
+  'kabbbbcckbbbbbck',
+  'kabbbbckkcbbbcck',
+  'kcbbcckaakccccdk',
+  'kkcckkaabbkkcckk',
+  'kaakkaabbbckkbbk',
+  'kabbkabbbbckbbck',
+  'kbbbkabbbcckbbck',
+  'kcbbckbbcckbbcdk',
+  '.kcccckcckcccdk.',
+  '..kkkkkkkkkkkk..',
+];
+const BIG_GOURD_COLOR: Record<string, string> = { k: '#2a2118', a: '#f7efcf', b: '#e3d39c', c: '#bfa568', d: '#94794a', g: '#3f7a35', G: '#69a84a' };
+function bigGourdImg(): HTMLCanvasElement {
+  const hit = propCache.get('bigGourd');
+  if (hit) return hit;
+  const [cv, g] = canvas(16, 16);
+  BIG_GOURD.forEach((row, y) => [...row].forEach((p, x) => {
+    if (p === '.') return;
+    g.fillStyle = BIG_GOURD_COLOR[p];
+    g.fillRect(x, y, 1, 1);
+  }));
+  propCache.set('bigGourd', cv);
+  return cv;
 }
 
 /** 다 자란 하늘줄기: 맨 아래는 작물 그림, 그 위로 잎 달린 줄기가 위로 뻗고 꼭대기는 구름에 묻힌다 */

@@ -15,7 +15,7 @@ import { addHit } from './hits';
 import { stopObserve } from './observe';
 import { familyPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, wrap } from './text';
-import { BTN_H, button } from './widgets';
+import { BTN_H, button, buttonWidth } from './widgets';
 import { playDialogueBlips, playSfx } from './sfx';
 
 /** 말하는 사람: 마을 사람·플레이어면 초상화가 나오고, 글자면 이름만 */
@@ -26,6 +26,7 @@ interface Entry {
   opts?: ChoiceOption[];
   speaker?: Speaker;
   onShown?: () => void;
+  corner?: () => ChoiceOption; // 대화창 오른쪽 아래의 작은 버튼. 눌러도 창은 닫히지 않는다 (시작 창의 제작자 모드)
 }
 
 const queue: Entry[] = [];
@@ -52,8 +53,8 @@ function open(e: Entry) {
 }
 
 /** 선택지 창 */
-export function choose(text: string, opts: ChoiceOption[], speaker?: Speaker) {
-  open({ text, opts, speaker });
+export function choose(text: string, opts: ChoiceOption[], speaker?: Speaker, corner?: () => ChoiceOption) {
+  open({ text, opts, speaker, corner });
 }
 
 /** 한마디 (누르면 닫힘) */
@@ -202,6 +203,11 @@ export function drawDialog() {
   if (!last || !e.opts) {
     if ((performance.now() / 400) % 2 < 1.4) sprite('arrowRight', PX + D.PW - 12, D.PY + D.PH - 13);
     text(last ? '닫기' : '다음', PX + D.PW - 36, D.PY + D.PH - 13, 7, DIM);
+  }
+  if (e.corner) {
+    const c = e.corner();
+    const w = buttonWidth(c.label);
+    button('dlg-corner', PX + D.PW - w - 5, D.PY + D.PH - BTN_H - 5, c.label, () => queue[0] === e && c.fn?.(), { disabled: c.disabled }, w);
   }
   // 선택지: 마지막 쪽에서 대화창 위로 쌓는다
   if (last && e.opts) {

@@ -26,6 +26,8 @@ import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { makeForestKing } from '../src/game/units/forestKing';
+import { creatorAttackMul, creatorOn, creatorStepMul, enterCreatorMode } from '../src/game/player/creatorMode';
+import { die } from '../src/game/ui/endings';
 import { makeBear, spawnBandits, updateFoe } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
@@ -138,14 +140,16 @@ import { plan } from '../src/game/units/schedule';
 import { FEST_JUDGE, FEST_OPEN, festivalEvents, festivalOf } from '../src/game/village/festival';
 import { expeditionEvents } from '../src/game/village/expedition';
 import { OUTER_ZONES } from '../src/game/village/outerZones';
-import { canWorkNpc } from '../src/game/village/farmEconomy';
+import { canWorkNpc, inSeasonSeedCount } from '../src/game/village/farmEconomy';
+import { growFarmOvernight } from '../src/game/rules/cropGrowth';
+import { seedDropOf } from '../src/game/rules/seedDrops';
 import { stepHomeBreakdowns } from '../src/game/village/tradeEconomy';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
 import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
 import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
 import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
-import { applyFarm, farmTarget, hoeCells, hoeStaminaCost } from '../src/game/rules/farming';
+import { applyFarm, farmTarget, hoeCells, hoeStaminaCost, sickleCropCell } from '../src/game/rules/farming';
 import { TOOL_TIERS, UPGRADE_INGOTS, collectUpgrade, orderUpgrade, tieredName, toolTier, upgradeBlockReason } from '../src/game/rules/tools';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
@@ -4207,8 +4211,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 // 한 계절이 30일이 되면서(core/time.ts) 80일·170일이던 것을 일수·값 모두 1/3로 줄였다 (하루 이익은 그대로)
 {
   const PREMIUM = ['whiteBellflower', 'honeyMelon', 'basinSongi', 'snowGinseng', 'goldSunflower'];
-  assert.deepEqual(CROP_IDS.slice(-6, -1), PREMIUM, '한 계절 작물은 crops.json 뒤에 붙는다 (저장이 순서 번호를 쓴다)');
-  assert.equal(CROP_IDS.at(-1), 'skyStalk', '하늘줄기는 맨 뒤');
+  assert.deepEqual(CROP_IDS.slice(-7, -2), PREMIUM, '한 계절 작물은 crops.json 뒤에 붙는다 (저장이 순서 번호를 쓴다)');
+  assert.deepEqual(CROP_IDS.slice(-2), ['skyStalk', 'oneBodyGourd'], '새 작물은 하늘줄기 뒤에 붙는다');
   const dayProfit = (c: (typeof CROPS)[string]) => ((c.harvestYield ?? 1) * c.salePrice - c.seedPrice) / c.growthDays;
   const bestNormal = Math.max(...CROP_IDS.map((id) => CROPS[id]).filter((c) => !c.premium && !c.regrows).map(dayProfit));
   for (const id of PREMIUM) assert.ok(CROPS[id].growthDays < 30 || id === 'goldSunflower', `${CROPS[id].name}는 한 계절(30일) 안에 여문다`);
@@ -7439,6 +7443,159 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(cl.map((c) => c.name).sort(), ['copper', 'iron'], '광산 광맥은 철 무리·구리 무리 둘로 묶인다');
   const line = yieldLine(mineNodes, { x: MINE!.x * 8, y: MINE!.y * 8, width: MINE!.w * 8, height: MINE!.h * 8 });
   assert.ok(line.includes('철') && line.includes('구리'), `구역 설명에 철·구리가 적힌다: ${line}`);
+}
+
+// ───────── 한몸박: 다 익은 2×2가 자정에 합쳐지고, 씨앗은 몬스터에게서만 나온다 ─────────
+{
+  const G_ID = 'oneBodyGourd', gourd = CROPS[G_ID];
+  // 밭 한가운데처럼 쓸 빈 네모 자리 (5×3칸)
+  const free = (i: number) => !cropRules.plantKind[i];
+  const base = cropRules.plantKind.findIndex((_, i) => i % W < W - 6 && i > W && [0, 1, 2].every((y) => [0, 1, 2, 3, 4].every((x) => free(i + y * W + x))));
+  const at = (x: number, y: number) => base + y * W + x;
+  const ripe = (x: number, y: number, id = G_ID) => { cropRules.plant(at(x, y), id, false); cropRules.plantStage[at(x, y)] = cropRules.ripeStageOf(CROPS[id]); };
+  const wipe = () => { for (let y = 0; y < 3; y++) for (let x = 0; x < 5; x++) cropRules.clearPlant(at(x, y)); };
+  const square = (w: number, h: number, id = G_ID) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ripe(x, y, id); };
+  assert.equal(cropRules.bigPlants.size, 0);
+  // 세 칸만 익음 / 한 칸이 죽음 / 다른 작물 → 합쳐지지 않는다
+  square(2, 2);
+  cropRules.plantStage[at(1, 1)] = gourd.growthDays;
+  assert.equal(cropRules.mergeRipePlants(), 0, '세 칸만 익으면 기다린다');
+  // 실제 자정 성장에서 마지막 칸이 익는 그 밤에 합쳐진다
+  const soilKeep = farmSoil.slice(), kindKeep = cropRules.plantKind.slice(), stageKeep = cropRules.plantStage.slice(), dryKeep = cropRules.plantDry.slice();
+  farmSoil[at(1, 1)] = WATERED;
+  assert.equal(growFarmOvernight('맑음').merged, 1, '마지막 칸이 익은 자정에 합쳐진다');
+  farmSoil.set(soilKeep); cropRules.plantKind.set(kindKeep); cropRules.plantStage.set(stageKeep); cropRules.plantDry.set(dryKeep);
+  wipe();
+  square(2, 2);
+  cropRules.plantStage[at(0, 1)] = 3;
+  cropRules.plantDry[at(0, 1)] = cropRules.DIE_AT;
+  assert.equal(cropRules.mergeRipePlants(), 0, '죽은 칸이 있으면 합쳐지지 않는다');
+  wipe();
+  square(2, 2, 'lampWheat');
+  assert.equal(cropRules.mergeRipePlants(), 0, '한몸박만 합쳐진다');
+  wipe();
+  square(3, 2);
+  assert.equal(cropRules.mergeRipePlants(), 1, '2×3은 하나만');
+  assert.equal(cropRules.mergeRipePlants(), 0, '합쳐진 칸은 다시 쓰지 않는다');
+  assert.equal(cropRules.harvestQtyAt(at(2, 0)), 1, '남은 칸은 한 통');
+  wipe();
+  assert.equal(cropRules.bigPlants.size, 0, '칸을 비우면 큰 박도 사라진다');
+  square(4, 2);
+  assert.equal(cropRules.mergeRipePlants(), 2, '2×4는 둘');
+  wipe();
+  // 어느 칸을 베어도 6통, 네 칸이 빈다
+  for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    square(2, 2);
+    cropRules.mergeRipePlants();
+    assert.equal(cropRules.seasonTurnAt(at(x, y), '겨울'), false, '큰 박은 철이 바뀌어도 남는다');
+    assert.deepEqual(sickleCropCell(at(x, y), '가을'), { kind: 'harvested', cropId: G_ID, qty: 6 });
+    assert.ok([at(0, 0), at(1, 0), at(0, 1), at(1, 1)].every(free) && cropRules.bigPlants.size === 0);
+  }
+  // 저장하고 불러와도 그대로, 옛 저장(bigPlants 없음)도 열린다. 네 칸이 온전하지 않으면 버린다
+  const key = 'midas-deungjan-v15', current = localStorage.getItem(key);
+  square(2, 2);
+  cropRules.mergeRipePlants();
+  saveGame();
+  const st = JSON.parse(localStorage.getItem(key)!);
+  cropRules.bigPlants.clear();
+  loadGame();
+  assert.deepEqual([...cropRules.bigPlants], [at(0, 0)], '큰 박이 저장에 남는다');
+  delete st.bigPlants;
+  localStorage.setItem(key, JSON.stringify(st));
+  loadGame();
+  assert.equal(cropRules.bigPlants.size, 0, '옛 저장도 열리고, 앞 판의 큰 박이 남지 않는다');
+  cropRules.restoreBigPlants([at(0, 0), at(1, 0), at(3, 0), 'x', -5]);
+  assert.deepEqual([...cropRules.bigPlants], [at(0, 0)], '온전하고 겹치지 않는 것만 되살린다');
+  wipe();
+  saveGame();
+  if (current === null) localStorage.removeItem(key); else localStorage.setItem(key, current);
+  // 가게·농가·취향·축제에는 나오지 않는다
+  assert.ok(!STORE_SEEDS.some((w) => w.item === gourd.seedItem), '잡화점은 한몸박 씨앗을 팔지 않는다');
+  assert.ok(!cropRules.ORDINARY_CROP_IDS.includes(G_ID) && cropRules.ORDINARY_CROP_IDS.length === CROP_IDS.length - 2, '취향·축제 목록은 전과 같다');
+  const seedsKeep = houses[0].seeds;
+  houses[0].seeds = { [gourd.seedItem]: 5 };
+  assert.equal(inSeasonSeedCount(houses[0], '가을'), 0, 'NPC 농가는 한몸박을 심지 않는다');
+  houses[0].seeds = seedsKeep;
+  // 씨앗 전리품: 같은 자리·같은 날이면 늘 같고, 센 적은 네 알, 사람이었던 것·물속 생물·도적에게서는 안 나온다
+  const foe = (over: Partial<Foe>) => ({ ...makeBear(40, 40), ...over }) as Foe;
+  assert.deepEqual(seedDropOf(foe({}), 3), { item: gourd.seedItem, n: 4 });
+  assert.deepEqual(seedDropOf(foe({ kind: 'tw' }), 3), { item: gourd.seedItem, n: 4 });
+  for (const over of [{ kind: 'bandit' }, { kind: 'squirrel' }, { kind: 'shark' }, { kind: 'tw', origin: '한스' }, { kind: 'tw', aquatic: true }, { kind: 'tw', nameless: true }] as Partial<Foe>[]) assert.equal(seedDropOf(foe(over), 3), null);
+  let dogs = 0;
+  for (let x = 0; x < 100; x++) for (let d = 0; d < 10; d++) if (seedDropOf(foe({ kind: 'dog', x }), d)) dogs++;
+  assert.ok(dogs > 230 && dogs < 370, `들개는 열에 셋쯤 (${dogs}/1000)`);
+  // 두 전투 길 모두 주인공 가방에 들어온다. 주민이 잡으면 들어오지 않는다
+  const keep = { inv: P.inv, foes: G.foes, money: G.money, crisis: G.crisis, paused: G.paused, sel: G.sel };
+  G.crisis = null;
+  P.inv = P.inv.slice(0, 4).map((x) => ({ ...x }));
+  const seeds = () => countItem(P.inv, gourd.seedItem);
+  const b1 = foe({});
+  G.foes = [b1];
+  killFoe(b1, G.npcs[0]);
+  assert.equal(seeds(), 0, '주민이 잡으면 주인공이 얻지 않는다');
+  const b2 = foe({});
+  G.foes = [b2];
+  killFoe(b2, P);
+  assert.equal(seeds(), 4);
+  const b3 = foe({ x: P.x + 1, y: P.y });
+  G.foes = [b3];
+  startCombat([b3], '대본', {});
+  CB!.kills.push(b3);
+  endCombat('win');
+  assert.equal(seeds(), 8, '턴제 전투에서 이겨도 나온다');
+  Object.assign(P, { inv: keep.inv });
+  Object.assign(G, { foes: keep.foes, money: keep.money, crisis: keep.crisis, paused: keep.paused, sel: keep.sel });
+}
+
+// ── 제작자 모드 (player/creatorMode.ts) ──
+{
+  const keep = { body: structuredClone(P.body), hunger: P.hunger, stress: P.stress, affl: P.affl, doll: P.doll, money: G.money, foes: G.foes, paused: G.paused, dead: G.dead, sel: G.sel, gone: P.gone, inv: P.inv };
+  Object.assign(P, { stress: 0, affl: null, doll: 0, gone: false });
+  assert.ok(!creatorOn() && creatorStepMul() === 1 && creatorAttackMul() === 1, '켜지 않은 판은 그대로다');
+  enterCreatorMode();
+  assert.ok(creatorOn());
+  assert.equal(G.money, 100000);
+  G.money = 5;
+  enterCreatorMode();
+  assert.equal(G.money, 5, '다시 켜도 돈을 또 주지 않는다');
+  assert.equal(creatorStepMul(), 1 / 3);
+  // 공격 10배, 맞아도 그대로, 크게 다쳐야 이어지는 대본도 이어진다
+  const foe: Foe = { ...makeBear(P.x + 1, P.y), hp: 1000, max: 1000, armor: 0 };
+  G.foes = [foe];
+  let low = 0;
+  startCombat([foe], '대본', { onLow: () => low++ });
+  const foeF = CB!.fighters.find((f) => f.isFoe)!;
+  const body = JSON.stringify(P.body);
+  const atk = { ...attacksOf(CB!.pc)[0], dmg: [7, 7] as [number, number], acc: 999, bleed: 2, stun: 1 };
+  hit(CB!.pc, atk, foeF);
+  assert.ok([930, 895].includes(foe.hp), `피해 7이 70(급소 105)이 된다 (남은 체력 ${foe.hp})`);
+  for (let i = 0; i < 5; i++) hit(foeF, { ...atk, dmg: [999, 999] }, CB!.pc);
+  assert.equal(JSON.stringify(P.body), body, '맞아도 몸이 닳지 않는다');
+  assert.ok(!CB!.pc.dead && !CB!.pc.door && !CB!.pc.status.stun && !CB!.pc.status.bleed.length);
+  assert.equal(low, 1);
+  endCombat('flee');
+  // 굶어도 죽지 않는다
+  P.body.몸통.hp = 0;
+  P.hunger = 9;
+  die('시험');
+  assert.ok(!G.dead && P.body.몸통.hp === P.body.몸통.max && P.hunger === 0);
+  // 저장에 남는다. 켜지 않은 옛 저장을 불러오면 꺼진다
+  const key = 'midas-deungjan-v15';
+  const current = localStorage.getItem(key);
+  G.paused = false;
+  saveGame();
+  const st = JSON.parse(localStorage.getItem(key)!);
+  delete P.creator;
+  loadGame();
+  assert.ok(creatorOn(), '저장에 남는다');
+  delete st.P.creator;
+  localStorage.setItem(key, JSON.stringify(st));
+  loadGame();
+  assert.ok(!creatorOn(), '제작자 모드가 아닌 저장을 불러오면 꺼진다');
+  if (current === null) localStorage.removeItem(key); else localStorage.setItem(key, current);
+  const { body: b, foes, money, paused, dead, sel, ...p } = keep;
+  Object.assign(P, p, { body: b });
+  Object.assign(G, { foes, money, paused, dead, sel });
 }
 
 console.log('TEST SUITE PASSED:', {

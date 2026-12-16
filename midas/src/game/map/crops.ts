@@ -34,6 +34,13 @@ export interface Crop {
   noWater?: boolean;
   /** 다 자라면 거두지 않고 타고 올라 하늘섬으로 간다 (player/skyIsland.ts) */
   sky?: boolean;
+  /**
+   * 씨앗창고 현자가 버린 실패작 씨앗. 가게에서 팔지 않고, NPC 농가가 심지 않으며, 취향·축제 목록에 넣지 않는다.
+   * merge: 다 익은 2×2가 자정에 큰 하나로 합쳐진다 (mergeRipePlants)
+   */
+  special?: 'merge';
+  /** 합쳐진 큰 작물 하나를 거둘 때 얻는 수확량 */
+  mergedYield?: number;
   /** growthX는 자라는 단계 그림의 x 목록. 길이가 growthDays + 1보다 짧으면 성장도에 비율로 펼쳐 쓴다 (growthFrame) */
   sprite: { sheet: string; y: number; width: number; height: number; growthX: number[]; harvestX: number };
 }
@@ -42,6 +49,8 @@ export const CROPS = cropData as Record<string, Crop>;
 /** 작물의 순서 번호. plantKind에는 이 배열의 위치 + 1을 적는다.
  *  저장 파일이 이 번호를 쓰므로 새 작물은 crops.json 맨 뒤에 붙이고, 순서를 바꾸지 않는다 */
 export const CROP_IDS = Object.keys(CROPS);
+/** 취향·축제처럼 작물을 두루 고르는 목록. 특별한 작물을 더해도 이 목록은 그대로라 기존 주민의 취향이 바뀌지 않는다 */
+export const ORDINARY_CROP_IDS = CROP_IDS.filter((id) => !CROPS[id].sky && !CROPS[id].special);
 export const WHEAT_ID = 'lampWheat';
 export const wheat = CROPS[WHEAT_ID];
 
@@ -104,9 +113,48 @@ export function plant(i: number, id: string, overnight: boolean) {
 }
 
 export function clearPlant(i: number) {
+  const big = bigPlantOf(i);
+  if (big >= 0) bigPlants.delete(big);
   plantKind[i] = 0;
   plantStage[i] = 0;
   plantDry[i] = 0;
+}
+
+// bigPlants: 2×2가 합쳐진 큰 작물의 왼쪽 위 칸들. 네 칸의 plantKind·plantStage는 그대로 다 익은 상태로 둔다.
+export const bigPlants = new Set<number>();
+/** 왼쪽 위가 i인 2×2 네 칸 */
+const squareAt = (i: number) => [i, i + 1, i + W, i + W + 1];
+
+/** 칸 i를 덮은 큰 작물의 왼쪽 위 칸 (없으면 -1) */
+export function bigPlantOf(i: number): number {
+  if (!bigPlants.size) return -1;
+  for (const a of [i, i - 1, i - W, i - W - 1]) if (bigPlants.has(a)) return a;
+  return -1;
+}
+
+/** 왼쪽 위가 i인 2×2가 모두 다 익은 같은 '합쳐지는' 작물이고, 아직 합쳐지지 않았나 */
+function canMergeAt(i: number): boolean {
+  if (!plantKind[i] || CROPS[CROP_IDS[plantKind[i] - 1]]?.special !== 'merge') return false;
+  if (i % W === W - 1 || i + W >= W * H) return false;
+  return squareAt(i).every((c) => plantKind[c] === plantKind[i] && isRipe(c) && bigPlantOf(c) < 0);
+}
+
+/** 자정 성장 뒤: 다 익은 2×2를 큰 하나로 합친다. 왼쪽 위 칸부터 차례로 짝을 짓는다. 새로 합쳐진 수를 돌려준다 */
+export function mergeRipePlants(): number {
+  let merged = 0;
+  for (let i = 0; i < plantKind.length; i++) {
+    if (!canMergeAt(i)) continue;
+    bigPlants.add(i);
+    merged++;
+  }
+  return merged;
+}
+
+/** 저장된 큰 작물을 되살린다. 네 칸이 온전하지 않은 것은 버린다 (옛 저장에는 없다) */
+export function restoreBigPlants(saved: unknown) {
+  bigPlants.clear();
+  if (!Array.isArray(saved)) return;
+  for (const i of saved) if (Number.isInteger(i) && i >= 0 && canMergeAt(i)) bigPlants.add(i);
 }
 
 export const isDead = (i: number) => plantKind[i] > 0 && plantDry[i] >= dieAtOf(cropAt(i));
@@ -148,6 +196,7 @@ export function growAt(i: number, wet: boolean): 'wilt' | 'die' | null {
 export function harvestQtyAt(i: number): number {
   const c = cropAt(i);
   if (!c || !isRipe(i)) return 0;
+  if (bigPlantOf(i) >= 0) return c.mergedYield ?? 4;
   return plantStage[i] > ripeStageOf(c) ? 1 : (c.harvestYield ?? 1);
 }
 
@@ -159,6 +208,11 @@ export function harvestAt(i: number, season: Season): string | null {
   const c = cropAt(i);
   const id = cropIdAt(i);
   if (!c || !id || !isRipe(i)) return null;
+  const big = bigPlantOf(i);
+  if (big >= 0) {
+    for (const cell of squareAt(big)) clearPlant(cell); // 어느 칸을 베어도 네 칸이 함께 빈다
+    return id;
+  }
   if (c.regrows && inSeason(c, season)) {
     plantStage[i] = ripeStageOf(c) - (c.regrowDays ?? c.growthDays);
     plantDry[i] = 0;
