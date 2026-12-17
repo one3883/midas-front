@@ -2,7 +2,7 @@
 
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-17 (돌고래가 물속 대치의 2번 칸 동료로)
 
-- **브랜치**: `map-moat-walled-life`. `npm run check` 통과(같은 커밋에 다른 세션의 나무 봉 무기 `rules/weapons.ts staff`도 함께 들어갔다). 브라우저 화면으로는 보지 못했다(시험장 `battle.html?foe=shark&ally=dolphin`).
+- **브랜치**: `map-moat-walled-life`. 커밋 `66a9f0c`, `main`에 빨리 감기로 올려 배포했다(Vercel 성공, 2026-12-17). 지도·에셋은 안 바뀌어 `deploy:assets`는 돌리지 않았다. `npm run check` 통과(같은 커밋에 다른 세션의 나무 봉 무기 `rules/weapons.ts staff`도 함께 들어갔다). 브라우저 화면으로는 보지 못했다(시험장 `battle.html?foe=shark&ally=dolphin`).
 - **무엇** (사용자 요청): 사용자가 뽑은 돌고래 그림 2장을 `art/combat/dolphin-idle|attack.png`로 오리고(원본 `art/combat/foes/src/`), 헤엄치다 싸울 때 곁의 돌고래가 대치 전투 2번 칸 동료로 함께 싸운다.
 - **코드**: `battle/fighters.ts dolphin`(물건 없음, 물어뜯기·들이받기·막기·숨 고르기·자리 옮기기, 무기 길이 1이라 2번 칸에서도 맨 앞 적에 닿음, 부위는 사람 칸 그대로). `combat/duel.ts duelBeastAlly`(사람 동료가 없을 때만), `startDuel`·`duelOptions`·`applyDuel`의 마지막 인자 `beast`(세계 체력 비율로 부위 체력을 들고, 끝나면 남은 비율을 세계 체력으로 돌려준다. 문턱에서 쓰러지면 죽어 사라진다). `combat.ts startCombat`이 넘긴다. `view.ts`는 `allyCast === 'dolphin'`이면 이 그림을 쓰고 `battle.css`가 뒤집는다(그림이 왼쪽을 보고 나왔다). 높이 40%는 화면을 보고 조율할 것.
 - **문장**: 새 문장 없음(기존 낱말 '물어뜯기'·'들이받기'·'막기'와 기존 형식 "○○가 곁으로 와 뒤에 선다."·"○○가 쓰러진다."를 썼다).
