@@ -100,8 +100,8 @@ export function chapter5(friend = '친구') {
   bindFriend(friend);
   say('철의 기사', '“네 살덩이는 한 푼도 안 된다. 금이 된 다음에야 값이 붙지.”');
   // 이야기 삽화 넷 (ui/storyArt.ts): 뒤틀리는 순간 → 짐승 → 사슬로 감음 → 묶인 오른팔
-  say('나레이션', `[임시] 철의 기사가 구슬을 손에 쥐어 녹이고 ${friend}의 손바닥을 긋는다. 살갗이 하늘빛으로 번쩍이며 갈라진다.`, undefined, 'clara-twist-glow');
-  say('나레이션', `[임시] 빛이 꺼진다. 비명이 짐승 소리로 바뀐다. ${friend}였던 것이 네 발로 웅크린다.`, undefined, 'clara-twist-beast');
+  say('나레이션', `철의 기사가 구슬을 쥐어 녹이더니 ${friend}의 손바닥을 긋는다. 갈라진 살갗 사이로 하늘빛이 한 번 번쩍인다.`, undefined, 'clara-twist-glow');
+  say('나레이션', `빛이 곧 꺼진다. 비명이 짐승의 울음으로 꺾인다. ${friend}였던 것이 네 발로 웅크린다.`, undefined, 'clara-twist-beast');
   say('나레이션', `오른팔이 없다. 잘린 자리에 ${J(friend, '이', '가')} 쇠사슬로 감겨 있다. 하늘빛으로 번쩍이던 살갗은 이제 점토 갑옷으로 갈라졌다. 빛이 꺼졌다.`, undefined, 'clara-bind-chains');
   say('철의 기사', '“평생 같이 있어라.”', undefined, 'clara-bind-arm');
   say('나레이션', `${J(friend, '이', '가')} 몸부림친다. 쇠가 휘고, 벽이 무너진다. 무너진 틈으로 밤공기가 들어온다.`);

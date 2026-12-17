@@ -90,11 +90,11 @@ export function describeItem(id: string): string {
   if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
-  if (id === 'driedHerbs') return '[임시] 의원이 그늘에 말려 준 약초 한 묶음. 떠돌이 학자에게 가져간다.';
-  if (id === 'moatFish') return '[임시] 낚시꾼 식구가 해자에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
-  if (id === 'mooseAntler') return '[임시] 가을빛 구릉에서 쓰러뜨린 큰사슴의 뿔. 떠돌이 학자에게 가져간다.';
-  if (id === 'krakenInk') return '[임시] 물속에서 쓰러뜨린 큰문어에게서 건진 먹물주머니. 떠돌이 학자에게 가져간다.';
-  if (id === 'potionBowl') return '[임시] 대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
+  if (id === 'driedHerbs') return '의원이 그늘에서 말려 둔 약초 한 묶음. 떠돌이 학자에게 가져간다.';
+  if (id === 'moatFish') return '낚시꾼 식구가 해자에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
+  if (id === 'mooseAntler') return '가을빛 구릉에서 쓰러뜨린 큰사슴의 뿔. 떠돌이 학자에게 가져간다.';
+  if (id === 'krakenInk') return '물속에서 쓰러뜨린 큰문어에게서 건진 먹물주머니. 떠돌이 학자에게 가져간다.';
+  if (id === 'potionBowl') return '대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
   if (id === 'mindPotion') return '떠돌이 학자가 숲의 왕의 핵을 갈아 넣어 달인 약. 흐린 초록 물이 한 병. 뒤틀린 것 속에 남은 사람 마음을 키운다고 한다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'bakedCookie') return '작물을 빻아 반죽해 납작하게 구운 과자. 오른팔이 처음 한 말이 이것이었다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
@@ -102,7 +102,7 @@ export function describeItem(id: string): string {
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
-  if (id === 'staff') return '[임시] 단단한 나무를 깎은 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
+  if (id === 'staff') return '단단한 나무를 깎은 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
   if (id === 'longsword') return '대장장이가 벼린 쇠 롱소드. 한손 무기. 들면 [롱소드 베기].';
   if (id === 'handAxe') return '날이 짧은 쇠 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
   if (id === 'flail') return '사슬 끝에 쇠뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';

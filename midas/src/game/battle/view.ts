@@ -299,104 +299,104 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
     },
   },
   shark: {
-    title: { win: '[임시] 상어을 쓰러뜨렸다', subdued: '[임시] 상어을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 상어이 물러났다', fled: '[임시] 상어에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    title: { win: '상어를 쓰러뜨렸다', subdued: '상어를 제압했다 — 숨은 붙어 있다', calm: '상어가 물러났다', fled: '상어에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 상어은 물속에 가라앉는다.',
-      subdued: '[임시] 상어은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 상어은 깊은 물로 물러난다.',
-      fled: '[임시] 상어은 물속에 그대로 남는다.',
+      win: '상어는 물 밑으로 가라앉는다.',
+      subdued: '상어는 물 위에 떠 숨만 쉰다.',
+      calm: '상어는 깊은 물로 물러난다.',
+      fled: '상어는 물속에 그대로 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 상어은 물속에 가라앉는다.',
-      subdued: '[임시] 상어은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 상어은 깊은 물로 물러난다.',
-      fled: '[임시] 상어은 물속에 그대로 남는다.',
+      win: '상어는 물 밑으로 가라앉는다.',
+      subdued: '상어는 물 위에 떠 숨만 쉰다.',
+      calm: '상어는 깊은 물로 물러난다.',
+      fled: '상어는 물속에 그대로 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
   kraken: {
-    title: { win: '[임시] 큰문어을 쓰러뜨렸다', subdued: '[임시] 큰문어을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 큰문어이 물러났다', fled: '[임시] 큰문어에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    title: { win: '큰문어를 쓰러뜨렸다', subdued: '큰문어를 제압했다 — 숨은 붙어 있다', calm: '큰문어가 물러났다', fled: '큰문어에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 큰문어은 물속에 가라앉는다.',
-      subdued: '[임시] 큰문어은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 큰문어은 깊은 물로 물러난다.',
-      fled: '[임시] 큰문어은 물속에 그대로 남는다.',
+      win: '큰문어는 물 밑으로 가라앉는다.',
+      subdued: '큰문어는 물 위에 떠 숨만 쉰다.',
+      calm: '큰문어는 깊은 물로 물러난다.',
+      fled: '큰문어는 물속에 그대로 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 큰문어은 물속에 가라앉는다.',
-      subdued: '[임시] 큰문어은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 큰문어은 깊은 물로 물러난다.',
-      fled: '[임시] 큰문어은 물속에 그대로 남는다.',
+      win: '큰문어는 물 밑으로 가라앉는다.',
+      subdued: '큰문어는 물 위에 떠 숨만 쉰다.',
+      calm: '큰문어는 깊은 물로 물러난다.',
+      fled: '큰문어는 물속에 그대로 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
   tentacle: {
-    title: { win: '[임시] 큰문어 다리을 쓰러뜨렸다', subdued: '[임시] 큰문어 다리을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 큰문어 다리이 물러났다', fled: '[임시] 큰문어 다리에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    title: { win: '큰문어 다리를 쓰러뜨렸다', subdued: '큰문어 다리를 제압했다 — 숨은 붙어 있다', calm: '큰문어 다리가 물러났다', fled: '큰문어 다리에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 큰문어 다리은 물속에 가라앉는다.',
-      subdued: '[임시] 큰문어 다리은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 큰문어 다리은 깊은 물로 물러난다.',
-      fled: '[임시] 큰문어 다리은 물속에 그대로 남는다.',
+      win: '큰문어 다리는 물 밑으로 가라앉는다.',
+      subdued: '큰문어 다리는 물 위에 떠 숨만 쉰다.',
+      calm: '큰문어 다리는 깊은 물로 물러난다.',
+      fled: '큰문어 다리는 물속에 그대로 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 큰문어 다리은 물속에 가라앉는다.',
-      subdued: '[임시] 큰문어 다리은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 큰문어 다리은 깊은 물로 물러난다.',
-      fled: '[임시] 큰문어 다리은 물속에 그대로 남는다.',
+      win: '큰문어 다리는 물 밑으로 가라앉는다.',
+      subdued: '큰문어 다리는 물 위에 떠 숨만 쉰다.',
+      calm: '큰문어 다리는 깊은 물로 물러난다.',
+      fled: '큰문어 다리는 물속에 그대로 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
   frogfolk: {
-    title: { win: '[임시] 개구리 짐승을 쓰러뜨렸다', subdued: '[임시] 개구리 짐승을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 개구리 짐승이 물러났다', fled: '[임시] 개구리 짐승에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    title: { win: '개구리 짐승을 쓰러뜨렸다', subdued: '개구리 짐승을 제압했다 — 숨은 붙어 있다', calm: '개구리 짐승이 물러났다', fled: '개구리 짐승에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 개구리 짐승은 물속에 가라앉는다.',
-      subdued: '[임시] 개구리 짐승은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 개구리 짐승은 깊은 물로 물러난다.',
-      fled: '[임시] 개구리 짐승은 물속에 그대로 남는다.',
+      win: '개구리 짐승은 물 밑으로 가라앉는다.',
+      subdued: '개구리 짐승은 물 위에 떠 숨만 쉰다.',
+      calm: '개구리 짐승은 깊은 물로 물러난다.',
+      fled: '개구리 짐승은 물속에 그대로 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 개구리 짐승은 물속에 가라앉는다.',
-      subdued: '[임시] 개구리 짐승은 물 위에 떠 숨만 쉰다.',
-      calm: '[임시] 개구리 짐승은 깊은 물로 물러난다.',
-      fled: '[임시] 개구리 짐승은 물속에 그대로 남는다.',
+      win: '개구리 짐승은 물 밑으로 가라앉는다.',
+      subdued: '개구리 짐승은 물 위에 떠 숨만 쉰다.',
+      calm: '개구리 짐승은 깊은 물로 물러난다.',
+      fled: '개구리 짐승은 물속에 그대로 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
   sixleg: {
-    title: { win: '[임시] 여섯다리 짐승을 쓰러뜨렸다', subdued: '[임시] 여섯다리 짐승을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 여섯다리 짐승이 물러났다', fled: '[임시] 여섯다리 짐승에게서 달아났다', lose: '쓰러졌다' },
+    title: { win: '여섯다리 짐승을 쓰러뜨렸다', subdued: '여섯다리 짐승을 제압했다 — 숨은 붙어 있다', calm: '여섯다리 짐승이 물러났다', fled: '여섯다리 짐승에게서 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 여섯다리 짐승에게서 거둘 것을 거둔다.',
-      subdued: '[임시] 여섯다리 짐승은 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
-      calm: '[임시] 여섯다리 짐승은 물러나 한동안 덤비지 않는다.',
-      fled: '[임시] 여섯다리 짐승은 그 자리에 남는다.',
+      win: '여섯다리 짐승에게서 거둘 것을 거둔다.',
+      subdued: '여섯다리 짐승은 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
+      calm: '여섯다리 짐승은 물러나 한동안 덤비지 않는다.',
+      fled: '여섯다리 짐승은 그 자리에 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 여섯다리 짐승에게서 거둘 것을 거둔다.',
-      subdued: '[임시] 여섯다리 짐승은 쓰러져 숨만 쉰다.',
-      calm: '[임시] 여섯다리 짐승은 물러나 한동안 덤비지 않는다.',
-      fled: '[임시] 여섯다리 짐승은 그 자리에 남는다.',
+      win: '여섯다리 짐승에게서 거둘 것을 거둔다.',
+      subdued: '여섯다리 짐승은 쓰러져 숨만 쉰다.',
+      calm: '여섯다리 짐승은 물러나 한동안 덤비지 않는다.',
+      fled: '여섯다리 짐승은 그 자리에 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
   fox: {
-    title: { win: '[임시] 여우를 쓰러뜨렸다', subdued: '[임시] 여우를 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 여우가 물러났다', fled: '[임시] 여우에게서 달아났다', lose: '쓰러졌다' },
+    title: { win: '여우를 쓰러뜨렸다', subdued: '여우를 제압했다 — 숨은 붙어 있다', calm: '여우가 물러났다', fled: '여우에게서 달아났다', lose: '쓰러졌다' },
     world: {
-      win: '[임시] 여우에게서 거둘 것을 거둔다.',
-      subdued: '[임시] 여우은 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
-      calm: '[임시] 여우은 물러나 한동안 덤비지 않는다.',
-      fled: '[임시] 여우은 그 자리에 남는다.',
+      win: '여우에게서 거둘 것을 거둔다.',
+      subdued: '여우는 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
+      calm: '여우는 물러나 한동안 덤비지 않는다.',
+      fled: '여우는 그 자리에 남는다.',
       lose: '일어나지 못한다.',
     },
     arena: {
-      win: '[임시] 여우에게서 거둘 것을 거둔다.',
-      subdued: '[임시] 여우은 쓰러져 숨만 쉰다.',
-      calm: '[임시] 여우은 물러나 한동안 덤비지 않는다.',
-      fled: '[임시] 여우은 그 자리에 남는다.',
+      win: '여우에게서 거둘 것을 거둔다.',
+      subdued: '여우는 쓰러져 숨만 쉰다.',
+      calm: '여우는 물러나 한동안 덤비지 않는다.',
+      fled: '여우는 그 자리에 남는다.',
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
@@ -947,7 +947,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
           <h3>${esc(h.name)}${b.ally ? `<em class="bt-rank">${rankOf(b, w) + 1}번${w !== 'hero' ? ' · 동료' : ''}</em>` : ''}</h3>
           <small>${f.name !== h.name ? `${esc(f.name)} · ` : ''}${statsLine(f)}</small>
           <small>${items}</small>
-          ${f.favored ? `<small>${esc(`[임시] 잘 잡는 적: ${f.favored.label} (명중 +${f.favored.acc} · 피해 +${f.favored.dmg})`)}</small>` : ''}
+          ${f.favored ? `<small>${esc(`잘 잡는 적: ${f.favored.label} (명중 +${f.favored.acc} · 피해 +${f.favored.dmg})`)}</small>` : ''}
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
           <div class="bt-row"><span>긴장</span>${pips(st)}<b>${st}</b></div>
           <div class="bt-row stamina"><span>기력</span>${bar({ hp: h.stamina, max: h.staminaMax })}<b>${h.stamina}</b></div>
@@ -1005,7 +1005,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     el.innerHTML = t
       ? `<small>${esc(foe.name)} · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>${
         t.uses || t.aims
-          ? `<em class="bt-links">${t.uses ? `[임시] 쓰는 곳 ${esc(t.uses)}` : ''}${t.uses && t.aims ? ' · ' : ''}${t.aims ? `[임시] 노리는 곳 ${esc(t.aims)}` : ''}</em>`
+          ? `<em class="bt-links">${t.uses ? `쓰는 곳 ${esc(t.uses)}` : ''}${t.uses && t.aims ? ' · ' : ''}${t.aims ? `노리는 곳 ${esc(t.aims)}` : ''}</em>`
           : ''
       }`
       : `<small>${esc(foe.name)} · 다음</small><b>???</b><span>움직임이 읽히지 않는다</span>`;
@@ -1079,7 +1079,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const why = s.ok ? '' : `<em class="bad">${esc(s.why ?? '')}</em>`;
     const terms = s.peace ? `<em>${esc([s.peace.detail, `성공률 ${Math.round(s.peace.chance * 100)}%`].filter(Boolean).join(' · '))}</em>` : '';
     const fav = s.aim ? favoredBonus(b, actor(b)) : null;
-    const favTag = fav ? `<em>${esc(`[임시] 잘 잡는 적 (명중 +${fav.acc} · 피해 +${fav.dmg})`)}</em>` : '';
+    const favTag = fav ? `<em>${esc(`잘 잡는 적 (명중 +${fav.acc} · 피해 +${fav.dmg})`)}</em>` : '';
     const uses = s.uses === undefined ? '' : s.id === 'excalibur' || s.id === 'skyLeap'
       ? '<em>전설 유물</em>' : `<em>남은 수 ${s.uses} · 명중 ${hitChance(b, s.id, 'torso')}%</em>`;
     desc.innerHTML = `

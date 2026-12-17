@@ -6,6 +6,7 @@ import { pillarH } from '../map/map';
 import { artisanShortages } from '../player/gathering';
 import { fullBand } from '../player/hunger';
 import { P, pMonster } from '../player/player';
+import { debtCreditor } from '../player/debt';
 import { cropGoalEntry } from '../prologue/cropGoal';
 import { firstStepsEntry } from '../prologue/firstSteps';
 import { ch3CardTutActive } from '../prologue/ch3';
@@ -94,13 +95,13 @@ function mainGoal(): JournalGoal {
     // 본편의 큰 목표: 오른팔의 친구를 사람으로 되돌린다 (prologue/restore.ts)
     const order = currentOrder();
     const name = P.arm?.name ?? '친구';
-    title = `[임시] ${name} 되돌리기`;
-    const late = G.restore?.late ? ` [임시] (밀린 계절 ${G.restore.late})` : '';
+    title = `${name} 되돌리기`;
+    const late = G.restore?.late ? ` (밀린 계절 ${G.restore.late})` : '';
     next = G.restore?.done
-      ? '[임시] 재료는 다 모였다. 약이 다 자라기를 기다린다'
+      ? '재료는 다 모였다. 약이 다 자라기를 기다린다'
       : order
-        ? `[임시] 떠돌이 학자의 ${SEASONS[G.restore!.order]} 주문 ${filledSlots()}/${order.length}칸. 모으면 ${SCHOLAR_HOUSE}으로 가져간다. 계절이 끝날 때 다 모였는지 본다${late}`
-        : `[임시] ${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
+        ? `떠돌이 학자의 ${SEASONS[G.restore!.order]} 주문 ${filledSlots()}/${order.length}칸. 모으면 ${SCHOLAR_HOUSE}으로 가져간다. 계절이 끝날 때 다 모였는지 본다${late}`
+        : `${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
     lines = restoreLines();
   } else if (P.story === 'main') {
     const heist = heistObjective();
@@ -176,6 +177,14 @@ function sideGoals(): JournalGoal[] {
   if (P.hunger >= 1 || P.home.hunger >= 1) {
     goals.push({ id: 'hunger', title: '먹을 것 마련하기', next: '장터 상인에게 먹을 것을 구하거나 저녁에 집으로 돌아간다', urgent: true });
   }
+  if (P.debt && P.debt.amount > 0) {
+    const creditor = debtCreditor()?.name ?? '의수 장인';
+    goals.push({
+      id: 'debt',
+      title: '[임시] 의족 빚 갚기',
+      next: `[임시] ${creditor}에게 남은 ${P.debt.amount}닢을 갚는다`,
+    });
+  }
   const heist = restoreOpen() ? heistObjective() : null;
   if (heist) goals.push({ id: 'heist', title: '십자회의 첫 명령', next: heist });
   const crops = cropGoalEntry();
@@ -209,8 +218,9 @@ function personalStatus(): string[] {
   const food = homeNeed > 0 ? `집 식량 ${homeMeals}끼 (${Math.floor((homeMeals / homeNeed) * 10) / 10}일분)` : `곳간 ${homeMeals}끼`;
   const material = P.mat && !(P.hiddenMat && !P.revealed) ? `재질 ${P.mat} · ` : '';
   const notes = P.notes?.length ? ` · 수첩 ${P.notes.length}줄` : '';
+  const debt = P.debt && P.debt.amount > 0 ? ` · [임시] 빚 ${P.debt.amount}닢` : '';
   return [
-    `${material}소지금 ${G.money}닢 · 배부름 ${Math.ceil(P.full)}(${fullBand()})${notes}`,
+    `${material}소지금 ${G.money}닢${debt} · 배부름 ${Math.ceil(P.full)}(${fullBand()})${notes}`,
     `${food} · 가방 먹을 것 ${bagFoods}개${P.home.hunger > 0 ? ` · ${P.home.hunger}일째 끼니 부족` : ''}`,
   ];
 }

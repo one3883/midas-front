@@ -134,8 +134,8 @@ export function runJudgment(d: number, t: number) {
       } else if (r.kind === 'war') {
         // 전쟁 재질: 연방이 2단계 코스로 데려간다. 스무 살이 되는 새해에 떠난다 (village/comingOfAge.ts)
         kid.mat = r.mat;
-        if (witnessed) log(`[임시] 심판관이 ${kid.name}의 머리카락을 보고 “${r.mat}!”을 외친다. 전쟁 재질이다. 연방 모집관이 ${J(kid.name, '을', '를')} 눈여겨본다.`);
-        rumor(`[임시] ${kid.name}에게서 ${J(r.mat, '이', '가')} 나왔대. 해가 바뀌면 연방에 가서 2단계를 배운다던데.`);
+        if (witnessed) log(`심판관이 ${kid.name}의 머리카락을 들여다보고 “${r.mat}”${J(r.mat, '이라', '라').slice(r.mat.length)} 부른다. 전쟁 재질이다. 연방 모집관이 ${J(kid.name, '을', '를')} 눈여겨본다.`);
+        rumor(`${kid.name}에게서 ${J(r.mat, '이', '가')} 나왔대. 해가 바뀌면 연방 기관에 들어가 2단계를 배운다더군.`);
       } else {
         kid.mat = '금 (금광인 등록)'; // 끌려가지 않는다. 연방이 지키고 제 집에서 산다
         if (witnessed) log(`금빛이다. 학교 앞이 술렁인다. ${J(kid.name, '은', '는')} 금광인으로 등록된다.`);

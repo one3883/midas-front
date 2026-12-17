@@ -20,6 +20,7 @@
 import { rememberPlayerFight } from '../village/playerGrudge';
 import '../battle/battle.css';
 import { J } from '../core/korean';
+import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import type { Body, Foe, Npc, PartName } from '../core/types';
 import { pass } from '../map/map';
@@ -34,7 +35,7 @@ import { breakLimbAt, limbOf, wearDown, wornOn } from '../player/limbs';
 import { MAX_STAMINA } from '../player/stamina';
 import { render } from '../render/render';
 import { GEAR, armorBonus, equippedIn, weaponAttacks } from '../rules/weapons';
-import { die } from '../ui/endings';
+import { wakeInClinic } from '../player/debt';
 import { log } from '../ui/log';
 import { observing, stopObserve } from '../ui/observe';
 import { playSfx } from '../ui/sfx';
@@ -360,7 +361,7 @@ function toBattleBody(body: Body, friendArm = false): NonNullable<BattleOptions[
  * 대치 전투 부위 → 세계 몸 (반올림 위로, 0이면 잃음, 다리 피해는 성한 다리부터, 굳은 부위는 그대로).
  * keepVital이면 머리·몸통이 0이어도 1로 남긴다. 새로 잃은 부위 이름을 돌려준다
  */
-function writeBackBody(parts: Battle['hero']['parts'], body: Body, keepVital: boolean, friendArm = false): PartName[] {
+function writeBackBody(parts: Battle['hero']['parts'], body: Body, keepVital: boolean, friendArm = false, severedLegs = false, legSeed = 0): PartName[] {
   const trans = body.trans ?? {};
   const before = Object.fromEntries([...ONE.map(([, n]) => n), ...LEGS].map((n) => [n, body[n].hp])) as Record<PartName, number>;
   for (const [k, n] of ONE) {
@@ -369,13 +370,24 @@ function writeBackBody(parts: Battle['hero']['parts'], body: Body, keepVital: bo
     const p = parts[k];
     body[n].hp = p.hp <= 0 ? 0 : Math.min(body[n].max, Math.max(1, Math.ceil(p.hp / SCALE)));
   }
-  let legDmg = LEGS.reduce((s, n) => s + body[n].hp, 0) - Math.max(0, parts.legs.hp);
-  while (legDmg > 0) {
-    // 성한 다리부터 깎는다
-    const n = LEGS.filter((l) => body[l].hp > 0 && !trans[l]).sort((a, c) => body[c].hp - body[a].hp)[0];
-    if (!n) break;
-    body[n].hp--;
-    legDmg--;
+  if (severedLegs && parts.legs.hp <= 0) {
+    // 자르기로 다리가 잘리면 왼다리·오른다리 가운데 하나만 잃는다 (hash01로 고른다)
+    const alive = LEGS.filter((l) => body[l].hp > 0 && !trans[l]);
+    if (alive.length >= 2) {
+      const lost = alive[hash01(G.mins, legSeed, 913) < 0.5 ? 0 : 1];
+      body[lost].hp = 0;
+    } else if (alive.length === 1) {
+      body[alive[0]].hp = 0;
+    }
+  } else {
+    let legDmg = LEGS.reduce((s, n) => s + body[n].hp, 0) - Math.max(0, parts.legs.hp);
+    while (legDmg > 0) {
+      // 성한 다리부터 깎는다
+      const n = LEGS.filter((l) => body[l].hp > 0 && !trans[l]).sort((a, c) => body[c].hp - body[a].hp)[0];
+      if (!n) break;
+      body[n].hp--;
+      legDmg--;
+    }
   }
   if (keepVital) for (const n of ['몸통', '머리'] as const) if (body[n].hp <= 0) body[n].hp = 1;
   return [...ONE.map(([, x]) => x), ...LEGS].filter((n) => n !== '몸통' && n !== '머리' && before[n] > 0 && body[n].hp <= 0);
@@ -590,12 +602,12 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
       moose: '뿔을 낮추고 앞발로 땅을 긁는다.',
       twisted: '갑옷으로 덮인 몸을 틀어 이쪽을 향한다.',
       dog: '이빨을 드러내며 앞을 가로막는다. 으르렁거리는 소리가 낮다.',
-      shark: '[임시] 지느러미가 물을 가르며 곧장 다가온다.',
-      kraken: '[임시] 물 밑에서 굵은 다리들이 솟아오른다.',
-      tentacle: '[임시] 물 밑에서 다리 하나가 솟아 몸을 노린다.',
-      frogfolk: '[임시] 물 위로 커다란 눈 두 개가 떠오른다.',
-      sixleg: '[임시] 등딱지를 낮추고 다리 여섯 개로 땅을 긁는다.',
-      fox: '[임시] 귀를 세우고 이빨을 드러낸다.',
+      shark: '지느러미가 물살을 가르며 곧장 다가온다.',
+      kraken: '물 밑에서 굵은 다리들이 솟아오른다.',
+      tentacle: '물 밑에서 다리 하나가 솟아 몸을 노린다.',
+      frogfolk: '물 위로 커다란 눈 두 개가 떠오른다.',
+      sixleg: '등딱지를 낮추고 다리 여섯 개로 땅을 긁는다.',
+      fox: '귀를 세우고 이빨을 드러낸다.',
       person: '앞을 가로막으며 싸울 자세를 잡는다.',
     };
     const foeName = script?.personFoe?.name ?? (isFoeUnit(foe) ? foe.name : who(foe));
@@ -642,7 +654,11 @@ export function finishDuel(b: Battle) {
   G.paused = false;
   if (b.over === 'lose') {
     playSfx('hurt');
-    die(`${J(b.foe.name, '와', '과')} 싸우다 쓰러졌다.`);
+    // 5장(숨어 지내는 동안) 자기 집 깨어남 시 곁에 있던 살아 있는 반 친구 동료 이름을 넘긴다
+    const mates = [ally, ...(more ?? [])].filter((n): n is Npc => !!n);
+    const rescuer = mates.find((n) => G.students.includes(n) && G.npcs.includes(n) && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
+    wakeInClinic(b.foe.name, rescuer?.name);
+    render();
     return;
   }
   render();
@@ -707,7 +723,7 @@ function foeEnds(b: Battle): FoeEnd[] {
 export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | null = null, pack: Unit[] = [], beast: Foe | null = null, more: Npc[] = []) {
   const h = b.hero;
   // 몸: 대치 전투 숫자를 세계 크기로 되돌린다. 0이 된 팔은 잃은 것이다(지도 전투와 같다). 굳은 부위는 다치지 않는다
-  for (const n of writeBackBody(h.parts, P.body, b.over !== 'lose', start.friendArm)) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
+  for (const n of writeBackBody(h.parts, P.body, b.over !== 'lose', start.friendArm, !!h.severedLegs, P.x * 100 + P.y)) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
   if (b.harden) {
     for (const arm of b.harden.completed) {
       const part = LIMB_SLOTS[arm];
@@ -721,7 +737,7 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
     if (!m) continue;
     if (m.state.down) npcDie(n, `${b.foe.name}에게 당해`, true); // 곁에서 함께 싸웠으니 주인공이 본다
     else {
-      for (const part of writeBackBody(m.state.parts, n.body, true)) log(`${who(n)}의 ${J(part, '이', '가')} 떨어져 나갔다.`);
+      for (const part of writeBackBody(m.state.parts, n.body, true, false, !!m.state.severedLegs, n.id)) log(`${who(n)}의 ${J(part, '이', '가')} 떨어져 나갔다.`);
       n.key = null;
       n.path = [];
     }

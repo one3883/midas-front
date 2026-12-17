@@ -93,7 +93,7 @@ export function decideAdultPath(k: Npc, year: number, d: number) {
     k.adultPath = year;
     k.lookJob = '학생';
     k.backDay = d + LEAVE_AFTER + ABROAD_DAYS;
-    addLifeEvent(k, `[임시] 스무 살이 되었다. 연방 기관에 가서 2단계를 배운다.`, 'abroad');
+    addLifeEvent(k, `스무 살이 되어 2단계를 배우러 연방 기관으로 떠난다.`, 'abroad');
     return;
   }
   if (EARTH.includes(k.mat) && hash01(k.id, year, 53) < riverDoor(k)) {
@@ -108,14 +108,14 @@ export function decideAdultPath(k: Npc, year: number, d: number) {
   k.lookJob = '학생';
   k.job = parent?.job ?? FALLBACK_JOB;
   if (parent?.shift) k.shift = parent.shift;
-  addLifeEvent(k, parent ? `[임시] 스무 살이 되어 ${parent.name}의 일(${parent.job})을 이어받았다.` : `[임시] 스무 살이 되어 ${FALLBACK_JOB}으로 일하기 시작했다.`, 'adult');
+  addLifeEvent(k, parent ? `스무 살이 되어 ${parent.name}의 일(${parent.job})을 이어받았다.` : `스무 살이 되어 ${FALLBACK_JOB}으로 일손을 잡았다.`, 'adult');
 }
 
 /** 연방으로 떠나는 아이의 일과 (schedule.ts plan이 맨 먼저 부른다) */
 export function abroadPlan(n: Npc): Plan | null {
   const at = leaveMins(n);
   if (at === undefined || n.backDay === undefined || G.mins < at || dayOf() >= n.backDay || n.job !== '학생') return null;
-  return { key: 'abroad', label: '[임시] 짐을 지고 연방 기관으로 떠난다', zone: 'exitW' };
+  return { key: 'abroad', label: '짐을 지고 연방 기관으로 떠난다', zone: 'exitW' };
 }
 
 /** 매 턴 (world.ts, 새해 자정 처리 바로 뒤) */
@@ -146,11 +146,11 @@ export function comingOfAgeTurn(d: number, t: number) {
 
 function farewell(k: Npc) {
   const homeIdx = B.indexOf(k.home);
-  const text = `[임시] ${J(k.name, '이', '가')} 2단계를 배우러 연방 기관으로 떠났다.`;
+  const text = `${J(k.name, '이', '가')} 2단계를 배우러 연방 기관으로 떠났다.`;
   const witnessed = k.home === P.home || awareOf(k.x, k.y, 'sight') === 'seen';
   addChronicle({ kind: 'abroadLeave', text, who: [k.id], houses: [homeIdx] });
-  if (witnessed) log(`[임시] ${k.name}네 식구가 문 앞까지 나와 ${J(k.name, '을', '를')} 배웅한다. ${J(k.name, '은', '는')} 서쪽 교역로로 걸어간다.`);
-  else emitWitnessedRumor({ x: k.x, y: k.y, topic: 'other', houseIdx: homeIdx, seedIds: family(k.home).map((m) => m.id), t: `[임시] ${J(k.name, '이', '가')} 연방에 2단계를 배우러 갔대.` });
+  if (witnessed) log(`${k.name}네 식구가 문 앞까지 나와 ${J(k.name, '을', '를')} 배웅한다. ${J(k.name, '은', '는')} 서쪽 교역로로 멀어져 간다.`);
+  else emitWitnessedRumor({ x: k.x, y: k.y, topic: 'other', houseIdx: homeIdx, seedIds: family(k.home).map((m) => m.id), t: `${J(k.name, '이', '가')} 2단계를 배우러 연방으로 떠났다더군.` });
 }
 
 function comeBack(k: Npc) {
@@ -164,8 +164,8 @@ function comeBack(k: Npc) {
   if (!k.mat.includes('2단계')) k.mat = `${k.mat} (2단계)`;
   k.item = ABROAD_RELICS[Math.floor(hash01(k.id, k.backDay ?? 0, 61) * ABROAD_RELICS.length)];
   G.npcs.push(k);
-  addChronicle({ kind: 'abroadBack', text: `[임시] ${J(k.name, '이', '가')} 2단계를 익히고 기사가 되어 마을로 돌아왔다.`, who: [k.id], houses: [B.indexOf(k.home)] });
-  addLifeEvent(k, `[임시] 연방 기관에서 2단계를 익히고 기사가 되어 돌아왔다. ${k.item}을 받아 왔다.`, 'abroad');
+  addChronicle({ kind: 'abroadBack', text: `${J(k.name, '이', '가')} 연방 기관에서 2단계를 마치고 기사가 되어 돌아왔다.`, who: [k.id], houses: [B.indexOf(k.home)] });
+  addLifeEvent(k, `연방 기관에서 2단계를 익히고 기사가 되어 돌아왔다. ${J(k.item!, '을', '를')} 받아 왔다.`, 'abroad');
 }
 
 function stopSeeking(k: Npc) {
@@ -186,7 +186,7 @@ function seekPlayer(k: Npc, t: number) {
     if (!outdoors() || dialogOpen()) return;
     k.plead = true; // npcAI가 주인공 쪽으로 걸어오게 한다 (prologue/classmate.ts와 같은 방식)
     k.met = true;
-    k.label = '[임시] 너를 찾아온다';
+    k.label = '너를 찾아온다';
     return;
   }
   if (cheb(k, P) <= 1 && !dialogOpen()) greet(k);
@@ -196,9 +196,9 @@ function greet(k: Npc) {
   stopSeeking(k);
   k.greetedBack = true;
   addBond(k, 5);
-  say(k, `[임시] “${P.name}, 나 돌아왔어. 2년 만이네.”`);
-  say(k, `[임시] “연방 기관에서 2단계를 다 배웠어. 이제 기사야.”`);
-  say(k, `[임시] “이거 봐. 거기서 받은 ${k.item}이야. 밖에서는 이런 걸 들고 다녀.”`);
+  say(k, `“${P.name}, 오랜만이야. 2년 만에 돌아왔어.”`);
+  say(k, `“연방 기관에서 2단계를 마쳤어. 이제 기사로 임명됐어.”`);
+  say(k, `“이건 거기서 받은 ${J(k.item!, '이야', '야')}. 밖에서는 이런 걸 지니고 다녀.”`);
 }
 
 /** 처리했으면 true (player/actions.ts talk: 찾아오는 아이에게 먼저 말을 걸었을 때) */

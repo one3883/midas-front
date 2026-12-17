@@ -64,6 +64,7 @@ import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, in
 import { openRoadVisitorMenu, stepNightWitness, stepRoadsideWorldEffects } from '../village/roadside';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../village/npcStores';
 import { openLimbShop } from '../ui/limbShop';
+import { debtOptions } from './debt';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { isDowned } from '../units/body';
@@ -941,6 +942,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     choose(`“${talkLine(n) ?? '쇠 팔을 보러 왔나. 구경은 공짜다.'}”`, [
+      ...debtOptions(n),
       { label: '의수 진열대를 본다 (다리 · 팔 · 화살 · 기름 · 수리)', fn: () => openLimbShop(n) },
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),

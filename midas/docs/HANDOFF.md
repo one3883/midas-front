@@ -1,5 +1,29 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 다음 AI가 먼저 읽을 요약 · 2026-12-17 (대치 전투 자르기 `sever` + 패배 시 의원/5장 집 깨어남 · 나무 의족 · 빚)
+
+- **브랜치**: `map-moat-walled-life`. 커밋 전. `npm run check`(타입 빌드 + 린트 + 통합 테스트) 통과.
+- **무엇** (사용자 결정: 다키스트 던전 + 피어앤헝거식 긴장 + 4가지 보완):
+  - **A. 자르기 (`sever`, `battle/engine.ts`·`battle/foes.ts`·`combat/duel.ts`)**: 도적(`needs: rarm`, 가중치 1)·지팡이 도적(`needs: larm`, 가중치 1)·칼 든 사람 적(`personFoe`, `slash`+`thrust` 직업, 가중치 1)만 붙음에서 사용. 첫 행동(`last === null`)과 연속 사용(`last === 'sever'`)은 금지. `planKing`이 전투 시드(`rint`)로 `severPart`('larm'|'rarm'|'legs')와 `severTarget`(1번 칸)을 정해 `kingTell.aims`에 정확히 표시. 주인공 오른팔이 묶인 친구(`gear.friendArm`)면 `planKing`이 `rarm`을 빼고, 강제로 맞아도 `damageHero`에서 막아냄. 맞으면 부위 0(다리는 `severedLegs`로 `writeBackBody`에서 `hash01`로 한쪽만 잃음). 막기 중이면 최소 1 남김(깊은 상처), 물러서기·자리 바꾸기로 1번 칸/붙음을 벗어나면 빗나감, 굳힌 팔·방패 팔·의수 면역, 쓰는 팔을 부수면 불가, 동료도 동일 적용.
+  - **B. 패배 시 세계 턴 기반 깨어남 · 5장 자기 집 · 나무 의족 · 빚 (`player/debt.ts`, `player/limbs.ts`, `player/stamina.ts`, `ui/limbShop.ts`, `combat/duel.ts`, `village/federation.ts`, `prologue/ch6.ts`, `player/actions.ts`, `ui/objective.ts`, `core/types.ts`)**:
+    - 대치 패배(`b.over === 'lose'`) 시 `die()` 대신 `wakeInClinic()`이 잠잘 때와 같은 길(`sleepUntilMorning` → `sleepRun`)로 아침 6시까지 세계 턴(`stepWorld`)을 실제로 돌려 새해 자정(`endPrologue`)·계절 끝 판정(`restoreTurn`)이 빠지지 않는다. 자는 동안(`G.sleeping`) `federation.ts checkIntrusion`과 `ch6.ts hidingTurn` 부모 말 걸기가 끼어들지 않게 수정.
+    - 숨어 지내는 5장(`P.story === 'ch6'`)에는 의원이 아니라 자기 집 침상에서 깨어나며(살아 있는 반 친구 동료가 있으면 그 이름, 없으면 익명), 의족·빚을 달지 않는다.
+    - 본편(그 외)은 의원 1층에서 깨어나며, 잃은 다리마다 새 기본 의족 `woodLeg`(`[임시] 나무 의족`, 값 **120닢**, 특수 효과 없이 이동 느려짐만 해소, 의수상점에서도 판매)을 장착하고 의수 장인에게 빚(`Player.debt` 선택 필드, 옛 v15 저장 호환)을 남김. 팔은 의수 없음. 의수 장인 대화에서 상환(`debtOptions`→`payDebt`), `[목표]`와 상황 칸에 남은 빚 표시.
+- **승률·지문·테스트**: 도적·지팡이 도적 500판 승률 변화 ±2.4%p 이내(도적 혼자 28.4%, 도적 둘 15.6%, 지팡이 도적 24.2%). 짐승 5종 지문 그대로, 도적·지팡이 도적 지문은 `sever` 제거 시 예전 값 일치 확인 후 갱신. `test-gameplay.ts`에 자르기·클라라 면역·나무 의족·의원/5장 집 깨어남·겨울 30일 `endPrologue`·계절 끝 `restoreTurn`·빚 상환·옛 저장 호환 테스트 추가.
+- **시뮬**: 1일 재현 일치 412 `6c75f49b…` · 413 `42050020…`(지난 기록과 일치). 30일 412: 인구 83 · 최소 69 · 굶는 집 최대 4(12일) · 사망 0 (지난 기록 83/69/4(12일)과 차이 없음).
+- **문서**: `docs/combat.md` 8장, `docs/text-todo.md`(새 `[임시]` 문장), `ARCHITECTURE.md` 갱신.
+
+
+## 다음 AI가 먼저 읽을 요약 · 2026-12-17 (`[임시]` 문장 일괄 작성)
+
+- **브랜치**: `map-moat-walled-life`. 커밋 전. `npm run check`(타입 빌드 + 린트 + 통합 테스트) 통과. 문장만 바뀐 작업이라 `npm run sim`은 돌리지 않았다.
+- **무엇**: `midas/src`와 `midas/data`의 `[임시]` 문장 **325개(코드 357곳)**를 모두 실제 한국어 문장으로 채웠다. 남은 `[임시]` **0곳**.
+  - `scripts/temp-text.mjs apply`로 320개 반영 + 작은따옴표가 중첩돼 추출 시 잘린 5곳(`village/comingOfAge.ts` 2곳, `battle/view.ts` 1곳, `prologue/ch5.ts` 2곳)을 직접 수정.
+  - 다크 판타지·중세 농사 마을 톤 유지, "변환"·인물 호칭 "기둥" 미사용, 오른팔(클라라) 대사는 존중 단계 말투로 짧게 정리.
+- **고친 테스트 (`scripts/test-gameplay.ts` 7곳)**: `[임시]` 문자열을 직접 비교하던 단언을 새 문장에 맞게 갱신(7397·7415·10406·15211·15300·15374·15459줄).
+- **문서**: `docs/text-todo.md`의 남은 문장 17개 항목을 "채운 문장"으로 이동.
+
+
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-17 (배포: 클라라 되돌리기 1~4단계, 대치 전투 우리 편 넷·균형, 클라라 삽화)
 
 - **배포**: `b18f96f5`까지 `main`에 빨리 감기로 올렸다(Vercel). 지도·에셋은 안 바뀌어 `deploy:assets`는 돌리지 않았다. 배포 직전 `npm run check` 통과. 화면으로는 아무도 보지 못했다.

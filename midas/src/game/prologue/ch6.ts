@@ -360,8 +360,8 @@ export function hidingTurn(t: number) {
   if (P.story !== 'ch6' || CB || G.paused || P.gone) return;
   const today = dayOf();
 
-  // 부모: 시야에 들어가면 하루 한 번 한마디. 대답은 못 한다
-  for (const pa of parents()) {
+  // 부모: 시야에 들어가면 하루 한 번 한마디. 대답은 못 한다 (잠자는 중엔 건너뛴다)
+  if (!G.sleeping) for (const pa of parents()) {
     if (pa.saidDay === today || cheb(pa, P) > 6 || !canSee(pa, P)) continue;
     pa.saidDay = today;
     say(pa, parentLine(pa));

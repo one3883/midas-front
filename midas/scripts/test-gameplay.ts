@@ -94,7 +94,8 @@ import { MINE_RULES, regrowDaysOf } from '../src/game/rules/gathering';
 import { clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
-import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working } from '../src/game/player/limbs';
+import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working, wornOn } from '../src/game/player/limbs';
+import { RESCUE_LEG_LIMB, RESCUE_LEG_PRICE, debtOptions, payDebt, prostheticMaker, wakeInClinic, type WakeResult } from '../src/game/player/debt';
 import { BANDAGE_EXTRA_DAYS, hasBandage, hurt, isDowned, makeBody, markBandage, PARTS } from '../src/game/units/body';
 import { buyGoodFromVillage, raiseDowned } from '../src/game/village/tradeEconomy';
 import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shopClosure';
@@ -162,7 +163,7 @@ import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
-import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
+import { sleepRunTick, sleepRunning, startSleepRun } from '../src/game/player/sleepRun';
 import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { PERSON_BOND, RESTORE_ORDERS, filledSlots as restoreFilled, restorePersonOptions, restoreTurn } from '../src/game/prologue/restore';
 import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
@@ -7394,7 +7395,7 @@ function awaitWaitForMoveReset() {
   assert.equal(countItem(P.inv, 'herbHenbane'), 7, '넘는 사리풀은 가방에 남는다');
   assert.equal(restoreFilled(), 3, '세 칸을 채웠다 (사람 칸은 아직 받을 길이 없다)');
   const rLines = objectiveJournal().main.lines ?? [];
-  assert.ok(rLines[0].includes('5/5') && rLines[2].includes('[임시]'), `칸마다 진행과 준비 중 표시 (${rLines.join(' / ')})`);
+  assert.ok(rLines[0].includes('5/5') && rLines[2].includes('0/1') && rLines[2].includes('의원'), `칸마다 진행과 구할 곳 표시 (${rLines.join(' / ')})`);
   assert.ok(scholarTalk(), '바칠 것이 없어도 학자는 대답한다');
   for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
   assert.deepEqual(G.restore?.given, [5, 5, 0, 3]);
@@ -7412,7 +7413,7 @@ function awaitWaitForMoveReset() {
   G.restore.since = s0 - 1;
   restoreTurn(d0, 0);
   assert.deepEqual([G.restore.order, G.restore.given, G.restore.late], [0, [5, 5, 0, 3], 1], '못 채우면 같은 주문이 밀리고 바친 것은 남는다');
-  assert.ok(objectiveJournal().main.next.includes('[임시] (밀린 계절 1)'), '[목표]에 밀린 계절');
+  assert.ok(objectiveJournal().main.next.includes('(밀린 계절 1)'), '[목표]에 밀린 계절');
   G.restore.given = [5, 5, 1, 3];
   restoreTurn(d0 + SEASON_DAYS, 0);
   assert.deepEqual([G.restore.order, G.restore.given, G.restore.scene], [1, [0, 0, 0, 0], 0], '다 채우면 여름 주문으로 넘어간다');
@@ -10403,7 +10404,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     const fist = newBattle({ seed: 21, foe: 'bandit', pack: [{ foe: 'bandit' }], dist: 0, fighter: 'alleyYouth' });
     fist.order = ['hero', 'king', 'king1'];
     battleTarget(fist, 1);
-    assert.equal(battleActions(fist, 'hero').find((a) => a.id === 'slash')?.why, '[임시] 맨 앞 적에게만 닿는다', '주먹은 뒤 칸 적에게 닿지 않는다');
+    assert.equal(battleActions(fist, 'hero').find((a) => a.id === 'slash')?.why, '맨 앞 적에게만 닿는다', '주먹은 뒤 칸 적에게 닿지 않는다');
     const packAlly = newBattle({ seed: 21, foe: 'bandit', pack: [{ foe: 'bandit' }], dist: 0, ally: 'blacksmith' });
     packAlly.order = ['ally', 'hero', 'king', 'king1'];
     battleTarget(packAlly, 1);
@@ -10607,8 +10608,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     // 2026-12-17 대치 적 강화·균형 다듬기(combat.md 8장 "4단계 균형"): 적 능력치·행동 가중치·도망 규칙 조정에 맞춰 지문 갱신
     forestKing: 'd36d8ad615bb6eeb62a2ad0ff1ddd5d87a38edad10a9542b0b6259beeb6b991e',
     bear: '7a6e167cf6ad3055397c21c0545ec4351b985d6edebbbfd955ce466ecf08f176',
-    bandit: 'fa5851b867296297ba0418c8e9c562c78dc5af41b2364171c7ae6df85bd76ac3',
-    wandBandit: 'ecd2f286f40549ceca0d3481b6c1b7baef62474abf57f4ffd87ca3149eb19766',
+    // 2026-12-17 자르기(sever) 추가(combat.md 8장 "자르기와 쓰러진 뒤"): 도적·지팡이 도적만 sever 선택지 추가 (sever 제거 시 예전 지문과 일치 확인)
+    bandit: '8d2513048f353266f54bc7260a793d9ba9484eca39fa010ea8cd0f0cf72b45a0',
+    wandBandit: '404344443bcd34e6bfe82e6ba96a98c5c8ab9ea3053dccd2566aa3b3ad5a5a15',
     snake: '45e78ffd7995327fd533187f2011a8f86d32bfe64ff6fe91b2b86dcab0ee91d0',
     moose: 'fcbc348e3fe4958b8c90975d1f8b20740d4989570adc349d7f2d3ab6d98a1d6b',
     twisted: '673237b62e8c41841b91d4267e08248e896a9aeb3768093c6ccf0f2b49405f00',
@@ -15208,7 +15210,7 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(bareMenu.find((a) => a.id === 'slash')?.name, '단검 찌르기', '무기가 없으면 단검');
   for (const id of ['cleave', 'thrust', 'lunge']) assert.ok(!bareMenu.some((a) => a.id === id), `무기가 없으면 ${id}가 없다`);
   battleTarget(bare, 1);
-  assert.equal(battleActions(bare, 'hero').find((a) => a.id === 'slash')?.why, '[임시] 맨 앞 적에게만 닿는다', '단검은 뒤 칸 적에게 닿지 않는다');
+  assert.equal(battleActions(bare, 'hero').find((a) => a.id === 'slash')?.why, '맨 앞 적에게만 닿는다', '단검은 뒤 칸 적에게 닿지 않는다');
   // 산 무기(롱소드)는 길이 1: 붙었을 때 뒤 칸 적까지 닿는다
   const withSword = newBattle({ seed: 4, foe: 'bandit', pack: [{ foe: 'bandit' }], dist: 0, gear: armed });
   withSword.order = ['hero', 'king', 'king1'];
@@ -15297,7 +15299,7 @@ console.log('TEST SUITE PASSED:', {
   fall.front = 'ally';
   fall.ally!.down = true;
   assert.equal(battleFront(fall), 'hero', '쓰러진 동료 대신 주인공이 1번 칸');
-  assert.equal(battleActions(fall, 'hero').find((a) => a.id === 'swap')?.why, '[임시] 바꿀 사람이 없다');
+  assert.equal(battleActions(fall, 'hero').find((a) => a.id === 'swap')?.why, '바꿀 사람이 없다');
   // 단검 주인공이 2번 칸이면 칠 수 없고, 나무 봉을 들면 붙은 맨 앞 적을 친다
   const dagger = newBattle({ seed: 6, ally: 'guard', dist: 0, fighter: 'protagonist', gear: { friendArm: true } });
   dagger.front = 'ally';
@@ -15319,6 +15321,17 @@ console.log('TEST SUITE PASSED:', {
     return b.log;
   };
   assert.deepEqual(run(), run(), '자리 바꾼 판도 같은 시드는 같은 기록');
+}
+
+// ───────── 빈칸 뒤 조사 (2026-12-17 문장 채우기): 유물·재질 이름의 받침에 따라 조사가 바뀐다 ─────────
+{
+  // 돌아온 반 친구의 유물 (village/comingOfAge.ts): "약점 자"는 받침이 없다
+  assert.equal(J('약점 자', '을', '를'), '약점 자를');
+  assert.equal(J('약점 자', '이야', '야'), '약점 자야');
+  assert.equal(J('방벽 유리판', '이야', '야'), '방벽 유리판이야');
+  // 심판 기록의 재질 이름 (village/judgment.ts): 따옴표 뒤에 조사만 붙인다
+  const tail = (mat: string) => J(mat, '이라', '라').slice(mat.length);
+  assert.deepEqual(['전기', '불', '강철'].map((m) => `“${m}”${tail(m)}`), ['“전기”라', '“불”이라', '“강철”이라']);
 }
 
 // ───────── 우리 편 넷 (docs/combat.md 8장 결정 4, 4단계 1): 2~4번 칸 동료, 칸 순서, 쓰러지면 당겨 서기 ─────────
@@ -15371,7 +15384,7 @@ console.log('TEST SUITE PASSED:', {
   // 옆 사람 감기: 천이 넉넉한 의원·재봉사만, 바로 앞·뒤 칸에서 가장 다친 사람
   const tb = newBattle({ seed: 8, ally: 'physician', more: [{ ally: 'guard' }], dist: 1 });
   assert.ok(!battleActions(tb, 'hero').some((a) => a.id === 'bandageMate'), '천이 적은 사람은 옆 사람을 감지 못한다');
-  assert.equal(battleActions(tb, 'ally').find((a) => a.id === 'bandageMate')?.why, '[임시] 곁에 다친 사람이 없다');
+  assert.equal(battleActions(tb, 'ally').find((a) => a.id === 'bandageMate')?.why, '곁에 다친 사람이 없다');
   tb.hero.parts.torso.hp -= 8;
   tb.more[0].state.parts.torso.hp -= 3;
   tb.order = ['ally', 'king'];
@@ -15456,7 +15469,7 @@ console.log('TEST SUITE PASSED:', {
     for (const e of drainBattleEvents(lb)) if (e.t === 'call') lbCalls.push(e.text);
   }
   assert.ok(lb.king.parts.larm.hp <= 0, '앞발을 꺾었다');
-  assert.ok(lbCalls.some((l) => l.includes('할퀴기') && l.includes('[임시]')), `앞발이 꺾이면 할퀴기를 못 한다고 알린다 (${lbCalls.join(' / ')})`);
+  assert.ok(lbCalls.some((l) => l.includes('할퀴기') && l.includes('못 한다')), `앞발이 꺾이면 할퀴기를 못 한다고 알린다 (${lbCalls.join(' / ')})`);
   // 휘감는 덩굴(숲의 왕)이 2번 칸을 감으면 1번 칸으로 끌어낸다
   let pulled = 0;
   for (let seed = 1; seed <= 60 && !pulled; seed++) {
@@ -15583,4 +15596,311 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(socialSubTab(), 'classmates');
   setSocialSub('neighbors');
   assert.equal(socialSubTab(), 'neighbors');
+}
+
+// ───────── 대치 전투 자르기(sever) · 패배 시 의원 깨어남 · 의족 · 빚 (combat.md 8장 "자르기와 쓰러진 뒤") ─────────
+{
+  // 1) 자르기 예고에 정확한 부위(왼팔·오른팔·다리) 표시
+  const bTell = newBattle({ seed: 12, foe: 'bandit', dist: 0 });
+  bTell.king.intent = 'sever';
+  bTell.king.severPart = 'larm';
+  bTell.king.severTarget = 'hero';
+  assert.equal(battleTell(bTell)?.aims, '왼팔', '자르기 예고에 왼팔 표시');
+  bTell.king.severPart = 'rarm';
+  assert.equal(battleTell(bTell)?.aims, '오른팔', '자르기 예고에 오른팔 표시');
+  bTell.king.severPart = 'legs';
+  assert.equal(battleTell(bTell)?.aims, '다리', '자르기 예고에 다리 표시');
+  assert.equal(battleTell(bTell)?.uses, '오른팔', '도적 자르기 쓰는 부위: 오른팔');
+
+  // 2) 쓰는 부위를 부수면 못 씀 (도적 오른팔, 지팡이 도적 왼팔, 칼 없는 사람 적 불가)
+  assert.ok(foeCanDo(bTell, 'sever'), '도적 오른팔이 성하면 자르기 가능');
+  bTell.king.parts.rarm.hp = 0;
+  assert.ok(!foeCanDo(bTell, 'sever'), '도적 오른팔이 부서지면 자르기 불가');
+  const bWand = newBattle({ seed: 12, foe: 'wandBandit', dist: 0 });
+  assert.ok(foeCanDo(bWand, 'sever'), '지팡이 도적 왼팔이 성하면 자르기 가능');
+  bWand.king.parts.larm.hp = 0;
+  assert.ok(!foeCanDo(bWand, 'sever'), '지팡이 도적 왼팔이 부서지면 자르기 불가');
+  const bKnight = newBattle({ seed: 12, foe: 'person', person: { fighter: 'knight' }, dist: 0 });
+  const bFarmer = newBattle({ seed: 12, foe: 'person', person: { fighter: 'farmer' }, dist: 0 });
+  assert.ok(foeCanDo(bKnight, 'sever'), '칼 든 기사는 자르기 가능');
+  assert.ok(!foeCanDo(bFarmer, 'sever'), '괭이 든 농부는 자르기 불가');
+  assert.ok(!FOES.bear.options(0, () => true, false, null).some(([m]) => m === 'sever'), '짐승(곰)은 자르기를 쓰지 않는다');
+  assert.ok(!FOES.bandit.options(0, () => true, false, 'sever').some(([m]) => m === 'sever'), '바로 앞 차례에 쓴 뒤에는 다시 고르지 않는다');
+
+  // 3) 막기(guard) 중이면 잘리지 않고 최소 1 남음
+  let guardedHit = false;
+  for (let seed = 1; seed <= 30 && !guardedHit; seed++) {
+    const b = newBattle({ seed, foe: 'bandit', dist: 0 });
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sever';
+    b.king.severPart = 'larm';
+    b.king.severTarget = 'hero';
+    b.hero.parts.larm.hp = 2;
+    battleAct(b, 'guard');
+    const ev = drainBattleEvents(b);
+    if (ev.some((e) => e.t === 'hit' && e.who === 'hero' && e.part === 'larm')) {
+      assert.ok(b.hero.parts.larm.hp >= 1, '막기 중이면 자르기에 맞아도 부위가 0이 되지 않는다');
+      guardedHit = true;
+    }
+  }
+  assert.ok(guardedHit, '막기 중 자르기 피격 검증 완료');
+
+  // 4) 막지 않고 맞으면 부위가 0으로 잘림 + 다리 잘림 시 severedLegs 표시
+  let severedHit = false;
+  for (let seed = 1; seed <= 30 && !severedHit; seed++) {
+    const b = newBattle({ seed, foe: 'bandit', dist: 0 });
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sever';
+    b.king.severPart = 'legs';
+    b.king.severTarget = 'hero';
+    battleAct(b, 'breathe');
+    const ev = drainBattleEvents(b);
+    if (ev.some((e) => e.t === 'hit' && e.who === 'hero' && e.part === 'legs')) {
+      assert.equal(b.hero.parts.legs.hp, 0, '막지 않고 자르기에 맞으면 다리가 0이 된다');
+      assert.equal(b.hero.severedLegs, true, '자르기로 다리가 잘리면 severedLegs 표시');
+      severedHit = true;
+    }
+  }
+  assert.ok(severedHit, '자르기 명중 시 부위 절단 검증 완료');
+
+  // 5) 닿지 않으면 빗나감 (물러서기 / 자리 바꾸기)
+  const bRet = newBattle({ seed: 5, foe: 'bandit', dist: 0 });
+  bRet.dist = 0;
+  bRet.order = ['hero', 'king'];
+  bRet.king.intent = 'sever';
+  bRet.king.severPart = 'larm';
+  bRet.king.severTarget = 'hero';
+  battleAct(bRet, 'retreat');
+  assert.ok(bRet.hero.parts.larm.hp === bRet.hero.parts.larm.max, '물러서면 자르기가 빗나간다');
+
+  const bSwap = newBattle({ seed: 5, foe: 'bandit', ally: 'guard', dist: 0 });
+  bSwap.dist = 0;
+  bSwap.order = ['hero', 'king'];
+  bSwap.king.intent = 'sever';
+  bSwap.king.severPart = 'larm';
+  bSwap.king.severTarget = 'hero';
+  battleAct(bSwap, 'swap');
+  assert.ok(bSwap.hero.parts.larm.hp === bSwap.hero.parts.larm.max && bSwap.ally!.parts.larm.hp === bSwap.ally!.parts.larm.max, '노린 사람이 자리 바꾸기로 뒤 칸에 빠지면 자르기가 빗나간다');
+
+  // 6) 굳힌 팔 면역 (주인공 fixedArms, 동료 stone)
+  let fixedBlocked = false;
+  for (let seed = 1; seed <= 30 && !fixedBlocked; seed++) {
+    const b = newBattle({ seed, foe: 'bandit', dist: 0, gear: { fixedArms: ['larm'] } });
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sever';
+    b.king.severPart = 'larm';
+    b.king.severTarget = 'hero';
+    battleAct(b, 'breathe');
+    const ev = drainBattleEvents(b);
+    if (ev.some((e) => e.t === 'call' && e.text.includes('막아냈다'))) {
+      assert.equal(b.hero.parts.larm.hp, b.hero.parts.larm.max, '굳힌 팔은 자르기에 면역');
+      fixedBlocked = true;
+    }
+  }
+  assert.ok(fixedBlocked, '주인공 굳힌 팔 자르기 면역 확인');
+
+  let mateFixedBlocked = false;
+  for (let seed = 1; seed <= 30 && !mateFixedBlocked; seed++) {
+    const b = newBattle({ seed, foe: 'bandit', ally: 'riverWorker', allyStoneArms: ['rarm'], dist: 0 });
+    b.dist = 0;
+    b.front = 'ally';
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sever';
+    b.king.severPart = 'rarm';
+    b.king.severTarget = 'ally';
+    battleAct(b, 'breathe');
+    const ev = drainBattleEvents(b);
+    if (ev.some((e) => e.t === 'call' && e.text.includes('막아냈다'))) {
+      assert.equal(b.ally!.parts.rarm.hp, b.ally!.parts.rarm.max, '동료의 굳힌 팔(강꾼 오른팔)도 자르기에 면역');
+      mateFixedBlocked = true;
+    }
+  }
+  assert.ok(mateFixedBlocked, '동료 굳힌 팔 자르기 면역 확인');
+
+  // 6b) 주인공 묶인 오른팔(클라라, gear.friendArm)은 자르기 대상에서 빠지고 맞아도 막아냄
+  let severPlannedCount = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const b = newBattle({ seed, foe: 'bandit', dist: 0, fighter: 'protagonist', gear: { friendArm: true } });
+    b.dist = 0;
+    b.king.last = 'cut';
+    b.order = ['hero', 'king'];
+    b.king.intent = 'cut';
+    battleAct(b, 'breathe');
+    if (b.king.intent === 'sever') {
+      severPlannedCount++;
+      assert.notEqual(b.king.severPart, 'rarm', '묶인 오른팔(클라라)은 sever 계획 대상에서 빠진다');
+    }
+  }
+  assert.ok(severPlannedCount > 0, 'friendArm 주인공 상대 sever 계획 검증 완료');
+  let claraBlocked = false;
+  for (let seed = 1; seed <= 30 && !claraBlocked; seed++) {
+    const b = newBattle({ seed, foe: 'bandit', dist: 0, fighter: 'protagonist', gear: { friendArm: true } });
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'sever';
+    b.king.severPart = 'rarm';
+    b.king.severTarget = 'hero';
+    battleAct(b, 'breathe');
+    const ev = drainBattleEvents(b);
+    if (ev.some((e) => e.t === 'call' && e.text.includes('막아냈다'))) {
+      assert.equal(b.hero.parts.rarm.hp, b.hero.parts.rarm.max, '묶인 오른팔은 강제 sever에도 잘리지 않는다');
+      claraBlocked = true;
+    }
+  }
+  assert.ok(claraBlocked, '묶인 오른팔(클라라) 자르기 면역 확인');
+
+  // 6c) 나무 의족(woodLeg): 값 120닢, 상점 진열, 특수 효과 없이 이동 느려짐만 해소
+  assert.equal(RESCUE_LEG_LIMB, 'woodLeg');
+  assert.equal(RESCUE_LEG_PRICE, 120);
+  assert.equal(LIMBS.woodLeg.slot, 'leg');
+  initVillage();
+  const limbMaker = prostheticMaker()!;
+  openLimbShop(limbMaker);
+  let sawWoodLeg = false;
+  for (let i = 0; i < 15; i++) {
+    if (limbShopPicked() === 'woodLeg') { sawWoodLeg = true; break; }
+    limbShopStep(1);
+  }
+  closeLimbShop();
+  assert.ok(sawWoodLeg, '의수상점 진열대에서 나무 의족을 판다');
+  P.limbs = [];
+  P.body.왼다리.hp = 0;
+  assert.equal(legStepMul(P), 2, '다리 하나를 잃으면 걸음이 느려진다');
+  const wLeg = gainLimb('woodLeg');
+  assert.equal(wearLimb(wLeg, '왼다리'), null, '잃은 다리에 나무 의족 장착');
+  assert.equal(legStepMul(P), 1, '나무 의족을 끼면 이동 느려짐이 사라진다');
+  assert.equal(holdingIronLeg(), null, '나무 의족은 쇠받침 효과가 없다');
+  assert.equal(springMoveBonus(), 0, '나무 의족은 용수철 효과가 없다');
+
+  // 밤 흘리기 완료 도우미
+  const runWake = (foeName: string, rescuer?: string): WakeResult => {
+    let out: WakeResult | undefined;
+    wakeInClinic(foeName, rescuer, (r) => { out = r; });
+    for (let guard = 0; guard < 1200 && sleepRunning(); guard++) sleepRunTick();
+    assert.ok(out, '아침까지 세계 턴이 돌아 깨어남 콜백이 불린다');
+    return out!;
+  };
+
+  // 7) 대치 패배 → 세계 턴으로 아침까지 돌고 의원에서 깨어남 · 나무 의족과 빚 · 팔은 의수 없음 · 빚 갚기 · 옛 저장 호환
+  initVillage();
+  P.story = 'main';
+  P.gone = false;
+  P.limbs = [];
+  P.debt = undefined;
+  G.dead = false;
+  G.paused = false;
+  G.mins = 65 * 1440 + 23 * 60 + 30; // 밤 23:30 (아침 6시까지 세계 턴으로 진행)
+  const foeBandit = makeBear(P.x + 1, P.y);
+  const startDay = dayOf();
+
+  // 7a) 다리 잘린 채 패배 → 세계에서 두 다리 중 하나만 잃고, 의원 깨어남에서 나무 의족 장착 + 120닢 빚
+  const bLeg = newBattle({ seed: 3, foe: 'bandit', dist: 0 });
+  bLeg.hero.parts.legs.hp = 0;
+  bLeg.hero.severedLegs = true;
+  bLeg.hero.parts.torso.hp = 0;
+  bLeg.over = 'lose';
+  applyDuel(bLeg, foeBandit, { food: 2, bracelet: 0, bandage: 2, wand: 0, stress: 0, friendArm: false });
+  const lostLegs = (['왼다리', '오른다리'] as const).filter((pt) => P.body[pt].hp <= 0);
+  assert.equal(lostLegs.length, 1, '자르기로 다리를 잃으면 세계에서는 두 다리 중 하나만 잃는다');
+  const wakeRes = runWake('도적');
+  for (let k = 0; k < 10 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.dead, false, '대치 전투에서 져도 죽지 않는다');
+  assert.equal(wakeRes.place, 'clinic');
+  assert.ok(inClinic(P), '의원 1층에서 깨어난다');
+  assert.ok(P.body.몸통.hp >= 2 && P.body.머리.hp >= 2, '몸통과 머리가 깨어날 만큼 되살아난다');
+  assert.equal(dayOf(), startDay + 1, '세계 턴이 돌아 이튿날 아침으로 시간이 흐른다');
+  assert.deepEqual(wakeRes.fittedLegs, lostLegs, '잃은 다리 자리에 의족을 달아 준다');
+  assert.equal(wornOn(lostLegs[0])?.id, 'woodLeg', '기본 나무 의족이 장착된다');
+  assert.equal(wakeRes.debtAdded, 120, '나무 의족 값 120닢만큼 빚이 생긴다');
+  assert.equal(P.debt?.amount, 120, 'Player.debt에 남은 빚 기록');
+  const journalWithDebt = objectiveJournal();
+  assert.ok(journalWithDebt.side.some((g) => g.id === 'debt' && g.next.includes('120닢')), '[목표]에 남은 빚 표시');
+  assert.ok(journalWithDebt.personal[0].includes('120닢'), '상황 칸에 남은 빚 표시');
+
+  // 7b) 팔만 잃고 쓰러졌을 때는 의수·빚 없음
+  P.debt = undefined;
+  P.limbs = [];
+  P.body.왼다리.hp = P.body.왼다리.max;
+  P.body.오른다리.hp = P.body.오른다리.max;
+  P.body.왼팔.hp = 0;
+  G.mins = 67 * 1440 + 23 * 60 + 30;
+  const wakeArm = runWake('도적');
+  for (let k = 0; k < 10 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(wakeArm.fittedLegs.length, 0, '팔을 잃어도 의수를 달아 주지 않는다');
+  assert.equal(wakeArm.debtAdded, 0, '팔만 잃었으면 빚도 없다');
+  assert.equal(P.limbs.length, 0, '팔 의수가 추가되지 않았다');
+  assert.equal(P.debt, undefined, '빚이 생기지 않았다');
+
+  // 7c) 숨어 지내는 5장(P.story === 'ch6')에는 의원이 아니라 자기 집에서 깨어나고 의족·빚 없음 + 겨울 30일 밤 endPrologue 발생
+  initVillage();
+  P.story = 'ch6';
+  P.gone = false;
+  P.limbs = [];
+  P.debt = undefined;
+  P.body.왼다리.hp = 0;
+  G.dead = false;
+  G.paused = false;
+  G.introVisitorDone = true;
+  G.cmStage = 2;
+  // 실제 5장처럼 주인공 집에는 주인공 혼자 산다 (부모는 서쪽 집으로 옮겨 간 뒤)
+  for (const n of G.npcs) if (n.home === P.home) { n.x = 1; n.y = 1; }
+  P.ch6WeatherTut = 'done';
+  P.ch6BondTut = 'done';
+  P.ch6GatherTut = 'done';
+  P.ch6DuelTut = 'done';
+  P.ch6MindTut = { done: true };
+  G.mins = 59 * 1440 + 23 * 60 + 50; // 겨울 30일 밤 23:50 (10분 뒤 새해 자정 → endPrologue)
+  const hideRes = runWake('도적', G.students[1].name);
+  const hideDlg = dialogOpen() ? frontText() : '';
+  for (let k = 0; k < 10 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(hideRes.place, 'home', '5장에서는 자기 집에서 깨어난다');
+  assert.ok(!inClinic(P) && P.home.floors.some(([x, y]) => x === P.x && y === P.y), '주인공 집 안으로 옮겨졌다');
+  assert.equal(hideRes.fittedLegs.length, 0, '5장에서는 의족을 달아 주지 않는다');
+  assert.equal(P.debt, undefined, '5장에서는 빚이 생기지 않는다');
+  assert.equal(P.story, 'main', `겨울 30일 밤을 세계 턴으로 지나며 새해 자정에 endPrologue가 실행된다 (day=${dayOf()} min=${G.mins % 1440} inter=${hideRes.interrupted} dead=${G.dead} dlg=${hideDlg})`);
+
+  // 7d) 계절 끝 밤에 지면 자정의 계절 끝 판정(restoreTurn)이 빠지지 않고 실행된다
+  initVillage();
+  P.story = 'main';
+  P.gone = false;
+  G.dead = false;
+  G.paused = false;
+  G.introVisitorDone = true;
+  const endSeasonDay = 60 + SEASON_DAYS - 1; // 413년 봄 마지막 날
+  const curSeason = Math.floor(endSeasonDay / SEASON_DAYS);
+  G.restore = { order: 0, given: [5, 5, 0, 3], since: curSeason };
+  G.mins = endSeasonDay * 1440 + 23 * 60 + 50;
+  runWake('도적');
+  for (let k = 0; k < 10 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.restore?.late, 1, '계절 끝 밤을 세계 턴으로 지나며 restoreTurn이 빠져나가지 않고 실행된다');
+
+  // 7e) 의수 장인에게 빚 갚기 (일부 → 전액)
+  const maker = prostheticMaker()!;
+  assert.ok(maker, '의수 장인이 마을에 있다');
+  P.debt = { to: maker.id, amount: RESCUE_LEG_PRICE, reason: '[임시] 의족 값' };
+  const opts = debtOptions(maker);
+  assert.equal(opts.length, 1, '의수 장인 대화에 빚 갚기 선택지가 나온다');
+  const makerBefore = maker.home.money;
+  G.money = 50;
+  const r1 = payDebt(maker);
+  assert.deepEqual(r1, { paid: 50, left: RESCUE_LEG_PRICE - 50 }, '가진 만큼 일부 갚는다');
+  assert.equal(G.money, 0);
+  assert.equal(maker.home.money, makerBefore + 50);
+  G.money = RESCUE_LEG_PRICE;
+  const r2 = payDebt(maker);
+  assert.deepEqual(r2, { paid: RESCUE_LEG_PRICE - 50, left: 0 }, '나머지를 다 갚는다');
+  assert.equal(P.debt, undefined, '다 갚으면 빚이 지워진다');
+  assert.equal(debtOptions(maker).length, 0, '다 갚으면 빚 갚기 선택지가 사라진다');
+
+  // 7f) 옛 저장(midas-deungjan-v15, P.debt 필드 없음) 불러오기 호환
+  P.debt = { to: maker.id, amount: 80 };
+  saveGame();
+  const rawSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  delete rawSave.P.debt;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawSave));
+  loadGame();
+  assert.equal(P.debt, undefined, '옛 저장(debt 없음)을 불러오면 빚 없이 정상 복원된다');
 }

@@ -73,7 +73,7 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
     { kind: 'gather', item: 'oreTin', n: 2, where: '요정의 심연' },
     { kind: 'person', item: 'potionBowl', n: 1, job: '대장장이', where: '대장간' },
     // 저택 던전 3~5단계가 생기면 12번 방에서 나오는 것을 item으로 잇는다 (docs/manor-dungeon-request.md)
-    { kind: 'risk', n: 1, name: '[임시] 영주 저택 깊은 곳', where: '마을 회관' },
+    { kind: 'risk', n: 1, name: '영주 저택 깊은 곳', where: '마을 회관' },
   ],
 ];
 
@@ -145,9 +145,9 @@ function offerable(): [number, number][] {
 function giveOrder(n: Npc) {
   G.restore = { order: 0, given: [0, 0, 0, 0], since: seasonNo(Math.floor(G.mins / 1440)) };
   const kid = P.arm?.name ?? '그것';
-  say(n, `[임시] “${kid}의 마음은 자랐다. 이제 사람으로 되돌릴 약을 키운다. 계절마다 재료를 가져와라.”`);
-  say(n, '[임시] “이번 계절에 필요한 것은 넷이다. 적어 두었다.”');
-  log(`[임시] 떠돌이 학자에게 ${SEASONS[0]} 주문을 받았다. [목표]에서 네 칸을 볼 수 있다.`);
+  say(n, `“${kid}의 마음은 자랐다. 이제 사람으로 되돌릴 약을 키운다. 계절마다 재료를 가져와라.”`);
+  say(n, '“이번 계절에 필요한 것은 넷이다. 적어 두었다.”');
+  log(`떠돌이 학자에게 ${SEASONS[0]} 주문을 받았다. [목표]에서 네 칸을 볼 수 있다.`);
 }
 
 /** 가방에 있는 주문 재료를 모두 바친다 */
@@ -161,10 +161,10 @@ function offer(n: Npc, list: [number, number][]) {
     r.given[i] = (r.given[i] ?? 0) + k;
     parts.push(`${slotName(s)} ${k}`);
   }
-  say(n, '[임시] “받았다. 이것도 약에 들어간다.”');
+  say(n, '“받았다. 이것도 약에 들어간다.”');
   const done = filledSlots();
-  if (done >= order.length) say(n, '[임시] “이번 계절 몫은 다 모였다. 약이 자라기를 기다려라.”');
-  log(`[임시] 떠돌이 학자에게 바쳤다: ${parts.join(', ')} (${SEASONS[r.order]} 주문 ${done}/${order.length}칸)`);
+  if (done >= order.length) say(n, '“이번 계절 몫은 다 모였다. 약이 자라기를 기다려라.”');
+  log(`떠돌이 학자에게 바쳤다: ${parts.join(', ')} (${SEASONS[r.order]} 주문 ${done}/${order.length}칸)`);
 }
 
 /** 본편에서 학자에게 말을 걸었을 때. 처리했으면 true (prologue/scholar.ts scholarTalk) */
@@ -180,9 +180,9 @@ export function restoreTalk(n: Npc): boolean {
     return true;
   }
   const order = currentOrder();
-  if (G.restore.done) say(n, '[임시] “재료는 다 모였다. 이제 약이 다 자라기를 기다린다.”');
-  else if (order && filledSlots() >= order.length) say(n, '[임시] “이번 계절 몫은 다 모였다. 약이 자라기를 기다려라.”');
-  else say(n, '[임시] “아직 모자라다. 적어 준 것을 가져와라.”');
+  if (G.restore.done) say(n, '“재료는 다 모였다. 이제 약이 다 자라기를 기다린다.”');
+  else if (order && filledSlots() >= order.length) say(n, '“이번 계절 몫은 다 모였다. 약이 자라기를 기다려라.”');
+  else say(n, '“아직 모자라다. 적어 준 것을 가져와라.”');
   return true;
 }
 
@@ -193,7 +193,7 @@ export function restoreLines(): string[] {
   if (!order || !r) return [];
   return order.map((s, i) => {
     const got = Math.min(r.given[i] ?? 0, s.n);
-    const ready = s.item ? `${got}/${s.n}` : '[임시] 준비 중';
+    const ready = s.item ? `${got}/${s.n}` : '준비 중';
     return `${slotName(s)} ${ready} · ${s.where}`;
   });
 }
@@ -230,7 +230,7 @@ function judgeSeason(r: RestoreState, now: number) {
   }
   // 벌은 없다. 같은 주문이 다음 계절로 넘어가고, 이미 바친 것은 그대로 쳐 준다
   r.late = (r.late ?? 0) + 1;
-  log(`[임시] ${SEASONS[r.order]} 주문을 다 채우지 못한 채 계절이 바뀌었다. 같은 주문이 이번 계절로 밀린다. (${filledSlots()}/${order.length}칸)`);
+  log(`${SEASONS[r.order]} 주문을 다 채우지 못한 채 계절이 바뀌었다. 같은 주문이 이번 계절로 밀린다. (${filledSlots()}/${order.length}칸)`);
 }
 
 /**
@@ -240,21 +240,21 @@ function judgeSeason(r: RestoreState, now: number) {
 function regainScene(k: number) {
   const name = P.arm?.name ?? '그것';
   if (k === 0) {
-    say('나레이션', '[임시] 아침, 오른팔이 손목의 짙은 회색 머리끈을 한참 들여다본다.');
-    say('오른팔', '[임시] “이거. 내 거.”');
-    log(`[임시] ${J(name, '이', '가')} 손목의 머리끈이 제 것임을 알아보았다.`);
+    say('나레이션', '아침, 오른팔이 손목에 감긴 짙은 회색 머리끈을 한참 들여다본다.');
+    say('오른팔', '“이거…… 내 거.”');
+    log(`${J(name, '이', '가')} 손목의 머리끈이 제 것임을 알아보았다.`);
   } else if (k === 1) {
-    say('나레이션', '[임시] 오른팔이 하늘을 올려다보다가, 제 갑옷 틈을 비추는 빛을 오래 본다.');
-    say('오른팔', '[임시] “하늘빛. 나…… 이 색이었어.”');
-    log(`[임시] ${J(name, '이', '가')} 제 몸 바꾸기 빛이 하늘빛이었음을 기억했다.`);
+    say('나레이션', '오른팔이 하늘을 올려다보다가, 제 갑옷 틈을 비추는 빛을 오래 본다.');
+    say('오른팔', '“하늘빛. 나…… 이 색이었어.”');
+    log(`${J(name, '이', '가')} 제 몸 바꾸기 빛이 하늘빛이었음을 기억했다.`);
   } else if (k === 2) {
-    say('나레이션', '[임시] 학교 쪽에서 심판 날의 웅성거림이 들린다. 오른팔이 몸을 떤다.');
-    say('오른팔', `[임시] “${P.name}. 그날 밤. 같이 뛰었지.”`);
-    log(`[임시] ${J(name, '이', '가')} 심판 날 밤 함께 뛰던 일을 기억했다.`);
+    say('나레이션', '학교 쪽에서 심판 날의 웅성거림이 들린다. 오른팔이 작게 떤다.');
+    say('오른팔', `“${P.name}. 그날 밤…… 같이 뛰었지.”`);
+    log(`${J(name, '이', '가')} 심판 날 밤 함께 뛰던 일을 기억했다.`);
   } else {
-    say('나레이션', '[임시] 오른팔이 처음으로 제 이름을 입에 올린다.');
-    say('오른팔', `[임시] “${name}. 내 이름.”`);
-    log(`[임시] ${J(name, '이', '가')} 제 이름을 기억했다. (사람으로 돌아오는 장면은 아직 없다)`);
+    say('나레이션', '오른팔이 처음으로 제 이름을 입에 올린다.');
+    say('오른팔', `“${name}. 내 이름.”`);
+    log(`${J(name, '이', '가')} 마침내 제 이름을 기억했다.`);
   }
 }
 
@@ -280,7 +280,7 @@ export function restorePersonOptions(n: Npc): ChoiceOption[] {
   const bond = n.bond ?? 0;
   const ok = bond >= PERSON_BOND;
   return [{
-    label: ok ? '[임시] 약 재료를 부탁한다' : `[임시] 약 재료를 부탁한다 (인연 ${PERSON_BOND} 필요, 지금 ${bond})`,
+    label: ok ? '약 재료를 부탁한다' : `약 재료를 부탁한다 (인연 ${PERSON_BOND} 필요, 지금 ${bond})`,
     disabled: !ok,
     fn: () => askPerson(n, hit.s),
   }];
@@ -290,18 +290,18 @@ function askPerson(n: Npc, s: RestoreSlot) {
   const r = G.restore!;
   if (s.hunt) {
     r.told = true;
-    say(n, '[임시] “큰사슴이라면 가을빛 구릉 들판 끝에 다닌다. 뿔이 필요하면 쓰러뜨려야 한다. 들이받으면 뼈가 나가니 조심해라.”');
-    log('[임시] 숲 사냥꾼이 큰사슴이 다니는 자리를 알려 주었다. 큰사슴을 쓰러뜨리면 뿔을 얻는다. (가을빛 구릉)');
+    say(n, '“큰사슴이라면 가을빛 구릉 들판 끝에 다닌다. 뿔이 필요하면 쓰러뜨려야 한다. 들이받으면 뼈가 나가니 조심해라.”');
+    log('숲 사냥꾼이 큰사슴이 다니는 자리를 알려 주었다. 큰사슴을 쓰러뜨리면 뿔을 얻는다. (가을빛 구릉)');
     return;
   }
   addStoryItem(P.inv, s.item!, 1);
   const line: Record<string, string> = {
-    의원: '[임시] “약초를 말려 달라고? 그늘에서 말린 게 있다. 가져가라. 무엇에 쓰는지는 묻지 않으마.”',
-    낚시꾼: '[임시] “해자에서 건진 놈이다. 귀한 데 쓴다니 하나 떼어 주지.”',
-    대장장이: '[임시] “약 달일 그릇이라. 쇠로 두드려 두었다. 불에 올려도 금이 안 간다.”',
+    의원: '“약초를 말려 달라고? 그늘에서 말린 게 있다. 가져가라. 무엇에 쓰는지는 묻지 않으마.”',
+    낚시꾼: '“해자에서 건진 놈이다. 귀한 데 쓴다니 하나 떼어 주지.”',
+    대장장이: '“약 달일 그릇이라. 쇠로 두드려 두었다. 불에 올려도 금이 안 간다.”',
   };
-  say(n, line[s.job!] ?? '[임시] “가져가라.”');
-  log(`[임시] ${J(n.name, '이', '가')} ${J(slotName(s), '을', '를')} 건넸다. 떠돌이 학자에게 가져간다.`);
+  say(n, line[s.job!] ?? '“가져가라.”');
+  log(`${J(n.name, '이', '가')} ${J(slotName(s), '을', '를')} 건넸다. 떠돌이 학자에게 가져간다.`);
 }
 
 /**

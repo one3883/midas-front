@@ -63,22 +63,22 @@ export function classmateSummary(n: Npc): ClassmateSummary {
   const isClara = n === G.students[0];
   const twisted = G.foes.some((f) => f.kind === 'tw' && (f.origin === n.name || (f.classmate && n.plannedClassmate)));
   let status: string;
-  if (isClara && P.arm) status = '[임시] 오른팔';
-  else if (n.abroad) status = '[임시] 유학 중';
-  else if (G.npcs.includes(n)) status = isDowned(n.body) ? '[임시] 쓰러짐' : '[임시] 살아 있음';
-  else if (twisted) status = '[임시] 뒤틀림';
-  else status = '[임시] 숨짐';
+  if (isClara && P.arm) status = '오른팔';
+  else if (n.abroad) status = '유학 중';
+  else if (G.npcs.includes(n)) status = isDowned(n.body) ? '쓰러짐' : '살아 있음';
+  else if (twisted) status = '뒤틀림';
+  else status = '숨짐';
 
   let path: string;
-  if (isClara && P.arm) path = '[임시] 오른팔에 묶임';
-  else if (n.abroad) path = '[임시] 연방 2단계 유학';
-  else if (n.adultPath === undefined) path = '[임시] 스무 살 전';
-  else if (n.job === '기사') path = '[임시] 기사 (연방 귀환)';
+  if (isClara && P.arm) path = '오른팔에 묶임';
+  else if (n.abroad) path = '연방 2단계 유학';
+  else if (n.adultPath === undefined) path = '스무 살 전';
+  else if (n.job === '기사') path = '기사 (연방 귀환)';
   else path = n.job;
 
   const invitable = canInvite(n);
   const reason = invitable ? null : inviteBlockReason(n);
-  const inviteText = invitable ? '[임시] 동료 가능' : (reason ?? '[임시] 부를 수 없다');
+  const inviteText = invitable ? '동료 가능' : (reason ?? '부를 수 없다');
   return { isClara, status, path, invitable, inviteText };
 }
 
@@ -175,7 +175,7 @@ export function drawSocial(view: { page: number }, close: () => void, onTab: (ta
     socialSub = 'neighbors';
     view.page = 0;
   }, { on: socialSub === 'neighbors', font: 7 }, 32);
-  button('social-sub-classmates', x + 79, subY, '[임시] 반 친구', () => {
+  button('social-sub-classmates', x + 79, subY, '반 친구', () => {
     socialSub = 'classmates';
     view.page = 0;
   }, { on: socialSub === 'classmates', font: 7 }, 66);
@@ -203,7 +203,7 @@ export function drawSocial(view: { page: number }, close: () => void, onTab: (ta
     if (socialSub === 'classmates') drawClassmateCard(n, slot, x + 12 + col * (cw + gap), top + row * (ch + gap), cw, ch, overlayOk);
     else drawCard(n, slot, x + 12 + col * (cw + gap), top + row * (ch + gap), cw, ch, overlayOk);
   });
-  if (!list.length) text(socialSub === 'classmates' ? '[임시] 같은 반 친구가 없다' : '아직 아는 사람이 없다', x + 12, top + 4, 9, DIM);
+  if (!list.length) text(socialSub === 'classmates' ? '같은 반 친구가 없다' : '아직 아는 사람이 없다', x + 12, top + 4, 9, DIM);
 
   const by = y + H - 22;
   text(`${view.page + 1}/${pages}`, x + 12, by + 4, 7, DIM);

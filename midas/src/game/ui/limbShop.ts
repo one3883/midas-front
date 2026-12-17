@@ -202,6 +202,16 @@ const ART: Record<string, (g: CanvasRenderingContext2D) => void> = {
     g.fillStyle = BRONZE_HI;
     g.fillRect(40, 5, 1, 14);
   },
+  woodLeg(g) {
+    thigh(g);
+    part(g, 15, 9, 22, 6, '#7a5230'); // 깎은 나무 정강이
+    g.fillStyle = '#9c6c42';
+    g.fillRect(15, 9, 22, 2);
+    part(g, 24, 9, 2, 6, IRON); // 보강 쇠테
+    part(g, 37, 8, 5, 8, IRON); // 닳지 않게 씌운 쇠굽
+    g.fillStyle = STEEL;
+    g.fillRect(37, 8, 1, 8);
+  },
   hookArm(g) {
     shoulder(g);
     part(g, 24, 10, 12, 5, STEEL); // 아래팔

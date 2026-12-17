@@ -144,7 +144,7 @@ export const FIGHTER_PROFILES = {
   forestHunter: profile('숲 사냥꾼', [6, 88, 11, 10], body([10, 24, 10, 10, 13]), ['slash', 'bow'], {
     items: { food: 3 },
     labels: knife,
-    favored: { foes: ['bear', 'fox', 'moose', 'dog', 'snake'], label: '[임시] 들짐승', acc: 6, dmg: 2 },
+    favored: { foes: ['bear', 'fox', 'moose', 'dog', 'snake'], label: '들짐승', acc: 6, dmg: 2 },
   }),
   scout: profile('길잡이', [8, 86, 15, 9], body([10, 23, 9, 9, 13]), ['slash', 'bow'], { labels: knife }),
   merchant: profile('상인', [4, 59, 7, 4], body([9, 21, 8, 8, 10]), ['slash'], {
@@ -152,7 +152,7 @@ export const FIGHTER_PROFILES = {
   }),
   hunter: profile('헌터', [7, 82, 11, 9], body([11, 24, 10, 11, 13]), sword, {
     reach: 1,
-    favored: { foes: ['twisted', 'forestKing', 'sixleg', 'shark', 'kraken', 'tentacle', 'frogfolk'], label: '[임시] 뒤틀린 자 · 알둥지 짐승', acc: 6, dmg: 2 },
+    favored: { foes: ['twisted', 'forestKing', 'sixleg', 'shark', 'kraken', 'tentacle', 'frogfolk'], label: '뒤틀린 자 · 알둥지 짐승', acc: 6, dmg: 2 },
     labels: {
       slash: { name: '톱니 칼 베기', desc: '붙어서 톱니 칼로 노린 부위를 벤다.' },
       cleave: { name: '톱니 칼 내려베기', desc: '톱니 칼을 높이 들어 부위를 내리벤다. 기력이 많이 들고 잘 빗나간다.' },
