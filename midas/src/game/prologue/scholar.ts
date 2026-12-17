@@ -1,7 +1,9 @@
 // 프롤로그 7장: 떠돌이 학자 (prologue.md "6~10장 이어지는 이야기").
 //
-// 오른팔이 작물로는 허기를 못 채워 주인공의 살을 갉기 시작한다(ch6.ts armDay, P.arm.bites).
-// 갉힌 밤이 SCHOLAR_AFTER_BITES번 쌓이면, 먹을 것을 찾아 성 밖을 다니는 주인공 앞에 낯선 사람이 나타난다.
+// 처음 만남 (2026-12-17 사용자 결정): 클라라를 찾던 반 친구가 주인공을 찾아와 동료가 되는 그 자리에서,
+// 곁을 지나던 학자가 둘의 이야기를 옆에서 듣고 말을 건다 (prologue/classmate.ts join → scholarOverhears).
+// 예전 길(옛 저장용으로 남김): 오른팔이 작물로는 허기를 못 채워 주인공의 살을 갉기 시작하고(ch6.ts armDay, P.arm.bites),
+// 갉힌 밤이 SCHOLAR_AFTER_BITES번 쌓이면 먹을 것을 찾아 성 밖을 다니는 주인공 앞에 나타난다.
 // 스스로 "뒤틀린 것을 들여다보는 학자"라 한다. 팔을 보고도 물러서지 않는다.
 // 숲의 왕의 핵을 가져오면 사람 마음을 키우는 약(세계관 62번)을 달여 주겠다고 한다.
 //
@@ -37,6 +39,7 @@ import { addHouseLog, ensureHouseFields } from '../village/farmEconomy';
 import { lordHouseForSale } from '../village/lodging';
 import { rumor } from '../village/rumor';
 import { companionNow } from './classmate';
+import { restoreTalk } from './restore';
 
 /** 살을 갉힌 밤이 이만큼 쌓이면 학자를 만난다 */
 export const SCHOLAR_AFTER_BITES = 1; // 2026-12-17 3번에서 당겼다
@@ -158,6 +161,33 @@ export function scholarTurn(t: number) {
   }
 }
 
+/** 주인공 곁 빈 칸 (가까운 칸부터, 난수 없이). 주인공과 같은 안팎이어야 한다 */
+function besideSpot(): [number, number] | null {
+  const inside = indoor(P.x, P.y);
+  for (let r = 1; r <= 3; r++)
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = P.x + dx, y = P.y + dy;
+        if (epass(x, y) && indoor(x, y) === inside && !G.npcs.some((n) => n.x === x && n.y === y) && !G.foes.some((f) => f.x === x && f.y === y)) return [x, y];
+      }
+  return null;
+}
+
+/**
+ * 반 친구가 동료가 된 자리에서, 곁을 지나던 학자가 엿들은 이야기로 말을 건다 (prologue/classmate.ts join).
+ * 아직 학자를 만나지 않았을 때만. 곁에 빈 칸이 없으면 예전 길(성 밖 낮)로 미룬다
+ */
+export function scholarOverhears() {
+  if (P.story !== 'ch6' || !P.arm || (G.scholarStage ?? 0) !== 0 || pMonster()) return;
+  const at = besideSpot();
+  if (!at) return;
+  const n = makeScholar(lordH, at[0], at[1]);
+  settle(n);
+  G.scholarId = n.id;
+  meet(n, true);
+}
+
 /** 처리했으면 true (player/actions.ts talk) */
 export function scholarTalk(): boolean {
   const n = scholarOf();
@@ -184,6 +214,7 @@ export function scholarTalk(): boolean {
     invite(n);
     return true;
   }
+  if (restoreTalk(n)) return true;
   if (G.scholarStage >= 8) {
     say(n, '“회관 일은 서두르지 마라. 영주가 언제 자리를 비우는지부터 봐라. 들키면 너 혼자 죽는 게 아니다.”');
     return true;
@@ -286,17 +317,22 @@ function handOverCore(n: Npc) {
   log('사람 마음을 키우는 약을 받았다. [먹을 것]에서 오른팔에게 먹일 수 있다.');
 }
 
-function meet(n: Npc) {
+/** overheard: 반 친구와의 이야기를 옆에서 듣고 말을 거는 첫 만남 (scholarOverhears) */
+function meet(n: Npc, overheard = false) {
   n.plead = false;
   n.key = null;
   n.label = undefined;
   G.scholarStage = 2;
   ensureForestKing(); // 쓰러진 지 열흘이 안 됐으면 그대로 둔다
   const kid = P.arm?.name ?? '그것';
-  say(n, '“그 팔. 소매로 가려도 냄새는 못 가린다.”');
+  if (overheard) {
+    say('나레이션', '[임시] 언제부터 있었는지 모를 낯선 사람이 반 친구 뒤에 서 있다. 시선이 네 소매에 가 있다.');
+    say(n, `[임시] “미안하다. 지나가다 옆에서 들었다. 사라진 아이를 찾는다고. 그 아이, 네 소매 속에 있지?”`);
+  } else say(n, '“그 팔. 소매로 가려도 냄새는 못 가린다.”');
   say('나레이션', '보통 사람이면 소리를 지르고 경비를 불렀을 것이다. 이 사람은 한 걸음도 물러서지 않는다. 오히려 몸을 숙여 들여다본다.');
   say(n, '“놀라지 마라. 나는 뒤틀린 것을 들여다보는 사람이다. 학자라고 해 두지.”');
-  say(n, '“곡식을 먹여도 허기가 가시지 않지? 사람 고기를 바라는 거다. 그대로 두면 네 팔부터 다 먹는다.”');
+  if (overheard) say(n, '[임시] “곧 곡식으로는 허기가 가시지 않을 거다. 사람 고기를 바라게 된다. 그대로 두면 네 팔부터 다 먹는다.”');
+  else say(n, '“곡식을 먹여도 허기가 가시지 않지? 사람 고기를 바라는 거다. 그대로 두면 네 팔부터 다 먹는다.”');
   say(n, '“그 힘을 독으로 누르는 약은 없다. 대신 그 안에 티끌만큼 남은 사람 마음을 키우는 약은 있다. 그러면 스스로 사람을 해치지 못한다.”');
   say(n, '“재료가 하나 모자라. 남서 구릉, 나무집 왼쪽에 따로 솟은 작은 바위산 위에 뒤틀린 자 하나가 산다. 다들 숲의 왕이라 부르지. 그것의 핵을 가져와라. 약을 달여 주마.”');
   choose(`${J(n.name, '이', '가')} 대답을 기다린다. 오른팔의 ${J(kid, '이', '가')} 그 사람 쪽으로 머리를 들고 있다.`, [

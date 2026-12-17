@@ -162,6 +162,7 @@ import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
 import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
+import { RESTORE_ORDERS, filledSlots as restoreFilled, restoreTurn } from '../src/game/prologue/restore';
 import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
 import { H as MAP_H, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
@@ -185,7 +186,7 @@ import { CALM_AFTER_DEATH, CALM_BIG, paceOf, paced, QUIET_DAYS } from '../src/ga
 import { ETCH_CAP, ETCH_GAP, ETCH_HOLD, ETCH_STEP, etchCandidate, stepTraitShift } from '../src/game/units/traitShift';
 import { canComfortToday, comfort } from '../src/game/village/comfort';
 import { SIM_SLOTS, canBeConfidant, stepConfidantsMidnight } from '../src/game/village/confidants';
-import { YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
+import { SEASON_DAYS, YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src/game/core/time';
 import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
 import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
 import { applyFarm, farmTarget, hoeCells, hoeStaminaCost, sickleCropCell } from '../src/game/rules/farming';
@@ -7363,7 +7364,72 @@ function awaitWaitForMoveReset() {
   assert.ok(scholarObjective()?.includes('마을 회관'), '[목표]에 회관 털기');
   P.story = 'main';
   P.arm.hunger = 0;
-  assert.ok(objectiveJournal().main.next.includes('십자회 명령'), '본편 [목표]에 십자회 첫 명령');
+  // 본편 메인 목표는 클라라 되돌리기이고, 십자회 첫 명령은 서브 목표로 남는다 (docs/clara-restore.md)
+  assert.ok(objectiveJournal().side.some((g) => g.id === 'heist' && g.next.includes('십자회 명령')), '본편 서브 [목표]에 십자회 첫 명령');
+  // ── 클라라 되돌리기 1단계: 학자에게 계절 주문을 받고, 모은 재료를 바친다 (prologue/restore.ts)
+  assert.equal(G.restore, null, '주문은 학자에게 말을 걸어야 받는다');
+  assert.ok(objectiveJournal().main.title.includes('되돌리기'), '본편 메인 [목표]는 오른팔의 친구 되돌리기');
+  assert.ok(objectiveJournal().main.next.includes(SCHOLAR_HOUSE), '처음에는 학자의 집에 가라고 한다');
+  const rsKeep = ['herbHenbane', 'herbMushroom', 'oreIron'].map((id) => countItem(P.inv, id));
+  for (const id of ['herbHenbane', 'herbMushroom', 'oreIron']) removeItem(P.inv, id, countItem(P.inv, id));
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.deepEqual([G.restore?.order, G.restore?.given], [0, [0, 0, 0, 0]], '봄 주문을 받았다');
+  assert.equal(G.restore?.since, Math.floor(dayOf() / SEASON_DAYS), '받은 계절을 남긴다 (그 계절이 끝나야 판정)');
+  assert.equal(objectiveJournal().main.lines?.length, RESTORE_ORDERS[0].length, '[목표]에 네 칸');
+  assert.ok(objectiveJournal().main.next.includes(`0/${RESTORE_ORDERS[0].length}칸`), '[목표]에 채운 칸 수');
+  addItem(P.inv, 'herbHenbane', 2);
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.equal(G.restore?.given[0], 2, '사리풀 둘을 바쳤다');
+  assert.equal(countItem(P.inv, 'herbHenbane'), 0, '바친 만큼 가방에서 빠진다');
+  addItem(P.inv, 'herbHenbane', 10);
+  addItem(P.inv, 'herbMushroom', 5);
+  addItem(P.inv, 'oreIron', 3);
+  assert.ok(scholarTalk());
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.deepEqual(G.restore?.given, [5, 5, 0, 3], '주문 수만큼만 받는다');
+  assert.equal(countItem(P.inv, 'herbHenbane'), 7, '넘는 사리풀은 가방에 남는다');
+  assert.equal(restoreFilled(), 3, '세 칸을 채웠다 (사람 칸은 아직 받을 길이 없다)');
+  const rLines = objectiveJournal().main.lines ?? [];
+  assert.ok(rLines[0].includes('5/5') && rLines[2].includes('[임시]'), `칸마다 진행과 준비 중 표시 (${rLines.join(' / ')})`);
+  assert.ok(scholarTalk(), '바칠 것이 없어도 학자는 대답한다');
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  assert.deepEqual(G.restore?.given, [5, 5, 0, 3]);
+  // 존중 단계 전이면 주문이 열리지 않는다
+  const armStage = P.arm.stage;
+  P.arm.stage = 3;
+  assert.ok(!objectiveJournal().main.title.includes('되돌리기'), '오른팔이 말을 못 하면 아직 주문이 없다');
+  P.arm.stage = armStage;
+  // ── 2단계: 새 계절 첫날 자정에 판정한다. 다 채웠으면 다음 주문 + 그날 아침 되찾는 장면, 못 채웠으면 같은 주문이 밀린다
+  const s0 = Math.floor(dayOf() / SEASON_DAYS) + 1; // 다음 계절
+  const d0 = s0 * SEASON_DAYS;
+  G.restore = { order: 0, given: [5, 5, 0, 3], since: s0 }; // 이번 계절에 받은 주문
+  restoreTurn(d0, 0);
+  assert.equal(G.restore.late, undefined, '받은 계절이 끝나기 전에는 판정하지 않는다');
+  G.restore.since = s0 - 1;
+  restoreTurn(d0, 0);
+  assert.deepEqual([G.restore.order, G.restore.given, G.restore.late], [0, [5, 5, 0, 3], 1], '못 채우면 같은 주문이 밀리고 바친 것은 남는다');
+  assert.ok(objectiveJournal().main.next.includes('[임시] (밀린 계절 1)'), '[목표]에 밀린 계절');
+  G.restore.given = [5, 5, 1, 3];
+  restoreTurn(d0 + SEASON_DAYS, 0);
+  assert.deepEqual([G.restore.order, G.restore.given, G.restore.scene], [1, [0, 0, 0, 0], 0], '다 채우면 여름 주문으로 넘어간다');
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  restoreTurn(d0 + SEASON_DAYS, 6 * 60);
+  assert.ok(!dialogOpen(), '아침 7시 전에는 장면이 없다');
+  restoreTurn(d0 + SEASON_DAYS, 7 * 60);
+  assert.ok(dialogOpen() && frontText().includes('머리끈'), '아침에 오른팔이 머리끈을 알아본다');
+  assert.equal(G.restore.scene, undefined, '장면은 한 번');
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  // 겨울 주문까지 다 채우면 끝 (엔딩은 5단계)
+  G.restore = { order: 3, given: [3, 2, 1, 1], since: s0 };
+  restoreTurn(d0 + SEASON_DAYS, 0);
+  assert.ok(G.restore.done && G.restore.order === RESTORE_ORDERS.length, '겨울 주문을 채우면 끝');
+  assert.ok(objectiveJournal().main.next.includes('다 모였다'), '[목표]가 약을 기다리라고 한다');
+  for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
+  G.restore = null;
+  for (const id of ['herbHenbane', 'herbMushroom', 'oreIron']) removeItem(P.inv, id, countItem(P.inv, id));
+  ['herbHenbane', 'herbMushroom', 'oreIron'].forEach((id, i) => addItem(P.inv, id, rsKeep[i]));
   P.story = 'ch6';
   G.mins = minsKeep;
   removeItem(P.inv, COOKIE, countItem(P.inv, COOKIE));
@@ -12719,9 +12785,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
     dialogKey(pick);
     visitTexts.length = 0;
-    for (let i = 0; i < 10 && dialogOpen() && !frontText().includes('인연'); i++) {
+    // 동료가 된 자리에서 떠돌이 학자가 엿듣고 말을 건다 (2026-12-17): 학자의 선택지는 [가져오겠다]로 넘긴다
+    for (let i = 0; i < 40 && dialogOpen() && !frontText().includes('인연'); i++) {
       visitTexts.push(frontText());
-      dialogKey('Enter');
+      dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
     }
     return mate;
   };
@@ -12772,7 +12839,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(villager.bond, bondBefore + 2, '기존 말 걸기가 인연을 올려야 함');
   assert.equal(P.ch6BondTut, 'check', '인연이 오르면 확인 단계로 넘어가야 함');
   closeTalkMenu();
-  assert.ok(objectiveJournal().main.title.includes('인연 확인'));
+  // 반 친구가 찾아온 자리에서 학자를 만나 학자 목표가 메인이 되므로, 튜토리얼은 서브 목표(ch6-tut)에 뜬다 (2026-12-17)
+  { const j = objectiveJournal(); assert.ok([j.main, ...j.side].some((g) => g.title.includes('인연 확인')), '[목표]에 인연 확인 안내'); }
 
   // 저장·불러오기 뒤에도 'check' 상태가 유지되고, 이후 카드 열기로 완료된다
   saveGame();
@@ -12833,6 +12901,12 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(G.claraStage, 0, '집 안에 있으면 찾아오지 않는다');
   friendVisit('2'); // 오른팔을 보여 준다
   assert.equal(G.claraStage, 2, '팔을 보여 주면 동료가 된다');
+  // 그 자리에서 떠돌이 학자가 둘의 이야기를 엿듣고 말을 걸어 숲의 왕의 핵 거래를 한다
+  const overheard = scholarOf();
+  assert.ok(overheard && cheb(overheard, P) <= 3, '학자가 주인공 곁에 나타난다');
+  assert.equal(G.scholarStage, 2, '엿들은 학자와 바로 거래가 된다 (숲의 왕의 핵)');
+  assert.ok(visitTexts.some((t) => t.includes('옆에서 들었다')), `학자가 엿들었다며 말을 건다 (${visitTexts.length}줄)`);
+  assert.ok(visitTexts.some((t) => t.includes('숲의 왕')), '숲의 왕의 핵을 부탁한다');
   assert.ok(mate.follow && attitudeOf(mate) === '우호', '동료는 뒤를 따르고 우리 편이다');
   assert.equal(G.rumorFeed.some((r) => r.t.includes('머리끈')), false, '클라라의 비밀은 소문이 되지 않는다');
   // 저녁 8시에 집으로 돌아가고, 이튿날 아침 7시 곁으로 온다 (멀리 있어도)

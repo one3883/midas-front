@@ -41,6 +41,7 @@ import { addBond } from '../units/relations';
 import { addLifeEvent, transferLifeToTwisted } from '../village/lifeStories';
 import { friendOf } from './ch4';
 import { onCh6VisitEnded } from './ch6';
+import { scholarOverhears } from './scholar';
 
 /** 동료가 곁을 따르는 시각 (아침 7시 ~ 저녁 8시) */
 export const COMPANION_FROM = 7 * 60;
@@ -195,6 +196,9 @@ function join(n: Npc) {
   n.met = true;
   log(`${J(n.name, '이', '가')} 뒤를 따라 걷는다. 아침이면 집 앞에서 기다리고, 저녁 8시가 되면 제 집으로 돌아간다.`);
   follow(n);
+  // 곁을 지나던 떠돌이 학자가 둘의 이야기를 엿듣고 말을 건다 (2026-12-17 사용자 결정, prologue/scholar.ts).
+  // 인연 튜토리얼(onCh6VisitEnded)보다 먼저 이어지게 앞에 둔다
+  scholarOverhears();
   onCh6VisitEnded();
 }
 

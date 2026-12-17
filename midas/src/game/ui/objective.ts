@@ -1,7 +1,7 @@
 import { CB } from '../combat/combat';
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import { JDAY, dayOf } from '../core/time';
+import { JDAY, SEASONS, dayOf } from '../core/time';
 import { pillarH } from '../map/map';
 import { artisanShortages } from '../player/gathering';
 import { fullBand } from '../player/hunger';
@@ -10,7 +10,8 @@ import { cropGoalEntry } from '../prologue/cropGoal';
 import { firstStepsEntry } from '../prologue/firstSteps';
 import { ch3CardTutActive } from '../prologue/ch3';
 import { ch6TutorialObjective } from '../prologue/ch6';
-import { heistObjective, scholarObjective } from '../prologue/scholar';
+import { SCHOLAR_HOUSE, heistObjective, scholarObjective } from '../prologue/scholar';
+import { currentOrder, filledSlots, restoreLines, restoreOpen } from '../prologue/restore';
 import { MATERIAL_GROUP_NAME, type MaterialGroup } from '../rules/gathering';
 import { dailyMealsOf, pantryMealsOf } from '../village/farmEconomy';
 import { mysteryObjective } from '../village/mystery';
@@ -21,6 +22,8 @@ export interface JournalGoal {
   title: string;
   next: string;
   detail?: string;
+  /** 자세히 볼 때 줄마다 따로 보이는 목록 (클라라 되돌리기 네 칸 등) */
+  lines?: string[];
   urgent?: boolean;
 }
 
@@ -53,6 +56,7 @@ function mainGoal(): JournalGoal {
   let title: string;
   let next: string;
   let detail: string | undefined;
+  let lines: string[] | undefined;
   if (P.gone) {
     title = '마을 지켜보기';
     next = '세계가 어떻게 흘러가는지 지켜본다';
@@ -86,6 +90,18 @@ function mainGoal(): JournalGoal {
     title = !scholar && tut ? tut.title : '스무 살이 될 때까지 버티기';
     next = scholar ?? tut?.next ?? '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
     detail = !scholar && tut ? tut.detail : '집 앞 버려진 밭을 일궈 작물을 모으고 해가 바뀔 때까지 버틴다.';
+  } else if (P.story === 'main' && restoreOpen()) {
+    // 본편의 큰 목표: 오른팔의 친구를 사람으로 되돌린다 (prologue/restore.ts)
+    const order = currentOrder();
+    const name = P.arm?.name ?? '친구';
+    title = `[임시] ${name} 되돌리기`;
+    const late = G.restore?.late ? ` [임시] (밀린 계절 ${G.restore.late})` : '';
+    next = G.restore?.done
+      ? '[임시] 재료는 다 모였다. 약이 다 자라기를 기다린다'
+      : order
+        ? `[임시] 떠돌이 학자의 ${SEASONS[G.restore!.order]} 주문 ${filledSlots()}/${order.length}칸. 모으면 ${SCHOLAR_HOUSE}으로 가져간다. 계절이 끝날 때 다 모였는지 본다${late}`
+        : `[임시] ${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
+    lines = restoreLines();
   } else if (P.story === 'main') {
     const heist = heistObjective();
     title = heist ? '십자회의 첫 명령' : '등잔주에서 살아가기';
@@ -116,7 +132,7 @@ function mainGoal(): JournalGoal {
       detail = materialAdvice();
     }
   }
-  return { id: 'main', title, next, detail };
+  return { id: 'main', title, next, detail, lines };
 }
 
 function combatInstruction(): string {
@@ -160,6 +176,8 @@ function sideGoals(): JournalGoal[] {
   if (P.hunger >= 1 || P.home.hunger >= 1) {
     goals.push({ id: 'hunger', title: '먹을 것 마련하기', next: '장터 상인에게 먹을 것을 구하거나 저녁에 집으로 돌아간다', urgent: true });
   }
+  const heist = restoreOpen() ? heistObjective() : null;
+  if (heist) goals.push({ id: 'heist', title: '십자회의 첫 명령', next: heist });
   const crops = cropGoalEntry();
   if (crops) goals.push(crops);
   const steps = firstStepsEntry();

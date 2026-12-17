@@ -45,6 +45,7 @@ import { downedTurn } from './village/downedHelp';
 import { timedEvents } from './village/events';
 import { comingOfAgeTurn } from './village/comingOfAge';
 import { mateTurn } from './village/classmateCompanion';
+import { restoreTurn } from './prologue/restore';
 import { stepMysteryProximity } from './village/mystery';
 import { stepRoadGuardProximity } from './combat/encounters';
 import { stepNightWitness, stepRoadsideWorldEffects } from './village/roadside';
@@ -192,6 +193,7 @@ export function stepWorld() {
   }
   comingOfAgeTurn(d, t); // 스무 살이 된 반 친구마다 갈 길 (village/comingOfAge.ts)
   mateTurn(d, t); // 함께 다니는 반 친구 (village/classmateCompanion.ts)
+  restoreTurn(d, t); // 클라라 되돌리기: 계절 끝 판정과 되찾는 장면 (prologue/restore.ts)
   // 정시: 오래된 흔적이 사라진다
   if (t % 60 === 0) for (const [i, dd] of decals) if (dd.until <= G.mins) decals.delete(i);
   // 옛 저장의 '묻힐 차례를 기다리는 사람' (지금은 죽으면 시체가 남는다: map/corpses.ts)
