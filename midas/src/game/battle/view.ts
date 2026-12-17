@@ -56,6 +56,7 @@ import {
   actor,
   allyUp,
   memberOf,
+  rankOf,
   profileOf,
 } from './engine';
 import { castById } from './cast';
@@ -895,7 +896,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       <div class="bt-who">
         ${w === 'ally' ? allyPortrait : portrait}
         <div class="bt-id">
-          <h3>${esc(h.name)}${b.ally ? `<em class="bt-rank">${w === 'ally' ? '2번 · 동료' : '1번'}</em>` : ''}</h3>
+          <h3>${esc(h.name)}${b.ally ? `<em class="bt-rank">${rankOf(b, w) + 1}번${w === 'ally' ? ' · 동료' : ''}</em>` : ''}</h3>
           <small>${f.name !== h.name ? `${esc(f.name)} · ` : ''}${statsLine(f)}</small>
           <small>${items}</small>
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
@@ -959,8 +960,10 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   function renderDist() {
     const hs = heroSlot(b.dist);
-    heroFig.dataset.slot = String(hs);
-    allyFig.dataset.slot = String(hs + 1);
+    // 자리를 바꿨으면 동료가 1번, 주인공이 2번 칸에 선다 (engine.ts frontOf)
+    const heroBack = rankOf(b, 'hero');
+    heroFig.dataset.slot = String(hs + heroBack);
+    allyFig.dataset.slot = String(hs + 1 - heroBack);
     kingFig.dataset.heroSlot = String(hs);
     // 무리: 서 있는 적이 1번 칸부터 한 칸씩 선다. 치러 나올 때는 주인공 바로 앞까지 간다
     const ranks = new Set<number>();
@@ -1198,6 +1201,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         await endStrike();
         renderDist();
         await wait(280);
+        break;
+      case 'swap':
+        // 자리 바꾸기: 두 사람이 칸을 맞바꾼다 (engine.ts frontOf)
+        renderDist();
+        renderPlates();
+        await wait(320);
         break;
       case 'call':
         callout(e.text, e.tone);

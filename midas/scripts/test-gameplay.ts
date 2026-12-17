@@ -3,7 +3,7 @@ import { duelBackdrop } from '../src/game/combat/duelBackdrop';
 import { twistedArtKey } from '../src/game/battle/twistedArt';
 import { createHash } from 'node:crypto';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
-import { foeDist as battleFoeDist, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
+import { foeDist as battleFoeDist, frontOf as battleFront, rankOf as battleRank, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
 import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
@@ -15051,4 +15051,82 @@ console.log('TEST SUITE PASSED:', {
   }
 
   assert.equal(battleActions(newBattle({ seed: 4 }), 'hero').find((a) => a.id === 'slash')?.name, HERO_SKILLS.slash.name);
+}
+
+// ───────── 대치 전투 자리 바꾸기 (docs/combat.md 8장 결정 3): 옆 칸과 바꾸고, 1번 칸이 대열을 움직이고 맨 앞에서 맞는다 ─────────
+{
+  // 동료가 없으면 자리 바꾸기가 없다
+  assert.ok(!battleActions(newBattle({ seed: 6 }), 'hero').some((a) => a.id === 'swap'), '혼자면 바꿀 자리가 없다');
+  const sw = newBattle({ seed: 6, ally: 'guard', dist: 0 });
+  sw.dist = 0; // 판을 열 때 적이 먼저 움직였을 수 있다
+  sw.order = ['hero', 'ally', 'king'];
+  assert.equal(battleFront(sw), 'hero', '처음에는 주인공이 1번 칸');
+  assert.ok(battleActions(sw, 'hero').find((a) => a.id === 'swap')?.ok, '주인공 메뉴에 자리 바꾸기');
+  drainBattleEvents(sw);
+  battleAct(sw, 'swap');
+  assert.equal(battleFront(sw), 'ally', '바꾸면 동료가 1번 칸');
+  assert.deepEqual([battleRank(sw, 'hero'), battleRank(sw, 'ally')], [1, 0]);
+  assert.ok(drainBattleEvents(sw).some((e) => e.t === 'swap' && e.front === 'ally'), '화면에 자리 바꾸기를 알린다');
+  // 이제 2번 칸 주인공은 대열을 못 움직이고, 1번 칸 동료가 움직인다
+  assert.equal(battleDistOf(sw, 'hero'), 1, '2번 칸 주인공은 한 걸음 더 멀다');
+  assert.equal(battleDistOf(sw, 'ally'), 0);
+  const allyFront = battleActions(sw, 'ally');
+  assert.ok(allyFront.some((a) => a.id === 'retreat'), '1번 칸 동료는 물러설 수 있다');
+  const heroBack = battleActions(sw, 'hero');
+  for (const id of ['advance', 'retreat', 'flee', 'lunge', 'thrust']) assert.ok(!heroBack.some((a) => a.id === id), `2번 칸 주인공은 ${id}를 못 한다`);
+  assert.ok(heroBack.find((a) => a.id === 'slash')?.ok, '2번 칸에서도 칼(길이 1)은 붙은 맨 앞 적에게 닿는다');
+  // 적의 1번 칸 공격은 1번 칸에 선 동료를 친다
+  let smashTried = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const b = newBattle({ seed, ally: 'guard', dist: 0 });
+    b.front = 'ally';
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'smash';
+    drainBattleEvents(b);
+    battleAct(b, 'guard');
+    const ev = drainBattleEvents(b);
+    const i = ev.findIndex((e) => e.t === 'act' && e.who === 'king');
+    if (i < 0) continue;
+    const end = ev.findIndex((e, j) => j > i && (e.t === 'turn' || e.t === 'round'));
+    const kingEv = ev.slice(i, end < 0 ? undefined : end);
+    const at = (who: string) => kingEv.filter((e) => (e.t === 'hit' || e.t === 'miss') && e.who === who).length;
+    if (!kingEv.some((e) => e.t === 'act' && e.who === 'king' && e.strike)) continue;
+    smashTried++;
+    assert.equal(at('hero'), 0, '2번 칸 주인공은 내려찍기를 맞지 않는다');
+    assert.equal(at('ally'), 1, '1번 칸 동료가 내려찍기를 맞는다');
+  }
+  assert.ok(smashTried > 0, '내려찍기가 나온 판이 있다');
+  // 다리가 묶이면 자리를 못 바꾼다
+  const tied = newBattle({ seed: 6, ally: 'guard', dist: 0 });
+  tied.order = ['hero', 'king'];
+  tied.hero.bound = 1;
+  assert.equal(battleActions(tied, 'hero').find((a) => a.id === 'swap')?.why, '다리가 묶였다');
+  // 1번 칸 동료가 쓰러지면 주인공이 다시 1번 칸이다
+  const fall = newBattle({ seed: 6, ally: 'guard', dist: 0 });
+  fall.front = 'ally';
+  fall.ally!.down = true;
+  assert.equal(battleFront(fall), 'hero', '쓰러진 동료 대신 주인공이 1번 칸');
+  assert.equal(battleActions(fall, 'hero').find((a) => a.id === 'swap')?.why, '[임시] 바꿀 사람이 없다');
+  // 단검 주인공이 2번 칸이면 칠 수 없고, 나무 봉을 들면 붙은 맨 앞 적을 친다
+  const dagger = newBattle({ seed: 6, ally: 'guard', dist: 0, fighter: 'protagonist', gear: { friendArm: true } });
+  dagger.front = 'ally';
+  dagger.dist = 0;
+  dagger.order = ['hero', 'king'];
+  assert.ok(!battleActions(dagger, 'hero').find((a) => a.id === 'slash')?.ok, '2번 칸에서 단검은 닿지 않는다');
+  const staffed = newBattle({ seed: 6, ally: 'guard', dist: 0, fighter: 'protagonist', gear: { friendArm: true, weapon: { hands: 1, attacks: GEAR.staff.attacks! } } });
+  staffed.front = 'ally';
+  staffed.dist = 0;
+  staffed.order = ['hero', 'king'];
+  const staffSwing = battleActions(staffed, 'hero').find((a) => a.id === 'slash');
+  assert.ok(staffSwing?.ok, `2번 칸에서 나무 봉은 붙은 맨 앞 적에게 닿는다 (${staffSwing?.why})`);
+  // 같은 시드면 바꾼 판도 같은 기록
+  const run = () => {
+    const b = newBattle({ seed: 31, ally: 'guard', dist: 0 });
+    b.order = ['hero', 'ally', 'king'];
+    battleAct(b, 'swap');
+    for (let i = 0; i < 30 && !b.over; i++) battleAct(b, battleActor(b) === 'ally' ? 'spear' : 'guard');
+    return b.log;
+  };
+  assert.deepEqual(run(), run(), '자리 바꾼 판도 같은 시드는 같은 기록');
 }

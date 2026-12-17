@@ -39,6 +39,7 @@ const P: Record<HeroActId, string> = {
   scareBracelet: '<ellipse cx="12" cy="16" rx="5" ry="7"/><path d="M20 16 H29 M19 9 L26 5 M19 23 L26 27"/>',
   gentle: '<path d="M8 26 C10 14 16 7 26 5 C25 15 19 22 8 26 Z M8 26 L18 14"/>',
   guard: '<path d="M16 4 L26 8 V16 C26 22 21 26 16 28 C11 26 6 22 6 16 V8 Z"/><path d="M16 9 V23"/>',
+  swap: '<path d="M5 10 H22 M17 5 L22 10 L17 15 M27 22 H10 M15 17 L10 22 L15 27"/>',
   breathe: '<path d="M4 12 H19 A4 4 0 1 0 15 8 M4 17 H24 A4 4 0 1 1 20 21 M4 22 H12"/>',
   advance: '<path d="M5 16 H25 M19 9 L26 16 L19 23"/><path d="M5 25 H11"/>',
   retreat: '<path d="M27 16 H7 M13 9 L6 16 L13 23"/><path d="M21 25 H27"/>',
