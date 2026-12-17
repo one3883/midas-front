@@ -232,7 +232,9 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
 /** 싸울 수 있는 유닛인지 (마을 사람은 싸울 줄 아는 직업이고 크게 다치지 않아야 한다) */
 function canFight(u: Unit): boolean {
   if (isFoeUnit(u)) return u.hp > 0;
-  return (FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
+  // 곁을 따라 걷는 프롤로그 동료(클라라의 반 친구, prologue/classmate.ts)도 싸울 줄 몰라도 함께 선다
+  const companion = !!u.plannedClassmate && !!u.follow && u.attitude === '우호';
+  return (FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT || companion) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
 }
 
 // ───────── 전투 시작 ─────────

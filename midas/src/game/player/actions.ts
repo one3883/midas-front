@@ -17,9 +17,8 @@ import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk, onCh6BondTalk, onCh6MindFlower } from '../prologue/ch6';
-import { claraParentsTalk } from '../prologue/claraParents';
 import { scholarTalk } from '../prologue/scholar';
-import { classmateTalk } from '../prologue/classmate';
+import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
@@ -517,13 +516,10 @@ export function talk() {
     }
   }
 
-  // ── 딸을 찾아온 클라라의 부모 (prologue/claraParents.ts) ──
-  if (claraParentsTalk()) return;
-
   // ── 떠돌이 학자 (prologue/scholar.ts) ──
   if (scholarTalk()) return;
 
-  // ── 마당에 웅크린 뒤틀린 반 친구 (prologue/classmate.ts) ──
+  // ── 찾아온 클라라의 반 친구 · 문 앞이나 집 안의 뒤틀린 반 친구 (prologue/classmate.ts) ──
   if (classmateTalk()) return;
 
   // ── 축제 날 심사대: 영주·장인 곁에서 물건을 낸다 (village/festival.ts) ──
@@ -1255,6 +1251,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...reportOpts,
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),
+    ...companionOptions(n),
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,

@@ -55,7 +55,7 @@ import { buildOverheadMap } from '../src/game/render/overhead';
 import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { selectionSpeechLine } from '../src/game/ui/hud';
 import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
-import { TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
+import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { BARE, decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
@@ -152,14 +152,14 @@ import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
 import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, startChapter6 } from '../src/game/prologue/ch6';
-import { classmateTurn } from '../src/game/prologue/classmate';
+import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
+import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, startSleepRun } from '../src/game/player/sleepRun';
 import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
-import { claraParentsTurn } from '../src/game/prologue/claraParents';
-import { INVITE_FROM, MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
+import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
 import { H as MAP_H, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
 import { nearestWell } from '../src/game/village/farmEconomy';
@@ -217,8 +217,9 @@ import { doorHpAt, DOOR_MAX_HP, isDoorBroken } from '../src/game/map/doors';
 import { hideout, parentsH, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
-import { closePanel, drawPanels, openChronicle, openLog, openObjectives, openStats, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
-import { closeRecord, openRecord } from '../src/game/ui/recordPanel';
+import { closePanel, drawPanels, openChronicle, openLog, openObjectives, openSocial, openStats, panel, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
+import { closeRecord, openRecord, recordOpen } from '../src/game/ui/recordPanel';
+import { socialList } from '../src/game/ui/socialPanel';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
 import { makeFugitive } from '../src/game/village/visitors';
@@ -4227,7 +4228,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const browser = globalThis as Record<string, unknown>;
   const previousDocument = browser.document;
   const previousImage = browser.Image;
-  browser.document = { createElement: () => ({ getContext: () => ({ save() {}, restore() {}, beginPath() {}, rect() {}, clip() {} }) }) };
+  browser.document = { querySelector: () => null, createElement: () => ({ getContext: () => ({ save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillRect() {}, strokeRect() {}, drawImage() {} }) }) };
   browser.Image = class {
     onload?: () => void;
     set src(_url: string) { this.onload?.(); }
@@ -4264,6 +4265,29 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     P.wantedLevel = 0;
     P.jailedUntil = 0;
     P.hunger = 0;
+
+    // [인연] 창: 이름을 아는 이웃만 인연 순으로 초상화 카드에 오르고, 카드를 누르면 인물 카드가 열린다
+    const others = G.npcs.filter((n) => n.home !== P.home && !n.isPlayer);
+    const [close1, close2, stranger] = others;
+    const metBefore = G.npcs.map((n) => [n, n.met, n.bond] as const);
+    for (const n of G.npcs) n.met = false;
+    Object.assign(close1, { met: true, bond: 45 });
+    Object.assign(close2, { met: true, bond: 95 });
+    stranger.bond = 100;
+    const ownFamily = G.npcs.find((n) => n.home === P.home);
+    if (ownFamily) ownFamily.met = true;
+    assert.deepEqual(socialList(), [close2, close1], '[인연] 창은 이름을 아는 이웃만, 인연이 깊은 사람부터 보여 줘야 함');
+    openStats();
+    click('grim-tab-social', 90, 8);
+    assert.equal(panel.kind, 'social', '[내 정보]에서 [인연] 탭을 누르면 인연 창이 열려야 함');
+    click(`social-card-${close2.id}`, 30, 50);
+    assert.equal(recordOpen(), true, '이웃 카드를 누르면 그 사람의 인물 카드가 열려야 함');
+    closeRecord();
+    assert.equal(panel.kind, 'social', '인물 카드를 닫으면 인연 창으로 돌아와야 함');
+    click('grim-tab-stats', 30, 8);
+    assert.equal(panel.kind, 'stats');
+    closePanel();
+    for (const [n, met, bond] of metBefore) Object.assign(n, { met, bond });
   } finally {
     clearHits();
     if (previousDocument === undefined) delete browser.document;
@@ -7108,7 +7132,7 @@ function awaitWaitForMoveReset() {
   P.form = 'human';
   G.paused = false;
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  P.arm = { name: FRIEND_NAME, hunger: 40, stage: 1, fed: 0, bites: 2 };
+  P.arm = { name: FRIEND_NAME, hunger: 40, stage: 1, fed: 0, bites: 0 };
   // 성 밖 바깥 칸
   let spot: [number, number] | null = null;
   for (let y = 5; y < 235 && !spot; y += 3) for (let x = 5; x < W - 5 && !spot; x += 3) {
@@ -7118,8 +7142,8 @@ function awaitWaitForMoveReset() {
   [P.x, P.y] = spot!;
   G.scholarStage = 0;
   scholarTurn(8 * 60);
-  assert.equal(G.scholarStage, 0, '갉힌 밤이 셋이 안 되면 나타나지 않는다');
-  P.arm.bites = 3;
+  assert.equal(G.scholarStage, 0, '살을 갉힌 밤이 없으면 나타나지 않는다');
+  P.arm.bites = 1;
   scholarTurn(20 * 60);
   assert.equal(G.scholarStage, 0, '밤에는 나타나지 않는다');
   assert.ok(scholarObjective()?.includes('성 밖'), '갉힌 밤이 쌓이면 [목표]가 성 밖으로 이끈다');
@@ -7244,14 +7268,14 @@ function awaitWaitForMoveReset() {
   for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
   assert.equal(G.scholarStage, 5, '학자에게 알렸다');
   assert.equal(G.scholarDay, dayOf(), '알린 날');
-  assert.ok(scholarObjective()?.includes(`${SCHOLAR_EXPLAIN_AFTER}일 남음`), '[목표]에 남은 날');
+  assert.ok(scholarObjective()?.includes('내일'), '[목표]에 내일 오라는 말');
   assert.ok(scholarTalk());
   for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
-  assert.equal(G.scholarStage, 5, '이레가 안 지나면 설명하지 않는다');
+  assert.equal(G.scholarStage, 5, '이튿날이 되기 전에는 설명하지 않는다');
   G.scholarDay -= SCHOLAR_EXPLAIN_AFTER;
   assert.ok(scholarTalk());
   for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
-  assert.equal(G.scholarStage, 6, '이레 뒤 원리를 듣는다');
+  assert.equal(G.scholarStage, 6, '이튿날 원리를 듣는다');
   feedCookie();
   assert.equal(P.arm.cookies, 2, '과자는 계속 먹일 수 있다');
   assert.equal(P.arm.stage, 3, '두 번째 과자로는 단계가 오르지 않는다 (10장에서 잇는다)');
@@ -7267,18 +7291,16 @@ function awaitWaitForMoveReset() {
   foodMenu();
   assert.ok(lastChoiceLabels()[0].includes('오른팔과 이야기한다'), '[먹을 것] 맨 앞에 이야기하기');
   pickLabel('오른팔과 이야기한다');
-  // 새해 직전(겨울 25일) 낮에 학자가 찾아와 입단을 권한다
+  // 존중 단계가 되면 해가 바뀌기를 기다리지 않고 낮에 학자가 찾아와 입단을 권한다 (2026-12-17 겨울 25일 조건을 뺐다)
   const minsKeep = G.mins;
-  let w24 = -1;
-  for (let x = Math.max(0, dayOf()); x < dayOf() + 200 && w24 < 0; x++) { const c = calOf(x); if (c.month === 4 && c.day === INVITE_FROM - 1) w24 = x; }
-  assert.ok(w24 >= 0, '겨울 24일이 있어야 함');
-  G.mins = w24 * 1440 + 9 * 60;
-  scholarTurn(9 * 60);
-  assert.equal(G.scholarStage, 6, '겨울 25일 전에는 오지 않는다');
+  const w24 = dayOf();
+  G.mins = (w24 + 1) * 1440 + 7 * 60;
+  scholarTurn(7 * 60);
+  assert.equal(G.scholarStage, 6, '이른 아침에는 오지 않는다');
   G.mins = (w24 + 1) * 1440 + 9 * 60;
   sc.x = P.x + 10;
   scholarTurn(9 * 60);
-  assert.equal(G.scholarStage, 7, '겨울 25일 낮에 학자가 찾아온다');
+  assert.equal(G.scholarStage, 7, '낮에 학자가 찾아온다');
   assert.ok(sc.plead, '학자가 주인공에게 걸어온다');
   G.mins = (w24 + 1) * 1440 + 20 * 60;
   scholarTurn(20 * 60);
@@ -7397,46 +7419,13 @@ function awaitWaitForMoveReset() {
   G.paused = keep.paused;
 }
 
-// 6장: 숨은 지 닷새째 아침 클라라의 부모가 찾아온다. 오른팔을 보여 주면 머리끈을 알아보고 딸 몫의 무를 두고 간다
-{
-  const keep = { story: P.story, arm: P.arm, x: P.x, y: P.y, gone: P.gone, form: P.form, paused: G.paused, mins: G.mins };
-  const kid = friendOf()!;
-  const parent = family(kid.home).find((m) => m.job !== '아이' && m.job !== '학생')!;
-  assert.ok(parent, '클라라네 집에 어른이 있어야 함');
-  const pKeep = { x: parent.x, y: parent.y, bond: parent.bond ?? 0, key: parent.key };
-  P.story = 'ch6';
-  P.arm = { name: FRIEND_NAME, hunger: 10, stage: 1, fed: 0 };
-  P.gone = false;
-  P.form = 'human';
-  G.paused = false;
-  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Escape');
-  const d = dayOf();
-  G.claraStage = 0;
-  G.claraDay = d + 1;
-  claraParentsTurn(d, 8 * 60);
-  assert.equal(G.claraStage, 0, '정한 날이 아니면 오지 않는다');
-  claraParentsTurn(d + 1, 8 * 60);
-  assert.equal(G.claraStage, 1, '닷새째 아침 8시에 찾아오기 시작한다');
-  assert.ok(parent.seekKid && parent.plead, '찾아오는 어른은 주인공을 따라 걸어온다');
-  parent.x = P.x + 1;
-  parent.y = P.y;
-  const radish = countItem(P.inv, 'basinRadish');
-  claraParentsTurn(d + 1, 8 * 60 + 2);
-  assert.equal(G.claraStage, 2, '만나면 사건이 끝난다');
-  assert.ok(!parent.seekKid && !parent.plead, '만난 뒤에는 일과로 돌아간다');
-  for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
-  assert.deepEqual(frontChoiceLabels(), ['모른다고 한다', '오른팔을 보여 준다', '대답하지 않는다'], '선택지 셋');
-  dialogKey('2');
-  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
-  assert.equal(countItem(P.inv, 'basinRadish'), radish + 2, '딸 몫으로 분지무 두 뿌리를 두고 간다');
-  assert.equal(parent.bond, pKeep.bond + 15, '팔을 보여 주면 인연이 오른다');
-  assert.equal(G.rumorFeed.some((r) => r.t.includes('머리끈')), false, '딸의 비밀은 소문이 되지 않는다');
-  claraParentsTurn(d + 1, 12 * 60);
-  assert.equal(G.claraStage, 2, '한 번 끝나면 다시 오지 않는다');
-  Object.assign(parent, pKeep);
-  P.story = keep.story; P.arm = keep.arm; P.x = keep.x; P.y = keep.y; P.gone = keep.gone; P.form = keep.form;
-  G.paused = keep.paused; G.mins = keep.mins;
-  G.claraStage = 0; G.claraDay = -1;
+/** (x, y) 가까운 집 밖 칸: 바깥 지도에서 건물 안이 아닌 다닐 수 있는 칸 (클라라 부모는 주인공이 집 밖에 나서야 온다) */
+function outdoorSpotNear(x0: number, y0: number): [number, number] {
+  for (let r = 1; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = x0 + dx, y = y0 + dy;
+    if (y < OUTDOOR_H && pass(x, y) && !indoor(x, y)) return [x, y];
+  }
+  throw Error('집 밖 칸이 없다');
 }
 
 // 프롤로그 이름 고정: 주인공은 미카, {친구}는 클라라(여자). 같은 이름의 다른 주민은 다른 이름으로 바뀐다
@@ -12625,27 +12614,31 @@ function awaitWaitForMoveReset() {
   assert.equal(P.ch6WeatherTut, 'done', '비 오는 날 이미 젖은 고랑 확인으로도 완료되어야 함');
   drainDialog();
 
-  // ② 인연: 반 친구 식구 방문 뒤 1회 발동 → 말 걸기 전엔 안 끝남 → 말 걸기로 인연 오름 → 카드 또는 [내 정보]로 완료
+  // ② 인연: 클라라의 반 친구가 찾아와 동료가 된 뒤 1회 발동 → 말 걸기 전엔 안 끝남 → 말 걸기로 인연 오름 → 카드 또는 [인연] 창으로 완료
+  // 숨은 날 처음 집 밖에 나서면 반 친구가 찾아온다. 곁에 닿으면 묻고, 고른 번호(pick)로 대답한다
+  const visitTexts: string[] = [];
+  const friendVisit = (pick: string) => {
+    const d = dayOf();
+    G.mins = d * 1440 + 8 * 60;
+    [P.x, P.y] = outdoorSpotNear(P.home.door[0], P.home.door[1]);
+    classmateTurn(d, 8 * 60);
+    const mate = classmateFriend()!;
+    assert.ok(mate && mate.plead, '클라라의 반 친구가 찾아와야 함');
+    mate.x = P.x + 1;
+    mate.y = P.y;
+    classmateTurn(d, 8 * 60 + 2);
+    for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+    dialogKey(pick);
+    visitTexts.length = 0;
+    for (let i = 0; i < 10 && dialogOpen() && !frontText().includes('인연'); i++) {
+      visitTexts.push(frontText());
+      dialogKey('Enter');
+    }
+    return mate;
+  };
   resetCh6Test();
   P.ch6WeatherTut = 'done';
-  // 사흘째 밤 반 친구 뒤틀림 → 나흘째 아침 7시 식구 방문 (어른 2명 이상 있는 집 학생으로 고정해 방문 보장)
-  const cmKid = G.students.find((k) => k !== friendOf() && family(k.home).filter((m) => m.job !== '아이' && m.job !== '학생').length >= 2);
-  if (cmKid) {
-    for (const s of G.students) s.plannedClassmate = s === cmKid;
-  }
-  G.mins = G.cmDay * 1440 + 19 * 60 + 30;
-  classmateTurn(G.cmDay, 19 * 60 + 30);
-  drainDialog();
-  G.mins = (G.cmDay + 1) * 1440 + 7 * 60;
-  classmateTurn(G.cmDay + 1, 7 * 60);
-  const pleader = G.npcs.find((n) => n.plead && !n.seekKid && !n.scholar)!;
-  assert.ok(pleader, '반 친구 식구가 찾아와야 함');
-  pleader.x = P.x + 1;
-  pleader.y = P.y;
-  G.mins += 2;
-  classmateTurn(G.cmDay + 1, 7 * 60 + 2);
-  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
-  dialogKey('3'); // 대답하지 않는다 (방문 선택지 하나만 닫음)
+  friendVisit('3'); // 대답하지 않는다
   assert.equal(dialogOpen(), true, '방문 선택지 바로 뒤에 인연 튜토리얼이 이어져야 함');
   assert.ok(frontText().includes('인연'), '방문 뒤 인연 튜토리얼 나레이션이 떠야 함');
   for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
@@ -12662,8 +12655,8 @@ function awaitWaitForMoveReset() {
   openRecord(villager);
   assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 인물 카드로 인연 튜토리얼이 끝나지 않아야 함');
   closeRecord();
-  openStats();
-  assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 [내 정보]로도 끝나지 않아야 함');
+  openSocial();
+  assert.equal(P.ch6BondTut, 'talk', '말 걸기 전에는 [인연] 창으로도 끝나지 않아야 함');
   closePanel();
   assert.equal(villager.bond ?? 0, bondBefore, '튜토리얼이 주민 인연을 직접 올리지 않아야 함');
   // 마을 일로 저절로 오른 인연(말 걸기가 아님)은 확인 단계로 넘기지 않는다
@@ -12703,36 +12696,21 @@ function awaitWaitForMoveReset() {
   drainDialog();
   closeRecord();
 
-  // 완료 후 저장·불러오기, 그리고 늦게 온 클라라 부모 방문 뒤에도 두 번 뜨지 않는다
+  // 완료 후 저장·불러오기, 그리고 이튿날 동료가 다시 붙어도 튜토리얼이 두 번 뜨지 않는다
   saveGame();
   loadGame();
   assert.equal(P.ch6BondTut, 'done');
-  G.mins = G.claraDay * 1440 + 8 * 60;
-  claraParentsTurn(G.claraDay, 8 * 60);
-  const cp = G.npcs.find((n) => n.seekKid);
-  if (cp) {
-    cp.x = P.x + 1;
-    cp.y = P.y;
-    claraParentsTurn(G.claraDay, 8 * 60 + 2);
-    for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
-    dialogKey('1'); // 모른다고 한다
-    drainDialog(); // 추가 튜토리얼 없이 모두 닫혀야 함
-  }
+  G.mins = (dayOf() + 1) * 1440 + 7 * 60;
+  classmateTurn(dayOf(), 7 * 60);
+  assert.equal(dialogOpen(), false);
   assert.equal(P.ch6BondTut, 'done');
 
-  // 반 친구 식구를 못 만나 지나가고 클라라 부모 방문이 먼저 끝난 경우에도 1회 뜨며 [내 정보]로 완료 가능
+  // [모른다고 한다]를 골라도 동료가 되고 인연 튜토리얼이 1회 뜨며, [인연] 창으로 완료 가능
   resetCh6Test();
   P.ch6WeatherTut = 'done';
-  G.cmStage = 3; // 반 친구 사건이 대화 없이 끝난 상황
-  G.mins = G.claraDay * 1440 + 8 * 60;
-  claraParentsTurn(G.claraDay, 8 * 60);
-  const cp2 = G.npcs.find((n) => n.seekKid)!;
-  cp2.x = P.x + 1;
-  cp2.y = P.y;
-  claraParentsTurn(G.claraDay, 8 * 60 + 2);
-  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
-  dialogKey('1');
-  assert.equal(dialogOpen(), true, '클라라 부모 방문이 먼저 끝났을 때 인연 튜토리얼이 떠야 함');
+  friendVisit('1');
+  assert.equal(dialogOpen(), true, '모른다고 해도 인연 튜토리얼이 떠야 함');
+  assert.equal(G.claraStage, 2, '모른다고 해도 동료가 되어야 함');
   for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
   drainDialog('1'); // talk 상태
   const v2 = G.npcs.find((n) => n.job === '농부' && n.home !== P.home && !n.watch && !n.roadRole)!;
@@ -12744,10 +12722,93 @@ function awaitWaitForMoveReset() {
   talk();
   closeTalkMenu();
   assert.equal(P.ch6BondTut, 'check');
-  openStats();
-  assert.equal(P.ch6BondTut, 'done', '[내 정보]를 열어도 인연 튜토리얼이 완료되어야 함');
+  openSocial();
+  assert.equal(P.ch6BondTut, 'done', '[인연] 창을 열어도 인연 튜토리얼이 완료되어야 함');
   drainDialog();
   closePanel();
+
+  // 클라라의 반 친구(2026-12-17): 팔을 보여 주면 되돌릴 길을 찾는다고 말하고 동료가 된다 → 아침 7시~저녁 8시 뒤를 따른다 →
+  // 숲의 왕이 쓰러진 다음 날 새벽 4시 뒤틀린 채 문을 두드린다 → 집에 숨긴다 (소문 없음, 집 안 빈 바닥, 먹이 주기)
+  resetCh6Test();
+  P.ch6WeatherTut = 'done';
+  P.ch6BondTut = 'done';
+  const clara = P.arm!.name;
+  const mate = classmateFriend()!;
+  assert.ok(mate, '반 친구가 정해져 있어야 함');
+  assert.notEqual(mate, friendOf(), '클라라가 아닌 다른 반 친구');
+  if (G.students.some((k) => k.gender === 'F' && k !== friendOf() && G.npcs.includes(k))) assert.equal(mate.gender, 'F', '여자아이가 있으면 여자아이가 온다');
+  // 집 안에 있으면 오지 않는다
+  const dv = dayOf();
+  [P.x, P.y] = P.home.floors[0];
+  classmateTurn(dv, 8 * 60);
+  assert.equal(G.claraStage, 0, '집 안에 있으면 찾아오지 않는다');
+  friendVisit('2'); // 오른팔을 보여 준다
+  assert.equal(G.claraStage, 2, '팔을 보여 주면 동료가 된다');
+  assert.ok(mate.follow && attitudeOf(mate) === '우호', '동료는 뒤를 따르고 우리 편이다');
+  assert.equal(G.rumorFeed.some((r) => r.t.includes('머리끈')), false, '클라라의 비밀은 소문이 되지 않는다');
+  // 저녁 8시에 집으로 돌아가고, 이튿날 아침 7시 곁으로 온다 (멀리 있어도)
+  classmateTurn(dv, 20 * 60);
+  assert.equal(mate.follow, false, '저녁 8시가 되면 집으로 돌아간다');
+  mate.x = P.x + 40;
+  G.mins = (dv + 1) * 1440 + 7 * 60;
+  classmateTurn(dv + 1, 7 * 60);
+  assert.ok(mate.follow && cheb(mate, P) <= 1, '이튿날 아침 곁에 붙는다');
+  // 건물에 들어가면 곁으로 건너온다
+  [P.x, P.y] = P.home.floors[0];
+  classmateTurn(dv + 1, 9 * 60);
+  assert.ok(cheb(mate, P) <= 1, '집 안으로도 따라 들어온다');
+  // [오늘은 집에 가 있으라고 한다] → 그날은 따르지 않고, 이튿날 다시 온다
+  const off = companionOptions(mate);
+  assert.deepEqual(off.map((o) => o.label), ['오늘은 집에 가 있으라고 한다']);
+  off[0].fn!();
+  drainDialog();
+  classmateTurn(dv + 1, 10 * 60);
+  assert.equal(mate.follow, false, '떼어 놓은 날은 따르지 않는다');
+  classmateTurn(dv + 2, 7 * 60);
+  assert.equal(mate.follow, true, '이튿날은 다시 따른다');
+  // 싸움이 나면 곁의 동료가 우리 편 2번 칸으로 선다 (대치 전투 duelAlly)
+  besideTest: {
+    const foe: Foe = { kind: 'bear', name: '곰', x: P.x + 3, y: P.y, hp: 15, max: 15, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: [0, 1], desc: '' };
+    const sides = combatSides([foe]);
+    assert.ok(sides.allies.includes(mate), '동료는 싸움에 우리 편으로 낀다');
+    if (sides.allies.length === 1) assert.equal(duelAlly(sides), mate, '혼자 곁에 있으면 대치 전투 2번 칸 동료');
+    break besideTest;
+  }
+  // 숲의 왕이 쓰러지기 전에는 문을 두드리지 않는다
+  classmateTurn(dv + 3, KNOCK_AT);
+  assert.equal(G.cmStage, 0);
+  G.forestKingDeadDay = dv + 2;
+  [P.x, P.y] = P.home.floors[0];
+  G.mins = (dv + 3) * 1440 + KNOCK_AT;
+  classmateTurn(dv + 3, KNOCK_AT);
+  assert.equal(G.cmStage, 1, '숲의 왕이 쓰러진 다음 날 새벽 문을 두드린다');
+  assert.ok(!G.npcs.includes(mate), '반 친구는 뒤틀려 사람 목록에서 빠진다');
+  const tw = G.foes.find((f) => f.classmate)!;
+  assert.equal(tw.origin, mate.name);
+  assert.equal(G.claraStage, 3, '동료는 끝난다');
+  for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  assert.deepEqual(frontChoiceLabels(), ['집에 숨긴다', '죽이고 핵을 얻는다 (전투)', `“${mate.name}.” 이름을 부른다`, '아직 정하지 못한다']);
+  dialogKey('1');
+  drainDialog();
+  assert.equal(G.cmStage, 2, '집에 숨겼다');
+  assert.ok(tw.settled && tw.homeHidden && indoor(tw.x, tw.y), '집 안 바닥에 웅크린다');
+  assert.equal(attitudeOf(tw), '중립');
+  assert.equal(G.rumorFeed.some((r) => r.t.includes(mate.name)), false, '숨긴 일은 소문이 되지 않는다');
+  // 곁에서 말을 걸면 작물을 먹인다 (하루 한 번)
+  receive('basinRadish');
+  const radish = countItem(P.inv, 'basinRadish');
+  [P.x, P.y] = [tw.x + (epass(tw.x + 1, tw.y) ? 1 : -1), tw.y];
+  P.facing = [tw.x - P.x, 0];
+  assert.ok(classmateTalk(), '숨긴 아이 곁에서 말을 걸면 먹이 메뉴가 뜬다');
+  for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey(String(frontChoiceLabels().findIndex((l) => l.includes('분지무')) + 1));
+  drainDialog();
+  assert.equal(countItem(P.inv, 'basinRadish'), radish - 1, '작물 하나를 먹인다');
+  assert.equal(tw.lastVisitMeal, dayOf());
+  assert.equal(visitTexts.some((t) => t.includes('되돌릴 길')), true, '팔을 보여 주면 되돌릴 길을 찾는다고 말한다');
+  void clara;
+  G.foes = G.foes.filter((f) => !f.classmate);
+
 
   // 건너뛰기 · 미완료 상태 학자 미차단 · 본편(endPrologue) 전환 시 정리 · 옛 저장 호환
   resetCh6Test();
@@ -12812,6 +12873,9 @@ function awaitWaitForMoveReset() {
     P.ch6BondTut = 'done';
   };
 
+  /** 메인 목표나 서브 목표 제목 가운데 하나에 들어 있나 (학자 목표가 함께 뜨면 튜토리얼은 서브 목표로 간다) */
+  const inJournal = (word: string) => { const j = objectiveJournal(); return [j.main, ...j.side].some((g) => g.title.includes(word)); };
+
   // ① 뜨는 지점: bites === 0이나 잠자는 중에는 안 뜨고, bites >= 1 깨어 있는 턴에 1회 뜬다
   resetGatherTest();
   const curDay = dayOf();
@@ -12830,7 +12894,7 @@ function awaitWaitForMoveReset() {
   assert.equal(frontChoiceLabels().length, 2);
   drainDialog('1'); // 해 본다
   assert.equal(P.ch6GatherTut, 'gather');
-  assert.ok(objectiveJournal().main.title.includes('채집'), '[목표]에 채집 안내가 떠야 함');
+  assert.ok(inJournal('채집'), '[목표]에 채집 안내가 떠야 함');
 
   // ② 순서를 건너뛴 구매, 저절로 생긴 아이템, 꽃 꺾기, 주민 장터 거래로는 넘어가지 않는다
   G.money = 30;
@@ -12870,7 +12934,7 @@ function awaitWaitForMoveReset() {
   farmWork.until = 0;
   gatherWorkTick();
   assert.equal(P.ch6GatherTut, 'sell', '약초 맨손 채집 완료 시 팔기 단계로 넘어가야 함');
-  assert.ok(objectiveJournal().main.title.includes('팔기'));
+  assert.ok(inJournal('팔기'));
 
   // 'sell' 단계에서 장터 구매를 먼저 해도 넘어가지 않는다
   openMarketBuy();
@@ -12893,14 +12957,15 @@ function awaitWaitForMoveReset() {
   const soldRes = sellGathered(P, doc, HERB_PRICES, '약초');
   assert.equal(soldRes.ok, true, '의원에게 약초를 팔 수 있어야 함');
   assert.equal(P.ch6GatherTut, 'buy', '장인에게 팔면 장터 구매 단계로 넘어가야 함');
-  assert.ok(objectiveJournal().main.title.includes('사기'));
+  assert.ok(inJournal('사기'));
 
   // 'buy' 단계에서 주민 장터 구매로는 끝나지 않는다
   buyFoodAtMarket(otherHouse, family(otherHouse)[0]);
   assert.equal(P.ch6GatherTut, 'buy', '주민 거래로는 사기 단계가 끝나지 않아야 함');
 
-  // 학자 목표(bites >= 3)가 떠 있을 때는 학자 목표를 main에 유지하고 튜토리얼을 side에 함께 표시한다
-  P.arm!.bites = 3;
+  // 학자 목표(bites >= 1, 아직 학자를 못 만남)가 떠 있을 때는 학자 목표를 main에 유지하고 튜토리얼을 side에 함께 표시한다
+  P.arm!.bites = 1;
+  G.scholarStage = 0;
   const journalBoth = objectiveJournal();
   assert.ok(journalBoth.main.next.includes('성 밖'), '학자 목표가 main에서 가려지지 않아야 함');
   assert.ok(journalBoth.side.some((g) => g.id === 'ch6-tut' && g.title.includes('사기')), '튜토리얼은 보조 목표로 함께 보여야 함');
@@ -14507,3 +14572,33 @@ console.log('TEST SUITE PASSED:', {
   spiralOrigin: spiralTw.origin,
   craftedExcalibur: G.craftedRelics.excalibur?.name,
 });
+
+// 클라라의 반 친구가 뒤틀려 문을 두드렸을 때 [죽이고 핵을 얻는다]를 고르면 그 자리에서 싸움이 난다.
+// 싸움은 세계 난수를 써서 뒤 테스트의 마을 생성을 흔들므로 파일 맨 끝에 둔다
+{
+  seedEvents(412);
+  G.cmDay = -1; G.cmStage = 0; G.claraDay = -1; G.claraStage = 0;
+  G.scholarStage = 0; G.scholarId = -1; G.scholarDay = -1;
+  G.paused = false; G.dead = false;
+  initVillage();
+  G.foes = [];
+  startChapter6();
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
+  P.ch6WeatherTut = 'done';
+  P.ch6BondTut = 'done';
+  const mate = classmateFriend()!;
+  assert.ok(mate);
+  G.claraStage = 2;
+  G.claraDay = dayOf();
+  G.forestKingDeadDay = dayOf();
+  [P.x, P.y] = P.home.floors[0];
+  G.mins = (dayOf() + 1) * 1440 + KNOCK_AT;
+  classmateTurn(dayOf(), KNOCK_AT);
+  for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
+  dialogKey('2');
+  for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
+  assert.ok(CB && CB.fighters.some((fi) => fi.isFoe && (fi.ref as Foe).origin === mate.name), '뒤틀린 반 친구와 싸움이 시작된다');
+  assert.equal(G.cmStage, 3);
+  endCombat('flee');
+  G.foes = G.foes.filter((f) => !f.classmate);
+}

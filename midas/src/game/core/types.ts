@@ -447,9 +447,9 @@ export interface Npc {
   // 프롤로그 6장 (prologue/ch6.ts)
   saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
-  plannedClassmate?: boolean; // 6장 마당 사건에 나올 학생
+  plannedClassmate?: boolean; // 6장: 동료가 되었다가 뒤틀리는 클라라의 반 친구 (prologue/classmate.ts)
+  companionOff?: number; // 6장 동료에게 '오늘은 집에 가 있어'라고 한 날
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
-  seekKid?: boolean; // plead와 함께: 사라진 딸 클라라를 찾아 주인공에게 오는 어른 (prologue/claraParents.ts)
   scholar?: boolean; // 떠돌이 학자 (prologue/scholar.ts). 십자회의 숨은 현자
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 소각로로 옮겨 태운다)
@@ -656,6 +656,7 @@ export interface Foe {
   needTier?: number; // 뒤틀린 마을 사람 길들이기 단계 (0~3, 먹이·이름 부르기로 진정)
   rescueNpc?: RescueNpcSnapshot; // 미완성 폭주 상태 장인: 진정시키면 인간 NPC로 복귀 구출
   lastVisitMeal?: number; // 황무지에서 마지막으로 작물을 받아먹은 날
+  homeHidden?: boolean; // 주인공 집 안에 숨겨 둔 뒤틀린 반 친구 (prologue/classmate.ts)
   anchor?: Pos; // 이 칸 곁(2칸)을 떠나지 않는다 (마당에 웅크린 뒤틀린 반 친구)
   forestKing?: boolean; // 바위산 꼭대기의 숲의 왕 (units/forestKing.ts). 황무지 뒤틀린 자 규칙에서 빠진다
   reported?: boolean;

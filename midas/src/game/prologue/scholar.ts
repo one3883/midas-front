@@ -11,14 +11,14 @@
 //   빈집이 없으면 아무도 살지 않는 집, 그것도 없으면 정거장 숙소에 짐을 푼다.
 //
 // 진행 (G.scholarStage): 0 아직 → 1 다가오는 중 → 2 거래함(숲의 왕의 핵을 구하는 중) → 3 핵을 건네고 약 한 병을 받음
-//   → 4 오른팔이 구운 과자를 먹고 이름을 부름(prologue/cookie.ts) → 5 학자에게 알림(G.scholarDay) → 6 이레 뒤 원리를 들음
-//   → 7 오른팔이 존중 단계이고 겨울 INVITE_FROM일 이후 낮이면 학자가 찾아옴 → 8 십자회에 듦, 본편 첫 명령(마을 회관 유물 털기).
+//   → 4 오른팔이 구운 과자를 먹고 이름을 부름(prologue/cookie.ts) → 5 학자에게 알림(G.scholarDay) → 6 이튿날 원리를 들음
+//   → 7 오른팔이 존중 단계이고 낮이면 학자가 찾아옴(2026-12-17 겨울 25일 조건을 뺐다) → 8 십자회에 듦, 본편 첫 명령(마을 회관 유물 털기).
 // 약을 오른팔에게 먹이는 것은 [먹을 것] 메뉴(prologue/ch6.ts feedPotion)이고, 먹였는지는 P.arm.potion이다.
 // NPC 하나를 직접 만든다. mk()는 난수로 생김새·성향을 뽑으므로 쓰지 않는다(체크리스트 1: 난수 순서를 밀지 않는다).
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
-import { calOf, dayOf } from '../core/time';
+import { dayOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
 import { CB } from '../combat/combat';
 import { epass, houses, indoor, inWalls, lodgeH, lordH } from '../map/map';
@@ -36,17 +36,17 @@ import { addBond } from '../units/relations';
 import { addHouseLog, ensureHouseFields } from '../village/farmEconomy';
 import { lordHouseForSale } from '../village/lodging';
 import { rumor } from '../village/rumor';
+import { companionNow } from './classmate';
 
 /** 살을 갉힌 밤이 이만큼 쌓이면 학자를 만난다 */
-export const SCHOLAR_AFTER_BITES = 3;
+export const SCHOLAR_AFTER_BITES = 1; // 2026-12-17 3번에서 당겼다
 export const SCHOLAR_NAME = '떠돌이 학자';
 export const SCHOLAR_HOUSE = '떠돌이 학자의 집';
 /** 사람 마음을 키우는 약 (세계관 62번). 한 병뿐이다 */
 export const MIND_POTION = 'mindPotion';
 /** 이름을 불렀다고 알린 뒤 원리를 듣기까지 걸리는 날 */
-export const SCHOLAR_EXPLAIN_AFTER = 7;
-/** 겨울(4달) 며칠부터 입단을 권하러 오나 (새해 직전), 하루 중 몇 시까지 찾다가 돌아가나 */
-export const INVITE_FROM = 25;
+export const SCHOLAR_EXPLAIN_AFTER = 1; // 이튿날 (2026-12-17 이레에서 당겼다)
+/** 입단을 권하러 와서 하루 중 몇 시까지 찾다가 돌아가나 */
 const INVITE_GIVE_UP = 20 * 60;
 
 export const scholarOf = (): Npc | undefined => G.npcs.find((n) => n.scholar);
@@ -137,9 +137,8 @@ export function scholarTurn(t: number) {
     if (!n) G.scholarStage = 0;
     else if (cheb(n, P) <= 1) meet(n);
   } else if (st === 6) {
-    // 10장: 새해 직전, 오른팔이 말을 하게 되면 학자가 찾아온다
-    const c = calOf(dayOf());
-    if ((P.arm.stage ?? 1) < 4 || c.month !== 4 || c.day < INVITE_FROM || t < 8 * 60 || t >= INVITE_GIVE_UP || pMonster()) return;
+    // 10장: 오른팔이 말을 하게 되면 학자가 찾아온다 (해가 바뀔 때까지 기다리지 않는다)
+    if ((P.arm.stage ?? 1) < 4 || t < 8 * 60 || t >= INVITE_GIVE_UP || pMonster()) return;
     const n = scholarOf();
     if (!n) return;
     n.plead = true;
@@ -257,11 +256,11 @@ function report(n: Npc) {
   addBond(n, 5);
   say('나레이션', '오른팔이 과자를 먹고 내 이름을 불렀다고 말한다. 학자의 손이 한동안 멈춘다.');
   say(n, '“이름을…… 벌써.”');
-  say(n, `“이레 뒤에 다시 와라. 내가 아는 걸 그때 말해 주지. 그동안 과자를 끊지 마라.”`);
-  log(`떠돌이 학자가 ${SCHOLAR_EXPLAIN_AFTER}일 뒤에 다시 오라고 했다.`);
+  say(n, `“내일 다시 와라. 내가 아는 걸 그때 말해 주지. 그동안 과자를 끊지 마라.”`);
+  log('떠돌이 학자가 내일 다시 오라고 했다.');
 }
 
-/** 이레 뒤: 약의 원리 (세계관 62번). 학자의 정체와 재질은 드러내지 않는다 */
+/** 이튿날: 약의 원리 (세계관 62번). 학자의 정체와 재질은 드러내지 않는다 */
 function explain(n: Npc) {
   G.scholarStage = 6;
   say(n, '“약은 그것의 힘을 누르는 게 아니다. 뒤틀린 몸 속에는 사람 마음이 티끌만큼 남아 있다. 약은 그 티끌을 깨운다.”');
@@ -317,6 +316,11 @@ function meet(n: Npc) {
       },
     },
   ], n);
+  const mate = companionNow();
+  if (mate) {
+    say(mate, `“숲의 왕… 나도 갈게. ${J(kid, '을', '를')} 되돌릴 수 있다면.”`);
+    say('나레이션', `${J(mate.name, '이', '가')} 따라오면 숲의 왕과 맞설 때 곁에 선다.`);
+  }
   log('숲의 왕의 핵을 구해 떠돌이 학자에게 가져가야 한다. (남서 구릉, 나무집 왼쪽 작은 바위산)');
 }
 
@@ -333,7 +337,7 @@ export function scholarObjective(): string | null {
   if (st === 4) return `오른팔이 내 이름을 불렀다. ${SCHOLAR_NAME}에게 알린다`;
   if (st === 5) {
     const left = SCHOLAR_EXPLAIN_AFTER - (dayOf() - G.scholarDay);
-    return left > 0 ? `떠돌이 학자가 이레 뒤에 오라고 했다 (${left}일 남음). 그동안 과자를 먹인다` : '떠돌이 학자에게 간다. 약의 원리를 듣기로 했다';
+    return left > 0 ? '떠돌이 학자가 내일 오라고 했다. 그동안 과자를 먹인다' : '떠돌이 학자에게 간다. 약의 원리를 듣기로 했다';
   }
   if (st === 3 && !P.arm.potion && countItem(P.inv, MIND_POTION) > 0) return '사람 마음을 키우는 약을 오른팔에게 먹여라 ([먹을 것])';
   if (st === 2 && countItem(P.inv, FOREST_KING_CORE) > 0) return `숲의 왕의 핵을 ${SCHOLAR_HOUSE}으로 가져가라`;

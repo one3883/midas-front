@@ -2,7 +2,8 @@
 //   메뉴: 변환, 이슬, 모습 바꾸기, 시간 흐르기, 소지품, 내 정보, 기록, 저장, 불러오기
 //   소지품: 가진 것을 아이콘 칸으로 (ui/bagPanel.ts)
 //   잡화점 진열대: 계산대에서 열린다 (ui/storePanel.ts)
-//   내 정보: 장비 칸(ui/gearPanel.ts) · 능력·몸·소지품·집·인연 (예전 "내 정보" 창의 내용)
+//   내 정보: 장비 칸(ui/gearPanel.ts) · 능력·몸·소지품·집 (예전 "내 정보" 창의 내용)
+//   인연: 이름을 아는 이웃을 초상화 카드로 (ui/socialPanel.ts)
 //   기록: 지나간 글 다시 읽기
 // 창이 떠 있는 동안에는 지도를 누를 수 없다.
 
@@ -20,7 +21,6 @@ import { BASE_H, BASE_W, ctx, zoomEnlarged, toggleZoom } from '../render/screen'
 import { loadGame, saveGame } from '../save';
 import { PARTS, lostParts } from '../units/body';
 import { family } from '../units/people';
-import { bondLabel } from '../units/relations';
 import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
 import { chronicleLines } from '../village/chronicle';
@@ -34,6 +34,8 @@ import { placePortraitOverlay, portraitOf } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { drawObjectivePanel, type ObjectiveView } from './objectivePanel';
 import { addHit } from './hits';
+import { type GrimTab, dimBehindPanel, drawGrimTabs } from './grimTabs';
+import { drawSocial, hideSocialPortraits } from './socialPanel';
 import { drawGearStrip } from './gearPanel';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
@@ -42,7 +44,7 @@ import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives' | 'dev', page: 0 };
+export const panel = { kind: null as null | 'menu' | 'stats' | 'social' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives' | 'dev', page: 0 };
 /** 개발자 보기 창의 제목과 글 (ui/devView.ts가 채운다. 개발 서버에서만 열린다) */
 const devView = { title: '', lines: [] as string[] };
 const objectiveView: ObjectiveView = { selection: null, listPage: 0, detailPage: 0 };
@@ -56,6 +58,12 @@ export function openMenu() {
 }
 export function openStats() {
   panel.kind = 'stats';
+  panel.page = 0;
+  playSfx('panel_open');
+}
+/** [인연] 창: 이름을 아는 이웃의 초상화 카드 (ui/socialPanel.ts) */
+export function openSocial() {
+  panel.kind = 'social';
   panel.page = 0;
   playSfx('panel_open');
   onCh6BondViewed();
@@ -105,6 +113,7 @@ export function closePanel() {
   if (panel.kind !== null || storeOpen() || recordOpen()) playSfx('panel_open');
   panel.kind = null;
   placePortraitOverlay('menu', null, 0, 0, 0, 0);
+  hideSocialPortraits();
   closeStore();
   closeLimbShop();
   closeRecord();
@@ -237,7 +246,6 @@ function statsLines(): string[] {
     .join(', ');
   const fam = family(P.home);
   const homeSum = P.home && !P.home.visitor ? houseEconomySummary(P.home) : null;
-  const met = G.npcs.filter((n) => n.met && n.home !== P.home).sort((a, b) => (b.bond || 0) - (a.bond || 0));
   const cbPc = CB?.pc;
   const cbTags = cbPc
     ? [
@@ -277,7 +285,6 @@ function statsLines(): string[] {
     ...(homeSum ? homeSum.lines.map((l) => `  ${l}`) : []),
     G.clues.includes('start') || (G.mystery && G.mystery.stage > 0) ? `[현자 살해 사건] ${clueText()}` : '',
     G.mystery?.foreignPlotClue ? '[외부 배후] 이웃 주 밀정이 등잔주 현자 암살 흉기를 댔다는 단서를 추적 중이다' : '',
-    `[인연] ${met.length ? met.map((n) => `${n.name}(${n.job}) ${bondLabel(n.bond)}`).join(', ') : '아직 아는 사람이 없다'}`,
   ];
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');
 }
@@ -289,8 +296,9 @@ export function openChronicle() {
   onCh6MindChronicle();
 }
 
-export function switchGrimTab(tab: 'bag' | 'stats' | 'log' | 'chronicle') {
+export function switchGrimTab(tab: GrimTab) {
   if (tab === 'stats') openStats();
+  else if (tab === 'social') openSocial();
   else if (tab === 'log') openLog();
   else if (tab === 'chronicle') openChronicle();
   else {
@@ -300,35 +308,14 @@ export function switchGrimTab(tab: 'bag' | 'stats' | 'log' | 'chronicle') {
 }
 
 /** 글 창 (내 정보, 기록): 쪽 넘김 버튼과 닫기 */
-function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: 'stats' | 'log' | 'chronicle', fromTop = false, header?: (x: number, y: number) => number) {
+function drawTextPanel(title: string, raw: string[], showPortrait = false, activeTab?: Exclude<GrimTab, 'social' | 'bag'>, fromTop = false, header?: (x: number, y: number) => number) {
   const x = 6;
   const y = activeTab ? 14 : 4;
   const W = BASE_W - 12;
   const H = activeTab ? BASE_H - 18 : BASE_H - 8;
   addHit('tp-bg', 0, 0, BASE_W, BASE_H, () => {});
 
-  if (activeTab) {
-    const tabs: { id: 'stats' | 'log' | 'bag' | 'chronicle'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' | 'iconScroll' }[] = [
-      { id: 'stats', label: '내 정보', icon: 'iconBody' },
-      { id: 'log', label: '기록', icon: 'iconBook' },
-      { id: 'chronicle', label: '연대기', icon: 'iconScroll' },
-      { id: 'bag', label: '소지품', icon: 'iconBag' },
-    ];
-    tabs.forEach((t, idx) => {
-      const tw = 50;
-      const tx = x + 12 + idx * (tw + 3);
-      const active = t.id === activeTab;
-      const ty = active ? y - 12 : y - 10;
-      if (!active) ctx.globalAlpha = 0.72;
-      nine('tabGrim', tx, ty, tw, 15);
-      sprite(t.icon, tx + 6, ty + 4);
-      clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
-        text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, active ? GOLD : INK);
-      });
-      ctx.globalAlpha = 1;
-      if (!active) addHit(`tp-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); switchGrimTab(t.id); });
-    });
-  }
+  if (activeTab) drawGrimTabs(x, y, activeTab, switchGrimTab);
 
   nine('grimPanel', x, y, W, H);
   const pSize = 36;
@@ -344,12 +331,26 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
   const textW = showPortrait ? W - 24 - pSize - 6 : W - 24;
   const bodyTop = y + 24 + (header ? header(x + 12, y + 24) + 2 : 0);
   const bodyBottom = y + H - 25;
-  const lines = raw.flatMap((l) => (l ? wrap(l, 9, textW) : ['']));
   const per = Math.max(1, Math.floor((bodyBottom - bodyTop) / lineH(9)));
+  // 쪽 나누기: 쪽 맨 위의 빈 줄은 버리고, [몸] 같은 머리말이 쪽 맨 아래에 홀로 남으면 다음 쪽으로 넘긴다
+  const lines: string[] = [];
+  for (const l of raw.flatMap((r) => (r ? wrap(r, 9, textW) : ['']))) {
+    const row = lines.length % per;
+    if (!l && row === 0) continue;
+    if (per > 2 && row === per - 1 && /^\[[^\]]+\]$/.test(l)) lines.push('');
+    lines.push(l);
+  }
   const pages = Math.max(1, Math.ceil(lines.length / per));
   if (panel.page < 0 || panel.page >= pages) panel.page = fromTop ? 0 : pages - 1; // 기록은 마지막 쪽부터, 연대기는 맨 앞(최근)부터
   clipRect(x + 8, bodyTop - 1, textW + 6, bodyBottom - bodyTop + 1, () => {
-    lines.slice(panel.page * per, panel.page * per + per).forEach((l, i) => text(l, x + 12, bodyTop + i * lineH(9), 9, INK));
+    lines.slice(panel.page * per, panel.page * per + per).forEach((l, i) => {
+      const ly = bodyTop + i * lineH(9);
+      // [몸]·[소지품] 같은 머리말은 금빛으로 갈라 보이게 한다
+      const head = /^\[[^\]]+\]/.exec(l)?.[0];
+      if (!head) return text(l, x + 12, ly, 9, INK);
+      text(head, x + 12, ly, 9, GOLD);
+      text(l.slice(head.length), x + 12 + textWidth(head, 9), ly, 9, INK);
+    });
   });
   const by = y + H - 22;
   const pageTxt = `${panel.page + 1}/${pages}`;
@@ -369,12 +370,16 @@ export function drawPanels() {
   if (storeOpen() || recordOpen() || limbShopOpen() || (panel.kind !== 'menu' && panel.kind !== 'stats')) {
     placePortraitOverlay('menu', null, 0, 0, 0, 0);
   }
+  if (storeOpen() || recordOpen() || limbShopOpen() || panel.kind !== 'social') hideSocialPortraits();
   if (limbShopOpen()) return drawLimbShop(); // 의수 구매 화면은 화면을 꽉 채운다
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
+  // 탭 달린 큰 창은 뒤 지도·HUD를 어둡게 덮어 글이 또렷하게 읽히게 한다
+  if (panel.kind === 'stats' || panel.kind === 'social' || panel.kind === 'log' || panel.kind === 'chronicle' || panel.kind === 'bag') dimBehindPanel();
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'objectives') drawObjectivePanel(objectiveView, closePanel);
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
+  else if (panel.kind === 'social') drawSocial(panel, () => (panel.kind = null), switchGrimTab);
   else if (panel.kind === 'stats') drawTextPanel('내 정보', statsLines(), true, 'stats', false, drawGearStrip);
   else if (panel.kind === 'log') {
     const lines = logFilter === 'rumor' ? logLines.filter((l) => l.kind === 'rumor') : logLines;

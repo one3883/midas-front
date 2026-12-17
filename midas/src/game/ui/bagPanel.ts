@@ -23,6 +23,7 @@ import { RECIPES, craft, missingIngredients, nearStation } from '../rules/recipe
 import { TOOL_TIERS, isTierTool, tieredName, toolTier } from '../rules/tools';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
+import { type GrimTab, drawGrimTabs } from './grimTabs';
 import { addHit, drag, setDropHandler } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
@@ -188,36 +189,15 @@ function entries(): Entry[] {
   return e.map((x) => ({ ...x, desc: describeItem(x.id) }));
 }
 
-export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log' | 'chronicle') => void) {
+export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   const x = 6;
   const y = 14;
   const W = BASE_W - 12;
   const H = BASE_H - 18;
   addHit('bag-bg', 0, 0, BASE_W, BASE_H, () => {});
 
-  // Grim 상단 탭 ([내 정보] · [기록] · [소지품])
-  if (onTab) {
-    const tabs: { id: 'stats' | 'log' | 'bag' | 'chronicle'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' | 'iconScroll' }[] = [
-      { id: 'stats', label: '내 정보', icon: 'iconBody' },
-      { id: 'log', label: '기록', icon: 'iconBook' },
-      { id: 'chronicle', label: '연대기', icon: 'iconScroll' },
-      { id: 'bag', label: '소지품', icon: 'iconBag' },
-    ];
-    tabs.forEach((t, idx) => {
-      const tw = 50;
-      const tx = x + 12 + idx * (tw + 3);
-      const active = t.id === 'bag';
-      const ty = active ? y - 12 : y - 10;
-      if (!active) ctx.globalAlpha = 0.72;
-      nine('tabGrim', tx, ty, tw, 15);
-      sprite(t.icon, tx + 6, ty + 4);
-      clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
-        text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, active ? GOLD : INK);
-      });
-      ctx.globalAlpha = 1;
-      if (!active) addHit(`bag-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
-    });
-  }
+  // Grim 상단 탭 ([내 정보] · [인연] · [기록] · [연대기] · [소지품])
+  if (onTab) drawGrimTabs(x, y, 'bag', onTab);
 
   nine('grimPanel', x, y, W, H);
   text('소지품', x + 12, y + 6, 11, GOLD);

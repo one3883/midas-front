@@ -950,14 +950,6 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     setTimeout(() => el.remove(), 1700);
   }
 
-  /** 기술 이름 띠 (화면 위 가운데) */
-  function banner(who: Side, name: string) {
-    const el = q('.bt-banner');
-    el.className = `bt-banner ${who}`;
-    el.innerHTML = `<span>${esc(name)}</span>`;
-    restart(el, 'show');
-  }
-
   function restart(el: HTMLElement, cls: string) {
     el.classList.remove(cls);
     void el.offsetWidth;
@@ -985,7 +977,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       case 'round':
         await endStrike();
         renderTop();
-        callout(`${e.n}라운드`, 'round');
+        // 라운드 바뀔 때 가운데 팝업은 띄우지 않는다 (위 .bt-round 숫자만 바뀐다, 2026-12-17 사용자 요청)
         await wait(250);
         break;
       case 'turn':
@@ -999,7 +991,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       case 'act':
         await endStrike();
         q('.bt-line').textContent = e.text;
-        banner(e.who, e.name);
+        // 기술 이름 띠(.bt-banner)는 띄우지 않는다. 위 한 줄(.bt-line)에 무엇을 했는지 나온다 (2026-12-17 사용자 요청)
         if (e.who === 'king') actingSlot = slotIn(e);
         if (e.strike) {
           striker = e.who;
