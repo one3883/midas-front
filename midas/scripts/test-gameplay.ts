@@ -13446,7 +13446,7 @@ function awaitWaitForMoveReset() {
 
   // ① 오늘 첫 말 걸기: 상대 이름과 맞는 조사로 제 일을 말하고, 그 몸싸움은 들은 일이 된다
   const said = memoryLine(speaker);
-  assert.ok(said?.includes(`${J(foe.name, '과', '와')} 주먹질`), `기억을 말해야 함: ${said}`);
+  assert.ok(said?.includes(`${J(foe.name, '과', '와')} 주먹다짐`), `기억을 말해야 함: ${said}`);
   assert.deepEqual(fight.playerHeard, { day: dayOf(), from: speaker.id }, '말한 일은 들은 일로 남아야 함');
 
   // ② 같은 날 다시 말을 걸면(인연이 이미 쌓였으면) 평소 말로 돌아간다
@@ -13458,7 +13458,7 @@ function awaitWaitForMoveReset() {
   const quiet = G.npcs.find((n) => n.home !== P.home && n !== speaker && n !== foe && n.job !== '아이' && n.job !== '학생')!;
   const withPlayer = addChronicle({ kind: 'brawl', text: '70 주인공과 몸싸움', who: [quiet.id], houses: [B.indexOf(quiet.home)], witnessed: false });
   quiet.thoughts = addThought([], { targetId: PLAYER_ID, kind: 'brawl', strength: -80, day: dayOf(), expires: dayOf() + 8, causeId: withPlayer.id });
-  assert.ok(memoryLine(quiet)?.includes('너와 주먹질'), '주인공에게 하는 말');
+  assert.ok(memoryLine(quiet)?.includes('너랑은 길게 할 말'), '주인공에게 하는 말');
   assert.equal(withPlayer.playerHeard, undefined);
 
   // ④ 상대가 비밀을 가진 사람이면 그 기억은 꺼내지 않는다 (체크리스트 4)
@@ -13536,7 +13536,7 @@ function awaitWaitForMoveReset() {
     G.mins = start + i * 1440;
     said = bandageLine(walker);
   }
-  assert.ok(said?.startsWith('[임시]'), `붕대 말: ${said}`);
+  assert.ok(!!said && /붕대|머리/.test(said), `붕대 말: ${said}`);
   assert.equal(bandageLine(walker), said, '같은 날에는 같은 말');
   G.mins = walker.bandageUntil!;
   assert.equal(hasBandage(walker, G.mins), false, '기한이 지나면 붕대가 풀린다');
@@ -13671,8 +13671,8 @@ function awaitWaitForMoveReset() {
   assert.equal(b.dramaState, undefined, '원한 없는 쪽은 비키지 않는다');
   assert.equal(cheb(a, b), 2, '한 칸 비켜선다');
   assert.ok(avoidingNow(a, b.id));
-  assert.equal(npcBubbleOf(a, G.mins)?.tag, '[임시] 비켜 감');
-  assert.ok(moodOf(a)?.word.includes('피한다'), `기분 카드: ${moodOf(a)?.word}`);
+  assert.equal(npcBubbleOf(a, G.mins)?.tag, '외면');
+  assert.ok(moodOf(a)?.word.includes('피해'), `기분 카드: ${moodOf(a)?.word}`);
   assert.ok(inspectNpc(a).join('\n').includes('마주치면 비켜 감'));
   // 30분이 지나면 풀린다
   G.mins += 31;
@@ -13721,7 +13721,7 @@ function awaitWaitForMoveReset() {
   assert.equal(shopShut(shop), true);
   assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h, shopShut)?.name, s.name);
   assert.equal(shopDoorLocked(shop.door[0], shop.door[1], 5, 5, h), undefined, '닫힌 날 판단을 넘기지 않으면 시간만 본다');
-  assert.ok(shutNote(shop).includes('몸이 상해'));
+  assert.ok(shutNote(shop).includes('몸을 다쳐'));
   // 한 사람이라도 나으면 다시 연다
   keepers[0].injuredUntil = undefined;
   assert.equal(shopShut(shop), false);
@@ -13882,7 +13882,7 @@ function awaitWaitForMoveReset() {
   assert.deepEqual(stories[0].entries.map((e) => e.id), [brawl.id, injury.id, revenge.id]);
   assert.equal(stories[0].ended, false);
   assert.equal(storyOf(lone), undefined);
-  assert.equal(storyTitle(stories[0]), `[임시] ${J(a.name, '과', '와')} ${b.name} 사이의 원한`);
+  assert.equal(storyTitle(stories[0]), `${J(a.name, '과', '와')} ${b.name} 사이의 원한`);
 
   // ② 화해로 끝나면 끝난 이야기다
   const peace = add('reconcile', 'reconcile', { actor: a.id, target: b.id, mediator: m.id }, revenge.id);
@@ -14072,7 +14072,7 @@ function awaitWaitForMoveReset() {
   if (a.home) { a.home.hunger = 0; a.home.noStone = false; }
   assert.ok(moodLine(a, G.mins).includes('가까운 사람을 잃어서'), moodLine(a, G.mins));
   delete P.bondTalk[a.id];
-  assert.ok(memoryLine(a)?.includes('식구를 잃은'), memoryLine(a));
+  assert.ok(memoryLine(a)?.includes('가까운 사람을 잃고'), memoryLine(a));
   // ③ 출처: 식구가 죽으면 남은 식구에게 슬픔이 남는다
   const kin = G.npcs.filter((n) => n.home === b.home && n !== b);
   if (kin.length) {

@@ -50,7 +50,7 @@ import { lockedShopDoor } from '../rules/shops';
 import { refusesPlayerTrade, shopShut } from '../village/shopClosure';
 
 /** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
-const TRADE_REFUSE = ['[임시] 너한테는 안 판다.', '[임시] 딴 데 가서 알아봐.', '[임시] 네 돈은 안 받아.'];
+const TRADE_REFUSE = ['너한테 팔 물건은 없어.', '딴 데 가서 알아봐.', '네 돈은 안 받아.'];
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';

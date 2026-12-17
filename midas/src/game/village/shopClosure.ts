@@ -42,5 +42,5 @@ export function refusesPlayerTrade(n: Npc): boolean {
 /** 닫힌 까닭을 주인공이 볼 수 있는 말로 (문 쪽지). 다친 사람이 있으면 다쳐서, 아니면 그냥 쉰다 */
 export function shutNote(b: Building): string {
   const hurt = keepersOf(b).some((n) => n.injuredUntil !== undefined && G.mins < n.injuredUntil);
-  return hurt ? '[임시] 문에 쪽지가 붙어 있다: 몸이 상해 며칠 쉽니다.' : '[임시] 문에 쪽지가 붙어 있다: 오늘은 쉽니다.';
+  return hurt ? '문에 쪽지가 붙어 있다: 몸을 다쳐 며칠 문을 닫습니다.' : '문에 쪽지가 붙어 있다: 오늘은 문을 열지 않습니다.';
 }

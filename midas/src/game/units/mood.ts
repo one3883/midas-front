@@ -30,7 +30,7 @@ const DRAMA_MOOD: Record<DramaKind, { word: string; why: (o: string) => string }
   sided: { word: '놀랐다', why: (o) => `${o} 편을 들고 나서서` },
   apology: { word: '쭈뼛거린다', why: (o) => `${o}에게 사과하는 중이라` },
   reconcile: { word: '홀가분하다', why: (o) => `${J(o, '과', '와')} 화해해서` },
-  avoid: { word: '[임시] 피한다', why: (o) => fill('[임시] {o:을/를} 마주치기 싫어서', { o }) },
+  avoid: { word: '피해 다닌다', why: (o) => fill('{o:을/를} 마주치기 싫어서', { o }) },
 };
 
 const nameOf = (id: number) => (id === PLAYER_ID ? P.name : G.npcs.find((m) => m.id === id)?.name ?? '누군가');
@@ -47,14 +47,14 @@ const THOUGHT_MOOD: Record<ThoughtKind, readonly [word: string, named: string, a
   remorse: ['마음에 걸린다', '{name}에게 진 빚이 걸려서', '지나간 잘못이 걸려서'],
   apologyRejected: ['씁쓸하다', '{name}이 사과를 뿌리쳐서', '내민 사과를 거절당해서'],
   helped: ['고마워한다', '{name}에게 신세를 져서', '큰 도움을 받아서'],
-  robbed: ['[임시] 분을 삭이지 못한다', '[임시] {name}에게 털려서', '[임시] 도둑을 맞아서'],
-  refused: ['[임시] 서운하다', '[임시] 굶던 날 {name}에게 거절당해서', '[임시] 굶던 날 도움을 청했다 거절당해서'],
+  robbed: ['분을 못 삭인다', '{name}에게 털려서', '도둑을 맞아서'],
+  refused: ['서운하다', '굶던 날 {name}에게 외면당해서', '굶던 날 도움을 청했다가 거절당해서'],
   // 상대 없는 기억 (named는 쓰지 않는다)
-  hunger: ['[임시] 기운이 없다', '', '[임시] 며칠 끼니를 걸러서'],
-  grief: ['[임시] 슬픔에 잠겼다', '', '[임시] 가까운 사람을 잃어서'],
-  cold: ['[임시] 몸이 시리다', '', '[임시] 냉골에서 밤을 나서'],
-  festive: ['[임시] 들떠 있다', '', '[임시] 잔치에서 상을 받아서'],
-  shaken: ['[임시] 섬뜩해한다', '', '[임시] 끔찍한 것을 보아서'],
+  hunger: ['기운이 없다', '', '며칠째 끼니를 걸러서'],
+  grief: ['슬픔에 잠겼다', '', '가까운 사람을 잃어서'],
+  cold: ['몸이 시리다', '', '보온석 없이 밤을 나서'],
+  festive: ['들떠 있다', '', '잔치에서 상을 타서'],
+  shaken: ['섬뜩해한다', '', '끔찍한 것을 보아서'],
 };
 
 const publicParticipants = (entry: ChronicleEntry) => entry.who.every((id) => !privateParticipant(id));
@@ -126,7 +126,7 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   if (n.home && n.home.hunger > 0) return { word: '굶주렸다', why: '집에 먹을 것이 떨어져서' };
   if (n.home?.noStone) return { word: '걱정한다', why: '오늘 밤 보온석이 없어서' };
   // 우울은 감정이 아니라 긴 층(트라우마)이 높은 상태다: 울적하다 → 우울하다 → 무너져 있다 (감정 넓히기 2차)
-  if ((n.trauma ?? 0) >= 50) return { word: '[임시] 우울하다', why: griefText(n) ?? undefined };
+  if ((n.trauma ?? 0) >= 50) return { word: '마음이 가라앉아 있다', why: griefText(n) ?? undefined };
   if ((n.trauma ?? 0) >= 35) return { word: '울적하다', why: griefText(n) ?? undefined };
   // 5) 좋은 기분
   if (n.life?.romance.stage === '연인') {
@@ -136,7 +136,7 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   if (n.key === 'tavern') return { word: '흥겹다', why: '여관에서 한잔해서' };
   if (n.key === 'sleep' || n.key === 'cvs' || n.key === 'fight' || n.chaseP) return null;
   // 겪은 일이 더 할 말이 많으므로 먼저 보이고, 없으면 붕대만 보인다
-  return thoughtMood(n, Math.floor(nowMins / 1440)) ?? (hasBandage(n, nowMins) ? { word: '[임시] 붕대를 감고 다닌다' } : null);
+  return thoughtMood(n, Math.floor(nowMins / 1440)) ?? (hasBandage(n, nowMins) ? { word: '붕대를 감고 다닌다' } : null);
 }
 
 /** 카드에 쓰는 한 줄: "언짢다 · ○○와 말다툼한 뒤라" */
