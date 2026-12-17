@@ -691,21 +691,10 @@ function memberState(fighter: FighterProfile, name: string, stamina: number, sta
   };
 }
 
-/** 닿는 동료가 있을 때 적 부위 체력에 더하는 비율 (docs/combat.md 8장 "4단계 균형") */
-export const PARTY_HP = 0.65;
-/** 적 체력 보정에 반영하는 닿는 동료 수 상한 (동료가 더 늘어도 적이 더 단단해지지 않아 늘수록 쉬워진다) */
-export const PARTY_HP_MAX_EXTRA = 1;
-/** 우리 편이 적보다 많을 때 적이 한 번 더 움직이나 */
+/** 우리 편이 늘 때 적 부위 체력에 더하는 비율 (2026-12-17 결정: 적 기본 능력치를 올려 0으로 끈다) */
+export const PARTY_HP = 0;
+/** 우리 편이 적보다 많을 때 적이 한 번 더 움직이나 (끔) */
 export const PARTY_TEMPO = false;
-
-const RANGED_ALLY_SKILLS: readonly HeroActId[] = ['bow', 'wand', 'frost', 'bracelet'];
-
-/** 이 동료가 자기 자리(rank 1=2번 칸, 2·3=3·4번 칸)에서 적을 칠 수 있는가 (닿지 않는 뒤 칸 동료는 적 체력을 올리지 않는다) */
-function mateCanReach(f: FighterProfile, skills: readonly HeroActId[], rank: number): boolean {
-  if (skills.some((id) => RANGED_ALLY_SKILLS.includes(id))) return true;
-  if (rank === 1) return (f.reach ?? 0) >= 1 || skills.includes('spear');
-  return false;
-}
 
 /** 이 싸움꾼이 지금 노린 적(b.target)을 잘 잡는다면 보너스(명중·피해)를 돌려준다 */
 export function favoredBonus(b: Battle, w: Who = actor(b)) {
@@ -801,17 +790,11 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     });
   }
   b.tempo = mates0(b) > 0 && (opts.partyTempo ?? PARTY_TEMPO);
-  // 닿는 동료가 있을 때만 적 부위 체력을 올리고 상한(PARTY_HP_MAX_EXTRA)을 둔다:
-  // 닿지 않는 3·4번 칸 동료는 체력을 올리지 않고, 동료가 더 늘어도 상한에 걸려 늘수록 같거나 쉬워진다 (docs/combat.md 8장)
-  let effectiveMates = 0;
-  if (b.ally && b.allyFighter && mateCanReach(b.allyFighter, b.allySkills, 1)) effectiveMates++;
-  b.more.forEach((m, i) => {
-    if (mateCanReach(m.fighter, m.skills, i + 2)) effectiveMates++;
-  });
-  const scaleCount = Math.min(PARTY_HP_MAX_EXTRA, effectiveMates);
+  // PARTY_HP가 0이 아닐 때만(시험 옵션 partyHp 등) 적 체력을 늘린다. 기본은 0이라 동료를 데려가도 적이 세지지 않는다
+  const outnumber = Math.max(0, presentOf(b).length - b.pack.length);
   const hpBonus = opts.partyHp ?? PARTY_HP;
-  if (scaleCount > 0 && hpBonus > 0) {
-    const grow = 1 + hpBonus * scaleCount;
+  if (outnumber > 0 && hpBonus > 0) {
+    const grow = 1 + hpBonus * outnumber;
     for (const { king } of b.pack) {
       for (const key of PART_KEYS) {
         const p = king.parts[key];
@@ -1596,7 +1579,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       return;
     case 'flee': {
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} ${b.foe.texts.fleeRun}`, strike: false });
-      const chance = 60 - (h.resolve === 'shaken' ? 15 : 0) - (h.stamina <= 0 ? 20 : 0);
+      const chance = 78 - (h.resolve === 'shaken' ? 15 : 0) - (h.stamina <= 0 ? 20 : 0);
       if (pct(b, chance)) {
         finish(b, 'fled', b.foe.texts.fled);
         return;
@@ -2217,8 +2200,8 @@ function kingTurn(b: Battle) {
     case 'bolt': {
       k.charges--;
       emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 지팡이를 겨눈다. 번개가 뻗어 온다.`, strike: true });
-      // 번개는 거리를 가리지 않고 잘 맞는다 (지팡이는 유물이라 쏘는 사람은 빛나지 않는다)
-      kingStrike(b, m, TIERS.heavy.dmg, 10);
+      // 번개는 거리를 가리지 않지만 멀리 도망치는 상대는 맞히기 어렵다 (지팡이는 유물이라 쏘는 사람은 빛나지 않는다)
+      kingStrike(b, m, TIERS.basic.dmg, b.dist === 2 ? -20 : 5);
       if (!b.over) call(b, k.charges > 0 ? `지팡이에 번개 ${k.charges}번 남음` : '지팡이의 번개가 다했다 — 이제 단검뿐', k.charges > 0 ? 'bad' : 'good');
       break;
     }
@@ -2256,9 +2239,9 @@ function kingTurn(b: Battle) {
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'dogLunge': {
-      // 뒤 칸에서도 앞사람 틈으로 뛰어든다 (대열은 그대로). 동료가 있으면 둘 중 하나를 문다
+      // 뒤 칸에서도 앞사람 틈으로 뛰어든다 (대열은 그대로). 동료가 있으면 3번 칸까지 노린다
       emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '들개가 빈틈으로 뛰어들어 문다.'), strike: true });
-      const w = pickMember(b, [2, 1]);
+      const w = pickMember(b, [2, 1, 1]);
       kingStrike(b, m, TIERS.status.dmg, -5, undefined, w);
       break;
     }
@@ -2268,7 +2251,12 @@ function kingTurn(b: Battle) {
       return;
     case 'claw':
       emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '곰이 앞발로 후려친다.'), strike: true });
-      kingStrike(b, m, TIERS.basic.dmg, 0);
+      {
+        // 큰 앞발을 옆으로 크게 후려쳐 1번 칸과 2번 칸을 함께 친다 (혼자일 때는 1번 칸만)
+        const back = upLine(b)[1];
+        kingStrike(b, m, TIERS.basic.dmg, 0, undefined, frontOf(b));
+        if (!b.over && back && upLine(b).length >= 2 && upOf(b, back)) kingStrike(b, m, TIERS.basic.dmg, 0, undefined, back);
+      }
       break;
     case 'charge': {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 땅을 박차고 들이받는다.`, strike: true });
@@ -2442,7 +2430,7 @@ function kingStrikePart(b: Battle, m: KingMove, [lo, hi]: [number, number], accB
     return null;
   }
   const part = heroPartFor(b, m);
-  let dmg = rint(b, lo, hi) + (k.enraged > 0 ? 3 : 0);
+  let dmg = rint(b, lo, hi) + (b.foe.stats.dmg ?? 0) + (k.enraged > 0 ? 3 : 0);
   const crit = pct(b, b.foe.stats.crit);
   if (crit) dmg = Math.round(dmg * 1.5);
   const hardenGuard = w === 'hero' && b.harden && b.harden.blocks > 0 ? b.harden : undefined;

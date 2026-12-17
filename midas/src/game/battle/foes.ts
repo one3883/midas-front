@@ -89,7 +89,7 @@ export interface FoeProfile {
   name: string;
   /** 판 아래 이름 밑줄 (재질·종류) */
   sub: string;
-  stats: { speed: number; acc: number; dodge: number; crit: number };
+  stats: { speed: number; acc: number; dodge: number; crit: number; dmg?: number };
   parts: Record<PartKey, [name: string, max: number, armor: number]>;
   /** 허기가 쌓여 지치고, 지치면 먹이로 달랠 수 있다 */
   hungry: boolean;
@@ -123,8 +123,8 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     id: 'forestKing',
     name: '숲의 왕',
     sub: '이끼 낀 돌 · 뒤틀린 자',
-    stats: { speed: 2, acc: 75, dodge: 5, crit: 6 },
-    parts: { head: ['나무 관', 8, 1], torso: ['몸통', 20, 2], larm: ['왼팔', 10, 1], rarm: ['오른팔', 8, 1], legs: ['다리', 12, 2] },
+    stats: { speed: 2, acc: 80, dodge: 5, crit: 10, dmg: 1 },
+    parts: { head: ['나무 관', 12, 1], torso: ['몸통', 29, 2], larm: ['왼팔', 14, 1], rarm: ['오른팔', 12, 1], legs: ['다리', 16, 2] },
     hungry: true,
     phase2: true,
     surrenders: false,
@@ -134,10 +134,10 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
       if (dist === 0) {
         if (ok('smash')) o.push(['smash', 5]);
         if (ok('sweep')) o.push(['sweep', 3]);
-        if (ok('quake')) o.push(['quake', 2]);
+        if (ok('quake')) o.push(['quake', 3]);
       } else {
         if (ok('roots')) o.push(['roots', 4]);
-        if (ok('quake')) o.push(['quake', 2]);
+        if (ok('quake')) o.push(['quake', 3]);
         o.push(['approach', ok('quake') ? 2 : 3]);
       }
       if (ok('moss') && hurt && last !== 'moss') o.push(['moss', 2]);
@@ -173,8 +173,8 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     id: 'bear',
     name: '곰',
     sub: '갈색 곰 · 짐승',
-    stats: { speed: 5, acc: 80, dodge: 6, crit: 8 },
-    parts: { head: ['머리', 10, 0], torso: ['몸통', 22, 1], larm: ['왼 앞발', 9, 1], rarm: ['오른 앞발', 9, 1], legs: ['뒷다리', 12, 1] },
+    stats: { speed: 5, acc: 84, dodge: 6, crit: 12, dmg: 1 },
+    parts: { head: ['머리', 14, 0], torso: ['몸통', 36, 2], larm: ['왼 앞발', 13, 1], rarm: ['오른 앞발', 13, 1], legs: ['뒷다리', 16, 1] },
     hungry: true,
     phase2: true,
     surrenders: false,
@@ -189,7 +189,7 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
         if (ok('charge')) o.push(['charge', 4]);
         o.push(['approach', ok('charge') ? 2 : 4]);
       }
-      if (last !== 'roar') o.push(['roar', 1]);
+      if (last !== 'roar') o.push(['roar', 2]);
       return o;
     },
     texts: {
@@ -222,8 +222,8 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     id: 'bandit',
     name: '도적',
     sub: '길목의 도적 · 사람',
-    stats: { speed: 6, acc: 76, dodge: 15, crit: 8 },
-    parts: { head: ['머리', 7, 0], torso: ['몸통', 16, 0], larm: ['왼팔', 7, 0], rarm: ['오른팔', 7, 0], legs: ['다리', 8, 0] },
+    stats: { speed: 6, acc: 84, dodge: 20, crit: 12, dmg: 1 },
+    parts: { head: ['머리', 10, 0], torso: ['몸통', 25, 0], larm: ['왼팔', 10, 0], rarm: ['오른팔', 10, 0], legs: ['다리', 12, 0] },
     hungry: false,
     phase2: false,
     quick: true,
@@ -276,8 +276,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     id: 'wandBandit',
     name: '지팡이 도적',
     sub: '번개 지팡이 · 도적 우두머리',
-    stats: { speed: 6, acc: 78, dodge: 14, crit: 8 },
-    parts: { head: ['머리', 7, 0], torso: ['몸통', 16, 0], larm: ['왼팔', 7, 0], rarm: ['지팡이 든 팔', 7, 0], legs: ['다리', 8, 0] },
+    stats: { speed: 6, acc: 84, dodge: 18, crit: 12, dmg: 1 },
+    parts: { head: ['머리', 10, 0], torso: ['몸통', 26, 1], larm: ['왼팔', 10, 0], rarm: ['지팡이 든 팔', 10, 0], legs: ['다리', 12, 0] },
     hungry: false,
     phase2: false,
     quick: true,
@@ -295,7 +295,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
         if (!ok('bolt') && ok('feint')) o.push(['feint', 2]);
       } else {
         if (ok('bolt')) o.push(['bolt', 5]);
-        o.push(['approach', ok('bolt') ? 1 : 4]);
+        if (dist === 1 || !ok('bolt')) o.push(['approach', ok('bolt') ? 1 : 2]);
+        if (dist === 2 && !ok('bolt')) o.push(['rest', 2]);
       }
       return o.filter(([, w]) => w > 0);
     },
@@ -330,8 +331,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     id: 'snake',
     name: '독사',
     sub: '풀숲의 독사 · 짐승',
-    stats: { speed: 8, acc: 82, dodge: 25, crit: 6 },
-    parts: { head: ['머리', 4, 0], torso: ['몸통', 10, 0], larm: ['목', 5, 0], rarm: ['독니', 4, 0], legs: ['꼬리', 6, 0] },
+    stats: { speed: 8, acc: 88, dodge: 28, crit: 10, dmg: 1 },
+    parts: { head: ['머리', 7, 0], torso: ['몸통', 18, 0], larm: ['목', 8, 0], rarm: ['독니', 7, 0], legs: ['꼬리', 10, 0] },
     hungry: false,
     phase2: false,
     quick: true,
@@ -339,14 +340,15 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     needs: { fangs: ['rarm', 'larm'] }, // 목이 꺾이면 머리를 치켜들어 물지 못한다
     dizzyHead: true,
     scare: 'small',
-    options: (dist, ok, hurt, last) => {
+    options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
         if (ok('fangs')) o.push(['fangs', 4]);
         if (ok('coil')) o.push(['coil', 2]);
       } else {
-        o.push(['approach', 3]);
-        if (last !== 'slither') o.push(['slither', 2]);
+        // 멀리(dist === 2) 물러나면 풀숲에 똬리를 틀어 쫓아오지 않는다(혼자 도망칠 틈)
+        if (dist === 1) o.push(['approach', 1]);
+        o.push(['slither', 3]);
       }
       if (hurt && ok('runoff')) o.push(['runoff', 1]);
       if (!o.length) o.push(['slither', 1]);
@@ -383,8 +385,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     id: 'moose',
     name: '큰사슴',
     sub: '숲의 큰사슴 · 짐승',
-    stats: { speed: 5, acc: 74, dodge: 8, crit: 6 },
-    parts: { head: ['뿔', 8, 1], torso: ['몸통', 20, 0], larm: ['왼 앞다리', 8, 0], rarm: ['오른 앞다리', 8, 0], legs: ['뒷다리', 12, 0] },
+    stats: { speed: 5, acc: 84, dodge: 12, crit: 10, dmg: 2 },
+    parts: { head: ['뿔', 13, 1], torso: ['몸통', 36, 1], larm: ['왼 앞다리', 13, 0], rarm: ['오른 앞다리', 13, 0], legs: ['뒷다리', 18, 0] },
     hungry: false,
     phase2: false,
     surrenders: false,
@@ -433,8 +435,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     id: 'dog',
     name: '들개',
     sub: '황무지 들개 · 짐승',
-    stats: { speed: 8, acc: 80, dodge: 22, crit: 8 },
-    parts: { head: ['머리', 6, 0], torso: ['몸통', 12, 0], larm: ['왼 앞다리', 5, 0], rarm: ['오른 앞다리', 5, 0], legs: ['뒷다리', 6, 0] },
+    stats: { speed: 8, acc: 84, dodge: 25, crit: 10 },
+    parts: { head: ['머리', 8, 0], torso: ['몸통', 17, 0], larm: ['왼 앞다리', 7, 0], rarm: ['오른 앞다리', 7, 0], legs: ['뒷다리', 8, 0] },
     hungry: true,
     phase2: false,
     surrenders: false,
@@ -443,8 +445,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     options: (dist, ok, hurt, last) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
-        if (ok('dogBite')) o.push(['dogBite', 5]);
-        if (ok('dogLunge') && last !== 'dogLunge') o.push(['dogLunge', 1]);
+        if (ok('dogBite')) o.push(['dogBite', 3]);
+        if (ok('dogLunge') && last !== 'dogLunge') o.push(['dogLunge', 3]);
       } else {
         // 뒤 칸에서도 앞사람 틈으로 뛰어든다
         if (ok('dogLunge')) o.push(['dogLunge', dist === 1 ? 3 : 2]);
@@ -490,8 +492,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     id: 'shark',
     name: '상어',
     sub: '물속 상어 · 짐승',
-    stats: { speed: 7, acc: 80, dodge: 18, crit: 8 },
-    parts: { head: ['머리', 6, 1], torso: ['몸통', 14, 1], larm: ['왼 지느러미', 5, 0], rarm: ['오른 지느러미', 5, 0], legs: ['꼬리', 7, 0] },
+    stats: { speed: 7, acc: 87, dodge: 22, crit: 12, dmg: 2 },
+    parts: { head: ['머리', 11, 1], torso: ['몸통', 28, 2], larm: ['왼 지느러미', 9, 0], rarm: ['오른 지느러미', 9, 0], legs: ['꼬리', 12, 0] },
     hungry: true,
     phase2: false,
     surrenders: false,
@@ -542,8 +544,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     id: 'kraken',
     name: '큰문어',
     sub: '물속 큰문어 · 짐승',
-    stats: { speed: 4, acc: 75, dodge: 5, crit: 5 },
-    parts: { head: ['머리', 8, 1], torso: ['몸통', 24, 2], larm: ['왼쪽 다리들', 9, 0], rarm: ['오른쪽 다리들', 9, 0], legs: ['빨판 다리', 10, 0] },
+    stats: { speed: 4, acc: 85, dodge: 10, crit: 10, dmg: 2 },
+    parts: { head: ['머리', 14, 1], torso: ['몸통', 44, 2], larm: ['왼쪽 다리들', 15, 1], rarm: ['오른쪽 다리들', 15, 1], legs: ['빨판 다리', 16, 1] },
     hungry: false,
     phase2: true,
     surrenders: false,
@@ -591,8 +593,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     id: 'tentacle',
     name: '큰문어 다리',
     sub: '큰문어의 다리 · 짐승',
-    stats: { speed: 6, acc: 78, dodge: 10, crit: 5 },
-    parts: { head: ['다리 끝', 3, 0], torso: ['다리', 8, 1], larm: ['왼쪽 빨판', 4, 0], rarm: ['오른쪽 빨판', 4, 0], legs: ['밑동', 4, 0] },
+    stats: { speed: 6, acc: 88, dodge: 16, crit: 14, dmg: 3 },
+    parts: { head: ['다리 끝', 9, 0], torso: ['다리', 44, 2], larm: ['왼쪽 빨판', 10, 0], rarm: ['오른쪽 빨판', 10, 0], legs: ['밑동', 11, 0] },
     hungry: false,
     phase2: false,
     surrenders: false,
@@ -601,8 +603,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     options: (dist, ok) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
-        if (ok('coil')) o.push(['coil', 3]);
-        if (ok('sweep')) o.push(['sweep', 2]);
+        if (ok('coil')) o.push(['coil', 2]);
+        if (ok('sweep')) o.push(['sweep', 4]);
       } else o.push(['approach', 2]);
       if (!o.length) o.push(['approach', 1]);
       return o;
@@ -639,8 +641,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     id: 'frogfolk',
     name: '개구리 짐승',
     sub: '물속 개구리 짐승 · 짐승',
-    stats: { speed: 7, acc: 76, dodge: 20, crit: 6 },
-    parts: { head: ['머리', 4, 0], torso: ['몸통', 9, 0], larm: ['왼 앞다리', 3, 0], rarm: ['오른 앞다리', 3, 0], legs: ['뒷다리', 5, 0] },
+    stats: { speed: 7, acc: 88, dodge: 24, crit: 10, dmg: 2 },
+    parts: { head: ['머리', 9, 0], torso: ['몸통', 26, 1], larm: ['왼 앞다리', 8, 0], rarm: ['오른 앞다리', 8, 0], legs: ['뒷다리', 11, 0] },
     hungry: true,
     phase2: false,
     surrenders: false,
@@ -696,8 +698,8 @@ const WILD_FOES: Record<'sixleg' | 'fox', FoeProfile> = {
     id: 'sixleg',
     name: '여섯다리 짐승',
     sub: '버려진 여섯다리 짐승 · 짐승',
-    stats: { speed: 5, acc: 76, dodge: 8, crit: 6 },
-    parts: { head: ['머리', 6, 1], torso: ['등딱지', 16, 2], larm: ['왼쪽 다리들', 6, 1], rarm: ['오른쪽 다리들', 6, 1], legs: ['뒷다리', 7, 1] },
+    stats: { speed: 5, acc: 84, dodge: 12, crit: 10, dmg: 1 },
+    parts: { head: ['머리', 9, 1], torso: ['등딱지', 27, 2], larm: ['왼쪽 다리들', 9, 1], rarm: ['오른쪽 다리들', 9, 1], legs: ['뒷다리', 11, 1] },
     hungry: true,
     phase2: false,
     surrenders: false,
@@ -748,8 +750,8 @@ const WILD_FOES: Record<'sixleg' | 'fox', FoeProfile> = {
     id: 'fox',
     name: '여우',
     sub: '덤불의 여우 · 짐승',
-    stats: { speed: 9, acc: 78, dodge: 30, crit: 6 },
-    parts: { head: ['머리', 3, 0], torso: ['몸통', 6, 0], larm: ['왼 앞다리', 2, 0], rarm: ['오른 앞다리', 2, 0], legs: ['뒷다리', 3, 0] },
+    stats: { speed: 9, acc: 86, dodge: 30, crit: 10, dmg: 1 },
+    parts: { head: ['머리', 5, 0], torso: ['몸통', 11, 0], larm: ['왼 앞다리', 4, 0], rarm: ['오른 앞다리', 4, 0], legs: ['뒷다리', 6, 0] },
     hungry: true,
     phase2: false,
     quick: true,
@@ -830,11 +832,11 @@ export function twistedFoe(mat = '화강암', part?: string, named = false): Foe
   const family = shot ? 'ranged' : hard ? 'hard' : 'soft';
   const source = TWISTED_PARTS.get(part ?? '') ?? (shot ? 'larm' : 'rarm');
   const parts: FoeProfile['parts'] = {
-    head: ['머리', 9, hard ? 1 : 0],
-    torso: ['몸통', hard ? 31 : shot ? 28 : 25, hard ? 4 : shot ? 2 : 0],
-    larm: ['왼팔', 9, hard ? 1 : 0],
-    rarm: ['오른팔', 9, hard ? 1 : 0],
-    legs: ['다리', 11, hard ? 1 : 0],
+    head: ['머리', 13, hard ? 1 : 0],
+    torso: ['몸통', hard ? 46 : shot ? 35 : 33, hard ? 4 : shot ? 2 : 0],
+    larm: ['왼팔', 13, hard ? 1 : 0],
+    rarm: ['오른팔', 13, hard ? 1 : 0],
+    legs: ['다리', 15, hard ? 1 : 0],
   };
   if (part && TWISTED_PARTS.has(part)) {
     if (source !== 'torso') parts[source][0] = `${mat} ${parts[source][0]}`;
@@ -843,8 +845,8 @@ export function twistedFoe(mat = '화강암', part?: string, named = false): Foe
   }
   return {
     id: 'twisted', name: '뒤틀린 자', sub: `${mat} · 뒤틀린 자`,
-    stats: hard ? { speed: 2, acc: 79, dodge: 5, crit: 7 }
-      : shot ? { speed: 5, acc: 83, dodge: 12, crit: 7 } : { speed: 6, acc: 81, dodge: 9, crit: 6 },
+    stats: hard ? { speed: 2, acc: 86, dodge: 5, crit: 11, dmg: 2 }
+      : shot ? { speed: 5, acc: 85, dodge: 12, crit: 10, dmg: 1 } : { speed: 6, acc: 85, dodge: 10, crit: 10, dmg: 1 },
     parts, hungry: true, phase2: true, surrenders: false,
     twisted: { family, source, shot, named },
     // 팔에서 뒤틀렸으면 후려치기는 반대쪽 팔로 한다 (시작 부위 팔은 갑옷 내리치기·쏘기를 맡는다).

@@ -4,7 +4,7 @@ import { twistedArtKey } from '../src/game/battle/twistedArt';
 import { createHash } from 'node:crypto';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
 import { canDo as foeCanDo, kingTell as battleTell, lineOf as battleLine, foeDist as battleFoeDist, frontOf as battleFront, rankOf as battleRank, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
-import { ARM, ARM_SKILLS, PARTY_HP, PARTY_HP_MAX_EXTRA, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, favoredBonus, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
+import { ARM, ARM_SKILLS, PARTY_HP, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, favoredBonus, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
 import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
@@ -9515,12 +9515,13 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(r1.outcome, r2.outcome);
   assert.deepEqual(r1.b.log, r2.b.log, '같은 시드는 같은 기록');
 
-  // 싸움꾼 선택을 넣기 전의 기록과 기력별 자동 플레이 결과
+  // 싸움꾼 선택을 넣기 전의 기록과 기력별 자동 플레이 결과.
+  // 2026-12-17 대치 적 강화·균형 다듬기(combat.md 8장 "4단계 균형"): 혼자서는 잡기 힘들고 동료가 있어야 잡게 올렸다(세계 난수 불변)
   const legacy = [
-    [tellPolicy, '1ec9e61987b60c14b5d801be69b6ce3af7386131f7566fae43d9be32d2bd22e3', [[579, 0, 0, 0, 421], [490, 0, 0, 0, 510]]],
-    [breakerPolicy, 'afa21d76ebcd10c39a430d9f8bec30fab9d9b023641fbe0e8b58483ace7c0187', [[728, 0, 0, 0, 272], [528, 0, 0, 0, 472]]],
-    [calmPolicy, 'e644eadb47580e2e374dc2df63a10350c5ba7ca2dad812aa85f508df75b751ce', [[0, 0, 931, 0, 69], [0, 0, 932, 0, 68]]],
-    [battleRandom, '6701a67c6e4a1b339afe1e70d5004e77e45060c73fabfb41ea6bb272331c5723', [[3, 0, 51, 87, 859], [2, 0, 50, 85, 863]]],
+    [tellPolicy, 'fc17881aa1ef8a433f8f19bf4b5602a28c8553b31ffd5b5df96318374976d659', [[175, 0, 0, 0, 825], [108, 0, 0, 0, 892]]],
+    [breakerPolicy, '002bbc5c61ccdf901b9ba53becf2266e9f5a17b7a5da32fc0d19d668455dfb54', [[156, 0, 0, 0, 844], [51, 0, 0, 0, 949]]],
+    [calmPolicy, '161fcef5afb5f0a1a7955774e651129135308597c639977cdd438d315f524836', [[0, 0, 913, 0, 87], [0, 0, 915, 0, 85]]],
+    [battleRandom, '1ba802145f2addcb5a5f7df80b5b8db8b324ec399986bc3a57ee204321c2ad41', [[0, 0, 59, 74, 867], [0, 0, 57, 74, 869]]],
   ] as const;
   for (const [policy, digest, counts] of legacy) {
     const logs = [3, 77, 412, 1000].map((seed) => battlePlayOut(seed, policy).b.log);
@@ -9586,9 +9587,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const tells = winRates(tellPolicy, N, { stamina: 70 });
   const rnd = winRates(battleRandom, N, { stamina: 70 });
   const calm = winRates(calmPolicy, N, { stamina: 70 });
-  assert.ok(breakRested.count.win / N >= 0.6, `부위 부수기 승률 ${breakRested.count.win / N}`);
-  assert.ok(tells.count.win / N >= 0.5, `예고 읽기 승률 ${tells.count.win / N}`);
-  assert.ok(rnd.count.win / N <= 0.2, `아무렇게나 승률 ${rnd.count.win / N}`);
+  // 2026-12-17 대치 적 강화: 혼자서는 잡기 힘들고(15~30%), 달래기는 잘 통한다. 지친 몸은 더 자주 진다
+  assert.ok(breakRested.count.win / N >= 0.1 && breakRested.count.win / N <= 0.35, `부위 부수기 승률 ${breakRested.count.win / N}`);
+  assert.ok(tells.count.win / N >= 0.1 && tells.count.win / N <= 0.35, `예고 읽기 승률 ${tells.count.win / N}`);
+  assert.ok(rnd.count.win / N <= 0.05, `아무렇게나 승률 ${rnd.count.win / N}`);
   assert.ok(calm.count.calm / N >= 0.6, `달래기 성공률 ${calm.count.calm / N}`);
   assert.ok(breakTired.count.win < breakRested.count.win, '기력이 적으면 더 어렵다');
   assert.ok(breakRested.avgMinutes >= 15 && breakRested.avgMinutes <= 120, `싸움 한 판 ${breakRested.avgMinutes}분`);
@@ -10160,9 +10162,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const rate = (foe: string, policy: typeof tellPolicy) => winRates(policy, N2, { foe, fighter: 'protagonist' }).count.win / N2;
   const bearTell = rate('bear', tellPolicy);
   const banditTell = rate('bandit', tellPolicy);
-  assert.ok(bearTell > 0.7 && bearTell < 0.95, `곰 예고 읽기 승률 ${bearTell}`);
-  assert.ok(banditTell > 0.8 && banditTell < 0.99, `도적 예고 읽기 승률 ${banditTell}`);
-  assert.ok(rate('bear', battleRandom) < 0.2 && rate('bandit', battleRandom) < 0.25, '아무렇게나 누르면 대개 진다');
+  // 2026-12-17 대치 적 강화·다듬기: 혼자서는 곰 15~30%, 도적 하나 15~35% (도적 둘은 10~30%). 아무렇게나 누르면 거의 진다
+  assert.ok(bearTell >= 0.12 && bearTell <= 0.35, `곰 예고 읽기 승률 ${bearTell}`);
+  assert.ok(banditTell >= 0.15 && banditTell <= 0.4, `도적 예고 읽기 승률 ${banditTell}`);
+  assert.ok(rate('bear', battleRandom) < 0.05 && rate('bandit', battleRandom) < 0.1, '아무렇게나 누르면 대개 진다');
 
   // 세계: 누구를 넘기나
   const keep = { foes: G.foes.slice(), x: P.x, y: P.y, money: G.money, inv: JSON.parse(JSON.stringify(P.inv)), body: JSON.parse(JSON.stringify(P.body)), stress: P.stress, stamina: P.stamina };
@@ -10497,10 +10500,11 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   for (const foe of ['wandBandit', 'snake', 'moose']) {
     assert.deepEqual(battlePlayOut(33, tellPolicy, { foe }).b.log, battlePlayOut(33, tellPolicy, { foe }).b.log, `${foe}: 같은 시드는 같은 기록`);
   }
+  // 2026-12-17 대치 적 강화: 지팡이 도적 혼자 15~35%, 독사·큰사슴은 예고를 읽어도 전보다 위험하지만 다쳐 달아나는 비율이 커 패배율 25% 아래
   const wbTell = rate('wandBandit', tellPolicy);
-  assert.ok(wbTell > 0.75 && wbTell < 0.95, `지팡이 도적 예고 읽기 승률 ${wbTell}`);
+  assert.ok(wbTell >= 0.12 && wbTell <= 0.35, `지팡이 도적 예고 읽기 승률 ${wbTell}`);
   const lostTo = (foe: string) => winRates(tellPolicy, N2, { foe, fighter: 'protagonist' }).count.lose / N2;
-  assert.ok(lostTo('snake') < 0.05 && lostTo('moose') < 0.05, '독사·큰사슴은 예고를 읽으면 좀처럼 지지 않는다');
+  assert.ok(lostTo('snake') < 0.25 && lostTo('moose') < 0.25, '독사·큰사슴은 예고를 읽으면 대부분 살아남는다');
 
   // 세계: 누구를 넘기나와 결과
   const snake = makeSnake(P.x + 1, P.y);
@@ -10549,11 +10553,12 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.wand = wand0;
 
   // 적 무리 (3단계): 들개 무리·도적 둘이 대치 전투로 넘어가고, 결과는 적마다 세계로 돌아간다
+  // 2026-12-17 대치 적 강화·다듬기: 적 무리(도적 둘·들개 셋)는 혼자 싸우면 힘들고(생존율 10~60%), 동료와 함께하면 크게 쉬워진다
   const survive = (opts: DuelOptions) => 1 - (winRates(tellPolicy, 300, { fighter: 'protagonist', ...opts }).count.lose ?? 0) / 300;
   const twoBandits = survive({ foe: 'bandit', pack: [{ foe: 'bandit' }] });
   const threeDogs = survive({ foe: 'dog', pack: [{ foe: 'dog' }, { foe: 'dog' }] });
-  assert.ok(twoBandits > 0.7 && twoBandits < 0.95, `도적 둘 예고 읽기 생존율 ${twoBandits}`);
-  assert.ok(threeDogs > 0.65 && threeDogs < 0.95, `들개 셋 예고 읽기 생존율 ${threeDogs}`);
+  assert.ok(twoBandits >= 0.1 && twoBandits <= 0.4, `도적 둘 혼자 예고 읽기 생존율 ${twoBandits}`);
+  assert.ok(threeDogs >= 0.3 && threeDogs <= 0.65, `들개 셋 혼자 예고 읽기 생존율 ${threeDogs}`);
   const dogAt = (x: number): Foe => ({ kind: 'dog', name: '들개', x, y: P.y, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, desc: '' });
   const [d1, d2, d3] = [dogAt(P.x + 1), dogAt(P.x + 2), dogAt(P.x + 3)];
   assert.equal(duelTarget([d1, d2, d3], { enemies: [d1, d2, d3], allies: [] }), d1, '들개 무리는 대치 전투');
@@ -10599,16 +10604,14 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 // ───────── 재질별 뒤틀린 자 대치 전투 (5단계) ─────────
 {
   const legacy = {
-    forestKing: 'bd81b5b2e4f49c904e8fb6608d821651ded8615da203c5844ee865bd4ce119a8',
-    bear: 'b5ebaf813cf8e6682d481d005c0054d42a8da0ed2e4ba3c8f99aa4d9f56dbac9',
-    // 기존 도적의 반 체력 확정 항복 자리에 성향 설득과 정에 호소가 들어갔다.
-    // 2026-12-17 적 부위표(combat.md 8장 2단계): 머리를 부수면 어지럽고, 부서진 부위가 막는 기술이 늘었다.
-    // 부위표를 빼고 재면 예전 지문과 같다(부서지기 전 난수 흐름은 그대로). 아래 다섯은 그 뒤 판이 달라졌다
-    bandit: '01d91cf28ddf4d892b4950e8eb44893862fa25c17e0480d0b06334d9cd8c02a7',
-    wandBandit: '07230bf120cf1ba87db22e490b9c28f154fb89dca9a1e6f8ca7b07e186fce8fe',
-    snake: 'a5c1427938ad12b6d5cf8dc04000ed65e7e0e5ab235428847ed7772d6cbef41e',
-    moose: '54e4eb6b7417bae938618704bfe058b3cfd65b98fd3a8cb62c94bbcdcd78f166',
-    twisted: 'b1ce89cf1f5459714d76af87a887fb3833b74fe1a8db1763ecf853936cc49952',
+    // 2026-12-17 대치 적 강화·균형 다듬기(combat.md 8장 "4단계 균형"): 적 능력치·행동 가중치·도망 규칙 조정에 맞춰 지문 갱신
+    forestKing: 'd36d8ad615bb6eeb62a2ad0ff1ddd5d87a38edad10a9542b0b6259beeb6b991e',
+    bear: '7a6e167cf6ad3055397c21c0545ec4351b985d6edebbbfd955ce466ecf08f176',
+    bandit: 'fa5851b867296297ba0418c8e9c562c78dc5af41b2364171c7ae6df85bd76ac3',
+    wandBandit: 'ecd2f286f40549ceca0d3481b6c1b7baef62474abf57f4ffd87ca3149eb19766',
+    snake: '45e78ffd7995327fd533187f2011a8f86d32bfe64ff6fe91b2b86dcab0ee91d0',
+    moose: 'fcbc348e3fe4958b8c90975d1f8b20740d4989570adc349d7f2d3ab6d98a1d6b',
+    twisted: '673237b62e8c41841b91d4267e08248e896a9aeb3768093c6ccf0f2b49405f00',
   };
   for (const [foe, digest] of Object.entries(legacy)) {
     const logs = [1, 7, 77, 412, 1000].flatMap((seed) =>
@@ -10667,8 +10670,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     assert.ok(!run().some((line) => /변환|빛이 모인다/.test(line)));
     const wins = winRates(tellPolicy, 300, profile).count.win;
     const random = winRates(battleRandom, 300, profile).count;
-    assert.ok(wins >= 150 && wins <= 285, `${material} 예고 읽기 ${wins}/300`);
-    assert.ok(random.win <= 45 && random.lose > 150, `${material} 아무렇게나 이김 ${random.win}/300, 짐 ${random.lose}/300`);
+    // 2026-12-17 대치 적 강화: 뒤틀린 자는 혼자서 12~40% (300판 기준 36~120승)
+    assert.ok(wins >= 30 && wins <= 135, `${material} 예고 읽기 ${wins}/300`);
+    assert.ok(random.win <= 20 && random.lose > 180, `${material} 아무렇게나 이김 ${random.win}/300, 짐 ${random.lose}/300`);
   }
 
   const keep = { foes: G.foes, inv: P.inv, x: P.x, y: P.y };
@@ -15488,20 +15492,18 @@ console.log('TEST SUITE PASSED:', {
   const laterSides = combatSides([enemy]);
   assert.ok(laterSides.allies.includes(adultGuard) && laterSides.allies.includes(adultHunter), '둘째 해부터는 헌터·우호 어른도 낀다');
 
-  // 3) 동료 스펙 복구 + 적 강화(PARTY_HP, 닿는 동료만·상한 PARTY_HP_MAX_EXTRA)
+  // 3) 동료 스펙 그대로 + PARTY_HP 0 (동료를 데려가도 적이 세지지 않는다)
   const bSolo = newBattle({ seed: 10, foe: 'forestKing', dist: 0 });
-  const bTailor = newBattle({ seed: 10, foe: 'forestKing', ally: 'tailor', dist: 0 });
   const bOne = newBattle({ seed: 10, foe: 'forestKing', ally: 'guard', dist: 0 });
   const bThree = newBattle({ seed: 10, foe: 'forestKing', ally: 'guard', more: [{ ally: 'farmer' }, { ally: 'riverWorker' }], dist: 0 });
   const bHeroGuard = newBattle({ seed: 10, foe: 'forestKing', fighter: 'guard', dist: 0 });
+  assert.equal(PARTY_HP, 0, 'PARTY_HP는 0으로 꺼 둔다');
   assert.equal(bOne.ally!.stamina, 70, '동료 시작 기력은 원래대로 70');
   assert.equal(bOne.ally!.food, FIGHTER_PROFILES.guard.items.food, '동료 먹이는 직업 그대로');
   assert.equal(bOne.ally!.bandage, FIGHTER_PROFILES.guard.items.bandage, '동료 천은 직업 그대로');
   assert.equal(battleHit(bOne, 'spear', 'torso', 'ally'), battleHit(bHeroGuard, 'spear', 'torso', 'hero'), '동료 명중은 주인공 자리와 같다');
-  assert.equal(bTailor.king.parts.torso.max, bSolo.king.parts.torso.max, '2번 칸에서 닿지 않는 동료는 적 체력을 올리지 않는다');
-  assert.equal(bOne.king.parts.torso.max, Math.round(bSolo.king.parts.torso.max * (1 + PARTY_HP)), '닿는 동료가 있으면 적 체력이 PARTY_HP만큼 오른다');
-  assert.equal(PARTY_HP_MAX_EXTRA, 1);
-  assert.equal(bThree.king.parts.torso.max, bOne.king.parts.torso.max, '상한에 걸려 동료가 더 늘어도 적 체력이 더 오르지 않는다');
+  assert.equal(bOne.king.parts.torso.max, bSolo.king.parts.torso.max, '동료를 데려가도 적 체력이 오르지 않는다');
+  assert.equal(bThree.king.parts.torso.max, bSolo.king.parts.torso.max, '동료가 셋이어도 적 체력은 그대로');
 
   // 4) 직업마다 잘 잡는 적 (favored): 주인공·동료 자리 모두, 무리 판에서는 b.target 기준
   const bHunterFk = newBattle({ seed: 10, foe: 'forestKing', fighter: 'hunter', dist: 0 });
@@ -15518,15 +15520,15 @@ console.log('TEST SUITE PASSED:', {
   battleTarget(bPackFav, 1);
   assert.ok(favoredBonus(bPackFav, 'ally'), '노린 적을 들개로 바꾸면 숲 사냥꾼 보너스가 붙는다');
 
-  // 5) 승률 검증 (예고 읽기, 기력 70, 300판): 일반 70~80% 부근, 맞는 직업 85~95%+, 늘어도 어려워지지 않음
+  // 5) 승률 검증 (예고 읽기, 기력 70, 300판): 혼자 15~30%, 일반1 50~65% 부근, 맞는 직업 75%+, 동료가 늘수록 쉬워짐
+  const fkSolo = winRates(tellPolicy, 300, { fighter: 'protagonist', stamina: 70, foe: 'forestKing' }).count.win / 300;
   const fkYouth = winRates(tellPolicy, 300, { fighter: 'protagonist', stamina: 70, foe: 'forestKing', ally: 'youth' }).count.win / 300;
-  const fkTwo = winRates(tellPolicy, 300, { fighter: 'protagonist', stamina: 70, foe: 'forestKing', ally: 'youth', more: [{ ally: 'farmer' }] }).count.win / 300;
+  const fkTwo = winRates(tellPolicy, 300, { fighter: 'protagonist', stamina: 70, foe: 'forestKing', ally: 'youth', more: [{ ally: 'scout' }] }).count.win / 300;
   const fkHunter = winRates(tellPolicy, 300, { fighter: 'protagonist', stamina: 70, foe: 'forestKing', ally: 'hunter' }).count.win / 300;
-  const dogFh = winRates(tellPolicy, 300, { fighter: 'protagonist', stamina: 70, foe: 'dog', pack: [{ foe: 'dog' }, { foe: 'dog' }], ally: 'forestHunter' }).count.win / 300;
-  assert.ok(fkYouth >= 0.62 && fkYouth <= 0.84, `숲의 왕 + 학생 1명 승률 ${(fkYouth * 100).toFixed(1)}%`);
-  assert.ok(fkTwo >= fkYouth - 0.03, `동료가 늘어도 어려워지지 않는다 (1명 ${(fkYouth * 100).toFixed(1)}% → 2명 ${(fkTwo * 100).toFixed(1)}%)`);
-  assert.ok(fkHunter >= 0.85, `맞는 직업 헌터는 숲의 왕을 쉽게 잡는다 (${(fkHunter * 100).toFixed(1)}%)`);
-  assert.ok(dogFh >= 0.85, `맞는 직업 숲 사냥꾼은 들개 셋을 쉽게 잡는다 (${(dogFh * 100).toFixed(1)}%)`);
+  assert.ok(fkSolo >= 0.12 && fkSolo <= 0.32, `숲의 왕 혼자 승률 ${(fkSolo * 100).toFixed(1)}%`);
+  assert.ok(fkYouth >= 0.45 && fkYouth <= 0.7, `숲의 왕 + 학생 1명 승률 ${(fkYouth * 100).toFixed(1)}%`);
+  assert.ok(fkTwo >= fkYouth, `동료가 늘면 쉬워진다 (1명 ${(fkYouth * 100).toFixed(1)}% → 2명 ${(fkTwo * 100).toFixed(1)}%)`);
+  assert.ok(fkHunter >= 0.75, `맞는 직업 헌터는 숲의 왕을 쉽게 잡는다 (${(fkHunter * 100).toFixed(1)}%)`);
 
   // 6) [인연] 창 반 친구 쪽 (ui/socialPanel.ts)
   initVillage();
@@ -15549,7 +15551,7 @@ console.log('TEST SUITE PASSED:', {
   peer.bond = 50;
   peer.key = 'work';
   peer.follow = false;
-  assert.ok(classmateSummary(peer).invitable && classmateSummary(peer).path.includes('농부'), '조건을 채우면 동료 초대 가능·갈 길 표시');
+  assert.ok(classmateSummary(peer).invitable && classmateSummary(peer).path === '농부', '조건을 채우면 동료 초대 가능·직업 이름은 [임시] 없이 그대로 표시');
   setSocialSub('classmates');
   assert.equal(socialSubTab(), 'classmates');
   setSocialSub('neighbors');

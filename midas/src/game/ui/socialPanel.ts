@@ -74,7 +74,7 @@ export function classmateSummary(n: Npc): ClassmateSummary {
   else if (n.abroad) path = '[임시] 연방 2단계 유학';
   else if (n.adultPath === undefined) path = '[임시] 스무 살 전';
   else if (n.job === '기사') path = '[임시] 기사 (연방 귀환)';
-  else path = `[임시] ${n.job}`;
+  else path = n.job;
 
   const invitable = canInvite(n);
   const reason = invitable ? null : inviteBlockReason(n);
