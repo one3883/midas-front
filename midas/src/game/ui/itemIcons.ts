@@ -36,6 +36,7 @@ const SPRITE_OF: Record<string, SpriteName> = {
   bakedCookie: 'itemBread',
   dagger: 'itemDagger',
   bow: 'itemBow',
+  staff: 'itemWand', // 봉 그림이 없어 지팡이 그림으로 대신한다
   longsword: 'itemLongsword',
   greatsword: 'itemGreatsword',
   spear: 'itemSpear',

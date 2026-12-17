@@ -291,6 +291,108 @@ const OUTCOME: Record<FoeId, { title: Record<FoeOutcome, string>; world: Record<
       lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
     },
   },
+  shark: {
+    title: { win: '[임시] 상어을 쓰러뜨렸다', subdued: '[임시] 상어을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 상어이 물러났다', fled: '[임시] 상어에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 상어은 물속에 가라앉는다.',
+      subdued: '[임시] 상어은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 상어은 깊은 물로 물러난다.',
+      fled: '[임시] 상어은 물속에 그대로 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 상어은 물속에 가라앉는다.',
+      subdued: '[임시] 상어은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 상어은 깊은 물로 물러난다.',
+      fled: '[임시] 상어은 물속에 그대로 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  kraken: {
+    title: { win: '[임시] 큰문어을 쓰러뜨렸다', subdued: '[임시] 큰문어을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 큰문어이 물러났다', fled: '[임시] 큰문어에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 큰문어은 물속에 가라앉는다.',
+      subdued: '[임시] 큰문어은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 큰문어은 깊은 물로 물러난다.',
+      fled: '[임시] 큰문어은 물속에 그대로 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 큰문어은 물속에 가라앉는다.',
+      subdued: '[임시] 큰문어은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 큰문어은 깊은 물로 물러난다.',
+      fled: '[임시] 큰문어은 물속에 그대로 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  tentacle: {
+    title: { win: '[임시] 큰문어 다리을 쓰러뜨렸다', subdued: '[임시] 큰문어 다리을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 큰문어 다리이 물러났다', fled: '[임시] 큰문어 다리에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 큰문어 다리은 물속에 가라앉는다.',
+      subdued: '[임시] 큰문어 다리은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 큰문어 다리은 깊은 물로 물러난다.',
+      fled: '[임시] 큰문어 다리은 물속에 그대로 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 큰문어 다리은 물속에 가라앉는다.',
+      subdued: '[임시] 큰문어 다리은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 큰문어 다리은 깊은 물로 물러난다.',
+      fled: '[임시] 큰문어 다리은 물속에 그대로 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  frogfolk: {
+    title: { win: '[임시] 개구리 짐승을 쓰러뜨렸다', subdued: '[임시] 개구리 짐승을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 개구리 짐승이 물러났다', fled: '[임시] 개구리 짐승에게서 헤엄쳐 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 개구리 짐승은 물속에 가라앉는다.',
+      subdued: '[임시] 개구리 짐승은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 개구리 짐승은 깊은 물로 물러난다.',
+      fled: '[임시] 개구리 짐승은 물속에 그대로 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 개구리 짐승은 물속에 가라앉는다.',
+      subdued: '[임시] 개구리 짐승은 물 위에 떠 숨만 쉰다.',
+      calm: '[임시] 개구리 짐승은 깊은 물로 물러난다.',
+      fled: '[임시] 개구리 짐승은 물속에 그대로 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  sixleg: {
+    title: { win: '[임시] 여섯다리 짐승을 쓰러뜨렸다', subdued: '[임시] 여섯다리 짐승을 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 여섯다리 짐승이 물러났다', fled: '[임시] 여섯다리 짐승에게서 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 여섯다리 짐승에게서 거둘 것을 거둔다.',
+      subdued: '[임시] 여섯다리 짐승은 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
+      calm: '[임시] 여섯다리 짐승은 물러나 한동안 덤비지 않는다.',
+      fled: '[임시] 여섯다리 짐승은 그 자리에 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 여섯다리 짐승에게서 거둘 것을 거둔다.',
+      subdued: '[임시] 여섯다리 짐승은 쓰러져 숨만 쉰다.',
+      calm: '[임시] 여섯다리 짐승은 물러나 한동안 덤비지 않는다.',
+      fled: '[임시] 여섯다리 짐승은 그 자리에 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
+  fox: {
+    title: { win: '[임시] 여우를 쓰러뜨렸다', subdued: '[임시] 여우를 쓰러뜨렸다 — 숨은 붙어 있다', calm: '[임시] 여우가 물러났다', fled: '[임시] 여우에게서 달아났다', lose: '쓰러졌다' },
+    world: {
+      win: '[임시] 여우에게서 거둘 것을 거둔다.',
+      subdued: '[임시] 여우은 쓰러져 숨만 쉰다. 한동안 일어나지 못한다.',
+      calm: '[임시] 여우은 물러나 한동안 덤비지 않는다.',
+      fled: '[임시] 여우은 그 자리에 남는다.',
+      lose: '일어나지 못한다.',
+    },
+    arena: {
+      win: '[임시] 여우에게서 거둘 것을 거둔다.',
+      subdued: '[임시] 여우은 쓰러져 숨만 쉰다.',
+      calm: '[임시] 여우은 물러나 한동안 덤비지 않는다.',
+      fled: '[임시] 여우은 그 자리에 남는다.',
+      lose: '세계에서는 여기서 쓰러진 몸이 업혀 내려간다. 잃은 부위는 그대로 남는다.',
+    },
+  },
   twisted: {
     title: { win: '뒤틀린 자를 쓰러뜨렸다', subdued: '뒤틀린 자를 제압했다', calm: '뒤틀린 자가 물러났다', fled: '뒤틀린 자에게서 달아났다', lose: '쓰러졌다' },
     world: {
@@ -356,8 +458,8 @@ export function battleEndCopy(b: Battle, outcome: Outcome, world: boolean): { ti
 }
 
 /** 적의 큰 그림 (art/combat/<적>-idle.png·-attack.png). 넣어 두면 임시 그림 대신 이것을 쓴다 */
-const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit,wandBandit,snake,moose,dog}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
-const foeArtFile = (id: FoeId, pose: 'idle' | 'attack') => FOE_ART[`../../../art/combat/${id}-${pose}.png`];
+const FOE_ART = import.meta.glob('../../../art/combat/{bear,bandit,wandBandit,snake,moose,dog,shark,kraken,tentacle,frogfolk,sixleg,fox,dolphin}-{idle,attack}.png', { eager: true, import: 'default' }) as Record<string, string>;
+const foeArtFile = (id: FoeId | 'dolphin', pose: 'idle' | 'attack') => FOE_ART[`../../../art/combat/${id}-${pose}.png`];
 
 /** 아무것도 없는 그림 (곰 그림을 받기 전) */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
@@ -392,6 +494,12 @@ const SHEET_ART: Partial<Record<FoeId, { name: string; attack: string; tint?: [n
   snake: { name: 'snake', attack: 'attack' },
   moose: { name: 'moose', attack: 'walk' },
   dog: { name: 'hyena', attack: 'attack' },
+  shark: { name: 'shark', attack: 'attack' },
+  kraken: { name: 'kraken', attack: 'attack' },
+  tentacle: { name: 'tentacle', attack: 'attack' },
+  frogfolk: { name: 'frogfolk', attack: 'attack' },
+  sixleg: { name: 'lobster', attack: 'attack', tint: [150, 120, 90] },
+  fox: { name: 'fox', attack: 'attack' },
 };
 
 function twistedSheet(material: string, family: NonNullable<FoeProfile['twisted']>['family']) {
@@ -511,15 +619,18 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   if (cast && castSrc) heroFig.style.height = `${73 * (cast.scale ?? 1)}%`;
   // 동료 자리에 예전 여주인공 그림을 세울 수 있다 (프롤로그 4장 클라라, prologue/ch4.ts scuffle)
   const allyHeroine = opts.allyCast === 'heroine';
-  const allyCast = opts.allyCast && !allyHeroine ? castById(opts.allyCast) : null;
-  const allySrc = allyCast ? castUrl(allyCast.id) : allyHeroine ? heroIdle : null;
-  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : allyHeroine ? heroAttack : null;
+  // 물속 싸움의 돌고래 (art/combat/dolphin-*.png, 왼쪽을 보는 그림이라 CSS가 뒤집는다)
+  const allyDolphin = opts.allyCast === 'dolphin';
+  const allyCast = opts.allyCast && !allyHeroine && !allyDolphin ? castById(opts.allyCast) : null;
+  const allySrc = allyCast ? castUrl(allyCast.id) : allyHeroine ? heroIdle : allyDolphin ? foeArtFile('dolphin', 'idle') ?? null : null;
+  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : allyHeroine ? heroAttack : allyDolphin ? foeArtFile('dolphin', 'attack') ?? null : null;
   const allyHitSrc = allyCast ? castHitUrl(allyCast.id) : null;
-  const allyPortrait = allyCast && allySrc
+  const allyPortrait = (allyCast || allyDolphin) && allySrc
     ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(allySrc)}')"></div>`
     : '<div class="bt-portrait hero"></div>';
   // 동료는 한 칸 뒤라 조금 작게 (원근)
   if (allyCast) allyFig.style.height = `${70 * (allyCast.scale ?? 1)}%`;
+  if (allyDolphin) allyFig.dataset.beast = 'dolphin';
   allyFig.hidden = !allySrc;
   const preload = man ? [manAttack, manHit, manJetDash, manJetSlam, manJetShot] : [heroAttackSrc];
   for (const src of [allyAttackSrc, allyHitSrc, man ? null : heroHitSrc]) if (src) preload.push(src);
@@ -578,7 +689,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       const packFamily = b.pack[i].foe.twisted?.family;
       const packTw = id === 'twisted' && !(foe.twisted && twistedIll && twistedArtKey(packMat, packFamily) === twistedArtKey(twisted?.material, foe.twisted.family))
         ? twistedFoeArt(packMat, packFamily) : null;
-      const art = packTw ?? opts.packArt?.[i - 1] ?? (packCastId ? castFoeArt(packCastId) : undefined) ?? (id === foe.id ? null : arenaFoeArt(id));
+      // 큰 그림 파일이 있는 짐승은 지도 그림(opts.packArt)보다 그 그림을 먼저 쓴다
+      const packFile = id !== foe.id && foeArtFile(id, 'idle') ? arenaFoeArt(id) : null;
+      const art = packTw ?? packFile ?? opts.packArt?.[i - 1] ?? (packCastId ? castFoeArt(packCastId) : undefined) ?? (id === foe.id ? null : arenaFoeArt(id));
       packArts.push(art);
       const tmp = document.createElement('div');
       tmp.innerHTML = FIG('bt-king pack', b.pack[i].foe.name);
@@ -608,7 +721,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       return c ? { foe: 'person', person: { fighter: c.job, name: fighterFor(c.job).name, sub: `${fighterFor(c.job).name} · 사람` } } : { foe: id };
     });
     b = newBattle({
-      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job ?? (allyHeroine ? 'hero' : undefined), foe: foe.id, twisted, person: arenaPerson,
+      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job ?? (allyHeroine ? 'hero' : allyDolphin ? 'dolphin' : undefined), foe: foe.id, twisted, person: arenaPerson,
       parley: { money: 40, foods: [{ id: 'bread', name: '빵', count: 2 }] }, scare: { torch: true },
       pack: arenaPack,
       ...opts.world?.battle,

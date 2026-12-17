@@ -55,6 +55,7 @@ export const ITEM_NAMES: Record<string, string> = {
   skyCloak: '하늘을 나는 옷',
   skeletonKey: '만능 열쇠',
   lockpick: '자물쇠 따개',
+  staff: '[임시] 나무 봉',
   longsword: '롱소드',
   greatsword: '대검',
   spear: '창',

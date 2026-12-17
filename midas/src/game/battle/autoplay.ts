@@ -99,7 +99,8 @@ export function allyMove(b: Battle): [HeroActId, PartKey] {
   const a = b.ally!;
   if ((a.atDoor || a.parts.torso.hp <= 8) && ready.has('bandage')) return ['bandage', 'torso'];
   if (a.stress >= 70 && ready.has('breathe')) return ['breathe', 'torso'];
-  const attacks: HeroActId[] = ['wand', 'spear', 'bow', 'frost', 'bracelet'];
+  // 닿는 공격: 쏘는 것 먼저, 그다음 2번 칸에서 닿는 칼·망치·돌손 (docs/combat.md 8장 "무기 길이")
+  const attacks: HeroActId[] = ['wand', 'spear', 'bow', 'frost', 'bracelet', 'slash', 'stoneArm'];
   return [attacks.find((id) => ready.has(id)) ?? 'guard', 'torso'];
 }
 

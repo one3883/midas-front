@@ -105,6 +105,9 @@
 /* 동료: 주인공 바로 뒤 칸 (2~4번). 주인공보다 뒤에 그린다 */
 .bt-ally { height: 70%; left: 31cqw; z-index: 1; }
 .bt-ally[hidden] { display: none; }
+/* 돌고래 동료: 왼쪽을 보는 큰 그림이라 뒤집어 적 쪽을 보게 하고, 몸이 길어 키를 낮춘다 */
+.bt-ally[data-beast='dolphin'] { height: 40%; bottom: 22%; }
+.bt-ally[data-beast='dolphin'] .bt-body img { scale: -1 1; }
 .bt-ally[data-slot='3'] { left: 21cqw; }
 .bt-ally[data-slot='4'] { left: 11cqw; }
 .bt-ally.down .bt-body { animation: none; transform: scale(1, .9); filter: grayscale(.8) brightness(.55); }
@@ -116,9 +119,16 @@
 .bt-king[data-foe='bandit'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='wandBandit'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='person'] { height: 74%; left: 60cqw; }
-.bt-king[data-foe='snake'] { height: 26%; left: 64cqw; }
-.bt-king[data-foe='dog'] { height: 22%; left: 63cqw; }
-.bt-king[data-foe='moose'] { height: 46%; left: 62cqw; }
+/* 짐승 큰 그림(art/combat/<적>-idle.png, 짐승이 그림 끝까지 찬다): 사람(주인공 76%)에 견준 몸 높이. 넓은 그림은 1번 칸 조금 뒤로 */
+.bt-king[data-foe='snake'] { height: 28%; left: 63cqw; }
+.bt-king[data-foe='dog'] { height: 32%; left: 63cqw; }
+.bt-king[data-foe='moose'] { height: 58%; left: 66cqw; }
+.bt-king[data-foe='fox'] { height: 24%; left: 62cqw; }
+.bt-king[data-foe='sixleg'] { height: 38%; left: 63cqw; }
+.bt-king[data-foe='shark'] { height: 40%; left: 63cqw; }
+.bt-king[data-foe='frogfolk'] { height: 46%; left: 64cqw; }
+.bt-king[data-foe='kraken'] { height: 66%; left: 65cqw; }
+.bt-king[data-foe='tentacle'] { height: 72%; left: 61cqw; }
 .bt-king[data-foe='twisted'] { height: 50%; left: 62cqw; }
 /* 임시 그림: 지도 도트 그림을 키운 것은 번지지 않게, 오른쪽을 보는 그림은 뒤집는다 (scale은 transform 연출과 따로 논다) */
 .bt-king.pixel img { image-rendering: pixelated; }

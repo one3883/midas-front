@@ -97,6 +97,7 @@ export function describeItem(id: string): string {
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
+  if (id === 'staff') return '[임시] 단단한 나무를 깎은 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
   if (id === 'longsword') return '대장장이가 벼린 쇠 롱소드. 한손 무기. 들면 [롱소드 베기].';
   if (id === 'handAxe') return '날이 짧은 쇠 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
   if (id === 'flail') return '사슬 끝에 쇠뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';

@@ -56,7 +56,7 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { seedDropOf } from '../rules/seedDrops';
-import { duelAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
+import { duelAlly, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
@@ -332,7 +332,8 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
   const duelFoe = script ? null : duelTarget(participants, { enemies, allies });
   if (duelFoe) {
     const ally = duelAlly({ allies });
-    startDuel(duelFoe, ally, duelPack(duelFoe, { enemies }), ally ? beginGratitude([ally], gratitude) : undefined);
+    // 사람 동료가 없으면 곁의 돌고래가 2번 칸에 선다 (물속 싸움)
+    startDuel(duelFoe, ally, duelPack(duelFoe, { enemies }), ally ? beginGratitude([ally], gratitude) : undefined, undefined, ally ? null : duelBeastAlly({ allies }));
     return;
   }
   dropCarriedCorpse(true);

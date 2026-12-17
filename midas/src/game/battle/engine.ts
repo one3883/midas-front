@@ -1005,8 +1005,8 @@ function heroSkill(b: Battle, id: HeroActId, w: Who): SkillDef {
   const attack = g.weapon && arms >= g.weapon.hands ? g.weapon.attacks[id === 'slash' ? 0 : 1] : undefined;
   if (!attack) {
     if (!arms) return { ...s, ...BITE };
-    if (g.weapon) return { ...s, name: '단검 찌르기', dmg: [2, 4], accuracy: 85, desc: '한 손에 단검을 쥐고 붙어서 찌른다.' };
-    return s;
+    // 산 무기가 없거나 손이 모자라면 단검 (무기 길이 0: 1번 칸에서 붙은 맨 앞 적만, docs/combat.md 8장)
+    return { ...s, name: '단검 찌르기', dmg: [2, 4], accuracy: 85, desc: '한 손에 단검을 쥐고 붙어서 찌른다.' };
   }
   const heavy = attack.dmg[0] >= 9;
   const penalty = 2 - arms;
@@ -1016,6 +1016,35 @@ function heroSkill(b: Battle, id: HeroActId, w: Who): SkillDef {
     ranges: attack.range > 1 ? [0, 1] : [0], accuracy: attack.acc, dmg, stun: attack.stun, bleed: attack.bleed,
     desc: `${g.weapon!.hands === 2 ? '두 손' : '한 손'}으로 무기를 쥐고 노린 부위를 친다.`,
   };
+}
+
+/**
+ * 휘두르는 근접 기술의 무기 길이 (docs/combat.md 8장 "무기 길이"). undefined면 기술의 ranges로 판정한다.
+ * 칼·망치처럼 싸움꾼이 쥔 무기를 쓰는 베기·내려치기는 싸움꾼의 reach, 대장장이 무기는 창이 아니면 1,
+ * 단검·물어뜯기·굳힌 팔은 0이다. 창은 붙지 않아도 닿으므로 지금처럼 ranges로 본다.
+ */
+function meleeReach(b: Battle, id: HeroActId, w: Who, s: SkillDef): number | undefined {
+  if (id === 'stoneArm' || id === 'hardenedStrike') return 0;
+  if (id === 'excalibur') return 1;
+  if (id !== 'slash' && id !== 'cleave') return undefined;
+  if (s.name === BITE.name || s.name === '단검 찌르기') return 0;
+  if (w === 'hero' && b.gear?.weapon && s !== HERO_SKILLS[id]) return s.ranges.includes(1) ? undefined : 1;
+  return profileOf(b, w).reach ?? 0;
+}
+
+/**
+ * 이 기술이 지금 노린 적에게 닿나 (닿으면 undefined, 아니면 까닭).
+ * 칸 규칙: (내 칸 - 1) + (적 칸 - 1) + 1번 칸끼리의 간격 ≤ 무기 길이. 휘두르는 근접 무기는 간격이 붙음이어야 한다.
+ * 동료는 2번 칸이다. 동료 없이 적 하나와 싸울 때는 예전 판정(베기 = 붙음에서만)과 같다.
+ */
+function reachWhy(b: Battle, id: HeroActId, w: Who, s: SkillDef): string | undefined {
+  const len = meleeReach(b, id, w, s);
+  if (len === undefined) return s.ranges.includes(distOf(b, w)) ? undefined : `${s.ranges.map((d) => DIST_NAME[d]).join('·')}에서만`;
+  if (b.dist !== 0) return '붙음에서만';
+  const myRank = w === 'ally' ? 1 : 0;
+  if (myRank + foeRank(b) <= len) return undefined;
+  if (myRank && !foeRank(b)) return '[임시] 2번 칸에서는 짧은 무기가 닿지 않는다';
+  return '[임시] 맨 앞 적에게만 닿는다';
 }
 
 export function foeHealthRatio(b: Battle) {
@@ -1061,14 +1090,14 @@ function peaceOffer(b: Battle, id: HeroActId): PeaceOffer | undefined {
 export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
   const h = memberOf(b, w);
   const f = profileOf(b, w);
-  const dist = distOf(b, w);
   let skills = w === 'ally' ? b.allySkills.filter((id) => !MOVES_FORMATION.has(id) && !ARM_SKILLS.has(id)) : b.heroSkills.filter((id) => b.arm || !ARM_SKILLS.has(id));
   const gear = w === 'hero' ? b.gear : undefined;
   const arms = gear ? freeArms(b) : w === 'ally' ? allyArms(b) : 2;
   const relics = relicsOf(b, w);
   if (gear) {
     if (b.harden && arms > 0) skills.push('harden');
-    if (gear.weapon || arms === 0) skills = skills.filter((id) => id !== 'cleave' && id !== 'thrust' && id !== 'lunge');
+    // 무기 칸이 비었으면 단검 하나뿐이다(지도 전투와 같다). 내려치기·찌르고 빠지기·파고들기는 산 무기로만 한다
+    skills = skills.filter((id) => id !== 'cleave' && id !== 'thrust' && id !== 'lunge');
     if (gear.weapon && arms >= gear.weapon.hands && gear.weapon.attacks.length > 1) skills.push('cleave');
     if (gear.bow) skills.push('gearBow');
     if (gear.hardenedMaterial && gear.fixedArms.some((key) => !broken(h.parts[key]))) skills.push('hardenedStrike');
@@ -1091,7 +1120,8 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const s = heroSkill(b, id, w);
     const label = f.labels?.[id];
     let why: string | undefined;
-    if (!s.ranges.includes(dist)) why = `${s.ranges.map((d) => DIST_NAME[d]).join('·')}에서만`;
+    const far = reachWhy(b, id, w, s);
+    if (far) why = far;
     else if (id === 'bracelet' && h.bracelet <= 0) why = '이미 썼다';
     else if (id === 'wand' && h.wand <= 0) why = '이미 썼다';
     else if (id === 'frost' && h.nails <= 0) why = '남은 손톱이 없다';
@@ -1749,6 +1779,9 @@ const PERSON_HERO_SKILL: Partial<Record<KingMove, HeroActId>> = {
   pFrost: 'frost',
 };
 
+/** 행동 문장: 그 적이 따로 정한 문장(texts.acts, 물속 짐승 등)이 있으면 그것, 없으면 기본 */
+const actText = (b: Battle, m: KingMove, fallback: string) => b.foe.texts.acts?.[m] ?? fallback;
+
 function personMoveName(foe: FoeProfile, m: KingMove): string {
   const id = PERSON_HERO_SKILL[m];
   if (id && foe.person) return fighterFor(foe.person.fighter).labels?.[id]?.name ?? HERO_SKILLS[id].name;
@@ -1843,9 +1876,9 @@ function kingTurn(b: Battle) {
     case 'twSmash':
     case 'pCleave':
     case 'pStone': {
-      const o = OPENING_MOVES[m]!;
+      const o = { ...OPENING_MOVES[m]!, ...b.foe.texts.openings?.[m] };
       const label = b.foe.person ? personMoveName(b.foe, m) : mv.name;
-      emit(b, { t: 'act', who: 'king', name: label, text: o.act, strike: true });
+      emit(b, { t: 'act', who: 'king', name: label, text: actText(b, m, o.act), strike: true });
       if (b.dist > 0 || b.hero.airborne) {
         k.stuck = true;
         say(b, o.whiff);
@@ -1967,7 +2000,7 @@ function kingTurn(b: Battle) {
       break;
     }
     case 'coil':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '독사가 발목을 휘감는다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '독사가 발목을 휘감는다.'), strike: true });
       if (kingStrike(b, m, TIERS.status.dmg, 0) && !b.over) {
         b.hero.bound = 1;
         call(b, '다리가 감겼다 (1차례)', 'bad');
@@ -1977,16 +2010,16 @@ function kingTurn(b: Battle) {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '독사가 똬리를 틀고 혀를 날름거린다. 다가오지 않는다.', strike: false });
       break;
     case 'kick':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '큰사슴이 앞다리로 내리찬다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '큰사슴이 앞다리로 내리찬다.'), strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'dogBite':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '들개가 달려들어 물어뜯는다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '들개가 달려들어 물어뜯는다.'), strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'dogLunge': {
       // 뒤 칸에서도 앞사람 틈으로 뛰어든다 (대열은 그대로). 동료가 있으면 둘 중 하나를 문다
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '들개가 빈틈으로 뛰어들어 문다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '들개가 빈틈으로 뛰어들어 문다.'), strike: true });
       const w: Who = allyUp(b) ? pickWeighted<Who>(b, [['hero', 2], ['ally', 1]]) : 'hero';
       kingStrike(b, m, TIERS.status.dmg, -5, undefined, w);
       break;
@@ -1996,7 +2029,7 @@ function kingTurn(b: Battle) {
       finish(b, 'calm', b.foe.texts.runOff ?? '');
       return;
     case 'claw':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '곰이 앞발로 후려친다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '곰이 앞발로 후려친다.'), strike: true });
       kingStrike(b, m, TIERS.basic.dmg, 0);
       break;
     case 'charge':
@@ -2034,7 +2067,7 @@ function kingTurn(b: Battle) {
       setDist(b, Math.min(2, b.dist + 1) as Dist);
       break;
     case 'sweep':
-      emit(b, { t: 'act', who: 'king', name: mv.name, text: '돌 팔이 옆에서 크게 휩쓸어 온다.', strike: true });
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '돌 팔이 옆에서 크게 휩쓸어 온다.'), strike: true });
       {
         // 휩쓸기는 돌 팔을 옆으로 크게 돌려 1번 주인공, 이어 2번 동료까지 친다. 맞은 주인공은 한 걸음 밀린다
         const heroHit = kingStrike(b, m, TIERS.basic.dmg, 0, undefined, 'hero');
@@ -2388,7 +2421,8 @@ export function kingTell(b: Battle, slot: number = b.focus): { name: string; tel
   const mv = KING_MOVES[king.intent];
   const shot = king.intent === 'twShot' ? foe.twisted?.shot : undefined;
   const name = shot?.name ?? (foe.person ? personMoveName(foe, king.intent) : mv.name);
-  return { name, tell: king.intent === 'approach' ? foe.texts.approachTell : mv.tell, tier: shot?.effect ? 'status' : mv.tier };
+  const tell = king.intent === 'approach' ? foe.texts.approachTell : foe.texts.tells?.[king.intent] ?? mv.tell;
+  return { name, tell, tier: shot?.effect ? 'status' : mv.tier };
 }
 
 export function clockText(min: number): string {

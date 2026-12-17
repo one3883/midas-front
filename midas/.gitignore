@@ -34,6 +34,10 @@ public/fonts/*.bin
 /art/combat/attack/
 # 남자 주인공 전투 그림 원본(미드저니). 오린 art/combat/hero/*.png만 올린다
 /art/combat/hero/src/
+# 뒤틀린 자 대치 그림 원본(미드저니). 오린 art/combat/twisted/*.png만 올린다
+/art/combat/twisted/src/
+# 적 대치 그림 원본(미드저니). 오린 art/combat/<적>-idle|attack.png만 올린다
+/art/combat/foes/src/
 
 # [임시] 문장 제미나이 묶음 (scripts/temp-text.mjs)
 tmp-text/

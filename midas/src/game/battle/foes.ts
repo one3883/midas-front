@@ -15,7 +15,7 @@ import type { ArmKey } from './gear';
 import { fighterFor } from './fighters';
 import type { Dist, HeroActId, KingMove, PartKey } from './engine';
 
-export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'dog' | 'twisted' | 'person';
+export type FoeId = 'forestKing' | 'bear' | 'bandit' | 'wandBandit' | 'snake' | 'moose' | 'dog' | 'shark' | 'kraken' | 'tentacle' | 'frogfolk' | 'sixleg' | 'fox' | 'twisted' | 'person';
 
 export interface PersonFoeOptions {
   /** 싸움꾼 직업 키 (fighters.ts) */
@@ -76,6 +76,12 @@ export interface FoeTexts {
   backoff?: string;
   /** 크게 다쳐 달아날 때 (짐승) */
   runOff?: string;
+  /** 같은 행동을 다른 짐승이 쓸 때의 동작 문장 (없으면 그 행동의 기본 문장) */
+  acts?: Partial<Record<KingMove, string>>;
+  /** 같은 행동의 예고 자세 (없으면 기본) */
+  tells?: Partial<Record<KingMove, string>>;
+  /** 큰 한 방(내려찍기·물어뜯기)의 빗나감·틈 문장 */
+  openings?: Partial<Record<KingMove, { whiff: string; gap: string }>>;
 }
 
 export interface FoeProfile {
@@ -460,14 +466,323 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
   },
 };
 
-export const FOES: Record<Exclude<FoeId, 'twisted' | 'person'>, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES };
+
+/** 영주 성 해자·요정의 심연 호수 생물 (units/lakeLife.ts, 알둥지 출신이 야생이 된 것). 주인공이 헤엄쳐 들어가야 싸움이 난다.
+ *  행동은 땅짐승의 것을 그대로 쓰고 동작·예고 문장만 바꾼다(acts·tells·openings) */
+const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfile> = {
+  shark: {
+    id: 'shark',
+    name: '상어',
+    sub: '물속 상어 · 짐승',
+    stats: { speed: 7, acc: 80, dodge: 18, crit: 8 },
+    parts: { head: ['머리', 6, 1], torso: ['몸통', 14, 1], larm: ['왼 지느러미', 5, 0], rarm: ['오른 지느러미', 5, 0], legs: ['꼬리', 7, 0] },
+    hungry: true,
+    phase2: false,
+    surrenders: false,
+    options: (dist, ok, hurt) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('dogBite')) o.push(['dogBite', 4]);
+        if (ok('bite')) o.push(['bite', 2]);
+      } else {
+        if (ok('dogLunge')) o.push(['dogLunge', 3]);
+        o.push(['approach', 2]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 1]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 상어가 배를 뒤집고 물 위로 떠오른다.',
+      subdued: '[임시] 상어가 힘없이 물 위에 떠 있다. 숨은 붙어 있다.',
+      calmFeed: '[임시] 상어가 던진 먹이를 물고 깊은 물로 사라진다.',
+      calmTalk: '',
+      fled: '[임시] 물가로 헤엄쳐 빠져나왔다. 상어는 더 쫓아오지 않는다.',
+      fleeRun: '[임시] 물가 쪽으로 힘껏 헤엄친다.',
+      fleeFail: '[임시] 상어가 앞을 가로막는다. 빠져나가지 못했다.',
+      loseSight: '[임시] 붉게',
+      phase2: '',
+      stunned: '[임시] 상어가 몸을 비틀며 다시 자세를 잡는다.',
+      approach: '[임시] 상어가 지느러미만 내놓고 원을 그리며 다가온다.',
+      approachTell: '[임시] 물속에서 원을 좁힌다',
+      rest: '[임시] 상어가 물속에서 천천히 맴돈다.',
+      talkTired: '',
+      talkNo: '[임시] 상어는 들은 척도 않는다.',
+      surface: '[임시] 비늘 가죽',
+      broke: {
+        head: '[임시] 상어가 머리를 맞고 휘청인다 — 물지 못한다',
+        torso: '',
+        larm: '[임시] 왼 지느러미가 찢어졌다',
+        rarm: '[임시] 오른 지느러미가 찢어졌다',
+        legs: '[임시] 꼬리가 꺾였다 — 뛰어들지도 달아나지도 못한다',
+      },
+      runOff: '[임시] 상어가 몸을 돌려 깊은 물로 사라진다.',
+      acts: { dogBite: '[임시] 상어가 다가와 물어뜯는다.', dogLunge: '[임시] 상어가 물살을 가르며 뛰어들어 문다.', bite: '[임시] 상어가 아가리를 크게 벌려 물어뜯는다.' },
+      tells: { dogBite: '[임시] 아가리를 벌린다', dogLunge: '[임시] 꼬리로 물을 크게 친다', bite: '[임시] 몸을 비틀며 이빨을 드러낸다', runoff: '[임시] 깊은 물 쪽을 향한다' },
+      openings: { bite: { whiff: '[임시] 이빨이 물만 문다.', gap: '[임시] 상어가 앞으로 쏠렸다 — 지금이 틈!' } },
+    },
+  },
+  kraken: {
+    id: 'kraken',
+    name: '큰문어',
+    sub: '물속 큰문어 · 짐승',
+    stats: { speed: 4, acc: 75, dodge: 5, crit: 5 },
+    parts: { head: ['머리', 8, 1], torso: ['몸통', 24, 2], larm: ['왼쪽 다리들', 9, 0], rarm: ['오른쪽 다리들', 9, 0], legs: ['빨판 다리', 10, 0] },
+    hungry: false,
+    phase2: true,
+    surrenders: false,
+    options: (dist, ok) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('smash')) o.push(['smash', 2]);
+        if (ok('sweep')) o.push(['sweep', 3]);
+        if (ok('coil')) o.push(['coil', 3]);
+      } else o.push(['approach', 3]);
+      if (!o.length) o.push(['approach', 1]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 큰문어의 다리들이 힘을 잃고 물속으로 가라앉는다.',
+      subdued: '[임시] 큰문어가 다리를 오그리고 꼼짝하지 않는다. 숨은 붙어 있다.',
+      calmFeed: '',
+      calmTalk: '',
+      fled: '[임시] 물가로 헤엄쳐 빠져나왔다. 큰문어는 물 밖으로 나오지 못한다.',
+      fleeRun: '[임시] 다리 사이를 빠져 물가로 헤엄친다.',
+      fleeFail: '[임시] 다리 하나가 발목을 낚아챈다. 빠져나가지 못했다.',
+      loseSight: '[임시] 검게',
+      phase2: '[임시] 큰문어가 먹물을 뿜으며 다리를 모두 펼친다.',
+      stunned: '[임시] 큰문어가 다리를 오므렸다 다시 펼친다.',
+      approach: '[임시] 큰문어가 다리를 뻗으며 다가온다.',
+      approachTell: '[임시] 다리들이 물속에서 꿈틀거린다',
+      rest: '[임시] 큰문어가 아가미를 크게 벌렸다 오므린다.',
+      talkTired: '',
+      talkNo: '[임시] 큰문어는 커다란 눈만 끔벅인다.',
+      surface: '[임시] 미끈한 살갗',
+      broke: {
+        head: '[임시] 큰문어가 머리를 맞고 늘어진다',
+        torso: '',
+        larm: '[임시] 왼쪽 다리들이 짓이겨졌다 — 휩쓸지 못한다',
+        rarm: '[임시] 오른쪽 다리들이 짓이겨졌다 — 내려찍지 못한다',
+        legs: '[임시] 빨판 다리가 끊어졌다 — 휘감지 못한다',
+      },
+      acts: { smash: '[임시] 큰문어가 굵은 다리로 내려찍는다.', sweep: '[임시] 큰문어의 다리들이 물속을 크게 휩쓴다.', coil: '[임시] 큰문어의 다리가 몸을 휘감는다.' },
+      tells: { smash: '[임시] 굵은 다리 하나를 높이 든다', sweep: '[임시] 다리들을 옆으로 넓게 편다', coil: '[임시] 빨판 다리가 물 밑을 더듬는다' },
+      openings: { smash: { whiff: '[임시] 다리가 물만 크게 친다.', gap: '[임시] 다리가 물속에 박혔다 — 지금이 틈!' } },
+    },
+  },
+  tentacle: {
+    id: 'tentacle',
+    name: '큰문어 다리',
+    sub: '큰문어의 다리 · 짐승',
+    stats: { speed: 6, acc: 78, dodge: 10, crit: 5 },
+    parts: { head: ['다리 끝', 3, 0], torso: ['다리', 8, 1], larm: ['왼쪽 빨판', 4, 0], rarm: ['오른쪽 빨판', 4, 0], legs: ['밑동', 4, 0] },
+    hungry: false,
+    phase2: false,
+    surrenders: false,
+    options: (dist, ok) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('coil')) o.push(['coil', 3]);
+        if (ok('sweep')) o.push(['sweep', 2]);
+      } else o.push(['approach', 2]);
+      if (!o.length) o.push(['approach', 1]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 큰문어 다리가 축 늘어져 물속으로 가라앉는다.',
+      subdued: '[임시] 큰문어 다리가 힘없이 늘어진다.',
+      calmFeed: '',
+      calmTalk: '',
+      fled: '[임시] 물가로 헤엄쳐 빠져나왔다.',
+      fleeRun: '[임시] 물가 쪽으로 헤엄친다.',
+      fleeFail: '[임시] 다리가 발목을 감아 끌어당긴다. 빠져나가지 못했다.',
+      loseSight: '[임시] 검게',
+      phase2: '',
+      stunned: '[임시] 큰문어 다리가 움찔하며 오그라든다.',
+      approach: '[임시] 큰문어 다리가 물속에서 뻗어 온다.',
+      approachTell: '[임시] 물 밑에서 꿈틀거린다',
+      rest: '[임시] 큰문어 다리가 천천히 흔들린다.',
+      talkTired: '',
+      talkNo: '',
+      surface: '[임시] 미끈한 살갗',
+      broke: {
+        head: '[임시] 다리 끝이 짓이겨졌다',
+        torso: '',
+        larm: '[임시] 왼쪽 빨판이 뜯겨 나갔다',
+        rarm: '[임시] 오른쪽 빨판이 뜯겨 나갔다',
+        legs: '[임시] 밑동이 꺾였다 — 휘감지 못한다',
+      },
+      acts: { coil: '[임시] 큰문어 다리가 몸을 휘감는다.', sweep: '[임시] 큰문어 다리가 물속을 휩쓴다.' },
+      tells: { coil: '[임시] 다리 끝이 이쪽으로 휘어진다', sweep: '[임시] 다리를 옆으로 젖힌다' },
+    },
+  },
+  frogfolk: {
+    id: 'frogfolk',
+    name: '개구리 짐승',
+    sub: '물속 개구리 짐승 · 짐승',
+    stats: { speed: 7, acc: 76, dodge: 20, crit: 6 },
+    parts: { head: ['머리', 4, 0], torso: ['몸통', 9, 0], larm: ['왼 앞다리', 3, 0], rarm: ['오른 앞다리', 3, 0], legs: ['뒷다리', 5, 0] },
+    hungry: true,
+    phase2: false,
+    surrenders: false,
+    scare: 'small',
+    options: (dist, ok, hurt) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('kick')) o.push(['kick', 3]);
+        if (ok('dogBite')) o.push(['dogBite', 3]);
+      } else {
+        if (ok('dogLunge')) o.push(['dogLunge', 3]);
+        o.push(['approach', 2]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 1]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 개구리 짐승이 배를 드러내고 물 위에 뜬다.',
+      subdued: '[임시] 개구리 짐승이 다리를 벌린 채 떠 있다. 숨은 붙어 있다.',
+      calmFeed: '[임시] 개구리 짐승이 먹이를 삼키고 물풀 사이로 사라진다.',
+      calmTalk: '',
+      fled: '[임시] 물가로 헤엄쳐 빠져나왔다. 개구리 짐승은 쫓아오지 않는다.',
+      fleeRun: '[임시] 물가 쪽으로 헤엄친다.',
+      fleeFail: '[임시] 개구리 짐승이 앞을 가로막는다. 빠져나가지 못했다.',
+      loseSight: '[임시] 푸르게',
+      phase2: '',
+      stunned: '[임시] 개구리 짐승이 눈을 끔벅이며 다시 웅크린다.',
+      approach: '[임시] 개구리 짐승이 물을 차며 다가온다.',
+      approachTell: '[임시] 물 위에 눈만 내놓는다',
+      rest: '[임시] 개구리 짐승이 목주머니를 부풀린다.',
+      talkTired: '',
+      talkNo: '[임시] 개구리 짐승은 개굴거리기만 한다.',
+      surface: '[임시] 미끈한 살갗',
+      broke: {
+        head: '[임시] 개구리 짐승이 머리를 맞고 늘어진다 — 물지 못한다',
+        torso: '',
+        larm: '[임시] 왼 앞다리가 꺾였다',
+        rarm: '[임시] 오른 앞다리가 꺾였다',
+        legs: '[임시] 뒷다리가 꺾였다 — 뛰어들지도 달아나지도 못한다',
+      },
+      runOff: '[임시] 개구리 짐승이 물속으로 뛰어들어 사라진다.',
+      acts: { kick: '[임시] 개구리 짐승이 뒷다리로 걷어찬다.', dogBite: '[임시] 개구리 짐승이 넓은 입으로 문다.', dogLunge: '[임시] 개구리 짐승이 물 위로 튀어 올라 덮친다.' },
+      tells: { kick: '[임시] 뒷다리를 접는다', dogBite: '[임시] 입을 크게 벌린다', dogLunge: '[임시] 물속에서 몸을 웅크린다', runoff: '[임시] 물풀 쪽을 힐끔 본다' },
+    },
+  },
+};
+
+
+/** 들짐승 (units/foes.ts): 여섯다리 짐승(알둥지 현자가 빚다 버린 짐승, 무리 지어 다닌다)·여우. 땅짐승 행동을 쓰고 문장만 바꾼다 */
+const WILD_FOES: Record<'sixleg' | 'fox', FoeProfile> = {
+  sixleg: {
+    id: 'sixleg',
+    name: '여섯다리 짐승',
+    sub: '버려진 여섯다리 짐승 · 짐승',
+    stats: { speed: 5, acc: 76, dodge: 8, crit: 6 },
+    parts: { head: ['머리', 6, 1], torso: ['등딱지', 16, 2], larm: ['왼쪽 다리들', 6, 1], rarm: ['오른쪽 다리들', 6, 1], legs: ['뒷다리', 7, 1] },
+    hungry: true,
+    phase2: false,
+    surrenders: false,
+    scare: 'large',
+    options: (dist, ok, hurt) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('claw')) o.push(['claw', 4]);
+        if (ok('dogBite')) o.push(['dogBite', 2]);
+      } else {
+        if (ok('charge')) o.push(['charge', 3]);
+        o.push(['approach', 2]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 1]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 여섯다리 짐승이 다리를 하나씩 꺾으며 주저앉는다. 숨이 멎는다.',
+      subdued: '[임시] 여섯다리 짐승이 등딱지를 웅크리고 꼼짝하지 않는다. 숨은 붙어 있다.',
+      calmFeed: '[임시] 여섯다리 짐승이 먹이를 물고 무리 쪽으로 물러난다.',
+      calmTalk: '',
+      fled: '[임시] 덤불 너머로 몸을 뺐다. 여섯다리 짐승은 더 쫓아오지 않는다.',
+      fleeRun: '[임시] 등을 돌려 뛴다.',
+      fleeFail: '[임시] 여섯다리 짐승이 옆으로 돌아 앞을 막는다. 달아나지 못했다.',
+      loseSight: '[임시] 누렇게',
+      phase2: '',
+      stunned: '[임시] 여섯다리 짐승이 휘청이다 다리를 다시 버틴다.',
+      approach: '[임시] 여섯다리 짐승이 다리 여섯 개를 번갈아 놀리며 다가온다.',
+      approachTell: '[임시] 등딱지를 낮추고 다리를 모은다',
+      rest: '[임시] 여섯다리 짐승이 턱을 딱딱 부딪친다.',
+      talkTired: '',
+      talkNo: '[임시] 여섯다리 짐승은 턱만 딱딱 부딪친다.',
+      surface: '[임시] 등딱지',
+      broke: {
+        head: '[임시] 여섯다리 짐승이 머리를 맞고 휘청인다 — 물지 못한다',
+        torso: '',
+        larm: '[임시] 왼쪽 다리들이 꺾였다 — 할퀴지 못한다',
+        rarm: '[임시] 오른쪽 다리들이 꺾였다',
+        legs: '[임시] 뒷다리가 꺾였다 — 들이받지도 달아나지도 못한다',
+      },
+      runOff: '[임시] 여섯다리 짐승이 몸을 돌려 덤불 속으로 사라진다.',
+      acts: { claw: '[임시] 여섯다리 짐승이 앞다리 둘로 할퀸다.', dogBite: '[임시] 여섯다리 짐승이 넓은 턱으로 문다.', charge: '[임시] 여섯다리 짐승이 등딱지를 앞세워 들이받는다.' },
+      tells: { claw: '[임시] 앞다리 한 쌍을 든다', dogBite: '[임시] 턱을 크게 벌린다', charge: '[임시] 뒷다리 넷에 힘을 모은다', runoff: '[임시] 덤불 쪽을 힐끔 본다' },
+    },
+  },
+  fox: {
+    id: 'fox',
+    name: '여우',
+    sub: '덤불의 여우 · 짐승',
+    stats: { speed: 9, acc: 78, dodge: 30, crit: 6 },
+    parts: { head: ['머리', 3, 0], torso: ['몸통', 6, 0], larm: ['왼 앞다리', 2, 0], rarm: ['오른 앞다리', 2, 0], legs: ['뒷다리', 3, 0] },
+    hungry: true,
+    phase2: false,
+    quick: true,
+    surrenders: false,
+    scare: 'small',
+    options: (dist, ok, hurt) => {
+      const o: [KingMove, number][] = [];
+      if (dist === 0) {
+        if (ok('dogBite')) o.push(['dogBite', 4]);
+      } else {
+        if (ok('dogLunge')) o.push(['dogLunge', 3]);
+        o.push(['approach', 2]);
+      }
+      if (hurt && ok('runoff')) o.push(['runoff', 3]);
+      return o;
+    },
+    texts: {
+      win: '[임시] 여우가 옆으로 쓰러진다. 붉은 꼬리가 몇 번 떨리다 멎는다.',
+      subdued: '[임시] 여우가 몸을 말고 엎드린다. 숨은 붙어 있다.',
+      calmFeed: '[임시] 여우가 먹이를 물고 덤불로 사라진다.',
+      calmTalk: '',
+      fled: '[임시] 몸을 뺐다. 여우는 쫓아오지 않는다.',
+      fleeRun: '[임시] 등을 돌려 걷는다.',
+      fleeFail: '[임시] 여우가 발목을 노리고 따라붙는다. 달아나지 못했다.',
+      loseSight: '[임시] 붉게',
+      phase2: '',
+      stunned: '[임시] 여우가 고개를 흔들며 다시 몸을 낮춘다.',
+      approach: '[임시] 여우가 덤불을 따라 옆걸음으로 다가온다.',
+      approachTell: '[임시] 귀를 세우고 몸을 낮춘다',
+      rest: '[임시] 여우가 혀를 내밀고 헐떡인다.',
+      talkTired: '',
+      talkNo: '[임시] 여우는 귀만 쫑긋거린다.',
+      surface: '[임시] 붉은 털',
+      broke: {
+        head: '[임시] 여우가 머리를 맞고 휘청인다 — 물지 못한다',
+        torso: '',
+        larm: '[임시] 왼 앞다리가 꺾였다',
+        rarm: '[임시] 오른 앞다리가 꺾였다',
+        legs: '[임시] 뒷다리가 꺾였다 — 뛰어들지도 달아나지도 못한다',
+      },
+      runOff: '[임시] 여우가 꼬리를 세우고 덤불 사이로 내뺀다.',
+      acts: { dogBite: '[임시] 여우가 날쌔게 파고들어 문다.', dogLunge: '[임시] 여우가 펄쩍 뛰어올라 덮친다.' },
+      tells: { dogBite: '[임시] 이빨을 드러낸다', dogLunge: '[임시] 뒷다리를 웅크린다', runoff: '[임시] 덤불 쪽을 힐끔 본다' },
+    },
+  },
+};
+
+export const FOES: Record<Exclude<FoeId, 'twisted' | 'person'>, FoeProfile> = { ...FIRST_FOES, ...MORE_FOES, ...WATER_FOES, ...WILD_FOES };
 
 const HARD = new Set([
   '화강암', '석회석', '강철', '쇠', '금', '은', '백금', '뼈', '금강석', '보석', '흑요석', '고무', '자석쇠',
   '거울돌', '방벽 유리', '미끄럼돌', '끈끈이 고무', '용수철 쇠', '끓는 용암석', '녹이는 수정', '녹이는 수정 (산)',
   '독가시 뼈', '언 쇠', '소금 결정 칼돌', '가시 나무', '톱니뼈',
 ]);
-const SOFT = new Set(['모래', '진흙', '점토', '소금', '기름', '연기', '근육', '잿가루', '이끼 낀 돌', '제트점토']);
+const SOFT = new Set(['모래', '진흙', '점토', '소금', '기름', '연기', '근육', '잿가루', '이끼 낀 돌', '제트점토', '물']);
 const SHOTS = new Map<string, TwistedShot>([
   ['불', { name: '불씨 쏘기' }],
   ['전기', { name: '전기 쏘기' }],
