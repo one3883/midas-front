@@ -7,7 +7,10 @@
 // 1단계: 주문 자료, 학자에게 주문 받기·바치기, [목표] 창에 네 칸.
 // 2단계: 계절 끝 판정(새 계절 첫날 자정, world.ts → restoreTurn). 다 채웠으면 다음 주문으로 넘어가고
 //   그날 아침 오른팔이 하나를 되찾는 장면이 나온다. 못 채웠으면 벌 없이 같은 주문이 다음 계절로 밀린다(바친 것은 그대로).
-// 아직 없는 것: 사람 칸(3단계), 큰문어·던전 위험 칸(4단계), 엔딩(5단계. 겨울 주문을 다 채우면 done만 켠다).
+// 3단계: 사람 칸. 그 직업 주민과 인연이 PERSON_BOND 이상이면 말 걸기 [약 재료를 부탁한다]로 재료를 받는다(restorePersonOptions).
+//   가을 숲 사냥꾼은 큰사슴 자리만 알려 주고(told), 그 뒤 큰사슴을 쓰러뜨리면 뿔이 나온다(combat.ts claimKills → restoreHuntKill).
+//   받은 것은 다른 재료처럼 학자에게 가져가 바친다.
+// 아직 없는 것: 큰문어·던전 위험 칸(4단계), 엔딩(5단계. 겨울 주문을 다 채우면 done만 켠다).
 // 칸에 `item`이 없으면 아직 받을 길이 없는 칸이다(목표 창에 "준비 중"으로 보인다).
 //
 // 상태: G.restore (저장, 선택 필드. 옛 저장에는 없어서 null로 시작한다).
@@ -17,8 +20,8 @@ import { CB } from '../combat/combat';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { SEASONS, SEASON_DAYS } from '../core/time';
-import type { Npc } from '../core/types';
-import { ITEM_NAMES, countItem, removeItem } from '../player/inventory';
+import type { ChoiceOption, Npc } from '../core/types';
+import { ITEM_NAMES, addStoryItem, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { dialogOpen, say } from '../ui/choice';
 import { log } from '../ui/log';
@@ -34,6 +37,10 @@ export interface RestoreSlot {
   n: number;
   /** item이 없을 때 목표 창에 보일 이름 */
   name?: string;
+  /** 사람 칸: 이 직업 주민에게 부탁한다 (Npc.job) */
+  job?: string;
+  /** 사람 칸: 주민이 재료 대신 자리를 알려 주고, 이 짐승을 쓰러뜨리면 재료가 나온다 (Foe.kind) */
+  hunt?: string;
   /** 어디서 나는지 (지역 이름만 잇는다) */
   where: string;
 }
@@ -43,25 +50,25 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
   [
     { kind: 'gather', item: 'herbHenbane', n: 5, where: '성 안·바이킹 영지' },
     { kind: 'gather', item: 'herbMushroom', n: 5, where: '성 안·요정의 심연' },
-    { kind: 'person', n: 1, name: '[임시] 말린 약초', where: '의원' },
+    { kind: 'person', item: 'driedHerbs', n: 1, job: '의원', where: '의원' },
     { kind: 'risk', item: 'oreIron', n: 3, where: '동쪽 광산' },
   ],
   [
     { kind: 'gather', item: 'herbPoppy', n: 3, where: '가을빛 구릉' },
     { kind: 'gather', item: 'fiberCotton', n: 5, where: '가을빛 구릉' },
-    { kind: 'person', n: 1, name: '[임시] 해자 물고기', where: '낚시꾼의 집' },
+    { kind: 'person', item: 'moatFish', n: 1, job: '낚시꾼', where: '해자 낚시꾼의 집' },
     { kind: 'risk', n: 1, name: '[임시] 큰문어에게서 나는 것', where: '요정의 심연 호수' },
   ],
   [
     { kind: 'gather', item: 'herbMandrake', n: 3, where: '고대 단풍 숲' },
     { kind: 'gather', item: 'logAncient', n: 2, where: '고대 단풍 숲' },
-    { kind: 'person', n: 1, name: '[임시] 큰사슴에게서 나는 것', where: '숲 사냥꾼' },
+    { kind: 'person', item: 'mooseAntler', n: 1, job: '숲 사냥꾼', hunt: 'moose', where: '숲 사냥꾼 · 가을빛 구릉' },
     { kind: 'risk', item: FOREST_KING_CORE, n: 1, where: '가을빛 구릉 바위고원' },
   ],
   [
     { kind: 'gather', item: 'logPine', n: 3, where: '바이킹 영지' },
     { kind: 'gather', item: 'oreTin', n: 2, where: '요정의 심연' },
-    { kind: 'person', n: 1, name: '[임시] 약 그릇', where: '대장간' },
+    { kind: 'person', item: 'potionBowl', n: 1, job: '대장장이', where: '대장간' },
     { kind: 'risk', n: 1, name: '[임시] 영주 저택 깊은 곳', where: '마을 회관' },
   ],
 ];
@@ -79,7 +86,12 @@ export interface RestoreState {
   late?: number;
   /** 겨울 주문까지 다 채웠다 (엔딩은 5단계) */
   done?: boolean;
+  /** 이번 주문 동안 사냥꾼이 짐승 자리를 알려 주었다 (사람 칸 hunt). 다음 주문으로 넘어가면 지운다 */
+  told?: boolean;
 }
+
+/** 사람 칸 재료를 부탁할 수 있는 인연 (말 걸기 하루 +2, 선물로 더 오른다) */
+export const PERSON_BOND = 20;
 
 /** 첫날부터 센 계절 번호 (30일마다 1씩) */
 export const seasonNo = (d: number) => Math.floor(d / SEASON_DAYS);
@@ -208,6 +220,7 @@ function judgeSeason(r: RestoreState, now: number) {
     r.scene = r.order;
     r.order++;
     r.given = [0, 0, 0, 0];
+    r.told = undefined;
     if (r.order >= RESTORE_ORDERS.length) r.done = true;
     return;
   }
@@ -239,4 +252,63 @@ function regainScene(k: number) {
     say('오른팔', `[임시] “${name}. 내 이름.”`);
     log(`[임시] ${J(name, '이', '가')} 제 이름을 기억했다. (사람으로 돌아오는 장면은 아직 없다)`);
   }
+}
+
+// ───────── 3단계: 사람 칸 ─────────
+
+/** 지금 주문에서 이 주민에게 부탁할 사람 칸 (이미 채웠거나 재료를 들고 있으면 없다) */
+function personSlotFor(job: string): { s: RestoreSlot; i: number } | null {
+  const order = currentOrder();
+  const r = G.restore;
+  if (!order || !r || r.done || !restoreOpen()) return null;
+  const i = order.findIndex((s) => s.kind === 'person' && s.job === job);
+  if (i < 0) return null;
+  const s = order[i];
+  if ((r.given[i] ?? 0) >= s.n || (s.item && countItem(P.inv, s.item) > 0)) return null;
+  if (s.hunt && r.told) return null; // 이미 들었다. 이제 잡으러 간다
+  return { s, i };
+}
+
+/** 말 걸기 선택지 (player/actions.ts openNormalTalk). 인연이 모자라면 까닭을 붙여 막아 둔다 */
+export function restorePersonOptions(n: Npc): ChoiceOption[] {
+  const hit = personSlotFor(n.job);
+  if (!hit) return [];
+  const bond = n.bond ?? 0;
+  const ok = bond >= PERSON_BOND;
+  return [{
+    label: ok ? '[임시] 약 재료를 부탁한다' : `[임시] 약 재료를 부탁한다 (인연 ${PERSON_BOND} 필요, 지금 ${bond})`,
+    disabled: !ok,
+    fn: () => askPerson(n, hit.s),
+  }];
+}
+
+function askPerson(n: Npc, s: RestoreSlot) {
+  const r = G.restore!;
+  if (s.hunt) {
+    r.told = true;
+    say(n, '[임시] “큰사슴이라면 가을빛 구릉 들판 끝에 다닌다. 뿔이 필요하면 쓰러뜨려야 한다. 들이받으면 뼈가 나가니 조심해라.”');
+    log('[임시] 숲 사냥꾼이 큰사슴이 다니는 자리를 알려 주었다. 큰사슴을 쓰러뜨리면 뿔을 얻는다. (가을빛 구릉)');
+    return;
+  }
+  addStoryItem(P.inv, s.item!, 1);
+  const line: Record<string, string> = {
+    의원: '[임시] “약초를 말려 달라고? 그늘에서 말린 게 있다. 가져가라. 무엇에 쓰는지는 묻지 않으마.”',
+    낚시꾼: '[임시] “해자에서 건진 놈이다. 귀한 데 쓴다니 하나 떼어 주지.”',
+    대장장이: '[임시] “약 달일 그릇이라. 쇠로 두드려 두었다. 불에 올려도 금이 안 간다.”',
+  };
+  say(n, line[s.job!] ?? '[임시] “가져가라.”');
+  log(`[임시] ${J(n.name, '이', '가')} ${J(slotName(s), '을', '를')} 건넸다. 떠돌이 학자에게 가져간다.`);
+}
+
+/** 짐승을 쓰러뜨렸을 때 (combat/combat.ts claimKills). 사냥꾼에게 자리를 들은 사람 칸이면 재료를 얻는다. 얻은 것 이름 또는 null */
+export function restoreHuntKill(kind: string): string | null {
+  const order = currentOrder();
+  const r = G.restore;
+  if (!order || !r || !r.told || r.done || !restoreOpen()) return null;
+  const i = order.findIndex((s) => s.kind === 'person' && s.hunt === kind);
+  if (i < 0) return null;
+  const s = order[i];
+  if ((r.given[i] ?? 0) >= s.n || countItem(P.inv, s.item!) > 0) return null;
+  addStoryItem(P.inv, s.item!, 1);
+  return slotName(s);
 }

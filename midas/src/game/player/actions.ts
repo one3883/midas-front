@@ -22,6 +22,7 @@ import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
 import { comingOfAgeTalk } from '../village/comingOfAge';
 import { mateOptions } from '../village/classmateCompanion';
+import { restorePersonOptions } from '../prologue/restore';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
 import { ch3Blocks, ch3Talk } from '../prologue/ch3';
@@ -1258,6 +1259,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...rumorTruthOptions(n),
     ...companionOptions(n),
     ...mateOptions(n),
+    ...restorePersonOptions(n),
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,

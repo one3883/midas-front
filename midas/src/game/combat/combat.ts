@@ -25,6 +25,7 @@ import { addDecal } from '../map/traces';
 import { dropCarriedCorpse, dropTwistedCorpse } from '../map/corpses';
 import { addStoryItem, ITEM_NAMES } from '../player/inventory';
 import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
+import { restoreHuntKill } from '../prologue/restore';
 import { P, pMonster, pname } from '../player/player';
 import { creatorAttackMul, creatorOn } from '../player/creatorMode';
 import { resolveSupplyCrisis } from '../rules/trade';
@@ -1125,6 +1126,8 @@ export function claimKills(kills: readonly Foe[]): string[] {
       if (meatN) { receive('meat', meatN); got.push(`고기 ${meatN}덩이`); }
       if (hideN) { receive('hide', hideN); got.push(`가죽 ${hideN}장`); }
       if (silver) { G.money += silver; got.push(`${silver}닢`); }
+      const extra = restoreHuntKill(r.kind); // 클라라 되돌리기 사람 칸: 사냥꾼에게 자리를 들은 큰사슴 (prologue/restore.ts)
+      if (extra) got.push(extra);
       loot.push(`${r.name}: ${got.join(', ')}`);
     } else if (r.kind !== 'tw') {
       // 호수 짐승: 몸은 물속으로 가라앉고, 건질 수 있는 것만 건진다

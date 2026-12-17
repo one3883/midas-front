@@ -85,6 +85,11 @@ export const ITEM_NAMES: Record<string, string> = {
   tuna: '대왕참치',
   forestKingCore: '숲의 왕의 핵',
   mindPotion: '사람 마음을 키우는 약',
+  // 클라라 되돌리기 사람 칸 재료 (prologue/restore.ts)
+  driedHerbs: '[임시] 말린 약초',
+  moatFish: '[임시] 해자 물고기',
+  mooseAntler: '[임시] 큰사슴 뿔',
+  potionBowl: '[임시] 약 그릇',
   bakedCookie: '구운 과자',
 };
 // 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다
