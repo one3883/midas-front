@@ -108,8 +108,12 @@
 /* 돌고래 동료: 왼쪽을 보는 큰 그림이라 뒤집어 적 쪽을 보게 하고, 몸이 길어 키를 낮춘다 */
 .bt-ally[data-beast='dolphin'] { height: 40%; bottom: 22%; }
 .bt-ally[data-beast='dolphin'] .bt-body img { scale: -1 1; }
+/* 자리를 바꾸면 동료도 1·2번 칸에 선다. 3·4번 칸 동료(.bt-ally[data-who='ally2'·'ally3'])도 같은 틀 */
+.bt-ally[data-slot='1'] { left: 41cqw; z-index: 2; }
+.bt-ally[data-slot='2'] { left: 31cqw; }
 .bt-ally[data-slot='3'] { left: 21cqw; }
 .bt-ally[data-slot='4'] { left: 11cqw; }
+.bt-ally[data-slot='4'] { z-index: 0; }
 .bt-ally.down .bt-body { animation: none; transform: scale(1, .9); filter: grayscale(.8) brightness(.55); }
 .bt-ally.down .bt-plate { opacity: .45; }
 /* 숲의 왕은 덩치가 커서 1·2번 두 칸을 차지한다 */

@@ -54,10 +54,12 @@ import {
   type Tier,
   type Who,
   actor,
-  allyUp,
+  mateOf,
+  presentOf,
   memberOf,
   rankOf,
   profileOf,
+  favoredBonus,
 } from './engine';
 import { castById } from './cast';
 import { castAttackUrl, castHitUrl, castUrl } from './castArt';
@@ -81,6 +83,8 @@ export interface ViewOptions {
   heroCast?: string;
   /** 2번 칸에 세울 동료 출연진 id (cast.json). 'heroine'이면 예전 여주인공(칼) 그림. 없으면 혼자 싸운다 */
   allyCast?: string;
+  /** 3·4번 칸 동료 출연진 id (cast.json, allyCast가 있을 때만). 시험장 ?more= */
+  moreCasts?: string[];
   /** 맞은편 적 (forestKing·bear·bandit·wandBandit·snake·moose·dog·person). world.battle.foe가 있으면 그것을 쓴다 */
   foe?: string;
   /** 맞은편 사람 적의 출연진 id (cast.json). 좌우를 뒤집어 세운다 */
@@ -161,6 +165,8 @@ const TEMPLATE = `
       <div class="bt-party-info" hidden>
         <button type="button" data-member="hero" aria-pressed="false">주인공</button>
         <button type="button" data-member="ally" aria-pressed="false">동료</button>
+        <button type="button" data-member="ally2" aria-pressed="false" hidden>동료</button>
+        <button type="button" data-member="ally3" aria-pressed="false" hidden>동료</button>
       </div>
       <div class="bt-me-content"></div>
     </section>
@@ -539,6 +545,15 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   const heroFig = q('.bt-hero');
   const kingFig = q('.bt-king');
   const allyFig = q('.bt-ally');
+  // 3·4번 칸 동료 그림: 2번 칸 동료 틀을 그대로 본뜬다 (꾸미기 전에 떠야 2번 칸 설정이 옮지 않는다)
+  const moreFigs = [0, 1].map((i) => {
+    const f = allyFig.cloneNode(true) as HTMLElement;
+    f.dataset.who = i ? 'ally3' : 'ally2';
+    f.hidden = true;
+    allyFig.after(f);
+    return f;
+  });
+  allyFig.dataset.who = 'ally';
   const twisted = opts.world?.battle.twisted ?? opts.twisted;
   const foeCastEntry = opts.foeCast ? castById(opts.foeCast) : null;
   const arenaPerson = !opts.world?.battle.person && !opts.foe && foeCastEntry
@@ -633,8 +648,23 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   if (allyCast) allyFig.style.height = `${70 * (allyCast.scale ?? 1)}%`;
   if (allyDolphin) allyFig.dataset.beast = 'dolphin';
   allyFig.hidden = !allySrc;
+  // 3·4번 칸 동료 (출연진 그림만)
+  const moreArt = moreFigs.map((fig, i) => {
+    const c = opts.allyCast && opts.moreCasts?.[i] ? castById(opts.moreCasts[i]) : null;
+    const src = c ? castUrl(c.id) : null;
+    if (c) fig.style.height = `${(i ? 66 : 68) * (c.scale ?? 1)}%`; // 뒤 칸일수록 조금씩 작게 (원근)
+    fig.hidden = !src;
+    if (c?.job === 'frostMage') fig.dataset.frostCast = c.gender;
+    return {
+      fig, img: fig.querySelector('img')!, cast: c, src, attack: c ? castAttackUrl(c.id) : null, hit: c ? castHitUrl(c.id) : null,
+      portrait: src ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(src)}')"></div>` : '<div class="bt-portrait hero"></div>',
+    };
+  });
+  /** 동료 그림 묶음 (ally = 2번 칸으로 들어온 동료) */
+  const mateArt = (w: Who) => (w === 'ally2' ? moreArt[0] : w === 'ally3' ? moreArt[1] : null);
+  const mateFig = (w: Who) => (w === 'ally' ? allyFig : mateArt(w)?.fig ?? allyFig);
   const preload = man ? [manAttack, manHit, manJetDash, manJetSlam, manJetShot] : [heroAttackSrc];
-  for (const src of [allyAttackSrc, allyHitSrc, man ? null : heroHitSrc]) if (src) preload.push(src);
+  for (const src of [allyAttackSrc, allyHitSrc, man ? null : heroHitSrc, ...moreArt.flatMap((m) => [m.attack, m.hit])]) if (src) preload.push(src);
   for (const src of [...preload, foeAttack, foeHit]) if (src) new Image().src = src; // 공격·피격 그림을 미리 받아 둔다
 
   let seed = opts.seed;
@@ -646,16 +676,16 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   let inspectedMember: Who | null = null;
   /** 연출 중 지금 움직이는 쪽 (발밑 밝히기) */
   let acting: Side | null = null;
-  const frostCharging: Record<Who, boolean> = { hero: false, ally: false };
-  const shownNails: Record<Who, number> = { hero: 0, ally: 0 };
+  const frostCharging: Record<Who, boolean> = { hero: false, ally: false, ally2: false, ally3: false };
+  const shownNails: Record<Who, number> = { hero: 0, ally: 0, ally2: 0, ally3: 0 };
   /** 분사 비행으로 떠 있는 동안 (연출 기준) */
-  const flying: Record<Who, boolean> = { hero: false, ally: false };
+  const flying: Record<Who, boolean> = { hero: false, ally: false, ally2: false, ally3: false };
   /** 연출 중 보여 줄 오른팔 굶주림. null이면 실제 값 */
   let shownArm: number | null = null;
   /** 이번에 고른 기술 (치는 그림 고르기) */
   let lastSkill: HeroActId | null = null;
   /** 연출 중에 보여 줄 체력·긴장 (사건 값으로 한 칸씩 바꾼다). null이면 실제 상태 */
-  let disp: { hero: Record<PartKey, Part>; ally: Record<PartKey, Part> | null; kings: Record<PartKey, Part>[]; stress: Record<Who, number> } | null = null;
+  let disp: { hero: Record<PartKey, Part>; mates: Partial<Record<Who, Record<PartKey, Part>>>; kings: Record<PartKey, Part>[]; stress: Record<Who, number> } | null = null;
   /** 연출 중 움직이는 적 칸 */
   let actingSlot = 0;
   /** 주인공·동료가 친 적 칸 (움찔하는 그림) */
@@ -725,17 +755,23 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job ?? (allyHeroine ? 'hero' : allyDolphin ? 'dolphin' : undefined), foe: foe.id, twisted, person: arenaPerson,
       parley: { money: 40, foods: [{ id: 'bread', name: '빵', count: 2 }] }, scare: { torch: true },
       pack: arenaPack,
+      more: opts.moreCasts?.map((id) => castById(id)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ ally: c.job })),
       ...opts.world?.battle,
     });
     buildPack();
     inspectedMember = null;
     q('.bt-party-info').hidden = !b.ally;
+    b.more.forEach((m, i) => {
+      const btn = q(`[data-member="${i ? 'ally3' : 'ally2'}"]`);
+      btn.hidden = false;
+      btn.textContent = m.state.name;
+    });
     sel = 'slash';
     if (b.fighter !== FIGHTER_PROFILES.hero) pickDefault();
     aim = 'torso';
     acting = null;
-    frostCharging.hero = frostCharging.ally = false;
-    flying.hero = flying.ally = false;
+    frostCharging.hero = frostCharging.ally = frostCharging.ally2 = frostCharging.ally3 = false;
+    flying.hero = flying.ally = flying.ally2 = flying.ally3 = false;
     shownArm = null;
     lastSkill = null;
     heroFig.classList.remove('airborne');
@@ -750,6 +786,15 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       allyImg.src = allySrc;
       allyImg.alt = b.ally.name;
     }
+    b.more.forEach((m, i) => {
+      const a = moreArt[i];
+      a.fig.classList.remove('frost-charging', 'down');
+      shownNails[i ? 'ally3' : 'ally2'] = m.state.nails;
+      if (a.src) {
+        a.img.src = a.src;
+        a.img.alt = m.state.name;
+      }
+    });
     q('.bt-end').hidden = true;
     heroImg.src = heroIdleSrc;
     kingImg.src = foeIdle;
@@ -760,14 +805,14 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   // ───────── 그리기 ─────────
 
-  const partsOf = (w: Who) => (disp ? (w === 'ally' ? disp.ally ?? b.ally!.parts : disp.hero) : memberOf(b, w).parts);
+  const partsOf = (w: Who) => (disp ? (w === 'hero' ? disp.hero : disp.mates[w] ?? memberOf(b, w).parts) : memberOf(b, w).parts);
   const kingParts = (i: number = b.target) => disp?.kings[i] ?? b.pack[i].king.parts;
   const stressOf = (w: Who) => disp?.stress[w] ?? memberOf(b, w).stress;
   /** 고른 사람이 있으면 그 사람을 유지한다. 평소에는 연출이나 차례를 따라간다. */
   const shown = (): Who => {
     if (inspectedMember) return inspectedMember;
-    if (!allyUp(b) && !disp) return 'hero';
-    if (acting === 'hero' || acting === 'ally') return acting;
+    if (presentOf(b).length < 2 && !disp) return 'hero';
+    if (acting && acting !== 'king') return acting;
     return actor(b);
   };
   const selInfo = () => (sel ? heroActions(b).find((a) => a.id === sel) ?? null : null);
@@ -786,7 +831,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function heroStatus(w: Who): [string, string, string][] {
     const h = memberOf(b, w);
     const s: [string, string, string][] = [];
-    if (w === 'ally' && b.ally?.down) s.push(['쓰', 'bad', '쓰러짐']);
+    if (w !== 'hero' && mateOf(b, w)?.state.down) s.push(['쓰', 'bad', '쓰러짐']);
     if (h.atDoor) s.push(['문', 'bad', '죽음의 문턱']);
     if (h.resolve === 'steeled') s.push(['악', 'good', '이를 악묾']);
     if (h.resolve === 'shaken') s.push(['흔', 'bad', '무너짐']);
@@ -826,7 +871,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   const partHealth = (p: Part) => `${Math.max(0, p.hp)}/${p.max}`;
 
   function markMemberInfo() {
-    for (const [w, fig] of [['hero', heroFig], ['ally', allyFig]] as const) {
+    for (const w of presentOf(b)) {
+      const fig = w === 'hero' ? heroFig : mateFig(w);
       const selected = inspectedMember === w;
       fig.classList.toggle('inspected', selected);
       fig.querySelector('.bt-body')!.setAttribute('aria-pressed', String(selected));
@@ -838,10 +884,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   function renderPlates() {
     heroFig.querySelector('.bt-plate')!.innerHTML = `
       <div class="bt-badges">${badges(heroStatus('hero'))}</div>${bar(sumHp(partsOf('hero')), 'hp')}${pips(stressOf('hero'))}`;
-    if (b.ally) {
-      allyFig.querySelector('.bt-plate')!.innerHTML = `
-      <div class="bt-badges">${badges(heroStatus('ally'))}</div>${bar(sumHp(partsOf('ally')), 'hp')}${pips(stressOf('ally'))}`;
-      allyFig.classList.toggle('down', b.ally.down);
+    for (const w of presentOf(b)) {
+      if (w === 'hero') continue;
+      const fig = mateFig(w);
+      fig.querySelector('.bt-plate')!.innerHTML = `
+      <div class="bt-badges">${badges(heroStatus(w))}</div>${bar(sumHp(partsOf(w)), 'hp')}${pips(stressOf(w))}`;
+      fig.classList.toggle('down', !!mateOf(b, w)?.state.down);
     }
     const s = selInfo();
     kingFigs.forEach((fig, i) => {
@@ -864,7 +912,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     q('.bt-round').textContent = `${b.round}라운드`;
     q('.bt-order').innerHTML = b.order
       .map((s, i) => {
-        const slot = s === 'hero' || s === 'ally' ? -1 : s === 'king' ? 0 : Number(s.slice(4));
+        const slot = s === 'hero' || s.startsWith('ally') ? -1 : s === 'king' ? 0 : Number(s.slice(4));
         const name = slot >= 0 ? b.pack[slot]?.foe.name ?? foe.name : memberOf(b, s as Who).name;
         return `<b class="${slot >= 0 ? 'king' : s} ${i === 0 ? 'now' : ''}">${esc(name)}</b>`;
       })
@@ -894,11 +942,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     ].filter(Boolean).join(' · ');
     q('.bt-me-content').innerHTML = `
       <div class="bt-who">
-        ${w === 'ally' ? allyPortrait : portrait}
+        ${w === 'hero' ? portrait : w === 'ally' ? allyPortrait : mateArt(w)?.portrait ?? allyPortrait}
         <div class="bt-id">
-          <h3>${esc(h.name)}${b.ally ? `<em class="bt-rank">${rankOf(b, w) + 1}번${w === 'ally' ? ' · 동료' : ''}</em>` : ''}</h3>
+          <h3>${esc(h.name)}${b.ally ? `<em class="bt-rank">${rankOf(b, w) + 1}번${w !== 'hero' ? ' · 동료' : ''}</em>` : ''}</h3>
           <small>${f.name !== h.name ? `${esc(f.name)} · ` : ''}${statsLine(f)}</small>
           <small>${items}</small>
+          ${f.favored ? `<small>${esc(`[임시] 잘 잡는 적: ${f.favored.label} (명중 +${f.favored.acc} · 피해 +${f.favored.dmg})`)}</small>` : ''}
           <div class="bt-row"><span>체력</span>${bar(all, 'hp')}<b>${all.hp}/${all.max}</b></div>
           <div class="bt-row"><span>긴장</span>${pips(st)}<b>${st}</b></div>
           <div class="bt-row stamina"><span>기력</span>${bar({ hp: h.stamina, max: h.staminaMax })}<b>${h.stamina}</b></div>
@@ -963,11 +1012,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   }
 
   function renderDist() {
-    const hs = heroSlot(b.dist);
-    // 자리를 바꿨으면 동료가 1번, 주인공이 2번 칸에 선다 (engine.ts frontOf)
-    const heroBack = rankOf(b, 'hero');
-    heroFig.dataset.slot = String(hs + heroBack);
-    allyFig.dataset.slot = String(hs + 1 - heroBack);
+    // 1번 칸이 서는 자리: 붙음 1번, 한 걸음 2번, 멀리 3번. 우리 편이 많으면 넷이 1~4번 안에 들도록 앞으로 당긴다
+    const crew = presentOf(b);
+    const hs = Math.min(heroSlot(b.dist), 5 - crew.length);
+    // 칸 순서는 engine.ts lineOf·rankOf (자리를 바꿨거나 앞사람이 쓰러졌으면 바뀐다)
+    for (const w of crew) (w === 'hero' ? heroFig : mateFig(w)).dataset.slot = String(hs + rankOf(b, w));
     kingFig.dataset.heroSlot = String(hs);
     // 무리: 서 있는 적이 1번 칸부터 한 칸씩 선다. 치러 나올 때는 주인공 바로 앞까지 간다
     const ranks = new Set<number>();
@@ -989,7 +1038,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     }
     for (const el of root.querySelectorAll<HTMLElement>('.bt-slot')) {
       const n = Number(el.dataset.n);
-      el.classList.toggle('on-hero', el.dataset.side === 'hero' && (n === hs || (!!b.ally && n === hs + 1)));
+      el.classList.toggle('on-hero', el.dataset.side === 'hero' && n >= hs && n < hs + crew.length);
       el.classList.toggle('on-king', el.dataset.side === 'foe' && (isPack() ? ranks.has(n) : n <= 2));
     }
     q('.bt-dist').innerHTML = `<span>◀ ${DIST_NAME[b.dist]} ▶</span>`;
@@ -1029,10 +1078,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const target = s.aim ? `<em>→ ${b.king.parts[aim].name} · 명중 ${hitChance(b, s.id, aim)}%</em>` : '';
     const why = s.ok ? '' : `<em class="bad">${esc(s.why ?? '')}</em>`;
     const terms = s.peace ? `<em>${esc([s.peace.detail, `성공률 ${Math.round(s.peace.chance * 100)}%`].filter(Boolean).join(' · '))}</em>` : '';
+    const fav = s.aim ? favoredBonus(b, actor(b)) : null;
+    const favTag = fav ? `<em>${esc(`[임시] 잘 잡는 적 (명중 +${fav.acc} · 피해 +${fav.dmg})`)}</em>` : '';
     const uses = s.uses === undefined ? '' : s.id === 'excalibur' || s.id === 'skyLeap'
       ? '<em>전설 유물</em>' : `<em>남은 수 ${s.uses} · 명중 ${hitChance(b, s.id, 'torso')}%</em>`;
     desc.innerHTML = `
-      <div class="bt-say"><b>${esc(s.name)}</b>${target}${terms}${uses}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
+      <div class="bt-say"><b>${esc(s.name)}</b>${target}${favTag}${terms}${uses}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
         <div class="bt-stats"><span>명중 <b>${profileOf(b, actor(b)).acc}</b></span><span>치명 <b>${profileOf(b, actor(b)).crit}%</b></span><span>회피 <b>${profileOf(b, actor(b)).dodge}</b></span><span>속도 <b>${profileOf(b, actor(b)).speed}</b></span></div>
       </div>
       ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${b.pack[actingSlot]?.foe.name ?? foe.name}의 차례…`) : '실행')}`;
@@ -1054,17 +1105,17 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   // ───────── 연출 ─────────
 
   /** 그 쪽 그림. 적은 칸 번호로 고른다 (생략하면 지금 움직이는 적) */
-  const figOf = (who: Side, slot = actingSlot) => (who === 'hero' ? heroFig : who === 'ally' ? allyFig : kingFigs[slot] ?? kingFig);
+  const figOf = (who: Side, slot = actingSlot) => (who === 'hero' ? heroFig : who === 'king' ? kingFigs[slot] ?? kingFig : mateFig(who));
   /** 치는 쪽의 맞은편 그림: 적이 치면 주인공, 주인공·동료가 치면 노린 적 */
   const otherFig = (who: Side) => (who === 'king' ? heroFig : kingFigs[braceSlot] ?? kingFig);
   /** 치는 그림: 동료는 공격 그림이 있을 때만 바꾸고, 없으면 대기 그림 그대로 */
   const strikeSrc = (who: Side, slot = actingSlot) =>
-    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? attackOf(slot) : allyAttackSrc;
+    who === 'hero' ? (man && lastSkill && MAN_STRIKE[lastSkill]) || heroAttackSrc : who === 'king' ? attackOf(slot) : who === 'ally' ? allyAttackSrc : mateArt(who)?.attack ?? mateArt(who)?.src ?? null;
   /** 서 있는 그림. 남자 주인공이 떠 있으면 날아오르는 그림 그대로 */
   const idleSrc = (who: Side, slot = actingSlot) =>
-    who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? idleOf(slot) : allySrc;
+    who === 'hero' ? (man && flying.hero ? manJetDash : heroIdleSrc) : who === 'king' ? idleOf(slot) : who === 'ally' ? allySrc : mateArt(who)?.src ?? null;
   /** 맞는 그림. 없으면 null (대기 그림이 흔들리기만 한다) */
-  const hitSrc = (who: Side, slot = actingSlot) => (who === 'hero' ? heroHitSrc : who === 'ally' ? allyHitSrc : hitOf(slot));
+  const hitSrc = (who: Side, slot = actingSlot) => (who === 'hero' ? heroHitSrc : who === 'ally' ? allyHitSrc : who === 'king' ? hitOf(slot) : mateArt(who)?.hit ?? null);
   const imgOf = (who: Side, slot = actingSlot) => figOf(who, slot).querySelector('img')!;
   /** 사건에 실린 적 칸 (없으면 1번) */
   const slotIn = (e: BattleEvent) => ('slot' in e && typeof e.slot === 'number' ? e.slot : 0);
@@ -1151,7 +1202,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         const hs = e.who === 'king' ? slotIn(e) : 0;
         const host = figOf(e.who, hs);
         if (disp) {
-          const parts = e.who === 'king' ? disp.kings[hs] : e.who === 'ally' ? disp.ally : disp.hero;
+          const parts = e.who === 'king' ? disp.kings[hs] : e.who === 'hero' ? disp.hero : disp.mates[e.who];
           if (parts) parts[e.part].hp = e.hp;
         }
         if (e.dmg < 0) {
@@ -1298,9 +1349,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       Object.fromEntries(PART_KEYS.map((k) => [k, { ...p[k] }])) as Record<PartKey, Part>;
     disp = {
       hero: copy(b.hero.parts),
-      ally: b.ally ? copy(b.ally.parts) : null,
+      mates: Object.fromEntries(presentOf(b).filter((w) => w !== 'hero').map((w) => [w, copy(memberOf(b, w).parts)])),
       kings: b.pack.map((p) => copy(p.king.parts)),
-      stress: { hero: b.hero.stress, ally: b.ally?.stress ?? 0 },
+      stress: { hero: b.hero.stress, ally: b.ally?.stress ?? 0, ally2: b.more[0]?.state.stress ?? 0, ally3: b.more[1]?.state.stress ?? 0 },
     };
   }
 
@@ -1354,9 +1405,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const clicked = ev.target as HTMLElement;
     const t = clicked.closest('button');
     const fig = clicked.closest<HTMLElement>('.bt-fig');
-    const member = t?.dataset.member ?? (fig === heroFig ? 'hero' : fig === allyFig ? 'ally' : null);
-    if (member === 'hero' || (member === 'ally' && b.ally)) {
-      const w = member;
+    const member = t?.dataset.member ?? (fig === heroFig ? 'hero' : fig?.dataset.who ?? null);
+    if (member && (presentOf(b) as string[]).includes(member)) {
+      const w = member as Who;
       inspectedMember = inspectedMember === w ? null : w;
       renderMe();
       return;

@@ -90,6 +90,7 @@ export const ITEM_NAMES: Record<string, string> = {
   moatFish: '[임시] 해자 물고기',
   mooseAntler: '[임시] 큰사슴 뿔',
   potionBowl: '[임시] 약 그릇',
+  krakenInk: '[임시] 큰문어 먹물주머니',
   bakedCookie: '구운 과자',
 };
 // 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다

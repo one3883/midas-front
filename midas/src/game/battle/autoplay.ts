@@ -5,7 +5,7 @@
 // - 달래기: 예고를 읽으며 막고 버티다가, 지치면 먹이를 던진다
 // - 부위 부수기: 예고 읽기에 더해, 나무 관(이끼 덮기 회복)을 먼저 꺾은 뒤 몸통을 친다
 // - 부위표 읽기(linkPolicy): 예고 읽기에 더해, 예고된 기술을 막는 적 부위를 친다 (foes.ts needs)
-import { ARM, KING_MOVES, act, actor, heroActions, isHeroTurn, newBattle, type Battle, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
+import { ARM, KING_MOVES, act, actor, heroActions, isHeroTurn, memberOf, newBattle, type Battle, type Who, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
 import { FIGHTER_PROFILES } from './fighters';
 
 export type Policy = (b: Battle, coin: () => number) => [HeroActId, PartKey];
@@ -104,13 +104,14 @@ export const linkPolicy: Policy = (b) => {
 };
 
 /**
- * 2번 칸 동료의 자동 행동 (모든 정책 공통): 다치면 지혈, 긴장이 높으면 숨 고르기,
+ * 동료(2~4번 칸)의 자동 행동 (모든 정책 공통): 다치면 지혈, 긴장이 높으면 숨 고르기,
  * 아니면 닿는 공격(유물 지팡이 → 창 → 활 → 얼음 손톱 → 팔찌), 닿는 게 없으면 막는다.
  */
-export function allyMove(b: Battle): [HeroActId, PartKey] {
-  const ready = new Set(heroActions(b).filter((a) => a.ok).map((a) => a.id));
-  const a = b.ally!;
+export function allyMove(b: Battle, w: Who = actor(b)): [HeroActId, PartKey] {
+  const ready = new Set(heroActions(b, w).filter((a) => a.ok).map((a) => a.id));
+  const a = memberOf(b, w);
   if ((a.atDoor || a.parts.torso.hp <= 8) && ready.has('bandage')) return ['bandage', 'torso'];
+  if (ready.has('bandageMate')) return ['bandageMate', 'torso'];
   if (a.stress >= 70 && ready.has('breathe')) return ['breathe', 'torso'];
   // 닿는 공격: 쏘는 것 먼저, 그다음 2번 칸에서 닿는 칼·망치·돌손 (docs/combat.md 8장 "무기 길이")
   const attacks: HeroActId[] = ['wand', 'spear', 'bow', 'frost', 'bracelet', 'slash', 'stoneArm'];
@@ -127,7 +128,7 @@ export function playOut(seed: number, policy: Policy, opts: BattleOptions = {}):
   };
   for (let i = 0; i < 400 && !b.over; i++) {
     if (!isHeroTurn(b)) break;
-    const [id, part] = actor(b) === 'ally' ? allyMove(b) : policy(b, coin);
+    const [id, part] = actor(b) !== 'hero' ? allyMove(b) : policy(b, coin);
     const before = b.events.length + b.round * 1000 + b.order.length;
     act(b, id, part);
     if (b.events.length + b.round * 1000 + b.order.length === before) act(b, 'guard'); // 못 쓰는 행동이었다

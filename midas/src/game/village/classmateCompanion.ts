@@ -30,6 +30,25 @@ export const mateNow = (): Npc | undefined => G.npcs.find((n) => n.mateDay === d
 const minuteOfDay = () => G.mins % 1440;
 const daytime = (t: number) => t >= COMPANION_FROM && t < COMPANION_TO;
 
+/** 지금 이 반 친구를 동료로 부를 수 없는 까닭 (부를 수 있으면 null). 인연 창 반 친구 쪽에서 읽는다 */
+export function inviteBlockReason(n: Npc): string | null {
+  if (n === G.students[0]) return '[임시] 오른팔에 묶여 있다';
+  if (n === mateNow()) return '[임시] 오늘 함께 다니는 중';
+  if (n.plannedClassmate && n.follow && P.story === 'ch6') return '[임시] 함께 다니는 중';
+  if (n.abroad) return '[임시] 연방에 가 있다';
+  if (!G.npcs.includes(n)) return '[임시] 마을에 없다';
+  if (P.story !== 'main' && P.story !== 'free') return '[임시] 본편부터 가능';
+  if (P.gone || pMonster()) return '[임시] 지금은 부를 수 없다';
+  if (n.adultPath === undefined) return '[임시] 스무 살 뒤 가능';
+  if ((n.bond ?? 0) < MATE_BOND) return `[임시] 인연 ${MATE_BOND} 필요`;
+  if (mateNow()) return '[임시] 이미 동행 중';
+  if (!daytime(minuteOfDay())) return '[임시] 낮(7~20시)에만 가능';
+  if (isDowned(n.body)) return '[임시] 다쳐서 누워 있다';
+  if (n.key === 'sleep') return '[임시] 자고 있다';
+  if (n.fugitive || n.plead || n.transforming || (n.jailedUntil && G.mins < n.jailedUntil)) return '[임시] 지금 사정이 있다';
+  return null;
+}
+
 /** 지금 이 반 친구에게 함께 다니자고 할 수 있나 */
 export function canInvite(n: Npc): boolean {
   return (

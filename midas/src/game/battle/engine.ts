@@ -50,13 +50,16 @@ export interface Part {
 }
 
 export type Outcome = 'win' | 'subdued' | 'calm' | 'fled' | 'lose' | 'twist';
-export type Side = 'hero' | 'ally' | 'king';
+export type Side = 'hero' | 'ally' | 'ally2' | 'ally3' | 'king';
 /** 차례표의 한 칸: king은 1번 적, king1~king3은 2~4번 적 */
 export type Turn = Side | 'king1' | 'king2' | 'king3';
 const slotOf = (t: Turn): number => (t === 'king' ? 0 : t === 'king1' ? 1 : t === 'king2' ? 2 : t === 'king3' ? 3 : -1);
 const turnOf = (i: number): Turn => (i === 0 ? 'king' : (`king${i}` as Turn));
-/** 플레이어가 고르는 쪽: 1번 칸 주인공, 2번 칸 동료 */
-export type Who = 'hero' | 'ally';
+/** 플레이어가 고르는 쪽: 주인공과 동료 셋까지 (ally = 처음 2번 칸 동료, ally2·ally3 = 3·4번 칸 동료). 칸은 lineOf가 정한다 */
+export type Who = 'hero' | 'ally' | 'ally2' | 'ally3';
+/** 동료 쪽 이름 (들어온 순서) */
+export const MATES: readonly Who[] = ['ally', 'ally2', 'ally3'];
+const isWho = (t: unknown): t is Who => t === 'hero' || t === 'ally' || t === 'ally2' || t === 'ally3';
 export type KingMove =
   | 'smash' | 'sweep' | 'quake' | 'roots' | 'moss' | 'approach' | 'rest'
   // 곰
@@ -197,6 +200,27 @@ export interface PackFoe {
   outText?: string;
 }
 
+/** 동료 하나 (판 안의 몸·싸움꾼·기술·유물·굳은 팔) */
+export interface Mate {
+  state: AllyState;
+  fighter: FighterProfile;
+  skills: readonly HeroActId[];
+  relics?: Partial<Record<BattleRelic, number>>;
+  stone: ArmKey[];
+}
+
+/** 3·4번 칸 동료를 판에 세울 때 (BattleOptions.more) */
+export interface MateOptions {
+  ally: string;
+  name?: string;
+  stamina?: number;
+  extraSkills?: HeroActId[];
+  items?: Partial<{ food: number; bracelet: number; bandage: number; wand: number; nails: number }>;
+  relics?: Partial<Record<BattleRelic, number>>;
+  stoneArms?: ArmKey[];
+  body?: Partial<Record<PartKey, { hp: number; max: number }>>;
+}
+
 export interface Battle {
   rng: number;
   round: number;
@@ -224,6 +248,12 @@ export interface Battle {
   allyRelics?: Partial<Record<BattleRelic, number>>;
   /** 동료의 굳은 팔 (강꾼 돌손). 맞아도 다치지 않고 무기를 쥐지 못하며, 돌 팔뚝 기술은 이 팔로 친다 */
   allyStone: ArmKey[];
+  /** 3·4번 칸 동료 (ally2·ally3, docs/combat.md 8장 결정 4). 2번 칸 동료는 위 ally 필드다 */
+  more: Mate[];
+  /** 우리 편이 적보다 많으면 적마다 라운드에 한 번 더 움직인다 */
+  tempo?: boolean;
+  /** 칸 순서 (자리를 바꾸면 정해진다). 없으면 주인공 → ally → ally2 → ally3 (front가 있으면 그쪽이 맨 앞) */
+  line?: Who[];
   /** 주인공 메뉴의 기술 (직업 기술 + 더한 기술) */
   heroSkills: readonly HeroActId[];
   /** 주인공 오른팔(뒤틀린 친구)의 굶주림. 오른팔 기술이 없는 싸움꾼이면 null */
@@ -307,6 +337,12 @@ export interface BattleOptions {
   allyRelics?: Partial<Record<BattleRelic, number>>;
   /** 동료의 굳은 팔 (세계의 돌손). 생략하면 없다 */
   allyStoneArms?: ArmKey[];
+  /** 3·4번 칸 동료 (2번 칸 ally가 있을 때만, 둘까지) */
+  more?: MateOptions[];
+  /** 우리 편 한 사람이 늘 때마다 적 부위 체력에 더하는 비율 (생략하면 PARTY_HP. 승률 재기용) */
+  partyHp?: number;
+  /** 우리 편이 적보다 많으면 적마다 라운드에 한 번 더 움직인다 (생략하면 PARTY_TEMPO. 승률 재기용) */
+  partyTempo?: boolean;
   // ── 마을에서 넘어온 싸움 (combat/duel.ts): 세계의 몸·물건·긴장을 그대로 들고 들어온다 ──
   /** 주인공 부위별 지금 체력과 최대 체력 (생략한 부위는 직업 그대로) */
   body?: Partial<Record<PartKey, { hp: number; max: number }>>;
@@ -462,6 +498,7 @@ export type HeroActId =
   | 'bracelet'
   | 'feed'
   | 'bandage'
+  | 'bandageMate'
   | 'talk'
   | 'gearBow' | 'hardenedStrike' | 'dew' | 'soap' | 'rubberBand' | 'excalibur' | 'skyLeap'
   | 'rulerStrike' | 'glassWall' | 'farStride'
@@ -472,6 +509,7 @@ export type HeroActId =
   | 'guard'
   | 'breathe'
   | 'swap'
+  | 'swapBack'
   | 'advance'
   | 'retreat'
   | 'flee'
@@ -555,6 +593,10 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
     name: '응급 지혈', group: 'item', tier: 'support', ranges: [0, 1, 2], stamina: 2, mins: 2,
     desc: '천을 감아 가장 다친 부위를 5 되살린다. 쓰러진 머리·몸통이면 문턱에서 끌어낸다. 잃은 팔다리는 되돌리지 못한다.',
   },
+  bandageMate: {
+    name: '[임시] 옆 사람 감기', group: 'item', tier: 'support', ranges: [0, 1, 2], stamina: 2, mins: 2,
+    desc: '[임시] 바로 앞이나 뒤 칸에서 가장 다친 사람에게 천을 감아 준다. 천이 넉넉한 사람(의원·재봉사)만 한다.',
+  },
   talk: { name: '말 걸기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '낮은 목소리로 말을 건다. 생존만 남은 뒤틀린 자에게 말은 잘 닿지 않는다.' },
   gearBow: { name: '활 쏘기', group: 'attack', tier: 'basic', ranges: [1, 2], stamina: 2, mins: 1, aim: true, accuracy: 88, dmg: [4, 6], desc: '한 걸음 이상 떨어져 노린 부위에 쏜다.' },
   // 팔 의수: 탄을 쓰고 의수가 닳는다. 쏜 바로 다음 차례는 장전(포신 식히기)이라 못 쏜다 (gear.ts LIMB_SHOTS)
@@ -579,6 +621,7 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   gentle: { name: '힘 조절', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 0, desc: '켜면 피해가 줄고, 마지막 일격이 죽이지 않고 쓰러뜨린다. 차례를 쓰지 않는다.' },
   guard: { name: '칼 세워 막기', group: 'guard', tier: 'support', ranges: [0, 1, 2], stamina: 1, mins: 1, desc: '다음 피해를 반으로 줄인다. 긴장 -5.' },
   breathe: { name: '숨 고르기', group: 'guard', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '긴장 -20.' },
+  swapBack: { name: '[임시] 뒤로 물러나 바꾸기', group: 'guard', tier: 'support', ranges: [0, 1, 2], stamina: 1, mins: 1, desc: '[임시] 바로 뒷사람과 자리를 바꾼다. 가운데 칸에서만 쓴다.' },
   swap: { name: '[임시] 자리 바꾸기', group: 'guard', tier: 'support', ranges: [0, 1, 2], stamina: 1, mins: 1, desc: '[임시] 옆 칸 사람과 자리를 바꾼다. 1번 칸에 선 사람이 대열을 움직이고 맨 앞에서 맞는다.' },
   advance: { name: '다가가기', group: 'guard', tier: 'support', ranges: [1, 2], stamina: 2, mins: 1, desc: '한 걸음 다가간다.' },
   retreat: { name: '물러서기', group: 'guard', tier: 'support', ranges: [0, 1], stamina: 2, mins: 1, desc: '한 걸음 물러선다. 내려찍기를 미리 피할 수 있다.' },
@@ -648,6 +691,30 @@ function memberState(fighter: FighterProfile, name: string, stamina: number, sta
   };
 }
 
+/** 닿는 동료가 있을 때 적 부위 체력에 더하는 비율 (docs/combat.md 8장 "4단계 균형") */
+export const PARTY_HP = 0.65;
+/** 적 체력 보정에 반영하는 닿는 동료 수 상한 (동료가 더 늘어도 적이 더 단단해지지 않아 늘수록 쉬워진다) */
+export const PARTY_HP_MAX_EXTRA = 1;
+/** 우리 편이 적보다 많을 때 적이 한 번 더 움직이나 */
+export const PARTY_TEMPO = false;
+
+const RANGED_ALLY_SKILLS: readonly HeroActId[] = ['bow', 'wand', 'frost', 'bracelet'];
+
+/** 이 동료가 자기 자리(rank 1=2번 칸, 2·3=3·4번 칸)에서 적을 칠 수 있는가 (닿지 않는 뒤 칸 동료는 적 체력을 올리지 않는다) */
+function mateCanReach(f: FighterProfile, skills: readonly HeroActId[], rank: number): boolean {
+  if (skills.some((id) => RANGED_ALLY_SKILLS.includes(id))) return true;
+  if (rank === 1) return (f.reach ?? 0) >= 1 || skills.includes('spear');
+  return false;
+}
+
+/** 이 싸움꾼이 지금 노린 적(b.target)을 잘 잡는다면 보너스(명중·피해)를 돌려준다 */
+export function favoredBonus(b: Battle, w: Who = actor(b)) {
+  const fav = profileOf(b, w).favored;
+  if (!fav) return null;
+  const targetFoe = b.pack[b.target]?.foe ?? b.foe;
+  return fav.foes.includes(targetFoe.id) ? fav : null;
+}
+
 export function newBattle(opts: BattleOptions = {}): Battle {
   const gear = opts.gear;
   const fighter = fighterFor(opts.fighter);
@@ -671,6 +738,16 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     allySkills: allyFighter ? withExtra(allyFighter, opts.allyExtraSkills) : [],
     allyRelics: allyFighter && opts.allyRelics ? { ...opts.allyRelics } : undefined,
     allyStone: allyFighter ? [...(opts.allyStoneArms ?? [])] : [],
+    more: allyFighter ? (opts.more ?? []).slice(0, 2).map((m) => {
+      const f = fighterFor(m.ally);
+      return {
+        state: { ...memberState(f, m.name ?? f.name, m.stamina ?? 70), ...m.items, down: false },
+        fighter: f,
+        skills: withExtra(f, m.extraSkills),
+        relics: m.relics ? { ...m.relics } : undefined,
+        stone: [...(m.stoneArms ?? [])],
+      };
+    }) : [],
     heroSkills,
     arm: heroSkills.some((id) => ARM_SKILLS.has(id)) && opts.armHunger !== null ? { hunger: opts.armHunger ?? 0 } : null,
     king: kingState(foe, opts.foeCharges),
@@ -723,6 +800,27 @@ export function newBattle(opts: BattleOptions = {}): Battle {
       parley: parleyOf(f, extra.parley ?? opts.parley, opts.noParley), scare: scareOf(f, opts), out: null,
     });
   }
+  b.tempo = mates0(b) > 0 && (opts.partyTempo ?? PARTY_TEMPO);
+  // 닿는 동료가 있을 때만 적 부위 체력을 올리고 상한(PARTY_HP_MAX_EXTRA)을 둔다:
+  // 닿지 않는 3·4번 칸 동료는 체력을 올리지 않고, 동료가 더 늘어도 상한에 걸려 늘수록 같거나 쉬워진다 (docs/combat.md 8장)
+  let effectiveMates = 0;
+  if (b.ally && b.allyFighter && mateCanReach(b.allyFighter, b.allySkills, 1)) effectiveMates++;
+  b.more.forEach((m, i) => {
+    if (mateCanReach(m.fighter, m.skills, i + 2)) effectiveMates++;
+  });
+  const scaleCount = Math.min(PARTY_HP_MAX_EXTRA, effectiveMates);
+  const hpBonus = opts.partyHp ?? PARTY_HP;
+  if (scaleCount > 0 && hpBonus > 0) {
+    const grow = 1 + hpBonus * scaleCount;
+    for (const { king } of b.pack) {
+      for (const key of PART_KEYS) {
+        const p = king.parts[key];
+        const ratio = p.max > 0 ? p.hp / p.max : 1;
+        p.max = Math.max(1, Math.round(p.max * grow));
+        p.hp = Math.max(p.hp > 0 ? 1 : 0, Math.round(p.max * ratio));
+      }
+    }
+  }
   // 마을에서 넘어온 몸·물건·긴장 (시험장에서는 쓰지 않는다)
   const h = b.hero;
   const setBody = (m: HeroState, body: BattleOptions['body']) => {
@@ -736,6 +834,7 @@ export function newBattle(opts: BattleOptions = {}): Battle {
   };
   setBody(h, opts.body);
   if (b.ally) setBody(b.ally, opts.allyBody);
+  b.more.forEach((m, i) => setBody(m.state, opts.more?.[i]?.body));
   if (opts.armorBonus) h.parts.torso.armor += opts.armorBonus;
   if (opts.items) Object.assign(h, opts.items);
   if (opts.stress) h.stress = Math.max(0, Math.min(99, opts.stress));
@@ -866,28 +965,52 @@ const broken = (p: Part) => p.hp <= 0;
 
 // ───────── 주인공·동료 ─────────
 
+/** 그 동료 (없으면 null). 2번 칸 동료는 Battle의 ally 필드들을 묶어 돌려준다 */
+export function mateOf(b: Battle, w: Who): Mate | null {
+  if (w === 'ally') return b.ally ? { state: b.ally, fighter: b.allyFighter!, skills: b.allySkills, relics: b.allyRelics, stone: b.allyStone } : null;
+  const i = w === 'ally2' ? 0 : w === 'ally3' ? 1 : -1;
+  return i >= 0 ? b.more[i] ?? null : null;
+}
 /** 그 쪽의 몸 (동료가 없으면 주인공) */
-export const memberOf = (b: Battle, w: Who): HeroState => (w === 'ally' && b.ally ? b.ally : b.hero);
+export const memberOf = (b: Battle, w: Who): HeroState => (w === 'hero' ? b.hero : mateOf(b, w)?.state ?? b.hero);
 /** 그 쪽의 싸움꾼 정보 */
-export const profileOf = (b: Battle, w: Who): FighterProfile => (w === 'ally' && b.allyFighter ? b.allyFighter : b.fighter);
-/** 동료가 판에 서 있다 */
+export const profileOf = (b: Battle, w: Who): FighterProfile => (w === 'hero' ? b.fighter : mateOf(b, w)?.fighter ?? b.fighter);
+/** 2번 칸으로 들어온 동료(ally)가 판에 서 있다 */
 export const allyUp = (b: Battle): boolean => !!b.ally && !b.ally.down;
-/** 1번 칸에 선 쪽 (자리를 바꾸지 않았거나 동료가 쓰러졌으면 주인공) */
-export const frontOf = (b: Battle): Who => (b.front === 'ally' && allyUp(b) ? 'ally' : 'hero');
-/** 2번 칸에 선 쪽 */
-export const backOf = (b: Battle): Who => (frontOf(b) === 'hero' ? 'ally' : 'hero');
-/** 그 쪽의 칸 (0 = 1번 칸, 1 = 2번 칸) */
-export const rankOf = (b: Battle, w: Who): number => (w === frontOf(b) ? 0 : 1);
+/** 그 쪽이 판에 서 있다 (주인공은 늘) */
+export const upOf = (b: Battle, w: Who): boolean => w === 'hero' || (!!mateOf(b, w) && !mateOf(b, w)!.state.down);
+/** 판에 들어온 우리 편 (들어온 순서) */
+const mates0 = (b: Battle) => (b.ally ? 1 : 0) + b.more.length;
+export const presentOf = (b: Battle): Who[] => ['hero', ...(b.ally ? ['ally' as Who] : []), ...b.more.map((_, i) => (i ? 'ally3' : 'ally2') as Who)];
+/** 칸 순서 (쓰러진 사람도 제자리에 둔다) */
+export function lineOf(b: Battle): Who[] {
+  const all = presentOf(b);
+  if (b.line) return [...b.line.filter((w) => all.includes(w)), ...all.filter((w) => !b.line!.includes(w))];
+  if (b.front && b.front !== 'hero' && all.includes(b.front)) return [b.front, ...all.filter((w) => w !== b.front)];
+  return all;
+}
+/** 서 있는 우리 편의 칸 순서 (쓰러진 사람 뒤는 한 칸씩 당겨 선다) */
+export const upLine = (b: Battle): Who[] => lineOf(b).filter((w) => upOf(b, w));
+/** 1번 칸에 선 쪽 */
+export const frontOf = (b: Battle): Who => upLine(b)[0] ?? 'hero';
+/** 2번 칸에 선 쪽 (아무도 없으면 예전처럼 1번 칸이 아닌 쪽) */
+export const backOf = (b: Battle): Who => upLine(b)[1] ?? (frontOf(b) === 'hero' ? 'ally' : 'hero');
+/** 그 쪽의 칸 (0 = 1번 칸 … 3 = 4번 칸). 쓰러진 사람은 서 있는 사람 뒤로 센다 */
+export function rankOf(b: Battle, w: Who): number {
+  const up = upLine(b);
+  const i = up.indexOf(w);
+  return i >= 0 ? i : up.length + lineOf(b).filter((x) => !upOf(b, x)).indexOf(w);
+}
 /** 그 쪽과 숲의 왕 사이 거리. 2번 칸은 1번 칸보다 한 걸음 더 멀다 (멀리보다 멀어지지는 않는다) */
 export const distOf = (b: Battle, w: Who): Dist => Math.min(2, foeDist(b) + rankOf(b, w)) as Dist;
 /** 지금 고를 차례인 쪽 (차례가 아니면 주인공) */
-export const actor = (b: Battle): Who => (b.order[0] === 'ally' && allyUp(b) ? 'ally' : 'hero');
+export const actor = (b: Battle): Who => (isWho(b.order[0]) && upOf(b, b.order[0]) ? b.order[0] : 'hero');
 /** 동료에게 일어난 알림은 이름을 붙여 누구 일인지 보이게 한다 (주인공 알림은 예전 그대로) */
-const whose = (b: Battle, w: Who, text: string) => (w === 'ally' ? `${memberOf(b, w).name} — ${text}` : text);
+const whose = (b: Battle, w: Who, text: string) => (w !== 'hero' ? `${memberOf(b, w).name} — ${text}` : text);
 /** 판에 선 모두에게 (주인공 먼저) */
 function eachMember(b: Battle, fn: (w: Who) => void) {
   fn('hero');
-  if (allyUp(b) && !b.over) fn('ally');
+  for (const w of MATES) if (upOf(b, w) && !b.over) fn(w);
 }
 
 function addStress(b: Battle, delta: number, w: Who = 'hero') {
@@ -927,6 +1050,47 @@ function bandageTarget(h: HeroState): PartKey | null {
     if (p.hp <= 0 || p.hp >= p.max) continue;
     if (!best || p.hp / p.max < h.parts[best].hp / h.parts[best].max) best = k;
   }
+  return best;
+}
+
+/** 그 사람의 상처를 천으로 감는다: 독을 짜내고 가장 다친 부위를 5 되살리고, 문턱에서 끌어낸다 */
+function tend(b: Battle, w: Who) {
+  const h = memberOf(b, w);
+  if (h.poison > 0) {
+    h.poison = 0;
+    call(b, whose(b, w, '독을 짜냈다'), 'good');
+  }
+  const key = bandageTarget(h);
+  if (key) {
+    const p = h.parts[key];
+    const heal = Math.min(p.max - p.hp, 5);
+    p.hp += heal;
+    emit(b, { t: 'hit', who: w, part: key, dmg: -heal, crit: false, hp: p.hp, max: p.max });
+  }
+  if (h.atDoor && h.parts.head.hp > 0 && h.parts.torso.hp > 0) {
+    h.atDoor = false;
+    h.doorHits = 0;
+    call(b, whose(b, w, '문턱에서 물러섰다'), 'good');
+  }
+}
+
+/** 옆 사람 감기에 필요한 직업 천 (의원 6·재봉사 4) */
+const MATE_BANDAGE_KIT = 4;
+
+/** 옆 사람 감기의 대상: 바로 앞·뒤 칸에 서 있는 사람 가운데 문턱 → 가장 많이 다친 사람 (난수 없이). 없으면 null */
+function mateToTend(b: Battle, w: Who): Who | null {
+  const up = upLine(b);
+  const r = up.indexOf(w);
+  const near = [up[r - 1], up[r + 1]].filter((x): x is Who => !!x);
+  const need = (x: Who) => {
+    const h = memberOf(b, x);
+    if (h.atDoor) return 2;
+    const k = bandageTarget(h);
+    if (!k && !h.poison) return -1;
+    return k ? 1 - h.parts[k].hp / h.parts[k].max : 0.01;
+  };
+  let best: Who | null = null;
+  for (const x of near) if (need(x) >= 0 && (!best || need(x) > need(best))) best = x;
   return best;
 }
 
@@ -983,15 +1147,16 @@ function freeArms(b: Battle): number {
 }
 
 /** 동료가 쓸 수 있는 팔 수 (잃었거나 부서진 팔은 못 쓴다) */
-function allyArms(b: Battle): number {
-  return b.ally ? ARM_KEYS.filter((arm) => !broken(b.ally!.parts[arm]) && !b.allyStone.includes(arm)).length : 0;
+function mateArms(b: Battle, w: Who): number {
+  const m = mateOf(b, w);
+  return m ? ARM_KEYS.filter((arm) => !broken(m.state.parts[arm]) && !m.stone.includes(arm)).length : 0;
 }
 
 /** 돌 팔뚝 기술을 쓰는 팔: 동료는 세계의 돌손, 없으면 직업 그대로 오른팔 */
-const stoneArmOf = (b: Battle, w: Who): ArmKey => (w === 'ally' && b.allyStone.length ? b.allyStone[0] : 'rarm');
+const stoneArmOf = (b: Battle, w: Who): ArmKey => (w !== 'hero' && mateOf(b, w)?.stone.length ? mateOf(b, w)!.stone[0] : 'rarm');
 
 /** 그 쪽이 들고 온 유물 (주인공은 장비, 동료는 세계에서 가져온 것) */
-const relicsOf = (b: Battle, w: Who) => (w === 'hero' ? b.gear?.relics : b.allyRelics);
+const relicsOf = (b: Battle, w: Who) => (w === 'hero' ? b.gear?.relics : mateOf(b, w)?.relics);
 
 const BITE = { name: '물어뜯기', dmg: [1, 2] as [number, number], accuracy: 75, desc: '붙어서 물어뜯는다.' };
 
@@ -1007,7 +1172,7 @@ function legsBroken(b: Battle, w: Who): boolean {
 function heroSkill(b: Battle, id: HeroActId, w: Who): SkillDef {
   const s = HERO_SKILLS[id];
   // 팔이 다 없는 동료는 칼 대신 물어뜯는다
-  if (w === 'ally' && id === 'slash' && allyArms(b) === 0) return { ...s, ...BITE };
+  if (w !== 'hero' && id === 'slash' && mateArms(b, w) === 0) return { ...s, ...BITE };
   const g = w === 'hero' ? b.gear : undefined;
   if (!g) return s;
   if (id === 'hardenedStrike') return { ...s, name: `${g.hardenedMaterial} 팔 후려치기` };
@@ -1101,12 +1266,17 @@ function peaceOffer(b: Battle, id: HeroActId): PeaceOffer | undefined {
 export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
   const h = memberOf(b, w);
   const f = profileOf(b, w);
-  let skills = w === 'ally' ? b.allySkills.filter((id) => !ARM_SKILLS.has(id)) : b.heroSkills.filter((id) => b.arm || !ARM_SKILLS.has(id));
+  let skills = w !== 'hero' ? (mateOf(b, w)?.skills ?? []).filter((id) => !ARM_SKILLS.has(id)) : b.heroSkills.filter((id) => b.arm || !ARM_SKILLS.has(id));
   // 2번 칸에서는 대열을 움직이지 못하고, 오른팔로 돌진하거나 내려찍지도 못한다 (쏘기·비행은 된다)
-  if (rankOf(b, w) === 1) skills = skills.filter((id) => !MOVES_FORMATION.has(id) && id !== 'jetDash' && id !== 'jetSlam');
-  if (b.ally) skills.push('swap');
+  if (rankOf(b, w) >= 1) skills = skills.filter((id) => !MOVES_FORMATION.has(id) && id !== 'jetDash' && id !== 'jetSlam');
+  if (presentOf(b).length > 1) skills.push('swap');
+  // 셋 이상이면 가운데 칸은 뒷사람과도 바꾼다
+  const upNow = upLine(b);
+  if (upNow.length > 2 && rankOf(b, w) >= 1 && rankOf(b, w) < upNow.length - 1) skills.push('swapBack');
+  // 천이 넉넉한 직업(의원·재봉사, 직업 천 넷 이상)은 옆 사람도 감는다 (docs/combat.md 8장 결정 4)
+  if (presentOf(b).length > 1 && (f.items.bandage ?? 0) >= MATE_BANDAGE_KIT) skills.push('bandageMate');
   const gear = w === 'hero' ? b.gear : undefined;
-  const arms = gear ? freeArms(b) : w === 'ally' ? allyArms(b) : 2;
+  const arms = gear ? freeArms(b) : w !== 'hero' ? mateArms(b, w) : 2;
   const relics = relicsOf(b, w);
   if (gear) {
     if (b.harden && arms > 0) skills.push('harden');
@@ -1119,7 +1289,7 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     if (armShotLimb(gear, 'hookArm')) skills.push('limbHook');
   }
   // 동료는 팔을 다 잃으면 무기를 크게 휘두르지 못한다 (주인공의 맨손 규칙과 같다)
-  if (w === 'ally' && arms === 0) skills = skills.filter((id) => id !== 'cleave' && id !== 'thrust' && id !== 'lunge');
+  if (w !== 'hero' && arms === 0) skills = skills.filter((id) => id !== 'cleave' && id !== 'thrust' && id !== 'lunge');
   if (relics) {
     for (const [relic, id] of Object.entries(RELIC_SKILLS) as [BattleRelic, HeroActId][]) {
       if (relic in relics) skills.push(id);
@@ -1143,18 +1313,20 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     else if (id === 'stoneArm' && broken(h.parts[stoneArmOf(b, w)])) why = '돌 팔뚝을 쓸 수 없다';
     else if (id === 'feed' && !b.foe.hungry) why = '먹이로 달랠 상대가 아니다';
     else if (id === 'feed' && h.food <= 0) why = '먹이가 없다';
-    else if (id === 'feed' && b.foe.twisted && w === 'ally') why = '주인공이 먹이를 건넨다';
-    else if (id === 'talk' && b.foe.twisted && (!b.foe.twisted.named || w === 'ally')) why = '말을 건넬 수 없다';
+    else if (id === 'feed' && b.foe.twisted && w !== 'hero') why = '주인공이 먹이를 건넨다';
+    else if (id === 'talk' && b.foe.twisted && (!b.foe.twisted.named || w !== 'hero')) why = '말을 건넬 수 없다';
     else if (id === 'talk' && b.foe.twisted && h.food <= 0) why = '건넬 먹이가 없다';
     else if (id === 'bandage' && h.bandage <= 0) why = '천이 없다';
     else if (id === 'bandage' && !bandageTarget(h) && !h.poison) why = '다친 데가 없다';
+    else if (id === 'bandageMate' && h.bandage <= 0) why = '천이 없다';
+    else if (id === 'bandageMate' && !mateToTend(b, w)) why = '[임시] 곁에 다친 사람이 없다';
     else if (ARM_SKILLS.has(id) && broken(h.parts.rarm)) why = '오른팔이 부서졌다';
     else if (ARM_SKILLS.has(id) && (b.arm?.hunger ?? ARM.stop) >= ARM.stop) why = '오른팔이 굶주려 움직이지 않는다';
-    else if ((id === 'advance' || id === 'retreat' || id === 'lunge' || id === 'flee' || id === 'jetDash' || id === 'jetFly' || id === 'swap') && h.bound > 0) why = '다리가 묶였다';
-    else if (id === 'swap' && !allyUp(b)) why = '[임시] 바꿀 사람이 없다';
+    else if ((id === 'advance' || id === 'retreat' || id === 'lunge' || id === 'flee' || id === 'jetDash' || id === 'jetFly' || id === 'swap' || id === 'swapBack') && h.bound > 0) why = '다리가 묶였다';
+    else if ((id === 'swap' || id === 'swapBack') && upLine(b).length < 2) why = '[임시] 바꿀 사람이 없다';
     else if ((id === 'lunge' || id === 'flee') && legsBroken(b, w)) why = '다리를 못 쓴다';
     // 동료의 손 수: 활은 두 손, 창·팔찌·지팡이는 한 손이 있어야 쓴다
-    else if (w === 'ally' && (id === 'bow' ? arms < 2 : (id === 'spear' || id === 'bracelet' || id === 'wand') && arms === 0)) why = '쓸 수 있는 팔이 없다';
+    else if (w !== 'hero' && (id === 'bow' ? arms < 2 : (id === 'spear' || id === 'bracelet' || id === 'wand') && arms === 0)) why = '쓸 수 있는 팔이 없다';
     const relic = RELIC_OF[id];
     const uses = relic ? relics?.[relic] : undefined;
     if (uses !== undefined && uses <= 0) why = '남은 유물이 없다';
@@ -1177,7 +1349,7 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
       if (!gear || !b.harden || arms === 0) why = '굳힐 수 있는 팔이 없다';
       else if (b.harden.charging) why = '이미 팔을 굳히고 있다';
     }
-    if (id === 'talk' && b.parley && w === 'ally') why = '주인공이 말을 건넨다';
+    if (id === 'talk' && b.parley && w !== 'hero') why = '주인공이 말을 건넨다';
     const surrender = id === 'talk' && b.parley;
     const name = id === 'gentle' ? (h.gentle ? '힘 조절 끄기' : '힘 조절 켜기') : surrender ? '항복 설득' : s === HERO_SKILLS[id] ? label?.name ?? s.name : s.name;
     const desc = id === 'harden' && b.harden ? `${s.desc} ${b.harden.skilled ? '즉시 굳는다.' : '다음 차례에 굳는다. 빛나는 팔을 맞으면 끊긴다.'} 뒤틀림 위험 ${Math.round(hardenRisk(b) * 100)}%.`
@@ -1194,6 +1366,8 @@ export function hitChance(b: Battle, id: HeroActId, part: PartKey, w: Who = acto
   const k = b.king;
   const aimMod = s.accuracy !== undefined && !s.aim ? 0 : AIM_MOD[part];
   let p = (s.accuracy ?? profileOf(b, w).acc + (s.acc ?? 0)) + aimMod - b.foe.stats.dodge;
+  const fav = favoredBonus(b, w);
+  if (fav) p += fav.acc;
   if (h.stamina <= 0) p -= 15;
   if (h.resolve === 'shaken') p -= 10;
   if (h.resolve === 'steeled') p += 5;
@@ -1348,22 +1522,15 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
     case 'bandage': {
       h.bandage--;
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} 천을 찢어 상처를 동여맨다.`, strike: false });
-      if (h.poison > 0) {
-        h.poison = 0;
-        call(b, whose(b, w, '독을 짜냈다'), 'good');
-      }
-      const key = bandageTarget(h);
-      if (key) {
-        const p = h.parts[key];
-        const heal = Math.min(p.max - p.hp, 5);
-        p.hp += heal;
-        emit(b, { t: 'hit', who: w, part: key, dmg: -heal, crit: false, hp: p.hp, max: p.max });
-      }
-      if (h.atDoor && h.parts.head.hp > 0 && h.parts.torso.hp > 0) {
-        h.atDoor = false;
-        h.doorHits = 0;
-        call(b, whose(b, w, '문턱에서 물러섰다'), 'good');
-      }
+      tend(b, w);
+      break;
+    }
+    case 'bandageMate': {
+      const t = mateToTend(b, w);
+      if (!t) break;
+      h.bandage--;
+      emit(b, { t: 'act', who: w, name, text: `[임시] ${iga(h.name)} ${memberOf(b, t).name}의 상처에 천을 감아 준다.`, strike: false });
+      tend(b, t);
       break;
     }
     case 'talk':
@@ -1405,10 +1572,14 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       (spring ? walkDist : setDist)(b, Math.min(2, b.dist + (spring ? 2 : 1)) as Dist);
       break;
     }
-    case 'swap': {
-      const other = w === 'hero' ? 'ally' : 'hero';
-      b.front = frontOf(b) === 'hero' ? 'ally' : 'hero';
-      emit(b, { t: 'act', who: w, name, text: `[임시] ${iga(h.name)} ${iga(memberOf(b, other).name)} 자리를 바꾼다. ${iga(memberOf(b, frontOf(b)).name)} 1번 칸에 선다.`, strike: false });
+    case 'swap':
+    case 'swapBack': {
+      // swap: 1번 칸이면 뒷사람과, 아니면 앞사람과. swapBack: 뒷사람과 (가운데 칸만)
+      const up = upLine(b);
+      const r = up.indexOf(w);
+      const other = id === 'swapBack' || r === 0 ? up[r + 1] : up[r - 1];
+      if (other) swapPlaces(b, w, other);
+      emit(b, { t: 'act', who: w, name, text: `[임시] ${iga(h.name)} ${iga(memberOf(b, other ?? w).name)} 자리를 바꾼다. ${iga(memberOf(b, frontOf(b)).name)} 1번 칸에 선다.`, strike: false });
       emit(b, { t: 'swap', front: frontOf(b) });
       break;
     }
@@ -1567,6 +1738,8 @@ function heroStrike(b: Battle, id: HeroActId, part: PartKey, w: Who): boolean {
   }
   const [lo, hi] = s.dmg ?? TIERS[s.tier].dmg;
   let dmg = rint(b, lo, hi);
+  const fav = favoredBonus(b, w);
+  if (fav) dmg += fav.dmg;
   if (!s.dmg && id !== 'frost' && !ARM_SKILLS.has(id) && broken(h.parts.rarm)) dmg *= 0.6;
   if (h.resolve === 'steeled') dmg *= 1.25;
   if (h.gentle) dmg *= 0.7;
@@ -1703,6 +1876,22 @@ function walkDist(b: Battle, d: Dist) {
     if (limb.kind === 'springLeg' && workingLimb(limb)) limb.dur = Math.max(0, limb.dur - steps);
   }
   setDist(b, d);
+}
+
+/** 두 사람의 칸을 맞바꾼다 (쓰러진 사람 자리는 그대로) */
+function swapPlaces(b: Battle, a: Who, c: Who) {
+  const line = lineOf(b);
+  const i = line.indexOf(a), j = line.indexOf(c);
+  if (i < 0 || j < 0) return;
+  [line[i], line[j]] = [line[j], line[i]];
+  b.line = line;
+}
+
+/** 적이 노리는 사람: 앞에서부터 칸마다 가중치 (닿는 칸만 적는다). 우리 편이 하나뿐이면 난수 없이 그 사람 */
+function pickMember(b: Battle, weights: readonly number[]): Who {
+  const up = upLine(b).slice(0, weights.length);
+  if (up.length < 2) return up[0] ?? 'hero';
+  return pickWeighted<Who>(b, up.map((w, i) => [w, weights[i]] as [Who, number]));
 }
 
 function ironLegHolds(b: Battle, w: Who = frontOf(b)): boolean {
@@ -1968,7 +2157,7 @@ function kingTurn(b: Battle) {
     case 'pBow': {
       const label = personMoveName(b.foe, m);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 시위를 놓아 화살을 쏜다.`, strike: true });
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 2], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
       kingStrike(b, m, TIERS.basic.dmg, 0, undefined, w);
       break;
     }
@@ -1976,7 +2165,7 @@ function kingTurn(b: Battle) {
       const label = personMoveName(b.foe, m);
       k.bracelets = Math.max(0, (k.bracelets ?? 1) - 1);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 팔찌를 울려 공기포를 쏜다.`, strike: true });
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 2], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
       if (kingStrike(b, m, TIERS.status.dmg, 0, undefined, w) && !b.over && w === frontOf(b) && b.dist < 2) {
         pushHero(b, (b.dist + 1) as Dist);
       }
@@ -1986,7 +2175,7 @@ function kingTurn(b: Battle) {
       const label = personMoveName(b.foe, m);
       k.charges = Math.max(0, k.charges - 1);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 지팡이 끝으로 힘을 쏜다.`, strike: true });
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 2], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
       kingStrike(b, m, TIERS.heavy.dmg, 8, undefined, w);
       break;
     }
@@ -1994,7 +2183,7 @@ function kingTurn(b: Battle) {
       const label = personMoveName(b.foe, m);
       k.nails = Math.max(0, (k.nails ?? 1) - 1);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 얼음 손톱을 튕겨 날린다.`, strike: true });
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 2], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
       kingStrike(b, m, TIERS.basic.dmg, 5, undefined, w);
       break;
     }
@@ -2012,7 +2201,7 @@ function kingTurn(b: Battle) {
       if (!shot) break;
       const projectile = shot.name.replace(/ (쏘기|뿜기)$/, '');
       emit(b, { t: 'act', who: 'king', name: shot.name, text: `${k.name}의 갑옷이 잠깐 번쩍이며 ${iga(projectile)} 바로 날아든다.`, strike: true });
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 2], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
       if (kingStrike(b, m, TIERS[shot.effect ? 'status' : 'basic'].dmg, 0, undefined, w) && !b.over) {
         const target = memberOf(b, w);
         if (shot.effect === 'cold') {
@@ -2069,7 +2258,7 @@ function kingTurn(b: Battle) {
     case 'dogLunge': {
       // 뒤 칸에서도 앞사람 틈으로 뛰어든다 (대열은 그대로). 동료가 있으면 둘 중 하나를 문다
       emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '들개가 빈틈으로 뛰어들어 문다.'), strike: true });
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 2], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [2, 1]);
       kingStrike(b, m, TIERS.status.dmg, -5, undefined, w);
       break;
     }
@@ -2088,6 +2277,13 @@ function kingTurn(b: Battle) {
       if (kingStrike(b, m, TIERS.status.dmg, 0, 10) && !b.over && !ironLegHolds(b)) {
         memberOf(b, kw).knocked = true;
         call(b, whose(b, kw, '나동그라졌다 — 다음 라운드에 늦게 일어선다'), 'bad');
+        // 뒤에 사람이 있으면 그 뒤로 나동그라져 자리가 바뀐다 (docs/combat.md 8장 "적도 칸을 흔든다", 난수 없음)
+        const behind = upLine(b)[1];
+        if (behind && upOf(b, kw) && !b.rear) {
+          swapPlaces(b, kw, behind);
+          call(b, whose(b, kw, '[임시] 뒤로 밀려나 2번 칸으로 물러났다'), 'bad');
+          emit(b, { t: 'swap', front: frontOf(b) });
+        }
       }
       break;
     }
@@ -2102,7 +2298,7 @@ function kingTurn(b: Battle) {
     case 'sling': {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '도적이 돌팔매를 놓는다. 돌이 날아든다.', strike: true });
       // 돌은 대열 너머로도 날아간다. 동료가 있으면 둘 중 하나를 노린다
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 1], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [1, 1, 1, 1]); // 돌은 4번 칸까지 날아간다
       kingStrike(b, m, TIERS.basic.dmg, -5, undefined, w);
       break;
     }
@@ -2123,9 +2319,9 @@ function kingTurn(b: Battle) {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, m, '돌 팔이 옆에서 크게 휩쓸어 온다.'), strike: true });
       {
         // 휩쓸기는 돌 팔을 옆으로 크게 돌려 1번 칸, 이어 2번 칸까지 친다. 맞은 1번 칸은 한 걸음 밀린다
-        const back = backOf(b);
+        const back = upLine(b)[1];
         const heroHit = kingStrike(b, m, TIERS.basic.dmg, 0, undefined, frontOf(b));
-        if (!b.over && allyUp(b)) kingStrike(b, m, TIERS.basic.dmg, 0, undefined, back);
+        if (!b.over && back && upLine(b).length >= 2 && upOf(b, back)) kingStrike(b, m, TIERS.basic.dmg, 0, undefined, back);
         if (heroHit && !b.over) pushHero(b, 1);
       }
       break;
@@ -2133,15 +2329,17 @@ function kingTurn(b: Battle) {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '숲의 왕이 땅을 내려친다. 이끼빛이 잠깐 번쩍인다.', strike: true });
       // 땅울림은 판 전체를 흔든다: 1번 칸, 이어 2번 칸
       {
-        const qf = frontOf(b), qb = backOf(b);
+        const [qf, ...rest] = upLine(b);
         kingStrike(b, m, TIERS.status.dmg, 10, 0, qf);
         if (!b.over && !memberOf(b, qf).airborne) {
           addStress(b, 10, qf);
           if (!ironLegHolds(b, qf)) memberOf(b, qf).knocked = true;
         }
-        if (!b.over && allyUp(b)) {
+        // 이어 뒤 칸들 (2~4번)
+        for (const qb of rest) {
+          if (b.over || upLine(b).length < 2 || !upOf(b, qb)) continue;
           kingStrike(b, m, TIERS.status.dmg, 10, 0, qb);
-          if (allyUp(b) && !b.over) {
+          if (upOf(b, qb) && !b.over) {
             addStress(b, 10, qb);
             memberOf(b, qb).knocked = true;
           }
@@ -2155,7 +2353,7 @@ function kingTurn(b: Battle) {
     case 'roots': {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '돌 틈에서 뿌리가 뻗어 나와 발목을 감는다.', strike: true });
       // 뿌리는 땅 밑으로 뻗어 2번 칸까지 닿는다. 동료가 있으면 둘 중 하나를 감는다
-      const w: Who = allyUp(b) ? pickWeighted<Who>(b, [[frontOf(b), 1], [backOf(b), 1]]) : 'hero';
+      const w = pickMember(b, [1, 1]);
       if (kingStrike(b, m, TIERS.status.dmg, 5, undefined, w) && !b.over) {
         memberOf(b, w).bound = 2;
         call(b, whose(b, w, '다리가 묶였다 (2차례)'), 'bad');
@@ -2163,8 +2361,8 @@ function kingTurn(b: Battle) {
         // (자리가 바뀐다, docs/combat.md 8장 "적도 칸을 흔든다")
         if (w === frontOf(b)) {
           if (b.dist > 0) pushHero(b, 0);
-        } else if (!b.rear && allyUp(b)) {
-          b.front = w;
+        } else if (!b.rear && upOf(b, w) && upLine(b).length >= 2) {
+          b.line = [w, ...lineOf(b).filter((x) => x !== w)];
           call(b, whose(b, w, '[임시] 1번 칸으로 끌려 나왔다'), 'bad');
           emit(b, { t: 'swap', front: frontOf(b) });
         }
@@ -2254,7 +2452,7 @@ function kingStrikePart(b: Battle, m: KingMove, [lo, hi]: [number, number], accB
     if (hardenGuard) hardenGuard.blocks--;
   }
   damageHero(b, w, part, dmg, crit);
-  if (!b.over && (w === 'hero' || allyUp(b))) {
+  if (!b.over && upOf(b, w)) {
     addStress(b, stress ?? (crit ? 15 : dmg >= 7 ? 10 : 5), w);
     if (crit) call(b, whose(b, w, '치명타를 맞았다'), 'bad');
   }
@@ -2269,7 +2467,7 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
   const h = memberOf(b, w);
   const f = profileOf(b, w);
   const fixedArm = (part === 'larm' || part === 'rarm') && !broken(h.parts[part])
-    && (w === 'hero' ? !!b.gear?.fixedArms.includes(part) : b.allyStone.includes(part));
+    && (w === 'hero' ? !!b.gear?.fixedArms.includes(part) : !!mateOf(b, w)?.stone.includes(part));
   // 방패 팔: 방패 자리를 맞으면 통째로 받고(내구도 -5), 다른 데를 맞으면 피해 -3(최소 1, 내구도 -2)
   const shield = w === 'hero' && b.gear && !h.atDoor ? b.gear.limbs.find((limb) => limb.kind === 'shieldArm' && !isLeg(limb) && workingLimb(limb)) : undefined;
   if (shield) {
@@ -2300,7 +2498,7 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
     }
   }
   // 동료의 돌손도 맞아도 다치지 않는다 (세계의 굳은 부위와 같다)
-  if (w === 'ally' && fixedArm && !h.atDoor) {
+  if (w !== 'hero' && fixedArm && !h.atDoor) {
     call(b, whose(b, w, `굳은 ${iga(h.parts[part].name)} 막아냈다`), 'good');
     return;
   }
@@ -2332,7 +2530,7 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
     const resist = Math.max(20, 70 - 15 * h.doorHits - (h.resolve === 'shaken' ? 10 : 0));
     if (!pct(b, resist)) {
       if (w === 'hero') finish(b, 'lose', `${iga(h.name)} 무릎을 꿇는다. 시야가 ${b.foe.texts.loseSight} 번진다.`);
-      else allyFalls(b);
+      else mateFalls(b, w);
       return;
     }
     h.doorHits++;
@@ -2349,18 +2547,18 @@ function damageHero(b: Battle, w: Who, part: PartKey, dmg: number, crit: boolean
   const LOST: Partial<Record<PartKey, string>> = {
     larm: '왼팔을 못 쓴다',
     rarm: f === FIGHTER_PROFILES.hero ? '오른팔을 못 쓴다 — 왼손으로 칼을 쥔다' : b.arm && w === 'hero' ? '오른팔이 부서졌다 — 분사를 못 한다' : '오른팔을 못 쓴다',
-    legs: w === 'ally' ? '다리를 못 쓴다' : f.skills.includes('lunge') ? '다리를 못 쓴다 — 파고들기·도망 불가' : '다리를 못 쓴다 — 도망 불가',
+    legs: w !== 'hero' ? '다리를 못 쓴다' : f.skills.includes('lunge') ? '다리를 못 쓴다 — 파고들기·도망 불가' : '다리를 못 쓴다 — 도망 불가',
   };
   call(b, whose(b, w, LOST[part] ?? ''), 'bad');
 }
 
 /** 동료가 문턱에서 버티지 못했다: 싸움에서 빠지고, 지켜본 주인공이 흔들린다. 싸움은 이어진다 */
-function allyFalls(b: Battle) {
-  const a = b.ally!;
+function mateFalls(b: Battle, w: Who) {
+  const a = mateOf(b, w)!.state;
   a.down = true;
   a.frostTarget = null;
-  b.order = b.order.filter((s) => s !== 'ally');
-  emit(b, { t: 'down', who: 'ally' });
+  b.order = b.order.filter((s) => s !== w);
+  emit(b, { t: 'down', who: w });
   say(b, `${iga(a.name)} 무릎을 꿇고 앞으로 쓰러진다. 더는 일어서지 못한다.`);
   call(b, `${iga(a.name)} 쓰러졌다`, 'bad');
   addStress(b, 15);
@@ -2380,6 +2578,8 @@ function rollRound(b: Battle) {
     slots.push([turnOf(i), init]);
     // 날랜 적의 두 번째 차례는 혼자일 때만 (무리에서는 저마다 한 번씩. 성난 적은 무리에서도 두 번)
     if (k.phase2 || (foe.quick && b.pack.length === 1)) slots.push([turnOf(i), init - 6]);
+    // 둘러싸인 적: 우리 편이 서 있는 적보다 많으면 한 번 더 (난수는 더 부르지 않는다)
+    else if (b.tempo && upLine(b).length > b.pack.filter((p) => !p.out).length) slots.push([turnOf(i), init - 7]);
   };
   foeSlot(0);
   // 동료의 순서는 주인공·숲의 왕 다음에 굴린다 (동료가 없으면 난수 순서가 예전 그대로)
@@ -2387,12 +2587,17 @@ function rollRound(b: Battle) {
     const a = b.ally!;
     slots.push(['ally', b.allyFighter!.speed + rint(b, 1, 8) - (broken(a.parts.legs) ? 3 : 0) + 0.25]);
   }
+  // 3·4번 칸 동료 (없으면 난수 순서가 예전 그대로)
+  b.more.forEach((m, i) => {
+    if (m.state.down) return;
+    slots.push([i ? 'ally3' : 'ally2', m.fighter.speed + rint(b, 1, 8) - (broken(m.state.parts.legs) ? 3 : 0) + 0.24 - i * 0.01]);
+  });
   // 무리의 뒤 칸 적은 그다음에 굴린다 (적이 하나면 난수 순서가 예전 그대로)
   for (let i = 1; i < b.pack.length; i++) foeSlot(i);
   slots.sort((a, c) => c[1] - a[1]);
   b.order = slots.map(([s]) => s);
-  for (const w of ['hero', 'ally'] as const) {
-    if (w === 'ally' && !allyUp(b)) continue;
+  for (const w of presentOf(b)) {
+    if (!upOf(b, w)) continue;
     const m = memberOf(b, w);
     if (!m.knocked) continue;
     m.knocked = false;
@@ -2414,7 +2619,7 @@ function advance(b: Battle) {
       rollRound(b);
     }
     const who = b.order[0];
-    if (who === 'ally' && !allyUp(b)) {
+    if (isWho(who) && !upOf(b, who)) {
       b.order.shift();
       continue;
     }
@@ -2449,7 +2654,7 @@ function advance(b: Battle) {
       call(b, whose(b, w, `독이 돈다 (남은 ${h.poison}차례)`), 'bad');
       damageHero(b, w, 'torso', 1, false);
       if (b.over) return;
-      if (w === 'ally' && !allyUp(b)) continue;
+      if (w !== 'hero' && !upOf(b, w)) continue;
     }
     focusTarget(b);
     if (h.frostTarget !== null) {
@@ -2510,4 +2715,4 @@ export function skyOf(min: number): 'day' | 'dusk' | 'night' {
 }
 
 /** 플레이어가 고를 차례다 (주인공 또는 동료) */
-export const isHeroTurn = (b: Battle) => !b.over && (b.order[0] === 'hero' || (b.order[0] === 'ally' && allyUp(b)));
+export const isHeroTurn = (b: Battle) => !b.over && isWho(b.order[0]) && upOf(b, b.order[0]);

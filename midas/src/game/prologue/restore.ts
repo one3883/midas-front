@@ -10,7 +10,10 @@
 // 3단계: 사람 칸. 그 직업 주민과 인연이 PERSON_BOND 이상이면 말 걸기 [약 재료를 부탁한다]로 재료를 받는다(restorePersonOptions).
 //   가을 숲 사냥꾼은 큰사슴 자리만 알려 주고(told), 그 뒤 큰사슴을 쓰러뜨리면 뿔이 나온다(combat.ts claimKills → restoreHuntKill).
 //   받은 것은 다른 재료처럼 학자에게 가져가 바친다.
-// 아직 없는 것: 큰문어·던전 위험 칸(4단계), 엔딩(5단계. 겨울 주문을 다 채우면 done만 켠다).
+// 4단계: 위험 칸. 봄 동쪽 광산 철광석·가을 숲의 왕의 핵은 있던 아이템, 여름 큰문어는 쓰러뜨리면 먹물주머니가 나온다
+//   (combat.ts claimKills → restoreHuntKill, 위험 칸은 미리 들을 것 없이 바로). 겨울 영주 저택 깊은 곳은 저택 던전
+//   3~5단계(docs/manor-dungeon-request.md, 사용자가 시작을 정한다)가 생기면 잇는다. 그때까지 "준비 중".
+// 아직 없는 것: 겨울 저택 칸, 엔딩(5단계. 겨울 주문을 다 채우면 done만 켠다).
 // 칸에 `item`이 없으면 아직 받을 길이 없는 칸이다(목표 창에 "준비 중"으로 보인다).
 //
 // 상태: G.restore (저장, 선택 필드. 옛 저장에는 없어서 null로 시작한다).
@@ -39,7 +42,7 @@ export interface RestoreSlot {
   name?: string;
   /** 사람 칸: 이 직업 주민에게 부탁한다 (Npc.job) */
   job?: string;
-  /** 사람 칸: 주민이 재료 대신 자리를 알려 주고, 이 짐승을 쓰러뜨리면 재료가 나온다 (Foe.kind) */
+  /** 이 짐승을 쓰러뜨리면 재료가 나온다 (Foe.kind). 사람 칸이면 주민에게 자리를 먼저 들어야 하고(told), 위험 칸이면 바로 */
   hunt?: string;
   /** 어디서 나는지 (지역 이름만 잇는다) */
   where: string;
@@ -57,7 +60,7 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
     { kind: 'gather', item: 'herbPoppy', n: 3, where: '가을빛 구릉' },
     { kind: 'gather', item: 'fiberCotton', n: 5, where: '가을빛 구릉' },
     { kind: 'person', item: 'moatFish', n: 1, job: '낚시꾼', where: '해자 낚시꾼의 집' },
-    { kind: 'risk', n: 1, name: '[임시] 큰문어에게서 나는 것', where: '요정의 심연 호수' },
+    { kind: 'risk', item: 'krakenInk', n: 1, hunt: 'kraken', where: '요정의 심연 호수 · 해자' },
   ],
   [
     { kind: 'gather', item: 'herbMandrake', n: 3, where: '고대 단풍 숲' },
@@ -69,6 +72,7 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
     { kind: 'gather', item: 'logPine', n: 3, where: '바이킹 영지' },
     { kind: 'gather', item: 'oreTin', n: 2, where: '요정의 심연' },
     { kind: 'person', item: 'potionBowl', n: 1, job: '대장장이', where: '대장간' },
+    // 저택 던전 3~5단계가 생기면 12번 방에서 나오는 것을 item으로 잇는다 (docs/manor-dungeon-request.md)
     { kind: 'risk', n: 1, name: '[임시] 영주 저택 깊은 곳', where: '마을 회관' },
   ],
 ];
@@ -300,14 +304,18 @@ function askPerson(n: Npc, s: RestoreSlot) {
   log(`[임시] ${J(n.name, '이', '가')} ${J(slotName(s), '을', '를')} 건넸다. 떠돌이 학자에게 가져간다.`);
 }
 
-/** 짐승을 쓰러뜨렸을 때 (combat/combat.ts claimKills). 사냥꾼에게 자리를 들은 사람 칸이면 재료를 얻는다. 얻은 것 이름 또는 null */
+/**
+ * 짐승을 쓰러뜨렸을 때 (combat/combat.ts claimKills). 지금 주문에 그 짐승 칸이 있으면 재료를 얻는다.
+ * 사람 칸(큰사슴)은 사냥꾼에게 자리를 들은 뒤에만, 위험 칸(큰문어)은 바로. 얻은 것 이름 또는 null
+ */
 export function restoreHuntKill(kind: string): string | null {
   const order = currentOrder();
   const r = G.restore;
-  if (!order || !r || !r.told || r.done || !restoreOpen()) return null;
-  const i = order.findIndex((s) => s.kind === 'person' && s.hunt === kind);
+  if (!order || !r || r.done || !restoreOpen()) return null;
+  const i = order.findIndex((s) => s.hunt === kind);
   if (i < 0) return null;
   const s = order[i];
+  if (s.kind === 'person' && !r.told) return null;
   if ((r.given[i] ?? 0) >= s.n || countItem(P.inv, s.item!) > 0) return null;
   addStoryItem(P.inv, s.item!, 1);
   return slotName(s);

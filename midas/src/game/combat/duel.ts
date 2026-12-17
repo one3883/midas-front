@@ -45,7 +45,7 @@ import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
-import { ARM_SKILLS, packHealthRatio, type Battle, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey, type PersonFoeOptions } from '../battle/engine';
+import { ARM_SKILLS, mateOf, packHealthRatio, type Battle, type Mate, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey, type PersonFoeOptions } from '../battle/engine';
 import { FOES, supportedTwistedMaterial, type FoeId, type FoeProfile } from '../battle/foes';
 import { sheetFoeArt } from '../battle/foeArt';
 import { foeSprite } from '../render/sprites';
@@ -87,7 +87,7 @@ export interface DuelScript {
 }
 
 /** 지금 열린 대치 전투 (없으면 null) */
-let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; beast?: Foe | null; handle: BattleHandle; clock0: number; start: DuelStart; settleGratitude?: () => void; script?: DuelScript } | null = null;
+let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; more?: Npc[]; beast?: Foe | null; handle: BattleHandle; clock0: number; start: DuelStart; settleGratitude?: () => void; script?: DuelScript } | null = null;
 /** 대치 전투 직전 튜토리얼 대화창이 열려 화면 진입을 기다리는 중 */
 let duelPending = false;
 
@@ -96,9 +96,9 @@ type DuelView = (
   battle: BattleOptions,
   weather: 'clear' | 'rain' | 'snow',
   onDone: (b: Battle) => void,
-  extra?: { heroine?: boolean; foe?: Unit; allyCast?: string; pack?: Unit[]; foeCast?: string; packCasts?: (string | undefined)[] },
+  extra?: { heroine?: boolean; foe?: Unit; allyCast?: string; moreCasts?: string[]; pack?: Unit[]; foeCast?: string; packCasts?: (string | undefined)[] },
 ) => BattleHandle;
-const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, pack, foeCast, packCasts } = {}) => {
+const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, moreCasts, pack, foeCast, packCasts } = {}) => {
   const el = document.createElement('div');
   el.className = 'bt-overlay';
   document.body.appendChild(el);
@@ -109,6 +109,7 @@ const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, pa
     weather,
     heroCast: heroine ? 'heroine' : undefined,
     allyCast,
+    moreCasts,
     foeCast,
     packCasts,
     foeArt: foe && isFoeUnit(foe) && MAP_ART_FOES.has(duelFoeId(foe)) ? mapFoeArt(foe) : undefined,
@@ -217,6 +218,8 @@ export function duelFoeId(unit: Unit): FoeId | null {
 
 /** 대치 전투 맞은편에 설 수 있는 적의 수 (1~4번 칸) */
 const MAX_PACK = 4;
+/** 대치 전투에 함께 서는 우리 편 사람 수 (2~4번 칸) */
+const MAX_MATES = 3;
 
 /** 대치 전투로 넘길 수 있는 적 하나인지 */
 function duelable(u: Unit): boolean {
@@ -242,7 +245,8 @@ export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allie
   if (enemies.length > MAX_PACK || !enemies.every((e) => duelable(e) && duelFoeId(e) !== 'forestKing' && !isFoeUnit(e) === personFight)) return null;
   // 돌고래(물속의 우호 짐승)는 사람 수에 세지 않는다. 사람 동료가 없으면 2번 칸에 선다(duelBeastAlly)
   const allies = sides.allies.filter((a) => !(isFoeUnit(a) && a.aquatic));
-  if (allies.length > 1 || allies.some(isFoeUnit)) return null;
+  // 우리 편은 사람 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4). 넷 이상이거나 짐승이 끼면 지도 칸 전투
+  if (allies.length > MAX_MATES || allies.some(isFoeUnit)) return null;
   return u;
 }
 
@@ -257,8 +261,12 @@ export function duelPack(leader: Unit, sides: { enemies: Unit[] }): Unit[] {
  * 곰·도적은 우리 편이 한 사람일 때만 대치 전투로 넘어오므로 그 사람이고, 숲의 왕은 여럿이면 가장 가까운 사람이다
  */
 export function duelAlly(sides: { allies: Unit[] }): Npc | null {
-  const a = sides.allies.find((u) => !isFoeUnit(u));
-  return a && !isFoeUnit(a) && !a.isPlayer ? (a as Npc) : null;
+  return duelAllies(sides)[0] ?? null;
+}
+
+/** 대치 전투의 2~4번 칸에 설 동료들: 함께 설 우리 편(combatSides) 순서 그대로, 마을 사람만 셋까지 */
+export function duelAllies(sides: { allies: Unit[] }): Npc[] {
+  return sides.allies.filter((u): u is Npc => !isFoeUnit(u) && !u.isPlayer).slice(0, MAX_MATES);
 }
 
 /** 곁에 사람 동료가 없을 때 2번 칸에 설 짐승 동료: 물속 싸움에서 주인공 편에 붙은 돌고래 (units/lakeLife.ts) */
@@ -406,8 +414,8 @@ function duelGear(friendArm: boolean): BattleGearOptions {
 }
 
 /** 세계의 주인공을 대치 전투 옵션으로 */
-export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], script?: DuelScript, beast?: Foe | null): {
-  battle: BattleOptions; start: DuelStart; heroine: boolean; allyCast?: string; foeCast?: string; packCasts?: (string | undefined)[];
+export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], script?: DuelScript, beast?: Foe | null, more: Npc[] = []): {
+  battle: BattleOptions; start: DuelStart; heroine: boolean; allyCast?: string; moreCasts?: string[]; foeCast?: string; packCasts?: (string | undefined)[];
 } {
   // 묶인 친구의 팔: 살의 오른팔은 잃었지만 친구가 그 자리에서 싸운다
   const friendArm = !!P.arm && !script?.fighter;
@@ -505,6 +513,15 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     battle.allyStamina = 70;
     allyCast = 'dolphin';
   }
+  // 3·4번 칸 동료: 2번 칸 동료와 같은 규칙 (직업 싸움꾼·찬 물건·세계 몸, 기력 70)
+  let moreCasts: string[] | undefined;
+  if (ally && more.length) {
+    battle.more = more.slice(0, 2).map((n) => {
+      const l = personLoadout(n);
+      return { ally: l.fighter, name: who(n), stamina: 70, extraSkills: l.extraSkills, items: l.items, relics: allyRelicsOf(n), stoneArms: l.stoneArms, body: toBattleBody(n.body) };
+    });
+    moreCasts = more.slice(0, 2).map((n) => npcCastId(n) ?? '');
+  }
   const foeCast = script?.foeCast ?? (foeNpc ? npcCastId(foeNpc) : undefined);
   const packCasts = script?.packCasts ?? (pack.length ? pack.map((u) => (!isFoeUnit(u) ? npcCastId(u) : undefined)) : undefined);
   return {
@@ -512,6 +529,7 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     start: { food, bandage, bracelet, wand, stress, friendArm, relics: gear?.relics, ammo: gear?.ammo },
     heroine,
     allyCast,
+    moreCasts,
     foeCast,
     packCasts,
   };
@@ -545,7 +563,7 @@ function packOption(u: Unit, parleyFoods: readonly { id: string; name: string; c
 const weatherOf = (): 'clear' | 'rain' | 'snow' => (G.weather === '눈' ? 'snow' : G.weather === '비' || G.weather === '폭풍' ? 'rain' : 'clear');
 
 /** 대치 전투를 연다 (combat.ts startCombat 또는 대본 장면이 부른다) */
-export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void, script?: DuelScript, beast: Foe | null = null) {
+export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void, script?: DuelScript, beast: Foe | null = null, more: Npc[] = []) {
   if (DUEL || duelPending) return;
   dropCarriedCorpse(true);
   const foes = [foe, ...pack];
@@ -583,12 +601,13 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
     const foeName = script?.personFoe?.name ?? (isFoeUnit(foe) ? foe.name : who(foe));
     log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
     if (pack.length) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
-    if (ally) log(`${J(who(ally), '이', '가')} 곁으로 와 뒤에 선다.`);
+    if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
     else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
-    const { battle, start, heroine, allyCast, foeCast, packCasts } = duelOptions(foe, ally, pack, script, ally ? null : beast);
+    const mates = ally ? more.slice(0, 2) : [];
+    const { battle, start, heroine, allyCast, moreCasts, foeCast, packCasts } = duelOptions(foe, ally, pack, script, ally ? null : beast, mates);
     const clock0 = battle.clock!;
-    DUEL = { foe, pack, ally, beast: ally ? null : beast, handle: { destroy() {} }, clock0, start, settleGratitude, script };
-    DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), { heroine, foe, allyCast, pack, foeCast, packCasts });
+    DUEL = { foe, pack, ally, more: mates, beast: ally ? null : beast, handle: { destroy() {} }, clock0, start, settleGratitude, script };
+    DUEL.handle = view(battle, weatherOf(), (b) => finishDuel(b), { heroine, foe, allyCast, moreCasts, pack, foeCast, packCasts });
   };
   if (!script && ch6DuelTutEligible(id) && !wasObserving) {
     duelPending = true;
@@ -604,7 +623,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
 /** 끝난 판을 세계로 돌려준다 */
 export function finishDuel(b: Battle) {
   if (!DUEL) return;
-  const { foe, pack, ally, beast, handle, clock0, start, settleGratitude, script } = DUEL;
+  const { foe, pack, ally, more, beast, handle, clock0, start, settleGratitude, script } = DUEL;
   DUEL = null;
   handle.destroy();
   if (script?.noWriteBack) {
@@ -614,7 +633,7 @@ export function finishDuel(b: Battle) {
     script.onEnd?.(mapped, b);
     return;
   }
-  applyDuel(b, foe, start, ally, pack, beast);
+  applyDuel(b, foe, start, ally, pack, beast, more ?? []);
   onCh6DuelFinished(b);
   settleGratitude?.();
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
@@ -685,7 +704,7 @@ function foeEnds(b: Battle): FoeEnd[] {
 }
 
 /** 몸·기력·긴장·오른팔·물건·결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
-export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | null = null, pack: Unit[] = [], beast: Foe | null = null) {
+export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | null = null, pack: Unit[] = [], beast: Foe | null = null, more: Npc[] = []) {
   const h = b.hero;
   // 몸: 대치 전투 숫자를 세계 크기로 되돌린다. 0이 된 팔은 잃은 것이다(지도 전투와 같다). 굳은 부위는 다치지 않는다
   for (const n of writeBackBody(h.parts, P.body, b.over !== 'lose', start.friendArm)) log(`${J(n, '이', '가')} 떨어져 나갔다. 다시는 돌아오지 않는다.`);
@@ -696,19 +715,21 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
       log(`${J(part, '이', '가')} ${J(b.harden.material, '으로', '로')} 굳었다.`);
     }
   }
-  // 동료: 문턱에서 쓰러졌으면 죽는다(지도 전투에서 문턱을 넘은 것과 같다). 버텼으면 다친 몸 그대로 일과로 돌아간다
-  if (ally && b.ally) {
-    if (b.ally.down) npcDie(ally, `${b.foe.name}에게 당해`, true); // 곁에서 함께 싸웠으니 주인공이 본다
+  // 동료(2~4번 칸): 문턱에서 쓰러졌으면 죽는다(지도 전투에서 문턱을 넘은 것과 같다). 버텼으면 다친 몸 그대로 일과로 돌아간다
+  const mates: [Npc, Mate | null][] = ally ? [[ally, mateOf(b, 'ally')], ...more.map((n, i) => [n, b.more[i] ?? null] as [Npc, Mate | null])] : [];
+  for (const [n, m] of mates) {
+    if (!m) continue;
+    if (m.state.down) npcDie(n, `${b.foe.name}에게 당해`, true); // 곁에서 함께 싸웠으니 주인공이 본다
     else {
-      for (const n of writeBackBody(b.ally.parts, ally.body, true)) log(`${who(ally)}의 ${J(n, '이', '가')} 떨어져 나갔다.`);
-      ally.key = null;
-      ally.path = [];
+      for (const part of writeBackBody(m.state.parts, n.body, true)) log(`${who(n)}의 ${J(part, '이', '가')} 떨어져 나갔다.`);
+      n.key = null;
+      n.path = [];
     }
     // 쓴 사흘 이슬 (팔찌는 지도 전투처럼 마을 사람 것은 닳지 않는다)
-    if (b.allyRelics?.dew !== undefined) ally.dew = Math.max(0, b.allyRelics.dew);
+    if (m.relics?.dew !== undefined) n.dew = Math.max(0, m.relics.dew);
     // 한 번 쓰면 없어지는 유물 (연방에서 돌아온 반 친구의 약점 자·방벽 유리판·천리 신발)
-    const held = ally.item ? ITEM_RELIC[ally.item] : undefined;
-    if (held && (b.allyRelics?.[held] ?? 1) <= 0) ally.item = undefined;
+    const held = n.item ? ITEM_RELIC[n.item] : undefined;
+    if (held && (m.relics?.[held] ?? 1) <= 0) n.item = undefined;
   }
   // 돌고래 동료: 문턱에서 쓰러졌으면 죽어 물에서 사라지고, 버텼으면 남은 부위 체력 비율만큼 세계 체력으로 돌아간다
   if (beast && b.ally && !ally) {
@@ -768,13 +789,13 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
     if (!f) return;
     if (!isFoeUnit(f)) {
       const survivors = [
-        ...(ally && !b.ally?.down ? [ally] : []),
+        ...mates.filter(([, m]) => m && !m.state.down).map(([n]) => n),
         ...ends.flatMap((e2, j) => {
           const u2 = foes[j];
           return u2 && u2 !== f && !isFoeUnit(u2) && e2.over !== 'win' && e2.over !== 'calm' && e2.over !== 'fled' ? [u2] : [];
         }),
       ];
-      applyPerson(e, f, ally, survivors);
+      applyPerson(e, f, (w) => (w === 'ally' ? ally : w === 'ally2' ? more[0] ?? null : w === 'ally3' ? more[1] ?? null : null), survivors);
       if (e.over === 'fled') fled = true;
       return;
     }
@@ -815,17 +836,18 @@ const capturedFighter = (foe: Foe) => ({ isFoe: true, ref: foe, name: foe.name, 
 const capturedNpcFighter = (npc: Npc) => ({ isFoe: false, ref: npc, name: who(npc), dead: false, fled: false }) as unknown as Fighter;
 
 /** 마을 사람 한 명의 대치 전투 결과를 세계에 적는다 */
-function applyPerson(e: FoeEnd, n: Npc, ally: Npc | null, survivors: Npc[]) {
+function applyPerson(e: FoeEnd, n: Npc, mateNpc: (w: string) => Npc | null, survivors: Npc[]) {
   const dead = e.over === 'win';
   const lost = writeBackBody(e.king.parts, n.body, !dead);
   const name = who(n);
   for (const partName of lost) log(`${name}의 ${J(partName, '이', '가')} 떨어져 나갔다.`);
   if (dead) {
     const killer = e.king.killer;
+    const killerNpc = killer && killer !== 'bleed' && killer !== 'hero' ? mateNpc(killer) : null;
     const src = killer === 'bleed'
       ? null
-      : killer === 'ally' && ally
-        ? ({ isFoe: false, isP: false, ref: ally, name: who(ally), dead: false, fled: false } as unknown as Fighter)
+      : killerNpc
+        ? ({ isFoe: false, isP: false, ref: killerNpc, name: who(killerNpc), dead: false, fled: false } as unknown as Fighter)
         : ({ isFoe: false, isP: true, ref: P, name: pname(), dead: false, fled: false } as unknown as Fighter);
     personDied(capturedNpcFighter(n), src, survivors, true);
     P.stress = Math.min(200, (P.stress || 0) + 25);

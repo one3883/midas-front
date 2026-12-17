@@ -16,7 +16,7 @@ import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
-import { dayOf } from '../core/time';
+import { START_YEAR, calOf, dayOf } from '../core/time';
 import type { Body, Foe, Npc, Person, RGB, Thought } from '../core/types';
 import { H, I, W, pass, tile } from '../map/map';
 import { LAKE } from '../map/tiles';
@@ -57,7 +57,7 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { seedDropOf } from '../rules/seedDrops';
-import { duelAlly, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
+import { duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
@@ -242,6 +242,23 @@ function canFight(u: Unit): boolean {
 
 /** 주인공에게 진 빚이 이만큼이면 중립 주민이 주인공 편으로 싸움에 끼어든다 */
 export const COMBAT_ALLY_DEBT = 35;
+/** 초반 동료 제한(반 친구·경비병만 합류)이 풀리는 해: 프롤로그(412년) + 본편 첫 해(413년) 뒤인 414년부터 모든 마을 사람이 동료로 선다 */
+export const EARLY_ALLY_END_YEAR = START_YEAR + 2;
+
+/** 지금은 초반(프롤로그 + 본편 첫 해)이라 반 친구·경비병만 동료로 싸움에 끼는 시기인가 */
+export function earlyAllyOnly(day = dayOf()): boolean {
+  return calOf(day).year < EARLY_ALLY_END_YEAR;
+}
+
+/** 반 친구인가 (프롤로그 동료 · 본편 동료 · 같은 반 학생 전부) */
+export function isClassmateAlly(n: Npc): boolean {
+  return !!n.plannedClassmate || n.mateDay === dayOf() || G.students.includes(n);
+}
+
+/** 초반에 동료로 설 수 있는 사람인가: 반 친구 또는 경비병('경비병'·'경비대장') */
+export function isEarlyAlly(n: Npc): boolean {
+  return isClassmateAlly(n) || n.job === '경비병' || n.job === '경비대장';
+}
 
 function gratitudeForCombat(n: Npc, enemies: Unit[]): Thought | undefined {
   if (P.gone || pMonster() || (P.wantedLevel ?? 0) >= 2 || attitudeOf(n) !== '중립' || privateParticipant(n.id)) return;
@@ -280,12 +297,15 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
   // 물속 싸움: 마을 사람은 헤엄치지 않으니 끼어들지 못하고, 돌고래는 주인공이 물에 있을 때만 곁에 선다
   const lakeFight = enemies.every((u) => isFoeUnit(u) && u.aquatic);
   const swimming = inLakeTile(P.x, P.y);
+  const early = earlyAllyOnly();
   for (const u of byDist) {
     if (allies.length >= MAX_ALLY) break;
     if (enemies.includes(u) || !canFight(u)) continue;
     if (!near(u, [P, ...participants])) continue;
     if (isFoeUnit(u) && u.aquatic && !swimming) continue;
     if (!isFoeUnit(u) && lakeFight) continue;
+    // 초반(프롤로그 + 본편 첫 해)에는 반 친구와 경비병이 아닌 마을 사람을 싸움에서 뺀다 (docs/combat.md 8장 "4단계 균형")
+    if (!isFoeUnit(u) && early && !isEarlyAlly(u)) continue;
     const a = attitudeOf(u);
     const guard = !isFoeUnit(u) && !villageFight && !pMonster() && a !== '적대';
     if (a === '우호' || guard) allies.push(u);
@@ -332,9 +352,11 @@ export function startCombat(participants: Unit[], reason: CombatReason, script?:
   // 대치 전투로 넘기는 싸움 (숲의 왕, 넘길 수 있는 적 넷까지의 무리. 우리 편이 하나면 2번 칸 동료로): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
   const duelFoe = script ? null : duelTarget(participants, { enemies, allies });
   if (duelFoe) {
-    const ally = duelAlly({ allies });
+    // 우리 편 사람은 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4)
+    const mates = duelAllies({ allies });
+    const ally = mates[0] ?? null;
     // 사람 동료가 없으면 곁의 돌고래가 2번 칸에 선다 (물속 싸움)
-    startDuel(duelFoe, ally, duelPack(duelFoe, { enemies }), ally ? beginGratitude([ally], gratitude) : undefined, undefined, ally ? null : duelBeastAlly({ allies }));
+    startDuel(duelFoe, ally, duelPack(duelFoe, { enemies }), ally ? beginGratitude(mates, gratitude) : undefined, undefined, ally ? null : duelBeastAlly({ allies }), mates.slice(1));
     return;
   }
   dropCarriedCorpse(true);
@@ -1136,6 +1158,8 @@ export function claimKills(kills: readonly Foe[]): string[] {
       if (meatN) receive('meat', meatN);
       if (hideN) receive('hide', hideN);
       const got = [meatN ? `고기 ${meatN}덩이` : '', hideN ? `가죽 ${hideN}장` : ''].filter(Boolean);
+      const extra = restoreHuntKill(r.kind); // 클라라 되돌리기 위험 칸: 큰문어 (prologue/restore.ts)
+      if (extra) got.push(extra);
       loot.push(got.length ? `${r.name}: ${got.join(', ')}` : `${r.name}: 가라앉았다`);
       if (r.kind === 'kraken') {
         // 몸통이 죽으면 다리도 함께 가라앉는다

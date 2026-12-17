@@ -1,5 +1,16 @@
 // 출연진의 시작 능력치와 소지품. 전투 중 바뀌는 값은 엔진이 따로 가진다.
 import type { HeroActId, PartKey } from './engine';
+import type { FoeId } from './foes';
+
+export interface FavoredFoes {
+  readonly foes: readonly FoeId[];
+  /** 정보판·기술 설명에 보이는 짧은 묶음 이름 */
+  readonly label: string;
+  /** 명중 가산 (%) */
+  readonly acc: number;
+  /** 피해 가산 */
+  readonly dmg: number;
+}
 
 export interface FighterProfile {
   readonly name: string;
@@ -17,6 +28,8 @@ export interface FighterProfile {
    * 1 = 칼·망치·막대·괭이·삽(붙었을 때 1번 칸에서 적 1·2번, 2번 칸에서 적 1번). 없으면 0
    */
   readonly reach?: number;
+  /** 이 직업이 잘 잡는 적 묶음: 주인공·동료 자리 모두 그 적을 칠 때 명중·피해 보너스 */
+  readonly favored?: FavoredFoes;
 }
 
 export const HERO = { speed: 6, acc: 85, dodge: 10, crit: 8 };
@@ -43,7 +56,7 @@ function profile(
   [speed, acc, dodge, crit]: [number, number, number, number],
   parts: FighterProfile['parts'],
   skills: readonly HeroActId[],
-  options: { staminaMax?: number; items?: Partial<FighterProfile['items']>; labels?: FighterProfile['labels']; reach?: number } = {},
+  options: { staminaMax?: number; items?: Partial<FighterProfile['items']>; labels?: FighterProfile['labels']; reach?: number; favored?: FavoredFoes } = {},
 ): FighterProfile {
   return {
     name, speed, acc, dodge, crit, parts,
@@ -52,6 +65,7 @@ function profile(
     skills: [...skills, ...support],
     labels: skills.includes('thrust') ? options.labels : { guard: { name: '막기' }, ...options.labels },
     reach: options.reach,
+    favored: options.favored,
   };
 }
 
@@ -128,7 +142,9 @@ export const FIGHTER_PROFILES = {
   stoneKeeper: profile('보온석 관리인', [4, 65, 7, 4], body([10, 22, 9, 9, 11]), ['slash'], { labels: knife }),
   official: profile('교사·징세관', [4, 58, 6, 3], body([9, 20, 8, 8, 10]), ['slash'], { staminaMax: 80, labels: knife }),
   forestHunter: profile('숲 사냥꾼', [6, 88, 11, 10], body([10, 24, 10, 10, 13]), ['slash', 'bow'], {
-    items: { food: 3 }, labels: knife,
+    items: { food: 3 },
+    labels: knife,
+    favored: { foes: ['bear', 'fox', 'moose', 'dog', 'snake'], label: '[임시] 들짐승', acc: 6, dmg: 2 },
   }),
   scout: profile('길잡이', [8, 86, 15, 9], body([10, 23, 9, 9, 13]), ['slash', 'bow'], { labels: knife }),
   merchant: profile('상인', [4, 59, 7, 4], body([9, 21, 8, 8, 10]), ['slash'], {
@@ -136,6 +152,7 @@ export const FIGHTER_PROFILES = {
   }),
   hunter: profile('헌터', [7, 82, 11, 9], body([11, 24, 10, 11, 13]), sword, {
     reach: 1,
+    favored: { foes: ['twisted', 'forestKing', 'sixleg', 'shark', 'kraken', 'tentacle', 'frogfolk'], label: '[임시] 뒤틀린 자 · 알둥지 짐승', acc: 6, dmg: 2 },
     labels: {
       slash: { name: '톱니 칼 베기', desc: '붙어서 톱니 칼로 노린 부위를 벤다.' },
       cleave: { name: '톱니 칼 내려베기', desc: '톱니 칼을 높이 들어 부위를 내리벤다. 기력이 많이 들고 잘 빗나간다.' },

@@ -93,6 +93,7 @@ export function describeItem(id: string): string {
   if (id === 'driedHerbs') return '[임시] 의원이 그늘에 말려 준 약초 한 묶음. 떠돌이 학자에게 가져간다.';
   if (id === 'moatFish') return '[임시] 낚시꾼 식구가 해자에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
   if (id === 'mooseAntler') return '[임시] 가을빛 구릉에서 쓰러뜨린 큰사슴의 뿔. 떠돌이 학자에게 가져간다.';
+  if (id === 'krakenInk') return '[임시] 물속에서 쓰러뜨린 큰문어에게서 건진 먹물주머니. 떠돌이 학자에게 가져간다.';
   if (id === 'potionBowl') return '[임시] 대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
   if (id === 'mindPotion') return '떠돌이 학자가 숲의 왕의 핵을 갈아 넣어 달인 약. 흐린 초록 물이 한 병. 뒤틀린 것 속에 남은 사람 마음을 키운다고 한다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'bakedCookie') return '작물을 빻아 반죽해 납작하게 구운 과자. 오른팔이 처음 한 말이 이것이었다. [먹을 것]에서 오른팔에게 먹인다.';
