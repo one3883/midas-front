@@ -437,7 +437,8 @@ function drawSelection() {
   const threat = npc ? threatLine(npc) : '';
   const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + (threat ? 1 : 0) + memRows.length;
   const H = 37 + extraRows * 9;
-  const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : who(u);
+  // 고른 주민 카드는 말을 건 적이 없어도 이름을 보여 준다
+  const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : u.isPlayer ? who(u) : u.name;
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
   const aware = `${attitudeOf(u)} · 시야 ${sightOf(u)}칸 · ${canSee(u, P) ? '너를 보고 있다' : '너를 못 봤다'}`;
   const recW = Math.max(30, buttonWidth('정보', { dark: true }));

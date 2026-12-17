@@ -144,8 +144,8 @@ export const corpseAt = (x: number, y: number) => G.corpses.find((c) => c.x === 
 export const corpseById = (id: number | undefined) => G.corpses.find((c) => c.id === id);
 const npcById = (id: number | undefined) => G.npcs.find((n) => n.id === id);
 
-/** 부르는 이름: 아는 사람이면 이름, 아니면 직업 */
-export const corpseName = (c: Corpse) => (c.kind === 'twisted' ? `${J(c.name, '이었던', '였던')} 것` : c.known ? c.name : `이름 모를 ${c.job}`);
+/** 부르는 이름 (말을 건 적이 없어도 이름) */
+export const corpseName = (c: Corpse) => (c.kind === 'twisted' ? `${J(c.name, '이었던', '였던')} 것` : c.name);
 
 /** 썩는 냄새가 나는 시체가 분지 안에 있나 (밤에 들개를 부른다: world.ts, units/foes.ts) */
 export const rottingCorpse = () => G.corpses.find((c) => rotOf(c) >= 1 && rotOf(c) < 3 && c.carrier === undefined);

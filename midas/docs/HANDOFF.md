@@ -1,5 +1,10 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 다음 AI가 먼저 읽을 요약 · 2026-12-17 (고른 주민 카드에 이름)
+
+- **브랜치**: `map-moat-walled-life`. `main`에 빨리 감기로 올려 배포했다(2026-12-17). `npm run check` 통과.
+- **무엇**: 주민을 눌러 고르면 뜨는 카드(`ui/hud.ts drawSelection`)가 말을 건 적 없는 사람을 "이름 모를 ○○"으로 보이던 것을 이름으로 바꿨다(사용자 요청). 뒤이어 대화창 말하는 사람(`ui/choice.ts nameOf`), 연대기·소문·기록창(`units/people.ts who`), 시신 이름(`map/corpses.ts corpseName`), 마지막 죽은 사람(`npcDie`), 프롤로그 친구 장면(`prologue/classmate.ts`), 도망친 금광인 아이(`village/visitors.ts`)도 모두 이름으로 부른다. `Npc.met`(말을 건 적 있음)은 그대로 남아 인연 목록·첫 인사·시신 묻기 판단에 쓰인다.
+
 ## 다음 AI가 먼저 읽을 요약 · 2026-12-17 (`[임시]` 문장 모두 채움)
 
 - **브랜치**: `map-moat-walled-life`. 커밋 `6771796`, `main`에 빨리 감기로 올려 배포했다(Vercel 성공, 2026-12-17). `npm run check` 통과.

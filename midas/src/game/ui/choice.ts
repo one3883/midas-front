@@ -106,7 +106,7 @@ const D = {
 const LINES = 3; // 한 쪽에 들어가는 줄
 const OPT_PER_PAGE = 5;
 
-const nameOf = (s?: Speaker) => (!s ? '' : typeof s === 'string' ? s : s.isPlayer ? s.name : s.met ? s.name : s.job);
+const nameOf = (s?: Speaker) => (!s ? '' : typeof s === 'string' ? s : s.name);
 
 function pagesOf(e: Entry): string[][] {
   const lines = wrap(e.text, 9, D.TW);

@@ -318,9 +318,9 @@ export function addProstheticMaker(): Npc[] {
 /** 집 h에 사는 사람들 */
 export const family = (h: Building) => G.npcs.filter((n) => n.home === h);
 
-/** 글에 쓸 이름. 이름을 모르면 "이름 모를 농부"처럼 부른다 */
+/** 글에 쓸 이름. 말을 건 적이 없어도 이름으로 부른다(2026-12-17 사용자 결정. 예전에는 "이름 모를 농부") */
 export const who = (n: Person) =>
-  n.isPlayer ? '너' : n.met ? n.name : n.job === '현자' ? '현자 어르신' : `이름 모를 ${n.job}`;
+  n.isPlayer ? '너' : n.name;
 
 /** 들고 있던 훔친 물품·돈을 그 자리 땅에 떨어뜨린다 */
 export function dropCarryItem(n: Npc) {
@@ -372,7 +372,7 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
   removeNpc(n);
   deathHook.drop(n, cause);
-  G.lastDeadName = n.met ? n.name : `${n.job} ${n.name}`;
+  G.lastDeadName = n.name;
   if (witnessed) log(`${n.job} ${J(n.name, '이', '가')} ${cause} 숨이 멎었다.`);
   if (n.job === '경비병') G.guardLostDay = dayOf();
   for (const m of family(n.home)) addTrauma(m, 35, 'death', n.name);
