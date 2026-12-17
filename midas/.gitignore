@@ -41,3 +41,5 @@ public/fonts/*.bin
 
 # [임시] 문장 제미나이 묶음 (scripts/temp-text.mjs)
 tmp-text/
+# 이야기 삽화 원본(미드저니 PNG). 줄인 art/story/*.webp만 올린다
+/art/story/src/

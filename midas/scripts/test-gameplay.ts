@@ -12355,6 +12355,33 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(frontArt(), undefined);
 }
 
+// 58b. 4장(코드 ch5) 첫머리는 클라라가 뒤틀리고 오른팔에 묶이는 그림 넷을 차례로 보여 준다
+{
+  initVillage();
+  for (let guard = 0; dialogOpen() && guard < 50; guard++) dialogKey('Enter');
+  const { chapter5 } = await import('../src/game/prologue/ch5');
+  const order = ['clara-twist-glow', 'clara-twist-beast', 'clara-bind-chains', 'clara-bind-arm'] as const;
+  for (const id of order) assert.ok(storyArtUrl(id), `${id} 그림 파일이 art/story에 있어야 함`);
+  const keepArm = { arm: P.arm, body: JSON.parse(JSON.stringify(P.body)) as typeof P.body, foes: G.foes };
+  chapter5('클라라');
+  const seen: string[] = [];
+  for (let guard = 0; dialogOpen() && guard < 20 && seen.length < order.length; guard++) {
+    const art = frontArt();
+    if (art && seen.at(-1) !== art) seen.push(art);
+    if (seen.length < order.length) dialogKey('Enter');
+  }
+  assert.deepEqual(seen, [...order]);
+  // 남은 말과 마지막 선택지(무너진 틈으로 달린다 → 탈출 전투)를 넘기고, 열린 전투는 닫는다.
+  // 선택지 위의 Escape는 아무것도 하지 않고 true를 돌려주므로 Enter만, 개수를 제한해 누른다
+  for (let guard = 0; dialogOpen() && guard < 10; guard++) dialogKey('Enter');
+  if (CB) endCombat('flee');
+  for (let guard = 0; dialogOpen() && guard < 10; guard++) dialogKey('Enter');
+  assert.ok(!CB, '탈출 전투가 닫혀야 함');
+  assert.ok(!dialogOpen(), '4장 첫머리 대화가 정리되어야 함');
+  [P.arm, P.body, G.foes] = [keepArm.arm, keepArm.body, keepArm.foes];
+  P.story = 'free';
+}
+
 // 59. 철의 기사 셋째 시간은 손 그림 넷을 사람 손 → 1단계 쇠 손 → 3단계 칼날 → 2단계 되돌리기 → 사람 손 순서로 보여 준다
 {
   initVillage();

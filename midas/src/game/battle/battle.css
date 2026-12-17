@@ -106,7 +106,7 @@
 .bt-ally { height: 70%; left: 31cqw; z-index: 1; }
 .bt-ally[hidden] { display: none; }
 /* 돌고래 동료: 왼쪽을 보는 큰 그림이라 뒤집어 적 쪽을 보게 하고, 몸이 길어 키를 낮춘다 */
-.bt-ally[data-beast='dolphin'] { height: 40%; bottom: 22%; }
+.bt-ally[data-beast='dolphin'] { height: 50%; bottom: 20%; }
 .bt-ally[data-beast='dolphin'] .bt-body img { scale: -1 1; }
 /* 자리를 바꾸면 동료도 1·2번 칸에 선다. 3·4번 칸 동료(.bt-ally[data-who='ally2'·'ally3'])도 같은 틀 */
 .bt-ally[data-slot='1'] { left: 41cqw; z-index: 2; }
@@ -119,21 +119,24 @@
 /* 숲의 왕은 덩치가 커서 1·2번 두 칸을 차지한다 */
 .bt-king { height: 82%; left: 64cqw; z-index: 1; }
 /* 곰은 큰 짐승이라 1번 칸 조금 뒤에 묵직하게, 도적은 사람 키로 1번 칸에 선다 */
-.bt-king[data-foe='bear'] { height: 50%; left: 63cqw; }
+.bt-king[data-foe='bear'] { height: 72%; left: 70cqw; }
 .bt-king[data-foe='bandit'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='wandBandit'] { height: 74%; left: 60cqw; }
 .bt-king[data-foe='person'] { height: 74%; left: 60cqw; }
-/* 짐승 큰 그림(art/combat/<적>-idle.png, 짐승이 그림 끝까지 찬다): 사람(주인공 76%)에 견준 몸 높이. 넓은 그림은 1번 칸 조금 뒤로 */
+/* 짐승 큰 그림(art/combat/<적>-idle.png, 짐승이 그림 끝까지 찬다): 가장 긴 쪽(옆으로 긴 짐승은 몸길이)이 사람 키(주인공 몸 = 화면 높이 약 70%)보다 크게(여우·독사는 작은 짐승이라 예외).
+   화면은 16:9라 그림 너비(cqw) = 높이% × 0.5625 × 그림 가로세로비. 넓은 그림은 1번 칸보다 뒤로 물려 주인공을 덜 가린다 */
 .bt-king[data-foe='snake'] { height: 28%; left: 63cqw; }
-.bt-king[data-foe='dog'] { height: 32%; left: 63cqw; }
-.bt-king[data-foe='moose'] { height: 58%; left: 66cqw; }
+.bt-king[data-foe='dog'] { height: 48%; left: 68cqw; }
+.bt-king[data-foe='moose'] { height: 63%; left: 72cqw; }
 .bt-king[data-foe='fox'] { height: 24%; left: 62cqw; }
-.bt-king[data-foe='sixleg'] { height: 38%; left: 63cqw; }
-.bt-king[data-foe='shark'] { height: 40%; left: 63cqw; }
-.bt-king[data-foe='frogfolk'] { height: 46%; left: 64cqw; }
-.bt-king[data-foe='kraken'] { height: 66%; left: 65cqw; }
-.bt-king[data-foe='tentacle'] { height: 72%; left: 61cqw; }
-.bt-king[data-foe='twisted'] { height: 50%; left: 62cqw; }
+.bt-king[data-foe='sixleg'] { height: 55%; left: 70cqw; }
+.bt-king[data-foe='shark'] { height: 59%; left: 71cqw; }
+.bt-king[data-foe='frogfolk'] { height: 53%; left: 69cqw; }
+.bt-king[data-foe='kraken'] { height: 80%; left: 70cqw; }
+.bt-king[data-foe='tentacle'] { height: 82%; left: 64cqw; }
+.bt-king[data-foe='twisted'] { height: 78%; left: 64cqw; }
+/* 짐승이 무리(2~4마리)로 서면 칸 간격(10cqw)에 비해 커서 겹치므로 몸 그림만 줄인다 (발끝 기준, 이름판은 그대로) */
+.bt-king.pack:is([data-foe='bear'], [data-foe='dog'], [data-foe='moose'], [data-foe='sixleg'], [data-foe='shark'], [data-foe='frogfolk'], [data-foe='kraken'], [data-foe='tentacle'], [data-foe='twisted']) .bt-body { scale: .8; transform-origin: 50% 100%; }
 /* 임시 그림: 지도 도트 그림을 키운 것은 번지지 않게, 오른쪽을 보는 그림은 뒤집는다 (scale은 transform 연출과 따로 논다) */
 .bt-king.pixel img { image-rendering: pixelated; }
 .bt-king.flip img { scale: -1 1; }
