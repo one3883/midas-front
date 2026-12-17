@@ -1646,6 +1646,7 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
     if (before > p.max / 2 && p.hp <= p.max / 2 && p.hp > 0) call(b, `${p.name}에 금이 갔다!`, 'good');
     if (before > 0 && p.hp <= 0) {
       call(b, b.foe.texts.broke[target], 'good');
+      brokeLinks(b, target);
       eachMember(b, (w) => addStress(b, -8, w));
       planKing(b, true);
     }
@@ -1667,6 +1668,7 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
   if (before > p.max / 2 && p.hp <= p.max / 2 && p.hp > 0) call(b, `${p.name}에 금이 갔다!`, 'good');
   if (before > 0 && p.hp <= 0) {
     call(b, b.foe.texts.broke[target], 'good');
+    brokeLinks(b, target);
     eachMember(b, (w) => addStress(b, -8, w));
     planKing(b, true);
   }
@@ -1820,7 +1822,19 @@ function personFreeArms(b: Battle): ArmKey[] {
   return ARM_KEYS.filter((arm) => !broken(b.king.parts[arm]) && !stone.includes(arm));
 }
 
-function canDo(b: Battle, m: KingMove): boolean {
+/**
+ * 부위가 부서졌을 때, 부위-기술 표(foes.ts needs)로 새로 막힌 기술과 어지러움을 알린다.
+ * 부위 문장(texts.broke)에 이미 적힌 연결(KING_MOVES needs가 그 부위 하나뿐인 기술)은 되풀이하지 않는다
+ */
+function brokeLinks(b: Battle, target: PartKey) {
+  const names = (Object.entries(b.foe.needs ?? {}) as [KingMove, readonly PartKey[]][])
+    .filter(([m, parts]) => parts.includes(target) && !(KING_MOVES[m].needs?.length === 1 && KING_MOVES[m].needs?.[0] === target))
+    .map(([m]) => KING_MOVES[m].name);
+  if (names.length) call(b, `[임시] ${names.join('·')}를 못 한다`, 'good');
+  if (target === 'head' && b.foe.dizzyHead) call(b, '[임시] 어지러워 덜 맞힌다 (명중 -10)', 'good');
+}
+
+export function canDo(b: Battle, m: KingMove): boolean {
   if (b.foe.person) {
     const pf = b.foe.person;
     const arms = personFreeArms(b);
@@ -1843,6 +1857,9 @@ function canDo(b: Battle, m: KingMove): boolean {
   }
   if (m === 'bolt' && b.king.charges <= 0) return false;
   if (m === 'twSmash' || m === 'twShot') return !!b.foe.twisted && !broken(b.king.parts[b.foe.twisted.source]);
+  // 적 부위-기술 표: 이 적은 적은 부위가 모두 성해야 그 기술을 쓴다 (foes.ts FoeProfile.needs)
+  const all = b.foe.needs?.[m];
+  if (all) return all.every((key) => !broken(b.king.parts[key]));
   const needs = KING_MOVES[m].needs;
   return !needs || needs.some((key) => !broken(b.king.parts[key]));
 }
@@ -2142,8 +2159,15 @@ function kingTurn(b: Battle) {
       if (kingStrike(b, m, TIERS.status.dmg, 5, undefined, w) && !b.over) {
         memberOf(b, w).bound = 2;
         call(b, whose(b, w, '다리가 묶였다 (2차례)'), 'bad');
-        // 1번 칸이 감기면 숲의 왕 앞으로 끌려온다. 2번 칸은 앞사람 뒤라 제자리에서 묶인다
-        if (w === frontOf(b) && b.dist > 0) pushHero(b, 0);
+        // 1번 칸이 감기면 숲의 왕 앞으로 끌려온다. 2번 칸이 감기면 앞사람 옆을 지나 1번 칸으로 끌려 나온다
+        // (자리가 바뀐다, docs/combat.md 8장 "적도 칸을 흔든다")
+        if (w === frontOf(b)) {
+          if (b.dist > 0) pushHero(b, 0);
+        } else if (!b.rear && allyUp(b)) {
+          b.front = w;
+          call(b, whose(b, w, '[임시] 1번 칸으로 끌려 나왔다'), 'bad');
+          emit(b, { t: 'swap', front: frontOf(b) });
+        }
       }
       break;
     }
@@ -2212,7 +2236,9 @@ function kingStrikePart(b: Battle, m: KingMove, [lo, hi]: [number, number], accB
   let dodge = profileOf(b, w).dodge + (h.resolve === 'shaken' ? -10 : 0);
   if (w === 'hero' && b.gear?.relics.skyCloak) dodge += 25;
   if (h.bound > 0) dodge = 0;
-  if (!pct(b, Math.max(5, Math.min(95, b.foe.stats.acc + accBonus - dodge)))) {
+  // 막히는 기술이 없는 머리를 부수면 어지러워 덜 맞힌다 (foes.ts dizzyHead)
+  const dizzy = b.foe.dizzyHead && broken(k.parts.head) ? 10 : 0;
+  if (!pct(b, Math.max(5, Math.min(95, b.foe.stats.acc + accBonus - dodge - dizzy)))) {
     emit(b, { t: 'miss', who: w, text: '피했다' });
     say(b, `${iga(h.name)} 몸을 비틀어 피한다.`);
     return null;
@@ -2455,14 +2481,19 @@ function advance(b: Battle) {
 // ───────── 화면용 ─────────
 
 /** 적의 다음 행동 예고 (자세). 숨겨졌으면 null */
-export function kingTell(b: Battle, slot: number = b.focus): { name: string; tell: string; tier: Tier } | null {
+export function kingTell(b: Battle, slot: number = b.focus): { name: string; tell: string; tier: Tier; uses?: string; aims?: string } | null {
   const { king, foe } = b.pack[slot] ?? b.pack[b.focus];
   if (king.intentHidden || b.pack[slot]?.out) return null;
   const mv = KING_MOVES[king.intent];
   const shot = king.intent === 'twShot' ? foe.twisted?.shot : undefined;
   const name = shot?.name ?? (foe.person ? personMoveName(foe, king.intent) : mv.name);
   const tell = king.intent === 'approach' ? foe.texts.approachTell : foe.texts.tells?.[king.intent] ?? mv.tell;
-  return { name, tell, tier: shot?.effect ? 'status' : mv.tier };
+  // 예고에 그 기술을 쓰는 부위(부수면 막힌다)와 노리는 우리 편 부위를 붙인다 (docs/combat.md 8장 결정 2)
+  const useParts = foe.needs?.[king.intent] ?? mv.needs;
+  const uses = useParts?.length ? useParts.map((p) => foe.parts[p][0]).join(foe.needs?.[king.intent] ? '·' : ' 또는 ') : undefined;
+  const hitTop = typeof mv.hits === 'string' ? mv.hits : mv.hits ? [...mv.hits].sort((x, y) => y[1] - x[1])[0][0] : undefined;
+  const aims = hitTop ? HERO_PART_NAMES[hitTop] : undefined;
+  return { name, tell, tier: shot?.effect ? 'status' : mv.tier, uses, aims };
 }
 
 export function clockText(min: number): string {

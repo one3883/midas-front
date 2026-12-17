@@ -3,7 +3,7 @@ import { duelBackdrop } from '../src/game/combat/duelBackdrop';
 import { twistedArtKey } from '../src/game/battle/twistedArt';
 import { createHash } from 'node:crypto';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
-import { foeDist as battleFoeDist, frontOf as battleFront, rankOf as battleRank, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
+import { canDo as foeCanDo, kingTell as battleTell, foeDist as battleFoeDist, frontOf as battleFront, rankOf as battleRank, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
 import { ARM, ARM_SKILLS, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
 import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
@@ -10465,11 +10465,13 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     forestKing: 'bd81b5b2e4f49c904e8fb6608d821651ded8615da203c5844ee865bd4ce119a8',
     bear: 'b5ebaf813cf8e6682d481d005c0054d42a8da0ed2e4ba3c8f99aa4d9f56dbac9',
     // 기존 도적의 반 체력 확정 항복 자리에 성향 설득과 정에 호소가 들어갔다.
-    bandit: '36b2c19019953c71699cb8814d4a3025c86e5eb39e45b2e997a39548b5462d31',
-    wandBandit: '9aff66d6a1bbf7fa8bd177ab8be887048156e5270a20ad270238a0d1fc5b1ba9',
-    snake: '5efe74617d4d138a6e13c3aa0afa59e90e57a63b7c20a0781eb0260807c658e1',
-    moose: '06a03dd76a16d86f1654fb3f5e9b13dd83a944fed135c6efcac61b87e2c7ab30',
-    twisted: '16bb2835053d2464c20511b1146df4d9079ade08c5b2133c84411d0b6cc134e2',
+    // 2026-12-17 적 부위표(combat.md 8장 2단계): 머리를 부수면 어지럽고, 부서진 부위가 막는 기술이 늘었다.
+    // 부위표를 빼고 재면 예전 지문과 같다(부서지기 전 난수 흐름은 그대로). 아래 다섯은 그 뒤 판이 달라졌다
+    bandit: '01d91cf28ddf4d892b4950e8eb44893862fa25c17e0480d0b06334d9cd8c02a7',
+    wandBandit: '07230bf120cf1ba87db22e490b9c28f154fb89dca9a1e6f8ca7b07e186fce8fe',
+    snake: 'a5c1427938ad12b6d5cf8dc04000ed65e7e0e5ab235428847ed7772d6cbef41e',
+    moose: '54e4eb6b7417bae938618704bfe058b3cfd65b98fd3a8cb62c94bbcdcd78f166',
+    twisted: 'b1ce89cf1f5459714d76af87a887fb3833b74fe1a8db1763ecf853936cc49952',
   };
   for (const [foe, digest] of Object.entries(legacy)) {
     const logs = [1, 7, 77, 412, 1000].flatMap((seed) =>
@@ -15129,4 +15131,82 @@ console.log('TEST SUITE PASSED:', {
     return b.log;
   };
   assert.deepEqual(run(), run(), '자리 바꾼 판도 같은 시드는 같은 기록');
+}
+
+// ───────── 적 부위-기술 표 (docs/combat.md 8장 결정 2): 모든 적의 부위가 막는 기술이 있다 ─────────
+{
+  const breakPart = (b: ReturnType<typeof newBattle>, key: (typeof BATTLE_PARTS)[number]) => { b.king.parts[key].hp = 0; };
+  // 곰 할퀴기는 두 앞발이 다 있어야 한다 (예전에는 하나만 있어도 됐다)
+  const bear = newBattle({ seed: 2, foe: 'bear', dist: 0 });
+  assert.ok(foeCanDo(bear, 'claw'), '성한 곰은 할퀸다');
+  breakPart(bear, 'larm');
+  assert.ok(!foeCanDo(bear, 'claw'), '앞발 하나가 꺾이면 할퀴지 못한다');
+  // 지팡이 도적의 단검은 왼손이다
+  const wand = newBattle({ seed: 2, foe: 'wandBandit', dist: 0 });
+  breakPart(wand, 'rarm');
+  assert.ok(foeCanDo(wand, 'stab'), '지팡이 든 팔이 꺾여도 왼손 단검은 쓴다');
+  const wand2 = newBattle({ seed: 2, foe: 'wandBandit', dist: 0 });
+  breakPart(wand2, 'larm');
+  assert.ok(!foeCanDo(wand2, 'stab'), '왼팔이 꺾이면 단검을 못 쓴다');
+  // 독사는 목이 꺾이면 물지 못한다
+  const snake = newBattle({ seed: 2, foe: 'snake', dist: 0 });
+  breakPart(snake, 'larm');
+  assert.ok(!foeCanDo(snake, 'fangs'), '목이 꺾인 독사는 물지 못한다');
+  // 들개는 뒷다리가 꺾이면 덮치지 못한다
+  const dog = newBattle({ seed: 2, foe: 'dog', dist: 0 });
+  breakPart(dog, 'legs');
+  assert.ok(!foeCanDo(dog, 'dogLunge'), '다리가 꺾인 들개는 덮치지 못한다');
+  // 머리가 부서진 도적은 어지러워 덜 맞힌다: 부위가 성할 때는 같은 시드가 같은 기록이다
+  const hits = (dizzy: boolean) => {
+    let n = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const b = newBattle({ seed, foe: 'bandit', dist: 0 });
+      b.dist = 0;
+      b.order = ['hero', 'king'];
+      if (dizzy) breakPart(b, 'head');
+      b.hero.parts.torso.hp = 999;
+      b.hero.parts.torso.max = 999;
+      drainBattleEvents(b);
+      battleAct(b, 'guard');
+      n += drainBattleEvents(b).filter((e) => e.t === 'hit' && e.who === 'hero').length;
+    }
+    return n;
+  };
+  assert.ok(hits(true) < hits(false), '머리가 부서진 도적은 덜 맞힌다');
+  // 예고에 기술을 쓰는 부위와 노리는 곳이 붙는다
+  const tb = newBattle({ seed: 2, foe: 'bear', dist: 0 });
+  tb.king.intent = 'claw';
+  const tell = battleTell(tb);
+  assert.ok(tell?.uses?.includes('·'), `할퀴기 예고에 두 앞발 (${tell?.uses})`);
+  // 부위가 부서질 때 새로 막힌 기술을 알린다
+  const lb = newBattle({ seed: 2, foe: 'bear', dist: 0 });
+  lb.king.parts.larm.hp = 1;
+  lb.order = ['hero', 'king'];
+  const lbCalls: string[] = [];
+  for (let i = 0; i < 20 && lb.king.parts.larm.hp > 0 && !lb.over; i++) {
+    if (battleActor(lb) !== 'hero') break;
+    battleTarget(lb, 0);
+    const a = battleActions(lb, 'hero').find((x) => x.ok && x.aim && x.group !== 'guard');
+    if (!a) break;
+    battleAct(lb, a.id, 'larm');
+    for (const e of drainBattleEvents(lb)) if (e.t === 'call') lbCalls.push(e.text);
+  }
+  assert.ok(lb.king.parts.larm.hp <= 0, '앞발을 꺾었다');
+  assert.ok(lbCalls.some((l) => l.includes('할퀴기') && l.includes('[임시]')), `앞발이 꺾이면 할퀴기를 못 한다고 알린다 (${lbCalls.join(' / ')})`);
+  // 휘감는 덩굴(숲의 왕)이 2번 칸을 감으면 1번 칸으로 끌어낸다
+  let pulled = 0;
+  for (let seed = 1; seed <= 60 && !pulled; seed++) {
+    const b = newBattle({ seed, ally: 'guard', dist: 0 });
+    b.dist = 0;
+    b.order = ['hero', 'king'];
+    b.king.intent = 'roots';
+    drainBattleEvents(b);
+    battleAct(b, 'guard');
+    const ev = drainBattleEvents(b);
+    if (ev.some((e) => e.t === 'swap' && e.front === 'ally')) {
+      assert.equal(battleFront(b), 'ally', '감긴 동료가 1번 칸으로 끌려 나왔다');
+      pulled++;
+    }
+  }
+  assert.ok(pulled > 0, '덩굴이 2번 칸을 감아 끌어낸 판이 있다');
 }

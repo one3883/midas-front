@@ -4,6 +4,7 @@
 // - 예고 읽기: 큰 공격(내려찍기·물어뜯기·내려베기) 예고를 보면 물러서고, 긴장이 높으면 숨을 고른다. 노리는 곳은 몸통뿐
 // - 달래기: 예고를 읽으며 막고 버티다가, 지치면 먹이를 던진다
 // - 부위 부수기: 예고 읽기에 더해, 나무 관(이끼 덮기 회복)을 먼저 꺾은 뒤 몸통을 친다
+// - 부위표 읽기(linkPolicy): 예고 읽기에 더해, 예고된 기술을 막는 적 부위를 친다 (foes.ts needs)
 import { ARM, KING_MOVES, act, actor, heroActions, isHeroTurn, newBattle, type Battle, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
 import { FIGHTER_PROFILES } from './fighters';
 
@@ -88,6 +89,18 @@ export const breakerPolicy: Policy = (b) => {
   const target: PartKey = k.parts.head.hp > 0 ? 'head' : 'torso';
   if (pre) return [pre, target];
   return [fighterAttack(b), target];
+};
+
+/**
+ * 부위표를 읽는 사람: 지금 예고된 기술을 막는 적 부위(foes.ts needs, 없으면 KING_MOVES needs)를 친다.
+ * 그런 부위가 없거나 다 부서졌으면 머리, 그다음 몸통 (docs/combat.md 8장 2단계 승률 재기용)
+ */
+export const linkPolicy: Policy = (b) => {
+  const k = b.king;
+  const need = b.foe.needs?.[k.intent] ?? KING_MOVES[k.intent].needs ?? [];
+  const target: PartKey = need.find((p) => k.parts[p].hp > 0) ?? (k.parts.head.hp > 0 ? 'head' : 'torso');
+  const pre = readTells(b);
+  return [pre ?? fighterAttack(b), target];
 };
 
 /**

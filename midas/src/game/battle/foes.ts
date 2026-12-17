@@ -105,6 +105,14 @@ export interface FoeProfile {
   charges?: number;
   twisted?: { family: 'hard' | 'soft' | 'ranged'; source: PartKey; shot?: TwistedShot; named: boolean };
   person?: { fighter: string; skills: readonly HeroActId[]; bracelets: number; wands: number; nails: number; stoneArms: ArmKey[] };
+  /**
+   * 적 부위-기술 표 (docs/combat.md 8장 결정 2): 이 적이 그 기술을 쓰려면 여기 적은 부위가 모두 성해야 한다.
+   * 적지 않은 기술은 engine.ts KING_MOVES의 needs(그 가운데 하나라도 성하면 쓴다)를 따른다.
+   * 예: 곰 할퀴기는 두 앞발을 번갈아 휘두르므로 앞발 하나만 꺾여도 못 한다
+   */
+  needs?: Partial<Record<KingMove, readonly PartKey[]>>;
+  /** 머리를 부숴도 막히는 기술이 없는 적: 대신 머리가 부서지면 어지러워 명중 -10 */
+  dizzyHead?: boolean;
   /** 지금 고를 수 있는 행동과 가중치 */
   options: (dist: Dist, ok: (m: KingMove) => boolean, hurt: boolean, last: KingMove | null) => [KingMove, number][];
   texts: FoeTexts;
@@ -170,6 +178,7 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     hungry: true,
     phase2: true,
     surrenders: false,
+    needs: { claw: ['larm', 'rarm'] },
     scare: 'large',
     options: (dist, ok, _hurt, last) => {
       const o: [KingMove, number][] = [];
@@ -219,6 +228,7 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     phase2: false,
     quick: true,
     surrenders: true,
+    dizzyHead: true,
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
@@ -272,6 +282,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     phase2: false,
     quick: true,
     surrenders: true,
+    needs: { stab: ['larm'] }, // 오른손은 지팡이를 쥐어 단검은 왼손이다
+    dizzyHead: true,
     charges: 3,
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
@@ -324,6 +336,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     phase2: false,
     quick: true,
     surrenders: false,
+    needs: { fangs: ['rarm', 'larm'] }, // 목이 꺾이면 머리를 치켜들어 물지 못한다
+    dizzyHead: true,
     scare: 'small',
     options: (dist, ok, hurt, last) => {
       const o: [KingMove, number][] = [];
@@ -374,6 +388,7 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     hungry: false,
     phase2: false,
     surrenders: false,
+    needs: { kick: ['larm', 'rarm'] },
     scare: 'large',
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
@@ -423,6 +438,7 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     hungry: true,
     phase2: false,
     surrenders: false,
+    needs: { dogLunge: ['legs', 'larm', 'rarm'] }, // 뒷다리로 박차고 앞다리로 덮친다
     scare: 'small',
     options: (dist, ok, hurt, last) => {
       const o: [KingMove, number][] = [];
@@ -479,6 +495,7 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     hungry: true,
     phase2: false,
     surrenders: false,
+    needs: { dogLunge: ['legs', 'larm', 'rarm'] }, // 꼬리로 박차고 지느러미로 방향을 튼다
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
@@ -530,6 +547,7 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     hungry: false,
     phase2: true,
     surrenders: false,
+    dizzyHead: true,
     options: (dist, ok) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
@@ -578,6 +596,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     hungry: false,
     phase2: false,
     surrenders: false,
+    needs: { coil: ['legs', 'rarm'] }, // 밑동으로 휘감고 오른쪽 빨판으로 붙든다
+    dizzyHead: true,
     options: (dist, ok) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
@@ -624,6 +644,7 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     hungry: true,
     phase2: false,
     surrenders: false,
+    needs: { kick: ['larm', 'rarm'] },
     scare: 'small',
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
@@ -680,6 +701,7 @@ const WILD_FOES: Record<'sixleg' | 'fox', FoeProfile> = {
     hungry: true,
     phase2: false,
     surrenders: false,
+    needs: { claw: ['larm', 'rarm'] },
     scare: 'large',
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
@@ -732,6 +754,7 @@ const WILD_FOES: Record<'sixleg' | 'fox', FoeProfile> = {
     phase2: false,
     quick: true,
     surrenders: false,
+    needs: { dogLunge: ['legs', 'larm', 'rarm'] },
     scare: 'small',
     options: (dist, ok, hurt) => {
       const o: [KingMove, number][] = [];
@@ -824,6 +847,10 @@ export function twistedFoe(mat = '화강암', part?: string, named = false): Foe
       : shot ? { speed: 5, acc: 83, dodge: 12, crit: 7 } : { speed: 6, acc: 81, dodge: 9, crit: 6 },
     parts, hungry: true, phase2: true, surrenders: false,
     twisted: { family, source, shot, named },
+    // 팔에서 뒤틀렸으면 후려치기는 반대쪽 팔로 한다 (시작 부위 팔은 갑옷 내리치기·쏘기를 맡는다).
+    // 다른 곳에서 뒤틀렸으면 기본(두 팔 가운데 하나)을 따른다
+    needs: source === 'larm' ? { twSwipe: ['rarm'] } : source === 'rarm' ? { twSwipe: ['larm'] } : undefined,
+    dizzyHead: source !== 'head',
     options: (dist, ok) => {
       const moves: [KingMove, number][] = [];
       if (dist === 0) {
@@ -885,6 +912,7 @@ export function personFoe(opts?: PersonFoeOptions): FoeProfile {
     hungry: false,
     phase2: false,
     surrenders: true,
+    dizzyHead: true,
     person: {
       fighter: opts?.fighter ?? 'guard',
       skills,

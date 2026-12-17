@@ -26,6 +26,7 @@
 - 대치 전투 무기 길이 `battle/engine.ts reachWhy`(2026-12-17, `docs/combat.md` 8장): 기술 칸에 뜨는 못 쓰는 까닭 2줄(2번 칸에서는 짧은 무기가 닿지 않는다 / 맨 앞 적에게만 닿는다). 짧게.
 - 대장장이 나무 봉 `rules/weapons.ts GEAR.staff`(2026-12-17): 물건 이름 1개(`player/inventory.ts ITEM_NAMES.staff`, "나무 봉" 결)와 가방·가게 설명 1줄(`ui/bagPanel.ts describeItem`, 한손 무기, 봉 휘두르기·봉 내려치기).
 - 대치 전투 자리 바꾸기 `battle/engine.ts`(2026-12-17, `docs/combat.md` 8장): 기술 이름 1개("자리 바꾸기" 결)·설명 1줄, 쓸 때 문장 1줄(빈칸 `${iga(h.name)}`·`${iga(memberOf(b, other).name)}`·1번 칸에 선 사람 이름, "○○가 ○○와 자리를 바꾼다. ○○가 1번 칸에 선다" 결), 못 쓰는 까닭 1줄(바꿀 사람이 없다).
+- 대치 전투 적 부위-기술 표 `battle/engine.ts brokeLinks`·`kingTell`, `battle/view.ts renderIntent`(2026-12-17, `docs/combat.md` 8장 2단계): ① 부위가 부서져 막힌 기술을 알리는 외침 1줄(빈칸 `${names.join('·')}`, "○○를 못 한다" 결) ② 머리가 부서져 어지러운 외침 1줄("어지러워 덜 맞힌다 (명중 -10)" 결) ③ 뿌리에 감긴 2번 칸 사람이 1번 칸으로 끌려 나오는 외침 1줄(`whose(b, w, …)`로 앞에 이름이 붙는다) ④ 예고 창 낱말 2개("쓰는 곳 ○○" / "노리는 곳 ○○" 결, 아주 짧게).
 
 ## 채운 문장
 

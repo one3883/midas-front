@@ -954,7 +954,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const foe = b.pack[b.target].foe;
     el.className = `bt-intent ${t ? '' : 'hidden'}`;
     el.innerHTML = t
-      ? `<small>${esc(foe.name)} · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>`
+      ? `<small>${esc(foe.name)} · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>${
+        t.uses || t.aims
+          ? `<em class="bt-links">${t.uses ? `[임시] 쓰는 곳 ${esc(t.uses)}` : ''}${t.uses && t.aims ? ' · ' : ''}${t.aims ? `[임시] 노리는 곳 ${esc(t.aims)}` : ''}</em>`
+          : ''
+      }`
       : `<small>${esc(foe.name)} · 다음</small><b>???</b><span>움직임이 읽히지 않는다</span>`;
   }
 

@@ -278,6 +278,8 @@
 .bt-intent small { color: var(--dim); font-size: 1.55cqh; }
 .bt-intent b { font-size: 2.6cqh; color: #f3ead0; }
 .bt-intent span { font-size: 1.8cqh; color: #cfc6ad; font-style: italic; }
+/* 기술을 쓰는 적 부위(부수면 막힌다)와 노리는 우리 편 부위 (docs/combat.md 8장 2단계) */
+.bt-intent .bt-links { display: block; font-size: 1.6cqh; color: #a9b98f; font-style: normal; margin-top: .3cqh; }
 .bt-intent.hidden { border-right-color: var(--bad); }
 .bt-intent:empty { display: none; }
 
@@ -505,6 +507,7 @@
   .bt-intent small { font-size: max(1.55cqh, 10px); }
   .bt-intent b { font-size: max(2.6cqh, 14px); }
   .bt-intent span { font-size: max(1.8cqh, 11px); }
+  .bt-intent .bt-links { font-size: max(1.6cqh, 10px); }
   .bt-intent b .bt-tier { font-size: max(1.4cqh, 9px); }
   .bt-line { font-size: max(2cqh, 12px); }
   /* 장면이 낮아 칸 번호가 발밑 판과 겹친다. 칸 번호는 숨기고(칸 고리와 거리 표시로 본다), 거리는 주인공과 적 사이 빈 땅 위로 올린다 */
