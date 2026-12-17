@@ -41,6 +41,18 @@
 }
 .bt-stage[data-sky='day'] .bt-rock { --rock-light: 1.25; }
 .bt-stage[data-sky='night'] .bt-rock { --rock-light: .55; }
+/* 배경 그림 (battle/backdrops.ts, art/combat/bg). 있으면 CSS 하늘·산등성이·바위를 덮는다.
+   그림은 흐린 낮으로 뽑았으므로 노을·밤은 필터로 덮는다. 바닥(돌길)이 인물 발밑에 오도록 아래쪽에 맞춘다 */
+.bt-backdrop { position: absolute; inset: 0; pointer-events: none; display: none;
+  background: center 88% / cover no-repeat; transition: filter 1.2s; filter: var(--bd-light, none); }
+.bt-stage[data-backdrop] .bt-backdrop { display: block; }
+.bt-stage[data-backdrop] .bt-sky, .bt-stage[data-backdrop] .bt-ridge, .bt-stage[data-backdrop] .bt-rock { display: none; }
+.bt-stage[data-backdrop][data-sky='day'] { --bd-light: brightness(.92) saturate(.9); }
+.bt-stage[data-backdrop][data-sky='dusk'] { --bd-light: brightness(.78) saturate(.9); --bd-tint: linear-gradient(#3a2a55aa, #c0683c88 70%, #e0a45766); }
+.bt-stage[data-backdrop][data-sky='night'] { --bd-light: brightness(.5) saturate(.45); --bd-tint: linear-gradient(#0a1030ee, #1a2448cc); }
+/* 노을·밤 색 덮개: 곱하기로 얹어 그림의 색을 지우지 않고 물들인다 */
+.bt-backdrop::after { content: ''; position: absolute; inset: 0; background: var(--bd-tint, none); mix-blend-mode: multiply; transition: background 1.2s; }
+.bt-stage.cine .bt-backdrop { filter: var(--bd-light, none) brightness(.45) blur(2px); }
 .bt-vignette { background: radial-gradient(ellipse at 50% 60%, transparent 42%, #000a 100%); transition: background .28s; }
 .bt-stage[data-sky='night'] .bt-vignette { background: radial-gradient(ellipse at 50% 60%, #0000 28%, #000c 100%); }
 .bt-stage[data-weather='rain'] .bt-weather {

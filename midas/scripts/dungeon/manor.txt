@@ -1,0 +1,24 @@
+
+
+                                                                                                                          iiiiiiiiiii        kkkkkkkkk
+                                cccccccccccc                             ffffffffffffffff        hhhhhhhhhhhhhhhhh        iiiiiiiiiii        kkkkkkkkk
+                  bbbbbb........cccccccccccc........eeeeeeeeeeeee........ffffffffffffffff........hhhhhhhhhhhhhhhhh........iiiiiiiiiii........kkkkkkkkk........lllllllllllll
+                  bbbbbb........cccccccccccc........eeeeeeeeeeeee........ffffffffffffffff........hhhhhhhhhhhhhhhhh........iiiiiiiiiii........kkkkkkkkk........lllllllllllll
+                  bbbbbb........cccccccccccc........eeeeeeeeeeeee........ffffffffffffffff........hhhhhhhhhhhhhhhhh........iiiiiiiiiii........kkkkkkkkk........lllllllllllll
+                  bbbbbb                            eeeeeeeeeeeee        ffffffffffffffff        hhhhhhhhhhhhhhhhh        iiiiiiiiiii        kkkkkkkkk        lllllllllllll
+                  bbbbbb                            eeeeeeeeeeeee                                hhhhhhhhhhhhhhhhh        iiiiiiiiiii                         lllllllllllll
+ aaaaaaaaa        bbbbbb                            eeeeeeeeeeeee                                hhhhhhhhhhhhhhhhh                                            lllllllllllll
+ aaaaaaaaa........bbbbbb                            eeeeeeeeeeeee                                hhhhhhhhhhhhhhhhh                                            lllllllllllll
+ aaaaaaaaa........bbbbbb                            eeeeeeeeeeeee                                hhhhhhhhhhhhhhhhh                                            lllllllllllll
+ aaaaaaaaa........bbbbbb                            eeeeeeeeeeeee        ggggggggggg             hhhhhhhhhhhhhhhhh                                            lllllllllllll
+ aaaaaaaaa        bbbbbb        dddddddddddd        eeeeeeeeeeeee        ggggggggggg             hhhhhhhhhhhhhhhhh        jjjjjjjjjjjjjjjjjjjjjj              lllllllllllll
+ aaaaaaaaa        bbbbbb        dddddddddddd        eeeeeeeeeeeee        ggggggggggg             hhhhhhhhhhhhhhhhh        jjjjjjjjjjjjjjjjjjjjjj              lllllllllllll
+     E            bbbbbb........dddddddddddd........eeeeeeeeeeeee........ggggggggggg.............hhhhhhhhhhhhhhhhh        jjjjjjjjjjjjjjjjjjjjjj              lllllllllllll
+                  bbbbbb........dddddddddddd........eeeeeeeeeeeee........ggggggggggg.............hhhhhhhhhhhhhhhhh........jjjjjjjjjjjjjjjjjjjjjj..............lllllllllllll
+                  bbbbbb........dddddddddddd........eeeeeeeeeeeee........ggggggggggg.............hhhhhhhhhhhhhhhhh........jjjjjjjjjjjjjjjjjjjjjj..............lllllllllllll
+                  bbbbbb        dddddddddddd        eeeeeeeeeeeee        ggggggggggg             hhhhhhhhhhhhhhhhh........jjjjjjjjjjjjjjjjjjjjjj..............lllllllllllll
+                  bbbbbb        dddddddddddd        eeeeeeeeeeeee        ggggggggggg             hhhhhhhhhhhhhhhhh        jjjjjjjjjjjjjjjjjjjjjj              lllllllllllll
+                                                                                                 hhhhhhhhhhhhhhhhh        jjjjjjjjjjjjjjjjjjjjjj
+                                                                                                                          jjjjjjjjjjjjjjjjjjjjjj
+
+

@@ -11,6 +11,7 @@
 //   /battle.html?foe=twisted&mat=냉기&part=왼팔
 //   /battle.html?foeCast=guard-f-01&pack=farmer-m-01   출연진 그림을 뒤집어 사람 적과 싸운다
 //   /battle.html?foe=bandit&pack=bandit,wandBandit   적 무리: 1번 도적 뒤에 2·3번 칸 적이 선다 (다키스트 던전식)
+//   /battle.html?bg=plaza            배경 그림 (art/combat/bg/bg-plaza). 마을 성 안 싸움이 쓰는 그림
 import './battle-page.css';
 import './battle.css';
 import { mountLineup } from './lineup';
@@ -36,5 +37,6 @@ else mountBattle(root, {
   foe: q.get('foe') ?? undefined,
   foeCast: q.get('foeCast') ?? undefined,
   pack: q.get('pack')?.split(',').filter(Boolean).slice(0, 3),
+  backdrop: q.get('bg') ?? undefined,
   twisted: { material: q.get('mat') ?? undefined, part: q.get('part') ?? undefined, named: q.has('named') },
 });

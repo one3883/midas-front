@@ -449,6 +449,12 @@ export interface Npc {
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
   plannedClassmate?: boolean; // 6장: 동료가 되었다가 뒤틀리는 클라라의 반 친구 (prologue/classmate.ts)
   companionOff?: number; // 6장 동료에게 '오늘은 집에 가 있어'라고 한 날
+  lookJob?: string; // 그림(초상화·걷는 모습)만 이 직업으로 그린다. 반 친구는 직업이 바뀌어도 '학생' (village/comingOfAge.ts)
+  adultPath?: number; // 스무 살 갈 길을 정한 해 (village/comingOfAge.ts). 있으면 다시 정하지 않는다
+  backDay?: number; // 연방에서 2단계를 배우고 마을로 돌아올 날 (village/comingOfAge.ts)
+  mateDay?: number; // 본편: 주인공과 함께 다니기로 한 날 (village/classmateCompanion.ts). 그날 저녁 8시까지 뒤를 따른다
+  abroad?: boolean; // 연방에 가 있다 (G.npcs에서 빠져 G.students에만 남는다)
+  greetedBack?: boolean; // 연방에서 돌아와 주인공에게 인사를 마쳤다
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
   scholar?: boolean; // 떠돌이 학자 (prologue/scholar.ts). 십자회의 숨은 현자
   // 시체 (map/corpses.ts)

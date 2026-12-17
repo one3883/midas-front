@@ -229,8 +229,8 @@ function companionTurn(d: number, t: number) {
   if (cheb(n, P) > COMPANION_LEASH || indoor(n.x, n.y) !== indoor(P.x, P.y)) besidePlayer(n);
 }
 
-/** 주인공 곁 빈 칸으로 옮긴다 */
-function besidePlayer(n: Npc) {
+/** 주인공 곁 빈 칸으로 옮긴다 (village/classmateCompanion.ts도 쓴다) */
+export function besidePlayer(n: Npc) {
   const taken = (x: number, y: number) => G.npcs.some((o) => o !== n && o.x === x && o.y === y) || G.foes.some((f) => f.x === x && f.y === y);
   for (const [dx, dy] of D8) {
     const x = P.x + dx;

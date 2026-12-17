@@ -27,6 +27,10 @@ const P: Record<HeroActId, string> = {
   limbHook: '<path d="M3 21 H13 V13 H3 Z M13 17 H20 M20 17 C27 17 27 8 21 8 M21 8 L19 12"/>',
   limbCannon: '<path d="M3 21 H14 V13 H3 Z M14 15 H18 V19 H14 M23 10 L21 14 M27 17 H22 M23 24 L21 20 M26 12 L22 15 M26 22 L22 19"/>',
   excalibur: '<path d="M7 26 L24 9 L28 4 L23 6 L8 21 M6 19 L13 26 M4 28 L8 24 M12 4 V11 M8 8 H16"/>',
+  // 연방에서 돌아온 반 친구의 유물: 금이 간 자 / 세운 유리판 / 날개 신발
+  rulerStrike: '<path d="M4 22 L22 4 L28 10 L10 28 Z M9 17 L12 20 M13 13 L15 15 M17 9 L20 12"/><path d="M20 20 L24 24 L22 27" stroke-dasharray="2 2"/>',
+  glassWall: '<path d="M8 4 H24 V26 H8 Z M5 28 H27"/><path d="M12 9 L16 13 M14 18 L20 12" stroke-dasharray="2 2"/>',
+  farStride: '<path d="M6 22 H20 L26 26 H6 Z M10 22 V15 L17 14 L20 22"/><path d="M3 10 H12 M5 6 H14 M2 14 H8" stroke-dasharray="2 2"/>',
   skyLeap: '<path d="M6 23 Q13 17 14 7 Q22 7 27 12 Q24 20 16 26 Z M2 12 H11 M3 16 H8"/>',
   bribeSilver: '<circle cx="16" cy="16" r="10"/><path d="M16 10 V22 M12 13 H20 M12 19 H20"/>',
   bribeFood: '<path d="M5 17 H27 Q25 27 16 27 Q7 27 5 17 Z M10 12 Q6 8 10 5 M17 12 Q13 8 17 5 M23 12 Q19 8 23 5"/>',

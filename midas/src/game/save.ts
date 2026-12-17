@@ -38,6 +38,7 @@ import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
+import { openCreatorDungeon } from './player/creatorMode';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
 // v12: midas-map.png 구도(바이킹 영지·요정의 심연·가을빛 구릉·고대 단풍 숲·성벽 마을) + 워프 실내(Premade_Interior)로 재구성.
@@ -575,6 +576,7 @@ export function loadGame() {
   G.inspected = null;
   G.dead = false;
   closeEnding();
+  openCreatorDungeon(); // 제작자 모드 판이면 해자 물가 ↔ 영주 저택 지하 문을 다시 연다 (resetDynamicBuildings가 지웠다)
   G.lastHour = Math.floor(hourOf());
   log(`불러왔다. (${dateStr()})`);
   render();

@@ -20,6 +20,8 @@ import { hidingTalk, onCh6BondTalk, onCh6MindFlower } from '../prologue/ch6';
 import { scholarTalk } from '../prologue/scholar';
 import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
+import { comingOfAgeTalk } from '../village/comingOfAge';
+import { mateOptions } from '../village/classmateCompanion';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
 import { ch3Blocks, ch3Talk } from '../prologue/ch3';
@@ -521,6 +523,9 @@ export function talk() {
 
   // ── 찾아온 클라라의 반 친구 · 문 앞이나 집 안의 뒤틀린 반 친구 (prologue/classmate.ts) ──
   if (classmateTalk()) return;
+
+  // ── 연방에서 돌아와 찾아온 반 친구 (village/comingOfAge.ts) ──
+  if (comingOfAgeTalk()) return;
 
   // ── 축제 날 심사대: 영주·장인 곁에서 물건을 낸다 (village/festival.ts) ──
   if (festivalTalk((n) => cheb(n, P) <= 2)) return;
@@ -1252,6 +1257,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),
     ...companionOptions(n),
+    ...mateOptions(n),
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,

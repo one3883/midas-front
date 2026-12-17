@@ -65,6 +65,8 @@ import { sheetFoeArt, twistedSheetName } from './foeArt';
 import { isLeg } from './gear';
 import { foeFor, type FoeId, type FoeProfile } from './foes';
 import { skillIcon } from './icons';
+import { backdropUrl } from './backdrops';
+import { twistedArtKey, twistedFoeArt } from './twistedArt';
 
 export interface ViewOptions {
   seed: number;
@@ -99,6 +101,8 @@ export interface ViewOptions {
    * 끝 카드의 단추가 "돌아가기" 하나가 되어 onDone으로 끝난 판을 돌려준다. 음악은 게임 것을 그대로 둔다
    */
   world?: { battle: BattleOptions; onDone: (b: Battle) => void };
+  /** 배경 그림 이름 (art/combat/bg/bg-<이름>, 예: plaza). 그림이 없으면 CSS 하늘·산등성이·바위로 그린다 */
+  backdrop?: string;
 }
 
 export interface BattleHandle {
@@ -134,7 +138,7 @@ const TEMPLATE = `
 <div class="bt-stage" data-sky="dusk" data-weather="clear">
   <div class="bt-scene">
     <div class="bt-world">
-      <div class="bt-sky"></div><div class="bt-ridge"></div><div class="bt-rock"></div>
+      <div class="bt-sky"></div><div class="bt-ridge"></div><div class="bt-rock"></div><div class="bt-backdrop"></div>
       <div class="bt-slots">${SLOTS}</div>
       ${FIG('bt-ally', '동료')}
       ${FIG('bt-hero', '주인공')}
@@ -418,6 +422,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   root.innerHTML = TEMPLATE;
   const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector(s) as T;
   const stage = q('.bt-stage');
+  const backdrop = backdropUrl(opts.backdrop);
+  if (backdrop) {
+    stage.dataset.backdrop = opts.backdrop;
+    q('.bt-backdrop').style.backgroundImage = `url('${backdrop}')`;
+  }
   const heroFig = q('.bt-hero');
   const kingFig = q('.bt-king');
   const allyFig = q('.bt-ally');
@@ -427,8 +436,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     ? { fighter: foeCastEntry.job, name: fighterFor(foeCastEntry.job).name, sub: `${fighterFor(foeCastEntry.job).name} · 사람` }
     : undefined;
   const foe: FoeProfile = foeFor(opts.world?.battle.foe ?? (arenaPerson ? 'person' : opts.foe), twisted, opts.world?.battle.person ?? arenaPerson);
+  // 뒤틀린 자는 재질에 맞는 큰 그림(battle/twistedArt.ts)이 있으면 지도 그림 대신 그것을 쓴다
+  const twistedIll = foe.twisted ? twistedFoeArt(twisted?.material, foe.twisted.family) : null;
   let foeArt: NonNullable<ViewOptions['foeArt']> = foe.id === 'forestKing'
     ? { idle: kingIdle, attack: kingAttack }
+    : twistedIll ? twistedIll
     : foeCastEntry
       ? castFoeArt(foeCastEntry.id)
       : (foeArtFile(foe.id, 'idle') ? arenaFoeArt(foe.id) : opts.foeArt ?? arenaFoeArt(foe.id));
@@ -458,7 +470,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   };
   // 시험장의 짐승(곰·독사·큰사슴): 지도 그림 시트를 받아 잘라 쓴다 (받기 전에는 빈 그림)
   const sheet = foe.twisted ? twistedSheet(twisted?.material ?? '화강암', foe.twisted.family) : SHEET_ART[foe.id];
-  if (sheet && !opts.foeArt && !foeArtFile(foe.id, 'idle')) {
+  if (sheet && !twistedIll && !opts.foeArt && !foeArtFile(foe.id, 'idle')) {
     const load = (name: string) =>
       new Promise<HTMLImageElement | null>((ok) => {
         const im = new Image();
@@ -561,7 +573,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     for (let i = 1; i < b.pack.length; i++) {
       const id = b.pack[i].foe.id;
       const packCastId = opts.packCasts?.[i - 1] ?? (opts.pack?.[i - 1] && castById(opts.pack[i - 1])?.id);
-      const art = opts.packArt?.[i - 1] ?? (packCastId ? castFoeArt(packCastId) : undefined) ?? (id === foe.id ? null : arenaFoeArt(id));
+      // 뒤 칸 뒤틀린 자: 1번 적과 다른 그림이 맞는 재질이면 제 큰 그림 (같은 그림이면 1번 적 그림을 같이 쓴다)
+      const packMat = opts.world?.battle.pack?.[i - 1]?.twisted?.material;
+      const packFamily = b.pack[i].foe.twisted?.family;
+      const packTw = id === 'twisted' && !(foe.twisted && twistedIll && twistedArtKey(packMat, packFamily) === twistedArtKey(twisted?.material, foe.twisted.family))
+        ? twistedFoeArt(packMat, packFamily) : null;
+      const art = packTw ?? opts.packArt?.[i - 1] ?? (packCastId ? castFoeArt(packCastId) : undefined) ?? (id === foe.id ? null : arenaFoeArt(id));
       packArts.push(art);
       const tmp = document.createElement('div');
       tmp.innerHTML = FIG('bt-king pack', b.pack[i].foe.name);

@@ -38,7 +38,7 @@ import { canSee, isFoeUnit } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { dress, family, mk, removeNpc, who } from '../units/people';
 import { initNpcPlans } from '../units/schedule';
-import { judge } from '../village/judgment';
+import { judgeKid } from '../village/judgment';
 import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
 import { GOLD_RES, friendOf, inPrologue, setupPrologue } from './ch4';
@@ -145,7 +145,7 @@ export function startChapter6() {
 
   for (const kid of G.students) {
     if (kid === f) continue;
-    const r = judge();
+    const r = judgeKid(kid);
     kid.res = r;
     kid.age = 19;
     kid.met = true;

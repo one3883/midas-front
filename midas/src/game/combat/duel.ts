@@ -50,6 +50,7 @@ import { FOES, supportedTwistedMaterial, type FoeId, type FoeProfile } from '../
 import { sheetFoeArt } from '../battle/foeArt';
 import { foeSprite } from '../render/sprites';
 import { armAfterCombat } from './rightArm';
+import { duelBackdrop } from './duelBackdrop';
 import { unitAt } from './grid';
 import {
   baitInBag, banditSurrendered, handleCapturedEnemies, isNamedTwisted, mysteryCombatHook, negotiateFoodName, negotiateFoodsInBag,
@@ -62,7 +63,7 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { FIGHTERS, MAT_COLOR, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { canHarden, canShootBow } from './attacks';
-import { LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type LimbKey, type ShotLimb } from '../battle/gear';
+import { ITEM_RELIC, LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type BattleRelic, type LimbKey, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shotsLeft } from './limbArms';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
 
@@ -118,6 +119,8 @@ const domView: DuelView = (battle, weather, onDone, { heroine, foe, allyCast, pa
         : undefined
     )),
     world: { battle, onDone },
+    // 싸움이 난 자리에 맞는 배경 그림 (combat/duelBackdrop.ts). 숲의 왕은 늘 바위고원
+    backdrop: duelBackdrop(P.x, P.y, !!(foe && isFoeUnit(foe) && foe.forestKing)),
   });
   return {
     destroy() {
@@ -299,8 +302,17 @@ export function allyLoadout(n: Npc): Pick<BattleOptions, 'ally' | 'allyExtraSkil
     ally: l.fighter,
     allyExtraSkills: l.extraSkills,
     allyItems: l.items,
-    allyRelics: (n.dew ?? 0) > 0 ? { dew: n.dew } : undefined,
+    allyRelics: allyRelicsOf(n),
   };
+}
+
+/** 동료가 든 유물: 사흘 이슬과, 연방에서 돌아온 반 친구의 유물 하나 (Npc.item, battle/gear.ts ITEM_RELIC) */
+function allyRelicsOf(n: Npc): Partial<Record<BattleRelic, number>> | undefined {
+  const r: Partial<Record<BattleRelic, number>> = {};
+  if ((n.dew ?? 0) > 0) r.dew = n.dew;
+  const held = n.item ? ITEM_RELIC[n.item] : undefined;
+  if (held) r[held] = 1;
+  return Object.keys(r).length ? r : undefined;
 }
 
 /** 마을 사람 적의 대치 전투 옵션 (동료와 같은 직업·팔찌·돌손 규칙, 세계 몸 그대로) */
@@ -666,6 +678,9 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
     }
     // 쓴 사흘 이슬 (팔찌는 지도 전투처럼 마을 사람 것은 닳지 않는다)
     if (b.allyRelics?.dew !== undefined) ally.dew = Math.max(0, b.allyRelics.dew);
+    // 한 번 쓰면 없어지는 유물 (연방에서 돌아온 반 친구의 약점 자·방벽 유리판·천리 신발)
+    const held = ally.item ? ITEM_RELIC[ally.item] : undefined;
+    if (held && (b.allyRelics?.[held] ?? 1) <= 0) ally.item = undefined;
   }
   // 기력·긴장·오른팔
   P.stamina = Math.max(0, Math.min(MAX_STAMINA, Math.round((h.stamina / 100) * MAX_STAMINA)));

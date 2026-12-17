@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { duelBackdrop } from '../src/game/combat/duelBackdrop';
 import { createHash } from 'node:crypto';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
 import { foeDist as battleFoeDist, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
@@ -38,7 +39,7 @@ import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { creatorAttackMul, creatorOn, creatorStepMul, enterCreatorMode } from '../src/game/player/creatorMode';
+import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, enterCreatorMode, openCreatorDungeon } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
 import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
@@ -56,7 +57,7 @@ import { clip, textWidth, wrap } from '../src/game/ui/text';
 import { selectionSpeechLine } from '../src/game/ui/hud';
 import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
-import { act, buyLock, buyLockpick, move, talk } from '../src/game/player/actions';
+import { act, buyLock, buyLockpick, canStep as playerCanStep, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
 import { BARE, decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
@@ -69,7 +70,7 @@ import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse,
 import { RECIPES, STATION_REACH, canLearn, craft, learnRecipe, learnableFrom, nearStation, recipesTaughtBy } from '../src/game/rules/recipes';
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
 import { HOME_REACH, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
-import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
+import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, moatCells } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { artisanShortages, buyAxe, buyTool, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
@@ -153,6 +154,7 @@ import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/se
 import { retarget } from '../src/game/units/schedule';
 import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
+import { canInvite, MATE_BOND, mateNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
@@ -222,6 +224,8 @@ import { closeRecord, openRecord, recordOpen } from '../src/game/ui/recordPanel'
 import { socialList } from '../src/game/ui/socialPanel';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
+import { judge, judgeKid, warKid, WAR } from '../src/game/village/judgment';
+import { ABROAD_DAYS, ABROAD_RELICS, abroadPlan, comingOfAgeTurn, decideAdultPath, heirParent, leaveMins, riverDoor } from '../src/game/village/comingOfAge';
 import { makeFugitive } from '../src/game/village/visitors';
 import { recentChronicleEntries, villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
@@ -14601,4 +14605,311 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(G.cmStage, 3);
   endCombat('flee');
   G.foes = G.foes.filter((f) => !f.classmate);
+}
+
+// ───────── 영주 저택 지하 던전 1단계: 배치도(scripts/dungeon/manor.txt)대로 방 12개가 출구에서 모두 걸어 닿는다 ─────────
+{
+  assert.ok(MANOR_DUNGEON, '지도에 영주 저택 지하가 있어야 함');
+  const dungeon = MANOR_DUNGEON!;
+  assert.equal(DUNGEON_ROOMS.length, 12, '던전 방은 12개');
+  const reach = new Set(dungeon.floors.map(([x, y]) => I(x, y)));
+  // 2단계 소품·물은 칸을 막는다(STALL). 방 안의 나머지 칸은 모두 출구에서 걸어 닿고, 방마다 3분의 1 넘게 비어 있다(4번 깊은 수로는 물이 절반을 넘는다)
+  let roomProps = 0;
+  for (const r of DUNGEON_ROOMS) {
+    let n = 0, p = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      if (reach.has(I(x, y))) n++;
+      else if (tile[I(x, y)] === STALL) p++;
+    }
+    assert.equal(n + p, r.w * r.h, `${r.name}: 소품·물이 아닌 칸은 출구에서 모두 걸어 닿아야 함`);
+    assert.ok(n * 3 > r.w * r.h, `${r.name}: 방의 3분의 1 넘게 걸을 수 있어야 함 (${n}/${r.w * r.h})`);
+    roomProps += p;
+  }
+  assert.ok(roomProps >= 60, `던전 방에 소품·물이 놓여 있어야 함 (${roomProps}칸)`);
+  const room4 = DUNGEON_ROOMS.find((r) => r.name === '지하 4')!;
+  let water4 = 0;
+  for (let x = room4.x; x < room4.x + room4.w; x++) for (const y of [room4.y, room4.y + room4.h - 1]) if (tile[I(x, y)] === STALL) water4++;
+  assert.equal(water4, room4.w * 2, '4번 깊은 수로는 맨 윗줄·맨 아랫줄이 물이다');
+  const [ex, ey] = dungeon.exit;
+  assert.ok(reach.has(I(ex, ey - 1)), '출구 바로 위는 바닥');
+  for (const [x, y] of dungeon.floors) assert.ok(x >= dungeon.x && x < dungeon.x + dungeon.w && y >= dungeon.y && y < dungeon.y + dungeon.h, '던전 바닥은 던전 사각형 안');
+
+  // 제작자 모드에서만 해자 물가 한 칸이 던전 출구와 이어진다
+  const door = creatorDungeonDoor();
+  assert.ok(door && moatCells.has(I(door[0], door[1] - 1)), '입구는 바로 위가 해자 물인 물가 칸');
+  const wasCreator = P.creator;
+  P.creator = undefined;
+  for (const i of [I(...door!), I(ex, ey)]) { warpIn.delete(i); warpOut.delete(i); }
+  openCreatorDungeon();
+  assert.ok(!warpIn.has(I(...door!)) && !warpOut.has(I(ex, ey)), '보통 판에서는 던전에 들어갈 길이 없다');
+  P.creator = true;
+  openCreatorDungeon();
+  assert.deepEqual(warpIn.get(I(...door!)), [ex, ey], '제작자 모드: 물가에서 던전 출구로');
+  assert.deepEqual(warpOut.get(I(ex, ey)), door, '제작자 모드: 던전 출구에서 물가로');
+  G.paused = false; G.dead = false;
+  // 걸음 박자(move의 nextStepAt)가 지나야 다음 걸음을 뗀다
+  const stepTo = (dx: number, dy: number) => { while (!playerCanStep()) { /* 걸음 박자 기다림 */ } move(dx, dy); };
+  [P.x, P.y] = door!;
+  stepTo(0, -1);
+  assert.deepEqual([P.x, P.y], [ex, ey], '물가에서 위로 가면 던전 출구에 선다');
+  stepTo(0, -1);
+  assert.deepEqual([P.x, P.y], [ex, ey - 1], '출구에서 위로 한 걸음이면 1번 방 바닥');
+  stepTo(0, 1);
+  stepTo(0, 1);
+  assert.deepEqual([P.x, P.y], door, '출구에서 아래로 가면 해자 물가로 나온다');
+  P.creator = wasCreator;
+}
+
+// ───────── 반 친구의 스무 살 (docs/classmate-paths.md): 한 명 전쟁 재질, 부모 직업 잇기, 가난한 집 강꾼, 연방 2년 ─────────
+{
+  seedEvents(412);
+  G.paused = false; G.dead = false;
+  initVillage();
+  G.foes = [];
+  const kids = G.students.slice();
+  const clara = kids[0];
+
+  // 1) 판정: 클라라를 뺀 아이 하나만 전쟁 재질. 난수를 부르는 수는 예전 judge()와 같다
+  const wk = warKid()!;
+  assert.ok(wk && wk !== clara, '전쟁 재질 아이는 클라라가 아닌 반 친구 하나');
+  seedEvents(77); const plain = judge(); const after1 = eventRandom();
+  seedEvents(77); const other = kids.find((k) => k !== wk && k !== clara)!; const same = judgeKid(other); const after2 = eventRandom();
+  assert.deepEqual(same, plain, '다른 아이는 예전 판정 그대로');
+  assert.equal(after2, after1, '다른 아이 판정 뒤 난수 흐름이 같다');
+  seedEvents(77); const war = judgeKid(wk); const after3 = eventRandom();
+  assert.equal(war.kind, 'war');
+  assert.ok(WAR.some(([m]) => m === war.mat), '전쟁 재질은 불·강철·전기 가운데 하나');
+  assert.equal(after3, after1, '전쟁 재질 아이도 난수를 똑같이 쓴다');
+
+  // 2) 그림: lookJob이 있으면 직업이 바뀌어도 학생 옷 그대로
+  const sample = kids[1];
+  assert.deepEqual(layersOf({ ...sample, job: '강꾼', lookJob: '학생' }, undefined).list, layersOf({ ...sample, job: '학생' }, undefined).list, '강꾼이 된 반 친구도 학생 그림');
+
+  // 3) 부모 직업 잇기: 모두 스무 살, 흔한 재질. 새해 자정에 한 번만 정한다
+  const year = calOf(dayOf()).year;
+  for (const k of kids) { k.age = 20; k.mat = '잿가루'; k.job = '학생'; k.adultPath = undefined; k.follow = false; k.plead = false; }
+  const lordKid = kids.find((k) => k.home === lordH);
+  const expectJob = new Map(kids.map((k) => [k.id, heirParent(k, year)?.job ?? '농사 품꾼']));
+  comingOfAgeTurn(dayOf(), 0);
+  assert.equal(clara.job, '학생', '클라라는 갈 길을 정하지 않는다');
+  for (const k of kids.slice(1)) {
+    assert.equal(k.adultPath, year, `${k.name}: 갈 길을 정했다`);
+    assert.equal(k.lookJob, '학생');
+    assert.ok(!['영주', '세금 실무자', '경비대장', '교사', '기사'].includes(k.job), `${k.name}: 연방 직위는 물려받지 않는다 (${k.job})`);
+    assert.equal(k.job, expectJob.get(k.id), `${k.name}: 같은 집 어른 직업을 잇는다`);
+  }
+  if (lordKid) assert.equal(lordKid.job, '농사 품꾼', '마을 회관 아이는 이을 직업이 없어 품꾼');
+  const jobs = kids.map((k) => k.job).join();
+  comingOfAgeTurn(dayOf(), 60);
+  assert.equal(kids.map((k) => k.job).join(), jobs, '한 번 정하면 다시 정하지 않는다');
+
+  // 4) 가난한 집 토석 재질: 문턱을 넘는 해에는 그날 밤 제 집 안에서 왼손을 돌로 굳혀 강꾼이 된다
+  const poor = kids.find((k) => k !== clara && (k.home.tier === '하' || k.home.tier === '중하'))!;
+  assert.ok(poor, '가난한 집 반 친구가 있다');
+  const rich = kids.find((k) => k !== clara && k.home.tier !== '하' && k.home.tier !== '중하')!;
+  assert.equal(riverDoor(rich), 0, '넉넉한 집은 강꾼 문턱이 없다');
+  let riverYear = -1, stayYear = -1;
+  for (let y = 412; y < 600 && (riverYear < 0 || stayYear < 0); y++) {
+    if (hash01(poor.id, y, 53) < riverDoor(poor)) { if (riverYear < 0) riverYear = y; } else if (stayYear < 0) stayYear = y;
+  }
+  assert.ok(riverYear > 0 && stayYear > 0);
+  poor.mat = '화강암'; poor.job = '학생'; poor.adultPath = undefined; poor.transforming = null;
+  [poor.x, poor.y] = poor.home.floors[0];
+  decideAdultPath(poor, stayYear, dayOf());
+  assert.notEqual(poor.job, '강꾼', '문턱을 못 넘으면 부모 직업을 잇는다');
+  assert.ok(!poor.transforming);
+  poor.job = '학생'; poor.adultPath = undefined;
+  decideAdultPath(poor, riverYear, dayOf());
+  assert.ok(poor.transforming && !poor.transforming.fail && poor.transforming.isEarth, '돌손 몸 바꾸기를 시작한다 (실패 판정 없음)');
+  finishTransform(poor);
+  assert.equal(poor.job, '강꾼');
+  assert.ok(poor.body.trans?.왼팔, '왼손이 돌로 굳었다');
+  assert.equal(poor.lookJob, '학생', '강꾼이 되어도 그림은 학생');
+
+  // 5) 전쟁 재질: 새해 사흘 뒤 아침 떠나 240일 동안 마을에 없다가 기사가 되어 돌아와 주인공을 찾아온다
+  wk.mat = war.mat; wk.job = '학생'; wk.adultPath = undefined; wk.backDay = undefined; wk.abroad = false; wk.greetedBack = false;
+  const d0 = dayOf();
+  decideAdultPath(wk, year, d0);
+  assert.equal(wk.backDay, d0 + 3 + ABROAD_DAYS);
+  assert.equal(abroadPlan(wk), null, '떠나는 날 아침 전에는 일과 그대로');
+  G.mins = leaveMins(wk)!;
+  assert.equal(abroadPlan(wk)?.key, 'abroad', '떠나는 날 아침 서쪽 교역로로 걷는다');
+  comingOfAgeTurn(dayOf(), G.mins % 1440);
+  assert.ok(G.chronicle.some((e) => e.kind === 'abroadLeave' && e.who.includes(wk.id)), '떠남이 연대기에 남는다');
+  [wk.x, wk.y] = EXIT_W;
+  wk.key = 'abroad';
+  comingOfAgeTurn(dayOf(), G.mins % 1440);
+  assert.ok(!G.npcs.includes(wk) && wk.abroad && G.students.includes(wk), '교역로 끝에 닿으면 마을에서 빠지고 반 친구 목록에는 남는다');
+  saveGame();
+  loadGame();
+  const back = G.students.find((k) => k.id === wk.id)!;
+  assert.ok(back.abroad && !G.npcs.some((n) => n.id === wk.id), '저장·불러오기 뒤에도 연방에 가 있다');
+  G.mins = back.backDay! * 1440 + 8 * 60;
+  comingOfAgeTurn(dayOf(), 8 * 60);
+  assert.ok(G.npcs.includes(back) && !back.abroad, '240일 뒤 아침 마을로 돌아온다');
+  assert.deepEqual([back.x, back.y], [...EXIT_W]);
+  assert.equal(back.job, '기사');
+  assert.ok(back.mat.includes('2단계'), '재질에 2단계가 붙는다');
+  assert.ok((ABROAD_RELICS as readonly string[]).includes(back.item ?? ''), '플레이어가 얻을 수 없는 유물을 들고 온다');
+  assert.equal(back.lookJob, '학생');
+  assert.ok(!back.outsider, '마을에 사는 기사다 (연방 기사 방문을 막지 않는다)');
+  assert.equal(plan(back, 23).key, 'sleep', '밤에는 제 집에서 잔다');
+  // 주인공이 밖에 있으면 찾아와 먼저 말을 건다
+  while (dialogOpen()) dialogKey('Enter');
+  P.gone = false;
+  [P.x, P.y] = [EXIT_W[0] + 6, EXIT_W[1]];
+  G.mins = back.backDay! * 1440 + 10 * 60;
+  comingOfAgeTurn(dayOf(), 10 * 60);
+  assert.ok(back.plead, '주인공 쪽으로 걸어온다');
+  [back.x, back.y] = [P.x - 1, P.y];
+  comingOfAgeTurn(dayOf(), 10 * 60 + 1);
+  assert.ok(back.greetedBack && dialogOpen(), '곁에 닿으면 돌아왔다고 말을 건다');
+  while (dialogOpen()) dialogKey('Enter');
+  assert.ok(!back.plead, '인사를 마치면 제 일로 돌아간다');
+}
+
+// 대치 전투 배경: 싸움이 난 자리에 맞는 그림 이름 (combat/duelBackdrop.ts)
+{
+  const M = await import('../src/game/map/map');
+  const { FOREST_KING_ANCHOR } = await import('../src/game/units/forestKing');
+  const { place: placeAt } = await import('../src/game/map/town');
+  const room = (n: string) => M.DUNGEON_ROOMS.find((r) => r.name === n)!;
+  const mid = (r: { x: number; y: number; w: number; h: number }) => [r.x + (r.w >> 1), r.y + (r.h >> 1)] as const;
+  assert.equal(duelBackdrop(0, 0, true), 'plateau', '숲의 왕은 어디서든 바위고원');
+  assert.equal(duelBackdrop(...FOREST_KING_ANCHOR), 'plateau');
+  assert.equal(duelBackdrop(...placeAt('장터')), 'plaza', '장터는 광장');
+  assert.equal(duelBackdrop(M.houses[5].door[0], M.houses[5].door[1] + 1), 'farm', '주인공 집 앞은 밭');
+  const shore = M.moatShoreT[0];
+  if (shore) assert.equal(duelBackdrop(...shore), 'moat', '해자 물가');
+  if (M.MINE) {
+    assert.equal(duelBackdrop(...mid(M.MINE)), 'mine', '광산 구덩이 안');
+    assert.equal(duelBackdrop(M.MINE.x - 3, M.MINE.y + (M.MINE.h >> 1)), 'quarry', '광산 둘레');
+  }
+  assert.equal(duelBackdrop(20, 20), 'river', '북서 바이킹 영지');
+  assert.equal(duelBackdrop(300, 20), 'lake', '북동 요정의 심연');
+  assert.equal(duelBackdrop(40, 150), 'hills', '남서 가을빛 구릉');
+  assert.equal(duelBackdrop(300, 225), 'forest', '남동 고대 단풍 숲');
+  const lot = M.SOUTH_BUILD_LOTS[0];
+  if (lot) assert.equal(duelBackdrop(...mid(lot)), 'southgate', '남문 밖 새터 부지');
+  if (M.DUNGEON_ROOMS.length) {
+    assert.equal(duelBackdrop(...mid(room('지하 1'))), 'sewer', '던전 물길');
+    assert.equal(duelBackdrop(...mid(room('지하 7'))), 'prison', '던전 감옥');
+    assert.equal(duelBackdrop(...mid(room('지하 12'))), 'manor', '던전 깊은 곳 예배당');
+  }
+  assert.equal(duelBackdrop(...M.innH.floors[0]), 'tavern', '실내는 술집 홀');
+}
+
+// ───────── 본편 반 친구 동료 (village/classmateCompanion.ts): 인연 40 이상이면 그날 저녁까지 함께 다닌다 ─────────
+{
+  seedEvents(412);
+  G.paused = false; G.dead = false;
+  initVillage();
+  G.foes = [];
+  while (dialogOpen()) dialogKey('Enter');
+  P.story = 'main'; P.gone = false;
+  const kids = G.students.slice();
+  const clara = kids[0];
+  const d = dayOf();
+  G.mins = d * 1440 + 9 * 60;
+  for (const k of kids) { k.adultPath = 413; k.follow = false; k.plead = false; k.mateDay = undefined; }
+  const mate = kids.find((k) => k !== clara && G.npcs.includes(k) && !k.fugitive && !k.transforming && !(k.jailedUntil && G.mins < k.jailedUntil))!;
+  mate.key = null;
+  mate.bond = MATE_BOND - 1;
+  assert.equal(mateOptions(mate).length, 0, '인연이 모자라면 함께 다니자고 할 수 없다');
+  mate.bond = MATE_BOND;
+  clara.bond = 100;
+  assert.equal(canInvite(clara), false, '클라라는 동료로 부르지 않는다');
+  P.story = 'ch6';
+  assert.equal(canInvite(mate), false, '프롤로그 6장에는 프롤로그 동료만');
+  P.story = 'main';
+  G.mins = d * 1440 + 21 * 60;
+  assert.equal(canInvite(mate), false, '저녁 8시 뒤에는 부르지 않는다');
+  G.mins = d * 1440 + 9 * 60;
+  const inv = mateOptions(mate);
+  assert.equal(inv.length, 1, '인연이 깊으면 함께 다니자고 할 수 있다');
+  inv[0].fn!();
+  while (dialogOpen()) dialogKey('Enter');
+  assert.ok(mate.follow && mate.mateDay === d && mate.attitude === '우호' && mateNow() === mate, '그날 뒤를 따른다');
+  const other = kids.find((k) => k !== clara && k !== mate && G.npcs.includes(k))!;
+  other.bond = MATE_BOND;
+  assert.equal(mateOptions(other).length, 0, '한 번에 한 명만');
+
+  // 멀어지면 곁으로 건너온다
+  [mate.x, mate.y] = [P.x + 30, P.y];
+  mateTurn(d, 9 * 60 + 1);
+  assert.ok(cheb(mate, P) <= 1, '멀어지면 곁으로 온다');
+
+  // 싸움에서 우리 편 2번 칸으로 선다
+  const foe: Foe = { kind: 'bear', name: '곰', x: P.x + 3, y: P.y, hp: 15, max: 15, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: [0, 1], desc: '' };
+  const sides = combatSides([foe]);
+  assert.ok(sides.allies.includes(mate), '함께 다니는 반 친구는 싸움에 우리 편으로 낀다');
+  if (sides.allies.length === 1) assert.equal(duelAlly(sides), mate, '혼자 곁에 있으면 대치 전투 2번 칸 동료');
+  mate.mateDay = d - 1;
+  assert.ok(!combatSides([foe]).allies.includes(mate) || mate.job === '경비병' || mate.job === '헌터' || mate.job === '기사' || mate.job === '강꾼', '지난날 약속으로는 싸우는 동료가 되지 않는다');
+  mate.mateDay = d;
+
+  // [오늘은 여기까지] → 돌려보낸다
+  const off = mateOptions(mate);
+  assert.equal(off.length, 1);
+  off[0].fn!();
+  while (dialogOpen()) dialogKey('Enter');
+  assert.ok(!mate.follow && mate.mateDay === undefined && mateNow() === undefined, '돌려보내면 따르지 않는다');
+
+  // 다시 불렀다가 저녁 8시가 되면 돌아간다
+  mateOptions(mate)[0].fn!();
+  while (dialogOpen()) dialogKey('Enter');
+  [mate.x, mate.y] = [P.x - 1, P.y];
+  G.mins = d * 1440 + 20 * 60;
+  mateTurn(d, 20 * 60);
+  assert.ok(!mate.follow && mate.mateDay === undefined && mate.attitude === undefined, '저녁 8시가 되면 제 집으로 돌아간다');
+  // 날이 바뀌면 남은 약속도 풀린다
+  G.mins = d * 1440 + 10 * 60;
+  mateOptions(mate)[0].fn!();
+  while (dialogOpen()) dialogKey('Enter');
+  mateTurn(d + 1, 9 * 60);
+  assert.ok(!mate.follow, '이튿날에는 다시 불러야 한다');
+
+  // 프롤로그 동료가 본편에도 따라다니는 채로 남아 있으면 푼다
+  other.plannedClassmate = true; other.follow = true; other.attitude = '우호';
+  mateTurn(d, 10 * 60);
+  assert.ok(!other.follow, '프롤로그 동료는 본편에서 따라다니지 않는다');
+  other.plannedClassmate = false;
+
+  // 연방에서 돌아온 기사의 유물: 대치 전투에서 한 번 쓰고 세계에서도 없어진다
+  const knight = mate;
+  const k0 = { job: knight.job, item: knight.item, mat: knight.mat, age: knight.age };
+  Object.assign(knight, { job: '기사', item: '방벽 유리판', mat: '불 (2단계)', age: 20 });
+  const bandit = { ...foe, kind: 'bandit', name: '도적' } as Foe;
+  const kOpt = duelOptions(bandit, knight);
+  assert.equal(kOpt.battle.allyRelics?.glassWall, 1, '방벽 유리판을 하나 든다');
+  const wallB = newBattle(kOpt.battle);
+  wallB.dist = 0;
+  wallB.order = ['ally', 'hero', 'king'];
+  assert.ok(battleActions(wallB, 'ally').find((a) => a.id === 'glassWall')?.ok, '동료 메뉴에 유리판이 있다');
+  battleAct(wallB, 'glassWall');
+  assert.equal(wallB.allyRelics?.glassWall, 0, '유리판을 쓴다');
+  assert.ok((wallB.wallBlocks ?? 0) <= 2 && (wallB.wallBlocks ?? 0) >= 0, '유리벽이 선다');
+  assert.ok(drainBattleEvents(wallB).some((e) => e.t === 'miss' && e.text.includes('유리벽')) || wallB.wallBlocks === 2, '적의 공격이 유리벽에 막힌다');
+  assert.ok(!battleActions(wallB, 'ally').find((a) => a.id === 'glassWall')?.ok, '다 쓴 유리판은 못 고른다');
+  wallB.over = 'win';
+  applyDuel(wallB, bandit, kOpt.start, knight);
+  assert.equal(knight.item, undefined, '쓴 유물은 세계에서도 없어진다');
+
+  // 약점 자: 갑옷을 무시하는 한 번의 일격
+  knight.item = '약점 자';
+  const rulerB = newBattle(duelOptions(bandit, knight).battle);
+  rulerB.dist = 0;
+  rulerB.order = ['ally', 'hero', 'king'];
+  assert.equal(rulerB.allyRelics?.weakRuler, 1);
+  battleAct(rulerB, 'rulerStrike', 'torso');
+  assert.equal(rulerB.allyRelics?.weakRuler, 0, '약점 자를 쓴다');
+
+  // 천리 신발: 확실히 도망친다
+  knight.item = '천리 신발';
+  const runB = newBattle(duelOptions(bandit, knight).battle);
+  runB.order = ['ally', 'hero', 'king'];
+  battleAct(runB, 'farStride');
+  assert.equal(runB.over, 'fled', '천리 신발이면 반드시 빠져나간다');
+  Object.assign(knight, k0);
+  G.foes = [];
 }

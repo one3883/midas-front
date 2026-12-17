@@ -578,6 +578,13 @@ function barnRoom(name: string): BarnRoom | null {
 export const BARN_ROOM = barnRoom('주인공 축사');
 /** 마을 집 축사 몫 헛간 방(같은 그림 여분). 집 축사가 설 때 비어 있는 방 하나를 골라 잇는다 */
 export const VILLAGE_BARN_ROOMS: BarnRoom[] = [1, 2, 3].map((k) => barnRoom(`마을 축사 ${k}`)).filter((r): r is BarnRoom => !!r);
+/** 영주 저택 지하 던전 (docs/manor-dungeon-request.md). 생성기가 scripts/dungeon/manor.txt 배치도로 그린다.
+ *  방 모양(1단계)과 구역별 팩 섞기·소품(2단계). 소품과 물 칸은 STALL로 막힌다.
+ *  보통 판에서는 들어갈 수 없고 제작자 모드만 해자 물가와 잇는다(player/creatorMode.ts, 진짜 해자 입구는 3단계) */
+export const MANOR_DUNGEON = barnRoom('영주 저택 지하');
+/** 던전 방 12개. 이름 '지하 1'~'지하 12', 사각형은 그 방 바닥 칸을 감싼다(복도는 빠진다) */
+export const DUNGEON_ROOMS: readonly { name: string; x: number; y: number; w: number; h: number }[] =
+  places.filter(p => p.type === 'dungeonRoom').map(p => ({ name: p.name, ...rectOf(p) }));
 /** 게임 중에 이은 워프 문 칸 (축사). 새 게임·불러오기 때 지운다 */
 export const dynamicWarps = new Set<number>();
 

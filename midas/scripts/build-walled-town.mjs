@@ -2730,6 +2730,241 @@ console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸, 막
   console.log(`하늘섬: (${sx}, ${sy}) ${SW}×${SH}칸, 땅 ${runs.reduce((a, r) => a + r[2], 0)}칸`);
 }
 
+// 영주 저택 지하 던전 (docs/manor-dungeon-request.md). 1단계 방 모양(벽·바닥·출구) + 2단계 팩 섞기·소품.
+// 배치도는 scripts/dungeon/manor.txt 글자 격자다. a~l = 1~12번 방 바닥, '.' = 복도 바닥, 'E' = 출구(아래로 나가면 해자),
+// 공백 = 바위. 글자만 고치면 방 모양이 바뀐다. 바깥 건물은 없고 축사 방처럼 게임(map.ts MANOR_DUNGEON)이 바닥만 읽는다.
+// 그림은 Minifantasy Dungeon 타일셋. 벽 칸마다 이웃을 보고 앞면·윗면·옆벽·모서리·바깥 앞면을 고른다(아래 cls).
+{
+  const DG = img('Minifantasy_Dungeon_v2.3_Commercial_Version/Minifantasy_Dungeon_Assets/Tileset/Tileset.png');
+  const rows = readFileSync(join(here, 'dungeon', 'manor.txt'), 'utf8').replace(/\r/g, '').split('\n');
+  while (rows.length && !rows[rows.length - 1].trim()) rows.pop();
+  // 오른쪽 옆벽 한 칸, 아래 벽 윗면·바깥 앞면 두 줄이 들어갈 여유
+  const DW = Math.max(...rows.map((r) => r.length)) + 1, DH = rows.length + 2;
+  const sky = objects.find((o) => o.type === 'sky');
+  const ox = sky.x / T + sky.w / T + ROOM_GAP, oy = sky.y / T;
+  if (ox + DW + 1 > W || oy + DH > H) throw new Error(`던전 자리 부족: (${ox}, ${oy}) ${DW}×${DH}`);
+  const ch = (x, y) => (y >= 0 && x >= 0 ? (rows[y] ?? '')[x] ?? ' ' : ' ');
+  const isFloor = (x, y) => { const c = ch(x, y); return c === '.' || (c >= 'a' && c <= 'l'); };
+  // 벽 칸 분류. 출구 E는 바깥 벽으로 치고 그 위에 쇠창살만 그린다(벽 줄이 끊기지 않게)
+  const FACE = 1, CAP = 2, BCAP = 3, SIDE = 4, CORNER = 5, BCORNER = 6, OUT = 7;
+  const cls = new Uint8Array(DW * DH), at = (x, y) => (x >= 0 && y >= 0 && x < DW && y < DH ? cls[y * DW + x] : 0);
+  const wallAt = (x, y) => !isFloor(x, y);
+  const pass = (fn) => { for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) if (wallAt(x, y) && !cls[y * DW + x]) { const k = fn(x, y); if (k) cls[y * DW + x] = k; } };
+  pass((x, y) => (isFloor(x, y + 1) ? FACE : 0));
+  pass((x, y) => (at(x, y + 1) === FACE ? CAP : isFloor(x, y - 1) ? BCAP : 0));
+  pass((x, y) => (isFloor(x - 1, y) || isFloor(x + 1, y) || [FACE].includes(at(x - 1, y)) || [FACE].includes(at(x + 1, y)) ? SIDE : 0));
+  pass((x, y) => (at(x, y + 1) === SIDE && (at(x - 1, y) === CAP || at(x + 1, y) === CAP) ? CORNER : 0));
+  pass((x, y) => (at(x, y - 1) === SIDE && (at(x - 1, y) === BCAP || at(x + 1, y) === BCAP) ? BCORNER : 0));
+  pass((x, y) => ([BCAP, BCORNER].includes(at(x, y - 1)) ? OUT : 0));
+  // 타일 고르기 (Dungeon Tileset.png 8×8칸 좌표)
+  const put = (tx, ty, x, y) => over(C.ground, DG, tx * T, ty * T, T, T, (ox + x) * T, (oy + y) * T);
+  // 구역: 물길(1~4번 방과 5번 방 앞 복도) A, 지하 창고(5번) B, 감옥(6~8번) C, 저택 깊은 곳(9~12번) D. 배치도 x로 가른다
+  const zone = (x) => (x < 52 ? 'A' : x < 73 ? 'B' : x < 122 ? 'C' : 'D');
+  const SW_T = img('Minifantasy_Sewers_v1.0/Minifantasy_Sewers_Assets/Tileset/Tileset.png');
+  const SW_WATER = img('Minifantasy_Sewers_v1.0/Minifantasy_Sewers_Assets/Tileset/Animated_Water_Tiles/Water.png');
+  const DW_FLOOR = img('Minifantasy_Dwarven_Workshop_v1.0/Minifantasy_Dwarven_Workshop_Assets/Premades/Premade_Workshops/Separate_Layers/Interior/Premade_Interior_j-floor.png');
+  // 벽은 모두 Dungeon 틀(8px 칸에 맞는 한 칸 높이 앞면)로 그리고, 구역 색만 입힌다. Sewers·Dwarven 벽은 두 칸 높이에 칸이 어긋나 배치도에 맞지 않는다
+  const TINT = { A: [0.72, 0.9, 0.66], B: [1.0, 0.86, 0.7], C: [1, 1, 1], D: [1.04, 0.9, 0.8] };
+  const tint = (x, y, z) => {
+    const [mr, mg, mb] = TINT[z];
+    if (mr === 1 && mg === 1 && mb === 1) return;
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const d = (((oy + y) * T + py) * PW + (ox + x) * T + px) * 4;
+      C.ground.data[d] = Math.min(255, C.ground.data[d] * mr); C.ground.data[d + 1] = Math.min(255, C.ground.data[d + 1] * mg); C.ground.data[d + 2] = Math.min(255, C.ground.data[d + 2] * mb);
+    }
+  };
+  const alt = (x, y, a, b) => (h01(ox + x, oy + y, 1201) < 0.5 ? a : b);
+  const FLOORS = [[15, 2], [16, 2], [17, 2], [18, 2]];
+  let floors = 0;
+  for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+    const gx = ox + x, gy = oy + y, i = I(gx, gy), k = at(x, y);
+    // 바위와 벽 뒤는 검게 칠한다(바닥 층이 비면 다른 층이 비쳐 보인다)
+    for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) {
+      const d = ((gy * T + py) * PW + gx * T + px) * 4;
+      C.ground.data[d] = 0; C.ground.data[d + 1] = 0; C.ground.data[d + 2] = 0; C.ground.data[d + 3] = 255;
+    }
+    if (isFloor(x, y)) {
+      const r = h01(gx, gy, 1203), z = zone(x);
+      if (z === 'A') { // 물길: Sewers 이끼 낀 돌바닥
+        const [fx, fy] = r < 0.12 ? [8 + 8 * Math.floor(r / 0.04), 448 + 8 * Math.floor(h01(gx, gy, 1204) * 3)] : [8 + 8 * Math.floor(h01(gx, gy, 1205) * 3), 416 + 8 * Math.floor(h01(gx, gy, 1206) * 3)];
+        over(C.ground, SW_T, fx, fy, T, T, gx * T, gy * T);
+      } else if (z === 'B') { // 지하 창고: Dwarven Workshop 붉은 벽돌 바닥
+        over(C.ground, DW_FLOOR, r < 0.5 ? 152 : 176, r < 0.5 ? 176 : 136, T, T, gx * T, gy * T);
+      } else if (z === 'D') { // 저택 깊은 곳: Dungeon 무늬 판석
+        put(r < 0.06 ? 14 + Math.floor(r / 0.015) : 13, 3, x, y);
+      } else if (r < 0.08) put(...FLOORS[Math.floor(r / 0.02)], x, y);
+      else put(alt(x, y, 13, 14), 2, x, y);
+      floors++;
+      continue;
+    }
+    forceProp[i] = 1;
+    const l = at(x - 1, y), r = at(x + 1, y);
+    if (k === FACE) {
+      if (l !== FACE && r !== FACE && !isFloor(x - 1, y) && !isFloor(x + 1, y)) put(1, 3, x, y);
+      else put(alt(x, y, 5, 6), 6, x, y);
+    } else if (k === CAP) {
+      if (l !== CAP && r !== CAP && l !== CORNER && r !== CORNER) put(1, 2, x, y);
+      else put(alt(x, y, 5, 6), 5, x, y);
+    } else if (k === BCAP) put(alt(x, y, 5, 6), 11, x, y);
+    else if (k === SIDE) put(4, 7, x, y);
+    else if (k === CORNER) put(l === CAP && r === CAP ? 7 : r === CAP ? 4 : 10, 5, x, y);
+    else if (k === BCORNER) put(l === BCAP && r === BCAP ? 7 : r === BCAP ? 4 : 10, 11, x, y);
+    else if (k === OUT) put(at(x - 1, y) !== OUT && at(x - 1, y) !== 0 ? 4 : at(x + 1, y) !== OUT && at(x + 1, y) !== 0 ? 10 : alt(x, y, 5, 6), 12, x, y);
+    if (k) tint(x, y, zone(x));
+  }
+  // 출구: 아래 벽의 쇠창살 칸. 밟을 수 있게 열고, 바로 위 바닥에서 들어선다
+  let exit = null;
+  for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) if (ch(x, y) === 'E') exit = [x, y];
+  if (!exit || !isFloor(exit[0], exit[1] - 1)) throw new Error('던전 출구(E)는 바닥 바로 아래에 하나 있어야 한다');
+  put(19, 2, ...exit);
+  forceProp[I(ox + exit[0], oy + exit[1])] = 0;
+  // 2단계: 구역마다 팩을 섞어 꾸민다(docs/manor-dungeon-request.md 4장 3번).
+  // A 물길(1~4번 방) = Sewers 바닥·물·점액·쓰레기·거미줄, B 지하 창고(5번) = Dwarven Kingdom 술통·Workshop 바닥,
+  // C 감옥(6~8번) = Dungeon 그대로, D 저택 깊은 곳(9~12번) = Dungeon 무늬 판석 + Dwarven Kingdom 깔개·탁자·단지.
+  // 난쟁이 석상·룬 기둥·문장 깃발은 쓰지 않는다(이 세계에 난쟁이는 없다).
+  // 막는 소품은 '울타리·우물·장터' 층(C.prop, 칸을 막는다), 밟고 지나가는 자잘한 것은 '작물' 층(C.decor)에 그린다.
+  // 막을 때마다 출구에서 모든 바닥이 아직 걸어 닿는지 확인하고, 길을 끊는 자리는 건너뛴다.
+  const blocked = new Uint8Array(DW * DH);
+  const walk = (x, y) => isFloor(x, y) && !blocked[y * DW + x];
+  const start = [exit[0], exit[1] - 1];
+  const connected = () => {
+    let total = 0;
+    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) if (walk(x, y)) total++;
+    const seen = new Uint8Array(DW * DH), q = [start];
+    seen[start[1] * DW + start[0]] = 1;
+    for (let k = 0; k < q.length; k++) {
+      const [x, y] = q[k];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (walk(nx, ny) && !seen[ny * DW + nx]) { seen[ny * DW + nx] = 1; q.push([nx, ny]); }
+      }
+    }
+    return q.length === total;
+  };
+  const tryBlock = (cells) => {
+    if (cells.some(([x, y]) => !walk(x, y) || (x === start[0] && y === start[1]))) return false;
+    for (const [x, y] of cells) blocked[y * DW + x] = 1;
+    if (connected()) { for (const [x, y] of cells) forceProp[I(ox + x, oy + y)] = 1; return true; }
+    for (const [x, y] of cells) blocked[y * DW + x] = 0;
+    return false;
+  };
+  const roomAt = (x, y) => { const c = ch(x, y); return c >= 'a' && c <= 'l' ? c.charCodeAt(0) - 96 : 0; };
+  // 막는 소품: 칸 (x, y)를 왼쪽 위로 w×h칸 발자리를 막고, 그림은 발자리 가운데 아래에 맞춘다
+  const block = (src, r, x, y) => {
+    const fw = Math.ceil(r.w / T), fh = Math.ceil(r.h / T), cells = [];
+    for (let j = 0; j < fh; j++) for (let i = 0; i < fw; i++) cells.push([x + i, y + j]);
+    if (cells.some(([cx, cy]) => roomAt(cx, cy) !== roomAt(x, y))) return false; // 복도·옆 방으로 삐져나가지 않게
+    if (!tryBlock(cells)) return false;
+    over(C.prop, src, r.x, r.y, r.w, r.h, (ox + x) * T + ((fw * T - r.w) >> 1), (oy + y) * T + fh * T - r.h);
+    return true;
+  };
+  const flat = (src, r, x, y, dx = 0, dy = 0) => over(C.decor, src, r.x, r.y, r.w, r.h, (ox + x) * T + dx, (oy + y) * T + dy);
+  const R = (x, y, w, h) => ({ x, y, w, h });
+  const SP = img('Minifantasy_Sewers_v1.0/Minifantasy_Sewers_Assets/Props/Props.png');
+  const KP = img('Minifantasy_DwarvenKingdom_v1.0/Minifantasy_DwarvenKingdom_Assets/Props/Decoration/Props.png');
+  const GP = img('Minifantasy_Dungeon_v2.3_Commercial_Version/Minifantasy_Dungeon_Assets/Props/Props.png');
+  const GT = img('Minifantasy_Dungeon_v2.3_Commercial_Version/Minifantasy_Dungeon_Assets/Props/Animated_Props/Torch.png');
+  const pick = (list, x, y, salt) => list[Math.floor(h01(ox + x, oy + y, salt) * list.length)];
+
+  // 물: 1번 방 구석 웅덩이, 2번 방 아래 웅덩이, 3번 배수로 윗줄 물길, 4번 깊은 수로 위아래 물길(가운데 세 줄이 건너는 길)
+  const wet = new Uint8Array(DW * DH);
+  const pool = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (isFloor(x, y)) wet[y * DW + x] = 1; };
+  pool(1, 9, 3, 2); pool(19, 18, 2, 4); pool(33, 3, 10, 1); pool(32, 13, 12, 2); pool(32, 18, 12, 2);
+  const isWet = (x, y) => x >= 0 && y >= 0 && x < DW && y < DH && wet[y * DW + x] === 1;
+  const wetCells = [];
+  for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) if (isWet(x, y)) wetCells.push([x, y]);
+  if (!tryBlock(wetCells)) throw new Error('던전 물이 길을 끊는다');
+  for (const [x, y] of wetCells) {
+    const wx = !isWet(x - 1, y) ? 8 : !isWet(x + 1, y) ? 24 : 16, wy = !isWet(x, y - 1) ? 8 : !isWet(x, y + 1) ? 24 : 16;
+    over(C.ground, SW_WATER, wx, wy, T, T, (ox + x) * T, (oy + y) * T);
+  }
+
+  const wallAbove = (x, y) => isFloor(x, y) && at(x, y - 1) === FACE;
+  // 벽 장식: 앞면 칸마다 구역에 맞는 것을 드문드문
+  for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+    if (at(x, y) !== FACE || !isFloor(x, y + 1)) continue;
+    const z = zone(x), r = h01(ox + x, oy + y, 1301);
+    if (z === 'A') {
+      if (r < 0.14) flat(SP, pick([R(25, 10, 6, 13), R(33, 10, 6, 11), R(25, 34, 6, 20), R(42, 11, 11, 12)], x, y, 1302), x, y, 1, 0);
+      else if (r < 0.2) { flat(SP, R(156, 115, 8, 11), x, y, 0, -3); flat(SP, R(204, 120, 8, 11), x, y + 1, 0, -1); }
+    } else if (z === 'C' || z === 'D') {
+      if (r < (z === 'D' ? 0.1 : 0.07)) flat(GT, R(6, 4, 3, 10), x, y, 3, -3);
+      else if (z === 'C' && r < 0.2) put(13 + Math.floor(h01(ox + x, oy + y, 1303) * 3), h01(ox + x, oy + y, 1304) < 0.6 ? 9 : 11, x, y);
+    }
+  }
+  // 막는 소품: 방마다 윗벽에 붙여 늘어놓고, 몇 개는 옆벽에도
+  const ZONE_PROPS = {
+    A: { p: 0.16, list: [R(385, 12, 14, 12), R(409, 12, 13, 12), R(384, 32, 8, 8), R(384, 51, 8, 11)], src: SP },
+    B: { p: 0.45, list: [R(96, 8, 8, 8), R(96, 18, 16, 12), R(96, 33, 16, 13), R(96, 49, 16, 15), R(120, 8, 16, 24), R(35, 130, 13, 10), R(56, 130, 13, 10)], src: KP },
+    C: { p: 0.12, list: [R(200, 24, 8, 8), R(216, 24, 8, 8), R(104, 8, 8, 8), R(80, 8, 16, 8), R(202, 43, 12, 11)], src: GP },
+    D: { p: 0.14, list: [R(8, 123, 15, 21), R(8, 147, 15, 21), R(96, 8, 8, 8), R(178, 10, 12, 13)], src: KP },
+  };
+  // 손으로 꾸미는 방부터(먼저 놓아야 자리를 잡는다)
+  const room = (n) => { const c = String.fromCharCode(96 + n); let x0 = DW, y0 = DH, x1 = -1, y1 = -1; for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) if (ch(x, y) === c) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return { x0, y0, x1, y1 }; };
+  {
+    // 5번 술·곡물 창고: 큰 술통 더미와 술통을 윗벽·아랫벽에 줄지어
+    const e = room(5);
+    block(KP, R(120, 34, 32, 28), e.x0 + 1, e.y0);
+    for (let x = e.x0 + 6; x <= e.x1 - 1; x += 2) block(KP, R(120, 8, 16, 24), x, e.y0);
+    for (let x = e.x0 + 1; x <= e.x1 - 1; x += 3) block(KP, R(96, 49, 16, 15), x, e.y1 - 1);
+    // 7번 무너진 옛 통로: 돌 무더기
+    const g = room(7);
+    for (const [dx, dy] of [[1, 0], [4, 1], [7, 0], [2, 5], [8, 6], [5, 4]]) block(GP, R(119, 10, 9, 5), g.x0 + dx, g.y0 + dy);
+    // 8번 감방 구역: 우리를 양옆 벽에 줄지어
+    const h = room(8);
+    for (let y = h.y0 + 1; y <= h.y1 - 1; y += 2) { block(GP, R(200, 24, 8, 8), h.x0, y); block(GP, R(216, 24, 8, 8), h.x1, y); }
+    // 9번 영주 서고: 윗벽에 책장, 가운데 탁자
+    const i = room(9);
+    for (let x = i.x0; x <= i.x1 - 1; x += 2) block(GP, R(8, 24, 16, 16), x, i.y0);
+    block(KP, R(239, 46, 25, 26), i.x0 + 4, i.y0 + 3);
+    // 10번 큰 홀: 붉은 깔개를 길게, 양쪽에 긴 탁자
+    const j = room(10);
+    for (let x = j.x0 + 2; x <= j.x1 - 4; x += 3) flat(KP, R(88, 168, 24, 24), x, j.y0 + 3);
+    block(KP, R(239, 46, 25, 26), j.x0 + 2, j.y0 + 5);
+    block(KP, R(239, 46, 25, 26), j.x1 - 5, j.y0 + 5);
+    // 11번 대기실: 탁자와 의자, 등잔
+    const k = room(11);
+    block(GP, R(56, 8, 16, 8), k.x0 + 3, k.y0 + 2);
+    block(GP, R(8, 8, 8, 8), k.x0 + 2, k.y0 + 2);
+    block(GP, R(40, 8, 8, 8), k.x0 + 5, k.y0 + 2);
+    block(KP, R(8, 123, 15, 21), k.x1 - 1, k.y0);
+    flat(GP, R(217, 9, 5, 7), k.x0 + 4, k.y0 + 2, 2, -4);
+    // 12번 유물 방: 가운데 청록 깔개 위 받침대, 둘레에 초
+    const l = room(12), cx = (l.x0 + l.x1) >> 1, cy = (l.y0 + l.y1) >> 1;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) flat(KP, R(136, 168, 24, 24), cx + dx * 3 - 1, cy + dy * 3 - 1);
+    block(KP, R(96, 140, 8, 17), cx, cy - 1);
+    for (const [dx, dy] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) flat(GP, R(217, 9, 5, 7), cx + dx, cy + dy, 2, 0);
+  }
+  for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+    if (!roomAt(x, y) || !walk(x, y)) continue;
+    const z = ZONE_PROPS[zone(x)], r = h01(ox + x, oy + y, 1321);
+    const side = !isFloor(x - 1, y) || !isFloor(x + 1, y);
+    if (wallAbove(x, y) ? r < z.p : side && r < z.p * 0.4) block(z.src, pick(z.list, x, y, 1322), x, y);
+  }
+  // 밟고 지나가는 자잘한 것: 물길은 쓰레기·거미줄, 감옥은 돌 조각, 저택은 초
+  for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) {
+    if (!walk(x, y)) continue;
+    const z = zone(x), r = h01(ox + x, oy + y, 1331);
+    if (z === 'A') {
+      if (!isFloor(x - 1, y) && !isFloor(x, y - 1)) flat(SP, R(24, 115, 10, 10), x, y);
+      else if (!isFloor(x + 1, y) && !isFloor(x, y - 1)) flat(SP, R(54, 115, 10, 10), x, y, -2, 0);
+      else if (r < 0.05) flat(SP, pick([R(168, 55, 16, 8), R(169, 89, 6, 5), R(180, 89, 8, 5), R(216, 89, 8, 5), R(168, 10, 14, 14)], x, y, 1332), x, y);
+    } else if (z === 'C' && r < 0.03) flat(GP, R(119, 10, 9, 5), x, y, 0, 2);
+    else if (z === 'B' && r < 0.03) flat(KP, R(56, 130, 13, 10), x, y);
+  }
+  objects.push({ name: '영주 저택 지하', type: 'warp', x: ox * T, y: oy * T, w: DW * T, h: DH * T });
+  obj('영주 저택 지하 출구', 'warpExit', ox + exit[0], oy + exit[1]);
+  // 방마다 사각형을 남긴다(이름 '지하 N'). 게임이 방 종류·힌트를 붙일 때 쓴다
+  for (let n = 0; n < 12; n++) {
+    const c = String.fromCharCode(97 + n);
+    let x0 = DW, y0 = DH, x1 = -1, y1 = -1;
+    for (let y = 0; y < DH; y++) for (let x = 0; x < DW; x++) if (ch(x, y) === c) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    if (x1 < 0) throw new Error(`던전 배치도에 ${n + 1}번 방(${c})이 없다`);
+    objects.push({ name: `지하 ${n + 1}`, type: 'dungeonRoom', x: (ox + x0) * T, y: (oy + y0) * T, w: (x1 - x0 + 1) * T, h: (y1 - y0 + 1) * T });
+  }
+  console.log(`영주 저택 지하: (${ox}, ${oy}) ${DW}×${DH}칸, 바닥 ${floors}칸, 방 12개`);
+}
+
 // ───────────────────────── 6. 타일 깔기 & 화폭 → 아틀라스 ─────────────────────────
 renderFeatheredPaths(vkPathCells, [96, 72, 60], [78, 58, 48]);
 renderFeatheredPaths(swPathCells, [214, 178, 122], [186, 148, 98]); // 가을 땅 위에서 보이도록 옅은 모래빛

@@ -23,14 +23,16 @@ export function drawGrimTabs(x: number, y: number, active: GrimTab, onTab: (tab:
     const tw = 50;
     const tx = x + 12 + idx * (tw + 3);
     const on = t.id === active;
-    const ty = on ? y - 12 : y - 10;
+    // 고르지 않은 탭도 글씨가 창 틀(y)보다 위에 오게 한다. 예전처럼 2칸 내려 그리면 창 틀이 글씨 아래를 덮었다
+    const ty = on ? y - 13 : y - 12;
+    // 흐리게 하는 것은 탭 바탕만. 글씨까지 흐리면 어두운 창 위에서 읽히지 않는다
     if (!on) ctx.globalAlpha = 0.72;
     nine('tabGrim', tx, ty, tw, 15);
+    ctx.globalAlpha = 1;
     sprite(t.icon, tx + 6, ty + 4);
     clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
       text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, on ? GOLD : INK);
     });
-    ctx.globalAlpha = 1;
     if (!on) addHit(`grim-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
   });
 }

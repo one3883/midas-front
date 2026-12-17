@@ -248,6 +248,8 @@ export interface Battle {
   gear?: BattleGear;
   harden?: HardenOptions & { charging: ArmKey | null; blocks: number; completed: ArmKey[] };
   gearEnd?: 'dew' | 'soap' | 'rubberBand';
+  /** 방벽 유리판이 남은 동안 막아 내는 적의 공격 수 */
+  wallBlocks?: number;
 }
 
 /** 무리에 더 서는 적 하나 */
@@ -459,6 +461,7 @@ export type HeroActId =
   | 'bandage'
   | 'talk'
   | 'gearBow' | 'hardenedStrike' | 'dew' | 'soap' | 'rubberBand' | 'excalibur' | 'skyLeap'
+  | 'rulerStrike' | 'glassWall' | 'farStride'
   | 'limbBolt' | 'limbCannon' | 'limbHook'
   | 'harden'
   | 'bribeSilver' | 'bribeFood' | 'appeal' | 'scareTorch' | 'scareBracelet'
@@ -560,6 +563,9 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   soap: { name: '비누 씻기', group: 'item', tier: 'support', ranges: [0, 1], stamina: 0, mins: 1, accuracy: 95, desc: '갑옷을 씻어 내고 두 행동을 끊는다. 체력이 75% 이하인 도적은 제압한다.' },
   rubberBand: { name: '고무줄 포박', group: 'item', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, accuracy: 92, desc: '도적을 묶어 제압한다.' },
   excalibur: { name: '엑스칼리버 일격', group: 'item', tier: 'heavy', ranges: [0], stamina: 6, mins: 2, accuracy: 95, dmg: [10, 15], aim: true, ignore: true, desc: '성검이 한 번 번쩍인다. 갑옷을 무시하고 내리벤다.' },
+  rulerStrike: { name: '약점 자', group: 'item', tier: 'heavy', ranges: [0, 1], stamina: 3, mins: 1, accuracy: 99, dmg: [7, 11], aim: true, ignore: true, desc: '[임시] 자를 대고 본 가장 약한 자리를 친다. 갑옷을 무시한다. 한 번 쓰면 없어진다.' },
+  glassWall: { name: '방벽 유리판', group: 'item', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '[임시] 투명한 벽을 세워 적의 다음 공격 둘을 막는다. 한 번 쓰면 없어진다.' },
+  farStride: { name: '천리 신발', group: 'item', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '[임시] 한 걸음에 열 걸음을 가서 싸움에서 반드시 벗어난다. 한 번 쓰면 없어진다.' },
   skyLeap: { name: '바람 도약', group: 'item', tier: 'basic', ranges: [0, 1, 2], stamina: 4, mins: 2, accuracy: 92, dmg: [4, 7], aim: true, desc: '바람을 타고 붙는다. 맞힌 상대는 한 걸음 밀린다.' },
   bribeSilver: { name: '돈 건네기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '값을 치르면 도적이 물러난다.' },
   bribeFood: { name: '음식 건네기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '음식을 받아도 싸움을 계속할 수 있다.' },
@@ -949,7 +955,12 @@ export interface ActInfo {
 
 const RELIC_SKILLS = {
   dew: 'dew', soap: 'soap', rubberBand: 'rubberBand', excalibur: 'excalibur', skyCloak: 'skyLeap',
+  weakRuler: 'rulerStrike', glassWall: 'glassWall', farShoes: 'farStride',
 } as const satisfies Record<BattleRelic, HeroActId>;
+/** 기술 → 그 기술을 내는 유물 */
+const RELIC_OF = Object.fromEntries(Object.entries(RELIC_SKILLS).map(([relic, id]) => [id, relic])) as Partial<Record<HeroActId, BattleRelic>>;
+/** 쓰면 없어지는 유물 기술 (가진 수를 하나 줄인다) */
+const SPENT_RELIC_SKILLS = new Set<HeroActId>(['rulerStrike', 'glassWall', 'farStride']);
 
 function freeArmKeys(b: Battle): ArmKey[] {
   return ARM_KEYS.filter((arm) => !broken(b.hero.parts[arm]) && !b.gear?.fixedArms.includes(arm)
@@ -1099,8 +1110,8 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     else if ((id === 'lunge' || id === 'flee') && legsBroken(b, w)) why = '다리를 못 쓴다';
     // 동료의 손 수: 활은 두 손, 창·팔찌·지팡이는 한 손이 있어야 쓴다
     else if (w === 'ally' && (id === 'bow' ? arms < 2 : (id === 'spear' || id === 'bracelet' || id === 'wand') && arms === 0)) why = '쓸 수 있는 팔이 없다';
-    const relic = id === 'skyLeap' ? 'skyCloak' : id;
-    const uses = relics?.[relic as BattleRelic];
+    const relic = RELIC_OF[id];
+    const uses = relic ? relics?.[relic] : undefined;
     if (uses !== undefined && uses <= 0) why = '남은 유물이 없다';
     else if ((uses !== undefined && id !== 'dew' || id === 'gearBow') && arms === 0) why = '쓸 수 있는 팔이 없다';
     else if (id === 'rubberBand' && !b.foe.surrenders) why = '사람에게만 쓸 수 있다';
@@ -1193,6 +1204,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
     case 'hardenedStrike':
     case 'excalibur':
     case 'skyLeap':
+    case 'rulerStrike':
     case 'thrust':
     case 'bow':
     case 'spear':
@@ -1202,6 +1214,7 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       if (id === 'lunge') walkDist(b, 0);
       if (id === 'skyLeap') setDist(b, 0);
       if (id === 'wand') h.wand--;
+      if (SPENT_RELIC_SKILLS.has(id)) spendRelic(b, w, id);
       emit(b, { t: 'act', who: w, name, text: `${h.name}의 ${name}.`, strike: true, ...(id === 'excalibur' ? { glow: true } : {}) });
       const hit = heroStrike(b, id, part, w);
       if (id === 'thrust' && !b.over) walkDist(b, 1);
@@ -1343,6 +1356,17 @@ export function act(b: Battle, id: HeroActId, part: PartKey = 'torso', target?: 
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} 한 걸음 물러선다.`, strike: false });
       walkDist(b, Math.min(2, b.dist + (hasSpring(b) ? 2 : 1)) as Dist);
       break;
+    case 'glassWall':
+      spendRelic(b, w, id);
+      b.wallBlocks = 2;
+      emit(b, { t: 'act', who: w, name, text: `[임시] ${iga(h.name)} 투명한 유리판을 땅에 세운다.`, strike: false });
+      call(b, '[임시] 유리벽이 다음 공격 둘을 막는다', 'good');
+      break;
+    case 'farStride':
+      spendRelic(b, w, id);
+      emit(b, { t: 'act', who: w, name, text: `[임시] ${iga(h.name)} 신발 끈을 당긴다. 한 걸음에 열 걸음이 접힌다.`, strike: false });
+      finish(b, 'fled', '[임시] 눈 깜짝할 새 싸움터가 멀어진다.');
+      return;
     case 'flee': {
       emit(b, { t: 'act', who: w, name, text: `${iga(h.name)} ${b.foe.texts.fleeRun}`, strike: false });
       const chance = 60 - (h.resolve === 'shaken' ? 15 : 0) - (h.stamina <= 0 ? 20 : 0);
@@ -1409,6 +1433,13 @@ function resolvePeace(b: Battle, name: string, { route, chance }: PeaceOffer) {
     if (route.kind === 'scare') b.king.stunned = Math.max(b.king.stunned, 1);
     say(b, failure);
   }
+}
+
+/** 쓰면 없어지는 유물 하나를 줄인다 (약점 자·방벽 유리판·천리 신발) */
+function spendRelic(b: Battle, w: Who, id: HeroActId) {
+  const relic = RELIC_OF[id];
+  const relics = relicsOf(b, w);
+  if (relic && relics) relics[relic] = (relics[relic] ?? 0) - 1;
 }
 
 /** 주인공·동료의 공격 한 번. 맞혔으면 true */
@@ -2092,6 +2123,13 @@ function kingStrike(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus
 function kingStrikePart(b: Battle, m: KingMove, [lo, hi]: [number, number], accBonus: number, stress?: number, w: Who = 'hero'): PartKey | null {
   const h = memberOf(b, w);
   const k = b.king;
+  if (b.wallBlocks && b.wallBlocks > 0) {
+    // 방벽 유리판: 난수를 부르지 않고 막는다
+    b.wallBlocks--;
+    emit(b, { t: 'miss', who: w, text: '[임시] 유리벽' });
+    say(b, '[임시] 공격이 투명한 벽에 부딪혀 튕겨 나온다.');
+    return null;
+  }
   if (h.airborne) {
     // 분사로 떠 있으면 닿지 않는다 (난수를 부르지 않는다)
     emit(b, { t: 'miss', who: w, text: '닿지 않았다' });

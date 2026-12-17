@@ -379,6 +379,7 @@ const storyFaces: Record<Exclude<ReturnType<typeof storyAppearance>, 'ironKnight
 
 function faceOf(who: Npc): Face {
   const id = who.id + 1;
+  const job = who.lookJob ?? who.job;
   const old = who.age > 55;
   const adult = who.age >= 25;
   return {
@@ -386,13 +387,13 @@ function faceOf(who: Npc): Face {
     hair: hairOf(who.hair),
     style: old && hash(id, 1) % 3 === 0 ? 'bald' : pickH(C.hairStyles.filter((s) => s !== 'bald'), id, 2),
     brows: pickH(C.brows, id, 3),
-    beard: who.job === '의수 장인' || (adult && hash(id, 4) % 3 === 0) ? pickH(C.beards, id, 5) : undefined,
+    beard: job === '의수 장인' || (adult && hash(id, 4) % 3 === 0) ? pickH(C.beards, id, 5) : undefined,
     moustache: adult && hash(id, 6) % 5 === 1 ? pickH(C.moustaches, id, 7) : undefined,
     eyes: pickH(C.eyes, id, 8),
     nose: pickH(C.noses, id, 9),
     mouth: pickH(C.mouths, id, 10),
-    clothes: CLOTHES[who.job] ?? 'brown_leather_vest',
-    hat: who.job === '헌터' ? 'brown_leather_hood' : undefined,
+    clothes: CLOTHES[job] ?? 'brown_leather_vest',
+    hat: job === '헌터' ? 'brown_leather_hood' : undefined,
     bg: who.outsider ? 'marine' : 'khaki',
   };
 }
@@ -454,7 +455,9 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
     return pickPortraitFor(cacheKey, candidates, who.life.portraitSeed);
   }
 
-  const look = storyAppearance(P.story, !!who.isPlayer, 'job' in who ? who.job : undefined);
+  // 반 친구는 직업이 바뀌어도 학생 그림 그대로다 (lookJob, village/comingOfAge.ts)
+  const lookJob = 'job' in who ? (who.lookJob ?? who.job) : undefined;
+  const look = storyAppearance(P.story, !!who.isPlayer, lookJob);
   if (who.isPlayer && look === 'general') {
     const hit = cache.get('general');
     if (hit) return hit;
@@ -471,7 +474,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
 
   const gender: Gender = who.gender ?? inferGender(who.name, who.isPlayer ? 0 : who.id);
   if (who.isPlayer) return loadImageUrl(playerPortraitUrl);
-  const candidates = candidatesForJob(who.isPlayer ? '학생' : who.job, gender, {
+  const candidates = candidatesForJob(who.isPlayer ? '학생' : lookJob!, gender, {
     isPlayer: who.isPlayer,
     item: who.isPlayer ? undefined : who.item ?? undefined,
     mat: who.mat ?? undefined,
@@ -479,12 +482,12 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
     name: who.isPlayer ? undefined : who.name,
   });
   const seed = who.isPlayer ? hash(P.name.charCodeAt(0) || 1, 7) : (who.portraitSeed ?? who.id * 7919);
-  const cacheKey = who.isPlayer ? `p|${gender}|${P.name}|${seed}` : `n${who.id}|${who.job}|${gender}|${who.item ?? ''}|${seed}`;
+  const cacheKey = who.isPlayer ? `p|${gender}|${P.name}|${seed}` : `n${who.id}|${lookJob}|${gender}|${who.item ?? ''}|${seed}`;
   const img = pickPortraitFor(cacheKey, candidates, seed);
   if (img || candidates.length) return img;
 
   const npc = !who.isPlayer ? who : undefined;
-  const fallbackKey = npc ? `fb${npc.id}|${npc.job}` : 'hero';
+  const fallbackKey = npc ? `fb${npc.id}|${lookJob}` : 'hero';
   const hit = cache.get(fallbackKey);
   if (hit) return hit;
   const imgs = layers(npc ? faceOf(npc) : storyFaces.hero).map((f) => lazyImage(DIR + f));

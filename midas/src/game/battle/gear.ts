@@ -3,7 +3,10 @@ import type { LimbId } from '../player/limbs';
 
 export type ArmKey = 'larm' | 'rarm';
 export type LimbKey = ArmKey | 'lleg' | 'rleg';
-export type BattleRelic = 'dew' | 'soap' | 'rubberBand' | 'excalibur' | 'skyCloak';
+/** weakRuler·glassWall·farShoes: 연방에서 돌아온 반 친구가 들고 오는 유물 (village/comingOfAge.ts ABROAD_RELICS). 주인공은 얻지 못한다 */
+export type BattleRelic = 'dew' | 'soap' | 'rubberBand' | 'excalibur' | 'skyCloak' | 'weakRuler' | 'glassWall' | 'farShoes';
+/** 마을 사람이 지닌 유물 이름(Npc.item) → 대치 전투 유물. 한 번 쓰면 없어진다 */
+export const ITEM_RELIC: Readonly<Record<string, BattleRelic>> = { '약점 자': 'weakRuler', '방벽 유리판': 'glassWall', '천리 신발': 'farShoes' };
 
 export interface BattleLimb {
   slot: LimbKey;

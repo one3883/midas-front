@@ -274,15 +274,24 @@ export function desperate(force: boolean, reserved?: Npc) {
       continue;
     }
     if (!indoor(a.x, a.y)) continue;
-    // 40분 동안 변환한다 (빛이 창틈으로 샌다). 결과는 finishTransform에서
-    a.transforming = { until: G.mins + 40, fail: force ? chance(0.5) : chance(0.15), isEarth };
-    glowers.push({ n: a, c: MAT_COLOR[m] || [200, 200, 200], until: G.mins + 40 });
-    if (h === P.home || awareOf(a.x, a.y, 'light')) {
-      log(`한밤중, ${houseName(h)} 집 창틈으로 ${m} 빛이 샌다. 누군가 몸을 바꾸고 있다.`);
-    } else {
-      const [x, y] = outsideOf(h);
-      emitWitnessedRumor({ x, y, topic: 'other', houseIdx: B.indexOf(h), t: `${houseName(h)} 집 창틈에서 한밤중에 빛이 샜대.` });
-    }
+    beginTransform(a, force ? chance(0.5) : chance(0.15), isEarth);
+  }
+}
+
+/**
+ * 집 안에서 몸을 바꾸기 시작한다. 40분 동안 빛이 창틈으로 새고, 결과는 finishTransform에서.
+ * 굶는 집 어른(desperate)과 스무 살에 강꾼이 되는 반 친구(village/comingOfAge.ts)가 함께 쓴다
+ */
+export function beginTransform(a: Npc, fail: boolean, isEarth: boolean) {
+  const h = a.home;
+  const m = a.mat;
+  a.transforming = { until: G.mins + 40, fail, isEarth };
+  glowers.push({ n: a, c: MAT_COLOR[m] || [200, 200, 200], until: G.mins + 40 });
+  if (h === P.home || awareOf(a.x, a.y, 'light')) {
+    log(`한밤중, ${houseName(h)} 집 창틈으로 ${m} 빛이 샌다. 누군가 몸을 바꾸고 있다.`);
+  } else {
+    const [x, y] = outsideOf(h);
+    emitWitnessedRumor({ x, y, topic: 'other', houseIdx: B.indexOf(h), t: `${houseName(h)} 집 창틈에서 한밤중에 빛이 샜대.` });
   }
 }
 

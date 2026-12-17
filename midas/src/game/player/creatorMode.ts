@@ -3,6 +3,8 @@
 // 켠 판은 P.creator로 저장에 남아, 불러와도 이어진다.
 
 import { G } from '../core/state';
+import type { Pos } from '../core/types';
+import { I, MANOR_DUNGEON, dynamicWarps, lordH, moatCells, moatShoreT, warpIn, warpOut } from '../map/map';
 import { PARTS } from '../units/body';
 import { P } from './player';
 
@@ -15,6 +17,33 @@ export function enterCreatorMode() {
   if (creatorOn()) return;
   P.creator = true;
   G.money = CREATOR.money;
+  openCreatorDungeon();
+}
+
+/** 제작자 모드에서만 여는 영주 저택 지하 입구: 마을 회관 문에서 가장 가까운, 바로 위가 해자 물인 물가 칸.
+ *  여기서 위(물 쪽)로 가면 던전 출구로 내려가고, 던전 출구에서 아래로 가면 여기로 나온다.
+ *  던전은 아직 만드는 중이라(docs/manor-dungeon-request.md 1단계) 보통 판에서는 들어갈 길이 없다 */
+export function creatorDungeonDoor(): Pos | null {
+  const [lx, ly] = lordH.door;
+  let best: Pos | null = null, bestD = Infinity;
+  for (const [x, y] of moatShoreT) {
+    if (!moatCells.has(I(x, y - 1))) continue;
+    const d = (x - lx) ** 2 + (y - ly) ** 2;
+    if (d < bestD) { bestD = d; best = [x, y]; }
+  }
+  return best;
+}
+
+/** 제작자 모드면 해자 물가와 던전 출구를 짝 문으로 잇는다. 게임 중에 이은 문(dynamicWarps)은
+ *  새 게임·불러오기 때 지워지므로, 켤 때와 불러온 뒤(save.ts)에 부른다 */
+export function openCreatorDungeon() {
+  const door = creatorDungeonDoor();
+  if (!creatorOn() || !MANOR_DUNGEON || !door) return;
+  const exit = MANOR_DUNGEON.exit;
+  warpIn.set(I(...door), exit);
+  warpOut.set(I(...exit), door);
+  dynamicWarps.add(I(...door));
+  dynamicWarps.add(I(...exit));
 }
 
 /** 걸음 시간에 곱하는 값 */
