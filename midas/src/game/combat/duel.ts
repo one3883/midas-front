@@ -48,6 +48,7 @@ import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
 import { ARM_SKILLS, mateOf, packHealthRatio, type Battle, type Mate, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey, type PersonFoeOptions } from '../battle/engine';
 import { FOES, supportedTwistedMaterial, type FoeId, type FoeProfile } from '../battle/foes';
+import type { WeaponKind } from '../battle/weaponSkills';
 import { sheetFoeArt } from '../battle/foeArt';
 import { foeSprite } from '../render/sprites';
 import { armAfterCombat } from './rightArm';
@@ -415,7 +416,7 @@ function duelGear(friendArm: boolean): BattleGearOptions {
   for (const kind of SHOT_LIMBS) if (limbs.some((l) => l.kind === kind && (l.slot === 'larm' || l.slot === 'rarm'))) ammo[kind] = shotsLeft(kind);
   return {
     ammo,
-    weapon: attacks ? { hands: held.hands ?? 1, attacks } : undefined,
+    weapon: attacks ? { id: held.id as WeaponKind, hands: held.hands ?? 1, attacks } : undefined,
     bow: canShootBow(),
     friendArm,
     fixedArms: ARM_SLOTS.filter((slot) => !!P.body.trans?.[LIMB_SLOTS[slot]]),
@@ -481,7 +482,6 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     heroName: pname(),
     stamina: Math.round((P.stamina / MAX_STAMINA) * 100),
     clock: ((G.mins % 1440) + 1440) % 1440,
-    dist: 1,
     body,
     gear,
     harden: !script?.noTwist && !P.nameless && !pMonster() && gear?.hardenedMaterial ? {

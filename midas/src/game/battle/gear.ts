@@ -1,5 +1,6 @@
 import type { GearAttack } from '../rules/weapons';
 import type { LimbId } from '../player/limbs';
+import type { WeaponKind } from './weaponSkills';
 
 export type ArmKey = 'larm' | 'rarm';
 export type LimbKey = ArmKey | 'lleg' | 'rleg';
@@ -18,7 +19,7 @@ export interface BattleLimb {
 
 /** 세계에서 판으로 복사하는 장비와 굳은 팔. 판에서 달라진 값은 끝날 때 돌려준다. */
 export interface BattleGearOptions {
-  weapon?: { hands: 1 | 2; attacks: readonly GearAttack[] };
+  weapon?: { id?: WeaponKind; hands: 1 | 2; attacks: readonly GearAttack[] };
   bow?: boolean;
   fixedArms?: readonly ArmKey[];
   hardenedMaterial?: string;
