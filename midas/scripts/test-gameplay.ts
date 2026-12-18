@@ -77,7 +77,7 @@ import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM,
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
-import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
+import { ARTISAN_START_STOCK, CARAVAN_COAL_TARGET, caravanRestockCoal } from '../src/game/village/farmEconomy';
 import { CB, EARLY_ALLY_END_YEAR, checkEnd, claimKills, combatSides, doAttack, earlyAllyOnly, endCombat, hit, isClassmateAlly, isEarlyAlly, startCombat } from '../src/game/combat/combat';
 import { classmateList, classmateSummary, setSocialSub, socialSubTab } from '../src/game/ui/socialPanel';
 import { inviteBlockReason } from '../src/game/village/classmateCompanion';
@@ -15633,6 +15633,20 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.equal(buySmithCoal(P, smith, 1).ok, false, '가방이 차면 못 산다');
   assert.deepEqual([G.money, home.goods.oreCoal, home.money - before], [1000, 50, 30], '못 사면 아무것도 바뀌지 않는다');
   assert.ok(COAL_PRICE >= ORE_PRICES.oreCoal * 2, '급구일 때 되팔아도 이익이 없다');
+
+  // 상단이 대장간 석탄을 채운다: 목표까지, 대장장이 집이 치를 수 있는 만큼만, 값은 집 돈에서 (쇠 곡괭이로는 석탄을 못 캐서 막히지 않게)
+  const moneyBeforeCaravan = home.money;
+  home.goods.oreCoal = 10;
+  home.money = 1000;
+  assert.equal(caravanRestockCoal(), CARAVAN_COAL_TARGET - 10);
+  assert.deepEqual([home.goods.oreCoal, home.money], [CARAVAN_COAL_TARGET, 1000 - (CARAVAN_COAL_TARGET - 10) * ORE_PRICES.oreCoal]);
+  assert.equal(caravanRestockCoal(), 0, '곳간이 차 있으면 사지 않는다');
+  home.goods.oreCoal = 0;
+  home.money = ORE_PRICES.oreCoal * 2 + 1;
+  assert.equal(caravanRestockCoal(), 2, '돈이 모자라면 치를 수 있는 만큼만 산다');
+  assert.deepEqual([home.goods.oreCoal, home.money], [2, 1]);
+  home.money = moneyBeforeCaravan;
+  home.goods.oreCoal = 50;
 
   // 구리 주괴 5개·200닢 → 구리, 철 주괴 5개·700닢 → 철. 하나라도 모자라면 까닭을 말하고 막는다
   assert.deepEqual([nextTier(0), nextTier(1), nextTier(2), nextTier(3)], [1, 3, 3, null], '청동은 건너뛰고, 옛 청동 연장은 철로 간다');

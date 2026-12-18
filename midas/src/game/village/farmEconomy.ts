@@ -10,6 +10,7 @@ import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import { P } from '../player/player';
 import { CAN_CAPACITY, sickleCropCell, sowCropCell, tillSoilCell, waterSoilCell } from '../rules/farming';
+import { ORE_PRICES } from '../rules/gathering';
 import { lostParts } from '../units/body';
 import { family } from '../units/people';
 import { withdrawnToday } from '../units/coping';
@@ -35,6 +36,30 @@ export const ARTISAN_START_STOCK = {
   의원: { herbHenbane: 360 },
   재봉사: { fiberLinen: 240 },
 } as const;
+
+/** 상단이 올 때 대장간 곳간 석탄을 이만큼까지 채운다. 대장장이가 하루 최대 3개 쓰므로 스무 날 몫이다 */
+export const CARAVAN_COAL_TARGET = 60;
+
+/**
+ * 무역주 상단이 대장간에 석탄을 대 준다 (village/visitors.ts caravan).
+ * 쇠 곡괭이로는 석탄을 못 캐므로(rules/gathering.ts coal minTier), 대장간 곳간이 바닥나면 용광로·주괴·연장 강화가 막힌다.
+ * 곳간을 CARAVAN_COAL_TARGET까지 채우되, 대장장이 집이 마을 사람에게 사 주는 값(ORE_PRICES)으로 치를 수 있는 만큼만 산다.
+ * 난수를 쓰지 않는다. 산 개수를 돌려준다
+ */
+export function caravanRestockCoal(): number {
+  const smith = G.npcs.find((n) => n.job === '대장장이');
+  if (!smith) return 0;
+  const sh = smith.home;
+  ensureHouseFields(sh);
+  const price = ORE_PRICES.oreCoal;
+  const want = Math.max(0, CARAVAN_COAL_TARGET - (sh.goods!.oreCoal ?? 0));
+  const n = Math.min(want, Math.floor(Math.max(0, sh.money) / price));
+  if (n <= 0) return 0;
+  addStock(sh.goods!, 'oreCoal', n);
+  sh.money -= n * price;
+  addHouseLog(sh, `상단에게서 석탄 ${n}개 (-${n * price}닢)`);
+  return n;
+}
 
 export type FarmAct = 'harvest' | 'water' | 'clearDead' | 'sow' | 'till';
 
