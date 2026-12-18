@@ -3,10 +3,10 @@ import { duelBackdrop } from '../src/game/combat/duelBackdrop';
 import { twistedArtKey } from '../src/game/battle/twistedArt';
 import { createHash } from 'node:crypto';
 import { measureChains, summarizeChains } from './sim-chains.mjs';
-import { canDo as foeCanDo, kingTell as battleTell, lineOf as battleLine, foeDist as battleFoeDist, frontOf as battleFront, rankOf as battleRank, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
+import { canDo as foeCanDo, foeLastResult, foeMoveCatalog, foePartMoves, formatFoeResultLines, kingTell as battleTell, lineOf as battleLine, foeDist as battleFoeDist, frontOf as battleFront, rankOf as battleRank, setTarget as battleTarget, standingFoes as battleStanding } from '../src/game/battle/engine';
 import { ARM, ARM_SKILLS, PARTY_HP, act as battleAct, actor as battleActor, distOf as battleDistOf, drainEvents as drainBattleEvents, favoredBonus, heroActions as battleActions, hitChance as battleHit, FOES, HERO_SKILLS, KING_MOVES, newBattle, PART_KEYS as BATTLE_PARTS, TIERS as BATTLE_TIERS } from '../src/game/battle/engine';
 import { twistedFoe } from '../src/game/battle/foes';
-import { breakerPolicy, calmPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
+import { breakerPolicy, calmPolicy, infoPolicy, playOut as battlePlayOut, randomPolicy as battleRandom, tellPolicy, winRates } from '../src/game/battle/autoplay';
 import { CAST, castById, castFor, poseIds } from '../src/game/battle/cast';
 import { castAttackUrl, castHitUrl, castUrl } from '../src/game/battle/castArt';
 import { battleEndCopy, castFoeArt } from '../src/game/battle/view';
@@ -16348,6 +16348,66 @@ console.log('TEST SUITE PASSED:', {
     P.y = savedP.y;
     P.gone = savedP.gone;
     G.mins = savedMins;
+  }
+}
+
+// ───────── 대치 전투 1차: 결과 창 · 적 정보판 기술 목록 · 노리는 칸(slots) · infoPolicy ─────────
+{
+  // 1) 적 행동 전에는 다음 기술이 화면 데이터(foeLastResult)에 드러나지 않는다
+  const b0 = newBattle({ seed: 30, foe: 'forestKing', dist: 0, ally: 'youth' });
+  b0.pack[0].lastResult = undefined;
+  b0.lastFoeSlot = undefined;
+  assert.equal(foeLastResult(b0), null, '적이 아직 행동하지 않았으면 결과 창 데이터가 비어 있다');
+  assert.equal(foeLastResult(b0, 0), null, '특정 적 칸의 결과도 행동 전에는 비어 있다');
+
+  // 2) 적 행동 뒤 결과 창 내용이 기술 이름·쓴 부위·맞은 칸·맞은 부위로 채워진다
+  b0.order = ['hero', 'king'];
+  b0.king.intent = 'sweep';
+  battleAct(b0, 'guard');
+  const rSweep = foeLastResult(b0);
+  assert.ok(rSweep, '적 행동 뒤 결과가 기록된다');
+  assert.equal(rSweep!.move, 'sweep');
+  assert.equal(rSweep!.moveName, '휩쓸기');
+  assert.equal(rSweep!.uses, '왼팔');
+  // 3) 여럿을 친 기술(휩쓸기: 1·2번 칸)은 맞은 사람마다 줄이 생긴다
+  assert.equal(rSweep!.hits.length, 2, '동료가 있을 때 휩쓸기는 1·2번 칸 두 명을 모두 기록한다');
+  assert.deepEqual(rSweep!.hits.map((h) => h.slot), [1, 2], '맞은 칸 번호가 1·2번으로 기록된다');
+  const lines = formatFoeResultLines(rSweep!);
+  assert.equal(lines.length, 2, '여럿을 친 기술은 맞은 사람마다 한 줄씩 만든다');
+  assert.ok(lines[0].includes('휩쓸기') && lines[0].includes('왼팔') && lines[0].includes('1번 칸'), `결과 줄 형식 확인: ${lines[0]}`);
+  assert.ok(lines[1].includes('2번 칸'), `둘째 줄 2번 칸 확인: ${lines[1]}`);
+
+  // 4) 정보판 기술 목록과 부위별 기술이 부서진 부위에 맞게 바뀐다
+  const catBefore = foeMoveCatalog(b0, 0);
+  assert.ok(catBefore.some((m) => m.id === 'sweep' && m.usable), '왼팔이 성하면 휩쓸기가 사용 가능');
+  assert.ok(catBefore.some((m) => m.id === 'thrash' && m.crowd), '무리 대응 기술은 crowd 표시가 있다');
+  assert.ok(foePartMoves(b0, 0, 'larm').includes('휩쓸기'), '왼팔 부위 줄에 휩쓸기가 붙는다');
+  b0.king.parts.larm.hp = 0;
+  const catAfter = foeMoveCatalog(b0, 0);
+  assert.equal(catAfter.find((m) => m.id === 'sweep')?.usable, false, '왼팔이 부서지면 휩쓸기가 사용 불가로 바뀐다');
+  assert.equal(catAfter.find((m) => m.id === 'thrash')?.usable, false, '왼팔이 부서지면 마구 휘두르기도 사용 불가로 바뀐다');
+  assert.equal(catAfter.find((m) => m.id === 'smash')?.usable, true, '오른팔 기술 내려찍기는 여전히 사용 가능');
+
+  // 5) slots 데이터가 실제 맞은 칸과 어긋나지 않는다 (여러 적·여러 시드, 동료 3명 편성)
+  for (const foeId of ['forestKing', 'bear', 'bandit', 'wandBandit', 'dog', 'kraken'] as const) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const b = newBattle({
+        seed, foe: foeId, fighter: 'protagonist', stamina: 70,
+        ally: 'youth', more: [{ ally: 'farmer' }, { ally: 'scout' }],
+      });
+      for (let step = 0; step < 30 && !b.over; step++) {
+        const [id, part] = battleActor(b) === 'hero' ? infoPolicy(b, () => 0.5) : ['guard' as const, 'torso' as const];
+        battleAct(b, id, part);
+        const r = foeLastResult(b);
+        if (r && r.hits.length) {
+          const allowed = KING_MOVES[r.move].slots;
+          assert.ok(allowed && allowed.length > 0, `${foeId}/${r.move}: 타격 기술에 slots가 정의되어 있어야 함`);
+          for (const hit of r.hits) {
+            assert.ok(allowed!.includes(hit.slot), `${foeId}/${r.move} 시드 ${seed}: 맞은 칸 ${hit.slot}이 slots(${allowed!.join(',')}) 안에 있어야 함`);
+          }
+        }
+      }
+    }
   }
 }
 

@@ -37,7 +37,10 @@ import {
   heroActions,
   hitChance,
   isHeroTurn,
-  kingTell,
+  foeLastResult,
+  foeMoveCatalog,
+  foePartMoves,
+  formatFoeResultLines,
   newBattle,
   setTarget,
   foeRank,
@@ -45,6 +48,7 @@ import {
   type Battle,
   type BattleEvent,
   type BattleOptions,
+  type FoeActionResult,
   type HeroActId,
   type MenuGroup,
   type Outcome,
@@ -688,6 +692,13 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
   let disp: { hero: Record<PartKey, Part>; mates: Partial<Record<Who, Record<PartKey, Part>>>; kings: Record<PartKey, Part>[]; stress: Record<Who, number> } | null = null;
   /** 연출 중 움직이는 적 칸 */
   let actingSlot = 0;
+  /** 화면에 확정된 적별 마지막 결과 (연출이 끝나기 전에는 엔진의 lastResult를 미리 보여 주지 않는다) */
+  const shownResults: (FoeActionResult | null)[] = [];
+  let shownLastSlot: number | null = null;
+  /** 지금 행동 연출 중인 적 칸 (연출이 끝나면 결과를 확정해 결과 창에 띄운다) */
+  let pendingKingSlot: number | null = null;
+  /** 무리에서 눌러 고른 적 칸 (결과 창에서 그 적의 마지막 결과를 보여 준다. 적이 새로 행동하면 null) */
+  let pickedResultSlot: number | null = null;
   /** 주인공·동료가 친 적 칸 (움찔하는 그림) */
   let braceSlot = 0;
 
@@ -746,6 +757,10 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
 
   function start(newSeed: number) {
     delete heroFig.dataset.hardenArm;
+    shownResults.length = 0;
+    shownLastSlot = null;
+    pendingKingSlot = null;
+    pickedResultSlot = null;
     seed = newSeed;
     const arenaPack = opts.pack?.map((id) => {
       const c = castById(id);
@@ -894,12 +909,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const s = selInfo();
     kingFigs.forEach((fig, i) => {
       const { king: k, foe: f } = b.pack[i];
-      // 무리면 발밑에 다음 행동 이름을 단다 (위 예고판은 노리는 적만 보여 준다)
-      const tell = isPack() && !b.pack[i].out ? kingTell(b, i) : null;
+      // 무리 발밑: 다음 행동은 미리 드러내지 않고, 연출이 끝난 마지막 행동 이름만 짧게 보여 준다
+      const last = isPack() && !b.pack[i].out ? shownResults[i] : null;
       fig.querySelector('.bt-plate')!.innerHTML = `
       <div class="bt-badges">${badges(kingStatus(i))}</div>${bar(sumHp(kingParts(i)), 'hp')}
       ${f.hungry ? `<span class="bt-hunger"><i style="width:${Math.min(100, k.hunger)}%"></i></span>` : ''}
-      ${isPack() && !b.pack[i].out ? `<small class="bt-next">${tell ? `${esc(tell.name)} <i class="bt-tier t-${tell.tier}">${TIER_SHORT[tell.tier]}</i>` : '???'}</small>` : ''}`;
+      ${last ? `<small class="bt-next">${esc(last.moveName)} <i class="bt-tier t-${last.tier}">${TIER_SHORT[last.tier]}</i></small>` : ''}`;
       fig.classList.toggle('active', acting === 'king' && actingSlot === i);
       fig.classList.toggle('targeted', mine() && b.target === i && !!s?.aim && s.ok);
       fig.classList.toggle('picked', isPack() && b.target === i && !b.over);
@@ -969,10 +984,17 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     markMemberInfo();
   }
 
+  const formatSlots = (slots?: readonly number[]) => {
+    if (!slots?.length) return '';
+    return slots.length === 1 ? `${slots[0]}번 칸` : `${slots[0]}~${slots[slots.length - 1]}번 칸`;
+  };
+
   function renderFoe() {
     const { king: k, foe } = b.pack[b.target];
     const s = selInfo();
     const all = sumHp(kingParts());
+    const moves = foeMoveCatalog(b, b.target);
+    const openAttr = typeof window !== 'undefined' && window.innerHeight <= 560 ? '' : 'open';
     q('.bt-foe').innerHTML = `
       <div class="bt-who">
         ${foePortrait()}
@@ -986,29 +1008,61 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       <div class="bt-parts aim">${PART_KEYS.map((key) => {
         const p = kingParts()[key];
         const hit = s?.aim && s.ok ? `<u>${hitChance(b, s.id, key)}%</u>` : '<u></u>';
+        const pm = foePartMoves(b, b.target, key);
         return `<button type="button" class="bt-part ${p.hp <= 0 ? 'broken' : ''} ${aim === key ? 'aimed' : ''}" data-part="${key}">
-          <span>${p.name}</span>${bar(p)}<b>${partHealth(p)}</b><small>갑옷 ${p.armor}</small>${hit}</button>`;
+          <span>${p.name}</span>${bar(p)}<b>${partHealth(p)}</b><small>갑옷 ${p.armor}</small>${hit}${pm.length ? `<em class="bt-part-moves">— ${esc(pm.join('·'))}</em>` : ''}</button>`;
       }).join('')}</div>
+      <details class="bt-foe-moves" ${openAttr}>
+        <summary>[임시] 가진 기술 (${moves.length})</summary>
+        <ul>${moves.map((m) => {
+          const meta = [
+            m.usesText ? `쓰는 곳 ${m.usesText}` : '',
+            m.ranges.length ? m.ranges.map((d) => DIST_NAME[d]).join('·') : '',
+            formatSlots(m.slots),
+            m.aimsText ? `노리는 곳 ${m.aimsText}` : '',
+            m.crowd ? '[임시] 우리 편 3명+' : '',
+          ].filter(Boolean).join(' · ');
+          return `<li class="bt-foe-move ${m.usable ? '' : 'off'}"><b>${esc(m.name)}</b> <i class="bt-tier t-${m.tier}">${TIER_SHORT[m.tier]}</i> <small>${esc(meta)}</small></li>`;
+        }).join('')}</ul>
+      </details>
       <div class="bt-chips">${chips(kingStatus())}</div>
       ${isPack() ? '<p class="bt-pick-hint">다른 적을 누르면 노릴 적을 바꾼다</p>' : ''}`;
   }
 
-  function renderIntent() {
+  function renderResult() {
     const el = q('.bt-intent');
     if (b.over) {
       el.innerHTML = '';
       return;
     }
-    const t = kingTell(b, b.target);
-    const foe = b.pack[b.target].foe;
-    el.className = `bt-intent ${t ? '' : 'hidden'}`;
-    el.innerHTML = t
-      ? `<small>${esc(foe.name)} · 다음</small><b>${esc(t.name)} <i class="bt-tier t-${t.tier}">${TIER_SHORT[t.tier]}</i></b><span>${esc(t.tell)}</span>${
-        t.uses || t.aims
-          ? `<em class="bt-links">${t.uses ? `쓰는 곳 ${esc(t.uses)}` : ''}${t.uses && t.aims ? ' · ' : ''}${t.aims ? `노리는 곳 ${esc(t.aims)}` : ''}</em>`
-          : ''
-      }`
-      : `<small>${esc(foe.name)} · 다음</small><b>???</b><span>움직임이 읽히지 않는다</span>`;
+    const slot = pickedResultSlot ?? shownLastSlot;
+    const r = slot !== null ? shownResults[slot] ?? null : null;
+    const labelFoe = pickedResultSlot !== null ? b.pack[pickedResultSlot]?.foe.name : r?.foeName ?? b.pack[b.target].foe.name;
+    el.className = `bt-intent bt-result ${r ? '' : 'empty'}`;
+    if (!r) {
+      el.innerHTML = `<small>${esc(labelFoe)} · [임시] 결과</small><span>[임시] 아직 움직이지 않았다</span>`;
+      return;
+    }
+    const lines = formatFoeResultLines(r);
+    el.innerHTML = `<small>${esc(r.foeName)} · [임시] 방금 한 행동</small><b>${esc(r.moveName)} <i class="bt-tier t-${r.tier}">${TIER_SHORT[r.tier]}</i></b>${lines
+      .map((line) => `<span class="bt-res-line">${esc(line)}</span>`)
+      .join('')}`;
+  }
+
+  /** 연출이 끝난 적 행동의 결과를 화면 스냅샷에 확정하고 결과 창·발밑을 갱신한다 */
+  function revealPendingResult(force = false, remaining: readonly BattleEvent[] = []) {
+    if (pendingKingSlot === null) return;
+    const slot = pendingKingSlot;
+    // 같은 적이 이번 배치에서 한 번 더 행동할 예정이면(2회 행동) 그 연출이 끝날 때까지 최종 lastResult 노출을 미룬다
+    if (!force && remaining.some((ev) => ev.t === 'act' && ev.who === 'king' && slotIn(ev) === slot)) return;
+    pendingKingSlot = null;
+    const r = foeLastResult(b, slot);
+    if (!r) return;
+    shownResults[slot] = r;
+    shownLastSlot = slot;
+    pickedResultSlot = null;
+    renderResult();
+    renderPlates();
   }
 
   function renderDist() {
@@ -1095,7 +1149,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     renderTop();
     renderMe();
     renderFoe();
-    renderIntent();
+    renderResult();
     renderDist();
     renderMenu();
     renderPlates();
@@ -1160,27 +1214,32 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     figOf(who, slot).classList.remove('striking');
   }
 
-  async function playOne(e: BattleEvent) {
+  async function playOne(e: BattleEvent, remaining: readonly BattleEvent[]) {
     switch (e.t) {
       case 'round':
         await endStrike();
+        revealPendingResult(false, remaining);
         renderTop();
         // 라운드 바뀔 때 가운데 팝업은 띄우지 않는다 (위 .bt-round 숫자만 바뀐다, 2026-12-17 사용자 요청)
         await wait(250);
         break;
       case 'turn':
         await endStrike();
+        revealPendingResult(false, remaining);
         acting = e.who;
         if (e.who === 'king') actingSlot = slotIn(e);
         renderTop();
-        renderIntent();
         renderPlates();
         break;
       case 'act':
         await endStrike();
+        revealPendingResult(false, remaining);
         q('.bt-line').textContent = e.text;
         // 기술 이름 띠(.bt-banner)는 띄우지 않는다. 위 한 줄(.bt-line)에 무엇을 했는지 나온다 (2026-12-17 사용자 요청)
-        if (e.who === 'king') actingSlot = slotIn(e);
+        if (e.who === 'king') {
+          actingSlot = slotIn(e);
+          pendingKingSlot = actingSlot;
+        }
         if (e.strike) {
           striker = e.who;
           strikerSlot = actingSlot;
@@ -1313,6 +1372,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
         break;
       case 'end':
         await endStrike();
+        revealPendingResult(true);
         q('.bt-line').textContent = e.text;
         await wait(700);
         showEnd(e.outcome, e.text);
@@ -1324,8 +1384,9 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     busy = true;
     renderMenu();
     renderPlates();
-    for (const e of events) await playOne(e);
+    for (let i = 0; i < events.length; i++) await playOne(events[i], events.slice(i + 1));
     await endStrike();
+    revealPendingResult(true);
     disp = null;
     acting = null;
     shownArm = null;
@@ -1414,9 +1475,12 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     }
     if (fig?.dataset.pick !== undefined) {
       const slot = Number(fig.dataset.pick);
-      if (mine() && !b.pack[slot].out && slot !== b.target) {
-        setTarget(b, slot);
-        pickDefault();
+      if (!b.pack[slot].out) {
+        pickedResultSlot = slot;
+        if (mine() && slot !== b.target) {
+          setTarget(b, slot);
+          pickDefault();
+        }
         renderAll();
       }
       return;

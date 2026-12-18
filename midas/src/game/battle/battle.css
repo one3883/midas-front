@@ -488,6 +488,21 @@
 .bt-fig.bt-relic-flash .bt-body img { filter: drop-shadow(0 0 1.8cqh #fff1ac); }
 .bt-limbs { display: flex; flex-wrap: wrap; gap: .15cqh .5cqw; color: var(--dim); }
 .bt-limbs small { font-size: 1.2cqh; line-height: 1.1; }
+/* 결과 창·적 정보판 기술 목록 (2026-12-18 예고 창 → 결과 창) */
+.bt-intent.bt-result { max-width: 38cqw; }
+.bt-intent .bt-res-line { display: block; font-size: 1.65cqh; line-height: 1.3; color: var(--paper); }
+.bt-foe { overflow-y: auto; }
+.bt-part-moves { grid-column: 1 / -1; font-style: normal; font-size: 1.35cqh; color: var(--dim); text-align: left; white-space: normal; line-height: 1.2; }
+.bt-part.broken .bt-part-moves { text-decoration: line-through; opacity: .55; }
+.bt-foe-moves { margin-top: .6cqh; border-top: 1px solid #ffffff14; padding-top: .4cqh; }
+.bt-foe-moves summary { cursor: pointer; font-size: 1.5cqh; color: var(--gold); list-style: none; }
+.bt-foe-moves summary::-webkit-details-marker { display: none; }
+.bt-foe-moves ul { list-style: none; margin: .35cqh 0 0; padding: 0; display: flex; flex-direction: column; gap: .25cqh; }
+.bt-foe-move { font-size: 1.4cqh; line-height: 1.25; color: var(--paper); }
+.bt-foe-move b { font-weight: 700; color: var(--gold-hi); }
+.bt-foe-move .bt-tier { font-size: 1.1cqh; vertical-align: middle; }
+.bt-foe-move small { color: var(--dim); font-size: 1.3cqh; }
+.bt-foe-move.off { opacity: .45; text-decoration: line-through; }
 .bt-hero[data-harden-arm] .bt-body::before {
   content: ''; position: absolute; z-index: 1; pointer-events: none;
   top: 47%; left: var(--bt-harden-x, 70%); translate: -50% -50%;
@@ -515,6 +530,10 @@
   .bt-intent b { font-size: max(2.6cqh, 14px); }
   .bt-intent span { font-size: max(1.8cqh, 11px); }
   .bt-intent .bt-links { font-size: max(1.6cqh, 10px); }
+  .bt-intent .bt-res-line { font-size: max(1.6cqh, 10px); }
+  .bt-part-moves { font-size: max(1.3cqh, 9px); }
+  .bt-foe-moves summary { font-size: max(1.5cqh, 10px); }
+  .bt-foe-move, .bt-foe-move small { font-size: max(1.35cqh, 9px); }
   .bt-intent b .bt-tier { font-size: max(1.4cqh, 9px); }
   .bt-line { font-size: max(2cqh, 12px); }
   /* 장면이 낮아 칸 번호가 발밑 판과 겹친다. 칸 번호는 숨기고(칸 고리와 거리 표시로 본다), 거리는 주인공과 적 사이 빈 땅 위로 올린다 */

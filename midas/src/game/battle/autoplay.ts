@@ -5,7 +5,7 @@
 // - 달래기: 예고를 읽으며 막고 버티다가, 지치면 먹이를 던진다
 // - 부위 부수기: 예고 읽기에 더해, 나무 관(이끼 덮기 회복)을 먼저 꺾은 뒤 몸통을 친다
 // - 부위표 읽기(linkPolicy): 예고 읽기에 더해, 예고된 기술을 막는 적 부위를 친다 (foes.ts needs)
-import { ARM, KING_MOVES, act, actor, heroActions, isHeroTurn, memberOf, newBattle, type Battle, type Who, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
+import { ARM, KING_MOVES, act, actor, foeMoveCatalog, heroActions, isHeroTurn, memberOf, newBattle, type Battle, type Who, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
 import { FIGHTER_PROFILES } from './fighters';
 
 export type Policy = (b: Battle, coin: () => number) => [HeroActId, PartKey];
@@ -101,6 +101,26 @@ export const linkPolicy: Policy = (b) => {
   const target: PartKey = need.find((p) => k.parts[p].hp > 0) ?? (k.parts.head.hp > 0 ? 'head' : 'torso');
   const pre = readTells(b);
   return [pre ?? fighterAttack(b), target];
+};
+
+/**
+ * 예고 없이 플레이어가 볼 수 있는 정보(적 정보판 기술 목록·지난 결과·부위 체력·거리)만 읽는 정책.
+ * k.intent / k.intentHidden은 절대 읽지 않는다.
+ * 위험한 기술(자르기·무리 기술·강타)의 쓰는 부위를 먼저 부수고, 붙어서 체력이 낮으면 가끔 막는다.
+ */
+export const infoPolicy: Policy = (b) => {
+  const h = b.hero;
+  const k = b.king;
+  if (h.stress >= 70 && can(b, 'breathe')) return ['breathe', 'torso'];
+  if ((h.atDoor || h.parts.torso.hp <= 8) && can(b, 'bandage')) return ['bandage', 'torso'];
+  const catalog = foeMoveCatalog(b, b.target);
+  const danger = catalog.find((m) => m.usable && (m.id === 'sever' || m.crowd || m.tier === 'heavy') && m.uses.some((p) => p !== 'torso' && k.parts[p].hp > 0));
+  const target: PartKey = danger?.uses.find((p) => p !== 'torso' && k.parts[p].hp > 0) ?? 'torso';
+  const hasCloseHeavy = catalog.some((m) => m.usable && m.ranges.includes(0) && (m.id === 'sever' || m.tier === 'heavy'));
+  if (b.dist === 0 && hasCloseHeavy && !k.stuck && k.tired === 0 && !h.guard && (h.atDoor || h.parts.torso.hp <= 12) && b.round % 2 === 1 && can(b, 'guard')) {
+    return ['guard', target];
+  }
+  return [fighterAttack(b), target];
 };
 
 /**
