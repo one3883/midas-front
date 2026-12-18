@@ -549,8 +549,9 @@ export interface Player {
   envAcc: number;
   squatLog: number;
   inv: { id: string; n: number }[];
-  hand: number; // 손에 든 칸: 0~3 도구(inv), 4~7 유물 칸(bar)
-  bar: (string | null)[]; // 유물 칸 4개에 끼운 유물 (player/relics.ts)
+  hand: number; // 손에 든 칸: 아이템 줄 0~7 (inv[0..7]. 물건이나 끼운 유물 표시, player/inventory.ts)
+  bar?: (string | null)[]; // 옛 저장만: 아이템 줄이 8칸이 되기 전 따로 둔 유물 칸 4개. 불러올 때 아이템 줄 5~8칸으로 옮기고 지운다 (save.ts)
+  invLayout?: number; // 소지품 배치 판 (player/inventory.ts INV_LAYOUT). 없으면 도구 4칸 + 가방인 옛 배치
   // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
   // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
   arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number; potion?: boolean; bites?: number; cookies?: number } | null; // potion: 사람 마음을 키우는 약을 먹었다(8장), bites: 허기로 살을 갉은 횟수 (prologue/ch6.ts armDay), cookies: 먹인 구운 과자 수 (prologue/cookie.ts)

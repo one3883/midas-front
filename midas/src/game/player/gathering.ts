@@ -6,7 +6,7 @@
 import { CB } from '../combat/combat';
 import { G } from '../core/state';
 import { J } from '../core/korean';
-import type { Npc, Player } from '../core/types';
+import type { Building, Npc, Player } from '../core/types';
 import { W } from '../map/map';
 import { farmAction } from '../render/farmAction';
 import { farmTarget } from '../rules/farming';
@@ -18,25 +18,38 @@ import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { step } from '../world';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
-import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, removeItem } from './inventory';
+import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, holding, removeItem } from './inventory';
 import { armWorkExtra, armWorkMul } from './limbLoss';
 
 const TOOL_NAME: Record<GatherTool, string> = { axe: '도끼', pickaxe: '곡괭이' };
 
-/** 도구를 npc에게 산다. 값은 그 사람 집 돈이 된다 */
-export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolean; msg: string } {
+/** 도구를 살 수 없는 까닭을 돌려준다. 살 수 있으면 null */
+export function toolBuyReason(actor: Player, tool: GatherTool): string | null {
   const cost = TOOL_COST[tool];
-  if (countItem(actor.inv, tool) > 0) return { ok: false, msg: `${TOOL_NAME[tool]}는 이미 있다.` };
-  if (actor.toolUpgrade?.tool === tool) return { ok: false, msg: `${TOOL_NAME[tool]}는 대장장이에게 맡겨 두었다.` };
-  if (G.money < cost) return { ok: false, msg: `돈이 모자란다. ${TOOL_NAME[tool]}는 ${cost}닢이다.` };
-  if (!hasRoom(actor.inv, tool)) return { ok: false, msg: BAG_FULL_MSG };
+  if (countItem(actor.inv, tool) > 0) return `${TOOL_NAME[tool]}는 이미 있다.`;
+  if (actor.toolUpgrade?.tool === tool) return `${TOOL_NAME[tool]}는 대장장이에게 맡겨 두었다.`;
+  if (G.money < cost) return `돈이 모자란다. ${TOOL_NAME[tool]}는 ${cost}닢이다.`;
+  if (!hasRoom(actor.inv, tool)) return BAG_FULL_MSG;
+  return null;
+}
+
+/** 도구를 사고 값을 지정한 집(장인 집 또는 잡화점) 돈으로 넘긴다 */
+export function buyToolFromHouse(actor: Player, house: Building, tool: GatherTool): { ok: boolean; msg: string } {
+  const reason = toolBuyReason(actor, tool);
+  if (reason) return { ok: false, msg: reason };
+  const cost = TOOL_COST[tool];
   G.money -= cost;
-  ensureHouseFields(npc.home);
-  npc.home.money += cost;
-  npc.home.dailyEarned = (npc.home.dailyEarned ?? 0) + cost;
+  ensureHouseFields(house);
+  house.money += cost;
+  house.dailyEarned = (house.dailyEarned ?? 0) + cost;
   addItem(actor.inv, tool, 1);
   const what = tool === 'axe' ? '나무 밑동' : '광맥';
   return { ok: true, msg: `${cost}닢을 치르고 ${TOOL_NAME[tool]}를 받았다. ${what}을 바라보고 [E]를 누르면 친다.` };
+}
+
+/** 도구를 npc에게 산다. 값은 그 사람 집 돈이 된다 */
+export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolean; msg: string } {
+  return buyToolFromHouse(actor, npc.home, tool);
 }
 
 /** 목수에게 도끼를 산다 */
@@ -134,7 +147,7 @@ export function gatherLabelAhead(actor: Player): string {
   if (!t || isDepleted(t.key)) return '';
   const tool = GATHER_INFO[t.kind].tool;
   if (tool === 'hand') return herbsWithered() && t.kind !== 'grass' ? '' : handPickLabel(t.kind);
-  if (countItem(actor.inv, tool) < 1) return '';
+  if (!holding(actor, tool)) return ''; // 도끼·곡괭이를 손에 들었을 때만
   return tool === 'axe' ? '나무 베기' : t.kind === 'boulder' ? '바위 깨기' : '광석 캐기';
 }
 

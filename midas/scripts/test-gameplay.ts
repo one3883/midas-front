@@ -33,7 +33,7 @@ import { G, glowers } from '../src/game/core/state';
 import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
 import { P, PROLOGUE_NAME } from '../src/game/player/player';
-import { addItem, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, ITEM_NAMES, moveSlot, removeItem, slotEmpty } from '../src/game/player/inventory';
+import { addItem, BAG_FIRST, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, HOTBAR_SLOTS, ITEM_NAMES, moveSlot, padHotbar, putRelicInSlot, relicMark, relicOfSlot, removeItem, slotEmpty } from '../src/game/player/inventory';
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
@@ -73,7 +73,7 @@ import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '.
 import { HOME_REACH, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, moatCells } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { artisanShortages, buyAxe, buyTool, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
+import { artisanShortages, buyAxe, buyTool, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, EARLY_ALLY_END_YEAR, checkEnd, claimKills, combatSides, doAttack, earlyAllyOnly, endCombat, hit, isClassmateAlly, isEarlyAlly, startCombat } from '../src/game/combat/combat';
@@ -109,12 +109,12 @@ import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade'
 import { attachBanditLife } from '../src/game/village/lifeStories';
 import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '../src/game/ui/sfx';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
-import { equipRelic, RELIC_FIRST } from '../src/game/player/relics';
+import { equipRelic, equipped, heldRelic, placeRelicQuietly } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
 import { coverSecretWithAid, createSecret, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, maybeLeakSecretAtTavern, reportSecretToCaptain, secretForHouse, stepSecretsNight } from '../src/game/village/secrets';
 import { finishWoundedEscort, maybeMorningRoadVisitor, openRoadVisitorMenu, resolveTwistedFeedArrival, spawnRoadVisitor, stepNightWitness, stepRoadsideWorldEffects, tryDiscoverRoadTrace } from '../src/game/village/roadside';
 import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepRoadGuardProximity } from '../src/game/combat/encounters';
-import { storeOpen, closeStore, executeEntryTrade, storeSnapshot } from '../src/game/ui/storePanel';
+import { storeOpen, closeStore, executeEntryTrade, openStore, openWholesaleStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
@@ -147,7 +147,7 @@ import { storyOf, storyTell, storyTitle, villageStories } from '../src/game/vill
 import { chronicleById } from '../src/game/village/chronicleStore';
 import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
-import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
+import { FOLLOW_SLACK, finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
 import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
@@ -156,7 +156,7 @@ import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE }
 import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
-import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, startChapter6 } from '../src/game/prologue/ch6';
+import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
 import { canInvite, MATE_BOND, mateNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
@@ -1249,7 +1249,7 @@ assert.ok(cB.speech, '대신 지친 모습에 한마디');
 {
   const savedInv = P.inv.map((s) => ({ ...s }));
   P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
-  for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'bread', 'stew'].includes(id)).slice(0, BAG_SLOTS)) addItem(P.inv, id, 1);
+  for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'bread', 'stew'].includes(id)).slice(0, BAG_SLOTS + HOTBAR_SLOTS - 4)) addItem(P.inv, id, 1); // 가방 20칸 + 아이템 줄 빈 칸 4개까지 채운다
   careReady(cB, 35);
   cB.home.goods = { bread: 3 };
   G.careGives = 0;
@@ -2413,6 +2413,18 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(G.money, 100 - AXE_COST, '도끼 값만큼 돈이 줄어야 함');
   assert.equal(carp.home.money, carpMoney0 + AXE_COST, '도끼 값은 목수 집으로 가야 함');
   assert.equal(buyAxe(P, carp).ok, false, '도끼는 하나만 산다');
+  // 도끼를 가졌어도 아이템 줄에서 골라 손에 들어야 벤다 (산 도끼는 가방으로 들어간다)
+  assert.ok(P.inv.findIndex((s) => s.id === 'axe') >= BAG_FIRST, '산 도끼는 가방에 들어가야 함');
+  P.hand = 0;
+  const unheldStamina = P.stamina;
+  const unheld = applyGather(P, cell);
+  assert.equal(unheld.status, 'failed', '도끼를 손에 들지 않으면 나무를 못 베야 함');
+  assert.ok(unheld.status === 'failed' && unheld.message.startsWith('[임시]'), '손에 들라는 안내가 나와야 함');
+  assert.equal(P.stamina, unheldStamina, '도끼를 안 들고 찍으면 기력을 쓰지 않아야 함');
+  assert.equal(gatherLabelAhead(P), '', '도끼를 안 들었으면 나무 베기 버튼이 없어야 함');
+  holdTool('axe');
+  assert.ok(P.hand < HOTBAR_SLOTS && P.inv[P.hand].id === 'axe', '도끼를 아이템 줄로 옮겨 손에 들 수 있어야 함');
+  assert.equal(gatherLabelAhead(P), '나무 베기', '도끼를 들면 나무 베기 버튼이 나와야 함');
   const info = GATHER_INFO[tree.kind];
   const stamina0 = P.stamina;
   assert.equal(applyGather(P, cell, true).status, 'done', '확인만 하는 도끼질은 할 수 있다고 답해야 함');
@@ -2428,9 +2440,13 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(isDepleted(cell), true, '벤 자리에는 그루터기가 남아야 함');
   assert.equal(applyGather(P, cell).status, 'failed', '그루터기는 다시 벨 수 없어야 함');
   assert.equal(tile[cell], TREE, '그루터기도 지나갈 수 없어야 함');
+  const legacyCell = I(1, 1);
+  G.depleted[legacyCell] = dayOf();
   saveGame();
   loadGame();
   assert.equal(isDepleted(cell), true, '불러오기 뒤에도 그루터기가 남아야 함');
+  assert.equal(G.depleted[legacyCell], dayOf(), '옛 G.depleted 키가 남아 있어도 오류 없이 불러와야 함');
+  delete G.depleted[legacyCell];
   G.mins += (info.regrow - 1) * 1440;
   regrowGathered();
   assert.equal(isDepleted(cell), true, '다시 자랄 날이 오기 전엔 그루터기여야 함');
@@ -2471,6 +2487,21 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
     assert.equal(isDepleted(big.key), true, `${kind} 그루터기가 남아야 함`);
     assert.equal(pass(...([spot!.cell % W, Math.floor(spot!.cell / W)] as [number, number])), false, '큰 나무 그루터기도 지나갈 수 없어야 함');
   }
+  // 남서 큰 단풍나무(1배): 모든 maple이 24×28 또는 24×36이고 밑동(base)과 인접한 지나가는 칸이 있어 모두 벨 수 있어야 함
+  const allMaples = BIG_TREES.filter((t) => t.kind === 'maple');
+  assert.ok(allMaples.length > 0, '남서 큰 단풍나무가 있어야 함');
+  for (const m of allMaples) {
+    assert.ok((m.w === 24 && m.h === 28) || (m.w === 24 && m.h === 36), `단풍나무 #${m.id} 그림 크기 ${m.w}×${m.h}는 24×28 또는 24×36이어야 함`);
+    assert.ok(m.base, `단풍나무 #${m.id}는 밑동(base)이 있어야 함`);
+    let reachable = false;
+    for (let y = m.base!.y; y < m.base!.y + m.base!.h; y++) for (let x = m.base!.x; x < m.base!.x + m.base!.w; x++) {
+      const target = gatherTargetAt(I(x, y));
+      if (target?.kind === 'maple' && [[0, 1], [0, -1], [-1, 0], [1, 0]].some(([dx, dy]) => pass(x + dx, y + dy))) {
+        reachable = true;
+      }
+    }
+    assert.ok(reachable, `단풍나무 #${m.id} 밑동에 닿는 지나가는 칸과 maple 채집 대상이 있어야 함`);
+  }
 
   // 목수에게 통나무를 팔면 값만큼 돈이 들어오고 목수네 돈이 준다
   const value = Object.entries(LOG_PRICES).reduce((sum, [id, p]) => sum + countItem(P.inv, id) * p, 0);
@@ -2498,6 +2529,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(applyGather(P, nCell).status, 'failed', '곡괭이 없이는 광석을 못 캐야 함');
   G.money = 100;
   assert.equal(buyTool(P, smith, 'pickaxe').ok, true, '대장장이에게 곡괭이를 살 수 있어야 함');
+  holdTool('pickaxe'); // 곡괭이를 손에 들어야 캔다
   assert.equal(G.money, 100 - TOOL_COST.pickaxe, '곡괭이 값만큼 돈이 줄어야 함');
   const oInfo = GATHER_INFO[node.ore];
   let mined = false;
@@ -6078,10 +6110,11 @@ function awaitWaitForMoveReset() {
 
   const deceased = mkNpc('농부', culprit.home, 26, { met: true });
   const prevRelic = G.craftedRelics.excalibur;
-  const prevBar0 = P.bar[0];
+  padHotbar(P.inv);
+  const prevSlot4 = P.inv[4];
   G.craftedRelics.excalibur = { id: 'excalibur', name: '시험 성검', maker: deceased.name, story: '', mat: '쇠' };
-  P.bar[0] = 'excalibur';
-  P.hand = RELIC_FIRST;
+  P.inv[4] = relicMark('excalibur');
+  P.hand = 4;
   const rumorId = G.nextRumorId;
   remote();
   npcDie(deceased, '보온석 없는 겨울밤에');
@@ -6095,7 +6128,7 @@ function awaitWaitForMoveReset() {
   // 시험용 유물을 걷어 뒤 테스트와 요약에 남지 않게 한다
   if (prevRelic) G.craftedRelics.excalibur = prevRelic;
   else delete G.craftedRelics.excalibur;
-  P.bar[0] = prevBar0;
+  P.inv[4] = prevSlot4;
 
   const livestockHome = houses.find((h) => h !== P.home && family(h).length && G.barns.some((b) => b.homeIdx === h.id))!;
   G.animals = [];
@@ -6481,7 +6514,7 @@ function awaitWaitForMoveReset() {
     assert.equal(tile[i!], kind);
     // 가방이 차면 치우지 않는다
     P.hand = P.inv.findIndex((st) => st.id === tool);
-    for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', item].includes(id)).slice(0, BAG_SLOTS)) addItem(P.inv, id, 1);
+    for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', item].includes(id)).slice(0, BAG_SLOTS + HOTBAR_SLOTS - 4)) addItem(P.inv, id, 1); // 가방 20칸 + 아이템 줄 빈 칸 4개까지 채운다
     const full = applyFarm(P, i!, tool);
     assert.ok(full.status === 'failed' && full.message === BAG_FULL_MSG, '가방이 차면 잔해를 치우지 않아야 함');
     assert.equal(tile[i!], kind, '가방이 차서 못 치우면 잔해가 그대로 남아야 함');
@@ -6517,6 +6550,7 @@ function awaitWaitForMoveReset() {
   assert.equal(isDepleted(bKey), false);
   assert.equal(countItem(P.inv, 'stone'), 0);
   addItem(P.inv, 'pickaxe', 1);
+  holdTool('pickaxe');
   let broke = false;
   for (let k = 0; k < GATHER_INFO.boulder.hits; k++) {
     const r = applyGather(P, bCell);
@@ -6541,6 +6575,7 @@ function awaitWaitForMoveReset() {
   standBy([I(tree.x, tree.y)]);
   const tKey = I(tree.x, tree.y);
   addItem(P.inv, 'axe', 1);
+  holdTool('axe');
   for (let k = 0; k < GATHER_INFO.homeTree.hits; k++) applyGather(P, tKey);
   const wood = countItem(P.inv, 'wood');
   assert.ok(wood >= 2 && wood <= 3 && wood === gatherCount('homeTree', tKey), '집 아래 나무를 베면 나무 2~3개가 나와야 함');
@@ -6568,8 +6603,10 @@ function awaitWaitForMoveReset() {
   G.mins = day * 1440 + 10 * 60;
   delete G.depleted[key];
   [P.x, P.y, P.facing] = [b.x + dx, b.y + dy, [-dx, -dy]];
-  P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }, { id: 'pickaxe', n: 1 }, { id: 'stone', n: 1 }];
-  for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'pickaxe', 'stone', 'oreCoal'].includes(id))) if (bagUsed(P.inv) < BAG_SLOTS) addItem(P.inv, id, 1);
+  P.inv = padHotbar([{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }, { id: 'pickaxe', n: 1 }, { id: 'stone', n: 1 }]);
+  // 가방 20칸과 아이템 줄 빈 칸까지 모두 채운다
+  for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'pickaxe', 'stone', 'oreCoal'].includes(id))) if (hasRoom(P.inv, id)) addItem(P.inv, id, 1);
+  P.hand = 4; // 곡괭이 칸
   P.stamina = 100;
   let last = applyGather(P, key);
   for (let k = 1; k < GATHER_INFO.boulder.hits; k++) last = applyGather(P, key);
@@ -6582,12 +6619,105 @@ function awaitWaitForMoveReset() {
 }
 
 // 소지품 칸: 핫바 4칸 + 가방 20칸. 가방이 차면 새 종류는 들어가지 않고, 돈을 치르는 사기는 돈을 쓰기 전에 막는다.
+/** 시험용: 그 물건을 아이템 줄로 옮겨 손에 쥔다 (채집·밭일은 아이템 줄에서 고른 칸의 도구로만 한다) */
+function holdTool(id: string) {
+  padHotbar(P.inv);
+  let k = P.inv.findIndex((s, i) => i < HOTBAR_SLOTS && s.id === id);
+  if (k < 0) {
+    const from = P.inv.findIndex((s) => s.id === id);
+    assert.ok(from >= 0, `${id}를 가지고 있어야 함`);
+    k = P.inv.findIndex((s, i) => i < HOTBAR_SLOTS && slotEmpty(s));
+    if (k < 0) k = HOTBAR_SLOTS - 1;
+    assert.equal(moveSlot(P.inv, from, k), true, `${id}를 아이템 줄로 옮길 수 있어야 함`);
+  }
+  P.hand = k;
+}
+
+// 아이템 줄 8칸: 어느 칸에든 물건이나 유물을 놓고, 가방과 자유롭게 오간다 (player/inventory.ts)
+{
+  const saved = { inv: P.inv.map((s) => ({ ...s })), hand: P.hand, dew: G.pdew, soap: P.soap };
+  P.inv = padHotbar([{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }]);
+  assert.equal(P.inv.length, HOTBAR_SLOTS, '처음 소지품은 아이템 줄 8칸이어야 함');
+  assert.equal(addItem(P.inv, 'bread', 2), true);
+  assert.equal(P.inv.findIndex((s) => s.id === 'bread'), BAG_FIRST, '새 물건은 가방(9번째 칸부터)에 들어가야 함');
+  // 가방 물건을 5~8번 칸 어디로든 옮긴다
+  assert.equal(moveSlot(P.inv, BAG_FIRST, 7), true, '가방 물건을 8번 칸으로 옮길 수 있어야 함');
+  assert.equal(P.inv[7].id, 'bread');
+  assert.equal(bagUsed(P.inv), 0);
+  // 도구도 5~8번 칸으로 옮기고 다시 가방으로 뺀다
+  assert.equal(moveSlot(P.inv, 0, 5), true, '괭이를 6번 칸으로 옮길 수 있어야 함');
+  assert.equal(P.inv[5].id, 'hoe');
+  assert.equal(slotEmpty(P.inv[0]), true);
+  assert.equal(moveSlot(P.inv, 5, BAG_FIRST), true, '아이템 줄 물건을 가방으로 뺄 수 있어야 함');
+  assert.equal(P.inv[BAG_FIRST].id, 'hoe');
+  assert.equal(slotEmpty(P.inv[5]), true);
+  // 유물: 끼우면 아이템 줄 빈 칸에 들어가고, 1번 칸에도 끼울 수 있다
+  G.pdew = 2;
+  P.soap = 1;
+  assert.equal(putRelicInSlot(P.inv, 'dew', 0), true, '사흘 이슬을 1번 칸에 끼울 수 있어야 함');
+  assert.equal(relicOfSlot(P.inv[0]), 'dew');
+  assert.equal(equipped('dew'), true);
+  P.hand = 0;
+  assert.equal(heldRelic(), 'dew', '유물 칸을 고르면 그 유물을 든 것이어야 함');
+  assert.equal(countItem(P.inv, 'dew'), 0, '유물 표시는 물건으로 세지 않아야 함');
+  // 끼운 유물을 다른 칸으로 옮기면 자리를 바꾼다
+  assert.equal(moveSlot(P.inv, 0, 7), true);
+  assert.equal(relicOfSlot(P.inv[7]), 'dew', '유물을 8번 칸으로 옮길 수 있어야 함');
+  assert.equal(P.inv[0].id, 'bread', '8번 칸에 있던 빵은 1번 칸으로 와야 함');
+  // 유물을 가방 쪽으로 끌면 풀린다 (가방에는 들지 않는다)
+  assert.equal(moveSlot(P.inv, 7, BAG_FIRST + 5), true);
+  assert.equal(equipped('dew'), false, '유물을 가방 쪽으로 끌면 풀려야 함');
+  assert.ok(!P.inv.slice(BAG_FIRST).some((s) => relicOfSlot(s)), '가방에는 유물 표시가 들지 않아야 함');
+  // 가방 물건을 유물 칸에 놓으면 유물이 풀리고 물건이 그 칸에 든다
+  assert.equal(placeRelicQuietly('soap'), 4, '비누는 아이템 줄의 첫 빈 칸(5번)에 끼워져야 함');
+  assert.equal(moveSlot(P.inv, BAG_FIRST, 4), true);
+  assert.equal(P.inv[4].id, 'hoe', '가방 괭이가 유물 칸으로 와야 함');
+  assert.equal(equipped('soap'), false, '물건이 들어온 유물 칸의 유물은 풀려야 함');
+  // 물건이 든 칸에 유물을 끼우면 그 물건은 가방으로 간다
+  assert.equal(putRelicInSlot(P.inv, 'soap', 4), true);
+  assert.equal(relicOfSlot(P.inv[4]), 'soap');
+  assert.equal(countItem(P.inv, 'hoe'), 1, '밀려난 괭이는 가방에 남아야 함');
+  assert.ok(P.inv.findIndex((s) => s.id === 'hoe') >= BAG_FIRST);
+  P.inv = saved.inv;
+  P.hand = saved.hand;
+  G.pdew = saved.dew;
+  P.soap = saved.soap;
+}
+
+// 옛 저장(도구 4칸 + 따로 둔 유물 칸 P.bar 4칸)을 불러오면 가방 앞에 빈 칸 4개를 넣고 유물을 5~8번 칸에 그대로 놓는다
+{
+  const saved = { inv: P.inv.map((s) => ({ ...s })), hand: P.hand, dew: G.pdew };
+  G.pdew = 1;
+  saveGame();
+  const raw = JSON.parse(storage.get('midas-deungjan-v15')!);
+  raw.P.inv = [{ id: 'hoe', n: 1 }, { id: '', n: 0 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }, { id: 'bread', n: 3 }, { id: 'axe', n: 1 }];
+  raw.P.bar = [null, 'dew', null, null];
+  raw.P.hand = 5;
+  delete raw.P.invLayout;
+  storage.set('midas-deungjan-v15', JSON.stringify(raw));
+  loadGame();
+  assert.deepEqual(P.inv.slice(0, 4).map((s) => s.id), ['hoe', '', 'sickle', 'seed'], '옛 도구 칸 1~4는 그대로여야 함');
+  assert.deepEqual(P.inv.slice(4, 8).map((s) => relicOfSlot(s) ?? s.id), ['', 'dew', '', ''], '옛 유물 칸이 아이템 줄 5~8번에 그대로 와야 함');
+  assert.deepEqual(P.inv.slice(BAG_FIRST).map((s) => s.id), ['bread', 'axe'], '옛 가방 물건은 가방에 그대로 있어야 함');
+  assert.equal(P.hand, 5, '들고 있던 칸 번호가 그대로 맞아야 함');
+  assert.equal(heldRelic(), 'dew');
+  assert.equal(P.bar, undefined, '옛 유물 칸 필드는 지워져야 함');
+  // 한 번 옮긴 판은 다시 저장·불러와도 또 옮기지 않는다
+  saveGame();
+  loadGame();
+  assert.deepEqual(P.inv.slice(BAG_FIRST).map((s) => s.id), ['bread', 'axe'], '다시 불러와도 칸이 밀리지 않아야 함');
+  P.inv = saved.inv;
+  P.hand = saved.hand;
+  G.pdew = saved.dew;
+  saveGame();
+}
+
 // 소지품 창에서 칸을 끌어 놓으면 옮기거나 자리를 바꾼다 (player/inventory.ts moveSlot)
 {
   const savedInv = P.inv.map((s) => ({ ...s }));
   const savedMoney = G.money;
   P.inv = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
-  const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'torch', 'bread'].includes(id)).slice(0, BAG_SLOTS);
+  const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'torch', 'bread'].includes(id)).slice(0, BAG_SLOTS + HOTBAR_SLOTS - 4); // 가방 20칸 + 아이템 줄 빈 칸 4개
   for (const id of fillers) assert.equal(addItem(P.inv, id, 2), true, '가방 20칸까지는 새 종류가 들어가야 함');
   assert.equal(bagUsed(P.inv), BAG_SLOTS);
   assert.equal(hasRoom(P.inv, 'bread'), false, '가방 20칸이 차면 새 종류 자리가 없어야 함');
@@ -6602,20 +6732,20 @@ function awaitWaitForMoveReset() {
   assert.equal(G.money, 999, '가방이 차서 못 사면 돈이 나가지 않아야 함');
 
   // 끌어 놓기: 가방 → 핫바 자리 바꾸기
-  const first = P.inv[4].id;
-  assert.equal(moveSlot(P.inv, 4, 0), true);
+  const first = P.inv[BAG_FIRST].id;
+  assert.equal(moveSlot(P.inv, BAG_FIRST, 0), true);
   assert.equal(P.inv[0].id, first, '가방 칸을 핫바 칸에 놓으면 핫바로 가야 함');
-  assert.equal(P.inv[4].id, 'hoe', '핫바에 있던 것은 가방의 그 자리로 와야 함');
+  assert.equal(P.inv[BAG_FIRST].id, 'hoe', '핫바에 있던 것은 가방의 그 자리로 와야 함');
   // 가방 칸끼리 자리 바꾸기
-  const [a5, a6] = [P.inv[5].id, P.inv[6].id];
-  assert.equal(moveSlot(P.inv, 5, 6), true);
-  assert.deepEqual([P.inv[5].id, P.inv[6].id], [a6, a5], '가방 칸끼리는 자리를 바꿔야 함');
+  const [a5, a6] = [P.inv[BAG_FIRST + 1].id, P.inv[BAG_FIRST + 2].id];
+  assert.equal(moveSlot(P.inv, BAG_FIRST + 1, BAG_FIRST + 2), true);
+  assert.deepEqual([P.inv[BAG_FIRST + 1].id, P.inv[BAG_FIRST + 2].id], [a6, a5], '가방 칸끼리는 자리를 바꿔야 함');
   // 가방이 찼으면 핫바 칸을 빈 가방 칸으로 옮길 수 없다 (빈 가방 칸이 없다)
-  assert.equal(moveSlot(P.inv, 1, RELIC_FIRST + BAG_SLOTS), false, '가방이 차면 핫바 물건을 가방으로 뺄 수 없어야 함');
+  assert.equal(moveSlot(P.inv, 1, BAG_FIRST + BAG_SLOTS), false, '가방이 차면 핫바 물건을 가방으로 뺄 수 없어야 함');
   // 가방을 하나 비우고 핫바 물뿌리개를 빈 가방 칸으로 옮기면 핫바 칸이 빈다
   removeItem(P.inv, P.inv[P.inv.length - 1].id, P.inv[P.inv.length - 1].n);
   assert.equal(bagUsed(P.inv), BAG_SLOTS - 1);
-  assert.equal(moveSlot(P.inv, 1, RELIC_FIRST + BAG_SLOTS - 1), true);
+  assert.equal(moveSlot(P.inv, 1, BAG_FIRST + BAG_SLOTS - 1), true);
   assert.equal(slotEmpty(P.inv[1]), true, '핫바 물건을 빈 가방 칸에 놓으면 핫바 칸이 비어야 함');
   assert.equal(P.inv[P.inv.length - 1].id, 'wateringCan', '빈 가방 칸에 놓은 물건은 가방 맨 뒤로 가야 함');
   // 가방이 다시 찼을 때 새 물건은 빈 핫바 칸에 들어간다
@@ -6680,7 +6810,7 @@ function awaitWaitForMoveReset() {
   assert.equal(countItem(P.inv, 'wood'), 9, '실패하면 재료가 줄지 않아야 함');
   addItem(P.inv, 'wood', 1);
   // 가방이 차고 재료를 써도 칸이 비지 않으면(나무가 남으면) 만들지 않는다 (재료도 그대로)
-  const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'wood', 'chest'].includes(id)).slice(0, BAG_SLOTS - 1);
+  const fillers = Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'wood', 'chest'].includes(id)).slice(0, BAG_SLOTS - 1 + HOTBAR_SLOTS - 4); // 가방 19칸 + 아이템 줄 빈 칸 4개
   for (const id of fillers) addItem(P.inv, id, 1);
   addItem(P.inv, 'wood', 1);
   const full = craft(P, 'chest');
@@ -7012,6 +7142,7 @@ function awaitWaitForMoveReset() {
     if (spot) break;
   }
   assert.ok(spot, '고목 밑동 옆에 설 자리가 있어야 함');
+  holdTool('axe'); // 대장장이에게서 돌려받은 도끼는 가방에 있다
   [P.x, P.y, P.facing] = [spot!.px, spot!.py, spot!.f];
   delete G.depleted[gatherTargetAt(spot!.cell)!.key];
   P.stamina = 100;
@@ -7616,7 +7747,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const freshInv = () => [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
   const fillBag = () => {
     for (const id of Object.keys(ITEM_NAMES).filter((id) => !GEAR_IDS.includes(id) && !['hoe', 'wateringCan', 'sickle', 'seed'].includes(id))) {
-      if (bagUsed(P.inv) >= BAG_SLOTS) break;
+      if (!hasRoom(P.inv, id)) break; // 가방 20칸과 아이템 줄 빈 칸까지 채운다
       addItem(P.inv, id, 1);
     }
   };
@@ -7684,7 +7815,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const stuck = unequipGear(P, 'weapon');
   assert.ok(!stuck.ok && stuck.msg === BAG_FULL_MSG, '가방이 차면 벗지 않아야 함');
   assert.equal(P.gear?.weapon, 'longsword');
-  P.inv = P.inv.slice(0, RELIC_FIRST).concat(P.inv.slice(RELIC_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
+  P.inv = P.inv.slice(0, BAG_FIRST).concat(P.inv.slice(BAG_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
   assert.ok(unequipGear(P, 'weapon').ok, '자리가 있으면 벗어야 함');
   assert.ok(P.gear?.weapon === undefined && countItem(P.inv, 'longsword') === 1, '벗은 무기는 가방으로 돌아와야 함');
 
@@ -7693,7 +7824,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   fillBag(); // 대검이 빠진 자리에는 롱소드가 들어가고, 방패를 넣을 데가 없다
   const noRoom = equipGear(P, 'greatsword');
   assert.ok(!noRoom.ok && P.gear?.shield === 'plateShield' && countItem(P.inv, 'greatsword') === 1, '가방이 차서 방패를 넣을 데가 없으면 대검을 들지 않아야 함');
-  P.inv = P.inv.slice(0, RELIC_FIRST).concat(P.inv.slice(RELIC_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
+  P.inv = P.inv.slice(0, BAG_FIRST).concat(P.inv.slice(BAG_FIRST).filter((it) => GEAR_IDS.includes(it.id)));
   assert.ok(equipGear(P, 'greatsword').ok, '대검을 들 수 있어야 함');
   assert.ok(P.gear?.shield === undefined && countItem(P.inv, 'plateShield') === 1, '대검을 들면 방패를 벗어 가방에 넣어야 함');
   const shieldBlocked = equipGear(P, 'plateShield');
@@ -10843,13 +10974,13 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(scareFail.events.some((e) => e.t === 'act' && e.name === '휘청임'));
   almost(battleActions(scareFail, 'hero').find((a) => a.id === 'scareTorch')!.peace!.chance, 0.75);
 
-  const keep = { money: G.money, inv: P.inv, foes: G.foes, bar: P.bar, bracelet: P.bracelet };
+  const keep = { money: G.money, inv: P.inv, foes: G.foes, bracelet: P.bracelet };
   G.money = 50;
   P.inv = [];
   addItem(P.inv, 'stew', 1);
   addItem(P.inv, 'bread', 1);
   addItem(P.inv, 'torch', 1);
-  P.bar = ['bracelet'];
+  P.inv[0] = relicMark('bracelet');
   P.bracelet = 1;
   const makeRobber = (kind: 'bandit' | 'wandbandit' = 'bandit'): Foe => ({
     kind, name: '도적', x: P.x + 1, y: P.y, hp: 12, max: 12, armor: 0, dmg: 3,
@@ -10903,7 +11034,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(P.bracelet, 0);
   assert.equal(countItem(P.inv, 'torch'), 1);
   assert.ok(animal.fleeing && !animal.aggr && animal.sleep === 15 && animal.calmUntil === G.mins + 360);
-  Object.assign(P, { inv: keep.inv, bar: keep.bar, bracelet: keep.bracelet });
+  Object.assign(P, { inv: keep.inv, bracelet: keep.bracelet });
   Object.assign(G, { money: keep.money, foes: keep.foes });
 }
 
@@ -10991,7 +11122,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(!drainBattleEvents(legendary).some((e) => e.t === 'act' && e.glow));
 
   const keep = {
-    body: P.body, mat: P.mat, inv: P.inv, gear: P.gear, bar: P.bar, limbs: P.limbs, arm: P.arm,
+    body: P.body, mat: P.mat, inv: P.inv, gear: P.gear, limbs: P.limbs, arm: P.arm,
     x: P.x, y: P.y, soap: P.soap, rubberBand: P.rubberBand, excalibur: P.excalibur, skyCloak: P.skyCloak,
   };
   const worldKeep = { pdew: G.pdew, foes: G.foes };
@@ -11003,7 +11134,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.y = FOREST_KING_ANCHOR[1] + 2;
   addItem(P.inv, 'bow', 1);
   P.gear = { weapon: 'longsword' };
-  P.bar = ['dew', 'soap', 'rubberBand', 'excalibur'];
+  (['dew', 'soap', 'rubberBand', 'excalibur'] as const).forEach((id, k) => { P.inv[k] = relicMark(id); });
   P.excalibur = P.skyCloak = 1;
   G.pdew = P.soap = P.rubberBand = 2;
   const bear = makeBear(P.x + 1, P.y);
@@ -13045,6 +13176,28 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(mate.follow, false, '떼어 놓은 날은 따르지 않는다');
   classmateTurn(dv + 2, 7 * 60);
   assert.equal(mate.follow, true, '이튿날은 다시 따른다');
+  // 곁에 선 동료는 가만히 서 있는다: 숨어 지내는 주인공을 피하는 마을 사람처럼 비켜서지 않고(hidingTurn),
+  // FOLLOW_SLACK칸 안이면 다시 걷지 않는다. 그보다 멀어지면 곁까지 걸어온다
+  standStill: {
+    [P.x, P.y] = P.home.door;
+    const spot = [[P.x + 1, P.y + 1], [P.x - 1, P.y + 1], [P.x, P.y + 1]].find(([x, y]) => pass(x, y) && !indoor(x, y));
+    if (!spot) break standStill;
+    [mate.x, mate.y] = spot as [number, number];
+    mate.path = [];
+    const at = [mate.x, mate.y];
+    for (let k = 0; k < 6; k++) {
+      stepNpc(mate, 10);
+      hidingTurn(10 * 60);
+    }
+    assert.deepEqual([mate.x, mate.y], at, '곁에 선 동료는 비켜서거나 들썩이지 않는다');
+    const far = [P.x, P.y + FOLLOW_SLACK + 2];
+    if (pass(far[0], far[1]) && !indoor(far[0], far[1])) {
+      [mate.x, mate.y] = far as [number, number];
+      for (let k = 0; k < 8 && cheb(mate, P) > 1; k++) stepNpc(mate, 10);
+      assert.ok(cheb(mate, P) <= 1, `멀어진 동료는 곁까지 걸어온다 (거리 ${cheb(mate, P)})`);
+    }
+    break standStill;
+  }
   // 싸움이 나면 곁의 동료가 우리 편 2번 칸으로 선다 (대치 전투 duelAlly)
   besideTest: {
     const foe: Foe = { kind: 'bear', name: '곰', x: P.x + 3, y: P.y, hp: 15, max: 15, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: [0, 1], desc: '' };
@@ -15526,6 +15679,24 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(earlySides.allies.includes(adultGuard), '초반에도 경비병은 동료로 낀다');
   assert.ok(earlySides.allies.includes(mate), '초반에 영입 안 한 반 친구도 싸울 수 있으면 낀다');
   assert.ok(!earlySides.allies.includes(adultHunter), '초반에 반 친구·경비병이 아닌 우호 헌터는 빠진다');
+  // 반 친구는 한 싸움에 한 사람만: 곁을 따르는 동료가 있으면 그 사람만, 없으면 가장 가까운 한 사람만 (경비병은 그대로 낀다)
+  const mate2 = G.students.find((n) => n !== G.students[0] && n !== mate && G.npcs.includes(n))!;
+  [mate2.x, mate2.y] = [px, py - 1];
+  mate2.job = '헌터';
+  mate2.attitude = '중립';
+  const twoKids = combatSides([enemy]);
+  assert.equal(twoKids.allies.filter((u) => !('kind' in u) && G.students.includes(u as Npc)).length, 1, '동료가 없어도 반 친구는 한 사람만 낀다');
+  assert.ok(twoKids.allies.includes(adultGuard), '경비병은 반 친구와 상관없이 낀다');
+  mate2.mateDay = dayOf();
+  mate2.follow = true;
+  mate2.attitude = '우호';
+  const withMate = combatSides([enemy]);
+  assert.ok(withMate.allies.includes(mate2), '함께 다니는 동료가 낀다');
+  assert.ok(!withMate.allies.includes(mate), '동료가 있으면 다른 반 친구는 끼지 않는다');
+  mate2.mateDay = undefined;
+  mate2.follow = false;
+  mate2.attitude = undefined;
+  [mate2.x, mate2.y] = mate2.home.door;
 
   // 본편 둘째 해(414년)부터는 반 친구·경비병이 아닌 어른도 합류한다
   G.mins = 180 * 1440 + 10 * 60;
@@ -15569,6 +15740,49 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(fkYouth >= 0.45 && fkYouth <= 0.7, `숲의 왕 + 학생 1명 승률 ${(fkYouth * 100).toFixed(1)}%`);
   assert.ok(fkTwo >= fkYouth, `동료가 늘면 쉬워진다 (1명 ${(fkYouth * 100).toFixed(1)}% → 2명 ${(fkTwo * 100).toFixed(1)}%)`);
   assert.ok(fkHunter >= 0.75, `맞는 직업 헌터는 숲의 왕을 쉽게 잡는다 (${(fkHunter * 100).toFixed(1)}%)`);
+
+  // 5-2) 무리 대응 균형 검증 (500판, 예고 읽기, 기력 70): 숲의 왕·곰·도적·도적 둘 각각 동료2 85~92% / 동료3 90~95% · 혼자 ≤ 하나 ≤ 둘 ≤ 셋
+  const crowdCases = [
+    ['숲의 왕', { foe: 'forestKing' }],
+    ['곰', { foe: 'bear' }],
+    ['도적', { foe: 'bandit' }],
+    ['도적 둘', { foe: 'bandit', pack: [{ foe: 'bandit' }] }],
+  ] as const;
+  for (const [label, foeOpts] of crowdCases) {
+    const solo = winRates(tellPolicy, 500, { fighter: 'protagonist', stamina: 70, ...foeOpts }).count.win / 500;
+    const one = winRates(tellPolicy, 500, { fighter: 'protagonist', stamina: 70, ...foeOpts, ally: 'youth' }).count.win / 500;
+    const two = winRates(tellPolicy, 500, { fighter: 'protagonist', stamina: 70, ...foeOpts, ally: 'youth', more: [{ ally: 'scout' }] }).count.win / 500;
+    const three = winRates(tellPolicy, 500, { fighter: 'protagonist', stamina: 70, ...foeOpts, ally: 'youth', more: [{ ally: 'farmer' }, { ally: 'scout' }] }).count.win / 500;
+    assert.ok(two >= 0.85 && two <= 0.92, `${label} 동료 둘 승률 ${(two * 100).toFixed(1)}% (목표 85~92%)`);
+    assert.ok(three >= 0.9 && three <= 0.95, `${label} 동료 셋 승률 ${(three * 100).toFixed(1)}% (목표 90~95%)`);
+    assert.ok(
+      solo <= one && one <= two && two <= three,
+      `${label} 순서 위반: 혼자 ${(solo * 100).toFixed(1)}% / 하나 ${(one * 100).toFixed(1)}% / 둘 ${(two * 100).toFixed(1)}% / 셋 ${(three * 100).toFixed(1)}%`,
+    );
+  }
+  // 무리 기술 예고·부위 파괴·혼자/둘 제외·멀리 회피
+  assert.ok(!FOES.forestKing.options(0, () => true, false, null, 2).some(([m]) => m === 'thrash'), '동료 1까지는 마구 휘두르기 없음');
+  assert.ok(FOES.forestKing.options(0, () => true, false, null, 3).some(([m]) => m === 'thrash'), '우리 편 셋 이상이면 마구 휘두르기 선택 가능');
+  assert.ok(!FOES.bandit.options(0, () => true, false, null, 2).some(([m]) => m === 'flurry'), '동료 1까지는 몰아 베기 없음');
+  assert.ok(FOES.bandit.options(0, () => true, false, null, 3).some(([m]) => m === 'flurry'), '우리 편 셋 이상이면 몰아 베기 선택 가능');
+  const bThrash = newBattle({ seed: 15, foe: 'forestKing', dist: 2, ally: 'youth', more: [{ ally: 'scout' }] });
+  bThrash.king.intent = 'thrash';
+  bThrash.king.intentHidden = false;
+  assert.equal(battleTell(bThrash)?.uses, '왼팔·오른팔', '마구 휘두르기 예고에 쓰는 부위 표시');
+  assert.equal(battleTell(bThrash)?.aims, '몸통', '마구 휘두르기 예고에 노리는 부위 표시');
+  bThrash.order = ['hero', 'king'];
+  const hpBeforeThrash = bThrash.hero.parts.torso.hp;
+  battleAct(bThrash, 'guard');
+  assert.equal(bThrash.hero.parts.torso.hp, hpBeforeThrash, '멀리 물러서면 마구 휘두르기가 빗나간다');
+  bThrash.king.parts.larm.hp = 0;
+  assert.ok(!foeCanDo(bThrash, 'thrash'), '왼팔이 부서지면 마구 휘두르기 불가');
+  const bFlurry = newBattle({ seed: 15, foe: 'bandit', dist: 2, ally: 'youth', more: [{ ally: 'scout' }] });
+  bFlurry.king.intent = 'flurry';
+  bFlurry.king.intentHidden = false;
+  assert.equal(battleTell(bFlurry)?.uses, '오른팔', '몰아 베기 예고에 쓰는 부위 표시');
+  assert.equal(battleTell(bFlurry)?.aims, '몸통', '몰아 베기 예고에 노리는 부위 표시');
+  bFlurry.king.parts.rarm.hp = 0;
+  assert.ok(!foeCanDo(bFlurry, 'flurry'), '오른팔이 부서지면 몰아 베기 불가');
 
   // 6) [인연] 창 반 친구 쪽 (ui/socialPanel.ts)
   initVillage();
@@ -15903,4 +16117,84 @@ console.log('TEST SUITE PASSED:', {
   localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawSave));
   loadGame();
   assert.equal(P.debt, undefined, '옛 저장(debt 없음)을 불러오면 빚 없이 정상 복원된다');
+}
+
+// ───────── 잡화점 계산대 장부: 도끼(15닢)·곡괭이(20닢) 판매 ─────────
+{
+  const keeper = G.npcs.find((n) => n.job.startsWith('잡화점') && !n.dead) ?? G.npcs[0];
+  const carp = G.npcs.find((n) => n.job.startsWith('목수') && !n.dead)!;
+  const saved = {
+    money: G.money,
+    inv: P.inv.map((s) => ({ ...s })),
+    storeMoney: generalStore.money,
+    storeEarned: generalStore.dailyEarned,
+    upgrade: P.toolUpgrade ? { ...P.toolUpgrade } : undefined,
+  };
+  try {
+    P.inv = P.inv.filter((s) => s.id !== 'axe' && s.id !== 'pickaxe');
+    P.toolUpgrade = undefined;
+    G.money = 100;
+
+    // 1) 잡화점 사기 탭에는 도끼(15)·곡괭이(20)가 있고, 행상인 도매 목록에는 없다
+    openWholesaleStore(keeper, '도매');
+    const wholesaleKeys = storeSnapshot().entries.map((e) => e.key);
+    assert.ok(!wholesaleKeys.includes('tool:axe') && !wholesaleKeys.includes('tool:pickaxe'), '행상인 도매 장부에는 도끼·곡괭이가 없어야 함');
+    closeStore();
+
+    openStore(keeper, '어서 와');
+    let snap = storeSnapshot();
+    const axeEntry = snap.entries.find((e) => e.key === 'tool:axe');
+    const pickEntry = snap.entries.find((e) => e.key === 'tool:pickaxe');
+    assert.ok(axeEntry && pickEntry, '잡화점 사기 탭에 도끼·곡괭이가 있어야 함');
+    assert.equal(axeEntry!.price, TOOL_COST.axe, '잡화점 도끼 값 15닢');
+    assert.equal(pickEntry!.price, TOOL_COST.pickaxe, '잡화점 곡괭이 값 20닢');
+    assert.equal(axeEntry!.maxQty, 1, '돈이 넉넉하고 없으면 도끼를 살 수 있음');
+
+    // 2) 잡화점에서 도끼 구매: G.money -15, generalStore.money +15, 가방에 도끼 1개, 목수 돈 불변
+    const storeBefore = generalStore.money;
+    const carpBefore = carp.home.money;
+    const buyRes = axeEntry!.onTrade(1);
+    assert.equal(buyRes.ok, true, '잡화점에서 도끼를 살 수 있어야 함');
+    assert.equal(G.money, 100 - TOOL_COST.axe, '도끼 값 15닢 차감');
+    assert.equal(generalStore.money, storeBefore + TOOL_COST.axe, '잡화점 금고로 15닢 입금');
+    assert.equal(countItem(P.inv, 'axe'), 1, '가방에 도끼 1개 추가');
+    assert.equal(carp.home.money, carpBefore, '목수네 돈은 그대로');
+
+    // 3) 이미 도끼가 있으면 칸이 막히고(maxQty 0, disabledReason 있음), onTrade를 불러도 돈이 줄지 않는다
+    openStore(keeper, '어서 와');
+    snap = storeSnapshot();
+    const axeOwned = snap.entries.find((e) => e.key === 'tool:axe')!;
+    assert.equal(axeOwned.maxQty, 0, '이미 도끼가 있으면 maxQty 0');
+    assert.ok(axeOwned.disabledReason && axeOwned.disabledReason.includes('이미 있다'), '이미 있다는 사유 표시');
+    const moneyAfterBuy = G.money;
+    assert.equal(axeOwned.onTrade(1).ok, false, '이미 가진 도끼는 다시 살 수 없음');
+    assert.equal(G.money, moneyAfterBuy, '실패 시 돈이 줄지 않음');
+
+    // 4) 곡괭이를 대장장이에게 맡겨 둔 상태면 잡화점에서도 못 산다
+    P.toolUpgrade = { tool: 'pickaxe', tier: 1, readyDay: dayOf() + 1 };
+    openStore(keeper, '어서 와');
+    snap = storeSnapshot();
+    const pickUpgrading = snap.entries.find((e) => e.key === 'tool:pickaxe')!;
+    assert.equal(pickUpgrading.maxQty, 0, '맡겨 둔 곡괭이는 maxQty 0');
+    assert.ok(pickUpgrading.disabledReason && pickUpgrading.disabledReason.includes('맡겨'), '맡겨 두었다는 사유 표시');
+    assert.equal(pickUpgrading.onTrade(1).ok, false, '맡겨 둔 곡괭이는 살 수 없음');
+    P.toolUpgrade = undefined;
+
+    // 5) 돈이 모자라면 못 산다
+    G.money = TOOL_COST.pickaxe - 1;
+    openStore(keeper, '어서 와');
+    snap = storeSnapshot();
+    const pickPoor = snap.entries.find((e) => e.key === 'tool:pickaxe')!;
+    assert.equal(pickPoor.maxQty, 0, '돈이 모자라면 maxQty 0');
+    assert.ok(pickPoor.disabledReason && pickPoor.disabledReason.includes('돈이 모자란다'), '돈 부족 사유 표시');
+    assert.equal(pickPoor.onTrade(1).ok, false, '돈이 모자라면 구매 실패');
+    assert.equal(G.money, TOOL_COST.pickaxe - 1, '구매 실패 시 돈 불변');
+  } finally {
+    closeStore();
+    G.money = saved.money;
+    P.inv = saved.inv;
+    generalStore.money = saved.storeMoney;
+    generalStore.dailyEarned = saved.storeEarned;
+    P.toolUpgrade = saved.upgrade;
+  }
 }

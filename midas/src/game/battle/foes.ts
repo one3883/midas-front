@@ -113,8 +113,8 @@ export interface FoeProfile {
   needs?: Partial<Record<KingMove, readonly PartKey[]>>;
   /** 머리를 부숴도 막히는 기술이 없는 적: 대신 머리가 부서지면 어지러워 명중 -10 */
   dizzyHead?: boolean;
-  /** 지금 고를 수 있는 행동과 가중치 */
-  options: (dist: Dist, ok: (m: KingMove) => boolean, hurt: boolean, last: KingMove | null) => [KingMove, number][];
+  /** 지금 고를 수 있는 행동과 가중치 (party: 서 있는 우리 편 수) */
+  options: (dist: Dist, ok: (m: KingMove) => boolean, hurt: boolean, last: KingMove | null, party?: number) => [KingMove, number][];
   texts: FoeTexts;
 }
 
@@ -128,16 +128,19 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     hungry: true,
     phase2: true,
     surrenders: false,
-    // 이 순서와 가중치는 예전 planKing 그대로다 (기록 지문이 같아야 한다)
-    options: (dist, ok, hurt, last) => {
+    needs: { thrash: ['larm', 'rarm'] },
+    // 이 순서와 가중치는 예전 planKing 그대로다 (기록 지문이 같아야 한다). 우리 편이 셋 이상일 때만 무리 대응을 섞는다
+    options: (dist, ok, hurt, last, party = 1) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
-        if (ok('smash')) o.push(['smash', 5]);
+        if (ok('smash')) o.push(['smash', party >= 3 ? 2 : 5]);
         if (ok('sweep')) o.push(['sweep', 3]);
         if (ok('quake')) o.push(['quake', 3]);
+        if (party >= 3 && ok('thrash')) o.push(['thrash', 6]);
       } else {
         if (ok('roots')) o.push(['roots', 4]);
         if (ok('quake')) o.push(['quake', 3]);
+        if (party >= 3 && dist === 1 && ok('thrash')) o.push(['thrash', 4]);
         o.push(['approach', ok('quake') ? 2 : 3]);
       }
       if (ok('moss') && hurt && last !== 'moss') o.push(['moss', 2]);
@@ -178,15 +181,17 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     hungry: true,
     phase2: true,
     surrenders: false,
-    needs: { claw: ['larm', 'rarm'] },
+    needs: { claw: ['larm', 'rarm'], thrash: ['larm', 'rarm'] },
     scare: 'large',
-    options: (dist, ok, _hurt, last) => {
+    options: (dist, ok, _hurt, last, party = 1) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
         if (ok('claw')) o.push(['claw', 4]);
         if (ok('bite')) o.push(['bite', 3]);
+        if (party >= 3 && ok('thrash')) o.push(['thrash', 3]);
       } else {
         if (ok('charge')) o.push(['charge', 4]);
+        if (party >= 3 && dist === 1 && ok('thrash')) o.push(['thrash', 1]);
         o.push(['approach', ok('charge') ? 2 : 4]);
       }
       if (last !== 'roar') o.push(['roar', 2]);
@@ -216,6 +221,8 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
         rarm: '오른 앞발이 꺾였다',
         legs: '뒷다리가 꺾였다 — 들이받지 못하고 느려진다',
       },
+      tells: { thrash: '[임시] 뒷발로 일어서서 양 앞발을 크게 벌린다' },
+      acts: { thrash: '[임시] 곰이 양 앞발을 마구 휘두르며 사방을 후려친다.' },
     },
   },
   bandit: {
@@ -228,18 +235,20 @@ const FIRST_FOES: Record<'forestKing' | 'bear' | 'bandit', FoeProfile> = {
     phase2: false,
     quick: true,
     surrenders: true,
-    needs: { sever: ['rarm'] },
+    needs: { sever: ['rarm'], flurry: ['rarm'] },
     dizzyHead: true,
-    options: (dist, ok, hurt, last) => {
+    options: (dist, ok, hurt, last, party = 1) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
         if (ok('cut')) o.push(['cut', 4]);
         if (ok('chop')) o.push(['chop', 2]);
         if (ok('feint')) o.push(['feint', 2]);
         if (last !== null && last !== 'sever' && ok('sever')) o.push(['sever', 1]);
+        if (party >= 3 && ok('flurry')) o.push(['flurry', 4]);
         if (hurt && ok('backoff')) o.push(['backoff', 2]);
       } else {
         if (ok('sling')) o.push(['sling', 4]);
+        if (party >= 3 && dist === 1 && ok('flurry')) o.push(['flurry', 2]);
         o.push(['approach', ok('sling') ? 2 : 4]);
       }
       return o;
@@ -284,10 +293,10 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
     phase2: false,
     quick: true,
     surrenders: true,
-    needs: { stab: ['larm'], sever: ['larm'] }, // 오른손은 지팡이를 쥐어 단검은 왼손이다
+    needs: { stab: ['larm'], sever: ['larm'], flurry: ['larm'] }, // 오른손은 지팡이를 쥐어 단검은 왼손이다
     dizzyHead: true,
     charges: 3,
-    options: (dist, ok, hurt, last) => {
+    options: (dist, ok, hurt, last, party = 1) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
         // 붙으면 물러서서 쏠 틈을 만든다. 번개가 다하면 단검과 발 걸기
@@ -295,9 +304,11 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
         if (ok('backoff')) o.push(['backoff', ok('bolt') ? 3 : hurt ? 1 : 0]);
         if (ok('stab')) o.push(['stab', ok('bolt') ? 2 : 4]);
         if (last !== null && last !== 'sever' && ok('sever')) o.push(['sever', 1]);
+        if (party >= 3 && ok('flurry')) o.push(['flurry', 1]);
         if (!ok('bolt') && ok('feint')) o.push(['feint', 2]);
       } else {
         if (ok('bolt')) o.push(['bolt', 5]);
+        if (party >= 3 && dist === 1 && ok('flurry')) o.push(['flurry', 1]);
         if (dist === 1 || !ok('bolt')) o.push(['approach', ok('bolt') ? 1 : 2]);
         if (dist === 2 && !ok('bolt')) o.push(['rest', 2]);
       }
@@ -328,8 +339,8 @@ const MORE_FOES: Record<'wandBandit' | 'snake' | 'moose' | 'dog', FoeProfile> = 
         legs: '지팡이 도적의 다리가 꺾였다 — 물러서지 못한다',
       },
       backoff: '지팡이 도적이 한 걸음 물러서며 지팡이를 든다.',
-      tells: { sever: '[임시] 왼손 단검을 비스듬히 세워 팔다리를 노린다' },
-      acts: { sever: '[임시] 지팡이 도적이 왼손 단검으로 팔다리를 그어 내린다.' },
+      tells: { sever: '[임시] 왼손 단검을 비스듬히 세워 팔다리를 노린다', flurry: '[임시] 왼손 단검을 낮게 쥐고 사방의 틈을 살핀다' },
+      acts: { sever: '[임시] 지팡이 도적이 왼손 단검으로 팔다리를 그어 내린다.', flurry: '[임시] 지팡이 도적이 틈으로 파고들어 단검을 연달아 휘두른다.' },
     },
   },
   snake: {
@@ -554,14 +565,18 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
     hungry: false,
     phase2: true,
     surrenders: false,
+    needs: { thrash: ['larm', 'rarm'] },
     dizzyHead: true,
-    options: (dist, ok) => {
+    options: (dist, ok, _hurt, last, party = 1) => {
       const o: [KingMove, number][] = [];
       if (dist === 0) {
         if (ok('smash')) o.push(['smash', 2]);
         if (ok('sweep')) o.push(['sweep', 3]);
         if (ok('coil')) o.push(['coil', 3]);
-      } else o.push(['approach', 3]);
+        if (party >= 3 && last !== 'thrash' && ok('thrash')) o.push(['thrash', 2]);
+      } else {
+        o.push(['approach', 3]);
+      }
       if (!o.length) o.push(['approach', 1]);
       return o;
     },
@@ -589,8 +604,8 @@ const WATER_FOES: Record<'shark' | 'kraken' | 'tentacle' | 'frogfolk', FoeProfil
         rarm: '오른쪽 다리들이 짓이겨졌다 — 내려찍지 못한다',
         legs: '빨판 다리가 끊어졌다 — 휘감지 못한다',
       },
-      acts: { smash: '큰문어가 굵은 다리로 물 위를 내려찍는다.', sweep: '큰문어의 다리들이 물속을 크게 휩쓴다.', coil: '큰문어의 다리가 몸을 휘감는다.' },
-      tells: { smash: '굵은 다리 하나를 높이 든다', sweep: '다리들을 옆으로 넓게 편다', coil: '빨판 다리가 물 밑을 더듬는다' },
+      acts: { smash: '큰문어가 굵은 다리로 물 위를 내려찍는다.', sweep: '큰문어의 다리들이 물속을 크게 휩쓴다.', coil: '큰문어의 다리가 몸을 휘감는다.', thrash: '[임시] 큰문어가 다리들을 사방으로 마구 휘두르며 몰아친다.' },
+      tells: { smash: '굵은 다리 하나를 높이 든다', sweep: '다리들을 옆으로 넓게 편다', coil: '빨판 다리가 물 밑을 더듬는다', thrash: '[임시] 굵은 다리들을 사방으로 크게 펼친다' },
       openings: { smash: { whiff: '다리가 빈 물만 크게 친다.', gap: '다리가 물속에 박혔다 — 지금이 틈이다.' } },
     },
   },

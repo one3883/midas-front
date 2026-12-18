@@ -17,6 +17,7 @@ import { dayOf } from '../core/time';
 import type { ArtisanMood, Building, Foe, LimbName, Npc } from '../core/types';
 import { B, firstOpenFloor, smithyH, tailorShopH } from '../map/map';
 import { countItem, removeItem } from '../player/inventory';
+import { placeRelicQuietly } from '../player/relics';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { MAT_COLOR, addTrauma, family, removeNpc } from '../units/people';
@@ -293,10 +294,7 @@ function completeArtisanMood(artisan: Npc, mood: ArtisanMood) {
   };
   if (mood.relicId === 'excalibur') P.excalibur = 1;
   else P.skyCloak = 1;
-  if (!P.bar.includes(mood.relicId)) {
-    const emptySlot = P.bar.indexOf(null);
-    if (emptySlot >= 0) P.bar[emptySlot] = mood.relicId;
-  }
+  placeRelicQuietly(mood.relicId); // 아이템 줄 빈 칸에 끼운다 (빈 칸이 없으면 소지품에만 남는다)
   addBond(artisan, 25);
   addTrauma(artisan, -30);
   artisan.key = null;

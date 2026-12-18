@@ -23,6 +23,11 @@ export interface CastEntry {
    * 적지 않아도 같은 직업·성별 그림을 함께 쓴다(poseIds). 다른 성별 그림을 빌릴 때만 꼭 적는다
    */
   poseFrom?: string;
+  /**
+   * 오릴 때 지울 "그림 안에 갇힌 흰 구멍"의 최소 넓이 (scripts/cutout-art.mjs --hole, 기본 0.0015).
+   * 흰 머리처럼 먹선 안의 넓은 흰 부분이 배경으로 지워져 뒤가 비치면 키운다
+   */
+  hole?: number;
 }
 
 export const CAST: readonly CastEntry[] = list as CastEntry[];

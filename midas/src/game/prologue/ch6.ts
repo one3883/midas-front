@@ -26,7 +26,7 @@ import { B, I, VISIT, bidA, epass, hideout, homePlot, houses, offset, parentsH, 
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
-import { countItem, removeItem, startingInventory } from '../player/inventory';
+import { clearRelicSlots, countItem, removeItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { sleepRunning } from '../player/sleepRun';
@@ -174,7 +174,7 @@ export function startChapter6() {
     if (cur < slot.n) receive(slot.id, slot.n - cur);
   }
   P.hand = 0;
-  P.bar = [null, null, null, null];
+  clearRelicSlots(P.inv);
   P.canWater = 0;
   P.stamina = P.maxStamina;
   P.full = 80; // 심판 다음 날 아침: 배부름도 새로 시작한다
@@ -371,7 +371,7 @@ export function hidingTurn(t: number) {
 
   // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
   for (const n of G.npcs) {
-    if (n.outsider || n.watch || n.plead || n.scholar || parents().includes(n) || cheb(n, P) > 1) continue;
+    if (n.outsider || n.watch || n.plead || n.follow || n.scholar || parents().includes(n) || cheb(n, P) > 1) continue; // 곁을 따르는 동료는 비켜서지 않는다
     if (['경비병', '경비대장', '상인', '기사'].includes(n.job)) continue;
     sidestep(n);
   }

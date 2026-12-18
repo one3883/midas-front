@@ -20,9 +20,10 @@ import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
-import { BIG_STUMP, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
+import { BIG_STUMP, BIG_STUMP_SCALE, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
 import { gatherFx } from '../player/gathering';
+import { heldItemId } from '../player/inventory';
 import { machineBusy, placedChestAt } from '../player/placeables';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { dialogOpen, drawDialog } from '../ui/choice';
@@ -440,7 +441,7 @@ export function render() {
         stage.image(SHEET.flowerBushes, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
       }
     }
-    // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 큰 그루터기(2배)
+    // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 종류별 배율 그루터기(단풍 1배·고목 2배)
     const sheet = bigTreeSheet(season);
     for (const t of BIG_TREES) {
       // 밑동 맨 아래 줄 = 앞뒤 기준 (밑동이 없는 가는 나무는 그림 맨 아래 줄)
@@ -454,7 +455,9 @@ export function render() {
         const im = stumpImg(BIG_STUMP[t.kind]);
         if (!im) continue;
         const cx = (bx + base.w / 2) * 8;
-        stage.image(im, (cx / 8 - camX) * S - im.width * z, (by + 1 - camY) * S - im.height * 2 * z, im.width * 2 * z, im.height * 2 * z).setTint(tint);
+        const sc = BIG_STUMP_SCALE[t.kind];
+        const w = im.width * sc, h = im.height * sc;
+        stage.image(im, (cx / 8 - camX) * S - (w / 2) * z, (by + 1 - camY) * S - h * z, w * z, h * z).setTint(tint);
         continue;
       }
       if (!sheet) continue;
@@ -775,7 +778,7 @@ export function render() {
 
   // ── 선택 테두리 ──
   const target = farmTarget(P);
-  const tool = P.hand < 4 ? P.inv[P.hand]?.id : undefined; // 4~7은 유물 칸
+  const tool = heldItemId(P); // 유물을 들었거나 빈 칸이면 없다
   const usable = fieldDebris[tile[target]] || ownFarmCell(P, target) || (tool === 'wateringCan' && tile[target] === WELL);
   const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';
   if (target >= 0 && !CB && !G.dead && !P.gone && !pMonster() && (usable || farmTool)) {

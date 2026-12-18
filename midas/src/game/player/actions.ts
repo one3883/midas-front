@@ -71,7 +71,7 @@ import { isDowned } from '../units/body';
 import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
-import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
+import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
 import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
@@ -322,7 +322,7 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
               const idx = P.inv.findIndex((it) => it.id === 'meat');
               if (idx >= 0) {
                 P.inv[idx]!.n -= 1;
-                if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+                if (P.inv[idx]!.n <= 0 && idx >= BAG_FIRST) P.inv.splice(idx, 1);
               }
               coverSecretWithAid(s, 'meat');
             },
@@ -568,7 +568,7 @@ export function talk() {
             const idx = P.inv.findIndex((s) => s.id === feedId);
             if (idx >= 0) {
               P.inv[idx]!.n -= 1;
-              if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+              if (P.inv[idx]!.n <= 0 && idx >= BAG_FIRST) P.inv.splice(idx, 1);
             }
           } else {
             G.money -= 10;

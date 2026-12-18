@@ -17,10 +17,10 @@ import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } 
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
-import { startingInventory } from './player/inventory';
+import { HOTBAR_SLOTS, INV_LAYOUT, padHotbar, relicMark, startingInventory } from './player/inventory';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
-import { RELIC_FIRST, ownedRelics } from './player/relics';
+import { RELICS, ownedRelics } from './player/relics';
 import { renameOldNote, restoreSchool, saveSchool } from './prologue/ch3';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
@@ -517,11 +517,20 @@ export function loadGame() {
   P.inv = pd.inv ?? startingInventory();
   for (const it of P.inv) if (it.id === 'log') it.id = 'logOak'; // 나무 종류가 나뉘기 전의 통나무
   if (P.notes) P.notes = P.notes.map(renameOldNote); // 용어를 바꾸기 전 수첩 줄
-  // 유물 칸이 생기기 전에 저장한 판: 가진 유물을 빈 칸부터 끼운다
-  P.bar = Array.isArray(pd.bar) ? pd.bar : [null, null, null, null];
-  if (!Array.isArray(pd.bar)) for (const id of ownedRelics()) if (P.bar.includes(null)) P.bar[P.bar.indexOf(null)] = id;
-  const handOk = Number.isInteger(pd.hand) && pd.hand >= 0 && (pd.hand < RELIC_FIRST ? pd.hand < P.inv.length : !!P.bar[pd.hand - RELIC_FIRST]);
-  P.hand = handOk ? pd.hand : 0;
+  const OLD_HOTBAR = 4; // 아이템 줄이 8칸이 되기 전의 도구 칸 수
+  // 아이템 줄이 8칸이 되기 전 판(도구 4칸 + 가방, 유물 칸은 P.bar 4칸): 가방 앞에 빈 칸 4개를 끼워 넣고,
+  // 끼워 두었던 유물을 그 5~8칸에 그대로 놓는다. 손에 든 칸 번호(0~3 도구, 4~7 유물)도 그대로 맞는다.
+  // 유물 칸이 생기기 전 판(P.bar도 없음)은 가진 유물을 앞에서부터 끼운다
+  if (pd.invLayout !== INV_LAYOUT) {
+    while (P.inv.length < OLD_HOTBAR) P.inv.push({ id: '', n: 0 });
+    P.inv.splice(OLD_HOTBAR, 0, ...Array.from({ length: HOTBAR_SLOTS - OLD_HOTBAR }, () => ({ id: '', n: 0 })));
+    const oldBar: (string | null)[] = Array.isArray(pd.bar) ? pd.bar : ownedRelics().slice(0, HOTBAR_SLOTS - OLD_HOTBAR);
+    oldBar.slice(0, HOTBAR_SLOTS - OLD_HOTBAR).forEach((id, k) => { if (id && RELICS[id]) P.inv[OLD_HOTBAR + k] = relicMark(id); });
+    P.invLayout = INV_LAYOUT;
+  }
+  delete P.bar;
+  padHotbar(P.inv);
+  P.hand = Number.isInteger(pd.hand) && pd.hand >= 0 && pd.hand < HOTBAR_SLOTS ? pd.hand : 0;
   P.home = hOf(pd.home)!;
   P.feeder = pd.feeder != null ? G.npcs.find((n) => n.id === pd.feeder) : null;
   P.body = st.pbody;

@@ -196,7 +196,8 @@
   "job": "youth",
   "gender": "F",
   "src": "sdf_full_body_standing_illustration_from_head_to_simple_shoes_13837f23-ff46-4a26-9bc4-3090519e1617_2.png",
-  "scale": 0.97
+  "scale": 0.97,
+  "hole": 0.01
  },
  {
   "id": "wandMage-m-01",

@@ -21,7 +21,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Player } from '../core/types';
 import { hash01 } from '../core/random';
 import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, W, inMine, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
-import { addItem, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from '../player/inventory';
+import { addItem, BAG_FULL_MSG, countItem, hasRoom, holding, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
 import { canSpendStamina, trySpendStamina } from './stamina';
 import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
@@ -251,6 +251,8 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
     if (target.kind === 'boulder') return fail('맨손으로는 꿈쩍도 않는다. 곡괭이가 필요하다. 대장장이에게 살 수 있다.');
     return fail(`${J(info.name, '을', '를')} ${tree ? '베려면' : '캐려면'} ${J(TOOL_NAME[info.tool], '이', '가')} 있어야 한다. ${SELLER[info.tool]}에게 살 수 있다.`);
   }
+  // 가졌어도 아이템 줄에서 그 도구를 골라 손에 들어야 친다
+  if (!holding(actor, info.tool)) return fail(`[임시] ${J(TOOL_NAME[info.tool], '을', '를')} 손에 들어야 한다. 아이템 줄에서 ${TOOL_NAME[info.tool]} 칸을 고른다.`);
   if (!hasRoom(actor.inv, info.item)) return fail(BAG_FULL_MSG);
   const base = { warning: '', finished: false, key: target.key, tool: info.tool };
   // 확인만 할 때는 기력을 쓰지 않는다. 모자라면 trySpendStamina가 쓰지 않고 까닭만 돌려준다

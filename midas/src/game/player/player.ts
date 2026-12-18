@@ -1,6 +1,6 @@
 // 플레이어(너) 객체와 간단한 질문들.
 
-import { startingInventory } from './inventory';
+import { INV_LAYOUT, padHotbar, startingInventory } from './inventory';
 import { G } from '../core/state';
 import type { Player, PlayerBody } from '../core/types';
 import { houses, indoor } from '../map/map';
@@ -60,10 +60,10 @@ export function initPlayer() {
     seenTwisted: false,
     envAcc: 0,
     squatLog: -1,
-    inv: startingInventory(),
+    inv: padHotbar(startingInventory()),
+    invLayout: INV_LAYOUT,
     knownRecipes: [],
     hand: 0,
-    bar: [null, null, null, null],
     arm: null,
     facing: [0, 1],
     canWater: 0,

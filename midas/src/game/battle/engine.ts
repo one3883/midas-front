@@ -80,7 +80,10 @@ export type KingMove =
   // 마을 사람 적 (동료와 같은 직업별 기술)
   | 'pSlash' | 'pCleave' | 'pThrust' | 'pLunge' | 'pSpear' | 'pBow' | 'pStone' | 'pBracelet' | 'pWand' | 'pFrost' | 'pBite'
   // 팔다리 자르기 (칼·단검을 든 적의 큰 한 수)
-  | 'sever';
+  | 'sever'
+  // 무리(우리 편 셋 이상) 상대 기술
+  | 'thrash'
+  | 'flurry';
 export type Resolve = 'none' | 'steeled' | 'shaken';
 
 export interface HeroState {
@@ -428,6 +431,8 @@ interface FoeMoveDef {
   needs?: PartKey[];
   /** 맞는 쪽 부위 (하나면 고정, 목록이면 가중치로 고른다. 없으면 보통 분포) */
   hits?: PartKey | [PartKey, number][];
+  /** 우리 편이 셋 이상일 때만 쓰는 무리 대응 기술 */
+  crowd?: boolean;
 }
 
 export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
@@ -486,6 +491,26 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
     tier: 'heavy',
     needs: ['larm', 'rarm'],
     hits: [['larm', 1], ['rarm', 1], ['legs', 1]],
+  },
+  thrash: {
+    name: '[임시] 마구 휘두르기',
+    tell: '[임시] 두 팔을 크게 벌리고 사방을 노려본다',
+    hunger: 10,
+    mins: 2,
+    tier: 'basic',
+    needs: ['larm', 'rarm'],
+    hits: [['torso', 50], ['legs', 25], ['head', 15], ['larm', 5], ['rarm', 5]],
+    crowd: true,
+  },
+  flurry: {
+    name: '[임시] 몰아 베기',
+    tell: '[임시] 칼을 낮게 쥐고 사방의 틈을 살핀다',
+    hunger: 0,
+    mins: 1,
+    tier: 'basic',
+    needs: ['rarm'],
+    hits: [['torso', 45], ['head', 20], ['larm', 15], ['rarm', 15], ['legs', 5]],
+    crowd: true,
   },
 };
 
@@ -1981,7 +2006,7 @@ function planKing(b: Battle, keepIfValid = false) {
     return;
   }
   const hurt = PART_KEYS.some((key) => p[key].hp > 0 && p[key].hp < p[key].max * 0.6);
-  const opts = b.foe.options(b.rear ? b.dist : foeDist(b), (m) => canDo(b, m), hurt, k.last);
+  const opts = b.foe.options(b.rear ? b.dist : foeDist(b), (m) => canDo(b, m), hurt, k.last, upLine(b).length);
   if (!opts.length) opts.push(['approach', 1]);
   k.intent = pickWeighted(b, opts);
   if (k.intent === 'sever') {
@@ -2030,7 +2055,7 @@ function personFreeArms(b: Battle): ArmKey[] {
  */
 function brokeLinks(b: Battle, target: PartKey) {
   const names = (Object.entries(b.foe.needs ?? {}) as [KingMove, readonly PartKey[]][])
-    .filter(([m, parts]) => parts.includes(target) && !(KING_MOVES[m].needs?.length === 1 && KING_MOVES[m].needs?.[0] === target))
+    .filter(([m, parts]) => (!KING_MOVES[m].crowd || presentOf(b).length >= 3) && parts.includes(target) && !(KING_MOVES[m].needs?.length === 1 && KING_MOVES[m].needs?.[0] === target))
     .map(([m]) => KING_MOVES[m].name);
   if (names.length) call(b, `${names.join('·')}를 못 한다`, 'good');
   if (target === 'head' && b.foe.dizzyHead) call(b, '어지러워 덜 맞힌다 (명중 -10)', 'good');
@@ -2215,6 +2240,34 @@ function kingTurn(b: Battle) {
         say(b, '[임시] 칼날이 허공을 가른다. 노린 사람이 거기에 없다.');
       } else {
         kingSever(b, target, part);
+      }
+      break;
+    }
+    case 'thrash': {
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, 'thrash', '[임시] 두 팔을 사방으로 크게 휘두르며 몰아친다.'), strike: true });
+      // 멀리(dist === 2) 물러나 있으면 닿지 않는다. 붙음·한 걸음에서는 1번 칸을 강하게 치고 서 있는 모두 가운데 둘을 더 후려친다
+      if (b.dist >= 2) {
+        say(b, '[임시] 거친 팔짓이 빈 허공을 가른다.');
+      } else {
+        kingStrike(b, m, TIERS.heavy.dmg, 5, undefined, frontOf(b));
+        for (let i = 0; i < 2 && !b.over; i++) {
+          const w = pickMember(b, [1, 1, 1, 1]);
+          kingStrike(b, m, TIERS.basic.dmg, 0, undefined, w);
+        }
+      }
+      break;
+    }
+    case 'flurry': {
+      emit(b, { t: 'act', who: 'king', name: mv.name, text: actText(b, 'flurry', '[임시] 도적이 틈으로 파고들어 칼을 연달아 휘두른다.'), strike: true });
+      // 멀리(dist === 2) 물러나 있으면 닿지 않는다. 붙음·한 걸음에서는 1번 칸을 강하게 베고 서 있는 모두 가운데 둘을 더 벤다
+      if (b.dist >= 2) {
+        say(b, '[임시] 칼날이 빈 허공만 가른다.');
+      } else {
+        kingStrike(b, m, TIERS.heavy.dmg, 5, undefined, frontOf(b));
+        for (let i = 0; i < 2 && !b.over; i++) {
+          const w = pickMember(b, [1, 1, 1, 1]);
+          kingStrike(b, m, TIERS.basic.dmg, 0, undefined, w);
+        }
       }
       break;
     }

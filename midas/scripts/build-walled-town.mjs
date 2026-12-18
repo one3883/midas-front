@@ -902,7 +902,7 @@ const bigArtId = (kind, im, group) => {
   return k;
 };
 
-// 큰 가을 나무 (Meadow 소품 단풍나무 둘을 2배로): 밑동 줄만 막는다. 나머지 칸은 나무 그늘로 지나간다. 그림은 게임이 그린다(bigTrees)
+// 큰 가을 나무 (Meadow 소품 단풍나무 둘을 원본 1배로): 밑동 줄만 막는다. 나머지 칸은 나무 그늘로 지나간다. 그림은 게임이 그린다(bigTrees)
 // 밑동 칸은 성 밖 소품(STALL)이라 게임이 숲가(forestT)로 친다 → 숲 사냥꾼·들짐승 자리
 const swWalk = new Set(), swBase = new Set();
 const placeSW = (im, gx, gy, minPx = 16) => {
@@ -929,17 +929,18 @@ const placeSW = (im, gx, gy, minPx = 16) => {
     if (!n) continue;
     const i = I(gx + cx, gy + cy);
     used[i] = 1; forceProp[i] = 1;
-    if (cy * T + T > lastY - 10 && n >= minPx) { swBase.add(i); tree.base.push(i); }
+    // 1배 단풍나무(24×28·24×36)는 맨 아래 줄기 줄(2×1)만 밑동으로 막고, 위 수관은 그늘로 지나간다
+    if (cy * T + T > lastY - 3 && n >= minPx) { swBase.add(i); tree.base.push(i); }
     else swWalk.add(i);
   }
   mark(gx - 1, gy - 1, cw + 2, ch + 2);
   return true;
 };
 {
-  const TREES2 = [{ x: 16, y: 264, w: 24, h: 28 }, { x: 20, y: 296, w: 24, h: 36 }].map((r) => scaledArt(MOS_PROPS, r, 2));
+  const TREES1 = [{ x: 16, y: 264, w: 24, h: 28 }, { x: 20, y: 296, w: 24, h: 36 }].map((r) => scaledArt(MOS_PROPS, r, 1));
   let n = 0;
   for (let k = 0; k < 20000 && n < 110; k++) {
-    const im = TREES2[h01(k, 3, 57) < 0.7 ? 0 : 1];
+    const im = TREES1[h01(k, 3, 57) < 0.7 ? 0 : 1];
     const tx = Math.floor(h01(k, 1, 57) * 150), ty = Math.floor(108 + h01(k, 2, 57) * (OUTDOOR_H - 108));
     // 낮은 주파수 얼룩으로 군락과 빈터를 나눈다 (빈터에는 드문드문만)
     const gx = tx / 28, gy = ty / 28, x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, v = (a, b) => h01(a, b, 559);

@@ -7,7 +7,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Building, LivestockKind, Npc } from '../core/types';
 import { CROPS, CROP_IDS, inSeason, wheat } from '../map/crops';
 import { generalStore, houses, innH } from '../map/map';
-import { ITEM_NAMES, RELIC_FIRST, countItem, removeItem } from '../player/inventory';
+import { BAG_FIRST, ITEM_NAMES, countItem, removeItem } from '../player/inventory';
 import { P } from '../player/player';
 import { equipRelic } from '../player/relics';
 import { deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellPrice, sellPriceTag } from '../rules/trade';
@@ -650,7 +650,7 @@ export function openMerchantStore(n: Npc, isCaravan: boolean) {
               if (st) st.n = 0;
               if (!isCaravan && q > 0) addStock(n.home.pantry!, id, q);
             }
-            P.inv = P.inv.filter((item, idx) => idx < RELIC_FIRST || item.n > 0);
+            P.inv = P.inv.filter((item, idx) => idx < BAG_FIRST || item.n > 0);
             G.money += total;
             refreshVillageShortages();
             return `가진 물품을 모두 넘기고 ${total}닢을 받았다.`;

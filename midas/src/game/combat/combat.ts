@@ -230,11 +230,16 @@ export function mkFighter(ref: Person | Foe, side: 'p' | 'e'): Fighter {
   return f;
 }
 
+/** 곁을 따라 걷는 동료(프롤로그 클라라의 반 친구 prologue/classmate.ts, 본편 반 친구 village/classmateCompanion.ts) */
+function isCompanion(u: Npc): boolean {
+  return (!!u.plannedClassmate || u.mateDay === dayOf()) && !!u.follow && u.attitude === '우호';
+}
+
 /** 싸울 수 있는 유닛인지 (마을 사람은 싸울 줄 아는 직업이고 크게 다치지 않아야 한다) */
 function canFight(u: Unit): boolean {
   if (isFoeUnit(u)) return u.hp > 0;
-  // 곁을 따라 걷는 동료(프롤로그 클라라의 반 친구 prologue/classmate.ts, 본편 반 친구 village/classmateCompanion.ts)도 싸울 줄 몰라도 함께 선다
-  const companion = (!!u.plannedClassmate || u.mateDay === dayOf()) && !!u.follow && u.attitude === '우호';
+  // 곁을 따라 걷는 동료도 싸울 줄 몰라도 함께 선다
+  const companion = isCompanion(u);
   return (FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT || companion) && u.body.몸통.hp > 4 && lostParts(u.body).length < 2 && !u.fugitive && u.key !== 'jail';
 }
 
@@ -298,9 +303,14 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
   const lakeFight = enemies.every((u) => isFoeUnit(u) && u.aquatic);
   const swimming = inLakeTile(P.x, P.y);
   const early = earlyAllyOnly();
+  // 반 친구는 한 싸움에 한 사람만 함께 선다. 곁을 따르는 동료가 있으면 그 사람이고, 다른 반 친구는 끼지 않는다
+  const mate = byDist.find((u): u is Npc => !isFoeUnit(u) && isCompanion(u) && canFight(u) && near(u, [P, ...participants]));
+  let classmateIn = false;
   for (const u of byDist) {
     if (allies.length >= MAX_ALLY) break;
     if (enemies.includes(u) || !canFight(u)) continue;
+    const classmate = !isFoeUnit(u) && isClassmateAlly(u);
+    if (classmate && (classmateIn || (mate && u !== mate))) continue;
     if (!near(u, [P, ...participants])) continue;
     if (isFoeUnit(u) && u.aquatic && !swimming) continue;
     if (!isFoeUnit(u) && lakeFight) continue;
@@ -308,12 +318,15 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
     if (!isFoeUnit(u) && early && !isEarlyAlly(u)) continue;
     const a = attitudeOf(u);
     const guard = !isFoeUnit(u) && !villageFight && !pMonster() && a !== '적대';
-    if (a === '우호' || guard) allies.push(u);
-    else if (!isFoeUnit(u)) {
+    if (a === '우호' || guard) {
+      allies.push(u);
+      if (classmate) classmateIn = true;
+    } else if (!isFoeUnit(u)) {
       const source = gratitudeForCombat(u, enemies);
       if (source) {
         allies.push(u);
         gratitude.set(u, source);
+        if (classmate) classmateIn = true;
       }
     }
   }

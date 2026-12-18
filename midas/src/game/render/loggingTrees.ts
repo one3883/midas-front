@@ -62,8 +62,9 @@ export const fiberRect = (fiber: FiberKind, gone: boolean): readonly [number, nu
 export const FLOWER_ART_X: Record<FlowerKind, number> = { cornflower: 120, pink: 224, briar: 328, marigold: 432 };
 export const flowerRect = (flower: FlowerKind, gone: boolean): readonly [number, number, number, number] => [gone ? 16 : FLOWER_ART_X[flower], 32, 8, 8];
 
-/** 큰 나무를 베면 남는 그루터기: 벌목 그루터기 그림을 2배로 그린다 (render.ts) */
+/** 큰 나무를 베면 남는 그루터기: 단풍나무는 1배, 고목·마른 고목은 2배로 그린다 (render.ts) */
 export const BIG_STUMP: Record<BigTreeKind, LogTreeKind> = { maple: 'hickory', ancient: 'willow', deadwood: 'oak' };
+export const BIG_STUMP_SCALE: Record<BigTreeKind, number> = { maple: 1, ancient: 2, deadwood: 2 };
 
 /** 큰 나무 계절 시트 (생성기 big_trees*.png. 원본이 가을) */
 const BIG_SHEET_KEY: Record<Season, string> = { 봄: 'bigTreesSpring', 여름: 'bigTreesSummer', 가을: 'bigTrees', 겨울: 'bigTreesWinter' };

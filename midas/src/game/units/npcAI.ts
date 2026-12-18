@@ -504,7 +504,9 @@ function walkTick(now: number) {
  */
 function pursue(n: Npc) {
   const keep = n.watch ? WATCH_DIST : 1; // 감시꾼은 멀찍이 떨어져 지켜보기만 한다
-  if (cheb(n, P) <= keep) {
+  // 곁을 따르는 동료는 FOLLOW_SLACK칸 안에 서 있으면 다시 걷지 않는다. 주인공이 한두 칸 움직일 때마다 들썩이지 않게
+  const standing = n.follow && !n.path.length && cheb(n, P) <= FOLLOW_SLACK;
+  if (cheb(n, P) <= keep || standing) {
     n.path = [];
     face(n, P.x - n.x, P.y - n.y);
     return;
@@ -518,6 +520,8 @@ function pursue(n: Npc) {
 
 /** 감시꾼이 주인공과 두는 거리 (프롤로그 6장) */
 const WATCH_DIST = 6;
+/** 곁을 따르는 동료가 서 있다가 다시 걷기 시작하는 거리. 이보다 멀어지면 곁(1칸)까지 걸어온다 */
+export const FOLLOW_SLACK = 2;
 
 /** 주인공에게서 한 칸 비켜선다 (숨어 지내는 주인공을 피하는 마을 사람, 프롤로그 6장) */
 export function sidestep(n: Npc) {

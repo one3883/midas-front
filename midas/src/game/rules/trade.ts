@@ -8,7 +8,7 @@ import { G } from '../core/state';
 import type { Building, Player, SupplyCrisis, SupplyCrisisKind } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, inSeason, type Crop } from '../map/crops';
 import { generalStore, houses, innH } from '../map/map';
-import { BAG_FULL_MSG, ITEM_NAMES, RELIC_FIRST, addItem, countItem, hasRoom } from '../player/inventory';
+import { BAG_FIRST, BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom } from '../player/inventory';
 import { GOODS } from '../village/goods';
 import type { Season } from '../core/time';
 
@@ -209,7 +209,7 @@ export function sellItem(actor: Player, item: string, qty: number): TradeResult 
   const idx = actor.inv.findIndex((s) => s.id === item);
   const stack = actor.inv[idx]!;
   stack.n -= qty;
-  if (stack.n <= 0 && idx >= RELIC_FIRST) actor.inv.splice(idx, 1);
+  if (stack.n <= 0 && idx >= BAG_FIRST) actor.inv.splice(idx, 1);
   generalStore.money -= total;
   generalStore.dailySpent = (generalStore.dailySpent ?? 0) + total;
   G.money += total;
@@ -245,7 +245,7 @@ export function deliverGoodToHouse(actor: Player, target: Building, goodId: stri
   const idx = actor.inv.findIndex((s) => s.id === goodId);
   const stack = actor.inv[idx]!;
   stack.n -= qty;
-  if (stack.n <= 0 && idx >= RELIC_FIRST) actor.inv.splice(idx, 1);
+  if (stack.n <= 0 && idx >= BAG_FIRST) actor.inv.splice(idx, 1);
   target.money -= total;
   target.dailySpent = (target.dailySpent ?? 0) + total;
   G.money += total;

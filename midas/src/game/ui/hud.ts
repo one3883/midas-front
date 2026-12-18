@@ -19,12 +19,12 @@ import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
 import { fishing, fishingActive, fishingSpot } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
-import { SEED_ITEMS, countItem, slotEmpty } from '../player/inventory';
+import { BAG_FIRST, HOTBAR_SLOTS, SEED_ITEMS, countItem, heldItemId, relicOfSlot, slotEmpty } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
 import { FULL_MAX } from '../player/hunger';
 import type { Npc } from '../core/types';
-import { RELICS, RELIC_FIRST, RELIC_SLOTS, heldRelic } from '../player/relics';
+import { RELICS, heldRelic } from '../player/relics';
 import { drawItemIcon } from './itemIcons';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { openRecord } from './recordPanel';
@@ -602,12 +602,12 @@ const HOTBAR_W = 152;
 const HOTBAR_H = 20;
 
 /**
- * 아이템 칸 줄 (핫바). 1~4 도구 칸 + 5~8 유물 칸 + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다.
+ * 아이템 칸 줄 (핫바). 1~8칸(물건이든 끼운 유물이든) + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다.
  * (x, y)는 판의 왼쪽 위. 돌려주는 값은 줄의 오른쪽 끝 x
  */
 function drawHotbar(x: number, y: number): number {
   const S = 14; // 칸 상자 14×14
-  const slots = RELIC_FIRST + RELIC_SLOTS;
+  const slots = HOTBAR_SLOTS;
   const art = hudArtImage();
   if (art) ctx.drawImage(art, 0, 0, HOTBAR_W, HOTBAR_H, x, y, HOTBAR_W, HOTBAR_H);
   else nine('hotbarPanel', x, y, HOTBAR_W, HOTBAR_H + 4);
@@ -619,7 +619,8 @@ function drawHotbar(x: number, y: number): number {
     let n = 0;
     let showN = false;
     let empty = false;
-    if (i < RELIC_FIRST) {
+    const relicId = relicOfSlot(P.inv[i]);
+    if (!relicId) {
       const item = P.inv[i];
       if (item && !slotEmpty(item)) {
         drawItemIcon(item.id, sx + 3, y + 3);
@@ -628,8 +629,8 @@ function drawHotbar(x: number, y: number): number {
         showN = n !== 1 || item.id === 'wateringCan';
       }
     } else {
-      const id = P.bar[i - RELIC_FIRST];
-      if (id) {
+      const id = relicId;
+      if (RELICS[id]) {
         n = RELICS[id].count();
         empty = n <= 0; // 다 쓴 유물은 흐리게
         if (empty) ctx.globalAlpha = 0.4;
@@ -645,10 +646,10 @@ function drawHotbar(x: number, y: number): number {
     }
     addHit(`slot-${i}`, sx, y, S, S, () => { P.hand = i; });
   }
-  // 소지품 빠른 칸 (빵·음식·작물·활 등 4칸 밖 물건 표시 + 클릭 시 소지품 창 열기)
+  // 소지품 빠른 칸 (가방에 든 물건 표시 + 클릭 시 소지품 창 열기)
   const bx = slotX(slots);
   if (!art) nine('hotbarSlot', bx, y, S, S);
-  const extra = P.inv.slice(RELIC_FIRST).filter((it) => it.n > 0);
+  const extra = P.inv.slice(BAG_FIRST).filter((it) => it.n > 0);
   const topExtra = extra[extra.length - 1];
   const extraTotal = extra.reduce((s, it) => s + it.n, 0);
   if (topExtra) drawItemIcon(topExtra.id, bx + 3, y + 3);
@@ -661,7 +662,7 @@ function drawHotbar(x: number, y: number): number {
   // 손에 든 것의 이름 (줄 위에)
   const carried = carriedCorpse();
   const relic = heldRelic();
-  const held = P.hand < RELIC_FIRST && !slotEmpty(P.inv[P.hand]) ? P.inv[P.hand] : null;
+  const held = heldItemId(P) && !slotEmpty(P.inv[P.hand]) ? P.inv[P.hand] : null;
   let name = '';
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
@@ -748,7 +749,7 @@ function drawExploreBar() {
 /** 지금 E(밭일 버튼)로 할 수 있는 일의 이름. 없으면 빈 문자열. 헤엄치는 중이거나 뒤틀린 몸이면 손일을 못 한다 */
 function farmActionLabel(): string {
   if (pMonster() || tile[I(P.x, P.y)] === LAKE) return '';
-  const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
+  const tool = heldItemId(P);
   const labels: Record<string, string> = {
     hoe: '땅 갈기', wateringCan: tile[farmTarget(P)] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget(P)) ? '걷어내기' : '수확',
   };

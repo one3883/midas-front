@@ -31,15 +31,17 @@ const poseSrc = (id, pose) => {
   const left = join(ATTACK_SRC, `${id}-${pose}_L.png`);
   return existsSync(right) ? { file: right, flip: false } : existsSync(left) ? { file: left, flip: true } : null;
 };
-const cutPose = (id, pose, dir, src, scale) => {
+const cutPose = (id, pose, dir, src, scale, hole) => {
   const a = [CUT, src.file, join(dir, `${id}.png`), '--trim', '--scale', String(scale), '--canvas', String(HEIGHT)];
   if (src.flip) a.push('--flip');
+  if (hole) a.push('--hole', String(hole));
   execFileSync(process.execPath, a, { stdio: 'pipe' });
 };
 for (const c of cast) {
   if (only.length && !only.includes(c.id)) continue;
   const args = [CUT, join(HERE, 'art/combat/idle', c.src), join(OUT, `${c.id}.png`), '--height', String(HEIGHT), '--trim', '--report'];
   if (c.flip) args.push('--flip');
+  if (c.hole) args.push('--hole', String(c.hole)); // 흰 머리 같은 넓은 흰 부분을 구멍으로 지우지 않게 (cast.ts CastEntry.hole)
   const out = execFileSync(process.execPath, args, { encoding: 'utf8' });
   n++;
   // 대기 그림을 자른 키로 배율을 정한다 (공격 그림 원본도 같은 미드저니 틀이라 같은 배율이면 사람 키가 같다)
@@ -48,7 +50,7 @@ for (const c of cast) {
   for (const [pose, dir] of POSES) {
     const src = poseSrc(c.id, pose);
     if (!src) continue;
-    cutPose(c.id, pose, dir, src, scale);
+    cutPose(c.id, pose, dir, src, scale, c.hole);
     made[pose]++;
   }
 }

@@ -6,7 +6,7 @@ import { B, H, I, W, tile } from '../map/map';
 import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import type { Player } from '../core/types';
-import { addItem, BAG_FULL_MSG, hasRoom, ITEM_NAMES, RELIC_FIRST } from '../player/inventory';
+import { addItem, BAG_FULL_MSG, hasRoom, heldItemId, ITEM_NAMES } from '../player/inventory';
 import { hash01 } from '../core/random';
 import { canSpendStamina, trySpendStamina } from './stamina';
 import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
@@ -113,7 +113,7 @@ export const hoeStaminaCost = (n: number, tier: ToolTier) => Math.max(1, Math.ro
 export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: string, dry = false): FarmResult {
   const fail = (message: string): FarmResult => ({ status: 'failed', message });
   if (G.dead || G.paused || G.monthRun || actor.gone || actor.jailedUntil > G.mins || actor.form === 'twisted') return fail('');
-  if (actor.hand >= RELIC_FIRST || actor.inv[actor.hand]?.id !== tool) return fail('');
+  if (heldItemId(actor) !== tool) return fail('');
   if (i < 0 || i !== farmTarget(actor)) return fail('일굴 수 있는 밭을 향해 서야 한다.');
   let warning = '';
   function pay(n: number, task: string) {

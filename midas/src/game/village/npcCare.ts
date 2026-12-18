@@ -28,7 +28,7 @@ import { itemName, toneOf, type Tone } from './gifts';
 import { villageLine } from './recent';
 import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
 import { receive } from '../player/pickup';
-import { hasRoom } from '../player/inventory';
+import { hasRoom, heldItemId } from '../player/inventory';
 
 /** 아침 한마디를 꺼내는 시각 [시작, 끝) */
 export const MORNING_GOSSIP_HOURS = [5, 10] as const;
@@ -60,7 +60,7 @@ function canApproach(n: Npc, d: number): boolean {
   return !plan(n, hourOf()).duty; // 경비·사냥처럼 지키는 일 중에는 자리를 뜨지 않는다
 }
 
-const handId = () => (P.hand < 4 ? P.inv[P.hand]?.id : undefined);
+const handId = () => heldItemId(P);
 const outdoors = () => bidA[I(P.x, P.y)] < 0;
 const lowStamina = (ratio: number) => P.stamina <= P.maxStamina * ratio;
 
