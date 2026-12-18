@@ -24,6 +24,7 @@ import { isInjured, lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
+import { abroadPlan } from '../village/comingOfAge';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
 const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zone: 'home' };
@@ -182,7 +183,7 @@ function baseplan(n: Npc, h: number): Plan {
       return { key: 'cvt', label: '무역주 물건과 유물을 판다', zone: 'market', wander: 1 };
     case '기사':
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '말을 몰아 중앙주 쪽으로 돌아간다', zone: 'exitW' };
-      if (h >= 21 || h < 6) return { key: 'sleep', label: '초소에서 밤을 보낸다', zone: 'guard' };
+      if (h >= 21 || h < 6) return n.outsider ? { key: 'sleep', label: '초소에서 밤을 보낸다', zone: 'guard' } : SLEEP; // 연방에서 돌아온 반 친구는 제 집에서 잔다
       if (n.mode === 'hunt') return { key: 'hunt', label: '뒤틀린 것을 찾아 황무지를 뒤진다', zone: 'waste', wander: 1, duty: 1 };
       return { key: 'patrol', label: '말을 타고 마을을 둘러본다', zone: 'patrol', wander: 1, free: 1, duty: 1 };
     case '연방 관리':
@@ -262,6 +263,8 @@ function shopPlan(n: Npc, h: number): Plan {
 
 /** 직업 일과보다 먼저 오는 사정들 (떠남, 도망, 갇힘, 다침, 심판 날) */
 export function plan(n: Npc, h: number): Plan {
+  const abroad = abroadPlan(n); // 스무 살 반 친구가 연방 기관으로 떠난다 (village/comingOfAge.ts)
+  if (abroad) return abroad;
   if (n.leavingWest) return { key: 'exitW', label: '짐을 지고 서쪽 길로 떠난다', zone: 'exitW' };
   if (n.roadRole) {
     if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '해가 저물어 서쪽 길로 돌아간다', zone: 'exitW' };

@@ -21,7 +21,8 @@ import { tryPlaceableAction } from '../player/placeables';
 import { farmTarget, ownFarmCell } from '../rules/farming';
 import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
 import { LAKE, RIVER, WELL, fieldDebris } from '../map/tiles';
-import { RELIC_FIRST, heldRelic, fireHeldRelic } from '../player/relics';
+import { heldRelic, fireHeldRelic } from '../player/relics';
+import { HOTBAR_SLOTS, heldItemId } from '../player/inventory';
 import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
 import { P, pMonster } from '../player/player';
@@ -275,7 +276,7 @@ export function farmButton() {
   // 유물 칸을 들었으면 그 유물을 쓰고, 호수 물가면 낚시, 곁에 수확할 가축이 있으면 수확, 도구를 들었으면 밭일
   if (heldRelic()) fireHeldRelic();
   else {
-    const tool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
+    const tool = heldItemId(P);
     const nearAni = animalNearP();
     if (fishingSpot() && bestRodOf(P) && (tile[farmTarget(P)] === LAKE || tile[farmTarget(P)] === RIVER || !tool)) {
       startFishing();
@@ -403,7 +404,7 @@ function tapMap(bx: number, by: number) {
   if (x === P.x && y === P.y) return;
   // 들어갈 수 없는 칸이면 가장 가까운 들어갈 수 있는 칸으로.
   // 농사 도구를 들고 내 밭 칸을 눌렀을 때도 그 칸에 올라서지 않고 옆에 서서 바라본다 (이어서 [E]가 그 칸에 간다)
-  const heldTool = P.hand < RELIC_FIRST ? P.inv[P.hand]?.id : undefined;
+  const heldTool = heldItemId(P);
   const farmTap = (heldTool === 'hoe' || heldTool === 'wateringCan' || heldTool === 'seed' || heldTool === 'sickle') && ownFarmCell(P, I(x, y));
   let goal: Pos = [x, y];
   if (!pass(x, y) || farmTap) {
@@ -575,8 +576,8 @@ export function setupInput(scene: Phaser.Scene) {
       }
       if (KEYS[k]) cancelFishing(true);
     }
-    // 1~4 도구 칸, 5~8 유물 칸 (빈 칸은 고를 수 없다)
-    if (!CB && !G.dead && !P.gone && /^[1-8]$/.test(k) && (Number(k) <= RELIC_FIRST ? Number(k) <= P.inv.length : !!P.bar[Number(k) - RELIC_FIRST - 1])) {
+    // 아이템 줄 1~8칸 (빈 칸도 고를 수 있다: 맨손)
+    if (!CB && !G.dead && !P.gone && /^[1-8]$/.test(k) && Number(k) <= HOTBAR_SLOTS) {
       P.hand = Number(k) - 1;
     } else if (KEYS[k]) {
       e.preventDefault();

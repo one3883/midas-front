@@ -22,16 +22,16 @@ export interface Story {
   ended: boolean;
 }
 
-/** 이야기 제목 틀 ([임시], docs/text-todo.md) */
+/** 이야기 제목 틀 (docs/text-todo.md 채운 문장) */
 export const STORY_TITLES: Record<StoryKind, string> = {
-  grudge: '[임시] {a:과/와} {b} 사이의 원한',
-  hardship: '[임시] {house} 집이 기운 일',
-  mystery: '[임시] 현자 살해 사건',
-  other: '[임시] {a}의 일',
+  grudge: '{a:과/와} {b} 사이의 원한',
+  hardship: '{house} 집이 기운 일',
+  mystery: '현자가 죽은 밤',
+  other: '{a}의 일',
 };
-export const STORY_ENDED = '[임시] (지난 일)';
+export const STORY_ENDED = '(지난 일)';
 /** 주민이 세 고리 이상 이어진 이야기를 처음부터 들려줄 때 */
-export const STORY_TELL = '[임시] {title} 알지? 시작은 이랬어. {first} 그러다 {when}, {latest}';
+export const STORY_TELL = '{title}, 들었어? 처음엔 이랬지. {first} 그러다 {when}, {latest}';
 
 const GRUDGE = new Set(['brawl', 'feud', 'revenge', 'rampage', 'revengeStopped', 'breakup']);
 const HARDSHIP = new Set(['hunger', 'noStone', 'stoneHand', 'armSold', 'theft', 'theftLoss', 'theftCaught', 'report']);
@@ -132,6 +132,5 @@ export function storyTell(e: ChronicleEntry, when: string, day = dayOf(), teller
   const title = storyTitle(story, story.entries, false);
   if (!title) return undefined;
   const first = story.entries[0];
-  // 제목의 [임시] 표시는 말 틀 쪽 하나만 남긴다
-  return { text: fill(STORY_TELL, { title: title.replace(/^\[임시\] /, ''), first: entryText(first), when, latest: entryText(e) }), first };
+  return { text: fill(STORY_TELL, { title, first: entryText(first), when, latest: entryText(e) }), first };
 }

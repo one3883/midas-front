@@ -1,4 +1,4 @@
-// 유물 칸: 가진 유물을 조이스틱 옆 아이템 줄(5~8번 칸)에 끼워 두고 꺼내 쓴다.
+// 유물 칸: 가진 유물을 조이스틱 옆 아이템 줄(1~8번 칸 어디든)에 끼워 두고 꺼내 쓴다.
 //
 //   - 유물을 사거나 주우면 빈 칸에 저절로 끼운다 (equipRelic)
 //   - 메뉴 → 유물 칸에서 끼우고 뺀다 (relicMenu)
@@ -6,9 +6,9 @@
 //   - 전투에서도 칸에 끼운 유물만 공격으로 나온다 (combat/attacks.ts)
 //
 // 유물을 얼마나 가졌는지는 예전 자리(G.pdew, P.bracelet, P.wand, P.doll)에 그대로 둔다.
-// 여기서는 "어느 칸에 끼웠나"(P.bar)만 다룬다. 새 유물을 넣으려면 RELICS에 한 줄, ui/itemIcons.ts에 아이콘 한 줄(Minifantasy 그림이 없으면 ui/pixelIcons.ts에 손그림)을 더한다.
+// 여기서는 "어느 칸에 끼웠나"(아이템 줄의 끼운 표시, player/inventory.ts relicMark)만 다룬다. 새 유물을 넣으려면 RELICS에 한 줄, ui/itemIcons.ts에 아이콘 한 줄(Minifantasy 그림이 없으면 ui/pixelIcons.ts에 손그림)을 더한다.
 
-import { RELIC_FIRST } from './inventory';
+import { HOTBAR_SLOTS, ITEM_NAMES, firstFreeHotbar, padHotbar, putRelicInSlot, relicMark, relicOfSlot, slotEmpty, BAG_FULL_MSG } from './inventory';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { attacksOf } from '../combat/attacks';
@@ -22,10 +22,6 @@ import { who } from '../units/people';
 import { playerAttack, throwDew } from './actions';
 import { P, pMonster } from './player';
 
-/** 도구 칸(1~4) 뒤에 붙는 유물 칸 수 */
-export const RELIC_SLOTS = 4;
-/** 유물 칸이 시작하는 번호 (P.hand가 이 값 이상이면 유물을 든 것) */
-export { RELIC_FIRST } from './inventory';
 
 interface Relic {
   name: string;
@@ -49,26 +45,39 @@ export const RELICS: Record<string, Relic> = {
 /** 가진 유물들 */
 export const ownedRelics = () => Object.keys(RELICS).filter((id) => RELICS[id].count() > 0);
 
-/** 이 유물을 칸에 끼워 두었나 */
-export const equipped = (id: string) => P.bar.includes(id);
+/** 이 유물을 아이템 줄에 끼워 두었나 */
+export const equipped = (id: string) => P.inv.some((s, i) => i < HOTBAR_SLOTS && s.id === relicMark(id).id);
 
-/** 지금 손에 든 유물 (도구를 들었으면 null) */
-export const heldRelic = (): string | null => (P.hand >= RELIC_FIRST ? P.bar[P.hand - RELIC_FIRST] ?? null : null);
+/** 지금 손에 든 유물 (물건을 들었거나 빈 칸이면 null) */
+export const heldRelic = (): string | null => (P.hand >= 0 && P.hand < HOTBAR_SLOTS ? relicOfSlot(P.inv[P.hand]) : null);
 
-/** 빈 유물 칸에 끼운다 (이미 끼웠거나 칸이 다 찼으면 그대로) */
+/** 아이템 줄의 빈 칸에 말없이 끼운다 (이미 끼웠거나 빈 칸이 없으면 그대로). 끼운 칸 번호, 못 끼웠으면 -1 */
+export function placeRelicQuietly(id: string): number {
+  if (equipped(id)) return P.inv.findIndex((s) => s.id === relicMark(id).id);
+  const i = firstFreeHotbar(P.inv);
+  if (i >= 0) P.inv[i] = relicMark(id);
+  return i;
+}
+
+/** 아이템 줄의 빈 칸에 끼운다 (이미 끼웠거나 칸이 다 찼으면 그대로) */
 export function equipRelic(id: string) {
   if (equipped(id)) return;
-  const i = P.bar.indexOf(null);
+  const i = placeRelicQuietly(id);
   if (i < 0) return log(`유물 칸이 다 찼다. ${J(RELICS[id].name, '은', '는')} 가방에 넣어 둔다. (메뉴 → 유물 칸)`);
-  P.bar[i] = id;
-  log(`${J(RELICS[id].name, '을', '를')} ${i + RELIC_FIRST + 1}번 칸에 끼웠다.`);
+  log(`${J(RELICS[id].name, '을', '를')} ${i + 1}번 칸에 끼웠다.`);
 }
 
 function unequip(id: string) {
-  const i = P.bar.indexOf(id);
-  if (i < 0) return;
-  P.bar[i] = null;
-  if (P.hand === i + RELIC_FIRST) P.hand = 0;
+  const i = P.inv.findIndex((s, k) => k < HOTBAR_SLOTS && s.id === relicMark(id).id);
+  if (i >= 0) P.inv[i] = { id: '', n: 0 };
+}
+
+/** 아이템 줄 k번 칸에 든 것의 이름 (빈 칸은 '빈 칸') */
+function slotName(k: number): string {
+  const s = padHotbar(P.inv)[k];
+  const relic = relicOfSlot(s);
+  if (relic) return RELICS[relic]?.name ?? relic;
+  return slotEmpty(s) ? '빈 칸' : ITEM_NAMES[s!.id] ?? s!.id;
 }
 
 /** 메뉴 → 유물 칸: 가진 유물을 끼우거나 뺀다 */
@@ -83,14 +92,13 @@ export function relicMenu() {
       label: `${on ? '빼기' : '끼우기'}: ${crafted?.name ?? r.name} (${r.grade}${crafted ? ` · ${crafted.maker} 작` : ''}${r.count() > 1 ? `, ${r.count()}` : ''})`,
       fn: () => {
         if (on) return unequip(id);
-        if (P.bar.includes(null)) return equipRelic(id);
-        // 칸이 다 찼으면 무엇과 바꿀지 고른다
+        if (firstFreeHotbar(P.inv) >= 0) return equipRelic(id);
+        // 칸이 다 찼으면 무엇과 바꿀지 고른다 (물건이 있던 칸이면 그 물건은 가방으로 간다)
         choose('어느 칸과 바꿀까?', [
-          ...P.bar.map((cur, k) => ({
-            label: `${k + RELIC_FIRST + 1}번: ${cur ? RELICS[cur].name : '빈 칸'}`,
+          ...Array.from({ length: HOTBAR_SLOTS }, (_, k) => ({
+            label: `${k + 1}번: ${slotName(k)}`,
             fn: () => {
-              if (cur) unequip(cur);
-              P.bar[k] = id;
+              if (!putRelicInSlot(P.inv, id, k)) log(BAG_FULL_MSG);
             },
           })),
           { label: '그만둔다', fn: () => {} },
@@ -98,7 +106,7 @@ export function relicMenu() {
       },
     };
   });
-  choose('유물 칸 (아이템 줄 5~8번)', [...opts, { label: '닫기', fn: () => {} }]);
+  choose('유물 칸 (아이템 줄)', [...opts, { label: '닫기', fn: () => {} }]);
 }
 
 /** 손에 든 유물을 쓴다 (E 키, 아이템 줄 옆 버튼) */

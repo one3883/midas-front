@@ -2,7 +2,12 @@ import type { Player } from '../core/types';
 import { CROP_IDS, CROPS } from '../map/crops';
 import { GOODS } from '../village/goods';
 
-export const RELIC_FIRST = 4; // 도구 칸 다음은 유물 칸이다.
+/** 아이템 줄(핫바) 칸 수: inv[0..7]. 어느 칸에든 물건이나 유물을 놓는다 */
+export const HOTBAR_SLOTS = 8;
+/** 가방 첫 칸 번호: inv[8..]이 가방이다 */
+export const BAG_FIRST = HOTBAR_SLOTS;
+/** 지금 소지품 배치 판. 2 = 아이템 줄 8칸 (그 전 판은 도구 4칸 + 따로 둔 유물 칸 P.bar 4칸) */
+export const INV_LAYOUT = 2;
 
 export const ITEM_NAMES: Record<string, string> = {
   crossbowBolt: '쇠뇌 화살',
@@ -55,6 +60,7 @@ export const ITEM_NAMES: Record<string, string> = {
   skyCloak: '하늘을 나는 옷',
   skeletonKey: '만능 열쇠',
   lockpick: '자물쇠 따개',
+  staff: '나무 봉',
   longsword: '롱소드',
   greatsword: '대검',
   spear: '창',
@@ -84,6 +90,12 @@ export const ITEM_NAMES: Record<string, string> = {
   tuna: '대왕참치',
   forestKingCore: '숲의 왕의 핵',
   mindPotion: '사람 마음을 키우는 약',
+  // 클라라 되돌리기 사람 칸 재료 (prologue/restore.ts)
+  driedHerbs: '말린 약초',
+  moatFish: '해자 물고기',
+  mooseAntler: '큰사슴 뿔',
+  potionBowl: '약 그릇',
+  krakenInk: '큰문어 먹물주머니',
   bakedCookie: '구운 과자',
 };
 // 작물마다 씨앗과 거둔 것의 이름을 data/crops.json에서 채운다
@@ -99,18 +111,72 @@ for (const [id, info] of Object.entries(GOODS)) {
 /** 씨앗 칸 하나에 모아 보여 주는 씨앗 종류들 */
 export const SEED_ITEMS = [...CROP_IDS.map((id) => CROPS[id].seedItem), 'overnightSeed'];
 
-// 소지품 칸: inv[0..3]은 손에 드는 핫바 1~4칸, inv[4..]는 가방이다. 가방은 BAG_SLOTS칸까지 든다.
+// 소지품 칸: inv[0..7]은 손에 드는 아이템 줄 1~8칸, inv[8..]는 가방이다. 가방은 BAG_SLOTS칸까지 든다.
 // 같은 물건은 한 칸에 몇 개든 쌓이므로 칸 수 = 물건 종류 수다. 가방 칸 순서는 inv 순서 그대로이고(빈 칸 없이 앞으로 모인다),
-// 핫바 칸은 비울 수 있다(빈 칸 = id ''). 가방이 차면 새 종류를 받지 않는다(addItem이 false). 같은 종류는 늘 더 받는다
+// 아이템 줄 칸은 비울 수 있다(빈 칸 = id ''). 가방이 차면 새 종류를 받지 않는다(addItem이 false). 같은 종류는 늘 더 받는다.
+// 유물은 가진 수를 유물마다 따로 세고(player/relics.ts), 아이템 줄에는 '끼운 표시'만 놓는다: { id: 'relic:<유물 id>', n: 0 }.
+// 이 표시는 아이템 줄에만 있고 가방으로 옮기면 빠진다(끼운 것을 푼다)
 export const BAG_SLOTS = 20;
 export const BAG_FULL_MSG = '가방이 가득 찼다. 칸을 비워야 새 물건을 챙길 수 있다.';
-/** 0개가 되어도 핫바 칸에 남겨 두는 기본 연장 (씨앗 칸은 씨앗을 다 써도 자리를 지킨다) */
+/** 0개가 되어도 아이템 줄 칸에 남겨 두는 기본 연장 (씨앗 칸은 씨앗을 다 써도 자리를 지킨다) */
 const KEEP_AT_ZERO = new Set(['hoe', 'wateringCan', 'sickle', 'seed']);
 
-/** 칸이 비었나: id가 없거나, 다 써서 0개가 된 물건(기본 연장 빼고) */
-export const slotEmpty = (s: { id: string; n: number } | undefined) => !s || !s.id || (s.n <= 0 && !KEEP_AT_ZERO.has(s.id));
+/** 아이템 줄에 끼운 유물 표시의 id 앞머리 */
+const RELIC_MARK = 'relic:';
+/** 유물을 끼운 칸에 놓는 표시 */
+export const relicMark = (relicId: string) => ({ id: RELIC_MARK + relicId, n: 0 });
+/** 이 칸에 끼운 유물 id (유물 칸이 아니면 null) */
+export const relicOfSlot = (s: { id: string; n: number } | undefined): string | null =>
+  s && s.id.startsWith(RELIC_MARK) ? s.id.slice(RELIC_MARK.length) : null;
+
+/** 칸이 비었나: id가 없거나, 다 써서 0개가 된 물건(기본 연장·끼운 유물 빼고) */
+export const slotEmpty = (s: { id: string; n: number } | undefined) =>
+  !s || !s.id || (s.n <= 0 && !KEEP_AT_ZERO.has(s.id) && !s.id.startsWith(RELIC_MARK));
 /** 가방에 든 칸 수 */
-export const bagUsed = (inv: Player['inv']) => Math.max(0, inv.length - RELIC_FIRST);
+export const bagUsed = (inv: Player['inv']) => Math.max(0, inv.length - BAG_FIRST);
+/** 아이템 줄 8칸이 다 있게 빈 칸을 채운다 (처음 소지품·옛 저장) */
+export function padHotbar(inv: Player['inv']): Player['inv'] {
+  while (inv.length < HOTBAR_SLOTS) inv.push({ id: '', n: 0 });
+  return inv;
+}
+/** 아이템 줄의 첫 빈 칸 번호 (없으면 -1) */
+export function firstFreeHotbar(inv: Player['inv']): number {
+  padHotbar(inv);
+  for (let i = 0; i < HOTBAR_SLOTS; i++) if (slotEmpty(inv[i])) return i;
+  return -1;
+}
+/** 손에 든 물건 id. 빈 칸이거나 유물을 들었으면 undefined (도구 확인용) */
+export function heldItemId(p: Pick<Player, 'inv' | 'hand'>): string | undefined {
+  const s = p.hand >= 0 && p.hand < HOTBAR_SLOTS ? p.inv[p.hand] : undefined;
+  if (!s || !s.id || relicOfSlot(s)) return undefined;
+  return s.id;
+}
+/** 이 물건을 손에 들었나 (아이템 줄에서 고른 칸) */
+export const holding = (p: Pick<Player, 'inv' | 'hand'>, id: string) => heldItemId(p) === id;
+
+/**
+ * 유물을 아이템 줄 k번 칸에 끼운다. 그 유물을 이미 다른 칸에 끼웠으면 두 칸이 자리를 바꾸고,
+ * 아니면 k번 칸에 있던 물건은 가방 끝으로, 있던 유물은 풀린다. 가방이 차서 물건을 못 넣으면 false
+ */
+export function putRelicInSlot(inv: Player['inv'], relicId: string, k: number): boolean {
+  padHotbar(inv);
+  if (k < 0 || k >= HOTBAR_SLOTS) return false;
+  const mark = relicMark(relicId);
+  const cur = inv.findIndex((s, i) => i < HOTBAR_SLOTS && s.id === mark.id);
+  if (cur === k) return false;
+  const target = inv[k];
+  if (cur >= 0) inv[cur] = slotEmpty(target) ? { id: '', n: 0 } : target;
+  else if (!slotEmpty(target) && !relicOfSlot(target)) {
+    if (bagUsed(inv) >= BAG_SLOTS) return false;
+    inv.push(target);
+  }
+  inv[k] = mark;
+  return true;
+}
+/** 아이템 줄에 끼운 유물을 모두 푼다 (그 칸은 빈다) */
+export function clearRelicSlots(inv: Player['inv']) {
+  for (let i = 0; i < Math.min(HOTBAR_SLOTS, inv.length); i++) if (relicOfSlot(inv[i])) inv[i] = { id: '', n: 0 };
+}
 
 /** 이 물건을 더 받을 자리가 있나: 이미 가진 종류이거나, 가방이나 핫바에 빈 칸이 있으면 된다 */
 export function hasRoom(inv: Player['inv'], id: string): boolean {
@@ -119,7 +185,7 @@ export function hasRoom(inv: Player['inv'], id: string): boolean {
 
 /** 새 종류 하나를 넣을 빈 칸(핫바 빈 칸 또는 가방 남은 칸)이 있나. 무엇이 들어올지 모를 때(낚시) 쓴다 */
 export function hasFreeSlot(inv: Player['inv']): boolean {
-  if (inv.length < RELIC_FIRST || inv.slice(0, RELIC_FIRST).some(slotEmpty)) return true;
+  if (inv.length < BAG_FIRST || inv.slice(0, BAG_FIRST).some(slotEmpty)) return true;
   return bagUsed(inv) < BAG_SLOTS;
 }
 
@@ -135,11 +201,12 @@ export function addItem(inv: Player['inv'], id: string, count = 1): boolean {
     stack.n += count;
     return true;
   }
-  if (inv.length < RELIC_FIRST || bagUsed(inv) < BAG_SLOTS) {
+  padHotbar(inv);
+  if (bagUsed(inv) < BAG_SLOTS) {
     inv.push({ id, n: count });
     return true;
   }
-  const hole = inv.findIndex((s, i) => i < RELIC_FIRST && slotEmpty(s));
+  const hole = inv.findIndex((s, i) => i < BAG_FIRST && slotEmpty(s));
   if (hole < 0) return false;
   inv[hole] = { id, n: count };
   return true;
@@ -149,22 +216,37 @@ export function removeItem(inv: Player['inv'], id: string, count = 1): boolean {
   const idx = inv.findIndex((item) => item.id === id);
   if (idx < 0 || inv[idx].n < count) return false;
   inv[idx].n -= count;
-  if (inv[idx].n <= 0 && idx >= RELIC_FIRST) inv.splice(idx, 1);
+  if (inv[idx].n <= 0 && idx >= BAG_FIRST) inv.splice(idx, 1);
   else if (inv[idx].n <= 0 && !KEEP_AT_ZERO.has(id)) inv[idx] = { id: '', n: 0 }; // 핫바에 든 빵을 다 먹으면 칸이 빈다
   return true;
 }
 
 /**
- * 칸 옮기기 (소지품 창에서 끌어 놓기). from·to는 칸 번호: 0~3 핫바, 4~ 가방(4 + 가방 칸 순서).
+ * 칸 옮기기 (소지품 창에서 끌어 놓기). from·to는 칸 번호: 0~7 아이템 줄, 8~ 가방(8 + 가방 칸 순서).
  * 물건이 있는 칸에 놓으면 둘이 자리를 바꾸고, 가방의 빈 칸에 놓으면 가방 맨 뒤로 간다(가방은 빈 칸 없이 모인다).
- * 핫바에서 빈 가방 칸으로 옮기면 그 핫바 칸이 빈다. 옮겼으면 true
+ * 아이템 줄에서 빈 가방 칸으로 옮기면 그 칸이 빈다. 끼운 유물은 가방에 들지 않는다: 가방 쪽으로 옮기면 풀리고,
+ * 가방 물건을 유물 칸에 놓으면 그 유물이 풀리고 물건이 그 칸에 든다. 옮겼으면 true
  */
 export function moveSlot(inv: Player['inv'], from: number, to: number): boolean {
-  while (inv.length < RELIC_FIRST) inv.push({ id: '', n: 0 });
+  padHotbar(inv);
   if (from === to || from < 0 || to < 0 || from >= inv.length || slotEmpty(inv[from])) return false;
   const item = inv[from];
-  if (to < inv.length && (to < RELIC_FIRST || !slotEmpty(inv[to]))) {
-    if (from >= RELIC_FIRST && slotEmpty(inv[to])) {
+  if (relicOfSlot(item) && to >= BAG_FIRST) {
+    // 유물 → 가방: 끼운 것을 푼다. 가방 물건 위에 놓았으면 그 물건이 이 칸으로 온다
+    if (to < inv.length && !slotEmpty(inv[to])) {
+      inv[from] = inv[to];
+      inv.splice(to, 1);
+    } else inv[from] = { id: '', n: 0 };
+    return true;
+  }
+  if (from >= BAG_FIRST && to < BAG_FIRST && relicOfSlot(inv[to])) {
+    // 가방 → 유물 칸: 유물은 풀리고 물건이 그 칸에 든다
+    inv[to] = item;
+    inv.splice(from, 1);
+    return true;
+  }
+  if (to < inv.length && (to < BAG_FIRST || !slotEmpty(inv[to]))) {
+    if (from >= BAG_FIRST && slotEmpty(inv[to])) {
       // 가방 → 빈 핫바 칸: 가방 칸은 비우고 앞으로 당긴다
       inv[to] = item;
       inv.splice(from, 1);
@@ -174,9 +256,9 @@ export function moveSlot(inv: Player['inv'], from: number, to: number): boolean 
     }
     return true;
   }
-  if (to < RELIC_FIRST + BAG_SLOTS || to < inv.length) {
+  if (to < BAG_FIRST + BAG_SLOTS || to < inv.length) {
     // 가방의 빈 칸: 맨 뒤로
-    if (from < RELIC_FIRST) {
+    if (from < BAG_FIRST) {
       if (bagUsed(inv) >= BAG_SLOTS) return false;
       inv[from] = { id: '', n: 0 };
     } else inv.splice(from, 1);

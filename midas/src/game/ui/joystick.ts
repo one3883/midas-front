@@ -12,7 +12,7 @@ import { panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { move } from '../player/actions';
 import { P } from '../player/player';
-import { RELIC_FIRST } from '../player/relics';
+import { heldItemId } from '../player/inventory';
 import { BASE_H, ctx } from '../render/screen';
 
 /** 조이스틱 가운데와 반지름 (320×180 기준) */
@@ -39,7 +39,7 @@ const st = { id: -1, ox: 0, oy: 0, dir: [0, 0] as [number, number], last: 0, tur
 /** 농사 도구를 들고 멈춘 상태에서 방향만 돌릴 때의 짧은 대기(밀리초) */
 const TURN_MS = 110;
 const FARM_TOOLS = ['hoe', 'wateringCan', 'seed', 'sickle'];
-const holdingFarmTool = () => P.hand < RELIC_FIRST && FARM_TOOLS.includes(P.inv[P.hand]?.id ?? '');
+const holdingFarmTool = () => FARM_TOOLS.includes(heldItemId(P) ?? '');
 
 export const joystickOn = () => on;
 export function toggleJoystick() {

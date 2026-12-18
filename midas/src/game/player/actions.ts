@@ -17,10 +17,12 @@ import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
 import { chaseTalk } from '../prologue/ch4';
 import { hidingTalk, onCh6BondTalk, onCh6MindFlower } from '../prologue/ch6';
-import { claraParentsTalk } from '../prologue/claraParents';
 import { scholarTalk } from '../prologue/scholar';
-import { classmateTalk } from '../prologue/classmate';
+import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
+import { comingOfAgeTalk } from '../village/comingOfAge';
+import { mateOptions } from '../village/classmateCompanion';
+import { restorePersonOptions } from '../prologue/restore';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
 import { ch3Blocks, ch3Talk } from '../prologue/ch3';
@@ -50,7 +52,7 @@ import { lockedShopDoor } from '../rules/shops';
 import { refusesPlayerTrade, shopShut } from '../village/shopClosure';
 
 /** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
-const TRADE_REFUSE = ['[임시] 너한테는 안 판다.', '[임시] 딴 데 가서 알아봐.', '[임시] 네 돈은 안 받아.'];
+const TRADE_REFUSE = ['너한테 팔 물건은 없어.', '딴 데 가서 알아봐.', '네 돈은 안 받아.'];
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
@@ -63,13 +65,14 @@ import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, in
 import { openRoadVisitorMenu, stepNightWitness, stepRoadsideWorldEffects } from '../village/roadside';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../village/npcStores';
 import { openLimbShop } from '../ui/limbShop';
+import { debtOptions } from './debt';
 import { villageBriefingText } from '../village/briefing';
 import { step, stepWorld } from '../world';
 import { isDowned } from '../units/body';
 import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../village/downedHelp';
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
-import { BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES, RELIC_FIRST } from './inventory';
+import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
 import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
 import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
@@ -320,7 +323,7 @@ function openSecretResolutionMenu(n: Npc, s: VillageSecret, intro?: string) {
               const idx = P.inv.findIndex((it) => it.id === 'meat');
               if (idx >= 0) {
                 P.inv[idx]!.n -= 1;
-                if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+                if (P.inv[idx]!.n <= 0 && idx >= BAG_FIRST) P.inv.splice(idx, 1);
               }
               coverSecretWithAid(s, 'meat');
             },
@@ -518,14 +521,14 @@ export function talk() {
     }
   }
 
-  // ── 딸을 찾아온 클라라의 부모 (prologue/claraParents.ts) ──
-  if (claraParentsTalk()) return;
-
   // ── 떠돌이 학자 (prologue/scholar.ts) ──
   if (scholarTalk()) return;
 
-  // ── 마당에 웅크린 뒤틀린 반 친구 (prologue/classmate.ts) ──
+  // ── 찾아온 클라라의 반 친구 · 문 앞이나 집 안의 뒤틀린 반 친구 (prologue/classmate.ts) ──
   if (classmateTalk()) return;
+
+  // ── 연방에서 돌아와 찾아온 반 친구 (village/comingOfAge.ts) ──
+  if (comingOfAgeTalk()) return;
 
   // ── 축제 날 심사대: 영주·장인 곁에서 물건을 낸다 (village/festival.ts) ──
   if (festivalTalk((n) => cheb(n, P) <= 2)) return;
@@ -566,7 +569,7 @@ export function talk() {
             const idx = P.inv.findIndex((s) => s.id === feedId);
             if (idx >= 0) {
               P.inv[idx]!.n -= 1;
-              if (P.inv[idx]!.n <= 0 && idx >= RELIC_FIRST) P.inv.splice(idx, 1);
+              if (P.inv[idx]!.n <= 0 && idx >= BAG_FIRST) P.inv.splice(idx, 1);
             }
           } else {
             G.money -= 10;
@@ -929,6 +932,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     choose(`“${talkLine(n) ?? '쇠 팔을 보러 왔나. 구경은 공짜다.'}”`, [
+      ...debtOptions(n),
       { label: '의수 진열대를 본다 (다리 · 팔 · 화살 · 기름 · 수리)', fn: () => openLimbShop(n) },
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),
@@ -1245,6 +1249,9 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...reportOpts,
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),
+    ...companionOptions(n),
+    ...mateOptions(n),
+    ...restorePersonOptions(n),
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,

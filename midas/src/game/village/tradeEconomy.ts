@@ -24,7 +24,7 @@ import { stepTraitShift, traitShiftObserver } from '../units/traitShift';
 import { rememberAlone } from '../units/thoughts';
 import { log } from '../ui/log';
 import { twistNpc } from './economy';
-import { addHouseLog, addNpcLog, canWorkNpc, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
+import { addHouseLog, addNpcLog, canWorkNpc, storeBuysFarmSurplus, storeExportsGrain, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordHouseholdHelp, recordMutualAction } from './lifeStories';
@@ -1065,7 +1065,13 @@ export function stepTradeEconomy(d: number, t: number) {
   else if (t === 13 * 60 + 30) stepCraftAndRepairs(d);
   else if (t === 14 * 60 + 30) stepEarthAndRiverWorkers(d);
   else if (t === 16 * 60) stepClinic(d);
-  else if (t === 17 * 60 + 30) stepInnAndExports(d);
+  else if (t === 17 * 60 + 30) {
+    if (!shopShut(generalStore)) {
+      storeExportsGrain(G.npcs.some((n) => n.job === '무역주 상인'));
+      storeBuysFarmSurplus();
+    }
+    stepInnAndExports(d);
+  }
   else if (t === 18 * 60) stepPublicPayroll(d);
   else if (t === 21 * 60) stepLodging();
 }

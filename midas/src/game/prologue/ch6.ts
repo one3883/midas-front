@@ -26,7 +26,7 @@ import { B, I, VISIT, bidA, epass, hideout, homePlot, houses, offset, parentsH, 
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
-import { countItem, removeItem, startingInventory } from '../player/inventory';
+import { clearRelicSlots, countItem, removeItem, startingInventory } from '../player/inventory';
 import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { sleepRunning } from '../player/sleepRun';
@@ -38,11 +38,10 @@ import { canSee, isFoeUnit } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
 import { dress, family, mk, removeNpc, who } from '../units/people';
 import { initNpcPlans } from '../units/schedule';
-import { judge } from '../village/judgment';
+import { judgeKid } from '../village/judgment';
 import { rumor } from '../village/rumor';
 import { skipChapter3 } from './ch3';
 import { GOLD_RES, friendOf, inPrologue, setupPrologue } from './ch4';
-import { claraParentsTurn, planClaraParents } from './claraParents';
 import { MIND_POTION, scholarTurn } from './scholar';
 import { cookieOptions } from './cookie';
 import { classmateTurn, planClassmate } from './classmate';
@@ -122,8 +121,7 @@ export function startHiding() {
   startCropGoal(); // 목표 장부에 '작물 4개 기르기'가 생긴다 (prologue/cropGoal.ts)
   say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 집 앞 밭은 일궈 둔 열두 칸 말고는 버려져 있다. 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 집 앞 우물에서 긷는다. 집 안에서 잠잔다.');
   rumor('철의 기사네 집 벽이 무너졌대. 그 금 나온 애가 헌터 셋을 쓰러뜨렸다나. 팔에 뭘 달고 다닌대.');
-  planClassmate(); // 사흘 뒤 저녁, 같은 반 친구가 뒤틀린다 (prologue/classmate.ts)
-  planClaraParents(); // 닷새 뒤 아침, 클라라의 부모가 찾아온다 (prologue/claraParents.ts)
+  planClassmate(); // 처음 집 밖에 나서면 클라라의 반 친구가 찾아와 동료가 된다 (prologue/classmate.ts)
 }
 
 /**
@@ -147,7 +145,7 @@ export function startChapter6() {
 
   for (const kid of G.students) {
     if (kid === f) continue;
-    const r = judge();
+    const r = judgeKid(kid);
     kid.res = r;
     kid.age = 19;
     kid.met = true;
@@ -176,7 +174,7 @@ export function startChapter6() {
     if (cur < slot.n) receive(slot.id, slot.n - cur);
   }
   P.hand = 0;
-  P.bar = [null, null, null, null];
+  clearRelicSlots(P.inv);
   P.canWater = 0;
   P.stamina = P.maxStamina;
   P.full = 80; // 심판 다음 날 아침: 배부름도 새로 시작한다
@@ -362,8 +360,8 @@ export function hidingTurn(t: number) {
   if (P.story !== 'ch6' || CB || G.paused || P.gone) return;
   const today = dayOf();
 
-  // 부모: 시야에 들어가면 하루 한 번 한마디. 대답은 못 한다
-  for (const pa of parents()) {
+  // 부모: 시야에 들어가면 하루 한 번 한마디. 대답은 못 한다 (잠자는 중엔 건너뛴다)
+  if (!G.sleeping) for (const pa of parents()) {
     if (pa.saidDay === today || cheb(pa, P) > 6 || !canSee(pa, P)) continue;
     pa.saidDay = today;
     say(pa, parentLine(pa));
@@ -373,7 +371,7 @@ export function hidingTurn(t: number) {
 
   // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
   for (const n of G.npcs) {
-    if (n.outsider || n.watch || n.plead || n.scholar || parents().includes(n) || cheb(n, P) > 1) continue;
+    if (n.outsider || n.watch || n.plead || n.follow || n.scholar || parents().includes(n) || cheb(n, P) > 1) continue; // 곁을 따르는 동료는 비켜서지 않는다
     if (['경비병', '경비대장', '상인', '기사'].includes(n.job)) continue;
     sidestep(n);
   }
@@ -452,12 +450,12 @@ export function hidingTalk(n: Npc): boolean {
 // ───────── 5장 튜토리얼: ① 날씨·계절, ② 인연 ─────────
 
 /**
- * ① 날씨·계절 튜토리얼: 숨어 지내기 둘째 날(G.cmDay - 2) 아침 06:02 이후 처음 깨어 있을 때 띄운다.
+ * ① 날씨·계절 튜토리얼: 숨어 지내기 둘째 날(G.cmDay, 같은 반 친구 사건 날 아침) 06:02 이후 처음 깨어 있을 때 띄운다.
  * 06:00 정각에 띄우면 sleepUntilMorning이 중도 기상으로 끊기므로 06:02 이후를 쓴다.
  */
 function startWeatherTutorial(day: number, minute: number) {
   if (P.story !== 'ch6' || P.ch6WeatherTut || G.sleeping || sleepRunning()) return;
-  if (G.cmDay < 0 || day !== G.cmDay - 2 || minute < 6 * 60 + 2 || minute >= 12 * 60) return;
+  if (G.cmDay < 0 || day !== G.cmDay || minute < 6 * 60 + 2 || minute >= 12 * 60) return;
   const s = seasonOf(day);
   const w = G.weather;
   say('나레이션', `오늘 아침 계절은 ${s}, 날씨는 ${w}. 왼쪽 위에서 계절과 날씨는 언제든 볼 수 있다. 비나 폭풍이 내리면 고랑이 저절로 젖어 우물물을 길어 올 필요가 없고, 계절이 바뀌면 철 지난 덜 자란 작물은 말라 죽는다.`);
@@ -477,11 +475,11 @@ export function onCh6WeatherFarm(): boolean {
   return true;
 }
 
-/** ② 인연 튜토리얼: 반 친구 식구 또는 클라라 부모 방문 가운데 먼저 끝난 쪽 바로 뒤에 한 번만 띄운다 */
+/** ② 인연 튜토리얼: 클라라의 반 친구가 찾아와 동료가 된 바로 뒤에 한 번만 띄운다 */
 export function onCh6VisitEnded() {
   if (P.story !== 'ch6' || P.ch6BondTut) return;
   say('나레이션', '방금처럼 행동이나 대화가 쌓이면 사람과의 인연이 움직인다. 아무 주민에게나 하루에 한 번 말을 걸어 인연을 조금씩 쌓을 수 있다.');
-  choose('주민에게 말을 걸어 인연이 오른 뒤 인물 카드나 [내 정보]에서 확인해 볼까.', [
+  choose('주민에게 말을 걸어 인연이 오른 뒤 인물 카드나 [인연] 창에서 확인해 볼까.', [
     { label: '확인해 본다', fn: () => { P.ch6BondTut = 'talk'; } },
     { label: '건너뛴다', fn: () => { P.ch6BondTut = 'done'; } },
   ], '나레이션');
@@ -494,15 +492,15 @@ export function onCh6VisitEnded() {
 export function onCh6BondTalk() {
   if (P.story !== 'ch6' || P.ch6BondTut !== 'talk') return;
   P.ch6BondTut = 'check';
-  log('인연이 한 뼘 올랐다. 이제 그 사람의 [정보] 카드나 메뉴의 [내 정보]에서 [인연] 줄을 열어 보자.');
+  log('인연이 한 뼘 올랐다. 이제 그 사람의 [정보] 카드나 [인연] 창을 열어 보자.');
 }
 
-/** 인물 카드(openRecord) 또는 [내 정보](openStats)를 열었을 때 ② 인연 튜토리얼 완료 판정 */
+/** 인물 카드(openRecord) 또는 [인연] 창(openSocial)을 열었을 때 ② 인연 튜토리얼 완료 판정 */
 export function onCh6BondViewed(who?: Npc | Foe): boolean {
   if (P.story !== 'ch6' || P.ch6BondTut !== 'check') return false;
   if (who && (isFoeUnit(who) || !who.met)) return false;
   P.ch6BondTut = 'done';
-  say('나레이션', '이렇게 쌓인 인연은 상대의 인물 카드와 [내 정보]에서 확인한다. 인연이 깊어지면 속내를 듣거나 도움을 청할 수도 있다.');
+  say('나레이션', '이렇게 쌓인 인연은 상대의 인물 카드와 [인연] 창에서 확인한다. 인연이 깊어지면 속내를 듣거나 도움을 청할 수도 있다.');
   return true;
 }
 
@@ -708,8 +706,8 @@ export function ch6TutorialObjective(): { title: string; next: string; detail: s
   if (P.ch6BondTut === 'check') {
     return {
       title: '인연 확인하기',
-      next: '주민을 눌러 [정보] 카드를 보거나 [내 정보]를 연다',
-      detail: '인물 카드나 메뉴의 [내 정보] [인연] 줄에서 오른 인연을 확인할 수 있다.',
+      next: '주민을 눌러 [정보] 카드를 보거나 [인연] 창을 연다',
+      detail: '인물 카드나 [인연] 창의 하트에서 오른 인연을 확인할 수 있다.',
     };
   }
   if (P.ch6WeatherTut === 'active') {
@@ -743,7 +741,6 @@ export function hiddenLifeTurn(day: number, minute: number) {
   startWeatherTutorial(day, minute);
   hidingTurn(minute);
   classmateTurn(day, minute);
-  claraParentsTurn(day, minute);
   startGatherTutorial(minute);
   startMindTutorial(minute);
   scholarTurn(minute);

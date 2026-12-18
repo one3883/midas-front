@@ -12,10 +12,11 @@ import { CB } from '../combat/combat';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
 import { endingOpen } from './endings';
+import { drawHearts } from './hearts';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
 import { familyPortrait, portraitOf } from './portrait';
-import { DIM, GOLD, INK, clip, clipRect, lineH, text, wrap } from './text';
+import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button, buttonWidth } from './widgets';
 import { playDialogueBlips, playSfx } from './sfx';
 import { type StoryArt, STORY_ART_ASPECT, storyArtUrl } from './storyArt';
@@ -106,7 +107,7 @@ const D = {
 const LINES = 3; // 한 쪽에 들어가는 줄
 const OPT_PER_PAGE = 5;
 
-const nameOf = (s?: Speaker) => (!s ? '' : typeof s === 'string' ? s : s.isPlayer ? s.name : s.met ? s.name : s.job);
+const nameOf = (s?: Speaker) => (!s ? '' : typeof s === 'string' ? s : s.name);
 
 function pagesOf(e: Entry): string[][] {
   const lines = wrap(e.text, 9, D.TW);
@@ -255,6 +256,12 @@ export function drawDialog() {
   const body = pages[Math.min(view.page, pages.length - 1)];
   clipRect(TX - 1, D.PY + 3, D.TW + 2, D.PH - 6, () => {
     if (name) text(clip(name, 11, D.TW), TX, D.PY + 5, 11, GOLD);
+    // 이름을 아는 주민이면 이름 옆에 인연 하트를 띄운다 (스타듀밸리 대화창처럼)
+    const who = e.speaker;
+    if (name && who && typeof who !== 'string' && !who.isPlayer && (who as Npc).met) {
+      const nx = TX + textWidth(clip(name, 11, D.TW), 11) + 6;
+      if (nx + 40 <= TX + D.TW) drawHearts(nx, D.PY + 8, (who as Npc).bond || 0);
+    }
     body.forEach((l, i) => text(l, TX, D.PY + 20 + i * lineH(9), 9, INK));
   });
   // 다음 쪽 표시

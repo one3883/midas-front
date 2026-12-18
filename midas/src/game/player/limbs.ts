@@ -26,7 +26,7 @@ import { countItem, removeItem } from './inventory';
 import { P } from './player';
 import { receive } from './pickup';
 
-export type LimbId = 'ironLeg' | 'springLeg' | 'hookArm' | 'shieldArm' | 'crossbowArm' | 'cannonArm';
+export type LimbId = 'ironLeg' | 'springLeg' | 'woodLeg' | 'hookArm' | 'shieldArm' | 'crossbowArm' | 'cannonArm';
 export type LimbSlot = 'leg' | 'arm';
 
 export interface Limb {
@@ -52,6 +52,11 @@ export const LIMBS: Record<LimbId, Limb> = {
     id: 'springLeg', name: '용수철 다리', slot: 'leg', price: 2000,
     use: '이동이 빨라진다 (전투 이동 +1칸)',
     desc: '무릎 속에 감은 용수철이 걸음을 밀어 준다. 빨라지는 만큼 기력이 조금 더 빠진다. 쓸수록 용수철이 닳는다.',
+  },
+  woodLeg: {
+    id: 'woodLeg', name: '[임시] 나무 의족', slot: 'leg', price: 120,
+    use: '[임시] 잃은 다리의 걸음을 되찾는다',
+    desc: '[임시] 단단한 나무를 깎아 가죽끈으로 묶는 의족이다. 특별한 기능은 없지만 걷는 데 지장이 없다.',
   },
   hookArm: {
     id: 'hookArm', name: '쇠갈고리 팔', slot: 'arm', price: 1000,
@@ -180,6 +185,7 @@ export function oilLimb(l: OwnedLimb): string | null {
 const WORN_OUT: Record<LimbId, string> = {
   ironLeg: '쇠받침이 닳아 덜컹거린다. 다리가 다시 무겁다.',
   springLeg: '용수철이 닳아 걸음을 붙잡는다.',
+  woodLeg: '[임시] 나무 의족이 닳아 삐걱거린다. 다시 걷기 어렵다.',
   hookArm: '갈고리 관절이 닳아 자루를 걸지 못한다.',
   shieldArm: '쇠판 이음새가 닳아 덜렁거린다.',
   crossbowArm: '시위 감개가 닳아 당겨지지 않는다.',

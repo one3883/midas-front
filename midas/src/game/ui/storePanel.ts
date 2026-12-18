@@ -8,6 +8,8 @@ import type { Npc } from '../core/types';
 import { CROPS, CROP_IDS, WHEAT_ID, inSeason } from '../map/crops';
 import { generalStore } from '../map/map';
 import { BAG_FULL_MSG, ITEM_NAMES, bagUsed, BAG_SLOTS, countItem, hasRoom } from '../player/inventory';
+import { buyToolFromHouse, toolBuyReason } from '../player/gathering';
+import { TOOL_COST, type GatherTool } from '../rules/gathering';
 import { RELICS } from '../player/relics';
 import { P } from '../player/player';
 import { onCh6StoreBought } from '../prologue/ch6';
@@ -235,6 +237,27 @@ function makeGeneralBuyEntries(discount = 1, wholesale = false, peddler?: Npc): 
         };
       },
     });
+  }
+  if (!wholesale) {
+    for (const tool of ['axe', 'pickaxe'] as readonly GatherTool[]) {
+      const price = TOOL_COST[tool];
+      const reason = toolBuyReason(P, tool);
+      const have = countItem(P.inv, tool);
+      entries.push({
+        key: `tool:${tool}`,
+        icon: tool,
+        name: ITEM_NAMES[tool] ?? tool,
+        unit: '개',
+        price,
+        desc: describeItem(tool),
+        meta: `가진 것 ${have}`,
+        countLabel: `${price}`,
+        maxQty: reason ? 0 : 1,
+        actionLabel: '사기',
+        disabledReason: reason ?? undefined,
+        onTrade: () => buyToolFromHouse(P, generalStore, tool),
+      });
+    }
   }
   return entries;
 }

@@ -43,7 +43,7 @@ export function makeFugitive(kid: Npc) {
 export function fugitiveMeet(n: Npc) {
   n.asked = true;
   if (P.gone || pMonster()) return;
-  choose(`${n.met ? n.name : '맨발의 아이'}가 너를 올려다본다. 손톱 하나가 누런 금속으로 굳어 있다. 바치다 만 자국이다. 금광인이다. “…배고파.”`, [
+  choose(`${J(n.name, '이', '가')} 너를 올려다본다. 손톱 하나가 누런 금속으로 굳어 있다. 바치다 만 자국이다. 금광인이다. “…배고파.”`, [
     {
       label: '먹을 것을 주고 강둑길을 알려준다 (10닢)',
       disabled: G.money < 10,

@@ -424,6 +424,7 @@ export interface Npc {
   remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
   steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
   chat?: { withId: number; until: number; startedAt?: number; spot?: Pos }; // 다른 주민과 이야기하는 중: 빈 옆칸에 붙어 좌우로 마주보고 선다 (units/chat.ts)
+  overdue?: boolean; // 쉬는 일을 하는 중인데 일과는 일(또는 잠)로 바뀌었다. 새 이야기를 받지 않고 지금 이야기만 마친다 (units/npcAI.ts stepNpc, units/chat.ts)
   downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty)
@@ -447,9 +448,15 @@ export interface Npc {
   // 프롤로그 6장 (prologue/ch6.ts)
   saidDay?: number; // 숨어 지내는 주인공에게 마지막으로 한마디 한 날 (부모)
   watch?: boolean; // 멀리서 주인공을 지켜보는 감시꾼 (철의 기사 쪽 헌터)
-  plannedClassmate?: boolean; // 6장 마당 사건에 나올 학생
+  plannedClassmate?: boolean; // 6장: 동료가 되었다가 뒤틀리는 클라라의 반 친구 (prologue/classmate.ts)
+  companionOff?: number; // 6장 동료에게 '오늘은 집에 가 있어'라고 한 날
+  lookJob?: string; // 그림(초상화·걷는 모습)만 이 직업으로 그린다. 반 친구는 직업이 바뀌어도 '학생' (village/comingOfAge.ts)
+  adultPath?: number; // 스무 살 갈 길을 정한 해 (village/comingOfAge.ts). 있으면 다시 정하지 않는다
+  backDay?: number; // 연방에서 2단계를 배우고 마을로 돌아올 날 (village/comingOfAge.ts)
+  mateDay?: number; // 본편: 주인공과 함께 다니기로 한 날 (village/classmateCompanion.ts). 그날 저녁 8시까지 뒤를 따른다
+  abroad?: boolean; // 연방에 가 있다 (G.npcs에서 빠져 G.students에만 남는다)
+  greetedBack?: boolean; // 연방에서 돌아와 주인공에게 인사를 마쳤다
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
-  seekKid?: boolean; // plead와 함께: 사라진 딸 클라라를 찾아 주인공에게 오는 어른 (prologue/claraParents.ts)
   scholar?: boolean; // 떠돌이 학자 (prologue/scholar.ts). 십자회의 숨은 현자
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 소각로로 옮겨 태운다)
@@ -543,8 +550,9 @@ export interface Player {
   envAcc: number;
   squatLog: number;
   inv: { id: string; n: number }[];
-  hand: number; // 손에 든 칸: 0~3 도구(inv), 4~7 유물 칸(bar)
-  bar: (string | null)[]; // 유물 칸 4개에 끼운 유물 (player/relics.ts)
+  hand: number; // 손에 든 칸: 아이템 줄 0~7 (inv[0..7]. 물건이나 끼운 유물 표시, player/inventory.ts)
+  bar?: (string | null)[]; // 옛 저장만: 아이템 줄이 8칸이 되기 전 따로 둔 유물 칸 4개. 불러올 때 아이템 줄 5~8칸으로 옮기고 지운다 (save.ts)
+  invLayout?: number; // 소지품 배치 판 (player/inventory.ts INV_LAYOUT). 없으면 도구 4칸 + 가방인 옛 배치
   // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
   // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
   arm: { name: string; hunger: number; stage?: number; fed?: number; fedDay?: number; potion?: boolean; bites?: number; cookies?: number } | null; // potion: 사람 마음을 키우는 약을 먹었다(8장), bites: 허기로 살을 갉은 횟수 (prologue/ch6.ts armDay), cookies: 먹인 구운 과자 수 (prologue/cookie.ts)
@@ -598,6 +606,8 @@ export interface Player {
   cropGoal?: number; // 6장 첫 목표 '작물 4개 기르기'에서 지금까지 거둔 작물 수 (prologue/cropGoal.ts). 없으면 목표 없음
   creator?: true; // 제작자 모드로 시작한 판 (player/creatorMode.ts)
   firstSteps?: number; // 작물 목표 다음 '첫걸음 목표 사다리'의 지금 단계 번호 (prologue/firstSteps.ts). 없으면 아직 열리지 않음
+  /** 진 빚 (의족 값 등, player/debt.ts). 옛 저장에는 없다 */
+  debt?: { to: number; amount: number; reason?: string };
 }
 
 /** 사람이면 NPC든 플레이어든 */
@@ -641,6 +651,10 @@ export interface Foe {
   calmUntil?: number; // 먹이 투척·위협 추방으로 잠시 공격하지 않는 시각 (G.mins)
   scares?: number; // 위협 추방 누적 횟수
   wounds?: string[]; // 전투 중 누적된 부위·갑옷 손상 메모
+  den?: Pos; // 곰의 굴 자리 (영역 곰 전용, 저장 호환 선택 필드)
+  denRange?: number; // 곰의 영역 반경 (칸, 생략 시 기본값)
+  warnedAt?: number; // 영역 안에서 주인공에게 처음 경고한 시각 (G.mins)
+  swWild?: boolean; // 남서 가을빛 구릉 출현표 몫 (선택 필드)
   follow?: boolean;
   provoked?: boolean;
   fleeing?: boolean;
@@ -656,6 +670,7 @@ export interface Foe {
   needTier?: number; // 뒤틀린 마을 사람 길들이기 단계 (0~3, 먹이·이름 부르기로 진정)
   rescueNpc?: RescueNpcSnapshot; // 미완성 폭주 상태 장인: 진정시키면 인간 NPC로 복귀 구출
   lastVisitMeal?: number; // 황무지에서 마지막으로 작물을 받아먹은 날
+  homeHidden?: boolean; // 주인공 집 안에 숨겨 둔 뒤틀린 반 친구 (prologue/classmate.ts)
   anchor?: Pos; // 이 칸 곁(2칸)을 떠나지 않는다 (마당에 웅크린 뒤틀린 반 친구)
   forestKing?: boolean; // 바위산 꼭대기의 숲의 왕 (units/forestKing.ts). 황무지 뒤틀린 자 규칙에서 빠진다
   reported?: boolean;

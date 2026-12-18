@@ -43,7 +43,7 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
-import { chatPartner, endChat, faceChat, holdChat } from './chat';
+import { chatPartner, endChat, faceChat, holdChat, markOverdue } from './chat';
 import { isInnGuest, seatAt } from './seats';
 import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
@@ -504,7 +504,9 @@ function walkTick(now: number) {
  */
 function pursue(n: Npc) {
   const keep = n.watch ? WATCH_DIST : 1; // 감시꾼은 멀찍이 떨어져 지켜보기만 한다
-  if (cheb(n, P) <= keep) {
+  // 곁을 따르는 동료는 FOLLOW_SLACK칸 안에 서 있으면 다시 걷지 않는다. 주인공이 한두 칸 움직일 때마다 들썩이지 않게
+  const standing = n.follow && !n.path.length && cheb(n, P) <= FOLLOW_SLACK;
+  if (cheb(n, P) <= keep || standing) {
     n.path = [];
     face(n, P.x - n.x, P.y - n.y);
     return;
@@ -518,6 +520,8 @@ function pursue(n: Npc) {
 
 /** 감시꾼이 주인공과 두는 거리 (프롤로그 6장) */
 const WATCH_DIST = 6;
+/** 곁을 따르는 동료가 서 있다가 다시 걷기 시작하는 거리. 이보다 멀어지면 곁(1칸)까지 걸어온다 */
+export const FOLLOW_SLACK = 2;
 
 /** 주인공에게서 한 칸 비켜선다 (숨어 지내는 주인공을 피하는 마을 사람, 프롤로그 6장) */
 export function sidestep(n: Npc) {
@@ -770,6 +774,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (legSlow(n.body) && G.tick % 2 && !meleeStand) { chatKeptThisTurn = true; return; } // 다리 다친 사람이 쉬는 턴은 이야기를 끊지 않는다
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
+  markOverdue(n, p.key);
   if (n.roadRole && p.key !== 'exitW') {
     n.key = p.key ?? null;
     n.label = p.label;

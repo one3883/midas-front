@@ -5,10 +5,10 @@
 
 import { judgmentSpot } from '../map/map';
 import { J } from '../core/korean';
-import { eventRandom, rpick } from '../core/random';
+import { eventRandom, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY } from '../core/time';
-import type { JudgeResult } from '../core/types';
+import type { JudgeResult, Npc } from '../core/types';
 import { B, EXIT_W } from '../map/map';
 import { cheb } from '../map/path';
 import { P } from '../player/player';
@@ -34,6 +34,32 @@ export function judge(): JudgeResult {
   if (r < 0.35) return { mat: '알 수 없음', c: [170, 140, 255], kind: 'unknown' };
   const [m, c] = rpick(JMATS);
   return { mat: m, c, kind: 'common' };
+}
+
+/**
+ * 반에서 전쟁 재질이 나올 한 아이 (docs/classmate-paths.md).
+ * 클라라(G.students[0])는 빼고, 아이 id로 정한 고정 값이 가장 큰 아이를 고른다. 새 난수를 쓰지 않는다.
+ * 마을 사람은 판마다 같으므로(씨앗 412) 늘 같은 아이가 뽑힌다.
+ */
+export function warKid(): Npc | undefined {
+  let best: Npc | undefined;
+  let bestV = -1;
+  for (const k of G.students.slice(1)) {
+    const v = hash01(k.id, 412, 31);
+    if (v > bestV) [best, bestV] = [k, v];
+  }
+  return best;
+}
+
+/**
+ * 같은 반 아이 한 명의 판정. 전쟁 재질로 뽑힌 아이도 judge()를 똑같이 불러 버린다.
+ * 그래야 난수를 부르는 수와 순서가 예전과 같다 (체크리스트 1).
+ */
+export function judgeKid(kid: Npc): JudgeResult {
+  const r = judge();
+  if (kid !== warKid()) return r;
+  const [m, c] = WAR[Math.floor(hash01(kid.id, 412, 37) * WAR.length)];
+  return { mat: m, c, kind: 'war' };
 }
 
 /** 플레이어의 판정: 전쟁 10%, 금 8%, 알 수 없음 18%, 팔 수 있는 재질 14%, 토석 50% */
@@ -75,11 +101,11 @@ export function runJudgment(d: number, t: number) {
     if (!G.npcs.includes(kid)) return;
     const isFriend = inPrologue() && kid === friendOf(); // 프롤로그의 {친구}: 하늘빛, "점토"로 적힌다
     if (t === start) {
-      kid.res = isFriend ? FRIEND_RES : judge();
+      kid.res = isFriend ? FRIEND_RES : judgeKid(kid);
       kid.glow = true;
       G.glowKid = kid;
       kid.met = true;
-      const cdesc = isFriend ? '맑은 하늘빛' : kid.res.kind === 'gold' ? '금빛' : kid.res.kind === 'unknown' ? '본 적 없는 보랏빛' : '흐린 빛';
+      const cdesc = isFriend ? '맑은 하늘빛' : kid.res.kind === 'gold' ? '금빛' : kid.res.kind === 'unknown' ? '본 적 없는 보랏빛' : kid.res.kind === 'war' ? `눈부신 ${kid.res.mat}빛` : '흐린 빛';
       if (kid.home === P.home || awareOf(kid.x, kid.y, 'sight')) {
         log(`심판관이 ${J(kid.name, '을', '를')} 부른다. ${kid.name}의 머리카락 끝에서 ${J(cdesc, '이', '가')} 번진다.`);
       } else if (awareOf(kid.x, kid.y, 'light')) log(`학교 앞에서 ${J(cdesc, '이', '가')} 번진다.`);
@@ -105,6 +131,11 @@ export function runJudgment(d: number, t: number) {
           x: kid.x, y: kid.y, topic: 'other', houseIdx: B.indexOf(kid.home), seedIds: [kid.id],
           t: `심판관이 ${kid.name}의 머리카락을 보더니 쓸모없다고 했대.`,
         });
+      } else if (r.kind === 'war') {
+        // 전쟁 재질: 연방이 2단계 코스로 데려간다. 스무 살이 되는 새해에 떠난다 (village/comingOfAge.ts)
+        kid.mat = r.mat;
+        if (witnessed) log(`심판관이 ${kid.name}의 머리카락을 들여다보고 “${r.mat}”${J(r.mat, '이라', '라').slice(r.mat.length)} 부른다. 전쟁 재질이다. 연방 모집관이 ${J(kid.name, '을', '를')} 눈여겨본다.`);
+        rumor(`${kid.name}에게서 ${J(r.mat, '이', '가')} 나왔대. 해가 바뀌면 연방 기관에 들어가 2단계를 배운다더군.`);
       } else {
         kid.mat = '금 (금광인 등록)'; // 끌려가지 않는다. 연방이 지키고 제 집에서 산다
         if (witnessed) log(`금빛이다. 학교 앞이 술렁인다. ${J(kid.name, '은', '는')} 금광인으로 등록된다.`);

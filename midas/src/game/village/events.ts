@@ -78,7 +78,7 @@ export function timedEvents(d: number, t: number) {
       rumor(`돌 값이 ${G.stonePrice}닢이 됐대. 못 사는 집이 나올 거야.`);
     }
     if (d >= 4 && (d === 4 || (d - G.lastCaravan >= 5 && chance(0.5)))) caravan();
-    const hasK = G.npcs.some((n) => n.job === '기사');
+    const hasK = G.npcs.some((n) => n.job === '기사' && n.outsider); // 마을에 사는 기사(연방에서 돌아온 반 친구)는 세지 않는다
     if (!hasK && (d === 6 || (d > 6 && d - G.lastTax >= 10))) spawnKnight('tax');
     else if (
       !hasK &&

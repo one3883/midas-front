@@ -2,12 +2,12 @@
 // 지도 위에서 움직이고, 사람에게 다가가 공격한다.
 
 import { J } from '../core/korean';
-import { eventRandom, chance, rpick } from '../core/random';
+import { eventRandom, chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
-import type { Building, Foe, Person } from '../core/types';
+import type { Building, Foe, Person, Pos } from '../core/types';
 import { damageDoor, doorHpAt, DOOR_MAX_HP, foePass, isBuildingBreached, isDoorBroken } from '../map/doors';
-import { B, EXIT_W, I, W, bidA, epass, forestT, houses, indoor, tile, wasteT, wildT } from '../map/map';
+import { B, EXIT_W, I, OUTDOOR_H, W, bidA, district, epass, forestT, houses, indoor, swHuntT, tile, wasteT, wildT } from '../map/map';
 import { DOOR, ROAD } from '../map/tiles';
 import { D8, bfs, cheb, clearLine } from '../map/path';
 import { foeAttack } from '../combat/fieldCombat';
@@ -18,7 +18,7 @@ import { awareOf } from '../village/awareness';
 import { face, sightOf } from './awareness';
 import { MAT_COLOR } from './people';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
-import { forestKingStep } from './forestKing';
+import { FOREST_KING_ANCHOR, forestKingStep } from './forestKing';
 import { dogAtCorpse, rottingCorpse } from '../map/corpses';
 
 /** 뒤틀린 자 종류: [재질, 색, 뒤틀린 부위, 생김새]. 재질과 부위에 따라 모습이 다르다 */
@@ -94,28 +94,166 @@ export function sixleg(x: number, y: number): Foe {
 export const WILDLIFE_KINDS = new Set<Foe['kind']>(['dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']);
 export const PREDATOR_KINDS = new Set<Foe['kind']>(['bear', 'snake', 'dog', 'beast']);
 
-export function makeBear(x: number, y: number): Foe {
-  return { kind: 'bear', name: '곰', x, y, hp: 15, max: 15, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: rpick(D8) as [number, number], desc: '숲과 산자락을 어슬렁거리는 갈색 곰. 사납고 먼저 덤빈다.' };
+export function makeBear(x: number, y: number, facing?: Pos): Foe {
+  return { kind: 'bear', name: '곰', x, y, hp: 15, max: 15, armor: 1, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 8, color: [145, 95, 58], facing: facing ?? (rpick(D8) as [number, number]), desc: '숲과 산자락을 어슬렁거리는 갈색 곰. 사납고 먼저 덤빈다.' };
 }
 
-export function makeSnake(x: number, y: number): Foe {
-  return { kind: 'snake', name: '독사', x, y, hp: 7, max: 7, armor: 0, dmg: 2, hit: 0.6, sleep: 0, aggr: true, sight: 6, facing: rpick(D8) as [number, number], desc: '풀숲에 똬리를 튼 독사. 가까이 다가가면 재빨리 문다.' };
+export function makeSnake(x: number, y: number, facing?: Pos): Foe {
+  return { kind: 'snake', name: '독사', x, y, hp: 7, max: 7, armor: 0, dmg: 2, hit: 0.6, sleep: 0, aggr: true, sight: 6, facing: facing ?? (rpick(D8) as [number, number]), desc: '풀숲에 똬리를 튼 독사. 가까이 다가가면 재빨리 문다.' };
 }
 
-export function makeMoose(x: number, y: number): Foe {
-  return { kind: 'moose', name: '큰사슴', x, y, hp: 14, max: 14, armor: 0, dmg: 3, hit: 0.45, sleep: 0, aggr: false, sight: 6, facing: rpick(D8) as [number, number], desc: '큰 뿔을 가진 숲 사슴. 사람을 보면 달아나지만 건드리면 들이받는다.' };
+export function makeMoose(x: number, y: number, facing?: Pos): Foe {
+  return { kind: 'moose', name: '큰사슴', x, y, hp: 14, max: 14, armor: 0, dmg: 3, hit: 0.45, sleep: 0, aggr: false, sight: 6, facing: facing ?? (rpick(D8) as [number, number]), desc: '큰 뿔을 가진 숲 사슴. 사람을 보면 달아나지만 건드리면 들이받는다.' };
 }
 
-export function makeFox(x: number, y: number): Foe {
-  return { kind: 'fox', name: '여우', x, y, hp: 6, max: 6, armor: 0, dmg: 2, hit: 0.45, sleep: 0, aggr: false, sight: 7, facing: rpick(D8) as [number, number], desc: '붉은 털의 여우. 덤불 사이를 민첩하게 누빈다.' };
+export function makeFox(x: number, y: number, facing?: Pos): Foe {
+  return { kind: 'fox', name: '여우', x, y, hp: 6, max: 6, armor: 0, dmg: 2, hit: 0.45, sleep: 0, aggr: false, sight: 7, facing: facing ?? (rpick(D8) as [number, number]), desc: '붉은 털의 여우. 덤불 사이를 민첩하게 누빈다.' };
 }
 
-export function makeBadger(x: number, y: number): Foe {
-  return { kind: 'badger', name: '오소리', x, y, hp: 7, max: 7, armor: 1, dmg: 2, hit: 0.45, sleep: 0, aggr: false, sight: 5, facing: rpick(D8) as [number, number], desc: '땅을 파헤치며 벌레와 뿌리를 찾는 오소리. 먼저 건드리지 않으면 피한다.' };
+export function makeBadger(x: number, y: number, facing?: Pos): Foe {
+  return { kind: 'badger', name: '오소리', x, y, hp: 7, max: 7, armor: 1, dmg: 2, hit: 0.45, sleep: 0, aggr: false, sight: 5, facing: facing ?? (rpick(D8) as [number, number]), desc: '땅을 파헤치며 벌레와 뿌리를 찾는 오소리. 먼저 건드리지 않으면 피한다.' };
 }
 
-export function makeSquirrel(x: number, y: number): Foe {
-  return { kind: 'squirrel', name: '다람쥐', x, y, hp: 3, max: 3, armor: 0, dmg: 1, hit: 0.4, sleep: 0, aggr: false, sight: 6, facing: rpick(D8) as [number, number], desc: '나무 밑동을 오가는 작은 다람쥐. 기척이 들리면 잽싸게 도망친다.' };
+export function makeSquirrel(x: number, y: number, facing?: Pos): Foe {
+  return { kind: 'squirrel', name: '다람쥐', x, y, hp: 3, max: 3, armor: 0, dmg: 1, hit: 0.4, sleep: 0, aggr: false, sight: 6, facing: facing ?? (rpick(D8) as [number, number]), desc: '나무 밑동을 오가는 작은 다람쥐. 기척이 들리면 잽싸게 도망친다.' };
+}
+
+/** 남서 가을빛 구릉 곰 영역 상수 */
+export const BEAR_DEN_RANGE = 10;
+export const BEAR_WARN_DIST = 5;
+export const BEAR_WARN_MINS = 6; // 3턴 (1턴 = 2분)
+export const BEAR_CHASE_EXTRA = 3;
+export const SW_WILD_TARGETS: readonly [Foe['kind'], (x: number, y: number, facing?: Pos) => Foe, number, number][] = [
+  ['squirrel', makeSquirrel, 4, 6],
+  ['fox', makeFox, 3, 6],
+  ['badger', makeBadger, 2, 6],
+  ['moose', makeMoose, 2, 6],
+  ['snake', makeSnake, 1, 11],
+];
+
+const SW_RECT = district('가을빛 구릉');
+
+/** (x, y)가 남서 가을빛 구릉 안인지 */
+export function inSwDistrict(x: number, y: number): boolean {
+  return !!SW_RECT && x >= SW_RECT.x && x < SW_RECT.x + SW_RECT.w && y >= SW_RECT.y && y < SW_RECT.y + SW_RECT.h;
+}
+
+let swRoadCache: Pos[] | null = null;
+function swRoadCells(): Pos[] {
+  if (swRoadCache) return swRoadCache;
+  swRoadCache = [];
+  if (!SW_RECT) return swRoadCache;
+  const x0 = Math.max(0, SW_RECT.x - 14);
+  const x1 = Math.min(W - 1, SW_RECT.x + SW_RECT.w + 14);
+  const y0 = Math.max(0, SW_RECT.y - 14);
+  const y1 = Math.min(OUTDOOR_H - 1, SW_RECT.y + SW_RECT.h + 14);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (tile[I(x, y)] === ROAD) swRoadCache.push([x, y]);
+    }
+  }
+  return swRoadCache;
+}
+
+function minChebTo(x: number, y: number, pts: readonly Pos[]): number {
+  let best = 1e9;
+  for (const [px, py] of pts) {
+    const d = Math.max(Math.abs(x - px), Math.abs(y - py));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+function swCandidatePool(): Pos[] {
+  if (swHuntT.length) return swHuntT;
+  if (!SW_RECT) return [];
+  const out: Pos[] = [];
+  for (let y = SW_RECT.y; y < SW_RECT.y + SW_RECT.h; y++) {
+    for (let x = SW_RECT.x; x < SW_RECT.x + SW_RECT.w; x++) {
+      if (epass(x, y)) out.push([x, y]);
+    }
+  }
+  return out;
+}
+
+let swBearDenCache: Pos | null | undefined;
+/** 남서 곰의 고정 굴 자리 (교역로 ROAD 12칸↑, 숲의 왕 바위산 15칸↑, 집 문 13칸↑). hash01로 늘 같은 자리 */
+export function swBearDen(): Pos | null {
+  if (swBearDenCache !== undefined) return swBearDenCache;
+  const roads = swRoadCells();
+  const [fkx, fky] = FOREST_KING_ANCHOR;
+  const pool = swCandidatePool()
+    .filter(
+      ([x, y]) =>
+        epass(x, y) &&
+        minChebTo(x, y, roads) >= 12 &&
+        Math.max(Math.abs(x - fkx), Math.abs(y - fky)) >= 15 &&
+        houses.every((h) => Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) >= 13),
+    )
+    .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  if (!pool.length) {
+    swBearDenCache = null;
+    return null;
+  }
+  const pick = pool[Math.floor(hash01(1, 2, 7711) * pool.length)];
+  swBearDenCache = [pick[0], pick[1]];
+  return swBearDenCache;
+}
+
+function swWildSpot(minDoorDist: number, salt: number): Pos | null {
+  const roads = swRoadCells();
+  const pool = swCandidatePool().filter(
+    ([x, y]) =>
+      epass(x, y) &&
+      !G.foes.some((f) => f.x === x && f.y === y) &&
+      minChebTo(x, y, roads) >= 4 &&
+      houses.every((h) => Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) >= minDoorDist),
+  );
+  if (!pool.length) return null;
+  return pool[Math.floor(hash01(dayOf(), salt, 9137) * pool.length)];
+}
+
+/** 남서 가을빛 구릉 몫 야생동물을 hash01만으로 채운다 (기존 rpick 순서·횟수에 영향을 주지 않는다) */
+function spawnSwWildlife(initial: boolean) {
+  if (!SW_RECT) return;
+  // 남서 몫 표시(swWild)로 센다. 서 있는 자리로 세면 구역 밖으로 나간 짐승 몫을 또 채워 쌓인다
+  const swCountOf = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k && f.swWild).length;
+  let seq = 1;
+  for (const [k, mkFn, target, doorDist] of SW_WILD_TARGETS) {
+    while (swCountOf(k) < target) {
+      const salt = seq++ * 31 + k.charCodeAt(0);
+      const p = swWildSpot(doorDist, salt);
+      if (!p) break;
+      const facing = D8[Math.floor(hash01(dayOf(), salt, 9139) * D8.length)] as Pos;
+      const foe = mkFn(p[0], p[1], facing);
+      foe.swWild = true;
+      G.foes.push(foe);
+      if (!initial) break;
+    }
+  }
+  // 남서 영역 곰 1마리: 고정 굴 자리에 세운다
+  if (!G.foes.some((f) => f.kind === 'bear' && f.den && inSwDistrict(f.den[0], f.den[1]))) {
+    const den = swBearDen();
+    if (den) {
+      let sx = den[0];
+      let sy = den[1];
+      if (G.foes.some((f) => f.x === sx && f.y === sy)) {
+        const alt = swCandidatePool().find(
+          ([x, y]) =>
+            epass(x, y) &&
+            Math.max(Math.abs(x - den[0]), Math.abs(y - den[1])) <= 2 &&
+            !G.foes.some((f) => f.x === x && f.y === y),
+        );
+        if (alt) [sx, sy] = alt;
+      }
+      const facing = D8[Math.floor(hash01(dayOf(), 7717, 9139) * D8.length)] as Pos;
+      const bear = makeBear(sx, sy, facing);
+      bear.den = [den[0], den[1]];
+      bear.denRange = BEAR_DEN_RANGE;
+      bear.swWild = true;
+      G.foes.push(bear);
+    }
+  }
 }
 
 function wildSpot(minDoorDist: number): [number, number] | null {
@@ -132,7 +270,7 @@ function wildSpot(minDoorDist: number): [number, number] | null {
 
 /** 숲과 분지 둘레 야생동물을 채운다 (처음 시작 & 낮 시간 보충 공용) */
 export function spawnWildlife(initial = false, bearTarget = 1) {
-  const countOf = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k).length;
+  const countOf = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k && !f.swWild).length;
   const passiveTargets: [Foe['kind'], (x: number, y: number) => Foe, number][] = [
     ['squirrel', makeSquirrel, 2],
     ['fox', makeFox, 2],
@@ -161,6 +299,7 @@ export function spawnWildlife(initial = false, bearTarget = 1) {
     const p = wildSpot(11);
     if (p) G.foes.push(makeSnake(p[0], p[1]));
   }
+  spawnSwWildlife(initial);
 }
 
 /** 이름 없는 무리 (4단계 뒤틀린 자 셋). 플레이어가 뒤틀린 뒤 곁에 있게 된다 */
@@ -307,6 +446,18 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
     if (t.isPlayer && pMonster() && f.kind === 'tw') continue; // 뒤틀린 자끼리는 건드리지 않는다
     const key = personKey(t);
     const trackingThis = f.targetKey === key && tracking;
+    if (t.isPlayer && f.kind === 'bear' && f.den && !f.provoked) {
+      const range = f.denRange ?? BEAR_DEN_RANGE;
+      const denPos = { x: f.den[0], y: f.den[1] };
+      const pDenDist = cheb(t, denPos);
+      if (trackingThis) {
+        if (pDenDist > range + BEAR_CHASE_EXTRA) continue;
+      } else {
+        if (pDenDist > range) continue;
+        if (f.warnedAt === undefined) continue;
+        if (cheb(f, t) > BEAR_WARN_DIST && G.mins - f.warnedAt <= BEAR_WARN_MINS) continue;
+      }
+    }
     const d = cheb(f, t);
     if (d > (trackingThis ? f.sight + 3 : sight)) continue;
 
@@ -424,6 +575,42 @@ export function updateFoe(f: Foe, tick: number) {
     }
     return;
   }
+  // 영역 곰(den 있음): 주인공이 영역 밖이면 쫓지 않고, 영역 안에 처음 들어오면 경고한다.
+  // 경고 뒤 5칸 안으로 오거나 3턴(6분) 넘게 머물면 쫓고, 영역+3칸 밖으로 나가면 쫓기를 그만둔다.
+  if (f.kind === 'bear' && f.den) {
+    const range = f.denRange ?? BEAR_DEN_RANGE;
+    const denPos = { x: f.den[0], y: f.den[1] };
+    const pDenDist = P.gone ? 1e9 : cheb(P, denPos);
+    const pInDen = pDenDist <= range;
+    if (!pInDen) f.warnedAt = undefined;
+    if (f.targetKey === 'P' && pDenDist > range + BEAR_CHASE_EXTRA) {
+      f.targetKey = undefined;
+      f.targetPos = undefined;
+      f.chaseUntil = undefined;
+      f.path = [];
+    }
+    const chasingPlayer = f.targetKey === 'P' && (f.chaseUntil ?? 0) >= G.mins;
+    if (pInDen && !chasingPlayer && !f.provoked) {
+      const canSeePlayer =
+        cheb(f, P) <= sightOf(f) &&
+        (!indoor(P.x, P.y) || isBuildingBreached(P.x, P.y)) &&
+        (!indoor(P.x, P.y) || clearLine(f.x, f.y, P.x, P.y));
+      if (canSeePlayer) {
+        if (f.warnedAt === undefined) {
+          face(f, P.x - f.x, P.y - f.y);
+          f.warnedAt = G.mins;
+          if (awareOf(f.x, f.y, 'sight')) {
+            log('[임시] 곰이 낮은 소리로 으르렁거리며 앞발로 땅을 긁는다. 더 가까이 오지 말라는 뜻이다.');
+          }
+          return;
+        }
+        if (cheb(f, P) > BEAR_WARN_DIST && G.mins - f.warnedAt <= BEAR_WARN_MINS) {
+          face(f, P.x - f.x, P.y - f.y);
+          return;
+        }
+      }
+    }
+  }
   // 시야 안에서 닿을 수 있는 가장 가까운 사람 (문이 온전한 집으로 들어간 것을 봤다면 문까지 쫓는다)
   const plan = pickFoeTarget(f);
   if (plan && (f.aggr || f.provoked)) {
@@ -516,11 +703,26 @@ export function updateFoe(f: Foe, tick: number) {
     if (lead) followLead(f, lead);
     else stepToward(f, 12, EXIT_W[1], epass);
   } else if (f.kind === 'bear' || f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
+    if (f.kind === 'bear' && f.den) {
+      const range = f.denRange ?? BEAR_DEN_RANGE;
+      const denPos = { x: f.den[0], y: f.den[1] };
+      if (cheb(f, denPos) > range) {
+        moveFoeToward(f, denPos.x, denPos.y, foePass);
+        return;
+      }
+    }
     if (chance(0.45)) {
       const [dx, dy] = rpick(D8);
+      // 남서 몫 짐승(곰 말고)은 구역 밖에 나와 있으면 구역 쪽으로 돌아간다. 굴리는 확률은 예전 그대로 부른 뒤 걸음만 바꾼다(결정성)
+      if (f.swWild && !f.den && SW_RECT && !inSwDistrict(f.x, f.y)) {
+        stepToward(f, SW_RECT.x + (SW_RECT.w >> 1), SW_RECT.y + (SW_RECT.h >> 1), epass);
+        return;
+      }
       const nx = f.x + dx;
       const ny = f.y + dy;
-      if (epass(nx, ny) && tile[I(nx, ny)] !== ROAD && !G.foes.some((o) => o !== f && o.x === nx && o.y === ny) && !(nx === P.x && ny === P.y)) {
+      const inDen = !f.den || Math.max(Math.abs(nx - f.den[0]), Math.abs(ny - f.den[1])) <= (f.denRange ?? BEAR_DEN_RANGE);
+      const inSw = !f.swWild || !!f.den || inSwDistrict(nx, ny); // 남서 몫 짐승은 구역 밖으로 걸어 나가지 않는다
+      if (inDen && inSw && epass(nx, ny) && tile[I(nx, ny)] !== ROAD && !G.foes.some((o) => o !== f && o.x === nx && o.y === ny) && !(nx === P.x && ny === P.y)) {
         face(f, dx, dy);
         f.x = nx;
         f.y = ny;

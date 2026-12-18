@@ -330,7 +330,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   }
   if (speech?.inPassing) return e('dots');
   if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
-  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '[임시] 비켜 감' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
+  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '외면' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
   if (drama === 'apology' || drama === 'leaked') return e('sweat');
   if (drama === 'reconcile') return e('happy');
   if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };
@@ -606,6 +606,8 @@ export interface SpriteSubject {
   body?: Body;
   layers?: readonly string[];
   job: string;
+  /** 그림만 이 직업으로 그린다 (반 친구는 직업이 바뀌어도 학생 그림 그대로, village/comingOfAge.ts) */
+  lookJob?: string;
   age?: number;
   cloth?: RGB;
   hair?: RGB;
@@ -635,14 +637,15 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   }
   const s = o as SpriteSubject;
   if (s.layers) return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_brownleather', ...s.layers], tinted };
+  const job = s.lookJob ?? s.job;
   const id = typeof s.id === 'number' ? s.id : [...s.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
-  const kid = s.job === '아이';
+  const kid = job === '아이';
   const isFemale = s.gender === 'F';
   const hc = hairOf(s.hair);
   const list = [`Human_${skinOf(s.skin)}`];
   if (kid) list.push('Trousers_brownleather', 'Shoes_brownleather', `Shirt_${nearest(s.cloth ?? [196, 186, 164], KID_SHIRTS)}`);
-  else if (s.job === '농부' || s.job === '농사 품꾼') list.push(...farmerOutfitOf(id, isFemale));
-  else list.push(...(OUTFIT[s.job] ?? ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey']));
+  else if (job === '농부' || job === '농사 품꾼') list.push(...farmerOutfitOf(id, isFemale));
+  else list.push(...(OUTFIT[job] ?? ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_grey']));
   // 머리 모양: 모자를 쓰면 모자 테두리에 맞게 단정한 머리로
   const anyHat = list.some((l) => l.startsWith('Hat_'));
   const tightHat = list.some((l) => l.startsWith('Hat_Hood') || l.startsWith('Hat_LongHat') || l.startsWith('Hat_PomPomBeanie'));
@@ -655,14 +658,14 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
         : isFemale
           ? ['Long', 'PonyTail', 'Bubble', 'Mane', 'Short']
           : ['Short', 'Short', 'Long', 'PonyTail', 'Mane', 'Toupee', 'Bold'];
-  const style = s.job === '현자' ? 'Bold' : pickH(styles, id, 3);
+  const style = job === '현자' ? 'Bold' : pickH(styles, id, 3);
   const hairLayer = `HumanHair_${style}_${hc}`;
   // 모자는 머리 위에 와야 하므로 잠깐 빼 두었다가 마지막에
   const hats = list.filter((l) => l.startsWith('Hat_'));
   const body = list.filter((l) => !l.startsWith('Hat_'));
   body.push(hairLayer);
-  if (s.job === '현자') body.push('FacialHair_LongBeard_white');
-  else if (s.job === '의수 장인') body.push(`FacialHair_LongBeard_${hc}`); // 의수상점 주인은 늘 수염이 덥수룩하다
+  if (job === '현자') body.push('FacialHair_LongBeard_white');
+  else if (job === '의수 장인') body.push(`FacialHair_LongBeard_${hc}`); // 의수상점 주인은 늘 수염이 덥수룩하다
   else if (!kid && !isFemale && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
   return { list: [...body, ...hats], tinted };
 }
@@ -692,8 +695,9 @@ async function composite(anim: 'Idle' | 'Walk' | 'Die', list: string[], tinted: 
  * 다 만들어지면 같은 Anim을 계속 돌려준다.
  */
 export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim | null {
-  const look = storyAppearance(P.story, isPlayer, 'job' in o ? o.job : undefined);
-  const premade = !look && !isPlayer ? PREMADE_ROLE[(o as SpriteSubject).job] : undefined;
+  const job = 'job' in o ? ((o as SpriteSubject).lookJob ?? o.job) : undefined;
+  const look = storyAppearance(P.story, isPlayer, job);
+  const premade = !look && !isPlayer && job ? PREMADE_ROLE[job] : undefined;
   let key: string;
   if (isPlayer) {
     const tr = o.body?.trans || {};
@@ -742,12 +746,13 @@ function rotten(src: HTMLCanvasElement, rot: number): HTMLCanvasElement {
 }
 
 /** 쓰러진 사람 그림 (32×32 한 프레임). 조각을 다 불러오기 전에는 null */
-export function corpseImg(o: { id: number; job: string; age: number; gender?: 'M' | 'F'; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
+export function corpseImg(o: { id: number; job: string; lookJob?: string; age: number; gender?: 'M' | 'F'; skin?: RGB; hair?: RGB; cloth?: RGB }, rot: number): HTMLCanvasElement | null {
   const key = `${o.id}|${rot}`;
   if (corpseCache.has(key)) return corpseCache.get(key)!;
   corpseCache.set(key, null);
-  const look = storyAppearance(P.story, false, o.job);
-  const premade = !look ? PREMADE_ROLE[o.job] : undefined;
+  const job = o.lookJob ?? o.job;
+  const look = storyAppearance(P.story, false, job);
+  const premade = !look ? PREMADE_ROLE[job] : undefined;
   if (premade) {
     loadImg(`npc_roles/${premade.key}_die.png`).then((im) => {
       if (!im) return;

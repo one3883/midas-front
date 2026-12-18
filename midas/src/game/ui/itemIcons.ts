@@ -33,9 +33,15 @@ const SPRITE_OF: Record<string, SpriteName> = {
   knot: 'itemKnot',
   forestKingCore: 'itemKnot',
   mindPotion: 'itemDew',
+  // 클라라 되돌리기 사람 칸 재료: 맞는 그림이 없어 비슷한 것으로 대신한다
+  moatFish: 'itemMeat',
+  mooseAntler: 'itemKnot',
+  potionBowl: 'itemDew',
+  krakenInk: 'itemDew',
   bakedCookie: 'itemBread',
   dagger: 'itemDagger',
   bow: 'itemBow',
+  staff: 'itemWand', // 봉 그림이 없어 지팡이 그림으로 대신한다
   longsword: 'itemLongsword',
   greatsword: 'itemGreatsword',
   spear: 'itemSpear',
@@ -106,7 +112,7 @@ function barIcon(id: string): { im: HTMLCanvasElement | HTMLImageElement; sx: nu
 /** 광석 소지품 아이콘: Mining 시트(world/craft_mining.png) y=114 줄의 6×5 그림 */
 const ORE_ICON_X: Record<string, number> = { oreCoal: 25, oreTin: 41, oreIron: 57, oreCopper: 73 };
 /** 약초 아이콘 x (Potion Herbs 시트 y=64 줄, 8×8) */
-const HERB_ICON_X: Record<string, number> = { herbMandrake: 8, herbMushroom: 24, herbHenbane: 40, herbBelladonna: 56, herbPoppy: 72 };
+const HERB_ICON_X: Record<string, number> = { herbMandrake: 8, herbMushroom: 24, herbHenbane: 40, herbBelladonna: 56, herbPoppy: 72, driedHerbs: 40 };
 /** 섬유 아이콘 x (Fibres Plants 시트 y=64 줄, 8×8) */
 const FIBER_ICON_X: Record<string, number> = { fiberLinen: 8, fiberCotton: 24, fiberHemp: 40, fiberRamie: 56, fiberAgave: 72 };
 /** 꽃 아이콘 x (Green_Forest 꽃 덤불 y=32 줄, 8×8) */

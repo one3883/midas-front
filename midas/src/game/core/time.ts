@@ -72,7 +72,7 @@ export function daylight(h: number): number {
  * 게임 첫날(0일)은 미다스 412년 가을 1일이다 (심판은 가을 JDAY일). 겨울 30일이 지나면 새해 봄 1일(60일째).
  * 해가 바뀌면 모두 함께 한 살 먹는다 (world.ts 자정).
  */
-const START_YEAR = 412;
+export const START_YEAR = 412;
 const START_MONTH = 3; // 가을
 export function calOf(d: number) {
   const m = START_MONTH - 1 + Math.floor(d / SEASON_DAYS); // 412년 봄부터 센 달 (0부터)

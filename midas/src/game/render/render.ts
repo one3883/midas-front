@@ -10,7 +10,7 @@ import { hasBandage } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -21,9 +21,10 @@ import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
-import { BIG_STUMP, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
+import { BIG_STUMP, BIG_STUMP_SCALE, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
 import { gatherFx } from '../player/gathering';
+import { heldItemId } from '../player/inventory';
 import { machineBusy, placedChestAt } from '../player/placeables';
 import { drawAwareness, drawCombatOverlay } from '../combat/combatView';
 import { dialogOpen, drawDialog } from '../ui/choice';
@@ -224,8 +225,9 @@ export function render() {
   // 지하·2층 방(cellar·upper)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
   const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
   const side = pb >= 0 && B[pb] ? sideRooms(B[pb]).find(inRect) : undefined;
+  // 영주 저택 지하(map.ts MANOR_DUNGEON)도 건물 없는 방이라 하늘섬처럼 사각형으로 고른다
   const warpRoom = inRect(insideWarp) ? insideWarp : side ? side
-    : SKY && onSky(P.x, P.y) ? SKY : undefined;
+    : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : undefined;
   const inside = insideWarp && !warpRoom ? -1 : pb;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
@@ -440,7 +442,7 @@ export function render() {
         stage.image(SHEET.flowerBushes, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
       }
     }
-    // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 큰 그루터기(2배)
+    // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 종류별 배율 그루터기(단풍 1배·고목 2배)
     const sheet = bigTreeSheet(season);
     for (const t of BIG_TREES) {
       // 밑동 맨 아래 줄 = 앞뒤 기준 (밑동이 없는 가는 나무는 그림 맨 아래 줄)
@@ -454,7 +456,9 @@ export function render() {
         const im = stumpImg(BIG_STUMP[t.kind]);
         if (!im) continue;
         const cx = (bx + base.w / 2) * 8;
-        stage.image(im, (cx / 8 - camX) * S - im.width * z, (by + 1 - camY) * S - im.height * 2 * z, im.width * 2 * z, im.height * 2 * z).setTint(tint);
+        const sc = BIG_STUMP_SCALE[t.kind];
+        const w = im.width * sc, h = im.height * sc;
+        stage.image(im, (cx / 8 - camX) * S - (w / 2) * z, (by + 1 - camY) * S - h * z, w * z, h * z).setTint(tint);
         continue;
       }
       if (!sheet) continue;
@@ -775,7 +779,7 @@ export function render() {
 
   // ── 선택 테두리 ──
   const target = farmTarget(P);
-  const tool = P.hand < 4 ? P.inv[P.hand]?.id : undefined; // 4~7은 유물 칸
+  const tool = heldItemId(P); // 유물을 들었거나 빈 칸이면 없다
   const usable = fieldDebris[tile[target]] || ownFarmCell(P, target) || (tool === 'wateringCan' && tile[target] === WELL);
   const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';
   if (target >= 0 && !CB && !G.dead && !P.gone && !pMonster() && (usable || farmTool)) {

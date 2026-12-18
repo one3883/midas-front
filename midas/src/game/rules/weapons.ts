@@ -48,6 +48,15 @@ export interface Gear {
 }
 
 export const GEAR: Record<string, Gear> = {
+  // 가장 싼 무기 (2026-12-17 사용자 결정). 무기 칸이 비면 단검뿐이라, 프롤로그에서 번 닢으로 사서 숲의 왕과 맞선다.
+  // 오른팔이 묶인 남자 주인공도 쥐도록 한손. 대치 전투에서 무기 길이 1(docs/combat.md 8장), 공격 이름은 예전 봉 그대로
+  staff: {
+    id: 'staff', slot: 'weapon', price: 30, unit: '자루', hands: 1,
+    attacks: [
+      { n: '봉 휘두르기', range: 1, dmg: [5, 7], acc: 85 },
+      { n: '봉 내려치기', range: 1, dmg: [7, 9], acc: 75, stun: 0.2 },
+    ],
+  },
   handAxe: { id: 'handAxe', slot: 'weapon', price: 220, unit: '자루', hands: 1, attacks: [{ n: '손도끼 찍기', range: 1, dmg: [7, 10], acc: 82, bleed: 1 }] },
   flail: { id: 'flail', slot: 'weapon', price: 260, unit: '자루', hands: 1, attacks: [{ n: '도리깨 후려치기', range: 1, dmg: [6, 9], acc: 82, stun: 0.25 }] },
   longsword: { id: 'longsword', slot: 'weapon', price: 450, unit: '자루', hands: 1, attacks: [{ n: '롱소드 베기', range: 1, dmg: [10, 13], acc: 88 }] },

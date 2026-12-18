@@ -10,7 +10,7 @@
 - 농가마다 밭 칸을 받는다(`assignHousePlot`, `PLOT_SIZE` 24칸). 농부가 일과 중에 그 칸을 실제로 갈고·심고·물 주고·거둔다(`stepFarmOrLabor`, 주인공과 같은 규칙 `rules/farming.ts`의 `tillSoilCell`·`sowCropCell`·`waterSoilCell`·`sickleCropCell`).
 - 거둔 작물은 안고 날라 곳간에 넣는다(`CARRY_CAP` 4). 사흘치(`FOOD_RESERVE_DAYS`)를 넘는 것은 장터 매물로 낸다(`listSurplusAtMarket`).
 - 일손이 모자란 농가는 품꾼을 부른다(`assignLaborJobs`, 한 칸에 `LABOR_RATE` 1닢).
-- 먹을 것이 모자란 집은 장터에서 산다(`buyFoodAtMarket`, 이틀치 `MARKET_TARGET_DAYS`). 잡화점도 같은 장터에 매물을 낸다(아래 '잡화점'). 씨앗도 장터에서 산다(`buySeedsAtMarket`).
+- 먹을 것이 모자란 집은 장터에서 산다(`buyFoodAtMarket`, 이틀치 `MARKET_TARGET_DAYS`). 잡화점도 같은 장터에 매물을 낸다(아래 '잡화점'). 씨앗도 장터에서 산다(`buySeedsAtMarket`). 다만 평범한 작물은 거둘 때 한 칸에서 한 단을 씨앗으로 떼어 두므로(`keepSeedFromHarvest`, 핵심 규칙 56, 밭 칸 수까지) 철이 바뀔 때만 많이 산다. 비싼 한 계절 작물·다시 자라는 작물·실패작·하룻밤 씨앗(한 단)은 씨를 받지 않는다.
 - 21시 저녁은 곳간의 실제 작물·식품으로 먹는다(`eatDinnerFromPantry`). 못 먹으면 `hunger`가 오른다.
 
 ### 가공·서비스 · [village/tradeEconomy.ts](../src/game/village/tradeEconomy.ts) `stepTradeEconomy`
@@ -46,7 +46,8 @@
 - 원곡(밀)은 수출하지 않는다. 현자(기름진 흙)가 죽어 흙이 늘지 않으므로 수출할 몫이 없다(핵심 규칙 36번, `tradeEconomy.ts` 머리 주석).
 
 ### 잡화점 · 주인공과 이어진 곳
-- 주인공이 판 수확물은 잡화점 돈으로 사들여 장터 매물(`generalStore.forSale`)에 오르고, 주민과 방앗간이 거기서 사 간다(초기 운전자금 `STORE_INITIAL_MONEY` 60닢). 2026-12-06 설계와 완료 판정은 git 기록의 옛 판에 있다.
+- 주인공이 판 수확물은 잡화점 돈으로 사들여 장터 매물(`generalStore.forSale`)에 오르고, 주민과 방앗간이 거기서 사 간다(초기 운전자금 `STORE_INITIAL_MONEY` 60닢).
+- 주민 농가 곡식도 산다(2026-12-17). 17:30(`tradeEconomy.ts stepTradeEconomy`, 가게가 닫힌 날은 빼고) `storeExportsGrain`이 먼저 마을 비축분 `STORE_GRAIN_RESERVE_MEALS` 120끼니를 넘는 곡식을 바깥에 장터 값 절반으로 넘기고(상단이 머무는 날 120끼니, 아니면 48끼니까지), `storeBuysFarmSurplus`가 운영 자금을 남긴 돈으로 농가가 장터에 내놓고 못 판 곡식을 장터 값에 산다(가난한 집부터, 쌓인 곡식 `STORE_STOCK_CAP_MEALS` 240끼니까지). 씨앗값이 잡화점 금고에 고이기만 해서 겨울 들머리에 집집이 보온석 살 돈이 없던 것을 고친 것이다. 2026-12-06 설계와 완료 판정은 git 기록의 옛 판에 있다.
 - 주인공이 장인에게 파는 채집 재료는 팔린 수량만큼 장인 집 `goods`에 쌓인다(`player/gathering.ts sellGathered`). 목수는 통나무·잡목·돌, 대장장이는 광석과 주괴(구리 26·청동 32·철 40닢, `rules/gathering.ts INGOT_PRICES`·`SMITH_BUYS`, 주괴는 주인공이 용광로로 녹인다: `rules/smelting.ts`), 의원은 약초, 재봉사는 섬유·풀을 산다.
 - **장인 재료 품귀 (3단계)**: 장인 곳간의 재료 묶음(쇠광석=주괴 셋·철·구리·주석, 석탄, 목재=잡목·돌·통나무, 약초, 섬유=섬유·풀)이 열흘 몫(`MATERIAL_LOW_DAYS` × `MATERIAL_DAILY_USE`) 이하이면 품귀 +50%, 0이면 급구 ×2로 산다. 값은 하나씩 넘길 때마다 그때 곳간 수로 정하므로 열흘 몫을 넘긴 뒤 수량은 보통 값이다. 장인은 대화 첫마디 뒤에 고정 문장으로 재료 걱정을 하고, 판매 선택지에 "· 쇠광석 급구 ×2" 같은 꼬리표가 붙는다. 의원은 약초가 모자라면 가방에 약초가 없어도 대화가 열린다. 잡화점 품귀표 `G.shortage`와는 따로다. 원재료를 거기 넣으면 "[잡화점 품귀] 철광석"처럼 틀린 말이 되기 때문이다. 저장하지 않고 곳간에서 그때그때 센다.
 

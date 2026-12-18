@@ -508,7 +508,7 @@ function maybeAvoid(a: Npc, b: Npc, d: number): boolean {
   if (bWants) startAvoid(b, a.id, a, d);
   if (playerSees(a)) {
     const [mover, other] = aWants ? [a, b] : [b, a];
-    log(fill('[임시] {a:이/가} {b:을/를} 보고 길을 비켜 간다.', { a: who(mover), b: who(other) }));
+    log(fill('{a:이/가} {b:을/를} 보더니 길을 비켜 간다.', { a: who(mover), b: who(other) }));
   }
   return true;
 }
@@ -518,7 +518,7 @@ function avoidPlayer(n: Npc, d: number) {
   if (!n.life || n.home === P.home || avoidingNow(n, PLAYER_ID) || (n.dramaState && n.dramaState.until > G.mins)) return;
   if (!wantsToAvoid(n, PLAYER_ID, d)) return;
   startAvoid(n, PLAYER_ID, P, d);
-  log(fill('[임시] {a:이/가} 나를 보더니 길을 비켜 간다.', { a: who(n) }));
+  log(fill('{a:이/가} 나를 보더니 슬쩍 길을 비켜 간다.', { a: who(n) }));
 }
 
 // ───────── 2단계 창발: 집안 편가르기 · 왜곡 소문 역추적 · 질투와 삼각관계 ─────────

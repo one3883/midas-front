@@ -65,7 +65,7 @@ export function canSleep(): boolean {
  * 한 프레임에 다 돌리면 화면이 몇 초 얼어서, 여러 프레임에 나눠 돌린다(player/sleepRun.ts).
  * done(무사히 아침을 맞았는지)은 밤이 다 지나간 뒤에 불린다
  */
-function sleepUntilMorning(done: (ok: boolean) => void) {
+export function sleepUntilMorning(done: (ok: boolean) => void) {
   G.sleeping = true;
   const start = dayOf();
   const wakeDay = hourOf() < 6 ? start : start + 1;

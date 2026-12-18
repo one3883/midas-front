@@ -18,7 +18,7 @@ import { PLAYER_ID } from '../units/thoughts';
  * 이름이 보이는 문장은 그동안 연대기에 남기던 문장 그대로다. 소리만 들은 문장이 없으면 소리만 들은 일도 보이지 않는다.
  */
 export const CHRONICLE_TEMPLATES: Record<string, readonly [named: string, heard?: string]> = {
-  brawl: ['{place}에서 {actor:과/와} {target} 사이에 몸싸움이 났다.', '[임시] {place} 쪽에서 누군가 몸싸움을 벌이는 소리가 났다.'],
+  brawl: ['{place}에서 {actor:과/와} {target} 사이에 몸싸움이 났다.', '{place} 쪽에서 누군가 치고받는 소리가 났다.'],
   injury: ['몸싸움 끝에 {actor:이/가} 다쳐 이틀 동안 일손을 놓았다.'],
   revenge: ['{actor:이/가} 묵은 원한으로 {place}에서 {target:을/를} 찾아갔다.'],
   fightApology: ['{actor} 쪽의 사과를 {target} 쪽에서 받아들였다.'],
@@ -28,7 +28,7 @@ export const CHRONICLE_TEMPLATES: Record<string, readonly [named: string, heard?
   reconcileUneasy: ['{mediator}의 주선으로 {actor:과/와} {target:이/가} 마주 앉았지만 앙금은 남았다.'],
   feud: ['{actorHouse:과/와} {targetHouse:이/가} 원수 집안이 되었다.'],
   breakup: ['{actor:이/가} {target}에게 시비를 건 일로 {partner:과/와} 헤어졌다.'],
-  rampage: ['{actor:이/가} 쌓인 울분을 못 참고 {where}에서 난동을 부렸다.', '[임시] {room} 쪽에서 무언가 깨지고 부서지는 소리가 났다.'],
+  rampage: ['{actor:이/가} 쌓인 울분을 못 참고 {where}에서 난동을 부렸다.', '{room} 쪽에서 무언가 깨지고 부서지는 소리가 났다.'],
   // 도움과 보답
   repayCombat: ['{actor} 쪽에서 싸움에 나서 오래된 마음의 빚을 갚았다.'],
   repayGive: ['{actor} 쪽에서 {target}에게 보답으로 {item} 한 몫을 건넸다.'],
@@ -47,8 +47,8 @@ export const CHRONICLE_TEMPLATES: Record<string, readonly [named: string, heard?
   stoneHand: ['{actor:이/가} 식구를 먹이려고 왼손을 돌로 굳혀 강꾼이 되었다.'],
   armSold: ['{actor:이/가} 식구를 먹이려고 {mat:으로/로} 굳힌 왼팔을 잘라 40닢에 팔았다.'],
   // 도둑질과 고발
-  theft: ['{actor:이/가} 도둑질하다 붙잡혔다.', '[임시] 밤중에 멀리서 고함과 발소리가 났다.'],
-  theftAt: ['{actor:이/가} {house} 집에서 도둑질하다 붙잡혔다.', '[임시] 밤중에 멀리서 고함과 발소리가 났다.'],
+  theft: ['{actor:이/가} 도둑질하다 붙잡혔다.', '밤중에 멀리서 고함과 다급한 발소리가 났다.'],
+  theftAt: ['{actor:이/가} {house} 집에서 도둑질하다 붙잡혔다.', '밤중에 멀리서 고함과 다급한 발소리가 났다.'],
   theftLoss: ['밤사이 {house} 집({building})에서 훔쳐 간 흔적이 남았다.'],
   theftCaught: ['{actor}이(가) 한밤중 도둑질하던 {target:을/를} 경비대에 넘겼다.'],
   revengeStopped: ['{actor}이(가) 한밤중 앙갚음에 나서던 {target:을/를} 경비대에 넘겼다.'],
@@ -87,12 +87,12 @@ export function roleNames(roles: ChronicleEntry['roles']): Record<string, string
 // 비극을 짜 넣는 것이 아니라 볼 때 붙이는 말이다. 난수를 쓰지 않는다.
 
 export type ChronicleRelation = 'kin' | 'lover' | 'foe' | 'friend';
-/** 대상({target}) 이름 앞에 붙는 말. 행위자({actor}) 쪽에서 본 관계다 ([임시], docs/text-todo.md) */
+/** 대상({target}) 이름 앞에 붙는 말. 행위자({actor}) 쪽에서 본 관계다 (docs/text-todo.md 채운 문장) */
 export const RELATION_WORDS: Record<ChronicleRelation, string> = {
-  kin: '[임시] 제 식구',
-  lover: '[임시] 제 연인',
-  foe: '[임시] 원수',
-  friend: '[임시] 오랜 벗',
+  kin: '한집 식구',
+  lover: '연인',
+  foe: '원수',
+  friend: '오랜 벗',
 };
 const TIE_RELATION: Partial<Record<string, ChronicleRelation>> = { 가족: 'kin', 연인: 'lover', 원수: 'foe', 친구: 'friend' };
 const RELATION_RANK: readonly ChronicleRelation[] = ['kin', 'lover', 'foe', 'friend'];

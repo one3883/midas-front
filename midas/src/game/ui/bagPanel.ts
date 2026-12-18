@@ -1,7 +1,8 @@
 // 소지품 창 (메뉴 → 소지품): 가진 것을 칸에 아이콘으로 늘어놓는다.
 // 칸을 누르면 아래에 이름·개수·설명·가게에 넘기면 받는 값을 보여 준다.
-// 위 줄은 손에 드는 핫바 1~4칸, 그 아래는 가방 20칸이다. 칸을 끌어 다른 칸에 놓으면 옮기거나 자리를 바꾼다(player/inventory.ts moveSlot).
-// 단검·핵·유물·의수는 칸 밖에 따로 보인다. 사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸.
+// 위 줄은 손에 드는 아이템 줄 1~8칸, 그 아래는 가방 20칸이다. 칸을 끌어 다른 칸에 놓으면 옮기거나 자리를 바꾼다(player/inventory.ts moveSlot).
+// 아이템 줄 어느 칸에든 물건이나 유물을 둔다. 끼우지 않은 유물은 줄 옆 칸 밖에 보이고, 끌어서 아이템 줄 칸에 놓으면 끼운다.
+// 끼운 유물을 가방 쪽으로 끌면 풀린다. 단검·핵·의수는 칸 밖에 따로 보인다. 사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸에서도 된다.
 // 창 위 [소지품]·[제작] 탭(또는 [C] 키, 톱니 메뉴 '제작 (C)')으로 창 전체를 제작 목록으로 바꾼다. 목록 자료는 rules/recipes.ts craftRows가 만들고
 // 여기서는 그리기만 한다: 배운 것은 [만들기]와 지금 만들 수 있는 수, 안 배운 것은 흐리게 누구에게 몇 닢에 배우는지. 넘치면 쪽을 넘긴다.
 
@@ -9,10 +10,10 @@ import { J } from '../core/korean';
 import { G } from '../core/state';
 import { CROP_IDS, CROPS } from '../map/crops';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
-import { BAG_SLOTS, ITEM_NAMES, RELIC_FIRST, bagUsed, countItem, moveSlot, removeItem, slotEmpty } from '../player/inventory';
+import { BAG_FIRST, BAG_FULL_MSG, BAG_SLOTS, HOTBAR_SLOTS, ITEM_NAMES, bagUsed, countItem, moveSlot, putRelicInSlot, relicOfSlot, removeItem, slotEmpty } from '../player/inventory';
 import { LIMBS, LIMB_SUPPLIES, durLabel, freeSlots, oilLimb, ownedLimbs, takeOffLimb, wearLimb, type LimbId } from '../player/limbs';
 import { P } from '../player/player';
-import { RELICS } from '../player/relics';
+import { RELICS, equipped } from '../player/relics';
 import { gainStamina } from '../player/stamina';
 import { family } from '../units/people';
 import { addBond } from '../units/relations';
@@ -24,6 +25,7 @@ import { RECIPES, craft, craftRows } from '../rules/recipes';
 import { TOOL_TIERS, isTierTool, tieredName, toolTier } from '../rules/tools';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
+import { type GrimTab, drawGrimTabs } from './grimTabs';
 import { addHit, drag, setDropHandler } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
@@ -38,11 +40,24 @@ let picked = '';
 /** 가방 한 줄 칸 수 (20칸 = 10칸 × 2줄) */
 const BAG_COLS = 10;
 
-// 소지품 창의 칸끼리 끌어 놓기: 'bag-slot-<칸 번호>'에서 'bag-slot-<칸 번호>'로 옮긴다
+// 소지품 창의 칸끼리 끌어 놓기: 'bag-slot-<칸 번호>'에서 'bag-slot-<칸 번호>'로 옮긴다.
+// 칸 밖의 끼우지 않은 유물('bag-x-<유물 id>')을 아이템 줄 칸에 놓으면 그 칸에 끼운다
 setDropHandler((from, to) => {
-  if (!from.startsWith('bag-slot-') || !to.startsWith('bag-slot-')) return;
-  if (moveSlot(P.inv, Number(from.slice(9)), Number(to.slice(9)))) playSfx('click');
+  if (!to.startsWith('bag-slot-')) return;
+  const k = Number(to.slice(9));
+  if (from.startsWith('bag-x-')) {
+    const id = from.slice(6);
+    if (!RELICS[id] || k >= HOTBAR_SLOTS) return;
+    if (putRelicInSlot(P.inv, id, k)) playSfx('click');
+    else log(BAG_FULL_MSG);
+    return;
+  }
+  if (!from.startsWith('bag-slot-')) return;
+  if (moveSlot(P.inv, Number(from.slice(9)), k)) playSfx('click');
 });
+
+/** 칸에 그릴 아이콘 id: 끼운 유물이면 그 유물 */
+const iconOf = (s: { id: string; n: number }) => relicOfSlot(s) ?? s.id;
 let bagRowOffset = 0;
 /** 아래 칸을 제작 목록으로 보이나 ([C] 키·[제작] 단추) */
 export const bagView = { craft: false, craftPage: 0 };
@@ -70,8 +85,8 @@ export function describeItem(id: string): string {
   const supply = LIMB_SUPPLIES.find((s) => s.item === id);
   if (supply) return supply.desc;
   if (id === 'money') return '연방 통일화폐.';
-  if (id === 'axe') return '목수에게 산 도끼. 벌목 나무를 바라보고 [E]를 누르면 찍는다. 손에 들지 않아도 소지품에 있으면 된다.';
-  if (id === 'pickaxe') return '대장장이에게 산 곡괭이. 광맥을 바라보고 [E]를 누르면 캔다. 손에 들지 않아도 소지품에 있으면 된다.';
+  if (id === 'axe') return '[임시] 벌목 나무를 베는 도끼. 나무 밑동을 바라보고 [E]를 누르면 찍는다. 손에 들지 않아도 소지품에 있으면 된다.';
+  if (id === 'pickaxe') return '[임시] 광맥을 캐는 곡괭이. 광맥을 바라보고 [E]를 누르면 캔다. 손에 들지 않아도 소지품에 있으면 된다.';
   if ((FLOWER_ITEMS as readonly string[]).includes(id)) return '성 밖 덤불에서 꺾은 꽃. 그 지역에서만 피고 겨울에는 시든다. 팔 데는 없지만 선물로 건넬 수 있다. 사람마다 좋아하는 꽃이 하나씩 있다.';
   if (id === 'wood') return `집 둘레 나무나 밭 그루터기에서 얻은 잡목. 목수에게 하나에 ${COMMON_PRICES.wood}닢에 팔 수 있다.`;
   if (id === 'stone') return `밭에 박힌 돌이나 큰 바위를 깨서 얻은 돌. 목수에게 하나에 ${COMMON_PRICES.stone}닢에 팔 수 있다.`;
@@ -90,6 +105,11 @@ export function describeItem(id: string): string {
   if (LOG_PRICES[id]) return `도끼로 나무를 베어 얻은 통나무. 목수에게 하나에 ${LOG_PRICES[id]}닢에 팔 수 있다.`;
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
+  if (id === 'driedHerbs') return '의원이 그늘에서 말려 둔 약초 한 묶음. 떠돌이 학자에게 가져간다.';
+  if (id === 'moatFish') return '낚시꾼 식구가 해자에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
+  if (id === 'mooseAntler') return '가을빛 구릉에서 쓰러뜨린 큰사슴의 뿔. 떠돌이 학자에게 가져간다.';
+  if (id === 'krakenInk') return '물속에서 쓰러뜨린 큰문어에게서 건진 먹물주머니. 떠돌이 학자에게 가져간다.';
+  if (id === 'potionBowl') return '대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
   if (id === 'mindPotion') return '떠돌이 학자가 숲의 왕의 핵을 갈아 넣어 달인 약. 흐린 초록 물이 한 병. 뒤틀린 것 속에 남은 사람 마음을 키운다고 한다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'bakedCookie') return '작물을 빻아 반죽해 납작하게 구운 과자. 오른팔이 처음 한 말이 이것이었다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'knot') return '뒤틀린 자에게서 꺼낸 증표. 현상금은 핵을 보고 치른다.';
@@ -97,6 +117,7 @@ export function describeItem(id: string): string {
   if (id === 'matPart') return `마을 사람 손끝에서 떼어 온 재질 조각(${(P.matParts ?? []).join(', ') || '특수'}). 충동에 빠진 장인에게 건넬 수 있다.`;
   if (id === 'bow') return '숲 사냥꾼이 쓰는 붉은 느릅나무 활. 지니고 있으면 전투에서 [활 쏘기](사거리 4)를 쓸 수 있다.';
   if (id === 'torch') return '타오르는 횃불. 전투에서 야생동물에게 [위협 추방]으로 쓰면 놀라 달아나게 한다.';
+  if (id === 'staff') return '단단한 나무를 깎은 긴 봉. 한손 무기. 들면 [봉 휘두르기]·[봉 내려치기].';
   if (id === 'longsword') return '대장장이가 벼린 쇠 롱소드. 한손 무기. 들면 [롱소드 베기].';
   if (id === 'handAxe') return '날이 짧은 쇠 손도끼. 한손 무기. 들면 [손도끼 찍기], 벤 자리에 피가 흐른다.';
   if (id === 'flail') return '사슬 끝에 쇠뭉치를 단 도리깨. 한손 무기. 들면 [도리깨 후려치기], 맞은 자가 가끔 멍해진다.';
@@ -189,36 +210,15 @@ function entries(): Entry[] {
   return e.map((x) => ({ ...x, desc: describeItem(x.id) }));
 }
 
-export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log' | 'chronicle') => void) {
+export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   const x = 6;
   const y = 14;
   const W = BASE_W - 12;
   const H = BASE_H - 18;
   addHit('bag-bg', 0, 0, BASE_W, BASE_H, () => {});
 
-  // Grim 상단 탭 ([내 정보] · [기록] · [소지품])
-  if (onTab) {
-    const tabs: { id: 'stats' | 'log' | 'bag' | 'chronicle'; label: string; icon: 'iconBody' | 'iconBook' | 'iconBag' | 'iconScroll' }[] = [
-      { id: 'stats', label: '내 정보', icon: 'iconBody' },
-      { id: 'log', label: '기록', icon: 'iconBook' },
-      { id: 'chronicle', label: '연대기', icon: 'iconScroll' },
-      { id: 'bag', label: '소지품', icon: 'iconBag' },
-    ];
-    tabs.forEach((t, idx) => {
-      const tw = 50;
-      const tx = x + 12 + idx * (tw + 3);
-      const active = t.id === 'bag';
-      const ty = active ? y - 12 : y - 10;
-      if (!active) ctx.globalAlpha = 0.72;
-      nine('tabGrim', tx, ty, tw, 15);
-      sprite(t.icon, tx + 6, ty + 4);
-      clipRect(tx + 15, ty + 2, tw - 17, 11, () => {
-        text(clip(t.label, 7, tw - 18), tx + 16, ty + 4, 7, active ? GOLD : INK);
-      });
-      ctx.globalAlpha = 1;
-      if (!active) addHit(`bag-tab-${t.id}`, tx, ty, tw, 14, () => { playSfx('click'); onTab(t.id); });
-    });
-  }
+  // Grim 상단 탭 ([내 정보] · [인연] · [기록] · [연대기] · [소지품])
+  if (onTab) drawGrimTabs(x, y, 'bag', onTab);
 
   nine('grimPanel', x, y, W, H);
   // 창 안 탭: [소지품] [제작]
@@ -254,22 +254,25 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   const hy = y + 24; // 핫바 줄
   const gy = hy + S + 8; // 가방 칸
 
-  // 한 칸 그리기. k = 칸 번호(0~3 핫바, 4~ 가방). 끌고 있는 칸은 흐리게 두고 그림은 손가락 밑에 그린다
+  // 한 칸 그리기. k = 칸 번호(0~7 아이템 줄, 8~ 가방). 끌고 있는 칸은 흐리게 두고 그림은 손가락 밑에 그린다
   const slot = (k: number, sx: number, sy: number) => {
     nine('grimSlot', sx, sy, S, S);
     const s = P.inv[k];
     const id = `bag-slot-${k}`;
     if (!slotEmpty(s)) {
+      const relic = relicOfSlot(s);
+      const icon = iconOf(s!);
+      const n = relic ? RELICS[relic]?.count() ?? 0 : s!.n;
       const dragging = drag.on && drag.from === id;
-      if (dragging) ctx.globalAlpha = 0.3;
-      if (hasItemIcon(s!.id)) drawItemIcon(s!.id, sx + 6, sy + 6);
-      else text((ITEM_NAMES[s!.id] ?? s!.id).slice(0, 1), sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
-      if (s!.n !== 1) {
-        const c = s!.n > 999 ? '999+' : String(s!.n);
+      if (dragging || (relic && n <= 0)) ctx.globalAlpha = 0.3; // 다 쓴 유물도 흐리게
+      if (hasItemIcon(icon)) drawItemIcon(icon, sx + 6, sy + 6);
+      else text((relic ? RELICS[relic]?.name : ITEM_NAMES[icon] ?? icon)?.slice(0, 1) ?? '', sx + 6, sy + 5, 9, INK); // 그림이 없는 물건은 첫 글자
+      if (n !== 1) {
+        const c = n > 999 ? '999+' : String(n);
         text(c, sx + S - 1 - textWidth(c, 7), sy + S - 8, 7, INK, '#000000');
       }
       ctx.globalAlpha = 1;
-      if (picked === s!.id) {
+      if (picked === icon) {
         nine('selectWhite', sx - 1, sy - 1, S + 2, S + 2);
         corners('White', sx, sy, S, S);
       }
@@ -277,7 +280,7 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
     addHit(id, sx, sy, S, S, () => {
       if (slotEmpty(P.inv[k])) return;
       playSfx('click');
-      picked = P.inv[k]!.id;
+      picked = iconOf(P.inv[k]!);
     }, !slotEmpty(s));
     if (drag.on && drag.from && drag.from !== id) {
       const over = drag.x >= sx && drag.y >= sy && drag.x < sx + S && drag.y < sy + S;
@@ -285,17 +288,17 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
     }
   };
 
-  // 핫바 1~4 (손에 드는 칸). 숫자 키 1~4로 든다
+  // 아이템 줄 1~8 (손에 드는 칸). 숫자 키 1~8로 든다
   text('손', x + 12, hy + 6, 7, DIM);
-  for (let k = 0; k < RELIC_FIRST; k++) {
+  for (let k = 0; k < HOTBAR_SLOTS; k++) {
     const sx = gx + k * (S + GAP);
     slot(k, sx, hy);
     text(String(k + 1), sx + 2, hy + 1, 7, DIM);
   }
 
-  // 칸 밖 소지품: 단검·핵·유물·바꾼 머리카락·의수 (옮길 수 없고 가방 칸을 쓰지 않는다)
-  const outside = list.filter((e) => e.id !== 'money' && !P.inv.some((st) => st.id === e.id));
-  const ox0 = gx + RELIC_FIRST * (S + GAP) + 10;
+  // 칸 밖 소지품: 단검·핵·끼우지 않은 유물·바꾼 머리카락·의수 (가방 칸을 쓰지 않는다). 유물만 끌어서 아이템 줄에 끼운다
+  const outside = list.filter((e) => e.id !== 'money' && !P.inv.some((st) => st.id === e.id) && !(RELICS[e.id] && equipped(e.id)));
+  const ox0 = gx + HOTBAR_SLOTS * (S + GAP) + 10;
   const outCols = Math.max(0, Math.floor((x + W - 12 - ox0 + 2) / 18));
   outside.slice(0, outCols).forEach((e, i) => {
     const ox = ox0 + i * 18;
@@ -307,7 +310,7 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
       text(c, ox + 15 - textWidth(c, 7), hy + 10, 7, INK, '#000000');
     }
     if (picked === e.id) corners('White', ox, hy + 2, 16, 16);
-    addHit(`bag-x-${e.id}`, ox, hy + 2, 16, 16, () => { playSfx('click'); picked = e.id; });
+    addHit(`bag-x-${e.id}`, ox, hy + 2, 16, 16, () => { playSfx('click'); picked = e.id; }, !!RELICS[e.id]);
   });
 
   // 가방 칸 수
@@ -335,7 +338,7 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
 
   for (let r = 0; r < visRows; r++) {
     for (let c = 0; c < cols; c++) {
-      const k = RELIC_FIRST + (bagRowOffset + r) * cols + c;
+      const k = BAG_FIRST + (bagRowOffset + r) * cols + c;
       slot(k, gx + c * (S + GAP), gy + r * (S + GAP));
     }
   }
@@ -343,7 +346,9 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   // 끌고 있는 물건은 손가락 밑에
   if (drag.on && drag.from.startsWith('bag-slot-')) {
     const s = P.inv[Number(drag.from.slice(9))];
-    if (!slotEmpty(s) && hasItemIcon(s!.id)) drawItemIcon(s!.id, Math.round(drag.x) - 4, Math.round(drag.y) - 4);
+    if (!slotEmpty(s) && hasItemIcon(iconOf(s!))) drawItemIcon(iconOf(s!), Math.round(drag.x) - 4, Math.round(drag.y) - 4);
+  } else if (drag.on && drag.from.startsWith('bag-x-') && hasItemIcon(drag.from.slice(6))) {
+    drawItemIcon(drag.from.slice(6), Math.round(drag.x) - 4, Math.round(drag.y) - 4);
   }
 
   // 고른 칸 설명

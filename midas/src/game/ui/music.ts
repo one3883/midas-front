@@ -1,10 +1,11 @@
-import townUrl from '../../../art/audio/sunlit-town-square.mp3';
+// 마을 곡: 遥かなる伝説 (キュス). 2026-12-18 사용자가 고른 곡으로 바꿨다. 곡 앞뒤에 무음이 없어 처음부터 반복한다
+import townUrl from '../../../art/audio/haruka-naru-densetsu.mp3';
 import threatUrl from '../../../art/audio/main-theme-loop.mp3';
 import battleUrl from '../../../art/audio/main-theme-battle-loop.mp3';
 
-// 음원 끝에는 곡 앞쪽의 맞는 박자를 겹쳐 두었다. 겹친 부분 다음부터 반복한다.
+// 전투 곡 둘은 음원 끝에 곡 앞쪽의 맞는 박자를 겹쳐 두었다. 겹친 부분 다음부터 반복한다.
 const TRACKS = {
-  town: { url: townUrl, loopStart: 6.82 },
+  town: { url: townUrl, loopStart: 0 },
   battle: { url: battleUrl, loopStart: 3.66 },
   threat: { url: threatUrl, loopStart: 6.10 },
 };

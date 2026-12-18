@@ -239,7 +239,7 @@ export function checkIntrusion() {
     P.y = y;
     log('경비대장이 초소 문을 열어준다. “다음엔 이걸로 안 끝나.”');
   }
-  if (P.gone || pMonster() || P.jailedUntil > G.mins) return;
+  if (P.gone || pMonster() || G.sleeping || P.jailedUntil > G.mins) return;
   const i = I(P.x, P.y);
   const b = bidA[i];
   if (b < 0 || !indoor(P.x, P.y)) return;

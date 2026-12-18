@@ -46,7 +46,7 @@ export function drawObjectivePanel(view: ObjectiveView, close: () => void) {
   if (goal || status) {
     text(clip(goal?.title ?? '내 상황과 마을 소식', 11, bodyWidth), LEFT, Y + 8, 11, GOLD);
     button('goals-list', LEFT, footer, '목록', () => navigate(null), {}, 50);
-    const body = goal ? ['다음 행동', goal.next, ...(goal.detail ? ['', goal.detail] : [])] : [
+    const body = goal ? ['다음 행동', goal.next, ...(goal.lines?.length ? ['', ...goal.lines] : []), ...(goal.detail ? ['', goal.detail] : [])] : [
       ...(journal.personal.length ? ['내 상황', ...journal.personal, ''] : []),
       '알고 있는 마을 소식', ...(journal.news.length ? journal.news : ['아직 들은 마을 소식이 없다.']),
     ];

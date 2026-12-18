@@ -17,10 +17,10 @@ import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } 
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
-import { startingInventory } from './player/inventory';
+import { HOTBAR_SLOTS, INV_LAYOUT, padHotbar, relicMark, startingInventory } from './player/inventory';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
-import { RELIC_FIRST, ownedRelics } from './player/relics';
+import { RELICS, ownedRelics } from './player/relics';
 import { renameOldNote, restoreSchool, saveSchool } from './prologue/ch3';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
@@ -38,6 +38,7 @@ import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
+import { openCreatorDungeon } from './player/creatorMode';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
 // v12: midas-map.png 구도(바이킹 영지·요정의 심연·가을빛 구릉·고대 단풍 숲·성벽 마을) + 워프 실내(Premade_Interior)로 재구성.
@@ -54,7 +55,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'festival', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'festival', 'restore', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -206,6 +207,7 @@ export function loadGame() {
   G.scholarStage = 0;
   G.scholarId = -1;
   G.scholarDay = -1;
+  G.restore = null; // 옛 저장에는 없다 (아래 G_KEYS가 있으면 덮어쓴다)
   G.forestKingDeadDay = -99;
   G.lastTax = G.lastHunt = G.lastCrisisDay = G.lastMoodDay = -99;
   G.nextSecretId = 1;
@@ -517,11 +519,20 @@ export function loadGame() {
   P.inv = pd.inv ?? startingInventory();
   for (const it of P.inv) if (it.id === 'log') it.id = 'logOak'; // 나무 종류가 나뉘기 전의 통나무
   if (P.notes) P.notes = P.notes.map(renameOldNote); // 용어를 바꾸기 전 수첩 줄
-  // 유물 칸이 생기기 전에 저장한 판: 가진 유물을 빈 칸부터 끼운다
-  P.bar = Array.isArray(pd.bar) ? pd.bar : [null, null, null, null];
-  if (!Array.isArray(pd.bar)) for (const id of ownedRelics()) if (P.bar.includes(null)) P.bar[P.bar.indexOf(null)] = id;
-  const handOk = Number.isInteger(pd.hand) && pd.hand >= 0 && (pd.hand < RELIC_FIRST ? pd.hand < P.inv.length : !!P.bar[pd.hand - RELIC_FIRST]);
-  P.hand = handOk ? pd.hand : 0;
+  const OLD_HOTBAR = 4; // 아이템 줄이 8칸이 되기 전의 도구 칸 수
+  // 아이템 줄이 8칸이 되기 전 판(도구 4칸 + 가방, 유물 칸은 P.bar 4칸): 가방 앞에 빈 칸 4개를 끼워 넣고,
+  // 끼워 두었던 유물을 그 5~8칸에 그대로 놓는다. 손에 든 칸 번호(0~3 도구, 4~7 유물)도 그대로 맞는다.
+  // 유물 칸이 생기기 전 판(P.bar도 없음)은 가진 유물을 앞에서부터 끼운다
+  if (pd.invLayout !== INV_LAYOUT) {
+    while (P.inv.length < OLD_HOTBAR) P.inv.push({ id: '', n: 0 });
+    P.inv.splice(OLD_HOTBAR, 0, ...Array.from({ length: HOTBAR_SLOTS - OLD_HOTBAR }, () => ({ id: '', n: 0 })));
+    const oldBar: (string | null)[] = Array.isArray(pd.bar) ? pd.bar : ownedRelics().slice(0, HOTBAR_SLOTS - OLD_HOTBAR);
+    oldBar.slice(0, HOTBAR_SLOTS - OLD_HOTBAR).forEach((id, k) => { if (id && RELICS[id]) P.inv[OLD_HOTBAR + k] = relicMark(id); });
+    P.invLayout = INV_LAYOUT;
+  }
+  delete P.bar;
+  padHotbar(P.inv);
+  P.hand = Number.isInteger(pd.hand) && pd.hand >= 0 && pd.hand < HOTBAR_SLOTS ? pd.hand : 0;
   P.home = hOf(pd.home)!;
   P.feeder = pd.feeder != null ? G.npcs.find((n) => n.id === pd.feeder) : null;
   P.body = st.pbody;
@@ -577,6 +588,7 @@ export function loadGame() {
   G.inspected = null;
   G.dead = false;
   closeEnding();
+  openCreatorDungeon(); // 제작자 모드 판이면 해자 물가 ↔ 영주 저택 지하 문을 다시 연다 (resetDynamicBuildings가 지웠다)
   G.lastHour = Math.floor(hourOf());
   log(`불러왔다. (${dateStr()})`);
   render();

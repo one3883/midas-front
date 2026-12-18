@@ -12,7 +12,7 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { step } from '../world';
-import { RELIC_FIRST } from './relics';
+import { heldItemId } from './inventory';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
 import { noteHarvest } from '../prologue/cropGoal';
 import { P } from './player';
@@ -108,7 +108,7 @@ export function farmWorkTick() {
 }
 
 export function workFarm(actor: Player, i: number) {
-  if (CB || actor.hand >= RELIC_FIRST) return;
+  if (CB || !heldItemId(actor)) return;
   if (actor.carryCorpse !== undefined || actor.carryDowned !== undefined) {
     log(actor.carryDowned !== undefined ? '사람을 업은 채로는 밭일을 할 수 없다.' : '시신을 든 채로는 밭일을 할 수 없다.');
     return;

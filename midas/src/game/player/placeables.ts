@@ -17,7 +17,7 @@ import { RECIPES } from '../rules/recipes';
 import { SMELT, hoursText, smeltBlockReason, smeltInputText, smeltState, startSmelt, collectSmelt } from '../rules/smelting';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
-import { BAG_FULL_MSG, ITEM_NAMES, RELIC_FIRST, addItem, hasRoom, removeItem } from './inventory';
+import { BAG_FULL_MSG, ITEM_NAMES, addItem, hasRoom, heldItemId, removeItem } from './inventory';
 import { openBoxPut, openBoxTake, stockSummary } from './storageMenu';
 
 /** 집 문에서 이만큼(가로·세로 큰 쪽) 떨어진 바깥 땅까지 상자를 놓을 수 있다 */
@@ -129,7 +129,7 @@ function cellBlockReason(actor: Player, i: number): string | null {
 
 /** 손에 든 칸이 놓을 수 있는 물건인가 (그 물건 id) */
 export function heldPlaceable(actor: Player): string | null {
-  if (actor.hand >= RELIC_FIRST) return null;
+  if (!heldItemId(actor)) return null;
   const s = actor.inv[actor.hand];
   if (!s || s.n <= 0) return null;
   return Object.values(RECIPES).some((r) => r.placeable && r.result.item === s.id) ? s.id : null;
