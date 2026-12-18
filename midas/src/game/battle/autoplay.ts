@@ -5,7 +5,7 @@
 // - 달래기: 예고를 읽으며 막고 버티다가, 지치면 먹이를 던진다
 // - 부위 부수기: 예고 읽기에 더해, 나무 관(이끼 덮기 회복)을 먼저 꺾은 뒤 몸통을 친다
 // - 부위표 읽기(linkPolicy): 예고 읽기에 더해, 예고된 기술을 막는 적 부위를 친다 (foes.ts needs)
-import { ARM, KING_MOVES, act, actor, foeMoveCatalog, heroActions, isHeroTurn, memberOf, newBattle, type Battle, type Who, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
+import { ARM, KING_MOVES, act, actor, foeMoveCatalog, heroActions, isHeroTurn, lineOf, memberOf, newBattle, rankOf, type Battle, type Who, type BattleOptions, type HeroActId, type Outcome, type PartKey } from './engine';
 import { FIGHTER_PROFILES } from './fighters';
 
 export type Policy = (b: Battle, coin: () => number) => [HeroActId, PartKey];
@@ -104,9 +104,11 @@ export const linkPolicy: Policy = (b) => {
 };
 
 /**
- * 예고 없이 플레이어가 볼 수 있는 정보(적 정보판 기술 목록·지난 결과·부위 체력·거리)만 읽는 정책.
+ * 예고 없이 플레이어가 볼 수 있는 정보(적 정보판 기술 목록·지난 결과·부위 체력·거리·칸)만 읽는 정책.
  * k.intent / k.intentHidden은 절대 읽지 않는다.
- * 위험한 기술(자르기·무리 기술·강타)의 쓰는 부위를 먼저 부수고, 붙어서 체력이 낮으면 가끔 막는다.
+ * - 다친 주인공이 앞 칸 공격 범위 안에 있고 뒤 칸 동료가 건강하면 자리 바꾸기로 빠진다.
+ * - 위험한 기술(자르기·무리 기술·강타)의 쓰는 부위를 먼저 부순다.
+ * - 붙음 강타가 있는 적에게 붙어 있고 몸통이 낮으면 막기로 대비한다.
  */
 export const infoPolicy: Policy = (b) => {
   const h = b.hero;
@@ -114,28 +116,59 @@ export const infoPolicy: Policy = (b) => {
   if (h.stress >= 70 && can(b, 'breathe')) return ['breathe', 'torso'];
   if ((h.atDoor || h.parts.torso.hp <= 8) && can(b, 'bandage')) return ['bandage', 'torso'];
   const catalog = foeMoveCatalog(b, b.target);
-  const danger = catalog.find((m) => m.usable && (m.id === 'sever' || m.crowd || m.tier === 'heavy') && m.uses.some((p) => p !== 'torso' && k.parts[p].hp > 0));
+  const myRank = rankOf(b, 'hero');
+  const line = lineOf(b).filter((w) => w === 'hero' || !(memberOf(b, w) as { down?: boolean }).down);
+  // 1번 칸에서 주인공이 많이 다쳤고 앞 칸을 노리는 기술이 살아 있으면, 건강한 2번 칸 동료와 자리를 바꾼다
+  if (myRank === 0 && (h.atDoor || h.parts.torso.hp <= 10) && line.length >= 2 && can(b, 'swap')) {
+    const frontThreat = catalog.some((m) => m.usable && m.slots?.includes(1));
+    const behind = memberOf(b, line[1]);
+    if (frontThreat && !behind.atDoor && behind.parts.torso.hp >= 14) return ['swap', 'torso'];
+  }
+  const danger = catalog.find(
+    (m) => m.usable && (m.id === 'sever' || (m.crowd && line.length >= m.minParty) || m.tier === 'heavy') && m.uses.some((p) => p !== 'torso' && k.parts[p].hp > 0),
+  );
   const target: PartKey = danger?.uses.find((p) => p !== 'torso' && k.parts[p].hp > 0) ?? 'torso';
   const hasCloseHeavy = catalog.some((m) => m.usable && m.ranges.includes(0) && (m.id === 'sever' || m.tier === 'heavy'));
-  if (b.dist === 0 && hasCloseHeavy && !k.stuck && k.tired === 0 && !h.guard && (h.atDoor || h.parts.torso.hp <= 12) && b.round % 2 === 1 && can(b, 'guard')) {
+  if (b.dist === 0 && myRank === 0 && hasCloseHeavy && !k.stuck && k.tired === 0 && !h.guard && (h.atDoor || h.parts.torso.hp <= 10) && can(b, 'guard')) {
     return ['guard', target];
   }
   return [fighterAttack(b), target];
 };
 
+/** 예고 없이 배고픈 적을 달래는 정책 (k.intent / k.intentHidden을 읽지 않는다) */
+export const infoCalmPolicy: Policy = (b) => {
+  const h = b.hero;
+  const k = b.king;
+  if (k.tired > 0 && h.food > 0 && can(b, 'feed')) return ['feed', 'torso'];
+  if (h.stress >= 70 && can(b, 'breathe')) return ['breathe', 'torso'];
+  if ((h.atDoor || h.parts.torso.hp <= 8) && can(b, 'bandage')) return ['bandage', 'torso'];
+  return [b.dist === 0 ? 'guard' : 'breathe', 'torso'];
+};
+
 /**
  * 동료(2~4번 칸)의 자동 행동 (모든 정책 공통): 다치면 지혈, 긴장이 높으면 숨 고르기,
- * 아니면 닿는 공격(유물 지팡이 → 창 → 활 → 얼음 손톱 → 팔찌), 닿는 게 없으면 막는다.
+ * 잘 쓰는 칸이 아니면 자리 바꾸기를 고려하고, 아니면 닿는 공격(유물 지팡이 → 창 → 활 → 얼음 손톱 → 팔찌), 닿는 게 없으면 막는다.
  */
 export function allyMove(b: Battle, w: Who = actor(b)): [HeroActId, PartKey] {
-  const ready = new Set(heroActions(b, w).filter((a) => a.ok).map((a) => a.id));
+  const acts = heroActions(b, w);
+  const ready = new Set(acts.filter((a) => a.ok).map((a) => a.id));
   const a = memberOf(b, w);
   if ((a.atDoor || a.parts.torso.hp <= 8) && ready.has('bandage')) return ['bandage', 'torso'];
   if (ready.has('bandageMate')) return ['bandageMate', 'torso'];
   if (a.stress >= 70 && ready.has('breathe')) return ['breathe', 'torso'];
   // 닿는 공격: 쏘는 것 먼저, 그다음 2번 칸에서 닿는 칼·망치·돌손 (docs/combat.md 8장 "무기 길이")
   const attacks: HeroActId[] = ['wand', 'spear', 'bow', 'frost', 'bracelet', 'slash', 'stoneArm'];
-  return [attacks.find((id) => ready.has(id)) ?? 'guard', 'torso'];
+  const pick = attacks.find((id) => ready.has(id));
+  // 1번 칸에 끌려 나온 원거리 동료(명중 감점 중)는 뒤 칸에 건강한 동료가 있으면 뒤로 빠진다
+  if (pick && rankOf(b, w) === 0 && ready.has('swap')) {
+    const info = acts.find((x) => x.id === pick);
+    const line = lineOf(b).filter((m) => m === 'hero' || !(memberOf(b, m) as { down?: boolean }).down);
+    if (info?.slotPenalty && line.length >= 2) {
+      const behind = memberOf(b, line[1]);
+      if (!behind.atDoor && behind.parts.torso.hp > 10) return ['swap', 'torso'];
+    }
+  }
+  return [pick ?? 'guard', 'torso'];
 }
 
 /** 끝까지 자동으로 싸운다 */

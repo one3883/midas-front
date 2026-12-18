@@ -227,10 +227,14 @@ export interface FoeMoveInfo {
   uses: PartKey[];
   usesText: string;
   ranges: Dist[];
+  /** 지금 서 있는 우리 편 수로 실제 닿는 칸 (혼자면 1번 칸뿐이다) */
   slots?: readonly number[];
   aims?: PartKey;
   aimsText?: string;
+  /** 우리 편이 둘 이상일 때부터 쓰는 무리 대응 기술 */
   crowd: boolean;
+  /** 이 기술을 쓰기 시작하는 우리 편 수 (foe.options에서 계산, 보통 1) */
+  minParty: number;
   usable: boolean;
 }
 
@@ -487,7 +491,7 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   smash: { name: '내려찍기', tell: '주먹을 높이 치켜든다', hunger: 9, mins: 2, tier: 'heavy', needs: ['rarm'], slots: [1] },
   sweep: { name: '휩쓸기', tell: '왼팔을 옆으로 크게 젖힌다', hunger: 6, mins: 1, tier: 'basic', needs: ['larm'], hits: [['torso', 50], ['larm', 25], ['legs', 25]], slots: [1, 2] },
   quake: { name: '땅울림', tell: '몸을 낮추고 땅을 짚는다', hunger: 12, mins: 2, tier: 'status', needs: ['legs'], hits: [['legs', 60], ['torso', 40]], slots: [1, 2, 3, 4] },
-  roots: { name: '뿌리 당기기', tell: '뿌리가 땅을 더듬는다', hunger: 6, mins: 1, tier: 'status', needs: ['larm'], hits: 'legs', slots: [1, 2] },
+  roots: { name: '뿌리 당기기', tell: '뿌리가 땅을 더듬는다', hunger: 6, mins: 1, tier: 'status', needs: ['larm'], hits: 'legs', slots: [2, 3, 4] },
   moss: { name: '이끼 덮기', tell: '나무 관이 술렁인다', hunger: 8, mins: 1, tier: 'support', needs: ['head'] },
   approach: { name: '다가서기', tell: '무겁게 한 걸음 내딛는다', hunger: 3, mins: 1, tier: 'support' },
   rest: { name: '숨 몰아쉬기', tell: '어깨가 들썩인다. 지쳤다', hunger: 0, mins: 1, tier: 'support' },
@@ -503,7 +507,7 @@ export const KING_MOVES: Record<KingMove, FoeMoveDef> = {
   feint: { name: '발 걸기', tell: '발을 슬쩍 내민다', hunger: 0, mins: 1, tier: 'status', needs: ['legs'], hits: 'legs', slots: [1] },
   backoff: { name: '물러서기', tell: '뒤를 흘끔 본다', hunger: 0, mins: 1, tier: 'support', needs: ['legs'] },
   // 지팡이 도적: 떨어져서 번개(세 번뿐), 붙으면 단검. 번개는 갑옷을 지나 몸에 꽂힌다
-  bolt: { name: '번개 지팡이', tell: '지팡이 끝을 이쪽으로 겨눈다', hunger: 0, mins: 1, tier: 'heavy', needs: ['rarm'], hits: [['torso', 55], ['head', 15], ['larm', 10], ['rarm', 10], ['legs', 10]], slots: [1] },
+  bolt: { name: '번개 지팡이', tell: '지팡이 끝을 이쪽으로 겨눈다', hunger: 0, mins: 1, tier: 'heavy', needs: ['rarm'], hits: [['torso', 55], ['head', 15], ['larm', 10], ['rarm', 10], ['legs', 10]], slots: [1, 2, 3, 4] },
   stab: { name: '단검 찌르기', tell: '단검을 거꾸로 쥔다', hunger: 0, mins: 1, tier: 'basic', needs: ['larm', 'rarm'], slots: [1] },
   // 독사: 붙으면 독니(독이 남는다)와 휘감기, 떨어지면 기어 오거나 똬리를 튼다
   fangs: { name: '독니 물기', tell: '고개를 S자로 접는다', hunger: 0, mins: 1, tier: 'status', needs: ['rarm'], hits: [['legs', 50], ['larm', 20], ['rarm', 20], ['torso', 10]], slots: [1] },
@@ -635,11 +639,15 @@ interface SkillDef {
   ignore?: boolean;
   stun?: number;
   bleed?: number;
+  /** 잘 쓰는 우리 편 칸 (1~4번 칸). 여기 없는 칸(예: 1번 칸)에서 쏘면 명중이 깎인다 */
+  bestSlots?: readonly number[];
+  /** bestSlots 밖에서 쓸 때 깎이는 명중 (기본 15) */
+  slotPenalty?: number;
 }
 
 export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
   slash: { name: '베기', group: 'attack', tier: 'basic', aim: true, ranges: [0], stamina: 2, mins: 1, acc: 0, desc: '붙어서 노린 부위를 벤다. 잘 맞고 기력이 적게 든다.' },
-  throwStone: { name: '돌 던지기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, dmg: [1, 3], accuracy: 75, desc: '발밑의 돌을 주워 떨어진 상대에게 던진다.' },
+  throwStone: { name: '돌 던지기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, dmg: [1, 3], accuracy: 75, bestSlots: [2, 3, 4], slotPenalty: 15, desc: '발밑의 돌을 주워 떨어진 상대에게 던진다.' },
   cleave: {
     name: '내려베기', group: 'attack', tier: 'heavy', aim: true, ranges: [0], stamina: 6, mins: 2, acc: -15,
     desc: '칼을 크게 들어 온몸으로 내려벤다. 부위를 부수기 좋지만 잘 빗나가고 기력이 많이 든다.',
@@ -653,7 +661,7 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
     desc: '거리를 단숨에 좁히며 벤다. 끝나면 붙음.',
   },
   bow: {
-    name: '활 쏘기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, acc: 0,
+    name: '활 쏘기', group: 'attack', tier: 'basic', aim: true, ranges: [1, 2], stamina: 2, mins: 1, acc: 0, bestSlots: [2, 3, 4], slotPenalty: 15,
     desc: '한 걸음 이상 떨어져 노린 부위로 화살을 쏜다.',
   },
   spear: {
@@ -665,11 +673,11 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
     desc: '붙어서 이미 굳은 오른쪽 팔뚝으로 내려친다. 팔뚝을 잃으면 쓸 수 없다.',
   },
   wand: {
-    name: '유물 지팡이', group: 'item', tier: 'heavy', aim: true, ranges: [0, 1, 2], stamina: 2, mins: 1, acc: 8,
+    name: '유물 지팡이', group: 'item', tier: 'heavy', aim: true, ranges: [0, 1, 2], stamina: 2, mins: 1, acc: 8, bestSlots: [2, 3, 4], slotPenalty: 15,
     desc: '지팡이에 담긴 힘을 노린 부위에 쏜다. 한 번 쓰면 지팡이가 사라진다.',
   },
   frost: {
-    name: '얼음 손톱', group: 'skill', tier: 'basic', aim: true, ranges: [0, 1, 2], stamina: 3, mins: 1, acc: 5,
+    name: '얼음 손톱', group: 'skill', tier: 'basic', aim: true, ranges: [0, 1, 2], stamina: 3, mins: 1, acc: 5, bestSlots: [2, 3, 4], slotPenalty: 15,
     desc: '손끝이 빛나며 손톱 하나를 얼음으로 바꾼다. 맞으면 끊기고, 버티면 다음 차례에 노린 부위로 튕긴다.',
   },
   bracelet: {
@@ -689,9 +697,9 @@ export const HERO_SKILLS: Record<HeroActId, SkillDef> = {
     desc: '바로 앞이나 뒤 칸에서 가장 크게 다친 사람에게 천을 감아 준다. 천이 넉넉한 의원과 재봉사만 쓴다.',
   },
   talk: { name: '말 걸기', group: 'calm', tier: 'support', ranges: [0, 1, 2], stamina: 0, mins: 1, desc: '낮은 목소리로 말을 건다. 생존만 남은 뒤틀린 자에게 말은 잘 닿지 않는다.' },
-  gearBow: { name: '활 쏘기', group: 'attack', tier: 'basic', ranges: [1, 2], stamina: 2, mins: 1, aim: true, accuracy: 88, dmg: [4, 6], desc: '한 걸음 이상 떨어져 노린 부위에 쏜다.' },
+  gearBow: { name: '활 쏘기', group: 'attack', tier: 'basic', ranges: [1, 2], stamina: 2, mins: 1, aim: true, accuracy: 88, dmg: [4, 6], bestSlots: [2, 3, 4], slotPenalty: 15, desc: '한 걸음 이상 떨어져 노린 부위에 쏜다.' },
   // 팔 의수: 탄을 쓰고 의수가 닳는다. 쏜 바로 다음 차례는 장전(포신 식히기)이라 못 쏜다 (gear.ts LIMB_SHOTS)
-  limbBolt: { name: '쇠뇌 팔', group: 'attack', tier: 'basic', ranges: [0, 1, 2], stamina: 1, mins: 1, aim: true, accuracy: LIMB_SHOTS.crossbowArm.acc, dmg: LIMB_SHOTS.crossbowArm.dmg, desc: '먼 거리에서도 화살 한 발을 쏘고, 다음 한 차례 동안 장전한다.' },
+  limbBolt: { name: '쇠뇌 팔', group: 'attack', tier: 'basic', ranges: [0, 1, 2], stamina: 1, mins: 1, aim: true, accuracy: LIMB_SHOTS.crossbowArm.acc, dmg: LIMB_SHOTS.crossbowArm.dmg, bestSlots: [2, 3, 4], slotPenalty: 15, desc: '먼 거리에서도 화살 한 발을 쏘고, 다음 한 차례 동안 장전한다.' },
   limbCannon: { name: '화포 팔', group: 'attack', tier: 'heavy', ranges: [0, 1], stamina: 2, mins: 1, accuracy: LIMB_SHOTS.cannonArm.acc, dmg: LIMB_SHOTS.cannonArm.dmg, desc: '앞 범위를 화포로 터뜨린다. 큰 소리에 둘레의 잠든 자들도 깬다.' },
   limbHook: { name: '쇠갈고리 팔', group: 'attack', tier: 'basic', ranges: [1], stamina: 1, mins: 1, accuracy: LIMB_HOOK.acc, dmg: LIMB_HOOK.dmg, desc: '한 걸음 떨어진 맨 앞 적에게 갈고리를 걸어 단숨에 붙는다.' },
   hardenedStrike: { name: '굳힌 팔 후려치기', group: 'skill', tier: 'heavy', ranges: [0], stamina: 5, mins: 2, aim: true, accuracy: 85, dmg: [5, 7], stun: 0.2, desc: '이미 굳힌 팔로 후려친다. 맞으면 상대가 휘청일 수 있다.' },
@@ -1200,6 +1208,16 @@ export interface ActInfo {
   ranges: Dist[];
   damage?: [number, number];
   uses?: number;
+  /** 쓸 수 있는 우리 편 칸 (1~4) */
+  usableSlots: number[];
+  /** 잘 쓰는 우리 편 칸 (쏘는 기술 2~4번 등) */
+  bestSlots?: readonly number[];
+  /** 공격이 닿는 적 칸 (1~4) */
+  foeSlots?: number[];
+  /** 지금 칸이 bestSlots 밖일 때 깎이는 명중 */
+  slotPenalty?: number;
+  /** 지금 칸에서 깎이는 까닭 한 줄 */
+  slotNote?: string;
 }
 
 const RELIC_SKILLS = {
@@ -1429,7 +1447,33 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const desc = id === 'harden' && b.harden ? `${s.desc} ${b.harden.skilled ? '즉시 굳는다.' : '다음 차례에 굳는다. 빛나는 팔을 맞으면 끊긴다.'} 뒤틀림 위험 ${Math.round(hardenRisk(b) * 100)}%.`
       : surrender ? (b.foe.person ? '무기를 거두고 물러나라고 낮게 설득한다.' : '도적에게 무기를 거두고 물러나라고 설득한다.')
       : id === 'talk' && b.foe.twisted ? '먹이 하나를 건넨다. 먹이를 받아들이면 싸움을 거둔다.' : s === HERO_SKILLS[id] ? label?.desc ?? s.desc : s.desc;
-    return { id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg, uses: shot && gear ? gear.ammo[shot] ?? 0 : uses };
+    const mySlot = rankOf(b, w) + 1;
+    const len = meleeReach(b, id, w, s);
+    const usableSlots =
+      MOVES_FORMATION.has(id) || id === 'jetDash' || id === 'jetSlam'
+        ? [1]
+        : len !== undefined
+          ? Array.from({ length: Math.min(4, len + 1) }, (_, i) => i + 1)
+          : id === 'spear' || id === 'rulerStrike' || id === 'dew' || id === 'soap' || id === 'limbCannon' || id === 'limbHook' || id === 'bracelet'
+            ? [1, 2]
+            : [1, 2, 3, 4];
+    const isAttack = s.tier !== 'support' || id === 'dew' || id === 'soap' || id === 'rubberBand';
+    const foeSlots = !isAttack
+      ? undefined
+      : id === 'limbHook'
+        ? [1]
+        : len !== undefined
+          ? Array.from({ length: Math.min(4, len + 1) }, (_, i) => i + 1)
+          : id === 'spear' || id === 'rulerStrike' || id === 'dew' || id === 'soap' || id === 'limbCannon'
+            ? [1, 2]
+            : [1, 2, 3, 4];
+    const pen = s.bestSlots && !s.bestSlots.includes(mySlot) ? (s.slotPenalty ?? 15) : undefined;
+    const slotNote = pen ? `[임시] ${mySlot}번 칸에서는 명중 -${pen} (${s.bestSlots![0]}~${s.bestSlots![s.bestSlots!.length - 1]}번 칸에서 잘 맞는다)` : undefined;
+    return {
+      id, name, group: s.group, ok: !why, why, stamina: s.stamina, mins: s.mins, desc, aim: !!s.aim, tier: s.tier, peace, ranges: s.ranges, damage: s.dmg,
+      uses: shot && gear ? gear.ammo[shot] ?? 0 : uses,
+      usableSlots, bestSlots: s.bestSlots, foeSlots, slotPenalty: pen, slotNote,
+    };
   });
 }
 
@@ -1440,6 +1484,8 @@ export function hitChance(b: Battle, id: HeroActId, part: PartKey, w: Who = acto
   const k = b.king;
   const aimMod = s.accuracy !== undefined && !s.aim ? 0 : AIM_MOD[part];
   let p = (s.accuracy ?? profileOf(b, w).acc + (s.acc ?? 0)) + aimMod - b.foe.stats.dodge;
+  const mySlot = rankOf(b, w) + 1;
+  if (s.bestSlots && !s.bestSlots.includes(mySlot)) p -= s.slotPenalty ?? 15;
   const fav = favoredBonus(b, w);
   if (fav) p += fav.acc;
   if (h.stamina <= 0) p -= 15;
@@ -1965,7 +2011,10 @@ function swapPlaces(b: Battle, a: Who, c: Who) {
 function pickMember(b: Battle, weights: readonly number[]): Who {
   const up = upLine(b).slice(0, weights.length);
   if (up.length < 2) return up[0] ?? 'hero';
-  return pickWeighted<Who>(b, up.map((w, i) => [w, weights[i]] as [Who, number]));
+  const list = up.map((w, i) => [w, weights[i]] as [Who, number]).filter(([, wt]) => wt > 0);
+  if (!list.length) return up[up.length - 1];
+  if (list.length === 1) return list[0][0];
+  return pickWeighted<Who>(b, list);
 }
 
 function ironLegHolds(b: Battle, w: Who = frontOf(b)): boolean {
@@ -2094,6 +2143,32 @@ function personMoveName(foe: FoeProfile, m: KingMove): string {
   return KING_MOVES[m].name;
 }
 
+/**
+ * 이 기술을 쓰기 시작하는 우리 편 수. 적의 기술 고르기(foe.options)에 1~4명을 차례로 넣어 처음 나오는 수를 찾는다.
+ * 정보판·부위 안내·자동 플레이가 기술 고르기와 같은 기준을 읽도록 따로 표를 두지 않는다 (난수를 부르지 않는다)
+ */
+export function moveMinParty(foe: FoeProfile, m: KingMove): number {
+  for (let party = 1; party <= 4; party++) {
+    for (const d of [0, 1, 2] as const) {
+      for (const last of [null, 'approach'] as const) {
+        if (foe.options(d, () => true, true, last, party).some(([x]) => x === m)) return party;
+      }
+    }
+  }
+  return 1;
+}
+
+/**
+ * 기술이 노리는 칸 가운데 지금 서 있는 우리 편 수로 실제 닿는 칸.
+ * pickMember는 서 있는 사람 수만큼만 가중치를 보고, 혼자면 1번 칸, 닿는 칸이 비면 맨 뒤 사람을 친다
+ */
+export function reachableSlots(slots: readonly number[] | undefined, standing: number): number[] | undefined {
+  if (!slots?.length) return undefined;
+  if (standing < 2) return [1];
+  const inLine = slots.filter((s) => s <= standing);
+  return inLine.length ? inLine : [standing];
+}
+
 function personFreeArms(b: Battle): ArmKey[] {
   const stone = b.foe.person?.stoneArms ?? [];
   return ARM_KEYS.filter((arm) => !broken(b.king.parts[arm]) && !stone.includes(arm));
@@ -2105,7 +2180,7 @@ function personFreeArms(b: Battle): ArmKey[] {
  */
 function brokeLinks(b: Battle, target: PartKey) {
   const names = (Object.entries(b.foe.needs ?? {}) as [KingMove, readonly PartKey[]][])
-    .filter(([m, parts]) => (!KING_MOVES[m].crowd || presentOf(b).length >= 3) && parts.includes(target) && !(KING_MOVES[m].needs?.length === 1 && KING_MOVES[m].needs?.[0] === target))
+    .filter(([m, parts]) => moveMinParty(b.foe, m) <= upLine(b).length && parts.includes(target) && !(KING_MOVES[m].needs?.length === 1 && KING_MOVES[m].needs?.[0] === target))
     .map(([m]) => KING_MOVES[m].name);
   if (names.length) call(b, `${names.join('·')}를 못 한다`, 'good');
   if (target === 'head' && b.foe.dizzyHead) call(b, '어지러워 덜 맞힌다 (명중 -10)', 'good');
@@ -2314,7 +2389,7 @@ function kingTurn(b: Battle) {
     case 'pBow': {
       const label = personMoveName(b.foe, m);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 시위를 놓아 화살을 쏜다.`, strike: true });
-      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
+      const w = pickMember(b, [1, 1, 2, 2]); // 쏘는 적은 뒤 칸을 즐겨 노린다
       kingStrike(b, m, TIERS.basic.dmg, 0, undefined, w);
       break;
     }
@@ -2322,7 +2397,7 @@ function kingTurn(b: Battle) {
       const label = personMoveName(b.foe, m);
       k.bracelets = Math.max(0, (k.bracelets ?? 1) - 1);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 팔찌를 울려 공기포를 쏜다.`, strike: true });
-      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
+      const w = pickMember(b, [1, 1, 2, 2]); // 쏘는 적은 뒤 칸을 즐겨 노린다
       if (kingStrike(b, m, TIERS.status.dmg, 0, undefined, w) && !b.over && w === frontOf(b) && b.dist < 2) {
         pushHero(b, (b.dist + 1) as Dist);
       }
@@ -2332,7 +2407,7 @@ function kingTurn(b: Battle) {
       const label = personMoveName(b.foe, m);
       k.charges = Math.max(0, k.charges - 1);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 지팡이 끝으로 힘을 쏜다.`, strike: true });
-      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
+      const w = pickMember(b, [1, 1, 2, 2]); // 쏘는 적은 뒤 칸을 즐겨 노린다
       kingStrike(b, m, TIERS.heavy.dmg, 8, undefined, w);
       break;
     }
@@ -2340,7 +2415,7 @@ function kingTurn(b: Battle) {
       const label = personMoveName(b.foe, m);
       k.nails = Math.max(0, (k.nails ?? 1) - 1);
       emit(b, { t: 'act', who: 'king', name: label, text: `${iga(k.name)} 얼음 손톱을 튕겨 날린다.`, strike: true });
-      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
+      const w = pickMember(b, [1, 1, 2, 2]); // 쏘는 적은 뒤 칸을 즐겨 노린다
       kingStrike(b, m, TIERS.basic.dmg, 5, undefined, w);
       break;
     }
@@ -2405,7 +2480,7 @@ function kingTurn(b: Battle) {
       if (!shot) break;
       const projectile = shot.name.replace(/ (쏘기|뿜기)$/, '');
       emit(b, { t: 'act', who: 'king', name: shot.name, text: `${k.name}의 갑옷이 잠깐 번쩍이며 ${iga(projectile)} 바로 날아든다.`, strike: true });
-      const w = pickMember(b, [2, 1, 1, 1]); // 쏘는 것은 4번 칸까지 닿는다
+      const w = pickMember(b, [1, 1, 2, 2]); // 쏘는 적은 뒤 칸을 즐겨 노린다
       if (kingStrike(b, m, TIERS[shot.effect ? 'status' : 'basic'].dmg, 0, undefined, w) && !b.over) {
         const target = memberOf(b, w);
         if (shot.effect === 'cold') {
@@ -2421,8 +2496,9 @@ function kingTurn(b: Battle) {
     case 'bolt': {
       k.charges--;
       emit(b, { t: 'act', who: 'king', name: mv.name, text: `${iga(k.name)} 지팡이를 겨눈다. 번개가 뻗어 온다.`, strike: true });
-      // 번개는 거리를 가리지 않지만 멀리 도망치는 상대는 맞히기 어렵다 (지팡이는 유물이라 쏘는 사람은 빛나지 않는다)
-      kingStrike(b, m, TIERS.basic.dmg, b.dist === 2 ? -20 : 5);
+      // 번개는 뒤 칸을 즐겨 노린다. 멀리 도망치는 상대는 맞히기 어렵다 (지팡이는 유물이라 쏘는 사람은 빛나지 않는다)
+      const w = pickMember(b, [1, 1, 2, 2]);
+      kingStrike(b, m, TIERS.basic.dmg, b.dist === 2 ? -20 : 5, undefined, w);
       if (!b.over) call(b, k.charges > 0 ? `지팡이에 번개 ${k.charges}번 남음` : '지팡이의 번개가 다했다 — 이제 단검뿐', k.charges > 0 ? 'bad' : 'good');
       break;
     }
@@ -2507,8 +2583,8 @@ function kingTurn(b: Battle) {
       break;
     case 'sling': {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '도적이 돌팔매를 놓는다. 돌이 날아든다.', strike: true });
-      // 돌은 대열 너머로도 날아간다. 동료가 있으면 둘 중 하나를 노린다
-      const w = pickMember(b, [1, 1, 1, 1]); // 돌은 4번 칸까지 날아간다
+      // 돌은 대열 너머로도 날아간다. 뒤 칸을 즐겨 노린다
+      const w = pickMember(b, [1, 1, 2, 2]);
       kingStrike(b, m, TIERS.basic.dmg, -5, undefined, w);
       break;
     }
@@ -2562,8 +2638,8 @@ function kingTurn(b: Battle) {
       break;
     case 'roots': {
       emit(b, { t: 'act', who: 'king', name: mv.name, text: '돌 틈에서 뿌리가 뻗어 나와 발목을 감는다.', strike: true });
-      // 뿌리는 땅 밑으로 뻗어 2번 칸까지 닿는다. 동료가 있으면 둘 중 하나를 감는다
-      const w = pickMember(b, [1, 1]);
+      // 뿌리는 땅 밑으로 뻗어 뒤 칸(2~4번)을 우선 끌어낸다. 혼자일 때는 1번 칸 주인공
+      const w = pickMember(b, [0, 1, 2, 2]);
       if (kingStrike(b, m, TIERS.status.dmg, 5, undefined, w) && !b.over) {
         memberOf(b, w).bound = 2;
         call(b, whose(b, w, '다리가 묶였다 (2차례)'), 'bad');
@@ -3077,10 +3153,11 @@ export function foeMoveCatalog(b: Battle, slot: number = b.target): FoeMoveInfo[
       uses: moveUsesOf(foe, m),
       usesText: moveUsesText(foe, m),
       ranges,
-      slots: mv.slots,
+      slots: reachableSlots(mv.slots, upLine(b).length),
       aims: hitTop,
       aimsText: hitTop ? HERO_PART_NAMES[hitTop] : undefined,
-      crowd: !!mv.crowd,
+      crowd: moveMinParty(foe, m) > 1,
+      minParty: moveMinParty(foe, m),
       usable: canUse(m),
     });
   }

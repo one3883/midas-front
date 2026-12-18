@@ -503,6 +503,15 @@
 .bt-foe-move .bt-tier { font-size: 1.1cqh; vertical-align: middle; }
 .bt-foe-move small { color: var(--dim); font-size: 1.3cqh; }
 .bt-foe-move.off { opacity: .45; text-decoration: line-through; }
+/* 우리 편 기술 칸 점 (다키스트식: 쓸 수 있는 칸·잘 쓰는 칸 → 닿는 적 칸) */
+.bt-tile.pen svg { box-shadow: inset 0 0 0 1px #e8a05099; }
+.bt-slot-dots { display: inline-flex; align-items: center; gap: .28cqw; vertical-align: middle; }
+.bt-slot-dots i { display: inline-block; width: .85cqh; height: .85cqh; border-radius: 50%; background: #ffffff1f; border: 1px solid #0009; }
+.bt-slot-dots i.ok { background: #c28e48; }
+.bt-slot-dots i.best { background: var(--gold-hi); }
+.bt-slot-dots i.here { outline: 1px solid #fff; outline-offset: 1px; }
+.bt-slot-dots i.foe.hit { background: var(--bad); }
+.bt-dots-sep { font-size: 1.3cqh; color: var(--dim); margin: 0 .1cqw; }
 .bt-hero[data-harden-arm] .bt-body::before {
   content: ''; position: absolute; z-index: 1; pointer-events: none;
   top: 47%; left: var(--bt-harden-x, 70%); translate: -50% -50%;
@@ -534,6 +543,8 @@
   .bt-part-moves { font-size: max(1.3cqh, 9px); }
   .bt-foe-moves summary { font-size: max(1.5cqh, 10px); }
   .bt-foe-move, .bt-foe-move small { font-size: max(1.35cqh, 9px); }
+  .bt-slot-dots i { width: 6px; height: 6px; }
+  .bt-dots-sep { font-size: 10px; }
   .bt-intent b .bt-tier { font-size: max(1.4cqh, 9px); }
   .bt-line { font-size: max(2cqh, 12px); }
   /* 장면이 낮아 칸 번호가 발밑 판과 겹친다. 칸 번호는 숨기고(칸 고리와 거리 표시로 본다), 거리는 주인공과 적 사이 빈 땅 위로 올린다 */

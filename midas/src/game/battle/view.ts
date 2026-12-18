@@ -1020,7 +1020,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
             m.ranges.length ? m.ranges.map((d) => DIST_NAME[d]).join('·') : '',
             formatSlots(m.slots),
             m.aimsText ? `노리는 곳 ${m.aimsText}` : '',
-            m.crowd ? '[임시] 우리 편 3명+' : '',
+            m.crowd ? `[임시] 우리 편 ${m.minParty}명+` : '',
           ].filter(Boolean).join(' · ');
           return `<li class="bt-foe-move ${m.usable ? '' : 'off'}"><b>${esc(m.name)}</b> <i class="bt-tier t-${m.tier}">${TIER_SHORT[m.tier]}</i> <small>${esc(meta)}</small></li>`;
         }).join('')}</ul>
@@ -1109,7 +1109,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       const tiles = acts
         .filter((a) => a.group === g)
         .map(
-          (a) => `<button type="button" data-act="${a.id}" class="bt-tile g-${g} ${sel === a.id ? 'sel' : ''} ${a.ok ? '' : 'off'} ${
+          (a) => `<button type="button" data-act="${a.id}" class="bt-tile g-${g} ${sel === a.id ? 'sel' : ''} ${a.ok ? '' : 'off'} ${a.slotPenalty ? 'pen' : ''} ${
             a.id === 'gentle' && memberOf(b, actor(b)).gentle ? 'lit' : ''
           }">${skillIcon(a.id)}<i class="bt-tier t-${a.tier}">${TIER_SHORT[a.tier]}</i><span>${esc(a.name)}</span></button>`,
         )
@@ -1131,13 +1131,25 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const cost = s.id === 'gentle' ? '차례를 쓰지 않음' : `기력 ${s.stamina} · ${s.mins}분 · ${ranges}`;
     const target = s.aim ? `<em>→ ${b.king.parts[aim].name} · 명중 ${hitChance(b, s.id, aim)}%</em>` : '';
     const why = s.ok ? '' : `<em class="bad">${esc(s.why ?? '')}</em>`;
+    const slotWarn = s.ok && s.slotNote ? `<em class="bad">${esc(s.slotNote)}</em>` : '';
+    const mySlot = rankOf(b, actor(b)) + 1;
+    const ourDots = [4, 3, 2, 1].map((n) => {
+      const ok = s.usableSlots.includes(n);
+      const best = s.bestSlots ? s.bestSlots.includes(n) : ok;
+      const cls = `${best ? 'best' : ok ? 'ok' : ''}${n === mySlot ? ' here' : ''}`;
+      return `<i class="${cls}" title="${n}번 칸"></i>`;
+    }).join('');
+    const foeDots = s.foeSlots
+      ? `<span class="bt-dots-sep">→</span>${[1, 2, 3, 4].map((n) => `<i class="foe ${s.foeSlots!.includes(n) ? 'hit' : ''}" title="적 ${n}번 칸"></i>`).join('')}`
+      : '';
+    const slotBar = `<span class="bt-slot-dots" aria-label="칸">${ourDots}${foeDots}</span>`;
     const terms = s.peace ? `<em>${esc([s.peace.detail, `성공률 ${Math.round(s.peace.chance * 100)}%`].filter(Boolean).join(' · '))}</em>` : '';
     const fav = s.aim ? favoredBonus(b, actor(b)) : null;
     const favTag = fav ? `<em>${esc(`잘 잡는 적 (명중 +${fav.acc} · 피해 +${fav.dmg})`)}</em>` : '';
     const uses = s.uses === undefined ? '' : s.id === 'excalibur' || s.id === 'skyLeap'
       ? '<em>전설 유물</em>' : `<em>남은 수 ${s.uses} · 명중 ${hitChance(b, s.id, 'torso')}%</em>`;
     desc.innerHTML = `
-      <div class="bt-say"><b>${esc(s.name)}</b>${target}${favTag}${terms}${uses}${why}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
+      <div class="bt-say"><b>${esc(s.name)}</b>${slotBar}${target}${favTag}${terms}${uses}${why}${slotWarn}<small>${esc(cost)}</small><span class="bt-power">${power}</span><p>${esc(s.desc)}</p>
         <div class="bt-stats"><span>명중 <b>${profileOf(b, actor(b)).acc}</b></span><span>치명 <b>${profileOf(b, actor(b)).crit}%</b></span><span>회피 <b>${profileOf(b, actor(b)).dodge}</b></span><span>속도 <b>${profileOf(b, actor(b)).speed}</b></span></div>
       </div>
       ${goBtn(my && s.ok, !my ? (b.over ? '끝' : `${b.pack[actingSlot]?.foe.name ?? foe.name}의 차례…`) : '실행')}`;
