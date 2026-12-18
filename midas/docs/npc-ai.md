@@ -209,6 +209,7 @@ if (evening) add({ key: 'stove', label: '보온석 창고 앞에서 몸을 녹�
 - **마주보기** (`units/chat.ts`): `startChat`이 말을 건 쪽(`a`)에게 상대의 같은 `y` 바로 옆칸(`x±1`, 먼저 서 있는 쪽 우선, 같은 `x`면 오른쪽 먼저. 둘 다 막혔으면 제자리)을 잡아 두 사람을 좌우(`[±1, 0]`, 같은 `x`면 지난 좌우 유지)로 돌려세우고 기본 `CHAT_MINS`(10분) 또는 말풍선이 끝날 때까지(`extendChat`) 세운다.
   - 옆칸으로 걸어서 원래 경로 첫 칸과 끊기면 `npcAI.ts stepChatSpot`이 그 칸까지 연결 경로를 덧붙인다. 대화 도중 주인공에게 막히면 대화 자리로 비켜 걷거나 기다린다.
   - 평소 만남(`lifeStories.ts meetChat`)에서 한쪽이라도 밭일(`f1`·`f2`) 중이면 서로 한 번 돌아보고 가던 길을 잇는다. `showEncounter`가 발언에 `inPassing`을 붙이면 머리 위에 첫 말 10분, 답 10분 동안 번갈아 말풍선이 뜬다.
+  - 일이 밀린 사람(`Npc.overdue`): 일과가 일이나 잠으로 바뀌었는데 아직 쉬는 일(`FREE_SOCIAL_KEYS`·`tavern`)을 하는 중이면 `stepNpc`가 `markOverdue`로 켠다. 이 사람은 새 이야기를 받지 않고(`startChat`이 거절, `lifeStories.ts stepNpcSocial`은 `chance` 판정 뒤에 건너뜀) 하던 이야기만 마치고 일하러 간다. 장터 수다가 줄줄이 이어져 오후 밭일을 통째로 건너뛰던 것을 막는다(2026-12-18).
   - 그 밖의 평소 만남에서는 `startChat`으로 멈춘다. `showEncounter`가 말풍선을 띄우면 둘 다 쉬는 중(`FREE_SOCIAL_KEYS`나 `tavern`)일 때 40분, 한쪽이라도 일하는 중이면 20분까지 연장하고, 이미 말하는 중이라 못 띄우면 10분만 선다.
   - 사건 대화(`village/socialDrama.ts`): 시비·난투(30분), 따지기·사과(30분), 화해(40분), 비밀 누설(10분)도 말풍선이 끝날 때까지 멈춘다.
   - 비상·시신·잠자리처럼 `stepNpc`에서 앞에 있는 일은 멈춰 선 이야기도 끊고(`endChat`), 끊기거나 끝나면 두 사람의 해당 대화 말풍선(`chatter`/`event`)도 함께 닫는다. 밭일·품일·작물 나르기(`stepFarmOrLabor`)는 대화 중 멈춰 서서 기다린다.

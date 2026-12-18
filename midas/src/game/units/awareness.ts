@@ -64,6 +64,10 @@ export function attitudeOf(u: Unit): Attitude {
     if (u.calmUntil !== undefined && G.mins < u.calmUntil) return '중립';
     // 호수 생물: 주인공이 물에 들어와 헤엄칠 때만 덤빈다. 물가에 서 있으면 상관하지 않는다 (units/lakeLife.ts)
     if (u.aquatic) return !P.gone && tile[I(P.x, P.y)] === LAKE ? '적대' : '중립';
+    // 영역 곰(den 있음): 주인공을 실제로 쫓고 있을 때만 적대(영역 밖·경고 중에는 먼저 전투를 열지 않는다)
+    if (u.kind === 'bear' && u.den && !u.provoked) {
+      return u.targetKey === 'P' && (u.chaseUntil ?? 0) >= G.mins ? '적대' : '경계';
+    }
     return u.aggr || u.provoked ? '적대' : '경계';
   }
   // 뒤틀린 모습의 플레이어는 싸울 줄 아는 마을 사람에게 사냥감이다

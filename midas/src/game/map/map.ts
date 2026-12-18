@@ -43,7 +43,7 @@ const rectOf = (p: Record<string, string>) => ({
   x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize),
   w: Math.round(Number(p.width ?? 0) / tileSize), h: Math.round(Number(p.height ?? 0) / tileSize),
 });
-const district = (name: string) => {
+export const district = (name: string) => {
   const p = places.find(o => o.type === 'district' && o.name === name);
   return p ? rectOf(p) : null;
 };

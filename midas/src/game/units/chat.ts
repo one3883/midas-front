@@ -106,9 +106,24 @@ export function extendChat(a: Npc, b: Npc, until: number) {
 /** 이야기하는 중인가 (새 일상 만남에서 뺀다) */
 export const inChat = (n: Npc) => !!chatPartner(n);
 
+/** 이야기를 거는 쉬는 일과 (이 일을 하는 사람끼리 오래 이야기한다) */
+export const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
+
+/**
+ * 쉬는 일(또는 여관 모임)을 하는 중인데 지금 일과는 일이나 잠으로 바뀌었나 (Npc.overdue를 남긴다).
+ * 이런 사람에게 새 이야기를 걸면 이야기가 끊이지 않아 일하러 가지 못한다. stepNpc가 일과를 고른 턴마다 부른다
+ */
+export function markOverdue(n: Npc, planKey: string | null | undefined) {
+  const resting = FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
+  const planRest = FREE_SOCIAL_KEYS.has(planKey ?? '') || planKey === 'tavern';
+  if (resting && !planRest) n.overdue = true;
+  else delete n.overdue;
+}
+
 /** 두 사람이 이야기를 시작한다: 말을 건 a의 옆자리를 정하고 서로 좌우로 마주보며 mins분 동안 선다 */
 export function startChat(a: Npc, b: Npc, mins = CHAT_MINS) {
   if (a === b) return;
+  if (a.overdue || b.overdue) return; // 일하러 가야 할 사람은 새 이야기를 받지 않는다 (지금 하던 이야기만 마친다)
   if (a.chat && a.chat.withId !== b.id) endChat(a);
   if (b.chat && b.chat.withId !== a.id) endChat(b);
   const startedAt = G.mins;

@@ -424,6 +424,7 @@ export interface Npc {
   remorseDay?: number; // 여관 탕진을 뉘우치는 날 (탕진 다음 날)
   steppedUp?: { who: string; day: number; told?: boolean }; // 겁 많은데 앞에 섰던 일
   chat?: { withId: number; until: number; startedAt?: number; spot?: Pos }; // 다른 주민과 이야기하는 중: 빈 옆칸에 붙어 좌우로 마주보고 선다 (units/chat.ts)
+  overdue?: boolean; // 쉬는 일을 하는 중인데 일과는 일(또는 잠)로 바뀌었다. 새 이야기를 받지 않고 지금 이야기만 마친다 (units/npcAI.ts stepNpc, units/chat.ts)
   downSince?: number; // 머리나 몸통 체력이 0이 되어 쓰러진 날. 사흘 안에 의원이 약초로 일으키지 못하면 죽는다 (village/economy.ts stepDownedDeaths)
   carriedBy?: number; // 업혀 가는 중: 업은 주민 id (-1이면 주인공). 의원까지 데려간다 (village/downedHelp.ts)
   rescueId?: number; // 쓰러진 이 사람을 업어 의원까지 데려가는 중 (village/downedHelp.ts, units/npcAI.ts rescueDuty)
@@ -650,6 +651,10 @@ export interface Foe {
   calmUntil?: number; // 먹이 투척·위협 추방으로 잠시 공격하지 않는 시각 (G.mins)
   scares?: number; // 위협 추방 누적 횟수
   wounds?: string[]; // 전투 중 누적된 부위·갑옷 손상 메모
+  den?: Pos; // 곰의 굴 자리 (영역 곰 전용, 저장 호환 선택 필드)
+  denRange?: number; // 곰의 영역 반경 (칸, 생략 시 기본값)
+  warnedAt?: number; // 영역 안에서 주인공에게 처음 경고한 시각 (G.mins)
+  swWild?: boolean; // 남서 가을빛 구릉 출현표 몫 (선택 필드)
   follow?: boolean;
   provoked?: boolean;
   fleeing?: boolean;

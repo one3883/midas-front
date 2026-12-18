@@ -42,7 +42,7 @@ import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCo
 import { makeForestKing } from '../src/game/units/forestKing';
 import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, enterCreatorMode, openCreatorDungeon } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
-import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
+import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, spawnWildlife, seenLead, spawnBandits, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
@@ -148,7 +148,7 @@ import { chronicleById } from '../src/game/village/chronicleStore';
 import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { FOLLOW_SLACK, finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
-import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
+import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, markOverdue, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
 import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
 import { homeWell, villageWells } from '../src/game/map/map';
@@ -3111,7 +3111,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.y = water[1];
   [shark.x, shark.y] = spot([shark]);
   [dolphin.x, dolphin.y] = spot([dolphin, shark]);
-  if (!G.foes.includes(dolphin)) G.foes.push(dolphin);
+  G.foes = [shark, dolphin];
   dolphin.hp = dolphin.max;
   const lakeCap: { opts?: DuelOptions; done?: (b: DuelBattle) => void; backdrop?: string } = {};
   setDuelView((o, _w, done) => {
@@ -8478,6 +8478,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   // A와 B가 이야기하던 중 A와 C의 사건이 시작되면 B는 풀려 가던 길을 간다
   [b.x, b.y] = [sx + 5, sy];
   [c.x, c.y] = [sx + 4, sy];
+  // 이 시각 a의 실제 일과는 일이라 stepNpc가 overdue를 남겼다. 여기서는 상대 바꾸기만 보므로 쉬는 시간으로 맞춘다
+  delete a.overdue;
   startChat(a, c);
   assert.equal(a.chat?.withId, c.id);
   assert.equal(b.chat, undefined, '새 이야기를 시작하면 옛 상대의 이야기도 풀린다');
@@ -8633,7 +8635,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   G.mins = d1 + 12 * 60;
   [w1.x, w1.y] = [ox + 1, oy];
   [w2.x, w2.y] = [ox + 2, oy];
-  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; w.path = []; }
+  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; delete w.overdue; w.path = []; }
   w1.key = 'rest';
   w2.key = 'tavern';
   for (let s = 1; s <= 30 && !w1.chat; s++) {
@@ -8659,7 +8661,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   // 1-c) 한쪽만 일하는 중(rest · work)이어도 20분(replyAt + 10)만 멈춘다
   const d2 = d1 + 1440;
   G.mins = d2 + 12 * 60;
-  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; w.path = []; }
+  for (const w of [w1, w2]) { delete w.chat; delete w.speech; delete w.chatterToday; delete w.overdue; w.path = []; }
   w1.key = 'rest';
   w2.key = 'work';
   for (let s = 1; s <= 30 && !w1.chat; s++) {
@@ -8733,6 +8735,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   // 3) endChat으로 끊기면 두 사람의 대화 말풍선도 닫히고, alarm 말풍선은 닫히지 않는다
   G.npcs = [w1, w2];
+  for (const w of [w1, w2]) delete w.overdue; // 앞 단계 stepNpc가 남긴 '일하러 갈 사람' 표시를 지운다 (여기서는 말풍선 닫기만 본다)
   w1.speech = { kind: 'chatter', text: '안녕', at: G.mins, until: G.mins + 40 };
   w2.speech = { kind: 'chatter', text: '잘 지냈어', at: G.mins + 10, until: G.mins + 40 };
   startChat(w1, w2, 40);
@@ -16197,4 +16200,211 @@ console.log('TEST SUITE PASSED:', {
     generalStore.dailyEarned = saved.storeEarned;
     P.toolUpgrade = saved.upgrade;
   }
+}
+
+// ───────── 남서 가을빛 구릉 출현표 & 곰 영역(굴·경고·추격·귀환) ─────────
+{
+  initVillage();
+  // 1) 새 게임 시작 뒤 남서 안의 종류별 마릿수가 기준 수 이상인지
+  for (const [kind, , target] of SW_WILD_TARGETS) {
+    const cnt = G.foes.filter((f) => f.kind === kind && inSwDistrict(f.x, f.y)).length;
+    assert.ok(cnt >= target, `남서 ${kind} 마릿수 ${cnt} >= ${target}`);
+  }
+  const swBears = G.foes.filter((f) => f.kind === 'bear' && f.den && inSwDistrict(f.den[0], f.den[1]));
+  assert.ok(swBears.length >= 1, '남서에 굴이 있는 곰이 최소 1마리 있어야 함');
+
+  // 2) 남서 곰 굴이 교역로 ROAD 12칸↑, 숲의 왕 바위산 15칸↑, 집 문 13칸↑ 떨어져 있는지
+  const den = swBearDen();
+  assert.ok(den, '남서 곰 굴 자리가 존재해야 함');
+  const swBear = swBears[0];
+  assert.deepEqual(swBear.den, den, '남서 곰은 고정 굴 자리를 가져야 함');
+  assert.equal(swBear.denRange, BEAR_DEN_RANGE, '곰 영역 반경 10칸');
+  assert.ok(Math.max(Math.abs(den![0] - FOREST_KING_ANCHOR[0]), Math.abs(den![1] - FOREST_KING_ANCHOR[1])) >= 15, '굴은 숲의 왕 바위산에서 15칸 이상 떨어져야 함');
+  assert.ok(houses.every((h) => Math.max(Math.abs(den![0] - h.door[0]), Math.abs(den![1] - h.door[1])) >= 13), '굴은 집 문에서 13칸 이상 떨어져야 함');
+  let minRoad = 1e9;
+  for (let y = Math.max(0, den![1] - 12); y <= Math.min(OUTDOOR_H - 1, den![1] + 12); y++) {
+    for (let x = Math.max(0, den![0] - 12); x <= Math.min(W - 1, den![0] + 12); x++) {
+      if (tile[I(x, y)] === ROAD) {
+        const d = Math.max(Math.abs(x - den![0]), Math.abs(y - den![1]));
+        if (d < minRoad) minRoad = d;
+      }
+    }
+  }
+  assert.ok(minRoad >= 12, `굴은 ROAD에서 12칸 이상 떨어져야 함 (실제 ${minRoad})`);
+
+  // 테스트용 빈 평지에서 영역 곰 동작 검증 (주변 NPC/다른 적 간섭 차단)
+  const testDen = den!;
+  const savedFoes = G.foes;
+  const savedNpcs = G.npcs;
+  const savedP = { x: P.x, y: P.y, gone: P.gone };
+  const savedMins = G.mins;
+  try {
+    G.npcs = [];
+    P.gone = false;
+    G.mins = 10 * 60; // 낮 (시야 8)
+
+    // 굴 주변에서 영역 안(거리 6~7)·영역 밖(거리 11~12, 곰에서 시야 8칸 안) 걸을 수 있는 칸 찾기
+    const findPass = (fn: (x: number, y: number) => boolean) => {
+      for (let r = 1; r <= 18; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            const x = testDen[0] + dx;
+            const y = testDen[1] + dy;
+            if (x > 1 && y > 1 && x < W - 2 && y < OUTDOOR_H - 2 && epass(x, y) && fn(x, y)) return [x, y] as [number, number];
+          }
+        }
+      }
+      return null;
+    };
+
+    const bear = makeBear(testDen[0], testDen[1], [1, 0]);
+    bear.den = [testDen[0], testDen[1]];
+    bear.denRange = BEAR_DEN_RANGE;
+    G.foes = [bear];
+
+    // 3) 영역 밖의 주인공은 보여도 쫓지 않는다 (곰을 영역 끝쪽(거리 7)에 두고, 주인공을 영역 밖(거리 11, 곰에서 4칸)에 배치)
+    const edgeSpot = findPass((x, y) => {
+      const dd = Math.max(Math.abs(x - testDen[0]), Math.abs(y - testDen[1]));
+      return dd >= 6 && dd <= 8;
+    })!;
+    assert.ok(edgeSpot, '영역 가장자리 테스트 칸이 있어야 함');
+    bear.x = edgeSpot[0];
+    bear.y = edgeSpot[1];
+    const outsideSpot = findPass((x, y) => {
+      const dd = Math.max(Math.abs(x - testDen[0]), Math.abs(y - testDen[1]));
+      const bd = Math.max(Math.abs(x - bear.x), Math.abs(y - bear.y));
+      return dd >= BEAR_DEN_RANGE + 1 && dd <= BEAR_DEN_RANGE + 2 && bd <= 6;
+    })!;
+    assert.ok(outsideSpot, '영역 밖·시야 안 테스트 칸이 있어야 함');
+    P.x = outsideSpot[0];
+    P.y = outsideSpot[1];
+    updateFoe(bear, 1);
+    assert.equal(bear.targetKey, undefined, '영역 밖의 주인공은 시야 안에 있어도 쫓지 않는다');
+    assert.equal(bear.warnedAt, undefined, '영역 밖에서는 경고하지 않는다');
+
+    // 4) 영역에 들어오면 첫 턴에는 경고만 하고(warnedAt), 5칸 안으로 다가가면 쫓는다
+    bear.x = testDen[0];
+    bear.y = testDen[1];
+    const warnSpot = findPass((x, y) => {
+      const dd = Math.max(Math.abs(x - testDen[0]), Math.abs(y - testDen[1]));
+      return dd >= BEAR_WARN_DIST + 1 && dd <= 7; // 6~7칸: 시야(8) 안, 영역(10) 안, 5칸 밖
+    })!;
+    assert.ok(warnSpot, '경고 거리(6~7칸) 테스트 칸이 있어야 함');
+    P.x = warnSpot[0];
+    P.y = warnSpot[1];
+    const bx0 = bear.x;
+    const by0 = bear.y;
+    updateFoe(bear, 2);
+    assert.equal(bear.warnedAt, G.mins, '영역 안 첫 발견 시 경고 시각을 남긴다');
+    assert.equal(bear.targetKey, undefined, '첫 경고 턴에는 쫓지 않는다');
+    assert.equal(bear.x, bx0);
+    assert.equal(bear.y, by0);
+
+    // 5칸 안으로 다가가면 쫓는다
+    const closeSpot = findPass((x, y) => {
+      const bd = Math.max(Math.abs(x - bear.x), Math.abs(y - bear.y));
+      return bd >= 3 && bd <= BEAR_WARN_DIST;
+    })!;
+    assert.ok(closeSpot, '5칸 안 테스트 칸이 있어야 함');
+    P.x = closeSpot[0];
+    P.y = closeSpot[1];
+    G.mins += 2;
+    updateFoe(bear, 3);
+    assert.equal(bear.targetKey, 'P', '경고 뒤 5칸 안으로 다가가면 쫓기 시작한다');
+
+    // 5) 영역 + 3칸 밖으로 나가면 쫓기를 그만두고 경고도 풀린다
+    const farSpot = findPass((x, y) => Math.max(Math.abs(x - testDen[0]), Math.abs(y - testDen[1])) >= BEAR_DEN_RANGE + BEAR_CHASE_EXTRA + 1)!;
+    assert.ok(farSpot, '영역+3칸 밖 테스트 칸이 있어야 함');
+    P.x = farSpot[0];
+    P.y = farSpot[1];
+    G.mins += 2;
+    updateFoe(bear, 4);
+    assert.equal(bear.targetKey, undefined, '영역+3칸 밖으로 나가면 쫓기를 그만둔다');
+    assert.equal(bear.warnedAt, undefined, '영역을 벗어나면 경고가 풀린다');
+
+    // 6) 여러 턴 동안 곰이 영역 밖으로 나가지 않는다
+    bear.x = testDen[0];
+    bear.y = testDen[1];
+    P.gone = true;
+    for (let t = 0; t < 80; t++) {
+      G.mins += 2;
+      updateFoe(bear, 10 + t);
+      const d = Math.max(Math.abs(bear.x - testDen[0]), Math.abs(bear.y - testDen[1]));
+      assert.ok(d <= BEAR_DEN_RANGE, `80턴 배회 중 곰이 영역(${BEAR_DEN_RANGE}) 밖으로 나가지 않아야 함 (실제 ${d})`);
+    }
+
+    // 7) 굴 없는 곰(옛 저장 모양)은 예전처럼 보이면 바로 쫓는다
+    P.gone = false;
+    const legacyBear = makeBear(testDen[0], testDen[1], [1, 0]);
+    G.foes = [legacyBear];
+    P.x = warnSpot[0];
+    P.y = warnSpot[1];
+    updateFoe(legacyBear, 100);
+    assert.equal(legacyBear.targetKey, 'P', '굴 없는 곰은 시야 안에 보이면 바로 쫓는다');
+  } finally {
+    G.foes = savedFoes;
+    G.npcs = savedNpcs;
+    P.x = savedP.x;
+    P.y = savedP.y;
+    P.gone = savedP.gone;
+    G.mins = savedMins;
+  }
+}
+
+// ───────── 남서 몫 짐승은 구역 안에 머물고 쌓이지 않는다 · 일하러 갈 사람은 새 이야기를 받지 않는다 (2026-12-18) ─────────
+{
+  initVillage();
+  const savedMins = G.mins;
+  const savedGone = P.gone;
+  P.gone = true;
+  // 남서 몫 짐승은 구역 밖으로 걷지 않고, 밖에 나와 있으면 구역 쪽으로 돌아온다
+  const sq = G.foes.find((f) => f.swWild && f.kind === 'squirrel')!;
+  assert.ok(sq, '남서 몫 다람쥐가 있다');
+  for (let t = 0; t < 400; t++) {
+    updateFoe(sq, t);
+    assert.ok(inSwDistrict(sq.x, sq.y), `남서 몫 다람쥐는 구역 밖으로 나가지 않는다 (${sq.x},${sq.y})`);
+  }
+  // 구역 밖으로 옮겨 두면 돌아온다 (구역 동쪽 가장자리 바로 바깥의 걸을 수 있는 칸)
+  let out: [number, number] | null = null;
+  for (let x = 0; x < W && !out; x++) for (let y = 0; y < OUTDOOR_H && !out; y++) {
+    if (!inSwDistrict(x, y) && inSwDistrict(x - 3, y) && epass(x, y) && !G.foes.some((f) => f.x === x && f.y === y)) out = [x, y];
+  }
+  if (out) {
+    [sq.x, sq.y] = out;
+    for (let t = 0; t < 200 && !inSwDistrict(sq.x, sq.y); t++) updateFoe(sq, t);
+    assert.ok(inSwDistrict(sq.x, sq.y), '구역 밖의 남서 몫 짐승은 구역 쪽으로 돌아온다');
+    // 구역 밖에 서 있어도 남서 몫으로 세어 새로 채우지 않는다
+    [sq.x, sq.y] = out;
+    const before = G.foes.filter((f) => f.swWild && f.kind === 'squirrel').length;
+    spawnWildlife(false);
+    assert.equal(G.foes.filter((f) => f.swWild && f.kind === 'squirrel').length, before, '밖에 나간 짐승 몫을 또 채우지 않는다');
+  }
+  for (const [kind, , target] of SW_WILD_TARGETS) {
+    assert.ok(G.foes.filter((f) => f.swWild && f.kind === kind).length <= target, `남서 몫 ${kind}는 기준 수를 넘지 않는다`);
+  }
+  P.gone = savedGone;
+  G.mins = savedMins;
+
+  // 쉬는 일(eve)을 하던 사람의 일과가 일(f2)로 바뀌면 표시가 남고, 새 이야기는 걸리지 않으며 쉬는 시간끼리는 그대로 걸린다
+  const [a, b] = G.npcs.filter((n) => !G.students.includes(n) && n.job === '농부');
+  endChat(a);
+  endChat(b);
+  a.key = 'eve';
+  b.key = 'eve';
+  markOverdue(a, 'f2');
+  markOverdue(b, 'eve');
+  assert.equal(a.overdue, true, '쉬는 일을 하는데 일과가 일로 바뀌면 표시가 남는다');
+  assert.equal(b.overdue, undefined, '쉬는 시간끼리는 표시가 없다');
+  [b.x, b.y] = [a.x + 1, a.y];
+  startChat(a, b);
+  assert.ok(!a.chat && !b.chat, '일하러 가야 할 사람은 새 이야기를 받지 않는다');
+  markOverdue(a, 'eve');
+  assert.equal(a.overdue, undefined, '다시 쉬는 시간이면 표시가 풀린다');
+  startChat(a, b);
+  assert.ok(chatPartner(a) === b, '쉬는 시간끼리는 이야기가 걸린다');
+  // 이미 하던 이야기는 일과가 바뀌어도 끝까지 마친다
+  markOverdue(a, 'f2');
+  assert.ok(chatPartner(a) === b, '하던 이야기는 그대로 이어진다');
+  endChat(a);
+  delete a.overdue;
 }

@@ -43,7 +43,7 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
-import { chatPartner, endChat, faceChat, holdChat } from './chat';
+import { chatPartner, endChat, faceChat, holdChat, markOverdue } from './chat';
 import { isInnGuest, seatAt } from './seats';
 import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
@@ -774,6 +774,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (legSlow(n.body) && G.tick % 2 && !meleeStand) { chatKeptThisTurn = true; return; } // 다리 다친 사람이 쉬는 턴은 이야기를 끊지 않는다
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
+  markOverdue(n, p.key);
   if (n.roadRole && p.key !== 'exitW') {
     n.key = p.key ?? null;
     n.label = p.label;

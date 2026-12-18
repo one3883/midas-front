@@ -18,7 +18,7 @@ import { CROPS } from '../map/crops';
 import { P, PROLOGUE_NAME } from '../player/player';
 import { seen } from '../render/screen';
 import { log } from '../ui/log';
-import { extendChat, faceToward, inChat, startChat } from '../units/chat';
+import { FREE_SOCIAL_KEYS, extendChat, faceToward, inChat, startChat } from '../units/chat';
 import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
@@ -444,8 +444,6 @@ export function ensureLifeRecords() {
 
 // ───────── 주민 간 일상 만남 · 우정 · 도움 · 연애 ─────────
 
-const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
-
 /** 쉬는 중인가: 쉬는 일과(FREE_SOCIAL_KEYS)이거나 여관 모임(tavern) */
 const restingForChat = (n: Npc) => FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
 
@@ -710,6 +708,8 @@ export function stepNpcSocial(t: number) {
       ? 0.55
       : 0.14 + Math.max(a.tr.사교성, partner.tr.사교성) / 145;
     if (!chance(initiateChance)) continue;
+    // 일하러 가야 할 사람(Npc.overdue)과는 새 이야기를 시작하지 않는다. 확률을 굴린 뒤에 걸러 굴리는 횟수는 그대로 둔다(결정성)
+    if (a.overdue || partner.overdue) continue;
 
     handled.add(a.id);
     handled.add(partner.id);
