@@ -25,7 +25,7 @@ export function noteHarvest(qty: number) {
   if (P.cropGoal >= CROP_GOAL) {
     G.money += CROP_GOAL_REWARD;
     log(`작물 넷을 거뒀다. 이제 굶지는 않겠다. 남는 것은 장터에 내다 팔 수 있다. (목표 보상 ${CROP_GOAL_REWARD}닢)`);
-    startFirstSteps(); // 다음 서브 목표: 도끼와 곡괭이 장만하기 (prologue/firstSteps.ts)
+    startFirstSteps(); // 다음 서브 목표: 집 곁에 작업대 놓기 (prologue/firstSteps.ts)
   }
 }
 

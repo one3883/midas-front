@@ -372,7 +372,7 @@ const prop = (key: string, sheet: string, r: Rect) => {
   return c;
 };
 
-/** 주인공 집 아래 큰 바위 (desert_props 큰 바위 15×13, 2칸 너비). 깨진 뒤에는 작은 돌무더기 (render.ts가 그린다) */
+/** 주인공 집 아래 큰 바위와 성 밖 돌 광맥 (desert_props 큰 바위 15×13). 뾰족한 장식 바위와 헷갈리지 않게 돌이 나오는 바위는 늘 이 둥근 그림이다. 깨진 뒤에는 작은 돌무더기 (render.ts가 그린다) */
 export const boulderImg = (broken: boolean) => prop(broken ? 'boulderRubble' : 'boulder', 'desertProps', broken ? [8, 8, 8, 8] : [8, 59, 15, 13]);
 /** 주인공 집 아래 풀 (plains_props 풀 포기 8×5, 계절 색). 뜯긴 자리는 작은 싹 */
 export const grassImg = (picked: boolean) => prop(picked ? 'grassPicked' : 'grassTuft', 'plainsProps', picked ? [89, 52, 4, 4] : [80, 51, 8, 5]);

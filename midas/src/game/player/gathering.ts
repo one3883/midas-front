@@ -6,11 +6,11 @@
 import { CB } from '../combat/combat';
 import { G } from '../core/state';
 import { J } from '../core/korean';
-import type { Building, Npc, Player } from '../core/types';
+import type { Npc, Player } from '../core/types';
 import { W } from '../map/map';
 import { farmAction } from '../render/farmAction';
 import { farmTarget } from '../rules/farming';
-import { FLOWER_ITEMS, GATHER_INFO, JOB_MATERIALS, MATERIAL_GROUP_NAME, TOOL_COST, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, materialGroupOf, materialTier, type GatherTool, type MaterialGroup } from '../rules/gathering';
+import { FLOWER_ITEMS, GATHER_INFO, JOB_MATERIALS, MATERIAL_GROUP_NAME, applyGather, gatherTargetAt, handPickLabel, herbsWithered, isDepleted, materialGroupOf, materialTier, tierEnough, type MaterialGroup } from '../rules/gathering';
 import { onCh6GatherDone, onCh6GatherSold } from '../prologue/ch6';
 import { shortagePrice } from '../rules/trade';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
@@ -20,40 +20,6 @@ import { step } from '../world';
 import { FARM_WORK_MS, farmBusy, farmWork } from './farmWork';
 import { BAG_FULL_MSG, ITEM_NAMES, addItem, countItem, hasRoom, holding, removeItem } from './inventory';
 import { armWorkExtra, armWorkMul } from './limbLoss';
-
-const TOOL_NAME: Record<GatherTool, string> = { axe: '도끼', pickaxe: '곡괭이' };
-
-/** 도구를 살 수 없는 까닭을 돌려준다. 살 수 있으면 null */
-export function toolBuyReason(actor: Player, tool: GatherTool): string | null {
-  const cost = TOOL_COST[tool];
-  if (countItem(actor.inv, tool) > 0) return `${TOOL_NAME[tool]}는 이미 있다.`;
-  if (actor.toolUpgrade?.tool === tool) return `${TOOL_NAME[tool]}는 대장장이에게 맡겨 두었다.`;
-  if (G.money < cost) return `돈이 모자란다. ${TOOL_NAME[tool]}는 ${cost}닢이다.`;
-  if (!hasRoom(actor.inv, tool)) return BAG_FULL_MSG;
-  return null;
-}
-
-/** 도구를 사고 값을 지정한 집(장인 집 또는 잡화점) 돈으로 넘긴다 */
-export function buyToolFromHouse(actor: Player, house: Building, tool: GatherTool): { ok: boolean; msg: string } {
-  const reason = toolBuyReason(actor, tool);
-  if (reason) return { ok: false, msg: reason };
-  const cost = TOOL_COST[tool];
-  G.money -= cost;
-  ensureHouseFields(house);
-  house.money += cost;
-  house.dailyEarned = (house.dailyEarned ?? 0) + cost;
-  addItem(actor.inv, tool, 1);
-  const what = tool === 'axe' ? '나무 밑동' : '광맥';
-  return { ok: true, msg: `${cost}닢을 치르고 ${TOOL_NAME[tool]}를 받았다. ${what}을 바라보고 [E]를 누르면 친다.` };
-}
-
-/** 도구를 npc에게 산다. 값은 그 사람 집 돈이 된다 */
-export function buyTool(actor: Player, npc: Npc, tool: GatherTool): { ok: boolean; msg: string } {
-  return buyToolFromHouse(actor, npc.home, tool);
-}
-
-/** 목수에게 도끼를 산다 */
-export const buyAxe = (actor: Player, carp: Npc) => buyTool(actor, carp, 'axe');
 
 /** prices에 있는 것 가운데 지금 가진 것만 하나씩 떼어 낸 값표 (품목마다 따로 파는 메뉴용: 대장장이 광석·주괴) */
 export const sellableOne = (actor: Player, prices: Record<string, number>): Record<string, number>[] =>
@@ -92,6 +58,25 @@ export function sellGathered(actor: Player, npc: Npc, prices: Record<string, num
   onCh6GatherSold();
   const bonus = extra > 0 ? ` 모자라던 재료라 ${extra}닢을 더 쳐 줬다.` : '';
   return { ok: true, msg: `${sold.join(', ')}개를 넘기고 ${paid}닢을 받았다.${bonus}` };
+}
+
+/** 대장장이가 파는 석탄 하나 값 (닢). 급구일 때 되파는 값(3×2)과 같아서 사서 되팔아도 남지 않는다 */
+export const COAL_PRICE = 6;
+
+/** 대장장이 곳간의 석탄을 n개 산다. 돈은 대장장이 집으로 간다. 곳간에 모자라거나 가방이 차면 사지 않는다 */
+export function buySmithCoal(actor: Player, smith: Npc, n: number): { ok: boolean; msg: string } {
+  ensureHouseFields(smith.home);
+  const goods = smith.home.goods!;
+  const cost = COAL_PRICE * n;
+  if ((goods.oreCoal ?? 0) < n) return { ok: false, msg: `[임시] 대장간에 석탄이 ${goods.oreCoal ?? 0}개뿐이다.` };
+  if (G.money < cost) return { ok: false, msg: `돈이 모자란다. ${cost}닢이 든다.` };
+  if (!hasRoom(actor.inv, 'oreCoal')) return { ok: false, msg: BAG_FULL_MSG };
+  addStock(goods, 'oreCoal', -n);
+  G.money -= cost;
+  smith.home.money += cost;
+  smith.home.dailyEarned = (smith.home.dailyEarned ?? 0) + cost;
+  addItem(actor.inv, 'oreCoal', n);
+  return { ok: true, msg: `석탄 ${n}개를 ${cost}닢에 샀다.` };
 }
 
 /** 장인이 재료가 모자랄 때 하는 말 [품귀, 급구] */
@@ -147,7 +132,7 @@ export function gatherLabelAhead(actor: Player): string {
   if (!t || isDepleted(t.key)) return '';
   const tool = GATHER_INFO[t.kind].tool;
   if (tool === 'hand') return herbsWithered() && t.kind !== 'grass' ? '' : handPickLabel(t.kind);
-  if (!holding(actor, tool)) return ''; // 도끼·곡괭이를 손에 들었을 때만
+  if (!holding(actor, tool) || !tierEnough(actor, t.kind)) return ''; // 도끼·곡괭이를 손에 들었고, 그 단계로 캘 수 있을 때만
   return tool === 'axe' ? '나무 베기' : t.kind === 'boulder' ? '바위 깨기' : '광석 캐기';
 }
 

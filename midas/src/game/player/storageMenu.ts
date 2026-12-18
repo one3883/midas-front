@@ -14,7 +14,7 @@ import { family, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addHouseLog, addStock, dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
 import { noteMinorCrime } from '../village/federation';
-import { HIDDEN_ITEM_CAP, foodInfoOf, hasHouseSafe, houseSpots, lockDesc } from '../village/storage';
+import { DRAWER_KINDS, HIDDEN_ITEM_CAP, drawerKinds, drawerRefuses, foodInfoOf, hasHouseSafe, houseSpots, lockDesc } from '../village/storage';
 import { BAG_FULL_MSG, ITEM_NAMES, countItem, hasRoom, removeItem } from './inventory';
 import { P } from './player';
 import { tieredName } from '../rules/tools';
@@ -136,15 +136,20 @@ function openPantryMenu(h: Building, nearChest: boolean) {
     { label: '먹을 것을 넣는다', fn: () => openPutPantry(h, nearChest) },
     { label: '먹을 것을 꺼낸다', fn: () => openTakePantry(h, nearChest) },
   ];
-  if (nearChest) opts.push({ label: '궤짝을 본다', fn: () => openChestMenu(h, true) });
+  if (nearChest) opts.push({ label: `${J(DRAWER, '을', '를')} 본다`, fn: () => openChestMenu(h, true) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(`집 곳간이다. 식구들의 저녁상이 여기서 나온다. 남은 먹을 것: ${foodList.length ? foodList.join(', ') : '없음'}.`, opts, '나레이션');
 }
 
 type Box = { money: number; items: Record<string, number> };
 
-/** 보관함(궤짝·숨긴 자리·놓은 상자)에 돈과 물건을 하나씩 넣는 메뉴. back은 '뒤로'를 눌렀을 때, full이 참이면 물건을 더 못 넣는다 */
-export function openBoxPut(box: Box, title: string, verb: string, back: () => void, full = () => false, capNote = () => '') {
+/** 주인공 집 궤짝은 화면에서 서랍이라 부른다(이 메뉴는 주인공 집에서만 열린다). 남의 집 금고는 그대로 궤짝이다 */
+const DRAWER = '서랍';
+/** 서랍에 새 종류를 더 넣지 못할 때 (village/storage.ts DRAWER_KINDS) */
+export const DRAWER_FULL_MSG = `[임시] ${DRAWER}에는 물건을 ${DRAWER_KINDS}가지까지만 넣을 수 있다. 이미 든 것은 더 넣을 수 있다.`;
+
+/** 보관함(궤짝·숨긴 자리·놓은 상자)에 돈과 물건을 하나씩 넣는 메뉴. back은 '뒤로'를 눌렀을 때, full(id)이 참이면 그 물건을 더 못 넣는다 */
+export function openBoxPut(box: Box, title: string, verb: string, back: () => void, full: (id: string) => boolean = () => false, capNote = () => '') {
   const again = () => openBoxPut(box, title, verb, back, full, capNote);
   const opts: ChoiceOption[] = [
     {
@@ -174,9 +179,9 @@ export function openBoxPut(box: Box, title: string, verb: string, back: () => vo
     const nm = tieredName(P, s.id);
     opts.push({
       label: `${nm} 1개 ${verb} (가진 것 ${s.n})`,
-      disabled: full(),
+      disabled: full(s.id),
       fn: () => {
-        if (!removeItem(P.inv, s.id, 1)) return;
+        if (full(s.id) || !removeItem(P.inv, s.id, 1)) return;
         addStock(box.items, s.id, 1);
         log(`${title}에 ${J(nm, '을', '를')} 하나 두었다.`);
         again();
@@ -237,17 +242,18 @@ function openChestPut(h: Building, target: 'chest' | 'hidden', nearPantry: boole
   const hide = target === 'hidden';
   openBoxPut(
     hide ? hidden : chest,
-    hide ? '숨긴 자리' : '궤짝',
+    hide ? '숨긴 자리' : DRAWER,
     hide ? '숨기기' : '넣기',
     () => openChestMenu(h, nearPantry),
-    () => hide && totalCount(hidden.items) >= HIDDEN_ITEM_CAP,
-    () => (hide ? ` (물건 ${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})` : ''),
+    (id) => (hide ? totalCount(hidden.items) >= HIDDEN_ITEM_CAP : drawerRefuses(chest.items, id)),
+    () => (hide ? ` (물건 ${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})`
+      : ` (${drawerKinds(chest.items)}/${DRAWER_KINDS}가지)` + (drawerKinds(chest.items) >= DRAWER_KINDS ? `\n${DRAWER_FULL_MSG}` : '')),
   );
 }
 
 function openChestTake(h: Building, target: 'chest' | 'hidden', nearPantry: boolean) {
   const { chest, hidden } = ensureChest(h);
-  openBoxTake(target === 'chest' ? chest : hidden, target === 'chest' ? '궤짝' : '숨긴 자리', () => openChestMenu(h, nearPantry));
+  openBoxTake(target === 'chest' ? chest : hidden, target === 'chest' ? DRAWER : '숨긴 자리', () => openChestMenu(h, nearPantry));
 }
 
 function openChestMenu(h: Building, nearPantry: boolean) {
@@ -261,7 +267,7 @@ function openChestMenu(h: Building, nearPantry: boolean) {
   if (nearPantry) opts.push({ label: '곳간을 본다', fn: () => openPantryMenu(h, true) });
   opts.push({ label: '그만둔다', fn: () => {} });
   choose(
-    `내 몫 궤짝이다. ${lockDesc(h.lock)}\n궤짝: ${chest.money}닢 · ${stockSummary(chest.items)}\n마룻장 밑 숨긴 자리: ${hidden.money}닢 · ${stockSummary(hidden.items)} (${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})`,
+    `내 몫 ${DRAWER}이다. ${lockDesc(h.lock)}\n${DRAWER}: ${chest.money}닢 · ${stockSummary(chest.items)} (${drawerKinds(chest.items)}/${DRAWER_KINDS}가지)\n마룻장 밑 숨긴 자리: ${hidden.money}닢 · ${stockSummary(hidden.items)} (${totalCount(hidden.items)}/${HIDDEN_ITEM_CAP})`,
     opts,
     '나레이션',
   );

@@ -62,6 +62,7 @@ export function initPlayer() {
     squatLog: -1,
     inv: padHotbar(startingInventory()),
     invLayout: INV_LAYOUT,
+    startTools: true,
     knownRecipes: [],
     hand: 0,
     arm: null,

@@ -22,7 +22,7 @@ export const FIELD_ROCK = 16, FIELD_WEEDS = 17, FIELD_STUMP = 18;
 export const LAKE = 19; // 서쪽 호수 (강물과 달리 위험하지 않다)
 export const CREMATORIUM = 20; // 서쪽 무덤 옆 외곽 소각로
 
-/** 버려진 밭 잔해. 걷어내면 item이 1~2개(unit) 나온다 (rules/farming.ts applyFarm, 개수는 칸과 날로 고정: hash01) */
+/** 버려진 밭 잔해. 걷어내면 item이 하나(unit) 나온다 (rules/farming.ts applyFarm) */
 export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string; item: string; unit: string; cleared: string }>> = {
   [FIELD_ROCK]: { tool: 'hoe', action: '돌 치우기', hint: '괭이로 박힌 돌을 들어낼 수 있다.', item: 'stone', unit: '개', cleared: '박힌 돌을 들어냈다.' },
   [FIELD_WEEDS]: { tool: 'sickle', action: '풀 베기', hint: '낫으로 엉킨 잡초를 벨 수 있다.', item: 'fiberGrass', unit: '줌', cleared: '엉킨 잡초를 베어 냈다.' },

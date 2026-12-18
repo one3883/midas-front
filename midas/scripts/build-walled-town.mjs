@@ -3487,7 +3487,9 @@ const FLOWER_IM = img('Minifantasy_Plants_&_Foliage_v1.0/Minifantasy_Plants_&_Fo
 // 꽃 덤불(8×8, y=32)의 x: 파랑 수레국화, 분홍 패랭이꽃, 빨강 들장미, 노랑 금잔화. 게임 render/loggingTrees.ts FLOWER_ART_X와 같게 둔다
 const FLOWER_X = { cornflower: 120, pink: 224, briar: 328, marigold: 432 };
 const ORE_IM = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Gathering_Professions/Mining/Minifantasy_CraftingAndProfessionsMining.png');
-const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 광맥 바위(8×8)의 x. 게임 render/loggingTrees.ts ORE_ART와 같게 둔다
+const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 광맥 바위(8×8)의 x. 게임 render/loggingTrees.ts ORE_ART_X와 같게 둔다
+// 돌 광맥은 Mining 시트에 남는 바위가 없어(맨 회색 바위는 주석이 쓴다) 사막 소품의 둥근 바위(15×13)로 그린다. 집 아래 큰 바위와 같은 그림이다. 게임 render/ground.ts boulderImg와 같게 둔다
+const STONE_IM = img('Minifantasy_DesolateDesert_v2.0/Minifantasy_DesolateDesert_Assets/Props/Minifantasy_DesolateDesertProps.png');
 {
   const inVikingZone = (x, y) => inOut(x, y) && !inCastleOrTown(x, y) && y < swTopY(x) && x < faeLeftX(y);
   const ZONES = [
@@ -3754,6 +3756,26 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     obj(name, type, x, y);
   }
   console.log(`집 아래 채집거리: ${HOME_GATHER.length}개`);
+  // 돌 광맥 (type oreNode, 이름 stone): 성 밖 네 지대에 여섯 곳씩. 먼저 놓은 광맥·약초·꽃·섬유 자리가 하나도 밀리지 않게 맨 뒤에 놓는다.
+  // 저장된 채집 기록(G.depleted)이 칸 번호를 열쇠로 쓰기 때문이다. 간격은 다른 광맥과 같고(oreFits), 동쪽 광산 안은 비운다
+  const STONES_PER_ZONE = 6;
+  for (const [, z] of ORE_ZONES) {
+    const cand = [];
+    for (let y = 2; y < OUTDOOR_H - 2; y++) for (let x = 2; x < W - 2; x++) if (z.inZone(x, y)) cand.push([x, y, h01(x, y, z.seed + 310)]);
+    cand.sort((p, q) => p[2] - q[2]);
+    let placed = 0;
+    for (const [x, y] of cand) {
+      if (placed >= STONES_PER_ZONE) break;
+      if (!oreFits(x, y, z.inZone) || herbNodes.some((h) => Math.abs(h.x - x) <= 1 && Math.abs(h.y - y) <= 1)) continue;
+      const o = { x, y, ore: 'stone' };
+      ores.push(o); oreNodes.push(o);
+      L[LAYER.block][I(x, y)] = T_CLEAR;
+      obj('stone', 'oreNode', x, y);
+      placed++;
+    }
+    if (placed < STONES_PER_ZONE) throw new Error(`돌 광맥 ${z.name} 자리가 모자라다: ${placed}/${STONES_PER_ZONE}`);
+    console.log(`돌 광맥 ${z.name}: ${placed}곳`);
+  }
 }
 // 벨 수 있는 큰 나무 그림: 한 벌씩 가로로 늘어놓은 시트를 계절마다 한 장(가을이 원본, -spring/-summer/-winter).
 // 색은 그 나무가 있던 계절 아틀라스와 같은 대응표(남서 SEASON_DEFS[1], 남동 SEASON_DEFS[2])로 바꾼다.
@@ -3941,7 +3963,7 @@ function renderPreview(PREV_H, season, file) {
   const draws = [
     ...logTrees.map((t) => ({ y: (t.y + 1) * T, fn: () => { const [sx, sy, w, h, ax] = LOG_TREE_ART[t.kind]; over(out, LOG_TREE_IM, sx, sy, w, h, Math.round(t.x * T + 4 - ax), (t.y + 1) * T - h); } })),
     ...herbNodes.map((o) => ({ y: (o.y + 1) * T - 1, fn: () => (o.type === 'flowerNode' ? over(out, FLOWER_IM, FLOWER_X[o.herb], 32, 8, 8, o.x * T, o.y * T) : o.type === 'fiberNode' ? over(out, FIBER_IM, FIBER_X[o.herb], 8, 8, 8, o.x * T, o.y * T) : over(out, HERB_IM, HERB_X[o.herb], 8, 8, 8, o.x * T, o.y * T)) })),
-    ...oreNodes.map((o) => ({ y: (o.y + 1) * T, fn: () => over(out, ORE_IM, ORE_X[o.ore], 8, 8, 8, o.x * T, o.y * T) })),
+    ...oreNodes.map((o) => ({ y: (o.y + 1) * T, fn: () => (o.ore === 'stone' ? over(out, STONE_IM, 8, 59, 15, 13, o.x * T - 4, (o.y + 1) * T - 13) : over(out, ORE_IM, ORE_X[o.ore], 8, 8, 8, o.x * T, o.y * T)) })),
     ...objects.filter((o) => o.type === 'bigTree').map((o) => ({ y: o.y + o.h, fn: () => over(out, bigSheet, Number(o.name.split(':')[1]), 0, o.w, o.h, o.x, o.y) })),
   ].sort((a, b) => a.y - b.y);
   for (const d of draws) if (d.y <= PREV_H * T + 64) d.fn();

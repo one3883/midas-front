@@ -30,6 +30,7 @@ import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
 import { closeStore, drawStore, storeOpen } from './storePanel';
 import { closeLimbShop, drawLimbShop, limbShopOpen } from './limbShop';
+import { closeFurnace, drawFurnace, furnaceOpen } from './furnacePanel';
 import { placePortraitOverlay, portraitOf } from './portrait';
 import { closeRecord, drawRecordPanel, recordOpen } from './recordPanel';
 import { drawObjectivePanel, type ObjectiveView } from './objectivePanel';
@@ -50,7 +51,7 @@ const devView = { title: '', lines: [] as string[] };
 const objectiveView: ObjectiveView = { selection: null, listPage: 0, detailPage: 0 };
 let logFilter: 'all' | 'rumor' = 'all';
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
-export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen();
+export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen();
 
 export function openMenu() {
   panel.kind = panel.kind === 'menu' ? null : 'menu';
@@ -117,6 +118,7 @@ export function closePanel() {
   hideSocialPortraits();
   closeStore();
   closeLimbShop();
+  closeFurnace();
   closeRecord();
 }
 
@@ -370,11 +372,15 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
 
 export function drawPanels() {
   if (!recordOpen()) placePortraitOverlay('record', null, 0, 0, 0, 0);
-  if (storeOpen() || recordOpen() || limbShopOpen() || (panel.kind !== 'menu' && panel.kind !== 'stats')) {
+  if (storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || (panel.kind !== 'menu' && panel.kind !== 'stats')) {
     placePortraitOverlay('menu', null, 0, 0, 0, 0);
   }
-  if (storeOpen() || recordOpen() || limbShopOpen() || panel.kind !== 'social') hideSocialPortraits();
+  if (storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || panel.kind !== 'social') hideSocialPortraits();
   if (limbShopOpen()) return drawLimbShop(); // 의수 구매 화면은 화면을 꽉 채운다
+  if (furnaceOpen()) {
+    dimBehindPanel();
+    return drawFurnace();
+  }
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   // 탭 달린 큰 창은 뒤 지도·HUD를 어둡게 덮어 글이 또렷하게 읽히게 한다

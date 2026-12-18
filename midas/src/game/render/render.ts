@@ -361,10 +361,15 @@ export function render() {
       for (const o of ORE_NODES) {
         if (o.x < camX - 1 || o.y < camY - 1 || o.x > camX + cols + 1 || o.y > camY + rows + 1) continue;
         const key = I(o.x, o.y);
-        const [sx, sy, sw, sh] = oreRect(o.ore, isDepleted(key));
         const since = now - gatherFx.at;
         const shake = gatherFx.cell === key && since < 250 ? Math.round(Math.sin(since / 25) * (1 - since / 250)) : 0;
         stage.setDepth(0.1 + o.y * 0.001);
+        if (o.ore === 'stone') {
+          const im = boulderImg(isDepleted(key)); // 한 칸만 막지만 그림은 15픽셀이라 칸 가운데에 맞춘다 (둘레 한 칸은 생성기가 비워 둔다)
+          if (im) stage.image(im, (o.x - camX) * S + (4 - Math.round(im.width / 2) + shake) * z, (o.y + 1 - camY) * S - im.height * z, im.width * z, im.height * z).setTint(overheadTintOf(key));
+          continue;
+        }
+        const [sx, sy, sw, sh] = oreRect(o.ore, isDepleted(key));
         stage.image(SHEET.craftMining, (o.x - camX) * S + shake * z, (o.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
       }
     }

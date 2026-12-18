@@ -33,7 +33,7 @@ import { G, glowers } from '../src/game/core/state';
 import { seedEvents, hash01, eventRandom, mulberry32 } from '../src/game/core/random';
 import { advanceClock } from '../src/game/clock';
 import { P, PROLOGUE_NAME } from '../src/game/player/player';
-import { addItem, BAG_FIRST, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, HOTBAR_SLOTS, ITEM_NAMES, moveSlot, padHotbar, putRelicInSlot, relicMark, relicOfSlot, removeItem, slotEmpty } from '../src/game/player/inventory';
+import { addItem, BAG_FIRST, BAG_FULL_MSG, BAG_SLOTS, bagUsed, countItem, hasRoom, HOTBAR_SLOTS, ITEM_NAMES, moveSlot, padHotbar, putRelicInSlot, relicMark, relicOfSlot, removeItem, slotEmpty, slotKey, slotOfKey, startingInventory } from '../src/game/player/inventory';
 import { killFoe } from '../src/game/combat/fieldCombat';
 import { attacksOf } from '../src/game/combat/attacks';
 import { mkFighter } from '../src/game/combat/combat';
@@ -70,11 +70,12 @@ import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEcon
 import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
 import { HOME_WORKS, openHomeWorks, orderHomeWork, stepHomeOrder, workBlocker } from '../src/game/village/homeWorks';
 import { RECIPES, STATION_REACH, canLearn, craft, craftRows, craftableCount, knows, learnRecipe, learnableFrom, nearStation, recipesTaughtBy } from '../src/game/rules/recipes';
+import { furnaceKey, furnaceOpen, furnacePicked, smeltParts } from '../src/game/ui/furnacePanel';
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
-import { HOME_REACH, PLACEABLES, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
+import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, moatCells } from '../src/game/map/map';
-import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
-import { artisanShortages, buyAxe, buyTool, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
+import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
+import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
 import { ARTISAN_START_STOCK } from '../src/game/village/farmEconomy';
 import { CB, EARLY_ALLY_END_YEAR, checkEnd, claimKills, combatSides, doAttack, earlyAllyOnly, endCombat, hit, isClassmateAlly, isEarlyAlly, startCombat } from '../src/game/combat/combat';
@@ -85,14 +86,14 @@ import { allyFighterKey, applyDuel, duelAllies, duelAlly, duelOpen, duelOptions,
 import type { BattleGearOptions, BattleLimb } from '../src/game/battle/gear';
 import type { Battle as DuelBattle, BattleOptions as DuelOptions } from '../src/game/battle/engine';
 import { walkable } from '../src/game/combat/grid';
-import type { Foe, Npc, Pos, Thought } from '../src/game/core/types';
+import type { Foe, Npc, PlacedMachine, Pos, Thought } from '../src/game/core/types';
 import { addThought, distressOf, dominantPain, expireThoughts, FEAR_SPLIT, feelFor, feelOf, NO_TARGET, PLAYER_ID, rememberAlone, THOUGHT_VALUES, thoughtsAbout, thoughtStrength } from '../src/game/units/thoughts';
 import { repayObserver } from '../src/game/village/repay';
 import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
 import { MINE, inMine } from '../src/game/map/map';
-import { MINE_RULES, regrowDaysOf } from '../src/game/rules/gathering';
-import { clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
+import { newlyMined, regrowDaysOf } from '../src/game/rules/gathering';
+import { LEGEND_ROWS, clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
 import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working, wornOn } from '../src/game/player/limbs';
@@ -123,7 +124,7 @@ import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
 import { pocketCashOf } from '../src/game/village/storage';
-import { nearAnyStorage, openAnyStorageMenu } from '../src/game/player/storageMenu';
+import { DRAWER_FULL_MSG, nearAnyStorage, openAnyStorageMenu, openStorageMenu } from '../src/game/player/storageMenu';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
@@ -194,7 +195,7 @@ import { SEASON_DAYS, YEAR_DAYS, calOf, dayLabel, dayOf, seasonOf } from '../src
 import { SKY, SKY_LAND, onSky } from '../src/game/map/map';
 import { climbDown, climbUp, onSkyIsland, ripeStalkNear } from '../src/game/player/skyIsland';
 import { applyFarm, farmTarget, hoeCells, hoeStaminaCost, sickleCropCell } from '../src/game/rules/farming';
-import { TOOL_TIERS, UPGRADE_INGOTS, collectUpgrade, orderUpgrade, tieredName, toolTier, upgradeBlockReason } from '../src/game/rules/tools';
+import { TOOL_TIERS, UPGRADE_INGOTS, collectUpgrade, nextTier, orderUpgrade, tieredName, toolTier, upgradeBlockReason } from '../src/game/rules/tools';
 import { canAskTaste, canGiftToday, eatDinnerWithGifts, giveGift, tasteHintFrom, tasteOf } from '../src/game/village/gifts';
 import { setCallback, takeCallbackLine } from '../src/game/village/callbacks';
 import { downedActionLabel, downedTurn, dropCarriedDowned, inClinic, pickUpDowned, syncCarriedDowned, treatInClinic, waitingInClinic } from '../src/game/village/downedHelp';
@@ -216,7 +217,7 @@ import { storyArtUrl } from '../src/game/ui/storyArt';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
 import { bagView, describeItem, eatFromBag } from '../src/game/ui/bagPanel';
-import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
+import { DRAWER_KINDS, drawerKinds, drawerRefuses, houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
 import { awareOf, HEAR } from '../src/game/village/awareness';
@@ -465,7 +466,7 @@ assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
   G.paused = wasPaused;
 }
 
-// 8-2. 첫걸음 목표 사다리: 도끼·곡괭이 → 작업대 → 용광로 → 구리 주괴 → 연장 벼리기 (prologue/firstSteps.ts)
+// 8-2. 첫걸음 목표 사다리: 작업대 → 용광로 → 구리 주괴 → 연장 벼리기 (prologue/firstSteps.ts)
 {
   const prevInv = P.inv.map((s) => ({ ...s }));
   const prevMachines = G.placedMachines.slice();
@@ -474,30 +475,29 @@ assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
   const money0 = G.money;
   const stepOf = () => objectiveJournal().side.find((g) => g.id.startsWith('firstSteps-'));
   P.firstSteps = 0;
-  for (const id of ['axe', 'pickaxe']) while (countItem(P.inv, id) > 0) removeItem(P.inv, id, 1);
   G.placedMachines = [];
   P.toolTier = undefined;
   P.toolUpgrade = undefined;
-  assert.ok(stepOf()?.title.includes('도끼와 곡괭이') && stepOf()?.title.includes('0/2'), '첫 단계는 도끼와 곡괭이, 0/2');
-  addItem(P.inv, 'axe');
+  assert.ok(stepOf()?.title.includes('작업대'), '도끼와 곡괭이는 처음부터 있어 첫 단계는 작업대 놓기다');
   stepFirstSteps();
-  assert.equal(P.firstSteps, 0, '도끼만으로는 넘어가지 않는다');
-  assert.ok(stepOf()?.title.includes('1/2'));
-  addItem(P.inv, 'pickaxe');
+  assert.equal(P.firstSteps, 0, '작업대를 놓기 전에는 넘어가지 않는다');
+  G.placedMachines.push({ i: 0, kind: 'workbench' });
   stepFirstSteps();
-  assert.equal(P.firstSteps, 1, '둘 다 갖추면 다음 단계로');
+  assert.equal(P.firstSteps, 1, '작업대를 놓으면 다음 단계로');
   assert.equal(G.money, money0 + FIRST_STEPS[0].reward, '단계 보상을 받는다');
   stepFirstSteps();
   assert.equal(G.money, money0 + FIRST_STEPS[0].reward, '같은 단계 보상은 한 번만');
-  assert.ok(stepOf()?.title.includes('작업대'), '다음은 작업대 놓기');
+  assert.ok(stepOf()?.title.includes('용광로'), '다음은 용광로 놓기');
   // 순서를 건너뛰어 미리 해 둔 단계는 한 번에 넘어간다
-  G.placedMachines.push({ i: 0, kind: 'workbench' }, { i: 1, kind: 'furnace' });
+  P.firstSteps = 0;
+  G.money = money0;
+  G.placedMachines.push({ i: 1, kind: 'furnace' });
   stepFirstSteps();
-  assert.equal(P.firstSteps, 3, '작업대·용광로를 이미 놓았으면 둘 다 넘어간다');
+  assert.equal(P.firstSteps, 2, '작업대·용광로를 이미 놓았으면 둘 다 넘어간다');
   assert.ok(stepOf()?.title.includes('0/5'), '구리 주괴 0/5');
   addItem(P.inv, 'ingotCopper', 5);
   stepFirstSteps();
-  assert.equal(P.firstSteps, 4, '주괴 다섯이면 연장 벼리기 단계로');
+  assert.equal(P.firstSteps, 3, '주괴 다섯이면 연장 벼리기 단계로');
   P.toolTier = { axe: 1 };
   stepFirstSteps();
   assert.equal(P.firstSteps, FIRST_STEPS.length, '연장을 벼리면 사다리가 끝난다');
@@ -2394,7 +2394,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.ok(herd.length > 0, '여관 일가에 가축이 있어야 함');
   for (const a of herd) assert.ok(room.floors.some(([x, y]) => x === a.x && y === a.y), '마을 축사 가축은 헛간 방 바닥에 있어야 함');
 }
-// 나무 베기: 목수에게 도끼를 사고 벌목 나무를 바라보고 찍으면 몇 번 만에 쓰러져 통나무가 나온다.
+// 나무 베기: 도끼를 들고 벌목 나무를 바라보고 찍으면 몇 번 만에 쓰러져 통나무가 나온다.
 // 그루터기는 저장해도 남고, TREE_REGROW_DAYS가 지나면 다시 다 자란다
 {
   assert.ok(LOGGING_TREES.length >= 40, '지도에 벌목 나무가 40그루 넘게 있어야 함');
@@ -2409,13 +2409,9 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   P.stamina = 100;
   assert.equal(applyGather(P, cell).status, 'failed', '도끼 없이는 나무를 못 베야 함');
   G.money = 100;
-  const carpMoney0 = carp.home.money;
-  assert.equal(buyAxe(P, carp).ok, true, '목수에게 도끼를 살 수 있어야 함');
-  assert.equal(G.money, 100 - AXE_COST, '도끼 값만큼 돈이 줄어야 함');
-  assert.equal(carp.home.money, carpMoney0 + AXE_COST, '도끼 값은 목수 집으로 가야 함');
-  assert.equal(buyAxe(P, carp).ok, false, '도끼는 하나만 산다');
-  // 도끼를 가졌어도 아이템 줄에서 골라 손에 들어야 벤다 (산 도끼는 가방으로 들어간다)
-  assert.ok(P.inv.findIndex((s) => s.id === 'axe') >= BAG_FIRST, '산 도끼는 가방에 들어가야 함');
+  addItem(P.inv, 'axe');
+  // 도끼를 가졌어도 아이템 줄에서 골라 손에 들어야 벤다
+  assert.ok(P.inv.findIndex((s) => s.id === 'axe') >= BAG_FIRST, '새로 받은 도끼는 가방에 들어가야 함');
   P.hand = 0;
   const unheldStamina = P.stamina;
   const unheld = applyGather(P, cell);
@@ -2514,7 +2510,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(carp.home.money, 10000 - value, '통나무 값은 목수 집에서 나가야 함');
   assert.equal(sellGathered(P, carp, LOG_PRICES, '통나무').ok, false, '판 뒤에는 팔 통나무가 없어야 함');
 
-  // 광맥: 지역마다 그 지역 광석 하나(바이킹 철·요정 주석·남서 구리·남동 석탄). 대장장이에게 곡괭이를 사서 캐고, 광석을 판다
+  // 광맥: 지역마다 그 지역 광석 하나(바이킹 철·요정 주석·남서 구리·남동 석탄). 곡괭이로 캐고, 광석을 판다
   const smith = G.npcs.find((n) => n.job === '대장장이' && !n.dead)!;
   assert.ok(smith, '대장장이가 있어야 함');
   for (const ore of ['iron', 'tin', 'copper', 'coal'] as const) assert.ok(ORE_NODES.filter((o) => o.ore === ore).length >= 8, `${ore} 광맥이 8곳 넘게 있어야 함`);
@@ -2529,9 +2525,8 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   P.inv = P.inv.filter((it) => it.id !== 'pickaxe' && !ORE_PRICES[it.id]);
   assert.equal(applyGather(P, nCell).status, 'failed', '곡괭이 없이는 광석을 못 캐야 함');
   G.money = 100;
-  assert.equal(buyTool(P, smith, 'pickaxe').ok, true, '대장장이에게 곡괭이를 살 수 있어야 함');
+  addItem(P.inv, 'pickaxe');
   holdTool('pickaxe'); // 곡괭이를 손에 들어야 캔다
-  assert.equal(G.money, 100 - TOOL_COST.pickaxe, '곡괭이 값만큼 돈이 줄어야 함');
   const oInfo = GATHER_INFO[node.ore];
   let mined = false;
   for (let k = 0; k < oInfo.hits; k++) {
@@ -6487,7 +6482,7 @@ function awaitWaitForMoveReset() {
   assert.equal(cropRules.plantStage.includes(123), false, '다른 저장을 불러오면 이전 저장의 작물이 남지 않음');
 }
 
-// 버려진 밭 잔해를 치우면 재료가 나온다: 돌 → 돌, 그루터기 → 나무, 잡초 → 풀 (1~2개). 맞지 않는 연장이면 아무것도 나오지 않고,
+// 버려진 밭 잔해를 치우면 재료가 나온다: 돌 → 돌, 그루터기 → 나무, 잡초 → 풀 (하나씩). 맞지 않는 연장이면 아무것도 나오지 않고,
 // 가방이 차면 치우지 않는다. 주인공 집 아래 나무·큰 바위·풀도 기존 채집 규칙(GATHER_INFO·G.depleted)으로 얻는다
 {
   const saved = { inv: P.inv.map((st) => ({ ...st })), x: P.x, y: P.y, facing: P.facing, hand: P.hand, stamina: P.stamina, money: G.money };
@@ -6527,8 +6522,7 @@ function awaitWaitForMoveReset() {
     assert.equal(r.status, 'done', `${tool}로 잔해를 치울 수 있어야 함`);
     assert.equal(tile[i!], HOME_FIELD, '치운 잔해는 일굴 수 있는 밭이 되어야 함');
     const got = countItem(P.inv, item);
-    assert.ok(got >= 1 && got <= 2, `잔해를 치우면 ${item}이 1~2개 나와야 함`);
-    assert.equal(got, 1 + Math.floor(hash01(i!, dayOf(), 811) * 2), '나오는 개수는 칸과 날로 정해져야 함 (난수를 새로 쓰지 않음)');
+    assert.equal(got, 1, `잔해를 치우면 ${item}이 하나만 나와야 함`);
     assert.ok(r.status === 'done' && r.message.includes(`${ITEM_NAMES[item]} ${got}`) && r.message.includes('얻었다'), '얻은 재료를 기록창에 남겨야 함');
     tile[i!] = kind;
   }
@@ -6637,13 +6631,13 @@ function holdTool(id: string) {
   P.hand = k;
 }
 
-// 아이템 줄 8칸: 어느 칸에든 물건이나 유물을 놓고, 가방과 자유롭게 오간다 (player/inventory.ts)
+// 아이템 줄: 어느 칸에든 물건이나 유물을 놓고, 가방과 자유롭게 오간다 (player/inventory.ts)
 {
   const saved = { inv: P.inv.map((s) => ({ ...s })), hand: P.hand, dew: G.pdew, soap: P.soap };
   P.inv = padHotbar([{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }]);
-  assert.equal(P.inv.length, HOTBAR_SLOTS, '처음 소지품은 아이템 줄 8칸이어야 함');
+  assert.equal(P.inv.length, HOTBAR_SLOTS, '처음 소지품은 아이템 줄 칸 수만큼이어야 함');
   assert.equal(addItem(P.inv, 'bread', 2), true);
-  assert.equal(P.inv.findIndex((s) => s.id === 'bread'), BAG_FIRST, '새 물건은 가방(9번째 칸부터)에 들어가야 함');
+  assert.equal(P.inv.findIndex((s) => s.id === 'bread'), BAG_FIRST, '새 물건은 가방 첫 칸에 들어가야 함');
   // 가방 물건을 5~8번 칸 어디로든 옮긴다
   assert.equal(moveSlot(P.inv, BAG_FIRST, 7), true, '가방 물건을 8번 칸으로 옮길 수 있어야 함');
   assert.equal(P.inv[7].id, 'bread');
@@ -6688,7 +6682,7 @@ function holdTool(id: string) {
   P.soap = saved.soap;
 }
 
-// 옛 저장(도구 4칸 + 따로 둔 유물 칸 P.bar 4칸)을 불러오면 가방 앞에 빈 칸 4개를 넣고 유물을 5~8번 칸에 그대로 놓는다
+// 옛 저장(도구 4칸 + 따로 둔 유물 칸 P.bar 4칸)을 불러오면 가방 앞에 빈 칸 6개를 넣고 유물을 5~8번 칸에 그대로 놓는다
 {
   const saved = { inv: P.inv.map((s) => ({ ...s })), hand: P.hand, dew: G.pdew };
   G.pdew = 1;
@@ -6701,7 +6695,7 @@ function holdTool(id: string) {
   storage.set('midas-deungjan-v15', JSON.stringify(raw));
   loadGame();
   assert.deepEqual(P.inv.slice(0, 4).map((s) => s.id), ['hoe', '', 'sickle', 'seed'], '옛 도구 칸 1~4는 그대로여야 함');
-  assert.deepEqual(P.inv.slice(4, 8).map((s) => relicOfSlot(s) ?? s.id), ['', 'dew', '', ''], '옛 유물 칸이 아이템 줄 5~8번에 그대로 와야 함');
+  assert.deepEqual(P.inv.slice(4, BAG_FIRST).map((s) => relicOfSlot(s) ?? s.id), ['', 'dew', '', '', '', ''], '옛 유물 칸이 아이템 줄 5~8번에 그대로 와야 함');
   assert.deepEqual(P.inv.slice(BAG_FIRST).map((s) => s.id), ['bread', 'axe'], '옛 가방 물건은 가방에 그대로 있어야 함');
   assert.equal(P.hand, 5, '들고 있던 칸 번호가 그대로 맞아야 함');
   assert.equal(heldRelic(), 'dew');
@@ -6984,10 +6978,10 @@ function holdTool(id: string) {
   assert.equal(countItem(P.inv, 'furnace'), 0);
 
   // 재료가 모자라면 무엇이 모자란지 말하고 넣지 않는다
-  assert.ok(smeltBlockReason(P, fm, 'ingotCopper')?.includes('구리 광석 3개'), '구리 광석이 모자란 것을 말해야 함');
+  assert.ok(smeltBlockReason(P, fm, 'ingotCopper')?.includes('구리 광석 5개'), '구리 광석이 모자란 것을 말해야 함');
   assert.equal(startSmelt(P, fm, 'ingotCopper').ok, false);
   // 넣고 불을 지핀다: 재료가 빠지고 두 시간 뒤가 readyAt
-  addItem(P.inv, 'oreCopper', 3);
+  addItem(P.inv, 'oreCopper', 5);
   addItem(P.inv, 'oreCoal', 1);
   const t0 = 2000 * 1440 + 8 * 60;
   G.mins = t0;
@@ -7038,7 +7032,7 @@ function holdTool(id: string) {
   assert.equal(countItem(P.inv, 'furnace') + countItem(P.inv, 'workbench'), 2);
 
   // 대장장이는 주괴를 광석보다 비싸게 사고, 산 주괴는 대장장이 곳간(쇠 재료 묶음)에 들어간다
-  assert.ok(INGOT_PRICES.ingotCopper > 3 * SMITH_BUYS.oreCopper + SMITH_BUYS.oreCoal, '구리 주괴는 들어간 광석·석탄보다 비싸야 함');
+  assert.ok(INGOT_PRICES.ingotCopper > SMELT.ingotCopper.input.oreCopper * SMITH_BUYS.oreCopper + SMITH_BUYS.oreCoal, '구리 주괴는 들어간 광석·석탄보다 비싸야 함');
   assert.ok(INGOT_PRICES.ingotCopper < INGOT_PRICES.ingotBronze && INGOT_PRICES.ingotBronze < INGOT_PRICES.ingotIron, '얻기 어려운 주괴일수록 비싸야 함');
   assert.deepEqual(ARTISAN_MATERIALS.tool.slice(0, 3), ['ingotIron', 'ingotBronze', 'ingotCopper'], '대장장이는 주괴부터 써야 함');
   assert.equal(materialStock({ ingotIron: 2, oreIron: 1 }, 'tool'), 3, '주괴도 쇠 재료 수에 들어가야 함');
@@ -7093,11 +7087,14 @@ function holdTool(id: string) {
   assert.equal(hitsNeeded('grass', 3), 1, '칠 횟수는 최소 1이어야 함');
   assert.equal(hitsNeeded('boulder', 1), Math.ceil(GATHER_INFO.boulder.hits / 1.5), '큰 바위에도 곡괭이 단계가 들어가야 함');
 
-  // 단계는 건너뛸 수 없다. 주괴가 모자라면 맡기지 못한다
+  // 단계는 건너뛸 수 없다. 주괴가 모자라면 맡기지 못한다. 청동 단계는 이제 새로 만들지 않는다
   addItem(P.inv, 'ingotBronze', UPGRADE_INGOTS);
-  assert.ok(upgradeBlockReason(P, 'axe', 2)?.includes('순서대로'), '기본 도끼를 바로 청동으로 벼릴 수 없어야 함');
-  assert.equal(orderUpgrade(P, smith, 'axe', 2).ok, false);
-  assert.equal(countItem(P.inv, 'ingotBronze'), UPGRADE_INGOTS, '못 맡기면 주괴가 그대로여야 함');
+  addItem(P.inv, 'ingotIron', UPGRADE_INGOTS);
+  for (const t of [2, 3] as const) {
+    assert.ok(upgradeBlockReason(P, 'axe', t)?.includes('순서대로'), '기본 도끼를 바로 청동·철로 벼릴 수 없어야 함');
+    assert.equal(orderUpgrade(P, smith, 'axe', t).ok, false);
+  }
+  assert.deepEqual([countItem(P.inv, 'ingotBronze'), countItem(P.inv, 'ingotIron')], [UPGRADE_INGOTS, UPGRADE_INGOTS], '못 맡기면 주괴가 그대로여야 함');
   addItem(P.inv, 'ingotCopper', UPGRADE_INGOTS - 1);
   assert.ok(upgradeBlockReason(P, 'axe', 1)?.includes('구리 주괴 1개'), '주괴가 모자라면 모자란 수를 말해야 함');
   addItem(P.inv, 'ingotCopper', 1);
@@ -7111,7 +7108,6 @@ function holdTool(id: string) {
   assert.equal(G.money, 1000 - TOOL_TIERS[1].fee);
   assert.equal(smith.home.money, smithMoney + TOOL_TIERS[1].fee, '수수료는 대장장이 집으로 가야 함');
   assert.equal(countItem(P.inv, 'axe'), 0, '맡긴 도끼는 내일 아침까지 쓸 수 없어야 함');
-  assert.equal(buyTool(P, smith, 'axe').ok, false, '맡긴 도끼를 새로 사서 둘이 되면 안 됨');
   assert.ok(upgradeBlockReason(P, 'pickaxe', 1)?.includes('맡겨'), '한 번에 하나만 맡겨야 함');
   // 저장·불러오기 뒤에도 맡긴 것과 단계가 남는다
   saveGame();
@@ -11863,6 +11859,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   let b = candidates.find((n) => n.home !== a.home && n.home.warp)!;
   const aId = a.id, bId = b.id;
   for (const n of G.npcs) n.tr.연방신뢰 = 90;
+  b.tr.자기보호 = 20; // 맞고도 겁먹지 않는 사람이어야 앙심을 품는다 (마을마다 성격이 달라 여기서 정해 둔다)
   const outside = () => {
     for (const n of [a, b]) {
       [n.x, n.y] = marketCells[0];
@@ -14858,7 +14855,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   n.thoughts = [{ targetId: NO_TARGET, kind: 'grief', feel: 'anger', strength: -60, day: 0, expires: 1_000_000 }];
 }
 
-// 동쪽 광산: 성벽 동남쪽 노천 광산에 철·구리 광맥 6개. 늦게 드러나고(45일), 곁에서는 조우가 잦다(같은 chance() 한 번에 배율만)
+// 동쪽 광산: 성벽 동남쪽 노천 광산에 철·구리 광맥 6개. 다른 광맥처럼 3일이면 다시 드러나고, 곁에서는 조우가 잦다(같은 chance() 한 번에 배율만)
 {
   assert.ok(MINE, '지도에 동쪽 광산(type mine)이 있다');
   const inside = ORE_NODES.filter((o) => inMine(o.x, o.y));
@@ -14866,8 +14863,8 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.equal(inside.filter((o) => o.ore === 'copper').length, 3, '광산 안 구리 광맥 3개');
   assert.ok(inside.every((o) => o.ore === 'iron' || o.ore === 'copper'), '광산에는 철·구리만 있다(금·은·보석은 땅에서 캐지 않는다)');
   const mineOre = inside[0], outsideOre = ORE_NODES.find((o) => !inMine(o.x, o.y, 2))!;
-  assert.equal(regrowDaysOf(I(mineOre.x, mineOre.y)), MINE_RULES.regrowDays, '광산 광맥은 45일 뒤 다시 드러난다');
-  assert.equal(regrowDaysOf(I(outsideOre.x, outsideOre.y)), GATHER_INFO[outsideOre.ore].regrow, '다른 광맥은 그대로 30일');
+  assert.equal(regrowDaysOf(I(mineOre.x, mineOre.y)), 3, '광산 광맥도 3일 뒤 다시 드러난다');
+  assert.equal(regrowDaysOf(I(outsideOre.x, outsideOre.y)), 3, '다른 광맥도 3일');
   // 남문에서 광산 광맥마다 걸어서 닿는다(막힌 곳이 없다)
   const gate = places.find((p) => p.type === 'walk' && p.name === '남문 통로')!;
   const gx = Math.floor((Number(gate.x) + Number(gate.width) / 2) / 8), gy = Math.floor((Number(gate.y) + Number(gate.height)) / 8);
@@ -15301,6 +15298,434 @@ function crisis(n: { thoughts?: Thought[] }) {
   Object.assign(P, { inv: keep.inv, knownRecipes: keep.known });
   if (keep.creator) P.creator = keep.creator; else delete P.creator;
   G.placedMachines = keep.machines;
+}
+
+// 빈 집과 서랍 5칸 (home-horse-smelting-request.md 1단계): 주인공 집 궤짝은 서랍이라 부르고, 물건은 5가지까지 넣는다.
+// 같은 종류는 더 넣고, 빼기는 늘 된다. 5가지 넘게 든 옛 저장은 그대로 열리고 빼기만 된다
+{
+  const h = P.home!;
+  const keep = { inv: P.inv, chest: h.chest, x: P.x, y: P.y };
+  const spot = houseSpots(h).chest;
+  [P.x, P.y] = spot;
+  h.chest = { money: 0, items: {} };
+  P.inv = [{ id: 'wood', n: 3 }, { id: 'stone', n: 3 }, { id: 'oreCoal', n: 3 }, { id: 'oreCopper', n: 3 }, { id: 'oreIron', n: 3 }, { id: 'fiberLinen', n: 3 }];
+  const labels = () => frontChoiceLabels();
+  // 선택지가 다섯 개를 넘으면 네 개씩 쪽으로 나뉘고, 쪽 끝 자리가 '다른 선택지 ▶'다 (ui/choice.ts visibleOpts). 지금 쪽을 따라간다
+  let page = 0;
+  const pick = (needle: string) => {
+    // 글이 길어 여러 쪽이면 선택지는 마지막 쪽에서만 받는다. Esc는 글만 넘기고 선택지 쪽에서는 아무것도 하지 않는다
+    for (let k = 0; k < 6; k++) dialogKey('Escape');
+    const all = labels();
+    const idx = all.findIndex((l) => l.includes(needle));
+    assert.ok(idx >= 0, `선택지 '${needle}' (실제: ${all.join(' | ')})`);
+    if (all.length <= 5) { dialogKey(String(idx + 1)); return; }
+    const pages = Math.ceil(all.length / 4);
+    while (page !== Math.floor(idx / 4)) {
+      dialogKey(String(Math.min(4, all.length - page * 4) + 1));
+      page = (page + 1) % pages;
+    }
+    dialogKey(String(idx - page * 4 + 1));
+    if (labels() !== all && labels().join() !== all.join()) page = 0; // 골라서 창이 새로 열렸다
+  };
+  const putLabel = (name: string) => labels().find((l) => l.includes(name) && l.includes('넣기'));
+  openStorageMenu({ nearPantry: false, nearChest: true });
+  assert.ok(frontText().includes('서랍'), '주인공 집 궤짝은 서랍으로 보인다');
+  pick('넣는다');
+  for (const name of ['나무', '돌', '석탄', '구리 광석', '철광석']) pick(`${name} 1개 넣기`);
+  assert.equal(drawerKinds(h.chest.items), DRAWER_KINDS, '다섯 가지가 들었다');
+  // 여섯째 종류는 못 넣는다(아무것도 빠지지 않는다), 같은 종류는 더 넣는다
+  assert.ok(drawerRefuses(h.chest.items, 'fiberLinen') && !drawerRefuses(h.chest.items, 'wood'));
+  const linenBefore = countItem(P.inv, 'fiberLinen');
+  pick(putLabel('아마 줄기')!);
+  assert.equal(countItem(P.inv, 'fiberLinen'), linenBefore, '여섯째 종류는 들어가지 않는다');
+  assert.ok(!h.chest.items.fiberLinen);
+  assert.ok(frontText().includes(DRAWER_FULL_MSG), '왜 못 넣는지 보인다');
+  pick('나무 1개 넣기');
+  assert.equal(h.chest.items.wood, 2, '같은 종류는 더 들어간다');
+  // 한 종류를 다 빼면 다시 새 종류가 들어간다
+  pick('뒤로');
+  pick('꺼낸다');
+  pick('석탄 1개 꺼내기');
+  assert.ok(!drawerRefuses(h.chest.items, 'fiberLinen'), '하나를 비우면 새 종류 자리가 난다');
+  pick('뒤로');
+  pick('그만둔다');
+  // 5가지 넘게 든 옛 저장: 그대로 불러오고, 빼기는 되며 새 종류는 막힌다
+  h.chest = { money: 4, items: { wood: 1, stone: 1, oreCoal: 1, oreCopper: 1, oreIron: 1, fiberLinen: 1, fiberCotton: 1 } };
+  saveGame();
+  loadGame();
+  const h2 = P.home!;
+  assert.equal(drawerKinds(h2.chest!.items), 7, '넘친 서랍도 그대로 열린다');
+  assert.ok(drawerRefuses(h2.chest!.items, 'fiberGrass') && !drawerRefuses(h2.chest!.items, 'wood'));
+  Object.assign(P, { inv: keep.inv, x: keep.x, y: keep.y });
+  h2.chest = keep.chest;
+}
+
+// 용광로 5:1과 큰 용광로 화면 (home-horse-smelting-request.md 2단계): 구리·철 주괴는 광석 5 + 석탄 1. 하나라도 모자라면 아무것도 빠지지 않는다.
+// 창은 ui/furnacePanel.ts. 누르기(hitAt)와 키(furnaceKey) 둘 다로 고르고, 넣고, 꺼내고, 닫는다
+{
+  const keep = { inv: P.inv, mins: G.mins, paused: G.paused, machines: G.placedMachines };
+  assert.deepEqual(SMELT.ingotBronze.input, { oreCopper: 2, oreTin: 1, oreCoal: 1 }, '청동은 그대로다');
+  for (const [bar, ore] of [['ingotCopper', 'oreCopper'], ['ingotIron', 'oreIron']]) {
+    const m: PlacedMachine = { i: 0, kind: 'furnace' };
+    P.inv = [];
+    addItem(P.inv, ore, 4);
+    addItem(P.inv, 'oreCoal', 1);
+    assert.equal(startSmelt(P, m, bar).ok, false, `${ore} 4개로는 넣지 못한다`);
+    assert.deepEqual([countItem(P.inv, ore), countItem(P.inv, 'oreCoal'), m.job], [4, 1, undefined], '아무것도 빠지지 않는다');
+    addItem(P.inv, ore, 1);
+    assert.equal(startSmelt(P, m, bar).ok, true);
+    assert.equal(countItem(P.inv, ore) + countItem(P.inv, 'oreCoal'), 0);
+    G.mins += SMELT[bar].mins - 1;
+    assert.equal(collectSmelt(P, m).ok, false, '정한 시간 전에는 꺼내지 못한다');
+    G.mins += 1;
+    assert.equal(collectSmelt(P, m).ok, true);
+    assert.equal(countItem(P.inv, bar), 1, '주괴 하나가 나온다');
+  }
+
+  const browser = globalThis as Record<string, unknown>;
+  const was = { document: browser.document, Image: browser.Image };
+  browser.document = { querySelector: () => null, createElement: () => ({ getContext: () => ({ save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillRect() {}, strokeRect() {}, drawImage() {}, getImageData: () => ({ data: [] }), putImageData() {} }) }) };
+  browser.Image = class { onload?: () => void; set src(_url: string) { this.onload?.(); } };
+  try {
+    initScreen();
+    // 화면 전체를 훑어 그 단추를 눌러 본다. 없거나(흐림) 다른 것에 가려지면 false
+    const tap = (id: string) => {
+      clearHits();
+      drawPanels();
+      for (let y = 0; y < 180; y += 2) for (let x = 0; x < 320; x += 2) {
+        const hit = hitAt(x, y);
+        if (hit?.id === id) { hit.fn(); return true; }
+      }
+      return false;
+    };
+    const m: PlacedMachine = { i: 0, kind: 'furnace' };
+    P.inv = [];
+    addItem(P.inv, 'oreIron', 5);
+    addItem(P.inv, 'oreCopper', 3);
+    addItem(P.inv, 'oreCoal', 1);
+    openMachineMenu(P, m);
+    assert.ok(furnaceOpen() && panelOpen() && G.paused, '용광로를 쓰면 큰 창이 열리고 시간이 멈춘다');
+    assert.equal(dialogOpen(), false);
+    assert.equal(furnacePicked(), 'ingotIron', '지금 넣을 수 있는 주괴를 먼저 고른다');
+    assert.deepEqual(smeltParts(P, 'ingotCopper').map((p) => `${p.name} ${p.have}/${p.need}`), ['구리 광석 3/5', '석탄 1/1']);
+    assert.equal(tap('fn-row-ingotCopper'), true);
+    assert.equal(furnacePicked(), 'ingotCopper');
+    assert.equal(tap('fn-put'), false, '모자라면 넣는다 단추가 눌리지 않는다');
+    furnaceKey('Enter');
+    assert.equal(m.job, undefined, '키로도 넣지 못한다');
+    assert.equal(tap('fn-take'), false, '빈 용광로에서는 꺼내지 못한다');
+    furnaceKey('ArrowDown');
+    assert.equal(furnacePicked(), 'ingotIron');
+    assert.equal(tap('fn-put'), true);
+    assert.equal(m.job?.out, 'ingotIron');
+    assert.equal(tap('fn-take') || tap('fn-pickup'), false, '녹는 동안은 꺼내지도 들지도 못한다');
+    tap('fn-close');
+    assert.ok(!furnaceOpen() && !panelOpen() && !G.paused, '닫으면 시간이 다시 흐른다');
+    G.mins = m.job!.readyAt;
+    openMachineMenu(P, m);
+    assert.equal(tap('fn-take'), true);
+    assert.deepEqual([countItem(P.inv, 'ingotIron'), m.job], [1, undefined]);
+    furnaceKey('Escape');
+    assert.equal(furnaceOpen(), false, 'Esc로 닫는다');
+    // 빈 용광로는 창에서 들어 가방에 넣고, 창은 닫힌다
+    G.placedMachines = [m];
+    openMachineMenu(P, m);
+    assert.equal(tap('fn-pickup'), true);
+    assert.deepEqual([countItem(P.inv, 'furnace'), G.placedMachines.length, furnaceOpen()], [1, 0, false]);
+  } finally {
+    closePanel();
+    browser.document = was.document;
+    browser.Image = was.Image;
+  }
+  P.inv = keep.inv;
+  G.mins = keep.mins;
+  G.paused = keep.paused;
+  G.placedMachines = keep.machines;
+}
+
+// 도끼와 쇠 곡괭이를 처음부터 (tools-hotbar-ore-request.md 3장): 새 판은 아이템 줄 5·6번에 가지고 시작하고, 파는 곳은 없다.
+// 사서 쓰던 옛 저장은 불러올 때 한 번만 없는 것을 챙겨 준다. 맡긴 것·상자에 둔 것은 가진 것이라 둘이 되지 않는다
+{
+  assert.deepEqual(startingInventory().map((s) => s.id), ['hoe', 'wateringCan', 'sickle', 'seed', 'axe', 'pickaxe']);
+  const keep = { inv: P.inv.map((s) => ({ ...s })), tier: P.toolTier, up: P.toolUpgrade, steps: P.firstSteps, chests: G.placedChests };
+  P.toolTier = undefined;
+  assert.deepEqual([tieredName(P, 'pickaxe'), tieredName(P, 'axe')], ['쇠 곡괭이', '도끼'], '기본 곡괭이만 쇠 곡괭이라 부른다');
+  assert.deepEqual([sellPrice('axe'), sellPrice('pickaxe')], [null, null], '가게는 도끼·곡괭이를 사 주지 않는다');
+  const keeper = G.npcs.find((n) => n.job.startsWith('잡화점') && !n.dead) ?? G.npcs[0];
+  openStore(keeper, '어서 와');
+  assert.ok(!storeSnapshot().entries.some((e) => e.icon === 'axe' || e.icon === 'pickaxe'), '잡화점도 팔지 않는다');
+  closeStore();
+
+  type RawSave = { P: Record<string, unknown>; placedChests: unknown };
+  const loadOld = (edit: (raw: RawSave) => void) => {
+    saveGame();
+    const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!) as RawSave;
+    delete raw.P.startTools;
+    raw.P.toolUpgrade = undefined;
+    raw.placedChests = [];
+    edit(raw);
+    localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+    loadGame();
+  };
+  const basic = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
+  const tools = () => [countItem(P.inv, 'axe'), countItem(P.inv, 'pickaxe')];
+  // 둘 다 없던 판: 빈 아이템 줄 칸에 들어가고 첫걸음 번호가 하나 당겨진다
+  loadOld((raw) => { raw.P.inv = basic; raw.P.firstSteps = 3; });
+  assert.deepEqual(P.inv.slice(0, 6).map((s) => s.id), ['hoe', 'wateringCan', 'sickle', 'seed', 'axe', 'pickaxe']);
+  assert.equal(P.firstSteps, 2);
+  // 한 번만 한다
+  saveGame();
+  loadGame();
+  assert.deepEqual([...tools(), P.firstSteps], [1, 1, 2], '다시 불러와도 또 옮기지 않는다');
+  // 첫 단계였으면 그대로 첫 단계, 다 마쳤으면 그대로 마친 것, 열리지 않았으면 그대로 닫힌 것
+  for (const [was, now] of [[0, 0], [5, FIRST_STEPS.length], [undefined, undefined]]) {
+    loadOld((raw) => { raw.P.inv = basic; raw.P.firstSteps = was; });
+    assert.equal(P.firstSteps, now);
+  }
+  // 이미 가졌거나, 맡겼거나, 상자에 둔 것은 더 주지 않는다
+  loadOld((raw) => { raw.P.inv = [...basic, { id: 'axe', n: 1 }]; raw.P.toolUpgrade = { tool: 'pickaxe', tier: 1, readyDay: 99999 }; });
+  assert.deepEqual(tools(), [1, 0]);
+  loadOld((raw) => { raw.P.inv = basic; raw.placedChests = [{ i: 0, money: 0, items: { axe: 1 } }]; });
+  assert.deepEqual(tools(), [0, 1]);
+  // 아이템 줄도 가방도 꽉 찼어도 잃지 않는다
+  const full = Object.keys(ITEM_NAMES).filter((id) => id !== 'axe' && id !== 'pickaxe').slice(0, HOTBAR_SLOTS + BAG_SLOTS).map((id) => ({ id, n: 1 }));
+  loadOld((raw) => { raw.P.inv = full; });
+  assert.deepEqual(tools(), [1, 1]);
+
+  P.inv = keep.inv;
+  P.toolTier = keep.tier;
+  P.toolUpgrade = keep.up;
+  P.firstSteps = keep.steps;
+  G.placedChests = keep.chests;
+  saveGame();
+}
+
+// 아이템 줄 10칸 (tools-hotbar-ore-request.md 4장): 손 10칸 + 가방 20칸. 8칸이던 저장은 가방 앞에 빈 칸 2개를 한 번만 끼운다
+{
+  const keep = { inv: P.inv.map((s) => ({ ...s })), hand: P.hand, dew: G.pdew };
+  assert.deepEqual([HOTBAR_SLOTS, BAG_FIRST, BAG_SLOTS], [10, 10, 20]);
+  assert.deepEqual([0, 8, 9].map(slotKey), ['1', '9', '0'], '10번 칸은 0으로 적는다');
+  assert.deepEqual(['1', '9', '0', 'e', 'F1'].map(slotOfKey), [0, 8, 9, -1, -1], '0 키는 10번 칸을 고른다');
+
+  P.inv = padHotbar(startingInventory());
+  addItem(P.inv, 'bread', 2);
+  assert.equal(P.inv[10].id, 'bread', '새 물건은 가방 첫 칸으로');
+  assert.equal(moveSlot(P.inv, BAG_FIRST, 9), true);
+  assert.equal(P.inv[9].id, 'bread', '10번 칸에 놓을 수 있다');
+  assert.equal(moveSlot(P.inv, 9, BAG_FIRST), true, '다시 가방으로 뺄 수 있다');
+  G.pdew = 1;
+  assert.equal(putRelicInSlot(P.inv, 'dew', 9), true);
+  P.hand = 9;
+  assert.equal(heldRelic(), 'dew', '10번 칸의 유물도 손에 든다');
+
+  // 가방이 차도 손 칸에 빈칸이 있으면 받고, 30칸이 다 차면 받지 않는다
+  P.inv = padHotbar([]);
+  const kinds = Object.keys(ITEM_NAMES).filter((id) => id !== 'bread');
+  for (const id of kinds.slice(0, 29)) assert.equal(addItem(P.inv, id, 1), true);
+  assert.deepEqual([bagUsed(P.inv), hasRoom(P.inv, 'bread')], [20, true]);
+  addItem(P.inv, kinds[29], 1);
+  assert.equal(hasRoom(P.inv, 'bread'), false);
+
+  // 판 2 저장 (8칸, 7번 칸에 유물, 가방에 둘)
+  saveGame();
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  raw.P.inv = [...startingInventory(), { id: 'relic:dew', n: 0 }, { id: '', n: 0 }, { id: 'bread', n: 3 }, { id: 'stone', n: 2 }];
+  raw.P.invLayout = 2;
+  raw.P.hand = 6;
+  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  for (let k = 0; k < 2; k++) {
+    loadGame();
+    assert.deepEqual(P.inv.slice(BAG_FIRST).map((s) => `${s.id}${s.n}`), ['bread3', 'stone2'], '가방 물건은 순서 그대로');
+    assert.deepEqual([heldRelic(), P.inv[7].id, P.inv[8].id, P.inv[9].id], ['dew', '', '', ''], '유물은 7번 칸 그대로, 새 칸은 빈다');
+    saveGame(); // 다시 저장하고 불러와도 밀리지 않는다
+  }
+  P.inv = keep.inv;
+  P.hand = keep.hand;
+  G.pdew = keep.dew;
+  saveGame();
+}
+
+// 돌 광맥·광맥 3일·곡괭이 단계·석탄 사기·[도구 강화] (tools-hotbar-ore-request.md 5·6장)
+{
+  const keep = {
+    inv: P.inv.map((s) => ({ ...s })), hand: P.hand, x: P.x, y: P.y, facing: P.facing, tier: P.toolTier, up: P.toolUpgrade,
+    money: G.money, mins: G.mins, stamina: P.stamina, depleted: { ...G.depleted },
+  };
+  G.depleted = {};
+  P.toolUpgrade = undefined;
+
+  // 지도: 성 밖 네 지대에 여섯 곳씩, 광산 안에는 없다. 곁에 설 자리가 있어야 캔다
+  const stones = ORE_NODES.filter((o) => o.ore === 'stone');
+  assert.equal(stones.length, 24);
+  assert.ok(stones.every((o) => !inMine(o.x, o.y, 2)), '동쪽 광산 안에는 돌 광맥이 없다');
+  assert.ok(stones.every((o) => !pass(o.x, o.y) && D8.some(([dx, dy]) => pass(o.x + dx, o.y + dy))), '돌 광맥은 칸을 막고 곁에 설 수 있다');
+  assert.equal(new Set(ORE_NODES.map((o) => I(o.x, o.y))).size, ORE_NODES.length, '광맥끼리 겹치지 않는다');
+  const picked = new Set([...HERB_NODES, ...FLOWER_NODES, ...FIBER_NODES, ...GRASS_NODES].map((h) => I(h.x, h.y)));
+  assert.ok(stones.every((o) => !picked.has(I(o.x, o.y))), '약초·꽃·섬유 자리를 덮지 않는다');
+
+  /** 이 광석 광맥 곁에 곡괭이를 들고 선다 */
+  const standAt = (ore: string) => {
+    for (const o of ORE_NODES.filter((q) => q.ore === ore)) {
+      const at = [[0, 1], [-1, 0], [1, 0], [0, -1]].find(([dx, dy]) => pass(o.x + dx, o.y + dy));
+      if (!at) continue;
+      [P.x, P.y, P.facing] = [o.x + at[0], o.y + at[1], [-at[0], -at[1]]];
+      P.inv = padHotbar([{ id: 'pickaxe', n: 1 }]);
+      P.hand = 0;
+      P.stamina = 100;
+      G.depleted = {}; // 앞 단계에서 이어 친 횟수로 다 캐졌어도 새 광맥처럼
+      return I(o.x, o.y);
+    }
+    throw new Error(`${ore} 광맥 곁에 설 자리가 없다`);
+  };
+  const tierAt = (pickaxe: 0 | 1 | 2 | 3) => { P.toolTier = { axe: 0, pickaxe, hoe: 0 }; };
+
+  // 쇠 곡괭이로 돌·구리·철, 구리 곡괭이부터 석탄·주석. 못 캐면 기력이 그대로이고 버튼도 없다
+  for (const tier of [0, 1, 2, 3] as const) for (const ore of ['stone', 'copper', 'iron', 'coal', 'tin']) {
+    tierAt(tier);
+    const cell = standAt(ore);
+    const can = tier >= 1 || (ore !== 'coal' && ore !== 'tin');
+    const dry = applyGather(P, cell, true);
+    assert.deepEqual([dry.status, P.stamina], [can ? 'done' : 'failed', 100], `${tier}단계 곡괭이와 ${ore} (확인만)`);
+    assert.equal(gatherLabelAhead(P), can ? '광석 캐기' : '');
+    const real = applyGather(P, cell);
+    assert.equal(real.status, can ? 'done' : 'failed', `${tier}단계 곡괭이와 ${ore}`);
+    if (!can) {
+      assert.equal(P.stamina, 100, '못 캐는 광맥에는 기력을 쓰지 않는다');
+      assert.ok(real.message.startsWith('[임시]') && real.message.includes('구리 곡괭이'), '어느 곡괭이가 필요한지 말한다');
+    }
+  }
+  assert.deepEqual([newlyMined(0, 1), newlyMined(1, 3), newlyMined(0, 3)], [['석탄 광맥', '주석 광맥'], [], ['석탄 광맥', '주석 광맥']]);
+
+  // 돌 8~12개. 같은 칸·같은 날이면 같은 수. 사흘째에 다시 드러난다
+  tierAt(3);
+  const vein = standAt('stone');
+  for (let k = 0; k < 10 && !isDepleted(vein); k++) applyGather(P, vein);
+  const got = countItem(P.inv, 'stone');
+  assert.ok(got >= 8 && got <= 12 && got === gatherCount('stone', vein), `돌 ${got}개`);
+  const counts = new Set(stones.flatMap((o) => [0, 1, 2, 3].map((d) => gatherCount('stone', I(o.x, o.y), d))));
+  assert.deepEqual([Math.min(...counts), Math.max(...counts)], [8, 12]);
+  for (const ore of ['stone', 'copper', 'iron', 'coal', 'tin'] as const) assert.equal(GATHER_INFO[ore].regrow, 3);
+  G.mins += 2 * 1440;
+  regrowGathered();
+  assert.equal(isDepleted(vein), true, '이틀 뒤에는 아직 빈 바위');
+  G.mins += 1440;
+  regrowGathered();
+  assert.equal(isDepleted(vein), false, '사흘 뒤에는 다시 캔다');
+  assert.ok(clusterNodes([{ type: 'oreNode', name: 'stone', x: 0, y: 0 }, { type: 'oreNode', name: 'iron', x: 8, y: 0 }]).length === 2, '지도에서 돌 광맥은 철과 따로 묶인다');
+  assert.ok(yieldLine([{ type: 'oreNode', name: 'stone', x: 0, y: 0 }], { x: 0, y: 0, width: 8, height: 8 }).includes('돌 광맥'));
+  assert.ok(LEGEND_ROWS.some(([, t]) => t.startsWith('돌 광맥')), '범례에 돌 광맥이 있다');
+
+  // 석탄 사기: 값은 대장장이 집으로, 석탄은 대장간 곳간에서. 되팔아도 남지 않는다
+  const smith = G.npcs.find((n) => n.job === '대장장이' && !n.dead)!;
+  const home = smith.home;
+  const keepHome = { money: home.money, goods: { ...home.goods }, earned: home.dailyEarned };
+  P.inv = padHotbar([]);
+  home.goods = { ...home.goods, oreCoal: 6 };
+  G.money = 37;
+  const before = home.money;
+  assert.equal(buySmithCoal(P, smith, 5).ok, true);
+  assert.deepEqual([G.money, home.money - before, countItem(P.inv, 'oreCoal'), home.goods.oreCoal], [7, 30, 5, 1]);
+  assert.equal(buySmithCoal(P, smith, 5).ok, false, '곳간에 모자라면 못 산다');
+  home.goods.oreCoal = 50;
+  assert.equal(buySmithCoal(P, smith, 5).ok, false, '돈이 모자라면 못 산다');
+  G.money = 1000;
+  P.inv = Object.keys(ITEM_NAMES).filter((id) => id !== 'oreCoal').slice(0, HOTBAR_SLOTS + BAG_SLOTS).map((id) => ({ id, n: 1 }));
+  assert.equal(buySmithCoal(P, smith, 1).ok, false, '가방이 차면 못 산다');
+  assert.deepEqual([G.money, home.goods.oreCoal, home.money - before], [1000, 50, 30], '못 사면 아무것도 바뀌지 않는다');
+  assert.ok(COAL_PRICE >= ORE_PRICES.oreCoal * 2, '급구일 때 되팔아도 이익이 없다');
+
+  // 구리 주괴 5개·200닢 → 구리, 철 주괴 5개·700닢 → 철. 하나라도 모자라면 까닭을 말하고 막는다
+  assert.deepEqual([nextTier(0), nextTier(1), nextTier(2), nextTier(3)], [1, 3, 3, null], '청동은 건너뛰고, 옛 청동 연장은 철로 간다');
+  const startWith = (money: number, items: Record<string, number>) => {
+    P.inv = padHotbar([{ id: 'pickaxe', n: 1 }, { id: 'axe', n: 1 }, ...Object.entries(items).map(([id, n]) => ({ id, n }))]);
+    G.money = money;
+    P.toolUpgrade = undefined;
+  };
+  tierAt(0);
+  startWith(200, { ingotCopper: 4 });
+  assert.ok(upgradeBlockReason(P, 'pickaxe', 1)!.includes('1개'));
+  startWith(199, { ingotCopper: 5 });
+  assert.ok(upgradeBlockReason(P, 'pickaxe', 1)!.includes('200닢'));
+  startWith(200, { ingotCopper: 5 });
+  const m0 = home.money;
+  assert.equal(orderUpgrade(P, smith, 'pickaxe', 1, 10).ok, true);
+  assert.deepEqual([G.money, countItem(P.inv, 'ingotCopper'), home.money - m0], [0, 0, 200]);
+  assert.ok(upgradeBlockReason(P, 'axe', 1)!.includes('맡겨'), '하나를 맡긴 동안 다른 것은 못 맡긴다');
+  assert.equal(collectUpgrade(P, 11).ok, true);
+  assert.equal(tieredName(P, 'pickaxe'), '구리 곡괭이');
+  startWith(700, { ingotCopper: 5, ingotBronze: 5 });
+  assert.ok(upgradeBlockReason(P, 'pickaxe', 3)!.includes('철 주괴'), '철 도구에는 철 주괴만 쓴다');
+  startWith(700, { ingotIron: 5 });
+  assert.equal(orderUpgrade(P, smith, 'pickaxe', 3, 12).ok, true);
+  assert.deepEqual([collectUpgrade(P, 13).ok, tieredName(P, 'pickaxe'), G.money], [true, '철 곡괭이', 0]);
+  // 옛 저장의 청동 연장과, 청동으로 맡겨 둔 것은 그대로 쓰고 다음은 철
+  P.toolTier = { axe: 2, pickaxe: 3, hoe: 0 };
+  P.toolUpgrade = { tool: 'hoe', tier: 2, readyDay: 5 };
+  saveGame();
+  loadGame();
+  assert.deepEqual([tieredName(P, 'axe'), collectUpgrade(P, 5).ok, tieredName(P, 'hoe')], ['청동 도끼', true, '청동 괭이']);
+  startWith(700, { ingotIron: 5 });
+  assert.equal(upgradeBlockReason(P, 'axe', 3), null);
+
+  // 대화: [도구 강화]·[석탄을 산다]는 늘 보인다. 맡긴 것이 있으면 받는 줄, 올릴 것이 없으면 까닭이 나온다
+  const sm = G.npcs.find((n) => n.job === '대장장이' && !n.dead)!;
+  /** 지금 창에서 이 줄을 누른다. 줄이 많으면 넉 줄씩 넘긴다 */
+  const press = (label: string) => {
+    const labels = frontChoiceLabels();
+    const at = labels.findIndex((l) => l.startsWith(label));
+    assert.ok(at >= 0, `'${label}' 줄이 있어야 함: ${labels.join(' | ')}`);
+    for (let k = 0; k < 4; k++) dialogKey('Escape');
+    const page = labels.length > 5 ? Math.floor(at / 4) : 0;
+    for (let k = 0; k < page; k++) dialogKey('5');
+    dialogKey(String(at - page * 4 + 1));
+  };
+  sm.met = true;
+  sm.key = 'work';
+  /** 첫 대화에서 이 줄을 눌러 나온 다음 줄들 */
+  const under = (label: string) => {
+    if (dialogOpen()) press('그만둔다');
+    [sm.x, sm.y] = outsideOf(sm.home);
+    [P.x, P.y] = [sm.x, sm.y];
+    G.sel = sm;
+    talk();
+    press(label);
+    return frontChoiceLabels();
+  };
+  tierAt(0);
+  startWith(200, { ingotCopper: 5 });
+  const rows = under('도구 강화');
+  assert.deepEqual(rows, ['도끼 → 구리 도끼 (구리 주괴 5개 · 200닢)', '쇠 곡괭이 → 구리 곡괭이 (구리 주괴 5개 · 200닢)', '그만둔다']);
+  assert.ok(frontText().includes('석탄 광맥·주석 광맥'), '곡괭이를 올리면 무엇을 더 캐는지 말한다');
+  // 못 맡기는 줄을 누르면 까닭을 말하고 돌아온다. 맡길 수 있으면 바로 맡긴다
+  G.money = 199;
+  under('도구 강화');
+  press('쇠 곡괭이');
+  assert.ok(frontText().includes('200닢') && !P.toolUpgrade, frontText());
+  press('돌아간다');
+  G.money = 200;
+  under('도구 강화');
+  press('쇠 곡괭이');
+  assert.equal((P.toolUpgrade as { tool: string } | undefined)?.tool, 'pickaxe');
+  for (let k = 0; k < 6 && dialogOpen(); k++) dialogKey('Enter');
+  startWith(200, {});
+  P.toolUpgrade = { tool: 'axe', tier: 1, readyDay: dayOf() + 1 };
+  assert.deepEqual(under('도구 강화'), ['맡긴 도끼는 내일 아침부터 받는다', '그만둔다']);
+  P.toolUpgrade = undefined;
+  P.toolTier = { axe: 3, pickaxe: 3, hoe: 3 };
+  assert.deepEqual(under('도구 강화'), ['그만둔다'], '올릴 것이 없어도 버튼은 보인다');
+  assert.deepEqual(under('석탄을 산다 (하나 6닢)'), ['석탄 1개를 산다 (6닢)', '석탄 5개를 산다 (30닢)', '그만둔다']);
+  press('그만둔다');
+  assert.equal(dialogOpen(), false);
+  G.sel = null;
+
+  const h2 = sm.home;
+  h2.money = keepHome.money;
+  h2.goods = keepHome.goods;
+  h2.dailyEarned = keepHome.earned;
+  P.inv = keep.inv;
+  [P.hand, P.x, P.y, P.facing, P.toolTier, P.toolUpgrade] = [keep.hand, keep.x, keep.y, keep.facing, keep.tier, keep.up];
+  [G.money, G.mins, P.stamina, G.depleted] = [keep.money, keep.mins, keep.stamina, keep.depleted];
+  saveGame();
 }
 
 console.log('TEST SUITE PASSED:', {
@@ -16436,86 +16861,6 @@ console.log('TEST SUITE PASSED:', {
   localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawSave));
   loadGame();
   assert.equal(P.debt, undefined, '옛 저장(debt 없음)을 불러오면 빚 없이 정상 복원된다');
-}
-
-// ───────── 잡화점 계산대 장부: 도끼(15닢)·곡괭이(20닢) 판매 ─────────
-{
-  const keeper = G.npcs.find((n) => n.job.startsWith('잡화점') && !n.dead) ?? G.npcs[0];
-  const carp = G.npcs.find((n) => n.job.startsWith('목수') && !n.dead)!;
-  const saved = {
-    money: G.money,
-    inv: P.inv.map((s) => ({ ...s })),
-    storeMoney: generalStore.money,
-    storeEarned: generalStore.dailyEarned,
-    upgrade: P.toolUpgrade ? { ...P.toolUpgrade } : undefined,
-  };
-  try {
-    P.inv = P.inv.filter((s) => s.id !== 'axe' && s.id !== 'pickaxe');
-    P.toolUpgrade = undefined;
-    G.money = 100;
-
-    // 1) 잡화점 사기 탭에는 도끼(15)·곡괭이(20)가 있고, 행상인 도매 목록에는 없다
-    openWholesaleStore(keeper, '도매');
-    const wholesaleKeys = storeSnapshot().entries.map((e) => e.key);
-    assert.ok(!wholesaleKeys.includes('tool:axe') && !wholesaleKeys.includes('tool:pickaxe'), '행상인 도매 장부에는 도끼·곡괭이가 없어야 함');
-    closeStore();
-
-    openStore(keeper, '어서 와');
-    let snap = storeSnapshot();
-    const axeEntry = snap.entries.find((e) => e.key === 'tool:axe');
-    const pickEntry = snap.entries.find((e) => e.key === 'tool:pickaxe');
-    assert.ok(axeEntry && pickEntry, '잡화점 사기 탭에 도끼·곡괭이가 있어야 함');
-    assert.equal(axeEntry!.price, TOOL_COST.axe, '잡화점 도끼 값 15닢');
-    assert.equal(pickEntry!.price, TOOL_COST.pickaxe, '잡화점 곡괭이 값 20닢');
-    assert.equal(axeEntry!.maxQty, 1, '돈이 넉넉하고 없으면 도끼를 살 수 있음');
-
-    // 2) 잡화점에서 도끼 구매: G.money -15, generalStore.money +15, 가방에 도끼 1개, 목수 돈 불변
-    const storeBefore = generalStore.money;
-    const carpBefore = carp.home.money;
-    const buyRes = axeEntry!.onTrade(1);
-    assert.equal(buyRes.ok, true, '잡화점에서 도끼를 살 수 있어야 함');
-    assert.equal(G.money, 100 - TOOL_COST.axe, '도끼 값 15닢 차감');
-    assert.equal(generalStore.money, storeBefore + TOOL_COST.axe, '잡화점 금고로 15닢 입금');
-    assert.equal(countItem(P.inv, 'axe'), 1, '가방에 도끼 1개 추가');
-    assert.equal(carp.home.money, carpBefore, '목수네 돈은 그대로');
-
-    // 3) 이미 도끼가 있으면 칸이 막히고(maxQty 0, disabledReason 있음), onTrade를 불러도 돈이 줄지 않는다
-    openStore(keeper, '어서 와');
-    snap = storeSnapshot();
-    const axeOwned = snap.entries.find((e) => e.key === 'tool:axe')!;
-    assert.equal(axeOwned.maxQty, 0, '이미 도끼가 있으면 maxQty 0');
-    assert.ok(axeOwned.disabledReason && axeOwned.disabledReason.includes('이미 있다'), '이미 있다는 사유 표시');
-    const moneyAfterBuy = G.money;
-    assert.equal(axeOwned.onTrade(1).ok, false, '이미 가진 도끼는 다시 살 수 없음');
-    assert.equal(G.money, moneyAfterBuy, '실패 시 돈이 줄지 않음');
-
-    // 4) 곡괭이를 대장장이에게 맡겨 둔 상태면 잡화점에서도 못 산다
-    P.toolUpgrade = { tool: 'pickaxe', tier: 1, readyDay: dayOf() + 1 };
-    openStore(keeper, '어서 와');
-    snap = storeSnapshot();
-    const pickUpgrading = snap.entries.find((e) => e.key === 'tool:pickaxe')!;
-    assert.equal(pickUpgrading.maxQty, 0, '맡겨 둔 곡괭이는 maxQty 0');
-    assert.ok(pickUpgrading.disabledReason && pickUpgrading.disabledReason.includes('맡겨'), '맡겨 두었다는 사유 표시');
-    assert.equal(pickUpgrading.onTrade(1).ok, false, '맡겨 둔 곡괭이는 살 수 없음');
-    P.toolUpgrade = undefined;
-
-    // 5) 돈이 모자라면 못 산다
-    G.money = TOOL_COST.pickaxe - 1;
-    openStore(keeper, '어서 와');
-    snap = storeSnapshot();
-    const pickPoor = snap.entries.find((e) => e.key === 'tool:pickaxe')!;
-    assert.equal(pickPoor.maxQty, 0, '돈이 모자라면 maxQty 0');
-    assert.ok(pickPoor.disabledReason && pickPoor.disabledReason.includes('돈이 모자란다'), '돈 부족 사유 표시');
-    assert.equal(pickPoor.onTrade(1).ok, false, '돈이 모자라면 구매 실패');
-    assert.equal(G.money, TOOL_COST.pickaxe - 1, '구매 실패 시 돈 불변');
-  } finally {
-    closeStore();
-    G.money = saved.money;
-    P.inv = saved.inv;
-    generalStore.money = saved.storeMoney;
-    generalStore.dailyEarned = saved.storeEarned;
-    P.toolUpgrade = saved.upgrade;
-  }
 }
 
 // ───────── 남서 가을빛 구릉 출현표 & 곰 영역(굴·경고·추격·귀환) ─────────

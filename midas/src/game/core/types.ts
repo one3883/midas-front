@@ -551,7 +551,7 @@ export interface Player {
   squatLog: number;
   inv: { id: string; n: number }[];
   hand: number; // 손에 든 칸: 아이템 줄 0~7 (inv[0..7]. 물건이나 끼운 유물 표시, player/inventory.ts)
-  bar?: (string | null)[]; // 옛 저장만: 아이템 줄이 8칸이 되기 전 따로 둔 유물 칸 4개. 불러올 때 아이템 줄 5~8칸으로 옮기고 지운다 (save.ts)
+  bar?: (string | null)[]; // 옛 저장만: 도구 4칸이던 때 따로 둔 유물 칸 4개. 불러올 때 아이템 줄 5~8칸으로 옮기고 지운다 (save.ts)
   invLayout?: number; // 소지품 배치 판 (player/inventory.ts INV_LAYOUT). 없으면 도구 4칸 + 가방인 옛 배치
   // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
   // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
@@ -593,7 +593,7 @@ export interface Player {
   skyFrom?: Pos | null;
   fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
-  toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
+  toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동(옛 저장에만)·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
   toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
   gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
@@ -605,6 +605,7 @@ export interface Player {
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   cropGoal?: number; // 6장 첫 목표 '작물 4개 기르기'에서 지금까지 거둔 작물 수 (prologue/cropGoal.ts). 없으면 목표 없음
   creator?: true; // 제작자 모드로 시작한 판 (player/creatorMode.ts)
+  startTools?: true; // 도끼·곡괭이를 처음부터 가지는 판. 없는 옛 저장은 불러올 때 한 번 챙겨 준다 (save.ts giveStartTools)
   firstSteps?: number; // 작물 목표 다음 '첫걸음 목표 사다리'의 지금 단계 번호 (prologue/firstSteps.ts). 없으면 아직 열리지 않음
   /** 진 빚 (의족 값 등, player/debt.ts). 옛 저장에는 없다 */
   debt?: { to: number; amount: number; reason?: string };

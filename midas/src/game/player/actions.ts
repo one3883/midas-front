@@ -73,13 +73,13 @@ import { type Delivery, carriedDowned, doctorOnDuty, dropCarriedDowned, inClinic
 import { PLAYER_DOWNED_FEE } from '../village/tradeEconomy';
 import { DOWNED_DAYS, INJURY_FEE, canSponsorInjury, canSponsorWarmth, sponsorWarmth, treatInjury } from '../village/economy';
 import { BAG_FIRST, BAG_FULL_MSG, countItem, hasRoom, ITEM_NAMES } from './inventory';
-import { artisanShortages, buyAxe, buyTool, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
-import { AXE_COST, CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, TOOL_COST } from '../rules/gathering';
+import { COAL_PRICE, artisanShortages, buySmithCoal, hasAny, hearArtisanShortages, sellGathered, sellableOne, shortageSaleTag, withShortageLine } from './gathering';
+import { CARPENTER_BUYS, HERB_PRICES, SMITH_BUYS, TAILOR_BUYS, newlyMined } from '../rules/gathering';
 import { P, facingUnit, pMonster } from './player';
 import { cancelFishing, fishingActive } from './fishingMini';
 import { inLake, noteWaterEdge } from '../units/lakeLife';
 import { nearAnyStorage, openAnyStorageMenu } from './storageMenu';
-import { TIER_TOOLS, TOOL_TIERS, UPGRADE_INGOTS, UPGRADE_OVERNIGHT, collectUpgrade, orderUpgrade, tieredName, toolTier, upgradeBlockReason, upgradeReady, type ToolTier } from '../rules/tools';
+import { TIER_TOOLS, TOOL_TIERS, UPGRADE_INGOTS, UPGRADE_OVERNIGHT, collectUpgrade, nextTier, orderUpgrade, tieredName, toolTier, upgradeBlockReason, upgradeReady } from '../rules/tools';
 import { openMachineMenu, openPlacedChestMenu, placedChestAt, placedMachineAt } from './placeables';
 import { canLearn, ingredientText, learnRecipe, learnableFrom, recipesTaughtBy } from '../rules/recipes';
 import { LOCKPICK_PRICE, buyLock, buyLockpick } from '../village/storage';
@@ -369,12 +369,16 @@ export function openAnimalMenu(a: FarmAnimal) {
   );
 }
 
-/** 장인 대화의 '제작법을 배운다' 선택지. 이 사람이 가르치는 제작법이 표(rules/recipes.ts)에 하나도 없으면 선택지가 없다 */
-/** 대장장이: 주괴 다섯 개와 수수료로 연장을 한 단계 벼린다. 맡긴 연장이 있으면 받는 줄만 (rules/tools.ts) */
-function upgradeOptions(n: Npc): ChoiceOption[] {
+/**
+ * 대장장이 [도구 강화]: 주괴 다섯 개와 수수료로 연장을 한 단계 벼린다 (rules/tools.ts).
+ * 버튼은 늘 보인다. 맡긴 연장이 있으면 받는 줄만 나오고, 올릴 것이 없으면 까닭을 말한다.
+ * 줄이 길면 화면에서 잘리므로, 못 맡기는 줄도 누를 수 있게 두고 누르면 까닭을 창에 말한다
+ */
+function openUpgradeMenu(n: Npc) {
+  const quit = { label: '그만둔다', fn: () => {} };
   if (P.toolUpgrade) {
     const ready = upgradeReady(P);
-    return [{
+    choose(ready ? '[임시] 맡긴 연장이 다 되었다.' : '[임시] 맡긴 연장을 아직 벼리는 중이다.', [{
       label: ready ? `맡긴 ${ITEM_NAMES[P.toolUpgrade.tool]}를 받는다` : `맡긴 ${ITEM_NAMES[P.toolUpgrade.tool]}는 내일 아침부터 받는다`,
       disabled: !ready,
       fn: () => {
@@ -382,11 +386,57 @@ function upgradeOptions(n: Npc): ChoiceOption[] {
         if (res.ok) say(n, '“날 무게가 달라졌을 거야. 휘둘러 보면 알아.”');
         log(res.msg);
       },
-    }];
+    }, quit], n);
+    return;
   }
-  const tools = TIER_TOOLS.filter((t) => countItem(P.inv, t) > 0 && toolTier(P, t) < 3);
-  if (!tools.length) return [];
-  return [{ label: `연장을 벼린다 (주괴 ${UPGRADE_INGOTS}개 + 수수료)`, fn: () => openUpgradeMenu(n) }];
+  const rows = TIER_TOOLS.flatMap((t): ChoiceOption[] => {
+    const next = nextTier(toolTier(P, t));
+    if (next === null || countItem(P.inv, t) < 1) return [];
+    const spec = TOOL_TIERS[next];
+    const why = upgradeBlockReason(P, t, next);
+    return [{
+      label: `${tieredName(P, t)} → ${spec.name} ${ITEM_NAMES[t]} (${ITEM_NAMES[spec.ingot!]} ${UPGRADE_INGOTS}개 · ${spec.fee}닢)`,
+      fn: () => {
+        if (why) {
+          choose(why, [{ label: '돌아간다', fn: () => openUpgradeMenu(n) }], n);
+          return;
+        }
+        const res = orderUpgrade(P, n, t, next);
+        if (res.ok) say(n, UPGRADE_OVERNIGHT ? '“두고 가. 내일 아침이면 날이 서 있을 거야.”' : '“자, 날 세웠다.”');
+        log(res.msg);
+      },
+    }];
+  });
+  // 곡괭이를 올리면 무엇을 더 캘 수 있는지
+  const pickNext = countItem(P.inv, 'pickaxe') > 0 ? nextTier(toolTier(P, 'pickaxe')) : null;
+  const mined = pickNext === null ? [] : newlyMined(toolTier(P, 'pickaxe'), pickNext);
+  const minedLine = mined.length ? ` [임시] ${TOOL_TIERS[pickNext!].name} 곡괭이로는 ${mined.join('·')}도 캔다.` : '';
+  choose(
+    rows.length ? `“어느 걸 벼려 줄까? 주괴 ${UPGRADE_INGOTS}개에 수수료는 따로야. 한 단계씩만 올린다.”${minedLine}` : '[임시] 지금 가진 연장 가운데 더 벼릴 것이 없다.',
+    [...rows, quit],
+    n,
+  );
+}
+
+/** 대장장이에게 석탄을 산다: 하나 또는 다섯 (player/gathering.ts buySmithCoal) */
+function openCoalMenu(n: Npc) {
+  const stock = n.home.goods?.oreCoal ?? 0;
+  choose(
+    `[임시] 대장간에 남은 석탄: ${stock}개`,
+    [
+      ...[1, 5].map((k) => ({
+        label: `석탄 ${k}개를 산다 (${COAL_PRICE * k}닢)`,
+        disabled: stock < k || G.money < COAL_PRICE * k,
+        fn: () => {
+          const res = buySmithCoal(P, n, k);
+          log(res.msg);
+          if (res.ok) openCoalMenu(n); // 이어서 더 살 수 있게
+        },
+      })),
+      { label: '그만둔다', fn: () => {} },
+    ],
+    n,
+  );
 }
 
 /** 대장장이에게 광석·석탄·주괴를 품목마다 따로 판다. 한꺼번에 팔면 강화에 모아 둔 주괴나 녹이기에 쓸 석탄까지 넘어가서다 */
@@ -412,32 +462,7 @@ function openSmithSell(n: Npc) {
   );
 }
 
-function openUpgradeMenu(n: Npc) {
-  const tools = TIER_TOOLS.filter((t) => countItem(P.inv, t) > 0 && toolTier(P, t) < 3);
-  choose(
-    `“어느 걸 벼려 줄까? 주괴 ${UPGRADE_INGOTS}개에 수수료는 따로야. 한 단계씩만 올린다.”`,
-    [
-      ...tools.map((t) => {
-        const next = (toolTier(P, t) + 1) as ToolTier;
-        const spec = TOOL_TIERS[next];
-        const why = upgradeBlockReason(P, t, next);
-        const head = `${tieredName(P, t)} → ${spec.name} ${ITEM_NAMES[t]} (${ITEM_NAMES[spec.ingot!]} ${UPGRADE_INGOTS}개 · ${spec.fee}닢)`;
-        return {
-          label: why ? `${head}: ${why}` : head,
-          disabled: !!why,
-          fn: () => {
-            const res = orderUpgrade(P, n, t, next);
-            if (res.ok) say(n, UPGRADE_OVERNIGHT ? '“두고 가. 내일 아침이면 날이 서 있을 거야.”' : '“자, 날 세웠다.”');
-            log(res.msg);
-          },
-        };
-      }),
-      { label: '그만둔다', fn: () => {} },
-    ],
-    n,
-  );
-}
-
+/** 장인 대화의 '제작법을 배운다' 선택지. 이 사람이 가르치는 제작법이 표(rules/recipes.ts)에 하나도 없으면 선택지가 없다 */
 function recipeOptions(n: Npc): ChoiceOption[] {
   if (!recipesTaughtBy(n.job).length) return [];
   return [{ label: '제작법을 배운다', fn: () => openRecipeLessons(n) }];
@@ -894,18 +919,6 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
       ),
       [
         ...(openHomeWorks().length ? [{ label: '집을 손본다', fn: () => openHomeWorkMenu(n) }] : []),
-        ...(countItem(P.inv, 'axe') > 0 || P.toolUpgrade?.tool === 'axe'
-          ? []
-          : [
-              {
-                label: `도끼를 산다 (${AXE_COST}닢)`,
-                fn: () => {
-                  const res = buyAxe(P, n);
-                  if (res.ok) say(n, '“날은 세워 뒀어. 성 밖 나무는 아무나 베도 되지만, 밖은 위험하니 조심해.”');
-                  log(res.msg);
-                },
-              },
-            ]),
         ...(hasAny(P, CARPENTER_BUYS)
           ? [
               {
@@ -978,15 +991,11 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     const l = talkLine(n) ?? (n.job === '대장장이' ? '자물쇠나 따개, 쓸 만한 도구가 필요해?' : '가죽이나 양털이 있으면 가져와.');
     choose(withShortageLine(`“${l}”`, n), [
       { label: n.job === '대장장이' ? '대장간 거래 장부 열기 (자물쇠 · 납품)' : '직물점 거래 장부 열기 (재료 납품)', fn: () => openArtisanStore(n) },
-      // 대장장이: 곡괭이를 팔고, 외곽에서 캐 온 광석을 사 준다 (player/gathering.ts)
-      ...(n.job === '대장장이' && countItem(P.inv, 'pickaxe') === 0 && P.toolUpgrade?.tool !== 'pickaxe'
+      // 대장장이: 어느 지역에서 무슨 광석이 나는지 알려 준다. 캐 온 광석은 사 준다 (player/gathering.ts)
+      ...(n.job === '대장장이'
         ? [{
-            label: `곡괭이를 산다 (${TOOL_COST.pickaxe}닢)`,
-            fn: () => {
-              const res = buyTool(P, n, 'pickaxe');
-              if (res.ok) say(n, '“성 밖 바위마다 나는 게 달라. 바이킹 쪽은 철, 요정 호수 쪽은 주석, 서쪽 구릉은 구리, 동쪽 숲은 석탄이지.”');
-              log(res.msg);
-            },
+            label: '[임시] 광맥 얘기를 듣는다',
+            fn: () => say(n, '“성 밖 바위마다 나는 게 달라. 바이킹 쪽은 철, 요정 호수 쪽은 주석, 서쪽 구릉은 구리, 동쪽 숲은 석탄이지.” [임시] 석탄과 주석은 구리 곡괭이부터 캘 수 있고, 돌 광맥은 네 곳 어디에나 있다고 한다.'),
           }]
         : []),
       // 재봉사: 외곽에서 뜯어 온 섬유 식물을 실감으로 사 준다 (player/gathering.ts)
@@ -1006,7 +1015,12 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
             fn: () => openSmithSell(n),
           }]
         : []),
-      ...(n.job === '대장장이' ? upgradeOptions(n) : []),
+      ...(n.job === '대장장이'
+        ? [
+            { label: `석탄을 산다 (하나 ${COAL_PRICE}닢)`, fn: () => openCoalMenu(n) },
+            { label: '도구 강화', fn: () => openUpgradeMenu(n) },
+          ]
+        : []),
       ...recipeOptions(n),
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),

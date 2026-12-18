@@ -22,7 +22,7 @@ import { farmTarget, ownFarmCell } from '../rules/farming';
 import { carriedCorpseMenu, corpseAction, corpseAt, corpseMenu, nearCrematorium } from '../map/corpses';
 import { LAKE, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { heldRelic, fireHeldRelic } from '../player/relics';
-import { HOTBAR_SLOTS, heldItemId } from '../player/inventory';
+import { heldItemId, slotOfKey } from '../player/inventory';
 import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
 import { P, pMonster } from '../player/player';
@@ -45,6 +45,7 @@ import { drag, endDrag, hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, openBag, openCraft, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
+import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
 import { devViewEnabled, openDevView } from './devView';
 import { unlockSfx } from './sfx';
@@ -554,6 +555,10 @@ export function setupInput(scene: Phaser.Scene) {
         if (recordKey(k)) e.preventDefault();
         return;
       }
+      if (furnaceOpen()) {
+        if (furnaceKey(k)) e.preventDefault();
+        return;
+      }
       if (k === 'Escape' || k === 'm' || k === 'i' || k === 'c') closePanel();
       return;
     }
@@ -576,9 +581,9 @@ export function setupInput(scene: Phaser.Scene) {
       }
       if (KEYS[k]) cancelFishing(true);
     }
-    // 아이템 줄 1~8칸 (빈 칸도 고를 수 있다: 맨손)
-    if (!CB && !G.dead && !P.gone && /^[1-8]$/.test(k) && Number(k) <= HOTBAR_SLOTS) {
-      P.hand = Number(k) - 1;
+    // 아이템 줄 10칸: 1~9, 0은 10번 칸 (빈 칸도 고를 수 있다: 맨손)
+    if (!CB && !G.dead && !P.gone && slotOfKey(k) >= 0) {
+      P.hand = slotOfKey(k);
     } else if (KEYS[k]) {
       e.preventDefault();
       stopWalk();

@@ -170,6 +170,7 @@ export function startChapter6() {
   G.weather = pickWeather(dayOf(), eventRandom());
 
   for (const slot of startingInventory()) {
+    if (P.toolUpgrade?.tool === slot.id) continue; // 대장장이에게 맡긴 연장은 가진 것이다
     const cur = countItem(P.inv, slot.id);
     if (cur < slot.n) receive(slot.id, slot.n - cur);
   }
@@ -539,7 +540,7 @@ export function onCh6GatherSold() {
 export function onCh6StoreBought(): boolean {
   if (P.story !== 'ch6' || P.ch6GatherTut !== 'buy') return false;
   P.ch6GatherTut = 'done';
-  say('나레이션', '이렇게 채집해 장인에게 팔고, 번 닢으로 장터와 가게를 오갈 수 있다. 도끼나 곡괭이를 사면 나무와 광석도 캘 수 있다.');
+  say('나레이션', '이렇게 채집해 장인에게 팔고, 번 닢으로 장터와 가게를 오갈 수 있다. 도끼와 곡괭이로는 나무와 광석도 캘 수 있다.');
   return true;
 }
 

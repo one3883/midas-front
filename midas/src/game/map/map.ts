@@ -488,9 +488,9 @@ export const LOGGING_TREES: readonly { x: number; y: number; kind: LogTreeKind }
 
 /**
  * 광맥 (지도의 type oreNode 점, 이름이 광석). 지대마다 한 광석: 바이킹 철, 요정 주석, 남서 구리, 남동 석탄.
- * 그리고 성벽 동남쪽 모서리 옆 동쪽 광산(MINE)에 철·구리가 조금 있다. 칸은 '충돌' 층이 막는다 (rules/gathering.ts)
+ * 돌 광맥(stone)은 네 지대에 여섯 곳씩 흩어져 있다. 그리고 성벽 동남쪽 모서리 옆 동쪽 광산(MINE)에 철·구리가 조금 있다. 칸은 '충돌' 층이 막는다 (rules/gathering.ts)
  */
-export type OreKind = 'coal' | 'tin' | 'iron' | 'copper';
+export type OreKind = 'coal' | 'tin' | 'iron' | 'copper' | 'stone';
 export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] =
   places.filter(p => p.type === 'oreNode').map(p => ({
     x: Math.floor(Number(p.x) / tileSize),
