@@ -1680,14 +1680,23 @@ putB(artBuilding('주인공 집', HUT_IM, { x: 0, y: 0, w: 70, h: 48 }, { tpl: '
 const BARN_LOT = { x: 169, y: 144, w: 7, h: 6 };
 occupy(BARN_LOT.x, BARN_LOT.y, BARN_LOT.w, BARN_LOT.h);
 objects.push({ name: '축사 터', type: 'barnLot', x: BARN_LOT.x * T, y: BARN_LOT.y * T, w: BARN_LOT.w * T, h: BARN_LOT.h * T });
+// 오른쪽 축사 터(7×6): 왼쪽 터와 주인공 집을 사이에 두고 대칭(집과 1칸 간격). 목수에게 맡기면 두 번째 외양간이 선다.
+// 게임은 BARN_LOTS[0]을 왼쪽 터로 읽으므로 왼쪽 터 바로 뒤에 둔다(village/homeWorks.ts)
+const BARN_LOT_R = { x: 187, y: 144, w: 7, h: 6 };
+occupy(BARN_LOT_R.x, BARN_LOT_R.y, BARN_LOT_R.w, BARN_LOT_R.h);
+objects.push({ name: '오른쪽 축사 터', type: 'barnLot', x: BARN_LOT_R.x * T, y: BARN_LOT_R.y * T, w: BARN_LOT_R.w * T, h: BARN_LOT_R.h * T });
 const HOME_FARMS = [{ x: 173, y: 155, w: 14, h: 6 }];
 for (const f of HOME_FARMS) for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) fieldCells.add(I(x, y));
 const WELL_AT = [189, 157];
+// 밭 아래 풀밭: 목수가 밭을 아래로 넓힐 자리(1차 y 161~162, 2차 y 163~166, x 173~186)와 집 아래 채집거리(HOME_GATHER).
+// 골목이 이 안을 지나지 않게 한다(paveTownRoads). 낚시꾼의 집을 우물 오른쪽으로 옮기자 그 골목이 y=162 줄로 났었다
+const HOME_YARD = { x: 170, y: 161, w: 32, h: 7 };
 
-// 낚시꾼의 집: 성 안 주인공 집 오른쪽 빈터. 낚시꾼 식구는 해자에서 고기를 잡는다 (성 밖은 위험하다)
-// 건물 ID 순서를 지키려고 바이킹 회관 다음, 나무꾼 집 앞에 그대로 둔다
+// 낚시꾼의 집: 성 안 주인공 집 남동쪽, 우물 오른쪽 빈터. 낚시꾼 식구는 해자에서 고기를 잡는다 (성 밖은 위험하다)
+// 예전에는 주인공 집 바로 오른쪽(190,141)에 있었으나, 그 자리를 오른쪽 축사 터로 비우려고 아래로 옮겼다(2026-12-18).
+// 건물 ID 순서와 실내 방 자리를 지키려고 바이킹 회관 다음, 나무꾼 집 앞에 그대로 둔다
 buildings.push({ name: '바이킹 회관', dx: VIKING_HALL_DOOR[0], dy: VIKING_HALL_DOOR[1], tpl: 'VIKING' });
-putB(MCB('낚시꾼의 집', 3, 'MC_L'), 190, 141);
+putB(MCB('낚시꾼의 집', 3, 'MC_L'), 191, 151);
 {
   const hb = MCB('나무꾼 집', 12, 'MC_L');
   for (let y = 198; y < 214; y++) for (let x = 185; x < 203; x++) {
@@ -1765,7 +1774,7 @@ function paveTownRoads() {
   const nearWall = (x, y) => blocked(x - 1, y) || blocked(x + 1, y) || blocked(x, y - 1) || blocked(x, y + 1);
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   // 방향 상태를 둔 다익스트라: 꺾을 때 비용을 더해 곧게 뻗은 길을 고르고, 건물 벽에 붙은 칸은 꺼린다
-  function route(from, isGoal) {
+  function route(from, isGoal, avoid = () => false) {
     const N = W * H * 4, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), heap = [];
     const push = (d, s) => { heap.push([d, s]); let k = heap.length - 1; while (k) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
@@ -1781,7 +1790,7 @@ function paveTownRoads() {
       }
       for (let nd = 0; nd < 4; nd++) {
         const nx = x + DIRS[nd][0], ny = y + DIRS[nd][1];
-        if (blocked(nx, ny)) continue;
+        if (blocked(nx, ny) || avoid(nx, ny)) continue;
         const ns = I(nx, ny) * 4 + nd, cost = d + 1 + (nd !== dir ? 3 : 0) + (nearWall(nx, ny) ? 2 : 0) - (streetCells.has(I(nx, ny)) ? 0.5 : 0);
         if (cost < dist[ns]) { dist[ns] = cost; prev[ns] = s; push(cost, ns); }
       }
@@ -1806,10 +1815,11 @@ function paveTownRoads() {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!blocked(x + dx, y + dy) && inTownFloor(x + dx, y + dy)) main.add(I(x + dx, y + dy));
   }
   for (const c of main) streetCells.add(c);
-  // 골목: 성 안 집 문 앞에서 가장 가까운 포장길까지
+  // 골목: 성 안 집 문 앞에서 가장 가까운 포장길까지. 주인공 밭을 넓힐 자리와 집 아래 채집거리(HOME_YARD)는 지나가지 않는다
+  const inHomeYard = (x, y) => x >= HOME_YARD.x && x < HOME_YARD.x + HOME_YARD.w && y >= HOME_YARD.y && y < HOME_YARD.y + HOME_YARD.h;
   for (const b of buildings) {
     if (!b.w || !inTownFloor(b.dx, b.dy + 1)) continue;
-    for (const c of route([b.dx, b.dy + 1], (x, y) => main.has(I(x, y)))) { main.add(c); streetCells.add(c); }
+    for (const c of route([b.dx, b.dy + 1], (x, y) => main.has(I(x, y)), inHomeYard)) { main.add(c); streetCells.add(c); }
   }
   // 포장: 성 안 바닥에서 길로 잡힌 칸(성문 통로·문 앞 포함)만 돌을 깐다
   let n = 0;
@@ -2683,6 +2693,95 @@ for (const name of ['주인공 축사', '마을 축사 1', '마을 축사 2', '�
   rowH = Math.max(rowH, t.h);
 }
 
+// ── 우리 집 늘리기 방(2026-12-18, docs/homestead-upgrade-request.md) ──
+// 위 방들을 흐름대로 놓은 뒤 남은 빈자리에 좌표를 정해 넣는다(rx·ry를 건드리지 않아 하늘섬 자리가 그대로다).
+// 모두 처음부터 지도에 있지만 게임이 공사가 끝날 때 문을 잇기 전에는 아무도 들어가지 못한다.
+//   주인공 축사 오른쪽: 오른쪽 축사 터에 서는 두 번째 외양간의 기본 방(주인공 축사와 같은 그림)
+//   주인공 큰 축사 왼쪽·오른쪽: 외양간을 증축하면 옮겨 가는 큰 방(56×20). 1차 증축은 '… 1차'(type roomPart) 안만 열고, 2차에서 다 연다
+//   우리 집 지하실: 목수가 파 주는 주인공 집 지하(30×18). 처음엔 '… 1차' 안만 열고, 증축하면 다 연다.
+//     '주인공 집 지하'라는 이름을 쓰면 게임(map.ts room)이 시작부터 계단을 이어 버리므로 다른 이름을 쓴다.
+//     1층 계단이 생길 칸은 '우리 집 지하실 계단'(type cellarStairs) 점이다
+// 큰 축사: 주인공 축사 그림(28×13)을 9조각 늘리기로 56×20으로 키운다. 가로는 아래 문과 오른쪽 기둥 사이의 깨끗한 2칸 띠(16..17열,
+// 창·기둥·문이 없다)를 14번 되풀이하고, 세로는 기둥 위 바닥 한 줄(7줄)을 7번 되풀이한다. 바닥 칸도 같은 대응으로 BARN_FLOOR에서 옮긴다
+const BIG_BARN = (() => {
+  const SRC_COL = (bx) => (bx < 18 ? bx : bx < 46 ? 16 + ((bx - 18) % 2) : bx - 28);
+  const SRC_ROW = (by) => (by < 7 ? by : by < 14 ? 7 : by - 7);
+  const w = 56, h = 20;
+  const im = new PNG({ width: w * T, height: h * T });
+  for (let by = 0; by < h; by++) for (let bx = 0; bx < w; bx++) {
+    const sx = SRC_COL(bx) * T, sy = SRC_ROW(by) * T;
+    for (let y = 0; y < T; y++) BARN_ROOM_IM.data.copy(im.data, ((by * T + y) * im.width + bx * T) * 4, ((sy + y) * BARN_ROOM_IM.width + sx) * 4, ((sy + y) * BARN_ROOM_IM.width + sx + T) * 4);
+  }
+  const floor = new Set();
+  for (let by = 0; by < h; by++) for (let bx = 0; bx < w; bx++) if (BARN_FLOOR.has(SRC_ROW(by) * 100 + SRC_COL(bx))) floor.add(by * 100 + bx);
+  return { w, h, im, floor, exit: [14, 18], part1: 32 }; // part1: 1차 증축 때 여는 왼쪽 열 수(출구 쪽)
+})();
+TPL.BIG_BARN = {
+  w: BIG_BARN.w, h: BIG_BARN.h, exit: BIG_BARN.exit, px: 4,
+  draw(ox, oy) {
+    paint('ground', BIG_BARN.im, { x: 0, y: 0, w: BIG_BARN.w * T, h: BIG_BARN.h * T }, ox, oy);
+    for (let y = 0; y < BIG_BARN.h; y++) for (let x = 0; x < BIG_BARN.w; x++) {
+      if (!BIG_BARN.floor.has(y * 100 + x) && !(x === BIG_BARN.exit[0] && y === BIG_BARN.exit[1])) forceProp[I(ox + x, oy + y)] = 1;
+    }
+  },
+};
+// 지하실: 바닥은 대장간 지하와 같은 Dwarven Workshop 회색 돌바닥(160,568 한 칸)을 깔고, 벽은 벽돌 묶음(brick)의 붉은 벽돌 아랫벽 조각
+// (9조각 3·4줄)을 윗벽·아랫벽에 같이 쓴다. 옆벽은 그 묶음의 가는 테두리 조각이다. 왼쪽 위에 굴뚝 구멍(Dwarven Workshop 회색 굴뚝)을 세워
+// 용광로 연기가 빠지는 곳을 보인다. 출구는 아랫벽 (7,16): 거기서 아래로 걸으면 1층 계단 칸으로 올라간다. 처음엔 왼쪽 15열만 연다
+const CHIMNEY_IM = img(join(DW_I, 'Premade_Interior_g-chimneys.png'));
+TPL.CELLAR = {
+  w: 30, h: 18, exit: [7, 16], part1: 15, chimney: 3,
+  draw(ox, oy) {
+    const { w, h, exit: [ex, ey] } = TPL.CELLAR, kit = HOME_KITS.brick, X0 = ox * T, Y0 = oy * T;
+    const floor = (cx, cy) => over(C.ground, DWI_G, 160, 568, T, T, X0 + cx * T, Y0 + cy * T);
+    const wall = (col, row, cx, cy) => over(C.solid, kit.im, kit.nine[0] + col * T, kit.nine[1] + row * T, T, T, X0 + cx * T, Y0 + cy * T);
+    for (let cy = 2; cy <= h - 3; cy++) for (let cx = 0; cx < w; cx++) floor(cx, cy);
+    floor(ex, ey);
+    for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
+      const top = cy <= 1, bottom = cy >= h - 2, side = cx === 0 || cx === w - 1;
+      if (!(top || bottom || side) || (cx === ex && cy === ey)) continue;
+      const col = cx === 0 ? 0 : cx === w - 1 ? 2 : 1;
+      if (top) wall(col, 3 + cy, cx, cy);
+      else if (bottom) wall(col, 3 + cy - (h - 2), cx, cy);
+      else wall(col, 2, cx, cy);
+      forceSolid[I(ox + cx, oy + cy)] = 1; NO_WALK.add(I(ox + cx, oy + cy));
+    }
+    // 굴뚝: 윗벽 두 줄 + 바닥 첫 줄(24px)에 굴뚝 그림 아래 24px(몸통과 아래 입구)만 얹는다. 바닥 첫 줄 세 칸은 막는다
+    const cx0 = TPL.CELLAR.chimney;
+    over(C.solid, CHIMNEY_IM, 160, 104 + 16, 24, 24, X0 + cx0 * T, Y0);
+    for (let dx = 0; dx < 3; dx++) { forceProp[I(ox + cx0 + dx, oy + 2)] = 1; NO_WALK.add(I(ox + cx0 + dx, oy + 2)); }
+  },
+};
+const HOMESTEAD_ROOMS = [
+  { name: '주인공 축사 오른쪽', tpl: TPL.BARN, at: [281, 277] },
+  { name: '주인공 큰 축사 왼쪽', tpl: TPL.BIG_BARN, at: [109, 271], part1: BIG_BARN.part1 },
+  { name: '주인공 큰 축사 오른쪽', tpl: TPL.BIG_BARN, at: [175, 275], part1: BIG_BARN.part1 },
+  { name: '우리 집 지하실', tpl: TPL.CELLAR, at: [241, 271], part1: TPL.CELLAR.part1 },
+];
+{
+  const rooms = objects.filter((o) => o.type === 'warp').map((o) => ({ x: o.x / T, y: o.y / T, w: o.w / T, h: o.h / T, name: o.name }));
+  for (const { name, tpl: t, at: [ox, oy], part1 } of HOMESTEAD_ROOMS) {
+    if (oy < WARP_Y0 || ox + t.w + 8 > W || oy + t.h >= H) throw new Error(`${name} 자리가 실내 구역 밖이다`);
+    const hit = rooms.find((r) => ox < r.x + r.w + ROOM_GAP && r.x < ox + t.w + ROOM_GAP && oy < r.y + r.h + ROOM_GAP && r.y < oy + t.h + ROOM_GAP);
+    if (hit) throw new Error(`${name} (${ox},${oy})이 ${hit.name} 방과 ${ROOM_GAP}칸 안에 붙는다`);
+    DRAW_PX = t.px ?? 0;
+    t.draw(ox, oy);
+    DRAW_PX = 0;
+    const [ex, ey] = [ox + t.exit[0], oy + t.exit[1]];
+    forceSolid[I(ex, ey)] = 0; forceProp[I(ex, ey)] = 0;
+    objects.push({ name, type: 'warp', x: ox * T, y: oy * T, w: t.w * T, h: t.h * T });
+    obj(name + ' 출구', 'warpExit', ex, ey);
+    if (part1) objects.push({ name: name + ' 1차', type: 'roomPart', x: ox * T, y: oy * T, w: part1 * T, h: t.h * T });
+    rooms.push({ x: ox, y: oy, w: t.w, h: t.h, name });
+  }
+  // 1층 계단이 생길 칸: 주인공 집 방(10×8) 바닥 맨 윗줄 가운데. 두 창 사이 벽 아래이고, 침대(왼쪽·오른쪽 위)와 겹치지 않는다
+  const home = objects.find((o) => o.type === 'warp' && o.name === '주인공 집');
+  const st = [home.x / T + 4, home.y / T + 2];
+  if (forceSolid[I(...st)] || forceProp[I(...st)] || forceProp[I(st[0], st[1] + 1)]) throw new Error(`지하실 계단 칸 (${st})이 막혀 있다`);
+  obj('우리 집 지하실 계단', 'cellarStairs', ...st);
+  console.log(`우리 집 늘리기 방: ${HOMESTEAD_ROOMS.map((r) => `${r.name}(${r.at})`).join(', ')}, 지하실 계단 (${st})`);
+}
+
 console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸, 막은 가구 받침 ${roomFeet}칸 (막으면 방이 갈라져 열어 둔 받침 ${roomFeetKept}칸)`);
 
 // 하늘섬: 다 자란 하늘줄기를 타고 오르면 닿는 곳 (게임 player/skyIsland.ts). 아직 아무것도 없다.
@@ -3160,9 +3259,32 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     { name: '요정의 심연', inZone: inFaeZone, kinds: [['willow', 0.6], ['hickory', 0.4]], n: 12, seed: 702 },
     { name: '가을빛 구릉', inZone: inSWZone, kinds: [['birch', 0.6], ['hickory', 0.4]], n: 14, seed: 703 },
     { name: '고대 단풍 숲', inZone: inSEZone, kinds: [['oak', 0.7], ['hickory', 0.3]], n: 12, seed: 704 },
-    // 성 안 풀밭(스타듀밸리 마을처럼 가까이서 조금씩 줍는 곳). 성 밖보다 적고 흔한 것만 둔다. 축사 터는 비워 둔다
-    { name: '성벽 마을', inZone: (x, y) => inTown(x, y) && !(x >= BARN_LOT.x - 1 && x < BARN_LOT.x + BARN_LOT.w + 1 && y >= BARN_LOT.y - 1 && y < BARN_LOT.y + BARN_LOT.h + 1), kinds: [['oak', 0.5], ['birch', 0.5]], n: 6, seed: 705, alternate: true },
+    // 성 안 풀밭(스타듀밸리 마을처럼 가까이서 조금씩 줍는 곳). 성 밖보다 적고 흔한 것만 둔다. 축사 터 둘은 비워 둔다.
+    // 자리는 고정 목록(TOWN_PIN)을 쓴다(아래 설명)
+    { name: '성벽 마을', inZone: (x, y) => inTown(x, y) && ![BARN_LOT, BARN_LOT_R].some((l) => x >= l.x - 1 && x < l.x + l.w + 1 && y >= l.y - 1 && y < l.y + l.h + 1), kinds: [['oak', 0.5], ['birch', 0.5]], n: 6, seed: 705, alternate: true, pinned: true },
   ];
+  // 성 안 채집 자리 고정 목록: 2026-12-17 지도(small-farm-hut 5b7f8e4)에서 해시 순서로 골랐던 자리 그대로다.
+  // 해시 순서로 첫 빈자리를 고르는 방식이라, 낚시꾼의 집을 옮기자(2026-12-18) 비거나 찬 칸 때문에 성 안 나무·꽃이 줄줄이 밀렸다.
+  // 저장된 채집 기록(G.depleted, 칸 번호 열쇠)이 어긋나지 않게 자리를 고정하고, 새 건물·길에 걸린 것만 같은 규칙으로 16칸 안에서 다시 고른다
+  const TOWN_PIN = {
+    trees: [[191, 161, 'oak'], [181, 163, 'birch'], [117, 111, 'oak'], [197, 160, 'birch'], [144, 150, 'oak'], [113, 145, 'birch']],
+    hand: {
+      henbane: [[109, 144], [110, 145], [108, 145], [142, 110], [143, 111], [141, 111]],
+      mushroom: [[180, 80], [181, 81], [179, 81], [190, 107], [192, 107]],
+      cornflower: [[152, 108], [146, 157]],
+      pink: [[110, 156], [112, 156], [185, 152], [186, 153], [187, 152]],
+      marigold: [[117, 116], [118, 117], [118, 114], [155, 142], [156, 143], [154, 143]],
+      briar: [[196, 120], [197, 121], [195, 161], [196, 162]],
+    },
+  };
+  const PIN_NEAR = 16;
+  // 다시 고를 때는 새 낚시꾼의 집 둘레 한 칸(그림 지붕 위에 꽃이 앉지 않게)을 빼고, 나무는 밭 넓힐 자리(HOME_YARD 안 x 173~186)와
+  // 집 앞 나무(HOME_TREES, 아래 HOME_GATHER) 6칸 안도 뺀다(잎이 겹친다)
+  const FISH_AT = buildings.find((b) => b.name === '낚시꾼의 집');
+  const nearFishHouse = (x, y) => x >= FISH_AT.ox + (FISH_AT.lead ?? 0) - 1 && x <= FISH_AT.ox + (FISH_AT.lead ?? 0) + FISH_AT.w && y >= FISH_AT.oy - 1 && y <= FISH_AT.oy + FISH_AT.h;
+  const HOME_TREES = [[166, 167], [184, 167], [199, 166]];
+  const treeReloc = (x, y) => !(x >= 172 && x <= 187 && y >= HOME_YARD.y - 1 && y < HOME_YARD.y + HOME_YARD.h)
+    && !HOME_TREES.some(([hx, hy]) => Math.max(Math.abs(hx - x), Math.abs(hy - y)) < 6);
   const pathy = (i) => !!(L[LAYER.dirt][i] || L[LAYER.court][i] || L[LAYER.water][i] || roadCells.has(i) || streetCells.has(i)
     || faePathCells.has(i) || swPathCells.has(i) || sePathCells.has(i) || vkPathCells.has(i) || fieldCells.has(i));
   const solid = (i) => !!(L[LAYER.struct][i] || L[LAYER.prop][i] || L[LAYER.block][i]);
@@ -3200,6 +3322,21 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     for (let y = 2; y < OUTDOOR_H - 2; y++) for (let x = 2; x < W - 2; x++) if (z.inZone(x, y)) cand.push([x, y, h01(x, y, z.seed)]);
     cand.sort((a, b) => a[2] - b[2]);
     let placed = 0;
+    if (z.pinned) {
+      const plant = (x, y, kind) => { logTrees.push({ x, y, kind }); L[LAYER.block][I(x, y)] = T_CLEAR; obj(kind, 'loggingTree', x, y); placed++; };
+      const lost = [];
+      for (const [x, y, kind] of TOWN_PIN.trees) if (fits(x, y, kind, z.inZone)) plant(x, y, kind); else lost.push([x, y, kind]);
+      for (const [ox, oy, kind] of lost) {
+        // 가까이에 자리가 없으면(성 안은 나무끼리 6칸을 띄워야 해서 빽빽하다) 처음 규칙대로 성 안 어디서든 고른다
+        const ok = ([x, y]) => !nearFishHouse(x, y) && treeReloc(x, y) && fits(x, y, kind, z.inZone);
+        const c = cand.find((p) => Math.max(Math.abs(p[0] - ox), Math.abs(p[1] - oy)) <= PIN_NEAR && ok(p)) ?? cand.find(ok);
+        if (!c) throw new Error(`성 안 나무 ${kind} (${ox},${oy})를 옮길 자리가 없다`);
+        plant(c[0], c[1], kind);
+        console.log(`성 안 나무 ${kind} (${ox},${oy}) → (${c[0]},${c[1]})`);
+      }
+      console.log(`벌목 나무 ${z.name}: ${placed}그루 (고정 목록)`);
+      continue;
+    }
     for (const [x, y, r] of cand) {
       if (placed >= z.n) break;
       let acc = 0, kind = z.kinds[0][0];
@@ -3300,6 +3437,29 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
     cand.sort((p, q) => p[2] - q[2]);
     const centers = [];
     let placed = 0;
+    if (z.pinned) {
+      const put = (x, y) => { herbNodes.push({ x, y, herb, type: g.type }); obj(herb, g.type, x, y); placed++; };
+      const lost = [];
+      for (const [x, y] of TOWN_PIN.hand[herb] ?? []) if (herbFits(x, y, z.inZone)) put(x, y); else lost.push([x, y]);
+      if (lost.length) {
+        // 걸린 포기들은 한 군락으로 보고, 그 둘레 16칸 안에서 같은 규칙(해시 순서·군락 모양)으로 새 군락을 잡는다
+        const [ox, oy] = lost[0];
+        const OFFS = [[0, 0], [1, 1], [-1, 1], [2, 0], [-2, -1], [1, -2], [-1, 2]];
+        const c = cand.find(([x, y]) => Math.max(Math.abs(x - ox), Math.abs(y - oy)) <= PIN_NEAR && !nearFishHouse(x, y) && herbFits(x, y, z.inZone)
+          && OFFS.filter(([dx, dy]) => !nearFishHouse(x + dx, y + dy) && herbFits(x + dx, y + dy, z.inZone)).length >= lost.length);
+        if (!c) throw new Error(`성 안 ${herb} (${ox},${oy}) 둘레 ${PIN_NEAR}칸에 옮길 자리가 없다`);
+        let k = 0;
+        for (const [dx, dy] of OFFS) {
+          if (k >= lost.length) break;
+          if (nearFishHouse(c[0] + dx, c[1] + dy) || !herbFits(c[0] + dx, c[1] + dy, z.inZone)) continue;
+          put(c[0] + dx, c[1] + dy);
+          k++;
+        }
+        console.log(`성 안 ${herb} ${lost.map(([x, y]) => `(${x},${y})`).join('')} → 군락 (${c[0]},${c[1]})`);
+      }
+      console.log(`${g.label} ${z.name} ${herb}: ${placed}포기 (고정 목록)`);
+      continue;
+    }
     for (const [x, y] of cand) {
       if (centers.length >= (opt.clusters ?? g.clusters)) break;
       if (!herbFits(x, y, z.inZone) || centers.some(([cx, cy]) => Math.max(Math.abs(cx - x), Math.abs(cy - y)) < 10)) continue;
@@ -3323,11 +3483,13 @@ const ORE_X = { coal: 24, tin: 40, iron: 56, copper: 72 }; // 시트 맨 윗줄 
   //   집 앞 나무(type loggingTree, 이름 homeTree, 참나무 그림): 도끼로 베면 '나무'(잡목). 밑동 한 칸을 막는다
   //   큰 바위(type boulder, 점은 왼쪽 칸): 2칸을 막는다. 곡괭이로만 깬다(rules/gathering.ts)
   //   풀(type grassNode): 맨손이나 낫으로 뜯는다. 칸을 막지 않는다
+  // 낚시꾼의 집을 우물 오른쪽으로 옮기며 그 자리에 있던 풀 두 포기((196,152), (193,153))를 근처 풀밭으로 옮겼다(2026-12-18)
+  const GRASS_MOVED = [[200, 154], [189, 152]];
   const HOME_GATHER = [
-    ['homeTree', 'loggingTree', 166, 167], ['homeTree', 'loggingTree', 184, 167], ['homeTree', 'loggingTree', 199, 166],
+    ...HOME_TREES.map(([x, y]) => ['homeTree', 'loggingTree', x, y]),
     ['boulder', 'boulder', 181, 165], ['boulder', 'boulder', 194, 162],
     ['grass', 'grassNode', 176, 164], ['grass', 'grassNode', 179, 167], ['grass', 'grassNode', 187, 167], ['grass', 'grassNode', 188, 165],
-    ['grass', 'grassNode', 196, 167], ['grass', 'grassNode', 193, 153], ['grass', 'grassNode', 196, 152],
+    ['grass', 'grassNode', 196, 167], ['grass', 'grassNode', GRASS_MOVED[0][0], GRASS_MOVED[0][1]], ['grass', 'grassNode', GRASS_MOVED[1][0], GRASS_MOVED[1][1]],
   ];
   const homeBusy = (x, y) => {
     const n = I(x, y);

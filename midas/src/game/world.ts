@@ -20,7 +20,7 @@ import { announceHour } from './ui/timeNotices';
 import { decals, digGrave } from './map/traces';
 import { playerNeeds } from './player/needs';
 import { P, pname } from './player/player';
-import { creatorOn } from './player/creatorMode';
+import { creatorOn, creatorStockFurniture } from './player/creatorMode';
 import { render } from './render/render';
 import { endPlayer } from './ui/endings';
 import { log } from './ui/log';
@@ -53,7 +53,8 @@ import { recentRepayments } from './village/repay';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
-import { stepAnimals, stepBarnOrder } from './village/livestock';
+import { stepAnimals } from './village/livestock';
+import { stepHomeOrder } from './village/homeWorks';
 import { regrowGathered } from './rules/gathering';
 
 /**
@@ -137,10 +138,11 @@ export function stepWorld() {
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);
   stepFirstSteps(); // 첫걸음 목표 사다리: 마친 단계를 넘기고 보상 (prologue/firstSteps.ts)
+  creatorStockFurniture(); // 제작자 모드: 가구를 하나씩 늘 채워 둔다 (player/creatorMode.ts)
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
   downedTurn(t, h); // 쓰러진 사람: 업어 의원까지 데려갈 사람 정하기 (village/downedHelp.ts)
   stepConstructions(); // 남쪽 새터 새집 완공 처리 (village/construction.ts)
-  stepBarnOrder(); // 목수에게 맡긴 주인공 축사 완공 (village/livestock.ts)
+  stepHomeOrder(); // 목수에게 맡긴 주인공 집 공사 완공 (village/homeWorks.ts)
   stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)
   stepAnimals(); // 마굿간 가축 배회 (village/livestock.ts)
 

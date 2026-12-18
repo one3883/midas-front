@@ -73,10 +73,11 @@ export function openBag() {
   bagView.craft = false;
   playSfx('panel_open');
 }
-/** [C]: 소지품 창을 제작 목록으로 연다 */
+/** [C]·톱니 메뉴 '제작 (C)': 소지품 창을 [제작] 탭으로 연다 */
 export function openCraft() {
   panel.kind = 'bag';
   bagView.craft = true;
+  bagView.craftPage = 0;
   playSfx('panel_open');
 }
 /** 개발자 보기 창 (docs/emergent-story.md "개발자 보기"). 글은 열 때 한 번 만들어 둔다 */
@@ -147,7 +148,8 @@ function drawMenu() {
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', run(toggleZoom)],
     [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconGamepad', run(toggleJoystick)],
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconInfo', () => toggleSfx()],
-    ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; }],
+    ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = false; }],
+    ['제작 (C)', 'iconGear', openCraft],
     ['내 정보', 'iconBody', openStats],
     ['기록', 'iconBook', openLog],
     ...(P.notes?.length ? ([['수첩', 'iconBook', () => { playSfx('panel_open'); panel.kind = 'notes'; panel.page = 0; }]] as [string, SpriteName, () => void][]) : []),
@@ -158,7 +160,8 @@ function drawMenu() {
   const leftW = 72;
   const colW = 104;
   const rows = Math.ceil(items.length / 2);
-  const rowStep = BTN_H + 2;
+  // 줄이 많으면(순례자·먹을 것·수첩이 다 붙은 때 9줄) 화면 높이 안에 들게 줄 간격을 줄인다
+  const rowStep = Math.min(BTN_H + 2, Math.floor((BASE_H - 36) / rows));
   const W = leftW + colW * 2 + 12;
   const H = Math.max(134, 24 + rows * rowStep + 4);
   const x = Math.round((BASE_W - W) / 2);

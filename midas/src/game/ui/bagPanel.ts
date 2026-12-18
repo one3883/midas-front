@@ -2,7 +2,8 @@
 // 칸을 누르면 아래에 이름·개수·설명·가게에 넘기면 받는 값을 보여 준다.
 // 위 줄은 손에 드는 핫바 1~4칸, 그 아래는 가방 20칸이다. 칸을 끌어 다른 칸에 놓으면 옮기거나 자리를 바꾼다(player/inventory.ts moveSlot).
 // 단검·핵·유물·의수는 칸 밖에 따로 보인다. 사고팔기는 잡화점, 유물 끼우기는 메뉴 → 유물 칸.
-// [제작] 단추나 [C] 키로 아래 칸을 제작 목록으로 바꾼다: 배운 제작법만 보이고, 재료가 모자라면 흐리게 모자란 수를 적는다(rules/recipes.ts craft).
+// 창 위 [소지품]·[제작] 탭(또는 [C] 키, 톱니 메뉴 '제작 (C)')으로 창 전체를 제작 목록으로 바꾼다. 목록 자료는 rules/recipes.ts craftRows가 만들고
+// 여기서는 그리기만 한다: 배운 것은 [만들기]와 지금 만들 수 있는 수, 안 배운 것은 흐리게 누구에게 몇 닢에 배우는지. 넘치면 쪽을 넘긴다.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
@@ -19,7 +20,7 @@ import { addStock, ensureHouseFields } from '../village/farmEconomy';
 import { GOODS } from '../village/goods';
 import { FISH_MAP, OLD_BOOT_ID, RODS } from '../village/fishing';
 import { refusedWhy, sellPrice } from '../rules/trade';
-import { RECIPES, craft, missingIngredients, nearStation } from '../rules/recipes';
+import { RECIPES, craft, craftRows } from '../rules/recipes';
 import { TOOL_TIERS, isTierTool, tieredName, toolTier } from '../rules/tools';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
@@ -44,7 +45,7 @@ setDropHandler((from, to) => {
 });
 let bagRowOffset = 0;
 /** 아래 칸을 제작 목록으로 보이나 ([C] 키·[제작] 단추) */
-export const bagView = { craft: false };
+export const bagView = { craft: false, craftPage: 0 };
 
 const RELIC_DESC: Record<string, string> = {
   dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
@@ -220,7 +221,9 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   }
 
   nine('grimPanel', x, y, W, H);
-  text('소지품', x + 12, y + 6, 11, GOLD);
+  // 창 안 탭: [소지품] [제작]
+  button('bag-view-items', x + 10, y + 4, '소지품', () => { playSfx('click'); bagView.craft = false; }, { on: !bagView.craft }, 46);
+  button('bag-view-craft', x + 59, y + 4, '제작', () => { playSfx('click'); bagView.craft = true; }, { on: bagView.craft }, 40);
   const cashTxt = `${G.money}닢`;
   const cw = textWidth(cashTxt, 9);
   sprite('iconPurse', x + W - cw - 24, y + 8);
@@ -229,6 +232,12 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   // 가로 점선 구분선 (Grim_UI 스타일)
   ctx.fillStyle = '#524034';
   for (let dx = x + 10; dx < x + W - 12; dx += 4) ctx.fillRect(dx, y + 20, 2, 1);
+
+  if (bagView.craft) {
+    drawCraftList(x + 12, y + 26, W - 24, H - 52, x + 12, y + H - 22);
+    button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
+    return;
+  }
 
   const list = entries();
   const S = 20; // 칸 크기
@@ -337,13 +346,10 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
     if (!slotEmpty(s) && hasItemIcon(s!.id)) drawItemIcon(s!.id, Math.round(drag.x) - 4, Math.round(drag.y) - 4);
   }
 
-  // 고른 칸 설명, 또는 제작 목록
+  // 고른 칸 설명
   const dy = gy + visRows * (S + GAP) + 5;
-  const it = bagView.craft ? undefined : list.find((e) => e.id === picked);
-  button('bag-craft', x + 12, y + H - 22, '제작', () => { playSfx('click'); bagView.craft = !bagView.craft; }, { on: bagView.craft }, 40);
-  if (bagView.craft) {
-    drawCraftList(x + 12, dy, W - 24, y + H - 26 - dy);
-  } else if (it) {
+  const it = list.find((e) => e.id === picked);
+  if (it) {
     const p = it.id === 'money' ? null : sellPrice(it.id);
     const sale = it.id === 'money' ? '' : p !== null ? ` · 잡화점에 넘기면 하나에 ${p}닢` : ` · ${refusedWhy(it.id) === '값을 쳐줄 수 없는 물건이다' ? '가게에 팔 수 없다' : refusedWhy(it.id)}`;
     const head = clip(`${it.name} ×${it.n}${sale}`, 9, W - 24);
@@ -371,34 +377,41 @@ export function drawBag(close: () => void, onTab?: (tab: 'bag' | 'stats' | 'log'
   button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
 }
 
-/** 배운 제작법 목록: 이름, 재료(가진 수/필요 수), [만들기]. 모자라면 흐리게 두고 모자란 수를 적는다 */
-function drawCraftList(x: number, y: number, w: number, h: number) {
-  const known = (P.knownRecipes ?? []).map((id) => RECIPES[id]).filter((r) => !!r);
-  if (!known.length) {
-    text('아는 제작법이 없다. 목수 같은 장인에게 돈을 내고 배운다.', x, y, 7, DIM);
-    return;
-  }
-  const ROW = 18;
+/**
+ * 제작 목록 (rules/recipes.ts craftRows): 줄마다 그림·이름·오른쪽 [만들기](배운 것) 또는 배우는 곳(안 배운 것), 아래 줄에 재료.
+ * 넘치면 (bx, by) 자리에 ◀ ▶ 쪽 넘기기. 가구를 하나라도 알면 놓는 법 한 줄을 목록 아래에 둔다
+ */
+function drawCraftList(x: number, y: number, w: number, h: number, bx: number, by: number) {
+  const rows = craftRows(P);
+  const placeHint = rows.some((r) => r.known && RECIPES[r.id]?.placeable);
+  const ROW = 19;
+  const per = Math.max(1, Math.floor((h - (placeHint ? 10 : 0)) / ROW));
+  const pages = Math.max(1, Math.ceil(rows.length / per));
+  const page = Math.min(bagView.craftPage, pages - 1);
   clipRect(x - 4, y - 1, w + 8, Math.max(0, h + 2), () => {
-    known.forEach((r, i) => {
+    rows.slice(page * per, page * per + per).forEach((r, i) => {
       const ry = y + i * ROW;
-      const miss = missingIngredients(P, r.id);
-      const noStation = !!r.station && !nearStation(P, r.station);
-      const short = Object.keys(miss).length > 0 || noStation;
-      if (short) ctx.globalAlpha = 0.5;
-      if (hasItemIcon(r.result.item)) drawItemIcon(r.result.item, x, ry + 2);
-      text(r.name, x + 12, ry + 1, 9, short ? INK : GOLD);
-      const parts = Object.entries(r.ingredients).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${Math.min(countItem(P.inv, id), n)}/${n}`);
-      const lacks = Object.entries(miss).map(([id, n]) => `${ITEM_NAMES[id] ?? id} ${n}개 모자람`);
-      if (noStation) lacks.push(`${ITEM_NAMES[r.station!] ?? r.station} 곁에서 만들 수 있다`);
-      const need = short ? ` · ${lacks.join(', ')}` : '';
-      text(clip(parts.join(', ') + need, 7, w - 60), x + 12, ry + 10, 7, short ? '#ff9070' : DIM);
+      if (!r.ready) ctx.globalAlpha = r.known ? 0.6 : 0.4;
+      if (hasItemIcon(r.item)) drawItemIcon(r.item, x, ry + 2);
+      text(r.name, x + 12, ry + 1, 9, r.ready ? GOLD : INK);
+      const side = r.known ? (r.count > 0 ? `[임시] 지금 ${r.count}개 만들 수 있다` : '') : r.learn[0];
+      if (side) text(clip(side, 7, w - 60 - textWidth(r.name, 9) - 18), x + 18 + textWidth(r.name, 9), ry + 3, 7, r.known ? DIM : INK);
+      const tail = r.known ? r.lacks : r.learn.slice(1);
+      text(clip(r.parts.join(', ') + (tail.length ? ` · ${tail.join(', ')}` : ''), 7, w - 60), x + 12, ry + 10, 7, r.known && r.lacks.length ? '#ff9070' : DIM);
       ctx.globalAlpha = 1;
-      button(`bag-make-${r.id}`, x + w - 44, ry + 1, '만들기', () => {
-        const res = craft(P, r.id);
-        playSfx('click');
-        log(res.msg);
-      }, { disabled: short }, 44);
+      if (r.known) {
+        button(`bag-make-${r.id}`, x + w - 44, ry + 1, '만들기', () => {
+          const res = craft(P, r.id);
+          playSfx('click');
+          log(res.msg);
+        }, { disabled: !r.ready }, 44);
+      }
     });
   });
+  if (placeHint) text('[임시] 만든 가구는 손에 들고 놓을 곳을 바라보며 [E]를 누른다', x, y + h - 8, 7, DIM);
+  if (pages > 1) {
+    button('bag-craft-prev', bx, by, '◀', () => { playSfx('click'); bagView.craftPage = Math.max(0, page - 1); }, { disabled: page === 0 }, 20);
+    text(`${page + 1}/${pages}`, bx + 25, by + 4, 7, DIM);
+    button('bag-craft-next', bx + 46, by, '▶', () => { playSfx('click'); bagView.craftPage = Math.min(pages - 1, page + 1); }, { disabled: page >= pages - 1 }, 20);
+  }
 }

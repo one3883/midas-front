@@ -861,10 +861,17 @@ export interface BarnSite {
   warp?: boolean;
   /** 마을 집 축사가 쓰는 헛간 방 번호 (map.ts VILLAGE_BARN_ROOMS). 방이 모자라 벽 상자로 섰으면 없다 */
   room?: number;
+  /** 주인공 외양간의 쪽 (village/homeWorks.ts). 없으면 왼쪽(BARN_LOTS[0]). 'R'은 오른쪽(BARN_LOTS[1]) */
+  side?: 'L' | 'R';
 }
 
-/** 주인공이 목수에게 맡긴 축사 공사 (village/livestock.ts orderPlayerBarn) */
-export interface BarnOrder {
+/** 목수에게 맡길 수 있는 주인공 집 공사 (village/homeWorks.ts HOME_WORKS) */
+export type HomeWorkKind = 'barnLeft' | 'barnRight';
+/** 주인공이 목수에게 맡긴 집 공사 하나 (village/homeWorks.ts orderHomeWork). 옛 저장의 barnOrder는 barnLeft로 읽는다 */
+export interface HomeOrder {
+  kind: HomeWorkKind;
+  /** 같은 공사를 여러 곳에 하는 경우의 자리 (외양간 증축의 왼쪽·오른쪽 등, 뒤 단계) */
+  slot?: number;
   startedAt: number;
   finishAt: number;
   carpenterId: number;
@@ -882,6 +889,8 @@ export interface FarmAnimal {
   readyDay: number;
   hasProduct: boolean;
   fedDay?: number;
+  /** 주인공 외양간 가운데 어느 쪽에 사는지. 없으면 왼쪽 */
+  barnSide?: 'L' | 'R';
 }
 
 export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile' | 'avoid';

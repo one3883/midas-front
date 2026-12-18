@@ -4,12 +4,13 @@
 // 그림은 Minifantasy 에셋 (render/ground.ts, render/sprites.ts). 한 칸 = 8픽셀 × cam.zoom
 
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
+import { homeOrderLot } from '../village/homeWorks';
 import { G } from '../core/state';
 import { hasBandage } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BARN_LOTS, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -323,9 +324,9 @@ export function render() {
       stage.setDepth(0.1 + (site.y + site.h - 1) * 0.001);
       stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
     }
-    // 목수에게 맡긴 주인공 축사 (village/livestock.ts): 축사 터에 같은 건설 그림을 진행도대로 세운다
-    const order = G.barnOrder;
-    const lot = BARN_LOTS[0];
+    // 목수에게 맡긴 주인공 외양간 (village/homeWorks.ts): 그 축사 터에 같은 건설 그림을 진행도대로 세운다
+    const order = G.homeOrder;
+    const lot = homeOrderLot();
     if (order && lot && !(lot.x + lot.w < camX - 2 || lot.y + lot.h < camY - 2 || lot.x > camX + cols + 2 || lot.y > camY + rows + 2)) {
       const pct = Math.max(0, Math.min(1, (G.mins - order.startedAt) / Math.max(1, order.finishAt - order.startedAt)));
       const [rx, ry, rw, rh] = BUILD_RECTS[pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2];

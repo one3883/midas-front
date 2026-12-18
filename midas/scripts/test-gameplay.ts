@@ -38,7 +38,7 @@ import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { creatorAttackMul, creatorOn, creatorStepMul, enterCreatorMode } from '../src/game/player/creatorMode';
+import { creatorAttackMul, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
 import { SEARCH_MINS, makeBear, makeMoose, makeSnake, seenLead, spawnBandits, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
@@ -65,10 +65,11 @@ import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
 import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, marketOffersFor, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEconomy';
-import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning, stepBarnOrder } from '../src/game/village/livestock';
-import { RECIPES, STATION_REACH, canLearn, craft, learnRecipe, learnableFrom, nearStation, recipesTaughtBy } from '../src/game/rules/recipes';
+import { LIVESTOCK_PRICES, PLAYER_BARN_COST, PLAYER_BARN_MINS, addAnimalToHouse, buyLivestockForHouse, careAnimalByPlayer, harvestAnimalByPlayer, playerBarnState, sellLivestockFromHouse, stepAnimalsMorning } from '../src/game/village/livestock';
+import { HOME_WORKS, openHomeWorks, orderHomeWork, stepHomeOrder, workBlocker } from '../src/game/village/homeWorks';
+import { RECIPES, STATION_REACH, canLearn, craft, craftRows, craftableCount, knows, learnRecipe, learnableFrom, nearStation, recipesTaughtBy } from '../src/game/rules/recipes';
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
-import { HOME_REACH, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
+import { HOME_REACH, PLACEABLES, heldPlaceable, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut } from '../src/game/map/map';
 import { AXE_COST, CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, TOOL_COST, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { artisanShortages, buyAxe, buyTool, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
@@ -146,7 +147,7 @@ import { finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
 import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
-import { homeWell, villageWells } from '../src/game/map/map';
+import { BARN_ROOM_R, homeWell, villageWells } from '../src/game/map/map';
 import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE } from '../src/game/map/tiles';
 import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
@@ -207,7 +208,7 @@ import { choose, dialogKey, dialogOpen, frontArt, frontChoiceLabels, frontSpeake
 import { storyArtUrl } from '../src/game/ui/storyArt';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
-import { describeItem, eatFromBag } from '../src/game/ui/bagPanel';
+import { bagView, describeItem, eatFromBag } from '../src/game/ui/bagPanel';
 import { houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
@@ -217,7 +218,7 @@ import { doorHpAt, DOOR_MAX_HP, isDoorBroken } from '../src/game/map/doors';
 import { hideout, parentsH, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
-import { closePanel, drawPanels, openChronicle, openLog, openObjectives, openStats, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
+import { closePanel, drawPanels, openChronicle, openCraft, panel, openLog, openObjectives, openStats, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
 import { closeRecord, openRecord } from '../src/game/ui/recordPanel';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
@@ -2280,16 +2281,16 @@ assert.equal(G.money, 500, '못 들인 가축 값은 나가지 않아야 함');
 assert.ok(BARN_LOTS.length && BARN_ROOM && BARN_ROOM.floors.length >= 60, '지도에 축사 터와 헛간 방이 있어야 함');
 const carp = activeCarpenter()!;
 const carpMoney = carp.home.money;
-assert.equal(orderPlayerBarn(carp).ok, true, '목수에게 축사를 맡길 수 있어야 함');
+assert.equal(orderHomeWork(carp, 'barnLeft').ok, true, '목수에게 축사를 맡길 수 있어야 함');
 assert.equal(G.money, 500 - PLAYER_BARN_COST, '축사 값만큼 돈이 줄어야 함');
 assert.equal(carp.home.money, carpMoney + PLAYER_BARN_COST, '축사 값은 목수 집으로 가야 함');
-assert.equal(orderPlayerBarn(carp).ok, false, '공사 중에 또 맡길 수 없어야 함');
+assert.equal(orderHomeWork(carp, 'barnLeft').ok, false, '공사 중에 또 맡길 수 없어야 함');
 assert.equal(playerBarnState(), 'building');
 G.mins += PLAYER_BARN_MINS - 1;
-stepBarnOrder();
+stepHomeOrder();
 assert.equal(playerBarnState(), 'building', '열흘이 지나기 전엔 축사가 서지 않아야 함');
 G.mins += 1;
-stepBarnOrder();
+stepHomeOrder();
 assert.equal(playerBarnState(), 'done', '열흘 뒤 축사가 서야 함');
 const pBarn = G.barns.find((b) => b.homeIdx === P.home.id)!;
 const pBarnB = B[pBarn.bid!];
@@ -14430,6 +14431,21 @@ function crisis(n: { thoughts?: Thought[] }) {
   P.hunger = 9;
   die('시험');
   assert.ok(!G.dead && P.body.몸통.hp === P.body.몸통.max && P.hunger === 0);
+  // 가구: 제작법·재료 없이 하나씩 가방에 채운다. 이미 있으면 더 주지 않고, 하나를 놓아 비면 다음 턴에 다시 생긴다
+  const kinds = Object.keys(PLACEABLES);
+  P.inv = [{ id: 'hoe', n: 1 }];
+  creatorStockFurniture();
+  for (const k of kinds) assert.equal(countItem(P.inv, k), 1, `제작자 모드면 ${k}가 하나 생긴다`);
+  creatorStockFurniture();
+  for (const k of kinds) assert.equal(countItem(P.inv, k), 1, `${k}를 겹쳐 주지 않는다`);
+  removeItem(P.inv, 'chest', 1);
+  stepWorld();
+  assert.equal(countItem(P.inv, 'chest'), 1, '놓아서 빈 가구는 다음 턴에 다시 생긴다');
+  delete P.creator;
+  P.inv = [{ id: 'hoe', n: 1 }];
+  creatorStockFurniture();
+  assert.ok(kinds.every((k) => countItem(P.inv, k) === 0), '켜지 않은 판에는 가구를 주지 않는다');
+  P.creator = true;
   // 저장에 남는다. 켜지 않은 옛 저장을 불러오면 꺼진다
   const key = 'midas-deungjan-v15';
   const current = localStorage.getItem(key);
@@ -14447,6 +14463,231 @@ function crisis(n: { thoughts?: Thought[] }) {
   const { body: b, foes, money, paused, dead, sel, ...p } = keep;
   Object.assign(P, p, { body: b });
   Object.assign(G, { foes, money, paused, dead, sel });
+}
+
+// 우리 집 늘리기 1단계: 낚시꾼의 집을 우물 오른쪽으로 옮기고, 오른쪽 축사 터와 새 방 넷을 지도에 둔다
+// (docs/homestead-upgrade-request.md 3·7장, 테스트 2번). 새 방은 아직 아무 문과도 이어지지 않는다
+{
+  initVillage();
+  const rect = (name: string) => {
+    const p = places.find((q) => q.type === 'warp' && q.name === name);
+    assert.ok(p, `${name} 방이 지도에 있어야 함`);
+    return { x: Number(p.x) / 8, y: Number(p.y) / 8, w: Number(p.width) / 8, h: Number(p.height) / 8 };
+  };
+  // 낚시꾼의 집: 문은 (195,158), 집 안 방 자리는 예전 그대로(옛 저장의 사람·물건이 그 좌표를 쓴다)
+  assert.deepEqual([fishHouse.door[0], fishHouse.door[1]], [195, 158], '낚시꾼의 집 문이 우물 오른쪽 새 자리에 있어야 함');
+  assert.deepEqual([fishHouse.warp?.x, fishHouse.warp?.y], [100, 368], '낚시꾼의 집 실내 방은 옮기지 않는다');
+  assert.deepEqual(warpIn.get(I(...fishHouse.door)), fishHouse.warp!.exit, '새 문이 실내 방으로 이어져야 함');
+  const front: [number, number] = [fishHouse.door[0], fishHouse.door[1] + 1];
+  const southGate = place('남쪽 농지길'); // 남문을 지나 성 밖 남쪽 길 끝
+  assert.ok(bfs(...front, ...southGate), '낚시꾼의 집 문 앞에서 남문을 지나 성 밖까지 걸어갈 수 있어야 함');
+  assert.ok(bfs(...fishHouse.warp!.exit, ...southGate), '집 안에서 나와 남문까지 갈 수 있어야 함');
+  assert.ok(bfs(...front, homeWell[0], homeWell[1] + 1), '우물에 그대로 닿아야 함');
+  const homeDoor = B.find((b) => b.name === '주인공 집')!.door;
+  assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, 180, 160), '주인공 집에서 밭에 그대로 닿아야 함');
+  // 골목이 밭을 넓힐 자리(x 173~186, y 161~166)를 지나지 않는다
+  for (let y = 161; y <= 166; y++) for (let x = 173; x <= 186; x++) assert.notEqual(tile[I(x, y)], ROAD, `(${x},${y}) 밭 넓힐 자리에 길이 나면 안 됨`);
+  // 축사 터 둘: 집(177..185) 양옆에 한 칸씩 띄워 대칭이다. 게임은 [0]을 왼쪽으로 읽는다
+  assert.equal(BARN_LOTS.length, 2, '축사 터가 둘이어야 함');
+  const [lotL, lotR] = BARN_LOTS;
+  assert.deepEqual([lotL.x, lotL.y, lotL.w, lotL.h, lotR.x, lotR.y, lotR.w, lotR.h], [169, 144, 7, 6, 187, 144, 7, 6]);
+  assert.equal(177 - (lotL.x + lotL.w), lotR.x - 186, '두 터가 집과 같은 간격이어야 함');
+  for (let y = lotR.y; y < lotR.y + lotR.h; y++) for (let x = lotR.x; x < lotR.x + lotR.w; x++) {
+    assert.equal(bidA[I(x, y)], -1, `오른쪽 축사 터 (${x},${y})는 빈터여야 함`);
+    assert.ok(pass(x, y), `오른쪽 축사 터 (${x},${y})에 나무·소품이 없어야 함`);
+  }
+  // 새 방 넷: 정한 자리·크기이고, 증축 전에 열 부분('… 1차')이 출구를 품는다. 아직 어느 문도 이 방으로 이어지지 않는다
+  const NEW_ROOMS: [string, number, number, number, number][] = [
+    ['주인공 축사 오른쪽', 281, 277, 28, 13], ['주인공 큰 축사 왼쪽', 109, 271, 56, 20],
+    ['주인공 큰 축사 오른쪽', 175, 275, 56, 20], ['우리 집 지하실', 241, 271, 30, 18],
+  ];
+  const inR = (r: { x: number; y: number; w: number; h: number }, [x, y]: [number, number]) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  for (const [name, x, y, w, h] of NEW_ROOMS) {
+    const r = rect(name);
+    assert.deepEqual([r.x, r.y, r.w, r.h], [x, y, w, h], `${name} 자리`);
+    const ex = places.find((q) => q.type === 'warpExit' && q.name === `${name} 출구`)!;
+    const exit: [number, number] = [Math.floor(Number(ex.x) / 8), Math.floor(Number(ex.y) / 8)];
+    assert.ok(inR(r, exit), `${name} 출구가 방 안에 있어야 함`);
+    const part = places.find((q) => q.type === 'roomPart' && q.name === `${name} 1차`);
+    if (name !== '주인공 축사 오른쪽') {
+      assert.ok(part, `${name}에 1차로 열 부분이 있어야 함`);
+      assert.ok(inR({ x: Number(part.x) / 8, y: Number(part.y) / 8, w: Number(part.width) / 8, h: Number(part.height) / 8 }, exit), `${name} 1차 부분이 출구를 품어야 함`);
+    }
+    for (const to of [...warpIn.values(), ...warpOut.values()]) assert.ok(!inR(r, to as [number, number]), `${name}으로 이어진 문이 아직 없어야 함`);
+  }
+  assert.ok(!B.some((b) => b.cellar && b.name === '주인공 집'), '지하실 공사 전에는 주인공 집에 지하가 없다');
+  const st = places.find((q) => q.type === 'cellarStairs' && q.name === '우리 집 지하실 계단')!;
+  const stairs: [number, number] = [Math.floor(Number(st.x) / 8), Math.floor(Number(st.y) / 8)];
+  const home = B.find((b) => b.name === '주인공 집')!;
+  assert.ok(home.floors.some(([x, y]) => x === stairs[0] && y === stairs[1]), '지하실 계단 칸은 주인공 집 바닥이어야 함');
+  assert.ok(!home.floors.some(([x, y]) => x === stairs[0] && y === stairs[1] - 1), '계단 칸은 바닥 맨 윗줄(북쪽 벽 아래)이어야 함');
+  // 옛 저장: 새 낚시꾼의 집 자리에 서 있던 사람은 불러올 때 가까운 빈칸으로 옮겨진다
+  const key = 'midas-deungjan-v15';
+  const before = localStorage.getItem(key);
+  G.paused = false;
+  saveGame();
+  const saved = JSON.parse(localStorage.getItem(key)!);
+  saved.npcs[0].x = 194; saved.npcs[0].y = 155;
+  localStorage.setItem(key, JSON.stringify(saved));
+  loadGame();
+  const moved = G.npcs[0];
+  assert.ok(pass(moved.x, moved.y) && Math.max(Math.abs(moved.x - 194), Math.abs(moved.y - 155)) <= 6, `새 집 자리에 서 있던 사람이 곁 빈칸으로 옮겨져야 함 (${moved.x},${moved.y})`);
+  if (before === null) localStorage.removeItem(key); else localStorage.setItem(key, before);
+}
+
+// 우리 집 늘리기 2단계: 목수의 "집을 손본다" 공사 목록, 공사 기록 G.homeOrder, 오른쪽 외양간
+// (docs/homestead-upgrade-request.md 2·3장, 테스트 1·3·4번)
+{
+  initVillage();
+  const key = 'midas-deungjan-v15';
+  const keep = localStorage.getItem(key);
+  G.paused = false;
+  const carp = activeCarpenter()!;
+  const rightW = HOME_WORKS.find((w) => w.kind === 'barnRight')!;
+  const leftW = HOME_WORKS.find((w) => w.kind === 'barnLeft')!;
+  const setHeld = (id: string, n: number) => {
+    while (countItem(P.inv, id) > 0) removeItem(P.inv, id, countItem(P.inv, id));
+    if (n) addItem(P.inv, id, n);
+  };
+  assert.equal(G.homeOrder, null, '새 게임은 맡긴 공사 없이 시작한다');
+  assert.deepEqual(openHomeWorks().map((w) => w.kind), ['barnLeft', 'barnRight'], '처음 목록에는 두 외양간이 보여야 함');
+  // 왼쪽 없이는 오른쪽을 맡길 수 없다. 아무것도 줄지 않는다
+  G.money = 1000;
+  setHeld('wood', 40);
+  setHeld('stone', 30);
+  assert.equal(workBlocker(rightW), '왼쪽 외양간이 먼저 있어야 한다');
+  assert.equal(orderHomeWork(carp, 'barnRight').ok, false, '왼쪽 외양간 없이 오른쪽을 맡길 수 없어야 함');
+  assert.deepEqual([G.money, countItem(P.inv, 'wood'), countItem(P.inv, 'stone'), G.homeOrder], [1000, 40, 30, null], '못 맡긴 공사는 아무것도 가져가지 않아야 함');
+  // 왼쪽 외양간을 맡기면 공사 중에는 다른 공사를 못 맡긴다
+  const carpMoney = carp.home.money;
+  assert.equal(orderHomeWork(carp, 'barnLeft').ok, true);
+  assert.equal(G.money, 1000 - leftW.cost);
+  assert.equal(carp.home.money, carpMoney + leftW.cost, '공사 값은 목수 집으로 간다');
+  assert.equal(workBlocker(rightW), '목수가 다른 공사를 하는 중이다');
+  assert.equal(orderHomeWork(carp, 'barnRight').ok, false, '공사 중에는 다른 공사를 못 맡긴다');
+  assert.deepEqual([G.money, countItem(P.inv, 'wood'), countItem(P.inv, 'stone')], [1000 - leftW.cost, 40, 30]);
+  // 공사 중에 저장하고 불러와도 정한 날에 끝난다
+  const order = { ...G.homeOrder! };
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.homeOrder, order, '불러온 뒤에도 같은 공사가 같은 날 끝나야 함');
+  // 옛 저장의 barnOrder는 왼쪽 외양간 공사로 읽는다
+  const old = JSON.parse(localStorage.getItem(key)!);
+  delete old.homeOrder;
+  old.barnOrder = { startedAt: order.startedAt, finishAt: order.finishAt, carpenterId: order.carpenterId };
+  localStorage.setItem(key, JSON.stringify(old));
+  loadGame();
+  assert.deepEqual(G.homeOrder, { kind: 'barnLeft', startedAt: order.startedAt, finishAt: order.finishAt, carpenterId: order.carpenterId }, '옛 저장의 축사 공사는 왼쪽 외양간 공사로 이어져야 함');
+  G.mins = order.finishAt - 1;
+  stepHomeOrder();
+  assert.equal(playerBarnState(), 'building', '정한 날 전에는 서지 않는다');
+  G.mins = order.finishAt;
+  stepHomeOrder();
+  assert.equal(G.homeOrder, null);
+  assert.equal(G.barns.filter((b) => b.homeIdx === P.home.id).length, 1, '정한 날에 왼쪽 외양간이 서야 함');
+  // 오른쪽: 돈·재료가 모자라면 까닭을 보이고 아무것도 줄지 않는다
+  const carp2 = activeCarpenter()!;
+  setHeld('stone', 15);
+  assert.equal(workBlocker(rightW), '돌 15개가 모자란다');
+  G.money = 100;
+  assert.equal(workBlocker(rightW), '돈 50닢이 모자란다');
+  assert.equal(orderHomeWork(carp2, 'barnRight').ok, false);
+  assert.deepEqual([G.money, countItem(P.inv, 'wood'), countItem(P.inv, 'stone'), G.homeOrder], [100, 40, 15, null]);
+  // 다 갖추면 맡긴다. 돈과 재료를 한 번에 낸다
+  G.money = 1000;
+  setHeld('stone', 30);
+  const carp2Money = carp2.home.money;
+  assert.equal(workBlocker(rightW), null);
+  assert.equal(orderHomeWork(carp2, 'barnRight').ok, true);
+  assert.deepEqual([G.money, countItem(P.inv, 'wood'), countItem(P.inv, 'stone'), carp2.home.money], [850, 0, 0, carp2Money + 150], '150닢과 나무 40·돌 30을 낸다');
+  G.mins = G.homeOrder!.finishAt;
+  stepHomeOrder();
+  // 오른쪽 외양간이 (187,144)에 서고, 문 앞까지 걸어갈 수 있다. 두 외양간은 집 양옆에 대칭이다
+  const barnL = G.barns.find((b) => b.homeIdx === P.home.id && !b.side)!;
+  const barnR = G.barns.find((b) => b.homeIdx === P.home.id && b.side === 'R')!;
+  assert.ok(barnR, '오른쪽 외양간이 서야 함');
+  assert.deepEqual([barnR.x, barnR.y, barnR.w, barnR.h], [187, 144, 7, 6]);
+  const doorL = B[barnL.bid!].door, doorR = B[barnR.bid!].door;
+  assert.equal(tile[I(...doorR)], DOOR);
+  assert.deepEqual([doorL[0] + doorR[0], doorL[1]], [2 * 181, doorR[1]], '두 외양간 문이 집 가운데를 두고 대칭이어야 함');
+  const homeDoor = P.home.door;
+  assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, doorR[0], doorR[1] + 1), '집 앞에서 오른쪽 외양간 문 앞까지 걸어갈 수 있어야 함');
+  assert.deepEqual(warpIn.get(I(...doorR)), BARN_ROOM_R!.exit, '오른쪽 외양간 문은 오른쪽 방으로 이어진다');
+  assert.deepEqual(warpOut.get(I(...BARN_ROOM_R!.exit)), doorR);
+  // 세 번째는 없다: 목록에서 외양간이 빠지고 더 맡길 수 없다
+  assert.deepEqual(openHomeWorks().map((w) => w.kind), [], '다 지은 공사는 목록에서 빠져야 함');
+  assert.equal(orderHomeWork(carp2, 'barnRight').ok, false);
+  assert.equal(orderHomeWork(carp2, 'barnLeft').ok, false);
+  assert.equal(G.money, 850);
+  // 오른쪽 가축은 저장하고 불러와도 오른쪽 외양간에 있다
+  const hen = addAnimalToHouse(P.home, 'chicken', false, 'R')!;
+  assert.equal(bidA[I(hen.x, hen.y)], barnR.bid, '오른쪽에 들인 닭은 오른쪽 외양간 바닥에 있어야 함');
+  const sides = G.barns.map((b) => [b.homeIdx, b.bid, b.side ?? 'L']);
+  saveGame();
+  loadGame();
+  assert.deepEqual(G.barns.map((b) => [b.homeIdx, b.bid, b.side ?? 'L']), sides, '불러온 뒤에도 외양간 번호와 쪽이 같아야 함');
+  const hen2 = G.animals.find((a) => a.id === hen.id)!;
+  const barnR2 = G.barns.find((b) => b.homeIdx === P.home.id && b.side === 'R')!;
+  assert.equal(bidA[I(hen2.x, hen2.y)], barnR2.bid, '불러온 뒤에도 오른쪽 닭은 오른쪽 외양간에 있어야 함');
+  assert.deepEqual(warpIn.get(I(...B[barnR2.bid!].door)), BARN_ROOM_R!.exit);
+  if (keep === null) localStorage.removeItem(key); else localStorage.setItem(key, keep);
+}
+
+// ── [제작] 탭 (docs/craft-tab-request.md 4절): 배운 것은 재료만 있으면 몇 번이든, 안 배운 것은 배우는 곳만 ──
+{
+  const keep = { inv: P.inv, known: P.knownRecipes, creator: P.creator, machines: G.placedMachines };
+  delete P.creator;
+  G.placedMachines = [];
+  // 1) 배운 제작법은 재료가 있는 한 몇 번이든: 나무 30이면 나무 상자 3개, 네 번째는 막힌다
+  P.knownRecipes = ['chest'];
+  P.inv = [{ id: 'wood', n: 30 }];
+  assert.equal(craftableCount(P, 'chest'), 3, '나무 30이면 상자를 3번 만든다');
+  for (let k = 0; k < 3; k++) assert.equal(craft(P, 'chest').ok, true, `${k + 1}번째 상자`);
+  const fourth = craft(P, 'chest');
+  assert.ok(!fourth.ok && fourth.msg.includes('재료가 모자란다'), '네 번째는 재료가 모자라 막힌다');
+  assert.equal(countItem(P.inv, 'chest'), 3);
+  // 4) 지금 몇 번: 재료마다 floor(가진/필요)의 가장 작은 값 (작업대: 나무 20·돌 5)
+  P.inv = [{ id: 'wood', n: 45 }, { id: 'stone', n: 22 }];
+  assert.equal(craftableCount(P, 'workbench'), 2, '나무 45·돌 22면 작업대 2개');
+  // 2) 안 배운 것은 craft가 막고, 목록에는 가르치는 사람과 값이 담긴다
+  assert.equal(craft(P, 'workbench').ok, false, '안 배운 작업대는 못 만든다');
+  const rows = craftRows(P);
+  const wb = rows.find((r) => r.id === 'workbench')!;
+  assert.ok(!wb.known && !wb.ready && wb.learn[0].includes('목수') && wb.learn[0].includes(`${RECIPES.workbench.learnCost}닢`), '작업대 줄에 목수·값이 담긴다');
+  // 3) 용광로는 작업대를 배우기 전이면 '먼저 작업대'가 담긴다
+  const fu = rows.find((r) => r.id === 'furnace')!;
+  assert.ok(fu.learn[0].includes('대장장이') && fu.learn.some((l) => l.includes('먼저') && l.includes('작업대')), '용광로 줄에 먼저 작업대');
+  // 순서: 지금 만들 수 있는 것 → 배웠지만 막힌 것 → 안 배운 것
+  P.inv = [{ id: 'wood', n: 10 }];
+  assert.deepEqual(craftRows(P).map((r) => r.id), ['chest', 'workbench', 'furnace'], '만들 수 있는 상자가 맨 위');
+  P.inv = [];
+  assert.equal(craftRows(P)[0].id, 'chest', '배운 것은 막혀도 안 배운 것보다 위');
+  assert.ok(craftRows(P).every((r) => !r.ready));
+  // 작업대 곁 조건은 그대로다
+  P.knownRecipes = ['chest', 'workbench', 'furnace'];
+  P.inv = [{ id: 'stone', n: 25 }, { id: 'oreCoal', n: 5 }];
+  const far = craftRows(P).find((r) => r.id === 'furnace')!;
+  assert.ok(far.known && !far.ready && far.lacks.some((l) => l.includes('작업대 곁')), '작업대 곁이 아니면 막힌다');
+  // 5) 제작자 모드면 안 배운 것도 만든다. 끄면 다시 막히고 P.knownRecipes는 그대로다
+  P.knownRecipes = [];
+  P.inv = [{ id: 'wood', n: 20 }, { id: 'stone', n: 5 }];
+  P.creator = true;
+  assert.ok(knows(P, 'furnace') && craftRows(P).every((r) => r.known), '제작자 모드는 모두 안다');
+  assert.equal(craft(P, 'workbench').ok, true, '제작자 모드는 안 배운 작업대도 만든다');
+  assert.deepEqual(P.knownRecipes, [], '배운 목록은 건드리지 않는다');
+  delete P.creator;
+  P.inv = [{ id: 'wood', n: 20 }, { id: 'stone', n: 5 }];
+  assert.equal(craft(P, 'workbench').ok, false, '끄면 다시 막힌다');
+  // 6) [C]·톱니 메뉴 '제작 (C)'는 소지품 창의 [제작] 탭을 연다
+  closePanel();
+  bagView.craft = false;
+  openCraft();
+  assert.ok(panel.kind === 'bag' && bagView.craft, '제작 탭이 열린다');
+  closePanel();
+  bagView.craft = false;
+  Object.assign(P, { inv: keep.inv, knownRecipes: keep.known });
+  if (keep.creator) P.creator = keep.creator; else delete P.creator;
+  G.placedMachines = keep.machines;
 }
 
 console.log('TEST SUITE PASSED:', {

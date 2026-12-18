@@ -55,7 +55,8 @@ import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
 import { rumorTruthOptions } from '../village/rumorTruth';
-import { PLAYER_BARN_COST, animalNearP, careAnimalByPlayer, harvestAnimalByPlayer, orderPlayerBarn, playerBarnState } from '../village/livestock';
+import { PLAYER_BARN_COST, animalNearP, careAnimalByPlayer, harvestAnimalByPlayer, playerBarnState } from '../village/livestock';
+import { homeOrderDaysLeft, homeWork, matsText, openHomeWorks, orderHomeWork, workBlocker } from '../village/homeWorks';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
 import { rumor, rumorOf } from '../village/rumor';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel, secretResolutionHook } from '../village/secrets';
@@ -872,35 +873,24 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     );
     return;
   }
-  // 목수: 주인공 집 옆 축사 터에 축사를 지어 준다 (village/livestock.ts orderPlayerBarn). 다 지은 뒤에는 보통 대화
+  // 목수: "집을 손본다"에서 주인공 집 공사(외양간 등)를 맡는다 (village/homeWorks.ts). 한 번에 하나만 맡는다
   if (n.job === '목수 겸 수레공' && n.key !== 'sleep') {
     if (wantedTradeRefusal(n)) return;
     n.met = true;
     hearArtisanShortages(P, n);
     const barn = playerBarnState();
-    const building = barn === 'building';
+    const doing = G.homeOrder ? homeWork(G.homeOrder.kind) : undefined;
     choose(
       withShortageLine(
-        barn === 'done'
+        doing
+          ? `“[임시] ${doing.name} 공사 중이다. ${homeOrderDaysLeft()}일 남았다.”`
+          : barn === 'done'
           ? '“판자가 필요하면 말해. 깎아 둔 게 있어.”' // talkLine은 난수를 써서, 전에 없던 자리에서 부르지 않는다
-          : building
-          ? '“축사는 짓고 있어. 열흘이라 했잖아. 지붕까지 얹으면 알려 주지.”'
           : `“네 집 옆 빈터 말이지? 축사 하나 세워 줄 수 있어. ${PLAYER_BARN_COST}닢, 열흘이면 돼. 가축은 그다음에 장터에서 들여.”`,
         n,
       ),
       [
-        ...(building || barn === 'done'
-          ? []
-          : [
-              {
-                label: `축사를 맡긴다 (${PLAYER_BARN_COST}닢 · 열흘)`,
-                fn: () => {
-                  const res = orderPlayerBarn(n);
-                  if (res.ok) say(n, '“좋아. 내일 아침부터 터를 고르지.”');
-                  else log(res.msg);
-                },
-              },
-            ]),
+        ...(openHomeWorks().length ? [{ label: '집을 손본다', fn: () => openHomeWorkMenu(n) }] : []),
         ...(countItem(P.inv, 'axe') > 0 || P.toolUpgrade?.tool === 'axe'
           ? []
           : [
@@ -1532,4 +1522,27 @@ export function attackCommand() {
     return;
   }
   playerAttack(target);
+}
+
+/** 목수의 "집을 손본다" 목록 (village/homeWorks.ts HOME_WORKS). 다 끝난 공사는 빼고, 맡길 수 없는 공사는 까닭을 붙여 누를 수 없게 둔다 */
+function openHomeWorkMenu(n: Npc) {
+  choose(
+    '“[임시] 어디를 손볼까?”',
+    [
+      ...openHomeWorks().map((w) => {
+        const why = workBlocker(w);
+        return {
+          label: why ? `${w.name}: ${why}` : `${w.name} (${w.cost}닢${matsText(w)} · ${Math.round(w.mins / 1440)}일)`,
+          disabled: !!why,
+          fn: () => {
+            const res = orderHomeWork(n, w.kind);
+            if (res.ok) say(n, '“좋아. 내일 아침부터 터를 고르지.”');
+            else log(res.msg);
+          },
+        };
+      }),
+      { label: '그만 간다', fn: () => {} },
+    ],
+    n,
+  );
 }
