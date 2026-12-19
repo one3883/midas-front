@@ -289,7 +289,7 @@ export function twoYears(kind: 'elite' | 'paid' | 'contract') {
     n.path = [];
   }
   log(`2년이 흘렀다. 중앙주 연방 기관에서 2단계를 익혔다. 이제 1단계로 굳힌 부위를 살로 되돌릴 수 있다 (2단계 되돌리기).${P.title === '기사 후보' ? ' 기사 후보 증표를 받았다.' : ''}`);
-  log('돌아온 등잔주는 더 가난해졌다. 흙은 한 줌도 늘지 않았다. 사람들은 2년 전과 똑같은 얼굴로 똑같은 일을 한다. 아무도 늙지 않으니까.');
+  log('돌아온 엠버리는 더 가난해졌다. 흙은 한 줌도 늘지 않았다. 사람들은 2년 전과 똑같은 얼굴로 똑같은 일을 한다. 아무도 늙지 않으니까.');
 }
 
 export function judgmentEvening(day: number, minute: number) {

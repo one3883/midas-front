@@ -105,7 +105,7 @@ function mainGoal(): JournalGoal {
     lines = restoreLines();
   } else if (P.story === 'main') {
     const heist = heistObjective();
-    title = heist ? '십자회의 첫 명령' : '등잔주에서 살아가기';
+    title = heist ? '십자회의 첫 명령' : '엠버리에서 살아가기';
     next = heist ?? '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
   } else if (P.story === 'ch4' && P.registered) {
     if (P.ch4RumorTut === 'active') {
@@ -116,7 +116,7 @@ function mainGoal(): JournalGoal {
       next = '저녁 7시, 집으로 돌아간다';
     }
   } else if (P.fugitive) {
-    title = '등잔주에서 달아나기';
+    title = '엠버리에서 달아나기';
     next = '동쪽 강둑길 남쪽 끝까지 달아나라';
   } else {
     const day = dayOf();
@@ -126,10 +126,10 @@ function mainGoal(): JournalGoal {
         ? '10시 40분까지 학교 앞에서 심판을 받아라'
         : '심판을 받는다';
     } else {
-      title = '등잔주에서 살아가기';
+      title = '엠버리에서 살아가기';
       next = P.hiddenMat && !P.revealed ? '집이나 학교에서 수련해 진짜 재질을 찾아라'
         : P.mat && P.stage < 2 ? '2단계를 배울 길을 찾아라 (경비대장에게 묻기)'
-        : '등잔주에서 살아남아라';
+        : '엠버리에서 살아남아라';
       detail = materialAdvice();
     }
   }

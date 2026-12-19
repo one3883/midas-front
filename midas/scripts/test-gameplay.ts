@@ -4287,7 +4287,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   rumor('중앙 여관에 곰 고기 값이 뛰었다는 말이 돈다.');
 
   const journal = objectiveJournal();
-  assert.equal(journal.main.title, '등잔주에서 살아가기');
+  assert.equal(journal.main.title, '엠버리에서 살아가기');
   assert.ok(journal.side.some((goal) => goal.title.includes('현자의 집')));
   assert.ok(journal.personal[0].includes('77닢') && journal.personal[0].includes('점토') && journal.personal[0].includes('수첩 1줄'));
   assert.equal(journal.news.length, 0, '아직 듣지 못한 연대기와 소문은 목표 장부에 나오지 않는다');

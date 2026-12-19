@@ -152,7 +152,7 @@ function buildRecordLines(who: Npc | Foe): string[] {
         lines.push(`${head}  ${ev.text}`);
       });
     } else if (inCombatNow) {
-      const where = who.x < 8 ? '서쪽 황무지' : '등잔주 들판';
+      const where = who.x < 8 ? '서쪽 황무지' : '엠버리 들판';
       lines.push('', `${fmtDay(today)} · 현재  ${where}에서 ${P.name} 일행과 마주쳤다.`);
     }
   } else if (isFoeUnit(who)) {

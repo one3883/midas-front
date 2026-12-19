@@ -162,7 +162,7 @@ const JOB_STORIES: Record<string, string[]> = {
     '{name}은(는) 해가 진 뒤 밤 교대 시간에 등잔불을 켜고 잡화점 계산대를 지킨다.',
   ],
   '운반꾼': [
-    '{name}은(는) 두꺼운 장갑을 끼고 무거운 짐수레를 민다. 등잔주 큰길의 돌부리 위치를 눈을 감고도 욀 만큼 하루 종일 길 위에 있다.',
+    '{name}은(는) 두꺼운 장갑을 끼고 무거운 짐수레를 민다. 엠버리 큰길의 돌부리 위치를 눈을 감고도 욀 만큼 하루 종일 길 위에 있다.',
   ],
   '보온석 관리인': [
     '{name}은(는) 여름내 보온석에 볕을 먹여 겨울밤 집집마다 돌을 돌린다. 몇 해 전 마차 사고로 딸을 잃은 뒤부터 말수가 거의 사라졌다.',
@@ -267,7 +267,7 @@ function fillTokens(tpl: string, n: Npc): string {
 
 function buildNpcIntro(n: Npc, isPlayerHost: boolean): string {
   if (n.name === IRON_KNIGHT || (n.job === '교사' && n.home.name === '철의 기사 집')) {
-    return `${J(n.name, '은', '는')} 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 등잔주 무상 학교에서 아이들이 처음 머리카락을 바꾸는 날을 지켜본다.`;
+    return `${J(n.name, '은', '는')} 한쪽 다리를 잃고 중앙주 기사단에서 물러난 전직 교사다. 지금은 엠버리 무상 학교에서 아이들이 처음 머리카락을 바꾸는 날을 지켜본다.`;
   }
   if (n === G.students[0]) {
     return `${J(n.name, '은', '는')} 늘 교실 앞줄에서 주인공 곁을 지키던 같은 반 친구다. 겉으로는 흔한 흙 재질처럼 보이지만 손끝에 숨은 비밀이 있다.`;
@@ -412,14 +412,14 @@ export function ensureLifeRecords() {
         humanName: n.name,
         gender,
         humanJob: n.job,
-        homeName: n.home?.householdLabel ?? n.home?.name ?? '등잔주',
+        homeName: n.home?.householdLabel ?? n.home?.name ?? '엠버리',
         portraitSeed: n.portraitSeed ?? n.id * 7919,
         backstory: buildNpcIntro(n, false),
         ties: family(n.home)
           .filter((m) => m !== n)
           .map((m) => ({ targetId: m.id, name: m.name, kind: '가족' as const, note: m.job })),
         rels,
-        events: [{ day: dayOf(), text: `${n.job}(으)로 등잔주에서 살아가고 있다.` }],
+        events: [{ day: dayOf(), text: `${n.job}(으)로 엠버리에서 살아가고 있다.` }],
         romance: { stage: '없음', score: 0 },
       };
     } else if (!n.life.rels) {
@@ -936,7 +936,7 @@ export function attachBanditLife(foe: Foe) {
     backstory:
       foe.kind === 'wandbandit'
         ? `${J(name, '은', '는')} 어디서 훔쳤는지 모를 번개 지팡이를 손에 쥔 뒤부터 무역로 길목에서 상단만 노려 왔다.`
-        : `${J(name, '은', '는')} 굶주림 끝에 칼과 돌팔매를 들고 등잔주 서쪽 길목 바위 뒤에 숨어들었다.`,
+        : `${J(name, '은', '는')} 굶주림 끝에 칼과 돌팔매를 들고 엠버리 서쪽 길목 바위 뒤에 숨어들었다.`,
     ties: [],
     events: [{ day: dayOf(), text: '상단 짐수레를 노리고 서쪽 길목에 매복했다.' }],
     romance: { stage: '없음', score: 0 },
@@ -957,7 +957,7 @@ export function recordCombatEncounter(foes: Foe[]) {
   ensureLifeRecords();
   for (const f of foes) {
     if (!f.life) continue;
-    const where = f.x < 8 ? '서쪽 황무지' : '등잔주 들판';
+    const where = f.x < 8 ? '서쪽 황무지' : '엠버리 들판';
     addLifeEvent(f, `${where}에서 ${P.name} 일행과 마주쳤다.`, 'encounter');
   }
 }

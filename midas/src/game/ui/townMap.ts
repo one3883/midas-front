@@ -57,17 +57,17 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   const panel = document.createElement('dialog');
   panel.addEventListener('close', () => { playSfx('panel_open'); panel.remove(); });
   panel.className = 'plaza-overview';
-  panel.setAttribute('aria-label', '등잔주 광장마을 지도');
+  panel.setAttribute('aria-label', '엠버리 지도');
   const head = document.createElement('header');
   const title = document.createElement('b');
-  title.textContent = '등잔주 광장마을';
+  title.textContent = '엠버리';
   const close = document.createElement('button');
   close.textContent = '닫기';
   close.onclick = () => panel.close();
   head.append(title, close);
   const map = document.createElement('div');
   const image = document.createElement('img');
-  image.alt = '광장마을 지도: 길, 건물, 물, 숲';
+  image.alt = '엠버리 지도: 길, 건물, 물, 숲';
   map.append(image);
   const width = W * tileSize, height = OUTDOOR_H * tileSize;
   // 가장자리(마을 출구) 이름이 지도 밖으로 잘리지 않게 안쪽으로 당긴다

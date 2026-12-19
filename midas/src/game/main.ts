@@ -140,7 +140,7 @@ new Phaser.Game({
     preload(this: Phaser.Scene) { preloadTown(this); },
     create(this: Phaser.Scene) {
       this.game.canvas.id = 'screen';
-      this.game.canvas.setAttribute('aria-label', '등잔주');
+      this.game.canvas.setAttribute('aria-label', '엠버리');
       resize(this.scale);
       createStage(this, Phaser.BlendModes);
       setupInput(this);

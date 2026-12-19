@@ -225,7 +225,7 @@ export function stepNomads() {
       removeNpc(n);
     } else {
       if (n.home === P.home || awareOf(n.x, n.y, 'sight')) {
-        log(`집을 지을 돈을 마련하지 못한 ${J(who(n), '은', '는')} 등잔주를 떠나 다른 고장으로 발길을 돌렸다.`);
+        log(`집을 지을 돈을 마련하지 못한 ${J(who(n), '은', '는')} 엠버리를 떠나 다른 고장으로 발길을 돌렸다.`);
       }
       rumor(`정착하려던 떠돌이 이주민이 집값을 못 내고 마을을 떠났대.`);
       removeNpc(n);

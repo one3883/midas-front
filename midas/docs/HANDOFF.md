@@ -1,5 +1,13 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
+## 다음 세션이 먼저 읽을 요약 · 2026-12-19 (마을 이름 엠버리)
+
+- **브랜치**: `map-moat-walled-life`. 커밋 전. `cd midas && npm run check` 통과. 화면 문구만 바뀌어 `npm run sim`은 돌리지 않았다.
+- **무엇**: 성벽 마을 고유 이름을 `엠버리`(꺼져 가는 불씨)로 붙이고, `등잔주`는 연방의 주 이름으로 남겼다.
+  - 화면·대사·지도·목표·기록·테스트(`index.html`, `main.ts` aria-label, `ui/objective.ts`, `ui/townMap.ts`, `ui/recordPanel.ts`, `prologue/ch6.ts`, `village/construction.ts`, `village/judgment.ts`, `village/lifeStories.ts`, `scripts/test-gameplay.ts`)에서 마을을 가리키는 문구만 `엠버리`로 바꿨다.
+  - 주 전체(현자·흙·연방·이웃 주·현상금), scene key(`등잔주`), 저장 키(`midas-deungjan-v15`), 파일 경로·주석은 그대로 두었다.
+  - `CLAUDE.md`(루트·`midas/`), `docs/worldbuilding.md`에 마을 이름 설정을 반영했다.
+
 ## 배포 · 2026-12-18 (네 번째: 대치 전투 개편 1~6단계 + 검토 수정 A·B)
 
 - 네온(Gemini)이 만들고 Claude가 `git diff`로 검토한 대치 전투 개편 전체를 한 커밋으로 묶어 `main`에 빨리 감기로 올렸다(Vercel). 지도·에셋은 안 바뀌어 `deploy:assets`는 돌리지 않았다. 배포 직전 `npm run check` 통과. 대치 전투는 주인공 싸움에서만 열려 관찰 모드 시뮬에 영향이 없으므로 `npm run sim`은 돌리지 않았다(지난 배포와 같은 판단).
