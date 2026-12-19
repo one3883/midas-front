@@ -27,6 +27,12 @@ import { receive } from '../player/pickup';
 import { BAG_FULL_MSG, hasRoom } from '../player/inventory';
 
 export const HIDDEN_ITEM_CAP = 5;
+/** 주인공 집 서랍(궤짝)에 넣을 수 있는 물건 종류 수. 같은 종류는 한 칸에 몇 개든 쌓인다. 돈은 따로 센다 */
+export const DRAWER_KINDS = 5;
+/** 서랍에 든 물건 종류 수 */
+export const drawerKinds = (items: Record<string, number>) => Object.values(items).filter((n) => n > 0).length;
+/** 이 물건을 서랍에 더 넣을 수 없는가: 새 종류인데 이미 DRAWER_KINDS가지가 들었다(옛 저장에서 넘쳐 있어도 그대로 둔다) */
+export const drawerRefuses = (items: Record<string, number>, id: string) => (items[id] ?? 0) <= 0 && drawerKinds(items) >= DRAWER_KINDS;
 export const LOCK_PRICES: Record<1 | 2, number> = { 1: 8, 2: 25 };
 export const LOCKPICK_PRICE = 15;
 

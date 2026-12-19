@@ -30,7 +30,7 @@ export function initVillage() {
   resetDynamicBuildings();
   resetDynamicFurniture();
   G.constructions = [];
-  G.barnOrder = null;
+  G.homeOrder = null;
   G.depleted = {};
   G.nextSiteId = 1;
   G.doorHp = {};

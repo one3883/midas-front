@@ -17,7 +17,7 @@ import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } 
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
-import { HOTBAR_SLOTS, INV_LAYOUT, padHotbar, relicMark, startingInventory } from './player/inventory';
+import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark, slotEmpty, startingInventory } from './player/inventory';
 import { migrateLimbs } from './player/limbs';
 import { P, PROLOGUE_NAME } from './player/player';
 import { RELICS, ownedRelics } from './player/relics';
@@ -55,7 +55,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'barnOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'festival', 'restore', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'festival', 'restore', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -176,6 +176,22 @@ function unstick(u: { x: number; y: number }) {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 저장 파일은 모양을 믿고 읽는다 */
+/** 도끼와 곡괭이를 사서 쓰던 옛 저장: 없는 것을 하나씩 챙겨 주고(빈 아이템 줄 칸 먼저, 가방이 차도 넣는다),
+ *  없앤 첫걸음 첫 단계('도끼와 곡괭이 장만하기')만큼 단계 번호를 당긴다. 대장장이에게 맡겼거나 상자에 둔 것은 가진 것이다.
+ *  G.placedChests와 집 궤짝을 되살린 뒤에 부른다 */
+function giveStartTools() {
+  const home = P.home;
+  const boxes = [home?.chest, home?.hidden, ...G.placedChests];
+  for (const id of ['axe', 'pickaxe']) {
+    if (countItem(P.inv, id) > 0 || P.toolUpgrade?.tool === id || boxes.some((b) => (b?.items[id] ?? 0) > 0)) continue;
+    const hole = P.inv.findIndex((s, i) => i < HOTBAR_SLOTS && slotEmpty(s));
+    if (hole >= 0) P.inv[hole] = { id, n: 1 };
+    else addStoryItem(P.inv, id);
+  }
+  if (P.firstSteps) P.firstSteps--;
+  P.startTools = true;
+}
+
 export function loadGame() {
   if (G.monthRun) {
     log('한 달을 보내는 중에는 불러올 수 없다.');
@@ -241,9 +257,11 @@ export function loadGame() {
   G.laborJobs = [];
   G.nextLaborId = 1;
   G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, injuryFeesPaid: 0, exported: 0, taxCollected: 0, stipendPaid: 0 };
-  G.barnOrder = null;
+  G.homeOrder = null;
   G.depleted = st.loggedTrees ?? {}; // 광맥이 생기기 전에는 벤 나무만 'loggedTrees'로 적었다
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다
+  // 집 공사 기록이 생기기 전의 저장: 맡겨 둔 축사 공사(barnOrder)를 왼쪽 외양간 공사로 읽는다 (village/homeWorks.ts)
+  if (st.homeOrder === undefined && st.barnOrder) G.homeOrder = { kind: 'barnLeft', startedAt: st.barnOrder.startedAt, finishAt: st.barnOrder.finishAt, carpenterId: st.barnOrder.carpenterId };
   if (st.placedChests === undefined) G.placedChests = []; // 놓은 상자가 생기기 전에 저장한 판
   if (st.placedMachines === undefined) G.placedMachines = []; // 작업대·용광로가 생기기 전에 저장한 판
   G.lastRoadEncounterMins = st.lastRoadEncounterMins ?? -9999;
@@ -518,10 +536,15 @@ export function loadGame() {
   for (const it of P.inv) if (it.id === 'log') it.id = 'logOak'; // 나무 종류가 나뉘기 전의 통나무
   if (P.notes) P.notes = P.notes.map(renameOldNote); // 용어를 바꾸기 전 수첩 줄
   const OLD_HOTBAR = 4; // 아이템 줄이 8칸이 되기 전의 도구 칸 수
-  // 아이템 줄이 8칸이 되기 전 판(도구 4칸 + 가방, 유물 칸은 P.bar 4칸): 가방 앞에 빈 칸 4개를 끼워 넣고,
+  // 아이템 줄이 8칸이 되기 전 판(도구 4칸 + 가방, 유물 칸은 P.bar 4칸): 가방 앞에 빈 칸 6개를 끼워 넣고,
   // 끼워 두었던 유물을 그 5~8칸에 그대로 놓는다. 손에 든 칸 번호(0~3 도구, 4~7 유물)도 그대로 맞는다.
   // 유물 칸이 생기기 전 판(P.bar도 없음)은 가진 유물을 앞에서부터 끼운다
-  if (pd.invLayout !== INV_LAYOUT) {
+  if (pd.invLayout === 2) {
+    // 아이템 줄이 8칸이던 판: 8번 칸 뒤에 빈 칸 2개를 끼운다. 가방 물건은 순서 그대로 밀리고 손에 든 칸 번호는 맞는다
+    while (P.inv.length < 8) P.inv.push({ id: '', n: 0 });
+    P.inv.splice(8, 0, { id: '', n: 0 }, { id: '', n: 0 });
+    P.invLayout = INV_LAYOUT;
+  } else if (pd.invLayout !== INV_LAYOUT) {
     while (P.inv.length < OLD_HOTBAR) P.inv.push({ id: '', n: 0 });
     P.inv.splice(OLD_HOTBAR, 0, ...Array.from({ length: HOTBAR_SLOTS - OLD_HOTBAR }, () => ({ id: '', n: 0 })));
     const oldBar: (string | null)[] = Array.isArray(pd.bar) ? pd.bar : ownedRelics().slice(0, HOTBAR_SLOTS - OLD_HOTBAR);
@@ -532,6 +555,7 @@ export function loadGame() {
   padHotbar(P.inv);
   P.hand = Number.isInteger(pd.hand) && pd.hand >= 0 && pd.hand < HOTBAR_SLOTS ? pd.hand : 0;
   P.home = hOf(pd.home)!;
+  if (!pd.startTools) giveStartTools();
   P.feeder = pd.feeder != null ? G.npcs.find((n) => n.id === pd.feeder) : null;
   P.body = st.pbody;
   P.maxStamina ??= 100; // 기력이 생기기 전에 저장한 판

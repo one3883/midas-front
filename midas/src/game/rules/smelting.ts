@@ -2,7 +2,7 @@
 // - 넣는 순간 재료가 빠지고 job = { out, readyAt }이 붙는다. readyAt은 G.mins 기준 다 녹는 때다.
 // - 다 녹았는지는 G.mins와 readyAt만 비교해서 안다. 그래서 집을 비우거나 자는 동안에도 시간이 흐른 만큼 녹는다.
 // - 다 녹은 주괴는 꺼낼 때까지 용광로 안에 남는다. 가방이 차면 꺼내지 못하고 그대로 둔다.
-// 여기 함수들은 화면을 모른다. 결과({ ok, msg })만 돌려주고, 메뉴·기록은 player/placeables.ts가 한다.
+// 여기 함수들은 화면을 모른다. 결과({ ok, msg })만 돌려주고, 화면·기록은 ui/furnacePanel.ts가 한다.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
@@ -19,8 +19,8 @@ export interface SmeltRecipe {
 
 /** 주괴 표. 새 주괴는 여기 한 줄 + ITEM_NAMES 이름 + 대장장이 사는 값(player/gathering.ts)을 더한다 */
 export const SMELT: Record<string, SmeltRecipe> = {
-  ingotCopper: { id: 'ingotCopper', input: { oreCopper: 3, oreCoal: 1 }, mins: 120 },
-  ingotIron: { id: 'ingotIron', input: { oreIron: 4, oreCoal: 2 }, mins: 240 },
+  ingotCopper: { id: 'ingotCopper', input: { oreCopper: 5, oreCoal: 1 }, mins: 120 },
+  ingotIron: { id: 'ingotIron', input: { oreIron: 5, oreCoal: 1 }, mins: 240 },
   ingotBronze: { id: 'ingotBronze', input: { oreCopper: 2, oreTin: 1, oreCoal: 1 }, mins: 180 },
 };
 
@@ -35,10 +35,6 @@ export function hoursText(mins: number): string {
   const h = Math.max(1, Math.round(mins / 60));
   return `${HOURS[h] ?? h} 시간쯤`;
 }
-
-/** 넣을 재료를 글로: "구리 광석 4, 석탄 1" */
-export const smeltInputText = (id: string) =>
-  Object.entries(SMELT[id].input).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}`).join(', ');
 
 /** 용광로 상태: 비었다 / 녹는 중(남은 분) / 다 녹았다 */
 export function smeltState(m: PlacedMachine, now = G.mins): { kind: 'empty' } | { kind: 'busy'; left: number; out: string } | { kind: 'ready'; out: string } {

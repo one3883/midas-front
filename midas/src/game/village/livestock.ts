@@ -7,8 +7,8 @@ import { emitWitnessedRumor } from './rumor';
 import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { BarnSite, Building, FarmAnimal, LivestockKind, Npc } from '../core/types';
-import { B, BARN_LOTS, BARN_ROOM, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
+import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
+import { B, BARN_LOTS, BARN_ROOM, BARN_ROOM_R, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
 import type { BarnRoom } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
@@ -21,7 +21,6 @@ import { canSee } from '../units/awareness';
 import { family, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from './farmEconomy';
-import { rumor } from './rumor';
 import { noteMinorCrime } from './federation';
 import { LIVESTOCK_LABELS } from './households';
 import { receive } from '../player/pickup';
@@ -41,9 +40,18 @@ export const LIVESTOCK_CAP: Record<LivestockKind, number> = {
   cow: 4,
 };
 
-/** 목수에게 주인공 축사를 맡기는 값 (닢)과 공사 기간 (10일) */
+/** 목수에게 주인공 왼쪽 외양간을 맡기는 값 (닢)과 공사 기간 (10일). 공사 표는 village/homeWorks.ts HOME_WORKS */
 export const PLAYER_BARN_COST = 50;
 export const PLAYER_BARN_MINS = 10 * 1440;
+
+/** 집 homeIdx의 side 쪽 축사. 주민 집 축사와 옛 저장의 주인공 축사는 쪽이 없어 왼쪽으로 본다 */
+export const homeBarn = (homeIdx: number, side: 'L' | 'R' = 'L'): BarnSite | undefined =>
+  G.barns.find((b) => b.homeIdx === homeIdx && (b.side ?? 'L') === side);
+
+/** 가축 a가 사는 축사: 제 쪽(barnSide) 축사. 그 쪽이 없으면 집의 아무 축사 */
+export function barnOfAnimal(a: FarmAnimal): BarnSite | undefined {
+  return homeBarn(a.homeIdx, a.barnSide ?? 'L') ?? G.barns.find((b) => b.homeIdx === a.homeIdx);
+}
 
 /** 집 h의 보유 가축 수를 실제 G.animals 개체 수에 맞춘다 */
 export function syncHouseLivestock(h: Building) {
@@ -53,7 +61,7 @@ export function syncHouseLivestock(h: Building) {
     counts[a.kind] = (counts[a.kind] ?? 0) + 1;
   }
   h.livestock = counts;
-  const barn = G.barns.find((b) => b.homeIdx === h.id);
+  const barn = homeBarn(h.id);
   if (barn) barn.big = (counts.cow ?? 0) > 0 || (counts.sheep ?? 0) > 0;
 }
 
@@ -101,7 +109,8 @@ export const barnDoor = (s: BarnSite): [number, number] => [s.x + (s.w >> 1), s.
 /** 축사 부지를 벽·문·바닥이 있는 실제 건물로 세운다 (새로 지을 때 & 저장 불러오기 때) */
 export function applyBarnBuilding(site: BarnSite): Building {
   if (site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx) return B[site.bid];
-  if (site.warp && BARN_ROOM) return applyWarpBarn(site, BARN_ROOM);
+  const ownRoom = site.side === 'R' ? BARN_ROOM_R : BARN_ROOM;
+  if (site.warp && ownRoom) return applyWarpBarn(site, ownRoom);
   const room = villageBarnRoom(site);
   if (room) return applyWarpBarn(site, room);
   // 헛간 방이 모자라면 예전처럼 터 안에 바닥이 열린 벽 상자로 세운다
@@ -161,7 +170,7 @@ function applyWarpBarn(site: BarnSite, room: BarnRoom): Building {
   const owner = B[site.homeIdx];
   const b: Building = {
     id: bid,
-    name: (owner?.name ?? '농가') + ' 축사',
+    name: (owner?.name ?? '농가') + (site.side === 'R' ? ' 오른쪽 축사' : ' 축사'),
     door: [doorX, doorY],
     floors: room.floors.map(([x, y]): [number, number] => [x, y]),
     money: 0,
@@ -180,7 +189,7 @@ export const barnBuilding = (site: BarnSite): Building | undefined =>
 
 /** 집 h 옆 빈 잔디/터에 들어가 볼 수 있는 축사를 세운다 */
 export function ensureBarnForHouse(h: Building): BarnSite | null {
-  const existing = G.barns.find((b) => b.homeIdx === h.id);
+  const existing = homeBarn(h.id);
   if (existing) {
     existing.big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
     return existing;
@@ -251,7 +260,7 @@ export function rebuildOldBarns() {
 /** 불러오기 뒤: 제 축사 바닥 밖에 선 가축(옛 저장의 벽 상자 축사 자리 등)을 축사 안 바닥으로 옮긴다 */
 export function settleBarnAnimals() {
   G.animals.forEach((a, k) => {
-    const barn = G.barns.find((b) => b.homeIdx === a.homeIdx);
+    const barn = barnOfAnimal(a);
     if (!barn || barn.bid === undefined) return;
     if (tile[I(a.x, a.y)] === FLOOR && bidA[I(a.x, a.y)] === barn.bid) return;
     [a.x, a.y] = paddockCell(barn, k);
@@ -259,10 +268,10 @@ export function settleBarnAnimals() {
 }
 
 /** 집 h의 마굿간에 실제 가축 한 마리를 추가한다 */
-export function addAnimalToHouse(h: Building, kind: LivestockKind, readyNow = false): FarmAnimal | null {
+export function addAnimalToHouse(h: Building, kind: LivestockKind, readyNow = false, side: 'L' | 'R' = 'L'): FarmAnimal | null {
   const curCount = G.animals.filter((a) => a.homeIdx === h.id && a.kind === kind).length;
   if (curCount >= LIVESTOCK_CAP[kind]) return null;
-  const barn = ensureBarnForHouse(h);
+  const barn = side === 'R' ? homeBarn(h.id, 'R') : ensureBarnForHouse(h);
   if (!barn) return null;
   const inBarn = G.animals.filter((a) => a.homeIdx === h.id).length;
   const [ax, ay] = paddockCell(barn, inBarn + G.nextAnimalId);
@@ -278,6 +287,7 @@ export function addAnimalToHouse(h: Building, kind: LivestockKind, readyNow = fa
     readyDay: readyNow ? d : d + 1,
     hasProduct: readyNow,
   };
+  if (side === 'R') animal.barnSide = 'R';
   G.animals.push(animal);
   syncHouseLivestock(h);
   return animal;
@@ -321,7 +331,7 @@ export function stepAnimals() {
   ];
   for (const a of G.animals) {
     if (!chance(0.45)) continue;
-    const barn = G.barns.find((b) => b.homeIdx === a.homeIdx);
+    const barn = barnOfAnimal(a);
     if (!barn) continue;
     const [dx, dy] = dirs[R(dirs.length)];
     if (!dx && !dy) continue;
@@ -550,37 +560,22 @@ export function sellLivestockFromHouse(h: Building, kind: LivestockKind, buyerHo
   return true;
 }
 
-/** 주인공 축사 상태: 없음 / 목수가 짓는 중 / 다 지음 */
+/** 주인공 축사 상태: 없음 / 목수가 짓는 중 / 다 지음. 외양간이 한 채라도 서 있으면 다 지음 */
 export function playerBarnState(): 'none' | 'building' | 'done' {
   if (G.barns.some((b) => b.homeIdx === P.home.id)) return 'done';
-  return G.barnOrder ? 'building' : 'none';
+  return G.homeOrder?.kind === 'barnLeft' ? 'building' : 'none';
 }
 
-/** 목수 carp에게 값을 치르고 주인공 집 옆 축사 터에 축사를 맡긴다. 열흘 뒤 완공 (stepBarnOrder) */
-export function orderPlayerBarn(carp: Npc): { ok: boolean; msg: string } {
-  const state = playerBarnState();
-  if (state === 'done') return { ok: false, msg: '이미 집 옆에 축사가 있다.' };
-  if (state === 'building') return { ok: false, msg: '축사 공사가 벌써 한창이다.' };
-  if (!BARN_LOTS.length || !BARN_ROOM) return { ok: false, msg: '축사를 세울 터가 없다.' };
-  if (G.money < PLAYER_BARN_COST) return { ok: false, msg: `돈이 모자란다. ${PLAYER_BARN_COST}닢이 든다.` };
-  G.money -= PLAYER_BARN_COST;
-  ensureHouseFields(carp.home);
-  carp.home.money += PLAYER_BARN_COST;
-  carp.home.dailyEarned = (carp.home.dailyEarned ?? 0) + PLAYER_BARN_COST;
-  G.barnOrder = { startedAt: G.mins, finishAt: G.mins + PLAYER_BARN_MINS, carpenterId: carp.id };
-  log(`${J(who(carp), '에게', '에게')} ${PLAYER_BARN_COST}닢을 치르고 집 옆 축사 터에 축사를 맡겼다. 열흘이면 다 짓는다.`);
-  rumor('주인공 집 옆 빈터에 목수가 축사 기둥을 세우기 시작했대.');
-  return { ok: true, msg: `${PLAYER_BARN_COST}닢을 치렀다. 열흘 뒤면 축사가 선다.` };
-}
+/** 주인공 외양간 터: 왼쪽 BARN_LOTS[0], 오른쪽 BARN_LOTS[1] */
+export const playerBarnLot = (side: 'L' | 'R') => BARN_LOTS[side === 'R' ? 1 : 0];
 
-/** 맡긴 축사가 다 지어질 때가 되면 축사 터에 축사를 세운다 (매 턴, world.ts) */
-export function stepBarnOrder() {
-  const order = G.barnOrder;
-  if (!order || G.mins < order.finishAt) return;
-  G.barnOrder = null;
-  const lot = BARN_LOTS[0];
-  if (!lot || !BARN_ROOM || G.barns.some((b) => b.homeIdx === P.home.id)) return;
+/** 주인공 외양간 side 쪽을 터에 세운다 (목수 공사가 끝날 때, village/homeWorks.ts). 세웠으면 true */
+export function buildPlayerBarn(side: 'L' | 'R'): boolean {
+  const lot = playerBarnLot(side);
+  const room = side === 'R' ? BARN_ROOM_R : BARN_ROOM;
+  if (!lot || !room || homeBarn(P.home.id, side)) return false;
   const site: BarnSite = { homeIdx: P.home.id, x: lot.x, y: lot.y, w: lot.w, h: lot.h, big: true, warp: true };
+  if (side === 'R') site.side = 'R';
   G.barns.push(site);
   applyBarnBuilding(site);
   // 터 위에 서 있던 사람은 문 앞으로 비켜 선다
@@ -591,6 +586,5 @@ export function stepBarnOrder() {
     [n.x, n.y] = [doorX, doorY + 1];
     n.path = [];
   }
-  log('목수가 집 옆 축사를 다 지었다. 장터 좌판에서 가축을 사 들일 수 있다.');
-  rumor('주인공 집 옆에 빨간 축사가 섰대.');
+  return true;
 }

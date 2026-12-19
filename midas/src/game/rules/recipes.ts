@@ -57,7 +57,68 @@ export interface RecipeResult {
 /** 이 직업의 사람이 이 제작법을 가르치나 ('목수 겸 수레공' → '목수') */
 export const teaches = (job: string, r: Recipe) => job === r.teacher || job.split(' 겸 ')[0] === r.teacher;
 
-export const knows = (actor: Player, id: string) => (actor.knownRecipes ?? []).includes(id);
+/** 이 제작법을 아나. 제작자 모드 판(P.creator)은 모두 아는 것으로 친다(P.knownRecipes는 그대로 둔다) */
+export const knows = (actor: Player, id: string) => actor.creator === true || (actor.knownRecipes ?? []).includes(id);
+
+/** 가진 재료로 지금 몇 번 만들 수 있나: 재료마다 floor(가진 수 / 필요 수)의 가장 작은 값 */
+export function craftableCount(actor: Player, id: string): number {
+  const r = RECIPES[id];
+  if (!r) return 0;
+  return Math.min(...Object.entries(r.ingredients).map(([item, n]) => Math.floor(countItem(actor.inv, item) / n)));
+}
+
+/** [제작] 탭 한 줄 (ui/bagPanel.ts가 그리기만 한다) */
+export interface CraftRow {
+  id: string;
+  name: string;
+  /** 만들면 나오는 물건 (그림) */
+  item: string;
+  known: boolean;
+  /** 아는 제작법: 지금 [만들기]를 누를 수 있나 */
+  ready: boolean;
+  /** 아는 제작법: 가진 재료로 몇 번 만들 수 있나 */
+  count: number;
+  /** 재료 "나무 3/10" 목록 */
+  parts: string[];
+  /** 아는 제작법이 막힌 까닭 (모자란 재료, 작업대 곁 아님) */
+  lacks: string[];
+  /** 모르는 제작법: 누구에게 몇 닢에 배우나, 먼저 배울 것 */
+  learn: string[];
+}
+
+/**
+ * [제작] 탭 목록. 배운 것 가운데 지금 만들 수 있는 것 → 배웠지만 막힌 것 → 아직 안 배운 것 순이고, 같은 무리 안은 RECIPES 순서다.
+ * 안 배운 것은 흐리게 보이고 배우는 곳만 적는다(배우기는 장인에게서 한다)
+ */
+export function craftRows(actor: Player): CraftRow[] {
+  const rows = Object.values(RECIPES).map((r): CraftRow => {
+    const known = knows(actor, r.id);
+    const miss = missingIngredients(actor, r.id);
+    const noStation = !!r.station && !nearStation(actor, r.station);
+    const lacks = Object.entries(miss).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${n}개 모자람`);
+    if (noStation) lacks.push(`${STATION_NAME[r.station!] ?? r.station} 곁에서 만들 수 있다`);
+    const learn: string[] = [];
+    if (!known) {
+      learn.push(`[임시] ${r.teacher}에게 배운다 · ${r.learnCost}닢`);
+      const first = (r.requires?.recipes ?? []).filter((x) => !knows(actor, x));
+      if (first.length) learn.push(`[임시] 먼저 ${first.map((x) => RECIPES[x]?.name ?? x).join(', ')} 만드는 법을 배워야 한다`);
+      if (r.requires?.bond !== undefined || r.requires?.day !== undefined) learn.push('[임시] 더 가까워지면 가르쳐 준다');
+    }
+    return {
+      id: r.id,
+      name: r.name,
+      item: r.result.item,
+      known,
+      ready: known && !lacks.length,
+      count: craftableCount(actor, r.id),
+      parts: Object.entries(r.ingredients).map(([item, n]) => `${ITEM_NAMES[item] ?? item} ${Math.min(countItem(actor.inv, item), n)}/${n}`),
+      lacks,
+      learn,
+    };
+  });
+  const rank = (c: CraftRow) => (c.ready ? 0 : c.known ? 1 : 2);
+  return rows.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map(({ c }) => c);
+}
 
 /** 재료 목록을 글로: "나무 10" */
 export const ingredientText = (r: Recipe) =>

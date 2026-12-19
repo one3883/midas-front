@@ -11,7 +11,7 @@ const KIND_OF: Record<string, SymbolKind> = { oreNode: 'ore', herbNode: 'herb', 
 /** 이 거리(px) 안의 같은 종류는 한 무리 */
 export const CLUSTER_PX = 40 * 8;
 /** 광석 색 */
-const ORE_COLOR: Record<string, string> = { iron: '#7d8794', copper: '#c0662e', tin: '#d8d6c8', coal: '#26221e' };
+const ORE_COLOR: Record<string, string> = { iron: '#7d8794', copper: '#c0662e', tin: '#d8d6c8', coal: '#26221e', stone: '#b3a394' };
 
 /** 채집 이름 (철 광맥·사리풀·아마·참나무). 주인공 집 앞 잡목(homeTree)은 지도에 적지 않는다 */
 export const nodeName = (name: string) => (GATHER_INFO as Record<string, { name: string } | undefined>)[name]?.name ?? name;
@@ -74,6 +74,7 @@ export const LEGEND_ROWS: readonly [string, string][] = [
   [GATE_SVG, '성문'],
   ['<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="3.5" fill="#c8311f" stroke="#fff4d9" stroke-width="1.5"/></svg>', '지금 여기'],
   [symbolSvg('ore', 'iron'), '광맥 (곡괭이)'],
+  [symbolSvg('ore', 'stone'), '돌 광맥 (곡괭이)'],
   [symbolSvg('herb'), '약초'],
   [symbolSvg('fiber'), '섬유'],
   [symbolSvg('logging'), '벌목 나무 (도끼)'],

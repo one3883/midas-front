@@ -448,7 +448,7 @@ if (innH.warp) for (const [x, y] of INN_CHAIRS) {
   const i = I(innH.warp.x + x, innH.warp.y + y);
   if (tile[i] === STALL) tile[i] = FLOOR;
 }
-/** 낚시꾼의 집 (성 안 주인공 집 오른쪽. 낚시꾼은 해자에서 고기를 잡는다) */
+/** 낚시꾼의 집 (성 안 주인공 집 남동쪽, 집 앞 우물 오른쪽. 낚시꾼은 해자에서 고기를 잡는다) */
 export const fishHouse = B.find(b => b.name === '낚시꾼의 집')!;
 if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);
 /** 영주 저택 동쪽 보랏빛 첨탑의 마법사 저택. 마법사 가족이 산다 */
@@ -488,9 +488,9 @@ export const LOGGING_TREES: readonly { x: number; y: number; kind: LogTreeKind }
 
 /**
  * 광맥 (지도의 type oreNode 점, 이름이 광석). 지대마다 한 광석: 바이킹 철, 요정 주석, 남서 구리, 남동 석탄.
- * 그리고 성벽 동남쪽 모서리 옆 동쪽 광산(MINE)에 철·구리가 조금 있다. 칸은 '충돌' 층이 막는다 (rules/gathering.ts)
+ * 돌 광맥(stone)은 네 지대에 여섯 곳씩 흩어져 있다. 그리고 성벽 동남쪽 모서리 옆 동쪽 광산(MINE)에 철·구리가 조금 있다. 칸은 '충돌' 층이 막는다 (rules/gathering.ts)
  */
-export type OreKind = 'coal' | 'tin' | 'iron' | 'copper';
+export type OreKind = 'coal' | 'tin' | 'iron' | 'copper' | 'stone';
 export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] =
   places.filter(p => p.type === 'oreNode').map(p => ({
     x: Math.floor(Number(p.x) / tileSize),
@@ -553,7 +553,8 @@ export const BIG_TREES: readonly { id: number; kind: BigTreeKind; sx: number; px
     return { id: Number(id), kind: kind as BigTreeKind, sx: Number(sx), px: Number(p.x), py: Number(p.y), w: Number(p.width), h: Number(p.height), base: b ? rectOf(b) : null };
   });
 
-/** 축사 터 (지도의 '축사 터'(type barnLot) 오브젝트). 가까운 집의 축사를 여기에 먼저 세운다 (village/livestock.ts) */
+/** 축사 터 (지도의 type barnLot 오브젝트). [0] = 주인공 집 왼쪽 '축사 터', [1] = 오른쪽 '오른쪽 축사 터'. 주인공 왼쪽 외양간은 [0], 오른쪽 외양간은 [1]에 선다 (village/homeWorks.ts).
+ *  마을 축사는 어느 터에도 서지 않는다 (livestock.ts spotFitsBarn) */
 export const BARN_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'barnLot').map(rectOf);
 
@@ -576,6 +577,8 @@ function barnRoom(name: string): BarnRoom | null {
 /** 주인공 축사 실내 방. 바깥 축사는 없고, 목수가 축사 터에 지어 주면
  *  village/livestock.ts applyBarnBuilding이 축사 문과 이 방을 잇는다. 그 전에는 아무도 들어갈 수 없다 */
 export const BARN_ROOM = barnRoom('주인공 축사');
+/** 주인공 오른쪽 외양간 실내 방. 목수가 오른쪽 축사 터(BARN_LOTS[1])에 지어 주면 잇는다 (village/homeWorks.ts) */
+export const BARN_ROOM_R = barnRoom('주인공 축사 오른쪽');
 /** 마을 집 축사 몫 헛간 방(같은 그림 여분). 집 축사가 설 때 비어 있는 방 하나를 골라 잇는다 */
 export const VILLAGE_BARN_ROOMS: BarnRoom[] = [1, 2, 3].map((k) => barnRoom(`마을 축사 ${k}`)).filter((r): r is BarnRoom => !!r);
 /** 영주 저택 지하 던전 (docs/manor-dungeon-request.md). 생성기가 scripts/dungeon/manor.txt 배치도로 그린다.
@@ -608,7 +611,7 @@ export function resetDynamicBuildings() {
   restoredHomeGround.clear();
   for (const i of dynamicWarps) { warpIn.delete(i); warpOut.delete(i); }
   dynamicWarps.clear();
-  for (const r of [BARN_ROOM, ...VILLAGE_BARN_ROOMS]) {
+  for (const r of [BARN_ROOM, BARN_ROOM_R, ...VILLAGE_BARN_ROOMS]) {
     if (r) for (let cy = r.y; cy < r.y + r.h; cy++) for (let cx = r.x; cx < r.x + r.w; cx++) bidA[I(cx, cy)] = -1;
   }
   for (const lot of SOUTH_BUILD_LOTS) {

@@ -2,12 +2,20 @@ import type { Player } from '../core/types';
 import { CROP_IDS, CROPS } from '../map/crops';
 import { GOODS } from '../village/goods';
 
-/** 아이템 줄(핫바) 칸 수: inv[0..7]. 어느 칸에든 물건이나 유물을 놓는다 */
-export const HOTBAR_SLOTS = 8;
-/** 가방 첫 칸 번호: inv[8..]이 가방이다 */
+/** 아이템 줄(핫바) 칸 수: inv[0..9]. 어느 칸에든 물건이나 유물을 놓는다 */
+export const HOTBAR_SLOTS = 10;
+/** 가방 첫 칸 번호: inv[10..]이 가방이다 */
 export const BAG_FIRST = HOTBAR_SLOTS;
-/** 지금 소지품 배치 판. 2 = 아이템 줄 8칸 (그 전 판은 도구 4칸 + 따로 둔 유물 칸 P.bar 4칸) */
-export const INV_LAYOUT = 2;
+/** 지금 소지품 배치 판. 3 = 아이템 줄 10칸. 2 = 8칸. 없으면 도구 4칸 + 따로 둔 유물 칸 P.bar 4칸 (옮기기는 save.ts) */
+export const INV_LAYOUT = 3;
+/** 아이템 줄 칸에 적는 글자이자 그 칸을 고르는 숫자 키: 1~9번 칸은 1~9, 10번 칸은 0 */
+export const slotKey = (k: number) => String((k + 1) % 10);
+/** 숫자 키가 고르는 아이템 줄 칸 번호 (숫자 키가 아니거나 없는 칸이면 -1) */
+export function slotOfKey(key: string): number {
+  if (!/^[0-9]$/.test(key)) return -1;
+  const k = (Number(key) + 9) % 10;
+  return k < HOTBAR_SLOTS ? k : -1;
+}
 
 export const ITEM_NAMES: Record<string, string> = {
   crossbowBolt: '쇠뇌 화살',
@@ -111,7 +119,7 @@ for (const [id, info] of Object.entries(GOODS)) {
 /** 씨앗 칸 하나에 모아 보여 주는 씨앗 종류들 */
 export const SEED_ITEMS = [...CROP_IDS.map((id) => CROPS[id].seedItem), 'overnightSeed'];
 
-// 소지품 칸: inv[0..7]은 손에 드는 아이템 줄 1~8칸, inv[8..]는 가방이다. 가방은 BAG_SLOTS칸까지 든다.
+// 소지품 칸: inv[0..9]은 손에 드는 아이템 줄 10칸, inv[10..]는 가방이다. 가방은 BAG_SLOTS칸까지 든다.
 // 같은 물건은 한 칸에 몇 개든 쌓이므로 칸 수 = 물건 종류 수다. 가방 칸 순서는 inv 순서 그대로이고(빈 칸 없이 앞으로 모인다),
 // 아이템 줄 칸은 비울 수 있다(빈 칸 = id ''). 가방이 차면 새 종류를 받지 않는다(addItem이 false). 같은 종류는 늘 더 받는다.
 // 유물은 가진 수를 유물마다 따로 세고(player/relics.ts), 아이템 줄에는 '끼운 표시'만 놓는다: { id: 'relic:<유물 id>', n: 0 }.
@@ -134,7 +142,7 @@ export const slotEmpty = (s: { id: string; n: number } | undefined) =>
   !s || !s.id || (s.n <= 0 && !KEEP_AT_ZERO.has(s.id) && !s.id.startsWith(RELIC_MARK));
 /** 가방에 든 칸 수 */
 export const bagUsed = (inv: Player['inv']) => Math.max(0, inv.length - BAG_FIRST);
-/** 아이템 줄 8칸이 다 있게 빈 칸을 채운다 (처음 소지품·옛 저장) */
+/** 아이템 줄 칸이 다 있게 빈 칸을 채운다 (처음 소지품·옛 저장) */
 export function padHotbar(inv: Player['inv']): Player['inv'] {
   while (inv.length < HOTBAR_SLOTS) inv.push({ id: '', n: 0 });
   return inv;
@@ -222,7 +230,7 @@ export function removeItem(inv: Player['inv'], id: string, count = 1): boolean {
 }
 
 /**
- * 칸 옮기기 (소지품 창에서 끌어 놓기). from·to는 칸 번호: 0~7 아이템 줄, 8~ 가방(8 + 가방 칸 순서).
+ * 칸 옮기기 (소지품 창에서 끌어 놓기). from·to는 칸 번호: 0~9 아이템 줄, 10~ 가방(10 + 가방 칸 순서).
  * 물건이 있는 칸에 놓으면 둘이 자리를 바꾸고, 가방의 빈 칸에 놓으면 가방 맨 뒤로 간다(가방은 빈 칸 없이 모인다).
  * 아이템 줄에서 빈 가방 칸으로 옮기면 그 칸이 빈다. 끼운 유물은 가방에 들지 않는다: 가방 쪽으로 옮기면 풀리고,
  * 가방 물건을 유물 칸에 놓으면 그 유물이 풀리고 물건이 그 칸에 든다. 옮겼으면 true
@@ -278,5 +286,8 @@ export function startingInventory() {
     { id: 'wateringCan', n: 1 },
     { id: 'sickle', n: 1 },
     { id: 'seed', n: 4 },
+    // 도끼와 쇠 곡괭이는 사지 않고 처음부터 가진다. 다시 살 곳이 없으므로 가게도 받지 않는다 (rules/trade.ts REFUSED)
+    { id: 'axe', n: 1 },
+    { id: 'pickaxe', n: 1 },
   ];
 }

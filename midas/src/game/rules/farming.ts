@@ -7,7 +7,6 @@ import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import type { Player } from '../core/types';
 import { addItem, BAG_FULL_MSG, hasRoom, heldItemId, ITEM_NAMES } from '../player/inventory';
-import { hash01 } from '../core/random';
 import { canSpendStamina, trySpendStamina } from './stamina';
 import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
 
@@ -132,10 +131,8 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     if (!pay(3, '밭일')) return fail(warning);
     if (dry) return done('');
     tile[i] = HOME_FIELD;
-    // 나오는 개수(1~2)는 칸과 날로 정한다. 난수를 새로 뽑지 않는다
-    const n = 1 + Math.floor(hash01(i, dayOf(), 811) * 2);
-    addItem(actor.inv, debris.item, n);
-    return done(`${debris.cleared} ${ITEM_NAMES[debris.item]} ${n}${J(debris.unit, '을', '를')} 얻었다.`);
+    addItem(actor.inv, debris.item, 1); // 잔해 하나에 하나만. 돌을 모으려면 성 밖 돌 광맥을 깬다
+    return done(`${debris.cleared} ${ITEM_NAMES[debris.item]} 1${J(debris.unit, '을', '를')} 얻었다.`);
   } else if (tool === 'hoe' && toolTier(actor, 'hoe') > 0 && hoeCells(actor).some((c) => canTillCell(actor, c))) {
     // 벼린 괭이: 범위 안의 갈 수 있는 칸을 한 번에 간다. 길·벽·작물·잔해 칸은 건너뛴다 (잔해 걷어내기는 앞 한 칸만, 위 갈래)
     const tier = toolTier(actor, 'hoe');

@@ -19,7 +19,7 @@ import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
 import { fishing, fishingActive, fishingSpot } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
-import { BAG_FIRST, HOTBAR_SLOTS, SEED_ITEMS, countItem, heldItemId, relicOfSlot, slotEmpty } from '../player/inventory';
+import { BAG_FIRST, HOTBAR_SLOTS, SEED_ITEMS, countItem, heldItemId, relicOfSlot, slotEmpty, slotKey } from '../player/inventory';
 import { isDead } from '../map/crops';
 import { P, pMonster } from '../player/player';
 import { FULL_MAX } from '../player/hunger';
@@ -597,21 +597,36 @@ function drawCombatPlayerCard() {
 }
 
 // ───────── 아래 버튼 ─────────
-/** 핫바 판 크기 (Mock_Up_3: 152×20, 칸 9개가 16픽셀 간격) */
-const HOTBAR_W = 152;
+/** 핫바 판: Mock_Up_3 그림은 152×20에 칸 9개(8 + 가방)가 16픽셀 간격이다.
+ *  칸이 더 많으면 새로 그리지 않고 가운데 칸 조각을 되풀이해 늘린다 (drawHotbarArt) */
+const HOTBAR_ART_W = 152;
+const HOTBAR_ART_SLOTS = 8;
+const HOTBAR_STEP = 16;
+const HOTBAR_W = HOTBAR_ART_W + (HOTBAR_SLOTS - HOTBAR_ART_SLOTS) * HOTBAR_STEP;
 const HOTBAR_H = 20;
 
+/** 핫바 판 그리기: 왼쪽(칸 8개) + 가운데 한 칸 조각을 모자란 만큼 + 오른쪽 끝(가방 칸) */
+function drawHotbarArt(art: CanvasImageSource, x: number, y: number) {
+  const cut = 5 + HOTBAR_ART_SLOTS * HOTBAR_STEP - 1; // 가방 칸 상자 바로 왼쪽 틈
+  ctx.drawImage(art, 0, 0, cut, HOTBAR_H, x, y, cut, HOTBAR_H);
+  let dx = x + cut;
+  for (let i = HOTBAR_ART_SLOTS; i < HOTBAR_SLOTS; i++, dx += HOTBAR_STEP) {
+    ctx.drawImage(art, cut - HOTBAR_STEP, 0, HOTBAR_STEP, HOTBAR_H, dx, y, HOTBAR_STEP, HOTBAR_H);
+  }
+  ctx.drawImage(art, cut, 0, HOTBAR_ART_W - cut, HOTBAR_H, dx, y, HOTBAR_ART_W - cut, HOTBAR_H);
+}
+
 /**
- * 아이템 칸 줄 (핫바). 1~8칸(물건이든 끼운 유물이든) + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다.
+ * 아이템 칸 줄 (핫바). 1~10칸(물건이든 끼운 유물이든) + [가방 I] 칸. 칸을 누르거나 숫자 키로 고른다.
  * (x, y)는 판의 왼쪽 위. 돌려주는 값은 줄의 오른쪽 끝 x
  */
 function drawHotbar(x: number, y: number): number {
   const S = 14; // 칸 상자 14×14
   const slots = HOTBAR_SLOTS;
   const art = hudArtImage();
-  if (art) ctx.drawImage(art, 0, 0, HOTBAR_W, HOTBAR_H, x, y, HOTBAR_W, HOTBAR_H);
+  if (art) drawHotbarArt(art, x, y);
   else nine('hotbarPanel', x, y, HOTBAR_W, HOTBAR_H + 4);
-  const slotX = (i: number) => x + 5 + i * 16;
+  const slotX = (i: number) => x + 5 + i * HOTBAR_STEP;
   y += 5;
   for (let i = 0; i < slots; i++) {
     const sx = slotX(i);
@@ -667,7 +682,7 @@ function drawHotbar(x: number, y: number): number {
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
   else if (held) name = (held.id === 'seed' ? '씨앗' : tieredName(P, held.id)) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
-  if (name) pillText(carried ? name : `${P.hand + 1} ${name}`, x + 2, y - 18, 7, carried ? GOLD : INK);
+  if (name) pillText(carried ? name : `${slotKey(P.hand)} ${name}`, x + 2, y - 18, 7, carried ? GOLD : INK);
   return x + HOTBAR_W;
 }
 

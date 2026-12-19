@@ -14,10 +14,11 @@ import type { PlacedChest, PlacedMachine, Player } from '../core/types';
 import { BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, W, bidA, pass, registerPlacedBlocker, tile } from '../map/map';
 import { DOOR, FIELD, FLOOR, HOME_FIELD, fieldDebris } from '../map/tiles';
 import { RECIPES } from '../rules/recipes';
-import { SMELT, hoursText, smeltBlockReason, smeltInputText, smeltState, startSmelt, collectSmelt } from '../rules/smelting';
+import { smeltState } from '../rules/smelting';
 import { choose } from '../ui/choice';
+import { openFurnace } from '../ui/furnacePanel';
 import { log } from '../ui/log';
-import { BAG_FULL_MSG, ITEM_NAMES, addItem, hasRoom, heldItemId, removeItem } from './inventory';
+import { BAG_FULL_MSG, addItem, hasRoom, heldItemId, removeItem } from './inventory';
 import { openBoxPut, openBoxTake, stockSummary } from './storageMenu';
 
 /** 집 문에서 이만큼(가로·세로 큰 쪽) 떨어진 바깥 땅까지 상자를 놓을 수 있다 */
@@ -163,39 +164,14 @@ export function pickUpMachine(actor: Player, m: PlacedMachine): { ok: boolean; m
   return { ok: true, msg: `${name}를 들어 가방에 넣었다.` };
 }
 
-/** 놓인 작업대·용광로 메뉴. 다 녹은 용광로는 바로 꺼내고, 녹는 중이면 남은 때만 말한다 */
+/** 놓인 작업대·용광로를 쓴다. 용광로는 큰 화면(ui/furnacePanel.ts)을 연다 */
 export function openMachineMenu(actor: Player, m: PlacedMachine) {
-  const pickUp = { label: `${PLACEABLES[m.kind].name}를 든다`, fn: () => log(pickUpMachine(actor, m).msg) };
-  if (m.kind !== 'furnace') {
-    choose(PLACEABLES[m.kind].lookMsg ?? `내가 놓은 ${PLACEABLES[m.kind].name}다.`, [pickUp, { label: '그만둔다', fn: () => {} }], '나레이션');
+  if (m.kind === 'furnace') {
+    openFurnace(actor, m, () => pickUpMachine(actor, m));
     return;
   }
-  const st = smeltState(m);
-  if (st.kind === 'busy') {
-    log(`아직 녹는 중이다. ${hoursText(st.left)} 남았다.`);
-    return;
-  }
-  if (st.kind === 'ready') {
-    log(collectSmelt(actor, m).msg);
-    return;
-  }
-  choose(
-    '불 꺼진 용광로다. 무엇을 녹일까. 석탄이 불땀이 된다.',
-    [
-      ...Object.values(SMELT).map((r) => {
-        const why = smeltBlockReason(actor, m, r.id);
-        const name = ITEM_NAMES[r.id] ?? r.id;
-        return {
-          label: why ? `${name}: ${why}` : `${name} (${smeltInputText(r.id)} · ${hoursText(r.mins)})`,
-          disabled: !!why,
-          fn: () => log(startSmelt(actor, m, r.id).msg),
-        };
-      }),
-      pickUp,
-      { label: '그만둔다', fn: () => {} },
-    ],
-    '나레이션',
-  );
+  const { name, lookMsg } = PLACEABLES[m.kind];
+  choose(lookMsg ?? `내가 놓은 ${name}다.`, [{ label: `${name}를 든다`, fn: () => log(pickUpMachine(actor, m).msg) }, { label: '그만둔다', fn: () => {} }], '나레이션');
 }
 
 /** 바라보는 칸에 상자를 놓는다 */

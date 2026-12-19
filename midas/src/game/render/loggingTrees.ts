@@ -44,9 +44,9 @@ export function stumpImg(kind: LogTreeKind): HTMLCanvasElement | null {
 }
 
 /** 광맥 바위(8×8)와 다 캔 빈 바위(8×5): Mining 시트의 x. 생성기 ORE_X와 같게 둔다 */
-export const ORE_ART_X: Record<OreKind, number> = { coal: 24, tin: 40, iron: 56, copper: 72 };
+export const ORE_ART_X: Record<Exclude<OreKind, 'stone'>, number> = { coal: 24, tin: 40, iron: 56, copper: 72 };
 /** 광맥 그림 [x, y, 폭, 높이] (다 캤으면 빈 바위) */
-export const oreRect = (ore: OreKind, depleted: boolean): readonly [number, number, number, number] =>
+export const oreRect = (ore: keyof typeof ORE_ART_X, depleted: boolean): readonly [number, number, number, number] =>
   depleted ? [ORE_ART_X[ore], 75, 8, 5] : [ORE_ART_X[ore], 8, 8, 8];
 
 /** 약초 그림 x (Potion Herbs 시트. 생성기 HERB_X와 같게 둔다) */

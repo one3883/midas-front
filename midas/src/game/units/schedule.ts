@@ -15,6 +15,7 @@ import { roadPath } from '../map/path';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
 import { buildSiteById } from '../village/construction';
+import { homeOrderLot } from '../village/homeWorks';
 import { festivalPlanFor } from '../village/festival';
 import { expeditionPlanFor, expeditionSpots } from '../village/expedition';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
@@ -287,9 +288,9 @@ export function plan(n: Npc, h: number): Plan {
       zone: 'moodSpot',
     };
   }
-  // 주인공이 맡긴 축사 공사 (village/livestock.ts orderPlayerBarn). 열흘 걸리므로, 새터 집 공사도 있으면 하루씩 번갈아 간다
+  // 주인공이 맡긴 외양간 공사 (village/homeWorks.ts). 열흘 걸리므로, 새터 집 공사도 있으면 하루씩 번갈아 간다
   const houseWork = G.constructions.some((s) => s.status === 'building');
-  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19 && G.barnOrder?.carpenterId === n.id && (!houseWork || dayOf() % 2 === 0)) {
+  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19 && G.homeOrder?.carpenterId === n.id && homeOrderLot() && (!houseWork || dayOf() % 2 === 0)) {
     return { key: 'build', label: '주인공 집 옆 축사 터에서 축사를 짓는다', zone: 'barnLot' };
   }
   if (n.job === '목수 겸 수레공' && h >= 6 && h < 19) {
@@ -429,8 +430,8 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     lakeShore: fishingShoreT.length ? fishingShoreT : marketT,
     moodSpot: G.artisanMood ? (B[G.artisanMood.buildingIdx]?.floors ?? n.home.floors) : n.home.floors,
     // 축사 공사장 앞줄 (공사 그림 앞에서 망치질한다, render.ts)
-    barnLot: BARN_LOTS[0] ? (() => {
-      const l = BARN_LOTS[0];
+    barnLot: (homeOrderLot() ?? BARN_LOTS[0]) ? (() => {
+      const l = (homeOrderLot() ?? BARN_LOTS[0])!;
       const cx = l.x + (l.w >> 1);
       return [[cx, l.y + l.h], [cx - 1, l.y + l.h], [cx + 1, l.y + l.h]] as Pos[];
     })() : marketT,

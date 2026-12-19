@@ -37,6 +37,8 @@ const REFUSED: Record<string, string> = {
   hoe: '농사 도구는 받지 않는다',
   wateringCan: '농사 도구는 받지 않는다',
   sickle: '농사 도구는 받지 않는다',
+  axe: '농사 도구는 받지 않는다',
+  pickaxe: '농사 도구는 받지 않는다',
 };
 
 const cropOf = (item: string) => (CROPS[item] ? CROPS[item] : undefined);

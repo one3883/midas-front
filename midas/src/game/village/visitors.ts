@@ -14,6 +14,7 @@ import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { HOUSE_BUILD_COST, activeCarpenter, freeBuildLot, startHouseConstruction } from './construction';
 import { buyLordHouse, checkInMigrants, lendLordHouse } from './lodging';
+import { caravanRestockCoal } from './farmEconomy';
 import { migrantPurse } from '../rules/lodging';
 import { noteRecent } from './recent';
 import { awareOf } from './awareness';
@@ -173,6 +174,7 @@ export function caravan() {
   }
   log('무역주 상단이 서쪽 길로 들어온다. 짐수레에 보온석과 유물이 실렸다.');
   G.stonePrice = 2;
+  caravanRestockCoal(); // 대장간 석탄을 채운다 (난수 없음, village/farmEconomy.ts)
   rumor('상단이 왔어. 보온석 값이 좀 내렸어. 유물도 판대.');
   if (paced('bandits', chance(0.5), dayOf()) || dayOf() === 4) spawnBandits(); // 사망 직후면 도적이 따라붙지 않는다 (village/storyteller.ts)
 }

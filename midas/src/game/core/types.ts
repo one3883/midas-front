@@ -551,7 +551,7 @@ export interface Player {
   squatLog: number;
   inv: { id: string; n: number }[];
   hand: number; // 손에 든 칸: 아이템 줄 0~7 (inv[0..7]. 물건이나 끼운 유물 표시, player/inventory.ts)
-  bar?: (string | null)[]; // 옛 저장만: 아이템 줄이 8칸이 되기 전 따로 둔 유물 칸 4개. 불러올 때 아이템 줄 5~8칸으로 옮기고 지운다 (save.ts)
+  bar?: (string | null)[]; // 옛 저장만: 도구 4칸이던 때 따로 둔 유물 칸 4개. 불러올 때 아이템 줄 5~8칸으로 옮기고 지운다 (save.ts)
   invLayout?: number; // 소지품 배치 판 (player/inventory.ts INV_LAYOUT). 없으면 도구 4칸 + 가방인 옛 배치
   // 잘린 오른팔 자리에 묶인 뒤틀린 친구 (combat/rightArm.ts). hunger 0~100.
   // stage = 욕구 단계 1~4 (생존·안전·소속·존중), fed = 먹인 날 수, fedDay = 마지막으로 먹인 날 (prologue/ch6.ts)
@@ -593,7 +593,7 @@ export interface Player {
   skyFrom?: Pos | null;
   fishSkill?: number; // 낚시 숙련도 (잡은 마릿수)
   knownRecipes?: string[]; // 배운 제작법 id (rules/recipes.ts RECIPES). 옛 저장에는 없어 빈 목록으로 채운다
-  toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
+  toolTier?: Record<'axe' | 'pickaxe' | 'hoe', 0 | 1 | 2 | 3>; // 연장 단계: 0 기본·1 구리·2 청동(옛 저장에만)·3 철 (rules/tools.ts). 옛 저장에는 없어 모두 기본
   toolUpgrade?: { tool: 'axe' | 'pickaxe' | 'hoe'; tier: 0 | 1 | 2 | 3; readyDay: number }; // 대장장이에게 맡긴 연장: readyDay(게임 날)부터 받는다 (rules/tools.ts)
   gear?: { weapon?: string; head?: string; body?: string; feet?: string; shield?: string }; // 입은 장비 (rules/weapons.ts). 없으면 단검·맨몸. 입은 물건은 inv에 없다
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
@@ -605,6 +605,7 @@ export interface Player {
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   cropGoal?: number; // 6장 첫 목표 '작물 4개 기르기'에서 지금까지 거둔 작물 수 (prologue/cropGoal.ts). 없으면 목표 없음
   creator?: true; // 제작자 모드로 시작한 판 (player/creatorMode.ts)
+  startTools?: true; // 도끼·곡괭이를 처음부터 가지는 판. 없는 옛 저장은 불러올 때 한 번 챙겨 준다 (save.ts giveStartTools)
   firstSteps?: number; // 작물 목표 다음 '첫걸음 목표 사다리'의 지금 단계 번호 (prologue/firstSteps.ts). 없으면 아직 열리지 않음
   /** 진 빚 (의족 값 등, player/debt.ts). 옛 저장에는 없다 */
   debt?: { to: number; amount: number; reason?: string };
@@ -876,10 +877,17 @@ export interface BarnSite {
   warp?: boolean;
   /** 마을 집 축사가 쓰는 헛간 방 번호 (map.ts VILLAGE_BARN_ROOMS). 방이 모자라 벽 상자로 섰으면 없다 */
   room?: number;
+  /** 주인공 외양간의 쪽 (village/homeWorks.ts). 없으면 왼쪽(BARN_LOTS[0]). 'R'은 오른쪽(BARN_LOTS[1]) */
+  side?: 'L' | 'R';
 }
 
-/** 주인공이 목수에게 맡긴 축사 공사 (village/livestock.ts orderPlayerBarn) */
-export interface BarnOrder {
+/** 목수에게 맡길 수 있는 주인공 집 공사 (village/homeWorks.ts HOME_WORKS) */
+export type HomeWorkKind = 'barnLeft' | 'barnRight';
+/** 주인공이 목수에게 맡긴 집 공사 하나 (village/homeWorks.ts orderHomeWork). 옛 저장의 barnOrder는 barnLeft로 읽는다 */
+export interface HomeOrder {
+  kind: HomeWorkKind;
+  /** 같은 공사를 여러 곳에 하는 경우의 자리 (외양간 증축의 왼쪽·오른쪽 등, 뒤 단계) */
+  slot?: number;
   startedAt: number;
   finishAt: number;
   carpenterId: number;
@@ -897,6 +905,8 @@ export interface FarmAnimal {
   readyDay: number;
   hasProduct: boolean;
   fedDay?: number;
+  /** 주인공 외양간 가운데 어느 쪽에 사는지. 없으면 왼쪽 */
+  barnSide?: 'L' | 'R';
 }
 
 export type DramaKind = 'quarrel' | 'brawl' | 'leaked' | 'sided' | 'confront' | 'jealous' | 'apology' | 'reconcile' | 'avoid';

@@ -2,8 +2,8 @@
 // 대상은 여섯 가지다:
 //   - 벌목 나무(map.ts LOGGING_TREES): 지역마다 심은 Crafting 나무 5종. 밑동 한 칸
 //   - 큰 나무(map.ts BIG_TREES): 남서 가을빛 구릉 단풍나무, 남동 고대 단풍 숲 고목·마른 고목. 밑동이 여러 칸이다
-//   - 광맥(map.ts ORE_NODES): 바이킹 철, 요정 주석, 남서 구리, 남동 석탄. 지역마다 그 지역에서만 난다.
-//     예외로 성벽 동남쪽 옆 동쪽 광산(map.ts MINE)에 철·구리가 조금 있다. 가깝지만 대가가 있다(MINE_RULES: 적고, 늦게 드러나고, 뒤틀린 자가 잦다).
+//   - 광맥(map.ts ORE_NODES): 바이킹 철, 요정 주석, 남서 구리, 남동 석탄. 지역마다 그 지역에서만 난다. 돌 광맥은 네 지역에 여섯 곳씩 있다.
+//     예외로 성벽 동남쪽 옆 동쪽 광산(map.ts MINE)에 철·구리가 조금 있다. 가깝지만 대가가 있다(MINE_RULES: 적고, 뒤틀린 자가 잦다).
 //     금·은·보석은 사람 몸에서 나는 재질(금광인)이라 땅에서 캐지 않는다
 //   - 약초(map.ts HERB_NODES): 바이킹 사리풀, 요정 버섯·벨라돈나, 남서 양귀비, 남동 만드라고라. 칸을 막지 않고, 겨울에는 시들어 뜯지 못한다
 //   - 꽃 덤불(map.ts FLOWER_NODES): 바이킹 수레국화, 요정 패랭이꽃, 남서 금잔화, 남동 들장미. 약초와 같이 맨손으로 꺾고 겨울엔 시든다.
@@ -20,7 +20,7 @@ import { J } from '../core/korean';
 import { dayOf, seasonOf } from '../core/time';
 import type { Player } from '../core/types';
 import { hash01 } from '../core/random';
-import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, W, inMine, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { addItem, BAG_FULL_MSG, countItem, hasRoom, holding, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
 import { canSpendStamina, trySpendStamina } from './stamina';
@@ -32,18 +32,16 @@ export type GatherTool = 'axe' | 'pickaxe';
 /** 채집하는 손: 도구 또는 맨손(약초) */
 export type GatherHand = GatherTool | 'hand';
 
-/** 도구 값 (닢): 도끼는 목수, 곡괭이는 대장장이에게 산다 */
-export const TOOL_COST: Record<GatherTool, number> = { axe: 15, pickaxe: 20 };
-export const AXE_COST = TOOL_COST.axe;
 /** 한 번 칠 때 드는 기력 */
 const STAMINA: Record<GatherHand, number> = { axe: 3, pickaxe: 4, hand: 1 };
 
 /**
  * 대상마다 이름, 다 치기까지의 횟수, 나오는 재료(아이템·개수), 되살아나는 날 수(한 계절이 30일), 쓰는 도구.
- * 큰 나무는 오래 찍어야 하고 통나무가 많이 나오는 대신 늦게 자란다. 광맥은 나무보다 느리게 차오른다.
+ * 큰 나무는 오래 찍어야 하고 통나무가 많이 나오는 대신 늦게 자란다. 광맥은 모두 사흘이면 다시 드러난다(사용자 결정).
+ * minTier = 캘 수 있는 가장 낮은 연장 단계(없으면 처음 주는 도구로 된다). 쇠 곡괭이로 돌·구리·철, 구리 곡괭이부터 석탄·주석(사용자 결정)
  * nMax가 있으면 n~nMax개 사이에서 대상 칸과 날로 정한다(hash01, 난수를 새로 뽑지 않는다)
  */
-export const GATHER_INFO: Record<GatherKind, { name: string; hits: number; item: string; n: number; nMax?: number; regrow: number; tool: GatherHand }> = {
+export const GATHER_INFO: Record<GatherKind, { name: string; hits: number; item: string; n: number; nMax?: number; regrow: number; tool: GatherHand; minTier?: ToolTier }> = {
   // 주인공 집 아래: 나무는 잡목 2~3개, 큰 바위는 돌 4~6개(셋 중 하나는 석탄 1개 더)에 두 계절 뒤 다시 생긴다, 풀은 1~2줌에 사흘
   homeTree: { name: '나무', hits: 3, item: 'wood', n: 2, nMax: 3, regrow: 20, tool: 'axe' },
   boulder: { name: '큰 바위', hits: 5, item: 'stone', n: 4, nMax: 6, regrow: 60, tool: 'pickaxe' },
@@ -56,10 +54,11 @@ export const GATHER_INFO: Record<GatherKind, { name: string; hits: number; item:
   maple: { name: '단풍나무', hits: 6, item: 'logMaple', n: 5, regrow: 30, tool: 'axe' },
   ancient: { name: '고목', hits: 8, item: 'logAncient', n: 6, regrow: 40, tool: 'axe' },
   deadwood: { name: '마른 고목', hits: 5, item: 'logAncient', n: 3, regrow: 40, tool: 'axe' },
-  coal: { name: '석탄 광맥', hits: 4, item: 'oreCoal', n: 3, regrow: 30, tool: 'pickaxe' },
-  tin: { name: '주석 광맥', hits: 5, item: 'oreTin', n: 2, regrow: 30, tool: 'pickaxe' },
-  copper: { name: '구리 광맥', hits: 5, item: 'oreCopper', n: 2, regrow: 30, tool: 'pickaxe' },
-  iron: { name: '철 광맥', hits: 6, item: 'oreIron', n: 2, regrow: 30, tool: 'pickaxe' },
+  coal: { name: '석탄 광맥', hits: 4, item: 'oreCoal', n: 3, regrow: 3, tool: 'pickaxe', minTier: 1 },
+  tin: { name: '주석 광맥', hits: 5, item: 'oreTin', n: 2, regrow: 3, tool: 'pickaxe', minTier: 1 },
+  copper: { name: '구리 광맥', hits: 5, item: 'oreCopper', n: 2, regrow: 3, tool: 'pickaxe' },
+  iron: { name: '철 광맥', hits: 6, item: 'oreIron', n: 2, regrow: 3, tool: 'pickaxe' },
+  stone: { name: '돌 광맥', hits: 4, item: 'stone', n: 8, nMax: 12, regrow: 3, tool: 'pickaxe' },
   // 약초는 한 번에 뽑히고 닷새면 다시 돋는다
   henbane: { name: '사리풀', hits: 1, item: 'herbHenbane', n: 2, regrow: 5, tool: 'hand' },
   mushroom: { name: '버섯', hits: 1, item: 'herbMushroom', n: 2, regrow: 5, tool: 'hand' },
@@ -85,7 +84,7 @@ export const LOG_PRICES: Record<string, number> = {
 };
 export const ORE_PRICES: Record<string, number> = { oreCoal: 3, oreTin: 4, oreCopper: 5, oreIron: 6 };
 /** 주괴 값 (닢). 용광로로 녹인 주괴(rules/smelting.ts)를 대장장이가 광석보다 비싸게 사 준다 */
-export const INGOT_PRICES: Record<string, number> = { ingotCopper: 26, ingotBronze: 32, ingotIron: 40 };
+export const INGOT_PRICES: Record<string, number> = { ingotCopper: 30, ingotBronze: 32, ingotIron: 40 };
 /** 대장장이가 사는 것 (광석 + 주괴) */
 export const SMITH_BUYS: Record<string, number> = { ...ORE_PRICES, ...INGOT_PRICES };
 /** 약초 값 (닢). 의원이 약재로 사 준다. 한 번에 적게 나오는 것일수록 비싸다 */
@@ -186,6 +185,15 @@ export function hitsNeeded(kind: GatherKind, tier: ToolTier = 0): number {
   return Math.max(1, Math.ceil(GATHER_INFO[kind].hits / TOOL_TIERS[tier].power));
 }
 
+/** 이 사람의 연장으로 이 대상을 칠 수 있나 (단계만 본다. 가졌는지·들었는지는 applyGather) */
+export function tierEnough(actor: Player, kind: GatherKind): boolean {
+  const { tool, minTier = 0 } = GATHER_INFO[kind];
+  return tool === 'hand' || toolTier(actor, tool) >= minTier;
+}
+/** 곡괭이를 from에서 to 단계로 올리면 새로 캐지는 것 이름 (대장장이 [도구 강화] 줄에 붙인다) */
+export const newlyMined = (from: ToolTier, to: ToolTier): string[] =>
+  Object.values(GATHER_INFO).filter((g) => g.tool === 'pickaxe' && (g.minTier ?? 0) > from && (g.minTier ?? 0) <= to).map((g) => g.name);
+
 /** 맨손으로 뜯는 것(약초·꽃)인가 */
 export const isHandPicked = (kind: GatherKind) => GATHER_INFO[kind].tool === 'hand';
 /** 꽃인가 */
@@ -199,14 +207,13 @@ export const herbsWithered = () => seasonOf(dayOf()) === '겨울';
 
 /**
  * 동쪽 광산(map.ts MINE)의 대가. 성에서 가까운 대신 지대 광맥보다 적고(광맥 수는 생성기 scripts/build-walled-town.mjs MINE.ores),
- * 다 캔 뒤 다시 드러나는 날이 길고, 곁을 지나면 길 위 조우가 잦다(combat/encounters.ts maybeEncounter). 숫자는 임시
+ * 곁을 지나면 길 위 조우가 잦다(combat/encounters.ts maybeEncounter). 숫자는 임시
  */
-export const MINE_RULES = { regrowDays: 45, encounterMul: 2, nearPad: 6 } as const;
+export const MINE_RULES = { encounterMul: 2, nearPad: 6 } as const;
 
-/** 이 대상(key)이 다시 살아나기까지 걸리는 날. 동쪽 광산 광맥은 MINE_RULES.regrowDays */
+/** 이 대상(key)이 다시 살아나기까지 걸리는 날 */
 export function regrowDaysOf(key: number, kind: GatherKind = kindByKey.get(key)!): number {
-  const info = GATHER_INFO[kind];
-  return info.tool === 'pickaxe' && kind !== 'boulder' && inMine(key % W, Math.floor(key / W)) ? MINE_RULES.regrowDays : info.regrow;
+  return GATHER_INFO[kind].regrow;
 }
 
 /** 이 대상(key)이 지금 다 친 상태(그루터기·빈 바위·뜯긴 약초)인가 */
@@ -229,7 +236,6 @@ type GatherResult =
   | { status: 'done'; message: string; warning: string; finished: boolean; key: number; tool: GatherHand };
 
 const TOOL_NAME: Record<GatherTool, string> = { axe: '도끼', pickaxe: '곡괭이' };
-const SELLER: Record<GatherTool, string> = { axe: '목수', pickaxe: '대장장이' };
 
 /**
  * 도끼질·곡괭이질 한 번. cell = 바라보는 칸. dry = true면 아무것도 바꾸지 않고(기력도 쓰지 않고) 할 수 있는지만 본다.
@@ -248,11 +254,13 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
     return fail(tree ? `${info.name} 그루터기만 남았다. ${left}일쯤 지나면 다시 자란다.` : `${info.name}은 다 캐냈다. ${left}일쯤 지나면 다시 드러난다.`);
   }
   if (countItem(actor.inv, info.tool) < 1) {
-    if (target.kind === 'boulder') return fail('맨손으로는 꿈쩍도 않는다. 곡괭이가 필요하다. 대장장이에게 살 수 있다.');
-    return fail(`${J(info.name, '을', '를')} ${tree ? '베려면' : '캐려면'} ${J(TOOL_NAME[info.tool], '이', '가')} 있어야 한다. ${SELLER[info.tool]}에게 살 수 있다.`);
+    if (target.kind === 'boulder') return fail('맨손으로는 꿈쩍도 않는다. 곡괭이가 필요하다.');
+    return fail(`${J(info.name, '을', '를')} ${tree ? '베려면' : '캐려면'} ${J(TOOL_NAME[info.tool], '이', '가')} 있어야 한다.`);
   }
   // 가졌어도 아이템 줄에서 그 도구를 골라 손에 들어야 친다
   if (!holding(actor, info.tool)) return fail(`[임시] ${J(TOOL_NAME[info.tool], '을', '를')} 손에 들어야 한다. 아이템 줄에서 ${TOOL_NAME[info.tool]} 칸을 고른다.`);
+  // 단계가 모자라면 기력도 쓰지 않는다
+  if (!tierEnough(actor, target.kind)) return fail(`[임시] ${J(info.name, '은', '는')} 이 ${TOOL_NAME[info.tool]}로는 캘 수 없다. ${TOOL_TIERS[info.minTier!].name} ${TOOL_NAME[info.tool]}부터 캘 수 있다.`);
   if (!hasRoom(actor.inv, info.item)) return fail(BAG_FULL_MSG);
   const base = { warning: '', finished: false, key: target.key, tool: info.tool };
   // 확인만 할 때는 기력을 쓰지 않는다. 모자라면 trySpendStamina가 쓰지 않고 까닭만 돌려준다
