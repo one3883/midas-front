@@ -11,7 +11,7 @@ import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, outdoorSpot, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { downedActionLabel } from '../village/downedHelp';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
@@ -210,8 +210,7 @@ function drawMinimap() {
   const vx = mx + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const vy = my + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const ter = ensureMinimapTerrain();
-  const pb = bidA[I(P.x, P.y)];
-  const pOut = P.y >= OUTDOOR_H && pb >= 0 ? B[pb].door : [P.x, P.y];
+  const pOut = outdoorSpot(P.x, P.y);
   const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, pOut[0] - Math.floor(MINIMAP_SPAN / 2)));
   const sy = Math.max(0, Math.min(OUTDOOR_H - MINIMAP_SPAN, pOut[1] - Math.floor(MINIMAP_SPAN / 2)));
 

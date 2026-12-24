@@ -73,7 +73,7 @@ import { RECIPES, STATION_REACH, canLearn, craft, craftRows, craftableCount, kno
 import { furnaceKey, furnaceOpen, furnacePicked, smeltParts } from '../src/game/ui/furnacePanel';
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
 import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
-import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, moatCells } from '../src/game/map/map';
+import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
@@ -222,7 +222,7 @@ import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
 import { awareOf, HEAR } from '../src/game/village/awareness';
 import { disturbances } from '../src/game/village/disturbance';
-import { doorHpAt, DOOR_MAX_HP, isDoorBroken } from '../src/game/map/doors';
+import { doorHpAt, DOOR_MAX_HP, isDoorBroken, foePass } from '../src/game/map/doors';
 import { hideout, parentsH, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
@@ -2381,6 +2381,34 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
   assert.equal(smith.home.name, '대장간', '대장장이 일가는 대장간에 살아야 함');
   assert.ok(B.find((q) => q.name === '목수의 집')!.lordOwned, '대장장이 일가가 떠난 목수의 집은 영주 소유 빈집이어야 함');
+}
+// 바이킹 회관: 에셋 실내 완성본처럼 1층 계단으로 2층에 오르고, 아치문·작은 문으로 방들이 이어진다
+{
+  const hall = B.find((q) => q.name === '바이킹 회관')!;
+  const u = hall.upper!;
+  assert.ok(u, '바이킹 회관에 2층이 있어야 함');
+  assert.equal(pass(...u.stairs), true, '회관 1층 계단 칸은 밟을 수 있어야 함');
+  assert.equal(pass(u.stairs[0], u.stairs[1] - 1), false, '회관 1층 층계참은 막혀 있어야 함');
+  assert.deepEqual(warpIn.get(I(...u.stairs)), u.exit, '회관 계단은 2층 계단 구멍으로 이어져야 함');
+  assert.deepEqual(warpOut.get(I(...u.exit)), u.stairs, '회관 2층 계단 구멍은 1층 계단으로 이어져야 함');
+  for (const [where, dx, dy] of [['계단 복도', 16, 7], ['왼쪽 큰 방', 9, 10], ['아래 복도', 15, 13], ['의자 방', 26, 7]] as const) {
+    assert.ok(roadPath(u.x + dx, u.y + dy, ...hall.warp!.exit) !== null, `회관 2층 ${where}에서 1층 출구까지 걸어서 닿아야 함`);
+  }
+}
+// 바이킹 영지의 나머지 집 5채: 건물 번호를 늘리지 않고 문과 방만 잇는다
+{
+  assert.equal(VIKING_CABINS.length, 5, '들어갈 수 있는 바이킹 집은 5채여야 함');
+  const hall = B.find((q) => q.name === '바이킹 회관')!;
+  for (const c of VIKING_CABINS) {
+    assert.ok(!B.some((b) => b.name === c.name), `${c.name}은 건물 목록에 없어야 함(옛 저장의 집 번호)`);
+    assert.equal(tile[I(...c.door)], DOOR, `${c.name} 바깥 문 칸이 문이어야 함`);
+    assert.deepEqual(warpIn.get(I(...c.door)), c.exit, `${c.name} 문은 실내 출구 칸으로 이어져야 함`);
+    assert.deepEqual(warpOut.get(I(...c.exit)), c.door, `${c.name} 출구는 바깥 문으로 이어져야 함`);
+    assert.ok(c.floors.length >= 25, `${c.name} 바닥이 넉넉해야 함 (${c.floors.length}칸)`);
+    assert.ok(roadPath(hall.door[0], hall.door[1] + 1, ...c.floors[0]) !== null, `회관 앞에서 ${c.name} 안까지 걸어서 닿아야 함`);
+    assert.deepEqual(outdoorSpot(...c.floors[0]), c.door, `${c.name} 안에서는 지도 표시가 바깥 문을 가리켜야 함`);
+    assert.equal(foePass(...c.door), false, `적은 ${c.name} 문을 그냥 지나지 못해야 함`);
+  }
 }
 // 마을 집 축사(여관 일가, 빵집)도 주인공 축사와 같은 Farm 헛간 방으로 이어지고, 가축은 그 방 바닥에 있다
 {

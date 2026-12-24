@@ -10,7 +10,7 @@ import { hasBandage } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -225,9 +225,9 @@ export function render() {
   // 지하·2층 방(cellar·upper)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
   const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
   const side = pb >= 0 && B[pb] ? sideRooms(B[pb]).find(inRect) : undefined;
-  // 영주 저택 지하(map.ts MANOR_DUNGEON)도 건물 없는 방이라 하늘섬처럼 사각형으로 고른다
+  // 바이킹 집(cabinAt)과 영주 저택 지하(map.ts MANOR_DUNGEON)도 건물 없는 방이라 하늘섬처럼 사각형으로 고른다
   const warpRoom = inRect(insideWarp) ? insideWarp : side ? side
-    : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : undefined;
+    : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : cabinAt(P.x, P.y);
   const inside = insideWarp && !warpRoom ? -1 : pb;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;

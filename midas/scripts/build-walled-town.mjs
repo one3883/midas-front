@@ -1862,6 +1862,12 @@ const VK_I = 'Minifantasy_Viking_Village_v1.0/Viking_Village/Premade/Premade_Int
 const VKI_G = stack(VK_I, ['Premade_Interior_i-floor_1st_floor.png', 'Premade_Interior_f-wooden_platform.png', 'Premade_Interior_d-stairs.png']);
 const VKI_W = img(join(VK_I, 'Premade_Interior_g-walls.png'));
 const VKI_P = img(join(VK_I, 'Premade_Interior_e-props.png'));
+const VKI_F2 = img(join(VK_I, 'Premade_Interior_h-floor_2nd_floor.png'));
+// 완성본을 원본 층 순서 그대로 겹친 한 장(에셋의 Mockup_Interior.png와 같은 그림). 방을 다 놓은 뒤 이 색으로 맞춘다(matchVikingArt)
+const VKI_FULL = stack(VK_I, ['j-bg', 'i-floor_1st_floor', 'h-floor_2nd_floor', 'g-walls', 'f-wooden_platform', 'e-props', 'd-stairs', 'c-shadows',
+  'b-light_effect_1', 'a-light_effect_2'].map((n) => `Premade_Interior_${n}.png`));
+/** 바이킹 회관 1층의 2층 계단 칸 (방 왼쪽 위 기준) */
+const VIKING_STAIRS = [24, 7];
 const VKI_D = stack(VK_I, ['Premade_Interior_c-shadows.png', 'Premade_Interior_b-light_effect_1.png', 'Premade_Interior_a-light_effect_2.png']);
 
 const MC_I = 'Minifantasy_Medieval_City_v1.1/Minifantasy_Medieval_City_Assets/Premade/Premade_Interior/Separate_Layers';
@@ -2291,6 +2297,11 @@ const TPL = {
   VIKING: {
     w: 32, h: 24, exit: [15, 21], px: -4,
     draw(ox, oy) {
+      // 2층으로 오르는 계단: 아랫단 한 칸(VIKING_STAIRS)만 밟고, 층계참과 난간은 막는다
+      for (let y = 4; y <= 7; y++) for (let x = 21; x <= 25; x++) {
+        if ((x === VIKING_STAIRS[0] && y === VIKING_STAIRS[1]) || (x < 23 && y === 7)) continue;
+        forceProp[I(ox + x, oy + y)] = 1; NO_WALK.add(I(ox + x, oy + y));
+      }
       const r = { x: 0, y: 192, w: 256, h: 192 };
       paint('ground', VKI_G, r, ox, oy);
       artBlock('solid', VKI_W, r, ox, oy, 12, false);
@@ -2548,17 +2559,18 @@ const TPL = {
 /** 받침 위로 지나가는 칸(walk)을 만들지 않는 칸: 방 템플릿이 직접 막은 가구 */
 const NO_WALK = new Set();
 let roomFeet = 0, roomFeetKept = 0;
-function roomWalkCells(rx, ry, w, h, ex, ey) {
+/** passage: 벽 그림 뒤로 지나가게 여는 칸 [x, y] 목록 (바이킹 회관 2층의 아치문·작은 문) */
+function roomWalkCells(rx, ry, w, h, ex, ey, passage = []) {
   const alphaAt = (layer, px, py) => C[layer].data[(py * PW + px) * 4 + 3] > 40;
   const count = (layer, cx, cy, y0 = 0, y1 = T) => {
     let n = 0;
     for (let py = cy * T + y0; py < cy * T + y1; py++) for (let px = cx * T; px < cx * T + T; px++) if (alphaAt(layer, px, py)) n++;
     return n;
   };
-  const walkSet = new Set(), feet = [];
+  const walkSet = new Set(passage.map(([x, y]) => I(x, y))), feet = [];
   for (let y = ry; y < ry + h; y++) for (let x = rx; x < rx + w; x++) {
     const i = I(x, y);
-    const inRoom = !NO_WALK.has(i) && count('ground', x, y) >= 32 && count('solid', x, y) < 24;
+    const inRoom = !NO_WALK.has(i) && !walkSet.has(i) && count('ground', x, y) >= 32 && count('solid', x, y) < 24;
     if (!inRoom) continue;
     // 소품 받침 = 가구 덩어리의 그 열 맨 아랫줄: 이 칸에 소품 그림이 조금이라도(4px) 있고 아래 칸에는 없다.
     // 다리 달린 탁자·의자처럼 아랫줄 그림이 얇아도 막는다(예전엔 아래 3줄이 꽉 차야 받침으로 봐서 탁자를 통째로 지나갔다)
@@ -2781,6 +2793,184 @@ const HOMESTEAD_ROOMS = [
   if (forceSolid[I(...st)] || forceProp[I(...st)] || forceProp[I(st[0], st[1] + 1)]) throw new Error(`지하실 계단 칸 (${st})이 막혀 있다`);
   obj('우리 집 지하실 계단', 'cellarStairs', ...st);
   console.log(`우리 집 늘리기 방: ${HOMESTEAD_ROOMS.map((r) => `${r.name}(${r.at})`).join(', ')}, 지하실 계단 (${st})`);
+}
+
+// 바이킹 방 그림 맞추기: 장식층은 벽·가구보다 아래라 조명 그늘과 계단이 벽에 덮이고, 얇은 소품 픽셀은 구울 때 버려진다.
+// 막는 칸이 다 정해진 뒤, 픽셀마다 맨 위에 보이는 층에 colorAt(px, py)의 색을 넣는다. 막는 칸은 바뀌지 않는다
+function matchVikingArt(x0, y0, rw, rh, colorAt) {
+  const cellPx = (layer, cx, cy) => {
+    let n = 0;
+    for (let py = cy * T; py < cy * T + T; py++) for (let px = cx * T; px < cx * T + T; px++) if (C[layer].data[(py * PW + px) * 4 + 3] > 40) n++;
+    return n;
+  };
+  for (let cy = y0; cy < y0 + rh; cy++) for (let cx = x0; cx < x0 + rw; cx++) {
+    // bake()가 굽는 칸(10픽셀 이상이거나 강제로 막은 칸)만 그 층에 남는다
+    const kept = { prop: forceProp[I(cx, cy)] || cellPx('prop', cx, cy) >= 10, solid: forceSolid[I(cx, cy)] || cellPx('solid', cx, cy) >= 10 };
+    for (let py = cy * T; py < cy * T + T; py++) for (let px = cx * T; px < cx * T + T; px++) {
+      const d = (py * PW + px) * 4, rgb = colorAt(px, py);
+      let top = 'decor';
+      for (const layer of ['solid', 'prop']) {
+        if (kept[layer] && C[layer].data[d + 3] > 40) top = layer;
+        else C[layer].data[d + 3] = 0;
+      }
+      for (let c = 0; c < 3; c++) C[top].data[d + c] = Math.round(rgb[c]);
+      C[top].data[d + 3] = 255;
+    }
+  }
+}
+// 바이킹 회관 2층 (Viking Village Premade_Interior 위쪽 절반, 32×19칸). 1층 계단에서 올라와 바닥의 계단 구멍으로 내려간다.
+// TPL.extras로 1층 뒤에 끼우면 뒤 방들이 밀려 옛 저장 좌표가 깨지므로, 우리 집 늘리기 방처럼 빈자리에 고정한다
+{
+  const w = 32, h = 19, [ox, oy] = [276, 397], r = { x: 0, y: 0, w: w * T, h: h * T };
+  const rooms = objects.filter((o) => o.type === 'warp').map((o) => ({ x: o.x / T, y: o.y / T, w: o.w / T, h: o.h / T, name: o.name }));
+  if (ox + w + 8 > W || oy + h >= H) throw new Error('바이킹 회관 2층 자리가 실내 구역 밖이다');
+  const hit = rooms.find((q) => ox < q.x + q.w + ROOM_GAP && q.x < ox + w + ROOM_GAP && oy < q.y + q.h + ROOM_GAP && q.y < oy + h + ROOM_GAP);
+  if (hit) throw new Error(`바이킹 회관 2층이 ${hit.name} 방과 ${ROOM_GAP}칸 안에 붙는다`);
+  const hall = rooms.find((q) => q.name === '바이킹 회관');
+  DRAW_PX = -4;
+  paint('ground', VKI_F2, r, ox, oy);
+  artBlock('solid', VKI_W, r, ox, oy, 12, false);
+  artBlock('prop', VKI_P, r, ox, oy, 16, false);
+  DRAW_PX = 0;
+  // 계단 구멍: 디딤판이 있는 왼쪽에서 들어서 가운데 칸(출구)에서 내려간다. 난간 쪽 오른쪽 칸은 막는다
+  const [ex, ey] = [ox + 21, oy + 7];
+  forceProp[I(ex + 1, ey)] = 1; NO_WALK.add(I(ex + 1, ey));
+  forceSolid[I(ex, ey)] = 0; forceProp[I(ex, ey)] = 0;
+  const passage = [[ex, ey - 1], [ex - 1, ey - 1], [ex, ey], [ex - 1, ey]]; // 게임은 출구 위 칸에서 방 바닥을 세므로, 거기서 왼쪽으로 돌아 복도에 닿게 연다
+  // 계단 복도와 오른쪽 의자 방은 벽으로 막혀 있고 아래 복도의 아치문(15열)·작은 문(26열)으로 이어진다. 벽 뒤로 지나가게 연다
+  for (const dx of [15, 26]) for (let y = 7; y <= 12; y++) passage.push([ox + dx, oy + y]);
+  // 아치 바로 위 칸(10줄)에 선 사람이 벽에 가려지게, 벽 기둥을 아치 구멍 첫 줄까지 잇는다(게임은 이어진 벽의 맨 아래 줄로 앞뒤를 가른다)
+  forceSolid[I(ox + 15, oy + 11)] = 1;
+  for (const [x, y] of passage) {
+    // 벽 밑에는 바닥 그림이 없다. 게임은 바닥이 깔린 칸만 걷는 칸으로 보므로 마루를 깐다 (벽 그림에 가려 보이지 않는다)
+    if (!C.ground.data[((y * T + 4) * PW + x * T + 4) * 4 + 3]) over(C.ground, VKI_F2, 40, 104, T, T, x * T, y * T);
+  }
+  roomWalked += roomWalkCells(ox, oy, w, h, ex, ey, passage);
+  objects.push({ name: '바이킹 회관 2층', type: 'warp', x: ox * T, y: oy * T, w: w * T, h: h * T });
+  obj('바이킹 회관 2층 출구', 'warpExit', ex, ey);
+  obj('바이킹 회관 2층 계단', 'warpExit', hall.x + VIKING_STAIRS[0], hall.y + VIKING_STAIRS[1]);
+  const mockup = (x0, y0, sy0) => (px, py) => {
+    const s = ((sy0 + py - y0 * T) * VKI_FULL.width + Math.min(VKI_FULL.width - 1, px - x0 * T + 4)) * 4;
+    return [VKI_FULL.data[s], VKI_FULL.data[s + 1], VKI_FULL.data[s + 2]];
+  };
+  matchVikingArt(hall.x, hall.y, hall.w, hall.h, mockup(hall.x, hall.y, 192));
+  matchVikingArt(ox, oy, w, h, mockup(ox, oy, 0));
+  console.log(`바이킹 회관 2층: (${ox}, ${oy}) ${w}×${h}칸`);
+}
+
+// 바이킹 영지의 나머지 집 5채. 팩에 실내 완성본이 없어 같은 팩의 벽 틀(기둥 간격 40px)·바닥·소품으로 짠다.
+// 게임은 건물 번호 없이 문(type cabinDoor)과 방만 잇는다(map.ts VIKING_CABINS): 건물이 늘면 옛 저장의 집 번호가 밀린다
+{
+  const PR = img('Minifantasy_Viking_Village_v1.0/Viking_Village/Props/Props.png');
+  const PR_SH = img('Minifantasy_Viking_Village_v1.0/Viking_Village/Props/Props_Shadows.png');
+  const TORCH = img('Minifantasy_Viking_Village_v1.0/Viking_Village/Props/Animated_Props/Torches/Torches.png');
+  const FIRE = img('Minifantasy_Viking_Village_v1.0/Viking_Village/Props/Animated_Props/Fire_Pit/Indoor_Horizontal.png');
+  // Props.png 자리 [x, y, w, h]. 여백을 넉넉히 잡고 그림 테두리로 줄인다
+  const RAW = {
+    throne: [196, 19, 17, 23], chest: [273, 27, 14, 13], chestOpen: [297, 23, 14, 17], stool: [231, 32, 10, 8],
+    bedV: [438, 120, 12, 17], bedH: [412, 107, 16, 14],
+    benchV: [194, 68, 6, 21], tableV: [247, 66, 10, 23], tableV2: [279, 66, 18, 23],
+    benchH: [194, 114, 20, 6], tableH: [242, 119, 20, 12],
+    shelfS: [228, 167, 24, 28], shelf: [316, 167, 32, 28], shelfEmpty: [268, 167, 32, 28],
+    closet: [399, 172, 18, 23], closetClothes: [427, 204, 26, 24], closetPots: [467, 204, 26, 24],
+    logsS: [42, 65, 13, 15], logs: [99, 63, 27, 17], axe: [18, 70, 14, 11], rack: [64, 121, 17, 14], rackHide: [64, 145, 17, 14],
+    shield1: [166, 270, 12, 12], shield2: [190, 270, 12, 12], shield3: [214, 270, 12, 12], shield4: [238, 270, 12, 12],
+    cross1: [267, 267, 18, 17], cross2: [291, 267, 18, 17], cross3: [315, 267, 18, 17],
+  };
+  const box = ([x0, y0, w, h]) => {
+    let a = 1e9, b = 1e9, c = -1, d = -1;
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (PR.data[(y * PR.width + x) * 4 + 3] > 40) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+    return { x: a, y: b, w: c - a + 1, h: d - b + 1 };
+  };
+  const ART = Object.fromEntries(Object.entries(RAW).map(([k, v]) => [k, box(v)]));
+  const NIGHT = [8, 0, 16]; // 회관 완성본의 방 바깥 색
+  // at: 방 왼쪽 위 칸, bays: 벽 칸 수(하나 40px), door: 바깥 문 칸, doorBay: 문이 난 아래 벽 칸, windows: [윗벽 창, 아랫벽 창]
+  // wall: 벽에 거는 것 [이름, x, y], props: 가구 [이름, x, 바닥 y] (px, 방 왼쪽 위 기준), platform: 마루 단 [x, y, w, h]
+  const CABINS = [
+    { name: '바이킹 이층집', at: [2, 276], bays: 3, door: [21, 27], doorBay: 1, windows: [[1], [0, 2]], floor: 'earth',
+      platform: [[13, 32, 30, 20], [96, 48, 28, 28]], torches: [[45, 7], [85, 7]], fire: [40, 46],
+      wall: [['cross1', 20, 8], ['shield2', 104, 4]],
+      props: [['bedV', 15, 47], ['bedV', 29, 47], ['chest', 47, 37], ['closetClothes', 98, 39], ['benchV', 98, 72], ['tableV2', 103, 74], ['benchV', 120, 72], ['logsS', 14, 74]] },
+    { name: '바이킹 작은 초가', at: [305, 324], bays: 2, door: [32, 40], doorBay: 0, windows: [[1], [1]], floor: 'earth',
+      platform: [], torches: [[53, 7]], fire: null, wall: [['shield3', 16, 10]],
+      props: [['bedV', 15, 47], ['shelfS', 28, 37], ['chest', 68, 37], ['rackHide', 66, 60], ['rack', 66, 77], ['axe', 48, 76]] },
+    { name: '바이킹 긴 초가', at: [305, 348], bays: 2, door: [21, 56], doorBay: 0, windows: [[], [1]], floor: 'plank',
+      platform: [], torches: [[45, 7]], fire: null, wall: [],
+      props: [['shelf', 13, 38], ['shelfEmpty', 53, 38], ['chestOpen', 14, 60], ['tableH', 48, 62], ['stool', 53, 71], ['logsS', 71, 60], ['logsS', 71, 77]] },
+    { name: '바이킹 돌지붕 집', at: [304, 372], bays: 2, door: [35, 60], doorBay: 1, windows: [[1], [0]], floor: 'plank',
+      platform: [], torches: [[45, 7]], fire: null, wall: [['shield4', 21, 4]],
+      props: [['bedV', 72, 47], ['closetPots', 14, 39], ['chest', 41, 37], ['benchH', 22, 55], ['tableH', 22, 66], ['benchH', 22, 73]] },
+    { name: '바이킹 십자집', at: [299, 300], bays: 3, door: [68, 53], doorBay: 1, windows: [[], [0, 2]], floor: 'earth',
+      platform: [[15, 46, 34, 29], [87, 46, 34, 29]], torches: [[45, 7], [85, 7]], fire: null,
+      wall: [['cross2', 60, 7], ['shield1', 23, 8], ['shield4', 107, 5]],
+      props: [['throne', 60, 45], ['benchV', 18, 70], ['tableV', 23, 71], ['benchV', 32, 70], ['tableV', 38, 71], ['benchV', 91, 70], ['tableV', 96, 71], ['benchV', 105, 70], ['tableV', 111, 71],
+        ['logs', 14, 39], ['closet', 104, 38], ['chest', 88, 37]] },
+  ];
+  const rooms = objects.filter((o) => o.type === 'warp').map((o) => ({ x: o.x / T, y: o.y / T, w: o.w / T, h: o.h / T, name: o.name }));
+  for (const c of CABINS) {
+    const [ox, oy] = c.at, w = c.bays * 5 + 2, h = 14, X0 = ox * T, Y0 = oy * T, PX = X0 + 4, right = c.bays * 40; // 문 가운데가 칸 가운데에 오게 4px 민다
+    if (oy < WARP_Y0 || ox + w > W || oy + h >= H) throw new Error(`${c.name} 자리가 실내 구역 밖이다`);
+    const hit = rooms.find((q) => ox < q.x + q.w + ROOM_GAP && q.x < ox + w + ROOM_GAP && oy < q.y + q.h + ROOM_GAP && q.y < oy + h + ROOM_GAP);
+    if (hit) throw new Error(`${c.name} (${ox},${oy})이 ${hit.name} 방과 ${ROOM_GAP}칸 안에 붙는다`);
+    // 바닥: 윗벽 밑에서 아랫벽 끝까지 (문 구멍으로도 바닥이 보인다)
+    const plank = (x, y, pw, ph) => { for (let j = 0; j < ph; j += 8) for (let i = 0; i < pw; i += 32) over(C.ground, VK_TILES, 72, [1160, 1176, 1192, 1208][(j / 8) % 4], Math.min(32, pw - i), Math.min(8, ph - j), x + i, y + j); };
+    if (c.floor === 'plank') plank(PX + 4, Y0 + 27, right, 85);
+    else for (let y = 0; y < 85; y += 8) for (let x = 0; x < right; x += 24) over(C.ground, VK_TILES, 24, 1160, Math.min(24, right - x), Math.min(8, 85 - y), PX + 4 + x, Y0 + 27 + y);
+    const fill = (x, y, fw, fh, rgb) => { for (let py = y; py < y + fh; py++) for (let px = x; px < x + fw; px++) { const d = (py * PW + px) * 4; rgb.forEach((v, k) => { C.ground.data[d + k] = v; }); C.ground.data[d + 3] = 255; } };
+    for (const [x, y, pw, ph] of c.platform) { fill(X0 + x, Y0 + y, pw, ph, [0, 0, 0]); plank(X0 + x + 1, Y0 + y + 1, pw - 2, ph - 2); }
+    // 벽: 틀의 윗줄·아랫줄과 옆 기둥. 창과 문은 벽 한 칸(32px)을 통째로 바꿔 끼운다
+    const wall = (sx, sy, sw, sh, x, y) => over(C.solid, VK_TILES, sx, sy, sw, sh, PX + x, Y0 + y);
+    const erase = (x, y, ew, eh) => { for (let py = Y0 + y; py < Y0 + y + eh; py++) for (let px = PX + x; px < PX + x + ew; px++) C.solid.data[(py * PW + px) * 4 + 3] = 0; };
+    for (let b = 0; b < c.bays; b++) {
+      const x = b * 40 + 8;
+      wall(432, 760, 32, 30, x, 0);
+      if (c.windows[0].includes(b)) { erase(x + 4, 0, 24, 30); wall(696, 760, 24, 30, x + 4, 0); }
+      if (b === c.doorBay) wall(608, 840, 32, 32, x, 80);
+      else if (c.windows[1].includes(b)) { fill(PX + x, Y0 + 90, 32, 20, NIGHT); wall(704, 840, 32, 32, x, 80); }
+      else wall(432, 840, 32, 32, x, 80);
+    }
+    for (let b = 1; b < c.bays; b++) { wall(464, 760, 8, 30, b * 40, 0); wall(464, 840, 8, 32, b * 40, 80); }
+    wall(424, 760, 8, 112, 0, 0); wall(504, 760, 8, 112, right, 0);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let n = 0;
+      for (let py = 0; py < T; py++) for (let px = 0; px < T; px++) if (C.solid.data[(((oy + y) * T + py) * PW + (ox + x) * T + px) * 4 + 3] > 40) n++;
+      if (n >= 12) forceSolid[I(ox + x, oy + y)] = 1;
+      // 옆 기둥은 칸의 반만 차지해 드문드문 열린다. 기둥에 겹쳐 서지 않게 그 줄을 모두 막는다
+      if (y >= 3 && y <= 10 && (x === 1 || x === w - 2)) { forceSolid[I(ox + x, oy + y)] = 1; NO_WALK.add(I(ox + x, oy + y)); }
+    }
+    // 가구: 그림자는 바닥에, 그림은 소품 층에. 받침 칸은 roomWalkCells가 막는다
+    for (const [k, x, bottom] of c.props) {
+      const a = ART[k], y = Y0 + bottom - a.h;
+      over(C.ground, PR_SH, a.x - 1, a.y - 1, a.w + 4, a.h + 3, X0 + x - 1, y - 1);
+      over(C.prop, PR, a.x, a.y, a.w, a.h, X0 + x, y);
+    }
+    if (c.fire) over(C.prop, FIRE, 0, 0, 56, 24, X0 + c.fire[0], Y0 + c.fire[1]);
+    const doorX = ox + c.doorBay * 5 + 3, ex = doorX, ey = oy + 12;
+    // 문 구멍: 벽 윗부분(10·11줄) 뒤로 걸어 구멍(12줄)에서 나간다. 빈 벽 칸을 잇는 까닭은 바이킹 회관 2층 아치문과 같다
+    forceSolid[I(ex, ey)] = 1;
+    const passage = [[ex, ey], [ex, ey - 1], [ex, ey - 2]];
+    roomWalked += roomWalkCells(ox, oy, w, h, ex, ey, passage);
+    // 벽걸이와 횃불은 막는 칸이 정해진 뒤 벽 위에 얹는다
+    for (const [k, x, y] of c.wall) { const a = ART[k]; over(C.solid, PR, a.x, a.y, a.w, a.h, X0 + x, Y0 + y); }
+    for (const [x, y] of c.torches) over(C.solid, TORCH, 0, 32, 7, 16, X0 + x, Y0 + y);
+    // 조명: 횃불·불구덩이에서 멀수록 세 단계로 어두워진다 (회관 완성본의 빛 테두리처럼 끊어 그린다)
+    const lights = [...c.torches.map(([x, y]) => [X0 + x + 3, Y0 + y + 20, 1]), ...(c.fire ? [[X0 + c.fire[0] + 28, Y0 + c.fire[1] + 14, 1.15]] : [])];
+    const flat = new Uint8ClampedArray(w * T * h * T * 3);
+    for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) {
+      const d = ((Y0 + y) * PW + X0 + x) * 4, near = Math.min(...lights.map(([lx, ly, r]) => Math.hypot(X0 + x - lx, Y0 + y - ly) / r));
+      const dark = near < 34 ? 0 : near < 50 ? 0.2 : near < 68 ? 0.36 : 0.48;
+      let rgb = NIGHT, drawn = false;
+      for (const layer of ['ground', 'solid', 'prop']) { const a = C[layer].data[d + 3] / 255; if (a) { drawn = true; rgb = rgb.map((v, k) => v * (1 - a) + C[layer].data[d + k] * a); } }
+      if (drawn) rgb = rgb.map((v, k) => v * (1 - dark) + NIGHT[k] * dark);
+      for (let k = 0; k < 3; k++) flat[(y * w * T + x) * 3 + k] = rgb[k];
+    }
+    matchVikingArt(ox, oy, w, h, (px, py) => { const s = ((py - Y0) * w * T + px - X0) * 3; return [flat[s], flat[s + 1], flat[s + 2]]; });
+    objects.push({ name: c.name, type: 'warp', x: X0, y: Y0, w: w * T, h: h * T });
+    obj(`${c.name} 출구`, 'warpExit', ex, ey);
+    obj(c.name, 'cabinDoor', ...c.door);
+    rooms.push({ x: ox, y: oy, w, h, name: c.name });
+  }
+  console.log(`바이킹 집 실내: ${CABINS.map((c) => `${c.name}(${c.at})`).join(', ')}`);
 }
 
 console.log(`실내 통로(받침 위로 지나가는 칸) ${roomWalked}칸, 막은 가구 받침 ${roomFeet}칸 (막으면 방이 갈라져 열어 둔 받침 ${roomFeetKept}칸)`);

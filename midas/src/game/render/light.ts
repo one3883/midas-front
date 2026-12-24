@@ -4,7 +4,7 @@
 
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
-import { B, H, I, W, bidA, crematorium, depot, indoor, pillarH, sideRooms } from '../map/map';
+import { B, H, I, W, bidA, cabinAt, crematorium, depot, indoor, pillarH, sideRooms } from '../map/map';
 import { D4 } from '../map/path';
 import { P } from '../player/player';
 import { stage } from './stage';
@@ -69,6 +69,9 @@ export function computeLight() {
       for (const [ox, oy] of D4) addL(dx + ox, dy + oy, 0.45, 1);
     }
   }
+  // 바이킹 집은 주인공이 들어가 있을 때만 불이 켜진다
+  const cabin = night > 0.05 ? cabinAt(P.x, P.y) : undefined;
+  if (cabin) for (let y = cabin.y; y < cabin.y + cabin.h; y++) for (let x = cabin.x; x < cabin.x + cabin.w; x++) addL(x, y, 0.95, 1);
   // 밤에 밖에 있는 플레이어 둘레는 어둠만 조금 걷힌다 (종류 4: 빛깔 없음).
   // 주황빛으로 칠하면 변환 빛과 헷갈리므로 색은 넣지 않는다
   if (night > 0.05 && !indoor(P.x, P.y)) {

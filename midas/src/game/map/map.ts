@@ -581,6 +581,25 @@ export const BARN_ROOM = barnRoom('주인공 축사');
 export const BARN_ROOM_R = barnRoom('주인공 축사 오른쪽');
 /** 마을 집 축사 몫 헛간 방(같은 그림 여분). 집 축사가 설 때 비어 있는 방 하나를 골라 잇는다 */
 export const VILLAGE_BARN_ROOMS: BarnRoom[] = [1, 2, 3].map((k) => barnRoom(`마을 축사 ${k}`)).filter((r): r is BarnRoom => !!r);
+/** 바이킹 영지의 집 5채 (지도의 type cabinDoor 점 = 바깥 문, 같은 이름의 워프 방 = 실내). 아무도 살지 않는다.
+ *  B에 넣지 않는다: 건물 번호가 늘면 옛 저장에서 새로 지은 집·축사의 번호가 밀리고, 주민이 대피·잠자리 후보로 센다 */
+export const VIKING_CABINS: readonly (BarnRoom & { name: string; door: Pos })[] = places.filter(p => p.type === 'cabinDoor').flatMap(p => {
+  const r = barnRoom(p.name);
+  if (!r) return [];
+  const door: Pos = [Math.floor(Number(p.x) / tileSize), Math.floor(Number(p.y) / tileSize)];
+  tile[I(...door)] = DOOR;
+  warpIn.set(I(...door), r.exit);
+  warpOut.set(I(...r.exit), door);
+  return [{ ...r, name: p.name, door }];
+});
+/** (x, y)가 들어 있는 바이킹 집 실내 */
+export const cabinAt = (x: number, y: number) => VIKING_CABINS.find((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
+/** 지도에 표시할 바깥 자리: 워프 실내에 있으면 그 건물 문, 아니면 선 자리 */
+export const outdoorSpot = (x: number, y: number): Pos => {
+  if (y < OUTDOOR_H) return [x, y];
+  const b = bidA[I(x, y)];
+  return b >= 0 ? B[b].door : cabinAt(x, y)?.door ?? [x, y];
+};
 /** 영주 저택 지하 던전 (docs/manor-dungeon-request.md). 생성기가 scripts/dungeon/manor.txt 배치도로 그린다.
  *  방 모양(1단계)과 구역별 팩 섞기·소품(2단계). 소품과 물 칸은 STALL로 막힌다.
  *  보통 판에서는 들어갈 수 없고 제작자 모드만 해자 물가와 잇는다(player/creatorMode.ts, 진짜 해자 입구는 3단계) */

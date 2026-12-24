@@ -3,7 +3,7 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { B, I, MINE, OUTDOOR_H, bidA, crematorium, hideout, houses, parentsH } from '../map/map';
+import { MINE, OUTDOOR_H, crematorium, hideout, houses, outdoorSpot, parentsH } from '../map/map';
 import { places, W, tileSize } from '../map/town';
 import { P } from '../player/player';
 import { mapPlaceLabel } from '../rules/wayfinding';
@@ -175,8 +175,7 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   compass.textContent = '북 ↑';
   map.append(compass);
   // 지금 여기: 안내판에서 열면 안내판 자리, 워프 실내에 있으면 바깥 건물 문 자리, 아니면 주인공이 선 칸
-  const pb = bidA[I(P.x, P.y)];
-  const pOut = P.y >= OUTDOOR_H && pb >= 0 ? B[pb].door : [P.x, P.y];
+  const pOut = outdoorSpot(P.x, P.y);
   const [hx, hy] = opts.here ? [opts.here[0] + 1, opts.here[1]] : [pOut[0] + 0.5, pOut[1] + 0.5];
   const pin = document.createElement('i');
   pin.setAttribute('aria-label', '지금 여기');
