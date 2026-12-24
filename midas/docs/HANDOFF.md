@@ -1,9 +1,26 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 세션이 먼저 읽을 요약 · 2026-12-24 (방앗간이 도는 풍차집, 큰 초상화·위태로운 집 합쳐서 배포)
+## 다음 세션이 먼저 읽을 요약 · 2026-12-24 (5장 첫날 도적과 클라라의 반 친구)
+
+- **브랜치**: `map-moat-walled-life`. 아래 클라라 그림과 함께 `main`에 올려 배포했다. 타입·린트·통합 테스트 통과. 대본 판이라 세계의 생사·돈에 닿지 않아 `npm run sim`은 돌리지 않았다.
+- **흐름** (사용자 요청, `prologue/ambush.ts`): 5장(코드 `ch6`) 첫날 낮에 처음 집 밖에 나서면 도적이 반드시 길을 막는다 → 혼자 싸워 진다 → 컷씬(`art/story/classmate-rescue.webp`)과 함께 클라라의 반 친구가 끼어든다 → 같은 도적과 둘이 싸운다 → 이기면 "동료가 있으면 이길 수 있다"고 말하고 그 자리에서 클라라를 묻는다(`classmate.ts ask`). 둘이서도 지면 다시 하거나 친구에게 맡기고 넘어간다.
+- **혼자서는 못 이긴다**: `battle/engine.ts` 옵션 `unbeatable`. 주는 피해가 늘 1, 부위는 1 밑으로 안 내려가고, 도망도 막히며, 5라운드가 끝나면 진다. 제작자 모드 배율로도 못 이긴다. 두 판 모두 `noWriteBack`이라 몸·물건에 흔적이 없다.
+- **반 친구 고정**: `prologue/appearance.ts isClaraFriend`(`plannedClassmate`이고 여자). 초상화 `art/portraits/src/01.png`, 대기 `art/combat/heroine-idle.png`, 공격 `art/combat/hero/classmate-attack.png`, 지도 모습은 흰 옷에 긴 남색 머리다. 싸움꾼은 새 `classmate`(머리카락 굳혀 찌르기·칼)라 예전 '학생'보다 세고, 뒤의 싸움(숲의 왕 등)에서도 그렇다. 이름은 `샤를로트`로 고정이다(`appearance.ts CLASSMATE_NAME`, 새 게임을 시작할 때 `ch4.ts setupPrologue`가 정해 학교에서부터 같은 이름·얼굴이다. 이미 진행 중인 옛 저장은 그때 이름 그대로). 재질은 심판 결과를 따르고, 금이 나와도 심판 다음 날 도망치지 않는다.
+- **저장**: 선택 필드 `P.ch6Ambush`('due'·'done'), `Foe.ambusher`. 필드가 없는 옛 저장은 도적 없이 예전처럼 친구가 걸어온다.
+- **방앗간 바람 선**: 날개가 45도씩 건너뛰어 뚝뚝 끊겨 보이던 것을, 에셋 견본처럼 흰 바람 선을 늘 그려 고쳤다(`render/render.ts`). 지도·아틀라스는 그대로다.
+- **문장**: `[임시]`를 모두 다듬어 뗐다(사용자 요청으로 Claude가 직접, 남은 `[임시]` 0). 시험 화면은 `/battle.html?ally=classmate`. 피격 그림은 없다.
+
+## 지난 요약 · 2026-12-24 (클라라 전용 초상화와 대치 그림)
+
+- **브랜치**: `map-moat-walled-life`. 위 작업과 함께 `main`에 올렸다. `npm run check` 통과. 그림만 바뀌어 `npm run sim`은 돌리지 않았다.
+- **무엇**: 사용자가 고른 클라라 그림 석 장을 넣었다. 초상화는 `art/portraits/src/clara.png`, 대치 대기·공격은 `art/combat/hero/clara-idle.png`·`clara-attack.png`(원본은 `art/combat/hero/src/`, git 밖). 피격 그림은 없다.
+- **어디**: `prologue/appearance.ts isClara`(프롤로그 {친구}만. 이름만 같은 주민은 아니다)를 `ui/portrait.ts`와 `combat/duel.ts`가 읽는다. 대치 화면은 `battle/view.ts`의 `allyCast: 'clara'`, 시험은 `/battle.html?ally=clara`. 싸움 능력은 예전 여주인공과 같다.
+- **오리기**: `scripts/cutout-art.mjs`에 `--punch`(콕 집은 구멍만 지우기)와 `--noseed`(그림 끝에서 잘린 칼날 지키기)를 더했다. 공격 원본은 칼끝이 그림 왼쪽 밖으로 잘려 있다.
+
+## 지난 요약 · 2026-12-24 (방앗간이 도는 풍차집, 큰 초상화·위태로운 집 합쳐서 배포)
 
 - **브랜치**: `map-moat-walled-life`에 "위태로운 집·인생 연대기"를 커밋하고 `claude/jolly-goldberg-jz86at`(큰 초상화)를 합친 뒤, 방앗간까지 `main`에 올린다. 아래 세 요약이 모두 이번 배포에 들어간다.
-- **무엇**: `방앗간` 바깥을 Towns2 `Wooden Plank Windmill`로 바꿨다. 날개 여덟 장이 0.2초마다 넘어가며 돌고, 바람·폭풍 날에는 두 배 빨리 돌면서 흰 바람 줄이 보인다. 건물 이름·번호·실내 두 방의 자리는 그대로라 옛 저장이 맞는다. 실내 그림은 바꾸지 않았다.
+- **무엇**: `방앗간` 바깥을 Towns2 `Wooden Plank Windmill`로 바꿨다. 날개 여덟 장이 0.2초마다 넘어가며 돌고, 바람·폭풍 날에는 두 배 빨리 돈다(흰 바람 줄은 이제 늘 보인다. 맨 위 요약). 건물 이름·번호·실내 두 방의 자리는 그대로라 옛 저장이 맞는다. 실내 그림은 바꾸지 않았다.
 - **어디**: 생성기 `scripts/build-walled-town.mjs MILL`이 날개를 뺀 몸통을 지도에 굽고, 그림자까지 합친 여덟 장을 `_midas_map/windmill.png`로 굽는다. 게임은 `render/windmill.ts`(크기·장 번호)와 `render/render.ts`에서 몸통 위에 칸마다 밤빛을 입혀 덮는다.
 - **자리**: 문이 (108,103)에서 (108,106)으로 세 칸 내려왔다. 날개 끝이 의원 앞길을 가리지 않게 한 것이다. 이에 따라 성 안 참나무·자작나무 하나씩, 금잔화 셋, 방앗간 영업시간 팻말의 자리도 바뀌었다.
 - **배포·pull 때**: tmx가 바뀌었다. 다른 PC는 아틀라스를 다시 만들어야 하고, 그때 `windmill.png`도 함께 생긴다(없으면 `npm run assets`가 멈춘다).

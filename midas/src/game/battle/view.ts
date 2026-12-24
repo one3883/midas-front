@@ -21,6 +21,11 @@ import manHit from '../../../art/combat/hero/hero-m-01-hit.png';
 import manJetDash from '../../../art/combat/hero/hero-m-01-jetdash.png';
 import manJetSlam from '../../../art/combat/hero/hero-m-01-jetslam.png';
 import manJetShot from '../../../art/combat/hero/hero-m-01-jetshot.png';
+import claraIdle from '../../../art/combat/hero/clara-idle.png';
+import claraAttack from '../../../art/combat/hero/clara-attack.png';
+import claraPortrait from '../../../art/portraits/src/clara.png';
+import classmateAttack from '../../../art/combat/hero/classmate-attack.png';
+import classmatePortrait from '../../../art/portraits/src/01.png';
 import playerPortrait from '../../../art/portraits/src/player.png';
 import kingIdle from '../../../art/combat/forest-king-idle.png';
 import kingAttack from '../../../art/combat/forest-king-attack.png';
@@ -87,7 +92,7 @@ export interface ViewOptions {
    * 출연진 id(cast.json)면 그 사람. 공격 그림(art/combat/cast-attack)이 있으면 그것으로, 없으면 대기 그림으로 돌진한다
    */
   heroCast?: string;
-  /** 2번 칸에 세울 동료 출연진 id (cast.json). 'heroine'이면 예전 여주인공(칼) 그림. 없으면 혼자 싸운다 */
+  /** 2번 칸에 세울 동료 출연진 id (cast.json). 'heroine'이면 예전 여주인공(칼), 'clara'면 클라라, 'classmate'면 클라라의 반 친구 그림. 없으면 혼자 싸운다 */
   allyCast?: string;
   /** 3·4번 칸 동료 출연진 id (cast.json, allyCast가 있을 때만). 시험장 ?more= */
   moreCasts?: string[];
@@ -449,6 +454,7 @@ export function battleEndCopy(b: Battle, outcome: Outcome, world: boolean): { ti
       note: '사내들이 숨을 몰아쉬며 멈칫한다.',
     };
   }
+  if (b.unbeatable && outcome === 'lose') return { title: '혼자서는 이길 수 없었다', note: '아직 끝나지 않았다.' };
   const deal = outcome === 'calm' ? b.peace : undefined;
   const foe = b.foe;
   const title = outcome === 'twist' ? '몸이 뒤틀렸다' : b.gearEnd === 'dew' ? `${foe.name} 잠재우기에 성공했다` : deal ? {
@@ -638,30 +644,38 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       : '<div class="bt-portrait hero"></div>';
   // 출연진 그림은 둘레를 잘라 발끝까지 꽉 차므로, 주인공 그림(위아래 여백 4%)과 키를 맞추고 사람마다 키 비율을 곱한다
   if (cast && castSrc) heroFig.style.height = `${73 * (cast.scale ?? 1)}%`;
-  // 동료 자리에 예전 여주인공 그림을 세울 수 있다 (프롤로그 4장 클라라, prologue/ch4.ts scuffle)
+  // 동료 자리에 예전 여주인공이나 클라라(프롤로그 4장, prologue/ch4.ts scuffle)를 세울 수 있다
   const allyHeroine = opts.allyCast === 'heroine';
+  const allyClara = opts.allyCast === 'clara';
+  // 클라라의 반 친구: 서 있는 그림은 예전 여주인공 그림이고, 칠 때는 머리카락을 굳혀 찌른다
+  const allyClassmate = opts.allyCast === 'classmate';
   // 물속 싸움의 돌고래 (art/combat/dolphin-*.png, 왼쪽을 보는 그림이라 CSS가 뒤집는다)
   const allyDolphin = opts.allyCast === 'dolphin';
-  const allyCast = opts.allyCast && !allyHeroine && !allyDolphin ? castById(opts.allyCast) : null;
-  const allySrc = allyCast ? castUrl(allyCast.id) : allyHeroine ? heroIdle : allyDolphin ? foeArtFile('dolphin', 'idle') ?? null : null;
-  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : allyHeroine ? heroAttack : allyDolphin ? foeArtFile('dolphin', 'attack') ?? null : null;
+  const allyCast = opts.allyCast && !allyHeroine && !allyClara && !allyClassmate && !allyDolphin ? castById(opts.allyCast) : null;
+  const allySrc = allyCast ? castUrl(allyCast.id) : allyClara ? claraIdle : allyHeroine || allyClassmate ? heroIdle : allyDolphin ? foeArtFile('dolphin', 'idle') ?? null : null;
+  const allyAttackSrc = allyCast ? castAttackUrl(allyCast.id) : allyClara ? claraAttack : allyClassmate ? classmateAttack : allyHeroine ? heroAttack : allyDolphin ? foeArtFile('dolphin', 'attack') ?? null : null;
   const allyHitSrc = allyCast ? castHitUrl(allyCast.id) : null;
-  const allyPortrait = (allyCast || allyDolphin) && allySrc
+  const allyFace = allyClara ? claraPortrait : allyClassmate ? classmatePortrait : null;
+  const allyPortrait = allyFace
+    ? `<div class="bt-portrait hero player" style="--bt-cast-image:url('${esc(allyFace)}')"></div>`
+    : (allyCast || allyDolphin) && allySrc
     ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(allySrc)}')"></div>`
     : '<div class="bt-portrait hero"></div>';
   // 동료는 한 칸 뒤라 조금 작게 (원근)
   if (allyCast) allyFig.style.height = `${70 * (allyCast.scale ?? 1)}%`;
+  if (allyClara) allyFig.style.height = '68%';
   if (allyDolphin) allyFig.dataset.beast = 'dolphin';
   allyFig.hidden = !allySrc;
   // 3·4번 칸 동료 (출연진 그림만)
   const moreArt = moreFigs.map((fig, i) => {
     const c = opts.allyCast && opts.moreCasts?.[i] ? castById(opts.moreCasts[i]) : null;
-    const src = c ? castUrl(c.id) : null;
+    const friend = !!opts.allyCast && opts.moreCasts?.[i] === 'classmate';
+    const src = c ? castUrl(c.id) : friend ? heroIdle : null;
     if (c) fig.style.height = `${(i ? 66 : 68) * (c.scale ?? 1)}%`; // 뒤 칸일수록 조금씩 작게 (원근)
     fig.hidden = !src;
     if (c?.job === 'frostMage') fig.dataset.frostCast = c.gender;
     return {
-      fig, img: fig.querySelector('img')!, cast: c, src, attack: c ? castAttackUrl(c.id) : null, hit: c ? castHitUrl(c.id) : null,
+      fig, img: fig.querySelector('img')!, cast: c, src, attack: c ? castAttackUrl(c.id) : friend ? classmateAttack : null, hit: c ? castHitUrl(c.id) : null,
       portrait: src ? `<div class="bt-portrait hero cast" style="--bt-cast-image:url('${esc(src)}')"></div>` : '<div class="bt-portrait hero"></div>',
     };
   });
@@ -769,7 +783,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
       return c ? { foe: 'person', person: { fighter: c.job, name: fighterFor(c.job).name, sub: `${fighterFor(c.job).name} · 사람` } } : { foe: id };
     });
     b = newBattle({
-      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job ?? (allyHeroine ? 'hero' : allyDolphin ? 'dolphin' : undefined), foe: foe.id, twisted, person: arenaPerson,
+      seed, stamina, clock: opts.clock, fighter: cast?.job ?? (man ? 'protagonist' : undefined), ally: allyCast?.job ?? (allyClassmate ? 'classmate' : allyHeroine || allyClara ? 'hero' : allyDolphin ? 'dolphin' : undefined), foe: foe.id, twisted, person: arenaPerson,
       parley: { money: 40, foods: [{ id: 'bread', name: '빵', count: 2 }] }, scare: { torch: true },
       pack: arenaPack,
       more: opts.moreCasts?.map((id) => castById(id)).filter((c): c is NonNullable<typeof c> => !!c).map((c) => ({ ally: c.job })),

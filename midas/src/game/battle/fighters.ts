@@ -172,6 +172,15 @@ export const FIGHTER_PROFILES = {
     staminaMax: 75,
     labels: { slash: { name: '막대 휘두르기', desc: '손에 쥔 막대로 가까운 부위를 친다.' } },
   }),
+  // 클라라의 반 친구 (새 5장부터 따라다니는 동료, 그림 art/combat/heroine-idle.png·hero/classmate-attack.png): 머리카락을 굳혀 찌르고 칼을 쓴다
+  classmate: profile('학생', [6, 82, 11, 8], body([9, 22, 9, 9, 12]), ['spear', 'slash', 'cleave'], {
+    reach: 1,
+    labels: {
+      spear: { name: '머리카락 굳혀 찌르기', desc: '움켜쥔 머리카락을 당긴 모양 그대로 굳혀 몸통을 찌른다. 한 칸 뒤에서도 닿는다.' },
+      slash: { name: '칼 베기', desc: '허리의 칼을 뽑아 몸통을 벤다.' },
+      cleave: { name: '칼 내려베기', desc: '칼을 높이 들어 머리를 내려벤다. 기력이 많이 들고 잘 빗나간다.' },
+    },
+  }),
   riverWorker: profile('강꾼', [4, 83, 9, 9], body([11, 26, 10, 15, 13], { rarm: 2 }), ['stoneArm']),
   earthWorker: profile('흙꾼', [4, 68, 7, 7], body([10, 25, 11, 11, 13]), ['slash', 'cleave'], {
     reach: 1,

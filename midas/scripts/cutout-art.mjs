@@ -5,6 +5,8 @@
 //   --scale 0.42: 키 대신 이 배율로 줄인다. --canvas 900: 결과 높이를 이 값으로 맞춘다(발을 바닥에 두고 위를 투명하게 채운다. 넘치면 맞을 만큼 더 줄인다).
 //   --report: 자른 뒤 줄이기 전 크기를 {"w":..,"h":..}로 찍는다. 공격 그림을 대기 그림과 같은 배율로 줄일 때 쓴다(build-cast.mjs).
 //   --hole: 그림 안에 갇힌 순백 구멍을 지울 최소 넓이(그림 전체 대비). 흰 옷이 먹히면 키우고, 흰 점이 남으면 줄인다.
+//   --punch x,y;x,y: 원본에서 이 점이 든 갇힌 흰 칸만 콕 집어 지운다(머리카락 사이 틈처럼 옷보다 작은 구멍. --hole 1과 함께 쓴다).
+//   --noseed x0,y0,x1,y1: 이 네모 안의 테두리 칸은 배경으로 보지 않는다(그림 끝에서 잘린 흰 칼날이 통째로 뚫리지 않게).
 //
 // 1) 가장자리에서 시작해 이어진 흰 칸을 배경으로 지운다 (먹선이 둘러싼 옷의 흰 부분은 남는다).
 // 2) 그림 안에 갇힌 큰 흰 구멍(팔과 몸 사이 등)도 아주 흰 칸만이면 배경으로 지운다.
@@ -44,8 +46,10 @@ const bg = new Uint8Array(N);
 const queue = new Int32Array(N);
 let qh = 0;
 let qt = 0;
+const keepBox = opt('--noseed', '').split(',').map(Number);
+const kept = (i) => keepBox.length === 4 && i % W >= keepBox[0] && i % W <= keepBox[2] && ((i / W) | 0) >= keepBox[1] && ((i / W) | 0) <= keepBox[3];
 const seed = (i) => {
-  if (!bg[i] && whitish(i)) {
+  if (!bg[i] && whitish(i) && !kept(i)) {
     bg[i] = 1;
     queue[qt++] = i;
   }
@@ -90,6 +94,24 @@ for (let s = 0; s < N; s++) {
     holes++;
     for (let k = 0; k < qt; k++) bg[queue[k]] = 1;
   }
+}
+
+// 2-1) 콕 집은 구멍: 그 점에서 이어진 흰 칸을 모두 지운다
+for (const pt of opt('--punch', '').split(';').filter(Boolean)) {
+  const [px, py] = pt.split(',').map(Number);
+  qh = 0;
+  qt = 0;
+  seed(py * W + px);
+  if (!qt) console.warn(`--punch ${pt}: 흰 칸이 아니거나 이미 배경이다`);
+  while (qh < qt) {
+    const i = queue[qh++];
+    const x = i % W;
+    if (x > 0) seed(i - 1);
+    if (x < W - 1) seed(i + 1);
+    if (i >= W) seed(i - W);
+    if (i < N - W) seed(i + W);
+  }
+  holes++;
 }
 
 // 3) 배경까지 거리(2칸까지)를 재서 테두리 칸만 흰빛을 뺀다

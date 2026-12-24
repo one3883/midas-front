@@ -1,7 +1,10 @@
 // 프롤로그 6장 사건: 클라라의 반 친구가 동료가 되었다가 뒤틀린다 (2026-12-17 사용자 결정으로 다시 짰다).
 //
-// 1) 찾아온다: 숨어 지내기 시작한 날부터 주인공이 처음 집 밖(바깥 지도, 건물 밖)에 나서면,
-//    클라라와 같은 반이던 여자아이 하나가 주인공을 찾아온다. 심판 날 밤 클라라와 함께 뛰어가는 걸 봤기 때문이다.
+// 1) 찾아온다: 숨어 지내기 시작한 날 주인공이 처음 집 밖(바깥 지도, 건물 밖)에 나서면 도적이 길을 막고,
+//    클라라와 같은 반이던 여자아이 하나가 진 주인공을 구해 함께 싸운다 (prologue/ambush.ts, 2026-12-24 사용자 결정).
+//    얼굴·대치 그림·걷는 모습은 고정이다 (prologue/appearance.ts isClaraFriend). 이름은 샤를로트이고, 새 게임을 시작할 때 정해 둔다 (ch4.ts setupPrologue).
+//    도적을 쓰러뜨린 자리에서 바로 묻는다. (도적이 없는 옛 저장에서는 예전처럼 걸어서 찾아온다)
+//    심판 날 밤 클라라와 함께 뛰어가는 걸 봤기 때문이다.
 //    [모른다고 한다] / [오른팔을 보여 준다] / [대답하지 않는다] 무엇을 골라도 동료가 된다 (그래야 이야기가 이어진다).
 //    팔을 보여 주면 주인공이 "클라라를 사람으로 되돌릴 길을 찾고 있다"고 말한다.
 //    (예전에는 클라라네 어른이 찾아왔다. 이제 클라라 부모는 나오지 않는다)
@@ -39,6 +42,7 @@ import { log } from '../ui/log';
 import { MAT_COLOR, family, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeEvent, transferLifeToTwisted } from '../village/lifeStories';
+import { startAmbush } from './ambush';
 import { friendOf } from './ch4';
 import { onCh6VisitEnded } from './ch6';
 import { scholarOverhears } from './scholar';
@@ -55,20 +59,26 @@ export const KNOCK_AT = 4 * 60;
 export function planClassmate() {
   if (G.cmStage === 0) {
     G.cmDay = dayOf() + 1;
-    pendingClassmate();
+    pendingClassmate(true);
   }
-  if (G.claraStage === 0) G.claraDay = dayOf();
+  if (G.claraStage === 0) {
+    G.claraDay = dayOf();
+    P.ch6Ambush = 'due';
+  }
 }
 
-/** 클라라의 반 친구 한 명을 정한다 (여자아이가 있으면 여자아이). 옛 저장이거나 친구가 마을을 떠났으면 다시 고른다. */
-export function pendingClassmate(): Npc | undefined {
+/** 클라라의 반 친구 한 명을 정한다 (샤를로트. 옛 저장이거나 마을을 떠났으면 여자아이 가운데 다시 고른다).
+ * draw: 정해 둔 아이가 있어도 난수를 한 번 뽑아 버린다. 그래야 난수 순서가 예전과 같다. */
+export function pendingClassmate(draw = false): Npc | undefined {
   if (P.story !== 'ch6' || G.cmStage !== 0) return;
   const clara = friendOf();
   const kids = G.students.filter((k) => k !== clara && G.npcs.includes(k) && !k.fugitive && !k.transforming && k.home && !k.home.visitor);
   if (!kids.length) return;
   const girls = kids.filter((k) => k.gender === 'F');
   const pool = girls.length ? girls : kids;
-  const kid = kids.find((k) => k.plannedClassmate) ?? rpick(pool);
+  const planned = kids.find((k) => k.plannedClassmate);
+  const drawn = draw || !planned ? rpick(pool) : undefined;
+  const kid = planned ?? drawn!;
   kid.plannedClassmate = true;
   return kid;
 }
@@ -103,6 +113,10 @@ function visitTurn(d: number, t: number) {
   const night = t >= 21 * 60 || t < 6 * 60;
   if (G.claraStage === 0) {
     if (G.claraDay < 0 || d < G.claraDay || night || !outdoors() || dialogOpen() || pMonster()) return;
+    if (P.ch6Ambush === 'due') {
+      startAmbush(n, () => ask(n)); // 도적에게 지는 주인공을 구하고, 함께 이긴 자리에서 바로 묻는다
+      return;
+    }
     n.plead = true;
     n.met = true;
     n.label = `${J(claraName(), '을', '를')} 찾아 너에게 온다`;

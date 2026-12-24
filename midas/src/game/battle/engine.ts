@@ -330,6 +330,9 @@ export interface Battle {
   /** 대본 대치 목표: 이 라운드가 끝나면 버텨 낸 것으로 판을 마친다 */
   surviveRounds?: number;
   surviveText?: string;
+  /** 대본 대치: 이길 수 없는 판 (BattleOptions.unbeatable) */
+  unbeatable?: { rounds: number; text: string };
+  noFlee?: boolean;
   /** 제작자 모드 배율 (BattleOptions.creatorAttack) */
   creatorAttack?: number;
   /** surviveRounds를 채워 끝났는지 (끝 화면 제목 분기용) */
@@ -430,6 +433,13 @@ export interface BattleOptions {
   creatorAttack?: number;
   /** 대본 대치: 항복·뇌물·호소 갈래를 끈다 */
   noParley?: boolean;
+  /** 대본 대치: 달아날 수 없다 */
+  noFlee?: boolean;
+  /**
+   * 대본 대치: 무엇을 해도 이길 수 없는 판 (prologue/ambush.ts). 적이 받는 피해는 늘 1이고 어느 부위도 1 밑으로 내려가지 않는다.
+   * rounds 라운드가 끝날 때까지 버텨도 text와 함께 진다
+   */
+  unbeatable?: { rounds: number; text: string };
 }
 
 // ───────── 난수 (전투 안에서만) ─────────
@@ -874,6 +884,8 @@ export function newBattle(opts: BattleOptions = {}): Battle {
     surviveRounds: opts.surviveRounds,
     surviveText: opts.surviveText,
     creatorAttack: opts.creatorAttack,
+    unbeatable: opts.unbeatable,
+    noFlee: opts.noFlee || !!opts.unbeatable,
     foeStartHp: opts.foeHpRatio ?? 1,
     foeMaxHp: opts.foeMaxHp,
     parley: parleyOf(foe, opts.parley, opts.noParley),
@@ -1555,7 +1567,8 @@ export function heroActions(b: Battle, w: Who = actor(b)): ActInfo[] {
     const label = f.labels?.[id];
     let why: string | undefined;
     const far = reachWhy(b, id, w, s);
-    if (h.disarmed && DISARMED_HERO_SKILLS.has(id)) why = '무기를 놓쳤다';
+    if (id === 'flee' && b.noFlee) why = '달아날 길이 막혔다';
+    else if (h.disarmed && DISARMED_HERO_SKILLS.has(id)) why = '무기를 놓쳤다';
     else if (far) why = far;
     else if (id === 'bracelet' && h.bracelet <= 0) why = '이미 썼다';
     else if (id === 'wand' && h.wand <= 0) why = '이미 썼다';
@@ -2103,6 +2116,7 @@ function damageKing(b: Battle, part: PartKey, dmg: number, crit: boolean, by: Wh
     dmg = Math.max(1, Math.ceil(dmg / 2));
   }
   const before = p.hp;
+  if (b.unbeatable) dmg = p.hp > 1 ? 1 : 0;
   p.hp = Math.max(0, p.hp - dmg);
   emit(b, { t: 'hit', who: 'king', part: target, dmg, crit, hp: p.hp, max: p.max });
   if (b.foe.person) {
@@ -3355,6 +3369,10 @@ function advance(b: Battle) {
       if (b.surviveRounds && b.round >= b.surviveRounds) {
         b.survived = true;
         finish(b, 'calm', b.surviveText ?? '끝까지 버텨 냈다.');
+        return;
+      }
+      if (b.unbeatable && b.round >= b.unbeatable.rounds) {
+        finish(b, 'lose', b.unbeatable.text);
         return;
       }
       rollRound(b);

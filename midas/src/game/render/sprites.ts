@@ -12,7 +12,7 @@ import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
 import { B, bidA, vari } from '../map/map';
 import { P } from '../player/player';
-import { storyAppearance } from '../prologue/appearance';
+import { isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
 import { itemSpriteName } from '../ui/itemIcons';
 import { hardUp } from '../rules/hardship';
@@ -607,6 +607,7 @@ export interface SpriteSubject {
   gender?: 'M' | 'F';
   body?: Body;
   layers?: readonly string[];
+  plannedClassmate?: boolean;
   job: string;
   /** 그림만 이 직업으로 그린다 (반 친구는 직업이 바뀌어도 학생 그림 그대로, village/comingOfAge.ts) */
   lookJob?: string;
@@ -639,6 +640,7 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   }
   const s = o as SpriteSubject;
   if (s.layers) return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_brownleather', ...s.layers], tinted };
+  if (isClaraFriend(s)) return { list: ['Human_paleskin', 'Trousers_black', 'Shoes_brownleather', 'Shirt_white', 'Toga_white', 'HumanHair_Long_blue'], tinted };
   const job = s.lookJob ?? s.job;
   const id = typeof s.id === 'number' ? s.id : [...s.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
   const kid = job === '아이';
@@ -704,7 +706,7 @@ export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim 
   if (isPlayer) {
     const tr = o.body?.trans || {};
     key = look + '|' + Object.keys(tr).filter((k) => tr[k as keyof typeof tr]).join('') + (P.mat ?? '');
-  } else key = look ?? (premade ? `role:${premade.key}` : String((o as SpriteSubject).id));
+  } else key = look ?? (premade ? `role:${premade.key}` : String((o as SpriteSubject).id) + (isClaraFriend(o as SpriteSubject) ? '|classmate' : ''));
   if (personCache.has(key)) return personCache.get(key)!;
   personCache.set(key, null);
   if (premade) {

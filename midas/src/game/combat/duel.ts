@@ -60,6 +60,7 @@ import {
 } from './pacify';
 import { claimKills, personDied, type CombatResult, type Fighter } from './combat';
 import { castFor } from '../battle/cast';
+import { isClara, isClaraFriend } from '../prologue/appearance';
 import { FIGHTER_PROFILES } from '../battle/fighters';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { FIGHTERS, MAT_COLOR, npcDie, who } from '../units/people';
@@ -78,11 +79,14 @@ export interface DuelScript {
   noParley?: boolean;
   noDeath?: boolean;
   noTwist?: boolean;
+  noFlee?: boolean;
+  /** 이길 수 없는 판 (battle/engine.ts unbeatable, prologue/ambush.ts) */
+  unbeatable?: BattleOptions['unbeatable'];
   /** true면 판이 끝나도 applyDuel·combatClock·armAfterCombat·die·claimKills를 건너뛰고 세계에 흔적을 남기지 않는다 */
   noWriteBack?: boolean;
   foeCast?: string;
   packCasts?: (string | undefined)[];
-  /** 동료 그림을 정해 둘 때 (cast.json id 또는 'heroine' 예전 여주인공 그림). 없으면 직업에 맞는 출연진 */
+  /** 동료 그림을 정해 둘 때 (cast.json id 또는 'heroine' 예전 여주인공·'clara' 클라라·'classmate' 클라라의 반 친구 그림). 없으면 직업에 맞는 출연진 */
   allyCast?: string;
   personFoe?: PersonFoeOptions;
   personPack?: PersonFoeOptions[];
@@ -317,7 +321,7 @@ function personLoadout(n: Npc): Pick<PersonFoeOptions, 'fighter' | 'extraSkills'
  * (지도 전투에서도 팔찌 헌터는 활과 공기포를 함께 쓴다). 사흘 이슬은 가진 만큼 유물로 든다
  */
 export function allyLoadout(n: Npc): Pick<BattleOptions, 'ally' | 'allyExtraSkills' | 'allyItems' | 'allyRelics' | 'allyStoneArms'> {
-  const l = personLoadout(n);
+  const l = mateLoadout(n);
   return {
     allyStoneArms: l.stoneArms,
     ally: l.fighter,
@@ -345,6 +349,14 @@ function personOption(n: Npc): PersonFoeOptions {
     body: toBattleBody(n.body),
   };
 }
+
+/** 동료로 설 때의 싸움꾼: 클라라의 반 친구는 머리카락과 칼을 쓴다 */
+const mateLoadout = (n: Npc) => {
+  const l = personLoadout(n);
+  return isClaraFriend(n) ? { ...l, fighter: 'classmate' } : l;
+};
+/** 제 대치 그림이 따로 있는 동료 */
+const ownCast = (n: Npc) => (isClara(n) ? 'clara' : isClaraFriend(n) ? 'classmate' : undefined);
 
 const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M', n.id)?.id;
 
@@ -500,6 +512,8 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     surviveRounds: script?.surviveRounds,
     surviveText: script?.surviveText,
     noParley: script?.noParley,
+    noFlee: script?.noFlee,
+    unbeatable: script?.unbeatable,
     creatorAttack: creatorOn() ? creatorAttackMul() : undefined,
     pack: script?.personPack?.length
       ? script.personPack.map((person) => ({ foe: 'person', person }))
@@ -513,7 +527,7 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
     battle.allyName = who(ally);
     battle.allyBody = toBattleBody(ally.body);
     battle.allyStamina = 70;
-    allyCast = script?.allyCast ?? castFor(key, ally.gender ?? 'M', ally.id)?.id;
+    allyCast = script?.allyCast ?? ownCast(ally) ?? castFor(key, ally.gender ?? 'M', ally.id)?.id;
   } else if (beast) {
     // 돌고래: 세계 체력 비율만큼 부위마다 다친 채로 든다
     const ratio = Math.max(0, Math.min(1, beast.hp / beast.max));
@@ -530,10 +544,10 @@ export function duelOptions(foe?: Unit, ally?: Npc | null, pack: Unit[] = [], sc
   let moreCasts: string[] | undefined;
   if (ally && more.length) {
     battle.more = more.slice(0, 2).map((n) => {
-      const l = personLoadout(n);
+      const l = mateLoadout(n);
       return { ally: l.fighter, name: who(n), stamina: 70, extraSkills: l.extraSkills, items: l.items, relics: allyRelicsOf(n), stoneArms: l.stoneArms, body: toBattleBody(n.body) };
     });
-    moreCasts = more.slice(0, 2).map((n) => npcCastId(n) ?? '');
+    moreCasts = more.slice(0, 2).map((n) => (isClaraFriend(n) ? 'classmate' : npcCastId(n) ?? ''));
   }
   const foeCast = script?.foeCast ?? (foeNpc ? npcCastId(foeNpc) : undefined);
   const packCasts = script?.packCasts ?? (pack.length ? pack.map((u) => (!isFoeUnit(u) ? npcCastId(u) : undefined)) : undefined);

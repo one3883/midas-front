@@ -455,7 +455,8 @@ export function render() {
         const windy = windyMill(G.weather);
         const sx = windmillFrame(now, windy) * WINDMILL.w;
         stage.setDepth(0.1 + millH.door[1] * 0.001 + 0.00006); // 몸통 타일(층 순서 0.00005까지) 바로 위
-        for (const im of [SHEET.windmill, windy ? SHEET.windmillSpeed : null]) {
+        // 날개는 45도씩 건너뛰므로 날개 끝의 흰 바람 선(에셋 견본에도 늘 있다)이 있어야 이어져 도는 것으로 보인다
+        for (const im of [SHEET.windmill, SHEET.windmillSpeed]) {
           if (!im) continue;
           // 다른 건물 타일처럼 칸마다 잘라 그 칸의 밤빛을 입힌다 (한 장으로 칠하면 문 앞 불빛에 날개까지 환해진다)
           for (let y = Math.max(0, camY - 1 - my); y < Math.min(WINDMILL.h / 8, camY + rows + 1 - my); y++) {

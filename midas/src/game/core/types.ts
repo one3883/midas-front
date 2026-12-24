@@ -570,6 +570,7 @@ export interface Player {
   story?: 'free' | 'ch1' | 'ch2' | 'ch3' | 'ch4' | 'ch4chase' | 'ch5' | 'ch6' | 'main'; // 프롤로그 어디쯤인가 (prologue/ch4.ts). 'free' = 자유 시작(없으면 옛 저장), 'main' = 프롤로그를 마친 본편
   ch4RumorTut?: 'active' | 'done'; // 새 3장(코드 4장) 소문·기록창 튜토리얼 상태 (prologue/ch4.ts). 옛 저장에는 없다
   ch6WeatherTut?: 'active' | 'done'; // 새 5장(코드 6장) 날씨·계절 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
+  ch6Ambush?: 'due' | 'done'; // 새 5장(코드 6장) 첫날 혼자서는 못 이기는 도적 (prologue/ambush.ts). 옛 저장에는 없다
   ch6BondTut?: 'talk' | 'check' | 'done'; // 새 5장(코드 6장) 인연 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   ch6GatherTut?: 'gather' | 'sell' | 'buy' | 'done'; // 새 6장(코드 6장 전반) 채집→장인 판매→장터 구매 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   ch6DuelTut?: 'active' | 'done'; // 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼 상태 (prologue/ch6.ts, combat/duel.ts). 옛 저장에는 없다
@@ -669,6 +670,7 @@ export interface Foe {
   finisher?: Attack; // 궁지에 몰리면 한 번 쓰는 팔 내리치기 (쓰고 나면 그 팔은 무기 팔이 된다)
   weaponArm?: Attack; // 팔 내리치기 뒤에 생기는 무기 팔 공격
   hunted?: boolean;
+  ambusher?: boolean; // 새 5장 첫날 길을 막는 대본 도적 (prologue/ambush.ts). 서 있기만 한다
   classmate?: boolean; // 6장에 뒤틀린 반 친구 (prologue/classmate.ts)
   needTier?: number; // 뒤틀린 마을 사람 길들이기 단계 (0~3, 먹이·이름 부르기로 진정)
   rescueNpc?: RescueNpcSnapshot; // 미완성 폭주 상태 장인: 진정시키면 인간 NPC로 복귀 구출

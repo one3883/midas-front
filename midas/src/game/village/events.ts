@@ -28,7 +28,7 @@ import { expeditionEvents } from './expedition';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
-import { pendingClassmate } from '../prologue/classmate';
+import { classmateFriend, pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
 import { judgmentEvening, runJudgment } from './judgment';
 import { stepNpcSocial } from './lifeStories';
@@ -148,7 +148,7 @@ export function timedEvents(d: number, t: number) {
   if (t === 23 * 60) {
     coldNight();
     wearHardHouses(d);
-    desperate(d === 3 && !G.forcedDesperate, pendingClassmate());
+    desperate(d === 3 && !G.forcedDesperate, pendingClassmate() ?? classmateFriend());
     if (d === 3) G.forcedDesperate = true;
     if (d === JDAY + 2 || (d > JDAY + 2 && chance(0.12))) spawnFugitive();
   }
@@ -160,7 +160,7 @@ export function timedEvents(d: number, t: number) {
   if (t === 2 * 60) cultVisit();
   // 심판 다음 날 01:00 금이 나온 반 친구가 도망친다
   if (t === 60 && d === JDAY + 1) {
-    for (const k of G.students) if (k.mat?.startsWith('금') && !k.fugitive && k.home.money < 25 && G.npcs.includes(k)) makeFugitive(k);
+    for (const k of G.students) if (k.mat?.startsWith('금') && !k.plannedClassmate && !k.fugitive && k.home.money < 25 && G.npcs.includes(k)) makeFugitive(k);
   }
   // 황무지에 뒤틀린 자가 없으면 새로 나타난다
   if (!G.foes.some((f) => f.kind === 'tw' && !f.origin && !f.nameless && !f.aquatic && !f.forestKing) && t === 6 * 60 && d - G.twDeadDay >= 2 && d >= 1) spawnTwisted();

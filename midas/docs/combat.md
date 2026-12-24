@@ -576,6 +576,8 @@
 
 - `surviveRounds` · `surviveText`: 지정한 라운드가 끝날 때 `Battle.survived = true`와 함께 `calm`으로 판 전체(적 무리 포함)를 마친다. `battle/view.ts battleEndCopy()`는 `b.survived`일 때 `calm` 기본 제목 대신 `[임시] 끝까지 버텨 냈다`를 띄운다.
 - `noParley`: `parleyOf()`가 `undefined`를 돌려 항복 설득·뇌물·호소 갈래를 끈다.
+- `unbeatable: { rounds, text }`: 이길 수 없는 판(5장 첫날 도적, `prologue/ambush.ts`). 적이 받는 피해는 늘 1이고 부위 체력은 1 밑으로 내려가지 않는다. 도망도 막히며, `rounds` 라운드가 끝나면 `text`와 함께 진다.
+- `noFlee`: 도망치기를 막는다.
 - `noWriteBack` · `noDeath` · `noTwist`: 회상 장면 등에서 판이 끝날 때 `applyDuel`·`combatClock`·`armAfterCombat`·`die`·`claimKills`를 모두 건너뛰고, `b.over`를 `'down' | 'flee' | 'win'`으로 옮겨 `onEnd(res, b)`만 부른다.
 - `alleyYouth` · `alleyThug` (`battle/fighters.ts`) · `throwStone` (`battle/engine.ts HERO_SKILLS`): 16세 주인공(`주먹질`·`돌 던지기`·`숨 고르기`·`다가가기`·`물러서기`·`도망치기`)과 약한 골목 사내(`몸통 14`, `명중 65`, `주먹·몽둥이`) 전용 프로필. 다른 싸움꾼과 자동 플레이 승률 테스트에는 들어가지 않는다.
 

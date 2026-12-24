@@ -8,6 +8,8 @@
 //   /battle.html?hero=knight-f-01     그 출연진이 주인공 자리에서 싸운다
 //   /battle.html?ally=guard-f-01      그 출연진이 2번 칸 동료로 함께 싸운다 (플레이어가 직접 고른다)
 //   /battle.html?ally=dolphin         물속 싸움의 돌고래가 2번 칸 동료로 선다
+//   /battle.html?ally=clara           클라라가 2번 칸 동료로 선다
+//   /battle.html?ally=classmate       클라라의 반 친구가 2번 칸 동료로 선다
 //   /battle.html?foe=bear            곰과 싸운다 (foe=bandit 도적, 생략하면 숲의 왕)
 //   /battle.html?foe=twisted&mat=냉기&part=왼팔
 //   /battle.html?foeCast=guard-f-01&pack=farmer-m-01   출연진 그림을 뒤집어 사람 적과 싸운다

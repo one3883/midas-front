@@ -161,12 +161,14 @@ import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/se
 import { retarget } from '../src/game/units/schedule';
 import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
+import { AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
 import { canInvite, MATE_BOND, mateNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
 import { COOKIE, COOKIE_BATCH, RESPECT_COOKIES, feedCookie } from '../src/game/prologue/cookie';
 import { sleepRunTick, sleepRunning, startSleepRun } from '../src/game/player/sleepRun';
+import { isClaraFriend, isClara } from '../src/game/prologue/appearance';
 import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { PERSON_BOND, RESTORE_ORDERS, filledSlots as restoreFilled, restorePersonOptions, restoreTurn } from '../src/game/prologue/restore';
 import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
@@ -13063,6 +13065,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     initVillage();
     G.foes = [];
     startChapter6();
+    assert.equal(P.ch6Ambush, 'due', '5장을 시작하면 첫날 도적이 기다린다');
+    P.ch6Ambush = 'done'; // 도적 장면은 아래 66번에서 따로 본다
     for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
     assert.equal(dialogOpen(), false);
   };
@@ -13406,6 +13410,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     initVillage();
     G.foes = [];
     startChapter6();
+    P.ch6Ambush = 'done'; // 첫날 도적은 88번에서 따로 본다
     for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
     assert.equal(dialogOpen(), false);
     P.ch6WeatherTut = 'done';
@@ -14574,7 +14579,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 }
 
 // 80. 프롤로그 4장 밤 추격의 싸움(경비병·아버지)은 지도 전투가 아니라 대치 전투로 넘어가고,
-//     곁의 친구(클라라)는 2번 칸 동료로 예전 여주인공 그림을 쓴다 (prologue/ch4.ts scuffle, battle/view.ts allyCast 'heroine')
+//     곁의 친구(클라라)는 2번 칸 동료로 제 그림을 쓴다 (prologue/ch4.ts scuffle, battle/view.ts allyCast 'clara')
 {
   seedEvents(412);
   initVillage();
@@ -14597,7 +14602,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(cap.opts?.fighter, 'alleyYouth', '아무것도 들지 않은 주인공');
   assert.equal(cap.opts?.noParley, true);
   assert.equal(cap.opts?.allyName, who(f), '친구가 동료로 선다');
-  assert.equal(cap.extra?.allyCast, 'heroine', '친구는 여주인공 그림');
+  assert.equal(cap.extra?.allyCast, 'clara', '친구는 클라라 그림');
+  assert.ok(isClara(f), '전용 초상화는 프롤로그 친구 클라라에게 붙는다');
+  assert.equal(isClara({ id: f.id + 1, name: FRIEND_NAME }), false, '이름만 같은 주민은 제 초상화를 쓴다');
+  assert.equal(isClara(G.students[1]), false);
   const hp0 = P.body['몸통'].hp;
   const b = newBattle(cap.opts!);
   b.over = 'lose';
@@ -15811,6 +15819,7 @@ console.log('TEST SUITE PASSED:', {
   initVillage();
   G.foes = [];
   startChapter6();
+  P.ch6Ambush = 'done'; // 첫날 도적은 88번에서 따로 본다
   for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Enter');
   P.ch6WeatherTut = 'done';
   P.ch6BondTut = 'done';
@@ -17721,4 +17730,126 @@ console.log('TEST SUITE PASSED:', {
   } finally {
     Object.assign(browser, was);
   }
+}
+
+// 반 친구 이름 고정: 새 게임을 시작할 때 이미 샤를로트로 정해져, 학교에서부터 같은 이름·얼굴이다. 금이 나와도 심판 다음 날 도망치지 않는다
+{
+  seedEvents(412);
+  initVillage();
+  const wasNamed = G.students.find((n) => n.name === '샤를로트');
+  if (wasNamed) wasNamed.name = '시험이름'; // 반에 그 이름이 없는 판
+  const other = G.npcs.find((n) => !G.students.includes(n))!;
+  other.name = '샤를로트'; // 다른 주민이 그 이름을 쓰는 판
+  setupPrologue();
+  const c = G.students.find((n) => n.plannedClassmate)!;
+  assert.ok(c.name === '샤를로트' && c.gender === 'F' && c !== friendOf() && other.name !== '샤를로트');
+  assert.ok(isClaraFriend(c));
+}
+
+// 88. 새 5장(코드 6장) 첫날: 혼자서는 절대 못 이기는 도적 → 패배 → 컷씬 → 클라라의 반 친구와 함께 이기기 (prologue/ambush.ts)
+{
+  seedEvents(412);
+  Object.assign(G, { cmDay: -1, cmStage: 0, claraDay: -1, claraStage: 0, scholarStage: 0, scholarId: -1, scholarDay: -1, paused: false, dead: false });
+  initVillage();
+  G.foes = [];
+  startChapter6();
+  drainDialog();
+  P.ch6BondTut = 'done';
+  assert.equal(P.ch6Ambush, 'due');
+  const d = dayOf();
+  const mate = classmateFriend()!;
+  assert.equal(mate.gender, 'F');
+  assert.equal(mate.name, '샤를로트', '클라라의 반 친구 이름은 고정');
+  assert.equal([...new Set([...G.npcs, ...G.students])].filter((n) => n.name === '샤를로트').length, 1, '샤를로트는 한 명뿐');
+  assert.equal(G.students.filter((n) => n.plannedClassmate).length, 1);
+
+  // 옛 저장(ch6Ambush 없음)은 도적 없이 예전처럼 걸어서 찾아온다
+  P.ch6Ambush = undefined;
+  [P.x, P.y] = outdoorSpotNear(P.home.door[0], P.home.door[1]);
+  classmateTurn(d, 8 * 60);
+  assert.ok(mate.plead && G.claraStage === 1 && !dialogOpen());
+  mate.plead = false;
+  G.claraStage = 0;
+  P.ch6Ambush = 'due';
+
+  // 집 안과 밤에는 나타나지 않고, 첫날 낮에 밖에 나선 바로 그 턴에 반드시 막아선다
+  const out: [number, number] = [P.x, P.y];
+  [P.x, P.y] = P.home.floors[0];
+  classmateTurn(d, 8 * 60);
+  assert.equal(dialogOpen(), false);
+  [P.x, P.y] = out;
+  classmateTurn(d, 22 * 60);
+  assert.equal(dialogOpen(), false);
+
+  const views: { o: BattleOptions; allyCast?: string; done: (b: Battle) => void }[] = [];
+  setDuelView((o, _w, done, extra) => { views.push({ o, allyCast: extra?.allyCast, done }); return { destroy() {} }; });
+  const play = (o: BattleOptions, policy = infoPolicy) => battlePlayOut(o.seed!, policy, o).b;
+  const toChoice = () => { const t: string[] = []; for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) { t.push(frontText()); dialogKey('Enter'); } t.push(frontText()); return t; };
+  const bodyWas = JSON.stringify(P.body);
+  const bagWas = JSON.stringify(P.inv);
+
+  classmateTurn(d, 8 * 60);
+  assert.equal(dialogOpen(), true, '첫날 밖에 나서면 도적이 막아선다');
+  assert.equal(G.foes.filter((f) => f.ambusher).length, 1);
+  toChoice();
+  assert.equal(frontChoiceLabels().length, 1, '피할 길은 없다');
+  dialogKey('1');
+  assert.equal(views.length, 1);
+  const solo = views[0].o;
+  assert.equal(solo.ally, undefined, '첫 판은 혼자다');
+
+  // 어떻게 싸워도, 제작자 모드 배율로 쳐도, 누구도 혼자서는 이기지 못한다
+  for (let seed = 1; seed <= 60; seed++) for (const policy of [infoPolicy, breakerPolicy, battleRandom]) {
+    const b = battlePlayOut(seed, policy, { ...solo, creatorAttack: seed % 3 ? undefined : 99, stamina: 100 }).b;
+    assert.equal(b.over, 'lose', `혼자서는 진다 (seed ${seed})`);
+    assert.ok(b.round <= AMBUSH_ROUNDS);
+    assert.ok(Object.values(b.king.parts).every((p) => p.hp >= 1), '도적의 부위는 하나도 부서지지 않는다');
+  }
+  const first = newBattle(solo);
+  const run = battleActions(first).find((a) => a.id === 'flee');
+  assert.ok(!run || !run.ok, '달아나지 못한다');
+
+  // 지면 컷씬과 함께 반 친구가 끼어들고, 같은 도적과 둘이서 다시 싸운다
+  views[0].done(play(solo));
+  const rescueTexts = toChoice();
+  assert.ok(rescueTexts.some((t) => t.includes('머리카락')));
+  assert.ok(rescueTexts.some((t) => t.includes('샤를로트다')), '누가 구했는지 이름으로 알려 준다');
+  assert.ok(cheb(mate, P) <= 1, '반 친구가 곁에 선다');
+  dialogKey('1');
+  assert.equal(views.length, 2);
+  const duo = views[1].o;
+  assert.equal(views[1].allyCast, 'classmate');
+  assert.equal(duo.ally, 'classmate');
+  assert.equal(duo.unbeatable, undefined);
+  let wins = 0;
+  for (let seed = 1; seed <= 100; seed++) if (battlePlayOut(seed, infoPolicy, duo).b.over === 'win') wins++;
+  assert.ok(wins >= 75, `함께면 이길 만하다 (${wins}/100)`);
+
+  // 함께 졌을 때: 다시 일어설 수 있다
+  views[1].done({ ...newBattle(duo), over: 'lose' });
+  toChoice();
+  assert.equal(frontChoiceLabels().length, 2);
+  assert.equal(P.ch6Ambush, 'due');
+  dialogKey('1');
+  assert.equal(views.length, 3);
+
+  // 이기면 동료 튜토리얼을 말하고, 그 자리에서 클라라를 묻는다. 몸과 물건에는 흔적이 없다
+  views[2].done({ ...newBattle(duo), over: 'win' });
+  const after = toChoice();
+  assert.ok(after.some((t) => t.includes('혼자서는 이기지 못하는 적도 동료가 있으면 이길 수 있다')));
+  assert.equal(P.ch6Ambush, 'done');
+  assert.equal(G.foes.some((f) => f.ambusher), false);
+  assert.equal(frontChoiceLabels().length, 3, '이어서 클라라를 묻는다');
+  assert.equal(JSON.stringify(P.body), bodyWas);
+  assert.equal(JSON.stringify(P.inv), bagWas);
+  dialogKey('1');
+  assert.equal(G.claraStage, 2);
+  assert.ok(mate.follow);
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey(frontChoiceLabels().length ? '1' : 'Enter'); // 엿들은 학자까지
+  assert.equal(dialogOpen(), false);
+  setDuelView(null);
+
+  // 그 뒤의 싸움에서도 제 그림과 싸움꾼으로 서고, 지도에서는 흰 옷에 긴 남색 머리다
+  assert.equal(duelOptions(undefined, mate).allyCast, 'classmate');
+  assert.ok(layersOf(mate, undefined).list.includes('HumanHair_Long_blue'));
 }

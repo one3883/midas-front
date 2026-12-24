@@ -25,12 +25,13 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
-import { FEMALE_NAMES, family, removeNpc, syncFighterBody, who } from '../units/people';
+import { FEMALE_NAMES, family, removeNpc, syncFighterBody, usedNames, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
 import { globalRumorSelection, notePlayerHeard, rumor, rumors } from '../village/rumor';
 import { stepWorld } from '../world';
+import { CLASSMATE_NAME, FRIEND_NAME } from './appearance';
 import { chapter5 } from './ch5';
 
 /** 프롤로그로 시작한 인생인가 (프롤로그를 마친 본편 'main'도 포함. 자유 시작·옛 저장이면 아니다) */
@@ -42,7 +43,7 @@ export const inPrologue = () => storyMode() && P.story !== 'main';
 export const friendOf = (): Npc | undefined => G.students[0];
 
 /** 프롤로그의 {친구} 이름. 오른팔에 묶이는 아이 (prologue.md 6~10장) */
-export const FRIEND_NAME = '클라라';
+export { FRIEND_NAME };
 
 /** 철의 기사: 한쪽 다리가 없는 전직 기사, 마지막 해 담임 (집 h4) */
 export const knightOf = (): Npc | undefined => G.npcs.find((n) => n.job === '교사');
@@ -60,6 +61,19 @@ export const FRIEND_RES: JudgeResult = { mat: '점토', c: [120, 200, 255], kind
 /** 주인공의 심판 결과: 프롤로그는 금으로 고정 */
 export const GOLD_RES: JudgeResult = { mat: '금', c: [255, 210, 80], kind: 'gold' };
 
+/** 고정 이름을 붙이고, 같은 이름의 다른 주민은 겹치지 않는 이름으로 바꾼다 (난수 대신 hash01이라 다른 난수 순서를 밀지 않는다) */
+function fixName(f: Npc, name: string) {
+  f.name = name;
+  f.gender = 'F';
+  const used = new Set([...G.npcs, ...G.students].map((n) => n.name));
+  for (const n of [...G.npcs, ...G.students]) {
+    if (n === f || n.name !== name) continue;
+    const free = FEMALE_NAMES.filter((x) => !used.has(x));
+    n.name = free[Math.floor(hash01(n.id, 7, 11) * free.length)] ?? n.name;
+    used.add(n.name);
+  }
+}
+
 /** 새 게임에서 프롤로그를 고르면 한 번: 담임을 철의 기사로, {친구}와의 인연을 깊게 */
 export function setupPrologue() {
   P.name = PROLOGUE_NAME;
@@ -76,19 +90,18 @@ export function setupPrologue() {
   }
   const f = friendOf();
   if (f) {
-    f.name = FRIEND_NAME;
-    f.gender = 'F';
-    // 같은 이름의 다른 주민은 겹치지 않는 이름으로 바꾼다 (난수 대신 hash01이라 다른 난수 순서를 밀지 않는다)
-    const used = new Set([...G.npcs, ...G.students].map((n) => n.name));
-    for (const n of [...G.npcs, ...G.students]) {
-      if (n === f || n.name !== FRIEND_NAME) continue;
-      const free = FEMALE_NAMES.filter((x) => !used.has(x));
-      n.name = free[Math.floor(hash01(n.id, 7, 11) * free.length)] ?? n.name;
-      used.add(n.name);
-    }
+    fixName(f, FRIEND_NAME);
     f.bond = 60;
     f.met = true;
     f.attitude = '우호';
+  }
+  // 새 5장부터 따라다닐 반 친구. 학교에서부터 같은 이름·얼굴로 만나게 처음부터 정해 둔다
+  const rest = G.students.filter((k) => k !== f && G.npcs.includes(k));
+  const c = rest.find((k) => k.name === CLASSMATE_NAME) ?? rest.find((k) => k.gender === 'F') ?? rest[0];
+  if (c) {
+    fixName(c, CLASSMATE_NAME);
+    usedNames.add(CLASSMATE_NAME); // 나중에 들어오는 사람이 같은 이름을 쓰지 않게
+    for (const k of rest) k.plannedClassmate = k === c || undefined;
   }
 }
 
@@ -297,7 +310,7 @@ function guardBribe(g: Npc, asked: boolean) {
 /**
  * 추격 중 싸움: 대치 전투 화면으로 넘어간다(combat/duel.ts, 2장 골목 싸움과 같은 대본 판).
  * 주인공은 아직 아무것도 들지 않은 채 주먹·돌·숨 고르기·물러서기·도망치기로 싸우고, {친구}가 곁에 있으면 2번 칸 동료로
- * 예전 여주인공 그림(칼)으로 선다. 죽지 않고 세계에 흔적을 남기지 않는다(noWriteBack). 쓰러지면 {친구}가 끌어낸다
+ * 클라라 그림(칼, art/combat/hero/clara-*.png)으로 선다. 죽지 않고 세계에 흔적을 남기지 않는다(noWriteBack). 쓰러지면 {친구}가 끌어낸다
  */
 function scuffle(foe: Npc, after: (res: CombatResult) => void) {
   const f = friendOf();
@@ -308,7 +321,7 @@ function scuffle(foe: Npc, after: (res: CombatResult) => void) {
     noDeath: true,
     noTwist: true,
     noWriteBack: true,
-    allyCast: 'heroine',
+    allyCast: 'clara',
     onEnd: (res) => {
       foe.attitude = '경계';
       if (res === 'down') log(`${f ? J(f.name, '이', '가') : '누군가'} 돌멩이로 상대의 뒤통수를 내리친다. 너를 끌어 일으켜 다시 달린다.`);

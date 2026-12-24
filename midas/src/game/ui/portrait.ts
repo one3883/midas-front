@@ -6,7 +6,7 @@ import { R } from '../core/random';
 import { G } from '../core/state';
 import type { Foe, Gender, Npc, Player, RGB } from '../core/types';
 import { P } from '../player/player';
-import { storyAppearance } from '../prologue/appearance';
+import { isClara, isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { BASE_H, BASE_W } from '../render/screen';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { inferGender } from '../units/people';
@@ -45,6 +45,10 @@ type PoolKey =
 
 /** 주인공 초상화는 성별과 상관없이 art/portraits/src/player.png 하나로 고정한다 (사용자 결정 2026-12-07, 그림은 2026-12-13에 바꿈. 예전 그림은 src/10.png) */
 import playerPortraitUrl from '../../../art/portraits/src/player.png';
+/** 클라라 전용 초상화 (사용자가 고른 그림, 2026-12-24). 주민 그림 묶음에는 넣지 않는다 */
+import claraPortraitUrl from '../../../art/portraits/src/clara.png';
+/** 클라라의 반 친구(5장부터 따라다니는 동료) 전용 초상화 (사용자가 고른 그림, 2026-12-24) */
+import claraFriendPortraitUrl from '../../../art/portraits/src/01.png';
 
 const rawPortraitUrls = import.meta.glob(
   [
@@ -446,6 +450,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
   }
   if ('kind' in who) {
     if (!who.life) return null;
+    if (who.classmate && who.life.gender === 'F') return loadImageUrl(claraFriendPortraitUrl); // 뒤틀린 뒤에도 사람이던 때의 얼굴
     const prefix = `n${who.life.originId}|`;
     for (const [k, u] of chosenUrls) {
       if (k.startsWith(prefix)) return loadImageUrl(u);
@@ -474,6 +479,8 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
 
   const gender: Gender = who.gender ?? inferGender(who.name, who.isPlayer ? 0 : who.id);
   if (who.isPlayer) return loadImageUrl(playerPortraitUrl);
+  if (isClara(who)) return loadImageUrl(claraPortraitUrl);
+  if (isClaraFriend(who)) return loadImageUrl(claraFriendPortraitUrl);
   const candidates = candidatesForJob(who.isPlayer ? '학생' : lookJob!, gender, {
     isPlayer: who.isPlayer,
     item: who.isPlayer ? undefined : who.item ?? undefined,
