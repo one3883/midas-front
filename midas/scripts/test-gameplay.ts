@@ -212,7 +212,7 @@ import { hourOf } from '../src/game/core/time';
 import { MEMORY_MINS, isThreatFoe, senseOf, sensePeopleFor, senseThreatsFor, senseTurn, threatLine } from '../src/game/units/perception';
 import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
-import { choose, dialogKey, dialogOpen, frontArt, frontChoiceLabels, frontSpeakerName, frontText, lastChoiceLabels, say } from '../src/game/ui/choice';
+import { choose, dialogKey, dialogOpen, drawDialog, frontArt, frontChoiceLabels, frontSpeakerName, frontText, lastChoiceLabels, pickLastChoice, say } from '../src/game/ui/choice';
 import { storyArtUrl } from '../src/game/ui/storyArt';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
@@ -17658,4 +17658,49 @@ console.log('TEST SUITE PASSED:', {
   battleAct(disHero, 'bandage');
   assert.equal(disHero.hero.disarmed, false, '응급 지혈을 쓰면 무기를 다시 쥔다');
   assert.equal(battleActions(disHero, 'hero').find((x) => x.id === 'slash')?.ok, true, '무기를 다시 쥐면 베기가 다시 열린다');
+}
+
+// 대화창 큰 초상화: 선택지는 초상화 오른쪽에 놓이고, 긴 선택지는 두 줄, 다 쌓아 넘치면 한 줄로 돌아온다
+{
+  const browser = globalThis as Record<string, unknown>;
+  const was = { document: browser.document, Image: browser.Image, HTMLImageElement: browser.HTMLImageElement };
+  class FakeImage { onload?: () => void; complete = true; naturalWidth = 64; set src(_url: string) { this.onload?.(); } }
+  browser.document = { querySelector: () => null, createElement: () => ({ getContext: () => ({ save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillRect() {}, strokeRect() {}, drawImage() {}, getImageData: () => ({ data: [] }), putImageData() {} }) }) };
+  browser.Image = FakeImage;
+  browser.HTMLImageElement = FakeImage;
+  try {
+    initScreen();
+    while (dialogOpen()) pickLastChoice() || dialogKey('Enter');
+    // 화면 전체를 훑어 선택지 단추들이 차지한 자리를 모은다
+    const optionBoxes = () => {
+      clearHits();
+      drawDialog();
+      const boxes = new Map<string, { x: number; y: number; w: number; h: number }>();
+      for (let y = 0; y < 180; y++) for (let x = 0; x < 320; x++) {
+        const hit = hitAt(x, y);
+        if (hit?.id.startsWith('dlg-opt-')) boxes.set(hit.id, hit);
+      }
+      return [...boxes.values()];
+    };
+    const long = '가나다라 '.repeat(8).trim();
+    const open = (labels: string[], speaker: string) => {
+      choose('시험', labels.map((label) => ({ label, fn: () => {} })), speaker);
+      const boxes = optionBoxes();
+      pickLastChoice();
+      return boxes;
+    };
+    const faced = open(['짧다', long, '그만'], '엄마 · 시험');
+    assert.equal(faced.length, 3);
+    assert.ok(faced.every((b) => b.x >= 4 + 92), '선택지가 초상화를 가리지 않는다');
+    assert.ok(faced.every((b) => b.x + b.w <= 320 && b.y >= 0 && b.y + b.h <= 118), '선택지가 화면과 대화창 사이에 들어간다');
+    assert.ok(faced[1].h > faced[0].h, '긴 선택지는 두 줄 단추가 된다');
+    assert.ok(faced[1].y + faced[1].h <= faced[2].y, '두 줄 단추가 아래 단추와 겹치지 않는다');
+    assert.ok(open(['짧다', '그만'], '나레이션').every((b) => b.x < 92), '초상화가 없으면 왼쪽부터 놓인다');
+    const crowded = open([long, long, long, long, long], '엄마 · 시험');
+    assert.equal(crowded.length, 5, '모두 길어도 다섯 개가 다 눌린다');
+    assert.ok(crowded.every((b) => b.h === faced[0].h && b.y + b.h <= 118), '다 쌓아 넘치면 한 줄로 줄인다');
+    assert.equal(dialogOpen(), false);
+  } finally {
+    Object.assign(browser, was);
+  }
 }
