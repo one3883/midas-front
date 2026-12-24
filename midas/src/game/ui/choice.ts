@@ -10,14 +10,14 @@ import { G } from '../core/state';
 import type { ChoiceOption, Npc, Player } from '../core/types';
 import { CB } from '../combat/combat';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
-import { corners, nine, sprite } from './assets';
+import { nine, sprite } from './assets';
 import { endingOpen } from './endings';
 import { drawHearts } from './hearts';
 import { addHit } from './hits';
 import { stopObserve } from './observe';
 import { familyPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
-import { BTN_H, button, buttonWidth } from './widgets';
+import { BTN_H, button, buttonWidth, linesHeight } from './widgets';
 import { playDialogueBlips, playSfx } from './sfx';
 import { type StoryArt, STORY_ART_ASPECT, storyArtUrl } from './storyArt';
 
@@ -88,7 +88,10 @@ function close(fn?: () => void) {
 
 // ───────── 배치 ─────────
 const PX = 4;
-const TX = 50; // 글 시작 x
+const TX = 14; // 글 시작 x
+// 초상화는 대화창 안 작은 칸이 아니라 대화창 왼쪽 위에 크게 세운다. 글은 창 폭을 다 쓰고, 선택지·삽화는 초상화 오른쪽에 놓는다
+const PORTRAIT_FRAME = 92;
+const SIDE_X = PX + PORTRAIT_FRAME + 10; // 초상화가 있을 때 선택지·삽화가 시작하는 x
 // 화면 크기가 바뀔 수 있으므로(휴대폰 꽉 채우기) 그릴 때마다 계산한다
 const D = {
   get PY() {
@@ -149,7 +152,7 @@ function advance(e: Entry, pages: string[][]) {
 }
 
 // ───────── 그리기 ─────────
-const PORTRAIT_SIZE = 32;
+const PORTRAIT_SIZE = PORTRAIT_FRAME - 8;
 let portraitOverlay: HTMLImageElement | undefined;
 
 function placePortraitOverlay(image?: HTMLImageElement) {
@@ -170,8 +173,8 @@ function placePortraitOverlay(image?: HTMLImageElement) {
   }
   // 브라우저가 원본을 화면 픽셀에 맞춰 줄인다. 대화창에서 누르는 동작은 캔버스가 받는다.
   Object.assign(image.style, {
-    left: `${bounds.left + (PX + 8) * scaleX}px`,
-    top: `${bounds.top + (D.PY + 10) * scaleY}px`,
+    left: `${bounds.left + (PX + 4) * scaleX}px`,
+    top: `${bounds.top + (D.PY - PORTRAIT_FRAME + 4) * scaleY}px`,
     width: `${PORTRAIT_SIZE * scaleX}px`,
     height: `${PORTRAIT_SIZE * scaleY}px`,
   });
@@ -184,10 +187,10 @@ const artImages = new Map<string, HTMLImageElement>();
 let artOverlay: HTMLImageElement | undefined;
 
 /**
- * 대화창 위(선택지가 있으면 선택지 위)의 빈 곳에 삽화를 가로세로 비율대로 가운데 맞춰 띄운다.
+ * 대화창 위(선택지가 있으면 선택지 위, 초상화가 있으면 그 오른쪽)의 빈 곳에 삽화를 가로세로 비율대로 가운데 맞춰 띄운다.
  * 초상화처럼 캔버스 위에 얹은 <img>라 원본 해상도로 보이고, 누르는 동작은 캔버스가 받는다.
  */
-function placeArtOverlay(art: StoryArt | undefined, bottom: number) {
+function placeArtOverlay(art: StoryArt | undefined, bottom: number, left = PX) {
   const url = art && storyArtUrl(art);
   const screen = url && typeof document !== 'undefined' ? document.querySelector<HTMLCanvasElement>('canvas#screen') : null;
   if (!url || !screen) {
@@ -215,12 +218,13 @@ function placeArtOverlay(art: StoryArt | undefined, bottom: number) {
   // 화면 칸(BASE) 단위로 맞춘 뒤 실제 픽셀로 바꾼다
   let h = boxH;
   let w = h * aspect * (scaleY / scaleX);
-  if (w > D.PW) {
-    w = D.PW;
+  const maxW = BASE_W - PX - left;
+  if (w > maxW) {
+    w = maxW;
     h = (w / aspect) * (scaleX / scaleY);
   }
   Object.assign(image.style, {
-    left: `${bounds.left + (BASE_W - w) / 2 * scaleX}px`,
+    left: `${bounds.left + (left + (maxW - w) / 2) * scaleX}px`,
     top: `${bounds.top + (2 + (boxH - h) / 2) * scaleY}px`,
     width: `${w * scaleX}px`,
     height: `${h * scaleY}px`,
@@ -245,12 +249,12 @@ export function drawDialog() {
   const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : typeof e.speaker === 'string' ? familyPortrait(e.speaker) : null;
   const illustration = sp instanceof HTMLImageElement ? sp : undefined;
   const overlaid = placePortraitOverlay(endingOpen() ? undefined : illustration);
-  nine('panelOrnate', PX + 4, D.PY + 6, 40, 40);
-  if (!overlaid) {
-    if (sp) ctx.drawImage(sp, PX + 8, D.PY + 10, PORTRAIT_SIZE, PORTRAIT_SIZE);
-    else sprite('iconInfo', PX + 20, D.PY + 22);
+  const optX = sp ? SIDE_X : TX;
+  if (sp) {
+    const top = D.PY - PORTRAIT_FRAME;
+    nine('panel', PX, top, PORTRAIT_FRAME, PORTRAIT_FRAME);
+    if (!overlaid) ctx.drawImage(sp, PX + 4, top + 4, PORTRAIT_SIZE, PORTRAIT_SIZE);
   }
-  corners('White', PX + 5, D.PY + 7, 38, 38);
   // 이름과 글 (대화창 내부 영역으로 잘라 삐져나오지 않게 한다)
   const name = nameOf(e.speaker);
   const body = pages[Math.min(view.page, pages.length - 1)];
@@ -276,18 +280,23 @@ export function drawDialog() {
   }
   // 선택지: 마지막 쪽에서 대화창 위로 쌓는다. 삽화는 그 위 빈 곳에 뜬다
   const optItems = last && e.opts ? visibleOpts(e) : [];
-  const optTop = optItems.length ? Math.max(2, D.PY - 2 - optItems.length * (BTN_H + 1)) : D.PY;
-  placeArtOverlay(endingOpen() ? undefined : e.art, optTop);
+  const maxOptW = Math.max(60, BASE_W - optX - 6);
+  // 한 줄에 안 들어가는 선택지는 두 줄로 쓴다. 다 쌓아 화면을 넘으면 예전처럼 한 줄로 자른다
+  let optLines = optItems.map((it) => wrap(it.o.label, 9, maxOptW - 12));
+  const stackH = () => optLines.reduce((h, l) => h + linesHeight(l.length) + 1, 0);
+  if (stackH() > D.PY - 4) optLines = optItems.map((it) => [clip(it.o.label, 9, maxOptW - 12)]);
+  const optTop = optItems.length ? Math.max(2, D.PY - 2 - stackH()) : D.PY;
+  placeArtOverlay(endingOpen() ? undefined : e.art, optTop, sp ? SIDE_X : PX);
   if (last && e.opts) {
     const items = optItems;
-    const maxOptW = Math.max(60, BASE_W - TX - 6);
     let y = optTop;
     items.forEach((it, i) => {
-      const label = clip(it.o.label, 9, maxOptW - 12);
+      const lines = optLines[i];
+      const width = Math.max(...lines.map((l) => buttonWidth(l)));
       const focused = i === view.focus;
-      if (focused) sprite('arrowRight', TX - 8, y + 4);
-      button(`dlg-opt-${i}`, TX, y, label, () => queue[0] === e && pick(e, it), { disabled: it.o.disabled, on: focused, maxW: maxOptW });
-      y += BTN_H + 1;
+      if (focused) sprite('arrowRight', optX - 8, y + 4);
+      button(`dlg-opt-${i}`, optX, y, it.o.label, () => queue[0] === e && pick(e, it), { disabled: it.o.disabled, on: focused, lines }, width);
+      y += linesHeight(lines.length) + 1;
     });
   }
 }

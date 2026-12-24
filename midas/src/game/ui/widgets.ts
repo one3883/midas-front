@@ -4,7 +4,7 @@ import { ctx } from '../render/screen';
 import { type SpriteName, nine, sprite } from './assets';
 import { addHit, press } from './hits';
 import { playSfx } from './sfx';
-import { type FontKey, INK, clip, clipRect, text, textWidth } from './text';
+import { type FontKey, INK, clip, clipRect, text, textWidth, lineH } from './text';
 
 export interface ButtonOpts {
   icon?: SpriteName; // 왼쪽 8×8 아이콘
@@ -13,10 +13,14 @@ export interface ButtonOpts {
   font?: FontKey;
   minW?: number;
   maxW?: number; // 지정하면 버튼 최대 폭을 이 값으로 제한
+  lines?: string[]; // 긴 글을 여러 줄로 나눠 쓴다 (label 대신 그린다). 버튼 높이는 linesHeight
   dark?: boolean; // 지도 위 HUD 버튼: 나무 테두리 안쪽에 반투명 검은 바탕을 깔아 글자를 읽기 쉽게
 }
 
 export const BTN_H = 16;
+
+/** 글이 n줄인 버튼의 높이 */
+export const linesHeight = (n: number) => BTN_H + (Math.max(1, n) - 1) * (lineH(9) + 2);
 
 /** 버튼 폭 (그리기 전에 줄 맞추기용) */
 export function buttonWidth(label: string, o: ButtonOpts = {}): number {
@@ -29,10 +33,11 @@ export function buttonWidth(label: string, o: ButtonOpts = {}): number {
 export function button(id: string, x: number, y: number, label: string, fn: () => void, o: ButtonOpts = {}, w?: number): number {
   const bw = w ?? buttonWidth(label, o);
   const down = press.id === id && !o.disabled;
-  nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, BTN_H);
+  const bh = linesHeight(o.lines?.length ?? 1);
+  nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, bh);
   if (o.dark) {
     ctx.fillStyle = 'rgba(0,0,0,.62)';
-    ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, Math.max(0, bw - 4), BTN_H - 4);
+    ctx.fillRect(Math.round(x) + 2, Math.round(y) + 2, Math.max(0, bw - 4), bh - 4);
   }
   if (o.disabled) ctx.globalAlpha = 0.45;
   let tx = x + 5;
@@ -43,12 +48,12 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
   if (label) {
     const f = o.font ?? 9;
     const availW = Math.max(4, bw - (tx - x) - 3);
-    const shown = clip(label, f, availW);
-    clipRect(x + 2, y + 1, bw - 4, BTN_H - 2, () => {
-      text(shown, tx, y + (f === 7 ? 4 : 3), f, INK);
+    const shown = (o.lines ?? [label]).map((l) => clip(l, f, availW));
+    clipRect(x + 2, y + 1, bw - 4, bh - 2, () => {
+      shown.forEach((l, i) => text(l, tx, y + (f === 7 ? 4 : 3) + i * lineH(f), f, INK));
     });
   }
   ctx.globalAlpha = 1;
-  if (!o.disabled) addHit(id, x, y, bw, BTN_H, () => { playSfx('click'); fn(); });
+  if (!o.disabled) addHit(id, x, y, bw, bh, () => { playSfx('click'); fn(); });
   return bw;
 }
