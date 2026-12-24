@@ -15,6 +15,7 @@ import { P } from '../player/player';
 import { storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
 import { itemSpriteName } from '../ui/itemIcons';
+import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
 import { activeSpeech, playerRemarkFacing } from '../units/speech';
@@ -252,7 +253,7 @@ export type EmotionKey =
   | 'happy' | 'sweat' | 'sleepy' | 'sad' | 'fear'
   | 'shock' | 'angry' | 'ko' | 'cry' | 'love' | 'music' | 'dots';
 
-/** _Emotions.png 8×8 아이콘 (col, row) → (8 + col*16, 8 + row*16) */
+/** _Emotions.png(가로 9칸 × 세로 6칸)의 8×8 아이콘 [row, col] → (8 + col*16, 8 + row*16) */
 export const EMOTION_COORDS: Record<EmotionKey, [number, number]> = {
   happy: [0, 0],
   sweat: [0, 2],
@@ -337,6 +338,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   if ((n.trauma ?? 0) >= 65 || n.key === 'withdraw') return e('cry');
   if (n.key === 'hurt' || n.body.몸통.hp < n.body.몸통.max * 0.45) return e('sad');
   if ((n.key === 'sleep' || n.key === 'cvs') && n.path.length === 0) return e('sleepy');
+  if (!n.outsider && hardUp(n.home)) return e('sad'); // 굶거나 보온석이 없는 집 사람 (units/mood.ts 살림 걱정과 같은 자리)
   if ((n.life?.romance.stage === '연인' && (n.bond ?? 0) >= 35) || n.key === 'care') return e('love');
   if (n.key === 'tavern') return e('music');
   if ((n.key === 'eve' || n.key === 'visit' || n.key === 'square') && (n.bond ?? 0) >= 25) return e('happy');

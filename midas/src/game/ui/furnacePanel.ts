@@ -168,7 +168,7 @@ export function drawFurnace() {
     ctx.fillRect(rx, top + 42, rw, 7);
     ctx.fillStyle = st.kind === 'ready' ? GOLD : '#d8662c';
     ctx.fillRect(rx + 1, top + 43, Math.round((rw - 2) * done), 5);
-    const left = st.kind === 'ready' ? '[임시] 다 녹았다' : `${hoursText(st.left)} 남았다`;
+    const left = st.kind === 'ready' ? '다 녹았다' : `${hoursText(st.left)} 남았다`;
     text(left, center(left, rx, rw), top + 53, 7, INK);
   }
   button('fn-take', rx + Math.round((rw - 52) / 2), top + 91, '꺼낸다', furnaceTake, { disabled: st.kind !== 'ready' }, 52);

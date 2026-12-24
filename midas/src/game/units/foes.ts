@@ -600,7 +600,7 @@ export function updateFoe(f: Foe, tick: number) {
           face(f, P.x - f.x, P.y - f.y);
           f.warnedAt = G.mins;
           if (awareOf(f.x, f.y, 'sight')) {
-            log('[임시] 곰이 낮은 소리로 으르렁거리며 앞발로 땅을 긁는다. 더 가까이 오지 말라는 뜻이다.');
+            log('곰이 낮게 으르렁거리며 앞발로 땅을 긁는다. 더 다가오지 말라는 뜻이다.');
           }
           return;
         }

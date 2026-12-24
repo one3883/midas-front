@@ -146,7 +146,7 @@ type Box = { money: number; items: Record<string, number> };
 /** 주인공 집 궤짝은 화면에서 서랍이라 부른다(이 메뉴는 주인공 집에서만 열린다). 남의 집 금고는 그대로 궤짝이다 */
 const DRAWER = '서랍';
 /** 서랍에 새 종류를 더 넣지 못할 때 (village/storage.ts DRAWER_KINDS) */
-export const DRAWER_FULL_MSG = `[임시] ${DRAWER}에는 물건을 ${DRAWER_KINDS}가지까지만 넣을 수 있다. 이미 든 것은 더 넣을 수 있다.`;
+export const DRAWER_FULL_MSG = `${DRAWER}에는 물건을 ${DRAWER_KINDS}가지까지만 넣는다. 이미 든 것과 같은 물건은 더 넣을 수 있다.`;
 
 /** 보관함(궤짝·숨긴 자리·놓은 상자)에 돈과 물건을 하나씩 넣는 메뉴. back은 '뒤로'를 눌렀을 때, full(id)이 참이면 그 물건을 더 못 넣는다 */
 export function openBoxPut(box: Box, title: string, verb: string, back: () => void, full: (id: string) => boolean = () => false, capNote = () => '') {

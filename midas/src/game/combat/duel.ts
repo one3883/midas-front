@@ -64,6 +64,7 @@ import { FIGHTER_PROFILES } from '../battle/fighters';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { FIGHTERS, MAT_COLOR, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
+import { addLifeMoment } from '../village/playerLife';
 import { canHarden, canShootBow } from './attacks';
 import { ITEM_RELIC, LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type BattleRelic, type LimbKey, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shotsLeft } from './limbArms';
@@ -829,6 +830,14 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
       if (applyOther(e, f, foes.length > 1)) kills.push(f);
       if (e.over === 'fled') fled = true;
     }
+  });
+  // 인생 연대기: 진 싸움, 숲의 왕과 뒤틀린 자를 쓰러뜨린 싸움은 늘, 다른 짐승·도적은 처음 한 번만
+  if (b.over === 'lose') addLifeMoment({ kind: 'fight', text: `${b.foe.name}에게 쓰러졌다.` });
+  ends.forEach((e, i) => {
+    const f = foes[i];
+    if (e.over !== 'win' || !f || !isFoeUnit(f)) return;
+    const big = e.profile.id === 'forestKing' || e.profile.id === 'twisted';
+    addLifeMoment({ kind: 'fight', key: big ? undefined : `win:${e.profile.id}`, text: `${big ? '' : '처음으로 '}${J(f.name, '을', '를')} 쓰러뜨렸다.` });
   });
   if (kills.length) {
     const loot = claimKills(kills); // 지도 전투와 같은 전리품·길목 위기 풀림

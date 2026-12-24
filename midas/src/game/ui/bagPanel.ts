@@ -85,8 +85,8 @@ export function describeItem(id: string): string {
   const supply = LIMB_SUPPLIES.find((s) => s.item === id);
   if (supply) return supply.desc;
   if (id === 'money') return '연방 통일화폐.';
-  if (id === 'axe') return '[임시] 벌목 나무를 베는 도끼. 손에 들고 나무 밑동을 바라보며 [E]를 누르면 찍는다.';
-  if (id === 'pickaxe') return '[임시] 광맥을 캐는 곡괭이. 손에 들고 광맥을 바라보며 [E]를 누르면 캔다. 돌·구리·철은 쇠 곡괭이로, 석탄·주석은 구리 곡괭이부터 캔다.';
+  if (id === 'axe') return '나무를 베는 도끼. 손에 들고 나무 밑동을 바라보며 [E]를 누르면 찍는다.';
+  if (id === 'pickaxe') return '바위를 깨는 곡괭이. 손에 들고 광맥을 바라보며 [E]를 누르면 캔다. 쇠 곡괭이로는 돌·구리·철을, 구리 곡괭이부터는 석탄·주석도 캔다.';
   if ((FLOWER_ITEMS as readonly string[]).includes(id)) return '성 밖 덤불에서 꺾은 꽃. 그 지역에서만 피고 겨울에는 시든다. 팔 데는 없지만 선물로 건넬 수 있다. 사람마다 좋아하는 꽃이 하나씩 있다.';
   if (id === 'wood') return `집 둘레 나무나 밭 그루터기에서 얻은 잡목. 목수에게 하나에 ${COMMON_PRICES.wood}닢에 팔 수 있다.`;
   if (id === 'stone') return `밭에 박힌 돌이나 큰 바위를 깨서 얻은 돌. 목수에게 하나에 ${COMMON_PRICES.stone}닢에 팔 수 있다.`;
@@ -401,7 +401,7 @@ function drawCraftList(x: number, y: number, w: number, h: number, bx: number, b
       if (!r.ready) ctx.globalAlpha = r.known ? 0.6 : 0.4;
       if (hasItemIcon(r.item)) drawItemIcon(r.item, x, ry + 2);
       text(r.name, x + 12, ry + 1, 9, r.ready ? GOLD : INK);
-      const side = r.known ? (r.count > 0 ? `[임시] 지금 ${r.count}개 만들 수 있다` : '') : r.learn[0];
+      const side = r.known ? (r.count > 0 ? `지금 ${r.count}개 만들 수 있다` : '') : r.learn[0];
       if (side) text(clip(side, 7, w - 60 - textWidth(r.name, 9) - 18), x + 18 + textWidth(r.name, 9), ry + 3, 7, r.known ? DIM : INK);
       const tail = r.known ? r.lacks : r.learn.slice(1);
       text(clip(r.parts.join(', ') + (tail.length ? ` · ${tail.join(', ')}` : ''), 7, w - 60), x + 12, ry + 10, 7, r.known && r.lacks.length ? '#ff9070' : DIM);
@@ -415,7 +415,7 @@ function drawCraftList(x: number, y: number, w: number, h: number, bx: number, b
       }
     });
   });
-  if (placeHint) text('[임시] 만든 가구는 손에 들고 놓을 곳을 바라보며 [E]를 누른다', x, y + h - 8, 7, DIM);
+  if (placeHint) text('만든 가구는 손에 들고, 놓을 곳을 바라보며 [E]를 누른다', x, y + h - 8, 7, DIM);
   if (pages > 1) {
     button('bag-craft-prev', bx, by, '◀', () => { playSfx('click'); bagView.craftPage = Math.max(0, page - 1); }, { disabled: page === 0 }, 20);
     text(`${page + 1}/${pages}`, bx + 25, by + 4, 7, DIM);

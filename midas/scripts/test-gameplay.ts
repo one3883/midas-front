@@ -127,7 +127,7 @@ import { pocketCashOf } from '../src/game/village/storage';
 import { DRAWER_FULL_MSG, nearAnyStorage, openAnyStorageMenu, openStorageMenu } from '../src/game/player/storageMenu';
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
-import { foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
+import { EMOTION_COORDS, foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
 import { bandageLine, IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
 import { inspectChain, inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
@@ -2444,7 +2444,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   const unheldStamina = P.stamina;
   const unheld = applyGather(P, cell);
   assert.equal(unheld.status, 'failed', '도끼를 손에 들지 않으면 나무를 못 베야 함');
-  assert.ok(unheld.status === 'failed' && unheld.message.startsWith('[임시]'), '손에 들라는 안내가 나와야 함');
+  assert.ok(unheld.status === 'failed' && unheld.message.includes('손에 들어야'), '손에 들라는 안내가 나와야 함');
   assert.equal(P.stamina, unheldStamina, '도끼를 안 들고 찍으면 기력을 쓰지 않아야 함');
   assert.equal(gatherLabelAhead(P), '', '도끼를 안 들었으면 나무 베기 버튼이 없어야 함');
   holdTool('axe');
@@ -2923,6 +2923,8 @@ const origBState = { key: bubbleNpc.key, alarm: bubbleNpc.alarm, speech: bubbleN
 bubbleNpc.speech = undefined;
 bubbleNpc.alarm = 'foe';
 assert.deepEqual(npcBubbleOf(bubbleNpc, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '적 목격 비상 시 놀람 말풍선');
+for (const [k, [row, col]] of Object.entries(EMOTION_COORDS)) assert.ok(row < 6 && col < 9, `표정 ${k}: [행, 열]이 시트(세로 6 × 가로 9) 안이다`);
+assert.deepEqual(EMOTION_COORDS.sad, [2, 0], '슬픔은 셋째 줄 첫 칸(처진 눈썹)이다');
 const soloAlarm = { ...bubbleNpc, alarm: null, key: 'idle', speech: { kind: 'alarm' as const, text: '저기 봐!', at: G.mins, until: G.mins + 2 } };
 assert.equal(npcBubbleOf(soloAlarm, G.mins - 1), null, '외침 시작 전에는 놀람 그림이 없다');
 assert.deepEqual(npcBubbleOf(soloAlarm, G.mins), { kind: 'emotion', emotion: 'shock', tag: '비상!' }, '혼자 외칠 때도 놀람 그림이 뜬다');
@@ -10788,13 +10790,14 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 {
   const legacy = {
     // 2026-12-18 대치 전투 개편 B: 무기별 4기술·전 적 균형으로 지문 갱신 (사용자 승인)
-    forestKing: '4ba6953f433aaf50a5d92c025fa9fac354e8c54a758583f09e427a408ec79f53',
-    bear: '490d5ca305ca70ddfd93a818cdf751fabc606a981b4a4a412b56d3170ae7d58f',
-    bandit: '145929db2ce187064066fe33b2c4c428568cf533bf231d43733a77d7bed3da21',
-    wandBandit: '71490b9c0f0e9c82ef9a246e454ba763373683ca6dcded4272dc9cbee9c0b40c',
-    snake: '4e4e107836c4cc024f715b46d125bb8d1cff8583389abd7a6449714f2b1fa100',
-    moose: '9ab41755793e52c4babb9f86871a4fa7129b28d2f0456f19c1d839d413c2a531',
-    twisted: '251209a7a0ec363247931d7f44b3be12639624cbb412ebb85fbb48d9c5b49ef2',
+    // 2026-12-24 [임시] 문장을 채우며 갱신. 새 기록의 문장을 옛 문장으로 되돌리면 옛 지문이 그대로 나온다(싸움 내용은 같다)
+    forestKing: 'a0c4434426f91d5db383fe6605e0732e293c00f1e3180cb603d5a9d4750761fb',
+    bear: '1eb8cd9a831b8aa200fa75169cdd2a898a5706b0d76dc4c43aa1f3688ec31359',
+    bandit: '00cb9dbd338e08f965084241b0c36f5c5f07dc6a2550b02ab1a542cf11f8620f',
+    wandBandit: '9aa2a18b2999a546e7e82e7c3d2392a54f6fbecf2f7f94733737588bae30fee7',
+    snake: '391032da01558693b22b2f7ea088dda6a793b9e1b9c86aa24e92def7e0f9243a',
+    moose: 'b56d0a46f31909669012695def0d740851b7bdd44c8e158734ea36b795966ff6',
+    twisted: 'db7a1715e65febe90016f379e0b3d14cea9f6a2554ff7da55bb5d9867a35e91f',
   };
   for (const [foe, digest] of Object.entries(legacy)) {
     const logs = [1, 7, 77, 412, 1000].flatMap((seed) =>
@@ -11126,7 +11129,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(ready(armed, 'gearBow')?.slotPenalty, undefined, '3번 칸에서는 활 명중이 그대로다');
   armed.hero.parts.rarm.hp = 0;
   assert.equal(ready(armed, 'slash')?.name, '단검 찌르기');
-  assert.equal(ready(armed, 'cleave')?.name, '[임시] 손목 긋기', '한 팔로 대검을 못 쥐면 단검 4기술로 바뀐다');
+  assert.equal(ready(armed, 'cleave')?.name, '손목 긋기', '한 팔로 대검을 못 쥐면 단검 4기술로 바뀐다');
   armed.hero.parts.larm.hp = 0;
   assert.equal(ready(armed, 'slash')?.name, '물어뜯기');
   assert.equal(ready(armed, 'gearBow')?.why, '쓸 수 있는 팔이 없다');
@@ -15619,7 +15622,7 @@ function crisis(n: { thoughts?: Thought[] }) {
     assert.equal(real.status, can ? 'done' : 'failed', `${tier}단계 곡괭이와 ${ore}`);
     if (!can) {
       assert.equal(P.stamina, 100, '못 캐는 광맥에는 기력을 쓰지 않는다');
-      assert.ok(real.message.startsWith('[임시]') && real.message.includes('구리 곡괭이'), '어느 곡괭이가 필요한지 말한다');
+      assert.ok(real.message.includes('구리 곡괭이'), '어느 곡괭이가 필요한지 말한다');
     }
   }
   assert.deepEqual([newlyMined(0, 1), newlyMined(1, 3), newlyMined(0, 3)], [['석탄 광맥', '주석 광맥'], [], ['석탄 광맥', '주석 광맥']]);
@@ -16137,7 +16140,7 @@ console.log('TEST SUITE PASSED:', {
   bare.order = ['hero', 'king', 'king1'];
   const bareMenu = battleActions(bare, 'hero');
   assert.equal(bareMenu.find((a) => a.id === 'slash')?.name, '단검 찌르기', '무기가 없으면 단검');
-  for (const [id, name] of [['cleave', '[임시] 손목 긋기'], ['thrust', '[임시] 오금 베기'], ['lunge', '[임시] 목 노리기']] as const) {
+  for (const [id, name] of [['cleave', '손목 긋기'], ['thrust', '오금 베기'], ['lunge', '목 노리기']] as const) {
     assert.equal(bareMenu.find((a) => a.id === id)?.name, name, `무기가 없어도 단검 4기술(${id})이 열린다`);
   }
   battleTarget(bare, 1);
@@ -16880,7 +16883,7 @@ console.log('TEST SUITE PASSED:', {
   // 7e) 의수 장인에게 빚 갚기 (일부 → 전액)
   const maker = prostheticMaker()!;
   assert.ok(maker, '의수 장인이 마을에 있다');
-  P.debt = { to: maker.id, amount: RESCUE_LEG_PRICE, reason: '[임시] 의족 값' };
+  P.debt = { to: maker.id, amount: RESCUE_LEG_PRICE, reason: '의족 값' };
   const opts = debtOptions(maker);
   assert.equal(opts.length, 1, '의수 장인 대화에 빚 갚기 선택지가 나온다');
   const makerBefore = maker.home.money;
@@ -17643,14 +17646,14 @@ console.log('TEST SUITE PASSED:', {
   for (const id of ['slash', 'cleave', 'thrust', 'lunge'] as const) {
     const a = disActs.find((x) => x.id === id);
     assert.equal(a?.ok, false, `무기를 놓치면 ${id} 불가`);
-    assert.equal(a?.why, '[임시] 무기를 놓쳤다', `${id} 불가 사유 일치`);
+    assert.equal(a?.why, '무기를 놓쳤다', `${id} 불가 사유 일치`);
   }
   const punchAct = disActs.find((x) => x.id === 'punch');
   assert.equal(punchAct?.ok, true, '무기를 놓치면 주먹질로 대신 칠 수 있다');
   disHero.rng = 0;
   drainBattleEvents(disHero);
   battleAct(disHero, 'punch');
-  assert.ok(drainBattleEvents(disHero).some((e) => e.t === 'act' && e.who === 'hero' && e.name === '[임시] 주먹질'), '주먹질 실행');
+  assert.ok(drainBattleEvents(disHero).some((e) => e.t === 'act' && e.who === 'hero' && e.name === '주먹질'), '주먹질 실행');
   assert.equal(battleActions(disHero, 'hero').find((x) => x.id === 'bandage')?.ok, true, '다친 데가 없어도 무기를 놓쳤으면 응급 지혈 가능');
   battleAct(disHero, 'bandage');
   assert.equal(disHero.hero.disarmed, false, '응급 지혈을 쓰면 무기를 다시 쥔다');

@@ -47,6 +47,8 @@ import { CROPS } from '../map/crops';
 import { awareOf } from './awareness';
 import { transferMoney } from './tradeEconomy';
 import { reopenOldWound } from './oldWounds';
+import { DESPERATE_HUNGER, hardUp, WASTING_COLD, WASTING_HUNGER } from '../rules/hardship';
+import { paceOf } from './storyteller';
 
 export const INJURY_FEE = 2;
 
@@ -100,6 +102,9 @@ export function treatInjury(n: Npc, payer: 'family' | 'player'): boolean {
 function settleInjuryCare() {
   const patients = G.npcs.filter(hasUntreatedInjury).sort((a, b) => a.id - b.id);
   for (const n of patients) treatInjury(n, 'family');
+  // 굶거나 추운 집에서 치료비를 못 낸 부상은 낫지 않는다: 일손을 하루 더 놓는다.
+  // 먹을 것·보온석이 돌아오거나 누가 치료비를 내면(sponsorInjury) 그날부터 아문다
+  for (const n of patients) if (!n.injuryTreated && hardUp(n.home) && n.injuredUntil !== undefined) n.injuredUntil += 1440;
 }
 
 const warmthAidDay = () => dayOf() + (hourOf() >= 23 ? 1 : 0);
@@ -255,7 +260,7 @@ export function desperate(force: boolean, reserved?: Npc) {
         !n.theft &&
         !n.carry,
     );
-  let cands = houses.filter((h) => h.hunger >= 2 && h.money < 6 && candidates(h).length);
+  let cands = houses.filter((h) => h.hunger >= DESPERATE_HUNGER && h.money < 6 && candidates(h).length);
   if (force && !cands.length)
     cands = houses
       .filter((h) => h !== P.home && candidates(h).some((n) => n.job !== '경비병'))
@@ -974,7 +979,36 @@ export function stepDownedDeaths(d: number) {
   }
 }
 
-/** 보온석 없는 집의 밤 (23시). 사흘 넘게 못 사면 얼어 죽기도 한다 */
+/** 하룻밤에 몸통이 축나는 만큼: 냉골과 굶주림 (사람 몸통은 12) */
+const COLD_WEAR = 2;
+const HUNGER_WEAR = 1;
+
+/**
+ * 냉골이나 굶주림이 길어진 집에서는 가장 어린 사람부터 몸이 축난다 (23시, 난수 없음).
+ * 아무도 늙지 않으니, 가장 약한 것은 아직 다 자라지 않은 몸이다.
+ * 주사위로 죽지 않는다. 며칠에 걸쳐 일을 못 하고, 앓고, 쓰러진 다음에야 죽는다. 그사이 의원·이웃·주인공이 손쓸 수 있다
+ * (쓰러짐과 의원은 stepDownedDeaths·village/downedHelp.ts 규칙 그대로).
+ * 하룻밤에 새로 쓰러지는 사람은 마을에 하나이고, 이야기꾼이 물러선 날(paceOf calm)에는 쓰러지기 직전에서 멈춘다.
+ */
+export function wearHardHouses(d: number) {
+  let mayFall = paceOf(d) !== 'calm' && !G.npcs.some((n) => isDowned(n.body));
+  const wearOf = (h: Building) => (h.noStone && (h.coldNights ?? 0) >= WASTING_COLD ? COLD_WEAR : 0) + (h.hunger >= WASTING_HUNGER ? HUNGER_WEAR : 0);
+  const worn = houses.filter((h) => wearOf(h) > 0)
+    .sort((a, b) => (b.coldNights ?? 0) + b.hunger - (a.coldNights ?? 0) - a.hunger || B.indexOf(a) - B.indexOf(b));
+  for (const h of worn) {
+    const weak = family(h).filter((n) => !isDowned(n.body)).sort((a, b) => a.age - b.age || a.id - b.id)[0];
+    if (!weak) continue;
+    const trunk = weak.body.몸통;
+    trunk.hp = Math.max(mayFall ? 0 : 1, trunk.hp - wearOf(h));
+    if (trunk.hp > 0) continue;
+    mayFall = false;
+    addNpcLog(weak, '춥고 굶은 밤을 못 이기고 쓰러졌다');
+    if (h === P.home) log(`${J(weak.name, '이', '가')} 자리에서 일어나지 못한다. 굶고 떨던 몸이 끝내 버티지 못했다.`);
+    rumor(`${houseName(h)} 집 ${J(weak.name, '이', '가')} 쓰러졌대. 며칠을 못 먹고 떨었다던데.`, B.indexOf(h));
+  }
+}
+
+/** 보온석 없는 집의 밤 (23시) */
 export function coldNight() {
   for (const h of houses) {
     const fam = family(h);
@@ -982,12 +1016,7 @@ export function coldNight() {
     const [x, y] = outsideOf(h);
     const witnessed = h === P.home || awareOf(x, y, 'sight') === 'seen';
     if (witnessed) log(`${houseName(h)} 집엔 오늘 보온석이 들어가지 않았다. 창이 어둡다.`);
-    if ((h.coldNights || 0) >= 3 && chance(0.2)) {
-      // 가장 어린 사람이 먼저 죽는다 (아무도 늙지 않으니, 추위에 가장 약한 것은 아직 다 자라지 않은 몸이다)
-      const v = fam.slice().sort((a, b) => a.age - b.age)[0];
-      npcDie(v, '보온석 없는 겨울밤에');
-      rumor(`${houseName(h)} 집에서 사람이 얼어 죽었어. 돌 값이 없었대.`);
-    } else if (!witnessed && (h.coldNights ?? 0) <= 1) {
+    if (!witnessed && (h.coldNights ?? 0) <= 1) {
       emitWitnessedRumor({
         x, y, topic: 'other', houseIdx: B.indexOf(h), seedIds: fam.map((n) => n.id),
         t: `${houseName(h)} 집은 보온석을 못 들여 방이 차갑다더라.`,

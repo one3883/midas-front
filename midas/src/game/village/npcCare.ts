@@ -22,13 +22,16 @@ import { lostParts } from '../units/body';
 import { bondLabel } from '../units/relations';
 import { plan } from '../units/schedule';
 import { CARE_RANGE } from '../units/speech';
+import { ownHardshipLine } from './askNews';
 import { callbackDue, takeCallbackLine } from './callbacks';
 import { villageLifeStarted } from './confidants';
 import { itemName, toneOf, type Tone } from './gifts';
 import { villageLine } from './recent';
+import { pleaScene, pleaToPlayer } from './plea';
 import { morningGossipFor, notePlayerHeard, type RumorSelection } from './rumor';
 import { receive } from '../player/pickup';
 import { hasRoom, heldItemId } from '../player/inventory';
+import { sleepRunning } from '../player/sleepRun';
 
 /** 아침 한마디를 꺼내는 시각 [시작, 끝) */
 export const MORNING_GOSSIP_HOURS = [5, 10] as const;
@@ -120,14 +123,26 @@ function careLine(n: Npc, d: number): string | null {
  */
 export function stepNpcCare() {
   if (!villageLifeStarted() || pMonster() || dialogOpen() || P.carryCorpse !== undefined) return;
-  if (G.mins - G.lastRemarkMins < REMARK_GAP) return;
   const d = dayOf();
+  // 청하러 온 이웃과 마주치면 그 자리에서 답을 고른다. 이것만은 창을 띄운다: 주인공을 찾아온 사람이다
+  const asker = sleepRunning() ? undefined : G.npcs.find((n) => pleaToPlayer(n, d) && !BUSY_KEYS.has(n.key ?? '') && !n.glow
+    && cheb(n, P) <= CARE_RANGE && bidA[I(n.x, n.y)] === bidA[I(P.x, P.y)]);
+  if (asker && pleaScene.open) {
+    G.lastRemarkMins = G.mins;
+    asker.remarkDay = d;
+    pleaScene.open(asker);
+    return;
+  }
+  if (G.mins - G.lastRemarkMins < REMARK_GAP) return;
   const near = G.npcs.filter((n) => canApproach(n, d)).sort((a, b) => (b.bond ?? 0) - (a.bond ?? 0) || a.id - b.id);
   const morning = hourOf() >= MORNING_GOSSIP_HOURS[0] && hourOf() < MORNING_GOSSIP_HOURS[1];
   for (const n of near) {
     let line: string | null = null;
     let gossip: RumorSelection | null = null;
     if (callbackDue(n)) line = takeCallbackLine(n);
+    // 제 집이 위태로운 이웃은 제 사정부터 꺼낸다. 말을 걸면 도울 수 있다 (player/actions.ts openHouseholdHelp)
+    const plea = line ? undefined : ownHardshipLine(n, d);
+    if (plea) line = plea.text;
     // 아침 한마디: 마을 전체에서 하루 한 번, 어제 난 큰일 가운데 주인공이 못 들은 것 (village/rumor.ts)
     if (!line && morning && G.morningGossipDay !== d) {
       gossip = morningGossipFor(n, d);
@@ -147,7 +162,8 @@ export function stepNpcCare() {
       G.morningGossipDay = d;
       notePlayerHeard(gossip, n); // 기록창에는 "소문 · ○○에게서"로 한 번만 남는다
       onCh6MindGossip();
-    } else log(`${n.name}: “${line}”`);
+    } else if (plea?.chronicle && !plea.chronicle.playerHeard) notePlayerHeard(plea, n); // 처음 듣는 사정이면 들은 일로 남긴다
+    else log(`${n.name}: “${line}”`);
     return;
   }
 }

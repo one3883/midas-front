@@ -2,24 +2,36 @@ import { build } from 'vite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
-const dir = await mkdtemp(join(tmpdir(), 'midas-test-'));
-try {
-  await build({
-    configFile: false,
-    publicDir: false,
-    logLevel: 'error',
-    build: {
-      ssr: 'scripts/test-gameplay.ts',
-      outDir: dir,
-      minify: false,
-      rolldownOptions: { output: { entryFileNames: 'test-gameplay.mjs' } },
-    },
-  });
-  const r = spawnSync(process.execPath, [join(dir, 'test-gameplay.mjs')], { stdio: 'inherit' });
-  if (r.error) throw r.error;
-  if (r.status) process.exit(r.status);
-} finally {
-  await rm(dir, { recursive: true, force: true });
+// 테스트 파일마다 새 프로세스에서 동시에 돌린다. 이름을 주면 그것만 돈다: npm run test -- test-hardship
+const ALL = ['test-gameplay', 'test-hardship'];
+const wanted = process.argv.slice(2);
+for (const name of wanted) if (!ALL.includes(name)) throw Error(`없는 테스트: ${name}`);
+
+async function run(name) {
+  const dir = await mkdtemp(join(tmpdir(), 'midas-test-'));
+  try {
+    await build({
+      configFile: false,
+      publicDir: false,
+      logLevel: 'error',
+      build: {
+        ssr: `scripts/${name}.ts`,
+        outDir: dir,
+        minify: false,
+        rolldownOptions: { output: { entryFileNames: `${name}.mjs` } },
+      },
+    });
+    return await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [join(dir, `${name}.mjs`)], { stdio: 'inherit' });
+      child.on('error', reject);
+      child.on('exit', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
+
+const codes = await Promise.all((wanted.length ? wanted : ALL).map(run));
+if (codes.some((code) => code !== 0)) process.exit(1);

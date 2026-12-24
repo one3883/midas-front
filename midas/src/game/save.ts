@@ -25,6 +25,7 @@ import { renameOldNote, restoreSchool, saveSchool } from './prologue/ch3';
 import { render } from './render/render';
 import { clearPersonCache } from './render/sprites';
 import { closeEnding } from './ui/endings';
+import { baselinePlayerLife } from './village/playerLife';
 import { clearPortraitCache } from './ui/portrait';
 import { log } from './ui/log';
 import { makeBody } from './units/body';
@@ -55,7 +56,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'festival', 'restore', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
   if (G.monthRun || G.paused) {
@@ -230,6 +231,7 @@ export function loadGame() {
   G.rumorFeed = [];
   G.chronicle = []; // 옛 저장에는 없다
   G.chronicleArchive = []; // 영구 기록. 옛 저장에는 없다
+  G.playerLife = []; // 주인공 인생 연대기. 옛 저장에는 없다 (끝에서 baselinePlayerLife)
   G.nextChronicleId = 1;
   G.nextRumorId = 1;
   G.smuggleFavor = 0;
@@ -612,6 +614,7 @@ export function loadGame() {
   closeEnding();
   openCreatorDungeon(); // 제작자 모드 판이면 해자 물가 ↔ 영주 저택 지하 문을 다시 연다 (resetDynamicBuildings가 지웠다)
   G.lastHour = Math.floor(hourOf());
+  if (st.playerLife === undefined) baselinePlayerLife();
   log(`불러왔다. (${dateStr()})`);
   render();
 }

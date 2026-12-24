@@ -26,7 +26,7 @@
 - 날씨(`G.weather`): 자정마다 `pickWeather`로 하나 뽑는다. 계절별 확률은 `WEATHER_CHANCE`에 있다. 아침 6시에 기록으로 알린다 (world.ts `WEATHER_MORNING`)
 - 기온(`tempAt`): 계절 기본값(봄 14, 여름 27, 가을 13, 겨울 -2) ± 3도. 비·폭풍은 -3, 눈은 -2. 기온으로 몸이 상하지는 않는다
 - 비·폭풍(`isWet`): 화면이 어둑해진다(render.ts). NPC는 궂은 날 밖에 덜 나간다(leisure.ts). 비·폭풍인 날은 집 앞에서 갈아 둔 땅과 새로 가는 땅이 젖는다
-- 보온석: 겨울에만 집집마다 산다 (economy.ts `settle`). 겨울에 사흘 넘게 못 사면 얼어 죽기도 한다 (`coldNight`)
+- 보온석: 겨울에만 집집마다 산다 (economy.ts `settle`). 사흘 밤째부터 가장 어린 식구의 몸이 축나 끝내 쓰러진다 (`wearHardHouses`, emergent-story.md "위태로운 집")
 - 새해 1월 1일 자정에 모두 한 살 먹는다. 주인공은 이때 20세가 되어 주 경계 이동·계약·직위 응시가 열린다 (world.ts)
 
 ## 기력 ([player/stamina.ts](../src/game/player/stamina.ts))

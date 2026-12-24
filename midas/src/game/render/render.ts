@@ -32,7 +32,7 @@ import { drawEnding, endingOpen } from '../ui/endings';
 import { clearHits } from '../ui/hits';
 import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
-import { drawPanels, panelOpen } from '../ui/panels';
+import { drawPanels, lifeOpen, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
@@ -729,7 +729,7 @@ export function render() {
     const ix = bx + 2;
     const iy = by + 2;
     if (useEmotionSheet && b.kind === 'emotion') {
-      const [col, row] = EMOTION_COORDS[b.emotion];
+      const [row, col] = EMOTION_COORDS[b.emotion];
       ctx.drawImage(SHEET.emotions, 8 + col * 16, 8 + row * 16, 8, 8, ix + 1, iy + 1, 8, 8);
     } else if (fallbackEmotion) {
       ctx.drawImage(fallbackEmotion, ix + 1, iy + 1, 8, 8);
@@ -829,6 +829,6 @@ export function render() {
   drawHud();
   drawPanels();
   drawDialog();
-  drawEnding();
+  if (!lifeOpen()) drawEnding(); // 엔딩에서 연 인생 연대기는 엔딩 창 대신 보인다
   stage.finish();
 }

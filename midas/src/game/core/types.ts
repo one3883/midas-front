@@ -414,6 +414,7 @@ export interface Npc {
   grief?: Grief; // 가장 크게 아픈 일 (units/people.ts addTrauma가 남긴다. 대사·인물 기록에 쓴다)
   comfortDay?: number; // 주인공이 마지막으로 위로한 날 (하루 한 번. village/comfort.ts)
   callback?: NpcCallback; // 며칠 뒤 주인공에게 먼저 꺼낼 기억 (village/callbacks.ts)
+  pleaDay?: number; // 주인공이 이 사람의 청에 답한 날 (하루 한 번. village/plea.ts pleaToPlayer)
   remarkDay?: number; // 주인공에게 먼저 말을 건 날 (하루 한 번. village/npcCare.ts)
   speech?: NpcSpeech; // 고른 카드의 최근 발언과 말풍선 종류 (G.mins 기준)
   chatterToday?: { day: number; lines: string[] }; // 주민끼리 오늘 이미 띄운 대사
@@ -532,6 +533,7 @@ export interface Player {
   hiddenMat: string | null;
   revealed: boolean;
   bondTalk: Record<number, number>; // 사람 id → 마지막으로 말 건 날
+  askedNews?: Record<number, number>; // 사람 id → 마지막으로 별일 없는지 물은 날 (village/askNews.ts)
   hunger: number;
   full: number; // 배부름 0~100 (player/hunger.ts). 0이면 굶주림
   ateDay: number;
@@ -951,6 +953,21 @@ export interface ChronicleEntry {
   playerWitnessed?: true;
   /** 주인공이 소리만 들은 날(누가 왜인지는 모른다). 아침 한마디가 이 일을 먼저 꺼낸다 (village/rumor.ts morningGossipFor) */
   playerNoise?: number;
+}
+
+/** 주인공 인생 연대기 한 줄 (village/playerLife.ts). 마을 연대기에 없는 주인공만의 일 */
+export interface LifeMoment {
+  day: number;
+  kind: 'self' | 'body' | 'bond' | 'refuse' | 'fight' | 'home' | 'loss' | 'end';
+  /** 빈 글이면 보이지 않는다 (이 기록이 생기기 전 저장의 옛일) */
+  text: string;
+  /** 평생 한 번만 적는 일의 이름 */
+  key?: string;
+  /** 글 대신 보여 줄 마을 연대기 줄 (가까운 사람의 죽음) */
+  ref?: number;
+  /** 이 일을 부른 연대기 줄과, 그때 다음에 쓸 연대기 번호: 그 뒤에 이어진 줄만 뒷일로 붙인다 */
+  causeId?: number;
+  since?: number;
 }
 
 /** 따지러 가는 일: 왜곡 소문의 출처(rumor)나 연인 곁의 경쟁자(jealous) */

@@ -50,6 +50,7 @@ export function initVillage() {
   G.rumorFeed = [];
   G.chronicle = []; // 옛 저장에는 없다
   G.chronicleArchive = [];
+  G.playerLife = [];
   G.nextChronicleId = 1;
   G.nextRumorId = 1;
   G.introVisitorDone = false;

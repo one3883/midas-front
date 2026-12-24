@@ -51,145 +51,145 @@ export const WEAPON_SKILLS: Record<WeaponKind, readonly [WeaponSkillSpec, Weapon
   dagger: [
     {
       name: '단검 찌르기', targetPart: 'torso', dmgMul: 1, accMod: 0, stamina: 2, mins: 1, tier: 'basic', bleed: 1,
-      desc: '[임시] 붙어서 단검으로 몸통을 찌른다. 맞으면 출혈이 남는다.',
+      desc: '붙어서 몸통을 찌른다. 맞으면 피가 흐른다.',
     },
     {
-      name: '[임시] 손목 긋기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 2, mins: 1, tier: 'status', disarm: 0.3,
-      desc: '[임시] 손목을 그어 30% 확률로 상대 무기를 떨어뜨린다.',
+      name: '손목 긋기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 2, mins: 1, tier: 'status', disarm: 0.3,
+      desc: '손목을 긋는다. 30% 확률로 무기를 떨어뜨린다.',
     },
     {
-      name: '[임시] 오금 베기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 2, mins: 1, tier: 'status', knock: 0.3,
-      desc: '[임시] 다리 뒤를 베어 30% 확률로 넘어뜨린다.',
+      name: '오금 베기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 2, mins: 1, tier: 'status', knock: 0.3,
+      desc: '다리 뒤를 벤다. 30% 확률로 넘어뜨린다.',
     },
     {
-      name: '[임시] 목 노리기', targetPart: 'head', dmgMul: 1.3, accMod: -20, stamina: 4, mins: 2, tier: 'heavy', critBonus: 15, stun: 0.25,
-      desc: '[임시] 명중이 낮지만 치명이 높고 25% 확률로 휘청이게 한다.',
+      name: '목 노리기', targetPart: 'head', dmgMul: 1.3, accMod: -20, stamina: 4, mins: 2, tier: 'heavy', critBonus: 15, stun: 0.25,
+      desc: '목을 노린다. 잘 빗나가지만 치명이 높고, 25% 확률로 휘청이게 한다.',
     },
   ],
   staff: [
     {
       name: '봉 휘두르기', targetPart: 'torso', dmgMul: 1, accMod: 0, stamina: 2, mins: 1, tier: 'basic',
-      desc: '[임시] 긴 나무 봉으로 몸통을 휘둘러 친다. 잘 맞고 기력이 적게 든다.',
+      desc: '긴 봉으로 몸통을 친다. 잘 맞고 기력이 적게 든다.',
     },
     {
       name: '봉 내려치기', targetPart: 'head', dmgMul: 1.35, accMod: -10, stamina: 5, mins: 2, tier: 'heavy', stun: 0.2,
-      desc: '[임시] 봉을 높이 들어 머리를 내려친다. 20% 확률로 휘청이게 한다.',
+      desc: '봉을 높이 들어 머리를 내려친다. 20% 확률로 휘청이게 한다.',
     },
     {
-      name: '[임시] 정강이 쓸기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', knock: 0.25,
-      desc: '[임시] 봉 끝으로 정강이를 쓸어 25% 확률로 넘어뜨린다.',
+      name: '정강이 쓸기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', knock: 0.25,
+      desc: '봉 끝으로 정강이를 쓸어 친다. 25% 확률로 넘어뜨린다.',
     },
     {
-      name: '[임시] 명치 찌르기', targetPart: 'torso', dmgMul: 0.8, accMod: 5, stamina: 3, mins: 1, tier: 'status', push: 1,
-      desc: '[임시] 명치를 곧게 찔러 맞으면 한 칸 뒤로 밀어낸다.',
+      name: '명치 찌르기', targetPart: 'torso', dmgMul: 0.8, accMod: 5, stamina: 3, mins: 1, tier: 'status', push: 1,
+      desc: '명치를 곧게 찌른다. 맞으면 한 칸 뒤로 밀려난다.',
     },
   ],
   handAxe: [
     {
       name: '손도끼 찍기', targetPart: 'torso', dmgMul: 1, accMod: 0, stamina: 2, mins: 1, tier: 'basic', bleed: 1,
-      desc: '[임시] 손도끼로 몸통을 찍는다. 맞으면 출혈이 남는다.',
+      desc: '손도끼로 몸통을 찍는다. 맞으면 피가 흐른다.',
     },
     {
-      name: '[임시] 팔 찍기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', bleed: 1, disarm: 0.25,
-      desc: '[임시] 팔을 찍어 출혈을 남기고 25% 확률로 무기를 떨어뜨린다.',
+      name: '팔 찍기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', bleed: 1, disarm: 0.25,
+      desc: '팔을 찍는다. 피가 흐르고, 25% 확률로 무기를 떨어뜨린다.',
     },
     {
-      name: '[임시] 발목 찍기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', bleed: 1,
-      desc: '[임시] 발목을 낮게 찍어 출혈을 남긴다.',
+      name: '발목 찍기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', bleed: 1,
+      desc: '발목을 낮게 찍는다. 맞으면 피가 흐른다.',
     },
     {
-      name: '[임시] 갑옷 쪼개기', targetPart: 'torso', dmgMul: 0.9, accMod: -5, stamina: 4, mins: 1, tier: 'status', shred: 1,
-      desc: '[임시] 몸통 갑옷을 내려찍어 갑옷을 1 깎는다.',
+      name: '갑옷 쪼개기', targetPart: 'torso', dmgMul: 0.9, accMod: -5, stamina: 4, mins: 1, tier: 'status', shred: 1,
+      desc: '몸통을 내려찍어 갑옷을 1 깎는다.',
     },
   ],
   flail: [
     {
       name: '도리깨 후려치기', targetPart: 'torso', dmgMul: 1, accMod: 0, stamina: 2, mins: 1, tier: 'basic', stun: 0.25,
-      desc: '[임시] 도리깨로 몸통을 후려쳐 25% 확률로 휘청이게 한다.',
+      desc: '도리깨로 몸통을 후려친다. 25% 확률로 휘청이게 한다.',
     },
     {
-      name: '[임시] 머리 후려치기', targetPart: 'head', dmgMul: 1.25, accMod: -10, stamina: 5, mins: 2, tier: 'heavy', stun: 0.4,
-      desc: '[임시] 머리를 크게 후려쳐 40% 확률로 휘청이게 한다.',
+      name: '머리 후려치기', targetPart: 'head', dmgMul: 1.25, accMod: -10, stamina: 5, mins: 2, tier: 'heavy', stun: 0.4,
+      desc: '머리를 크게 후려친다. 40% 확률로 휘청이게 한다.',
     },
     {
-      name: '[임시] 손 감아치기', targetPart: 'rarm', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', disarm: 0.35,
-      desc: '[임시] 사슬로 팔을 감아 쳐 35% 확률로 무기를 떨어뜨린다.',
+      name: '손 감아치기', targetPart: 'rarm', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', disarm: 0.35,
+      desc: '사슬로 팔을 감아 친다. 35% 확률로 무기를 떨어뜨린다.',
     },
     {
-      name: '[임시] 다리 감아 당기기', targetPart: 'legs', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', pull: 1,
-      desc: '[임시] 다리를 감아 맞으면 한 칸 앞으로 끌어당긴다.',
+      name: '다리 감아 당기기', targetPart: 'legs', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', pull: 1,
+      desc: '사슬로 다리를 감는다. 맞으면 한 칸 앞으로 끌려온다.',
     },
   ],
   longsword: [
     {
       name: '롱소드 베기', targetPart: 'torso', dmgMul: 1, accMod: 0, stamina: 2, mins: 1, tier: 'basic',
-      desc: '[임시] 긴 칼날로 몸통을 깔끔하게 벤다.',
+      desc: '긴 칼날로 몸통을 벤다. 잘 맞고 기력이 적게 든다.',
     },
     {
-      name: '[임시] 롱소드 내려베기', targetPart: 'head', dmgMul: 1.3, accMod: -12, stamina: 6, mins: 2, tier: 'heavy',
-      desc: '[임시] 두 팔로 칼을 들어 머리를 무겁게 내려벤다.',
+      name: '정수리 내려베기', targetPart: 'head', dmgMul: 1.3, accMod: -12, stamina: 6, mins: 2, tier: 'heavy',
+      desc: '두 손으로 칼을 들어 머리를 내려벤다. 무겁지만 잘 빗나간다.',
     },
     {
-      name: '[임시] 팔 베어 넘기기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', disarm: 0.25,
-      desc: '[임시] 상대의 팔을 베어 25% 확률로 무기를 떨어뜨린다.',
+      name: '팔 베어 넘기기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', disarm: 0.25,
+      desc: '팔을 벤다. 25% 확률로 무기를 떨어뜨린다.',
     },
     {
-      name: '[임시] 찌르고 빠지기', targetPart: 'torso', dmgMul: 0.75, accMod: 5, stamina: 3, mins: 1, tier: 'status', shred: 1, retreat: true,
-      desc: '[임시] 몸통 갑옷을 1 깎고 뒤 칸으로 물러선다.',
+      name: '찌르고 빠지기', targetPart: 'torso', dmgMul: 0.75, accMod: 5, stamina: 3, mins: 1, tier: 'status', shred: 1, retreat: true,
+      desc: '몸통을 찔러 갑옷을 1 깎고 뒤 칸으로 물러선다.',
     },
   ],
   spear: [
     {
       name: '창 찌르기', targetPart: 'torso', dmgMul: 1, accMod: 0, stamina: 2, mins: 1, tier: 'basic',
-      desc: '[임시] 긴 창으로 멀리서도 몸통을 곧게 찌른다.',
+      desc: '긴 창으로 몸통을 곧게 찌른다. 떨어져서도 닿는다.',
     },
     {
-      name: '[임시] 다리 걸어 당기기', targetPart: 'legs', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', pull: 1,
-      desc: '[임시] 창날로 다리를 걸어 맞으면 한 칸 앞으로 당긴다.',
+      name: '다리 걸어 당기기', targetPart: 'legs', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', pull: 1,
+      desc: '창날로 다리를 건다. 맞으면 한 칸 앞으로 끌려온다.',
     },
     {
-      name: '[임시] 창 밀쳐 내기', targetPart: 'torso', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', push: 1,
-      desc: '[임시] 창으로 몸통을 밀어 맞으면 한 칸 뒤로 보낸다.',
+      name: '창대로 밀치기', targetPart: 'torso', dmgMul: 0.8, accMod: 0, stamina: 3, mins: 1, tier: 'status', push: 1,
+      desc: '창대로 몸통을 민다. 맞으면 한 칸 뒤로 밀려난다.',
     },
     {
-      name: '[임시] 팔 꿰기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', disarm: 0.2,
-      desc: '[임시] 팔을 꿰어 20% 확률로 무기를 떨어뜨린다.',
+      name: '팔 꿰기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 3, mins: 1, tier: 'status', disarm: 0.2,
+      desc: '팔을 꿰뚫는다. 20% 확률로 무기를 떨어뜨린다.',
     },
   ],
   battleAxe: [
     {
       name: '도끼 내려찍기', targetPart: 'head', dmgMul: 1, accMod: 0, stamina: 6, mins: 2, tier: 'heavy', bleed: 2,
-      desc: '[임시] 양손 도끼로 머리를 무겁게 내려찍어 출혈을 남긴다.',
+      desc: '두 손으로 도끼를 들어 머리를 내려찍는다. 맞으면 피가 흐른다.',
     },
     {
-      name: '[임시] 무릎 부수기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 4, mins: 1, tier: 'status', knock: 0.4,
-      desc: '[임시] 다리를 찍어 40% 확률로 넘어뜨린다.',
+      name: '무릎 부수기', targetPart: 'legs', dmgMul: 0.85, accMod: 0, stamina: 4, mins: 1, tier: 'status', knock: 0.4,
+      desc: '무릎을 찍는다. 40% 확률로 넘어뜨린다.',
     },
     {
-      name: '[임시] 도끼 갑옷 쪼개기', targetPart: 'torso', dmgMul: 0.8, accMod: -5, stamina: 4, mins: 2, tier: 'status', shred: 2,
-      desc: '[임시] 무거운 도끼날로 몸통 갑옷을 2 깎는다.',
+      name: '갑옷 부수기', targetPart: 'torso', dmgMul: 0.8, accMod: -5, stamina: 4, mins: 2, tier: 'status', shred: 2,
+      desc: '무거운 도끼날로 몸통을 찍어 갑옷을 2 깎는다.',
     },
     {
-      name: '[임시] 팔 쳐내기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 4, mins: 1, tier: 'status', disarm: 0.3,
-      desc: '[임시] 상대의 팔을 쳐내 30% 확률로 무기를 떨어뜨린다.',
+      name: '팔 쳐내기', targetPart: 'rarm', dmgMul: 0.85, accMod: 0, stamina: 4, mins: 1, tier: 'status', disarm: 0.3,
+      desc: '팔을 쳐낸다. 30% 확률로 무기를 떨어뜨린다.',
     },
   ],
   greatsword: [
     {
       name: '대검 내려치기', targetPart: 'head', dmgMul: 1, accMod: 0, stamina: 6, mins: 2, tier: 'heavy',
-      desc: '[임시] 큰 칼을 들어 머리를 무겁게 내려친다.',
+      desc: '큰 칼을 머리 위로 들어 내려친다. 기력이 많이 든다.',
     },
     {
       name: '대검 휩쓸기', targetPart: 'torso', dmgMul: 0.5, accMod: 2, stamina: 4, mins: 1, tier: 'basic', area: true,
-      desc: '[임시] 1·2번 칸 적의 몸통을 한꺼번에 휩쓴다.',
+      desc: '1·2번 칸 적의 몸통을 한꺼번에 휩쓴다.',
     },
     {
-      name: '[임시] 대검 팔 베기', targetPart: 'rarm', dmgMul: 0.8, accMod: 0, stamina: 4, mins: 1, tier: 'basic',
-      desc: '[임시] 긴 칼날로 상대의 팔을 깊게 벤다.',
+      name: '팔 깊이 베기', targetPart: 'rarm', dmgMul: 0.8, accMod: 0, stamina: 4, mins: 1, tier: 'basic',
+      desc: '긴 칼날로 팔을 깊게 벤다.',
     },
     {
-      name: '[임시] 대검 다리 베기', targetPart: 'legs', dmgMul: 0.8, accMod: 0, stamina: 4, mins: 1, tier: 'status', knock: 0.3,
-      desc: '[임시] 다리를 크게 베어 30% 확률로 넘어뜨린다.',
+      name: '다리 크게 베기', targetPart: 'legs', dmgMul: 0.8, accMod: 0, stamina: 4, mins: 1, tier: 'status', knock: 0.3,
+      desc: '다리를 크게 벤다. 30% 확률로 넘어뜨린다.',
     },
   ],
 };

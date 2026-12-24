@@ -14,6 +14,7 @@ import { P } from '../player/player';
 import { log } from '../ui/log';
 import { lostParts } from '../units/body';
 import { PLAYER_ID } from '../units/thoughts';
+import { hardUp } from '../rules/hardship';
 import { shiftWord } from '../units/traitShift';
 import { awareOf } from './awareness';
 import { entryText, knowsByName, playerEntryText, relationBetween, roleNames } from './chronicleText';
@@ -137,9 +138,15 @@ export function latestAbout(id: number, days = 3): ChronicleEntry | undefined {
   return findRecentChronicle([], (entry) => entry.who.includes(id), days);
 }
 
-/** 한 사람의 내력은 최근 본인 기록부터, 없으면 그 집의 보온석 체납에서 잇는다. */
+/**
+ * 한 사람의 내력은 최근 본인 기록부터, 없으면 그 집의 보온석 체납에서 잇는다.
+ * 아직 어려운 집이면 이번 굶주림·냉골이 시작된 날까지 거슬러 본다(기록에는 첫날 한 줄만 오르므로 5일이 넘을 수 있다).
+ */
 export function findPersonalCause(id: number, homeIdx: number): ChronicleEntry | undefined {
-  return latestAbout(id, LINK_DAYS) ?? findRecentChronicle(['noStone'], (entry) => entry.houses.includes(homeIdx), LINK_DAYS);
+  const recent = latestAbout(id, LINK_DAYS) ?? findRecentChronicle(['noStone'], (entry) => entry.houses.includes(homeIdx), LINK_DAYS);
+  const home = B[homeIdx];
+  if (recent || !hardUp(home)) return recent;
+  return (home.noStone ? findRecentChronicle(['noStone'], (entry) => entry.houses.includes(homeIdx), home.coldNights ?? 0) : undefined) ?? hungerCause(home);
 }
 
 /** 같은 집의 최근 5일 기록을 종류의 우선순위대로 찾는다. */

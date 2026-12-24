@@ -181,8 +181,8 @@ function sideGoals(): JournalGoal[] {
     const creditor = debtCreditor()?.name ?? '의수 장인';
     goals.push({
       id: 'debt',
-      title: '[임시] 의족 빚 갚기',
-      next: `[임시] ${creditor}에게 남은 ${P.debt.amount}닢을 갚는다`,
+      title: '의족 빚 갚기',
+      next: `${creditor}에게 남은 ${P.debt.amount}닢을 갚는다`,
     });
   }
   const heist = restoreOpen() ? heistObjective() : null;
@@ -218,7 +218,7 @@ function personalStatus(): string[] {
   const food = homeNeed > 0 ? `집 식량 ${homeMeals}끼 (${Math.floor((homeMeals / homeNeed) * 10) / 10}일분)` : `곳간 ${homeMeals}끼`;
   const material = P.mat && !(P.hiddenMat && !P.revealed) ? `재질 ${P.mat} · ` : '';
   const notes = P.notes?.length ? ` · 수첩 ${P.notes.length}줄` : '';
-  const debt = P.debt && P.debt.amount > 0 ? ` · [임시] 빚 ${P.debt.amount}닢` : '';
+  const debt = P.debt && P.debt.amount > 0 ? ` · 빚 ${P.debt.amount}닢` : '';
   return [
     `${material}소지금 ${G.money}닢${debt} · 배부름 ${Math.ceil(P.full)}(${fullBand()})${notes}`,
     `${food} · 가방 먹을 것 ${bagFoods}개${P.home.hunger > 0 ? ` · ${P.home.hunger}일째 끼니 부족` : ''}`,

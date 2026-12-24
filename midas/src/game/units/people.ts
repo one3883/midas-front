@@ -7,6 +7,7 @@ import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
 import { B, firstOpenFloor, fishHouse, generalStore, hideout, houses, lodgeH, parentsH, pass, pillarH, prostheticH, wizardH } from '../map/map';
 import { addChronicle, findPersonalCause } from '../village/chronicle';
+import { addLifeMoment } from '../village/playerLife';
 import { digGrave } from '../map/traces';
 import { log } from '../ui/log';
 import { HOUSEHOLDS } from '../village/households';
@@ -367,6 +368,9 @@ export function addTrauma(n: Npc, delta: number, cause?: GriefCause, name?: stri
   return n.trauma;
 }
 
+/** 죽음이 주인공의 인생 연대기에 남는 인연 */
+const CLOSE_BOND = 25;
+
 /** NPC가 죽는다. 그 자리에 시체가 남는다. 식구가 묻거나 경비병이 태울 때까지 (map/corpses.ts) */
 export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   const witnessed = besidePlayer || n.home === P.home || cause === '너와 싸우다' || cause === '뒤틀린 것(너)에게 당해' || awareOf(n.x, n.y, 'sight');
@@ -379,6 +383,8 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
   const homeIdx = B.indexOf(n.home);
   const causeId = findPersonalCause(n.id, homeIdx)?.id;
   const entry = addChronicle({ kind: 'death', tpl: 'death', roles: { actor: n.id }, vars: { job: n.job, cause, actor: n.name }, text: `${n.job} ${J(n.name, '이', '가')} ${cause} 죽었다.`, who: [n.id], houses: [homeIdx], causeId, at: [n], witnessed: witnessed ? true : undefined }); // 이미 지도에서 빠졌으므로 쓰러진 자리를 넘긴다. 위에서 알린 죽음(곁·식구)은 본 것으로 둔다
+  // 가까운 사람의 죽음은 주인공의 인생에도 남는다. 아직 모르는 죽음이면 알게 될 때까지 보이지 않는다
+  if ((n.bond ?? 0) >= CLOSE_BOND || n.home === P.home || n.home === parentsH) addLifeMoment({ kind: 'loss', text: '', ref: entry.id });
   // 이 사람이 빚은 유물을 주인공이 지니고 있으면, 손에 쥔 유물이 무겁게 느껴진다
   const held = heldRelic();
   const relic = held === 'excalibur' || held === 'skyCloak' ? G.craftedRelics[held] : undefined;

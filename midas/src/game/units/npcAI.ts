@@ -34,6 +34,7 @@ import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
 import { IRON_KNIGHT } from './dialogue';
 import { PREDATOR_KINDS } from './foes';
+import { hardUp } from '../rules/hardship';
 import { heal, isDowned, isInjured, legSlow, lostParts } from './body';
 import { FIGHTERS, addTrauma, family, removeNpc, who } from './people';
 import { rememberAlone } from './thoughts';
@@ -1305,7 +1306,7 @@ function stepNpcTurn(n: Npc, h: number) {
     }
   }
   if (n.theft && stepTheft(n, stepTo)) {
-    if (G.tick % 30 === 0) heal(n.body);
+    if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body); // 굶거나 추운 집에서는 몸이 낫지 않는다
     return;
   }
   if (p.key === 'feedKin') {
@@ -1334,7 +1335,7 @@ function stepNpcTurn(n: Npc, h: number) {
       n.path = [];
     }
     if (stepFarmOrLabor(n, h, stepTo)) {
-      if (G.tick % 30 === 0) heal(n.body);
+      if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body);
       return;
     }
   }
@@ -1366,11 +1367,11 @@ function stepNpcTurn(n: Npc, h: number) {
   chatKeptThisTurn = true;
   const partner = chatPartner(n);
   if (partner && n.chat?.spot && stepChatSpot(n, n.chat.spot, partner)) {
-    if (G.tick % 30 === 0) heal(n.body);
+    if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body);
     return;
   }
   if (holdChat(n)) {
-    if (G.tick % 30 === 0) heal(n.body);
+    if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body);
     return;
   }
   if (p.key !== n.key) {
@@ -1407,5 +1408,5 @@ function stepNpcTurn(n: Npc, h: number) {
     return;
   }
   if (n.job === '현자') n.glow = n.key === 'transform' && !n.path.length;
-  if (G.tick % 30 === 0) heal(n.body);
+  if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body);
 }

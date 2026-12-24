@@ -68,7 +68,7 @@ export function buySmithCoal(actor: Player, smith: Npc, n: number): { ok: boolea
   ensureHouseFields(smith.home);
   const goods = smith.home.goods!;
   const cost = COAL_PRICE * n;
-  if ((goods.oreCoal ?? 0) < n) return { ok: false, msg: `[임시] 대장간에 석탄이 ${goods.oreCoal ?? 0}개뿐이다.` };
+  if ((goods.oreCoal ?? 0) < n) return { ok: false, msg: `대장간에 남은 석탄이 ${goods.oreCoal ?? 0}개뿐이다.` };
   if (G.money < cost) return { ok: false, msg: `돈이 모자란다. ${cost}닢이 든다.` };
   if (!hasRoom(actor.inv, 'oreCoal')) return { ok: false, msg: BAG_FULL_MSG };
   addStock(goods, 'oreCoal', -n);

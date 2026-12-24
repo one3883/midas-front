@@ -13,6 +13,7 @@ import { log } from '../ui/log';
 import { who } from '../units/people';
 import { ensureHouseFields } from './farmEconomy';
 import { PLAYER_BARN_COST, PLAYER_BARN_MINS, buildPlayerBarn, homeBarn, playerBarnLot } from './livestock';
+import { addLifeMoment } from './playerLife';
 import { rumor } from './rumor';
 
 /** 재료 열쇠 'log'는 통나무 아무 종류 (싼 것부터 쓴다). 나머지는 물건 id */
@@ -57,7 +58,7 @@ export const HOME_WORKS: readonly HomeWork[] = [
     needs: () => (!playerBarnLot('R') || !BARN_ROOM_R ? '세울 터가 없다' : homeBarn(P.home.id, 'L') ? null : '왼쪽 외양간이 먼저 있어야 한다'),
     done: () => !!homeBarn(P.home.id, 'R'),
     finish: () => {
-      if (buildPlayerBarn('R')) log('[임시] 목수가 집 오른쪽 외양간을 다 지었다.');
+      if (buildPlayerBarn('R')) log('목수가 집 오른쪽 외양간을 다 지었다.');
     },
   },
 ];
@@ -146,7 +147,9 @@ export function stepHomeOrder() {
   const o = G.homeOrder;
   if (!o || G.mins < o.finishAt) return;
   G.homeOrder = null;
-  homeWork(o.kind)?.finish();
+  const done = homeWork(o.kind);
+  done?.finish();
+  if (done) addLifeMoment({ kind: 'home', text: `${J(done.name, '을', '를')} 다 지었다.` });
 }
 
 /** 지금 공사하는 터 (목수가 일하는 자리와 공사 그림, units/schedule.ts·render.ts). 외양간 공사만 터가 있다 */

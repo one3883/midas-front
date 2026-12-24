@@ -14,7 +14,7 @@ import { B, I, bidA, firstOpenFloor, homePlot, innH, marketT, outsideOf, pass, W
 import { roadPath } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { cam, seen } from '../src/game/render/screen';
-import { dialogKey, dialogOpen, frontChoiceLabels, frontSpeakerName, frontText, pickLastChoice } from '../src/game/ui/choice';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontSpeakerName, frontText, pickChoice, pickLastChoice } from '../src/game/ui/choice';
 import { villageBriefingText } from '../src/game/village/briefing';
 import { HEAR } from '../src/game/village/awareness';
 import { attitudeOf, sightOf } from '../src/game/units/awareness';
@@ -134,6 +134,7 @@ function askSomeone(slot: number) {
   const knownBefore = G.chronicle.filter((e) => e.playerHeard || e.playerWitnessed).length;
   G.sel = n;
   talk();
+  pickChoice('별일 없는지'); // 궁금해서 물어보는 사람을 흉내 낸다 (village/askNews.ts)
   closeDialogs(); // 대화창이 떠 있으면 세계 턴이 멈추므로 그 자리에서 닫는다
   closeStore(); // 가게 주인에게 말을 걸면 가게 창이 열린다. 사지 않고 닫는다
   closeLimbShop();

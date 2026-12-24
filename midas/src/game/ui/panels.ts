@@ -24,6 +24,7 @@ import { family } from '../units/people';
 import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
 import { chronicleLines } from '../village/chronicle';
+import { lifeLines } from '../village/playerLife';
 import { type SpriteName, corners, nine, sprite } from './assets';
 import { bagView, drawBag } from './bagPanel';
 import { dialogOpen } from './choice';
@@ -45,11 +46,21 @@ import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
-export const panel = { kind: null as null | 'menu' | 'stats' | 'social' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives' | 'dev', page: 0 };
+export const panel = { kind: null as null | 'menu' | 'stats' | 'social' | 'log' | 'notes' | 'bag' | 'chronicle' | 'objectives' | 'dev' | 'life', page: 0 };
 /** 개발자 보기 창의 제목과 글 (ui/devView.ts가 채운다. 개발 서버에서만 열린다) */
 const devView = { title: '', lines: [] as string[] };
 const objectiveView: ObjectiveView = { selection: null, listPage: 0, detailPage: 0 };
 let logFilter: 'all' | 'rumor' = 'all';
+/** [연대기] 탭에서 보는 쪽: 마을 / 내 인생 (village/playerLife.ts) */
+let chronicleView: 'village' | 'life' = 'village';
+/** 엔딩에서 연 인생 연대기가 떠 있나 */
+export const lifeOpen = () => panel.kind === 'life';
+/** 엔딩의 [살아온 날들]: 처음부터 읽는다. 닫으면 엔딩으로 돌아간다 (ui/endings.ts) */
+export function openLife() {
+  panel.kind = 'life';
+  panel.page = 0;
+  playSfx('panel_open');
+}
 /** 창이 떠 있나 (잡화점 진열대·인물 기록 창도 친다) */
 export const panelOpen = () => panel.kind !== null || storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen();
 
@@ -294,7 +305,15 @@ function statsLines(): string[] {
   return out.filter((l, i) => l !== '' || out[i - 1] !== '');
 }
 
+/** [연대기] 탭의 마을·내 인생 전환. 마을은 최근 것부터, 내 인생은 오래된 순서의 마지막 쪽(지금)부터 */
+export function setChronicleView(next: 'village' | 'life') {
+  if (chronicleView === next) return;
+  chronicleView = next;
+  panel.page = next === 'life' ? -1 : 0;
+}
+
 export function openChronicle() {
+  chronicleView = 'village';
   panel.kind = 'chronicle';
   panel.page = 0;
   playSfx('panel_open');
@@ -330,6 +349,12 @@ function drawTextPanel(title: string, raw: string[], showPortrait = false, activ
     const filters = [['all', '전체'], ['rumor', '소문']] as const;
     filters.forEach(([filter, label], i) => {
       button(`tp-log-${filter}`, x + W - 98 + i * 44, y + 4, label, () => setLogFilter(filter), { on: logFilter === filter }, 42);
+    });
+  }
+  if (activeTab === 'chronicle') {
+    const views = [['village', '마을'], ['life', '내 인생']] as const;
+    views.forEach(([view, label], i) => {
+      button(`tp-chronicle-${view}`, x + W - 98 + i * 44, y + 4, label, () => setChronicleView(view), { on: chronicleView === view }, 42);
     });
   }
   if (showPortrait) drawPlayerPortraitBox(x + W - pSize - 10, y + 7, pSize);
@@ -384,7 +409,7 @@ export function drawPanels() {
   if (storeOpen()) return drawStore();
   if (recordOpen()) return drawRecordPanel();
   // 탭 달린 큰 창은 뒤 지도·HUD를 어둡게 덮어 글이 또렷하게 읽히게 한다
-  if (panel.kind === 'stats' || panel.kind === 'social' || panel.kind === 'log' || panel.kind === 'chronicle' || panel.kind === 'bag') dimBehindPanel();
+  if (panel.kind === 'stats' || panel.kind === 'social' || panel.kind === 'log' || panel.kind === 'chronicle' || panel.kind === 'life' || panel.kind === 'bag') dimBehindPanel();
   if (panel.kind === 'menu') drawMenu();
   else if (panel.kind === 'objectives') drawObjectivePanel(objectiveView, closePanel);
   else if (panel.kind === 'bag') drawBag(() => (panel.kind = null), switchGrimTab);
@@ -394,7 +419,9 @@ export function drawPanels() {
     const lines = logFilter === 'rumor' ? logLines.filter((l) => l.kind === 'rumor') : logLines;
     drawTextPanel('기록', lines.map((l) => l.t), false, 'log');
   }
+  else if (panel.kind === 'chronicle' && chronicleView === 'life') drawTextPanel('내 인생', lifeLines(), false, 'chronicle');
   else if (panel.kind === 'chronicle') drawTextPanel('마을 연대기', chronicleLines(), false, 'chronicle', true);
+  else if (panel.kind === 'life') drawTextPanel('살아온 날들', lifeLines(), false, undefined, true);
   else if (panel.kind === 'notes') drawTextPanel('수첩: 몸 바꾸기', noteLines());
   else if (panel.kind === 'dev') drawTextPanel(devView.title, devView.lines, false, undefined, true);
 }

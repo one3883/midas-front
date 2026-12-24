@@ -303,6 +303,15 @@ export function pickLastChoice(): string {
   return last.label;
 }
 
+/** 시뮬·테스트용: 맨 앞 창에서 글자가 든 선택지를 고른다. 없거나 못 고르는 것이면 false */
+export function pickChoice(label: string): boolean {
+  const e = queue[0];
+  const at = e?.opts?.findIndex((o) => o.label.includes(label) && !o.disabled) ?? -1;
+  if (!e?.opts || at < 0) return false;
+  pick(e, { o: e.opts[at] });
+  return true;
+}
+
 export function dialogKey(k: string): boolean {
   const e = queue[0];
   if (!e) return false;

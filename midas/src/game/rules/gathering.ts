@@ -258,9 +258,9 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
     return fail(`${J(info.name, '을', '를')} ${tree ? '베려면' : '캐려면'} ${J(TOOL_NAME[info.tool], '이', '가')} 있어야 한다.`);
   }
   // 가졌어도 아이템 줄에서 그 도구를 골라 손에 들어야 친다
-  if (!holding(actor, info.tool)) return fail(`[임시] ${J(TOOL_NAME[info.tool], '을', '를')} 손에 들어야 한다. 아이템 줄에서 ${TOOL_NAME[info.tool]} 칸을 고른다.`);
+  if (!holding(actor, info.tool)) return fail(`${J(TOOL_NAME[info.tool], '을', '를')} 손에 들어야 한다. 아이템 줄에서 ${TOOL_NAME[info.tool]} 칸을 고른다.`);
   // 단계가 모자라면 기력도 쓰지 않는다
-  if (!tierEnough(actor, target.kind)) return fail(`[임시] ${J(info.name, '은', '는')} 이 ${TOOL_NAME[info.tool]}로는 캘 수 없다. ${TOOL_TIERS[info.minTier!].name} ${TOOL_NAME[info.tool]}부터 캘 수 있다.`);
+  if (!tierEnough(actor, target.kind)) return fail(`${J(info.name, '은', '는')} 이 ${TOOL_NAME[info.tool]}로는 깨지지 않는다. ${TOOL_TIERS[info.minTier!].name} ${TOOL_NAME[info.tool]}부터 캘 수 있다.`);
   if (!hasRoom(actor.inv, info.item)) return fail(BAG_FULL_MSG);
   const base = { warning: '', finished: false, key: target.key, tool: info.tool };
   // 확인만 할 때는 기력을 쓰지 않는다. 모자라면 trySpendStamina가 쓰지 않고 까닭만 돌려준다

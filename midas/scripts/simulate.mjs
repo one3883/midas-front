@@ -10,6 +10,7 @@ const { values } = parseArgs({ options: {
   days: { type: 'string', default: '1000' },
   seeds: { type: 'string', default: '412,413' },
   npcs: { type: 'string', default: '0' },
+  from: { type: 'string', default: '0' }, // 달력만 이 날로 옮겨 시작한다. 겨울을 짧게 볼 때: --from 30 --days 20 (가을 1일이 0)
   daily: { type: 'boolean' },
   verify: { type: 'boolean' },
   chains: { type: 'boolean' },
@@ -28,6 +29,7 @@ if (values.days.includes(',')) throw Error('실행 일수는 숫자 하나로 �
 const [days] = numbers(values.days, 1);
 const seeds = numbers(values.seeds, 0);
 const sizes = numbers(values.npcs, 0);
+const [from] = numbers(values.from, 0);
 const dir = await mkdtemp(join(tmpdir(), 'midas-sim-'));
 try {
   await build({ configFile: false, publicDir: false, logLevel: 'error', build: {
@@ -35,7 +37,7 @@ try {
     rolldownOptions: { output: { entryFileNames: 'village.mjs' } },
   } });
   function run(days, seed, count, framed, daily, chainFile) {
-    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily, chainFile ?? '', values.player ? 'player' : '', values.ask, framed === 'report' ? values.dump : ''].map(String);
+    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily, chainFile ?? '', values.player ? 'player' : '', values.ask, framed === 'report' ? values.dump : '', from].map(String);
     const r = spawnSync(process.execPath, args,
       { stdio: ['ignore', framed === 'normal' || framed === 'batch' ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8' });
     if (r.error) throw r.error;

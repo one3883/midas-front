@@ -10,8 +10,10 @@ import { nine } from './assets';
 import { addHit } from './hits';
 import { log } from './log';
 import { stopObserve, toggleObserve } from './observe';
+import { openLife } from './panels';
 import { GOLD, INK, lineH, text, textWidth, wrap } from './text';
 import { button, buttonWidth } from './widgets';
+import { addLifeMoment, stepPlayerLife } from '../village/playerLife';
 
 /** 지금 떠 있는 엔딩 (없으면 null) */
 let ending: { title: string; body: string; canWatch: boolean } | null = null;
@@ -35,6 +37,8 @@ export function die(why: string) {
     log('목에 건 대역 인형이 대신 갈라지며 녹아내린다. 숨이 돌아온다.');
     return;
   }
+  stepPlayerLife();
+  addLifeMoment({ kind: 'end', key: 'end', text: `${why} 숨이 멎었다.` });
   G.dead = true;
   dropCarriedCorpse(true);
   stopObserve();
@@ -44,6 +48,8 @@ export function die(why: string) {
 
 /** 플레이어 이야기가 끝난다 (마차, 탈출 등). 세계는 계속 지켜볼 수 있다 */
 export function endPlayer(body: string) {
+  stepPlayerLife();
+  addLifeMoment({ kind: 'end', key: 'end', text: body.replace(/<br>/g, ' ').split(/(?<=[.!?]) /)[0] });
   P.gone = true;
   G.sel = null;
   stopObserve();
@@ -69,9 +75,12 @@ export function drawEnding() {
   const by = y + H - 22;
   const b1 = '처음부터 다시';
   const b2 = '세계만 계속 지켜보기';
+  const b3 = '살아온 날들';
   const w1 = buttonWidth(b1);
+  const w3 = buttonWidth(b3);
   const w2 = e.canWatch ? buttonWidth(b2) : 0;
-  let bx = x + (W - w1 - (w2 ? w2 + 6 : 0)) / 2;
+  let bx = x + (W - w1 - w3 - 6 - (w2 ? w2 + 6 : 0)) / 2;
+  bx += button('end-life', bx, by, b3, openLife) + 6;
   bx += button('end-restart', bx, by, b1, () => location.reload()) + 6;
   if (e.canWatch)
     button('end-watch', bx, by, b2, () => {

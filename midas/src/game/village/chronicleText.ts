@@ -147,7 +147,7 @@ function heardText(e: ChronicleEntry): string | undefined {
 }
 
 /** 주인공 본인이나 주인공 집이 얽힌 일 (늘 아는 일, AGENTS.md 체크리스트 3의 예외) */
-function ownEvent(e: ChronicleEntry): boolean {
+export function ownEvent(e: ChronicleEntry): boolean {
   if (e.who.includes(PLAYER_ID) || Object.values(e.roles ?? {}).includes(PLAYER_ID)) return true;
   return !!P.home && e.houses.includes(B.indexOf(P.home));
 }

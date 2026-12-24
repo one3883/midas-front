@@ -317,7 +317,7 @@ export function emitSlander(speaker: Npc, target: Pick<Npc, 'id' | 'name' | 'hom
  * 연대기의 최근 큰일을 사람들이 입에 올리는 말로 바꾼다 (4단계 창발: 연대기 뒷말).
  * 세 줄 이상 이어진 이야기의 한 줄이면 이야기를 처음부터 들려준다 (village/stories.ts storyTell, 다음 단계 4 이야기 묶음).
  */
-function gossipOf(e: ChronicleEntry, d: number, teller?: Npc): RumorSelection {
+export function gossipOf(e: ChronicleEntry, d: number, teller?: Npc): RumorSelection {
   const when = d === e.day ? '오늘' : d - e.day === 1 ? '어제' : '며칠 전';
   const told = storyTell(e, when, d, teller);
   if (told) return { text: told.text, chronicle: e, alsoHeard: told.first };

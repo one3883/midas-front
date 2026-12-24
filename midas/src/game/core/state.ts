@@ -6,7 +6,7 @@
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
 import type { RestoreState } from '../prologue/restore';
-import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -113,6 +113,7 @@ export const G = {
   outerGathered: {} as Record<string, number>, // 바깥 지대별 주인공이 마지막으로 재료를 뒤진 날 (village/outerZones.ts)
   chronicle: [] as ChronicleEntry[], // 마을 연대기: 원인 → 결과 사슬 (village/chronicle.ts)
   nextChronicleId: 1,
+  playerLife: [] as LifeMoment[], // 주인공 인생 연대기 (village/playerLife.ts). 옛 저장에는 없다
   chronicleArchive: [] as ChronicleEntry[], // 영구 기록: 240줄 창에서 밀려난 큰일 (village/chronicleStore.ts). 옛 저장에는 없다
   secrets: [] as VillageSecret[], // 4번: 마을 내 비밀 은닉 · 여관 소문 수사 사건
   nextSecretId: 1,

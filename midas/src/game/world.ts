@@ -58,6 +58,7 @@ import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
 import { stepAnimals } from './village/livestock';
 import { stepHomeOrder } from './village/homeWorks';
+import { stepPlayerLife } from './village/playerLife';
 import { regrowGathered } from './rules/gathering';
 
 /**
@@ -146,6 +147,7 @@ export function stepWorld() {
   downedTurn(t, h); // 쓰러진 사람: 업어 의원까지 데려갈 사람 정하기 (village/downedHelp.ts)
   stepConstructions(); // 남쪽 새터 새집 완공 처리 (village/construction.ts)
   stepHomeOrder(); // 목수에게 맡긴 주인공 집 공사 완공 (village/homeWorks.ts)
+  stepPlayerLife(); // 주인공의 몸·처지가 달라졌으면 인생 연대기에 적는다 (village/playerLife.ts)
   stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)
   stepAnimals(); // 마굿간 가축 배회 (village/livestock.ts)
 

@@ -24,7 +24,8 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
-import { addChronicle, findPersonalCause, hungerCause } from './chronicle';
+import { addChronicle, findHouseChronicle, findPersonalCause, findRecentChronicle, hungerCause } from './chronicle';
+import { addLifeMoment } from './playerLife';
 import { awareOf } from './awareness';
 import { addThought, gratitudeObserver, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
 import { overhearRumor, spreadRumorOnMeet } from './rumor';
@@ -554,13 +555,65 @@ export function recordHouseholdHelp(home: Building, giverId: number, causeId: nu
   }
 }
 
-function recordNeighborAid(a: Npc, b: Npc, item: string) {
+function recordNeighborAid(a: Npc, b: Npc, item: string, causeId?: number) {
   const event = addChronicle({
     kind: 'aid', tpl: 'neighborAid', roles: { actor: a.id, target: b.id }, vars: { item }, text: `${a.name} 집에서 살림이 기운 ${b.name}네에 ${item} 한 몫을 보탰다.`,
-    who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)],
+    who: [a.id, b.id], houses: [B.indexOf(a.home), B.indexOf(b.home)], causeId,
     witnessed: !P.gone && awareOf(a.x, a.y, 'sight') === 'seen',
   });
   recordHouseholdHelp(b.home, a.id, event.id);
+}
+
+/** 청하러 온 이웃을 빈손으로 보낸 일을 인생 연대기에 남긴다. 그 청을 부른 굶주림·체납에서 뒤에 이어진 일이 아래에 붙는다 */
+export function rememberPleaTurnedAway(n: Npc, text: string) {
+  const cause = hungerCause(n.home) ?? findHouseChronicle(B.indexOf(n.home), 'noStone');
+  addLifeMoment({ kind: 'refuse', text, causeId: cause?.id, since: G.nextChronicleId });
+}
+
+/** 주인공이 줄 수 있는데 거절했다. 이웃이 거절했을 때(refuseNeighbor)와 같은 크기의 서운함이 남는다 */
+export function refuseByPlayer(n: Npc) {
+  const day = dayOf();
+  recordPlayerBond(n, `곤란한 날 ${P.name}에게 사정해 보았으나 거절당했다.`);
+  rememberPleaTurnedAway(n, `도움을 청한 ${J(n.name, '을', '를')} 돌려보냈다.`);
+  if (privateParticipant(n.id)) return;
+  const [strength, days] = THOUGHT_VALUES.refused;
+  n.thoughts = addThought(n.thoughts ?? [], { targetId: PLAYER_ID, kind: 'refused', strength, day, expires: day + days });
+  reopenOldWound(n, { targetId: PLAYER_ID, kind: 'refused', day });
+}
+
+/**
+ * 찾아와 청한 이웃 b에게 a가 물건이나 돈을 내주었다 (village/plea.ts. 물건은 부르는 쪽이 옮긴다).
+ * 같은 두 집 사이의 도움이 5일 안에 이미 기록에 올랐으면 새 줄도 새 고마움도 만들지 않는다: 밤마다 청해도 기록이 덮이지 않는다
+ */
+export function giveToNeighbor(a: Npc, b: Npc, place: string, item: string, causeId?: number) {
+  recordMutualAction(a, b, {
+    aText: `${place}에서 사정이 딱해 보이는 ${b.name}에게 ${J(item, '을', '를')} 조금 나눠 주었다.`,
+    bText: `형편이 막혔던 날 ${place}에서 ${a.name}에게 ${J(item, '을', '를')} 도움받았다.`,
+    tag: 'help', deltaA: 4, deltaB: 10, helpedB: true,
+  });
+  const from = B.indexOf(a.home);
+  const to = B.indexOf(b.home);
+  if (findRecentChronicle(['aid'], (e) => e.houses[0] === from && e.houses[1] === to, 5)) return;
+  recordNeighborAid(a, b, item, causeId);
+}
+
+/**
+ * 어려운 날 b의 청을 a가 물리쳤다. 약한 원한으로 남는다: 혼자로는 앙갚음 문턱(-22)에 못 미치고, 다른 일과 겹칠 때 무게가 된다.
+ * 연대기 줄이 없는 일이라 원인(causeId)은 두지 않는다. 가까운 사이면 물리친 쪽도 뉘우칠 수 있다. 난수를 쓰지 않는다
+ */
+export function refuseNeighbor(a: Npc, b: Npc, place: string, day: number) {
+  recordMutualAction(a, b, {
+    aText: `${place}에서 ${J(b.name, '이', '가')} 도움을 청했지만 자기 집 사정상 거절했다.`,
+    bText: `곤란한 날 ${place}에서 ${a.name}에게 사정해 보았으나 냉정히 거절당했다.`,
+    tag: 'refusal', deltaA: 0, deltaB: -4,
+  });
+  if (privateParticipant(a.id) || privateParticipant(b.id)) return;
+  const [refused, days] = THOUGHT_VALUES.refused;
+  b.thoughts = addThought(b.thoughts ?? [], { targetId: a.id, kind: 'refused', strength: refused, day, expires: day + days });
+  reopenOldWound(b, { targetId: a.id, kind: 'refused', day }); // 예전에 당한 일이 기록에 있으면 함께 되살아난다
+  if (!hasNpcTieOrFriend(a, b.id) || hasRemorseSince(a, b.id, b.home.hungerSince ?? day)) return;
+  const strength = remorseStrength(a, b, day);
+  if (strength) rememberDebt(a, b.id, 'remorse', day, hungerCause(b.home)?.id, strength, 'refusal');
 }
 
 export function maybeHelpInEncounter(a: Npc, b: Npc, place: string): boolean {

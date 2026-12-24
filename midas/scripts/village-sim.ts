@@ -24,11 +24,13 @@ import { oldWoundObserver } from '../src/game/village/oldWounds';
 import { traitShiftObserver } from '../src/game/units/traitShift';
 import { dazedToday } from '../src/game/units/coping';
 import { paceObserver } from '../src/game/village/storyteller';
+import { pleaObserver } from '../src/game/village/plea';
 import { measureChains } from './sim-chains.mjs';
 import { attitudeOf, canSee } from '../src/game/units/awareness';
 import { inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
 import { dayOf } from '../src/game/core/time';
 import { missReport, noteChronicle, setupVirtualPlayer, stepVirtualPlayer, virtualPlayerStats } from './sim-player';
+import { hardUp } from '../src/game/rules/hardship';
 
 const [days, seed, target] = process.argv.slice(2, 5).map(Number);
 const mode = process.argv[5];
@@ -66,6 +68,8 @@ const artisanHomes = Object.entries(ARTISAN_START_STOCK).flatMap(([job, stock]) 
 if (mode !== 'report') verifyFarm(P);
 P.story = 'free';
 P.gone = true;
+/** --from <날>: 살림은 처음 그대로 두고 달력만 옮긴다. 그사이 벌이와 곳간은 쌓이지 않는다 */
+G.mins += Number(process.argv[11] || 0) * 1440;
 if (withPlayer) setupVirtualPlayer(process.argv[9]);
 while (G.npcs.length < target) mk('농부', houses[G.npcs.length % houses.length], 30);
 const initial = G.npcs.length;
@@ -78,6 +82,16 @@ let peakHungry = 0;
 let peakHungryDay = 0;
 let chronicleMark = G.nextChronicleId;
 const deaths: { day: number; text: string }[] = [];
+/**
+ * 위태로운 집 (docs/emergent-story.md "위태로운 집"): 이틀 넘게 굶거나 겨울밤 보온석이 없는 집을 날마다 센다.
+ * losses는 돌이키기 힘든 손실(팔 팔기·돌손·뒤틀림·도둑질 적발·죽음)의 수, spells는 한 집이 잇달아 위태로웠던 날 수들이다.
+ */
+const hardship = { byDay: [] as number[], deepByDay: [] as number[], losses: {} as Record<string, number>, deathCauses: {} as Record<string, number>, spells: [] as number[] };
+const LOSS_KINDS = new Set(['armSold', 'stoneHand', 'twist', 'theft', 'death', 'aid']);
+const pleas: Record<string, number> = {};
+if (mode === 'report') pleaObserver.record = (need, how) => { const k = `${need}·${how}`; pleas[k] = (pleas[k] ?? 0) + 1; };
+const hardSpell = new Map<string, number>();
+let lossMark = G.nextChronicleId;
 for (let day = 1; day <= days; day++) {
   const times = [];
   const paths = pathSearches;
@@ -98,6 +112,15 @@ for (let day = 1; day <= days; day++) {
       }
     } else stepWorld();
     times.push(performance.now() - before);
+    if (mode === 'report' && lossMark !== G.nextChronicleId) {
+      for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].id >= lossMark; i--) {
+        const e = G.chronicle[i];
+        if (!LOSS_KINDS.has(e.kind)) continue;
+        hardship.losses[e.kind] = (hardship.losses[e.kind] ?? 0) + 1;
+        if (e.kind === 'death') { const c = e.vars?.cause ?? '?'; hardship.deathCauses[c] = (hardship.deathCauses[c] ?? 0) + 1; }
+      }
+      lossMark = G.nextChronicleId;
+    }
     if (chainFile && chronicleMark !== G.nextChronicleId) {
       if (withPlayer) noteChronicle(G.chronicle.filter((e) => e.id >= chronicleMark));
       for (let i = G.chronicle.length - 1; i >= 0 && G.chronicle[i].id >= chronicleMark; i--) {
@@ -121,6 +144,14 @@ for (let day = 1; day <= days; day++) {
   assert.ok(P.inv.every(item => Number.isInteger(item.n) && item.n >= 0), '가방 수량 오류');
   minPopulation = Math.min(minPopulation, G.npcs.length);
   const hungry = houses.filter(h => h.hunger > 0).length;
+  const failing = houses.filter((h) => (h.hunger >= 2 || h.noStone) && G.npcs.some((n) => n.home === h));
+  hardship.byDay.push(failing.length);
+  hardship.deepByDay.push(failing.filter((h) => hardUp(h)).length); // 게임이 위태롭다고 보는 집 (rules/hardship.ts)
+  for (const h of houses) {
+    const run = hardSpell.get(h.name) ?? 0;
+    if (failing.includes(h)) hardSpell.set(h.name, run + 1);
+    else if (run) { hardship.spells.push(run); hardSpell.delete(h.name); }
+  }
   if (hungry > peakHungry) {
     peakHungry = hungry;
     peakHungryDay = day;
@@ -141,6 +172,7 @@ if (mode === 'report') {
     scars: G.npcs.reduce((k, n) => k + (n.scars?.length ?? 0), 0), revengers: G.npcs.filter(n => n.revengeDay !== undefined).length,
     longestChain: longest.map(e => `${e.day}일 ${e.text}`) } }));
 }
+if (mode === 'report') console.log(JSON.stringify({ seed, hardship: { ...hardship, pleas, spells: [...hardship.spells, ...hardSpell.values()].sort((a, b) => b - a) } }));
 if (mode === 'report') console.log(JSON.stringify({ seed, days, initial, population: G.npcs.length, paths: pathSearches,
   minPopulation, peakHungry, peakHungryDay, meanMs: sum / (720 * days), peakDailyP99Ms: peakP99, peakDay, money: houses.map(h => h.money), hungry: houses.filter(h => h.hunger > 0).length, econStats: G.econStats,
   artisans: artisanHomes.map(({ job, home, materials }) => ({

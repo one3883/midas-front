@@ -43,7 +43,7 @@ import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
 import { drag, endDrag, hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
-import { closePanel, openBag, openCraft, openMenu, panelOpen } from './panels';
+import { closePanel, lifeOpen, openBag, openCraft, openMenu, panelOpen } from './panels';
 import { recordKey, recordOpen } from './recordPanel';
 import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
@@ -538,6 +538,7 @@ export function setupInput(scene: Phaser.Scene) {
     unlockSfx();
     if (document.querySelector('.plaza-overview[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (endingOpen() && lifeOpen() && k === 'Escape') return closePanel(); // 엔딩으로 돌아간다
     if (endingOpen() || sleepRunning() || duelOpen()) return;
     // 기다리기·밭일을 누르고 있으면 키가 1초에 30번쯤 반복돼 턴이 그만큼 돈다. 그러면 NPC가 날아다닌다.
     // 누르고 있는 동안은 REPEAT_GAP마다 한 번만 받는다

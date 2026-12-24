@@ -99,10 +99,10 @@ export function craftRows(actor: Player): CraftRow[] {
     if (noStation) lacks.push(`${STATION_NAME[r.station!] ?? r.station} 곁에서 만들 수 있다`);
     const learn: string[] = [];
     if (!known) {
-      learn.push(`[임시] ${r.teacher}에게 배운다 · ${r.learnCost}닢`);
+      learn.push(`${r.teacher}에게 배운다 · ${r.learnCost}닢`);
       const first = (r.requires?.recipes ?? []).filter((x) => !knows(actor, x));
-      if (first.length) learn.push(`[임시] 먼저 ${first.map((x) => RECIPES[x]?.name ?? x).join(', ')} 만드는 법을 배워야 한다`);
-      if (r.requires?.bond !== undefined || r.requires?.day !== undefined) learn.push('[임시] 더 가까워지면 가르쳐 준다');
+      if (first.length) learn.push(`먼저 ${first.map((x) => RECIPES[x]?.name ?? x).join(', ')} 만드는 법을 배워야 한다`);
+      if (r.requires?.bond !== undefined || r.requires?.day !== undefined) learn.push('더 가까워지면 가르쳐 준다');
     }
     return {
       id: r.id,

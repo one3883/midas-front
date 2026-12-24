@@ -16,9 +16,11 @@ import { isWet, seasonOf } from '../core/time';
 import type { Building, Npc, Plan, TraitName } from '../core/types';
 import { guardH, houses, innH } from '../map/map';
 import { P, pMonster } from '../player/player';
+import { HARD_HUNGER } from '../rules/hardship';
 import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
 import { getNpcRelScore, recordMutualAction } from '../village/lifeStories';
+import { pleaTarget, resolvePlea } from '../village/plea';
 import { copingOf, traumaBand } from './coping';
 import { family } from './people';
 import { TRAIT_LABEL } from './relations';
@@ -202,8 +204,17 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   if (evening) add({ key: 'lock', label: '해 지기 전에 집에 들어가 문을 걸어 잠근다', zone: 'home' }, true, sum(-10, [tr(n, '자기보호', 0.4), [danger ? 30 : 0, '마을이 위험하다']]));
 
   // ── 욕구가 급하면 성향보다 먼저 ──
-  if (home.hunger >= 2) add({ key: 'scrounge', label: '먹을 것을 구하러 장터를 뒤진다', zone: 'market', wander: 1, free: 1 }, false, [90, '며칠째 굶었다']);
-  if (home.noStone && evening) add({ key: 'borrow', label: '보온석 값을 빌리러 집집마다 다닌다', zone: 'houses', wander: 1, free: 1 }, false, [70, '보온석이 없다']);
+  // 청할 이웃이 있으면 그 집으로 간다. 없으면 예전처럼 장터를 뒤지거나 집집마다 다닌다 (village/plea.ts)
+  const inNeed = home.hunger >= HARD_HUNGER || (!!home.noStone && evening);
+  const plea = inNeed ? pleaTarget(n, day) : undefined;
+  if (home.hunger >= HARD_HUNGER) {
+    add(plea ? { key: 'scrounge', label: plea.person ? `${plea.person.name}네에 먹을 것을 청하러 간다` : '너의 집에 먹을 것을 청하러 간다', zone: 'to', to: plea.house }
+      : { key: 'scrounge', label: '먹을 것을 구하러 장터를 뒤진다', zone: 'market', wander: 1, free: 1 }, false, [90, '며칠째 굶었다']);
+  }
+  if (home.noStone && evening) {
+    add(plea ? { key: 'borrow', label: plea.person ? `${plea.person.name}네에 보온석 값을 빌리러 간다` : '너의 집에 보온석 값을 빌리러 간다', zone: 'to', to: plea.house }
+      : { key: 'borrow', label: '보온석 값을 빌리러 집집마다 다닌다', zone: 'houses', wander: 1, free: 1 }, false, [70, '보온석이 없다']);
+  }
 
   // ── 점수 마무리: 한낮 볕 + 흔들림, 가장 높은 것 ──
   const salt = strNum(slot);
@@ -220,6 +231,9 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   });
 
   // 고른 일의 효과 (칸마다 한 번)
+  if (plea && best.plan.to === plea.house && (best.plan.key === 'scrounge' || best.plan.key === 'borrow')) {
+    resolvePlea(n, plea, best.plan.key === 'borrow' ? 'stone' : 'food', day);
+  }
   if (best.plan.key === 'care' && best.plan.to) {
     ensureHouseFields(home);
     ensureHouseFields(best.plan.to);

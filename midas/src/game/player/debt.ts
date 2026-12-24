@@ -32,7 +32,7 @@ export const debtCreditor = (): Npc | undefined => {
 };
 
 /** 빚을 더한다 (이미 빚이 있으면 합산한다) */
-export function addDebt(to: number, amount: number, reason = '[임시] 의족 값') {
+export function addDebt(to: number, amount: number, reason = '의족 값') {
   if (amount <= 0) return;
   if (P.debt && P.debt.amount > 0) {
     P.debt.amount += amount;
@@ -47,7 +47,7 @@ export function payDebt(keeper: Npc): { paid: number; left: number } {
   if (!P.debt || P.debt.amount <= 0) return { paid: 0, left: 0 };
   const paid = Math.min(G.money, P.debt.amount);
   if (paid <= 0) {
-    say(keeper, '[임시] “빈손이군. 닢을 모아 오면 그때 받겠다.”');
+    say(keeper, '“빈손이군. 닢이 모이면 그때 오게.”');
     return { paid: 0, left: P.debt.amount };
   }
   G.money -= paid;
@@ -57,11 +57,11 @@ export function payDebt(keeper: Npc): { paid: number; left: number } {
   if (left <= 0) P.debt = undefined;
   addHouseLog(keeper.home, `${keeper.name}: ${P.name}에게 빚 상환 +${paid}닢`);
   if (left <= 0) {
-    log(`[임시] ${keeper.name}에게 ${paid}닢을 치러 빚을 다 갚았다.`);
-    say(keeper, '[임시] “다 받았네. 이제 우리 사이에 빚은 없다.”');
+    log(`${keeper.name}에게 ${paid}닢을 치렀다. 빚을 다 갚았다.`);
+    say(keeper, '“다 받았네. 이제 그 다리는 자네 것이야.”');
   } else {
-    log(`[임시] ${keeper.name}에게 ${paid}닢을 갚았다. (남은 빚 ${left}닢)`);
-    say(keeper, `[임시] “${paid}닢 받았다. 앞으로 ${left}닢 남았군.”`);
+    log(`${keeper.name}에게 ${paid}닢을 갚았다. 아직 ${left}닢이 남았다.`);
+    say(keeper, `“${paid}닢 받았네. ${left}닢 남았어. 달아나지는 말고.”`);
   }
   return { paid, left };
 }
@@ -71,7 +71,7 @@ export function debtOptions(n: Npc): { label: string; fn: () => void }[] {
   if (!P.debt || P.debt.amount <= 0) return [];
   const match = P.debt.to === n.id || (P.debt.to < 0 && n.job === '의수 장인');
   if (!match) return [];
-  return [{ label: `[임시] 빚을 갚는다 (남은 ${P.debt.amount}닢)`, fn: () => { payDebt(n); } }];
+  return [{ label: `빚을 갚는다 (남은 ${P.debt.amount}닢)`, fn: () => { payDebt(n); } }];
 }
 
 export interface WakeResult {
@@ -124,33 +124,33 @@ export function wakeInClinic(foeName: string, rescuerName?: string, onWake?: (re
           debtAdded += RESCUE_LEG_PRICE;
         }
       }
-      if (debtAdded > 0) addDebt(prostheticMaker()?.id ?? -1, debtAdded, '[임시] 의족 값');
+      if (debtAdded > 0) addDebt(prostheticMaker()?.id ?? -1, debtAdded, '의족 값');
     }
 
     const interrupted = !ok;
     const canSpeak = ok && !G.paused;
     if (hideAtHome) {
       if (rescuerName) {
-        log(`[임시] ${J(foeName, '와', '과')} 싸우다 쓰러졌으나 ${J(rescuerName, '이', '가')} 집까지 업어다 주었다.`);
-        if (canSpeak) say('나레이션', `[임시] 눈을 뜨니 익숙한 내 집 천장이다. ${J(rescuerName, '이', '가')} 업어 온 모양이다. 온몸이 욱신거리지만 숨은 붙어 있다.`);
+        log(`${J(foeName, '와', '과')} 싸우다 쓰러졌다. ${J(rescuerName, '이', '가')} 집까지 업어다 주었다.`);
+        if (canSpeak) say('나레이션', `눈을 뜨니 내 집 천장이다. ${J(rescuerName, '이', '가')} 업어 온 모양이다. 온몸이 욱신거린다. 그래도 숨은 붙어 있다.`);
       } else {
-        log(`[임시] ${J(foeName, '와', '과')} 싸우다 쓰러졌으나 누군가 집 문 앞에 뉘어 두고 갔다.`);
-        if (canSpeak) say('나레이션', '[임시] 눈을 뜨니 내 집 침상이다. 누가 업어 왔는지는 알 수 없다. 온몸이 욱신거리지만 숨은 붙어 있다.');
+        log(`${J(foeName, '와', '과')} 싸우다 쓰러졌다. 누군가 집 문 앞에 뉘어 두고 갔다.`);
+        if (canSpeak) say('나레이션', '눈을 뜨니 내 집 침상이다. 누가 업어 왔는지 모른다. 온몸이 욱신거린다. 그래도 숨은 붙어 있다.');
       }
     } else {
       const doc = G.npcs.find((n) => n.job === '의원');
       const limbName = LIMBS[RESCUE_LEG_LIMB].name;
       if (fittedLegs.length) {
-        log(`[임시] ${J(foeName, '와', '과')} 싸우다 쓰러져 의원에서 깨어났다. ${fittedLegs.join('·')}에 ${J(limbName, '을', '를')} 달고 ${debtAdded}닢의 빚을 졌다.`);
+        log(`${J(foeName, '와', '과')} 싸우다 쓰러져 의원에서 깨어났다. ${fittedLegs.join('·')}에 ${J(limbName, '을', '를')} 달았고 ${debtAdded}닢을 빚졌다.`);
         if (canSpeak) {
-          say('나레이션', `[임시] 눈을 뜨니 약초 냄새가 난다. 의원 1층 침상이다. ${fittedLegs.join('·')} 자리에 ${J(limbName, '이', '가')} 묶여 있다.`);
-          say(doc ?? '의원', `[임시] “누군가 업고 왔더군. 목숨은 건졌어. 다리는 의수 장인이 ${J(limbName, '을', '를')} 맞춰 달아 주었다. 값 ${debtAdded}닢은 나아지면 직접 가서 갚아라.”`);
+          say('나레이션', `약초 냄새에 눈을 떴다. 의원 1층 침상이다. ${fittedLegs.join('·')}가 있던 자리에 ${J(limbName, '이', '가')} 묶여 있다.`);
+          say(doc ?? '의원', `“누가 업고 왔더군. 목숨은 건졌어. 다리는 의수 장인이 ${J(limbName, '을', '를')} 맞춰 달아 놓고 갔네. 값이 ${debtAdded}닢이야. 걸을 만해지면 가서 갚게.”`);
         }
       } else {
-        log(`[임시] ${J(foeName, '와', '과')} 싸우다 쓰러졌으나 누군가 업어 와 의원에서 깨어났다.`);
+        log(`${J(foeName, '와', '과')} 싸우다 쓰러졌다. 누군가 업어 와 의원에서 깨어났다.`);
         if (canSpeak) {
-          say('나레이션', '[임시] 눈을 뜨니 약초 냄새가 난다. 의원 1층 침상이다. 온몸이 욱신거리지만 숨은 붙어 있다.');
-          say(doc ?? '의원', '[임시] “누군가 너를 업어다 놓았더군. 숨이 붙어 있어 다행이다. 무리하지 말고 천천히 움직여라.”');
+          say('나레이션', '약초 냄새에 눈을 떴다. 의원 1층 침상이다. 온몸이 욱신거린다. 그래도 숨은 붙어 있다.');
+          say(doc ?? '의원', '“누가 업어다 놓고 갔네. 숨이 붙어 있으니 된 거지. 당분간은 천천히 움직이게.”');
         }
       }
     }

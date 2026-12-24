@@ -860,8 +860,8 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     else if (armH >= 60) s.push(['팔', 'bad', '오른팔이 몸통을 갉아먹는다']);
     if (h.bound > 0) s.push(['묶', 'bad', `묶임 ${h.bound}`]);
     if (h.poison > 0) s.push(['독', 'bad', `독 ${h.poison}차례 — 천으로 짜낸다`]);
-    if (h.bleed && h.bleed > 0) s.push(['피', 'bad', `[임시] 출혈 ${h.bleed}차례 — 천으로 막는다`]);
-    if (h.disarmed) s.push(['손', 'bad', '[임시] 팔 부상 · 힘 약해짐']);
+    if (h.bleed && h.bleed > 0) s.push(['피', 'bad', `출혈 ${h.bleed}차례 — 천으로 막는다`]);
+    if (h.disarmed) s.push(['손', 'bad', '팔 부상 · 힘 약해짐']);
     if (h.gentle) s.push(['조', 'calm', '힘 조절']);
     if (h.stamina <= 0) s.push(['탈', 'bad', '기력 바닥']);
     return s;
@@ -878,7 +878,7 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     if (k.stunned > 0) s.push(['휘', 'good', '휘청임']);
     if (k.atDoor) s.push(['문', 'bad', '죽음의 문턱']);
     if (k.bleeding?.length) s.push(['피', 'bad', '출혈']);
-    if (k.disarmed) s.push(['무', 'good', '[임시] 무기 떨어뜨림']);
+    if (k.disarmed) s.push(['무', 'good', '무기 떨어뜨림']);
     if (k.sleep) s.push(['잠', 'good', '수면']);
     if (k.bound) s.push(['묶', 'good', `묶임 ${k.bound}`]);
     if (foe.charges) s.push(['번', k.charges > 0 ? 'bad' : 'good', k.charges > 0 ? `번개 ${k.charges}번 남음` : '번개가 다함']);
@@ -1019,13 +1019,13 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
           <span>${p.name}</span>${bar(p)}<b>${partHealth(p)}</b><small>갑옷 ${p.armor}</small>${hit}${pm.length ? `<em class="bt-part-moves">— ${esc(pm.join('·'))}</em>` : ''}</div>`;
       }).join('')}</div>
       <details class="bt-foe-moves" ${openAttr}>
-        <summary>[임시] 가진 기술 (${moves.length})</summary>
+        <summary>가진 기술 (${moves.length})</summary>
         <ul>${moves.map((m) => {
           const meta = [
             m.usesText ? `쓰는 곳 ${m.usesText}` : '',
             formatSlots(m.slots),
             m.aimsText ? `노리는 곳 ${m.aimsText}` : '',
-            m.crowd ? `[임시] 우리 편 ${m.minParty}명+` : '',
+            m.crowd ? `우리 편 ${m.minParty}명+` : '',
           ].filter(Boolean).join(' · ');
           return `<li class="bt-foe-move ${m.usable ? '' : 'off'}"><b>${esc(m.name)}</b> <i class="bt-tier t-${m.tier}">${TIER_SHORT[m.tier]}</i> <small>${esc(meta)}</small></li>`;
         }).join('')}</ul>
@@ -1045,11 +1045,11 @@ export function mountBattle(root: HTMLElement, opts: ViewOptions): BattleHandle 
     const labelFoe = pickedResultSlot !== null ? b.pack[pickedResultSlot]?.foe.name : r?.foeName ?? b.pack[b.target].foe.name;
     el.className = `bt-intent bt-result ${r ? '' : 'empty'}`;
     if (!r) {
-      el.innerHTML = `<small>${esc(labelFoe)} · [임시] 결과</small><span>[임시] 아직 움직이지 않았다</span>`;
+      el.innerHTML = `<small>${esc(labelFoe)} · 결과</small><span>아직 움직이지 않았다</span>`;
       return;
     }
     const lines = formatFoeResultLines(r);
-    el.innerHTML = `<small>${esc(r.foeName)} · [임시] 방금 한 행동</small><b>${esc(r.moveName)} <i class="bt-tier t-${r.tier}">${TIER_SHORT[r.tier]}</i></b>${lines
+    el.innerHTML = `<small>${esc(r.foeName)} · 방금 한 행동</small><b>${esc(r.moveName)} <i class="bt-tier t-${r.tier}">${TIER_SHORT[r.tier]}</i></b>${lines
       .map((line) => `<span class="bt-res-line">${esc(line)}</span>`)
       .join('')}`;
   }

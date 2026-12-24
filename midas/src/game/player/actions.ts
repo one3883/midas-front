@@ -36,10 +36,11 @@ import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/aware
 import { addBond } from '../units/relations';
 import { npcAt } from '../units/occupancy';
 import { skipJail } from '../village/federation';
-import { recordHouseholdHelp, recordPlayerBond } from '../village/lifeStories';
+import { recordHouseholdHelp, recordPlayerBond, refuseByPlayer, rememberPleaTurnedAway } from '../village/lifeStories';
 import { PLAYER_ID } from '../units/thoughts';
 import { addChronicle, findRecentChronicle, hungerCause, pendingTheftLoss } from '../village/chronicle';
 import { setCallback } from '../village/callbacks';
+import { askNews, canAskNews, pleaLine } from '../village/askNews';
 import { canComfortToday, comfort, comfortWays } from '../village/comfort';
 import { layerState, playBetrayScene, revealNextLayer } from '../village/innerLayers';
 import { canPointKeepsake, pointKeepsake } from '../village/quirks';
@@ -60,7 +61,8 @@ import { rumorTruthOptions } from '../village/rumorTruth';
 import { PLAYER_BARN_COST, animalNearP, careAnimalByPlayer, harvestAnimalByPlayer, playerBarnState } from '../village/livestock';
 import { homeOrderDaysLeft, homeWork, matsText, openHomeWorks, orderHomeWork, workBlocker } from '../village/homeWorks';
 import { artisanOfMood, intactLimbsOf, matPartPrice, moodBlockedDoor, moodBuilding, rescueHalfTwisted, submitMoodMaterials, takeMatPartFromNpc } from '../village/artisanMood';
-import { rumor, rumorOf } from '../village/rumor';
+import { notePlayerHeard, rumor, rumorOf } from '../village/rumor';
+import { pleaScene, pleaToPlayer } from '../village/plea';
 import { activeSecrets, coverSecretWithAid, eavesdropInnRumors, extortSecret, inspectSecretAtHouse, reportSecretToCaptain, secretForHouse, secretHouseLabel, secretResolutionHook } from '../village/secrets';
 import { openRoadVisitorMenu, stepNightWitness, stepRoadsideWorldEffects } from '../village/roadside';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../village/npcStores';
@@ -378,7 +380,7 @@ function openUpgradeMenu(n: Npc) {
   const quit = { label: '그만둔다', fn: () => {} };
   if (P.toolUpgrade) {
     const ready = upgradeReady(P);
-    choose(ready ? '[임시] 맡긴 연장이 다 되었다.' : '[임시] 맡긴 연장을 아직 벼리는 중이다.', [{
+    choose(ready ? '맡긴 연장이 다 되었다.' : '맡긴 연장은 아직 벼리는 중이다.', [{
       label: ready ? `맡긴 ${ITEM_NAMES[P.toolUpgrade.tool]}를 받는다` : `맡긴 ${ITEM_NAMES[P.toolUpgrade.tool]}는 내일 아침부터 받는다`,
       disabled: !ready,
       fn: () => {
@@ -410,9 +412,9 @@ function openUpgradeMenu(n: Npc) {
   // 곡괭이를 올리면 무엇을 더 캘 수 있는지
   const pickNext = countItem(P.inv, 'pickaxe') > 0 ? nextTier(toolTier(P, 'pickaxe')) : null;
   const mined = pickNext === null ? [] : newlyMined(toolTier(P, 'pickaxe'), pickNext);
-  const minedLine = mined.length ? ` [임시] ${TOOL_TIERS[pickNext!].name} 곡괭이로는 ${mined.join('·')}도 캔다.` : '';
+  const minedLine = mined.length ? ` ${TOOL_TIERS[pickNext!].name} 곡괭이로는 ${mined.join('·')}도 캔다.` : '';
   choose(
-    rows.length ? `“어느 걸 벼려 줄까? 주괴 ${UPGRADE_INGOTS}개에 수수료는 따로야. 한 단계씩만 올린다.”${minedLine}` : '[임시] 지금 가진 연장 가운데 더 벼릴 것이 없다.',
+    rows.length ? `“어느 걸 벼려 줄까? 주괴 ${UPGRADE_INGOTS}개에 수수료는 따로야. 한 단계씩만 올린다.”${minedLine}` : '지금 가진 연장은 더 벼릴 것이 없다.',
     [...rows, quit],
     n,
   );
@@ -422,7 +424,7 @@ function openUpgradeMenu(n: Npc) {
 function openCoalMenu(n: Npc) {
   const stock = n.home.goods?.oreCoal ?? 0;
   choose(
-    `[임시] 대장간에 남은 석탄: ${stock}개`,
+    `대장간에 남은 석탄: ${stock}개`,
     [
       ...[1, 5].map((k) => ({
         label: `석탄 ${k}개를 산다 (${COAL_PRICE * k}닢)`,
@@ -911,7 +913,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     choose(
       withShortageLine(
         doing
-          ? `“[임시] ${doing.name} 공사 중이다. ${homeOrderDaysLeft()}일 남았다.”`
+          ? `“${doing.name} 일이라면 아직 짓는 중이네. ${homeOrderDaysLeft()}일 더 기다리게.”`
           : barn === 'done'
           ? '“판자가 필요하면 말해. 깎아 둔 게 있어.”' // talkLine은 난수를 써서, 전에 없던 자리에서 부르지 않는다
           : `“네 집 옆 빈터 말이지? 축사 하나 세워 줄 수 있어. ${PLAYER_BARN_COST}닢, 열흘이면 돼. 가축은 그다음에 장터에서 들여.”`,
@@ -994,8 +996,8 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
       // 대장장이: 어느 지역에서 무슨 광석이 나는지 알려 준다. 캐 온 광석은 사 준다 (player/gathering.ts)
       ...(n.job === '대장장이'
         ? [{
-            label: '[임시] 광맥 얘기를 듣는다',
-            fn: () => say(n, '“성 밖 바위마다 나는 게 달라. 바이킹 쪽은 철, 요정 호수 쪽은 주석, 서쪽 구릉은 구리, 동쪽 숲은 석탄이지.” [임시] 석탄과 주석은 구리 곡괭이부터 캘 수 있고, 돌 광맥은 네 곳 어디에나 있다고 한다.'),
+            label: '광맥 얘기를 듣는다',
+            fn: () => say(n, '“성 밖 바위마다 나는 게 달라. 바이킹 쪽은 철, 요정 호수 쪽은 주석, 서쪽 구릉은 구리, 동쪽 숲은 석탄이지. 석탄하고 주석은 구리 곡괭이쯤 돼야 캐져. 그냥 돌이야 네 곳 어디에나 있고.”'),
           }]
         : []),
       // 재봉사: 외곽에서 뜯어 온 섬유 식물을 실감으로 사 준다 (player/gathering.ts)
@@ -1082,17 +1084,15 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
   openNormalTalk(n, reportOpts);
 }
 
-/** 가게나 직업 대화가 먼저 열리는 식구에게도 집안 도움을 건넬 수 있다. */
-function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
+/** 어려운 집에 지금 건넬 수 있는 도움. given은 실제로 건넨 뒤, back은 물건 고르기를 그만뒀을 때 부른다 */
+function householdHelpOptions(n: Npc, given = () => {}, back = () => {}): ChoiceOption[] {
   const h = n.home;
-  if (h === P.home || h.visitor || n.outsider || n.fugitive || n.key === 'sleep' || n.glow || pMonster()) return false;
-
   const houseIdx = B.indexOf(h);
   const loss = pendingTheftLoss(h);
   const needsWarmth = canSponsorWarmth(h);
   const opts: ChoiceOption[] = [];
   if (h.hunger > 0 && canGiftToday(n) && giftableItems().some(isFoodItem)) {
-    opts.push({ label: '먹을 것을 건넨다', fn: () => openGiftMenu(n, true) });
+    opts.push({ label: '먹을 것을 건넨다', fn: () => openGiftMenu(n, true, given, back) });
   }
   if (needsWarmth) {
     opts.push({
@@ -1111,6 +1111,7 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(`${J(n.name, '네', '네')} 겨울 보온석 값 ${G.stonePrice}닢을 대신 치러 주었다.`);
         rumorOf('playerPaidStone', { player: P.name, who: n.name }, '', aid.id);
+        given();
       },
     });
   }
@@ -1135,9 +1136,61 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
         recordHouseholdHelp(h, PLAYER_ID, aid.id);
         log(loss ? memory : `${J(n.name, '이', '가')} 한참 말이 없다가 고개를 숙인다. 이제 장터에서 곡식을 살 수 있을 것이다.`);
         rumorOf('playerGaveMoney', { player: P.name, who: n.name }, '', aid.id);
+        given();
       },
     });
   }
+  return opts;
+}
+
+/**
+ * 청하러 온 이웃에게 그 자리에서 답한다 (village/plea.ts, village/npcCare.ts).
+ * 건넬 것이 있으면 "준다/거절한다", 정말 없으면 "형편이 안 된다"만 고른다. 거절만 서운함으로 남는다.
+ */
+function openPlea(n: Npc) {
+  const day = dayOf();
+  const need = pleaToPlayer(n, day);
+  if (!need) return;
+  const told = pleaLine(n, need, day);
+  if (told.chronicle && !told.chronicle.playerHeard) notePlayerHeard(told, n);
+  const done = () => { n.pleaDay = day; };
+  const give = householdHelpOptions(n, done, () => openPlea(n)).filter((o) => !o.disabled);
+  n.met = true;
+  choose(`“${told.text}”`, [
+    ...give,
+    give.length ? {
+      label: '거절한다',
+      fn: () => {
+        done();
+        addBond(n, -4);
+        refuseByPlayer(n);
+        log(`${J(n.name, '이', '가')} 도움을 청했지만 돌려보냈다.`);
+        say(n, '“…알았어. 괜한 말을 꺼냈네.”');
+      },
+    } : {
+      label: '내 형편도 어렵다고 말한다',
+      fn: () => {
+        done();
+        rememberPleaTurnedAway(n, `도움을 청한 ${n.name}에게 건넬 것이 없었다.`);
+        log(`${J(n.name, '이', '가')} 도움을 청했지만 건넬 것이 없었다.`);
+        say(n, '“너도 그렇구나. 마음 쓰지 마.”');
+      },
+    },
+  ], n);
+}
+pleaScene.open = openPlea;
+
+/** 가게나 직업 대화가 먼저 열리는 식구에게도 집안 도움을 건넬 수 있다. */
+function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
+  const h = n.home;
+  if (h === P.home || h.visitor || n.outsider || n.fugitive || n.key === 'sleep' || n.glow || pMonster()) return false;
+  if (pleaToPlayer(n, dayOf())) {
+    openPlea(n);
+    return true;
+  }
+  const loss = pendingTheftLoss(h);
+  const needsWarmth = canSponsorWarmth(h);
+  const opts = householdHelpOptions(n);
   if (!opts.length) return false;
 
   const why = [];
@@ -1269,6 +1322,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...donorOpts,
     ...innRumorOpts,
     ...secretOpts,
+    ...(canAskNews(n) && !pMonster() ? [{ label: '요즘 별일 없는지 묻는다', fn: () => choose(`“${askNews(n)}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
     { label: '길을 묻는다', fn: () => askWay(n) },
     ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
     ...(() => {
@@ -1370,7 +1424,7 @@ function tellDelivery(p: Npc, d: Delivery) {
 }
 
 /** 가진 물건 가운데 하나를 골라 선물한다 (규칙: village/gifts.ts). foodOnly = 굶는 집 도움 메뉴에서 열었다 */
-function openGiftMenu(n: Npc, foodOnly = false) {
+function openGiftMenu(n: Npc, foodOnly = false, given = () => {}, back = () => {}) {
   const known = P.knownTastes?.[n.id];
   const mark = (id: string) =>
     known?.loved === id ? ' · 아주 좋아함' : known?.liked.includes(id) ? ' · 좋아함' : known?.disliked.includes(id) ? ' · 싫어함' : '';
@@ -1383,12 +1437,13 @@ function openGiftMenu(n: Npc, foodOnly = false) {
         fn: () => {
           const line = giveGift(n, id);
           if (line) {
+            given();
             choose(`“${line}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n);
             if (isFlowerItem(id) || seasonOf(dayOf()) === '겨울') onCh6MindFlower();
           }
         },
       })),
-      { label: '그만둔다', fn: () => {} },
+      { label: '그만둔다', fn: back },
     ],
     n,
   );
@@ -1548,7 +1603,7 @@ export function attackCommand() {
 /** 목수의 "집을 손본다" 목록 (village/homeWorks.ts HOME_WORKS). 다 끝난 공사는 빼고, 맡길 수 없는 공사는 까닭을 붙여 누를 수 없게 둔다 */
 function openHomeWorkMenu(n: Npc) {
   choose(
-    '“[임시] 어디를 손볼까?”',
+    '“어디를 손볼까?”',
     [
       ...openHomeWorks().map((w) => {
         const why = workBlocker(w);
