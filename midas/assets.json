@@ -942,6 +942,16 @@
       "out": "world/farm_coop.png",
       "note": "Minifantasy Farm 작은 닭장"
     },
+    "windmill": {
+      "src": "_midas_map/windmill.png",
+      "out": "world/windmill.png",
+      "note": "생성기가 Towns2 풍차집 여덟 장에 그림자를 합쳐 구운 방앗간 시트 (render/windmill.ts)"
+    },
+    "windmillSpeed": {
+      "src": "Minifantasy_Towns2_v1.5/Minifantasy_Towns2_Assets/Structures/Wooden Plank Windmill/Outdoor/Minifantasy_TownsIIWindmillSpeedLines.png",
+      "out": "world/windmill_speed.png",
+      "note": "바람 센 날 풍차 날개 둘레의 흰 바람 줄"
+    },
     "bigTrees": {
       "src": "_midas_map/big_trees.png",
       "out": "world/big_trees.png",

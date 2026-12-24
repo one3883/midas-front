@@ -1631,7 +1631,42 @@ putB(MCB('기둥의 집', 4, 'MC_L'), 104, 75);
 putB(MCB('경비 초소', 3, 'SHERIFF'), 117, 76);
 putB(MCB('의원', 2, 'MC_L'), 104, 86);
 putB(MCB('무상 학교', 13, 'SCHOOL'), 117, 86);
-putB(MCB('방앗간', 12, 'MC_R'), 104, 96);
+// 방앗간: Towns2 나무 널 풍차집(88×104px 여덟 장). 지도에는 날개를 뺀 몸통만 굽고(벽·종이 지도용), 날개가 도는 여덟 장은
+// 그림자까지 합쳐 windmill.png로 따로 구워 게임이 몸통 위에 그린다(render/windmill.ts). 네모 11×12칸은 날개가 도는 자리까지라 나무·소품이 들어오지 않는다.
+// 그림 속 문짝이 5번째 칸·11번째 줄에 꼭 맞는다. 날개 끝이 의원 앞길(94줄)을 가리지 않게 문을 106줄에 둔다
+const MILL = (() => {
+  const dir = 'Minifantasy_Towns2_v1.5/Minifantasy_Towns2_Assets/Structures/Wooden Plank Windmill/Outdoor/Minifantasy_TownsIIWindmill';
+  const F = img(dir + 'Frames.png'), BS = img(dir + 'BladesShadow.png'), GS = img(dir + 'BuildingShadow.png');
+  const fw = 88, fh = 104, n = 8;
+  const at = (im, f, x, y) => (y * im.width + f * fw + x) * 4;
+  const rgb = (f, x, y) => { const i = at(F, f, x, y); return F.data[i + 3] ? (F.data[i] << 16) | (F.data[i + 1] << 8) | F.data[i + 2] : -1; };
+  // 몸통 = 여덟 장에서 날개가 비킨 순간의 색. 날개 색은 몸통이 닿지 않는 바깥 열에서 모은다. 한 장이라도 비면 몸통이 아니다
+  const blade = new Set();
+  for (let f = 0; f < n; f++) for (let y = 0; y < fh; y++) for (const x of [...Array(22).keys(), ...Array.from({ length: 22 }, (_, k) => 66 + k)]) blade.add(rgb(f, x, y));
+  const body = new PNG({ width: fw, height: fh }), wall = new PNG({ width: fw, height: fh });
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const seen = new Map();
+    for (let f = 0; f < n; f++) seen.set(rgb(f, x, y), (seen.get(rgb(f, x, y)) ?? 0) + 1);
+    if (seen.has(-1)) continue;
+    const by = [...seen].sort((a, b) => b[1] - a[1]);
+    const c = (by.find(([k]) => !blade.has(k)) ?? by[0])[0], i = (y * fw + x) * 4;
+    body.data.set([c >> 16, (c >> 8) & 255, c & 255, 255], i);
+    if (y < fh - 4 * T) wall.data[i + 3] = 255; // 아래 세 줄만 막고 그 위 탑은 지붕처럼 뒤로 지나간다
+  }
+  const sheet = new PNG({ width: fw * n, height: fh });
+  for (let f = 0; f < n; f++) {
+    over(sheet, GS, f * fw, 0, fw, fh, f * fw, 0);
+    over(sheet, F, f * fw, 0, fw, fh, f * fw, 0);
+    // 날개 그림자는 몸통에만 진다 (날개 픽셀은 건너뛴다)
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const i = (y * fw + x) * 4, s = at(BS, f, x, y), a = BS.data[s + 3] / 255;
+      if (!a || !body.data[i + 3] || rgb(f, x, y) !== ((body.data[i] << 16) | (body.data[i + 1] << 8) | body.data[i + 2])) continue;
+      for (let c = 0; c < 3; c++) sheet.data[at(sheet, f, x, y) + c] = Math.round(sheet.data[at(sheet, f, x, y) + c] * (1 - a) + BS.data[s + c] * a);
+    }
+  }
+  return { body, wall, sheet };
+})();
+putB(artBuilding('방앗간', MILL.body, { x: 0, y: 0, w: 88, h: 96 }, { tpl: 'HOME:방앗간', doorX: 5, roofLayer: MILL.wall }), 103, 95);
 const smPos = putB(MCB('대장간', 5, 'SMITHY'), 117, 97);
 // 지붕 위에 얹던 화로 그림은 뺐다 (집 위에 화로가 떠 있는 것처럼 보였다)
 artBlock('solid', ANVIL, { x: 8, y: 10, w: 16, h: 16 }, smPos.ox + 12, smPos.oy + 4, 20);
@@ -3988,6 +4023,7 @@ const BIG_SHEETS = [];
     BIG_SHEETS[si] = out;
     writeFileSync(join(ART, GEN_DIR, `big_trees${suffix}.png`), PNG.sync.write(out));
   }
+  writeFileSync(join(ART, GEN_DIR, 'windmill.png'), PNG.sync.write(MILL.sheet)); // 방앗간 날개 여덟 장
   bigTrees.forEach((t, n) => {
     const a = BIG_TREE_ART[t.art];
     objects.push({ name: `${a.kind}:${at[t.art]}:0:${n}`, type: 'bigTree', x: t.px, y: t.py, w: a.im.width, h: a.im.height });

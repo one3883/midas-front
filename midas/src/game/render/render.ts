@@ -10,7 +10,7 @@ import { hasBandage } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
@@ -21,6 +21,7 @@ import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
+import { WINDMILL, windmillFrame, windyMill } from './windmill';
 import { BIG_STUMP, BIG_STUMP_SCALE, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
 import { gatherFx } from '../player/gathering';
@@ -445,6 +446,24 @@ export function render() {
         const [sx, sy, sw, sh] = flowerRect(f.flower, withered || isDepleted(key));
         stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
         stage.image(SHEET.flowerBushes, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
+      }
+    }
+    // 방앗간 풍차 (render/windmill.ts): 지도에 구운 몸통 위에 날개가 도는 그림을 덮는다. 문 줄이 앞뒤 기준이다
+    {
+      const [mx, my] = [millH.door[0] - WINDMILL.doorX, millH.door[1] - WINDMILL.doorY];
+      if (SHEET.windmill && mx < camX + cols + 1 && mx + WINDMILL.w / 8 > camX - 1 && my < camY + rows + 1 && my + WINDMILL.h / 8 > camY - 1) {
+        const windy = windyMill(G.weather);
+        const sx = windmillFrame(now, windy) * WINDMILL.w;
+        stage.setDepth(0.1 + millH.door[1] * 0.001 + 0.00006); // 몸통 타일(층 순서 0.00005까지) 바로 위
+        for (const im of [SHEET.windmill, windy ? SHEET.windmillSpeed : null]) {
+          if (!im) continue;
+          // 다른 건물 타일처럼 칸마다 잘라 그 칸의 밤빛을 입힌다 (한 장으로 칠하면 문 앞 불빛에 날개까지 환해진다)
+          for (let y = Math.max(0, camY - 1 - my); y < Math.min(WINDMILL.h / 8, camY + rows + 1 - my); y++) {
+            for (let x = 0; x < WINDMILL.w / 8; x++) {
+              stage.image(im, (mx + x - camX) * S, (my + y - camY) * S, S, S, sx + x * 8, y * 8, 8, 8).setTint(overheadTintOf(I(mx + x, my + y)));
+            }
+          }
+        }
       }
     }
     // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 종류별 배율 그루터기(단풍 1배·고목 2배)

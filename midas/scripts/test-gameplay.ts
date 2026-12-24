@@ -73,6 +73,7 @@ import { RECIPES, STATION_REACH, canLearn, craft, craftRows, craftableCount, kno
 import { furnaceKey, furnaceOpen, furnacePicked, smeltParts } from '../src/game/ui/furnacePanel';
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
 import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
+import { WINDMILL, windmillFrame, windyMill } from '../src/game/render/windmill';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
@@ -2382,6 +2383,23 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.equal(smith.home.name, '대장간', '대장장이 일가는 대장간에 살아야 함');
   assert.ok(B.find((q) => q.name === '목수의 집')!.lordOwned, '대장장이 일가가 떠난 목수의 집은 영주 소유 빈집이어야 함');
 }
+// 방앗간 풍차: 날개 그림이 지도에 구운 몸통과 겹치고, 탑 뒤로 지나가며, 날개가 의원 앞길을 덮지 않는다
+{
+  const mill = B.find((q) => q.name === '방앗간')!;
+  const [dx, dy] = mill.door;
+  const x0 = dx - WINDMILL.doorX, y0 = dy - WINDMILL.doorY;
+  for (let y = 0; y < WINDMILL.h / 8; y++) for (let x = 0; x < WINDMILL.w / 8; x++) {
+    if (x < 3 || x > 7) assert.notEqual(structBid[I(x0 + x, y0 + y)], mill.id, '날개가 도는 바깥 칸은 벽이 아니어야 함');
+  }
+  assert.ok(pass(dx, dy + 1), '방앗간 문 앞이 열려 있어야 함');
+  assert.ok([dx - 1, dx + 1].every((x) => !pass(x, dy)), '문 양옆 앞벽은 막혀야 함');
+  assert.ok(pass(dx, dy - 5), '풍차 탑 뒤로 지나갈 수 있어야 함');
+  assert.ok(B.find((q) => q.name === '의원')!.door[1] + 1 < y0, '날개가 의원 문 앞을 덮지 않아야 함');
+  assert.deepEqual([0, 199, 200, 1600].map((t) => windmillFrame(t, false)), [0, 0, 1, 0]);
+  assert.equal(windmillFrame(200, true), 2, '바람 센 날은 두 배 빨리 돈다');
+  assert.deepEqual(['맑음', '비', '눈', '바람', '폭풍'].map(windyMill), [false, false, false, true, true]);
+}
+
 // 바이킹 회관: 에셋 실내 완성본처럼 1층 계단으로 2층에 오르고, 아치문·작은 문으로 방들이 이어진다
 {
   const hall = B.find((q) => q.name === '바이킹 회관')!;
