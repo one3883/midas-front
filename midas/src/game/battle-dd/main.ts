@@ -2,6 +2,7 @@
 //   /battle-dd.html           무작위 판
 //   /battle-dd.html?seed=7    같은 판 다시 하기
 //   /battle-dd.html?bg=plaza  배경 그림 바꾸기. 없으면 간 곳에 맞는 배경 (art/combat/bg/bg-<이름>)
+import './page.css';
 import './battle-dd.css';
 import { mountBattle } from './view';
 

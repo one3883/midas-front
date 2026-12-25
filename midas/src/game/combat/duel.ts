@@ -1,5 +1,8 @@
 // 대치 전투로 넘기기: 마을에서 싸움이 나면 지도 위 칸 전투 대신 다키스트 던전식 대치 화면(battle/)을 연다.
 //
+// 화면은 둘이다 (2026-12-25 사용자 결정): 평소 싸움은 대열 전투(battle-dd/, 세계와 잇는 곳은 combat/rowDuel.ts)로,
+// 숲의 왕과 대본 싸움(DuelScript)은 옛 대치 전투(battle/)로 연다. 무엇을 넘길지와 끝난 뒤의 뒷정리는 둘이 함께 쓴다.
+//
 // 넘기는 싸움: 숲의 왕(늘 혼자), 그리고 곰·도적·지팡이 도적·독사·큰사슴·들개·일반 뒤틀린 자·마을 사람(경비 포함).
 // 같은 편이 더 붙어도 모두 넘길 수 있는 종류면 넷까지 적 무리로 맞은편 1~4번 칸에 선다(다키스트 던전식).
 // 단 짐승(Foe)과 마을 사람(Npc)이 섞인 판은 지금처럼 지도 전투다.
@@ -70,6 +73,7 @@ import { canHarden, canShootBow } from './attacks';
 import { ITEM_RELIC, LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type BattleRelic, type LimbKey, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shotsLeft } from './limbArms';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
+import { applyRow, heroFell, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
 
 /** 대본 대치 옵션 (프롤로그 새 1장 골목 싸움 등). 생략하면 일반 대치 전투와 완전히 같다 */
 export interface DuelScript {
@@ -95,6 +99,8 @@ export interface DuelScript {
 
 /** 지금 열린 대치 전투 (없으면 null) */
 let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; more?: Npc[]; beast?: Foe | null; handle: BattleHandle; clock0: number; start: DuelStart; settleGratitude?: () => void; script?: DuelScript } | null = null;
+/** 지금 열린 대열 전투 (없으면 null) */
+let ROW: { foe: Unit; pack: Unit[]; mates: Npc[]; row: RowDuel; handle: { destroy: () => void }; settleGratitude?: () => void } | null = null;
 /** 대치 전투 직전 튜토리얼 대화창이 열려 화면 진입을 기다리는 중 */
 let duelPending = false;
 
@@ -151,13 +157,13 @@ function mapFoeArt(foe: Foe): { idle: string; attack?: string; pixel?: boolean }
   const a = foeSprite(foe);
   return a ? sheetFoeArt(a.idle, a.attack) : undefined;
 }
-/** 테스트용: 대치 화면 대신 쓸 것 (null이면 게임 화면) */
+/** 테스트용: 대치 화면 대신 쓸 것 (null이면 게임 화면). 바꿔 끼운 동안은 평소 싸움도 옛 대치 전투로 연다 */
 export function setDuelView(v: DuelView | null) {
   view = v ?? domView;
 }
 
 /** 대치 전투 화면이 떠 있다 (세계 시계·입력이 멈춘다) */
-export const duelOpen = () => !!DUEL;
+export const duelOpen = () => !!DUEL || !!ROW;
 
 const isTenseUnit = (u: Unit): boolean => (
   isFoeUnit(u)
@@ -167,8 +173,9 @@ const isTenseUnit = (u: Unit): boolean => (
 
 /** 대치 화면이 열려 있는 동안 판을 시작한 상대를 기준으로 곡을 고른다. */
 export function duelTension(): boolean | null {
-  if (!DUEL) return null;
-  const enemies = [DUEL.foe, ...DUEL.pack];
+  const open = DUEL ?? ROW;
+  if (!open) return null;
+  const enemies = [open.foe, ...open.pack];
   return enemies.length >= TENSE_ENEMY_COUNT || enemies.some(isTenseUnit);
 }
 
@@ -356,9 +363,9 @@ const mateLoadout = (n: Npc) => {
   return isClaraFriend(n) ? { ...l, fighter: 'classmate' } : l;
 };
 /** 제 대치 그림이 따로 있는 동료 */
-const ownCast = (n: Npc) => (isClara(n) ? 'clara' : isClaraFriend(n) ? 'classmate' : undefined);
+export const ownCast = (n: Npc) => (isClara(n) ? 'clara' : isClaraFriend(n) ? 'classmate' : undefined);
 
-const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M', n.id)?.id;
+export const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M', n.id)?.id;
 
 /** 세계 몸 → 대치 전투 부위 (머리·몸통·팔 두 배, 두 다리 합침). friendArm이면 오른팔은 성한 팔로 */
 function toBattleBody(body: Body, friendArm = false): NonNullable<BattleOptions['body']> {
@@ -591,7 +598,7 @@ const weatherOf = (): 'clear' | 'rain' | 'snow' => (G.weather === '눈' ? 'snow'
 
 /** 대치 전투를 연다 (combat.ts startCombat 또는 대본 장면이 부른다) */
 export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void, script?: DuelScript, beast: Foe | null = null, more: Npc[] = []) {
-  if (DUEL || duelPending) return;
+  if (duelOpen() || duelPending) return;
   dropCarriedCorpse(true);
   const foes = [foe, ...pack];
   for (const f of foes) {
@@ -631,6 +638,13 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
     if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
     else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
     const mates = ally ? more.slice(0, 2) : [];
+    if (!script && id !== 'forestKing' && view === domView) {
+      const crew = ally ? [ally, ...mates] : [];
+      const row = makeRowDuel(foe, pack, crew, ally ? null : beast);
+      ROW = { foe, pack, mates: crew, row, handle: { destroy() {} }, settleGratitude };
+      ROW.handle = showRow(row, finishRow);
+      return;
+    }
     const { battle, start, heroine, allyCast, moreCasts, foeCast, packCasts } = duelOptions(foe, ally, pack, script, ally ? null : beast, mates);
     const clock0 = battle.clock!;
     DUEL = { foe, pack, ally, more: mates, beast: ally ? null : beast, handle: { destroy() {} }, clock0, start, settleGratitude, script };
@@ -663,27 +677,39 @@ export function finishDuel(b: Battle) {
   applyDuel(b, foe, start, ally, pack, beast, more ?? []);
   onCh6DuelFinished(b);
   settleGratitude?.();
+  // 5장(숨어 지내는 동안) 자기 집 깨어남 시 곁에 있던 살아 있는 반 친구 동료 이름을 넘긴다
+  afterDuel(b.over, Math.round(Math.max(0, b.clock - clock0) / 2), b.foe.name, [ally, ...(more ?? [])].filter((n): n is Npc => !!n), [foe, ...pack], foeEnds(b));
+}
+
+/** 끝난 대열 전투를 세계로 돌려준다. 한 라운드가 2분이다 */
+function finishRow() {
+  if (!ROW) return;
+  const { foe, mates, row, handle, settleGratitude } = ROW;
+  ROW = null;
+  handle.destroy();
+  applyRow(row);
+  settleGratitude?.();
+  afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, row.battle.round, isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
+}
+
+/** 두 전투 화면이 함께 쓰는 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다 */
+function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[]) {
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
-  const mins = Math.max(0, b.clock - clock0);
-  for (let i = 0; i < Math.round(mins / 2); i++) combatClock();
+  for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;
-  if (b.over === 'lose') {
+  if (over === 'lose') {
     playSfx('hurt');
-    // 5장(숨어 지내는 동안) 자기 집 깨어남 시 곁에 있던 살아 있는 반 친구 동료 이름을 넘긴다
-    const mates = [ally, ...(more ?? [])].filter((n): n is Npc => !!n);
     const rescuer = mates.find((n) => G.students.includes(n) && G.npcs.includes(n) && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
-    wakeInClinic(b.foe.name, rescuer?.name);
+    wakeInClinic(foeName, rescuer?.name);
     render();
     return;
   }
   render();
   armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (지도 전투와 같다)
-  if (b.over === 'twist') {
+  if (over === 'twist') {
     twistPlayer();
     return;
   }
-  const ends = foeEnds(b);
-  const foes = [foe, ...pack];
   // 힘 조절·이슬·비누·고무줄로 쓰러뜨린 도적·마을 사람: 지도 전투의 생포와 같은 처분 창. 무리면 한 창에 함께
   const captured = ends.flatMap((e, i) => {
     const f = foes[i];
@@ -709,12 +735,12 @@ export function finishDuel(b: Battle) {
 }
 
 /** 판이 끝났을 때 적 하나의 결과 */
-interface FoeEnd {
+export interface FoeEnd {
   /** 쓰러짐·물러남이면 그 결과, 판이 끝날 때 서 있었으면 판의 결과(달아남·쓰러짐·뒤틀림) */
   over: Outcome | null;
   profile: FoeProfile;
   king: KingState;
-  peace?: Battle['peace'];
+  peace?: { kind: NonNullable<Battle['peace']>['kind']; cost?: number; text: string };
   gearEnd?: Battle['gearEnd'];
   text?: string;
   /** 세계에서 입은 상처 × 판의 몸통 */
@@ -781,7 +807,7 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
   if (P.arm && b.arm) P.arm.hunger = b.arm.hunger;
   // 쓴 물건
   const ends = foeEnds(b);
-  for (const e of ends) if (e.peace?.kind === 'silver') G.money -= e.peace.cost;
+  for (const e of ends) if (e.peace?.kind === 'silver') G.money -= e.peace.cost ?? 0;
   for (const p of b.pack) for (const id of p.parley?.spentFoods ?? []) removeItem(P.inv, id, 1);
   if (b.scare && isFoeUnit(foe) && b.scare.attempts > (foe.scares ?? 0)) foe.scares = b.scare.attempts;
   for (let used = start.food - h.food; used > 0; used--) {
@@ -814,7 +840,6 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
   // 결과: 적마다 (무리면 1번 칸부터 차례로). 쓰러뜨린 적의 전리품은 지도 전투처럼 한 번에 거둔다
   const foes = [foe, ...pack];
   const kills: Foe[] = [];
-  let fled = false;
   ends.forEach((e, i) => {
     const f = foes[i];
     if (!f) return;
@@ -827,7 +852,6 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
         }),
       ];
       applyPerson(e, f, (w) => (w === 'ally' ? ally : w === 'ally2' ? more[0] ?? null : w === 'ally3' ? more[1] ?? null : null), survivors);
-      if (e.over === 'fled') fled = true;
       return;
     }
     if (e.over === 'subdued' && e.gearEnd) {
@@ -840,13 +864,16 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
       }
       log(`${J(f.name, '이', '가')} ${e.gearEnd === 'dew' ? '이슬을 맞고 잠든다' : e.gearEnd === 'soap' ? '힘이 빠져 주저앉는다' : '고무줄에 묶여 움직임을 멈춘다'}.`);
     } else if (e.profile.id === 'forestKing') applyForestKing(b, f);
-    else {
-      if (applyOther(e, f, foes.length > 1)) kills.push(f);
-      if (e.over === 'fled') fled = true;
-    }
+    else if (applyOther(e, f, foes.length > 1)) kills.push(f);
   });
+  tallyFoes(foes, ends, kills, b.foe.name, b.over === 'lose');
+}
+
+/** 적마다의 결과를 적은 뒤: 연대기, 한 번에 거두는 전리품, 달아난 자리 */
+export function tallyFoes(foes: Unit[], ends: FoeEnd[], kills: Foe[], foeName: string, lost: boolean) {
+  const foe = foes[0];
   // 인생 연대기: 진 싸움, 숲의 왕과 뒤틀린 자를 쓰러뜨린 싸움은 늘, 다른 짐승·도적은 처음 한 번만
-  if (b.over === 'lose') addLifeMoment({ kind: 'fight', text: `${b.foe.name}에게 쓰러졌다.` });
+  if (lost) addLifeMoment({ kind: 'fight', text: `${foeName}에게 쓰러졌다.` });
   ends.forEach((e, i) => {
     const f = foes[i];
     if (e.over !== 'win' || !f || !isFoeUnit(f)) return;
@@ -859,9 +886,9 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
     if (foes.length === 1) log(`${J(isFoeUnit(foe) ? foe.name : who(foe), '이', '가')} 쓰러졌다.${loot.length ? ` 얻은 것: ${loot.join(', ')}.` : ''}`);
     else if (loot.length) log(`얻은 것: ${loot.join(', ')}.`);
   }
-  if (fled) {
+  if (!lost && ends.some((e, i) => e.over === 'fled' && e.profile.id !== 'forestKing' && foes[i])) {
     stepAway(foe);
-    log(`${b.foe.name}에게서 달아났다. 더 쫓아오지 않는다.`);
+    log(`${foeName}에게서 달아났다. 더 쫓아오지 않는다.`);
   }
 }
 
@@ -878,15 +905,19 @@ const capturedNpcFighter = (npc: Npc) => ({ isFoe: false, ref: npc, name: who(np
 function applyPerson(e: FoeEnd, n: Npc, mateNpc: (w: string) => Npc | null, survivors: Npc[]) {
   const dead = e.over === 'win';
   const lost = writeBackBody(e.king.parts, n.body, !dead);
+  for (const partName of lost) log(`${who(n)}의 ${J(partName, '이', '가')} 떨어져 나갔다.`);
+  const killer = e.king.killer;
+  personFate(e, n, killer === 'bleed' ? null : (killer && killer !== 'hero' && mateNpc(killer)) || 'hero', survivors);
+}
+
+/** 마을 사람 한 명이 죽었거나, 사로잡혔거나, 물러난 결과. 몸은 부르는 쪽이 먼저 적는다. killer: 쓰러뜨린 사람 (피를 흘리다 죽었으면 null) */
+export function personFate(e: FoeEnd, n: Npc, killer: Npc | 'hero' | null, survivors: Npc[]) {
   const name = who(n);
-  for (const partName of lost) log(`${name}의 ${J(partName, '이', '가')} 떨어져 나갔다.`);
-  if (dead) {
-    const killer = e.king.killer;
-    const killerNpc = killer && killer !== 'bleed' && killer !== 'hero' ? mateNpc(killer) : null;
-    const src = killer === 'bleed'
+  if (e.over === 'win') {
+    const src = !killer
       ? null
-      : killerNpc
-        ? ({ isFoe: false, isP: false, ref: killerNpc, name: who(killerNpc), dead: false, fled: false } as unknown as Fighter)
+      : killer !== 'hero'
+        ? ({ isFoe: false, isP: false, ref: killer, name: who(killer), dead: false, fled: false } as unknown as Fighter)
         : ({ isFoe: false, isP: true, ref: P, name: pname(), dead: false, fled: false } as unknown as Fighter);
     personDied(capturedNpcFighter(n), src, survivors, true);
     P.stress = Math.min(200, (P.stress || 0) + 25);
@@ -917,7 +948,7 @@ function applyPerson(e: FoeEnd, n: Npc, mateNpc: (w: string) => Npc | null, surv
  * 곰·도적·짐승·뒤틀린 자 하나의 결과. 쓰러뜨렸으면 true (전리품은 applyDuel이 한 번에 거둔다).
  * 무리(many)에서 쓰러진 적은 저마다 한 줄씩 남긴다. 달아난 자리와 그 문장은 applyDuel이 한 번만 남긴다
  */
-function applyOther(e: FoeEnd, foe: Foe, many: boolean): boolean {
+export function applyOther(e: FoeEnd, foe: Foe, many: boolean): boolean {
   const p = e.profile;
   if (p.id === 'twisted' && (e.over === 'calm' || e.over === 'fled' || e.over === 'lose' || e.over === 'twist')) {
     const torso = e.king.parts.torso;

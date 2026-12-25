@@ -1,6 +1,41 @@
 # 인수인계 · 등잔주 농사와 프롤로그
 
-## 다음 세션이 먼저 읽을 요약 · 2026-12-25 (대열 전투 시험판 · 원작 직업·단계와 강화·장신구·적 전부)
+## 다음 세션이 먼저 읽을 요약 · 2026-12-25 (마을의 평소 싸움을 대열 전투로)
+
+- **지금 상태**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 이 작업은 작업 브랜치에 커밋했다. `main`에는 올리지 않아 배포본은 아직 옛 전투다. 저장 구조는 그대로다.
+- **무엇** (사용자 요청 "이거 게임에 적용하자"): 도적·짐승·물속 짐승·뒤틀린 자·마을 사람과 싸우면 대열 전투가 열린다. 숲의 왕과 프롤로그 대본 싸움은 옛 대치 전투 그대로다.
+- **사용자 결정 셋**: 항복·먹이·생포는 '말 걸기' 단추로 남긴다. 싸움으로 팔다리를 잃지 않고 다치기만 한다. 평소 싸움부터 바꾼다.
+- **어디**: 새 `combat/rowDuel.ts`(세계 ↔ 판), `combat/duel.ts`(갈래와 함께 쓰는 뒷정리 `afterDuel`·`tallyFoes`·`personFate`), `battle-dd/engine.ts`(말 걸기·힘 조절·죽지 않고 빠지기), `battle-dd/view.ts`(`world` 한 판 열기). 짝·규칙·빠진 것은 `docs/combat.md` 10장.
+- **테스트 주의**: `setDuelView`로 화면을 바꿔 끼우면 옛 대치 전투로 열린다(기존 테스트가 옛 규칙을 본다). 새 화면은 `setRowView`로 끼운다.
+- **확인**: 타입·린트·테스트 넷(`test-row-duel` 새로 더함)·빌드 통과. 브라우저 1024×768과 844×390(말 걸기 단추)에서 봤다. 도적 둘(돈 건네기 → 마을로 돌아옴), 경비병과 곰, 뒤틀린 자까지 확인했다. 시뮬 1일 재현(412·413) 일치, 가을 20일(412) 인구 70 → 83·죽음 0·굶주림 3으로 지난 기록과 같다. 시뮬에는 주인공의 싸움이 없어 새 전투의 난이도는 `test-row-duel`의 승률로 본다.
+- **아직 불확실한 것**: 혼자 큰사슴 63%·상어 48%가 알맞은지는 해 봐야 안다. 전투가 1~5라운드로 짧다. 동료는 문턱에서 못 버티면 정말 죽는다.
+- **다음 세션이 할 일** (사용자가 정함, 2026-12-25): **옛 대치 전투로 남은 숲의 왕과 프롤로그 대본 싸움을 대열 전투로 옮긴다.** 그 뒤에 `[임시]` 문장을 채운다(`docs/text-todo.md`).
+
+### 다음 작업: 숲의 왕과 대본 싸움을 대열 전투로
+
+갈라지는 곳은 `combat/duel.ts startDuel`의 `if (!script && id !== 'forestKing' && view === domView)` 한 줄이다. 수치와 규칙은 원작 그대로 두고 임의로 고치지 않는다.
+
+옮길 싸움 다섯 자리:
+
+| 싸움 | 어디 | 지금 쓰는 옵션 |
+| --- | --- | --- |
+| 새 1장 골목, 사내 둘 | `prologue/ch1.ts` 246줄 | `surviveRounds: 5`, `noParley`·`noDeath`·`noTwist`·`noWriteBack`, 적 이름·그림 지정(`personFoe`·`personPack`·`foeCast`·`packCasts`), `onEnd`가 `b.usedActs`를 읽음 |
+| 4장 추격, 경비병과 아버지 | `prologue/ch4.ts scuffle` 315줄 | `noParley`·`noDeath`·`noTwist`·`noWriteBack`, `allyCast: 'clara'` |
+| 5장 첫날 도적, 혼자 | `prologue/ambush.ts` 54줄 | `unbeatable`(5라운드 뒤 반드시 짐), 공통 `SCRIPT` |
+| 5장 첫날 도적, 반 친구와 둘 | `prologue/ambush.ts together` 73줄 | 공통 `SCRIPT`, 지면 다시 하기 |
+| 숲의 왕 | `startDuel`의 `forestKing` 갈래 | 튜토리얼 `prologue/ch6.ts startDuelTutorial`, 결과 `duel.ts applyForestKing` |
+
+대열 전투에 없어서 만들 것:
+1. **대본 옵션**: `makeRowDuel`과 `battle-dd/engine.ts`에 버티기(`surviveRounds`), 이길 수 없는 판(`unbeatable`), 말 걸기·후퇴 막기, 적 이름·그림 지정, 결과를 세계에 적지 않기(`noWriteBack`). `noWriteBack`이면 `applyRow`와 `afterDuel`을 건너뛰고 `onEnd(res)`만 부른다. 결과 이름(`win`·`down`·`flee` 등)을 어떻게 옮기는지는 `duel.ts finishDuel`을 본다. 대본 싸움에서는 동료가 정말 죽으면 안 된다.
+2. **`onEnd`의 둘째 인자**는 옛 `Battle`이다. 읽는 곳은 `ch1.ts`의 `usedActs`뿐이니 "한 번이라도 행동을 골랐는지"만 넘기면 된다.
+3. **숲의 왕의 적 자료**: 어느 원작 적(두목 포함)의 수치를 빌릴지 정하고, `rowDuel.ts LOOK`에 숲의 왕 그림과 기술 이름을 잇는다. 어떤 적을 빌릴지는 사용자에게 먼저 묻는다. 정한 뒤 혼자일 때와 동료가 있을 때의 자동 승률을 `scripts/test-row-duel.ts`로 재서 알린다.
+4. **숲의 왕의 결과**: 이기면 고유 핵(`FOREST_KING_CORE`)과 `forestKingFell()`, 사로잡기·먹이·도망 결과가 `applyForestKing(b, foe)`에 있다. 옛 `Battle`에서는 `b.over`만 읽으므로 그 값만 받게 바꾸면 함께 쓴다. `applyRow`는 지금 `applyOther`만 부르니 갈래가 필요하고, 일반 전리품(`claimKills`)으로 흘러가면 안 된다. 숲의 왕의 의지 단계나 먹이 규칙(`isNamedTwisted`)도 확인한다.
+5. **튜토리얼 문장**: `startDuelTutorial`의 네 가지 요령(부위 노리기·숨 고르기·몸 바꾸기·오른팔)은 옛 전투 설명이라 대열 전투에 없는 것이 섞여 있다. 새 1장 골목 싸움의 안내도 같다. 새 문장은 `[임시]`로 넣고 `text-todo.md`에 적는다. `onCh6DuelFinished`가 옛 기술 이름으로 '배웠다'를 판정하는 것도 바꾼다.
+6. **테스트**: `test-gameplay.ts`의 대본·숲의 왕 테스트는 `setDuelView`로 옛 판을 받아 본다. 지우지 말고, 옮긴 싸움은 `setRowView`로 같은 약속(혼자서는 진다, 흔적이 없다, 지면 다시 할 수 있다 등)을 다시 확인하게 한다.
+
+권하는 순서: 대본 옵션 → 5장 도적 두 판 → 4장 추격 → 새 1장 골목 → 숲의 왕. 다 옮긴 뒤에 옛 `battle/`을 지울지는 사용자에게 묻는다. `rowDuel.ts`와 `battle-dd/`가 `battle/`의 적 정보(`foes.ts`)·그림(`castArt.ts`·`backdrops.ts`·`twistedArt.ts`)과 `ARM`을 빌려 쓰므로 폴더째 지울 수는 없다.
+
+## 지난 요약 · 2026-12-25 (대열 전투 시험판 · 원작 직업·단계와 강화·장신구·적 전부)
 
 - **지금 상태**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 싸움 규칙 맞추기까지 커밋하고 `main`에 빨리 감기로 올려 배포했다(Vercel, 주소 뒤에 `/battle-dd.html`). 지도·에셋이 안 바뀌어 `deploy:assets`는, 세계의 생사·돈에 닿지 않아 `npm run sim`은 돌리지 않았다.
 - **다음에 할 일** (순서대로):

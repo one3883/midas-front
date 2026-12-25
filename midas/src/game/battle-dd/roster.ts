@@ -158,6 +158,8 @@ export interface Profile {
   onCrit?: { buff: Buffs; turns: number };
   riposte?: { acc: number; crit: number; dmg: number };
   foe?: FoeRules;
+  /** 그림의 색을 돌리는 각도. 없으면 적 이름표의 값 */
+  tint?: number;
   skills: Skill[];
 }
 

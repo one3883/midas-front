@@ -1,0 +1,394 @@
+// 마을의 평소 싸움을 대열 전투(battle-dd/, 다키스트 던전 1 규칙)로 연다.
+//
+// 어느 싸움을 넘길지, 시작 기록과 끝난 뒤의 뒷정리(시간·의원·전리품·생포)는 combat/duel.ts가 정한다. 여기서는
+//   세계 사람·적 → 대열 전투의 직업·적 (수치는 원작 그대로, 이름과 그림만 세계 것)
+//   말 걸기 단추에 올릴 일 (rules/combatPeace.ts와 combat/pacify.ts의 규칙 그대로)
+//   끝난 판 → 세계의 몸·긴장·물건·적의 결과
+// 만 맡는다. 짝을 고른 까닭과 표는 docs/combat.md 10장.
+//
+// 몸: 세계 부위 체력을 모두 더한 비율로 들어가고, 잃은 비율만큼 여러 부위가 다쳐 나온다. 팔다리를 잃지는 않는다(2026-12-25 사용자 결정).
+// 결정성: 판은 세계 시각으로 정한 시드로만 굴린다. 세계 난수(chance·rpick)를 부르지 않는다.
+
+import { J } from '../core/korean';
+import { G } from '../core/state';
+import { hourOf } from '../core/time';
+import type { Body, Foe, Npc, PartName } from '../core/types';
+import '../battle-dd/battle-dd.css';
+import { mkUnit, newBattle, type Battle, type Offer, type Talk, type Unit as Fighter } from '../battle-dd/engine';
+import { capOf, fullTier, grown, type Tier } from '../battle-dd/growth';
+import { FOES as ROW_FOES } from '../battle-dd/monsters';
+import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
+import { mountBattle } from '../battle-dd/view';
+import { ARM } from '../battle/engine';
+import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
+import { twistedArtKey } from '../battle/twistedArt';
+import { indoor } from '../map/map';
+import { creatorAttackMul, creatorOn } from '../player/creatorMode';
+import { countItem, removeItem } from '../player/inventory';
+import { P, pname } from '../player/player';
+import { equipped } from '../player/relics';
+import { MAX_STAMINA } from '../player/stamina';
+import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
+import { armorBonus, equippedIn } from '../rules/weapons';
+import { log } from '../ui/log';
+import type { Unit } from '../units/awareness';
+import { isFoeUnit } from '../units/awareness';
+import { IRON_KNIGHT } from '../units/dialogue';
+import { npcDie, who } from '../units/people';
+import { allyFighterKey, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type FoeEnd } from './duel';
+import { duelBackdrop } from './duelBackdrop';
+import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
+
+// ───────── 세계 사람 → 직업 ─────────
+
+/** 마을 싸움꾼(duel.ts ALLY_JOB의 값) → 대열 전투 직업 */
+const JOB: Record<string, string> = {
+  lord: 'captain', blacksmith: 'smith', tailor: 'tailor', physician: 'physician', miller: 'smith', innkeeper: 'innkeeper', scout: 'scout',
+  earthWorker: 'captain', farmer: 'guard', riverWorker: 'captain', forestHunter: 'archer', hunter: 'hunter', guard: 'guard', knight: 'knight',
+  teacherKnight: 'captain', official: 'merchant', stoneKeeper: 'herbalist', merchant: 'merchant', youth: 'scout', elder: 'herbalist',
+  frostMage: 'frost', braceletMage: 'scout',
+};
+/** 싸우는 일을 하는 사람의 의지 단계. 나머지는 갓 나선 사람(0) */
+const TRAINED: Record<string, number> = { 기사: 3, 교사: 3, 경비대장: 3, 헌터: 2, '상단 호위': 2, 경비병: 1, '숲 사냥꾼': 1 };
+const levelOf = (n: Npc) => (n.name === IRON_KNIGHT ? 5 : TRAINED[n.job] ?? 0);
+/** 주인공의 무기 → 직업과 무기 등급. 묶인 친구의 팔이 움직이면 무기와 상관없이 미카의 싸움을 한다 */
+const WEAPON: Record<string, [string, number]> = {
+  staff: ['captain', 1], handAxe: ['hunter', 2], flail: ['captain', 2], longsword: ['knight', 3], spear: ['guard', 3], battleAxe: ['guard', 3], greatsword: ['smith', 3],
+};
+const levelFor = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >= rank)!;
+
+const DOLPHIN: Record<string, string> = {
+  thrust: '머리로 들이받기', far: '물살로 치기', shout: '높은 울음', gash: '이빨로 물기', break: '휘젓고 지나가기', fire: '숨 고르기', rend: '세게 물어뜯기',
+};
+const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: `[임시] ${names[s.id]}` } : s));
+const heroOf = (key: string, tier: Tier, name: string, art: string | undefined): Profile => {
+  const p = grown(HEROES.find((h) => h.key === key)!, tier);
+  return { ...p, name, art: art ?? p.art };
+};
+
+/** 칸마다 쓸 수 있는 자리로 본, 서기 좋은 칸 */
+const likes = (p: Profile) => {
+  const all = p.skills.filter((s) => s.side === 'enemy').flatMap((s) => s.launch);
+  return all.length ? all.reduce((n, r) => n + r, 0) / all.length : 2.5;
+};
+/** 그 칸에서 쓸 수 있는 기술부터 넷. 오른팔을 쓰는 사람은 모두 들고 나간다 */
+const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : [...p.skills].sort((x, y) => Number(y.launch.includes(rank)) - Number(x.launch.includes(rank))).slice(0, 4));
+
+// ───────── 세계 적 → 원작 적 ─────────
+
+/** 적마다: 수치를 빌리는 원작 적, 그림, 기술 이름 */
+const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<string, string> }>> = {
+  bandit: { base: 'brigand_cutthroat_A' },
+  wandBandit: { base: 'cultist_witch_A' },
+  bear: { base: 'ghoul_A', art: 'bear', names: { rend: '할퀴기', skull_toss: '흙더미 끼얹기', howl: '포효' } },
+  moose: { base: 'formless_melee_A', art: 'moose', names: { formless_melee_attack: '뿔로 들이받기' } },
+  dog: { base: 'rabid_dog_A', art: 'dog' },
+  fox: { base: 'rabid_dog_A', art: 'fox' },
+  snake: { base: 'spider_spitter_A', art: 'snake' },
+  sixleg: { base: 'carrion_eater_A', art: 'sixleg' },
+  shark: { base: 'fishman_crabby_A', art: 'shark', names: { the_pinch: '물어뜯기', pincer_smack: '꼬리로 후려치기' } },
+  kraken: { base: 'octotank_A', art: 'kraken', names: { octo_cestus: '다리로 후려치기', octo_guard: '다리 오므리기' } },
+  tentacle: { base: 'shambler_tentacle_A', art: 'tentacle' },
+  frogfolk: { base: 'fishman_harpoon_A', art: 'frogfolk', names: { fish_cutlass: '앞발로 후려치기', fish_harpoon: '혀로 낚아채기' } },
+};
+/** 뒤틀린 자는 갑옷 계열로 나눈다: 단단함·무름·쏘기 */
+const TWISTED = { hard: 'ghoul_A', soft: 'fungal_bloat_A', ranged: 'skeleton_arbalist_A' } as const;
+const TWISTED_NAMES = { rend: '갑옷 손으로 찢기', skull_toss: '갑옷 조각 던지기', howl: '울부짖기' };
+/** 맞서는 마을 사람: 쏘는 사람·냉기를 쓰는 사람·옛 세대, 나머지는 칼을 든다 */
+const PERSON: Record<string, string> = { forestHunter: 'brigand_fusilier', frostMage: 'cultist_witch', elder: 'madman' };
+
+const oldProfile = (u: Unit): FoeProfile | null => {
+  const id = duelFoeId(u);
+  if (!isFoeUnit(u) || !id || id === 'person') return null;
+  return id === 'twisted' ? twistedFoe(u.mat, u.twistedPart, isNamedTwisted(u)) : FOES[id];
+};
+function foeOf(u: Unit): Profile {
+  if (!isFoeUnit(u)) {
+    const level = levelOf(u);
+    const p = ROW_FOES[`${PERSON[allyFighterKey(u)] ?? 'brigand_cutthroat'}_${level >= 3 ? 'C' : level ? 'B' : 'A'}`];
+    return { ...p, name: who(u), art: npcCastId(u) ?? p.art, tint: 0 };
+  }
+  const old = oldProfile(u)!;
+  if (old.twisted) {
+    const p = ROW_FOES[TWISTED[old.twisted.family]];
+    return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, old.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
+  }
+  const look = LOOK[old.id]!;
+  const p = ROW_FOES[look.base];
+  // 산송장의 수치를 빌린 짐승은 짐승으로 친다 (장신구·기술의 상대 종류)
+  return { ...p, name: u.name, art: look.art ?? p.art, tint: look.art ? 0 : undefined, kinds: old.surrenders ? p.kinds : ['beast'], skills: renamed(p.skills, look.names ?? {}) };
+}
+
+// ───────── 몸 ─────────
+
+/** 다칠 수 있는 부위: 붙어 있고 굳지 않은 살. 묶인 친구의 팔은 세지 않는다 */
+const flesh = (body: Body, friendArm = false) => (['머리', '몸통', '왼팔', '오른팔', '왼다리', '오른다리'] as PartName[]).filter((n) => body[n].hp > 0 && !body.trans?.[n] && !(friendArm && n === '오른팔'));
+export function bodyRatio(body: Body, friendArm = false): number {
+  const parts = flesh(body, friendArm);
+  const max = parts.reduce((n, k) => n + body[k].max, 0);
+  return max ? parts.reduce((n, k) => n + body[k].hp, 0) / max : 0;
+}
+/** 잃은 비율만큼 성한 부위부터 한 점씩 다친다. 어느 부위도 1 밑으로 내려가지 않는다. 판에서 아문 것은 세계의 상처를 낫게 하지 않는다 */
+export function hurtBody(body: Body, lost: number, friendArm = false) {
+  const parts = flesh(body, friendArm);
+  for (let n = Math.round(Math.max(0, lost) * parts.reduce((s, k) => s + body[k].max, 0)); n > 0; n--) {
+    const k = parts.filter((x) => body[x].hp > 1).sort((x, y) => body[y].hp / body[y].max - body[x].hp / body[x].max)[0];
+    if (!k) return;
+    body[k].hp--;
+  }
+}
+
+// ───────── 판 ─────────
+
+interface Mate { ref: Npc | Foe; unit: Fighter; from: number }
+interface FoeSlot { ref: Unit; unit: Fighter; peace?: FoeEnd['peace']; gearEnd?: FoeEnd['gearEnd'] }
+type Relic = 'dew' | 'soap' | 'rubberBand';
+export interface RowDuel {
+  battle: Battle;
+  hero: Fighter;
+  /** 시작할 때의 체력 비율과 긴장 */
+  from: number;
+  stress: number;
+  friendArm: boolean;
+  mates: Mate[];
+  foes: FoeSlot[];
+  /** 말 걸기로 내준 것 */
+  spent: { silver: number; foods: string[]; bracelet: number; relics: Relic[]; /** 짐승마다 이번에 겁준 횟수 */ scares: Record<string, number> };
+}
+
+const lightNow = () => {
+  const h = hourOf();
+  if (h >= 6 && h < 18) return 100;
+  return countItem(P.inv, 'torch') > 0 || indoor(P.x, P.y) || (h >= 5 && h < 20) ? 75 : 40;
+};
+const relicCount = (id: Relic) => (!equipped(id) ? 0 : id === 'dew' ? G.pdew : (id === 'soap' ? P.soap : P.rubberBand) ?? 0);
+
+/** 세계에서 판을 만든다. 화면도 세계 기록도 건드리지 않는다 */
+export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null): RowDuel {
+  const friendArm = !!P.arm;
+  const armUp = !!P.arm && P.arm.hunger < ARM.stop;
+  const [job, weapon] = WEAPON[equippedIn(P, 'weapon') ?? ''] ?? ['scout', 0];
+  const armor = Math.min(4, armorBonus(P).armor);
+  const level = Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
+  const me = heroOf(armUp ? 'mika' : job, { level, weapon, armor, skill: capOf(level) }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+
+  const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: me, from: bodyRatio(P.body, friendArm) }];
+  for (const n of mates) crew.push({ ref: n, p: heroOf(JOB[allyFighterKey(n)] ?? 'scout', fullTier(levelOf(n)), who(n), ownCast(n) ?? npcCastId(n)), from: bodyRatio(n.body) });
+  if (beast) {
+    const p = heroOf('guard', fullTier(0), beast.name, 'dolphin');
+    crew.push({ ref: beast, p: { ...p, kinds: ['beast'], skills: renamed(p.skills, DOLPHIN) }, from: Math.min(1, beast.hp / beast.max) });
+  }
+  const line = crew.map((c, i) => ({ ...c, i })).sort((x, y) => likes(x.p) - likes(y.p) || x.i - y.i);
+  const stress = Math.min(99, P.stress || 0);
+  const party = line.map((c, at) => {
+    const u = mkUnit(c.p, 'hero', c.i, pickSkills(c.p, at + 1));
+    u.hp = Math.max(1, Math.round(u.max * c.from));
+    if (!c.ref) {
+      u.stress = stress;
+      // 제작자 모드: 다치지도 긴장하지도 않고, 주는 피해에 배율을 곱한다 (player/creatorMode.ts)
+      if (creatorOn()) u.buffs.push({ buff: { dmgTaken: -100, stressTaken: -100, dmg: (creatorAttackMul() - 1) * 100 }, turns: LONG, from: 'skill' });
+    }
+    return u;
+  });
+  const unitOf = (i: number) => party.find((u) => u.id === `hero${i}`)!;
+
+  let foes = [foe, ...pack].map((ref) => ({ ref, p: foeOf(ref) })).sort((x, y) => likes(x.p) - likes(y.p));
+  // 네 칸을 넘으면 큰 적도 한 칸씩 선다
+  if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
+
+  const slots: FoeSlot[] = [];
+  const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
+  const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
+    light: lightNow(),
+    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
+    talk: talkOf(slots, spent),
+  });
+  foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
+  return {
+    battle, hero: unitOf(0), from: crew[0].from, stress, friendArm, foes: slots, spent,
+    mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from })),
+  };
+}
+
+// ───────── 말 걸기 ─────────
+
+/** 굶주려 지치기까지 걸리는 라운드. 날뛸수록 배가 고파지고, 지치면 먹이를 받는다 */
+const HUNGRY_AT = 3;
+const RELIC_CHANCE = 0.85;
+
+function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
+  const slot = (t: Fighter) => slots.find((s) => s.unit.id === t.id);
+  const left = (ids: string[]) => ids.find((id) => countItem(P.inv, id) > spent.foods.filter((x) => x === id).length);
+  const cost = (u: Unit, ratio: number) => bribeSilverCost(u.tr!, ratio);
+  const food = (u: Unit) => left(duelFoeId(u) === 'twisted' || !isFoeUnit(u) || oldProfile(u)!.surrenders ? negotiateFoodsInBag() : baitInBag());
+  const relicsLeft = (id: Relic) => relicCount(id) - spent.relics.filter((x) => x === id).length;
+
+  const offers = (b: Battle, t: Fighter): Offer[] => {
+    const s = slot(t);
+    if (!s) return [];
+    const u = s.ref;
+    const ratio = t.hp / t.max;
+    const old = oldProfile(u);
+    const meal = food(u);
+    const list: Offer[] = [];
+    const talks = !old || old.surrenders;
+    if (talks) {
+      const money = G.money - spent.silver;
+      const price = cost(u, ratio);
+      list.push(
+        { id: 'surrender', name: '[임시] 항복 권하기', chance: surrenderChance(u.tr!, ratio), end: 'calm' },
+        { id: 'bond', name: '[임시] 정에 호소하기', chance: bondAppealChance(u.tr!, isFoeUnit(u) ? undefined : u.bond ?? 0), end: 'calm' },
+        { id: 'silver', name: '[임시] 돈 건네기', note: `${price}닢 (가진 돈 ${money}닢)`, chance: 1, end: 'calm', why: money < price ? `${price}닢이 모자라다` : undefined },
+        { id: 'food', name: '[임시] 먹을 것 건네기', note: meal && negotiateFoodName(meal), chance: bribeFoodChance(u.tr!, ratio), end: 'calm', why: meal ? undefined : '건넬 것이 없다' },
+      );
+    } else if (old.hungry || old.twisted) {
+      // 이름을 아는 뒤틀린 자는 바로 받아먹고, 나머지는 날뛰다 지쳐야 받는다
+      const ready = old.twisted?.named || b.round >= HUNGRY_AT;
+      list.push({ id: 'feed', name: '[임시] 먹이 주기', note: meal && negotiateFoodName(meal), chance: 1, end: 'calm', why: !meal ? '줄 먹이가 없다' : ready ? undefined : `[임시] 아직 날뛴다 (${HUNGRY_AT}라운드부터)` });
+    }
+    if (old?.scare && isFoeUnit(u)) {
+      const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, old.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', why });
+      scare('torch', '[임시] 횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
+      if (equipped('bracelet')) scare('bracelet', '[임시] 팔찌로 겁주기', (P.bracelet || 0) > spent.bracelet ? undefined : '팔찌가 없다');
+    }
+    if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '[임시] 사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued' });
+    if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '[임시] 힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', why: ratio > 0.75 ? '[임시] 아직 힘이 남아 있다' : undefined });
+    if (talks && relicsLeft('rubberBand') > 0) list.push({ id: 'rubberBand', name: '[임시] 고무줄로 묶기', chance: RELIC_CHANCE, end: 'subdued' });
+    return list;
+  };
+  const used: Talk['used'] = (t, id, ok) => {
+    const s = slot(t)!;
+    const name = isFoeUnit(s.ref) ? s.ref.name : who(s.ref);
+    const calm = (kind: NonNullable<FoeEnd['peace']>['kind'], text: string) => { if (ok) s.peace = { kind, text }; };
+    switch (id) {
+      case 'surrender': calm('surrender', `${name}: “목숨만 살려주면 물러나겠다!” 무기를 거두고 뒤로 빠진다.`); break;
+      case 'bond': calm('bond', `${name}: “우리 사이에 칼까지 겨눌 필요는 없지.” 싸움을 멈춘다.`); break;
+      case 'silver': {
+        const n = cost(s.ref, t.hp / t.max);
+        spent.silver += n;
+        calm('silver', `${n}닢을 건네자 ${J(name, '이', '가')} 고개를 끄덕이고 물러난다.`);
+        break;
+      }
+      case 'food': case 'feed': {
+        const meal = food(s.ref)!;
+        spent.foods.push(meal);
+        // 먹이로 물러난 짐승·뒤틀린 자는 applyOther가 제 문장을 남긴다
+        if (id === 'food') calm('food', `${negotiateFoodName(meal)} 한 개를 건네자 ${J(name, '이', '가')} 허기를 달래며 순순히 물러난다.`);
+        break;
+      }
+      case 'torch': case 'bracelet':
+        spent.scares[t.id] = (spent.scares[t.id] ?? 0) + 1;
+        if (id === 'bracelet') spent.bracelet++;
+        calm('scare', `${id === 'torch' ? '타오르는 횃불' : '공기포 폭음'}에 겁을 먹은 ${J(name, '이', '가')} 수풀 속으로 달아난다!`);
+        if (!ok) t.stunned = true;
+        break;
+      case 'dew': case 'soap': case 'rubberBand':
+        spent.relics.push(id);
+        if (ok) s.gearEnd = id;
+        break;
+    }
+  };
+  return { who: 'hero0', offers, used };
+}
+
+// ───────── 화면 ─────────
+
+type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
+const domView: RowView = (row, onDone) => {
+  const el = document.createElement('div');
+  el.className = 'dd-overlay';
+  document.body.appendChild(el);
+  const h = mountBattle(el, { backdrop: duelBackdrop(P.x, P.y, false) ?? null, world: { battle: row.battle, onDone } });
+  return { destroy() { h.destroy(); el.remove(); } };
+};
+let view = domView;
+/** 테스트용: 대열 전투 화면 대신 쓸 것 (null이면 게임 화면) */
+export function setRowView(v: RowView | null) { view = v ?? domView; }
+export const showRow: RowView = (row, onDone) => view(row, onDone);
+
+// ───────── 끝난 판 → 세계 ─────────
+
+/** 주인공이 쓰러졌다. 남은 동료가 이겼어도 의원에서 깨어난다 */
+export const heroFell = (row: RowDuel) => !row.battle.heroes.includes(row.hero);
+
+/** 적마다의 결과. duel.ts의 뒷정리가 읽는 모양으로 준다 */
+export function rowEnds(row: RowDuel): FoeEnd[] {
+  const b = row.battle;
+  return row.foes.map((s) => {
+    const id = s.unit.id;
+    const over = b.left[id] ?? (id in b.slain ? 'win' : b.outcome);
+    const ratio = Math.max(0, s.unit.hp) / s.unit.max;
+    return {
+      over, ratio, peace: s.peace, gearEnd: s.gearEnd,
+      profile: oldProfile(s.ref) ?? ({ id: 'person', texts: {} } as FoeProfile),
+      king: { parts: { torso: { hp: ratio, max: 1 } }, charges: isFoeUnit(s.ref) ? s.ref.charges ?? 0 : 0 } as unknown as FoeEnd['king'],
+    };
+  });
+}
+
+/** 몸·긴장·물건·동료·적의 결과를 세계에 적는다 (화면 없이 테스트에서도 부른다) */
+export function applyRow(row: RowDuel) {
+  const b = row.battle;
+  const fell = heroFell(row);
+  const foes = row.foes.map((s) => s.ref);
+  const lead = foes[0];
+  const leadName = isFoeUnit(lead) ? lead.name : who(lead);
+  if (!creatorOn()) hurtBody(P.body, row.from - (fell ? 0 : row.hero.hp / row.hero.max), row.friendArm);
+  P.stress = Math.max(0, Math.min(200, (P.stress || 0) + row.hero.stress - row.stress));
+  if (P.stress < 100) P.affl = null;
+  P.stamina = Math.max(0, P.stamina - Math.round((MAX_STAMINA * 2 * b.round) / 100));
+  if (P.arm) P.arm.hunger = Math.min(100, P.arm.hunger + ARM.perUse * (row.hero.used.wake ?? 0));
+
+  // 동료: 숨이 끊어졌으면 세계에서도 죽는다. 살았으면 다친 몸으로 일과에 돌아간다
+  const alive: Npc[] = [];
+  for (const m of row.mates) {
+    const dead = !b.heroes.includes(m.unit);
+    const part = m.unit.hp / m.unit.max;
+    if (isFoeUnit(m.ref)) {
+      const beast = m.ref;
+      if (dead) {
+        log(`${J(beast.name, '이', '가')} 쓰러진다.`);
+        G.foes = G.foes.filter((x) => x !== beast);
+        if (G.sel === beast) G.sel = null;
+      } else beast.hp = Math.max(1, Math.min(beast.hp, Math.round(beast.max * part)));
+    } else if (dead) npcDie(m.ref, `${leadName}에게 당해`, true);
+    else {
+      hurtBody(m.ref.body, m.from - part);
+      m.ref.key = null;
+      m.ref.path = [];
+      alive.push(m.ref);
+    }
+  }
+
+  // 말 걸기로 내준 것
+  G.money -= row.spent.silver;
+  for (const id of row.spent.foods) removeItem(P.inv, id, 1);
+  P.bracelet = Math.max(0, (P.bracelet || 0) - row.spent.bracelet);
+  for (const id of row.spent.relics) {
+    if (id === 'dew') G.pdew--;
+    else P[id] = Math.max(0, (P[id] ?? 0) - 1);
+  }
+
+  const ends = rowEnds(row);
+  const kills: Foe[] = [];
+  ends.forEach((e, i) => {
+    const f = foes[i];
+    if (isFoeUnit(f)) {
+      const scared = row.spent.scares[row.foes[i].unit.id];
+      if (scared) f.scares = (f.scares ?? 0) + scared;
+      if (e.over !== 'win') f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
+      if (e.over === 'subdued' && e.gearEnd === 'dew' && !e.profile.surrenders) {
+        f.sleep = 300;
+        f.provoked = true;
+        log(`${J(f.name, '이', '가')} 이슬을 맞고 잠든다.`);
+      } else if (applyOther(e, f, foes.length > 1)) kills.push(f);
+      return;
+    }
+    if (e.over !== 'win') hurtBody(f.body, bodyRatio(f.body) - e.ratio);
+    const by = b.slain[row.foes[i].unit.id];
+    const mate = row.mates.find((m) => m.unit.id === by)?.ref;
+    const others = ends.flatMap((x, j) => { const u = foes[j]; return u !== f && !isFoeUnit(u) && x.over === 'subdued' ? [u] : []; });
+    personFate(e, f, !by ? null : mate && !isFoeUnit(mate) ? mate : by === 'hero0' ? 'hero' : null, [...alive, ...others]);
+  });
+  tallyFoes(foes, ends, kills, leadName, fell);
+}

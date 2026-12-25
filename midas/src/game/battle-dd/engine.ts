@@ -13,7 +13,7 @@ import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
 import { BETRAY, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
 export type Side = 'hero' | 'foe';
-export interface Buff { buff: Buffs; turns: number; only?: string; from: 'skill' | 'mind' | 'wound' | 'miss' | 'stun' }
+export interface Buff { buff: Buffs; turns: number; only?: string; from: 'skill' | 'mind' | 'wound' | 'miss' | 'stun' | 'gentle' }
 export interface Unit {
   id: string;
   /** 지금 선 쪽. 홀린 우리 편은 잠시 'foe'가 된다 */
@@ -79,9 +79,20 @@ type EventBody =
   | { t: 'death'; id: string }
   | { t: 'change'; id: string }
   | { t: 'ask'; id: string; name: string }
+  | { t: 'leave'; id: string; end: PeaceEnd }
   | { t: 'end'; outcome: Outcome };
 export type BattleEvent = EventBody & { snap: Snap };
 export type Outcome = 'win' | 'lose' | 'fled';
+/** 죽지 않고 판에서 빠진 적: 물러났거나(calm) 사로잡혔다(subdued) */
+export type PeaceEnd = 'calm' | 'subdued';
+/** 말 걸기로 할 수 있는 일 하나. chance는 0~1, why가 있으면 지금은 못 한다 */
+export interface Offer { id: string; name: string; note?: string; chance: number; why?: string; end: PeaceEnd }
+/** 세계에서 넘어온 싸움의 말 걸기. 무엇을 내밀 수 있는지는 세계가 정하고(combat/rowDuel.ts), 판은 주사위만 굴린다 */
+export interface Talk {
+  who: string;
+  offers: (b: Battle, t: Unit) => Offer[];
+  used: (t: Unit, id: string, ok: boolean) => void;
+}
 export interface Battle {
   rng: number;
   heroes: Unit[];
@@ -117,6 +128,11 @@ export interface Battle {
   closed: boolean;
   /** 누가 맞을지 우리가 골라야 한다 */
   ask: { by: string; skill: string } | null;
+  talk: Talk | null;
+  /** 죽지 않고 빠진 적 */
+  left: Record<string, PeaceEnd>;
+  /** 죽은 적을 쓰러뜨린 사람. 피와 독으로 죽었으면 null */
+  slain: Record<string, string | null>;
 }
 
 /** 원작 shared/rules.json의 숫자. 밝기에 따라 달라지는 것은 gear.ts의 표에 있다 */
@@ -128,7 +144,7 @@ export const RULES = {
   door: { self: 8, selfAgain: 4, other: 4, otherAgain: 2, otherChance: 25, resist: 67, resistMax: 87 },
   heroDeath: { n: 12, chance: 50 }, passStress: 5, retreat: 70, retreatStep: 5, retreatStress: 20,
   virtue: 25, virtueMin: 1, virtueMax: 95, calmTo: 45, talk: 20, critFx: 20, stunGuard: 50, bark: 6, missAcc: 4,
-  surprise: 10, surpriseMax: 65,
+  surprise: 10, surpriseMax: 65, gentle: -30,
   stall: { heroes: 3, foes: 2, acts: 2, rounds: 3, call: 4, stress: 5 },
   food: 12, foodMax: 4, foodHeal: 5,
 } as const;
@@ -156,7 +172,7 @@ function weighted<T>(b: Dice, list: readonly T[], weight: (x: T) => number): T {
 }
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
-const mkUnit = (profile: Profile, side: Side, i: number, skills = profile.skills): Unit => ({
+export const mkUnit = (profile: Profile, side: Side, i: number, skills = profile.skills): Unit => ({
   id: `${side}${i}`, side, hero: side === 'hero', profile, skills, hp: profile.hp, max: profile.hp, stress: 0, door: false, dots: [], buffs: [], stunned: false,
   mark: 0, hide: 0, riposte: 0, guard: null, mind: null, awake: false, corpse: 0, used: {}, freed: false,
   short: 0, heart: false, gear: [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
@@ -259,17 +275,18 @@ function emit(b: Battle, e: EventBody) {
 }
 export const drain = (b: Battle) => b.events.splice(0);
 
-export function newBattle(seed: number, party: Unit[], foes: readonly string[], opts: { surprise?: boolean; light?: number; course?: Course } = {}): Battle {
+export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; course?: Course; talk?: Talk; /** 적마다 남은 체력 비율 */ foeHp?: number[] } = {}): Battle {
   const b: Battle = {
     rng: seed | 0, heroes: party, foes: [], round: 0, queue: [], turn: null, outcome: null,
     retreats: 0, stall: 0, rushed: false, attacks: 0, course: opts.course ?? null, uproar: false, surprised: null, light: opts.light ?? 100, events: [], hold: null,
     next: 0, seen: [], aims: [], last: '', lastHurt: '', closed: true, ask: null,
+    talk: opts.talk ?? null, left: {}, slain: {},
   };
   for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null } satisfies Partial<Unit>);
-  for (const k of foes) enlist(b, FOES[k], b.foes.length);
+  for (const k of foes) enlist(b, typeof k === 'string' ? FOES[k] : k, b.foes.length);
   // 체력을 함께 쓰는 적은 모두의 체력을 합쳐 하나로 쓴다
   for (const u of b.foes) if (u.profile.foe!.share) u.max = b.foes.filter((x) => x.profile.foe!.share === u.profile.foe!.share).reduce((n, x) => n + x.profile.hp, 0);
-  for (const u of b.foes) u.hp = u.max;
+  b.foes.forEach((u, i) => { u.hp = Math.max(1, Math.round(u.max * (opts.foeHp?.[i] ?? 1))); });
   if (b.foes.some((u) => u.profile.foe!.dark)) b.light = 0;
   settleAll(b, 1);
   if (opts.surprise !== false) {
@@ -385,6 +402,8 @@ function unlink(b: Battle) {
 /** 적 하나가 쓰러진다. clean이면 시체가 남지 않는다 */
 function fall(b: Battle, u: Unit, clean: boolean) {
   const f = u.profile.foe!;
+  if (b.talk && b.turn === b.talk.who && isGentle(unitOf(b, b.turn)!)) { leave(b, u, 'subdued'); return; }
+  b.slain[u.id] = b.turn === u.id ? null : b.turn;
   if (f.morph) {
     become(b, u, f.morph.to, f.morph.keep ? Math.max(f.morph.keep, (u.hp / u.max) * 100) : 100);
     emit(b, { t: 'change', id: u.id });
@@ -407,6 +426,15 @@ function fall(b: Battle, u: Unit, clean: boolean) {
   if (f.whenDead) b.aims = [];
   const prey = f.spite && living(b, 'foe').find((x) => x.profile.base === f.spite![0]);
   if (prey) hurt(b, prey, f.spite![1]);
+  unlink(b);
+}
+/** 힘을 조절하는 사람은 덜 다치게 하고, 쓰러뜨린 적을 죽이지 않는다 */
+export const isGentle = (u: Unit) => u.buffs.some((x) => x.from === 'gentle');
+/** 적이 죽지 않고 판에서 빠진다 */
+function leave(b: Battle, u: Unit, end: PeaceEnd) {
+  b.left[u.id] = end;
+  removeUnit(b, u);
+  emit(b, { t: 'leave', id: u.id, end });
   unlink(b);
 }
 /** 체력을 함께 쓰는 적끼리 맞춘다 */
@@ -1026,7 +1054,7 @@ export function moveTargets(b: Battle, u: Unit): Unit[] {
   return b.heroes.filter((x, i) => x !== u && i >= r - fwd && i <= r + back);
 }
 /** 규칙에 맞지 않으면 아무것도 하지 않고 false */
-export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string }): boolean {
+export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string } | { kind: 'move'; target: string } | { kind: 'pass' } | { kind: 'retreat' } | { kind: 'offer'; target: string } | { kind: 'talk'; offer: string; target: string } | { kind: 'gentle' }): boolean {
   if (a.kind === 'offer') {
     const t = b.heroes.find((x) => x.id === a.target);
     const by = b.ask && unitOf(b, b.ask.by);
@@ -1040,6 +1068,12 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
   const u = actor(b);
   if (!u) return false;
   if (a.kind === 'retreat' && !canFlee(b)) return false;
+  if (a.kind === 'gentle') {
+    if (b.talk?.who !== u.id) return false;
+    if (isGentle(u)) u.buffs = u.buffs.filter((x) => x.from !== 'gentle');
+    else u.buffs.push({ buff: { dmg: RULES.gentle }, turns: LONG, from: 'gentle' });
+    return true;
+  }
   const say = (text: string) => emit(b, { t: 'say', id: u.id, text: `[임시] ${text}` });
   if (a.kind === 'skill') {
     const s = skillsOf(u).find((x) => x.id === a.skill);
@@ -1052,6 +1086,15 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
     if (!t) return false;
     if (refuses(b, u, 'move')) say('움직이지 않겠다고 버틴다');
     else { shift(b, u, b.heroes.indexOf(t) - b.heroes.indexOf(u)); say('자리를 옮긴다'); }
+  } else if (a.kind === 'talk') {
+    const t = living(b, 'foe').find((x) => x.id === a.target);
+    const o = t && b.talk?.who === u.id ? b.talk.offers(b, t).find((x) => x.id === a.offer) : undefined;
+    if (!t || !o || o.why) return false;
+    say(o.name);
+    const ok = pct(b, o.chance * 100);
+    b.talk!.used(t, o.id, ok);
+    if (ok) leave(b, t, o.end);
+    else emit(b, { t: 'say', id: t.id, text: '[임시] 통하지 않는다' });
   } else if (a.kind === 'pass') {
     say('차례를 넘긴다');
     addStress(b, [{ u, n: RULES.passStress }]);
