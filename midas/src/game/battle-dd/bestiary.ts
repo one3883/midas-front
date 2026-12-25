@@ -1,6 +1,6 @@
 // 적마다 우리 이름과 그림, 기술 이름. 수치는 monsterRows.ts(원작 자료에서 만든 것)에 있다.
 // 한 줄: 자료 이름|화면 이름|그림|기술=이름, …   그림 뒤 ~숫자는 같은 그림을 나눠 쓰는 적을 가려 보려고 색을 돌린 각도.
-// 그림이 모자라 대부분 빌려 쓴다. 화면 낱말은 모두 [임시]로 읽힌다 (monsters.ts).
+// 그림이 모자라 대부분 빌려 쓴다.
 export const BEASTS = `
 brigand_cutthroat|도적|hunter-m-03|double_slice=몰아 베기,uppercut_slice=걷어차기,bandit_stabby=쑤시기,bandit_stabby_weak=달려들기
 brigand_fusilier|활잡이 도적|scout-m-02|blunderbuss_shot=화살 퍼붓기,rushed_shot=허둥지둥 쏘기
@@ -23,7 +23,7 @@ spider_webber|휘감는 뱀|snake|spider_web=휘감기,spider_bite=물기
 spider_spitter|독사|snake~60|spider_spit=독 뱉기,spider_bite=물기
 maggot|꿈틀이|snake~320|grave_nibble=갉아먹기
 carrion_eater|썩은 고기 먹는 짐승|sixleg|munch=씹기
-carrion_eater_big|큰 썩은 고기 먹는 짐승|sixleg~340|weaken_prey=먹이 무르게 하기,tentacle_devour=삼키기
+carrion_eater_big|썩은 고기 먹는 큰 짐승|sixleg~340|weaken_prey=먹이 무르게 하기,tentacle_devour=삼키기
 ghoul|무덤 뒤지는 거인|twisted/basalt|rend=찢기,skull_toss=머리뼈 던지기,howl=울부짖기
 gargoyle|돌 짐승|twisted/basalt~200|claw_flurry=마구 할퀴기,tail_whip=꼬리로 후려치기
 collector|머리 모으는 자|physician-f-01|show_collection=모은 것 보여 주기,collect_call=머리들 불러내기,life_steal=목숨 빨기,collect_call_battle=싸우는 머리 부르기

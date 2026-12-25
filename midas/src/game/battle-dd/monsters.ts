@@ -8,7 +8,7 @@ export interface Look { name: string; art: string; tint: number; skills: Record<
 export const LOOKS = new Map<string, Look>(BEASTS.trim().split('\n').map((row) => {
   const [base, name, art, skills] = row.split('|');
   const [file, tint] = art.split('~');
-  return [base, { name: `[임시] ${name}`, art: file, tint: Number(tint ?? 0), skills: Object.fromEntries(skills.split(',').filter(Boolean).map((x) => x.split('='))) }];
+  return [base, { name, art: file, tint: Number(tint ?? 0), skills: Object.fromEntries(skills.split(',').filter(Boolean).map((x) => x.split('='))) }];
 }));
 
 function readFoe(base: string, stage: string, text: string): Profile {
@@ -18,7 +18,7 @@ function readFoe(base: string, stage: string, text: string): Profile {
   return {
     key: `${base}_${stage}`, base, name: look.name, art: look.art, size, kinds, hp, dodge, prot, spd, crit: 0, dmg: [0, 0], move: [1, 1],
     res: { stun, blight, bleed, move, debuff }, foe: { ...rules, brain: ai },
-    skills: skills.map((s) => ({ dmg: 0, crit: 0, ...s, name: `[임시] ${look.skills[s.id]}` })),
+    skills: skills.map((s) => ({ dmg: 0, crit: 0, ...s, name: look.skills[s.id] })),
   };
 }
 /** 열쇠는 `원작 이름_단계`. 단계 A·B·C는 1·3·5단계, D는 6단계, E는 끝없는 어둠에서 나오는 것 */
@@ -42,15 +42,15 @@ export type FightKind = 'hall' | 'room' | 'boss' | 'stall';
 export interface Mash { w: number; foes: string[] }
 export interface Place { id: string; name: string; backdrop: string; levels: number[] }
 export const PLACES: Place[] = [
-  { id: 'weald', name: '[임시] 숲', backdrop: 'forest', levels: [1, 3, 5] },
-  { id: 'crypts', name: '[임시] 묻힌 방들', backdrop: 'prison', levels: [1, 3, 5] },
-  { id: 'warrens', name: '[임시] 땅굴', backdrop: 'sewer', levels: [1, 3, 5] },
-  { id: 'cove', name: '[임시] 물가 굴', backdrop: 'lake', levels: [1, 3, 5] },
-  { id: 'town', name: '[임시] 불타는 마을', backdrop: 'plaza', levels: [6] },
-  { id: 'deep1', name: '[임시] 끝의 굴 첫째', backdrop: 'mine', levels: [6] },
-  { id: 'deep2', name: '[임시] 끝의 굴 둘째', backdrop: 'quarry', levels: [6] },
-  { id: 'deep3', name: '[임시] 끝의 굴 셋째', backdrop: 'moat', levels: [6] },
-  { id: 'deep4', name: '[임시] 끝의 굴 바닥', backdrop: 'plateau', levels: [6] },
+  { id: 'weald', name: '숲', backdrop: 'forest', levels: [1, 3, 5] },
+  { id: 'crypts', name: '묻힌 방들', backdrop: 'prison', levels: [1, 3, 5] },
+  { id: 'warrens', name: '땅굴', backdrop: 'sewer', levels: [1, 3, 5] },
+  { id: 'cove', name: '물가 굴', backdrop: 'lake', levels: [1, 3, 5] },
+  { id: 'town', name: '불타는 마을', backdrop: 'plaza', levels: [6] },
+  { id: 'deep1', name: '끝의 굴 1층', backdrop: 'mine', levels: [6] },
+  { id: 'deep2', name: '끝의 굴 2층', backdrop: 'quarry', levels: [6] },
+  { id: 'deep3', name: '끝의 굴 3층', backdrop: 'moat', levels: [6] },
+  { id: 'deep4', name: '끝의 굴 맨 아래', backdrop: 'plateau', levels: [6] },
 ];
 const STAGE: Record<number, string> = { 1: 'A', 3: 'B', 5: 'C', 6: 'D' };
 const TABLE = new Map<string, Mash[]>();

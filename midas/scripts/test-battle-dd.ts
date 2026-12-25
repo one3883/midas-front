@@ -37,13 +37,13 @@ function landed(heroes: string[], id: string, target: string, foes = PLAIN, turn
 }
 const FOUR = ['knight', 'guard', 'archer', 'physician'];
 
-// 자료: 직업 15개에 기술 일곱(미카는 여덟), 원작 수치 몇 개를 짚어 본다. 화면 낱말에는 [임시]가 붙는다
+// 자료: 직업 15개에 기술 일곱(미카는 여덟), 원작 수치 몇 개를 짚어 본다. 화면 낱말에 [임시]가 남아 있지 않다
 assert.equal(HEROES.length, 15);
 assert.equal(new Set(HEROES.map((h) => h.base)).size, 15);
 for (const h of HEROES) {
   assert.equal(h.skills.length, h.key === 'mika' ? 8 : 7, h.key);
   assert.equal(new Set(h.skills.map((s) => s.id)).size, h.skills.length);
-  for (const s of [h, ...h.skills]) assert.ok(s.name.startsWith('[임시]') && !s.name.includes('변환'));
+  for (const s of [h, ...h.skills]) assert.ok((/[가-힣]/.test(s.name) && !s.name.includes('[임시]')) && !s.name.includes('변환'));
 }
 const base = (b: string) => HEROES.find((h) => h.base === b)!;
 assert.deepEqual([base('leper').hp, base('leper').dmg, base('hellion').dmg, base('vestal').skills[0].heal], [35, [8, 16], [6, 12], [4, 5]]);
@@ -189,7 +189,7 @@ assert.notEqual(record(7), record(8));
   assert.equal(TRINKETS.length, 490);
   assert.equal(new Set(TRINKETS.map((t) => t.name)).size, 490);
   for (const t of TRINKETS) {
-    assert.ok(t.name.startsWith('[임시]') && t.fx.length && RANKS.some(([k]) => k === t.rank), t.id);
+    assert.ok((/[가-힣]/.test(t.name) && !t.name.includes('[임시]')) && t.fx.length && RANKS.some(([k]) => k === t.rank), t.id);
     assert.ok(!t.who || HEROES.some((h) => h.key === t.who), t.id);
     for (const f of t.fx) assert.ok(Number.isFinite(f.n) && f.n && !gearText(f).text.includes('undefined'), t.id);
   }
@@ -285,7 +285,7 @@ const KEYS = Object.keys(FOES).filter((k) => FOES[k].key === k);
     const f = p.foe!;
     assert.ok(p.hp > 0 && p.size >= 1 && p.size <= 4 && Object.values(p.res).every(Number.isFinite), k);
     const words = [p.name, ...p.skills.map((s) => s.name)];
-    assert.ok(words.every((w) => w.startsWith('[임시]') && !/undefined|변환|근원지|기둥이/.test(w)), `${k} ${words}`);
+    assert.ok(words.every((w) => (/[가-힣]/.test(w) && !w.includes('[임시]')) && !/undefined|변환|근원지|기둥이/.test(w)), `${k} ${words}`);
     assert.ok(p.skills.every((s) => !skillText(s).join().includes('undefined')), k);
     const calls = [...p.skills.flatMap((s) => s.fx), ...f.morph?.fx ?? []].flatMap((x) => x.who?.map((w) => w[0]) ?? []);
     for (const to of [...calls, f.morph?.to, f.cage?.full, f.caged?.empty, ...f.shapes?.map((x) => x[0]) ?? []]) if (to) assert.ok(FOES[to], `${k} → ${to}`);

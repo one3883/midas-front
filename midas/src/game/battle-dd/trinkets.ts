@@ -1,4 +1,4 @@
-// 대열 전투 시험판의 장신구 490개. 효과와 숫자는 다키스트 던전 1의 trinkets/ 자료 그대로이고, 이름은 우리 것이다([임시]).
+// 대열 전투 시험판의 장신구 490개. 효과와 숫자는 다키스트 던전 1의 trinkets/ 자료 그대로이고, 이름은 우리 것이다.
 // 한 줄: 원작 번호 | 이름 | 등급 | 이 사람만 (비면 누구나) | 한 편성에 들고 갈 수 있는 수(0은 마음껏) | 효과
 // 효과: 능력치±숫자@조건. 조건은 gear.ts가 읽는다.
 export const TRINKET_ROWS = `
@@ -445,7 +445,7 @@ kalmas_last_chance|비켜 가는 그림 조각|kickstarter||1|acc+8@hp<25 dodge+
 eyepatch_of_iniative|센 병마개|kickstarter||1|dmg+20@first scout-4@rank=4
 the_heart_shroud|센 부채|kickstarter||1|crit+4 dmg+13@melee dodge-6
 cthulhus_requiem|센 헝겊 인형|kickstarter||1|dmg+10@rank=4 dmg+8 crit+4@ranged bleedRes-10@vs=man trapRes-10@light<26
-wondergoths_special_blend|낡은 단단한 도장|kickstarter||1|prot+9@rank=4 stressTaken-15@rank=4 virtue-8@rank=1 blightRes-10@rank=1
+wondergoths_special_blend|낡고 단단한 도장|kickstarter||1|prot+9@rank=4 stressTaken-15@rank=4 virtue-8@rank=1 blightRes-10@rank=1
 pendant_of_the_lost_sister|날랜 북채|kickstarter||1|healDone+17@light>75 stunRes+13@light<26 spd+4 stressTaken+10@light<26 prot-6@vs=beast debuffRes-10@later
 tear_of_nhays|날랜 안경|kickstarter||1|spd+3 dodge+5 healTaken+13@door stressTaken+10 stressTaken+10@door
 nictybenmas|날카로운 가위|kickstarter||1|crit+6 moveRes-10@first
@@ -455,7 +455,7 @@ moonleafs_torture|뿌리박은 숟가락|kickstarter||1|moveRes+15@rank=1 dmg+15
 frontal_lobe_protector|약손 방울|kickstarter||1|prot+5 healDone+13@hp<25 dodge+5 diseaseRes-10@light<26 bleedRes-10@door
 nicholas_shield_of_honour|튼튼한 리본|kickstarter||1|dmg+10 crit+5@hp<25 maxHp+13@light<26 spd-4 healDone-13@light>75 stressTaken+10@foes=eldritch
 cadogans_shield|뿌리박은 동전|kickstarter||1|prot+3 virtue+6@rank=1 moveRes+8@hp>75 spd-4@rank=4
-grythepinnen|낡은 단단한 나무 인형|kickstarter||1|crit+4 prot+8@rank=1 stressTaken-13@melee acc-5@hp<25 blightRes-10@door moveRes-10@ranged
+grythepinnen|낡고 단단한 나무 인형|kickstarter||1|crit+4 prot+8@rank=1 stressTaken-13@melee acc-5@hp<25 blightRes-10@door moveRes-10@ranged
 the_voice_of_the_founder|약손 머리빗|kickstarter||1|healDone+26 diseaseRes+10 dodge-6 dmg-10 crit-4
 hysterical_visage|비켜 가는 골무|kickstarter||1|dmg+10 crit+5@melee dodge+6 stressTaken+10@light>75 virtue-8 blightRes-10@door
 kucorus_regard|잘 아무는 실패|kickstarter||1|acc+5@rank=1 dmg+10@rank=1 healTaken+13@hp<25 stressTaken+10@hp<25 stunRes-10@rank=1
@@ -476,8 +476,8 @@ morgauzes_locket|차분한 낚싯바늘|kickstarter||1|prot+6 stressTaken-13@lig
 mizirs_unfinished_bestiary|센 골무|kickstarter||1|dmg+15@vs=eldritch dmg+15@vs=unholy stressTaken+10 spd-4
 thraximundars_rage|튼튼한 실패|kickstarter||1|dmg+10 maxHp+10 crit+4 bleedRes-10@first diseaseRes-10@first healDone-13@first
 tetsuo|센 종이새|kickstarter||1|crit+2 dmg+5 acc+2 stressTaken+10@rank=4
-numinis|낡은 단단한 뼛조각|kickstarter||1|dmg+10 prot+6 maxHp+10 dmg-10@hp<25 prot-6@hp<25 crit-4@hp<25
-monorailpigs_seal|낡은 단단한 씨앗 주머니|kickstarter||1|dmg+5 prot+3 deathRes+5@door food+50@camp
+numinis|낡고 단단한 뼛조각|kickstarter||1|dmg+10 prot+6 maxHp+10 dmg-10@hp<25 prot-6@hp<25 crit-4@hp<25
+monorailpigs_seal|낡고 단단한 씨앗 주머니|kickstarter||1|dmg+5 prot+3 deathRes+5@door food+50@camp
 morris_family_crest|또렷한 촛대|kickstarter||1|acc+10@melee acc-5@light<26
 sansibas_cuppa|센 귀걸이|kickstarter||1|stressTaken-10 dmg+13@light<26 deathRes-6@first
 loincloth|센 털양말|kickstarter||1|acc+4 crit+4@light<26 dmg+10@light<26 stunRes-10@rank=1 spd-4@hp<25
@@ -490,6 +490,6 @@ bowmens_end|또렷한 방울|kickstarter||1|dmg+8 acc+5@ranged crit+4@vs=man hea
 trenche_fist|비켜 가는 나무 인형|kickstarter||1|dodge+6 dmg+10 maxHp+10 acc-5@light<26 dmg-10@light<26 deathRes-6@light<26
 edge_comb|약손 실패|kickstarter||1|healDone+17@rank=4 dodge+8@rank=4 blightRes+13@rank=4 dodge-6@rank=1 healDone-13@rank=1 blightRes-10@rank=1
 the_true_knot|병 없는 유리구슬|kickstarter||1|diseaseRes+15 deathRes-6@later
-helmet_of_the_mad_warrior|낡은 단단한 조개껍데기|kickstarter||1|prot+6 crit+4 maxHp+10 acc-5@rank=4 scout-4@rank=4 dodge-6@rank=4
+helmet_of_the_mad_warrior|낡고 단단한 조개껍데기|kickstarter||1|prot+6 crit+4 maxHp+10 acc-5@rank=4 scout-4@rank=4 dodge-6@rank=4
 t_doh_teddy_bear|차분한 편지|kickstarter||1|stressTaken-15 trapRes-10@later
 `;

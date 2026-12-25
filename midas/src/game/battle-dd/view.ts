@@ -133,7 +133,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     switch (e.t) {
       case 'surprise':
         draw(e.snap);
-        shout(e.side === 'hero' ? '[임시] 기습당했다!' : '[임시] 적을 덮쳤다!', e.side === 'hero' ? 'bad' : 'good');
+        shout(e.side === 'hero' ? '기습당했다!' : '적을 덮쳤다!', e.side === 'hero' ? 'bad' : 'good');
         return wait(1300);
       case 'round': draw(e.snap); return wait(250);
       case 'turn': draw(e.snap); return wait(e.id.startsWith('foe') ? 450 : 120);
@@ -157,12 +157,12 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         figs.get(e.id)?.classList.remove('focus');
         return;
       case 'say': float(e.id, e.text, 'say'); draw(e.snap); return wait(800);
-      case 'door': shout('[임시] 죽음의 문턱', 'bad big'); SOUND.door(); draw(e.snap); return wait(1300);
-      case 'endure': float(e.id, '[임시] 버틴다!', 'good'); SOUND.door(); draw(e.snap); return wait(800);
-      case 'death': SOUND.death(); if (e.id.startsWith('hero')) shout(b.script ? '[임시] 쓰러졌다' : '[임시] 숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
+      case 'door': shout('죽음의 문턱', 'bad big'); SOUND.door(); draw(e.snap); return wait(1300);
+      case 'endure': float(e.id, '버틴다!', 'good'); SOUND.door(); draw(e.snap); return wait(800);
+      case 'death': SOUND.death(); if (e.id.startsWith('hero')) shout(b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
       case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); SOUND.bad(); return wait(900);
       case 'ask': draw(e.snap); shout(e.name, 'bad big'); SOUND.door(); return wait(1300);
-      case 'leave': draw(e.snap); shout(e.end === 'calm' ? '[임시] 싸움을 거둔다' : '[임시] 사로잡았다', 'good'); SOUND.good(); return wait(1100);
+      case 'leave': draw(e.snap); shout(e.end === 'calm' ? '싸움을 거둔다' : '사로잡았다', 'good'); SOUND.good(); return wait(1100);
       case 'end': draw(e.snap); return wait(600);
     }
   }
@@ -190,7 +190,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       h.notes.forEach((n, i) => setTimeout(() => float(h.id, n, 'note'), 220 + i * 200));
     }
     if (!e.hostile) SOUND.heal();
-    else if (crit) { SOUND.crit(); shout('[임시] 치명타!', 'crit'); stage.classList.add('quake'); }
+    else if (crit) { SOUND.crit(); shout('치명타!', 'crit'); stage.classList.add('quake'); }
     else if (e.hits.some((h) => h.dmg)) SOUND.hit();
     else SOUND.miss();
     await wait(crit ? 950 : 700);
@@ -308,7 +308,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (opts.world) {
       const up = b.heroes.some((u) => u.id === 'hero0');
       const calm = won && !Object.keys(b.slain).length;
-      const text = !up ? (won ? '[임시] 동료들이 이겼다' : '[임시] 쓰러졌다') : calm ? '[임시] 싸움이 그쳤다' : won ? '이겼다' : '빠져나왔다';
+      const text = !up ? (won ? '동료들이 이겼다' : '쓰러졌다') : calm ? '싸움이 그쳤다' : won ? '이겼다' : '빠져나왔다';
       const own = opts.world.ending?.(b);
       const card = el('dd-end', `<div><h2>${T(own?.title ?? text)}</h2>${own ? `<p>${T(own.note)}</p>` : ''}<button>돌아가기</button></div>`);
       card.querySelector('button')!.addEventListener('click', () => { if (!closed) opts.world!.onDone(b); });

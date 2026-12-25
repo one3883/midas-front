@@ -11,8 +11,8 @@ export interface Trinket { id: string; name: string; rank: string; who: string; 
 export const SLOTS = 2;
 /** 등급: [자료 이름, 화면 이름] */
 export const RANKS: readonly (readonly [string, string])[] = [
-  ['very_common', '[임시] 아주 흔함'], ['common', '[임시] 흔함'], ['uncommon', '[임시] 드묾'], ['rare', '[임시] 귀함'], ['very_rare', '[임시] 아주 귀함'],
-  ['ancestral', '[임시] 옛 주인'], ['trophy', '[임시] 전리품'], ['special', '[임시] 별난 것'], ['kickstarter', '[임시] 기념품'],
+  ['very_common', '아주 흔함'], ['common', '흔함'], ['uncommon', '드묾'], ['rare', '귀함'], ['very_rare', '아주 귀함'],
+  ['ancestral', '옛 주인'], ['trophy', '전리품'], ['special', '별난 것'], ['kickstarter', '기념품'],
 ];
 
 function readFx(s: string): GearFx {
@@ -29,7 +29,7 @@ function readFx(s: string): GearFx {
 const RANK: Record<string, string> = { ancestral_shambler: 'ancestral', crow: 'special', madman: 'special', collector: 'special', darkest_dungeon: 'special', courtier: 'special' };
 export const TRINKETS: Trinket[] = TRINKET_ROWS.trim().split('\n').map((row) => {
   const [id, name, rank, who, limit, fx] = row.split('|');
-  return { id, name: `[임시] ${name}`, rank: RANK[rank] ?? rank, who, limit: Number(limit), fx: fx.split(' ').map(readFx) };
+  return { id, name, rank: RANK[rank] ?? rank, who, limit: Number(limit), fx: fx.split(' ').map(readFx) };
 });
 export const trinketOf = (id: string) => TRINKETS.find((t) => t.id === id);
 
@@ -39,10 +39,10 @@ export const isIdle = (f: GearFx) => IDLE.has(f.stat) || f.if?.k === 'camp' || f
 
 /** 네 사람의 장신구 [칸][자리] 가운데 who가 id를 더 끼울 수 있나. 못 하면 까닭 */
 export function gearBlock(worn: readonly (readonly string[])[], mine: readonly string[], who: string, t: Trinket): string | null {
-  if (t.who && t.who !== who) return '[임시] 다른 사람 것';
-  if (mine.includes(t.id)) return '[임시] 이미 끼웠다';
-  if (t.limit && worn.flat().filter((id) => id === t.id).length >= t.limit) return '[임시] 다른 사람이 끼고 있다';
-  if (mine.length >= SLOTS) return '[임시] 두 개까지만 끼운다';
+  if (t.who && t.who !== who) return '다른 사람 것';
+  if (mine.includes(t.id)) return '이미 끼웠다';
+  if (t.limit && worn.flat().filter((id) => id === t.id).length >= t.limit) return '다른 사람이 끼고 있다';
+  if (mine.length >= SLOTS) return '두 개까지만 끼운다';
   return null;
 }
 
@@ -57,4 +57,4 @@ const LIGHTS: Light[] = [
 ];
 export const lightOf = (light: number) => LIGHTS.find((x) => light > x.over)!;
 /** 편성 화면에서 고르는 밝기 */
-export const LIGHT_PICKS: readonly (readonly [number, string])[] = [[100, '[임시] 환함'], [60, '[임시] 흐릿함'], [40, '[임시] 어둑함'], [20, '[임시] 어두움'], [0, '[임시] 캄캄함']];
+export const LIGHT_PICKS: readonly (readonly [number, string])[] = [[100, '환함'], [60, '흐릿함'], [40, '어둑함'], [20, '어두움'], [0, '캄캄함']];

@@ -1,7 +1,6 @@
 // 대열 전투 시험판의 직업·기술 (battle-dd.html). 적은 monsters.ts에 있다.
 // 숫자는 다키스트 던전 1의 첫 단계 수치 그대로다(자란 뒤의 값은 growth.ts)(설치된 게임의 heroes/·monsters/·effects/ 자료. 2026-12-25 사용자 결정:
 // 먼저 똑같이 해 보고 재미를 본 뒤 다듬는다). 이름·그림·문장은 우리 것이다. `base`는 어느 직업의 수치인지 적은 개발용 표시로 화면에 나오지 않는다.
-// 화면 낱말은 모두 [임시]이고, 시험 화면은 그 표시만 떼고 보여 준다.
 
 export type DotKind = 'bleed' | 'blight' | 'dread';
 export type Stat =
@@ -168,11 +167,11 @@ const R = (s: string) => [...s].map(Number);
 type More = Partial<Omit<Skill, 'fx'>>;
 /** 공격: 쓰는 칸, 닿는 칸, 명중, 피해 %, 치명 % */
 const hit = (id: string, name: string, launch: string, ranks: string, acc: number, dmg: number, crit: number, fx: Fx[] = [], more: More = {}): Skill =>
-  ({ id, name: `[임시] ${name}`, launch: R(launch), side: 'enemy', ranks: R(ranks), acc, dmg, crit, fx, ...more });
+  ({ id, name, launch: R(launch), side: 'enemy', ranks: R(ranks), acc, dmg, crit, fx, ...more });
 const aid = (id: string, name: string, launch: string, heal: [number, number] | undefined, fx: Fx[] = [], more: More = {}): Skill =>
-  ({ id, name: `[임시] ${name}`, launch: R(launch), side: 'ally', ranks: [1, 2, 3, 4], acc: 0, dmg: 0, crit: 0, heal, fx, ...more });
+  ({ id, name, launch: R(launch), side: 'ally', ranks: [1, 2, 3, 4], acc: 0, dmg: 0, crit: 0, heal, fx, ...more });
 const self = (id: string, name: string, launch: string, fx: Fx[], more: More = {}): Skill =>
-  ({ id, name: `[임시] ${name}`, launch: R(launch), side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx, ...more });
+  ({ id, name, launch: R(launch), side: 'self', ranks: [], acc: 0, dmg: 0, crit: 0, fx, ...more });
 const stun = (chance = 100): Fx => ({ to: 'it', do: 'stun', chance });
 const bleed = (n: number, chance = 100): Fx => ({ to: 'it', do: 'bleed', n, turns: 3, chance });
 const blight = (n: number, turns = 3): Fx => ({ to: 'it', do: 'blight', n, turns });
@@ -194,7 +193,7 @@ const build = (dmg: number, crit = 0) => me({ dmg, ...(crit ? { crit } : {}) }, 
 
 const hero = (key: string, base: string, name: string, art: string, hp: number, dodge: number, spd: number, dmg: [number, number], crit: number,
   move: [number, number], r: Profile['res'], onCrit: Profile['onCrit'], skills: Skill[], more: Partial<Profile> = {}): Profile =>
-  ({ key, base, name: `[임시] ${name}`, art, size: 1, kinds: ['man'], hp, dodge, prot: 0, spd, crit, dmg, move, res: r, onCrit, skills, ...more });
+  ({ key, base, name, art, size: 1, kinds: ['man'], hp, dodge, prot: 0, spd, crit, dmg, move, res: r, onCrit, skills, ...more });
 
 export const HEROES: Profile[] = [
   hero('knight', 'crusader', '기사', 'knight-m-01', 33, 5, 1, [6, 12], 3, [1, 1], res(40, 30, 30, 40, 30), { buff: { prot: 15 }, turns: 2 }, [
@@ -360,18 +359,18 @@ export interface Mind {
 const WORSE: Buffs = { stunRes: -15, blightRes: -15, bleedRes: -15, debuffRes: -15, moveRes: -15 };
 const BETTER: Buffs = { stunRes: 25, blightRes: 25, bleedRes: 25, debuffRes: 25, moveRes: 25 };
 export const MINDS: Mind[] = [
-  { id: 'fear', name: '[임시] 겁에 질림', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 26, bark: 4, step: 4, skip: 4 }, step: 1, refuse: ['move'], talk: 'hmHMX' },
-  { id: 'doubt', name: '[임시] 아무도 못 믿음', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 22, bark: 3, step: 3, wild: 3, turn: 1 }, step: 1, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmHM' },
-  { id: 'selfish', name: '[임시] 저만 챙김', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: 5 }, acts: { none: 24, bark: 3, step: 3, skip: 3, wild: 3 }, talk: 'hAX' },
-  { id: 'ruin', name: '[임시] 제 몸을 해침', good: false, buff: { ...WORSE, dodge: -15 }, acts: { none: 8, bark: 1, step: 1, hurt: 1, mark: 1 }, step: -1, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmH' },
-  { id: 'spite', name: '[임시] 독설', good: false, buff: { ...WORSE, acc: -5, dmg: 20, dodge: -15 }, acts: { none: 12, bark: 4, turn: 1 }, refuse: ['move'], talk: 'HAX' },
-  { id: 'gloom', name: '[임시] 자포자기', good: false, buff: { ...WORSE, acc: -5, dodge: -5, spd: -3 }, acts: { none: 13, bark: 1, step: 2, skip: 1, wild: 1, hurt: 1, mark: 1 }, refuse: ['heal', 'buff', 'retreat'] },
-  { id: 'rave', name: '[임시] 횡설수설', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: -5, spd: 2 }, acts: { none: 38, bark: 3, step: 3, skip: 3, wild: 3, hurt: 3, mark: 3, turn: 1 }, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmHMAX' },
-  { id: 'steady', name: '[임시] 꿋꿋함', good: true, buff: { ...BETTER, prot: 15, deathRes: 8 }, acts: { none: 3, calmMe: 1 } },
-  { id: 'brave', name: '[임시] 용감함', good: true, buff: { ...BETTER, stressTaken: -33, spd: 2 }, acts: { none: 3, calmAll: 1 } },
-  { id: 'focus', name: '[임시] 또렷함', good: true, buff: { ...BETTER, acc: 10, crit: 8 }, acts: { none: 3, aidOne: 1 } },
-  { id: 'mighty', name: '[임시] 힘이 솟음', good: true, buff: { ...BETTER, dmg: 25 }, acts: { none: 3, aidAll: 1 } },
-  { id: 'lively', name: '[임시] 기운참', good: true, buff: { ...BETTER, spd: 4, dodge: 1 }, acts: { none: 3, heal: 1 } },
+  { id: 'fear', name: '겁에 질림', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 26, bark: 4, step: 4, skip: 4 }, step: 1, refuse: ['move'], talk: 'hmHMX' },
+  { id: 'doubt', name: '의심에 사로잡힘', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 22, bark: 3, step: 3, wild: 3, turn: 1 }, step: 1, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmHM' },
+  { id: 'selfish', name: '제 몸만 챙김', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: 5 }, acts: { none: 24, bark: 3, step: 3, skip: 3, wild: 3 }, talk: 'hAX' },
+  { id: 'ruin', name: '제 몸을 해침', good: false, buff: { ...WORSE, dodge: -15 }, acts: { none: 8, bark: 1, step: 1, hurt: 1, mark: 1 }, step: -1, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmH' },
+  { id: 'spite', name: '독설', good: false, buff: { ...WORSE, acc: -5, dmg: 20, dodge: -15 }, acts: { none: 12, bark: 4, turn: 1 }, refuse: ['move'], talk: 'HAX' },
+  { id: 'gloom', name: '자포자기', good: false, buff: { ...WORSE, acc: -5, dodge: -5, spd: -3 }, acts: { none: 13, bark: 1, step: 2, skip: 1, wild: 1, hurt: 1, mark: 1 }, refuse: ['heal', 'buff', 'retreat'] },
+  { id: 'rave', name: '횡설수설', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: -5, spd: 2 }, acts: { none: 38, bark: 3, step: 3, skip: 3, wild: 3, hurt: 3, mark: 3, turn: 1 }, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmHMAX' },
+  { id: 'steady', name: '꿋꿋함', good: true, buff: { ...BETTER, prot: 15, deathRes: 8 }, acts: { none: 3, calmMe: 1 } },
+  { id: 'brave', name: '겁이 없음', good: true, buff: { ...BETTER, stressTaken: -33, spd: 2 }, acts: { none: 3, calmAll: 1 } },
+  { id: 'focus', name: '또렷함', good: true, buff: { ...BETTER, acc: 10, crit: 8 }, acts: { none: 3, aidOne: 1 } },
+  { id: 'mighty', name: '힘이 솟음', good: true, buff: { ...BETTER, dmg: 25 }, acts: { none: 3, aidAll: 1 } },
+  { id: 'lively', name: '기운이 넘침', good: true, buff: { ...BETTER, spd: 4, dodge: 1 }, acts: { none: 3, heal: 1 } },
 ];
 /** 무너진 사람이 동료를 칠 때: 맞은 사람 최대 체력의 몇 %와 덧붙는 것 (원작 attack_friendly) */
 export const BETRAY: Record<string, [number, Fx?]> = {

@@ -62,7 +62,7 @@ const DOLPHIN: Record<string, string> = {
 };
 /** 아직 아무것도 들지 않은 주인공(새 1장·4장): 맨손 길잡이의 기술 넷에 이름만 바꿔 단다 */
 const BARE = { slice: '주먹질', close: '돌 던지기', aim: '숨 고르고 노리기', vein: '할퀴기' };
-const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: `[임시] ${names[s.id]}` } : s));
+const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: names[s.id] } : s));
 const heroOf = (key: string, tier: Tier, name: string, art: string | undefined): Profile => {
   const p = grown(HEROES.find((h) => h.key === key)!, tier);
   return { ...p, name, art: art ?? p.art };
@@ -265,24 +265,24 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
       const money = G.money - spent.silver;
       const price = cost(u, ratio);
       list.push(
-        { id: 'surrender', name: '[임시] 항복 권하기', chance: surrenderChance(u.tr!, ratio), end: 'calm' },
-        { id: 'bond', name: '[임시] 정에 호소하기', chance: bondAppealChance(u.tr!, isFoeUnit(u) ? undefined : u.bond ?? 0), end: 'calm' },
-        { id: 'silver', name: '[임시] 돈 건네기', note: `${price}닢 (가진 돈 ${money}닢)`, chance: 1, end: 'calm', why: money < price ? `${price}닢이 모자라다` : undefined },
-        { id: 'food', name: '[임시] 먹을 것 건네기', note: meal && negotiateFoodName(meal), chance: bribeFoodChance(u.tr!, ratio), end: 'calm', why: meal ? undefined : '건넬 것이 없다' },
+        { id: 'surrender', name: '항복 권하기', chance: surrenderChance(u.tr!, ratio), end: 'calm' },
+        { id: 'bond', name: '정에 호소하기', chance: bondAppealChance(u.tr!, isFoeUnit(u) ? undefined : u.bond ?? 0), end: 'calm' },
+        { id: 'silver', name: '돈 건네기', note: `${price}닢 (가진 돈 ${money}닢)`, chance: 1, end: 'calm', why: money < price ? `${price}닢이 모자라다` : undefined },
+        { id: 'food', name: '먹을 것 건네기', note: meal && negotiateFoodName(meal), chance: bribeFoodChance(u.tr!, ratio), end: 'calm', why: meal ? undefined : '건넬 것이 없다' },
       );
     } else if (old.hungry || old.twisted) {
       // 이름을 아는 뒤틀린 자는 바로 받아먹고, 나머지는 날뛰다 지쳐야 받는다
       const ready = old.twisted?.named || b.round >= HUNGRY_AT;
-      list.push({ id: 'feed', name: '[임시] 먹이 주기', note: meal && negotiateFoodName(meal), chance: 1, end: 'calm', why: !meal ? '줄 먹이가 없다' : ready ? undefined : `[임시] 아직 날뛴다 (${HUNGRY_AT}라운드부터)` });
+      list.push({ id: 'feed', name: '먹이 주기', note: meal && negotiateFoodName(meal), chance: 1, end: 'calm', why: !meal ? '줄 먹이가 없다' : ready ? undefined : `아직 날뛴다 (${HUNGRY_AT}라운드부터)` });
     }
     if (old?.scare && isFoeUnit(u)) {
       const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, old.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', why });
-      scare('torch', '[임시] 횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
-      if (equipped('bracelet')) scare('bracelet', '[임시] 팔찌로 겁주기', (P.bracelet || 0) > spent.bracelet ? undefined : '팔찌가 없다');
+      scare('torch', '횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
+      if (equipped('bracelet')) scare('bracelet', '팔찌로 겁주기', (P.bracelet || 0) > spent.bracelet ? undefined : '팔찌가 없다');
     }
-    if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '[임시] 사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued' });
-    if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '[임시] 힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', why: ratio > 0.75 ? '[임시] 아직 힘이 남아 있다' : undefined });
-    if (talks && relicsLeft('rubberBand') > 0) list.push({ id: 'rubberBand', name: '[임시] 고무줄로 묶기', chance: RELIC_CHANCE, end: 'subdued' });
+    if (relicsLeft('dew') > 0) list.push({ id: 'dew', name: '사흘 이슬 뿌리기', chance: RELIC_CHANCE, end: 'subdued' });
+    if (talks && relicsLeft('soap') > 0) list.push({ id: 'soap', name: '힘 씻는 비누 바르기', chance: RELIC_CHANCE, end: 'subdued', why: ratio > 0.75 ? '아직 힘이 남아 있어 바를 수 없다' : undefined });
+    if (talks && relicsLeft('rubberBand') > 0) list.push({ id: 'rubberBand', name: '고무줄로 묶기', chance: RELIC_CHANCE, end: 'subdued' });
     return list;
   };
   const used: Talk['used'] = (t, id, ok) => {

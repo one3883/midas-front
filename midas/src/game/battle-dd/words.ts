@@ -2,7 +2,7 @@
 import { isIdle, lightOf, type Cond, type GearFx } from './gear';
 import { LONG, type Buffs, type Fx, type Kind, type Skill, type Stat } from './roster';
 
-/** 시험판에서는 [임시] 표시를 떼고 보여 준다 (원본 문장에는 남아 있다) */
+/** 나중에 새로 넣는 임시 문장은 표시를 떼고 보여 준다 */
 export const T = (s: string) => s.replace(/\[임시\]\s*/g, '');
 
 /** [이름, % 붙임, 낮을수록 좋음] */
