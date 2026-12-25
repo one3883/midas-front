@@ -4,10 +4,9 @@
   touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity .9s; }
 .opening.gone { opacity: 0; pointer-events: none; }
 .opening-frame { position: absolute; inset: 0; margin: auto; width: min(100vw, 178.43dvh); aspect-ratio: 1456 / 816; overflow: hidden; transition: opacity .8s; }
-.opening-frame img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transform: scale(1); pointer-events: none;
-  transition: opacity .9s, transform 14s linear, filter 3s; }
+.opening-frame img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none;
+  transition: opacity .9s, filter 3s; }
 .opening-frame img.on { opacity: 1; }
-.opening-frame img.near { transition: opacity .9s, transform 5s cubic-bezier(.3,0,.2,1), filter 3s; }
 .opening-frame img.cold { filter: saturate(.35) brightness(.7); }
 .opening-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 45%, #e6fbff, #6fd0f5 35%, #0b2a3a 75%, #000); }
 .opening-flash.on { animation: opening-flash 1.8s ease-out; }
@@ -30,6 +29,6 @@
 .opening.closing { cursor: default; }
 .opening.closing .opening-frame, .opening.closing .opening-text, .opening.closing .opening-next, .opening.closing .opening-skip { opacity: 0; transition: opacity .8s; animation: none; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
-  .opening-frame img, .opening-frame img.near { transition: opacity .9s; }
+  .opening-frame img { transition: opacity .9s; }
   .opening-flash.on { animation: none; }
 }
