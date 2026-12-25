@@ -2,7 +2,7 @@
 
 ## 다음 세션이 먼저 읽을 요약 · 2026-12-25 (옛 대치 전투 지우기)
 
-- **지금 상태**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 아래 요약(4장 추격)과 함께 작업 브랜치에 커밋했다. `main`에는 올리지 않아 배포본에는 아직 없다. 저장 구조와 지도·에셋은 그대로다.
+- **지금 상태**: 폴더 `C:/midas-front`, 브랜치 `map-moat-walled-life`. 아래 요약(4장 추격)과 함께 커밋하고 `main`에 빨리 감기로 올려 배포했다(Vercel). 지도·에셋이 안 바뀌어 `deploy:assets`는 돌리지 않았다. 저장 구조와 지도·에셋은 그대로다.
 - **무엇** (사용자 결정 "모두 지우기"): 옛 대치 전투의 엔진·화면·시험장(`battle.html`)·자동 플레이·싸움꾼·기술 표와 그것만 보던 테스트를 지웠다. 그림 파일은 하나도 지우지 않았다.
 - **남긴 것**: `battle/`의 `foes.ts`(적 정보만 남기고 줄임), `cast.*`·`castArt.ts`, `twistedArt.ts`·`foeArt.ts`, `backdrops.ts`, `gear.ts`(의수 숫자). 대열 전투와 지도 전투가 빌려 쓴다.
 - **어디**: `combat/duel.ts`(1070 → 494줄쯤, `applyDuel`·`duelOptions`·`setDuelView` 없음), `combat/rowDuel.ts`, `DuelScript`의 필드 `bareHands`·`foeName`.
