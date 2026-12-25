@@ -106,6 +106,8 @@ export interface Brain { pick: Want[]; aim: Want[]; extra?: Want[]; cd?: Record<
 /** 적에게만 있는 것 (monsters.ts가 채운다) */
 export interface FoeRules {
   brain: Brain;
+  /** 우리 편과 같은 직업으로 싸우는 사람. 두뇌 줄 대신 기술의 효과를 보고 고른다 (engine.ts jobTurn) */
+  job?: true;
   /** 한 라운드에 움직이는 횟수 (안 적으면 1) */
   turns?: number;
   /** 시체의 체력과 회피. 없으면 시체를 남기지 않는다 */

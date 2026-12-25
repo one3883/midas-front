@@ -2,6 +2,9 @@
 import { castAttackUrl, castUrl } from '../battle/castArt';
 import { LOOKS } from './monsters';
 import type { Profile } from './roster';
+import mikaDash from '../../../art/combat/hero/hero-m-01-jetdash.png';
+import mikaSlam from '../../../art/combat/hero/hero-m-01-jetslam.png';
+import mikaShot from '../../../art/combat/hero/hero-m-01-jetshot.png';
 import heroineIdle from '../../../art/combat/heroine-idle.png';
 import heroineAttack from '../../../art/combat/heroine-attack.png';
 import claraIdle from '../../../art/combat/hero/clara-idle.png';
@@ -17,6 +20,9 @@ const WIDE = new Set(['bear', 'dog', 'dolphin', 'fox', 'frogfolk', 'moose', 'sha
 
 export const idleUrl = (p: Profile) => NAMED[p.art]?.[0] ?? ownUrl(p.art, 'idle') ?? castUrl(p.art) ?? '';
 export const attackUrl = (p: Profile) => NAMED[p.art]?.[1] ?? ownUrl(p.art, 'attack') ?? castAttackUrl(p.art) ?? idleUrl(p);
+/** 기술마다 따로 그린 공격 그림 (그림 이름 → 기술 id). 없는 기술은 attackUrl을 쓴다 */
+const SKILL_ART: Record<string, Record<string, string>> = { mika: { dash: mikaDash, smash: mikaSlam, rake: mikaShot } };
+export const skillUrls = (p: Profile): Record<string, string> => SKILL_ART[p.art] ?? {};
 /** 옆으로 긴 짐승 그림 */
 export const isBeast = (p: Profile) => WIDE.has(p.art);
 /** 왼쪽을 보고 그린 그림 (사람 그림은 오른쪽을 본다) */

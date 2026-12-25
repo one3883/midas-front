@@ -144,6 +144,8 @@ assert.notEqual(record(7), record(8));
   assert.deepEqual(skillsOf(u).map((s) => s.id), ['sleep', 'rake', 'smash', 'dash']);
   assert.deepEqual(b.heroes.slice(1).map((x) => x.stress), [8, 8, 8]);
   assert.equal(act(b, { kind: 'skill', skill: 'sleep', target: 'hero0' }), false, '한 차례에 한 번만');
+  // 화면은 이 id로 기술마다 다른 공격 그림을 고른다 (art.ts skillUrls)
+  assert.equal(use(b, 'smash', b.foes[0].id).hit.skill, 'smash');
 }
 // 시체: 그냥 죽으면 칸을 막고 치명타로 죽으면 남지 않는다
 {

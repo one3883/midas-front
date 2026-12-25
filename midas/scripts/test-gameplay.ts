@@ -15064,7 +15064,7 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(dialogOpen(), true, '첫날 밖에 나서면 도적이 막아선다');
   assert.equal(G.foes.filter((f) => f.ambusher).length, 1);
   toChoice();
-  assert.equal(frontChoiceLabels().length, 1, '피할 길은 없다');
+  assert.deepEqual(frontChoiceLabels(), ['봉을 쥐고 맞선다', '안내 보기'], '피할 길은 없다. 안내를 보고 나서도 맞서야 한다');
   dialogKey('1');
   assert.equal(rows.length, seen + 1);
   assert.equal(lastRow().mates.length, 0, '첫 판은 혼자다');

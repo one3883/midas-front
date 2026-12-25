@@ -4,7 +4,7 @@
 // 2) 혼자 하는 판은 이길 수 없다: 무엇으로 쳐도 피해 1, 체력은 1 밑으로 내려가지 않고, 달아나지도 못한다
 //    (battle-dd/engine.ts Script.unbeatable). 쓰러지거나 정해진 라운드가 지나면 진다
 // 3) 지면 컷씬(art/story/classmate-rescue.webp)과 함께 클라라의 반 친구가 끼어들고, 같은 도적과 둘이서 다시 싸운다.
-//    도적의 능력치는 그대로고 "이길 수 없는 규칙"만 빠진다. 져도 다시 일어서거나 친구에게 맡기고 넘어간다
+//    도적의 능력치(현상금 사냥꾼 3단계)는 그대로고 "이길 수 없는 규칙"만 빠진다. 져도 다시 일어서거나 친구에게 맡기고 넘어간다
 // 4) 이기면 동료 튜토리얼을 말하고, 반 친구가 클라라를 묻는 장면(classmate.ts ask)으로 이어진다
 //
 // 두 판 모두 대본 판(noWriteBack)이라 몸·물건·돈에 흔적이 남지 않는다. 배우는 싸움에서 팔을 잃지 않게 한다.
@@ -24,7 +24,8 @@ import { besidePlayer } from './classmate';
 /** 혼자 버틸 수 있는 라운드. 이만큼 지나면 도적이 끝낸다 */
 export const AMBUSH_ROUNDS = 5;
 
-const SCRIPT: DuelScript = { noParley: true, noWriteBack: true, noFlee: true };
+/** 이 도적은 현상금을 좇던 사냥꾼이다: 끌어내고 기절시켜, 왜 혼자서는 못 이기는지 몸으로 안다 */
+const SCRIPT: DuelScript = { noParley: true, noWriteBack: true, noFlee: true, foeJob: ['hunter', 3] };
 
 /** 지도에 세우는 도적. 말이 오가는 동안 서 있기만 하고, 끝나면 사라진다 */
 function placeBandit(): Foe {
@@ -49,14 +50,23 @@ export function startAmbush(friend: Npc, after: () => void) {
   say('나레이션', '문을 나서 몇 걸음 떼지 않아 사내 하나가 앞을 막아선다. 이미 칼을 뽑아 들었다.');
   say('도적', '“심판에서 금이 나왔다는 애가 너지. 팔에 달린 그것도 값을 쳐준다더라.”');
   say('도적', '“혼자군. 잘됐어.”');
-  choose('둘레에 아무도 없다. 달아날 길은 사내가 막고 있다.', [{
+  const stand = {
     label: '봉을 쥐고 맞선다',
     fn: () => startDuel(bandit, null, [], undefined, {
       ...SCRIPT,
       unbeatable: { rounds: AMBUSH_ROUNDS, text: '칼등이 관자놀이를 친다. 무릎이 꺾이고, 손에서 놓친 봉이 바닥을 구른다.' },
       onEnd: () => rescue(bandit, friend, after),
     }),
-  }], '나레이션');
+  };
+  const ask = '둘레에 아무도 없다. 달아날 길은 사내가 막고 있다.';
+  choose(ask, [stand, { label: '안내 보기', fn: () => { guide(); choose(ask, [stand], '나레이션'); } }], '나레이션');
+}
+
+/** 새 게임의 첫 싸움이라 요령을 볼 수 있게 한다 (문장은 1장 골목과 숲의 왕 요령에서 가져왔다) */
+function guide() {
+  say('나레이션', '아래 칸에서 기술을 고른 뒤, 발밑에 붉은 고리가 뜬 상대를 누르면 친다. 머리 위 숫자가 맞을 확률이다.');
+  say('나레이션', '기술마다 쓸 수 있는 칸과 닿는 칸이 정해져 있다. 곁에 동료가 있으면 [옮기기]로 서로 자리를 바꾼다.');
+  if (P.arm) say('나레이션', '[오른팔 깨우기]는 차례를 쓰지 않는다. 팔이 깨어 있는 동안 더 센 기술을 쓰지만, 곁에 선 동료가 긴장한다.');
 }
 
 function rescue(bandit: Foe, n: Npc, after: () => void) {

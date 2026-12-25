@@ -82,8 +82,6 @@ const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : 
 
 /** 적마다: 수치를 빌리는 원작 적, 그림, 기술 이름 */
 const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<string, string> }>> = {
-  bandit: { base: 'brigand_cutthroat_A' },
-  wandBandit: { base: 'cultist_witch_A' },
   bear: { base: 'ghoul_A', art: 'bear', names: { rend: '할퀴기', skull_toss: '흙더미 끼얹기', howl: '포효' } },
   moose: { base: 'formless_melee_A', art: 'moose', names: { formless_melee_attack: '뿔로 들이받기' } },
   dog: { base: 'rabid_dog_A', art: 'dog' },
@@ -96,29 +94,37 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
   forestKing: { base: 'unclean_giant_B', art: 'forest-king', names: { club_smack: '내려찍기', confusion_spores: '땅울림', poison_spores: '이끼 뿌리기' } },
   frogfolk: { base: 'fishman_harpoon_A', art: 'frogfolk', names: { fish_cutlass: '앞발로 후려치기', fish_harpoon: '혀로 낚아채기' } },
 };
+/** 지팡이 도적은 얼음 마법사의 기술을 번개로 부린다 */
+const WAND = { freeze: '상처 지져 막기', shard: '지팡이로 지지기', hail: '번개 흩뿌리기', chill: '겁주는 속삭임', rime: '번개로 찍기', grip: '번개로 굳히기', drag: '번개로 끌기' };
 /** 뒤틀린 자는 갑옷 계열로 나눈다: 단단함·무름·쏘기 */
 const TWISTED = { hard: 'ghoul_A', soft: 'fungal_bloat_A', ranged: 'skeleton_arbalist_A' } as const;
 const TWISTED_NAMES = { rend: '갑옷 손으로 찢기', skull_toss: '갑옷 조각 던지기', howl: '울부짖기' };
-/** 맞서는 마을 사람: 쏘는 사람·냉기를 쓰는 사람·옛 세대, 나머지는 칼을 든다 */
-const PERSON: Record<string, string> = { forestHunter: 'brigand_fusilier', frostMage: 'cultist_witch', elder: 'madman' };
+/** 도적 무리: 몇 번째 도적인지에 따라 직업이 갈린다. 혼자면 첫째다 [직업, 그림] */
+const BANDITS: [job: string, art: string][] = [['scout', 'hunter-m-03'], ['archer', 'scout-m-02'], ['hunter', 'hunter-m-01']];
+/** 사람인 적: 우리 편과 같은 직업·기술로 싸운다. 문턱과 긴장은 없고 체력이 0이면 쓰러진다 (engine.ts jobTurn) */
+const rival = (job: string, level: number, name: string, art?: string): Profile => ({
+  ...heroOf(job, fullTier(level), name, art), tint: 0, foe: { brain: { pick: [], aim: [] }, corpse: ROW_FOES.brigand_cutthroat_A.foe!.corpse, job: true },
+});
 
 const foeInfo = (u: Unit): FoeProfile | null => {
   const id = duelFoeId(u);
   if (!isFoeUnit(u) || !id || id === 'person') return null;
   return id === 'twisted' ? twistedFoe(u.mat, isNamedTwisted(u)) : FOES[id];
 };
-function foeOf(u: Unit, script?: DuelScript, i = 0): Profile {
+/** i는 적 가운데 몇째인지, nth는 도적 가운데 몇째인지 */
+function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
   // 대본이 사람으로 세운 적: 이름과 그림은 대본이 정하고, 수치는 갓 나선 사람(0단계)과 맞서는 도적이다
   if (script?.foeName) {
     const p = ROW_FOES.brigand_cutthroat_A;
     return { ...p, name: script.foeName, art: [script.foeCast, ...script.packCasts ?? []][i] ?? p.art, tint: 0 };
   }
-  if (!isFoeUnit(u)) {
-    const level = levelOf(u);
-    const p = ROW_FOES[`${PERSON[allyFighterKey(u)] ?? 'brigand_cutthroat'}_${level >= 3 ? 'C' : level ? 'B' : 'A'}`];
-    return { ...p, name: who(u), art: npcCastId(u) ?? p.art, tint: 0 };
-  }
+  if (!isFoeUnit(u)) return rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), npcCastId(u));
   const info = foeInfo(u)!;
+  if (info.id === 'bandit') {
+    const [job, art] = BANDITS[nth % BANDITS.length];
+    return rival(script?.foeJob?.[0] ?? job, script?.foeJob?.[1] ?? 0, u.name, art);
+  }
+  if (info.id === 'wandBandit') { const p = rival('frost', 0, u.name, 'wandMage-m-01'); return { ...p, skills: renamed(p.skills, WAND) }; }
   if (info.twisted) {
     const p = ROW_FOES[TWISTED[info.twisted.family]];
     return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
@@ -203,11 +209,21 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     }
     return u;
   });
-  const unitOf = (i: number) => party.find((u) => u.id === `hero${i}`)!;
+  // 판은 party 배열을 그대로 대열로 쓴다. 첫 차례 전에 쓰러져 대열에서 빠져도 찾을 수 있게 따로 적어 둔다
+  const all = [...party];
+  const unitOf = (i: number) => all.find((u) => u.id === `hero${i}`)!;
 
-  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: foeOf(ref, script, i) })).sort((x, y) => likes(x.p) - likes(y.p));
+  const bandits = [foe, ...pack].filter((u) => duelFoeId(u) === 'bandit');
+  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: foeOf(ref, script, i, Math.max(0, bandits.indexOf(ref as Foe))) })).sort((x, y) => likes(x.p) - likes(y.p));
   // 네 칸을 넘으면 큰 적도 한 칸씩 선다
   if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
+
+  // 직업으로 싸우는 적도 우리 편처럼 서는 칸에 맞는 기술 넷만 들고 나온다
+  let rank = 1;
+  for (const f of foes) {
+    if (f.p.foe!.job) f.p = { ...f.p, skills: pickSkills(f.p, rank) };
+    rank += f.p.size;
+  }
 
   const slots: FoeSlot[] = [];
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };

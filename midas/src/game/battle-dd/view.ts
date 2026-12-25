@@ -1,7 +1,7 @@
 // 대열 전투 시험판 화면 (DOM). 규칙은 engine.ts가 정하고 여기서는 사건을 차례로 보여 준다.
 // 사건마다 그때의 모습(snap)이 실려 있어, 연출이 끝난 만큼만 체력·칸이 바뀐다.
 import { backdropUrl } from '../battle/backdrops';
-import { attackUrl, facesLeft, idleUrl, isBeast, tintOf } from './art';
+import { attackUrl, facesLeft, idleUrl, isBeast, skillUrls, tintOf } from './art';
 import {
   act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type Battle, type BattleEvent, type Pick, type Snap, type Trip, type Unit,
@@ -53,6 +53,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     f.innerHTML = `<div class="dd-body"><img class="idle" src="${idleUrl(u.profile)}" alt=""><img class="attack" src="${attackUrl(u.profile)}" alt=""></div>
       <div class="dd-corpse"></div><div class="dd-odds"></div>
       <div class="dd-plate"><div class="dd-hp"><i></i><b></b></div><div class="dd-stress"></div><div class="dd-tags"></div></div><div class="dd-floats"></div>`;
+    // 기술 그림을 미리 읽어 둔다. 처음 쓸 때 비지 않게
+    for (const url of Object.values(skillUrls(u.profile))) new Image().src = url;
     f.addEventListener('click', () => tapUnit(u.id));
     field.append(f);
     return f;
@@ -169,6 +171,10 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   async function strike(e: Extract<BattleEvent, { t: 'strike' }>) {
     const me = figs.get(e.actor);
     const hit = e.hits.map((h) => figs.get(h.id)).filter((f) => !!f);
+    // 공격 그림이 보이기 전에 이번 기술 그림으로 갈아 둔다
+    const actor = [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === e.actor);
+    const pose = me?.querySelector<HTMLImageElement>('.attack');
+    if (actor && pose) pose.src = skillUrls(actor.profile)[e.skill ?? ''] ?? attackUrl(actor.profile);
     shout(e.name);
     await wait(260);
     stage.classList.add('cine', e.hostile ? 'fight' : 'care');

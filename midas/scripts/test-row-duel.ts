@@ -96,6 +96,38 @@ for (const [name, make] of KINDS) {
 }
 console.log(report.join('\n'));
 
+// ───────── 사람인 적은 우리 편과 같은 직업으로 싸운다 ─────────
+{
+  fresh();
+  const solo = makeRowDuel(mk('bandit'), [], [], null).foes[0].unit;
+  assert.ok(solo.profile.base === 'highwayman' && solo.max === 23 && !solo.hero && solo.skills.length === 4);
+  // 무리라고 약해지지 않는다: 직업이 갈릴 뿐 체력은 그 직업 그대로다
+  const gang = makeRowDuel(mk('bandit'), [mk('bandit'), mk('bandit'), mk('wandbandit')], [], null).foes.map((f) => [f.ref.name && f.unit.profile.base, f.unit.max]);
+  assert.deepEqual(gang.sort(), [['arbalest', 27], ['bounty_hunter', 25], ['highwayman', 23], ['occultist', 19]]);
+  // 마을 사람은 곁에서 싸울 때와 같은 직업·단계다
+  const guard = G.npcs.find((n) => n.job === '경비병' && !n.dead)!;
+  const [as, by] = [makeRowDuel(guard, [], [], null).foes[0].unit, makeRowDuel(mk('bandit'), [], [guard], null).mates[0].unit];
+  assert.ok(as.profile.key === by.profile.key && as.max === by.max && as.profile.dmg.join() === by.profile.dmg.join());
+}
+// 직업마다 적으로 세워도 판이 끝나고, 문턱도 긴장도 없이 쓰러지며, 공격만이 아니라 돕는 기술도 쓴다
+{
+  const used = new Map<string, Set<string>>();
+  for (const who of new Map(G.npcs.filter((n) => !n.dead && n.age >= 20).map((n) => [n.job, n])).values()) for (let i = 0; i < 12; i++) {
+    G.mins = 40 * 1440 + i;
+    const b = makeRowDuel(who, [mk('bandit'), mk('bandit'), mk(i % 2 ? 'wandbandit' : 'bandit')], mates, null).battle;
+    for (let k = 0; k < 3000 && !b.outcome; k++) autoAct(b);
+    assert.ok(b.outcome, `${who.job} 싸움이 끝난다`);
+    for (const e of drain(b)) {
+      assert.ok(e.snap.foes.every((u) => !u.door && !u.stress && u.hp >= 0 && u.hp <= u.max));
+      if (e.t === 'strike' && e.actor.startsWith('foe')) { const u = e.snap.foes.find((x) => x.id === e.actor); if (u && !u.corpse) used.set(u.profile.base, (used.get(u.profile.base) ?? new Set()).add(e.skill ?? '')); }
+    }
+  }
+  for (const [base, set] of used) assert.ok(set.size >= 3, `${base}가 여러 기술을 쓴다: ${[...set]}`);
+  assert.ok(used.get('bounty_hunter')!.has('prey') || used.get('bounty_hunter')!.has('chain'), '사냥감을 찍거나 끌어낸다');
+  assert.ok(used.get('occultist')!.has('freeze'), '다친 제 편을 돌본다');
+  console.log([...used].map(([k, v]) => `${k}: ${[...v].join(' ')}`).join('\n'));
+}
+
 // ───────── 세계로 돌아오기 ─────────
 const offer = (b: Battle, id: string) => b.talk!.offers(b, b.foes[0]).find((o) => o.id === id);
 const talk = (b: Battle, id: string) => act(b, { kind: 'talk', offer: id, target: b.foes[0].id });
@@ -358,8 +390,11 @@ const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero
   startAmbush(mate, () => { after++; });
   toChoice();
   const was = trace();
+  dialogKey('2'); // 안내를 보고 나서 맞선다
+  assert.ok(toChoice().includes('붉은 고리') && frontChoiceLabels().join() === '봉을 쥐고 맞선다');
   dialogKey('1');
   let s = open!;
+  assert.ok(s.row.foes[0].unit.profile.base === 'bounty_hunter' && s.row.foes[0].unit.max === 40, '현상금 사냥꾼 3단계');
   assert.ok(s.row.mates.length === 0 && !s.row.battle.talk && !canFlee(s.row.battle), '말도 도망도 통하지 않는다');
   const script = s.row.script!;
   const bandit = s.row.foes[0].ref;

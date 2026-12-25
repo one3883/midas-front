@@ -70,7 +70,7 @@ type EventBody =
   | { t: 'round' }
   | { t: 'surprise'; side: Side }
   | { t: 'turn'; id: string }
-  | { t: 'strike'; actor: string; name: string; hostile: boolean; hits: Hit[] }
+  | { t: 'strike'; actor: string; skill?: string; name: string; hostile: boolean; hits: Hit[] }
   | { t: 'dot'; id: string; dmg: number; kind: DotKind }
   | { t: 'heal'; id: string; n: number }
   | { t: 'stress'; list: { id: string; n: number }[] }
@@ -703,7 +703,7 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
   if (s.step && here(b, u)) shift(b, u, s.step);
   const held = b.hold;
   b.hold = null;
-  emit(b, { t: 'strike', actor: u.id, name: s.name, hostile: s.side === 'enemy', hits });
+  emit(b, { t: 'strike', actor: u.id, skill: s.id, name: s.name, hostile: s.side === 'enemy', hits });
   for (const e of held) emit(b, e);
   if (s.side !== 'enemy') return;
   for (const h of hits) {
@@ -1036,11 +1036,63 @@ function foeUse(b: Battle, u: Unit, s: Skill): boolean {
   return true;
 }
 function foeTurn(b: Battle, u: Unit) {
+  if (u.profile.foe!.job) { jobTurn(b, u); return; }
   const s = chooseSkill(b, u);
   if (s && foeUse(b, u, s)) return;
   const stuck = u.skills.some((x) => x.launch.length && !ranksIn(b.foes, u).some((r) => x.launch.includes(r)));
   if (stuck) shift(b, u, -1);
   emit(b, { t: 'say', id: u.id, text: stuck ? '자리를 옮긴다' : '때를 기다린다' });
+}
+
+// ── 직업으로 싸우는 적의 두뇌 ─────────────────────────────
+/** 그 공격이 상대 하나에게 얼마나 값지나: 깎을 체력 × 맞을 확률. 쓰러뜨릴 수 있으면 더 친다 */
+function worth(u: Unit, x: Unit, s: Skill): number {
+  if (x.corpse) return 0.1;
+  const [lo, hi] = damageRange(u, x, s);
+  const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && (f.do === 'bleed' || f.do === 'blight') ? (f.n ?? 0) * 2 : 0), 0);
+  const stunning = s.fx.some((f) => f.do === 'stun') && !x.stunned && stat(x, 'stunRes') < 60 ? 3.5 : 0;
+  return (hitChance(u, x, s) / 100) * (Math.min(x.hp, (lo + hi) / 2 + dot) + stunning) * (lo >= x.hp ? 1.6 : 1);
+}
+/** 다치게 하는 것 말고 그 기술이 주는 이득. 이미 걸린 것과 쓸 곳 없는 것은 세지 않는다 */
+function bonusWorth(b: Battle, u: Unit, t: Unit, s: Skill): number {
+  const mates = others(b, u);
+  let n = 0;
+  for (const f of s.fx) {
+    const to = f.to === 'it' ? t : u;
+    if (to.corpse || (f.to === 'mates' && !mates.length)) continue;
+    // 표식은 그 표식을 노리는 기술이 우리에게 있을 때만 쓸모가 있다
+    if (f.do === 'mark' && to.side !== u.side && !to.mark && [u, ...mates].some((x) => x.skills.some((k) => k.vs?.on === 'mark'))) n += 4;
+    else if (f.do === 'riposte' && !u.riposte) n += 2;
+    else if (f.do === 'hide' && !to.hide) n += 3;
+    else if (f.do === 'cure') n += Math.min(4, to.dots.reduce((all, d) => all + d.n, 0));
+    else if (f.do === 'guard' && !to.guard && to.hp < to.max * 0.6) n += 5;
+    else if (f.do === 'heal') n += Math.min(f.n ?? 0, to.max - to.hp);
+    else if (f.do === 'unstun' && mates.some((x) => x.stunned)) n += 4;
+    // 힘을 돋우는 기술은 한 번이면 된다. 적에게 거는 약화는 덤으로만 친다
+    else if (f.do === 'buff' && f.buff && (s.side === 'enemy' ? f.to === 'it' : !u.used[s.id])) n += s.side === 'enemy' ? 0.8 : Object.entries(f.buff).some(([k, v]) => (k === 'dmg' || k === 'prot' || k === 'dodge' || k === 'acc') && v > 0) ? (f.turns ?? 3) >= LONG ? 4 : 2.5 : 0;
+  }
+  if (s.heal && t.hp < t.max * 0.6) n += Math.min((s.heal[0] + s.heal[1]) / 2, t.max - t.hp) * 1.2;
+  return n;
+}
+/** 기술과 상대를 하나씩 짝지어 값을 매기고, 값진 것이 자주 나오게 고른다. 늘 최선만 두지는 않아 사람처럼 흔들린다 */
+function jobTurn(b: Battle, u: Unit) {
+  const list: { s: Skill; t: Unit; v: number }[] = [];
+  for (const s of skillsOf(u)) {
+    if (s.free || whyNot(b, u, s)) continue;
+    const pool = targetsOf(b, u, s);
+    // 문턱에 선 사람은 체력이 0이라 한 대 값으로만 친다. 일부러 거기만 노리지는 않는다
+    const value = (t: Unit) => (s.side === 'enemy' ? (t.door ? (bites(s) ? 4 * hitChance(u, t, s) / 100 : 0) : worth(u, t, s)) : 0) + bonusWorth(b, u, t, s);
+    if (s.all) list.push({ s, t: pool[0], v: pool.reduce((n, t) => n + value(t), 0) });
+    else for (const t of pool) list.push({ s, t, v: value(t) });
+  }
+  const good = list.filter((x) => x.v >= 1);
+  if (good.length) { const best = weighted(b, good, (x) => x.v ** 2); runSkill(b, u, best.s, best.t); return; }
+  // 할 만한 것이 없는 칸이면 공격할 수 있는 칸 쪽으로 간다
+  const at = ranksIn(b.foes, u)[0];
+  const spots = u.skills.filter((s) => bites(s)).flatMap((s) => s.launch).filter((r) => r <= b.foes.length);
+  const to = spots.sort((x, y) => Math.abs(x - at) - Math.abs(y - at)).find((r) => r !== at);
+  if (to) shift(b, u, Math.sign(to - at) * Math.min(u.profile.move[to < at ? 0 : 1], Math.abs(to - at)));
+  emit(b, { t: 'say', id: u.id, text: to ? '자리를 옮긴다' : '때를 기다린다' });
 }
 /** 덤 차례: 라운드가 시작하거나 끝날 때, 또는 누군가의 차례가 끝날 때 정해진 기술을 쓴다 */
 function bonus(b: Battle, at: NonNullable<Want['at']>) {
@@ -1193,14 +1245,7 @@ export function autoAct(b: Battle) {
   if (weak && heal && heal.heal![1] > 1) { go(heal, weak); return; }
   let best: { s: Skill; t: Unit; v: number } | null = null;
   for (const s of ready.filter((x) => x.side === 'enemy')) for (const t of targetsOf(b, u, s)) {
-    const value = (x: Unit) => {
-      if (x.corpse) return 0.1;
-      const [lo, hi] = damageRange(u, x, s);
-      const dot = s.fx.reduce((n, f) => n + (f.to === 'it' && (f.do === 'bleed' || f.do === 'blight') ? (f.n ?? 0) * 2 : 0), 0);
-      const stunning = s.fx.some((f) => f.do === 'stun') && !x.stunned && stat(x, 'stunRes') < 60 ? 3.5 : 0;
-      return (hitChance(u, x, s) / 100) * (Math.min(x.hp, (lo + hi) / 2 + dot) + stunning) * (lo >= x.hp ? 1.6 : 1);
-    };
-    const v = s.all ? targetsOf(b, u, s).reduce((n, x) => n + value(x), 0) : value(t);
+    const v = s.all ? targetsOf(b, u, s).reduce((n, x) => n + worth(u, x, s), 0) : worth(u, t, s);
     if (!best || v > best.v) best = { s, t, v };
   }
   if (best) { go(best.s, best.t); return; }

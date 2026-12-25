@@ -64,6 +64,8 @@ export interface DuelScript {
   /** 적을 모두 이 이름의 사람으로 세운다 */
   foeName?: string;
   foeCast?: string;
+  /** 도적의 직업과 의지 단계를 정해 둘 때 (rowDuel.ts). 없으면 평소 도적 */
+  foeJob?: [job: string, level: number];
   packCasts?: (string | undefined)[];
   /** 동료 그림을 정해 둘 때 (cast.json id 또는 'clara' 클라라·'classmate' 클라라의 반 친구 그림). 없으면 직업에 맞는 출연진 */
   allyCast?: string;
