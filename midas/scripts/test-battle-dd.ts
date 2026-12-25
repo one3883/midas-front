@@ -1,0 +1,453 @@
+// 대열 전투 시험판 규칙 테스트 (battle-dd.html). 세계와 떨어져 있어 따로 돈다.
+import assert from 'node:assert/strict';
+import {
+  act, actor, afterFight, autoAct, canEat, damageRange, defaultSkills, drain, eat, hitChance, moveTargets, newBattle, newTrip, rankOf, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
+  type Battle, type Pick, type Unit,
+} from '../src/game/battle-dd/engine';
+import { LIGHT_PICKS, RANKS, TRINKETS, gearBlock, isIdle, trinketOf } from '../src/game/battle-dd/gear';
+import { FOES, LOOKS, PLACES, leaderOf, mashesOf, planOf, soloable, type Course, type FightKind } from '../src/game/battle-dd/monsters';
+import { GROWTH, capOf, fullTier, grown, levelFor } from '../src/game/battle-dd/growth';
+import { HEROES } from '../src/game/battle-dd/roster';
+import { gearText, lightText, skillText } from '../src/game/battle-dd/words';
+
+const all = (...keys: string[]): Pick[] => keys.map((key) => ({ key, skills: HEROES.find((h) => h.key === key)!.skills.map((s) => s.id) }));
+const party = (...keys: string[]): Unit[] => newTrip(1, all(...keys)).party;
+const PLAIN = ['cutter', 'cutter', 'bowman', 'bowman'];
+/** 기습 없는 판. 첫 사람(1번 칸)의 차례로 맞춘다 */
+function fight(seed: number, heroes: string[], foes = PLAIN, turn = 'hero0'): Battle {
+  const b = newBattle(seed, party(...heroes), foes, { surprise: false });
+  for (const u of b.heroes) Object.assign(u, { hp: u.max, stress: 0, door: false, mind: null, dots: [], buffs: [], stunned: false });
+  b.foes = newBattle(seed, party(...heroes), foes, { surprise: false }).foes;
+  b.outcome = null;
+  b.turn = turn;
+  b.queue = ['foe0'];
+  drain(b);
+  return b;
+}
+const skill = (u: Unit, id: string) => u.profile.skills.find((s) => s.id === id)!;
+const use = (b: Battle, id: string, target: string) => { assert.ok(act(b, { kind: 'skill', skill: id, target }), id); const list = drain(b); return { list, hit: list.find((e) => e.t === 'strike')! }; };
+/** 맞을 때까지 시드를 바꿔 본다 */
+function landed(heroes: string[], id: string, target: string, foes = PLAIN, turn = 'hero0', ok: (r: ReturnType<typeof use>, b: Battle) => boolean = () => true) {
+  for (let s = 1; s < 500; s++) {
+    const b = fight(s, heroes, foes, turn);
+    const r = use(b, id, target);
+    if (r.hit.t === 'strike' && !r.hit.hits[0].miss && ok(r, b)) return { ...r, b };
+  }
+  throw Error(`맞은 판이 없다: ${id}`);
+}
+const FOUR = ['knight', 'guard', 'archer', 'physician'];
+
+// 자료: 직업 15개에 기술 일곱(미카는 여덟), 원작 수치 몇 개를 짚어 본다. 화면 낱말에는 [임시]가 붙는다
+assert.equal(HEROES.length, 15);
+assert.equal(new Set(HEROES.map((h) => h.base)).size, 15);
+for (const h of HEROES) {
+  assert.equal(h.skills.length, h.key === 'mika' ? 8 : 7, h.key);
+  assert.equal(new Set(h.skills.map((s) => s.id)).size, h.skills.length);
+  for (const s of [h, ...h.skills]) assert.ok(s.name.startsWith('[임시]') && !s.name.includes('변환'));
+}
+const base = (b: string) => HEROES.find((h) => h.base === b)!;
+assert.deepEqual([base('leper').hp, base('leper').dmg, base('hellion').dmg, base('vestal').skills[0].heal], [35, [8, 16], [6, 12], [4, 5]]);
+assert.deepEqual([FOES.cutter.hp, FOES.chief.hp, FOES.bowman.skills[0].range], [12, 35, [1, 3]]);
+const PLOTS = PLACES.flatMap((p) => p.levels.flatMap((lv) => (['hall', 'room', 'boss'] as FightKind[]).flatMap((k) => mashesOf(p.id, lv, k).map((m) => ({ at: `${p.id}.${lv}.${k}`, ...m })))));
+for (const m of PLOTS) assert.ok(m.w > 0 && m.foes.reduce((n, k) => n + FOES[k].size, 0) <= 4, m.at);
+
+// 같은 시드면 같은 길
+const DEFAULT = ['knight', 'scout', 'herbalist', 'physician'];
+const picks = (keys: string[]): Pick[] => keys.map((key) => ({ key, skills: defaultSkills(HEROES.find((h) => h.key === key)!) }));
+function walk(seed: number, keys: string[], see: (b: Battle, list: ReturnType<typeof drain>) => void = () => {}) {
+  const t = newTrip(seed, picks(keys));
+  let b: Battle;
+  do {
+    b = startFight(t);
+    for (let i = 0; i < 600 && !b.outcome; i++) autoAct(b);
+    assert.ok(b.outcome, `끝나지 않는 판: ${seed} ${keys}`);
+    see(b, drain(b));
+    if (b.outcome !== 'win') return { won: false, at: t.at, left: b.heroes.length };
+    afterFight(t, b);
+    for (let i = 0; i < 12; i++) { const u = t.party.filter((x) => canEat(t, x)).sort((x, y) => x.hp / x.max - y.hp / y.max)[0]; if (u) eat(t, u); }
+  } while (t.at < t.fights.length);
+  return { won: true, at: t.at, left: t.party.length };
+}
+const record = (seed: number) => { const out: unknown[] = []; walk(seed, DEFAULT, (_, l) => out.push(l.map((e) => [e.t, e.snap.heroes.map((u) => [u.id, u.hp, u.stress]), e.snap.foes.map((u) => u.hp)]))); return JSON.stringify(out); };
+assert.equal(record(7), record(7));
+assert.notEqual(record(7), record(8));
+
+// 칸 제한과 자리 옮기기. 두 칸짜리 적은 두 칸 가운데 하나만 닿아도 맞는다
+{
+  const b = fight(1, FOUR);
+  const archer = b.heroes[2];
+  assert.equal(whyNot(b, archer, skill(archer, 'snipe')), null);
+  assert.deepEqual(targetsOf(b, archer, skill(archer, 'snipe')).map((u) => rankOf(b, u)), [2, 3, 4]);
+  assert.ok(whyNot(b, b.heroes[0], skill(b.heroes[0], 'lance')));
+  assert.equal(act(b, { kind: 'skill', skill: 'lance', target: 'foe1' }), false);
+  assert.ok(hitChance(archer, b.foes[1], skill(archer, 'snipe')) <= 95);
+  b.turn = 'hero2';
+  assert.deepEqual(moveTargets(b, archer).map((u) => u.id), ['hero3']);
+  act(b, { kind: 'move', target: 'hero3' });
+  assert.equal(drain(b)[0].snap.heroes.map((u) => u.id).join(), 'hero0,hero1,hero3,hero2');
+  const big = fight(1, FOUR, ['chief', 'cutter', 'bowman']);
+  assert.deepEqual(big.foes.map((u) => ranksIn(big.foes, u)), [[1, 2], [3], [4]]);
+  assert.deepEqual(targetsOf(big, big.heroes[2], skill(big.heroes[2], 'snipe')).map((u) => u.id), ['foe0', 'foe1', 'foe2']);
+}
+// 표식: 헌터의 핵 노리기는 90% 더 세다. 방어를 무시하는 송곳
+{
+  const b = fight(1, ['hunter', 'tailor', 'archer', 'physician']);
+  const [h, t] = [b.heroes[0], b.foes[0]];
+  const before = damageRange(h, t, skill(h, 'collect'));
+  t.mark = 2;
+  assert.ok(damageRange(h, t, skill(h, 'collect'))[1] > before[1] * 1.6);
+  assert.deepEqual(damageRange(b.heroes[1], t, skill(b.heroes[1], 'awl')), [3, 7]);
+}
+// 기절한 적은 차례를 놓치고 한동안 기절에 강하다. 밀기·끌기
+{
+  const r = landed(FOUR, 'bash', 'foe0', PLAIN, 'hero0', (x) => x.hit.snap.foes.find((u) => u.id === 'foe0')?.stunned === true);
+  const said = r.list.find((e) => e.t === 'say' && e.id === 'foe0');
+  assert.ok(said && stat(said.snap.foes.find((u) => u.id === 'foe0')!, 'stunRes') === 75);
+  const p = landed(['hunter', 'knight', 'archer', 'physician'], 'chain', 'foe3', PLAIN, 'hero0', (x) => x.hit.snap.foes[1]?.id === 'foe3');
+  assert.ok(p.hit.snap.foes[1].mark > 0);
+}
+// 막아 주기와 맞받기
+{
+  const b = fight(3, ['captain', 'scout', 'archer', 'physician'], ['cutter', 'cutter', 'cutter']);
+  use(b, 'guard', 'hero3');
+  for (let s = 0; s < 40 && !b.outcome; s++) {
+    if (actor(b)) act(b, { kind: 'pass' });
+    for (const e of drain(b)) if (e.t === 'strike' && e.actor.startsWith('foe')) {
+      const g = e.snap.heroes.find((u) => u.id === 'hero3');
+      if (g?.guard && g.guard.turns > 1) assert.ok(!e.hits.some((h) => h.id === 'hero3'));
+    }
+    if (!b.heroes.find((u) => u.id === 'hero3')?.guard) break;
+  }
+  let back = 0;
+  for (let s = 1; s < 40; s++) { const x = fight(s, ['captain', 'scout', 'archer', 'physician']); back += use(x, 'counter', 'foe0').list.filter((e) => e.t === 'strike' && e.name.includes('맞받아침')).length; }
+  assert.ok(back > 5);
+}
+// 숨으면 콕 집어 노리지 못한다. 막바지 한 방은 쌓은 만큼 세진다
+{
+  const b = fight(2, ['tailor', 'knight', 'archer', 'physician']);
+  const { hit } = use(b, 'fade', 'hero0');
+  assert.ok(hit.snap.heroes[2].id === 'hero0' && hit.snap.heroes[2].hide > 0);
+  const x = fight(2, ['innkeeper', 'knight', 'archer', 'physician']);
+  const u = x.heroes[0];
+  const [lo, hi] = damageRange(u, x.foes[1], skill(u, 'finale'));
+  u.buffs.push({ buff: { dmg: 75, crit: 8 }, turns: 8, only: 'finale', from: 'skill' });
+  const more = damageRange(u, x.foes[1], skill(u, 'finale'));
+  assert.ok(more[0] > lo && more[1] > hi && stat(u, 'dmg') === 0);
+}
+// 미카: 팔을 깨우면 차례를 쓰지 않고 기술이 바뀌며 동료의 긴장이 오른다
+{
+  const b = fight(4, ['mika', 'knight', 'archer', 'physician']);
+  const u = b.heroes[0];
+  assert.deepEqual(skillsOf(u).map((s) => s.id), ['wake', 'bind', 'spew', 'hold']);
+  use(b, 'wake', 'hero0');
+  assert.equal(b.turn, 'hero0');
+  assert.deepEqual(skillsOf(u).map((s) => s.id), ['sleep', 'rake', 'smash', 'dash']);
+  assert.deepEqual(b.heroes.slice(1).map((x) => x.stress), [8, 8, 8]);
+  assert.equal(act(b, { kind: 'skill', skill: 'sleep', target: 'hero0' }), false, '한 차례에 한 번만');
+}
+// 시체: 그냥 죽으면 칸을 막고 치명타로 죽으면 남지 않는다
+{
+  let corpse = 0;
+  let clean = 0;
+  for (let s = 1; s < 300; s++) {
+    const b = fight(s, FOUR);
+    b.foes[0].hp = 1;
+    const { hit } = use(b, 'slash', 'foe0');
+    if (hit.t !== 'strike' || hit.hits[0].miss) continue;
+    const dead = hit.snap.foes.find((u) => u.id === 'foe0');
+    if (hit.hits[0].crit) { assert.equal(dead, undefined); clean++; } else { assert.ok(dead && dead.corpse > 0 && dead.max === 7); corpse++; }
+  }
+  assert.ok(corpse > 20 && clean > 0);
+}
+// 문턱에서 치료하면 돌아오고 후유증이 남는다. 후유증은 싸움이 끝나도 간다
+{
+  const b = fight(5, FOUR, PLAIN, 'hero3');
+  Object.assign(b.heroes[0], { hp: 0, door: true });
+  const after = use(b, 'mend', 'hero0').hit.snap.heroes[0];
+  assert.ok(after.hp > 0 && !after.door && after.buffs.some((x) => x.from === 'wound'));
+}
+// 긴장 100이면 붕괴나 각성, 200이면 심장이 멎어 문턱에 선다
+{
+  let bad = 0;
+  let good = 0;
+  for (let s = 1; s <= 200; s++) {
+    const b = fight(s, FOUR);
+    b.heroes[0].stress = 96;
+    act(b, { kind: 'pass' });
+    const m = drain(b).find((e) => e.t === 'mind' && e.id === 'hero0');
+    if (m?.t === 'mind') { if (m.good) { good++; assert.equal(m.snap.heroes.find((x) => x.id === 'hero0')!.stress, 45); } else bad++; }
+  }
+  assert.ok(bad > good && good > 20, `붕괴 ${bad} 각성 ${good}`);
+  const b = fight(2, FOUR);
+  b.heroes[0].stress = 198;
+  b.heroes[0].mind = { id: 'gloom', name: '', good: false, buff: {}, acts: {} };
+  act(b, { kind: 'pass' });
+  assert.ok(drain(b).some((e) => e.t === 'door' && e.id === 'hero0'));
+}
+// 장신구: 490개 모두 이름·등급·주인이 맞고 설명이 나온다
+{
+  assert.equal(TRINKETS.length, 490);
+  assert.equal(new Set(TRINKETS.map((t) => t.name)).size, 490);
+  for (const t of TRINKETS) {
+    assert.ok(t.name.startsWith('[임시]') && t.fx.length && RANKS.some(([k]) => k === t.rank), t.id);
+    assert.ok(!t.who || HEROES.some((h) => h.key === t.who), t.id);
+    for (const f of t.fx) assert.ok(Number.isFinite(f.n) && f.n && !gearText(f).text.includes('undefined'), t.id);
+  }
+  for (const h of HEROES) assert.ok(TRINKETS.filter((t) => t.who === h.key).length >= 5, h.key);
+  const sun = trinketOf('ancestors_coat')!;
+  assert.equal(gearBlock([[], []], [], 'knight', sun), null);
+  assert.ok(gearBlock([[sun.id]], [], 'knight', sun) && gearBlock([], [], 'knight', trinketOf('padlock_1')!) && gearBlock([], ['focus_ring', 'tough_ring'], 'knight', sun));
+}
+// 조건 붙은 효과는 그 조건에서만 듣는다
+{
+  const wear = (light: number, ...gear: string[][]) => {
+    const t = newTrip(1, all(...FOUR).map((p, i) => ({ ...p, gear: gear[i] })), light);
+    return newBattle(1, t.party, PLAIN, { surprise: false, light });
+  };
+  const at = (b: Battle, i: number) => b.heroes.find((u) => u.id === `hero${i}`)!;
+  let b = wear(100, ['health_stone', 'quick_draw_charm']);
+  assert.deepEqual([at(b, 0).max, at(b, 0).hp >= 30, stat(at(b, 0), 'spd')], [36, true, 1 - 1 + 8]);
+  b = wear(100, [], ['brawlers_gloves'], ['snipers_ring']);
+  // 첫째 칸 장갑은 2번 칸에서 듣지 않는다. 4번 칸 반지는 옮겨 가면 듣는다
+  assert.deepEqual([stat(at(b, 1), 'dmg'), stat(at(b, 2), 'acc')], [0, 0]);
+  b.turn = 'hero2';
+  assert.ok(b.heroes[2].id === 'hero2' && act(b, { kind: 'move', target: 'hero3' }));
+  const moved = drain(b).find((e) => e.t === 'say' && e.id === 'hero2')!.snap.heroes[3];
+  assert.deepEqual([moved.id, stat(moved, 'acc')], ['hero2', 15]);
+  // 붙은 공격·먼 공격, 상대의 갈래
+  b = wear(100, ['swordsmans_crest', 'man_slayers_ring']);
+  const [k, foe] = [at(b, 0), b.foes[0]];
+  assert.deepEqual([stat(k, 'dmg'), stat(k, 'dmg', skill(k, 'slash')), stat(k, 'dmg', skill(k, 'slash'), foe), stat(k, 'dmg', skill(k, 'sweep'), foe)], [0, 10, 35, 25]);
+  // 불빛: 어두울 때만 듣는 반지, 밝을 때만 듣는 반지. 어두우면 적이 세진다
+  for (const [light, moon, sunny] of [[100, 0, 10], [20, 15, 0]]) {
+    b = wear(light, ['moon_ring'], ['sun_ring']);
+    assert.deepEqual([stat(at(b, 0), 'dmg'), stat(at(b, 1), 'dmg'), stat(b.foes[0], 'dmg')], [moon, sunny, light === 100 ? 0 : 15]);
+  }
+  for (const [n] of LIGHT_PICKS) assert.ok(!lightText(n).includes('undefined'));
+  assert.ok(isIdle(trinketOf('seer_stone')!.fx[0]) && !isIdle(trinketOf('seer_stone')!.fx[1]));
+  // 굶는 이의 인장은 먹을 것을 쓰지 않고, 기습·각성 확률도 바꾼다
+  const t = newTrip(1, all(...FOUR).map((p, i) => ({ ...p, gear: i ? [] : ['fasting_seal'] })));
+  t.party[0].hp = 5;
+  assert.ok(eat(t, t.party[0]) && t.food === 12);
+  const count = (gear: string[]) => { let n = 0; for (let s = 1; s <= 400; s++) n += newBattle(s, newTrip(1, all(...FOUR).map((p, i) => ({ ...p, gear: i ? [] : gear }))).party, PLAIN).surprised === 'foe' ? 1 : 0; return n; };
+  assert.ok(count(['ancestors_lantern']) > count([]) + 40);
+}
+// 490개를 돌려 가며 모두 끼우고 어느 밝기에서든 판이 끝난다
+{
+  let i = 0;
+  for (let s = 1; i < TRINKETS.length; s++) {
+    const gear = TRINKETS.slice(i, i += 2);
+    const who = gear.find((t) => t.who)?.who ?? HEROES[s % 15].key;
+    const keys = [who, ...HEROES.map((h) => h.key).filter((k) => k !== who).slice(s % 11, s % 11 + 3)];
+    const trip = newTrip(s, picks(keys).map((p, n) => (n ? p : { ...p, gear: gear.map((t) => t.id) })), LIGHT_PICKS[s % 5][0]);
+    const b = startFight(trip);
+    for (let n = 0; n < 600 && !b.outcome; n++) autoAct(b);
+    assert.ok(b.outcome, `끝나지 않는 판: ${gear.map((t) => t.id)}`);
+    for (const e of drain(b)) for (const u of [...e.snap.heroes, ...e.snap.foes]) assert.ok(u.hp >= 0 && u.hp <= u.max && Number.isInteger(u.hp) && Number.isInteger(u.stress), `${gear.map((t) => t.id)} ${u.id} ${u.hp}/${u.max}`);
+  }
+}
+// 나선 길: 체력·긴장은 이어지고 싸움 중의 상태는 걷힌다. 문턱을 거치지 않고 죽는 사람은 없다
+{
+  const N = 400;
+  const tally = { win: 0, left: 0, at: 0, doors: 0, minds: 0 };
+  let anyMind = 0;
+  for (let s = 1; s <= N; s++) {
+    // 앞의 절반은 처음 편성, 나머지는 직업을 돌려 가며 모두 써 본다
+    const keys = s <= N / 2 ? DEFAULT : [0, 4, 8, 12].map((k) => HEROES[(s + k) % 15].key);
+    let first = true;
+    const stood = new Set<string>();
+    const r = walk(s, keys, (_, list) => {
+      const start = list[0].snap.heroes;
+      if (!first) assert.ok(start.every((u) => u.dots.length === 0 && Object.keys(u.used).length === 0));
+      first = false;
+      for (const e of list) {
+        if (e.t === 'door') { stood.add(e.id); if (s <= N / 2) tally.doors++; }
+        if (e.t === 'mind') { anyMind++; if (s <= N / 2) tally.minds++; }
+        if (e.t === 'death' && e.id.startsWith('hero')) assert.ok(stood.has(e.id));
+        for (const u of e.snap.heroes) assert.ok(u.hp >= 0 && u.hp <= u.max && u.stress >= 0 && u.stress <= 200);
+      }
+    });
+    if (s <= N / 2) { tally.win += r.won ? 1 : 0; tally.left += r.left; tally.at += r.at; }
+  }
+  const n = N / 2;
+  console.log(`대열 전투 자동 ${n}번 (처음 편성, 싸움 다섯): 끝까지 이김 ${(tally.win / n * 100).toFixed(0)}% · 이긴 싸움 ${(tally.at / n).toFixed(1)} · 살아남음 ${(tally.left / n).toFixed(1)}명 · 문턱 ${(tally.doors / n).toFixed(1)} · 붕괴·각성 ${(tally.minds / n).toFixed(1)}`);
+  // 난이도는 원작 수치 그대로라 정해 두지 않고, 문턱과 붕괴가 실제 길에서도 일어나는지만 본다
+  assert.ok(tally.doors > 20 && anyMind > 5, `문턱 ${tally.doors} 붕괴·각성 ${anyMind}`);
+}
+// 적 99종(원작 101종에서 시체 둘을 뺀 것): 이름·그림·기술 이름이 있고, 부르고 바뀌는 적이 모두 자료에 있다
+const KEYS = Object.keys(FOES).filter((k) => FOES[k].key === k);
+{
+  assert.equal(LOOKS.size, 99);
+  assert.equal(new Set(KEYS.map((k) => FOES[k].base)).size, 99);
+  assert.equal(new Set([...LOOKS.values()].map((x) => x.name)).size, 99);
+  for (const k of KEYS) {
+    const p = FOES[k];
+    const f = p.foe!;
+    assert.ok(p.hp > 0 && p.size >= 1 && p.size <= 4 && Object.values(p.res).every(Number.isFinite), k);
+    const words = [p.name, ...p.skills.map((s) => s.name)];
+    assert.ok(words.every((w) => w.startsWith('[임시]') && !/undefined|변환|근원지|기둥이/.test(w)), `${k} ${words}`);
+    assert.ok(p.skills.every((s) => !skillText(s).join().includes('undefined')), k);
+    const calls = [...p.skills.flatMap((s) => s.fx), ...f.morph?.fx ?? []].flatMap((x) => x.who?.map((w) => w[0]) ?? []);
+    for (const to of [...calls, f.morph?.to, f.cage?.full, f.caged?.empty, ...f.shapes?.map((x) => x[0]) ?? []]) if (to) assert.ok(FOES[to], `${k} → ${to}`);
+    for (const d of [...f.brain.pick, ...f.brain.aim, ...f.brain.extra ?? []]) if (d.s) assert.ok(p.skills.some((s) => s.id === d.s), `${k} ${d.s}`);
+    if (f.link) assert.ok(LOOKS.has(f.link), `${k} ${f.link}`);
+  }
+  // 원작 수치 몇 개
+  assert.deepEqual([FOES.necromancer_A.hp, FOES.necromancer_C.foe!.link, FOES.swine_prince_A.size, FOES.crow_A.foe!.turns, FOES.brigand_cutthroat_C.hp, FOES.skeleton_defender_B.foe!.corpse], [105, undefined, 3, 3, 23, [10, -11.25]]);
+}
+/** 우리 편은 넘기기만 하고, 원하는 일이 일어날 때까지 시드를 바꿔 본다 */
+type Event = ReturnType<typeof drain>[number];
+function watch(foes: string[], ok: (e: Event, b: Battle) => boolean, tune: (b: Battle) => void = () => {}, turns = 24): { e: Event; b: Battle; seen: Event[] } {
+  for (let s = 1; s < 60; s++) {
+    const b = newBattle(s, party(...FOUR), foes, { surprise: false });
+    tune(b);
+    const seen: Event[] = [];
+    for (let i = 0; i < turns; i++) {
+      for (const e of drain(b)) { seen.push(e); if (ok(e, b)) return { e, b, seen }; }
+      if (b.outcome) break;
+      if (b.ask) act(b, { kind: 'offer', target: b.heroes[0].id }); else act(b, { kind: 'pass' });
+      for (const u of b.heroes) Object.assign(u, { stress: 0, mind: null });
+    }
+  }
+  throw Error(`일어나지 않았다: ${foes}`);
+}
+const bases = (e: Event) => e.snap.foes.filter((u) => !u.corpse).map((u) => u.profile.base);
+/** 적 하나를 체력 1로 만들어 때려 죽인다 */
+function slay(foes: string[], base: string, prep: (b: Battle) => void = () => {}): { b: Battle; list: Event[] } {
+  for (let s = 1; s < 400; s++) {
+    const b = fight(s, FOUR, foes);
+    prep(b);
+    const t = b.foes.find((u) => u.profile.base === base)!;
+    const i = b.foes.indexOf(t);
+    [b.foes[0], b.foes[i]] = [b.foes[i], b.foes[0]];
+    t.hp = 1;
+    t.buffs = [{ buff: { prot: -200, dodge: -200 }, turns: 9, from: 'skill' }];
+    const r = use(b, 'slash', t.id);
+    if (r.hit.t === 'strike' && !r.hit.hits[0].miss) return { b, list: r.list };
+  }
+  throw Error(`죽이지 못했다: ${base}`);
+}
+// 두목이 죽으면 딸린 적도 함께 죽는다. 처음부터 두목이 없으면 상관없다
+{
+  const { list } = slay(['necromancer_A', 'skeleton_common_A', 'skeleton_militia_A'], 'necromancer');
+  assert.ok(list.some((e) => e.t === 'end' && e.outcome === 'win'));
+  assert.ok(!slay(['skeleton_common_A', 'skeleton_militia_A'], 'skeleton_common').list.some((e) => e.t === 'end'));
+}
+// 불러내기, 덤 차례, 찍은 자리 치기
+{
+  const { e } = watch(['necromancer_A'], (x) => x.t === 'strike' && bases(x).length > 1);
+  assert.ok(bases(e).some((x) => x.startsWith('skeleton_')));
+  const r = watch(['pew_small_A', 'pew_medium_A', 'pew_large_A', 'prophet_A'], (x) => x.t === 'strike' && x.name.includes('무너뜨리기'));
+  const spot = r.seen.filter((x) => x.t === 'strike' && x.name.includes('가리키기')).pop()!;
+  assert.ok(spot.snap.aims.length > 0 && r.e.snap.aims.length === 0);
+  const c = watch(['brigand_cutthroat_A', 'brigand_cannon_A', 'brigand_fuseman_A', 'brigand_fusilier_A'], (x) => x.t === 'strike' && /터뜨리기|불발/.test(x.name));
+  assert.ok(c.seen.some((x) => x.t === 'strike' && x.name.includes('심지')), '심지에 불이 붙어야 터진다');
+}
+// 가두기: 솥에 들어가면 대열에서 빠지고, 솥 젓는 노파가 죽으면 돌아온다. 닻에 붙들리면 자리를 못 옮긴다
+{
+  const { b, e } = watch(['cauldron_empty_A', 'hag_A'], (x) => x.t === 'strike' && x.snap.foes.some((u) => u.held));
+  assert.equal(e.snap.heroes.length, 3);
+  const pot = b.foes.find((u) => u.profile.base === 'cauldron_full');
+  assert.ok(pot);
+  const w = slay(['cauldron_empty_A', 'hag_A'], 'hag', (x) => { x.heroes = party(...FOUR); const p = x.foes[0]; p.held = x.heroes.pop()!; p.profile = FOES.cauldron_full_A; });
+  assert.ok(w.b.outcome === 'win' && w.b.heroes.length === 4);
+  const a = watch(['drowned_anchor_A', 'drowned_captain_A'], (x) => x.snap.heroes.some((u) => u.stuck));
+  const h = a.b.heroes.find((u) => u.stuck);
+  if (h) assert.deepEqual(moveTargets(a.b, h), []);
+}
+// 홀리기: 홀린 사람은 저쪽에 섰다가 돌아온다
+{
+  const { e, seen } = watch(['siren_A'], (x) => x.t === 'round' && x.snap.round > 3 && x.snap.heroes.length === 4);
+  assert.ok(seen.some((x) => x.snap.foes.some((u) => u.hero && u.charm)));
+  assert.ok(e.snap.heroes.every((u) => u.side === 'hero' && !u.charm));
+}
+// 죽으면 바뀌는 적: 그림자는 직접 다치지 않고, 넷으로 이어지는 모습을 거친다
+{
+  const small = fight(1, FOUR, ['ancestor_small_D']);
+  assert.deepEqual(damageRange(small.heroes[0], small.foes[0], skill(small.heroes[0], 'slash')), [0, 0]);
+  const r = slay(['ancestor_flawed_D', 'ancestor_small_D'], 'ancestor_flawed', (b) => { b.foes[1].hp = 1; });
+  const big = r.list.find((e) => e.t === 'change')!;
+  assert.ok(bases(big).includes('ancestor_big'));
+  assert.equal(bases(r.list[r.list.length - 1]).filter((x) => x === 'ancestor_nebula').length, 3);
+  assert.ok(slay(['ancestor_big_D'], 'ancestor_big').list.some((e) => bases(e).includes('ancestor_pod')));
+  const heart = slay(['ancestor_pod_D'], 'ancestor_pod').b.foes[0];
+  assert.deepEqual([heart.profile.base, heart.max], ['ancestor_heart', 252]);
+  // 체력이 내려가면 한 사람을 내놓으라고 한다. 고르기 전에는 아무도 움직이지 않는다
+  const b = watch(['ancestor_heart_D'], (x) => x.t === 'ask', (x) => { x.foes[0].hp = 150; }).b;
+  assert.ok(b.ask && actor(b) === null);
+  const id = b.heroes[2].id;
+  assert.ok(act(b, { kind: 'offer', target: id }) && !b.heroes.some((u) => u.id === id));
+}
+// 살덩이: 체력을 함께 쓰고 라운드마다 모습이 바뀐다
+{
+  const flesh = ['formless_melee_A', 'formless_guard_A', 'formless_weak_A', 'formless_ranged_A'];
+  const { b } = watch(flesh, (x) => x.t === 'round' && x.snap.round === 3 && x.snap.foes.some((u, i) => u.profile.key !== flesh[i]));
+  assert.equal(new Set(b.foes.map((u) => `${u.hp}/${u.max}`)).size, 1);
+  assert.equal(b.foes[0].max, 100);
+  assert.ok(slay(flesh, 'formless_melee').list.some((e) => e.t === 'end' && e.outcome === 'win'));
+}
+// 불빛 밖의 것은 불빛을 끄고 늘 덮친다. 시체 버섯이 있으면 낫지 않는다. 시체가 없는 적은 그냥 사라진다
+{
+  const b = newBattle(1, party(...FOUR), ['shambler_A'], { light: 100 });
+  assert.deepEqual([b.light, b.surprised], [0, 'hero']);
+  const v = fight(1, FOUR, ['virago_shroom_A', 'virago_hateful_A'], 'hero3');
+  v.heroes[0].hp = 5;
+  const before = use(v, 'mend', 'hero0').hit;
+  assert.ok(before.t === 'strike' && before.hits[0].heal === 0);
+  assert.ok(!slay(['rabid_dog_A', 'rabid_dog_A'], 'rabid_dog').b.foes.some((u) => u.corpse));
+}
+// 모든 편성과 혼자 세운 모든 적이 끝까지 돈다. 칸은 넷을 넘지 않고, 끝나면 갇히거나 홀린 사람이 없다
+{
+  let i = 0;
+  const met = new Set<string>();
+  const run = (foes: string[], at: string) => {
+    i++;
+    const t = newTrip(i, picks([0, 4, 8, 12].map((k) => HEROES[(i + k) % 15].key)));
+    const b = newBattle(i, t.party, foes, { light: 100 });
+    for (let n = 0; n < 900 && !b.outcome; n++) autoAct(b);
+    assert.ok(b.outcome, `끝나지 않는 판: ${at} ${foes}`);
+    for (const e of drain(b)) {
+      assert.ok(e.snap.foes.reduce((n, u) => n + u.profile.size, 0) <= 4, `${at} ${e.t} ${e.snap.foes.map((u) => u.profile.key)}`);
+      for (const u of [...e.snap.heroes, ...e.snap.foes]) { met.add(u.profile.base); assert.ok(u.hp >= 0 && u.hp <= u.max && Number.isInteger(u.hp), `${at} ${u.profile.key} ${u.hp}/${u.max}`); }
+    }
+    assert.ok(b.heroes.every((u) => u.side === 'hero' && !u.charm) && !b.foes.some((u) => u.held), at);
+  };
+  for (const m of PLOTS) run(m.foes, m.at);
+  for (const k of KEYS) if (soloable(FOES[k])) run([k], '혼자');
+  // 일렁이는 어둠은 커진 그림자가 나온 뒤에만 선다
+  run(['ancestor_nebula_D', 'ancestor_nebula_D', 'ancestor_nebula_D', 'ancestor_big_D'], '둘째 모습');
+  const missed = [...LOOKS.keys()].filter((x) => !met.has(x));
+  assert.deepEqual(missed, [], '한 번도 안 나온 적');
+}
+// 갈 곳: 어디로 가든 싸움이 있고, 두목은 마지막에 선다
+for (const p of PLACES) for (const level of p.levels) for (const boss of [undefined, ...mashesOf(p.id, level, 'boss').keys()]) {
+  const course: Course = { place: p.id, level, ...(boss === undefined ? {} : { boss }) };
+  const plan = planOf(course);
+  if (boss === undefined && !mashesOf(p.id, level, 'room').length) continue;
+  const t = newTrip(3, picks(DEFAULT), 100, course);
+  assert.equal(t.fights.length, plan.length);
+  if (boss !== undefined) assert.ok(t.fights.at(-1)!.includes(leaderOf(mashesOf(p.id, level, 'boss')[boss].foes).key));
+}
+assert.deepEqual(newTrip(1, picks(DEFAULT), 100, { place: 'weald', level: 1, solo: 'hag_A' }).fights, [['hag_A']]);
+// 단계와 강화: 첫 값은 본디 표와 같고, 의지 단계가 강화 한도를 막으며, 저항은 단계마다 10씩 오른다
+{
+  // 확률을 안 적으면 100이다
+  const plain = (p: typeof HEROES[number]) => ({ ...p, skills: p.skills.map((x) => ({ ...x, fx: x.fx.map((f) => ({ ...f, chance: f.chance ?? 100 })) })) });
+  for (const h of HEROES) assert.deepEqual(plain(grown(h, fullTier(0))), plain(h), h.key);
+  const ids = new Set(HEROES.flatMap((h) => ['weapon', 'armor', ...h.skills.map((s) => s.id)].map((x) => `${h.key}|${x}`)));
+  for (const g of GROWTH) { assert.ok(ids.has(`${g.who}|${g.part}`)); for (const x of g.steps) assert.ok(x.values.length === 5 && x.values.every(Number.isFinite), `${g.who} ${g.part} ${x.path}`); }
+  for (const h of HEROES) assert.ok(GROWTH.filter((g) => g.who === h.key).length >= 2 + h.skills.length - 1, h.key);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(capOf), [0, 1, 2, 3, 3, 4, 4]);
+  const k = grown(base('crusader'), fullTier(6));
+  assert.deepEqual([k.hp, k.dodge, k.dmg, k.crit, k.spd, k.res.stun], [61, 25, [10, 19], 7, 3, 100]);
+  assert.deepEqual([k.skills[0].acc, k.skills[0].vsKind!.dmg, k.skills[1].fx[0].chance, k.skills[2].heal], [105, 35, 140, [5, 6]]);
+  const mid = grown(base('highwayman'), { level: 3, weapon: 4, armor: 0, skill: 3 });
+  assert.deepEqual([mid.dmg, mid.hp, mid.riposte], [[8, 15], 23, { acc: 85, crit: 9, dmg: -20 }]);
+  const t = newTrip(1, picks(DEFAULT).map((p) => ({ ...p, tier: fullTier(5) })));
+  assert.deepEqual([t.party[0].max, t.party[0].hp, t.party[0].profile.crit], [61, 61, 7]);
+  assert.equal(base('crusader').hp, 33);
+  // 자란 네 사람은 제 단계의 곳에서 갓 나선 네 사람보다 훨씬 오래 버틴다
+  const wins = (level: number, own: number) => { let n = 0; for (let s = 1; s <= 30; s++) { const x = newTrip(s, picks(DEFAULT).map((p) => ({ ...p, tier: fullTier(own) })), 100, { place: 'crypts', level }); const b = startFight(x); for (let i = 0; i < 900 && !b.outcome; i++) autoAct(b); if (b.outcome === 'win') n++; } return n; };
+  assert.ok(wins(5, levelFor(5)) > wins(5, 0));
+}
+console.log('대열 전투 시험판 테스트 통과');

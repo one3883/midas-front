@@ -14,6 +14,7 @@ export default defineConfig({
         observe: resolve(import.meta.dirname, 'observe.html'),
         ferry: resolve(import.meta.dirname, 'ferry.html'),
         battle: resolve(import.meta.dirname, 'battle.html'),
+        battleDd: resolve(import.meta.dirname, 'battle-dd.html'),
       },
       output: {
         manualChunks(id) {
