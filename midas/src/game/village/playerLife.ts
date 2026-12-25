@@ -50,7 +50,7 @@ function currentMoments(): (Omit<LifeMoment, 'day'> & { key: string; day?: numbe
   if (P.arm) out.push({ key: `arm:${P.arm.name}`, kind: 'body', text: fill('잘린 오른팔 자리에 뒤틀린 {name:이/가} 묶였다.', { name: P.arm.name }) });
   const turns = G.playerLife.filter((m) => m.key?.startsWith('twist:')).length; // 홀수면 지금 뒤틀린 채로 적혀 있다
   if ((P.form === 'twisted') !== (turns % 2 === 1)) out.push({ key: `twist:${turns}`, kind: 'body', text: P.form === 'twisted' ? '몸이 뒤틀렸다.' : '사람의 몸으로 돌아왔다.' });
-  if (P.story === 'ch6') out.push({ key: 'hiding', kind: 'self', text: '성 안 초가에 혼자 남아 숨어 살기 시작했다.' });
+  if (P.story === 'ch6') out.push({ key: 'hiding', kind: 'self', text: '성 안 버려진 집에 숨어 살기 시작했다.' });
   if (P.story === 'main') out.push({ key: 'main', kind: 'self', text: '스무 살이 되었다. 숨어 지내던 날이 끝났다.' });
   if (P.partnerId !== undefined) {
     const n = G.npcs.find((o) => o.id === P.partnerId);

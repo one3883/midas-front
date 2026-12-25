@@ -24,6 +24,10 @@
 
 ## 채운 문장
 
+- 5장부터의 대사를 오프닝에 맞춤 (2026-12-25, 사용자 요청으로 Claude가 직접 씀)
+  - `prologue/ch6.ts`: 부모의 한마디 `parentLine` 6줄, 시작 소문, 감시꾼 기록, 오른팔이 어깨를 무는 기록 2줄
+  - `prologue/classmate.ts`(지붕 위로 날아가는 걸 봤다, 어깨까지 갑옷), `restore.ts`(같이 날았지), `cookie.ts`(어깨. 아파?), `scholar.ts`(네 어깨부터 다 먹는다)
+  - `village/playerLife.ts`(버려진 집에 숨어 살기), `units/dialogue.ts` 철의 기사 한 줄
 - 대열 전투의 모든 낱말과 안내 (2026-12-25, 사용자 요청으로 Claude가 직접 씀, 남은 `[임시]` 0)
   - 1장 골목 안내 3줄과 사내 둘을 모두 눕혔을 때 1줄(`prologue/ch1.ts`), 숲의 왕 요령 4줄·기록·[목표](`prologue/ch6.ts`)
   - 직업 15개와 기술·마음 상태(`battle-dd/roster.ts`), 적 99종과 기술(`bestiary.ts`), 갈 곳(`monsters.ts`), 장신구 490개(`trinkets.ts`), 싸움 중 짧은 말(`engine.ts`·`view.ts`), 말 걸기와 짐승 기술 이름(`combat/rowDuel.ts`)

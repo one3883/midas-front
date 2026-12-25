@@ -210,6 +210,7 @@ import { fill, J } from '../src/game/core/korean';
 import { isPrivateWith, knownSecretLines, layerState, playBetrayScene, revealNextLayer } from '../src/game/village/innerLayers';
 import { choose, dialogKey, dialogOpen, drawDialog, frontArt, frontChoiceLabels, frontSpeakerName, frontText, lastChoiceLabels, pickLastChoice, say } from '../src/game/ui/choice';
 import { storyArtUrl } from '../src/game/ui/storyArt';
+import { OPENING, focusTransform, openingOpen } from '../src/game/ui/opening';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
 import { bagView, describeItem, eatFromBag } from '../src/game/ui/bagPanel';
@@ -426,6 +427,25 @@ saveGame();
 loadGame();
 startChapter6();
 assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
+
+// 8-0. 오프닝 (ui/opening.ts): 그림이 다 있고, 화면 말 규칙을 지키고, 끝나면 버려진 집 이야기를 되풀이하지 않는다
+{
+  assert.equal(openingOpen(), false, '띄우기 전에는 열려 있지 않다');
+  for (const beat of OPENING) {
+    assert.ok(beat.text.trim(), '글이 빈 박자가 없다');
+    assert.ok(!/변환|기둥|\[임시\]/.test(beat.text), beat.text);
+    if (beat.art) assert.ok(storyArtUrl(beat.art), `오프닝 그림 ${beat.art}`);
+    if (!beat.focus) continue;
+    // 다가가도 그림 가장자리 밖(검은 바탕)이 보이지 않는다
+    const [x, y, zoom] = focusTransform(beat.focus).match(/-?[\d.]+/g)!.map(Number);
+    assert.ok(zoom > 1 && Math.max(Math.abs(x), Math.abs(y)) <= (zoom - 1) * 50 + 0.01, beat.text);
+  }
+  assert.ok(frontText().startsWith('구석에 누가 거두다 만'), '오프닝 뒤 첫 말은 "우리 집"·부모 이야기를 건너뛴다');
+  // 마을에 도는 소문도 오프닝과 같은 이야기다 (선생님 집에서 달아났다. 헌터 셋과의 싸움은 이제 없다)
+  const heard = JSON.stringify(G.rumorFeed);
+  assert.ok(heard.includes('학교 선생 집 벽이 무너졌대'), '5장을 시작하면 선생 집 소문이 돈다');
+  assert.ok(!/철의 기사네|헌터 셋/.test(heard), '옛 1~4장 이야기는 소문에 나오지 않는다');
+}
 
 // 8-1. 6장 첫 목표: 작물 4개 기르기 (prologue/cropGoal.ts)
 {

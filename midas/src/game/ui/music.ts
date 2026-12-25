@@ -48,8 +48,8 @@ function allowWithSilentSwitch() {
   void tag.play().catch(() => { silentSwitchHandled = false; }); // 막히면 다음 입력 때 다시
 }
 
-/** 첫 실제 입력부터 배경음악을 재생하고 상황이 바뀌면 곡을 교체한다. */
-export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.44) {
+/** 첫 실제 입력부터 배경음악을 재생하고 상황이 바뀌면 곡을 교체한다. 곡이 null인 동안에는 시작하지 않는다(미리 읽어 두기만 한다). */
+export function setupBackgroundMusic(currentTrack: () => MusicTrack | null, volume = 0.44) {
   let context: AudioContext | undefined;
   let active: { track: MusicTrack; source: AudioBufferSourceNode; gain: GainNode } | undefined;
   let timer: number | undefined;
@@ -61,6 +61,7 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
   function sync() {
     if (!context || context.state !== 'running' || disposed) return;
     const requested = currentTrack();
+    if (!requested) return;
     const track = buffers[requested] ? requested : 'town';
     const buffer = buffers[track];
     if (!buffer || active?.track === track) return;
@@ -102,7 +103,7 @@ export function setupBackgroundMusic(currentTrack: () => MusicTrack, volume = 0.
 
   /** 지금 곡을 먼저, 나머지는 하나씩 디코딩한다. 휴대폰에서 세 곡을 한꺼번에 풀면 메모리가 모자랄 수 있다 */
   async function loadAll(ctx: AudioContext) {
-    const first = currentTrack();
+    const first = currentTrack() ?? 'town';
     const order = [first, ...(Object.keys(TRACKS) as MusicTrack[]).filter((t) => t !== first)];
     for (const track of order) {
       try {

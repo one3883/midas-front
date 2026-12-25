@@ -11,7 +11,7 @@
 //        사내들을 날려 버리고, 다시 사람 손으로 돌린다(46·57번). 뒤틀린 것은 사람으로 못 돌아온다는데
 //        → P.sawPilgrim = true (3장 첫째 시간에 이 장면이 떠오른다)
 //
-// 두 번째 플레이부터는 첫 화면에서 1·2장을 건너뛸 수 있다(flashbackSeen).
+// 지금 새 게임은 오프닝(ui/opening.ts)에서 바로 5장으로 간다. 이 장은 개발 서버 콘솔의 __midas.oldPrologue로만 연다.
 
 import { J } from '../core/korean';
 import { G, glowers } from '../core/state';

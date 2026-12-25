@@ -9,8 +9,11 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { FIGHTERS } from '../units/people';
 import { awareOf } from '../village/awareness';
 import type { MusicTrack } from './music';
+import { openingOpen } from './opening';
 
-export function worldMusicTrack(): MusicTrack {
+/** 지금 틀 곡. null = 틀지 않는다 (오프닝은 음악 없이 간다. 2026-12-25 사용자 결정) */
+export function worldMusicTrack(): MusicTrack | null {
+  if (openingOpen()) return null;
   if (G.dead || P.gone) return 'town';
   if (CB) {
     const enemies = CB.fighters.filter((f) => f.side === 'e');

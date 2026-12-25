@@ -77,7 +77,7 @@ export function moveParentsOut(home: Building) {
   to.money = home.money;
   to.hunger = 0;
   to.tier = home.tier;
-  to.householdLabel = '주인공 부모가 옮겨 간 작은 집';
+  to.householdLabel = '주인공 부모가 사는 작은 집';
   to.pantry = home.pantry ?? {};
   to.seeds = home.seeds ?? {};
   to.goods = home.goods ?? {};
@@ -94,8 +94,8 @@ export function moveParentsOut(home: Building) {
 
 // ───────── 시작 ─────────
 
-/** 5장을 빠져나온 직후 (prologue/ch5.ts afterFight) */
-export function startHiding() {
+/** 5장을 빠져나온 직후 (prologue/ch5.ts afterFight). afterOpening = 오프닝(ui/opening.ts)에서 바로 왔나: 버려진 집에 숨어든 이야기를 이미 봤다 */
+export function startHiding(afterOpening = false) {
   P.story = 'ch6';
   const home = oldHome();
   P.home = home;
@@ -111,20 +111,22 @@ export function startHiding() {
     P.arm.fed ??= 0;
   }
   const name = P.arm?.name ?? '친구';
-  say('나레이션', '새벽, 성 안 남동쪽 우리 집. 문이 열려 있다. 부엌의 솥도, 곳간의 자루도 비었다.');
-  say('나레이션', '부모님은 그날 밤 뒤로 집을 비우고 성 안 서쪽 끝 작은 집으로 옮겨 갔다고 한다. 팔에 뒤틀린 것을 단 자식과 한 지붕 아래 있을 수 없다고.');
+  if (!afterOpening) {
+    say('나레이션', '새벽, 성 안 남동쪽 우리 집. 문이 열려 있다. 부엌의 솥도, 곳간의 자루도 비었다.');
+    say('나레이션', '부모님은 그날 밤 뒤로 집을 비우고 성 안 서쪽 끝 작은 집으로 옮겨 갔다고 한다. 팔에 뒤틀린 것을 단 자식과 한 지붕 아래 있을 수 없다고.');
+  }
   say('나레이션', `구석에 누가 거두다 만 분지무 몇 뿌리가 굴러다닌다. 오른팔의 ${J(name, '이', '가')} 그쪽으로 머리를 튼다.`);
   say('나레이션', '이제 나는 도망친 금광인이다. 해가 바뀌어 스무 살이 될 때까지 두 달 남짓, 주 경계를 넘을 수 없다. 그때까지 여기서 버틴다.');
   say('나레이션', `${J(name, '은', '는')} 날마다 먹어야 한다. 굶기면 살을 파먹고, 싸움에서 말을 듣지 않는다. 내가 할 줄 아는 건 농사뿐이다.`);
   say('나레이션', `돈이 모자라 사 먹을 수도 없다. 우선 집 앞 밭에 작물 ${CROP_GOAL}개를 길러 보자.`);
   startCropGoal(); // 목표 장부에 '작물 4개 기르기'가 생긴다 (prologue/cropGoal.ts)
   say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 집 앞 밭은 일궈 둔 열두 칸 말고는 버려져 있다. 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 집 앞 우물에서 긷는다. 집 안에서 잠잔다.');
-  rumor('철의 기사네 집 벽이 무너졌대. 그 금 나온 애가 헌터 셋을 쓰러뜨렸다나. 팔에 뭘 달고 다닌대.');
+  rumor('학교 선생 집 벽이 무너졌대. 금 나온 그 애가 거기서 달아났다나. 팔에 뭘 달고 다닌대.');
   planClassmate(); // 처음 집 밖에 나서면 클라라의 반 친구가 찾아와 동료가 된다 (prologue/classmate.ts)
 }
 
 /**
- * 시작 메뉴에서 학교·심판을 건너뛰고 6장(농사 시작 시점)부터 바로 시작한다.
+ * 새 게임은 늘 여기서 시작한다: 오프닝(ui/opening.ts)이 끝나면 6장(화면 5장, 농사 시작 시점)이 바로 열린다 (main.ts).
  * 1~5장과 심판이 끝난 상태의 플래그·날짜·도구·밭을 세팅한 뒤 startHiding()으로 들어간다.
  */
 export function startChapter6() {
@@ -194,7 +196,7 @@ export function startChapter6() {
 
   initNpcPlans(hourOf());
 
-  startHiding();
+  startHiding(true);
   render();
 }
 
@@ -278,7 +280,7 @@ function feedArm(id: string) {
   const today = dayOf();
   log(`${J(CROPS[id].name, '을', '를')} 오른팔에 내민다. 점토 틈이 벌어지며 통째로 삼킨다. (굶주림 ${arm.hunger})`);
   if (armCraving() && arm.hunger <= CROP_FLOOR)
-    log('그래도 허기가 가시지 않는다. 오른팔이 내 팔꿈치 안쪽에 코를 박고 냄새를 맡는다. 곡식으로는 안 된다.');
+    log('그래도 허기가 가시지 않는다. 오른팔이 내 어깨에 코를 박고 냄새를 맡는다. 곡식으로는 안 된다.');
   if (arm.fedDay === today) return; // 먹인 날 수는 하루에 한 번만 센다
   arm.fedDay = today;
   arm.fed = (arm.fed ?? 0) + 1;
@@ -334,7 +336,7 @@ export function armDay(t: number) {
     torso.hp = Math.max(1, torso.hp - 1); // 굶주림만으로는 죽지 않는다 (rightArm.ts와 같다)
     arm.bites = (arm.bites ?? 0) + 1;
     log(armCraving() && arm.hunger < BITE_AT
-      ? `곡식으로는 채워지지 않는 허기다. 오른팔의 ${J(arm.name, '이', '가')} 팔꿈치 안쪽 살을 조금씩 갉는다. 몸통 체력 -1.`
+      ? `곡식으로는 채워지지 않는 허기다. 오른팔의 ${J(arm.name, '이', '가')} 어깨 살을 조금씩 갉는다. 몸통 체력 -1.`
       : `오른팔의 ${J(arm.name, '이', '가')} 허기로 살을 파고든다. 몸통 체력 -1. 먹여야 한다.`);
   }
 }
@@ -391,9 +393,9 @@ export function hidingTurn(t: number) {
  */
 function parentLine(pa: Npc): string {
   const b = pa.bond ?? 0;
-  if (chance(0.3)) return rpick(['“철의 기사가 네 얘길 묻고 다닌다더라. 조심해라.”', '“빚쟁이가 새 집까지 찾아왔다.”', '“학교 앞에서 사람들이 네 팔 얘기만 한다.”']);
-  if (b < 0) return rpick(['“네가 도망친 뒤로 빚쟁이가 날마다 온다. 그 팔로 무슨 짓을 하고 다니는 거냐.”', '“금이 나왔으면 집을 살렸어야지. 넌 집을 버렸다.”']);
-  return rpick(['“그날 밤엔… 우리도 어쩔 수 없었다. 빚이 너무 많았어.”', '“도끼를 들 생각은 없었다. 정말이다.”']);
+  if (chance(0.3)) return rpick(['“네 선생이 네 얘길 묻고 다닌다더라. 조심해라.”', '“네 팔 값으로 겨울 날 곡식을 들였다.”', '“학교 앞에서 사람들이 네 팔 얘기만 한다.”']);
+  if (b < 0) return rpick(['“팔 하나면 끝날 일이었다. 달아나긴 왜 달아나.”', '“금이 나왔으면 집을 살려야지. 넌 식구를 버렸다.”']);
+  return rpick(['“그날 밤엔… 다들 들떠 있었다. 네 얼굴을 볼 생각을 못 했어.”', '“팔 하나면 다 같이 살 줄 알았다. 정말이다.”']);
 }
 
 /** 철의 기사 쪽 하급 헌터 하나가 밤에 와서 멀리서 지켜본다 */
@@ -411,7 +413,7 @@ function spawnWatcher() {
   dress(w);
   w.cloth = [60, 60, 70];
   w.label = '멀리서 지켜본다';
-  log('골목 끝에 그림자 하나가 선다. 다가오지는 않는다. 철의 기사 쪽 사람이다. 지금의 너는 셋을 쓰러뜨린 금광인이고, 팔에 뒤틀린 것을 달고 있다.');
+  log('골목 끝에 그림자 하나가 선다. 다가오지는 않는다. 선생님 쪽 사람이다. 지금의 너는 달아난 금광인이고, 팔에 뒤틀린 것을 달고 있다.');
 }
 
 /** 감시꾼 곁에 붙었다 → 싸움 (죽지 않는 판: 프롤로그가 여기서 끝나지 않게) */

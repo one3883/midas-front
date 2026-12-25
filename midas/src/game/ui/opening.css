@@ -1,0 +1,35 @@
+/* 오프닝 그림 이야기 (ui/opening.ts) */
+.opening { position: fixed; inset: 0; z-index: 6000; background: #000; color: #e8dcc0; cursor: pointer; overflow: hidden;
+  font-family: 'Noto Serif KR', 'Nanum Myeongjo', 'Batang', serif; user-select: none; -webkit-user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: opacity .9s; }
+.opening.gone { opacity: 0; pointer-events: none; }
+.opening-frame { position: absolute; inset: 0; margin: auto; width: min(100vw, 178.43dvh); aspect-ratio: 1456 / 816; overflow: hidden; transition: opacity .8s; }
+.opening-frame img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transform: scale(1); pointer-events: none;
+  transition: opacity .9s, transform 14s linear, filter 3s; }
+.opening-frame img.on { opacity: 1; }
+.opening-frame img.near { transition: opacity .9s, transform 5s cubic-bezier(.3,0,.2,1), filter 3s; }
+.opening-frame img.cold { filter: saturate(.35) brightness(.7); }
+.opening-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 45%, #e6fbff, #6fd0f5 35%, #0b2a3a 75%, #000); }
+.opening-flash.on { animation: opening-flash 1.8s ease-out; }
+@keyframes opening-flash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0; } }
+
+.opening-text { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; box-sizing: border-box; white-space: pre-line; word-break: keep-all; text-align: center; text-wrap: balance;
+  padding: 5em max(8vw, env(safe-area-inset-right)) calc(2.4em + env(safe-area-inset-bottom)) max(8vw, env(safe-area-inset-left));
+  min-height: 9.4em; font-size: clamp(15px, 3.1vmin, 30px); line-height: 1.65; text-shadow: 0 0 6px #000, 0 2px 3px #000;
+  background: linear-gradient(transparent, #000b 45%, #000e); }
+.opening-text.in { animation: opening-text .8s ease-out; }
+.opening-text.in.late { animation-delay: .9s; animation-fill-mode: backwards; }
+@keyframes opening-text { from { color: transparent; text-shadow: none; } }
+/* 검은 화면에서는 글만 가운데에 */
+.opening.dark .opening-text { top: 0; display: grid; align-content: center; padding-top: 0; padding-bottom: 0; background: none; }
+.opening-next { position: absolute; left: 50%; bottom: calc(.5em + env(safe-area-inset-bottom)); translate: -50% 0; font-size: 12px; color: #d9b56a; pointer-events: none; animation: opening-next 1.6s ease-in-out infinite; }
+@keyframes opening-next { 50% { opacity: .25; } }
+.opening-skip { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); padding: 10px 16px; font: inherit; font-size: 14px;
+  color: #e8dcc0; background: #000a; border: 1px solid #8f8067; cursor: pointer; }
+.opening-skip:hover, .opening-skip:focus-visible { color: #ffdb89; border-color: #d9b56a; }
+.opening.closing { cursor: default; }
+.opening.closing .opening-frame, .opening.closing .opening-text, .opening.closing .opening-next, .opening.closing .opening-skip { opacity: 0; transition: opacity .8s; animation: none; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .opening-frame img, .opening-frame img.near { transition: opacity .9s; }
+  .opening-flash.on { animation: none; }
+}

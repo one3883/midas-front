@@ -16,7 +16,10 @@ export type StoryArt =
   | 'clara-bind-chains' // 철의 기사가 쇠사슬을 녹여 늘여 클라라를 잘린 오른팔 자리에 감는다
   | 'clara-bind-arm' // 묶인 오른팔을 내려다보는 미카
   // 새 5장(코드 6장) 첫날: 도적에게 진 주인공 앞으로 머리카락을 굳히며 끼어드는 클라라의 반 친구 (prologue/ambush.ts)
-  | 'classmate-rescue';
+  | 'classmate-rescue'
+  // 게임을 켜면 나오는 오프닝 (ui/opening.ts)
+  | 'intro-river' | 'intro-bead' | 'intro-market' | 'intro-judgment' | 'intro-axe' | 'intro-cheer'
+  | 'intro-flight' | 'intro-cup' | 'intro-beast' | 'intro-chains' | 'intro-arm' | 'intro-house';
 
 /** 원본 그림의 가로:세로 (그림이 아직 안 읽혔을 때 자리를 잡는 데 쓴다) */
 export const STORY_ART_ASPECT = 1456 / 816;

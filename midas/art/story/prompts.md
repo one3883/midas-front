@@ -39,3 +39,9 @@ dark fantasy anime story illustration, close-up of a black-haired young man in t
 ```
 
 들인 그림 (2026-12-17): 넷 다 `art/story/clara-*.webp`(ffmpeg `-c:v libwebp -q:v 85`, `-quality`는 화질이 아니라 낮게 나온다). 원본은 git 밖 `art/story/src/`.
+
+## 오프닝 그림 (2026-12-25)
+
+게임을 켜면 나오는 그림 이야기(`src/game/ui/opening.ts`). 사용자가 미드저니·제미나이로 뽑아 고쳤다. `art/story/intro-*.webp`, 원본은 git 밖 `art/story/src/intro-*.png`.
+
+`river` 강 · `bead` 구슬 · `market` 시장 · `judgment` 심판 · `axe` 도끼 · `cheer` 환호 · `flight` 비행 · `cup` 찻잔과 선생님 · `beast` 괴물 · `chains` 사슬 · `arm` 오른팔 · `house` 버려진 집
