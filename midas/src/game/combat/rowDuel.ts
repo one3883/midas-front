@@ -14,7 +14,7 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { Body, Foe, Npc, PartName } from '../core/types';
 import '../battle-dd/battle-dd.css';
-import { mkUnit, newBattle, type Battle, type Offer, type Talk, type Unit as Fighter } from '../battle-dd/engine';
+import { mkUnit, newBattle, type Battle, type Offer, type Script, type Talk, type Unit as Fighter } from '../battle-dd/engine';
 import { capOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
@@ -35,7 +35,7 @@ import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { npcDie, who } from '../units/people';
-import { allyFighterKey, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type FoeEnd } from './duel';
+import { allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
 
@@ -60,6 +60,8 @@ const levelFor = (rank: number) => [0, 1, 2, 3, 4, 5, 6].find((l) => capOf(l) >=
 const DOLPHIN: Record<string, string> = {
   thrust: '머리로 들이받기', far: '물살로 치기', shout: '높은 울음', gash: '이빨로 물기', break: '휘젓고 지나가기', fire: '숨 고르기', rend: '세게 물어뜯기',
 };
+/** 아직 아무것도 들지 않은 주인공(새 1장·4장): 맨손 길잡이의 기술 넷에 이름만 바꿔 단다 */
+const BARE = { slice: '주먹질', close: '돌 던지기', aim: '숨 고르고 노리기', vein: '할퀴기' };
 const renamed = (skills: Skill[], names: Record<string, string>): Skill[] => skills.map((s) => (names[s.id] ? { ...s, name: `[임시] ${names[s.id]}` } : s));
 const heroOf = (key: string, tier: Tier, name: string, art: string | undefined): Profile => {
   const p = grown(HEROES.find((h) => h.key === key)!, tier);
@@ -89,6 +91,7 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
   shark: { base: 'fishman_crabby_A', art: 'shark', names: { the_pinch: '물어뜯기', pincer_smack: '꼬리로 후려치기' } },
   kraken: { base: 'octotank_A', art: 'kraken', names: { octo_cestus: '다리로 후려치기', octo_guard: '다리 오므리기' } },
   tentacle: { base: 'shambler_tentacle_A', art: 'tentacle' },
+  forestKing: { base: 'unclean_giant_B', art: 'forest-king', names: { club_smack: '내려찍기', confusion_spores: '땅울림', poison_spores: '이끼 뿌리기' } },
   frogfolk: { base: 'fishman_harpoon_A', art: 'frogfolk', names: { fish_cutlass: '앞발로 후려치기', fish_harpoon: '혀로 낚아채기' } },
 };
 /** 뒤틀린 자는 갑옷 계열로 나눈다: 단단함·무름·쏘기 */
@@ -102,7 +105,13 @@ const oldProfile = (u: Unit): FoeProfile | null => {
   if (!isFoeUnit(u) || !id || id === 'person') return null;
   return id === 'twisted' ? twistedFoe(u.mat, u.twistedPart, isNamedTwisted(u)) : FOES[id];
 };
-function foeOf(u: Unit): Profile {
+function foeOf(u: Unit, script?: DuelScript, i = 0): Profile {
+  // 대본이 사람으로 세운 적: 이름과 그림은 대본이 정하고, 수치는 갓 나선 사람(0단계)과 맞서는 도적이다
+  const cast = script?.personFoe && [script.personFoe, ...script.personPack ?? []][i];
+  if (cast) {
+    const p = ROW_FOES.brigand_cutthroat_A;
+    return { ...p, name: cast.name ?? p.name, art: [script.foeCast, ...script.packCasts ?? []][i] ?? p.art, tint: 0 };
+  }
   if (!isFoeUnit(u)) {
     const level = levelOf(u);
     const p = ROW_FOES[`${PERSON[allyFighterKey(u)] ?? 'brigand_cutthroat'}_${level >= 3 ? 'C' : level ? 'B' : 'A'}`];
@@ -153,6 +162,7 @@ export interface RowDuel {
   mates: Mate[];
   foes: FoeSlot[];
   /** 말 걸기로 내준 것 */
+  script?: DuelScript;
   spent: { silver: number; foods: string[]; bracelet: number; relics: Relic[]; /** 짐승마다 이번에 겁준 횟수 */ scares: Record<string, number> };
 }
 
@@ -164,16 +174,18 @@ const lightNow = () => {
 const relicCount = (id: Relic) => (!equipped(id) ? 0 : id === 'dew' ? G.pdew : (id === 'soap' ? P.soap : P.rubberBand) ?? 0);
 
 /** 세계에서 판을 만든다. 화면도 세계 기록도 건드리지 않는다 */
-export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null): RowDuel {
-  const friendArm = !!P.arm;
-  const armUp = !!P.arm && P.arm.hunger < ARM.stop;
-  const [job, weapon] = WEAPON[equippedIn(P, 'weapon') ?? ''] ?? ['scout', 0];
-  const armor = Math.min(4, armorBonus(P).armor);
-  const level = Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
-  const me = heroOf(armUp ? 'mika' : job, { level, weapon, armor, skill: capOf(level) }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null, script?: DuelScript): RowDuel {
+  const bare = !!script?.fighter;
+  const friendArm = !!P.arm && !bare;
+  const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop;
+  const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
+  const armor = bare ? 0 : Math.min(4, armorBonus(P).armor);
+  const level = bare ? 0 : Math.max(levelFor(Math.max(weapon, armor)), P.stage >= 3 ? 3 : P.stage >= 2 ? 1 : 0);
+  const self = heroOf(armUp ? 'mika' : job, { level, weapon, armor, skill: capOf(level) }, pname(), P.gender === 'F' ? 'heroine' : 'mika');
+  const me = bare ? { ...self, skills: renamed(self.skills.filter((s) => s.id in BARE), BARE) } : self;
 
   const crew: { ref: Npc | Foe | null; p: Profile; from: number }[] = [{ ref: null, p: me, from: bodyRatio(P.body, friendArm) }];
-  for (const n of mates) crew.push({ ref: n, p: heroOf(JOB[allyFighterKey(n)] ?? 'scout', fullTier(levelOf(n)), who(n), ownCast(n) ?? npcCastId(n)), from: bodyRatio(n.body) });
+  for (const n of mates) crew.push({ ref: n, p: heroOf(JOB[allyFighterKey(n)] ?? 'scout', fullTier(levelOf(n)), who(n), script?.allyCast ?? ownCast(n) ?? npcCastId(n)), from: bodyRatio(n.body) });
   if (beast) {
     const p = heroOf('guard', fullTier(0), beast.name, 'dolphin');
     crew.push({ ref: beast, p: { ...p, kinds: ['beast'], skills: renamed(p.skills, DOLPHIN) }, from: Math.min(1, beast.hp / beast.max) });
@@ -192,7 +204,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   });
   const unitOf = (i: number) => party.find((u) => u.id === `hero${i}`)!;
 
-  let foes = [foe, ...pack].map((ref) => ({ ref, p: foeOf(ref) })).sort((x, y) => likes(x.p) - likes(y.p));
+  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: foeOf(ref, script, i) })).sort((x, y) => likes(x.p) - likes(y.p));
   // 네 칸을 넘으면 큰 적도 한 칸씩 선다
   if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
 
@@ -200,15 +212,32 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
-    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
-    talk: talkOf(slots, spent),
+    // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다. 옛 대치 전투와 같다)
+    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
+    talk: script?.noParley ? undefined : talkOf(slots, spent),
+    script: script && ruleOf(script),
   });
   foes.forEach((f, i) => slots.push({ ref: f.ref, unit: battle.foes.find((u) => u.id === `foe${i}`)! }));
   return {
-    battle, hero: unitOf(0), from: crew[0].from, stress, friendArm, foes: slots, spent,
+    battle, hero: unitOf(0), from: crew[0].from, stress, friendArm, foes: slots, spent, script,
     mates: crew.slice(1).map((c, i) => ({ ref: c.ref!, unit: unitOf(i + 1), from: c.from })),
   };
 }
+
+/** 대본 → 판의 규칙. 대본 싸움은 주인공이 쓰러지면 거기서 끝난다 */
+const ruleOf = (s: DuelScript): Script => ({ lead: 'hero0', rounds: s.unbeatable?.rounds ?? s.surviveRounds, unbeatable: !!s.unbeatable, noFlee: s.noFlee });
+/** 대본 싸움의 끝 카드 */
+export function scriptEnding(row: RowDuel): { title: string; note: string } | null {
+  const s = row.script;
+  const b = row.battle;
+  if (s?.unbeatable && b.outcome === 'lose') return { title: '혼자서는 이길 수 없었다', note: s.unbeatable.text };
+  if (s?.surviveText && b.ranOut) return { title: '끝까지 버텨 냈다', note: s.surviveText };
+  return null;
+}
+/** 주인공이 한 번이라도 제 차례에 기술을 쓰거나 움직였다 */
+export const heroActed = (row: RowDuel) => Object.values(row.hero.used).some((n) => n > 0);
+/** 때리기 말고 다른 것을 해 보았다: 옮기기·말 걸기·스스로나 동료를 돌보는 기술 (prologue/ch6.ts 숲의 왕 요령) */
+export const heroTried = (row: RowDuel) => Object.entries(row.hero.used).some(([id, n]) => n > 0 && row.hero.skills.find((s) => s.id === id)?.side !== 'enemy');
 
 // ───────── 말 걸기 ─────────
 
@@ -298,7 +327,7 @@ const domView: RowView = (row, onDone) => {
   const el = document.createElement('div');
   el.className = 'dd-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { backdrop: duelBackdrop(P.x, P.y, false) ?? null, world: { battle: row.battle, onDone } });
+  const h = mountBattle(el, { backdrop: duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row) } });
   return { destroy() { h.destroy(); el.remove(); } };
 };
 let view = domView;
@@ -376,12 +405,13 @@ export function applyRow(row: RowDuel) {
     if (isFoeUnit(f)) {
       const scared = row.spent.scares[row.foes[i].unit.id];
       if (scared) f.scares = (f.scares ?? 0) + scared;
-      if (e.over !== 'win') f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
+      if (e.over !== 'win' && !f.forestKing) f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
       if (e.over === 'subdued' && e.gearEnd === 'dew' && !e.profile.surrenders) {
         f.sleep = 300;
         f.provoked = true;
         log(`${J(f.name, '이', '가')} 이슬을 맞고 잠든다.`);
-      } else if (applyOther(e, f, foes.length > 1)) kills.push(f);
+      } else if (f.forestKing) applyForestKing(e.over, f);
+      else if (applyOther(e, f, foes.length > 1)) kills.push(f);
       return;
     }
     if (e.over !== 'win') hurtBody(f.body, bodyRatio(f.body) - e.ratio);

@@ -47,6 +47,8 @@ export interface Unit {
   short: number;
   /** 심장이 멎어 문턱에 섰다 */
   heart: boolean;
+  /** 이길 수 없는 적: 무엇에 맞아도 1만 다치고 쓰러지지 않는다 (대본 싸움) */
+  tough: boolean;
   gear: Trinket[];
   /** 장신구 조건이 보는 둘레. settle()이 바꿔 준다 */
   at: Around;
@@ -93,6 +95,15 @@ export interface Talk {
   offers: (b: Battle, t: Unit) => Offer[];
   used: (t: Unit, id: string, ok: boolean) => void;
 }
+/** 대본 싸움 (프롤로그). 평소 싸움에는 없다 */
+export interface Script {
+  /** 이 사람이 쓰러지면 동료가 남아 있어도 거기서 진다 */
+  lead: string;
+  /** 이 라운드까지 버티면 끝난다. 이긴 것으로 치고, 이길 수 없는 판이면 진 것으로 친다 */
+  rounds?: number;
+  unbeatable?: boolean;
+  noFlee?: boolean;
+}
 export interface Battle {
   rng: number;
   heroes: Unit[];
@@ -133,6 +144,9 @@ export interface Battle {
   left: Record<string, PeaceEnd>;
   /** 죽은 적을 쓰러뜨린 사람. 피와 독으로 죽었으면 null */
   slain: Record<string, string | null>;
+  script: Script | null;
+  /** 대본이 정한 라운드를 다 채워 끝났다 */
+  ranOut: boolean;
 }
 
 /** 원작 shared/rules.json의 숫자. 밝기에 따라 달라지는 것은 gear.ts의 표에 있다 */
@@ -175,7 +189,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 export const mkUnit = (profile: Profile, side: Side, i: number, skills = profile.skills): Unit => ({
   id: `${side}${i}`, side, hero: side === 'hero', profile, skills, hp: profile.hp, max: profile.hp, stress: 0, door: false, dots: [], buffs: [], stunned: false,
   mark: 0, hide: 0, riposte: 0, guard: null, mind: null, awake: false, corpse: 0, used: {}, freed: false,
-  short: 0, heart: false, gear: [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
+  short: 0, heart: false, tough: false, gear: [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
   acts: 0, now: 0, cd: {}, charm: null, stuck: null, held: null,
 });
 
@@ -275,18 +289,19 @@ function emit(b: Battle, e: EventBody) {
 }
 export const drain = (b: Battle) => b.events.splice(0);
 
-export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; course?: Course; talk?: Talk; /** 적마다 남은 체력 비율 */ foeHp?: number[] } = {}): Battle {
+export function newBattle(seed: number, party: Unit[], foes: readonly (string | Profile)[], opts: { surprise?: boolean; light?: number; course?: Course; talk?: Talk; script?: Script; /** 적마다 남은 체력 비율 */ foeHp?: number[] } = {}): Battle {
   const b: Battle = {
     rng: seed | 0, heroes: party, foes: [], round: 0, queue: [], turn: null, outcome: null,
     retreats: 0, stall: 0, rushed: false, attacks: 0, course: opts.course ?? null, uproar: false, surprised: null, light: opts.light ?? 100, events: [], hold: null,
     next: 0, seen: [], aims: [], last: '', lastHurt: '', closed: true, ask: null,
-    talk: opts.talk ?? null, left: {}, slain: {},
+    talk: opts.talk ?? null, left: {}, slain: {}, script: opts.script ?? null, ranOut: false,
   };
   for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null } satisfies Partial<Unit>);
   for (const k of foes) enlist(b, typeof k === 'string' ? FOES[k] : k, b.foes.length);
   // 체력을 함께 쓰는 적은 모두의 체력을 합쳐 하나로 쓴다
   for (const u of b.foes) if (u.profile.foe!.share) u.max = b.foes.filter((x) => x.profile.foe!.share === u.profile.foe!.share).reduce((n, x) => n + x.profile.hp, 0);
   b.foes.forEach((u, i) => { u.hp = Math.max(1, Math.round(u.max * (opts.foeHp?.[i] ?? 1))); });
+  if (b.script?.unbeatable) for (const u of b.foes) u.tough = true;
   if (b.foes.some((u) => u.profile.foe!.dark)) b.light = 0;
   settleAll(b, 1);
   if (opts.surprise !== false) {
@@ -463,7 +478,7 @@ function hurt(b: Battle, u: Unit, n: number, crit = false, by?: Unit): boolean {
     if (u.hp === 0) enterDoor(b, u);
     return false;
   }
-  u.hp = Math.max(0, u.hp - n);
+  u.hp = u.tough ? Math.max(1, u.hp - 1) : Math.max(0, u.hp - n);
   share(b, u);
   if (!u.corpse) b.lastHurt = u.profile.base;
   if (u.hp > 0) return false;
@@ -526,6 +541,7 @@ export function critChance(u: Unit, t: Unit, s: Skill): number {
 }
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
   if (s.dmg <= -100 || t.profile.foe?.ghost) return [0, 0];
+  if (t.tough) return [1, 1];
   const [lo, hi] = s.range ?? u.profile.dmg;
   const up = s.dmg + stat(u, 'dmg', s, t) + (s.vs && has(t, s.vs.on) ? s.vs.dmg : 0) + (s.also && has(t, s.also.on) ? s.also.dmg : 0) + (s.vsKind && !t.corpse && t.profile.kinds.includes(s.vsKind.kind) ? s.vsKind.dmg : 0)
     + (t.mark > 0 ? stat(u, 'dmgMarked') : 0) + (has(t, 'bleed') ? stat(u, 'dmgBleeding') : 0) + (u.guard ? stat(u, 'dmgGuarded') : 0);
@@ -543,7 +559,7 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
   u.buffs = u.buffs.filter((x) => x.from !== 'miss');
   const crit = pct(b, critChance(u, t, s));
   const [lo, hi] = damageRange(u, t, s);
-  h.dmg = crit ? Math.max(1, Math.round(hi * RULES.critMult)) : between(b, lo, hi);
+  h.dmg = crit && !t.tough ? Math.max(1, Math.round(hi * RULES.critMult)) : between(b, lo, hi);
   h.crit = crit;
   const wasCorpse = t.corpse > 0;
   const killed = hurt(b, t, h.dmg, crit, u);
@@ -604,7 +620,7 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     case 'hide': t.hide = turns + 1; note('숨음'); break;
     case 'unhide': t.hide = 0; break;
     case 'mode': t.awake = n === 1; break;
-    case 'kill': if (t.hero) heroDies(b, t); else fall(b, t, true); break;
+    case 'kill': if (t.tough) break; if (t.hero) heroDies(b, t); else fall(b, t, true); break;
     case 'aim': b.aims.push(ranksIn(lineOf(b, t.side), t)[0]); note('자리가 찍힘'); break;
     case 'unaim': b.aims = []; break;
     case 'dark': b.light = Math.max(0, b.light - n); settleAll(b); break;
@@ -765,7 +781,8 @@ function checkEnd(b: Battle): boolean {
     if (u.charm) uncharm(b, u);
     else if (u.held) { release(b, u); if (!won) become(b, u, u.profile.foe!.caged!.empty); }
   }
-  const o: Outcome | null = !b.heroes.length ? 'lose' : won ? 'win' : null;
+  const lead = b.script?.lead;
+  const o: Outcome | null = !b.heroes.length || (lead && !unitOf(b, lead)) ? 'lose' : won ? 'win' : null;
   if (o) finish(b, o);
   return !!o;
 }
@@ -850,7 +867,8 @@ function fade(u: Unit) {
 /** 피와 독, 불안이 한 번 돈다 */
 function ache(b: Battle, u: Unit) {
   for (const kind of ['bleed', 'blight', 'dread'] as const) {
-    const n = u.dots.filter((d) => d.kind === kind).reduce((sum, d) => sum + d.n, 0);
+    const sum = u.dots.filter((d) => d.kind === kind).reduce((all, d) => all + d.n, 0);
+    const n = u.tough ? Math.min(1, sum) : sum;
     if (!n || !here(b, u) || u.corpse) continue;
     if (kind === 'dread') { addStress(b, [{ u, n }]); continue; }
     b.hold = [];
@@ -868,6 +886,7 @@ function advance(b: Battle) {
   while (!checkEnd(b)) {
     if (b.ask) return;
     if (!b.queue.length) {
+      if (b.closed && b.script?.rounds && b.round >= b.script.rounds) { b.ranOut = true; finish(b, b.script.unbeatable ? 'lose' : 'win'); return; }
       if (b.closed) { startRound(b); bonus(b, 'start'); } else { b.closed = true; bonus(b, 'end'); }
       continue;
     }
@@ -1043,8 +1062,8 @@ function bonus(b: Battle, at: NonNullable<Want['at']>) {
   checkEnd(b);
 }
 
-/** 기습당한 첫 라운드에는 물러날 수 없다 */
-export const canFlee = (b: Battle) => !(b.round === 1 && b.surprised === 'hero');
+/** 기습당한 첫 라운드와, 달아날 수 없는 대본 싸움에서는 물러날 수 없다 */
+export const canFlee = (b: Battle) => !b.script?.noFlee && !(b.round === 1 && b.surprised === 'hero');
 
 // ── 플레이어 행동 ─────────────────────────────────────────
 export function moveTargets(b: Battle, u: Unit): Unit[] {
@@ -1084,12 +1103,14 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
   } else if (a.kind === 'move') {
     const t = moveTargets(b, u).find((x) => x.id === a.target);
     if (!t) return false;
+    u.used.move = (u.used.move ?? 0) + 1;
     if (refuses(b, u, 'move')) say('움직이지 않겠다고 버틴다');
     else { shift(b, u, b.heroes.indexOf(t) - b.heroes.indexOf(u)); say('자리를 옮긴다'); }
   } else if (a.kind === 'talk') {
     const t = living(b, 'foe').find((x) => x.id === a.target);
     const o = t && b.talk?.who === u.id ? b.talk.offers(b, t).find((x) => x.id === a.offer) : undefined;
     if (!t || !o || o.why) return false;
+    u.used.talk = (u.used.talk ?? 0) + 1;
     say(o.name);
     const ok = pct(b, o.chance * 100);
     b.talk!.used(t, o.id, ok);

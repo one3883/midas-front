@@ -221,9 +221,9 @@ export function chapter2(done: () => void) {
     {
       label: '안내 보기',
       fn: () => {
-        say('나레이션', '아래 가운데 기술 칸에서 [주먹질]·[돌 던지기]·[숨 고르기]·[도망치기]를 골라 실행한다.');
-        say('나레이션', '상대와의 거리는 [붙음]·[한 걸음]·[멀리] 세 칸이다. [다가가기]로 붙어 [주먹질]을 쓰거나, 떨어진 자리에서 [돌 던지기]를 날릴 수 있다.');
-        say('나레이션', '[물러서기]로 [멀리]까지 빠지면 [도망치기]가 열린다. 다섯 라운드를 버티거나 쓰러져도 죽지 않고 다음으로 이어진다.');
+        say('나레이션', '[임시] 아래에서 [주먹질]·[돌 던지기] 같은 기술을 고르고, 빛나는 상대를 누르면 친다. 상대 머리 위의 숫자가 맞을 확률이다.');
+        say('나레이션', '[임시] 적은 앞에서부터 한 칸씩 선다. 기술마다 닿는 칸이 달라, 뒤에 선 사내에게는 닿지 않는 것도 있다.');
+        say('나레이션', '[임시] [후퇴]를 누르면 달아나 본다. 다섯 라운드를 버티거나 쓰러져도 죽지 않고 다음으로 이어진다.');
         choose('사내 둘이 골목을 막고 성큼 다가선다.', [{ label: '달려든다', fn: fight2 }], '나레이션');
       },
     },
@@ -255,14 +255,14 @@ function fight2() {
     packCasts: thugs.slice(1).map(() => 'scout-m-02'),
     personFoe: thugOpt(),
     personPack: thugs.slice(1).map(() => thugOpt()),
-    onEnd: (res, b) => {
-      if ((b.usedActs?.length ?? 0) >= 1) log('첫 대치 전투에서 직접 행동을 골라 한 차례를 치렀다.');
-      after2(res);
+    onEnd: (res, acted, felled) => {
+      if (acted) log('첫 대치 전투에서 직접 행동을 골라 한 차례를 치렀다.');
+      after2(res, felled);
     },
   });
 }
 
-function after2(res: CombatResult) {
+function after2(res: CombatResult, felled = false) {
   const f = friendOf();
   const fname = f?.name ?? '친구';
   if (res === 'down') {
@@ -274,6 +274,10 @@ function after2(res: CombatResult) {
   }
   if (res === 'flee') {
     knife(`골목 어귀까지 달렸다. 등 뒤에서 ${J(fname, '이', '가')} 네 이름을 부른다. 발이 멈춘다. 돌아보니 사내가 칼을 뽑아 들고 걸어온다.`);
+    return;
+  }
+  if (felled) {
+    knife('[임시] 쓰러졌던 사내 하나가 벽을 짚고 일어선다. 이번에는 칼을 뽑는다.');
     return;
   }
   knife('사내들이 숨을 몰아쉰다. 꼬맹이 하나를 못 눕힌 것에 화가 난 얼굴이다. 하나가 칼을 뽑는다.');

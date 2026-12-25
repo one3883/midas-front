@@ -21,7 +21,7 @@ const el = (cls: string, html = '', tag = 'div') => {
 };
 type Choice = { kind: 'skill'; s: Skill } | { kind: 'move' } | { kind: 'talk' };
 /** 마을에서 넘어온 싸움 한 판. 편성과 이어지는 싸움 없이 이 판만 치른다 (combat/rowDuel.ts) */
-export interface WorldFight { battle: Battle; onDone: (b: Battle) => void }
+export interface WorldFight { battle: Battle; onDone: (b: Battle) => void; /** 대본 싸움의 끝 카드. 없으면 보통 끝 카드 */ ending?: (b: Battle) => { title: string; note: string } | null }
 
 export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: string | null; world?: WorldFight }): { destroy: () => void } {
   const stage = el('dd-stage');
@@ -159,7 +159,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       case 'say': float(e.id, e.text, 'say'); draw(e.snap); return wait(800);
       case 'door': shout('[임시] 죽음의 문턱', 'bad big'); SOUND.door(); draw(e.snap); return wait(1300);
       case 'endure': float(e.id, '[임시] 버틴다!', 'good'); SOUND.door(); draw(e.snap); return wait(800);
-      case 'death': SOUND.death(); if (e.id.startsWith('hero')) shout('[임시] 숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
+      case 'death': SOUND.death(); if (e.id.startsWith('hero')) shout(b.script ? '[임시] 쓰러졌다' : '[임시] 숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
       case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); SOUND.bad(); return wait(900);
       case 'ask': draw(e.snap); shout(e.name, 'bad big'); SOUND.door(); return wait(1300);
       case 'leave': draw(e.snap); shout(e.end === 'calm' ? '[임시] 싸움을 거둔다' : '[임시] 사로잡았다', 'good'); SOUND.good(); return wait(1100);
@@ -309,7 +309,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const up = b.heroes.some((u) => u.id === 'hero0');
       const calm = won && !Object.keys(b.slain).length;
       const text = !up ? (won ? '[임시] 동료들이 이겼다' : '[임시] 쓰러졌다') : calm ? '[임시] 싸움이 그쳤다' : won ? '이겼다' : '빠져나왔다';
-      const card = el('dd-end', `<div><h2>${T(text)}</h2><button>돌아가기</button></div>`);
+      const own = opts.world.ending?.(b);
+      const card = el('dd-end', `<div><h2>${T(own?.title ?? text)}</h2>${own ? `<p>${T(own.note)}</p>` : ''}<button>돌아가기</button></div>`);
       card.querySelector('button')!.addEventListener('click', () => { if (!closed) opts.world!.onDone(b); });
       stage.append(card);
       return;

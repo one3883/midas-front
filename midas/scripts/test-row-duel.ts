@@ -2,7 +2,8 @@
 // 세계 → 판 → 세계가 맞는지, 말 걸기와 생포가 살아 있는지, 혼자서도 해 볼 만한지 본다.
 import assert from 'node:assert/strict';
 import { act, actor, autoAct, canFlee, drain, unitOf, type Battle } from '../src/game/battle-dd/engine';
-import { bodyRatio, hurtBody, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
+import { bodyRatio, heroFell, hurtBody, makeRowDuel, scriptEnding, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { duelOpen, duelTension, startDuel } from '../src/game/combat/duel';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
@@ -10,7 +11,13 @@ import type { Foe, Npc, PartName } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
-import { dialogKey, dialogOpen, frontChoiceLabels, pickLastChoice } from '../src/game/ui/choice';
+import { AMBUSH_ROUNDS, startAmbush } from '../src/game/prologue/ambush';
+import { chapter2 } from '../src/game/prologue/ch1';
+import { chaseTalk, friendOf, setupPrologue } from '../src/game/prologue/ch4';
+import { startChapter6 } from '../src/game/prologue/ch6';
+import { classmateFriend } from '../src/game/prologue/classmate';
+import { FOREST_KING_CORE, makeForestKing } from '../src/game/units/forestKing';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontText, pickLastChoice } from '../src/game/ui/choice';
 
 const storage = new Map<string, string>();
 const globals = globalThis as Record<string, unknown>;
@@ -234,6 +241,221 @@ const close = (s: { done: () => void }) => { s.done(); assert.equal(duelOpen(), 
     else assert.ok(G.npcs.includes(n) && (n.bond ?? 0) > bond);
     closeAll();
   }
+}
+// ───────── 숲의 왕 ─────────
+const KING_CREWS: [string, string[]][] = [['혼자', []], ['반 친구와', ['mate']], ['반 친구·경비병과', ['mate', 'guard']]];
+/** 5장을 막 시작한 몸 (봉과 오른팔, 곁에 반 친구) */
+function chapter6() {
+  fresh();
+  G.scholarStage = 0;
+  startChapter6();
+  closeAll();
+  G.foes = [];
+  G.paused = false;
+  P.stress = 0;
+  return { mate: classmateFriend()!, guard: G.npcs.find((n) => n.job === '경비병' && !n.dead)! };
+}
+/** 끝까지 자동으로 돌린 판 n개 가운데 주인공이 서서 이긴 수 */
+const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0; s < n; s++) { G.mins = 40 * 1440 + 12 * 60 + s; const r = make(); auto(r.battle); if (r.battle.outcome === 'win' && !heroFell(r)) wins++; } return wins; };
+// 혼자서는 거의 못 이기고, 사람을 데려가야 해 볼 만하다
+{
+  const crew = chapter6();
+  const rate = KING_CREWS.map(([, who]) => tally(200, () => makeRowDuel(makeForestKing(), [], who.map((k) => crew[k as 'mate' | 'guard']), null)) / 2);
+  console.log(`숲의 왕 ${KING_CREWS.map(([name], i) => `${name} ${rate[i]}%`).join(' · ')}`);
+  assert.ok(rate[0] <= 15 && rate[1] >= 45 && rate[1] <= 75 && rate[2] >= 80, `숲의 왕 승률 ${rate}`);
+}
+/** 숲의 왕과 붙는다. 튜토리얼은 pick번째 선택지로 넘긴다 */
+const meetKing = () => {
+  fresh();
+  G.forestKingDeadDay = -99;
+  const king = makeForestKing();
+  G.foes = [king];
+  [P.x, P.y] = [king.x, king.y - 1];
+  return king;
+};
+// 이기면 고유한 핵과 쓰러진 날이 남고, 흔한 핵·전리품은 나오지 않는다
+{
+  const king = meetKing();
+  const s = start(king);
+  const [cores, knots, money] = [countItem(P.inv, FOREST_KING_CORE), G.pknots, G.money];
+  assert.ok(s.row.foes[0].unit.profile.art === 'forest-king' && s.row.foes[0].unit.max === ROW_FOES.unclean_giant_B.hp);
+  s.row.foes[0].unit.hp = 0;
+  s.row.battle.foes = [];
+  s.row.battle.slain.foe0 = 'hero0';
+  s.row.battle.outcome = 'win';
+  close(s);
+  assert.equal(countItem(P.inv, FOREST_KING_CORE), cores + 1);
+  assert.ok(G.pknots === knots && G.money === money, '흔한 핵과 돈은 없다');
+  assert.ok(!G.foes.includes(king) && G.forestKingDeadDay >= 40);
+  closeAll();
+}
+// 먹이로 물리면 잠들고 핵은 없다. 지거나 달아나면 다음에도 성한 몸으로 선다
+{
+  const king = meetKing();
+  addItem(P.inv, 'meat', 1);
+  const [meat, cores] = [countItem(P.inv, 'meat'), countItem(P.inv, FOREST_KING_CORE)];
+  const s = start(king);
+  toHero(s.row.battle);
+  assert.ok(offer(s.row.battle, 'feed')!.why, '날뛰는 동안은 먹이를 안 받는다');
+  s.row.battle.round = 3;
+  assert.ok(talk(s.row.battle, 'feed'));
+  close(s);
+  assert.ok(countItem(P.inv, 'meat') === meat - 1 && countItem(P.inv, FOREST_KING_CORE) === cores);
+  assert.ok(G.foes.includes(king) && king.sleep >= 58);
+  closeAll();
+  for (const outcome of ['fled', 'lose'] as const) {
+    const k = meetKing();
+    const t = start(k);
+    t.row.foes[0].unit.hp = 10;
+    if (outcome === 'lose') t.row.battle.heroes = [];
+    t.row.battle.outcome = outcome;
+    close(t);
+    assert.ok(G.foes.includes(k) && k.hp === k.max && countItem(P.inv, FOREST_KING_CORE) === 0, outcome);
+    assert.equal(makeRowDuel(k, [], [], null).foes[0].unit.hp, ROW_FOES.unclean_giant_B.hp, '성한 몸으로 다시 선다');
+    closeAll();
+  }
+}
+// 힘 조절로 쓰러뜨리면 숨만 붙어 오래 잔다
+{
+  const king = meetKing();
+  const s = start(king);
+  s.row.foes[0].unit.hp = 0;
+  s.row.battle.foes = [];
+  s.row.battle.left.foe0 = 'subdued';
+  s.row.battle.outcome = 'win';
+  close(s);
+  assert.ok(G.foes.includes(king) && king.hp === 1 && king.sleep >= 118 && countItem(P.inv, FOREST_KING_CORE) === 0);
+  closeAll();
+}
+// 튜토리얼: 때리기만 해서는 익힌 것이 아니고, 옮기기·돌보기·말 걸기 가운데 하나를 쓰면 익힌다
+for (const [used, tut] of [['strike', 'active'], ['move', 'done'], ['talk', 'done'], ['side', 'done']] as const) {
+  chapter6();
+  Object.assign(P, { ch6WeatherTut: 'done', ch6BondTut: 'done', ch6GatherTut: 'done', ch6DuelTut: 'active' });
+  const king = makeForestKing();
+  G.foes = [king];
+  const s = start(king);
+  const skill = (enemy: boolean) => s.row.hero.skills.find((k) => (k.side === 'enemy') === enemy)!.id;
+  s.row.hero.used[used === 'strike' ? skill(true) : used === 'side' ? skill(false) : used] = 1;
+  s.row.battle.outcome = 'fled';
+  close(s);
+  assert.equal(P.ch6DuelTut, tut, used);
+  closeAll();
+}
+
+// ───────── 대본 싸움 ─────────
+/** 몸·긴장·기력·가방·돈·시각. 대본 싸움은 여기에 아무것도 남기지 않는다 */
+const trace = () => JSON.stringify([P.body, P.stress, P.stamina, P.inv, P.arm, G.money, G.mins]);
+const toChoice = () => { const t: string[] = []; for (let i = 0; i < 30 && dialogOpen() && !frontChoiceLabels().length; i++) { t.push(frontText()); dialogKey('Enter'); } t.push(frontText()); return t.join('\n'); };
+/** 주인공이 쓰러진 판으로 만든다 */
+const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero0'); b.outcome = 'lose'; };
+
+// 새 5장 첫날 도적: 혼자서는 무엇을 해도 진다 → 반 친구가 끼어든다 → 둘이면 이길 만하다 → 흔적이 없다
+{
+  const { mate } = chapter6();
+  P.ch6BondTut = 'done';
+  let after = 0;
+  startAmbush(mate, () => { after++; });
+  toChoice();
+  const was = trace();
+  dialogKey('1');
+  let s = open!;
+  assert.ok(s.row.mates.length === 0 && !s.row.battle.talk && !canFlee(s.row.battle), '말도 도망도 통하지 않는다');
+  const script = s.row.script!;
+  const bandit = s.row.foes[0].ref;
+  const pick = (b: Battle, n: number) => {
+    // 고를 수 있는 기술과 상대를 돌아가며 써 본다
+    const u = actor(b)!;
+    for (let i = 0; i < u.skills.length; i++) {
+      const k = u.skills[(n + i) % u.skills.length];
+      for (const t of [...b.foes, ...b.heroes]) if (act(b, { kind: 'skill', skill: k.id, target: t.id })) return;
+    }
+    act(b, { kind: 'pass' });
+  };
+  for (let seed = 0; seed < 120; seed++) {
+    G.mins = 40 * 1440 + seed;
+    const r = makeRowDuel(bandit, [], [], null, script);
+    const b = r.battle;
+    if (seed % 3 === 1) r.hero.buffs.push({ buff: { dmg: 900, acc: 200 }, turns: 99 } as never); // 아무리 세게 쳐도
+    for (let i = 0; i < 500 && !b.outcome; i++) if (seed % 3 && actor(b)?.id === 'hero0') pick(b, seed + i); else autoAct(b);
+    assert.equal(b.outcome, 'lose', `혼자서는 진다 (${seed})`);
+    assert.ok(b.round <= AMBUSH_ROUNDS && r.foes[0].unit.hp >= 1);
+    if (b.ranOut) assert.ok(scriptEnding(r)!.note.includes('칼등'));
+  }
+  G.mins = JSON.parse(was)[6];
+  auto(s.row.battle);
+  close(s);
+  assert.equal(trace(), was, '진 판도 흔적이 없다');
+  assert.ok(toChoice().includes('샤를로트다'));
+  dialogKey('1');
+  s = open!;
+  assert.ok(s.row.mates[0].ref === mate && !s.row.battle.script!.unbeatable && !canFlee(s.row.battle));
+  const both = tally(100, () => makeRowDuel(bandit, [], [mate], null, s.row.script));
+  G.mins = JSON.parse(was)[6];
+  assert.ok(both >= 75, `함께면 이길 만하다 (${both}/100)`);
+  // 지면 다시 할 수 있고, 판에서 쓰러진 반 친구도 멀쩡하다
+  fallen(s.row.battle);
+  s.row.battle.heroes = [];
+  close(s);
+  toChoice();
+  assert.ok(frontChoiceLabels().length === 2 && P.ch6Ambush === 'due' && after === 0);
+  assert.ok(G.npcs.includes(mate) && !mate.dead && bodyRatio(mate.body) === 1, '대본 싸움에서 동료는 죽지 않는다');
+  dialogKey('1');
+  s = open!;
+  s.row.battle.foes = [];
+  s.row.battle.outcome = 'win';
+  close(s);
+  toChoice();
+  closeAll();
+  assert.ok(P.ch6Ambush === 'done' && after === 1 && !G.foes.some((f) => f.ambusher));
+  assert.equal(trace(), was);
+}
+// 새 1장 골목: 맨손의 열여섯 살과 사내 둘. 다섯 라운드를 버티면 끝난다
+for (const end of ['held', 'felled', 'down', 'fled'] as const) {
+  fresh();
+  const was = trace();
+  chapter2(() => {});
+  toChoice();
+  dialogKey('2'); // 바로 싸운다
+  const s = open!;
+  const b = s.row.battle;
+  assert.deepEqual(s.row.foes.map((f) => [f.unit.profile.name, f.unit.profile.art]), [['낯선 사내', 'scout-m-01'], ['낯선 사내', 'scout-m-02']]);
+  assert.ok(!b.talk && canFlee(b) && s.row.hero.skills.length === 4 && s.row.hero.skills.some((k) => k.name.includes('주먹질')));
+  if (end === 'held') {
+    for (let i = 0; i < 500 && !b.outcome; i++) { s.row.hero.hp = s.row.hero.max; if (actor(b)?.id === 'hero0') act(b, { kind: 'pass' }); else autoAct(b); }
+    assert.ok(b.outcome === 'win' && b.ranOut && b.round === 5);
+    assert.equal(scriptEnding(s.row)!.title, '끝까지 버텨 냈다');
+  } else if (end === 'felled') { b.foes = []; b.outcome = 'win'; } else if (end === 'down') fallen(b); else b.outcome = 'fled';
+  close(s);
+  assert.equal(trace(), was, '회상은 흔적이 없다');
+  const word = { held: '못 눕힌 것에', felled: '벽을 짚고', down: '멱살', fled: '골목 어귀' }[end];
+  assert.ok(toChoice().includes(word), `${end}: ${word}`);
+  for (let i = 0; i < 60 && dialogOpen(); i++) dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
+}
+// 4장 추격: 클라라가 곁에 서고, 져도 아무도 죽지 않는다
+{
+  fresh();
+  setupPrologue();
+  G.foes = [];
+  P.story = 'ch4chase';
+  const f = friendOf()!;
+  f.follow = true;
+  [f.x, f.y] = [P.x + 1, P.y];
+  const g = G.npcs.find((n) => n.job === '경비병')!;
+  g.bribed = false;
+  const was = trace();
+  assert.ok(chaseTalk(g));
+  dialogKey('1');
+  for (let i = 0; i < 20 && dialogOpen() && frontChoiceLabels()[0] !== '맞선다'; i++) dialogKey('Enter');
+  dialogKey('1');
+  const s = open!;
+  assert.ok(s.row.mates[0].ref === f && s.row.mates[0].unit.profile.art === 'clara' && !s.row.battle.talk);
+  assert.ok(s.row.hero.skills.some((k) => k.name.includes('주먹질')), '아무것도 들지 않았다');
+  s.row.battle.heroes = [];
+  s.row.battle.outcome = 'lose';
+  close(s);
+  assert.equal(trace(), was);
+  assert.ok(!P.gone && G.npcs.includes(f) && !f.dead && G.npcs.includes(g) && g.attitude === '경계');
+  closeAll();
 }
 setRowView(null);
 console.log('마을 싸움 대열 전투 잇기 테스트 통과');

@@ -308,8 +308,8 @@ function guardBribe(g: Npc, asked: boolean) {
 }
 
 /**
- * 추격 중 싸움: 대치 전투 화면으로 넘어간다(combat/duel.ts, 2장 골목 싸움과 같은 대본 판).
- * 주인공은 아직 아무것도 들지 않은 채 주먹·돌·숨 고르기·물러서기·도망치기로 싸우고, {친구}가 곁에 있으면 2번 칸 동료로
+ * 추격 중 싸움: 대열 전투 화면으로 넘어간다(combat/duel.ts, 2장 골목 싸움과 같은 대본 판).
+ * 주인공은 아직 아무것도 들지 않은 채 주먹·돌·숨 고르기·할퀴기로 싸우고, {친구}가 곁에 있으면 동료로
  * 클라라 그림(칼, art/combat/hero/clara-*.png)으로 선다. 죽지 않고 세계에 흔적을 남기지 않는다(noWriteBack). 쓰러지면 {친구}가 끌어낸다
  */
 function scuffle(foe: Npc, after: (res: CombatResult) => void) {

@@ -1,7 +1,7 @@
 // 대치 전투로 넘기기: 마을에서 싸움이 나면 지도 위 칸 전투 대신 다키스트 던전식 대치 화면(battle/)을 연다.
 //
-// 화면은 둘이다 (2026-12-25 사용자 결정): 평소 싸움은 대열 전투(battle-dd/, 세계와 잇는 곳은 combat/rowDuel.ts)로,
-// 숲의 왕과 대본 싸움(DuelScript)은 옛 대치 전투(battle/)로 연다. 무엇을 넘길지와 끝난 뒤의 뒷정리는 둘이 함께 쓴다.
+// 게임의 싸움은 모두 대열 전투(battle-dd/, 세계와 잇는 곳은 combat/rowDuel.ts)로 연다 (2026-12-25 사용자 결정).
+// 옛 대치 전투(battle/)로 여는 길은 테스트가 setDuelView로 화면을 바꿔 끼웠을 때만 쓴다. 무엇을 넘길지와 끝난 뒤의 뒷정리는 둘이 함께 쓴다.
 //
 // 넘기는 싸움: 숲의 왕(늘 혼자), 그리고 곰·도적·지팡이 도적·독사·큰사슴·들개·일반 뒤틀린 자·마을 사람(경비 포함).
 // 같은 편이 더 붙어도 모두 넘길 수 있는 종류면 넷까지 적 무리로 맞은편 1~4번 칸에 선다(다키스트 던전식).
@@ -49,7 +49,7 @@ import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { mountBattle, type BattleHandle } from '../battle/view';
-import { ARM_SKILLS, mateOf, packHealthRatio, type Battle, type Mate, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey, type PersonFoeOptions } from '../battle/engine';
+import { ARM_SKILLS, HERO_SKILLS, mateOf, packHealthRatio, type Battle, type Mate, type BattleOptions, type HeroActId, type KingState, type Outcome, type PackOptions, type PartKey, type PersonFoeOptions } from '../battle/engine';
 import { FOES, supportedTwistedMaterial, type FoeId, type FoeProfile } from '../battle/foes';
 import type { WeaponKind } from '../battle/weaponSkills';
 import { sheetFoeArt } from '../battle/foeArt';
@@ -73,7 +73,7 @@ import { canHarden, canShootBow } from './attacks';
 import { ITEM_RELIC, LIMB_SHOTS, SHOT_LIMBS, type ArmKey, type BattleGearOptions, type BattleRelic, type LimbKey, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shotsLeft } from './limbArms';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
-import { applyRow, heroFell, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
+import { applyRow, heroActed, heroFell, heroTried, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
 
 /** 대본 대치 옵션 (프롤로그 새 1장 골목 싸움 등). 생략하면 일반 대치 전투와 완전히 같다 */
 export interface DuelScript {
@@ -94,13 +94,14 @@ export interface DuelScript {
   allyCast?: string;
   personFoe?: PersonFoeOptions;
   personPack?: PersonFoeOptions[];
-  onEnd?: (res: CombatResult, b: Battle) => void;
+  /** acted: 주인공이 한 번이라도 직접 행동을 골랐다. felled: 적을 모두 쓰러뜨려 이겼다 (버티기만 했으면 false) */
+  onEnd?: (res: CombatResult, acted: boolean, felled: boolean) => void;
 }
 
 /** 지금 열린 대치 전투 (없으면 null) */
 let DUEL: { foe: Unit; pack: Unit[]; ally: Npc | null; more?: Npc[]; beast?: Foe | null; handle: BattleHandle; clock0: number; start: DuelStart; settleGratitude?: () => void; script?: DuelScript } | null = null;
 /** 지금 열린 대열 전투 (없으면 null) */
-let ROW: { foe: Unit; pack: Unit[]; mates: Npc[]; row: RowDuel; handle: { destroy: () => void }; settleGratitude?: () => void } | null = null;
+let ROW: { foe: Unit; pack: Unit[]; mates: Npc[]; row: RowDuel; handle: { destroy: () => void }; settleGratitude?: () => void; script?: DuelScript } | null = null;
 /** 대치 전투 직전 튜토리얼 대화창이 열려 화면 진입을 기다리는 중 */
 let duelPending = false;
 
@@ -157,7 +158,7 @@ function mapFoeArt(foe: Foe): { idle: string; attack?: string; pixel?: boolean }
   const a = foeSprite(foe);
   return a ? sheetFoeArt(a.idle, a.attack) : undefined;
 }
-/** 테스트용: 대치 화면 대신 쓸 것 (null이면 게임 화면). 바꿔 끼운 동안은 평소 싸움도 옛 대치 전투로 연다 */
+/** 테스트용: 대치 화면 대신 쓸 것 (null이면 게임 화면). 바꿔 끼운 동안은 모든 싸움을 옛 대치 전투로 연다 */
 export function setDuelView(v: DuelView | null) {
   view = v ?? domView;
 }
@@ -638,10 +639,10 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
     if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
     else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
     const mates = ally ? more.slice(0, 2) : [];
-    if (!script && id !== 'forestKing' && view === domView) {
+    if (view === domView) {
       const crew = ally ? [ally, ...mates] : [];
-      const row = makeRowDuel(foe, pack, crew, ally ? null : beast);
-      ROW = { foe, pack, mates: crew, row, handle: { destroy() {} }, settleGratitude };
+      const row = makeRowDuel(foe, pack, crew, ally ? null : beast, script);
+      ROW = { foe, pack, mates: crew, row, handle: { destroy() {} }, settleGratitude, script };
       ROW.handle = showRow(row, finishRow);
       return;
     }
@@ -671,11 +672,11 @@ export function finishDuel(b: Battle) {
     G.paused = false;
     render();
     const mapped: CombatResult = b.over === 'lose' ? 'down' : b.over === 'fled' ? 'flee' : 'win';
-    script.onEnd?.(mapped, b);
+    script.onEnd?.(mapped, !!b.usedActs?.length, false);
     return;
   }
   applyDuel(b, foe, start, ally, pack, beast, more ?? []);
-  onCh6DuelFinished(b);
+  onCh6DuelFinished(b.foe.id === 'forestKing', (b.usedActs ?? []).some(({ id, part }) => (HERO_SKILLS[id]?.aim && part !== 'torso') || ['breathe', 'guard', 'harden', 'hardenedStrike'].includes(id) || ARM_SKILLS.has(id)));
   settleGratitude?.();
   // 5장(숨어 지내는 동안) 자기 집 깨어남 시 곁에 있던 살아 있는 반 친구 동료 이름을 넘긴다
   afterDuel(b.over, Math.round(Math.max(0, b.clock - clock0) / 2), b.foe.name, [ally, ...(more ?? [])].filter((n): n is Npc => !!n), [foe, ...pack], foeEnds(b));
@@ -684,10 +685,18 @@ export function finishDuel(b: Battle) {
 /** 끝난 대열 전투를 세계로 돌려준다. 한 라운드가 2분이다 */
 function finishRow() {
   if (!ROW) return;
-  const { foe, mates, row, handle, settleGratitude } = ROW;
+  const { foe, mates, row, handle, settleGratitude, script } = ROW;
   ROW = null;
   handle.destroy();
+  if (script?.noWriteBack) {
+    G.paused = false;
+    render();
+    const over = row.battle.outcome;
+    script.onEnd?.(over === 'lose' || heroFell(row) ? 'down' : over === 'fled' ? 'flee' : 'win', heroActed(row), over === 'win' && !row.battle.ranOut);
+    return;
+  }
   applyRow(row);
+  onCh6DuelFinished(row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing), heroTried(row));
   settleGratitude?.();
   afterDuel(heroFell(row) ? 'lose' : row.battle.outcome, row.battle.round, isFoeUnit(foe) ? foe.name : who(foe), mates, row.foes.map((s) => s.ref), rowEnds(row));
 }
@@ -863,7 +872,7 @@ export function applyDuel(b: Battle, foe: Unit, start: DuelStart, ally: Npc | nu
         f.provoked = true;
       }
       log(`${J(f.name, '이', '가')} ${e.gearEnd === 'dew' ? '이슬을 맞고 잠든다' : e.gearEnd === 'soap' ? '힘이 빠져 주저앉는다' : '고무줄에 묶여 움직임을 멈춘다'}.`);
-    } else if (e.profile.id === 'forestKing') applyForestKing(b, f);
+    } else if (e.profile.id === 'forestKing') applyForestKing(b.over, f);
     else if (applyOther(e, f, foes.length > 1)) kills.push(f);
   });
   tallyFoes(foes, ends, kills, b.foe.name, b.over === 'lose');
@@ -1006,8 +1015,8 @@ export function applyOther(e: FoeEnd, foe: Foe, many: boolean): boolean {
 }
 
 /** 숲의 왕 판의 결과 */
-function applyForestKing(b: Battle, foe: Foe) {
-  switch (b.over) {
+export function applyForestKing(over: Outcome | null, foe: Foe) {
+  switch (over) {
     case 'win':
       G.foes = G.foes.filter((x) => x !== foe);
       if (G.sel === foe) G.sel = null;

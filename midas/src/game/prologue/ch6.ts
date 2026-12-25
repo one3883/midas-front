@@ -16,7 +16,6 @@ import { R, chance, eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY, dayOf, hourOf, isWet, pickWeather, seasonOf } from '../core/time';
 import type { Building, ChoiceOption, Foe, Npc } from '../core/types';
-import { ARM_SKILLS, HERO_SKILLS, type Battle } from '../battle/engine';
 import type { FoeId } from '../battle/foes';
 import { CB, startCombat } from '../combat/combat';
 import { unitAt } from '../combat/grid';
@@ -562,10 +561,10 @@ export function startDuelTutorial(openBattle: () => void) {
       label: '요령을 떠올린다',
       fn: () => {
         P.ch6DuelTut = 'active';
-        say('나레이션', '① 부위 노리기: 공격 기술을 고른 뒤 오른쪽 적 판의 [머리]·[왼팔]·[오른팔]·[다리] 단추를 누르면 그 부위를 노린다. 부위가 부서지면 적은 그 부위의 공격을 쓰지 못한다.');
-        say('나레이션', '② 긴장 다루기: 왼쪽 판의 [긴장]이 100까지 차면 몸이 굳거나 흔들린다. [방어·도주]의 [숨 고르기]나 [봉 세워 막기]로 긴장을 낮출 수 있다.');
-        say('나레이션', '③ 몸 바꾸기: [재질·기술]의 [팔을 굳혀 막기]는 다음 두 공격의 피해를 반으로 줄인다. 다만 한 번 굳힌 팔은 살로 되돌리지 못한다.');
-        say('나레이션', '④ 오른팔 기술: [재질·기술]의 [분사 돌진]·[팔 내려찍기]·[분사 쏘기]·[분사 비행]은 기력 대신 [오른팔] 굶주림을 써서 거리와 흐름을 바꾼다.');
+        say('나레이션', '[임시] ① 칸: 기술마다 쓸 수 있는 칸과 닿는 칸이 다르다. 곁에 동료가 있으면 [옮기기]로 자리를 바꾼다.');
+        say('나레이션', '[임시] ② 긴장: 긴장이 100까지 차면 마음이 무너지거나 오히려 굳세진다. [팔을 달래기]로 긴장을 낮출 수 있다.');
+        say('나레이션', '[임시] ③ 오른팔: [오른팔 깨우기]는 차례를 쓰지 않는다. 깨어 있는 동안 힘센 기술로 바뀌지만, 곁의 동료가 긴장한다.');
+        say('나레이션', '[임시] ④ 말 걸기: 숲의 왕도 날뛰다 지치면 먹이를 받는다. 3라운드부터 [말 걸기]에서 고기를 내밀 수 있다.');
         choose('준비가 끝났다. 숲의 왕과 맞설까.', [{ label: '맞선다', fn: openBattle }], '나레이션');
       },
     },
@@ -579,21 +578,11 @@ export function startDuelTutorial(openBattle: () => void) {
   ], '나레이션');
 }
 
-/** 숲의 왕 대치가 끝났을 때(combat/duel.ts finishDuel) ①~④ 중 하나 이상을 썼는지 판정한다 */
-export function onCh6DuelFinished(b: Battle): boolean {
-  if (P.story !== 'ch6' || P.ch6DuelTut !== 'active' || b.foe.id !== 'forestKing') return false;
-  const used = b.usedActs ?? [];
-  const learned = used.some(({ id, part }) =>
-    (HERO_SKILLS[id]?.aim && part !== 'torso')
-    || id === 'breathe'
-    || id === 'guard'
-    || id === 'harden'
-    || id === 'hardenedStrike'
-    || ARM_SKILLS.has(id),
-  );
-  if (!learned) return false;
+/** 숲의 왕 대치가 끝났을 때(combat/duel.ts) ①~④ 중 하나 이상을 썼으면(learned) 요령을 익힌 것으로 친다 */
+export function onCh6DuelFinished(king: boolean, learned: boolean): boolean {
+  if (P.story !== 'ch6' || P.ch6DuelTut !== 'active' || !king || !learned) return false;
   P.ch6DuelTut = 'done';
-  log('숲의 왕과의 대치에서 부위 노리기·긴장 다루기·몸 바꾸기·오른팔 기술 가운데 하나를 실전에 써 보았다.');
+  log('[임시] 숲의 왕과의 싸움에서 자리 옮기기·긴장 다루기·오른팔 깨우기·말 걸기 가운데 하나를 실전에 써 보았다.');
   return true;
 }
 
@@ -650,8 +639,8 @@ export function ch6TutorialObjective(): { title: string; next: string; detail: s
   if (P.ch6DuelTut === 'active') {
     return {
       title: '숲의 왕 대치 요령 쓰기',
-      next: '숲의 왕과 맞서 부위 노리기·긴장 다루기·오른팔 기술 중 하나를 써 본다',
-      detail: '오른쪽 적 부위 단추, [방어·도주]의 [숨 고르기]·[봉 세워 막기], [재질·기술]의 오른팔 기술 가운데 하나를 쓰면 끝난다.',
+      next: '[임시] 숲의 왕과 맞서 자리 옮기기·긴장 다루기·오른팔 깨우기·말 걸기 중 하나를 써 본다',
+      detail: '[임시] [옮기기], [팔을 달래기], [오른팔 깨우기], [말 걸기] 가운데 하나를 쓰면 끝난다.',
     };
   }
   if (P.ch6MindTut && !P.ch6MindTut.done) {
