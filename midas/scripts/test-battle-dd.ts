@@ -1,13 +1,13 @@
 // 대열 전투 시험판 규칙 테스트 (battle-dd.html). 세계와 떨어져 있어 따로 돈다.
 import assert from 'node:assert/strict';
 import {
-  act, actor, afterFight, autoAct, canEat, damageRange, defaultSkills, drain, eat, hitChance, moveTargets, newBattle, newTrip, rankOf, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
+  act, actor, afterFight, autoAct, canEat, canFlee, critChance, damageRange, defaultSkills, drain, eat, hitChance, moveTargets, newBattle, newTrip, rankOf, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type Battle, type Pick, type Unit,
 } from '../src/game/battle-dd/engine';
 import { LIGHT_PICKS, RANKS, TRINKETS, gearBlock, isIdle, trinketOf } from '../src/game/battle-dd/gear';
 import { FOES, LOOKS, PLACES, leaderOf, mashesOf, planOf, soloable, type Course, type FightKind } from '../src/game/battle-dd/monsters';
 import { GROWTH, capOf, fullTier, grown, levelFor } from '../src/game/battle-dd/growth';
-import { HEROES } from '../src/game/battle-dd/roster';
+import { BETRAY, HEROES, LONG, MINDS } from '../src/game/battle-dd/roster';
 import { gearText, lightText, skillText } from '../src/game/battle-dd/words';
 
 const all = (...keys: string[]): Pick[] => keys.map((key) => ({ key, skills: HEROES.find((h) => h.key === key)!.skills.map((s) => s.id) }));
@@ -449,5 +449,92 @@ assert.deepEqual(newTrip(1, picks(DEFAULT), 100, { place: 'weald', level: 1, sol
   // 자란 네 사람은 제 단계의 곳에서 갓 나선 네 사람보다 훨씬 오래 버틴다
   const wins = (level: number, own: number) => { let n = 0; for (let s = 1; s <= 30; s++) { const x = newTrip(s, picks(DEFAULT).map((p) => ({ ...p, tier: fullTier(own) })), 100, { place: 'crypts', level }); const b = startFight(x); for (let i = 0; i < 900 && !b.outcome; i++) autoAct(b); if (b.outcome === 'win') n++; } return n; };
   assert.ok(wins(5, levelFor(5)) > wins(5, 0));
+}
+// ── 원작 규칙 대조 (2026-12-25) ──
+{
+  const mind = (id: string) => MINDS.find((m) => m.id === id)!;
+  const passAll = (b: Battle, n: number, each: (l: ReturnType<typeof drain>) => boolean | void) => { for (let i = 0; i < n && !b.outcome; i++) { if (actor(b)) act(b, { kind: 'pass' }); if (each(drain(b))) return; } };
+  // 피로 죽은 적은 시체가 없다
+  const bled = fight(1, FOUR);
+  Object.assign(bled.foes[0], { hp: 1, dots: [{ kind: 'bleed', n: 3, turns: 3 }] });
+  act(bled, { kind: 'pass' });
+  assert.ok(drain(bled).some((e) => e.t === 'death' && e.id === 'foe0') && !unitOf(bled, 'foe0'));
+  // 95로 보이면 꼭 맞고, 낮게 보여도 5가 숨어 있다
+  const rate = (want: number) => { let [hit, n] = [0, 0]; for (let s = 1; s <= 600; s++) { const b = fight(s, FOUR); const me = unitOf(b, 'hero0')!; if (rankOf(b, me) > 2) continue; n++; const foe = unitOf(b, 'foe0')!; const cut = skill(me, 'slash'); foe.buffs.push({ buff: { dodge: 85 + stat(me, 'acc', cut, foe) - stat(foe, 'dodge', undefined, me) - want }, turns: LONG, from: 'skill' }); assert.equal(hitChance(me, foe, cut), want); const r = use(b, 'slash', 'foe0').hit; if (r.t === 'strike' && !r.hits[0].miss) hit++; } assert.ok(n > 400); return hit / n; };
+  assert.equal(rate(95), 1);
+  assert.ok(Math.abs(rate(50) - 0.55) < 0.06, `${rate(50)}`);
+  assert.ok(rate(0) > 0.01 && rate(0) < 0.1, `${rate(0)}`);
+  // 치료 치명타는 정해진 확률: 하나 12%, 모두 5%
+  const v = fight(1, FOUR).heroes[3];
+  assert.deepEqual(v.profile.skills.filter((x) => x.heal).map((x) => [x.all ?? false, critChance(v, v, x)]).sort(), [[false, 12], [true, 5]]);
+  // 긴장이 0이면 붕괴가 풀린다
+  const calm = fight(2, ['knight', 'guard', 'innkeeper', 'physician'], PLAIN, 'hero2');
+  Object.assign(calm.heroes[0], { stress: 5, mind: mind('fear') });
+  use(calm, 'tune', 'hero0');
+  assert.equal(unitOf(calm, 'hero0')!.mind, null);
+  // 무너진 사람은 동료를 때리고, 한마디로 긴장을 준다. 잇달아 일을 내지는 않는다
+  for (const h of HEROES) assert.ok(BETRAY[h.base], h.base);
+  let [hits, talks] = [0, 0];
+  for (let s = 1; s <= 120; s++) {
+    const b = fight(s, FOUR);
+    for (const u of b.heroes) Object.assign(u, { mind: mind('rave'), stress: 100 });
+    passAll(b, 6, (l) => { for (const e of l) { if (e.t === 'strike' && e.name.includes('동료를 때린다')) { hits++; assert.notEqual(e.actor, e.hits[0].id); } if (e.t === 'say' && e.text.includes('모진 말')) talks++; } });
+  }
+  assert.ok(hits > 5 && talks > 20, `${hits} ${talks}`);
+  // 둘 다 맞는 기술은 막아 주는 사람에게 두 번 가지 않는다
+  let wide = 0;
+  for (let s = 1; s < 60; s++) {
+    const b = fight(s, FOUR);
+    b.foes[1].guard = { by: 'foe0', turns: 3 };
+    for (const e of use(b, 'sweep', 'foe0').list) if (e.t === 'strike' && e.actor === 'hero0') { assert.deepEqual(e.hits.map((h) => h.id), ['foe0', 'foe1']); wide++; }
+  }
+  assert.ok(wide > 0);
+  // 막아 주던 적이 기절하면 막기가 끝난다
+  const dazed = landed(FOUR, 'bash', 'foe0', PLAIN, 'hero0', (r) => r.hit.snap.foes[0]?.stunned === true);
+  assert.ok(dazed.b);
+  // 숨은 적만 있으면 한꺼번에 치는 기술도 못 쓴다
+  const dark = fight(1, FOUR);
+  dark.foes[0].hide = dark.foes[1].hide = 3;
+  assert.ok(whyNot(dark, dark.heroes[0], skill(dark.heroes[0], 'sweep')));
+  dark.foes[1].hide = 0;
+  assert.equal(targetsOf(dark, dark.heroes[0], skill(dark.heroes[0], 'sweep')).length, 2);
+  // 기습: 우리가 당하면 자리가 뒤섞이고 첫 라운드에 못 물러나지만 차례가 밀리지는 않는다. 적이 당하면 맨 나중에 움직인다
+  let [first, ours] = [0, 0];
+  for (let s = 1; s <= 400; s++) {
+    const b = newBattle(s, party(...FOUR), PLAIN, { light: 0 });
+    const order = drain(b).find((e) => e.t === 'round')!.snap.order;
+    if (b.surprised === 'hero') { ours++; if (order[0].startsWith('hero')) first++; if (b.round === 1 && actor(b)) { assert.equal(canFlee(b), false); assert.equal(act(b, { kind: 'retreat' }), false); } }
+    const c = newBattle(s, party(...FOUR), PLAIN, { light: 100 });
+    if (c.surprised === 'foe') assert.ok(drain(c).find((e) => e.t === 'round')!.snap.order.slice(0, 4).every((x) => x.startsWith('hero')));
+    assert.equal(newBattle(s, party(...FOUR), PLAIN, { light: 0, course: { place: 'deep1', level: 6 } }).surprised, null);
+  }
+  assert.ok(ours > 100 && first > 20, `${ours} ${first}`);
+  // 시간을 끌면 세 라운드 뒤 긴장, 그다음 라운드에 지원군
+  for (const p of PLACES) for (const lv of p.levels) for (const m of mashesOf(p.id, lv, 'stall')) for (const k of m.foes) assert.ok(FOES[k], k);
+  for (const p of PLACES) for (const lv of p.levels) assert.ok(mashesOf(p.id, lv, 'stall').length, p.id);
+  const slow = newBattle(5, party(...FOUR), ['cutter', 'cutter'], { surprise: false, course: { place: 'weald', level: 1 } });
+  let came = 0;
+  for (let i = 0; i < 60 && !came; i++) {
+    for (const u of slow.heroes) Object.assign(u, { hp: u.max, stress: 0 });
+    if (actor(slow)) act(slow, { kind: 'pass' });
+    if (drain(slow).some((e) => e.t === 'say' && e.text.includes('지원군'))) came = slow.round;
+  }
+  assert.equal(came, 5);
+  // 각성한 사람은 닻에 붙들리지 않는다
+  let [free, caught] = [0, 0];
+  for (let s = 1; s <= 40; s++) for (const good of [true, false]) {
+    const b = newBattle(s, party(...FOUR), ['drowned_anchor_A', 'drowned_captain_A'], { surprise: false });
+    if (b.heroes.some((u) => u.stuck)) continue; // 각성을 넣기 전에 이미 붙들린 판
+    for (let i = 0; i < 12 && !b.outcome; i++) {
+      for (const u of b.heroes) Object.assign(u, { hp: u.max, stress: 0, mind: good ? mind('steady') : null });
+      if (actor(b)) act(b, { kind: 'pass' });
+      drain(b);
+      if (b.heroes.some((u) => u.stuck)) { if (good) free++; else caught++; }
+    }
+  }
+  assert.ok(caught > 0 && free === 0, `${free} ${caught}`);
+  // 단계가 모자라면 긴장을 안고 나선다. 1단계 곳의 갓 나선 사람은 제자리다
+  const start = (level: number, own: number) => newTrip(1, picks(DEFAULT).map((p) => ({ ...p, tier: fullTier(own) })), 100, { place: 'crypts', level }).party[0].stress;
+  assert.deepEqual([start(1, 0), start(3, 3), start(3, 2), start(5, 3), start(5, 6), start(5, 0)], [0, 0, 20, 30, 0, 50]);
 }
 console.log('대열 전투 시험판 테스트 통과');

@@ -9,8 +9,8 @@
 // - 적이 기술과 상대를 고르는 법은 자료의 두뇌 줄(roster.ts Want)을 읽어 정한다. 두목마다 따로 짠 코드는 없다.
 import { lightOf, trinketOf, type Cond, type Trinket } from './gear';
 import { fullTier, grown, type Tier } from './growth';
-import { FOES, HOME, mashesOf, planOf, type Course } from './monsters';
-import { HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
+import { FOES, HOME, RUSHED, mashesOf, planOf, type Course } from './monsters';
+import { BETRAY, HEROES, LONG, MINDS, type Buffs, type DotKind, type Fx, type Kind, type Mind, type Profile, type Skill, type Stat, type Want } from './roster';
 
 export type Side = 'hero' | 'foe';
 export interface Buff { buff: Buffs; turns: number; only?: string; from: 'skill' | 'mind' | 'wound' | 'miss' | 'stun' }
@@ -43,6 +43,10 @@ export interface Unit {
   used: Record<string, number>;
   /** 이번 차례에 차례를 쓰지 않는 기술을 이미 썼다 */
   freed: boolean;
+  /** 곳의 단계에 의지가 몇 단계 모자라나 */
+  short: number;
+  /** 심장이 멎어 문턱에 섰다 */
+  heart: boolean;
   gear: Trinket[];
   /** 장신구 조건이 보는 둘레. settle()이 바꿔 준다 */
   at: Around;
@@ -89,7 +93,13 @@ export interface Battle {
   retreats: number;
   /** 시간 끌기: 적이 얼마 안 남았는데 때리지 않고 보낸 라운드 */
   stall: number;
+  /** 지난 라운드에도 벌이 빠른 적만 남아 있었다 */
+  rushed: boolean;
+  /** 이번 라운드에 우리가 쓴, 피해를 주는 기술 */
   attacks: number;
+  course: Course | null;
+  /** 방금 무너진 사람이 일을 냈다. 다음 우리 차례는 조용하다 */
+  uproar: boolean;
   surprised: Side | null;
   light: number;
   events: BattleEvent[];
@@ -111,18 +121,22 @@ export interface Battle {
 
 /** 원작 shared/rules.json의 숫자. 밝기에 따라 달라지는 것은 gear.ts의 표에 있다 */
 export const RULES = {
-  hitCap: 95, critMult: 1.5, corpseRounds: 3, ranks: 4,
+  hitCap: 95, hidden: 5, healCrit: 12, healCritAll: 5, critMult: 1.5, corpseRounds: 4, ranks: 4,
   foeCrit: { self: 10, other: 5, otherChance: 50 },
   heroCrit: { self: 3, other: 3, otherChance: 25 },
   killCalm: { n: 3, chance: 50 },
   door: { self: 8, selfAgain: 4, other: 4, otherAgain: 2, otherChance: 25, resist: 67, resistMax: 87 },
   heroDeath: { n: 12, chance: 50 }, passStress: 5, retreat: 70, retreatStep: 5, retreatStress: 20,
-  virtue: 25, calmTo: 45, critFx: 20, stunGuard: 50, bark: 6, missAcc: 4,
-  surprise: 10,
-  stall: { heroes: 3, foes: 2, acts: 2, rounds: 3, stress: 5 },
+  virtue: 25, virtueMin: 1, virtueMax: 95, calmTo: 45, talk: 20, critFx: 20, stunGuard: 50, bark: 6, missAcc: 4,
+  surprise: 10, surpriseMax: 65,
+  stall: { heroes: 3, foes: 2, acts: 2, rounds: 3, call: 4, stress: 5 },
   food: 12, foodMax: 4, foodHeal: 5,
 } as const;
 const DOOR: Buffs = { acc: -10, dmg: -25, spd: -5, stressTaken: 33 };
+/** 의지가 곳의 단계보다 모자란 만큼: 나설 때의 긴장, 받는 긴장 %, 붕괴할 확률 % (원작 effectiveDifficulty 표) */
+const SHORT = { start: [0, 20, 30, 40, 50, 60, 70], stress: [0, 25, 50, 75, 100, 125, 150], fall: [0, 5, 10, 15, 20, 25, 33] };
+/** 심장이 멎었다 살아난 뒤. 원작 자료에 받는 긴장이 줄어드는 것으로 적혀 있어 그대로 둔다 */
+const HEART: Buffs = { acc: -3, dmg: -10, spd: -2, stressTaken: -15 };
 const WOUND: Buffs = { acc: -2, dmg: -5, spd: -1, stressTaken: 10 };
 
 export function roll(b: { rng: number }): number {
@@ -145,7 +159,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 const mkUnit = (profile: Profile, side: Side, i: number, skills = profile.skills): Unit => ({
   id: `${side}${i}`, side, hero: side === 'hero', profile, skills, hp: profile.hp, max: profile.hp, stress: 0, door: false, dots: [], buffs: [], stunned: false,
   mark: 0, hide: 0, riposte: 0, guard: null, mind: null, awake: false, corpse: 0, used: {}, freed: false,
-  gear: [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
+  short: 0, heart: false, gear: [], at: { light: 100, round: 0, ranks: [i + 1], foes: [], cheer: [], noHeal: false },
   acts: 0, now: 0, cd: {}, charm: null, stuck: null, held: null,
 });
 
@@ -245,10 +259,10 @@ function emit(b: Battle, e: EventBody) {
 }
 export const drain = (b: Battle) => b.events.splice(0);
 
-export function newBattle(seed: number, party: Unit[], foes: readonly string[], opts: { surprise?: boolean; light?: number } = {}): Battle {
+export function newBattle(seed: number, party: Unit[], foes: readonly string[], opts: { surprise?: boolean; light?: number; course?: Course } = {}): Battle {
   const b: Battle = {
     rng: seed | 0, heroes: party, foes: [], round: 0, queue: [], turn: null, outcome: null,
-    retreats: 0, stall: 0, attacks: 0, surprised: null, light: opts.light ?? 100, events: [], hold: null,
+    retreats: 0, stall: 0, rushed: false, attacks: 0, course: opts.course ?? null, uproar: false, surprised: null, light: opts.light ?? 100, events: [], hold: null,
     next: 0, seen: [], aims: [], last: '', lastHurt: '', closed: true, ask: null,
   };
   for (const u of party) Object.assign(u, { acts: 0, now: 0, charm: null, stuck: null } satisfies Partial<Unit>);
@@ -262,9 +276,12 @@ export function newBattle(seed: number, party: Unit[], foes: readonly string[], 
     const l = lightOf(b.light);
     const all = (s: Stat) => b.heroes.reduce((n, u) => n + stat(u, s), 0);
     const some = (k: 'alert' | 'ambush' | 'noAmbush') => b.foes.some((u) => u.profile.foe![k]);
+    const cap = (n: number) => Math.min(RULES.surpriseMax, n);
+    // 끝의 굴에서는 누구도 기습하지 못한다
     if (some('ambush')) b.surprised = 'hero';
-    else if (!some('alert') && pct(b, RULES.surprise + l.foeSurprised + all('surpriseFoe'))) b.surprised = 'foe';
-    else if (!some('noAmbush') && pct(b, RULES.surprise + l.usSurprised + all('surpriseUs'))) b.surprised = 'hero';
+    else if (b.course?.place.startsWith('deep')) b.surprised = null;
+    else if (!some('alert') && pct(b, cap(RULES.surprise + l.foeSurprised + all('surpriseFoe')))) b.surprised = 'foe';
+    else if (!some('noAmbush') && pct(b, cap(RULES.surprise + l.usSurprised + all('surpriseUs')))) b.surprised = 'hero';
     if (b.surprised) {
       if (b.surprised === 'hero') for (let i = b.heroes.length - 1; i > 0; i--) {
         const j = Math.floor(roll(b) * (i + 1));
@@ -281,19 +298,21 @@ export function newBattle(seed: number, party: Unit[], foes: readonly string[], 
 // ── 긴장·붕괴 ─────────────────────────────────────────────
 function addStress(b: Battle, list: { u: Unit; n: number }[]) {
   const real = list.filter(({ u }) => u.hero && here(b, u))
-    .map(({ u, n }) => ({ u, n: n > 0 ? Math.round(n * Math.max(0.2, 1 + stat(u, 'stressTaken') / 100)) : -Math.min(u.stress, Math.round(-n * Math.max(0, 1 + stat(u, 'calmTaken') / 100))) })).filter((x) => x.n !== 0);
+    .map(({ u, n }) => ({ u, n: n > 0 ? Math.round(n * Math.max(0.2, 1 + (stat(u, 'stressTaken') + SHORT.stress[u.short]) / 100)) : -Math.min(u.stress, Math.round(-n * Math.max(0, 1 + stat(u, 'calmTaken') / 100))) })).filter((x) => x.n !== 0);
   if (!real.length) return;
   for (const { u, n } of real) u.stress = clamp(u.stress + n, 0, 200);
   emit(b, { t: 'stress', list: real.map(({ u, n }) => ({ id: u.id, n })) });
   for (const { u } of real) {
     if (!here(b, u)) continue;
+    // 긴장이 0까지 가라앉으면 붕괴에서 벗어난다
+    if (u.stress === 0 && u.mind && !u.mind.good) { setMind(u, null); emit(b, { t: 'say', id: u.id, text: '[임시] 제정신이 든다' }); continue; }
     if (u.stress >= 200) {
       if (u.mind?.good) { u.stress = 0; setMind(u, null); continue; }
       emit(b, { t: 'say', id: u.id, text: '[임시] 심장이 멎는다' });
       if (u.door) heroDies(b, u);
-      else { u.hp = 0; u.stress = 170; enterDoor(b, u); }
+      else { u.hp = 0; u.stress = 170; u.heart = true; enterDoor(b, u); }
     } else if (u.stress >= 100 && !u.mind) {
-      const good = pct(b, clamp(RULES.virtue + stat(u, 'virtue'), 0, 100));
+      const good = pct(b, clamp(RULES.virtue - SHORT.fall[u.short] + stat(u, 'virtue'), RULES.virtueMin, RULES.virtueMax));
       const m = pick(b, MINDS.filter((x) => x.good === good));
       setMind(u, m);
       if (good) u.stress = RULES.calmTo;
@@ -432,7 +451,8 @@ function mend(u: Unit, amount: number): number {
   u.hp += got;
   if (u.door && got > 0) {
     u.door = false;
-    if (!u.buffs.some((x) => x.from === 'wound')) u.buffs.push({ buff: WOUND, turns: LONG, from: 'wound' });
+    if (!u.buffs.some((x) => x.from === 'wound')) u.buffs.push({ buff: u.heart ? HEART : WOUND, turns: LONG, from: 'wound' });
+    u.heart = false;
   }
   setMax(u);
   return got;
@@ -454,7 +474,7 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
   const line = lineOf(b, u.side === 'hero' ? 'foe' : 'hero');
   const list = line.filter((x) => ranksIn(line, x).some((r) => s.ranks.includes(r)));
   // 숨은 사람은 콕 집어 노릴 수 없다
-  return s.all || s.sees ? list : list.filter((x) => !x.hide);
+  return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
 /** 못 쓰는 까닭. 쓸 수 있으면 null */
 export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
@@ -466,9 +486,14 @@ export function whyNot(b: Battle, u: Unit, s: Skill): string | null {
 }
 const has = (t: Unit, on: 'mark' | 'stun' | 'blight' | 'bleed') => (on === 'mark' ? t.mark > 0 : on === 'stun' ? t.stunned : t.dots.some((d) => d.kind === on));
 export const hitChance = (u: Unit, t: Unit, s: Skill) => (s.sure ? 100 : clamp(s.acc + stat(u, 'acc', s, t) - stat(t, 'dodge', undefined, u), 0, RULES.hitCap));
+/** 화면의 확률 뒤에 원작처럼 5가 숨어 있고, 95로 보이면 꼭 맞는다 */
+const realHit = (shown: number) => (shown >= RULES.hitCap ? 100 : shown + RULES.hidden);
+/** 다치게 하려는 공격인가 (약화만 거는 기술이 아닌가) */
+const bites = (s: Skill) => s.side === 'enemy' && s.dmg > -100 && (!s.range || s.range[1] > 0);
 export function critChance(u: Unit, t: Unit, s: Skill): number {
   if (s.noCrit) return 0;
-  const extra = s.side === 'enemy' ? stat(t, 'critTaken') + (t.mark > 0 ? stat(t, 'critTakenMarked') : 0) + (s.vs && has(t, s.vs.on) ? s.vs.crit ?? 0 : 0) : 0;
+  if (s.side !== 'enemy') return s.all ? RULES.healCritAll : RULES.healCrit;
+  const extra = stat(t, 'critTaken') + (t.mark > 0 ? stat(t, 'critTakenMarked') : 0) + (s.vs && has(t, s.vs.on) ? s.vs.crit ?? 0 : 0);
   return clamp(stat(u, 'crit', s, t) + s.crit + extra, 0, 100);
 }
 export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
@@ -481,9 +506,9 @@ export function damageRange(u: Unit, t: Unit, s: Skill): [number, number] {
 }
 function strike(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
   const h: Hit = { id: t.id, notes: [] };
-  if (!pct(b, hitChance(u, t, s))) {
-    // 거듭 빗나가면 조금씩 잘 맞는다
-    if (u.hero) u.buffs.push({ buff: { acc: RULES.missAcc }, turns: LONG, from: 'miss' });
+  if (!pct(b, realHit(hitChance(u, t, s)))) {
+    // 잇달아 빗나가면 둘째부터 조금씩 잘 맞는다
+    if (u.hero) u.buffs.push({ buff: u.buffs.some((x) => x.from === 'miss') ? { acc: RULES.missAcc } : {}, turns: LONG, from: 'miss' });
     for (const f of s.fx) if (f.to === 'it' && f.always && here(b, t)) apply(b, u, t, f, h);
     return { ...h, miss: true };
   }
@@ -510,8 +535,7 @@ function addBuff(b: Battle, u: Unit, buff: Buffs, turns: number, only?: string) 
 }
 const WORD: Partial<Record<Fx['do'], string>> = { stun: '기절', bleed: '출혈', blight: '중독', shove: '자리', shuffle: '자리', buff: '약해짐', charm: '홀림' };
 /** 덤 효과 하나. 적에게 거는 것은 저항을 굴린다 */
-function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false) {
-  const foe = u.side !== t.side;
+function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u.side !== t.side) {
   const note = (s: string) => { if (t.id === h.id) h.notes.push(`[임시] ${s}`); };
   if (f.do === 'clear') { for (const x of [...b.foes]) if (x.corpse) removeUnit(b, x); return; }
   if (t.corpse) return;
@@ -526,7 +550,12 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false) {
   const n = f.n ?? 0;
   const turns = f.turns ?? 3;
   switch (f.do) {
-    case 'stun': t.stunned = true; note('기절'); break;
+    case 'stun':
+      t.stunned = true;
+      // 기절하면 막아 주던 일도 끝난다
+      for (const x of lineOf(b, t.side)) if (x.guard?.by === t.id) x.guard = null;
+      note('기절');
+      break;
     case 'bleed': case 'blight': case 'dread':
       t.dots.push({ kind: f.do, n, turns: crit && foe ? Math.ceil(turns * 1.5) : turns });
       note(f.do === 'bleed' ? '출혈' : f.do === 'blight' ? '중독' : '불안');
@@ -577,6 +606,8 @@ const potOf = (b: Battle, u: Unit) => (u.profile.foe?.cage?.by === u.profile.bas
 function cage(b: Battle, u: Unit, t: Unit, out: boolean, note: (s: string) => void) {
   const pot = potOf(b, u);
   if (!pot || !t.hero || t.side !== 'hero' || t.stuck || (out && b.heroes.length < 2)) return;
+  // 각성한 사람은 닻에 붙들리지 않는다
+  if (!out && t.mind?.good) { note('뿌리침'); return; }
   if (out) removeUnit(b, t);
   become(b, pot, pot.profile.foe!.cage!.full);
   if (out) pot.held = t; else t.stuck = pot.id;
@@ -611,9 +642,10 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     if (more.length) list.push(pick(b, more));
   }
   if (s.side === 'enemy') {
-    // 막아 주는 사람이 있으면 대신 맞는다 (한꺼번에 치는 기술도 따로 막는다)
-    list = list.map((t) => { const g = t.guard && unitOf(b, t.guard.by); return g && !g.corpse && !g.stunned ? g : t; });
-    if (u.side === 'hero') b.attacks++;
+    // 막아 주는 사람이 있으면 대신 맞는다. 둘 다 맞는 기술이면 저마다 맞는다
+    const struck = list;
+    list = struck.map((t) => { const g = t.guard && unitOf(b, t.guard.by); return g && !g.corpse && !g.stunned && !struck.includes(g) ? g : t; });
+    if (u.side === 'hero' && bites(s)) b.attacks++;
   }
   u.used[s.id] = (u.used[s.id] ?? 0) + 1;
   // 때린 장면을 먼저 보이고, 그 결과로 생긴 일(문턱·긴장·죽음)을 뒤에 잇는다
@@ -634,8 +666,39 @@ function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b
     const t = unitOf(b, h.id);
     if (!t || t.corpse) continue;
     if (!h.miss && u.hero) for (const f of t.profile.foe?.whenHit ?? []) if (here(b, u)) apply(b, t, u, f, { id: '', notes: [] });
-    if (t.riposte > 0 && !t.stunned && !s.noBack && t.side !== u.side && (t.profile.riposte || t.profile.foe?.back) && here(b, u) && !u.corpse) counter(b, t, u);
+    if (bites(s) && t.riposte > 0 && !t.stunned && !s.noBack && t.side !== u.side && (t.profile.riposte || t.profile.foe?.back) && here(b, u) && !u.corpse) counter(b, t, u);
   }
+  chatter(b, u, hits);
+}
+/** 무너진 사람은 누가 맞거나 빗나갈 때 한마디 해서 긴장을 준다 */
+function chatter(b: Battle, by: Unit, hits: Hit[]) {
+  if (b.uproar) return;
+  for (const h of hits) for (const u of [...b.heroes]) {
+    if (!u.mind?.talk || u.stunned) continue;
+    const t = b.heroes.find((x) => x.id === h.id);
+    const when = by.side === 'hero' ? (u === by ? '' : h.miss ? 'X' : 'A') : !t ? '' : u === t ? (h.miss ? 'm' : 'h') : h.miss ? 'M' : 'H';
+    if (!when || !u.mind.talk.includes(when) || !pct(b, RULES.talk)) continue;
+    b.uproar = true;
+    emit(b, { t: 'say', id: u.id, text: '[임시] 모진 말을 내뱉는다' });
+    // 제 일이면 모두에게, 남의 일이면 그 사람에게
+    addStress(b, (u === t ? others(b, u) : [t ?? by]).map((x) => ({ u: x, n: RULES.bark })));
+    return;
+  }
+}
+/** 무너진 사람이 동료를 친다 */
+function betray(b: Battle, u: Unit) {
+  const list = others(b, u);
+  if (!list.length) return;
+  const t = pick(b, list);
+  const [part, fx] = BETRAY[u.profile.base];
+  const h: Hit = { id: t.id, dmg: Math.max(1, Math.round((t.max * part) / 100)), notes: [] };
+  b.hold = [];
+  hurt(b, t, h.dmg!, false, u);
+  if (fx && here(b, t)) apply(b, u, t, fx, h, false, true);
+  const held: EventBody[] = b.hold;
+  b.hold = null;
+  emit(b, { t: 'strike', actor: u.id, name: '[임시] 동료를 때린다', hostile: true, hits: [h] });
+  for (const e of held) emit(b, e);
 }
 function counter(b: Battle, u: Unit, t: Unit) {
   const [r, back] = [u.profile.riposte, u.profile.foe?.back];
@@ -686,9 +749,11 @@ function finish(b: Battle, outcome: Outcome) {
   emit(b, { t: 'end', outcome });
 }
 function startRound(b: Battle) {
-  const left = living(b, 'foe').length;
-  const slow = b.round > 0 && b.heroes.length >= RULES.stall.heroes && left < RULES.stall.foes && b.attacks < RULES.stall.acts && !living(b, 'foe').some((u) => u.profile.foe?.noStall);
-  b.stall = slow ? b.stall + 1 : 0;
+  const left = living(b, 'foe');
+  const slow = b.round > 0 && b.heroes.length >= RULES.stall.heroes && left.length <= RULES.stall.foes && b.attacks < RULES.stall.acts && !left.some((u) => u.profile.foe?.noStall || u.profile.size > 1);
+  const rushed = slow && left.every((u) => RUSHED.has(u.profile.base));
+  b.stall = slow ? b.stall + (rushed && b.rushed ? RULES.stall.call : 1) : 0;
+  b.rushed = rushed;
   b.attacks = 0;
   b.round++;
   b.closed = false;
@@ -699,16 +764,29 @@ function startRound(b: Battle) {
     const shapes = u.profile.foe?.shapes?.filter(([, , on]) => ranksIn(b.foes, u).some((r) => on.includes(String(r))));
     if (shapes?.length) become(b, u, weighted(b, shapes, (x) => x[1])[0], 100, false);
   }
-  const late = b.round === 1 ? b.surprised : null;
+  const call = b.stall >= RULES.stall.call;
+  if (call) { b.stall = 0; b.rushed = false; reinforce(b); }
+  // 기습당한 적은 맨 나중에 움직인다. 우리가 당하면 자리만 뒤섞인다
+  const late = b.round === 1 && b.surprised === 'foe' ? 'foe' : null;
   b.queue = [...b.heroes, ...living(b, 'foe')].flatMap((u) => Array.from({ length: u.profile.foe?.turns ?? 1 }, () => u))
     .map((u) => ({ id: u.id, v: stat(u, 'spd') + between(b, 1, 8) - (u.side === late ? 100 : 0) }))
     .sort((x, y) => y.v - x.v).map((x) => x.id);
   emit(b, { t: 'round' });
-  if (b.stall >= RULES.stall.rounds) addStress(b, b.heroes.map((u) => ({ u, n: RULES.stall.stress })));
+  if (b.stall === RULES.stall.rounds) addStress(b, b.heroes.map((u) => ({ u, n: RULES.stall.stress })));
   for (const u of [...b.foes]) if (here(b, u) && !u.corpse) {
     squeeze(b, u);
     // 움직이지 않는 적은 라운드가 바뀔 때 상처와 힘의 날수를 센다
     if (u.profile.foe?.turns === 0 && here(b, u)) { ache(b, u); if (here(b, u) && !u.corpse) fade(u); }
+  }
+}
+/** 시간을 끌면 그곳의 적이 더 온다 */
+function reinforce(b: Battle) {
+  const list = b.course ? mashesOf(b.course.place, b.course.level, 'stall') : [];
+  if (!list.length) return;
+  for (const k of weighted(b, list, (m) => m.w).foes) {
+    if (!makeRoom(b, FOES[k].size)) break;
+    const u = enlist(b, FOES[k], b.foes.length);
+    emit(b, { t: 'say', id: u.id, text: '[임시] 지원군이 온다' });
   }
 }
 /** 갇히거나 붙들린 사람이 라운드마다 겪는 일 */
@@ -748,7 +826,8 @@ function ache(b: Battle, u: Unit) {
     if (!n || !here(b, u) || u.corpse) continue;
     if (kind === 'dread') { addStress(b, [{ u, n }]); continue; }
     b.hold = [];
-    hurt(b, u, n);
+    // 피와 독으로 죽은 적은 시체를 남기지 않는다
+    hurt(b, u, n, true);
     const held: EventBody[] = b.hold;
     b.hold = null;
     emit(b, { t: 'dot', id: u.id, dmg: n, kind });
@@ -776,7 +855,7 @@ function advance(b: Battle) {
     if (!here(b, u) || u.corpse) { b.turn = null; continue; }
     if (u.stunned) {
       u.stunned = false;
-      u.buffs.push({ buff: { stunRes: RULES.stunGuard }, turns: 3, from: 'stun' });
+      u.buffs.push({ buff: { stunRes: RULES.stunGuard }, turns: 2, from: 'stun' });
       emit(b, { t: 'say', id: u.id, text: '[임시] 기절해서 차례를 놓친다' });
       endTurn(b, u);
       continue;
@@ -784,19 +863,24 @@ function advance(b: Battle) {
     emit(b, { t: 'turn', id: u.id });
     if (u.charm) { charmTurn(b, u); endTurn(b, u); continue; }
     if (u.side === 'foe') { foeTurn(b, u); endTurn(b, u); continue; }
-    if (mindTurn(b, u)) { endTurn(b, u); continue; }
+    const quiet = b.uproar;
+    b.uproar = false;
+    if (mindTurn(b, u, quiet)) { endTurn(b, u); continue; }
     if (!here(b, u)) { b.turn = null; continue; }
     return;
   }
 }
 /** 무너지거나 각성한 사람이 제멋대로 하는 짓. 차례를 써 버렸으면 true */
-function mindTurn(b: Battle, u: Unit): boolean {
-  if (!u.mind) return false;
+function mindTurn(b: Battle, u: Unit, quiet: boolean): boolean {
+  // 붕괴한 사람이 잇달아 일을 내지는 않는다
+  if (!u.mind || (quiet && !u.mind.good)) return false;
   const acts = Object.entries(u.mind.acts) as [keyof Mind['acts'], number][];
   let r = roll(b) * acts.reduce((n, [, w]) => n + w, 0);
   const what = acts.find(([, w]) => (r -= w) < 0)?.[0] ?? 'none';
   const say = (text: string) => emit(b, { t: 'say', id: u.id, text: `[임시] ${text}` });
+  if (what !== 'none' && !u.mind.good) b.uproar = true;
   switch (what) {
+    case 'turn': betray(b, u); return false;
     case 'bark': say('동료를 괴롭힌다'); addStress(b, others(b, u).map((x) => ({ u: x, n: RULES.bark }))); return false;
     case 'step': shift(b, u, u.mind.step ?? (pct(b, 50) ? 1 : -1)); say('멋대로 자리를 옮긴다'); return false;
     case 'skip': say('말을 듣지 않는다'); return true;
@@ -811,9 +895,9 @@ function mindTurn(b: Battle, u: Unit): boolean {
       return true;
     }
     case 'calmMe': say('숨을 고른다'); addStress(b, [{ u, n: -15 }]); return false;
-    case 'calmAll': say('모두를 다잡는다'); addStress(b, b.heroes.map((x) => ({ u: x, n: -4 }))); return false;
-    case 'aidOne': { const x = pick(b, b.heroes); addBuff(b, x, { acc: 10, crit: 10 }, 3); emit(b, { t: 'say', id: x.id, text: '[임시] 눈이 밝아진다' }); return false; }
-    case 'aidAll': say('모두의 힘을 끌어낸다'); for (const x of b.heroes) addBuff(b, x, { dmg: 15 }, 3); return false;
+    case 'calmAll': say('모두를 다잡는다'); addStress(b, others(b, u).map((x) => ({ u: x, n: -4 }))); return false;
+    case 'aidOne': { const x = pick(b, others(b, u).length ? others(b, u) : [u]); addBuff(b, x, { acc: 10, crit: 10 }, 3); emit(b, { t: 'say', id: x.id, text: '[임시] 눈이 밝아진다' }); return false; }
+    case 'aidAll': say('모두의 힘을 끌어낸다'); for (const x of others(b, u)) addBuff(b, x, { dmg: 15 }, 3); return false;
     case 'heal': { const got = mend(u, u.max * 0.1); if (got) emit(b, { t: 'heal', id: u.id, n: got }); return false; }
     default: return false;
   }
@@ -931,6 +1015,9 @@ function bonus(b: Battle, at: NonNullable<Want['at']>) {
   checkEnd(b);
 }
 
+/** 기습당한 첫 라운드에는 물러날 수 없다 */
+export const canFlee = (b: Battle) => !(b.round === 1 && b.surprised === 'hero');
+
 // ── 플레이어 행동 ─────────────────────────────────────────
 export function moveTargets(b: Battle, u: Unit): Unit[] {
   const r = b.heroes.indexOf(u);
@@ -952,6 +1039,7 @@ export function act(b: Battle, a: { kind: 'skill'; skill: string; target: string
   }
   const u = actor(b);
   if (!u) return false;
+  if (a.kind === 'retreat' && !canFlee(b)) return false;
   const say = (text: string) => emit(b, { t: 'say', id: u.id, text: `[임시] ${text}` });
   if (a.kind === 'skill') {
     const s = skillsOf(u).find((x) => x.id === a.skill);
@@ -988,6 +1076,9 @@ export function newTrip(seed: number, picks: readonly Pick[], light = 100, cours
     const p = grown(HEROES.find((h) => h.key === x.key)!, x.tier ?? fullTier(0));
     const u = mkUnit(p, 'hero', i, p.skills.filter((s) => x.skills.includes(s.id)));
     u.gear = (x.gear ?? []).map((id) => trinketOf(id)!);
+    // 1단계 곳은 갓 나선 사람(0단계)도 제자리로 친다
+    u.short = clamp(course.level - Math.max(1, x.tier?.level ?? 0), 0, 6);
+    u.stress = SHORT.start[u.short];
     return u;
   });
   settle(t.party, [], light, 0);
@@ -1001,7 +1092,7 @@ export function newTrip(seed: number, picks: readonly Pick[], light = 100, cours
   }
   return t;
 }
-export const startFight = (t: Trip) => newBattle(Math.floor(roll(t) * 2 ** 31), t.party, t.fights[t.at], { light: t.light });
+export const startFight = (t: Trip) => newBattle(Math.floor(roll(t) * 2 ** 31), t.party, t.fights[t.at], { light: t.light, course: t.course });
 /** 이긴 뒤 숨을 돌린다. 체력·긴장·붕괴·후유증은 그대로 남고 싸움 중의 힘과 상태만 걷힌다 */
 export function afterFight(t: Trip, b: Battle) {
   t.party = b.heroes;

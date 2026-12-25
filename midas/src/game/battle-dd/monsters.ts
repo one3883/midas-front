@@ -30,12 +30,15 @@ for (const row of MONSTER_ROWS.trim().split('\n')) {
     FOES[`${base}_${stage}`] = readFoe(base, stage, one);
   });
 }
+/** 이들만 남으면 시간 끌기를 훨씬 빨리 벌한다 (원작 accelerate_stall_penalty) */
+export const RUSHED = new Set('carrion_eater collector_protect collector_shaman crone fishman_shaman fungal_artillery madman maggot octotank skeleton_arbalist skeleton_common skeleton_courtier skeleton_militia spider_webber swine_drummer swine_skiver'.split(' '));
 /** 짧은 이름 (첫 단계) */
 const SHORT = { cutter: 'brigand_cutthroat', bowman: 'brigand_fusilier', chief: 'brigand_blood', dog: 'rabid_dog', zealot: 'madman', brawler: 'cultist_brawler', acolyte: 'cultist_witch', coiler: 'spider_webber', viper: 'spider_spitter' };
 for (const [k, base] of Object.entries(SHORT)) FOES[k] = FOES[`${base}_A`];
 
 // ── 싸울 곳과 편성 ──
-export type FightKind = 'hall' | 'room' | 'boss';
+/** stall은 싸움을 오래 끌 때 오는 지원군 */
+export type FightKind = 'hall' | 'room' | 'boss' | 'stall';
 export interface Mash { w: number; foes: string[] }
 export interface Place { id: string; name: string; backdrop: string; levels: number[] }
 export const PLACES: Place[] = [

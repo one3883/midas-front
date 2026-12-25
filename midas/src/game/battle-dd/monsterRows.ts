@@ -853,4 +853,75 @@ deep3|6|room|1|cell_battle_D errant_flesh_dog_D errant_flesh_dog_D errant_flesh_
 deep3|6|room|1|cell_battle_D cell_battle_D errant_flesh_bat_D errant_flesh_bat_D
 deep1|6|boss|1|shuffler_D cultist_shrouded_D
 deep4|6|boss|1|ancestor_small_D
+weald|1|stall|2|cultist_brawler_A cultist_witch_A
+weald|1|stall|1|fungal_bloat_A fungal_artillery_A
+weald|1|stall|1|rabid_dog_A rabid_dog_A
+weald|1|stall|1|ectoplasm_A ectoplasm_A
+weald|3|stall|2|cultist_brawler_B cultist_witch_B
+weald|3|stall|1|fungal_bloat_B fungal_artillery_B
+weald|3|stall|1|rabid_dog_B rabid_dog_B
+weald|3|stall|1|ectoplasm_B ectoplasm_B
+weald|3|stall|1|ghoul_B
+weald|5|stall|3|cultist_brawler_C cultist_witch_C
+weald|5|stall|2|fungal_bloat_C fungal_artillery_C
+weald|5|stall|2|rabid_dog_C rabid_dog_C
+weald|5|stall|2|ectoplasm_C ectoplasm_C
+weald|5|stall|2|ghoul_C
+weald|5|stall|1|virago_hateful_C
+crypts|1|stall|2|cultist_brawler_A cultist_witch_A
+crypts|1|stall|1|skeleton_militia_A skeleton_militia_A
+crypts|1|stall|1|skeleton_militia_A skeleton_arbalist_A
+crypts|1|stall|1|gargoyle_A gargoyle_A
+crypts|1|stall|1|skeleton_militia_A skeleton_common_A
+crypts|3|stall|2|cultist_brawler_B cultist_witch_B
+crypts|3|stall|1|skeleton_militia_B skeleton_militia_B
+crypts|3|stall|1|skeleton_militia_B skeleton_arbalist_B
+crypts|3|stall|1|ghoul_B
+crypts|3|stall|1|gargoyle_B gargoyle_B
+crypts|3|stall|1|skeleton_common_B skeleton_militia_B
+crypts|5|stall|3|cultist_brawler_C cultist_witch_C
+crypts|5|stall|2|skeleton_militia_C skeleton_militia_C
+crypts|5|stall|2|skeleton_militia_C skeleton_arbalist_C
+crypts|5|stall|2|ghoul_C
+crypts|5|stall|2|gargoyle_C gargoyle_C
+crypts|5|stall|1|skeleton_bearer_C
+warrens|1|stall|2|cultist_brawler_A cultist_witch_A
+warrens|1|stall|1|swine_reaver_A swine_drummer_A
+warrens|1|stall|1|swine_reaver_A swine_wretch_A
+warrens|1|stall|1|carrion_eater_A carrion_eater_A
+warrens|3|stall|2|cultist_brawler_B cultist_witch_B
+warrens|3|stall|1|swine_reaver_B swine_drummer_B
+warrens|3|stall|1|swine_reaver_B swine_wretch_B
+warrens|3|stall|1|ghoul_B
+warrens|3|stall|1|carrion_eater_B carrion_eater_B
+warrens|5|stall|2|cultist_brawler_C cultist_witch_C
+warrens|5|stall|1|swine_reaver_C swine_drummer_C
+warrens|5|stall|1|swine_reaver_C swine_wretch_C
+warrens|5|stall|1|ghoul_C
+warrens|5|stall|1|swine_reaver_C swine_reaver_C
+warrens|5|stall|1|swine_skiver_C
+cove|1|stall|2|cultist_brawler_A cultist_witch_A
+cove|1|stall|2|fishman_harpoon_A fishman_harpoon_A
+cove|1|stall|1|octotank_A fishman_harpoon_A
+cove|3|stall|2|cultist_brawler_B cultist_witch_B
+cove|3|stall|2|fishman_harpoon_B fishman_harpoon_B
+cove|3|stall|1|octotank_B fishman_harpoon_B
+cove|3|stall|1|ghoul_B
+cove|5|stall|2|cultist_brawler_C cultist_witch_C
+cove|5|stall|2|fishman_harpoon_C fishman_harpoon_C
+cove|5|stall|1|octotank_C fishman_harpoon_C
+cove|5|stall|1|ghoul_C
+cove|5|stall|1|jellyfish_C
+town|6|stall|1|brigand_raider_D brigand_hunter_D
+town|6|stall|1|brigand_raider_D brigand_raider_D
+town|6|stall|1|brigand_raider_D rabid_dog_C
+town|6|stall|1|brigand_blood_C
+deep1|6|stall|2|cultist_shrouded_D cultist_shrouded_D
+deep1|6|stall|1|cultist_shrouded_D cultist_shrouded_D
+deep2|6|stall|2|cultist_shrouded_D cultist_shrouded_D
+deep2|6|stall|1|cultist_shrouded_D cultist_shrouded_D
+deep3|6|stall|2|cultist_shrouded_D cultist_shrouded_D
+deep3|6|stall|1|cultist_shrouded_D cultist_shrouded_D
+deep4|6|stall|2|cultist_shrouded_D cultist_shrouded_D
+deep4|6|stall|1|cultist_shrouded_D cultist_shrouded_D
 `;

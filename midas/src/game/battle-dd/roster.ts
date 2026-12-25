@@ -348,24 +348,32 @@ export interface Mind {
   good: boolean;
   buff: Buffs;
   /** 차례 시작에 하는 짓과 비중 */
-  acts: Partial<Record<'none' | 'bark' | 'step' | 'skip' | 'wild' | 'hurt' | 'mark' | 'calmMe' | 'calmAll' | 'aidOne' | 'aidAll' | 'heal', number>>;
+  acts: Partial<Record<'none' | 'bark' | 'step' | 'skip' | 'wild' | 'hurt' | 'mark' | 'calmMe' | 'calmAll' | 'aidOne' | 'aidAll' | 'heal' | 'turn', number>>;
   step?: number;
   /** 33%로 거절하는 것 */
+  /** 20%로 한마디 하는 때: h 내가 맞음, m 나를 빗나감, H 동료가 맞음, M 동료를 빗나감, A 동료 공격이 맞음, X 동료 공격이 빗나감 */
+  talk?: string;
   refuse?: ('move' | 'heal' | 'buff' | 'retreat')[];
 }
 const WORSE: Buffs = { stunRes: -15, blightRes: -15, bleedRes: -15, debuffRes: -15, moveRes: -15 };
 const BETTER: Buffs = { stunRes: 25, blightRes: 25, bleedRes: 25, debuffRes: 25, moveRes: 25 };
 export const MINDS: Mind[] = [
-  { id: 'fear', name: '[임시] 겁에 질림', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 26, bark: 4, step: 4, skip: 4 }, step: 1, refuse: ['move'] },
-  { id: 'doubt', name: '[임시] 아무도 못 믿음', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 22, bark: 3, step: 3, wild: 3 }, step: 1, refuse: ['move', 'heal', 'buff', 'retreat'] },
-  { id: 'selfish', name: '[임시] 저만 챙김', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: 5 }, acts: { none: 24, bark: 3, step: 3, skip: 3, wild: 3 } },
-  { id: 'ruin', name: '[임시] 제 몸을 해침', good: false, buff: { ...WORSE, dodge: -15 }, acts: { none: 8, bark: 1, step: 1, hurt: 1, mark: 1 }, step: -1, refuse: ['move', 'heal', 'buff', 'retreat'] },
-  { id: 'spite', name: '[임시] 독설', good: false, buff: { ...WORSE, acc: -5, dmg: 20, dodge: -15 }, acts: { none: 12, bark: 4 }, refuse: ['move'] },
+  { id: 'fear', name: '[임시] 겁에 질림', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 26, bark: 4, step: 4, skip: 4 }, step: 1, refuse: ['move'], talk: 'hmHMX' },
+  { id: 'doubt', name: '[임시] 아무도 못 믿음', good: false, buff: { ...WORSE, dmg: -25, dodge: 10, spd: 2 }, acts: { none: 22, bark: 3, step: 3, wild: 3, turn: 1 }, step: 1, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmHM' },
+  { id: 'selfish', name: '[임시] 저만 챙김', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: 5 }, acts: { none: 24, bark: 3, step: 3, skip: 3, wild: 3 }, talk: 'hAX' },
+  { id: 'ruin', name: '[임시] 제 몸을 해침', good: false, buff: { ...WORSE, dodge: -15 }, acts: { none: 8, bark: 1, step: 1, hurt: 1, mark: 1 }, step: -1, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmH' },
+  { id: 'spite', name: '[임시] 독설', good: false, buff: { ...WORSE, acc: -5, dmg: 20, dodge: -15 }, acts: { none: 12, bark: 4, turn: 1 }, refuse: ['move'], talk: 'HAX' },
   { id: 'gloom', name: '[임시] 자포자기', good: false, buff: { ...WORSE, acc: -5, dodge: -5, spd: -3 }, acts: { none: 13, bark: 1, step: 2, skip: 1, wild: 1, hurt: 1, mark: 1 }, refuse: ['heal', 'buff', 'retreat'] },
-  { id: 'rave', name: '[임시] 횡설수설', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: -5, spd: 2 }, acts: { none: 38, bark: 3, step: 3, skip: 3, wild: 3, hurt: 3, mark: 3 }, refuse: ['move', 'heal', 'buff', 'retreat'] },
+  { id: 'rave', name: '[임시] 횡설수설', good: false, buff: { ...WORSE, acc: -5, dmg: -10, dodge: -5, spd: 2 }, acts: { none: 38, bark: 3, step: 3, skip: 3, wild: 3, hurt: 3, mark: 3, turn: 1 }, refuse: ['move', 'heal', 'buff', 'retreat'], talk: 'hmHMAX' },
   { id: 'steady', name: '[임시] 꿋꿋함', good: true, buff: { ...BETTER, prot: 15, deathRes: 8 }, acts: { none: 3, calmMe: 1 } },
   { id: 'brave', name: '[임시] 용감함', good: true, buff: { ...BETTER, stressTaken: -33, spd: 2 }, acts: { none: 3, calmAll: 1 } },
   { id: 'focus', name: '[임시] 또렷함', good: true, buff: { ...BETTER, acc: 10, crit: 8 }, acts: { none: 3, aidOne: 1 } },
   { id: 'mighty', name: '[임시] 힘이 솟음', good: true, buff: { ...BETTER, dmg: 25 }, acts: { none: 3, aidAll: 1 } },
   { id: 'lively', name: '[임시] 기운참', good: true, buff: { ...BETTER, spd: 4, dodge: 1 }, acts: { none: 3, heal: 1 } },
 ];
+/** 무너진 사람이 동료를 칠 때: 맞은 사람 최대 체력의 몇 %와 덧붙는 것 (원작 attack_friendly) */
+export const BETRAY: Record<string, [number, Fx?]> = {
+  crusader: [10, stun(120)], highwayman: [20], vestal: [10, { to: 'it', do: 'buff', buff: { acc: -10 }, turns: 3, chance: 120 }], plague_doctor: [10, { ...blight(4), chance: 120 }],
+  hellion: [15, bleed(3, 120)], man_at_arms: [10, stun(120)], arbalest: [15, mark()], bounty_hunter: [10, mark()], houndmaster: [15, bleed(2, 120)], grave_robber: [10, { ...blight(2), chance: 120 }],
+  jester: [10, { to: 'it', do: 'stress', n: 15 }], leper: [33], occultist: [10, { to: 'it', do: 'buff', buff: { dodge: -10 }, turns: 3, chance: 120 }], antiquarian: [5, { to: 'it', do: 'buff', buff: { spd: -4 }, turns: 3 }], abomination: [15, { ...blight(3), chance: 120 }],
+};

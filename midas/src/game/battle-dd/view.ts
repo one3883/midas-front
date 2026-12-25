@@ -3,7 +3,7 @@
 import { backdropUrl } from '../battle/backdrops';
 import { attackUrl, facesLeft, idleUrl, isBeast, tintOf } from './art';
 import {
-  act, actor, afterFight, canEat, critChance, damageRange, drain, eat, hitChance, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
+  act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type Battle, type BattleEvent, type Pick, type Snap, type Trip, type Unit,
 } from './engine';
 import { placeOf, type Course } from './monsters';
@@ -221,7 +221,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const no = whyNot(b, u, s);
       const on = choice?.kind === 'skill' && choice.s === s;
       return `<button data-skill="${s.id}" class="${on ? 'on' : ''}" ${no ? 'disabled' : ''}><small>${i + 1}</small><b>${T(s.name)}</b>${dots(s)}</button>`;
-    }).join('') + `<div class="dd-side"><button data-do="move" class="${choice?.kind === 'move' ? 'on' : ''}">옮기기</button><button data-do="pass">넘기기</button><button data-do="retreat">후퇴</button></div>`;
+    }).join('') + `<div class="dd-side"><button data-do="move" class="${choice?.kind === 'move' ? 'on' : ''}">옮기기</button><button data-do="pass">넘기기</button><button data-do="retreat" ${canFlee(b) ? '' : 'disabled'}>후퇴</button></div>`;
     desc.innerHTML = choice?.kind === 'move' ? '바꿀 자리의 동료를 누른다' : choice ? describe(u, choice.s, valid) : '쓸 기술이 없다. 자리를 옮기거나 차례를 넘긴다';
     const it = looked ? unitOf(b, looked) : undefined;
     $('.dd-it').innerHTML = it ? info(it) : '';
