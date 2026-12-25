@@ -11,6 +11,7 @@
 import { G } from '../src/game/core/state';
 import { hourOf, dayOf } from '../src/game/core/time';
 import { B, I, bidA, firstOpenFloor, homePlot, innH, marketT, outsideOf, pass, W, OUTDOOR_H } from '../src/game/map/map';
+import { moveParentsOut } from '../src/game/prologue/ch6';
 import { roadPath } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
 import { cam, seen } from '../src/game/render/screen';
@@ -73,10 +74,14 @@ type AskMode = '' | 'any' | 'marked';
 let askMode: AskMode = '';
 const askedSlot = new Set<string>();
 
-export function setupVirtualPlayer(mode = '') {
+export function setupVirtualPlayer(mode = '', story = 'free') {
   askMode = mode === 'any' || mode === 'marked' ? mode : '';
   P.gone = false;
-  P.story = 'free';
+  P.story = story === 'main' ? 'main' : 'free';
+  if (story === 'main') {
+    P.fugitive = true;
+    moveParentsOut(P.home);
+  }
   [P.x, P.y] = firstOpenFloor(P.home);
 }
 

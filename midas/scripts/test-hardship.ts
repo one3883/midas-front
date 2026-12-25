@@ -232,6 +232,18 @@ function noRandom(fn: () => void) {
   const money = G.money;
   resolvePlea(n, { house: P.home }, 'food', toPlayer[0]);
   assert.equal(G.money, money);
+  // 숨어 지내는 6장과 본편은 도망자 신분이 남아도 이웃과 섞여 산다. 쫓기는 밤에만 떠올리지 않는다
+  P.fugitive = true;
+  for (const story of ['ch6', 'main'] as const) {
+    P.story = story;
+    assert.deepEqual(days.filter((d) => pleaTarget(n, d)?.house === P.home), toPlayer, `${story}에서도 똑같이 떠올린다`);
+  }
+  for (const story of ['ch4chase', 'free'] as const) {
+    P.story = story;
+    assert.ok(days.every((d) => pleaTarget(n, d)?.house !== P.home), `${story} 도주 중에는 떠올리지 않는다`);
+  }
+  P.fugitive = false;
+  P.story = 'free';
   P.gone = true;
   assert.ok(days.every((d) => pleaTarget(n, d)?.house !== P.home));
 }
@@ -298,6 +310,17 @@ function noRandom(fn: () => void) {
   stepNpcCare();
   assert.equal(hunger.playerHeard?.from, n.id);
   assert.equal(n.remarkDay, dayOf());
+
+  // 숨어 지내는 6장에서도 먼저 꺼낸다. 회상·추격 같은 다른 장에서는 말을 걸지 않는다
+  for (const [story, speaks] of [['ch6', true], ['main', true], ['ch4chase', false], ['ch3', false]] as const) {
+    P.story = story;
+    P.fugitive = true;
+    delete n.remarkDay;
+    G.lastRemarkMins = 0;
+    stepNpcCare();
+    assert.equal(n.remarkDay === dayOf(), speaks, story);
+  }
+  P.fugitive = false;
 }
 // 6. 찾아온 이웃에게 그 자리에서 답한다
 {

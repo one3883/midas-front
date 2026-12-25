@@ -948,9 +948,9 @@ export function stepRevenge(d = dayOf()): number {
   return acted;
 }
 
-/** 주인공을 앙갚음 상대로 삼을 수 있나: 마을에 사람 모습으로 있고, 중범죄 수배로 이미 쫓기는 중이 아니다 */
+/** 주인공을 앙갚음 상대로 삼을 수 있나: 마을에서 사람 모습으로 살고(자유 시작·6장·본편), 중범죄 수배로 이미 쫓기는 중이 아니다 */
 function canTargetPlayer(n: Npc): boolean {
-  return !P.gone && !pMonster() && P.story === 'free' && n.home !== P.home && (P.wantedLevel ?? 0) < 2;
+  return !P.gone && !pMonster() && (P.story === 'free' || P.story === 'ch6' || P.story === 'main') && n.home !== P.home && (P.wantedLevel ?? 0) < 2;
 }
 
 function rememberPlayer(n: Npc, kind: ThoughtKind, day: number, causeId?: number) {

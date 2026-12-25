@@ -261,7 +261,8 @@ function placeClusterAround(group: Foe[], center: Pos, guardOnly: boolean) {
  * - 평소 외곽 이동: 최근 쿨타임 확인 후 진행 방향 8~12칸 앞 나무·바위 뒤편에 배치 (강가 안개면 배회 뒤틀린 자 유도 우선).
  */
 export function maybeEncounter(force: boolean) {
-  if (CB || G.paused || G.dead || P.gone || pMonster() || P.fugitive) return;
+  // 도망자 신분이 남는 본편에서는 길 위 조우가 난다. 6장은 대본 싸움(도적·숲의 왕)이 있어 막아 둔다
+  if (CB || G.paused || G.dead || P.gone || pMonster() || (P.fugitive && P.story !== 'main')) return;
   if (!isOutskirtSpot(P.x, P.y)) return;
 
   const h = hourOf();

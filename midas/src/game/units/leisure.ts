@@ -14,8 +14,8 @@ import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { isWet, seasonOf } from '../core/time';
 import type { Building, Npc, Plan, TraitName } from '../core/types';
-import { guardH, houses, innH } from '../map/map';
-import { P, pMonster } from '../player/player';
+import { guardH, houses, innH, parentsH } from '../map/map';
+import { onTheRun, P, pMonster } from '../player/player';
 import { HARD_HUNGER } from '../rules/hardship';
 import { houseName } from '../village/economy';
 import { dailyMealsOf, ensureHouseFields, pantryMealsOf } from '../village/farmEconomy';
@@ -166,7 +166,7 @@ export function choosePastime(n: Npc, h: number, day: number, slot: string, free
   }
 
   // ── 플레이어(너)를 찾아온다: 인연이 친한 사이(30) 이상일 때 (의리) ──
-  if ((n.bond || 0) >= 30 && !P.gone && !pMonster() && !P.fugitive && P.home && P.home !== home)
+  if ((n.bond || 0) >= 30 && !P.gone && !pMonster() && !onTheRun() && P.home && P.home !== home && home !== parentsH) // 등 돌린 부모는 들르지 않는다
     add({ key: 'visit', label: '너의 집에 들른다', zone: 'to', to: P.home }, true, sum(0, [tr(n, '의리', 0.3), [(n.bond || 0) * 0.4, `인연 ${n.bond}`]]));
 
   // ── 쉬는 시간에도 일한다 (야망, 집이 가난하면 더) ──

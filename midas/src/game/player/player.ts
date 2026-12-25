@@ -11,6 +11,13 @@ import { inferGender, newName } from '../units/people';
 export let P: Player;
 export const PROLOGUE_NAME = '미카';
 
+/**
+ * 지금 쫓겨 달아나는 중인가 (4장 밤 추격, 자유 시작의 금광인 도주).
+ * P.fugitive는 신분이라 숨어 지내는 6장('ch6')과 본편('main')에서도 켜진 채다. 그때는 제 집에서 이웃과 섞여 사므로,
+ * 이웃이 주인공을 찾아오는 일은 신분이 아니라 이것으로 거른다.
+ */
+export const onTheRun = () => P.fugitive && P.story !== 'ch6' && P.story !== 'main';
+
 /** 마을 사람들을 다 만든 다음에 부른다 (이름도 씨앗 난수로 뽑기 때문) */
 export function initPlayer() {
   const body = makeBody() as PlayerBody;

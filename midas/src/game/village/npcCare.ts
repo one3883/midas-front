@@ -122,7 +122,8 @@ function careLine(n: Npc, d: number): string | null {
  * 마을 생활이 시작된 뒤에만, 대화창이 열려 있지 않을 때만.
  */
 export function stepNpcCare() {
-  if (!villageLifeStarted() || pMonster() || dialogOpen() || P.carryCorpse !== undefined) return;
+  // 숨어 지내는 6장에서도 아는 사람은 말을 건다 (소문 튜토리얼 onCh6MindGossip이 아침 한마디를 기다린다)
+  if ((!villageLifeStarted() && P.story !== 'ch6') || P.gone || pMonster() || dialogOpen() || P.carryCorpse !== undefined) return;
   const d = dayOf();
   // 청하러 온 이웃과 마주치면 그 자리에서 답을 고른다. 이것만은 창을 띄운다: 주인공을 찾아온 사람이다
   const asker = sleepRunning() ? undefined : G.npcs.find((n) => pleaToPlayer(n, d) && !BUSY_KEYS.has(n.key ?? '') && !n.glow

@@ -16,6 +16,7 @@ const { values } = parseArgs({ options: {
   chains: { type: 'boolean' },
   player: { type: 'boolean' }, // 가상의 주인공이 평범한 하루를 걷는다 (scripts/sim-player.ts)
   dump: { type: 'string', default: '' }, // 그날이 끝날 때 주민 속과 연대기를 찍는다 (개발자 보기)
+  story: { type: 'string', default: 'free' }, // --player와 함께 main: 본편처럼 도망자 신분으로 혼자 산다 (이웃이 찾아오는지는 두 시작을 모두 본다)
   ask: { type: 'string', default: '' }, // --player와 함께 any 또는 marked: 가상 주인공이 하루 두 번 주민에게 말을 건다
 } });
 function numbers(value, min) {
@@ -25,6 +26,7 @@ function numbers(value, min) {
     return n;
   });
 }
+if (!['free', 'main'].includes(values.story)) throw Error('--story는 free 또는 main');
 if (values.days.includes(',')) throw Error('실행 일수는 숫자 하나로 지정하세요.');
 const [days] = numbers(values.days, 1);
 const seeds = numbers(values.seeds, 0);
@@ -37,7 +39,7 @@ try {
     rolldownOptions: { output: { entryFileNames: 'village.mjs' } },
   } });
   function run(days, seed, count, framed, daily, chainFile) {
-    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily, chainFile ?? '', values.player ? 'player' : '', values.ask, framed === 'report' ? values.dump : '', from].map(String);
+    const args = [join(dir, 'village.mjs'), days, seed, count, framed, daily, chainFile ?? '', values.player ? 'player' : '', values.ask, framed === 'report' ? values.dump : '', from, values.story].map(String);
     const r = spawnSync(process.execPath, args,
       { stdio: ['ignore', framed === 'normal' || framed === 'batch' ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8' });
     if (r.error) throw r.error;

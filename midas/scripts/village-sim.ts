@@ -70,7 +70,7 @@ P.story = 'free';
 P.gone = true;
 /** --from <날>: 살림은 처음 그대로 두고 달력만 옮긴다. 그사이 벌이와 곳간은 쌓이지 않는다 */
 G.mins += Number(process.argv[11] || 0) * 1440;
-if (withPlayer) setupVirtualPlayer(process.argv[9]);
+if (withPlayer) setupVirtualPlayer(process.argv[9], process.argv[12]);
 while (G.npcs.length < target) mk('농부', houses[G.npcs.length % houses.length], 30);
 const initial = G.npcs.length;
 const start = G.mins;

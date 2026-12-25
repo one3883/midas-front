@@ -15,7 +15,7 @@ import type { Building, Npc } from '../core/types';
 import { B, parentsH } from '../map/map';
 import { cheb } from '../map/path';
 import { CROPS } from '../map/crops';
-import { P, pMonster } from '../player/player';
+import { onTheRun, P, pMonster } from '../player/player';
 import { HARD_HUNGER } from '../rules/hardship';
 import { family } from '../units/people';
 import { NO_TARGET, PLAYER_ID, thoughtsAbout } from '../units/thoughts';
@@ -71,7 +71,7 @@ export function pleaTarget(n: Npc, day: number): PleaTarget | undefined {
     if (!best || score > best.score || (score === best.score && m.id < best.id)) best = { target: { house: m.home, person: m }, score, id: m.id };
   }
   // 주인공: 가까운 사이면 이웃과 번갈아 떠올린다. 주인공이 자리를 비워도 그 집이 거기에만 매달리지 않게 한다
-  const playerFits = n.pleaDay !== day && thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day).sum >= 0 && !P.home.hunger && !P.home.noStone && !P.gone && !pMonster() && !P.fugitive && !G.dead && (n.bond ?? 0) >= PLAYER_BOND && hash01(n.id, day, 1613) < 0.5;
+  const playerFits = n.pleaDay !== day && thoughtsAbout(n.thoughts ?? [], PLAYER_ID, day).sum >= 0 && !P.home.hunger && !P.home.noStone && !P.gone && !pMonster() && !onTheRun() && !G.dead && (n.bond ?? 0) >= PLAYER_BOND && hash01(n.id, day, 1613) < 0.5;
   if (playerFits && (!best || (n.bond ?? 0) >= best.score)) return { house: P.home };
   return best?.target;
 }

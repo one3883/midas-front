@@ -4721,11 +4721,19 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // force=false로도 외곽 위기 스폰 가능하도록 쿨타임/지역 확인
   G.lastRoadEncounterKind = '';
+  // 도망자 신분이 남는 본편에서도 길 위 조우가 난다. 숨어 지내는 6장은 대본 싸움이 있어 나지 않는다
+  P.fugitive = true;
+  P.story = 'ch6';
+  for (let i = 0; i < 250; i++) maybeEncounter(false);
+  assert.equal(G.foes.some((f) => f.roadGuard), false, '6장에는 길 위 조우가 없다');
+  P.story = 'main';
   for (let tries = 0; tries < 250 && !G.foes.some((f) => f.roadGuard); tries++) {
     G.lastRoadEncounterMins = -9999;
     G.lastRoadEncounterKind = '';
     maybeEncounter(false);
   }
+  P.fugitive = false;
+  P.story = 'free';
   const banditGuard = G.foes.find((f) => f.roadGuard && f.kind === 'bandit');
   assert.ok(banditGuard, '도적 위기 시 외곽 진행 방향 앞쪽 나무·바위 뒤편에 도적이 스폰되어야 함');
   assert.equal(G.lastRoadEncounterKind, 'crisisBandit', '도적 위기 조우 시 직전 유형이 crisisBandit으로 기록되어야 함');
@@ -12567,6 +12575,17 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   while (hash01(rival.id, PLAYER_ID, d * 24 + 10 + 601) >= 0.45) d++;
   G.mins = d * 1440 + 10 * 60;
   rival.thoughts = [{ targetId: PLAYER_ID, kind: 'brawl', strength: -36, day: d, expires: d + 8 }];
+  // 자유 시작뿐 아니라 6장·본편에서도 같다. 회상·추격 중에는 고르지 않는다
+  P.fugitive = true;
+  for (const [story, picks] of [['ch6', 1], ['main', 1], ['ch4chase', 0]] as const) {
+    P.story = story;
+    assert.equal(stepRevenge(d), picks, story);
+    rival.confront = undefined;
+    delete rival.revengeDay;
+  }
+  P.fugitive = false;
+  P.story = 'free';
+  rival.revengeSlanders = { [PLAYER_ID]: 2 };
   assert.equal(stepRevenge(d), 1, '주인공을 향한 원한도 같은 문턱으로 읽힌다');
   assert.equal(rival.confront?.targetId, PLAYER_ID);
   assert.equal(rival.confront?.why, 'revenge');
