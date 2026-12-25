@@ -116,3 +116,6 @@ export function dots(s: Skill): string {
   const row = (order: number[], on: number[], cls: string, all?: boolean) => order.map((n) => `<i class="${on.includes(n) ? `on ${cls}` : ''}"></i>`).join(all ? '<u></u>' : '');
   return `<span class="dots">${row([4, 3, 2, 1], s.launch, '')}<em>→</em>${s.side === 'self' ? '나' : row(s.side === 'enemy' ? [1, 2, 3, 4] : [4, 3, 2, 1], s.ranks, s.side, s.all)}</span>`;
 }
+
+/** 쓰러져 칸을 막고 있는 적을 부르는 말. 대본 싸움(골목 사내·경비병·아버지)에서는 아무도 죽지 않는다 */
+export const fallenWord = (b: { script: unknown }) => (b.script ? '쓰러짐' : '시체');

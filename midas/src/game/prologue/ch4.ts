@@ -25,7 +25,7 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
-import { FEMALE_NAMES, family, removeNpc, syncFighterBody, usedNames, who } from '../units/people';
+import { FEMALE_NAMES, MALE_NAMES, family, removeNpc, syncFighterBody, usedNames, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
@@ -49,11 +49,29 @@ export { FRIEND_NAME };
 export const knightOf = (): Npc | undefined => G.npcs.find((n) => n.job === '교사');
 const knightHome = () => houses[3];
 
-/** 아버지: 식구 가운데 자기보호(위험 회피·보존) 성향이 가장 강한 어른 */
-function fatherOf(): Npc | undefined {
+/** 아버지: 남자 식구 가운데 가장 나이 든 어른 (setupPrologue가 한 사람을 옛 세대로 정해 둔다) */
+export function fatherOf(): Npc | undefined {
   return family(P.home)
     .filter((n) => n.job !== '아이')
-    .sort((a, b) => b.tr.자기보호 - a.tr.자기보호)[0];
+    .sort((a, b) => Number(b.gender === 'M') - Number(a.gender === 'M') || b.age - a.age || a.id - b.id)[0];
+}
+
+/** 연방이 서기 전(미다스 52년 전)에 이미 예순 살이던 옛 세대. 지금은 미다스 412년이다 */
+const FATHER_AGE = 424;
+/** 미카의 아버지는 옛 세대라 늙은 몸이다 (CLAUDE.md 핵심 규칙 63). 초상화·전투 그림은 나이를 보고 노인 것을 쓴다 */
+function setupFather() {
+  const fa = fatherOf();
+  if (!fa) return;
+  // 식구의 성별은 무작위라 둘 다 여자일 수 있다. 그러면 한 사람을 아버지로 바꾼다
+  if (fa.gender !== 'M') {
+    const used = new Set([...G.npcs, ...G.students].map((n) => n.name));
+    const free = MALE_NAMES.filter((x) => !used.has(x));
+    fa.gender = 'M';
+    fa.name = free[Math.floor(hash01(fa.id, 7, 13) * free.length)] ?? fa.name;
+    usedNames.add(fa.name);
+  }
+  fa.age = FATHER_AGE;
+  fa.hair = [170, 166, 160]; // units/people.ts dress의 옛 세대 흰머리
 }
 
 /** {친구}의 심판 결과: 하늘빛이 번지지만 심판관은 흔한 "점토"로 적는다 */
@@ -79,6 +97,7 @@ export function setupPrologue() {
   P.name = PROLOGUE_NAME;
   P.gender = 'M';
   P.story = 'ch4';
+  setupFather();
   const k = knightOf();
   if (k) {
     k.name = IRON_KNIGHT; // 마을 사람 이름 대신 늘 "철의 기사"
@@ -316,10 +335,8 @@ function scuffle(foe: Npc, after: (res: CombatResult) => void) {
   const f = friendOf();
   foe.attitude = '적대';
   startDuel(foe, f && G.npcs.includes(f) ? f : null, [], undefined, {
-    fighter: 'alleyYouth',
+    bareHands: true,
     noParley: true,
-    noDeath: true,
-    noTwist: true,
     noWriteBack: true,
     allyCast: 'clara',
     onEnd: (res) => {

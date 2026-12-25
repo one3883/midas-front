@@ -33,7 +33,7 @@ function rememberWithKin(victims: Npc[], kind: ThoughtKind, kinKind: ThoughtKind
   }
 }
 
-/** 주인공과 마을 사람의 싸움이 시작됐다 (지도 전투 combat.ts startCombat, 대치 전투 duel.ts startDuel). 대본 전투는 부르지 않는다 */
+/** 주인공과 마을 사람의 싸움이 시작됐다 (지도 전투 combat.ts startCombat, 대열 전투 duel.ts startDuel). 대본 전투는 부르지 않는다 */
 export function rememberPlayerFight(villagers: Npc[], causeId?: number) {
   rememberWithKin(villagers, 'brawl', 'kinBrawl', causeId);
 }

@@ -362,7 +362,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   if (CB || duelOpen() || P.gone || G.dead || !participants.length) return;
   const { enemies, allies, gratitude } = combatSides(participants, script);
-  // 대치 전투로 넘기는 싸움 (숲의 왕, 넘길 수 있는 적 넷까지의 무리. 우리 편이 하나면 2번 칸 동료로): 지도 칸 전투 대신 대치 화면을 연다 (combat/duel.ts)
+  // 대열 전투로 넘기는 싸움 (숲의 왕, 넘길 수 있는 적 넷까지의 무리. 우리 편이 하나면 2번 칸 동료로): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
   const duelFoe = script ? null : duelTarget(participants, { enemies, allies });
   if (duelFoe) {
     // 우리 편 사람은 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4)
@@ -1132,7 +1132,7 @@ export function checkEnd(): boolean {
 
 /**
  * 쓰러뜨린 적에게서 얻는 것 (돈·고기·가죽·핵)과, 그 적이 막던 길(곰·도적 위기)이 풀리는지.
- * 지도 전투(endCombat)와 대치 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다
+ * 지도 전투(endCombat)와 대열 전투(combat/duel.ts)가 함께 쓴다. 쓰러뜨린 적은 G.foes에서 이미 빠져 있어야 한다
  */
 export function claimKills(kills: readonly Foe[]): string[] {
   const loot: string[] = [];

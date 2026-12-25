@@ -242,19 +242,15 @@ function fight2() {
       ],
     });
   thugs = [thug(ALLEY[0], ALLEY[1] - 2), thug(ALLEY[0] + 1, ALLEY[1] - 2)].filter((t): t is Foe => !!t);
-  const thugOpt = () => ({ fighter: 'alleyThug', name: '낯선 사내', sub: '뒷골목 사내 · 사람' });
   startDuel(thugs[0], null, thugs.slice(1), undefined, {
-    fighter: 'alleyYouth',
+    bareHands: true,
     surviveRounds: 5,
     surviveText: '사내들이 거친 숨을 몰아쉰다. 끝까지 버텨 냈다.',
     noParley: true,
-    noDeath: true,
-    noTwist: true,
     noWriteBack: true,
     foeCast: 'scout-m-01',
     packCasts: thugs.slice(1).map(() => 'scout-m-02'),
-    personFoe: thugOpt(),
-    personPack: thugs.slice(1).map(() => thugOpt()),
+    foeName: '낯선 사내',
     onEnd: (res, acted, felled) => {
       if (acted) log('첫 대치 전투에서 직접 행동을 골라 한 차례를 치렀다.');
       after2(res, felled);

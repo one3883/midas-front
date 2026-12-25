@@ -20,9 +20,3 @@ const firstPose = (urls: Record<string, string>, dir: string, id: string): strin
 
 /** 출연진 id의 공격 그림 주소. 아무도 없으면 null (그때는 대기 그림으로 돌진한다) */
 export const castAttackUrl = (id: string): string | null => firstPose(attackUrls, 'cast-attack', id);
-
-// 피격 그림 (art/combat/cast-hit/<id>.png). 맞는 순간 잠깐 보인다
-const hitUrls = import.meta.glob('../../../art/combat/cast-hit/*.png', { eager: true, import: 'default' }) as Record<string, string>;
-
-/** 출연진 id의 피격 그림 주소. 아무도 없으면 null (그때는 대기 그림이 흔들리기만 한다) */
-export const castHitUrl = (id: string): string | null => firstPose(hitUrls, 'cast-hit', id);

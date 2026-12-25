@@ -2,7 +2,7 @@
 //
 // 스무 살 갈 길을 정한 반 친구(village/comingOfAge.ts) 가운데 인연이 깊은 사람에게 말을 걸면
 // [오늘 같이 다니자고 한다]를 고를 수 있다. 그날 저녁 8시까지 주인공 뒤를 따라 걷고(Npc.follow → npcAI pursue),
-// 그날은 제 일을 쉰다. 태도가 '우호'라 대치 전투에서 2번 칸 동료로 선다(combat/combat.ts canFight → duel.ts duelAlly).
+// 그날은 제 일을 쉰다. 태도가 '우호'라 대열 전투에서 2번 칸 동료로 선다(combat/combat.ts canFight → duel.ts duelAlly).
 // 직업 그대로 싸운다: 강꾼은 돌손, 기사는 기사 기술, 연방에서 돌아온 기사는 들고 온 유물을 한 번 쓴다(duel.ts allyRelicsOf).
 // 한 번에 한 명만. [오늘은 여기까지 하자고 한다]로 돌려보낸다. 다음 날 다시 부르면 또 온다.
 // 새 chance()·rpick()을 쓰지 않는다.

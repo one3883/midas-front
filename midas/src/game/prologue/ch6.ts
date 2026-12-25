@@ -543,7 +543,7 @@ export function onCh6StoreBought(): boolean {
   return true;
 }
 
-// ───────── 7장 튜토리얼: 대치 전투 본격 (숲의 왕 첫 대치) ─────────
+// ───────── 7장 튜토리얼: 대열 전투 본격 (숲의 왕 첫 대치) ─────────
 
 /** 새 7장(코드 6장 후반) 숲의 왕 첫 대치 튜토리얼을 띄울 조건인지 (combat/duel.ts startDuel) */
 export function ch6DuelTutEligible(foeId: FoeId | null): boolean {
@@ -551,8 +551,8 @@ export function ch6DuelTutEligible(foeId: FoeId | null): boolean {
 }
 
 /**
- * 숲의 왕 첫 대치 직전 안내 (대치 화면 .bt-overlay가 대화창을 덮으므로 화면을 열기 전에 끝내고 openBattle을 부른다).
- * 바로 싸우면 'done', 요령을 떠올리면 'active'로 두고 4줄 안내 뒤 대치 화면을 연다.
+ * 숲의 왕 첫 대치 직전 안내 (대열 전투 화면이 대화창을 덮으므로 화면을 열기 전에 끝내고 openBattle을 부른다).
+ * 바로 싸우면 'done', 요령을 떠올리면 'active'로 두고 4줄 안내 뒤 대열 전투 화면을 연다.
  */
 export function startDuelTutorial(openBattle: () => void) {
   say('나레이션', '바위산 꼭대기의 숲의 왕은 지금까지 맞선 것들과 격이 다르다.');

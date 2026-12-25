@@ -19,7 +19,6 @@ import { capOf, fullTier, grown, type Tier } from '../battle-dd/growth';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { HEROES, LONG, type Profile, type Skill } from '../battle-dd/roster';
 import { mountBattle } from '../battle-dd/view';
-import { ARM } from '../battle/engine';
 import { FOES, twistedFoe, type FoeId, type FoeProfile } from '../battle/foes';
 import { twistedArtKey } from '../battle/twistedArt';
 import { indoor } from '../map/map';
@@ -35,9 +34,12 @@ import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { npcDie, who } from '../units/people';
-import { allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
+import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
+
+/** 묶인 친구의 오른팔: 분사를 부를 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
+const ARM = { perUse: 12, stop: 100 };
 
 // ───────── 세계 사람 → 직업 ─────────
 
@@ -100,32 +102,31 @@ const TWISTED_NAMES = { rend: '갑옷 손으로 찢기', skull_toss: '갑옷 조
 /** 맞서는 마을 사람: 쏘는 사람·냉기를 쓰는 사람·옛 세대, 나머지는 칼을 든다 */
 const PERSON: Record<string, string> = { forestHunter: 'brigand_fusilier', frostMage: 'cultist_witch', elder: 'madman' };
 
-const oldProfile = (u: Unit): FoeProfile | null => {
+const foeInfo = (u: Unit): FoeProfile | null => {
   const id = duelFoeId(u);
   if (!isFoeUnit(u) || !id || id === 'person') return null;
-  return id === 'twisted' ? twistedFoe(u.mat, u.twistedPart, isNamedTwisted(u)) : FOES[id];
+  return id === 'twisted' ? twistedFoe(u.mat, isNamedTwisted(u)) : FOES[id];
 };
 function foeOf(u: Unit, script?: DuelScript, i = 0): Profile {
   // 대본이 사람으로 세운 적: 이름과 그림은 대본이 정하고, 수치는 갓 나선 사람(0단계)과 맞서는 도적이다
-  const cast = script?.personFoe && [script.personFoe, ...script.personPack ?? []][i];
-  if (cast) {
+  if (script?.foeName) {
     const p = ROW_FOES.brigand_cutthroat_A;
-    return { ...p, name: cast.name ?? p.name, art: [script.foeCast, ...script.packCasts ?? []][i] ?? p.art, tint: 0 };
+    return { ...p, name: script.foeName, art: [script.foeCast, ...script.packCasts ?? []][i] ?? p.art, tint: 0 };
   }
   if (!isFoeUnit(u)) {
     const level = levelOf(u);
     const p = ROW_FOES[`${PERSON[allyFighterKey(u)] ?? 'brigand_cutthroat'}_${level >= 3 ? 'C' : level ? 'B' : 'A'}`];
     return { ...p, name: who(u), art: npcCastId(u) ?? p.art, tint: 0 };
   }
-  const old = oldProfile(u)!;
-  if (old.twisted) {
-    const p = ROW_FOES[TWISTED[old.twisted.family]];
-    return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, old.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
+  const info = foeInfo(u)!;
+  if (info.twisted) {
+    const p = ROW_FOES[TWISTED[info.twisted.family]];
+    return { ...p, name: u.name, art: `twisted/${twistedArtKey(u.mat, info.twisted.family)}`, tint: 0, skills: renamed(p.skills, TWISTED_NAMES) };
   }
-  const look = LOOK[old.id]!;
+  const look = LOOK[info.id]!;
   const p = ROW_FOES[look.base];
   // 산송장의 수치를 빌린 짐승은 짐승으로 친다 (장신구·기술의 상대 종류)
-  return { ...p, name: u.name, art: look.art ?? p.art, tint: look.art ? 0 : undefined, kinds: old.surrenders ? p.kinds : ['beast'], skills: renamed(p.skills, look.names ?? {}) };
+  return { ...p, name: u.name, art: look.art ?? p.art, tint: look.art ? 0 : undefined, kinds: info.surrenders ? p.kinds : ['beast'], skills: renamed(p.skills, look.names ?? {}) };
 }
 
 // ───────── 몸 ─────────
@@ -175,7 +176,7 @@ const relicCount = (id: Relic) => (!equipped(id) ? 0 : id === 'dew' ? G.pdew : (
 
 /** 세계에서 판을 만든다. 화면도 세계 기록도 건드리지 않는다 */
 export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | null, script?: DuelScript): RowDuel {
-  const bare = !!script?.fighter;
+  const bare = !!script?.bareHands;
   const friendArm = !!P.arm && !bare;
   const armUp = !!P.arm && !bare && P.arm.hunger < ARM.stop;
   const [job, weapon] = WEAPON[(!bare && equippedIn(P, 'weapon')) || ''] ?? ['scout', 0];
@@ -212,7 +213,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
-    // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다. 옛 대치 전투와 같다)
+    // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다)
     foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
     script: script && ruleOf(script),
@@ -249,7 +250,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
   const slot = (t: Fighter) => slots.find((s) => s.unit.id === t.id);
   const left = (ids: string[]) => ids.find((id) => countItem(P.inv, id) > spent.foods.filter((x) => x === id).length);
   const cost = (u: Unit, ratio: number) => bribeSilverCost(u.tr!, ratio);
-  const food = (u: Unit) => left(duelFoeId(u) === 'twisted' || !isFoeUnit(u) || oldProfile(u)!.surrenders ? negotiateFoodsInBag() : baitInBag());
+  const food = (u: Unit) => left(duelFoeId(u) === 'twisted' || !isFoeUnit(u) || foeInfo(u)!.surrenders ? negotiateFoodsInBag() : baitInBag());
   const relicsLeft = (id: Relic) => relicCount(id) - spent.relics.filter((x) => x === id).length;
 
   const offers = (b: Battle, t: Fighter): Offer[] => {
@@ -257,10 +258,10 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
     if (!s) return [];
     const u = s.ref;
     const ratio = t.hp / t.max;
-    const old = oldProfile(u);
+    const info = foeInfo(u);
     const meal = food(u);
     const list: Offer[] = [];
-    const talks = !old || old.surrenders;
+    const talks = !info || info.surrenders;
     if (talks) {
       const money = G.money - spent.silver;
       const price = cost(u, ratio);
@@ -270,13 +271,13 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
         { id: 'silver', name: '돈 건네기', note: `${price}닢 (가진 돈 ${money}닢)`, chance: 1, end: 'calm', why: money < price ? `${price}닢이 모자라다` : undefined },
         { id: 'food', name: '먹을 것 건네기', note: meal && negotiateFoodName(meal), chance: bribeFoodChance(u.tr!, ratio), end: 'calm', why: meal ? undefined : '건넬 것이 없다' },
       );
-    } else if (old.hungry || old.twisted) {
+    } else if (info.hungry || info.twisted) {
       // 이름을 아는 뒤틀린 자는 바로 받아먹고, 나머지는 날뛰다 지쳐야 받는다
-      const ready = old.twisted?.named || b.round >= HUNGRY_AT;
+      const ready = info.twisted?.named || b.round >= HUNGRY_AT;
       list.push({ id: 'feed', name: '먹이 주기', note: meal && negotiateFoodName(meal), chance: 1, end: 'calm', why: !meal ? '줄 먹이가 없다' : ready ? undefined : `아직 날뛴다 (${HUNGRY_AT}라운드부터)` });
     }
-    if (old?.scare && isFoeUnit(u)) {
-      const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, old.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', why });
+    if (info?.scare && isFoeUnit(u)) {
+      const scare = (method: ScareMethod, name: string, why?: string) => list.push({ id: method, name, chance: scareChance(method, info.scare === 'large', (u.scares ?? 0) + (spent.scares[t.id] ?? 0) + 1, ratio), end: 'calm', why });
       scare('torch', '횃불로 겁주기', countItem(P.inv, 'torch') > 0 ? undefined : '횃불이 없다');
       if (equipped('bracelet')) scare('bracelet', '팔찌로 겁주기', (P.bracelet || 0) > spent.bracelet ? undefined : '팔찌가 없다');
     }
@@ -349,8 +350,7 @@ export function rowEnds(row: RowDuel): FoeEnd[] {
     const ratio = Math.max(0, s.unit.hp) / s.unit.max;
     return {
       over, ratio, peace: s.peace, gearEnd: s.gearEnd,
-      profile: oldProfile(s.ref) ?? ({ id: 'person', texts: {} } as FoeProfile),
-      king: { parts: { torso: { hp: ratio, max: 1 } }, charges: isFoeUnit(s.ref) ? s.ref.charges ?? 0 : 0 } as unknown as FoeEnd['king'],
+      profile: foeInfo(s.ref) ?? { id: 'person' },
     };
   });
 }
@@ -406,10 +406,13 @@ export function applyRow(row: RowDuel) {
       const scared = row.spent.scares[row.foes[i].unit.id];
       if (scared) f.scares = (f.scares ?? 0) + scared;
       if (e.over !== 'win' && !f.forestKing) f.hp = Math.min(f.hp, Math.max(1, Math.ceil(f.max * e.ratio)));
-      if (e.over === 'subdued' && e.gearEnd === 'dew' && !e.profile.surrenders) {
-        f.sleep = 300;
-        f.provoked = true;
-        log(`${J(f.name, '이', '가')} 이슬을 맞고 잠든다.`);
+      if (e.over === 'subdued' && e.gearEnd) {
+        // 유물 제압은 때려눕힌 것이 아니라 체력을 1로 깎지 않는다. 사람은 처분 창이 뒤를 정한다
+        if (e.gearEnd === 'dew' && !e.profile.surrenders) {
+          f.sleep = 300;
+          f.provoked = true;
+        }
+        log(gearEndLine(f.name, e.gearEnd));
       } else if (f.forestKing) applyForestKing(e.over, f);
       else if (applyOther(e, f, foes.length > 1)) kills.push(f);
       return;

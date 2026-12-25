@@ -20,7 +20,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/game/rules/**/*.ts', 'src/game/core/**/*.ts', 'src/game/map/{map,tiles,traces,crops,path}.ts', 'src/game/player/inventory.ts', 'src/game/units/body.ts', 'src/game/battle/{engine,autoplay,fighters}.ts'],
+    files: ['src/game/rules/**/*.ts', 'src/game/core/**/*.ts', 'src/game/map/{map,tiles,traces,crops,path}.ts', 'src/game/player/inventory.ts', 'src/game/units/body.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{
         group: ['phaser', 'phaser/**', '**/ui/**', '**/render/**', '**/world', '**/clock', '**/player/actions', '**/player/farming'],

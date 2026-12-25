@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { act, actor, autoAct, canFlee, drain, unitOf, type Battle } from '../src/game/battle-dd/engine';
 import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
+import { fallenWord } from '../src/game/battle-dd/words';
 import { bodyRatio, heroFell, hurtBody, makeRowDuel, scriptEnding, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { duelOpen, duelTension, startDuel } from '../src/game/combat/duel';
 import { eventRandom, seedEvents } from '../src/game/core/random';
@@ -13,7 +14,7 @@ import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { AMBUSH_ROUNDS, startAmbush } from '../src/game/prologue/ambush';
 import { chapter2 } from '../src/game/prologue/ch1';
-import { chaseTalk, friendOf, setupPrologue } from '../src/game/prologue/ch4';
+import { chaseTalk, chaseTurn, fatherOf, friendOf, setupPrologue } from '../src/game/prologue/ch4';
 import { startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend } from '../src/game/prologue/classmate';
 import { FOREST_KING_CORE, makeForestKing } from '../src/game/units/forestKing';
@@ -455,6 +456,35 @@ for (const end of ['held', 'felled', 'down', 'fled'] as const) {
   close(s);
   assert.equal(trace(), was);
   assert.ok(!P.gone && G.npcs.includes(f) && !f.dead && G.npcs.includes(g) && g.attitude === '경계');
+  assert.equal(fallenWord(s.row.battle), '쓰러짐', '대본 싸움에서 쓰러진 사람은 시체가 아니다');
+  closeAll();
+}
+// 4장의 아버지는 늘 남자이고 옛 세대의 늙은 몸이다. 식구의 성별이 무작위라 둘 다 여자로 나와도 그렇다
+for (const genders of [['M', 'F'], ['F', 'M'], ['F', 'F']] as const) {
+  fresh();
+  const parents = G.npcs.filter((n) => n.home === P.home && n.job === '농부');
+  assert.equal(parents.length, 2);
+  parents.forEach((n, i) => { n.gender = genders[i]; });
+  parents.find((n) => n.gender === 'F')!.tr.자기보호 = 101; // 예전에는 성향이 높은 쪽이 아버지로 뽑혔다
+  setupPrologue();
+  const fa = fatherOf()!;
+  assert.ok(parents.includes(fa) && fa.gender === 'M' && fa.age > 360);
+  assert.equal(new Set(G.npcs.map((n) => n.name)).size, G.npcs.length, '이름이 겹치지 않는다');
+  G.foes = [];
+  P.story = 'ch4chase';
+  for (const n of G.npcs) n.bribed = true;
+  fa.chaseP = true;
+  [fa.x, fa.y] = [P.x + 1, P.y];
+  chaseTurn();
+  toChoice();
+  dialogKey('1'); // 뿌리친다
+  const s = open!;
+  assert.equal(s.row.foes[0].ref, fa);
+  assert.equal(s.row.foes[0].unit.profile.art, 'elder-m-01');
+  s.row.battle.foes = [];
+  s.row.battle.outcome = 'win';
+  close(s);
+  assert.ok(G.npcs.includes(fa) && !fa.dead);
   closeAll();
 }
 setRowView(null);

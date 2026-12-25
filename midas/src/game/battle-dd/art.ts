@@ -11,7 +11,7 @@ import classmateAttack from '../../../art/combat/hero/classmate-attack.png';
 const own = import.meta.glob(['../../../art/combat/{bear,dog,dolphin,forest-king,fox,frogfolk,kraken,moose,shark,sixleg,snake,tentacle}-{idle,attack}.png', '../../../art/combat/twisted/*.png', '../../../art/combat/hero/hero-m-01-{idle,attack}.png'], { eager: true, import: 'default' }) as Record<string, string>;
 const file = (name: string) => own[`../../../art/combat/${name}.png`];
 const ownUrl = (art: string, pose: string) => (art.startsWith('twisted/') ? file(art) : file(`${art === 'mika' ? 'hero/hero-m-01' : art}-${pose}`));
-/** 출연진 표에 없는 사람: 여자 주인공, 클라라, 클라라의 반 친구 (battle/view.ts와 같은 그림) */
+/** 출연진 표에 없는 사람: 여자 주인공, 클라라, 클라라의 반 친구 */
 const NAMED: Record<string, [string, string]> = { heroine: [heroineIdle, heroineAttack], clara: [claraIdle, claraAttack], classmate: [heroineIdle, classmateAttack] };
 const WIDE = new Set(['bear', 'dog', 'dolphin', 'fox', 'frogfolk', 'moose', 'shark', 'sixleg', 'snake']);
 

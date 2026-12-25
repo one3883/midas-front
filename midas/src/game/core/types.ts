@@ -573,7 +573,7 @@ export interface Player {
   ch6Ambush?: 'due' | 'done'; // 새 5장(코드 6장) 첫날 혼자서는 못 이기는 도적 (prologue/ambush.ts). 옛 저장에는 없다
   ch6BondTut?: 'talk' | 'check' | 'done'; // 새 5장(코드 6장) 인연 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   ch6GatherTut?: 'gather' | 'sell' | 'buy' | 'done'; // 새 6장(코드 6장 전반) 채집→장인 판매→장터 구매 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
-  ch6DuelTut?: 'active' | 'done'; // 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대치 전투 본격 튜토리얼 상태 (prologue/ch6.ts, combat/duel.ts). 옛 저장에는 없다
+  ch6DuelTut?: 'active' | 'done'; // 새 7장(코드 6장 후반, 숲의 왕 첫 대치) 대열 전투 본격 튜토리얼 상태 (prologue/ch6.ts, combat/duel.ts). 옛 저장에는 없다
   potionDay?: number; // 학자의 약을 먹인 날 (prologue/ch6.ts feedPotion). 옛 저장에는 없다
   ch6MindTut?: { gossip?: true; flower?: true; chronicle?: true; done?: true }; // 새 8장(코드 6장, 약을 먹인 뒤) 아침 소문·꽃 선물·연대기 튜토리얼 상태 (prologue/ch6.ts). 옛 저장에는 없다
   chaseTurn?: number; // 4장 추격이 시작된 뒤 흐른 세계 턴 (골목 풍경 순서)

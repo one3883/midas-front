@@ -10,7 +10,7 @@ import { placeOf, type Course } from './monsters';
 import type { Skill } from './roster';
 import { mountSetup } from './setup';
 import { SOUND, wakeSound } from './sound';
-import { T, buffSign, dots, skillText } from './words';
+import { T, buffSign, dots, fallenWord, skillText } from './words';
 
 const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 const el = (cls: string, html = '', tag = 'div') => {
@@ -91,7 +91,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       .map((u) => `<i class="${u.side}${u.id === s.turn ? ' now' : ''}">${T(u.profile.name)}</i>`).join('');
   }
   function tags(u: Unit): [string, string][] {
-    if (u.corpse) return [['dim', '시체']];
+    if (u.corpse) return [['dim', fallenWord(b)]];
     const sum = (k: string) => u.dots.filter((d) => d.kind === k).reduce((n, d) => n + d.n, 0);
     const list: [string, string][] = [];
     if (u.held) list.push(['bad', `${T(u.held.profile.name)} ${u.held.hp}/${u.held.max}`]);
@@ -258,7 +258,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   function info(u: Unit): string {
     const lo = Math.round(u.profile.dmg[0] * (1 + stat(u, 'dmg') / 100));
     const hi = Math.round(u.profile.dmg[1] * (1 + stat(u, 'dmg') / 100));
-    return `<h3>${T(u.profile.name)}${u.corpse ? ' (시체)' : ''}${u.mind ? ` <em class="${u.mind.good ? 'good' : 'bad'}">${T(u.mind.name)}</em>` : ''}</h3>
+    return `<h3>${T(u.profile.name)}${u.corpse ? ` (${fallenWord(b)})` : ''}${u.mind ? ` <em class="${u.mind.good ? 'good' : 'bad'}">${T(u.mind.name)}</em>` : ''}</h3>
       <p>체력 <b>${u.hp}/${u.max}</b>${u.side === 'hero' ? ` · 긴장 <b>${u.stress}</b>` : ''}</p>
       <p>${u.side === 'hero' ? `피해 ${lo}~${hi} · ` : ''}회피 ${stat(u, 'dodge')} · 방어 ${stat(u, 'prot')}% · 속도 ${stat(u, 'spd')}</p>
       <p class="res">저항: 기절 ${stat(u, 'stunRes')} · 출혈 ${stat(u, 'bleedRes')} · 중독 ${stat(u, 'blightRes')} · 이동 ${stat(u, 'moveRes')} · 약화 ${stat(u, 'debuffRes')}</p>${u.gear.length ? `<p class="res">${u.gear.map((t) => T(t.name)).join(' · ')}</p>` : ''}${u.hero || u.corpse ? '' : `<p class="res">${u.skills.map((s) => T(s.name)).join(' · ')}</p>`}`;

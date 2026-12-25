@@ -1,5 +1,7 @@
 # 작업 신청: 전투 스킬 4칸 + 직업별 스킬 통일 + 주인공 단검
 
+> **지운 전투에 대한 신청서다(2026-12-25).** 여기 나오는 대치 전투(`battle/engine.ts`·`fighters.ts`·`weaponSkills.ts`·`battle.html`)는 지웠다. 지금 싸움은 대열 전투다([combat.md](combat.md) 9·10장).
+
 > 2026-12-18: 주인공 부분(6장, 7장의 1·3·4단계)은 [combat-overhaul-request.md](combat-overhaul-request.md)가 대신한다. 여기에는 직업별 스킬 4개(5장)만 대기로 남는다.
 
 2026-12-15 작성. **아직 아무 코드도 고치지 않았다.** 조사 기준은 `origin/main` `bdf28a7`이다.

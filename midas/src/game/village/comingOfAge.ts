@@ -43,7 +43,7 @@ const FALLBACK_JOB = '농사 품꾼';
 const RIVER_DOOR: Partial<Record<string, number>> = { 하: 0.5, 중하: 0.25 };
 /**
  * 연방에서 돌아온 아이가 들고 오는 유물: 플레이어가 상점·장인·싸움으로 얻을 수 없는 희귀 유물 (docs/worldbuilding.md 유물 도감).
- * 동료로 데려가면 대치 전투에서 한 번 쓴다 (battle/gear.ts ITEM_RELIC, village/classmateCompanion.ts)
+ * 몸에 지닐 뿐 대열 전투에서 쓰는 효과는 아직 없다
  */
 export const ABROAD_RELICS = ['방벽 유리판', '약점 자', '천리 신발'] as const;
 

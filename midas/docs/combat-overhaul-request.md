@@ -1,5 +1,7 @@
 # 작업 신청: 대치 전투 개편 (부위 방어력 · 팔 자르기와 막아 주기 · 스킬창과 스킬 4칸 · 주인공 단검)
 
+> **지운 전투에 대한 신청서다(2026-12-25).** 여기 나오는 대치 전투(`battle/engine.ts`·`fighters.ts`·`weaponSkills.ts`·`battle.html`)는 지웠다. 지금 싸움은 대열 전투다([combat.md](combat.md) 9·10장).
+
 > 2026-12-18 작성. 다른 세션에 넘기는 신청서다. **아직 코드는 고치지 않았다.**
 > 조사 기준은 `small-farm-hut`의 `2e60c84`와 그 위의 커밋 안 된 변경이다. 시작할 때 함수와 숫자가 그대로인지 다시 본다.
 > 먼저 읽을 것: [CLAUDE.md](../CLAUDE.md), [HANDOFF.md](HANDOFF.md), [combat.md](combat.md) 7·8장, [combat-skills-request.md](combat-skills-request.md) 10장(그림 프롬프트).

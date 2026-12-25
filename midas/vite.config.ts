@@ -13,7 +13,6 @@ export default defineConfig({
         main: resolve(import.meta.dirname, 'index.html'),
         observe: resolve(import.meta.dirname, 'observe.html'),
         ferry: resolve(import.meta.dirname, 'ferry.html'),
-        battle: resolve(import.meta.dirname, 'battle.html'),
         battleDd: resolve(import.meta.dirname, 'battle-dd.html'),
       },
       output: {

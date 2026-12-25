@@ -4,8 +4,6 @@
 
 import type { FoeProfile } from './foes';
 
-const urls = import.meta.glob('../../../art/combat/twisted/*.png', { eager: true, import: 'default' }) as Record<string, string>;
-
 /** 검은 현무암 갑옷 + 주황 불빛(돌·불) / 검은 굳은 점토 + 하늘빛 촉수(무른 것) / 강철·뼈 판갑 + 은청빛(쇠·뼈·전기·냉기) / 초록 수정(보석·수정·독·풀) */
 export type TwistedArtKey = 'basalt' | 'clay' | 'steel' | 'crystal';
 
@@ -22,10 +20,4 @@ const BY_FAMILY: Record<NonNullable<FoeProfile['twisted']>['family'], TwistedArt
 
 export function twistedArtKey(material: string | undefined, family: NonNullable<FoeProfile['twisted']>['family'] = 'hard'): TwistedArtKey {
   return (material && Object.hasOwn(BY_MATERIAL, material) ? BY_MATERIAL[material] : undefined) ?? BY_FAMILY[family];
-}
-
-/** 그 재질 뒤틀린 자의 대치 그림. 파일이 없으면 null (지도 그림을 키워 쓴다) */
-export function twistedFoeArt(material: string | undefined, family?: NonNullable<FoeProfile['twisted']>['family']): { idle: string } | null {
-  const u = urls[`../../../art/combat/twisted/${twistedArtKey(material, family)}.png`];
-  return u ? { idle: u } : null;
 }

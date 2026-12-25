@@ -93,13 +93,13 @@ function banditSurrenderCleanup(r: Foe) {
   r.leaveAt = Math.min(r.leaveAt ?? Infinity, G.mins + 20);
 }
 
-/** 대치 전투(combat/duel.ts)에서 말을 듣고 항복한 도적: 무기를 거두고 길 밖으로 물러난다 */
+/** 대열 전투(combat/duel.ts)에서 말을 듣고 항복한 도적: 무기를 거두고 길 밖으로 물러난다 */
 export function banditSurrendered(r: Foe) {
   banditSurrenderCleanup(r);
   pushUnitAway(r, 3);
 }
 
-/** 대치 전투에서 지쳤을 때 먹이를 받은 짐승: 먹이에 정신이 팔려 물러난다 */
+/** 대열 전투에서 지쳤을 때 먹이를 받은 짐승: 먹이에 정신이 팔려 물러난다 */
 export function wildlifeFed(r: Foe) {
   wildlifeCalmCleanup(r, 360);
   pushUnitAway(r, 2);
@@ -406,7 +406,7 @@ function openTwistedTalkTarget(t: Fighter) {
   choose(`${r.mat ?? ''} 갑옷으로 덮인 ${r.name}(옛 이름: ${oldName})에게 무엇을 건넬까? 이름은 닿지 않는다.`, opts);
 }
 
-/** 뒤틀린 자에게 먹이를 건넨 결과. 지도와 대치 전투가 함께 쓴다. */
+/** 뒤틀린 자에게 먹이를 건넨 결과. 지도와 대열 전투가 함께 쓴다. */
 export function twistedFed(r: Foe) {
   if (isNamedTwisted(r)) r.needTier = Math.min(3, (r.needTier ?? 0) + 1);
   r.calmUntil = G.mins + 360;

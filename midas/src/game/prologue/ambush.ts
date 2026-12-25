@@ -24,7 +24,7 @@ import { besidePlayer } from './classmate';
 /** 혼자 버틸 수 있는 라운드. 이만큼 지나면 도적이 끝낸다 */
 export const AMBUSH_ROUNDS = 5;
 
-const SCRIPT: DuelScript = { noParley: true, noDeath: true, noTwist: true, noWriteBack: true, noFlee: true };
+const SCRIPT: DuelScript = { noParley: true, noWriteBack: true, noFlee: true };
 
 /** 지도에 세우는 도적. 말이 오가는 동안 서 있기만 하고, 끝나면 사라진다 */
 function placeBandit(): Foe {
