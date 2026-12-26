@@ -46,7 +46,7 @@ import { MIND_POTION, scholarTurn } from './scholar';
 import { cookieOptions } from './cookie';
 import { classmateTurn, planClassmate } from './classmate';
 import { receive } from '../player/pickup';
-import { CROP_GOAL, startCropGoal } from './cropGoal';
+import { startCropGoal } from './cropGoal';
 
 /** 숨어 지내는 중인가 (6장, 그리고 본편에서도 도망자로 계속 숨어 산다) */
 export const hiding = () => P.story === 'ch6' || P.story === 'main';
@@ -111,17 +111,12 @@ export function startHiding(afterOpening = false) {
     P.arm.stage ??= 1;
     P.arm.fed ??= 0;
   }
-  const name = P.arm?.name ?? '친구';
   if (!afterOpening) {
     say('나레이션', '새벽, 성 안 남동쪽 우리 집. 문이 열려 있다. 부엌의 솥도, 곳간의 자루도 비었다.');
     say('나레이션', '부모님은 그날 밤 뒤로 집을 비우고 성 안 서쪽 끝 작은 집으로 옮겨 갔다고 한다. 팔에 뒤틀린 것을 단 자식과 한 지붕 아래 있을 수 없다고.');
   }
-  say('나레이션', `구석에 누가 거두다 만 분지무 몇 뿌리가 굴러다닌다. 오른팔의 ${J(name, '이', '가')} 그쪽으로 머리를 튼다.`);
-  say('나레이션', '이제 나는 도망친 금광인이다. 해가 바뀌어 스무 살이 될 때까지 두 달 남짓, 주 경계를 넘을 수 없다. 그때까지 여기서 버틴다.');
-  say('나레이션', `${J(name, '은', '는')} 날마다 먹어야 한다. 굶기면 살을 파먹고, 싸움에서 말을 듣지 않는다. 내가 할 줄 아는 건 농사뿐이다.`);
-  say('나레이션', `돈이 모자라 사 먹을 수도 없다. 우선 집 앞 밭에 작물 ${CROP_GOAL}개를 길러 보자.`);
+  // 오프닝이 이미 다 말했으므로 여기서는 말없이 바로 움직이게 한다 (2026-12-26 사용자 결정). 할 일은 목표 장부가 알려 준다
   startCropGoal(); // 목표 장부에 '작물 4개 기르기'가 생긴다 (prologue/cropGoal.ts)
-  say('조작', '메뉴의 [먹을 것]에서 거둔 작물을 먹거나 오른팔에 먹인다. 집 앞 밭은 일궈 둔 열두 칸 말고는 버려져 있다. 돌·그루터기는 괭이로, 잡초는 낫으로 치우고 일군다. 물은 집 앞 우물에서 긷는다. 집 안에서 잠잔다.');
   rumor('학교 선생 집 벽이 무너졌대. 금 나온 그 애가 거기서 달아났다나. 팔에 뭘 달고 다닌대.');
   planClassmate(); // 처음 집 밖에 나서면 클라라의 반 친구가 찾아와 동료가 된다 (prologue/classmate.ts)
 }

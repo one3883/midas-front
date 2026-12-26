@@ -436,7 +436,7 @@ assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
     assert.ok(!/변환|기둥|\[임시\]/.test(beat.text), beat.text);
     if (beat.art) assert.ok(storyArtUrl(beat.art), `오프닝 그림 ${beat.art}`);
   }
-  assert.ok(frontText().startsWith('구석에 누가 거두다 만'), '오프닝 뒤 첫 말은 "우리 집"·부모 이야기를 건너뛴다');
+  assert.equal(dialogOpen(), false, '오프닝이 끝나면 말창 없이 바로 움직인다');
   // 마을에 도는 소문도 오프닝과 같은 이야기다 (선생님 집에서 달아났다. 헌터 셋과의 싸움은 이제 없다)
   const heard = JSON.stringify(G.rumorFeed);
   assert.ok(heard.includes('학교 선생 집 벽이 무너졌대'), '5장을 시작하면 선생 집 소문이 돈다');
