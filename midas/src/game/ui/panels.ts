@@ -41,6 +41,7 @@ import { drawSocial, hideSocialPortraits } from './socialPanel';
 import { drawGearStrip } from './gearPanel';
 import { logLines } from './log';
 import { joystickOn, toggleJoystick } from './joystick';
+import { MUSIC_CREDIT } from './music';
 import { observing, toggleObserve } from './observe';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { BTN_H, button } from './widgets';
@@ -193,6 +194,7 @@ function drawMenu() {
   nine('grimPanel', x, y, W, H);
   addHit('menu-in', x, y, W, H, () => {});
   text('메뉴', x + 10, y + 7, 11, GOLD);
+  text(MUSIC_CREDIT, x + W - 10 - textWidth(MUSIC_CREDIT, 7), y + 10, 7, DIM);
 
   // 왼쪽: 주인공 초상화 카드 + 핵심 상태
   const cardX = x + 8;

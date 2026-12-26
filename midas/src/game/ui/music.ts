@@ -1,5 +1,6 @@
-// 마을 곡: 遥かなる伝説 (キュス). 2026-12-18 사용자가 고른 곡으로 바꿨다. 곡 앞뒤에 무음이 없어 처음부터 반복한다
-import townUrl from '../../../art/audio/haruka-naru-densetsu.mp3';
+// 마을 곡: Whiteveil Streets (PeriTune). 2026-12-27 사용자가 고른 곡으로 바꿨다. 끝과 처음이 이어지는 반복용 판이라 처음부터 반복한다.
+// CC BY 4.0이라 출처를 꼭 보여야 한다: https://peritune.com/blog/2025/11/12/whiteveil_streets/
+import townUrl from '../../../art/audio/whiteveil-streets-loop.mp3';
 import threatUrl from '../../../art/audio/main-theme-loop.mp3';
 import battleUrl from '../../../art/audio/main-theme-battle-loop.mp3';
 
@@ -9,6 +10,8 @@ const TRACKS = {
   battle: { url: battleUrl, loopStart: 3.66 },
   threat: { url: threatUrl, loopStart: 6.10 },
 };
+/** 메뉴에 보이는 마을 곡 출처 (ui/panels.ts drawMenu). 곡을 바꾸면 함께 고친다 */
+export const MUSIC_CREDIT = '음악: Whiteveil Streets · PeriTune · CC BY 4.0';
 export type MusicTrack = keyof typeof TRACKS;
 const FADE_SECONDS = 0.25;
 
