@@ -42,6 +42,7 @@ import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, e
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
+import { drawnPos, fastForward, moveHint } from '../src/game/render/render';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
@@ -5315,6 +5316,31 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.ok(!limbShopOpen(), '나가면 진열대가 닫혀야 함');
   G.money = prevMoney;
   P.limbs = prevLimbs;
+}
+
+// 여러 턴이 한꺼번에 지나도 주민·짐승이 몇 칸을 휙 미끄러지지 않는다 (2026-12-26)
+{
+  const u = { x: 0, y: 0 };
+  drawnPos(u, 1000);
+  moveHint(u, 1000, 1250);
+  u.x = 1;
+  drawnPos(u, 1000);
+  assert.ok(Math.abs(drawnPos(u, 1125).x - 0.5) < 0.01, '평소 한 걸음은 알려 준 박자(0.25초) 그대로 그린다');
+  assert.equal(drawnPos(u, 1250).x, 1);
+  // 한 프레임에 네 칸 (칸이 하나씩 바뀌며 그때마다 그려져도)
+  for (let k = 0; k < 4; k++) { u.x++; drawnPos(u, 2000); }
+  const mid = drawnPos(u, 2100).x;
+  assert.ok(mid > 1 && mid <= 1 + 100 / 150 + 0.01, `0.1초에 한 칸보다 빨리 가지 않는다 (${mid})`);
+  assert.equal(drawnPos(u, 2600).x, 5, '밀린 칸은 곧 따라잡는다');
+  // 멀리 뛰면(오래 걸리는 일, 잠) 미끄러지지 않고 바로 그 자리다
+  u.x += 9;
+  assert.equal(drawnPos(u, 3000).x, 14);
+  // [기다리기]를 누르고 있는 동안은 빨리 감기
+  fastForward.on = true;
+  u.x++;
+  drawnPos(u, 4000);
+  assert.equal(drawnPos(u, 4070).x, 15);
+  fastForward.on = false;
 }
 
 // 팔다리를 잃은 불이익: 한 팔 손일 3배·두 팔 5배, 한 다리 걸음 2배·두 다리 3배. 오른팔 친구는 배부르면 팔로 친다

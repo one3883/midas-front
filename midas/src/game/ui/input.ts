@@ -26,6 +26,7 @@ import { heldRelic, fireHeldRelic } from '../player/relics';
 import { heldItemId, slotOfKey } from '../player/inventory';
 import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
+import { fastForward } from '../render/render';
 import { P, pMonster } from '../player/player';
 import { wireRoadsideHooks } from '../village/roadside';
 import { knightOf } from '../prologue/ch4';
@@ -80,6 +81,7 @@ const WAIT_HOLD_GAP = 70; // 꾹 누르는 동안 시간 진행 간격 (observe�
 let waitHold: { id: number; nextAt: number; fired: boolean } | null = null;
 
 function waitHoldTick() {
+  fastForward.on = !!waitHold?.fired;
   if (!waitHold) return;
   if (blocked() || CB || G.dead || G.paused || G.monthRun || P.gone) {
     waitHold = null;

@@ -100,9 +100,14 @@ export function act(n: number) {
   render();
 }
 
+/** 짧은 손일에 더 드는 n턴. 밭일처럼 남은 걸음을 몰아 걷지 않는다 (act로 돌리면 주민이 몇 칸씩 휙 지나간다) */
+const shortWork = (n: number) => {
+  for (let k = 0; k < n; k++) step();
+};
+
 /** 가축 일(젖 짜기·털 깎기·달걀 줍기·먹이 주기)을 했으면 못 쓰는 팔만큼 시간을 더 흘린다 (player/limbLoss.ts) */
 export function animalHandWork(done: boolean) {
-  if (done) act(armWorkExtra(P, '가축 일'));
+  if (done) shortWork(armWorkExtra(P, '가축 일'));
 }
 
 /** 호수에 헤엄쳐 들어갈 수 있는지 (뒤틀린 갑옷 몸은 가라앉고, 시체를 진 채로는 못 헤엄친다) */
@@ -722,7 +727,7 @@ export function talk() {
     else if (machine) openMachineMenu(P, machine);
     else if (animalNearP()) openAnimalMenu(animalNearP()!);
     else if ((cheb(P, { x: pillarH.door[0], y: pillarH.door[1] }) <= 1 || bidA[I(P.x, P.y)] === pillarH.id) && !pMonster()) inspectPillarMenu();
-    else if (!pMonster() && tryGatherOuter(() => act(armWorkExtra(P, '뒤지기')))) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
+    else if (!pMonster() && tryGatherOuter(() => shortWork(armWorkExtra(P, '뒤지기')))) return; // 바깥 지대에서 드문 재료를 뒤진다 (village/outerZones.ts)
     else log('말을 걸 사람이 곁에 없다.');
     return;
   }

@@ -94,7 +94,14 @@ function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number,
 // dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.17초마다, NPC는 0.25초마다 한 칸).
 type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
 const motion = new WeakMap<object, Motion>();
-const SNAP = 12; // 이보다 멀리 뛰면(잠, 불러오기) 미끄러지지 않고 바로 옮긴다
+const SNAP = 6; // 이보다 멀리 뛰면(잠, 문 워프, 오래 걸리는 일) 미끄러지지 않고 바로 옮긴다
+/**
+ * 주민·짐승이 한 칸을 미끄러지는 가장 짧은 시간(ms). 한 번에 여러 턴이 지나 몇 칸이 밀렸어도 이보다 빨리 그리지 않는다.
+ * 평소 걸음(주민 250, 동료 170)은 걸리지 않는다. [기다리기]를 누르고 있는 동안(빨리 감기)만 더 빠르다
+ */
+const SLIDE_MS = 150;
+const SLIDE_MS_FAST = 70; // 누르고 있을 때 한 턴이 도는 간격과 같다 (ui/input.ts WAIT_HOLD_GAP)
+export const fastForward = { on: false };
 const hints = new WeakMap<object, { start: number; end: number }>();
 /**
  * 방금 한 걸음이 start에 출발해 end에 도착하도록 미끄러지게 한다 (performance.now 기준 ms).
@@ -117,16 +124,20 @@ function track(u: { x: number; y: number }, now: number): Motion {
   let m = motion.get(u);
   if (!m) motion.set(u, (m = { x: u.x, y: u.y, px: u.x, py: u.y, at: 0, dur: 1, row: 0, fx: 0, fy: 0 }));
   if (u.x !== m.x || u.y !== m.y) {
-    const far = Math.max(Math.abs(u.x - m.x), Math.abs(u.y - m.y)) > SNAP;
     const hint = hints.get(u);
     hints.delete(u);
     // 출발 시각: 알려 준 시각(지금보다 앞설 수 있다), 없으면 지금
     const at = hint ? Math.min(now, hint.start) : now;
     // 출발한 자리 = 그 시각에 그려져 있던 자리 (미끄러지는 도중이었으면 거기서 이어 간다)
-    const from = far ? { x: u.x, y: u.y } : drawnOf(m, at);
+    // 밀린 거리는 그려진 자리에서 잰다. 여러 턴이 한꺼번에 지나면 칸은 하나씩 바뀌어도 그림은 멀리 뒤처져 있다
+    const seen = drawnOf(m, at);
+    const gap = Math.hypot(u.x - seen.x, u.y - seen.y);
+    const from = gap > SNAP ? { x: u.x, y: u.y } : seen;
     m.fx = Math.sign(u.x - m.x);
     m.fy = Math.sign(u.y - m.y);
     m.dur = hint ? Math.max(16, hint.end - at) : Math.max(90, Math.min(250, now - m.at)); // 없으면 지난 걸음과의 간격 = 걷는 박자
+    // 주인공은 제 걸음 박자가 따로 있고(망토·제작자 모드), 전투는 전투의 박자를 따른다
+    if (u !== P && !CB) m.dur = fastForward.on ? Math.max(16, gap * SLIDE_MS_FAST) : Math.max(m.dur, gap * SLIDE_MS);
     m.px = from.x;
     m.py = from.y;
     m.x = u.x;
