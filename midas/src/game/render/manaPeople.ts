@@ -251,6 +251,8 @@ export interface Pose {
   dir: number;
   /** 한 번짜리 동작이 얼마나 나아갔나 (0~1). 없으면 되풀이한다 */
   phase?: number;
+  /** 자는 침대에 제 이불 그림이 있다 (새 그림 방, mana.ts manaBedShift). 없으면 이불을 따로 덮는다 */
+  quilted?: boolean;
 }
 /** 지금 보일 장면. seed = 사람마다 박자를 어긋나게 */
 export function shotOf({ act, dir, phase }: Pose, now: number, seed = 0): Shot & { flip: boolean } {
@@ -320,7 +322,7 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
     (stage.image(im, left + (shot.flip ? 64 - BOX.x - BOX.w : BOX.x) * p, top + (BOX.y + (sunk ? SINK : 0)) * p, w * p, h * p, sx, sy, w, h) as Placed).setFlipX(shot.flip);
     if (!shot.back) fx();
   }
-  if (pose.act === 'sleep') stage.image(quiltPic(), left + 19 * p, top + 30 * p, 26 * p, 17 * p);
+  if (pose.act === 'sleep' && !pose.quilted) stage.image(quiltPic(), left + 19 * p, top + 30 * p, 26 * p, 17 * p);
 }
 /** 땅에 누운 그림 한 장 (시체·업은 사람). 64×64 */
 export function lyingPic(doll: Doll): HTMLCanvasElement {

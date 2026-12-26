@@ -15551,7 +15551,8 @@ console.log('TEST SUITE PASSED:', {
 }
 // Mana Seed 그림 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 그림을 못 받으면 옛 그림으로 남는다
 {
-  const { findFillers, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows } = await import('../src/game/render/mana');
+  const { findFillers, inManaArea, loadMana, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
+  const { MANA_ROOMS } = await import('../src/game/render/manaRooms');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
   const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
@@ -15596,6 +15597,42 @@ console.log('TEST SUITE PASSED:', {
       if (t === wall || t === stall) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
     }
   }
+  // 살림집 방: 가구가 원래 막힌 칸에만 서고, 막힌 칸은 빠짐없이 덮이며, 침대는 자는 칸에 온다
+  {
+    const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
+    const rooms = manaRooms();
+    assert.equal(rooms.length, 16);
+    assert.deepEqual(rooms.map((r) => r.name).sort(), Object.keys(MANA_ROOMS).sort(), '방마다 지도의 워프 방과 집 재료가 있다');
+    for (const { name, x: rx, y: ry, w, h, exit, pack, plan } of rooms) {
+      const cell = (x: number, y: number) => cells[at(rx + x, ry + y)], solid = (x: number, y: number) => cell(x, y) === wall || cell(x, y) === stall;
+      const good = (x: number, y: number) => goods[at(rx + x, ry + y)];
+      const size = (n: string) => { const c = ATLAS[`in|${n}`]; assert.ok(c, `${name} ${n} 조각이 있다`); return c; };
+      for (const part of ['floor', 'wall', 'corner', 'window']) size(`${part}|${pack}`);
+      assert.ok(!solid(exit[0], exit[1]), `${name} 나가는 칸이 뚫려 있다`);
+      const covered = new Set<string>();
+      for (const f of plan.items) {
+        const [, , fw] = size(f.n);
+        if (f.z !== undefined && !f.flat) { assert.ok(plan.items.some((t) => t.z === undefined && !t.flat && t.y === f.z && f.x >= t.x - 0.01 && f.x < t.x + size(t.n)[2]), `${name} ${f.n}이 탁자 위에 있다`); continue; }
+        assert.ok(f.x >= 1 && f.x + fw <= w - 1 + (f.flat ? 1 : 0) && f.y < exit[1], `${name} ${f.n}이 방 안에 있다`);
+        if (f.flat) { for (let k = 0; k < fw; k++) for (let d = 0; d < size(f.n)[3]; d++) covered.add(`${f.x + k},${f.y - d}`); continue; }
+        // 식탁은 두 줄에 체커 모양으로 막혀 있어 한 칸 걸러 하나만 막힌다
+        for (let k = 0; k < fw; k++) {
+          for (let d = 0; d < (f.deep ?? 1); d++) covered.add(`${f.x + k},${f.y - d}`);
+          if (!f.deep) assert.ok(solid(f.x + k, f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
+        }
+        // 뒷줄에 자루나 궤짝이 있으면 낮은 것만 놓는다
+        const tall = size(f.n)[3] > 2;
+        for (let k = 0; k < fw; k++) assert.ok(!tall || ![chest, sack].includes(good(f.x + k, f.y - 1)), `${name} ${f.n}이 뒤의 자루·궤짝을 가리지 않는다`);
+      }
+      for (let y = 2; y < exit[1]; y++) for (let x = 1; x < w - 1; x++) if (solid(x, y)) assert.ok(covered.has(`${x},${y}`) || [chest, sack].includes(good(x, y)), `${name} 막힌 칸 ${x},${y}에 새 그림이 있다`);
+      const head = plan.items.find((f) => f.n.startsWith('head'))!;
+      assert.ok(head && head.flat && head.x === 1 && size(head.n)[2] >= 2 && !solid(1, 2) && !solid(2, 2), `${name} 침대가 자는 두 칸에 온다`);
+      for (const [n, x, y] of plan.wall ?? []) assert.ok(x >= 1 && x + size(n)[2] <= w - 1 && y + 1 - size(n)[3] >= -1 && y < 2, `${name} ${n}이 벽 안에 걸린다`);
+      const hearth = plan.hearth;
+      for (const [x, ww] of [...plan.windows.map((x) => [x, 2]), ...(plan.slits ?? []).map((x) => [x, 1])]) assert.ok(x >= 1 && x + ww <= w - 1 && (hearth === undefined || x + ww <= hearth || x >= hearth + 3), `${name} 창 ${x}이 벽 안에 있고 벽난로와 겹치지 않는다`);
+      assert.ok(h > exit[1], `${name} 방 크기가 맞다`);
+    }
+  }
   for (let k = 0; k < FOUNTAIN_FRAMES; k++) assert.ok(CUTS[`fountain${k}`], '분수 물줄기 장이 다 있다');
   const spots = Object.values(ATLAS), used = new Set<string>();
   assert.equal(spots.length, Object.keys(CUTS).length);
@@ -15611,7 +15648,7 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(flowers.filter(seen).every((f) => CUTS[`flower|${f.flower}`]), '구역의 꽃 그림이 있다');
   await loadMana();
   const hut = MANA_HOUSES[0];
-  assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !inHeroRoom(32, 371) && !manaShadows().length, '그림을 못 받으면 옛 그림으로 남는다');
+  assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !manaRoomAt(32, 371) && !manaShadows().length, '그림을 못 받으면 옛 그림으로 남는다');
 }
 // Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인 등은 NPC 팩
 {

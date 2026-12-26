@@ -42,7 +42,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
-import { drawMana, inHeroRoom, inManaArea, manaBarn, manaCrop, manaDebris, manaFarmCrop, manaFlower, manaGrass, manaHerb, manaOn, manaRock, manaShadows, manaSoil, manaTree, manaWell } from './mana';
+import { drawMana, inManaArea, manaBarn, manaBedShift, manaCrop, MANA_DARK, manaDebris, manaFarmCrop, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
 import { type Pose, workPose } from './manaPeople';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
@@ -203,7 +203,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (u.carry) return { act: moving ? 'carry' : 'hold', dir };
   if (moving || u === P) return;
   const i = I(u.x, u.y);
-  if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0 } : { act: 'floor', dir };
+  if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
   if ('plan' in u && isSeated(u as Npc)) return { act: 'chair', dir };
   if ((u.key === 'f1' || u.key === 'f2') && tile[i] !== FIELD) return;
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
@@ -302,11 +302,12 @@ export function render() {
     : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : cabinAt(P.x, P.y);
   const inside = insideWarp && !warpRoom ? -1 : pb;
   light.room = warpRoom;
+  const view = warpRoom && manaRoomView(warpRoom); // 새 그림 방은 벽이 두 줄 더 높다
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
-  const fx = warpRoom ? warpRoom.x + follow(cols, warpRoom.w, focus.x - warpRoom.x) : follow(cols, W, focus.x);
-  const fy = warpRoom ? warpRoom.y + follow(rows, warpRoom.h, focus.y - warpRoom.y) : follow(rows, OUTDOOR_H, focus.y);
+  const fx = view ? view.x + follow(cols, view.w, focus.x - view.x) : follow(cols, W, focus.x);
+  const fy = view ? view.y + follow(rows, view.h, focus.y - view.y) : follow(rows, OUTDOOR_H, focus.y);
   const camPxX = Math.round(fx * S);
   const camPxY = Math.round(fy * S);
   cam.camX = Math.floor(camPxX / S);
@@ -613,13 +614,14 @@ export function render() {
     }
   }
   // 워프 실내 방 바깥 여백은 검게 가려 옆 방이 보이지 않게 한다
-  if (warpRoom) {
+  if (view) {
+    const dark = view === warpRoom ? 0x000000 : MANA_DARK;
     stage.setDepth(0.95);
     for (let sy = -1; sy <= rows + 1; sy++) {
       for (let sx = -1; sx <= cols; sx++) {
         const x = camX + sx, y = camY + sy;
-        if (x < warpRoom.x || x >= warpRoom.x + warpRoom.w || y < warpRoom.y || y >= warpRoom.y + warpRoom.h) {
-          stage.shade(0x000000, 1, sx * S, sy * S, S);
+        if (x < view.x || x >= view.x + view.w || y < view.y || y >= view.y + view.h) {
+          stage.shade(dark, 1, sx * S, sy * S, S);
         }
       }
     }
@@ -690,7 +692,10 @@ export function render() {
       }
     }
     const fu = furn[i];
-    if (!fu || inside < 0 || bidA[i] !== inside || inHeroRoom(x, py)) return; // 시험판 방은 drawMana가 가구까지 그린다
+    if (!fu || inside < 0 || bidA[i] !== inside) return;
+    const seedRoom = manaRoomAt(x, py), seedFurn = seedRoom ? manaFurniture(fu) : null; // 새 그림 방의 곳간 자루와 금고 (다른 가구는 drawMana가 그린다)
+    // 두 칸짜리 궤짝은 벽에 붙은 칸이면 반 칸 안으로 들인다
+    if (seedRoom && seedFurn) { standSeed(seedFurn, x + (seedFurn.width <= 16 ? 0 : x === seedRoom.x + 1 ? 0.5 : x === seedRoom.x + seedRoom.w - 2 ? -0.5 : 0), py, 0.1 + py * 0.001, overheadTintOf(i)); return; }
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다
     const isBed = fu === F_BED || fu === F_BIGBED;
     if (isBed && x > 0 && furn[i - 1] === fu) return;
@@ -849,7 +854,8 @@ export function render() {
       // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
       if (blow?.hurt) stage.tint = 0xff7a6a;
-      drawUnit(a, X + shove + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
+      const pillow = act?.act === 'sleep' ? (manaBedShift(u.x, u.y) ?? 0) * S : 0;
+      drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
       if (bubble?.kind === 'npc' && act?.act !== 'lie' && act?.act !== 'sleep' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
     }
     const hitSheet = blow?.fx && (blow.fx.heavy ? SHEET.brawlHeavy : SHEET.brawlHit);

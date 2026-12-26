@@ -1,6 +1,8 @@
 // Mana Seed 시험판의 땅·집·소품 조각표 (건물은 manaTown.ts). 순수 자료와 계산만 둔다: 묶는 스크립트(scripts/pack-mana.mjs)와 게임(render/mana.ts)이 함께 읽는다.
 // 자리는 모두 원본 시트의 칸(16점) 단위다. 원본은 유료라 깃에 없고, 묶은 그림도 midas/mana-seed/place/에만 둔다.
 
+import { ROOM_CUTS } from './manaRooms.ts';
+
 export type Season4 = '봄' | '여름' | '가을' | '겨울';
 export const SEASONS4: readonly Season4[] = ['봄', '여름', '가을', '겨울'];
 /** 원본 시트(packs/ 아래, .png 뺀 이름)에서 오려 낼 자리. dye = 꽃잎 색 바꾸기 */
@@ -15,9 +17,6 @@ const WANG: Record<Season4, string> = { 봄: `${FOREST.봄} forest wang tiles`, 
 const EXTRAS = 'Farming Crops #1 3.1/farming crops extras 16x16';
 const VILLAGE = 'Village Accessories 2.3/village accessories';
 const KEEP = 'Fortified Keep 1.3/fortified keep, exterior v01';
-const ROOM = 'Thatch Roof Home 4.1/home interiors, thatch roof v1';
-const HOME = 'Thatch Roof Home 4.1/home extras, thatch roof';
-const COZY = 'Cozy Furnishings 2.3/cozy furnishings';
 
 /** 지도의 나무 → 심는 나무 팩. 숲 나무(5×7칸)보다 작아 밭을 덜 가린다 */
 export const TREES = { birch: 'birch', oak: 'chestnut', homeTree: 'maple' } as const;
@@ -36,9 +35,6 @@ const cuts: Record<string, Cut> = {
   soilDry: { file: EXTRAS, at: [4, 0, 1, 1] }, soilWet: { file: EXTRAS, at: [4, 1, 1, 1] },
   well: { file: `${VILLAGE} 48x80`, at: [6, 0, 3, 5] },
   barrel: { file: `${VILLAGE} 16x32`, at: [4, 2, 1, 2] }, wood: { file: `${VILLAGE} 16x32`, at: [13, 2, 1, 2] }, plant: { file: `${VILLAGE} 16x32`, at: [2, 2, 1, 2] }, crate: { file: `${VILLAGE} 16x32`, at: [8, 2, 1, 2] },
-  floor: { file: ROOM, at: [0, 9, 5, 4] }, wall: { file: ROOM, at: [17, 14, 4, 2] }, window: { file: ROOM, at: [24, 1, 2, 2] }, windowLit: { file: ROOM, at: [26, 1, 2, 2] }, dark: { file: ROOM, at: [7, 2, 1, 1] },
-  bed: { file: HOME, at: [8, 0, 2, 4] }, garlic: { file: HOME, at: [4, 1, 1, 1] }, herbs: { file: HOME, at: [3, 1, 1, 1] },
-  dresser: { file: `${COZY} 32x32`, at: [2, 4, 2, 2] }, stool: { file: `${COZY} 16x32`, at: [0, 4, 1, 2] }, basket: { file: `${COZY} 16x32`, at: [7, 0, 1, 2] }, counter: { file: `${COZY} 48x32`, at: [15, 0, 3, 2] },
 };
 for (const s of SEASONS4) {
   const f = FOREST[s];
@@ -75,6 +71,7 @@ for (const [id, art] of Object.entries(CROP_ART)) {
   const [pack, name] = art.split(':');
   cuts[`crop|${id}`] = { file: `Farming Crops ${pack}/sheets by crop/farming crops (${name}) 16x32`, at: [3, 0, CROP_STAGES, 2] };
 }
+Object.assign(cuts, ROOM_CUTS);
 export const CUTS: Readonly<Record<string, Cut>> = cuts;
 
 /** 묶은 한 장(place.png) 안의 자리. 높은 것부터 왼쪽에서 오른쪽으로 채운다 */
