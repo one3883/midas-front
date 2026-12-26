@@ -1394,6 +1394,9 @@ function stepNpcTurn(n: Npc, h: number) {
     retarget(n, false);
   }
   n.label = activePlanLabel(n, p);
+  // 앉으러 가던 의자에 주인공이 먼저 앉았으면 다른 자리를 찾는다
+  const goal = n.path.at(-1);
+  if (goal !== undefined && isInnGuest(n) && playerAt(goal % W, (goal / W) | 0)) retarget(n, false);
   if (n.path.length) {
     stepTo(n, n.path.shift()!);
     if (!n.path.length) {

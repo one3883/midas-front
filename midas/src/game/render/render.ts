@@ -52,7 +52,7 @@ import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, li
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
-import { isSeated } from '../units/seats';
+import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
@@ -203,6 +203,8 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
     }
   } else if ('body' in u && isDowned((u as Npc).body)) return { act: 'lie', dir: 0 };
   if (CB) return;
+  const seat = u === P && !moving && !blow ? playerSeat() : undefined;
+  if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7);
   if (blow) return { act: blow.hurt || blow.push < -0.13 ? 'hurt' : blow.push > 0 ? 'punch' : 'guard', dir };
   const did = moving || u === P ? undefined : deedOf(u); // 방금 한 밭일 (village/fieldDeeds.ts)
   const deed = deedPose(did, did?.face ? dirOf(...did.face, dir) : dir, now);
@@ -903,7 +905,7 @@ export function render() {
       const r = Math.min(pose.row, 3);
       stage.image(SHEET.buildersHammer, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
     } else {
-      const sit = !CB && !blow && !pose.moving && u !== P && isSeated(u as Npc) ? SIT_CUT : 0; // 여관 의자에 앉은 손님 (units/seats.ts)
+      const sit = !CB && !blow && !pose.moving && (u === P ? !!playerSeat() : isSeated(u as Npc)) ? SIT_CUT : 0; // 여관 의자에 앉은 손님 (units/seats.ts)
       // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
       if (blow?.hurt) stage.tint = 0xff7a6a;

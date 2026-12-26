@@ -15,6 +15,7 @@ import { I, W, bidA, pass, tile } from '../map/map';
 import { bfs, canStep, cheb } from '../map/path';
 import { isDowned } from './body';
 import { npcAt, playerAt } from './occupancy';
+import { hasOrders } from '../village/dishes';
 
 /** 말풍선이 없을 때 이야기하는 동안 서 있는 기본 시간 (분) */
 export const CHAT_MINS = 10;
@@ -139,8 +140,9 @@ export const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 
 export function markOverdue(n: Npc, planKey: string | null | undefined) {
   const resting = FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
   const planRest = FREE_SOCIAL_KEYS.has(planKey ?? '') || planKey === 'tavern';
+  // 여관 주문이 밀린 조리사와 주인도 받지 않는다. 손님이 기다린다 (village/dishes.ts)
   // 저녁상을 차리고 먹는 동안에도 새 이야기를 받지 않는다. 요리한 사람이 붙들리면 온 식구가 기다린다 (village/supperService.ts)
-  if ((resting && !planRest) || planKey === 'supper') n.overdue = true;
+  if ((resting && !planRest) || planKey === 'supper' || hasOrders(n)) n.overdue = true;
   else delete n.overdue;
 }
 

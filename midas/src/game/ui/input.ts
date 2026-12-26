@@ -36,6 +36,7 @@ import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../v
 import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { npcAt } from '../units/occupancy';
+import { dineLabel, openInnMenu } from '../village/playerDining';
 import { dialogKey, dialogOpen, say } from './choice';
 import { signAt, signFront, signNear } from '../rules/wayfinding';
 import { playerLockedDoor } from '../village/shopClosure';
@@ -302,6 +303,7 @@ export function farmButton() {
     putDownCarried(); // 업은 사람 내려놓기 · 의원 1층이면 눕히기 (village/downedHelp.ts)
     return;
   }
+  if (dineLabel() !== null) return openInnMenu(); // 여관 의자에 앉아 있다 (village/playerDining.ts)
   if (tile[I(P.x, P.y)] === LAKE) {
     log('헤엄치는 중에는 손일을 할 수 없다. 물가로 나가야 한다.');
     return;

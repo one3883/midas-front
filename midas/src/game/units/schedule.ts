@@ -24,6 +24,7 @@ import { isInjured, lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
+import { travelerPlanFor } from '../village/dishes';
 import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
 
@@ -310,6 +311,8 @@ export function plan(n: Npc, h: number): Plan {
   if (n.nomad) {
     return { key: 'nomad', label: '집 지을 돈이 없어 마을을 배회한다', zone: h % 2 < 1 ? 'market' : 'townPatrol', wander: 1 };
   }
+  const mealPlan = travelerPlanFor(n, h); // 외지인은 저녁을 여관에서 먹는다 (village/dishes.ts)
+  if (mealPlan) return mealPlan;
   // 정거장 숙소에 방을 잡은 사람: 밤에는 객실에서 잔다. 떠날 때가 된 외지인은 직업표대로 길을 나선다 (village/lodging.ts)
   // 경비병은 교대(낮·밤)에 따라 자는 때가 달라 직업표가 잠잘 때만 숙소로 간다
   const lodgeNight = !!n.lodger && (n.job === '경비병' ? baseplan(n, h).key === 'sleep' : h >= 21 || h < 6);

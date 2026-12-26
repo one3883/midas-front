@@ -9650,6 +9650,141 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   G.dishes = [];
 }
 
+// 외지인의 저녁 (dishes.ts travelerPlanFor): 여관에 와서 시키고, 받을 때 바깥 돈으로 치르며, 하루 한 번이다
+{
+  const { travelerPlanFor, travelerSlot } = await import('../src/game/village/dishes');
+  const { stepTavernVisit } = await import('../src/game/village/tradeEconomy');
+  const { caravan } = await import('../src/game/village/visitors');
+  initVillage();
+  P.story = 'free';
+  P.gone = true;
+  const day = Math.floor(G.mins / 1440) * 1440;
+  G.mins = day + 12 * 60;
+  caravan();
+  const cook = G.npcs.find((n) => n.job === '조리사')!, owner = G.npcs.find((n) => n.job === '여관 주인')!;
+  const trader = G.npcs.find((n) => n.job === '무역주 상인')!, guard = G.npcs.find((n) => n.job === '상단 호위')!;
+  assert.equal(travelerPlanFor(trader, 18.5), null, '상인은 19시까지 좌판을 본다');
+  assert.equal(travelerPlanFor(trader, 19)?.zone, 'inn');
+  assert.equal(travelerPlanFor(guard, 17.5), null);
+  assert.equal(travelerPlanFor(guard, 18.8)?.key, 'tavern');
+  assert.equal(plan(guard, 18.8).key, 'tavern', '일과에도 들어간다');
+  assert.equal(travelerPlanFor(guard, 21), null, '늦으면 새로 나서지 않는다');
+  assert.equal(travelerPlanFor(owner, 19), null, '마을 사람 일과가 아니다');
+  G.mins = day + 19 * 60;
+  G.dishes = [];
+  innH.goods = { stew: 1 };
+  innH.money = 0;
+  [cook.x, cook.y] = innH.floors[0];
+  assert.ok(canOrder('stew') && !canOrder('stew', true), '아직 안 먹은 외지인 몫은 주민에게 팔지 않는다');
+  innH.goods = { stew: 4 };
+  assert.ok(canOrder('stew', true), '외지인 셋 몫을 넘으면 주민도 시킨다');
+  innH.goods = { stew: 1 };
+  markOverdue(cook, 'inn2');
+  assert.equal(cook.overdue, undefined);
+  cook.carry = null;
+  cook.path = [];
+  [trader.x, trader.y] = innSeats()[0].pos;
+  trader.path = [];
+  stepTavernVisit(trader, dayOf());
+  assert.ok(G.dishes.length === 1 && innH.money === 0, '시키기만 해서는 값을 치르지 않는다');
+  markOverdue(cook, 'inn2');
+  assert.equal(cook.overdue, true, '주문이 밀린 조리사는 새 이야기를 받지 않는다');
+  const exported = G.econStats.exported, ownerMoney = owner.home.money;
+  serveUntilDone(cook);
+  assert.ok(G.dishes[0].stage === 'table' && G.dishes[0].cell, '외지인 앞에도 음식이 놓인다');
+  assert.equal(G.econStats.exported - exported, GOODS.stew.price, '바깥 돈이 들어온다');
+  assert.equal(innH.money + (owner.home === innH ? 0 : owner.home.money - ownerMoney), GOODS.stew.price, '여관과 주인이 나눠 갖는다');
+  assert.ok(travelerPlanFor(trader, 21.2), '먹는 동안은 머문다');
+  G.mins += 60;
+  stepDishes();
+  assert.equal(travelerPlanFor(trader, 20), null, '먹고 나면 돌아간다');
+  // 낼 음식이 없으면 기다리지 않고 돌아간다
+  [guard.x, guard.y] = innSeats()[1].pos;
+  innH.goods = {};
+  stepTavernVisit(guard, dayOf());
+  assert.ok(!G.dishes.length && guard.tavernSlot === travelerSlot() && !travelerPlanFor(guard, 19.5));
+  P.gone = false;
+}
+
+// 주인공이 여관에서 앉아 먹기 (village/playerDining.ts)
+{
+  const { dineLabel, orderForPlayer, playerDish } = await import('../src/game/village/playerDining');
+  const { innSeatChoices, playerSeat } = await import('../src/game/units/seats');
+  initVillage();
+  P.story = 'free';
+  P.wantedLevel = 0;
+  G.dead = false;
+  const cook = G.npcs.find((n) => n.job === '조리사')!;
+  for (const n of G.npcs) if (n !== cook) [n.x, n.y] = n.home.floors[0] ?? [n.x, n.y];
+  const seat = innSeats()[0];
+  const start = () => {
+    G.mins = Math.floor(G.mins / 1440) * 1440 + 18 * 60;
+    G.dishes = [];
+    innH.goods = { stew: 2 };
+    innH.money = 0;
+    G.money = 20;
+    P.full = 20;
+    [cook.x, cook.y] = innH.floors[0];
+    cook.path = [];
+    cook.carry = null;
+    [P.x, P.y] = seat.pos;
+  };
+  start();
+  assert.ok(playerSeat() && dineLabel() === '식사 시키기');
+  assert.ok(!innSeatChoices(G.npcs.find((n) => n.job === '농부')!, G.npcs).some(([x, y]) => x === P.x && y === P.y), '주민은 주인공이 앉은 의자를 고르지 않는다');
+  assert.ok(orderForPlayer('stew') && dineLabel() === '');
+  assert.ok(G.money === 20 && P.full === 20, '받기 전에는 돈도 배부름도 그대로다');
+  serveUntilDone(cook);
+  assert.ok(G.money === 20 - GOODS.stew.price && innH.money === GOODS.stew.price && innH.goods!.stew === 1);
+  assert.deepEqual(playerDish()?.cell, [seat.pos[0] + seat.face[0], seat.pos[1]], '앞 탁자에 놓인다');
+  const saved = JSON.stringify(G.dishes);
+  saveGame();
+  loadGame();
+  assert.equal(JSON.stringify(G.dishes), saved, '먹던 상이 저장된다');
+  const eatOn = (turns: number) => { for (let k = 0; k < turns; k++) { G.mins += 2; stepDishes(); } };
+  eatOn(5);
+  assert.ok(P.full > 20 && P.full < 60, '조금씩 찬다');
+  eatOn(10);
+  assert.ok(Math.abs(P.full - (20 + GOODS.stew.foodMeals * 10)) < 1e-6, '다 먹으면 가방에서 먹은 만큼 찬다: ' + P.full);
+  assert.ok(!playerDish() && dineLabel() === '식사 시키기');
+  // 먹다 일어나면 거기까지만 찬다
+  {
+    const c = G.npcs.find((n) => n.job === '조리사')!;
+    P.full = 20;
+    assert.ok(orderForPlayer('stew'));
+    serveUntilDone(c);
+    eatOn(3);
+    const half = P.full;
+    [P.x, P.y] = P.home.floors[0];
+    assert.equal(dineLabel(), null);
+    eatOn(20);
+    assert.ok(P.full === half && !playerDish(), '일어나면 더 차지 않고 상은 치워진다');
+    // 기다리다 일어나면 주문이 사라지고 돈은 그대로다
+    innH.goods = { stew: 1 };
+    [P.x, P.y] = seat.pos;
+    const money = G.money;
+    assert.ok(orderForPlayer('stew'));
+    [P.x, P.y] = P.home.floors[0];
+    stepDishes();
+    assert.ok(!playerDish() && G.money === money && innH.goods!.stew === 1);
+    // 배가 부르거나 돈이 없으면 시킬 수 없다. 지명수배면 아무도 나르지 않는다
+    [P.x, P.y] = seat.pos;
+    P.full = 100;
+    assert.ok(!orderForPlayer('stew'));
+    P.full = 20;
+    G.money = 0;
+    assert.ok(!orderForPlayer('stew'));
+    G.money = 20;
+    P.wantedLevel = 2;
+    orderForPlayer('stew');
+    [c.x, c.y] = innH.floors[0];
+    assert.equal(stepServe(c, { key: 'inn2', label: '', zone: 'inn' }, () => {}), false);
+    P.wantedLevel = 0;
+    G.dishes = [];
+  }
+  [P.x, P.y] = P.home.floors[0];
+}
+
 // ── 알아차림 층 1단계 (units/perception.ts): 주민은 위험을, 위험은 사람을 알아채고 잠깐 기억한다. 행동은 아직 안 바꾼다 ──
 {
   G.mins = Math.floor(G.mins / 1440) * 1440 + 12 * 60; // 한낮 (밤에는 시야가 반으로 준다)

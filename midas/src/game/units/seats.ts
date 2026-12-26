@@ -3,8 +3,10 @@
 // units/schedule.ts resolve가 손님(key tavern·eve)의 목적지를 여기서 고르고, units/npcAI.ts가 앉아 있는 동안 탁자 쪽을 보게 한다.
 // 원본 그림에 앉는 동작이 없어, render/render.ts가 isSeated인 사람의 다리를 잘라 의자 위에 윗몸만 얹는다(render/sprites.ts SIT_CUT).
 
+import { G } from '../core/state';
 import type { Npc, Pos } from '../core/types';
 import { INN_CHAIRS, innH } from '../map/map';
+import { P, pMonster } from '../player/player';
 import { atSupperChair } from '../village/supper';
 
 /** 여관 의자 하나: 앉는 칸, 바라볼 쪽(탁자 쪽), 탁자 건너편 의자 칸 */
@@ -32,6 +34,10 @@ export function seatAt(x: number, y: number): Seat | undefined {
 /** 의자에 앉아 있는가: 여관 손님이나 집에서 저녁을 먹는 식구가 의자 칸에 닿아 멈췄다. 그림(render/render.ts)이 매 프레임 묻으므로 읽기만 한다 */
 export const isSeated = (n: Npc) => (isInnGuest(n) && !n.path?.length && !!seatAt(n.x, n.y)) || atSupperChair(n);
 
+/** 주인공이 앉은 여관 의자. 의자 칸에 서면 앉은 것이다 (뒤틀린 몸이거나 누군가를 업고 있으면 앉지 못한다) */
+export const playerSeat = (): Seat | undefined =>
+  !P || P.gone || G.dead || pMonster() || P.carryCorpse !== undefined || P.carryDowned !== undefined ? undefined : seatAt(P.x, P.y);
+
 const same = (a: Pos | null | undefined, x: number, y: number) => !!a && a[0] === x && a[1] === y;
 
 /**
@@ -44,7 +50,8 @@ export function innSeatChoices(n: Npc, others: readonly Npc[]): Pos[] {
   const here = seats.find((s) => same(s.pos, n.x, n.y));
   if (here) return [here.pos];
   const holder = (x: number, y: number) => others.find((o) => o !== n && (same(o.anchor, x, y) || (o.x === x && o.y === y)));
-  const free = seats.filter((s) => !holder(s.pos[0], s.pos[1]));
+  const mine = playerSeat()?.pos; // 주인공이 앉은 자리는 비켜 고른다
+  const free = seats.filter((s) => !holder(s.pos[0], s.pos[1]) && !same(mine, s.pos[0], s.pos[1]));
   if (!free.length) return [];
   const facing = free.filter((s) => holder(s.across[0], s.across[1]));
   const friendly = facing.filter((s) => {

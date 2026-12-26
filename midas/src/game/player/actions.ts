@@ -36,6 +36,7 @@ import { family, who } from '../units/people';
 import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
 import { addBond } from '../units/relations';
 import { npcAt } from '../units/occupancy';
+import { isSeated, playerSeat } from '../units/seats';
 import { skipJail } from '../village/federation';
 import { recordHouseholdHelp, recordPlayerBond, refuseByPlayer, rememberPleaTurnedAway } from '../village/lifeStories';
 import { PLAYER_ID } from '../units/thoughts';
@@ -220,6 +221,7 @@ export function move(dx: number, dy: number) {
     nextStepAt = now + PLAYER_STEP_MS;
     // 걷는 사람은 지나가길 기다린다. 단 내가 선 칸으로 오려는 사람(문간에서 마주친 사람)은 서로 기다리다 굳으므로 자리를 바꾼다
     const headOn = blocker.path[0] === here;
+    if (isSeated(blocker)) return; // 의자에 앉은 사람은 밀어내지 않는다
     if (push < SWAP_AFTER_PUSHES || (blocker.path.length && !headOn) || inLake(P.x, P.y)) return;
     if (headOn) blocker.path.shift();
     blocker.x = P.x;
@@ -244,6 +246,8 @@ export function move(dx: number, dy: number) {
   const wasSwimming = inLake(P.x, P.y);
   P.x = nx;
   P.y = ny;
+  const seat = playerSeat();
+  if (seat) P.facing = [seat.face[0], seat.face[1]]; // 여관 의자에 앉으면 탁자를 본다
   if (wasSwimming !== inLake(P.x, P.y)) {
     noteWaterEdge(wasSwimming, inLake(P.x, P.y));
     if (fishingActive()) cancelFishing(true);

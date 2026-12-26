@@ -26,7 +26,7 @@ import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, storeBuysFarmSurplus, storeExportsGrain, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
-import { canOrder, INN_MENU, innFoodLeft, orderDish, SUPPER_KEEP } from './dishes';
+import { canOrder, INN_MENU, innFoodLeft, isTraveler, orderDish, SUPPER_KEEP, travelersDue, travelerSlot } from './dishes';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordHouseholdHelp, recordMutualAction } from './lifeStories';
 import { addChronicle, findRecentChronicle } from './chronicle';
@@ -521,34 +521,15 @@ function stepClinic(d: number) {
   }
 }
 
-/** 17:30 여관 식사·숙박 영업 및 무역주 상단·외부 행상 수출 (외부 닢 유입) */
+/** 17:30 여관 음식 팔기와 무역주 상단·외부 행상 수출 (외부 닢 유입) */
 function stepInnAndExports(d: number) {
-  // 1) 여관: 마을 내 외지인의 식사·숙박 (외부 화폐 유입) + 돈 있는 가구 외식/식량 보충
+  // 1) 여관: 돈 있는 가구의 외식과 식량 보충
   const innOwner = G.npcs.find((n) => n.job === '여관 주인' && canWorkToday(n, d));
   if (innOwner) {
     ensureHouseFields(innH);
     ensureHouseFields(innOwner.home);
-    let innRev = 0;
-
-    // 마을에 머무는 외지인(상단·기사·징세관·연방 관리)이 여관에서 끼니를 사 먹는다.
+    // 외지인은 저녁에 여관으로 걸어와 앉아서 먹고 그때 값을 치른다 (dishes.ts travelerPlanFor, 아래 payTravelerMeal).
     // 잠자리는 정거장 숙소에서 따로 방값을 낸다 (village/lodging.ts)
-    const visitors = G.npcs.filter((n) => n.outsider && G.npcs.includes(n));
-    for (const v of visitors) {
-      if ((innH.goods?.stew ?? 0) > 0) {
-        addGood(innH, 'stew', -1);
-        innRev += 5;
-        G.econStats.exported += 5;
-      } else if ((innH.goods?.bread ?? 0) > 0) {
-        addGood(innH, 'bread', -1);
-        innRev += 4;
-        G.econStats.exported += 4;
-      } else continue;
-      addNpcLog(v, '중앙 여관에서 끼니를 해결했다');
-    }
-    if (innRev > 0) {
-      innH.money += innRev;
-      innH.dailyEarned = (innH.dailyEarned ?? 0) + innRev;
-    }
 
     // 마을 주민 중 돈은 있으나 곳간 끼니가 모자라거나 여유 있는 집이 빵/식사 구매
     let localRev = 0;
@@ -558,7 +539,7 @@ function stepInnAndExports(d: number) {
       const cur = pantryMealsOf(h);
       const wantBuy = (cur < need && h.money >= 5) || (h.money >= 24 && chance(0.35));
       if (!wantBuy) continue;
-      if (cur >= need && innFoodLeft() <= SUPPER_KEEP) continue; // 먹을 것이 있는 집은 저녁 손님상에 올릴 음식까지 사 가지 않는다
+      if (cur >= need && innFoodLeft() <= SUPPER_KEEP + travelersDue()) continue; // 먹을 것이 있는 집은 저녁 손님상에 올릴 음식까지 사 가지 않는다
       if ((innH.goods?.bread ?? 0) > 0 && h.money >= GOODS.bread.price) {
         const paid = transferMoney(h, innH, GOODS.bread.price);
         addGood(innH, 'bread', -1);
@@ -573,7 +554,7 @@ function stepInnAndExports(d: number) {
         G.econStats.tradedGoods += 1;
       }
     }
-    const totalInn = innRev + localRev;
+    const totalInn = localRev;
     if (totalInn > 0) {
       innH.lastGoodsInfo = `여관 매출 +${totalInn}닢`;
       addHouseLog(innH, `${innOwner.name}: 중앙 여관 음식·숙박 +${totalInn}닢`);
@@ -734,6 +715,13 @@ function stepPublicPayroll(d: number) {
 /** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식을 시킨다. 값은 음식을 받을 때 치른다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
 export function stepTavernVisit(n: Npc, d: number) {
   if (isDowned(n.body)) return;
+  if (isTraveler(n)) {
+    if (n.tavernSlot === travelerSlot()) return;
+    n.tavernSlot = travelerSlot();
+    const dish = INN_MENU.find((id) => canOrder(id));
+    if (dish) orderDish(n, dish, false);
+    return;
+  }
   if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '현자') return;
   const slot = n.pastime?.slot ?? `${d}:${n.key ?? 'eve'}`;
   if (n.tavernSlot === slot) return;
@@ -761,7 +749,7 @@ export function stepTavernVisit(n: Npc, d: number) {
       }
     }
   }
-  const item = INN_MENU.find((id) => canOrder(id) && n.home.money >= GOODS[id].price);
+  const item = INN_MENU.find((id) => canOrder(id, true) && n.home.money >= GOODS[id].price);
   if (!item) {
     addNpcLog(n, '여관 난롯가에 모여 이야기를 나눴다');
     return;
@@ -779,8 +767,24 @@ export function stepTavernVisit(n: Npc, d: number) {
   orderDish(n, item, reckless && (!hasSurplus || n.home.hunger > 0));
 }
 
+/** 외지인은 바깥 돈으로 치른다. 여관 주인 몫은 17:30 장사와 같은 비율로 바로 나눈다 */
+function payTravelerMeal(n: Npc, item: string) {
+  const { name, price } = GOODS[item];
+  innH.money += price;
+  innH.dailyEarned = (innH.dailyEarned ?? 0) + price;
+  innH.lastGoodsInfo = `여관 손님 ${name} 판매`;
+  G.econStats.exported += price;
+  const owner = G.npcs.find((o) => o.job === '여관 주인');
+  if (owner) transferMoney(innH, owner.home, Math.floor(price * 0.45), owner);
+  addNpcLog(n, '중앙 여관에서 끼니를 해결했다');
+}
+
 /** 음식을 받은 손님이 값을 치른다 (village/innService.ts stepServe). spree = 살림이 빠듯한데도 시켰다. 돈이 모자라면 false */
 export function payTavernMeal(n: Npc, item: string, spree: boolean): boolean {
+  if (n.outsider) {
+    payTravelerMeal(n, item);
+    return true;
+  }
   const price = GOODS[item].price;
   if (n.home.money < price) return false;
   const paid = transferMoney(n.home, innH, price);

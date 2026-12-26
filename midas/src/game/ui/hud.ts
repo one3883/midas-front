@@ -14,6 +14,7 @@ import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, cur
 import { B, I, OUTDOOR_H, W, bidA, outdoorSpot, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { downedActionLabel } from '../village/downedHelp';
+import { dineLabel } from '../village/playerDining';
 import { BANK, DOOR, FIELD, FLOOR, GRAVE, HOME_FIELD, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL, WELL, WILD, fieldDebris } from '../map/tiles';
 import { CAN_CAPACITY, farmTarget } from '../rules/farming';
 import { gatherLabelAhead } from '../player/gathering';
@@ -809,6 +810,8 @@ function paintExploreBar(canRest: boolean, stairs: string, label: string) {
 /** 지금 E(밭일 버튼)로 할 수 있는 일의 이름. 없으면 빈 문자열. 헤엄치는 중이거나 뒤틀린 몸이면 손일을 못 한다 */
 function farmActionLabel(): string {
   if (pMonster() || tile[I(P.x, P.y)] === LAKE) return '';
+  const dine = dineLabel();
+  if (dine !== null) return dine;
   const tool = heldItemId(P);
   const labels: Record<string, string> = {
     hoe: '땅 갈기', wateringCan: tile[farmTarget(P)] === WELL ? '물 긷기' : '물 주기', seed: '씨 뿌리기', sickle: isDead(farmTarget(P)) ? '걷어내기' : '수확',

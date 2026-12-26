@@ -3,7 +3,7 @@
 // 여기는 자료와 셈만 있다. 누가 나르고 돈을 치르는지는 innService.ts, 그림은 render/render.ts가 G.dishes를 읽기만 한다.
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
-import type { Building, Dish, Npc } from '../core/types';
+import type { Building, Dish, Npc, Plan } from '../core/types';
 import { B, I, bidA, innH } from '../map/map';
 
 /** 여관이 내는 음식. 앞의 것부터 권한다 */
@@ -33,8 +33,9 @@ const servedToday = () => (G.innServed.day === dayOf() ? G.innServed.n : 0);
 /** 재고에 남은 음식 (주문받아 둔 몫은 뺀다) */
 export const innFoodLeft = () => INN_MENU.reduce((sum, k) => sum + stockOf(k), 0) - promised();
 
-/** 지금 이 음식을 더 주문받을 수 있나. 낮에는 그날 음식의 절반까지만 내서 저녁상에 올릴 것을 남긴다 */
-export function canOrder(id: string): boolean {
+/** 지금 이 음식을 더 주문받을 수 있나. 낮에는 그날 음식의 절반까지만 내서 저녁상에 올릴 것을 남긴다. villager = 마을 주민이면 외지인 몫도 남긴다 */
+export function canOrder(id: string, villager = false): boolean {
+  if (villager && innFoodLeft() <= travelersDue()) return false;
   if (stockOf(id) - promised(id) <= 0 || !G.npcs.some((n) => SERVERS.includes(n.job) && inInn(n))) return false; // 낼 음식도 나를 사람도 있어야 한다
   if (hourOf() >= EVENING) return true;
   const gone = servedToday() + G.dishes.filter((d) => d.stage !== 'table').length;
@@ -42,7 +43,7 @@ export function canOrder(id: string): boolean {
 }
 
 /** 손님 한 사람의 주문을 받는다. 앞에 음식이 있거나 기다리는 중이면 더 받지 않는다 */
-export function orderDish(guest: Npc, item: string, spree: boolean): Dish | null {
+export function orderDish(guest: Pick<Npc, 'id'>, item: string, spree: boolean): Dish | null {
   if (G.dishes.some((d) => d.guestId === guest.id)) return null;
   const dish: Dish = { guestId: guest.id, item, spree, at: G.mins, stage: 'wait' };
   G.dishes.push(dish);
@@ -74,19 +75,44 @@ export function releaseDish(d: Dish) {
   delete d.seenAt;
 }
 
-/** 손님 앞에 놓는다. 손님이 의자에 앉아 있으면 cell은 그 앞 탁자 칸이고, 서 있으면 없다(손에 들고 먹는다) */
-export function setDown(d: Dish, guest: Npc, until: number, cell?: [number, number]) {
+/** 손님 앞에 놓는다. guest = null이면 주인공이다. 손님이 의자에 앉아 있으면 cell은 그 앞 탁자 칸이고, 서 있으면 없다(손에 들고 먹는다) */
+export function setDown(d: Dish, guest: Npc | null, until: number, cell?: [number, number]) {
   d.stage = 'table';
   d.until = until;
   if (cell) d.cell = cell;
   delete d.serverId;
   G.innServed = { day: dayOf(), n: servedToday() + 1 };
-  guest.ateOut = dayOf(); // 여관에서 먹은 사람은 그날 집 저녁 몫을 먹지 않는다
+  if (guest) guest.ateOut = dayOf(); // 여관에서 먹은 사람은 그날 집 저녁 몫을 먹지 않는다
 }
 
 export const ateOutToday = (n: Npc) => n.ateOut === dayOf();
 /** 오늘 여관에서 먹은 식구의 몫 (집 저녁 끼니에서 뺀다) */
 export const ateOutMeals = (h: Building) => G.npcs.filter((n) => n.home === h && ateOutToday(n)).length * ADULT_MEALS;
+
+/** 여관에 저녁을 먹으러 오는 외지인 (도망자·길가 사람은 빼고) */
+const TRAVELERS = ['무역주 상인', '상단 호위', '기사', '징세관', '헌터'];
+export const isTraveler = (n: Npc) => !!n.outsider && !n.fugitive && !n.roadRole && TRAVELERS.includes(n.job);
+export const travelerSlot = () => `${dayOf()}:traveler`;
+const TRAVELER_PLAN: Plan = { key: 'tavern', label: '[임시] 여관에서 저녁을 먹는다', zone: 'inn' };
+/** 이때가 지나면 새로 먹으러 나서지 않는다 */
+const TRAVELER_LAST = 20.5;
+/**
+ * 외지인이 저녁을 먹으러 여관에 가는 일과 (schedule.ts plan). 18시부터 사람마다 조금씩 다른 때 나서고, 좌판을 보는 상인은 19시에 나선다.
+ * 하루 한 번 주문하고, 시킨 음식이 있는 동안만 머문다. 낼 음식이 없으면 그냥 돌아간다
+ */
+export function travelerPlanFor(n: Npc, h: number): Plan | null {
+  if (!isTraveler(n) || (n.departAt && G.mins >= n.departAt)) return null;
+  if (G.dishes.some((d) => d.guestId === n.id)) return TRAVELER_PLAN;
+  const from = n.job === '무역주 상인' ? 19 : 18 + (n.id % 4) * 0.25;
+  return h >= from && h < TRAVELER_LAST && n.tavernSlot !== travelerSlot() ? TRAVELER_PLAN : null;
+}
+
+/** 오늘 저녁 아직 여관에 오지 않은 외지인 수. 먹을 데가 여관뿐이라 주민에게는 이만큼 남기고 판다 */
+export const travelersDue = () => (hourOf() >= TRAVELER_LAST ? 0
+  : G.npcs.filter((n) => isTraveler(n) && !(n.departAt && G.mins >= n.departAt) && n.tavernSlot !== travelerSlot()).length);
+
+/** 받아 둔 주문이 밀린 조리사·여관 주인인가 (새 이야기를 받지 않는다. units/chat.ts markOverdue) */
+export const hasOrders = (n: Npc) => SERVERS.includes(n.job) && G.dishes.some((d) => d.stage !== 'table');
 
 /** 이 사람이 나르고 있는 음식 */
 export const dishCarriedBy = (id: number) => G.dishes.find((d) => d.stage === 'carry' && d.serverId === id);
