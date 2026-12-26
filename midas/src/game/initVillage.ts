@@ -34,6 +34,7 @@ export function initVillage() {
   G.constructions = [];
   G.homeOrder = null;
   G.dishes = [];
+  G.suppers = [];
   G.innServed = { day: -1, n: 0 };
   G.depleted = {};
   G.nextSiteId = 1;

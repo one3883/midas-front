@@ -148,7 +148,7 @@ const bed = (color: 'Teal' | 'Red' | 'Blue'): Item[] => [{ n: `head${color}`, x:
 const shortBed = (x: number, y: number): Item[] => [{ n: 'head2', x, y: y - 1, flat: true }, { n: 'footShort2', x, y, flat: true, z: y + 0.7 }];
 /** 여관 손님 자리: 마주 보는 의자 둘 (의자 칸은 map.ts INN_CHAIRS) */
 const seats = (x: number, y: number): Item[] => [{ ...at('chairOak', x, y), free: true }, { ...at('chairOak', x + 3, y), flip: true, free: true }];
-/** 식탁 한 벌: 의자 – 세 칸 식탁 – 의자. y = 의자 줄, food = 식탁 위 왼쪽부터 */
+/** 식탁 한 벌: 의자 – 세 칸 식탁 – 의자. y = 의자 줄, food = 식탁 위 왼쪽부터. 살림집 식탁에는 음식을 적지 않는다: 진짜로 차린 저녁상만 render/render.ts가 그린다 (자리는 map.ts HOME_TABLES, village/supper.ts) */
 const dining = (x: number, y: number, wood: Wood, food: readonly PieceName[], table: PieceName = `table${wood}`): Item[] => [
   at(`chair${wood}`, x, y), { n: `chair${wood}`, x: x + 4, y, flip: true }, { n: table, x: x + 1, y: y + 1, deep: 2 },
   ...food.map((n, k): Item => ({ n, x: x + 1 + (food.length === 1 ? 1 : (k * 2) / (food.length - 1)), y: y + 0.1 + (k % 2) * 0.15, z: y + 1 })),
@@ -191,23 +191,23 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
   },
   // ── 13×11칸 ──
   '약초꾼의 집': {
-    items: [...bed('Teal'), at('slimCups', 4, 3), at('curio', 8, 3), ...low(10, 3, 'Plain', 'bottle', 'bowl'), ...dining(7, 5, 'Plain', ['bottle', 'scroll', 'bowl']), at('basketGreen', 1, 8), at('jar', 2, 8), at('basketLid', 3, 8)],
+    items: [...bed('Teal'), at('slimCups', 4, 3), at('curio', 8, 3), ...low(10, 3, 'Plain', 'bottle', 'bowl'), ...dining(7, 5, 'Plain', ['bottle']), at('basketGreen', 1, 8), at('jar', 2, 8), at('basketLid', 3, 8)],
     windows: [5], slits: [10], wall: [['herbs', 7, 0], ['garlic', 11, 0]], rug: ['rugBlue', 7, 5, 5, 3],
   },
   '골목 동쪽 집': {
-    items: [...bed('Red'), at('slimPlates', 4, 3), at('clockOak', 9, 2), at('stoolOak', 8, 3), ...dining(7, 5, 'Oak', ['plate', 'bread', 'mug']), at('drawers3', 1, 8), { n: 'flowers', x: 2, y: 7.1, z: 8 }],
+    items: [...bed('Red'), at('slimPlates', 4, 3), at('clockOak', 9, 2), at('stoolOak', 8, 3), ...dining(7, 5, 'Oak', ['mug']), at('drawers3', 1, 8), { n: 'flowers', x: 2, y: 7.1, z: 8 }],
     windows: [], slits: [8, 11], wall: [['pic2', 10, 0]], rug: ['rugRed', 7, 5, 5, 3], hearth: 5,
   },
   '골목 서쪽 집': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), at('clockRed', 9, 2), at('stoolRed', 8, 3), ...dining(1, 5, 'Red', ['mug', 'egg']), at('shelf2', 9, 8)],
+    items: [...bed('Teal'), at('slimPlain', 4, 3), at('clockRed', 9, 2), at('stoolRed', 8, 3), ...dining(1, 5, 'Red', ['mug']), at('shelf2', 9, 8)],
     windows: [], slits: [8, 11], wall: [['pic4', 10, 0]], rug: ['rugBlue', 1, 5, 5, 3], hearth: 5,
   },
   '강둑집': {
-    items: [...bed('Blue'), at('slimPlain', 4, 3), at('slimCups', 9, 2), at('stoolPlain', 8, 3), ...dining(1, 5, 'Plain', ['bowl', 'bread']), at('drawers2', 9, 8)],
+    items: [...bed('Blue'), at('slimPlain', 4, 3), at('slimCups', 9, 2), at('stoolPlain', 8, 3), ...dining(1, 5, 'Plain', []), at('drawers2', 9, 8)],
     windows: [], slits: [8, 11], wall: [['pic1', 10, 0]], rug: ['rugRed', 1, 5, 5, 3], hearth: 5,
   },
   '낚시꾼의 집': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), at('robeOak', 8, 3), ...low(10, 3, 'Oak', 'bowl', 'pouch'), ...dining(1, 5, 'Plain', ['plate', 'mug']), at('basketOpen', 9, 8), at('basketLid', 10, 8)],
+    items: [...bed('Teal'), at('slimPlain', 4, 3), at('robeOak', 8, 3), ...low(10, 3, 'Oak', 'bowl', 'pouch'), ...dining(1, 5, 'Plain', ['mug']), at('basketOpen', 9, 8), at('basketLid', 10, 8)],
     windows: [5], slits: [11], wall: [['fish', 9, 0.5], ['knives', 7, 0]], rug: ['rugBlue', 1, 5, 5, 3],
   },
   '부모님 집': {
@@ -216,40 +216,40 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
   },
   // ── 15×12칸 ──
   '수레 공방': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), at('bench3', 9, 3), ...low(12, 3, 'Plain', 'pouch'), ...dining(1, 5, 'Plain', ['mug', 'scroll', 'plate']), at('stoolPlain', 2, 8), at('jar', 1, 9), at('desk3', 11, 9)],
+    items: [...bed('Teal'), at('slimPlain', 4, 3), at('bench3', 9, 3), ...low(12, 3, 'Plain', 'pouch'), ...dining(1, 5, 'Plain', ['scroll']), at('stoolPlain', 2, 8), at('jar', 1, 9), at('desk3', 11, 9)],
     windows: [5, 12], slits: [8], wall: [['pic0', 7, 0]], rug: ['rugRed', 1, 5, 5, 3],
   },
   '목수의 집': {
-    items: [...bed('Red'), at('slimPlates', 4, 3), at('bench3', 9, 3), at('stoolOak', 12, 3), at('clockOak', 13, 2), ...dining(1, 5, 'Oak', ['bread', 'mug']), at('basketTall', 2, 8), at('jar', 1, 9), at('drawers3', 11, 9)],
+    items: [...bed('Red'), at('slimPlates', 4, 3), at('bench3', 9, 3), at('stoolOak', 12, 3), at('clockOak', 13, 2), ...dining(1, 5, 'Oak', ['mug']), at('basketTall', 2, 8), at('jar', 1, 9), at('drawers3', 11, 9)],
     windows: [6], slits: [8, 12], wall: [['pic3', 5, 0]], rug: ['rugBlue', 1, 5, 5, 3],
   },
   '농가': {
-    items: [...bed('Red'), at('slimCups', 4, 3), at('dishOak', 9, 3), at('sackGrain', 11, 3), ...low(12, 3, 'Plain', 'bread'), ...dining(9, 5, 'Plain', ['bowl', 'roast', 'mug']), at('sackTied', 1, 9), at('sackGrain', 2, 9), at('sackNut', 3, 9), at('basketApple', 13, 9)],
+    items: [...bed('Red'), at('slimCups', 4, 3), at('dishOak', 9, 3), at('sackGrain', 11, 3), ...low(12, 3, 'Plain', 'bread'), ...dining(9, 5, 'Plain', ['mug']), at('sackTied', 1, 9), at('sackGrain', 2, 9), at('sackNut', 3, 9), at('basketApple', 13, 9)],
     windows: [6], slits: [12], wall: [['garlic', 8, 0], ['sausages', 9, 0], ['herbs', 5, 0]], rug: ['rugBlue', 9, 5, 5, 3],
   },
   '남문 농가': {
-    items: [{ n: 'head2', x: 1, y: 1, flat: true }, { n: 'foot2', x: 1, y: 3, flat: true, z: QUILT }, at('stoolPlain', 5, 3), ...low(9, 3, 'Plain', 'pouch', 'mug'), at('dishOak', 11, 3), ...dining(1, 5, 'Plain', ['bowl', 'bread']), at('basketGreen', 1, 9), at('basketApple', 2, 9), at('sackTied', 11, 9), at('sackNut', 12, 9), at('sackGrain', 13, 9)],
+    items: [{ n: 'head2', x: 1, y: 1, flat: true }, { n: 'foot2', x: 1, y: 3, flat: true, z: QUILT }, at('stoolPlain', 5, 3), ...low(9, 3, 'Plain', 'pouch', 'mug'), at('dishOak', 11, 3), ...dining(1, 5, 'Plain', []), at('basketGreen', 1, 9), at('basketApple', 2, 9), at('sackTied', 11, 9), at('sackNut', 12, 9), at('sackGrain', 13, 9)],
     windows: [3], slits: [9], wall: [['garlic', 5, 0], ['ladles', 10, 0], ['herbs', 13, 0]], rug: ['rugRed', 1, 5, 5, 3], hearth: 6,
   },
   '재봉사 집': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), ...low(9, 3, 'Red', 'pouch', 'scroll'), at('robeRed', 11, 3), ...dining(9, 5, 'Red', ['mug', 'flowers'], 'tableCloth'), at('armchair', 1, 9), at('mirror', 13, 9)],
+    items: [...bed('Blue'), at('robeRed', 4, 3), ...low(9, 3, 'Red', 'pouch', 'scroll'), at('robeRed', 11, 3), ...dining(9, 5, 'Red', ['flowers'], 'tableCloth'), at('armchair', 1, 9), at('mirror', 13, 9)],
     windows: [7], slits: [10], wall: [['pic5', 6, 0], ['pic2', 9, 0], ['pic0', 13, 0]], rug: ['rugFine', 9, 5, 5, 3],
   },
   '창고지기의 집': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), ...low(9, 3, 'Plain', 'pouch', 'book'), at('oldBooks', 11, 3), ...dining(9, 5, 'Plain', ['scroll', 'mug']), at('shelf3', 1, 9), at('sackTied', 13, 9)],
+    items: [...bed('Teal'), at('slimPlain', 4, 3), ...low(9, 3, 'Plain', 'pouch', 'book'), at('oldBooks', 11, 3), ...dining(9, 5, 'Plain', ['scroll']), at('shelf3', 1, 9), at('sackTied', 13, 9)],
     windows: [6], slits: [10], wall: [['shield', 8, 0], ['pic1', 13, 0]], rug: ['rugRed', 9, 5, 5, 3],
   },
   // ── 17×13칸 ──
   '과수원지기 집': {
-    items: [...bed('Red'), at('robeOak', 4, 3), at('dishOak', 10, 3), at('basketApple', 12, 3), at('basketGrape', 13, 3), ...low(14, 3, 'Oak', 'bowl'), ...dining(2, 6, 'Oak', ['bread', 'flowers', 'plate']), at('basketApple', 2, 9), at('basketGreen', 1, 10), at('drawers2', 13, 10)],
+    items: [...bed('Red'), at('robeOak', 4, 3), at('dishOak', 10, 3), at('basketApple', 12, 3), at('basketGrape', 13, 3), ...low(14, 3, 'Oak', 'bowl'), ...dining(2, 6, 'Oak', ['flowers']), at('basketApple', 2, 9), at('basketGreen', 1, 10), at('drawers2', 13, 10)],
     windows: [7, 14], slits: [12], wall: [['pic4', 6, 0], ['herbs', 9, 0], ['garlic', 13, 0]], rug: ['rugRed', 2, 6, 5, 3],
   },
   '남쪽 이층집': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), at('mirror', 6, 3), ...low(10, 3, 'Red', 'flowers'), at('bookRed', 12, 3), at('clockRed', 14, 3), ...dining(2, 6, 'Red', ['plate', 'ham', 'mug'], 'tableCloth'), at('jar', 2, 9), at('basketLid', 1, 10), at('shelfRed3', 13, 10)],
+    items: [...bed('Blue'), at('robeRed', 4, 3), at('mirror', 6, 3), ...low(10, 3, 'Red', 'flowers'), at('bookRed', 12, 3), at('clockRed', 14, 3), ...dining(2, 6, 'Red', ['mug'], 'tableCloth'), at('jar', 2, 9), at('basketLid', 1, 10), at('shelfRed3', 13, 10)],
     windows: [8], slits: [11, 15], wall: [['pic3', 7, 0], ['pic1', 10, 0]], rug: ['rugFine', 2, 6, 5, 3],
   },
   '철의 기사 집': {
-    items: [...bed('Blue'), at('slimPlain', 4, 3), at('armor', 6, 2), ...low(10, 3, 'Red', 'book', 'bottle'), at('armor', 12, 3), at('robeRed', 13, 3), ...dining(10, 6, 'Red', ['roast', 'bottle', 'plate']), at('shelfRed3', 1, 10), at('jar', 15, 10)],
+    items: [...bed('Blue'), at('slimPlain', 4, 3), at('armor', 6, 2), ...low(10, 3, 'Red', 'book', 'bottle'), at('armor', 12, 3), at('robeRed', 13, 3), ...dining(10, 6, 'Red', ['bottle']), at('shelfRed3', 1, 10), at('jar', 15, 10)],
     windows: [8], slits: [5, 12, 15], wall: [['swords', 6, 0], ['shield', 10, 0], ['pic5', 11, 0]], rug: ['rugFine', 10, 6, 5, 3],
   },
   // ── 가게 1층 (왼쪽 벽에 2층으로 오르는 계단이 있다. 벽에 붙는 장은 1줄에 세운다) ──
@@ -403,15 +403,15 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
   },
   // ── 2층 살림방 (맨 아래 바닥줄 가운데가 내려가는 계단 구멍이다) ──
   '의원 2층': {
-    items: [...bed('Teal'), at('slimCups', 4, 3), at('oldBooks', 8, 3), ...low(10, 3, 'Plain', 'bottle', 'scroll'), ...dining(7, 5, 'Plain', ['bowl', 'flowers', 'mug']), at('shelf3', 1, 8)],
+    items: [...bed('Teal'), at('slimCups', 4, 3), at('oldBooks', 8, 3), ...low(10, 3, 'Plain', 'bottle', 'scroll'), ...dining(7, 5, 'Plain', ['flowers']), at('shelf3', 1, 8)],
     windows: [5], slits: [10], wall: [['herbs', 7, 0], ['pic2', 11, 0]], rug: ['rugFine', 7, 5, 5, 3],
   },
   '방앗간 2층': {
-    items: [...bed('Red'), at('slimPlain', 4, 3), at('clockOak', 11, 2), ...dining(7, 5, 'Oak', ['bread', 'mug']), at('sackGrain', 1, 8), at('sackNut', 2, 8), at('sackTied', 3, 8)],
+    items: [...bed('Red'), at('slimPlain', 4, 3), at('clockOak', 11, 2), ...dining(7, 5, 'Oak', ['mug']), at('sackGrain', 1, 8), at('sackNut', 2, 8), at('sackTied', 3, 8)],
     windows: [7], slits: [5], wall: [['garlic', 9, 0], ['pic3', 10, 0]], rug: ['rugBlue', 7, 5, 5, 3],
   },
   '대장간 2층': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), at('dishRed', 9, 3), at('armor', 11, 3), ...low(12, 3, 'Red', 'mug'), ...dining(1, 5, 'Red', ['roast', 'plate']), at('stoolRed', 2, 8), at('jar', 1, 9), at('shelfRed3', 11, 9)],
+    items: [...bed('Blue'), at('robeRed', 4, 3), at('dishRed', 9, 3), at('armor', 11, 3), ...low(12, 3, 'Red', 'mug'), ...dining(1, 5, 'Red', []), at('stoolRed', 2, 8), at('jar', 1, 9), at('shelfRed3', 11, 9)],
     windows: [6], slits: [12], wall: [['shield', 8, 0], ['swords', 10, 0]], rug: ['rugRed', 1, 5, 5, 3],
   },
   '직물점 2층': {
@@ -424,7 +424,7 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
     windows: [5], slits: [8, 13], wall: [['pic0', 7, 0], ['pic4', 4, 0]], rug: ['rugRed', 1, 5, 5, 3],
   },
   '빵집 2층': {
-    items: [...bed('Red'), at('robeOak', 4, 3), at('slimCups', 9, 3), ...low(10, 3, 'Oak', 'bread', 'egg'), ...dining(9, 5, 'Oak', ['bread', 'flowers', 'mug']), at('desk3', 1, 9), at('basketApple', 13, 9)],
+    items: [...bed('Red'), at('robeOak', 4, 3), at('slimCups', 9, 3), ...low(10, 3, 'Oak', 'bread', 'egg'), ...dining(9, 5, 'Oak', ['flowers']), at('desk3', 1, 9), at('basketApple', 13, 9)],
     windows: [6], slits: [13], wall: [['ladles', 8, 0], ['pans', 10, 0], ['garlic', 12, 0]], rug: ['rugBlue', 9, 5, 5, 3],
   },
 };

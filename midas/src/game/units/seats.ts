@@ -5,6 +5,7 @@
 
 import type { Npc, Pos } from '../core/types';
 import { INN_CHAIRS, innH } from '../map/map';
+import { atSupperChair } from '../village/supper';
 
 /** 여관 의자 하나: 앉는 칸, 바라볼 쪽(탁자 쪽), 탁자 건너편 의자 칸 */
 export interface Seat { pos: Pos; face: Pos; across: Pos }
@@ -28,8 +29,8 @@ export function seatAt(x: number, y: number): Seat | undefined {
   return innSeats().find((s) => s.pos[0] === x && s.pos[1] === y);
 }
 
-/** 의자에 앉아 있는가: 여관 손님이 의자 칸에 닿아 멈췄다. 그림(render/render.ts)이 매 프레임 묻으므로 읽기만 한다 */
-export const isSeated = (n: Npc) => isInnGuest(n) && !n.path?.length && !!seatAt(n.x, n.y);
+/** 의자에 앉아 있는가: 여관 손님이나 집에서 저녁을 먹는 식구가 의자 칸에 닿아 멈췄다. 그림(render/render.ts)이 매 프레임 묻으므로 읽기만 한다 */
+export const isSeated = (n: Npc) => (isInnGuest(n) && !n.path?.length && !!seatAt(n.x, n.y)) || atSupperChair(n);
 
 const same = (a: Pos | null | undefined, x: number, y: number) => !!a && a[0] === x && a[1] === y;
 

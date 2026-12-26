@@ -24,6 +24,7 @@ import { isInjured, lostParts } from './body';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
+import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
 
 const SLEEP: Plan = { key: 'sleep', label: '잠을 잔다', zone: 'bed' };
@@ -346,7 +347,8 @@ export function plan(n: Npc, h: number): Plan {
     const mp = marketPlanFor(n, h);
     if (mp) return mp;
   }
-  return withPastime(n, h, d, base);
+  const free = withPastime(n, h, d, base);
+  return supperPlanFor(n, h, base, free) ?? free; // 저녁이면 집에 가서 식구와 먹는다
 }
 
 /** 이 사람의 평소 일 (쉬는 시간에도 일할 때 쓴다). 일이 없으면 null */

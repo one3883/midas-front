@@ -111,7 +111,7 @@ Object.assign(cuts, {
   'carry|basinSongi': cuts['mushroom|가을'], 'carry|dewPeony': cuts['flower|pink'], 'carry|whiteBellflower': cuts['flower|briar'], 'carry|goldSunflower': cuts['flower|marigold'],
   'carry|egg': { file: BARN_ICONS, at: [0, 0, 1, 1] }, 'carry|milk': { file: BARN_ICONS, at: [6, 2, 1, 1] }, 'carry|wool': { file: BARN_ICONS, at: [7, 2, 1, 1] },
   'carry|bread': { file: BAKERY, at: [3, 0, 1, 1] }, 'carry|flour': { file: BAKERY, at: [0, 4, 1, 1] },
-  'carry|stew': { file: ICONS, at: [5, 21, 1, 1] }, 'carry|meat': { file: ICONS, at: [3, 20, 1, 1] }, 'carry|hide': { file: ICONS, at: [7, 59, 1, 1] }, 'carry|cloth': { file: ICONS, at: [4, 24, 1, 1] },
+  'carry|stew': ROOM_CUTS['in|egg'], 'carry|soup': ROOM_CUTS['in|bowl'], 'carry|meat': { file: ICONS, at: [3, 20, 1, 1] }, 'carry|hide': { file: ICONS, at: [7, 59, 1, 1] }, 'carry|cloth': { file: ICONS, at: [4, 24, 1, 1] },
   'carry|tool': { file: ICONS, at: [0, 58, 1, 1] }, 'carry|fortIron': { file: ICONS, at: [1, 60, 1, 1] }, 'carry|ruinStone': { file: ICONS, at: [11, 53, 1, 1] },
   'carry|mapleResin': { file: ICONS, at: [0, 59, 1, 1] }, 'carry|mutantScale': { file: ICONS, at: [7, 57, 1, 1] },
   'carry|money': { file: ICONS, at: [7, 22, 1, 1] }, 'carry|sack': { file: ICONS, at: [1, 16, 1, 1] },

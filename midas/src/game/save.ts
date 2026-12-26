@@ -57,7 +57,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
   finishTurn(); // 턴의 반만 돈 세계를 저장하지 않는다
@@ -265,6 +265,7 @@ export function loadGame() {
   G.econStats = { harvested: 0, consumedMeals: 0, marketSold: 0, laborPaid: 0, craftedGoods: 0, tradedGoods: 0, servicePaid: 0, injuryFeesPaid: 0, exported: 0, taxCollected: 0, stipendPaid: 0 };
   G.homeOrder = null;
   G.dishes = []; // 옛 저장에는 없다
+  G.suppers = [];
   G.innServed = { day: -1, n: 0 };
   G.depleted = st.loggedTrees ?? {}; // 광맥이 생기기 전에는 벤 나무만 'loggedTrees'로 적었다
   for (const k of G_KEYS) if (st[k] !== undefined) (G as any)[k] = st[k]; // 새로 생긴 값은 옛 저장에 없다: 기본값을 둔다

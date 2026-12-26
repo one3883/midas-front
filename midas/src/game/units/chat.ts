@@ -139,7 +139,8 @@ export const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 
 export function markOverdue(n: Npc, planKey: string | null | undefined) {
   const resting = FREE_SOCIAL_KEYS.has(n.key ?? '') || n.key === 'tavern';
   const planRest = FREE_SOCIAL_KEYS.has(planKey ?? '') || planKey === 'tavern';
-  if (resting && !planRest) n.overdue = true;
+  // 저녁상을 차리고 먹는 동안에도 새 이야기를 받지 않는다. 요리한 사람이 붙들리면 온 식구가 기다린다 (village/supperService.ts)
+  if ((resting && !planRest) || planKey === 'supper') n.overdue = true;
   else delete n.overdue;
 }
 

@@ -146,6 +146,7 @@ const HABITS: Record<string, readonly (ActName | null)[]> = {
   scrounge: ['weed', 'look', null],
   // 쉬는 사람
   ...same(['eve', 'square', 'visit', 'idle', 'play', 'noon', 'rest', 'shopNoon', 'prep'], [null, 'hip', null, 'look', null, 'drink', null]),
+  supper: [null, 'drink', null, 'look', null],
   festival: ['laugh', 'lute', 'wave', 'sing', null, 'flute', 'thumbs', 'drum'],
   gaze: ['floor'],
 };

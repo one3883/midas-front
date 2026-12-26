@@ -16,6 +16,7 @@ import { family } from '../units/people';
 import { withdrawnToday } from '../units/coping';
 import { householdOf, livestockSummary } from './households';
 import { ateOutMeals } from './dishes';
+import { closeSupper } from './supper';
 import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOODS } from './goods';
 import { defaultLockOf } from './storage';
 import { noteDeed } from './fieldDeeds';
@@ -1387,13 +1388,9 @@ export function resetDailyEconomyLogs() {
   }
 }
 
-/** 21시 가구별 곳간 식사. 부족하면 hunger 증가, 충분하면 회복 */
-export function eatDinnerFromPantry(h: Building): { need: number; fed: number; reason: string } {
-  ensureHouseFields(h);
-  const full = dailyMealsOf(h);
-  if (full <= 0) return { need: 0, fed: 0, reason: '' };
-  const need = Math.max(0, full - ateOutMeals(h)); // 오늘 여관에서 먹은 식구 몫은 뺀다
-
+/** 곳간에서 need끼를 꺼낸다: 자투리 끼니 → 싼 작물 → 빵·식사·달걀·우유. 남는 몫은 자투리로 둔다. ids = 실제로 꺼낸 것 */
+export function takeMeals(h: Building, need: number): { fed: number; ids: string[] } {
+  const ids: string[] = [];
   let fed = 0;
   // 1) 남아 있던 반쪽 단 자투리 끼니 먼저 사용
   if ((h.mealCredit ?? 0) > 0) {
@@ -1413,6 +1410,7 @@ export function eatDinnerFromPantry(h: Building): { need: number; fed: number; r
     const [cropId] = entries[0];
     const c = CROPS[cropId];
     addStock(h.pantry!, cropId, -1);
+    ids.push(cropId);
     const total = fed + c.foodMeals;
     if (total > need) {
       h.mealCredit = (h.mealCredit ?? 0) + (total - need);
@@ -1421,14 +1419,23 @@ export function eatDinnerFromPantry(h: Building): { need: number; fed: number; r
       fed = total;
     }
   }
-  if (fed < need) {
-    fed += consumeEdibleGoodsForDinner(h, need - fed);
-  }
+  if (fed < need) fed += consumeEdibleGoodsForDinner(h, need - fed, ids);
+  return { fed, ids };
+}
+
+/** 21시 가구별 저녁 결산. 저녁상(village/supper.ts)과 여관에서 먹은 몫을 뺀 나머지를 곳간에서 먹는다. 부족하면 hunger 증가, 충분하면 회복 */
+export function eatDinnerFromPantry(h: Building): { need: number; fed: number; reason: string } {
+  ensureHouseFields(h);
+  const full = dailyMealsOf(h);
+  if (full <= 0) return { need: 0, fed: 0, reason: '' };
+  const atTable = closeSupper(h);
+  const need = Math.max(0, full - ateOutMeals(h) - atTable);
+  const { fed } = takeMeals(h, need);
 
   G.econStats.consumedMeals += fed;
   if (fed >= need) {
     relieveHouseHunger(h);
-    h.lastMealInfo = `저녁 식사 완료 (${fed}끼)`;
+    h.lastMealInfo = `저녁 식사 완료 (${fed + atTable}끼)`;
     return { need, fed, reason: '' };
   }
 
@@ -1443,7 +1450,7 @@ export function eatDinnerFromPantry(h: Building): { need: number; fed: number; r
       : h.money < minPrice
         ? '곳간이 비었고 곡식을 살 돈도 모자랐다'
         : '장터에서 곡식을 제때 구하지 못해 굶었다';
-  h.lastMealInfo = `끼니 부족 (${fed}/${need}끼) · ${reason}`;
+  h.lastMealInfo = `끼니 부족 (${fed + atTable}/${need + atTable}끼) · ${reason}`;
   addHouseLog(h, h.lastMealInfo);
   return { need, fed, reason };
 }

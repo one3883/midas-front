@@ -456,6 +456,22 @@ if (innH.warp) for (const [x, y] of INN_CHAIRS) {
   const i = I(innH.warp.x + x, innH.warp.y + y);
   if (tile[i] === STALL) tile[i] = FLOOR;
 }
+/**
+ * 살림집 식탁: 왼쪽 의자 칸(방 기준). 의자 – 세 칸 식탁 – 의자 순서라 오른쪽 의자는 x + 4다. up = 2층 살림방, hearth = 벽난로 왼쪽 칸(세 칸 너비).
+ * 그림(render/manaRooms.ts dining·hearth)과 같은 자리이고 함께 고친다(테스트가 맞는지 본다). 쓰는 곳은 village/supper.ts.
+ * 부모님 집은 21시 결산(houses)에 들지 않아 뺐다. 현자의 집과 잡화점 2층도 같다
+ */
+export const HOME_TABLES: Readonly<Record<string, { at: Pos; up?: true; hearth?: number }>> = {
+  '약초꾼의 집': { at: [7, 5] }, '골목 동쪽 집': { at: [7, 5], hearth: 5 }, '골목 서쪽 집': { at: [1, 5], hearth: 5 }, 강둑집: { at: [1, 5], hearth: 5 },
+  '낚시꾼의 집': { at: [1, 5] }, '수레 공방': { at: [1, 5] }, '목수의 집': { at: [1, 5] }, 농가: { at: [9, 5] },
+  '남문 농가': { at: [1, 5], hearth: 6 }, '재봉사 집': { at: [9, 5] }, '창고지기의 집': { at: [9, 5] }, '과수원지기 집': { at: [2, 6] }, '남쪽 이층집': { at: [2, 6] }, '철의 기사 집': { at: [10, 6] },
+  의원: { at: [7, 5], up: true }, 방앗간: { at: [7, 5], up: true }, 대장간: { at: [1, 5], up: true }, 직물점: { at: [9, 5], up: true }, 빵집: { at: [9, 5], up: true },
+};
+// 의자 칸은 가구라 막혀 있다. 식구가 앉도록 바닥으로 연다 (floors에는 넣지 않아 다른 일과가 이 칸을 고르지 않는다)
+for (const [name, { at, up }] of Object.entries(HOME_TABLES)) {
+  const h = B.find((b) => b.name === name), r = up ? h?.upper : h?.warp;
+  if (r) for (const x of [at[0], at[0] + 4]) { const i = I(r.x + x, r.y + at[1]); if (tile[i] === STALL) tile[i] = FLOOR; }
+}
 /** 낚시꾼의 집 (성 안 주인공 집 남동쪽, 집 앞 우물 오른쪽. 낚시꾼은 해자에서 고기를 잡는다) */
 export const fishHouse = B.find(b => b.name === '낚시꾼의 집')!;
 if (fishHouse && !houses.includes(fishHouse)) houses.push(fishHouse);

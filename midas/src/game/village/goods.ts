@@ -55,12 +55,13 @@ export function formatGoodsStock(goods: Record<string, number> | undefined): str
 }
 
 /** 저녁 식사에서 곳간 작물 외에 집 안의 빵·식사·달걀·우유를 꺼내 먹는다 */
-export function consumeEdibleGoodsForDinner(h: Building, needMeals: number): number {
+export function consumeEdibleGoodsForDinner(h: Building, needMeals: number, used?: string[]): number {
   if (needMeals <= 0 || !h.goods) return 0;
   let fed = 0;
   while (fed < needMeals) {
     const id = EDIBLE_GOOD_ORDER.find((k) => (h.goods?.[k] ?? 0) > 0);
     if (!id) break;
+    used?.push(id);
     const next = (h.goods[id] ?? 0) - 1;
     if (next <= 0) delete h.goods[id];
     else h.goods[id] = next;

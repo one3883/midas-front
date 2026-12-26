@@ -30,6 +30,7 @@ import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { noteRecent } from '../village/recent';
 import { rumor } from '../village/rumor';
 import { stepServe } from '../village/innService';
+import { stepSupper } from '../village/supperService';
 import { stepTavernVisit } from '../village/tradeEconomy';
 import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
@@ -1334,7 +1335,7 @@ function stepNpcTurn(n: Npc, h: number) {
       return;
     }
   }
-  if (!chatPartner(n) && stepServe(n, p, stepTo)) {
+  if (!chatPartner(n) && (stepServe(n, p, stepTo) || stepSupper(n, p, stepTo))) {
     if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body);
     return;
   }

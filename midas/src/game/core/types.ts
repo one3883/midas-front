@@ -224,6 +224,19 @@ export interface Dish {
   until?: number; // 다 먹는 때
 }
 
+/** 한 집의 오늘 저녁상 (village/supper.ts). cook = 차리는 중(음식은 아직 곳간에), carry = 요리한 사람의 손, table = 식탁 위 */
+export interface HomeSupper {
+  houseId: number;
+  day: number;
+  stage: 'cook' | 'carry' | 'table';
+  who: number[]; // 집에 온 차례. 앞사람부터 의자에 앉는다
+  plates: { npcId: number; item: string; meals: number }[]; // 한 사람 몫씩. 모자란 집은 그릇이 식구보다 적다
+  cookId?: number;
+  prepFrom?: number; // 요리를 시작한 때 (G.mins)
+  seenAt?: number; // 요리하는 사람이 마지막으로 이 일을 한 때
+  until?: number; // 다 먹는 때
+}
+
 export interface TheftState {
   victimIdx: number; // 훔치러 가는 남의 집(B 인덱스)
   phase: 'go' | 'work' | 'return'; // go: 목표 칸으로 이동, work: 곳간·궤짝 뒤지기, return: 집으로 귀가

@@ -244,9 +244,13 @@ const stockOf = (h: Building, id: string) => (CROPS[id] ? h.pantry?.[id] : h.goo
  * 아주 좋아하는 것을 먹은 사람은 -5 더. 대표 한 사람이 다음 날 그 일을 꺼낸다.
  */
 export function eatDinnerWithGifts(h: Building) {
+  return noteGiftsEaten(h, () => eatDinnerFromPantry(h));
+}
+/** eat이 곳간에서 꺼내 먹는 동안 줄어든 선물을 세어 식구 마음에 남긴다. 저녁상(supperService.ts)과 21시 결산이 함께 쓴다 */
+export function noteGiftsEaten<T>(h: Building, eat: () => T): T {
   const gifts = Object.entries(h.fromPlayer ?? {}).filter(([, q]) => q > 0);
   const before = new Map(gifts.map(([id]) => [id, stockOf(h, id)]));
-  const result = eatDinnerFromPantry(h);
+  const result = eat();
   if (!gifts.length) return result;
 
   const eaten: string[] = [];

@@ -54,6 +54,7 @@ import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
+import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
 import { brawlFoe, chatPartner } from '../units/chat';
 import { SHEET } from './world';
@@ -221,8 +222,8 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
 }
 /** 두 팔에 든 것: 나르는 짐, 또는 손님에게 가져가는 음식 */
 function loadOf(u: { id?: number | string; carry?: Npc['carry'] }): Pick<CarryBundle, 'cropId' | 'goodId' | 'cash'> | undefined {
-  const dish = !u.carry && typeof u.id === 'number' ? dishCarriedBy(u.id) : undefined;
-  return u.carry ?? (dish && { cropId: '', goodId: dish.item });
+  const dish = !u.carry && typeof u.id === 'number' ? dishCarriedBy(u.id)?.item ?? supperCarriedBy(u.id) : undefined;
+  return u.carry ?? (dish ? { cropId: '', goodId: dish } : undefined);
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
@@ -739,19 +740,26 @@ export function render() {
   stage.setDepth(0.06);
   const vis = (x: number, y: number) => x >= camX - 1 && y >= camY - 1 && x <= camX + cols && y <= camY + rows;
   const cellXY = (x: number, y: number) => [(x - camX) * S, (y - camY) * S];
-  /** 여관: 손님 앞에 놓인 음식과 선반에 남은 재고. 그리기만 하고 자료(G.dishes·innH.goods)는 바꾸지 않는다 */
-  const drawInnFood = () => {
-    const room = innH.warp;
-    if (!room || inside !== B.indexOf(innH)) return;
+  /** 집 저녁상, 여관 손님 앞에 놓인 음식, 여관 선반에 남은 재고. 그리기만 하고 자료(G.suppers·G.dishes·innH.goods)는 바꾸지 않는다 */
+  const drawFood = () => {
     const put = (item: string, x: number, y: number, row: number) => {
       const im = carriedImg({ cropId: '', goodId: item });
       if (!im) return;
       stage.setDepth(0.1 + row * 0.001 + 0.00001); // 탁자 바로 위
       stage.image(im, Math.round((x - camX) * S), Math.round((y - camY) * S), S, S).setTint(overheadTintOf(I(Math.floor(x), Math.floor(y))));
     };
+    // 집 저녁상: 식구마다 제 자리 앞에 한 그릇 (village/supper.ts)
+    const home = inside >= 0 ? B[inside] : undefined, supper = home && supperOf(home), table = supper?.stage === 'table' && G.mins < (supper.until ?? 0) ? tableOf(home!) : null;
+    if (table) for (const p of supper!.plates) {
+      const n = G.npcs.find((o) => o.id === p.npcId), at = n && placeOf(n)?.plate;
+      if (at) put(p.item, table.origin[0] + at[0], table.origin[1] + at[1], table.row);
+    }
+    const room = innH.warp;
+    if (room && inside === B.indexOf(innH)) {
     // 뒷줄은 둥근 탁자, 앞줄은 두 줄짜리 네모 탁자라 그림이 놓이는 줄이 다르다 (manaRooms.ts '중앙 여관')
     for (const d of G.dishes) if (d.cell) put(d.item, d.cell[0], d.cell[1] - (d.cell[1] - room.y === 8 ? 0.45 : -0.2), d.cell[1] - room.y === 8 ? d.cell[1] : d.cell[1] + 1);
     if (manaOn) INN_MENU.forEach((id, k) => { if ((innH.goods?.[id] ?? 0) > 0) put(id, room.x + 3 + k, room.y + 5.3, room.y + 6); });
+    }
     stage.setDepth(0.06);
   };
   for (const it of G.items) {
@@ -759,7 +767,7 @@ export function render() {
     const [X, Y] = cellXY(it.x, it.y);
     stage.image(groundItemImg(it), X, Y, S, S);
   }
-  drawInnFood();
+  drawFood();
   if ((fishing.phase === 'wait' || fishing.phase === 'bite' || fishing.phase === 'reel') && vis(fishing.water[0], fishing.water[1])) {
     const rip = fishRippleImg(Math.floor(now / (fishing.phase === 'bite' ? 90 : 180)));
     if (rip) {

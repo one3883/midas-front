@@ -9445,6 +9445,121 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(!isSeated(a), '의자가 아닌 칸에서는 앉지 않는다');
 }
 
+// 집 저녁상 (village/supper.ts·supperService.ts): 식구가 모여 한 사람이 차리고, 먹은 몫은 21시 결산에서 빠진다
+{
+  const { supperOf, tableOf, placeOf, atSupperChair } = await import('../src/game/village/supper');
+  const { stepSupper, stepSuppers } = await import('../src/game/village/supperService');
+  const { HOME_TABLES } = await import('../src/game/map/map');
+  initVillage();
+  P.story = 'free';
+  for (const name of Object.keys(HOME_TABLES)) {
+    const h = B.find((b) => b.name === name)!, t = tableOf(h);
+    assert.ok(t && t.places.length === 8, `${name} 식탁 둘레에 자리 여덟이 열려 있다`);
+    for (const { pos } of t.places) assert.ok(roadPath(h.door[0], h.door[1], pos[0], pos[1]), `${name} 자리 ${pos}까지 걸어간다`);
+    if (t.hearth) assert.ok(pass(...t.hearth), `${name} 벽난로 앞이 비어 있다`);
+  }
+  const evening = (hour: number) => { G.mins = Math.floor(G.mins / 1440) * 1440 + Math.round(hour * 60); };
+  const h = houses.find((o) => tableOf(o) && family(o).length >= 3 && family(o).some((m) => m.job !== '아이'))!;
+  const fam = family(h), supper = { key: 'supper', label: '', zone: 'home' };
+  const walk = (n: Npc, c: number) => { [n.x, n.y] = [c % W, Math.floor(c / W)]; };
+  const scene = (pantry: Record<string, number>) => {
+    G.suppers = [];
+    G.dishes = [];
+    evening(19.5);
+    h.pantry = { ...pantry };
+    h.goods = {};
+    h.mealCredit = 0;
+    h.hunger = 0;
+    for (const n of fam) { [n.x, n.y] = h.floors[0]; n.path = []; n.key = 'eve'; n.carry = null; delete n.ateOut; }
+  };
+  const run = (until: number, who = fam, each?: () => void) => {
+    while (G.mins % 1440 < until * 60) {
+      G.mins += 2;
+      stepSuppers();
+      for (const n of who) stepSupper(n, supper, walk);
+      each?.();
+    }
+  };
+  const full = dailyMealsOf(h);
+  const stock = () => pantryMealsOf(h) + (supperOf(h)?.plates.reduce((a, p) => a + p.meals, 0) ?? 0);
+
+  // 넉넉한 집: 끼니가 새거나 두 번 먹히지 않고, 모두 제 그릇을 받는다
+  scene({ basinRadish: 20 });
+  const start = stock();
+  let carried = false;
+  run(20.7, fam, () => { carried ||= supperOf(h)?.stage === 'carry'; assert.equal(stock(), start, '곳간·손·식탁의 끼니를 더하면 늘 같다'); });
+  const s = supperOf(h)!;
+  assert.ok(carried && s.stage === 'table' && s.plates.length === fam.length && s.plates.every((p) => p.item === 'soup'), '식구 수만큼 수프가 오른다');
+  assert.ok(fam.every((n) => { const p = placeOf(n)!; return p.pos[0] === n.x && p.pos[1] === n.y; }), '저마다 제 자리에 있다');
+  assert.equal(fam.filter(atSupperChair).length, 2, '의자 둘에는 앉고 나머지는 선다');
+  const saved = JSON.stringify(G.suppers);
+  saveGame();
+  loadGame();
+  assert.equal(JSON.stringify(G.suppers), saved, '차려진 저녁상이 저장된다');
+  const home = B[h.id];
+  const dinner = eatDinnerFromPantry(home);
+  assert.ok(dinner.need === 0 && dinner.fed === 0 && pantryMealsOf(home) === start - full, '상에서 먹었으면 결산에서 더 먹지 않는다');
+  evening(21);
+  stepSuppers();
+  assert.equal(G.suppers.length, 0, '21시에 상을 치운다');
+}
+{
+  const { supperOf, supperPlanFor, tableOf } = await import('../src/game/village/supper');
+  const { stepSupper, stepSuppers } = await import('../src/game/village/supperService');
+  initVillage();
+  P.story = 'free';
+  const h = houses.find((o) => tableOf(o) && family(o).length >= 2 && family(o).filter((m) => m.job !== '아이').length >= 2)!;
+  const fam = family(h), [cook, other] = fam.filter((m) => m.job !== '아이');
+  const supper = { key: 'supper', label: '', zone: 'home' };
+  const walk = (n: Npc, c: number) => { [n.x, n.y] = [c % W, Math.floor(c / W)]; };
+  const day = Math.floor(G.mins / 1440) * 1440;
+  const scene = (radish: number) => {
+    G.suppers = [];
+    G.dishes = [];
+    G.mins = day + 19 * 60 + 30;
+    Object.assign(h, { pantry: radish ? { basinRadish: radish } : {}, goods: {}, mealCredit: 0, hunger: 0 });
+    for (const n of fam) { [n.x, n.y] = h.floors[0]; n.path = []; n.key = 'eve'; n.carry = null; delete n.ateOut; }
+  };
+  const run = (mins: number, who: Npc[]) => { for (let k = 0; k < mins / 2; k++) { G.mins += 2; stepSuppers(); for (const n of who) stepSupper(n, supper, walk); } };
+  // 빈 집은 빈 상이고 결산에서 굶는다
+  scene(0);
+  run(70, fam);
+  assert.ok(supperOf(h)!.stage === 'table' && !supperOf(h)!.plates.length, '먹을 것이 없으면 상이 빈다');
+  assert.ok(eatDinnerFromPantry(h).need === dailyMealsOf(h) && h.hunger === 1, '빈 상은 끼니로 치지 않는다');
+  // 모자란 집은 그릇이 모자란다
+  scene(1);
+  run(70, [cook, other]);
+  assert.deepEqual(supperOf(h)!.plates.map((p) => p.meals), [2, 1], '세 끼로 두 어른이 나눠 먹는다');
+  // 집에 못 온 식구 몫은 결산에서 먹는다. 여관에서 먹은 식구는 그릇을 받지 않는다
+  scene(20);
+  other.ateOut = dayOf();
+  run(70, [cook, other]);
+  assert.deepEqual(supperOf(h)!.plates.map((p) => p.npcId), [cook.id], '여관에서 먹은 식구는 앉아만 있다');
+  assert.equal(eatDinnerFromPantry(h).fed, dailyMealsOf(h) - 4, '나머지 식구만 결산에서 먹는다');
+  // 나르다 멈추면 음식은 곳간으로 돌아간다
+  scene(20);
+  while (supperOf(h)?.stage !== 'carry') { run(2, [cook]); assert.ok(G.mins < day + 21 * 60); }
+  G.mins += 22;
+  stepSuppers();
+  assert.ok(pantryMealsOf(h) === 60 && supperOf(h)!.stage === 'cook' && supperOf(h)!.cookId === undefined, '못 나른 음식은 되돌아가고 다른 식구가 맡는다');
+  // 일과: 놀던 사람은 집으로 오고, 여관에서 먹은 사람·일하는 사람은 두고, 식탁이 없는 집은 예전대로다
+  scene(20);
+  const eve = { key: 'eve', label: '', zone: 'market' }, inn = { key: 'tavern', label: '', zone: 'inn' };
+  assert.equal(supperPlanFor(cook, 19.4, eve, eve), null);
+  assert.equal(supperPlanFor(cook, 19.6, eve, eve)?.key, 'supper');
+  assert.equal(supperPlanFor(cook, 19.2, { key: 'sleep' }, { key: 'sleep' })?.key, 'supper', '일찍 자는 사람도 저녁은 먹고 잔다');
+  assert.equal(supperPlanFor(cook, 20.2, inn, inn)?.key, 'supper', '여관에서 음식을 못 받으면 집에 온다');
+  assert.equal(supperPlanFor(cook, 19.7, inn, inn), null, '여관에 있던 사람은 20시까지 음식을 기다린다');
+  G.suppers.push({ houseId: h.id, day: dayOf(), stage: 'cook', who: [cook.id], plates: [], cookId: cook.id });
+  assert.equal(supperPlanFor(cook, 19.7, inn, inn)?.key, 'supper', '집에서 상을 차리던 사람은 여관으로 나가지 않는다');
+  G.suppers = [];
+  other.ateOut = dayOf();
+  assert.equal(supperPlanFor(other, 20.2, inn, inn), null, '여관에서 먹은 사람은 여관에 남는다');
+  assert.equal(supperPlanFor(cook, 20.2, { key: 'round' }, { key: 'round' }), null, '일하는 사람은 부르지 않는다');
+  assert.equal(supperPlanFor(cook, 21, eve, eve), null);
+  assert.equal(tableOf(P.home), null, '주인공 집에는 식탁이 없다');
+}
+
 // 여관 상차림 (village/dishes.ts·innService.ts): 음식은 재고·손·손님 앞 가운데 한 곳에만 있고, 받은 사람만 값을 치른다
 {
   initVillage();
@@ -10726,7 +10841,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   let b = candidates.find((n) => n.home !== a.home && n.home.warp)!;
   const aId = a.id, bId = b.id;
   for (const n of G.npcs) n.tr.연방신뢰 = 90;
-  b.tr.자기보호 = 20; // 맞고도 겁먹지 않는 사람이어야 앙심을 품는다 (마을마다 성격이 달라 여기서 정해 둔다)
+  [b.tr.자기보호, b.tr.의리] = [20, 60]; // 맞고도 겁먹지 않는 사람이어야 앙심을 품는다 (thoughts.ts feelFor는 둘의 차이를 본다. 마을마다 성격이 달라 여기서 정해 둔다)
   const outside = () => {
     for (const n of [a, b]) {
       [n.x, n.y] = marketCells[0];
@@ -15407,6 +15522,11 @@ console.log('TEST SUITE PASSED:', {
   [b.x, b.y] = [a.x + 1, a.y];
   startChat(a, b);
   assert.ok(!a.chat && !b.chat, '일하러 가야 할 사람은 새 이야기를 받지 않는다');
+  a.key = 'supper';
+  markOverdue(a, 'supper');
+  startChat(b, a);
+  assert.ok(!a.chat && !b.chat, '저녁상을 차리거나 먹는 사람은 새 이야기를 받지 않는다');
+  a.key = 'eve';
   markOverdue(a, 'eve');
   assert.equal(a.overdue, undefined, '다시 쉬는 시간이면 표시가 풀린다');
   startChat(a, b);
@@ -15740,7 +15860,7 @@ console.log('TEST SUITE PASSED:', {
   const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND, WILD_HOUSES } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
   const { CROPS: crops } = await import('../src/game/map/crops');
-  const { tile: cells, I: at, THICK_WALLS } = await import('../src/game/map/map');
+  const { tile: cells, I: at, HOME_TABLES, THICK_WALLS } = await import('../src/game/map/map');
   const { DOOR: door, STALL: stall, WALL: wall } = await import('../src/game/map/tiles');
   for (const h of MANA_HOUSES) {
     for (let x = 0; x < h.w; x++) assert.ok(x === h.door ? cells[at(h.x + x, h.y)] === door : [wall, stall].includes(cells[at(h.x + x, h.y)]), `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
@@ -15880,6 +16000,11 @@ console.log('TEST SUITE PASSED:', {
       }
       assert.ok(!solid(exit[0], exit[1]), `${name} 나가는 칸이 뚫려 있다`);
       const covered = new Set<string>();
+      // 저녁을 먹는 식탁(map.ts HOME_TABLES)은 그림의 식탁·의자·벽난로와 같은 자리다
+      const table = Object.entries(HOME_TABLES).find(([n, t]) => (t.up ? `${n} 2층` : n) === name)?.[1];
+      const chairs = table ? [table.at, [table.at[0] + 4, table.at[1]]] : [];
+      for (const [x, y] of chairs) assert.ok(plan.items.some((f) => f.n.startsWith('chair') && f.x === x && f.y === y), `${name} 식탁 의자 ${x},${y} 그림이 있다`);
+      if (table) assert.ok(plan.items.some((f) => f.n.startsWith('table') && f.x === table.at[0] + 1 && f.y === table.at[1] + 1) && table.hearth === plan.hearth, `${name} 식탁과 벽난로 자리`);
       for (const f of plan.items) {
         const [, , fw] = size(f.n);
         if (f.z !== undefined && !f.flat) { assert.ok(plan.items.some((t) => t.z === undefined && !t.flat && t.y === f.z && f.x >= t.x - 0.01 && f.x < t.x + size(t.n)[2]), `${name} ${f.n}이 탁자 위에 있다`); continue; }
@@ -15891,6 +16016,7 @@ console.log('TEST SUITE PASSED:', {
           for (let d = 0; d < (f.deep ?? 1); d++) covered.add(`${f.x + k},${f.y - d}`);
           assert.ok(open(Math.floor(f.x + k), f.y) || onWall(Math.floor(f.x + k), f.y), `${name} ${f.n}이 바닥이나 벽 앞에 있다`);
           if (f.free) assert.ok(name === '중앙 여관' && !solid(f.x + k, f.y), `${name} ${f.n}은 걷는 칸에 세운 여관 가구다`);
+          else if (chairs.some(([x, y]) => x === f.x && y === f.y)) assert.ok(f.n.startsWith('chair') && !solid(f.x, f.y), `${name} 식탁 의자 ${f.x},${f.y}에 앉을 수 있다`);
           else if (!f.deep) assert.ok(solid(Math.floor(f.x + k), f.y) && solid(Math.ceil(f.x + k), f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
         }
         // 뒷줄에 자루나 궤짝이 있으면 낮은 것만 놓는다

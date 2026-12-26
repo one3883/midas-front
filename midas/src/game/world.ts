@@ -45,6 +45,7 @@ import { corpseTurn } from './map/corpses';
 import { downedTurn } from './village/downedHelp';
 import { timedEvents } from './village/events';
 import { stepDishes } from './village/innService';
+import { stepSuppers } from './village/supperService';
 import { comingOfAgeTurn } from './village/comingOfAge';
 import { mateTurn } from './village/classmateCompanion';
 import { restoreTurn } from './prologue/restore';
@@ -124,6 +125,7 @@ function* worldTurn(): Generator<void, void> {
 
   applySeasonRooms(seasonOf(d)); // 고원 나무집 방: 계절마다 가구 칸이 바뀐다 (불러온 직후에도 맞춘다)
   timedEvents(d, t);
+  stepSuppers(); // 집 저녁상 치우기. 21시 결산(timedEvents)이 상에서 먹은 몫을 읽은 뒤여야 한다 (village/supperService.ts)
   stepDishes(); // 여관 상 치우기와 멈춘 서빙 정리 (village/innService.ts)
 
   // 심판관이 몰랐던 재질이 수련으로 드러난다

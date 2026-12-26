@@ -84,8 +84,9 @@ export function setDown(d: Dish, guest: Npc, until: number, cell?: [number, numb
   guest.ateOut = dayOf(); // 여관에서 먹은 사람은 그날 집 저녁 몫을 먹지 않는다
 }
 
+export const ateOutToday = (n: Npc) => n.ateOut === dayOf();
 /** 오늘 여관에서 먹은 식구의 몫 (집 저녁 끼니에서 뺀다) */
-export const ateOutMeals = (h: Building) => G.npcs.filter((n) => n.home === h && n.ateOut === dayOf()).length * ADULT_MEALS;
+export const ateOutMeals = (h: Building) => G.npcs.filter((n) => n.home === h && ateOutToday(n)).length * ADULT_MEALS;
 
 /** 이 사람이 나르고 있는 음식 */
 export const dishCarriedBy = (id: number) => G.dishes.find((d) => d.stage === 'carry' && d.serverId === id);
