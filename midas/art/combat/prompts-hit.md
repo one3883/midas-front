@@ -1,15 +1,15 @@
-# 전투 출연진 피격 그림 프롬프트 (37장)
+# 전투 출연진 피격 그림 프롬프트 (45장)
 
-전투에서 맞는 순간 잠깐 보이는 그림이다. 출연진(`src/game/battle/cast.json`)과 농부(생성기의 `PENDING`)의 직업·성별마다 한 줄이다. 직업·성별이 같고 얼굴만 다른 사람들은 이 한 장을 함께 쓴다(`battle/cast.ts poseIds`).
+전투에서 맞는 순간 잠깐 보이는 그림이다. 출연진(`src/game/battle/cast.json`)과 농부(생성기의 `PENDING`)의 직업·성별마다 한 줄이다. 직업·성별이 같고 얼굴만 다른 사람들은 이 한 장을 함께 쓰고(`battle/cast.ts poseIds`), 머리색이나 머리 모양이 다른 사람은 따로 뽑는다.
 이 파일은 `node scripts/gen-attack-prompts.mjs`가 공격 프롬프트와 함께 만든다. 남자 주인공 피격 그림은 이미 있어서(`art/combat/hero/hero-m-01-hit.png`) 뺐다.
 맞는 자세는 남자 주인공 피격 그림과 같다: 오른쪽에서 크게 맞아 왼쪽 뒤로 휘청이고, 얼굴은 여전히 오른쪽(적)을 본다. 손에 든 것은 놓지 않는다.
 
-## 쓰는 법 (공격 그림 뽑을 때와 같다)
+## 쓰는 법
 
-1. 한 번만: **스타일** 칸에 `art/combat/heroine-attack.png`를 두고 **raw**를 켠다.
-2. 한 줄마다: 그 사람의 **대기 원본**을 **편집** 칸에 둔다(공격 그림이 아니라 대기 그림. 옷·생김새를 대기 그림에서 가져온다). "영감으로 사용"은 끄고, 앞 사람 그림은 뺀다. 프롬프트를 그대로 붙여 넣는다.
+1. 상자 하나를 통째로 복사해 미드저니에 붙여 넣는다. 글 끝의 `--sref`(스타일)와 `--edit`(그 사람의 대기 그림) 주소로 참고 그림이 함께 들어가므로 스타일·편집 칸은 비워 둔다.
+2. 처음에는 한 장만 돌려 본다. 그림이 들어가지 않으면 적힌 대기 원본을 편집 칸에 끌어 넣고 글에서 `--edit 주소`만 지운다.
 3. 넷 가운데 하나를 골라 `<id>-hit.png`로 받아 `art/combat/attack/`에 둔다(공격 원본과 같은 폴더. 예: `guard-f-01-hit.png`). 왼쪽을 보면 다시 뽑지 말고 이름 끝에 `_L`을 붙인다.
-4. `node scripts/build-cast.mjs`를 돌리면 `art/combat/cast-hit/<id>.png`가 생기고, 전투에서 그 사람이 맞을 때 바로 쓰인다(주인공 자리든 2번 칸 동료든).
+4. `node scripts/build-cast.mjs`를 돌리면 `art/combat/cast-hit/<id>.png`가 생긴다. 지금의 대열 전투는 미카의 맞는 그림만 읽으므로, 받은 뒤 `battle-dd/art.ts hitUrl`에 이어야 보인다.
 
 ## 고를 때
 
@@ -25,7 +25,7 @@
 **1. `lord-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_black_boots__4e4f870e-a075-4439-9791-546387cbf447_1.png`
 
 ```
-full body action illustration from head to black boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the sword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to black boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the sword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/4e4f870e-a075-4439-9791-546387cbf447/0_1.png --v 8.2
 ```
 
 
@@ -34,13 +34,13 @@ full body action illustration from head to black boots, three-quarter side profi
 **2. `elder-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_leather_70329caa-0ffb-4620-9936-5de53cde0e99_2.png`
 
 ```
-full body action illustration from head to worn leather shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the gnarled walking stick still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to worn leather shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the gnarled walking stick still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/70329caa-0ffb-4620-9936-5de53cde0e99/0_2.png --v 8.2
 ```
 
 **3. `elder-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_leather_49a3bb28-b390-4a5e-979d-87d016a43b1f_2.png`
 
 ```
-full body action illustration from head to worn leather shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the gnarled walking stick still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to worn leather shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the gnarled walking stick still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/49a3bb28-b390-4a5e-979d-87d016a43b1f/0_2.png --v 8.2
 ```
 
 
@@ -49,13 +49,13 @@ full body action illustration from head to worn leather shoes, three-quarter sid
 **4. `blacksmith-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_heavy_work_b_d47d8e0d-57ae-4c03-b0bb-ca33aea0a2c4_1.png`
 
 ```
-full body action illustration from head to heavy work boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the heavy forging hammer still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to heavy work boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the heavy forging hammer still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/d47d8e0d-57ae-4c03-b0bb-ca33aea0a2c4/0_1.png --v 8.2
 ```
 
 **5. `blacksmith-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_heavy_work_b_891dc900-613e-4bcc-b15f-fa3f4ed8c7a1_0.png`
 
 ```
-full body action illustration from head to heavy work boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the heavy forging hammer still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to heavy work boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the heavy forging hammer still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/891dc900-613e-4bcc-b15f-fa3f4ed8c7a1/0_0.png --v 8.2
 ```
 
 
@@ -64,7 +64,7 @@ full body action illustration from head to heavy work boots, three-quarter side 
 **6. `tailor-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_cloth_s_4eb243ea-b123-4f43-ae5b-3b6b04c03183_1.png`
 
 ```
-full body action illustration from head to soft cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short belt knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to soft cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short belt knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/4eb243ea-b123-4f43-ae5b-3b6b04c03183/0_1.png --v 8.2
 ```
 
 
@@ -73,7 +73,7 @@ full body action illustration from head to soft cloth shoes, three-quarter side 
 **7. `innkeeper-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_wooden_clogs_1896eb80-c921-4faf-8afd-f8bbb563443e_2.png`
 
 ```
-full body action illustration from head to wooden clogs, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short kitchen knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to wooden clogs, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short kitchen knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/1896eb80-c921-4faf-8afd-f8bbb563443e/0_2.png --v 8.2
 ```
 
 
@@ -82,230 +82,278 @@ full body action illustration from head to wooden clogs, three-quarter side prof
 **8. `teacherKnight-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_riding__a239866a-d5a6-413f-a2bf-2a60be6d7cfb_2.png`
 
 ```
-full body action illustration from head to worn riding boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the sword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to worn riding boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the sword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/a239866a-d5a6-413f-a2bf-2a60be6d7cfb/0_2.png --v 8.2
 ```
 
 
-## 기사 (2장)
+## 기사 (3장)
 
 **9. `knight-f-02`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_armored_stee_b93bae98-686e-43e8-8dbd-2eaed118c177_1.png`
 
 ```
-full body action illustration from head to armored steel boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the longsword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to armored steel boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the longsword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/b93bae98-686e-43e8-8dbd-2eaed118c177/0_1.png --v 8.2
 ```
 
-**10. `knight-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_armored_stee_e7d43d9d-51da-45a6-8e5b-e943a0be4afc_0.png`
+**10. `knight-f-03`** · 여 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_armored_stee_e3199784-2291-4906-8c64-737184feb309_0.png`
 
 ```
-full body action illustration from head to armored steel boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the longsword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to armored steel boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the longsword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/e3199784-2291-4906-8c64-737184feb309/0_0.png --v 8.2
+```
+
+**11. `knight-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_armored_stee_e7d43d9d-51da-45a6-8e5b-e943a0be4afc_0.png`
+
+```
+full body action illustration from head to armored steel boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the longsword still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/e7d43d9d-51da-45a6-8e5b-e943a0be4afc/0_0.png --v 8.2
 ```
 
 
-## 의원 (1장)
+## 의원 (2장)
 
-**11. `physician-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_neat_leather_334b5f4c-c39c-443b-9231-b2836db1149e_2.png`
+**12. `physician-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_neat_leather_334b5f4c-c39c-443b-9231-b2836db1149e_2.png`
 
 ```
-full body action illustration from head to neat leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small sharp knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to neat leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small sharp knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/334b5f4c-c39c-443b-9231-b2836db1149e/0_2.png --v 8.2
+```
+
+**13. `physician-f-02`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_neat_leather_8955bfb9-cce9-4893-95fc-c00b5c4498ff_1.png`
+
+```
+full body action illustration from head to neat leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small sharp knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/8955bfb9-cce9-4893-95fc-c00b5c4498ff/0_1.png --v 8.2
 ```
 
 
 ## 방앗간 (2장)
 
-**12. `miller-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_heavy_wooden_b3de1c0f-e28d-4c08-90e9-1c5eadadcdcd_2.png`
+**14. `miller-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_heavy_wooden_b3de1c0f-e28d-4c08-90e9-1c5eadadcdcd_2.png`
 
 ```
-full body action illustration from head to heavy wooden clogs, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long wooden mill pole still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to heavy wooden clogs, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long wooden mill pole still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/b3de1c0f-e28d-4c08-90e9-1c5eadadcdcd/0_2.png --v 8.2
 ```
 
-**13. `miller-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_heavy_wooden_10f3a2d3-5097-4cb5-9bdb-68255f710e50_0.png`
+**15. `miller-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_heavy_wooden_10f3a2d3-5097-4cb5-9bdb-68255f710e50_0.png`
 
 ```
-full body action illustration from head to heavy wooden clogs, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long wooden mill pole still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to heavy wooden clogs, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long wooden mill pole still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/10f3a2d3-5097-4cb5-9bdb-68255f710e50/0_0.png --v 8.2
 ```
 
 
 ## 경비병 (1장)
 
-**14. `guard-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_plain_leathe_5514de64-8af2-44dc-9714-5945cebbc16d_0.png`
+**16. `guard-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_plain_leathe_5514de64-8af2-44dc-9714-5945cebbc16d_0.png`
 
 ```
-full body action illustration from head to plain leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short spear, the round wooden shield arm knocked aside still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to plain leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short spear, the round wooden shield arm knocked aside still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/5514de64-8af2-44dc-9714-5945cebbc16d/0_0.png --v 8.2
 ```
 
 
-## 보온석 관리인 (1장)
+## 보온석 관리인 (2장)
 
-**15. `stoneKeeper-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_thick-soled__8aa7119d-feeb-4f1a-a540-7aafd9515652_2.png`
+**17. `stoneKeeper-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_thick-soled__8aa7119d-feeb-4f1a-a540-7aafd9515652_2.png`
 
 ```
-full body action illustration from head to thick-soled work shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short work knife in the heavy fireproof glove still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to thick-soled work shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short work knife in the heavy fireproof glove still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/8aa7119d-feeb-4f1a-a540-7aafd9515652/0_2.png --v 8.2
+```
+
+**18. `stoneKeeper-m-02`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_thick-soled__a9463eb2-713c-48c2-890d-03f9c5ea4951_3.png`
+
+```
+full body action illustration from head to thick-soled work shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short work knife in the heavy fireproof glove still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/a9463eb2-713c-48c2-890d-03f9c5ea4951/0_3.png --v 8.2
 ```
 
 
 ## 교사·징세관 (2장)
 
-**16. `official-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_polished_sho_e0373102-0828-4516-b93d-895aa770dd2c_0.png`
+**19. `official-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_polished_sho_e0373102-0828-4516-b93d-895aa770dd2c_0.png`
 
 ```
-full body action illustration from head to polished shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short knife, the ledger clutched to the chest still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to polished shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short knife, the ledger clutched to the chest still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/e0373102-0828-4516-b93d-895aa770dd2c/0_0.png --v 8.2
 ```
 
-**17. `official-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_polished_sho_9a0cb883-688b-473d-b3c3-da40f8236db0_1.png`
+**20. `official-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_polished_sho_9a0cb883-688b-473d-b3c3-da40f8236db0_1.png`
 
 ```
-full body action illustration from head to polished shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short knife, the ledger clutched to the chest still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to polished shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short knife, the ledger clutched to the chest still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/9a0cb883-688b-473d-b3c3-da40f8236db0/0_1.png --v 8.2
 ```
 
 
 ## 숲 사냥꾼 (2장)
 
-**18. `forestHunter-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_fur-trimmed__349fa422-f5a5-4025-b951-8517bd32fd8d_0.png`
+**21. `forestHunter-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_fur-trimmed__349fa422-f5a5-4025-b951-8517bd32fd8d_0.png`
 
 ```
-full body action illustration from head to fur-trimmed boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the curved yew bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to fur-trimmed boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the curved yew bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/349fa422-f5a5-4025-b951-8517bd32fd8d/0_0.png --v 8.2
 ```
 
-**19. `forestHunter-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_fur-trimmed__ad973197-66e3-47d1-b078-a3935ccc56b6_3.png`
+**22. `forestHunter-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_fur-trimmed__ad973197-66e3-47d1-b078-a3935ccc56b6_3.png`
 
 ```
-full body action illustration from head to fur-trimmed boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the curved yew bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to fur-trimmed boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the curved yew bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/ad973197-66e3-47d1-b078-a3935ccc56b6/0_3.png --v 8.2
 ```
 
 
 ## 길잡이 (2장)
 
-**20. `scout-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_0.png`
+**23. `scout-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad_0.png`
 
 ```
-full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short recurve bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short recurve bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/36b63aec-8aa6-4bca-9d7a-4e90ace7f3ad/0_0.png --v 8.2
 ```
 
-**21. `scout-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_0.png`
+**24. `scout-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_wrapped_5cb3a1f7-c906-428e-94de-e24a996c9aed_0.png`
 
 ```
-full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short recurve bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to soft wrapped boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the short recurve bow still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/5cb3a1f7-c906-428e-94de-e24a996c9aed/0_0.png --v 8.2
 ```
 
 
 ## 상인 (2장)
 
-**22. `merchant-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_buckled_shoe_22a80d7c-e227-4606-beec-03f5398200b9_1.png`
+**25. `merchant-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_buckled_shoe_22a80d7c-e227-4606-beec-03f5398200b9_1.png`
 
 ```
-full body action illustration from head to buckled shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small ornate knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to buckled shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small ornate knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/22a80d7c-e227-4606-beec-03f5398200b9/0_1.png --v 8.2
 ```
 
-**23. `merchant-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_buckled_shoe_534a8784-02b7-4719-be66-2f399e466ea3_2.png`
+**26. `merchant-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_buckled_shoe_534a8784-02b7-4719-be66-2f399e466ea3_2.png`
 
 ```
-full body action illustration from head to buckled shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small ornate knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to buckled shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the small ornate knife still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/534a8784-02b7-4719-be66-2f399e466ea3/0_2.png --v 8.2
 ```
 
 
-## 헌터 (2장)
+## 헌터 (4장)
 
-**24. `hunter-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_174f027d-099a-41a8-b999-8a5f1f2c9eea_0.png`
-
-```
-full body action illustration from head to soft leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the serrated short blade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
-```
-
-**25. `hunter-m-03`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_baa5f431-41ba-45c4-9b55-da9e45ca2b77_2.png`
+**27. `hunter-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_174f027d-099a-41a8-b999-8a5f1f2c9eea_0.png`
 
 ```
-full body action illustration from head to soft leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the serrated short blade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to soft leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the serrated short blade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/174f027d-099a-41a8-b999-8a5f1f2c9eea/0_0.png --v 8.2
+```
+
+**28. `hunter-f-03`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_677a7625-29bb-4254-b9a3-15c517d3c186_0.png`
+
+```
+full body action illustration from head to soft leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the serrated short blade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/677a7625-29bb-4254-b9a3-15c517d3c186/0_0.png --v 8.2
+```
+
+**29. `hunter-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_962e5555-3b35-482c-92d9-de09cbe337ee_0.png`
+
+```
+full body action illustration from head to soft leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the serrated short blade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/962e5555-3b35-482c-92d9-de09cbe337ee/0_0.png --v 8.2
+```
+
+**30. `hunter-m-03`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_leather_baa5f431-41ba-45c4-9b55-da9e45ca2b77_2.png`
+
+```
+full body action illustration from head to soft leather boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the serrated short blade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/baa5f431-41ba-45c4-9b55-da9e45ca2b77/0_2.png --v 8.2
 ```
 
 
 ## 마법사 · 유물 팔찌 (1장)
 
-**26. `braceletMage-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_sandals_thre_47235714-e27c-4f4e-a8eb-6e315e0936a8_2.png`
+**31. `braceletMage-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_sandals_thre_47235714-e27c-4f4e-a8eb-6e315e0936a8_2.png`
 
 ```
-full body action illustration from head to sandals, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the arm wearing the relic bracelet flung out to the side, the bracelet does not glow, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to sandals, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the arm wearing the relic bracelet flung out to the side, the bracelet does not glow, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/47235714-e27c-4f4e-a8eb-6e315e0936a8/0_2.png --v 8.2
 ```
 
 
 ## 마법사 · 유물 지팡이 (2장)
 
-**27. `wandMage-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_boots_t_e3b44e02-fd18-4232-beba-020d8aa5bb1b_2.png`
+**32. `wandMage-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_boots_t_e3b44e02-fd18-4232-beba-020d8aa5bb1b_2.png`
 
 ```
-full body action illustration from head to soft boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the carved relic staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to soft boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the carved relic staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/e3b44e02-fd18-4232-beba-020d8aa5bb1b/0_2.png --v 8.2
 ```
 
-**28. `wandMage-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_boots_t_2f64c551-ae15-4220-a17c-80b67f0dcb32_2.png`
+**33. `wandMage-m-01`** · 남 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_soft_boots_t_2f64c551-ae15-4220-a17c-80b67f0dcb32_2.png`
 
 ```
-full body action illustration from head to soft boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the carved relic staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to soft boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the carved relic staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/2f64c551-ae15-4220-a17c-80b67f0dcb32/0_2.png --v 8.2
 ```
 
 
 ## 마법사 · 냉기 (2장)
 
-**29. `frostMage-f-01`** · 여 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_long_boots_t_807a9881-39b8-49b9-b8fa-9d16c9c0cfa9_2.png`
+**34. `frostMage-f-01`** · 여 · 성별 확인 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_long_boots_t_807a9881-39b8-49b9-b8fa-9d16c9c0cfa9_2.png`
 
 ```
-full body action illustration from head to long boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, both hands empty and flung up, no glow on the hands, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to long boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, both hands empty and flung up, no glow on the hands, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/807a9881-39b8-49b9-b8fa-9d16c9c0cfa9/0_2.png --v 8.2
 ```
 
-**30. `frostMage-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_long_boots_t_e6ebffab-97f1-4632-90c6-ef469f48f9d3_0.png`
+**35. `frostMage-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_long_boots_t_e6ebffab-97f1-4632-90c6-ef469f48f9d3_0.png`
 
 ```
-full body action illustration from head to long boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, both hands empty and flung up, no glow on the hands, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to long boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, both hands empty and flung up, no glow on the hands, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/e6ebffab-97f1-4632-90c6-ef469f48f9d3/0_0.png --v 8.2
 ```
 
 
-## 같은 반 친구 (1장)
+## 같은 반 친구 (3장)
 
-**31. `youth-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_simple_shoes_09f961d6-a786-4356-967b-f46198633aad_0.png`
+**36. `youth-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_simple_shoes_09f961d6-a786-4356-967b-f46198633aad_0.png`
 
 ```
-full body action illustration from head to simple shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the wooden practice staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to simple shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the wooden practice staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/09f961d6-a786-4356-967b-f46198633aad/0_0.png --v 8.2
+```
+
+**37. `youth-f-02`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_simple_shoes_0ee11365-1808-4f69-a17a-6192321e5ab4_2.png`
+
+```
+full body action illustration from head to simple shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the wooden practice staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/0ee11365-1808-4f69-a17a-6192321e5ab4/0_2.png --v 8.2
+```
+
+**38. `youth-f-03`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_simple_shoes_13837f23-ff46-4a26-9bc4-3090519e1617_2.png`
+
+```
+full body action illustration from head to simple shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the wooden practice staff still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/13837f23-ff46-4a26-9bc4-3090519e1617/0_2.png --v 8.2
 ```
 
 
 ## 강꾼 (2장)
 
-**32. `riverWorker-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_tall_wading__964aca88-2dca-449f-b03e-7d2f81ada753_2.png`
+**39. `riverWorker-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_tall_wading__964aca88-2dca-449f-b03e-7d2f81ada753_2.png`
 
 ```
-full body action illustration from head to tall wading boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the stone forearm flung out to the side, the stone hand keeps its fixed cupped shape and holds nothing, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to tall wading boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the stone forearm flung out to the side, the stone hand keeps its fixed cupped shape and holds nothing, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/964aca88-2dca-449f-b03e-7d2f81ada753/0_2.png --v 8.2
 ```
 
-**33. `riverWorker-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_tall_wading__f313c7a3-787c-4b5e-b937-b37771cebcb3_3.png`
+**40. `riverWorker-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_tall_wading__f313c7a3-787c-4b5e-b937-b37771cebcb3_3.png`
 
 ```
-full body action illustration from head to tall wading boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the stone forearm flung out to the side, the stone hand keeps its fixed cupped shape and holds nothing, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to tall wading boots, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the stone forearm flung out to the side, the stone hand keeps its fixed cupped shape and holds nothing, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/f313c7a3-787c-4b5e-b937-b37771cebcb3/0_3.png --v 8.2
 ```
 
 
 ## 흙꾼 (2장)
 
-**34. `earthWorker-f-01`** · 여 · 왼쪽을 봄 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_straw_sandal_7122017a-3366-4668-bf12-664253695e25_0_L.png`
+**41. `earthWorker-f-01`** · 여 · 왼쪽을 봄 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_straw_sandal_7122017a-3366-4668-bf12-664253695e25_0_L.png`
 
 ```
-full body action illustration from head to straw sandals, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the square spade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to straw sandals, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the square spade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/7122017a-3366-4668-bf12-664253695e25/0_0.png --v 8.2
 ```
 
-**35. `earthWorker-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_straw_sandal_de0f83e9-9c27-4eb3-968f-f4b8ef34746d_1.png`
+**42. `earthWorker-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_straw_sandal_de0f83e9-9c27-4eb3-968f-f4b8ef34746d_1.png`
 
 ```
-full body action illustration from head to straw sandals, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the square spade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to straw sandals, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the square spade still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/de0f83e9-9c27-4eb3-968f-f4b8ef34746d/0_1.png --v 8.2
 ```
 
 
-## 농부 (2장)
+## 농부 (3장)
 
-**36. `farmer-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_878f6342-4160-466a-9339-584593afaabe_2.png`
-
-```
-full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long iron hoe still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
-```
-
-**37. `farmer-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_0.png`
+**43. `farmer-f-01`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_878f6342-4160-466a-9339-584593afaabe_2.png`
 
 ```
-full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long iron hoe still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur
+full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long iron hoe still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/878f6342-4160-466a-9339-584593afaabe/0_2.png --v 8.2
+```
+
+**44. `farmer-f-02`** · 여 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_c579bc80-eff2-49b8-b5f0-8f243111e045_2.png`
+
+```
+full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long iron hoe still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/c579bc80-eff2-49b8-b5f0-8f243111e045/0_2.png --v 8.2
+```
+
+**45. `farmer-m-01`** · 남 · 편집 칸 `idle/sdf_full_body_standing_illustration_from_head_to_worn_cloth_s_42be4c33-998a-4771-89b8-846e8910e25c_0.png`
+
+```
+full body action illustration from head to worn cloth shoes, three-quarter side profile facing right, recoiling backward to the left after a heavy blow from the right, still facing right, upper body bent back and twisted, head snapped aside with eyes squeezed shut and teeth gritted, hair and clothes thrown back by the impact, off balance on one foot, the long iron hoe still gripped but swung wide, the free hand flung up, heavy black ink outlines, gritty dark fantasy anime art style, deep shadows, isolated on a pure white background, no background elements --ar 11:16 --no pixel art, glow, ground shadow, motion blur --raw --sref https://s.mj.run/_gxSDzAdQD8 --edit https://cdn.midjourney.com/42be4c33-998a-4771-89b8-846e8910e25c/0_0.png --v 8.2
 ```

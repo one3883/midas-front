@@ -174,6 +174,16 @@ console.log(`art/combat/prompts-attack.md: ${rows.length}줄`);
 
 // ───────── 피격 그림 ─────────
 
+/** 사람 전투 그림의 화풍 참고 그림 (미드저니에 이미 올라가 있다) */
+const STYLE_REF = 'https://s.mj.run/_gxSDzAdQD8';
+/** 대기 원본의 미드저니 주소. 파일 이름의 작업 번호와 몇째 그림인지로 만든다. 번호가 없으면 저장소의 오린 그림을 쓴다 */
+const editRef = (c) => {
+  const m = c.src.match(/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})_([0-3])(?:_L)?\.png$/);
+  return m ? `https://cdn.midjourney.com/${m[1]}/0_${m[2]}.png` : `https://raw.githubusercontent.com/one3883/midas-front/main/midas/art/combat/cast/${c.id}.png`;
+};
+/** 붙여 넣기만 하면 참고 그림이 함께 들어가는 끝부분 */
+const refs = (c) => `--raw --sref ${STYLE_REF} --edit ${editRef(c)} --v 8.2`;
+
 // 직업·성별이 같은 사람은 피격 그림 한 장을 함께 쓰므로 묶음마다 한 사람만 줄을 둔다(공격 그림을 가진 사람, 없으면 첫 사람)
 const groupKey = (c) => `${c.job}-${c.gender}`;
 const hitRep = new Map();
@@ -183,19 +193,21 @@ for (const r of rows) {
   const cur = hitRep.get(k);
   if (!cur || (!own(cur.c.id, 'attack') && own(r.c.id, 'attack'))) hitRep.set(k, r);
 }
-const hitRows = rows.filter((r) => hitRep.get(groupKey(r.c)) === r);
+/** 같은 직업·성별이라도 머리색이나 모양이 달라 남의 맞는 그림을 쓰면 딴사람이 되는 사람은 따로 뽑는다 (2026-12-26) */
+const HIT_OWN = new Set(['knight-f-03', 'physician-f-02', 'stoneKeeper-m-02', 'hunter-f-03', 'hunter-m-01', 'youth-f-02', 'youth-f-03', 'farmer-f-02']);
+const hitRows = rows.filter((r) => hitRep.get(groupKey(r.c)) === r || HIT_OWN.has(r.c.id));
 let hmd = `# 전투 출연진 피격 그림 프롬프트 (${hitRows.length}장)
 
-전투에서 맞는 순간 잠깐 보이는 그림이다. 출연진(\`src/game/battle/cast.json\`)과 농부(생성기의 \`PENDING\`)의 직업·성별마다 한 줄이다. 직업·성별이 같고 얼굴만 다른 사람들은 이 한 장을 함께 쓴다(\`battle/cast.ts poseIds\`).
+전투에서 맞는 순간 잠깐 보이는 그림이다. 출연진(\`src/game/battle/cast.json\`)과 농부(생성기의 \`PENDING\`)의 직업·성별마다 한 줄이다. 직업·성별이 같고 얼굴만 다른 사람들은 이 한 장을 함께 쓰고(\`battle/cast.ts poseIds\`), 머리색이나 머리 모양이 다른 사람은 따로 뽑는다.
 이 파일은 \`node scripts/gen-attack-prompts.mjs\`가 공격 프롬프트와 함께 만든다. 남자 주인공 피격 그림은 이미 있어서(\`art/combat/hero/hero-m-01-hit.png\`) 뺐다.
 맞는 자세는 남자 주인공 피격 그림과 같다: 오른쪽에서 크게 맞아 왼쪽 뒤로 휘청이고, 얼굴은 여전히 오른쪽(적)을 본다. 손에 든 것은 놓지 않는다.
 
-## 쓰는 법 (공격 그림 뽑을 때와 같다)
+## 쓰는 법
 
-1. 한 번만: **스타일** 칸에 \`art/combat/heroine-attack.png\`를 두고 **raw**를 켠다.
-2. 한 줄마다: 그 사람의 **대기 원본**을 **편집** 칸에 둔다(공격 그림이 아니라 대기 그림. 옷·생김새를 대기 그림에서 가져온다). "영감으로 사용"은 끄고, 앞 사람 그림은 뺀다. 프롬프트를 그대로 붙여 넣는다.
+1. 상자 하나를 통째로 복사해 미드저니에 붙여 넣는다. 글 끝의 \`--sref\`(스타일)와 \`--edit\`(그 사람의 대기 그림) 주소로 참고 그림이 함께 들어가므로 스타일·편집 칸은 비워 둔다.
+2. 처음에는 한 장만 돌려 본다. 그림이 들어가지 않으면 적힌 대기 원본을 편집 칸에 끌어 넣고 글에서 \`--edit 주소\`만 지운다.
 3. 넷 가운데 하나를 골라 \`<id>-hit.png\`로 받아 \`art/combat/attack/\`에 둔다(공격 원본과 같은 폴더. 예: \`guard-f-01-hit.png\`). 왼쪽을 보면 다시 뽑지 말고 이름 끝에 \`_L\`을 붙인다.
-4. \`node scripts/build-cast.mjs\`를 돌리면 \`art/combat/cast-hit/<id>.png\`가 생기고, 전투에서 그 사람이 맞을 때 바로 쓰인다(주인공 자리든 2번 칸 동료든).
+4. \`node scripts/build-cast.mjs\`를 돌리면 \`art/combat/cast-hit/<id>.png\`가 생긴다. 지금의 대열 전투는 미카의 맞는 그림만 읽으므로, 받은 뒤 \`battle-dd/art.ts hitUrl\`에 이어야 보인다.
 
 ## 고를 때
 
@@ -216,7 +228,7 @@ for (const { c, hit } of hitRows) {
   }
   n++;
   const notes = [c.flip ? '왼쪽을 봄' : '', c.check ?? ''].filter(Boolean).join(' · ');
-  hmd += `\n**${n}. \`${c.id}\`** · ${GENDER[c.gender]}${notes ? ` · ${notes}` : ''}${mark(c.id, 'hit')} · 편집 칸 \`${c.dir ?? 'idle/'}${c.src}\`\n\n\`\`\`\n${hit}\n\`\`\`\n`;
+  hmd += `\n**${n}. \`${c.id}\`** · ${GENDER[c.gender]}${notes ? ` · ${notes}` : ''}${mark(c.id, 'hit')} · 편집 칸 \`${c.dir ?? 'idle/'}${c.src}\`\n\n\`\`\`\n${hit} ${refs(c)}\n\`\`\`\n`;
 }
 writeFileSync(join(HERE, 'art/combat/prompts-hit.md'), hmd);
 console.log(`art/combat/prompts-hit.md: ${hitRows.length}줄`);

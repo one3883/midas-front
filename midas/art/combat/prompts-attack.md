@@ -2,7 +2,7 @@
 
 남은 것 0장: . 받은 줄에는 ✅가 붙는다(남자 주인공 공격 그림은 `art/combat/hero/`에 따로 있다). 직업·성별이 같고 얼굴만 다른 사람들은 그림 하나를 함께 쓰므로 한 장만 뽑으면 된다(`battle/cast.ts poseIds`). 🔁는 같은 직업의 다른 성별 그림을 빌려 쓰는 중이라는 뜻이다(`cast.json`의 `poseFrom`). 제 그림을 받으면 그쪽을 쓴다.
 
-전투 출연진(`src/game/battle/cast.json`) 한 사람마다 한 줄이다. 공격 동작은 게임에서 그 직업이 쓰는 기술(`battle/fighters.ts`)에 맞췄다.
+전투 출연진(`src/game/battle/cast.json`) 한 사람마다 한 줄이다. 공격 동작은 게임에서 그 직업이 쓰는 기술(옛 대치 전투 기준)에 맞췄다.
 이 파일은 `node scripts/gen-attack-prompts.mjs`가 만든다. 출연진이 늘면 다시 돌린다.
 농부처럼 출연진에 아직 없지만 대기 그림을 먼저 뽑아 둔 사람은 맨 끝에 둔다(생성기의 `PENDING`). 편집 칸 경로가 `art/portraits/` 쪽이다.
 
