@@ -90,7 +90,7 @@ export function overhearRumor(r: VillageRumor, speaker: Npc, listener: Npc): boo
   if (room(speaker.x, speaker.y) !== room(P.x, P.y) || cheb(speaker, P) > OVERHEAR_RANGE) return false;
   const now = G.mins;
   if (!speaker.speech || speaker.speech.until <= now) {
-    speaker.speech = { kind: 'chatter', text: r.t, at: now, until: now + 20 };
+    speaker.speech = { kind: 'chatter', text: r.t, at: now, until: now + 20, topic: 'news' };
   }
   notePlayerHeard({ text: r.t, feed: r }, speaker, listener);
   onCh6MindGossip();

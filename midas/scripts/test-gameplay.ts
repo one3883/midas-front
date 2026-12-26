@@ -15890,6 +15890,45 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(workPose('market', 0, 0, 0), null);
 }
 
+// 감정과 버릇 (render/feelings.ts): 말풍선 내용에 맞는 이모티콘과 몸짓을 고른다. 읽기만 한다
+{
+  const { EMOJI_COLS, EMOJI_ROWS, EMOJI_SIZE, emojiAt, emojiOf, FEELINGS, feelingOf, feelingPose, habitPose, isUrgent, seatPose } = await import('../src/game/render/feelings');
+  type Feeling = import('../src/game/render/feelings').Feeling;
+  const { ACTS } = await import('../src/game/render/manaCells');
+  for (const [name, { face }] of Object.entries(FEELINGS)) for (const e of face) {
+    const [x, y] = emojiAt(e);
+    assert.ok(x >= 0 && y >= 0 && x < EMOJI_COLS * EMOJI_SIZE && y < EMOJI_ROWS * EMOJI_SIZE, `${name} 이모티콘 ${e}가 시트 안이다`);
+  }
+  assert.deepEqual([emojiAt('dots'), emojiAt('zzz'), emojiAt('furious'), emojiAt('moneybag')], [[0, 0], [48, 0], [80, 112], [112, 144]], '시트 차례가 원본과 같다');
+  for (let t = 0; t < 40000; t += 300) assert.ok((FEELINGS.quarrel.face as readonly string[]).includes(emojiOf('quarrel', t, 5)));
+
+  const [n, m] = G.npcs.filter((o) => !o.outsider && o.job !== '아이');
+  const base = { ...n, alarm: null, attitude: '중립' as const, key: 'idle', path: [], trauma: 0, speech: undefined, dramaState: undefined, transforming: null, chat: undefined };
+  const feel = (o: Partial<typeof n>) => { const who = { ...base, ...o } as typeof n; return feelingOf(npcBubbleOf(who, G.mins), who, G.mins); };
+  const drama = (kind: NonNullable<typeof n.dramaState>['kind']) => feel({ dramaState: { kind, otherId: m.id, until: G.mins + 20 } });
+  for (const kind of ['brawl', 'quarrel', 'confront', 'jealous', 'sided', 'avoid', 'apology', 'leaked', 'reconcile'] as const) assert.equal(drama(kind), kind, `${kind}은 저마다 다른 감정이다`);
+  assert.equal(feel({ alarm: 'foe' }), 'alarm');
+  assert.equal(feel({ alarm: 'foe', dramaState: { kind: 'sided', otherId: m.id, until: G.mins + 20 } }), 'alarm', '적을 보면 편들기보다 놀람이 먼저다');
+  assert.equal(feel({ key: 'withdraw' }), 'grief');
+  assert.equal(feel({ key: 'transform' }), 'changing');
+  const said = (topic?: string) => feel({ speech: { text: '말', kind: 'chatter', at: G.mins, until: G.mins + 10, inPassing: true, topic } });
+  assert.deepEqual([said('friendship'), said('mood'), said('news'), said('weather'), said()], ['friend', 'gloom', 'news', 'talk', 'talk'], '화제에 맞는 얼굴이고, 화제가 없는 옛 저장은 보통 이야기다');
+  assert.equal(feelingOf({ kind: 'emotion', emotion: 'fear' }), 'scared', '적도 이모티콘을 쓴다');
+  assert.equal(feelingOf(null, base as typeof n, G.mins), null);
+
+  const acts = (get: (t: number) => { act: string } | null) => { const set = new Set<string>(); for (let t = 0; t < 400000; t += 500) set.add(get(t)?.act ?? '서기'); return set; };
+  for (const f of Object.keys(FEELINGS) as Feeling[]) for (const urgent of [true, false]) for (const a of acts((t) => feelingPose(f, 0, t, 3, urgent))) assert.ok(a === '서기' || a in ACTS, `${f}: ${a}`);
+  assert.ok(acts((t) => feelingPose('quarrel', 0, t, 3, true)).has('stomp'));
+  assert.deepEqual([...acts((t) => feelingPose('poor', 0, t, 3, true))], ['서기'], '살림 걱정은 하던 일을 막지 않는다');
+  assert.ok(isUrgent('reconcile') && isUrgent('talk') && !isUrgent('poor') && !isUrgent('tavern') && !isUrgent(null), '화해하다 말고 술잔을 들지 않는다');
+  const music = ['sing', 'lute', 'flute', 'drum'];
+  assert.ok(music.some((a) => acts((t) => habitPose('festival', 0, t, 3)).has(a)));
+  for (const key of ['eve', 'square', 'gate', 'teach', 'sell']) assert.ok(acts((t) => habitPose(key, 0, t, 3)).size >= 3 && !music.some((a) => acts((t) => habitPose(key, 0, t, 3)).has(a)), `${key}: 버릇이 여럿이고 악기는 축제에서만 꺼낸다`);
+  assert.equal(habitPose('steal', 0, 0, 3), null, '몰래 하는 일은 몸짓으로 티 내지 않는다');
+  assert.deepEqual([...acts((t) => seatPose(null, 3, t, 3))].sort(), ['barDrink', 'chair']);
+  assert.equal(seatPose('grief', 3, 0, 3).act, 'slump');
+}
+
 // 농부의 밭일 동작 (village/fieldDeeds.ts, render/manaPeople.ts): 한 일마다 다른 동작이고, 쉬는 틈에도 여러 가지를 한다
 {
   const { deedPose, tendPose } = await import('../src/game/render/manaPeople');

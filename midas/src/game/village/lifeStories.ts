@@ -532,8 +532,8 @@ function showEncounter(a: Npc, b: Npc, place: string, outcome?: ChatterTopic, it
     const endAt = replyAt + replyMins;
     const kind = outcome ? 'event' : 'chatter';
     const inPassing = workingInField(a) || workingInField(b) || undefined;
-    a.speech = { kind, text: pair.a, at: now, until: replyAt, inPassing };
-    b.speech = { kind, text: pair.b, at: replyAt, until: endAt, inPassing };
+    a.speech = { kind, text: pair.a, at: now, until: replyAt, inPassing, topic: pair.topic };
+    b.speech = { kind, text: pair.b, at: replyAt, until: endAt, inPassing, topic: pair.topic };
     a.chatterToday = { day, lines: [...saidA, pair.a] };
     b.chatterToday = { day, lines: [...saidB, pair.b] };
     extendChat(a, b, endAt);

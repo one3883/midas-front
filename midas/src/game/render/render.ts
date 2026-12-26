@@ -44,7 +44,8 @@ import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inManaArea, mulTint, manaBarn, manaBedShift, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
-import { deedPose, type Pose, tendPose, workPose } from './manaPeople';
+import { deedPose, manaEmoji, type Pose, tendPose, workPose } from './manaPeople';
+import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
 import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
@@ -187,7 +188,7 @@ const waterDir = (u: { x: number; y: number }, was: number) => {
   return -1;
 };
 /** Mana Seed 시험판 사람이 지금 할 동작 (render/manaPeople.ts). 읽기만 한다 */
-function dollPose(u: { x: number; y: number; id?: number | string; key?: string | null; carry?: Npc['carry'] }, pose: { moving: boolean; dir: number }, farm: ReturnType<typeof farmPose>, blow: ReturnType<typeof brawlPose> | undefined, now: number): Pose | undefined {
+function dollPose(u: { x: number; y: number; id?: number | string; key?: string | null; carry?: Npc['carry'] }, pose: { moving: boolean; dir: number }, farm: ReturnType<typeof farmPose>, blow: ReturnType<typeof brawlPose> | undefined, now: number, feeling: Feeling | null): Pose | undefined {
   const { moving, dir } = pose;
   if (u === P) {
     if (farm) {
@@ -208,10 +209,14 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (moving || u === P) return;
   const i = I(u.x, u.y);
   if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
-  if ('plan' in u && isSeated(u as Npc)) return { act: 'chair', dir };
-  if (u.key === 'f1' || u.key === 'f2') return tile[i] === FIELD && !chatPartner(u as Npc) ? tendPose(plantKind[i] > 0, dir, now, seedOf(u)) ?? undefined : undefined;
+  const seed = seedOf(u);
+  if ('plan' in u && isSeated(u as Npc)) return seatPose(feeling, dir, now, seed);
+  const told = feelingPose(feeling, dir, now, seed, true); // 놀람·다툼·이야기처럼 하던 일을 멈추는 감정
+  if (told) return told;
+  if (!('plan' in u) || chatPartner(u as Npc)) return; // 적은 몸짓을 하지 않는다. 듣는 사람은 상대를 보고 선다
+  if (u.key === 'f1' || u.key === 'f2') return tile[i] === FIELD ? tendPose(plantKind[i] > 0, dir, now, seed) ?? undefined : undefined;
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
-  return face < 0 ? undefined : workPose(u.key, face, now, seedOf(u)) ?? undefined;
+  return (face < 0 ? null : workPose(u.key, face, now, seed)) ?? feelingPose(feeling, dir, now, seed, false) ?? (isUrgent(feeling) ? null : habitPose(u.key, dir, now, seed)) ?? undefined;
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
@@ -827,7 +832,7 @@ export function render() {
     const side = rival && rival.y === u.y && Math.abs(rival.x - u.x) === 1 ? rival.x - u.x : 0;
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
     const shove = blow ? Math.round(blow.push * side * S) : 0;
-    const act = a.doll ? dollPose(u, pose, farm, blow, now) : undefined;
+    const act = a.doll ? dollPose(u, pose, farm, blow, now, feelingOf(content, bubble?.kind === 'npc' ? bubble.ref : undefined, G.mins)) : undefined;
     const carry = u.carry && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(u.carry) : null; // 밭일하는 동안에는 짐을 그리지 않는다
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
@@ -901,16 +906,21 @@ export function render() {
   // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
   const imgOk = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
   const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent) => {
+    const feeling = manaOn ? feelingOf(b, 'plan' in ref ? ref : undefined, G.mins) : null;
     const useEmotionSheet = b.kind === 'emotion' && imgOk(SHEET.emotions);
     const fallbackEmotion = b.kind === 'emotion' && !useEmotionSheet ? emotionFallbackImg(b.emotion) : null;
     const iconCanvas = b.kind === 'icon' ? ICONS[b.icon] : null;
-    if (!useEmotionSheet && !fallbackEmotion && !iconCanvas) return;
+    if (!feeling && !useEmotionSheet && !fallbackEmotion && !iconCanvas) return;
 
-    const bw = 14;
-    const bh = 16;
+    const bw = feeling ? EMOJI_SIZE : 14;
+    const bh = EMOJI_SIZE;
     const bx = Math.max(2, Math.round(ux * S) - camX * S + Math.round(S / 2) - bw);
     const by = Math.max(2, Math.round(uy * S) - camY * S - bh - 6);
-    if (imgOk(SHEET.bubble)) {
+    if (feeling) {
+      // Mana Seed 이모티콘은 말풍선까지 한 그림이고, 꼬리가 오른쪽 아래(캐릭터 머리)를 향한다
+      const [ex, ey] = emojiAt(emojiOf(feeling, now, 'id' in ref ? ref.id : 0));
+      ctx.drawImage(manaEmoji(), ex, ey, EMOJI_SIZE, EMOJI_SIZE, bx, by, bw, bh);
+    } else if (imgOk(SHEET.bubble)) {
       // 캐릭터 왼쪽에 띄우므로 말풍선 꼬리가 오른쪽 아래(캐릭터 머리)를 향하게 좌우 반전한다
       ctx.save();
       ctx.translate(bx + bw, by);
@@ -926,7 +936,7 @@ export function render() {
     }
     const ix = bx + 2;
     const iy = by + 2;
-    if (useEmotionSheet && b.kind === 'emotion') {
+    if (feeling) { /* 얼굴까지 그렸다 */ } else if (useEmotionSheet && b.kind === 'emotion') {
       const [row, col] = EMOTION_COORDS[b.emotion];
       ctx.drawImage(SHEET.emotions, 8 + col * 16, 8 + row * 16, 8, 8, ix + 1, iy + 1, 8, 8);
     } else if (fallbackEmotion) {

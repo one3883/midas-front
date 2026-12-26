@@ -11,6 +11,8 @@ const fx = (p: FxPiece) => FX.push(p) - 1;
 const tool = (n: 1 | 2 | 3, frame: number, x: number, y: number, flip = false, rot = 0) => fx({ sheet: `farmer tool 00${n} v00`, at: [frame * 32, 0, 32, 32], x, y, flip, rot });
 const small = (row: number, frame: number, x: number, y: number) => fx({ sheet: 'farmer animations 32x32 v00', at: [frame * 32, (row - 1) * 32, 32, 32], x, y });
 const big = (row: number, frame: number) => fx({ sheet: 'farmer animations 64x64 v00', at: [frame * 64, row * 64, 64, 64], x: 0, y: 0 });
+const prop = (row: number, col: number) => fx({ sheet: 'farmer props 32x32 v00', at: [col * 32, row * 32, 32, 32], x: 16, y: 16 });
+const notes = (frame: number) => small(10, frame, 16, 6);
 const lineSide = (k: number) => fx({ sheet: 'fishing effects (right, left) 112x64 v00', at: [0, k * 64, 112, 64], x: k === 5 ? 4 : 0, y: 0 });
 const lineDown = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 96, 64, 96], x: 0, y: 0 });
 const lineUp = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 0, 64, 96], x: 0, y: -32 });
@@ -24,6 +26,8 @@ const one = (d: number, u: number, r: number): Act => ({ d: [s(d, 1000)], u: [s(
 /** 세 칸을 걷고 뒤집어 세 칸 더 걷는다 */
 const mirrored = (cells: number[], ms: number) => [...cells.map((c) => s(c, ms)), ...cells.map((c) => ({ ...s(c, ms), flip: true }))];
 const row = (from: number, n: number, ms: number) => Array.from({ length: n }, (_, k) => s(from + k, ms));
+/** 한 칸을 좌우로 번갈아 뒤집기 */
+const shake = (cell: number, ms: number): Shot[] => [s(cell, ms), { ...s(cell, ms), flip: true }];
 /** 머리 위에서 내려치기 (괭이·곡괭이) */
 const strike = (n: 2 | 3): Act => ({
   d: [s(128, 180, tool(n, 0, 3, 4), true), s(129, 80, tool(n, 1, 27, 1)), s(130, 380, tool(n, 2, 16, 29))],
@@ -91,6 +95,28 @@ export const ACTS = {
   drink: { d: [s(112, 900, small(11, 1, 16, 16)), s(113, 800, small(11, 2, 16, 16))], r: [s(114, 900, small(12, 1, 16, 16)), s(115, 800, small(12, 2, 16, 16))] },
   /** 허리 펴고 좌우 둘러보기. 앞모습만 있다 */
   look: { d: [s(240, 1100), s(241, 1100)] },
+  // 감정과 버릇 (render/feelings.ts). 방향이 하나뿐인 것은 어느 쪽을 보던 사람이든 앞을 보고 한다
+  wave: { d: row(92, 2, 200) },
+  thumbs: { d: [s(243, 1000)] },
+  laugh: { d: row(246, 2, 160) },
+  shocked: { d: shake(244, 90) },
+  /** 화나서 발 구르기 */
+  stomp: { d: shake(245, 160) },
+  /** 고개를 떨군다 */
+  sorry: { d: [s(242, 1000)] },
+  /** 팔짱 끼고 발끝 까딱이기 */
+  impatient: { d: row(193, 2, 300), u: row(209, 2, 300), r: row(225, 2, 300) },
+  /** 허리에 손 */
+  hip: one(192, 208, 224),
+  /** 손을 뻗어 말하기 (노래 동작에서 음표를 뺐다) */
+  call: { d: [s(60, 420), s(61, 260)] },
+  sing: { d: [s(60, 300, notes(1)), s(61, 300, notes(2)), s(60, 300, notes(3)), s(61, 300, notes(4))] },
+  lute: { d: [s(76, 180, prop(1, 2)), s(77, 180, prop(1, 2))] },
+  flute: { d: [s(62, 180, prop(0, 0)), s(63, 180, prop(0, 0))] },
+  drum: { d: [s(78, 180, prop(2, 2)), s(79, 180, prop(2, 2))] },
+  /** 의자에 앉아 마시기 / 탁자에 엎드리기 */
+  barDrink: { r: [s(94, 1500, small(13, 1, 16, 16)), s(95, 800, small(13, 2, 16, 16))] },
+  slump: one(196, 212, 228),
 } satisfies Record<string, Act>;
 export type ActName = keyof typeof ACTS;
 const cellsOf = (acts: readonly Act[]) => [...new Set(acts.flatMap((a) => [a.d, a.u, a.r].flatMap((l) => l?.map((x) => x.cell) ?? [])))];
@@ -99,7 +125,8 @@ export const sheetCells = (act: ActName) => cellsOf(act === 'idle' || act === 'w
 
 /** 묶은 시트에 담는 칸과 순서 */
 /** 2026-12-27에 더한 칸. 뒤에 붙여 앞 칸의 자리를 지킨다 (배포하는 동안 옛 게임이 새 그림을 받아도 깨지지 않게) */
-const LATER = [3, 10, 11, 19, 26, 27, 35, 42, 112, 113, 114, 115, 240, 241];
+const LATER = [3, 10, 11, 19, 26, 27, 35, 42, 112, 113, 114, 115, 240, 241,
+  60, 61, 62, 63, 76, 77, 78, 79, 92, 93, 94, 95, 192, 193, 194, 196, 208, 209, 210, 212, 224, 225, 226, 228, 242, 243, 244, 245, 246, 247];
 export const CELLS = [...cellsOf(Object.values(ACTS)).filter((c) => !LATER.includes(c)).sort((a, b) => a - b), ...LATER];
 export const PACK_COLS = 12;
 /** 64점 칸에서 그림이 있는 부분만 남긴다 */
@@ -192,4 +219,4 @@ export type FolkName = keyof typeof FOLK;
 export const FOLK_LIST = (Object.keys(FOLK) as FolkName[]).flatMap((name) => Array.from({ length: FOLK[name].n }, (_, k) => ({ name, v: k + 1 })));
 export const FOLK_COLS = 8;
 /** 게임이 불러오는 mana-seed/people/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk'];
+export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk', 'emoji'];

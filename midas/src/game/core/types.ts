@@ -327,6 +327,7 @@ export interface NpcSpeech {
   at?: number;
   kind?: SpeechKind;
   emotion?: 'angry'; // 시비 대사는 유효 시간 동안 화남 그림을 쓴다
+  topic?: string; // 이야기의 화제 (village/chatter.ts ChatterTopic). 얼굴과 몸짓을 고를 때만 읽는다 (render/feelings.ts)
   inPassing?: true; // 밭일을 이어가며 주고받는 일상 만남의 발언
 }
 

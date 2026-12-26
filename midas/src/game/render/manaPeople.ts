@@ -149,6 +149,8 @@ export async function manaImage(path: string, again = true): Promise<HTMLImageEl
 export async function loadManaPeople() {
   await Promise.all(PEOPLE_FILES.map(async (name) => { art.set(name, await manaImage(`people/${name}`)); }));
 }
+/** 이모티콘 시트 (render/feelings.ts emojiAt). 새 그림을 받았을 때만 부른다 */
+export const manaEmoji = () => art.get('emoji')!;
 const ramps = new Map<string, Uint8ClampedArray>();
 /** 색줄에서 색 하나 (색 하나가 2×2점) */
 function rampColor(ramp: keyof typeof RAMPS, line: number, k: number): [number, number, number] {
@@ -325,6 +327,8 @@ function quiltPic() {
   fill('#5b7f6a', 1, 1, 24, 15); fill('#364a3f', 1, 13, 24, 3); fill('#e8d0b0', 1, 1, 24, 4); fill('#b8a080', 1, 4, 24, 1);
   return quilt = c;
 }
+/** NPC 팩 사람(아이·노인·상인·영주)은 감정 동작이 없어 제자리에서 들썩인다: [높이(그림 점), 한 번 걸리는 시간(ms)] */
+const HOP: Partial<Record<ActName, readonly [number, number]>> = { laugh: [1.5, 320], stomp: [2, 320], shocked: [3, 420], wave: [1.5, 520], thumbs: [1.5, 640], sing: [1.5, 600] };
 /** 물에 잠겨 보이지 않는 높이 (그림 점) */
 const SINK = 12;
 /** 칸 (X, Y) 위에 사람을 그린다. S = 화면에서 한 칸 크기 (그림 16점). sunk = 물속이라 허리 아래를 그리지 않는다 */
@@ -341,7 +345,8 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
       lying.setOrigin(0.5, 0.5).setRotation(Math.PI / 2);
       return;
     }
-    stage.image(im, left + 16 * p, top + (12 + 32 - h) * p, 32 * p, h * p, f * 32, FOLK_ROW[pose.act === 'sleep' ? 0 : pose.dir] * 32, 32, h);
+    const [hop, ms] = HOP[pose.act] ?? [0, 1];
+    stage.image(im, left + 16 * p, top + (12 + 32 - h - hop * Math.abs(Math.sin((Math.PI * now) / ms))) * p, 32 * p, h * p, f * 32, FOLK_ROW[pose.act === 'sleep' ? 0 : pose.dir] * 32, 32, h);
   } else {
     const shot = shotOf(pose, now, seed);
     const fx = () => {

@@ -58,6 +58,12 @@ FOLK_LIST.forEach(({ name, v }, k) => {
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) dot(src, x, y, folk, (k % FOLK_COLS) * 128 + x, Math.floor(k / FOLK_COLS) * 128 + y);
 });
 save('folk', folk);
+// 이모티콘: 꼬리가 오른쪽 아래로 난 B판에서 그림이 있는 줄만 (차례는 render/feelings.ts EMOJI)
+{
+  const src = read(join(SEED, 'packs', 'Emoji Pack 2.3', 'mana seed emojis B 16x16.png')), out = blank(128, 160);
+  for (let y = 0; y < out.height; y++) for (let x = 0; x < out.width; x++) dot(src, x, y, out, x, y);
+  save('emoji', out);
+}
 // ───────── 땅·집·소품 ─────────
 const PLACE = join(SEED, 'place');
 mkdirSync(PLACE, { recursive: true });
