@@ -394,6 +394,6 @@ export const TOWN_GROUND = [[102, 72, 100, 104], [131, 50, 41, 34]] as const;
 /** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS) */
 export const BARN_WIDTHS = [5, 7] as const;
 /** 게임이 불러오는 mana-seed/place/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PLACE_FILES: readonly string[] = ['place', 'sails', ...[...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map((b) => `big-${b.name}`)].flatMap((n) => [n, `${n}-snow`])];
+export const PLACE_FILES: readonly string[] = ['place', 'sails', 'weather', ...[...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map((b) => `big-${b.name}`)].flatMap((n) => [n, `${n}-snow`])];
 /** 마을 축사 그림: 터 너비 w칸, 문은 가운데 */
 export const BARN_HOUSE = (w: number): ManaHouse => ({ name: '축사', x: 0, y: 0, w, door: w >> 1, pack: 'timber', v: 1, shape: (b) => { b.walls(w === 5 ? 'gOPh' : '(gOPh)'); if (w === 5) b.front(3, -2); else b.side(0, w, -2, 4, [(w >> 1) + 1]); } });

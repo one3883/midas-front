@@ -138,3 +138,10 @@ export function buildOverheadMap(): OverheadMap {
 
   return { byCell, removedByLayer };
 }
+
+/**
+ * 깊이가 같으면 나중에 그린 그림이 위에 오게 그린 순서(order)를 아주 조금 더한다.
+ * Phaser는 깊이가 같은 그림을 지난 프레임에 놓인 순서대로 두는데, 그림 객체를 프레임마다 돌려 써서 그 순서가 뒤바뀐다(겹친 성벽과 탑이 번갈아 보였다).
+ * 한 화면에 수만 장을 그려도 일부러 띄운 가장 작은 차이(1e-7)를 넘지 않는다.
+ */
+export const drawOrderDepth = (depth: number, order: number) => depth + order * 1e-12;

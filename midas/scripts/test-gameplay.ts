@@ -15582,6 +15582,43 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(sunShadow(8).dx < 0 && sunShadow(17).dx > 0, '그림자는 아침에 왼쪽, 저녁에 오른쪽');
   assert.equal(sunShadow(22).alpha, 0, '밤에는 해 그림자가 없다');
 }
+// 깊이가 같은 그림 (render/overhead.ts drawOrderDepth): 지난 프레임에 어떤 순서로 놓였든 나중에 그린 쪽이 위에 온다
+{
+  const { drawOrderDepth } = await import('../src/game/render/overhead');
+  const { BIGS, SIDE_WALLS } = await import('../src/game/render/manaTown');
+  const side = BIGS.find((b) => b.name === 'sideTower')!;
+  assert.ok(side.at.some(([x, y]) => SIDE_WALLS.some((s) => x < s.x + s.w && x + side.w > s.x && y + side.h - 1 >= s.y0 && y + side.h - 1 <= s.y1)), '옆 탑의 맨 아랫줄은 성벽 줄과 깊이가 같다');
+  const wallRow = { name: '성벽', depth: drawOrderDepth(0.24, 100) }, towerRow = { name: '탑', depth: drawOrderDepth(0.24, 900) };
+  for (const before of [[wallRow, towerRow], [towerRow, wallRow]]) assert.equal([...before].sort((a, b) => a.depth - b.depth)[1].name, '탑', '탑이 늘 성벽 위에 보인다');
+  assert.ok(drawOrderDepth(0.1, 50000) < drawOrderDepth(0.1 + 1e-7, 0), '그린 순서가 일부러 띄운 깊이 차이를 넘지 않는다');
+}
+
+// 날씨 그림 (render/weather.ts): 비·폭풍·눈과 봄·가을 잎이 묶은 그림에서 나오고, 세계 난수를 쓰지 않는다
+{
+  const { FALLS, LEAVES, strikeAt } = await import('../src/game/render/weather');
+  const { WEATHER_ART, WEATHER_SIZE } = await import('../src/game/render/manaPlace');
+  const { PLACE_FILES } = await import('../src/game/render/manaTown');
+  assert.ok(PLACE_FILES.includes('weather'), '날씨 그림도 함께 불러온다');
+  const count: Record<string, number> = { bolt: 2, boltRepeat: 2, leaves: 6 };
+  const rects = Object.entries(WEATHER_ART).map(([name, [x, y, w, h]]) => ({ name, x, y, w: w * (count[name] ?? 8), h }));
+  for (const r of rects) {
+    assert.ok(r.x + r.w <= WEATHER_SIZE.w && r.y + r.h <= WEATHER_SIZE.h, `${r.name}이 묶은 그림 안에 있다`);
+    for (const o of rects) assert.ok(o === r || r.x + r.w <= o.x || o.x + o.w <= r.x || r.y + r.h <= o.y || o.y + o.h <= r.y, `${r.name}과 ${o.name}이 겹치지 않는다`);
+  }
+  for (const w of ['비', '폭풍', '눈'] as const) assert.ok(FALLS[w]?.length, `${w} 그림이 있다`);
+  for (const w of ['맑음', '바람'] as const) assert.equal(FALLS[w], undefined, `${w}에는 내리는 것이 없다`);
+  assert.ok(FALLS.폭풍!.length > FALLS.비!.length, '폭풍은 비보다 거세다');
+  for (const s of ['봄', '가을'] as const) assert.ok(LEAVES[s]!.windy > LEAVES[s]!.calm && LEAVES[s]!.kinds.every((k) => (s === '가을' ? k < 3 : k >= 3 && k < 6)), `${s} 잎은 제 철 그림이고 바람 센 날 더 많다`);
+  let struck = 0;
+  for (let slot = 0; slot < 200; slot++) {
+    const hit = strikeAt(slot * 9000 + 50);
+    if (hit) struck++;
+    assert.deepEqual(hit, strikeAt(slot * 9000 + 50), '같은 때에는 같은 번개다');
+    assert.equal(strikeAt(slot * 9000 + 600), null, '번개는 곧 스러진다');
+  }
+  assert.ok(struck > 90 && struck < 150, '번개는 드문드문 친다');
+}
+
 // Mana Seed 그림 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 그림을 못 받으면 옛 그림으로 남는다
 {
   const { findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');

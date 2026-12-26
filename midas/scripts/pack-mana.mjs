@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pngjs from 'pngjs';
-import { ATLAS, ATLAS_H, ATLAS_W, CUTS } from '../src/game/render/manaPlace.ts';
+import { ATLAS, ATLAS_H, ATLAS_W, CUTS, WEATHER_ART, WEATHER_SIZE } from '../src/game/render/manaPlace.ts';
 import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAILS, WILD_HOUSES } from '../src/game/render/manaTown.ts';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
@@ -158,6 +158,25 @@ for (const { name, w, h, parts, snowRows = 0 } of BIGS) {
     if (hit) out.data.set([...hit, 255], (y * out.width + f * n + x) * 4);
   }
   save('sails', out, PLACE);
+}
+// 날씨: 비·눈·번개·튀는 물방울은 Weather Effects, 날리는 낱잎은 가을·봄 숲 팩 (render/weather.ts)
+{
+  const out = blank(WEATHER_SIZE.w, WEATHER_SIZE.h);
+  const put = (file, [sx, sy, w, h], [dx, dy]) => { const src = pack(file); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(src, sx + x, sy + y, out, dx + x, dy + y); };
+  const FX_PACK = 'Weather Effects 2.0/weather effects,';
+  for (const [name, file, w, h] of [
+    ['rainLight', 'rain light anim 32x128', 256, 128], ['rainHeavy', 'rain heavy anim 32x128', 256, 128], ['snowLight', 'snow light anim 32x128', 256, 128], ['snowHeavy', 'snow heavy anim 32x128', 256, 128],
+    ['bolt', 'lightning full 32x128', 64, 128], ['boltRepeat', 'lightning repeatable 32x80', 64, 80], ['splash', 'rain impact anim 16x16', 128, 16],
+  ]) put(`${FX_PACK} ${file}`, [0, 0, w, h], WEATHER_ART[name]);
+  const [lx, ly] = WEATHER_ART.leaves;
+  ['Autumn Forest 4.3a/autumn sheets/autumn forest (leaves)', 'Spring Forest 4.3a/spring sheets/spring forest'].forEach((file, k) => [4, 9, 12].forEach((col, n) => {
+    // 칸 안에서 치우친 잎을 한가운데로 옮긴다 (제자리에서 돌게)
+    const src = pack(file), xs = [], ys = [];
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (src.data[((16 * T + y) * src.width + col * T + x) * 4 + 3]) { xs.push(x); ys.push(y); }
+    const [x0, y0] = [Math.min(...xs), Math.min(...ys)], [w, h] = [Math.max(...xs) - x0 + 1, Math.max(...ys) - y0 + 1];
+    put(file, [col * T + x0, 16 * T + y0, w, h], [lx + (k * 3 + n) * T + ((T - w) >> 1), ly + ((T - h) >> 1)]);
+  }));
+  save('weather', out, PLACE);
 }
 console.log(`땅·소품 조각 ${Object.keys(CUTS).length}개, 집 ${MANA_HOUSES.length + WILD_HOUSES.length}채와 축사 × 2, 큰 건물 ${BIGS.length}개 × 2 → mana-seed/place/`);
 console.log(`사람 조각 ${Object.keys(PARTS).length}장, 동작 칸 ${CELLS.length}개, 도구·효과 ${FX.length}개, NPC ${FOLK_LIST.length}벌 → mana-seed/people/`);

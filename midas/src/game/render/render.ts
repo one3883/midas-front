@@ -23,6 +23,7 @@ import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawDrift, skyTint, sunShadow } from './seasonLook';
+import { drawFall, drawLeaves, drawSplashes } from './weather';
 import { WINDMILL, windmillFrame, windyMill } from './windmill';
 import { BIG_STUMP, BIG_STUMP_SCALE, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
@@ -211,7 +212,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
 /**
- * 비·폭풍·눈 오는 날 바깥 화면에 빗줄기와 눈송이를 그린다. 날씨는 위 글씨와 어둑함만으로는 잘 안 보여서,
+ * (옛 그림용. 새 그림은 render/weather.ts) 비·폭풍·눈 오는 날 바깥 화면에 빗줄기와 눈송이를 그린다. 날씨는 위 글씨와 어둑함만으로는 잘 안 보여서,
  * 비 오는 날 괭이로 간 흙이 벌써 젖어 있는 이유(rules/farming.ts tillSoilCell)가 눈에 보이게 한다.
  * 자리는 hash01과 시각으로만 정한다 (세계 난수를 쓰지 않는다)
  */
@@ -364,6 +365,7 @@ export function render() {
   const look = inside < 0 && !warpRoom; // 바깥 빛과 색 (render/seasonLook.ts)
   if (look) {
     const sun = sunShadow(h);
+    if (manaOn && !sleepRunning()) drawSplashes(stage, G.weather, now, { camX, camY, cols, rows, S });
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
   }
   // ── 1¼) 호수 물고기 애니메이션 (야외일 때만) ──
@@ -1005,8 +1007,12 @@ export function render() {
     corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
-  if (inside < 0 && !warpRoom && !sleepRunning()) drawWeather(now); // 바깥이면 빗줄기·눈송이
-  if (look && !sleepRunning() && !isWet(G.weather)) drawDrift(ctx, seasonOf(dayOf()), now, BASE_W, BASE_H, camPxX, camPxY, windyMill(G.weather), light.DL);
+  if (look && !sleepRunning()) { // 바깥이면 빗줄기·눈송이·번개
+    if (manaOn) drawFall(stage, G.weather, now, { camX, camY, cols, rows, S });
+    else drawWeather(now);
+  }
+  const leaves = look && manaOn && !sleepRunning() && !isWet(G.weather) && drawLeaves(stage, seasonOf(dayOf()), now, { camX, camY, cols, rows, S }, windyMill(G.weather), light.DL);
+  if (look && !sleepRunning() && !isWet(G.weather) && !leaves) drawDrift(ctx, seasonOf(dayOf()), now, BASE_W, BASE_H, camPxX, camPxY, windyMill(G.weather), light.DL);
 
   // 자는 동안(player/sleepRun.ts): 지도를 어둡게 덮고 가운데에 'Z'를 띄운다. 위 HUD 시계는 밤이 흐르는 대로 돈다
   if (sleepRunning()) {

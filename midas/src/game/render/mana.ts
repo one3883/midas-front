@@ -32,6 +32,8 @@ export const inManaArea = (x: number, y: number) => manaOn && x >= 0 && x < W &&
 
 // ───────── 그림 불러오기 ─────────
 const art = new Map<string, HTMLImageElement>();
+/** 묶은 그림 한 장 (render/weather.ts가 쓴다). manaOn일 때만 부른다 */
+export const manaArt = (name: string) => art.get(name)!;
 /** 새 그림을 불러오고 켠다. 하나라도 없으면 옛 그림으로 둔다. 개발 서버와 폰 시험판에서만 ?old로 옛 그림을 견줘 볼 수 있다 */
 export async function loadMana() {
   if ((import.meta.env.DEV || import.meta.env.MODE === 'phone') && new URLSearchParams(window.location.search).has('old')) return;

@@ -126,3 +126,10 @@ export const WANG_AT: Readonly<Record<number, readonly [number, number]>> = {
 };
 /** 옅은 풀 위에 얹는 결: 묶음의 첫 열 */
 export const WANG_COL = { meadow: 6, dirt: 9, cobble: 12 } as const;
+
+/** 날씨 그림(weather.png) 안의 자리 (점: x, y, 한 장 너비, 높이). 비·눈·물방울은 여덟 장, 번개는 두 줄기, 낱잎은 가을 셋과 봄 셋이 옆으로 늘어선다 */
+export const WEATHER_ART = {
+  rainLight: [0, 0, 32, 128], rainHeavy: [0, 128, 32, 128], snowLight: [0, 256, 32, 128], snowHeavy: [0, 384, 32, 128],
+  bolt: [0, 512, 32, 128], boltRepeat: [64, 512, 32, 80], splash: [128, 512, 16, 16], leaves: [128, 528, 16, 16],
+} as const;
+export const WEATHER_SIZE = { w: 256, h: 640 } as const;

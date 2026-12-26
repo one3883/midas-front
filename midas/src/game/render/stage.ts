@@ -3,7 +3,7 @@ import { dayOf, seasonOf, type Season } from '../core/time';
 import { I, OUTDOOR_H, structBid } from '../map/map';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
 import { manaHides } from './mana';
-import { buildOverheadMap, type OverheadMap } from './overhead';
+import { buildOverheadMap, type OverheadMap, drawOrderDepth } from './overhead';
 import { recolorSeason } from './seasons';
 import { SNOW_SETS, calmGround, snowOver } from './seasonLook';
 import { LAKE_SHEET, LAKE_SHEET_URL, lakeTileIds, lakeTileset, secondFrame } from './lakeTiles';
@@ -340,10 +340,10 @@ class VillageStage {
           image.setTexture(tex.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
             .setPosition(wx, wy).setDisplaySize(S, S)
             .setBlendMode('NORMAL').setAlpha(1).setTint(tl, tr, bl, br)
-            .setDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001);
+            .setDepth(drawOrderDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001, this.used));
           const glass = windowLit && ot.isStruct ? this.litTile(ot.gid) : null;
           if (glass) this.image(glass, wx - cam.camX * cam.cell, wy - cam.camY * cam.cell, S, S).setAlpha(litAlpha)
-            .setDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001 + 0.000005);
+            .setDepth(drawOrderDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001 + 0.000005, this.used));
         }
       }
     }
@@ -385,7 +385,7 @@ class VillageStage {
     if (!image) this.pictures.push(image = this.scene.add.image(0, 0, texture, frame));
     image.setTexture(texture.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
       .setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w, h)
-      .setBlendMode('NORMAL').setAlpha(1).setTint(this.tint).setDepth(this.curDepth);
+      .setBlendMode('NORMAL').setAlpha(1).setTint(this.tint).setDepth(drawOrderDepth(this.curDepth, this.used));
     return image;
   }
 
@@ -406,7 +406,7 @@ class VillageStage {
     m.canvas.getContext('2d')!.putImageData(pixels, 0, 0);
     m.texture.refresh();
     m.texture.setFilter(0); // 0 = LINEAR (Phaser.Textures.FilterMode). refresh가 픽셀용으로 되돌리므로 매번 다시 정한다. 이 그림만 부드럽게 늘린다
-    m.image.setVisible(true).setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w * S, h * S).setDepth(this.curDepth);
+    m.image.setVisible(true).setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w * S, h * S).setDepth(drawOrderDepth(this.curDepth, this.used));
   }
 
   /** (x, y)를 가운데로 하는 둥근 빛 하나 */
@@ -441,7 +441,7 @@ class VillageStage {
     const previous = this.pictures[this.used - 1];
     // 가로로 붙은 같은 농도의 밤 그림자는 한 장으로 늘린다.
     if (previous && previous.texture.getSourceImage() === pixel && previous.alpha === alpha && previous.blendMode === blend
-      && previous.depth === this.curDepth
+      && Math.abs(previous.depth - this.curDepth) < 5e-8 // 그린 순서만큼의 차이는 같은 깊이로 본다 (drawOrderDepth)
       && previous.y === cam.camY * cam.cell + y && previous.x + previous.displayWidth === cam.camX * cam.cell + x) {
       previous.displayWidth += size;
       return;
