@@ -40,10 +40,12 @@ function once(key: string, w: number, h: number, draw: (g: CanvasRenderingContex
 type Fall = 'rainLight' | 'rainHeavy' | 'snowLight' | 'snowHeavy';
 /** 날씨마다 겹치는 장: [그림, 한 장에 머무는 시간(ms), 밀어 두는 자리(점)]. 앞에 적은 것이 뒤에 깔린다. 시간은 팩 설명서의 권장값이다 */
 export const FALLS: Partial<Record<Weather, readonly (readonly [Fall, number, number, number])[]>> = {
-  비: [['rainHeavy', 100, 0, 0], ['rainLight', 50, 0, 0]],
-  폭풍: [['rainHeavy', 80, 13, 57], ['rainHeavy', 100, 0, 0], ['rainLight', 50, 0, 0], ['rainLight', 60, 19, 71]],
+  비: [['rainLight', 50, 0, 0]],
+  폭풍: [['rainHeavy', 80, 13, 57], ['rainLight', 50, 0, 0]],
   눈: [['snowHeavy', 100, 0, 0], ['snowLight', 175, 0, 0]],
 };
+/** 빗줄기의 진하기. 빽빽하면 마을과 사람이 가려진다 (2026-12-27 사용자 요청으로 줄였다) */
+const RAIN_ALPHA: Partial<Record<Weather, number>> = { 비: 0.6, 폭풍: 0.7 };
 const fallPic = (name: Fall, frame: number) => once(`${name}${frame}`, SHEET, SHEET, (g, art) => {
   const [x, y, w, h] = WEATHER_ART[name];
   for (let k = 0; k < SHEET / w; k++) g.drawImage(art, x + frame * w, y, w, h, k * w, 0, w, h);
@@ -79,7 +81,7 @@ export function drawFall(stage: Brush, weather: string, now: number, v: View) {
       const X = (x - v.camX) * v.S, Y = (y - v.camY) * v.S;
       // 눈밭 위에서도 보이게 눈송이 오른쪽 아래에 푸른 그늘을 붙인다
       if (weather === '눈') stage.image(pic, X + z, Y + z, SHEET * z, SHEET * z).setTint(0x344a74).setAlpha(0.8);
-      stage.image(pic, X, Y, SHEET * z, SHEET * z);
+      stage.image(pic, X, Y, SHEET * z, SHEET * z).setAlpha(RAIN_ALPHA[weather as Weather] ?? 1);
     }
   }
   const strike = weather === '폭풍' ? strikeAt(now) : null;
@@ -93,7 +95,7 @@ const isOpen = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < OUTDOO
 const DROP_MS = 600; // 여덟 장 × 75ms
 /** 땅에 튀는 빗방울. 건물·나무·사람 밑에 깔린다 */
 export function drawSplashes(stage: Brush, weather: string, now: number, v: View) {
-  const share = weather === '폭풍' ? 0.24 : weather === '비' ? 0.12 : 0;
+  const share = weather === '폭풍' ? 0.14 : weather === '비' ? 0.06 : 0;
   if (!share) return;
   stage.setDepth(0.02); // 땅(0.005~0.015) 위, 어둠(0.05) 아래
   for (let y = v.camY - 1; y <= v.camY + v.rows + 1; y++) for (let x = v.camX - 1; x <= v.camX + v.cols + 1; x++) {
