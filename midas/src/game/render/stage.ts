@@ -7,7 +7,7 @@ import { buildOverheadMap, type OverheadMap } from './overhead';
 import { recolorSeason } from './seasons';
 import { SNOW_SETS, calmGround, snowOver } from './seasonLook';
 import { LAKE_SHEET, LAKE_SHEET_URL, lakeTileIds, lakeTileset, secondFrame } from './lakeTiles';
-import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
+import { BASE_W, BASE_H, DENSITY, cam, uiCanvas } from './screen';
 import { litPixels, windowCells } from './windows';
 
 const SEASONAL_SETS = new Set([
@@ -358,9 +358,11 @@ class VillageStage {
     this.used = 0;
     this.frame++;
     this.hud.setSize(BASE_W, BASE_H);
-    this.hudImage.setSizeToFrame();
+    // 카메라는 캔버스 한가운데를 기준으로 확대한다. 기준 좌표의 왼쪽 위가 그대로 왼쪽 위에 오게 그만큼 당긴다
+    const pullX = (BASE_W * (DENSITY - 1)) / 2, pullY = (BASE_H * (DENSITY - 1)) / 2;
+    this.hudImage.setSizeToFrame().setPosition(pullX, pullY);
     this.tiles.forEach(layer => layer.setScale(cam.zoom));
-    this.scene.cameras.main.setScroll(cam.camX * cam.cell + cam.ox, cam.camY * cam.cell + cam.oy);
+    this.scene.cameras.main.setZoom(DENSITY).setScroll(cam.camX * cam.cell + cam.ox - pullX, cam.camY * cam.cell + cam.oy - pullY);
   }
 
   image(source: Source, x: number, y: number, w: number, h: number, sx = 0, sy = 0, sw = source.width, sh = source.height) {

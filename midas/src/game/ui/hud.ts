@@ -382,7 +382,8 @@ function hpBar(u: Person | Foe, friendly: boolean) {
   // 칸이 작아도(확대 1) 읽을 수 있게 막대는 최소 12픽셀. 머리 위(칸 위 4픽셀)에 둔다
   const bw = Math.max(12, S - 2);
   const bx = Math.round(X + S / 2 - bw / 2);
-  const tall = u === P && !pMonster() && personSprite(P, true)?.cell; // 시험판 주인공은 키가 커서 막대를 더 올린다
+  const mine = u === P && !pMonster() ? personSprite(P, true) : null;
+  const tall = mine?.cell || mine?.doll; // 시험판 주인공은 키가 커서 막대를 더 올린다
   const by = Y - 5 - (tall ? 6 * cam.zoom : 0);
   nine('hpFrame', bx, by, bw, 4);
   const fw = Math.max(0, Math.round((bw - 4) * hpOf(u)));

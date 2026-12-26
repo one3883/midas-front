@@ -9,3 +9,5 @@
 # 유료·무료 Mana Seed 에셋 (재배포 금지) - 깃허브에 올리면 안 된다
 /midas/mana-seed/
 /midas/art/*Mana Seed*.zip
+# 받은 에셋 zip을 midas/에 그대로 두어도 올라가지 않게 한다 (정리하는 자리는 midas/mana-seed/zip)
+/midas/*.zip

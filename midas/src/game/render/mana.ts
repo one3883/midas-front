@@ -1,14 +1,13 @@
-// Mana Seed 무료팩 시험판: 주소에 ?mana를 붙이면 주인공 집(안팎)과 그 앞 골목, 사람 그림만 바뀐다.
+// Mana Seed 무료팩 시험판: 주소에 ?mana를 붙이면 주인공 집(안팎)과 그 앞 골목, 사람 그림만 바뀐다 (사람은 render/manaPeople.ts).
 // 칸·문·막힌 자리는 하나도 바꾸지 않는다. Mana Seed 한 칸(16점)을 지도 한 칸에 맞춘다.
 // 그림은 재배포할 수 없어 깃과 배포물에 넣지 않는다. 개발 서버가 midas/mana-seed/를 그대로 내줄 때만 켜진다
 // (import로 부르면 빌드에 그림이 실리므로 주소로만 불러온다).
 
-import type { RGB } from '../core/types';
 import type { Season } from '../core/time';
 import { B, I, W, structBid, tile } from '../map/map';
 import { FIELD_ROCK, FIELD_WEEDS, HOME_FIELD, ROAD } from '../map/tiles';
-import type { Anim } from './sprites';
-import { needZoom } from './screen';
+import { loadManaPeople } from './manaPeople';
+import { setArtCell } from './screen';
 import { canvas } from './world';
 
 const T = 16; // Mana Seed 한 칸
@@ -26,32 +25,22 @@ const SHEETS = {
   parts: 'tilesets/simplified full timber', room: 'tilesets/home interiors, timber roof', goods: 'icons & objects/cozy furnishings sampler',
 } as const;
 type SheetName = keyof typeof SHEETS;
-const two = (n: number) => String(n).padStart(2, '0');
-const BODIES = [1, 2, 3, 4].map((v) => `0bas_humn_v${two(v)}`);
-const outfits = (kind: string) => [1, 2, 3, 4, 5].map((v) => `1out/char_a_p1_1out_${kind}_v${two(v)}`);
-const FOREST = outfits('fstr');
-const APRON = outfits('pfpn');
-const hairs = (kind: string) => Array.from({ length: 13 }, (_, k) => `4har/char_a_p1_4har_${kind}_v${two(k + 1)}`);
-const BOB = hairs('bob1');
-const DAP = hairs('dap1');
-const HATS = [1, 2, 3, 4, 5].map((v) => `5hat/char_a_p1_5hat_pfht_v${two(v)}`);
-const dollFile = (layer: string) => `character_base/char_a_p1/${layer.includes('/') ? layer : `char_a_p1_${layer}`}`;
 
 const art = new Map<string, HTMLImageElement>();
 /** 주소에 ?mana가 있으면 그림을 불러오고 켠다. 하나라도 없으면 평소 그림으로 둔다 */
 export async function loadMana() {
   if (!(import.meta.env.DEV || import.meta.env.MODE === 'phone') || !new URLSearchParams(window.location.search).has('mana')) return;
   try {
-    await Promise.all([...Object.values(SHEETS), ...[...BODIES, ...FOREST, ...APRON, ...BOB, ...DAP, ...HATS].map(dollFile)].map(async (path) => {
+    await Promise.all([loadManaPeople(), ...Object.values(SHEETS).map(async (path) => {
       const im = new Image();
       im.src = `/mana-seed/${path}.png`;
       await im.decode();
       art.set(path, im);
-    }));
+    })]);
     manaOn = true;
-    needZoom(2); // 한 칸이 16점이라 두 배 아래로는 그림이 뭉개진다
+    setArtCell(T); // 작게 봐도 16점이 다 보이게 캔버스를 촘촘하게 한다 (screen.ts layoutScreen)
   } catch (err) {
-    console.warn('[midas] Mana Seed 그림이 없어 평소 그림으로 연다. midas/mana-seed/ 폴더를 확인', err);
+    console.warn('[midas] Mana Seed 그림이 없어 평소 그림으로 연다. midas/mana-seed/ 폴더를 확인하고 npm run mana를 돌린다', err);
   }
 }
 
@@ -229,55 +218,4 @@ export function drawMana(stage: Brush, camX: number, camY: number, S: number, se
     stage.setDepth(0.1 + h.y * 0.001 + 0.000005);
     for (const x of houseCells(h).windows) stage.glow(0xffb45a, litAlpha, (h.x + x + 0.5 - camX) * S, (h.y - camY) * S, S * 2);
   }
-}
-
-// ───────── 사람 ─────────
-const tones = new Map<string, RGB>();
-/** 조각 첫 장면의 평균 색 */
-function toneOf(layer: string): RGB {
-  let c = tones.get(layer);
-  if (c) return c;
-  const [, g] = canvas(64, 64);
-  g.drawImage(art.get(dollFile(layer))!, 0, 0);
-  const d = g.getImageData(0, 0, 64, 64).data;
-  const sum = [0, 0, 0, 0];
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { for (let k = 0; k < 3; k++) sum[k] += d[i + k]; sum[3]++; }
-  c = [sum[0] / sum[3], sum[1] / sum[3], sum[2] / sum[3]];
-  tones.set(layer, c);
-  return c;
-}
-/** 색이 가장 가까운 조각 */
-export function nearestTone(list: string[], want: RGB, tone: (layer: string) => RGB): string {
-  const far = (l: string) => tone(l).reduce((s, v, k) => s + (v - want[k]) ** 2, 0);
-  return list.reduce((a, b) => (far(b) < far(a) ? b : a));
-}
-/** 한 사람의 겹칠 조각 (몸 → 옷 → 머리 → 모자). 번호와 타고난 색으로만 고르므로 늘 같은 차림이다 */
-export function dollLayers(o: { id: number; gender?: 'M' | 'F'; job: string; hair?: RGB; skin?: RGB }, isPlayer: boolean, isClara: boolean, tone = toneOf): string[] {
-  if (isPlayer) return [BODIES[0], FOREST[3], DAP[12]];
-  if (isClara) return [BODIES[0], APRON[0], BOB[11]];
-  const pick = (list: string[], salt: number) => list[Math.floor(mix(o.id + 1, salt) * list.length)];
-  const hair = o.gender === 'F' ? BOB : DAP;
-  const list = [o.skin ? nearestTone(BODIES, o.skin, tone) : pick(BODIES, 3), pick(o.gender === 'F' ? APRON : FOREST, 5), o.hair ? nearestTone(hair, o.hair, tone) : pick(hair, 7)];
-  if (o.job === '농부' || o.job === '농사 품꾼') list.push(pick(HATS, 11));
-  return list;
-}
-const dolls = new Map<string, Anim>();
-/** 겹쳐 입힌 사람 한 벌. 한 번 합쳐 두고 같은 차림은 함께 쓴다. 줄은 아래·위·왼쪽·오른쪽 (Anim.cell 규칙) */
-export function manaDoll(layers: string[]): Anim {
-  const key = layers.join('|');
-  let a = dolls.get(key);
-  if (a) return a;
-  const cell = 64;
-  const sheet = (firstRow: number, n: number) => {
-    const [c, g] = canvas(n * cell, 4 * cell);
-    // 시트의 줄은 아래·위·오른쪽·왼쪽이라 뒤 두 줄을 바꾼다
-    for (const l of layers) [0, 1, 3, 2].forEach((from, to) => g.drawImage(art.get(dollFile(l))!, 0, (firstRow + from) * cell, n * cell, cell, 0, to * cell, n * cell, cell));
-    return c;
-  };
-  const idle = sheet(0, 1);
-  const [icon, ig] = canvas(12, 12);
-  ig.drawImage(idle, 24, 14, 16, 16, 0, 0, 12, 12);
-  a = { idle, walk: sheet(4, 6), idleN: 1, walkN: 6, icon, cell, foot: 20, top: 7, cx: 15.5, calm: [0] };
-  dolls.set(key, a);
-  return a;
 }

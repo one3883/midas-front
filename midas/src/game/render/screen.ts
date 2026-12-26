@@ -11,6 +11,12 @@ import { W as MAP_W, H as MAP_H } from '../map/town';
 /** 지금 캔버스 크기 (320×180 이상). 휴대폰에서는 화면 비율에 맞춰 바뀐다 */
 export let BASE_W = 320;
 export let BASE_H = 180;
+/**
+ * 기준 1점을 게임 캔버스 몇 점으로 그리나. 보통 1이다.
+ * 한 칸 16점 그림(setArtCell)을 '지도 작게'로 볼 때만 2가 된다. 이때 캔버스는 BASE_W×2, BASE_H×2이고
+ * Phaser 카메라가 두 배로 비춘다(stage.ts begin). 그래서 그리기·누르기·화면 배치는 이 값을 몰라도 된다.
+ */
+export let DENSITY = 1;
 /** 꽉 채우기: 손가락으로 누르는 기기(휴대폰·태블릿) */
 const FILL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
@@ -54,14 +60,44 @@ export const cam = {
 };
 
 
-/**
- * 가장 작은 확대. 휴대폰(꽉 채우기)은 지도가 화면보다 작아 검은 여백이 생기지 않게 한다
- * (세로로 긴 휴대폰 화면에서는 지도 높이가 모자라 확대가 커진다)
- */
-const minZoom = () => (FILL ? Math.max(1, Math.ceil(Math.max(BASE_W / (MAP_W * TILE), BASE_H / (MAP_H * TILE)))) : 1);
+/** 지도 그림 한 칸이 원본에서 몇 점인가 (Minifantasy 8, Mana Seed 16) */
+let artCell = TILE;
+export const setArtCell = (px: number) => { artCell = px; };
 
 /**
- * 지도 확대를 바꾼다 (보통 1 또는 2. 휴대폰은 minZoom 아래로 내려가지 않는다)
+ * 쓸 수 있는 넓이(실제 화면 점) → 배율 s, 기준 크기 w×h, 지도 확대 zoom, 캔버스 촘촘함 density.
+ * 그림 한 점이 늘 실제 화면의 정수 점이 되게 고른다: 한 점 = s × zoom × 8 ÷ art.
+ * 16점 그림을 작게(zoom 1) 보려면 s가 짝수여야 한다. 홀수면 하나 낮추고 남는 자리만큼 화면을 넓힌다.
+ * s가 3 이하인 작은 창은 낮추면 글씨가 너무 작아져서 '크게'로만 본다.
+ */
+export function layoutScreen(aw: number, ah: number, fill: boolean, big: boolean, art: number) {
+  const detail = art / TILE;
+  let s = Math.max(1, Math.floor(Math.min(aw / 320, ah / 180)));
+  if (s > 4 && s % detail) {
+    s -= s % detail;
+    fill = true;
+  }
+  let w = fill ? Math.max(320, Math.floor(aw / s)) : 320;
+  let h = fill ? Math.max(180, Math.floor(ah / s)) : 180;
+  // 가장 작은 확대. 화면을 꽉 채울 때는 지도가 화면보다 작아 검은 여백이 생기지 않게 한다
+  // (세로로 긴 휴대폰 화면에서는 지도 높이가 모자라 확대가 커진다)
+  const least = fill ? Math.max(1, Math.ceil(Math.max(w / (MAP_W * TILE), h / (MAP_H * TILE)))) : 1;
+  let zoom = least + Number(big);
+  let density = 1;
+  if (zoom % detail) {
+    if (s % detail) zoom += detail - (zoom % detail);
+    else {
+      density = detail;
+      // 카메라가 화면 한가운데를 기준으로 비추므로, 크기가 홀수면 반 점씩 어긋난다
+      w -= w % 2;
+      h -= h % 2;
+    }
+  }
+  return { s, w, h, zoom, density };
+}
+
+/**
+ * 지도 확대를 바꾼다 (보통 1 또는 2. 휴대폰은 지도가 화면을 채우는 배율 아래로 내려가지 않는다)
  * 휴대폰은 화면이 작아 인물·사물이 잘 안 보이므로 처음부터 크게 본다 (메뉴 "지도 작게"로 되돌릴 수 있고, 이 브라우저에 기억)
  */
 const ZOOM_KEY = 'midas-zoom';
@@ -72,16 +108,8 @@ try {
 } catch {
   /* 저장 공간을 못 쓰면 기본값 */
 }
-let leastZoom = 1;
-/** 이보다 작게 보지 않는다 (한 칸을 16점으로 그린 시험판 그림, render/mana.ts) */
-export const needZoom = (z: number) => { leastZoom = z; };
 export const zoomEnlarged = () => enlarged;
-function fitCamera() {
-  cam.zoom = Math.max(leastZoom, minZoom() + Number(enlarged));
-  cam.cell = TILE * cam.zoom;
-  cam.cols = Math.ceil(BASE_W / cam.cell);
-  cam.rows = Math.ceil(BASE_H / cam.cell);
-}
+let shown: Phaser.Scale.ScaleManager | undefined;
 /** 지도 확대 한 단계 ↔ 두 배 (메뉴, V 키). 보통 1 ↔ 2 */
 export const toggleZoom = () => {
   enlarged = !enlarged;
@@ -90,7 +118,7 @@ export const toggleZoom = () => {
   } catch {
     /* 무시 */
   }
-  fitCamera();
+  if (shown) resize(shown); // 캔버스 촘촘함도 함께 바뀔 수 있다
 };
 
 /** 지도 칸 (x, y)가 지금 화면에 보이는지. 보일 때만 자세한 전투 기록을 남긴다 */
@@ -98,6 +126,7 @@ export const seen = (x: number, y: number) => x >= cam.camX && y >= cam.camY && 
 
 /** 창 크기에 맞는 가장 큰 정수 배율로 캔버스를 키운다 (휴대폰은 남는 곳까지 캔버스를 넓혀 꽉 채운다) */
 export function resize(scale: Phaser.Scale.ScaleManager) {
+  shown = scale;
   const cv = scale.canvas;
   const dpr = devicePixelRatio || 1;
   // 홈 화면에서 복귀하거나 회전할 때 레이아웃 높이와 보이는 높이가 잠시 다를 수 있다.
@@ -111,11 +140,16 @@ export function resize(scale: Phaser.Scale.ScaleManager) {
   const aw = (document.body.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight)) * dpr;
   const ah = (document.body.clientHeight - parseFloat(bs.paddingTop) - parseFloat(bs.paddingBottom)) * dpr;
   if (aw <= 0 || ah <= 0) return;
-  const s = Math.max(1, Math.floor(Math.min(aw / 320, ah / 180)));
-  BASE_W = FILL ? Math.max(320, Math.floor(aw / s)) : 320;
-  BASE_H = FILL ? Math.max(180, Math.floor(ah / s)) : 180;
-  if (scale.width !== BASE_W || scale.height !== BASE_H) scale.resize(BASE_W, BASE_H);
-  fitCamera();
+  const fit = layoutScreen(aw, ah, FILL, enlarged, artCell);
+  const s = fit.s;
+  BASE_W = fit.w;
+  BASE_H = fit.h;
+  DENSITY = fit.density;
+  if (scale.width !== BASE_W * DENSITY || scale.height !== BASE_H * DENSITY) scale.resize(BASE_W * DENSITY, BASE_H * DENSITY);
+  cam.zoom = fit.zoom;
+  cam.cell = TILE * cam.zoom;
+  cam.cols = Math.ceil(BASE_W / cam.cell);
+  cam.rows = Math.ceil(BASE_H / cam.cell);
   cam.scale = s;
   cv.style.width = `${(BASE_W * s) / dpr}px`;
   cv.style.height = `${(BASE_H * s) / dpr}px`;

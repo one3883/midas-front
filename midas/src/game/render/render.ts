@@ -6,13 +6,13 @@
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { homeOrderLot } from '../village/homeWorks';
 import { G } from '../core/state';
-import { hasBandage } from '../units/body';
+import { hasBandage, isDowned } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
-import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
+import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
@@ -43,6 +43,7 @@ import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inHeroRoom, inManaArea, manaDebris, manaOn, manaPiece, manaShadows, manaSoil, manaTree } from './mana';
+import { type Pose, workPose } from './manaPeople';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
@@ -175,6 +176,36 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
   const [dx, dy] = now - m.at < 260 && (m.fx || m.fy) ? [m.fx, m.fy] : u.facing ?? [0, 0];
   if (dx || dy) m.dir = dx ? (dx < 0 ? 2 : 3) : dy < 0 ? 1 : 0;
   return { row: m.row, moving: now - m.at < 260, dir: m.dir ?? 0 };
+}
+const dirOf = (dx: number, dy: number, was: number) => (dx ? (dx < 0 ? 2 : 3) : dy ? (dy < 0 ? 1 : 0) : was);
+/** 물가에 선 낚시꾼이 바라볼 물 쪽 */
+const waterDir = (u: { x: number; y: number }, was: number) => {
+  for (const [dx, dy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) if (tile[I(u.x + dx, u.y + dy)] === LAKE) return dirOf(dx, dy, was);
+  return -1;
+};
+/** Mana Seed 시험판 사람이 지금 할 동작 (render/manaPeople.ts). 읽기만 한다 */
+function dollPose(u: { x: number; y: number; id?: number | string; key?: string | null; carry?: Npc['carry'] }, pose: { moving: boolean; dir: number }, farm: ReturnType<typeof farmPose>, blow: ReturnType<typeof brawlPose> | undefined, now: number): Pose | undefined {
+  const { moving, dir } = pose;
+  if (u === P) {
+    if (farm) {
+      const act = farm.work === 'wateringCan' || farm.work === 'refill' ? 'water' : farm.work;
+      return { act, dir: dirOf(farm.dx, farm.dy, dir), phase: farm.phase };
+    }
+    if (!CB && (fishingActive() || now < fishing.catchFlashUntil)) {
+      const at = dirOf(fishing.water[0] - P.x, fishing.water[1] - P.y, dir);
+      return { act: fishing.phase === 'none' ? 'catch' : fishing.phase === 'reel' ? 'bite' : fishing.phase, dir: at };
+    }
+  } else if ('body' in u && isDowned((u as Npc).body)) return { act: 'lie', dir: 0 };
+  if (CB) return;
+  if (blow) return { act: blow.hurt || blow.push < -0.13 ? 'hurt' : blow.push > 0 ? 'punch' : 'guard', dir };
+  if (u.carry) return { act: moving ? 'carry' : 'hold', dir };
+  if (moving || u === P) return;
+  const i = I(u.x, u.y);
+  if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0 } : { act: 'floor', dir };
+  if ('plan' in u && isSeated(u as Npc)) return { act: 'chair', dir };
+  if ((u.key === 'f1' || u.key === 'f2') && tile[i] !== FIELD) return;
+  const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
+  return face < 0 ? undefined : workPose(u.key, face, now, seedOf(u)) ?? undefined;
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
@@ -670,7 +701,7 @@ export function render() {
   // 업혀 가는 쓰러진 사람은 따로 그리지 않고 업은 사람 등에 그린다 (village/downedHelp.ts)
   for (const n of G.npcs) if (n.carriedBy === undefined) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
   for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
-  if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
+  if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE && !manaOn ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
   if (inside >= 0 && B[inside]?.barnFor !== undefined) {
     // 가축은 축사 안에 있으므로 그 축사에 들어갔을 때만 보인다
     for (const animal of G.animals) if (B[inside].barnFor === animal.homeIdx) units.push({ kind: 'animal', animal, y: animal.y });
@@ -740,7 +771,7 @@ export function render() {
     const X = Math.round(d.x * S) - camX * S;
     const Y = Math.round(d.y * S) - camY * S;
     const farm = u === P ? work : undefined;
-    const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
+    const lean = farm && !a.doll ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
     // 바로 옆에서 주먹다짐하는 두 사람은 치고받는 자세로 그린다 (render/brawl.ts)
     const fighter = !CB && !pose.moving && bubble?.kind === 'npc' ? bubble.ref : undefined;
     const rival = fighter && brawlFoe(fighter);
@@ -748,6 +779,7 @@ export function render() {
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
     const shove = blow ? Math.round(blow.push * side * S) : 0;
     const carry = u.carry ? carriedImg(u.carry) : null;
+    const act = a.doll ? dollPose(u, pose, farm, blow, now) : undefined;
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
     const carryBodyImg = carriedCorpseObj
@@ -758,14 +790,15 @@ export function render() {
     const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
+    const overhead = !!act && (act.act === 'carry' || act.act === 'hold'); // 새 그림은 짐을 머리 위로 든다
     stage.setDepth(ud - 0.00002);
     if (look && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
-    if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
+    if (carry && pose.row >= 2 && !overhead) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
     stage.setDepth(ud);
     const fishSheetInfo =
-      u === P && !CB && (fishingActive() || now < fishing.catchFlashUntil)
+      u === P && !CB && !a.doll && (fishingActive() || now < fishing.catchFlashUntil)
         ? fishing.phase === 'cast'
           ? { sheet: SHEET.fishingCast, cols: 10, ms: 90 }
           : fishing.phase === 'wait'
@@ -780,7 +813,7 @@ export function render() {
       const f = Math.floor(now / fishSheetInfo.ms) % fishSheetInfo.cols;
       const r = Math.min(pose.row, 3);
       stage.image(fishSheetInfo.sheet, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
-    } else if (!CB && !blow && !pose.moving && u.key === 'build' && SHEET.buildersHammer) {
+    } else if (!CB && !blow && !pose.moving && !a.doll && u.key === 'build' && SHEET.buildersHammer) {
       const f = Math.floor((now + seedOf(u) * 137) / 130) % 6;
       const r = Math.min(pose.row, 3);
       stage.image(SHEET.buildersHammer, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
@@ -789,8 +822,8 @@ export function render() {
       // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
       if (blow?.hurt) stage.tint = 0xff7a6a;
-      drawUnit(a, X + shove + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir);
-      if (bubble?.kind === 'npc' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
+      drawUnit(a, X + shove + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
+      if (bubble?.kind === 'npc' && act?.act !== 'lie' && act?.act !== 'sleep' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
     }
     const hitSheet = blow?.fx && (blow.fx.heavy ? SHEET.brawlHeavy : SHEET.brawlHit);
     if (blow?.fx && hitSheet) {
@@ -800,9 +833,10 @@ export function render() {
     }
     stage.setDepth(ud + 0.00002);
     if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
-    if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
-    if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
-    if (!CB && !blow && !pose.moving && !u.carry && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
+    if (carry && overhead) stage.image(carry, Math.round(X + S / 2 - 4 * z), Math.round(Y + S - 22 * z), 8 * z, 8 * z);
+    else if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
+    if (farm && !a.doll) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
+    if (!CB && !blow && !pose.moving && !u.carry && !a.doll && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
       const phase = ((now + seedOf(u) * 217) % 1800) / 600;
       if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
     }
@@ -861,7 +895,7 @@ export function render() {
     }
   };
   for (const qb of queuedBubbles) drawBubble(qb.x, qb.y, qb.ref, qb.content);
-  if (work) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
+  if (work && !manaOn) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
   // 서쪽 외곽 소각로가 타는 동안 굴뚝 위로 연기가 피어오른다
   if ((G.crematorUntil ?? -1) > G.mins && vis(crematorium[0], crematorium[1])) {
     const sx = Math.round((crematorium[0] - camX) * S + S / 2);

@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "phone": "node scripts/phone-test.mjs",
+    "mana": "node scripts/pack-mana.mjs",
     "font": "node scripts/build-font.mjs"
   },
   "dependencies": {

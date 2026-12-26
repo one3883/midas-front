@@ -15551,7 +15551,7 @@ console.log('TEST SUITE PASSED:', {
 }
 // Mana Seed 시험판 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 평소에는 꺼져 있다
 {
-  const { MANA_HOUSES, MANA_SHRUBS, dollLayers, houseCells, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows, nearestTone } = await import('../src/game/render/mana');
+  const { MANA_HOUSES, MANA_SHRUBS, houseCells, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows } = await import('../src/game/render/mana');
   const { tile: cells, I: at } = await import('../src/game/map/map');
   const { DOOR: door, WALL: wall } = await import('../src/game/map/tiles');
   for (const h of MANA_HOUSES) {
@@ -15566,10 +15566,66 @@ console.log('TEST SUITE PASSED:', {
   await loadMana();
   const hut = MANA_HOUSES[0];
   assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !inHeroRoom(32, 371) && !manaShadows().length, '배포판에서는 시험판이 켜지지 않는다');
-  const plain = (l: string): [number, number, number] => [l.length, Number(l.slice(-2)), 0];
-  const who = { id: 7, gender: 'F' as const, job: '농부', hair: [90, 60, 40] as [number, number, number] };
-  assert.deepEqual(dollLayers(who, false, false, plain), dollLayers({ ...who }, false, false, plain), '같은 사람은 늘 같은 차림이다');
-  assert.equal(nearestTone(['a01', 'a09'], [3, 8, 0], plain), 'a09', '가장 가까운 색을 고른다');
+}
+// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람은 농부 그림, 영주·경비병 등은 NPC 팩
+{
+  const { ACTS, BOX, CELLS, FOLK_LIST, FX, FX_CELL, PARTS, sheetCells } = await import('../src/game/render/manaCells');
+  const { hairTone, lookOf, shotOf, workPose } = await import('../src/game/render/manaPeople');
+  type Act = import('../src/game/render/manaCells').Act;
+  for (const [name, act] of Object.entries(ACTS) as [keyof typeof ACTS, Act][]) {
+    const shots = [act.d, act.u, act.r].flatMap((l) => l ?? []);
+    assert.ok(shots.length > 0 && shots.every((x) => x.ms > 0 && CELLS.includes(x.cell) && sheetCells(name).includes(x.cell)), `${name} 동작의 칸이 묶은 시트에 다 있다`);
+    assert.ok(shots.every((x) => x.fx === undefined || FX[x.fx]), `${name} 동작의 도구 그림이 있다`);
+  }
+  assert.equal(new Set(CELLS).size, CELLS.length, '같은 칸을 두 번 담지 않는다');
+  assert.ok(BOX.x + BOX.w <= 64 && BOX.y + BOX.h <= 64, '자르는 상자가 원본 칸 안이다');
+  assert.ok(FX.every((f) => f.x + FX_CELL.ox >= 0 && f.y + FX_CELL.oy >= 0 && f.x + f.at[2] + FX_CELL.ox <= FX_CELL.w && f.y + f.at[3] + FX_CELL.oy <= FX_CELL.h), '도구 그림이 효과 칸 밖으로 잘리지 않는다');
+  const who = { id: 7, gender: 'F' as const, job: '농부', hair: [70, 48, 30] as [number, number, number], skin: [214, 170, 128] as [number, number, number] };
+  assert.deepEqual(lookOf(who), lookOf({ ...who }), '같은 사람은 늘 같은 차림이다');
+  const folk = (o: Partial<Parameters<typeof lookOf>[0]>) => { const l = lookOf({ id: 3, job: '농부', ...o }); return 'folk' in l ? l.folk : null; };
+  assert.equal(folk({ job: '영주' }), 'king');
+  assert.equal(folk({ job: '영주', gender: 'F' }), 'queen');
+  assert.equal(folk({ job: '아이', gender: 'F' }), 'girl');
+  assert.match(folk({ age: 400, gender: 'M' }) ?? '', /^oldMan/, '옛 세대는 늙은 몸이다');
+  assert.equal(folk({ age: 200 }), null, '멈춘 몸은 오래 살아도 젊다');
+  assert.equal(folk({ role: 'clara', age: 400 }), null, '클라라는 늘 농부 그림이다');
+  assert.deepEqual(lookOf({ id: 1, job: '경비병' }), lookOf({ id: 2, job: '경비병' }), '경비병은 모두 같은 옷이다');
+  const jobs = [...new Set(G.npcs.map((n) => n.job)), '농부', '대장장이', '헌터', '의원', '재봉사', '낚시꾼', '마법사', '처음 보는 일'];
+  for (const job of jobs) for (let id = 0; id < 24; id++) for (const gender of ['M', 'F'] as const) {
+    const look = lookOf({ id, job, gender, hair: [24, 20, 18] });
+    if ('folk' in look) { assert.ok(FOLK_LIST.some((f) => f.name === look.folk && f.v === look.v), `${job} NPC 그림이 묶은 시트에 있다`); continue; }
+    const names = look.wear.map((p) => p[0]), order = names.map((p) => PARTS[p].order);
+    assert.ok(names.includes('body') && names.some((p) => /^(pants|skirt)$/.test(p)) && names.some((p) => /^(shirt|tee)/.test(p)), `${job} 옷을 다 입었다`);
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), `${job} 안에 입는 것부터 겹친다`);
+    assert.equal(names.filter((p) => PARTS[p].file.startsWith('13hair')).length + names.filter((p) => p === 'bandana' || p === 'headscarf').length, 1, `${job} 머리는 하나이고 두건은 머리를 숨긴다`);
+  }
+  assert.notEqual(hairTone([24, 20, 18], 1), hairTone([160, 160, 160], 1), '타고난 머리색을 따른다');
+  assert.equal(shotOf({ act: 'hoe', dir: 0, phase: 0 }, 0).cell, 128, '괭이를 치켜드는 데서 시작한다');
+  assert.equal(shotOf({ act: 'hoe', dir: 0, phase: 1 }, 0).cell, 130, '땅을 찍고 끝난다');
+  assert.ok(shotOf({ act: 'hoe', dir: 2, phase: 0 }, 0).flip && !shotOf({ act: 'hoe', dir: 3, phase: 0 }, 0).flip, '왼쪽은 오른쪽을 뒤집는다');
+  assert.ok(!shotOf({ act: 'walk', dir: 0 }, 0).flip && shotOf({ act: 'walk', dir: 0 }, 135 * 3).flip, '앞걸음은 세 칸을 뒤집어 잇는다');
+  assert.equal(workPose('forge1', 1, 0, 0)?.act, 'smith');
+  assert.equal(workPose('study', 0, 0, 0), null, '책상 일은 뒷모습만 있어 앞을 볼 때는 서 있는다');
+  assert.equal(workPose('market', 0, 0, 0), null);
+}
+
+// 화면 배율 (render/screen.ts layoutScreen): 그림 한 점이 늘 실제 화면의 정수 점이고, 8점 그림은 예전 배율 그대로다
+{
+  const { layoutScreen } = await import('../src/game/render/screen');
+  for (const [aw, ah] of [[640, 360], [1024, 600], [1280, 720], [1366, 650], [1920, 950], [1920, 1080], [2560, 1440], [2532, 1170], [1170, 2532]]) {
+    for (const fill of [false, true]) for (const big of [false, true]) {
+      const old = layoutScreen(aw, ah, fill, big, 8), now = layoutScreen(aw, ah, fill, big, 16);
+      const at = `${aw}x${ah} ${fill} ${big}`;
+      assert.equal(old.s, Math.max(1, Math.floor(Math.min(aw / 320, ah / 180))), `${at} 옛 그림 배율은 그대로다`);
+      assert.ok(old.density === 1 && old.zoom === 1 + Number(big), `${at} 옛 그림은 촘촘함을 쓰지 않는다`);
+      assert.ok(Number.isInteger((now.s * now.zoom) / 2) && Number.isInteger(now.s / now.density), `${at} 새 그림 한 점이 정수 점이다`);
+      assert.ok(now.w * now.s <= aw && now.h * now.s <= ah && now.w >= 320 && now.h >= 180, `${at} 화면 안에 든다`);
+      assert.ok(now.density === 1 || (now.w % 2 === 0 && now.h % 2 === 0), `${at} 촘촘할 때 크기는 짝수다`);
+    }
+  }
+  assert.deepEqual(layoutScreen(1920, 1080, false, false, 16), { s: 6, w: 320, h: 180, zoom: 1, density: 2 }, '넓은 창에서는 작게 볼 수 있다');
+  assert.deepEqual(layoutScreen(1920, 950, false, false, 16), { s: 4, w: 480, h: 236, zoom: 1, density: 2 }, '홀수 배율은 하나 낮추고 화면을 넓힌다');
+  assert.equal(layoutScreen(1366, 650, false, false, 16).zoom, 2, '작은 창에서는 크게만 본다');
 }
 
 // 턴 나눠 돌기 (core/turn.ts): 도중에 끼어드는 일보다 남은 턴이 먼저 끝난다. 결과가 같은지는 scripts/test-turn-slice.ts가 본다
