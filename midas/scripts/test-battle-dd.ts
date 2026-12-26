@@ -141,6 +141,8 @@ assert.notEqual(record(7), record(8));
   assert.deepEqual(skillsOf(u).map((s) => s.id), ['wake', 'bind', 'spew', 'hold']);
   use(b, 'wake', 'hero0');
   assert.equal(b.turn, 'hero0');
+  // 화면은 이 값으로 서 있는 그림을 바꾼다 (view.ts stand)
+  assert.equal(u.awake, true);
   assert.deepEqual(skillsOf(u).map((s) => s.id), ['sleep', 'rake', 'smash', 'dash']);
   assert.deepEqual(b.heroes.slice(1).map((x) => x.stress), [8, 8, 8]);
   assert.equal(act(b, { kind: 'skill', skill: 'sleep', target: 'hero0' }), false, '한 차례에 한 번만');

@@ -124,7 +124,7 @@ export function duelFoeId(unit: Unit): FoeId | null {
 /** 대열 전투 맞은편에 설 수 있는 적의 수 (1~4번 칸) */
 const MAX_PACK = 4;
 /** 대열 전투에 함께 서는 우리 편 사람 수 (2~4번 칸) */
-const MAX_MATES = 3;
+export const MAX_MATES = 3;
 
 /** 대열 전투로 넘길 수 있는 적 하나인지 */
 function duelable(u: Unit): boolean {

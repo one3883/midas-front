@@ -373,7 +373,7 @@ export function hidingTurn(t: number) {
 
   // 마을 사람: 가까이 오면 눈을 피하고 비켜선다
   for (const n of G.npcs) {
-    if (n.outsider || n.watch || n.plead || n.follow || n.scholar || parents().includes(n) || cheb(n, P) > 1) continue; // 곁을 따르는 동료는 비켜서지 않는다
+    if (n.outsider || n.watch || n.plead || n.follow || n.scholar || n === G.sel || parents().includes(n) || cheb(n, P) > 1) continue; // 곁을 따르는 동료와 주인공이 고른 사람(찾아간 사람)은 비켜서지 않는다
     if (['경비병', '경비대장', '상인', '기사'].includes(n.job)) continue;
     sidestep(n);
   }

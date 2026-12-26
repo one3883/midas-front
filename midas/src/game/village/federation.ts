@@ -3,8 +3,8 @@
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
-import { dayOf } from '../core/time';
-import type { Npc } from '../core/types';
+import { dayOf, hourOf } from '../core/time';
+import type { Building, Npc } from '../core/types';
 import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, firstOpenFloor, guardH, houses, indoor, lordH, outsideOf, pillarH, school } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
@@ -20,6 +20,7 @@ import { awareOf } from './awareness';
 import { WAR } from './judgment';
 import { rumor, rumorOf } from './rumor';
 import { shopVisit } from './shops';
+import { shopOf } from '../rules/shops';
 import { assessHouseTax } from './tradeEconomy';
 
 /** 기사가 변환하면 빛이 마을 끝에서도 보인다 */
@@ -230,6 +231,34 @@ export function skipJail() {
   render();
 }
 
+/** 이만큼 아는 사람(아는 사이)이 깨어 있으면 낮에는 손님으로 집에 들인다 */
+const GUEST_BOND = 10;
+
+/** 그 건물 안에 있는 주인들 */
+const hostsIn = (bl: Building): Npc[] => {
+  const b = B.indexOf(bl);
+  return bl === guardH
+    ? G.npcs.filter((n) => (n.job === '경비병' || n.job === '경비대장' || n.job === '기사') && bidA[I(n.x, n.y)] === b)
+    : G.npcs.filter((n) => (n.home === bl || (bl === pillarH && n === G.pillar)) && bidA[I(n.x, n.y)] === b);
+};
+
+/** 누구나 드나드는 건물 (제 집·학교 등) */
+const openHouse = (bl: Building) => bl === familyHouse || bl === P.home || bl === school || bl === depot;
+
+/** 낮(7~20시)에 아는 사람이 깨어 있는 집에는 손님으로 들어간다. 현자의 집과 초소는 아니다 */
+const isGuest = (bl: Building, hosts: Npc[]) =>
+  bl !== pillarH && bl !== guardH && hourOf() >= 7 && hourOf() < 20 && hosts.some((n) => n.key !== 'sleep' && (n.bond ?? 0) >= GUEST_BOND);
+
+/** 이 사람이 지금, 주인공이 들어가면 쫓겨날 집 안에 있으면 그 집 ([인연] 창 [찾아가기]가 문 앞에서 멈춘다). 가게는 문이 잠기므로 뺀다 */
+export function turnedAwayFrom(n: Npc): Building | null {
+  const b = bidA[I(n.x, n.y)];
+  if (b < 0 || !indoor(n.x, n.y) || pMonster()) return null;
+  const bl = B[b];
+  if (openHouse(bl) || shopOf(bl)) return null;
+  const hosts = hostsIn(bl);
+  return hosts.length && !isGuest(bl, hosts) ? bl : null;
+}
+
 /** 매 턴: 플레이어가 남의 건물에 들어갔는지 검사. 깨어 있는 사람이 있으면 쫓겨나고, 두 번이면 경비대장이 온다 */
 export function checkIntrusion() {
   if (P.jailedUntil && P.jailedUntil <= G.mins) {
@@ -244,12 +273,8 @@ export function checkIntrusion() {
   const b = bidA[i];
   if (b < 0 || !indoor(P.x, P.y)) return;
   const bl = B[b];
-  if (bl === familyHouse || bl === P.home || bl === school || bl === depot) return;
-  // 그 건물 안에 있는 주인들
-  const res =
-    bl === guardH
-      ? G.npcs.filter((n) => (n.job === '경비병' || n.job === '경비대장' || n.job === '기사') && bidA[I(n.x, n.y)] === b)
-      : G.npcs.filter((n) => (n.home === bl || (bl === pillarH && n === G.pillar)) && bidA[I(n.x, n.y)] === b);
+  if (openHouse(bl)) return;
+  const res = hostsIn(bl);
   // 가게: 연 시간에는 손님이라 침입이 아니다. 닫은 뒤 남아 있으면 식구가 내보낸다 (village/shops.ts)
   const shop = shopVisit(bl, res);
   if (shop === 'welcome') return;
@@ -266,6 +291,7 @@ export function checkIntrusion() {
     }
     return;
   }
+  if (isGuest(bl, res)) return;
   const awake = res.filter((n) => n.key !== 'sleep');
   const out = () => {
     const [x, y] = outsideOf(bl);

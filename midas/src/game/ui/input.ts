@@ -8,11 +8,12 @@
 // 조이스틱 (왼쪽 아래): 끌면 그쪽으로 계속 걷는다 (ui/joystick.ts)
 // 키보드: 방향키·WASD 걷기, 스페이스 기다리기/턴 종료, R 잠자기, E 밭일, T 말 걸기, F 공격, Z 이슬, X 변환, O 시간 흐르기, M 메뉴, Esc 닫기
 
+import { J } from '../core/korean';
 import { G } from '../core/state';
-import type { Pos } from '../core/types';
+import type { Npc, Pos } from '../core/types';
 import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
-import { H, I, W, crematorium, crematoriumSpot, pass, tile, warpIn, warpOut } from '../map/map';
+import { H, I, W, crematorium, crematoriumSpot, outsideOf, pass, tile, warpIn, warpOut } from '../map/map';
 import { D8, bfs, cheb } from '../map/path';
 import { act, animalHandWork, attackCommand, canStep, move, openAnimalMenu, putDownCarried, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
@@ -38,12 +39,14 @@ import { signAt, signFront, signNear } from '../rules/wayfinding';
 import { lockedShopDoor } from '../rules/shops';
 import { shopShut } from '../village/shopClosure';
 import { hourOf } from '../core/time';
+import { turnedAwayFrom } from '../village/federation';
 import { atCounter, counterReach, shopLockedNotice } from '../village/shops';
 import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
 import { drag, endDrag, hitAt, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, lifeOpen, openBag, openCraft, openMenu, panelOpen } from './panels';
+import { onVisit } from './socialPanel';
 import { recordKey, recordOpen } from './recordPanel';
 import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
@@ -120,6 +123,8 @@ type AutoWalk = {
   target: () => Pos;
   arrived: () => boolean;
   then?: () => void;
+  /** 길이 없어 멈출 때 (잠긴 가게 문은 따로 알린다) */
+  lost?: () => void;
   goal?: Pos;
   path: number[];
 };
@@ -136,8 +141,8 @@ export { stopWalk as stopAutoWalk };
  * 목표까지 한 걸음씩 걷는다 (main.ts update 루프에서 autoWalkTick으로 실행).
  * 경로를 캐싱해 불필요한 BFS 재계산을 피한다.
  */
-function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void) {
-  autoWalk = { target, arrived, then, path: [] };
+function walkTo(target: () => Pos, arrived: () => boolean, then?: () => void, lost?: () => void) {
+  autoWalk = { target, arrived, then, lost, path: [] };
   autoWalkTick();
 }
 
@@ -187,6 +192,7 @@ export function autoWalkTick() {
       // 문이 잠겨서 못 가는 거라면 그렇다고 알린다
       const shut = (bfs(P.x, P.y, tx, ty, pass) ?? []).map((c) => lockedShopDoor(c % W, (c / W) | 0, P.x, P.y, h, shopShut)).find((s) => s);
       if (shut) shopLockedNotice(shut);
+      else autoWalk.lost?.();
     }
   }
   if (!autoWalk.path.length) {
@@ -220,6 +226,32 @@ function walkNextTo(u: Unit, then: () => void) {
     then,
   );
 }
+
+/** [인연] 창의 [찾아가기]: 창을 닫고 그 사람이 있는 데까지 걸어가 마주 선다. 움직이는 사람은 따라간다.
+ * 들어가면 쫓겨날 집 안에 있으면 그 집 문 앞에서 멈춘다 (village/federation.ts turnedAwayFrom) */
+function visitNpc(n: Npc) {
+  stopWalk();
+  closePanel();
+  if (G.dead || G.paused || CB || P.gone || !G.npcs.includes(n)) return;
+  G.sel = n; // 도착하면 [말 걸기]가 바로 이 사람에게 간다
+  walkTo(
+    () => {
+      const shut = turnedAwayFrom(n);
+      return shut ? outsideOf(shut) : [n.x, n.y];
+    },
+    () => {
+      if (cheb(n, P) <= 1 || counterReach(n, P)) return true;
+      const shut = turnedAwayFrom(n);
+      return !!shut && cheb({ x: outsideOf(shut)[0], y: outsideOf(shut)[1] }, P) === 0;
+    },
+    () => {
+      if (cheb(n, P) <= 1 || counterReach(n, P)) P.facing = [Math.sign(n.x - P.x), Math.sign(n.y - P.y)];
+      else log(`${J(n.name, '은', '는')} 이 집 안에 있다. 지금은 들어갈 수 없다.`);
+    },
+    () => log(`${n.name}에게 가는 길이 막혀 있다.`),
+  );
+}
+onVisit(visitNpc);
 
 // ───────── 아래 버튼 ─────────
 

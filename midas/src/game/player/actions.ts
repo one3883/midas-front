@@ -213,7 +213,10 @@ export function move(dx: number, dy: number) {
     const push = pushing && pushing.n === blocker && pushing.x === nx && pushing.y === ny ? pushing.count + 1 : 1;
     pushing = { n: blocker, x: nx, y: ny, count: push };
     nextStepAt = now + PLAYER_STEP_MS;
-    if (push < SWAP_AFTER_PUSHES || blocker.path.length || inLake(P.x, P.y)) return;
+    // 걷는 사람은 지나가길 기다린다. 단 내가 선 칸으로 오려는 사람(문간에서 마주친 사람)은 서로 기다리다 굳으므로 자리를 바꾼다
+    const headOn = blocker.path[0] === here;
+    if (push < SWAP_AFTER_PUSHES || (blocker.path.length && !headOn) || inLake(P.x, P.y)) return;
+    if (headOn) blocker.path.shift();
     blocker.x = P.x;
     blocker.y = P.y;
     blocker.facing = [-Math.sign(sx), -Math.sign(sy)];

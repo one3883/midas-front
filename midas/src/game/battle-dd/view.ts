@@ -1,7 +1,7 @@
 // 대열 전투 시험판 화면 (DOM). 규칙은 engine.ts가 정하고 여기서는 사건을 차례로 보여 준다.
 // 사건마다 그때의 모습(snap)이 실려 있어, 연출이 끝난 만큼만 체력·칸이 바뀐다.
 import { backdropUrl } from '../battle/backdrops';
-import { attackUrl, facesLeft, idleUrl, isBeast, skillUrls, tintOf } from './art';
+import { attackUrl, facesLeft, hitUrl, idleUrl, isBeast, skillUrls, tintOf, usesPose } from './art';
 import {
   act, actor, afterFight, canEat, canFlee, critChance, damageRange, drain, eat, hitChance, isGentle, moveTargets, newTrip, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
   type Battle, type BattleEvent, type Pick, type Snap, type Trip, type Unit,
@@ -50,14 +50,22 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     f.dataset.id = u.id;
     f.dataset.look = u.profile.key;
     f.style.setProperty('--tint', `${tintOf(u.profile)}deg`);
-    f.innerHTML = `<div class="dd-body"><img class="idle" src="${idleUrl(u.profile)}" alt=""><img class="attack" src="${attackUrl(u.profile)}" alt=""></div>
+    f.innerHTML = `<div class="dd-body"><img class="idle" src="${idleUrl(u.profile, u.awake)}" alt=""><img class="attack" src="${attackUrl(u.profile)}" alt="">${hitUrl(u.profile) ? `<img class="hit" src="${hitUrl(u.profile)}" alt="">` : ''}</div>
       <div class="dd-corpse"></div><div class="dd-odds"></div>
       <div class="dd-plate"><div class="dd-hp"><i></i><b></b></div><div class="dd-stress"></div><div class="dd-tags"></div></div><div class="dd-floats"></div>`;
     // 기술 그림을 미리 읽어 둔다. 처음 쓸 때 비지 않게
-    for (const url of Object.values(skillUrls(u.profile))) new Image().src = url;
+    for (const url of [...Object.values(skillUrls(u.profile)), idleUrl(u.profile, true)]) new Image().src = url;
     f.addEventListener('click', () => tapUnit(u.id));
     field.append(f);
     return f;
+  }
+  /** 오른팔이 깨거나 잠들었으면 서 있는 그림을 갈아 끼운다. 깨는 순간이면 true */
+  function stand(f: HTMLElement, u: Unit): boolean {
+    const was = f.classList.contains('awake');
+    if (was === u.awake) return false;
+    f.classList.toggle('awake', u.awake);
+    f.querySelector<HTMLImageElement>('.idle')!.src = idleUrl(u.profile, u.awake);
+    return u.awake;
   }
   function draw(s: Snap) {
     const seen = new Set<string>();
@@ -71,6 +79,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const x = side === 'heroes' ? 42.5 - at * 11 : 57.5 + at * 11;
       f.style.left = `${x}%`;
       f.style.zIndex = String(10 - i);
+      stand(f, u);
       f.classList.toggle('corpse', u.corpse > 0);
       f.classList.toggle('door', u.door);
       f.classList.toggle('stunned', u.stunned);
@@ -179,6 +188,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     await wait(260);
     stage.classList.add('cine', e.hostile ? 'fight' : 'care');
     me?.classList.add('acting');
+    // 치는 기술만이 아니라 돕는 기술도 전투 그림으로 쓴다
+    if (actor && usesPose(actor.profile, e.skill)) me?.classList.add('pose');
     hit.forEach((f) => f.classList.add('target'));
     // 치는 쪽과 맞는 쪽이 가운데로 모인다. 연출 뒤의 draw가 제 칸으로 돌려놓는다
     const left = e.actor.startsWith('hero') && !me?.classList.contains('charmed');
@@ -188,6 +199,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       f.style.left = e.hostile ? `${50 + (left ? away : -away) * (11 + i * 11)}%` : `${54 + i * 11}%`;
     });
     await wait(260);
+    if (me && actor && stand(me, actor)) stage.classList.add('quake');
     const crit = e.hits.some((h) => h.crit);
     for (const h of e.hits) {
       if (h.miss) float(h.id, '회피', 'miss');
@@ -201,7 +213,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     else SOUND.miss();
     await wait(crit ? 950 : 700);
     stage.classList.remove('cine', 'fight', 'care', 'quake');
-    me?.classList.remove('acting');
+    me?.classList.remove('acting', 'pose');
     hit.forEach((f) => f.classList.remove('target', 'hurt'));
     draw(e.snap);
     await wait(280);

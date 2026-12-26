@@ -250,3 +250,7 @@
   - 지팡이 도적의 번개 기술 이름 7개 `combat/rowDuel.ts WAND`(2026-12-25, Claude가 직접 씀). 5장 첫날 도적의 [안내 보기] 3줄은 1장 골목과 숲의 왕 요령 문장을 그대로 가져왔다(`prologue/ambush.ts guide`)
   - `battle-dd/view.ts`(마을 싸움에서만): 싸움을 거둔다·사로잡았다·싸움이 그쳤다·쓰러졌다·동료들이 이겼다·빠져나왔다, `engine.ts`의 '통하지 않는다'
   - `battle-dd/view.ts`·`setup.ts`·`words.ts`: 큰 알림(기습·치명타·죽음의 문턱·숨이 끊어졌다·버틴다), 싸움 사이·끝 화면, 편성 화면(의지·무기·갑옷·기술 단계 포함), 단추와 기술 설명
+- [인연] 창 [찾아가기] (2026-12-26, 사용자 요청 기능이라 Claude가 직접 씀. 마음에 안 들면 고칠 것):
+  - 버튼 `ui/socialPanel.ts`: `'찾아가기'`
+  - `ui/input.ts visitNpc()`: `` `${n.name}에게 가는 길이 막혀 있다.` ``, `` `${J(n.name, '은', '는')} 이 집 안에 있다. 지금은 들어갈 수 없다.` ``
+  - 부를 수 없는 까닭 `village/classmateCompanion.ts`: `` `${MATE_MAX}명까지만` ``

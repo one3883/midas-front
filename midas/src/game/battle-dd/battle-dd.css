@@ -19,7 +19,7 @@
 @keyframes dd-breathe { 50% { scale: 1.006 1.018; } }
 .dd-body img { position: absolute; bottom: 0; left: 50%; height: 100%; translate: -50% 0; max-width: none; pointer-events: none; filter: hue-rotate(var(--tint, 0deg)) drop-shadow(0 0 .4cqh #000); }
 .dd-fig.foe:not(.left) .dd-body img, .dd-fig.charmed .dd-body img { scale: -1 1; }
-.dd-body .attack { opacity: 0; }
+.dd-body .attack, .dd-body .hit { opacity: 0; }
 .dd-fig.now::before { content: ''; position: absolute; left: 5%; right: 5%; bottom: -3%; height: 8%; border-radius: 50%; background: radial-gradient(ellipse, #f3d891aa, transparent 70%); }
 .dd-fig.can::after { content: ''; position: absolute; left: 5%; right: 5%; bottom: -3%; height: 8%; border-radius: 50%; border: .4cqh solid #8fd07f; }
 .dd-fig.foe-can::after { border-color: #e0483c; }
@@ -61,11 +61,16 @@
 .cine .dd-fig { transition: filter .15s, left .2s cubic-bezier(.2,.8,.3,1); }
 .cine .dd-fig.now::before, .cine .dd-fig.can::after { opacity: 0; }
 .dd-fig.acting, .dd-fig.target { z-index: 30 !important; }
-.fight .dd-fig.acting .idle { opacity: 0; } .fight .dd-fig.acting .attack { opacity: 1; }
+.dd-fig.acting.pose .idle { opacity: 0; } .dd-fig.acting.pose .attack { opacity: 1; }
+/* 깨어난 팔일 때는 맞는 그림(평소 팔)을 쓰지 않는다 */
+.dd-fig.hurt:not(.awake, .pose) .idle:has(~ .hit) { opacity: 0; } .dd-fig.hurt:not(.awake, .pose) .hit { opacity: 1; }
 .fight .dd-fig.hero.acting .dd-body { transform: translateX(2cqw) scale(1.1); } .fight .dd-fig.foe.acting .dd-body { transform: translateX(-2cqw) scale(1.1); }
 .fight .dd-fig.hero.target .dd-body { transform: translateX(-1cqw) scale(1.06); } .fight .dd-fig.foe.target .dd-body { transform: translateX(1cqw) scale(1.06); }
 .dd-fig.hurt { animation: dd-hurt .32s; }
 @keyframes dd-hurt { 0% { filter: brightness(3); margin-left: 0; } 25% { margin-left: 1.4cqw; } 50% { margin-left: -1.1cqw; } 75% { margin-left: .6cqw; } 100% { margin-left: 0; } }
+/* 오른팔이 깨는 순간: 하얗게 번쩍였다가 가라앉는다 */
+.care .dd-fig.awake.acting .dd-body { animation: dd-wake .6s ease-out; }
+@keyframes dd-wake { 0% { filter: brightness(4) drop-shadow(0 0 3cqh #9fdcff); transform: scale(1.12); } 100% { filter: none; transform: none; } }
 .quake .dd-scene { animation: dd-quake .4s; }
 @keyframes dd-quake { 20% { transform: translate(1cqw, -1cqh); } 40% { transform: translate(-1cqw, 1cqh); } 60% { transform: translate(.6cqw, .6cqh); } 80% { transform: translate(-.4cqw, -.4cqh); } }
 .dd-fig.focus { z-index: 30 !important; } .dd-fig.focus .dd-body { transform: scale(1.18); }

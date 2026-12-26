@@ -764,7 +764,7 @@
 
 - **동료 원래 스펙 & `PARTY_HP = 0`** (`battle/engine.ts`): `PARTY_HP = 0`, `PARTY_TEMPO = false`로 끄고 `mateCanReach`를 제거했다. 동료를 데려간다고 적이 세지지 않으므로 동료가 늘수록 분명히 쉬워진다. 동료의 기력(70)·먹이·천·명중·피해는 직업 그대로다.
 - **초반 제한** (`combat/combat.ts EARLY_ALLY_END_YEAR = 414`, `earlyAllyOnly`, `isClassmateAlly`, `isEarlyAlly`): 프롤로그(412년, 0~59일) + 본편 첫 해(413년, 60~179일)에는 **반 친구(`G.students` 전부)와 경비병(`경비병`·`경비대장`)**만 우리 편으로 돕는다. 그 밖의 마을 사람(헌터·숲 사냥꾼·기사·마음의 빚 주민 등)은 414년 봄 1일부터 합류한다.
-- **반 친구는 한 싸움에 한 사람** (`combatSides`, 2026-12-18): 곁을 따르는 동료(프롤로그 6장 `plannedClassmate`, 본편 `mateDay`)가 근처에 있으면 그 사람만 서고 다른 반 친구는 끼지 않는다. 동료가 없으면 가까운 반 친구 한 사람만 선다. 경비병·다른 어른은 이 제한과 상관없다.
+- **함께 다니는 반 친구는 셋까지** (`combatSides`, 2026-12-26): 곁을 따르는 동료(프롤로그 6장 `plannedClassmate`, 부른 날 `mateDay`)가 근처에 있으면 그 사람들이 먼저 모두 서고 다른 반 친구는 끼지 않는다. 이때 우리 편은 셋까지라 남는 자리에만 경비병이 선다(넷이면 대열 전투로 못 넘어간다). 동료가 없으면 가까운 반 친구 한 사람만 선다. 경비병·다른 어른은 이 제한과 상관없다.
 - **직업마다 잘 잡는 적** (`battle/fighters.ts FighterProfile.favored`, `battle/engine.ts favoredBonus`, `battle/view.ts`): 주인공·동료 자리 모두 노린 적(`b.target`)이 해당 묶음이면 **명중 +6%, 피해 +2**를 더한다.
   - 헌터(`hunter`): `twisted`, `forestKing`, `sixleg`, `shark`, `kraken`, `tentacle`, `frogfolk` (`[임시] 뒤틀린 자 · 알둥지 짐승`)
   - 숲 사냥꾼(`forestHunter`): `bear`, `fox`, `moose`, `dog`, `snake` (`[임시] 들짐승`)
@@ -950,6 +950,8 @@
 | 약초 의원 | plague_doctor | 개몰이 사냥꾼 | houndmaster | 잡화상 | antiquarian |
 | 경비병 | hellion | 재봉사 | grave_robber | 미카(오른팔 깨우기) | abomination |
 
+- **미카의 깨어난 팔 그림**: [오른팔 깨우기]를 쓰면 하얗게 번쩍이며 `hero-m-01-awake.png`로 바뀌고, [오른팔 재우기]를 쓸 때까지 그 그림으로 서 있다(`view.ts stand`). 분사 세 기술은 제 그림으로 친다.
+- **전투 그림을 쓰는 때**: 치는 기술과 돕는 기술(치료·막기·북돋기) 모두 전투 그림(`cast-attack`)으로 쓴다. 미카가 오른팔을 깨우고 재우고 달랠 때만 서 있는 그림이다(`art.ts usesPose`). 미카는 맞으면 `hero-m-01-hit.png`가 잠깐 보인다(팔이 깨어 있으면 안 쓴다). 뒤틀린 자는 그림이 한 장뿐이고, 다른 사람의 맞는 그림은 아직 없다.
 - **단계와 강화**(`growth.ts`): 사람마다 의지 단계(0~6)와 무기·갑옷·기술 등급(1~5)이 따로 있다. 숫자는 모두 원작 자료다.
   - 무기는 피해·치명·속도, 갑옷은 체력·회피, 기술은 명중·치명·회복과 효과의 확률·크기를 올린다.
   - 등급은 의지 단계가 막는다(0단계 1, 1단계 2, 2단계 3, 3·4단계 4, 5·6단계 5). 원작 `upgrades/heroes/`의 조건이다.

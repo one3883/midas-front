@@ -1,6 +1,7 @@
 // [인연] 창: 이름을 아는 이웃을 초상화 카드로 보여 준다 (스타듀밸리의 이웃 목록처럼).
 //   카드 하나 = 초상화 + 이름 + 하는 일 + 하트 다섯 칸(인연) + 인연 이름(bondLabel)
 //   한 쪽에 6장(2열 × 3줄), 인연이 깊은 사람부터. 카드를 누르면 그 사람의 인물 카드(recordPanel)가 열린다
+//   카드 오른쪽 아래 [찾아가기]를 누르면 주인공이 그 사람이 있는 데로 걸어간다 (ui/input.ts visitNpc)
 // 초상화는 픽셀 캔버스에 줄여 찍으면 깨지므로 대화창처럼 DOM 오버레이(placePortraitOverlay)로 올린다.
 
 import { G } from '../core/state';
@@ -24,6 +25,18 @@ import { button } from './widgets';
 
 const PER_PAGE = 6;
 const SLOTS = Array.from({ length: PER_PAGE }, (_, i) => `social${i}`);
+
+const VISIT = '찾아가기';
+let visit: (n: Npc) => void = () => {};
+/** [찾아가기]를 눌렀을 때 할 일을 정한다 (걷기는 ui/input.ts가 안다) */
+export function onVisit(fn: (n: Npc) => void) {
+  visit = fn;
+}
+const visitWidth = () => textWidth(VISIT, 7) + 10;
+/** 카드의 [찾아가기] 버튼. 카드 누르기보다 나중에 그려야 버튼이 먼저 눌린다 */
+function visitButton(n: Npc, right: number, y: number) {
+  button(`social-visit-${n.id}`, right - visitWidth(), y, VISIT, () => visit(n), { font: 7 }, visitWidth());
+}
 
 export type SocialSubTab = 'neighbors' | 'classmates';
 let socialSub: SocialSubTab = 'neighbors';
@@ -58,7 +71,7 @@ export interface ClassmateSummary {
   inviteText: string;
 }
 
-/** 반 친구 한 명의 요약(생사·뒤틀림, 스무 살 갈 길, 동료 초대 가능 여부와 까닭) */
+/** 반 친구 한 명의 요약(생사·뒤틀림, 하는 일, 동료 초대 가능 여부와 까닭) */
 export function classmateSummary(n: Npc): ClassmateSummary {
   const isClara = n === G.students[0];
   const twisted = G.foes.some((f) => f.kind === 'tw' && (f.origin === n.name || (f.classmate && n.plannedClassmate)));
@@ -72,7 +85,6 @@ export function classmateSummary(n: Npc): ClassmateSummary {
   let path: string;
   if (isClara && P.arm) path = '오른팔에 묶임';
   else if (n.abroad) path = '연방 2단계 유학';
-  else if (n.adultPath === undefined) path = '스무 살 전';
   else if (n.job === '기사') path = '기사 (연방 귀환)';
   else path = n.job;
 
@@ -108,8 +120,11 @@ function drawCard(n: Npc, slot: string, cx: number, cy: number, cw: number, ch: 
   corners('White', px - 1, py - 1, ps + 2, ps + 2);
   const tx = px + ps + 5;
   const tw = cx + cw - tx - 3;
-  text(clip(n.name, 9, tw), tx, cy + 3, 9, GOLD);
-  text(clip(n.job, 7, tw), tx, cy + 14, 7, DIM);
+  // 좁은 화면이라 인연 이름 옆에 버튼이 안 들어가면 이름 옆으로 올린다
+  const beside = tx + 43 + textWidth(bondLabel(n.bond), 7) + 4 + visitWidth() <= cx + cw - 3;
+  const nameW = beside ? tw : tw - visitWidth() - 3;
+  text(clip(n.name, 9, nameW), tx, cy + 3, 9, GOLD);
+  text(clip(n.job, 7, nameW), tx, cy + 14, 7, DIM);
   const hw = drawHearts(tx, cy + ch - 10, n.bond || 0);
   const label = bondLabel(n.bond);
   if (tx + hw + 4 + textWidth(label, 7) <= cx + cw - 3) text(label, tx + hw + 4, cy + ch - 11, 7, n.bond && n.bond < 0 ? '#c9a0a0' : INK);
@@ -118,6 +133,7 @@ function drawCard(n: Npc, slot: string, cx: number, cy: number, cw: number, ch: 
     hideSocialPortraits();
     openRecord(n);
   });
+  visitButton(n, cx + cw - 3, beside ? cy + ch - 19 : cy + 3);
 }
 
 function drawClassmateCard(n: Npc, slot: string, cx: number, cy: number, cw: number, ch: number, overlayOk: boolean) {
@@ -147,14 +163,17 @@ function drawClassmateCard(n: Npc, slot: string, cx: number, cy: number, cw: num
   text(clip(n.name, 9, nameW), tx, cy + 2, 9, GOLD);
   text(info.status, cx + cw - 3 - stW, cy + 3, 7, info.isClara ? '#d4b27a' : DIM);
   const bondStr = `${info.path} · ${n.bond ?? 0}`;
-  text(clip(bondStr, 7, tw), tx, cy + 13, 7, INK);
-  text(clip(info.inviteText, 7, tw), tx, cy + 23, 7, info.invitable ? '#8fd18f' : DIM);
-  if (G.npcs.includes(n)) {
+  const here = G.npcs.includes(n);
+  const lineW = here ? tw - visitWidth() - 3 : tw;
+  text(clip(bondStr, 7, lineW), tx, cy + 13, 7, INK);
+  text(clip(info.inviteText, 7, lineW), tx, cy + 23, 7, info.invitable ? '#8fd18f' : DIM);
+  if (here) {
     addHit(`social-card-${n.id}`, cx, cy, cw, ch, () => {
       playSfx('click');
       hideSocialPortraits();
       openRecord(n);
     });
+    visitButton(n, cx + cw - 3, cy + ch - 19);
   }
 }
 

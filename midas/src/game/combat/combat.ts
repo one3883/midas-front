@@ -57,7 +57,7 @@ import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
 import { seedDropOf } from '../rules/seedDrops';
-import { duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
+import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
 import { cannonNoise, shieldTakes, spendShots, wornArmLimb } from './limbArms';
 import { armorBonus } from '../rules/weapons';
@@ -303,14 +303,16 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
   const lakeFight = enemies.every((u) => isFoeUnit(u) && u.aquatic);
   const swimming = inLakeTile(P.x, P.y);
   const early = earlyAllyOnly();
-  // 반 친구는 한 싸움에 한 사람만 함께 선다. 곁을 따르는 동료가 있으면 그 사람이고, 다른 반 친구는 끼지 않는다
-  const mate = byDist.find((u): u is Npc => !isFoeUnit(u) && isCompanion(u) && canFight(u) && near(u, [P, ...participants]));
+  // 곁을 따르는 동료(셋까지)가 먼저 서고, 그때는 다른 반 친구가 끼지 않는다. 동료가 없으면 가까운 반 친구 한 사람만 선다.
+  // 동료가 있으면 우리 편은 셋까지다: 경비병까지 넷이 되면 대열 전투로 넘어가지 못한다 (duel.ts MAX_MATES)
+  const mates = byDist.filter((u): u is Npc => !isFoeUnit(u) && isCompanion(u) && canFight(u) && near(u, [P, ...participants]));
+  const maxAlly = mates.length ? MAX_MATES : MAX_ALLY;
   let classmateIn = false;
-  for (const u of byDist) {
-    if (allies.length >= MAX_ALLY) break;
+  for (const u of [...mates, ...byDist.filter((v) => !mates.includes(v as Npc))]) {
+    if (allies.length >= maxAlly) break;
     if (enemies.includes(u) || !canFight(u)) continue;
     const classmate = !isFoeUnit(u) && isClassmateAlly(u);
-    if (classmate && (classmateIn || (mate && u !== mate))) continue;
+    if (classmate && (mates.length ? !mates.includes(u) : classmateIn)) continue;
     if (!near(u, [P, ...participants])) continue;
     if (isFoeUnit(u) && u.aquatic && !swimming) continue;
     if (!isFoeUnit(u) && lakeFight) continue;

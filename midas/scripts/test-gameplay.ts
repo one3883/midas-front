@@ -114,7 +114,7 @@ import { storeOpen, closeStore, executeEntryTrade, openStore, openWholesaleStore
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
-import { knightGlow, onPlayerMurder } from '../src/game/village/federation';
+import { checkIntrusion, knightGlow, onPlayerMurder, turnedAwayFrom } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
 import { pocketCashOf } from '../src/game/village/storage';
@@ -155,7 +155,7 @@ import { retarget } from '../src/game/units/schedule';
 import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
 import { AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
-import { canInvite, MATE_BOND, mateNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
+import { canInvite, MATE_BOND, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
 import { farmWork } from '../src/game/player/farmWork';
@@ -14410,7 +14410,7 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(twistedArtKey(undefined, 'ranged'), 'steel', '표에 없는 쏘는 재질');
 }
 
-// ───────── 본편 반 친구 동료 (village/classmateCompanion.ts): 인연 40 이상이면 그날 저녁까지 함께 다닌다 ─────────
+// ───────── 본편 반 친구 동료 (village/classmateCompanion.ts): 아는 사이(인연 10)부터 셋까지 그날 저녁까지 함께 다닌다 ─────────
 {
   seedEvents(412);
   G.paused = false; G.dead = false;
@@ -14422,7 +14422,7 @@ console.log('TEST SUITE PASSED:', {
   const clara = kids[0];
   const d = dayOf();
   G.mins = d * 1440 + 9 * 60;
-  for (const k of kids) { k.adultPath = 413; k.follow = false; k.plead = false; k.mateDay = undefined; }
+  for (const k of kids) { k.adultPath = undefined; k.follow = false; k.plead = false; k.mateDay = undefined; }
   const mate = kids.find((k) => k !== clara && G.npcs.includes(k) && !k.fugitive && !k.transforming && !(k.jailedUntil && G.mins < k.jailedUntil))!;
   mate.key = null;
   mate.bond = MATE_BOND - 1;
@@ -14431,7 +14431,18 @@ console.log('TEST SUITE PASSED:', {
   clara.bond = 100;
   assert.equal(canInvite(clara), false, '클라라는 동료로 부르지 않는다');
   P.story = 'ch6';
-  assert.equal(canInvite(mate), false, '프롤로그 6장에는 프롤로그 동료만');
+  const claraStage0 = G.claraStage;
+  G.claraStage = 1;
+  assert.equal(canInvite(mate), false, '화면 5장: 클라라의 반 친구가 동료가 되기 전에는 못 부른다');
+  G.claraStage = 2;
+  assert.equal(canInvite(mate), true, '화면 5장: 그 뒤로는 다른 반 친구도 부를 수 있다');
+  mate.plannedClassmate = true;
+  assert.equal(canInvite(mate), false, '클라라의 반 친구는 대본이 데리고 다닌다');
+  mate.follow = true;
+  assert.deepEqual(matesNow(), [mate], '대본 동료도 함께 다니는 사람으로 친다');
+  mate.follow = false;
+  mate.plannedClassmate = false;
+  G.claraStage = claraStage0;
   P.story = 'main';
   G.mins = d * 1440 + 21 * 60;
   assert.equal(canInvite(mate), false, '저녁 8시 뒤에는 부르지 않는다');
@@ -14440,10 +14451,39 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(inv.length, 1, '인연이 깊으면 함께 다니자고 할 수 있다');
   inv[0].fn!();
   while (dialogOpen()) dialogKey('Enter');
-  assert.ok(mate.follow && mate.mateDay === d && mate.attitude === '우호' && mateNow() === mate, '그날 뒤를 따른다');
+  assert.ok(mate.follow && mate.mateDay === d && mate.attitude === '우호' && matesNow().includes(mate), '그날 뒤를 따른다');
   const other = kids.find((k) => k !== clara && k !== mate && G.npcs.includes(k))!;
   other.bond = MATE_BOND;
-  assert.equal(mateOptions(other).length, 0, '한 번에 한 명만');
+  // 셋까지 함께 다닌다. 넷째는 못 부른다
+  const free = kids.filter((k) => k !== clara && k !== mate && G.npcs.includes(k) && !k.fugitive && !k.transforming && !(k.jailedUntil && G.mins < k.jailedUntil));
+  assert.ok(free.length >= MATE_MAX, '넷째까지 시험할 반 친구가 있다');
+  for (const k of free) { k.key = null; k.bond = MATE_BOND; }
+  const extra = free.slice(0, MATE_MAX - 1);
+  for (const k of extra) {
+    mateOptions(k)[0].fn!();
+    while (dialogOpen()) dialogKey('Enter');
+  }
+  assert.equal(matesNow().length, MATE_MAX, '셋이 함께 다닌다');
+  assert.equal(canInvite(free[MATE_MAX - 1]), false, '넷째는 못 부른다');
+  assert.ok(inviteBlockReason(free[MATE_MAX - 1])?.includes(`${MATE_MAX}명`));
+  {
+    // 셋이 곁에 있으면 경비병이 더 가까워도 동료 셋이 서고, 대열 전투로 넘어간다
+    const guard = G.npcs.find((n) => n.job === '경비병' && !kids.includes(n))!;
+    const at = [guard.x, guard.y];
+    const party = [mate, ...extra];
+    party.forEach((k, i) => { [k.x, k.y] = [P.x - 2, P.y - 1 + i]; });
+    [guard.x, guard.y] = [P.x + 1, P.y];
+    const bear = makeBear(P.x + 3, P.y);
+    const s3 = combatSides([bear]);
+    assert.ok(s3.allies.length === MATE_MAX && party.every((k) => s3.allies.includes(k)), '함께 다니는 셋이 모두 선다');
+    assert.equal(duelTarget([bear], s3), bear, '셋과 함께여도 대열 전투로 넘어간다');
+    [guard.x, guard.y] = at;
+  }
+  for (const k of extra) {
+    mateOptions(k)[0].fn!();
+    while (dialogOpen()) dialogKey('Enter');
+  }
+  assert.deepEqual(matesNow(), [mate], '돌려보낸 사람만 빠진다');
 
   // 멀어지면 곁으로 건너온다
   [mate.x, mate.y] = [P.x + 30, P.y];
@@ -14464,7 +14504,7 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(off.length, 1);
   off[0].fn!();
   while (dialogOpen()) dialogKey('Enter');
-  assert.ok(!mate.follow && mate.mateDay === undefined && mateNow() === undefined, '돌려보내면 따르지 않는다');
+  assert.ok(!mate.follow && mate.mateDay === undefined && !matesNow().length, '돌려보내면 따르지 않는다');
 
   // 다시 불렀다가 저녁 8시가 되면 돌아간다
   mateOptions(mate)[0].fn!();
@@ -14487,6 +14527,50 @@ console.log('TEST SUITE PASSED:', {
   other.plannedClassmate = false;
 
   G.foes = [];
+}
+
+// 문간에서 마주친 사람과 자리를 바꾼다: 주인공은 들어가고 상대는 나오려 할 때 서로 기다리다 굳지 않는다 (player/actions.ts move)
+{
+  while (dialogOpen()) dialogKey('Enter');
+  G.paused = false;
+  const others = G.npcs;
+  const [door, inside] = [...warpIn.entries()].find(([c]) => c === I(parentsH.door[0], parentsH.door[1]))!;
+  const out = others.find((n) => n.job === '농부')!;
+  G.npcs = [out];
+  [P.x, P.y] = [door % W, Math.floor(door / W)];
+  [out.x, out.y] = inside;
+  out.follow = false;
+  const push = () => { while (!playerCanStep()) { /* 걸음 박자 기다림 */ } out.path = [door, door + W]; move(0, -1); };
+  push(); push();
+  assert.deepEqual([P.x, P.y], [door % W, Math.floor(door / W)], '두 번까지는 비키길 기다린다');
+  push();
+  assert.deepEqual([P.x, P.y], inside, '세 번 밀면 안으로 들어간다');
+  assert.notDeepEqual([out.x, out.y], inside, '나오려던 사람은 문밖으로 나온다');
+  G.npcs = others;
+}
+
+// 낮에 아는 사람이 깨어 있는 집에는 손님으로 들어간다. 모르는 집·밤에는 전처럼 쫓겨난다 (village/federation.ts)
+{
+  while (dialogOpen()) dialogKey('Enter');
+  const [others, mins0, home0] = [G.npcs, G.mins, [P.x, P.y]];
+  P.jailedUntil = 0;
+  const host = others.find((n) => G.students.includes(n) && n.home !== P.home && !shopOfB(n.home) && n.home !== school && !n.home.visitor)!;
+  const inside = [...warpIn.entries()].find(([c]) => c === I(host.home.door[0], host.home.door[1]))![1];
+  G.npcs = [host];
+  const visitAt = (hour: number, bond: number, key: string | null) => {
+    G.mins = Math.floor(mins0 / 1440) * 1440 + hour * 60;
+    host.bond = bond; host.key = key;
+    [host.x, host.y] = inside;
+    [P.x, P.y] = inside;
+    const away = turnedAwayFrom(host);
+    if (key !== 'sleep') checkIntrusion(); // 자는 집은 가끔 깨는 난수가 있어 판정만 본다
+    return { away, bond: host.bond, stayed: P.x === inside[0] && P.y === inside[1] };
+  };
+  assert.deepEqual(visitAt(17, 10, null), { away: null, bond: 10, stayed: true }, '아는 사이면 손님이다');
+  assert.deepEqual(visitAt(17, 9, null), { away: host.home, bond: 4, stayed: false }, '남이면 쫓겨나고 인연이 준다');
+  assert.deepEqual(visitAt(22, 50, null), { away: host.home, bond: 45, stayed: false }, '밤에는 아는 집도 안 된다');
+  assert.equal(visitAt(12, 50, 'sleep').away, host.home, '모두 자는 집에는 들어가지 않는다');
+  G.npcs = others; G.mins = mins0; [P.x, P.y] = home0;
 }
 
 // 봉은 대장간에서 30닢에 산다
@@ -14591,7 +14675,9 @@ console.log('TEST SUITE PASSED:', {
   const peer = cl[1];
   peer.adultPath = undefined;
   peer.bond = 10;
-  assert.ok(!classmateSummary(peer).invitable && inviteBlockReason(peer)?.includes('스무 살'), '스무 살 전에는 초대 불가 까닭 표시');
+  peer.job = '학생'; peer.key = 'work'; peer.follow = false;
+  assert.ok(classmateSummary(peer).invitable && inviteBlockReason(peer) === null && classmateSummary(peer).path === '학생', '스무 살 전이어도 아는 사이면 부를 수 있다');
+  peer.bond = 9;
   peer.adultPath = 413;
   peer.job = '농부';
   assert.ok(!classmateSummary(peer).invitable && inviteBlockReason(peer)?.includes('인연'), '인연 부족 시 까닭 표시');
