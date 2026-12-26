@@ -2,8 +2,11 @@
 // manaPlace.ts처럼 순수 자료와 계산만 둔다. 묶는 스크립트(scripts/pack-mana.mjs)가 그림을 만들고 게임(render/mana.ts)이 세운다.
 // 지도 칸 자리는 그대로고 그림만 얹는다. 칸은 모두 야외 지도 좌표다.
 
-/** 막힌 칸에 맞춘 집. x·y = 맨 아랫줄 왼쪽 칸, w = 너비, door = 문이 왼쪽에서 몇째 칸인가, gable = 문 위에 앞 박공을 올리나, floors = 층수, sign = 벽에 다는 가게 표지(시트 칸) */
-export interface ManaHouse { name: string; x: number; y: number; w: number; door: number; gable: boolean; pack: PackName; v: 1 | 2 | 3 | 4; floors?: 1 | 2; sign?: readonly [number, number] }
+/**
+ * 막힌 칸에 맞춘 집. x·y = 맨 아랫줄 왼쪽 칸, w = 너비, door = 문이 왼쪽에서 몇째 칸인가, sign = 벽에 다는 가게 표지(시트 칸).
+ * shape = 이 집만의 생김새. 집마다 다른 조각을 쌓는 설계도다
+ */
+export interface ManaHouse { name: string; x: number; y: number; w: number; door: number; pack: PackName; v: 1 | 2 | 3 | 4; sign?: readonly [number, number]; shape: (b: Builder) => void }
 /** 집 팩 넷은 시트의 칸 배치가 모두 같다. [평소, 눈 쌓인 겨울] 뒤에 색 번호가 붙는다 */
 export const HOUSE_PACKS = {
   thatch: ['Thatch Roof Home 4.1/home exteriors, thatch roof v', 'Thatch Roof Home 4.1/snowy version/snowy update, thatch roof (snowy) v'],
@@ -12,84 +15,174 @@ export const HOUSE_PACKS = {
   stone: ['Stonework Home 3.2/home exteriors, stonework v', 'Stonework Home 3.2/snowy version/home exteriors, stonework (snowy) v'],
 } as const;
 export type PackName = keyof typeof HOUSE_PACKS;
-/** 첫 집은 늘 주인공 집이다 (방 안 그림이 이 집을 쓴다) */
-export const MANA_HOUSES: readonly ManaHouse[] = [
-  { name: '주인공 집', x: 178, y: 153, w: 7, door: 2, gable: true, pack: 'thatch', v: 1 },
-  { name: '골목 동쪽 집', x: 157, y: 151, w: 11, door: 5, gable: true, pack: 'half', v: 1 },
-  { name: '강둑집', x: 160, y: 163, w: 8, door: 2, gable: false, pack: 'timber', v: 1 },
-  { name: '낚시꾼의 집', x: 191, y: 158, w: 9, door: 4, gable: true, pack: 'stone', v: 1 },
-  { name: '현자의 집', x: 104, y: 82, w: 9, door: 4, gable: true, pack: 'stone', v: 3 },
-  { name: '의원', x: 104, y: 92, w: 9, door: 5, gable: true, pack: 'half', v: 2, sign: [9, 0] },
-  { name: '경비 초소', x: 117, y: 83, w: 9, door: 4, gable: true, pack: 'stone', v: 2, sign: [6, 0] },
-  { name: '무상 학교', x: 118, y: 93, w: 9, door: 5, gable: true, pack: 'half', v: 1, sign: [10, 0] },
-  { name: '방앗간', x: 106, y: 106, w: 5, door: 2, gable: true, pack: 'timber', v: 1, floors: 2 },
-  { name: '대장간', x: 117, y: 104, w: 11, door: 6, gable: true, pack: 'stone', v: 2, sign: [11, 0] },
-  { name: '직물점', x: 105, y: 115, w: 11, door: 5, gable: true, pack: 'half', v: 4, sign: [5, 0] },
-  { name: '철의 기사 집', x: 119, y: 119, w: 11, door: 5, gable: true, pack: 'stone', v: 3, floors: 2 },
-  { name: '의수상점', x: 168, y: 121, w: 10, door: 7, gable: true, pack: 'half', v: 1, floors: 2, sign: [4, 0] },
-  { name: '정거장 숙소', x: 184, y: 121, w: 10, door: 7, gable: true, pack: 'half', v: 2, floors: 2, sign: [8, 1] },
-  { name: '목수의 집', x: 104, y: 126, w: 9, door: 5, gable: true, pack: 'timber', v: 3 },
-  { name: '수레 공방', x: 118, y: 131, w: 9, door: 4, gable: false, pack: 'timber', v: 1 },
-  { name: '부모님 집', x: 105, y: 137, w: 9, door: 4, gable: true, pack: 'thatch', v: 1 },
-  { name: '빵집', x: 168, y: 131, w: 9, door: 5, gable: true, pack: 'half', v: 3, sign: [6, 1] },
-  { name: '과수원지기 집', x: 134, y: 140, w: 11, door: 5, gable: true, pack: 'half', v: 2, floors: 2 },
-  { name: '남쪽 이층집', x: 152, y: 136, w: 11, door: 5, gable: true, pack: 'half', v: 4, floors: 2 },
-  { name: '보온석 창고', x: 168, y: 141, w: 11, door: 5, gable: false, pack: 'stone', v: 1 },
-  { name: '농가', x: 120, y: 143, w: 11, door: 5, gable: true, pack: 'thatch', v: 3 },
-  { name: '골목 서쪽 집', x: 104, y: 152, w: 11, door: 6, gable: true, pack: 'half', v: 3 },
-  { name: '재봉사 집', x: 133, y: 152, w: 9, door: 4, gable: true, pack: 'half', v: 1 },
-  { name: '남문 농가', x: 119, y: 154, w: 9, door: 5, gable: true, pack: 'thatch', v: 1 },
-  { name: '약초꾼의 집', x: 104, y: 163, w: 9, door: 4, gable: true, pack: 'timber', v: 3 },
-  { name: '창고지기의 집', x: 134, y: 165, w: 10, door: 5, gable: true, pack: 'timber', v: 2 },
-];
-/** 집 그림의 줄 수: 굴뚝 2 + 지붕 4 + 처마 1 + 층마다 벽 2 */
-export const houseRows = (h: Pick<ManaHouse, 'floors'>) => 7 + 2 * (h.floors ?? 1);
-/** 굴뚝이 서는 열 (앞 박공을 피한다). 좁은 집은 없다 */
-export const chimneyAt = ({ w, door, gable }: Pick<ManaHouse, 'w' | 'door' | 'gable'>) => (!gable || w - 2 > door + 2 ? w - 2 : door > 3 ? 1 : -1);
-type Stamp = readonly [sx: number, sy: number, w: number, h: number, dx: number, dy: number];
+/** 시트에서 오려 붙이는 조각. 칸 단위이고 16점보다 잘게(1/16칸) 쓸 수 있다. 파일이 빈 글자면 그 집의 팩이다 */
+export type Part = readonly [file: string, sx: number, sy: number, w: number, h: number, dx: number, dy: number];
+const GOODS = 'Village Accessories 2.3/village accessories 16x16';
 /**
- * 집 조각표. 문이 두 칸 너비라 그림을 반 칸 왼쪽에서 시작한다(너비 w + 1칸): 문 가운데가 지도의 문 칸 가운데에 온다.
- * 지붕 양 끝 반 칸은 비어 있어 보이는 지붕은 막힌 칸 너비와 꼭 맞고, 벽은 그보다 반 칸씩 안쪽이다.
- * walls = 맨 아래층 벽 열마다 [시트 열, 시트 줄], windows = 창 가운데 (집 그림 안의 칸)
+ * 1층 벽 한 칸을 글자 하나로 적는다: [시트 열, 시트 줄]. 위층 벽은 시트에서 여섯 줄 위에 같은 순서로 있다.
+ * < - 왼쪽 모서리 창, = > 오른쪽 모서리 창, ( b 왼쪽 민벽, d ) 오른쪽 민벽, 1 2 창, 3 4 돌판, 5 6·7 8 회벽, o n 좁은 벽, x y 빗살 벽, I 기둥,
+ * [ ] 튀어나온 층의 모서리, e D E f 문과 그 옆, g O P h 활짝 열린 문과 그 옆(닫힌 문에도 쓴다)
  */
-export function houseStamps(h: Pick<ManaHouse, 'w' | 'door' | 'gable' | 'floors'>): { stamps: Stamp[]; walls: (readonly [number, number])[]; windows: number[] } {
-  const { w, door, gable } = h, ground = houseRows(h) - 2;
-  const walls: (readonly [number, number])[] = Array.from({ length: w + 1 }, (_, x) => [13 + (x % 4), 25] as const);
-  const windows: number[] = [];
-  walls[door] = [23, 25];
-  walls[door + 1] = [24, 25];
-  walls[door - 1] = door === 2 ? [27, 25] : [22, 25];
-  walls[door + 2] = door + 2 === w - 1 ? [30, 25] : [25, 25];
-  if (door > 3) { walls[1] = [0, 27]; walls[2] = [1, 27]; windows.push(2); } else if (door === 3) walls[1] = [0, 25];
-  if (w - 1 - (door + 2) > 1) { walls[w - 2] = [19, 27]; walls[w - 1] = [20, 27]; windows.push(w - 1); } else if (door + 3 === w - 1) walls[w - 1] = [20, 25];
-  // 다락 벽은 가운데 기둥(시트 5·6열 사이)이 박공 꼭대기 아래에 온다
-  const atticAt = (k: number) => (k >= -1 && k <= 2 ? 5 + k : 7);
-  const chimney = chimneyAt(h);
-  const stamps: Stamp[] = chimney < 0 ? [] : [[18, 0, 1, 3, chimney, 0]];
-  for (let x = 1; x < w; x++) {
-    stamps.push([walls[x][0], walls[x][1], 1, 2, x, ground], [atticAt(x - door), 12, 1, 1, x, 6]);
-    if (h.floors !== 2) continue;
-    // 위층은 아래층과 같은 열을 쓰되 (시트에서 여섯 줄 위) 문 자리에는 창을 낸다
-    const [c, r] = walls[x];
-    const up = x === door ? 11 : x === door + 1 ? 12 : x === 1 && door <= 3 ? 0 : x === w - 1 && c > 20 ? 20 : c > 20 ? 15 : c;
-    stamps.push([up, up === c ? r - 6 : 19, 1, 2, x, 7]);
+const WALLS: Record<string, readonly [number, number]> = {
+  '<': [0, 27], '-': [1, 27], '=': [19, 27], '>': [20, 27], '(': [0, 25], b: [1, 25], d: [19, 25], ')': [20, 25], 1: [11, 25], 2: [12, 25], 3: [13, 25], 4: [14, 25], 5: [15, 25], 6: [16, 25], 7: [17, 25], 8: [18, 25],
+  o: [4, 26], x: [5, 26], y: [6, 26], n: [7, 26], I: [8, 26], '[': [3, 26], ']': [9, 26], e: [22, 25], D: [23, 25], E: [24, 25], f: [25, 25], g: [27, 25], O: [28, 25], P: [29, 25], h: [30, 25],
+};
+/**
+ * 집을 쌓는 손. 가로는 그림 안의 칸이다. 문이 두 칸 너비라 그림을 반 칸 왼쪽에서 시작해(너비 w + 1칸) 문 가운데 선이 door + 1에 온다.
+ * 세로는 땅이 0이고 위로 갈수록 작아진다. top = 그 채의 벽 맨 윗줄 (1층이면 -2, 2층이면 -4, 돌 기초가 있으면 한 칸 더 위)
+ */
+export class Builder {
+  readonly parts: Part[] = [];
+  readonly windows: (readonly [x: number, y: number])[] = [];
+  /** 1층 벽 글자 (문 자리 확인용) */
+  ground = '';
+  private base = 0;
+  readonly w: number;
+  constructor(w: number) { this.w = w; }
+  put(sx: number, sy: number, w: number, h: number, dx: number, dy: number, file = '') { this.parts.push([file, sx, sy, w, h, dx, dy]); }
+  /** 벽 한 층. x = 첫 글자가 서는 칸 */
+  walls(row: string, floor = 0, x = 1) {
+    const up = floor ? 6 : 0, dy = -this.base - 2 * (floor + 1);
+    if (!floor) this.ground = ' '.repeat(x) + row;
+    [...row].forEach((ch, i) => {
+      const at = WALLS[ch];
+      if (!at) return;
+      this.put(at[0], at[1] - up, 1, 2, x + i, dy);
+      if (ch === '<' || ch === '=' || ch === '1') this.windows.push([x + i + 1, dy + 1]);
+    });
   }
-  const peak = (x: number) => gable && x >= door - 1 && x <= door + 3; // 앞 박공이 덮는 칸
-  for (let x = 0; x <= w; x++) {
-    const end = x === 0 ? 0 : x === w ? 8 : -1;
-    if (!peak(x)) stamps.push([end < 0 ? 1 + ((x + 1) % 2) : end, 4, 1, 4, x, 2], [end < 0 ? 1 : end, 8, 1, 1, x, 6]);
+  /** 돌 기초 한 줄. 벽보다 먼저 부른다 */
+  foundation(row: string) {
+    this.base = 1;
+    [...row].forEach((ch, i) => { const [c, r] = WALLS[ch]; this.put(c, r === 25 ? 30 : 31, 1, 1, i + 1, -1); });
   }
-  // 박공 꼭대기(시트 4·5열 사이)를 문 가운데에 맞춘다. 맨 아랫줄은 벽 위로 드리운 처마 끝이다
-  // 박공이 지붕 끝에 닿으면 마지막 열은 지붕 끝 조각으로 마무리한다
-  const last = door + 3 === w ? 4 : 5;
-  if (gable) stamps.push([3, 4, last, 5, door - 1, 2], [2, 9, 2, 1, door - 2, 7], [6, 9, last === 4 ? 1 : 2, 1, door + 2, 7]);
-  if (gable && last === 4) stamps.push([8, 4, 1, 4, w, 2], [8, 8, 1, 1, w, 6]);
-  return { stamps, walls: walls.slice(1, w), windows };
+  /** 다락 벽 한 줄. c = 가운데 기둥이 서는 선 (박공 꼭대기 아래) */
+  attic(x0: number, x1: number, top: number, cs: readonly number[]) {
+    for (let x = x0 + 1; x < x1; x++) { const c = cs.find((k) => x >= k - 2 && x <= k + 1); this.put(c === undefined ? 7 : 6 + x - c, 12, 1, 1, x, top - 1); }
+  }
+  /** 용마루가 가로로 놓인 지붕. x0~x1 = 양 끝 칸(반 칸씩 비어 있다), rows = 지붕 줄 수, gables = 앞 박공 가운데 선들 (네 줄 지붕에서만) */
+  side(x0: number, x1: number, top: number, rows = 4, gables: readonly number[] = []) {
+    this.attic(x0, x1, top, gables);
+    const under = (x: number) => gables.some((c) => x >= c - 2 && x <= c + 2);
+    for (let x = x0; x <= x1; x++) {
+      if (under(x)) continue;
+      const end = x === x0 ? 0 : x === x1 ? 8 : -1, col = end < 0 ? 1 + ((x + 1) % 2) : end;
+      for (let r = 0; r < rows; r++) this.put(col, r ? 7 - ((rows - 1 - r) % 3) : 4, 1, 1, x, top - 1 - rows + r);
+      this.put(end < 0 ? 1 : end, 8, 1, 1, x, top - 1);
+    }
+    for (const c of gables) {
+      const last = c + 2 === x1 ? 4 : 5; // 박공이 지붕 끝에 닿으면 마지막 열은 지붕 끝 조각이다
+      this.put(3, 4, last, 5, c - 2, top - 5);
+      this.put(2, 9, 2, 1, c - 3, top);
+      this.put(6, 9, 2, 1, c + 1, top);
+      if (last === 4) { this.put(8, 4, 1, 4, x1, top - 5); this.put(8, 8, 1, 1, x1, top - 1); }
+    }
+  }
+  /** 앞을 보는 박공 채 (너비 다섯 칸 남짓). c = 용마루 선, attic = 다락 벽 줄 수(2면 둥근 창이 난다), deep = 지붕을 더 늘이는 줄 수 */
+  front(c: number, top: number, attic: 1 | 2 = 1, deep = 1) {
+    const y = top - attic, x = c - 5;
+    if (attic === 2) {
+      [3, 5, 6, 8].forEach((col, i) => this.put(col, 15, 1, 2, c - 2 + i, y));
+      this.windows.push([c, top - 0.8]);
+    } else this.attic(c - 3, c + 2, top, [c]);
+    this.put(4, 0, 2, 1, x + 4, y - 4 - deep);
+    this.put(3, 1, 4, 1, x + 3, y - 3 - deep);
+    this.put(2.5625, 2, 4.875, 1, x + 2.5625, y - 2 - deep);
+    for (let r = 0; r <= deep; r++) this.put(2.5625, 3, 4.875, 1, x + 2.5625, y - 1 - deep + r);
+    this.put(4, 7, 2, 1, x + 4, y - 1);
+    this.put(2.5625, 8, 4.875, 1, x + 2.5625, y);
+    this.put(2, 9, 2, 1, x + 2, y + 1);
+    this.put(6, 9, 2, 1, x + 6, y + 1);
+  }
+  /** 옆 지붕에 난 작은 다락창 */
+  dormer(c: number, top: number) { this.put(13, 1, 2, 3, c - 1, top - 4); this.windows.push([c, top - 1.4]); }
+  /** 테두리 두른 평지붕 */
+  flat(x0: number, x1: number, top: number, rows: number) {
+    const n = x1 - x0;
+    this.attic(Math.max(0, x0 - 1), Math.min(this.w, x1 + 1), top, []); // 본채 지붕과 만나는 칸이 비지 않게
+    for (let i = 0; i < n; i++) {
+      const col = i === 0 ? 9 : i === n - 1 ? 11 : 10;
+      for (let r = 0; r < rows; r++) this.put(col, r === 0 ? 2 : r === rows - 1 ? 4 : 3, 1, 1, x0 + 0.5 + i, top - rows + r);
+      this.put(col, 5, 1, 1, x0 + 0.5 + i, top);
+    }
+  }
+  /** 지붕 위 굴뚝. ridge = 용마루 줄 */
+  chimney(x: number, ridge: number) { this.put(18, 0, 1, 3, x, ridge - 2); }
+  /** 땅에서부터 벽 앞에 선 두 칸짜리 큰 굴뚝. h = 높이 */
+  stack(x: number, h: number) {
+    this.put(20, 0, 2, 1, x, -h);
+    for (let y = 1 - h; y < -4; y++) this.put(20, 1, 2, 1, x, y);
+    this.put(20, 3, 2, 2, x, -4);
+    this.put(20, 5, 2, 1, x, -2);
+    this.put(20, 5, 2, 1, x, -1);
+  }
+  /** 왼쪽 벽에 붙은 굴뚝 */
+  sideStack(h: number) {
+    this.put(18, 0, 1, 1, 0, -h);
+    for (let y = 1 - h; y < -3; y++) this.put(18, 1, 1, 1, 0, y);
+    this.put(18, 4, 1, 1, 0, -3);
+    this.put(18, 5, 1, 1, 0, -2);
+    this.put(18, 5, 1, 1, 0, -1);
+  }
+  /** 튀어나온 2층을 받치는 까치발과 그 아래 화분 */
+  bracket(left: number, right: number) {
+    this.put(3, 22, 1, 1, left, -2);
+    this.put(9, 22, 1, 1, right, -2);
+    this.put(5, 2, 1, 1, left, -1, GOODS);
+    this.put(7, 2, 1, 1, right, -1, GOODS);
+  }
+}
+/** 첫 집은 늘 주인공 집이다 (방 안 그림이 이 집을 쓴다). 정거장 숙소와 현자의 집은 아래 BIGS에 있다 */
+export const MANA_HOUSES: readonly ManaHouse[] = [
+  // 살림집
+  { name: '주인공 집', x: 178, y: 153, w: 7, door: 2, pack: 'thatch', v: 1, shape: (b) => { b.walls('gDEf=>'); b.chimney(5, -7); b.side(0, 7, -2, 4, [3]); } },
+  { name: '골목 동쪽 집', x: 157, y: 151, w: 11, door: 5, pack: 'half', v: 1, shape: (b) => { b.walls('<-oeDEfo=>'); b.chimney(6, -7); b.side(0, 11, -2, 4, [3, 9]); } },
+  { name: '강둑집', x: 160, y: 163, w: 8, door: 2, pack: 'timber', v: 1, shape: (b) => { b.walls('gDEfo=>'); b.flat(5, 8, -2, 4); b.chimney(4, -8); b.side(0, 5, -2, 5); } },
+  { name: '낚시꾼의 집', x: 191, y: 158, w: 9, door: 4, pack: 'stone', v: 1, shape: (b) => { b.walls('<-eDEf=>'); b.side(0, 9, -2); b.front(5, -2, 2, 1); } },
+  { name: '목수의 집', x: 104, y: 126, w: 9, door: 5, pack: 'timber', v: 3, shape: (b) => { b.walls('<-oeDEf)'); b.flat(0, 3, -2, 4); b.side(3, 9, -2, 5); b.dormer(6, -2); } },
+  { name: '부모님 집', x: 105, y: 137, w: 9, door: 4, pack: 'thatch', v: 1, shape: (b) => { b.walls('<-eDEf=>'); b.side(0, 9, -2); b.dormer(7, -2); b.sideStack(8); } },
+  { name: '농가', x: 120, y: 143, w: 11, door: 5, pack: 'thatch', v: 3, shape: (b) => { b.walls('<-oeDEfo=>'); b.side(7, 11, -2, 3); b.chimney(5, -8); b.side(0, 8, -2, 5); b.dormer(3, -2); } },
+  { name: '골목 서쪽 집', x: 104, y: 152, w: 11, door: 6, pack: 'half', v: 3, shape: (b) => { b.walls('<-34eDEf=>'); b.chimney(10, -7); b.side(0, 11, -2, 4, [7]); b.dormer(3, -2); } },
+  { name: '재봉사 집', x: 133, y: 152, w: 9, door: 4, pack: 'half', v: 1, shape: (b) => { b.walls('<-eDEf=>'); b.attic(0, 9, -2, []); b.flat(0, 9, -3, 4); b.front(5, -2, 2, 1); } },
+  { name: '남문 농가', x: 119, y: 154, w: 9, door: 5, pack: 'thatch', v: 2, shape: (b) => { b.walls('<-oeDEf)'); b.chimney(1, -7); b.side(0, 9, -2); b.front(6, -2, 1, 2); } },
+  { name: '약초꾼의 집', x: 104, y: 163, w: 9, door: 4, pack: 'timber', v: 3, shape: (b) => { b.walls('<-eDEf=>'); b.chimney(2, -8); b.side(0, 9, -2, 5); b.dormer(5, -2); } },
+  { name: '창고지기의 집', x: 134, y: 165, w: 10, door: 5, pack: 'timber', v: 2, shape: (b) => { b.walls('(b3eDEf=>'); b.flat(0, 3, -2, 4); b.chimney(9, -7); b.side(3, 10, -2, 4, [6]); } },
+  // 두 층 집
+  { name: '철의 기사 집', x: 119, y: 119, w: 11, door: 5, pack: 'stone', v: 3, shape: (b) => { b.walls('<-oeDEfo=>'); b.walls('<-5gOPh6=>', 1); b.side(0, 11, -4); b.front(3, -4, 1, 1); b.front(9, -4, 1, 1); } },
+  { name: '과수원지기 집', x: 134, y: 140, w: 11, door: 5, pack: 'half', v: 2, shape: (b) => { b.walls('<-eDEf=>', 0, 2); b.bracket(1, 10); b.walls('[o12xy12o]', 1); b.chimney(6, -9); b.side(0, 11, -4); b.dormer(3, -4); b.dormer(9, -4); } },
+  { name: '남쪽 이층집', x: 152, y: 136, w: 11, door: 5, pack: 'half', v: 4, shape: (b) => { b.walls('<-oeDEfo=>'); b.walls('<-1234oo=>', 1); b.chimney(2, -9); b.side(0, 11, -4); b.front(9, -4, 2, 1); } },
+  // 가게와 일터
+  { name: '의원', x: 104, y: 92, w: 9, door: 5, pack: 'half', v: 2, sign: [9, 0], shape: (b) => { b.walls('<-oeDEf)'); b.chimney(8, -7); b.side(0, 9, -2); b.front(3, -2, 2, 1); } },
+  { name: '경비 초소', x: 117, y: 83, w: 9, door: 4, pack: 'stone', v: 2, sign: [6, 0], shape: (b) => { b.walls('<-eDEf=>'); b.walls('<-1212=>', 1); b.attic(0, 9, -4, [5]); b.flat(0, 9, -5, 3); } },
+  { name: '무상 학교', x: 118, y: 93, w: 9, door: 5, pack: 'half', v: 1, sign: [10, 0], shape: (b) => { b.foundation('<-oeDEf)'); b.walls('<-oeDEf)'); b.side(0, 9, -3, 4); b.dormer(3, -3); b.dormer(7, -3); } },
+  { name: '방앗간', x: 106, y: 106, w: 5, door: 2, pack: 'timber', v: 1, shape: (b) => { b.walls('gDEh'); b.walls('<-=>', 1); b.front(3, -4, 1, 2); } },
+  { name: '대장간', x: 117, y: 104, w: 11, door: 6, pack: 'stone', v: 2, sign: [11, 0], shape: (b) => { b.walls('(b34gOPh=>'); b.side(0, 11, -2, 5); b.stack(2, 10); } },
+  { name: '직물점', x: 105, y: 115, w: 11, door: 5, pack: 'half', v: 4, sign: [5, 0], shape: (b) => { b.walls('<-xeDEfy=>'); b.chimney(2, -7); b.side(0, 11, -2, 4, [9]); b.dormer(5, -2); } },
+  { name: '의수상점', x: 168, y: 121, w: 10, door: 7, pack: 'half', v: 1, sign: [4, 0], shape: (b) => { b.walls('<-12oeDEh'); b.chimney(2, -7); b.side(0, 7, -2); b.walls('<-=>', 1, 6); b.front(8, -4, 1, 1); } },
+  { name: '수레 공방', x: 118, y: 131, w: 9, door: 4, pack: 'timber', v: 1, shape: (b) => { b.walls('(bgOPhd)'); b.attic(0, 9, -2, [5]); b.flat(0, 9, -3, 5); } },
+  { name: '빵집', x: 168, y: 131, w: 9, door: 5, pack: 'half', v: 3, sign: [6, 1], shape: (b) => { b.walls('(boeDEf)'); b.side(0, 9, -2, 4, [6]); b.stack(1, 9); } },
+  { name: '보온석 창고', x: 168, y: 141, w: 11, door: 5, pack: 'stone', v: 1, shape: (b) => { b.foundation('(bIeDEfId)'); b.walls('(bIeDEfId)'); b.chimney(2, -8); b.chimney(9, -8); b.side(0, 11, -3, 4); } },
+];
+export interface HousePlan { rows: number; parts: readonly Part[]; windows: readonly (readonly [number, number])[]; ground: string; filled: ReadonlySet<number> }
+const plans = new Map<ManaHouse, HousePlan>();
+/** 설계도대로 쌓은 집. rows = 그림 줄 수, 조각과 창은 그림 왼쪽 위에서 센 칸, filled = 그림이 있는 칸 (x + y × 64) */
+export function housePlan(h: ManaHouse): HousePlan {
+  const known = plans.get(h);
+  if (known) return known;
+  const b = new Builder(h.w);
+  h.shape(b);
+  // 가게 표지는 문 오른쪽 벽 위, 처마 아래에 단다
+  if (h.sign) b.put(...h.sign, 1, 1, h.door + 2 < h.w - 1 ? h.door + 2 : h.door - 1, -2, GOODS);
+  const rows = -Math.min(...b.parts.map((p) => p[6]));
+  const parts = b.parts.map(([f, sx, sy, w, hh, dx, dy]) => [f, sx, sy, w, hh, dx, dy + rows] as const);
+  const filled = new Set<number>();
+  for (const [, , , w, hh, dx, dy] of parts) for (let y = Math.floor(dy); y < dy + hh; y++) for (let x = Math.floor(dx); x < dx + w; x++) filled.add(x + y * 64);
+  const plan = { rows, parts, windows: b.windows.map(([x, y]) => [x, y + rows] as const), ground: b.ground, filled };
+  plans.set(h, plan);
+  return plan;
 }
 
 // ───────── 큰 건물 ─────────
-/** 시트에서 오려 붙이는 조각. 칸 단위이고 16점보다 잘게(1/16칸) 쓸 수 있다 */
-export type Part = readonly [file: string, sx: number, sy: number, w: number, h: number, dx: number, dy: number];
 const KEEP = 'Fortified Keep 1.3/fortified keep, exterior v01';
 const BANNER = 'Fortified Keep 1.3/fortified keep 16x64';
 const CASTLE = 'Iconic Castle 2.0/extras/mockup 01';
@@ -154,22 +247,33 @@ const manor: Part[] = [
   [CASTLE, 14 / 16, 8 / 16, 108 / 16, 30.5, 0, 0], [CASTLE, 138 / 16, 8 / 16, 266 / 16, 30.5, 108 / 16, 0], [CASTLE, 420 / 16, 8 / 16, 108 / 16, 30.5, 374 / 16, 0],
 ];
 /** Iconic Homestead의 큰 박공집 (너비 10칸): 박공 8줄 + 나무 벽 두 줄씩 + 돌벽 3줄 */
-function lodge(v: number, upper: number, x: number): Part[] {
+function lodge(v: number, upper: number, x: number, door = 4): Part[] {
   const F = v === 1 ? 'Iconic Homestead 2.1/iconic_homestead v1' : `Iconic Homestead 2.1/alt palettes/iconic_homestead v${v}`;
   const out: Part[] = [];
   const row = (cells: readonly number[], sy: number, h: number, x0: number, y: number) => cells.forEach((c, k) => { if (c >= 0) out.push([F, c, sy, 1, h, x0 + k, y]); });
   for (let f = 0; f < upper; f++) row([5, 6, 16, 12, 14, 16, 7, 8], 14, 2, x + 1, 8 + f * 2);
   const g = 8 + upper * 2;
-  row([0, 1, 6, 7, 16, 17, 7, 6, 2, 3], 16, 2, x, g);
-  row([0, 1, 5, 6, 16, 17, 5, 6, 2, 3], 18, 1, x, g + 2);
+  row(door === 4 ? [0, 1, 6, 7, 16, 17, 7, 6, 2, 3] : [0, 1, 6, 7, 5, 6, 7, 8, 2, 3], 16, 2, x, g);
+  row([0, 1, 5, 6, 5, 6, 5, 6, 2, 3], 18, 1, x, g + 2);
+  row([16, 17], 16, 3, x + door, g);
   // 박공 위 네 줄은 시트의 안내선이 섞이지 않게 지붕 너비만큼만 오린다
   out.push([F, 4, 0, 2, 1, x + 4, 0], [F, 3.5, 1, 3, 1, x + 3.5, 1], [F, 3, 2, 4, 1, x + 3, 2], [F, 2.125, 3, 5.75, 1, x + 2.125, 3], [F, 0, 4, 10, 4, x, 4]);
   return out;
 }
 const V1 = 'Iconic Homestead 2.1/iconic_homestead v1';
-const SIGNS = 'Village Accessories 2.3/village accessories 16x16';
-const inn: Part[] = [[V1, 26, 7, 2, 4, 0, 5], [V1, 26, 10, 2, 1, 0, 9], [V1, 26, 11, 2, 1, 0, 10], [V1, 26, 11, 2, 1, 0, 11], [V1, 26, 11, 2, 3, 0, 12], ...lodge(1, 2, 0.5), [SIGNS, 8, 1, 1, 1, 7.5, 11.4]];
-const store: Part[] = [...lodge(3, 1, 0), [SIGNS, 15, 0, 1, 1, 7, 9.4]];
+const inn: Part[] = [[V1, 26, 7, 2, 4, 0, 5], [V1, 26, 10, 2, 1, 0, 9], [V1, 26, 11, 2, 1, 0, 10], [V1, 26, 11, 2, 1, 0, 11], [V1, 26, 11, 2, 3, 0, 12], ...lodge(1, 2, 0.5), [GOODS, 8, 1, 1, 1, 7.5, 11.4]];
+const store: Part[] = [...lodge(3, 1, 0), [GOODS, 15, 0, 1, 1, 7, 9.4]];
+/** 정거장 숙소: 문이 오른쪽으로 치우친 큰 박공집. 1층은 통나무 벽에 짐 부리는 판자 문을 낸다 */
+const hotel: Part[] = (() => {
+  const F = 'Iconic Homestead 2.1/alt palettes/iconic_homestead v2';
+  return [...lodge(2, 1, 0, 6.5), [F, 24, 14, 2, 2, 4, 5.8], [GOODS, 8, 1, 1, 1, 4.5, 9.4]];
+})();
+/** 현자의 집: 큰 박공집 앞에 팔각 탑이 붙고 그 가운데가 문이다 */
+const sage: Part[] = [
+  ...lodge(1, 1, 0),
+  [V1, 6, 21, 6, 1, 2, 5], [V1, 4, 22, 10, 6, 0, 6], [V1, 6, 16, 1, 2, 3, 10], [V1, 6, 16, 1, 2, 6, 10], [V1, 4, 18, 2, 1, 3, 12], [V1, 5, 18, 2, 1, 5, 12],
+  [V1, 5, 28, 2, 1, 1, 12], [V1, 11, 28, 2, 1, 7, 12], [V1, 16, 16, 2, 3, 4, 10],
+];
 /** 4분면 정원 16×16칸: 생울타리 둘레, 가운데 작은 분수, 네 꽃밭 */
 const garden: Part[] = (() => {
   const out: Part[] = [...fill(GARDEN, [1, 0, 3, 3], 7, 0, 2, 16), ...fill(GARDEN, [1, 0, 3, 3], 0, 7, 16, 2)];
@@ -199,6 +303,8 @@ export const BIGS: readonly Big[] = [
   { name: 'manor', w: 31, h: 31, at: [[171.4375, 76.5]], parts: manor, solid: [1, 0, 29, 26], door: [186, 106], glow: [[7.6, 25], [9.6, 25], [20.6, 25], [22.6, 25], [15, 11.5]], eaves: 14 },
   { name: 'inn', w: 11, h: 15, at: [[136, 110]], parts: inn, solid: [0, 0, 11, 15], door: [141, 124], glow: [[3, 13], [8, 13], [4, 9], [7, 9]], snowRows: 8, eaves: 7 },
   { name: 'store', w: 10, h: 13, at: [[152.5, 106]], parts: store, solid: [0, 0, 10, 13], door: [157, 118], glow: [[2.5, 11], [7.5, 11]], snowRows: 8, eaves: 7 },
+  { name: 'hotel', w: 10, h: 13, at: [[184, 109]], parts: hotel, solid: [0, 0, 10, 13], door: [191, 121], glow: [[2.5, 11], [3, 9], [7, 9]], snowRows: 8, eaves: 7 },
+  { name: 'sage', w: 10, h: 13, at: [[103.5, 70]], parts: sage, solid: [0, 0, 9, 13], door: [108, 82], glow: [[3.5, 11], [6.5, 11]], snowRows: 10, eaves: 5 },
   { name: 'garden', w: 16, h: 16, at: [[184, 126]], parts: garden, solid: [0, 0, 16, 16] },
 ];
 /** 동·서 옆 성벽: 한 칸 너비라 위에서 본 성가퀴만 보인다. 칸마다 제 줄을 앞뒤 기준으로 쓴다 */
@@ -220,4 +326,4 @@ export const TOWN_WALLS = [[100, 67, 104, 110], [131, 44, 41, 40]] as const;
 /** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS) */
 export const BARN_WIDTHS = [5, 7] as const;
 /** 마을 축사 그림: 터 너비 w칸, 문은 가운데 */
-export const BARN_HOUSE = (w: number): ManaHouse => ({ name: '축사', x: 0, y: 0, w, door: w >> 1, gable: true, pack: 'timber', v: 1 });
+export const BARN_HOUSE = (w: number): ManaHouse => ({ name: '축사', x: 0, y: 0, w, door: w >> 1, pack: 'timber', v: 1, shape: (b) => { b.walls(w === 5 ? 'gOPh' : '(gOPh)'); if (w === 5) b.front(3, -2); else b.side(0, w, -2, 4, [(w >> 1) + 1]); } });

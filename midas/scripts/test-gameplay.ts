@@ -15553,30 +15553,34 @@ console.log('TEST SUITE PASSED:', {
 {
   const { findFillers, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows } = await import('../src/game/render/mana');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
-  const { BIGS, BOARDS, chimneyAt, FOUNTAIN, houseRows, houseStamps, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND } = await import('../src/game/render/manaTown');
+  const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
   const { CROPS: crops } = await import('../src/game/map/crops');
   const { tile: cells, I: at } = await import('../src/game/map/map');
   const { DOOR: door, STALL: stall, WALL: wall } = await import('../src/game/map/tiles');
   for (const h of MANA_HOUSES) {
     for (let x = 0; x < h.w; x++) assert.ok(x === h.door ? cells[at(h.x + x, h.y)] === door : [wall, stall].includes(cells[at(h.x + x, h.y)]), `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
-    const chimney = chimneyAt(h);
-    assert.ok(chimney === -1 || !h.gable || chimney < h.door - 1 || chimney > h.door + 2, `${h.name} 굴뚝이 박공에 묻히지 않는다`);
     // 그림은 반 칸 왼쪽에서 시작하는 너비 w + 1칸이고, 두 칸 너비 문의 가운데가 지도의 문 칸 가운데에 온다
-    const { stamps, walls, windows } = houseStamps(h);
-    const filled = new Set(stamps.flatMap(([, , w, hh, dx, dy]) => Array.from({ length: w * hh }, (_, k) => `${dx + (k % w)},${dy + Math.floor(k / w)}`)));
-    for (let y = 2; y < 7; y++) for (let x = 0; x <= h.w; x++) assert.ok(filled.has(`${x},${y}`), `${h.name} 지붕 ${x},${y}칸이 찬다`);
-    for (let y = 7; y < houseRows(h); y++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(`${x},${y}`), `${h.name} 벽 ${x},${y}칸이 찬다`);
-    assert.ok(stamps.every(([, , w, hh, dx, dy]) => dx >= 0 && dy >= 0 && dx + w <= h.w + 1 && dy + hh <= houseRows(h)), `${h.name} 조각이 그림 밖으로 나가지 않는다`);
-    assert.ok(walls.length === h.w - 1 && walls[h.door - 1][0] === 23 && walls[h.door][0] === 24, `${h.name} 문 그림이 문 칸에 선다`);
-    assert.ok((windows.length > 0 || h.w === 5) && windows.every((x) => Math.abs(x - (h.door + 1)) > 1.5 && x > 0 && x < h.w + 1), `${h.name} 창문이 문을 가리지 않는다 (좁은 방앗간은 위층 창뿐이다)`);
+    const { rows, parts, windows, ground, filled } = housePlan(h);
+    for (let y = rows - 6; y < rows; y++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(x + y * 64), `${h.name} ${x},${y}칸이 찬다`);
+    assert.ok(parts.every(([, , , w, hh, dx, dy]) => dx >= 0 && dy >= 0 && dx + w <= h.w + 1 && dy + hh <= rows), `${h.name} 조각이 그림 밖으로 나가지 않는다`);
+    assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)) && ground.length === h.w - (h.name === '과수원지기 집' ? 1 : 0), `${h.name} 문 그림이 문 칸에 서고 벽이 끝까지 있다`);
+    assert.ok(windows.every(([x, y]) => x > 0 && x < h.w + 1 && y > 0 && y < rows && (y < rows - 2.5 || Math.abs(x - (h.door + 1)) > 1.5)), `${h.name} 창문이 문을 가리지 않는다`);
   }
+  // 앞집 지붕이 뒷집 문 앞 두 칸을 가리지 않는다 (문을 나선 사람이 바로 보인다)
+  for (const h of MANA_HOUSES) for (const o of MANA_HOUSES) for (const d of [1, 2]) {
+    const { rows, filled } = housePlan(o), x = h.x + h.door - o.x, y = h.y + d - (o.y + 1 - rows);
+    assert.ok(y < 0 || y >= rows || x < 0 || x >= o.w || !(filled.has(x + y * 64) || filled.has(x + 1 + y * 64)), `${o.name} 지붕이 ${h.name} 문 앞을 가리지 않는다`);
+  }
+  // 재료와 색을 빼고 봐도 같은 모양인 집이 없다
+  assert.equal(new Set(MANA_HOUSES.map((h) => JSON.stringify(housePlan(h).parts.filter(([f]) => !f)))).size, MANA_HOUSES.length, '집마다 모양이 다르다');
+  assert.equal(MANA_HOUSES.length + BIGS.filter((b) => ['hotel', 'sage'].includes(b.name)).length, 27, '집 27채가 모두 있다');
   for (const b of BIGS) if (b.door) assert.equal(cells[at(...(b.door as [number, number]))], door, `${b.name} 그림의 문이 지도의 문 칸이다`);
   // 성 안의 막힌 칸은 하나도 빠짐없이 새 그림이 덮는다 (안 보이는 벽에 부딪히지 않게)
   {
     const covered = new Set<number>();
     const cover = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) covered.add(at(a, b)); };
-    for (const h of MANA_HOUSES) cover(h.x, h.y + 3 - houseRows(h), h.w, houseRows(h) - 2);
+    for (const h of MANA_HOUSES) { const { rows, filled } = housePlan(h); for (const k of filled) for (const x of [(k % 64) - 1, k % 64]) if (x >= 0 && x < h.w) covered.add(at(h.x + x, h.y + 1 - rows + (k >> 6))); } // 그림 한 칸은 지도 두 칸에 반씩 걸친다
     for (const b of BIGS) for (const [x, y] of b.at) cover(Math.round(x) + b.solid[0], Math.round(y) + b.solid[1], b.solid[2], b.solid[3]);
     for (const s of SIDE_WALLS) cover(s.x, s.y0, 1, s.y1 - s.y0 + 1);
     for (const [x, y] of BOARDS) cover(x, y, 2, 2);

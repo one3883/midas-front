@@ -11,7 +11,7 @@ import { B, BIG_TREES, BOULDERS, I, LOGGING_TREES, W, structBid, tile, type Flow
 import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, ROAD, STALL, WALL } from '../map/tiles';
 import { crop } from '../map/traces';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
-import { BARN_WIDTHS, BIGS, BOARDS, chimneyAt, FOUNTAIN, houseRows, houseStamps, MANA_HOUSES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, TOWN_WALLS, type ManaHouse } from './manaTown';
+import { BARN_WIDTHS, BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, TOWN_WALLS, type ManaHouse } from './manaTown';
 import { loadManaPeople } from './manaPeople';
 import { setArtCell } from './screen';
 import { canvas } from './world';
@@ -75,7 +75,7 @@ export const manaHides = (i: number) => manaOn && (within(TOWN_WALLS, i % W, (i 
 /** 성 안 소품 타일(팻말·분수·정원)도 걷어낸다. 성벽 너머에서 드리운 나무는 남긴다. baseY = 그 타일의 앞뒤 기준 줄 */
 export const manaHidesProp = (i: number, baseY: number) => manaOn && baseY <= 176 && within(TOWN_GROUND, i % W, (i / W) | 0);
 export const manaShadows = () => (manaOn ? [
-  ...MANA_HOUSES.map((h) => ({ x: h.x, y: h.y + 3 - houseRows(h), w: h.w, h: houseRows(h) - 2, round: false })),
+  ...MANA_HOUSES.map((h) => ({ x: h.x, y: h.y - 5, w: h.w, h: 6, round: false })),
   ...BIGS.filter((b) => b.name !== 'garden').flatMap((b) => b.at.map(([x, y]) => ({ x: x + b.solid[0], y: y + b.solid[1] + (b.eaves ?? 0), w: b.solid[2], h: b.solid[3] - (b.eaves ?? 0), round: false }))),
 ] : []);
 /** 막혀 있는데 새 건물 그림이 덮지 않는 칸에 세우는 소품. 옛 그림의 계단·기둥·처마가 막던 자리다 */
@@ -128,7 +128,7 @@ const at = (x: number, y: number) => tile[I(x, y)];
 const isPlain = (x: number, y: number) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const t = at(x + a, y + b); if (t === ROAD || t === LAKE) return false; } return true; };
 // 짙은 풀은 서너 칸씩 뭉쳐 난다. 길·물과 붙으면 이음새가 어긋나 한 칸 띄운다
 const softness = (x: number, y: number) => { let n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) n += mix((x + a) >> 1, ((y + b) >> 1) + 40); return n / 9; };
-const DOORSTEPS = new Set(MANA_HOUSES.map((h) => I(h.x + h.door, h.y + 1)));
+const DOORSTEPS = new Set([...MANA_HOUSES.map((h) => I(h.x + h.door, h.y + 1)), ...BIGS.flatMap((b) => (b.door ? [I(b.door[0], b.door[1] + 1)] : []))]);
 const isPaved = (x: number, y: number) => at(x, y) === ROAD || DOORSTEPS.has(I(x, y));
 /** 물: 해자 칸과, 성채 그림 아래로 이어지는 도개교 둘레 */
 const isWater = (x: number, y: number) => at(x, y) === LAKE || (within([[134, 81, 35, 2]], x, y) && within([TOWN_GROUND[1]], x, y));
@@ -304,11 +304,11 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     stage.glow(0xffb45a, litAlpha, (x - camX) * S, (y - camY) * S, S * 2);
   };
   MANA_HOUSES.forEach((h, k) => {
-    const n = houseRows(h), left = h.x - 0.5, top = h.y + 1 - n, chimney = chimneyAt(h);
+    const { rows: n, windows, filled } = housePlan(h), left = h.x - 0.5, top = h.y + 1 - n;
     if (!sees(left, top, h.w + 1, n)) return;
     stage.setDepth(0.1 + h.y * 0.001);
-    tiled(art.get(`house${k}${snow}`)!, left, top, h.w + 1, n, (x, y) => y < 2 && x !== chimney); // 지붕 위로는 굴뚝뿐이다
-    for (const x of houseStamps(h).windows) lamp(houseBid(h), h.y, left + x, h.y);
+    tiled(art.get(`house${k}${snow}`)!, left, top, h.w + 1, n, (x, y) => !filled.has(x + y * 64)); // 빈 칸은 그리지 않는다
+    for (const [x, y] of windows) lamp(houseBid(h), h.y, left + x, top + y);
   });
   for (const b of BIGS) for (const [x, y] of b.at) {
     if (!sees(x, y, b.w, b.h)) continue;

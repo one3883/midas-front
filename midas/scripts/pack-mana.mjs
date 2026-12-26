@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pngjs from 'pngjs';
 import { ATLAS, ATLAS_H, ATLAS_W, CUTS } from '../src/game/render/manaPlace.ts';
-import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, houseRows, houseStamps, MANA_HOUSES, SAILS } from '../src/game/render/manaTown.ts';
+import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, housePlan, MANA_HOUSES, SAILS } from '../src/game/render/manaTown.ts';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
@@ -77,12 +77,27 @@ for (const [name, { file, at, dye }] of Object.entries(CUTS)) {
   }
 }
 save('place', place, PLACE);
+/** 조각을 1/16칸까지 맞춰 그림에 겹친다. own = 파일 이름이 빈 조각이 쓰는 시트 */
+const paste = (out, parts, own) => {
+  for (const [file, sx, sy, pw, ph, dx, dy] of parts) {
+    const src = file ? pack(file) : own, [px, py, qx, qy] = [sx, sy, dx, dy].map((v) => Math.round(v * T));
+    for (let y = 0; y < Math.round(ph * T); y++) for (let x = 0; x < Math.round(pw * T); x++) if (qx + x >= 0 && qy + y >= 0 && qx + x < out.width && qy + y < out.height && px + x < src.width && py + y < src.height) dot(src, px + x, py + y, out, qx + x, qy + y);
+  }
+};
+/** 눈 덮인 지붕은 눈밭과 색이 같아 묻힌다. 바깥과 닿은 흰 점을 그늘색으로 눌러 테두리를 낸다 */
+const edge = (png) => {
+  const { width: w, height: h, data } = png, bare = (x, y) => x < 0 || y < 0 || x >= w || y >= h || !data[(y * w + x) * 4 + 3], rim = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (data[i + 3] && Math.min(data[i], data[i + 1], data[i + 2]) > 150 && (bare(x - 1, y) || bare(x + 1, y) || bare(x, y - 1))) rim.push(i);
+  }
+  for (const i of rim) data.set([112, 128, 140], i);
+};
 /** 집 한 채를 평소·눈 두 장으로 */
 const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
-  const rows = houseRows(h), out = blank((h.w + 1) * T, rows * T);
-  for (const [sx, sy, w, hh, dx, dy] of houseStamps(h).stamps) copy(pack(file + h.v), [sx, sy, w, hh], out, dx, dy);
-  // 가게 표지는 문 오른쪽 벽 위, 처마 아래에 단다 (그림은 반 칸 왼쪽에서 시작한다)
-  if (h.sign) copy(pack('Village Accessories 2.3/village accessories 16x16'), [...h.sign, 1, 1], out, h.door + 2 < h.w - 1 ? h.door + 2 : h.door - 1, rows - 2);
+  const { rows, parts } = housePlan(h), out = blank((h.w + 1) * T, rows * T);
+  paste(out, parts, pack(file + h.v));
+  if (snow) edge(out);
   save(`${name}${snow ? '-snow' : ''}`, out, PLACE);
 });
 MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
@@ -103,10 +118,7 @@ const snowy = (src, rows) => {
 };
 for (const { name, w, h, parts, snowRows = 0 } of BIGS) {
   const out = blank(w * T, h * T);
-  for (const [file, sx, sy, pw, ph, dx, dy] of parts) {
-    const src = pack(file), [px, py, qx, qy] = [sx, sy, dx, dy].map((v) => Math.round(v * T));
-    for (let y = 0; y < Math.round(ph * T); y++) for (let x = 0; x < Math.round(pw * T); x++) if (qx + x < out.width && qy + y < out.height && px + x < src.width && py + y < src.height) dot(src, px + x, py + y, out, qx + x, qy + y);
-  }
+  paste(out, parts);
   // 왕실 정원 팩의 형광 연두 생울타리는 마을 풀빛에 맞춰 가라앉힌다
   if (name === 'garden') for (let i = 0; i < out.data.length; i += 4) {
     const [r, g, b] = out.data.subarray(i, i + 3);
