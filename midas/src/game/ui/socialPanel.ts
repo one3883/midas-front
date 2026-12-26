@@ -174,13 +174,14 @@ function drawClassmateCard(n: Npc, slot: string, cx: number, cy: number, cw: num
   const tw = cx + cw - tx - 3;
   const stW = textWidth(info.status, 7);
   const nameW = Math.max(24, tw - stW - 4);
-  text(clip(n.name, 9, nameW), tx, cy + 2, 9, GOLD);
+  text(clip(n.name, 9, nameW), tx, cy + 1, 9, GOLD);
   text(info.status, cx + cw - 3 - stW, cy + 3, 7, info.isClara ? '#d4b27a' : DIM);
-  const bondStr = `${info.path} · ${n.bond ?? 0}`;
   const here = G.npcs.includes(n);
   const lineW = here ? tw - visitWidth() - 3 : tw;
-  text(clip(bondStr, 7, lineW), tx, cy + 13, 7, INK);
-  text(clip(info.inviteText, 7, lineW), tx, cy + 23, 7, info.invitable ? '#8fd18f' : DIM);
+  // 이름 → 하는 일 → 하트(이웃 카드와 같은 인연 표시) → 동료 가능 여부, 네 줄
+  text(clip(info.path, 7, lineW), tx, cy + 11, 7, INK);
+  drawHearts(tx, cy + 20, n.bond ?? 0);
+  text(clip(info.inviteText, 7, lineW), tx, cy + 26, 7, info.invitable ? '#8fd18f' : DIM);
   if (here) {
     addHit(`social-card-${n.id}`, cx, cy, cw, ch, () => {
       playSfx('click');
