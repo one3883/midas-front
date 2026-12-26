@@ -1,20 +1,22 @@
-// Mana Seed 그림: 성 안(건물·땅·소품)과 살림집·가게·일터 방, 사람을 그린다 (사람은 render/manaPeople.ts). 성 밖과 짐승은 아직 옛 그림이다.
+// Mana Seed 그림: 야외 전체(성 안팎의 땅·건물·숲)와 살림집·가게·일터 방, 사람을 그린다 (사람은 render/manaPeople.ts). 짐승은 아직 옛 그림이다.
 // 칸·문·막힌 자리는 하나도 바꾸지 않는다. Mana Seed 한 칸(16점)을 지도 한 칸에 맞춘다.
 // 그림은 유료라 깃과 게임 빌드에 넣지 않는다. 개발 서버는 midas/mana-seed/를 그대로 내주고, 배포판은 에셋 프로젝트에서 받는다 (npm run deploy:assets, ../vercel.json).
-// 땅·집·소품은 npm run mana가 유료 팩에서 묶은 mana-seed/place/에서 온다. 조각표는 render/manaPlace.ts, 건물 자리는 render/manaTown.ts, 방 안은 render/manaRooms.ts.
+// 땅·집·소품은 npm run mana가 유료 팩에서 묶은 mana-seed/place/에서 온다. 조각표는 render/manaPlace.ts, 건물 자리는 render/manaTown.ts, 성 밖 숲·울타리·절벽 자리는 render/manaWild.ts, 방 안은 render/manaRooms.ts.
 // (import로 부르면 빌드에 그림이 실리므로 주소로만 불러온다).
 
 import { hash01 } from '../core/random';
 import type { Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
-import { B, BIG_TREES, BOULDERS, I, LOGGING_TREES, W, structBid, tile, warpRoom, type FlowerKind, type HerbKind, type LogTreeKind } from '../map/map';
+import { G } from '../core/state';
+import { abandonedWell, B, BIG_TREES, BOULDERS, I, LOGGING_TREES, OUTDOOR_H, W, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
-import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, ROAD, STALL, WALL } from '../map/tiles';
+import { CREMATORIUM, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, WALL } from '../map/tiles';
 import { crop } from '../map/traces';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
-import { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, PLACE_FILES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, TOWN_WALLS, type ManaHouse } from './manaTown';
+import { BIGS, BOARDS, FOUNTAIN, housePlan, LOT_HOUSES, MANA_HOUSES, PLACE_FILES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, WILD_HOUSES, type ManaHouse } from './manaTown';
 import { loadManaPeople, manaImage } from './manaPeople';
 import { LONE_ROOMS, MANA_ROOMS, ROOM_PACK, type RoomPack, type RoomPlan } from './manaRooms';
+import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneYard, isTrail, STEPS, type Wild } from './manaWild';
 import { setArtCell } from './screen';
 import { canvas } from './world';
 
@@ -25,8 +27,8 @@ export let manaOn = false;
 type Area = readonly [x: number, y: number, w: number, h: number];
 const within = (areas: readonly Area[], x: number, y: number) => areas.some(([ax, ay, w, h]) => x >= ax && y >= ay && x < ax + w && y < ay + h);
 const inside = (r: { x: number; y: number; w: number; h: number }, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
-/** 새 땅 그림을 까는 성 안 칸인가 */
-export const inManaArea = (x: number, y: number) => manaOn && within(TOWN_GROUND, x, y);
+/** 새 땅 그림을 까는 칸인가 (야외 전체) */
+export const inManaArea = (x: number, y: number) => manaOn && x >= 0 && x < W && y >= 0 && y < OUTDOOR_H;
 
 // ───────── 그림 불러오기 ─────────
 const art = new Map<string, HTMLImageElement>();
@@ -36,6 +38,7 @@ export async function loadMana() {
   try {
     await Promise.all([loadManaPeople(), ...PLACE_FILES.map(async (name) => { art.set(name, await manaImage(`place/${name}`)); })]);
     fillers = findFillers();
+    wild = buildWild();
     manaOn = true;
     setArtCell(T); // 작게 봐도 16점이 다 보이게 캔버스를 촘촘하게 한다 (screen.ts layoutScreen)
   } catch (err) {
@@ -63,21 +66,33 @@ function once(key: string, w: number, h: number, draw: (g: CanvasRenderingContex
 /** 조각 하나를 그대로 한 장으로 */
 const piece = (name: string) => once(name, ATLAS[name][2], ATLAS[name][3], (g) => stamp(g, name, 0, 0));
 const mix = (a: number, b: number) => hash01(a, b, 1016);
+/** 색조 두 개를 곱한다 */
+export const mulTint = (a: number, b: number) => [16, 8, 0].reduce((n, k) => n | (Math.round((((a >> k) & 255) * ((b >> k) & 255)) / 255) << k), 0);
 
 // ───────── 건물 자리 ─────────
 /** 집마다 건물 번호 (문 칸의 번호). 불 켜진 집을 가릴 때 쓴다 */
 const houseBid = (h: ManaHouse) => structBid[I(h.x + h.door, h.y)];
-/** 옛 건물·성벽 타일을 걷어내는 칸 (그 그림자도 뺀다) */
-export const manaHides = (i: number) => manaOn && (within(TOWN_WALLS, i % W, (i / W) | 0) || !!manaRoomAt(i % W, (i / W) | 0));
-/** 성 안 소품 타일(팻말·분수·정원)도 걷어낸다. 성벽 너머에서 드리운 나무는 남긴다. baseY = 그 타일의 앞뒤 기준 줄 */
-export const manaHidesProp = (i: number, baseY: number) => manaOn && baseY <= 176 && within(TOWN_GROUND, i % W, (i / W) | 0);
+/** 옛 타일(건물·성벽·나무·소품)을 걷어내는 칸: 야외 전체와 새 그림으로 바꾼 방 (그 그림자도 뺀다) */
+export const manaHides = (i: number) => manaOn && (i < W * OUTDOOR_H || !!manaRoomAt(i % W, (i / W) | 0));
 export const manaShadows = () => (manaOn ? [
-  ...MANA_HOUSES.map((h) => ({ x: h.x, y: h.y - 5, w: h.w, h: 6, round: false })),
+  ...[...MANA_HOUSES, ...WILD_HOUSES, ...lotHouses().map((s) => s.house)].map((h) => ({ x: h.x, y: h.y - 5, w: h.w, h: 6, round: false })),
   ...BIGS.filter((b) => b.name !== 'garden').flatMap((b) => b.at.map(([x, y]) => ({ x: x + b.solid[0], y: y + b.solid[1] + (b.eaves ?? 0), w: b.solid[2], h: b.solid[3] - (b.eaves ?? 0), round: false }))),
 ] : []);
+/** 다 지은 새터 집과 그 그림 (문 줄은 터의 맨 아랫줄) */
+const lotPlans = new Map<string, ManaHouse>(); // 설계도(housePlan)가 집마다 하나씩 남으므로 터마다 한 번만 만든다
+export const lotHouses = () => G.constructions.flatMap((s) => {
+  if (s.status !== 'done' || s.houseIdx === undefined) return [];
+  const kind = s.id % LOT_HOUSES.length;
+  const key = `${kind}|${s.x}|${s.y}|${s.h}`;
+  let house = lotPlans.get(key);
+  if (!house) lotPlans.set(key, house = { ...LOT_HOUSES[kind], x: s.x, y: s.y + s.h - 1 });
+  return [{ kind, houseIdx: s.houseIdx, house }];
+});
 /** 막혀 있는데 새 건물 그림이 덮지 않는 칸에 세우는 소품. 옛 그림의 계단·기둥·처마가 막던 자리다 */
 export interface Filler { x: number; y: number; name: string }
 let fillers: Filler[] = [];
+/** 성 밖에 세우는 것 (render/manaWild.ts) */
+let wild: Wild = { props: [], floor: new Set(), litter: new Set(), cliffs: [], bare: new Set(), fires: [] };
 export const manaFillers = () => fillers;
 /** 저택 앞 화단: 짐짝 대신 덤불만 세운다 */
 const MANOR_YARD = { x: 171, y: 100, w: 31, h: 8 };
@@ -119,41 +134,87 @@ function lay(g: CanvasRenderingContext2D, name: string, first: number, w: number
   }
 }
 const turf = (g: CanvasRenderingContext2D, season: Season, x: number, y: number, seedX: number, seedY: number) => stamp(g, `ground|${season}`, x, y, [1, 2 + Math.floor(mix(seedX, seedY) * 5), 1, 1]);
+const at = (x: number, y: number) => tile[cellAt(x, y)];
 /** 땅 그림은 24칸 네모로 나눠, 화면에 들어올 때 한 장씩 만든다 (성 안 전체를 한 장으로 만들면 첫 장면이 멈칫한다) */
 const CHUNK = 24;
-const at = (x: number, y: number) => tile[I(x, y)];
-const isPlain = (x: number, y: number) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const t = at(x + a, y + b); if (t === ROAD || t === LAKE) return false; } return true; };
+/** 갖고 있을 땅 그림 장 수. 넘치면 오래 안 쓴 것부터 버린다 (한 장이 0.6MB라 야외 전체를 들고 있으면 폰에 무겁다) */
+const CHUNKS_KEPT = 24;
+const chunkUse: string[] = [];
+const isPlain = (x: number, y: number) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const t = at(x + a, y + b); if (t === ROAD || t === LAKE || t === RIVER || isTrail(x + a, y + b) || isStoneYard(x + a, y + b)) return false; } return true; };
 // 짙은 풀은 서너 칸씩 뭉쳐 난다. 길·물과 붙으면 이음새가 어긋나 한 칸 띄운다
 const softness = (x: number, y: number) => { let n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) n += mix((x + a) >> 1, ((y + b) >> 1) + 40); return n / 9; };
 const DOORSTEPS = new Set([...MANA_HOUSES.map((h) => I(h.x + h.door, h.y + 1)), ...BIGS.flatMap((b) => (b.door ? [I(b.door[0], b.door[1] + 1)] : []))]);
-const isPaved = (x: number, y: number) => at(x, y) === ROAD || DOORSTEPS.has(I(x, y));
+const isPaved = (x: number, y: number) => (at(x, y) === ROAD && within(TOWN_GROUND, x, y)) || DOORSTEPS.has(cellAt(x, y)) || isStoneYard(x, y);
 /** 물: 해자 칸과, 성채 그림 아래로 이어지는 도개교 둘레 */
-const isWater = (x: number, y: number) => at(x, y) === LAKE || (within([[134, 81, 35, 2]], x, y) && within([TOWN_GROUND[1]], x, y));
+const isWater = (x: number, y: number) => isLake(x, y) || (within([[134, 81, 35, 2]], x, y) && within([TOWN_GROUND[1]], x, y));
+/** 강을 따라 두 바퀴 도는 무지개빛. 지도 좌표로 매겨 땅 그림이 나뉘는 자리에서도 이어진다 */
+const rainbow = (g: CanvasRenderingContext2D, X: number, Y: number) => {
+  const sky = g.createLinearGradient((80 - X) * T, -Y * T, (100 - X) * T, (72 - Y) * T);
+  for (let k = 0; k <= 24; k++) sky.addColorStop(k / 24, `hsl(${(250 + k * 30) % 360} 85% 68%)`);
+  return sky;
+};
+/** 미다스 강: 물결의 밝기만 남긴 물 그림에 무지개빛을 곱한다 */
+function layMidas(g: CanvasRenderingContext2D, season: Season, X: number, Y: number) {
+  const has = (x: number, y: number) => isMidas(X + x, Y + y);
+  let any = false;
+  for (let y = -1; y <= CHUNK && !any; y++) for (let x = -1; x <= CHUNK && !any; x++) any = has(x, y);
+  if (!any) return;
+  lay(g, `water|${season}`, 0, CHUNK, CHUNK, has);
+  const [cv, m] = canvas(CHUNK * T, CHUNK * T), [mask, mg] = canvas(CHUNK * T, CHUNK * T);
+  lay(mg, 'midas', 0, CHUNK, CHUNK, has);
+  m.drawImage(mask, 0, 0);
+  m.globalCompositeOperation = 'multiply';
+  m.fillStyle = rainbow(m, X, Y);
+  m.fillRect(0, 0, CHUNK * T, CHUNK * T);
+  m.globalCompositeOperation = 'destination-in';
+  m.drawImage(mask, 0, 0);
+  g.drawImage(cv, 0, 0);
+}
+/** 다리·잔교, 절벽과 돌계단 */
+function layStructures(g: CanvasRenderingContext2D, season: Season, X: number, Y: number) {
+  const near = (x: number, y: number, w: number, h: number) => x < X + CHUNK && y < Y + CHUNK && x + w > X && y + h > Y;
+  for (const [bx, by, w] of BRIDGES) if (near(bx, by - 1, w, 5)) for (let k = 0; k < w; k++) {
+    if (k > 0 && k < w - 1) stamp(g, 'bridgeRail', bx + k - X, by - 1 - Y, [(k - 1) % 4, 0, 1, 1]);
+    stamp(g, 'bridge', bx + k - X, by - Y, [k === 0 ? 0 : k === w - 1 ? 5 : 1 + ((k - 1) % 4), 0, 1, 4]);
+  }
+  for (const c of wild.cliffs) if (near(c.x, c.y, 1, 1)) stamp(g, `cliff|${season}`, c.x - X, c.y - Y, [c.col - 17, c.row, 1, 1]);
+  for (const [sx, sy, w, h] of STEPS) if (near(sx, sy, w, h)) for (let k = 0; k < h; k++) stamp(g, `steps|${season}`, sx - X, sy + k - Y, [0, k === h - 1 ? 3 : 2 + (k % 2), 3, 1]);
+}
+/** 요정의 심연은 푸른 보랏빛이 돌고, 숲 바닥은 그늘진다 */
+function shadeWild(g: CanvasRenderingContext2D, X: number, Y: number) {
+  for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
+    if (wild.floor.has(cellAt(X + x, Y + y))) { g.fillStyle = 'rgba(16,14,40,0.42)'; g.fillRect(x * T, y * T, T, T); }
+    const fairy = fairyAt(X + x, Y + y);
+    if (fairy > 0) { g.fillStyle = `rgba(58,44,170,${(fairy * 0.26).toFixed(3)})`; g.fillRect(x * T, y * T, T, T); }
+  }
+}
 function groundPic(season: Season, cx: number, cy: number) {
-  return once(`ground|${season}|${cx}|${cy}`, CHUNK, CHUNK, (g) => {
+  const key = `ground|${season}|${cx}|${cy}`, was = chunkUse.indexOf(key);
+  if (was >= 0) chunkUse.splice(was, 1);
+  chunkUse.push(key);
+  if (chunkUse.length > CHUNKS_KEPT) made.delete(chunkUse.shift()!);
+  return once(key, CHUNK, CHUNK, (g) => {
     const X = cx * CHUNK, Y = cy * CHUNK;
     for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) turf(g, season, x, y, X + x, Y + y);
-    lay(g, `ground|${season}`, WANG_COL.meadow, CHUNK, CHUNK, (x, y) => isPlain(X + x, Y + y) && softness(X + x, Y + y) > 0.6);
+    lay(g, `ground|${season}`, WANG_COL.meadow, CHUNK, CHUNK, (x, y) => isPlain(X + x, Y + y) && (wild.floor.has(cellAt(X + x, Y + y)) || softness(X + x, Y + y) > 0.6 - 0.12 * fairyAt(X + x, Y + y)));
+    lay(g, `ground|${season}`, WANG_COL.dirt, CHUNK, CHUNK, (x, y) => isTrail(X + x, Y + y));
     lay(g, `ground|${season}`, WANG_COL.cobble, CHUNK, CHUNK, (x, y) => isPaved(X + x, Y + y));
     lay(g, `water|${season}`, 0, CHUNK, CHUNK, (x, y) => isWater(X + x, Y + y));
+    layMidas(g, season, X, Y);
+    // 성 밖 풀밭: 떨어진 잎과 잔풀
+    for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
+      const wx = X + x, wy = Y + y, r = mix(wx + 11, wy);
+      if (r < 0.07 && !within(TOWN_GROUND, wx, wy) && isPlain(wx, wy) && !wild.litter.has(cellAt(wx, wy)) && softness(wx, wy) < 0.5) stamp(g, `speck|${season}`, x, y, [Math.floor(r * 57), wy % 2, 1, 1]);
+    }
+    if (season !== '겨울') lay(g, `litter|${season}`, 0, CHUNK, CHUNK, (x, y) => wild.litter.has(cellAt(X + x, Y + y)) && isPlain(X + x, Y + y) && !within(TOWN_GROUND, X + x, Y + y));
+    layStructures(g, season, X, Y);
+    shadeWild(g, X, Y);
     // 광장 가운데는 테두리 두른 돌판
     for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
       const px = X + x - PLAZA.x, py = Y + y - PLAZA.y;
       if (px < 0 || py < 0 || px >= PLAZA.w || py >= PLAZA.h) continue;
       const ex = px === 0 ? 0 : px === PLAZA.w - 1 ? 2 : 1, ey = py === 0 ? 0 : py === PLAZA.h - 1 ? 2 : 1;
       stamp(g, 'pave', x, y, ex === 1 && ey === 1 && px % 6 > 3 && py % 6 > 3 ? [px % 6 - 1, py % 6 - 4, 1, 1] : [ex, ey, 1, 1]);
-    }
-    // 새 땅의 바깥은 지운다. 성벽이 가리지 않는 해자 둘레는 들쭉날쭉하게 잘라 옛 그림과 잇는다
-    for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
-      const wx = X + x, wy = Y + y;
-      let edge = false;
-      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (!within(TOWN_GROUND, wx + a, wy + b)) edge = true;
-      if (!edge) continue;
-      if (wy >= 72) { if (!within(TOWN_GROUND, wx, wy)) g.clearRect(x * T, y * T, T, T); continue; }
-      for (let q = 0; q < T; q += 2) for (let p = 0; p < T; p += 2) {
-        const gx = wx * 8 + p / 2, gy = wy * 8 + q / 2;
-        if (!within(TOWN_GROUND, (gx + (mix(gx, gy >> 1) - 0.5) * 5) / 8, (gy + (mix(gy, gx >> 1) - 0.5) * 5) / 8)) g.clearRect(x * T + p, y * T + q, 2, 2);
-      }
     }
   });
 }
@@ -185,10 +246,23 @@ export const manaFlower = (kind: FlowerKind, gone: boolean, season: Season) => p
 /** 약초: 이름에 꼭 맞는 그림이 팩에 없어 버섯과 잎 풀 두 가지로 나눈다 */
 export const manaHerb = (kind: HerbKind, gone: boolean, season: Season) => piece(gone ? `bare|${season}` : `${kind === 'mushroom' ? 'mushroom' : 'herb'}|${season}`);
 export const manaWell = () => piece('well');
+/** 광맥 한 칸과 돌 광맥 (두 칸 너비 바위). 다 캐면 잔돌이 남는다 */
+export const manaOre = (kind: OreKind, gone: boolean, season: Season) => piece(gone ? `rubble|${season}` : kind === 'stone' ? `rock|${season}` : `ore|${kind}`);
+/** 섬유 식물 */
+export const manaFiber = (kind: FiberKind, gone: boolean, season: Season) => piece(gone ? `bare|${season}` : `fiber|${kind}`);
+/** 벨 수 있는 큰 나무: 밑동 너비에 맞춰 세 칸에 하나씩 나란히 선다. 마른 고목은 부러진 밑동과 쓰러진 줄기다. x = 밑동 왼쪽 끝에서 몇째 칸 */
+export function manaBigTree(t: { id: number; kind: BigTreeKind; base: { w: number } | null }, stump: boolean, season: Season): { im: HTMLCanvasElement; x: number }[] {
+  if (!t.base) return []; // 밑동 칸이 없는 나무는 막지도 베지도 못한다
+  const n = Math.max(1, Math.round(t.base.w / 3)), step = t.base.w / n;
+  return Array.from({ length: n }, (_, k) => ({
+    im: piece(`${stump ? 'bigStump' : t.kind === 'deadwood' ? (k % 2 ? 'log' : 'bigStump') : `forest${(t.id + k) % 5 === 4 ? 2 : (t.id + k) % 2}`}|${season}`),
+    x: step * (k + 0.5) - 0.5,
+  }));
+}
 /** 밭 잔해 */
 export const manaDebris = (i: number, season: Season) => {
   const t = tile[i];
-  return t === FIELD_ROCK ? piece(`stone${i % 3}|${season}`) : t === FIELD_WEEDS ? piece(`grass${i % 3}|${season}`) : t === FIELD_STUMP ? piece(`stump|maple|${season}`) : null;
+  return t === FIELD_ROCK ? piece(`stone${i % 3}|${season}`) : t === FIELD_WEEDS ? piece(`grass${i % 3}|${season}`) : t === FIELD_STUMP ? piece(`stump|maple|${season}`) : t === GRAVE ? piece(`stone2|${season}`) : t === CREMATORIUM ? piece('furnace') : i === I(...abandonedWell) ? piece('well') : null;
 };
 /** 밭 작물과 물들일 색 (시들면 누렇게, 죽으면 갈색). 팩에 없는 작물과 한 몸이 된 큰 박은 null (옛 그림) */
 export function manaCrop(i: number): { im: HTMLCanvasElement; tint: number } | null {
@@ -345,7 +419,7 @@ interface Brush {
   glow(color: number, alpha: number, x: number, y: number, size: number): void;
 }
 /** S = 화면에서 한 칸 크기. tintAt = 칸 귀퉁이 밤빛, lit = 불 켜진 건물, windy = 바람 센 날 */
-export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean) {
+export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean, inside = -1) {
   if (!manaOn) return;
   if (indoors) {
     const room = manaRoomAt(camX + (cols >> 1), camY + (rows >> 1)) ?? manaRooms().find((r) => r.x < camX + cols && r.y < camY + rows && r.x + r.w > camX && r.y + r.h > camY);
@@ -384,7 +458,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
   const sees = (x: number, y: number, w: number, h: number) => x < camX + cols + 2 && y < camY + rows + 2 && x + w > camX - 2 && y + h > camY - 2;
   stage.setDepth(0.005);
   for (let cy = Math.floor((camY - 1) / CHUNK); cy * CHUNK <= camY + rows + 1; cy++) for (let cx = Math.floor((camX - 1) / CHUNK); cx * CHUNK <= camX + cols + 1; cx++) {
-    if (!TOWN_GROUND.some(([x, y, w, h]) => cx * CHUNK < x + w && cy * CHUNK < y + h && (cx + 1) * CHUNK > x && (cy + 1) * CHUNK > y)) continue;
+    if (cx < 0 || cy < 0 || cx * CHUNK >= W || cy * CHUNK >= OUTDOOR_H) continue;
     stage.image(groundPic(season, cx, cy), (cx * CHUNK - camX) * S, (cy * CHUNK - camY) * S, CHUNK * S, CHUNK * S);
   }
   const snow = season === '겨울' ? '-snow' : '';
@@ -427,13 +501,36 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     stage.setDepth(0.1 + base * 0.001 + 0.000005);
     stage.glow(0xffb45a, litAlpha, (x - camX) * S, (y - camY) * S, S * 2);
   };
-  MANA_HOUSES.forEach((h, k) => {
+  const house = (h: ManaHouse, file: string, bid = houseBid(h)) => {
     const { rows: n, windows, filled } = housePlan(h), left = h.x - 0.5, top = h.y + 1 - n;
     if (!sees(left, top, h.w + 1, n)) return;
     stage.setDepth(0.1 + h.y * 0.001);
-    tiled(art.get(`house${k}${snow}`)!, left, top, h.w + 1, n, (x, y) => !filled.has(x + y * 64)); // 빈 칸은 그리지 않는다
-    for (const [x, y] of windows) lamp(houseBid(h), h.y, left + x, top + y);
-  });
+    tiled(art.get(`${file}${snow}`)!, left, top, h.w + 1, n, (x, y) => !filled.has(x + y * 64)); // 빈 칸은 그리지 않는다
+    for (const [x, y] of windows) lamp(bid, h.y, left + x, top + y);
+  };
+  MANA_HOUSES.forEach((h, k) => house(h, `house${k}`));
+  WILD_HOUSES.forEach((h, k) => house(h, `wild${k}`));
+  // 새터에 다 지은 집. 안에 들어가 있는 집은 지붕을 걷는다
+  for (const s of lotHouses()) if (s.houseIdx !== inside) house(s.house, `lot${s.kind}`, s.houseIdx);
+  // 성 밖 숲·울타리·바위. 큰 나무는 일곱 줄 높이라 화면 아래로 더 내려다본다
+  for (const p of wild.props) {
+    if (p.y < camY - 1 || p.y > camY + rows + 7 || p.x < camX - 4 || p.x > camX + cols + 4) continue;
+    const im = piece(p.seasonal ? `${p.name}|${season}` : p.name);
+    stage.setDepth(0.1 + p.y * 0.001 + p.x * 1e-7);
+    const w = im.width / T, h = im.height / T, fairy = p.seasonal ? fairyAt(p.x, p.y) : 0, tint = tintAt(p.x, p.y);
+    stage.image(im, (p.x + p.dx + 0.5 - w / 2 - camX) * S, (p.y + 1 - h - camY) * S, w * S, h * S).setTint(fairy ? mulTint(tint, (Math.round(255 - 70 * fairy) << 16) | (Math.round(255 - 60 * fairy) << 8) | 255) : tint);
+  }
+  for (const f of wild.fires) {
+    if (!sees(f.x, f.y - 1, 2, 2)) continue;
+    stage.setDepth(0.1 + f.y * 0.001);
+    stage.image(piece(`fire${Math.floor(performance.now() / 140 + f.x + f.y) % 4}`), (f.x - camX) * S, (f.y - 1 - camY) * S, 2 * S, 2 * S);
+    if (litAlpha > 0) stage.glow(0xff9a40, 0.4, (f.x + 1 - camX) * S, (f.y - camY) * S, S * 5);
+  }
+  for (const [x, y] of SIGNS) {
+    if (!sees(x - 1, y - 3, 3, 4)) continue;
+    stage.setDepth(0.1 + y * 0.001);
+    prop(piece('signpost'), x + 0.5, y);
+  }
   for (const b of BIGS) for (const [x, y] of b.at) {
     if (!sees(x, y, b.w, b.h)) continue;
     const base = Math.ceil(y + b.h) - 1;

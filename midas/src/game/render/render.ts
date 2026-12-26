@@ -42,7 +42,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
-import { drawMana, inManaArea, manaBarn, manaBedShift, manaChestShift, manaCrop, MANA_DARK, manaDebris, manaFarmCrop, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
+import { drawMana, inManaArea, mulTint, manaBarn, manaBedShift, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
 import { type Pose, workPose } from './manaPeople';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
@@ -66,7 +66,6 @@ function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: n
  * 그림 픽셀 단위로 잘라 stage.image의 원본 범위(sx, sy, sw, sh)로 넘긴다 (그림 자체는 건드리지 않는다)
  */
 /** 두 물들임 색을 겹친다 */
-const mulTint = (a: number, b: number) => [16, 8, 0].reduce((n, k) => n | (Math.round((((a >> k) & 255) * ((b >> k) & 255)) / 255) << k), 0);
 function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number, S: number, z: number, depth: number) {
   stage.setDepth(depth);
   const x = i % W;
@@ -272,7 +271,7 @@ function standingShadows(camX: number, camY: number, cols: number, rows: number)
   const near = (x: number, y: number, r: number) => x > camX - r && y > camY - r && x < camX + cols + r && y < camY + rows + r;
   const tree = (cx: number, footY: number, w: number) => out.push({ x: cx - w / 2, y: footY - 0.6 - w / 4, w, h: w / 2, round: true });
   for (const t of LOGGING_TREES) if (near(t.x, t.y, 8) && !isDepleted(I(t.x, t.y)) && !inManaArea(t.x, t.y)) tree(t.x + 0.5, t.y + 1, (LOG_TREE_ART[t.kind].rect[2] / 8) * 0.9);
-  for (const t of BIG_TREES) {
+  for (const t of manaOn ? [] : BIG_TREES) { // 새 나무 그림에는 그림자가 함께 그려져 있다
     const x = t.base ? t.base.x + t.base.w / 2 : (t.px + t.w / 2) / 8, y = t.base ? t.base.y + t.base.h : (t.py + t.h) / 8;
     if (!near(x, y, 14) || (t.base && isDepleted(I(t.base.x, t.base.y)))) continue;
     tree(x, y - 0.9, (t.w / 8) * 0.8); // 큰 나무 그림은 밑동이 칸 바닥보다 위에서 끝난다
@@ -340,7 +339,7 @@ export function render() {
   stage.setDepth(0.01);
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   const season = seasonOf(dayOf());
-  drawMana(stage, camX, camY, cols, rows, S, season, !!warpRoom, cornerTint, litBids, windowGlow(), windyMill(G.weather));
+  drawMana(stage, camX, camY, cols, rows, S, season, !!warpRoom, cornerTint, litBids, windowGlow(), windyMill(G.weather), inside);
   stage.setDepth(0.01);
   each((x, y, i, X, Y) => {
     const t = tile[i];
@@ -350,7 +349,7 @@ export function render() {
       if (soil) stage.image(soil, X, Y, S, S);
     }
     const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || (bidA[i] === inside && !B[bidA[i]].warp)); // 축사는 안에 들어갔을 때만 바닥을 그린다
-    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
+    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || (!manaOn && (i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard))) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -463,6 +462,10 @@ export function render() {
       for (const o of ORE_NODES) {
         if (o.x < camX - 1 || o.y < camY - 1 || o.x > camX + cols + 1 || o.y > camY + rows + 1) continue;
         const key = I(o.x, o.y);
+        if (manaOn) {
+          standSeed(manaOre(o.ore, isDepleted(key), season), o.x, o.y, 0.1 + o.y * 0.001, overheadTintOf(key), hitShake(key, 250));
+          continue;
+        }
         const since = now - gatherFx.at;
         const shake = gatherFx.cell === key && since < 250 ? Math.round(Math.sin(since / 25) * (1 - since / 250)) : 0;
         stage.setDepth(0.1 + o.y * 0.001);
@@ -521,6 +524,10 @@ export function render() {
       for (const f of FIBER_NODES) {
         if (f.x < camX - 1 || f.y < camY - 1 || f.x > camX + cols + 1 || f.y > camY + rows + 1) continue;
         const key = I(f.x, f.y);
+        if (manaOn) {
+          standSeed(manaFiber(f.fiber, withered || isDepleted(key), season), f.x, f.y, 0.1 + (f.y - 0.5) * 0.001, overheadTintOf(key));
+          continue;
+        }
         const [sx, sy, sw, sh] = fiberRect(f.fiber, withered || isDepleted(key));
         stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
         stage.image(SHEET.craftFibres, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
@@ -598,6 +605,10 @@ export function render() {
       const key = I(bx, base.y);
       stage.setDepth(0.1 + by * 0.001);
       const tint = overheadTintOf(I(bx + (base.w >> 1), by));
+      if (manaOn) {
+        for (const { im, x } of manaBigTree(t, !!t.base && isDepleted(key), season)) standSeed(im, bx + x, by, 0.1 + by * 0.001 + bx * 1e-7, tint, isDepleted(key) ? 0 : hitShake(key, 300));
+        continue;
+      }
       if (t.base && isDepleted(key)) {
         const im = stumpImg(BIG_STUMP[t.kind]);
         if (!im) continue;

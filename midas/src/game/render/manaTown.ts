@@ -163,6 +163,23 @@ export const MANA_HOUSES: readonly ManaHouse[] = [
   { name: '빵집', x: 168, y: 131, w: 9, door: 5, pack: 'half', v: 3, sign: [6, 1], shape: (b) => { b.walls('(boeDEf)'); b.side(0, 9, -2, 4, [6]); b.stack(1, 9); } },
   { name: '보온석 창고', x: 168, y: 141, w: 11, door: 5, pack: 'stone', v: 1, shape: (b) => { b.foundation('(bIeDEfId)'); b.walls('(bIeDEfId)'); b.chimney(2, -8); b.chimney(9, -8); b.side(0, 11, -3, 4); } },
 ];
+/** 성 밖 집: 바이킹 영지의 회관(뒤채와 앞채)과 집 다섯, 남문 밖 나무꾼 집. deep = 문 줄 위로 막힌 줄 수 */
+export const WILD_HOUSES: readonly (ManaHouse & { deep?: number })[] = [
+  { name: '바이킹 회관 뒤채', x: 37, y: 23, w: 31, door: 15, deep: 3, pack: 'timber', v: 2, shape: (b) => { b.walls('<-o12oI12oIooooooooIo12Io12o=>'); b.chimney(5, -14); b.chimney(25, -14); b.side(0, 31, -2, 11); b.dormer(6, -2); b.dormer(25, -2); } },
+  { name: '바이킹 회관', x: 48, y: 28, w: 9, door: 4, deep: 5, pack: 'timber', v: 2, shape: (b) => { b.walls('<-gOPh=>'); b.walls('<-1212=>', 1); b.side(0, 9, -4, 4); b.front(5, -4, 2, 3); } },
+  { name: '바이킹 이층집', x: 18, y: 27, w: 7, door: 3, pack: 'timber', v: 3, shape: (b) => { b.walls('(gOPh)'); b.walls('<-oo=>', 1); b.side(0, 7, -4, 4); b.front(4, -4, 2, 2); } },
+  { name: '바이킹 작은 초가', x: 28, y: 40, w: 9, door: 4, deep: 2, pack: 'thatch', v: 2, shape: (b) => { b.walls('<-eDEf=>'); b.chimney(7, -7); b.side(0, 9, -2, 4); } },
+  { name: '바이킹 긴 초가', x: 18, y: 56, w: 7, door: 3, pack: 'thatch', v: 3, shape: (b) => { b.walls('(eDEf)'); b.side(0, 7, -2, 4); b.front(4, -2, 2, 3); } },
+  { name: '바이킹 돌지붕 집', x: 31, y: 60, w: 9, door: 4, deep: 2, pack: 'timber', v: 3, shape: (b) => { b.walls('<-eDEf=>'); b.chimney(2, -7); b.side(0, 9, -2, 4); b.dormer(6, -2); } },
+  { name: '바이킹 십자집 뒤채', x: 60, y: 49, w: 17, door: 8, deep: 2, pack: 'timber', v: 1, shape: (b) => { b.walls('<-12oooooooo12=>'); b.chimney(3, -9); b.side(0, 17, -2, 6); } },
+  { name: '바이킹 십자집', x: 65, y: 53, w: 7, door: 3, deep: 5, pack: 'timber', v: 1, shape: (b) => { b.walls('(eDEf)'); b.side(0, 7, -2, 4); b.front(4, -2, 2, 3); } },
+  { name: '나무꾼 집', x: 188, y: 207, w: 9, door: 3, deep: 3, pack: 'thatch', v: 3, shape: (b) => { b.walls('(eDEfo=>'); b.chimney(7, -7); b.side(0, 9, -2, 4); b.dormer(4, -2); } },
+];
+/** 남문 밖 새터에 게임 중에 서는 이주민 집 (village/construction.ts). 터는 7×6칸이고 문은 가운데다. 지을 때마다 번갈아 쓴다 */
+export const LOT_HOUSES: readonly ManaHouse[] = [
+  { name: '새집', x: 0, y: 0, w: 7, door: 3, pack: 'thatch', v: 1, shape: (b) => { b.walls('(eDEf)'); b.chimney(1, -7); b.side(0, 7, -2, 4); b.dormer(5, -2); } },
+  { name: '새집', x: 0, y: 0, w: 7, door: 3, pack: 'timber', v: 1, shape: (b) => { b.walls('(eDEf)'); b.chimney(5, -7); b.side(0, 7, -2, 4); } },
+];
 export interface HousePlan { rows: number; parts: readonly Part[]; windows: readonly (readonly [number, number])[]; ground: string; filled: ReadonlySet<number> }
 const plans = new Map<ManaHouse, HousePlan>();
 /** 설계도대로 쌓은 집. rows = 그림 줄 수, 조각과 창은 그림 왼쪽 위에서 센 칸, filled = 그림이 있는 칸 (x + y × 64) */
@@ -301,6 +318,38 @@ const garden: Part[] = (() => {
   out.push([GARDEN, 2, 7, 2, 3, 7, 6.2], [GARDEN, 23, 6, 2, 4, 7, 0], [GARDEN, 1, 5, 3, 2, 2, 7], [GARDEN, 1, 5, 3, 2, 11, 7]);
   return out;
 })();
+const WORLD = 'The World Tree 1.0a/the world tree, exteriors v01';
+/** 속이 빈 거대한 나무의 우듬지: 잎 뭉치를 타원 안에 겹쳐 쌓는다 (가장자리부터 가운데로) */
+function crown(cx: number, cy: number, rx: number, ry: number): Part[] {
+  const out: Part[] = [];
+  for (const k of [1, 0.62, 0.25]) {
+    const n = Math.max(3, Math.round((rx + ry) * k * 1.8));
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * 2 * Math.PI) / n; const x = cx + Math.cos(a) * rx * k - 2.5, y = cy + Math.sin(a) * ry * k - 2.5; out.push([WORLD, 30, 19, 3, 5, x + 1, y], [WORLD, 29, 20, 5, 3, x, y + 1]); } // 네 귀퉁이 칸은 다른 조각이라 뺀다
+  }
+  return out;
+}
+/** 거대한 나무의 밑동 벽: 너비 w칸, 높이 h칸 */
+function bark(x: number, y: number, w: number, h: number): Part[] {
+  const out: Part[] = [];
+  for (let b = 0; b < h; b += 3) {
+    const hh = Math.min(3, h - b);
+    for (let a = 1; a < w - 1; a += 4) out.push([WORLD, 45, 19, Math.min(4, w - 1 - a), hh, x + a, y + b]);
+    out.push([WORLD, 44, 19, 1, hh, x, y + b], [WORLD, 50, 19, 1, hh, x + w - 1, y + b]);
+  }
+  return out;
+}
+const CABIN = 'Timber Roof Home 4.2b/home exteriors, timber roof v1';
+/** 고원 나무집: 거대한 나무 속을 파서 만든 집. 버섯이 처마와 발코니가 된다 */
+const treehouse: Part[] = [
+  ...bark(5, 11, 9, 9), ...bark(1, 18, 17, 8), ...crown(9.5, 7.5, 7, 5.2),
+  [WORLD, 57, 11, 7, 5, 0, 15.6], [WORLD, 57, 11, 7, 5, 12, 15.6, true], [WORLD, 49.6, 0.2, 9.8, 5.6, 4.6, 14.4],
+  ...[2, 13].map((x): Part => [CABIN, 11, 25, 2, 2, x + 0.5, 22]), [CABIN, 23, 25, 2, 2, 6.5, 24], [CABIN, 11, 25, 2, 2, 8.5, 20.4], [CABIN, 23, 28, 2, 0.01, 6.5, 25.9],
+];
+/** 요정의 심연에 선 세계수 */
+const worldTree: Part[] = [
+  ...bark(6, 14, 11, 13), [WORLD, 30, 13, 3, 2, 0, 23], [WORLD, 30, 15, 9, 3, 0, 25], [WORLD, 46, 13, 3, 2, 20, 23], [WORLD, 40, 15, 9, 3, 14, 25], ...crown(11.5, 9, 9, 6.4),
+  [WORLD, 49, 6, 6, 4.6, 3, 17], [WORLD, 55, 6, 8.6, 5, 11, 18.4], [WORLD, 9, 22, 2, 4, 9.5, 23], [WORLD, 12, 22, 2, 4, 11.5, 23],
+];
 /** 분수 광장과 정원처럼 통째로 한 장인 큰 건물. at = 왼쪽 위 칸, base = 앞뒤를 가르는 줄, solid = 막힌 칸을 가리는 네모, door = 문 칸, glow = 밤에 불 켜지는 창 (그림 안 칸), snowRows = 눈 덮는 지붕이 끝나는 줄, eaves = 뾰족한 지붕 옆이 비어 그림자를 넣지 않는 위쪽 줄 수 */
 export interface Big { name: string; w: number; h: number; at: readonly (readonly [x: number, y: number])[]; parts: readonly Part[]; solid: readonly [x: number, y: number, w: number, h: number]; door?: readonly [number, number]; glow?: readonly (readonly [number, number])[]; snowRows?: number; eaves?: number }
 export const BIGS: readonly Big[] = [
@@ -324,6 +373,9 @@ export const BIGS: readonly Big[] = [
   { name: 'hotel', w: 10, h: 13, at: [[184, 109]], parts: hotel, solid: [0, 0, 10, 13], door: [191, 121], glow: [[2.5, 11], [3, 9], [7, 9]], snowRows: 8, eaves: 7 },
   { name: 'sage', w: 10, h: 13, at: [[103.5, 70]], parts: sage, solid: [0, 0, 9, 13], door: [108, 82], glow: [[3.5, 11], [6.5, 11]], snowRows: 10, eaves: 5 },
   { name: 'garden', w: 16, h: 16, at: [[184, 126]], parts: garden, solid: [0, 0, 16, 16] },
+  // 성 밖
+  { name: 'treehouse', w: 19, h: 26, at: [[17, 177]], parts: treehouse, solid: [1, 19, 18, 7], door: [24, 202], glow: [[3.5, 23], [14.5, 23], [9.5, 21.4]], snowRows: 15, eaves: 7 },
+  { name: 'worldTree', w: 23, h: 28, at: [[231, 5]], parts: worldTree, solid: [2, 22, 19, 5], snowRows: 18, eaves: 5 },
 ];
 /** 동·서 옆 성벽 (세 칸 너비): 위에서 본 순찰길과 양쪽 성가퀴. 줄마다 제 줄을 앞뒤 기준으로 쓴다. 막는 칸은 map.ts THICK_WALLS */
 export const SIDE_WALLS = [{ x: 101, w: 3, y0: 74, y1: 168 }, { x: 200, w: 3, y0: 74, y1: 168 }] as const;
@@ -339,11 +391,9 @@ export const PLAZA = { x: 131, y: 87, w: 39, h: 18 } as const;
 export const SAILS = { x: 108.5, y: 100.6, size: 7, frames: 8 } as const;
 /** 새 그림을 입히는 땅: 성벽 안쪽과 회관 해자 (x, y, 너비, 높이) */
 export const TOWN_GROUND = [[102, 72, 100, 104], [131, 50, 41, 34]] as const;
-/** 옛 건물 그림을 걷어내는 자리 (성벽 탑이 땅보다 넓다) */
-export const TOWN_WALLS = [[100, 67, 104, 112], [131, 44, 41, 40]] as const;
 /** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS) */
 export const BARN_WIDTHS = [5, 7] as const;
 /** 게임이 불러오는 mana-seed/place/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PLACE_FILES: readonly string[] = ['place', 'sails', ...[...MANA_HOUSES.map((_, k) => `house${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map((b) => `big-${b.name}`)].flatMap((n) => [n, `${n}-snow`])];
+export const PLACE_FILES: readonly string[] = ['place', 'sails', ...[...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map((b) => `big-${b.name}`)].flatMap((n) => [n, `${n}-snow`])];
 /** 마을 축사 그림: 터 너비 w칸, 문은 가운데 */
 export const BARN_HOUSE = (w: number): ManaHouse => ({ name: '축사', x: 0, y: 0, w, door: w >> 1, pack: 'timber', v: 1, shape: (b) => { b.walls(w === 5 ? 'gOPh' : '(gOPh)'); if (w === 5) b.front(3, -2); else b.side(0, w, -2, 4, [(w >> 1) + 1]); } });

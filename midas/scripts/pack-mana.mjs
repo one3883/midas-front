@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pngjs from 'pngjs';
 import { ATLAS, ATLAS_H, ATLAS_W, CUTS } from '../src/game/render/manaPlace.ts';
-import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, housePlan, MANA_HOUSES, SAILS } from '../src/game/render/manaTown.ts';
+import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAILS, WILD_HOUSES } from '../src/game/render/manaTown.ts';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
@@ -72,6 +72,15 @@ for (const [name, { file, at, dye }] of Object.entries(CUTS)) {
   if (!dye) continue;
   for (let y = ay * T; y < (ay + h) * T; y++) for (let x = ax * T; x < (ax + w) * T; x++) {
     const i = (y * place.width + x) * 4, [r, g, b] = place.data.subarray(i, i + 3);
+    if (dye === 'midas') { // 물만 밝은 잿빛으로 남긴다. 무지개빛은 게임이 자리에 맞춰 입힌다 (render/mana.ts)
+      const full = x >= (ax + 1) * T && x < (ax + 2) * T && y >= (ay + 1) * T && y < (ay + 2) * T, water = full || (b >= g - 12 && b > r + 8) || (r < 70 && g > r + 25 && b > 60), lum = Math.min(255, Math.round(150 + (r + g + b) * 0.22));
+      place.data.set(water ? [lum, lum, lum, 255] : [0, 0, 0, 0], i);
+      continue;
+    }
+    if (dye === 'pine' || dye === 'willow') { // 잎만: 소나무는 검푸르게, 버드나무는 연하게
+      if (g > r + 6 && g > b + 6) place.data.set(dye === 'pine' ? [Math.round(r * 0.45), Math.round(g * 0.62), Math.round(b * 0.7 + g * 0.18)] : [Math.round(r * 0.8 + g * 0.12), Math.min(255, Math.round(g * 1.02)), Math.round(b * 0.7 + g * 0.35)], i);
+      continue;
+    }
     if (r <= g + 20 || b < g - 40) continue; // 분홍 꽃잎만 (잎과 노란 꽃술은 그대로)
     place.data.set(dye === 'gold' ? [Math.min(255, r + 15), Math.min(255, Math.round(r * 0.45 + g * 0.6)), Math.round(g * 0.35)] : [r, g, b].map((c) => Math.round(c * 0.4 + 255 * 0.55)), i);
   }
@@ -101,6 +110,8 @@ const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
   save(`${name}${snow ? '-snow' : ''}`, out, PLACE);
 });
 MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
+WILD_HOUSES.forEach((h, k) => buildHouse(h, `wild${k}`));
+LOT_HOUSES.forEach((h, k) => buildHouse(h, `lot${k}`));
 for (const w of BARN_WIDTHS) buildHouse(BARN_HOUSE(w), `barn${w}`);
 /** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부) */
 const snowy = (src, rows) => {
@@ -148,5 +159,5 @@ for (const { name, w, h, parts, snowRows = 0 } of BIGS) {
   }
   save('sails', out, PLACE);
 }
-console.log(`땅·소품 조각 ${Object.keys(CUTS).length}개, 집 ${MANA_HOUSES.length}채와 축사 × 2, 큰 건물 ${BIGS.length}개 × 2 → mana-seed/place/`);
+console.log(`땅·소품 조각 ${Object.keys(CUTS).length}개, 집 ${MANA_HOUSES.length + WILD_HOUSES.length}채와 축사 × 2, 큰 건물 ${BIGS.length}개 × 2 → mana-seed/place/`);
 console.log(`사람 조각 ${Object.keys(PARTS).length}장, 동작 칸 ${CELLS.length}개, 도구·효과 ${FX.length}개, NPC ${FOLK_LIST.length}벌 → mana-seed/people/`);

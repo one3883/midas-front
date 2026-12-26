@@ -6,7 +6,7 @@ import { ROOM_CUTS } from './manaRooms.ts';
 export type Season4 = '봄' | '여름' | '가을' | '겨울';
 export const SEASONS4: readonly Season4[] = ['봄', '여름', '가을', '겨울'];
 /** 원본 시트(packs/ 아래, .png 뺀 이름)에서 오려 낼 자리. dye = 꽃잎 색 바꾸기 */
-export interface Cut { file: string; at: readonly [x: number, y: number, w: number, h: number]; dye?: 'gold' | 'pale' }
+export interface Cut { file: string; at: readonly [x: number, y: number, w: number, h: number]; dye?: 'gold' | 'pale' | 'midas' | 'pine' | 'willow' }
 
 // ───────── 소품 ─────────
 const FOREST: Record<Season4, string> = {
@@ -19,7 +19,9 @@ const VILLAGE = 'Village Accessories 2.3/village accessories';
 const KEEP = 'Fortified Keep 1.3/fortified keep, exterior v01';
 
 /** 지도의 나무 → 심는 나무 팩. 숲 나무(5×7칸)보다 작아 밭을 덜 가린다 */
-export const TREES = { birch: 'birch', oak: 'chestnut', homeTree: 'maple' } as const;
+export const TREES = { birch: 'birch', oak: 'chestnut', homeTree: 'maple', hickory: 'maple', pine: 'pine', willow: 'willow' } as const;
+/** 팩에 없는 소나무·버드나무는 밤나무·자작나무의 잎 색만 바꾼다 */
+const TREE_FILE = { birch: 'birch', chestnut: 'chestnut', maple: 'maple', pine: 'chestnut', willow: 'birch' } as const;
 export type TreeName = (typeof TREES)[keyof typeof TREES];
 const TREE_ROW: Record<Season4, number> = { 봄: 0, 여름: 6, 가을: 12, 겨울: 30 };
 
@@ -47,9 +49,9 @@ for (const s of SEASONS4) {
     [`grassCut|${s}`]: { file: `${f} 16x32`, at: [0, 1, 1, 1] }, [`shrub|${s}`]: { file: `${f} 16x32`, at: [4, 0, 1, 2] },
     [`bare|${s}`]: { file: `${FOREST[s === '겨울' ? '겨울' : '여름']} 16x16`, at: [1, 4, 1, 1] },
   } satisfies Record<string, Cut>);
-  for (const t of Object.values(TREES)) {
-    const file = `Growable Trees 1.2/growable tree (${t})`, y = TREE_ROW[s];
-    cuts[`tree|${t}|${s}`] = { file, at: [15, y, 5, 6] };
+  for (const t of new Set(Object.values(TREES))) {
+    const file = `Growable Trees 1.2/growable tree (${TREE_FILE[t]})`, y = TREE_ROW[s];
+    cuts[`tree|${t}|${s}`] = { file, at: [15, y, 5, 6], ...(t === 'pine' || t === 'willow' ? { dye: t } : {}) };
     cuts[`stump|${t}|${s}`] = { file, at: [26, y + 4, 3, 2] };
   }
 }
@@ -59,6 +61,34 @@ Object.assign(cuts, {
   'board|hours': { file: `${VILLAGE.replace('accessories', 'signposts')} 48x64`, at: [45, 0, 3, 4] }, 'board|notice': { file: `${VILLAGE.replace('accessories', 'notice boards')} 48x64`, at: [0, 8, 3, 4] },
   tallPlant: { file: `${VILLAGE} 16x48`, at: [0, 0, 1, 3] }, pot0: { file: `${VILLAGE} 16x16`, at: [5, 2, 1, 1] }, pot1: { file: `${VILLAGE} 16x16`, at: [6, 2, 1, 1] }, pot2: { file: `${VILLAGE} 16x16`, at: [7, 2, 1, 1] },
 } satisfies Record<string, Cut>);
+// ───────── 성 밖 ─────────
+const TALL: Record<Season4, string> = { 봄: `${FOREST.봄} trees`, 여름: `${FOREST.여름} trees`, 가을: `${FOREST.가을} trees (leaves)`, 겨울: 'Winter Forest 4.3a/winter sheets/winter trees (snowy)' };
+const WHOLE: Record<Season4, string> = { 봄: `${FOREST.봄} forest`, 여름: `${FOREST.여름} forest`, 가을: `${FOREST.가을} forest (clean)`, 겨울: 'Winter Forest 4.3a/winter sheets/winter forest (snowy)' };
+for (const s of SEASONS4) Object.assign(cuts, {
+  [`forest0|${s}`]: { file: `${TALL[s]} 80x112`, at: [0, 0, 5, 7] }, [`forest1|${s}`]: { file: `${TALL[s]} 80x112`, at: [5, 0, 5, 7] }, [`forest2|${s}`]: { file: `${TALL[s]} 80x112`, at: [10, 0, 5, 7] },
+  [`cliff|${s}`]: { file: WHOLE[s], at: [17, 0, 6, 7] }, [`steps|${s}`]: { file: WHOLE[s], at: [14, 8, 3, 5] }, [`fall|${s}`]: { file: WHOLE[s], at: [26, 0, 6, 9] },
+  [`litter|${s}`]: { file: WHOLE[s], at: [13, 0, 3, 5] }, [`speck|${s}`]: { file: WHOLE[s], at: [5, 6, 4, 2] },
+  [`bush|${s}`]: { file: `${FOREST[s]} 16x32`, at: [5, 0, 1, 2] }, [`roundBush|${s}`]: { file: `${FOREST[s]} 32x32`, at: [s === '가을' ? 0 : 2, 0, 2, 2] },
+  [`deadStump|${s}`]: { file: `${FOREST[s]} 32x32`, at: [8, 0, 2, 2] }, [`bigStump|${s}`]: { file: `${FOREST[s]} 48x32`, at: [0, 0, 3, 2] }, [`log|${s}`]: { file: `${FOREST[s]} 48x32`, at: [3, 0, 3, 2] },
+} satisfies Record<string, Cut>);
+const FENCE = 'Fences & Walls 3.1/ranch style fence 16x16', PLANKS = 'Bridges & More 2.2/bridges & more v1', CAMP = 'Traveler\'s Camp 2.0/travelers camp 32x32';
+const ORE_ICONS = 'Smithing Gear 2.0/blacksmithing icons/seasonal forest compatible/mining icons (summer forest)';
+Object.assign(cuts, {
+  midas: { file: WANG.봄, at: [6, 7, 3, 5], dye: 'midas' },
+  stake: { file: 'Fences & Walls 3.1/timber fort wall 16x64', at: [0, 1, 1, 3] }, 
+  'fence|mid': { file: FENCE, at: [1, 0, 1, 1] }, 'fence|left': { file: FENCE, at: [0, 0, 1, 1] }, 'fence|right': { file: FENCE, at: [2, 0, 1, 1] }, 'fence|up': { file: FENCE, at: [3, 1, 1, 1] }, 'fence|post': { file: FENCE, at: [3, 2, 1, 1] },
+  gateBeam: { file: 'Fences & Walls 3.1/timber fort catwalk 16x16', at: [2, 0, 1, 2] },
+  bridge: { file: PLANKS, at: [6, 4, 6, 4] }, bridgeRail: { file: PLANKS, at: [7, 3, 4, 1] },
+  firewood: { file: `${VILLAGE} 32x32`, at: [4, 0, 2, 2] }, bigCrate: { file: `${VILLAGE} 32x32`, at: [0, 2, 2, 2] }, kegs: { file: `${VILLAGE} 32x32`, at: [4, 2, 2, 2] }, chopStump: { file: `${VILLAGE} 32x32`, at: [2, 0, 2, 2] },
+  fishRack: { file: 'Fishing Gear 2.0/fishing objects', at: [6, 4, 2, 2] },
+  signpost: { file: `${VILLAGE.replace('accessories', 'signposts')} 48x64`, at: [24, 0, 3, 4] },
+  furnace: { file: 'Smithing Gear 2.0/blacksmithing objects/blacksmithing forge', at: [0, 1, 2, 5] },
+  'ore|iron': { file: ORE_ICONS, at: [0, 2, 1, 1] }, 'ore|copper': { file: ORE_ICONS, at: [0, 23, 1, 1] }, 'ore|tin': { file: ORE_ICONS, at: [0, 8, 1, 1] }, 'ore|coal': { file: ORE_ICONS, at: [0, 1, 1, 1] },
+} satisfies Record<string, Cut>);
+for (let k = 0; k < 4; k++) cuts[`fire${k}`] = { file: CAMP, at: [2 + k * 2, 0, 2, 2] };
+/** 섬유 식물 → 모양이 닮은 작물 (팩에 아마·목화가 없다) */
+const FIBER_ART = { linen: '#1 3.1:barley', hemp: '#2 2.1a:celery', ramie: '#1 3.1:spinach', cotton: '#1 3.1:cauliflower', agave: '#2 2.1a:leek' } as const;
+for (const [id, name] of Object.entries(FIBER_ART)) { const [pack, crop] = name.split(':'); cuts[`fiber|${id}`] = { file: `Farming Crops ${pack}/sheets by crop/farming crops (${crop}) 16x32`, at: [7, 0, 1, 2] }; }
 /** 광장 분수 물줄기의 장 수 */
 export const FOUNTAIN_FRAMES = 5;
 for (let k = 0; k < FOUNTAIN_FRAMES; k++) cuts[`fountain${k}`] = { file: 'Royal Garden 1.1/royal animations/royal garden, big fountain v01', at: [k * 3, 0, 3, 4] };

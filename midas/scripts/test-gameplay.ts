@@ -15584,10 +15584,11 @@ console.log('TEST SUITE PASSED:', {
 }
 // Mana Seed 그림 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 그림을 못 받으면 옛 그림으로 남는다
 {
-  const { findFillers, inManaArea, loadMana, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
+  const { findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
+  const { BRIDGES, buildWild, isLake, isMidas, SIGNS, STEPS } = await import('../src/game/render/manaWild');
   const { MANA_ROOMS } = await import('../src/game/render/manaRooms');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
-  const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND } = await import('../src/game/render/manaTown');
+  const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND, WILD_HOUSES } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
   const { CROPS: crops } = await import('../src/game/map/crops');
   const { tile: cells, I: at, THICK_WALLS } = await import('../src/game/map/map');
@@ -15636,6 +15637,70 @@ console.log('TEST SUITE PASSED:', {
       const t = cells[at(x, y)];
       if (t === wall || t === stall) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
     }
+  }
+  // 성 밖: 막힌 칸은 하나도 빠짐없이 무언가가 덮고, 밑동은 걸을 수 있는 칸에 서지 않는다
+  {
+    const { ORE_NODES: ores, FIBER_NODES: fibers, VIKING_CABINS: cabins, OUTDOOR_H: bottom } = await import('../src/game/map/map');
+    const { RIVER: river, LAKE: lake, TREE: trunk, ROCK: crag } = await import('../src/game/map/tiles');
+    const wild = buildWild(), again = buildWild();
+    assert.deepEqual(wild.props, again.props, '성 밖 그림은 늘 같은 자리에 선다');
+    for (const h of WILD_HOUSES) {
+      const { rows, parts, filled, ground } = housePlan(h);
+      assert.equal(ground.length, h.w, `${h.name} 벽이 끝까지 있다`);
+      assert.ok(parts.every(([, , , w, hh, dx, dy]) => dx >= 0 && dy >= 0 && dx + w <= h.w + 1 && dy + hh <= rows), `${h.name} 조각이 그림 밖으로 나가지 않는다`);
+      for (let d = 0; d <= (h.deep ?? 4); d++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(x + (rows - 1 - d) * 64), `${h.name} ${x},${d}칸이 찬다`);
+      if (h.name.endsWith('뒤채')) continue;
+      assert.equal(cells[at(h.x + h.door, h.y)], door, `${h.name} 문이 지도의 문 칸이다`);
+      assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)), `${h.name} 문 그림이 문 칸에 선다`);
+    }
+    assert.ok(cabins.every((c) => WILD_HOUSES.some((h) => h.name === c.name && h.x + h.door === c.door[0] && h.y === c.door[1])), '바이킹 집 다섯이 모두 있다');
+    // 새터에 짓는 이주민 집: 터(7×6)와 문 자리에 맞고, 다 지은 집만 세우며, 집 자료는 터마다 하나만 만든다
+    const { LOT_HOUSES } = await import('../src/game/render/manaTown');
+    const { lotHouses } = await import('../src/game/render/mana');
+    const { SOUTH_BUILD_LOTS: lots } = await import('../src/game/map/map');
+    for (const h of LOT_HOUSES) {
+      const { rows, filled, ground } = housePlan(h);
+      assert.ok(lots.every((l) => l.w === h.w && l.w >> 1 === h.door), '새집 그림 너비와 문이 터에 맞는다');
+      assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)), '새집 문 그림이 문 칸에 선다');
+      for (let d = 0; d < lots[0].h; d++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(x + (rows - 1 - d) * 64), `새집 ${x},${d}칸이 찬다`);
+    }
+    const oldSites = G.constructions, site = { id: 1, ...lots[0], doorX: lots[0].x + 3, doorY: lots[0].y + 5, name: '새집', forGuard: false, settlerIds: [], startedAt: 0, finishAt: 1 };
+    G.constructions = [{ ...site, status: 'building' }, { ...site, id: 2, status: 'done', houseIdx: 999 }] as typeof G.constructions;
+    const built = lotHouses();
+    assert.equal(built.length, 1, '짓는 중인 집은 새집 그림을 세우지 않는다');
+    assert.deepEqual([built[0].house.x + built[0].house.door, built[0].house.y], [site.doorX, site.doorY], '새집 문이 터의 문 칸이다');
+    assert.equal(lotHouses()[0].house, built[0].house, '집 자료를 매번 새로 만들지 않는다');
+    G.constructions = oldSites;
+    const covered = new Set<number>([...wild.floor, ...wild.cliffs.map((c) => at(c.x, c.y))]);
+    const cover = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) covered.add(at(a, b)); };
+    for (const p of wild.props) {
+      for (let k = 0; k < p.w; k++) assert.ok(!pass(p.x + k, p.y), `${p.name} ${p.x},${p.y} 밑동은 막힌 칸이다`);
+      cover(p.x, p.y - p.h + 1, p.w, p.h);
+      for (const s of p.seasonal ? SEASONS4.map((s) => `|${s}`) : ['']) assert.ok(CUTS[p.name + s], `${p.name}${s} 조각이 있다`);
+    }
+    for (const f of wild.fires) cover(f.x, f.y - 1, 2, 2);
+    for (const h of WILD_HOUSES) cover(h.x, h.y - (h.deep ?? 4), h.w, (h.deep ?? 4) + 1);
+    for (const i of wild.bare) assert.ok(covered.has(i), `성 밖 막힌 칸 ${i % 320},${(i / 320) | 0}에 새 그림이 있다`);
+    // 셈에서 빠지는 막힌 칸은 다른 그림(집·큰 건물·나무·광맥·팻말)이 맡은 칸뿐이다
+    for (const b of BIGS) for (const [x, y] of b.at) cover(Math.round(x) + b.solid[0], Math.round(y) + b.solid[1], b.solid[2], b.solid[3]);
+    for (const o of [...trees, ...ores]) cover(o.x, o.y, 1, 1);
+    for (const [x, y] of SIGNS) cover(x, y, 2, 1);
+    for (const s of SIDE_WALLS) {
+      assert.ok(wild.props.every((p) => p.x + p.w <= s.x || p.x >= s.x + s.w || p.y < s.y0 || p.y > s.y1), '성벽 위에는 돌이나 덤불을 세우지 않는다');
+      cover(s.x, s.y0, s.w, s.y1 - s.y0 + 1);
+    }
+    for (const o of rocks) cover(o.x, o.y, 2, 1);
+    for (const t of giants) if (t.base) cover(t.base.x, t.base.y, t.base.w, t.base.h);
+    for (let y = 0; y < bottom; y++) for (let x = 0; x < 320; x++) {
+      const t = cells[at(x, y)];
+      if (TOWN_GROUND.some(([ax, ay, w, h]) => x >= ax && y >= ay && x < ax + w && y < ay + h)) continue;
+      if ([wall, stall, trunk, crag].includes(t) && !pass(x, y)) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
+      if (t === river || t === lake) assert.ok(isMidas(x, y) !== isLake(x, y), `물 칸 ${x},${y}은 미다스 강이거나 호수다`);
+    }
+    for (const [x, y, w, h] of [...BRIDGES, ...STEPS]) for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) assert.ok(pass(x + a, y + b) || [river].includes(cells[at(x + a, y + b)]), `다리·계단 ${x + a},${y + b}을 걸을 수 있다`);
+    for (const o of ores) assert.ok(o.ore === 'stone' || CUTS[`ore|${o.ore}`], '광맥 그림이 있다');
+    for (const f of fibers) assert.ok(CUTS[`fiber|${f.fiber}`], '섬유 식물 그림이 있다');
+    assert.equal(manaBigTree(giants.find((t) => !t.base)!, false, '가을').length, 0, '막지 않는 나무는 세우지 않는다');
   }
   // 새 그림 방(살림집·가게·일터·2층·지하): 가구가 원래 막힌 칸에만 서고, 막힌 칸은 빠짐없이 덮이며, 침대는 자는 칸에 온다
   {
@@ -15719,9 +15784,8 @@ console.log('TEST SUITE PASSED:', {
   }
   assert.deepEqual(Object.keys(WANG_AT).map(Number), Array.from({ length: 15 }, (_, k) => k + 1), '땅 이음 조각이 모든 경우에 있다');
   assert.ok(Object.keys(CROP_ART).every((id) => crops[id] && CUTS[`crop|${id}`]), '작물 그림이 진짜 작물에 이어진다');
-  const seen = (o: { x: number; y: number }) => TOWN_GROUND.some(([x, y, w, h]) => o.x >= x && o.y >= y && o.x < x + w && o.y < y + h);
-  for (const s of SEASONS4) for (const t of trees.filter(seen)) for (const what of ['tree', 'stump']) assert.ok(CUTS[`${what}|${TREES[t.kind as keyof typeof TREES]}|${s}`], `${s} ${t.kind} 그림이 있다`);
-  assert.ok(flowers.filter(seen).every((f) => CUTS[`flower|${f.flower}`]), '구역의 꽃 그림이 있다');
+  for (const s of SEASONS4) for (const t of trees) for (const what of ['tree', 'stump']) assert.ok(CUTS[`${what}|${TREES[t.kind as keyof typeof TREES]}|${s}`], `${s} ${t.kind} 그림이 있다`);
+  assert.ok(flowers.every((f) => CUTS[`flower|${f.flower}`]), '구역의 꽃 그림이 있다');
   await loadMana();
   const hut = MANA_HOUSES[0];
   assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !manaRoomAt(32, 371) && !manaShadows().length, '그림을 못 받으면 옛 그림으로 남는다');
