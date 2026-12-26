@@ -589,6 +589,7 @@ export interface Player {
   excalibur?: number; // 대장장이 유물 '엑스칼리버'
   skyCloak?: number; // 재봉사 유물 '하늘을 나는 옷'
   skeletonKey?: number; // 잠긴 금고·궤짝을 소모 없이 따는 유물 '만능 열쇠'
+  endlessCan?: number; // 희귀 유물 '마르지 않는 물뿌리개'. 있으면 쓰던 물뿌리개가 이것으로 바뀐 것이다 (칸을 따로 쓰지 않는다)
   soap?: number; // 변환·기세를 씻어내는 유물 '힘 씻는 비누'
   rubberBand?: number; // 상대를 묶어 두는 유물 '늘어나는 고무줄'
   limbs?: OwnedLimb[]; // 산 의수들, 한 점씩 (player/limbs.ts)

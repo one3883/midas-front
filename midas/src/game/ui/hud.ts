@@ -640,7 +640,7 @@ function drawHotbar(x: number, y: number): number {
         drawItemIcon(item.id, sx + 3, y + 3);
         const seeds = item.id === 'seed' ? SEED_ITEMS.reduce((s, id) => s + countItem(P.inv, id), 0) : 0;
         n = item.id === 'seed' ? seeds : item.id === 'wateringCan' ? P.canWater : item.n;
-        showN = n !== 1 || item.id === 'wateringCan';
+        showN = item.id === 'wateringCan' ? !P.endlessCan : n !== 1; // 마르지 않는 물뿌리개는 남은 물을 세지 않는다
       }
     } else {
       const id = relicId;
@@ -680,7 +680,7 @@ function drawHotbar(x: number, y: number): number {
   let name = '';
   if (carried) name = `운반 중: ${corpseName(carried)}`;
   else if (relic) name = `${RELICS[relic].name} (${RELICS[relic].grade})`;
-  else if (held) name = (held.id === 'seed' ? '씨앗' : tieredName(P, held.id)) + (held.id === 'wateringCan' ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
+  else if (held) name = (held.id === 'seed' ? '씨앗' : tieredName(P, held.id)) + (held.id === 'wateringCan' && !P.endlessCan ? ` ${P.canWater}/${CAN_CAPACITY}` : '');
   if (name) pillText(carried ? name : `${slotKey(P.hand)} ${name}`, x + 2, y - 18, 7, carried ? GOLD : INK);
   return x + HOTBAR_W;
 }

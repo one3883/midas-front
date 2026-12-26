@@ -572,6 +572,7 @@ export function loadGame() {
   P.bounty ??= 0;
   P.wantedLevel ??= 0;
   P.skeletonKey ??= 0;
+  P.endlessCan ??= 0;
   P.soap ??= 0;
   P.rubberBand ??= 0;
   // 의수가 생기기 전 판은 빈 목록, 옛 석궁·대포 의수 판은 쇠뇌 팔·화포 팔 한 점씩으로 옮긴다

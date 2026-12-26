@@ -65,6 +65,7 @@ const BASE_NAME: Partial<Record<TierTool, string>> = { pickaxe: '쇠' };
 
 /** 단계 이름을 붙인 물건 이름: "구리 도끼". 단계가 없는 물건은 그대로 */
 export function tieredName(actor: Player, id: string): string {
+  if (id === 'wateringCan' && actor.endlessCan) return ITEM_NAMES.endlessCan;
   const base = ITEM_NAMES[id] ?? id;
   if (!isTierTool(id)) return base;
   const tier = toolTier(actor, id);

@@ -29,7 +29,11 @@ import { corners, nine, sprite } from './assets';
 import { type GrimTab, drawGrimTabs } from './grimTabs';
 import { addHit, drag, setDropHandler } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
+import { dialogOpen } from './choice';
+import { endingOpen } from './endings';
 import { log } from './log';
+import { placePortraitOverlay } from './portrait';
+import { relicArtImage } from './relicArt';
 import { playSfx } from './sfx';
 import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
@@ -63,6 +67,24 @@ let bagRowOffset = 0;
 /** 아래 칸을 제작 목록으로 보이나 ([C] 키·[제작] 단추) */
 export const bagView = { craft: false, craftPage: 0 };
 
+/** 누른 물건이 유물이면 그림 카드에 쓸 유물 id. 마르지 않는 물뿌리개는 물뿌리개 칸이 곧 유물이다 */
+export function relicCardId(item: string): string | null {
+  if (item === 'wateringCan') return P.endlessCan ? 'endlessCan' : null;
+  return RELICS[item] ? item : null;
+}
+/** 유물을 누르면 뜨는 그림 카드 (유물 id). 없으면 null */
+let relicCard: string | null = null;
+export function closeRelicCard() {
+  relicCard = null;
+  placePortraitOverlay('relic', null, 0, 0, 0, 0);
+}
+/** 칸을 눌러 고른다. 유물이면 그림 카드도 연다 */
+function pick(item: string) {
+  playSfx('click');
+  picked = item;
+  relicCard = relicCardId(item);
+}
+
 const RELIC_DESC: Record<string, string> = {
   dew: '한 방울이면 사흘을 잠든다. 뒤틀린 자도 잠재운다.',
   soap: '거품에 닿으면 변환과 살기가 씻겨 힘을 잃고 주저앉는다.',
@@ -75,6 +97,8 @@ const RELIC_DESC: Record<string, string> = {
   skeletonKey: '어느 집 자물쇠든 소리 없이 여는 고대 열쇠. 잠긴 금고를 소모 없이 열 수 있다.',
 };
 
+const ENDLESS_CAN_DESC = '[임시] 마개를 한 번 뽑은 뒤로 물이 그치지 않는 물뿌리개. 우물에 가지 않고도 밭에 물을 준다. 물 주는 기력은 그대로 든다.';
+
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
 
 export function describeItem(id: string): string {
@@ -83,6 +107,7 @@ export function describeItem(id: string): string {
     const l = ownedLimbs()[Number(id.slice(5))];
     return l ? `${LIMBS[l.id as LimbId].desc} ${durLabel(l)}${l.on ? ` · ${l.on}에 끼움` : ''}.` : '';
   }
+  if (id === 'endlessCan' || (id === 'wateringCan' && P.endlessCan)) return `희귀 유물. ${ENDLESS_CAN_DESC}`;
   const supply = LIMB_SUPPLIES.find((s) => s.item === id);
   if (supply) return supply.desc;
   if (id === 'money') return '연방 통일화폐.';
@@ -241,6 +266,11 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   }
 
   const list = entries();
+  // 유물 그림은 창을 열 때 미리 읽어 둔다 (누르고 나서 읽으면 처음 한 번은 아이콘이 먼저 보인다)
+  for (const e of list) {
+    const relic = relicCardId(e.id);
+    if (relic) relicArtImage(relic);
+  }
   const S = 20; // 칸 크기
   const GAP = 1; // 10칸 옆에 칸 밖 소지품 자리가 남게 붙여 둔다
   const barW = 14;
@@ -280,8 +310,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
     }
     addHit(id, sx, sy, S, S, () => {
       if (slotEmpty(P.inv[k])) return;
-      playSfx('click');
-      picked = iconOf(P.inv[k]!);
+      pick(iconOf(P.inv[k]!));
     }, !slotEmpty(s));
     if (drag.on && drag.from && drag.from !== id) {
       const over = drag.x >= sx && drag.y >= sy && drag.x < sx + S && drag.y < sy + S;
@@ -313,7 +342,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
       text(c, ox + 15 - textWidth(c, 7), oy + 8, 7, INK, '#000000');
     }
     if (picked === e.id) corners('White', ox, oy, 16, 16);
-    addHit(`bag-x-${e.id}`, ox, oy, 16, 16, () => { playSfx('click'); picked = e.id; }, !!RELICS[e.id]);
+    addHit(`bag-x-${e.id}`, ox, oy, 16, 16, () => pick(e.id), !!RELICS[e.id]);
   });
 
   // 가방 칸 수
@@ -383,6 +412,46 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
   }
 
   button('bag-close', x + W - 50, y + H - 22, '닫기', close, {}, 40);
+  if (relicCard) drawRelicCard(relicCard);
+}
+
+/** 유물 그림 카드: 왼쪽에 큰 그림, 오른쪽에 이름·등급·설명. 아무 데나 누르면 닫힌다 */
+function drawRelicCard(id: string) {
+  const w = 264;
+  const h = 124;
+  const x = Math.round((BASE_W - w) / 2);
+  const y = Math.round((BASE_H - h) / 2) + 4;
+  const shut = () => { playSfx('click'); closeRelicCard(); };
+  addHit('relic-card', 0, 0, BASE_W, BASE_H, shut);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.fillRect(0, 0, BASE_W, BASE_H);
+  nine('grimPanel', x, y, w, h);
+  // 어두운 쇠 그림이 묻히지 않게 밝은 종이색 바탕을 깐다
+  const ps = h - 20;
+  const px = x + 10;
+  const py = y + 10;
+  ctx.fillStyle = '#c9b994';
+  ctx.fillRect(px, py, ps, ps);
+  corners('White', px, py, ps, ps);
+  const shown = !dialogOpen() && !endingOpen() && placePortraitOverlay('relic', relicArtImage(id), px + 3, py + 3, ps - 6, ps - 6, 6);
+  if (!shown) {
+    // 그림이 없는 유물(또는 읽는 중): 8×8 아이콘을 여덟 배로
+    placePortraitOverlay('relic', null, 0, 0, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(px + (ps - 64) / 2, py + (ps - 64) / 2);
+    ctx.scale(8, 8);
+    drawItemIcon(id, 0, 0);
+    ctx.restore();
+  }
+  const tx = px + ps + 10;
+  const tw = x + w - 10 - tx;
+  const crafted = G.craftedRelics[id];
+  const names = wrap(crafted?.name ?? RELICS[id]?.name ?? ITEM_NAMES[id] ?? id, 9, tw).slice(0, 2);
+  names.forEach((l, i) => text(l, tx, py + 2 + i * 12, 9, GOLD));
+  const ty = py + 6 + names.length * 12;
+  wrap(describeItem(id), 7, tw).slice(0, Math.floor((y + h - 28 - ty) / 10)).forEach((l, i) => text(l, tx, ty + i * 10, 7, INK));
+  button('relic-card-close', x + w - 50, y + h - 24, '닫기', shut, {}, 40);
 }
 
 /**

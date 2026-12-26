@@ -56,7 +56,7 @@ import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, canStep as playerCanStep, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
-import { BARE, decals, farmSoil, graves, WATERED } from '../src/game/map/traces';
+import { BARE, decals, farmSoil, graves, TILLED, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
@@ -217,7 +217,7 @@ import { storyArtUrl } from '../src/game/ui/storyArt';
 import { OPENING, openingOpen } from '../src/game/ui/opening';
 import { fullBand, tickFull } from '../src/game/player/hunger';
 import { playerNeeds } from '../src/game/player/needs';
-import { bagView, describeItem, eatFromBag } from '../src/game/ui/bagPanel';
+import { bagView, describeItem, eatFromBag, relicCardId } from '../src/game/ui/bagPanel';
 import { DRAWER_KINDS, drawerKinds, drawerRefuses, houseSpots, notifyPlayerRobbedMorning } from '../src/game/village/storage';
 import { log, logLines, toastLines } from '../src/game/ui/log';
 import { stopObserve, toggleObserve } from '../src/game/ui/observe';
@@ -350,7 +350,7 @@ clearPortraitCache();
 import { atCounter } from '../src/game/village/shops';
 const allIds = [
   'money', 'dagger', 'knot', 'hair', 'hoe', 'wateringCan', 'sickle', 'overnightSeed', 'bow',
-  'dew', 'soap', 'rubberBand', 'bracelet', 'wand', 'doll', 'excalibur', 'skyCloak', 'skeletonKey', 'lockpick', 'torch', 'matPart',
+  'dew', 'soap', 'rubberBand', 'bracelet', 'wand', 'doll', 'excalibur', 'skyCloak', 'skeletonKey', 'endlessCan', 'lockpick', 'torch', 'matPart',
   'bambooRod', 'fiberglassRod', 'iridiumRod', 'bait', 'trapBobber', 'oldBoot',
   ...FISH_TABLE.map((f) => f.id),
   ...CROP_IDS,
@@ -15423,4 +15423,89 @@ console.log('TEST SUITE PASSED:', {
   // 그 뒤의 싸움에서도 제 그림과 싸움꾼으로 서고, 지도에서는 흰 옷에 긴 남색 머리다
   assert.equal(ownCast(mate), 'classmate');
   assert.ok(layersOf(mate, undefined).list.includes('HumanHair_Long_blue'));
+}
+
+// 마르지 않는 물뿌리개(희귀 유물): 상단에서 한 번만 사고, 우물 없이 물을 준다. 기력은 그대로 든다. 그림 카드는 유물에만 뜬다
+{
+  while (dialogOpen()) dialogKey(frontChoiceLabels().length ? '1' : 'Enter');
+  closePanel();
+  const can = P.inv.map((st) => ({ ...st }));
+  const keep = { x: P.x, y: P.y, facing: P.facing, hand: P.hand, stamina: P.stamina, canWater: P.canWater, money: G.money, weather: G.weather, arm: P.arm, form: P.form, gone: P.gone, jailedUntil: P.jailedUntil };
+  const world = { paused: G.paused, dead: G.dead, monthRun: G.monthRun };
+  Object.assign(G, { paused: false, dead: false, monthRun: null, weather: '맑음' });
+  Object.assign(P, { form: 'human', gone: false, jailedUntil: 0, arm: null });
+  P.inv = [{ id: 'wateringCan', n: 1 }];
+  P.hand = 0;
+  const [hx, hy] = homePlot;
+  const cell = I(hx, hy);
+  const soilWas = farmSoil[cell];
+  P.x = hx;
+  P.y = hy - 1;
+  P.facing = [0, 1];
+  assert.equal(farmTarget(P), cell);
+  const water = () => {
+    farmSoil[cell] = TILLED;
+    return applyFarm(P, cell, 'wateringCan');
+  };
+
+  // 유물이 없으면 예전 그대로: 물이 줄고, 비면 못 준다
+  P.endlessCan = 0;
+  P.stamina = 100;
+  P.canWater = 1;
+  assert.equal(water().status, 'done');
+  const cost = 100 - P.stamina;
+  assert.ok(cost > 0);
+  assert.equal(P.canWater, 0);
+  assert.equal(water().status, 'failed', '보통 물뿌리개는 비면 못 준다');
+  assert.equal(relicCardId('wateringCan'), null, '보통 물뿌리개에는 유물 그림 카드가 없다');
+
+  // 상단에서만 팔고, 돈이 모자라면 못 사고, 한 번만 산다
+  const seller = G.npcs.find((n) => n.job === '상인') ?? G.npcs[0];
+  const entry = (caravan: boolean) => {
+    openMerchantStore(seller, caravan);
+    const e = storeSnapshot().entries.find((x) => x.icon === 'endlessCan');
+    closeStore();
+    return e;
+  };
+  assert.equal(entry(false), undefined, '장터 상인은 팔지 않는다');
+  G.money = 399;
+  assert.equal(entry(true)!.maxQty, 0);
+  G.money = 1000;
+  executeEntryTrade(entry(true)!, 1);
+  assert.equal(P.endlessCan, 1);
+  assert.equal(G.money, 600);
+  assert.equal(P.inv.filter((st) => st.id === 'wateringCan').length, 1, '가방 칸을 새로 쓰지 않는다');
+  assert.equal(entry(true)!.maxQty, 0, '두 번 사지 못한다');
+
+  // 빈 물뿌리개여도 여섯 칸을 넘겨 준다. 기력은 칸마다 똑같이 들고, 모자라면 못 준다
+  P.canWater = 0;
+  P.stamina = 100;
+  for (let k = 0; k < 7; k++) assert.equal(water().status, 'done', `${k + 1}번째 칸`);
+  assert.equal(P.canWater, 0);
+  assert.equal(P.stamina, 100 - cost * 7, '기력은 그대로 든다');
+  P.stamina = 0;
+  assert.equal(water().status, 'failed', '기력이 없으면 못 준다');
+
+  // 이름·설명·그림 카드
+  assert.equal(relicCardId('wateringCan'), 'endlessCan');
+  assert.equal(relicCardId('doll'), 'doll');
+  assert.equal(relicCardId('hoe'), null);
+  assert.ok(describeItem('wateringCan').startsWith('희귀 유물'));
+  assert.ok(existsSync('art/relics/endlessCan.webp'), '유물 그림 파일이 있어야 함');
+
+  farmSoil[cell] = soilWas;
+  Object.assign(G, world, { money: keep.money, weather: keep.weather });
+  Object.assign(P, keep, { inv: can });
+  delete (P as { money?: unknown }).money;
+  delete (P as { weather?: unknown }).weather;
+
+  // 저장하고 불러와도 남고, 이 필드가 없는 옛 저장은 0으로 읽는다
+  saveGame();
+  P.endlessCan = 0;
+  loadGame();
+  assert.equal(P.endlessCan, 1);
+  delete P.endlessCan;
+  saveGame();
+  loadGame();
+  assert.equal(P.endlessCan, 0);
 }

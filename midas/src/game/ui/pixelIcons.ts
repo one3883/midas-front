@@ -189,6 +189,17 @@ const ART: Record<string, string[]> = {
     '..kYYk..',
     '..kYk...',
   ],
+  // 마르지 않는 물뿌리개: 어두운 쇠 몸통, 주둥이와 아가리에서 넘치는 물
+  endlessCan: [
+    '..aBa...',
+    '.B.kkkk.',
+    'a.kBBakk',
+    'kkkssSkk',
+    'ksksSskk',
+    '.kkttsk.',
+    'B..kkkk.',
+    'a.......',
+  ],
   bambooRod: [
     '......kk',
     '.....kcS',

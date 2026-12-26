@@ -142,6 +142,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     for (const c of cells) tillSoilCell(c, G.weather);
     return done((cells.length > 1 ? `괭이로 고랑 ${cells.length}칸을 한 번에 냈다.` : '괭이로 흙을 뒤집어 고랑을 냈다.') + rainNote());
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
+    if (actor.endlessCan) return fail('[임시] 물이 마르지 않는다. 우물에서 길을 필요가 없다.');
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
     if (dry) return done('');
     actor.canWater = CAN_CAPACITY;
@@ -192,10 +193,10 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     } else {
       if (farmSoil[i] === BARE) return fail('먼저 괭이로 흙을 갈아야 한다.');
       if (farmSoil[i] === WATERED) return fail(isWet(G.weather) ? '비에 흙이 젖어 있다. 오늘은 따로 물을 줄 필요가 없다.' : '흙에 물기가 충분하다.');
-      if (!actor.canWater) return fail('물뿌리개가 비었다. 우물을 바라보고 물을 긷자.');
+      if (!actor.endlessCan && !actor.canWater) return fail('물뿌리개가 비었다. 우물을 바라보고 물을 긷자.');
       if (!pay(WORK_COST.water, '물 주는 일')) return fail(warning);
       if (dry) return done('');
-      actor.canWater--;
+      if (!actor.endlessCan) actor.canWater--; // 마르지 않는 물뿌리개는 기력만 든다
       const wasWilted = isWilted(i);
       waterSoilCell(i);
       return done(wasWilted ? '시든 포기 밑동에 우물물을 흠뻑 주었다. 하룻밤 지나면 되살아날 것이다.' : '고랑에 우물물을 주었다.');

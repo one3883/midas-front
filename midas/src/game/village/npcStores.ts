@@ -322,6 +322,16 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         },
       },
       {
+        id: 'endlessCan',
+        name: '마르지 않는 물뿌리개',
+        price: 400,
+        owned: !!P.endlessCan,
+        buy: () => {
+          P.endlessCan = 1;
+          return '[임시] 마르지 않는 물뿌리개를 400닢에 샀다. 쓰던 물뿌리개는 상인이 가져갔다.';
+        },
+      },
+      {
         id: 'dew',
         name: '사흘 이슬',
         price: 500,

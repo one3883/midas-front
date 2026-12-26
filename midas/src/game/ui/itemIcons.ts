@@ -154,6 +154,7 @@ function tierDot(id: string, x: number, y: number) {
 
 /** 아이템 아이콘을 (x, y)에 8×8로 그린다. 그림이 없으면 아무것도 그리지 않는다 */
 export function drawItemIcon(id: string, x: number, y: number) {
+  if (id === 'wateringCan' && P.endlessCan) id = 'endlessCan';
   if (SPRITE_OF[id]) {
     sprite(SPRITE_OF[id], x, y);
     tierDot(id, x, y);

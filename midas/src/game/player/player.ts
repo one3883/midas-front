@@ -80,6 +80,7 @@ export function initPlayer() {
     excalibur: 0,
     skyCloak: 0,
     skeletonKey: 0,
+    endlessCan: 0,
     soap: 0,
     rubberBand: 0,
     limbs: [],

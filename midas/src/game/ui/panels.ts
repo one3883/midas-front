@@ -26,7 +26,7 @@ import { houseEconomySummary } from '../village/farmEconomy';
 import { chronicleLines } from '../village/chronicle';
 import { lifeLines } from '../village/playerLife';
 import { type SpriteName, corners, nine, sprite } from './assets';
-import { bagView, drawBag } from './bagPanel';
+import { bagView, drawBag, closeRelicCard } from './bagPanel';
 import { dialogOpen } from './choice';
 import { endingOpen } from './endings';
 import { closeStore, drawStore, storeOpen } from './storePanel';
@@ -126,6 +126,7 @@ export function closePanel() {
   if (panel.kind !== null || storeOpen() || recordOpen()) playSfx('panel_open');
   panel.kind = null;
   placePortraitOverlay('menu', null, 0, 0, 0, 0);
+  closeRelicCard();
   hideSocialPortraits();
   closeStore();
   closeLimbShop();
@@ -401,6 +402,7 @@ export function drawPanels() {
     placePortraitOverlay('menu', null, 0, 0, 0, 0);
   }
   if (storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || panel.kind !== 'social') hideSocialPortraits();
+  if (storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || panel.kind !== 'bag') closeRelicCard();
   if (limbShopOpen()) return drawLimbShop(); // 의수 구매 화면은 화면을 꽉 채운다
   if (furnaceOpen()) {
     dimBehindPanel();
