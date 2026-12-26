@@ -1,6 +1,6 @@
-// 폰에서 Mana Seed 시험판을 열어 속도를 재는 서버: npm run phone
+// 폰에서 게임을 열어 속도를 재는 서버: npm run phone
 // 배포와 같은 빌드를 따로 만들어, 같은 와이파이에서만 보여 준다. 인터넷에는 올리지 않는다.
-// 무료팩 그림은 재배포할 수 없어 빌드에 넣지 않고 midas/mana-seed/의 PNG만 바로 내준다.
+// Mana Seed 그림은 재배포할 수 없어 빌드에 넣지 않고 midas/mana-seed/의 PNG만 바로 내준다.
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -26,7 +26,6 @@ createServer((req, res) => {
   let url;
   try { url = new URL(req.url, 'http://x'); url.path = decodeURIComponent(url.pathname); } catch { return no(400); }
   if (req.method !== 'GET' && req.method !== 'HEAD') return no(405);
-  if (url.path === '/' && !url.search) { res.writeHead(302, { Location: '/?mana' }).end(); return; } // 주소를 짧게 치도록
   const art = url.path.startsWith('/mana-seed/');
   const base = art ? ART : OUT;
   const file = resolve(base, '.' + (art ? url.path.slice('/mana-seed'.length) : url.path === '/' ? '/index.html' : url.path));

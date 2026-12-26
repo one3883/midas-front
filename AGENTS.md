@@ -89,3 +89,5 @@ tmx가 바뀐 커밋을 받았으면, `npm run deploy:assets`나 화면 확인 �
 3. 줄바꿈만 바뀐 것은 되돌린다.
 
 낡은 아틀라스를 배포하면 배포된 지도가 깨진다(2026-12-09에 한 번 깨졌다).
+
+Mana Seed 묶음(`midas/mana-seed/people`·`place`)도 git에 없다. 조각표를 고쳐 `npm run mana`를 다시 돌렸으면 `main`에 올리기 전에 `npm run deploy:assets`를 돌린다. 이 명령은 묶음이 있는 PC에서만 돌린다(2026-12-26).

@@ -39,7 +39,7 @@ export function setupSpeedTest(game: Phaser.Game) {
     text.textContent = [now || `지금: ${manaOn ? '새 그림' : '옛 그림'}`, ...Object.entries(r).map(([k, v]) => `${k} ${v}`)].join('\n');
   };
   show();
-  swap.onclick = () => { location.href = manaOn ? '/?old' : '/?mana'; };
+  swap.onclick = () => { location.href = manaOn ? '/?old' : '/'; };
 
   let start = 0, last = 0;
   let gaps: number[] = [], work: number[] = [];

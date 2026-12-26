@@ -1,9 +1,9 @@
-// Mana Seed 시험판(?mana)의 사람 그림. 일과가 있는 사람과 갑옷 입은 사람은 농부 그림(동작이 많다), 영주·상인·아이 등은 NPC 팩(걷기만 있다)으로 그린다.
+// Mana Seed 사람 그림. 일과가 있는 사람과 갑옷 입은 사람은 농부 그림(동작이 많다), 영주·상인·아이 등은 NPC 팩(걷기만 있다)으로 그린다.
 // 누가 무엇을 입는지는 번호·직업·타고난 색으로만 정한다. 세계 난수를 쓰지 않고 게임 상태를 바꾸지 않는다.
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
 import type { RGB } from '../core/types';
-import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
+import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
 import { canvas } from './world';
 
@@ -131,14 +131,20 @@ const inOrder = (list: Piece[]) => [...list].sort((a, b) => PARTS[a[0]].order - 
 
 // ───────── 그림 불러오기와 물들이기 ─────────
 const art = new Map<string, HTMLImageElement>();
-export async function loadManaPeople() {
-  const names = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk'];
-  await Promise.all(names.map(async (name) => {
-    const im = new Image();
-    im.src = `/mana-seed/people/${name}.png`;
+/** 묶은 그림 한 장. 폰에서 한 장이 끊겨 전부 옛 그림이 되지 않게 한 번 더 받아 본다 */
+export async function manaImage(path: string, again = true): Promise<HTMLImageElement> {
+  const im = new Image();
+  im.src = `/mana-seed/${path}.png${again ? '' : '?again'}`;
+  try {
     await im.decode();
-    art.set(name, im);
-  }));
+    return im;
+  } catch (err) {
+    if (again) return manaImage(path, false);
+    throw err;
+  }
+}
+export async function loadManaPeople() {
+  await Promise.all(PEOPLE_FILES.map(async (name) => { art.set(name, await manaImage(`people/${name}`)); }));
 }
 const ramps = new Map<string, Uint8ClampedArray>();
 /** 색줄에서 색 하나 (색 하나가 2×2점) */

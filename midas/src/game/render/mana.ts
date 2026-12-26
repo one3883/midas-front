@@ -1,6 +1,6 @@
-// Mana Seed 시험판: 주소에 ?mana를 붙이면 성 안(건물·땅·소품)과 주인공 집 방, 사람 그림이 바뀐다 (사람은 render/manaPeople.ts).
+// Mana Seed 그림: 성 안(건물·땅·소품)과 주인공 집 방, 사람을 그린다 (사람은 render/manaPeople.ts). 나머지 방과 성 밖, 짐승은 아직 옛 그림이다.
 // 칸·문·막힌 자리는 하나도 바꾸지 않는다. Mana Seed 한 칸(16점)을 지도 한 칸에 맞춘다.
-// 그림은 재배포할 수 없어 깃과 배포물에 넣지 않는다. 개발 서버가 midas/mana-seed/를 그대로 내줄 때만 켜진다
+// 그림은 유료라 깃과 게임 빌드에 넣지 않는다. 개발 서버는 midas/mana-seed/를 그대로 내주고, 배포판은 에셋 프로젝트에서 받는다 (npm run deploy:assets, ../vercel.json).
 // 땅·집·소품은 npm run mana가 유료 팩에서 묶은 mana-seed/place/에서 온다. 조각표는 render/manaPlace.ts, 건물 자리는 render/manaTown.ts.
 // (import로 부르면 빌드에 그림이 실리므로 주소로만 불러온다).
 
@@ -11,13 +11,13 @@ import { B, BIG_TREES, BOULDERS, I, LOGGING_TREES, W, structBid, tile, type Flow
 import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, ROAD, STALL, WALL } from '../map/tiles';
 import { crop } from '../map/traces';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
-import { BARN_WIDTHS, BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, TOWN_WALLS, type ManaHouse } from './manaTown';
-import { loadManaPeople } from './manaPeople';
+import { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, PLACE_FILES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, TOWN_WALLS, type ManaHouse } from './manaTown';
+import { loadManaPeople, manaImage } from './manaPeople';
 import { setArtCell } from './screen';
 import { canvas } from './world';
 
 const T = 16; // Mana Seed 한 칸
-/** 시험판을 켜 두었나. 그림을 다 불러와야 켜진다 */
+/** 새 그림을 쓰나. 그림을 다 불러와야 켜진다 */
 export let manaOn = false;
 
 type Area = readonly [x: number, y: number, w: number, h: number];
@@ -28,21 +28,16 @@ export const inManaArea = (x: number, y: number) => manaOn && within(TOWN_GROUND
 
 // ───────── 그림 불러오기 ─────────
 const art = new Map<string, HTMLImageElement>();
-/** 주소에 ?mana가 있으면 그림을 불러오고 켠다. 하나라도 없으면 평소 그림으로 둔다 */
+/** 새 그림을 불러오고 켠다. 하나라도 없으면 옛 그림으로 둔다. 개발 서버와 폰 시험판에서만 ?old로 옛 그림을 견줘 볼 수 있다 */
 export async function loadMana() {
-  if (!(import.meta.env.DEV || import.meta.env.MODE === 'phone') || !new URLSearchParams(window.location.search).has('mana')) return;
+  if ((import.meta.env.DEV || import.meta.env.MODE === 'phone') && new URLSearchParams(window.location.search).has('old')) return;
   try {
-    await Promise.all([loadManaPeople(), ...['place', 'sails', ...[...MANA_HOUSES.map((_, k) => `house${k}`), ...BARN_WIDTHS.map((w) => `barn${w}`), ...BIGS.map((b) => `big-${b.name}`)].flatMap((n) => [n, `${n}-snow`])].map(async (name) => {
-      const im = new Image();
-      im.src = `/mana-seed/place/${name}.png`;
-      await im.decode();
-      art.set(name, im);
-    })]);
+    await Promise.all([loadManaPeople(), ...PLACE_FILES.map(async (name) => { art.set(name, await manaImage(`place/${name}`)); })]);
     fillers = findFillers();
     manaOn = true;
     setArtCell(T); // 작게 봐도 16점이 다 보이게 캔버스를 촘촘하게 한다 (screen.ts layoutScreen)
   } catch (err) {
-    console.warn('[midas] Mana Seed 그림이 없어 평소 그림으로 연다. midas/mana-seed/ 폴더를 확인하고 npm run mana를 돌린다', err);
+    console.warn('[midas] Mana Seed 그림이 없어 옛 그림으로 연다. midas/mana-seed/ 폴더를 확인하고 npm run mana를 돌린다', err);
   }
 }
 

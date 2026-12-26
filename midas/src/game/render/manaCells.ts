@@ -176,3 +176,5 @@ export type FolkName = keyof typeof FOLK;
 /** 묶은 NPC 시트의 차례 (128×128씩, 한 줄에 8벌) */
 export const FOLK_LIST = (Object.keys(FOLK) as FolkName[]).flatMap((name) => Array.from({ length: FOLK[name].n }, (_, k) => ({ name, v: k + 1 })));
 export const FOLK_COLS = 8;
+/** 게임이 불러오는 mana-seed/people/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
+export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk'];

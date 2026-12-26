@@ -1,4 +1,4 @@
-// 광장마을 Tiled 지도가 참조하는 타일셋 PNG가 모두 있는지 검사한다. 하나라도 없으면 실패한다.
+// 광장마을 Tiled 지도가 참조하는 타일셋 PNG와 Mana Seed 묶음 PNG가 모두 있는지 검사한다. 하나라도 없으면 실패한다.
 //
 //   node scripts/check-plaza-assets.mjs            로컬 복사본 public/assets/minifantasy/plaza/
 //   node scripts/check-plaza-assets.mjs --remote   배포된 에셋 호스트 (주소는 ../vercel.json의 rewrite에서 읽는다)
@@ -8,6 +8,8 @@
 // 에셋 호스트에 파일이 실제로 올라가 있는지 확인한다.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PEOPLE_FILES } from '../src/game/render/manaCells.ts';
+import { PLACE_FILES } from '../src/game/render/manaTown.ts';
 
 const root = join(import.meta.dirname, '..');
 const tmx = readFileSync(join(root, '..', '등잔주-Tiled', '등잔주-광장마을.tmx'), 'utf8');
@@ -23,6 +25,7 @@ for (const [, attrs, source] of tmx.matchAll(/<tileset\b([^>]*)>\s*<image\b[^>]*
   const file = 'plaza/' + source.replaceAll('&amp;', '&').slice('../Minifantasy-as/'.length);
   for (const suf of ['-spring', '-summer', '-winter']) files.push(file.replace(/\.png$/, suf + '.png'));
 }
+const mana = [...PEOPLE_FILES.map((n) => `mana-seed/people/${n}.png`), ...PLACE_FILES.map((n) => `mana-seed/place/${n}.png`)];
 
 let missing;
 let where;
@@ -32,7 +35,8 @@ if (process.argv.includes('--remote')) {
   if (!rule) throw new Error('[plaza] vercel.json에 /assets/minifantasy rewrite가 없다');
   const host = rule.destination.replace(/\/:path\*$/, '');
   where = host;
-  const results = await Promise.all(files.map(async (file) => {
+  if (!vercel.rewrites.some((r) => r.source === '/mana-seed/:path*' && r.destination === `${host}/mana-seed/:path*`)) throw new Error('[plaza] vercel.json에 /mana-seed rewrite가 없다');
+  const results = await Promise.all([...files, ...mana].map(async (file) => {
     const url = host + '/' + file.split('/').map(encodeURIComponent).join('/');
     try {
       const res = await fetch(url, { method: 'HEAD' });
@@ -46,12 +50,12 @@ if (process.argv.includes('--remote')) {
 } else {
   const dir = join(root, 'public', 'assets', 'minifantasy');
   where = dir;
-  missing = files.filter((file) => !existsSync(join(dir, file)));
+  missing = [...files.filter((file) => !existsSync(join(dir, file))), ...mana.filter((file) => !existsSync(join(root, file)))];
 }
 
 if (missing.length) {
-  console.error(`[plaza] 타일셋 ${files.length}개 중 ${missing.length}개가 없다: ${where}`);
+  console.error(`[plaza] 타일셋 ${files.length}개와 Mana Seed ${mana.length}개 중 ${missing.length}개가 없다: ${where}`);
   for (const file of missing) console.error('  - ' + file);
   process.exit(1);
 }
-console.log(`[plaza] 타일셋 ${files.length}개 모두 있음: ${where}`);
+console.log(`[plaza] 타일셋 ${files.length}개와 Mana Seed ${mana.length}개 모두 있음: ${where}`);

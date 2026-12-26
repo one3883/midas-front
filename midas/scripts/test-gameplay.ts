@@ -15549,7 +15549,7 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(sunShadow(8).dx < 0 && sunShadow(17).dx > 0, '그림자는 아침에 왼쪽, 저녁에 오른쪽');
   assert.equal(sunShadow(22).alpha, 0, '밤에는 해 그림자가 없다');
 }
-// Mana Seed 시험판 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 평소에는 꺼져 있다
+// Mana Seed 그림 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 그림을 못 받으면 옛 그림으로 남는다
 {
   const { findFillers, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows } = await import('../src/game/render/mana');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
@@ -15611,7 +15611,7 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(flowers.filter(seen).every((f) => CUTS[`flower|${f.flower}`]), '구역의 꽃 그림이 있다');
   await loadMana();
   const hut = MANA_HOUSES[0];
-  assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !inHeroRoom(32, 371) && !manaShadows().length, '배포판에서는 시험판이 켜지지 않는다');
+  assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !inHeroRoom(32, 371) && !manaShadows().length, '그림을 못 받으면 옛 그림으로 남는다');
 }
 // Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인 등은 NPC 팩
 {

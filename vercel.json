@@ -7,6 +7,10 @@
     {
       "source": "/assets/minifantasy/:path*",
       "destination": "https://midas-game-assets-one3883.vercel.app/:path*"
+    },
+    {
+      "source": "/mana-seed/:path*",
+      "destination": "https://midas-game-assets-one3883.vercel.app/mana-seed/:path*"
     }
   ]
 }
