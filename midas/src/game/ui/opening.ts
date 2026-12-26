@@ -1,6 +1,7 @@
 // 오프닝: 게임을 켜면 가장 먼저 나오는 전체 화면 그림 이야기 (2026-12-25 사용자 결정).
 //
-// 그림 한 장 + 아래 글을 한 박자씩 보여 주고, 누르면(또는 Enter·스페이스·→) 다음으로 넘어간다. 끝나거나 건너뛰면 5장(코드 6장)이 바로 시작된다.
+// 그림 한 장 + 아래 글을 한 박자씩 보여 주고, 누르면(또는 Enter·스페이스·→) 다음으로 넘어간다. 끝나거나 건너뛰면 검은 화면에
+// [게임 시작]과 [테스트] 버튼이 나오고, 하나를 누르면 5장(코드 6장)이 시작된다 (2026-12-27 사용자 결정).
 // 캔버스 위에 덮는 DOM이다(대열 전투 .dd-overlay와 같은 방식). 뒤에서는 게임 그림을 불러오고, 세계는 멈춰 있다(main.ts).
 // 그림은 움직이거나 확대하지 않는다 (사용자 결정).
 // 글은 사용자가 확정한 것이다. 고칠 때는 먼저 묻는다.
@@ -62,12 +63,14 @@ export const openingOpen = () => showing;
 const FADE_MS = 900;
 /** 두 번 눌러 한 박자를 놓치지 않게, 이 시간 안의 다음 누르기는 받지 않는다 */
 const TAP_GAP = 250;
+/** 마지막 글을 넘기던 손이 막 나온 시작 버튼을 누르지 않게, 이 시간 안의 누르기는 받지 않는다 */
+const MENU_GUARD = 350;
 
 /**
- * 오프닝을 띄운다. 끝나거나 건너뛰면 검은 화면으로 덮은 채 ready(게임 화면 준비)를 기다렸다가
- * onDone을 부르고, 게임 화면이 드러나게 걷는다.
+ * 오프닝을 띄운다. 끝나거나 건너뛰면 시작 버튼 둘을 보이고, 고르면 검은 화면으로 덮은 채 ready(게임 화면 준비)를
+ * 기다렸다가 onDone을 부르고, 게임 화면이 드러나게 걷는다. test = [테스트]로 시작했다 (player/creatorMode.ts)
  */
-export function playOpening(ready: Promise<void>, onDone: () => void) {
+export function playOpening(ready: Promise<void>, onDone: (test: boolean) => void) {
   showing = true;
   const root = document.createElement('div');
   root.className = 'opening';
@@ -96,11 +99,27 @@ export function playOpening(ready: Promise<void>, onDone: () => void) {
     images.set(art, image);
     frame.append(image);
   }
-  root.append(frame, flash, caption, next, skip);
+  const menu = document.createElement('div');
+  menu.className = 'opening-menu';
+  menu.hidden = true;
+  const [startButton, testButton] = [['게임 시작', false], ['테스트', true]].map(([label, test]) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label as string;
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (performance.now() - menuAt >= MENU_GUARD) void finish(test as boolean);
+    });
+    return button;
+  });
+  menu.append(startButton, testButton);
+  root.append(frame, flash, caption, next, skip, menu);
   document.body.append(root);
 
   let at = -1;
   let ended = false;
+  /** 시작 버튼이 나온 때. 아직이면 Infinity */
+  let menuAt = Infinity;
   let lastTap = -Infinity;
 
   function show() {
@@ -122,20 +141,28 @@ export function playOpening(ready: Promise<void>, onDone: () => void) {
 
   function advance() {
     const now = performance.now();
-    if (ended || now - lastTap < TAP_GAP) return;
+    if (ended || !menu.hidden || now - lastTap < TAP_GAP) return;
     lastTap = now;
     if (++at < OPENING.length) show();
-    else void finish();
+    else showMenu();
   }
 
-  async function finish() {
+  function showMenu() {
+    if (!menu.hidden) return;
+    menu.hidden = false;
+    menuAt = performance.now();
+    root.classList.add('choosing');
+    startButton.focus({ preventScroll: true });
+  }
+
+  async function finish(test: boolean) {
     if (ended) return;
     ended = true;
     root.classList.add('closing');
     await Promise.all([ready, new Promise((done) => setTimeout(done, FADE_MS))]);
     window.removeEventListener('keydown', onKey, true);
     showing = false;
-    onDone();
+    onDone(test);
     root.classList.add('gone');
     setTimeout(() => root.remove(), FADE_MS);
   }
@@ -144,7 +171,13 @@ export function playOpening(ready: Promise<void>, onDone: () => void) {
   function onKey(e: KeyboardEvent) {
     e.stopImmediatePropagation();
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape') void finish();
+    if (!menu.hidden) {
+      // 버튼의 Enter·스페이스는 브라우저가 처리한다. 넘기느라 누르고 있던 키가 버튼까지 누르지 않게만 막는다
+      if (e.repeat && e.key !== 'Tab') e.preventDefault();
+      if (e.key.startsWith('Arrow')) (document.activeElement === startButton ? testButton : startButton).focus();
+      return;
+    }
+    if (e.key === 'Escape') showMenu();
     else if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') {
       e.preventDefault(); // 건너뛰기 버튼에 초점이 있어도 다음으로 넘긴다
       if (!e.repeat) advance();
@@ -154,7 +187,7 @@ export function playOpening(ready: Promise<void>, onDone: () => void) {
   root.addEventListener('click', advance);
   skip.addEventListener('click', (e) => {
     e.stopPropagation();
-    void finish();
+    showMenu();
   });
   advance();
 }

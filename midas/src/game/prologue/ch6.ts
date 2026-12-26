@@ -12,18 +12,17 @@
 //   - 감시꾼: 철의 기사 쪽 헌터가 가끔 밤에 와서 멀리서 지켜본다. 곁에 붙으면 싸움이 된다
 
 import { J } from '../core/korean';
-import { R, chance, eventRandom, rpick } from '../core/random';
+import { chance, eventRandom, rpick } from '../core/random';
 import { G } from '../core/state';
 import { JDAY, dayOf, hourOf, isWet, pickWeather, seasonOf } from '../core/time';
 import type { Building, ChoiceOption, Foe, Npc } from '../core/types';
 import type { FoeId } from '../battle/foes';
 import { CB } from '../combat/combat';
-import { startDuel } from '../combat/duel';
 import { unitAt } from '../combat/grid';
 import { outingBlocksEating } from '../combat/outing';
 import { bindFriend } from '../combat/rightArm';
 import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
-import { B, I, VISIT, bidA, epass, hideout, homePlot, houses, offset, parentsH, tile } from '../map/map';
+import { B, I, bidA, epass, hideout, homePlot, houses, offset, parentsH, tile } from '../map/map';
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
@@ -38,7 +37,7 @@ import { choose, dialogOpen, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee, isFoeUnit } from '../units/awareness';
 import { sidestep } from '../units/npcAI';
-import { dress, family, mk, removeNpc, who } from '../units/people';
+import { family, removeNpc } from '../units/people';
 import { initNpcPlans } from '../units/schedule';
 import { judgeKid } from '../village/judgment';
 import { rumor } from '../village/rumor';
@@ -361,8 +360,8 @@ function raidPantry(arm: NonNullable<typeof P.arm>) {
   log(`자는 사이 오른팔이 곳간을 뒤졌다. ${CROPS[id].name} 한 ${J(CROPS[id].unit, '이', '가')} 없다. 손끝에 흙이 묻어 있다.`);
 }
 
-/** 숨어 지내는 동안 매 턴: 부모의 한마디, 길을 비키는 마을 사람, 감시꾼 */
-export function hidingTurn(t: number) {
+/** 숨어 지내는 동안 매 턴: 부모의 한마디, 길을 비키는 마을 사람 */
+export function hidingTurn() {
   if (P.story !== 'ch6' || CB || G.paused || P.gone) return;
   const today = dayOf();
 
@@ -382,13 +381,9 @@ export function hidingTurn(t: number) {
     sidestep(n);
   }
 
-  // 감시꾼: 밤 8시에 가끔 오고, 새벽 5시에 떠난다
-  if (t === 20 * 60 && chance(0.3) && !G.npcs.some((n) => n.watch)) spawnWatcher();
+  // 밤의 감시꾼(팔을 노리는 헌터)은 없앴다 (2026-12-27 사용자 결정). 옛 저장에 서 있던 사람만 치운다
   const w = G.npcs.find((n) => n.watch);
-  if (w && t === 5 * 60) {
-    removeNpc(w);
-    log('밤새 골목 끝에 서 있던 그림자가 동이 트자 사라졌다.');
-  } else if (w && cheb(w, P) <= 1) confront(w);
+  if (w) removeNpc(w);
 }
 
 /**
@@ -402,58 +397,12 @@ function parentLine(pa: Npc): string {
   return rpick(['“그날 밤엔… 다들 들떠 있었다. 네 얼굴을 볼 생각을 못 했어.”', '“팔 하나면 다 같이 살 줄 알았다. 정말이다.”']);
 }
 
-/** 철의 기사 쪽 하급 헌터 하나가 밤에 와서 멀리서 지켜본다 */
-function spawnWatcher() {
-  const w = mk('헌터', VISIT, 22 + R(30), { outsider: true, watch: true, mat: '쇠' });
-  // 주인공이 사는 집에서 북쪽으로 여덟 칸쯤 떨어진 빈 칸
-  for (let d = 8; d <= 14; d++) {
-    const x = P.home.door[0] + R(5) - 2;
-    const y = P.home.door[1] - d;
-    if (epass(x, y) && !unitAt(x, y)) {
-      [w.x, w.y] = [x, y];
-      break;
-    }
-  }
-  dress(w);
-  w.cloth = [60, 60, 70];
-  w.label = '멀리서 지켜본다';
-  log('골목 끝에 그림자 하나가 선다. 다가오지는 않는다. 선생님 쪽 사람이다. 지금의 너는 달아난 금광인이고, 팔에 뒤틀린 것을 달고 있다.');
-}
-
-/** 감시꾼 곁에 붙었다 → 싸움 (죽지 않는 판: 프롤로그가 여기서 끝나지 않게) */
-function confront(w: Npc) {
-  // 말창을 닫은 뒤에 판을 연다 (말창이 닫히며 G.paused를 풀기 때문이다, ui/choice.ts close)
-  choose('“핵만 내놓으면 된다. 팔째로.”', [{ label: '맞선다', fn: () => fightWatcher(w) }], w);
-}
-
-function fightWatcher(w: Npc) {
-  w.watch = false;
-  w.attitude = '적대';
-  w.met = true;
-  startDuel(w, null, [], undefined, {
-    noParley: true,
-    noWriteBack: true,
-    keepWounds: true,
-    onEnd: (res) => {
-      if (res === 'down') {
-        for (const part of ['몸통', '머리'] as const) P.body[part].hp = Math.max(2, P.body[part].hp);
-        log(`${J(who(w), '이', '가')} 쓰러진 너의 오른팔 사슬을 잡아챈다. 그 순간 오른팔이 그의 손목을 문다. 비명과 함께 그가 달아난다.`);
-      } else if (res === 'win') log('헌터가 진흙 위에 엎어진다. 소문은 더 커질 것이다.');
-      if (G.npcs.includes(w)) removeNpc(w);
-    },
-  });
-}
-
 /** 숨어 지내는 동안 말 걸기 (player/actions.ts talk). 처리했으면 true */
 export function hidingTalk(n: Npc): boolean {
   if (P.story !== 'ch6') return false;
   if (parents().includes(n)) {
     say(n, parentLine(n));
     log('대답이 목에서 걸려 나오지 않는다.');
-    return true;
-  }
-  if (n.watch) {
-    confront(n);
     return true;
   }
   return false;
@@ -741,7 +690,7 @@ export function endPrologue() {
 export function hiddenLifeTurn(day: number, minute: number) {
   armDay(minute);
   startWeatherTutorial(day, minute);
-  hidingTurn(minute);
+  hidingTurn();
   classmateTurn(day, minute);
   startGatherTutorial(minute);
   startMindTutorial(minute);

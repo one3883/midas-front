@@ -21,7 +21,7 @@ import { openingOpen, playOpening } from './ui/opening';
 import { worldMusicTrack } from './ui/worldMusic';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
-import { enterCreatorMode } from './player/creatorMode';
+import { enterCreatorMode, enterTestMode } from './player/creatorMode';
 import { furnaceOpen } from './ui/furnacePanel';
 import { limbShopOpen } from './ui/limbShop';
 import { panel } from './ui/panels';
@@ -59,12 +59,15 @@ movementView.step = (n, duration) => {
 initVillage();
 setupBackgroundMusic(worldMusicTrack);
 
-// 새 게임은 늘 오프닝 → 5장(코드 6장)이다 (2026-12-25 사용자 결정. 시작 메뉴와 1~4장·자유 시작 입구를 없앴다).
+// 새 게임은 늘 오프닝 → [게임 시작]·[테스트] 버튼 → 5장(코드 6장)이다 (1~4장·자유 시작 입구는 2026-12-25에 없앴고, 버튼 둘은 2026-12-27에 넣었다. 모두 사용자 결정).
 // 옛 1~4장 코드는 남아 있고, 개발 서버의 콘솔에서 __midas.oldPrologue로 연다.
 // 제작자 모드는 주소 끝에 ?creator를 붙여 켠다
 if (new URLSearchParams(location.search).has('creator')) enterCreatorMode();
 let stageReady = () => {};
-playOpening(new Promise<void>((done) => { stageReady = done; }), startChapter6);
+playOpening(new Promise<void>((done) => { stageReady = done; }), (test) => {
+  startChapter6();
+  if (test) enterTestMode();
+});
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
 await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets(), loadMana()]);

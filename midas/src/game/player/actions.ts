@@ -2,11 +2,11 @@
 
 import { farmBusy } from './farmWork';
 import { PLAYER_STEP_MS } from '../rules/movement';
-import { creatorStepMul } from './creatorMode';
+import { creatorStepMul, testOn } from './creatorMode';
 import { J } from '../core/korean';
 import { hash01, rpick } from '../core/random';
 import { G } from '../core/state';
-import { dayOf, hourOf, seasonOf } from '../core/time';
+import { dayOf, seasonOf } from '../core/time';
 import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
@@ -50,8 +50,7 @@ import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
 import { askWay, readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
-import { lockedShopDoor } from '../rules/shops';
-import { refusesPlayerTrade, shopShut } from '../village/shopClosure';
+import { playerLockedDoor, refusesPlayerTrade } from '../village/shopClosure';
 
 /** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
 const TRADE_REFUSE = ['너한테 팔 물건은 없어.', '딴 데 가서 알아봐.', '네 돈은 안 받아.'];
@@ -229,14 +228,14 @@ export function move(dx: number, dy: number) {
     pushing = null;
   } else pushing = null;
   // 닫힌 가게 문은 밖에서 열리지 않는다 (rules/shops.ts). 안에서 나가는 길은 막지 않는다
-  const locked = lockedShopDoor(nx, ny, P.x, P.y, hourOf(), shopShut);
+  const locked = playerLockedDoor(nx, ny);
   if (locked) {
     shopLockedNotice(locked);
     return;
   }
   if (!indoor(P.x, P.y) && indoor(nx, ny)) {
     const moodArtisan = moodBlockedDoor(B[bidA[I(nx, ny)]]);
-    if (moodArtisan) {
+    if (moodArtisan && !testOn()) {
       log(`${moodArtisan.name}: “지금은 방해하지 마! 머릿속에 형상이 떠올랐단 말이야!” (문 앞에서 [말 걸기]로 재료를 건넬 수 있다)`);
       return;
     }

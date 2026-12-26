@@ -4,11 +4,13 @@
 // 주인공에게 원한이 깊은 가게 사람은 주인공에게 팔지 않는다(엘린식: 관계는 일에 벌칙으로만 작동한다).
 // 상태를 새로 두지 않고 이미 있는 상태(부상·트라우마·기억)를 읽기만 한다. 난수를 쓰지 않는다.
 
+import { testOn } from '../player/creatorMode';
 import type { Building, Npc } from '../core/types';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { dayOf, hourOf } from '../core/time';
 import { innH } from '../map/map';
-import { shopOf } from '../rules/shops';
+import { P } from '../player/player';
+import { lockedShopDoor, shopOf } from '../rules/shops';
 import { family } from '../units/people';
 import { PLAYER_ID, thoughtsAbout } from '../units/thoughts';
 import { canWorkNpc } from './farmEconomy';
@@ -44,3 +46,6 @@ export function shutNote(b: Building): string {
   const hurt = keepersOf(b).some((n) => n.injuredUntil !== undefined && G.mins < n.injuredUntil);
   return hurt ? '문에 쪽지가 붙어 있다: 몸을 다쳐 며칠 문을 닫습니다.' : '문에 쪽지가 붙어 있다: 오늘은 문을 열지 않습니다.';
 }
+
+/** 주인공이 밖에서 이 칸(가게 문)으로 들어가려 할 때 잠겨 있으면 그 가게. 테스트 판에서는 어느 문도 잠기지 않는다 */
+export const playerLockedDoor = (x: number, y: number, h = hourOf()) => (testOn() ? undefined : lockedShopDoor(x, y, P.x, P.y, h, shopShut));

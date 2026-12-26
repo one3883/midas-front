@@ -609,6 +609,7 @@ export interface Player {
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   cropGoal?: number; // 6장 첫 목표 '작물 4개 기르기'에서 지금까지 거둔 작물 수 (prologue/cropGoal.ts). 없으면 목표 없음
   creator?: true; // 제작자 모드로 시작한 판 (player/creatorMode.ts)
+  tester?: true; // 오프닝 뒤 [테스트]로 시작한 판 (player/creatorMode.ts testOn)
   startTools?: true; // 도끼·곡괭이를 처음부터 가지는 판. 없는 옛 저장은 불러올 때 한 번 챙겨 준다 (save.ts giveStartTools)
   firstSteps?: number; // 작물 목표 다음 '첫걸음 목표 사다리'의 지금 단계 번호 (prologue/firstSteps.ts). 없으면 아직 열리지 않음
   /** 진 빚 (의족 값 등, player/debt.ts). 옛 저장에는 없다 */

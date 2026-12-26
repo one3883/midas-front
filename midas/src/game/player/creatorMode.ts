@@ -4,6 +4,10 @@
 // 가구(player/placeables.ts PLACEABLES)는 제작법·재료 없이 하나씩 늘 가방에 채워 두어, 몇 개든 바로 놓아 볼 수 있다.
 // 놓는 자리 규칙(내 집 안·둘레, 용광로는 바깥)은 그대로다.
 
+//
+// 테스트 판: 오프닝이 끝난 화면에서 [테스트]를 누르면 켜진다 (ui/opening.ts, main.ts). 제작자 모드와 따로다.
+// 첫날 도적이 나오지 않고, 남의 집과 닫힌 가게에 아무 때나 들어가도 막히거나 쫓겨나지 않는다. 돈·힘은 보통 판과 같다. P.tester로 저장에 남는다.
+
 import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { I, MANOR_DUNGEON, dynamicWarps, lordH, moatCells, moatShoreT, warpIn, warpOut } from '../map/map';
@@ -15,6 +19,15 @@ import { P } from './player';
 export const CREATOR = { money: 100_000, speed: 3, attack: 10 } as const;
 
 export const creatorOn = () => P.creator === true;
+
+/** 오프닝 뒤 [테스트]로 시작한 판인가 */
+export const testOn = () => P.tester === true;
+
+/** 5장을 연 바로 뒤에 켠다 (main.ts). 첫날 도적이 기다리지 않으면 반 친구가 혼자 걸어서 찾아온다 (prologue/classmate.ts visitTurn) */
+export function enterTestMode() {
+  P.tester = true;
+  P.ch6Ambush = 'done';
+}
 
 /** 켠다. 이미 켜져 있으면 돈을 다시 주지 않는다 */
 export function enterCreatorMode() {

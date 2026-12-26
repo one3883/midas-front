@@ -1,5 +1,6 @@
 // 연방과 치안: 기사, 징세관, 경비대장, 무단 침입과 초소 구금.
 
+import { testOn } from '../player/creatorMode';
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
@@ -251,6 +252,7 @@ const isGuest = (bl: Building, hosts: Npc[]) =>
 
 /** 이 사람이 지금, 주인공이 들어가면 쫓겨날 집 안에 있으면 그 집 ([인연] 창 [찾아가기]가 문 앞에서 멈춘다). 가게는 문이 잠기므로 뺀다 */
 export function turnedAwayFrom(n: Npc): Building | null {
+  if (testOn()) return null;
   const b = bidA[I(n.x, n.y)];
   if (b < 0 || !indoor(n.x, n.y) || pMonster()) return null;
   const bl = B[b];
@@ -268,7 +270,7 @@ export function checkIntrusion() {
     P.y = y;
     log('경비대장이 초소 문을 열어준다. “다음엔 이걸로 안 끝나.”');
   }
-  if (P.gone || pMonster() || G.sleeping || P.jailedUntil > G.mins) return;
+  if (P.gone || pMonster() || G.sleeping || P.jailedUntil > G.mins || testOn()) return; // 테스트 판은 어디든 들어간다
   const i = I(P.x, P.y);
   const b = bidA[i];
   if (b < 0 || !indoor(P.x, P.y)) return;

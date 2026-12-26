@@ -17,9 +17,9 @@ import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { face } from '../units/awareness';
-import { TW_MATS, makeBear, makeFox, makeSnake, sixleg, wandBandit } from '../units/foes';
+import { TW_MATS, makeBear, makeFox, makeSnake, sixleg } from '../units/foes';
 import { GOODS } from '../village/goods';
-import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
+import { attachWildTwistedLife } from '../village/lifeStories';
 import { CB, startCombat } from './combat';
 import { outingOn } from './outing';
 
@@ -136,39 +136,19 @@ function makeRoadTwisted(x: number, y: number): Foe {
   return tw;
 }
 
-function makeBanditPair(): Foe[] {
-  const b1: Foe = {
-    kind: 'bandit',
-    name: '도적',
-    x: 0,
-    y: 0,
-    hp: 12,
-    max: 12,
-    armor: 0,
-    dmg: 3,
-    hit: 0.55,
-    sleep: 0,
-    aggr: true,
-    sight: 12,
-    desc: '황무지 길목을 지키는 도적. 칼과 돌팔매를 들었다.',
-  };
-  attachBanditLife(b1);
-  return [b1, wandBandit(0, 0)];
-}
-
-/** 마주칠 무리 하나 (위기 연동 · 미다스 강가 · 일반 황무지, 연속 중복 방지) */
+/**
+ * 마주칠 무리 하나 (위기 연동 · 일반 황무지). 뒤틀린 자와 위기 곰은 잇달아 나오지 않는다.
+ * 도적은 넣지 않는다: 게임에 나오는 도적은 5장 첫날 하나뿐이다 (prologue/ambush.ts, 2026-12-27 사용자 결정)
+ */
 function pickEncounterWithKind(night: boolean, mist: boolean, ignoreKindFilter: boolean): { kind: string; group: Foe[] } {
   const prev = ignoreKindFilter ? '' : G.lastRoadEncounterKind;
 
-  if (!mist && G.crisis?.kind === 'bandit' && prev !== 'crisisBandit') {
-    return { kind: 'crisisBandit', group: makeBanditPair() };
-  }
   if (!mist && G.crisis?.kind === 'bear' && prev !== 'crisisBear') {
     return { kind: 'crisisBear', group: [makeBear(0, 0)] };
   }
 
   const r = eventRandom();
-  if (r < (night ? 0.65 : 0.62) && prev !== 'wildlife') {
+  if (r < 0.85 || prev === 'twisted') {
     const wr = eventRandom();
     const g: Foe[] = [];
     if (wr < (night ? 0.45 : 0.28)) {
@@ -224,13 +204,7 @@ function pickEncounterWithKind(night: boolean, mist: boolean, ignoreKindFilter: 
     return { kind: 'wildlife', group: g };
   }
 
-  if (r < 0.85 && prev !== 'bandit') {
-    return { kind: 'bandit', group: makeBanditPair() };
-  }
-  if (prev !== 'twisted') {
-    return { kind: 'twisted', group: [makeRoadTwisted(0, 0)] };
-  }
-  return { kind: 'wildlife', group: [makeBear(0, 0)] };
+  return { kind: 'twisted', group: [makeRoadTwisted(0, 0)] };
 }
 
 function placeClusterAround(group: Foe[], center: Pos, guardOnly: boolean) {
@@ -262,7 +236,7 @@ function placeClusterAround(group: Foe[], center: Pos, guardOnly: boolean) {
  * - 평소 외곽 이동: 최근 쿨타임 확인 후 진행 방향 8~12칸 앞 나무·바위 뒤편에 배치 (강가 안개면 배회 뒤틀린 자 유도 우선).
  */
 export function maybeEncounter(force: boolean) {
-  // 도망자 신분이 남는 본편에서는 길 위 조우가 난다. 6장은 대본 싸움(도적·숲의 왕)이 있어 막아 둔다
+  // 도망자 신분이 남는 본편에서는 길 위 조우가 난다. 6장은 대본 싸움(첫날 도적·숲의 왕)이 있어 막아 둔다
   if (CB || G.paused || G.dead || P.gone || pMonster() || (P.fugitive && P.story !== 'main')) return;
   if (outingOn()) return; // 외출 길에는 정해진 싸움만 있다 (outing.ts)
   if (!isOutskirtSpot(P.x, P.y)) return;
@@ -362,8 +336,6 @@ export function maybeEncounter(force: boolean) {
         ? '앞쪽 나무 밑동 뒤에서 붉은 여우가 고개를 내민다.'
         : '앞쪽 바위 너머에서 여섯다리 짐승 무리가 풀뿌리를 캔다.',
     );
-  } else if (group[0]!.kind === 'bandit') {
-    log('앞쪽 수풀과 바위 뒤편에서 낯선 그림자들이 몸을 숨기고 길목을 살핀다.');
   } else if (group[0]!.kind === 'bear') {
     log('앞쪽 나무 그늘에서 거친 숨소리와 흙 파헤치는 소리가 들려온다.');
   } else {
@@ -408,9 +380,7 @@ export function stepRoadGuardProximity(): boolean {
   const foodId = FOOD_FEED_IDS.find((id) => countItem(P.inv, id) > 0);
   const foodLabel = foodId ? ITEM_NAMES[foodId] ?? GOODS[foodId]?.name ?? foodId : '';
   const desc =
-    lead.kind === 'bandit'
-      ? `앞쪽 바위 뒤(${d}칸 거리)에서 도적들이 길목을 노리고 있다.${G.crisis?.kind === 'bandit' ? ' 마을의 도적 소동과 이어진 무리인 듯하다.' : ''}`
-      : lead.kind === 'bear'
+    lead.kind === 'bear'
         ? `나무 그늘(${d}칸 거리)에서 커다란 곰이 흙을 긁으며 이쪽 냄새를 맡고 있다.${G.crisis?.kind === 'bear' ? ' 최근 마을 가축과 길을 위협하던 곰이다.' : ''}`
         : lead.kind === 'tw'
           ? `${nearMidasMist() ? '강가 안개 속' : '길가 바위 뒤'}(${d}칸 거리)에서 ${lead.mat ?? ''} 갑옷으로 뒤틀린 자${lead.life?.humanName ? `(옛 이름: ${lead.life.humanName})` : ''}가 낮게 웅얼거린다.`

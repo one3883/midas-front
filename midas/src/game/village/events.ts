@@ -266,7 +266,7 @@ export function maybeIntroVisitor(d: number, t: number) {
   say(visitor, `${topic}\n${guide}`);
 }
 
-/** 아침 08:00 마을 실물 공급 위기(곰·도적·가뭄) 시작/해제 및 품귀 시세 갱신 */
+/** 아침 08:00 마을 실물 공급 위기(곰·가뭄) 시작/해제 및 품귀 시세 갱신 */
 function stepSupplyCrisis(d: number) {
   if (G.crisis && d > G.crisis.untilDay) {
     const kind = G.crisis.kind;
@@ -278,12 +278,7 @@ function stepSupplyCrisis(d: number) {
   }
   // 물러섬이면 막고, 오래 잠잠하면 한 번 더 굴린다 (village/storyteller.ts)
   if (!G.crisis && d >= 3 && d - G.lastCrisisDay >= 4 && paced('crisis', chance(0.35), d)) {
-    const hasBandit = G.foes.some((f) => f.kind === 'bandit' || f.kind === 'wandbandit');
-    if (hasBandit) {
-      G.crisis = { kind: 'bandit', untilDay: d + 2, reason: '서쪽 길목 도적 떼 때문에 교역 물자가 막혔다', goods: ['tool', 'cloth', 'flour'] };
-      log('서쪽 길목을 막은 도적들 탓에 도구와 옷감, 밀가루 값이 크게 치솟는다.');
-      rumor('도적들 때문에 상단 물건이 귀해졌대. 지금 팔면 비싸게 쳐준대.');
-    } else if (G.weather === '맑음' && chance(0.45)) {
+    if (G.weather === '맑음' && chance(0.45)) {
       G.crisis = { kind: 'drought', untilDay: d + 2, reason: '마른 바람이 이어져 곡식과 빵이 귀해졌다', goods: ['wheat', 'flour', 'bread'] };
       log('연이은 마른 바람으로 밀과 빵 시세가 크게 올랐다.');
       rumor('빵이랑 밀가루가 귀해서 여관이나 잡화점이 값을 더 준대.');

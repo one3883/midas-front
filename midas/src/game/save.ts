@@ -506,6 +506,8 @@ export function loadGame() {
   }
   G.pendingGraves = st.pendingGraves as PendingGrave[];
   G.foes = (st.foes as any[]).map((f) => ({ ...f, originHome: hOf(f.originHome) }) as Foe);
+  // 길목 도적은 없앴다 (2026-12-27). 첫날 대본의 도적(ambusher)은 ambush.ts가 치운다
+  G.foes = G.foes.filter((f) => f.ambusher || (f.kind !== 'bandit' && f.kind !== 'wandbandit'));
   if (!G.foes.some((f) => ['bear', 'snake', 'moose', 'fox', 'badger', 'squirrel'].includes(f.kind))) {
     spawnWildlife(true);
   }

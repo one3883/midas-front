@@ -33,7 +33,7 @@ import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, openCreatorDungeon } from '../src/game/player/creatorMode';
+import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, enterTestMode, openCreatorDungeon, testOn } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
@@ -117,6 +117,7 @@ import { storeOpen, closeStore, executeEntryTrade, openStore, openWholesaleStore
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
 import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
+import { playerLockedDoor } from '../src/game/village/shopClosure';
 import { checkIntrusion, knightGlow, onPlayerMurder, turnedAwayFrom } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
 import { lostParts } from '../src/game/units/body';
@@ -4789,7 +4790,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   };
 
   // (1) 위기 연동 8~12칸 앞 스폰 + 거리 6~7칸 선제 선택 + 강가 안개 사연 뒤틀린 자 + 옛 이름 부르기(pacify)
-  G.crisis = { kind: 'bandit', reason: '서쪽 도적', goods: ['wheat'], day: 1, ttl: 3 };
+  G.crisis = { kind: 'bear', reason: '숲의 곰', goods: ['meat'], untilDay: dayOf() + 3 };
   G.lastRoadEncounterMins = -9999;
   P.lastEnc = -999;
   const wp = wasteT[Math.floor(wasteT.length / 2)]!;
@@ -4813,12 +4814,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   }
   P.fugitive = false;
   P.story = 'free';
-  const banditGuard = G.foes.find((f) => f.roadGuard && f.kind === 'bandit');
-  assert.ok(banditGuard, '도적 위기 시 외곽 진행 방향 앞쪽 나무·바위 뒤편에 도적이 스폰되어야 함');
-  assert.equal(G.lastRoadEncounterKind, 'crisisBandit', '도적 위기 조우 시 직전 유형이 crisisBandit으로 기록되어야 함');
+  const bearGuard = G.foes.find((f) => f.roadGuard && f.kind === 'bear');
+  assert.ok(bearGuard, '곰 위기 시 외곽 진행 방향 앞쪽 나무·바위 뒤편에 곰이 스폰되어야 함');
+  assert.equal(G.lastRoadEncounterKind, 'crisisBear', '곰 위기 조우 시 직전 유형이 crisisBear으로 기록되어야 함');
   assert.equal(canTriggerRoadEncounter(), false, '조우 직후에는 24시간(1440분) 공통 쿨타임이 잠겨야 함');
   assert.equal(ROAD_ENCOUNTER_COOLDOWN, 1440);
-  // 23시간 뒤(1380분)에도 잠겨 있어야 하며, 24시간 이후 crisisBandit 연속 중복이 금지되어야 함
+  // 23시간 뒤(1380분)에도 잠겨 있어야 하며, 24시간 이후 crisisBear 연속 중복이 금지되어야 함
   G.foes = G.foes.filter((f) => !f.roadGuard);
   G.mins += 1380;
   for (let i = 0; i < 40; i++) maybeEncounter(false);
@@ -4828,7 +4829,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     G.lastRoadEncounterMins = -9999;
     maybeEncounter(false);
   }
-  assert.notEqual(G.lastRoadEncounterKind, 'crisisBandit', '직전과 같은 조우 유형(crisisBandit)은 두 번 연속 걸리지 않아야 함');
+  assert.notEqual(G.lastRoadEncounterKind, 'crisisBear', '직전과 같은 조우 유형(crisisBear)은 두 번 연속 걸리지 않아야 함');
   G.foes = G.foes.filter((f) => !f.roadGuard);
   G.lastRoadEncounterKind = '';
   G.lastRoadEncounterMins = -9999;
@@ -4837,26 +4838,40 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     G.lastRoadEncounterKind = '';
     maybeEncounter(false);
   }
-  const banditGuard2 = G.foes.find((f) => f.roadGuard && f.kind === 'bandit')!;
-  const spawnDist = Math.max(Math.abs(banditGuard2.x - P.x), Math.abs(banditGuard2.y - P.y));
+  const bearGuard2 = G.foes.find((f) => f.roadGuard && f.kind === 'bear')!;
+  const spawnDist = Math.max(Math.abs(bearGuard2.x - P.x), Math.abs(bearGuard2.y - P.y));
   assert.ok(spawnDist >= 6 && spawnDist <= 15, `스폰 거리가 8~12칸대여야 함 (실제 ${spawnDist})`);
 
   // 거리 6칸으로 접근 시 전투 전 선택창 발동
-  banditGuard2.x = P.x - 6;
-  banditGuard2.y = P.y;
-  for (const o of G.foes) if (o.roadGuard && o !== banditGuard2) { o.x = banditGuard2.x; o.y = banditGuard2.y; }
+  bearGuard2.x = P.x - 6;
+  bearGuard2.y = P.y;
+  for (const o of G.foes) if (o.roadGuard && o !== bearGuard2) { o.x = bearGuard2.x; o.y = bearGuard2.y; }
   assert.equal(stepRoadGuardProximity(), true, '거리 6~7칸 이내 접근 시 선제 선택창이 열려야 함');
   assert.equal(dialogOpen(), true);
   assert.equal(CB, null, '선제 선택창 단계에서는 곧바로 전투에 돌입하지 않아야 함');
-  // 도적 무리는 지도 전투 대신 대열 전투로 넘어간다 (combat/duel.ts)
+  // 곰은 지도 전투 대신 대열 전투로 넘어간다 (combat/duel.ts)
   const roadGroup = G.foes.filter((f) => f.roadGuard);
   dialogKey('3'); // ③ 다가가 맞선다 -> 전투 진입
-  assert.ok(!CB && duelOpen(), '맞서기 선택 시 도적 무리와 대열 전투에 돌입해야 함');
-  assert.equal(lastRow().foes.length, roadGroup.length, '함께 선 도적이 모두 맞은편 무리로 선다');
+  assert.ok(!CB && duelOpen(), '맞서기 선택 시 곰과 대열 전투에 돌입해야 함');
+  assert.equal(lastRow().foes.length, roadGroup.length, '함께 선 적이 모두 맞은편 무리로 선다');
   endRow('fled');
   assert.ok(!duelOpen(), '달아나면 세계로 돌아온다');
-  assert.ok(roadGroup.every((f) => !f.provoked), '달아나면 도적 무리 모두 더 쫓아오지 않는다');
+  assert.ok(roadGroup.every((f) => !f.provoked), '달아나면 모두 더 쫓아오지 않는다');
   closeRoadDialogs();
+
+  // 도적은 5장 첫날 대본에만 나온다: 위기가 있든 없든 길 위에서는 만나지 않는다 (2026-12-27 사용자 결정)
+  for (const crisis of [null, { kind: 'bandit' as const, reason: '', goods: [], untilDay: dayOf() + 3 }]) {
+    G.crisis = crisis;
+    const met = new Set<string>();
+    for (let i = 0; i < 3000 && met.size < 60; i++) {
+      G.lastRoadEncounterMins = -9999;
+      maybeEncounter(false);
+      for (const f of G.foes) if (f.roadGuard) { assert.ok(f.kind !== 'bandit' && f.kind !== 'wandbandit', '길 위에 도적이 없다'); met.add(`${i}`); }
+      G.foes = G.foes.filter((f) => !f.roadGuard);
+    }
+    assert.ok(met.size >= 20, '길 위 조우 자체는 그대로 난다');
+  }
+  G.lastRoadEncounterKind = '';
 
   // 미다스 강가 안개 근처에서 Foe.life 가진 뒤틀린 자 생성 및 전투 중 옛 이름 부르기(pacify) 확인
   G.crisis = null;
@@ -8965,6 +8980,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   w1.injuredUntil = 0;
   w2.injuredUntil = 0;
   w1.confront = { targetId: w2.id, why: 'revenge', hops: 0, until: G.mins + 60 };
+  // 주먹다짐(두 시간)이나 사과가 아니라 말다툼으로 끝나는 두 사람으로 정해 둔다 (socialDrama.ts resolveRevenge는 성향으로 가른다)
+  const keepTr = [w1.tr, w2.tr];
+  w1.tr = { ...w1.tr, 자기보호: 50 };
+  w2.tr = { ...w2.tr, 자기보호: 50 };
   stepNpc(w1, 11);
   assert.equal(w1.chat?.withId, w2.id, '앙갚음 사건 대화도 멈춰 서서 시작');
   assert.equal(w1.chat!.until, G.mins + 30, '사건 대화 멈춤 시간이 말풍선 길이(30분)와 같아야 함');
@@ -8974,6 +8993,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(w2.speech, undefined);
   w1.life!.ties = w1.life!.ties.filter((t) => t !== tie1);
   w2.life!.ties = w2.life!.ties.filter((t) => t !== tie2);
+  [w1.tr, w2.tr] = keepTr;
 
   G.npcs = keepNpcs;
   P.gone = false;
@@ -11965,7 +11985,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     const at = [mate.x, mate.y];
     for (let k = 0; k < 6; k++) {
       stepNpc(mate, 10);
-      hidingTurn(10 * 60);
+      hidingTurn();
     }
     assert.deepEqual([mate.x, mate.y], at, '곁에 선 동료는 비켜서거나 들썩이지 않는다');
     const far = [P.x, P.y + FOLLOW_SLACK + 2];
@@ -14366,31 +14386,22 @@ function crisis(n: { thoughts?: Thought[] }) {
   saveGame();
 }
 
-// 5장 밤의 감시꾼(철의 기사 쪽 헌터): 말창을 닫으면 대열 전투가 열리고, 져도 의원에 가지 않으며 상처만 남는다
+// 5장 밤의 감시꾼(팔을 노리는 헌터)은 없앴다: 숨어 지내는 밤마다 아무도 오지 않고, 옛 저장에 서 있던 사람은 사라진다 (2026-12-27 사용자 결정)
 {
-  const keep = { story: P.story, body: P.body, arm: P.arm, money: G.money };
+  const keep = { story: P.story, mins: G.mins };
   P.story = 'ch6';
-  for (const outcome of ['lose', 'win'] as const) {
-    P.body = makeBody();
-    P.arm = undefined;
-    const w = mkNpc('헌터', houses.find((h) => h !== P.home && h !== parentsH)!, 30, { outsider: true, watch: true, mat: '쇠' });
-    w.x = P.x + 1;
-    w.y = P.y;
-    while (dialogOpen()) dialogKey('Enter'); // 앞 시험에서 남은 말창
+  while (dialogOpen()) dialogKey('Enter'); // 앞 시험에서 남은 말창
+  G.paused = false;
+  const w = mkNpc('헌터', houses.find((h) => h !== P.home && h !== parentsH)!, 30, { outsider: true, watch: true, mat: '쇠' });
+  [w.x, w.y] = [P.x + 1, P.y];
+  for (let k = 0; k < 40; k++) {
+    hidingTurn();
+    while (dialogOpen()) dialogKey('Enter'); // 부모의 한마디
     G.paused = false;
-    assert.ok(hidingTalk(w));
-    assert.ok(dialogOpen() && !duelOpen(), '말부터 건다');
-    for (let i = 0; i < 6 && dialogOpen(); i++) dialogKey('Enter');
-    assert.ok(!CB && duelOpen() && lastRow().foes[0].ref === w, '감시꾼과는 대열 전투');
-    const mins = G.mins;
-    if (outcome === 'win') lastRow().hero.hp = Math.ceil(lastRow().hero.max / 2);
-    endRow(outcome);
-    assert.ok(!duelOpen() && !G.npcs.includes(w), '끝나면 감시꾼은 사라진다');
-    assert.equal(G.mins, mins, '의원에서 깨어나지 않는다');
-    assert.ok(P.body.몸통.hp < P.body.몸통.max && P.body.몸통.hp >= 1 && P.body.머리.hp >= 1, '상처는 남고 죽지 않는다');
   }
-  Object.assign(P, { story: keep.story, body: keep.body, arm: keep.arm });
-  G.money = keep.money;
+  assert.ok(!G.npcs.includes(w) && !G.npcs.some((n) => n.watch) && !duelOpen(), '감시꾼이 오지 않는다');
+  P.story = keep.story;
+  G.mins = keep.mins;
 }
 
 console.log('TEST SUITE PASSED:', {
@@ -14796,6 +14807,20 @@ console.log('TEST SUITE PASSED:', {
   assert.deepEqual(visitAt(17, 9, null), { away: host.home, bond: 4, stayed: false }, '남이면 쫓겨나고 인연이 준다');
   assert.deepEqual(visitAt(22, 50, null), { away: host.home, bond: 45, stayed: false }, '밤에는 아는 집도 안 된다');
   assert.equal(visitAt(12, 50, 'sleep').away, host.home, '모두 자는 집에는 들어가지 않는다');
+  // 오프닝 뒤 [테스트]로 시작한 판: 도적이 기다리지 않고, 남의 집과 닫힌 가게에 아무 때나 들어간다 (player/creatorMode.ts)
+  const ambush0 = P.ch6Ambush;
+  const shopB = B.find((b) => b.name === '빵집')!;
+  const [dx, dy] = shopB.door;
+  G.mins = Math.floor(mins0 / 1440) * 1440 + 2 * 60;
+  [P.x, P.y] = [dx, dy + 1];
+  assert.ok(playerLockedDoor(dx, dy), '보통 판에서는 새벽 2시 빵집 문이 잠겨 있다');
+  P.ch6Ambush = 'due';
+  enterTestMode();
+  assert.ok(testOn() && !creatorOn() && P.ch6Ambush !== 'due', '도적이 기다리지 않는다. 제작자 모드는 켜지지 않는다');
+  assert.equal(playerLockedDoor(dx, dy), undefined, '닫힌 가게 문이 열린다');
+  assert.deepEqual(visitAt(22, 0, null), { away: null, bond: 0, stayed: true }, '밤에 모르는 집에 있어도 쫓겨나지 않고 인연도 줄지 않는다');
+  delete P.tester;
+  P.ch6Ambush = ambush0;
   G.npcs = others; G.mins = mins0; [P.x, P.y] = home0;
 }
 
@@ -15602,7 +15627,7 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 37);
+    assert.equal(rooms.length, 38);
     assert.equal(rooms.filter((r) => r.climb).length, 6, '2층 계단이 있는 가게 여섯');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);
     assert.equal(rooms.filter((r) => r.up).length, 6, '2층 살림방 여섯');
@@ -15610,7 +15635,7 @@ console.log('TEST SUITE PASSED:', {
     for (const { name, x: rx, y: ry, w, h, exit, up, climb, dive, pack, plan, floor, span, beds } of rooms) {
       const open = (x: number, y: number) => floor.has(y * 64 + x);
       /** 바닥 바로 위 세 줄이 벽이다 */
-      const onWall = (x: number, y: number) => !open(x, y) && (open(x, y + 1) || open(x, y + 2) || open(x, y + 3));
+      const onWall = (x: number, y: number) => !open(x, y) && (open(x, y + 1) || open(x, y + 2) || open(x, y + 3) || (y + 5 <= (plan.tall ?? -1) && open(x, y + 5)) || (y + 4 <= (plan.tall ?? -1) && open(x, y + 4)));
       const floorEnd = up ? exit[1] + 1 : exit[1]; // 2층은 나가는 계단 구멍이 맨 아래 바닥줄에 있다
       const cell = (x: number, y: number) => cells[at(rx + x, ry + y)], solid = (x: number, y: number) => cell(x, y) === wall || cell(x, y) === stall || cell(x, y) === heap;
       const good = (x: number, y: number) => goods[at(rx + x, ry + y)];
@@ -15627,9 +15652,9 @@ console.log('TEST SUITE PASSED:', {
         // 식탁은 두 줄에 체커 모양으로 막혀 있어 한 칸 걸러 하나만 막힌다
         for (let k = 0; k < fw; k++) {
           for (let d = 0; d < (f.deep ?? 1); d++) covered.add(`${f.x + k},${f.y - d}`);
-          assert.ok(open(f.x + k, f.y) || onWall(f.x + k, f.y), `${name} ${f.n}이 바닥이나 벽 앞에 있다`);
+          assert.ok(open(Math.floor(f.x + k), f.y) || onWall(Math.floor(f.x + k), f.y), `${name} ${f.n}이 바닥이나 벽 앞에 있다`);
           if (f.free) assert.ok(name === '중앙 여관' && !solid(f.x + k, f.y), `${name} ${f.n}은 걷는 칸에 세운 여관 가구다`);
-          else if (!f.deep) assert.ok(solid(f.x + k, f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
+          else if (!f.deep) assert.ok(solid(Math.floor(f.x + k), f.y) && solid(Math.ceil(f.x + k), f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
         }
         // 뒷줄에 자루나 궤짝이 있으면 낮은 것만 놓는다
         const tall = size(f.n)[3] > 2;
@@ -15651,6 +15676,10 @@ console.log('TEST SUITE PASSED:', {
       for (const [x, y] of beds) assert.ok(head.flat && y === head.y + 1 && x >= head.x && x < head.x + size(head.n)[2] && !solid(x, y), `${name} 자는 칸 ${x},${y}이 침대 위다`);
       if (up) for (const [bx, by] of B.find((b) => `${b.name} 2층` === name)!.beds!) assert.ok(by === ry + 2 && bx - rx >= head.x && bx - rx < head.x + size(head.n)[2], `${name} 자는 칸 ${bx - rx}이 침대 위다`);
       for (const [n, x, y] of plan.wall ?? []) for (let k = 0; k < size(n === 'door' ? `door|${pack}` : n)[2]; k++) assert.ok(onWall(x + k, Math.floor(y)) && onWall(x + k, Math.ceil(y) + 1 - size(n === 'door' ? `door|${pack}` : n)[3]), `${name} ${n}이 벽 안에 걸린다`);
+      for (const [x, y] of plan.gothic ?? []) for (let k = 0; k < 2; k++) for (let d = 0; d < 5; d++) assert.ok(onWall(x + k, y - d), `${name} 고딕 창 ${x}이 벽 안에 있다`);
+      for (const [n, x, y, ww, hh] of plan.rugs ?? []) for (let b = 0; b < hh; b++) for (let a = 0; a < ww; a++) assert.ok(open(x + a, y + b), `${name} ${n} 깔개 ${x + a},${y + b}이 바닥 위에 있다`);
+      // 벽은 두 칸 너비부터 그려진다. 양옆이 바닥인 한 칸짜리 막힌 자리는 맨바닥처럼 보이므로 바닥에 넣고 물건을 세운다
+      if (plan.tall !== undefined) for (let y = 0; y < h; y++) for (let x = 1; x < w - 1; x++) assert.ok(open(x, y) || !open(x - 1, y) || !open(x + 1, y), `${name} 한 칸짜리 막힌 자리 ${x},${y}에 물건이 선다`);
       const hearth = plan.hearth;
       for (const [x, ww] of [...plan.windows.map((x) => [x, 2]), ...(plan.slits ?? []).map((x) => [x, 1])]) assert.ok(x >= 1 && x + ww <= span - 1 && (hearth === undefined || x + ww <= hearth || x >= hearth + 3), `${name} 창 ${x}이 벽 안에 있고 벽난로와 겹치지 않는다`);
       assert.ok(h > exit[1], `${name} 방 크기가 맞다`);
