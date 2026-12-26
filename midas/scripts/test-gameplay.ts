@@ -15597,13 +15597,16 @@ console.log('TEST SUITE PASSED:', {
       if (t === wall || t === stall) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
     }
   }
-  // 살림집 방: 가구가 원래 막힌 칸에만 서고, 막힌 칸은 빠짐없이 덮이며, 침대는 자는 칸에 온다
+  // 살림집·가게 방과 2층 살림방: 가구가 원래 막힌 칸에만 서고, 막힌 칸은 빠짐없이 덮이며, 침대는 자는 칸에 온다
   {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
-    assert.equal(rooms.length, 16);
+    assert.equal(rooms.filter((r) => !r.up && !r.climb).length, 16);
+    assert.equal(rooms.filter((r) => r.climb).length, 4, '계단이 있는 가게 넷');
+    assert.equal(rooms.filter((r) => r.up).length, 6, '2층 살림방 여섯');
     assert.deepEqual(rooms.map((r) => r.name).sort(), Object.keys(MANA_ROOMS).sort(), '방마다 지도의 워프 방과 집 재료가 있다');
-    for (const { name, x: rx, y: ry, w, h, exit, pack, plan } of rooms) {
+    for (const { name, x: rx, y: ry, w, h, exit, up, climb, pack, plan } of rooms) {
+      const floorEnd = up ? exit[1] + 1 : exit[1]; // 2층은 나가는 계단 구멍이 맨 아래 바닥줄에 있다
       const cell = (x: number, y: number) => cells[at(rx + x, ry + y)], solid = (x: number, y: number) => cell(x, y) === wall || cell(x, y) === stall;
       const good = (x: number, y: number) => goods[at(rx + x, ry + y)];
       const size = (n: string) => { const c = ATLAS[`in|${n}`]; assert.ok(c, `${name} ${n} 조각이 있다`); return c; };
@@ -15613,7 +15616,8 @@ console.log('TEST SUITE PASSED:', {
       for (const f of plan.items) {
         const [, , fw] = size(f.n);
         if (f.z !== undefined && !f.flat) { assert.ok(plan.items.some((t) => t.z === undefined && !t.flat && t.y === f.z && f.x >= t.x - 0.01 && f.x < t.x + size(t.n)[2]), `${name} ${f.n}이 탁자 위에 있다`); continue; }
-        assert.ok(f.x >= 1 && f.x + fw <= w - 1 + (f.flat ? 1 : 0) && f.y < exit[1], `${name} ${f.n}이 방 안에 있다`);
+        assert.ok(f.x >= 1 && f.x + fw <= w - 1 + (f.flat ? 1 : 0) && f.y < floorEnd, `${name} ${f.n}이 방 안에 있다`);
+        if (up && !f.flat) assert.ok(f.y < exit[1] || f.x + fw <= exit[0] - 1 || f.x >= exit[0] + 2, `${name} ${f.n}이 계단을 가리지 않는다`);
         if (f.flat) { for (let k = 0; k < fw; k++) for (let d = 0; d < size(f.n)[3]; d++) covered.add(`${f.x + k},${f.y - d}`); continue; }
         // 식탁은 두 줄에 체커 모양으로 막혀 있어 한 칸 걸러 하나만 막힌다
         for (let k = 0; k < fw; k++) {
@@ -15624,9 +15628,17 @@ console.log('TEST SUITE PASSED:', {
         const tall = size(f.n)[3] > 2;
         for (let k = 0; k < fw; k++) assert.ok(!tall || ![chest, sack].includes(good(f.x + k, f.y - 1)), `${name} ${f.n}이 뒤의 자루·궤짝을 가리지 않는다`);
       }
-      for (let y = 2; y < exit[1]; y++) for (let x = 1; x < w - 1; x++) if (solid(x, y)) assert.ok(covered.has(`${x},${y}`) || [chest, sack].includes(good(x, y)), `${name} 막힌 칸 ${x},${y}에 새 그림이 있다`);
+      if (climb) for (let d = 0; d < 2; d++) covered.add(`${climb[0]},${climb[1] - d}`);
+      if (up) {
+        for (const x of [exit[0] - 1, exit[0] + 1]) { assert.ok(solid(x, exit[1]), `${name} 계단 옆 난간 ${x}은 막힌 칸이다`); covered.add(`${x},${exit[1]}`); }
+        assert.ok(h >= exit[1] + 3, `${name} 계단 그림이 방 네모 안에 든다`);
+      }
+      if (good(w - 2, 2) === chest) covered.add(`${w - 3},2`); // 벽에 붙은 두 칸짜리 궤짝은 안쪽 칸까지 덮는다 (render.ts)
+      for (let y = 2; y < floorEnd; y++) for (let x = 1; x < w - 1; x++) if (solid(x, y)) assert.ok(covered.has(`${x},${y}`) || [chest, sack].includes(good(x, y)), `${name} 막힌 칸 ${x},${y}에 새 그림이 있다`);
       const head = plan.items.find((f) => f.n.startsWith('head'))!;
-      assert.ok(head && head.flat && head.x === 1 && size(head.n)[2] >= 2 && !solid(1, 2) && !solid(2, 2), `${name} 침대가 자는 두 칸에 온다`);
+      if (climb) assert.ok(!head && climb[0] === 1, `${name}는 가게라 침대가 없고 계단이 왼쪽 벽에 있다`);
+      else assert.ok(head && head.flat && head.x === 1 && size(head.n)[2] >= 2 && !solid(1, 2) && !solid(2, 2), `${name} 침대가 자는 두 칸에 온다`);
+      if (up) for (const [bx, by] of B.find((b) => `${b.name} 2층` === name)!.beds!) assert.ok(by === ry + 2 && bx - rx >= head.x && bx - rx < head.x + size(head.n)[2], `${name} 자는 칸 ${bx - rx}이 침대 위다`);
       for (const [n, x, y] of plan.wall ?? []) assert.ok(x >= 1 && x + size(n)[2] <= w - 1 && y + 1 - size(n)[3] >= -1 && y < 2, `${name} ${n}이 벽 안에 걸린다`);
       const hearth = plan.hearth;
       for (const [x, ww] of [...plan.windows.map((x) => [x, 2]), ...(plan.slits ?? []).map((x) => [x, 1])]) assert.ok(x >= 1 && x + ww <= w - 1 && (hearth === undefined || x + ww <= hearth || x >= hearth + 3), `${name} 창 ${x}이 벽 안에 있고 벽난로와 겹치지 않는다`);
