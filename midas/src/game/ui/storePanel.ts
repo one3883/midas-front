@@ -1,5 +1,5 @@
 // 통합 상점·거래 장부 창: 모든 팔고 사는 품목을 아이템 아이콘 슬롯으로 보여 주고,
-// 아이템을 누르면 아래에 상세 설명·가격·재고가 나오며 [사기]/[팔기]/[납품] 버튼으로 거래한다.
+// 창은 상인 초상화 오른쪽에 뜨고, 아이템을 누르면 아래 대화창(choice.ts drawShopTalk)에 상세 설명·가격·재고가 나오며 [사기]/[팔기]/[납품] 버튼으로 거래한다.
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
@@ -27,12 +27,13 @@ import { addBond } from '../units/relations';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { corners, nine, sprite } from './assets';
 import { describeItem } from './bagPanel';
+import { drawShopTalk, shopArea } from './choice';
 import { addHit } from './hits';
 import { drawItemIcon, hasItemIcon } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
 import { BTN_H, button } from './widgets';
-import { clip, clipRect, text, textWidth, wrap } from './text';
+import { clip, text, textWidth } from './text';
 import { receive } from '../player/pickup';
 
 const PARCH_TITLE = '#5c1e0c';
@@ -67,7 +68,8 @@ export interface ShopTabConfig {
 
 export interface CatalogStoreConfig {
   title: string;
-  keeper: string;
+  /** 물건을 고르는 동안 초상화와 대화창으로 남는 상인 */
+  keeper: Npc;
   greeting: string;
   vaultLabel?: () => string;
   tabs: ShopTabConfig[];
@@ -109,7 +111,7 @@ export function openCatalogStore(cfg: CatalogStoreConfig) {
   store.tab = firstTab;
   store.page = 0;
   store.pickedKey = entries[0]?.key ?? '';
-  store.msg = `${cfg.keeper}: “${cfg.greeting}”`;
+  store.msg = `“${cfg.greeting}”`;
   G.paused = true;
   playSfx('panel_open');
 }
@@ -279,7 +281,7 @@ function makeGeneralSellEntries(): ShopEntry[] {
 export function openStore(n: Npc, greeting: string) {
   openCatalogStore({
     title: '잡화점 장부',
-    keeper: n.name,
+    keeper: n,
     greeting,
     vaultLabel: () => `금고 ${generalStore.money}닢`,
     tabs: [
@@ -315,7 +317,7 @@ export function openStore(n: Npc, greeting: string) {
 export function openWholesaleStore(n: Npc, greeting: string, discount = 0.7) {
   openCatalogStore({
     title: '행상인 도매 장부',
-    keeper: n.name,
+    keeper: n,
     greeting,
     vaultLabel: () => '30% 할인',
     tabs: [{ id: 'buy', label: '사기', build: () => makeGeneralBuyEntries(discount, true, n) }],
@@ -351,22 +353,20 @@ export function executeEntryTrade(entry: ShopEntry, qty: number) {
 export function drawStore() {
   if (!store.open || !store.cfg) return;
   const cfg = store.cfg;
-  const x = 6;
-  const y = 4;
-  const W = BASE_W - 12;
-  const H = BASE_H - 8;
+  const { x, y, w: W, h: H } = shopArea();
   addHit('st-bg', 0, 0, BASE_W, BASE_H, () => {});
   nine('classicPanel', x, y, W, H);
 
+  const purse = textWidth(`${G.money}닢`, 9) + 14;
   const vault = cfg.vaultLabel ? ` (${cfg.vaultLabel()})` : '';
-  text(clip(`${cfg.title} · ${cfg.keeper}${vault}`, 11, W - 82), x + 10, y + 7, 11, PARCH_TITLE);
-  money(x + W - 10, y + 8, G.money);
+  text(clip(`${cfg.title}${vault}`, 9, W - 30 - purse), x + 13, y + 5, 9, PARCH_TITLE);
+  money(x + W - 14, y + 5, G.money);
 
   // 탭 줄
-  const ty = y + 22;
-  let tx = x + 8;
+  const ty = y + 17;
+  let tx = x + 6;
   for (const t of cfg.tabs) {
-    const tw = Math.max(38, textWidth(t.label, 9) + 14);
+    const tw = Math.max(32, textWidth(t.label, 9) + 10);
     button(
       `st-tab-${t.id}`,
       tx,
@@ -376,23 +376,24 @@ export function drawStore() {
         playSfx('click');
         store.tab = t.id;
         store.page = 0;
+        store.msg = '';
         const first = t.build()[0];
         store.pickedKey = first?.key ?? '';
       },
       { on: store.tab === t.id },
       tw,
     );
-    tx += tw + 4;
+    tx += tw + 2;
   }
 
   const activeTab = cfg.tabs.find((t) => t.id === store.tab) ?? cfg.tabs[0]!;
   const entries = activeTab.build();
   const bulk = activeTab.bulkAll?.();
   if (bulk) {
-    const bw = textWidth(bulk.label, 7) + 12;
+    const bw = textWidth(bulk.label, 7) + 8;
     button(
       'st-bulk-all',
-      x + W - 8 - bw,
+      x + W - 6 - bw,
       ty,
       bulk.label,
       () => {
@@ -407,18 +408,19 @@ export function drawStore() {
   }
 
   ctx.fillStyle = '#9c7146';
-  ctx.fillRect(x + 8, ty + BTN_H + 1, W - 16, 1);
+  ctx.fillRect(x + 6, ty + BTN_H + 1, W - 12, 1);
 
-  // 아이콘 격자 (2줄 × 12칸 = 페이지당 24개)
+  // 아이콘 격자: 창에 들어가는 만큼 (가장 작은 화면에서 2줄 × 9칸)
   const S = 20;
   const GAP = 3;
-  const cols = 12;
-  const visRows = 2;
+  const gy = ty + BTN_H + 4;
+  const footY = y + H - 20;
+  const cols = Math.max(1, Math.floor((W - 12 + GAP) / (S + GAP)));
+  const visRows = Math.max(1, Math.floor((footY - 8 - gy + GAP) / (S + GAP)));
   const perPage = cols * visRows;
   const pages = Math.max(1, Math.ceil(entries.length / perPage));
   store.page = Math.min(store.page, pages - 1);
   const gx = x + Math.floor((W - (cols * S + (cols - 1) * GAP)) / 2);
-  const gy = ty + BTN_H + 5;
 
   const pageEntries = entries.slice(store.page * perPage, store.page * perPage + perPage);
   if (!entries.length) {
@@ -462,38 +464,13 @@ export function drawStore() {
     }
   });
 
-  // 하단 선택 아이템 상세 설명 + 거래 버튼
-  const dy = gy + visRows * (S + GAP) + 4;
-  ctx.fillStyle = '#c49d72';
-  ctx.fillRect(x + 8, dy - 2, W - 16, 1);
-
-  const footY = y + H - 22;
-  const notice = store.msg || (picked && picked.maxQty <= 0 ? picked.disabledReason ?? '' : '');
-
-  if (picked) {
-    clipRect(x + 8, dy - 1, W - 16, Math.max(0, footY - dy - (notice ? 10 : 2)), () => {
-      if (hasItemIcon(picked.icon)) drawItemIcon(picked.icon, x + 10, dy + 2);
-      const priceTxt = picked.price !== null ? `${picked.price}닢` : '거래 불가';
-      const headerTxt = `${picked.name} · ${priceTxt}${picked.meta ? ` · ${picked.meta}` : ''}`;
-      text(clip(headerTxt, 9, W - 32), x + 22, dy + 1, 9, PARCH_TITLE);
-      wrap(picked.desc, 7, W - 24).slice(0, 3).forEach((line, idx) => {
-        text(line, x + 12, dy + 14 + idx * 9, 7, PARCH_INK);
-      });
-    });
-  } else {
-    clipRect(x + 8, dy - 1, W - 16, Math.max(0, footY - dy - 2), () => {
-      text('아이템 아이콘을 누르면 자세한 설명이 나온다.', x + 12, dy + 4, 7, PARCH_DIM);
-    });
-  }
-
-  if (notice) {
-    clipRect(x + 8, footY - 11, W - 16, 10, () => {
-      text(clip(notice, 7, W - 24), x + 12, footY - 10, 7, notice.includes('모자란') || notice.includes('없다') ? PARCH_TITLE : PARCH_GOLD);
-    });
-  }
+  // 고른 물건의 값·설명과 상인의 말은 아래 대화창에 나온다
+  const header = picked ? `${picked.name} · ${picked.price !== null ? `${picked.price}닢` : '거래 불가'}${picked.meta ? ` · ${picked.meta}` : ''}` : '';
+  const why = picked && picked.maxQty <= 0 ? picked.disabledReason ?? '' : '';
+  drawShopTalk(cfg.keeper, store.msg, header, picked?.desc, header.includes(why) ? '' : why);
 
   // 거래 버튼 줄
-  let bx = x + 10;
+  let bx = x + 6;
   if (picked) {
     const actName = picked.actionLabel ?? (store.tab === 'sell' ? '팔기' : '사기');
     const oneLabel = picked.bulkStep ? `1${picked.unit ?? '개'} ${actName}` : actName;
@@ -539,14 +516,14 @@ export function drawStore() {
   }
 
   // 닫기 & 페이지 넘김
-  let fx = x + W - 10;
-  fx -= 40;
-  button('st-close', fx, footY, '닫기', closeStore, {}, 40);
+  let fx = x + W - 6 - 34;
+  button('st-close', fx, footY, '닫기', closeStore, {}, 34);
   if (pages > 1) {
-    fx -= 32;
-    button('st-next', fx, footY, '다음', () => (store.page = Math.min(pages - 1, store.page + 1)), { font: 7, disabled: store.page >= pages - 1 }, 30);
-    fx -= 32;
-    button('st-prev', fx, footY, '이전', () => (store.page = Math.max(0, store.page - 1)), { font: 7, disabled: store.page <= 0 }, 30);
-    text(`${store.page + 1}/${pages}`, fx - 24, footY + 4, 7, PARCH_DIM);
+    fx -= 18;
+    button('st-next', fx, footY, '▶', () => (store.page = Math.min(pages - 1, store.page + 1)), { disabled: store.page >= pages - 1 }, 16);
+    fx -= 18;
+    button('st-prev', fx, footY, '◀', () => (store.page = Math.max(0, store.page - 1)), { disabled: store.page <= 0 }, 16);
+    const at = `${store.page + 1}/${pages}`;
+    text(at, fx + 17 - Math.floor(textWidth(at, 7) / 2), footY - 9, 7, PARCH_DIM);
   }
 }

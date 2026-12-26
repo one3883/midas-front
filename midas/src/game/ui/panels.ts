@@ -405,7 +405,7 @@ export function drawPanels() {
   }
   if (storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || panel.kind !== 'social') hideSocialPortraits();
   if (storeOpen() || recordOpen() || limbShopOpen() || furnaceOpen() || panel.kind !== 'bag') closeRelicCard();
-  if (limbShopOpen()) return drawLimbShop(); // 의수 구매 화면은 화면을 꽉 채운다
+  if (limbShopOpen()) return drawLimbShop();
   if (furnaceOpen()) {
     dimBehindPanel();
     return drawFurnace();

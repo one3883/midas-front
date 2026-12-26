@@ -674,7 +674,7 @@ export function openMerchantStore(n: Npc, isCaravan: boolean) {
   }
   openCatalogStore({
     title: isCaravan ? '무역주 상단' : '장터 좌판',
-    keeper: n.name,
+    keeper: n,
     greeting: isCaravan ? '무역주 물건이야. 유물도 있지.' : '필요한 물건이 있으면 찬찬히 살펴봐.',
     vaultLabel: isCaravan ? undefined : () => `금고 ${n.home.money}닢`,
     tabs,
@@ -787,7 +787,7 @@ export function openFisherStore(n: Npc) {
 
   openCatalogStore({
     title: '낚시꾼의 집',
-    keeper: n.name,
+    keeper: n,
     greeting: '호수 냄새가 아주 좋구먼! 낚싯대나 미끼를 살펴보게.',
     tabs: [
       { id: 'buy', label: '사기', build: buildBuy },
@@ -892,7 +892,7 @@ export function openBakeryInnStore(n: Npc, initialTab: 'buy' | 'deliver' = 'buy'
 
   openCatalogStore({
     title: n.job === '제빵사' ? '빵집 매대' : '중앙 여관 매대',
-    keeper: n.name,
+    keeper: n,
     greeting: G.crisis?.kind === 'bear' ? '곰 때문에 고기 구하기가 하늘의 별 따기야.' : '갓 구운 빵이나 따뜻한 식사가 필요해?',
     vaultLabel: () => `금고 ${n.home.money}닢`,
     initialTab,
@@ -1036,7 +1036,7 @@ export function openArtisanStore(n: Npc) {
 
   openCatalogStore({
     title: isSmith ? '대장간 장부' : '직물점 장부',
-    keeper: n.name,
+    keeper: n,
     greeting: isSmith
       ? forestKingOf()
         ? '숲의 왕 갑옷은 이끼 낀 돌이야. 날을 세워 둬도 금방 무뎌져.'
@@ -1051,7 +1051,7 @@ export function openArtisanStore(n: Npc) {
 export function openHunterStore(n: Npc) {
   openCatalogStore({
     title: '사냥꾼 장비',
-    keeper: n.name,
+    keeper: n,
     greeting: '숲 가장자리 짐승을 상대하려면 손에 익은 활이나 횃불이 든든하지.',
     vaultLabel: () => `금고 ${n.home.money}닢`,
     tabs: [

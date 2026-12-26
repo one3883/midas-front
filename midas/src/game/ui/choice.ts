@@ -233,10 +233,63 @@ function placeArtOverlay(art: StoryArt | undefined, bottom: number, left = PX) {
   image.hidden = false;
 }
 
+/** 대화창 판과 그 위에 선 초상화. 초상화가 없는 사람이면 false */
+function drawFrame(speaker?: Speaker): boolean {
+  nine('panel', PX, D.PY, D.PW, D.PH);
+  const sp = speaker && (typeof speaker !== 'string' || speaker === '철의 기사') ? portraitOf(speaker) : typeof speaker === 'string' ? familyPortrait(speaker) : null;
+  const overlaid = placePortraitOverlay(!endingOpen() && sp instanceof HTMLImageElement ? sp : undefined);
+  if (!sp) return false;
+  const top = D.PY - PORTRAIT_FRAME;
+  nine('panel', PX, top, PORTRAIT_FRAME, PORTRAIT_FRAME);
+  if (!overlaid) ctx.drawImage(sp, PX + 4, top + 4, PORTRAIT_SIZE, PORTRAIT_SIZE);
+  return true;
+}
+/** 대화창 첫 줄의 이름. 이름을 아는 주민이면 옆에 인연 하트를 띄운다 (스타듀밸리 대화창처럼) */
+function drawName(who?: Speaker) {
+  const name = clip(nameOf(who), 11, D.TW);
+  if (!name) return;
+  text(name, TX, D.PY + 5, 11, GOLD);
+  if (!who || typeof who === 'string' || who.isPlayer || !(who as Npc).met) return;
+  const nx = TX + textWidth(name, 11) + 6;
+  if (nx + 40 <= TX + D.TW) drawHearts(nx, D.PY + 8, (who as Npc).bond || 0);
+}
+
+// ───────── 상점 ─────────
+/** 상점이 이번 화면에 상인의 대화창을 그렸다. 바로 뒤에 불리는 drawDialog가 초상화를 치우지 않게 한다 */
+let shopSpeaking = false;
+/** 물건을 고르는 창이 놓이는 자리: 상인 초상화 오른쪽, 대화창 위 */
+export const shopArea = () => ({ x: PX + PORTRAIT_FRAME + 4, y: 3, w: BASE_W - PX * 2 - PORTRAIT_FRAME - 4, h: D.PY - 5 });
+/**
+ * 물건을 고르는 동안에도 남는 상인의 초상화와 대화창 (ui/storePanel.ts, ui/limbShop.ts).
+ * said = 상인의 말이나 거래 결과, title·desc = 고른 물건, warn = 못 사는 까닭
+ */
+export function drawShopTalk(keeper: Npc, said: string, title = '', desc = '', warn = '') {
+  if (dialogOpen()) return; // 다른 말이 떠 있으면 그 대화창이 자리를 쓴다
+  shopSpeaking = true;
+  drawFrame(keeper);
+  clipRect(TX - 1, D.PY + 3, D.TW + 2, D.PH - 6, () => {
+    drawName(keeper);
+    let y = D.PY + 20;
+    for (const l of said ? wrap(said, 9, D.TW).slice(0, 2) : []) {
+      text(l, TX, y, 9, GOLD);
+      y += lineH(9);
+    }
+    if (title) text(clip(title, 9, D.TW), TX, y, 9, INK);
+    if (said) return; // 말이 떠 있는 동안에는 물건 이름과 값만 남긴다
+    y += lineH(9) + 1;
+    if (warn) {
+      text(clip(warn, 7, D.TW), TX, y, 7, '#ff9c84');
+      y += 8;
+    }
+    wrap(desc, 7, D.TW).slice(0, warn ? 2 : 3).forEach((l, i) => text(l, TX, y + i * 8, 7, DIM));
+  });
+}
+
 export function drawDialog() {
   const e = queue[0];
   if (!e) {
-    placePortraitOverlay();
+    if (!shopSpeaking) placePortraitOverlay(); // 상점이 떠 있으면 상인 초상화를 그대로 둔다
+    shopSpeaking = false;
     placeArtOverlay(undefined, 0);
     return;
   }
@@ -245,28 +298,12 @@ export function drawDialog() {
   // 뒤를 막는 판 (대화 중엔 지도를 못 누른다). 누르면 다음 쪽
   addHit('dlg-bg', 0, 0, BASE_W, BASE_H, () => queue[0] === e && advance(e, pages));
 
-  nine('panel', PX, D.PY, D.PW, D.PH);
-  // 초상화
-  const sp = e.speaker && (typeof e.speaker !== 'string' || e.speaker === '철의 기사') ? portraitOf(e.speaker) : typeof e.speaker === 'string' ? familyPortrait(e.speaker) : null;
-  const illustration = sp instanceof HTMLImageElement ? sp : undefined;
-  const overlaid = placePortraitOverlay(endingOpen() ? undefined : illustration);
+  const sp = drawFrame(e.speaker);
   const optX = sp ? SIDE_X : TX;
-  if (sp) {
-    const top = D.PY - PORTRAIT_FRAME;
-    nine('panel', PX, top, PORTRAIT_FRAME, PORTRAIT_FRAME);
-    if (!overlaid) ctx.drawImage(sp, PX + 4, top + 4, PORTRAIT_SIZE, PORTRAIT_SIZE);
-  }
   // 이름과 글 (대화창 내부 영역으로 잘라 삐져나오지 않게 한다)
-  const name = nameOf(e.speaker);
   const body = pages[Math.min(view.page, pages.length - 1)];
   clipRect(TX - 1, D.PY + 3, D.TW + 2, D.PH - 6, () => {
-    if (name) text(clip(name, 11, D.TW), TX, D.PY + 5, 11, GOLD);
-    // 이름을 아는 주민이면 이름 옆에 인연 하트를 띄운다 (스타듀밸리 대화창처럼)
-    const who = e.speaker;
-    if (name && who && typeof who !== 'string' && !who.isPlayer && (who as Npc).met) {
-      const nx = TX + textWidth(clip(name, 11, D.TW), 11) + 6;
-      if (nx + 40 <= TX + D.TW) drawHearts(nx, D.PY + 8, (who as Npc).bond || 0);
-    }
+    drawName(e.speaker);
     body.forEach((l, i) => text(l, TX, D.PY + 20 + i * lineH(9), 9, INK));
   });
   // 다음 쪽 표시

@@ -966,7 +966,7 @@ function drawFishingHud() {
 /** 지도 위 정보 전부 */
 export function drawHud() {
   drawHpBars();
-  if (!dialogOpen()) drawJoystick();
+  if (!dialogOpen() && !panelOpen()) drawJoystick();
   drawClock();
   drawMinimap();
   drawObjective();

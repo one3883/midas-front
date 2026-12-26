@@ -1,10 +1,11 @@
 // 의수 구매 화면: 의수상점 주인(의수 장인)에게 말을 걸면 열린다.
 //
 // 보통 상점(ui/storePanel.ts)은 작은 칸에 물건을 늘어놓지만, 의수는 집 몇 채 값의 큰 물건이라
-// 한 화면에 한 점씩, 화면을 꽉 채워 보여 준다.
+// 한 번에 한 점씩, 장인 초상화 오른쪽에 크게 보여 준다.
 //   왼쪽: 조명 아래 받침 위에 놓인 그림 (작은 캔버스에 그려 크게 키운다)
-//   오른쪽: 두 배 크기 이름, 무엇을 하는지 한 줄, 내구도(의수) 또는 수량, 두 배 크기 값
-//   아래: 상점 설명 한 줄(또는 장인의 말), ◀ ▶ 넘기기, [사기], 나가기
+//   오른쪽: 이름, 내구도(의수), 두 배 크기 값
+//   그 아래: ◀ ▶ 넘기기, [사기], 나가기
+//   아래 대화창(choice.ts drawShopTalk): 쓰임과 설명, 또는 장인의 말
 //
 // 진열 순서: 다리 2 → 팔 4 → 소모품 3 → 수리. 의수는 비싸서 한 번 더 눌러야 산다. 소모품·수리는 한 번에.
 // 사고 고치는 규칙은 player/limbs.ts에 있다. 여기서는 보여 주고 버튼만 연결한다.
@@ -21,6 +22,7 @@ import { P, pMonster } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { addBond } from '../units/relations';
 import { nine } from './assets';
+import { drawShopTalk, shopArea } from './choice';
 import { addHit, press } from './hits';
 import { log } from './log';
 import { BAG_FULL_MSG, hasRoom } from '../player/inventory';
@@ -29,7 +31,6 @@ import { type FontKey, text, textWidth, wrap } from './text';
 
 const GOLD = '#f2c45a';
 const GOLD_DIM = '#a07a30';
-const PALE = '#e8dcc0';
 const DIM = '#9c8c74';
 
 /** 진열대 한 칸 */
@@ -58,6 +59,7 @@ export function openLimbShop(keeper: Npc) {
   shop.idx = 0;
   shop.confirm = false;
   shop.msg = '';
+  shop.msg = '“쇠로 짠 팔다리다. 함부로 만지지 마라. 하나에 집 몇 채 값이다.”';
   log(`${keeper.name}: “쇠로 짠 팔다리다. 함부로 만지지 마라. 하나에 집 몇 채 값이다.”`);
   G.paused = true;
   playSfx('panel_open');
@@ -368,9 +370,9 @@ function bigButton(id: string, x: number, y: number, w: number, h: number, label
   const down = press.id === id && !o.disabled;
   nine(down ? 'buttonDown' : o.hot ? 'buttonOn' : 'button', x, y, w, h);
   if (o.disabled) ctx.globalAlpha = 0.45;
-  const scale = textWidth(label, 9) * 2 + 12 <= w ? 2 : 1;
+  const scale = h >= 24 && textWidth(label, 9) * 2 + 12 <= w ? 2 : 1;
   const tw = textWidth(label, 9) * scale;
-  bigText(label, x + (w - tw) / 2, y + (h - 9 * scale) / 2, 9, scale, o.hot ? '#5c1e0c' : '#2c180c', 'rgba(0,0,0,0)');
+  bigText(label, x + (w - tw) / 2, y + (h - 9 * scale) / 2 - (scale === 1 ? 2 : 0), 9, scale, o.hot ? '#5c1e0c' : '#2c180c', 'rgba(0,0,0,0)');
   ctx.globalAlpha = 1;
   if (!o.disabled) addHit(id, x, y, w, h, () => { playSfx('click'); fn(); });
 }
@@ -399,46 +401,43 @@ function wareInfo(w: Ware): { name: string; use: string; sub: string[]; price: n
 
 export function drawLimbShop() {
   if (!shop.open) return;
-  const W = BASE_W, H = BASE_H;
-  addHit('ls-bg', 0, 0, W, H, () => {});
+  const { x: X, y: Y, w: W, h: H } = shopArea();
+  addHit('ls-bg', 0, 0, BASE_W, BASE_H, () => {});
 
-  // 바탕: 어두운 진열실. 가운데 위에서 떨어지는 조명
+  // 바탕: 어두운 진열실. 그림 위에서 떨어지는 조명
   ctx.fillStyle = '#0c0908';
-  ctx.fillRect(0, 0, W, H);
-  const artW = Math.floor(W * 0.55);
-  const glow = ctx.createRadialGradient(artW / 2, H * 0.42, 4, artW / 2, H * 0.42, H * 0.62);
+  ctx.fillRect(X, Y, W, H);
+  const artW = Math.floor(W * 0.5);
+  const glow = ctx.createRadialGradient(X + artW / 2, Y + H * 0.42, 4, X + artW / 2, Y + H * 0.42, H * 0.62);
   glow.addColorStop(0, 'rgba(255,214,140,.32)');
   glow.addColorStop(1, 'rgba(255,214,140,0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(X, Y, W, H);
   // 금빛 테두리 두 줄
-  ctx.strokeStyle = GOLD_DIM;
   ctx.lineWidth = 1;
-  ctx.strokeRect(3.5, 3.5, W - 7, H - 7);
+  ctx.strokeStyle = GOLD_DIM;
+  ctx.strokeRect(X + 0.5, Y + 0.5, W - 1, H - 1);
   ctx.strokeStyle = GOLD;
-  ctx.strokeRect(6.5, 6.5, W - 13, H - 13);
+  ctx.strokeRect(X + 2.5, Y + 2.5, W - 5, H - 5);
 
   const w = WARES[shop.idx];
   const info = wareInfo(w);
-
-  // 위: 가게 이름
-  const head = `의수상점 · ${shop.keeper?.name ?? '의수 장인'}의 진열대   ${shop.idx + 1} / ${WARES.length}`;
-  text(head, 12, 11, 7, DIM);
+  text(`의수상점 진열대   ${shop.idx + 1} / ${WARES.length}`, X + 7, Y + 6, 7, DIM);
 
   // 왼쪽: 받침 위의 그림 (정수배로 최대한 크게)
   const art = wareArt(wareKey(w));
-  const footY = H - 60;
-  const scale = Math.max(2, Math.min(Math.floor((artW - 24) / art.width), Math.floor((footY - 30) / art.height)));
+  const by = Y + H - 24, footY = by - 12;
+  const scale = Math.max(1, Math.min(Math.floor((artW - 8) / art.width), Math.floor((footY - Y - 20) / art.height)));
   const aw = art.width * scale, ah = art.height * scale;
-  const ax = Math.round((artW - aw) / 2) + 4;
-  const ay = Math.round(footY - ah - 6);
+  const ax = X + 4 + Math.round((artW - aw) / 2);
+  const ay = footY - ah - 6;
   // 받침: 붉은 천을 깐 돌 받침
   ctx.fillStyle = '#2a1e18';
-  ctx.fillRect(ax - 8, footY - 4, aw + 16, 10);
+  ctx.fillRect(ax - 2, footY - 4, aw + 4, 8);
   ctx.fillStyle = '#6a1c18';
-  ctx.fillRect(ax - 4, footY - 6, aw + 8, 4);
+  ctx.fillRect(ax, footY - 6, aw, 4);
   ctx.fillStyle = '#9a3028';
-  ctx.fillRect(ax - 4, footY - 6, aw + 8, 1);
+  ctx.fillRect(ax, footY - 6, aw, 1);
   ctx.fillStyle = 'rgba(0,0,0,.45)';
   ctx.fillRect(ax + 4, footY - 8, aw - 8, 2); // 그림자
   // 천천히 떠오르듯 1픽셀 숨쉬기
@@ -454,55 +453,47 @@ export function drawLimbShop() {
     ctx.fillRect(sx, sy - 3, 1, 7);
   }
 
-  // 오른쪽: 이름 · 쓰임 · 내구도 · 값
-  const rx = artW + 4;
-  const rw = W - rx - 12;
-  let y = 24;
+  // 오른쪽: 이름 · 내구도 · 값
+  const rx = X + artW + 8, rw = X + W - 7 - rx;
+  let y = Y + 17;
   const nameScale = textWidth(info.name, 11) * 2 <= rw ? 2 : 1;
   bigText(info.name, rx, y, 11, nameScale, GOLD);
-  y += 11 * nameScale + 6;
-  for (const l of wrap(info.use, 7, rw).slice(0, 2)) {
-    text(l, rx, y, 7, PALE);
-    y += 9;
-  }
-  y += 2;
-  for (const s of info.sub) for (const l of wrap(s, 7, rw).slice(0, 2)) {
+  y += 11 * nameScale + 4;
+  for (const l of info.sub.flatMap((t) => wrap(t, 7, rw)).slice(0, 3)) {
     text(l, rx, y, 7, DIM);
-    y += 9;
+    y += 8;
   }
-
-  // 값: 아주 크게
-  const priceY = Math.max(y + 2, footY - 38);
-  bigText(info.priceLabel, rx, priceY, 11, 2, info.price !== null && G.money >= info.price ? GOLD : GOLD_DIM);
-  const wallet = `가진 돈 ${G.money.toLocaleString()}닢`;
-  text(wallet, rx, priceY + 27, 7, info.price === null || G.money >= info.price ? DIM : '#d06050');
+  // 값: 크게
+  const priceScale = textWidth(info.priceLabel, 11) * 2 <= rw ? 2 : 1;
+  bigText(info.priceLabel, rx, by - 13 - 12 * priceScale, 11, priceScale, info.price !== null && G.money >= info.price ? GOLD : GOLD_DIM);
+  text(`가진 돈 ${G.money.toLocaleString()}닢`, rx, by - 11, 7, info.price === null || G.money >= info.price ? DIM : '#d06050');
 
   // 아래 줄: ◀ ▶ · 사기 · 나가기
-  const by = H - 34;
-  const bh = 24;
-  bigButton('ls-prev', 12, by, 28, bh, '◀', () => limbShopStep(-1));
-  bigButton('ls-next', 44, by, 28, bh, '▶', () => limbShopStep(1));
-  const exitW = 54;
-  bigButton('ls-exit', W - 12 - exitW, by, exitW, bh, '나가기', closeLimbShop);
-  const buyX = 80, buyW = W - 12 - exitW - 6 - buyX;
+  const bh = 18, exitW = 42;
+  bigButton('ls-prev', X + 6, by, 22, bh, '◀', () => limbShopStep(-1));
+  bigButton('ls-next', X + 30, by, 22, bh, '▶', () => limbShopStep(1));
+  bigButton('ls-exit', X + W - 6 - exitW, by, exitW, bh, '나가기', closeLimbShop);
+  const buyX = X + 56, buyW = X + W - 6 - exitW - 4 - buyX;
   const cannot = info.price === null || G.money < info.price || (w.kind === 'limb' && pMonster());
   const doBuy = () => {
     const r = buyPickedLimb();
     shop.confirm = false;
-    shop.msg = r.msg;
+    shop.msg = spoken(r.msg);
   };
   if (w.kind !== 'limb') {
     bigButton('ls-buy', buyX, by, buyW, bh, w.kind === 'repair' ? '고치기' : '사기', doBuy, { disabled: cannot });
   } else if (!shop.confirm) {
     bigButton('ls-buy', buyX, by, buyW, bh, '사기', () => {
       shop.confirm = true;
-      shop.msg = `${shop.keeper?.name ?? '장인'}: “${info.priceLabel}이다. 정말 들일 거냐?”`;
+      shop.msg = `“${info.priceLabel}이다. 정말 들일 거냐?”`;
     }, { disabled: cannot });
   } else {
     bigButton('ls-confirm', buyX, by, buyW, bh, '정말 산다', doBuy, { hot: true });
   }
 
-  // 아래 두 줄: 장인의 말(사려 할 때·산 뒤), 없으면 상점 설명 한 줄
-  const say = shop.msg || info.desc;
-  wrap(say, 7, W - 24).slice(0, 2).forEach((l, k) => text(l, 12, footY + 8 + k * 9, 7, shop.msg ? PALE : DIM));
+  // 아래 대화창: 장인의 말(사려 할 때·산 뒤), 없으면 쓰임과 설명
+  if (shop.keeper) drawShopTalk(shop.keeper, shop.msg, `${info.name} · ${info.use}`, info.desc);
 }
+
+/** 대화창에는 이미 이름이 떠 있으므로 말 앞의 "이름: "을 뗀다 */
+const spoken = (msg: string) => msg.replace(/^[^“]*: (?=“)/, '');
