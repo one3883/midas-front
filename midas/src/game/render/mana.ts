@@ -258,10 +258,15 @@ function rugPic(name: string, w: number, h: number) {
  * 벽·바닥은 반 칸 어긋난 격자(k번 칸 = 방의 k+0.5칸)에 깐다. 둘레 어둠(roomEdge)이 반 칸을 덮으므로, 이렇게 깔아야 눈에 보이는 바닥이 걸을 수 있는 칸과 꼭 맞는다
  */
 const roomGrid = (r: ManaRoom) => {
-  const open = (x: number, y: number) => x >= 0 && y >= 0 && r.floor.has(y * 64 + x);
+  const open = (x: number, y: number) => x >= 0 && x < 64 && y >= 0 && r.floor.has(y * 64 + x);
   const isFloor = (k: number, y: number) => open(k, y) || open(k + 1, y);
-  /** 바닥 위로 벽이 세 줄 선다. 0 = 들보, 1·2 = 벽, -1 = 벽이 아니다 */
-  const wallRow = (k: number, y: number) => (isFloor(k, y) ? -1 : isFloor(k, y + 1) ? 2 : isFloor(k, y + 2) ? 1 : isFloor(k, y + 3) ? 0 : -1);
+  /** 바닥 위로 벽이 세 줄(plan.tall 위쪽 방은 다섯 줄) 선다. 0 = 들보, 1·2 = 벽, -1 = 벽이 아니다 */
+  const wallRow = (k: number, y: number) => {
+    let n = 0;
+    while (n < 6 && !isFloor(k, y + n)) n++;
+    const high = y + n <= (r.plan.tall ?? -1) ? 5 : 3;
+    return n === 0 || n > high ? -1 : n === 1 ? 2 : n === high ? 0 : 1;
+  };
   return { isFloor, wallRow };
 };
 /** 이 칸 위쪽 벽의 윗줄 (창을 다는 줄) */
@@ -272,9 +277,14 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
   g.translate(T / 2, 0);
   for (let y = -UP; y < r.h; y++) for (let k = -1; k < r.span; k++) {
     const row = wallRow(k, y), bare = (n: number) => !isFloor(n, y) && wallRow(n, y) < 0;
-    if (isFloor(k, y)) stamp(g, `in|floor|${r.pack}`, k, y + UP, [(k + 5) % 5, y % 4, 1, 1]);
+    const zone = isFloor(k, y) && r.plan.zones?.find(([, x, top, w, h]) => k >= x - 1 && k < x + w && y >= top && y < top + h);
+    if (zone) { const [, , w, h] = ATLAS[`in|${zone[0]}`]; stamp(g, `in|${zone[0]}`, k, y + UP, [(k + w) % w, y % h, 1, 1]); }
+    else if (isFloor(k, y) && r.pack === 'castle') stamp(g, 'in|floor|castle', k, y + UP, [(k + 2) % 2, y % 2, 1, 1]);
+    else if (isFloor(k, y)) stamp(g, `in|floor|${r.pack}`, k, y + UP, [(k + 5) % 5, y % 4, 1, 1]);
     else if (row >= 0) {
-      if (bare(k - 1) || bare(k + 1)) stamp(g, `in|corner|${r.pack}`, k, y + UP, [bare(k - 1) ? 0 : 1, row, 1, 1]);
+      const end = bare(k - 1) ? 0 : bare(k + 1) ? 2 : -1;
+      if (r.pack === 'castle') stamp(g, end < 0 ? 'in|wall|castle' : 'in|corner|castle', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 2 ? y % 2 : end < 0 ? 2 : 3, 1, 1]);
+      else if (bare(k - 1) || bare(k + 1)) stamp(g, `in|corner|${r.pack}`, k, y + UP, [bare(k - 1) ? 0 : 1, row, 1, 1]);
       // 윗줄 들보는 네 칸 무늬를 잇고, 아래 두 줄은 거의 민벽에 금 간 데가 드물게 있다
       else stamp(g, `in|wall|${r.pack}`, k, y + UP, [row === 0 ? 1 + ((k + 4) % 4) : mix(k + r.x, r.y) < 0.15 ? 2 : 0, row, 1, 1]);
     }
@@ -283,6 +293,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
   const win = `in|window|${r.pack}`, rows = sun ? 3 : 2;
   for (const x of r.plan.windows) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 2 : 0, 0, 2, rows]);
   for (const x of r.plan.slits ?? []) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 5 : 4, 0, 1, rows]);
+  for (const [x, y] of r.plan.gothic ?? []) stamp(g, win, x, y - 4 + UP, [sun ? 4 : 0, 0, 2, 5]);
   if (r.plan.hearth !== undefined) {
     const top = wallTop(r, r.plan.hearth + 1) + UP;
     stamp(g, 'in|hearth', r.plan.hearth, top - 1);
@@ -301,13 +312,17 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
     stamp(g, 'in|stairsDown', ex - 0.5, ey + UP);
     for (const x of [ex - 0.875, ex + 1.5]) stamp(g, 'in|railing', x, ey + UP - 0.4375, [0, 0, 0.375, 2]); // 계단 양옆 막힌 칸
   }
-  if (r.plan.rug) { const [n, x, y, w, h] = r.plan.rug; g.drawImage(rugPic(`in|${n}`, w, h), x * T, (y + UP) * T); }
+  for (const [n, x, y, w, h] of [...(r.plan.rug ? [r.plan.rug] : []), ...(r.plan.rugs ?? [])]) g.drawImage(rugPic(`in|${n}`, w, h), x * T, (y + UP) * T);
 });
 /** 방을 두른 어둠과 벽 테두리. 밤빛보다 위에 얹어, 방 안이 물들어도 방 밖은 늘 같은 어둠이다 */
 const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) => {
   const { isFloor, wallRow } = roomGrid(r);
   g.translate(T / 2, 0);
   lay(g, 'in|dark', 0, r.span, r.h + 2, (k, y) => !isFloor(k, y - 2) && wallRow(k, y - 2) < 0);
+  // 이어진 방: 위쪽 방의 바닥이 아래쪽 방의 벽에 바로 닿는 곳에 벽 윗면을 얇게 두른다
+  if (r.plan.tall !== undefined) for (let y = 1; y < r.h; y++) for (let k = -1; k < r.span; k++) if (wallRow(k, y) >= 0 && isFloor(k, y - 1)) {
+    for (const [color, top, high] of [['#2d2148', 0, 8], ['#181820', 1, 6]] as const) { g.fillStyle = color; g.fillRect(k * T, (y + 2) * T + top, T, high); }
+  }
   if (r.up) g.clearRect((r.exit[0] - 1) * T, (r.exit[1] + 2) * T, 2 * T, 3 * T); // 바닥 아래로 이어지는 계단은 어둠이 덮지 않는다
 });
 const flipped = (name: string) => once(`${name}|flip`, ATLAS[name][2], ATLAS[name][3], (g) => { g.scale(-1, 1); g.translate(-ATLAS[name][2] * T, 0); stamp(g, name, 0, 0); });
