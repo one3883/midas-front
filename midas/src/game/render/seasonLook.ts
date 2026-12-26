@@ -5,6 +5,7 @@
 import { hash01 } from '../core/random';
 import type { Season } from '../core/time';
 import type { RGB } from '../core/types';
+import { nearLut, packRgb } from './colorLut';
 
 /** 계절 잔디 팔레트(seasons.ts) → 땅에만 쓰는 차분한 색. 나무·지붕은 바꾸지 않는다 */
 const GROUND: Record<Season, [RGB, RGB][]> = {
@@ -45,8 +46,7 @@ const GROUND: Record<Season, [RGB, RGB][]> = {
     [[51, 88, 123], [90, 112, 142]],
   ],
 };
-const pack = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
-const groundLut = (season: Season) => new Map(GROUND[season].map(([from, to]) => [pack(from[0], from[1], from[2]), to]));
+const groundLut = (season: Season) => nearLut(new Map(GROUND[season].map(([from, to]) => [packRgb(from[0], from[1], from[2]), to])));
 const GROUND_LUT: Record<Season, Map<number, RGB>> = { 봄: groundLut('봄'), 여름: groundLut('여름'), 가을: groundLut('가을'), 겨울: groundLut('겨울') };
 
 function repaint(src: HTMLImageElement | HTMLCanvasElement, paint: (d: Uint8ClampedArray, i: number) => void): HTMLCanvasElement {
@@ -65,7 +65,7 @@ function repaint(src: HTMLImageElement | HTMLCanvasElement, paint: (d: Uint8Clam
 export function calmGround(src: HTMLImageElement | HTMLCanvasElement, season: Season): HTMLCanvasElement {
   const lut = GROUND_LUT[season];
   return repaint(src, (d, i) => {
-    const to = lut.get(pack(d[i], d[i + 1], d[i + 2]));
+    const to = lut.get(packRgb(d[i], d[i + 1], d[i + 2]));
     if (to) [d[i], d[i + 1], d[i + 2]] = to;
   });
 }
@@ -88,9 +88,9 @@ const SNOW: Record<string, [RGB, RGB][]> = {
 export const SNOW_SETS: readonly string[] = Object.keys(SNOW);
 /** 눈 덮인 겨울 사본 (SNOW_SETS에 있는 타일셋만). indoor(x, y)가 참인 픽셀은 실내 타일이라 눈을 덮지 않는다 */
 export function snowOver(src: HTMLImageElement | HTMLCanvasElement, set: string, indoor: (x: number, y: number) => boolean): HTMLCanvasElement {
-  const lut = new Map(SNOW[set].map(([from, to]) => [pack(from[0], from[1], from[2]), to]));
+  const lut = nearLut(new Map(SNOW[set].map(([from, to]) => [packRgb(from[0], from[1], from[2]), to])));
   return repaint(src, (d, i) => {
-    const to = lut.get(pack(d[i], d[i + 1], d[i + 2]));
+    const to = lut.get(packRgb(d[i], d[i + 1], d[i + 2]));
     if (to && !indoor((i / 4) % src.width, Math.floor(i / 4 / src.width))) [d[i], d[i + 1], d[i + 2]] = to;
   });
 }
@@ -114,7 +114,7 @@ export function skyTint(hour: number, season: Season): number {
   const [h0, a] = SKY[k - 1], [h1, b] = SKY[k];
   const t = (hour - h0) / (h1 - h0);
   const mix = (j: number) => Math.round(((a[j] + (b[j] - a[j]) * t) * SEASON_SKY[season][j]) / 255);
-  return pack(mix(0), mix(1), mix(2));
+  return packRgb(mix(0), mix(1), mix(2));
 }
 
 /** 해 그림자: 아침엔 왼쪽으로 길고, 한낮엔 짧고, 저녁엔 오른쪽으로 길다 (dx·dy는 칸, alpha는 진하기) */

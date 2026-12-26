@@ -3,12 +3,11 @@
 
 import type { Season } from '../core/time';
 import type { RGB } from '../core/types';
+import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
 
 type SeasonQuad = readonly [RGB, RGB, RGB, RGB]; // [봄, 여름, 가을, 겨울]
 const SEASON_INDEX: Record<Season, 0 | 1 | 2 | 3> = { 봄: 0, 여름: 1, 가을: 2, 겨울: 3 };
-
-const packRgb = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
 
 // Meadow_Spring / Summer / Autumn / Winter_Tileset.png + Forgotten_Plains_Of_Seasons 팔레트 대조표
 const FOL_LUT_ENTRIES: [RGB, SeasonQuad][] = [
@@ -61,14 +60,14 @@ const ENV_LUT_ENTRIES: [RGB, SeasonQuad][] = [
 const FOL_MAPS = [0, 1, 2, 3].map((si) => {
   const m = new Map<number, RGB>();
   for (const [src, quad] of FOL_LUT_ENTRIES) m.set(packRgb(src[0], src[1], src[2]), quad[si]);
-  return m;
+  return nearLut(m);
 });
 
 const ENV_MAPS = [0, 1, 2, 3].map((si) => {
   const m = new Map<number, RGB>();
   for (const [src, quad] of FOL_LUT_ENTRIES) m.set(packRgb(src[0], src[1], src[2]), quad[si]);
   for (const [src, quad] of ENV_LUT_ENTRIES) m.set(packRgb(src[0], src[1], src[2]), quad[si]);
-  return m;
+  return nearLut(m);
 });
 
 /** 계절에 맞춰 타일 시트/소품 시트 캔버스를 다시 칠한다 */

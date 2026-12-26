@@ -5,6 +5,7 @@
 import type { RGB } from '../core/types';
 import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
+import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
 
 // ───────── 누가 무엇을 입나 ─────────
@@ -173,7 +174,7 @@ export function nearestTone([r, g, b]: RGB): number {
 function dyeOf([part, tone, tone2]: Piece) {
   const map = new Map<number, [number, number, number]>();
   DYES[PARTS[part].dye].forEach(([ramp, base], n) => base.forEach((from, k) => map.set(from, ramp === 'hair' && tone >= INKY ? rampColor(ramp, tone - INKY, Math.min(5, k + 2)) : rampColor(ramp, n ? tone2 ?? tone : tone, k))));
-  return map;
+  return nearLut(map);
 }
 /** 옷 조각들을 겹쳐 칸들을 한 줄로 늘어놓은 그림 */
 function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasElement {
@@ -188,7 +189,7 @@ function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasEl
     const dye = dyeOf(piece);
     const img = tg.getImageData(0, 0, t.width, t.height), d = img.data;
     for (let i = 0; i < d.length; i += 4) {
-      const to = d[i + 3] ? dye.get((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]) : undefined;
+      const to = d[i + 3] ? dye.get(packRgb(d[i], d[i + 1], d[i + 2])) : undefined;
       if (to) [d[i], d[i + 1], d[i + 2]] = to;
     }
     tg.putImageData(img, 0, 0);
