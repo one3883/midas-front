@@ -1,9 +1,10 @@
 // 어느 싸움을 대열 전투(battle-dd/)로 넘길지 고르고, 판을 열고, 끝난 뒤를 치운다.
 // 세계와 판 사이의 옮겨 적기(직업·적·말 걸기·몸)는 combat/rowDuel.ts가 맡는다.
 //
-// 넘기는 싸움: 숲의 왕(늘 혼자), 그리고 곰·도적·지팡이 도적·독사·큰사슴·들개·여섯다리·여우·물속 짐승·일반 뒤틀린 자·마을 사람(경비 포함).
-// 같은 편이 더 붙어도 모두 넘길 수 있는 종류면 넷까지 적 무리로 선다. 단 짐승(Foe)과 마을 사람(Npc)이 섞인 판은 지도 칸 전투다.
-// 우리 편(8칸 안 우호 유닛·경비)은 사람 셋까지 함께 선다. 넷 이상이거나 짐승이 끼면 지도 칸 전투다(물속의 돌고래는 예외).
+// 넘기는 싸움: 오소리·다람쥐를 뺀 모든 적과 마을 사람(경비 포함). 뒤틀린 자는 재질과 사정을 가리지 않는다. 숲의 왕은 늘 혼자다.
+// 같은 편이 더 붙으면 가까운 순서로 넷까지 적 무리로 서고, 나머지는 지도에 남는다.
+// 우리 편(8칸 안 우호 유닛·경비)은 사람 셋까지 함께 선다. 넷째부터와 따라오는 뒤틀린 자는 지도에서 기다린다(물속의 돌고래는 선다).
+// 지도 칸 전투로 남는 것: 주인공이 뒤틀린 몸일 때, 오소리·다람쥐, 이미 쓰러진 사람을 칠 때, 입구 없는 옛 대본(1장·코드 ch5)과 대본 시험판.
 //
 // 흐름
 //   startCombat(combat.ts) 맨 앞에서 duelTarget이 고르면 startDuel이 대신 판을 연다 (G.paused)
@@ -19,6 +20,7 @@ import type { Foe, Npc } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
 import { dropCarriedCorpse } from '../map/corpses';
+import { creatorOn } from '../player/creatorMode';
 import { addStoryItem } from '../player/inventory';
 import { P, pMonster, pname } from '../player/player';
 import { render } from '../render/render';
@@ -32,7 +34,7 @@ import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
-import { supportedTwistedMaterial, type FoeId, type FoeProfile } from '../battle/foes';
+import { type FoeId, type FoeProfile } from '../battle/foes';
 import { armAfterCombat } from './rightArm';
 import { unitAt } from './grid';
 import { banditSurrendered, handleCapturedEnemies, mysteryCombatHook, twistedFed, wildlifeFed, wildlifeScared } from './pacify';
@@ -44,7 +46,7 @@ import { FIGHTERS, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeMoment } from '../village/playerLife';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
-import { applyRow, heroActed, heroFell, heroTried, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
+import { applyRow, heroActed, heroFell, heroTried, hurtBody, makeRowDuel, rowEnds, showRow, type RowDuel } from './rowDuel';
 
 /** 판이나 적 하나의 결과: 쓰러뜨림·물러남·생포·쓰러짐·달아남 */
 export type Outcome = 'win' | 'calm' | 'subdued' | 'lose' | 'fled';
@@ -61,6 +63,8 @@ export interface DuelScript {
   unbeatable?: { rounds: number; text: string };
   /** true면 판이 끝나도 몸·시계·전리품을 세계에 적지 않는다 */
   noWriteBack?: boolean;
+  /** noWriteBack이어도 주인공이 입은 상처만은 세계의 몸에 남긴다 */
+  keepWounds?: boolean;
   /** 적을 모두 이 이름의 사람으로 세운다 */
   foeName?: string;
   foeCast?: string;
@@ -95,7 +99,7 @@ export function duelTension(): boolean | null {
 }
 
 /** 대열 전투로 넘기는 적 종류 */
-const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose', 'dog', 'shark', 'kraken', 'tentacle', 'frogfolk', 'sixleg', 'fox', 'twisted', 'person'];
+const ALL_DUEL_KINDS: readonly FoeId[] = ['forestKing', 'bear', 'bandit', 'wandBandit', 'snake', 'moose', 'dog', 'shark', 'kraken', 'tentacle', 'frogfolk', 'sixleg', 'beast', 'fox', 'twisted', 'person'];
 let duelKinds: readonly FoeId[] = ALL_DUEL_KINDS;
 /** 테스트용: 대열 전투로 넘길 적 종류를 좁힌다 (지도 전투의 협상·포박을 시험할 때). null이면 모두 */
 export function setDuelKinds(kinds: readonly FoeId[] | null) {
@@ -108,16 +112,15 @@ export function duelFoeId(unit: Unit): FoeId | null {
   if (unit.forestKing) return 'forestKing';
   // 물속 짐승도 땅에서와 똑같이 대열 전투로 싸운다 (돌고래·수달은 싸움 상대가 아니다)
   if (unit.kind === 'shark' || unit.kind === 'kraken' || unit.kind === 'tentacle' || unit.kind === 'frogfolk') return unit.kind;
-  if (unit.kind === 'sixleg' || unit.kind === 'fox') return unit.kind;
+  if (unit.kind === 'sixleg' || unit.kind === 'beast' || unit.kind === 'fox') return unit.kind;
   if (unit.kind === 'bear') return 'bear';
   if (unit.kind === 'bandit') return 'bandit';
   if (unit.kind === 'wandbandit') return 'wandBandit';
   if (unit.kind === 'snake') return 'snake';
   if (unit.kind === 'moose') return 'moose';
   if (unit.kind === 'dog') return 'dog';
-  if (unit.kind === 'tw' && supportedTwistedMaterial(unit.mat)
-    && !unit.hidden && !unit.settled && !unit.nameless && !unit.classmate && !unit.rescueNpc
-    && !unit.anchor && unit.feedingSecretId === undefined && !unit.attacks && !unit.devote && !unit.finisher && !unit.weaponArm) return 'twisted';
+  // 뒤틀린 자는 재질·사정(반쯤 뒤틀린 장인, 숨긴 식구, 뒤틀린 반 친구, 물속)과 상관없이 모두 넘긴다. 처음 보는 재질은 무른 갑옷으로 선다 (battle/foes.ts)
+  if (unit.kind === 'tw') return 'twisted';
   return null;
 }
 
@@ -136,34 +139,23 @@ function duelable(u: Unit): boolean {
 
 /**
  * 이 싸움을 대열 전투로 넘길지. 넘기면 1번 칸에 설 상대(처음 덤빈 적)를 돌려준다.
- * 주인공이 사람 모습이고 대본 판이 아닐 때, 숲의 왕(바위산 꼭대기라 늘 혼자다)이거나,
- * 함께 선 적(sides.enemies: combat.ts combatSides)이 모두 넘길 수 있는 종류로 넷 이하이고
- * 적과 마을 사람이 섞이지 않았으며 우리 편이 사람 셋 이하일 때. 나머지 적은 duelPack이 고른다
+ * 인원이 넘치거나 못 서는 이가 섞여도 지도 전투로 떨어뜨리지 않는다: 설 수 있는 만큼만 duelPack·duelAllies가 가까운 순서로 고른다.
+ * 지도 전투로 남는 것은 주인공이 뒤틀린 몸일 때와, 처음 덤빈 상대가 넘길 수 없는 종류(오소리·다람쥐: 큰 그림이 아직 없다)일 때다
  */
-export function duelTarget(participants: Unit[], sides: { enemies: Unit[]; allies: Unit[] } = { enemies: participants, allies: [] }): Unit | null {
+export function duelTarget(participants: Unit[]): Unit | null {
   if (!participants.length || pMonster() || P.story === 'ch1') return null;
   const u = participants[0];
-  if (!duelable(u)) return null;
-  if (duelFoeId(u) === 'forestKing') return participants.length === 1 ? u : null;
-  const enemies = sides.enemies.length ? sides.enemies : participants;
-  const personFight = !isFoeUnit(u);
-  if (enemies.length > MAX_PACK || !enemies.every((e) => duelable(e) && duelFoeId(e) !== 'forestKing' && !isFoeUnit(e) === personFight)) return null;
-  // 돌고래(물속의 우호 짐승)는 사람 수에 세지 않는다. 사람 동료가 없으면 2번 칸에 선다(duelBeastAlly)
-  const allies = sides.allies.filter((a) => !(isFoeUnit(a) && a.aquatic));
-  // 우리 편은 사람 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4). 넷 이상이거나 짐승이 끼면 지도 칸 전투
-  if (allies.length > MAX_MATES || allies.some(isFoeUnit)) return null;
-  return u;
+  return duelable(u) ? u : null;
 }
 
-/** 1번 칸 적 뒤에 함께 설 적들 (가까운 순서 그대로, 2~4번 칸). 숲의 왕은 늘 혼자다 */
+/** 1번 칸 적 뒤에 함께 설 적들 (가까운 순서 그대로, 2~4번 칸). 숲의 왕은 늘 혼자고, 숨어 있는 식구는 남의 싸움에 끌려 나오지 않는다 */
 export function duelPack(leader: Unit, sides: { enemies: Unit[] }): Unit[] {
   if (duelFoeId(leader) === 'forestKing') return [];
-  return sides.enemies.filter((u) => u !== leader && duelable(u)).slice(0, MAX_PACK - 1);
+  return sides.enemies.filter((u) => u !== leader && duelable(u) && duelFoeId(u) !== 'forestKing' && !(isFoeUnit(u) && u.hidden)).slice(0, MAX_PACK - 1);
 }
 
 /**
  * 대열 전투의 2번 칸에 설 동료: 함께 설 우리 편(combatSides)의 첫 사람. 마을 사람만 (짐승 동료는 duelBeastAlly)
- * 곰·도적은 우리 편이 한 사람일 때만 대열 전투로 넘어오므로 그 사람이고, 숲의 왕은 여럿이면 가장 가까운 사람이다
  */
 export function duelAlly(sides: { allies: Unit[] }): Npc | null {
   return duelAllies(sides)[0] ?? null;
@@ -193,7 +185,7 @@ const ALLY_JOB: Record<string, string> = {
 /** 몸과 직업으로 정하는 싸움꾼 (찬 물건은 보지 않는다) */
 function allyBodyKey(n: Npc): string {
   if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
-  if (n.age > 55 && n.job !== '영주' && n.job !== '의원') return 'elder';
+  if (n.age > 55 && n.job !== '영주' && n.job !== '의원' && n.job !== '잡화점 주인' && n.job !== '잡화점 안주인') return 'elder';
   return ALLY_JOB[n.job] ?? 'youth';
 }
 /** 동료의 출연진 그림 키 (초상화와 같이 바람통 팔찌를 찬 사람은 팔찌 마법사 그림) */
@@ -239,6 +231,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
       tentacle: '물 밑에서 다리 하나가 솟아 몸을 노린다.',
       frogfolk: '물 위로 커다란 눈 두 개가 떠오른다.',
       sixleg: '등딱지를 낮추고 다리 여섯 개로 땅을 긁는다.',
+      beast: '[임시] 가시 돋은 등을 세운다.',
       fox: '귀를 세우고 이빨을 드러낸다.',
       person: '앞을 가로막으며 싸울 자세를 잡는다.',
     };
@@ -270,6 +263,7 @@ function finishRow() {
   ROW = null;
   handle.destroy();
   if (script?.noWriteBack) {
+    if (script.keepWounds && !creatorOn()) hurtBody(P.body, row.from - (heroFell(row) ? 0 : row.hero.hp / row.hero.max), row.friendArm);
     G.paused = false;
     render();
     const over = row.battle.outcome;

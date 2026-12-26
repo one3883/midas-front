@@ -17,7 +17,8 @@ import { G } from '../core/state';
 import { JDAY, dayOf, hourOf, isWet, pickWeather, seasonOf } from '../core/time';
 import type { Building, ChoiceOption, Foe, Npc } from '../core/types';
 import type { FoeId } from '../battle/foes';
-import { CB, startCombat } from '../combat/combat';
+import { CB } from '../combat/combat';
+import { startDuel } from '../combat/duel';
 import { unitAt } from '../combat/grid';
 import { bindFriend } from '../combat/rightArm';
 import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
@@ -414,12 +415,18 @@ function spawnWatcher() {
 
 /** 감시꾼 곁에 붙었다 → 싸움 (죽지 않는 판: 프롤로그가 여기서 끝나지 않게) */
 function confront(w: Npc) {
+  // 말창을 닫은 뒤에 판을 연다 (말창이 닫히며 G.paused를 풀기 때문이다, ui/choice.ts close)
+  choose('“핵만 내놓으면 된다. 팔째로.”', [{ label: '맞선다', fn: () => fightWatcher(w) }], w);
+}
+
+function fightWatcher(w: Npc) {
   w.watch = false;
   w.attitude = '적대';
   w.met = true;
-  say(w, '“핵만 내놓으면 된다. 팔째로.”');
-  startCombat([w], '대본', {
-    noDeath: true,
+  startDuel(w, null, [], undefined, {
+    noParley: true,
+    noWriteBack: true,
+    keepWounds: true,
     onEnd: (res) => {
       if (res === 'down') {
         for (const part of ['몸통', '머리'] as const) P.body[part].hp = Math.max(2, P.body[part].hp);

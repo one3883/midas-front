@@ -304,7 +304,7 @@ export function combatSides(participants: Unit[], script?: ScriptOpts) {
   const swimming = inLakeTile(P.x, P.y);
   const early = earlyAllyOnly();
   // 곁을 따르는 동료(셋까지)가 먼저 서고, 그때는 다른 반 친구가 끼지 않는다. 동료가 없으면 가까운 반 친구 한 사람만 선다.
-  // 동료가 있으면 우리 편은 셋까지다: 경비병까지 넷이 되면 대열 전투로 넘어가지 못한다 (duel.ts MAX_MATES)
+  // 동료가 있으면 우리 편은 셋까지다 (duel.ts MAX_MATES)
   const mates = byDist.filter((u): u is Npc => !isFoeUnit(u) && isCompanion(u) && canFight(u) && near(u, [P, ...participants]));
   const maxAlly = mates.length ? MAX_MATES : MAX_ALLY;
   let classmateIn = false;
@@ -364,8 +364,8 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
   if (CB || duelOpen() || P.gone || G.dead || !participants.length) return;
   const { enemies, allies, gratitude } = combatSides(participants, script);
-  // 대열 전투로 넘기는 싸움 (숲의 왕, 넘길 수 있는 적 넷까지의 무리. 우리 편이 하나면 2번 칸 동료로): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
-  const duelFoe = script ? null : duelTarget(participants, { enemies, allies });
+  // 대열 전투로 넘기는 싸움 (오소리·다람쥐와 대본, 주인공이 뒤틀린 몸일 때를 뺀 모두): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)
+  const duelFoe = script ? null : duelTarget(participants);
   if (duelFoe) {
     // 우리 편 사람은 셋까지 2~4번 칸에 선다 (docs/combat.md 8장 결정 4)
     const mates = duelAllies({ allies });

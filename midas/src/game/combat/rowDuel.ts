@@ -88,6 +88,7 @@ const LOOK: Partial<Record<FoeId, { base: string; art?: string; names?: Record<s
   fox: { base: 'rabid_dog_A', art: 'fox' },
   snake: { base: 'spider_spitter_A', art: 'snake' },
   sixleg: { base: 'carrion_eater_A', art: 'sixleg' },
+  beast: { base: 'carrion_eater_A', art: 'sixleg' }, // 가시등 도마뱀: 제 그림이 나올 때까지 같은 알둥지 짐승의 그림과 수치를 빌린다
   shark: { base: 'fishman_crabby_A', art: 'shark', names: { the_pinch: '물어뜯기', pincer_smack: '꼬리로 후려치기' } },
   kraken: { base: 'octotank_A', art: 'kraken', names: { octo_cestus: '다리로 후려치기', octo_guard: '다리 오므리기' } },
   tentacle: { base: 'shambler_tentacle_A', art: 'tentacle' },

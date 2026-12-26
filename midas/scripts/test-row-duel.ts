@@ -66,7 +66,7 @@ assert.ok(PARTS(P.body).every((k) => P.body[k].hp >= 1), '팔다리를 잃지 �
 // 모든 적과 주민으로 판이 서고, 판을 만들고 치러도 세계 난수를 쓰지 않는다
 const KINDS: [string, () => Foe][] = [
   ['도적', () => mk('bandit')], ['지팡이 도적', () => mk('wandbandit', { charges: 2 })], ['곰', () => mk('bear')], ['큰사슴', () => mk('moose')], ['들개', () => mk('dog')],
-  ['여우', () => mk('fox')], ['독사', () => mk('snake')], ['여섯다리', () => mk('sixleg')], ['상어', () => mk('shark')], ['큰문어', () => mk('kraken')], ['다리', () => mk('tentacle')], ['개구리', () => mk('frogfolk')],
+  ['여우', () => mk('fox')], ['독사', () => mk('snake')], ['여섯다리', () => mk('sixleg')], ['도마뱀', () => mk('beast')], ['상어', () => mk('shark')], ['큰문어', () => mk('kraken')], ['다리', () => mk('tentacle')], ['개구리', () => mk('frogfolk')],
   ['뒤틀린 화강암', () => mk('tw', { mat: '화강암', color: [90, 90, 90] })], ['뒤틀린 점토', () => mk('tw', { mat: '점토', color: [90, 90, 90] })], ['뒤틀린 불', () => mk('tw', { mat: '불', color: [90, 90, 90] })],
 ];
 fresh();

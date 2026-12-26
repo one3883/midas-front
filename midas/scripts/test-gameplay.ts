@@ -35,7 +35,7 @@ import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCo
 import { makeForestKing } from '../src/game/units/forestKing';
 import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, openCreatorDungeon } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
-import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
+import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
@@ -91,7 +91,7 @@ import { place, places } from '../src/game/map/town';
 import { MINE, inMine } from '../src/game/map/map';
 import { newlyMined, regrowDaysOf } from '../src/game/rules/gathering';
 import { LEGEND_ROWS, clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
-import { spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
+import { makeWaterTwisted, spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working, wornOn } from '../src/game/player/limbs';
 import { RESCUE_LEG_LIMB, RESCUE_LEG_PRICE, debtOptions, payDebt, prostheticMaker, wakeInClinic, type WakeResult } from '../src/game/player/debt';
@@ -147,7 +147,8 @@ import { chronicleById } from '../src/game/village/chronicleStore';
 import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/oldWounds';
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { FOLLOW_SLACK, finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
-import { CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, markOverdue, startChat } from '../src/game/units/chat';
+import { brawlPose, BLOW_MS } from '../src/game/render/brawl';
+import { BRAWL_MINS, brawlFoe, CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, markOverdue, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
 import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
 import { BARN_ROOM_R, homeWell, villageWells } from '../src/game/map/map';
@@ -155,7 +156,7 @@ import { WELL as WELL_TILE, FIELD as FIELD_TILE, HOME_FIELD as HOME_FIELD_TILE }
 import assetCfg from '../assets.json';
 import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/seats';
 import { retarget } from '../src/game/units/schedule';
-import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
+import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTalk, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
 import { AMBUSH_BODY, AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
 import { canInvite, MATE_BOND, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
@@ -268,6 +269,7 @@ assert.ok(G.npcs.some((n) => n.job === '잡화점 안주인' && n.shift === 'daw
 assert.ok(G.npcs.some((n) => n.job === '잡화점 주인' && n.shift === 'day'));
 assert.ok(G.npcs.some((n) => n.job === '잡화점 아들' && n.shift === 'night'));
 const dayKeeper = G.npcs.find((n) => n.job === '잡화점 주인')!;
+for (const job of ['잡화점 주인', '잡화점 안주인']) assert.notEqual(allyFighterKey(G.npcs.find((n) => n.job === job)!), 'elder', job + '은 오래 살았어도 젊은 몸이다 (사용자 결정 2026-12-26)');
 G.mins = 24 * 60 + 13 * 60;
 dayKeeper.x = shopCounter[0];
 dayKeeper.y = shopCounter[1];
@@ -5502,8 +5504,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   const farBear = makeBear(P.x + 30, P.y);
   farBear.sleep = 200;
   G.foes = [beast, sleeper, farBear];
+  setDuelKinds(['forestKing']); // 지도 전투의 의수 공격을 시험한다
   startCombat([beast], '발견');
-  assert.ok(CB && !duelOpen(), '여섯다리 짐승은 지도 전투');
+  setDuelKinds(null);
+  assert.ok(CB && !duelOpen(), '여기서는 지도 전투로 고정했다');
   const target = CB!.fighters.find((f) => f.ref === beast)!;
   doAttack(CB!.pc, attacksOf(CB!.pc).find((a) => a.uses === 'bolt')!, target);
   assert.deepEqual([countItem(P.inv, 'crossbowBolt'), xbow.dur], [2, 98], '화살 하나를 쓰고 의수가 2 닳는다');
@@ -5538,7 +5542,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   hook.dur = 100;
   const hookFoe: Foe = { kind: 'beast', name: '여섯다리 짐승', x: P.x + 2, y: P.y, hp: 30, max: 30, armor: 0, dmg: 1, hit: 0.1, sleep: 0, aggr: true, sight: 8, desc: '' };
   G.foes = [hookFoe];
+  setDuelKinds(['forestKing']); // 지도 전투의 의수 공격을 시험한다
   startCombat([hookFoe], '발견');
+  setDuelKinds(null);
   const hookT = CB!.fighters.find((f) => f.ref === hookFoe)!;
   const hookAtk = attacksOf(CB!.pc).find((a) => a.uses === 'hook')!;
   assert.ok(hookAtk && hookAtk.range === 2 && hookAtk.pull, '쇠갈고리 팔 공격은 두 칸, 끌어오기');
@@ -8650,6 +8656,69 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   stepNpc(sleeper!, 23);
   assert.equal(sleeper!.chat, undefined, '잠자리로 가는 턴에는 이야기를 끝낸다');
   assert.equal(mate.chat, undefined, '상대도 풀려 혼자 서 있지 않는다');
+
+  // 주먹다짐은 잠잘 시간·일할 시간이어도 두 시간 동안 자리를 지키며 이어지고, 끝나면 일과로 돌아간다
+  const beginBrawl = () => {
+    [sleeper!.x, sleeper!.y] = [sx + 3, sy];
+    [mate.x, mate.y] = [sx + 4, sy];
+    sleeper!.overdue = true;
+    startChat(sleeper!, mate, BRAWL_MINS, true);
+    sleeper!.dramaState = { kind: 'brawl', otherId: mate.id, until: G.mins + BRAWL_MINS };
+    mate.dramaState = { kind: 'brawl', otherId: sleeper!.id, until: G.mins + BRAWL_MINS };
+  };
+  assert.equal(BRAWL_MINS, 120, '싸움은 게임 시간 두 시간 이어진다');
+  G.mins = day + 22 * 60;
+  sleeper!.injuredUntil = G.mins + 1440;
+  beginBrawl();
+  for (let m = 0; m < BRAWL_MINS; m += 2) {
+    stepNpc(sleeper!, hourOf());
+    stepNpc(mate, hourOf());
+    assert.equal(brawlFoe(sleeper!), mate, `${m}분째에도 싸우고 있어야 함`);
+    assert.deepEqual([sleeper!.x, sleeper!.y, mate.x, mate.y], [sx + 3, sy, sx + 4, sy], '싸우는 동안 자리를 뜨지 않는다');
+    G.mins += 2;
+  }
+  stepNpc(sleeper!, hourOf());
+  assert.equal(brawlFoe(sleeper!), undefined, '두 시간이 지나면 싸움이 끝난다');
+  assert.equal(sleeper!.chat, undefined);
+  assert.equal(mate.chat, undefined);
+
+  // 급한 일로 끊기면 두 사람이 함께 풀리고, 화난 표정도 두 시간을 채우지 않는다
+  G.mins = day + 12 * 60;
+  beginBrawl();
+  G.mins += 40;
+  endChat(sleeper!);
+  assert.equal(brawlFoe(mate), undefined, '한쪽이 떠나면 상대도 허공에 주먹질하지 않는다');
+  assert.ok(sleeper!.dramaState!.until <= G.mins && mate.dramaState!.until <= G.mins, '끊긴 싸움의 표정은 함께 거둔다');
+  delete sleeper!.injuredUntil;
+
+  // 실제 시비에서 난 몸싸움도 두 시간짜리다
+  const foe = pickable.find((n) => n.home !== sleeper!.home)!;
+  G.npcs = [sleeper!, foe];
+  [foe.x, foe.y] = [sx + 4, sy];
+  ensureLifeRecords();
+  ensureNpcRel(sleeper!, foe.id, foe.name)!.score = -60;
+  ensureNpcRel(foe, sleeper!.id, sleeper!.name)!.score = -60;
+  sleeper!.tr.자기보호 = foe.tr.자기보호 = 10;
+  delete sleeper!.lastConflictDay;
+  delete foe.lastConflictDay;
+  const lowId = Math.min(sleeper!.id, foe.id), highId = Math.max(sleeper!.id, foe.id);
+  while (hash01(lowId, highId, G.mins + 101) >= 0.48 || hash01(sleeper!.id, foe.id, G.mins + 211) >= 0.45 || hash01(foe.id, sleeper!.id, G.mins + 211) >= 0.45) G.mins++;
+  {
+    assert.equal(maybeConflictInEncounter(sleeper!, foe, '장터 앞'), 'brawl');
+    assert.equal(brawlFoe(sleeper!), foe);
+    assert.equal(foe.chat!.until, G.mins + BRAWL_MINS);
+  }
+
+  // 그리는 자세: 한 박자에 한 사람만 치고, 맞는 쪽에만 타격 이펙트가 뜬다. 두 사람 모두 치고 맞는다
+  const struck = new Set<number>();
+  for (let t = 0; t < BLOW_MS * 40; t += 35) {
+    const one = brawlPose(3, 9, t), two = brawlPose(9, 3, t);
+    assert.ok(!(one.fx && two.fx), '한 번에 한 사람만 맞는다');
+    if (one.fx) struck.add(3);
+    if (two.fx) struck.add(9);
+    for (const pose of [one, two]) assert.ok(Math.abs(pose.push) < 0.5 && (!pose.fx || (pose.fx.frame >= 0 && pose.fx.frame <= 3)));
+  }
+  assert.equal(struck.size, 2, '서로 치고받는다');
   G.npcs = residents;
 }
 
@@ -9761,8 +9830,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const king = makeForestKing();
   // 누구를 넘기나: 숲의 왕은 일대일만
   assert.equal(duelTarget([king]), king);
-  assert.equal(duelTarget([{ ...king, forestKing: false }]), null, '넘기지 못하는 적은 지도 전투');
-  assert.equal(duelTarget([king, { ...king }]), null, '여럿이면 지도 전투');
+  assert.deepEqual(duelPack(king, { enemies: [king, { ...king }, makeBear(P.x, P.y)] }), [], '숲의 왕은 늘 혼자 선다');
   const form = P.form;
   P.form = 'twisted';
   assert.equal(duelTarget([king]), null, '뒤틀린 몸이면 지도 전투');
@@ -9795,15 +9863,14 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(duelTarget([wb]), wb, '지팡이 도적도 대치 전투');
   // 같은 편이 더 붙으면 적 무리로 함께 대치 전투에 선다 (넷까지, 숲의 왕은 늘 혼자)
   const bear2 = makeBear(P.x + 2, P.y);
-  assert.equal(duelTarget([bear], { enemies: [bear, bear2], allies: [] }), bear, '같은 편이 더 붙으면 적 무리로 대치 전투');
   assert.deepEqual(duelPack(bear, { enemies: [bear, bear2] }), [bear2], '뒤에 붙은 곰은 2번 칸');
-  assert.equal(duelTarget([bear], { enemies: [bear, bear2, makeBear(P.x + 3, P.y), makeBear(P.x + 4, P.y), makeBear(P.x + 5, P.y)], allies: [] }), null, '다섯이면 지도 전투');
-  assert.equal(duelTarget([bear], { enemies: [bear, { ...bear, kind: 'beast' }], allies: [] }), null, '넘기지 못하는 적이 섞이면 지도 전투');
-  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0]] }), bandit, '우리 편이 한 사람이면 동료로 함께 대치 전투');
-  // 우리 편 사람은 셋까지 2~4번 칸으로 함께 대치 전투에 선다 (docs/combat.md 8장 결정 4, 예전에는 둘이면 지도 전투였다)
-  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0], G.npcs[1]] }), bandit, '우리 편 둘도 대치 전투');
-  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [G.npcs[0], G.npcs[1], G.npcs[2]] }), bandit, '우리 편 셋까지 대치 전투');
-  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: G.npcs.slice(0, 4) }), null, '우리 편이 넷이면 지도 전투');
+  // 넘치거나 못 서는 이가 섞여도 지도 전투로 떨어지지 않고, 설 수 있는 만큼만 선다
+  const bears = [bear, bear2, makeBear(P.x + 3, P.y), makeBear(P.x + 4, P.y), makeBear(P.x + 5, P.y)];
+  assert.deepEqual(duelPack(bear, { enemies: bears }), bears.slice(1, 4), '다섯이면 앞의 넷만 선다');
+  assert.deepEqual(duelPack(bear, { enemies: [bear, makeSquirrel(P.x + 2, P.y), bear2] }), [bear2], '그림이 없는 다람쥐는 빠진다');
+  assert.equal(duelTarget([makeSquirrel(P.x + 1, P.y)]), null, '다람쥐는 아직 지도 전투');
+  assert.deepEqual(duelAllies({ allies: G.npcs.slice(0, 4) }), G.npcs.slice(0, 3), '우리 편이 넷이면 앞의 셋만 선다');
+  assert.deepEqual(duelAllies({ allies: [makeBear(P.x + 3, P.y), G.npcs[0]] }), [G.npcs[0]], '따라오는 짐승은 지도에서 기다린다');
   {
     const crew = G.npcs.filter((n) => n.age >= 20 && n.age <= 55 && !n.dead).slice(0, 3);
     assert.deepEqual(duelAllies({ allies: crew }), crew, '가까운 순서 그대로 2~4번 칸');
@@ -9814,7 +9881,6 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     assert.ok(crew[2].body['몸통'].hp < torso0, '4번 칸 동료가 다친 만큼 세계 몸도 다쳤다');
     for (const n of crew) n.body = makeBody();
   }
-  assert.equal(duelTarget([bandit], { enemies: [bandit], allies: [makeBear(P.x + 3, P.y)] }), null, '짐승 동료는 아직 지도 전투');
   assert.equal(duelAlly({ allies: [G.npcs[0]] }), G.npcs[0]);
   assert.equal(duelAlly({ allies: [] }), null);
 
@@ -9935,7 +10001,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   // 적 무리: 들개 셋도 넘어가고, 결과는 적마다 세계로 돌아간다
   const dogAt = (x: number): Foe => ({ kind: 'dog', name: '들개', x, y: P.y, hp: 4, max: 4, armor: 0, dmg: 2, hit: 0.4, sleep: 0, aggr: true, sight: 10, desc: '' });
   const [d1, d2, d3] = [dogAt(P.x + 1), dogAt(P.x + 2), dogAt(P.x + 3)];
-  assert.equal(duelTarget([d1, d2, d3], { enemies: [d1, d2, d3], allies: [] }), d1, '들개 무리는 대치 전투');
+  assert.equal(duelTarget([d1, d2, d3]), d1, '들개 무리는 대치 전투');
   assert.deepEqual(duelPack(d1, { enemies: [d1, d2, d3] }), [d2, d3]);
   G.foes = [d1, d2, d3];
   fightRow(d1, 'fled', { pack: [d2, d3], each: [[d1, 'win'], [d2, 'calm']] });
@@ -9978,15 +10044,28 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const hurtTw = makeRowDuel(makeTw({ hp: 20 }), [], [], null).foes[0].unit;
   assert.ok(Math.abs(hurtTw.hp / hurtTw.max - 0.5) < 0.05, '이미 다친 개체의 체력을 들고 온다');
   assert.equal(duelTarget([wild]), wild);
-  assert.equal(duelTarget([wild], { enemies: [wild], allies: [G.npcs[0]] }), wild);
-  assert.equal(duelTarget([wild], { enemies: [wild, makeTw()], allies: [] }), wild, '뒤틀린 자 둘도 적 무리로 대치 전투');
-  // 우리 편 사람은 셋까지 대치 전투에 선다 (docs/combat.md 8장 결정 4. 예전에는 둘이면 지도 전투)
-  assert.equal(duelTarget([wild], { enemies: [wild], allies: G.npcs.slice(0, 2) }), wild);
-  assert.equal(duelTarget([wild], { enemies: [wild], allies: G.npcs.slice(0, 4) }), null);
+  // 재질과 사정을 가리지 않는다. 처음 보는 재질은 무른 갑옷으로 선다
   for (const extra of [
     { hidden: true }, { settled: true }, { nameless: true }, { classmate: true },
-    { feedingSecretId: 0 }, { anchor: [1, 1] as [number, number] }, { attacks: [] }, { mat: undefined }, { mat: '생기' },
-  ]) assert.equal(duelTarget([makeTw(extra)]), null, JSON.stringify(extra));
+    { feedingSecretId: 0 }, { anchor: [1, 1] as [number, number] }, { attacks: [] }, { mat: undefined }, { mat: '심판관도 몰랐다는 무언가' },
+  ]) {
+    const tw = makeTw(extra);
+    assert.equal(duelTarget([tw]), tw, JSON.stringify(extra));
+    assert.ok(makeRowDuel(tw, [], [], null).foes[0].unit.profile.art.startsWith('twisted/'), JSON.stringify(extra));
+  }
+  assert.deepEqual(duelPack(wild, { enemies: [wild, makeTw({ hidden: true })] }), [], '숨어 있는 식구는 남의 싸움에 끌려 나오지 않는다');
+  const lakeTw = makeWaterTwisted(P.x + 1, P.y);
+  assert.equal(duelTarget([lakeTw]), lakeTw, '호수에 사는 물 뒤틀린 자도 대치 전투');
+  // 공방에서 반쯤 뒤틀린 장인: 대열 전투로 열리고, 먹이면 죽지 않고 되돌릴 길이 남는다
+  {
+    const smith = G.npcs.find((n) => n.age >= 20)!;
+    const half = makeTw({ name: '뒤틀린 장인', hp: 24, max: 24, mat: smith.mat, origin: smith.name, originHome: smith.home, needTier: 0, rescueNpc: { id: smith.id, name: smith.name } as Foe['rescueNpc'] });
+    G.foes = [half];
+    startCombat([half], '발견');
+    assert.ok(!CB && duelOpen() && lastRow().foes[0].ref === half, '뒤틀린 장인과는 대열 전투');
+    endRow('win', [[half, 'calm']]);
+    assert.ok(G.foes.includes(half) && half.rescueNpc && half.needTier === 1 && !half.aggr, '먹인 장인은 살아서 한 단계 진정한다');
+  }
   // 물속 뒤틀린 자(물 재질)도 땅에서와 똑같이 대치 전투로 넘어간다
   const waterTw = makeTw({ aquatic: true, mat: '물' });
   assert.equal(duelTarget([waterTw]), waterTw, '물 재질 뒤틀린 자도 대치 전투');
@@ -10183,7 +10262,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     assert.equal(worldMusicTrack(), 'town', '대치에서 돌아온 뒤 평소 음악');
   }
   // 여섯다리 짐승·여우도 제 이름으로 선다
-  for (const [kind, name] of [['sixleg', '여섯다리 짐승'], ['fox', '여우']] as const) {
+  for (const [kind, name] of [['sixleg', '여섯다리 짐승'], ['fox', '여우'], ['beast', '가시등 도마뱀']] as const) {
     const beast: Foe = { ...makeSnake(P.x + 1, P.y), kind, name };
     G.foes = [beast];
     assert.equal(duelTarget([beast]), beast);
@@ -10247,18 +10326,17 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(lastRow().foes.every((f) => castById(f.unit.profile.art)), '저마다 출연진 그림으로 선다');
   endRow('fled');
 
-  // 3) 적 다섯 이상이면 지도 전투 그대로, 짐승·사람이 섞여도 지도 전투 그대로
+  // 3) 적이 다섯이면 넷만 대열에 서고 하나는 지도에 남는다
   for (let i = 0; i < 4; i++) {
     guards[i].x = P.x + 2 + i;
     guards[i].y = P.y;
   }
   startCombat([farmer], '선제공격');
-  assert.equal(duelOpen(), false, '적이 다섯 이상이면 대치 전투로 넘어가지 않음');
-  assert.ok(CB, '적이 다섯 이상이면 지도 전투 그대로');
-  assert.equal(CB!.fighters.filter((f) => f.side === 'e').length, 5);
-  endCombat('down');
-  const mixedWolf = makeBear(P.x + 1, P.y);
-  assert.equal(duelTarget([mixedWolf, farmer], { enemies: [mixedWolf, farmer], allies: [] }), null, '짐승과 사람이 섞이면 지도 전투');
+  assert.ok(!CB && duelOpen(), '적이 다섯이어도 대열 전투');
+  assert.equal(lastRow().foes.length, 4, '앞의 넷만 선다');
+  // 넷이 먼저 움직여 첫 차례 전에 쓰러졌을 수 있다. 여기서는 달아난 뒤를 보려고 다시 세운다
+  if (!lastRow().battle.heroes.includes(lastRow().hero)) { lastRow().hero.hp = 1; lastRow().battle.heroes.push(lastRow().hero); }
+  endRow('fled');
   for (const g of guards) { g.x = P.x + 30; g.y = P.y + 30; }
 
   // 4) 출연진 그림은 차림·재질·나이를 따른다
@@ -14288,6 +14366,33 @@ function crisis(n: { thoughts?: Thought[] }) {
   saveGame();
 }
 
+// 5장 밤의 감시꾼(철의 기사 쪽 헌터): 말창을 닫으면 대열 전투가 열리고, 져도 의원에 가지 않으며 상처만 남는다
+{
+  const keep = { story: P.story, body: P.body, arm: P.arm, money: G.money };
+  P.story = 'ch6';
+  for (const outcome of ['lose', 'win'] as const) {
+    P.body = makeBody();
+    P.arm = undefined;
+    const w = mkNpc('헌터', houses.find((h) => h !== P.home && h !== parentsH)!, 30, { outsider: true, watch: true, mat: '쇠' });
+    w.x = P.x + 1;
+    w.y = P.y;
+    while (dialogOpen()) dialogKey('Enter'); // 앞 시험에서 남은 말창
+    G.paused = false;
+    assert.ok(hidingTalk(w));
+    assert.ok(dialogOpen() && !duelOpen(), '말부터 건다');
+    for (let i = 0; i < 6 && dialogOpen(); i++) dialogKey('Enter');
+    assert.ok(!CB && duelOpen() && lastRow().foes[0].ref === w, '감시꾼과는 대열 전투');
+    const mins = G.mins;
+    if (outcome === 'win') lastRow().hero.hp = Math.ceil(lastRow().hero.max / 2);
+    endRow(outcome);
+    assert.ok(!duelOpen() && !G.npcs.includes(w), '끝나면 감시꾼은 사라진다');
+    assert.equal(G.mins, mins, '의원에서 깨어나지 않는다');
+    assert.ok(P.body.몸통.hp < P.body.몸통.max && P.body.몸통.hp >= 1 && P.body.머리.hp >= 1, '상처는 남고 죽지 않는다');
+  }
+  Object.assign(P, { story: keep.story, body: keep.body, arm: keep.arm });
+  G.money = keep.money;
+}
+
 console.log('TEST SUITE PASSED:', {
   dialogueTemplates: tplCount,
   iconsChecked: allIds.length,
@@ -14323,10 +14428,11 @@ console.log('TEST SUITE PASSED:', {
   for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
   dialogKey('2');
   for (let i = 0; i < 20 && dialogOpen(); i++) dialogKey('Enter');
-  assert.ok(CB && CB.fighters.some((fi) => fi.isFoe && (fi.ref as Foe).origin === mate.name), '뒤틀린 반 친구와 싸움이 시작된다');
+  assert.ok(!CB && duelOpen() && (lastRow().foes[0].ref as Foe).origin === mate.name, '뒤틀린 반 친구와 대열 전투가 시작된다');
   assert.equal(G.cmStage, 3);
-  endCombat('flee');
-  G.foes = G.foes.filter((f) => !f.classmate);
+  const knots = G.pknots;
+  endRow('win');
+  assert.ok(G.pknots === knots + 1 && !G.foes.some((f) => f.classmate), '쓰러뜨리면 핵을 얻는다');
 }
 
 // ───────── 영주 저택 지하 던전 1단계: 배치도(scripts/dungeon/manor.txt)대로 방 12개가 출구에서 모두 걸어 닿는다 ─────────
@@ -14596,7 +14702,7 @@ console.log('TEST SUITE PASSED:', {
     const bear = makeBear(P.x + 3, P.y);
     const s3 = combatSides([bear]);
     assert.ok(s3.allies.length === MATE_MAX && party.every((k) => s3.allies.includes(k)), '함께 다니는 셋이 모두 선다');
-    assert.equal(duelTarget([bear], s3), bear, '셋과 함께여도 대열 전투로 넘어간다');
+    assert.equal(duelTarget([bear]), bear, '셋과 함께여도 대열 전투로 넘어간다');
     [guard.x, guard.y] = at;
   }
   for (const k of extra) {
