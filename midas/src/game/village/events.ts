@@ -27,6 +27,7 @@ import { festivalEvents } from './festival';
 import { expeditionEvents } from './expedition';
 import { maybeStartSmuggleSecret, stepSecretsNight } from './secrets';
 import { maybeMorningRoadVisitor } from './roadside';
+import { stepSuccession } from './succession';
 import { caravan, cultVisit, makeFugitive, newcomers, spawnFugitive } from './visitors';
 import { classmateFriend, pendingClassmate } from '../prologue/classmate';
 import { rottingCorpse } from '../map/corpses';
@@ -68,6 +69,7 @@ export function timedEvents(d: number, t: number) {
   }
   // 07:00 새 식구. 금광인은 어디로 끌려가지 않는다: 연방이 등록해 지키고, 제 집에서 그대로 산다
   if (t === 7 * 60) {
+    stepSuccession(); // 주인이 사라진 가게를 제자·식구·기술 가진 이주민이 이어받는다
     newcomers(d);
   }
   // 08:00 보온석 값, 상단, 연방 기사, 공급 위기 및 시세표 갱신

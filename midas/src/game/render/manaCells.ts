@@ -117,6 +117,9 @@ export const ACTS = {
   /** 의자에 앉아 마시기 / 탁자에 엎드리기 */
   barDrink: { r: [s(94, 1500, small(13, 1, 16, 16)), s(95, 800, small(13, 2, 16, 16))] },
   slump: one(196, 212, 228),
+  /** 말 위에 앉기 / 달리는 말 위에서 몸 세우기 (말 그림은 render/manaHorse.ts) */
+  ride: one(56, 72, 88),
+  gallop: one(57, 73, 89),
 } satisfies Record<string, Act>;
 export type ActName = keyof typeof ACTS;
 const cellsOf = (acts: readonly Act[]) => [...new Set(acts.flatMap((a) => [a.d, a.u, a.r].flatMap((l) => l?.map((x) => x.cell) ?? [])))];
@@ -126,7 +129,8 @@ export const sheetCells = (act: ActName) => cellsOf(act === 'idle' || act === 'w
 /** 묶은 시트에 담는 칸과 순서 */
 /** 2026-12-27에 더한 칸. 뒤에 붙여 앞 칸의 자리를 지킨다 (배포하는 동안 옛 게임이 새 그림을 받아도 깨지지 않게) */
 const LATER = [3, 10, 11, 19, 26, 27, 35, 42, 112, 113, 114, 115, 240, 241,
-  60, 61, 62, 63, 76, 77, 78, 79, 92, 93, 94, 95, 192, 193, 194, 196, 208, 209, 210, 212, 224, 225, 226, 228, 242, 243, 244, 245, 246, 247];
+  60, 61, 62, 63, 76, 77, 78, 79, 92, 93, 94, 95, 192, 193, 194, 196, 208, 209, 210, 212, 224, 225, 226, 228, 242, 243, 244, 245, 246, 247,
+  56, 57, 72, 73, 88, 89]; // 말 타기
 export const CELLS = [...cellsOf(Object.values(ACTS)).filter((c) => !LATER.includes(c)).sort((a, b) => a - b), ...LATER];
 export const PACK_COLS = 12;
 /** 64점 칸에서 그림이 있는 부분만 남긴다 */

@@ -1,4 +1,4 @@
-// 등잔주 16가구(어른 44명 + 학생 16명 = 60명, 주인공 포함) 설계 표.
+// 등잔주 16가구(어른 43명 + 학생 16명 = 59명, 주인공 포함) 설계 표. 목수네와 의수상점은 people.ts가 따로 만든다.
 // 지도 건물 매핑, 빈부 등급, 배정 밭 칸 수, 가축, 초기 자금·식량 일수를 한곳에서 관리한다.
 
 import type { Building, Gender, LivestockKind, WealthTier } from '../core/types';
@@ -39,7 +39,7 @@ export const LIVESTOCK_LABELS: Record<LivestockKind, string> = {
   chicken: '닭',
 };
 
-/** 16가구 정의 (어른 44명 + NPC 학생 15명 + 주인공 1명 = 60명) */
+/** 16가구 정의 (어른 43명 + NPC 학생 15명 + 주인공 1명 = 59명) */
 export const HOUSEHOLDS: HouseholdSpec[] = [
   {
     buildingName: '과수원지기 집',
@@ -49,7 +49,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     initialMoney: 45,
     foodDays: 8,
     livestock: {},
-    adults: [{ job: '농부' }, { job: '농부' }, { job: '농부' }, { job: '목수 겸 수레공' }],
+    adults: [{ job: '농부' }, { job: '농부' }, { job: '농부' }],
   },
   {
     buildingName: '주인공 집',
@@ -128,7 +128,7 @@ export const HOUSEHOLDS: HouseholdSpec[] = [
     ],
   },
   {
-    buildingName: '대장간', // 대장장이 일가는 대장간 2층 살림방에 산다(지하는 공방). 옛 목수의 집은 영주 소유 빈집
+    buildingName: '대장간', // 대장장이 일가는 대장간 2층 살림방에 산다(지하는 공방). 목수의 집에는 목수네 세 식구가 산다
     label: '대장간 집',
     tier: '중',
     plotSize: 12,

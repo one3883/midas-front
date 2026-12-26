@@ -483,6 +483,7 @@ export interface Npc {
   adultPath?: number; // 스무 살 갈 길을 정한 해 (village/comingOfAge.ts). 있으면 다시 정하지 않는다
   backDay?: number; // 연방에서 2단계를 배우고 마을로 돌아올 날 (village/comingOfAge.ts)
   mateDay?: number; // 본편: 주인공과 함께 다니기로 한 날 (village/classmateCompanion.ts). 그날 저녁 8시까지 뒤를 따른다
+  wagon?: true; // 광장에 짐수레를 세워 둔 무역주 상인 (village/wagon.ts). 옛 저장에는 없다
   abroad?: boolean; // 연방에 가 있다 (G.npcs에서 빠져 G.students에만 남는다)
   greetedBack?: boolean; // 연방에서 돌아와 주인공에게 인사를 마쳤다
   plead?: boolean; // 주인공을 찾아와 매달린다 (뒤틀린 반 친구의 식구, prologue/classmate.ts)
@@ -632,6 +633,8 @@ export interface Player {
   knownArtisanShortages?: Record<number, MaterialGroup[]>; // 장인에게 직접 들은 품귀 (주민 id별)
   matParts?: string[]; // 주민에게서 구한 변환 재질 조각 목록
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
+  /** 여관에서 산 말 (village/horses.ts). v = 털빛, x·y = 선 칸, day = 마지막으로 집에 돌아온 날. 옛 저장에는 없다 */
+  horse?: { v: number; x: number; y: number; day: number; riding?: true };
   carryDowned?: number; // 지금 업고 있는 쓰러진 주민 id. 의원 1층에 눕히면 의원이 본다 (village/downedHelp.ts)
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
   knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향

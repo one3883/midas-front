@@ -3,7 +3,8 @@
 
 import type { Building, Pos, SideRoom } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, generalStore, offset, guardH, hideout, houses, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
+import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, generalStore, offset, guardH, hideout, houses, innH, lodgeH, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
+import { HOME_WINGS, MANOR_BEDROOM, wingBeds } from './homePlan';
 import { FLOOR, WALL } from './tiles';
 
 /** 칸마다 가구 종류 (0 = 없음) */
@@ -299,9 +300,23 @@ function furnishRoom(b: Building, opts: {
 }
 
 // ── 1. 주거용 16가구 집: 사는 사람들의 직업·형편에 맞춰 생활감 있게 꾸민다 ──
+/** 이 집에서 사는 방(2층 살림방이 먼저)에 딸린 침실 */
+function wingOf(b: Building) {
+  const plan = HOME_WINGS[b.upper ? `${b.name} 2층` : b.name], r = b.upper ?? b.warp;
+  return plan && r ? { r, plan } : undefined;
+}
 const THEME_HOMES = new Set(['마을 회관', '정거장 숙소', '의수상점']);
 /** 워프 실내 방(Premade_Interior)은 에셋 원화 자체가 가구를 포함하므로, 침대·책상 논리 좌표만 빈 바닥에서 잡는다 */
 const pickBedSpots = (b: Building, count = 2): Pos[] => {
+  // 침실이 딸린 집: 본채 침대 하나(왼쪽 위)와 침실 침대들. 사람마다 하나씩 쓴다 (homePlan.ts, units/schedule.ts bedOf)
+  const wing = wingOf(b);
+  if (wing) {
+    const { r, plan } = wing;
+    const main = b.floors.filter(([x, y]) => y === r.y + plan.top && x >= r.x && x <= r.x + plan.edge).sort((a, d) => a[0] - d[0])[0];
+    return [...(houses.includes(b) || b === parentsH || b === generalStore ? [main] : []), ...wingBeds(plan).map(([x, y]): Pos => [r.x + x, r.y + y])];
+  }
+  // 마법사 저택: 안주인 방의 큰 침대 하나와 오른쪽 위 식구 침실의 침대 셋
+  if (b === wizardH && b.warp) { const r = b.warp, [x, y] = [4, 7]; return [[r.x + x, r.y + y], ...MANOR_BEDROOM.beds.map(([a, c]): Pos => [r.x + a, r.y + c])]; }
   // 2층 살림방(가게)·지하가 있으면 그 방 바닥에서 고른다
   const c = b.upper ?? b.cellar; // 2층 살림방(가게·대장간)이 먼저, 지하만 있으면 지하
   const inC = ([x, y]: Pos) => !!c && x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h;
@@ -766,6 +781,8 @@ if (wizardH && !wizardH.warp) {
   }
 }
 
+// 손님방 침대 (units/schedule.ts guestBeds)
+for (const b of [lodgeH, innH]) if (b?.warp) b.beds = pickBedSpots(b);
 // 여관·회관·숙소 등 테마 건물이 주거지로 쓰일 때도 잠잘 침대 좌표를 보장한다
 for (const h of houses) {
   if (h.beds?.length) continue;
@@ -790,10 +807,11 @@ for (const h of houses) {
 // 사는 방(가게 일가는 2층 살림방)에서 출구에서 먼 칸부터 고르고, 벽에 붙은 칸을 먼저 쓴다
 function placeStorage(h: Building) {
   const room = h.upper ?? h.warp;
-  const inRoom = ([x, y]: Pos) => !room || (x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h);
+  const wing = wingOf(h); // 곳간과 금고는 침실이 아니라 본채에 둔다
+  const inRoom = ([x, y]: Pos) => !room || (!wing || x <= wing.r.x + wing.plan.edge) && (x >= room.x && x < room.x + room.w && y >= room.y && y < room.y + room.h);
   const has = (kinds: number[]) => h.floors.some((p) => inRoom(p) && kinds.includes(furn[I(...p)]));
   const exit = room?.exit ?? h.door;
-  const beds = new Set((h.beds ?? []).map((p) => I(...p)));
+  const beds = new Set((h.beds ?? []).flatMap(([x, y]) => [I(x, y), I(x + 1, y)])); // 침대는 두 칸 너비다
   const wallSide = ([x, y]: Pos) => D4_LOCAL.filter(([dx, dy]) => tile[I(x + dx, y + dy)] !== FLOOR || bidA[I(x + dx, y + dy)] !== h.id).length;
   const far = (p: Pos) => Math.max(Math.abs(p[0] - exit[0]), Math.abs(p[1] - exit[1]));
   const spots = h.floors

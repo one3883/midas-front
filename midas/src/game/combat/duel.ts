@@ -176,7 +176,7 @@ export function duelBeastAlly(sides: { allies: Unit[] }): Foe | null {
 
 /** 마을 사람의 직업에 맞는 싸움꾼 (대열 전투 직업은 rowDuel.ts JOB이, 출연진 그림은 battle/cast.ts가 이 키로 고른다) */
 const ALLY_JOB: Record<string, string> = {
-  영주: 'lord', 대장장이: 'blacksmith', '의수 장인': 'blacksmith', '목수 겸 수레공': 'blacksmith', 재봉사: 'tailor', 의원: 'physician',
+  영주: 'lord', 대장장이: 'blacksmith', '의수 장인': 'blacksmith', '목수 겸 수레공': 'blacksmith', '의수 장인 제자': 'blacksmith', '목수 제자': 'blacksmith', '의수상점 안주인': 'merchant', '목수집 안주인': 'merchant', 재봉사: 'tailor', 의원: 'physician',
   '방앗간 주인': 'miller', '방앗간 일꾼': 'miller', '여관 주인': 'innkeeper', 조리사: 'innkeeper', 제빵사: 'innkeeper',
   운반꾼: 'scout', 흙꾼: 'earthWorker', 농부: 'farmer', '농사 품꾼': 'farmer', 강꾼: 'riverWorker',
   '숲 사냥꾼': 'forestHunter', '다친 사냥꾼': 'forestHunter', 헌터: 'hunter', '상단 호위': 'hunter', 경비병: 'guard', 경비대장: 'guard',

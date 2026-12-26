@@ -61,6 +61,8 @@ import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
 import { stepConstructions, stepNomads } from './village/construction';
 import { stepAnimals } from './village/livestock';
+import { stableTurn } from './village/horses';
+import { wagonTurn } from './village/wagon';
 import { stepHomeOrder } from './village/homeWorks';
 import { stepPlayerLife } from './village/playerLife';
 import { regrowGathered } from './rules/gathering';
@@ -187,6 +189,8 @@ function* worldTurn(): Generator<void, void> {
   stepHomeOrder(); // 목수에게 맡긴 주인공 집 공사 완공 (village/homeWorks.ts)
   stepPlayerLife(); // 주인공의 몸·처지가 달라졌으면 인생 연대기에 적는다 (village/playerLife.ts)
   stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)
+  wagonTurn(); // 상단 짐수레가 서고 떠난다 (village/wagon.ts)
+  stableTurn(); // 말 우리와 주인공의 말 (village/horses.ts)
   stepAnimals(); // 마굿간 가축 배회 (village/livestock.ts)
 
   announceHour(h, d);

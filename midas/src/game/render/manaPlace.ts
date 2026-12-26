@@ -1,6 +1,8 @@
 // Mana Seed 시험판의 땅·집·소품 조각표 (건물은 manaTown.ts). 순수 자료와 계산만 둔다: 묶는 스크립트(scripts/pack-mana.mjs)와 게임(render/mana.ts)이 함께 읽는다.
 // 자리는 모두 원본 시트의 칸(16점) 단위다. 원본은 유료라 깃에 없고, 묶은 그림도 midas/mana-seed/place/에만 둔다.
 
+import { SHOP_POSTS } from '../map/townProps.ts';
+import { DECO_ART, DECO_TURN, FENCE_ART, fenceCut } from './manaDeco.ts';
 import { ROOM_CUTS } from './manaRooms.ts';
 
 export type Season4 = '봄' | '여름' | '가을' | '겨울';
@@ -57,7 +59,6 @@ for (const s of SEASONS4) {
 }
 Object.assign(cuts, {
   pave: { file: KEEP, at: [0, 10, 5, 3] },
-  lowWall: { file: 'Fences & Walls 3.1/low stone wall 16x16', at: [0, 0, 7, 4] },
   'board|hours': { file: `${VILLAGE.replace('accessories', 'signposts')} 48x64`, at: [45, 0, 3, 4] }, 'board|notice': { file: `${VILLAGE.replace('accessories', 'notice boards')} 48x64`, at: [0, 8, 3, 4] },
   tallPlant: { file: `${VILLAGE} 16x48`, at: [0, 0, 1, 3] }, pot0: { file: `${VILLAGE} 16x16`, at: [5, 2, 1, 1] }, pot1: { file: `${VILLAGE} 16x16`, at: [6, 2, 1, 1] }, pot2: { file: `${VILLAGE} 16x16`, at: [7, 2, 1, 1] },
 } satisfies Record<string, Cut>);
@@ -68,7 +69,7 @@ for (const s of SEASONS4) Object.assign(cuts, {
   [`forest0|${s}`]: { file: `${TALL[s]} 80x112`, at: [0, 0, 5, 7] }, [`forest1|${s}`]: { file: `${TALL[s]} 80x112`, at: [5, 0, 5, 7] }, [`forest2|${s}`]: { file: `${TALL[s]} 80x112`, at: [10, 0, 5, 7] },
   [`cliff|${s}`]: { file: WHOLE[s], at: [17, 0, 6, 7] }, [`steps|${s}`]: { file: WHOLE[s], at: [14, 8, 3, 5] }, [`fall|${s}`]: { file: WHOLE[s], at: [26, 0, 6, 9] },
   [`litter|${s}`]: { file: WHOLE[s], at: [13, 0, 3, 5] }, [`speck|${s}`]: { file: WHOLE[s], at: [5, 6, 4, 2] },
-  [`bush|${s}`]: { file: `${FOREST[s]} 16x32`, at: [5, 0, 1, 2] }, [`roundBush|${s}`]: { file: `${FOREST[s]} 32x32`, at: [s === '가을' ? 0 : 2, 0, 2, 2] },
+  [`bush|${s}`]: { file: `${FOREST[s]} 16x32`, at: [5, 0, 1, 2] }, /* 열매 없는 덤불과 열매 달린 덤불 */ [`roundBush|${s}`]: { file: `${FOREST[s]} 32x32`, at: [0, 0, 2, 2] }, [`berries|${s}`]: { file: `${FOREST[s]} 32x32`, at: [s === '겨울' ? 0 : 2, 0, 2, 2] },
   [`deadStump|${s}`]: { file: `${FOREST[s]} 32x32`, at: [8, 0, 2, 2] }, [`bigStump|${s}`]: { file: `${FOREST[s]} 48x32`, at: [0, 0, 3, 2] }, [`log|${s}`]: { file: `${FOREST[s]} 48x32`, at: [3, 0, 3, 2] },
 } satisfies Record<string, Cut>);
 const FENCE = 'Fences & Walls 3.1/ranch style fence 16x16', PLANKS = 'Bridges & More 2.2/bridges & more v1', CAMP = 'Traveler\'s Camp 2.0/travelers camp 32x32';
@@ -116,6 +117,16 @@ Object.assign(cuts, {
   'carry|mapleResin': { file: ICONS, at: [0, 59, 1, 1] }, 'carry|mutantScale': { file: ICONS, at: [7, 57, 1, 1] },
   'carry|money': { file: ICONS, at: [7, 22, 1, 1] }, 'carry|sack': { file: ICONS, at: [1, 16, 1, 1] },
 } satisfies Record<string, Cut>);
+// 상단이 온 날 광장에 서는 짐수레와 물건 양탄자 (village/wagon.ts)
+cuts.wagon = { file: `${VILLAGE} 80x96`, at: [10, 12, 5, 6] };
+cuts.wares = { file: 'NPC Pack #1 3.0/bonus merchant goods', at: [0, 0, 5, 5] };
+// 성 안 소품과 울타리, 가게 간판 (render/manaDeco.ts)
+for (const [name, [file, at]] of Object.entries(DECO_ART)) cuts[`deco|${name}`] = { file, at };
+for (const [name, turn] of Object.entries(DECO_TURN)) for (const [when, [file, at]] of Object.entries(turn)) cuts[`deco|${name}|${when}`] = { file, at };
+for (const [key, [file, at]] of Object.entries(FENCE_ART)) { const [kind, side] = key.split('|'); for (let k = 0; k < 4; k++) cuts[fenceCut(kind, side, k, k)] = { file, at: at(k, k) }; }
+for (let k = 0; k < 3; k++) { cuts[`plot|herbs|${k}`] = { file: 'Alchemy Gear 2.0/alchemy reagents 16x16', at: [k, 0, 1, 1] }; cuts[`plot|flowers|${k}`] = { file: 'Royal Garden 1.1/royal sheets/royal 16x32 v01', at: [1 + k, 0, 1, 2] }; }
+cuts.shopPost = { file: `${VILLAGE} 48x80`, at: [21, 5, 3, 5] };
+for (const { shop, icon } of SHOP_POSTS) cuts[`shopIcon|${shop}`] = { file: `${VILLAGE} 16x16`, at: [icon[0], icon[1], 1, 1] };
 Object.assign(cuts, ROOM_CUTS);
 export const CUTS: Readonly<Record<string, Cut>> = cuts;
 

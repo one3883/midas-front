@@ -90,6 +90,14 @@ export function drawFall(stage: Brush, weather: string, now: number, v: View) {
   stage.image(boltPic(strike.bolt), (struck.x - v.camX) * v.S - 16 * z, (struck.y - v.camY) * v.S - BOLT_H * z, 32 * z, BOLT_H * z).setAlpha(strike.alpha);
 }
 
+/** 마법사가 부른 번개가 마법진 한가운데 꽂힌다 (units/lightningMage.ts summonedBolt) */
+export function drawSummonedBolt(stage: Brush & { glow(color: number, alpha: number, x: number, y: number, size: number): void }, at: { x: number; y: number }, strike: { bolt: number; alpha: number }, v: View) {
+  const z = v.S / T, X = (at.x - v.camX) * v.S, Y = (at.y - v.camY) * v.S;
+  stage.setDepth(0.1 + at.y * 0.001);
+  stage.image(boltPic(strike.bolt), X - 16 * z, Y - BOLT_H * z, 32 * z, BOLT_H * z).setAlpha(strike.alpha);
+  stage.glow(0xf0f5aa, 0.8 * strike.alpha, X, Y, v.S * 9);
+}
+
 /** 빗방울이 튀는 칸인가: 하늘이 트인 땅과 물. 지붕·성벽·나무 밑동은 뺀다 */
 const isOpen = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < OUTDOOR_H && (pass(x, y) || tile[I(x, y)] === LAKE || tile[I(x, y)] === RIVER);
 const DROP_MS = 600; // 여덟 장 × 75ms

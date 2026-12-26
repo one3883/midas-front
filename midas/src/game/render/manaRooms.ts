@@ -1,7 +1,8 @@
 // Mana Seed 실내 자료(살림집, 가게와 일터, 2층 살림방, 대장간 지하, 여관과 마을 회관, 마법사 저택, 축사, 우리 집 지하실): 방마다 가구·창·벽걸이가 어디에 놓이는지. 순수 자료와 계산만 둔다.
 // 벽·바닥·테두리는 방 크기만 보고 render/mana.ts가 깔고, 그 재료는 집 바깥과 같은 팩을 쓴다 (manaTown.ts MANA_HOUSES의 pack).
-// 칸은 방 왼쪽 위에서 센다. 네모난 방은 0·1줄이 벽, 2줄부터 바닥이고, 그림만 벽을 한 줄 위(-1)까지 올린다. 들쭉날쭉한 방은 floor에 바닥 네모들을 적으면 벽이 그 위에 저절로 선다.
+// 칸은 방 왼쪽 위에서 센다. 네모난 방은 0·1줄이 벽, 2줄부터 바닥이고, 오른쪽에 붙은 침실은 map/homePlan.ts가 정하며(withWing), 그림만 벽을 한 줄 위(-1)까지 올린다. 들쭉날쭉한 방은 floor에 바닥 네모들을 적으면 벽이 그 위에 저절로 선다.
 // 지킬 것: 서 있는 가구는 지도에서 원래 막힌 칸에만 놓고, 막힌 칸은 빠짐없이 덮는다 (scripts/test-gameplay.ts가 본다).
+import { HOME_WINGS, MANOR_BEDROOM, wingBeds, wingFloor, wingItems, wingX } from '../map/homePlan.ts';
 import type { Cut } from './manaPlace';
 
 const COZY = 'Cozy Furnishings 2.3/cozy furnishings ';
@@ -160,14 +161,18 @@ const low = (x: number, y: number, wood: Wood, ...on: PieceName[]): Item[] => [a
 const onTop = (x: number, y: number, ...on: PieceName[]): Item[] => on.map((n, k): Item => ({ n, x: x + k, y: y - 0.7, z: y }));
 
 /** 건물 그림이 집 팩이 아닌 곳(manaTown.ts BIGS)의 방 재료 */
-export const ROOM_PACK: Readonly<Record<string, RoomPack>> = { 잡화점: 'timber', '정거장 숙소': 'timber', '현자의 집': 'half', '중앙 여관': 'half', '마을 회관': 'stone', '마법사 저택': 'castle' };
+export const ROOM_PACK: Readonly<Record<string, RoomPack>> = {
+  잡화점: 'timber', '정거장 숙소': 'timber', '현자의 집': 'half', '중앙 여관': 'half', '마을 회관': 'stone', '마법사 저택': 'castle',
+  강둑집: 'timber', '낚시꾼의 집': 'stone', '목수의 집': 'timber', '약초꾼의 집': 'timber', '창고지기의 집': 'timber', 방앗간: 'timber', '수레 공방': 'timber', '철의 기사 집': 'stone', '보온석 창고': 'stone',
+  '골목 서쪽 집': 'half', '재봉사 집': 'half', '남쪽 이층집': 'half', '무상 학교': 'half', 직물점: 'half', 의수상점: 'half', 빵집: 'half',
+};
 /** 건물 표(map.ts B)에 없는 방: 자료 이름 → 재료와 지도의 워프 방 이름들. 축사 다섯은 같은 방이라 자료 하나를 함께 쓴다 */
 export const LONE_ROOMS: Readonly<Record<string, { pack: RoomPack; at: readonly string[] }>> = {
   축사: { pack: 'timber', at: ['주인공 축사', '주인공 축사 오른쪽', '마을 축사 1', '마을 축사 2', '마을 축사 3'] },
   '우리 집 지하실': { pack: 'castle', at: ['우리 집 지하실'] },
 };
 /** 살림집과 가게 방. 이름은 건물 이름 (map.ts B)이고, 2층 방은 뒤에 ' 2층'을 붙인다 (Building.upper). 건물이 아닌 방은 LONE_ROOMS */
-export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
+const BASE_ROOMS: Readonly<Record<string, RoomPlan>> = {
   // ── 축사 28×13칸 ──
   '축사': {
     floor: [[3, 4, 20, 6], [14, 10, 1, 1]],
@@ -366,13 +371,15 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
   },
   // 방 여러 개가 이어진 저택: 왼쪽 위 침실, 가운데 위 연회장, 가로 복도, 왼쪽 아래 교실, 가운데 서재, 오른쪽 아래 마법 연구실, 맨 아래 현관. 오른쪽 위 식당은 지도에서 통째로 막혀 있어 닫힌 문만 둔다
   '마법사 저택': {
-    floor: [[4, 7, 15, 5], [21, 7, 25, 6], [4, 12, 2, 1], [8, 12, 7, 1], [17, 12, 2, 1], [8, 13, 1, 1], [14, 13, 1, 1], [21, 13, 10, 1], [36, 13, 10, 1], [9, 14, 6, 2], [25, 14, 2, 2], [32, 14, 4, 2], [41, 14, 2, 3], [54, 14, 4, 2], [10, 16, 3, 1], [25, 16, 1, 1], [32, 16, 3, 1], [54, 16, 3, 1], [4, 17, 59, 1], [4, 18, 59, 2], [10, 20, 4, 2], [21, 20, 3, 17], [31, 20, 6, 2], [43, 20, 3, 17], [53, 20, 6, 2], [10, 22, 3, 1], [32, 22, 3, 1], [54, 22, 4, 1], [4, 23, 15, 10], [30, 23, 7, 1], [49, 23, 13, 1], [31, 24, 6, 3], [48, 24, 15, 9], [28, 27, 11, 3], [32, 30, 4, 5], [4, 33, 1, 2], [10, 33, 3, 2], [18, 33, 1, 2], [48, 33, 1, 2], [54, 33, 3, 2], [62, 33, 1, 2], [21, 37, 25, 1], [25, 38, 17, 2], [30, 40, 7, 1], [32, 41, 4, 3], [32, 44, 1, 1], [34, 44, 2, 1]],
+    floor: [[4, 7, 15, 5], [21, 7, 25, 6], [4, 12, 2, 1], [8, 12, 7, 1], [17, 12, 2, 1], [8, 13, 1, 1], [14, 13, 1, 1], [21, 13, 10, 1], [36, 13, 10, 1], [9, 14, 6, 2], [25, 14, 2, 2], [32, 14, 4, 2], [41, 14, 2, 3], [54, 14, 4, 2], [10, 16, 3, 1], [25, 16, 1, 1], [32, 16, 3, 1], [54, 16, 3, 1], [4, 17, 59, 1], [4, 18, 59, 2], [10, 20, 4, 2], [21, 20, 3, 17], [31, 20, 6, 2], [43, 20, 3, 17], [53, 20, 6, 2], ...MANOR_BEDROOM.floor, [10, 22, 3, 1], [32, 22, 3, 1], [54, 22, 4, 1], [4, 23, 15, 10], [30, 23, 7, 1], [49, 23, 13, 1], [31, 24, 6, 3], [48, 24, 15, 9], [28, 27, 11, 3], [32, 30, 4, 5], [4, 33, 1, 2], [10, 33, 3, 2], [18, 33, 1, 2], [48, 33, 1, 2], [54, 33, 3, 2], [62, 33, 1, 2], [21, 37, 25, 1], [25, 38, 17, 2], [30, 40, 7, 1], [32, 41, 4, 3], [32, 44, 1, 1], [34, 44, 2, 1]],
     tall: 10, gothic: [[13, 6], [17, 6], [27, 6], [38, 6]],
     zones: [['floorWood', 4, 7, 15, 9], ['floorTile', 21, 7, 25, 7], ['floorWood', 4, 23, 15, 12], ['floorWood', 28, 20, 11, 15]],
     items: [
       // 침실
       { n: 'headGold2', x: 4, y: 6, flat: true }, { n: 'footGold2', x: 4, y: 7, flat: true, z: 7.7 }, at('nightGold', 6, 7), at('shelfRed3', 10, 7), at('robeGold', 15, 7),
       at('globe', 7, 10), at('drawersGold', 10, 10), ...onTop(10, 10, 'scroll', 'candle'), at('geode', 16, 10), at('stoolRed', 12, 11), at('lectern', 15, 11), at('candleStand', 9, 12), at('candleStand', 13, 12),
+      // 식구 침실
+      ...MANOR_BEDROOM.beds.flatMap(([x, y]): Item[] => [{ n: 'headGold2', x, y: y - 1, flat: true }, { n: 'footGold2', x, y, flat: true, z: y + 0.7 }]), ...MANOR_BEDROOM.items.map(([n, x, y]) => at(n, x, y)),
       // 연회장
       at('bookWide', 22, 6), at('bookWide', 41, 6), at('halberd', 31, 6), at('throne', 32.5, 6), { ...at('halberd', 35, 6), flip: true },
       at('drawersGold', 30, 8), at('tableRed', 32, 8), at('drawersGold', 35, 8), ...onTop(30, 8, 'candle', 'bottle', 'plate', 'roast', 'plate', 'bread', 'candle'),
@@ -396,10 +403,10 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
     windows: [],
     wall: [
       ['painting', 7, 4], ['bannerLion', 26, 4], ['bannerCross', 30, 5], ['bannerLion', 36, 5], ['bannerCross', 40, 4],
-      ['pic2', 5, 15], ['pic4', 7, 15], ['painting', 17, 15.5], ['bannerLion', 21, 15.5], ['pic1', 23, 15], ['bannerCross', 28, 15.5], ['pic5', 30, 15], ['pic3', 37, 15], ['bannerCross', 39, 15.5], ['painting', 44, 15.5], ['shield', 47, 15], ['bannerLion', 49, 15.5], ['doorCastle', 55, 13], ['pic0', 59, 15], ['pic2', 61, 15],
+      ['pic2', 5, 15], ['pic4', 7, 15], ['painting', 17, 15.5], ['bannerLion', 21, 15.5], ['pic1', 23, 15], ['bannerCross', 28, 15.5], ['pic5', 30, 15], ['pic3', 37, 15], ['bannerCross', 39, 15.5], ['painting', 44, 15.5], ['shield', 47, 15], ['bannerLion', 49, 15.5], ['pic0', 59, 15], ['pic2', 61, 15],
       ['pic1', 17, 21], ['pic3', 8, 21], ['pic0', 25, 35], ['bannerLion', 27, 35.5], ['painting', 29, 35.5], ['painting', 37, 35.5], ['bannerLion', 40, 35.5], ['pic4', 42, 35],
     ],
-    rugs: [['rugBlue', 8, 8, 7, 4], ['rugRed', 28, 9, 11, 3], ['rugFine', 31, 23, 6, 4], ['rugFine', 52, 25, 7, 5], ['rugRed', 32, 37, 4, 7]],
+    rugs: [['rugBlue', 8, 8, 7, 4], ['rugBlue', 53, 9, 6, 3], ['rugRed', 28, 9, 11, 3], ['rugFine', 31, 23, 6, 4], ['rugFine', 52, 25, 7, 5], ['rugRed', 32, 37, 4, 7]],
   },
   // ── 2층 살림방 (맨 아래 바닥줄 가운데가 내려가는 계단 구멍이다) ──
   '의원 2층': {
@@ -428,3 +435,21 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
     windows: [6], slits: [13], wall: [['ladles', 8, 0], ['pans', 10, 0], ['garlic', 12, 0]], rug: ['rugBlue', 9, 5, 5, 3],
   },
 };
+/** 침실이 딸린 방: 본채 그림에 침실 바닥·침대·가구·창을 더한다 (map/homePlan.ts) */
+function withWing(name: string, plan: RoomPlan): RoomPlan {
+  const w = HOME_WINGS[name];
+  if (!w) return plan;
+  const x = wingX(w), beds = wingBeds(w);
+  return {
+    ...plan,
+    floor: [...(plan.floor ?? [[1, w.top, w.edge, w.rows]]), ...wingFloor(w)],
+    items: [
+      ...plan.items,
+      ...beds.flatMap(([bx, by]): Item[] => [{ n: 'head2', x: bx, y: by - 1, flat: true }, { n: 'foot2', x: bx, y: by + 1, flat: true, z: by + 0.7 }]),
+      ...wingItems(w).map(([n, ix, iy]) => at(n, ix, iy)),
+    ],
+    slits: [...(plan.slits ?? []), x + 2],
+    wall: [...(plan.wall ?? []), [`pic${name.length % 6}`, x, w.top - 2], [`pic${(name.length + 3) % 6}`, x + 4, w.top - 2]],
+  };
+}
+export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = Object.fromEntries(Object.entries(BASE_ROOMS).map(([name, plan]) => [name, withWing(name, plan)]));

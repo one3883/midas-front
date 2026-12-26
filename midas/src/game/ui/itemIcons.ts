@@ -73,6 +73,8 @@ for (const id of CROP_IDS) {
   CROP_CELL[CROPS[id].seedItem] = [s.harvestX - 56, s.y + 8];
 }
 
+CROP_CELL.wildBerry = CROP_CELL.thornBerry; // 산딸기: 가시딸기 그림을 함께 쓴다
+
 /** Crafting And Professions 벌목 시트(world/craft_logging.png)의 통나무 소지품 아이콘 (6×8, 40px 간격).
  *  단풍나무·고목 통나무는 그림이 없어 히코리·버드나무 아이콘을 붉게·검게 물들여 쓴다 */
 const LOG_ICON_X: Record<string, number> = { logOak: 17, logHickory: 57, logPine: 97, logWillow: 137, logBirch: 185, logMaple: 57, logAncient: 137, wood: 17 };

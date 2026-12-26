@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
+import { PLAN_WALLS } from '../src/game/map/townPlan.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, '..', '..', '등잔주-Tiled');
@@ -123,15 +124,20 @@ eachBlob(opened, (cells) => {
 eachBlob(struct, (cells) => {
   if (cells.length <= 120 && cells.some((c) => doorNear[c]) && !cells.some((c) => opened[c])) for (const c of cells) structKind[c] = K.BUILDING;
 });
+/** 새 성벽과 남문 (townPlan.ts). tmx에는 소품 층으로 적혀 있다 */
+const onTownWall = (x, y) => PLAN_WALLS.some(([ax, ay, w, h]) => x >= ax && y >= ay && x < ax + w && y < ay + h);
 // 소품 층: 성 밖의 뭉툭한 덩어리(요정 심연의 보라 나무, 남서 구릉의 덤불)는 숲이다. 가늘거나 작은 것(울타리·우물·통)은 소품
 const propKind = new Int8Array(W * H).fill(-1);
-eachBlob(L['울타리·우물·장터'], (cells) => {
+// 성벽은 옆 숲과 한 덩어리로 묶이지 않게 먼저 뺀다
+const loose = L['울타리·우물·장터'].map((g, i) => (onTownWall(i % W, Math.floor(i / W)) ? 0 : g));
+eachBlob(loose, (cells) => {
   const xs = cells.map((c) => c % W), ys = cells.map((c) => Math.floor(c / W));
   const bw = Math.max(...xs) - Math.min(...xs) + 1, bh = Math.max(...ys) - Math.min(...ys) + 1;
   const inTown = cells.every((c) => districts[district[c]]?.name === TOWN);
   const k = !inTown && cells.length >= 6 && Math.min(bw, bh) >= 3 ? K.TREE : K.PROP;
   for (const c of cells) propKind[c] = k;
 });
+for (let i = 0; i < W * H; i++) if (onTownWall(i % W, Math.floor(i / W))) propKind[i] = K.WALL;
 // 큰 나무(type bigTree, 게임이 따로 그리는 단풍나무·고목): 수관 네모를 숲으로 친다
 const bigCanopy = new Uint8Array(W * H);
 for (const o of ofType('bigTree')) {

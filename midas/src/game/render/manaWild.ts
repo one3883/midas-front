@@ -3,9 +3,10 @@
 // 무작위는 hash01만 쓴다 (세계 난수를 건드리지 않는다).
 
 import { hash01 } from '../core/random';
-import { BIG_TREES, BOULDERS, I, LOGGING_TREES, MINE, ORE_NODES, OUTDOOR_H, W, pass, tile } from '../map/map';
+import { BIG_TREES, BOULDERS, I, LOGGING_TREES, MINE, ORE_NODES, OUTDOOR_H, W, pass, stoneAt, tile } from '../map/map';
 import { CREMATORIUM, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL } from '../map/tiles';
 import { places, tileSize } from '../map/town';
+import { CLIFF_H, CLIFF_SIDE, PLAN_CLIFFS } from '../map/townPlan';
 import { SIDE_WALLS, BIGS, TOWN_GROUND, WILD_HOUSES } from './manaTown';
 
 type Rect = readonly [x: number, y: number, w: number, h: number];
@@ -55,13 +56,19 @@ const BUSHES: readonly Pick[] = [['shrub', true], ['shrub', true], ['bush', true
 const GOODS: readonly Pick[] = [['barrel', false], ['crate', false], ['wood', false], ['plant', false]];
 const GOODS_WIDE: readonly Pick[] = [['firewood', false], ['bigCrate', false], ['kegs', false], ['chopStump', false], ['fishRack', false]];
 
+/** 성 안 언덕 끝의 절벽 (map/townPlan.ts PLAN_CLIFFS). 가운데는 두 조각을 번갈아 잇고, 오른쪽이 높은 언덕의 왼쪽 옆면을 덧댄다 */
+export const TOWN_CLIFFS: readonly Cliff[] = [
+  ...PLAN_CLIFFS.flatMap(([x0, x1, y0]) => Array.from({ length: (x1 - x0) * CLIFF_H }, (_, k): Cliff => ({ x: x0 + (k % (x1 - x0)), y: y0 + Math.floor(k / (x1 - x0)), col: 19 + (k % (x1 - x0)) % 2, row: 3 + Math.floor(k / (x1 - x0)) }))),
+  ...Array.from({ length: CLIFF_SIDE[2] }, (_, k): Cliff => ({ x: CLIFF_SIDE[0], y: CLIFF_SIDE[1] + k, col: 22, row: 1 })),
+].filter((c) => tile[I(c.x, c.y)] !== LAKE);
+
 export function buildWild(): Wild {
   const props: WildProp[] = [], floor = new Set<number>(), cliffs: Cliff[] = [], fires: { x: number; y: number }[] = [], taken = new Set<number>();
   const block = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) taken.add(I(a, b)); };
   const add = (x: number, y: number, [name, seasonal]: Pick, w = 1, h = 1, dx = (w - 1) / 2) => { props.push({ x, y, name, seasonal, w, h, dx }); block(x, y - h + 1, w, h); };
 
   for (const h of WILD_HOUSES) block(h.x, h.y - (h.deep ?? 4), h.w, (h.deep ?? 4) + 1);
-  for (const b of BIGS) for (const [x, y] of b.at) block(Math.round(x) + b.solid[0], Math.round(y) + b.solid[1], b.solid[2], b.solid[3]);
+  for (const b of BIGS) for (const [x, y] of b.at) block(x + b.solid[0], y + b.solid[1], b.solid[2], b.solid[3]);
   for (const t of [...LOGGING_TREES, ...ORE_NODES]) taken.add(I(t.x, t.y));
   for (const [x, y] of SIGNS) block(x, y, 2, 1);
   for (const s of SIDE_WALLS) block(s.x, s.y0, s.w, s.y1 - s.y0 + 1); // 동·서 성벽은 땅 자리(TOWN_GROUND)보다 한 칸 넓다
@@ -119,6 +126,7 @@ export function buildWild(): Wild {
     if (at) cliffs.push({ x, y, col: at[0], row: at[1] });
   }
   for (const c of cliffs) taken.add(I(c.x, c.y));
+  cliffs.push(...TOWN_CLIFFS);
 
   // 낮은 나무 울타리
   for (const pen of PENS) for (let y = pen[1]; y < pen[1] + pen[3]; y++) for (let x = pen[0]; x < pen[0] + pen[2]; x++) {
@@ -133,8 +141,6 @@ export function buildWild(): Wild {
     if (y === YARD_GATE[1] + 1) add(x, y, ['gateBeam', false], 1, 2);
     else if (y > YARD_GATE[1] + 1 && !open(x, y + 1)) add(x, y, ['stake', false], 1, y - YARD_GATE[1] - 1);
   }
-  // 성벽 바깥에 붙은 한 칸: 덤불을 줄지어 심는다
-  for (const x of [100, 203]) for (let y = 67; y < 179; y++) if (open(x, y)) add(x, y, ['shrub', true]);
 
   // 붙어 있는 칸끼리 묶는다 (벽 칸은 벽 칸끼리)
   const seen = new Set<number>(), groups: { cells: number[]; x: number; y: number; w: number; h: number }[] = [];
@@ -216,7 +222,9 @@ export function buildWild(): Wild {
   return { props, floor, litter, cliffs, bare, fires };
 }
 
-/** 성 밖 길 (흙길). 성문 앞 한 칸은 성 안 돌길 밑으로 겹쳐 잇는다 */
-export const isTrail = (x: number, y: number) => (tile[cellAt(x, y)] === ROAD && !onBridge(x, y) && !TOWN_GROUND.some(([ax, ay, w, h]) => within([ax + 1, ay + 1, w - 2, h - 2], x, y))) || DIRT_YARD.some((r) => within(r, x, y)) || tile[cellAt(x, y)] === CREMATORIUM
+/** 돌길: 성 안 광장·큰길과 남문 앞 길 (지도의 '광장과 뜰' 층) */
+export const isStoneRoad = (x: number, y: number) => within([69, 67, 138, 133], x, y) && tile[I(x, y)] === ROAD && stoneAt(x, y);
+/** 흙길: 성 밖 길과 성 안 골목 */
+export const isTrail = (x: number, y: number) => (tile[cellAt(x, y)] === ROAD && !onBridge(x, y) && !isStoneRoad(x, y)) || DIRT_YARD.some((r) => within(r, x, y)) || tile[cellAt(x, y)] === CREMATORIUM
   || (!!MINE && within([MINE.x + 1, MINE.y + 1, MINE.w - 2, MINE.h - 2], x, y));
 export const isStoneYard = (x: number, y: number) => STONE_YARD.some((r) => within(r, x, y));

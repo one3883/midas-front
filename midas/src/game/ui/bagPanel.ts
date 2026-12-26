@@ -38,7 +38,7 @@ import { relicArtImage } from './relicArt';
 import { playSfx } from './sfx';
 import { DIM, GOLD, INK, clip, clipRect, text, textWidth, wrap } from './text';
 import { button } from './widgets';
-import { INGOT_PRICES, COMMON_PRICES, FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES } from '../rules/gathering';
+import { INGOT_PRICES, COMMON_PRICES, FIBER_PRICES, FLOWER_ITEMS, HERB_PRICES, LOG_PRICES, ORE_PRICES, WILD_FOOD } from '../rules/gathering';
 
 interface Entry { id: string; name: string; n: number; desc: string }
 
@@ -115,6 +115,7 @@ export function describeItem(id: string): string {
   if (id === 'axe') return '나무를 베는 도끼. 손에 들고 나무 밑동을 바라보며 [E]를 누르면 찍는다.';
   if (id === 'pickaxe') return '바위를 깨는 곡괭이. 손에 들고 광맥을 바라보며 [E]를 누르면 캔다. 쇠 곡괭이로는 돌·구리·철을, 구리 곡괭이부터는 석탄·주석도 캔다.';
   if ((FLOWER_ITEMS as readonly string[]).includes(id)) return '성 밖 덤불에서 꺾은 꽃. 그 지역에서만 피고 겨울에는 시든다. 팔 데는 없지만 선물로 건넬 수 있다. 사람마다 좋아하는 꽃이 하나씩 있다.';
+  if (id === 'wildBerry') return '[임시] 성 안 풀밭 덤불에서 딴 산딸기. 따서 바로 먹는다. 겨울에는 열리지 않는다.';
   if (id === 'wood') return `집 둘레 나무나 밭 그루터기에서 얻은 잡목. 목수에게 하나에 ${COMMON_PRICES.wood}닢에 팔 수 있다.`;
   if (id === 'stone') return `밭에 박힌 돌이나 큰 바위를 깨서 얻은 돌. 목수에게 하나에 ${COMMON_PRICES.stone}닢에 팔 수 있다.`;
   if (id === 'fiberGrass') return `집 둘레나 밭에서 뜯은 풀. 재봉사에게 한 줌에 ${COMMON_PRICES.fiberGrass}닢에 팔 수 있다.`;
@@ -133,7 +134,7 @@ export function describeItem(id: string): string {
   if (id === 'dagger') return '늘 지니고 다니는 단검.';
   if (id === 'forestKingCore') return '바위산 꼭대기의 숲의 왕에게서 꺼낸 핵. 주먹만 하고, 다른 핵보다 무겁다. 떠돌이 학자가 찾던 것이다.';
   if (id === 'driedHerbs') return '의원이 그늘에서 말려 둔 약초 한 묶음. 떠돌이 학자에게 가져간다.';
-  if (id === 'moatFish') return '낚시꾼 식구가 해자에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
+  if (id === 'moatFish') return '낚시꾼 식구가 호수에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
   if (id === 'mooseAntler') return '가을빛 구릉에서 쓰러뜨린 큰사슴의 뿔. 떠돌이 학자에게 가져간다.';
   if (id === 'krakenInk') return '물속에서 쓰러뜨린 큰문어에게서 건진 먹물주머니. 떠돌이 학자에게 가져간다.';
   if (id === 'potionBowl') return '대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
@@ -190,6 +191,7 @@ export function describeItem(id: string): string {
 }
 
 function foodInfo(id: string): { meals: number; unit: string } | null {
+  if (WILD_FOOD[id]) return WILD_FOOD[id];
   const good = GOODS[id];
   if (good && good.foodMeals > 0) return { meals: good.foodMeals, unit: good.unit };
   const crop = CROPS[id];
@@ -213,7 +215,7 @@ export function eatFromBag(it: { id: string; name: string }) {
 
 function storeAtHome(it: Entry) {
   const info = foodInfo(it.id);
-  if (!info || P.gone || P.fugitive || !P.home || !removeItem(P.inv, it.id, 1)) return;
+  if (!info || WILD_FOOD[it.id] || P.gone || P.fugitive || !P.home || !removeItem(P.inv, it.id, 1)) return;
   ensureHouseFields(P.home);
   if (GOODS[it.id]) addStock(P.home.goods!, it.id, 1);
   else addStock(P.home.pantry!, it.id, 1);
@@ -404,7 +406,7 @@ export function drawBag(close: () => void, onTab?: (tab: GrimTab) => void) {
     }
     if (foodInfo(it.id)) {
       button('bag-eat', x + W - 98, y + H - 22, '먹기', () => eatFromBag(it), {}, 42);
-      if (!P.gone && !P.fugitive && P.home) {
+      if (!P.gone && !P.fugitive && P.home && !WILD_FOOD[it.id]) {
         button('bag-store', x + W - 158, y + H - 22, '집에 두기', () => storeAtHome(it), {}, 56);
       }
     }

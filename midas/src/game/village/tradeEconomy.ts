@@ -447,6 +447,23 @@ function stepCraftAndRepairs(d: number) {
       addNpcLog(carp, `수레와 창고 문을 고쳐 ${earned}닢을 벌었다`);
     }
   }
+
+  // 4) 제자의 잔손질: 재료를 쓰지 않는 손일이라 스승보다 싸다. 스승이 다녀간 부잣집 다음 집으로 간다
+  const targets = (skip: Building) => houses.filter((h) => h !== skip && h.money >= 12 && family(h).length).sort((a, b) => b.money - a.money);
+  const boy = G.npcs.find((n) => n.job === '목수 제자' && canWorkToday(n, d));
+  if (boy) for (const cli of targets(boy.home).slice(2, 4)) earnByHand(cli, boy, 2, '문짝·울타리 손질');
+  // 5) 의수상점: 갑옷·보호대 마디를 맞추고 몸이 불편한 사람의 보조기를 손본다
+  const limbs = G.npcs.find((n) => (n.job === '의수 장인' || n.job === '의수 장인 제자') && canWorkToday(n, d));
+  if (limbs) for (const cli of targets(limbs.home).slice(0, 3)) earnByHand(cli, limbs, 2, '보호대·보조기 손질');
+}
+
+/** 손일 한 번의 값을 치르고 두 집 장부에 적는다 */
+function earnByHand(from: Building, worker: Npc, price: number, what: string) {
+  const fee = transferMoney(from, worker.home, price, worker);
+  if (fee <= 0) return;
+  G.econStats.servicePaid += fee;
+  addHouseLog(from, `${what} (-${fee}닢)`);
+  addHouseLog(worker.home, `${worker.name}: ${what} +${fee}닢`);
 }
 
 /** 16:00 의원 진료 (인정·의리·자기보호·상대와의 친분·집 형편을 따져 할인/무료/거절 결정) */

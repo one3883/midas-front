@@ -195,7 +195,7 @@ function spawnBody(b: Body, initial: boolean) {
     const p = lakeSpot(b, true, far) ?? lakeSpot(b, false, far); // 좁은 해자는 깊은 칸이 차 있으면 아무 칸에
     if (p) {
       G.foes.push(makeWaterTwisted(p[0], p[1]));
-      if (!initial) log(b.name === '해자' ? '성 앞 사람들이 해자 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.' : '호숫가 사람들이 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.');
+      if (!initial) log(b.name === '해자' ? '성 안 사람들이 호수 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.' : '호숫가 사람들이 물속에서 사람 모양으로 출렁이는 것을 봤다고 수군댄다.');
     }
   }
 }

@@ -31,6 +31,7 @@ import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
+import { RIDE_STEP, carryRider, horseOffers, riding } from '../village/horses';
 import { LINES, talkLine } from '../units/dialogue';
 import { family, who } from '../units/people';
 import { type Unit, attitudeOf, checkDiscovery, isFoeUnit } from '../units/awareness';
@@ -244,6 +245,7 @@ export function move(dx: number, dy: number) {
   }
   const wasIndoor = indoor(P.x, P.y);
   const wasSwimming = inLake(P.x, P.y);
+  const wasRiding = riding();
   P.x = nx;
   P.y = ny;
   const seat = playerSeat();
@@ -252,6 +254,7 @@ export function move(dx: number, dy: number) {
     noteWaterEdge(wasSwimming, inLake(P.x, P.y));
     if (fishingActive()) cancelFishing(true);
   }
+  carryRider(wasRiding); // 탄 말도 함께 간다 (village/horses.ts)
   syncCarriedCorpse();
   syncCarriedDowned(); // 업은 쓰러진 사람도 같은 칸으로 (village/downedHelp.ts)
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
@@ -280,7 +283,7 @@ export function move(dx: number, dy: number) {
   // 계속 걷는 중이면 앞 걸음이 끝난 시각부터 센다 (입력을 확인하는 간격만큼 멈칫하지 않게)
   const from = now - nextStepAt < 100 ? nextStepAt : now;
   nextStepAt = from + stepMs(sx, sy);
-  springVillageStep(); // 용수철 다리는 20걸음마다 기력 1
+  if (!riding()) springVillageStep(); // 용수철 다리는 20걸음마다 기력 1
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
   stepOuting(true);
   stepRoadGuardProximity();
@@ -304,6 +307,8 @@ const SWAP_AFTER_PUSHES = 3;
  */
 const PAVED_STEP = 0.8; // 걸음 시간 0.8배 = 걷기 속도 25% 빠르게
 function stepMs(dx: number, dy: number) {
+  // 말을 타면 말의 다리로 간다. 못 쓰는 다리도 바닥난 기력도 걸음을 늦추지 않는다
+  if (riding()) return PLAYER_STEP_MS * creatorStepMul() * RIDE_STEP * (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1) * (pavedAt(P.x, P.y) ? PAVED_STEP : 1);
   noteLegSlow(P); // 다리 불이익이 있으면 하루 한 번 이유를 띄운다
   const legMul = legStepMul(P) * (springLegs().length ? SPRING_STEP_MUL : 1); // 못 쓰는 다리: 한 다리 2배, 두 다리 3배. 용수철 다리는 조금 빠르다
   const tired = exhausted() ? 1.5 : 1; // 기력이 바닥나면 걸음도 무겁다
@@ -857,6 +862,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
               label: '요즘 마을 돌아가는 일을 묻는다',
               fn: () => say(n, villageBriefingText('inn', n)),
             },
+            ...(P.horse || pMonster() ? [] : [{ label: '말을 사고 싶다', fn: () => choose('“[임시] 우리에 있는 놈들 가운데 하나 골라 봐. 순한 놈들이야. 밤에는 풀어 둬도 제 집을 찾아와.”', [...horseOffers(n), { label: '그만둔다', fn: () => {} }], n) }]),
           ]
         : []),
       ...mOpts,

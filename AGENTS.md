@@ -45,7 +45,7 @@
 작업은 한 AI가 만들고 다른 AI가 검토한다. 검토는 만든 쪽의 보고서가 아니라 `git diff`(새 파일은 파일 전체)로 한다. 만든 쪽도 넘기기 전에 이 목록으로 스스로 확인한다.
 
 1. **결정성**: `chance()`·`rpick()`·`eventRandom`을 새로 부르거나 빼거나 순서를 바꾸지 않았다. 대사·문장 고르기는 `hash01`로 한다. `chance()`가 `log()`와 묶여 있으면 `chance()`는 그대로 두고 `log()`만 감쌌다
-2. **저장 호환**: 저장되는 타입(`G_KEYS`, `Npc`, `VillageRumor` 등)에 더한 필드는 선택 필드다. 옛 저장(`midas-deungjan-v15`)을 그대로 불러온다
+2. **저장 호환**: 저장되는 타입(`G_KEYS`, `Npc`, `VillageRumor` 등)에 더한 필드는 선택 필드다. 옛 저장(`midas-deungjan-v16`)을 그대로 불러온다
 3. **주인공이 아는 것만**: 주인공이 보지도 듣지도 못한 일은 `log()`하지 않고 소문으로 남긴다(`village/awareness.ts awareOf`). 들리기만 했으면 이름·이유를 빼고, `reportDisturbance` 문장에도 이름을 넣지 않는다. 관찰 모드와 주인공 본인·주인공 집 일은 예외다. 소문 피드(`G.rumorFeed`)는 한도가 있어 넘치면 오래된 것부터 밀려나므로, 매 턴이나 자주 되풀이되는 일로 소문을 만들지 않는다(근처에 이미 있는 소문을 쓴다)
 4. **비밀**: 무언가를 숨기는 사람(숨긴 식구, 범인, 비밀 가진 사람)을 그 비밀 소문의 `seedIds`·목격자로 넣지 않았다. 주민이 제 집 이야기를 남의 소문처럼 꺼내지 않는다
 5. **부작용 위치**: 기록·표시(`log`, `playerHeard`, 상태 변경)를 그리기 함수나 매 프레임 불리는 곳에 두지 않았다. 플레이어 행동이나 세계 턴에서만 바뀐다
@@ -84,7 +84,7 @@
 
 tmx가 바뀐 커밋을 받았으면, `npm run deploy:assets`나 화면 확인 전에 아래 순서로 돌린다.
 
-1. `node scripts/build-walled-town.mjs` → remove-overlapping-trees → place-signposts → place-shop-hours → build-paper-map
+1. `node scripts/build-walled-town.mjs` → remove-overlapping-trees → place-signposts → place-shop-hours → **place-mana-town**(새 마을 배치, 2026-12-27) → build-paper-map
 2. `git diff --ignore-cr-at-eol`로 tmx 내용이 바뀌지 않았는지 확인한다.
 3. 줄바꿈만 바뀐 것은 되돌린다.
 

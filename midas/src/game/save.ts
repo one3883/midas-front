@@ -4,14 +4,15 @@
 // 저장할 때는 번호로 바꾸고(hIdx) 불러올 때 다시 객체로 찾는다(hOf).
 // ※ 나중에 CLAUDE.md 계획대로 IndexedDB(Dexie)로 바꿀 자리.
 
+import { stableTurn } from './village/horses';
+import { wagonTurn } from './village/wagon';
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
 import { finishTurn } from './core/turn';
 import { dateStr, dayOf, hourOf } from './core/time';
 import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, B, I, W, guardH, houses, lodgeH, pass, resetDynamicBuildings, restoredHomeGround, VISIT, tile } from './map/map';
-import { migrateFarmHutPosition, oldFarmDoor, restoreFarmHutFields } from './map/farmHutSave';
+import { abandonedFields, B, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { applyBuiltHouse } from './village/construction';
 import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } from './village/livestock';
@@ -47,9 +48,10 @@ import { openCreatorDungeon } from './player/creatorMode';
 // v13: 주인공 집을 성 안 남동쪽으로 옮기고 집 앞 밭(대부분 버려진 밭)을 새로 냈다. 성 안 바닥을 풀밭 + 포장길로 바꿨다.
 // v14: 해자를 진짜 물로, 낚시꾼의 집을 성 안으로 옮기고 부모님 집·성 안 마을 밭을 새로 냈다(성 밖 이웃 밭은 없앴다). 건물 번호가 하나 늘었다.
 // v15: 남서 바위고원 꼭대기에 고원 나무집(워프 실내)을 새로 지었다. 건물 번호가 하나 늘었다.
-const SAVE_KEY = 'midas-deungjan-v15';
+// v16: 성벽 마을을 Mana Seed 초안 22 배치로 통째로 새로 짰다(성벽·건물·밭·물 자리가 모두 바뀜).
+const SAVE_KEY = 'midas-deungjan-v16';
 /** 이전 구도 기록. 좌표·건물 번호가 달라 불러오지 않고 안내만 한다 */
-const OLD_SAVE_KEYS = ['midas-deungjan-v14', 'midas-deungjan-v13', 'midas-deungjan-v12', 'midas-deungjan-v11', 'midas-deungjan-v10', 'midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
+const OLD_SAVE_KEYS = ['midas-deungjan-v15', 'midas-deungjan-v14', 'midas-deungjan-v13', 'midas-deungjan-v12', 'midas-deungjan-v11', 'midas-deungjan-v10', 'midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
 
 /** 집 → 저장용 번호 ('V' = 장터) */
 const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.indexOf(h) : null);
@@ -88,8 +90,7 @@ export function saveGame() {
     st.wizardFamily = true; // 마법사 가족이 있는 판
     st.prostheticMaker = true; // 의수상점 주인이 있는 판
     st.crop = [...crop];
-    st.farmHutLayout = true;
-    st.clearedFields = [...abandonedFields.keys(), ...restoredHomeGround.keys()].filter((i) => tile[i] === HOME_FIELD);
+    st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
     st.plantKind = [...plantKind];
     st.plantStage = [...plantStage];
@@ -307,7 +308,6 @@ export function loadGame() {
   // 무덤: 지금 지도의 무덤을 지우고 저장된 무덤을 다시 판다
   for (const [i] of graves) tile[i] = SOIL;
   graves.clear();
-  const oldFarmLayout = st.farmHutLayout !== true;
   const cleared = new Set<number>(st.clearedFields ?? []);
   for (const [i, kind] of abandonedFields) tile[i] = cleared.has(i) ? HOME_FIELD : kind;
   for (const [i, nm] of st.graves as [number, string][]) {
@@ -315,15 +315,7 @@ export function loadGame() {
     tile[i] = GRAVE;
   }
   decals.clear();
-  for (const [i, d] of st.decals as [number, Decal][]) {
-    if (!oldFarmLayout) {
-      decals.set(i, d);
-      continue;
-    }
-    const pos = { x: i % W, y: Math.floor(i / W) };
-    migrateFarmHutPosition(pos);
-    decals.set(I(pos.x, pos.y), d);
-  }
+  for (const [i, d] of st.decals as [number, Decal][]) decals.set(i, d);
   resetDynamicBuildings();
   resetDynamicFurniture();
   G.constructions = Array.isArray(st.constructions) ? (st.constructions as any[]).map((s) => ({ ...s, settlerIds: [...(s.settlerIds ?? [])] })) : [];
@@ -380,7 +372,6 @@ export function loadGame() {
   if (Array.isArray(st.fieldOwner)) {
     for (const [ti, oi] of st.fieldOwner as [number, number][]) fieldOwner[ti] = oi;
   }
-  restoreFarmHutFields(cleared, oldFarmLayout);
   restoreBigPlants(st.bigPlants);
   G.laborJobs = Array.isArray(st.laborJobs) ? st.laborJobs.map((j: any) => ({ ...j, tiles: [...(j.tiles ?? [])] })) : [];
   if (st.econStats) {
@@ -598,16 +589,8 @@ export function loadGame() {
   }
   for (const n of G.npcs) if (n.carriedBy === -1 && P.carryDowned !== n.id) n.carriedBy = undefined;
 
-  if (oldFarmLayout) {
-    const entities = new Set([P, ...G.npcs, ...G.students, G.pillar, G.heir, G.culprit, G.captain,
-      ...G.foes, ...G.corpses, ...G.items, ...G.animals]);
-    for (const entity of entities) if (entity) migrateFarmHutPosition(entity);
-    const oldDoor = I(...oldFarmDoor);
-    if (G.doorHp[oldDoor] !== undefined) {
-      G.doorHp[I(...houses[5].door)] = G.doorHp[oldDoor];
-      delete G.doorHp[oldDoor];
-    }
-  }
+  wagonTurn(); // 광장 짐수레와 말 우리의 말이 막는 칸을 불러온 세계에 맞춘다
+  stableTurn();
   // 다른 지도 변경 때문에 막힌 칸에 놓인 사람은 가까운 빈 칸으로 옮긴다.
   unstick(P);
   for (const n of G.npcs) unstick(n);

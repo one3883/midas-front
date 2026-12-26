@@ -35,6 +35,7 @@ export const ITEM_NAMES: Record<string, string> = {
   herbBelladonna: '벨라돈나',
   herbPoppy: '양귀비',
   herbMandrake: '만드라고라 뿌리',
+  wildBerry: '산딸기',
   fiberLinen: '아마 줄기',
   fiberCotton: '목화솜',
   fiberHemp: '대마 줄기',
@@ -101,7 +102,7 @@ export const ITEM_NAMES: Record<string, string> = {
   mindPotion: '사람 마음을 키우는 약',
   // 클라라 되돌리기 사람 칸 재료 (prologue/restore.ts)
   driedHerbs: '말린 약초',
-  moatFish: '해자 물고기',
+  moatFish: '호수 물고기',
   mooseAntler: '큰사슴 뿔',
   potionBowl: '약 그릇',
   krakenInk: '큰문어 먹물주머니',

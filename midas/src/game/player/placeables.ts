@@ -11,7 +11,7 @@
 
 import { G } from '../core/state';
 import type { PlacedChest, PlacedMachine, Player } from '../core/types';
-import { BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, W, bidA, pass, registerPlacedBlocker, tile } from '../map/map';
+import { BERRY_NODES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, W, bidA, pass, registerPlacedBlocker, tile } from '../map/map';
 import { DOOR, FIELD, FLOOR, HOME_FIELD, fieldDebris } from '../map/tiles';
 import { RECIPES } from '../rules/recipes';
 import { smeltState } from '../rules/smelting';
@@ -78,7 +78,7 @@ let nodeCells: Set<number> | null = null;
 function isNodeCell(i: number) {
   if (!nodeCells) {
     nodeCells = new Set<number>();
-    for (const list of [GRASS_NODES, HERB_NODES, FLOWER_NODES, FIBER_NODES, BOULDERS]) for (const n of list) nodeCells.add(I(n.x, n.y));
+    for (const list of [GRASS_NODES, BERRY_NODES, HERB_NODES, FLOWER_NODES, FIBER_NODES, BOULDERS]) for (const n of list) nodeCells.add(I(n.x, n.y));
     for (const b of BOULDERS) nodeCells.add(I(b.x + 1, b.y));
   }
   return nodeCells.has(i);

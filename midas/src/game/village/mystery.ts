@@ -406,7 +406,7 @@ function isSmithOrDepotNpc(n: Npc): boolean {
   const bId = bidA[I(n.x, n.y)];
   return (
     ['대장장이', '보온석 관리인', '운반꾼', '흙꾼'].includes(n.job) ||
-    n.home?.name === '목수의 집' ||
+    n.home?.name === '대장간' ||
     n.home?.name === '창고지기의 집' ||
     bId === smithyH.id ||
     bId === depot.id

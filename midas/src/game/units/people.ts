@@ -165,7 +165,7 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
 const ad = () => 22 + R(40);
 
 /**
- * 게임 시작 때 16가구 60명(어른 44명 + 학생 15명 + 주인공 1명)을 만든다.
+ * 게임 시작 때 16가구 59명(어른 43명 + 학생 15명 + 주인공 1명)을 만든다.
  * 기둥의 집은 기둥 일가가 살해된 빈집으로 비워 둔다.
  */
 export function initPeople() {
@@ -233,6 +233,7 @@ export function initPeople() {
   addFisherFamily();
   addWizardFamily();
   addProstheticMaker();
+  addCarpenterFamily();
   markLordHouses();
   initLifeStories();
 }
@@ -265,7 +266,7 @@ export function addShopFamily(): Npc[] {
 }
 
 /**
- * 성 안 주인공 집 오른쪽 낚시꾼의 집에 사는 낚시꾼 가족(아빠·엄마·아이. 해자에서 고기를 잡는다) (기존 16가구 60명과 별도).
+ * 성 안 주인공 집 오른쪽 낚시꾼의 집에 사는 낚시꾼 가족(아빠·엄마·아이. 성 안 호수에서 고기를 잡는다) (기존 16가구 60명과 별도).
  * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
  */
 export function addFisherFamily(): Npc[] {
@@ -273,7 +274,7 @@ export function addFisherFamily(): Npc[] {
   fishHouse.money = Math.max(fishHouse.money, 45);
   fishHouse.hunger = 0;
   fishHouse.tier = '중';
-  fishHouse.householdLabel = '해자 낚시꾼의 집';
+  fishHouse.householdLabel = '호숫가 낚시꾼의 집';
   return [
     mk('낚시꾼', fishHouse, 34 + R(12), { gender: 'M', name: newName(MALE_NAMES) }),
     mk('낚시꾼', fishHouse, 30 + R(12), { gender: 'F', name: newName(FEMALE_NAMES) }),
@@ -283,7 +284,8 @@ export function addFisherFamily(): Npc[] {
 
 /**
  * 영주 저택 동쪽 마법사 저택의 마법사 가족 (기존 16가구 60명과 별도).
- * 마을 사람들이 '마법사'라 부를 뿐, 실제로는 심판관도 모르는 재질과 유물을 파고드는 학자 집안이다.
+ * 마을 사람들이 '마법사'라 부를 뿐, 실제로는 재질과 유물을 파고드는 학자 집안이다. 남편은 전기 재질이라
+ * 앞마당 마법진에 번개를 떨어뜨리고(units/lightningMage.ts), 아내는 심판관도 모르는 재질이다.
  * 새 판(initPeople)과 이 식구가 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
  */
 export function addWizardFamily(): Npc[] {
@@ -293,7 +295,7 @@ export function addWizardFamily(): Npc[] {
   wizardH.tier = '상';
   wizardH.householdLabel = '첨탑의 마법사 저택';
   return [
-    mk('마법사', wizardH, 90 + R(200), { gender: 'M', name: newName(MALE_NAMES), mat: '심판관도 몰랐다는 무언가' }),
+    mk('마법사', wizardH, 90 + R(200), { gender: 'M', name: newName(MALE_NAMES), mat: '전기 (3단계)' }),
     mk('마법사', wizardH, 60 + R(120), { gender: 'F', name: newName(FEMALE_NAMES), mat: '심판관도 몰랐다는 무언가' }),
     mk('마법사 제자', wizardH, 21 + R(4)),
     mk('아이', wizardH, 11 + R(3)),
@@ -301,8 +303,8 @@ export function addWizardFamily(): Npc[] {
 }
 
 /**
- * 약초 온실 서쪽 의수상점의 주인. 수염이 덥수룩한 아저씨 장인 혼자 가게 안쪽 침상에서 먹고 잔다.
- * 쇠 팔·쇠 손가락을 맞춰 주는 가게지만 아직 파는 물건은 없다.
+ * 광장 의수상점의 세 식구: 수염이 덥수룩한 장인, 가게를 보는 아내, 다 큰 제자. 가게 안쪽 침실에서 먹고 잔다.
+ * 장인이 사라지면 제자나 아내가 가게를 잇는다 (village/succession.ts).
  * 새 판(initPeople)과 이 주인이 생기기 전 저장 파일을 불러올 때(save.ts) 부른다.
  */
 export function addProstheticMaker(): Npc[] {
@@ -311,7 +313,26 @@ export function addProstheticMaker(): Npc[] {
   prostheticH.hunger = 0;
   prostheticH.tier = '중';
   prostheticH.householdLabel = '의수상점';
-  return [mk('의수 장인', prostheticH, 46 + R(12), { gender: 'M', name: newName(MALE_NAMES) })];
+  return [
+    mk('의수 장인', prostheticH, 46 + R(12), { gender: 'M', name: newName(MALE_NAMES) }),
+    mk('의수상점 안주인', prostheticH, 40 + R(12), { gender: 'F', name: newName(FEMALE_NAMES) }),
+    mk('의수 장인 제자', prostheticH, 21 + R(5)),
+  ];
+}
+
+/** 광장 남쪽 목수의 집 세 식구: 목수, 살림을 하며 나무를 고르는 아내, 다 큰 제자. 새 판(initPeople)에서 부른다 */
+export function addCarpenterFamily(): Npc[] {
+  const h = houses.find((b) => b.name === '목수의 집');
+  if (!h) return [];
+  h.money = Math.max(h.money, 45);
+  h.hunger = 0;
+  h.tier = '중';
+  h.householdLabel = '목수네 집';
+  return [
+    mk('목수 겸 수레공', h, 34 + R(20), { gender: 'M', name: newName(MALE_NAMES) }),
+    mk('목수집 안주인', h, 32 + R(16), { gender: 'F', name: newName(FEMALE_NAMES) }),
+    mk('목수 제자', h, 21 + R(5)),
+  ];
 }
 
 // ───────── 공통 도구 ─────────

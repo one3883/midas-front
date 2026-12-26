@@ -6,7 +6,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pngjs from 'pngjs';
 import { ATLAS, ATLAS_H, ATLAS_W, CUTS, WEATHER_ART, WEATHER_SIZE } from '../src/game/render/manaPlace.ts';
-import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAILS, WILD_HOUSES } from '../src/game/render/manaTown.ts';
+import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAMPLES, WHEEL, WILD_HOUSES } from '../src/game/render/manaTown.ts';
+import { FOAL_CELLS, FOAL_COL, HORSE_CELL, HORSE_COATS, HORSE_ROWS, HORSE_SHEET, SHADE_COL } from '../src/game/render/manaHorse.ts';
+import { manaSamples } from './mana-samples.mjs';
+import { townArt } from './town-props-art.mjs';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
@@ -68,8 +71,11 @@ save('folk', folk);
 const PLACE = join(SEED, 'place');
 mkdirSync(PLACE, { recursive: true });
 const T = 16;
-const sheets = new Map();
+// 이름이 @로 시작하는 시트는 견본에서 오려 낸 완성본이다 (mana-samples.mjs)
+const sheets = manaSamples(join(SEED, 'packs'));
+for (const [name, { size }] of Object.entries(SAMPLES)) { const p = sheets.get(`@${name}`) ?? sheets.get(`@${name}v1`); if (p.width !== size[0] || p.height !== size[1]) throw new Error(`${name} 견본 크기가 manaTown.ts SAMPLES와 다르다: ${p.width}×${p.height}`); }
 const pack = (file) => sheets.get(file) ?? sheets.set(file, read(join(SEED, 'packs', `${file}.png`))).get(file);
+townArt(sheets, pack);
 const copy = (src, [sx, sy, w, h], to, dx, dy) => { for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) dot(src, sx * T + x, sy * T + y, to, dx * T + x, dy * T + y); };
 const place = blank(ATLAS_W * T, ATLAS_H * T);
 for (const [name, { file, at, dye }] of Object.entries(CUTS)) {
@@ -118,7 +124,6 @@ const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
 MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
 WILD_HOUSES.forEach((h, k) => buildHouse(h, `wild${k}`));
 LOT_HOUSES.forEach((h, k) => buildHouse(h, `lot${k}`));
-for (const w of BARN_WIDTHS) buildHouse(BARN_HOUSE(w), `barn${w}`);
 /** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부) */
 const snowy = (src, rows) => {
   const out = blank(src.width, src.height);
@@ -133,7 +138,9 @@ const snowy = (src, rows) => {
   }
   return out;
 };
-for (const { name, w, h, parts, snowRows = 0 } of BIGS) {
+for (const w of BARN_WIDTHS) { const coop = sheets.get(`@${BARN_ART[w]}`); save(`barn${w}`, coop, PLACE); save(`barn${w}-snow`, snowy(coop, Math.ceil(coop.height / T)), PLACE); }
+for (const b of BIGS) {
+  const { name, w, h, parts, snowRows = 0 } = b;
   const out = blank(w * T, h * T);
   paste(out, parts);
   // 왕실 정원 팩의 형광 연두 생울타리는 마을 풀빛에 맞춰 가라앉힌다
@@ -141,29 +148,23 @@ for (const { name, w, h, parts, snowRows = 0 } of BIGS) {
     const [r, g, b] = out.data.subarray(i, i + 3);
     if (g > r + 20 && g > b + 20) out.data.set([Math.round(r * 0.55 + g * 0.12), Math.round(g * 0.66), Math.round(b * 0.6 + g * 0.1)], i);
   }
-  save(`big-${name}`, out, PLACE);
-  save(`big-${name}-snow`, snowy(out, snowRows), PLACE);
+  save(bigFile(b), out, PLACE);
+  save(`${bigFile(b)}-snow`, snowy(out, snowRows), PLACE);
 }
-// 방앗간 날개: 팩에 풍차가 없어 통나무집 판자와 Homestead 회벽 천의 색으로 네 날개를 짜서 돌린다
+// 방앗간 물레바퀴: 네 장을 가로로 늘어놓는다
 {
-  const n = SAILS.size * T, c = n / 2 - 0.5, out = blank(n * SAILS.frames, n);
-  const [EDGE, BEAM, WOOD, CLOTH, SHADE] = [[43, 34, 38], [112, 66, 36], [150, 96, 48], [226, 220, 176], [186, 166, 146]];
-  const sail = (u, v) => { // u = 축에서 날개 끝 쪽, v = 옆
-    if (Math.hypot(u, v) < 4) return Math.hypot(u, v) < 2.5 ? WOOD : EDGE;
-    if (u < 0 || u > 53) return null;
-    if (Math.abs(v) <= 1) return BEAM;
-    if (Math.abs(v) <= 2 && u < 52) return EDGE;
-    if (u < 13 || u > 52 || v < 2 || v > 13) return null;
-    if (u < 14 || u > 51 || v > 12) return EDGE;
-    return Math.floor(u - 14) % 9 === 0 || Math.floor(v) === 7 ? BEAM : v > 9 ? SHADE : CLOTH;
-  };
-  for (let f = 0; f < SAILS.frames; f++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const turn = (f / SAILS.frames) * (Math.PI / 2), dx = x - c, dy = y - c;
-    let hit = null;
-    for (let k = 0; k < 4 && !hit; k++) { const a = turn + (k * Math.PI) / 2; hit = sail(dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a)); }
-    if (hit) out.data.set([...hit, 255], (y * out.width + f * n + x) * 4);
-  }
-  save('sails', out, PLACE);
+  const { size: n, frames, sheet: [file, sx, sy] } = WHEEL, out = blank(n * T * frames, n * T);
+  copy(pack(file), [sx, sy, n * frames, n], out, 0, 0);
+  save('wheel', out, PLACE);
+}
+// 말: 털빛마다 몸통 줄과 머리 줄, 그림자와 망아지 (render/manaHorse.ts)
+{
+  const C = HORSE_CELL, out = blank(HORSE_SHEET.w, HORSE_SHEET.h), rows = HORSE_ROWS.length;
+  const put = (file, sx, sy, n, col, row, dx = 0, dy = 0) => { const src = pack(file); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) dot(src, sx + x, sy + y, out, col * C + dx + x, row * C + dy + y); };
+  HORSE_COATS.forEach((v, k) => ['bottom', 'top'].forEach((part, layer) => HORSE_ROWS.forEach((cells, r) => cells.forEach((cell, col) => put(`Hardy Horse 1.1/hardy horse ${part} v${String(v).padStart(2, '0')}`, (cell % 16) * C, (cell >> 4) * C, C, col, (k * 2 + layer) * rows + r)))));
+  for (let k = 0; k < 4; k++) put('Hardy Horse 1.1/hardy horse extras 32x32', k * 32, 0, 32, SHADE_COL + k, 3, 16, 32);
+  FOAL_CELLS.forEach((cell, k) => put('Friendly Foal 1.1/foal v01', cell * C, 0, C, FOAL_COL + k, 3));
+  save('horses', out, PLACE);
 }
 // 날씨: 비·눈·번개·튀는 물방울은 Weather Effects, 날리는 낱잎은 가을·봄 숲 팩 (render/weather.ts)
 {

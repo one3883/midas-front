@@ -71,7 +71,9 @@ import { RECIPES, STATION_REACH, canLearn, craft, craftRows, craftableCount, kno
 import { furnaceKey, furnaceOpen, furnacePicked, smeltParts } from '../src/game/ui/furnacePanel';
 import { SMELT, collectSmelt, smeltBlockReason, smeltState, startSmelt } from '../src/game/rules/smelting';
 import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pickUpMachine, placeAnchor, placeBlockReason, placedChestAt, placedMachineAt, tryPlaceableAction } from '../src/game/player/placeables';
-import { WINDMILL, windmillFrame, windyMill } from '../src/game/render/windmill';
+import { wheelFrame, windyMill } from '../src/game/render/watermill';
+import { WHEEL } from '../src/game/render/manaTown';
+import { PLAN_GATEWAY } from '../src/game/map/townPlan';
 import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
@@ -1643,11 +1645,11 @@ saveGame();
 P.full = 99;
 loadGame();
 assert.equal(P.full, 42, '저장 후 불러와도 P.full이 보존되어야 함');
-const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+const oldRaw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
 delete oldRaw.P.full;
 delete oldRaw.P.breakfastDay;
 delete oldRaw.P.dinnerDay;
-localStorage.setItem('midas-deungjan-v15', JSON.stringify(oldRaw));
+localStorage.setItem('midas-deungjan-v16', JSON.stringify(oldRaw));
 loadGame();
 assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
 
@@ -2013,7 +2015,7 @@ assert.equal(dropCarriedCorpse(true), true, '내려놓기가 정상 동작해야
 
 // 26.5 경비병도 연고 없는 시신을 외곽 소각로까지 옮겨 태운다
 const guardNpc = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2)!;
-const unclaimedVictim = G.npcs.find((n) => n !== guardNpc && (n.outsider || (n.home !== P.home && family(n.home).length === 1))) ?? G.npcs.find((n) => n !== guardNpc && n.job === '강꾼')!;
+const unclaimedVictim = mkNpc('무역주 상인', VISIT_H, 30, { outsider: true });
 unclaimedVictim.x = TX + 25;
 unclaimedVictim.y = TY + 25;
 npcDie(unclaimedVictim, '연고 없음 테스트');
@@ -2429,8 +2431,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   assert.ok(again && again.warp, '불러오기 뒤에도 주인공 축사가 있어야 함');
   assert.deepEqual(warpIn.get(I(...B[again.bid!].door)), BARN_ROOM!.exit, '불러오기 뒤에도 축사 문이 헛간 방으로 이어져야 함');
 }
-// 주인공 집 앞 밭은 예전 넓은 밭(28×11)의 4분의 1인 14×6 = 84칸: 일궈진 고랑 4×3 = 12칸 + 돌·잡초·그루터기 72칸.
-// (한때 밭 아래에 붙였던 14×2 돌밭은 사용자 요청으로 걷어냈다)
+// 주인공 집 앞 밭은 20×7 = 140칸 (map/townPlan.ts PLAN_FIELDS): 일궈진 고랑 4×3 = 12칸 + 돌·잡초·그루터기.
 {
   const q = [I(...homePlot)];
   const seen = new Set(q);
@@ -2444,7 +2445,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
       q.push(n);
     }
   }
-  assert.equal(q.length, 84, '주인공 집 앞 밭은 14×6 = 84칸이어야 함 (아래 돌밭 없음)');
+  assert.equal(q.length, 140, '주인공 집 앞 밭은 20×7 = 140칸이어야 함');
   assert.equal(q.filter((i) => tile[i] === HOME_FIELD).length, 12, '일궈진 고랑은 4×3칸이어야 함');
   assert.ok(q.some((i) => tile[i] !== FIELD_ROCK && tile[i] !== HOME_FIELD), '밭 잔해는 돌·잡초·그루터기가 섞여 있어야 함');
 }
@@ -2487,22 +2488,25 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   }
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
   assert.equal(smith.home.name, '대장간', '대장장이 일가는 대장간에 살아야 함');
-  assert.ok(B.find((q) => q.name === '목수의 집')!.lordOwned, '대장장이 일가가 떠난 목수의 집은 영주 소유 빈집이어야 함');
+  // 광장 가게 두 곳에는 세 식구가 산다: 주인, 배우자, 다 큰 제자
+  for (const [name, jobs] of [['목수의 집', ['목수 겸 수레공', '목수집 안주인', '목수 제자']], ['의수상점', ['의수 장인', '의수상점 안주인', '의수 장인 제자']]] as const) {
+    const h = B.find((q) => q.name === name)!;
+    assert.ok(!h.lordOwned, `${name}은 빈집이 아니어야 함`);
+    assert.deepEqual(family(h).map((n) => n.job), jobs, `${name}에는 세 식구가 살아야 함`);
+    assert.ok(h.beds!.length >= 3, `${name}에는 침대가 셋 있어야 함`);
+    for (const n of family(h)) for (const t of [10, 15, 19]) assert.notEqual(planOf(n, t).key, 'sleep', `${n.job} ${t}시에는 깨어 일해야 함`);
+  }
 }
-// 방앗간 풍차: 날개 그림이 지도에 구운 몸통과 겹치고, 탑 뒤로 지나가며, 날개가 의원 앞길을 덮지 않는다
+// 방앗간 물레바퀴: 개울 물에 잠기고, 방앗간 문을 가리지 않으며, 바람 센 날은 두 배 빨리 돈다
 {
   const mill = B.find((q) => q.name === '방앗간')!;
   const [dx, dy] = mill.door;
-  const x0 = dx - WINDMILL.doorX, y0 = dy - WINDMILL.doorY;
-  for (let y = 0; y < WINDMILL.h / 8; y++) for (let x = 0; x < WINDMILL.w / 8; x++) {
-    if (x < 3 || x > 7) assert.notEqual(structBid[I(x0 + x, y0 + y)], mill.id, '날개가 도는 바깥 칸은 벽이 아니어야 함');
-  }
   assert.ok(pass(dx, dy + 1), '방앗간 문 앞이 열려 있어야 함');
   assert.ok([dx - 1, dx + 1].every((x) => !pass(x, dy)), '문 양옆 앞벽은 막혀야 함');
-  assert.ok(pass(dx, dy - 5), '풍차 탑 뒤로 지나갈 수 있어야 함');
-  assert.ok(B.find((q) => q.name === '의원')!.door[1] + 1 < y0, '날개가 의원 문 앞을 덮지 않아야 함');
-  assert.deepEqual([0, 199, 200, 1600].map((t) => windmillFrame(t, false)), [0, 0, 1, 0]);
-  assert.equal(windmillFrame(200, true), 2, '바람 센 날은 두 배 빨리 돈다');
+  assert.ok(WHEEL.x > dx + 1.5, '물레바퀴가 문을 가리지 않아야 함');
+  assert.equal(tile[I(Math.floor(WHEEL.x + WHEEL.size - 1), Math.floor(WHEEL.y + WHEEL.size - 1))], LAKE, '물레바퀴는 개울에 잠겨야 함');
+  assert.deepEqual([0, 179, 180, 720].map((t) => wheelFrame(t, false)), [0, 0, 1, 0]);
+  assert.equal(wheelFrame(180, true), 2, '바람 센 날은 두 배 빨리 돈다');
   assert.deepEqual(['맑음', '비', '눈', '바람', '폭풍'].map(windyMill), [false, false, false, true, true]);
 }
 
@@ -2764,8 +2768,10 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
   G.mins = mins0;
   delete G.depleted[fCell];
 
-  // 성 안(104..199 × 76..165)에도 나무·약초·꽃이 조금씩 있다 (스타듀밸리 마을처럼 가까이서 줍는 몫)
-  const inWalls = (p: { x: number; y: number }) => p.x >= 104 && p.x < 200 && p.y >= 76 && p.y < 166;
+  // 성 안에도 나무·약초·꽃이 조금씩 있고, 모두 걸어가 손이 닿는다 (스타듀밸리 마을처럼 가까이서 줍는 몫)
+  const inWalls = (p: { x: number; y: number }) => insideTownWalls(p.x, p.y);
+  for (const p of [...LOGGING_TREES, ...HERB_NODES, ...FLOWER_NODES].filter(inWalls))
+    assert.ok(D8.some(([dx, dy]) => epass(p.x + dx, p.y + dy) && roadPath(innH.door[0], innH.door[1] + 1, p.x + dx, p.y + dy)), `성 안 채집 자리에 손이 닿아야 함 (${p.x},${p.y})`);
   assert.ok(LOGGING_TREES.filter(inWalls).length >= 4, '성 안에 벨 나무가 있어야 함');
   assert.ok(HERB_NODES.filter(inWalls).length >= 6, '성 안에 약초가 있어야 함');
   assert.equal(new Set(FLOWER_NODES.filter(inWalls).map((f) => f.flower)).size, 4, '성 안에는 네 색 꽃이 모두 있어야 함');
@@ -4594,17 +4600,17 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.paused, false, '저장 전 paused=false여야 함');
   assert.equal(G.monthRun, null, '저장 전 monthRun=null이어야 함');
   saveGame();
-  const rawSave = JSON.parse(storage.get('midas-deungjan-v15')!);
+  const rawSave = JSON.parse(storage.get('midas-deungjan-v16')!);
   assert.equal(rawSave.introVisitorDone, true, '첫 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   assert.deepEqual(rawSave.rumorFeed.find((r: { id: number }) => r.id === briefingRumor.id)?.playerHeard, { day: dayOf() });
   delete rawSave.introVisitorDone;
-  storage.set('midas-deungjan-v15', JSON.stringify(rawSave));
+  storage.set('midas-deungjan-v16', JSON.stringify(rawSave));
   loadGame();
   assert.equal(G.introVisitorDone, false, '구 세이브에 introVisitorDone이 없으면 false로 복구되어야 함');
   assert.deepEqual(G.rumorFeed.find((r) => r.id === briefingRumor.id)?.playerHeard, { day: dayOf() });
   G.introVisitorDone = true;
   saveGame();
-  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v15')!);
+  const rawSave2 = JSON.parse(storage.get('midas-deungjan-v16')!);
   assert.equal(rawSave2.introVisitorDone, true, '두번째 저장에 introVisitorDone=true가 저장되어야 함: ' + logLines.slice(-3).join(' | '));
   loadGame();
   assert.equal(G.introVisitorDone, true, 'introVisitorDone=true 저장 후 불러오기 시 유지되어야 함');
@@ -4787,10 +4793,10 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
 
   // save/load 호환 검증 (구 세이브 mystery 누락 복구 + 신 세이브 유지)
   saveGame();
-  const savedM = JSON.parse(storage.get('midas-deungjan-v15')!);
+  const savedM = JSON.parse(storage.get('midas-deungjan-v16')!);
   assert.ok(savedM.mystery && savedM.mystery.foreignPlotClue === true);
   delete savedM.mystery;
-  storage.set('midas-deungjan-v15', JSON.stringify(savedM));
+  storage.set('midas-deungjan-v16', JSON.stringify(savedM));
   loadGame();
   assert.ok(G.mystery && G.mystery.foreignPlotClue === true && G.mystery.stage === 4, '구 세이브(mystery 누락)도 안전하게 복원되어야 함');
 }
@@ -5096,12 +5102,12 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   assert.equal(G.lastRoadEncounterKind, 'trace');
 
   saveGame();
-  const saved51 = JSON.parse(storage.get('midas-deungjan-v15')!);
+  const saved51 = JSON.parse(storage.get('midas-deungjan-v16')!);
   delete saved51.lastRoadEncounterMins;
   delete saved51.lastRoadEncounterKind;
   delete saved51.lastRoadVisitorDay;
   delete saved51.lastRoadTraceMins;
-  storage.set('midas-deungjan-v15', JSON.stringify(saved51));
+  storage.set('midas-deungjan-v16', JSON.stringify(saved51));
   loadGame();
   assert.equal(G.lastRoadEncounterMins, -9999, '구 세이브 로드 시 lastRoadEncounterMins 기본값 -9999가 채워져야 함');
   assert.equal(G.lastRoadEncounterKind, '', '구 세이브 로드 시 lastRoadEncounterKind 빈 문자열 기본값이 채워져야 함');
@@ -6081,6 +6087,7 @@ function awaitWaitForMoveReset() {
     setView(mode);
     const a = resident('싸움 첫째');
     const b = resident('싸움 둘째', otherHouse);
+    while (hash01(a.id, b.id, dayOf() + 503) < 0.5) b.id = G.nextId++; // '두 집이 서먹해진다'는 뒷줄이 붙지 않는 짝
     a.tr = { ...a.tr, 자기보호: 20 };
     G.npcs = [a, b];
     ensureNpcRel(a, b.id, b.name)!.score = -40;
@@ -6596,59 +6603,24 @@ function awaitWaitForMoveReset() {
   assert.equal(lost.playerTrace?.found, undefined);
 }
 
-// 이전 운영 지도에서 저장한 판: 초가의 옛 출구와 축소한 28×11밭의 작물을 복구한다.
+// v15까지의 기록은 옛 성벽 마을 좌표라 불러오지 않는다. 새 키로 저장한 판은 선 자리와 치운 밭이 그대로다
 {
-  const key = 'midas-deungjan-v15';
+  const key = 'midas-deungjan-v16';
   G.paused = false;
   saveGame();
   const current = localStorage.getItem(key)!;
-  const old = JSON.parse(current);
-  delete old.farmHutLayout;
-  old.px = 42;
-  old.py = 383;
-  old.npcs[0].x = 42;
-  old.npcs[0].y = 383;
-  old.items.push({ kind: 'good', id: 'soap', qty: 1, x: 42, y: 383 });
-  old.doorHp[I(182, 150)] = 3;
-  const legacyCrops = [];
-  for (let y = 155; y < 166; y++) for (let x = 171; x < 199; x++) {
-    const i = I(x, y);
-    legacyCrops.push(i);
-    old.plantKind[i] = CROP_IDS.indexOf(WHEAT_ID) + 1;
-    old.plantStage[i] = 123;
-    old.plantDry[i] = 2;
-    old.farmSoil[i] = WATERED;
-  }
-  old.clearedFields = [...new Set([...old.clearedFields, ...legacyCrops])];
-  localStorage.setItem(key, JSON.stringify(old));
-  loadGame();
   const home = houses[5], exit = home.warp!.exit;
-  assert.deepEqual([P.x, P.y], exit, '옛 출구의 주인공은 새 방 출구로');
-  assert.deepEqual([G.npcs[0].x, G.npcs[0].y], exit, '주민도 새 방 안으로');
-  assert.ok(G.items.some(({ id, x, y }) => id === 'soap' && x === exit[0] && y === exit[1]), '옛 방에 떨어진 물건을 새 방으로');
-  assert.equal(G.doorHp[I(...home.door)], 3);
-  const verifyCropLocations = () => {
-    const crops = Array.from(cropRules.plantStage.entries()).filter(([, stage]) => stage === 123).map(([i]) => i);
-    assert.equal(crops.length, legacyCrops.length, '옛 밭을 가득 심었어도 포기 수 보존');
-    for (const i of crops) {
-      assert.equal(tile[i], HOME_FIELD, '옛 작물이 남은 모든 칸에서 밭일이 가능해야 함');
-      assert.equal(cropRules.plantKind[i], CROP_IDS.indexOf(WHEAT_ID) + 1);
-      assert.equal(cropRules.plantDry[i], 2);
-      assert.equal(farmSoil[i], WATERED);
-    }
-    return crops;
-  };
-  assert.notEqual(tile[I(189, 156)], HOME_FIELD, '새 우물은 고랑으로 덮지 않음');
-  const migratedCrops = verifyCropLocations();
   const savedPos = home.floors.find(([x, y]) => pass(x, y) && (x !== exit[0] || y !== exit[1]))!;
+  const cell = [...abandonedFields.keys()].find((i) => tile[i] !== HOME_FIELD)!;
   [P.x, P.y] = savedPos;
+  tile[cell] = HOME_FIELD;
   saveGame();
   loadGame();
-  assert.deepEqual([P.x, P.y], savedPos, '새 좌표는 다시 옮기지 않음');
-  assert.deepEqual(verifyCropLocations(), migratedCrops, '복구된 고랑은 다시 불러와도 유지');
+  assert.deepEqual([P.x, P.y], savedPos, '집 안 자리를 옮기지 않음');
+  assert.equal(tile[cell], HOME_FIELD, '치운 밭은 다시 불러와도 유지');
   localStorage.setItem(key, current);
   loadGame();
-  assert.equal(cropRules.plantStage.includes(123), false, '다른 저장을 불러오면 이전 저장의 작물이 남지 않음');
+  assert.notEqual(tile[cell], HOME_FIELD, '다른 저장을 불러오면 이전 저장의 밭이 남지 않음');
 }
 
 // 버려진 밭 잔해를 치우면 재료가 나온다: 돌 → 돌, 그루터기 → 나무, 잡초 → 풀 (하나씩). 맞지 않는 연장이면 아무것도 나오지 않고,
@@ -6701,7 +6673,7 @@ function awaitWaitForMoveReset() {
   const [hx, hy] = P.home.door;
   const homeTrees = LOGGING_TREES.filter((t) => t.kind === 'homeTree');
   assert.ok(homeTrees.length >= 2 && BOULDERS.length >= 2 && GRASS_NODES.length >= 5, '집 아래에 나무·큰 바위·풀이 있어야 함');
-  for (const o of [...homeTrees, ...BOULDERS, ...GRASS_NODES]) assert.ok(Math.abs(o.x - hx) <= 25 && o.y >= hy - 2 && o.y - hy <= 20, '집 아래 채집거리는 주인공 집 남쪽 가까이 있어야 함');
+  for (const o of [...homeTrees, ...BOULDERS, ...GRASS_NODES]) assert.ok(Math.abs(o.x - hx) <= 25 && o.y >= hy - 10 && o.y - hy <= 20, '집 둘레 채집거리는 주인공 집 가까이 있어야 함');
   for (const b of BOULDERS) assert.ok(!pass(b.x, b.y) && !pass(b.x + 1, b.y), '큰 바위 두 칸은 지나갈 수 없어야 함');
   for (const g of GRASS_NODES) assert.ok(pass(g.x, g.y), '풀 칸은 지나갈 수 있어야 함');
   // 큰 바위: 곡괭이 없이는 못 깬다
@@ -6856,12 +6828,12 @@ function holdTool(id: string) {
   const saved = { inv: P.inv.map((s) => ({ ...s })), hand: P.hand, dew: G.pdew };
   G.pdew = 1;
   saveGame();
-  const raw = JSON.parse(storage.get('midas-deungjan-v15')!);
+  const raw = JSON.parse(storage.get('midas-deungjan-v16')!);
   raw.P.inv = [{ id: 'hoe', n: 1 }, { id: '', n: 0 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }, { id: 'bread', n: 3 }, { id: 'axe', n: 1 }];
   raw.P.bar = [null, 'dew', null, null];
   raw.P.hand = 5;
   delete raw.P.invLayout;
-  storage.set('midas-deungjan-v15', JSON.stringify(raw));
+  storage.set('midas-deungjan-v16', JSON.stringify(raw));
   loadGame();
   assert.deepEqual(P.inv.slice(0, 4).map((s) => s.id), ['hoe', '', 'sickle', 'seed'], '옛 도구 칸 1~4는 그대로여야 함');
   assert.deepEqual(P.inv.slice(4, BAG_FIRST).map((s) => relicOfSlot(s) ?? s.id), ['', 'dew', '', '', '', ''], '옛 유물 칸이 아이템 줄 5~8번에 그대로 와야 함');
@@ -7044,10 +7016,10 @@ function holdTool(id: string) {
   // 옛 저장(제작법·놓은 상자가 없던 때)은 빈 목록으로 불러온다
   G.placedChests = [{ i: spot, money: 1, items: {} }];
   saveGame();
-  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete raw.P.knownRecipes;
   delete raw.placedChests;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
   loadGame();
   assert.deepEqual(P.knownRecipes, [], '옛 저장은 배운 제작법이 없는 것으로 불러와야 함');
   assert.deepEqual(G.placedChests, [], '옛 저장은 놓은 상자가 없는 것으로 불러와야 함');
@@ -7229,9 +7201,9 @@ function holdTool(id: string) {
   // 옛 저장(작업대·용광로가 없던 때)은 빈 목록으로 불러온다
   G.placedMachines = [{ i: spot, kind: 'furnace' }];
   saveGame();
-  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete raw.placedMachines;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
   loadGame();
   assert.deepEqual(G.placedMachines, [], '옛 저장은 놓은 작업대·용광로가 없는 것으로 불러와야 함');
 
@@ -7292,10 +7264,10 @@ function holdTool(id: string) {
   assert.equal(toolTier(P, 'axe'), 1, '연장 단계는 저장·불러오기 뒤에도 남아야 함');
   // 옛 저장(단계가 없던 때)은 모두 기본
   saveGame();
-  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete raw.P.toolTier;
   delete raw.P.toolUpgrade;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
   loadGame();
   assert.equal(toolTier(P, 'axe'), 0, '옛 저장은 기본 도끼여야 함');
   assert.equal(P.toolUpgrade, undefined);
@@ -8036,9 +8008,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.gear = undefined;
   loadGame();
   assert.equal(JSON.stringify(P.gear), gearSnap, '저장하고 불러와도 입은 장비가 그대로여야 함');
-  const oldSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const oldSave = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete oldSave.P.gear;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(oldSave));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(oldSave));
   loadGame();
   assert.equal(P.gear, undefined, '옛 저장은 장비가 없어야 함');
   assert.ok(names().includes('단검 찌르기') && armorBonus(P).armor === 0, '옛 저장은 단검·맨몸');
@@ -8179,7 +8151,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.deepEqual(tailor.home.goods, { fiberLinen: 1, cloth: 1 }, '섬유가 하나면 쓰지 않는다');
   assert.equal(G.econStats.craftedGoods, crafted + 1);
 
-  const key = 'midas-deungjan-v15';
+  const key = 'midas-deungjan-v16';
   saveGame();
   const old = JSON.parse(localStorage.getItem(key)!);
   const smithIdx = B.indexOf(smith.home);
@@ -8301,9 +8273,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.ok(frontChoiceLabels().includes('약초를 판다 · 약초 급구 ×2'), frontChoiceLabels().join(' | '));
   dialogKey(String(frontChoiceLabels().indexOf('그만 간다') + 1));
   assert.equal(dialogOpen(), false);
-  const savesBefore = localStorage.getItem('midas-deungjan-v15');
+  const savesBefore = localStorage.getItem('midas-deungjan-v16');
   saveGame();
-  const savedGoals = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const savedGoals = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   assert.deepEqual(savedGoals.P.knownArtisanShortages[doctor.id], ['clinic']);
   loadGame();
   assert.ok(objectiveJournal().side.some((goal) => goal.id === herbGoal), '직접 들은 품귀가 저장에서 이어진다');
@@ -8311,11 +8283,11 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   learnedDoctor.home.goods = { herbHenbane: 31 };
   assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '재고가 차면 납품 목표를 숨긴다');
   delete savedGoals.P.knownArtisanShortages;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(savedGoals));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(savedGoals));
   loadGame();
   assert.ok(!objectiveJournal().side.some((goal) => goal.id === herbGoal), '옛 저장에는 모르는 품귀를 채워 넣지 않는다');
-  if (savesBefore === null) localStorage.removeItem('midas-deungjan-v15');
-  else localStorage.setItem('midas-deungjan-v15', savesBefore);
+  if (savesBefore === null) localStorage.removeItem('midas-deungjan-v16');
+  else localStorage.setItem('midas-deungjan-v16', savesBefore);
 }
 
 // 쓰러짐: 난동에 맞아 머리나 몸통이 0이 되면 쓰러지고, 사흘 안에 의원이 약초로 일으키지 못하면 죽는다
@@ -9160,7 +9132,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 {
   assert.ok(assetCfg.world.farmProps?.out && assetCfg.world.farmPropsShadow?.out, 'Farm 소품 그림이 assets.json에 있어야 펌프를 그린다');
   const nearField = ([wx, wy]: [number, number], kinds: number[]) => {
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (kinds.includes(tile[I(wx + dx, wy + dy)])) return true;
+    for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) if (kinds.includes(tile[I(wx + dx, wy + dy)])) return true;
     return false;
   };
   assert.equal(tile[I(...homeWell)], WELL_TILE, '주인공 집 앞 우물 칸');
@@ -9862,7 +9834,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   for (let y = 120; y < 230 && !row; y++) for (let x = 120; x < 220 && !row; x++) {
     let ok = true;
     for (let k = -6; k <= 8 && ok; k++) for (let dy = -2; dy <= 2 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0 && inWalls(x + k, y + dy); // 신고는 성벽 안 위험만
-    if (ok) row = [x, y];
+    // 초소로 가는 길이 뒤틀린 자(x + 3) 곁을 지나지 않는 자리
+    if (ok && bfs(x, y, ...lodgeGuardH.door)?.every((c) => cheb({ x: c % W, y: (c / W) | 0 }, { x: x + 3, y }) >= 3)) row = [x, y];
   }
   assert.ok(row, '경계 시험용 트인 자리가 있어야 함');
   const [rx, ry] = row!;
@@ -10943,7 +10916,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     addLifeTie(a.life, { targetId: b.id, name: b.name, kind: '원수' });
   }
   saveGame();
-  const key = 'midas-deungjan-v15';
+  const key = 'midas-deungjan-v16';
   const old = JSON.parse(storage.get(key)!);
   for (const npc of old.npcs) delete npc.thoughts;
   storage.set(key, JSON.stringify(old));
@@ -11839,9 +11812,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   // ④ 옛 저장 꼴(chronicleId 없는 rumors)을 불러와도 깨지지 않는다
   saveGame();
-  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   raw.rumors = [{ t: '옛 저장 공용 소문', day: dayOf() }];
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
   loadGame();
   assert.equal(rumors.length, 1);
   assert.equal(rumors[0].t, '옛 저장 공용 소문');
@@ -11911,9 +11884,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   // ③ 옛 저장 불러오기 — 심판 뒤(ch4RumorTut 없음)에서도 막히지 않고 19:00 밤 장면으로 이어진다
   saveGame();
-  const rawAfter = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawAfter = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawAfter.P.ch4RumorTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawAfter));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawAfter));
   loadGame();
   assert.equal(P.story, 'ch4');
   assert.equal(P.registered, true);
@@ -11929,9 +11902,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   G.foes = [];
   G.mins = JDAY * 1440 + 10 * 60;
   saveGame();
-  const rawBefore = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawBefore = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawBefore.P.ch4RumorTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawBefore));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawBefore));
   loadGame();
   G.mins = JDAY * 1440 + 10 * 60 + 40;
   runJudgment(JDAY, 10 * 60 + 40);
@@ -12084,9 +12057,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   drainCh3IntroToBreak();
   drainDialog('1');
   saveGame();
-  const oldBreakSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const oldBreakSave = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete oldBreakSave.school.cardTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(oldBreakSave));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(oldBreakSave));
   loadGame();
   assert.equal(P.story, 'ch3');
   assert.equal(ch3CardTutActive(), false);
@@ -12436,10 +12409,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const lateDay = dayOf() + 2; // 셋째 날
   G.mins = lateDay * 1440 + 7 * 60;
   saveGame();
-  const rawCh6Old = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawCh6Old = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawCh6Old.P.ch6WeatherTut;
   delete rawCh6Old.P.ch6BondTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawCh6Old));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawCh6Old));
   loadGame();
   assert.equal(P.ch6WeatherTut, undefined);
   assert.equal(P.ch6BondTut, undefined);
@@ -12607,9 +12580,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   resetGatherTest();
   saveGame();
-  const rawOld6 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawOld6 = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawOld6.P.ch6GatherTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld6));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawOld6));
   loadGame();
   assert.equal(P.ch6GatherTut, undefined, '옛 저장에는 ch6GatherTut 필드가 없어야 함');
   P.story = 'free';
@@ -12773,10 +12746,10 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   resetMindTest(15);
   saveGame();
-  const rawOld8 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawOld8 = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawOld8.P.potionDay;
   delete rawOld8.P.ch6MindTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld8));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawOld8));
   loadGame();
   assert.equal(P.potionDay, undefined, '옛 저장에는 potionDay가 없어야 함');
   assert.equal(P.ch6MindTut, undefined, '옛 저장에는 ch6MindTut이 없어야 함');
@@ -12915,9 +12888,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 
   resetDuelTutTest(2);
   saveGame();
-  const rawOld7 = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawOld7 = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawOld7.P.ch6DuelTut;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawOld7));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawOld7));
   loadGame();
   assert.equal(P.ch6DuelTut, undefined, '옛 저장에는 ch6DuelTut 필드가 없어야 함');
 
@@ -13183,12 +13156,16 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.fugitive = true;
   for (const [story, picks] of [['ch6', 1], ['main', 1], ['ch4chase', 0]] as const) {
     P.story = story;
+    // 앞 차례가 험담으로 끝나면 화가 풀린 기억이 남는다. 차례마다 같은 원한에서 시작한다
+    rival.thoughts = [{ targetId: PLAYER_ID, kind: 'brawl', strength: -36, day: d, expires: d + 8 }];
+    rival.revengeSlanders = { [PLAYER_ID]: 2 };
     assert.equal(stepRevenge(d), picks, story);
     rival.confront = undefined;
     delete rival.revengeDay;
   }
   P.fugitive = false;
   P.story = 'free';
+  rival.thoughts = [{ targetId: PLAYER_ID, kind: 'brawl', strength: -36, day: d, expires: d + 8 }];
   rival.revengeSlanders = { [PLAYER_ID]: 2 };
   assert.equal(stepRevenge(d), 1, '주인공을 향한 원한도 같은 문턱으로 읽힌다');
   assert.equal(rival.confront?.targetId, PLAYER_ID);
@@ -13886,8 +13863,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.equal(regrowDaysOf(I(mineOre.x, mineOre.y)), 3, '광산 광맥도 3일 뒤 다시 드러난다');
   assert.equal(regrowDaysOf(I(outsideOre.x, outsideOre.y)), 3, '다른 광맥도 3일');
   // 남문에서 광산 광맥마다 걸어서 닿는다(막힌 곳이 없다)
-  const gate = places.find((p) => p.type === 'walk' && p.name === '남문 통로')!;
-  const gx = Math.floor((Number(gate.x) + Number(gate.width) / 2) / 8), gy = Math.floor((Number(gate.y) + Number(gate.height)) / 8);
+  const gx = PLAN_GATEWAY[0] + 1, gy = PLAN_GATEWAY[1] + PLAN_GATEWAY[3];
   for (const o of inside) {
     const reach = D8.map(([dx, dy]) => [o.x + dx, o.y + dy]).find(([x, y]) => pass(x, y) && bfs(gx, gy, x, y));
     assert.ok(reach, `남문에서 광산 광맥(${o.x},${o.y})까지 길이 있다`);
@@ -13948,7 +13924,7 @@ function crisis(n: { thoughts?: Thought[] }) {
     assert.ok([at(0, 0), at(1, 0), at(0, 1), at(1, 1)].every(free) && cropRules.bigPlants.size === 0);
   }
   // 저장하고 불러와도 그대로, 옛 저장(bigPlants 없음)도 열린다. 네 칸이 온전하지 않으면 버린다
-  const key = 'midas-deungjan-v15', current = localStorage.getItem(key);
+  const key = 'midas-deungjan-v16', current = localStorage.getItem(key);
   square(2, 2);
   cropRules.mergeRipePlants();
   saveGame();
@@ -14071,7 +14047,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.ok(kinds.every((k) => countItem(P.inv, k) === 0), '켜지 않은 판에는 가구를 주지 않는다');
   P.creator = true;
   // 저장에 남는다. 켜지 않은 옛 저장을 불러오면 꺼진다
-  const key = 'midas-deungjan-v15';
+  const key = 'midas-deungjan-v16';
   const current = localStorage.getItem(key);
   G.paused = false;
   saveGame();
@@ -14098,8 +14074,8 @@ function crisis(n: { thoughts?: Thought[] }) {
     assert.ok(p, `${name} 방이 지도에 있어야 함`);
     return { x: Number(p.x) / 8, y: Number(p.y) / 8, w: Number(p.width) / 8, h: Number(p.height) / 8 };
   };
-  // 낚시꾼의 집: 문은 (195,158), 집 안 방 자리는 예전 그대로(옛 저장의 사람·물건이 그 좌표를 쓴다)
-  assert.deepEqual([fishHouse.door[0], fishHouse.door[1]], [195, 158], '낚시꾼의 집 문이 우물 오른쪽 새 자리에 있어야 함');
+  // 낚시꾼의 집: 문은 호숫가 (182,140), 집 안 방 자리는 예전 그대로(옛 저장의 사람·물건이 그 좌표를 쓴다)
+  assert.deepEqual([fishHouse.door[0], fishHouse.door[1]], [182, 140], '낚시꾼의 집 문이 호숫가에 있어야 함');
   assert.deepEqual([fishHouse.warp?.x, fishHouse.warp?.y], [100, 368], '낚시꾼의 집 실내 방은 옮기지 않는다');
   assert.deepEqual(warpIn.get(I(...fishHouse.door)), fishHouse.warp!.exit, '새 문이 실내 방으로 이어져야 함');
   const front: [number, number] = [fishHouse.door[0], fishHouse.door[1] + 1];
@@ -14108,14 +14084,13 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.ok(bfs(...fishHouse.warp!.exit, ...southGate), '집 안에서 나와 남문까지 갈 수 있어야 함');
   assert.ok(bfs(...front, homeWell[0], homeWell[1] + 1), '우물에 그대로 닿아야 함');
   const homeDoor = B.find((b) => b.name === '주인공 집')!.door;
-  assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, 180, 160), '주인공 집에서 밭에 그대로 닿아야 함');
-  // 골목이 밭을 넓힐 자리(x 173~186, y 161~166)를 지나지 않는다
-  for (let y = 161; y <= 166; y++) for (let x = 173; x <= 186; x++) assert.notEqual(tile[I(x, y)], ROAD, `(${x},${y}) 밭 넓힐 자리에 길이 나면 안 됨`);
-  // 축사 터 둘: 집(177..185) 양옆에 한 칸씩 띄워 대칭이다. 게임은 [0]을 왼쪽으로 읽는다
+  assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, ...homePlot), '주인공 집에서 밭에 그대로 닿아야 함');
+  // 축사 터 둘: 집 오른쪽에 나란히 있다. 게임은 [0]을 왼쪽으로 읽는다
   assert.equal(BARN_LOTS.length, 2, '축사 터가 둘이어야 함');
   const [lotL, lotR] = BARN_LOTS;
-  assert.deepEqual([lotL.x, lotL.y, lotL.w, lotL.h, lotR.x, lotR.y, lotR.w, lotR.h], [169, 144, 7, 6, 187, 144, 7, 6]);
-  assert.equal(177 - (lotL.x + lotL.w), lotR.x - 186, '두 터가 집과 같은 간격이어야 함');
+  assert.deepEqual([lotL.x, lotL.y, lotL.w, lotL.h, lotR.x, lotR.y, lotR.w, lotR.h], [163, 161, 5, 6, 169, 162, 7, 5]);
+  assert.ok(lotL.x + lotL.w < lotR.x, '두 터는 한 칸 넘게 떨어져 있다');
+  for (const l of BARN_LOTS) assert.ok(Math.abs(l.x + l.w / 2 - homeDoor[0]) <= 20 && Math.abs(l.y + l.h - homeDoor[1]) <= 10, '축사 터는 집 곁에 있다');
   for (let y = lotR.y; y < lotR.y + lotR.h; y++) for (let x = lotR.x; x < lotR.x + lotR.w; x++) {
     assert.equal(bidA[I(x, y)], -1, `오른쪽 축사 터 (${x},${y})는 빈터여야 함`);
     assert.ok(pass(x, y), `오른쪽 축사 터 (${x},${y})에 나무·소품이 없어야 함`);
@@ -14146,7 +14121,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.ok(home.floors.some(([x, y]) => x === stairs[0] && y === stairs[1]), '지하실 계단 칸은 주인공 집 바닥이어야 함');
   assert.ok(!home.floors.some(([x, y]) => x === stairs[0] && y === stairs[1] - 1), '계단 칸은 바닥 맨 윗줄(북쪽 벽 아래)이어야 함');
   // 옛 저장: 새 낚시꾼의 집 자리에 서 있던 사람은 불러올 때 가까운 빈칸으로 옮겨진다
-  const key = 'midas-deungjan-v15';
+  const key = 'midas-deungjan-v16';
   const before = localStorage.getItem(key);
   G.paused = false;
   saveGame();
@@ -14163,7 +14138,7 @@ function crisis(n: { thoughts?: Thought[] }) {
 // (docs/homestead-upgrade-request.md 2·3장, 테스트 1·3·4번)
 {
   initVillage();
-  const key = 'midas-deungjan-v15';
+  const key = 'midas-deungjan-v16';
   const keep = localStorage.getItem(key);
   G.paused = false;
   const carp = activeCarpenter()!;
@@ -14226,14 +14201,14 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.deepEqual([G.money, countItem(P.inv, 'wood'), countItem(P.inv, 'stone'), carp2.home.money], [850, 0, 0, carp2Money + 150], '150닢과 나무 40·돌 30을 낸다');
   G.mins = G.homeOrder!.finishAt;
   stepHomeOrder();
-  // 오른쪽 외양간이 (187,144)에 서고, 문 앞까지 걸어갈 수 있다. 두 외양간은 집 양옆에 대칭이다
+  // 오른쪽 외양간이 오른쪽 터에 서고, 문 앞까지 걸어갈 수 있다
   const barnL = G.barns.find((b) => b.homeIdx === P.home.id && !b.side)!;
   const barnR = G.barns.find((b) => b.homeIdx === P.home.id && b.side === 'R')!;
   assert.ok(barnR, '오른쪽 외양간이 서야 함');
-  assert.deepEqual([barnR.x, barnR.y, barnR.w, barnR.h], [187, 144, 7, 6]);
+  assert.deepEqual([barnR.x, barnR.y, barnR.w, barnR.h], [169, 162, 7, 5]);
   const doorL = B[barnL.bid!].door, doorR = B[barnR.bid!].door;
   assert.equal(tile[I(...doorR)], DOOR);
-  assert.deepEqual([doorL[0] + doorR[0], doorL[1]], [2 * 181, doorR[1]], '두 외양간 문이 집 가운데를 두고 대칭이어야 함');
+  assert.ok(doorL[0] < doorR[0] && doorL[1] === doorR[1], '두 외양간 문이 같은 줄에 나란히 있어야 함');
   const homeDoor = P.home.door;
   assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, doorR[0], doorR[1] + 1), '집 앞에서 오른쪽 외양간 문 앞까지 걸어갈 수 있어야 함');
   assert.deepEqual(warpIn.get(I(...doorR)), BARN_ROOM_R!.exit, '오른쪽 외양간 문은 오른쪽 방으로 이어진다');
@@ -14473,12 +14448,12 @@ function crisis(n: { thoughts?: Thought[] }) {
   type RawSave = { P: Record<string, unknown>; placedChests: unknown };
   const loadOld = (edit: (raw: RawSave) => void) => {
     saveGame();
-    const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!) as RawSave;
+    const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!) as RawSave;
     delete raw.P.startTools;
     raw.P.toolUpgrade = undefined;
     raw.placedChests = [];
     edit(raw);
-    localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+    localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
     loadGame();
   };
   const basic = [{ id: 'hoe', n: 1 }, { id: 'wateringCan', n: 1 }, { id: 'sickle', n: 1 }, { id: 'seed', n: 4 }];
@@ -14542,11 +14517,11 @@ function crisis(n: { thoughts?: Thought[] }) {
 
   // 판 2 저장 (8칸, 7번 칸에 유물, 가방에 둘)
   saveGame();
-  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   raw.P.inv = [...startingInventory(), { id: 'relic:dew', n: 0 }, { id: '', n: 0 }, { id: 'bread', n: 3 }, { id: 'stone', n: 2 }];
   raw.P.invLayout = 2;
   raw.P.hand = 6;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(raw));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
   for (let k = 0; k < 2; k++) {
     loadGame();
     assert.deepEqual(P.inv.slice(BAG_FIRST).map((s) => `${s.id}${s.n}`), ['bread3', 'stone2'], '가방 물건은 순서 그대로');
@@ -15451,12 +15426,12 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(P.debt, undefined, '다 갚으면 빚이 지워진다');
   assert.equal(debtOptions(maker).length, 0, '다 갚으면 빚 갚기 선택지가 사라진다');
 
-  // 7f) 옛 저장(midas-deungjan-v15, P.debt 필드 없음) 불러오기 호환
+  // 7f) 옛 저장(midas-deungjan-v16, P.debt 필드 없음) 불러오기 호환
   P.debt = { to: maker.id, amount: 80 };
   saveGame();
-  const rawSave = JSON.parse(localStorage.getItem('midas-deungjan-v15')!);
+  const rawSave = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
   delete rawSave.P.debt;
-  localStorage.setItem('midas-deungjan-v15', JSON.stringify(rawSave));
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(rawSave));
   loadGame();
   assert.equal(P.debt, undefined, '옛 저장(debt 없음)을 불러오면 빚 없이 정상 복원된다');
 }
@@ -15988,22 +15963,25 @@ console.log('TEST SUITE PASSED:', {
 
 // Mana Seed 그림 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 그림을 못 받으면 옛 그림으로 남는다
 {
-  const { findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
-  const { BRIDGES, buildWild, isLake, isMidas, SIGNS, STEPS } = await import('../src/game/render/manaWild');
+  const { MANOR_YARD, findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
+  const { TOWN_CLIFFS, BRIDGES, buildWild, isLake, isMidas, SIGNS, STEPS } = await import('../src/game/render/manaWild');
   const { MANA_ROOMS } = await import('../src/game/render/manaRooms');
+  const { HOME_WINGS } = await import('../src/game/map/homePlan');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
   const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND, WILD_HOUSES } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
+  const { propCells } = await import('../src/game/map/townProps');
   const { CROPS: crops } = await import('../src/game/map/crops');
   const { tile: cells, I: at, HOME_TABLES, THICK_WALLS } = await import('../src/game/map/map');
   const { DOOR: door, STALL: stall, WALL: wall } = await import('../src/game/map/tiles');
   for (const h of MANA_HOUSES) {
-    for (let x = 0; x < h.w; x++) assert.ok(x === h.door ? cells[at(h.x + x, h.y)] === door : [wall, stall].includes(cells[at(h.x + x, h.y)]), `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
+    // 처마만 걸친 양 끝은 지나갈 수 있고, 벽이 선 칸은 막힌다
+    for (let x = 0; x < h.w; x++) assert.ok(x === h.door ? cells[at(h.x + x, h.y)] === door : x === 0 || x === h.w - 1 || [wall, stall].includes(cells[at(h.x + x, h.y)]), `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
     // 그림은 반 칸 왼쪽에서 시작하는 너비 w + 1칸이고, 두 칸 너비 문의 가운데가 지도의 문 칸 가운데에 온다
     const { rows, parts, windows, ground, filled } = housePlan(h);
     for (let y = rows - 6; y < rows; y++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(x + y * 64), `${h.name} ${x},${y}칸이 찬다`);
     assert.ok(parts.every(([, , , w, hh, dx, dy]) => dx >= 0 && dy >= 0 && dx + w <= h.w + 1 && dy + hh <= rows), `${h.name} 조각이 그림 밖으로 나가지 않는다`);
-    assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)) && ground.length === h.w - (h.name === '과수원지기 집' ? 1 : 0), `${h.name} 문 그림이 문 칸에 서고 벽이 끝까지 있다`);
+    assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)) && ground.length === h.w, `${h.name} 문 그림이 문 칸에 서고 벽이 끝까지 있다`);
     assert.ok(windows.every(([x, y]) => x > 0 && x < h.w + 1 && y > 0 && y < rows && (y < rows - 2.5 || Math.abs(x - (h.door + 1)) > 1.5)), `${h.name} 창문이 문을 가리지 않는다`);
   }
   // 앞집 지붕이 뒷집 문 앞 두 칸을 가리지 않는다 (문을 나선 사람이 바로 보인다)
@@ -16013,7 +15991,7 @@ console.log('TEST SUITE PASSED:', {
   }
   // 재료와 색을 빼고 봐도 같은 모양인 집이 없다
   assert.equal(new Set(MANA_HOUSES.map((h) => JSON.stringify(housePlan(h).parts.filter(([f]) => !f)))).size, MANA_HOUSES.length, '집마다 모양이 다르다');
-  assert.equal(MANA_HOUSES.length + BIGS.filter((b) => ['hotel', 'sage'].includes(b.name)).length, 27, '집 27채가 모두 있다');
+  for (const q of B) if (insideTownWalls(...q.door) && !q.barnFor) assert.ok(MANA_HOUSES.some((h) => h.x + h.door === q.door[0] && h.y === q.door[1]) || BIGS.some((b) => b.door && b.door[0] === q.door[0] && b.door[1] === q.door[1]), `${q.name} 새 그림이 문 칸에 맞춰 서 있다`);
   for (const b of BIGS) if (b.door) assert.equal(cells[at(...(b.door as [number, number]))], door, `${b.name} 그림의 문이 지도의 문 칸이다`);
   // 성 안의 막힌 칸은 하나도 빠짐없이 새 그림이 덮는다 (안 보이는 벽에 부딪히지 않게)
   {
@@ -16027,6 +16005,9 @@ console.log('TEST SUITE PASSED:', {
     for (const t of trees) cover(t.x, t.y, 1, 1);
     for (const t of rocks) cover(t.x, t.y, 2, 1);
     for (const t of giants) if (t.base) cover(t.base.x, t.base.y, t.base.w, t.base.h);
+    for (const c of TOWN_CLIFFS) covered.add(at(c.x, c.y));
+    for (const b of G.barns) cover(b.x, b.y, b.w, b.h); // 게임이 세운 축사는 제 그림(render.ts manaBarn)이 터 전체를 덮는다
+    for (const [, x, y] of propCells()) covered.add(at(x, y)); // 소품·울타리·텃밭
     const fill = findFillers();
     for (const f of fill) assert.ok(cells[at(f.x, f.y)] === wall || cells[at(f.x, f.y)] === stall, `소품 ${f.x},${f.y}은 원래 막힌 칸에 선다`);
     for (const f of fill) cover(f.x, f.y - 1, 1, 2); // 소품은 두 칸 높이다
@@ -16036,10 +16017,13 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(covered.has(at(x, y)), `성벽 ${x},${y}에 그림이 있다`);
     }
     for (const b of BIGS) if (/^wall/.test(b.name)) for (const [x, y] of b.at) for (let k = 0; k < b.w; k++) for (const d of [1, 2, 3]) assert.equal(cells[at(x + k, y + b.h - d)], wall, `${b.name} 앞면 ${k}칸이 막혀 있다`);
-    for (let y = 168; y <= 180; y++) assert.ok([150, 151, 152].every((x) => pass(x, y)), `남문 길 ${y}줄이 뚫려 있다`);
+    for (let y = 168; y <= 196; y++) assert.ok([136, 137, 138].every((x) => pass(x, y)), `남문 길 ${y}줄이 뚫려 있다`);
     for (const [ax, ay, w, h] of TOWN_GROUND) for (let y = ay; y < ay + h; y++) for (let x = ax; x < ax + w; x++) {
       const t = cells[at(x, y)];
-      if (t === wall || t === stall) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
+      // 담 안 뜰과 집 뒤 막힌 속은 잔디로 비워 둔다. 걷는 칸과 맞닿은 칸만 그림이 가리면 된다
+      const yard = x >= MANOR_YARD.x && y >= MANOR_YARD.y && x < MANOR_YARD.x + MANOR_YARD.w && y < MANOR_YARD.y + MANOR_YARD.h;
+      const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => pass(x + a, y + b));
+      if ((t === wall || t === stall) && !yard && edge) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
     }
   }
   // 성 밖: 막힌 칸은 하나도 빠짐없이 무언가가 덮고, 밑동은 걸을 수 있는 칸에 서지 않는다
@@ -16143,7 +16127,7 @@ console.log('TEST SUITE PASSED:', {
       for (const f of plan.items) {
         const [, , fw] = size(f.n);
         if (f.z !== undefined && !f.flat) { assert.ok(plan.items.some((t) => t.z === undefined && !t.flat && t.y === f.z && f.x >= t.x - 0.01 && f.x < t.x + size(t.n)[2]), `${name} ${f.n}이 탁자 위에 있다`); continue; }
-        assert.ok(f.x >= 1 && f.x + fw <= span - 1 + (f.flat ? 1 : 0) && f.y < floorEnd, `${name} ${f.n}이 방 안에 있다`);
+        assert.ok(f.x >= 1 && f.x + fw <= span - 1 + (f.flat ? 1 : 0) && (f.y < floorEnd || open(Math.floor(f.x), Math.floor(f.y))), `${name} ${f.n}이 방 안에 있다`);
         if (up && !f.flat) assert.ok(f.y < exit[1] || f.x + fw <= exit[0] - 1 || f.x >= exit[0] + 2, `${name} ${f.n}이 계단을 가리지 않는다`);
         if (f.flat) { for (let k = 0; k < fw; k++) for (let d = 0; d < size(f.n)[3]; d++) covered.add(`${f.x + k},${f.y - d}`); continue; }
         // 식탁은 두 줄에 체커 모양으로 막혀 있어 한 칸 걸러 하나만 막힌다
@@ -16166,13 +16150,16 @@ console.log('TEST SUITE PASSED:', {
       if (plan.fireplace) for (let k = 0; k < 3; k++) { const [x, y] = plan.fireplace; assert.ok(solid(x + k, y), `${name} 큰 벽난로 자리`); covered.add(`${x + k},${y}`); }
       if (name === '중앙 여관') for (const [x, y] of INN_CHAIRS) assert.ok(plan.items.some((f) => f.n.startsWith('chair') && f.x === x && f.y === y), `손님 자리 ${x},${y}에 의자가 있다`);
       if (dive) for (let d = 0; d < 3; d++) for (const x of [-1, 0, 1]) covered.add(`${dive[0] + x},${dive[1] - d}`);
-      if (good(w - 2, 2) === chest) covered.add(`${w - 3},2`); // 벽에 붙은 두 칸짜리 궤짝은 안쪽 칸까지 덮는다 (render.ts)
+      { const last = HOME_WINGS[name] ? HOME_WINGS[name].edge : w - 2; if (good(last, 2) === chest) covered.add(`${last - 1},2`); } // 벽에 붙은 두 칸짜리 궤짝은 안쪽 칸까지 덮는다 (render.ts)
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cell(x, y) === FLOOR || cell(x, y) === door) assert.ok(open(x, y), `${name} 걷는 칸 ${x},${y}에 바닥이 깔린다`);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (open(x, y) && solid(x, y)) assert.ok(covered.has(`${x},${y}`) || [chest, sack].includes(good(x, y)), `${name} 막힌 칸 ${x},${y}에 새 그림이 있다`);
-      const head = plan.items.find((f) => f.n.startsWith('head'))!;
-      assert.equal(!!head, beds.length > 0, `${name} 자는 칸이 있는 방에만 침대가 있다`);
-      for (const [x, y] of beds) assert.ok(head.flat && y === head.y + 1 && x >= head.x && x < head.x + size(head.n)[2] && !solid(x, y), `${name} 자는 칸 ${x},${y}이 침대 위다`);
-      if (up) for (const [bx, by] of B.find((b) => `${b.name} 2층` === name)!.beds!) assert.ok(by === ry + 2 && bx - rx >= head.x && bx - rx < head.x + size(head.n)[2], `${name} 자는 칸 ${bx - rx}이 침대 위다`);
+      const heads = plan.items.filter((f) => f.n.startsWith('head'));
+      const headAt = (x: number, y: number) => heads.find((f) => f.flat && y === f.y + 1 && x >= f.x && x < f.x + size(f.n)[2]);
+      assert.equal(heads.length > 0, beds.length > 0, `${name} 자는 칸이 있는 방에만 침대가 있다`);
+      for (const [x, y] of beds) assert.ok(headAt(x, y) && !solid(x, y), `${name} 자는 칸 ${x},${y}이 침대 위다`);
+      if (up) for (const [bx, by] of B.find((b) => `${b.name} 2층` === name)!.beds!) assert.ok(headAt(bx - rx, by - ry), `${name} 자는 칸 ${bx - rx}이 침대 위다`);
+      // 사람마다 침대 하나 (map/homePlan.ts): 침실이 딸린 방은 침대마다 자는 칸이 하나고 서로 다르다
+      if (HOME_WINGS[name] || name === '마법사 저택') assert.ok(beds.length === heads.length && new Set(beds.map(([x, y]) => headAt(x, y))).size === heads.length, `${name} 침대마다 한 사람`);
       for (const [n, x, y] of plan.wall ?? []) for (let k = 0; k < size(n === 'door' ? `door|${pack}` : n)[2]; k++) assert.ok(onWall(x + k, Math.floor(y)) && onWall(x + k, Math.ceil(y) + 1 - size(n === 'door' ? `door|${pack}` : n)[3]), `${name} ${n}이 벽 안에 걸린다`);
       for (const [x, y] of plan.gothic ?? []) for (let k = 0; k < 2; k++) for (let d = 0; d < 5; d++) assert.ok(onWall(x + k, y - d), `${name} 고딕 창 ${x}이 벽 안에 있다`);
       for (const [n, x, y, ww, hh] of plan.rugs ?? []) for (let b = 0; b < hh; b++) for (let a = 0; a < ww; a++) assert.ok(open(x + a, y + b), `${name} ${n} 깔개 ${x + a},${y + b}이 바닥 위에 있다`);
@@ -16440,4 +16427,185 @@ console.log('TEST SUITE PASSED:', {
     Object.assign(browser, was);
     clearHits();
   }
+}
+
+// 가게 이어받기: 제자 → 배우자 → 다 큰 자식 → 그 기술을 가진 이주민. 연방 직위는 물려받지 않는다 (village/succession.ts)
+{
+  const { TRADES, heirOf, migrantTrade, stepSuccession } = await import('../src/game/village/succession');
+  const { removeNpc } = await import('../src/game/units/people');
+  initVillage();
+  P.story = 'free';
+  const holder = (job: string) => G.npcs.find((n) => n.job === job);
+  const before = G.npcs.map((n) => n.job).join();
+  stepSuccession();
+  assert.equal(G.npcs.map((n) => n.job).join(), before, '주인이 있는 가게는 그대로다');
+
+  const boy = holder('의수 장인 제자')!, wife = holder('의수상점 안주인')!;
+  const oldDebt = P.debt;
+  P.debt = { to: holder('의수 장인')!.id, amount: 30 };
+  removeNpc(holder('의수 장인')!);
+  stepSuccession();
+  assert.equal(boy.job, '의수 장인', '먼저 제자가 잇는다');
+  assert.equal(P.debt.to, boy.id, '빚은 새 주인에게 이어진다');
+  P.debt = oldDebt;
+  removeNpc(boy);
+  stepSuccession();
+  assert.equal(wife.job, '의수 장인', '제자가 없으면 배우자가 잇는다');
+
+  // 목수네: 다 큰 자식만 남으면 자식이, 식구가 끊기면 기술 가진 이주민이 잇는다
+  const wood = houses.find((h) => h.name === '목수의 집')!;
+  const trade = TRADES.find((t) => t.job === '목수 겸 수레공')!;
+  const order = G.homeOrder;
+  G.homeOrder = { kind: 'barnLeft', startedAt: 0, finishAt: 1, carpenterId: holder('목수 겸 수레공')!.id };
+  for (const n of family(wood)) removeNpc(n);
+  const kid = mkNpc('학생', wood, 19);
+  G.students.push(kid);
+  assert.equal(heirOf(trade, wood), undefined, '아직 학생인 자식은 잇지 못한다');
+  Object.assign(kid, { age: 20, job: '농사 품꾼' });
+  assert.equal(heirOf(trade, wood), kid, '다 큰 자식이 잇는다');
+  stepSuccession();
+  assert.equal(G.homeOrder.carpenterId, kid.id, '맡겨 둔 공사는 새 목수가 잇는다');
+  G.homeOrder = order;
+  G.students = G.students.filter((n) => n !== kid);
+  removeNpc(kid);
+  const plain = mkNpc('농부', VISIT_H, 30, { lodger: true, lodgeGroup: 9, purse: 3 });
+  const child = mkNpc('아이', VISIT_H, 9, { lodger: true, lodgeGroup: 9 });
+  while (migrantTrade(plain) === trade.job) plain.id = G.nextId++;
+  stepSuccession();
+  assert.equal(plain.job, '농부', '기술이 없는 이주민은 잇지 못한다');
+  while (migrantTrade(plain) !== trade.job) plain.id = G.nextId++;
+  stepSuccession();
+  assert.equal(plain.job, trade.job, '식구가 끊긴 가게는 기술 가진 이주민이 잇는다');
+  assert.ok(plain.home === wood && child.home === wood && !plain.lodger, '이주민 식구가 함께 들어온다');
+
+  const lord = holder('영주')!;
+  removeNpc(lord);
+  stepSuccession();
+  assert.equal(holder('영주'), undefined, '연방 직위는 물려받지 않는다');
+  initVillage();
+}
+
+// 상단이 온 날 광장 짐수레: 상인이 닿으면 서서 칸을 막고, 떠나면 사라진다 (village/wagon.ts)
+{
+  const { ESCORT_SPOTS, SELL_SPOT, WAGON, wagonHere, wagonTurn } = await import('../src/game/village/wagon');
+  const { caravan } = await import('../src/game/village/visitors');
+  initVillage();
+  P.story = 'free';
+  const cell = [WAGON.x + 2, WAGON.y + 1] as const;
+  wagonTurn();
+  assert.ok(pass(...cell), '상단이 없으면 빈 광장이다');
+  G.mins = dayOf() * 1440 + 12 * 60;
+  caravan();
+  const trader = G.npcs.find((n) => n.job === '무역주 상인' && n.outsider)!;
+  assert.ok([SELL_SPOT, ...ESCORT_SPOTS].every(([x, y]) => pass(x, y)), '상인과 호위가 설 자리는 빈 칸이다');
+  assert.equal(planOf(trader, 12).zone, 'wares');
+  trader.key = 'cvt';
+  wagonTurn();
+  assert.ok(!wagonHere(), '오는 길에는 아직 없다');
+  [trader.x, trader.y] = SELL_SPOT;
+  [P.x, P.y] = cell;
+  wagonTurn();
+  assert.ok(!wagonHere() && pass(...cell), '선 사람을 깔지 않고 기다린다');
+  P.x = SELL_SPOT[0] + 3;
+  wagonTurn();
+  assert.ok(wagonHere() && !pass(...cell), '수레가 서면 막힌다');
+  assert.ok([SELL_SPOT, ...ESCORT_SPOTS].every(([x, y]) => pass(x, y)));
+  saveGame();
+  delete trader.wagon;
+  wagonTurn();
+  loadGame();
+  assert.ok(wagonHere() && !pass(...cell), '불러와도 수레가 그대로 막는다');
+  G.npcs.find((n) => n.wagon)!.key = 'exitW';
+  wagonTurn();
+  assert.ok(!wagonHere() && pass(...cell), '떠나는 길에 오르면 사라진다');
+}
+
+// 여관 말: 사기 → 타기 → 빨라진 걸음 → 물·건물 앞에서 내리기 → 새벽에 집으로 (village/horses.ts)
+{
+  const { FOAL_AT, HORSE_PRICE, RIDE_STEP, STABLE, buyHorse, horseAction, horseLabel, riding, stableTurn } = await import('../src/game/village/horses');
+  const { inLake } = await import('../src/game/units/lakeLife');
+  initVillage();
+  P.story = 'free';
+  assert.equal(P.horse, undefined, '새 판에는 말이 없다');
+  stableTurn();
+  assert.ok([...STABLE.map((h) => h.at), FOAL_AT].every(([x, y]) => !pass(x, y)), '우리 안의 말이 제 칸을 막는다');
+  const owner = G.npcs.find((n) => n.job === '여관 주인')!, horse = STABLE[0];
+  G.money = HORSE_PRICE - 1;
+  assert.equal(buyHorse(horse.v, owner).ok, false, '돈이 모자라면 못 산다');
+  assert.equal(P.horse, undefined);
+  G.money = HORSE_PRICE + 5;
+  const purse = owner.home.money;
+  assert.ok(buyHorse(horse.v, owner).ok);
+  assert.equal(G.money, 5);
+  assert.equal(owner.home.money, purse + HORSE_PRICE, '값은 여관 살림으로 간다');
+  assert.ok(pass(...horse.at) && !pass(...STABLE[1].at), '산 말만 우리에서 나온다');
+  G.money = 999;
+  assert.equal(buyHorse(STABLE[1].v, owner).ok, false, '한 마리만 가진다');
+
+  const h = P.horse!;
+  [P.x, P.y, P.facing] = [h.x - 3, h.y, [1, 0]];
+  assert.equal(horseLabel(), null, '멀면 타지 못한다');
+  P.x = h.x - 1;
+  assert.equal(horseLabel(), '말 타기');
+  horseAction();
+  assert.ok(riding() && P.x === h.x && P.y === h.y);
+  assert.equal(horseLabel(), '내리기');
+  assert.ok(RIDE_STEP < 1);
+
+  // 물가: 말은 물에 들어가지 않는다
+  let shore: [number, number] | undefined;
+  for (let y = 66; y < 184 && !shore; y++) for (let x = 69; x < 206; x++) if (inLake(x + 1, y) && !inLake(x, y) && pass(x, y) && pass(x - 1, y) && !indoor(x - 1, y) && !indoor(x, y)) { shore = [x, y]; break; }
+  const [sx, sy] = shore!;
+  G.npcs = G.npcs.filter((n) => Math.abs(n.x - sx) + Math.abs(n.y - sy) > 4);
+  const realNow = performance.now.bind(performance);
+  let clock = realNow() + 1e6;
+  performance.now = () => clock;
+  [P.x, P.y] = [h.x, h.y] = [sx - 1, sy];
+  move(1, 0);
+  assert.deepEqual([P.x, h.x, riding()], [sx, sx, true], '말도 함께 걷는다');
+  clock += 1e4;
+  move(1, 0);
+  assert.deepEqual([P.x, h.x, riding()], [sx + 1, sx, false], '물에 들면 말은 물가에 남는다');
+  performance.now = realNow;
+
+  [P.x, P.y] = [h.x, h.y];
+  horseAction();
+  assert.ok(riding());
+  saveGame();
+  delete P.horse;
+  loadGame();
+  assert.ok(P.horse?.riding && P.horse.v === horse.v, '말은 저장된다');
+  horseAction();
+  assert.ok(!riding(), '내린다');
+  G.mins = (dayOf() + 1) * 1440 + 4 * 60;
+  const left = [P.horse!.x, P.horse!.y];
+  stableTurn();
+  assert.deepEqual([P.horse!.x, P.horse!.y], left, '새벽 다섯 시 전에는 그대로다');
+  G.mins += 90;
+  stableTurn();
+  const [dx, dy] = P.home.door;
+  assert.ok(Math.abs(P.horse!.x - dx) <= 3 && Math.abs(P.horse!.y - dy) <= 2, '아침에는 집 앞에 와 있다');
+  assert.ok(pass(P.horse!.x, P.horse!.y));
+  initVillage();
+}
+
+// 번개 마법사: 마법진이 비었을 때만 번개를 부르고, 세계는 바뀌지 않는다 (units/lightningMage.ts)
+{
+  const { CIRCLE_SPOTS, circleMage, isLightningMage, summonedBolt } = await import('../src/game/units/lightningMage');
+  initVillage();
+  const mages = G.npcs.filter(isLightningMage);
+  assert.equal(mages.length, 1, '마을에 한 사람이다');
+  const mage = mages[0];
+  assert.equal(planOf(mage, 9).key, 'bolt');
+  assert.notEqual(planOf(mage, 23).key, 'bolt', '밤에는 잔다');
+  assert.ok(CIRCLE_SPOTS.every(([x, y]) => pass(x, y)));
+  assert.equal(summonedBolt(0), null, '마법진에 없으면 번개도 없다');
+  Object.assign(mage, { key: 'bolt', x: CIRCLE_SPOTS[0][0], y: CIRCLE_SPOTS[0][1], path: [] });
+  assert.equal(circleMage(), mage);
+  [P.x, P.y] = [150, 140];
+  assert.ok(summonedBolt(0)?.strike);
+  assert.equal(summonedBolt(3000)?.strike, null, '치는 순간에만 번쩍인다');
+  [P.x, P.y] = [187, 116];
+  assert.equal(summonedBolt(0), null, '안에 사람이 있으면 멈춘다');
+  initVillage();
 }

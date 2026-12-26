@@ -103,6 +103,14 @@ export function buyLordHouse(members: Npc[]): boolean {
   return true;
 }
 
+/** 식구가 끊긴 가게에 그 일을 할 줄 아는 이주민 식구가 들어온다 (village/succession.ts). 남은 지갑은 집 살림으로 합친다 */
+export function moveIntoShop(h: Building, members: Npc[]) {
+  moveIntoLordHouse(h, members);
+  h.householdLabel = h.name;
+  h.money += members.reduce((a, m) => a + (m.purse ?? 0), 0);
+  for (const m of members) m.purse = 0;
+}
+
 /** 영주가 새로 뽑은 경비병에게 제 빈집을 내준다 (값을 받지 않는다). 빈집이 없으면 false */
 export function lendLordHouse(members: Npc[]): boolean {
   const h = lordHouseForSale();

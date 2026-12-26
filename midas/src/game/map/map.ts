@@ -1,3 +1,4 @@
+import { PLAN_WALLS } from './townPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 import { W, H, layer, place, places, tilesets, tileSize } from './town';
@@ -74,10 +75,14 @@ for (let y = 0; y < OUTDOOR_H; y++) {
   shoreline[y] = -1;
   for (let x = 0; x < W; x++) if (water[I(x, y)] && !lakeCells.has(I(x, y))) { shoreline[y] = x; break; }
 }
-for (let y = 0; y < OUTDOOR_H; y++) if (shoreline[y] < 0) {
-  let d = 1;
-  while (d <= 6 && (y - d < 0 || shoreline[y - d] < 0) && (y + d >= OUTDOOR_H || shoreline[y + d] < 0)) d++;
-  shoreline[y] = d <= 6 && y - d >= 0 && shoreline[y - d] >= 0 ? shoreline[y - d] : d <= 6 && y + d < OUTDOOR_H && shoreline[y + d] >= 0 ? shoreline[y + d] : W;
+// 강물이 끊긴 줄(다리 밑)은 여섯 줄 안의 기슭을 잇는다. 이은 줄에서 다시 잇지 않는다: 강이 없는 마을 안까지 강가가 번진다
+const banks = shoreline.slice();
+for (let y = 0; y < OUTDOOR_H; y++) if (banks[y] < 0) {
+  shoreline[y] = W;
+  for (let d = 1; d <= 6; d++) {
+    const near = [y - d, y + d].find((v) => v >= 0 && v < OUTDOOR_H && banks[v] >= 0);
+    if (near !== undefined) { shoreline[y] = banks[near]; break; }
+  }
 }
 // 서남 가을빛 구릉(분지 밖 황무지·구릉). 서쪽 교역로가 이 안으로 나 있다.
 const desert = district('가을빛 구릉') ?? district('서쪽 폐허') ?? { x: 0, y: 112, w: 150, h: OUTDOOR_H - 112 };
@@ -92,7 +97,7 @@ for (let y = 0; y < H; y++) {
       continue;
     }
     tile[i] = water[i] ? (lakeCells.has(i) ? LAKE : RIVER) : structures[i] ? WALL : props[i] ? STALL : trunkAt(i) ? TREE
-      : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
+      : fields[i] ? FIELD : court[i] || dirt[i] ? ROAD : bank < W && x === bank - 1 ? BANK : inDesert(x, y) ? WILD : SOIL;
   }
 }
 // 생성기가 type walk 오브젝트로 적은 칸은 소품·구조물 그림이 걸쳐 있어도 지나갈 수 있다.
@@ -125,13 +130,8 @@ if (SKY) for (let y = SKY.y; y < SKY.y + SKY.h; y++) for (let x = SKY.x; x < SKY
     for (let i = 0; i < OUTDOOR_H * W; i++) if (tile[i] === STALL && top.has(props[i] & 0x1fffffff)) tile[i] = court[i] || dirt[i] ? ROAD : SOIL;
   }
 }
-/** 성벽 두께: tmx의 얇은 성벽 둘레에 더 막는 칸 (x, y, 너비, 높이). 두꺼운 성벽 그림(render/manaTown.ts의 rampart·SIDE_WALLS·탑)이 덮는 자리와 같다 */
-export const THICK_WALLS: readonly (readonly [x: number, y: number, w: number, h: number])[] = [
-  [101, 72, 3, 97], [200, 72, 3, 97], // 서쪽·동쪽
-  [104, 70, 28, 6], [171, 70, 29, 6], // 북쪽은 바깥으로 두 줄 더
-  [101, 172, 48, 6], [154, 172, 49, 6], // 남쪽도 바깥으로 두 줄 더 (나무 그늘에 뚫려 있던 칸까지 막는다)
-  ...[101, 127, 145, 155, 174, 200].map((x) => [x, 178, 3, 1] as const), // 앞으로 나온 탑 밑동
-];
+/** 두꺼운 성벽과 남문이 막는 네모. tmx에는 소품 층으로 적혀 있어(회관과 한 건물로 묶이지 않게) 여기서 벽으로 바꾼다 */
+export const THICK_WALLS = PLAN_WALLS;
 for (const [x0, y0, w, h] of THICK_WALLS) for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) tile[I(x, y)] = WALL;
 export const riverX = (y: number) => shoreline[y] ?? W;
 // 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·구릉·강 건너)은 외곽이다.
@@ -170,6 +170,8 @@ const southWallY = (() => {
 /** 성벽 안 야외 칸인가 (inWalls에 남쪽 성벽 바로 안쪽 띠까지 더한 것). 싸우지 않는 주민이 성 밖으로 나가는지 가를 때 쓴다 */
 export const insideTownWalls = (x: number, y: number) =>
   x >= wallArea.x0 && x < wallArea.x1 && y >= wallArea.y0 && y < southWallY;
+/** 돌이 깔린 칸 ('광장과 뜰' 층). 흙길은 아니다 */
+export const stoneAt = (x: number, y: number) => court[I(x, y)] > 0;
 /** 성 안 포장도로(광장·돌길): 길(ROAD) 칸 가운데 '광장과 뜰' 그림이 깔린 성벽 안 칸. 성 밖 흙길은 아니다 */
 export const pavedAt = (x: number, y: number) =>
   x >= wallArea.x0 && x < wallArea.x1 && y >= wallArea.y0 && y < wallArea.y1 && tile[I(x, y)] === ROAD && court[I(x, y)] > 0;
@@ -540,6 +542,10 @@ export const HERB_NODES: readonly { x: number; y: number; herb: HerbKind }[] =
     herb: p.name as HerbKind,
   }));
 
+/** 산딸기 덤불 (지도의 type berryNode 점). 성 안 풀밭에만 있고 칸을 막지 않는다 */
+export const BERRY_NODES: readonly { x: number; y: number }[] =
+  places.filter(p => p.type === 'berryNode').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }));
+
 /** 꽃 덤불 (지도의 type flowerNode 점, 이름이 꽃). 지역마다 하나: 바이킹 수레국화, 요정 심연 패랭이꽃, 남서 금잔화, 남동 들장미. 칸을 막지 않는다 */
 export type FlowerKind = 'cornflower' | 'pink' | 'marigold' | 'briar';
 export const FLOWER_NODES: readonly { x: number; y: number; flower: FlowerKind }[] =
@@ -564,8 +570,7 @@ export const BOULDERS: readonly { x: number; y: number }[] =
 
 /** 주인공 집 아래 풀 (지도의 type grassNode 점). 맨손이나 낫으로 뜯고 칸을 막지 않는다 */
 export const GRASS_NODES: readonly { x: number; y: number }[] =
-  places.filter(p => p.type === 'grassNode').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }))
-    .map(({ x, y }) => ({ x: tile[I(x, y)] === WALL ? x - 1 : x, y })); // 두꺼워진 동쪽 성벽(THICK_WALLS)에 묻히는 풀은 한 칸 안쪽에 난다
+  places.filter(p => p.type === 'grassNode').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }));
 
 /** 벨 수 있는 큰 나무: 남서 단풍나무(maple)·남동 고목(ancient)·마른 고목(deadwood). 생성기가 지도 그림에 굽지 않고 남긴다.
  *  px·py·w·h = 그림 자리(픽셀), sx = 계절 나무 시트(world/big_trees*.png)의 가로 자리, base = 밑동 칸을 감싼 네모(칸).
@@ -582,6 +587,8 @@ export const BIG_TREES: readonly { id: number; kind: BigTreeKind; sx: number; px
  *  마을 축사는 어느 터에도 서지 않는다 (livestock.ts spotFitsBarn) */
 export const BARN_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'barnLot').map(rectOf);
+/** 마을 축사가 먼저 서는 자리 (지도의 type villageBarn). 막혀 있으면 livestock.ts가 빈터를 찾는다 */
+export const VILLAGE_BARN_SPOTS: readonly { x: number; y: number; w: number; h: number }[] = places.filter(p => p.type === 'villageBarn').map(rectOf);
 
 /** 지도의 워프 방 자리와 나가는 칸 (칸 종류는 건드리지 않는다). 건물 표 B에 없는 방 그림이 쓴다 */
 export const warpRoom = (name: string) => { const r = warpByName.get(name), exit = warpExitByName.get(`${name} 출구`); return r && exit ? { ...r, exit } : null; };
@@ -640,8 +647,6 @@ export const dynamicWarps = new Set<number>();
 /** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
 /** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
 export const dynamicGround = new Map<number, number>();
-/** 옛 저장에서 집 앞 밭을 줄이기 전에 일군 칸의 원래 땅 */
-export const restoredHomeGround = new Map<number, number>();
 
 export function resetDynamicBuildings() {
   B.length = BASE_B_COUNT;
@@ -651,10 +656,6 @@ export function resetDynamicBuildings() {
     bidA[i] = -1;
   }
   dynamicGround.clear();
-  for (const [i, t] of restoredHomeGround) {
-    if (tile[i] === HOME_FIELD) tile[i] = t;
-  }
-  restoredHomeGround.clear();
   for (const i of dynamicWarps) { warpIn.delete(i); warpOut.delete(i); }
   dynamicWarps.clear();
   for (const r of [BARN_ROOM, BARN_ROOM_R, ...VILLAGE_BARN_ROOMS]) {
@@ -760,13 +761,22 @@ export function registerPlacedBlocker(fn: (i: number) => boolean) {
   placedBlock = fn;
 }
 
+/** 때에 따라 막히는 칸 (광장 짐수레, 말 우리의 말). 묶음마다 통째로 갈아 끼운다: village/wagon.ts·horses.ts */
+const liveGroups = new Map<string, readonly Pos[]>();
+let liveBlocks = new Set<number>();
+export function setLiveBlock(key: string, cells: readonly Pos[]) {
+  const old = liveGroups.get(key) ?? [];
+  if (old.length === cells.length && old.every(([x, y], k) => x === cells[k][0] && y === cells[k][1])) return;
+  liveGroups.set(key, cells);
+  liveBlocks = new Set([...liveGroups.values()].flatMap((list) => list.map(([x, y]) => I(x, y))));
+}
 export const pass = (x: number, y: number) => {
   if (x<0 || x>=W || y<0 || y>=H) return false;
   const i = I(x, y);
   const t = tile[i];
   if (t === WALL || t === RIVER || t === LAKE || t === WELL || t === STONE || t === STALL || t === TREE || t === CREMATORIUM || fieldDebris[t]) return false;
   if (t === FLOOR && solidFurnCheck?.(i)) return false;
-  if (placedBlock?.(i)) return false;
+  if (placedBlock?.(i) || liveBlocks.has(i)) return false;
   return true;
 };
 

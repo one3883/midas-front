@@ -35,6 +35,10 @@ const WEAR: Record<string, Wear> = {
   제빵사: { top: WHITE, legs: TAN, feet: LEATHER, over: ['overalls', 28], hat: ['bandana', 43] },
   대장장이: { top: LEATHER, legs: 2, feet: DARK, tee: true, over: ['overalls', LEATHER], extra: ['gloves', DARK] },
   '의수 장인': { top: 1, legs: LEATHER, feet: DARK, over: ['vest', DARK], extra: ['gloves', 1] },
+  '의수상점 안주인': { top: 1, legs: DARK, feet: DARK, over: ['vest', LEATHER], skirt: DARK },
+  '의수 장인 제자': { top: WHITE, legs: LEATHER, feet: DARK, tee: true, over: ['overalls', DARK], extra: ['gloves', 1] },
+  '목수집 안주인': { top: 29, legs: BROWN, feet: LEATHER, skirt: BROWN, hat: ['headscarf', 6] },
+  '목수 제자': { top: WHITE, legs: BROWN, feet: LEATHER, tee: true, over: ['overalls', 6], hat: ['bandana', 29] },
   '목수 겸 수레공': { top: 29, legs: BROWN, feet: LEATHER, over: ['overalls', 6], extra: ['gloves', 1] },
   재봉사: { top: WHITE, legs: 5, feet: LEATHER, over: ['vest', 46], skirt: 42, neck: ['scarf', 46] },
   의원: { top: WHITE, legs: DARK, feet: DARK, over: ['robe', 9], neck: ['mantle', 0] },
@@ -254,6 +258,8 @@ export interface Pose {
   act: ActName;
   /** 0 아래, 1 위, 2 왼쪽, 3 오른쪽 */
   dir: number;
+  /** 그림을 옮기는 점 [오른쪽, 위] (말 위에 앉을 때) */
+  shift?: readonly [number, number];
   /** 한 번짜리 동작이 얼마나 나아갔나 (0~1). 없으면 되풀이한다 */
   phase?: number;
   /** 자는 침대에 제 이불 그림이 있다 (새 그림 방, mana.ts manaBedShift). 없으면 이불을 따로 덮는다 */
@@ -334,7 +340,8 @@ const SINK = 12;
 /** 칸 (X, Y) 위에 사람을 그린다. S = 화면에서 한 칸 크기 (그림 16점). sunk = 물속이라 허리 아래를 그리지 않는다 */
 export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: number, pose: Pose, now: number, seed: number, sunk = false) {
   const p = S / 16;
-  const left = X + S / 2 - 32 * p, top = Y + S - 46 * p; // 64점 칸의 왼쪽 위. 발끝(43째 줄)이 칸 바닥보다 두 점 위에 선다
+  const [ox, oy] = pose.shift ?? [0, 0];
+  const left = X + S / 2 - (32 - ox) * p, top = Y + S - (46 + oy) * p; // 64점 칸의 왼쪽 위. 발끝(43째 줄)이 칸 바닥보다 두 점 위에 선다
   if ('folk' in doll.look) {
     const im = sheetOf(doll, 'idle');
     const moving = pose.act === 'walk' || pose.act === 'carry';

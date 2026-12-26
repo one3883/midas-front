@@ -11,7 +11,7 @@ import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
@@ -23,8 +23,12 @@ import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawDrift, skyTint, sunShadow } from './seasonLook';
-import { drawFall, drawLeaves, drawSplashes } from './weather';
-import { WINDMILL, windmillFrame, windyMill } from './windmill';
+import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
+import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
+import { circleMage, summonedBolt } from '../units/lightningMage';
+import { FOAL_AT, riding, stabled } from '../village/horses';
+import { MAGIC_CIRCLE } from '../map/townProps';
+import { windyMill } from './watermill';
 import { BIG_STUMP, BIG_STUMP_SCALE, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
 import { gatherFx } from '../player/gathering';
@@ -43,7 +47,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
-import { drawMana, inManaArea, mulTint, manaBarn, manaBedShift, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
+import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
 import { deedPose, manaEmoji, type Pose, tendPose, workPose } from './manaPeople';
 import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
 import { deedOf } from '../village/fieldDeeds';
@@ -211,8 +215,9 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (deed) return deed;
   if (loadOf(u)) return { act: moving ? 'carry' : 'hold', dir };
   if (moving || u === P) return;
+  if (u.key === 'bolt' && u === circleMage()) return { act: summonedBolt(now)?.raise ? 'guard' : 'idle', dir: 1 }; // 마법진 한가운데를 보고 선다
   const i = I(u.x, u.y);
-  if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
+  if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) || manaBedShift(u.x, u.y) !== undefined ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
   const seed = seedOf(u);
   if ('plan' in u && isSeated(u as Npc)) return seatPose(feeling, dir, now, seed);
   const told = feelingPose(feeling, dir, now, seed, true); // 놀람·다툼·이야기처럼 하던 일을 멈추는 감정
@@ -226,6 +231,24 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
 function loadOf(u: { id?: number | string; carry?: Npc['carry'] }): Pick<CarryBundle, 'cropId' | 'goodId' | 'cash'> | undefined {
   const dish = !u.carry && typeof u.id === 'number' ? dishCarriedBy(u.id)?.item ?? supperCarriedBy(u.id) : undefined;
   return u.carry ?? (dish ? { cropId: '', goodId: dish } : undefined);
+}
+/** 여관 말 우리의 말과 망아지, 주인공이 세워 둔 말 (village/horses.ts) */
+function drawParkedHorses(now: number, camX: number, camY: number, S: number, vis: (x: number, y: number) => boolean) {
+  const sheet = manaArt('horses');
+  const put = (v: number, x: number, y: number, dir: 2 | 3) => {
+    if (!vis(x, y)) return;
+    const shot = idleShot(dir, now, v), X = (x - camX) * S, Y = (y - camY) * S;
+    stage.setDepth(0.1 + (y + 0.45) * 0.001);
+    stage.tint = actorTint(I(x, y));
+    for (const part of ['shade', 'bottom', 'top'] as const) drawHorse(stage, sheet, part, v, shot, X, Y, S);
+  };
+  for (const h of stabled()) put(h.v, ...h.at, h.dir);
+  if (vis(...FOAL_AT)) {
+    stage.setDepth(0.1 + (FOAL_AT[1] + 0.45) * 0.001);
+    stage.tint = actorTint(I(...FOAL_AT));
+    drawFoal(stage, sheet, (FOAL_AT[0] - camX) * S, (FOAL_AT[1] - camY) * S, S, now);
+  }
+  if (P.horse && !riding()) put(P.horse.v, P.horse.x, P.horse.y, 3);
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
@@ -383,6 +406,8 @@ export function render() {
   const look = inside < 0 && !warpRoom; // 바깥 빛과 색 (render/seasonLook.ts)
   if (look) {
     const sun = sunShadow(h);
+    const bolt = manaOn ? summonedBolt(now)?.strike : null;
+    if (bolt) drawSummonedBolt(stage, MAGIC_CIRCLE, bolt, { camX, camY, cols, rows, S });
     if (manaOn && !sleepRunning()) drawSplashes(stage, G.weather, now, { camX, camY, cols, rows, S });
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
   }
@@ -569,6 +594,12 @@ export function render() {
       stage.image(im, (b.x + 1 - camX) * S - Math.round(im.width / 2) * z + shake * z, (b.y + 1 - camY) * S - im.height * z, im.width * z, im.height * z).setTint(overheadTintOf(key));
     }
     // 주인공 집 아래 풀: 칸을 막지 않으므로 그 칸에 선 사람보다 먼저 그린다. 뜯긴 자리는 작은 싹
+    // 산딸기 덤불: 따 가거나 겨울이면 열매 없는 덤불이다. 옛 그림에는 없다
+    if (manaOn) for (const b of BERRY_NODES) {
+      if (b.x < camX - 2 || b.y < camY - 1 || b.x > camX + cols + 1 || b.y > camY + rows + 1) continue;
+      const key = I(b.x, b.y);
+      standSeed(manaBerry(isDepleted(key), season), b.x, b.y, 0.1 + (b.y - 0.5) * 0.001, overheadTintOf(key));
+    }
     for (const g of GRASS_NODES) {
       if (g.x < camX - 1 || g.y < camY - 1 || g.x > camX + cols + 1 || g.y > camY + rows + 1) continue;
       const key = I(g.x, g.y);
@@ -594,25 +625,6 @@ export function render() {
         const [sx, sy, sw, sh] = flowerRect(f.flower, withered || isDepleted(key));
         stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
         stage.image(SHEET.flowerBushes, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
-      }
-    }
-    // 방앗간 풍차 (render/windmill.ts): 지도에 구운 몸통 위에 날개가 도는 그림을 덮는다. 문 줄이 앞뒤 기준이다
-    {
-      const [mx, my] = [millH.door[0] - WINDMILL.doorX, millH.door[1] - WINDMILL.doorY];
-      if (SHEET.windmill && !inManaArea(...millH.door) && mx < camX + cols + 1 && mx + WINDMILL.w / 8 > camX - 1 && my < camY + rows + 1 && my + WINDMILL.h / 8 > camY - 1) {
-        const windy = windyMill(G.weather);
-        const sx = windmillFrame(now, windy) * WINDMILL.w;
-        stage.setDepth(0.1 + millH.door[1] * 0.001 + 0.00006); // 몸통 타일(층 순서 0.00005까지) 바로 위
-        // 날개는 45도씩 건너뛰므로 날개 끝의 흰 바람 선(에셋 견본에도 늘 있다)이 있어야 이어져 도는 것으로 보인다
-        for (const im of [SHEET.windmill, SHEET.windmillSpeed]) {
-          if (!im) continue;
-          // 다른 건물 타일처럼 칸마다 잘라 그 칸의 밤빛을 입힌다 (한 장으로 칠하면 문 앞 불빛에 날개까지 환해진다)
-          for (let y = Math.max(0, camY - 1 - my); y < Math.min(WINDMILL.h / 8, camY + rows + 1 - my); y++) {
-            for (let x = 0; x < WINDMILL.w / 8; x++) {
-              stage.image(im, (mx + x - camX) * S, (my + y - camY) * S, S, S, sx + x * 8, y * 8, 8, 8).setTint(overheadTintOf(I(mx + x, my + y)));
-            }
-          }
-        }
       }
     }
     // 벨 수 있는 큰 나무 (남서 단풍나무·남동 고목): 생성기가 계절마다 그린 시트에서 잘라 그린다. 벤 나무는 종류별 배율 그루터기(단풍 1배·고목 2배)
@@ -676,9 +688,9 @@ export function render() {
       stage.image(SHEET.farmProps, Math.round((fx + iw - 1 - camX) * S), Math.round((fy + ih - 1 - camY) * S), 8 * z, 7 * z, 56, 49, 8, 7);
     } else if (inside < 0 && SHEET.farmBarn) {
       const seed = inManaArea(barn.x, barn.y) ? manaBarn(barn.w, season) : null;
-      if (seed) { // 집처럼 반 칸 왼쪽에서 시작한다 (render/manaTown.ts BARN_HOUSE)
+      if (seed) { // 닭장 견본 (render/manaTown.ts BARN_ART). 그림 왼쪽 끝이 축사 왼칸이다
         stage.setDepth(0.1 + (barn.y + barn.h - 1) * 0.001 + 0.0002);
-        stage.image(seed, (barn.x - 0.5 - camX) * S, (barn.y + barn.h - camY) * S - (seed.height / 16) * S, (seed.width / 16) * S, (seed.height / 16) * S).setTint(overheadTintOf(I(barn.x + (barn.w >> 1), barn.y + barn.h - 1)));
+        stage.image(seed, (barn.x - camX) * S, (barn.y + barn.h - camY) * S - (seed.height / 16) * S, (seed.width / 16) * S, (seed.height / 16) * S).setTint(overheadTintOf(I(barn.x + (barn.w >> 1), barn.y + barn.h - 1)));
         continue;
       }
       // 밖: 축사 그림 한 장을 터 전체에 맞춰 세운다 (아래 벽 가운데가 문)
@@ -793,6 +805,7 @@ export function render() {
     for (const animal of G.animals) if (B[inside].barnFor === animal.homeIdx) units.push({ kind: 'animal', animal, y: animal.y });
   }
   units.sort((a, b) => a.y - b.y);
+  if (manaOn && inside < 0) drawParkedHorses(now, camX, camY, S, vis);
   const work = !CB ? farmPose(P, now) : undefined;
   const queuedBubbles: { x: number; y: number; ref: Npc | Foe; content: BubbleContent }[] = [];
   for (const item of units) {
@@ -864,7 +877,9 @@ export function render() {
     const side = rival && rival.y === u.y && Math.abs(rival.x - u.x) === 1 ? rival.x - u.x : 0;
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
     const shove = blow ? Math.round(blow.push * side * S) : 0;
-    const act = a.doll ? dollPose(u, pose, farm, blow, now, feelingOf(content, bubble?.kind === 'npc' ? bubble.ref : undefined, G.mins)) : undefined;
+    // 말을 탄 주인공: 그림자 → 말 몸통 → 사람 → 말 머리 순으로 겹친다 (render/manaHorse.ts)
+    const steed = u === P && a.doll && riding() ? rideShot(pose.dir, pose.moving, now) : undefined;
+    const act: Pose | undefined = steed ? { act: steed.leap ? 'gallop' : 'ride', dir: pose.dir, shift: steed.seat } : a.doll ? dollPose(u, pose, farm, blow, now, feelingOf(content, bubble?.kind === 'npc' ? bubble.ref : undefined, G.mins)) : undefined;
     const load = loadOf(u);
     const carry = load && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(load) : null; // 밭일하는 동안에는 짐을 그리지 않는다
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
@@ -879,10 +894,14 @@ export function render() {
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     const overhead = !!act && (act.act === 'carry' || act.act === 'hold'); // 새 그림은 짐을 머리 위로 든다
     stage.setDepth(ud - 0.00002);
-    if (look && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
+    if (look && !steed && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2 && !overhead) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
+    if (steed) {
+      drawHorse(stage, manaArt('horses'), 'shade', P.horse!.v, steed, X, Y, S);
+      drawHorse(stage, manaArt('horses'), 'bottom', P.horse!.v, steed, X, Y, S);
+    }
     stage.setDepth(ud);
     const fishSheetInfo =
       u === P && !CB && !a.doll && (fishingActive() || now < fishing.catchFlashUntil)
@@ -912,6 +931,10 @@ export function render() {
       const pillow = act?.act === 'sleep' ? (manaBedShift(u.x, u.y) ?? 0) * S : 0;
       drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
       if (bubble?.kind === 'npc' && act?.act !== 'lie' && act?.act !== 'sleep' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
+    }
+    if (steed) {
+      stage.setDepth(ud + 0.00001);
+      drawHorse(stage, manaArt('horses'), 'top', P.horse!.v, steed, X, Y, S);
     }
     const hitSheet = blow?.fx && (blow.fx.heavy ? SHEET.brawlHeavy : SHEET.brawlHit);
     if (blow?.fx && hitSheet) {

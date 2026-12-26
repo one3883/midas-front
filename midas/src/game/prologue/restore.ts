@@ -59,8 +59,8 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
   [
     { kind: 'gather', item: 'herbPoppy', n: 3, where: '가을빛 구릉' },
     { kind: 'gather', item: 'fiberCotton', n: 5, where: '가을빛 구릉' },
-    { kind: 'person', item: 'moatFish', n: 1, job: '낚시꾼', where: '해자 낚시꾼의 집' },
-    { kind: 'risk', item: 'krakenInk', n: 1, hunt: 'kraken', where: '요정의 심연 호수 · 해자' },
+    { kind: 'person', item: 'moatFish', n: 1, job: '낚시꾼', where: '호숫가 낚시꾼의 집' },
+    { kind: 'risk', item: 'krakenInk', n: 1, hunt: 'kraken', where: '요정의 심연 호수 · 성 안 호수' },
   ],
   [
     { kind: 'gather', item: 'herbMandrake', n: 3, where: '고대 단풍 숲' },
@@ -297,7 +297,7 @@ function askPerson(n: Npc, s: RestoreSlot) {
   addStoryItem(P.inv, s.item!, 1);
   const line: Record<string, string> = {
     의원: '“약초를 말려 달라고? 그늘에서 말린 게 있다. 가져가라. 무엇에 쓰는지는 묻지 않으마.”',
-    낚시꾼: '“해자에서 건진 놈이다. 귀한 데 쓴다니 하나 떼어 주지.”',
+    낚시꾼: '“호수에서 건진 놈이다. 귀한 데 쓴다니 하나 떼어 주지.”',
     대장장이: '“약 달일 그릇이라. 쇠로 두드려 두었다. 불에 올려도 금이 안 간다.”',
   };
   say(n, line[s.job!] ?? '“가져가라.”');

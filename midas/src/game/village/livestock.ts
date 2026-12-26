@@ -8,7 +8,7 @@ import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
-import { B, BARN_LOTS, BARN_ROOM, BARN_ROOM_R, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
+import { B, BARN_LOTS, BARN_ROOM, BARN_ROOM_R, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
 import type { BarnRoom } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
@@ -93,19 +93,19 @@ function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
     }
   }
   // 축사 문 앞 칸은 걸어서 드나들 수 있어야 한다
-  const [fx, fy] = [bx + (w >> 1), by + h];
+  const [fx, fy] = [bx + barnDoorX(w), by + h];
   return pass(fx, fy) && !indoor(fx, fy);
 }
 
 /** 축사 크기 후보 (벽 포함). 안쪽 바닥은 가로·세로 2칸씩 작다 */
 const BARN_SIZES: readonly [number, number][] = [
-  [7, 6],
-  [6, 5],
-  [5, 4],
+  [7, 5],
+  [5, 6],
 ];
 
-/** 축사 문 칸: 아래 벽 가운데 */
-export const barnDoor = (s: BarnSite): [number, number] => [s.x + (s.w >> 1), s.y + s.h - 1];
+/** 축사 문 칸: 아래 벽 가운데. 좁은 닭장은 그림의 문이 왼쪽에서 둘째 칸이다 (render/manaTown.ts BARN_ART) */
+const barnDoorX = (w: number) => (w === 5 ? 1 : w >> 1);
+export const barnDoor = (s: BarnSite): [number, number] => [s.x + barnDoorX(s.w), s.y + s.h - 1];
 
 /** 축사 부지를 벽·문·바닥이 있는 실제 건물로 세운다 (새로 지을 때 & 저장 불러오기 때) */
 export function applyBarnBuilding(site: BarnSite): Building {
@@ -197,6 +197,14 @@ export function ensureBarnForHouse(h: Building): BarnSite | null {
   }
   // 주인공 축사는 저절로 서지 않는다. 목수에게 값을 치르고 지어 달라고 해야 한다 (orderPlayerBarn)
   if (h === P.home) return null;
+  const big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
+  const spot = VILLAGE_BARN_SPOTS.find((s) => spotFitsBarn(s.x, s.y, s.w, s.h));
+  if (spot) {
+    const site: BarnSite = { homeIdx: h.id, x: spot.x, y: spot.y, w: spot.w, h: spot.h, big };
+    G.barns.push(site);
+    applyBarnBuilding(site);
+    return site;
+  }
   const [dx, dy] = h.door;
   for (const [w, bh] of BARN_SIZES) {
     let bestX = -1;
@@ -220,7 +228,6 @@ export function ensureBarnForHouse(h: Building): BarnSite | null {
       if (bestX >= 0) break;
     }
     if (bestX < 0) continue;
-    const big = (h.livestock?.cow ?? 0) > 0 || (h.livestock?.sheep ?? 0) > 0;
     const site: BarnSite = { homeIdx: h.id, x: bestX, y: bestY, w, h: bh, big };
     G.barns.push(site);
     applyBarnBuilding(site);

@@ -21,6 +21,8 @@ import { expeditionPlanFor, expeditionSpots } from '../village/expedition';
 import { activeLaborJobOf, carryPlanFor, marketPlanFor, plotTilesOf } from '../village/farmEconomy';
 import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { isInjured, lostParts } from './body';
+import { ESCORT_SPOTS, SELL_SPOT } from '../village/wagon';
+import { CIRCLE_SPOTS, isLightningMage } from './lightningMage';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
@@ -34,6 +36,19 @@ const NOON: Plan = { key: 'noon', label: '집에서 점심을 먹고 쉰다', zo
 const shopNoon = (zone: string): Plan => ({ key: 'shopNoon', label: '가게를 지키며 점심을 먹는다', zone, wander: 1 });
 const tavernDoor = innH.warp ? innH.warp.exit : innH.door;
 const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - tavernDoor[0]) + Math.abs(y - tavernDoor[1]) >= 2);
+
+/** 제 침대 한 칸. 식구마다 번호 순서대로 하나씩 쓰고, 침대보다 식구가 많으면 앞에서부터 함께 쓴다 (map/homePlan.ts) */
+function bedOf(n: Npc): Pos[] {
+  const beds = n.home.beds;
+  return beds?.length ? [beds[G.npcs.reduce((k, m) => k + (m.home === n.home && m.id < n.id ? 1 : 0), 0) % beds.length]] : n.home.floors;
+}
+/** 숙소에 묵는 사람 가운데 몇째인가 */
+const lodgeRank = (n: Npc) => G.npcs.reduce((k, m) => k + (m.lodger && m.id < n.id ? 1 : 0), 0);
+/** 묵는 사람의 침대: 정거장 숙소부터 차고, 넘치면 중앙 여관 손님방에서 잔다 */
+function guestBeds(n: Npc): Pos[] {
+  const beds = [...(lodgeH?.beds ?? []), ...(innH.beds ?? [])];
+  return beds.length ? [beds[lodgeRank(n) % beds.length]] : lodgeH?.floors.length ? lodgeH.floors : marketT;
+}
 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {
@@ -178,11 +193,11 @@ function baseplan(n: Npc, h: number): Plan {
       return SLEEP;
     case '상단 호위':
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '상단을 이끌고 무역주 쪽으로 돌아간다', zone: 'exitW', duty: 1 };
-      return { key: 'cv', label: '상단 짐을 지킨다', zone: 'market', wander: 1, duty: 1 };
+      return { key: 'cv', label: '상단 짐을 지킨다', zone: 'wagon', wander: 1, duty: 1 };
     case '무역주 상인':
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '무역주 쪽으로 돌아간다', zone: 'exitW' };
-      if (h >= 21 || h < 6) return { key: 'cvs', label: '짐수레 곁에서 잔다', zone: 'market' };
-      return { key: 'cvt', label: '무역주 물건과 유물을 판다', zone: 'market', wander: 1 };
+      if (h >= 21 || h < 6) return { key: 'cvs', label: '짐수레 곁에서 잔다', zone: 'wares' };
+      return { key: 'cvt', label: '무역주 물건과 유물을 판다', zone: 'wares', wander: 1 };
     case '기사':
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '말을 몰아 중앙주 쪽으로 돌아간다', zone: 'exitW' };
       if (h >= 21 || h < 6) return n.outsider ? { key: 'sleep', label: '초소에서 밤을 보낸다', zone: 'guard' } : SLEEP; // 연방에서 돌아온 반 친구는 제 집에서 잔다
@@ -209,6 +224,8 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 17 && h < 20) return { key: 'porch', label: '할아버지가 앉던 자리에 앉아 분지를 내다본다', zone: 'porch' };
       return SLEEP;
     case '마법사':
+      // 전기 재질인 쪽은 앞마당 마법진 가에서 번개를 부른다 (units/lightningMage.ts)
+      if (isLightningMage(n) && h >= 6 && h < 22 && !(h >= 11 && h < 13)) return { key: 'bolt', label: '저택 앞마당 마법진에 번개를 부른다', zone: 'circle' };
       if (h >= 6 && h < 11) return { key: 'study', label: '첨탑 서재에서 낯선 재질의 기록을 들여다본다', zone: 'home' };
       if (h >= 11 && h < 13) return NOON;
       if (h >= 13 && h < 17) return { key: 'relicTalk', label: '장터에서 유물과 낯선 빛깔의 소문을 묻는다', zone: 'market', wander: 1, free: 1 };
@@ -225,6 +242,32 @@ function baseplan(n: Npc, h: number): Plan {
       if (h >= 12 && h < 13) return NOON;
       if (h >= 13 && h < 19) return { key: 'limb2', label: '갑옷 받침 사이에서 쇠 팔 관절을 손본다', zone: 'home', wander: 1 };
       if (h >= 19 && h < 21) return { key: 'eve', label: '여관에서 기름 묻은 손을 닦으며 하루를 푼다', zone: 'inn', wander: 1 };
+      return SLEEP;
+    case '의수상점 안주인':
+      if (h >= 8 && h < 12) return { key: 'limb1', label: '의수상점에서 손님을 맞고 장부를 적는다', zone: 'home', wander: 1 };
+      if (h >= 12 && h < 13) return NOON;
+      if (h >= 13 && h < 18) return { key: 'limb2', label: '의수상점에서 가죽 끈과 솜을 대어 꿰맨다', zone: 'home', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '의수 장인 제자':
+      if (h >= 7 && h < 8) return { key: 'prep', label: '의수상점 바닥을 쓸고 연장을 닦는다', zone: 'home' };
+      if (h >= 8 && h < 12) return { key: 'limb1', label: '의수상점에서 쇠 마디를 줄로 간다', zone: 'home', wander: 1 };
+      if (h >= 12 && h < 13) return NOON;
+      if (h >= 13 && h < 16) return { key: 'errand', label: '다 고친 의수를 집집마다 가져다준다', zone: 'houses', wander: 1, free: 1 };
+      if (h >= 16 && h < 19) return { key: 'limb2', label: '의수상점에서 쇠 팔에 기름을 먹인다', zone: 'home', wander: 1 };
+      if (h >= 19 && h < 21) return { key: 'eve', label: '여관에서 하루를 푼다', zone: 'inn', wander: 1 };
+      return SLEEP;
+    case '목수집 안주인':
+      if (h >= 7 && h < 11) return { key: 'wood1', label: '집에서 판자를 고르고 주문을 받는다', zone: 'home', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'errand', label: '장터에서 못과 아교 값을 알아본다', zone: 'market', wander: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '장터에서 이웃과 수다를 떤다', zone: 'market', wander: 1 };
+      return SLEEP;
+    case '목수 제자':
+      if (h >= 6 && h < 11) return { key: 'wood1', label: '집에서 판자를 켜고 대패질을 한다', zone: 'home', wander: 1 };
+      if (h >= 11 && h < 14) return NOON;
+      if (h >= 14 && h < 18) return { key: 'wood2', label: '스승을 따라 마을 집과 울타리를 고친다', zone: 'houses', wander: 1, free: 1 };
+      if (h >= 18 && h < 21) return { key: 'eve', label: '여관에서 하루를 푼다', zone: 'inn', wander: 1 };
       return SLEEP;
     case '낚시꾼':
       if (h >= 6 && h < 11) return { key: 'fish1', label: '물가 잔교에서 낚싯대를 드리운다', zone: 'lakeShore', wander: 1 };
@@ -317,7 +360,7 @@ export function plan(n: Npc, h: number): Plan {
   // 경비병은 교대(낮·밤)에 따라 자는 때가 달라 직업표가 잠잘 때만 숙소로 간다
   const lodgeNight = !!n.lodger && (n.job === '경비병' ? baseplan(n, h).key === 'sleep' : h >= 21 || h < 6);
   if (lodgeNight && !(n.departAt && G.mins >= n.departAt)) {
-    return { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' };
+    return lodgeRank(n) < (lodgeH?.beds?.length ?? 0) ? { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' } : { key: 'sleep', label: '중앙 여관 손님방에서 잔다', zone: 'innBed' };
   }
   // 숙소에 묵는 이주민 어른(경비병 제외): 낮에는 품일을 찾아 장터와 밭을 돈다
   if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병') {
@@ -382,9 +425,13 @@ function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
 function resolve(n: Npc, p: Plan, again: boolean): Pos {
   const Z: Record<string, Pos[]> = {
     home: n.home.floors,
-    bed: n.home.beds || n.home.floors,
+    bed: bedOf(n),
+    innBed: guestBeds(n),
     field: fieldT,
     market: marketT,
+    wagon: ESCORT_SPOTS,
+    wares: [SELL_SPOT],
+    circle: CIRCLE_SPOTS,
     square: squareT.length ? squareT : marketT,
     expRally: (() => {
       const s = expeditionSpots('expRally');
@@ -403,7 +450,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     gate: gateT,
     patrol: patrolT,
     townPatrol: townPatrolT.length ? townPatrolT : marketT,
-    // 쉬는 시간에 멀리 바라보는 자리: 성 안에서 걸어서 닿는 해자 물가 (성 밖 강둑으로 나가지 않는다)
+    // 쉬는 시간에 멀리 바라보는 자리: 성 안에서 걸어서 닿는 호숫가 (성 밖 강둑으로 나가지 않는다)
     moat: moatShoreT.length ? moatShoreT : squareT.length ? squareT : marketT,
     waste: wasteT,
     forest: forestT.length ? forestT : wasteT,
@@ -413,7 +460,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     pfield: [pillarField],
     porch: porchArea,
     porchArea,
-    // 옛 저장에 남은 '강둑 바라보기'(zone bank)도 성 안 해자 물가로 보낸다
+    // 옛 저장에 남은 '강둑 바라보기'(zone bank)도 성 안 호숫가로 보낸다
     bank: moatShoreT.length ? moatShoreT : squareT.length ? squareT : marketT,
     exitW: [EXIT_W],
     exitE: [EXIT_E],
@@ -421,7 +468,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     // 일터는 1층 가게 방(대장간은 지하 공방 포함)만. 2층 살림방은 집(home·bed)일 때만 간다
     mill: workFloors(millH),
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
-    lodge: lodgeH?.floors.length ? lodgeH.floors : marketT,
+    lodge: p.key === 'sleep' ? guestBeds(n) : lodgeH?.floors.length ? lodgeH.floors : marketT,
     bakery: workFloors(bakeryH),
     smithy: workFloors(smithyH),
     tailor: workFloors(tailorShopH),
@@ -492,7 +539,7 @@ export function retarget(n: Npc, again: boolean) {
 export function activePlanLabel(n: Npc, p: Plan): string {
   const bId = indoor(n.x, n.y) ? bidA[I(n.x, n.y)] : -1;
   const targetB =
-    p.zone === 'inn' ? innH
+    p.zone === 'inn' || p.zone === 'innBed' ? innH
     : p.zone === 'lodge' && lodgeH ? lodgeH
     : p.zone === 'home' || p.zone === 'bed' ? n.home
     : p.zone === 'to' ? p.to
@@ -520,7 +567,7 @@ export function activePlanLabel(n: Npc, p: Plan): string {
     return '장터로 걸어가고 있다';
   }
   if ((p.zone === 'moat' || p.zone === 'bank') && n.path.length > 0 && !moatShoreT.some(([bx, by]) => Math.max(Math.abs(bx - n.x), Math.abs(by - n.y)) <= 2)) {
-    return '해자 물가로 걸어가고 있다';
+    return '호숫가로 걸어가고 있다';
   }
   return p.label ?? '';
 }
