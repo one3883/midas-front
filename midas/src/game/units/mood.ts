@@ -107,7 +107,7 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   if (n.key === 'wary') return { word: '긴장했다', why: '가까이 뒤틀린 자가 있어서' };
   if (n.alarm === 'corpse') return { word: '얼어붙었다', why: '시신을 봐서' };
   if (n.key === 'flee' || n.key === 'flee2' || (n.scaredUntil ?? 0) > nowMins) return { word: '겁먹었다', why: '무서운 일을 겪어서' };
-  // 2) 방금 사람 사이에 벌어진 일 (20~40분 동안만 남는다)
+  // 2) 방금 사람 사이에 벌어진 일 (20~40분, 주먹다짐은 두 시간 동안만 남는다)
   if (n.dramaState && n.dramaState.until > nowMins) {
     const { kind, causeId, otherId } = n.dramaState;
     const d = DRAMA_MOOD[kind];

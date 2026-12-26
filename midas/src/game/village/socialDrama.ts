@@ -14,7 +14,7 @@ import { B, I, OUTDOOR_H, W, bidA, innH, insideTownWalls, pass } from '../map/ma
 import { bfs, cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { log } from '../ui/log';
-import { faceToward, startChat } from '../units/chat';
+import { BRAWL_MINS, brawlFoe, faceToward, startChat } from '../units/chat';
 import { copingOf, traumaBand } from '../units/coping';
 import { BANDAGE_EXTRA_DAYS, isInjured, markBandage } from '../units/body';
 import { addThought, gratitudeObserver, isDebtThought, PLAYER_ID, thoughtsAbout, THOUGHT_VALUES } from '../units/thoughts';
@@ -235,9 +235,11 @@ function playConflict(
 ): 'quarrel' | 'brawl' {
   actor.lastConflictDay = d;
   target.lastConflictDay = d;
-  actor.dramaState = { kind, otherId: target.id, until: G.mins + 30 };
-  target.dramaState = { kind, otherId: actor.id, until: G.mins + 30 };
-  startChat(actor, target, 30);
+  // 주먹다짐은 두 시간 동안 치고받는다. 다친 결과·소문·기록은 지금 정하고, 그 시간은 자리를 지키며 싸우는 모습을 보인다 (render/brawl.ts)
+  const mins = kind === 'brawl' ? BRAWL_MINS : 30;
+  startChat(actor, target, mins, kind === 'brawl'); // 하던 이야기를 먼저 닫아야 하므로 dramaState보다 앞선다
+  actor.dramaState = { kind, otherId: target.id, until: G.mins + mins };
+  target.dramaState = { kind, otherId: actor.id, until: G.mins + mins };
 
   if (kind === 'brawl') {
     nonLethalHit(target, 1);
@@ -284,7 +286,7 @@ function playConflict(
     if (hurtTarget) recordBrawlInjury(target, actor, brawl.id, false);
     if (hurtActor) recordBrawlInjury(actor, target, brawl.id, revenge);
     reportDisturbance('brawl', actor.x, actor.y,
-      awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, 40);
+      awareness === 'seen' ? `${place}에서 ${J(actor.name, '과', '와')} ${J(target.name, '이', '가')} 몸싸움을 벌인다` : heard, BRAWL_MINS); // 싸우는 동안 알림을 눌러 보러 갈 수 있다
     leaveAftermath(target.x, target.y, 'crate', 1); // 엎어진 짐과 부서진 상자가 하루 남는다
     feudSpreads(actor, target, d, 5, brawl.id);
     resolveBystanders(actor, target, place, d, true);
@@ -407,7 +409,7 @@ export function stepSocialDrama(t: number) {
   if (t % 20 !== 0 || t < 6 * 60 || t > 22 * 60) return;
   ensureLifeRecords();
   const d = dayOf();
-  const pool = [...G.npcs].filter(canSocializeNow).sort((a, b) => a.id - b.id);
+  const pool = [...G.npcs].filter((n) => canSocializeNow(n) && !brawlFoe(n)).sort((a, b) => a.id - b.id); // 싸우는 두 사람에게 지나가던 만남은 끼어들지 않는다 (앙갚음하러 온 사람은 끼어든다)
   if (pool.length < 2) return;
 
   tipOffDistortedRumors(d);

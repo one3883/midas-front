@@ -485,7 +485,6 @@ const PREMADE_ROLE: Record<string, { key: string; dieFrame: number }> = {
   '무역주 상인': { key: 'jeweller', dieFrame: 6 },
   '외지 행상인': { key: 'jeweller', dieFrame: 6 },
   '다친 사냥꾼': { key: 'ranger', dieFrame: 10 },
-  '잡화점 주인': { key: 'dyer', dieFrame: 6 },
   상인: { key: 'dyer', dieFrame: 6 },
   '보온석 관리인': { key: 'furrier', dieFrame: 6 },
   운반꾼: { key: 'furrier', dieFrame: 6 },
@@ -670,7 +669,7 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   body.push(hairLayer);
   if (job === '현자') body.push('FacialHair_LongBeard_white');
   else if (job === '의수 장인') body.push(`FacialHair_LongBeard_${hc}`); // 의수상점 주인은 늘 수염이 덥수룩하다
-  else if (!kid && !isFemale && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
+  else if (!kid && !isFemale && job !== '잡화점 주인' && (s.age ?? 30) > 22 && hash(id, 7) % 10 < 3) body.push(`FacialHair_${pickH(['Moustache', 'Goatee', 'ChinStrap', 'LongBeard'], id, 9)}_${hc}`);
   return { list: [...body, ...hats], tinted };
 }
 

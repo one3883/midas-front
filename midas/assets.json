@@ -771,6 +771,8 @@
   },
   "world": {
     "lakeWater": { "src": "Minifantasy_Aquatic_Adventures_v1.0/Aquatic_Adventures/Tilesets/Forgotten_Plains_Tileset/Plains_Tileset.png", "out": "world/lake_plains.png" },
+    "brawlHit": { "src": "Minifantasy_MagicAndSorcery_v1.1/Minifantasy_MagicAndSorcery_Assets/Spells/Earth/Boulders/_Minifantasy_MagicAndSorceryBoulderImpact.png", "out": "actions/brawlHit.png" },
+    "brawlHeavy": { "src": "Minifantasy_MagicAndSorcery_v1.1/Minifantasy_MagicAndSorcery_Assets/Spells/Wind/Wind_Explosion/_Minifantasy_MagicAndSorceryTwisterImpact.png", "out": "actions/brawlHeavy.png" },
     "swordBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Sword/Slash_sword_b.png", "out": "actions/swordBack.png" },
     "swordFront": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Sword/Slash_sword_f.png", "out": "actions/swordFront.png" },
     "daggerBack": { "src": "Minifantasy_Weapons_v3.0/Minifantasy_Weapons_Assets/Slash_Attacks/Dagger/Slash_dagger_b.png", "out": "actions/daggerBack.png" },

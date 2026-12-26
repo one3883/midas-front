@@ -9,6 +9,7 @@ import { G } from '../core/state';
 import { hasBandage } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
+import { brawlPose } from './brawl';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
@@ -47,7 +48,7 @@ import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
 import { playerRemarkFacing } from '../units/speech';
-import { chatPartner } from '../units/chat';
+import { brawlFoe, chatPartner } from '../units/chat';
 import { SHEET } from './world';
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
@@ -677,6 +678,12 @@ export function render() {
     const Y = Math.round(d.y * S) - camY * S;
     const farm = u === P ? work : undefined;
     const lean = farm ? Math.sin(Math.PI * farm.phase) * S * 0.18 : 0;
+    // 바로 옆에서 주먹다짐하는 두 사람은 치고받는 자세로 그린다 (render/brawl.ts)
+    const fighter = !CB && !pose.moving && bubble?.kind === 'npc' ? bubble.ref : undefined;
+    const rival = fighter && brawlFoe(fighter);
+    const side = rival && rival.y === u.y && Math.abs(rival.x - u.x) === 1 ? rival.x - u.x : 0;
+    const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
+    const shove = blow ? Math.round(blow.push * side * S) : 0;
     const carry = u.carry ? carriedImg(u.carry) : null;
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
@@ -709,22 +716,29 @@ export function render() {
       const f = Math.floor(now / fishSheetInfo.ms) % fishSheetInfo.cols;
       const r = Math.min(pose.row, 3);
       stage.image(fishSheetInfo.sheet, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
-    } else if (!CB && !pose.moving && u.key === 'build' && SHEET.buildersHammer) {
+    } else if (!CB && !blow && !pose.moving && u.key === 'build' && SHEET.buildersHammer) {
       const f = Math.floor((now + seedOf(u) * 137) / 130) % 6;
       const r = Math.min(pose.row, 3);
       stage.image(SHEET.buildersHammer, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 19 * z), 32 * z, 32 * z, f * 32, r * 32, 32, 32);
     } else {
-      const sit = !CB && !pose.moving && u !== P && isSeated(u as Npc) ? SIT_CUT : 0; // 여관 의자에 앉은 손님 (units/seats.ts)
+      const sit = !CB && !blow && !pose.moving && u !== P && isSeated(u as Npc) ? SIT_CUT : 0; // 여관 의자에 앉은 손님 (units/seats.ts)
       // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
-      drawUnit(a, X + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking);
-      if (bubble?.kind === 'npc' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X, Y, S);
+      if (blow?.hurt) stage.tint = 0xff7a6a;
+      drawUnit(a, X + shove + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking);
+      if (bubble?.kind === 'npc' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
+    }
+    const hitSheet = blow?.fx && (blow.fx.heavy ? SHEET.brawlHeavy : SHEET.brawlHit);
+    if (blow?.fx && hitSheet) {
+      stage.setDepth(ud + 0.0011); // 바로 앞줄 사람에게는 가리지 않고, 싸우는 두 사람보다는 앞에
+      stage.tint = 0xffffff;
+      stage.image(hitSheet, Math.round(X + shove + S / 2 + side * S * 0.25 - 16 * z), Math.round(Y + S - 21 * z), 32 * z, 32 * z, blow.fx.frame * 32, 0, 32, 32);
     }
     stage.setDepth(ud + 0.00002);
     if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (farm) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
-    if (!CB && !pose.moving && !u.carry && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
+    if (!CB && !blow && !pose.moving && !u.carry && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
       const phase = ((now + seedOf(u) * 217) % 1800) / 600;
       if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
     }

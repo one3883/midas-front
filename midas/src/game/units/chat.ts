@@ -18,6 +18,10 @@ import { npcAt, playerAt } from './occupancy';
 
 /** 말풍선이 없을 때 이야기하는 동안 서 있는 기본 시간 (분) */
 export const CHAT_MINS = 10;
+/** 주먹다짐이 이어지는 시간 (분). 실제 1초가 2분이라 화면에서는 1분쯤이다 (사용자 결정 2026-12-26: 2시간은 싸워야 볼 수 있다) */
+export const BRAWL_MINS = 120;
+/** 싸움이 급한 일로 끊겨도 화난 표정은 처음 이만큼은 남는다 (분) */
+const BRAWL_ANGER_MINS = 30;
 /** 상대가 이만큼 멀어지면 이야기를 그만둔다 */
 const CHAT_RANGE = 3;
 
@@ -82,16 +86,35 @@ export function chatPartner(n: Npc): Npc | undefined {
   return other;
 }
 
+/**
+ * 지금 주먹다짐 중인 상대. 이야기(chat)로 서로 묶여 있고 둘 다 서로를 상대로 싸우는 중(dramaState brawl)일 때만 돌려준다.
+ * 상태를 바꾸지 않는다 (render/brawl.ts가 매 프레임 부른다)
+ */
+export function brawlFoe(n: Npc): Npc | undefined {
+  if (n.dramaState?.kind !== 'brawl' || G.mins >= n.dramaState.until) return undefined;
+  const other = chatPartner(n);
+  if (!other || n.dramaState.otherId !== other.id) return undefined;
+  return other.dramaState?.kind === 'brawl' && other.dramaState.otherId === n.id ? other : undefined;
+}
+
+/** 끊긴 싸움은 화난 표정도 두 시간을 채우지 않는다 */
+function cutBrawl(n: Npc, otherId: number, startedAt = G.mins) {
+  const d = n.dramaState;
+  if (d?.kind === 'brawl' && d.otherId === otherId) d.until = Math.min(d.until, Math.max(G.mins, startedAt + BRAWL_ANGER_MINS));
+}
+
 /** 이야기를 끝내고 두 사람의 대화 말풍선도 함께 닫는다 */
 export function endChat(n: Npc) {
   const c = n.chat;
   if (!c) return;
   delete n.chat;
+  cutBrawl(n, c.withId, c.startedAt);
   closeChatSpeech(n, c.startedAt);
   const other = G.npcs.find((o) => o.id === c.withId);
   if (other?.chat?.withId === n.id) {
     const oc = other.chat;
     delete other.chat;
+    cutBrawl(other, n.id, oc.startedAt);
     closeChatSpeech(other, oc.startedAt);
   }
 }
@@ -120,10 +143,13 @@ export function markOverdue(n: Npc, planKey: string | null | undefined) {
   else delete n.overdue;
 }
 
-/** 두 사람이 이야기를 시작한다: 말을 건 a의 옆자리를 정하고 서로 좌우로 마주보며 mins분 동안 선다 */
-export function startChat(a: Npc, b: Npc, mins = CHAT_MINS) {
+/**
+ * 두 사람이 이야기를 시작한다: 말을 건 a의 옆자리를 정하고 서로 좌우로 마주보며 mins분 동안 선다.
+ * force = 주먹다짐처럼 일하러 갈 시간이어도 벌어지는 일
+ */
+export function startChat(a: Npc, b: Npc, mins = CHAT_MINS, force = false) {
   if (a === b) return;
-  if (a.overdue || b.overdue) return; // 일하러 가야 할 사람은 새 이야기를 받지 않는다 (지금 하던 이야기만 마친다)
+  if (!force && (a.overdue || b.overdue)) return; // 일하러 가야 할 사람은 새 이야기를 받지 않는다 (지금 하던 이야기만 마친다)
   if (a.chat && a.chat.withId !== b.id) endChat(a);
   if (b.chat && b.chat.withId !== a.id) endChat(b);
   const startedAt = G.mins;

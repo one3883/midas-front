@@ -6,7 +6,7 @@
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
 import { J } from '../core/korean';
-import { endChat } from '../units/chat';
+import { BRAWL_MINS, endChat, startChat } from '../units/chat';
 import { P } from '../player/player';
 import { awareOf } from './awareness';
 import { chance, hash01 } from '../core/random';
@@ -872,8 +872,12 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     const hit = shield ?? target;
     hurt(hit.body, 2);
     if (isDowned(hit.body)) markDowned(hit, n);
-    n.dramaState = { kind: 'brawl', otherId: hit.id, until: G.mins + 20 };
-    hit.dramaState = { kind: 'brawl', otherId: n.id, until: G.mins + 20 };
+    // 맞은 사람이 버티고 섰으면 길 위 몸싸움처럼 두 시간 동안 치고받는다 (units/chat.ts brawlFoe)
+    const standing = !isDowned(hit.body) && !isDowned(n.body);
+    if (standing) startChat(n, hit, BRAWL_MINS, true);
+    const until = G.mins + (standing ? BRAWL_MINS : 20);
+    n.dramaState = { kind: 'brawl', otherId: hit.id, until };
+    hit.dramaState = { kind: 'brawl', otherId: n.id, until };
     emitWitnessedRumor({
       x: n.x,
       y: n.y,

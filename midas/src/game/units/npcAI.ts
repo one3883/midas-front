@@ -44,7 +44,7 @@ import { npcAt, playerAt } from './occupancy';
 import { stepConfront } from '../village/socialDrama';
 import { resolveTwistedFeedArrival } from '../village/roadside';
 import { activeSecrets, ensureTwistedFeedPos } from '../village/secrets';
-import { chatPartner, endChat, faceChat, holdChat, markOverdue } from './chat';
+import { brawlFoe, chatPartner, endChat, faceChat, holdChat, markOverdue } from './chat';
 import { isInnGuest, seatAt } from './seats';
 import { carryAlong, clinicBed, inClinic, isCarryingDowned, quitRescue, rescuerDeliver, rescuerPickUp } from '../village/downedHelp';
 
@@ -1281,6 +1281,13 @@ function stepNpcTurn(n: Npc, h: number) {
       n.traumaCorpseDay = dayOf();
       addTrauma(n, 15, 'corpse');
     }
+  }
+
+  // ── 5⅞. 주먹다짐 중이면 일·잠·부상 휴식보다 먼저 자리를 지킨다. 위험·시신 수습은 위에서 이미 처리했다 ──
+  const rival = brawlFoe(n);
+  if (rival && ((n.chat?.spot && stepChatSpot(n, n.chat.spot, rival)) || holdChat(n))) {
+    chatKeptThisTurn = true;
+    return;
   }
 
   // ── 6. 평소 일과 (쉬는 시간엔 성향으로 고른 일: leisure.ts) ──

@@ -234,7 +234,7 @@ function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolea
   } else {
     if (opt?.item === '바람통 팔찌') keys.push('braceletMage');
     if (opt?.mat?.includes('냉기') || opt?.mat?.includes('얼음')) keys.push('frostMage');
-    if ((opt?.age ?? 0) > 55 && job !== '영주' && job !== '의원') keys.push('elder');
+    if ((opt?.age ?? 0) > 55 && job !== '영주' && job !== '의원' && job !== '잡화점 주인' && job !== '잡화점 안주인') keys.push('elder');
     keys.push(...(JOB_POOLS[job] ?? ['farmer', 'artisan']));
   }
 

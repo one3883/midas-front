@@ -94,7 +94,7 @@
 
 | 종류 | 처음 세기 | 기한(일) | 생기는 곳 |
 | --- | ---: | ---: | --- |
-| brawl 몸싸움 | -36 (먼저 친 쪽 -14) | 8 | `socialDrama.ts playConflict`, 주인공과 싸움을 시작한 마을 사람(`playerGrudge.ts rememberPlayerFight`) |
+| brawl 몸싸움 | -36 (먼저 친 쪽 -14) | 8 | `socialDrama.ts playConflict`(두 시간 동안 지도 위에서 치고받는다, `render/brawl.ts`), 주인공과 싸움을 시작한 마을 사람(`playerGrudge.ts rememberPlayerFight`) |
 | injury 싸워 다침 | -42 | 4 | 몸싸움 부상 |
 | fear 겁 | -36 | 8 | 앙갚음하러 갔다가 다침 |
 | kinBrawl 식구가 싸움 | -28 | 8 | 식구의 몸싸움, 식구가 주인공과 싸움 |
