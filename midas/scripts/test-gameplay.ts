@@ -38,7 +38,7 @@ import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
@@ -15602,7 +15602,7 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 35);
+    assert.equal(rooms.length, 37);
     assert.equal(rooms.filter((r) => r.climb).length, 6, '2층 계단이 있는 가게 여섯');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);
     assert.equal(rooms.filter((r) => r.up).length, 6, '2층 살림방 여섯');
@@ -15628,7 +15628,8 @@ console.log('TEST SUITE PASSED:', {
         for (let k = 0; k < fw; k++) {
           for (let d = 0; d < (f.deep ?? 1); d++) covered.add(`${f.x + k},${f.y - d}`);
           assert.ok(open(f.x + k, f.y) || onWall(f.x + k, f.y), `${name} ${f.n}이 바닥이나 벽 앞에 있다`);
-          if (!f.deep) assert.ok(solid(f.x + k, f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
+          if (f.free) assert.ok(name === '중앙 여관' && !solid(f.x + k, f.y), `${name} ${f.n}은 걷는 칸에 세운 여관 가구다`);
+          else if (!f.deep) assert.ok(solid(f.x + k, f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
         }
         // 뒷줄에 자루나 궤짝이 있으면 낮은 것만 놓는다
         const tall = size(f.n)[3] > 2;
@@ -15639,6 +15640,8 @@ console.log('TEST SUITE PASSED:', {
         for (const x of [exit[0] - 1, exit[0] + 1]) { assert.ok(solid(x, exit[1]), `${name} 계단 옆 난간 ${x}은 막힌 칸이다`); covered.add(`${x},${exit[1]}`); }
         assert.ok(h >= exit[1] + 3, `${name} 계단 그림이 방 네모 안에 든다`);
       }
+      if (plan.fireplace) for (let k = 0; k < 3; k++) { const [x, y] = plan.fireplace; assert.ok(solid(x + k, y), `${name} 큰 벽난로 자리`); covered.add(`${x + k},${y}`); }
+      if (name === '중앙 여관') for (const [x, y] of INN_CHAIRS) assert.ok(plan.items.some((f) => f.n.startsWith('chair') && f.x === x && f.y === y), `손님 자리 ${x},${y}에 의자가 있다`);
       if (dive) for (let d = 0; d < 3; d++) for (const x of [-1, 0, 1]) covered.add(`${dive[0] + x},${dive[1] - d}`);
       if (good(w - 2, 2) === chest) covered.add(`${w - 3},2`); // 벽에 붙은 두 칸짜리 궤짝은 안쪽 칸까지 덮는다 (render.ts)
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cell(x, y) === FLOOR || cell(x, y) === door) assert.ok(open(x, y), `${name} 걷는 칸 ${x},${y}에 바닥이 깔린다`);

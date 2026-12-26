@@ -240,8 +240,8 @@ export const manaRoomView = <R extends { x: number; y: number; w: number; h: num
   const room = manaRoomAt(r.x, r.y);
   return room ? { x: r.x, y: r.y - 2, w: room.span, h: r.h + 2 } : r;
 };
-/** 두 칸짜리 궤짝을 옆으로 옮길 거리(칸): 벽에 붙은 칸이면 반 칸 안으로 들인다 */
-export const manaChestShift = (r: ManaRoom, x: number, y: number) => { const i = (y - r.y) * 64 + x - r.x; return !r.floor.has(i - 1) ? 0.5 : !r.floor.has(i + 1) ? -0.5 : 0; };
+/** 두 칸짜리 궤짝을 옆으로 옮길 거리(칸): 벽이나 침대에 붙은 칸이면 반 칸 떼어 놓는다 */
+export const manaChestShift = (r: ManaRoom, x: number, y: number) => { const i = (y - r.y) * 64 + x - r.x; return !r.floor.has(i - 1) || r.beds.some(([a, b]) => b * 64 + a === i - 1) ? 0.5 : !r.floor.has(i + 1) ? -0.5 : 0; };
 /** 방 밖 어둠의 색 (벽 윗면 그림과 같은 색) */
 export const MANA_DARK = 0x181820;
 /** 집마다 놓인 곳간 자루와 금고 궤짝. 다른 가구는 null (옛 그림) */
@@ -335,6 +335,14 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
       stage.image(once(`flame${fire}`, 1, 1, (g) => stamp(g, 'in|flames', 0, 0, [fire, 0, 1, 1])), fx, fy, S, S);
       stage.setDepth(0.055); // 어둠 위에 얹는 불빛
       stage.glow(0xff9a40, 0.35 + 0.05 * (fire % 2), fx + S / 2, fy + 0.7 * S, S * 4);
+    }
+    if (room.plan.fireplace) {
+      const [hx, hy] = room.plan.fireplace, fire = Math.floor(performance.now() / 140) % 4, fx = X + hx * S, fy = Y + (hy - 1) * S;
+      stage.setDepth(0.055);
+      stage.glow(0xff9a40, 0.4 + 0.05 * (fire % 2), fx + 1.5 * S, fy + 2 * S, S * 6);
+      stage.setDepth(0.1 + (room.y + hy) * 0.001);
+      stage.image(piece('in|innChimney'), fx, fy - 3 * S, 3 * S, 3 * S);
+      stage.image(once(`innFire${fire}`, 3, 2, (g) => stamp(g, 'in|innFire', 0, 0, [0, fire * 2, 3, 2])), fx, fy, 3 * S, 2 * S);
     }
     stage.setDepth(0.056);
     stage.image(roomEdge(room), X, Y - 2 * S, room.span * S, (room.h + 2) * S);
