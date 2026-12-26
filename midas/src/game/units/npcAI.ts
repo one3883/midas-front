@@ -29,6 +29,7 @@ import { stepTheft } from '../village/economy';
 import { processMarketArrival, stepFarmOrLabor } from '../village/farmEconomy';
 import { noteRecent } from '../village/recent';
 import { rumor } from '../village/rumor';
+import { stepServe } from '../village/innService';
 import { stepTavernVisit } from '../village/tradeEconomy';
 import { fugitiveMeet } from '../village/visitors';
 import { canSee, face } from './awareness';
@@ -1332,6 +1333,10 @@ function stepNpcTurn(n: Npc, h: number) {
       resolveTwistedFeedArrival(n, sec, pos);
       return;
     }
+  }
+  if (!chatPartner(n) && stepServe(n, p, stepTo)) {
+    if (G.tick % 30 === 0 && !hardUp(n.home)) heal(n.body);
+    return;
   }
   const recovering = p.key === 'injuredRest' || (p.key === 'sleep' && isInjured(n, G.mins));
   if (!chatPartner(n) && !recovering && (n.carry || p.key === 'labor' || p.key === 'deliver' || p.key === 'sellCrop' || p.key === 'carryHome' || ((p.key === 'f1' || p.key === 'f2') && n.job === '농부'))) {

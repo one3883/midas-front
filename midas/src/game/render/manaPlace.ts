@@ -101,6 +101,21 @@ for (const [id, art] of Object.entries(CROP_ART)) {
   const [pack, name] = art.split(':');
   cuts[`crop|${id}`] = { file: `Farming Crops ${pack}/sheets by crop/farming crops (${name}) 16x32`, at: [3, 0, CROP_STAGES, 2] };
 }
+// 주민이 들고 나르는 짐과 땅에 떨어진 물건 (16점 아이콘). 작물은 작물 그림표의 첫 칸(거둔 것)이다
+const ICONS = 'Time Fantasy Icons 12.26.19/tficons_limited_16', BARN_ICONS = 'Livestock Accessories/livestock accessories 16x16', BAKERY = 'Mill & Bakery/sliceable sheets/mill and bakery icons 16x16';
+for (const [id, art] of Object.entries({ ...CROP_ART, skyStalk: '#2 2.1a:celery' })) {
+  const [pack, name] = art.split(':');
+  cuts[`carry|${id}`] = { file: `Farming Crops ${pack}/sheets by crop/farming crops (${name}) 16x32`, at: [0, 1, 1, 1] };
+}
+Object.assign(cuts, {
+  'carry|basinSongi': cuts['mushroom|가을'], 'carry|dewPeony': cuts['flower|pink'], 'carry|whiteBellflower': cuts['flower|briar'], 'carry|goldSunflower': cuts['flower|marigold'],
+  'carry|egg': { file: BARN_ICONS, at: [0, 0, 1, 1] }, 'carry|milk': { file: BARN_ICONS, at: [6, 2, 1, 1] }, 'carry|wool': { file: BARN_ICONS, at: [7, 2, 1, 1] },
+  'carry|bread': { file: BAKERY, at: [3, 0, 1, 1] }, 'carry|flour': { file: BAKERY, at: [0, 4, 1, 1] },
+  'carry|stew': { file: ICONS, at: [5, 21, 1, 1] }, 'carry|meat': { file: ICONS, at: [3, 20, 1, 1] }, 'carry|hide': { file: ICONS, at: [7, 59, 1, 1] }, 'carry|cloth': { file: ICONS, at: [4, 24, 1, 1] },
+  'carry|tool': { file: ICONS, at: [0, 58, 1, 1] }, 'carry|fortIron': { file: ICONS, at: [1, 60, 1, 1] }, 'carry|ruinStone': { file: ICONS, at: [11, 53, 1, 1] },
+  'carry|mapleResin': { file: ICONS, at: [0, 59, 1, 1] }, 'carry|mutantScale': { file: ICONS, at: [7, 57, 1, 1] },
+  'carry|money': { file: ICONS, at: [7, 22, 1, 1] }, 'carry|sack': { file: ICONS, at: [1, 16, 1, 1] },
+} satisfies Record<string, Cut>);
 Object.assign(cuts, ROOM_CUTS);
 export const CUTS: Readonly<Record<string, Cut>> = cuts;
 

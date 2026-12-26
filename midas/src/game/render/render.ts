@@ -10,7 +10,7 @@ import { hasBandage, isDowned } from '../units/body';
 import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
-import type { FarmAnimal, Foe, Npc } from '../core/types';
+import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
@@ -53,6 +53,7 @@ import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
+import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { playerRemarkFacing } from '../units/speech';
 import { brawlFoe, chatPartner } from '../units/chat';
 import { SHEET } from './world';
@@ -205,7 +206,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const did = moving || u === P ? undefined : deedOf(u); // 방금 한 밭일 (village/fieldDeeds.ts)
   const deed = deedPose(did, did?.face ? dirOf(...did.face, dir) : dir, now);
   if (deed) return deed;
-  if (u.carry) return { act: moving ? 'carry' : 'hold', dir };
+  if (loadOf(u)) return { act: moving ? 'carry' : 'hold', dir };
   if (moving || u === P) return;
   const i = I(u.x, u.y);
   if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
@@ -217,6 +218,11 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (u.key === 'f1' || u.key === 'f2') return tile[i] === FIELD ? tendPose(plantKind[i] > 0, dir, now, seed) ?? undefined : undefined;
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
   return (face < 0 ? null : workPose(u.key, face, now, seed)) ?? feelingPose(feeling, dir, now, seed, false) ?? (isUrgent(feeling) ? null : habitPose(u.key, dir, now, seed)) ?? undefined;
+}
+/** 두 팔에 든 것: 나르는 짐, 또는 손님에게 가져가는 음식 */
+function loadOf(u: { id?: number | string; carry?: Npc['carry'] }): Pick<CarryBundle, 'cropId' | 'goodId' | 'cash'> | undefined {
+  const dish = !u.carry && typeof u.id === 'number' ? dishCarriedBy(u.id) : undefined;
+  return u.carry ?? (dish && { cropId: '', goodId: dish.item });
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
@@ -733,11 +739,27 @@ export function render() {
   stage.setDepth(0.06);
   const vis = (x: number, y: number) => x >= camX - 1 && y >= camY - 1 && x <= camX + cols && y <= camY + rows;
   const cellXY = (x: number, y: number) => [(x - camX) * S, (y - camY) * S];
+  /** 여관: 손님 앞에 놓인 음식과 선반에 남은 재고. 그리기만 하고 자료(G.dishes·innH.goods)는 바꾸지 않는다 */
+  const drawInnFood = () => {
+    const room = innH.warp;
+    if (!room || inside !== B.indexOf(innH)) return;
+    const put = (item: string, x: number, y: number, row: number) => {
+      const im = carriedImg({ cropId: '', goodId: item });
+      if (!im) return;
+      stage.setDepth(0.1 + row * 0.001 + 0.00001); // 탁자 바로 위
+      stage.image(im, Math.round((x - camX) * S), Math.round((y - camY) * S), S, S).setTint(overheadTintOf(I(Math.floor(x), Math.floor(y))));
+    };
+    // 뒷줄은 둥근 탁자, 앞줄은 두 줄짜리 네모 탁자라 그림이 놓이는 줄이 다르다 (manaRooms.ts '중앙 여관')
+    for (const d of G.dishes) if (d.cell) put(d.item, d.cell[0], d.cell[1] - (d.cell[1] - room.y === 8 ? 0.45 : -0.2), d.cell[1] - room.y === 8 ? d.cell[1] : d.cell[1] + 1);
+    if (manaOn) INN_MENU.forEach((id, k) => { if ((innH.goods?.[id] ?? 0) > 0) put(id, room.x + 3 + k, room.y + 5.3, room.y + 6); });
+    stage.setDepth(0.06);
+  };
   for (const it of G.items) {
     if (!vis(it.x, it.y)) continue;
     const [X, Y] = cellXY(it.x, it.y);
     stage.image(groundItemImg(it), X, Y, S, S);
   }
+  drawInnFood();
   if ((fishing.phase === 'wait' || fishing.phase === 'bite' || fishing.phase === 'reel') && vis(fishing.water[0], fishing.water[1])) {
     const rip = fishRippleImg(Math.floor(now / (fishing.phase === 'bite' ? 90 : 180)));
     if (rip) {
@@ -833,7 +855,8 @@ export function render() {
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
     const shove = blow ? Math.round(blow.push * side * S) : 0;
     const act = a.doll ? dollPose(u, pose, farm, blow, now, feelingOf(content, bubble?.kind === 'npc' ? bubble.ref : undefined, G.mins)) : undefined;
-    const carry = u.carry && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(u.carry) : null; // 밭일하는 동안에는 짐을 그리지 않는다
+    const load = loadOf(u);
+    const carry = load && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(load) : null; // 밭일하는 동안에는 짐을 그리지 않는다
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
     const carryBodyImg = carriedCorpseObj
@@ -890,6 +913,9 @@ export function render() {
     if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && overhead) stage.image(carry, Math.round(X + S / 2 - 4 * z), Math.round(Y + S - 22 * z), 8 * z, 8 * z);
     else if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
+    const meal = typeof u.id === 'number' && !pose.moving ? dishHeldBy(u.id) : undefined; // 의자가 없어 서서 먹는 손님
+    const mealImg = meal && carriedImg({ cropId: '', goodId: meal.item });
+    if (mealImg) stage.image(mealImg, Math.round(X + S / 2 - 3 * z), Math.round(Y + S - 11 * z), 6 * z, 6 * z);
     if (farm && !a.doll) drawFarmTool(farm.work, farm.phase, farm.dx, farm.dy, X, Y, S);
     if (!CB && !blow && !pose.moving && !u.carry && !a.doll && (u.key === 'f1' || u.key === 'f2') && tile[I(u.x, u.y)] === FIELD) {
       const phase = ((now + seedOf(u) * 217) % 1800) / 600;

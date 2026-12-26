@@ -33,6 +33,8 @@ export function initVillage() {
   resetDynamicFurniture();
   G.constructions = [];
   G.homeOrder = null;
+  G.dishes = [];
+  G.innServed = { day: -1, n: 0 };
   G.depleted = {};
   G.nextSiteId = 1;
   G.doorHp = {};

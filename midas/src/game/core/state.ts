@@ -7,7 +7,7 @@
 
 import type { Outing } from '../combat/outing';
 import type { RestoreState } from '../prologue/restore';
-import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
+import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
   // ── 시간 ──
@@ -37,6 +37,8 @@ export const G = {
   nextSiteId: 1,
   barns: [] as BarnSite[], // 가축 보유 가구 옆 마굿간·닭장 (village/livestock.ts)
   homeOrder: null as HomeOrder | null, // 목수에게 맡긴 주인공 집 공사 하나 (village/homeWorks.ts)
+  dishes: [] as Dish[], // 여관에서 주문받아 나르고 먹는 음식 (village/dishes.ts)
+  innServed: { day: -1, n: 0 }, // 그날 여관이 낸 그릇 수
   placedChests: [] as PlacedChest[], // 주인공이 놓은 나무 상자: 칸·돈·물건 (player/placeables.ts). 도둑은 노리지 않는다
   placedMachines: [] as PlacedMachine[], // 주인공이 놓은 작업대·용광로와 녹이는 중인 주괴 (player/placeables.ts, rules/smelting.ts). 도둑은 노리지 않는다
   depleted: {} as Record<number, number>, // 다 친 나무·광맥: 열쇠 칸 → 친 날. 되살아나면 지운다 (rules/gathering.ts)

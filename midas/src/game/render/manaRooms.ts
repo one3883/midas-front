@@ -344,14 +344,15 @@ export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
     windows: [12], slits: [9, 15], wall: [['pic5', 14, 0]], rug: ['rugFine', 10, 6, 5, 3], hearth: 6,
   },
   // ── 큰 방 ──
+  // 여관 탁자 위의 음식은 여기 적지 않는다. 진짜로 차려진 것만 render/render.ts가 그린다 (village/dishes.ts)
   '중앙 여관': {
     floor: [[2, 4, 13, 9], [7, 13, 3, 2]],
     items: [
-      at('dishOak', 2, 3), at('cask', 2, 4), at('caskOpen', 6, 4), { ...at('drawers2', 3, 6), free: true }, ...onTop(3, 6, 'mug', 'bottle'), at('stoolOak', 5, 6),
-      at('chairOak', 11, 6), { ...at('chairOak', 14, 6), flip: true }, { ...at('table2', 12, 6), free: true }, ...onTop(12, 6, 'roast', 'candle'),
+      at('dishOak', 2, 3), at('cask', 2, 4), at('caskOpen', 6, 4), { ...at('drawers2', 3, 6), free: true }, at('stoolOak', 5, 6),
+      at('chairOak', 11, 6), { ...at('chairOak', 14, 6), flip: true }, { ...at('table2', 12, 6), free: true }, ...onTop(12.5, 6, 'flowers'),
       ...seats(2, 8), { ...at('round2', 3, 8), free: true }, ...onTop(3.5, 8, 'candle'), ...seats(11, 8), { ...at('round2', 12, 8), free: true }, ...onTop(12.5, 8, 'candle'),
-      ...seats(2, 11), at('table2', 3, 12), ...onTop(3, 12, 'bread', 'mug'), at('stoolOak', 2, 12), at('stoolOak', 5, 12),
-      ...seats(11, 11), at('table2', 12, 12), ...onTop(12, 12, 'mug', 'plate'), at('stoolOak', 11, 12), at('stoolOak', 14, 12),
+      ...seats(2, 11), at('table2', 3, 12), at('stoolOak', 2, 12), at('stoolOak', 5, 12),
+      ...seats(11, 11), at('table2', 12, 12), at('stoolOak', 11, 12), at('stoolOak', 14, 12),
     ],
     windows: [4, 11], wall: [['shield', 10, 2], ['antlers', 13, 2.5]], rug: ['rugRed', 6, 8, 5, 3], fireplace: [7, 5],
   },

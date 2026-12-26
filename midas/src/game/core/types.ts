@@ -210,6 +210,20 @@ export interface CarryBundle {
   targetHouseIdx: number; // harvest: 밭 주인 집, toMarket: 판 집, fromMarket·steal: 내 집
 }
 
+/** 여관에서 내는 음식 하나 (village/dishes.ts). wait = 주문만 받았다(음식은 아직 재고에), carry = 나르는 사람의 손, table = 손님 앞 */
+export interface Dish {
+  guestId: number;
+  item: string;
+  spree: boolean; // 살림이 빠듯한데도 시켰다
+  at: number; // 주문한 때 (G.mins)
+  stage: 'wait' | 'carry' | 'table';
+  serverId?: number; // 맡은 사람
+  heatFrom?: number; // 화덕에서 데우기 시작한 때
+  seenAt?: number; // 맡은 사람이 마지막으로 이 일을 한 때
+  cell?: Pos; // 놓인 탁자 칸. 없으면 손님이 서서 들고 먹는다
+  until?: number; // 다 먹는 때
+}
+
 export interface TheftState {
   victimIdx: number; // 훔치러 가는 남의 집(B 인덱스)
   phase: 'go' | 'work' | 'return'; // go: 목표 칸으로 이동, work: 곳간·궤짝 뒤지기, return: 집으로 귀가
@@ -482,6 +496,7 @@ export interface Npc {
   todayLog?: string[]; // 오늘 이 사람이 한 실제 일 요약
   enteredAt?: number; // 마지막으로 실외에서 건물 안으로 들어선 시각 (G.mins)
   hideUntil?: number; // 위협을 피해 건물 안에 숨어 있는 최소 시각
+  ateOut?: number; // 마지막으로 여관에서 끼니를 먹은 날 (그날 집 저녁 몫은 먹지 않는다. village/dishes.ts)
   tavernSlot?: string; // 마지막으로 여관 모임 소비 정산을 마친 일과 슬롯
   lastConflictDay?: number; // 1단계 창발: 하루 1회 시비·난투 쿨다운
   scars?: Scar[]; // 잃은 몸과 그 내력 (village/chronicle.ts stepScars)

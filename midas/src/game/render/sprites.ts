@@ -20,7 +20,7 @@ import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
 import { activeSpeech, playerRemarkFacing } from '../units/speech';
-import { manaOn } from './mana';
+import { manaCarry, manaOn } from './mana';
 import { type Doll, drawDoll, lookOf, lyingPic, manaAnim, nearestTone, type Pose } from './manaPeople';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
@@ -945,19 +945,22 @@ function coinCanvas(): HTMLCanvasElement {
   return spriteAsCanvas('money') ?? (coinFallback ??= fromRows(COIN_PIXELS, { y: '#b4821e', Y: '#f2cf58' }));
 }
 
-/** 들고 나르는 물건(작물·가공품·돈) 그림 (8×8) */
-export function carriedImg(carry: CarryBundle): HTMLCanvasElement | null {
-  if (carry.cash && carry.cash > 0) return coinCanvas();
+/** 들고 나르는 물건(작물·가공품·돈) 그림. 새 그림은 16×16, 옛 그림은 8×8이고 그리는 크기는 같다 */
+export function carriedImg(carry: Pick<CarryBundle, 'cropId' | 'goodId' | 'cash'>): HTMLCanvasElement | null {
+  const cash = !!carry.cash && carry.cash > 0, id = cash ? 'money' : carry.goodId || carry.cropId;
+  const icon = id ? manaCarry(id) : null;
+  if (icon) return icon;
+  if (cash) return coinCanvas();
   if (carry.goodId) return CROPS[carry.goodId] ? carriedCropImg(carry.goodId) : spriteAsCanvas(carry.goodId);
   if (carry.cropId) return carriedCropImg(carry.cropId);
   return null;
 }
 
-/** 땅에 떨어진 물건(핵·동전·물품) 그림 (8×8) */
+/** 땅에 떨어진 물건(핵·동전·물품) 그림 */
 export function groundItemImg(it: Item): HTMLCanvasElement {
-  if (it.kind === 'coin') return coinCanvas();
+  if (it.kind === 'coin') return manaCarry('money') ?? coinCanvas();
   if (it.kind === 'good' && it.id) {
-    const im = CROPS[it.id] ? carriedCropImg(it.id) : spriteAsCanvas(it.id);
+    const im = manaCarry(it.id) ?? (CROPS[it.id] ? carriedCropImg(it.id) : spriteAsCanvas(it.id));
     if (im) return im;
   }
   return knotImg(it.mat);

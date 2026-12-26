@@ -26,6 +26,7 @@ import { log } from '../ui/log';
 import { twistNpc } from './economy';
 import { addHouseLog, addNpcLog, canWorkNpc, storeBuysFarmSurplus, storeExportsGrain, dailyMealsOf, ensureHouseFields, mealsInStock, pantryMealsOf, plotTilesOf } from './farmEconomy';
 import { collectNpcLivestockMorning, stepAnimalsMorning } from './livestock';
+import { canOrder, INN_MENU, innFoodLeft, orderDish, SUPPER_KEEP } from './dishes';
 import { GOODS } from './goods';
 import { getNpcRelScore, hasNpcTieOrFriend, recordHouseholdHelp, recordMutualAction } from './lifeStories';
 import { addChronicle, findRecentChronicle } from './chronicle';
@@ -557,6 +558,7 @@ function stepInnAndExports(d: number) {
       const cur = pantryMealsOf(h);
       const wantBuy = (cur < need && h.money >= 5) || (h.money >= 24 && chance(0.35));
       if (!wantBuy) continue;
+      if (cur >= need && innFoodLeft() <= SUPPER_KEEP) continue; // 먹을 것이 있는 집은 저녁 손님상에 올릴 음식까지 사 가지 않는다
       if ((innH.goods?.bread ?? 0) > 0 && h.money >= GOODS.bread.price) {
         const paid = transferMoney(h, innH, GOODS.bread.price);
         addGood(innH, 'bread', -1);
@@ -729,7 +731,7 @@ function stepPublicPayroll(d: number) {
   }
 }
 
-/** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식·술 값을 낸다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
+/** 여관 모임에 도착한 주민이 성향과 집안 여유에 따라 음식을 시킨다. 값은 음식을 받을 때 치른다 (생존본능·의리가 모두 낮으면 빠듯해도 탕진) */
 export function stepTavernVisit(n: Npc, d: number) {
   if (isDowned(n.body)) return;
   if (n.home === innH || ['여관 주인', '조리사', '제빵사'].includes(n.job) || n.outsider || n.job === '아이' || n.job === '현자') return;
@@ -759,12 +761,7 @@ export function stepTavernVisit(n: Npc, d: number) {
       }
     }
   }
-  const item =
-    (innH.goods?.stew ?? 0) > 0 && n.home.money >= GOODS.stew.price
-      ? 'stew'
-      : (innH.goods?.bread ?? 0) > 0 && n.home.money >= GOODS.bread.price
-        ? 'bread'
-        : null;
+  const item = INN_MENU.find((id) => canOrder(id) && n.home.money >= GOODS[id].price);
   if (!item) {
     addNpcLog(n, '여관 난롯가에 모여 이야기를 나눴다');
     return;
@@ -779,15 +776,20 @@ export function stepTavernVisit(n: Npc, d: number) {
     return;
   }
 
+  orderDish(n, item, reckless && (!hasSurplus || n.home.hunger > 0));
+}
+
+/** 음식을 받은 손님이 값을 치른다 (village/innService.ts stepServe). spree = 살림이 빠듯한데도 시켰다. 돈이 모자라면 false */
+export function payTavernMeal(n: Npc, item: string, spree: boolean): boolean {
+  const price = GOODS[item].price;
+  if (n.home.money < price) return false;
   const paid = transferMoney(n.home, innH, price);
-  if (paid <= 0) return;
-  addGood(innH, item, -1);
   G.econStats.tradedGoods += 1;
   innH.lastGoodsInfo = `여관 손님 ${GOODS[item].name} 판매`;
   // 술로 버티는 사람은 잔을 들면 괴로움이 조금 삭는다 (대가는 살림 돈. units/coping.ts)
   if (copingOf(n) === '술' && traumaBand(n) >= 1) addTrauma(n, -COPING_RELIEF);
 
-  if (reckless && (!hasSurplus || n.home.hunger > 0)) {
+  if (spree) {
     addHouseLog(n.home, `${n.name}: 살림·보온석 돈도 빠듯한데 여관에서 혼자 ${GOODS[item].name} 사 먹음 (-${paid}닢)`);
     addNpcLog(n, `집안 사정을 뒤로하고 여관에서 혼자 ${GOODS[item].name}을 ${paid}닢에 사 먹었다`);
     for (const m of family(n.home)) {
@@ -804,12 +806,13 @@ export function stepTavernVisit(n: Npc, d: number) {
     }
     rumor(`${n.home.householdLabel ?? n.home.name}의 ${J(n.name, '이', '가')} 살림도 빠듯한데 여관에서 혼자 돈을 푼대.`);
     markSpree(n); // 탕진하고 뉘우치는 사람은 다음 날 일로 갚으려 한다 (village/quirks.ts)
-    return;
+    return true;
   }
 
   addTrauma(n, -4);
   addHouseLog(n.home, `${n.name}: 여관에서 ${GOODS[item].name} 사 먹음 (-${paid}닢)`);
   addNpcLog(n, `여관에서 ${GOODS[item].name}을 ${paid}닢에 사 먹고 이야기를 나눴다`);
+  return true;
 }
 
 /**

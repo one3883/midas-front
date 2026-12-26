@@ -282,6 +282,12 @@ export function manaFarmCrop(i: number): HTMLCanvasElement | null {
   const id = FARM_ROWS[(((i / W) | 0) >> 1) % FARM_ROWS.length], step = Math.min(CROP_STAGES - 1, crop[i] + 1);
   return once(`crop|${id}|${step}`, 1, 2, (g) => stamp(g, `crop|${id}`, 0, 0, [step, 0, 1, 2]));
 }
+/** 들고 나르는 짐·땅에 떨어진 물건의 아이콘 (돈은 'money'). 아이콘이 따로 없는 물건은 자루에 담긴 것으로 그린다 */
+export function manaCarry(id: string): HTMLCanvasElement | null {
+  if (!manaOn) return null;
+  const name = ATLAS[`carry|${id}`] ? `carry|${id}` : 'carry|sack';
+  return once(name, 1, 1, (g) => stamp(g, name, 0, 0));
+}
 /** 마을 축사와 주인공 외양간 */
 export const manaBarn = (w: number, season: Season) => (manaOn ? art.get(`barn${w}${season === '겨울' ? '-snow' : ''}`) ?? null : null);
 

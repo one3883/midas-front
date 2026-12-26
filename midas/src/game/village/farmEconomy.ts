@@ -15,6 +15,7 @@ import { lostParts } from '../units/body';
 import { family } from '../units/people';
 import { withdrawnToday } from '../units/coping';
 import { householdOf, livestockSummary } from './households';
+import { ateOutMeals } from './dishes';
 import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOODS } from './goods';
 import { defaultLockOf } from './storage';
 import { noteDeed } from './fieldDeeds';
@@ -1389,8 +1390,9 @@ export function resetDailyEconomyLogs() {
 /** 21시 가구별 곳간 식사. 부족하면 hunger 증가, 충분하면 회복 */
 export function eatDinnerFromPantry(h: Building): { need: number; fed: number; reason: string } {
   ensureHouseFields(h);
-  const need = dailyMealsOf(h);
-  if (need <= 0) return { need: 0, fed: 0, reason: '' };
+  const full = dailyMealsOf(h);
+  if (full <= 0) return { need: 0, fed: 0, reason: '' };
+  const need = Math.max(0, full - ateOutMeals(h)); // 오늘 여관에서 먹은 식구 몫은 뺀다
 
   let fed = 0;
   // 1) 남아 있던 반쪽 단 자투리 끼니 먼저 사용
