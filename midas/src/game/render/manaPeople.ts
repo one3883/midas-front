@@ -2,7 +2,9 @@
 // 누가 무엇을 입는지는 번호·직업·타고난 색으로만 정한다. 세계 난수를 쓰지 않고 게임 상태를 바꾸지 않는다.
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
+import { hash01 } from '../core/random';
 import type { RGB } from '../core/types';
+import type { FieldDeed } from '../village/fieldDeeds';
 import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
 import { nearLut, packRgb } from './colorLut';
@@ -265,11 +267,42 @@ export function shotOf({ act, dir, phase }: Pose, now: number, seed = 0): Shot &
   const shot = list.find((x) => (t -= x.ms) < 0) ?? list[list.length - 1];
   return { ...shot, flip: !!shot.flip !== (dir === 2 && list === a.r) };
 }
+/** 이 방향에서 동작 한 번이 걸리는 시간 (ms) */
+const lengthOf = (act: ActName, dir: number) => {
+  const a: Act = ACTS[act];
+  return ((dir >= 2 ? a.r : dir === 1 ? a.u : a.d) ?? a.r ?? a.d ?? a.u!).reduce((sum, x) => sum + x.ms, 0);
+};
+/** 밭일 하나를 보여 주는 시간. 주민은 한 칸을 일하고 두 턴(2초) 그 자리에 머문다 */
+const DEED_MS = 1950;
+/** 낫으로 베는 작물. 나머지는 손으로 뽑거나 딴다 */
+const REAPED = ['lampWheat', 'torchCorn'];
+/** 방금 한 밭일 → 동작. 끝났으면 null */
+export function deedPose(deed: FieldDeed | undefined, dir: number, now: number): Pose | null {
+  const t = deed ? now - deed.at : -1;
+  if (!deed || t < 0 || t >= DEED_MS) return null;
+  if (deed.act === 'water') return { act: 'water', dir, phase: (t < 250 ? t : 250 + ((t - 250) % 300)) / 550 }; // 물뿌리개를 한 번 들고 죽 붓는다
+  const act: ActName = deed.act === 'till' ? 'hoe' : deed.act === 'sow' ? 'seed' : deed.act === 'well' ? 'haul' : deed.act === 'harvest' && !REAPED.includes(deed.cropId ?? '') ? 'gather' : 'sickle';
+  const len = lengthOf(act, dir);
+  return { act, dir, phase: act === 'gather' ? Math.min(1, t / len) : (t % len) / len };
+}
+/** 할 일을 마친 농부가 밭을 돌보는 모습. null = 가만히 선다 */
+const TEND = {
+  crop: ['weed', 'weed', 'look', 'weed', 'drink', null],
+  bare: ['hoe', 'weed', 'hoe', 'look', 'drink', null],
+} as const satisfies Record<string, readonly (ActName | null)[]>;
+const TEND_MS = 4200;
+/** 몇 초마다 동작을 바꾼다. 사람마다 때와 차례가 다르다. planted = 작물이 선 자리 (괭이로 찍지 않는다) */
+export function tendPose(planted: boolean, dir: number, now: number, seed: number): Pose | null {
+  const clock = now + seed * 977, turn = Math.floor(clock / TEND_MS), t = clock - turn * TEND_MS;
+  const list = TEND[planted ? 'crop' : 'bare'], act = list[Math.floor(hash01(seed, turn, 931) * list.length)];
+  if (!act) return null;
+  const len = lengthOf(act, dir), times = act === 'drink' || act === 'look' ? 1 : 3;
+  return t < len * times ? { act, dir, phase: (t % len) / len } : null;
+}
 /** 가만히 선 자리에서 하는 일 → 동작. 일하는 틈틈이 쉰다. 읽기만 한다 */
 export function workPose(key: string | null | undefined, dir: number, now: number, seed: number): Pose | null {
   const beat = (now + seed * 217) % 3600;
   switch (key) {
-    case 'f1': case 'f2': return beat < 1920 ? { act: 'hoe', dir, phase: (beat % 640) / 640 } : null;
     case 'forge1': case 'forge2': case 'wood1': case 'wood2': case 'build': return beat < 3300 ? { act: 'smith', dir: dir === 2 ? 2 : 3 } : null;
     case 'fish1': case 'fish2': return { act: 'wait', dir };
     case 'study': case 'sew1': case 'sew2': case 'bake': case 'med1': case 'med2': case 'mill1': case 'mill2': case 'inn1': case 'inn2': return dir === 1 ? { act: 'desk', dir } : null;

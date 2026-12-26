@@ -41,10 +41,11 @@ import { moveMark } from '../ui/moveMark';
 import { corners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
-import { bigPlantOf } from '../map/crops';
+import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inManaArea, mulTint, manaBarn, manaBedShift, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
-import { type Pose, workPose } from './manaPeople';
+import { deedPose, type Pose, tendPose, workPose } from './manaPeople';
+import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
@@ -200,12 +201,15 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   } else if ('body' in u && isDowned((u as Npc).body)) return { act: 'lie', dir: 0 };
   if (CB) return;
   if (blow) return { act: blow.hurt || blow.push < -0.13 ? 'hurt' : blow.push > 0 ? 'punch' : 'guard', dir };
+  const did = moving || u === P ? undefined : deedOf(u); // 방금 한 밭일 (village/fieldDeeds.ts)
+  const deed = deedPose(did, did?.face ? dirOf(...did.face, dir) : dir, now);
+  if (deed) return deed;
   if (u.carry) return { act: moving ? 'carry' : 'hold', dir };
   if (moving || u === P) return;
   const i = I(u.x, u.y);
   if (u.key === 'sleep' || u.key === 'cvs' || u.key === 'hurt') return furn[i] === F_BED || furn[i] === F_BIGBED || furn[i] === F_COT || (u as Partial<Npc>).home?.beds?.some(([x, y]) => x === u.x && y === u.y) ? { act: 'sleep', dir: 0, quilted: manaBedShift(u.x, u.y) !== undefined } : { act: 'floor', dir };
   if ('plan' in u && isSeated(u as Npc)) return { act: 'chair', dir };
-  if ((u.key === 'f1' || u.key === 'f2') && tile[i] !== FIELD) return;
+  if (u.key === 'f1' || u.key === 'f2') return tile[i] === FIELD && !chatPartner(u as Npc) ? tendPose(plantKind[i] > 0, dir, now, seedOf(u)) ?? undefined : undefined;
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
   return face < 0 ? undefined : workPose(u.key, face, now, seedOf(u)) ?? undefined;
 }
@@ -823,8 +827,8 @@ export function render() {
     const side = rival && rival.y === u.y && Math.abs(rival.x - u.x) === 1 ? rival.x - u.x : 0;
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
     const shove = blow ? Math.round(blow.push * side * S) : 0;
-    const carry = u.carry ? carriedImg(u.carry) : null;
     const act = a.doll ? dollPose(u, pose, farm, blow, now) : undefined;
+    const carry = u.carry && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(u.carry) : null; // 밭일하는 동안에는 짐을 그리지 않는다
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
     const carryBodyImg = carriedCorpseObj

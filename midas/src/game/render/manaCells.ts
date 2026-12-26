@@ -31,6 +31,8 @@ const strike = (n: 2 | 3): Act => ({
   r: [s(160, 180, tool(n, 4, 1, 9), true), s(161, 80, tool(n, 5, 39, -3)), s(162, 380, tool(n, 6, 39, 22))],
 });
 const fish = (cells: [number, number, number], k: number, ms: number): Act => ({ d: [s(cells[0], ms, lineDown(k))], u: [s(cells[1], ms, lineUp(k), true)], r: [s(cells[2], ms, lineSide(k))] });
+/** 쪼그려 앉았다가 두 번에 나눠 당긴다 */
+const tug = (crouch: number, pull: number) => [s(crouch, 420), s(pull, 300), s(pull + 1, 430)];
 const both = (a: Act, b: Act): Act => ({ d: [...a.d!, ...b.d!], u: [...a.u!, ...b.u!], r: [...a.r!, ...b.r!] });
 
 export const ACTS = {
@@ -78,6 +80,17 @@ export const ACTS = {
   punch: { d: [s(133, 1000)], u: [s(149, 1000)], r: [s(43, 1000)] },
   guard: one(131, 147, 163),
   hurt: one(178, 181, 178),
+  // 밭에서 쓰는 동작 (render/manaPeople.ts deedPose·tendPose)
+  /** 쪼그려 잡초 뽑기 */
+  weed: { d: tug(130, 10), u: tug(146, 26), r: tug(162, 42) },
+  /** 쪼그려 뽑아 머리 위로 들어 올리기 (손으로 거두는 작물) */
+  gather: { d: [...tug(130, 10), s(3, 750)], u: [...tug(146, 26), s(19, 750)], r: [...tug(162, 42), s(35, 750)] },
+  /** 두레박 줄 당기기 */
+  haul: { d: row(10, 2, 320), u: row(26, 2, 320), r: row(42, 2, 320) },
+  /** 서서 물 한 잔 */
+  drink: { d: [s(112, 900, small(11, 1, 16, 16)), s(113, 800, small(11, 2, 16, 16))], r: [s(114, 900, small(12, 1, 16, 16)), s(115, 800, small(12, 2, 16, 16))] },
+  /** 허리 펴고 좌우 둘러보기. 앞모습만 있다 */
+  look: { d: [s(240, 1100), s(241, 1100)] },
 } satisfies Record<string, Act>;
 export type ActName = keyof typeof ACTS;
 const cellsOf = (acts: readonly Act[]) => [...new Set(acts.flatMap((a) => [a.d, a.u, a.r].flatMap((l) => l?.map((x) => x.cell) ?? [])))];
@@ -85,7 +98,9 @@ const cellsOf = (acts: readonly Act[]) => [...new Set(acts.flatMap((a) => [a.d, 
 export const sheetCells = (act: ActName) => cellsOf(act === 'idle' || act === 'walk' ? [ACTS.idle, ACTS.walk] : [ACTS[act]]);
 
 /** 묶은 시트에 담는 칸과 순서 */
-export const CELLS = cellsOf(Object.values(ACTS)).sort((a, b) => a - b);
+/** 2026-12-27에 더한 칸. 뒤에 붙여 앞 칸의 자리를 지킨다 (배포하는 동안 옛 게임이 새 그림을 받아도 깨지지 않게) */
+const LATER = [3, 10, 11, 19, 26, 27, 35, 42, 112, 113, 114, 115, 240, 241];
+export const CELLS = [...cellsOf(Object.values(ACTS)).filter((c) => !LATER.includes(c)).sort((a, b) => a - b), ...LATER];
 export const PACK_COLS = 12;
 /** 64점 칸에서 그림이 있는 부분만 남긴다 */
 export const BOX = { x: 4, y: 0, w: 56, h: 52 } as const;

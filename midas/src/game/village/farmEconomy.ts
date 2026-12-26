@@ -17,6 +17,7 @@ import { withdrawnToday } from '../units/coping';
 import { householdOf, livestockSummary } from './households';
 import { consumeEdibleGoodsForDinner, edibleGoodsMealsOf, formatGoodsStock, GOODS } from './goods';
 import { defaultLockOf } from './storage';
+import { noteDeed } from './fieldDeeds';
 
 export const PLOT_SIZE = 24;
 export const LABOR_RATE = 1; // 완료한 밭일 1칸당 품삯(닢)
@@ -1237,6 +1238,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
       n.label = '품일: 우물에서 물을 긷는다';
       if (cheb(n, { x: wx, y: wy }) <= 1) {
         n.canWater = CAN_CAPACITY;
+        noteDeed(n, 'well', undefined, [wx - n.x, wy - n.y]);
         n.path = [];
         n.workWait = 1;
         return true;
@@ -1253,6 +1255,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
     if (cheb(n, { x: tx, y: ty }) <= 1) {
       const res = executeFarmAction(n, tileIdx, task.act, emp, season);
       if (res.ok) {
+        noteDeed(n, task.act, res.harvestedCrop);
         job.tiles.shift();
         job.done++;
         const pay = Math.min(job.rate, job.reserved);
@@ -1323,6 +1326,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
     n.label = '우물에서 물을 긷는다';
     if (cheb(n, { x: wx, y: wy }) <= 1) {
       n.canWater = CAN_CAPACITY;
+      noteDeed(n, 'well', undefined, [wx - n.x, wy - n.y]);
       n.path = [];
       n.workWait = 1;
       return true;
@@ -1350,6 +1354,7 @@ export function stepFarmOrLabor(n: Npc, hour: number, stepTo: (npc: Npc, cell: n
     n.workAct = undefined;
     n.path = [];
     n.workWait = 1;
+    if (res.ok) noteDeed(n, act, res.harvestedCrop);
     return true;
   }
   if (!n.path.length) n.path = pathToTile(n, targetTile, false) ?? [];

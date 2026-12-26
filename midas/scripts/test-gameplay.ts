@@ -15890,6 +15890,39 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(workPose('market', 0, 0, 0), null);
 }
 
+// 농부의 밭일 동작 (village/fieldDeeds.ts, render/manaPeople.ts): 한 일마다 다른 동작이고, 쉬는 틈에도 여러 가지를 한다
+{
+  const { deedPose, tendPose } = await import('../src/game/render/manaPeople');
+  const { deedOf } = await import('../src/game/village/fieldDeeds');
+  const { stepFarmOrLabor, plotTilesOf, canWorkNpc } = await import('../src/game/village/farmEconomy');
+  const { plant, clearPlant, plantKind, plantStage, plantDry, ripeStageOf, wheat, WHEAT_ID } = await import('../src/game/map/crops');
+  const shown = (act: 'till' | 'sow' | 'water' | 'harvest' | 'clearDead' | 'well', cropId?: string) => deedPose({ act, cropId, at: 1000 }, 0, 1100)?.act;
+  assert.deepEqual([shown('till'), shown('sow'), shown('water'), shown('well'), shown('clearDead')], ['hoe', 'seed', 'water', 'haul', 'sickle']);
+  assert.deepEqual([shown('harvest', 'lampWheat'), shown('harvest', 'basinPotato')], ['sickle', 'gather'], '밀은 낫으로 베고 감자는 손으로 뽑는다');
+  assert.equal(deedPose({ act: 'till', at: 1000 }, 0, 900), null);
+  assert.equal(deedPose({ act: 'till', at: 1000 }, 0, 3100), null, '두 턴이 지나면 끝난다');
+  for (let t = 0; t < 1950; t += 50) for (const act of ['till', 'sow', 'water', 'harvest', 'well'] as const) { const phase = deedPose({ act, at: 0 }, 3, t)!.phase!; assert.ok(phase >= 0 && phase <= 1, `${act} ${t}`); }
+  const seen = (planted: boolean) => { const set = new Set<string>(); for (let t = 0; t < 400000; t += 500) set.add(tendPose(planted, 0, t, 5)?.act ?? '서기'); return set; };
+  assert.ok(seen(true).size >= 4 && !seen(true).has('hoe'), '작물이 선 자리는 괭이로 찍지 않는다');
+  assert.ok(seen(false).size >= 4 && seen(false).has('hoe'));
+  // 실제로 밀을 거두면 그 일이 남는다
+  const n = G.npcs.find((o) => o.job === '농부' && canWorkNpc(o) && plotTilesOf(o.home).length > 0 && !G.laborJobs.some((j) => j.workerId === o.id))!;
+  assert.ok(n, '밭 있는 농부가 있다');
+  const i = plotTilesOf(n.home)[0], was = { x: n.x, y: n.y, key: n.key, label: n.label, carry: n.carry, workTarget: n.workTarget, workAct: n.workAct, workWait: n.workWait, path: n.path, facing: n.facing };
+  const cell = [plantKind[i], plantStage[i], plantDry[i]], seeds = { ...n.home.seeds }, log = n.todayLog;
+  clearPlant(i);
+  plant(i, WHEAT_ID, false);
+  plantStage[i] = ripeStageOf(wheat);
+  Object.assign(n, { x: i % W, y: Math.floor(i / W), key: 'f1', carry: null, workTarget: undefined, workAct: undefined, workWait: 0, path: [] });
+  assert.ok(stepFarmOrLabor(n, 8, () => {}));
+  assert.equal(deedOf(n)?.act, 'harvest');
+  assert.equal(deedOf(n)?.cropId, WHEAT_ID);
+  Object.assign(n, was);
+  n.home.seeds = seeds;
+  n.todayLog = log;
+  [plantKind[i], plantStage[i], plantDry[i]] = cell;
+}
+
 // 화면 배율 (render/screen.ts layoutScreen): 그림 한 점이 늘 실제 화면의 정수 점이고, 8점 그림은 예전 배율 그대로다
 {
   const { layoutScreen } = await import('../src/game/render/screen');
