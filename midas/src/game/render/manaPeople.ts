@@ -1,4 +1,4 @@
-// Mana Seed 시험판(?mana)의 사람 그림. 일과가 있는 사람은 농부 그림(동작이 많다), 영주·경비병·아이 등은 NPC 팩(걷기만 있다)으로 그린다.
+// Mana Seed 시험판(?mana)의 사람 그림. 일과가 있는 사람과 갑옷 입은 사람은 농부 그림(동작이 많다), 영주·상인·아이 등은 NPC 팩(걷기만 있다)으로 그린다.
 // 누가 무엇을 입는지는 번호·직업·타고난 색으로만 정한다. 세계 난수를 쓰지 않고 게임 상태를 바꾸지 않는다.
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
@@ -72,17 +72,19 @@ export function hairTone(rgb: RGB | undefined, id: number): number {
 }
 const skinTone = (rgb?: RGB) => { const r = rgb?.[0] ?? 214; return r >= 225 ? 0 : r >= 200 ? 4 : r >= 170 ? 9 : 15; };
 
+/** 갑옷 한 벌. 투구가 머리를 덮으므로 머리 모양은 넣지 않는다 */
+const plate = (tone: number): Piece[] => [['leatherPants', 2], ['shirt', DARK], ['plateBoots', tone], ['plateGloves', tone], ['plateMail', tone], ['plateHelm', tone]];
+const leather = (tone: number, cap = tone): Piece[] => [['leatherPants', DARK], ['leatherShirt', tone], ['leatherBoots', LEATHER], ['leatherGloves', LEATHER], ['leatherCap', cap]];
+/** 싸우는 일을 하는 사람의 갑옷. 한 부대는 모두 같은 옷이고, 대장은 병사들과 한눈에 갈리게 금빛 판금이다 */
+export const ARMOR: Readonly<Record<string, readonly Piece[]>> = { 기사: plate(1), 경비대장: plate(33), 경비병: leather(5, 1), '상단 호위': leather(LEATHER, BROWN) };
+const PROLOGUE_KNIGHT = plate(4);
+
 /** NPC 팩으로 그리는 사람. 나머지는 모두 농부 그림이다 */
 function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   const women = gender === 'F';
   const as = (folk: FolkName, v = (Math.abs(id) % FOLK[folk].n) + 1): Look => ({ folk, v });
   if (role === 'hero' || role === 'clara' || role === 'classmate') return null;
-  if (role === 'knight') return as('knight', 2);
   if (job === '영주') return as(women ? 'queen' : 'king', 2);
-  if (job === '기사') return as('knight', 1);
-  if (job === '경비대장') return as('knight', 6); // 병사들과 한눈에 갈리게 금빛 갑옷
-  if (job === '경비병') return as('guard', 2); // 한 부대라 모두 같은 옷이다
-  if (job === '상단 호위') return as('guard', 5);
   if (job === '아이') return as(women ? 'girl' : 'boy');
   if (job === '무역주 상인' || job === '외지 행상인') return as(pick(['merchantA', 'merchantB', 'merchantC'] as const, id, 3));
   if (job === '징세관' || job === '연방 관리') return as('dandy', job === '징세관' ? 2 : 1);
@@ -99,6 +101,8 @@ export function lookOf(who: Who): Look {
   }
   if (role === 'clara') return { wear: inOrder([['body', 0], ['shoes', LEATHER], ['shirtF', WHITE], ['skirt', 2], ['mantle', 41], ['twintail', 47]]) };
   if (role === 'classmate') return { wear: inOrder([['body', 0], ['shoes', LEATHER], ['shirtF', WHITE], ['skirt', WHITE], ['mantle', 10], ['longwavy', 5]]) };
+  const suit = role === 'knight' ? PROLOGUE_KNIGHT : ARMOR[job];
+  if (suit) return { wear: inOrder([['body', skinTone(who.skin)], ...suit]) };
   const women = who.gender === 'F';
   const field = job === '농부' || job === '농사 품꾼';
   const w: Wear = WEAR[job] ?? {

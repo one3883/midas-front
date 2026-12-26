@@ -1,9 +1,12 @@
-// 산 Mana Seed 팩에서 사람 그림에 쓰는 칸만 골라 midas/mana-seed/people/에 작은 시트로 묶는다: npm run mana
-// 원본(1024×1024 수십 장)을 그대로 불러오면 폰에 무겁다. 그림을 고치지는 않고 자르고 옮기기만 한다.
-// 필요한 것: midas/mana-seed/packs/에 푼 Farmer Sprite System, NPC Pack #1, #2 (모두 유료라 깃에 없다).
+// 산 Mana Seed 팩에서 쓰는 칸만 골라 작은 시트로 묶는다: npm run mana
+// 사람은 midas/mana-seed/people/, 땅·집·소품은 midas/mana-seed/place/ (조각표 render/manaPlace.ts).
+// 원본(1024×1024 수십 장)을 그대로 불러오면 폰에 무겁다. 자르고 옮기고 겹치기만 한다 (꽃잎 두 가지만 색을 바꾼다).
+// 필요한 것: midas/mana-seed/packs/에 푼 유료 팩들 (깃에 없다). 갑옷은 Farmer Armor 폴더에 푼다.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pngjs from 'pngjs';
+import { ATLAS, ATLAS_H, ATLAS_W, CUTS } from '../src/game/render/manaPlace.ts';
+import { BARN_HOUSE, BARN_WIDTHS, BIGS, HOUSE_PACKS, houseRows, houseStamps, MANA_HOUSES, SAILS } from '../src/game/render/manaTown.ts';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
@@ -11,7 +14,7 @@ const SEED = join(resolve(import.meta.dirname, '..'), 'mana-seed');
 const FARMER = join(SEED, 'packs', 'Mana Seed Farmer Sprite System v1.81');
 const OUT = join(SEED, 'people');
 const read = (file) => PNG.sync.read(readFileSync(file));
-const save = (name, png) => writeFileSync(join(OUT, `${name}.png`), PNG.sync.write(png));
+const save = (name, png, dir = OUT) => writeFileSync(join(dir, `${name}.png`), PNG.sync.write(png));
 const blank = (width, height) => { const p = new PNG({ width, height }); p.data.fill(0); return p; };
 /** 한 점 옮기기. 빈 점은 건너뛴다 */
 const dot = (from, fx, fy, to, tx, ty) => {
@@ -22,8 +25,8 @@ const dot = (from, fx, fy, to, tx, ty) => {
 };
 mkdirSync(OUT, { recursive: true });
 
-for (const [name, { file }] of Object.entries(PARTS)) {
-  const src = read(join(FARMER, 'farmer_base_sheets', `${file}.png`));
+for (const [name, { file, armor }] of Object.entries(PARTS)) {
+  const src = read(join(armor ? join(SEED, 'packs', 'Farmer Armor') : join(FARMER, 'farmer_base_sheets'), `${file}.png`));
   const out = blank(PACK_COLS * BOX.w, Math.ceil(CELLS.length / PACK_COLS) * BOX.h);
   CELLS.forEach((cell, k) => {
     for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
@@ -55,4 +58,83 @@ FOLK_LIST.forEach(({ name, v }, k) => {
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) dot(src, x, y, folk, (k % FOLK_COLS) * 128 + x, Math.floor(k / FOLK_COLS) * 128 + y);
 });
 save('folk', folk);
+// ───────── 땅·집·소품 ─────────
+const PLACE = join(SEED, 'place');
+mkdirSync(PLACE, { recursive: true });
+const T = 16;
+const sheets = new Map();
+const pack = (file) => sheets.get(file) ?? sheets.set(file, read(join(SEED, 'packs', `${file}.png`))).get(file);
+const copy = (src, [sx, sy, w, h], to, dx, dy) => { for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) dot(src, sx * T + x, sy * T + y, to, dx * T + x, dy * T + y); };
+const place = blank(ATLAS_W * T, ATLAS_H * T);
+for (const [name, { file, at, dye }] of Object.entries(CUTS)) {
+  const [ax, ay, w, h] = ATLAS[name];
+  copy(pack(file), at, place, ax, ay);
+  if (!dye) continue;
+  for (let y = ay * T; y < (ay + h) * T; y++) for (let x = ax * T; x < (ax + w) * T; x++) {
+    const i = (y * place.width + x) * 4, [r, g, b] = place.data.subarray(i, i + 3);
+    if (r <= g + 20 || b < g - 40) continue; // 분홍 꽃잎만 (잎과 노란 꽃술은 그대로)
+    place.data.set(dye === 'gold' ? [Math.min(255, r + 15), Math.min(255, Math.round(r * 0.45 + g * 0.6)), Math.round(g * 0.35)] : [r, g, b].map((c) => Math.round(c * 0.4 + 255 * 0.55)), i);
+  }
+}
+save('place', place, PLACE);
+/** 집 한 채를 평소·눈 두 장으로 */
+const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
+  const rows = houseRows(h), out = blank((h.w + 1) * T, rows * T);
+  for (const [sx, sy, w, hh, dx, dy] of houseStamps(h).stamps) copy(pack(file + h.v), [sx, sy, w, hh], out, dx, dy);
+  // 가게 표지는 문 오른쪽 벽 위, 처마 아래에 단다 (그림은 반 칸 왼쪽에서 시작한다)
+  if (h.sign) copy(pack('Village Accessories 2.3/village accessories 16x16'), [...h.sign, 1, 1], out, h.door + 2 < h.w - 1 ? h.door + 2 : h.door - 1, rows - 2);
+  save(`${name}${snow ? '-snow' : ''}`, out, PLACE);
+});
+MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
+for (const w of BARN_WIDTHS) buildHouse(BARN_HOUSE(w), `barn${w}`);
+/** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부) */
+const snowy = (src, rows) => {
+  const out = blank(src.width, src.height);
+  src.data.copy(out.data);
+  for (let y = 0; y < (rows ? rows * T : src.height); y++) for (let x = 0; x < src.width; x++) {
+    const i = (y * src.width + x) * 4, [r, g, b, a] = src.data.subarray(i, i + 4), lum = (r + g + b) / 3;
+    if (!a) continue;
+    const tile = rows ? b > r + 12 || r > b + 45 && r > g + 45 : b > r + 6, lit = !rows && lum > 185, leaf = g > r + 12 && g > b + 12 && lum > 75;
+    if (lum < 60 || !(tile || lit || leaf)) continue;
+    const k = Math.min(255, 150 + lum * 0.55);
+    out.data.set([Math.round(k * 0.93), Math.round(k * 0.97), Math.round(k)], i);
+  }
+  return out;
+};
+for (const { name, w, h, parts, snowRows = 0 } of BIGS) {
+  const out = blank(w * T, h * T);
+  for (const [file, sx, sy, pw, ph, dx, dy] of parts) {
+    const src = pack(file), [px, py, qx, qy] = [sx, sy, dx, dy].map((v) => Math.round(v * T));
+    for (let y = 0; y < Math.round(ph * T); y++) for (let x = 0; x < Math.round(pw * T); x++) if (qx + x < out.width && qy + y < out.height && px + x < src.width && py + y < src.height) dot(src, px + x, py + y, out, qx + x, qy + y);
+  }
+  // 왕실 정원 팩의 형광 연두 생울타리는 마을 풀빛에 맞춰 가라앉힌다
+  if (name === 'garden') for (let i = 0; i < out.data.length; i += 4) {
+    const [r, g, b] = out.data.subarray(i, i + 3);
+    if (g > r + 20 && g > b + 20) out.data.set([Math.round(r * 0.55 + g * 0.12), Math.round(g * 0.66), Math.round(b * 0.6 + g * 0.1)], i);
+  }
+  save(`big-${name}`, out, PLACE);
+  save(`big-${name}-snow`, snowy(out, snowRows), PLACE);
+}
+// 방앗간 날개: 팩에 풍차가 없어 통나무집 판자와 Homestead 회벽 천의 색으로 네 날개를 짜서 돌린다
+{
+  const n = SAILS.size * T, c = n / 2 - 0.5, out = blank(n * SAILS.frames, n);
+  const [EDGE, BEAM, WOOD, CLOTH, SHADE] = [[43, 34, 38], [112, 66, 36], [150, 96, 48], [226, 220, 176], [186, 166, 146]];
+  const sail = (u, v) => { // u = 축에서 날개 끝 쪽, v = 옆
+    if (Math.hypot(u, v) < 4) return Math.hypot(u, v) < 2.5 ? WOOD : EDGE;
+    if (u < 0 || u > 53) return null;
+    if (Math.abs(v) <= 1) return BEAM;
+    if (Math.abs(v) <= 2 && u < 52) return EDGE;
+    if (u < 13 || u > 52 || v < 2 || v > 13) return null;
+    if (u < 14 || u > 51 || v > 12) return EDGE;
+    return Math.floor(u - 14) % 9 === 0 || Math.floor(v) === 7 ? BEAM : v > 9 ? SHADE : CLOTH;
+  };
+  for (let f = 0; f < SAILS.frames; f++) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const turn = (f / SAILS.frames) * (Math.PI / 2), dx = x - c, dy = y - c;
+    let hit = null;
+    for (let k = 0; k < 4 && !hit; k++) { const a = turn + (k * Math.PI) / 2; hit = sail(dx * Math.cos(a) + dy * Math.sin(a), dy * Math.cos(a) - dx * Math.sin(a)); }
+    if (hit) out.data.set([...hit, 255], (y * out.width + f * n + x) * 4);
+  }
+  save('sails', out, PLACE);
+}
+console.log(`땅·소품 조각 ${Object.keys(CUTS).length}개, 집 ${MANA_HOUSES.length}채와 축사 × 2, 큰 건물 ${BIGS.length}개 × 2 → mana-seed/place/`);
 console.log(`사람 조각 ${Object.keys(PARTS).length}장, 동작 칸 ${CELLS.length}개, 도구·효과 ${FX.length}개, NPC ${FOLK_LIST.length}벌 → mana-seed/people/`);

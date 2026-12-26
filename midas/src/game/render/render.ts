@@ -42,7 +42,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
-import { drawMana, inHeroRoom, inManaArea, manaDebris, manaOn, manaPiece, manaShadows, manaSoil, manaTree } from './mana';
+import { drawMana, inHeroRoom, inManaArea, manaBarn, manaCrop, manaDebris, manaFarmCrop, manaFlower, manaGrass, manaHerb, manaOn, manaRock, manaShadows, manaSoil, manaTree, manaWell } from './mana';
 import { type Pose, workPose } from './manaPeople';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
@@ -65,6 +65,8 @@ function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: n
  * 왼·오른 이웃이 밭이 아니면 그 칸 옆 경계에서, 위로는 이어진 밭 칸이 끝나는 곳에서 자른다.
  * 그림 픽셀 단위로 잘라 stage.image의 원본 범위(sx, sy, sw, sh)로 넘긴다 (그림 자체는 건드리지 않는다)
  */
+/** 두 물들임 색을 겹친다 */
+const mulTint = (a: number, b: number) => [16, 8, 0].reduce((n, k) => n | (Math.round((((a >> k) & 255) * ((b >> k) & 255)) / 255) << k), 0);
 function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number, S: number, z: number, depth: number) {
   stage.setDepth(depth);
   const x = i % W;
@@ -269,7 +271,7 @@ function standingShadows(camX: number, camY: number, cols: number, rows: number)
   const out: StandShadow[] = [];
   const near = (x: number, y: number, r: number) => x > camX - r && y > camY - r && x < camX + cols + r && y < camY + rows + r;
   const tree = (cx: number, footY: number, w: number) => out.push({ x: cx - w / 2, y: footY - 0.6 - w / 4, w, h: w / 2, round: true });
-  for (const t of LOGGING_TREES) if (near(t.x, t.y, 8) && !isDepleted(I(t.x, t.y))) tree(t.x + 0.5, t.y + 1, (LOG_TREE_ART[t.kind].rect[2] / 8) * 0.9);
+  for (const t of LOGGING_TREES) if (near(t.x, t.y, 8) && !isDepleted(I(t.x, t.y)) && !inManaArea(t.x, t.y)) tree(t.x + 0.5, t.y + 1, (LOG_TREE_ART[t.kind].rect[2] / 8) * 0.9);
   for (const t of BIG_TREES) {
     const x = t.base ? t.base.x + t.base.w / 2 : (t.px + t.w / 2) / 8, y = t.base ? t.base.y + t.base.h : (t.py + t.h) / 8;
     if (!near(x, y, 14) || (t.base && isDepleted(I(t.base.x, t.base.y)))) continue;
@@ -337,11 +339,11 @@ export function render() {
   stage.setDepth(0.01);
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   const season = seasonOf(dayOf());
-  drawMana(stage, camX, camY, S, season, !!warpRoom, cornerTint, litBids, windowGlow());
+  drawMana(stage, camX, camY, cols, rows, S, season, !!warpRoom, cornerTint, litBids, windowGlow(), windyMill(G.weather));
   stage.setDepth(0.01);
   each((x, y, i, X, Y) => {
     const t = tile[i];
-    const seeded = inManaArea(x, y) && (t === HOME_FIELD || !!fieldDebris[t]);
+    const seeded = inManaArea(x, y) && (t === HOME_FIELD || t === FIELD || !!fieldDebris[t]);
     if (seeded) {
       const soil = manaSoil(i, farmSoil[i] === WATERED ? 2 : farmSoil[i] >= TILLED ? 1 : 0, season);
       if (soil) stage.image(soil, X, Y, S, S);
@@ -424,15 +426,26 @@ export function render() {
   }
   // ── 1⅞) 벌목 나무 (render/loggingTrees.ts). 계절마다 잎 색이 바뀐다. 밑동 칸 아래쪽 줄을 기준으로 앞뒤를 가린다.
   //    벤 나무는 그루터기만 남고(rules/logging.ts isStump), 방금 도끼에 찍힌 나무는 0.3초 좌우로 흔들린다 ──
+  /** Mana Seed 그림 한 장을 칸 아래 가운데에 세운다. shake = 옆으로 흔들리는 점 */
+  const standSeed = (im: HTMLCanvasElement, x: number, y: number, depth: number, tint: number, shake = 0) => {
+    const w = (im.width / 16) * S, h = (im.height / 16) * S;
+    stage.setDepth(depth);
+    stage.image(im, (x + 0.5 - camX) * S - w / 2 + shake * z, (y + 1 - camY) * S - h, w, h).setTint(tint);
+  };
+  /** 방금 맞은 것은 ms 동안 좌우로 흔들린다 */
+  const hitShake = (cell: number, ms: number) => {
+    const since = performance.now() - gatherFx.at;
+    return gatherFx.cell === cell && since < ms ? Math.round(Math.sin(since / 30) * (1 - since / ms) * 1.5) : 0;
+  };
   if (inside < 0) {
     const now = performance.now();
     for (const t of LOGGING_TREES) {
       if (t.x < camX - 4 || t.y < camY - 1 || t.x > camX + cols + 4 || t.y > camY + rows + 6) continue;
       const cell = I(t.x, t.y);
       const stump = isDepleted(cell);
-      if (!stump && inManaArea(t.x, t.y)) {
-        stage.setDepth(0.1 + t.y * 0.001);
-        stage.image(manaTree(season), (t.x - 2 - camX) * S, (t.y - 6 - camY) * S, 5 * S, 7 * S).setTint(overheadTintOf(cell));
+      const seed = inManaArea(t.x, t.y) ? manaTree(t.kind, stump, season) : null;
+      if (seed) {
+        standSeed(seed, t.x, t.y, 0.1 + t.y * 0.001, overheadTintOf(cell), stump ? 0 : hitShake(cell, 300));
         continue;
       }
       const im = stump ? stumpImg(t.kind) : loggingTreeImg(t.kind, season);
@@ -467,6 +480,10 @@ export function render() {
       for (const [wx, wy] of [homeWell, ...villageWells]) {
         if (wx < camX - 2 || wy < camY - 1 || wx > camX + cols + 2 || wy > camY + rows + 2) continue;
         const tint = overheadTintOf(I(wx, wy));
+        if (inManaArea(wx, wy)) {
+          standSeed(manaWell(), wx, wy, 0.1 + wy * 0.001, tint);
+          continue;
+        }
         const X = (wx - camX) * S;
         const Y = (wy - camY) * S;
         const px = X + 4 * z - 6 * z;
@@ -488,6 +505,10 @@ export function render() {
       for (const h of HERB_NODES) {
         if (h.x < camX - 1 || h.y < camY - 1 || h.x > camX + cols + 1 || h.y > camY + rows + 1) continue;
         const key = I(h.x, h.y);
+        if (inManaArea(h.x, h.y)) {
+          standSeed(manaHerb(h.herb, withered || isDepleted(key), season), h.x, h.y, 0.1 + (h.y - 0.5) * 0.001, overheadTintOf(key));
+          continue;
+        }
         const [sx, sy, sw, sh] = herbRect(h.herb, withered || isDepleted(key));
         stage.setDepth(0.1 + (h.y - 0.5) * 0.001);
         stage.image(SHEET.craftHerbs, (h.x - camX) * S, (h.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
@@ -508,9 +529,8 @@ export function render() {
     for (const b of BOULDERS) {
       if (b.x < camX - 2 || b.y < camY - 2 || b.x > camX + cols + 1 || b.y > camY + rows + 1) continue;
       const key = I(b.x, b.y);
-      if (!isDepleted(key) && inManaArea(b.x, b.y)) {
-        stage.setDepth(0.1 + b.y * 0.001);
-        stage.image(manaPiece('rock', season), (b.x - camX) * S, (b.y - 1 - camY) * S, 2 * S, 2 * S).setTint(overheadTintOf(key));
+      if (inManaArea(b.x, b.y)) {
+        standSeed(manaRock(isDepleted(key), season), b.x + 0.5, b.y, 0.1 + b.y * 0.001, overheadTintOf(key), hitShake(key, 250));
         continue;
       }
       const im = boulderImg(isDepleted(key));
@@ -524,9 +544,8 @@ export function render() {
     for (const g of GRASS_NODES) {
       if (g.x < camX - 1 || g.y < camY - 1 || g.x > camX + cols + 1 || g.y > camY + rows + 1) continue;
       const key = I(g.x, g.y);
-      if (!isDepleted(key) && inManaArea(g.x, g.y)) {
-        stage.setDepth(0.1 + (g.y - 0.5) * 0.001);
-        stage.image(manaPiece('tuft', season), (g.x - camX) * S, (g.y - camY) * S, S, S).setTint(overheadTintOf(key));
+      if (inManaArea(g.x, g.y)) {
+        standSeed(manaGrass(isDepleted(key), key, season), g.x, g.y, 0.1 + (g.y - 0.5) * 0.001, overheadTintOf(key));
         continue;
       }
       const im = grassImg(isDepleted(key));
@@ -540,9 +559,8 @@ export function render() {
       for (const f of FLOWER_NODES) {
         if (f.x < camX - 1 || f.y < camY - 1 || f.x > camX + cols + 1 || f.y > camY + rows + 1) continue;
         const key = I(f.x, f.y);
-        if (!withered && !isDepleted(key) && inManaArea(f.x, f.y)) {
-          stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
-          stage.image(manaPiece('flower', season), (f.x - camX) * S, (f.y - camY) * S, S, S).setTint(overheadTintOf(key));
+        if (inManaArea(f.x, f.y)) {
+          standSeed(manaFlower(f.flower, withered || isDepleted(key), season), f.x, f.y, 0.1 + (f.y - 0.5) * 0.001, overheadTintOf(key));
           continue;
         }
         const [sx, sy, sw, sh] = flowerRect(f.flower, withered || isDepleted(key));
@@ -553,7 +571,7 @@ export function render() {
     // 방앗간 풍차 (render/windmill.ts): 지도에 구운 몸통 위에 날개가 도는 그림을 덮는다. 문 줄이 앞뒤 기준이다
     {
       const [mx, my] = [millH.door[0] - WINDMILL.doorX, millH.door[1] - WINDMILL.doorY];
-      if (SHEET.windmill && mx < camX + cols + 1 && mx + WINDMILL.w / 8 > camX - 1 && my < camY + rows + 1 && my + WINDMILL.h / 8 > camY - 1) {
+      if (SHEET.windmill && !inManaArea(...millH.door) && mx < camX + cols + 1 && mx + WINDMILL.w / 8 > camX - 1 && my < camY + rows + 1 && my + WINDMILL.h / 8 > camY - 1) {
         const windy = windyMill(G.weather);
         const sx = windmillFrame(now, windy) * WINDMILL.w;
         stage.setDepth(0.1 + millH.door[1] * 0.001 + 0.00006); // 몸통 타일(층 순서 0.00005까지) 바로 위
@@ -624,6 +642,12 @@ export function render() {
       }
       stage.image(SHEET.farmProps, Math.round((fx + iw - 1 - camX) * S), Math.round((fy + ih - 1 - camY) * S), 8 * z, 7 * z, 56, 49, 8, 7);
     } else if (inside < 0 && SHEET.farmBarn) {
+      const seed = inManaArea(barn.x, barn.y) ? manaBarn(barn.w, season) : null;
+      if (seed) { // 집처럼 반 칸 왼쪽에서 시작한다 (render/manaTown.ts BARN_HOUSE)
+        stage.setDepth(0.1 + (barn.y + barn.h - 1) * 0.001 + 0.0002);
+        stage.image(seed, (barn.x - 0.5 - camX) * S, (barn.y + barn.h - camY) * S - (seed.height / 16) * S, (seed.width / 16) * S, (seed.height / 16) * S).setTint(overheadTintOf(I(barn.x + (barn.w >> 1), barn.y + barn.h - 1)));
+        continue;
+      }
       // 밖: 축사 그림 한 장을 터 전체에 맞춰 세운다 (아래 벽 가운데가 문)
       const dw = Math.round(barn.w * S * (58 / 56));
       const dh = Math.round((54 / 58) * dw);
@@ -637,11 +661,14 @@ export function render() {
     const t = tile[i];
     // 바닥에 덮는 어둠(3)보다 위에 서는 것이라 밤빛을 따로 입힌다. 밭 작물은 그 아래라 그대로 둔다
     const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
-    const junk = manaOn && inManaArea(x, py) ? manaDebris(t, season) : null;
-    if (junk) {
-      stage.setDepth(0.1 + py * 0.001);
-      stage.image(junk, X, Y, S, S).setTint(overheadTintOf(i));
-    } else if (p) {
+    const seeded = inManaArea(x, py);
+    const junk = seeded ? manaDebris(i, season) : null;
+    const crop = seeded && t === HOME_FIELD ? manaCrop(i) : null;
+    const farmed = seeded ? manaFarmCrop(i) : null;
+    if (junk) standSeed(junk, x, py, 0.1 + py * 0.001 + x * 1e-7, overheadTintOf(i));
+    else if (crop) standSeed(crop.im, x, py, 0.1 + (py - 0.5) * 0.001 + x * 1e-7, mulTint(overheadTintOf(i), crop.tint)); // 그 칸에 선 사람보다 먼저
+    else if (farmed) standSeed(farmed, x, py, 0.1 + (py - 0.5) * 0.001 + x * 1e-7, overheadTintOf(i));
+    else if (p) {
       // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
       // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
       const onField = t === FIELD || t === HOME_FIELD;

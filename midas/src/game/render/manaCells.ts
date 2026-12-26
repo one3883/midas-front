@@ -92,7 +92,9 @@ export const BOX = { x: 4, y: 0, w: 56, h: 52 } as const;
 
 /** 옷 조각 → 원본 파일. 색을 바꾸는 방식(기본 색줄이 무엇인가)도 함께 적는다 */
 export type Dye = 'skin' | 'hair' | 'c3' | 'c4' | 'c43' | 'hair4';
-const part = (dir: string, file: string, dye: Dye, order: number) => ({ file: `${dir}/fbas_${dir}_${file}`, dye, order });
+const part = (dir: string, file: string, dye: Dye, order: number) => ({ file: `${dir}/fbas_${dir}_${file}`, dye, order, armor: false });
+/** 갑옷은 따로 산 팩(packs/Farmer Armor)에 있다. 농부 그림의 모든 칸에 그려져 있어 무엇이든 할 수 있다 */
+const armor = (dir: string, file: string, dye: Dye, order: number) => ({ ...part(dir, file, dye, order), armor: true });
 export const PARTS = {
   cloakBack: part('00undr', 'cloakplain_00d', 'c43', 0),
   body: part('01body', 'human_00', 'skin', 1),
@@ -139,6 +141,15 @@ export const PARTS = {
   cowboy: part('14head', 'cowboyhat_00d', 'c43', 14),
   wizard: part('14head', 'floppyhat_00d', 'c43', 14),
   straw: part('14head', 'strawhat_00d', 'c43', 14),
+  leatherPants: armor('04lwr1', 'leatherpants_00a', 'c3', 4),
+  leatherShirt: armor('05shrt', 'leathershirt_00a', 'c3', 5),
+  leatherBoots: armor('07fot2', 'leatherboots_00a', 'c3', 7),
+  leatherGloves: armor('09hand', 'leathergloves_00a', 'c3', 9),
+  leatherCap: armor('14head', 'leatherhelmet_00a_e', 'c3', 14),
+  plateBoots: armor('07fot2', 'plateboots_00b', 'c4', 7),
+  plateGloves: armor('09hand', 'plategauntlets_00b', 'c4', 9),
+  plateMail: armor('10outr', 'platearmor_00b', 'c4', 10),
+  plateHelm: armor('14head', 'platehelmet_00b_e', 'c4', 14),
 } as const;
 export type PartName = keyof typeof PARTS;
 
@@ -159,7 +170,7 @@ export const FOLK = {
   oldManA: { file: 'NPC Pack #1 3.0/npc old man A', n: 4 }, oldManB: { file: 'NPC Pack #1 3.0/npc old man B', n: 4 },
   oldWomanA: { file: 'NPC Pack #1 3.0/npc old woman A', n: 4 }, oldWomanB: { file: 'NPC Pack #1 3.0/npc old woman B', n: 4 }, oldWomanC: { file: 'NPC Pack #1 3.0/npc old woman C', n: 4 },
   boy: { file: 'NPC Pack #2 1.2b/npc boy', n: 4 }, girl: { file: 'NPC Pack #2 1.2b/npc girl', n: 4 },
-  guard: { file: 'NPC Pack #2 1.2b/npc guard', n: 6 }, knight: { file: 'NPC Pack #2 1.2b/npc knight', n: 6 }, dandy: { file: 'NPC Pack #2 1.2b/npc dandy', n: 5 },
+  dandy: { file: 'NPC Pack #2 1.2b/npc dandy', n: 5 },
 } as const;
 export type FolkName = keyof typeof FOLK;
 /** 묶은 NPC 시트의 차례 (128×128씩, 한 줄에 8벌) */

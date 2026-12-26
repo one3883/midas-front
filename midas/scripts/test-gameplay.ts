@@ -15551,23 +15551,65 @@ console.log('TEST SUITE PASSED:', {
 }
 // Mana Seed 시험판 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 평소에는 꺼져 있다
 {
-  const { MANA_HOUSES, MANA_SHRUBS, houseCells, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows } = await import('../src/game/render/mana');
+  const { findFillers, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows } = await import('../src/game/render/mana');
+  const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
+  const { BIGS, BOARDS, chimneyAt, FOUNTAIN, houseRows, houseStamps, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND } = await import('../src/game/render/manaTown');
+  const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
+  const { CROPS: crops } = await import('../src/game/map/crops');
   const { tile: cells, I: at } = await import('../src/game/map/map');
-  const { DOOR: door, WALL: wall } = await import('../src/game/map/tiles');
+  const { DOOR: door, STALL: stall, WALL: wall } = await import('../src/game/map/tiles');
   for (const h of MANA_HOUSES) {
-    for (let x = 0; x < h.w; x++) assert.equal(cells[at(h.x + x, h.y)], x === h.door ? door : wall, `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
-    assert.ok(cells[at(h.x - 1, h.y)] !== wall && cells[at(h.x + h.w, h.y)] !== wall, `${h.name} 그림이 벽보다 좁지 않다`);
-    const { rows, windows } = houseCells(h);
-    assert.ok(rows.length === 6 && rows.every((r) => r.length === h.w), `${h.name} 조각이 빈칸 없이 찬다`);
-    assert.ok(rows[4][h.door][0] === 12 && rows[5][h.door][0] === 12, `${h.name} 문 그림이 문 칸에 선다`);
-    assert.ok(windows.length > 0 && windows.every((x) => x !== h.door && x < h.w), `${h.name} 창문이 문을 가리지 않는다`);
+    for (let x = 0; x < h.w; x++) assert.ok(x === h.door ? cells[at(h.x + x, h.y)] === door : [wall, stall].includes(cells[at(h.x + x, h.y)]), `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
+    const chimney = chimneyAt(h);
+    assert.ok(chimney === -1 || !h.gable || chimney < h.door - 1 || chimney > h.door + 2, `${h.name} 굴뚝이 박공에 묻히지 않는다`);
+    // 그림은 반 칸 왼쪽에서 시작하는 너비 w + 1칸이고, 두 칸 너비 문의 가운데가 지도의 문 칸 가운데에 온다
+    const { stamps, walls, windows } = houseStamps(h);
+    const filled = new Set(stamps.flatMap(([, , w, hh, dx, dy]) => Array.from({ length: w * hh }, (_, k) => `${dx + (k % w)},${dy + Math.floor(k / w)}`)));
+    for (let y = 2; y < 7; y++) for (let x = 0; x <= h.w; x++) assert.ok(filled.has(`${x},${y}`), `${h.name} 지붕 ${x},${y}칸이 찬다`);
+    for (let y = 7; y < houseRows(h); y++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(`${x},${y}`), `${h.name} 벽 ${x},${y}칸이 찬다`);
+    assert.ok(stamps.every(([, , w, hh, dx, dy]) => dx >= 0 && dy >= 0 && dx + w <= h.w + 1 && dy + hh <= houseRows(h)), `${h.name} 조각이 그림 밖으로 나가지 않는다`);
+    assert.ok(walls.length === h.w - 1 && walls[h.door - 1][0] === 23 && walls[h.door][0] === 24, `${h.name} 문 그림이 문 칸에 선다`);
+    assert.ok((windows.length > 0 || h.w === 5) && windows.every((x) => Math.abs(x - (h.door + 1)) > 1.5 && x > 0 && x < h.w + 1), `${h.name} 창문이 문을 가리지 않는다 (좁은 방앗간은 위층 창뿐이다)`);
   }
-  for (const [x, y] of MANA_SHRUBS) assert.equal(cells[at(x, y)], wall, '덤불은 원래 막힌 칸에 선다');
+  for (const b of BIGS) if (b.door) assert.equal(cells[at(...(b.door as [number, number]))], door, `${b.name} 그림의 문이 지도의 문 칸이다`);
+  // 성 안의 막힌 칸은 하나도 빠짐없이 새 그림이 덮는다 (안 보이는 벽에 부딪히지 않게)
+  {
+    const covered = new Set<number>();
+    const cover = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) covered.add(at(a, b)); };
+    for (const h of MANA_HOUSES) cover(h.x, h.y + 3 - houseRows(h), h.w, houseRows(h) - 2);
+    for (const b of BIGS) for (const [x, y] of b.at) cover(Math.round(x) + b.solid[0], Math.round(y) + b.solid[1], b.solid[2], b.solid[3]);
+    for (const s of SIDE_WALLS) cover(s.x, s.y0, 1, s.y1 - s.y0 + 1);
+    for (const [x, y] of BOARDS) cover(x, y, 2, 2);
+    cover(FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.w, FOUNTAIN.h);
+    for (const t of trees) cover(t.x, t.y, 1, 1);
+    for (const t of rocks) cover(t.x, t.y, 2, 1);
+    for (const t of giants) if (t.base) cover(t.base.x, t.base.y, t.base.w, t.base.h);
+    const fill = findFillers();
+    for (const f of fill) assert.ok(cells[at(f.x, f.y)] === wall || cells[at(f.x, f.y)] === stall, `소품 ${f.x},${f.y}은 원래 막힌 칸에 선다`);
+    for (const f of fill) cover(f.x, f.y - 1, 1, 2); // 소품은 두 칸 높이다
+    for (const [ax, ay, w, h] of TOWN_GROUND) for (let y = ay; y < ay + h; y++) for (let x = ax; x < ax + w; x++) {
+      const t = cells[at(x, y)];
+      if (t === wall || t === stall) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
+    }
+  }
+  for (let k = 0; k < FOUNTAIN_FRAMES; k++) assert.ok(CUTS[`fountain${k}`], '분수 물줄기 장이 다 있다');
+  const spots = Object.values(ATLAS), used = new Set<string>();
+  assert.equal(spots.length, Object.keys(CUTS).length);
+  for (const [x, y, w, h] of spots) for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
+    const cell = `${x + a},${y + b}`;
+    assert.ok(!used.has(cell) && x + a < ATLAS_W && y + b < ATLAS_H, '묶은 조각이 겹치거나 넘치지 않는다');
+    used.add(cell);
+  }
+  assert.deepEqual(Object.keys(WANG_AT).map(Number), Array.from({ length: 15 }, (_, k) => k + 1), '땅 이음 조각이 모든 경우에 있다');
+  assert.ok(Object.keys(CROP_ART).every((id) => crops[id] && CUTS[`crop|${id}`]), '작물 그림이 진짜 작물에 이어진다');
+  const seen = (o: { x: number; y: number }) => TOWN_GROUND.some(([x, y, w, h]) => o.x >= x && o.y >= y && o.x < x + w && o.y < y + h);
+  for (const s of SEASONS4) for (const t of trees.filter(seen)) for (const what of ['tree', 'stump']) assert.ok(CUTS[`${what}|${TREES[t.kind as keyof typeof TREES]}|${s}`], `${s} ${t.kind} 그림이 있다`);
+  assert.ok(flowers.filter(seen).every((f) => CUTS[`flower|${f.flower}`]), '구역의 꽃 그림이 있다');
   await loadMana();
   const hut = MANA_HOUSES[0];
   assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !inHeroRoom(32, 371) && !manaShadows().length, '배포판에서는 시험판이 켜지지 않는다');
 }
-// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람은 농부 그림, 영주·경비병 등은 NPC 팩
+// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인 등은 NPC 팩
 {
   const { ACTS, BOX, CELLS, FOLK_LIST, FX, FX_CELL, PARTS, sheetCells } = await import('../src/game/render/manaCells');
   const { hairTone, lookOf, shotOf, workPose } = await import('../src/game/render/manaPeople');
@@ -15590,14 +15632,19 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(folk({ age: 200 }), null, '멈춘 몸은 오래 살아도 젊다');
   assert.equal(folk({ role: 'clara', age: 400 }), null, '클라라는 늘 농부 그림이다');
   assert.deepEqual(lookOf({ id: 1, job: '경비병' }), lookOf({ id: 2, job: '경비병' }), '경비병은 모두 같은 옷이다');
+  for (const job of ['기사', '경비대장', '경비병', '상단 호위']) {
+    const look = lookOf({ id: 5, job });
+    assert.ok('wear' in look && look.wear.filter(([p]) => PARTS[p].armor).length >= 5, `${job}은 갑옷 한 벌을 입고 모든 동작을 한다`);
+  }
+  assert.notDeepEqual(lookOf({ id: 1, job: '경비대장' }), lookOf({ id: 1, job: '기사' }), '대장은 기사와 갑옷 색이 다르다');
   const jobs = [...new Set(G.npcs.map((n) => n.job)), '농부', '대장장이', '헌터', '의원', '재봉사', '낚시꾼', '마법사', '처음 보는 일'];
   for (const job of jobs) for (let id = 0; id < 24; id++) for (const gender of ['M', 'F'] as const) {
     const look = lookOf({ id, job, gender, hair: [24, 20, 18] });
     if ('folk' in look) { assert.ok(FOLK_LIST.some((f) => f.name === look.folk && f.v === look.v), `${job} NPC 그림이 묶은 시트에 있다`); continue; }
     const names = look.wear.map((p) => p[0]), order = names.map((p) => PARTS[p].order);
-    assert.ok(names.includes('body') && names.some((p) => /^(pants|skirt)$/.test(p)) && names.some((p) => /^(shirt|tee)/.test(p)), `${job} 옷을 다 입었다`);
+    assert.ok(names.includes('body') && names.some((p) => /^(pants|skirt|leatherPants)$/.test(p)) && names.some((p) => /^(shirt|tee|leatherShirt)/.test(p)), `${job} 옷을 다 입었다`);
     assert.deepEqual(order, [...order].sort((a, b) => a - b), `${job} 안에 입는 것부터 겹친다`);
-    assert.equal(names.filter((p) => PARTS[p].file.startsWith('13hair')).length + names.filter((p) => p === 'bandana' || p === 'headscarf').length, 1, `${job} 머리는 하나이고 두건은 머리를 숨긴다`);
+    assert.equal(names.filter((p) => PARTS[p].file.startsWith('13hair')).length + names.filter((p) => ['bandana', 'headscarf', 'leatherCap', 'plateHelm'].includes(p)).length, 1, `${job} 머리는 하나이고 두건과 투구는 머리를 숨긴다`);
   }
   assert.notEqual(hairTone([24, 20, 18], 1), hairTone([160, 160, 160], 1), '타고난 머리색을 따른다');
   assert.equal(shotOf({ act: 'hoe', dir: 0, phase: 0 }, 0).cell, 128, '괭이를 치켜드는 데서 시작한다');
