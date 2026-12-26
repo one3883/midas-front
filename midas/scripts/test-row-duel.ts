@@ -12,7 +12,7 @@ import type { Foe, Npc, PartName } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
-import { AMBUSH_ROUNDS, startAmbush } from '../src/game/prologue/ambush';
+import { AMBUSH_BODY, AMBUSH_ROUNDS, startAmbush } from '../src/game/prologue/ambush';
 import { chapter2 } from '../src/game/prologue/ch1';
 import { chaseTalk, chaseTurn, fatherOf, friendOf, setupPrologue } from '../src/game/prologue/ch4';
 import { startChapter6 } from '../src/game/prologue/ch6';
@@ -382,7 +382,7 @@ const toChoice = () => { const t: string[] = []; for (let i = 0; i < 30 && dialo
 /** 주인공이 쓰러진 판으로 만든다 */
 const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero0'); b.outcome = 'lose'; };
 
-// 새 5장 첫날 도적: 혼자서는 무엇을 해도 진다 → 반 친구가 끼어든다 → 둘이면 이길 만하다 → 흔적이 없다
+// 새 5장 첫날 도적: 혼자서는 무엇을 해도 진다 → 반 친구가 끼어든다 → 둘이면 이길 만하다 → 조금 다친 몸만 남는다
 {
   const { mate } = chapter6();
   P.ch6BondTut = 'done';
@@ -443,7 +443,9 @@ const fallen = (b: Battle) => { b.heroes = b.heroes.filter((u) => u.id !== 'hero
   toChoice();
   closeAll();
   assert.ok(P.ch6Ambush === 'done' && after === 1 && !G.foes.some((f) => f.ambusher));
-  assert.equal(trace(), was);
+  // 다 끝나면 몸만 다친 채 남는다. 두 번 진 것은 더해지지 않고, 돈·물건·시각·긴장은 그대로다
+  assert.ok(Math.abs(bodyRatio(P.body, true) - AMBUSH_BODY) < 0.03, `조금 다친 몸 (${bodyRatio(P.body, true)})`);
+  assert.deepEqual(JSON.parse(trace()).slice(1), JSON.parse(was).slice(1));
 }
 // 새 1장 골목: 맨손의 열여섯 살과 사내 둘. 다섯 라운드를 버티면 끝난다
 for (const end of ['held', 'felled', 'down', 'fled'] as const) {

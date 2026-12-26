@@ -7,15 +7,18 @@
 //    도적의 능력치(현상금 사냥꾼 3단계)는 그대로고 "이길 수 없는 규칙"만 빠진다. 져도 다시 일어서거나 친구에게 맡기고 넘어간다
 // 4) 이기면 동료 튜토리얼을 말하고, 반 친구가 클라라를 묻는 장면(classmate.ts ask)으로 이어진다
 //
-// 두 판 모두 대본 판(noWriteBack)이라 몸·물건·돈에 흔적이 남지 않는다. 배우는 싸움에서 팔을 잃지 않게 한다.
+// 두 판 모두 대본 판(noWriteBack)이라 판의 결과는 몸·물건·돈에 적지 않는다. 몇 번을 다시 해도 더 다치지 않는다.
+// 대신 다 끝나면 몸이 늘 AMBUSH_BODY만큼만 남는다: 싸우면 다친 몸으로 남는다는 것을 첫 싸움에서 배운다 (2026-12-26 사용자 결정)
 // 상태: P.ch6Ambush 'due' 아직 · 'done' 끝. 중간에 저장하고 나가면 'due'로 남아 처음부터 다시 한다. 옛 저장에는 없다(도적 없이 지나간다)
 
 import { startDuel, type DuelScript } from '../combat/duel';
+import { bodyRatio, hurtBody } from '../combat/rowDuel';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import type { Foe, Npc } from '../core/types';
 import { indoor, pass } from '../map/map';
 import { D8 } from '../map/path';
+import { creatorOn } from '../player/creatorMode';
 import { P } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { addBond } from '../units/relations';
@@ -23,6 +26,8 @@ import { besidePlayer } from './classmate';
 
 /** 혼자 버틸 수 있는 라운드. 이만큼 지나면 도적이 끝낸다 */
 export const AMBUSH_ROUNDS = 5;
+/** 도적을 쫓아낸 뒤 남는 체력의 몫. 이미 이보다 다쳐 있으면 더 다치지 않는다 */
+export const AMBUSH_BODY = 0.75;
 
 /** 이 도적은 현상금을 좇던 사냥꾼이다: 끌어내고 기절시켜, 왜 혼자서는 못 이기는지 몸으로 안다 */
 const SCRIPT: DuelScript = { noParley: true, noWriteBack: true, noFlee: true, foeJob: ['hunter', 3] };
@@ -99,6 +104,8 @@ function together(bandit: Foe, n: Npc, after: () => void) {
 function won(n: Npc, after: () => void) {
   clearBandit();
   P.ch6Ambush = 'done';
+  const friendArm = !!P.arm;
+  if (!creatorOn()) hurtBody(P.body, bodyRatio(P.body, friendArm) - AMBUSH_BODY, friendArm);
   addBond(n, 5);
   say('나레이션', '도적이 칼을 버리고 달아난다. 발소리가 멀어질 때까지 둘 다 움직이지 않는다.');
   say('나레이션', '혼자서는 이기지 못하는 적도 동료가 있으면 이길 수 있다. 곁을 따르는 사람은 싸움이 나면 뒤 칸에 함께 서고, 그 사람 차례에 할 일도 네가 고른다.');

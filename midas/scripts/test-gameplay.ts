@@ -35,7 +35,7 @@ import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCo
 import { makeForestKing } from '../src/game/units/forestKing';
 import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, openCreatorDungeon } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
-import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, spawnWildlife, seenLead, spawnBandits, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
+import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
@@ -77,7 +77,7 @@ import { classmateList, classmateSummary, setSocialSub, socialSubTab } from '../
 import { inviteBlockReason } from '../src/game/village/classmateCompanion';
 import { combatClick } from '../src/game/combat/combatInput';
 import { allyFighterKey, duelAllies, duelAlly, duelOpen, duelPack, duelTarget, npcCastId, ownCast, setDuelKinds, startDuel } from '../src/game/combat/duel';
-import { applyRow, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { applyRow, bodyRatio, makeRowDuel, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { act as rowAct, actor, autoAct, canFlee } from '../src/game/battle-dd/engine';
 import { walkable } from '../src/game/combat/grid';
 import type { Foe, Npc, PlacedMachine, Pos, Thought } from '../src/game/core/types';
@@ -98,7 +98,7 @@ import { refusesPlayerTrade, shopShut, shutNote } from '../src/game/village/shop
 import { isOpenAt as shopOpenAt, lockedShopDoor as shopDoorLocked, shopOf as shopOfB } from '../src/game/rules/shops';
 import { rememberPlayerFight, rememberPlayerTheft } from '../src/game/village/playerGrudge';
 import { FRIEND_ARM_HUNGRY, armWorkExtra, armWorkMul, armWorkWhy, legStepMul, missingArms, missingLegs } from '../src/game/player/limbLoss';
-import { handCost, hungerCostMul } from '../src/game/rules/stamina';
+import { WORK_COST, handCost, hungerCostMul } from '../src/game/rules/stamina';
 import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopStep, openLimbShop } from '../src/game/ui/limbShop';
 import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
@@ -154,7 +154,7 @@ import { innSeatChoices, innSeats, isSeated, seatAt } from '../src/game/units/se
 import { retarget } from '../src/game/units/schedule';
 import { armDay, endPrologue, feedPotion, foodMenu, hiddenLifeTurn, hidingTurn, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend, classmateTalk, classmateTurn, companionOptions, KNOCK_AT } from '../src/game/prologue/classmate';
-import { AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
+import { AMBUSH_BODY, AMBUSH_ROUNDS } from '../src/game/prologue/ambush';
 import { canInvite, MATE_BOND, MATE_MAX, matesNow, mateOptions, mateTurn } from '../src/game/village/classmateCompanion';
 import { receive } from '../src/game/player/pickup';
 import { farmWorkTick, workFarm } from '../src/game/player/farming';
@@ -225,12 +225,12 @@ import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
 import { closePanel, drawPanels, openChronicle, openCraft, openLog, openObjectives, openSocial, openStats, panel, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
 import { closeRecord, openRecord, recordOpen } from '../src/game/ui/recordPanel';
-import { socialList } from '../src/game/ui/socialPanel';
+import { VISIT_JOBS, socialList } from '../src/game/ui/socialPanel';
 import { maybeIntroVisitor, timedEvents } from '../src/game/village/events';
 import { runJudgment } from '../src/game/village/judgment';
 import { judge, judgeKid, warKid, WAR } from '../src/game/village/judgment';
 import { ABROAD_DAYS, ABROAD_RELICS, abroadPlan, comingOfAgeTurn, decideAdultPath, heirParent, leaveMins, riverDoor } from '../src/game/village/comingOfAge';
-import { makeFugitive } from '../src/game/village/visitors';
+import { caravan, makeFugitive } from '../src/game/village/visitors';
 import { recentChronicleEntries, villageBriefingText } from '../src/game/village/briefing';
 import { readSign } from '../src/game/village/wayfinding';
 import { SIGNPOSTS } from '../src/game/rules/wayfinding';
@@ -2249,6 +2249,9 @@ assert.ok(fishingSpot(), '잔교 끝에서 낚시 가능한 수면 칸을 찾아
   assert.equal(countItem(P.inv, 'bait'), baitBefore, '못 던지면 미끼를 쓰지 않아야 함');
   P.inv = savedInv;
 }
+P.stamina = WORK_COST.fish - 1;
+assert.equal(startFishing(), false, '기력이 모자라면 낚싯대를 던지지 않아야 함');
+P.stamina = 100;
 assert.equal(startFishing(), true, '낚싯대와 잔교 끝에서 낚시 투척이 시작되어야 함');
 assert.equal(fishingActive(), true);
 const targetFish = FISH_TABLE[0];
@@ -4364,7 +4367,8 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   P.story = 'ch6';
   P.arm = { name: '친구', hunger: 59 };
   const ch6Main = objectiveJournal().main;
-  assert.equal(ch6Main.title, '스무 살이 될 때까지 버티기');
+  assert.equal(ch6Main.title, '친구를 사람으로 되돌리기', '화면 5장의 메인 목표는 친구 되돌리기');
+  assert.ok(!JSON.stringify(objectiveJournal()).includes('스무 살'), '나이를 채우며 버티라는 목표는 없다');
   assert.ok(!objectiveJournal().side.some((goal) => goal.id === 'arm'));
   P.arm.hunger = 60;
   assert.deepEqual(objectiveJournal().main, ch6Main, '오른팔이 배고파도 다음 이야기 행동을 유지한다');
@@ -4412,21 +4416,39 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     P.jailedUntil = 0;
     P.hunger = 0;
 
-    // [인연] 창: 이름을 아는 이웃만 인연 순으로 초상화 카드에 오르고, 카드를 누르면 인물 카드가 열린다
-    const others = G.npcs.filter((n) => n.home !== P.home && !n.isPlayer);
+    // [인연] 창: 반 친구를 뺀 모두가 아는 사람 먼저, 인연 순으로 초상화 카드에 오르고, 카드를 누르면 인물 카드가 열린다
+    const others = G.npcs.filter((n) => n.home !== P.home && !n.isPlayer && !G.students.includes(n) && !n.watch && !n.fugitive && !VISIT_JOBS.includes(n.job));
     const [close1, close2, stranger] = others;
     const metBefore = G.npcs.map((n) => [n, n.met, n.bond] as const);
     for (const n of G.npcs) n.met = false;
     Object.assign(close1, { met: true, bond: 45 });
     Object.assign(close2, { met: true, bond: 95 });
     stranger.bond = 100;
-    const ownFamily = G.npcs.find((n) => n.home === P.home);
-    if (ownFamily) ownFamily.met = true;
-    assert.deepEqual(socialList(), [close2, close1], '[인연] 창은 이름을 아는 이웃만, 인연이 깊은 사람부터 보여 줘야 함');
+    const mate = G.students.find((n) => G.npcs.includes(n));
+    assert.ok(mate);
+    Object.assign(mate, { met: true, bond: 100 });
+    const listed = socialList();
+    // 볼일로 찾아가는 사람이 직업마다 하나씩 첫 두 쪽에 온다
+    const lead = VISIT_JOBS.filter((job) => G.npcs.some((n) => n.job === job));
+    assert.ok(VISIT_JOBS.length <= 12 && lead.length >= 11, `마을에 있는 볼일 직업 ${lead.join(', ')}`);
+    assert.deepEqual(listed.slice(0, lead.length).map((n) => n.job), lead, '가게 주인과 장인이 정한 순서대로 맨 앞에 온다');
+    assert.equal(new Set(listed).size, listed.length, '같은 사람이 두 번 뜨지 않는다');
+    assert.deepEqual(listed.slice(lead.length, lead.length + 3), [close2, close1, stranger], '이웃 목록은 아는 사람 먼저, 그 안에서 인연이 깊은 사람부터 보여 줘야 함');
+    assert.ok(!listed.some((n) => G.students.includes(n)), '반 친구 쪽에 뜨는 사람은 이웃에 뜨지 않는다');
+    assert.ok(G.npcs.every((n) => G.students.includes(n) || n.watch || n.fugitive || listed.includes(n)), '만나지 않은 사람과 주인공 식구도 모두 이웃에 뜬다');
+    stranger.watch = true;
+    assert.ok(!socialList().includes(stranger), '숨어서 지켜보는 감시꾼은 뜨지 않는다');
+    stranger.watch = undefined;
+    stranger.fugitive = true;
+    assert.ok(!socialList().includes(stranger), '아직 만나지 못한 도망자는 뜨지 않는다');
+    stranger.met = true;
+    assert.ok(socialList().includes(stranger), '도망자도 만난 뒤에는 뜬다');
+    stranger.fugitive = undefined;
+    stranger.met = false;
     openStats();
     click('grim-tab-social', 90, 8);
     assert.equal(panel.kind, 'social', '[내 정보]에서 [인연] 탭을 누르면 인연 창이 열려야 함');
-    click(`social-card-${close2.id}`, 30, 50);
+    click(`social-card-${listed[0].id}`, 30, 50);
     assert.equal(recordOpen(), true, '이웃 카드를 누르면 그 사람의 인물 카드가 열려야 함');
     closeRecord();
     assert.equal(panel.kind, 'social', '인물 카드를 닫으면 인연 창으로 돌아와야 함');
@@ -5986,14 +6008,41 @@ function awaitWaitForMoveReset() {
 
   G.npcs = [];
   cam.camX = W;
-  const beforeBandits = snapshot();
-  spawnBandits();
-  assert.equal(snapshot(), beforeBandits);
-  assert.ok(G.rumorFeed.at(-1)?.t.includes('도적들이 나왔대'));
+  // 상단이 와도 도적이 따라붙지 않는다 (2026-12-26 사용자 결정. 예전에는 4일째면 반드시 왔다)
+  {
+    const [minsKeep, foesKeep, npcsKeep, priceKeep, lastKeep] = [G.mins, G.foes, G.npcs, G.stonePrice, G.lastCaravan];
+    G.mins = 4 * 1440 + 10 * 60;
+    G.foes = [];
+    for (let i = 0; i < 20; i++) caravan();
+    assert.ok(G.npcs.some((n) => n.job === '무역주 상인'), '상단은 그대로 온다');
+    assert.equal(G.foes.length, 0, '상단에 도적이 따라붙지 않는다');
+    // 성 밖 도적은 성 안 사람을 노리지 않고, 성문을 넘지 않는다
+    const gate: [number, number][] = [];
+    for (let y = 1; y < OUTDOOR_H - 1; y++) for (let x = 1; x < W - 1; x++)
+      if (!insideTownWalls(x, y) && epass(x, y) && insideTownWalls(x, y - 1) && epass(x, y - 1)) gate.push([x, y]);
+    assert.ok(gate.length > 0, '남문 칸이 있다');
+    const [gx, gy] = gate[0];
+    const chased = resident('성 안 사람');
+    [chased.x, chased.y] = [gx, gy - 1];
+    G.npcs = [chased];
+    P.x = 1; P.y = 1;
+    const thief = wandBandit(gx, gy);
+    G.foes = [thief];
+    const hpBefore = JSON.stringify(chased.body);
+    updateFoe(thief, 0);
+    assert.equal(JSON.stringify(chased.body), hpBefore, '성문 안쪽 사람은 바로 곁이어도 건드리지 않는다');
+    thief.fleeing = false;
+    [thief.x, thief.y] = [gx, gy];
+    thief.targetPos = [gx, gy - 6];
+    thief.chaseUntil = G.mins + 16;
+    for (let i = 0; i < 40 && G.foes.includes(thief); i++) {
+      updateFoe(thief, i);
+      assert.ok(!insideTownWalls(thief.x, thief.y), '도적은 성 안에 들어서지 않는다');
+    }
+    [G.mins, G.foes, G.npcs, G.stonePrice, G.lastCaravan] = [minsKeep, foesKeep, npcsKeep, priceKeep, lastKeep];
+  }
   cam.camX = 0;
   cam.camY = EXIT_W[1] - 5;
-  spawnBandits();
-  assert.equal(snapshot()?.t, '서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
 
   // 짐승이 문까지 추적해 치는 실제 턴으로 소리와 주인공 집 예외를 확인한다.
   for (const mode of ['heard', 'home', 'seen'] as const) {
@@ -7181,7 +7230,11 @@ function holdTool(id: string) {
   assert.equal(farmSoil[row + 1], BARE, '가운데 길 칸은 건너뛰어야 함');
   assert.notEqual(farmSoil[row + 2], BARE, '셋째 칸도 한 번에 갈려야 함');
   assert.equal(P.stamina, 100 - hoeStaminaCost(2, 1), '기력은 실제로 간 칸 수만큼 단계 배수로 들어야 함');
-  assert.ok(hoeStaminaCost(2, 1) < 2 * 2, '벼린 괭이는 칸당 기력이 적게 들어야 함');
+  // 하루 농사가 빠듯하다 (2026-12-26 사용자 결정): 열두 칸을 일구고 물을 주면 기력을 거의 다 쓰고, 날마다 물 주기는 넉넉하다
+  const firstDay = hoeStaminaCost(12, 0) + 12 * WORK_COST.water;
+  assert.ok(firstDay >= 65 && firstDay <= 90, `첫날 농사 ${firstDay}`);
+  assert.ok(12 * WORK_COST.water <= 30 && 84 * WORK_COST.water > 100, '열두 칸 물 주기는 되지만 넓은 밭 전체를 하루에 혼자 가꾸지는 못한다');
+  assert.ok(hoeStaminaCost(2, 1) < 2 * WORK_COST.till, '벼린 괭이는 칸당 기력이 적게 들어야 함');
   // 철 괭이는 앞 3×3칸
   P.toolTier = { axe: 1, pickaxe: 0, hoe: 3 };
   assert.equal(hoeCells(P).length, 9, '철 괭이는 앞 3×3칸에 미쳐야 함');
@@ -7501,7 +7554,8 @@ function holdTool(id: string) {
   assert.deepEqual(frontChoiceLabels(), ['들어간다', '왜 나인가 묻는다'], '입단 선택지');
   dialogKey('2');
   for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
-  assert.ok(scholarObjective()?.includes('마을 회관'), '[목표]에 회관 털기');
+  assert.ok(objectiveJournal().main.next.includes('약 재료'), '입단 뒤에도 메인 [목표]는 친구 되돌리기를 가리킨다');
+  assert.ok(objectiveJournal().side.some((g) => g.id === 'heist' && g.next.includes('마을 회관')), '회관 털기는 서브 [목표]');
   P.story = 'main';
   P.arm.hunger = 0;
   // 본편 메인 목표는 클라라 되돌리기이고, 십자회 첫 명령은 서브 목표로 남는다 (docs/clara-restore.md)
@@ -7539,7 +7593,8 @@ function holdTool(id: string) {
   // 존중 단계 전이면 주문이 열리지 않는다
   const armStage = P.arm.stage;
   P.arm.stage = 3;
-  assert.ok(!objectiveJournal().main.title.includes('되돌리기'), '오른팔이 말을 못 하면 아직 주문이 없다');
+  assert.ok(!objectiveJournal().main.lines?.length, '오른팔이 말을 못 하면 아직 주문이 없다');
+  assert.ok(objectiveJournal().main.title.includes('되돌리기') && objectiveJournal().main.next.includes('과자'), '주문이 열리기 전 본편에서도 큰 목표는 같고 과자 먹이기를 이어 간다');
   P.arm.stage = armStage;
   // ── 2단계: 새 계절 첫날 자정에 판정한다. 다 채웠으면 다음 주문 + 그날 아침 되찾는 장면, 못 채웠으면 같은 주문이 밀린다
   const s0 = Math.floor(dayOf() / SEASON_DAYS) + 1; // 다음 계절
@@ -11557,7 +11612,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   for (let i = 0; i < 10 && dialogOpen() && !frontChoiceLabels().length; i++) dialogKey('Enter');
   drainDialog('1'); // 밭에서 해 본다
   assert.equal(P.ch6WeatherTut, 'active');
-  assert.ok(objectiveJournal().main.title.includes('날씨'), '[목표]에 날씨·밭일 안내가 떠야 함');
+  assert.ok(objectiveJournal().side.some((g) => g.id === 'ch6-tut' && g.title.includes('날씨')), '서브 [목표]에 날씨·밭일 안내가 떠야 함');
+  assert.ok(objectiveJournal().main.title.includes('사람으로 되돌리기'), '튜토리얼 중에도 메인 목표는 그대로다');
 
   // 맑은 날 밭일 1회(괭이질) 완료 → 완료 나레이션 + 원래 [목표] 복귀
   const [fx, fy] = homePlot;
@@ -11574,7 +11630,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(P.ch6WeatherTut, 'done', '맑은 날 밭일 1회를 마치면 완료되어야 함');
   assert.equal(dialogOpen(), true, '완료 뒤 마무리 나레이션이 떠야 함');
   drainDialog();
-  assert.equal(objectiveJournal().main.title, '스무 살이 될 때까지 버티기');
+  assert.ok(!objectiveJournal().side.some((g) => g.id === 'ch6-tut'), '튜토리얼이 끝나면 서브 목표에서 빠진다');
+  assert.ok(objectiveJournal().main.title.includes('사람으로 되돌리기'));
 
   // 비 오는 날: 이미 젖은 고랑을 물뿌리개로 짚어 확인해도 날씨 운에 묶이지 않고 완료된다
   resetCh6Test();
@@ -13215,7 +13272,6 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   G.chronicle.push({ id: 9001, day: d - 1, kind: 'death', text: '죽음', who: [], houses: [] });
   assert.equal(paceOf(d), 'calm', '사망 직후는 물러선다');
   assert.equal(paced('dogs', true, d), false, '물러섬이면 들개가 오지 않는다');
-  assert.equal(paced('bandits', true, d), false);
   assert.equal(paceOf(d - 1 + CALM_AFTER_DEATH), 'normal', '며칠 지나면 예전대로');
   assert.equal(paced('dogs', true, d - 1 + CALM_AFTER_DEATH), true);
   G.chronicle = [];
@@ -15143,7 +15199,7 @@ console.log('TEST SUITE PASSED:', {
 
   const seen = rows.length;
   const toChoice = () => { const t: string[] = []; for (let i = 0; i < 20 && dialogOpen() && !frontChoiceLabels().length; i++) { t.push(frontText()); dialogKey('Enter'); } t.push(frontText()); return t; };
-  const bodyWas = JSON.stringify(P.body);
+  assert.equal(bodyRatio(P.body, true), 1);
   const bagWas = JSON.stringify(P.inv);
 
   classmateTurn(d, 8 * 60);
@@ -15179,14 +15235,14 @@ console.log('TEST SUITE PASSED:', {
   dialogKey('1');
   assert.equal(rows.length, seen + 3);
 
-  // 이기면 동료 튜토리얼을 말하고, 그 자리에서 클라라를 묻는다. 몸과 물건에는 흔적이 없다
+  // 이기면 동료 튜토리얼을 말하고, 그 자리에서 클라라를 묻는다. 몸은 조금 다친 채 남고 물건은 그대로다
   endRow('win');
   const after = toChoice();
   assert.ok(after.some((t) => t.includes('혼자서는 이기지 못하는 적도 동료가 있으면 이길 수 있다')));
   assert.equal(P.ch6Ambush, 'done');
   assert.equal(G.foes.some((f) => f.ambusher), false);
   assert.equal(frontChoiceLabels().length, 3, '이어서 클라라를 묻는다');
-  assert.equal(JSON.stringify(P.body), bodyWas);
+  assert.ok(Math.abs(bodyRatio(P.body, true) - AMBUSH_BODY) < 0.03, '첫날 도적 싸움 뒤에는 다친 몸이 남는다');
   assert.equal(JSON.stringify(P.inv), bagWas);
   dialogKey('1');
   assert.equal(G.claraStage, 2);

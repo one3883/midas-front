@@ -53,6 +53,10 @@ function materialAdvice(): string | undefined {
   if (P.mat) return '밭일과 장터 거래로 집에 내림을 뿌리고 2단계를 배울 돈을 모아라.';
 }
 
+/** 화면 5장부터 본편까지 이어지는 하나의 큰 목표: 오른팔의 친구를 사람으로 되돌린다 (docs/clara-restore.md) */
+const restoreTitle = (name: string) => `${J(name, '을', '를')} 사람으로 되돌리기`;
+const seekWay = (name: string) => `오른팔의 ${J(name, '을', '를')} 먹이며 사람으로 되돌릴 길을 찾는다`;
+
 function mainGoal(): JournalGoal {
   let title: string;
   let next: string;
@@ -86,16 +90,15 @@ function mainGoal(): JournalGoal {
     title = '담임 집으로 피하기';
     next = '철의 기사(담임)의 집으로 달아나라. 학교 앞 공터 바로 옆이다';
   } else if (P.story === 'ch6') {
-    const tut = ch6TutorialObjective();
-    const scholar = scholarObjective();
-    title = !scholar && tut ? tut.title : '스무 살이 될 때까지 버티기';
-    next = scholar ?? tut?.next ?? '집 앞 버려진 밭을 일궈 버텨라. 해가 바뀌면 스무 살이다';
-    detail = !scholar && tut ? tut.detail : '집 앞 버려진 밭을 일궈 작물을 모으고 해가 바뀔 때까지 버틴다.';
+    // 튜토리얼과 십자회 명령은 서브 목표로 간다 (sideGoals)
+    const name = P.arm?.name ?? '친구';
+    title = restoreTitle(name);
+    next = scholarObjective() ?? seekWay(name);
   } else if (P.story === 'main' && restoreOpen()) {
     // 본편의 큰 목표: 오른팔의 친구를 사람으로 되돌린다 (prologue/restore.ts)
     const order = currentOrder();
     const name = P.arm?.name ?? '친구';
-    title = `${name} 되돌리기`;
+    title = restoreTitle(name);
     const late = G.restore?.late ? ` (밀린 계절 ${G.restore.late})` : '';
     next = G.restore?.done
       ? '재료는 다 모였다. 약이 다 자라기를 기다린다'
@@ -103,10 +106,13 @@ function mainGoal(): JournalGoal {
         ? `떠돌이 학자의 ${SEASONS[G.restore!.order]} 주문 ${filledSlots()}/${order.length}칸. 모으면 ${SCHOLAR_HOUSE}으로 가져간다. 계절이 끝날 때 다 모였는지 본다${late}`
         : `${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
     lines = restoreLines();
+  } else if (P.story === 'main' && P.arm) {
+    // 아직 계절 주문이 열리기 전: 프롤로그에서 못 마친 학자 이야기를 이어 간다
+    title = restoreTitle(P.arm.name);
+    next = scholarObjective() ?? seekWay(P.arm.name);
   } else if (P.story === 'main') {
-    const heist = heistObjective();
-    title = heist ? '십자회의 첫 명령' : '엠버리에서 살아가기';
-    next = heist ?? '스무 살이 되었다. 오른팔의 친구를 먹이며 살아남아라';
+    title = '엠버리에서 살아가기';
+    next = '엠버리에서 살아남아라';
   } else if (P.story === 'ch4' && P.registered) {
     if (P.ch4RumorTut === 'active') {
       title = '기록창에서 소문 확인하기';
@@ -161,10 +167,8 @@ function sideGoals(): JournalGoal[] {
     });
   }
   if (P.nameless || (P.pilgrim && pMonster())) return goals;
-  if (P.story === 'ch6' && scholarObjective()) {
-    const tut = ch6TutorialObjective();
-    if (tut) goals.push({ id: 'ch6-tut', title: tut.title, next: tut.next, detail: tut.detail });
-  }
+  const tut = ch6TutorialObjective();
+  if (tut) goals.push({ id: 'ch6-tut', title: tut.title, next: tut.next, detail: tut.detail });
   const townLife = P.story === 'free' || P.story === 'main' || P.story === 'ch6' || P.story === undefined;
   if (!townLife) return goals;
   if (!P.fugitive && (P.wantedLevel ?? 0) > 0) {
@@ -185,7 +189,7 @@ function sideGoals(): JournalGoal[] {
       next: `${creditor}에게 남은 ${P.debt.amount}닢을 갚는다`,
     });
   }
-  const heist = restoreOpen() ? heistObjective() : null;
+  const heist = heistObjective();
   if (heist) goals.push({ id: 'heist', title: '십자회의 첫 명령', next: heist });
   const crops = cropGoalEntry();
   if (crops) goals.push(crops);

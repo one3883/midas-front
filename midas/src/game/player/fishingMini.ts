@@ -10,6 +10,7 @@ const fishable = (x: number, y: number) => x >= 0 && x < W && y >= 0 && y < H &&
 import { I, H, W, tile } from '../map/map';
 import { BAG_FULL_MSG, countItem, hasFreeSlot, removeItem } from './inventory';
 import { P, pMonster } from './player';
+import { WORK_COST, canSpendStamina } from '../rules/stamina';
 import { spendStamina } from './stamina';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
@@ -120,6 +121,11 @@ export function startFishing(): boolean {
     log(`${BAG_FULL_MSG} 낚은 것을 담을 자리가 없다.`);
     return false;
   }
+  // 기력이 모자라면 던지지 않는다 (낚고 나서 기력을 못 치르면 공짜로 낚게 된다)
+  if (!canSpendStamina(P, WORK_COST.fish)) {
+    spendStamina(WORK_COST.fish, '낚시');
+    return false;
+  }
   P.facing = [Math.sign(spot[0] - P.x), Math.sign(spot[1] - P.y)];
   const now = performance.now();
   fishing.phase = 'cast';
@@ -152,7 +158,7 @@ function enterReelMinigame(now: number) {
     receive(OLD_BOOT_ID, 1);
     fishing.phase = 'none';
     fishing.catchFlashUntil = now + 700;
-    spendStamina(2, '낚시');
+    spendStamina(WORK_COST.fishMiss, '낚시');
     log('묵직한가 싶더니 낡은 장화 한 짝을 건져 올렸다…');
     return;
   }
@@ -208,7 +214,7 @@ function finishReel(success: boolean, now: number) {
   fishing.phase = 'none';
   fishing.hold = false;
   if (!success || !f) {
-    spendStamina(2, '낚시');
+    spendStamina(WORK_COST.fishMiss, '낚시');
     log('아깝다! 물고기가 바늘을 털고 물속으로 달아났다.');
     return;
   }
@@ -217,7 +223,7 @@ function finishReel(success: boolean, now: number) {
   P.fishSkill = (P.fishSkill ?? 0) + 1;
   fishing.catchFlashUntil = now + 800;
   playSfx('coin');
-  spendStamina(4, '낚시');
+  spendStamina(WORK_COST.fish, '낚시');
   let extra = '';
   if (fishing.treasure?.got) {
     const bonusMoney = 12 + Math.floor(Math.random() * 14);

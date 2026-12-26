@@ -23,7 +23,7 @@ import { hash01 } from '../core/random';
 import { BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { addItem, BAG_FULL_MSG, countItem, hasRoom, holding, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
-import { canSpendStamina, trySpendStamina } from './stamina';
+import { WORK_COST, canSpendStamina, trySpendStamina } from './stamina';
 import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
 
 export type GatherKind = LogTreeKind | BigTreeKind | OreKind | HerbKind | FlowerKind | FiberKind | 'boulder' | 'grass';
@@ -33,7 +33,7 @@ export type GatherTool = 'axe' | 'pickaxe';
 export type GatherHand = GatherTool | 'hand';
 
 /** 한 번 칠 때 드는 기력 */
-const STAMINA: Record<GatherHand, number> = { axe: 3, pickaxe: 4, hand: 1 };
+const STAMINA: Record<GatherHand, number> = { axe: WORK_COST.axe, pickaxe: WORK_COST.pickaxe, hand: WORK_COST.hand };
 
 /**
  * 대상마다 이름, 다 치기까지의 횟수, 나오는 재료(아이템·개수), 되살아나는 날 수(한 계절이 30일), 쓰는 도구.
@@ -288,7 +288,7 @@ export function applyGather(actor: Player, cell: number, dry = false): GatherRes
   return { status: 'done', message: msg, ...base, warning, finished: true };
 }
 
-/** 약초 한 포기 뜯기·꽃 꺾기: 맨손, 기력 1, 한 번에 끝난다. 겨울에는 시들어 뜯을 게 없다 */
+/** 약초 한 포기 뜯기·꽃 꺾기: 맨손, 한 번에 끝난다. 겨울에는 시들어 뜯을 게 없다 */
 function gatherHerb(actor: Player, target: GatherTarget, dry: boolean): GatherResult {
   const info = GATHER_INFO[target.kind];
   const flower = isFlower(target.kind);

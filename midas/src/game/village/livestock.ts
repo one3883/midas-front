@@ -15,6 +15,7 @@ import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
 import { fieldOwner } from '../map/traces';
 import { P, pMonster } from '../player/player';
 import { spendStamina } from '../player/stamina';
+import { WORK_COST } from '../rules/stamina';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
 import { canSee } from '../units/awareness';
@@ -463,14 +464,14 @@ export function harvestAnimalByPlayer(a: FarmAnimal): boolean {
   const h = B[a.homeIdx];
   const d = dayOf();
   if (a.kind === 'cow') {
-    if (!spendStamina(1, '소 젖 짜기')) return false;
+    if (!spendStamina(WORK_COST.livestock, '소 젖 짜기')) return false;
     a.hasProduct = false;
     a.readyDay = d + 1;
     receive('milk', 1);
     playSfx('harvest');
     log('암소 젖을 짜서 신선한 우유 1병을 얻었다.');
   } else if (a.kind === 'sheep') {
-    if (!spendStamina(1, '양털 깎기')) return false;
+    if (!spendStamina(WORK_COST.livestock, '양털 깎기')) return false;
     a.hasProduct = false;
     a.readyDay = d + 2;
     receive('wool', 1);

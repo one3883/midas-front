@@ -7,7 +7,7 @@ import { FIELD, HOME_FIELD, RIVER, WELL, fieldDebris } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
 import type { Player } from '../core/types';
 import { addItem, BAG_FULL_MSG, hasRoom, heldItemId, ITEM_NAMES } from '../player/inventory';
-import { canSpendStamina, trySpendStamina } from './stamina';
+import { WORK_COST, canSpendStamina, trySpendStamina } from './stamina';
 import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
 
 export const CAN_CAPACITY = 6;
@@ -102,8 +102,8 @@ export function hoeCells(actor: Player, tier: ToolTier = toolTier(actor, 'hoe'))
 export const canTillCell = (actor: Player, i: number) =>
   i >= 0 && ownFarmCell(actor, i) && !fieldDebris[tile[i]] && farmSoil[i] === BARE && !plantKind[i];
 
-/** 괭이로 n칸을 갈 때 드는 기력: 칸마다 2에 단계 배수를 곱하고 반올림한다 (최소 1) */
-export const hoeStaminaCost = (n: number, tier: ToolTier) => Math.max(1, Math.round(2 * n * TOOL_TIERS[tier].hoeStamina));
+/** 괭이로 n칸을 갈 때 드는 기력: 칸마다 WORK_COST.till에 단계 배수를 곱하고 반올림한다 (최소 1) */
+export const hoeStaminaCost = (n: number, tier: ToolTier) => Math.max(1, Math.round(WORK_COST.till * n * TOOL_TIERS[tier].hoeStamina));
 
 /**
  * 밭일 한 번. dry = true면 아무것도 바꾸지 않고(기력도 쓰지 않고) 할 수 있는지만 본다.
@@ -128,7 +128,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
   if (debris) {
     if (tool !== debris.tool) return fail(debris.hint);
     if (!hasRoom(actor.inv, debris.item)) return fail(BAG_FULL_MSG); // 가방이 차면 걷어내지 않는다
-    if (!pay(3, '밭일')) return fail(warning);
+    if (!pay(WORK_COST.debris, '밭일')) return fail(warning);
     if (dry) return done('');
     tile[i] = HOME_FIELD;
     addItem(actor.inv, debris.item, 1); // 잔해 하나에 하나만. 돌을 모으려면 성 밖 돌 광맥을 깬다
@@ -185,7 +185,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
         : `낫으로 ${c.name} ${res.qty}${J(c.unit, '을', '를')} 베어 챙겼다.`, res.qty);
     } else if (tool === 'hoe') {
       if (farmSoil[i] !== BARE) return fail('이미 갈아 놓은 땅이다.');
-      if (!pay(2, '밭일')) return fail(warning);
+      if (!pay(WORK_COST.till, '밭일')) return fail(warning);
       if (dry) return done('');
       tillSoilCell(i, G.weather);
       return done('괭이로 흙을 뒤집어 고랑을 냈다.' + rainNote());
@@ -193,7 +193,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
       if (farmSoil[i] === BARE) return fail('먼저 괭이로 흙을 갈아야 한다.');
       if (farmSoil[i] === WATERED) return fail(isWet(G.weather) ? '비에 흙이 젖어 있다. 오늘은 따로 물을 줄 필요가 없다.' : '흙에 물기가 충분하다.');
       if (!actor.canWater) return fail('물뿌리개가 비었다. 우물을 바라보고 물을 긷자.');
-      if (!pay(1, '물 주는 일')) return fail(warning);
+      if (!pay(WORK_COST.water, '물 주는 일')) return fail(warning);
       if (dry) return done('');
       actor.canWater--;
       const wasWilted = isWilted(i);

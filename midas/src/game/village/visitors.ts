@@ -9,7 +9,6 @@ import { EXIT_W, VISIT, guardH, lordH } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
-import { spawnBandits } from '../units/foes';
 import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
 import { HOUSE_BUILD_COST, activeCarpenter, freeBuildLot, startHouseConstruction } from './construction';
@@ -19,7 +18,6 @@ import { migrantPurse } from '../rules/lodging';
 import { noteRecent } from './recent';
 import { awareOf } from './awareness';
 import { rumor } from './rumor';
-import { paced } from './storyteller';
 
 /** 다른 주에서 도망친 금광인 아이가 남서쪽 황무지로 들어온다 */
 export function spawnFugitive() {
@@ -162,7 +160,7 @@ export function newcomers(d: number) {
   }
 }
 
-/** 무역주 상단이 온다 (보온석 값이 내리고, 유물을 판다). 도적이 따라붙기도 한다 */
+/** 무역주 상단이 온다 (보온석 값이 내리고, 유물을 판다). 도적은 따라붙지 않는다 (2026-12-26 사용자 결정) */
 export function caravan() {
   G.lastCaravan = dayOf();
   const dep = G.mins + 1440 + 7 * 60;
@@ -176,7 +174,6 @@ export function caravan() {
   G.stonePrice = 2;
   caravanRestockCoal(); // 대장간 석탄을 채운다 (난수 없음, village/farmEconomy.ts)
   rumor('상단이 왔어. 보온석 값이 좀 내렸어. 유물도 판대.');
-  if (paced('bandits', chance(0.5), dayOf()) || dayOf() === 4) spawnBandits(); // 사망 직후면 도적이 따라붙지 않는다 (village/storyteller.ts)
 }
 
 /** 새벽 2시, 교단이 뒤틀린 마을 사람을 몰래 데려간다 */

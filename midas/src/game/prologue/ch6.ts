@@ -30,6 +30,7 @@ import { P } from '../player/player';
 import { FULL_PER_MEAL, TOO_FULL, eat } from '../player/hunger';
 import { sleepRunning } from '../player/sleepRun';
 import { gainStamina } from '../player/stamina';
+import { STAMINA_PER_MEAL } from '../rules/stamina';
 import { render } from '../render/render';
 import { choose, dialogOpen, say } from '../ui/choice';
 import { log } from '../ui/log';
@@ -251,7 +252,7 @@ function eatCrop(id: string) {
   }
   if (!takeCrop(id)) return;
   eat(CROPS[id].foodMeals * FULL_PER_MEAL, `${J(CROPS[id].name, '을', '를')} 씹어 삼킨다. 배가 조금 찬다.`);
-  gainStamina(10, '');
+  gainStamina(CROPS[id].foodMeals * STAMINA_PER_MEAL, '');
 }
 
 /** 욕구 단계 이름 (세계관 3장: 생존 → 안전 → 소속 → 존중. 5단계 자아실현은 아직 정하지 않았다. 옛 이름으로는 사람으로 돌아오지 않는다) */

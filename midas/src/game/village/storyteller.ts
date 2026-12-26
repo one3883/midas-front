@@ -2,7 +2,7 @@
  * 이야기꾼: 바깥 사건의 박자 (다음 단계 8, docs/emergent-story.md).
  *
  * 림월드 이야기꾼에서 크기가 아니라 빈도와 간격만 빌린다.
- *   - 물러섬(calm): 사망이 막 났거나 큰일이 이틀 새 몰렸으면 바깥 위협(밤 들개·공급 위기·상단을 노리는 도적)이 오지 않는다.
+ *   - 물러섬(calm): 사망이 막 났거나 큰일이 이틀 새 몰렸으면 바깥 위협(밤 들개·공급 위기)이 오지 않는다.
  *     죽음은 드물고, 손쓸 틈이 있어야 한다(설계 원칙 2).
  *   - 잠잠함(quiet): 큰일 없이 오래 지났으면 공급 위기가 조금 더 잘 온다. 평범한 날이 길면 일과가 깨지는 날이 온다.
  *   - 그 밖(normal): 예전 확률 그대로.
@@ -14,7 +14,7 @@ import { G } from '../core/state';
 import { hash01 } from '../core/random';
 
 export type Pace = 'calm' | 'normal' | 'quiet';
-export type PacedEvent = 'dogs' | 'crisis' | 'bandits';
+export type PacedEvent = 'dogs' | 'crisis';
 
 /** 박자를 정하는 큰일 */
 const BIG_KINDS = new Set(['death', 'twist', 'rampage']);

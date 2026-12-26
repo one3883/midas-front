@@ -275,9 +275,10 @@ function order(n: Npc) {
   log('십자회에 들었다. 해가 바뀌면 마을 회관(영주 저택)에서 영주가 숨긴 유물을 가져와야 한다.');
 }
 
-/** 본편 [목표]: 십자회 첫 명령 (ui/objective.ts). 해당 없으면 null */
+/** 서브 [목표]: 십자회 첫 명령 (ui/objective.ts). 해당 없으면 null */
 export function heistObjective(): string | null {
-  return P.story === 'main' && (G.scholarStage ?? 0) >= 8 ? '십자회 명령: 마을 회관(영주 저택)에서 영주가 숨긴 유물을 가져온다' : null;
+  if ((G.scholarStage ?? 0) < 8 || (P.story !== 'ch6' && P.story !== 'main')) return null;
+  return `십자회 명령: ${P.story === 'ch6' ? '해가 바뀌면 ' : ''}마을 회관(영주 저택)에서 영주가 숨긴 유물을 가져온다`;
 }
 
 /** 오른팔이 이름을 불렀다고 알린다 (9장) */
@@ -360,15 +361,16 @@ function meet(n: Npc, overheard = false) {
   log('숲의 왕의 핵을 구해 떠돌이 학자에게 가져가야 한다. (남서 구릉, 나무집 왼쪽 작은 바위산)');
 }
 
-/** [목표]에 띄울 한 줄 (ui/objective.ts). 해당 없으면 null */
+/** 메인 [목표]의 다음 행동 한 줄: 프롤로그와, 계절 주문이 열리기 전의 본편 (ui/objective.ts). 해당 없으면 null */
 export function scholarObjective(): string | null {
-  if (P.story !== 'ch6' || !P.arm) return null;
+  if ((P.story !== 'ch6' && P.story !== 'main') || !P.arm) return null;
   const st = G.scholarStage ?? 0;
+  if (P.story === 'main' && st < 2) return null; // 학자는 프롤로그에서만 먼저 나타난다 (scholarTurn)
   const fed = P.arm.cookies ?? 0;
-  if (st >= 8) return '십자회에 들었다. 해가 바뀌면 마을 회관(영주 저택)에서 유물을 가져온다';
+  if (st >= 8 && (P.arm.stage ?? 1) >= 4) return `해가 바뀌면 ${SCHOLAR_HOUSE}에 가서 약 재료를 묻는다`;
   if (st === 7) return '떠돌이 학자가 너를 찾아온다';
-  if (st === 6 && (P.arm.stage ?? 1) < 4) return `과자를 계속 구워 먹인다 (${fed}/${RESPECT_COOKIES})`;
-  if (st === 6) return '오른팔과 이야기를 나누며 해가 바뀔 때까지 버틴다';
+  if (st >= 6 && (P.arm.stage ?? 1) < 4) return `과자를 계속 구워 먹인다 (${fed}/${RESPECT_COOKIES})`;
+  if (st === 6) return '오른팔이 말을 하게 되었다. 떠돌이 학자가 찾아오기를 기다린다';
   if (st === 3 && P.arm.potion && !fed) return '오른팔이 처음 한 말 “가…자…”. 과자일까. 집이나 빵집 안에서 작물 둘로 과자를 구워 먹여 본다 ([먹을 것])';
   if (st === 4) return `오른팔이 내 이름을 불렀다. ${SCHOLAR_NAME}에게 알린다`;
   if (st === 5) {

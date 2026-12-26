@@ -15,6 +15,7 @@ import { LIMBS, LIMB_SUPPLIES, durLabel, freeSlots, oilLimb, ownedLimbs, takeOff
 import { P } from '../player/player';
 import { RELICS, equipped } from '../player/relics';
 import { gainStamina } from '../player/stamina';
+import { STAMINA_PER_MEAL } from '../rules/stamina';
 import { family } from '../units/people';
 import { addBond } from '../units/relations';
 import { addStock, ensureHouseFields } from '../village/farmEconomy';
@@ -181,7 +182,7 @@ export function eatFromBag(it: { id: string; name: string }) {
   }
   if (!removeItem(P.inv, it.id, 1)) return;
   eat(info.meals * FULL_PER_MEAL, `${J(`${it.name} 1${info.unit}`, '을', '를')} 먹었다. 속이 든든하다.`);
-  gainStamina(info.meals * 6, '');
+  gainStamina(info.meals * STAMINA_PER_MEAL, '');
 }
 
 function storeAtHome(it: Entry) {

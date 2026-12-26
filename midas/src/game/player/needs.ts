@@ -12,6 +12,7 @@ import { log } from '../ui/log';
 import { EARTH } from '../units/people';
 import { P, pMonster } from './player';
 import { BREAKFAST, DINNER, eat, tickFull } from './hunger';
+import { STAMINA_DINNER } from '../rules/stamina';
 import { gainStamina, tickStamina, spendStamina } from './stamina';
 import { hiding } from '../prologue/ch6';
 import { armWorkMul } from './limbLoss';
@@ -84,7 +85,7 @@ export function playerNeeds(h: number, d: number, t: number) {
     if (P.home.hunger === 0) {
       P.dinnerDay = d;
       eat(DINNER, G.monthRun ? '' : '식구들과 저녁을 먹었다.');
-      gainStamina(15, '');
+      gainStamina(STAMINA_DINNER, '');
     } else if (P.triedDay !== d) {
       P.triedDay = d;
       if (!G.monthRun) log('밥상이 비었다. 식구들도 굶고 있다. 장터 상인에게서 먹을 것을 살 수 있다.');

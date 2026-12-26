@@ -3,7 +3,7 @@
 //   소지품: 가진 것을 아이콘 칸으로 (ui/bagPanel.ts)
 //   잡화점 진열대: 계산대에서 열린다 (ui/storePanel.ts)
 //   내 정보: 장비 칸(ui/gearPanel.ts) · 능력·몸·소지품·집 (예전 "내 정보" 창의 내용)
-//   인연: 이름을 아는 이웃을 초상화 카드로 (ui/socialPanel.ts)
+//   인연: 마을 사람 모두와 반 친구를 초상화 카드로 (ui/socialPanel.ts)
 //   기록: 지나간 글 다시 읽기
 // 창이 떠 있는 동안에는 지도를 누를 수 없다.
 
@@ -73,7 +73,7 @@ export function openStats() {
   panel.page = 0;
   playSfx('panel_open');
 }
-/** [인연] 창: 이름을 아는 이웃의 초상화 카드 (ui/socialPanel.ts) */
+/** [인연] 창: 마을 사람 모두와 반 친구의 초상화 카드 (ui/socialPanel.ts) */
 export function openSocial() {
   panel.kind = 'social';
   panel.page = 0;

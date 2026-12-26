@@ -1,6 +1,6 @@
-// [인연] 창: 이름을 아는 이웃을 초상화 카드로 보여 준다 (스타듀밸리의 이웃 목록처럼).
+// [인연] 창: 지금 마을에 있는 사람을 모두 초상화 카드로 보여 준다 (스타듀밸리의 이웃 목록처럼). 반 친구는 반 친구 쪽에만 오른다.
 //   카드 하나 = 초상화 + 이름 + 하는 일 + 하트 다섯 칸(인연) + 인연 이름(bondLabel)
-//   한 쪽에 6장(2열 × 3줄), 인연이 깊은 사람부터. 카드를 누르면 그 사람의 인물 카드(recordPanel)가 열린다
+//   한 쪽에 6장(2열 × 3줄). 이웃은 볼일로 찾아가는 사람(VISIT_JOBS)이 첫 두 쪽에 오고, 그다음은 아는 사람 먼저, 그 안에서 인연이 깊은 사람부터. 카드를 누르면 그 사람의 인물 카드(recordPanel)가 열린다
 //   카드 오른쪽 아래 [찾아가기]를 누르면 주인공이 그 사람이 있는 데로 걸어간다 (ui/input.ts visitNpc)
 // 초상화는 픽셀 캔버스에 줄여 찍으면 깨지므로 대화창처럼 DOM 오버레이(placePortraitOverlay)로 올린다.
 
@@ -47,11 +47,25 @@ export function setSocialSub(tab: SocialSubTab) {
   socialSub = tab;
 }
 
-/** 인연 창에 오르는 사람: 이름을 아는 이웃(주인공 식구는 뺀다), 인연이 깊은 사람부터 */
+/** 정체를 숨기고 있어 목록에 올리면 들키는 사람: 멀리서 지켜보는 감시꾼, 아직 만나지 못한 도망자 */
+const inHiding = (n: Npc) => !!n.watch || (!!n.fugitive && !n.met);
+
+/** 주인공이 볼일로 찾아가는 사람. 이 순서대로 직업마다 한 사람씩 이웃 첫 두 쪽(12장)에 온다 (2026-12-26 사용자 요청) */
+export const VISIT_JOBS = [
+  '학자', '잡화점 주인', '대장장이', '의원', '목수 겸 수레공', '재봉사',
+  '의수 장인', '상인', '제빵사', '여관 주인', '낚시꾼', '숲 사냥꾼',
+];
+
+/**
+ * 이웃 목록: 반 친구를 뺀 모든 사람(주인공 식구·외지인도).
+ * 볼일로 찾아가는 사람 → 아는 사람 → 인연이 깊은 사람 순. 같은 직업이 여럿이면 그 가운데 가장 앞선 한 사람만 앞으로 온다
+ */
 export function socialList(): Npc[] {
-  return G.npcs
-    .filter((n) => n.met && n.home !== P.home)
-    .sort((a, b) => (b.bond || 0) - (a.bond || 0) || a.name.localeCompare(b.name));
+  const all = G.npcs
+    .filter((n) => !G.students.includes(n) && !inHiding(n))
+    .sort((a, b) => Number(b.met) - Number(a.met) || (b.bond || 0) - (a.bond || 0) || a.name.localeCompare(b.name));
+  const first = VISIT_JOBS.map((job) => all.find((n) => n.job === job)).filter((n): n is Npc => !!n);
+  return [...first, ...all.filter((n) => !first.includes(n))];
 }
 
 /** 반 친구 목록: 클라라(G.students[0])를 맨 위에 두고, 나머지는 마을에 있는 사람 우선 → 인연순 */

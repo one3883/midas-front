@@ -7,7 +7,7 @@ import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Person, Pos } from '../core/types';
 import { damageDoor, doorHpAt, DOOR_MAX_HP, foePass, isBuildingBreached, isDoorBroken } from '../map/doors';
-import { B, EXIT_W, I, OUTDOOR_H, W, bidA, district, epass, forestT, houses, indoor, swHuntT, tile, wasteT, wildT } from '../map/map';
+import { B, EXIT_W, I, OUTDOOR_H, W, bidA, district, epass, forestT, houses, indoor, insideTownWalls, swHuntT, tile, wasteT, wildT } from '../map/map';
 import { DOOR, ROAD } from '../map/tiles';
 import { D8, bfs, cheb, clearLine } from '../map/path';
 import { foeAttack } from '../combat/fieldCombat';
@@ -47,18 +47,6 @@ export function spawnTwisted() {
   G.foes.push(tw);
   if (awareOf(tw.x, tw.y, 'sight')) log('서쪽 황무지에 뒤틀린 자가 어슬렁거린다는 말이 돈다. 헌터들이 채비를 한다.');
   else rumor('서쪽 황무지에서 뒤틀린 자를 봤대. 헌터들이 채비를 한다더라.');
-}
-
-export function spawnBandits() {
-  for (let k = 0; k < 3; k++) {
-    const b: Foe = { leaveAt: G.mins + 240, kind: 'bandit', name: '도적', x: 2 + k, y: EXIT_W[1] - 2 + k, hp: 12, max: 12, armor: 0, dmg: 3, hit: 0.55, sleep: 0, aggr: true, sight: 12, facing: [1, 0], desc: '상단을 노리고 길목에 숨어 있던 도적. 칼과 돌팔매를 들었다.' };
-    attachBanditLife(b);
-    G.foes.push(b);
-  }
-  G.foes.push(wandBandit(2, EXIT_W[1], G.mins + 240));
-  if (G.foes.slice(-4).some((f) => awareOf(f.x, f.y, 'sight'))) {
-    log('서쪽 길목 바위 뒤에서 도적들이 뛰쳐나온다. 상단을 노린다.');
-  } else rumor('서쪽 길목 바위 뒤에서 도적들이 나왔대. 상단을 노린다더라.');
 }
 
 /**
@@ -434,16 +422,26 @@ interface ChasePlan {
   cost: number;
 }
 
+/** 성 밖 도적은 마을로 들어오지 않는다 (2026-12-26 사용자 결정). 성 안에 서는 도적은 대본이 세운 것뿐이다 (prologue/ambush.ts) */
+const keptOutOfTown = (f: Foe) => (f.kind === 'bandit' || f.kind === 'wandbandit') && !insideTownWalls(f.x, f.y);
+/** 성 안에 있는 사람인가. 건물 안 방은 지도 아래쪽에 따로 있으므로 그 건물의 문으로 본다 */
+function inTown(t: Person): boolean {
+  const [x, y] = (indoor(t.x, t.y) && buildingAt(t.x, t.y)?.door) || [t.x, t.y];
+  return insideTownWalls(x, y);
+}
+
 /** 시야·추적 중인 사람 중 실제로 닿을 수 있는(또는 문 앞에서 두드려 뚫을 수 있는) 가장 가까운 대상을 고른다 */
 function pickFoeTarget(f: Foe): ChasePlan | null {
   const aggressive = !!(f.aggr || f.provoked);
   const tracking = !!(f.chaseUntil && G.mins <= f.chaseUntil);
   const sight = Math.max(f.kind === 'dog' ? f.sight : sightOf(f), tracking ? f.sight : 0);
   const pool: Person[] = [...G.npcs, ...(P.gone ? [] : [P])];
+  const outlaw = keptOutOfTown(f);
   const cands: { tgt: Person; d: number; inClosed?: Building; key: string }[] = [];
 
   for (const t of pool) {
     if (t.isPlayer && pMonster() && f.kind === 'tw') continue; // 뒤틀린 자끼리는 건드리지 않는다
+    if (outlaw && inTown(t)) continue; // 성 안 사람은 노리지 않는다
     const key = personKey(t);
     const trackingThis = f.targetKey === key && tracking;
     if (t.isPlayer && f.kind === 'bear' && f.den && !f.provoked) {
@@ -501,8 +499,22 @@ function pickFoeTarget(f: Foe): ChasePlan | null {
   return null;
 }
 
-/** 적 하나의 한 턴 */
+/** 적 하나의 한 턴. 성 밖 도적은 성문에서 돌아선다: 쫓던 중이면 달아나고, 이미 떠나던 길이면 그대로 사라진다 */
 export function updateFoe(f: Foe, tick: number) {
+  const outlaw = keptOutOfTown(f);
+  const [x, y] = [f.x, f.y];
+  stepFoe(f, tick);
+  if (!outlaw || !insideTownWalls(f.x, f.y)) return;
+  [f.x, f.y] = [x, y];
+  f.path = [];
+  f.targetKey = undefined;
+  f.targetPos = undefined;
+  f.chaseUntil = undefined;
+  if (f.fleeing || (f.leaveAt && G.mins >= f.leaveAt)) removeFoe(f);
+  else f.fleeing = true;
+}
+
+function stepFoe(f: Foe, tick: number) {
   // 잠든 적
   if (f.sleep > 0) {
     f.sleep--;

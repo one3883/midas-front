@@ -4,6 +4,7 @@ import { tile, W } from '../src/game/map/map';
 import { HOME_FIELD } from '../src/game/map/tiles';
 import { farmSoil, BARE } from '../src/game/map/traces';
 import { growAt, WHEAT_ID, clearPlant } from '../src/game/map/crops';
+import { WORK_COST } from '../src/game/rules/stamina';
 import { applyFarm } from '../src/game/rules/farming';
 import { countItem } from '../src/game/player/inventory';
 
@@ -17,7 +18,7 @@ export function verifyFarm(player: Player) {
   assert.equal(farmSoil[i], BARE);
   actor.stamina = 100;
   assert.equal(applyFarm(actor, i, 'hoe').status, 'done');
-  assert.equal(actor.stamina, 98);
+  assert.equal(actor.stamina, 100 - WORK_COST.till);
   actor.hand = 3;
   actor.inv.push({ id: 'overnightSeed', n: 1 });
   assert.equal(applyFarm(actor, i, 'seed').status, 'seeds');
