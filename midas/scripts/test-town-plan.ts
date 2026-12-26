@@ -6,16 +6,20 @@ import { G } from '../src/game/core/state';
 import { dayOf, seasonOf } from '../src/game/core/time';
 import { initVillage } from '../src/game/initVillage';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, SOUTH_BUILD_LOTS, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile } from '../src/game/map/map';
+import { pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, SOUTH_BUILD_LOTS, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile } from '../src/game/map/map';
 import { bfs } from '../src/game/map/path';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, RIVER, ROAD, WALL } from '../src/game/map/tiles';
-import { OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
+import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
 import { fenceCells, JUDGE_STAGE, PLAN_FENCES, propCells, TOWN_PROPS, VIEW_DECK } from '../src/game/map/townProps';
 import { DECO_ART, DECO_TURN, FENCE_ART } from '../src/game/render/manaDeco';
 import { ATLAS } from '../src/game/render/manaPlace';
+import { BIGS, FOUNTAIN } from '../src/game/render/manaTown';
+import { lakeResidents } from '../src/game/render/lakeLook';
+import { swimAt } from '../src/game/render/manaLake';
 import { P } from '../src/game/player/player';
 import { countItem } from '../src/game/player/inventory';
 import { applyGather, GATHER_INFO, gatherTargetAt, isDepleted } from '../src/game/rules/gathering';
+import { townLabels, type TownNow } from '../src/game/rules/townLabels';
 import { eatFromBag } from '../src/game/ui/bagPanel';
 import { barnBuilding } from '../src/game/village/livestock';
 
@@ -64,7 +68,7 @@ const reach = walkFrom(...outside);
   let roads = 0, water = 0;
   for (const [x, y] of cellsOf([dx, dy + 12, dw, dh - 14])) {
     const t = tile[I(x, y)];
-    if (planWater(x, y)) { water++; assert.equal(t, LAKE, `물 ${x},${y}`); assert.ok(moatCells.has(I(x, y)), '성 안 물에서 낚시와 헤엄을 한다'); }
+    if (planWater(x, y)) { water++; assert.equal(t, LAKE, `물 ${x},${y}`); assert.ok(moatCells.has(I(x, y)), '성 안 물에서 낚시를 한다'); }
     else if (t === LAKE) assert.fail(`자료에 없는 물 ${x},${y}`);
     if (t === ROAD) { roads++; assert.ok(planRoad(x, y) || [STONE_BRIDGE, PIER, ...PLAN_STEPS].some(([a, b, w, h]) => x >= a && y >= b && x < a + w && y < b + h), `자료에 없는 길 ${x},${y}`); }
     assert.ok(t !== RIVER && t !== BANK, `성 안에는 미다스 강도 강가도 없다 ${x},${y}`);
@@ -131,7 +135,7 @@ const reach = walkFrom(...outside);
   for (const [name, turn] of Object.entries(DECO_TURN)) for (const [when, [, at]] of Object.entries(turn)) assert.deepEqual(at.slice(2), DECO_ART[name as keyof typeof DECO_ART][1].slice(2), `${name} ${when} 그림은 크기가 같다`);
   for (const f of PLAN_FENCES) for (const c of fenceCells(f)) assert.ok(FENCE_ART[`${f.kind}|${c.side}`], '울타리 그림');
   // 울타리 안으로 들어갈 수 있다: 말 우리, 놀이터, 과수원, 추모 뜰, 우리 집 마당. 무대와 전망대는 밟고 선다
-  for (const [name, x, y] of [['말 우리', 118, 123], ['놀이터', 100, 84], ['과수원', 196, 169], ['추모 뜰', 147, 88], ['우리 집 마당', 160, 168]] as const) assert.ok(reach.has(I(x, y)), `${name}에 들어갈 수 있다`);
+  for (const [name, x, y] of [['말 우리', 118, 123], ['놀이터', 100, 84], ['과수원', 196, 169], ['추모 뜰', 147, 88], ['우리 집 마당', 160, 168], ['걷어 낸 울타리 자리', 155, 160]] as const) assert.ok(reach.has(I(x, y)), `${name}에 들어갈 수 있다`);
   for (const r of [JUDGE_STAGE, VIEW_DECK]) for (const [x, y] of cellsOf(r)) assert.ok(reach.has(I(x, y)) || seen.has(I(x, y)), `무대·전망대 ${x},${y}`);
 }
 
@@ -158,4 +162,45 @@ const reach = walkFrom(...outside);
   Object.assign(P, { x: was.x, y: was.y, facing: was.facing, full: was.full });
   G.mins = was.mins;
 }
+// 메뉴 [지도]의 성 안 보기: 문이 있는 건물마다 이름표가 하나씩 있고, 빈집은 사람이 들면 이름이 바뀐다
+{
+  const now: TownNow = { myHome: '주인공 집', parentsHome: '부모님 집', residents: () => [], forSale: () => true, barns: [false, false], villageBarn: true, wagon: false };
+  const texts = (more: Partial<TownNow> = {}) => townLabels({ ...now, ...more }).map((l) => l.text);
+  const doors = [...PLAN_HOUSES.map((h) => h.name), ...OTHER_DOORS.map(([n]) => n)];
+  const base = texts();
+  const renamed: Record<string, string> = { '기둥의 집': '현자의 집', '수레 공방': '상인의 집', '주인공 집': '우리 집' };
+  for (const h of PLAN_HOUSES) if (h.art.startsWith('ruin')) renamed[h.name] = '빈집';
+  for (const name of doors) assert.ok(base.includes(renamed[name] ?? name), `${name} 이름표`);
+  assert.equal(base.filter((t) => t === '빈집').length, 4);
+  assert.ok(!base.some((t) => t.includes('기둥')), '화면에는 현자로 적는다');
+  const moved = texts({ residents: (h) => (h === '재봉사 집' ? [{ job: '농부' }] : []), forSale: (h) => h !== '재봉사 집' });
+  assert.equal(moved.filter((t) => t === '빈집').length, 3);
+  assert.ok(moved.includes('농부의 집'), '이주민이 든 집');
+  assert.ok(!base.includes('다른 주 상인') && texts({ wagon: true }).includes('다른 주 상인'), '상인은 온 날에만');
+  assert.ok(!base.includes('우리 축사 1') && texts({ barns: [true, false] }).includes('우리 축사 1'), '축사는 지은 뒤에만');
+  for (const l of townLabels({ ...now, wagon: true })) assert.ok(l.at[0] > 69 && l.at[0] < 207 && l.at[1] > 46 && l.at[1] < 190, `${l.text} 자리`);
+}
+// 회관 앞뜰은 보통 돌길이고, 분수 물줄기는 못 그림보다 앞에 선다
+{
+  const [x0, y0, w, h] = HALL_COURT;
+  for (let x = x0; x < x0 + w; x++) assert.equal(tile[I(x, y0 + h - 1)], ROAD, `앞뜰 ${x}`);
+  assert.ok(!LOGGING_TREES.some((t) => t.x >= x0 && t.x < x0 + w && t.y >= y0 && t.y < y0 + h), '앞뜰에 나무가 없다');
+  for (let x = 134; x < 141; x++) for (let y = GATE_YARD[1]; y < GATE_YARD[1] + GATE_YARD[3]; y++) assert.equal(tile[I(x, y)], ROAD, `남문 안뜰 ${x},${y}`);
+  // 여관 지붕 꼭대기 뒤의 언덕길을 지나갈 수 있다
+  for (const x of [104, 105, 106, 107, 108]) assert.ok([91, 92, 93].every((y) => pass(x, y)), `여관 뒤 길 ${x}`);
+  const pool = BIGS.find((b) => b.name === 'basin')!;
+  assert.equal(FOUNTAIN.base, pool.at[0][1] + pool.h - 1, '못의 맨 아랫줄');
+}
+// 호수에 떠다니는 것들: 두 호수에 모두 있고, 언제 보아도 물 위에 있으며, 물가에 앉은 것은 물을 막지 않는 풀밭에 있다
+{
+  const { swimmers, sitters } = lakeResidents();
+  for (const town of [true, false]) {
+    const here = swimmers.filter((s) => moatCells.has(I(Math.floor(s.cx), Math.floor(s.cy))) === town);
+    assert.ok(here.some((s) => s.kind.startsWith('fish')) && here.some((s) => s.kind === 'mallard'), `${town ? '성 안' : '성 밖'} 호수에 물고기와 오리가 있다`);
+  }
+  for (const s of swimmers) for (let t = 0; t < 60; t++) { const { x, y } = swimAt(s, t * 1000); assert.equal(tile[I(Math.floor(x), Math.floor(y))], LAKE, `${s.kind}는 물에만 있다: ${x},${y}`); }
+  assert.ok(sitters.length >= 6 && sitters.every((s) => tile[I(s.x, s.y)] !== LAKE), '개구리와 거북은 물가 뭍에 앉는다');
+  console.log('호수', swimmers.length, '마리, 물가', sitters.length, '마리');
+}
+
 console.log('새 마을 배치 테스트 통과');

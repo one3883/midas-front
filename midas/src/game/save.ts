@@ -33,7 +33,7 @@ import { log } from './ui/log';
 import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
-import { spawnLakeLife } from './units/lakeLife';
+import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
 import { addFisherFamily, addProstheticMaker, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -186,6 +186,7 @@ function unstick(u: { x: number; y: number }) {
 function giveStartTools() {
   const home = P.home;
   const boxes = [home?.chest, home?.hidden, ...G.placedChests];
+  for (const b of boxes) if (b?.items.krakenInk) { b.items.sharkTooth = b.items.krakenInk; delete b.items.krakenInk; } // 여름 약 재료가 바뀌었다 (2026-12-27)
   for (const id of ['axe', 'pickaxe']) {
     if (countItem(P.inv, id) > 0 || P.toolUpgrade?.tool === id || boxes.some((b) => (b?.items[id] ?? 0) > 0)) continue;
     const hole = P.inv.findIndex((s, i) => i < HOTBAR_SLOTS && slotEmpty(s));
@@ -505,6 +506,7 @@ export function loadGame() {
   if (!G.foes.some((f) => ['bear', 'snake', 'moose', 'fox', 'badger', 'squirrel'].includes(f.kind))) {
     spawnWildlife(true);
   }
+  clearOldLakeLife(); // 큰문어·돌고래 등은 뺐다 (2026-12-27)
   if (!G.foes.some((f) => f.aquatic)) spawnLakeLife(true); // 호수 생물이 생기기 전에 저장한 판
   G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
   G.crematorUntil ??= -1;
@@ -536,6 +538,7 @@ export function loadGame() {
   P.canWater = pd.canWater ?? 0;
   P.inv = pd.inv ?? startingInventory();
   for (const it of P.inv) if (it.id === 'log') it.id = 'logOak'; // 나무 종류가 나뉘기 전의 통나무
+  for (const it of P.inv) if (it.id === 'krakenInk') it.id = 'sharkTooth'; // 여름 약 재료가 큰문어 먹물주머니이던 판 (2026-12-27)
   if (P.notes) P.notes = P.notes.map(renameOldNote); // 용어를 바꾸기 전 수첩 줄
   const OLD_HOTBAR = 4; // 아이템 줄이 8칸이 되기 전의 도구 칸 수
   // 아이템 줄이 8칸이 되기 전 판(도구 4칸 + 가방, 유물 칸은 P.bar 4칸): 가방 앞에 빈 칸 6개를 끼워 넣고,

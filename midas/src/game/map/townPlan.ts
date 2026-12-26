@@ -68,21 +68,28 @@ export const PLAN_ROADS: readonly PlanRoad[] = [
   // 남문 밖: 상단이 다니는 남서 길과 새터 쪽 길
   { w: 3, dirt: true, at: [[95, 194.5], [104, 192.4], [114, 190.8], [126, 190.2], [138, 190.4], [148, 187.4]] },
 ];
+/** 회관 앞뜰 */
+export const HALL_COURT: Rect = [125, 67, 25, 11];
+/** 남문 안뜰 */
+export const GATE_YARD: Rect = [128, 173, 19, 8];
 /** 광장, 회관 앞 돌길 */
 export const PLAN_PLAZA: Rect = [118, 112, 40, 21];
 /** 광장 안의 잔디: 서쪽(여관 말 우리가 걸친다)과 동쪽 */
 export const PLAN_LAWNS: readonly Rect[] = [[118, 114, 5, 15], [154, 114, 4, 10]];
-export const PLAN_PAVED: readonly Rect[] = [PLAN_PLAZA, [135, 77, 5, 35]];
+export const PLAN_PAVED: readonly Rect[] = [PLAN_PLAZA, [135, 77, 5, 35], HALL_COURT, GATE_YARD];
 /** 마을 밭 둘과 우리 밭 */
 export const PLAN_FIELDS: readonly Rect[] = [[87, 154, 11, 11], [90, 170, 24, 7], [154, 170, 20, 7]];
 /** 언덕 끝: 네 줄 높이로 선 절벽 [왼칸, 오른칸(빼고), 윗줄]. 빈 사이가 돌계단이다 */
-export const PLAN_CLIFFS: readonly (readonly [x0: number, x1: number, y: number])[] = [[72, 79, 100], [82, 96, 100], [96, 134, 94], [140, 165, 94], [169, 172, 94]];
+export const PLAN_CLIFFS: readonly (readonly [x0: number, x1: number, y: number])[] = [[72, 79, 100], [82, 96, 100], [96, 134, 94], [140, 165, 94], [170, 172, 94]];
 export const CLIFF_H = 4;
 /** 높이가 다른 두 절벽을 잇는 옆면 (x, 윗줄, 줄 수) */
 export const CLIFF_SIDE = [95, 94, 6] as const;
 export const PLAN_STEPS: readonly Rect[] = [[79, 100, 3, 4], [134, 94, 6, 4]];
-/** 개울이 언덕에서 떨어지는 폭포 (왼칸, 윗줄) */
+/** 개울이 언덕에서 떨어지는 폭포 (왼칸, 윗줄)와 너비 */
 export const WATERFALL: Spot = [165, 94];
+export const FALL_W = 5;
+/** 언덕 위 개울과 폭포 밑 웅덩이: 폭포와 같은 너비로 곧게 흘러, 떨어지는 물이 양옆에서 끊기지 않는다 */
+const UPPER_BROOK: Rect = [WATERFALL[0], 76, FALL_W, 26];
 
 const BROOK: readonly Spot[] = [[167, 75], [166.8, 90], [168.2, 100], [168.7, 107.9], [174.4, 114], [175.2, 121], [174.8, 133], [174.8, 143], [181, 149]];
 const OUTLET: readonly Spot[] = [[194.6, 156.4], [200.4, 156.2], [202.6, 159], [202.6, 179]];
@@ -103,7 +110,7 @@ export const STONE_BRIDGE: Rect = [171, 125, 8, 3];
 export const PIER: Rect = [182, 143, 2, 6];
 /** 성 안 물: 개울, 호수, 나가는 물 */
 export const planWater = (x: number, y: number) => y >= 76 && y <= 176 && x >= 72 && x <= 203 && !within(STONE_BRIDGE, x, y) && !within(PIER, x, y)
-  && (lakeAt(x + 0.5, y + 0.5) || gap(BROOK, x + 0.5, y + 0.5) < 2 || gap(OUTLET, x + 0.5, y + 0.5) < 1.4);
+  && (within(UPPER_BROOK, x, y) || lakeAt(x + 0.5, y + 0.5) || gap(BROOK, x + 0.5, y + 0.5) < 2 || gap(OUTLET, x + 0.5, y + 0.5) < 1.4);
 /** 돌다리·부두 밑으로 이어지는 물 (그림만. 걷는 칸이다) */
 export const waterUnder = (x: number, y: number) => (within(STONE_BRIDGE, x, y) || within(PIER, x, y)) && (lakeAt(x + 0.5, y + 0.5) || gap(BROOK, x + 0.5, y + 0.5) < 2);
 /** 칸 (x, y)에 깔리는 길. 돌길이 흙길보다 먼저다 */
@@ -117,8 +124,8 @@ export const planRoad = (x: number, y: number): 'stone' | 'dirt' | null => {
 /** 두꺼운 성벽이 막는 네모 (map.ts THICK_WALLS): 북쪽 둘, 남쪽 둘, 모서리 탑까지 이은 서쪽·동쪽, 앞으로 나온 남쪽 탑 */
 export const PLAN_WALLS: readonly Rect[] = [
   [72, 67, 41, 9], [163, 67, 41, 9], [72, 177, 56, 7], [147, 177, 57, 7], [69, 67, 3, 118], [204, 67, 3, 118], [100, 175, 3, 11], [176, 175, 3, 11],
-  // 남문: 안뜰 뒷담과 탑, 양옆 성가퀴, 그리고 문루 (가운데 세 칸이 문길이다)
-  [128, 173, 7, 1], [140, 173, 7, 1], [128, 174, 6, 7], [141, 174, 6, 7], [128, 181, 8, 7], [139, 181, 8, 7],
+  // 남문: 안뜰 양옆 탑과 문루 (가운데 세 칸이 문길이다)
+  [128, 174, 6, 7], [141, 174, 6, 7], [128, 181, 8, 7], [139, 181, 8, 7],
 ];
 /** 남문 문루 아래 길 */
 export const PLAN_GATEWAY: Rect = [136, 181, 3, 7];
@@ -132,7 +139,7 @@ export const PLAN_AREA: readonly Rect[] = [[68, 67, 140, 117], [120, 46, 52, 21]
 export const PLAN_MARKS: readonly (readonly [name: string, type: string, at: Spot])[] = [
   ['심판과 축제 광장', 'square', [138, 127]], ['장터', 'market', [147, 121]], ['광장 안내판', 'board', [137, 131]],
   ['마을 우물', 'well', [86, 173]], ['집 앞 우물', 'well', [152, 166]],
-  ['해자', 'lake', [166, 84]], ['해자', 'lake', [175, 135]], // 새 호수와 개울이 옛 해자의 낚시·헤엄을 이어받는다 (map.ts moatCells)
+  ['해자', 'lake', [166, 84]], ['해자', 'lake', [175, 135]], // 새 호수와 개울이 옛 해자의 낚시를 이어받는다. 헤엄은 못 친다 (map.ts moatCells)
   ['갈림길 팻말 1', 'sign', [142, 192]],
 ];
 /** 네모 표식: 우리 축사 터 둘 ([0] = 왼쪽)과 마을 축사 자리 */
@@ -145,7 +152,7 @@ export const PLAN_HOURS: readonly (readonly [shop: string, at: Spot])[] = [
 ];
 /** 성 안에서 줍고 베는 것 (초안 22). 산딸기는 성 안에만 있다 [type, 이름, 칸들] */
 export const PLAN_NODES: readonly (readonly [type: string, name: string, at: readonly Spot[]])[] = [
-  ['loggingTree', 'oak', [[76, 116], [199, 152], [129, 76], [73, 104], [73, 134], [85, 137], [132, 164], [93, 82], [76, 176]]],
+  ['loggingTree', 'oak', [[76, 116], [199, 152], [73, 104], [73, 134], [85, 137], [132, 164], [93, 82], [76, 176]]],
   ['loggingTree', 'birch', [[93, 78], [129, 139], [112, 146], [77, 104], [87, 135], [74, 173], [131, 152], [142, 137], [139, 138], [201, 152]]],
   ['loggingTree', 'homeTree', [[151, 174], [175, 171], [175, 175]]],
   ['boulder', 'boulder', [[161, 161], [151, 176]]], ['grassNode', 'grass', [[161, 164], [161, 166], [152, 171], [152, 173], [174, 172], [174, 174], [175, 167]]],

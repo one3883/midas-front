@@ -3,7 +3,7 @@
 // 칸 번호 = Farmer Sprite System 시트(64점 칸, 16칸씩)의 줄 × 16 + 열. 동작 안내 그림(farmer base animation guide)의 번호 그대로다.
 
 /** 도구·효과 그림 한 장: 어느 시트의 어디를 (뒤집고 돌려) 몸 칸의 어디에 놓는가. rot = 시계 방향 90도 몇 번 */
-export interface FxPiece { sheet: string; at: readonly [x: number, y: number, w: number, h: number]; x: number; y: number; flip?: boolean; rot?: number }
+export interface FxPiece { sheet: string; at: readonly [x: number, y: number, w: number, h: number]; x: number; y: number; flip?: boolean; rot?: number; /** 낚싯대만 있는 판이 시트에서 이만큼 떨어져 있고, 줄은 찌가 뜨는 float까지 새로 긋는다 (몸 칸 좌표). 원본 줄은 네 칸 넘게 나가 개울 건너편 기슭에서 끊긴다 */ line?: { bare: readonly [number, number]; float: readonly [number, number]; sag: number } }
 /** 묶은 효과 시트의 한 칸. 몸 칸(64)보다 넓고, 몸 칸의 왼쪽 위가 (ox, oy)에 온다 */
 export const FX_CELL = { w: 144, h: 128, ox: 24, oy: 32, cols: 8 } as const;
 export const FX: FxPiece[] = [];
@@ -13,9 +13,11 @@ const small = (row: number, frame: number, x: number, y: number) => fx({ sheet: 
 const big = (row: number, frame: number) => fx({ sheet: 'farmer animations 64x64 v00', at: [frame * 64, row * 64, 64, 64], x: 0, y: 0 });
 const prop = (row: number, col: number) => fx({ sheet: 'farmer props 32x32 v00', at: [col * 32, row * 32, 32, 32], x: 16, y: 16 });
 const notes = (frame: number) => small(10, frame, 16, 6);
-const lineSide = (k: number) => fx({ sheet: 'fishing effects (right, left) 112x64 v00', at: [0, k * 64, 112, 64], x: k === 5 ? 4 : 0, y: 0 });
-const lineDown = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 96, 64, 96], x: 0, y: 0 });
-const lineUp = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 0, 64, 96], x: 0, y: -32 });
+/** 줄이 물에 든 장면(3 기다림, 4·5 입질)에만 찌를 띄운다. 기다릴 때는 줄이 처진다. 몸이 선 칸은 (24~40, 30~46)이라 찌는 물 쪽으로 한 칸 반쯤 앞이다 */
+const afloat = (k: number, bare: readonly [number, number], float: readonly [number, number]) => (k >= 3 && k <= 5 ? { bare, float, sag: k === 3 ? 6 : 0 } : undefined);
+const lineSide = (k: number) => fx({ sheet: 'fishing effects (right, left) 112x64 v00', at: [0, k * 64, 112, 64], x: k === 5 ? 4 : 0, y: 0, line: afloat(k, [112, 0], [66, 42]) });
+const lineDown = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 96, 64, 96], x: 0, y: 0, line: afloat(k, [0, 192], [34, 58]) });
+const lineUp = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 0, 64, 96], x: 0, y: -32, line: afloat(k, [0, 192], [22, -3]) });
 
 /** 한 장면: 몸 칸, 보이는 시간(ms), 효과 그림, 효과가 몸 뒤에 가는가, 좌우로 뒤집나 */
 export interface Shot { cell: number; ms: number; fx?: number; back?: boolean; flip?: boolean }

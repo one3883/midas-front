@@ -37,7 +37,7 @@ const SPRITE_OF: Record<string, SpriteName> = {
   moatFish: 'itemMeat',
   mooseAntler: 'itemKnot',
   potionBowl: 'itemDew',
-  krakenInk: 'itemDew',
+  sharkTooth: 'itemKnot',
   bakedCookie: 'itemBread',
   dagger: 'itemDagger',
   bow: 'itemBow',

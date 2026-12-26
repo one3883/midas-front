@@ -95,7 +95,7 @@ import { place, places } from '../src/game/map/town';
 import { MINE, inMine } from '../src/game/map/map';
 import { newlyMined, regrowDaysOf } from '../src/game/rules/gathering';
 import { LEGEND_ROWS, clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
-import { makeWaterTwisted, spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
+import { clearOldLakeLife, makeDolphin, makeFrogfolk, makeOtter, makeShark, makeWaterTwisted, spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
 import { playerSelfActions } from '../src/game/combat/attacks';
 import { LIMBS, LIMB_MAX_DUR, breakLimbAt, gainLimb, holdingIronLeg, limbTargets, migrateLimbs, oilLimb, springCombatStep, springMoveBonus, takeOffLimb, wearDown, wearLimb, working, wornOn } from '../src/game/player/limbs';
 import { RESCUE_LEG_LIMB, RESCUE_LEG_PRICE, debtOptions, payDebt, prostheticMaker, wakeInClinic, type WakeResult } from '../src/game/player/debt';
@@ -175,7 +175,7 @@ import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } 
 import { PERSON_BOND, RESTORE_ORDERS, filledSlots as restoreFilled, restorePersonOptions, restoreTurn } from '../src/game/prologue/restore';
 import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
-import { H as MAP_H, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
+import { H as MAP_H, W as MAP_W, moatCells as townWater, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
 import { nearestWell } from '../src/game/village/farmEconomy';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { CROP_GOAL, CROP_GOAL_REWARD, noteHarvest } from '../src/game/prologue/cropGoal';
@@ -3170,10 +3170,16 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
     for (let i = 0; i < 5; i++) spawnLakeLife(false);
     assert.equal(G.foes.filter((f) => f.aquatic).length, 0, '하루 중에도 호수 생물이 생기지 않아야 함');
   } else {
-  for (const k of ['shark', 'kraken', 'tentacle', 'frogfolk', 'dolphin', 'otter'] as const) {
-    assert.ok(lake.some((f) => f.kind === k), `호수에 ${k}가 있어야 함`);
-  }
-  assert.ok(lake.some((f) => f.kind === 'tw' && f.mat === '물'), '호수에 물 재질 뒤틀린 자가 있어야 함');
+  assert.deepEqual(lake.map((f) => f.kind).sort(), ['shark'], '성 밖 호수에는 상어 한 마리만 산다');
+  assert.ok(lake.every((f) => !townWater.has(I(f.x, f.y))), '성 안 물에는 아무것도 살지 않는다');
+  // 옛 저장의 물속 생물은 불러올 때 걷어낸다
+  const [tx, ty] = [...townWater].map((i) => [i % MAP_W, Math.floor(i / MAP_W)])[0];
+  G.foes.push(makeShark(tx, ty), makeWaterTwisted(tx, ty), { ...lake[0], kind: 'kraken' }, { ...lake[0], kind: 'tentacle' });
+  clearOldLakeLife();
+  assert.deepEqual(G.foes.filter((f) => f.aquatic), lake, '성 밖 상어만 남는다');
+  // 아래는 남겨 둔 움직임·싸움 규칙 확인이라 손으로 세운다
+  const wet = Array.from({ length: MAP_W * MAP_H }, (_, i) => i).filter((i) => tile[i] === LAKE && !townWater.has(i) && !lake.some((f) => I(f.x, f.y) === i));
+  [makeFrogfolk, makeDolphin, makeOtter, makeWaterTwisted].forEach((make, k) => { const i = wet[Math.floor((wet.length * (k + 1)) / 7)], f = make(i % MAP_W, Math.floor(i / MAP_W)); G.foes.push(f); lake.push(f); });
   assert.ok(lake.every((f) => tile[I(f.x, f.y)] === LAKE), '호수 생물은 모두 호수 칸에 있어야 함');
 
   // 주인공이 물가에 서 있으면: 사나운 것도 덤비지 않고, 아무리 돌아도 호수를 벗어나지 않는다
@@ -5919,6 +5925,7 @@ function awaitWaitForMoveReset() {
   const heardBy = [...distorted.heardBy];
   assert.equal(rumorForNpc(speaker)?.feed, distorted);
   assert.equal(distorted.playerHeard, undefined, '대사 후보를 고르는 일만으로는 들은 표시가 생기지 않는다');
+  logLines.splice(0, 50); // 기록은 300줄까지라, 세는 동안 옛 소문 줄이 밀려나지 않게 자리를 비운다
   const countRumors = () => logLines.filter((l) => l.kind === 'rumor').length;
   const before = countRumors();
   seedEvents(1); // 마을 일(0.35)은 건너뛰고 소문(0.45)은 고른다.
@@ -7743,16 +7750,16 @@ function holdTool(id: string) {
   assert.ok(!claimKills([mooseAt]).join().includes(ITEM_NAMES.mooseAntler), '뿔은 하나면 된다');
   hunter.bond = hunterBond;
   removeItem(P.inv, 'mooseAntler', 1);
-  // ── 4단계: 여름 위험 칸. 큰문어를 쓰러뜨리면 미리 들을 것 없이 먹물주머니가 나온다 (호수·해자 어느 쪽이든)
+  // ── 4단계: 여름 위험 칸. 호수의 상어를 쓰러뜨리면 미리 들을 것 없이 이빨이 나온다
   const foesKeep4 = G.foes.slice();
-  const krakenAt = { kind: 'kraken', name: '큰문어', x: P.x, y: P.y, hp: 0, max: 30, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 6, facing: [0, 1], desc: '' } as Foe;
-  assert.ok(!claimKills([krakenAt]).join().includes(ITEM_NAMES.krakenInk), '가을 주문에는 큰문어 칸이 없다');
+  const sharkAt = { kind: 'shark', name: '상어', x: P.x, y: P.y, hp: 0, max: 30, armor: 0, dmg: 3, hit: 0.5, sleep: 0, aggr: true, sight: 6, facing: [0, 1], desc: '' } as Foe;
+  assert.ok(!claimKills([sharkAt]).join().includes(ITEM_NAMES.sharkTooth), '가을 주문에는 상어 칸이 없다');
   G.restore = { order: 1, given: [0, 0, 0, 0], since: s0 };
-  assert.ok(claimKills([krakenAt]).join().includes(ITEM_NAMES.krakenInk), '여름 주문이면 큰문어에게서 먹물주머니');
-  assert.ok(!claimKills([krakenAt]).join().includes(ITEM_NAMES.krakenInk), '먹물주머니는 하나면 된다');
+  assert.ok(claimKills([sharkAt]).join().includes(ITEM_NAMES.sharkTooth), '여름 주문이면 상어에게서 이빨');
+  assert.ok(!claimKills([sharkAt]).join().includes(ITEM_NAMES.sharkTooth), '이빨은 하나면 된다');
   assert.ok(scholarTalk());
   for (let k = 0; k < 20 && dialogOpen(); k++) dialogKey('Enter');
-  assert.equal(G.restore.given[3], 1, '먹물주머니를 바쳐 여름 위험 칸을 채운다');
+  assert.equal(G.restore.given[3], 1, '이빨을 바쳐 여름 위험 칸을 채운다');
   assert.ok((objectiveJournal().main.lines ?? [])[3].includes('1/1'), '[목표]에 위험 칸이 찼다');
   G.foes = foesKeep4;
   removeItem(P.inv, 'meat', countItem(P.inv, 'meat') - meatKeep);
@@ -16552,9 +16559,11 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(horseLabel(), '내리기');
   assert.ok(RIDE_STEP < 1);
 
-  // 물가: 말은 물에 들어가지 않는다
-  let shore: [number, number] | undefined;
-  for (let y = 66; y < 184 && !shore; y++) for (let x = 69; x < 206; x++) if (inLake(x + 1, y) && !inLake(x, y) && pass(x, y) && pass(x - 1, y) && !indoor(x - 1, y) && !indoor(x, y)) { shore = [x, y]; break; }
+  // 물가: 말은 물에 들어가지 않는다. 주인공은 성 밖 호수에는 들어가지만 성 안 개울과 호수에는 들어가지 못한다
+  const eastShore = (town: boolean): [number, number] | undefined => {
+    for (let y = 2; y < 238; y++) for (let x = 2; x < W - 2; x++) if (inLake(x + 1, y) && townWater.has(I(x + 1, y)) === town && !inLake(x, y) && pass(x, y) && pass(x - 1, y) && !indoor(x - 1, y) && !indoor(x, y)) return [x, y];
+  };
+  const shore = eastShore(false), townShore = eastShore(true)!;
   const [sx, sy] = shore!;
   G.npcs = G.npcs.filter((n) => Math.abs(n.x - sx) + Math.abs(n.y - sy) > 4);
   const realNow = performance.now.bind(performance);
@@ -16566,6 +16575,14 @@ console.log('TEST SUITE PASSED:', {
   clock += 1e4;
   move(1, 0);
   assert.deepEqual([P.x, h.x, riding()], [sx + 1, sx, false], '물에 들면 말은 물가에 남는다');
+  clock += 1e4;
+  G.npcs = G.npcs.filter((n) => Math.abs(n.x - townShore[0]) + Math.abs(n.y - townShore[1]) > 4);
+  [P.x, P.y] = [townShore[0] - 1, townShore[1]];
+  move(1, 0);
+  clock += 1e4;
+  move(1, 0);
+  assert.deepEqual([P.x, P.y], townShore, '성 안 물에는 들어가지 못한다');
+  assert.ok(!walkable(P, townShore[0] + 1, townShore[1]), '싸움 중에도 성 안 물은 막힌다');
   performance.now = realNow;
 
   [P.x, P.y] = [h.x, h.y];

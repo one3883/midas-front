@@ -70,8 +70,10 @@ function ruin(house, sheets) {
   return out;
 }
 
-/** 성채 견본 지도(tmx)를 한 장으로 그린다. 마을 회관과 남문이 여기서 조각을 오려 쓴다 */
-function keepSample(dir) {
+/** 성채 뜰의 돌바닥과 돌판 타일 (exterior v01 시트의 번호) */
+const COURT_FLOOR = new Set([38, 39, 40, 54, 55, 56, 160, 161, 162, 176, 177, 178]);
+/** 성채 견본 지도(tmx)를 한 장으로 그린다. 마을 회관과 남문이 여기서 조각을 오려 쓴다. bare = 성문 앞뜰 바닥을 비운다 (게임의 길이 보이게) */
+function keepSample(dir, bare = false) {
   const text = readFileSync(join(dir, 'fortified keep header map.tmx'), 'utf8');
   const at = (tag, k) => tag.match(new RegExp(` ${k}="([^"]*)"`))?.[1]?.replace('&amp;', '&');
   const map = text.match(/<map [^>]*>/)[0], W = +at(map, 'width'), H = +at(map, 'height');
@@ -92,7 +94,9 @@ function keepSample(dir) {
     }
     ids.forEach((gid, i) => {
       const id = gid & 0x0fffffff, set = id ? sets.filter((s) => s.first <= id).at(-1) : null;
-      if (!set || /collision/.test(set.name)) return;
+      if (!set || /collision|grass/.test(set.name)) return; // 견본의 여름 풀밭은 빼서 계절마다 제 땅이 보인다
+      const cx = i % W, cy = Math.floor(i / W);
+      if (bare && /exterior/.test(set.name) && COURT_FLOOR.has(id - set.first) && ((cx >= 12 && cx < 37 && cy >= 5) || cy >= 14)) return;
       set.png ??= PNG.sync.read(readFileSync(set.file));
       const k = id - set.first, sx = (k % set.cols) * set.tw, sy = Math.floor(k / set.cols) * set.th, dx = (i % W) * 16, dy = Math.floor(i / W) * 16 + 16 - set.th;
       for (let y = 0; y < set.th; y++) for (let x = 0; x < set.tw; x++) {
@@ -155,5 +159,6 @@ export function manaSamples(packs) {
     out.set(`@${name}`, png);
   }
   out.set('@keep', keepSample(join(packs, 'Fortified Keep 1.3', 'sample maps')));
+  out.set('@keepBare', keepSample(join(packs, 'Fortified Keep 1.3', 'sample maps'), true));
   return out;
 }

@@ -8,7 +8,7 @@ import { ROOM_CUTS } from './manaRooms.ts';
 export type Season4 = '봄' | '여름' | '가을' | '겨울';
 export const SEASONS4: readonly Season4[] = ['봄', '여름', '가을', '겨울'];
 /** 원본 시트(packs/ 아래, .png 뺀 이름)에서 오려 낼 자리. dye = 꽃잎 색 바꾸기 */
-export interface Cut { file: string; at: readonly [x: number, y: number, w: number, h: number]; dye?: 'gold' | 'pale' | 'midas' | 'pine' | 'willow' }
+export interface Cut { file: string; at: readonly [x: number, y: number, w: number, h: number]; dye?: 'gold' | 'pale' | 'midas' | 'pine' | 'willow'; /** 물빛만 이 시트의 같은 자리에서 가져온다 */ blue?: string }
 
 // ───────── 소품 ─────────
 const FOREST: Record<Season4, string> = {
@@ -43,7 +43,8 @@ const cuts: Record<string, Cut> = {
 for (const s of SEASONS4) {
   const f = FOREST[s];
   Object.assign(cuts, {
-    [`ground|${s}`]: { file: WANG[s], at: [0, 0, 18, 7] }, [`water|${s}`]: { file: WANG[s], at: [6, 7, 3, 5] },
+    [`ground|${s}`]: { file: WANG[s], at: [0, 0, 18, 7] }, /* 가을 팩의 물은 흙탕물 색이라 여름의 파란 물을 쓴다 */ [`water|${s}`]: { file: WANG[s], at: [6, 7, 3, 5], ...(s === '가을' ? { blue: WANG.여름 } : {}) },
+    /* 철마다 다른 버섯 다섯과, 버섯 둘레에 떨어진 나뭇가지 둘 */ [`shrooms|${s}`]: { file: `${f} 16x16`, at: [0, 0, 5, 1] }, [`twigs|${s}`]: { file: `${f} 16x16`, at: [3, 1, 2, 1] },
     [`mushroom|${s}`]: { file: `${f} 16x16`, at: [3, 0, 1, 1] }, [`herb|${s}`]: { file: `${f} 16x16`, at: [0, 4, 1, 1] },
     [`rock|${s}`]: { file: `${f} 32x32`, at: [4, 0, 2, 2] }, [`rubble|${s}`]: { file: `${f} 16x16`, at: [0, 3, 1, 1] },
     [`stone0|${s}`]: { file: `${f} 16x16`, at: [2, 3, 1, 1] }, [`stone1|${s}`]: { file: `${f} 16x16`, at: [3, 3, 1, 1] }, [`stone2|${s}`]: { file: `${f} 16x16`, at: [5, 3, 1, 1] },
@@ -65,9 +66,12 @@ Object.assign(cuts, {
 // ───────── 성 밖 ─────────
 const TALL: Record<Season4, string> = { 봄: `${FOREST.봄} trees`, 여름: `${FOREST.여름} trees`, 가을: `${FOREST.가을} trees (leaves)`, 겨울: 'Winter Forest 4.3a/winter sheets/winter trees (snowy)' };
 const WHOLE: Record<Season4, string> = { 봄: `${FOREST.봄} forest`, 여름: `${FOREST.여름} forest`, 가을: `${FOREST.가을} forest (clean)`, 겨울: 'Winter Forest 4.3a/winter sheets/winter forest (snowy)' };
+const BLUE = (s: Season4) => WHOLE[s === '가을' ? '여름' : s];
+const GLINT: Record<Season4, string> = { 봄: 'Spring Forest 4.3a/spring animations/spring water sparkles B 16x16', 여름: 'Summer Forest 4.3/summer animations/summer water sparkles B 16x16', 가을: 'Autumn Forest 4.3a/autumn animations/autumn water sparkles B 16x16', 겨울: 'Winter Forest 4.3a/winter animations/winter water sparkles B 16x16' };
 for (const s of SEASONS4) Object.assign(cuts, {
   [`forest0|${s}`]: { file: `${TALL[s]} 80x112`, at: [0, 0, 5, 7] }, [`forest1|${s}`]: { file: `${TALL[s]} 80x112`, at: [5, 0, 5, 7] }, [`forest2|${s}`]: { file: `${TALL[s]} 80x112`, at: [10, 0, 5, 7] },
-  [`cliff|${s}`]: { file: WHOLE[s], at: [17, 0, 6, 7] }, [`steps|${s}`]: { file: WHOLE[s], at: [14, 8, 3, 5] }, [`fall|${s}`]: { file: WHOLE[s], at: [26, 0, 6, 9] },
+  [`cliff|${s}`]: { file: WHOLE[s], at: [17, 0, 6, 7] }, [`steps|${s}`]: { file: WHOLE[s], at: [14, 8, 3, 5] }, [`fall|${s}`]: { file: BLUE(s), at: [26, 0, 6, 9] },
+  /* 물 한가운데의 깊은 곳과 물비늘 (네 장씩, 많음·적음) */ [`deep|${s}`]: { file: BLUE(s), at: [17, 16, 3, 5] }, [`glint|${s}`]: { file: GLINT[s === '가을' ? '여름' : s], at: [0, 0, 4, 2] },
   [`litter|${s}`]: { file: WHOLE[s], at: [13, 0, 3, 5] }, [`speck|${s}`]: { file: WHOLE[s], at: [5, 6, 4, 2] },
   [`bush|${s}`]: { file: `${FOREST[s]} 16x32`, at: [5, 0, 1, 2] }, /* 열매 없는 덤불과 열매 달린 덤불 */ [`roundBush|${s}`]: { file: `${FOREST[s]} 32x32`, at: [0, 0, 2, 2] }, [`berries|${s}`]: { file: `${FOREST[s]} 32x32`, at: [s === '겨울' ? 0 : 2, 0, 2, 2] },
   [`deadStump|${s}`]: { file: `${FOREST[s]} 32x32`, at: [8, 0, 2, 2] }, [`bigStump|${s}`]: { file: `${FOREST[s]} 48x32`, at: [0, 0, 3, 2] }, [`log|${s}`]: { file: `${FOREST[s]} 48x32`, at: [3, 0, 3, 2] },

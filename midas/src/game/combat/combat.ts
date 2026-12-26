@@ -1175,7 +1175,7 @@ export function claimKills(kills: readonly Foe[]): string[] {
       if (meatN) receive('meat', meatN);
       if (hideN) receive('hide', hideN);
       const got = [meatN ? `고기 ${meatN}덩이` : '', hideN ? `가죽 ${hideN}장` : ''].filter(Boolean);
-      const extra = restoreHuntKill(r.kind); // 클라라 되돌리기 위험 칸: 큰문어 (prologue/restore.ts)
+      const extra = restoreHuntKill(r.kind); // 클라라 되돌리기 위험 칸: 상어 (prologue/restore.ts)
       if (extra) got.push(extra);
       loot.push(got.length ? `${r.name}: ${got.join(', ')}` : `${r.name}: 가라앉았다`);
       if (r.kind === 'kraken') {

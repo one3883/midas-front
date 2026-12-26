@@ -116,7 +116,6 @@ export const SHOP_POSTS: readonly { shop: string; at: Spot; icon: Spot }[] = [
 /** 울타리: 네모 둘레를 두르고 gaps 칸만 비운다. */
 export interface PlanFence { kind: 'ranch' | 'picket' | 'iron'; at: Rect; gaps: readonly Rect[] }
 export const PLAN_FENCES: readonly PlanFence[] = [
-  { kind: 'ranch', at: [150, 160, 27, 18], gaps: [[150, 161, 1, 9], [150, 177, 27, 1], [176, 160, 1, 1], [176, 162, 1, 1], [176, 175, 1, 2]] }, // 우리 집 한 마당 (남쪽은 성벽)
   { kind: 'ranch', at: [115, 79, 15, 10], gaps: [[115, 88, 15, 1]] }, // 마을 축사 뜰
   { kind: 'ranch', at: [190, 160, 11, 15], gaps: [[193, 174, 4, 1]] }, // 과수원
   { kind: 'ranch', at: [86, 153, 13, 13], gaps: [[86, 165, 13, 1], [98, 158, 1, 3]] }, // 마을 밭 (서쪽)

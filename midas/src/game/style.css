@@ -50,7 +50,8 @@ canvas#screen {
 .plaza-overview span.home { color: #523e28; font-weight: 500; }
 /* 구역 이름: 건물 이름보다 작고 옅게, 바탕에 깔린 글씨처럼 */
 .plaza-overview em {
-  color: #5a4630b0; font: italic 500 clamp(7px, 0.95vw, 12px) serif; letter-spacing: 1px; text-align: center;
+  color: #4a3824; font: italic 600 clamp(7px, 0.95vw, 12px) serif; letter-spacing: 1px; text-align: center;
+  text-shadow: 0 0 2px #efe2bd, 0 0 2px #efe2bd, 0 0 3px #efe2bd;
 }
 /* 지대마다 나는 것 한 줄 */
 .plaza-overview em b { color: #3b2b1ad0; font: normal 600 clamp(6px, 0.72vw, 10px) serif; letter-spacing: 0; text-shadow: 0 0 2px #efe2bd, 0 0 2px #efe2bd; }
@@ -68,3 +69,24 @@ canvas#screen {
 .plaza-overview aside svg { width: clamp(7px, 0.85vw, 11px); height: auto; }
 .plaza-overview small { left: auto !important; right: 2%; top: 5%; transform: none; color: #3b2b1a; font: 600 clamp(9px, 1.1vw, 14px) serif; }
 .plaza-overview i { width: 9px; height: 9px; border-radius: 50%; background: #c8311f; border: 2px solid #fff4d9; box-shadow: 0 0 0 2px #3b2b1a; }
+/* 보기 고르기: 성 안 / 성 밖까지 */
+.plaza-overview nav { display: flex; gap: 4px; margin-right: auto; }
+.plaza-overview nav button[aria-pressed="true"] { color: #211e18; background: #ffdb89; }
+/* 성 안 보기: 이름이 많아 작은 화면에서는 줄이지 않고 밀어서 본다 */
+.plaza-overview .sheet { max-width: 90vw; max-height: calc(100dvh - 90px); overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+.plaza-overview .sheet > div { margin-top: 0; overflow: hidden; }
+.plaza-overview .town { width: max(820px, min(90vw, 100dvh - 90px)); aspect-ratio: 1; overflow: hidden; touch-action: pan-x pan-y; }
+.plaza-overview .town img { position: absolute; max-width: none; max-height: none; }
+.plaza-overview .tag {
+  padding: 1px 3px; border-radius: 3px; background: #2a211be0; color: #fff8e6;
+  font: 700 11px/1.15 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; text-shadow: none;
+}
+.plaza-overview .tag.big { font-size: 14px; }
+.plaza-overview .tag.small { font-size: 9.5px; font-weight: 600; }
+.plaza-overview .tag.shop { background: #1f5a3ae8; }
+.plaza-overview .tag.empty { background: #8c2f26e8; }
+.plaza-overview .tag.mine { background: #7a1d12; color: #ffdb89; text-decoration: none; }
+.plaza-overview .tag.water { background: #2f6485e0; }
+.plaza-overview .tag.spot { background: #6b4a26e0; }
+.plaza-overview .tag.gather { background: #3f6b2ae0; }
+.plaza-overview .town i { z-index: 1; width: 11px; height: 11px; }

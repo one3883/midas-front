@@ -178,25 +178,6 @@ export const pavedAt = (x: number, y: number) =>
 export const B: Building[] = [];
 export function offset([x, y]: Pos, dx: number, dy: number): Pos { return [x + dx, y + dy]; }
 
-// 호수 안쪽 물고기 서식 위치
-export const lakeFish: { x: number; y: number; kind: number }[] = [];
-{
-  const deep: Pos[] = [];
-  for (let y = 2; y < OUTDOOR_H - 2; y++) {
-    for (let x = 2; x < W - 2; x++) {
-      if (tile[I(x, y)] !== LAKE) continue;
-      if (tile[I(x - 2, y)] === LAKE && tile[I(x + 2, y)] === LAKE && tile[I(x, y - 2)] === LAKE && tile[I(x, y + 2)] === LAKE) {
-        deep.push([x, y]);
-      }
-    }
-  }
-  const stride = Math.max(1, Math.floor(deep.length / 12));
-  for (let k = 0; k < deep.length && lakeFish.length < 12; k += stride) {
-    const [x, y] = deep[k];
-    lakeFish.push({ x, y, kind: lakeFish.length % 5 });
-  }
-}
-
 // 건물과 풍차 레이어에서 건물 외형 연결 컴포넌트를 추출한다
 const structComp = new Int16Array(W * H).fill(-1);
 const structCells: Set<number>[] = [];

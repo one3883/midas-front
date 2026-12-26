@@ -22,19 +22,21 @@ export const DECO_ART: Readonly<Record<PropName, DecoArt>> = {
   firewood: [V32, [6, 6, 2, 2]], chopStump: [V32, [2, 0, 2, 2]], woodpile: [V32, [4, 0, 2, 2]], planks: ['Bridges & More 2.2/bridges & more v1', [3, 1, 2, 2]], logs: [`${SUMMER} 48x32`, [3, 0, 3, 2]], sawhorse: [`${SMITH}blacksmithing 16x32`, [4, 0, 1, 2]],
   wheel: [V32, [4, 2, 2, 2]], cart: [V80, [15, 3, 3, 2]], anvil: [`${SMITH}blacksmithing 32x16`, [0, 0, 2, 1]], coal: ['Smithing Gear 2.0/blacksmithing icons/seasonal forest compatible/mining icons (summer forest)', [1, 1, 1, 1]],
   weaponRack: [`${SMITH}blacksmithing 16x32`, [3, 0, 1, 2]], armorStand: [`${SMITH}blacksmithing 16x32`, [2, 0, 1, 2]], hay: ['Livestock Accessories/hay pile 48x48', [0, 0, 3, 3]],
-  laundry1: [`${VILLAGE} laundry, post straight 64x48`, [0, 3, 4, 3]], fishRack: [`${FISH}32x32`, [2, 4, 2, 2]], fishTrap: [`${FISH}32x32`, [0, 8, 2, 2]], stones: [`${SUMMER} forest`, [9, 7, 1, 1]], trough: [STOCK, [6, 4, 3, 2]],
-  log: [`${SUMMER} 48x32`, [6, 0, 3, 2]], stump: [`${SUMMER} 48x32`, [0, 0, 3, 2]], oldStump: [`${SUMMER} forest`, [5, 16, 1, 2]], weed: [`${SUMMER} forest`, [2, 6, 1, 1]], tuft: [`${SUMMER} forest`, [2, 7, 3, 2]], lily: [`${SUMMER} forest`, [24, 14, 2, 2]],
+  laundry1: [`${VILLAGE} laundry, post straight 64x48`, [0, 3, 4, 3]], fishRack: [`${FISH}32x32`, [2, 4, 2, 2]], fishTrap: [`${FISH}32x32`, [0, 8, 2, 2]], stones: [`${SUMMER} 16x16`, [1, 3, 1, 1]], trough: [STOCK, [6, 4, 3, 2]],
+  log: [`${SUMMER} 48x32`, [6, 0, 3, 2]], stump: [`${SUMMER} 48x32`, [0, 0, 3, 2]], oldStump: [`${SUMMER} forest`, [5, 16, 1, 2]], weed: [`${SUMMER} 16x32`, [0, 1, 1, 1]], tuft: [`${SUMMER} forest`, [2, 7, 3, 2]], lily: [`${SUMMER} forest`, [24, 14, 2, 2]],
   swing: ['@swing', [0, 0, 5, 4], 0.3], slide: ['@slide', [0, 0, 4, 4], 0.3], seesaw: ['@seesaw', [0, 0, 5, 3]], sandbox: ['@sandbox', [0, 0, 4, 3], 0.3], hop: [V32, [0, 0, 2, 2]],
   memorial: [`${ROYAL} big pot 32x64 v01`, [0, 0, 2, 4]], candle: ['Animated Candles 4.1/animated candles anim 16x32 v01', [2, 2, 1, 2]], deadTree: [`${BARE} trees (bare) 80x112`, [0, 0, 5, 7], 2], dryGrass: [`${BARE} 16x32`, [2, 0, 1, 2]],
   apple: [FRUIT('apple, red'), [12, 4, 3, 4], 1], apricot: [FRUIT('apricot'), [12, 4, 3, 4], 1], plum: [FRUIT('plum'), [12, 4, 3, 4], 1], peach: [FRUIT('peach'), [12, 4, 3, 4], 1], ladder: [V48, [1, 0, 1, 3]],
 };
+const FALL = 'Autumn Forest 4.3a/autumn sheets/autumn';
 const SNOW = 'Winter Forest 4.3a/winter sheets/winter (snowy)';
 const fruitTrees = (name: string) => ({ 봄: [FRUIT(name), [9, 0, 3, 4], 1], 가을: [FRUIT(name), [12, 8, 3, 4], 1], 겨울: [FRUIT(name), [9, 20, 3, 4], 1] }) as const;
 const winter = (file: string, at: At): Partial<Record<Season4, DecoArt>> => ({ 겨울: [file, at] });
 /** 철이나 밤에 그림이 달라지는 것. 막는 자리와 dx·dy는 DECO_ART를 따른다 */
 export const DECO_TURN: Partial<Record<PropName, Partial<Record<Season4 | '밤', DecoArt>>>> = {
   apple: fruitTrees('apple, red'), apricot: fruitTrees('apricot'), plum: fruitTrees('plum'), peach: fruitTrees('peach'), lamp: { 밤: [V80, [15, 5, 3, 5]] }, lampRing: { 밤: [V80, [3, 10, 3, 5]] },
-  stones: winter(`${SNOW} 16x16`, [0, 3, 1, 1]), log: winter(`${SNOW} 48x32`, [6, 0, 3, 2]), stump: winter(`${SNOW} 48x32`, [0, 0, 3, 2]), logs: winter(`${SNOW} 48x32`, [3, 0, 3, 2]), weed: winter(`${SNOW} 16x32`, [0, 1, 1, 1]),
+  // forest 시트의 돌에는 여름 풀 바탕이 붙어 있다. 바탕 없는 16x16 시트를 쓴다
+  stones: { 가을: [`${FALL} 16x16`, [1, 3, 1, 1]], ...winter(`${SNOW} 16x16`, [0, 3, 1, 1]) }, log: winter(`${SNOW} 48x32`, [6, 0, 3, 2]), stump: winter(`${SNOW} 48x32`, [0, 0, 3, 2]), logs: winter(`${SNOW} 48x32`, [3, 0, 3, 2]), weed: { 가을: [`${FALL} 16x32`, [0, 1, 1, 1]], ...winter(`${SNOW} 16x32`, [0, 1, 1, 1]) },
 };
 /** 밤에 불이 켜지는 소품과 불빛 자리 (그림 왼쪽 아래에서 센 칸) */
 export const DECO_LIGHT: Partial<Record<PropName, readonly (readonly [x: number, y: number, size: number])[]>> = { lamp: [[1, 3.4, 4]], lampRing: [[0.5, 3.4, 4], [2.5, 3.4, 4]], candle: [[0.5, 1.4, 2.4]] };

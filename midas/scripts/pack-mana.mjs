@@ -8,6 +8,7 @@ import pngjs from 'pngjs';
 import { ATLAS, ATLAS_H, ATLAS_W, CUTS, WEATHER_ART, WEATHER_SIZE } from '../src/game/render/manaPlace.ts';
 import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAMPLES, WHEEL, WILD_HOUSES } from '../src/game/render/manaTown.ts';
 import { FOAL_CELLS, FOAL_COL, HORSE_CELL, HORSE_COATS, HORSE_ROWS, HORSE_SHEET, SHADE_COL } from '../src/game/render/manaHorse.ts';
+import { LAKE_CUTS, LAKE_SHEET } from '../src/game/render/manaLake.ts';
 import { manaSamples } from './mana-samples.mjs';
 import { townArt } from './town-props-art.mjs';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
@@ -45,8 +46,28 @@ for (const [name, file] of Object.entries(RAMPS)) writeFileSync(join(OUT, `ramp-
 
 const tools = new Map();
 const fxOut = blank(FX_CELL.cols * FX_CELL.w, Math.ceil(FX.length / FX_CELL.cols) * FX_CELL.h);
-FX.forEach(({ sheet, at: [sx, sy, w, h], x, y, flip, rot = 0 }, k) => {
+/** 낚싯대만 옮기고, 대 끝에서 찌까지 줄을 긋는다. 줄 색과 찌는 같은 시트의 것 */
+const castLine = (src, [sx, sy, w, h], x, y, { bare, float: [fx, fy], sag }, ox, oy) => {
+  const has = (a, b) => a >= 0 && b >= 0 && a < w && b < h && src.data[((sy + b) * src.width + sx + a) * 4 + 3] > 0;
+  const rod = (a, b) => a >= 0 && b >= 0 && a < w && b < h && src.data[((sy + bare[1] + b) * src.width + sx + bare[0] + a) * 4 + 3] > 0;
+  let tip = null;
+  for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
+    if (rod(a, b)) dot(src, sx + bare[0] + a, sy + bare[1] + b, fxOut, ox + x + a, oy + y + b);
+    else if (!tip && has(a, b) && [-1, 0, 1].some((v) => [-1, 0, 1].some((u) => rod(a + u, b + v)))) tip = [x + a, y + b];
+  }
+  if (!tip) throw new Error('낚싯대 끝을 못 찾았다');
+  const steps = Math.max(Math.abs(fx - tip[0]), Math.abs(fy - tip[1])) * 2;
+  for (let n = 0; n <= steps; n++) {
+    const t = n / steps, i = ((oy + Math.round(tip[1] + (fy - tip[1]) * t + sag * 4 * t * (1 - t))) * fxOut.width + ox + Math.round(tip[0] + (fx - tip[0]) * t)) * 4;
+    fxOut.data.set(t < 0.75 ? [255, 255, 255, 255] : [0xad, 0xa2, 0xc1, 255], i);
+  }
+  // 찌: 옆모습 첫 칸의 (50, 12)부터 8×7점. 왼쪽 위 귀퉁이에 걸친 줄 조각은 뺀다
+  const from = tools.get('fishing effects (right, left) 112x64 v00') ?? read(join(FARMER, 'farmer_base_effects', 'fishing effects (right, left) 112x64 v00.png'));
+  for (let b = 0; b < 7; b++) for (let a = 0; a < 7; a++) if (a + b > 1 && !(a === 0 && b < 3) && !(a === 1 && b < 1)) dot(from, 51 + a, 12 + b, fxOut, ox + fx - 3 + a, oy + fy - 3 + b);
+};
+FX.forEach(({ sheet, at: [sx, sy, w, h], x, y, flip, rot = 0, line }, k) => {
   if (!tools.has(sheet)) tools.set(sheet, read(join(FARMER, 'farmer_base_effects', `${sheet}.png`)));
+  if (line) return castLine(tools.get(sheet), [sx, sy, w, h], x, y, line, (k % FX_CELL.cols) * FX_CELL.w + FX_CELL.ox, Math.floor(k / FX_CELL.cols) * FX_CELL.h + FX_CELL.oy);
   for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
     let u = flip ? w - 1 - a : a, v = b;
     for (let r = 0; r < rot; r++) [u, v] = [h - 1 - v, u];
@@ -78,9 +99,16 @@ const pack = (file) => sheets.get(file) ?? sheets.set(file, read(join(SEED, 'pac
 townArt(sheets, pack);
 const copy = (src, [sx, sy, w, h], to, dx, dy) => { for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) dot(src, sx * T + x, sy * T + y, to, dx * T + x, dy * T + y); };
 const place = blank(ATLAS_W * T, ATLAS_H * T);
-for (const [name, { file, at, dye }] of Object.entries(CUTS)) {
+for (const [name, { file, at, dye, blue }] of Object.entries(CUTS)) {
   const [ax, ay, w, h] = ATLAS[name];
   copy(pack(file), at, place, ax, ay);
+  if (blue) { // 기슭의 풀과 흙은 그대로 두고, 파란 물인 점만 옮긴다. 물로만 된 가운데 칸은 통째로 옮긴다
+    const from = pack(blue);
+    for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) {
+      const i = ((at[1] * T + y) * from.width + at[0] * T + x) * 4, [r, g, b] = from.data.subarray(i, i + 3);
+      if (b > r + 12 && b > g) dot(from, at[0] * T + x, at[1] * T + y, place, ax * T + x, ay * T + y);
+    }
+  }
   if (!dye) continue;
   for (let y = ay * T; y < (ay + h) * T; y++) for (let x = ax * T; x < (ax + w) * T; x++) {
     const i = (y * place.width + x) * 4, [r, g, b] = place.data.subarray(i, i + 3);
@@ -165,6 +193,12 @@ for (const b of BIGS) {
   for (let k = 0; k < 4; k++) put('Hardy Horse 1.1/hardy horse extras 32x32', k * 32, 0, 32, SHADE_COL + k, 3, 16, 32);
   FOAL_CELLS.forEach((cell, k) => put('Friendly Foal 1.1/foal v01', cell * C, 0, C, FOAL_COL + k, 3));
   save('horses', out, PLACE);
+}
+// 호수의 생물: Time Fantasy Animals 1·2 (render/manaLake.ts)
+{
+  const out = blank(LAKE_SHEET.w, LAKE_SHEET.h);
+  for (const [file, [sx, sy, w, h], [dx, dy]] of LAKE_CUTS) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(pack(file), sx + x, sy + y, out, dx + x, dy + y);
+  save('lake', out, PLACE);
 }
 // 날씨: 비·눈·번개·튀는 물방울은 Weather Effects, 날리는 낱잎은 가을·봄 숲 팩 (render/weather.ts)
 {

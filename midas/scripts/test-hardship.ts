@@ -208,6 +208,7 @@ function noRandom(fn: () => void) {
 
   // 일과로 고르면 그 집으로 걸어가고, 한 집에서 하루 한 사람만 나선다
   for (const m of family(n.home)) delete m.pastime;
+  Object.assign(n.tr, { 의리: 50, 자기보호: 50, 사교성: 50 }); // 살림을 돌보지 않고 술집에 눌러앉는 성향이 뽑히지 않게
   const plan = choosePastime(n, 18, d, `${d}:eve`, { key: 'eve', label: '', zone: 'market' }, null, false);
   assert.equal(plan.key, 'scrounge');
   assert.ok(plan.to && plan.to !== n.home);

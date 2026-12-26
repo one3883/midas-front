@@ -11,7 +11,7 @@ import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
@@ -26,6 +26,8 @@ import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
 import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
 import { circleMage, summonedBolt } from '../units/lightningMage';
+import { drawLakeLife } from './lakeLook';
+import { drawLakePic, rowOf, strokeFrame } from './manaLake';
 import { FOAL_AT, riding, stabled } from '../village/horses';
 import { MAGIC_CIRCLE } from '../map/townProps';
 import { windyMill } from './watermill';
@@ -55,7 +57,7 @@ import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
@@ -190,7 +192,9 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
 const dirOf = (dx: number, dy: number, was: number) => (dx ? (dx < 0 ? 2 : 3) : dy ? (dy < 0 ? 1 : 0) : was);
 /** 물가에 선 낚시꾼이 바라볼 물 쪽 */
 const waterDir = (u: { x: number; y: number }, was: number) => {
-  for (const [dx, dy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) if (tile[I(u.x + dx, u.y + dy)] === LAKE) return dirOf(dx, dy, was);
+  const wet = (k: number, dx: number, dy: number) => tile[I(u.x + dx * k, u.y + dy * k)] === LAKE;
+  // 찌는 한 칸 반쯤 앞에 뜬다. 물이 두 칸 넘게 이어진 쪽을 먼저 고른다
+  for (const far of [2, 1]) for (const [dx, dy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) if (wet(1, dx, dy) && wet(far, dx, dy)) return dirOf(dx, dy, was);
   return -1;
 };
 /** Mana Seed 시험판 사람이 지금 할 동작 (render/manaPeople.ts). 읽기만 한다 */
@@ -318,7 +322,9 @@ function standingShadows(camX: number, camY: number, cols: number, rows: number)
     if (!near(x, y, 14) || (t.base && isDepleted(I(t.base.x, t.base.y)))) continue;
     tree(x, y - 0.9, (t.w / 8) * 0.8); // 큰 나무 그림은 밑동이 칸 바닥보다 위에서 끝난다
   }
-  for (const s of manaShadows()) if (near(s.x, s.y, 14)) out.push(s);
+  // 큰 건물은 너비가 쉰 칸도 넘는다. 왼쪽 위 귀퉁이가 아니라 네모가 화면에 걸치는지로 봐야 걷는 동안 그림자가 켜졌다 꺼지지 않는다
+  const seen = (s: StandShadow) => s.x < camX + cols + 5 && s.y < camY + rows + 5 && s.x + s.w > camX - 5 && s.y + s.h > camY - 5;
+  for (const s of manaShadows()) if (seen(s)) out.push(s);
   for (const b of G.barns) if (near(b.x, b.y, 14)) out.push({ x: b.x, y: b.y, w: b.w, h: b.h, round: false });
   return out;
 }
@@ -410,23 +416,6 @@ export function render() {
     if (bolt) drawSummonedBolt(stage, MAGIC_CIRCLE, bolt, { camX, camY, cols, rows, S });
     if (manaOn && !sleepRunning()) drawSplashes(stage, G.weather, now, { camX, camY, cols, rows, S });
     stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
-  }
-  // ── 1¼) 호수 물고기 애니메이션 (야외일 때만) ──
-  if (inside < 0) {
-    for (const fish of lakeFish) {
-      if (fish.x < camX - 2 || fish.y < camY - 2 || fish.x > camX + cols + 2 || fish.y > camY + rows + 2) continue;
-      const phase = now / 1800 + fish.x * 0.7 + fish.y * 0.3;
-      const fx = fish.x + Math.sin(phase) * 0.65;
-      const fy = fish.y + Math.cos(phase * 0.7) * 0.3;
-      const dir = Math.cos(phase);
-      const X = Math.round((fx - camX) * S);
-      const Y = Math.round((fy - camY) * S);
-      const frame = Math.floor(now / 180 + fish.x + fish.y) % 12;
-      const ripple = fishRippleImg(frame);
-      stage.image(ripple, X - 4 * z, Y, 16 * z, 8 * z).setAlpha(0.75);
-      const icon = fishIconImg(fish.kind);
-      stage.image(icon, X, Y, icon.width * z, icon.height * z).setFlip(dir < 0, false).setAlpha(0.72);
-    }
   }
   // ── 1½) 쓰러져 있는 시체 (map/corpses.ts). 땅에 붙어 있으니 어둠보다 먼저 그린다 ──
   for (const c of G.corpses) {
@@ -555,7 +544,7 @@ export function render() {
         if (h.x < camX - 1 || h.y < camY - 1 || h.x > camX + cols + 1 || h.y > camY + rows + 1) continue;
         const key = I(h.x, h.y);
         if (inManaArea(h.x, h.y)) {
-          standSeed(manaHerb(h.herb, withered || isDepleted(key), season), h.x, h.y, 0.1 + (h.y - 0.5) * 0.001, overheadTintOf(key));
+          standSeed(manaHerb(h.herb, withered || isDepleted(key), season, key), h.x, h.y, 0.1 + (h.y - 0.5) * 0.001, overheadTintOf(key));
           continue;
         }
         const [sx, sy, sw, sh] = herbRect(h.herb, withered || isDepleted(key));
@@ -782,7 +771,8 @@ export function render() {
     stage.image(groundItemImg(it), X, Y, S, S);
   }
   drawFood();
-  if ((fishing.phase === 'wait' || fishing.phase === 'bite' || fishing.phase === 'reel') && vis(fishing.water[0], fishing.water[1])) {
+  // 새 그림에서는 낚싯줄 끝에 찌가 함께 그려진다 (render/manaCells.ts)
+  if (!manaOn && (fishing.phase === 'wait' || fishing.phase === 'bite' || fishing.phase === 'reel') && vis(fishing.water[0], fishing.water[1])) {
     const rip = fishRippleImg(Math.floor(now / (fishing.phase === 'bite' ? 90 : 180)));
     if (rip) {
       const [X, Y] = cellXY(fishing.water[0], fishing.water[1]);
@@ -805,7 +795,10 @@ export function render() {
     for (const animal of G.animals) if (B[inside].barnFor === animal.homeIdx) units.push({ kind: 'animal', animal, y: animal.y });
   }
   units.sort((a, b) => a.y - b.y);
-  if (manaOn && inside < 0) drawParkedHorses(now, camX, camY, S, vis);
+  if (manaOn && inside < 0) {
+    drawParkedHorses(now, camX, camY, S, vis);
+    drawLakeLife(stage, manaArt('lake'), now, season, camX, camY, cols, rows, S, actorTint);
+  }
   const work = !CB ? farmPose(P, now) : undefined;
   const queuedBubbles: { x: number; y: number; ref: Npc | Foe; content: BubbleContent }[] = [];
   for (const item of units) {
@@ -929,7 +922,9 @@ export function render() {
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
       if (blow?.hurt) stage.tint = 0xff7a6a;
       const pillow = act?.act === 'sleep' ? (manaBedShift(u.x, u.y) ?? 0) * S : 0;
-      drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
+      // 호수의 상어: 물 밑 몸 그림자와 물 위 등지느러미 (render/manaLake.ts)
+      if (manaOn && bubble?.kind === 'foe' && bubble.ref.kind === 'shark') drawLakePic(stage, manaArt('lake'), 'shark', rowOf(...(bubble.ref.facing as [number, number])), strokeFrame(now, 200), X + S / 2, Y + S / 2, S);
+      else drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
       if (bubble?.kind === 'npc' && act?.act !== 'lie' && act?.act !== 'sleep' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
     }
     if (steed) {

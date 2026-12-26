@@ -91,8 +91,9 @@ put(PIER, DIRT);
 for (const r of PLAN_WALLS) put(r, PROP);
 
 // ───────── 건물: 그림이 절반 넘게 덮은 칸 ─────────
-const WALLED = new Set(['northWall', 'southWest', 'southEast', 'sideTower', 'southTower', 'sideWall', 'gateTower', 'gate', 'gateYard']); // PLAN_WALLS가 막는다
+const WALLED = new Set(['northWall', 'southWest', 'southEast', 'sideTower', 'southTower', 'sideWall', 'gate']); // PLAN_WALLS가 막는다
 const PROPS = /^(헛간 |manor.|basin|garden)/;
+const HOUSES = new Set([...PLAN_HOUSES, ...MANA_HOUSES].map((h) => h.name));
 const owner = new Map(); // 칸 → 건물 번호
 const built = [
   ...BIGS.filter((b) => b.depth !== 'floor' && !WALLED.has(b.name)).flatMap((b) => b.at.map(([x, y]) => ({ name: b.name, file: bigFile(b), x, y, open: b.open ?? [], door: b.door }))),
@@ -109,6 +110,8 @@ built.forEach((b, id) => {
       const px = Math.floor((x - b.x) * 16) + 2 + (k % 4) * 4, py = Math.floor((y - top) * 16) + 2 + (k >> 2) * 4;
       if (px >= 0 && py >= 0 && px < img.width && py < img.height && img.data[(py * img.width + px) * 4 + 3] > 99) n++;
     }
+    // 뾰족한 지붕 꼭대기가 뒷길을 막지 않게, 집 그림 위 세 줄은 길 칸이면 막지 않는다. 지나는 사람은 지붕 뒤로 가린다
+    if (HOUSES.has(b.name) && y < Math.floor(top) + 3 && planRoad(x, y)) continue;
     if (n >= 9 || (b.door && b.door[0] === x && b.door[1] === y)) owner.set(I(x, y), id);
   }
 });

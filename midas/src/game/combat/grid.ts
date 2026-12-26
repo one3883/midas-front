@@ -2,7 +2,7 @@
 
 import { G } from '../core/state';
 import type { Foe, Person } from '../core/types';
-import { H, I, W, epass, pass, tile } from '../map/map';
+import { H, I, W, epass, moatCells, pass, tile } from '../map/map';
 import { D8, cheb, clearLine } from '../map/path';
 import { LAKE } from '../map/tiles';
 import { P } from '../player/player';
@@ -19,10 +19,10 @@ const isLake = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && t
 
 /**
  * 이 유닛이 걸어 들어갈 수 있는 땅인지 (짐승·뒤틀린 자는 건물에 못 들어간다).
- * 호수 생물은 호수 칸만, 주인공은 호수에도 헤엄쳐 들어간다. 마을 사람은 헤엄치지 않는다
+ * 호수 생물은 호수 칸만, 주인공은 성 밖 호수에도 헤엄쳐 들어간다(성 안 물은 막는다). 마을 사람은 헤엄치지 않는다
  */
 export const walkable = (ref: Person | Foe, x: number, y: number) =>
-  'kind' in ref ? (ref.aquatic ? isLake(x, y) : epass(x, y)) : ref === P ? pass(x, y) || isLake(x, y) : pass(x, y);
+  'kind' in ref ? (ref.aquatic ? isLake(x, y) : epass(x, y)) : ref === P ? pass(x, y) || (isLake(x, y) && (!moatCells.has(I(x, y)) || isLake(P.x, P.y))) : pass(x, y);
 
 export interface ReachInfo {
   cost: number; // 몇 걸음

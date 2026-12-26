@@ -1,7 +1,7 @@
 // Mana Seed 시험판의 성 안 자료: 어느 건물을 무슨 팩으로 짓는지, 성벽·성채·저택·정원을 어떤 조각으로 쌓는지.
 // manaPlace.ts처럼 순수 자료와 계산만 둔다. 묶는 스크립트(scripts/pack-mana.mjs)가 그림을 만들고 게임(render/mana.ts)이 세운다.
 // 성 안 배치(집·길·물 자리)는 map/townPlan.ts가 갖는다. 칸은 모두 야외 지도 좌표다.
-import { OTHER_DOORS, PLAN_HOURS, PLAN_HOUSES, PLAN_MARKS, PLAN_PLAZA, SHEDS, WATERFALL } from '../map/townPlan.ts';
+import { OTHER_DOORS, PLAN_HOURS, PLAN_HOUSES, PLAN_MARKS, PLAN_PLAZA, FALL_W, SHEDS, WATERFALL } from '../map/townPlan.ts';
 import { JUDGE_STAGE, MAGIC_CIRCLE, VIEW_DECK } from '../map/townProps.ts';
 
 /**
@@ -263,26 +263,28 @@ function tower(x: number, y: number, w: number, roof: number, h: number): Part[]
 const SAMPLE_KEEP = '@keep';
 const keep = (sx: number, sy: number, w: number, h: number, dx: number, dy: number): Part => [SAMPLE_KEEP, sx, sy, w, h, dx, dy];
 /** 성문 탑 사이로 보이는 순찰길 (rampart 가운데 토막의 위 다섯 줄) */
-const rampTop = (x: number, y: number, w: number): Part[] => rampart(28).filter(([, , , , , dx, dy]) => dy < 5 && dx >= 4 && dx < 4 + w).map(([f, sx, sy, pw, h, dx, dy, flip]) => [f, sx, sy, pw, h, x + dx - 4, y + dy, flip]);
-/** 마을 회관. 그림 왼쪽 위 = 칸 (113, 46), 50×32칸: 뒤 성벽과 탑 넷, 앞은 견본의 성문과 돌 깔린 뜰 */
+const rampTop = (x: number, y: number, w: number): Part[] => rampart(28).filter(([, sx, , , ph, dx, dy]) => !(sx === 9 && ph === 2) /* 반만 보일 화살 구멍 */ && dy < 5 && dx >= 4 && dx < 4 + w).map(([f, sx, sy, pw, h, dx, dy, flip]) => [f, sx, sy, pw, h, x + dx - 4, y + dy, flip]);
+/** 앞뜰 바닥을 비운 견본 */
+const bareKeep = (...at: Parameters<typeof keep>): Part => { const [, ...rest] = keep(...at); return ['@keepBare', ...rest]; };
+/** 마을 회관. 그림 왼쪽 위 = 칸 (113, 46), 50×32칸: 뒤 성벽과 탑 넷, 앞은 견본의 성문. 앞뜰은 비워 두어 게임의 돌길이 보인다.
+ *  탑은 tower()의 몸통(w - 2칸)이 아래 벽 너비와 꼭 맞아야 이음새가 벌어지지 않는다: 옆 성벽 4칸, 성문 탑 5칸 */
 const hall: Part[] = [
   ...fill(SAMPLE_KEEP, [21, 10, 8, 4], 11, 8, 26, 9),
-  ...rampart(28).map(([f, sx, sy, w, h, dx, dy, flip]): Part => [f, sx, sy, w, h, dx + 11, dy + 2, flip]),
-  ...tower(7.1875, 0, 5, 1, 7), ...tower(37, 0, 5, 1, 7),
+  ...rampart(27).map(([f, sx, sy, w, h, dx, dy, flip]): Part => [f, sx, sy, w, h, dx + 11, dy + 2, flip]),
+  ...tower(7, 0, 6, 1, 7), ...tower(36, 0, 6, 1, 7),
   ...Array.from({ length: 9 }, (_, k) => [keep(8, 1, 4, 1, 8, 7 + k), keep(37, 1, 4, 1, 37, 7 + k)]).flat(),
-  ...rampTop(11.9375, 11, 4), ...rampTop(20, 11, 9), ...rampTop(33.9375, 11, 4),
-  ...tower(15, 9, 5, 2, 7), ...tower(29, 9, 5, 2, 7),
-  keep(8, 0, 33, 5.625, 8, 16), keep(0, 5.625, 50, 8.375, 0, 21.625),
-  keep(12, 14, 24, 2, 12, 30), keep(20, 14, 1, 2, 12, 30), keep(8, 14, 4, 2, 8, 30), keep(37, 14, 4, 2, 37, 30), keep(36, 14, 1, 2, 36, 30),
+  ...rampTop(12, 11, 3), ...rampTop(20, 11, 9), ...rampTop(34, 11, 3),
+  ...tower(14, 9, 7, 2, 7), ...tower(28, 9, 7, 2, 7),
+  bareKeep(8, 0, 33, 5.625, 8, 16), bareKeep(0, 5.625, 50, 8.375, 0, 21.625), bareKeep(8, 14, 4, 2, 8, 30), bareKeep(37, 14, 4, 2, 37, 30),
 ];
 const FULL_STRIP = keep(0, 5.625, 4, 8.375, 0, 0);
 /** 회관 양옆 북쪽 성벽 41칸 (나무 순찰길이 난 견본 그대로) */
 const northWall: Part[] = Array.from({ length: 11 }, (_, k): Part => [SAMPLE_KEEP, 0, 5.625, Math.min(4, 41 - k * 4), FULL_STRIP[4], k * 4, 0.625]);
-/** 남문 안뜰 19×8칸: 돌바닥과 양옆 낮은 성가퀴, 가운데가 트인 뒷담 */
-const gateYard: Part[] = [
-  ...fill(SAMPLE_KEEP, [21, 10, 8, 4], 0, 0, 19, 8),
-  ...Array.from({ length: 7 }, (_, k) => [keep(8, 1, 1, 1, 0, k + 1), keep(11, 1, 1, 1, 18, k + 1)]).flat(),
-  ...fill(KEEP, [7, 0, 1, 2], 0, 0, 6, 1.375), ...fill(KEEP, [7, 0, 1, 2], 13, 0, 6, 1.375),
+/** 남문. 그림 왼쪽 위 = 칸 (127, 174), 21×14칸: 회관 성문과 같은 탑 둘과 문루. 안뜰은 비워 두어 게임의 돌길이 보인다 */
+const gate: Part[] = [
+  ...tower(0, 0, 7, 2, 7), ...tower(14, 0, 7, 2, 7),
+  ...fill(KEEP, [7, 4, 1, 1], 6, 6, 9, 1), // 문루 위 성가퀴
+  bareKeep(15, 0, 19, 7, 1, 7),
 ];
 /** 마법사 저택: 팩의 완성본에서 양 날개의 빈 벽 한 칸씩을 들어내 지도 너비에 맞춘다 */
 const manor: Part[] = [
@@ -290,7 +292,7 @@ const manor: Part[] = [
 ];
 /** 광장 큰 분수대: 물 담은 돌 못 8×7칸과 네 귀퉁이 화분. 가운데 물줄기는 FOUNTAIN이 따로 그린다 */
 const basin: Part[] = [
-  ...fill('Summer Forest 4.3/summer sheets/summer forest wang tiles', [7, 8, 1, 1], 3, 2, 6, 4),
+  ...fill('Summer Forest 4.3/summer sheets/summer forest wang tiles', [7, 8, 1, 1], 3, 2, 6, 5),
   ...Array.from({ length: 8 }, (_, k): Part[] => { const c = k === 0 ? 10 : k === 7 ? 13 : 11 + (k % 2); return [[GARDEN, c, 0, 1, 1, k + 2, 1], [GARDEN, c, 3, 1, 1, k + 2, 6], [GARDEN, c, 5, 1, 1, k + 2, 7]]; }).flat(),
   ...[2, 3, 4, 5].flatMap((y): Part[] => [[GARDEN, 10, 1, 1, 1, 2, y], [GARDEN, 13, 1, 1, 1, 9, y]]),
   ...[0, 10].flatMap((x): Part[] => [[GARDEN, 23, 6, 2, 4, x, 0], [GARDEN, 23, 6, 2, 4, x, 5]]),
@@ -367,11 +369,10 @@ const worldTree: Part[] = [
  * 앞뒤 순서는 그림 맨 아랫줄이 기준이다. feet = 다른 줄에서 땅에 닿는 세로 띠 [왼칸, 오른칸(빼고), 맨 아랫줄에서 위로 몇 줄],
  * depth 'floor' = 늘 사람 밑에 깔리는 바닥, 'rows' = 위에서 내려다본 세로 담이라 줄마다 제 줄이 기준
  */
-export interface Big { name: string; art?: string; w: number; h: number; at: readonly (readonly [x: number, y: number])[]; parts: readonly Part[]; solid: readonly [x: number, y: number, w: number, h: number]; open?: readonly (readonly [x: number, y: number, w: number, h: number])[]; door?: readonly [number, number]; glow?: readonly (readonly [number, number])[]; snowRows?: number; eaves?: number; feet?: readonly (readonly [from: number, to: number, up: number])[]; depth?: 'floor' | 'rows' }
+export interface Big { name: string; /** 땅에 그늘을 드리우는 네모들 (그림 안 칸). 없으면 solid 전체. 뜰이 트인 회관은 뜰이 통째로 어두워지지 않게 따로 적는다 */ shade?: readonly (readonly [number, number, number, number])[]; art?: string; w: number; h: number; at: readonly (readonly [x: number, y: number])[]; parts: readonly Part[]; solid: readonly [x: number, y: number, w: number, h: number]; open?: readonly (readonly [x: number, y: number, w: number, h: number])[]; door?: readonly [number, number]; glow?: readonly (readonly [number, number])[]; snowRows?: number; eaves?: number; feet?: readonly (readonly [from: number, to: number, up: number])[]; depth?: 'floor' | 'rows' }
 export const bigFile = (b: Big) => `big-${b.art ?? b.name}`;
 export const BIGS: readonly Big[] = [
   // 바닥에 깔리는 것
-  { name: 'gateYard', w: 19, h: 8, at: [[128, 173]], parts: gateYard, solid: [0, 0, 19, 8], open: [[5, 1, 9, 7], [7, 0, 5, 1]], depth: 'floor' },
   { name: 'stoneBridge', w: 7, h: 4, at: [[171.3125, 124.5]], parts: [[BRIDGE, 13, 0, 7, 4, 0, 0]], solid: [0, 0, 7, 4], open: [[0, 0, 7, 4]], depth: 'floor' },
   { name: 'judgeStage', w: 6, h: 7, at: [[JUDGE_STAGE[0], JUDGE_STAGE[1]]], parts: [[BRIDGE, 6, 4, 6, 2, 0, 0.375], [BRIDGE, 6, 4, 6, 4, 0, 2.1875]], solid: [0, 0, 6, 6], open: [[0, 0, 6, 7]], depth: 'floor' },
   { name: 'viewDeck', w: 10, h: 4, at: [[VIEW_DECK[0], VIEW_DECK[1]]], parts: [[BRIDGE, 6, 4, 5, 4, 0, 0], [BRIDGE, 7, 4, 5, 4, 5, 0]], solid: [0, 0, 10, 2], open: [[0, 0, 10, 4]], depth: 'floor' },
@@ -386,10 +387,9 @@ export const BIGS: readonly Big[] = [
   { name: 'southTower', w: 5, h: 11, at: [[68, 174], [99, 175], [175, 175], [203, 174]], parts: tower(0, 0, 5, 1, 11), solid: [0, 0, 5, 11] },
   // 옆 성벽 한 줄: 양쪽 성가퀴와 돌 순찰길. 자리는 SIDE_WALLS가 정한다
   { name: 'sideWall', w: 3, h: 1, at: [], parts: [[KEEP, 7, 3, 1, 1, 0, 0], [KEEP, 7, 3, 1, 1, 1, 0], [KEEP, 7, 3, 1, 1, 2, 0], [KEEP, 10, 6, 1, 1, 0, 0], [KEEP, 11, 6, 1, 1, 2, 0]], solid: [0, 0, 3, 1] },
-  // 남문: 안뜰의 탑 둘과, 견본의 성문. 성문 아래 세 칸이 길이고 지나는 사람은 문루에 가린다
-  { name: 'gateTower', w: 5, h: 7, at: [[128, 174], [142, 174]], parts: tower(0, 0, 5, 2, 7), solid: [0, 0, 5, 7] },
-  { name: 'gate', w: 19, h: 7, at: [[128, 181]], parts: [keep(15, 0, 19, 7, 0, 0)], solid: [0, 0, 19, 7], open: [[8, 0, 3, 7], [5, 6, 9, 1]], feet: [[5, 14, 2]] },
-  { name: 'hall', w: 50, h: 32, at: [[113, 46]], parts: hall, solid: [0, 0, 50, 32], open: [[13, 21, 2, 11], [15, 23, 19, 9], [20, 21, 9, 2], [34, 21, 2, 11]], door: doorOf('마을 회관'), feet: [[0, 8, 2], [12, 37, 11], [41, 50, 2]], eaves: 12 },
+  // 남문: 성문 아래 세 칸이 길이고 지나는 사람은 문루에 가린다
+  { name: 'gate', w: 21, h: 14, at: [[127, 174]], parts: gate, solid: [1, 0, 19, 14], open: [[7, 0, 7, 7], [9, 7, 3, 7], [6, 13, 9, 1]], feet: [[6, 15, 2]], shade: [[1, 0, 5, 7], [15, 0, 5, 7], [1, 7, 19, 7]] },
+  { name: 'hall', w: 50, h: 32, at: [[113, 46]], parts: hall, solid: [0, 0, 50, 32], open: [[13, 21, 2, 11], [15, 23, 19, 9], [20, 21, 9, 2], [34, 21, 2, 11]], door: doorOf('마을 회관'), feet: [[0, 8, 2], [12, 37, 11], [41, 50, 2]], eaves: 12, shade: [[8, 12, 33, 9], [15, 21, 5, 2], [29, 21, 5, 2], [0, 22, 8, 8], [8, 21, 4, 10], [37, 21, 4, 10], [41, 22, 9, 8]] },
   // 마법사 저택과 돌담
   { name: 'manor', w: 31, h: 31, at: [[171.4375, 78.5]], parts: manor, solid: [1, 0, 29, 31], door: doorOf('마법사 저택'), glow: [[7.6, 25], [9.6, 25], [20.6, 25], [22.6, 25], [15, 11.5]], eaves: 14 },
   { name: 'manorBack', w: 33, h: 3, at: [[170.875, 78.1875]], parts: [...wallRun(1, 0, 31), wallTurn(0, 0), wallTurn(31.6875, 0)], solid: [0, 0, 33, 3] },
@@ -414,17 +414,17 @@ export const BOARDS: readonly (readonly [x: number, y: number, kind: 'hours' | '
   ...PLAN_MARKS.filter(([, type]) => type === 'board').map(([, , [x, y]]) => [x, y - 1, 'notice'] as const), ...PLAN_HOURS.map(([, [x, y]]) => [x, y - 1, 'hours'] as const),
 ];
 /** 광장 분수대 가운데의 물줄기: 네 칸 너비 자리 가운데에 세 칸 너비 분수 */
-export const FOUNTAIN = { x: 136, y: 119, w: 4, h: 3 } as const;
+export const FOUNTAIN = { x: 136, y: 120, w: 4, h: 3, /** 못 그림의 맨 아랫줄 */ base: 125 } as const;
 /** 광장에서 돌판을 까는 자리 */
 export const PLAZA = { x: PLAN_PLAZA[0], y: PLAN_PLAZA[1], w: PLAN_PLAZA[2], h: PLAN_PLAZA[3] } as const;
 /** 방앗간 물레바퀴: 개울에 잠긴 왼쪽 위 칸과 그림 한 장 크기(칸)·장 수 */
 export const WHEEL = { x: 172.4, y: 119.8, size: 4, frames: 4, sheet: ['Mill & Bakery/mill and bakery', 0, 12] } as const;
-/** 폭포 네 칸 너비 자리 */
-export const FALL = { x: WATERFALL[0], y: WATERFALL[1] } as const;
+/** 폭포 자리와 너비 */
+export const FALL = { x: WATERFALL[0], y: WATERFALL[1], w: FALL_W } as const;
 /** 새 그림을 입히는 땅: 성벽 안쪽과 그 북쪽 회관 (x, y, 너비, 높이) */
 export const TOWN_GROUND = [[69, 67, 138, 118], [120, 46, 35, 21]] as const;
 /** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS)와 닭장 견본 */
 export const BARN_ART = { 5: 'coopL', 7: 'coopW' } as const;
 export const BARN_WIDTHS = [5, 7] as const;
 /** 게임이 불러오는 mana-seed/place/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PLACE_FILES: readonly string[] = ['place', 'wheel', 'weather', 'horses', ...[...new Set([...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map(bigFile)])].flatMap((n) => [n, `${n}-snow`])];
+export const PLACE_FILES: readonly string[] = ['place', 'wheel', 'weather', 'horses', 'lake', ...[...new Set([...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map(bigFile)])].flatMap((n) => [n, `${n}-snow`])];

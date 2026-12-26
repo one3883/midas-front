@@ -384,9 +384,10 @@ function hpBar(u: Person | Foe, friendly: boolean) {
   // 칸이 작아도(확대 1) 읽을 수 있게 막대는 최소 12픽셀. 머리 위(칸 위 4픽셀)에 둔다
   const bw = Math.max(12, S - 2);
   const bx = Math.round(X + S / 2 - bw / 2);
-  const mine = u === P && !pMonster() ? personSprite(P, true) : null;
-  const tall = mine?.cell || mine?.doll; // 시험판 주인공은 키가 커서 막대를 더 올린다
-  const by = Y - 5 - (tall ? 6 * cam.zoom : 0);
+  const mine = u === P;
+  const look = 'kind' in u ? foeSprite(u) : mine && pMonster() ? null : personSprite(u, mine);
+  // 새 사람 그림은 한 칸 반 키라 막대를 더 올린다. 투구나 모자를 쓴 사람은 조금 더
+  const by = Y - 5 - (look?.doll ? (mine ? 6 : 8) : mine && look?.cell ? 6 : 0) * cam.zoom;
   nine('hpFrame', bx, by, bw, 4);
   const fw = Math.max(0, Math.round((bw - 4) * hpOf(u)));
   if (fw) sprite(friendly ? 'hpFillGreen' : 'hpFillRed', bx + 2, by + 1, fw, 2);

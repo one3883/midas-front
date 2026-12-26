@@ -259,7 +259,7 @@ class VillageStage {
         data[p] = 38;
         data[p + 1] = 22;
         data[p + 2] = 48;
-        data[p + 3] = Math.max(data[p + 3], Math.round(255 * alpha * (round ? 0.7 : 1)));
+        data[p + 3] = Math.max(data[p + 3], Math.round(255 * alpha * 0.7)); // 새 그림에는 옅은 그늘이 이미 그려져 있어 조금 묽게 덮는다
       }
     }
     this.lightLayer('shadow', data, w, h, Math.round((dx - pad) * S), Math.round((dy - pad) * S), S / 2);

@@ -12,7 +12,7 @@ import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter, stepRoadGuardProximity } from '../combat/encounters';
 import { stepOuting } from '../combat/outing';
-import { B, H, I, W, bidA, epass, indoor, innH, pass, pavedAt, pillarH, school, tile, warpIn, warpOut } from '../map/map';
+import { B, H, I, W, bidA, epass, indoor, innH, moatCells, pass, pavedAt, pillarH, school, tile, warpIn, warpOut } from '../map/map';
 import { CROP_IDS } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
 import { DOOR, RIVER, LAKE } from '../map/tiles';
@@ -115,6 +115,9 @@ export function animalHandWork(done: boolean) {
 /** 호수에 헤엄쳐 들어갈 수 있는지 (뒤틀린 갑옷 몸은 가라앉고, 시체를 진 채로는 못 헤엄친다) */
 const canSwim = () => !pMonster() && P.carryCorpse === undefined && P.carryDowned === undefined;
 
+/** 이 물 칸으로 헤엄쳐 갈 수 있는지. 성 안 개울과 호수에는 들어가지 못한다. 이미 그 물에 있던 옛 기록은 걸어 나올 수 있다 */
+const swimTo = (x: number, y: number) => inLake(x, y) && canSwim() && (!moatCells.has(I(x, y)) || inLake(P.x, P.y));
+
 /** 한 칸 걷기. (0, 0)이면 제자리 (집·학교에서는 수련). 전투 중이면 전투 이동 */
 export function move(dx: number, dy: number) {
   if (CB) {
@@ -166,7 +169,7 @@ export function move(dx: number, dy: number) {
       return;
     }
     if (!inLake(P.x, P.y)) {
-      log(`${J(f.name, '은', '는')} 물속에 있다. 물에 들어가야 닿는다.`);
+      log(`${J(f.name, '은', '는')} 물속에 있다.${moatCells.has(I(f.x, f.y)) ? '' : ' 물에 들어가야 닿는다.'}`);
       return;
     }
   }
@@ -184,7 +187,7 @@ export function move(dx: number, dy: number) {
   }
   const isDirectStepOk = (tx: number, ty: number) =>
     !ch3Blocks(tx, ty) &&
-    canStepCell(P.x, P.y, tx, ty, (cx, cy) => (pass(cx, cy) || (tile[I(cx, cy)] === LAKE && canSwim())) && tile[I(cx, cy)] !== RIVER) &&
+    canStepCell(P.x, P.y, tx, ty, (cx, cy) => (pass(cx, cy) || swimTo(cx, cy)) && tile[I(cx, cy)] !== RIVER) &&
     !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
   if (warpThrough) {
@@ -211,7 +214,7 @@ export function move(dx: number, dy: number) {
       log(pMonster() ? '갑옷 몸으로는 가라앉는다. 물에 들어갈 수 없다.' : '시체를 진 채로는 헤엄칠 수 없다.');
       return;
     }
-    if (!canStepCell(P.x, P.y, nx, ny, (cx, cy) => pass(cx, cy) || (inLake(cx, cy) && canSwim()))) return;
+    if (!canStepCell(P.x, P.y, nx, ny, (cx, cy) => pass(cx, cy) || swimTo(cx, cy))) return;
   }
   // 사람이 선 칸에는 들어가지 않는다 (units/occupancy.ts). 따라오는 일행은 막지 않는다.
   // 좁은 길·문간에 서 있는 사람에게 갇히지 않게, 서 있는 사람(갈 길이 없는 사람)을 같은 방향으로 계속 밀면 자리를 바꿔 준다

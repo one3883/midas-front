@@ -20,7 +20,8 @@ import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
 import { activeSpeech, playerRemarkFacing } from '../units/speech';
-import { manaCarry, manaOn } from './mana';
+import { manaArt, manaCarry, manaOn } from './mana';
+import { LAKE_LOOKS } from './manaLake';
 import { type Doll, drawDoll, lookOf, lyingPic, manaAnim, nearestTone, type Pose } from './manaPeople';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
@@ -906,7 +907,14 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'bear') return (foeCache[key] = creature('bear', f.color || [145, 95, 58], k));
   // 호수 생물 (Aquatic Adventures). 물 재질 뒤틀린 자는 물 정령 모습
   if (f.kind === 'shark' || f.kind === 'kraken' || f.kind === 'tentacle' || f.kind === 'frogfolk' || f.kind === 'dolphin' || f.kind === 'otter') {
-    return (foeCache[key] = creature(f.kind, undefined, k));
+    const a = creature(f.kind, undefined, k);
+    if (f.kind === 'shark' && manaOn) { // 얼굴 칸에는 새 그림의 등지느러미를 담는다
+      const { at: [x, y], h } = LAKE_LOOKS.shark, [icon, g] = canvas(12, 12);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(manaArt('lake'), x + 14, y + h + 6, 24, 24, 0, 0, 12, 12);
+      a.icon = icon;
+    }
+    return (foeCache[key] = a);
   }
   if (f.kind === 'tw' && f.mat === '물') return (foeCache[key] = creature('waterTw', undefined, k));
   if (f.kind === 'snake' || f.kind === 'moose' || f.kind === 'fox' || f.kind === 'badger' || f.kind === 'squirrel') {
@@ -981,29 +989,8 @@ export function knotImg(m?: string): HTMLCanvasElement {
   return (knotSprite[key] ||= fromRows(KNOT, { A: rgb(c), a: rgb(c.map((v) => v * 1.25 + 30) as RGB), k: rgb(c.map((v) => v * 0.4) as RGB) }));
 }
 
-// ───────── 호수 물고기 (CraftingAndProfessions2) ─────────
-const FISH_RECTS: Rect[] = [
-  [8, 24, 8, 8],
-  [16, 24, 8, 8],
-  [25, 25, 6, 6],
-  [32, 24, 8, 8],
-  [40, 24, 8, 8],
-];
-const fishIconCache: HTMLCanvasElement[] = [];
+// ───────── 낚시 파문 (CraftingAndProfessions2) ─────────
 const fishRippleCache: HTMLCanvasElement[] = [];
-
-/** 물속에서 헤엄치는 물고기 실루엣 (물색을 섞어 물 아래 비치는 느낌) */
-export function fishIconImg(kind: number): HTMLCanvasElement {
-  const k = Math.abs(kind) % FISH_RECTS.length;
-  if (!fishIconCache[k]) {
-    fishIconCache[k] = recolor(cut('fishIcons', FISH_RECTS[k]), (r, g, b) => [
-      Math.round(r * 0.45 + 65),
-      Math.round(g * 0.55 + 110),
-      Math.min(255, Math.round(b * 0.65 + 135)),
-    ]);
-  }
-  return fishIconCache[k];
-}
 
 /** 물 위 물고기 파문 애니메이션 프레임 (16×8, 12프레임) */
 export function fishRippleImg(frame: number): HTMLCanvasElement {

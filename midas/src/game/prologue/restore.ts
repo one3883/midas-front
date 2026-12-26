@@ -10,7 +10,7 @@
 // 3단계: 사람 칸. 그 직업 주민과 인연이 PERSON_BOND 이상이면 말 걸기 [약 재료를 부탁한다]로 재료를 받는다(restorePersonOptions).
 //   가을 숲 사냥꾼은 큰사슴 자리만 알려 주고(told), 그 뒤 큰사슴을 쓰러뜨리면 뿔이 나온다(combat.ts claimKills → restoreHuntKill).
 //   받은 것은 다른 재료처럼 학자에게 가져가 바친다.
-// 4단계: 위험 칸. 봄 동쪽 광산 철광석·가을 숲의 왕의 핵은 있던 아이템, 여름 큰문어는 쓰러뜨리면 먹물주머니가 나온다
+// 4단계: 위험 칸. 봄 동쪽 광산 철광석·가을 숲의 왕의 핵은 있던 아이템, 여름 호수의 상어는 쓰러뜨리면 이빨이 나온다
 //   (combat.ts claimKills → restoreHuntKill, 위험 칸은 미리 들을 것 없이 바로). 겨울 영주 저택 깊은 곳은 저택 던전
 //   3~5단계(docs/manor-dungeon-request.md, 사용자가 시작을 정한다)가 생기면 잇는다. 그때까지 "준비 중".
 // 아직 없는 것: 겨울 저택 칸, 엔딩(5단계. 겨울 주문을 다 채우면 done만 켠다).
@@ -34,7 +34,7 @@ export type RestoreSlotKind = 'gather' | 'person' | 'risk';
 
 export interface RestoreSlot {
   kind: RestoreSlotKind;
-  /** 바칠 아이템 id. 없으면 아직 받을 길이 없는 칸 (사람 칸은 3단계, 큰문어·던전은 4단계) */
+  /** 바칠 아이템 id. 없으면 아직 받을 길이 없는 칸 (사람 칸은 3단계, 상어·던전은 4단계) */
   item?: string;
   /** 바칠 개수 */
   n: number;
@@ -60,7 +60,7 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
     { kind: 'gather', item: 'herbPoppy', n: 3, where: '가을빛 구릉' },
     { kind: 'gather', item: 'fiberCotton', n: 5, where: '가을빛 구릉' },
     { kind: 'person', item: 'moatFish', n: 1, job: '낚시꾼', where: '호숫가 낚시꾼의 집' },
-    { kind: 'risk', item: 'krakenInk', n: 1, hunt: 'kraken', where: '요정의 심연 호수 · 성 안 호수' },
+    { kind: 'risk', item: 'sharkTooth', n: 1, hunt: 'shark', where: '요정의 심연 호수' },
   ],
   [
     { kind: 'gather', item: 'herbMandrake', n: 3, where: '고대 단풍 숲' },
@@ -306,7 +306,7 @@ function askPerson(n: Npc, s: RestoreSlot) {
 
 /**
  * 짐승을 쓰러뜨렸을 때 (combat/combat.ts claimKills). 지금 주문에 그 짐승 칸이 있으면 재료를 얻는다.
- * 사람 칸(큰사슴)은 사냥꾼에게 자리를 들은 뒤에만, 위험 칸(큰문어)은 바로. 얻은 것 이름 또는 null
+ * 사람 칸(큰사슴)은 사냥꾼에게 자리를 들은 뒤에만, 위험 칸(상어)은 바로. 얻은 것 이름 또는 null
  */
 export function restoreHuntKill(kind: string): string | null {
   const order = currentOrder();
