@@ -5110,6 +5110,13 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   talk();
   assert.equal(storeOpen(), true, '장터 상인 거래 시 아이콘 상점 창이 열려야 함');
   const snapM = storeSnapshot();
+  {
+    // 물건을 고르는 창은 상인 초상화 오른쪽, 대화창 위에만 놓인다 (ui/choice.ts drawShopTalk)
+    const { shopArea } = await import('../src/game/ui/choice');
+    const { BASE_H: bh, BASE_W: bw } = await import('../src/game/render/screen');
+    const a = shopArea();
+    assert.ok(a.x >= 4 + 92 && a.x + a.w <= bw && a.y >= 0 && a.y + a.h <= bh - 62, '상점 창이 초상화와 대화창을 가리지 않는다');
+  }
   assert.ok(snapM.entries.length > 0 && snapM.picked && snapM.picked.desc.length > 0, '아이콘 선택 품목 설명이 비어 있지 않아야 함');
   for (const e of snapM.entries) {
     assert.equal(hasItemIcon(e.icon), true, `상점 품목 ${e.name}(${e.icon})의 아이콘이 있어야 함`);
@@ -12883,6 +12890,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   for (let y = 120; y < 200 && !row; y++) for (let x = 60; x < 240 && !row; x++) {
     let ok = true;
     for (let k = -2; k < 6 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy) && bidA[I(x + k, y + dy)] < 0;
+    for (let k = 38; k <= 42 && ok; k++) for (let dy = -1; dy <= 1 && ok; dy++) ok = pass(x + k, y + dy); // c가 설 자리 둘레 (성벽 속에 세우지 않게)
     if (ok) row = [x, y];
   }
   assert.ok(row);
@@ -15582,7 +15590,7 @@ console.log('TEST SUITE PASSED:', {
   const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
   const { CROPS: crops } = await import('../src/game/map/crops');
-  const { tile: cells, I: at } = await import('../src/game/map/map');
+  const { tile: cells, I: at, THICK_WALLS } = await import('../src/game/map/map');
   const { DOOR: door, STALL: stall, WALL: wall } = await import('../src/game/map/tiles');
   for (const h of MANA_HOUSES) {
     for (let x = 0; x < h.w; x++) assert.ok(x === h.door ? cells[at(h.x + x, h.y)] === door : [wall, stall].includes(cells[at(h.x + x, h.y)]), `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
@@ -15608,7 +15616,7 @@ console.log('TEST SUITE PASSED:', {
     const cover = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) covered.add(at(a, b)); };
     for (const h of MANA_HOUSES) { const { rows, filled } = housePlan(h); for (const k of filled) for (const x of [(k % 64) - 1, k % 64]) if (x >= 0 && x < h.w) covered.add(at(h.x + x, h.y + 1 - rows + (k >> 6))); } // 그림 한 칸은 지도 두 칸에 반씩 걸친다
     for (const b of BIGS) for (const [x, y] of b.at) cover(Math.round(x) + b.solid[0], Math.round(y) + b.solid[1], b.solid[2], b.solid[3]);
-    for (const s of SIDE_WALLS) cover(s.x, s.y0, 1, s.y1 - s.y0 + 1);
+    for (const s of SIDE_WALLS) cover(s.x, s.y0, s.w, s.y1 - s.y0 + 1);
     for (const [x, y] of BOARDS) cover(x, y, 2, 2);
     cover(FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.w, FOUNTAIN.h);
     for (const t of trees) cover(t.x, t.y, 1, 1);
@@ -15617,6 +15625,13 @@ console.log('TEST SUITE PASSED:', {
     const fill = findFillers();
     for (const f of fill) assert.ok(cells[at(f.x, f.y)] === wall || cells[at(f.x, f.y)] === stall, `소품 ${f.x},${f.y}은 원래 막힌 칸에 선다`);
     for (const f of fill) cover(f.x, f.y - 1, 1, 2); // 소품은 두 칸 높이다
+    // 두꺼워진 성벽: 더 막은 칸마다 그림이 있고, 성벽 그림의 발밑은 걸어 들어갈 수 없으며, 남문은 그대로 뚫려 있다
+    for (const [x0, y0, w, h] of THICK_WALLS) for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      assert.equal(cells[at(x, y)], wall, `성벽 ${x},${y}은 막힌 칸이다`);
+      assert.ok(covered.has(at(x, y)), `성벽 ${x},${y}에 그림이 있다`);
+    }
+    for (const b of BIGS) if (/^wall/.test(b.name)) for (const [x, y] of b.at) for (let k = 0; k < b.w; k++) for (const d of [1, 2, 3]) assert.equal(cells[at(x + k, y + b.h - d)], wall, `${b.name} 앞면 ${k}칸이 막혀 있다`);
+    for (let y = 168; y <= 180; y++) assert.ok([150, 151, 152].every((x) => pass(x, y)), `남문 길 ${y}줄이 뚫려 있다`);
     for (const [ax, ay, w, h] of TOWN_GROUND) for (let y = ay; y < ay + h; y++) for (let x = ax; x < ax + w; x++) {
       const t = cells[at(x, y)];
       if (t === wall || t === stall) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
@@ -15627,11 +15642,12 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 38);
+    assert.equal(rooms.length, 44);
+    assert.equal(rooms.filter((r) => r.name === '축사').length, 5, '주인공 외양간 둘과 마을 축사 셋이 같은 축사 그림을 쓴다');
     assert.equal(rooms.filter((r) => r.climb).length, 6, '2층 계단이 있는 가게 여섯');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);
     assert.equal(rooms.filter((r) => r.up).length, 6, '2층 살림방 여섯');
-    assert.deepEqual(rooms.map((r) => r.name).sort(), Object.keys(MANA_ROOMS).sort(), '방마다 지도의 워프 방과 집 재료가 있다');
+    assert.deepEqual([...new Set(rooms.map((r) => r.name))].sort(), Object.keys(MANA_ROOMS).sort(), '방마다 지도의 워프 방과 집 재료가 있다');
     for (const { name, x: rx, y: ry, w, h, exit, up, climb, dive, pack, plan, floor, span, beds } of rooms) {
       const open = (x: number, y: number) => floor.has(y * 64 + x);
       /** 바닥 바로 위 세 줄이 벽이다 */
@@ -15641,6 +15657,13 @@ console.log('TEST SUITE PASSED:', {
       const good = (x: number, y: number) => goods[at(rx + x, ry + y)];
       const size = (n: string) => { const c = ATLAS[`in|${n}`]; assert.ok(c, `${name} ${n} 조각이 있다`); return c; };
       for (const part of ['floor', 'wall', 'corner', 'window']) size(`${part}|${pack}`);
+      if (name === '우리 집 지하실') {
+        // 목수의 지하실 파기가 생기기 전까지 게임은 이 방의 칸을 열지 않는다. 열게 되면 이 덩어리를 지워 다른 방처럼 칸을 본다
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) assert.notEqual(cell(x, y), FLOOR, '지하실은 아직 닫혀 있다');
+        assert.deepEqual([w, h, exit], [30, 18, [7, 16]], '지하실 그림이 지도의 방 크기와 나가는 칸에 맞는다');
+        for (const f of plan.items) for (let k = 0; k < size(f.n)[2]; k++) assert.ok(f.y === 2 && f.x + k >= 3 && f.x + k <= 5, '지하실 굴뚝은 지도가 막은 세 칸에 선다');
+        continue;
+      }
       assert.ok(!solid(exit[0], exit[1]), `${name} 나가는 칸이 뚫려 있다`);
       const covered = new Set<string>();
       for (const f of plan.items) {
@@ -15680,6 +15703,7 @@ console.log('TEST SUITE PASSED:', {
       for (const [n, x, y, ww, hh] of plan.rugs ?? []) for (let b = 0; b < hh; b++) for (let a = 0; a < ww; a++) assert.ok(open(x + a, y + b), `${name} ${n} 깔개 ${x + a},${y + b}이 바닥 위에 있다`);
       // 벽은 두 칸 너비부터 그려진다. 양옆이 바닥인 한 칸짜리 막힌 자리는 맨바닥처럼 보이므로 바닥에 넣고 물건을 세운다
       if (plan.tall !== undefined) for (let y = 0; y < h; y++) for (let x = 1; x < w - 1; x++) assert.ok(open(x, y) || !open(x - 1, y) || !open(x + 1, y), `${name} 한 칸짜리 막힌 자리 ${x},${y}에 물건이 선다`);
+      for (const [n, x, y] of plan.litter ?? []) for (let b = 0; b < size(n)[3]; b++) for (let a = 0; a < size(n)[2]; a++) assert.ok(open(x + a, y + b), `${name} ${n} ${x + a},${y + b}이 바닥 위에 있다`);
       const hearth = plan.hearth;
       for (const [x, ww] of [...plan.windows.map((x) => [x, 2]), ...(plan.slits ?? []).map((x) => [x, 1])]) assert.ok(x >= 1 && x + ww <= span - 1 && (hearth === undefined || x + ww <= hearth || x >= hearth + 3), `${name} 창 ${x}이 벽 안에 있고 벽난로와 겹치지 않는다`);
       assert.ok(h > exit[1], `${name} 방 크기가 맞다`);
@@ -15701,6 +15725,22 @@ console.log('TEST SUITE PASSED:', {
   await loadMana();
   const hut = MANA_HOUSES[0];
   assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !manaRoomAt(32, 371) && !manaShadows().length, '그림을 못 받으면 옛 그림으로 남는다');
+}
+// 색 바꾸기 표 (render/colorLut.ts): 추적 방지 브라우저가 색 값을 1씩 흩뜨려도 같은 색으로 찾는다
+{
+  const { nearLut, packRgb } = await import('../src/game/render/colorLut');
+  const { DYES } = await import('../src/game/render/manaCells');
+  for (const dye of Object.values(DYES)) {
+    const exact = new Map(dye.flatMap(([, base]) => base.map((c) => [c, c] as const)));
+    const wide = nearLut(exact);
+    for (const c of exact.keys()) {
+      const [r, g, b] = [c >> 16, (c >> 8) & 255, c & 255];
+      assert.equal(wide.get(c), c, '기본 색은 제 색줄을 찾는다');
+      assert.equal(wide.get(packRgb(r ^ 1, g ^ 1, b ^ 1)), c, '값이 1씩 어긋난 점도 물든다');
+      assert.equal(wide.get(packRgb(r, g > 9 ? g - 9 : g + 9, b)), undefined, '다른 색은 건드리지 않는다');
+    }
+  }
+  assert.equal(nearLut(new Map([[0x101010, 'a'], [0x101011, 'b']])).get(0x101010), 'a', '이웃한 두 색은 저마다 제 값을 갖는다');
 }
 // Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인 등은 NPC 팩
 {

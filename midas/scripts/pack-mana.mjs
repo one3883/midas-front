@@ -79,9 +79,9 @@ for (const [name, { file, at, dye }] of Object.entries(CUTS)) {
 save('place', place, PLACE);
 /** 조각을 1/16칸까지 맞춰 그림에 겹친다. own = 파일 이름이 빈 조각이 쓰는 시트 */
 const paste = (out, parts, own) => {
-  for (const [file, sx, sy, pw, ph, dx, dy] of parts) {
+  for (const [file, sx, sy, pw, ph, dx, dy, flip] of parts) {
     const src = file ? pack(file) : own, [px, py, qx, qy] = [sx, sy, dx, dy].map((v) => Math.round(v * T));
-    for (let y = 0; y < Math.round(ph * T); y++) for (let x = 0; x < Math.round(pw * T); x++) if (qx + x >= 0 && qy + y >= 0 && qx + x < out.width && qy + y < out.height && px + x < src.width && py + y < src.height) dot(src, px + x, py + y, out, qx + x, qy + y);
+    for (let y = 0; y < Math.round(ph * T); y++) for (let x = 0; x < Math.round(pw * T); x++) if (qx + x >= 0 && qy + y >= 0 && qx + x < out.width && qy + y < out.height && px + x < src.width && py + y < src.height) dot(src, px + (flip ? Math.round(pw * T) - 1 - x : x), py + y, out, qx + x, qy + y);
   }
 };
 /** 눈 덮인 지붕은 눈밭과 색이 같아 묻힌다. 바깥과 닿은 흰 점을 그늘색으로 눌러 테두리를 낸다 */

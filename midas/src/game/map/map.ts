@@ -125,6 +125,14 @@ if (SKY) for (let y = SKY.y; y < SKY.y + SKY.h; y++) for (let x = SKY.x; x < SKY
     for (let i = 0; i < OUTDOOR_H * W; i++) if (tile[i] === STALL && top.has(props[i] & 0x1fffffff)) tile[i] = court[i] || dirt[i] ? ROAD : SOIL;
   }
 }
+/** 성벽 두께: tmx의 얇은 성벽 둘레에 더 막는 칸 (x, y, 너비, 높이). 두꺼운 성벽 그림(render/manaTown.ts의 rampart·SIDE_WALLS·탑)이 덮는 자리와 같다 */
+export const THICK_WALLS: readonly (readonly [x: number, y: number, w: number, h: number])[] = [
+  [101, 72, 3, 97], [200, 72, 3, 97], // 서쪽·동쪽
+  [104, 70, 28, 6], [171, 70, 29, 6], // 북쪽은 바깥으로 두 줄 더
+  [101, 172, 48, 6], [154, 172, 49, 6], // 남쪽도 바깥으로 두 줄 더 (나무 그늘에 뚫려 있던 칸까지 막는다)
+  ...[101, 127, 145, 155, 174, 200].map((x) => [x, 178, 3, 1] as const), // 앞으로 나온 탑 밑동
+];
+for (const [x0, y0, w, h] of THICK_WALLS) for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) tile[I(x, y)] = WALL;
 export const riverX = (y: number) => shoreline[y] ?? W;
 // 분지: 성벽 마을과 남문 밖 밭. 그 밖(숲·구릉·강 건너)은 외곽이다.
 const townArea = (() => {
@@ -540,7 +548,8 @@ export const BOULDERS: readonly { x: number; y: number }[] =
 
 /** 주인공 집 아래 풀 (지도의 type grassNode 점). 맨손이나 낫으로 뜯고 칸을 막지 않는다 */
 export const GRASS_NODES: readonly { x: number; y: number }[] =
-  places.filter(p => p.type === 'grassNode').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }));
+  places.filter(p => p.type === 'grassNode').map(p => ({ x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize) }))
+    .map(({ x, y }) => ({ x: tile[I(x, y)] === WALL ? x - 1 : x, y })); // 두꺼워진 동쪽 성벽(THICK_WALLS)에 묻히는 풀은 한 칸 안쪽에 난다
 
 /** 벨 수 있는 큰 나무: 남서 단풍나무(maple)·남동 고목(ancient)·마른 고목(deadwood). 생성기가 지도 그림에 굽지 않고 남긴다.
  *  px·py·w·h = 그림 자리(픽셀), sx = 계절 나무 시트(world/big_trees*.png)의 가로 자리, base = 밑동 칸을 감싼 네모(칸).
@@ -558,6 +567,8 @@ export const BIG_TREES: readonly { id: number; kind: BigTreeKind; sx: number; px
 export const BARN_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
   places.filter(p => p.type === 'barnLot').map(rectOf);
 
+/** 지도의 워프 방 자리와 나가는 칸 (칸 종류는 건드리지 않는다). 건물 표 B에 없는 방 그림이 쓴다 */
+export const warpRoom = (name: string) => { const r = warpByName.get(name), exit = warpExitByName.get(`${name} 출구`); return r && exit ? { ...r, exit } : null; };
 export type BarnRoom = { x: number; y: number; w: number; h: number; exit: Pos; floors: Pos[] };
 /** 생성기가 만든 Farm 헛간 워프 방 하나(이름 name, 출구 'name 출구')를 읽어 바닥·벽 칸을 정한다 */
 function barnRoom(name: string): BarnRoom | null {

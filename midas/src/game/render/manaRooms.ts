@@ -1,4 +1,4 @@
-// Mana Seed 실내 자료(살림집, 가게와 일터, 2층 살림방, 대장간 지하, 여관과 마을 회관, 마법사 저택): 방마다 가구·창·벽걸이가 어디에 놓이는지. 순수 자료와 계산만 둔다.
+// Mana Seed 실내 자료(살림집, 가게와 일터, 2층 살림방, 대장간 지하, 여관과 마을 회관, 마법사 저택, 축사, 우리 집 지하실): 방마다 가구·창·벽걸이가 어디에 놓이는지. 순수 자료와 계산만 둔다.
 // 벽·바닥·테두리는 방 크기만 보고 render/mana.ts가 깔고, 그 재료는 집 바깥과 같은 팩을 쓴다 (manaTown.ts MANA_HOUSES의 pack).
 // 칸은 방 왼쪽 위에서 센다. 네모난 방은 0·1줄이 벽, 2줄부터 바닥이고, 그림만 벽을 한 줄 위(-1)까지 올린다. 들쭉날쭉한 방은 floor에 바닥 네모들을 적으면 벽이 그 위에 저절로 선다.
 // 지킬 것: 서 있는 가구는 지도에서 원래 막힌 칸에만 놓고, 막힌 칸은 빠짐없이 덮는다 (scripts/test-gameplay.ts가 본다).
@@ -6,6 +6,7 @@ import type { Cut } from './manaPlace';
 
 const COZY = 'Cozy Furnishings 2.3/cozy furnishings ';
 const STAIRS = 'Timber Roof Home 4.2b/extras/bonus wooden stairs v1', ALCHEMY = 'Alchemy Gear 2.0/alchemy ', MILL = 'Mill & Bakery/mill and bakery', SMITH = 'Smithing Gear 2.0/blacksmithing sheets/blacksmithing ', CRATES = 'Village Accessories 2.3/village accessories 16x32', LIBRARY = 'Grand Library 2.2/grand library v01';
+const FARM = 'Livestock Accessories/';
 const HEARTH = 'Half-Timber Home 4.2/extras/bonus fireplace';
 /** 집 팩마다 실내 시트. 넷 모두 칸 배치가 같다 */
 export const ROOM_SHEETS = {
@@ -79,6 +80,10 @@ const PIECES: Record<string, Cut> = {
   candleStand: { file: `${CANDLES}16x48 v04`, at: [2, 0, 1, 3] }, candelabra: { file: `${CANDLES}16x32 v04`, at: [2, 4, 1, 2] }, brazier: { file: `${CANDLES}16x32 v04`, at: [2, 10, 1, 2] },
   bookWide: { file: LIBRARY, at: [0, 4, 4, 4] }, geode: { file: LIBRARY, at: [11, 6, 1, 2] }, crystal: { file: LIBRARY, at: [12, 6, 1, 2] }, lectern: { file: LIBRARY, at: [10, 12, 1, 2] }, lecternFlat: { file: LIBRARY, at: [11, 12, 1, 2] },
   floorWood: { file: LIBRARY, at: [11, 1, 1, 1] }, floorTile: { file: CASTLE, at: [26, 6, 1, 1] },
+  // 축사: 건초 더미와 건초 시렁, 여물통과 물통, 둥지, 들통, 칸막이 울타리, 바닥에 흩은 짚
+  hayPile: { file: `${FARM}hay pile 48x48`, at: [0, 0, 3, 3] }, hayRack: { file: `${FARM}livestock accessories`, at: [13, 0, 3, 2] }, feedTrough: { file: `${FARM}livestock accessories`, at: [10, 2, 3, 1] }, waterTrough: { file: `${FARM}livestock accessories`, at: [10, 5, 3, 1] },
+  nestEggs: { file: `${FARM}livestock accessories`, at: [12, 0, 1, 1] }, pail: { file: `${FARM}livestock accessories`, at: [4, 2, 1, 1] }, pailFeed: { file: `${FARM}livestock accessories`, at: [4, 3, 1, 1] }, pailWater: { file: `${FARM}livestock accessories`, at: [5, 3, 1, 1] },
+  straw: { file: `${FARM}livestock accessories`, at: [0, 2, 4, 3] }, stallFence: { file: 'Fences & Walls 3.1/plank fence 16x16', at: [3, 0, 1, 3] },
   // 벽걸이
   pic0: cut('16x16', 0, 1), pic1: cut('16x16', 1, 1), pic2: cut('16x16', 2, 1), pic3: cut('16x16', 3, 1), pic4: cut('16x16', 4, 1), pic5: cut('16x16', 6, 1),
   ladles: cut('16x16', 8, 1), pans: cut('16x16', 9, 1), knives: cut('16x16', 10, 1), herbs: cut('16x16', 11, 1), garlic: cut('16x16', 12, 1), shield: cut('16x16', 13, 1),
@@ -123,6 +128,8 @@ export interface RoomPlan {
   tall?: number;
   /** 다섯 줄 높이 고딕 창 [왼쪽 칸, 맨 아랫줄] (두 칸 너비, 성 팩만) */
   gothic?: readonly (readonly [x: number, y: number])[];
+  /** 바닥에 흩은 짚처럼 납작한 그림 [조각, x, 맨 윗줄] */
+  litter?: readonly (readonly [PieceName, number, number])[];
   /** 바닥 재질이 다른 곳 [조각, x, y, 너비, 높이] */
   zones?: readonly (readonly [PieceName, number, number, number, number])[];
   /** 바닥에 서서 늘 타는 큰 벽난로 [왼쪽 칸, 맨 아랫줄] (세 칸 너비, 굴뚝까지 다섯 줄) */
@@ -154,8 +161,29 @@ const onTop = (x: number, y: number, ...on: PieceName[]): Item[] => on.map((n, k
 
 /** 건물 그림이 집 팩이 아닌 곳(manaTown.ts BIGS)의 방 재료 */
 export const ROOM_PACK: Readonly<Record<string, RoomPack>> = { 잡화점: 'timber', '정거장 숙소': 'timber', '현자의 집': 'half', '중앙 여관': 'half', '마을 회관': 'stone', '마법사 저택': 'castle' };
-/** 살림집과 가게 방. 이름은 건물 이름 (map.ts B)이고, 2층 방은 뒤에 ' 2층'을 붙인다 (Building.upper) */
+/** 건물 표(map.ts B)에 없는 방: 자료 이름 → 재료와 지도의 워프 방 이름들. 축사 다섯은 같은 방이라 자료 하나를 함께 쓴다 */
+export const LONE_ROOMS: Readonly<Record<string, { pack: RoomPack; at: readonly string[] }>> = {
+  축사: { pack: 'timber', at: ['주인공 축사', '주인공 축사 오른쪽', '마을 축사 1', '마을 축사 2', '마을 축사 3'] },
+  '우리 집 지하실': { pack: 'castle', at: ['우리 집 지하실'] },
+};
+/** 살림집과 가게 방. 이름은 건물 이름 (map.ts B)이고, 2층 방은 뒤에 ' 2층'을 붙인다 (Building.upper). 건물이 아닌 방은 LONE_ROOMS */
 export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = {
+  // ── 축사 28×13칸 ──
+  '축사': {
+    floor: [[3, 4, 20, 6], [14, 10, 1, 1]],
+    items: [
+      { ...at('hayRack', 3, 5), deep: 2 }, { ...at('hayPile', 3, 8), deep: 3 }, at('pail', 3, 9),
+      at('crateLid', 7, 4), at('crateOpen', 7, 5), { ...at('stallFence', 9, 8), deep: 3 },
+      at('crateBrace', 21, 4), at('crateNew', 22, 4), at('sackGrain', 21, 5), at('sackTied', 22, 5), { ...at('hayRack', 20, 7), deep: 2 }, at('waterTrough', 20, 8), at('pailWater', 21, 9), at('pailFeed', 22, 9),
+    ],
+    windows: [10, 17], slits: [6], wall: [['herbs', 13, 2], ['garlic', 14, 2], ['knives', 20, 2]],
+    litter: [['straw', 10, 6], ['straw', 5, 6], ['straw', 16, 5]],
+  },
+  // ── 우리 집 지하실 30×18칸 ── 게임에는 아직 들어가는 길이 없다 (docs/homestead-upgrade-request.md 6장)
+  '우리 집 지하실': {
+    items: [at('hearth', 3, 2), { n: 'logs', x: 4, y: 2, z: 2 }],
+    windows: [], wall: [['tongs', 7, 0], ['hammers', 8, 0]], zones: [['floor|thatch', 1, 2, 28, 15]],
+  },
   // ── 10×8칸 ──
   '주인공 집': {
     items: [{ n: 'head2', x: 1, y: 1, flat: true }, { n: 'foot2', x: 1, y: 3, flat: true, z: QUILT }, at('stoolPlain', 1, 5), at('basketGrape', 3, 5), at('shelf3', 6, 5), at('stoolPlain', 8, 3)],

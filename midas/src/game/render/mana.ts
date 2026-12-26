@@ -1,4 +1,4 @@
-// Mana Seed 그림: 성 안(건물·땅·소품)과 살림집·가게·일터 방, 사람을 그린다 (사람은 render/manaPeople.ts). 나머지 방과 성 밖, 짐승은 아직 옛 그림이다.
+// Mana Seed 그림: 성 안(건물·땅·소품)과 살림집·가게·일터 방, 사람을 그린다 (사람은 render/manaPeople.ts). 성 밖과 짐승은 아직 옛 그림이다.
 // 칸·문·막힌 자리는 하나도 바꾸지 않는다. Mana Seed 한 칸(16점)을 지도 한 칸에 맞춘다.
 // 그림은 유료라 깃과 게임 빌드에 넣지 않는다. 개발 서버는 midas/mana-seed/를 그대로 내주고, 배포판은 에셋 프로젝트에서 받는다 (npm run deploy:assets, ../vercel.json).
 // 땅·집·소품은 npm run mana가 유료 팩에서 묶은 mana-seed/place/에서 온다. 조각표는 render/manaPlace.ts, 건물 자리는 render/manaTown.ts, 방 안은 render/manaRooms.ts.
@@ -7,14 +7,14 @@
 import { hash01 } from '../core/random';
 import type { Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
-import { B, BIG_TREES, BOULDERS, I, LOGGING_TREES, W, structBid, tile, type FlowerKind, type HerbKind, type LogTreeKind } from '../map/map';
+import { B, BIG_TREES, BOULDERS, I, LOGGING_TREES, W, structBid, tile, warpRoom, type FlowerKind, type HerbKind, type LogTreeKind } from '../map/map';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
 import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, ROAD, STALL, WALL } from '../map/tiles';
 import { crop } from '../map/traces';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
 import { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, PLACE_FILES, PLAZA, SAILS, SIDE_WALLS, TOWN_GROUND, TOWN_WALLS, type ManaHouse } from './manaTown';
 import { loadManaPeople, manaImage } from './manaPeople';
-import { MANA_ROOMS, ROOM_PACK, type RoomPack, type RoomPlan } from './manaRooms';
+import { LONE_ROOMS, MANA_ROOMS, ROOM_PACK, type RoomPack, type RoomPlan } from './manaRooms';
 import { setArtCell } from './screen';
 import { canvas } from './world';
 
@@ -86,7 +86,7 @@ export function findFillers(): Filler[] {
   const block = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) taken.add(I(a, b)); };
   for (const h of MANA_HOUSES) block(h.x, h.y - 6, h.w, 7);
   for (const b of BIGS) for (const [x, y] of b.at) block(Math.round(x) + b.solid[0], Math.round(y) + b.solid[1], b.solid[2], b.solid[3]);
-  for (const s of SIDE_WALLS) block(s.x, s.y0, 1, s.y1 - s.y0 + 1);
+  for (const s of SIDE_WALLS) block(s.x, s.y0, s.w, s.y1 - s.y0 + 1);
   for (const [x, y] of BOARDS) block(x, y, 2, 2);
   block(FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.w, FOUNTAIN.h);
   for (const t of LOGGING_TREES) taken.add(I(t.x, t.y));
@@ -212,17 +212,27 @@ export const manaBarn = (w: number, season: Season) => (manaOn ? art.get(`barn${
 // ───────── 살림집 방 (자료는 manaRooms.ts) ─────────
 export interface ManaRoom { x: number; y: number; w: number; h: number; /** 나가는 칸 (방 안에서 센 칸) */ exit: Cell; /** 2층: 나가는 칸이 맨 아래 바닥줄의 계단 구멍이다 */ up: boolean; /** 2층으로 오르는 계단 칸 */ climb?: Cell; /** 지하로 내려가는 계단 칸 (아래에서 위로 들어간다) */ dive?: Cell; pack: RoomPack; name: string; plan: RoomPlan; /** 바닥이 깔리는 칸 (y × 64 + x) */ floor: ReadonlySet<number>; /** 그림 너비. 바닥이 방 네모의 오른쪽 끝에 닿으면 테두리가 들게 한 칸 넓다 */ span: number; /** 자는 칸 */ beds: readonly Cell[] }
 let rooms: ManaRoom[] | undefined;
+/** 나가는 칸과 바닥 칸, 그림 너비 */
+function floorOf(r: { x: number; y: number; w: number; exit: readonly number[] }, plan: RoomPlan, up: boolean) {
+  const exit: Cell = [r.exit[0] - r.x, r.exit[1] - r.y], floor = new Set<number>([exit[1] * 64 + exit[0]]);
+  for (const [fx, fy, fw, fh] of plan.floor ?? [[1, 2, r.w - 2, exit[1] - (up ? 1 : 2)]]) for (let y = fy; y < fy + fh; y++) for (let x = fx; x < fx + fw; x++) floor.add(y * 64 + x);
+  return { exit, floor, span: r.w + ([...floor].some((i) => i % 64 === r.w - 1) ? 1 : 0) };
+}
 /** 새 그림으로 그리는 방들. 자리와 크기는 지도의 워프 방 그대로다 */
 export const manaRooms = () => rooms ??= Object.entries(MANA_ROOMS).flatMap(([name, plan]): ManaRoom[] => {
+  const lone = LONE_ROOMS[name];
+  if (lone) return lone.at.flatMap((n): ManaRoom[] => {
+    const r = warpRoom(n);
+    return r ? [{ x: r.x, y: r.y, w: r.w, h: r.h, pack: lone.pack, name, plan, up: false, beds: [], ...floorOf(r, plan, false) }] : [];
+  });
   const up = name.endsWith(' 2층'), down = name.endsWith(' 지하'), home = up || down ? name.slice(0, -3) : name;
   const b = B.find((o) => o.name === home), r = up ? b?.upper : down ? b?.cellar : b?.warp;
   const pack = MANA_HOUSES.find((h) => h.name === home)?.pack ?? ROOM_PACK[home];
   if (!b || !r || !pack) return [];
   const local = ([x, y]: readonly number[]): Cell => [x - r.x, y - r.y];
-  const exit = local(r.exit), main = !up && !down, floor = new Set<number>([exit[1] * 64 + exit[0]]);
-  for (const [fx, fy, fw, fh] of plan.floor ?? [[1, 2, r.w - 2, exit[1] - (up ? 1 : 2)]]) for (let y = fy; y < fy + fh; y++) for (let x = fx; x < fx + fw; x++) floor.add(y * 64 + x);
+  const main = !up && !down;
   return [{
-    x: r.x, y: r.y, w: r.w, h: r.h, exit, up, pack, name, plan, floor, span: r.w + ([...floor].some((i) => i % 64 === r.w - 1) ? 1 : 0),
+    x: r.x, y: r.y, w: r.w, h: r.h, up, pack, name, plan, ...floorOf(r, plan, up),
     climb: main && b.upper ? local(b.upper.stairs) : undefined, dive: main && b.cellar ? local(b.cellar.stairs) : undefined,
     beds: (b.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local),
   }];
@@ -290,6 +300,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
     }
   }
   g.restore();
+  for (const [n, x, y] of r.plan.litter ?? []) stamp(g, `in|${n}`, x, y + UP);
   const win = `in|window|${r.pack}`, rows = sun ? 3 : 2;
   for (const x of r.plan.windows) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 2 : 0, 0, 2, rows]);
   for (const x of r.plan.slits ?? []) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 5 : 4, 0, 1, rows]);
@@ -405,11 +416,10 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     prop(piece(`fountain${frame}`), FOUNTAIN.x + FOUNTAIN.w / 2 - 0.5, FOUNTAIN.y + FOUNTAIN.h - 1);
   }
   for (const s of SIDE_WALLS) {
-    if (!sees(s.x, s.y0, 1, s.y1 - s.y0)) continue;
-    const top = once('wallTop', 1, 1, (g) => g.drawImage(art.get('place')!, ATLAS.wallTop[0] * T + 8, ATLAS.wallTop[1] * T, T, T, 0, 0, T, T));
+    if (!sees(s.x, s.y0, s.w, s.y1 - s.y0)) continue;
     for (let y = Math.max(s.y0, camY - 1); y <= Math.min(s.y1, camY + rows + 1); y++) {
       stage.setDepth(0.1 + y * 0.001);
-      prop(top, s.x, y);
+      tiled(art.get(`big-sideWall${snow}`)!, s.x, y, s.w, 1);
     }
   }
   const lamp = (bid: number, base: number, x: number, y: number) => {

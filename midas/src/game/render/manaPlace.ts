@@ -54,7 +54,7 @@ for (const s of SEASONS4) {
   }
 }
 Object.assign(cuts, {
-  pave: { file: KEEP, at: [0, 10, 5, 3] }, wallTop: { file: KEEP, at: [12, 3, 2, 1] },
+  pave: { file: KEEP, at: [0, 10, 5, 3] },
   lowWall: { file: 'Fences & Walls 3.1/low stone wall 16x16', at: [0, 0, 7, 4] },
   'board|hours': { file: `${VILLAGE.replace('accessories', 'signposts')} 48x64`, at: [45, 0, 3, 4] }, 'board|notice': { file: `${VILLAGE.replace('accessories', 'notice boards')} 48x64`, at: [0, 8, 3, 4] },
   tallPlant: { file: `${VILLAGE} 16x48`, at: [0, 0, 1, 3] }, pot0: { file: `${VILLAGE} 16x16`, at: [5, 2, 1, 1] }, pot1: { file: `${VILLAGE} 16x16`, at: [6, 2, 1, 1] }, pot2: { file: `${VILLAGE} 16x16`, at: [7, 2, 1, 1] },

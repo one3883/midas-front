@@ -16,7 +16,7 @@ export const HOUSE_PACKS = {
 } as const;
 export type PackName = keyof typeof HOUSE_PACKS;
 /** 시트에서 오려 붙이는 조각. 칸 단위이고 16점보다 잘게(1/16칸) 쓸 수 있다. 파일이 빈 글자면 그 집의 팩이다 */
-export type Part = readonly [file: string, sx: number, sy: number, w: number, h: number, dx: number, dy: number];
+export type Part = readonly [file: string, sx: number, sy: number, w: number, h: number, dx: number, dy: number, flip?: boolean];
 const GOODS = 'Village Accessories 2.3/village accessories 16x16';
 /**
  * 1층 벽 한 칸을 글자 하나로 적는다: [시트 열, 시트 줄]. 위층 벽은 시트에서 여섯 줄 위에 같은 순서로 있다.
@@ -198,6 +198,18 @@ function fill(file: string, [sx, sy, sw, sh]: readonly [number, number, number, 
 function curtain(x: number, y: number, w: number, h: number): Part[] {
   return [...fill(KEEP, [3, 7, 2, 1], x, y, w, 1), ...fill(KEEP, [3, 8, 2, 1], x, y + 1, w, 1), ...fill(KEEP, [13, 12, 2, 2], x, y + 2, w, h - 4), ...fill(KEEP, [13, 14, 2, 2], x, y + h - 2, w, 2)];
 }
+/** 두꺼운 성벽 (7줄): 뒤 성가퀴, 그 안쪽 면, 나무 순찰길 두 줄, 앞 성가퀴와 앞면. 양 끝에는 탑으로 오르는 나무 계단을 놓는다 */
+function rampart(w: number): Part[] {
+  const out: Part[] = [
+    ...fill(KEEP, [7, 0, 1, 2], 0, 0, w, 2), ...fill(KEEP, [6, 13, 1, 1], 0, 2, w, 2),
+  ];
+  // 앞면은 두 가지 돌을 섞어 같은 무늬가 줄지어 보이지 않게 한다. 맨 아래 줄은 그늘진 밑돌
+  [0, 1, 3].forEach((row, y) => { for (let x = 0; x < w; x++) out.push((x * 5 + y * 3) % 7 < 3 ? [KEEP, 14, 12 + row, 1, 1, x, 4 + y] : [KEEP, 7, 7 + row, 1, 1, x, 4 + y]); });
+  for (const [x, dir] of [[1, 1], [w - 2, -1]]) for (const [col, top] of [[0, 1], [1, 2]]) for (let y = top; y < 4; y++) out.push([KEEP, 5, y === top ? 11 : 12, 1, 1, x + col * dir, y, dir < 0]);
+  out.push(...fill(KEEP, [7, 4, 1, 1], 0, 3, w, 1));
+  for (let x = 4; x < w - 3; x += 7) out.push([KEEP, 9, 12, 1, 2, x, 4]);
+  return out;
+}
 /** 네모난 탑: 위에서 내려다본 꼭대기(양옆 반 칸이 튀어나온다) roof줄 + 앞 벽. 몸통은 w - 2칸 */
 function tower(x: number, y: number, w: number, roof: number, h: number): Part[] {
   const out: Part[] = [], mid = w - 2;
@@ -209,6 +221,7 @@ function tower(x: number, y: number, w: number, roof: number, h: number): Part[]
   row(1, y + 1, true);
   for (let k = 0; k < roof; k++) row(k ? 3 : 2, y + 2 + k, true);
   const top = y + 2 + roof;
+  out.push(...fill(KEEP, [7, 3, 1, 1], x + 1, top, mid, 1)); // 앞 성가퀴 틈으로 땅이 아니라 탑 바닥이 보이게
   for (const sy of [4, 5, 6]) row(sy, top + sy - 4, true);
   for (let dy = top + 3; dy < y + h; dy++) row(dy >= y + h - 2 ? 10 + dy - (y + h - 2) : 8 + ((dy - top) % 2), dy, false);
   // 넓은 채는 같은 돌이 줄지어 보이지 않게 가운데를 성벽 돌로 덮는다
@@ -290,15 +303,20 @@ const garden: Part[] = (() => {
 })();
 /** 분수 광장과 정원처럼 통째로 한 장인 큰 건물. at = 왼쪽 위 칸, base = 앞뒤를 가르는 줄, solid = 막힌 칸을 가리는 네모, door = 문 칸, glow = 밤에 불 켜지는 창 (그림 안 칸), snowRows = 눈 덮는 지붕이 끝나는 줄, eaves = 뾰족한 지붕 옆이 비어 그림자를 넣지 않는 위쪽 줄 수 */
 export interface Big { name: string; w: number; h: number; at: readonly (readonly [x: number, y: number])[]; parts: readonly Part[]; solid: readonly [x: number, y: number, w: number, h: number]; door?: readonly [number, number]; glow?: readonly (readonly [number, number])[]; snowRows?: number; eaves?: number }
-const TOWER_AT = [[128, 67], [102, 67], [175, 67], [201, 67], [102, 98], [201, 98], [102, 134], [201, 134], [102, 167], [128, 167], [175, 167], [201, 167]] as const;
 export const BIGS: readonly Big[] = [
-  { name: 'wallNW', w: 29, h: 5, at: [[103, 71]], parts: curtain(0, 0, 29, 5), solid: [0, 0, 29, 5] },
-  { name: 'wallNE', w: 31, h: 5, at: [[171, 71]], parts: curtain(0, 0, 31, 5), solid: [0, 0, 31, 5] },
-  { name: 'wallSW', w: 48, h: 5, at: [[101, 171]], parts: curtain(0, 0, 48, 5), solid: [0, 0, 48, 5] },
-  { name: 'wallSE', w: 49, h: 5, at: [[154, 171]], parts: curtain(0, 0, 49, 5), solid: [0, 0, 49, 5] },
-  { name: 'tower', w: 5, h: 10, at: TOWER_AT.map(([x, y]) => [x - 2, y] as const), parts: [...tower(0, 0, 5, 1, 10)], solid: [0, 0, 5, 10] },
-  { name: 'gateTower', w: 5, h: 14, at: [[144, 163], [154, 163]], parts: [...tower(0, 0, 5, 2, 14), banner(4, 2, 9)], solid: [0, 0, 5, 14] },
-  { name: 'gate', w: 5, h: 7, at: [[149, 169]], parts: [...fill(KEEP, [3, 7, 2, 1], 0, 0, 5, 1), ...fill(KEEP, [3, 8, 2, 1], 0, 1, 5, 1), ...fill(KEEP, [13, 12, 2, 2], 0, 2, 5, 1), [KEEP, 4, 3, 1, 1, 1, 3.6], [KEEP, 4, 3, 1, 1, 2, 3.6], [KEEP, 4, 3, 1, 1, 3, 3.6], [KEEP, 0, 4, 5, 1, 0, 3], [KEEP, 0, 5, 1, 1, 0, 4], [KEEP, 4, 5, 1, 1, 4, 4], [KEEP, 0, 5, 1, 1, 0, 5], [KEEP, 4, 5, 1, 1, 4, 5], [KEEP, 0, 5, 1, 1, 0, 6], [KEEP, 4, 5, 1, 1, 4, 6]], solid: [0, 0, 5, 7] },
+  { name: 'wallNW', w: 28, h: 7, at: [[104, 69]], parts: rampart(28), solid: [0, 1, 28, 6] },
+  { name: 'wallNE', w: 29, h: 7, at: [[171, 69]], parts: rampart(29), solid: [0, 1, 29, 6] },
+  { name: 'wallSW', w: 44, h: 7, at: [[104, 171]], parts: rampart(44), solid: [0, 0, 44, 7] },
+  { name: 'wallSE', w: 45, h: 7, at: [[155, 171]], parts: rampart(45), solid: [0, 0, 45, 7] },
+  // 옆 성벽 위에 선 탑은 앞면이 성벽에 가려 윗부분만 보인다
+  { name: 'sideTower', w: 5, h: 7, at: [[100, 67], [199, 67], [100, 98], [199, 98], [100, 134], [199, 134]], parts: tower(0, 0, 5, 1, 7), solid: [0, 0, 5, 7] },
+  { name: 'tower', w: 5, h: 10, at: [[126, 67], [173, 67]], parts: tower(0, 0, 5, 1, 10), solid: [0, 0, 5, 10] },
+  { name: 'southTower', w: 5, h: 11, at: [[100, 168], [126, 168], [173, 168], [199, 168]], parts: tower(0, 0, 5, 1, 11), solid: [0, 0, 5, 11] },
+  // 옆 성벽 한 줄: 양쪽 성가퀴와 돌 순찰길. 자리는 SIDE_WALLS가 정한다
+  { name: 'sideWall', w: 3, h: 1, at: [], parts: [[KEEP, 7, 3, 1, 1, 0, 0], [KEEP, 7, 3, 1, 1, 1, 0], [KEEP, 7, 3, 1, 1, 2, 0], [KEEP, 10, 6, 1, 1, 0, 0], [KEEP, 11, 6, 1, 1, 2, 0]], solid: [0, 0, 3, 1] },
+  { name: 'gateTower', w: 5, h: 14, at: [[144, 165], [154, 165]], parts: [...tower(0, 0, 5, 2, 14), banner(4, 2, 9)], solid: [0, 0, 5, 14] },
+  // 문루: 양 끝 한 칸은 문탑과 성벽 사이를 메우는 벽이고, 가운데 세 칸이 길이다
+  { name: 'gate', w: 7, h: 7, at: [[148, 171]], parts: [...fill(KEEP, [7, 0, 1, 2], 0, 0, 7, 2), ...fill(KEEP, [7, 7, 1, 1], 0, 2, 7, 1), ...[0, 6].map((x): Part => [KEEP, 7, 7, 1, 4, x, 3]), ...[2, 3, 4].map((x): Part => [KEEP, 4, 3, 1, 1, x, 3.6]), [KEEP, 0, 4, 5, 1, 1, 3], ...[4, 5, 6].flatMap((y): Part[] => [[KEEP, 0, 5, 1, 1, 1, y], [KEEP, 4, 5, 1, 1, 5, y]])], solid: [0, 0, 7, 7] },
   { name: 'hall', w: 35, h: 40, at: [[134, 44]], parts: hall, solid: [1, 2, 33, 38], door: [151, 83], glow: [[10.5, 16.5], [12.5, 16.5], [17.5, 16.5], [22.5, 16.5], [24.5, 16.5]] },
   { name: 'manor', w: 31, h: 31, at: [[171.4375, 76.5]], parts: manor, solid: [1, 0, 29, 26], door: [186, 106], glow: [[7.6, 25], [9.6, 25], [20.6, 25], [22.6, 25], [15, 11.5]], eaves: 14 },
   { name: 'inn', w: 11, h: 15, at: [[136, 110]], parts: inn, solid: [0, 0, 11, 15], door: [141, 124], glow: [[3, 13], [8, 13], [4, 9], [7, 9]], snowRows: 8, eaves: 7 },
@@ -307,8 +325,8 @@ export const BIGS: readonly Big[] = [
   { name: 'sage', w: 10, h: 13, at: [[103.5, 70]], parts: sage, solid: [0, 0, 9, 13], door: [108, 82], glow: [[3.5, 11], [6.5, 11]], snowRows: 10, eaves: 5 },
   { name: 'garden', w: 16, h: 16, at: [[184, 126]], parts: garden, solid: [0, 0, 16, 16] },
 ];
-/** 동·서 옆 성벽: 한 칸 너비라 위에서 본 성가퀴만 보인다. 칸마다 제 줄을 앞뒤 기준으로 쓴다 */
-export const SIDE_WALLS = [{ x: 102, y0: 76, y1: 167 }, { x: 201, y0: 76, y1: 167 }] as const;
+/** 동·서 옆 성벽 (세 칸 너비): 위에서 본 순찰길과 양쪽 성가퀴. 줄마다 제 줄을 앞뒤 기준으로 쓴다. 막는 칸은 map.ts THICK_WALLS */
+export const SIDE_WALLS = [{ x: 101, w: 3, y0: 74, y1: 168 }, { x: 200, w: 3, y0: 74, y1: 168 }] as const;
 /** 두 칸짜리 팻말 자리 (왼쪽 위 칸)와 판자 종류. 가게 영업시간 팻말과 광장 게시판이다 */
 export const BOARDS: readonly (readonly [x: number, y: number, kind: 'hours' | 'notice'])[] = [
   [152, 102, 'notice'], [106, 93, 'hours'], [120, 105, 'hours'], [105, 107, 'hours'], [107, 116, 'hours'], [154, 120, 'hours'], [177, 120, 'hours'], [138, 125, 'hours'], [170, 132, 'hours'], [192, 159, 'hours'],
@@ -322,7 +340,7 @@ export const SAILS = { x: 108.5, y: 100.6, size: 7, frames: 8 } as const;
 /** 새 그림을 입히는 땅: 성벽 안쪽과 회관 해자 (x, y, 너비, 높이) */
 export const TOWN_GROUND = [[102, 72, 100, 104], [131, 50, 41, 34]] as const;
 /** 옛 건물 그림을 걷어내는 자리 (성벽 탑이 땅보다 넓다) */
-export const TOWN_WALLS = [[100, 67, 104, 110], [131, 44, 41, 40]] as const;
+export const TOWN_WALLS = [[100, 67, 104, 112], [131, 44, 41, 40]] as const;
 /** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS) */
 export const BARN_WIDTHS = [5, 7] as const;
 /** 게임이 불러오는 mana-seed/place/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
