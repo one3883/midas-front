@@ -687,6 +687,7 @@ export interface Foe {
   aquatic?: boolean; // 호수 생물: 호수(LAKE) 칸만 다닌다. 주인공이 물에 들어와야만 싸움이 난다 (units/lakeLife.ts)
   roadGuard?: boolean; // 길 위 로드사이드 조우: 거리 6~7칸에 닿으면 전투 전 선제 선택창을 띄운다
   roadPrompted?: boolean; // 이미 거리 선제 선택을 마쳤는지
+  outing?: boolean; // 외출 길목을 막고 선 무리: 제자리를 지키고, 먼저 덤비지 않고 거리 7칸에서 고르게 한다 (combat/outing.ts)
   feedingSecretId?: number; // 뒤틀린 식구 야간 배식 중 잠깐 모습을 드러낸 비밀 번호
   feedRevealUntil?: number; // 배식 후 다시 은신처로 숨는 시각
   seen?: PersonSighting; // 마지막으로 알아챈 사람 (units/perception.ts). units/foes.ts seenLead가 읽어 찾아가거나 비켜 간다

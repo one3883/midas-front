@@ -1,4 +1,5 @@
 import { CB } from '../combat/combat';
+import { outingObjective } from '../combat/outing';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { JDAY, SEASONS, dayOf } from '../core/time';
@@ -158,6 +159,8 @@ function sideGoals(): JournalGoal[] {
   if (P.gone) return [];
   const goals: JournalGoal[] = [];
   if (CB) goals.push({ id: 'combat', title: '전투에서 살아남기', next: combatInstruction(), urgent: true });
+  const outing = outingObjective();
+  if (outing) goals.push({ id: 'outing', urgent: true, ...outing });
   const arm = hungryArm();
   if (arm) {
     goals.push({

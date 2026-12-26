@@ -5,6 +5,7 @@
 // 그래서 바뀌는 값은 G 안에 넣고 `G.mins += 2`처럼 고친다.
 // 배열·객체처럼 안쪽만 바뀌는 것(glowers 등)은 따로 export해도 된다.
 
+import type { Outing } from '../combat/outing';
 import type { RestoreState } from '../prologue/restore';
 import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
@@ -107,6 +108,7 @@ export const G = {
   lastMoodDay: -99,
   craftedRelics: {} as Record<string, CraftedRelic>,
   restore: null as RestoreState | null, // 본편 클라라 되돌리기: 학자의 계절 주문과 바친 개수 (prologue/restore.ts)
+  outing: null as Outing | null, // 오늘의 외출: 도시락과 지금 자리 (combat/outing.ts). 옛 저장에는 없다
   festival: null as FestivalState | null, // 계절 축제 품평회 (village/festival.ts)
   expedition: null as Expedition | null, // 헌터·경비병 바깥 원정 (village/expedition.ts)
   lastExpeditionDay: 0,

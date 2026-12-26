@@ -21,6 +21,7 @@ import { TW_MATS, makeBear, makeFox, makeSnake, sixleg, wandBandit } from '../un
 import { GOODS } from '../village/goods';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
 import { CB, startCombat } from './combat';
+import { outingOn } from './outing';
 
 export const ROAD_ENCOUNTER_COOLDOWN = 1440;
 const FOOD_FEED_IDS = ['meat', 'bread', 'stew', 'milk', 'egg', ...CROP_IDS];
@@ -263,6 +264,7 @@ function placeClusterAround(group: Foe[], center: Pos, guardOnly: boolean) {
 export function maybeEncounter(force: boolean) {
   // 도망자 신분이 남는 본편에서는 길 위 조우가 난다. 6장은 대본 싸움(도적·숲의 왕)이 있어 막아 둔다
   if (CB || G.paused || G.dead || P.gone || pMonster() || (P.fugitive && P.story !== 'main')) return;
+  if (outingOn()) return; // 외출 길에는 정해진 싸움만 있다 (outing.ts)
   if (!isOutskirtSpot(P.x, P.y)) return;
 
   const h = hourOf();
@@ -369,7 +371,7 @@ export function maybeEncounter(force: boolean) {
   }
 }
 
-function hasCoverNearPlayer(): boolean {
+export function hasCoverNearPlayer(): boolean {
   for (let dy = -3; dy <= 3; dy++) {
     for (let dx = -3; dx <= 3; dx++) {
       const nx = P.x + dx;

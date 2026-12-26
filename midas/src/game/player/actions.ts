@@ -11,6 +11,7 @@ import type { ChoiceOption, FarmAnimal, Npc, VillageSecret } from '../core/types
 import { CB, startCombat } from '../combat/combat';
 import { combatStep } from '../combat/combatInput';
 import { maybeEncounter, stepRoadGuardProximity } from '../combat/encounters';
+import { stepOuting } from '../combat/outing';
 import { B, H, I, W, bidA, epass, indoor, innH, pass, pavedAt, pillarH, school, tile, warpIn, warpOut } from '../map/map';
 import { CROP_IDS } from '../map/crops';
 import { D8, canStep as canStepCell, cheb } from '../map/path';
@@ -278,6 +279,7 @@ export function move(dx: number, dy: number) {
   nextStepAt = from + stepMs(sx, sy);
   springVillageStep(); // 용수철 다리는 20걸음마다 기력 1
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
+  stepOuting(true);
   stepRoadGuardProximity();
   stepNightWitness();
   stepRoadsideWorldEffects();

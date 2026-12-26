@@ -36,6 +36,7 @@ import { recordCombatEncounter } from '../village/lifeStories';
 import { combatClock } from '../world';
 import { type FoeId, type FoeProfile } from '../battle/foes';
 import { armAfterCombat } from './rightArm';
+import { outingFell, outingFought } from './outing';
 import { unitAt } from './grid';
 import { banditSurrendered, handleCapturedEnemies, mysteryCombatHook, twistedFed, wildlifeFed, wildlifeScared } from './pacify';
 import { claimKills, personDied, type CombatResult, type Fighter } from './combat';
@@ -283,11 +284,13 @@ function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: 
   G.paused = false;
   if (over === 'lose') {
     playSfx('hurt');
+    outingFell(); // 외출 중이었으면 주운 것을 잃는다 (집으로 옮기기 전에)
     const rescuer = mates.find((n) => G.students.includes(n) && G.npcs.includes(n) && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
     wakeInClinic(foeName, rescuer?.name);
     render();
     return;
   }
+  outingFought(foes, over === 'fled');
   render();
   armAfterCombat(); // 오른팔이 허기로 꿈틀댄다 (지도 전투와 같다)
   // 힘 조절·이슬·비누·고무줄로 쓰러뜨린 도적·마을 사람: 지도 전투의 생포와 같은 처분 창. 무리면 한 창에 함께

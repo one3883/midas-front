@@ -521,6 +521,7 @@ function stepFoe(f: Foe, tick: number) {
     if (f.sleep === 0 && awareOf(f.x, f.y, 'sight')) log(`${J(f.name, '이', '가')} 잠에서 깨어난다.`);
     return;
   }
+  if (f.outing) return; // 외출 길목을 막고 선 무리는 주인공이 고를 때까지 제자리에 있다 (combat/outing.ts)
   // 숲의 왕은 바위산 꼭대기를 떠나지 않는다 (우연을 쓰지 않는다)
   if (f.forestKing) {
     forestKingStep(f);

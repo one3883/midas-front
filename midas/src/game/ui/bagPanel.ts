@@ -6,6 +6,7 @@
 // 창 위 [소지품]·[제작] 탭(또는 [C] 키, 톱니 메뉴 '제작 (C)')으로 창 전체를 제작 목록으로 바꾼다. 목록 자료는 rules/recipes.ts craftRows가 만들고
 // 여기서는 그리기만 한다: 배운 것은 [만들기]와 지금 만들 수 있는 수, 안 배운 것은 흐리게 누구에게 몇 닢에 배우는지. 넘치면 쪽을 넘긴다.
 
+import { outingBlocksEating } from '../combat/outing';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { CROP_IDS, CROPS } from '../map/crops';
@@ -200,7 +201,7 @@ function foodInfo(id: string): { meals: number; unit: string } | null {
 
 export function eatFromBag(it: { id: string; name: string }) {
   const info = foodInfo(it.id);
-  if (!info) return;
+  if (!info || outingBlocksEating()) return;
   if (P.full >= TOO_FULL) {
     log('배가 불러 더 들어가지 않는다.');
     return;

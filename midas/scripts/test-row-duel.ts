@@ -6,19 +6,26 @@ import { FOES as ROW_FOES } from '../src/game/battle-dd/monsters';
 import { fallenWord } from '../src/game/battle-dd/words';
 import { bodyRatio, heroFell, hurtBody, makeRowDuel, scriptEnding, setRowView, type RowDuel } from '../src/game/combat/rowDuel';
 import { duelOpen, duelTension, startDuel } from '../src/game/combat/duel';
+import { LUNCH_HEAL, OUTING_SPOTS, openFork, outingObjective, startOuting, stepOuting } from '../src/game/combat/outing';
 import { eventRandom, seedEvents } from '../src/game/core/random';
 import { G } from '../src/game/core/state';
 import type { Foe, Npc, PartName } from '../src/game/core/types';
 import { initVillage } from '../src/game/initVillage';
+import { area, epass, indoor, insideTownWalls } from '../src/game/map/map';
+import { cheb } from '../src/game/map/path';
+import { loadGame, saveGame } from '../src/game/save';
+import { eatFromBag } from '../src/game/ui/bagPanel';
+import { checkDiscovery } from '../src/game/units/awareness';
+import { updateFoe } from '../src/game/units/foes';
 import { addItem, countItem } from '../src/game/player/inventory';
 import { P } from '../src/game/player/player';
 import { AMBUSH_BODY, AMBUSH_ROUNDS, startAmbush } from '../src/game/prologue/ambush';
 import { chapter2 } from '../src/game/prologue/ch1';
 import { chaseTalk, chaseTurn, fatherOf, friendOf, setupPrologue } from '../src/game/prologue/ch4';
-import { startChapter6 } from '../src/game/prologue/ch6';
+import { foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend } from '../src/game/prologue/classmate';
 import { FOREST_KING_CORE, makeForestKing } from '../src/game/units/forestKing';
-import { dialogKey, dialogOpen, frontChoiceLabels, frontText, pickLastChoice } from '../src/game/ui/choice';
+import { dialogKey, dialogOpen, frontChoiceLabels, frontText, pickChoice, pickLastChoice } from '../src/game/ui/choice';
 
 const storage = new Map<string, string>();
 const globals = globalThis as Record<string, unknown>;
@@ -526,3 +533,263 @@ for (const genders of [['M', 'F'], ['F', 'M'], ['F', 'F']] as const) {
 }
 setRowView(null);
 console.log('마을 싸움 대열 전투 잇기 테스트 통과');
+
+// ───────── 외출 (combat/outing.ts, docs/outing-design.md 1~2단계) ─────────
+{
+  setRowView((row, done) => { open = { row, done }; return { destroy() { open = null; } }; });
+  /** 열린 판을 그 결과로 끝낸다 */
+  const finish = (over: 'win' | 'lose' | 'fled') => {
+    const { row, done } = open!;
+    if (over === 'win') for (const f of row.foes) { f.unit.hp = 0; row.battle.slain[f.unit.id] = 'hero0'; }
+    if (over === 'lose') row.battle.heroes = row.battle.heroes.filter((u) => u !== row.hero);
+    row.battle.round = 0;
+    row.battle.outcome = over;
+    done();
+  };
+  const pick = (part: string) => {
+    const labels = frontChoiceLabels().join(' / ');
+    assert.ok(pickChoice(part), `"${part}" 단추가 있어야 함: ${labels}`);
+  };
+  const crop = (id: string) => countItem(P.inv, id);
+  const guards = () => G.foes.filter((f) => f.outing);
+  const FOOD = 'lampWheat';
+  const go = (king = true) => {
+    closeAll();
+    open = null;
+    fresh();
+    P.story = 'main';
+    P.arm = { name: '클라라', hunger: 60, stage: 4, fed: 0, potion: true };
+    G.mins = 40 * 1440 + 9 * 60;
+    G.outing = null;
+    for (const n of G.npcs) n.follow = false;
+    if (king) G.foes = [makeForestKing()];
+    P.inv = P.inv.filter((s) => s.id !== FOOD && s.id !== 'herbPoppy' && s.id !== FOREST_KING_CORE);
+    addItem(P.inv, FOOD, 5);
+  };
+  const at = (x: number, y: number) => {
+    const [cx, cy] = area([x, y], 8).find(([a, b]) => epass(a, b) && !indoor(a, b))!;
+    P.x = cx; P.y = cy;
+  };
+  /** 무리가 선 뒤 고르는 창까지 다가간다 */
+  const meet = (i: number) => {
+    at(...OUTING_SPOTS[i].at);
+    stepOuting();
+    const g = guards();
+    assert.ok(g.length, `${i + 1}번째 자리에 무리가 선다`);
+    if (!dialogOpen()) {
+      assert.ok(cheb(P, g[0]) > 5, '눈앞에 갑자기 서지 않는다');
+      P.x = g[0].x + 6; P.y = g[0].y;
+      stepOuting();
+    }
+    assert.ok(dialogOpen(), '7칸 안이면 멈춰 고른다');
+    return g;
+  };
+
+  // 남문을 걸어서 나서면 하루 한 번 묻는다
+  go();
+  const gate = (() => {
+    for (let y = 160; y < 180; y++) for (let x = 100; x < 240; x++)
+      if (insideTownWalls(x, y) && !insideTownWalls(x, y + 1) && [0, 1, 2, 3].every((k) => epass(x, y + k))) return [x, y] as const;
+    throw Error('남문이 없다');
+  })();
+  const walk = (y0: number, y1: number, x = gate[0]) => { P.x = x; for (P.y = y0; ; P.y += Math.sign(y1 - y0)) { stepOuting(true); if (P.y === y1 || dialogOpen()) return; } };
+  const cross = () => walk(gate[1], gate[1] + 3);
+  cross();
+  assert.ok(dialogOpen(), '남문을 나서면 묻는다');
+  pick('외출하지 않는다');
+  cross();
+  assert.ok(!dialogOpen(), '같은 날에는 다시 묻지 않는다');
+  assert.equal(crop(FOOD), 5);
+  go();
+  walk(gate[1] + 3, gate[1]);
+  assert.ok(!dialogOpen(), '성 안으로 들어올 때는 묻지 않는다');
+  for (let x = 100; x < 200; x++) if (!epass(x, gate[1] + 2)) { walk(gate[1], gate[1] + 1, x); assert.ok(!dialogOpen(), '성벽 안쪽 오목한 칸에서는 묻지 않는다'); }
+  G.mins = 40 * 1440 + 20 * 60;
+  cross();
+  assert.ok(!dialogOpen(), '저녁에는 묻지 않는다');
+
+  // 도시락은 셋까지. 떠나기 전에는 가방이 그대로다
+  go();
+  cross();
+  for (let k = 0; k < 3; k++) pick('하나를 싼다');
+  assert.ok(!frontChoiceLabels().some((l) => l.includes('하나를 싼다')), '셋을 싸면 더 싸지 못한다');
+  assert.equal(crop(FOOD), 5);
+  pick('도시락 3개로 떠난다');
+  assert.equal(crop(FOOD), 2);
+  assert.deepEqual(G.outing!.lunch, [FOOD, FOOD, FOOD]);
+  assert.ok(outingObjective()!.next.includes('구릉 어귀'));
+
+  // 외출 중에는 가방의 먹을 것을 먹지 못한다
+  P.full = 10;
+  eatFromBag({ id: FOOD, name: '밀' });
+  foodMenu();
+  assert.ok(!dialogOpen());
+  assert.equal(crop(FOOD), 2);
+
+  // 첫 자리: 아침에도 들개 둘이 제자리를 지키고, 먼저 덤비지 않는다
+  let group = meet(0);
+  assert.deepEqual(group.map((f) => f.kind), ['dog', 'dog']);
+  const was = group.map((f) => [f.x, f.y]);
+  G.paused = false;
+  for (let k = 0; k < 6; k++) for (const f of group) updateFoe(f, k);
+  assert.deepEqual(group.map((f) => [f.x, f.y]), was, '제자리를 지킨다');
+  P.x = group[0].x + 2;
+  checkDiscovery();
+  assert.ok(!open, '고르기 전에는 싸움이 나지 않는다');
+  // 저장했다 불러와도 외출과 무리가 이어진다
+  const outing = JSON.stringify(G.outing);
+  closeAll();
+  if (open) finish('fled');
+  go(); startOuting([FOOD]);
+  group = meet(0);
+  pick('맞서 싸운다');
+  assert.equal(open!.row.foes.length, 2);
+
+  // 달아나면 지난 것이 아니다. 깨어난 무리가 다시 막는다
+  finish('fled');
+  assert.equal(G.outing!.spot, 0);
+  P.x = group[0].x + 6; P.y = group[0].y;
+  stepOuting();
+  assert.ok(!dialogOpen(), '달아난 직후에는 쫓아오지 않는다');
+  G.foes.forEach((f) => { f.sleep = 0; });
+  saveGame();
+  loadGame();
+  assert.ok(outing.includes('"phase":"out"') && G.outing!.phase === 'out' && guards().length === 2, '저장에 외출이 남는다');
+  stepOuting();
+  pick('맞서 싸운다');
+  finish('win');
+  assert.equal(guards().length, 0);
+  stepOuting();
+  assert.ok(frontText().includes('갈림목'), '이기면 갈림목이 열린다');
+
+  // 갈림목: 도시락 하나를 쓰면 하나가 줄고, 다시 고른다. 가방의 작물은 그대로다
+  assert.equal(G.outing!.spot, 1);
+  const bag = crop(FOOD);
+  const hunger = P.arm!.hunger;
+  pick('오른팔');
+  assert.ok(P.arm!.hunger < hunger, '오른팔 굶주림이 준다');
+  assert.equal(G.outing!.lunch.length, 0);
+  assert.equal(crop(FOOD), bag);
+  assert.ok(frontText().includes('갈림목'));
+  pick('더 간다');
+  const mark = P.arm!.hunger;
+  meet(1);
+  assert.equal(P.arm!.hunger, mark, '더 간다고 굶주림이 오르지 않는다');
+  pick('맞서 싸운다');
+  assert.equal(open!.row.foes[0].ref && (open!.row.foes[0].ref as Foe).kind, 'moose');
+  finish('win');
+
+  // 돌아간다: 주운 것을 지키고, 성 안에 들면 끝난다
+  addItem(P.inv, 'herbPoppy', 2);
+  stepOuting();
+  assert.ok(frontText().includes('작은 바위산이다'), '받침에 맞는 조사');
+  pick('돌아간다');
+  assert.equal(G.outing!.phase, 'back');
+  at(...OUTING_SPOTS[1].at);
+  stepOuting();
+  assert.ok(!dialogOpen() && !guards().length, '돌아가는 길에는 정해진 싸움이 없다');
+  P.x = gate[0]; P.y = gate[1];
+  stepOuting();
+  assert.equal(G.outing!.phase, 'done');
+  assert.equal(crop('herbPoppy'), 2);
+  cross();
+  assert.ok(!dialogOpen(), '다녀온 날에는 다시 묻지 않는다');
+
+  // 몸: 내가 먹으면 성한 몸의 20%만큼, 동료에게 주면 동료가 낫는다. 쓰지 않은 도시락은 돌아온다
+  go();
+  const mate = G.npcs.find((n) => n.age >= 20 && !n.dead)!;
+  startOuting([FOOD, FOOD, FOOD]);
+  P.x = 60; P.y = 196;
+  mate.follow = true; mate.x = 61; mate.y = 196;
+  hurtBody(P.body, 0.5);
+  hurtBody(mate.body, 0.5);
+  const [me, him] = [bodyRatio(P.body), bodyRatio(mate.body)];
+  G.outing!.spot = 1;
+  openFork();
+  pick('내가 먹는다');
+  pick(`${mate.name}에게 준다`);
+  assert.ok(Math.abs(bodyRatio(P.body) - me - LUNCH_HEAL) < 0.05, '내 몸이 20% 낫는다');
+  assert.ok(Math.abs(bodyRatio(mate.body) - him - LUNCH_HEAL) < 0.05, '동료의 몸이 20% 낫는다');
+  assert.equal(G.outing!.lunch.length, 1);
+  pick('돌아간다');
+  const left = crop(FOOD);
+  P.x = gate[0]; P.y = gate[1];
+  stepOuting();
+  assert.equal(crop(FOOD), left + 1, '남은 도시락은 가방으로');
+  mate.follow = false;
+
+  // 도시락을 던져 주면 싸움 없이 그 자리를 지난다
+  go();
+  startOuting([FOOD]);
+  meet(0);
+  pick('던져 준다');
+  assert.ok(!open && G.outing!.lunch.length === 0);
+  stepOuting();
+  assert.ok(frontText().includes('갈림목') && G.outing!.spot === 1);
+  closeAll();
+
+  // 숨기의 성패는 세계 난수를 쓰지 않는다
+  go();
+  startOuting([]);
+  meet(0);
+  seedEvents(9);
+  const want = eventRandom();
+  seedEvents(9);
+  pick('몸을 숨겨');
+  assert.equal(eventRandom(), want);
+  if (open) finish('win');
+  closeAll();
+
+  // 쓰러지면 주운 것만 잃는다. 원래 가진 것과 돈, 숲의 왕의 핵은 그대로다
+  go();
+  P.story = 'ch6';
+  addItem(P.inv, 'herbPoppy', 1);
+  startOuting([FOOD, FOOD]);
+  addItem(P.inv, 'herbPoppy', 3);
+  addItem(P.inv, FOREST_KING_CORE, 1);
+  const money = G.money;
+  meet(0);
+  pick('맞서 싸운다');
+  finish('lose');
+  assert.equal(G.outing!.phase, 'done');
+  assert.equal(crop('herbPoppy'), 1);
+  assert.ok(crop(FOOD) >= 4, '도시락도 원래 내 것이라 돌아온다');
+  assert.equal(crop(FOREST_KING_CORE), 1);
+  assert.ok(G.money >= money);
+  assert.equal(guards().length, 0);
+
+  // 숲의 왕을 쓰러뜨리면 돌아가는 길이 된다
+  go();
+  startOuting([]);
+  G.outing!.spot = 2;
+  const fk = G.foes.find((f) => f.forestKing)!;
+  at(...OUTING_SPOTS[2].at);
+  stepOuting();
+  assert.equal(guards().length, 0, '숲의 왕이 있으면 다른 무리는 서지 않는다');
+  startDuel(fk);
+  finish('win');
+  assert.equal(G.outing!.phase, 'back');
+  assert.equal(crop(FOREST_KING_CORE), 1);
+
+  // 숲의 왕이 없는 외출은 들개 둘 → 곰 → 큰사슴
+  go(false);
+  startOuting([]);
+  const kinds: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    kinds.push(meet(i)[0].kind);
+    pick('맞서 싸운다');
+    finish('win');
+    stepOuting();
+    if (i < 2) pick('더 간다');
+  }
+  assert.deepEqual(kinds, ['dog', 'bear', 'moose']);
+  assert.equal(G.outing!.phase, 'back');
+
+  // 날이 바뀌면 끝난다
+  G.mins += 1440;
+  stepOuting();
+  assert.equal(G.outing!.phase, 'done');
+  closeAll();
+  setRowView(null);
+}
+console.log('외출 테스트 통과');

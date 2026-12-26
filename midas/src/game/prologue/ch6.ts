@@ -20,6 +20,7 @@ import type { FoeId } from '../battle/foes';
 import { CB } from '../combat/combat';
 import { startDuel } from '../combat/duel';
 import { unitAt } from '../combat/grid';
+import { outingBlocksEating } from '../combat/outing';
 import { bindFriend } from '../combat/rightArm';
 import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
 import { B, I, VISIT, bidA, epass, hideout, homePlot, houses, offset, parentsH, tile } from '../map/map';
@@ -213,6 +214,7 @@ function takeCrop(id: string) {
 export const showFoodMenu = () => !!P.arm || cropsHeld().length > 0;
 
 export function foodMenu() {
+  if (outingBlocksEating()) return;
   const today = dayOf();
   const opts: ChoiceOption[] = [];
   for (const id of cropsHeld()) {
@@ -271,8 +273,13 @@ export const armFloor = () => (armCraving() ? CROP_FLOOR : 0);
 const biteAt = () => (armCraving() ? CROP_FLOOR : BITE_AT);
 
 function feedArm(id: string) {
+  if (P.arm && takeCrop(id)) feedArmCrop(id);
+}
+
+/** 이미 꺼낸 작물 하나를 오른팔에 먹인다 (가방에서 꺼낸 것, 또는 외출 도시락 combat/outing.ts) */
+export function feedArmCrop(id: string) {
   const arm = P.arm;
-  if (!arm || !takeCrop(id)) return;
+  if (!arm) return;
   arm.hunger = Math.max(armFloor(), arm.hunger - 50);
   const today = dayOf();
   log(`${J(CROPS[id].name, '을', '를')} 오른팔에 내민다. 점토 틈이 벌어지며 통째로 삼킨다. (굶주림 ${arm.hunger})`);

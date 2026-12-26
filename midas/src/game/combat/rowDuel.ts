@@ -27,6 +27,7 @@ import { countItem, removeItem } from '../player/inventory';
 import { P, pname } from '../player/player';
 import { equipped } from '../player/relics';
 import { MAX_STAMINA } from '../player/stamina';
+import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorBonus, equippedIn } from '../rules/weapons';
 import { log } from '../ui/log';
@@ -267,7 +268,12 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
   const slot = (t: Fighter) => slots.find((s) => s.unit.id === t.id);
   const left = (ids: string[]) => ids.find((id) => countItem(P.inv, id) > spent.foods.filter((x) => x === id).length);
   const cost = (u: Unit, ratio: number) => bribeSilverCost(u.tr!, ratio);
-  const food = (u: Unit) => left(duelFoeId(u) === 'twisted' || !isFoeUnit(u) || foeInfo(u)!.surrenders ? negotiateFoodsInBag() : baitInBag());
+  // 외출 중에는 가방의 먹을 것 대신 도시락만 건넨다 (outing.ts)
+  const lunchLeft = () => {
+    const lunch = outingLunch();
+    return lunch?.find((id) => lunch.filter((x) => x === id).length > spent.foods.filter((x) => x === id).length);
+  };
+  const food = (u: Unit) => outingLunch() ? lunchLeft() : left(duelFoeId(u) === 'twisted' || !isFoeUnit(u) || foeInfo(u)!.surrenders ? negotiateFoodsInBag() : baitInBag());
   const relicsLeft = (id: Relic) => relicCount(id) - spent.relics.filter((x) => x === id).length;
 
   const offers = (b: Battle, t: Fighter): Offer[] => {
@@ -408,7 +414,7 @@ export function applyRow(row: RowDuel) {
 
   // 말 걸기로 내준 것
   G.money -= row.spent.silver;
-  for (const id of row.spent.foods) removeItem(P.inv, id, 1);
+  for (const id of row.spent.foods) if (!takeLunch(id)) removeItem(P.inv, id, 1);
   P.bracelet = Math.max(0, (P.bracelet || 0) - row.spent.bracelet);
   for (const id of row.spent.relics) {
     if (id === 'dew') G.pdew--;
