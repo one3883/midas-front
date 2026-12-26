@@ -7,6 +7,7 @@
 import type { RGB } from '../core/types';
 import { G } from '../core/state';
 import { dayOf, seasonOf, type Season } from '../core/time';
+import { calmGround } from './seasonLook';
 import { recolorSeason } from './seasons';
 import { DOOR_MAX_HP } from '../map/doors';
 import { B, H, I, W, bidA, tile, vari } from '../map/map';
@@ -243,7 +244,7 @@ function base(key: string, sheet: string, r: Rect, extra?: (g: CanvasRenderingCo
   let c = groundCache.get(key);
   if (!c) {
     c = cut(sheet, r);
-    if (sheet === 'plains') c = recolorSeason(c, season, true);
+    if (sheet === 'plains') c = calmGround(recolorSeason(c, season, true), season);
     if (extra) extra(c.getContext('2d')!);
     groundCache.set(key, c);
   }

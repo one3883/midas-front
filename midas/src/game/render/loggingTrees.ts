@@ -6,6 +6,7 @@
 
 import type { Season } from '../core/time';
 import type { RGB } from '../core/types';
+import { dropBakedShadow } from './seasonLook';
 import { SHEET, canvas, cut, type Rect } from './world';
 
 import type { BigTreeKind, FiberKind, FlowerKind, HerbKind, LogTreeKind, OreKind } from '../map/map';
@@ -68,7 +69,15 @@ export const BIG_STUMP_SCALE: Record<BigTreeKind, number> = { maple: 1, ancient:
 
 /** 큰 나무 계절 시트 (생성기 big_trees*.png. 원본이 가을) */
 const BIG_SHEET_KEY: Record<Season, string> = { 봄: 'bigTreesSpring', 여름: 'bigTreesSummer', 가을: 'bigTrees', 겨울: 'bigTreesWinter' };
-export const bigTreeSheet = (season: Season): HTMLImageElement | null => SHEET[BIG_SHEET_KEY[season]] ?? SHEET.bigTrees ?? null;
+const bigSheets = new Map<HTMLImageElement, HTMLCanvasElement>();
+/** 시트에 박힌 왼쪽 아래 그림자는 지운다. 그림자는 해를 따라 따로 드리운다 (render.ts standingShadows) */
+export function bigTreeSheet(season: Season): HTMLCanvasElement | null {
+  const src = SHEET[BIG_SHEET_KEY[season]] ?? SHEET.bigTrees;
+  if (!src) return null;
+  let sheet = bigSheets.get(src);
+  if (!sheet) bigSheets.set(src, sheet = dropBakedShadow(src));
+  return sheet;
+}
 
 type Ramp = readonly [RGB, RGB, RGB, RGB, RGB];
 const RAMP: Record<Season, Ramp> = {

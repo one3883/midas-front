@@ -4,6 +4,7 @@ import { I, OUTDOOR_H, structBid } from '../map/map';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
 import { buildOverheadMap, type OverheadMap } from './overhead';
 import { recolorSeason } from './seasons';
+import { SNOW_SETS, calmGround, snowOver } from './seasonLook';
 import { LAKE_SHEET, LAKE_SHEET_URL, lakeTileIds, lakeTileset, secondFrame } from './lakeTiles';
 import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
 import { litPixels, windowCells } from './windows';
@@ -34,6 +35,8 @@ export function preloadTown(scene: Phaser.Scene) {
 }
 
 type Source = HTMLCanvasElement | HTMLImageElement;
+/** 그림자를 드리우는 것의 자리 (칸 단위, round면 타원) */
+export type StandShadow = { x: number; y: number; w: number; h: number; round: boolean };
 type CachedTexture = { texture: Phaser.Textures.Texture; used: number };
 
 /** 등잔주 한 장면의 타일맵, 움직이는 그림, 화면에 고정된 픽셀 UI. */
@@ -53,6 +56,8 @@ class VillageStage {
   private readonly map: Phaser.Tilemaps.Tilemap;
   private readonly seasonTextures = new Map<string, Phaser.Textures.Texture>();
   private appliedSeason: Season | null = null;
+  /** 땅만 색을 낮춘 타일셋의 원래 그림. 나무·지붕(전경)은 이 그림으로 그린다 (seasonLook.ts) */
+  private readonly vividSets = new Map<string, Phaser.Textures.Texture>();
   private readonly lakeCells: [number, number, number][] = []; // 호수 칸 (x, y, 첫째 물결 장 gid)
   private readonly waterLayer: Phaser.Tilemaps.TilemapLayer | null;
   private lakeWave = 0;
@@ -65,6 +70,7 @@ class VillageStage {
   private readonly setPixels = new Map<string, ImageData>();
   private readonly lightMaps = new Map<string, { canvas: HTMLCanvasElement; texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image }>();
   private readonly halos = new Map<number, HTMLCanvasElement>();
+  private foot?: HTMLCanvasElement;
 
   constructor(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
     this.blends = blends;
@@ -168,6 +174,115 @@ class VillageStage {
       }
       if (tex) ts.setImage(tex);
     }
+    // 계절 그림이 없는 타일셋은 겨울에만 눈을 덮고, 다른 계절에는 원래 그림으로 되돌린다
+    for (const ts of this.map.tilesets) {
+      if (!SNOW_SETS.includes(ts.name) || !this.scene.textures.exists(ts.name)) continue;
+      const plain = this.scene.textures.get(ts.name);
+      const key = `snow|${ts.name}`;
+      if (season === '겨울' && !this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, snowOver(plain.getSourceImage() as Source, ts.name, this.indoorPixels(ts)));
+      ts.setImage(season === '겨울' ? this.scene.textures.get(key) : plain);
+    }
+    this.vividSets.clear();
+    for (const ts of this.map.tilesets) {
+      if (!ts.image || !(ts.name.startsWith(SWAP_PREFIX) || SEASONAL_SETS.has(ts.name))) continue;
+      const cached = (kind: string, make: () => HTMLCanvasElement) => {
+        const key = `${kind}|${season}|${ts.name}`;
+        const tex = this.seasonTextures.get(key) ?? this.scene.textures.addCanvas(key, make()) ?? undefined;
+        if (tex) this.seasonTextures.set(key, tex);
+        return tex;
+      };
+      const vivid = ts.image;
+      const calm = cached('calm', () => calmGround(vivid.getSourceImage() as Source, season));
+      if (!calm) continue;
+      this.vividSets.set(ts.name, vivid);
+      ts.setImage(calm);
+    }
+  }
+
+  /** 실내 방(지도 아래쪽)에 깔린 타일의 픽셀인가. 바깥과 같은 타일셋을 쓰므로 방 안에 눈이 쌓이지 않게 가른다 */
+  private indoorPixels(ts: Phaser.Tilemaps.Tileset): (x: number, y: number) => boolean {
+    const ids = new Set<number>();
+    for (const l of layers) for (let i = W * OUTDOOR_H; i < l.data.length; i++) {
+      const id = (l.data[i] & 0x1fffffff) - ts.firstgid;
+      if (id >= 0 && id < ts.total) ids.add(id);
+    }
+    return (x, y) => ids.has(Math.floor(y / tileSize) * ts.columns + Math.floor(x / tileSize));
+  }
+
+  private readonly solidCells = new Map<number, boolean>();
+  /** 전경 칸에 정말 그림이 있는가. 큰 나무 자리에는 칸만 막는 빈 타일이 깔려 있어 그림자를 만들면 안 된다 */
+  private castsShadow(i: number, list: readonly { gid: number }[]): boolean {
+    let solid = this.solidCells.get(i);
+    if (solid === undefined) {
+      solid = list.some(t => !this.isBlank(t.gid));
+      this.solidCells.set(i, solid);
+    }
+    return solid;
+  }
+
+  private isBlank(gid: number): boolean {
+    const ts = this.tilesetFor(gid);
+    if (!ts?.image) return true;
+    const local = gid - ts.firstgid;
+    const c = document.createElement('canvas');
+    c.width = c.height = tileSize;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(ts.image.getSourceImage() as Source, (local % ts.columns) * tileSize, Math.floor(local / ts.columns) * tileSize, tileSize, tileSize, 0, 0, tileSize, tileSize);
+    const d = g.getImageData(0, 0, tileSize, tileSize).data;
+    for (let k = 3; k < d.length; k += 4) if (d[k]) return false;
+    return true;
+  }
+
+  /** 건물·나무가 땅에 드리우는 그림자. 전경 타일이 있는 칸을 반 칸 단위로 칠해 해 반대쪽으로 밀고 부드럽게 늘린다.
+   *  standing = 타일이 아니라 그림으로 세우는 나무·축사의 그림자 자리 */
+  castShadows(camX: number, camY: number, cols: number, rows: number, S: number, dx: number, dy: number, alpha: number, standing: readonly StandShadow[]) {
+    if (alpha <= 0.01) return;
+    const pad = 4, w = (cols + pad * 2) * 2, h = (rows + pad * 2) * 2;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const cx = camX - pad + (x >> 1), cy = camY - pad + (y >> 1);
+      if (cx < 0 || cy < 0 || cx >= W || cy >= OUTDOOR_H) continue;
+      const list = this.overhead.byCell[I(cx, cy)];
+      if (!list || !this.castsShadow(I(cx, cy), list)) continue;
+      const p = (y * w + x) * 4;
+      data[p] = 38;
+      data[p + 1] = 22;
+      data[p + 2] = 48;
+      data[p + 3] = Math.round(255 * alpha * (list.some(t => t.isStruct) ? 1 : 0.7));
+    }
+    for (const { x: tx, y: ty, w: tw, h: th, round } of standing) {
+      const cx = (tx + tw / 2 - camX + pad) * 2, cy = (ty + th / 2 - camY + pad) * 2;
+      for (let y = Math.max(0, Math.floor(cy - th)); y < Math.min(h, cy + th); y++) for (let x = Math.max(0, Math.floor(cx - tw)); x < Math.min(w, cx + tw); x++) {
+        if (round && ((x + 0.5 - cx) / tw) ** 2 + ((y + 0.5 - cy) / th) ** 2 > 1) continue;
+        const p = (y * w + x) * 4;
+        data[p] = 38;
+        data[p + 1] = 22;
+        data[p + 2] = 48;
+        data[p + 3] = Math.max(data[p + 3], Math.round(255 * alpha * (round ? 0.7 : 1)));
+      }
+    }
+    this.lightLayer('shadow', data, w, h, Math.round((dx - pad) * S), Math.round((dy - pad) * S), S / 2);
+  }
+
+  /** 바깥 화면 전체에 하늘빛을 곱한다 (HUD는 그대로) */
+  skyWash(color: number) {
+    this.setDepth(0.9);
+    this.shade(color, 1, cam.ox, cam.oy, Math.max(BASE_W, BASE_H));
+    this.pictures[this.used - 1].setBlendMode(this.blends.MULTIPLY);
+  }
+
+  /** 발밑 그늘 */
+  footShade(x: number, y: number, w: number, h: number) {
+    if (!this.foot) {
+      this.foot = document.createElement('canvas');
+      this.foot.width = 10;
+      this.foot.height = 4;
+      const g = this.foot.getContext('2d')!;
+      g.fillStyle = '#26162f';
+      g.fillRect(2, 0, 6, 4);
+      g.fillRect(0, 1, 10, 2);
+    }
+    this.image(this.foot, x, y, w, h).setTint(0xffffff).setAlpha(0.32);
   }
 
   /** 호수 물결: 두 장을 번갈아 보인다 */
@@ -208,7 +323,7 @@ class VillageStage {
         for (const ot of list) {
           if (ot.isStruct && y < OUTDOOR_H && ((inside >= 0 && structBid[i] === inside) || (skipBid >= 0 && structBid[i] === skipBid))) continue;
           const ts = this.tilesetFor(ot.gid);
-          const tex = ts?.image;
+          const tex = ts && (this.vividSets.get(ts.name) ?? ts.image);
           if (!ts || !tex) continue;
           const local = ot.gid - ts.firstgid;
           const frame = String(local);
@@ -270,7 +385,7 @@ class VillageStage {
   }
 
   /** 한 칸이 한 픽셀인 빛 그림을 지도 위에 부드럽게 늘려 덮는다 (light.ts drawLightMap) */
-  lightLayer(kind: 'dark' | 'add', data: Uint8ClampedArray, w: number, h: number, x: number, y: number, S: number) {
+  lightLayer(kind: 'dark' | 'add' | 'shadow', data: Uint8ClampedArray, w: number, h: number, x: number, y: number, S: number) {
     const key = `light|${kind}|${w}x${h}`;
     let m = this.lightMaps.get(key);
     if (!m) {

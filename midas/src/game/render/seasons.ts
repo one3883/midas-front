@@ -98,10 +98,10 @@ export function recolorSeason(
   return c;
 }
 
-/** 미니맵에서 쓰는 계절별 기본 색 (초지, 강/호수, 흙길, 나무) */
+/** 미니맵에서 쓰는 계절별 기본 색. 초지는 화면의 차분한 땅 색(seasonLook.ts)과 맞춘다 (초지, 강/호수, 흙길, 나무) */
 export const MINIMAP_SEASON_COLORS: Record<Season, { grass: string; water: string; road: string; tree: string }> = {
-  봄: { grass: '#92b347', water: '#4370d0', road: '#75500f', tree: '#328d29' },
-  여름: { grass: '#a8b359', water: '#4e95ce', road: '#7f5e1f', tree: '#61a149' },
-  가을: { grass: '#de9b34', water: '#5f77b4', road: '#885d15', tree: '#d57929' },
-  겨울: { grass: '#98bfb5', water: '#5f77b4', road: '#6f5e28', tree: '#77a8a3' },
+  봄: { grass: '#96b254', water: '#4370d0', road: '#75500f', tree: '#328d29' },
+  여름: { grass: '#9cae54', water: '#4e95ce', road: '#7f5e1f', tree: '#61a149' },
+  가을: { grass: '#cd9a4a', water: '#5f77b4', road: '#885d15', tree: '#b9672a' },
+  겨울: { grass: '#d6dfe6', water: '#5f77b4', road: '#6f5e28', tree: '#8ea6ba' },
 };

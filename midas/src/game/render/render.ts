@@ -22,6 +22,7 @@ import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
 import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
+import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { WINDMILL, windmillFrame, windyMill } from './windmill';
 import { BIG_STUMP, BIG_STUMP_SCALE, LOG_TREE_ART, STUMP_ART, bigTreeSheet, fiberRect, flowerRect, herbRect, loggingTreeImg, oreRect, stumpImg } from './loggingTrees';
 import { isDepleted, herbsWithered } from '../rules/gathering';
@@ -43,7 +44,7 @@ import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
-import { stage } from './stage';
+import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated } from '../units/seats';
@@ -93,7 +94,7 @@ function standFieldProp(img: HTMLCanvasElement, i: number, X: number, Y: number,
 // 위치(x, y)는 칸 단위로 뚝뚝 바뀐다. 그대로 그리면 사람도 화면도 한 칸씩 끊겨 보인다.
 // 그래서 칸이 바뀌면 "지금 그려진 자리(px, py)"에서 새 칸까지 dur 밀리초 동안 미끄러지듯 옮겨 그린다.
 // dur은 그 유닛이 걷는 박자에 맞춘다 (주인공은 0.17초마다, NPC는 0.25초마다 한 칸).
-type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; row: number; fx: number; fy: number };
+type Motion = { x: number; y: number; px: number; py: number; at: number; dur: number; dir?: number; row: number; fx: number; fy: number };
 const motion = new WeakMap<object, Motion>();
 const SNAP = 6; // 이보다 멀리 뛰면(잠, 문 워프, 오래 걸리는 일) 미끄러지지 않고 바로 옮긴다
 /**
@@ -161,7 +162,7 @@ function facingRow(fx: number, fy: number, previous: number): number {
   return (fy < 0 ? 2 : 0) + (left ? 1 : 0);
 }
 
-function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }, now: number): { row: number; moving: boolean } {
+function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] }, now: number): { row: number; moving: boolean; dir: number } {
   const m = track(u, now);
   let [fx, fy] = u.facing ?? [0, 0];
   if (now - m.at < 260) {
@@ -169,7 +170,10 @@ function poseOf(u: { x: number; y: number; facing?: [number, number] | number[] 
     fy = m.fy || fy;
   }
   m.row = facingRow(fx, fy, m.row);
-  return { row: m.row, moving: now - m.at < 260 };
+  // 네 방향 그림: 걷는 중에는 걸은 쪽만 본다 (위 fx·fy는 걷지 않은 축에 전에 보던 쪽이 섞인다)
+  const [dx, dy] = now - m.at < 260 && (m.fx || m.fy) ? [m.fx, m.fy] : u.facing ?? [0, 0];
+  if (dx || dy) m.dir = dx ? (dx < 0 ? 2 : 3) : dy < 0 ? 1 : 0;
+  return { row: m.row, moving: now - m.at < 260, dir: m.dir ?? 0 };
 }
 const seedOf = (u: { id?: number | string }) => (typeof u.id === 'number' ? u.id : 7);
 
@@ -203,23 +207,44 @@ function drawWeather(now: number) {
   if (!isWet(w) && w !== '눈') return;
   const snow = w === '눈';
   const storm = w === '폭풍';
-  const n = storm ? 150 : snow ? 80 : 95;
+  const n = storm ? 150 : snow ? 110 : 95;
   const slant = storm ? 0.45 : snow ? 0 : 0.18;
   const span = BASE_W + 60;
-  ctx.fillStyle = snow ? 'rgba(240,244,255,.75)' : storm ? 'rgba(190,205,235,.5)' : 'rgba(180,200,235,.42)';
+  ctx.fillStyle = storm ? 'rgba(190,205,235,.5)' : 'rgba(180,200,235,.42)';
   for (let k = 0; k < n; k++) {
     const speed = snow ? 0.018 + hash01(k, 3, 911) * 0.014 : (storm ? 0.3 : 0.22) + hash01(k, 1, 911) * 0.08;
     const y = ((hash01(k, 11, 911) * BASE_H + now * speed) % (BASE_H + 20)) - 10;
     const drift = snow ? Math.sin(now / 700 + k) * 3 : 0;
     const x = ((((hash01(k, 7, 911) * span - y * slant + drift) % span) + span) % span) - 30;
     if (snow) {
-      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+      // 눈밭 위에서도 보이게 흰 눈송이 오른쪽 아래에 푸른 그늘을 붙인다. 셋에 하나는 가까운 큰 눈송이다
+      const size = k % 3 === 0 ? 2 : 1;
+      const fx = Math.round(x), fy = Math.round(y);
+      ctx.fillStyle = 'rgba(52,74,116,.8)';
+      ctx.fillRect(fx + 1, fy + 1, size, size);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(fx, fy, size, size);
       continue;
     }
     // 짧게 비스듬한 빗줄기: 1px 점을 몇 개 이어 찍는다
     const len = storm ? 7 : 5;
     for (let s = 0; s < len; s++) ctx.fillRect(Math.round(x - s * slant), Math.round(y - s), 1, 1);
   }
+}
+
+/** 타일이 아니라 그림으로 세우는 나무와 축사의 그림자 자리 (칸). 나무는 밑동 둘레에 둥글게, 축사는 네모로 진다 */
+function standingShadows(camX: number, camY: number, cols: number, rows: number): StandShadow[] {
+  const out: StandShadow[] = [];
+  const near = (x: number, y: number, r: number) => x > camX - r && y > camY - r && x < camX + cols + r && y < camY + rows + r;
+  const tree = (cx: number, footY: number, w: number) => out.push({ x: cx - w / 2, y: footY - 0.6 - w / 4, w, h: w / 2, round: true });
+  for (const t of LOGGING_TREES) if (near(t.x, t.y, 8) && !isDepleted(I(t.x, t.y))) tree(t.x + 0.5, t.y + 1, (LOG_TREE_ART[t.kind].rect[2] / 8) * 0.9);
+  for (const t of BIG_TREES) {
+    const x = t.base ? t.base.x + t.base.w / 2 : (t.px + t.w / 2) / 8, y = t.base ? t.base.y + t.base.h : (t.py + t.h) / 8;
+    if (!near(x, y, 14) || (t.base && isDepleted(I(t.base.x, t.base.y)))) continue;
+    tree(x, y - 0.9, (t.w / 8) * 0.8); // 큰 나무 그림은 밑동이 칸 바닥보다 위에서 끝난다
+  }
+  for (const b of G.barns) if (near(b.x, b.y, 14)) out.push({ x: b.x, y: b.y, w: b.w, h: b.h, round: false });
+  return out;
 }
 
 export function render() {
@@ -293,6 +318,11 @@ export function render() {
   });
   // ── 1⅛) 축제 날 광장의 천막·심사대 (render/festivalProps.ts) ──
   if (inside < 0) drawFestivalProps();
+  const look = inside < 0 && !warpRoom; // 바깥 빛과 색 (render/seasonLook.ts)
+  if (look) {
+    const sun = sunShadow(h);
+    stage.castShadows(camX, camY, cols, rows, S, sun.dx, sun.dy, sun.alpha * (isWet(G.weather) || G.weather === '눈' ? 0.35 : 1), standingShadows(camX, camY, cols, rows));
+  }
   // ── 1¼) 호수 물고기 애니메이션 (야외일 때만) ──
   if (inside < 0) {
     for (const fish of lakeFish) {
@@ -696,6 +726,7 @@ export function render() {
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     stage.setDepth(ud - 0.00002);
+    if (look && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
@@ -725,7 +756,7 @@ export function render() {
       // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
       if (blow?.hurt) stage.tint = 0xff7a6a;
-      drawUnit(a, X + shove + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking);
+      drawUnit(a, X + shove + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir);
       if (bubble?.kind === 'npc' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
     }
     const hitSheet = blow?.fx && (blow.fx.heavy ? SHEET.brawlHeavy : SHEET.brawlHit);
@@ -747,6 +778,7 @@ export function render() {
     if (bubble && content) queuedBubbles.push({ x: d.x, y: d.y, ref: bubble.ref, content });
   }
   stage.tint = 0xffffff;
+  if (look) stage.skyWash(skyTint(h, seasonOf(dayOf())));
   // ── 4½) 나무 우듬지·건물 지붕·장터 천막 Y-정렬 전경 ──
   stage.drawOverhead(camX, camY, cols, rows, S, inside, cornerTint, litBids, windowGlow(), drawCentralInn ? innH.id : -1);
   // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
@@ -863,6 +895,7 @@ export function render() {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
   if (inside < 0 && !warpRoom && !sleepRunning()) drawWeather(now); // 바깥이면 빗줄기·눈송이
+  if (look && !sleepRunning() && !isWet(G.weather)) drawDrift(ctx, seasonOf(dayOf()), now, BASE_W, BASE_H, camPxX, camPxY, windyMill(G.weather), light.DL);
 
   // 자는 동안(player/sleepRun.ts): 지도를 어둡게 덮고 가운데에 'Z'를 띄운다. 위 HUD 시계는 밤이 흐르는 대로 돈다
   if (sleepRunning()) {

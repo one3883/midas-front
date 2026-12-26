@@ -15,6 +15,7 @@ import { P } from '../player/player';
 import { isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
 import { itemSpriteName } from '../ui/itemIcons';
+import { HERO_CELL, HERO_IDLE_N, HERO_TALL, HERO_WALK_N, HERO_X, HERO_Y, heroSheet } from './heroArt';
 import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
@@ -378,6 +379,8 @@ export interface Anim {
   icon: HTMLCanvasElement; // 12×12 얼굴 (전투 순서 표시줄)
   /** 고개를 돌려 둘러보는 프레임을 뺀 가만히 프레임 (마주보고 이야기할 때 쓴다) */
   calm: number[];
+  /** 네 방향 그림의 한 장면 크기. 있으면 줄이 아래·위·왼쪽·오른쪽이고, 점이 보통 그림의 절반 크기다 (시험판 주인공) */
+  cell?: number;
 }
 
 const FR = 32;
@@ -437,7 +440,7 @@ export function calmFrameIndices(p: ArrayLike<number>, width: number, height: nu
  * row: 방향 줄 (0 오른아래, 1 왼아래, 2 오른위, 3 왼위), moving: 걷는 중, seed: 사람마다 숨쉬기 박자를 어긋나게, still: 멈춘 그림
  * sitCut: 의자에 앉은 사람이면 발끝에서 이만큼(그림 픽셀) 다리를 잘라 그린다. 원본에 앉는 동작이 없어 의자 위에 윗몸만 얹어 앉은 것처럼 보이게 한다
  */
-export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>, sitCut = 0, calm = false) {
+export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, moving: boolean, seed: number, still = false, action?: ReturnType<typeof attackPose>, sitCut = 0, calm = false, dir = 0) {
   const z = S / 8;
   const attacking = action && a.attack;
   const sheet = attacking || (moving ? a.walk : a.idle);
@@ -456,6 +459,12 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
     if (im) stage.image(im, dx, dy, FR * z, FR * z, action.frame * FR, action.weaponRow * FR, FR, FR);
   };
   if (action?.weapon) drawWeapon('Back');
+  if (a.cell) {
+    const cell = a.cell;
+    stage.image(sheet, dx, dy, FR * z, FR * z, f * cell, dir * cell, cell, cell);
+    if (action?.weapon) drawWeapon('Front');
+    return;
+  }
   const srcH = sitCut > 0 && !attacking ? Math.max(1, a.foot + 1 - sitCut) : FR; // 앉으면 발끝 위 sitCut줄부터 아래를 그리지 않는다
   stage.image(sheet, dx, dy, FR * z, srcH * z, f * FR, r * FR, FR, srcH);
   if (action?.weapon) drawWeapon('Front');
@@ -673,6 +682,30 @@ export function layersOf(o: SpriteSubject | Player, look: ReturnType<typeof stor
   return { list: [...body, ...hats], tinted };
 }
 
+/** 새 주인공 그림을 켜 두었나. 시험판이라 주소에 ?hero=new를 붙였을 때만 켠다 */
+const newHero = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('hero') === 'new';
+let heroAnim: Anim | undefined;
+function drawnHero(): Anim {
+  if (heroAnim) return heroAnim;
+  const sheet = (kind: 'idle' | 'walk') => {
+    const { w, h, data } = heroSheet(kind);
+    const [c, g] = canvas(w, h);
+    const pixels = g.createImageData(w, h);
+    pixels.data.set(data);
+    g.putImageData(pixels, 0, 0);
+    return c;
+  };
+  const idle = sheet('idle');
+  const [icon, g] = canvas(12, 12);
+  g.drawImage(idle, HERO_X + 2, HERO_Y + 1, 12, 12, 0, 0, 12, 12);
+  // foot·top·cx는 보통 그림(한 칸 8픽셀) 기준이라 절반으로 적는다
+  heroAnim = {
+    idle, walk: sheet('walk'), idleN: HERO_IDLE_N, walkN: HERO_WALK_N, icon, cell: HERO_CELL,
+    foot: (HERO_Y + HERO_TALL) / 2 - 1, top: HERO_Y / 2, cx: HERO_X / 2 + 3.5, calm: Array.from({ length: HERO_IDLE_N }, (_, i) => i),
+  };
+  return heroAnim;
+}
+
 const personCache = new Map<string, Anim | null>();
 /** 불러오기 뒤에는 그림을 새로 그려야 한다 */
 export function clearPersonCache() {
@@ -700,6 +733,7 @@ async function composite(anim: 'Idle' | 'Walk' | 'Die', list: string[], tinted: 
 export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim | null {
   const job = 'job' in o ? ((o as SpriteSubject).lookJob ?? o.job) : undefined;
   const look = storyAppearance(P.story, isPlayer, job);
+  if (isPlayer && newHero && look === 'hero') return drawnHero();
   const premade = !look && !isPlayer && job ? PREMADE_ROLE[job] : undefined;
   let key: string;
   if (isPlayer) {

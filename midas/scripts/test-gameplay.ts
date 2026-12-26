@@ -15509,3 +15509,43 @@ console.log('TEST SUITE PASSED:', {
   loadGame();
   assert.equal(P.endlessCan, 0);
 }
+
+// 시험판 주인공 그림 (render/heroArt.ts): 네 방향 모든 장면에 몸이 있고, 발끝이 제자리이며, 칸 밖으로 새지 않는다
+{
+  const { heroSheet, HERO_CELL, HERO_Y, HERO_TALL } = await import('../src/game/render/heroArt');
+  for (const kind of ['idle', 'walk'] as const) {
+    const { w, h, data } = heroSheet(kind);
+    for (let cy = 0; cy < h; cy += HERO_CELL) for (let cx = 0; cx < w; cx += HERO_CELL) {
+      let solid = 0, foot = 0;
+      for (let y = 0; y < HERO_CELL; y++) for (let x = 0; x < HERO_CELL; x++) {
+        if (data[((cy + y) * w + cx + x) * 4 + 3] !== 255) continue;
+        solid++;
+        foot = Math.max(foot, y);
+        assert.ok(x > 0 && x < HERO_CELL - 1 && y > 0, '옆 장면으로 새지 않는다');
+      }
+      assert.ok(solid > 200, `${kind} 장면에 몸이 있다`);
+      assert.equal(foot, HERO_Y + HERO_TALL - 1, `${kind} 발끝이 늘 같은 줄이다`);
+    }
+  }
+}
+
+// 바깥 빛과 색 (render/seasonLook.ts): 네 계절 하루 어느 때나 색과 그림자가 튀지 않고, 계절마다 다르다
+{
+  const { SNOW_SETS, skyTint, sunShadow } = await import('../src/game/render/seasonLook');
+  const { tilesets: mapSets } = await import('../src/game/map/town');
+  for (const name of SNOW_SETS) assert.ok(mapSets.some(t => t.name === name), `겨울 눈을 덮을 타일셋 ${name}이 지도에 있다`);
+  const parts = (c: number) => [c >> 16, (c >> 8) & 255, c & 255];
+  for (const season of ['봄', '여름', '가을', '겨울'] as const) {
+    let before = parts(skyTint(0, season));
+    assert.deepEqual(parts(skyTint(24, season)), before, '자정에 하늘빛이 이어진다');
+    for (let m = 0; m <= 24 * 60; m += 2) {
+      const c = parts(skyTint(m / 60, season));
+      assert.ok(c.every((v, i) => v >= 0 && v <= 255 && Math.abs(v - before[i]) <= 4), '하늘빛은 서서히 바뀐다');
+      before = c;
+    }
+  }
+  const [wr, , wb] = parts(skyTint(12, '겨울')), [sr, , sb] = parts(skyTint(12, '여름'));
+  assert.ok(wb - wr > sb - sr, '한낮 빛은 겨울이 여름보다 차다');
+  assert.ok(sunShadow(8).dx < 0 && sunShadow(17).dx > 0, '그림자는 아침에 왼쪽, 저녁에 오른쪽');
+  assert.equal(sunShadow(22).alpha, 0, '밤에는 해 그림자가 없다');
+}
