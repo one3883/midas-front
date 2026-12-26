@@ -7,6 +7,7 @@
 // 글이 길면 쪽으로 나눠 누를 때마다 넘긴다. 선택지가 5개보다 많으면 "다음"으로 넘긴다.
 
 import { G } from '../core/state';
+import { finishTurn } from '../core/turn';
 import type { ChoiceOption, Npc, Player } from '../core/types';
 import { CB } from '../combat/combat';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
@@ -47,6 +48,7 @@ export const frontSpeakerName = (): string => nameOf(queue[0]?.speaker);
 export const frontText = (): string => queue[0]?.text ?? '';
 
 function open(e: Entry) {
+  finishTurn(); // 창이 뜨면 세계가 멈추므로 나눠 돌던 턴을 먼저 끝낸다 (core/turn.ts)
   queue.push(e);
   if (queue.length === 1) {
     view.page = 0;

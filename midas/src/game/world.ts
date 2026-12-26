@@ -11,6 +11,7 @@
 
 import { J } from './core/korean';
 import { eventRandom, chance } from './core/random';
+import { beginTurn, finishTurn } from './core/turn';
 import { G, glowers } from './core/state';
 import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
 import { applySeasonRooms, B, EXIT_E, I } from './map/map';
@@ -69,6 +70,7 @@ import { regrowGathered } from './rules/gathering';
  * 세계의 한 걸음과 같은 2분씩 흘려야, 정각에 일어나는 사건(t === 8 * 60 등)을 건너뛰지 않는다.
  */
 export function combatClock() {
+  finishTurn();
   G.mins += 2;
   G.tick++;
   const d = dayOf();
@@ -83,9 +85,30 @@ export function combatClock() {
 /** 주인공의 행동 한 번으로 도는 턴 (step). 남은 걸음을 몰아 걷지 않는다 (rules/movement.ts dropWalking) */
 let quickTurn = false;
 
+/** 지금 턴을 돌 수 있나 */
+const canTurn = () => !G.dead && !G.paused && !flashback(); // 1~3장 회상: 세계 시계가 멈춘다 (prologue/ch1.ts)
+
+/** 한 턴을 한 번에 끝까지 돈다 */
 export function stepWorld() {
-  if (G.dead || G.paused) return;
-  if (flashback()) return; // 1~3장 회상: 세계 시계가 멈춘다 (prologue/ch1.ts)
+  finishTurn(); // 실시간 시계가 나눠 돌던 턴이 남았으면 그것부터 (core/turn.ts)
+  if (!canTurn()) return;
+  const turn = worldTurn();
+  while (!turn.next().done);
+}
+
+/** 한 턴을 여러 장면에 나눠 돌도록 맡긴다 (clock.ts). after는 턴이 끝난 바로 뒤에 할 일. 돌 수 없으면 false */
+export function startSlicedTurn(after: () => void): boolean {
+  finishTurn();
+  if (!canTurn()) return false;
+  beginTurn((function* () {
+    yield* worldTurn();
+    after();
+  })());
+  return true;
+}
+
+/** 한 턴의 순서. yield는 다음 장면으로 미뤄도 되는 자리일 뿐, 하는 일과 순서는 바꾸지 않는다 */
+function* worldTurn(): Generator<void, void> {
   if (G.passOut) {
     G.passOut = false;
     passOut();
@@ -112,6 +135,7 @@ export function stepWorld() {
   for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
   stepArtisanMoodTick();
   for (let i = glowers.length - 1; i >= 0; i--) if (G.mins >= glowers[i].until) glowers.splice(i, 1);
+  yield;
 
   // 도망자 플레이어: 동쪽 강둑길 끝에 닿으면 탈출, 경비병에게 붙잡히면 끝
   chaseTurn(); // 프롤로그 4장 밤 추격 (추격 중일 때만 무언가 한다)
@@ -129,9 +153,17 @@ export function stepWorld() {
   // 모두 한 걸음씩
   // 앞사람 차례에 죽거나 뒤틀려 빠진 사람은 건너뛴다 (난동·싸움으로 같은 틱에 빠질 수 있다)
   senseTurn(); // 주민은 둘레 위험을, 위험은 둘레 사람을 알아채고 잠깐 기억한다 (units/perception.ts)
-  for (const n of G.npcs.slice()) if (G.npcs.includes(n)) stepNpc(n, h);
+  yield;
+  for (const n of G.npcs.slice()) {
+    if (!G.npcs.includes(n)) continue;
+    stepNpc(n, h);
+    yield;
+  }
   if (G.tick % 3 === 0) stepNpcCare(); // 아는 사람이 지나가는 주인공에게 먼저 말을 건다 (village/npcCare.ts)
-  for (const f of G.foes.slice()) (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
+  for (const f of G.foes.slice()) {
+    (f.aquatic ? updateAquatic : updateFoe)(f, G.tick); // 호수 생물은 호수 안에서만 (units/lakeLife.ts)
+    yield;
+  }
   stepSwim(); // 헤엄치면 기력이 든다
   stepOuting(); // 외출: 길목의 무리·갈림목·돌아옴 (combat/outing.ts)
   stepRoadGuardProximity(); // 길 위 로드사이드 조우 6~7칸 선제 선택 (combat/encounters.ts)

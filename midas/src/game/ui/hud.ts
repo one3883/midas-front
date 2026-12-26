@@ -44,8 +44,9 @@ import { awareOf } from '../village/awareness';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { animalNearP } from '../village/livestock';
 import { pocketCashOf } from '../village/storage';
-import { corners, nine, sprite } from './assets';
-import { addHit } from './hits';
+import { corners, late, nine, sprite } from './assets';
+import { addHit, press } from './hits';
+import { cached } from './hudCache';
 import { logLines, toastLines } from './log';
 import { hungryArm } from './objective';
 import { moodLine, recentMemoryLine } from '../units/mood';
@@ -98,7 +99,9 @@ function hudArtImage(): HTMLImageElement | null {
     hudArt = new Image();
     hudArt.src = HUD_ART_URL;
   }
-  return hudArt.complete && hudArt.naturalWidth ? hudArt : null;
+  if (hudArt.complete && hudArt.naturalWidth) return hudArt;
+  late.count++;
+  return null;
 }
 
 // ───────── 왼쪽 위: 날짜·시각 (배부름·기력 세로 2줄 배치로 오른쪽 사건 텍스트 공간 확보) ─────────
@@ -120,15 +123,17 @@ function drawClock() {
   const gaugeW = Math.max(stamW, fullW);
   const boxW = textMaxW + (showStam ? 4 + gaugeW : 0) + 10;
   clockRightX = 1 + boxW;
-  nine('panel', 1, 1, boxW, 22);
-  text(line1, 6, 4, 7, INK, SHADOW);
-  text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
-  if (showStam) {
-    const gx = 6 + textMaxW + 4;
-    drawFull(gx, 5);
-    drawStamina(gx, 14);
-    addHit('hud-top-stats', 1, 1, boxW, 22, openStats);
-  }
+  cached('clock', `${line1}|${line2}|${showStam}|${P.stamina}|${P.maxStamina}|${P.full}`, 0, 0, boxW + 4, 24, () => {
+    nine('panel', 1, 1, boxW, 22);
+    text(line1, 6, 4, 7, INK, SHADOW);
+    text(line2, 6, 13, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
+    if (showStam) {
+      const gx = 6 + textMaxW + 4;
+      drawFull(gx, 5);
+      drawStamina(gx, 14);
+      addHit('hud-top-stats', 1, 1, boxW, 22, openStats);
+    }
+  });
 }
 
 // ───────── 기력 막대 (player/stamina.ts) ─────────
@@ -204,7 +209,22 @@ function ensureMinimapTerrain(): HTMLCanvasElement {
   return mmCanvas;
 }
 
+/** 미니맵에 찍히는 것(주인공·가축·주민·적)의 자리를 한 숫자로 뭉친 값. 누가 한 칸이라도 옮기면 달라진다 */
+function minimapDots(): number {
+  let h = P.y * W + P.x;
+  const add = (v: number) => { h = (Math.imul(h, 31) + v) | 0; };
+  for (const a of G.animals) add(a.y * W + a.x);
+  for (const n of G.npcs) add(n.y * W + n.x);
+  for (const f of G.foes) add(f.hidden ? -1 : f.y * W + f.x);
+  return h;
+}
+
 function drawMinimap() {
+  // G.tick: 직업·축사·공사처럼 자리 말고 바뀌는 것은 턴마다 한 번 본다
+  cached('minimap', `${G.tick}|${G.mins}|${minimapDots()}|${B.length}|${G.barns.length}`, BASE_W - MINIMAP_SIZE - 2, 2, MINIMAP_SIZE, MINIMAP_SIZE, paintMinimap);
+}
+
+function paintMinimap() {
   const mx = BASE_W - MINIMAP_SIZE - 2;
   const my = 2;
   const vx = mx + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
@@ -281,6 +301,11 @@ function drawMinimap() {
 
 function drawObjective() {
   if (G.dead) return;
+  if (CB) return paintObjective();
+  cached('objective', String(!!hungryArm()), BASE_W - 90, MINIMAP_SIZE + 2, 90, 28, paintObjective);
+}
+
+function paintObjective() {
   const label = '목표';
   const w = textWidth(label, 7) + 18;
   const x = CB ? 3 : BASE_W - 2 - Math.round((MINIMAP_SIZE + w) / 2);
@@ -721,7 +746,28 @@ function stairsHint(): string {
   return '';
 }
 
+/** 핫바 모양을 바꾸는 값 모두: 물건과 수, 유물의 남은 횟수, 고른 칸, 물뿌리개 물, 연장 단계, 업은 시신 */
+function hotbarKey(): string {
+  const inv = P.inv.map((it) => {
+    const relic = relicOfSlot(it);
+    return `${it?.id}:${it?.n}${relic ? `:${RELICS[relic]?.count()}` : ''}`;
+  }).join(',');
+  const carried = carriedCorpse();
+  return `${inv}|${P.hand}|${P.canWater}|${P.endlessCan}|${JSON.stringify(P.toolTier)}|${carried ? corpseName(carried) : ''}`;
+}
+
+/** 아래 띠(두루마리·핫바·행동 버튼) 높이. 가장 높이 뜨는 계단 안내까지 들어간다 */
+const EXPLORE_H = 76;
+
 function drawExploreBar() {
+  const canRest = canSleep();
+  const stairs = stairsHint();
+  const label = farmActionLabel();
+  const key = `${hotbarKey()}|${press.id}|${joystickVisible()}|${canRest}|${stairs}|${label}`;
+  cached('explore', key, 0, BASE_H - EXPLORE_H, BASE_W, EXPLORE_H, () => paintExploreBar(canRest, stairs, label));
+}
+
+function paintExploreBar(canRest: boolean, stairs: string, label: string) {
   drawScrollDock();
 
   const hotX = joystickVisible() ? Math.max(JOY_W + 2, Math.round((BASE_W - HOTBAR_W) / 2)) : Math.round((BASE_W - HOTBAR_W) / 2);
@@ -737,7 +783,7 @@ function drawExploreBar() {
     ['atk', '공격', attackButton, { icon: 'iconSwords', dark: true }],
     ['wait', '기다리기', waitButton, { icon: 'iconCheck', dark: true }],
   ];
-  if (canSleep()) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', dark: true }]);
+  if (canRest) items.unshift(['sleep', '잠자기', sleep, { icon: 'iconStamina', dark: true }]);
   let rx = BASE_W - 26; // 두루마리 독 왼쪽
   const waitRight = rx - 2; // 기다리기 버튼 오른쪽 끝 (밭일 버튼을 그 밑에 붙인다)
   for (let i = items.length - 1; i >= 0; i--) {
@@ -748,9 +794,7 @@ function drawExploreBar() {
     button(id, rx, actY, label, fn, o);
   }
 
-  const stairs = stairsHint();
   if (stairs) pillText(stairs, BASE_W - 28 - textWidth(stairs, 7), actY - BTN_H - 4, 7, INK);
-  const label = farmActionLabel();
   if (label) {
     // 기다리기 버튼 바로 밑, 오른쪽 끝을 맞춘다. 화면이 좁아 핫바와 겹치면 기다리기 버튼 위로 올린다
     const farmText = TOUCH_UI ? label : `${label} E`;

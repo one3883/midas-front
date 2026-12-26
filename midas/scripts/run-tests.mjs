@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 
 // 테스트 파일마다 새 프로세스에서 동시에 돌린다. 이름을 주면 그것만 돈다: npm run test -- test-hardship
-const ALL = ['test-gameplay', 'test-hardship', 'test-battle-dd', 'test-row-duel'];
+const ALL = ['test-gameplay', 'test-hardship', 'test-battle-dd', 'test-row-duel', 'test-turn-slice'];
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!ALL.includes(name)) throw Error(`없는 테스트: ${name}`);
 

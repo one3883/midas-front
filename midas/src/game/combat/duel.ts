@@ -16,6 +16,7 @@
 import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { G } from '../core/state';
+import { finishTurn } from '../core/turn';
 import type { Foe, Npc } from '../core/types';
 import { pass } from '../map/map';
 import { D8, cheb } from '../map/path';
@@ -201,6 +202,7 @@ export const npcCastId = (n: Npc) => castFor(allyFighterKey(n), n.gender ?? 'M',
 
 /** 대열 전투를 연다 (combat.ts startCombat 또는 대본 장면이 부른다) */
 export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [], settleGratitude?: () => void, script?: DuelScript, beast: Foe | null = null, more: Npc[] = []) {
+  finishTurn(); // 나눠 돌던 턴을 끝내고 싸움을 연다 (core/turn.ts)
   if (duelOpen() || duelPending) return;
   dropCarriedCorpse(true);
   const foes = [foe, ...pack];

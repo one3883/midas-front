@@ -13,12 +13,13 @@
 import { CB } from './combat/combat';
 import { maybeEncounter } from './combat/encounters';
 import { G } from './core/state';
+import { continueTurn, finishTurn, turnPending } from './core/turn';
 import { flashback } from './prologue/ch1';
 import { observing } from './ui/observe';
 import { panel } from './ui/panels';
 import { TURN_MS } from './rules/movement';
 import { walkUntil } from './units/npcAI';
-import { stepWorld } from './world';
+import { startSlicedTurn, stepWorld } from './world';
 
 let lastWorldTick = -1;
 let started = false;
@@ -35,21 +36,38 @@ export function clockFrame() {
   const now = performance.now();
   const dt = Math.min(100, now - last); // 탭이 잠깐 멈췄다 깨어나도 턴이 몰려 돌지 않게
   last = now;
-  if (!started || G.dead || G.paused || G.monthRun || CB || observing() || panel.kind === 'objectives' || document.hidden) return;
-  if (flashback()) return; // 1~3장 회상: 시간이 멈춘 장면 (prologue/ch1.ts)
-  advanceClock(dt);
+  if (!started || G.dead || G.paused || G.monthRun || CB || observing() || panel.kind === 'objectives' || document.hidden) return finishTurn(); // 멈추기 전에 나눠 돌던 턴을 끝낸다
+  if (flashback()) return finishTurn(); // 1~3장 회상: 시간이 멈춘 장면 (prologue/ch1.ts)
+  advanceClock(dt, true);
 }
 
-/** 진행 가능한 시간만 받는다. 프레임 속도와 관계없이 같은 순서로 걸음과 턴을 처리한다. */
-export function advanceClock(dt: number) {
+/** 한 장면에서 턴에 쓰는 시간(밀리초). 턴이 반 초를 넘겨 남아 있으면 조금씩 더 쓴다 */
+const SLICE_MS = 4;
+const sliceBudget = () => SLICE_MS * (1 + Math.max(0, acc - TURN_MS / 2) / 100);
+
+/** 나눠 돌던 턴을 이어 돈다. 턴 안에서 대화·싸움이 열리면 나머지를 바로 끝낸다 (예전처럼 한 번에 돈 것과 같게) */
+function runSlice() {
+  const until = performance.now() + sliceBudget();
+  continueTurn(() => G.paused || G.dead || !!CB || performance.now() < until);
+}
+
+/**
+ * 진행 가능한 시간만 받는다. 프레임 속도와 관계없이 같은 순서로 걸음과 턴을 처리한다.
+ * sliced: 턴을 여러 장면에 나눠 돈다 (실제 화면만. 시험과 시뮬레이션은 한 번에 돈다)
+ */
+export function advanceClock(dt: number, sliced = false) {
   if (lastWorldTick !== G.tick) acc = 0;
   acc += dt;
   walkUntil(Math.min(acc, TURN_MS));
   if (acc >= TURN_MS) {
     acc -= TURN_MS;
-    stepWorld();
-    maybeEncounter(false); // 황무지에 있으면 가끔 무언가 튀어나온다 (밤에 더 잦다)
-  }
+    const after = () => maybeEncounter(false); // 황무지에 있으면 가끔 무언가 튀어나온다 (밤에 더 잦다)
+    if (sliced && startSlicedTurn(after)) runSlice();
+    else {
+      stepWorld();
+      after();
+    }
+  } else if (turnPending()) runSlice();
   lastWorldTick = G.tick;
 }
 

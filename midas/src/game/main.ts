@@ -40,6 +40,7 @@ import { attackCommand, move } from './player/actions';
 import { moveHint, render } from './render/render';
 import { movementView } from './units/npcAI';
 import { loadWorldAssets } from './render/world';
+import { loadMana } from './render/mana';
 import { sixleg, wandBandit } from './units/foes';
 import { testScript } from './combat/scriptTest';
 import { chapter2 } from './prologue/ch1';
@@ -66,7 +67,7 @@ let stageReady = () => {};
 playOpening(new Promise<void>((done) => { stageReady = done; }), startChapter6);
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
-await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets()]);
+await Promise.all([loadFonts(), loadUiAssets(), loadWorldAssets(), loadMana()]);
 function update() {
   try {
     // 멈춤(G.paused)은 대화창·잡화점 진열대·전투·낚시 미니게임이 열렸을 때뿐이다. 모두 아닌데 멈춰 있으면(이벤트를 놓쳐 남은 경우) 푼다.
@@ -93,7 +94,7 @@ function update() {
   }
 }
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO, width: BASE_W, height: BASE_H,
   scale: { mode: Phaser.Scale.NONE, autoCenter: Phaser.Scale.NO_CENTER, expandParent: false },
   pixelArt: true, backgroundColor: '#000000', audio: { noAudio: true },
@@ -114,6 +115,9 @@ new Phaser.Game({
     update,
   },
 });
+
+// 폰 시험판(npm run phone)에서만: 속도 재기 단추
+if (import.meta.env.MODE === 'phone') void import('./ui/speedTest').then((m) => m.setupSpeedTest(game));
 
 // 개발 서버(npm run dev)에서만: 브라우저 콘솔에서 window.__midas로 상태를 보고 장면을 만들 수 있다
 if (import.meta.env.DEV) {

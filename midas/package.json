@@ -16,6 +16,7 @@
     "check": "tsc -b && eslint src/game && node scripts/run-tests.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
+    "phone": "node scripts/phone-test.mjs",
     "font": "node scripts/build-font.mjs"
   },
   "dependencies": {

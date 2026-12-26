@@ -10,6 +10,7 @@
 
 import { J } from '../core/korean';
 import { G } from '../core/state';
+import { finishTurn } from '../core/turn';
 import type { Npc, Pos } from '../core/types';
 import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
@@ -472,6 +473,7 @@ export function setupInput(scene: Phaser.Scene) {
   const input = scene.input;
   input.on('pointerdown', (p: Phaser.Input.Pointer) => {
     unlockSfx();
+    finishTurn(); // 누르기는 턴이 다 끝난 세계에서 한다 (core/turn.ts)
     if (!blocked() && (fishing.phase === 'reel' || fishing.phase === 'cast')) {
       setFishingHold(true);
     }
@@ -504,6 +506,7 @@ export function setupInput(scene: Phaser.Scene) {
     else joyMove(p.x, p.y);
   });
   function release(p: Phaser.Input.Pointer, outside: boolean) {
+    finishTurn();
     if (fishing.phase === 'reel' || fishing.phase === 'cast') setFishingHold(false);
     if (joyActive(p.id)) joyEnd();
     const wasHold = waitHold?.id === p.id && waitHold.fired;
@@ -570,6 +573,7 @@ export function setupInput(scene: Phaser.Scene) {
 
   input.keyboard!.on('keydown', (e: KeyboardEvent) => {
     unlockSfx();
+    if (!e.repeat) finishTurn();
     if (document.querySelector('.plaza-overview[open]')) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen() && lifeOpen() && k === 'Escape') return closePanel(); // 엔딩으로 돌아간다

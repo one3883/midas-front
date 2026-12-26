@@ -6,6 +6,7 @@
 
 import { CB } from './combat/combat';
 import { G, glowers } from './core/state';
+import { finishTurn } from './core/turn';
 import { dateStr, dayOf, hourOf } from './core/time';
 import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
@@ -59,6 +60,7 @@ const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null :
 const G_KEYS = ['mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
+  finishTurn(); // 턴의 반만 돈 세계를 저장하지 않는다
   if (G.monthRun || G.paused) {
     log('지금은 저장할 수 없다.');
     return;
@@ -194,6 +196,7 @@ function giveStartTools() {
 }
 
 export function loadGame() {
+  finishTurn(); // 옛 세계의 남은 턴이 불러온 세계에서 돌지 않게
   if (G.monthRun) {
     log('한 달을 보내는 중에는 불러올 수 없다.');
     return;

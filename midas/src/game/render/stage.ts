@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { dayOf, seasonOf, type Season } from '../core/time';
 import { I, OUTDOOR_H, structBid } from '../map/map';
 import { W, H, tileSize, layers, tilesets } from '../map/town';
+import { manaHides } from './mana';
 import { buildOverheadMap, type OverheadMap } from './overhead';
 import { recolorSeason } from './seasons';
 import { SNOW_SETS, calmGround, snowOver } from './seasonLook';
@@ -243,7 +244,7 @@ class VillageStage {
       const cx = camX - pad + (x >> 1), cy = camY - pad + (y >> 1);
       if (cx < 0 || cy < 0 || cx >= W || cy >= OUTDOOR_H) continue;
       const list = this.overhead.byCell[I(cx, cy)];
-      if (!list || !this.castsShadow(I(cx, cy), list)) continue;
+      if (!list || manaHides(I(cx, cy)) || !this.castsShadow(I(cx, cy), list)) continue;
       const p = (y * w + x) * 4;
       data[p] = 38;
       data[p + 1] = 22;
@@ -316,11 +317,13 @@ class VillageStage {
         const i = I(x, y);
         const list = this.overhead.byCell[i];
         if (!list) continue;
+        const hidden = manaHides(i);
         const tl = cornerOf(x, y), tr = cornerOf(x + 1, y), bl = cornerOf(x, y + 1), br = cornerOf(x + 1, y + 1);
         const windowLit = y < OUTDOOR_H && litAlpha > 0 && lit.has(structBid[i]);
         const wx = x * S;
         const wy = y * S;
         for (const ot of list) {
+          if (hidden && (ot.isStruct || y >= OUTDOOR_H)) continue; // Mana Seed 시험판이 대신 그린 집 (render/mana.ts)
           if (ot.isStruct && y < OUTDOOR_H && ((inside >= 0 && structBid[i] === inside) || (skipBid >= 0 && structBid[i] === skipBid))) continue;
           const ts = this.tilesetFor(ot.gid);
           const tex = ts && (this.vividSets.get(ts.name) ?? ts.image);

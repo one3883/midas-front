@@ -9,6 +9,7 @@ import { crimeHook, deathHook, dress, initPeople } from './units/people';
 import { dropCorpse } from './map/corpses';
 import { onPlayerMurder } from './village/federation';
 import { G } from './core/state';
+import { finishTurn } from './core/turn';
 import { initNpcPlans } from './units/schedule';
 import { spawnWildlife } from './units/foes';
 import { spawnLakeLife } from './units/lakeLife';
@@ -20,6 +21,7 @@ import { wireRoadsideHooks } from './village/roadside';
 import { rumors } from './village/rumor';
 
 export function initVillage() {
+  finishTurn(); // 옛 세계의 남은 턴이 새 세계에서 돌지 않게 (core/turn.ts)
   G.npcs = [];
   G.lastChatterLogMins = -9999;
   G.foes = [];

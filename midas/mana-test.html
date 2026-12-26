@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Mana Seed 광장 시험판 · 미다스</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #14110f; color: #eee; font: 13px system-ui, sans-serif; }
+  canvas { display: block; image-rendering: pixelated; touch-action: none; }
+  #bar { position: fixed; top: 6px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+  #bar button, #sheet button, #sheet select { pointer-events: auto; font: inherit; color: #eee; background: #241d19e6; border: 1px solid #6b5545; border-radius: 4px; padding: 7px 10px; }
+  #info { position: fixed; right: 8px; bottom: 6px; background: #000a; padding: 4px 8px; pointer-events: none; }
+  #talk { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); width: min(620px, 94vw); box-sizing: border-box; display: flex; align-items: center; gap: 14px; background: #1b1512f2; border: 1px solid #7b6048; padding: 10px; }
+  #talk img { width: 120px; height: 150px; object-fit: cover; object-position: top; }
+  #sheet { position: fixed; inset: 0; background: #14110ff5; overflow: auto; padding: 10px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar"></div>
+<div id="info"></div>
+<div id="talk" hidden></div>
+<div id="sheet" hidden></div>
+<script type="module" src="/src/game/mana-test/main.ts"></script>
+</body>
+</html>

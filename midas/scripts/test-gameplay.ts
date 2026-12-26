@@ -15549,3 +15549,111 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(sunShadow(8).dx < 0 && sunShadow(17).dx > 0, '그림자는 아침에 왼쪽, 저녁에 오른쪽');
   assert.equal(sunShadow(22).alpha, 0, '밤에는 해 그림자가 없다');
 }
+// Mana Seed 시험판 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 평소에는 꺼져 있다
+{
+  const { MANA_HOUSES, MANA_SHRUBS, dollLayers, houseCells, inHeroRoom, inManaArea, loadMana, manaHides, manaOn, manaShadows, nearestTone } = await import('../src/game/render/mana');
+  const { tile: cells, I: at } = await import('../src/game/map/map');
+  const { DOOR: door, WALL: wall } = await import('../src/game/map/tiles');
+  for (const h of MANA_HOUSES) {
+    for (let x = 0; x < h.w; x++) assert.equal(cells[at(h.x + x, h.y)], x === h.door ? door : wall, `${h.name} 맨 아랫줄 ${x}칸이 지도와 맞다`);
+    assert.ok(cells[at(h.x - 1, h.y)] !== wall && cells[at(h.x + h.w, h.y)] !== wall, `${h.name} 그림이 벽보다 좁지 않다`);
+    const { rows, windows } = houseCells(h);
+    assert.ok(rows.length === 6 && rows.every((r) => r.length === h.w), `${h.name} 조각이 빈칸 없이 찬다`);
+    assert.ok(rows[4][h.door][0] === 12 && rows[5][h.door][0] === 12, `${h.name} 문 그림이 문 칸에 선다`);
+    assert.ok(windows.length > 0 && windows.every((x) => x !== h.door && x < h.w), `${h.name} 창문이 문을 가리지 않는다`);
+  }
+  for (const [x, y] of MANA_SHRUBS) assert.equal(cells[at(x, y)], wall, '덤불은 원래 막힌 칸에 선다');
+  await loadMana();
+  const hut = MANA_HOUSES[0];
+  assert.ok(!manaOn && !inManaArea(hut.x, hut.y) && !manaHides(at(hut.x, hut.y)) && !inHeroRoom(32, 371) && !manaShadows().length, '배포판에서는 시험판이 켜지지 않는다');
+  const plain = (l: string): [number, number, number] => [l.length, Number(l.slice(-2)), 0];
+  const who = { id: 7, gender: 'F' as const, job: '농부', hair: [90, 60, 40] as [number, number, number] };
+  assert.deepEqual(dollLayers(who, false, false, plain), dollLayers({ ...who }, false, false, plain), '같은 사람은 늘 같은 차림이다');
+  assert.equal(nearestTone(['a01', 'a09'], [3, 8, 0], plain), 'a09', '가장 가까운 색을 고른다');
+}
+
+// 턴 나눠 돌기 (core/turn.ts): 도중에 끼어드는 일보다 남은 턴이 먼저 끝난다. 결과가 같은지는 scripts/test-turn-slice.ts가 본다
+{
+  const { continueTurn, finishTurn, turnPending } = await import('../src/game/core/turn');
+  const { startSlicedTurn } = await import('../src/game/world');
+  const { saveGame } = await import('../src/game/save');
+  const fresh = () => {
+    while (dialogOpen()) pickLastChoice() || dialogKey('Enter');
+    seedEvents(777);
+    initVillage();
+    G.mins = 1440 * 3 + 7 * 60 + 30;
+    G.paused = G.dead = G.monthRun = false;
+    P.gone = true;
+  };
+  // 도중에 다른 일이 끼면 남은 턴이 먼저 끝나고, 뒤에 할 일은 꼭 한 번만 한다
+  fresh();
+  let after = 0;
+  startSlicedTurn(() => { after++; });
+  continueTurn(() => false);
+  assert.ok(turnPending() && after === 0);
+  const tick = G.tick;
+  stepWorld();
+  assert.ok(!turnPending() && after === 1 && G.tick === tick + 1, '새 턴은 남은 턴을 끝내고 돈다');
+  startSlicedTurn(() => { after++; });
+  continueTurn(() => false);
+  say('나레이션', '시험');
+  assert.ok(!turnPending() && after === 2 && G.paused, '대화창이 뜨기 전에 남은 턴을 끝낸다');
+  assert.equal(startSlicedTurn(() => {}), false, '멈춘 세계는 돌지 않는다');
+  pickLastChoice() || dialogKey('Enter');
+  G.paused = false;
+  startSlicedTurn(() => { finishTurn(); after++; });
+  continueTurn(() => false);
+  G.monthRun = true; // 저장은 하지 않고 입구만 본다
+  saveGame();
+  G.monthRun = false;
+  assert.ok(!turnPending() && after === 3, '저장하기 전에 남은 턴을 끝낸다');
+
+  // 실시간 시계로 나눠 돌려도 반 초 남짓이면 끝나고, 1초에 한 턴이다
+  fresh();
+  advanceClock(0, true);
+  const from = G.tick;
+  for (let f = 0; f < 200; f++) advanceClock(50, true);
+  assert.equal(G.tick - from, 10, '10초에 열 턴');
+  finishTurn();
+}
+
+// 화면 표시 저장 (ui/hudCache.ts): 값이 바뀔 때만 다시 그리고, 누를 곳은 매 장면 등록한다
+{
+  const { cached } = await import('../src/game/ui/hudCache');
+  const { addHit } = await import('../src/game/ui/hits');
+  const { late } = await import('../src/game/ui/assets');
+  const screen = await import('../src/game/render/screen');
+  const browser = globalThis as Record<string, unknown>;
+  const was = { document: browser.document };
+  let copies = 0;
+  browser.document = { createElement: () => ({ getContext: () => ({ translate() {}, drawImage() { copies++; } }) }) };
+  try {
+    screen.initScreen();
+    const main = screen.ctx;
+    let paints = 0, pressed = '', missing = false;
+    const frame = (key: string) => {
+      clearHits();
+      cached('시험', key, 10, 10, 20, 20, () => {
+        paints++;
+        assert.notEqual(screen.ctx, main, '그리는 동안에는 따로 둔 캔버스에 그린다');
+        if (missing) late.count++;
+        addHit('시험단추', 10, 10, 20, 20, () => { pressed = key; });
+      });
+      assert.equal(screen.ctx, main);
+      hitAt(15, 15)!.fn();
+    };
+    frame('가'); frame('가'); frame('가');
+    assert.deepEqual([paints, copies, pressed], [1, 3, '가'], '같으면 한 번만 그리고 누를 곳은 늘 있다');
+    frame('나');
+    assert.deepEqual([paints, pressed], [2, '나'], '값이 바뀌면 다시 그린다');
+    missing = true;
+    frame('다'); frame('다');
+    assert.equal(paints, 4, '못 불러온 그림이 있으면 다음 장면에 다시 그린다');
+    missing = false;
+    frame('다'); frame('다');
+    assert.equal(paints, 5, '다 불러오면 그 뒤로는 그대로 쓴다');
+  } finally {
+    Object.assign(browser, was);
+    clearHits();
+  }
+}

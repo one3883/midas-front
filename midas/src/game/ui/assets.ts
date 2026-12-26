@@ -36,6 +36,9 @@ export async function loadUiAssets() {
   );
 }
 
+/** 아직 못 불러와 그리지 못한 그림이 있을 때마다 는다. 그려 두는 쪽이 보고 다시 그린다 (ui/hudCache.ts) */
+export const late = { count: 0 };
+
 /** 초상화 조각처럼 필요할 때 불러오는 그림. 다 불러왔으면 그림을, 아직이면 null */
 export function lazyImage(path: string): HTMLImageElement | null {
   let im = loose[path];
@@ -43,7 +46,9 @@ export function lazyImage(path: string): HTMLImageElement | null {
     im = loose[path] = new Image();
     im.src = BASE + path;
   }
-  return im.complete && im.naturalWidth ? im : null;
+  if (im.complete && im.naturalWidth) return im;
+  late.count++;
+  return null;
 }
 
 const ready = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
@@ -61,7 +66,9 @@ function getSheetImage(key: string): HTMLImageElement | undefined {
     }
   }
   im = images[key];
-  return ready(im) ? im : undefined;
+  if (ready(im)) return im;
+  late.count++;
+  return undefined;
 }
 
 /** 조각 하나를 그대로 그린다 */

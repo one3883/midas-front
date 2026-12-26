@@ -14,7 +14,7 @@ import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
-import { decals } from '../map/traces';
+import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
 import { farmTarget, ownFarmCell } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
@@ -42,6 +42,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
+import { drawMana, inHeroRoom, inManaArea, manaDebris, manaOn, manaPiece, manaShadows, manaSoil, manaTree } from './mana';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
@@ -243,6 +244,7 @@ function standingShadows(camX: number, camY: number, cols: number, rows: number)
     if (!near(x, y, 14) || (t.base && isDepleted(I(t.base.x, t.base.y)))) continue;
     tree(x, y - 0.9, (t.w / 8) * 0.8); // 큰 나무 그림은 밑동이 칸 바닥보다 위에서 끝난다
   }
+  for (const s of manaShadows()) if (near(s.x, s.y, 14)) out.push(s);
   for (const b of G.barns) if (near(b.x, b.y, 14)) out.push({ x: b.x, y: b.y, w: b.w, h: b.h, round: false });
   return out;
 }
@@ -303,10 +305,18 @@ export function render() {
 
   stage.setDepth(0.01);
   // ── 1) 땅과 바닥에 붙은 흔적 ──
-  each((_x, _y, i, X, Y) => {
+  const season = seasonOf(dayOf());
+  drawMana(stage, camX, camY, S, season, !!warpRoom, cornerTint, litBids, windowGlow());
+  stage.setDepth(0.01);
+  each((x, y, i, X, Y) => {
     const t = tile[i];
+    const seeded = inManaArea(x, y) && (t === HOME_FIELD || !!fieldDebris[t]);
+    if (seeded) {
+      const soil = manaSoil(i, farmSoil[i] === WATERED ? 2 : farmSoil[i] >= TILLED ? 1 : 0, season);
+      if (soil) stage.image(soil, X, Y, S, S);
+    }
     const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || (bidA[i] === inside && !B[bidA[i]].warp)); // 축사는 안에 들어갔을 때만 바닥을 그린다
-    if (((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
+    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -384,12 +394,16 @@ export function render() {
   // ── 1⅞) 벌목 나무 (render/loggingTrees.ts). 계절마다 잎 색이 바뀐다. 밑동 칸 아래쪽 줄을 기준으로 앞뒤를 가린다.
   //    벤 나무는 그루터기만 남고(rules/logging.ts isStump), 방금 도끼에 찍힌 나무는 0.3초 좌우로 흔들린다 ──
   if (inside < 0) {
-    const season = seasonOf(dayOf());
     const now = performance.now();
     for (const t of LOGGING_TREES) {
       if (t.x < camX - 4 || t.y < camY - 1 || t.x > camX + cols + 4 || t.y > camY + rows + 6) continue;
       const cell = I(t.x, t.y);
       const stump = isDepleted(cell);
+      if (!stump && inManaArea(t.x, t.y)) {
+        stage.setDepth(0.1 + t.y * 0.001);
+        stage.image(manaTree(season), (t.x - 2 - camX) * S, (t.y - 6 - camY) * S, 5 * S, 7 * S).setTint(overheadTintOf(cell));
+        continue;
+      }
       const im = stump ? stumpImg(t.kind) : loggingTreeImg(t.kind, season);
       if (!im) continue;
       const since = now - gatherFx.at;
@@ -463,6 +477,11 @@ export function render() {
     for (const b of BOULDERS) {
       if (b.x < camX - 2 || b.y < camY - 2 || b.x > camX + cols + 1 || b.y > camY + rows + 1) continue;
       const key = I(b.x, b.y);
+      if (!isDepleted(key) && inManaArea(b.x, b.y)) {
+        stage.setDepth(0.1 + b.y * 0.001);
+        stage.image(manaPiece('rock', season), (b.x - camX) * S, (b.y - 1 - camY) * S, 2 * S, 2 * S).setTint(overheadTintOf(key));
+        continue;
+      }
       const im = boulderImg(isDepleted(key));
       if (!im) continue;
       const since = now - gatherFx.at;
@@ -474,6 +493,11 @@ export function render() {
     for (const g of GRASS_NODES) {
       if (g.x < camX - 1 || g.y < camY - 1 || g.x > camX + cols + 1 || g.y > camY + rows + 1) continue;
       const key = I(g.x, g.y);
+      if (!isDepleted(key) && inManaArea(g.x, g.y)) {
+        stage.setDepth(0.1 + (g.y - 0.5) * 0.001);
+        stage.image(manaPiece('tuft', season), (g.x - camX) * S, (g.y - camY) * S, S, S).setTint(overheadTintOf(key));
+        continue;
+      }
       const im = grassImg(isDepleted(key));
       if (!im) continue;
       stage.setDepth(0.1 + (g.y - 0.5) * 0.001);
@@ -485,6 +509,11 @@ export function render() {
       for (const f of FLOWER_NODES) {
         if (f.x < camX - 1 || f.y < camY - 1 || f.x > camX + cols + 1 || f.y > camY + rows + 1) continue;
         const key = I(f.x, f.y);
+        if (!withered && !isDepleted(key) && inManaArea(f.x, f.y)) {
+          stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
+          stage.image(manaPiece('flower', season), (f.x - camX) * S, (f.y - camY) * S, S, S).setTint(overheadTintOf(key));
+          continue;
+        }
         const [sx, sy, sw, sh] = flowerRect(f.flower, withered || isDepleted(key));
         stage.setDepth(0.1 + (f.y - 0.5) * 0.001);
         stage.image(SHEET.flowerBushes, (f.x - camX) * S, (f.y + 1 - camY) * S - sh * z, sw * z, sh * z, sx, sy, sw, sh).setTint(overheadTintOf(key));
@@ -577,7 +606,11 @@ export function render() {
     const t = tile[i];
     // 바닥에 덮는 어둠(3)보다 위에 서는 것이라 밤빛을 따로 입힌다. 밭 작물은 그 아래라 그대로 둔다
     const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
-    if (p) {
+    const junk = manaOn && inManaArea(x, py) ? manaDebris(t, season) : null;
+    if (junk) {
+      stage.setDepth(0.1 + py * 0.001);
+      stage.image(junk, X, Y, S, S).setTint(overheadTintOf(i));
+    } else if (p) {
       // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
       // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
       const onField = t === FIELD || t === HOME_FIELD;
@@ -599,7 +632,7 @@ export function render() {
       }
     }
     const fu = furn[i];
-    if (!fu || inside < 0 || bidA[i] !== inside) return;
+    if (!fu || inside < 0 || bidA[i] !== inside || inHeroRoom(x, py)) return; // 시험판 방은 drawMana가 가구까지 그린다
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다
     const isBed = fu === F_BED || fu === F_BIGBED;
     if (isBed && x > 0 && furn[i - 1] === fu) return;

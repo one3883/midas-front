@@ -26,6 +26,17 @@ export function initScreen() {
   ctx.imageSmoothingEnabled = false;
 }
 
+/** draw가 그리는 것을 잠시 다른 캔버스에 받는다 (ui/hudCache.ts) */
+export function drawOn(g: CanvasRenderingContext2D, draw: () => void) {
+  const screen = ctx;
+  ctx = g;
+  try {
+    draw();
+  } finally {
+    ctx = screen;
+  }
+}
+
 /** Minifantasy 그림의 한 칸 (8×8 픽셀) */
 export const TILE = 8;
 
@@ -61,9 +72,12 @@ try {
 } catch {
   /* 저장 공간을 못 쓰면 기본값 */
 }
+let leastZoom = 1;
+/** 이보다 작게 보지 않는다 (한 칸을 16점으로 그린 시험판 그림, render/mana.ts) */
+export const needZoom = (z: number) => { leastZoom = z; };
 export const zoomEnlarged = () => enlarged;
 function fitCamera() {
-  cam.zoom = minZoom() + Number(enlarged);
+  cam.zoom = Math.max(leastZoom, minZoom() + Number(enlarged));
   cam.cell = TILE * cam.zoom;
   cam.cols = Math.ceil(BASE_W / cam.cell);
   cam.rows = Math.ceil(BASE_H / cam.cell);

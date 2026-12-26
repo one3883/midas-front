@@ -16,6 +16,7 @@ import { rememberPlayerFight } from '../village/playerGrudge';
 import { J } from '../core/korean';
 import { R, chance, rint } from '../core/random';
 import { G, glowers } from '../core/state';
+import { finishTurn } from '../core/turn';
 import { START_YEAR, calOf, dayOf } from '../core/time';
 import type { Body, Foe, Npc, Person, RGB, Thought } from '../core/types';
 import { H, I, W, pass, tile } from '../map/map';
@@ -362,6 +363,7 @@ function beginGratitude(allies: Unit[], gratitude: Map<Npc, Thought>): (() => vo
  * script: 대본 전투 규칙. 주면 참가자가 고정되고 이기는 조건이 바뀐다
  */
 export function startCombat(participants: Unit[], reason: CombatReason, script?: ScriptOpts) {
+  finishTurn(); // 나눠 돌던 턴을 끝내고 자리를 잡는다 (core/turn.ts)
   if (CB || duelOpen() || P.gone || G.dead || !participants.length) return;
   const { enemies, allies, gratitude } = combatSides(participants, script);
   // 대열 전투로 넘기는 싸움 (오소리·다람쥐와 대본, 주인공이 뒤틀린 몸일 때를 뺀 모두): 지도 칸 전투 대신 대열 전투 화면을 연다 (combat/duel.ts)

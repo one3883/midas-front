@@ -19,6 +19,22 @@ export function clearHits() {
   hits = [];
 }
 
+/** draw가 등록하는 곳을 화면에 넣지 않고 따로 받는다 (ui/hudCache.ts) */
+export function recordHits(draw: () => void): Hit[] {
+  const screen = hits;
+  const got: Hit[] = (hits = []);
+  try {
+    draw();
+  } finally {
+    hits = screen;
+  }
+  return got;
+}
+/** 받아 둔 곳을 이번 화면에 등록한다 */
+export function replayHits(list: Hit[]) {
+  hits.push(...list);
+}
+
 export function addHit(id: string, x: number, y: number, w: number, h: number, fn: () => void, drag = false) {
   hits.push({ id, x, y, w, h, fn, drag });
 }

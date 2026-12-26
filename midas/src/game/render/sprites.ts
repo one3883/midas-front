@@ -12,7 +12,7 @@ import type { attackPose } from '../combat/effects';
 import { CROPS } from '../map/crops';
 import { B, bidA, vari } from '../map/map';
 import { P } from '../player/player';
-import { isClaraFriend, storyAppearance } from '../prologue/appearance';
+import { isClara, isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { spriteRegion } from '../ui/assets';
 import { itemSpriteName } from '../ui/itemIcons';
 import { HERO_CELL, HERO_IDLE_N, HERO_TALL, HERO_WALK_N, HERO_X, HERO_Y, heroSheet } from './heroArt';
@@ -20,6 +20,7 @@ import { hardUp } from '../rules/hardship';
 import { chatPartner } from '../units/chat';
 import { MAT_COLOR } from '../units/people';
 import { activeSpeech, playerRemarkFacing } from '../units/speech';
+import { dollLayers, manaDoll, manaOn } from './mana';
 import { stage } from './stage';
 import { type Rect, SHEET, bbox, canvas, cut, darken, loadImg, recolor, tint, toCanvas } from './world';
 
@@ -706,6 +707,7 @@ function drawnHero(): Anim {
   return heroAnim;
 }
 
+const manaPeople = new WeakMap<object, Anim>(); // 시험판 사람 그림: 매 프레임 조각을 다시 고르지 않게
 const personCache = new Map<string, Anim | null>();
 /** 불러오기 뒤에는 그림을 새로 그려야 한다 */
 export function clearPersonCache() {
@@ -734,6 +736,14 @@ export function personSprite(o: SpriteSubject | Player, isPlayer = false): Anim 
   const job = 'job' in o ? ((o as SpriteSubject).lookJob ?? o.job) : undefined;
   const look = storyAppearance(P.story, isPlayer, job);
   if (isPlayer && newHero && look === 'hero') return drawnHero();
+  if (manaOn && (isPlayer ? look === 'hero' : !look && job !== '도적' && job !== '지팡이 도적')) {
+    const s = o as SpriteSubject;
+    const known = manaPeople.get(o);
+    if (known) return known;
+    const anim = manaDoll(dollLayers({ id: isPlayer ? 0 : typeof s.id === 'number' ? s.id : [...String(s.id)].reduce((a, ch) => a + ch.charCodeAt(0), 0), gender: s.gender, hair: s.hair, skin: s.skin, job: job ?? '' }, isPlayer, !isPlayer && isClara(o as Npc)));
+    manaPeople.set(o, anim);
+    return anim;
+  }
   const premade = !look && !isPlayer && job ? PREMADE_ROLE[job] : undefined;
   let key: string;
   if (isPlayer) {

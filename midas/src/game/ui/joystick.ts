@@ -14,6 +14,7 @@ import { move } from '../player/actions';
 import { P } from '../player/player';
 import { heldItemId } from '../player/inventory';
 import { BASE_H, ctx } from '../render/screen';
+import { cached } from './hudCache';
 
 /** 조이스틱 가운데와 반지름 (320×180 기준) */
 export const JOY = {
@@ -148,21 +149,26 @@ export function drawJoystick() {
   if (!joystickVisible()) return;
   const { cx, cy, r } = JOY;
   const held = st.id >= 0;
-  // 바탕과 테두리
-  pixelCircle(cx, cy, r, held ? 'rgba(12,8,6,.55)' : 'rgba(12,8,6,.38)');
-  pixelCircle(cx, cy, r, held ? 'rgba(232,206,150,.85)' : 'rgba(232,206,150,.45)', 1);
-  // 8방향 눈금
-  ctx.fillStyle = 'rgba(232,206,150,.55)';
-  for (let k = 0; k < 8; k++) {
-    const a = (k * Math.PI) / 4;
-    ctx.fillRect(Math.round(cx + Math.cos(a) * (r - 4)), Math.round(cy + Math.sin(a) * (r - 4)), 1, 1);
-  }
-  // 손잡이
-  const kx = cx + st.ox;
-  const ky = cy + st.oy;
-  pixelCircle(kx, ky + 1, 8, 'rgba(0,0,0,.45)');
-  pixelCircle(kx, ky, 8, held ? '#e8ce96' : 'rgba(232,206,150,.75)');
-  pixelCircle(kx, ky, 8, '#6b4a2a', 1);
-  ctx.fillStyle = 'rgba(255,255,255,.5)';
-  ctx.fillRect(Math.round(kx) - 3, Math.round(ky) - 4, 3, 1);
+  cached('joystick-base', String(held), cx - r - 1, cy - r - 1, r * 2 + 3, r * 2 + 3, () => {
+    // 바탕과 테두리
+    pixelCircle(cx, cy, r, held ? 'rgba(12,8,6,.55)' : 'rgba(12,8,6,.38)');
+    pixelCircle(cx, cy, r, held ? 'rgba(232,206,150,.85)' : 'rgba(232,206,150,.45)', 1);
+    // 8방향 눈금
+    ctx.fillStyle = 'rgba(232,206,150,.55)';
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      ctx.fillRect(Math.round(cx + Math.cos(a) * (r - 4)), Math.round(cy + Math.sin(a) * (r - 4)), 1, 1);
+    }
+  });
+  // 손잡이: 모양은 그대로이고 자리만 움직인다. 그래서 (0, 0)에 그린 그림 한 장을 옮겨 그린다
+  ctx.save();
+  ctx.translate(Math.round(cx + st.ox), Math.round(cy + st.oy));
+  cached('joystick-knob', String(held), -9, -9, 19, 20, () => {
+    pixelCircle(0, 1, 8, 'rgba(0,0,0,.45)');
+    pixelCircle(0, 0, 8, held ? '#e8ce96' : 'rgba(232,206,150,.75)');
+    pixelCircle(0, 0, 8, '#6b4a2a', 1);
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    ctx.fillRect(-3, -4, 3, 1);
+  });
+  ctx.restore();
 }
