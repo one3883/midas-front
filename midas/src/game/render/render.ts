@@ -42,7 +42,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
-import { drawMana, inManaArea, manaBarn, manaBedShift, manaCrop, MANA_DARK, manaDebris, manaFarmCrop, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
+import { drawMana, inManaArea, manaBarn, manaBedShift, manaChestShift, manaCrop, MANA_DARK, manaDebris, manaFarmCrop, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell } from './mana';
 import { type Pose, workPose } from './manaPeople';
 import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
@@ -695,7 +695,7 @@ export function render() {
     if (!fu || inside < 0 || bidA[i] !== inside) return;
     const seedRoom = manaRoomAt(x, py), seedFurn = seedRoom ? manaFurniture(fu) : null; // 새 그림 방의 곳간 자루와 금고 (다른 가구는 drawMana가 그린다)
     // 두 칸짜리 궤짝은 벽에 붙은 칸이면 반 칸 안으로 들인다
-    if (seedRoom && seedFurn) { standSeed(seedFurn, x + (seedFurn.width <= 16 ? 0 : x === seedRoom.x + 1 ? 0.5 : x === seedRoom.x + seedRoom.w - 2 ? -0.5 : 0), py, 0.1 + py * 0.001, overheadTintOf(i)); return; }
+    if (seedRoom && seedFurn) { standSeed(seedFurn, x + (seedFurn.width <= 16 ? 0 : manaChestShift(seedRoom, x, py)), py, 0.1 + py * 0.001, overheadTintOf(i)); return; }
     // 침대 두 칸이 나란히 있으면 왼쪽 칸에서 가로 침대 하나를 두 칸 가운데에 그린다
     const isBed = fu === F_BED || fu === F_BIGBED;
     if (isBed && x > 0 && furn[i - 1] === fu) return;
