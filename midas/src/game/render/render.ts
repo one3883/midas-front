@@ -12,7 +12,7 @@ import { hash01 } from '../core/random';
 import type { FarmAnimal, Foe, Npc } from '../core/types';
 import { B, BASE_B_COUNT, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, innH, lakeFish, millH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, furn } from '../map/furniture';
-import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, FLOOR, HOME_FIELD, RIVER, WALL, WELL, fieldDebris } from '../map/tiles';
+import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { decals } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
 import { farmTarget, ownFarmCell } from '../rules/farming';
@@ -41,7 +41,7 @@ import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawFestivalProps } from './festivalProps';
-import { computeLight, light, overheadTintOf, overlay } from './light';
+import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishIconImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
@@ -227,8 +227,7 @@ export function render() {
   const { cols, rows } = cam;
   const h = hourOf();
   light.DL = daylight(h) * (isWet(G.weather) ? 0.7 : G.weather === '눈' ? 0.9 : 1); // 비 오는 날은 어둑하다
-  light.HEAT = 0; // 하루 안의 폭염은 없다 (계절과 날씨: core/time.ts)
-  computeLight();
+  computeLight(drawnPos(P, now));
 
   // 워프 건물의 바깥 문 칸에 서 있어도 건물 번호가 붙어 있다. 그때는 아직 바깥이다(지붕을 그대로 그리고 바깥 카메라를 쓴다)
   const pb = bidA[I(P.x, P.y)];
@@ -241,6 +240,7 @@ export function render() {
   const warpRoom = inRect(insideWarp) ? insideWarp : side ? side
     : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : cabinAt(P.x, P.y);
   const inside = insideWarp && !warpRoom ? -1 : pb;
+  light.room = warpRoom;
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
@@ -544,17 +544,20 @@ export function render() {
   // ── 2) 세워 두는 것: 작물, 나무, 비석, 좌판, 가구 (위 줄부터 그려야 아래 것이 앞에 온다) ──
   each((x, py, i, X, Y) => {
     const t = tile[i];
+    // 바닥에 덮는 어둠(3)보다 위에 서는 것이라 밤빛을 따로 입힌다. 밭 작물은 그 아래라 그대로 둔다
     const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
     if (p) {
       // 잡초·돌 그림은 칸보다 넓어 옆 칸과 겹친다. 깊이가 같으면 그림 재사용 순서로 위아래가 정해져
       // 화면이 한 칸 밀릴 때마다 겹친 순서가 바뀌므로(잡초가 자리를 바꾸는 것처럼 보임) 칸 x로 순서를 못 박는다
       const onField = t === FIELD || t === HOME_FIELD;
+      stage.tint = onField ? 0xffffff : overheadTintOf(i);
       const propDepth = (onField ? 0.02 : 0.1 + py * 0.001) + x * 1e-7;
       const wide = onField && bigPlantOf(i) >= 0; // 큰 한몸박은 두 칸 가운데에 선다
       // 밭 위 작물·씨앗은 밭 바닥 밖으로 넘치지 않게 자른다. 다 자란 하늘줄기만 구름까지 뻗는다
       if (onField && !isSkyStalk(i) && !wide) standFieldProp(p, i, X, Y, S, z, propDepth);
       else standProp(p, wide ? X + S / 2 : X, Y, S, z, propDepth);
     }
+    stage.tint = overheadTintOf(i);
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
     if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
     // 주인공이 놓은 작업대·용광로: 가운데 칸에서 한 번 그린다. 녹이는 중인 용광로는 불이 8프레임으로 흔들린다 (읽기만 한다)
@@ -572,12 +575,10 @@ export function render() {
     if (isBed && x < W - 1 && furn[i + 1] === fu) standProp(furnImg(fu, i, true), X + S / 2, Y, S, z, 0.1 + py * 0.001);
     else standProp(furnImg(fu, i), X, Y, S, z, 0.1 + py * 0.001);
   });
-  // ── 3) 어둠·더위·빛 ──
+  stage.tint = 0xffffff;
+  // ── 3) 어둠·빛 ──
   stage.setDepth(0.05);
-  each((_x, _y, i, X, Y) => {
-    const tt = tile[i];
-    overlay(i, X, Y, S, tt !== FLOOR && tt !== WALL && tt !== DOOR && tt !== RIVER, false);
-  });
+  drawLightMap(camX, camY, cols, rows, S);
 
   // ── 4) 물건, 사람, 적, 플레이어 (위에 선 것부터 그려 아래에 선 것이 앞에 온다) ──
   stage.setDepth(0.06);
@@ -623,6 +624,7 @@ export function render() {
       const Y = Math.round(d.y * S) - camY * S;
       const ad = 0.1 + (d.y + 0.5) * 0.001;
       stage.setDepth(ad);
+      stage.tint = actorTint(I(animal.x, animal.y));
       const moving = now - m.at < 260;
       const row = animal.facing > 0 ? 0 : 1;
       if (animal.kind === 'chicken') {
@@ -654,7 +656,7 @@ export function render() {
         }
       }
       stage.setDepth(ad + 0.00005);
-      overlay(I(animal.x, animal.y), X, Y, S, false, true);
+      actorGlow(I(animal.x, animal.y), X, Y, S);
       continue;
     }
     const { u, a, still, bubble } = item;
@@ -687,6 +689,7 @@ export function render() {
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     stage.setDepth(ud - 0.00002);
+    stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
     stage.setDepth(ud);
@@ -726,11 +729,12 @@ export function render() {
       if (phase < 1) drawFarmTool('hoe', phase, pose.row & 1 ? -1 : 1, pose.row < 2 ? 1 : -1, X, Y, S);
     }
     stage.setDepth(ud + 0.00005);
-    overlay(I(u.x, u.y), X, Y, S, false, true);
+    actorGlow(I(u.x, u.y), X, Y, S);
     if (bubble && content) queuedBubbles.push({ x: d.x, y: d.y, ref: bubble.ref, content });
   }
+  stage.tint = 0xffffff;
   // ── 4½) 나무 우듬지·건물 지붕·장터 천막 Y-정렬 전경 ──
-  stage.drawOverhead(camX, camY, cols, rows, S, inside, overheadTintOf, drawCentralInn ? innH.id : -1);
+  stage.drawOverhead(camX, camY, cols, rows, S, inside, cornerTint, litBids, windowGlow(), drawCentralInn ? innH.id : -1);
   // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
   const imgOk = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
   const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent) => {

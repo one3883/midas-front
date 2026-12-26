@@ -44,6 +44,8 @@ import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, star
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { drawnPos, fastForward, moveHint } from '../src/game/render/render';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
+import { computeLight, cornerTint, light, litBids, overheadTintOf } from '../src/game/render/light';
+import { litPixels, windowCells } from '../src/game/render/windows';
 import { MINIMAP_SEASON_COLORS } from '../src/game/render/seasons';
 import { existsSync, readFileSync } from 'node:fs';
 import { D8, bfs, canStep, cheb, roadPath } from '../src/game/map/path';
@@ -442,6 +444,42 @@ assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
   const heard = JSON.stringify(G.rumorFeed);
   assert.ok(heard.includes('학교 선생 집 벽이 무너졌대'), '5장을 시작하면 선생 집 소문이 돈다');
   assert.ok(!/철의 기사네|헌터 셋/.test(heard), '옛 1~4장 이야기는 소문에 나오지 않는다');
+}
+
+// 8-0½. 밤 불빛 (render/light.ts·windows.ts): 유리만 불빛으로 바뀌고, 불은 사람 있는 집에만 켜지며 둥글게 잦아든다
+{
+  const tileOf = (...colors: number[]) => new Uint8ClampedArray(colors.flatMap((c) => [c >> 16, (c >> 8) & 255, c & 255, 255]));
+  assert.equal(litPixels(tileOf(0x812327, 0xfefefe)), null, '유리 색이 없는 조각은 흰 점이 있어도 창문이 아니다');
+  const lit = litPixels(tileOf(0x4e7dbd, 0xfefefe, 0x812327))!;
+  assert.ok(lit[0] > lit[2] && lit[3] === 255, '파란 유리는 노란 불빛이 된다');
+  assert.equal(lit[7], 255, '유리 곁의 흰 줄도 함께 켜진다');
+  assert.equal(lit[11], 0, '벽은 그대로 둔다');
+
+  const home = houses[5];
+  const was = { x: P.x, y: P.y, DL: light.DL, npcs: G.npcs };
+  const [dx, dy] = home.door;
+  G.npcs = [];
+  [P.x, P.y] = [dx, dy + 40]; // 주인공 둘레의 밝기가 섞이지 않게 멀리 세운다
+  light.DL = 0;
+  computeLight();
+  assert.ok(!litBids.has(home.id), '아무도 없는 집은 불이 꺼져 있다');
+  const darkTint = overheadTintOf(I(dx, dy + 1));
+  windowCells.set(home.id, [[dx + 10, dy]]);
+  [P.x, P.y] = home.floors[0];
+  computeLight();
+  assert.ok(litBids.has(home.id), '사람이 든 집은 불이 켜진다');
+  const red = (tint: number) => tint >> 16;
+  assert.ok(red(overheadTintOf(I(dx, dy + 1))) > red(darkTint), '문 앞이 밝아진다');
+  assert.ok(red(overheadTintOf(I(dx + 10, dy + 1))) > red(darkTint), '창문 둘레도 밝아진다');
+  const falling = [1, 2, 3, 4, 5].map((d) => red(cornerTint(dx, dy + d)));
+  assert.ok(falling.every((v, i) => !i || v <= falling[i - 1]), '문에서 멀수록 어두워진다');
+  light.DL = 1;
+  computeLight();
+  assert.ok(litBids.size === 0 && cornerTint(dx, dy + 1) === 0xffffff, '낮에는 불도 색조도 없다');
+  windowCells.clear();
+  G.npcs = was.npcs;
+  light.DL = was.DL;
+  [P.x, P.y] = [was.x, was.y];
 }
 
 // 8-1. 6장 첫 목표: 작물 4개 기르기 (prologue/cropGoal.ts)

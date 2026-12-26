@@ -6,6 +6,7 @@ import { buildOverheadMap, type OverheadMap } from './overhead';
 import { recolorSeason } from './seasons';
 import { LAKE_SHEET, LAKE_SHEET_URL, lakeTileIds, lakeTileset, secondFrame } from './lakeTiles';
 import { BASE_W, BASE_H, cam, uiCanvas } from './screen';
+import { litPixels, windowCells } from './windows';
 
 const SEASONAL_SETS = new Set([
   'Minifantasy_ForgottenPlainsTiles',
@@ -58,6 +59,12 @@ class VillageStage {
   private readonly overhead: OverheadMap;
   private readonly tsByGid: Phaser.Tilemaps.Tileset[];
   private curDepth = 0.01;
+  /** 이어서 그릴 그림의 색조. 사람을 그리는 동안만 밤빛으로 바꾼다 (render.ts) */
+  tint = 0xffffff;
+  private readonly litTiles = new Map<number, HTMLCanvasElement | null>();
+  private readonly setPixels = new Map<string, ImageData>();
+  private readonly lightMaps = new Map<string, { canvas: HTMLCanvasElement; texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image }>();
+  private readonly halos = new Map<number, HTMLCanvasElement>();
 
   constructor(scene: Phaser.Scene, blends: typeof Phaser.BlendModes) {
     this.blends = blends;
@@ -87,7 +94,57 @@ class VillageStage {
     }
     this.hud = scene.textures.addCanvas('village-ui', uiCanvas)!;
     this.hudImage = scene.add.image(0, 0, this.hud).setOrigin(0).setScrollFactor(0).setDepth(1);
+    this.findWindows();
     this.applySeason(seasonOf(dayOf()));
+  }
+
+  /** 건물마다 바깥 창문이 어느 칸에 있는지 한 번 찾아 둔다 */
+  private findWindows() {
+    windowCells.clear();
+    for (let i = 0; i < W * OUTDOOR_H; i++) {
+      const bid = structBid[i];
+      if (bid < 0 || !this.overhead.byCell[i]?.some(t => t.isStruct && this.litTile(t.gid))) continue;
+      const cells = windowCells.get(bid) ?? [];
+      cells.push([i % W, (i / W) | 0]);
+      windowCells.set(bid, cells);
+    }
+  }
+
+  /** 타일 하나에서 창문 유리만 불빛으로 칠한 조각 (유리가 없으면 null) */
+  private litTile(gid: number): HTMLCanvasElement | null {
+    const known = this.litTiles.get(gid);
+    if (known !== undefined) return known;
+    let lit: HTMLCanvasElement | null = null;
+    const ts = this.tilesetFor(gid);
+    const source = ts && !ts.name.startsWith(SWAP_PREFIX) ? ts.image?.getSourceImage() as Source | undefined : undefined;
+    if (ts && source) {
+      let pixels = this.setPixels.get(ts.name);
+      if (!pixels) {
+        const c = document.createElement('canvas');
+        c.width = source.width;
+        c.height = source.height;
+        const g = c.getContext('2d', { willReadFrequently: true })!;
+        g.drawImage(source, 0, 0);
+        this.setPixels.set(ts.name, pixels = g.getImageData(0, 0, c.width, c.height));
+      }
+      const local = gid - ts.firstgid;
+      const sx = (local % ts.columns) * tileSize, sy = Math.floor(local / ts.columns) * tileSize;
+      const cell = new Uint8ClampedArray(tileSize * tileSize * 4);
+      for (let y = 0; y < tileSize; y++) {
+        const from = ((sy + y) * pixels.width + sx) * 4;
+        cell.set(pixels.data.subarray(from, from + tileSize * 4), y * tileSize * 4);
+      }
+      const out = litPixels(cell);
+      if (out) {
+        lit = document.createElement('canvas');
+        lit.width = lit.height = tileSize;
+        const image = new ImageData(tileSize, tileSize);
+        image.data.set(out);
+        lit.getContext('2d')!.putImageData(image, 0, 0);
+      }
+    }
+    this.litTiles.set(gid, lit);
+    return lit;
   }
 
   private applySeason(season: Season) {
@@ -133,8 +190,8 @@ class VillageStage {
     return undefined;
   }
 
-  /** 화면에 보이는 우듬지·건물·울타리 타일을 기준 y(baseY) 깊이로 그린다 */
-  drawOverhead(camX: number, camY: number, cols: number, rows: number, S: number, inside: number, tintOf: (i: number) => number, skipBid = -1) {
+  /** 화면에 보이는 우듬지·건물·울타리 타일을 기준 y(baseY) 깊이로 그린다. cornerOf = 칸 귀퉁이 색조, lit = 창문에 불이 켜진 건물 */
+  drawOverhead(camX: number, camY: number, cols: number, rows: number, S: number, inside: number, cornerOf: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, skipBid = -1) {
     const startX = Math.max(0, camX - 2);
     const endX = Math.min(W - 1, camX + cols + 2);
     const startY = Math.max(0, camY - 2);
@@ -144,7 +201,8 @@ class VillageStage {
         const i = I(x, y);
         const list = this.overhead.byCell[i];
         if (!list) continue;
-        const tint = tintOf(i);
+        const tl = cornerOf(x, y), tr = cornerOf(x + 1, y), bl = cornerOf(x, y + 1), br = cornerOf(x + 1, y + 1);
+        const windowLit = y < OUTDOOR_H && litAlpha > 0 && lit.has(structBid[i]);
         const wx = x * S;
         const wy = y * S;
         for (const ot of list) {
@@ -163,8 +221,11 @@ class VillageStage {
           if (!image) this.pictures.push(image = this.scene.add.image(0, 0, tex.key, frame));
           image.setTexture(tex.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
             .setPosition(wx, wy).setDisplaySize(S, S)
-            .setBlendMode('NORMAL').setAlpha(1).setTint(tint)
+            .setBlendMode('NORMAL').setAlpha(1).setTint(tl, tr, bl, br)
             .setDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001);
+          const glass = windowLit && ot.isStruct ? this.litTile(ot.gid) : null;
+          if (glass) this.image(glass, wx - cam.camX * cam.cell, wy - cam.camY * cam.cell, S, S).setAlpha(litAlpha)
+            .setDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001 + 0.000005);
         }
       }
     }
@@ -174,6 +235,8 @@ class VillageStage {
     this.applySeason(seasonOf(dayOf()));
     this.waveLake();
     this.curDepth = 0.01;
+    this.tint = 0xffffff;
+    this.lightMaps.forEach(m => m.image.setVisible(false));
     this.used = 0;
     this.frame++;
     this.hud.setSize(BASE_W, BASE_H);
@@ -202,8 +265,46 @@ class VillageStage {
     if (!image) this.pictures.push(image = this.scene.add.image(0, 0, texture, frame));
     image.setTexture(texture.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
       .setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w, h)
-      .setBlendMode('NORMAL').setAlpha(1).setTint(0xffffff).setDepth(this.curDepth);
+      .setBlendMode('NORMAL').setAlpha(1).setTint(this.tint).setDepth(this.curDepth);
     return image;
+  }
+
+  /** 한 칸이 한 픽셀인 빛 그림을 지도 위에 부드럽게 늘려 덮는다 (light.ts drawLightMap) */
+  lightLayer(kind: 'dark' | 'add', data: Uint8ClampedArray, w: number, h: number, x: number, y: number, S: number) {
+    const key = `light|${kind}|${w}x${h}`;
+    let m = this.lightMaps.get(key);
+    if (!m) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const texture = this.scene.textures.addCanvas(key, canvas)!;
+      const image = this.scene.add.image(0, 0, key).setOrigin(0).setBlendMode(kind === 'add' ? this.blends.ADD : this.blends.NORMAL);
+      this.lightMaps.set(key, m = { canvas, texture, image });
+    }
+    const pixels = new ImageData(w, h);
+    pixels.data.set(data);
+    m.canvas.getContext('2d')!.putImageData(pixels, 0, 0);
+    m.texture.refresh();
+    m.texture.setFilter(0); // 0 = LINEAR (Phaser.Textures.FilterMode). refresh가 픽셀용으로 되돌리므로 매번 다시 정한다. 이 그림만 부드럽게 늘린다
+    m.image.setVisible(true).setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w * S, h * S).setDepth(this.curDepth);
+  }
+
+  /** (x, y)를 가운데로 하는 둥근 빛 하나 */
+  glow(color: number, alpha: number, x: number, y: number, size: number) {
+    let halo = this.halos.get(color);
+    if (!halo) {
+      halo = document.createElement('canvas');
+      halo.width = halo.height = 32;
+      const g = halo.getContext('2d')!;
+      const hex = '#' + color.toString(16).padStart(6, '0');
+      const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      fade.addColorStop(0, hex);
+      fade.addColorStop(1, hex + '00');
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 32, 32);
+      this.halos.set(color, halo);
+    }
+    this.image(halo, x - size / 2, y - size / 2, size, size).setTint(0xffffff).setAlpha(alpha).setBlendMode(this.blends.ADD);
   }
 
   shade(color: number, alpha: number, x: number, y: number, size: number, add = false) {
