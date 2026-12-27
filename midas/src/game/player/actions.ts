@@ -1,6 +1,8 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
 import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
+import { eternalTurn, touchEternal } from '../village/eternal';
+import { dormant } from '../units/postZones';
 import { touchSouthwest } from '../village/southwest';
 import { bringParty, caveDir, caveWay, deckStep, pitFall, pitHurt } from './deck';
 import { farmBusy } from './farmWork';
@@ -304,7 +306,7 @@ export function move(dx: number, dy: number) {
   nextStepAt = from + stepMs(sx, sy);
   if (!riding()) springVillageStep(); // 용수철 다리는 20걸음마다 기력 1
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
-  if (warpThrough) hallDungeonTurn(); // 회관 던전에 들어서거나 나온 바로 그 걸음에 적을 풀고 거둔다
+  if (warpThrough) { hallDungeonTurn(); eternalTurn(); } // 회관 던전·이터널 던전에 들어서거나 나온 바로 그 걸음에 적을 풀고 거둔다
   stepOuting(true);
   stepRoadGuardProximity();
   stepNightWitness();
@@ -739,7 +741,7 @@ export function talk() {
   // ── 사람 ──
   // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
   const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
-  if (!c.length && (touchDungeonThing() || touchSouthwest())) return; // 회관의 레버, 던전의 궤짝 (village/hallDungeon.ts)
+  if (!c.length && (touchDungeonThing() || touchEternal() || touchSouthwest())) return; // 회관의 레버, 던전의 궤짝 (village/hallDungeon.ts)
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
@@ -1584,7 +1586,7 @@ export function throwDew() {
     log('사흘 이슬이 없다. 희귀 유물이라 무역주 상단이 올 때나 살 수 있다.');
     return;
   }
-  const f = G.foes.filter((f) => !f.follow && !f.nameless && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
+  const f = G.foes.filter((f) => !f.follow && !f.nameless && !dormant(f) && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
   if (!f) {
     log('이슬을 뿌릴 상대가 가까이 없다. 두 칸 안이어야 한다.');
     return;
@@ -1603,6 +1605,7 @@ export function throwDew() {
  * 마을 사람을 때리면 그 식구들이 기억하고, 경비가 끼어든다.
  */
 export function playerAttack(u: Unit) {
+  if (isFoeUnit(u) && dormant(u)) return log('돌을 치는 소리만 난다. 안에 든 것은 깨지도 다치지도 않는다.');
   if (!isFoeUnit(u)) {
     for (const m of family(u.home)) addBond(m, -20);
     P.offenses++;

@@ -25,7 +25,7 @@ export interface Post {
   chance?: number;
   /** 지키는 돌문 (southwestPlan.ts STONE_GATES의 id) */
   gate?: string;
-  backdrop: 'hills' | 'quarry' | 'plateau' | 'forest';
+  backdrop: 'hills' | 'quarry' | 'plateau' | 'forest' | 'prison' | 'sewer';
   /** 싸움이 열릴 때의 한 줄 */
   open: string;
   foes: readonly PostFoe[];

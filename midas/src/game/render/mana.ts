@@ -25,6 +25,7 @@ import { isInnPack, LONE_ROOMS, MANA_ROOMS, ROOM_PACK, wallRows, wornLook, type 
 import { CAVE_Y } from '../map/caves';
 import { isDepleted } from '../rules/gathering';
 import { drawCave } from './caves';
+import { drawEternal, drawShrineDoor } from './eternal';
 import { drawSouthwest, laySouthwest } from './southwest';
 import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneRoad, isStoneYard, isTrail, TOWN_CLIFFS, type Wild } from './manaWild';
 import { WAGON, WARES, wagonHere } from '../village/wagon';
@@ -605,6 +606,7 @@ function drawSecretWall(stage: Brush, room: ManaRoom, X: number, Y: number, S: n
 export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean) {
   if (!manaOn) return;
   if (indoors) {
+    if (drawEternal(stage, manaArt, camX, camY, cols, rows, S, tintAt)) return;
     if (camY + rows > CAVE_Y && drawCave(stage, manaArt, season, camX, camY, cols, rows, S, tintAt, (x, y) => isDepleted(I(x, y)))) return;
     const found = manaRoomAt(camX + (cols >> 1), camY + (rows >> 1)) ?? manaRooms().find((r) => r.x < camX + cols && r.y < camY + rows && r.x + r.w > camX && r.y + r.h > camY);
     if (!found) return;
@@ -749,6 +751,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     stage.image(im, (p.x + p.dx + 0.5 - w / 2 - camX) * S, (p.y + 1 - h - camY) * S, w * S, h * S).setTint(fairy ? mulTint(tint, (Math.round(255 - 70 * fairy) << 16) | (Math.round(255 - 60 * fairy) << 8) | 255) : tint);
   }
   drawSouthwest(stage, manaArt, season, camX, camY, cols, rows, S, tintAt);
+  drawShrineDoor(stage, manaArt, camX, camY, cols, rows, S, tintAt);
   for (const f of wild.fires) {
     if (!sees(f.x, f.y - 1, 2, 2)) continue;
     stage.setDepth(0.1 + f.y * 0.001);

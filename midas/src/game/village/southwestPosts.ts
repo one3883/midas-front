@@ -5,8 +5,9 @@
 //   - 숲길 길목의 도적은 날마다 절반의 확률로 나와 있다. 날짜로 정하므로(hash01) 그날 안에는 바뀌지 않는다.
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
-import { dayOf } from '../core/time';
+import { SEASON_DAYS, dayOf } from '../core/time';
 import type { Foe } from '../core/types';
+import { ETERNAL_POSTS } from '../map/eternalPosts';
 import { OUTDOOR_H } from '../map/map';
 import { POSTS, type Post } from '../map/southwestPosts';
 import { ITEM_NAMES } from '../player/inventory';
@@ -28,7 +29,7 @@ export function postManned(p: Post, day = dayOf()): boolean {
   if (won !== undefined && day - won < p.days) return false;
   return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
 }
-const makePostFoe = (p: Post, slot: number): Foe => {
+export const makePostFoe = (p: Post, slot: number): Foe => {
   const s = p.foes[slot];
   return {
     kind: s.kind, name: s.name, mat: s.mat, color: s.mat ? MAT_COLOR[s.mat] : undefined, x: s.at[0], y: s.at[1], hp: s.hp, max: s.hp, armor: 0, dmg: 3, hit: 0.5, sleep: 0,
@@ -60,8 +61,12 @@ export function postFought(foes: readonly Foe[], won: boolean, calm: readonly Fo
   if (!id) return;
   const rest = G.foes.filter((f) => f.post === id);
   if (!won) { for (const f of rest) f.hp = f.max; return; }
-  G.swPosts ??= { near: [id], won: {} };
-  G.swPosts.won[id] = dayOf();
+  const deep = ETERNAL_POSTS.find((p) => p.id === id);
+  if (deep) (G.eternal ??= { won: {}, pressed: {}, open: [] }).won[deep.boss] = Math.floor(dayOf() / SEASON_DAYS); // 이터널 던전은 계절로 센다 (village/eternal.ts)
+  else {
+    G.swPosts ??= { near: [id], won: {} };
+    G.swPosts.won[id] = dayOf();
+  }
   G.foes = G.foes.filter((f) => !calm.includes(f) || f.post !== id);
   for (const f of rest) { f.aggr = false; f.provoked = false; f.gate = undefined; } // 쓰러져 잠든 것은 깨어나도 덤비지 않는다
 }

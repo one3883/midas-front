@@ -5,6 +5,7 @@
 import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { caveRoomAt, pitAt } from '../map/caves';
+import { eternalAt } from '../map/eternal';
 import { I, epass, pass, southwestOpen } from '../map/map';
 import { cheb } from '../map/path';
 import { isDowned } from '../units/body';
@@ -82,11 +83,11 @@ function mouthTap(x: number, y: number) {
   return { to, near: () => P.x === a && P.y === b && !P.onDeck, go: (): Pos => [0, caveDir(a, b)] };
 }
 
-/** 매 턴 (world.ts): 함께 다니다 헤어져 굴이나 걸어서 못 내려오는 산에 남은 사람은, 주인공이 멀어지면 남문 앞으로 내려온 것으로 친다 */
+/** 매 턴 (world.ts): 함께 다니다 헤어져 굴이나 이터널 던전이나 걸어서 못 내려오는 산에 남은 사람은, 주인공이 멀어지면 남문 앞으로 내려온 것으로 친다 */
 const SOUTH_GATE: Pos = [137, 190];
 export function southwestTurn() {
   for (const n of G.npcs) {
-    const cut = caveRoomAt(n.x, n.y) ?? (inSouthwest(n.x, n.y) && epass(n.x, n.y) && !southwestOpen.has(I(n.x, n.y)));
+    const cut = caveRoomAt(n.x, n.y) ?? eternalAt(n.x, n.y) ?? (inSouthwest(n.x, n.y) && epass(n.x, n.y) && !southwestOpen.has(I(n.x, n.y)));
     if (!cut || n.follow || n.carriedBy !== undefined || isDowned(n.body) || cheb(n, P) <= 20) continue;
     const free = SIDES.concat([[0, 0]]).map(([dx, dy]): Pos => [SOUTH_GATE[0] + dx, SOUTH_GATE[1] + dy]).find(([x, y]) => pass(x, y) && !G.npcs.some((o) => o.x === x && o.y === y));
     [n.x, n.y] = free ?? SOUTH_GATE;

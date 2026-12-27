@@ -42,6 +42,11 @@ for (const r of CAVE_RECTS) for (const d of r.doors) {
   cells.forEach(([x, y], k) => { caveWay.set(I(x, y), [fx + k, fy]); if (d.up) upWays.add(I(x, y)); });
   if (!d.out) for (const k of [0, 1]) caveWay.set(I(fx + k, fy), cells[k] ?? cells[0]); // 나가기만 하는 틈으로는 들어오지 못한다
 }
+/** 이터널 던전의 문(village/eternal.ts): a에서 위로 걸으면 b로 넘어가게 잇거나 끊는다 */
+export function linkWay(a: Pos, b: Pos, on: boolean) {
+  const i = I(...a);
+  if (on) { caveWay.set(i, b); hops.set(i, b); upWays.add(i); } else { caveWay.delete(i); hops.delete(i); upWays.delete(i); }
+}
 /** 드나드는 칸에서 어느 쪽으로 걸으면 넘어가나 (-1 위, 1 아래) */
 export const caveDir = (x: number, y: number): -1 | 1 => (indoor(x, y) && !upWays.has(I(x, y)) ? 1 : -1);
 

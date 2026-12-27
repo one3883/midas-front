@@ -13,6 +13,8 @@ import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
 import { caveRoomAt } from '../map/caves';
+import { eternalAt } from '../map/eternal';
+import { ETERNAL_DARK } from './eternal';
 import { CAVE_DARK } from './caves';
 import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, W, tile, bidA, depot, homeWell, villageWells, INN_CHAIRS, innH, roomSight } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
@@ -656,7 +658,7 @@ export function render() {
   }
   // 워프 실내 방 바깥 여백은 검게 가려 옆 방이 보이지 않게 한다
   if (view) {
-    const dark = view !== warpRoom ? MANA_DARK : caveRoomAt(view.x, view.y) ? CAVE_DARK : 0x000000;
+    const dark = view !== warpRoom ? MANA_DARK : eternalAt(view.x, view.y) ? ETERNAL_DARK : caveRoomAt(view.x, view.y) ? CAVE_DARK : 0x000000;
     stage.setDepth(0.95);
     for (let sy = -1; sy <= rows + 1; sy++) {
       for (let sx = -1; sx <= cols; sx++) {

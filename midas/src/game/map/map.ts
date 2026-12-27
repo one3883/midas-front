@@ -7,11 +7,12 @@ import type { Building, Pos } from '../core/types';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 import { POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from './southwestPosts';
 import { CAVE_LINES, CAVE_ORES, CAVE_RECTS, caveRoomAt } from './caves';
+import { ETERNAL_LINES, ETERNAL_RECTS, eternalAt } from './eternal';
 import { W, H as FILE_H, layer, place, places, tilesets, tileSize } from './town';
 
 export { W };
-/** 지도 파일의 줄 수 + 남서 동굴 방을 놓는 줄 (map/caves.ts) */
-export const H = FILE_H + CAVE_LINES;
+/** 지도 파일의 줄 수 + 남서 동굴 방을 놓는 줄 (map/caves.ts) + 이터널 던전을 놓는 줄 (map/eternal.ts) */
+export const H = FILE_H + CAVE_LINES + ETERNAL_LINES;
 export const OUTDOOR_H = Math.min(H, 240);
 export const I = (x: number, y: number) => y * W + x;
 export const tile = new Uint8Array(W * H);
@@ -620,7 +621,7 @@ export const outdoorSpot = (x: number, y: number): Pos => {
   if (y < OUTDOOR_H) return [x, y];
   const b = bidA[I(x, y)], d = MANOR_DUNGEON;
   if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return lordH.door;
-  return b >= 0 ? B[b].door : (cabinAt(x, y) ?? caveRoomAt(x, y))?.door ?? [x, y];
+  return b >= 0 ? B[b].door : (cabinAt(x, y) ?? caveRoomAt(x, y) ?? eternalAt(x, y))?.door ?? [x, y];
 };
 /** 마을 회관 비밀 벽 안쪽의 던전 (자료 dungeonPlan.ts). 소품 칸은 STALL로 막힌다.
  *  들어가는 길은 집무실 레버를 당겨야 열린다 (village/hallDungeon.ts). 나오는 길은 늘 회관으로 이어진다 */
@@ -632,7 +633,7 @@ if (MANOR_DUNGEON && HALL_SECRET.length) {
   for (const [x, y] of DUNGEON_WAY_UP) warpIn.set(I(MANOR_DUNGEON.x + x, MANOR_DUNGEON.y + y), HALL_SECRET[0]);
 }
 /**
- * 이 칸에 서서 보면 보이는 실내: bid는 건물 번호(바깥이면 -1), rect는 카메라를 묶을 방(1층·2층·지하, 하늘섬, 바이킹 집, 던전, 남서 동굴).
+ * 이 칸에 서서 보면 보이는 실내: bid는 건물 번호(바깥이면 -1), rect는 카메라를 묶을 방(1층·2층·지하, 하늘섬, 바이킹 집, 회관 던전, 남서 동굴, 이터널 던전).
  * 워프 건물의 바깥 문 칸에는 건물 번호가 붙어 있지만 아직 바깥이다. 워프가 아닌 건물은 rect 없이 지붕만 걷는다
  */
 export function roomSight(x: number, y: number): { bid: number; rect?: { x: number; y: number; w: number; h: number } } {
@@ -640,12 +641,12 @@ export function roomSight(x: number, y: number): { bid: number; rect?: { x: numb
   const bid = bidA[I(x, y)], b = bid >= 0 ? B[bid] : undefined;
   const rect = b && [b.warp, ...sideRooms(b)].find(inRect);
   if (rect) return { bid, rect };
-  const loose = inRect(SKY) ? SKY! : inRect(MANOR_DUNGEON) ? MANOR_DUNGEON! : cabinAt(x, y) ?? caveRoomAt(x, y);
+  const loose = inRect(SKY) ? SKY! : inRect(MANOR_DUNGEON) ? MANOR_DUNGEON! : cabinAt(x, y) ?? caveRoomAt(x, y) ?? eternalAt(x, y);
   return { bid: b?.warp && !loose ? -1 : bid, rect: loose };
 }
 /** 남서 산의 동굴 방 (map/caves.ts): 바위는 벽, 물·턱·돌·구덩이는 가구처럼 막히고 시야는 가리지 않는다. 건물 번호는 없다 */
 for (const o of POST_ORES) tile[I(o.x, o.y)] = TREE; // 남서 구역 둘레의 광맥. 다른 광맥처럼 칸을 막는다
-for (const r of CAVE_RECTS) r.cells.forEach((row, dy) => {
+for (const r of [...CAVE_RECTS, ...ETERNAL_RECTS]) r.cells.forEach((row, dy) => {
   for (let dx = 0; dx < r.w; dx++) tile[I(r.x + dx, r.y + dy)] = row[dx] === '#' ? WALL : row[dx] === '.' ? FLOOR : STALL;
 });
 /** 던전 방 열. 사각형은 그 방 바닥 칸을 감싼다(복도는 빠진다) */

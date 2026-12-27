@@ -48,6 +48,7 @@ import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
 import { resetView, watching } from './ui/watchMode';
 import { resetNews } from './ui/watchNews';
+import { linkEternal } from './village/eternal';
 import { restoreHallDungeon } from './village/hallDungeon';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
@@ -69,7 +70,7 @@ const hIdx = (h: Building | null | undefined) => (h === VISIT ? 'V' : h ? B.inde
 const hOf = (i: number | 'V' | null) => (i === 'V' ? VISIT : i === null ? null : B[i]);
 
 /** G에서 그대로 저장하는 숫자·참거짓 값들 */
-const G_KEYS = ['swPosts', 'hallDungeon', 'mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
+const G_KEYS = ['eternal', 'swPosts', 'hallDungeon', 'mins', 'tick', 'money', 'pknots', 'pdew', 'stonePrice', 'weather', 'lastTax', 'lastHunt', 'pillarSkip', 'pillarDead', 'lastCaravan', 'forcedDesperate', 'mysteryEnd', 'eraseDay', 'guardLostDay', 'twDeadDay', 'crematorUntil', 'reportUntil', 'cmDay', 'cmStage', 'claraDay', 'claraStage', 'scholarStage', 'scholarId', 'scholarDay', 'forestKingDeadDay', 'nextId', 'nextSiteId', 'constructions', 'barns', 'homeOrder', 'dishes', 'suppers', 'innServed', 'depleted', 'placedChests', 'placedMachines', 'animals', 'nextAnimalId', 'lastDeadName', 'glowLoggedDay', 'nextLaborId', 'econInit', 'lastCrisisDay', 'lastMoodDay', 'nextSecretId', 'rumorFeed', 'nextRumorId', 'smuggleFavor', 'confidants', 'confidantStart', 'careDay', 'careGives', 'lastRemarkMins', 'morningGossipDay', 'lastRoadEncounterMins', 'lastRoadEncounterKind', 'lastRoadVisitorDay', 'lastRoadTraceMins', 'recent', 'introVisitorDone', 'chronicle', 'nextChronicleId', 'chronicleArchive', 'playerLife', 'festival', 'restore', 'outing', 'expedition', 'lastExpeditionDay', 'outerGathered'] as const;
 
 export function saveGame() {
   finishTurn(); // 턴의 반만 돈 세계를 저장하지 않는다
@@ -243,6 +244,7 @@ export function loadGame() {
   G.scholarDay = -1;
   G.outing = null; // 옛 저장에는 없다
   G.swPosts = null; // 옛 저장에는 없다
+  G.eternal = null; // 옛 저장에는 없다
   G.restore = null; // 옛 저장에는 없다 (아래 G_KEYS가 있으면 덮어쓴다)
   G.forestKingDeadDay = -99;
   G.lastTax = G.lastHunt = G.lastCrisisDay = G.lastMoodDay = -99;
@@ -630,6 +632,7 @@ export function loadGame() {
   G.dead = false;
   closeEnding();
   restoreHallDungeon(); // 회관의 비밀 벽이 열려 있었으면 다시 잇는다 (resetDynamicBuildings가 지웠다)
+  linkEternal(); // 이터널 던전의 문을 저장된 대로 잇거나 끊는다 (village/eternal.ts)
   G.lastHour = Math.floor(hourOf());
   if (st.playerLife === undefined) baselinePlayerLife();
   log(`불러왔다. (${dateStr()})`);

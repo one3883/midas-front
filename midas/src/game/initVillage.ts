@@ -18,6 +18,7 @@ import { initLivestock } from './village/livestock';
 import { initMysteryCase, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
+import { linkEternal } from './village/eternal';
 import { rumors } from './village/rumor';
 
 export function initVillage() {
@@ -50,6 +51,8 @@ export function initVillage() {
   G.outing = null;
   G.hallDungeon = null;
   G.swPosts = null;
+  G.eternal = null;
+  linkEternal();
   G.expedition = null;
   G.lastExpeditionDay = 0;
   G.outerGathered = {};

@@ -8,6 +8,7 @@
 import type { Outing } from '../combat/outing';
 import type { RestoreState } from '../prologue/restore';
 import type { HallDungeon } from '../village/hallDungeon';
+import type { EternalState } from '../village/eternal';
 import type { SouthwestPosts } from '../village/southwestPosts';
 import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
@@ -115,6 +116,7 @@ export const G = {
   restore: null as RestoreState | null, // 본편 클라라 되돌리기: 학자의 계절 주문과 바친 개수 (prologue/restore.ts)
   hallDungeon: null as HallDungeon | null, // 회관 비밀 벽과 던전: 쓰러뜨린 적과 비운 궤짝 (village/hallDungeon.ts). 옛 저장에는 없다
   swPosts: null as SouthwestPosts | null, // 남서 구역의 적: 곁이라 살펴본 자리와 이긴 날 (village/southwestPosts.ts). 옛 저장에는 없다
+  eternal: null as EternalState | null, // 이터널 던전: 이긴 계절, 누른 받침대, 열린 문 (village/eternal.ts). 옛 저장에는 없다
   outing: null as Outing | null, // 오늘의 외출: 도시락과 지금 자리 (combat/outing.ts). 옛 저장에는 없다
   festival: null as FestivalState | null, // 계절 축제 품평회 (village/festival.ts)
   expedition: null as Expedition | null, // 헌터·경비병 바깥 원정 (village/expedition.ts)

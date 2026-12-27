@@ -7,6 +7,7 @@
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
 import { caveRoomAt } from '../map/caves';
+import { eternalAt } from '../map/eternal';
 import { B, H, I, W, bidA, cabinAt, depot, indoor, pillarH, sideRooms } from '../map/map';
 import { P } from '../player/player';
 import { watching } from '../ui/watchMode';
@@ -99,8 +100,8 @@ export function computeLight(at: { x: number; y: number } = P) {
     // 바이킹 집은 주인공이 들어가 있을 때만 불이 켜진다
     const cabin = watch ? undefined : cabinAt(P.x, P.y);
     if (cabin) for (let y = cabin.y; y < cabin.y + cabin.h; y++) for (let x = cabin.x; x < cabin.x + cabin.w; x++) addWarm(x, y, 0.95);
-    // 산속 굴은 밤에도 낮과 똑같이 어스름하다
-    const cave = watch ? undefined : caveRoomAt(P.x, P.y);
+    // 산속 굴과 이터널 던전은 밤에도 낮과 똑같이 어스름하다
+    const cave = watch ? undefined : caveRoomAt(P.x, P.y) ?? eternalAt(P.x, P.y);
     if (cave) for (let y = cave.y; y < cave.y + cave.h; y++) for (let x = cave.x; x < cave.x + cave.w; x++) lift[I(x, y)] = 1;
     // 밤에 밖에 있는 플레이어 둘레는 어둠만 조금 걷힌다.
     // 주황빛으로 칠하면 변환 빛과 헷갈리므로 색은 넣지 않는다

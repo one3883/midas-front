@@ -6,6 +6,7 @@
 //   아래: 탐험 중 [메뉴] … [말 걸기][공격][기다리기] / 전투 중 공격·행동 버튼과 [턴 종료]
 
 import { outOfSight } from '../map/cellars';
+import { eternalHint } from '../village/eternal';
 import { dungeonHint } from '../village/hallDungeon';
 import { southwestHint } from '../village/southwest';
 import { G } from '../core/state';
@@ -769,7 +770,7 @@ function drawWatchDock() {
  * 지하·2층 방의 출구(계단 구멍)에 서면 '아래로 걸으면 1층'을 띄운다. 계단 그림이 작아 지나치기 쉬워서다
  */
 function stairsHint(): string {
-  const thing = dungeonHint() || southwestHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
+  const thing = dungeonHint() || eternalHint() || southwestHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
   if (thing) return thing;
   const pb = bidA[I(P.x, P.y)];
   const b = pb >= 0 ? B[pb] : undefined;
