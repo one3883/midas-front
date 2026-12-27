@@ -102,6 +102,26 @@ save('folk-act', folkAct);
   for (let y = 0; y < out.height; y++) for (let x = 0; x < out.width; x++) dot(src, x, y, out, x, y);
   save('emoji', out);
 }
+// 검은 고양이: NPC Pack #2의 npc cat v01을 검게 물들여 폭발(루미) 옆에 세운다 (render/blackCat.ts)
+{
+  const src = read(join(SEED, 'packs', 'NPC Pack #2 1.2b', 'npc cat v01.png')), out = blank(src.width, src.height);
+  for (let i = 0; i < src.data.length; i += 4) {
+    const a = src.data[i + 3];
+    if (!a) continue;
+    const [r, g, b] = [src.data[i], src.data[i + 1], src.data[i + 2]];
+    // 노란 눈과 분홍 귀 안쪽은 그대로 두고, 회색 털만 검게 물들인다
+    const yellowEye = r > 170 && g > 130 && b < 110;
+    const pinkEar = r > b + 20 && r > g + 10;
+    if (yellowEye || pinkEar || (r < 32 && g < 32 && b < 32)) {
+      out.data.set([r, g, b, a], i);
+    } else {
+      const lum = (r + g + b) / 3;
+      const k = Math.max(22, Math.round(lum * 0.28));
+      out.data.set([k, k, Math.min(255, k + 5), a], i);
+    }
+  }
+  save('black-cat', out);
+}
 // ───────── 땅·집·소품 ─────────
 const PLACE = join(SEED, 'place');
 mkdirSync(PLACE, { recursive: true });

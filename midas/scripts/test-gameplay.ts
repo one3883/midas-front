@@ -5835,9 +5835,9 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   lordH.money = savedLord;
 }
 
-// 가게 일가가 가게로 옮겨 가며 비운 네 집은 영주 소유 빈집이고, 이주민이 영주에게 값을 치르고 산다
+// 가게 일가가 가게로 옮겨 가며 비운 집 가운데 골목 서쪽 집(토벌대 몫)을 뺀 세 집은 영주 소유 빈집이고, 이주민이 영주에게 값을 치르고 산다
 {
-  for (const name of ['재봉사 집', '남쪽 이층집', '골목 서쪽 집', '약초꾼의 집']) {
+  for (const name of ['재봉사 집', '남쪽 이층집', '약초꾼의 집']) {
     const h = houses.find((b) => b.name === name);
     assert.ok(h, `${name}이 집 목록에 있어야 함`);
     assert.ok(h!.lordOwned && !G.npcs.some((n) => n.home === h), `${name}은 아무도 살지 않는 영주 소유 빈집`);
@@ -17021,9 +17021,10 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   const { LODGE_GUEST_JOBS, LODGE_NIGHT } = await import('../src/game/rules/lodging');
   initVillage();
   P.story = 'free';
-  const seer = G.npcs.at(-1)!;
+  const baseNpcs = G.npcs.filter((n) => !n.partyRole);
+  const seer = baseNpcs.at(-1)!;
   assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
-  assert.ok(G.npcs.every((n) => n === seer || n.id < seer.id));
+  assert.ok(baseNpcs.every((n) => n === seer || n.id < seer.id));
   assert.ok(seer.outsider && seer.home.visitor && seer.gender === 'F');
   assert.equal(G.npcs.filter((n) => n.name === seer.name).length, 1, '이름이 겹치지 않는다');
   // 드나들 길이 있고, 장터를 거니는 사람은 그 자리에 서지 않는다

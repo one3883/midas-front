@@ -640,6 +640,7 @@ export interface SpriteSubject {
   body?: Body;
   layers?: readonly string[];
   plannedClassmate?: boolean;
+  partyRole?: Npc['partyRole'];
   job: string;
   /** 그림만 이 직업으로 그린다 (반 친구는 직업이 바뀌어도 학생 그림 그대로, village/comingOfAge.ts) */
   lookJob?: string;
@@ -737,7 +738,7 @@ function manaPerson(o: SpriteSubject | Player, isPlayer: boolean, job: string | 
   const s = o as SpriteSubject;
   const tr = isPlayer ? P.body.trans || {} : {};
   const arms = !!(tr.왼팔 || tr.오른팔), legs = !!(tr.왼다리 || tr.오른다리);
-  const key = `${job}|${arms}|${legs}|${P.mat ?? ''}|${look ?? ''}`;
+  const key = `${job}|${arms}|${legs}|${P.mat ?? ''}|${look ?? ''}|${s.partyRole ?? ''}`;
   const known = manaPeople.get(o);
   if (known?.key === key) return known.anim;
   const tone = arms || legs ? nearestTone((MAT_COLOR[P.mat ?? ''] as RGB) || [200, 200, 200]) : undefined;
@@ -746,6 +747,7 @@ function manaPerson(o: SpriteSubject | Player, isPlayer: boolean, job: string | 
     gender: s.gender ?? (s.layers?.some((l) => /Hair_(Long|Bubble|PonyTail)/.test(l)) ? 'F' : 'M'), // 광장 가족은 성별 대신 옷 조각만 적혀 있다
     job: job ?? '', age: s.age, hair: s.hair, skin: s.skin, hard: { arms: arms ? tone : undefined, legs: legs ? tone : undefined },
     role: isPlayer ? 'hero' : look === 'ironKnight' ? 'knight' : isClara(o as Npc) ? 'clara' : isClaraFriend(s) ? 'classmate' : undefined,
+    partyRole: isPlayer ? undefined : s.partyRole,
   }));
   manaPeople.set(o, { key, anim });
   return anim;

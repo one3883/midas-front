@@ -39,7 +39,8 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
+import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
+import { isPartyMember, partyHouse } from './village/questParty';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
 import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
@@ -102,6 +103,7 @@ export function saveGame() {
     st.wizardFamily = true; // 마법사 가족이 있는 판
     st.prostheticMaker = true; // 의수상점 주인이 있는 판
     st.fortuneTeller = true; // 광장 점술사가 있는 판
+    st.questParty = true; // 토벌대 네 사람이 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
@@ -437,6 +439,8 @@ export function loadGame() {
   });
   G.npcs = (st.npcs as any[]).map(de);
   for (const n of G.npcs) n.thoughts = legacyThoughts(n, dayOf());
+  // 숙소에 묵는 토벌대의 집을 정거장 숙소로 적어 둔 판(2026-12-28 하루)을 고친다. 아래의 경비대장 식구 옮기기보다 먼저 한다
+  for (const n of G.npcs) if (isPartyMember(n) && n.lodger) n.home = VISIT;
   // 정거장 숙소가 외지인 숙소가 되기 전 판: 거기 살던 경비대장 식구는 경비 초소로 옮긴다 (village/lodging.ts)
   if (lodgeH && G.npcs.some((n) => n.home === lodgeH)) {
     const from = lodgeH as unknown as Record<string, unknown>, to = guardH as unknown as Record<string, unknown>;
@@ -494,6 +498,11 @@ export function loadGame() {
     for (const n of addProstheticMaker()) dress(n);
   }
   if (!st.fortuneTeller && !G.npcs.some((n) => n.job === '점술사')) addFortuneTeller();
+  if (!st.questParty && !G.npcs.some(isPartyMember)) {
+    const ph = partyHouse();
+    if (ph && !G.npcs.some((n) => n.home === ph)) ph.lordOwned = undefined;
+    addQuestParty();
+  }
   // 교사도 아무 재질이나 뽑던 판 (2026-12-27)
   for (const n of G.npcs) if (n.job === '교사' && MATS.includes(n.mat)) n.mat = TEACHER_MAT;
   // 옛 저장의 돌손 강꾼은 왼팔을 잃은 것으로 남아 있다 → 몸에 붙은 굳은 팔로 바꾼다 (economy.ts finishTransform)

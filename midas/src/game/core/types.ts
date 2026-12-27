@@ -278,6 +278,7 @@ export interface JudgeResult {
 // ───────── 인물 기록 · 연애 ─────────
 
 export type TieKind = '가족' | '연인' | '친구' | '원수' | '동료';
+export type QuestPartyRole = 'blast' | 'tank' | 'water' | 'wit';
 export type RomanceStage = '없음' | '호감' | '연인' | '결별';
 
 export interface LifeTie {
@@ -425,6 +426,7 @@ export interface Npc {
   romanceDone?: boolean; // 플레이어와의 핵심 관계 장면 진행 여부
 
   // 직업별 정보
+  partyRole?: QuestPartyRole; // 여관 의뢰 게시판 토벌대 네 사람 (고정 인물, village/questParty.ts)
   shift?: 'dawn' | 'day' | 'night'; // 경비병은 day/night, 잡화점 식구는 셋 다
   item?: string;
   dew?: number;

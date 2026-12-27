@@ -19,6 +19,7 @@ import { log } from '../ui/log';
 import { family, who } from '../units/people';
 import { LODGER_WAGE, LODGE_GUEST_JOBS, LORD_HOUSE_PRICE, canPayNight, nightFee } from '../rules/lodging';
 import { addHouseLog, addNpcLog, assignHousePlot, dailyMealsOf, ensureHouseFields, seasonCropId } from './farmEconomy';
+import { isPartyMember, PARTY_LODGER_WAGE, partyHouse } from './questParty';
 import { rumor } from './rumor';
 
 const alive = (n: Npc) => G.npcs.includes(n);
@@ -87,13 +88,20 @@ function moveIntoLordHouse(h: Building, members: Npc[]) {
  * 팔 집이 없거나 식구 돈이 모자라면 false (그러면 숙소에 묵는다)
  */
 export function buyLordHouse(members: Npc[]): boolean {
-  const h = lordHouseForSale();
+  const isParty = members.some(isPartyMember);
+  const h = isParty
+    ? (() => {
+        const ph = partyHouse();
+        return ph && ph !== P.home && !family(ph).length ? ph : null;
+      })()
+    : lordHouseForSale();
   if (!h) return false;
   const purse = members.reduce((a, m) => a + (m.purse ?? 0), 0);
   if (purse < LORD_HOUSE_PRICE) return false;
   payFromPurses(members, LORD_HOUSE_PRICE);
   lordH.money += LORD_HOUSE_PRICE;
   moveIntoLordHouse(h, members);
+  if (isParty) h.householdLabel = h.name;
   ensureHouseFields(h);
   h.money += members.reduce((a, m) => a + (m.purse ?? 0), 0); // 남은 지갑은 집 살림으로 합친다
   for (const m of members) m.purse = 0;
@@ -155,14 +163,16 @@ export function stepLodging() {
     groups.set(n.lodgeGroup, g);
   }
   for (const members of groups.values()) {
+    const isParty = members.some(isPartyMember);
     // 숙소에 묵으며 모은 돈으로 영주 빈집을 살 수 있으면 오늘 밤 옮겨 간다
     if (buyLordHouse(members)) continue;
+    const wage = isParty ? PARTY_LODGER_WAGE : LODGER_WAGE;
     for (const m of members) {
       if (m.job === '아이') continue;
       // 품삯은 영주 금고에서 나온다 (흙 나르기·밭 거들기 품일). 금고가 비면 못 받는다
-      if (lordH.money >= LODGER_WAGE) {
-        lordH.money -= LODGER_WAGE;
-        m.purse = (m.purse ?? 0) + LODGER_WAGE;
+      if (lordH.money >= wage) {
+        lordH.money -= wage;
+        m.purse = (m.purse ?? 0) + wage;
       }
     }
     const fee = members.reduce((a, m) => a + nightFee(m.job), 0);
@@ -172,6 +182,8 @@ export function stepLodging() {
       for (const m of members) addNpcLog(m, `정거장 숙소 방값을 냈다 (남은 돈 ${m.purse ?? 0}닢)`);
       continue;
     }
+    // 토벌대 고정 인물은 방값이 모자라도 마을 밖으로 쫓겨나지 않고 숙소에 남는다
+    if (isParty) continue;
     // 방값이 모자라면 방을 빼고 바깥을 떠돈다. 하루 이틀 뒤 떠나거나 끝내 뒤틀린다 (construction.ts stepNomads)
     const leaveAt = G.mins + (1 + R(2)) * 1440;
     for (const m of members) {

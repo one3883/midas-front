@@ -5,7 +5,8 @@ import { R, hash01, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, lordH, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
+import { PARTY_HOME_NAME, PARTY_LODGE_GROUP, PARTY_NAMES, PARTY_START_PURSE } from '../village/questParty';
 import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { addLifeMoment } from '../village/playerLife';
 import { digGrave } from '../map/traces';
@@ -262,7 +263,7 @@ export function initPeople() {
 export function markLordHouses() {
   const keep = new Set<Building | null>([parentsH, pillarH, lodgeH]);
   for (const h of houses) {
-    if (keep.has(h) || h.name === '주인공 집' || family(h).length) continue;
+    if (keep.has(h) || h.name === '주인공 집' || h.name === PARTY_HOME_NAME || family(h).length) continue;
     h.lordOwned = true;
     h.householdLabel = '영주 소유 빈집';
     h.money = 0;
@@ -363,6 +364,44 @@ export function addFortuneTeller(): Npc {
   const name = free[roll(free.length)] ?? '점술사';
   usedNames.add(name);
   return mk('점술사', VISIT, 60 + roll(200), { gender: 'F', name, outsider: true, hair: HAIRS[roll(HAIRS.length)], skin: SKINS[roll(SKINS.length)] }, roll);
+}
+
+/**
+ * 여관 의뢰 게시판 토벌대 네 사람 (village/questParty.ts).
+ * addFortuneTeller와 같이 다른 사람을 다 만든 뒤 맨 끝에 넣고, 성향·판정은 hash01로만 정해 마을 난수를 밀지 않는다.
+ * 폭발은 마법사 저택, 견습은 마을 회관에 살고, 물과 꾀는 정거장 숙소에서 시작해 품삯을 모아 골목 서쪽 집에 든다.
+ */
+export function addQuestParty(): Npc[] {
+  let k = 0;
+  const roll = (n: number) => Math.floor(hash01(412, ++k, 1229) * n);
+  const specs: readonly { role: 'blast' | 'tank' | 'water' | 'wit'; job: string; home: Building; gender: Gender; mat: string; hair: [number, number, number]; lodger?: boolean }[] = [
+    { role: 'blast', job: '마법사', home: wizardH ?? lordH, gender: 'F', mat: '터지는 빛가루', hair: [46, 32, 22] },
+    { role: 'tank', job: '기사 견습', home: lordH, gender: 'F', mat: '맞을수록 단단해지는 쇠', hair: [210, 175, 80] },
+    { role: 'water', job: '모험가', home: VISIT, gender: 'F', mat: '낫게 하는 물', hair: [90, 170, 230], lodger: true },
+    { role: 'wit', job: '모험가', home: VISIT, gender: 'M', mat: '기력', hair: [56, 40, 28], lodger: true },
+  ];
+  return specs.map((s) => {
+    const name = PARTY_NAMES[s.role];
+    usedNames.add(name);
+    const extra: Partial<Npc> = {
+      gender: s.gender,
+      name,
+      mat: s.mat,
+      partyRole: s.role,
+      hair: s.hair,
+      skin: [232, 196, 160],
+    };
+    if (s.lodger) {
+      extra.lodger = true;
+      extra.lodgeGroup = PARTY_LODGE_GROUP;
+      extra.purse = PARTY_START_PURSE;
+    }
+    const n = mk(s.job, s.home, 20, extra, roll);
+    // 숙소에 묵는 사람의 집은 다른 이주민처럼 VISIT다. 정거장 숙소를 집으로 적으면 save.ts가 옛 판의 경비대장 식구로 안다
+    const floors = s.lodger && lodgeH ? lodgeH.floors.filter(([x, y]) => pass(x, y)) : [];
+    if (floors.length) [n.x, n.y] = floors[roll(floors.length)];
+    return n;
+  });
 }
 
 // ───────── 공통 도구 ─────────

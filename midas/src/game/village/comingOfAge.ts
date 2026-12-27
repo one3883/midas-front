@@ -28,6 +28,7 @@ import { beginTransform } from './economy';
 import { WAR } from './judgment';
 import { addLifeEvent } from './lifeStories';
 import { emitWitnessedRumor } from './rumor';
+import { isPartyMember } from './questParty';
 
 /** 연방에서 2단계를 배우는 날 수 (한 해 120일 × 2년) */
 export const ABROAD_DAYS = 240;
@@ -81,7 +82,7 @@ export function riverDoor(k: Npc): number {
 /** 이어받을 부모 (같은 집 어른 가운데 연방 직위가 아닌 사람). 없으면 undefined */
 export function heirParent(k: Npc, year: number): Npc | undefined {
   const parents = family(k.home)
-    .filter((m) => m !== k && m.job !== '학생' && m.job !== '아이' && !m.outsider && !NO_INHERIT.has(m.job))
+    .filter((m) => m !== k && m.job !== '학생' && m.job !== '아이' && !m.outsider && !isPartyMember(m) && !NO_INHERIT.has(m.job))
     .sort((a, b) => a.id - b.id);
   if (!parents.length) return undefined;
   return parents[Math.floor(hash01(k.id, year, 41) * parents.length)];

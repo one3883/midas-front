@@ -28,6 +28,7 @@ import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
 import { travelerPlanFor } from '../village/dishes';
+import { boardSpotOf, isPartyMember, partyPlanFor } from '../village/questParty';
 import { supperPlanFor } from '../village/supper';
 import { abroadPlan } from '../village/comingOfAge';
 
@@ -53,6 +54,8 @@ function guestBeds(n: Npc): Pos[] {
 
 /** 직업별 기본 일과. h = 지금 시각 (0~24) */
 function baseplan(n: Npc, h: number): Plan {
+  const party = partyPlanFor(n, h); // 토벌대 네 사람은 직업표 대신 제 일과 (village/questParty.ts)
+  if (party) return party;
   switch (n.job) {
     case '학자': // 떠돌이 학자 (prologue/scholar.ts): 아침에 성 밖을 돌고, 낮과 밤에는 집에 틀어박힌다
       if (h >= 6 && h < 10) return { key: 'survey', label: '마을을 돌며 무언가를 적는다', zone: 'townPatrol', wander: 1 };
@@ -349,12 +352,12 @@ export function plan(n: Npc, h: number): Plan {
   if (mealPlan) return mealPlan;
   // 정거장 숙소에 방을 잡은 사람: 밤에는 객실에서 잔다. 떠날 때가 된 외지인은 직업표대로 길을 나선다 (village/lodging.ts)
   // 경비병은 교대(낮·밤)에 따라 자는 때가 달라 직업표가 잠잘 때만 숙소로 간다
-  const lodgeNight = !!n.lodger && (n.job === '경비병' ? baseplan(n, h).key === 'sleep' : h >= 21 || h < 6);
+  const lodgeNight = !!n.lodger && (n.job === '경비병' || isPartyMember(n) ? baseplan(n, h).key === 'sleep' : h >= 21 || h < 6);
   if (lodgeNight && !(n.departAt && G.mins >= n.departAt)) {
     return lodgeRank(n) < (lodgeH?.beds?.length ?? 0) ? { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' } : { key: 'sleep', label: '중앙 여관 손님방에서 잔다', zone: 'innBed' };
   }
   // 숙소에 묵는 이주민 어른(경비병 제외): 낮에는 품일을 찾아 장터와 밭을 돈다
-  if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병') {
+  if (n.lodger && n.lodgeGroup !== undefined && n.job !== '경비병' && !isPartyMember(n)) {
     if (n.job === '아이') return h >= 8 && h < 19 ? { key: 'play', label: '숙소 앞에서 논다', zone: 'lodge', wander: 1 } : { key: 'sleep', label: '정거장 숙소 객실에서 잔다', zone: 'lodge' };
     return { key: 'lodgerWork', label: '방값을 벌려고 품일을 찾아다닌다', zone: h % 2 < 1 ? 'market' : 'field', wander: 1 };
   }
@@ -369,6 +372,7 @@ export function plan(n: Npc, h: number): Plan {
   if (isInjured(n, G.mins)) {
     const base = baseplan(n, h);
     if (base.key === 'sleep') return base;
+    if (isPartyMember(n) && n.lodger) return { key: 'injuredRest', label: '다친 몸을 추스르며 숙소에서 쉰다', zone: 'lodge' };
     return { key: 'injuredRest', label: '다친 몸을 추스르며 집 안에서 쉰다', zone: 'home' };
   }
   // 트라우마로 틀어박힌 날: 일도 쉬는 일도 없이 집 안에만 있는다 (잠은 평소대로. units/coping.ts)
@@ -380,6 +384,7 @@ export function plan(n: Npc, h: number): Plan {
   const base = baseplan(n, h);
   const fest = festivalPlanFor(n, d, h, base);
   if (fest) return fest;
+  if (isPartyMember(n)) return base; // 저녁은 집이 아니라 여관에서 넷이 먹는다
   if (!base.duty && base.key !== 'sleep') {
     const mp = marketPlanFor(n, h);
     if (mp) return mp;
@@ -401,7 +406,7 @@ function workPlanOf(n: Npc): Plan | null {
  * 아이·외지인·기둥은 직업표 그대로 움직인다.
  */
 function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
-  if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.home.visitor || n.outsider) return base;
+  if (n.job === '아이' || n.job === '학생' || n.job === '현자' || n.home.visitor || n.outsider || isPartyMember(n)) return base;
   const key = base.key ?? '';
   const off = isDayOff(d) && DAYOFF_JOBS.includes(n.job) && key !== 'sleep' && !FREE_KEYS.includes(key);
   if (!off && !FREE_KEYS.includes(key)) return base;
@@ -461,6 +466,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     // 일터는 1층 가게 방(대장간은 지하 공방 포함)만. 2층 살림방은 집(home·bed)일 때만 간다
     mill: workFloors(millH),
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
+    questBoard: boardSpotOf(n),
     lodge: p.key === 'sleep' ? guestBeds(n) : lodgeH?.floors.length ? publicFloors(lodgeH) : marketT,
     bakery: workFloors(bakeryH),
     smithy: workFloors(smithyH),

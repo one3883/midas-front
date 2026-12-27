@@ -34,6 +34,7 @@ import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
 import { tellerReady } from '../village/fortune';
 import { circleMage, summonedBolt } from '../units/lightningMage';
 import { drawLakeLife } from './lakeLook';
+import { drawBlackCat, syncBlackCat } from './blackCat';
 import { drawLakePic, rowOf, strokeFrame } from './manaLake';
 import { FOAL_AT, riding, stabled } from '../village/horses';
 import { MAGIC_CIRCLE } from '../map/townProps';
@@ -801,13 +802,18 @@ export function render() {
   }
   type Drawn =
     | { kind: 'unit'; u: { x: number; y: number; id?: number | string; facing?: number[]; key?: string | null; carry?: Npc['carry'] }; a: Anim | null; still?: boolean; y: number; bubble?: { kind: 'npc'; ref: Npc } | { kind: 'foe'; ref: Foe } }
-    | { kind: 'animal'; animal: FarmAnimal; y: number };
+    | { kind: 'animal'; animal: FarmAnimal; y: number }
+    | { kind: 'cat'; cat: NonNullable<ReturnType<typeof syncBlackCat>>; y: number };
   const units: Drawn[] = [];
   if (spot && inFamilyHouse(spot[0], spot[1])) {
     for (const member of familyAtHome()) units.push({ kind: 'unit', u: member, a: personSprite({ ...member, job: '가족' }), y: member.y });
   }
   // 업혀 가는 쓰러진 사람은 따로 그리지 않고 업은 사람 등에 그린다 (village/downedHelp.ts)
   for (const n of G.npcs) if (n.carriedBy === undefined) units.push({ kind: 'unit', u: n, a: personSprite(n), y: n.y, bubble: { kind: 'npc', ref: n } });
+  const catState = manaOn ? syncBlackCat(now) : null;
+  if (catState && (!warpRoom || (catState.x >= warpRoom.x && catState.x < warpRoom.x + warpRoom.w && catState.y >= warpRoom.y && catState.y < warpRoom.y + warpRoom.h))) {
+    units.push({ kind: 'cat', cat: catState, y: catState.dy });
+  }
   for (const f of G.foes) units.push({ kind: 'unit', u: f, a: foeSprite(f), still: !!f.sleep, y: f.y, bubble: { kind: 'foe', ref: f } });
   if (!G.dead && !P.gone) units.push({ kind: 'unit', u: P, a: pMonster() ? playerMonsterSprite() : tile[I(P.x, P.y)] === LAKE && !manaOn ? (playerSwimSprite() ?? personSprite(P, true)) : personSprite(P, true), y: P.y }); // 물에서는 헤엄치는 그림
   if (inside >= 0 && B[inside]?.barnFor !== undefined) {
@@ -822,6 +828,10 @@ export function render() {
   const work = !CB ? farmPose(P, now) : undefined;
   const queuedBubbles: { x: number; y: number; ref: Npc | Foe; content: BubbleContent }[] = [];
   for (const item of units) {
+    if (item.kind === 'cat') {
+      if (vis(item.cat.x, item.cat.y)) drawBlackCat(stage, item.cat, now, camX, camY, S, actorTint(item.cat.cell));
+      continue;
+    }
     if (item.kind === 'animal') {
       const animal = item.animal;
       if (!vis(animal.x, animal.y)) continue;

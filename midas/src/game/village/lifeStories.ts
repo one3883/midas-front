@@ -23,6 +23,7 @@ import { isDowned } from '../units/body';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { copingOf, traumaBand } from '../units/coping';
 import { FEMALE_NAMES, MALE_NAMES, family, inferGender, newName } from '../units/people';
+import { isPartyMember } from './questParty';
 import { addHouseLog, dailyMealsOf, ensureHouseFields, pantryMealsOf } from './farmEconomy';
 import { addChronicle, findHouseChronicle, findPersonalCause, findRecentChronicle, hungerCause } from './chronicle';
 import { addLifeMoment } from './playerLife';
@@ -851,6 +852,8 @@ export function stepNpcSocial(t: number) {
     }
 
     if (
+      !isPartyMember(a) &&
+      !isPartyMember(partner) &&
       a.life.romance.partnerId === undefined &&
       partner.life.romance.partnerId === undefined &&
       ra.score >= 45 &&

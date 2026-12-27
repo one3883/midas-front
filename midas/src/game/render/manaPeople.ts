@@ -3,7 +3,7 @@
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
 import { hash01 } from '../core/random';
-import type { RGB } from '../core/types';
+import type { QuestPartyRole, RGB } from '../core/types';
 import type { FieldDeed } from '../village/fieldDeeds';
 import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
@@ -14,7 +14,7 @@ import { canvas } from './world';
 /** 옷 조각 하나: 조각 이름, 색줄 번호, (색이 둘인 조각의) 둘째 색줄 번호 */
 export type Piece = readonly [part: PartName, tone: number, tone2?: number];
 export type Look = { folk: FolkName; v: number } | { wear: readonly Piece[] };
-export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
+export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; partyRole?: QuestPartyRole; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
 
 /** 일터 옷. 상의·바지·신발 색은 3색줄, 모자·숄은 4색줄 번호 (mana-seed 원본 palettes) */
 interface Wear { top: number; legs: number; feet: number; tee?: boolean; over?: Piece; hat?: Piece; neck?: Piece; extra?: Piece; /** 정해 둔 머리 모양 */ hair?: { M?: PartName; F?: PartName }; /** 여자는 바지 대신 이 색 치마 */ skirt?: number }
@@ -122,8 +122,17 @@ function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
   return null;
 }
+/** 토벌대 네 사람의 고정 복장 (docs/quest-board-party.md). 폭발은 검은 모자·망토와 빨간 옷, 나머지 셋은 견본에서 확정 */
+const PARTY_WEAR: Record<QuestPartyRole, readonly Piece[]> = {
+  blast: [['body', 0], ['boots', 32], ['shirtF', 41], ['dressF', 41], ['cloak', 3, 26], ['cloakBack', 3, 26], ['wizard', 3, 26], ['bob1', 37]],
+  tank: [['body', 0], ['shirtF', 3], ['skirt', 25], ['plateBoots', 0], ['plateGloves', 0], ['plateMail', 0], ['ponytail', 34]],
+  water: [['body', 0], ['boots', 13], ['shirtF', 0], ['dressF', 13], ['scarf', 18], ['longlush', 6]],
+  wit: [['body', 0], ['boots', 32], ['pants', 33], ['shirt', 0], ['vest', 3], ['cloak', 18, 25], ['cloakBack', 18, 25], ['spiky1', INKY + 37]],
+};
+
 /** 한 사람의 겉모습. 같은 사람은 늘 같은 차림이다 */
 export function lookOf(who: Who): Look {
+  if (who.partyRole) return { wear: inOrder(PARTY_WEAR[who.partyRole]) };
   const folk = folkOf(who);
   if (folk) return folk;
   const { id, job, role } = who;
@@ -160,7 +169,7 @@ export function lookOf(who: Who): Look {
   return { wear: inOrder(list) };
 }
 /** 아래에 입는 것부터 */
-const inOrder = (list: Piece[]) => [...list].sort((a, b) => PARTS[a[0]].order - PARTS[b[0]].order);
+const inOrder = (list: readonly Piece[]) => [...list].sort((a, b) => PARTS[a[0]].order - PARTS[b[0]].order);
 
 // ───────── 그림 불러오기와 물들이기 ─────────
 const art = new Map<string, HTMLImageElement>();
@@ -181,6 +190,8 @@ export async function loadManaPeople() {
 }
 /** 이모티콘 시트 (render/feelings.ts emojiAt). 새 그림을 받았을 때만 부른다 */
 export const manaEmoji = () => art.get('emoji')!;
+/** 폭발(루미)을 따라다니는 검은 고양이 시트 (render/blackCat.ts) */
+export const manaBlackCat = () => art.get('black-cat');
 const ramps = new Map<string, Uint8ClampedArray>();
 /** 색줄에서 색 하나 (색 하나가 2×2점) */
 function rampColor(ramp: keyof typeof RAMPS, line: number, k: number): [number, number, number] {

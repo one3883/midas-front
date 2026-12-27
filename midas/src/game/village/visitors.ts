@@ -107,7 +107,7 @@ export function newcomers(d: number) {
     return;
   }
 
-  const activeSettlers = G.npcs.filter((n) => n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined)).length;
+  const activeSettlers = G.npcs.filter((n) => n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined && !n.partyRole)).length; // 토벌대는 이주민 자리를 차지하지 않는다
   if (activeSettlers < 4 && chance(0.35)) {
     chance(0.6); // 새집을 짓던 때의 주사위. 뒤의 난수 차례가 바뀌지 않게 굴리기만 한다
     const jobs = ['흙꾼', '농부'];

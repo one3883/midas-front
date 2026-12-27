@@ -235,7 +235,7 @@ export function festivalPlanFor(n: Npc, d: number, h: number, base: Plan): Plan 
   const f = festivalNow(d, Math.floor(h * 60));
   if (!f) return null;
   if (isFestivalJudge(n)) return { key: 'festJudge', label: `${f.name} 심사대를 지킨다`, zone: 'festJudge' };
-  if (base.duty || n.outsider || n.home.visitor) return null;
+  if (base.duty || n.outsider || (n.home.visitor && !n.partyRole)) return null; // 숙소에 묵는 토벌대는 마을 사람으로 친다
   if (hash01(d, n.id, 41) >= 0.7) return null;
   if (f.season === '여름' && (n.job === '낚시꾼' || hash01(d, n.id, 43) < 0.25)) {
     return { key: 'festFish', label: `${f.name}에 나가 강가에서 낚싯줄을 드리운다`, zone: 'lakeShore', wander: 1 };

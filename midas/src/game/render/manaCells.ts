@@ -259,4 +259,4 @@ export const FOLK_ACTS: Partial<Record<FolkName, { at: readonly (readonly [x: nu
 export const FOLK_ACT_LIST = FOLK_LIST.filter((f) => FOLK_ACTS[f.name]);
 export const FOLK_ACT_COLS = Math.max(...Object.values(FOLK_ACTS).map((a) => a.at.length));
 /** 게임이 불러오는 mana-seed/people/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk', 'folk-act', 'emoji'];
+export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk', 'folk-act', 'emoji', 'black-cat'];

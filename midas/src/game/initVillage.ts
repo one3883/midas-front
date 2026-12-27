@@ -5,7 +5,7 @@ import { resetDynamicBuildings } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { hourOf } from './core/time';
 import { initPlayer } from './player/player';
-import { crimeHook, deathHook, addFortuneTeller, dress, initPeople } from './units/people';
+import { crimeHook, deathHook, addFortuneTeller, addQuestParty, dress, initPeople } from './units/people';
 import { dropCorpse } from './map/corpses';
 import { onPlayerMurder } from './village/federation';
 import { G } from './core/state';
@@ -85,6 +85,7 @@ export function initVillage() {
   spawnLakeLife(true); // 서쪽 호수의 생물 (units/lakeLife.ts)
   for (const n of G.npcs) dress(n);
   addFortuneTeller(); // 맨 뒤에: 다른 사람의 번호와 난수를 밀지 않는다
+  addQuestParty(); // 토벌대 네 사람 (village/questParty.ts). 역시 난수를 밀지 않는다
 
   // 모두 지금 시각의 일과와 목표·경로로 시작
   initNpcPlans(hourOf());

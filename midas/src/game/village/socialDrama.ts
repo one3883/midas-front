@@ -4,6 +4,7 @@
 // - 모든 판정·선택은 순수 해시 hash01(...)로만 수행한다 (eventRandom/Math.random 미사용).
 // - 프레임식(advanceClock)과 일괄(stepWorld --verify) 실행에서 항상 같은 결과를 보장한다.
 
+import { isPartyMember } from './questParty';
 import { fill, J } from '../core/korean';
 import { leaveAftermath, reportDisturbance } from './disturbance';
 import { hash01 } from '../core/random';
@@ -852,7 +853,7 @@ function resolveJealousy(jealous: Npc, rival: Npc, place: string, d: number) {
     addChronicle({ kind: 'breakup', tpl: 'breakup', roles: { actor: jealous.id, target: rival.id, partner: x.id }, text: `${J(jealous.name, '이', '가')} ${rival.name}에게 시비를 건 일로 ${J(x.name, '과', '와')} 헤어졌다.`, who: [jealous.id, x.id, rival.id] });
     shiftRel(jealous, rival, -12, `${rival.name} 때문에 ${J(x.name, '과', '와')} 헤어졌다.`);
     addDramaTrauma(jealous, 6, d);
-    if (rival.life && rival.life.romance.partnerId === undefined && getNpcRelScore(rival, x.id) >= 40) {
+    if (!isPartyMember(rival) && !isPartyMember(x) && rival.life && rival.life.romance.partnerId === undefined && getNpcRelScore(rival, x.id) >= 40) {
       rival.life.romance = { partnerId: x.id, partnerName: x.name, stage: '호감', score: 30 };
       x.life.romance = { partnerId: rival.id, partnerName: rival.name, stage: '호감', score: 30 };
       addLifeEvent(rival, `${place}의 소동 뒤로 ${J(x.name, '과', '와')} 가까워졌다.`, 'romance', d);

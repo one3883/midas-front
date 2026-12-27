@@ -19,6 +19,7 @@ import { COMPANION_FROM, COMPANION_TO, besidePlayer } from '../prologue/classmat
 import { say } from '../ui/choice';
 import { log } from '../ui/log';
 import { isDowned } from '../units/body';
+import { isPartyMember } from './questParty';
 
 /** 함께 다니자고 할 수 있는 인연 ('아는 사이'부터, units/relations.ts bondLabel) */
 export const MATE_BOND = 10;
@@ -80,6 +81,7 @@ function stopFollowing(n: Npc) {
 
 /** 반 친구에게 말을 걸었을 때 덧붙는 선택지 (player/actions.ts openNormalTalk) */
 export function mateOptions(n: Npc): ChoiceOption[] {
+  if (isPartyMember(n)) return [];
   if (isMate(n)) {
     return [{
       label: '오늘은 여기까지 하자고 한다',

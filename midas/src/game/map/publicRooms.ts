@@ -27,7 +27,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       // 침실
       ...row(4, ['nightGold', 34], ['nightGold', 37]), ...row(11, ['sofaGold', 31], ['drawersGold', 35], ['robeGold', 38]), ...onTop(35, 11, 'candle', 'flowers'),
     ],
-    beds: [[31, 6, 'Canopy'], [35, 4, 'Gold2'], [38, 4, 'Gold2']], sack: [31, 10], chest: [33, 11],
+    beds: [[31, 6, 'Canopy'], [35, 4, 'Gold2'], [38, 4, 'Gold2'], [38, 7, 'Gold2']], sack: [31, 10], chest: [33, 11],
     glass: [[14, 4], [26, 4], [34, 4], [37, 4]],
     wall: [['lordHat', 2, 0], ['pic4', 7, 0], ['bannerLong', 16, 1], ['bannerLong', 24, 1], ['axes', 19.5, 0], ['bannerLion', 31, 0], ['lordLady', 35, 0]],
     rugs: [['rugFine', 3, 6, 6, 4], ['carpet', 18, 6, 5, 12], ['rugFine', 33, 7, 5, 3]],
@@ -109,7 +109,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       ...row(16, ['low3', 37], ['still', 40], ['bookOak', 45], ['geode', 48]), ...onTop(37, 16, 'potionRed', 'potionGreen', 'potionAmber'), { ...at('moon', 42, 22), deep: 2 }, ...[19, 24].flatMap((y) => [at('crystal', 40, y), at('crystal', 46, y)]),
       ...row(25, ['alchTable', 37], ['lectern', 43], ['bookPile', 47], ['candelabra', 48]),
     ],
-    beds: [[1, 3, 'Castle'], [8, 3, 'Castle'], [38, 3, 'Gold2'], [45, 3, 'Gold2']], sack: [15, 10], chest: [34, 10],
+    beds: [[1, 3, 'Castle'], [8, 3, 'Castle'], [38, 3, 'Gold2'], [41, 3, 'Gold2'], [45, 3, 'Gold2']], sack: [15, 10], chest: [34, 10],
     glass: [], gothic: [[5, 2], [18, 2], [30, 2], [42, 2], [5, 15], [42, 15]],
     wall: [['painting', 10, 0], ['bannerLion', 22, 0], ['bannerCross', 27, 0], ['pic1', 47, 1], ['shield', 3, 13], ['pic5', 7, 13], ['bannerCross', 48, 13]],
     rugs: [['rugBlue', 3, 5, 6, 5], ['rugRed', 18, 5, 14, 5], ['rugBlue', 40, 5, 6, 4], ['carpet', 23, 16, 4, 12], ['rugFine', 39, 18, 9, 7]],

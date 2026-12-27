@@ -28,6 +28,7 @@ import { classmateTalk, companionOptions } from '../prologue/classmate';
 import { festivalTalk } from '../village/festival';
 import { comingOfAgeTalk } from '../village/comingOfAge';
 import { mateOptions } from '../village/classmateCompanion';
+import { isPartyMember } from '../village/questParty';
 import { restorePersonOptions } from '../prologue/restore';
 import { outerZoneOfMat, tryGatherOuter } from '../village/outerZones';
 import { carriedCorpseMenu, corpseById, corpseMenu, corpseNearP, nearCrematorium, syncCarriedCorpse } from '../map/corpses';
@@ -1513,7 +1514,7 @@ function openComfortMenu(n: Npc) {
 function heartTalk(n: Npc, sharedHint: string) {
   const rom = n.life?.romance;
   const blockedOther = !!rom?.partnerId && rom.partnerId > 0;
-  const eligible = !n.outsider && n.job !== '영주' && n.job !== '아이' && !blockedOther;
+  const eligible = !n.outsider && !isPartyMember(n) && n.job !== '영주' && n.job !== '아이' && !blockedOther;
 
   // 1) 고백 순간: 이미 호감이 쌓였고 다른 연인이 없을 때
   if (eligible && !n.romanceDone && (n.bond ?? 0) >= 60 && (!P.partnerId || P.partnerId === n.id)) {

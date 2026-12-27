@@ -49,6 +49,18 @@ import playerPortraitUrl from '../../../art/portraits/src/player.png';
 import claraPortraitUrl from '../../../art/portraits/src/clara.png';
 /** 클라라의 반 친구(5장부터 따라다니는 동료) 전용 초상화 (사용자가 고른 그림, 2026-12-24) */
 import claraFriendPortraitUrl from '../../../art/portraits/src/01.png';
+/** 여관 의뢰 게시판 토벌대 네 사람 전용 초상화 (사용자가 고른 그림, 2026-12-28) */
+import partyBlastUrl from '../../../art/portraits/src/new/폭발-sdf_petite_adult_woman_wizard_looks_about_20_dark_brown_bob_w_23bd4ef4-cebe-4969-9753-7179f5117d56_2.png';
+import partyTankUrl from '../../../art/portraits/src/new/견습-sdf_tall_young_woman_knight_looks_about_20_long_golden_blonde_4dfebcda-871d-4090-b88e-aea182e191aa_0.png';
+import partyWaterUrl from '../../../art/portraits/src/new/물-sdf_cheerful_young_woman_looks_about_20_very_long_bright_sky-_1c527a51-f950-45c6-8999-7192cf347c2e_0.png';
+import partyWitUrl from '../../../art/portraits/src/new/꾀-sdf_ordinary_young_man_looks_about_20_short_messy_brown_hair__9a557219-e73a-4402-8ab1-94f1e9326f9e_0.png';
+
+const PARTY_PORTRAITS: Record<NonNullable<Npc['partyRole']>, string> = {
+  blast: partyBlastUrl,
+  tank: partyTankUrl,
+  water: partyWaterUrl,
+  wit: partyWitUrl,
+};
 
 const rawPortraitUrls = import.meta.glob(
   [
@@ -493,6 +505,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
 
   const gender: Gender = who.gender ?? inferGender(who.name, who.isPlayer ? 0 : who.id);
   if (who.isPlayer) return loadImageUrl(playerPortraitUrl);
+  if ('partyRole' in who && who.partyRole) return loadImageUrl(PARTY_PORTRAITS[who.partyRole]);
   if (isClara(who)) return loadImageUrl(claraPortraitUrl);
   if (isClaraFriend(who)) return loadImageUrl(claraFriendPortraitUrl);
   const candidates = candidatesForJob(who.isPlayer ? '학생' : lookJob!, gender, {

@@ -17,6 +17,7 @@ import { takeCallbackLine } from '../village/callbacks';
 import { secretLaterLine } from '../village/innerLayers';
 import { quirkLine } from '../village/quirks';
 import { villageLine } from '../village/recent';
+import { partyTalkLine } from '../village/questParty';
 import { speakableThought } from './mood';
 import { feelOf, NO_TARGET, PLAYER_ID } from './thoughts';
 
@@ -201,6 +202,7 @@ export function bandageLine(n: Npc): string | undefined {
   return BANDAGE_TALK[Math.floor(hash01(n.id, d, 1321) * BANDAGE_TALK.length)];
 }
 
+const HELPED_LINE = '그날 도와줘서 정말 고마웠어. 덕분에 급한 불을 껐어.';
 function injuryLine(n: Npc): string | undefined {
   const d = dayOf();
   if (isInjured(n, G.mins)) return TALK.injured[Math.floor(hash01(n.id, d, 1297) * TALK.injured.length)];
@@ -209,6 +211,18 @@ function injuryLine(n: Npc): string | undefined {
   if (!kin) return;
   const line = TALK.injuredKin[Math.floor(hash01(n.id, d, 1307) * TALK.injuredKin.length)];
   return fill(line, { who: kin.name });
+}
+
+/** 토벌대 네 사람: 들은 소문이나 고마움을 가끔 말하고, 나머지는 제 말투의 대사. 고르기는 해시만 쓴다 */
+function partyLine(n: Npc): string | null {
+  const d = dayOf(), h = Math.floor(hourOf());
+  const heard = hash01(n.id, d * 24 + h, 1231) < 0.35 ? rumorForNpc(n, d) : null;
+  if (heard?.text) {
+    notePlayerHeard(heard, n);
+    return heard.text;
+  }
+  if (n.life?.rels?.[-1]?.helped && hash01(n.id, d * 24 + h, 1237) < 0.3) return HELPED_LINE;
+  return partyTalkLine(n);
 }
 
 /**
@@ -238,6 +252,7 @@ export function talkLine(n: Npc): string | null {
   if (bandage) return bandage;
   if (n.key === 'hurt' || (lostParts(n.body).length && n.job !== '강꾼' && chance(0.5))) return say(n, LINES.hurt);
   if (n.home && n.home.hunger >= 2 && chance(0.6)) return say(n, LINES.hungry);
+  if (n.partyRole) return partyLine(n);
   const family = n.home === P.home;
   if (family && chance(0.5)) return say(n, LINES['가족']);
   // 처음 말을 섞는 사람의 첫마디, 주인공과 사이가 틀어진 사람의 퉁명한 말 (같은 반 친구와 식구는 이미 아는 사이)
@@ -262,7 +277,7 @@ export function talkLine(n: Npc): string | null {
   if (n.key === 'noon' && chance(0.6)) return say(n, LINES.noon);
   // 플레이어에게 실제 도움을 받은 적이 있을 때만 고마움을 말한다
   if (n.life?.rels?.[-1]?.helped && chance(0.45)) {
-    return '그날 도와줘서 정말 고마웠어. 덕분에 급한 불을 껐어.';
+    return HELPED_LINE;
   }
   // 연애·함께 겪은 사건이 담긴 말
   const rom = romanceLine(n);
