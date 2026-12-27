@@ -413,11 +413,13 @@ function tapMap(bx: number, by: number) {
     else walkTo(() => thing.to, thing.near, touchDungeonThing);
     return;
   }
-  // 남서 지역의 돌문과 경고판 (village/southwest.ts)
+  // 남서 지역의 돌문·경고판·동굴 입구·구덩이 (village/southwest.ts)
   const stone = southwestThingAt(x, y);
   if (stone) {
-    if (stone.near()) touchSouthwest();
-    else walkTo(() => stone.to, stone.near, touchSouthwest);
+    const step = () => { const go = stone.go?.(); if (go) move(...go); else touchSouthwest(); };
+    const ready = () => stone.near() && (!stone.go || canStep()); // 동굴과 구덩이는 한 걸음 더 디뎌야 하므로 앞 걸음이 끝나기를 기다린다
+    if (ready()) step();
+    else walkTo(() => stone.to, ready, step);
     return;
   }
   // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)

@@ -7,8 +7,9 @@ import { P } from '../player/player';
 import type { Brush } from './mana';
 import { SW_CUTS, SW_DECK_CUT, SW_GROUND, SW_STAND, SW_TILES_WIDE } from './southwestArt';
 
-const T = 16, FILE: Record<Season, string> = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' };
-const A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const T = 16;
+export const FILE: Record<Season, string> = { 봄: 'spring', 여름: 'summer', 가을: 'autumn', 겨울: 'winter' };
+export const A64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 /** 땅 그림 한 장(왼쪽 위 칸 X, Y)에 남서 바탕을 얹는다 */
 export function laySouthwest(g: CanvasRenderingContext2D, art: (name: string) => HTMLImageElement, season: Season, X: number, Y: number, size: number) {

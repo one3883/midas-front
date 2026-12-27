@@ -5,9 +5,12 @@ import { PLAN_WALLS } from './townPlan';
 import { inSouthwest } from './southwestPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
-import { W, H, layer, place, places, tilesets, tileSize } from './town';
+import { CAVE_LINES, CAVE_ORES, CAVE_RECTS, caveRoomAt } from './caves';
+import { W, H as FILE_H, layer, place, places, tilesets, tileSize } from './town';
 
-export { W, H };
+export { W };
+/** 지도 파일의 줄 수 + 남서 동굴 방을 놓는 줄 (map/caves.ts) */
+export const H = FILE_H + CAVE_LINES;
 export const OUTDOOR_H = Math.min(H, 240);
 export const I = (x: number, y: number) => y * W + x;
 export const tile = new Uint8Array(W * H);
@@ -497,12 +500,14 @@ export const LOGGING_TREES: readonly { x: number; y: number; kind: LogTreeKind }
  * 돌 광맥(stone)은 네 지대에 여섯 곳씩 흩어져 있다. 그리고 성벽 동남쪽 모서리 옆 동쪽 광산(MINE)에 철·구리가 조금 있다. 칸은 '충돌' 층이 막는다 (rules/gathering.ts)
  */
 export type OreKind = 'coal' | 'tin' | 'iron' | 'copper' | 'stone';
-export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] =
-  places.filter(p => p.type === 'oreNode').map(p => ({
+export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] = [
+  ...places.filter(p => p.type === 'oreNode').map(p => ({
     x: Math.floor(Number(p.x) / tileSize),
     y: Math.floor(Number(p.y) / tileSize),
     ore: p.name as OreKind,
-  }));
+  })),
+  ...CAVE_ORES.map(([x, y]) => ({ x, y, ore: 'copper' as OreKind })), // 남서 구리 굴의 바위 (2×2칸의 왼쪽 위 칸)
+];
 
 /** 동쪽 광산 (지도의 type mine 네모, 칸 단위). 노천 채석장이고 남문에서 동쪽 통로로 돌아 들어간다. 옛 지도에는 없어 null */
 export const MINE: { name: string; x: number; y: number; w: number; h: number } | null = (() => {
@@ -613,7 +618,7 @@ export const outdoorSpot = (x: number, y: number): Pos => {
   if (y < OUTDOOR_H) return [x, y];
   const b = bidA[I(x, y)], d = MANOR_DUNGEON;
   if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return lordH.door;
-  return b >= 0 ? B[b].door : cabinAt(x, y)?.door ?? [x, y];
+  return b >= 0 ? B[b].door : (cabinAt(x, y) ?? caveRoomAt(x, y))?.door ?? [x, y];
 };
 /** 마을 회관 비밀 벽 안쪽의 던전 (자료 dungeonPlan.ts). 소품 칸은 STALL로 막힌다.
  *  들어가는 길은 집무실 레버를 당겨야 열린다 (village/hallDungeon.ts). 나오는 길은 늘 회관으로 이어진다 */
@@ -625,7 +630,7 @@ if (MANOR_DUNGEON && HALL_SECRET.length) {
   for (const [x, y] of DUNGEON_WAY_UP) warpIn.set(I(MANOR_DUNGEON.x + x, MANOR_DUNGEON.y + y), HALL_SECRET[0]);
 }
 /**
- * 이 칸에 서서 보면 보이는 실내: bid는 건물 번호(바깥이면 -1), rect는 카메라를 묶을 방(1층·2층·지하, 하늘섬, 바이킹 집, 던전).
+ * 이 칸에 서서 보면 보이는 실내: bid는 건물 번호(바깥이면 -1), rect는 카메라를 묶을 방(1층·2층·지하, 하늘섬, 바이킹 집, 던전, 남서 동굴).
  * 워프 건물의 바깥 문 칸에는 건물 번호가 붙어 있지만 아직 바깥이다. 워프가 아닌 건물은 rect 없이 지붕만 걷는다
  */
 export function roomSight(x: number, y: number): { bid: number; rect?: { x: number; y: number; w: number; h: number } } {
@@ -633,9 +638,13 @@ export function roomSight(x: number, y: number): { bid: number; rect?: { x: numb
   const bid = bidA[I(x, y)], b = bid >= 0 ? B[bid] : undefined;
   const rect = b && [b.warp, ...sideRooms(b)].find(inRect);
   if (rect) return { bid, rect };
-  const loose = inRect(SKY) ? SKY! : inRect(MANOR_DUNGEON) ? MANOR_DUNGEON! : cabinAt(x, y);
+  const loose = inRect(SKY) ? SKY! : inRect(MANOR_DUNGEON) ? MANOR_DUNGEON! : cabinAt(x, y) ?? caveRoomAt(x, y);
   return { bid: b?.warp && !loose ? -1 : bid, rect: loose };
 }
+/** 남서 산의 동굴 방 (map/caves.ts): 바위는 벽, 물·턱·돌·구덩이는 가구처럼 막히고 시야는 가리지 않는다. 건물 번호는 없다 */
+for (const r of CAVE_RECTS) r.cells.forEach((row, dy) => {
+  for (let dx = 0; dx < r.w; dx++) tile[I(r.x + dx, r.y + dy)] = row[dx] === '#' ? WALL : row[dx] === '.' ? FLOOR : STALL;
+});
 /** 던전 방 열. 사각형은 그 방 바닥 칸을 감싼다(복도는 빠진다) */
 export const DUNGEON_ROOMS: readonly { name: string; x: number; y: number; w: number; h: number }[] =
   MANOR_DUNGEON ? DUNGEON_PARTS.map(([name, [x, y, w, h]]) => ({ name, x: MANOR_DUNGEON.x + x, y: MANOR_DUNGEON.y + y, w, h })) : [];
@@ -773,7 +782,7 @@ export function area(pos: Pos, radius: number): Pos[] {
 export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD);
 export const VISIT: Building = { id:-1, name:'장터', floors:marketT, door:place('장터'), visitor:true, money:0, hunger:0 };
 /** 남서 지역에서 돌문·다리·동굴을 쓰지 않고 남문에서 걸어 닿는 칸 */
-const southwestOpen = (() => {
+export const southwestOpen: ReadonlySet<number> = (() => {
   const seen = new Set<number>([I(137, 190)]);
   for (const i of seen) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const x = (i % W) + dx, y = Math.floor(i / W) + dy;

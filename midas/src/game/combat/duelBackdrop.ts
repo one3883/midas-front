@@ -3,6 +3,7 @@
 // 화면 전용이다. 난수·저장·세계 상태를 건드리지 않는다.
 
 import type { Pos } from '../core/types';
+import { caveRoomAt } from '../map/caves';
 import { places, place, tileSize } from '../map/town';
 import {
   I, MANOR_DUNGEON, OUTDOOR_H, homePlot, houses, inMine, insideTownWalls, moatCells, onSky, tile,
@@ -63,6 +64,7 @@ export function duelBackdrop(x: number, y: number, forestKing = false): Backdrop
   if (y >= OUTDOOR_H) {
     const d = MANOR_DUNGEON;
     if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return dungeonBackdrop(y);
+    if (caveRoomAt(x, y)) return 'mine'; // 남서 산의 굴
     return 'tavern'; // 그 밖의 실내(집·가게·여관)
   }
   if (inMine(x, y)) return 'mine';

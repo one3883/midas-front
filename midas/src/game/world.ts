@@ -50,6 +50,7 @@ import { stepDishes } from './village/innService';
 import { stepSuppers } from './village/supperService';
 import { comingOfAgeTurn } from './village/comingOfAge';
 import { mateTurn } from './village/classmateCompanion';
+import { southwestTurn } from './village/southwest';
 import { restoreTurn } from './prologue/restore';
 import { stepMysteryProximity } from './village/mystery';
 import { stepRoadGuardProximity } from './combat/encounters';
@@ -240,6 +241,7 @@ function* worldTurn(): Generator<void, void> {
   }
   comingOfAgeTurn(d, t); // 스무 살이 된 반 친구마다 갈 길 (village/comingOfAge.ts)
   mateTurn(d, t); // 함께 다니는 반 친구 (village/classmateCompanion.ts)
+  southwestTurn(); // 헤어져 산속 굴에 남은 사람을 내려보낸다 (village/southwest.ts)
   restoreTurn(d, t); // 클라라 되돌리기: 계절 끝 판정과 되찾는 장면 (prologue/restore.ts)
   // 정시: 오래된 흔적이 사라진다
   if (t % 60 === 0) for (const [i, dd] of decals) if (dd.until <= G.mins) decals.delete(i);

@@ -1,24 +1,28 @@
 // 남서 지역(네 계절 땅): 지도 칸과 그림 자료, 돌문·경고판, 나무다리, 동굴, 떠도는 것이 사는 칸 (docs/southwest.md)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import type { PartName } from '../src/game/core/types';
+import { CAVE_RECTS, caveFront, caveRoomAt, pitAt } from '../src/game/map/caves';
 import { initVillage } from '../src/game/initVillage';
 import { G } from '../src/game/core/state';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { B, BIG_TREES, EXIT_W, I, ORE_NODES, W, epass, forestT, houses, pass, swHuntT, tile, wasteT, wildT } from '../src/game/map/map';
-import { bfs } from '../src/game/map/path';
+import { B, BIG_TREES, EXIT_W, H, I, ORE_NODES, W, epass, forestT, houses, outdoorSpot, pass, roomSight, swHuntT, tile, wasteT, wildT } from '../src/game/map/map';
+import { bfs, cheb } from '../src/game/map/path';
 import { CAVES, CAVE_PAIRS, DECKS, STONE_GATES, SW_TOP, inSouthwest } from '../src/game/map/southwestPlan';
 import { GRAVE, ROAD } from '../src/game/map/tiles';
 import { places } from '../src/game/map/town';
 import { digGrave, graveSpot, graves } from '../src/game/map/traces';
-import { caveWay, deckStep, deckUnder, playerPath } from '../src/game/player/deck';
+import { caveDir, deckStep, deckUnder, playerPath } from '../src/game/player/deck';
 import { move } from '../src/game/player/actions';
 import { P } from '../src/game/player/player';
+import { gatherTargetAt } from '../src/game/rules/gathering';
+import { loadGame, saveGame } from '../src/game/save';
 import { buildWild } from '../src/game/render/manaWild';
 import { SW_CUTS, SW_GROUND, SW_STAND } from '../src/game/render/southwestArt';
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 import { swBearDen } from '../src/game/units/foes';
 import { FOREST_KING_ANCHOR } from '../src/game/units/forestKing';
-import { gateHeld, southwestHint, southwestThingAt, touchSouthwest } from '../src/game/village/southwest';
+import { gateHeld, southwestHint, southwestThingAt, southwestTurn, touchSouthwest } from '../src/game/village/southwest';
 
 const rows = readFileSync('scripts/southwest-cells.txt', 'utf8').replace(/\r/g, '').split('\n').filter((r) => r.length);
 const SOUTH_GATE = [137, 190] as const;
@@ -30,6 +34,8 @@ const flood = (x: number, y: number, ok: (x: number, y: number) => boolean) => {
   }
   return seen;
 };
+const store = new Map<string, string>();
+(globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
 let clock = 1000;
 performance.now = () => (clock += 1000); // 걸음 박자를 기다리지 않는다
 initVillage();
@@ -151,19 +157,128 @@ for (const d of DECKS) {
   assert.deepEqual(way, Array.from({ length: d.w + 1 }, (_, k) => I(d.x + k, d.y)), '눌러서 걷는 길이 다리를 지난다');
 }
 
-// 동굴: 열두 곳이 둘씩 이어지고, 앞 칸에서 위로 걸으면 짝 앞으로 나온다. 다리와 동굴까지 쓰면 산의 앞 칸에 모두 닿는다
+// 동굴: 열두 곳이 굴 방 여섯으로 둘씩 이어진다. 앞 칸에서 위로 걸으면 방으로, 방에서 트인 쪽으로 걸으면 바깥 동굴 앞으로 나온다
+const roomFlood = (r: (typeof CAVE_RECTS)[number], x: number, y: number) => {
+  const seen = new Set([I(x, y)]);
+  for (const i of seen) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const nx = (i % W) + dx, ny = Math.floor(i / W) + dy;
+    if (caveRoomAt(nx, ny) === r && pass(nx, ny)) seen.add(I(nx, ny));
+  }
+  return seen;
+};
 {
   assert.deepEqual(CAVE_PAIRS.flat().sort((a, b) => a - b), CAVES.map((_, k) => k + 1));
-  for (const [a, b] of CAVE_PAIRS) for (const [from, to] of [[a, b], [b, a]]) {
-    const [x, y] = CAVES[from - 1], [tx, ty] = CAVES[to - 1];
-    assert.ok(pass(x, y + 2) && pass(x + 1, y + 2), `${from}번 동굴 앞에 설 수 있다`);
-    [P.x, P.y] = [x, y + 2];
-    P.onDeck = undefined;
-    move(0, -1);
-    assert.deepEqual([P.x, P.y], [tx, ty + 2], `${from}번에서 ${to}번으로 나온다`);
+  assert.deepEqual(CAVE_RECTS.map((r) => [...new Set(r.doors.map((d) => d.cave))]).sort((a, b) => a[0] - b[0]), CAVE_PAIRS.map((p) => [...p]), '방마다 정한 짝을 잇는다');
+  for (const r of CAVE_RECTS) {
+    assert.ok(r.x >= 0 && r.x + r.w <= W && r.y + r.h <= H && r.y >= 432, `${r.name}은 지도 파일 아래에 있다`);
+    assert.ok(r.cells.length === r.h && r.cells.every((c) => c.length === r.w));
+    assert.deepEqual(roomSight(r.x + 5, r.y + 5).rect, r, '카메라를 방에 묶는다');
+    assert.deepEqual(outdoorSpot(r.x + 5, r.y + 5), r.door, '지도에는 바깥 동굴 앞으로 표시한다');
+    const [ia, ib] = r.doors.filter((d) => !d.out).map((d) => d.cells[0]), inside = roomFlood(r, r.x + ia[0], r.y + ia[1]);
+    assert.ok(inside.has(I(r.x + ib[0], r.y + ib[1])), `${r.name}: 두 입구가 걸어서 이어진다`);
+    for (const d of r.doors) d.cells.forEach(([cx, cy], k) => {
+      const [fx, fy] = caveFront(d.cave);
+      assert.ok(pass(fx + k, fy));
+      if (!d.out) {
+        [P.x, P.y] = [fx + k, fy];
+        P.onDeck = undefined;
+        assert.equal(southwestHint(), '위로 걸으면 동굴');
+        move(0, 1);
+        assert.ok(!caveRoomAt(P.x, P.y), '아래로 걸으면 들어가지 않는다');
+        [P.x, P.y] = [fx + k, fy];
+        move(0, -1);
+        assert.deepEqual([P.x, P.y], [r.x + cx, r.y + cy], `${d.cave}번으로 들어간다`);
+      } else [P.x, P.y] = [r.x + cx, r.y + cy];
+      const dir = d.up ? -1 : 1;
+      assert.equal(caveDir(P.x, P.y), dir);
+      assert.equal(southwestHint(), dir < 0 ? '위로 걸으면 밖' : '아래로 걸으면 밖');
+      move(0, dir);
+      assert.deepEqual([P.x, P.y], [fx + k, fy], `${d.cave}번 앞으로 나온다`);
+    });
+    // 구덩이: 곧장 들어서면 떨어지고 두 다리만 조금 다친다. 비스듬히는 빠지지 않는다
+    r.land.forEach(([lx, ly], k) => {
+      let rim: [number, number, number, number] | undefined;
+      for (let y = 0; y < r.h && !rim; y++) for (let x = 0; x < r.w && !rim; x++) {
+        if (!inside.has(I(r.x + x, r.y + y))) continue;
+        const go = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([dx, dy]) => r.cells[y + dy]?.[x + dx] === String(k));
+        if (go) rim = [r.x + x, r.y + y, go[0], go[1]];
+      }
+      assert.ok(rim, `${r.name} ${k}번째 구덩이 가장자리에 걸어서 닿는다`);
+      const [x, y, dx, dy] = rim, land: [number, number] = [r.x + lx, r.y + ly];
+      assert.ok(!pass(x + dx, y + dy) && pitAt(x + dx, y + dy), '길찾기는 구덩이를 밟지 않는다');
+      [P.x, P.y] = [x, y];
+      assert.ok(southwestHint().startsWith('구덩이'));
+      const before = structuredClone(P.body);
+      move(dx, dy);
+      assert.deepEqual([P.x, P.y], land, `${r.name} ${k}번째 구덩이`);
+      for (const part of ['몸통', '머리', '왼팔', '오른팔', '왼다리', '오른다리'] as PartName[]) assert.equal(P.body[part].hp, before[part].hp - (part.includes('다리') ? 1 : 0), part);
+      // 다친 다리로 떨어져도 다리를 잃지 않는다
+      P.body.왼다리.hp = 1;
+      [P.x, P.y] = [x, y];
+      move(dx, dy);
+      assert.equal(P.body.왼다리.hp, 1);
+      P.body = before;
+      // 구덩이를 누르면 가장자리까지 가서 들어선다
+      [P.x, P.y] = [r.x + ia[0], r.y + ia[1]];
+      const tap = southwestThingAt(x + dx, y + dy)!;
+      [P.x, P.y] = tap.to;
+      assert.ok(tap.near());
+      move(...(tap.go!() as [number, number]));
+      assert.deepEqual([P.x, P.y], land, '눌러서도 떨어진다');
+      const [hx, hy] = land;
+      const back = r.doors.some((d) => playerPath(hx, hy, ...caveFront(d.cave)));
+      assert.ok(back, '떨어진 곳에서 밖으로 나가는 길이 있다');
+    });
   }
-  assert.equal(caveWay.size, CAVES.length * 2);
+  // 작은 굴의 물 건너 방은 걸어서 못 가고 구덩이로만 닿는다
+  const small = CAVE_RECTS.find((r) => r.name === '작은 굴')!, [ax, ay] = small.doors[0].cells[0];
+  assert.ok(!roomFlood(small, small.x + ax, small.y + ay).has(I(small.x + small.land[0][0], small.y + small.land[0][1])));
+  // 바깥 입구를 눌러도 들어간다
+  [P.x, P.y] = caveFront(1);
+  const mouth = southwestThingAt(CAVES[0][0], CAVES[0][1] + 1)!;
+  assert.ok(mouth.near());
+  assert.deepEqual(mouth.go!(), [0, -1]);
   CAVES.forEach(([x, y], k) => assert.ok(playerPath(...SOUTH_GATE, x, y + 2), `${k + 1}번 동굴까지 길이 있다`));
+}
+
+// 구리 굴의 광맥: 네 칸 바위 어디를 쳐도 한 광맥이고, 곁에 설 자리가 있다
+{
+  const ores = ORE_NODES.filter((o) => caveRoomAt(o.x, o.y));
+  assert.equal(ores.length, 5);
+  const mine = CAVE_RECTS.find((r) => r.name === '구리 굴')!, inside = roomFlood(mine, mine.x + mine.doors[0].cells[0][0], mine.y + mine.doors[0].cells[0][1]);
+  for (const o of ores) {
+    const four = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => [o.x + dx, o.y + dy]);
+    for (const [x, y] of four) assert.ok(gatherTargetAt(I(x, y))?.key === I(o.x, o.y) && gatherTargetAt(I(x, y))?.kind === 'copper' && !pass(x, y));
+    assert.ok(four.some(([x, y]) => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => inside.has(I(x + dx, y + dy)))), `광맥 ${o.x},${o.y} 곁에 선다`);
+  }
+}
+
+// 굴에서 헤어진 사람은 주인공이 멀어지면 남문 앞으로 내려온다. 함께 다니는 사람과 쓰러진 사람은 그대로다
+{
+  const r = CAVE_RECTS[0], at: [number, number] = [r.x + r.land[0][0], r.y + r.land[0][1]], n = G.npcs[0], was = [n.x, n.y, n.follow] as const;
+  [n.x, n.y] = at;
+  n.follow = false;
+  [P.x, P.y] = [at[0] + 1, at[1]];
+  southwestTurn();
+  assert.deepEqual([n.x, n.y], at, '곁에 있는 동안은 그대로다');
+  [P.x, P.y] = SOUTH_GATE;
+  n.follow = true;
+  southwestTurn();
+  assert.deepEqual([n.x, n.y], at);
+  n.follow = false;
+  southwestTurn();
+  assert.ok(cheb(n, { x: SOUTH_GATE[0], y: SOUTH_GATE[1] }) <= 2, '남문 앞으로 내려온다');
+  [n.x, n.y, n.follow] = [was[0], was[1], was[2]];
+}
+
+// 굴 안에서 저장하고 불러와도 그 자리다
+{
+  const r = CAVE_RECTS[4], [cx, cy] = r.doors[0].cells[0];
+  [P.x, P.y] = [r.x + cx, r.y + cy];
+  saveGame();
+  [P.x, P.y] = SOUTH_GATE;
+  loadGame();
+  assert.deepEqual([P.x, P.y], [r.x + cx, r.y + cy]);
 }
 
 // 주민과 짐승의 길찾기는 동굴과 다리를 모른다

@@ -22,6 +22,9 @@ import { fenceCells, PLAN_FENCES, PLAN_PLOTS, PROP_KINDS, propCells, SHOP_POSTS,
 import { bigFile, BIGS, BOARDS, FALL, FOUNTAIN, housePlan, MANA_HOUSES, PLACE_FILES, PLAZA, SIDE_WALLS, TOWN_GROUND, WHEEL, WILD_HOUSES, type ManaHouse } from './manaTown';
 import { loadManaPeople, manaImage } from './manaPeople';
 import { isInnPack, LONE_ROOMS, MANA_ROOMS, ROOM_PACK, wallRows, wornLook, type Item, type RoomPack, type RoomPlan } from './manaRooms';
+import { CAVE_Y } from '../map/caves';
+import { isDepleted } from '../rules/gathering';
+import { drawCave } from './caves';
 import { drawSouthwest, laySouthwest } from './southwest';
 import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneRoad, isStoneYard, isTrail, TOWN_CLIFFS, type Wild } from './manaWild';
 import { WAGON, WARES, wagonHere } from '../village/wagon';
@@ -602,6 +605,7 @@ function drawSecretWall(stage: Brush, room: ManaRoom, X: number, Y: number, S: n
 export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean) {
   if (!manaOn) return;
   if (indoors) {
+    if (camY + rows > CAVE_Y && drawCave(stage, manaArt, season, camX, camY, cols, rows, S, tintAt, (x, y) => isDepleted(I(x, y)))) return;
     const found = manaRoomAt(camX + (cols >> 1), camY + (rows >> 1)) ?? manaRooms().find((r) => r.x < camX + cols && r.y < camY + rows && r.x + r.w > camX && r.y + r.h > camY);
     if (!found) return;
     const worn = wornHome(found.name), room = worn ? { ...found, plan: wornPlan(found) } : found;

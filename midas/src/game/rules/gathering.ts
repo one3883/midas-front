@@ -22,6 +22,7 @@ import { dayOf, seasonOf } from '../core/time';
 import type { Player } from '../core/types';
 import { hash01 } from '../core/random';
 import { BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, LOGGING_TREES, ORE_NODES, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { CAVE_ORES } from '../map/caves';
 import { addItem, BAG_FULL_MSG, countItem, hasRoom, holding, ITEM_NAMES } from '../player/inventory';
 import { farmTarget } from './farming';
 import { WORK_COST, canSpendStamina, trySpendStamina } from './stamina';
@@ -160,6 +161,7 @@ export type GatherTarget = { key: number; kind: GatherKind };
 const targetByCell = new Map<number, GatherTarget>();
 for (const t of LOGGING_TREES) targetByCell.set(I(t.x, t.y), { key: I(t.x, t.y), kind: t.kind });
 for (const o of ORE_NODES) targetByCell.set(I(o.x, o.y), { key: I(o.x, o.y), kind: o.ore });
+for (const [x, y] of CAVE_ORES) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) targetByCell.set(I(x + dx, y + dy), { key: I(x, y), kind: 'copper' }); // 굴 속 바위는 네 칸짜리다
 for (const h of HERB_NODES) targetByCell.set(I(h.x, h.y), { key: I(h.x, h.y), kind: h.herb });
 for (const f of FLOWER_NODES) targetByCell.set(I(f.x, f.y), { key: I(f.x, f.y), kind: f.flower });
 for (const f of FIBER_NODES) targetByCell.set(I(f.x, f.y), { key: I(f.x, f.y), kind: f.fiber });
