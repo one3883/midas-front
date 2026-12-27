@@ -166,13 +166,17 @@ function swCandidatePool(): Pos[] {
   return out;
 }
 
-let swBearDenCache: Pos | null | undefined;
-/** 남서 곰의 고정 굴 자리 (교역로 ROAD 12칸↑, 숲의 왕 바위산 15칸↑, 집 문 13칸↑). hash01로 늘 같은 자리 */
-export function swBearDen(): Pos | null {
-  if (swBearDenCache !== undefined) return swBearDenCache;
+let swBearDenPool: Pos[] | undefined;
+/** 남서 곰이 그날 머무는 자리 (교역로 ROAD 12칸↑, 숲의 왕 바위산 15칸↑, 집 문 13칸↑). 날마다 hash01로 다시 고른다 (2026-12-28 결정: 들짐승은 무작위로 돌아다닌다) */
+export function swBearDen(day = dayOf()): Pos | null {
+  swBearDenPool ??= bearDenPool();
+  const pick = swBearDenPool[Math.floor(hash01(day, 2, 7711) * swBearDenPool.length)];
+  return pick ? [pick[0], pick[1]] : null;
+}
+function bearDenPool(): Pos[] {
   const roads = swRoadCells();
   const [fkx, fky] = FOREST_KING_ANCHOR;
-  const pool = swCandidatePool()
+  return swCandidatePool()
     .filter(
       ([x, y]) =>
         epass(x, y) &&
@@ -181,13 +185,6 @@ export function swBearDen(): Pos | null {
         houses.every((h) => Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) >= 13),
     )
     .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  if (!pool.length) {
-    swBearDenCache = null;
-    return null;
-  }
-  const pick = pool[Math.floor(hash01(1, 2, 7711) * pool.length)];
-  swBearDenCache = [pick[0], pick[1]];
-  return swBearDenCache;
 }
 
 function swWildSpot(minDoorDist: number, salt: number): Pos | null {
@@ -221,7 +218,9 @@ function spawnSwWildlife(initial: boolean) {
       if (!initial) break;
     }
   }
-  // 남서 영역 곰 1마리: 고정 굴 자리에 세운다
+  // 남서 곰 1마리: 그날 자리에 세운다. 이미 있으면 머무는 자리만 옮겨, 스스로 걸어가게 한다. 쫓는 중이면 옮기지 않는다
+  const roaming = G.foes.find((f) => f.kind === 'bear' && f.swWild && f.den);
+  if (roaming && !initial && !roaming.provoked && !roaming.follow && (roaming.chaseUntil ?? 0) < G.mins) roaming.den = swBearDen() ?? roaming.den;
   if (!G.foes.some((f) => f.kind === 'bear' && f.den && inSwDistrict(f.den[0], f.den[1]))) {
     const den = swBearDen();
     if (den) {

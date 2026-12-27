@@ -20,7 +20,7 @@ import { loadGame, saveGame } from '../src/game/save';
 import { buildWild } from '../src/game/render/manaWild';
 import { SW_CUTS, SW_GROUND, SW_STAND } from '../src/game/render/southwestArt';
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
-import { swBearDen } from '../src/game/units/foes';
+import { spawnWildlife, swBearDen, updateFoe } from '../src/game/units/foes';
 import { FOREST_KING_ANCHOR } from '../src/game/units/forestKing';
 import { attitudeOf, checkDiscovery } from '../src/game/units/awareness';
 import { duelPack, duelTarget } from '../src/game/combat/duel';
@@ -109,7 +109,24 @@ const open = flood(...SOUTH_GATE, pass);
     assert.ok(there.every(([x, y]) => open.has(I(x, y))), `${name} 칸은 모두 남문에서 걸어 닿는다`);
   }
   const den = swBearDen();
-  assert.ok(den && open.has(I(...den)), '곰 굴이 있다');
+  assert.ok(den && open.has(I(...den)), '곰이 머물 자리가 있다');
+  // 남서 곰은 날마다 다른 자리로 옮기고, 거기까지 스스로 걸어간다
+  assert.ok(new Set(Array.from({ length: 10 }, (_, d) => String(swBearDen(d)))).size >= 6, '날마다 자리가 바뀐다');
+  const saved = { mins: G.mins, foes: G.foes, npcs: G.npcs, gone: P.gone };
+  G.foes = []; G.npcs = []; P.gone = true;
+  spawnWildlife(true);
+  const bear = G.foes.find((f) => f.kind === 'bear' && f.swWild)!;
+  G.foes = [bear];
+  for (let day = 0; day < 4; day++) {
+    G.mins += 1440;
+    const at = swBearDen()!;
+    spawnWildlife(false);
+    assert.deepEqual(bear.den, at, '아침에 머무는 자리가 옮겨진다');
+    G.foes = [bear];
+    for (let i = 0; i < 600 && cheb(bear, { x: at[0], y: at[1] }) > 10; i++) updateFoe(bear);
+    assert.ok(cheb(bear, { x: at[0], y: at[1] }) <= 10, `곰이 ${at}까지 걸어간다 (지금 ${bear.x},${bear.y})`);
+  }
+  G.mins = saved.mins; G.foes = saved.foes; G.npcs = saved.npcs; P.gone = saved.gone;
 }
 
 // 돌문: 누르면 묻고, 들어가면 안쪽에 선다. 지키는 적이 살아 있으면 나오지 못한다

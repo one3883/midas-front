@@ -26,6 +26,9 @@ import { chapter2 } from '../src/game/prologue/ch1';
 import { chaseTalk, chaseTurn, fatherOf, friendOf, setupPrologue } from '../src/game/prologue/ch4';
 import { foodMenu, startChapter6 } from '../src/game/prologue/ch6';
 import { classmateFriend } from '../src/game/prologue/classmate';
+import { ETERNAL_POSTS } from '../src/game/map/eternalPosts';
+import { POSTS } from '../src/game/map/southwestPosts';
+import { makePostFoe } from '../src/game/village/southwestPosts';
 import { FOREST_KING_CORE, makeForestKing } from '../src/game/units/forestKing';
 import { dialogKey, dialogOpen, frontChoiceLabels, frontText, pickChoice, pickLastChoice } from '../src/game/ui/choice';
 
@@ -305,6 +308,25 @@ const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0
   const rate = KING_CREWS.map(([, who]) => tally(200, () => makeRowDuel(makeForestKing(), [], who.map((k) => crew[k as 'mate' | 'guard']), null)) / 2);
   console.log(`숲의 왕 ${KING_CREWS.map(([name], i) => `${name} ${rate[i]}%`).join(' · ')}`);
   assert.ok(rate[0] <= 15 && rate[1] >= 45 && rate[1] <= 75 && rate[2] >= 80, `숲의 왕 승률 ${rate}`);
+}
+// 문을 지키는 보스 일곱: 반 친구·경비병과 갔을 때 [창 승률 아래·위, 대검과 판금 승률 아래·위] (docs/southwest.md 표)
+{
+  const crew = chapter6();
+  const gear = P.gear;
+  const goal: Record<string, [number, number, number, number]> = {
+    rocks: [35, 65, 80, 100], ochre: [40, 70, 80, 100], crater: [5, 40, 40, 70],
+    eternalUpper: [70, 95, 85, 100], eternalMiddle: [50, 80, 85, 100], eternalDeep: [55, 85, 85, 100], eternalFinal: [5, 30, 35, 65],
+  };
+  for (const p of [...POSTS, ...ETERNAL_POSTS].filter((q) => q.gate)) {
+    const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' }].map((g) => {
+      P.gear = g;
+      return tally(100, () => { const f = p.foes.map((_, i) => makePostFoe(p, i)); return makeRowDuel(f[0], f.slice(1), [crew.mate, crew.guard], null); });
+    });
+    const [lo, hi, low, high] = goal[p.id];
+    console.log(`${p.name} 창 ${rate[0]}% · 대검과 판금 ${rate[1]}%`);
+    assert.ok(rate[0] >= lo && rate[0] <= hi && rate[1] >= low && rate[1] <= high, `${p.name} 승률 ${rate}`);
+  }
+  P.gear = gear;
 }
 /** 숲의 왕과 붙는다. 튜토리얼은 pick번째 선택지로 넘긴다 */
 const meetKing = () => {

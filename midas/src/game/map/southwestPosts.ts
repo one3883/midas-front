@@ -13,6 +13,7 @@ export interface PostFoe {
   at: Spot; kind: Foe['kind']; name: string; row: string; desc: string;
   /** 대열 전투 그림과 색 돌리기. 없으면 원작 자료에 입혀 둔 그림(battle-dd/bestiary.ts) */
   art?: string; tint?: number; skills?: Record<string, string>;
+  /** hp: 문을 지키는 자리(gate)의 적은 대열 전투의 체력도 이 값이다. 나머지는 원작 수치로 싸운다 */
   mat?: string; hp: number; boss?: true; loot: PostLoot;
 }
 export interface Post {
@@ -90,14 +91,14 @@ export const POSTS: readonly Post[] = [
   {
     id: 'ochre', name: '황토 바위밭', gate: 'ochre', rect: [66, 215, 89, 229], days: 10, backdrop: 'hills', open: '황토 언덕인 줄 알았던 것이 숨을 쉰다. 새끼가 먼저 울고, 어미가 일어선다.',
     foes: [
-      { at: [76, 220], kind: 'bear', name: '황토 어미곰', row: 'swine_prince_A', art: 'bear', tint: 0, hp: 132, boss: true, skills: { obliterate_marked_one: '새끼가 가리킨 놈 뭉개기', obliterate_marked_two: '새끼가 가리킨 앞줄 뭉개기' }, desc: '황토를 겹겹이 뒤집어써 바위처럼 보이는 곰. 새끼가 우는 쪽부터 친다. 새끼를 잃으면 아무도 가리지 않는다.', loot: { money: [80, 110], items: [['meat', 6], ['hide', 5], ['ingotCopper', 4]] } },
+      { at: [76, 220], kind: 'bear', name: '황토 어미곰', row: 'swine_prince_A', art: 'bear', tint: 0, hp: 185, boss: true, skills: { obliterate_marked_one: '새끼가 가리킨 놈 뭉개기', obliterate_marked_two: '새끼가 가리킨 앞줄 뭉개기' }, desc: '황토를 겹겹이 뒤집어써 바위처럼 보이는 곰. 새끼가 우는 쪽부터 친다. 새끼를 잃으면 아무도 가리지 않는다.', loot: { money: [80, 110], items: [['meat', 6], ['hide', 5], ['ingotCopper', 4]] } },
       { at: [78, 221], kind: 'bear', name: '새끼 곰', row: 'swine_piglet_A', art: 'bear', tint: 20, hp: 17, desc: '어미 뒤에서 떨어지지 않는다. 울음소리가 귀를 찢는다.', loot: { items: [['hide', 1]] } },
     ],
   },
   {
     id: 'crater', name: '크레이터', gate: 'crater', rect: [13, 227, 46, 236], days: 10, backdrop: 'quarry', open: '한낮인데도 구덩이 바닥이 어둡다. 고여 있던 것이 등에서 다리를 하나씩 뽑아낸다.',
     foes: [
-      { at: [29, 232], kind: 'tw', mat: '기름', name: '구덩이에 고인 것', row: 'shambler_C', art: 'kraken', tint: 280, hp: 158, boss: true, desc: '기름 갑옷이 구덩이 바닥에 고이도록 자란 뒤틀린 자. 등에서 다리가 끊임없이 돋고, 가까이 가면 불빛이 꺼진다.', loot: { core: true, money: [160, 200], items: [['ingotIron', 5], ['ingotCopper', 5]] } },
+      { at: [29, 232], kind: 'tw', mat: '기름', name: '구덩이에 고인 것', row: 'shambler_A', art: 'kraken', tint: 280, hp: 140, boss: true, desc: '기름 갑옷이 구덩이 바닥에 고이도록 자란 뒤틀린 자. 등에서 다리가 끊임없이 돋고, 가까이 가면 불빛이 꺼진다.', loot: { core: true, money: [160, 200], items: [['ingotIron', 5], ['ingotCopper', 5]] } },
     ],
   },
 ];

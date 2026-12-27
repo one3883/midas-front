@@ -15662,7 +15662,7 @@ console.log('TEST SUITE PASSED:', {
   const den = swBearDen();
   assert.ok(den, '남서 곰 굴 자리가 존재해야 함');
   const swBear = swBears[0];
-  assert.deepEqual(swBear.den, den, '남서 곰은 고정 굴 자리를 가져야 함');
+  assert.deepEqual(swBear.den, den, '남서 곰은 그날 자리에 머문다');
   assert.equal(swBear.denRange, BEAR_DEN_RANGE, '곰 영역 반경 10칸');
   assert.ok(Math.max(Math.abs(den![0] - FOREST_KING_ANCHOR[0]), Math.abs(den![1] - FOREST_KING_ANCHOR[1])) >= 15, '굴은 숲의 왕 바위산에서 15칸 이상 떨어져야 함');
   assert.ok(houses.every((h) => Math.max(Math.abs(den![0] - h.door[0]), Math.abs(den![1] - h.door[1])) >= 13), '굴은 집 문에서 13칸 이상 떨어져야 함');
