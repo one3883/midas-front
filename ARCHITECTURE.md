@@ -118,6 +118,7 @@
 | 명령 | 확인하는 것 |
 | --- | --- |
 | `npm run field-guide` | Windows에서 `scripts/field-sheets.ps1`이 개인 PC의 그림을 읽고 `field-plan.mjs`의 후보를 `field-guide.mjs`가 검사한다. 대열 엔진을 독립 실행해 `field-report.mjs`·`field-view.html`로 `field-guide.local/`에 그림 도감과 CSV를 만든다. `docs/field-guide.md`의 결과 표도 갱신한다. 게임·배포에서 가져오지 않으며 지도와 저장 상태에는 쓰지 않는다. |
+| `npm run codex` | 재질·유물 도감(`/codex.html`, 개발 서버 전용)이 고르는 아이콘을 `mana-seed/codex/`에 묶는다. 도감 자료는 `data/codex/*.json`이 소유하고, 화면이 `scripts/codex-save.ts`를 거쳐 고친다. 게임과 전투는 아직 읽지 않는다. |
 | `node scripts/check-dd.mjs "$env:USERPROFILE\Downloads\dd.zip"` | Windows에서 사용자 제공 전투 자료와 직업·성장·적·기술 효과·기술 선택 조건·표적 가중치·재사용 대기시간을 대조한다. 게임과 기본 검사에는 원본이 필요 없다. |
 | `npm run test` | `scripts/run-tests.mjs`가 `test-gameplay.ts`와 `test-hardship.ts`(위태로운 집), `test-battle-dd.ts`·`test-row-duel.ts`(대열 전투), `test-turn-slice.ts`(턴 나눠 돌기)를 동시에 돌린다. 하나만: `npm run test -- test-hardship`. `test-gameplay.ts`는 1~55번 통합 시나리오(호수 생물·헤엄·물속 싸움·농사·가게·초상화·공급 위기·트라우마/속사정·시체 처리·가계 소지금/금고/범죄 수배·남쪽 이주 건축·낚시꾼의 집 낚시·계절/에셋/Farm 마굿간·가축·번식·시장 매매·비살상 생포·6성향 협상·야생동물 먹이·위협 추방·16종 효과음·UI 스타일·감정 말풍선·NPC 시비/편들기·비밀 누설·소문 왜곡 전파·고형 가구 충돌 및 전 건물 길찾기)를 일괄 검증한다. |
 | `npm run sim -- --days 1 --seeds 412 --verify` | 두 행동자의 중복 수확·파종과 거리·기력 검사. 같은 초기 마을의 프레임식 진행과 일괄 진행에서 주민 위치·몸·가계·작물 등 하루 뒤 상태의 해시를 비교한다. |
