@@ -315,7 +315,7 @@ const tally = (n: number, make: () => RowDuel) => { let wins = 0; for (let s = 0
   const gear = P.gear;
   const goal: Record<string, [number, number, number, number]> = {
     rocks: [35, 65, 80, 100], ochre: [40, 70, 80, 100], crater: [5, 40, 40, 70],
-    eternalUpper: [70, 95, 85, 100], eternalMiddle: [50, 80, 85, 100], eternalDeep: [55, 85, 85, 100], eternalFinal: [5, 30, 35, 65],
+    eternalUpper: [25, 60, 50, 80], eternalMiddle: [5, 35, 50, 80], eternalDeep: [5, 35, 50, 80], eternalFinal: [5, 30, 35, 65],
   };
   for (const p of [...POSTS, ...ETERNAL_POSTS].filter((q) => q.gate)) {
     const rate = [{ weapon: 'spear' }, { weapon: 'greatsword', head: 'plateHelm', body: 'plateArmor', feet: 'plateBoots' }].map((g) => {

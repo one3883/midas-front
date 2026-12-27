@@ -193,7 +193,7 @@ const win = (boss: EternalBoss) => {
 
 // 달아나면 보스는 성한 몸으로 남는다
 {
-  const row = meet('upper')!, boss = troop('upper').find((f) => f.max === 105)!;
+  const row = meet('upper')!, boss = [...troop('upper')].sort((a, b) => b.max - a.max)[0];
   boss.hp = 40;
   row.battle.outcome = 'fled' as typeof row.battle.outcome;
   done();
