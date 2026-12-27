@@ -57,7 +57,7 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
     const shown = (o.lines ?? [label]).map((l) => clip(l, f, availW));
     if (!o.icon && !o.lines) tx = x + Math.max(5, Math.round((bw - textWidth(shown[0], f)) / 2)); // 폭을 정해 준 단추는 글자를 가운데에
     clipRect(x + 2, y + 1, bw - 4, bh - 2, () => {
-      shown.forEach((l, i) => text(l, tx, y + (f === 7 ? 4 : 3) + i * lineH(f), f, uiDressed() ? DARK : INK));
+      shown.forEach((l, i) => text(l, tx, y + (f === 7 ? 4 : 3) + i * lineH(f), f, uiDressed() && (down || !o.on) ? DARK : INK));
     });
   }
   ctx.globalAlpha = 1;

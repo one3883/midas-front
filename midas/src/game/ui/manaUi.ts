@@ -40,29 +40,21 @@ export interface UiLook {
   fill?: string; // 틀 안쪽 바탕색. 틀 그림은 가운데가 비어 있다
   inset?: number; // 바탕을 틀 바깥선에서 몇 점 들여 칠하나
 }
-const NIGHT = '#1c1816'; // 어두운 창 바탕 (글씨는 밝은색)
 const PAPER = '#e8d0b0'; // 상점 창 바탕 (글씨는 짙은 갈색)
 const corner = (cut: string): Record<'TL' | 'TR' | 'BL' | 'BR', UiLook> => ({
   TL: { cut, part: [0, 0, 6, 6] }, TR: { cut, part: [18, 0, 6, 6] }, BL: { cut, part: [0, 18, 6, 6] }, BR: { cut, part: [18, 18, 6, 6] },
 });
 const corners = (name: string, cut: string) => Object.fromEntries(Object.entries(corner(cut)).map(([k, v]) => [`corner${name}${k}`, v]));
-/** 게임이 부르는 이름(assets.json sprites) → 새 조각. 여기 없는 이름은 옛 그림 그대로다 */
+/** 게임이 부르는 이름(assets.json sprites) → 새 조각. 여기 없는 이름은 옛 그림 그대로다.
+ *  금색 테두리(창·미니맵·핫바 판·초상화 액자·탭·고른 단추와 칸)는 옛 그림으로 되돌렸다. 다시 넣지 않는다 (2026-12-27 사용자 결정) */
 export const UI_LOOK: Readonly<Record<string, UiLook>> = {
-  panel: { cut: 'frame', slice: 6, fill: NIGHT, inset: 2 },
-  panelBar: { cut: 'frameThin', slice: 5, fill: NIGHT, inset: 1 },
-  hotbarPanel: { cut: 'frameThin', slice: 5, fill: NIGHT, inset: 1 },
-  panelOrnate: { cut: 'frameThin', slice: 5, fill: NIGHT, inset: 1 },
-  grimOrnate: { cut: 'frameThin', slice: 5, fill: NIGHT, inset: 1 },
-  grimPanel: { cut: 'frameRose', slice: 11, fill: NIGHT, inset: 2 },
   classicPanel: { cut: 'frameShop', slice: 9, fill: PAPER, inset: 3 },
-  minimapFrame: { cut: 'frameRound', slice: 9 },
   grimSlot: { cut: 'slot', slice: 4 }, hotbarSlot: { cut: 'slot', slice: 4 }, classicSlot: { cut: 'slot', slice: 4 },
-  tabGrim: { cut: 'tabOff', slice: 4 }, tabGrimOn: { cut: 'tabOn', slice: 4 },
-  button: { cut: 'button', slice: 5 }, buttonDown: { cut: 'buttonDown', slice: 5 }, buttonOn: { cut: 'buttonOn', slice: 5 },
-  selectGreen: { cut: 'bracket', slice: 9 }, selectWhite: { cut: 'bracketWhite', slice: 9 },
+  button: { cut: 'button', slice: 5 }, buttonDown: { cut: 'buttonDown', slice: 5 },
+  selectWhite: { cut: 'bracketWhite', slice: 9 },
   ...corners('White', 'bracketWhite'), ...corners('Red', 'bracketRed'),
   arrowRight: { cut: 'arrow' },
-  hpFrame: { cut: 'barThin', slice: 1, fill: '#3a302a', inset: 1 }, gauge: { cut: 'barGold', slice: 3 },
+  hpFrame: { cut: 'barThin', slice: 1, fill: '#3a302a', inset: 1 },
   hpFillRed: { cut: 'fillRed' }, hpFillBlue: { cut: 'fillBlue' }, hpFillGreen: { cut: 'fillGreen' }, hpFillYellow: { cut: 'fillYellow' },
 };
 

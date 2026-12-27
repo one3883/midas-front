@@ -16880,3 +16880,19 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   assert.equal(summonedBolt(0), null, '안에 사람이 있으면 멈춘다');
   initVillage();
 }
+
+// 되돌린 화면 표시: 새 그림을 입혀도 지도 위 모서리·체력바·날짜 창은 옛 그림을 쓴다 (ui/assets.ts oldArt)
+{
+  const { dressUi, oldArt, uiDressed, corners, mapCorners } = await import('../src/game/ui/assets');
+  const { drawOn } = await import('../src/game/render/screen');
+  const ui = {} as CanvasImageSource;
+  let fresh = 0;
+  const g = { drawImage: (im: unknown) => { if (im === ui) fresh++; } } as unknown as CanvasRenderingContext2D;
+  dressUi(ui, {} as CanvasImageSource);
+  drawOn(g, () => corners('White', 0, 0, 16, 16));
+  assert.equal(fresh, 4, '창 안의 모서리는 새 그림이다');
+  drawOn(g, () => mapCorners('White', 0, 0, 16, 16));
+  assert.equal(fresh, 4, '지도 위 모서리는 새 그림을 쓰지 않는다');
+  assert.throws(() => oldArt(() => { throw Error('시험'); }));
+  assert.ok(uiDressed(), '그리다 멈춰도 새 그림으로 돌아온다');
+}

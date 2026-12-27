@@ -45,7 +45,7 @@ import { drawHud } from '../ui/hud';
 import { drawDisturbanceAlerts, spectateFocus } from '../ui/disturbanceAlert';
 import { drawPanels, lifeOpen, panelOpen } from '../ui/panels';
 import { moveMark } from '../ui/moveMark';
-import { corners } from '../ui/assets';
+import { mapCorners } from '../ui/assets';
 import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
@@ -1095,20 +1095,20 @@ export function render() {
       ctx.fillStyle = usable ? 'rgba(255,255,255,.32)' : 'rgba(255,255,255,.12)';
       ctx.fillRect(x, y, S, S);
     }
-    corners('White', x, y, S, S);
+    mapCorners('White', x, y, S, S);
   }
   // 바라보는 바로 앞 칸에 사람이 서 있으면 흰 테두리: [말 걸기]가 그 사람에게 간다 (player/actions.ts talk)
   if (!CB && !G.dead && !P.gone && !G.sel) {
     const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !outOfSight(f)));
     if (faced && vis(faced.x, faced.y)) {
       const d = drawnPos(faced, now); // 그려진 자리에 붙인다 (걷는 중에 앞서 떠 보이지 않게)
-      corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
+      mapCorners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
     }
   }
   const sel = G.sel;
   if (sel && vis(sel.x, sel.y) && !CB) {
     const d = drawnPos(sel, now);
-    corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
+    mapCorners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);
   }
   resetView(); // 지도 그리기 끝: 여기부터 화면에 붙는 것 (HUD, 창)
   if (look && !sleepRunning()) { // 바깥이면 빗줄기·눈송이·번개

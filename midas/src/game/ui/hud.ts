@@ -48,7 +48,7 @@ import { awareOf } from '../village/awareness';
 import { houseEconomySummary, npcWorkSummary } from '../village/farmEconomy';
 import { animalNearP } from '../village/livestock';
 import { pocketCashOf } from '../village/storage';
-import { corners, nine, sprite } from './assets';
+import { corners, nine, oldArt, sprite } from './assets';
 import { addHit, press } from './hits';
 import { cached } from './hudCache';
 import { logLines, toastLines } from './log';
@@ -94,9 +94,11 @@ function pillText(s: string, x: number, y: number, size: 7 | 9 | 11 = 7, color =
   });
 }
 
-// ───────── 왼쪽 위: 날짜·시각 (오른쪽에 배부름·기력 막대) ─────────
+// ───────── 왼쪽 위: 날짜·시각 (배부름·기력은 오른쪽에 위아래 두 줄) ─────────
+// 창틀·아이콘·막대는 옛 그림, 글씨만 새 글꼴이다 (ui/assets.ts oldArt)
 let clockRightX = 140;
-const CLOCK_H = 25;
+const CLOCK_H = 22;
+const GAUGE_W = 28;
 
 function drawClock() {
   const h = hourOf();
@@ -108,32 +110,30 @@ function drawClock() {
   const line2 = `${seasonOf(dayOf())} · ${G.weather} · ${t}℃`;
   const showStam = !P.gone && !CB && !G.dead;
   const textMaxW = Math.max(textWidth(line1, 7), textWidth(line2, 7));
-  const boxW = textMaxW + (showStam ? GAUGE_W * 2 + 6 : 0) + 14;
+  const numW = Math.max(...[P.stamina, P.full].map((v) => textWidth(String(Math.ceil(v)), 7)));
+  const boxW = textMaxW + (showStam ? 4 + 9 + GAUGE_W + 2 + numW + 4 : 0) + 10;
   clockRightX = 1 + boxW;
-  cached('clock', `${line1}|${line2}|${showStam}|${P.stamina}|${P.maxStamina}|${P.full}`, 0, 0, boxW + 4, CLOCK_H + 2, () => {
+  cached('clock', `${line1}|${line2}|${showStam}|${P.stamina}|${P.maxStamina}|${P.full}`, 0, 0, boxW + 4, CLOCK_H + 2, () => oldArt(() => {
     nine('panel', 1, 1, boxW, CLOCK_H);
-    text(line1, 8, 5, 7, INK, SHADOW);
-    text(line2, 8, 14, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
+    text(line1, 6, 4, 7, INK, SHADOW);
+    text(line2, 6, 12, 7, t <= 0 ? '#8ab8ff' : INK, SHADOW);
     if (showStam) {
-      const gx = 8 + textMaxW + 3, r = P.stamina / P.maxStamina;
-      drawGauge(gx, 6, 'iconFood', P.full, FULL_MAX, P.full > 50 ? 'hpFillBlue' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed');
-      drawGauge(gx + GAUGE_W + 2, 6, 'iconStamina', P.stamina, P.maxStamina, r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed');
+      const gx = 6 + textMaxW + 4, r = P.stamina / P.maxStamina;
+      drawGauge(gx, 5, 'iconFood', P.full, FULL_MAX, P.full > 50 ? 'hpFillBlue' : P.full > 30 ? 'hpFillYellow' : 'hpFillRed');
+      drawGauge(gx, 13, 'iconStamina', P.stamina, P.maxStamina, r > 0.5 ? 'hpFillGreen' : r > 0.2 ? 'hpFillYellow' : 'hpFillRed');
       addHit('hud-top-stats', 1, 1, boxW, CLOCK_H, openStats);
     }
-  });
+  }));
 }
 
 // ───────── 배부름(player/hunger.ts)·기력(player/stamina.ts) 막대 ─────────
-const GAUGE_W = 40;
-/** 왼쪽에 아이콘, 오른쪽 위에 막대, 그 아래에 숫자 */
+/** 한 줄에 아이콘, 막대, 숫자 */
 function drawGauge(x: number, y: number, icon: 'iconFood' | 'iconStamina', value: number, max: number, fill: 'hpFillBlue' | 'hpFillGreen' | 'hpFillYellow' | 'hpFillRed') {
-  sprite(icon, x + 4, y + 4);
-  const bx = x + 17, w = 22;
-  nine('gauge', bx, y, w, 7);
-  const fw = Math.round((w - 6) * Math.max(0, Math.min(1, value / max)));
-  if (fw) sprite(fill, bx + 3, y + 2, fw, 3);
-  const n = String(Math.ceil(value));
-  text(n, bx + Math.round((w - textWidth(n, 7)) / 2), y + 8, 7, INK, SHADOW);
+  sprite(icon, x, y - 2);
+  nine('hpFrame', x + 9, y, GAUGE_W, 4);
+  const fw = Math.round((GAUGE_W - 4) * Math.max(0, Math.min(1, value / max)));
+  if (fw) sprite(fill, x + 11, y + 1, fw, 2);
+  text(String(Math.ceil(value)), x + 9 + GAUGE_W + 2, y - 1, 7, INK, SHADOW);
 }
 
 // ───────── 오른쪽 상단 맨 위: 둥근 액자 미니맵 + 현재 목표 ─────────
@@ -212,8 +212,8 @@ function paintMinimap() {
   const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, pOut[0] - Math.floor(MINIMAP_SPAN / 2)));
   const sy = Math.max(0, Math.min(OUTDOOR_H - MINIMAP_SPAN, pOut[1] - Math.floor(MINIMAP_SPAN / 2)));
 
-  // 귀퉁이가 둥근 액자 안쪽 모양에 맞춰 자른다
-  const cr = 7;
+  // 팔각 나무 액자 안쪽 모양에 맞춰 자른다
+  const cr = 11;
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(vx + cr, vy);
@@ -364,9 +364,11 @@ function hpBar(u: Person | Foe, friendly: boolean) {
   const look = 'kind' in u ? foeSprite(u) : mine && pMonster() ? null : personSprite(u, mine);
   // 새 사람 그림은 한 칸 반 키라 막대를 더 올린다. 투구나 모자를 쓴 사람은 조금 더
   const by = Y - 5 - (look?.beast ? Math.max(0, (look.foot - look.top - 15) / 2) : look?.doll ? (mine ? 6 : 8) : mine && look?.cell ? 6 : 0) * cam.zoom;
-  nine('hpFrame', bx, by, bw, 4);
   const fw = Math.max(0, Math.round((bw - 4) * hpOf(u)));
-  if (fw) sprite(friendly ? 'hpFillGreen' : 'hpFillRed', bx + 2, by + 1, fw, 2);
+  oldArt(() => {
+    nine('hpFrame', bx, by, bw, 4);
+    if (fw) sprite(friendly ? 'hpFillGreen' : 'hpFillRed', bx + 2, by + 1, fw, 2);
+  });
 }
 
 function drawHpBars() {
@@ -425,7 +427,7 @@ function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
   const x = 3;
-  const y = 28;
+  const y = 25;
   const W = 178;
   // 쉬는 시간에 성향으로 고른 일이면 그 이유도 한 줄 (units/leisure.ts)
   const npc = isFoeUnit(u) ? null : u;
@@ -514,7 +516,7 @@ function drawCombatTargetCard() {
 
   const ref = target.ref as Npc | Foe;
   const x = 3;
-  const y = 28;
+  const y = 25;
   const W = 112;
   const H = 34;
   darkBox(x, y, W, H);

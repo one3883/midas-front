@@ -80,6 +80,15 @@ export function dressUi(ui: CanvasImageSource, icons: CanvasImageSource) {
 }
 /** 새 화면 그림을 쓰는 중인가 (칸·줄 간격이 옛 8점 그림과 다르다) */
 export const uiDressed = () => !!skin;
+/**
+ * draw 안의 그림만 옛 그림으로 그린다. 글씨는 새 글꼴 그대로다.
+ * 머리 위 체력바, 왼쪽 위 날짜 창, 지도 위 네 모서리 표시가 쓴다 (2026-12-27 사용자 결정)
+ */
+export function oldArt(draw: () => void) {
+  const was = skin;
+  skin = null;
+  try { draw(); } finally { skin = was; }
+}
 
 /** 16점 아이콘을 옛 8점 자리 (x, y)의 한가운데에 맞춰 원본 크기로 그린다. 그리지 못하면 false */
 export function icon16(id: string, x: number, y: number): boolean {
@@ -199,6 +208,9 @@ export function corners(color: 'White' | 'Red', x: number, y: number, w: number,
   sprite(`corner${color}BL` as SpriteName, x - 1, y + h - 3);
   sprite(`corner${color}BR` as SpriteName, x + w - 3, y + h - 3);
 }
+
+/** 지도 위의 네 모서리 표시 (바라보는 칸, 고른 사람, 싸움 차례): 얇은 옛 모서리 */
+export const mapCorners: typeof corners = (...at) => oldArt(() => corners(...at));
 
 /** assets.json의 초상화 설정 */
 export const portraitCfg = cfg.portraits;

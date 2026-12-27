@@ -7,7 +7,7 @@ import { G } from '../core/state';
 import { H, W } from '../map/map';
 import { P } from '../player/player';
 import { cam, ctx } from '../render/screen';
-import { corners } from '../ui/assets';
+import { mapCorners } from '../ui/assets';
 import { text } from '../ui/text';
 import { allUnits, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { attacksOf } from './attacks';
@@ -84,7 +84,7 @@ export function drawCombatOverlay() {
     for (const c of hitCells) if (vis(c.x, c.y)) ctx.fillRect(sx(c.x), sy(c.y), S, S);
     for (const c of hitCells) {
       const f = fighterAt(c.x, c.y);
-      if (f && f.side === 'e' && vis(c.x, c.y)) corners('Red', sx(c.x), sy(c.y), S, S);
+      if (f && f.side === 'e' && vis(c.x, c.y)) mapCorners('Red', sx(c.x), sy(c.y), S, S);
     }
     // 고를 수 있는 다른 대상은 흰 점으로 알려 준다 (누르면 겨냥이 옮겨 간다)
     if (aimKind(a) === 'target')
@@ -95,7 +95,7 @@ export function drawCombatOverlay() {
       }
   } else if (myTurn) {
     const list = attacksOf(CB.pc).filter((a) => !a.sleep).flatMap((a) => targetsFor(a));
-    for (const t of new Set(list)) if (vis(t.ref.x, t.ref.y)) corners('Red', sx(t.ref.x), sy(t.ref.y), S, S);
+    for (const t of new Set(list)) if (vis(t.ref.x, t.ref.y)) mapCorners('Red', sx(t.ref.x), sy(t.ref.y), S, S);
   }
   for (const f of CB.fighters) {
     if (f.dead || f.fled || !vis(f.ref.x, f.ref.y)) continue;
@@ -109,5 +109,5 @@ export function drawCombatOverlay() {
     }
   }
   const t = CB.turn;
-  if (t && vis(t.ref.x, t.ref.y)) corners('White', sx(t.ref.x), sy(t.ref.y), S, S);
+  if (t && vis(t.ref.x, t.ref.y)) mapCorners('White', sx(t.ref.x), sy(t.ref.y), S, S);
 }
