@@ -3,7 +3,7 @@
 // 칸 번호 = Farmer Sprite System 시트(64점 칸, 16칸씩)의 줄 × 16 + 열. 동작 안내 그림(farmer base animation guide)의 번호 그대로다.
 
 /** 도구·효과 그림 한 장: 어느 시트의 어디를 (뒤집고 돌려) 몸 칸의 어디에 놓는가. rot = 시계 방향 90도 몇 번 */
-export interface FxPiece { sheet: string; at: readonly [x: number, y: number, w: number, h: number]; x: number; y: number; flip?: boolean; rot?: number; /** 낚싯대만 있는 판이 시트에서 이만큼 떨어져 있고, 줄은 찌가 뜨는 float까지 새로 긋는다 (몸 칸 좌표). 원본 줄은 네 칸 넘게 나가 개울 건너편 기슭에서 끊긴다 */ line?: { bare: readonly [number, number]; float: readonly [number, number]; sag: number }; /** 이 그림 밑에 먼저 까는 그림 (칼이 지나간 자국) */ under?: FxPiece }
+export interface FxPiece { sheet: string; at: readonly [x: number, y: number, w: number, h: number]; x: number; y: number; flip?: boolean; rot?: number; /** 낚싯대만 있는 판이 시트에서 이만큼 떨어져 있고, 줄은 찌가 뜨는 float까지 새로 긋는다 (몸 칸 좌표). 원본 줄은 네 칸 넘게 나가 개울 건너편 기슭에서 끊긴다 */ line?: { bare: readonly [number, number]; float: readonly [number, number]; sag: number; /** 까딱이는 찌와 물결 그림(Fishing Gear)의 몇째 장 */ wave: number }; /** 이 그림 밑에 먼저 까는 그림 (칼이 지나간 자국) */ under?: FxPiece }
 /** 묶은 효과 시트의 한 칸. 몸 칸(64)보다 넓고, 몸 칸의 왼쪽 위가 (ox, oy)에 온다 */
 export const FX_CELL = { w: 144, h: 128, ox: 24, oy: 32, cols: 8 } as const;
 export const FX: FxPiece[] = [];
@@ -14,10 +14,12 @@ const big = (row: number, frame: number) => fx({ sheet: 'farmer animations 64x64
 const prop = (row: number, col: number) => fx({ sheet: 'farmer props 32x32 v00', at: [col * 32, row * 32, 32, 32], x: 16, y: 16 });
 const notes = (frame: number) => small(10, frame, 16, 6);
 /** 줄이 물에 든 장면(3 기다림, 4·5 입질)에만 찌를 띄운다. 기다릴 때는 줄이 처진다. 몸이 선 칸은 (24~40, 30~46)이라 찌는 물 쪽으로 한 칸 반쯤 앞이다 */
-const afloat = (k: number, bare: readonly [number, number], float: readonly [number, number]) => (k >= 3 && k <= 5 ? { bare, float, sag: k === 3 ? 6 : 0 } : undefined);
-const lineSide = (k: number) => fx({ sheet: 'fishing effects (right, left) 112x64 v00', at: [0, k * 64, 112, 64], x: k === 5 ? 4 : 0, y: 0, line: afloat(k, [112, 0], [66, 42]) });
-const lineDown = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 96, 64, 96], x: 0, y: 0, line: afloat(k, [0, 192], [34, 58]) });
-const lineUp = (k: number) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 0, 64, 96], x: 0, y: -32, line: afloat(k, [0, 192], [22, -3]) });
+const afloat = (k: number, wave: number, bare: readonly [number, number], float: readonly [number, number]) => (k >= 3 && k <= 5 ? { bare, float, sag: k === 3 ? 6 : 0, wave } : undefined);
+/** 찌와 물결 그림의 장 수 */
+export const WAVES = 4;
+const lineSide = (k: number, wave = 0) => fx({ sheet: 'fishing effects (right, left) 112x64 v00', at: [0, k * 64, 112, 64], x: k === 5 ? 4 : 0, y: 0, line: afloat(k, wave, [112, 0], [66, 42]) });
+const lineDown = (k: number, wave = 0) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 96, 64, 96], x: 0, y: 0, line: afloat(k, wave, [0, 192], [34, 58]) });
+const lineUp = (k: number, wave = 0) => fx({ sheet: 'fishing effects (up, down) 64x96 v00', at: [k * 64, 0, 64, 96], x: 0, y: -32, line: afloat(k, wave, [0, 192], [22, -3]) });
 
 /** 한 장면: 몸 칸, 보이는 시간(ms), 효과 그림, 효과가 몸 뒤에 가는가, 좌우로 뒤집나 */
 export interface Shot { cell: number; ms: number; fx?: number; back?: boolean; flip?: boolean }
@@ -37,6 +39,10 @@ const strike = (n: 2 | 3): Act => ({
   r: [s(160, 180, tool(n, 4, 1, 9), true), s(161, 80, tool(n, 5, 39, -3)), s(162, 380, tool(n, 6, 39, 22))],
 });
 const fish = (cells: [number, number, number], k: number, ms: number): Act => ({ d: [s(cells[0], ms, lineDown(k))], u: [s(cells[1], ms, lineUp(k), true)], r: [s(cells[2], ms, lineSide(k))] });
+/** 찌가 물에 뜬 장면: 몸은 그대로이고 찌와 물결만 waves 차례로 넘어간다 */
+const bob = (cells: [number, number, number], k: number, waves: number[], ms: number): Act => ({
+  d: waves.map((v) => s(cells[0], ms, lineDown(k, v))), u: waves.map((v) => s(cells[1], ms, lineUp(k, v), true)), r: waves.map((v) => s(cells[2], ms, lineSide(k, v))),
+});
 /** 쪼그려 앉았다가 두 번에 나눠 당긴다 */
 const tug = (crouch: number, pull: number) => [s(crouch, 420), s(pull, 300), s(pull + 1, 430)];
 const both = (a: Act, b: Act): Act => ({ d: [...a.d!, ...b.d!], u: [...a.u!, ...b.u!], r: [...a.r!, ...b.r!] });
@@ -78,8 +84,9 @@ export const ACTS = {
   /** 맨손으로 허리를 숙여 뜯기·줍기 */
   pick: one(130, 146, 162),
   cast: fish([128, 144, 160], 0, 1000),
-  wait: fish([13, 29, 45], 3, 1000),
-  bite: both(fish([131, 147, 163], 4, 300), fish([129, 145, 161], 5, 400)),
+  wait: bob([13, 29, 45], 3, [0, 1, 2, 3], 220),
+  /** 입질: 물결이 두 배 넘게 빨리 인다 */
+  bite: both(bob([131, 147, 163], 4, [0, 1, 2, 3], 90), bob([129, 145, 161], 5, [0, 1, 2, 3], 90)),
   catch: fish([14, 30, 46], 7, 900),
   /** 망치질. 옆모습만 있다 */
   smith: { r: [s(123, 400, small(9, 1, 13, 10), true), s(124, 400, small(9, 2, 13, 10), true), s(125, 100, small(9, 3, 25, 10)), s(125, 100, small(9, 4, 25, 10)), s(125, 100, small(9, 5, 25, 10))] },

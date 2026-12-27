@@ -16479,13 +16479,19 @@ console.log('TEST SUITE PASSED:', {
 }
 // Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인·경비병·들러리 주민은 NPC 팩
 {
-  const { ACTS, BOX, CELLS, FOLK_LIST, FX, FX_CELL, PARTS, sheetCells } = await import('../src/game/render/manaCells');
+  const { ACTS, BOX, CELLS, FOLK_LIST, FX, FX_CELL, PARTS, sheetCells, WAVES } = await import('../src/game/render/manaCells');
   const { hairTone, lookOf, shotOf, workPose } = await import('../src/game/render/manaPeople');
   type Act = import('../src/game/render/manaCells').Act;
   for (const [name, act] of Object.entries(ACTS) as [keyof typeof ACTS, Act][]) {
     const shots = [act.d, act.u, act.r].flatMap((l) => l ?? []);
     assert.ok(shots.length > 0 && shots.every((x) => x.ms > 0 && CELLS.includes(x.cell) && sheetCells(name).includes(x.cell)), `${name} 동작의 칸이 묶은 시트에 다 있다`);
     assert.ok(shots.every((x) => x.fx === undefined || FX[x.fx]), `${name} 동작의 도구 그림이 있다`);
+  }
+  for (const dir of [0, 1, 2, 3]) {
+    const seen = (act: 'wait' | 'bite', ms: number) => new Set(Array.from({ length: 100 }, (_, k) => FX[shotOf({ act, dir }, (k * ms) / 100).fx!].line?.wave));
+    assert.equal(seen('wait', 880).size, WAVES, '기다리는 동안 찌와 물결이 네 장을 돈다');
+    assert.equal(seen('bite', 360).size, WAVES, '입질이 오면 물결이 더 빨리 돈다');
+    assert.ok(![...seen('wait', 880)].includes(undefined), '찌가 물에서 사라지는 장면이 없다');
   }
   assert.equal(new Set(CELLS).size, CELLS.length, '같은 칸을 두 번 담지 않는다');
   assert.ok(BOX.x + BOX.w <= 64 && BOX.y + BOX.h <= 64, '자르는 상자가 원본 칸 안이다');

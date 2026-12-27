@@ -49,8 +49,9 @@ for (const [name, file] of Object.entries(RAMPS)) writeFileSync(join(OUT, `ramp-
 
 const tools = new Map();
 const fxOut = blank(FX_CELL.cols * FX_CELL.w, Math.ceil(FX.length / FX_CELL.cols) * FX_CELL.h);
-/** 낚싯대만 옮기고, 대 끝에서 찌까지 줄을 긋는다. 줄 색과 찌는 같은 시트의 것 */
-const castLine = (src, [sx, sy, w, h], x, y, { bare, float: [fx, fy], sag }, ox, oy) => {
+/** 낚싯대만 옮기고, 대 끝에서 찌까지 줄을 긋는다. 줄 색은 같은 시트의 것이고, 찌와 물결은 Fishing Gear 팩의 네 장이다 */
+const bobber = read(join(SEED, 'packs', 'Fishing Gear 2.0', 'fishing anim 32x32.png'));
+const castLine = (src, [sx, sy, w, h], x, y, { bare, float: [fx, fy], sag, wave }, ox, oy) => {
   const has = (a, b) => a >= 0 && b >= 0 && a < w && b < h && src.data[((sy + b) * src.width + sx + a) * 4 + 3] > 0;
   const rod = (a, b) => a >= 0 && b >= 0 && a < w && b < h && src.data[((sy + bare[1] + b) * src.width + sx + bare[0] + a) * 4 + 3] > 0;
   let tip = null;
@@ -59,14 +60,15 @@ const castLine = (src, [sx, sy, w, h], x, y, { bare, float: [fx, fy], sag }, ox,
     else if (!tip && has(a, b) && [-1, 0, 1].some((v) => [-1, 0, 1].some((u) => rod(a + u, b + v)))) tip = [x + a, y + b];
   }
   if (!tip) throw new Error('낚싯대 끝을 못 찾았다');
-  const steps = Math.max(Math.abs(fx - tip[0]), Math.abs(fy - tip[1])) * 2;
+  // 찌와 물결: 32점 칸의 (16, 15)가 찌 한가운데다. 줄은 찌에 꽂힌 막대 끝(맨 위 점)에 묶인다
+  const at = (a, b) => ((b * bobber.width) + wave * 32 + a) * 4 + 3, top = Array.from({ length: 1024 }, (_, n) => [n % 32, n >> 5]).find(([a, b]) => bobber.data[at(a, b)]);
+  const [ex, ey] = [fx - 16 + top[0], fy - 15 + top[1]];
+  const steps = Math.max(Math.abs(ex - tip[0]), Math.abs(ey - tip[1])) * 2;
   for (let n = 0; n <= steps; n++) {
-    const t = n / steps, i = ((oy + Math.round(tip[1] + (fy - tip[1]) * t + sag * 4 * t * (1 - t))) * fxOut.width + ox + Math.round(tip[0] + (fx - tip[0]) * t)) * 4;
+    const t = n / steps, i = ((oy + Math.round(tip[1] + (ey - tip[1]) * t + sag * 4 * t * (1 - t))) * fxOut.width + ox + Math.round(tip[0] + (ex - tip[0]) * t)) * 4;
     fxOut.data.set(t < 0.75 ? [255, 255, 255, 255] : [0xad, 0xa2, 0xc1, 255], i);
   }
-  // 찌: 옆모습 첫 칸의 (50, 12)부터 8×7점. 왼쪽 위 귀퉁이에 걸친 줄 조각은 뺀다
-  const from = tools.get('fishing effects (right, left) 112x64 v00') ?? read(join(FARMER, 'farmer_base_effects', 'fishing effects (right, left) 112x64 v00.png'));
-  for (let b = 0; b < 7; b++) for (let a = 0; a < 7; a++) if (a + b > 1 && !(a === 0 && b < 3) && !(a === 1 && b < 1)) dot(from, 51 + a, 12 + b, fxOut, ox + fx - 3 + a, oy + fy - 3 + b);
+  for (let b = 0; b < 32; b++) for (let a = 0; a < 32; a++) dot(bobber, wave * 32 + a, b, fxOut, ox + fx - 16 + a, oy + fy - 15 + b);
 };
 const stampFx = ({ sheet, at: [sx, sy, w, h], x, y, flip, rot = 0, line, under }, k) => {
   if (under) stampFx(under, k);
