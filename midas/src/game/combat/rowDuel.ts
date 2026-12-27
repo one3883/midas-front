@@ -40,6 +40,7 @@ import { npcDie, who } from '../units/people';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
 import { postById, postSpec } from '../units/postZones';
+import { wornBy } from '../units/questFight';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
 
 /** 묶인 친구의 오른팔: 분사를 부를 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
@@ -244,8 +245,8 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const spent: RowDuel['spent'] = { silver: 0, foods: [], bracelet: 0, relics: [], scares: {} };
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
-    // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다)
-    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
+    // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다). 토벌대가 물러난 날만 10% 지쳐 있다
+    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? wornBy(ref) : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
     script: script && ruleOf(script),
   });

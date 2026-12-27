@@ -26,7 +26,7 @@ import { farmTarget, ownFarmCell } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
-import { attackPose, combatPose, drawBursts, drawCombatEffects, fieldSwingOf } from '../combat/effects';
+import { attackPose, combatPose, drawBursts, drawCombatEffects, fieldHitOf, fieldSwingOf } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
@@ -236,6 +236,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (blow) return blow.hurt || blow.push < -0.13 && blow.phase === undefined ? { act: 'hurt', dir } : fightPose(job, dir, blow.phase);
   const swing = fieldSwingOf(u, now);
   if (swing) return fightPose(job, dirOf(swing.dx, swing.dy, dir), swing.phase);
+  if ((fieldHitOf(u, now) ?? 1) < 0.6) return { act: 'hurt', dir };
   const did = moving || u === P ? undefined : deedOf(u); // 방금 한 밭일 (village/fieldDeeds.ts)
   const deed = deedPose(did, did?.face ? dirOf(...did.face, dir) : dir, now);
   if (deed) return deed;
@@ -919,6 +920,7 @@ export function render() {
     const rival = fighter && brawlFoe(fighter);
     const side = rival && rival.y === u.y && Math.abs(rival.x - u.x) === 1 ? rival.x - u.x : 0;
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
+    const smack = CB ? undefined : fieldHitOf(u, now); // 지도 위 싸움에서 방금 맞았다 (units/questFight.ts)
     const shove = blow ? Math.round(blow.push * side * S) : 0;
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
@@ -970,7 +972,7 @@ export function render() {
       const sit = !CB && !blow && !pose.moving && (u === P ? !!playerSeat() : isSeated(u as Npc)) ? SIT_CUT : 0; // 여관 의자에 앉은 손님 (units/seats.ts)
       // 다른 주민이나 주인공과 마주보고 이야기하는 동안은 고개를 돌려 둘러보지 않는다 (sprites.ts calmFrames)
       const talking = !CB && bubble?.kind === 'npc' && (!!chatPartner(bubble.ref) || !!playerRemarkFacing(bubble.ref, P, G.mins));
-      if (blow?.hurt) stage.tint = 0xff7a6a;
+      if (blow?.hurt || (smack ?? 1) < 0.5) stage.tint = 0xff7a6a;
       const pillow = act?.act === 'sleep' ? (manaBedShift(u.x, u.y) ?? 0) * S : 0;
       // 호수의 상어: 물 밑 몸 그림자와 물 위 등지느러미 (render/manaLake.ts)
       if (manaOn && bubble?.kind === 'foe' && bubble.ref.kind === 'shark') drawLakePic(stage, manaArt('lake'), 'shark', rowOf(...(bubble.ref.facing as [number, number])), strokeFrame(now, 200), X + S / 2, Y + S / 2, S);
@@ -986,6 +988,11 @@ export function render() {
       stage.setDepth(ud + 0.0011); // 바로 앞줄 사람에게는 가리지 않고, 싸우는 두 사람보다는 앞에
       stage.tint = 0xffffff;
       stage.image(hitSheet, Math.round(X + shove + S / 2 + side * S * 0.25 - 16 * z), Math.round(Y + S - 21 * z), 32 * z, 32 * z, blow.fx.frame * 32, 0, 32, 32);
+    }
+    if (smack !== undefined && SHEET.brawlHit) {
+      stage.setDepth(ud + 0.0011);
+      stage.tint = 0xffffff;
+      stage.image(SHEET.brawlHit, Math.round(X + S / 2 - 16 * z), Math.round(Y + S - 21 * z), 32 * z, 32 * z, Math.floor(smack * 4) * 32, 0, 32, 32);
     }
     stage.setDepth(ud + 0.00002);
     if (carryBodyImg && a.doll) { // 두 팔로 머리 위에 받쳐 든다

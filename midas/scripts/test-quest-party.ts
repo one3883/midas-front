@@ -22,15 +22,20 @@ import { maybeJealousy, stepConfront } from '../src/game/village/socialDrama';
 import { clearedToday, partyOut, questOf, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
 import { partyRests, questTripEvents, tripRoute, WIN_CHANCE } from '../src/game/village/questTrip';
 import { carryTurn, isSpent } from '../src/game/village/questCarry';
+import { partyFights, wornBy } from '../src/game/units/questFight';
+import { playerAttack } from '../src/game/player/actions';
+import { CB } from '../src/game/combat/combat';
+import { duelOpen } from '../src/game/combat/duel';
 import { innSeats } from '../src/game/units/seats';
 import { makePostFoe, postLoot, postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
 import { POSTS } from '../src/game/map/southwestPosts';
 import { STONE_GATES } from '../src/game/map/southwestPlan';
 import { postCells } from '../src/game/units/postZones';
+import { cheb } from '../src/game/map/path';
 import { senseThreatsFor, sensePeopleFor } from '../src/game/units/perception';
 import { forestKingOf, makeForestKing } from '../src/game/units/forestKing';
 import type { Foe } from '../src/game/core/types';
-import { I } from '../src/game/map/map';
+import { I, W } from '../src/game/map/map';
 import { newcomers } from '../src/game/village/visitors';
 import { stepWorld } from '../src/game/world';
 import { heirOf, TRADES } from '../src/game/village/succession';
@@ -503,6 +508,82 @@ const at = (d: number, t: number) => { G.mins = d * 1440 + t; questTripEvents(d,
   }
   const bottom = cores('pitBottom', 700), altar = cores('altar', 700);
   assert.ok(bottom > 3 && bottom < 5.4 && altar > 1.4 && altar < 2.8, `7일에 ${bottom}, ${altar}`);
+}
+
+// 18) 주인공이 곁에 있으면 세 사람과 적이 지도에서 싸운다. 보든 안 보든 결과가 같고, 끼어들지 못하며, 물러난 자리는 하루만 지쳐 있다
+{
+  const day = (watch: boolean, want: 'won' | 'lost') => {
+    seedEvents(412);
+    initVillage();
+    P.gone = true;
+    G.paused = false;
+    lordH.money = 1000;
+    const four = G.npcs.filter(isPartyMember);
+    // 바라는 결과가 나오는 날로 가서 의뢰 자리에 세운다
+    let d = 1;
+    for (; d < 60; d++) {
+      G.partyTrip = G.swPosts = null;
+      G.weather = '맑음';
+      G.foes = [];
+      at(d, 510);
+      const trip = G.partyTrip as typeof G.partyTrip, q = trip && questOf(trip.id);
+      if (trip && !trip.rim && q && ['pitTop', 'pitMiddle', 'pitBottom'].includes(trip.id) && (hash01(d, q.at[1], 8839) < WIN_CHANCE[q.skulls] ? 'won' : 'lost') === want) break;
+    }
+    const trip = G.partyTrip!, post = POSTS.find((p) => p.id === trip.id)!;
+    G.mins = d * 1440 + trip.arrive;
+    four.forEach((n, k) => { [n.x, n.y] = trip.spots[k]; n.key = 'questFight'; n.path = []; });
+    if (watch) { P.gone = false; const free = [...postCells(post)].filter((i) => !post.foes.some((f) => I(...(f.at as [number, number])) === i)).at(-1)!; [P.x, P.y] = [free % W, Math.floor(free / W)]; }
+    const bodies = JSON.stringify(four.map((n) => n.body));
+    let touched = 0, shared = 0, turns = 0;
+    while (!trip.result) {
+      G.paused = false;
+      if (watch && G.mins % 1440 === trip.back - 4) [P.x, P.y] = trip.spots[0]; // 세 사람이 물러난 뒤에도 구역 안에 있으면 적이 주인공에게 덤빈다
+      stepWorld();
+      assert.ok(!CB && !duelOpen(), '주인공이 구역 안에 있어도 싸움에 끌려들지 않는다');
+      if (!watch || trip.result || G.mins % 1440 >= trip.back - 20) continue;
+      const mine = G.foes.filter((f) => f.post === trip.id), front = four.slice(1);
+      assert.equal(mine.length, post.foes.length);
+      assert.ok(mine.every((f) => postCells(post).has(I(f.x, f.y)) && partyFights(f)), '적은 구역을 나가지 않는다');
+      if (++turns <= 15) continue;
+      if (front.some((n) => mine.some((f) => cheb(n, f) <= 1))) touched++;
+      if (new Set(front.map((n) => I(n.x, n.y))).size < 3) shared++;
+      if (turns === 20) { playerAttack(mine[0]); assert.ok(!duelOpen(), '끼어들지 못한다'); }
+    }
+    if (watch) {
+      assert.ok(touched > (turns - 15) * 0.9 && shared < 5, `${trip.id} 맞붙은 턴 ${touched}/${turns}, 겹친 턴 ${shared}`);
+      const left = G.foes.filter((f) => f.post === trip.id);
+      assert.equal(left.length, want === 'won' ? 0 : post.foes.length);
+      for (const f of left) assert.ok(f.hp === Math.round(f.max * 0.9) && !partyFights(f), '지친 채 남고, 이제 주인공과 싸울 수 있다');
+      if (left.length) {
+        assert.equal(makePostFoe(post, 0).hp, Math.round(post.foes[0].hp * 0.9));
+        P.gone = true;
+        G.mins = (d + 1) * 1440 + 510;
+        G.weather = '폭풍';
+        questTripEvents(d + 1, 510);
+        assert.ok(left.every((f) => f.hp === f.max) && makePostFoe(post, 0).hp === post.foes[0].hp, '하루가 지나면 성하다');
+      }
+    }
+    assert.equal(JSON.stringify(four.map((n) => n.body)), bodies, '아무도 다치지 않는다');
+    P.gone = true;
+    return [d, trip.id, trip.result, trip.fired];
+  };
+  for (const want of ['won', 'lost'] as const) assert.deepEqual(day(true, want), day(false, want));
+}
+
+// 19) 숲의 왕도 토벌대가 물러난 날만 10% 지쳐 있다. 가는 길에는 오늘 의뢰와 어제 일을 말한다
+{
+  initVillage();
+  G.mins = 3 * 1440 + 600;
+  const king = makeForestKing(), trip = { day: 3, id: 'forestKing', pay: 0, spots: [], arrive: 700, back: 900, was: { id: 'pitTop', result: 'won' as const } };
+  G.partyTrip = trip;
+  assert.equal(wornBy(king), 1);
+  const said = new Set<string>();
+  for (let h = 9; h < 18; h++) for (const n of G.npcs.filter(isPartyMember)) { G.mins = 3 * 1440 + h * 60; said.add(partyTalkLine(n)!); }
+  assert.ok([...said].some((s) => s.includes('숲의 왕') && s.includes('독사 웅덩이')), '오늘 의뢰와 어제 일');
+  G.partyTrip = { ...trip, result: 'lost' };
+  assert.equal(wornBy(king), 0.9);
+  G.mins += 1440;
+  assert.equal(wornBy(king), 1);
 }
 
 console.log('test-quest-party: OK');

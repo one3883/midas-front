@@ -19,10 +19,10 @@ import { playSfx } from '../ui/sfx';
 import { isDowned, isInjured } from '../units/body';
 import { postCells } from '../units/postZones';
 import { postHp, postManned } from './southwestPosts';
-import { carryTurn, SPENT_UNTIL } from './questCarry';
+import { carryTurn } from './questCarry';
 import { addNpcLog } from './farmEconomy';
 import { festivalOf } from './festival';
-import { isPartyMember, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
+import { BLAST_GATHER, isPartyMember, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
 import { LORD_RESERVE, playerCleared, questOf, todaysPapers, type Quest } from './questBoard';
 
 /** 해골 수마다 이길 확률 (임시값). 돌문 보스와 숲의 왕(4·5)에게는 늘 진다: 주인공이 잡을 몫이다 */
@@ -32,8 +32,8 @@ const CELLS_PER_MIN = 2, SLACK = 12;
 
 /** 크레이터에 가는 날: 7일에 하루. 안내판대로 돌문 옆 계단으로 올라 턱 위에 선다 (문 앞을 막지 않는다) */
 export const RIM_EVERY = 7, RIM_AT: Pos = [19, 221];
-/** 쏘기 전에 몸이 빛나는 시간(분)과 빛 색 */
-const GATHER = 20, DUST = [255, 196, 96] as const;
+/** 쏘기 전에 몸이 빛나는 색 */
+const DUST = [255, 196, 96] as const;
 
 /** 하늘의 번쩍임 (화면 전용, render/render.ts). at = 터진 순간(performance.now), x·y = 터진 칸 */
 export const skyFlash = { at: -Infinity, x: 0, y: 0 };
@@ -72,12 +72,12 @@ function depart(d: number, id: string, pay: number, route: NonNullable<ReturnTyp
   G.partyTrip = { day: d, id, pay, spots: route.spots, arrive: TRIP_START + walk, back: TRIP_HOME - walk, ...more };
 }
 
-function setOut(d: number) {
+function setOut(d: number, was?: PartyTrip['was']) {
   if (partyRests(d)) return;
   if (d % RIM_EVERY === RIM_EVERY - 1 && postManned(POSTS.find((p) => p.id === 'crater')!, d)) {
     const rim = tripRoute({ id: 'crater', at: RIM_AT });
     if (rim) {
-      depart(d, 'crater', 0, rim, { rim: true });
+      depart(d, 'crater', 0, rim, { rim: true, was });
       for (const n of living()) addNpcLog(n, '크레이터 턱으로 나섰다');
       return;
     }
@@ -89,7 +89,7 @@ function setOut(d: number) {
   for (const { q } of papers) {
     const route = tripRoute(q);
     if (!route) continue;
-    depart(d, q.id, q.pay, route);
+    depart(d, q.id, q.pay, route, { was });
     for (const n of living()) addNpcLog(n, `${q.name} 의뢰를 들고 나섰다`);
     return;
   }
@@ -119,6 +119,7 @@ function finish(d: number) {
   if (trip.result !== 'won') {
     lordH.money += trip.pay; // 못 받은 품삯은 금고로 돌아간다
     trip.pay = 0;
+    for (const f of G.foes) if (f.post === trip.id) f.hp = Math.min(f.hp, postHp(f)); // 곁에서 보고 있었으면 서 있던 적은 지친 채 남는다
     return;
   }
   // 주인공이 곁에 있어 서 있던 적도 함께 거둔다 (southwestPosts.ts postManned는 오늘 그 자리를 빈 것으로 본다)
@@ -147,17 +148,18 @@ function sharePay() {
 /** 정시 사건 (village/events.ts timedEvents). d = 며칠째, t = 그날 몇 분째 */
 export function questTripEvents(d: number, t: number) {
   const old = G.partyTrip;
-  if (old && (d - old.day > 1 || (d !== old.day && t >= SPENT_UNTIL))) { // 폭발은 다음 날 새벽까지 꼼짝 못 하므로 그때까지 남겨 둔다
+  if (old && (d - old.day > 1 || (d !== old.day && t >= TRIP_START))) { // 다음 토벌에 나설 때까지 남겨 둔다: 새벽까지 꼼짝 못 하는 폭발과 어제 이야기가 읽는다
     if (!old.result) lordH.money += old.pay; // 날을 건너뛴 판: 떼어 둔 품삯을 돌려준다
+    for (const f of G.foes) if (f.post === old.id && f.aggr) f.hp = f.max; // 밤새 곁에 있었어도 지친 것은 하루뿐이다
     G.partyTrip = null;
   }
   carryTurn();
-  if (t === TRIP_START) setOut(d);
+  if (t === TRIP_START) setOut(d, old && old.day === d - 1 && old.result ? { id: old.id, result: old.result } : undefined);
   const trip = tripToday();
   if (!trip) return;
-  if (t === trip.back - GATHER) {
+  if (t === trip.back - BLAST_GATHER) {
     const n = G.npcs.find((m) => m.partyRole === 'blast');
-    if (n && onTrip(n)) glowers.push({ n, c: [...DUST], until: G.mins + GATHER });
+    if (n && onTrip(n)) glowers.push({ n, c: [...DUST], until: G.mins + BLAST_GATHER });
   }
   if (!trip.result && t >= trip.back) { finish(d); carryTurn(); }
   if (trip.result && t >= TRIP_HOME) sharePay();

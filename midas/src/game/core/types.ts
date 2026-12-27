@@ -67,6 +67,8 @@ export interface PartyTrip {
   back: number;
   /** 이겼다 / 졌다 / 주인공이 먼저 비워 허탕 / 크레이터 턱에서 쏘고 왔다 */
   result?: 'won' | 'lost' | 'empty' | 'rim';
+  /** 바로 전날의 토벌 (말에만 쓴다) */
+  was?: { id: string; result: 'won' | 'lost' | 'empty' | 'rim' };
   /** 의뢰 없이 크레이터 턱에 가는 날 */
   rim?: true;
   /** 폭발이 오늘 한 방을 쐈다 (village/questCarry.ts) */

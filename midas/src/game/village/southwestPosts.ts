@@ -15,6 +15,7 @@ import { receive } from '../player/pickup';
 import { P, pMonster } from '../player/player';
 import { MAT_COLOR } from '../units/people';
 import { postById, postSpec } from '../units/postZones';
+import { wornBy } from '../units/questFight';
 
 /** 저장에 남는 것. near = 지금 곁이라 살펴본 자리, won = 자리마다 마지막으로 이긴 날 */
 export interface SouthwestPosts { near: string[]; won: Record<string, number> }
@@ -30,8 +31,8 @@ export function postManned(p: Post, day = dayOf()): boolean {
   if (G.partyTrip?.day === day && G.partyTrip.id === p.id && G.partyTrip.result === 'won') return false; // 토벌대가 이긴 자리는 그날만 빈다
   return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
 }
-/** 이 적이 나올 때의 체력. 토벌대가 크레이터 턱에서 한 방을 쏜 날은 보스가 10% 깎인 채다 */
-export const postHp = (f: Pick<Foe, 'post' | 'max'>) => (G.partyTrip?.rim && G.partyTrip.fired && G.partyTrip.day === dayOf() && f.post === G.partyTrip.id ? Math.round(f.max * 0.9) : f.max);
+/** 이 적이 나올 때의 체력. 토벌대가 물러난 자리와 한 방을 맞은 크레이터 보스는 그날 10% 깎인 채다 (units/questFight.ts) */
+export const postHp = (f: Pick<Foe, 'post' | 'max'>) => Math.round(f.max * wornBy(f));
 export const makePostFoe = (p: Post, slot: number): Foe => {
   const s = p.foes[slot];
   return {

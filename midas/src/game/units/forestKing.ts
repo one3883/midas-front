@@ -13,6 +13,7 @@ import { D8, cheb } from '../map/path';
 import { P } from '../player/player';
 import { face } from './awareness';
 import { MAT_COLOR } from './people';
+import { foeFightTurn, partyFights } from './questFight';
 
 export const FOREST_KING_NAME = '숲의 왕';
 export const FOREST_KING_CORE = 'forestKingCore';
@@ -52,6 +53,7 @@ export function forestKingFell() {
  * 자리에서 밀려났으면 한 칸씩 돌아가고, 가까이(시야 안) 온 주인공 쪽을 바라본다.
  */
 export function forestKingStep(f: Foe) {
+  if (partyFights(f)) return foeFightTurn(f, true); // 토벌대가 올라와 있다
   const [ax, ay] = f.anchor ?? FOREST_KING_ANCHOR;
   if (!P.gone && cheb(f, P) <= f.sight) {
     face(f, Math.sign(P.x - f.x), Math.sign(P.y - f.y));

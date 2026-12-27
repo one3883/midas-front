@@ -6,9 +6,14 @@ import { foeAttack } from '../combat/fieldCombat';
 import { I, W } from '../map/map';
 import { bfs, cheb, clearLine } from '../map/path';
 import { P } from '../player/player';
+import { foeFightTurn, partyFights, wornBy } from './questFight';
 import { inZone, postRoused, postSpec } from './postZones';
 
 export function postFoeStep(f: Foe) {
+  if (partyFights(f)) { // 토벌대와 싸우는 동안 (units/questFight.ts)
+    f.hp = Math.max(1, Math.round(f.max * wornBy(f)));
+    return foeFightTurn(f, !!f.gate, (x, y) => inZone(f, x, y));
+  }
   const free = (x: number, y: number) => inZone(f, x, y) && !(x === P.x && y === P.y) && !G.foes.some((o) => o !== f && o.x === x && o.y === y);
   if (postRoused(f)) {
     f.facing = [Math.sign(P.x - f.x), Math.sign(P.y - f.y)];

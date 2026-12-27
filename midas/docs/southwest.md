@@ -25,7 +25,7 @@ x 0~178, y 102~239칸에서 성벽 마을 자리(x 68부터, y 187까지)를 뺀
 | `src/game/player/deck.ts` | 다리 위 걷기(`P.onDeck`), 동굴로 드나들기, 주인공 길찾기 |
 | `src/game/village/southwest.ts` | 돌문 묻기, 경고판 읽기, 눌렀을 때 설 자리 |
 | `src/game/map/southwestPosts.ts` | 적이 지키는 아홉 자리와 둘레 재료(순수 자료) |
-| `src/game/units/postZones.ts`, `postFoes.ts` | 구역 칸 계산, 구역 적의 한 턴 |
+| `src/game/units/postZones.ts`, `postFoes.ts` | 구역 칸 계산, 구역 적의 한 턴. 토벌대와 싸우는 동안은 `questFight.ts`가 맡는다 |
 | `src/game/village/southwestPosts.ts` | 적이 나타나고 사라지는 때, 전리품, `G.swPosts` |
 | `src/game/map/eternalPlan.ts`, `render/eternalArt.ts` | 이터널 던전 세 층의 칸·문·보스 자리·받침대와 그림 조각. **손으로 고치지 않는다** |
 | `src/game/map/eternal.ts` | 세 층이 놓이는 자리(굴 방 아래에 더 붙인 줄)와 문 짝 |

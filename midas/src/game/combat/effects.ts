@@ -91,6 +91,15 @@ export function fieldSwingOf(actor: object, now: number): { phase: number; dx: n
   return hit && age >= 0 && age < FIELD_SWING_MS ? { phase: age / FIELD_SWING_MS, dx: hit.dx, dy: hit.dy } : undefined;
 }
 
+/** 지도 위 싸움에서 맞은 사람·짐승의 번쩍임과 타격 그림. 휘두른 손이 닿는 때에 맞춰 조금 늦게 뜬다 */
+const fieldHits = new WeakMap<object, number>();
+export const startFieldHit = (target: object) => { fieldHits.set(target, performance.now() + 220); };
+/** 맞은 뒤 얼마나 지났나 (0~1, 0.3초) */
+export function fieldHitOf(u: object, now: number): number | undefined {
+  const at = fieldHits.get(u), t = at === undefined ? -1 : (now - at) / 300;
+  return t >= 0 && t < 1 ? t : undefined;
+}
+
 // ───────── 번쩍임: 숙련자·뒤틀린 자·순례자·오른팔이 한순간에 변환할 때 (58번) ─────────
 // 재질 빛깔의 고리가 퍼지고, 빛살 여덟 줄이 튀었다 사라진다 (0.45초). 전투 밖(순례자 모습 바꾸기)에서도 그린다
 interface Burst {

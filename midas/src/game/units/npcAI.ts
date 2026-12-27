@@ -13,6 +13,7 @@ import { R, chance, hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Pos } from '../core/types';
+import { partyFightTurn } from './questFight';
 import { bearTurn, inOwnBed, isSpent } from '../village/questCarry';
 import { onTrip } from '../village/questParty';
 import { isThreatFoe, remembers } from './perception';
@@ -791,6 +792,7 @@ function stepNpcTurn(n: Npc, h: number) {
   if (n.follow || n.chaseP || n.watch || n.plead) return pursue(n); // 프롤로그: 곁을 따르거나(4장) 뒤쫓거나(4장) 멀리서 지켜본다(6장). 일과보다 먼저
   const p = plan(n, h);
   markOverdue(n, p.key);
+  if (p.key === 'questFight' && partyFightTurn(n, p, stepTo)) return; // 의뢰 자리에서 싸우는 토벌대 (units/questFight.ts)
   if (n.roadRole && p.key !== 'exitW') {
     n.key = p.key ?? null;
     n.label = p.label;

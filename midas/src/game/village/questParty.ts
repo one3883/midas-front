@@ -10,6 +10,7 @@ import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Npc, PartyTrip, Plan, Pos, QuestPartyRole } from '../core/types';
 import { houses, innH } from '../map/map';
+import { POSTS } from '../map/southwestPosts';
 import { QUEST_SIGN } from '../rules/wayfinding';
 
 /** 토벌대 네 사람의 역할 순서 */
@@ -60,6 +61,8 @@ export const boardSpotOf = (n: Npc): Pos[] => {
 
 /** 토벌을 나서는 때와 여관에 돌아오는 때 (그날 몇 분째) */
 export const TRIP_START = 8 * 60 + 30, TRIP_HOME = 18 * 60;
+/** 폭발이 쏘기 전에 몸이 빛나는 시간(분). 이때 나머지 셋은 물러난다 */
+export const BLAST_GATHER = 20;
 /** 오늘 나간 토벌. 쉬는 날이면 null */
 export const tripToday = (): PartyTrip | null => (G.partyTrip?.day === dayOf() ? G.partyTrip : null);
 /** 지금 토벌을 나가 있는 사람인가 (나서서 여관에 돌아올 때까지) */
@@ -204,10 +207,21 @@ const RIM_LINES = {
   back: '[임시] 구덩이에 한 방 넣고 왔어. 그 밑에 있는 건 아직 멀쩡해.',
 };
 
+const questName = (id: string) => POSTS.find((p) => p.id === id)?.name ?? '숲의 왕';
+/** 가는 길에 하는 어제 이야기 */
+const WAS_LINES: Record<'won' | 'lost' | 'empty' | 'rim', (name: string) => string> = {
+  won: (name) => `어제 ${name}에서는 이겼지.`,
+  lost: (name) => `어제 ${name}에서는 물러났고.`,
+  empty: (name) => `어제 ${name}에는 가 보니 아무것도 없더라.`,
+  rim: () => '어제는 크레이터에 한 방 쏘고 왔어.',
+};
+
 /** 오늘 토벌 이야기. 나가기 전과 쉬는 날에는 없다 */
 function tripLine(n: Npc): string | null {
   const trip = tripToday();
   if (!trip || !n.partyRole) return null;
+  // 가는 길에는 오늘 의뢰와 어제 일도 말해 준다
+  if (!trip.result && !trip.rim && hash01(n.id, dayOf(), hourOf() + 53) < 0.5) return `[임시] 오늘 의뢰는 ${questName(trip.id)}. ${trip.was ? WAS_LINES[trip.was.result](questName(trip.was.id)) : '어제는 쉬었어.'}`;
   if (trip.rim) return trip.result ? RIM_LINES.back : RIM_LINES.out;
   return trip.result === 'empty' ? EMPTY_LINE : TRIP_LINES[n.partyRole][trip.result === 'won' || trip.result === 'lost' ? trip.result : 'out'];
 }

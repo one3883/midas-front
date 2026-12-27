@@ -3,6 +3,7 @@
 import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
 import { eternalTurn, touchEternal } from '../village/eternal';
 import { dormant } from '../units/postZones';
+import { partyFights } from '../units/questFight';
 import { touchSouthwest } from '../village/southwest';
 import { bringParty, caveDir, caveWay, deckStep, pitFall, pitHurt } from './deck';
 import { farmBusy } from './farmWork';
@@ -1589,7 +1590,7 @@ export function throwDew() {
     log('사흘 이슬이 없다. 희귀 유물이라 무역주 상단이 올 때나 살 수 있다.');
     return;
   }
-  const f = G.foes.filter((f) => !f.follow && !f.nameless && !dormant(f) && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
+  const f = G.foes.filter((f) => !f.follow && !f.nameless && !dormant(f) && !partyFights(f) && cheb(f, P) <= 2).sort((a, b) => cheb(a, P) - cheb(b, P))[0];
   if (!f) {
     log('이슬을 뿌릴 상대가 가까이 없다. 두 칸 안이어야 한다.');
     return;
@@ -1609,6 +1610,7 @@ export function throwDew() {
  */
 export function playerAttack(u: Unit) {
   if (isFoeUnit(u) && dormant(u)) return log('돌을 치는 소리만 난다. 안에 든 것은 깨지도 다치지도 않는다.');
+  if (isFoeUnit(u) && partyFights(u)) return log('[임시] 네 사람이 엉겨 싸우고 있어 끼어들 틈이 없다.');
   if (!isFoeUnit(u)) {
     for (const m of family(u.home)) addBond(m, -20);
     P.offenses++;
