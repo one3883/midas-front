@@ -26,14 +26,14 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
     glass: [[4, 2], [17, 2]], wall: [['ladles', 1, 0], ['pans', 2, 0], ['pic4', 14, 0], ['pic3', 20, 0]], rugs: [['rugRed', 4, 6, 5, 3], ['rugFine', 15, 5, 5, 3]],
   },
   '약초꾼의 집': {
-    at: [2, 311], w: 23, h: 13, exit: [7, 10], hearth: 7, worn: true,
+    at: [2, 311], w: 23, h: 13, exit: [7, 10], hearth: 7,
     floor: [[1, 2, 11, 8], [12, 5, 2, 1], [14, 2, 8, 9]], doors: [[12, 5, 2, 1]],
     items: [at('curio', 2, 2), at('drawers2', 4, 2), ...onTop(4, 2, 'mortar', 'vials'), at('sink', 6, 2), at('dishOak', 10, 2), at('alchTable', 1, 6), ...row(9, ['basketGreen', 1], ['jar', 2], ['basketLid', 3]), at('stoolPlain', 17, 2), at('slimPlain', 21, 2), at('stoolPlain', 17, 7), at('oldBooks', 20, 10)],
     beds: [[14, 2, 'Teal'], [18, 2, ''], [15, 7, ''], [18, 7, '']], table: { at: [5, 6], wood: 'Plain' }, sack: [11, 9], chest: [21, 5],
     glass: [[17, 2], [20, 2]], wall: [['herbs', 4, 0], ['garlic', 5, 0], ['herbs', 14, 0]], rugs: [['rugBlue', 5, 6, 5, 3]],
   },
   '골목 서쪽 집': {
-    at: [122, 312], w: 23, h: 13, exit: [16, 10], hearth: 14, worn: true,
+    at: [122, 312], w: 23, h: 13, exit: [16, 10], hearth: 14,
     floor: [[1, 2, 8, 9], [9, 5, 2, 1], [11, 2, 11, 8]], doors: [[9, 5, 2, 1]],
     items: [at('stoolRed', 4, 2), at('stoolRed', 3, 7), at('shelf2', 7, 10), at('clockRed', 11, 2), at('dishRed', 12, 2), ...kitchen(17, 'bowl'), at('bookRed', 20, 2), at('jar', 21, 9), at('basketLid', 20, 9), at('stoolRed', 11, 9)],
     beds: [[1, 2, 'Teal'], [5, 2, ''], [1, 7, ''], [4, 7, '']], table: { at: [13, 6], wood: 'Red' }, sack: [21, 5], chest: [8, 7],
@@ -94,7 +94,7 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
     glass: [[5, 2], [17, 2], [18, 9]], wall: [['ladles', 1, 0], ['garlic', 2, 0], ['herbs', 11, 0], ['pic2', 15, 7]], rugs: [['rugRed', 4, 6, 5, 3]],
   },
   '재봉사 집': {
-    at: [147, 315], w: 25, h: 13, exit: [6, 11], hearth: 5, worn: true,
+    at: [147, 315], w: 25, h: 13, exit: [6, 11], hearth: 5,
     floor: [[1, 2, 12, 9], [13, 5, 2, 1], [15, 2, 9, 9]], doors: [[13, 5, 2, 1]],
     items: [...kitchen(1, 'bowl'), at('drawersRed2', 8, 2), ...onTop(8, 2, 'pouch', 'scroll'), at('robeRed', 10, 2), at('mirror', 12, 2), at('cloth2', 9, 7), ...onTop(9, 7, 'scissors', 'pouch'), at('stoolRed', 8, 7), at('armchair', 10, 10), at('basketOpen', 1, 10), at('stoolRed', 18, 2), at('robeRed', 21, 2), at('stoolRed', 18, 8), at('shelfRed3', 21, 10)],
     beds: [[15, 2, 'Blue'], [19, 2, ''], [16, 8, ''], [19, 8, '']], table: { at: [2, 7], wood: 'Red' }, sack: [1, 5], chest: [23, 5],
@@ -109,7 +109,7 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
     glass: [[6, 2], [10, 2], [19, 2], [20, 9]], wall: [['ladles', 1, 0], ['pans', 2, 0], ['herbs', 3, 0], ['pic4', 16, 0], ['pic1', 17, 7]], rugs: [['rugRed', 3, 6, 5, 3], ['rugBlue', 19, 4, 4, 2], ['rugFine', 19, 11, 4, 3]],
   },
   '남쪽 이층집': {
-    at: [2, 293], w: 26, h: 15, exit: [18, 11], hearth: 18, worn: true,
+    at: [2, 293], w: 26, h: 15, exit: [18, 11], hearth: 18,
     floor: [[1, 2, 9, 4], [1, 9, 9, 5], [10, 5, 2, 1], [10, 9, 2, 1], [12, 2, 13, 9]], doors: [[10, 5, 2, 1], [10, 9, 2, 1]],
     items: [at('stoolRed', 4, 2), at('robeRed', 8, 2), at('stoolRed', 3, 9), at('shelfRed3', 7, 13), at('mirror', 1, 13), at('clockRed', 12, 2), ...kitchen(13, 'bowl', 'bread'), at('jar', 16, 2), at('dishRed', 21, 2), at('bookRed', 23, 2), at('armchair', 22, 6), at('basketLid', 12, 10), at('potted', 24, 10)],
     beds: [[1, 2, 'Blue'], [5, 2, ''], [1, 9, ''], [4, 9, '']], table: { at: [14, 7], wood: 'Red', back: true }, sack: [24, 8], chest: [9, 11],

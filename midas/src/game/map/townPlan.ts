@@ -5,8 +5,8 @@
 type Spot = readonly [x: number, y: number];
 type Rect = readonly [x: number, y: number, w: number, h: number];
 
-/** 견본 그림으로 세우는 집. art = 견본 이름(scripts/mana-samples.mjs), door = 문 칸, foot = 그림 맨 아랫줄 (없으면 문 줄) */
-export interface PlanHouse { name: string; art: string; door: Spot; foot?: number }
+/** 견본 그림으로 세우는 집. art = 견본 이름(scripts/mana-samples.mjs), door = 문 칸, foot = 그림 맨 아랫줄 (없으면 문 줄), lord = 처음에 비어 있는 영주 소유 집 */
+export interface PlanHouse { name: string; art: string; door: Spot; foot?: number; lord?: true }
 export const PLAN_HOUSES: readonly PlanHouse[] = [
   { name: '무상 학교', art: 'h7v3', door: [80, 96] },
   { name: '철의 기사 집', art: 'h6v3', door: [110, 90] },
@@ -24,11 +24,11 @@ export const PLAN_HOUSES: readonly PlanHouse[] = [
   { name: '수레 공방', art: 'h5v2', door: [97, 147] },
   { name: '정거장 숙소', art: 'h6v4', door: [126, 154] },
   { name: '창고지기의 집', art: 'h2v2', door: [147, 153] },
-  // 영주 소유 빈집 넷: 망가진 집
-  { name: '약초꾼의 집', art: 'ruin-h2', door: [200, 126] },
-  { name: '남쪽 이층집', art: 'ruin-h4', door: [77, 146] },
-  { name: '골목 서쪽 집', art: 'ruin-h3', door: [155, 157] },
-  { name: '재봉사 집', art: 'ruin-h2', door: [115, 164] },
+  // 영주 소유 빈집 넷. 망가진 집 그림(ruin-h2·h3·h4)은 북서쪽 도적 지역에 쓰려고 뺐다 (2026-12-27)
+  { name: '약초꾼의 집', art: 'h2v4', door: [200, 126], lord: true },
+  { name: '남쪽 이층집', art: 'h4v3', door: [77, 146], lord: true },
+  { name: '골목 서쪽 집', art: 'h3v1', door: [155, 157], lord: true },
+  { name: '재봉사 집', art: 'h2v1', door: [115, 164], lord: true },
 ];
 /** 문 없는 일터 헛간 (왼칸, 맨 아랫줄): 목수 공방과 수레 공방 */
 export const SHEDS: readonly { art: string; x: number; y: number }[] = [{ art: 'stv2', x: 157.8, y: 141 }, { art: 'stv3', x: 103, y: 149 }];

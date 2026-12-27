@@ -16404,7 +16404,7 @@ console.log('TEST SUITE PASSED:', {
     const { wornLook } = await import('../src/game/render/manaRooms');
     const { wornHome } = await import('../src/game/render/mana');
     const worn = Object.entries(MANA_ROOMS).filter(([, plan]) => plan.worn);
-    assert.deepEqual(worn.map(([name]) => name).filter((n) => !n.endsWith(' 지하')).sort(), ['골목 서쪽 집', '나무꾼 집', '남쪽 이층집', '약초꾼의 집', '재봉사 집'], '망가진 집 네 채와 빈 움막');
+    assert.deepEqual(worn.map(([name]) => name).filter((n) => !n.endsWith(' 지하')).sort(), ['나무꾼 집'], '낡은 모습은 남문 밖 빈 움막뿐이다');
     const foot = (plan: typeof worn[number][1]) => plan.items.filter((f) => !f.flat && Number.isInteger(f.y)).map((f) => `${f.x},${f.y},${ATLAS[`in|${f.n}`][2]}`).sort();
     for (const [name, plan] of worn) {
       const old = wornLook(plan);
@@ -16413,13 +16413,14 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(old.litter!.length > 3 && old.webs!.length >= 2 && !old.wall!.length, `${name} 바닥의 널빤지와 거미줄`);
       for (const [n, x, y] of old.litter!) assert.ok(ATLAS[`in|${n}`] && plan.floor!.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h), `${name} ${n} ${x},${y}이 바닥 위에 있다`);
     }
-    const ruin = B.find((b) => b.name === '약초꾼의 집')!, mover = G.npcs[0], was = G.npcs.map((n) => n.home);
+    const ruin = B.find((b) => b.name === '나무꾼 집')!, mover = G.npcs[0], was = G.npcs.map((n) => n.home);
     for (const n of G.npcs) if (n.home === ruin) n.home = innH;
     assert.equal(wornHome(ruin.name), true, '빈집은 낡았다');
     mover.home = ruin;
     assert.equal(wornHome(ruin.name), false, '이주민이 들면 세간이 갖춰진다');
     G.npcs.forEach((n, k) => { n.home = was[k]; });
-    assert.equal(wornHome('농가'), false, '망가진 집이 아니면 비어도 낡지 않는다');
+    assert.equal(wornHome('농가'), false, '성 안 집은 비어도 낡지 않는다');
+    assert.equal(wornHome('약초꾼의 집'), false, '영주 소유 빈집도 세간이 멀쩡하다');
   }
   for (let k = 0; k < FOUNTAIN_FRAMES; k++) assert.ok(CUTS[`fountain${k}`], '분수 물줄기 장이 다 있다');
   const spots = Object.values(ATLAS), used = new Set<string>();

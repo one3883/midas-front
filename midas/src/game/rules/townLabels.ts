@@ -57,7 +57,7 @@ export interface TownNow {
   wagon: boolean;
 }
 /** 처음에 빈집인 넷. 이주민이 들면 옛 이름 대신 사는 사람의 직업으로 부른다 */
-const OLD_EMPTY = new Set(PLAN_HOUSES.filter((h) => h.art.startsWith('ruin')).map((h) => h.name));
+const OLD_EMPTY = new Set(PLAN_HOUSES.filter((h) => h.lord).map((h) => h.name));
 
 /** 성 안의 모든 건물과 자리 이름. 자리는 야외 지도 칸이다. 건물이 먼저 자리를 잡는다 */
 export function townLabels(now: TownNow): TownLabel[] {
