@@ -5,13 +5,14 @@
 type Spot = readonly [x: number, y: number];
 type Rect = readonly [x: number, y: number, w: number, h: number];
 
-/** 소품 종류: 막는 너비 w와 깊이 d (칸). flat = 막지 않는 풀, road = 광장이나 길 위에 놓아도 되는 것, bloom = 겨울에는 지는 것 */
-export interface PropKind { w: number; d: number; flat?: true; road?: true; bloom?: true }
+/** 소품 종류: 막는 너비 w와 깊이 d (칸). flat = 막지 않는 풀, rug = 막지 않고 사람 밑에 깔리는 것(flat과 함께 쓴다), road = 광장이나 길 위에 놓아도 되는 것, bloom = 겨울에는 지는 것 */
+export interface PropKind { w: number; d: number; flat?: true; rug?: true; road?: true; bloom?: true }
 const k = (w: number, d = 1, more: Omit<PropKind, 'w' | 'd'> = {}): PropKind => ({ w, d, ...more });
 const road = { road: true } as const, flat = { flat: true } as const, bloom = { bloom: true } as const;
 export const PROP_KINDS = {
   // 광장
-  stall: k(4, 3, road), marbleBench: k(3, 1, road), lampRing: k(3, 1, road), topiary: k(1, 1, road), fruitCrate: k(1, 1, road), fishBarrel: k(1, 1, road), pumpkins: k(1, 1, road),
+  tellerTent: k(4, 2, road), tellerRug: k(4, 4, { flat: true, rug: true, road: true }), tellerTable: k(2, 1, road), tallCandleL: k(1, 1, road), tallCandleR: k(1, 1, road),
+  marbleBench: k(3, 1, road), lampRing: k(3, 1, road), topiary: k(1, 1, road), fruitCrate: k(1, 1, road), fishBarrel: k(1, 1, road), pumpkins: k(1, 1, road),
   oven: k(4, 2, road),
   // 쉬는 자리와 등불
   bench: k(2), lamp: k(1), sign1: k(1, 1, road), sign2: k(1, 1, road), sign3: k(1, 1, road),
@@ -49,7 +50,12 @@ export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]
   ['peach', [[192, 173], [198, 173]]],
   ['ladder', [[191, 173]]],
   ['dryGrass', [[143, 87], [151, 87], [143, 88], [151, 88], [143, 89], [151, 89], [144, 87], [152, 87], [144, 88], [152, 88], [144, 89], [152, 89], [145, 87], [153, 87], [145, 88], [153, 88], [145, 89], [153, 89]]],
-  ['stall', [[145, 118]]],
+  // 점술사 자리: 뒤에 천막, 양옆에 촛대, 앞에 천 덮은 탁자. 점술사는 [146,118]에 서고 [147,119]로 드나든다 (village/fortune.ts)
+  ['tellerRug', [[145, 120]]],
+  ['tellerTent', [[145, 117]]],
+  ['tallCandleL', [[145, 118]]],
+  ['tallCandleR', [[148, 118]]],
+  ['tellerTable', [[145, 119]]],
   ['marbleBench', [[148, 125], [151, 125], [129, 128], [132, 128]]],
   ['fruitCrate', [[149, 118]]],
   ['fishBarrel', [[150, 118], [180, 140]]],
@@ -98,6 +104,10 @@ export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]
   ['stump', [[199, 115]]],
   ['lily', [[182, 157], [193, 149], [184, 150], [178, 154]]],
 ];
+
+/** 점술사가 서는 칸과 그 뒤로 드나드는 칸. 장터를 거니는 사람은 여기 서지 않는다 (map.ts marketT) */
+export const TELLER_SPOT: Spot = [146, 118];
+export const TELLER_NOOK: readonly Spot[] = [TELLER_SPOT, [147, 118], [147, 119]];
 
 /** 가게 간판: 문 곁에 세운 기둥에 그림 간판이 걸린다 (icon = 마을 소품 16점 시트의 칸) */
 export const SHOP_POSTS: readonly { shop: string; at: Spot; icon: Spot }[] = [

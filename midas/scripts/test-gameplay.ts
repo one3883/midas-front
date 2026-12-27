@@ -9770,7 +9770,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   [cook.x, cook.y] = innH.floors[0];
   assert.ok(canOrder('stew') && !canOrder('stew', true), '아직 안 먹은 외지인 몫은 주민에게 팔지 않는다');
   innH.goods = { stew: 4 };
-  assert.ok(canOrder('stew', true), '외지인 셋 몫을 넘으면 주민도 시킨다');
+  assert.ok(!canOrder('stew', true), '상단 셋에 점술사까지 넷의 몫을 남긴다');
+  innH.goods = { stew: 5 };
+  assert.ok(canOrder('stew', true), '외지인 넷 몫을 넘으면 주민도 시킨다');
   innH.goods = { stew: 1 };
   markOverdue(cook, 'inn2');
   assert.equal(cook.overdue, undefined);
@@ -16486,7 +16488,8 @@ console.log('TEST SUITE PASSED:', {
   const kit = (w: (typeof guards)[number], own: boolean) => JSON.stringify(w.filter(([p]) => p !== 'body' && (p === 'leatherCap' || p === 'scarf') === own));
   assert.equal(new Set(guards.map((w) => kit(w, false))).size, 1, '경비병의 갑옷은 모두 같은 황갈색 가죽이다');
   assert.equal(new Set(guards.map((w) => kit(w, true))).size, 16, '투구와 목도리 색으로 경비병을 구분한다');
-  assert.equal(folk({ job: '무역주 상인' })?.startsWith('merchant'), true);
+  for (let id = 0; id < 6; id++) assert.equal(folk({ id, job: '무역주 상인' }), 'merchantD', '무역주 상인은 늘 고양이 탈을 쓴다');
+  assert.equal(folk({ job: '점술사' }), 'mysticA');
   for (const job of ['조리사', '제빵사']) for (const gender of ['M', 'F'] as const) assert.equal(toneOf(job, 'bandana', gender), undefined, `${job}은 두건을 쓰지 않는다`);
   assert.notEqual(toneOf('연방 관리', 'robe'), toneOf('교사', 'robe'), '연방 관리와 교사는 겉옷 색이 다르다');
   assert.notEqual(toneOf('지팡이 도적', 'cloak'), toneOf('헌터', 'cloak'), '지팡이 도적과 헌터는 망토 색이 다르다');
@@ -17008,6 +17011,68 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   G.npcs.find((n) => n.wagon)!.key = 'exitW';
   wagonTurn();
   assert.ok(!wagonHere() && pass(...cell), '떠나는 길에 오르면 사라진다');
+}
+
+// 광장의 점술사: 외지인 규칙으로 살고, 주인공이 모르는 일을 흐릿하게만 말한다 (village/fortune.ts)
+{
+  const { omenLine, tellerReach, tellerReady } = await import('../src/game/village/fortune');
+  const { TELLER_NOOK, TELLER_SPOT } = await import('../src/game/map/townProps');
+  const { addChronicle } = await import('../src/game/village/chronicle');
+  const { LODGE_GUEST_JOBS, LODGE_NIGHT } = await import('../src/game/rules/lodging');
+  initVillage();
+  P.story = 'free';
+  const seer = G.npcs.at(-1)!;
+  assert.equal(seer.job, '점술사', '맨 뒤에 만들어 다른 사람의 번호를 밀지 않는다');
+  assert.ok(G.npcs.every((n) => n === seer || n.id < seer.id));
+  assert.ok(seer.outsider && seer.home.visitor && seer.gender === 'F');
+  assert.equal(G.npcs.filter((n) => n.name === seer.name).length, 1, '이름이 겹치지 않는다');
+  // 드나들 길이 있고, 장터를 거니는 사람은 그 자리에 서지 않는다
+  assert.ok(TELLER_NOOK.every(([x, y]) => pass(x, y)) && pass(147, 120), '천막 앞에서 광장으로 나온다');
+  assert.ok(!VISIT_H.floors.some(([x, y]) => TELLER_NOOK.some(([a, b]) => a === x && b === y)));
+  // 하루
+  assert.deepEqual([planOf(seer, 12).key, planOf(seer, 12).zone], ['fortune', 'teller']);
+  seer.tavernSlot = undefined;
+  G.mins = dayOf() * 1440 + 19 * 60;
+  assert.equal(planOf(seer, 19).key, 'tavern', '저녁은 여관에서 먹는다');
+  assert.equal(planOf(seer, 23).zone, 'lodge');
+  const till = lodgeH!.money, guests = G.npcs.filter((n) => n.outsider && LODGE_GUEST_JOBS.includes(n.job)).length;
+  assert.equal(guests, 1);
+  stepLodging();
+  assert.ok(seer.lodger, '정거장 숙소에 묵는다');
+  assert.ok(G.econStats.exported >= LODGE_NIGHT && lodgeH!.money >= till, '방값은 바깥 돈이다');
+  // 탁자 너머로 말이 닿는다
+  G.mins = dayOf() * 1440 + 12 * 60;
+  [seer.x, seer.y, seer.key, seer.path] = [...TELLER_SPOT, 'fortune', []];
+  assert.ok(tellerReady(seer) && tellerReach(seer, { x: 146, y: 120 }) && !tellerReach(seer, { x: 146, y: 121 }));
+  seer.key = 'eve';
+  assert.ok(!tellerReach(seer, { x: 146, y: 120 }), '자리를 비우면 닿지 않는다');
+  // 귀띔
+  G.chronicle = [];
+  const clear = omenLine();
+  const victim = G.npcs.find((n) => n.job === '대장장이')!;
+  const e = addChronicle({ kind: 'theftLoss', text: `${victim.name}네가 털렸다.`, who: [victim.id], houses: [B.indexOf(victim.home)] })!;
+  const hint = omenLine();
+  assert.notEqual(hint, clear);
+  assert.equal(omenLine(), hint, '같은 날에는 같은 말이다');
+  assert.match(hint, /광장 둘레|[동서남북]쪽/, '어느 쪽인지는 말한다');
+  assert.ok(!hint.includes(victim.name) && !hint.includes(victim.home.name), '누구네인지는 말하지 않는다');
+  assert.equal(e.playerHeard, undefined, '흐릿한 귀띔은 들은 일로 치지 않는다');
+  G.secrets.push({ id: 991, kind: 'theft', status: 'active', culpritId: victim.id, houseIdx: B.indexOf(victim.home), clues: [] } as unknown as (typeof G.secrets)[number]);
+  assert.equal(omenLine(), clear, '비밀에 얽힌 사람 일은 비치지 않는다');
+  G.secrets.pop();
+  e.playerHeard = { day: dayOf() };
+  assert.equal(omenLine(), clear, '이미 들은 일은 비치지 않는다');
+  // 저장: 옛 저장에는 한 번만 채우고, 죽은 뒤에는 다시 생기지 않는다
+  G.npcs = G.npcs.filter((n) => n !== seer);
+  saveGame();
+  loadGame();
+  assert.ok(!G.npcs.some((n) => n.job === '점술사'), '사라진 점술사는 돌아오지 않는다');
+  const raw = JSON.parse(localStorage.getItem('midas-deungjan-v16')!);
+  assert.equal(raw.fortuneTeller, true);
+  delete raw.fortuneTeller;
+  localStorage.setItem('midas-deungjan-v16', JSON.stringify(raw));
+  loadGame();
+  assert.equal(G.npcs.filter((n) => n.job === '점술사').length, 1, '옛 저장에는 채워 넣는다');
 }
 
 // 여관 말: 사기 → 타기 → 빨라진 걸음 → 물·건물 앞에서 내리기 → 새벽에 집으로 (village/horses.ts)

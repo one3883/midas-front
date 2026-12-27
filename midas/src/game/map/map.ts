@@ -2,6 +2,7 @@ import { INN_SEATS, NEW_ROOMS } from './roomPlan';
 import { CREMATORY, FURNACE_MOUTH } from './cellarRooms';
 import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
 import { PLAN_WALLS } from './townPlan';
+import { TELLER_NOOK } from './townProps';
 import { inSouthwest } from './southwestPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
@@ -783,7 +784,7 @@ export function area(pos: Pos, radius: number): Pos[] {
   }
   return result;
 }
-export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD);
+export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD && !TELLER_NOOK.some(([x, y]) => x === p[0] && y === p[1]));
 export const VISIT: Building = { id:-1, name:'장터', floors:marketT, door:place('장터'), visitor:true, money:0, hunger:0 };
 /** 남서 지역에서 돌문·다리·동굴을 쓰지 않고 남문에서 걸어 닿는 칸 */
 export const southwestOpen: ReadonlySet<number> = (() => {

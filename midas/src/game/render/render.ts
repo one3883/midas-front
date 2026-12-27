@@ -31,6 +31,7 @@ import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
 import { drawFoal, drawHorse, idleShot, rideShot } from './manaHorse';
+import { tellerReady } from '../village/fortune';
 import { circleMage, summonedBolt } from '../units/lightningMage';
 import { drawLakeLife } from './lakeLook';
 import { drawLakePic, rowOf, strokeFrame } from './manaLake';
@@ -244,6 +245,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const told = feelingPose(feeling, dir, now, seed, true); // 놀람·다툼·이야기처럼 하던 일을 멈추는 감정
   if (told) return told;
   if (!('plan' in u) || chatPartner(u as Npc)) return; // 적은 몸짓을 하지 않는다. 듣는 사람은 상대를 보고 선다
+  if (tellerReady(u as Npc) || ((u as Npc).job === '무역주 상인' && u.key === 'cvt')) return { act: 'idle', dir: 0, craft: true }; // 구슬 보기, 양탄자에 앉아서 팔기
   if (u.key === 'f1' || u.key === 'f2') return tile[i] === FIELD ? tendPose(plantKind[i] > 0, dir, now, seed) ?? undefined : undefined;
   const face = u.key === 'fish1' || u.key === 'fish2' ? waterDir(u, dir) : dir;
   return (face < 0 ? null : workPose(u.key, face, now, seed)) ?? feelingPose(feeling, dir, now, seed, false) ?? (isUrgent(feeling) ? null : habitPose(u.key, dir, now, seed)) ?? undefined;

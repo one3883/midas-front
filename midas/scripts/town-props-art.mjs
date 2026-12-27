@@ -80,7 +80,16 @@ function magicCircle(symbols) {
   [[5, 2], [6, 2], [4, 2], [2, 2], [3, 3], [7, 2]].forEach(([a, b], i) => symbol(a, b, at(30 + i * 60, 2.35)));
   return png;
 }
+/** 점술사 천막: 야영 천막을 보라로 물들인다 */
+const tellerTent = (src) => {
+  const out = new PNG({ width: 64, height: 64 });
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    const i = (y * src.width + x) * 4, o = (y * 64 + x) * 4, [r, g, b, a] = src.data.subarray(i, i + 4), lum = (r + g + b) / 3;
+    out.data.set([0.78, 0.5, 1.05].map((k) => Math.min(255, Math.round(lum * k))).concat(a), o);
+  }
+  return out;
+};
 /** 새로 찍은 그림들을 시트 목록에 더한다 */
 export function townArt(sheets, read) {
-  for (const [name, png] of [['swing', swing()], ['slide', slide()], ['seesaw', seesaw()], ['sandbox', sandbox()], ['magicCircle', magicCircle(read('Alchemy Gear 2.0/alchemy symbols 16x16'))]]) sheets.set(`@${name}`, png);
+  for (const [name, png] of [['swing', swing()], ['slide', slide()], ['seesaw', seesaw()], ['sandbox', sandbox()], ['magicCircle', magicCircle(read('Alchemy Gear 2.0/alchemy symbols 16x16'))], ['tellerTent', tellerTent(read("Traveler's Camp 2.0/travelers camp tent 64x64"))]]) sheets.set(`@${name}`, png);
 }

@@ -218,6 +218,7 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '잡화점 주인': ['merchant', 'merchantNpc'],
   '잡화점 안주인': ['merchant', 'merchantNpc'],
   '무역주 상인': ['merchant', 'merchantNpc'],
+  '점술사': ['scholar', 'merchantNpc'],
   '외지 행상인': ['merchant', 'merchantNpc'],
   '다친 사냥꾼': ['forestHunter', 'scout'],
   '다친 여행자': ['scout', 'farmer'],

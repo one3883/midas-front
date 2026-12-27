@@ -232,7 +232,7 @@ export const DYES: Record<Dye, readonly (readonly [ramp: 'skin' | 'hair' | 'c3' 
 export const RAMPS = { skin: 'mana seed skin ramps', hair: 'mana seed hair ramps', c3: 'mana seed 3-color ramps', c4: 'mana seed 4-color ramps' } as const;
 
 /** NPC 팩에서 쓰는 사람. 걷기 4장 × 네 방향만 있다. n = 색 판 수, from = 첫 판 번호(없으면 1).
- *  지금 쓰는 것은 영주·상인·옛 세대·아이뿐이다. 멋쟁이(dandy)부터 뒤는 농부 그림으로 옮겼지만 앞 사람의 자리를 지키려고 남긴다. 새 사람은 뒤에 붙여 앞 사람의 자리를 지킨다 */
+ *  지금 쓰는 것은 영주·옛 세대·아이·무역주 상인(merchantD, 고양이 탈)·점술사(mysticA)뿐이다. merchantA~C와 멋쟁이(dandy)부터 womanB까지는 농부 그림으로 옮겼지만 앞 사람의 자리를 지키려고 남긴다. 새 사람은 뒤에 붙여 앞 사람의 자리를 지킨다 */
 export const FOLK: Record<FolkName, { file: string; n: number; from?: number }> = {
   king: { file: 'NPC Pack #1 3.0/npc king A', n: 4 }, queen: { file: 'NPC Pack #1 3.0/npc queen A', n: 4 },
   merchantA: { file: 'NPC Pack #1 3.0/npc merchant A', n: 3 }, merchantB: { file: 'NPC Pack #1 3.0/npc merchant B', n: 3 }, merchantC: { file: 'NPC Pack #1 3.0/npc merchant C', n: 3 },
@@ -243,11 +243,20 @@ export const FOLK: Record<FolkName, { file: string; n: number; from?: number }> 
   guard: { file: 'NPC Pack #2 1.2b/npc guard', n: 1 }, chef: { file: 'NPC Pack #2 1.2b/npc chef', n: 1, from: 4 },
   manA: { file: 'NPC Pack #2 1.2b/npc man A', n: 1, from: 0 }, manB: { file: 'NPC Pack #2 1.2b/npc man B', n: 1, from: 0 },
   womanA: { file: 'NPC Pack #1 3.0/npc woman A', n: 1, from: 0 }, womanB: { file: 'NPC Pack #1 3.0/npc woman B', n: 1, from: 0 },
+  merchantD: { file: 'NPC Pack #1 3.0/npc merchant D', n: 3 }, mysticA: { file: 'NPC Pack #1 3.0/npc mystic A', n: 3 },
 };
 export type FolkName = 'king' | 'queen' | 'merchantA' | 'merchantB' | 'merchantC' | 'oldManA' | 'oldManB' | 'oldWomanA' | 'oldWomanB' | 'oldWomanC' | 'boy' | 'girl' | 'dandy'
-  | 'guard' | 'chef' | 'manA' | 'manB' | 'womanA' | 'womanB';
+  | 'guard' | 'chef' | 'manA' | 'manB' | 'womanA' | 'womanB' | 'merchantD' | 'mysticA';
 /** 묶은 NPC 시트의 차례 (128×128씩, 한 줄에 8벌) */
 export const FOLK_LIST = (Object.keys(FOLK) as FolkName[]).flatMap((name) => Array.from({ length: FOLK[name].n }, (_, k) => ({ name, v: (FOLK[name].from ?? 1) + k })));
 export const FOLK_COLS = 8;
+/** 걷기 말고 제 일을 하는 장면이 있는 NPC: 원본 시트에서의 자리(점, 32×32). 상인은 앉아서 팔고, 점술사는 구슬에 손을 얹는다.
+ *  묶은 시트 'folk-act'는 한 벌이 한 줄이다 (줄 차례 = FOLK_ACT_LIST) */
+export const FOLK_ACTS: Partial<Record<FolkName, { at: readonly (readonly [x: number, y: number])[]; ms: number }>> = {
+  merchantD: { at: [[0, 160], [32, 160]], ms: 900 },
+  mysticA: { at: [[0, 160], [32, 160], [0, 192], [32, 192], [64, 192], [96, 192]], ms: 260 },
+};
+export const FOLK_ACT_LIST = FOLK_LIST.filter((f) => FOLK_ACTS[f.name]);
+export const FOLK_ACT_COLS = Math.max(...Object.values(FOLK_ACTS).map((a) => a.at.length));
 /** 게임이 불러오는 mana-seed/people/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk', 'emoji'];
+export const PEOPLE_FILES: readonly string[] = [...Object.keys(PARTS), ...Object.keys(RAMPS).map((r) => `ramp-${r}`), 'fx', 'folk', 'folk-act', 'emoji'];

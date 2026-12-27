@@ -62,6 +62,7 @@ import { playerLockedDoor, refusesPlayerTrade } from '../village/shopClosure';
 
 /** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
 const TRADE_REFUSE = ['너한테 팔 물건은 없어.', '딴 데 가서 알아봐.', '네 돈은 안 받아.'];
+import { omenLine, tellerReach, tellerReady } from '../village/fortune';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
 import { inspectPillarMenu, mysteryOptions, mysteryTalk } from '../village/mystery';
@@ -550,7 +551,7 @@ export function talk() {
 
   // ── 시신을 들고 있을 때: NPC 대화는 막고, 시신 내려놓기·묻기·소각로 처리만 연다 ──
   if (P.carryCorpse !== undefined) {
-    const nearbyNpc = G.npcs.some((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
+    const nearbyNpc = G.npcs.some((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P) || tellerReach(n, P));
     if (nearbyNpc) log('시신을 든 채로는 말을 나눌 수 없다. 먼저 내려놓거나 묻어 주자.');
     carriedCorpseMenu(act);
     return;
@@ -739,8 +740,8 @@ export function talk() {
   }
 
   // ── 사람 ──
-  // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
-  const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
+  // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach, 점술사는 fortune.ts tellerReach)
+  const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P) || tellerReach(n, P));
   if (!c.length && (touchDungeonThing() || touchEternal() || touchSouthwest())) return; // 회관의 레버, 던전의 궤짝 (village/hallDungeon.ts)
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
@@ -1352,6 +1353,7 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
       disabled: G.money < INJURY_FEE,
       fn: () => sponsorInjury(n),
     }] : []),
+    ...(tellerReady(n) && !pMonster() ? [{ label: '점을 봐 달라고 한다', fn: () => choose(`“${omenLine()}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
     ...reportOpts,
     ...mysteryOptions(n),
     ...rumorTruthOptions(n),

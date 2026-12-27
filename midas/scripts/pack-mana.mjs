@@ -14,7 +14,7 @@ import { FONT_CELL, FONT_ERASE, FONT_FILES, ICONS, ICON_AT, ICON_COLS, ICON_SHEE
 import { pixelFont } from './ttf-pixels.mjs';
 import { manaSamples } from './mana-samples.mjs';
 import { townArt } from './town-props-art.mjs';
-import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
+import { BOX, CELLS, FOLK, FOLK_ACT_COLS, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
 const SEED = join(resolve(import.meta.dirname, '..'), 'mana-seed');
@@ -84,11 +84,18 @@ FX.forEach(stampFx);
 save('fx', fxOut);
 
 const folk = blank(FOLK_COLS * 128, Math.ceil(FOLK_LIST.length / FOLK_COLS) * 128);
-FOLK_LIST.forEach(({ name, v }, k) => {
-  const src = read(join(SEED, 'packs', `${FOLK[name].file} v${String(v).padStart(2, '0')}.png`));
+const folkSheet = ({ name, v }) => read(join(SEED, 'packs', `${FOLK[name].file} v${String(v).padStart(2, '0')}.png`));
+FOLK_LIST.forEach((who, k) => {
+  const src = folkSheet(who);
   for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) dot(src, x, y, folk, (k % FOLK_COLS) * 128 + x, Math.floor(k / FOLK_COLS) * 128 + y);
 });
 save('folk', folk);
+const folkAct = blank(FOLK_ACT_COLS * 32, FOLK_ACT_LIST.length * 32);
+FOLK_ACT_LIST.forEach((who, row) => {
+  const src = folkSheet(who);
+  FOLK_ACTS[who.name].at.forEach(([sx, sy], k) => { for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) dot(src, sx + x, sy + y, folkAct, k * 32 + x, row * 32 + y); });
+});
+save('folk-act', folkAct);
 // 이모티콘: 꼬리가 오른쪽 아래로 난 B판에서 그림이 있는 줄만 (차례는 render/feelings.ts EMOJI)
 {
   const src = read(join(SEED, 'packs', 'Emoji Pack 2.3', 'mana seed emojis B 16x16.png')), out = blank(128, 160);

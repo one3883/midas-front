@@ -39,7 +39,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MATS, TEACHER_MAT, addFisherFamily, addProstheticMaker, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
+import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
 import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
@@ -101,6 +101,7 @@ export function saveGame() {
     st.fisherFamily = true; // 낚시꾼 가족이 있는 판
     st.wizardFamily = true; // 마법사 가족이 있는 판
     st.prostheticMaker = true; // 의수상점 주인이 있는 판
+    st.fortuneTeller = true; // 광장 점술사가 있는 판
     st.crop = [...crop];
     st.clearedFields = [...abandonedFields.keys()].filter((i) => tile[i] === HOME_FIELD);
     st.farmSoil = [...farmSoil];
@@ -491,6 +492,7 @@ export function loadGame() {
   if (!st.prostheticMaker && !G.npcs.some((n) => n.job === '의수 장인')) {
     for (const n of addProstheticMaker()) dress(n);
   }
+  if (!st.fortuneTeller && !G.npcs.some((n) => n.job === '점술사')) addFortuneTeller();
   // 교사도 아무 재질이나 뽑던 판 (2026-12-27)
   for (const n of G.npcs) if (n.job === '교사' && MATS.includes(n.mat)) n.mat = TEACHER_MAT;
   // 옛 저장의 돌손 강꾼은 왼팔을 잃은 것으로 남아 있다 → 몸에 붙은 굳은 팔로 바꾼다 (economy.ts finishTransform)

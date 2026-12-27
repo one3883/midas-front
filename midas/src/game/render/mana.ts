@@ -130,12 +130,12 @@ export function findFillers(): Filler[] {
 
 // ───────── 소품·울타리·텃밭 (자리는 map/townProps.ts, 조각은 render/manaDeco.ts) ─────────
 /** 세워 두는 그림 하나. x·y = 그림 왼쪽 위 칸, z = 앞뒤를 가리는 줄, flat = 사람 밑 */
-interface Deco { name: string; x: number; y: number; z: number; flat?: boolean; turn?: boolean; bloom?: boolean; prop?: string }
+interface Deco { name: string; x: number; y: number; z: number; flat?: boolean; rug?: boolean; turn?: boolean; bloom?: boolean; prop?: string }
 const PLOT_CROPS = 3;
 const decos: readonly Deco[] = [
   ...TOWN_PROPS.flatMap(([name, at]) => {
     const [, [, , , h], dx = 0, dy = 0] = DECO_ART[name], kind: PropKind = PROP_KINDS[name];
-    return at.map(([x, y]): Deco => ({ name: `deco|${name}`, x: x - dx, y: y + 1 + dy - h, z: y, flat: kind.flat, turn: name in DECO_TURN, bloom: kind.bloom, prop: name }));
+    return at.map(([x, y]): Deco => ({ name: `deco|${name}`, x: x - dx, y: y + 1 + dy - h, z: y, flat: kind.flat, rug: kind.rug, turn: name in DECO_TURN, bloom: kind.bloom, prop: name }));
   }),
   ...SHOP_POSTS.flatMap(({ shop, at: [x, y] }): Deco[] => [{ name: 'shopPost', x: x - 1, y: y - 4, z: y }, { name: `shopIcon|${shop}`, x: x + 1.0625, y: y - 2, z: y + 0.01 }]),
   ...PLAN_FENCES.flatMap((f) => fenceCells(f).map((c): Deco => { const name = fenceCut(f.kind, c.side, c.part, c.y); return { name, x: c.x, y: c.y + 1 - ATLAS[name][3], z: c.y }; })),
@@ -717,7 +717,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     if (!sees(d.x, d.y, 5, 7) || (d.bloom && snow)) continue;
     const turned = d.turn ? [`${d.name}|${season}`, ...(litAlpha > 0 ? [`${d.name}|밤`] : [])].find((n) => ATLAS[n]) : undefined;
     const im = decoPic(turned ?? d.name), w = im.width / T, h = im.height / T, row = Math.floor(d.z);
-    stage.setDepth(d.flat ? 0.1 + (d.z - 0.5) * 0.001 + d.x * 1e-7 : 0.1 + d.z * 0.001 + d.x * 1e-7);
+    stage.setDepth(d.rug ? 0.0059 : d.flat ? 0.1 + (d.z - 0.5) * 0.001 + d.x * 1e-7 : 0.1 + d.z * 0.001 + d.x * 1e-7);
     stage.image(im, (d.x - camX) * S, (d.y - camY) * S, w * S, h * S).setTint(tintAt(Math.floor(d.x + w / 2), row));
     if (litAlpha > 0) for (const [lx, ly, size] of DECO_LIGHT[d.prop as keyof typeof DECO_LIGHT] ?? []) stage.glow(0xffb45a, litAlpha * 0.8, (d.x + lx - camX) * S, (d.y + h - ly - camY) * S, S * size);
   }

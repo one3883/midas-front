@@ -528,6 +528,7 @@ const OUTFIT: Record<string, string[]> = {
   강꾼: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_grey', 'Gloves_grey', 'Hat_Bandana_blue'],
   '상단 호위': ['Trousers_black', 'Shoes_black', 'Shirt_black', 'Jacket_blackleather', 'Hat_Bandana_black'],
   '무역주 상인': ['Shoes_black', 'Doublet_magenta', 'Toga_magenta', 'Hat_FedoraHat_magenta'],
+  점술사: ['Shoes_black', 'Shirt_white', 'Toga_purple'],
   '현자 가문': ['Shoes_black', 'Doublet_green', 'Toga_green'],
   학생: ['Trousers_blue', 'Shoes_brownleather', 'Shirt_white'],
   농부: ['Trousers_brownleather', 'Shoes_brownleather', 'Shirt_green', 'Hat_RangerHat_yellow'],

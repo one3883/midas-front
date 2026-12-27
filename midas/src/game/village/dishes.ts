@@ -90,7 +90,7 @@ export const ateOutToday = (n: Npc) => n.ateOut === dayOf();
 export const ateOutMeals = (h: Building) => G.npcs.filter((n) => n.home === h && ateOutToday(n)).length * ADULT_MEALS;
 
 /** 여관에 저녁을 먹으러 오는 외지인 (도망자·길가 사람은 빼고) */
-const TRAVELERS = ['무역주 상인', '상단 호위', '기사', '징세관', '헌터'];
+const TRAVELERS = ['무역주 상인', '상단 호위', '기사', '징세관', '헌터', '점술사'];
 export const isTraveler = (n: Npc) => !!n.outsider && !n.fugitive && !n.roadRole && TRAVELERS.includes(n.job);
 export const travelerSlot = () => `${dayOf()}:traveler`;
 const TRAVELER_PLAN: Plan = { key: 'tavern', label: '여관에서 저녁을 먹는다', zone: 'inn' };

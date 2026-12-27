@@ -1,11 +1,11 @@
-// Mana Seed 사람 그림. 거의 모두 농부 그림(동작이 많다)으로 그린다. 맞는 몸과 얼굴이 없는 영주·아이·옛 세대와 무역주 상인만 NPC 팩(걷기만 있다)이다 (2026-12-28 사용자 결정).
+// Mana Seed 사람 그림. 거의 모두 농부 그림(동작이 많다)으로 그린다. 맞는 몸과 얼굴이 없는 영주·아이·옛 세대와, 무역주 상인(고양이 탈)·점술사만 NPC 팩(걷기와 제 일 하는 그림만 있다)이다 (2026-12-28 사용자 결정).
 // 누가 무엇을 입는지는 번호·직업·타고난 색으로만 정한다. 세계 난수를 쓰지 않고 게임 상태를 바꾸지 않는다.
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
 import { hash01 } from '../core/random';
 import type { RGB } from '../core/types';
 import type { FieldDeed } from '../village/fieldDeeds';
-import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
+import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
 import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
@@ -117,7 +117,8 @@ function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   if (role) return null;
   if (job === '영주') return as(women ? 'queen' : 'king', 2);
   if (job === '아이') return as(women ? 'girl' : 'boy');
-  if (job === '무역주 상인') return as(pick(['merchantA', 'merchantB', 'merchantC'] as const, id, 3));
+  if (job === '무역주 상인') return as('merchantD'); // 고양이 탈과 꼬리를 단 사람
+  if (job === '점술사') return as('mysticA', 1);
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
   return null;
 }
@@ -292,6 +293,8 @@ export interface Pose {
   phase?: number;
   /** 자는 침대에 제 이불 그림이 있다 (새 그림 방, mana.ts manaBedShift). 없으면 이불을 따로 덮는다 */
   quilted?: boolean;
+  /** 제 일을 하는 장면이 있는 NPC 팩 사람 (manaCells.ts FOLK_ACTS): 앉아서 팔기, 구슬 들여다보기 */
+  craft?: boolean;
 }
 /** 지금 보일 장면. seed = 사람마다 박자를 어긋나게 */
 export function shotOf({ act, dir, phase }: Pose, now: number, seed = 0): Shot & { flip: boolean } {
@@ -382,6 +385,12 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
     (stage.image(art.get('fx')!, left + (x + dx) * p, top - oy * p, w * p, h * p, (shot.fx % cols) * w, Math.floor(shot.fx / cols) * h, w, h) as Placed).setFlipX(shot.flip);
   };
   if ('folk' in doll.look) {
+    const craft = pose.craft && !sunk ? FOLK_ACTS[doll.look.folk] : undefined;
+    if (craft) {
+      const { folk, v } = doll.look, row = FOLK_ACT_LIST.findIndex((f) => f.name === folk && f.v === v);
+      stage.image(art.get('folk-act')!, left + 16 * p, top + 12 * p, 32 * p, 32 * p, (Math.floor(now / craft.ms) % craft.at.length) * 32, row * 32, 32, 32);
+      return;
+    }
     const im = sheetOf(doll, 'idle');
     const moving = pose.act === 'walk' || pose.act === 'carry';
     const f = moving ? Math.floor((now + seed * 137) / 150) % 4 : 0;

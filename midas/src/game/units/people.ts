@@ -5,7 +5,7 @@ import { R, hash01, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, parentsH, pass, pillarH, prostheticH, wizardH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
 import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { addLifeMoment } from '../village/playerLife';
 import { digGrave } from '../map/traces';
@@ -132,20 +132,22 @@ export function syncFighterBody(n: Npc) {
 /**
  * NPC 하나를 만들어 G.npcs에 넣는다.
  * ※ 씨앗 난수를 쓰는 순서: 이름 → 재질 → 성향 다섯 → 집 안 자리. 순서를 바꾸면 마을이 달라진다.
+ * roll: 나중에 더한 사람이 다른 주민의 난수를 밀지 않게, 씨앗 난수 대신 쓸 주사위 (addFortuneTeller)
  */
-export function mk(job: string, home: Building, age: number, extra: Partial<Npc> = {}): Npc {
-  const gender: Gender = extra.gender ?? (extra.name ? inferGender(extra.name, G.nextId) : R(2) ? 'M' : 'F');
+export function mk(job: string, home: Building, age: number, extra: Partial<Npc> = {}, roll: (n: number) => number = R): Npc {
+  const pick = <T>(a: readonly T[]): T => a[roll(a.length)];
+  const gender: Gender = extra.gender ?? (extra.name ? inferGender(extra.name, G.nextId) : roll(2) ? 'M' : 'F');
   const pool = gender === 'M' ? MALE_NAMES : FEMALE_NAMES;
   const n: Npc = {
     id: G.nextId++,
     name: extra.name ?? newName(pool),
     gender,
-    portraitSeed: extra.portraitSeed ?? R(1000000),
+    portraitSeed: extra.portraitSeed ?? roll(1000000),
     job,
     home,
     age,
     mat: job === '아이' || job === '학생' ? '아직 모름 (심판 전)' : pick(MATS),
-    tr: { 연방신뢰: R(101), 인정: R(101), 자기보호: R(101), 야망: R(101), 의리: R(101), 사교성: R(101) },
+    tr: { 연방신뢰: roll(101), 인정: roll(101), 자기보호: roll(101), 야망: roll(101), 의리: roll(101), 사교성: roll(101) },
     met: false,
     key: null,
     path: [],
@@ -347,6 +349,20 @@ export function addCarpenterFamily(): Npc[] {
     mk('목수집 안주인', h, 32 + R(16), { gender: 'F', name: newName(FEMALE_NAMES) }),
     mk('목수 제자', h, 21 + R(5)),
   ];
+}
+
+/**
+ * 광장의 점술사 (village/fortune.ts). 집 없이 정거장 숙소에 묵는 외지인이다.
+ * 새 판에서는 다른 사람을 다 만들고 옷까지 입힌 뒤에(initVillage.ts), 옛 저장에서는 불러올 때(save.ts) 부른다.
+ * 이름·성향·머리색까지 모두 해시로 정해, 마을의 씨앗 난수와 사건 난수를 하나도 쓰지 않는다.
+ */
+export function addFortuneTeller(): Npc {
+  let k = 0;
+  const roll = (n: number) => Math.floor(hash01(412, ++k, 1228) * n);
+  const free = FEMALE_NAMES.filter((x) => !usedNames.has(x));
+  const name = free[roll(free.length)] ?? '점술사';
+  usedNames.add(name);
+  return mk('점술사', VISIT, 60 + roll(200), { gender: 'F', name, outsider: true, hair: HAIRS[roll(HAIRS.length)], skin: SKINS[roll(SKINS.length)] }, roll);
 }
 
 // ───────── 공통 도구 ─────────

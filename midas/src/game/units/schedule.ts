@@ -23,6 +23,7 @@ import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { isInjured, lostParts } from './body';
 import { ESCORT_SPOTS, SELL_SPOT } from '../village/wagon';
 import { CIRCLE_SPOTS, isLightningMage } from './lightningMage';
+import { TELLER_SPOT } from '../map/townProps';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
@@ -198,6 +199,10 @@ function baseplan(n: Npc, h: number): Plan {
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '무역주 쪽으로 돌아간다', zone: 'exitW' };
       if (h >= 21 || h < 6) return { key: 'cvs', label: '짐수레 곁에서 잔다', zone: 'wares' };
       return { key: 'cvt', label: '무역주 물건과 유물을 판다', zone: 'wares', wander: 1 };
+    case '점술사': // 정거장 숙소에 묵는 외지인. 저녁은 여관에서 먹는다 (village/fortune.ts)
+      if (h >= 21 || h < 6) return { key: 'sleep', label: '정거장 숙소에서 잔다', zone: 'lodge' };
+      if (h >= 8 && h < 20) return { key: 'fortune', label: '천막 앞에서 구슬을 들여다본다', zone: 'teller' };
+      return { key: 'eve', label: '광장을 거닌다', zone: 'square', wander: 1 };
     case '기사':
       if (n.departAt && G.mins >= n.departAt) return { key: 'exitW', label: '말을 몰아 중앙주 쪽으로 돌아간다', zone: 'exitW' };
       if (h >= 21 || h < 6) return n.outsider ? { key: 'sleep', label: '초소에서 밤을 보낸다', zone: 'guard' } : SLEEP; // 연방에서 돌아온 반 친구는 제 집에서 잔다
@@ -418,6 +423,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     wagon: ESCORT_SPOTS,
     wares: [SELL_SPOT],
     circle: CIRCLE_SPOTS,
+    teller: [[...TELLER_SPOT]],
     square: squareT.length ? squareT : marketT,
     expRally: (() => {
       const s = expeditionSpots('expRally');
