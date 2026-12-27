@@ -23,7 +23,8 @@ import { feedSpotFor, twistedFeedPlanFor } from '../village/secrets';
 import { isInjured, lostParts } from './body';
 import { ESCORT_SPOTS, SELL_SPOT } from '../village/wagon';
 import { CIRCLE_SPOTS, isLightningMage } from './lightningMage';
-import { TELLER_SPOT } from '../map/townProps';
+import { COOP_YARD, TELLER_SPOT } from '../map/townProps';
+import { onHenDuty } from '../rules/schoolCoop';
 import { DAYOFF_JOBS, FREE_KEYS, choosePastime, isDayOff } from './leisure';
 import { withdrawnToday } from './coping';
 import { innSeatChoices } from './seats';
@@ -179,6 +180,7 @@ function baseplan(n: Npc, h: number): Plan {
     case '학생':
     case '아이':
       if (h >= 8 && h < 14) return { key: 'study', label: !n.mat.startsWith('아직') ? '학교 뒷정리를 돕는다' : '책상에 앉아 손끝 감각을 익힌다', zone: 'desk' };
+      if (onHenDuty(n.id, dayOf(), h, G.weather)) return { key: 'hens', label: '학교 닭장에서 닭들에게 모이를 뿌린다', zone: 'coop', wander: 1 };
       if (h >= 14 && h < 19) return { key: 'play', label: '집 근처에서 논다', zone: 'play', wander: 1 };
       return SLEEP;
     case '헌터':
@@ -414,6 +416,9 @@ function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
   return choosePastime(n, h, d, `${d}:${off ? 'off-' : ''}${key}`, free, off ? base : workPlanOf(n), off);
 }
 
+const within = ([ax, ay, w, h]: readonly [number, number, number, number], x: number, y: number) => x >= ax && y >= ay && x < ax + w && y < ay + h;
+/** 모이 당번이 서는 닭장 마당 */
+const COOP_CELLS = Array.from({ length: COOP_YARD[2] * COOP_YARD[3] }, (_, n): Pos => [COOP_YARD[0] + (n % COOP_YARD[2]), COOP_YARD[1] + Math.floor(n / COOP_YARD[2])]);
 /**
  * 일과의 zone(구역 이름)을 실제로 갈 칸 하나로 바꾼다.
  * again = 이미 그 일을 하는 중에 자리만 옮길 때. free가 아니면 처음 자리 근처(5칸)에서 고른다.
@@ -441,6 +446,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     festJudge: festivalJudgeT.length ? festivalJudgeT : squareT.length ? squareT : marketT,
     school: school.floors,
     desk: school.desks!,
+    coop: COOP_CELLS,
     tdesk: [teachSpot],
     depot: depot.floors,
     guard: publicFloors(guardH),
@@ -567,6 +573,7 @@ export function activePlanLabel(n: Npc, p: Plan): string {
   if ((p.zone === 'moat' || p.zone === 'bank') && n.path.length > 0 && !moatShoreT.some(([bx, by]) => Math.max(Math.abs(bx - n.x), Math.abs(by - n.y)) <= 2)) {
     return '호숫가로 걸어가고 있다';
   }
+  if (p.zone === 'coop' && n.path.length > 0 && !within(COOP_YARD, n.x, n.y)) return '학교 닭장으로 걸어가고 있다';
   return p.label ?? '';
 }
 

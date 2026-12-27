@@ -248,6 +248,15 @@ function distortRumor(speaker: Npc, r: VillageRumor, d: number) {
   }
 }
 
+/** 방금 처음 들은 소문. 놀란 얼굴을 보일 때만 읽고 저장하지 않는다 (render/moments.ts) */
+const justHeard = new WeakMap<Npc, { at: number; id: number; from: number }>();
+export const freshNews = (n: Npc) => justHeard.get(n);
+/** 듣고 놀랄 소문인가: 제 식구나 친한 사람, 미운 사람 이야기다 */
+function startles(r: VillageRumor, listener: Npc): boolean {
+  const actor = r.actorId === undefined ? undefined : G.npcs.find((n) => n.id === r.actorId);
+  return (!!listener.home && (actor?.home === listener.home || r.houseIdx === B.indexOf(listener.home))) || Math.abs(listener.life?.rels?.[r.actorId ?? NaN]?.score ?? 0) >= 25;
+}
+
 /** 두 주민이 마주칠 때 한쪽만 아는 최신 소문을 건네고 성향에 따라 왜곡 */
 export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | null {
   const trySpread = (speaker: Npc, listener: Npc): VillageRumor | null => {
@@ -260,6 +269,7 @@ export function spreadRumorOnMeet(a: Npc, b: Npc, d = dayOf()): VillageRumor | n
       r.toldBy ??= {};
       r.toldBy[listener.id] = speaker.id;
       distortRumor(speaker, r, d);
+      if (startles(r, listener)) justHeard.set(listener, { at: G.mins, id: r.id, from: speaker.id });
       if (r.distortion === 2 && r.actorId !== undefined && r.actorId !== listener.id && r.actorId !== speaker.id) {
         const actor = G.npcs.find((x) => x.id === r.actorId);
         if (actor && listener.home !== actor.home && listener.life) {

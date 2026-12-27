@@ -81,11 +81,11 @@ const nextBoss = () => {
 const NOWHERE: Pos = [0, 0];
 const ofFood = (e: FoodErrand): Quest => ({
   id: e.id, name: '먹을 것 배달', where: B[e.to].name, skulls: 0, pay: FOOD_PAY, days: 2, at: NOWHERE, art: { item: e.item }, food: e, foes: foodText(e),
-  desc: `[임시] ${B[e.to].name}에 끼니가 떨어졌다. ${B[e.from].name}에서 내놓은 ${foodText(e)}, 게시판 밑에 맡겨 둔 꾸러미를 그 집 사람에게 건네면 된다.`,
+  desc: `${B[e.to].name}에 먹을 것이 떨어졌다. ${B[e.from].name}에서 내놓은 ${foodText(e)} 꾸러미를 게시판 밑에서 받아 그 집 사람에게 건네면 된다.`,
 });
 const ofGoods = (e: GoodsErrand): Quest => ({
   id: e.id, name: `${goodsText(e)} 구함`, where: B[e.to].name, skulls: 0, pay: goodsPay(e), days: 1, at: NOWHERE, art: { item: acceptedItems(e)[0] }, goods: e, foes: goodsText(e),
-  desc: `[임시] ${B[e.to].name}에 쓸 물건이 떨어졌다. 맡지 않아도 된다. 구해 와서 게시판에 넘기면 값을 치른다.`,
+  desc: `${B[e.to].name}에 쓸 재료가 떨어졌다. 따로 맡지 않아도 구해 와서 게시판에 넘기면 바로 값을 치른다.`,
 });
 /** 오늘 붙은 심부름 */
 const errands = (): Quest[] => [...(G.questErrands?.food ? [ofFood(G.questErrands.food)] : []), ...(G.questErrands?.goods ? [ofGoods(G.questErrands.goods)] : [])];
@@ -191,14 +191,14 @@ export function questWon(id: string | undefined) {
   const t = G.questBoard?.taken;
   if (!t || t.won || t.id !== id) return;
   t.won = true;
-  log(`[임시] 맡은 의뢰를 끝냈다. 중앙 여관 게시판에서 품삯 ${t.pay}닢을 받는다.`);
+  log(`맡은 의뢰를 마쳤다. 중앙 여관 게시판에서 품삯 ${t.pay}닢을 받을 수 있다.`);
 }
 export const forestKingWon = () => questWon(KING);
 
 /** 자정 (world.ts): 기한이 지난 의뢰는 없던 일이 된다. 이긴 의뢰의 품삯은 언제든 받는다 */
 export function questMidnight() {
   const t = G.questBoard?.taken, name = t && questOf(t.id)?.name;
-  if (t && !t.won && dayOf() > t.until && dropQuest()) log(`[임시] ${name ?? '맡은'} 의뢰의 기한이 지났다.`);
+  if (t && !t.won && dayOf() > t.until && dropQuest()) log(`${name ?? '맡은'} 의뢰의 기한이 지났다.`);
   pinErrands(); // 돌아온 꾸러미까지 센 다음에 고른다
 }
 
@@ -208,6 +208,6 @@ export function questObjective(): { title: string; next: string; detail?: string
   if (!q || P.gone) return null;
   const left = t.until - dayOf(), when = left <= 0 ? '오늘까지' : `${left}일 남음`;
   return t.won
-    ? { title: `의뢰: ${q.name}`, next: `[임시] 중앙 여관 게시판에서 품삯 ${t.pay}닢을 받는다` }
-    : { title: `의뢰: ${q.name}`, next: q.food ? `[임시] ${q.where} 사람에게 ${q.foes} 건네기 (${when})` : `[임시] 가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기 (${when})`, detail: q.desc };
+    ? { title: `의뢰: ${q.name}`, next: `중앙 여관 게시판에서 품삯 ${t.pay}닢 받기` }
+    : { title: `의뢰: ${q.name}`, next: q.food ? `${q.where} 사람에게 ${q.foes} 건네기 (${when})` : `가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기 (${when})`, detail: q.desc };
 }

@@ -110,7 +110,7 @@ function keepSample(dir, bare = false) {
   return out;
 }
 
-/** 오린 견본 전부: [이름, 그림]. h1~h9·st는 색 번호가 붙고(@h6v2), 폐허는 @ruin-h2, 닭장은 @coopL·@coopW, 성채는 @keep */
+/** 오린 견본 전부: [이름, 그림]. h1~h9·st는 색 번호가 붙고(@h6v2), 폐허는 @ruin-h2, 닭장은 @coopS·@coopL·@coopW, 성채는 @keep */
 export function manaSamples(packs) {
   const home = join(packs, 'Iconic Homestead 2.1'), read = (...p) => PNG.sync.read(readFileSync(join(...p)));
   const sheets = [read(home, 'iconic_homestead v1.png'), ...[2, 3, 4].map((v) => read(home, 'alt palettes', `iconic_homestead v${v}.png`))];
@@ -162,6 +162,11 @@ export function manaSamples(packs) {
     }
     out.set(`@${name}`, png);
   }
+  // 학교 닭장: 가장 작은 견본. 계단이 벽보다 넉 점 내려와 있어 3×4칸의 바닥에 맞춘다
+  const small = new PNG({ width: 48, height: 64 });
+  small.data.fill(0);
+  for (let y = 0; y < 52; y++) coops.data.copy(small.data, (y + 12) * 48 * 4, ((32 + y) * coops.width + 16) * 4, ((32 + y) * coops.width + 64) * 4);
+  out.set('@coopS', small);
   out.set('@keep', keepSample(join(packs, 'Fortified Keep 1.3', 'sample maps')));
   out.set('@keepBare', keepSample(join(packs, 'Fortified Keep 1.3', 'sample maps'), true));
   return out;

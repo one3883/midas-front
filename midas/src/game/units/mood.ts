@@ -1,6 +1,6 @@
 // 주민의 기분과 그 까닭, 최근 겪은 일 한 줄.
 // 고른 주민 카드(ui/hud.ts drawSelection)가 "기분: 언짢다 · 누구와 말다툼한 뒤라"처럼 보여 준다.
-// 머리 위 감정 말풍선(render/sprites.ts npcBubbleOf)과 같은 순서로 따져서, 그림과 글이 어긋나지 않게 한다.
+// 머리 위 감정 말풍선(render/sprites.ts npcMoodOf)과 같은 순서로 따져서, 그림과 글이 어긋나지 않게 한다.
 // 화면 코드는 부르지 않는다. 상태만 읽어서 글을 돌려준다.
 
 import { fill, J } from '../core/korean';
@@ -12,12 +12,14 @@ import { privateParticipant } from '../village/secrets';
 import { griefText } from './coping';
 import { hasBandage } from './body';
 import { activeSpeech } from './speech';
+import { DRAMA_FEEL, dramaAfter, dramaSentence, lookLine, memorySentence } from './moodLines';
 import { feelOf, PLAYER_ID, strongestThought } from './thoughts';
 import { chronicleById } from '../village/chronicleStore';
 
 export interface Mood {
   word: string; // 한 단어: 언짢다, 겁에 질렸다 …
   why?: string; // 까닭: "○○와 말다툼한 뒤라"
+  line?: string; // 조각을 이어 붙인 문장 (units/moodLines.ts). 있으면 카드에는 이것을 쓴다
 }
 
 /** 다툼 종류 → 기분과 까닭. {o}는 상대 이름 */
@@ -69,19 +71,40 @@ function thoughtSource(thought: Thought): ChronicleEntry | undefined {
   return cause?.kind === 'brawl' ? cause : undefined;
 }
 
+/** 남에게 드러내도 되는 기억들 */
+const openThoughts = (n: Npc): Thought[] => !n.thoughts?.length || privateParticipant(n.id) ? [] : n.thoughts.filter((thought) => {
+  if (privateParticipant(thought.targetId)) return false;
+  const source = thoughtSource(thought);
+  return !source || publicParticipants(source);
+});
+/** 오늘 새로 생긴 기억 가운데 가장 큰 것 (render/moments.ts) */
+export const freshThought = (n: Npc, day: number) => n.thoughts?.some((t) => t.day === day) ? strongestThought(openThoughts(n).filter((t) => t.day === day), day) : undefined;
+
 /**
  * 남에게 드러내도 되는 가장 큰 기억. 비밀을 가진 사람(본인·상대·그 일에 얽힌 사람)이 끼면 고르지 않는다.
  * 인물 카드의 기분(thoughtMood)과 말 걸기의 첫마디(dialogue.ts memoryLine)가 같이 쓴다.
  */
 export function speakableThought(n: Npc, day: number): { thought: Thought; entry?: ChronicleEntry } | undefined {
-  if (!n.thoughts?.length || privateParticipant(n.id)) return;
-  const visible = n.thoughts.filter((thought) => {
-    if (privateParticipant(thought.targetId)) return false;
-    const source = thoughtSource(thought);
-    return !source || publicParticipants(source);
-  });
-  const thought = strongestThought(visible, day);
+  const thought = strongestThought(openThoughts(n), day);
   return thought && { thought, entry: thoughtSource(thought) };
+}
+
+/** 기억 하나를 카드에 쓸 문장으로. 주인공이 모르는 일이면 까닭 없이 겉모습만 말한다 (관전은 모두 안다) */
+export function thoughtLine(n: Npc, thought: Thought, day: number): string {
+  const entry = thoughtSource(thought), mine = thought.targetId === PLAYER_ID;
+  if (!mine && !P.spectator && !(entry && knownEvent(entry))) return lookLine(n, feelOf(thought), thought.day);
+  const named = mine || P.spectator || entry!.who.includes(thought.targetId);
+  return memorySentence(n, thought, named ? nameOf(thought.targetId) : '누군가', day);
+}
+/** 몸짓만 보고는 알 수 없는 일. 비밀이 얽히면 겉모습만 말한다 */
+const HIDDEN_DRAMA: ReadonlySet<DramaKind> = new Set(['leaked', 'jealous']);
+/** 사람 사이에 벌어진 일을 카드에 쓸 문장으로. after = 이미 끝난 일 */
+export function dramaLine(n: Npc, d: NonNullable<Npc['dramaState']>, after = false): string {
+  const entry = d.causeId === undefined ? undefined : chronicleById(d.causeId);
+  const secret = privateParticipant(n.id) || privateParticipant(d.otherId) || (entry && !publicParticipants(entry));
+  if (secret && (after || HIDDEN_DRAMA.has(d.kind))) return lookLine(n, DRAMA_FEEL[d.kind], d.until);
+  const known = !secret && (P.spectator || (d.causeId === undefined ? d.kind !== 'brawl' : !!entry && knownEvent(entry)));
+  return after ? dramaAfter(n, d.kind, known ? nameOf(d.otherId) : '누군가', d.until) : dramaSentence(n, d.kind, known ? nameOf(d.otherId) : undefined, d.until);
 }
 
 function thoughtMood(n: Npc, day: number): Mood | null {
@@ -91,7 +114,7 @@ function thoughtMood(n: Npc, day: number): Mood | null {
   const known = entry && knownEvent(entry) && entry.who.includes(thought.targetId);
   const [word, named, anonymous] = THOUGHT_MOOD[feelOf(thought) === 'fear' ? 'fear' : thought.kind];
   const name = thought.targetId === PLAYER_ID ? P.name : known ? nameOf(thought.targetId) : undefined;
-  return { word, why: name && name !== '누군가' ? fill(named, { name }) : anonymous };
+  return { word, why: name && name !== '누군가' ? fill(named, { name }) : anonymous, line: thoughtLine(n, thought, day) };
 }
 
 /** 지금 기분. 특별한 일이 없으면 null (카드에 줄을 띄우지 않는다) */
@@ -110,11 +133,11 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   // 2) 방금 사람 사이에 벌어진 일 (20~40분, 주먹다짐은 두 시간 동안만 남는다)
   if (n.dramaState && n.dramaState.until > nowMins) {
     const { kind, causeId, otherId } = n.dramaState;
-    const d = DRAMA_MOOD[kind];
-    if (causeId === undefined && kind !== 'brawl') return { word: d.word, why: d.why(nameOf(otherId)) };
+    const d = DRAMA_MOOD[kind], line = dramaLine(n, n.dramaState);
+    if (causeId === undefined && kind !== 'brawl') return { word: d.word, why: d.why(nameOf(otherId)), line };
     const entry = chronicleById(causeId);
-    if (privateParticipant(n.id) || privateParticipant(otherId) || (entry && !publicParticipants(entry))) return { word: d.word };
-    return { word: d.word, why: d.why(entry && knownEvent(entry) ? nameOf(otherId) : '누군가') };
+    if (privateParticipant(n.id) || privateParticipant(otherId) || (entry && !publicParticipants(entry))) return { word: d.word, line };
+    return { word: d.word, why: d.why(entry && knownEvent(entry) ? nameOf(otherId) : '누군가'), line };
   }
   if (speech?.kind === 'event' && speech.emotion === 'angry') return { word: DRAMA_MOOD.brawl.word };
   if (n.attitude === '적대') return { word: '적의를 품었다', why: '너를 적으로 여겨서' };
@@ -139,10 +162,11 @@ export function moodOf(n: Npc, nowMins = G.mins): Mood | null {
   return thoughtMood(n, Math.floor(nowMins / 1440)) ?? (hasBandage(n, nowMins) ? { word: '붕대를 감고 다닌다' } : null);
 }
 
-/** 카드에 쓰는 한 줄: "언짢다 · ○○와 말다툼한 뒤라" */
+/** 카드에 쓰는 한 줄: 겪은 일은 조각을 이어 붙인 문장, 그 밖에는 "굶주렸다 · 집에 먹을 것이 떨어져서" */
 export function moodLine(n: Npc, nowMins = G.mins): string {
   const m = moodOf(n, nowMins);
   if (!m) return '';
+  if (m.line) return m.line;
   return m.why ? `${m.word} · ${m.why}` : m.word;
 }
 

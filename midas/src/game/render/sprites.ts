@@ -318,8 +318,8 @@ const ANIMAL_FOE_KINDS = new Set(['dog', 'beast', 'sixleg', 'bear', 'snake', 'mo
 // 불꽃(보온석 관리인 순회 depot·round)은 늘 떠 있어 거슬린다는 사용자 요청으로 뺐다 (2026-12-12)
 const URGENT_ICONS = new Set(['SPARK', 'EXCL', 'CROSS', 'BARS', 'SWORD']);
 
-/** 주민 머리 위 말풍선 내용 (전달할 감정·비상 사건이 있을 때만 표시) */
-export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | null {
+/** 주민이 지금 느끼는 것. 몸짓(render/feelings.ts)은 늘 이것을 따르고, 말풍선은 npcBubbleOf가 고른 것만 뜬다 */
+export function npcMoodOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | null {
   const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
   if (n.body.몸통.hp <= 0 || n.body.머리.hp <= 0) return e('ko');
   const speech = activeSpeech(n, nowMins);
@@ -331,6 +331,10 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   if ((speech?.kind === 'event' && speech.emotion === 'angry') || drama === 'brawl' || drama === 'quarrel' || drama === 'confront' || drama === 'jealous') return e('angry');
   if (drama === 'sided') return e('shock');
   if (n.attitude === '적대' || n.key === 'fight' || n.chaseP) return e('angry');
+  // 마주 서서 하는 사과·화해도 보통 이야기에 묻히지 않는다
+  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '외면' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
+  if (drama === 'apology' || drama === 'leaked') return e('sweat');
+  if (drama === 'reconcile') return e('happy');
   const partner = chatPartner(n);
   if (partner) {
     const firstSpeaker = Math.floor(nowMs / 1000) % 2 === 0;
@@ -338,9 +342,6 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   }
   if (speech?.inPassing) return e('dots');
   if (speech?.kind === 'remark' && playerRemarkFacing(n, P, nowMins)) return e('dots');
-  if (drama === 'avoid') return { kind: 'emotion', emotion: 'sweat', tag: '외면' }; // 원한·겁 있는 상대를 피해 비켜섬 (village/socialDrama.ts maybeAvoid)
-  if (drama === 'apology' || drama === 'leaked') return e('sweat');
-  if (drama === 'reconcile') return e('happy');
   if (n.transforming || n.key === 'transform') return { kind: 'emotion', emotion: 'sweat', tag: '몸 바꾸기' };
   if ((n.trauma ?? 0) >= 65 || n.key === 'withdraw') return e('cry');
   if (n.key === 'hurt' || n.body.몸통.hp < n.body.몸통.max * 0.45) return e('sad');
@@ -351,11 +352,31 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
   if ((n.key === 'eve' || n.key === 'visit' || n.key === 'square') && (n.bond ?? 0) >= 25) return e('happy');
 
   const ic = iconFor(n);
-  if (ic && URGENT_ICONS.has(ic)) {
+  if (ic && URGENT_ICONS.has(ic) && n.key !== 'lock') { // 저녁에 제 집 문을 잠근 사람은 갇힌 것이 아니다
     const tag = ic === 'SPARK' ? '몸 바꾸기' : ic === 'EXCL' ? '주의' : ic === 'CROSS' ? '치료' : ic === 'SWORD' ? '전투' : undefined;
     return { kind: 'icon', icon: ic, tag };
   }
   return null;
+}
+
+/** 늘 이어지는 마음. 몸짓만 하고 말풍선은 띄우지 않는다 */
+const QUIET_EMOTIONS: ReadonlySet<EmotionKey> = new Set(['cry', 'sad', 'love', 'music', 'happy', 'dots']);
+/** 순간의 다툼·사과·화해를 뺀 사람. 그 순간은 render/moments.ts가 잠깐만 띄운다 */
+function withoutMoment(n: Npc, nowMins: number): Npc {
+  const brawling = n.dramaState?.kind === 'brawl' && n.dramaState.until > nowMins;
+  if (brawling || (!n.dramaState && n.speech?.emotion !== 'angry')) return n;
+  return { ...n, dramaState: undefined, speech: n.speech?.kind === 'event' && n.speech.emotion === 'angry' ? undefined : n.speech };
+}
+/**
+ * 끝날 때까지 뜨는 말풍선. 뜨면 "저 사람에게 무슨 일이 있다"는 뜻이라, 평소 이야기·여관의 흥·오래 가는 걱정에는 띄우지 않는다 (2026-12-28 사용자 결정).
+ * 뜨는 것: 쓰러짐·비상·겁·주먹다짐·적대·몸 바꾸기·수면, 길에서 다친 사람, 주인공에게 먼저 건네는 말. 방금 생긴 일은 render/moments.ts가 잠깐 띄운다.
+ */
+export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | null {
+  const mood = npcMoodOf(withoutMoment(n, nowMins), nowMins, nowMs);
+  if (!mood) return null;
+  if (mood.kind === 'icon') return mood.icon === 'BARS' ? null : mood;
+  if (!QUIET_EMOTIONS.has(mood.emotion)) return mood;
+  return mood.emotion === 'dots' && playerRemarkFacing(n, P, nowMins) ? mood : null;
 }
 
 /** 적 머리 위 말풍선 내용 (동물 제외, 인간·뒤틀린 적의 명확한 상태만 표시) */

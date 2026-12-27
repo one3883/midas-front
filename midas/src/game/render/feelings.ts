@@ -1,5 +1,5 @@
 // 주민의 감정을 이모티콘(Mana Seed Emoji Pack)과 몸짓(농부 그림의 감정 동작)으로 보여 준다.
-// 무엇을 느끼는지는 머리 위 말풍선(render/sprites.ts npcBubbleOf)이 이미 정했다. 여기서는 그 내용에 어울리는 얼굴과 몸짓만 고른다.
+// 무엇을 느끼는지는 render/sprites.ts npcMoodOf가 정하고, 그 가운데 말풍선으로 띄울 것은 npcBubbleOf가 고른다. 여기서는 그 내용에 어울리는 얼굴과 몸짓만 고른다.
 // 읽기만 한다: 상태를 바꾸지 않고, 고르기는 사람 번호와 시각으로만 한다 (세계 난수를 쓰지 않는다).
 
 import { hash01 } from '../core/random';
@@ -112,7 +112,7 @@ function talkOf(n: Npc, mins: number): Feeling {
   return BY_TOPIC[speech?.topic ?? chatPartner(n)?.speech?.topic ?? ''] ?? 'talk';
 }
 
-const FACE_MS = 1000; // 대화 말풍선이 두 사람 사이를 오가는 박자(npcBubbleOf)와 같다
+const FACE_MS = 1000; // 대화 말풍선이 두 사람 사이를 오가는 박자(npcMoodOf)와 같다
 const HOLD = 2; // 얼굴 하나를 두 박자 보인다 (대화에서는 한 번 말하고 한 번 듣는 동안)
 /** 지금 보일 이모티콘 */
 export function emojiOf(feeling: Feeling, now: number, seed: number): Emoji {

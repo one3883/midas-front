@@ -131,7 +131,7 @@ export function extendChat(a: Npc, b: Npc, until: number) {
 export const inChat = (n: Npc) => !!chatPartner(n);
 
 /** 이야기를 거는 쉬는 일과 (이 일을 하는 사람끼리 오래 이야기한다) */
-export const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'visit', 'gaze', 'porch']);
+export const FREE_SOCIAL_KEYS = new Set(['noon', 'eve', 'rest', 'idle', 'play', 'hens', 'visit', 'gaze', 'porch']);
 
 /**
  * 쉬는 일(또는 여관 모임)을 하는 중인데 지금 일과는 일이나 잠으로 바뀌었나 (Npc.overdue를 남긴다).

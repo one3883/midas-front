@@ -1231,8 +1231,8 @@ function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   const parcel = parcelFor(n);
   if (parcel) {
     n.met = true;
-    choose(`[임시] ${n.name}의 집에 가져온 꾸러미가 있다.`, [
-      { label: `맡아 온 ${parcel} 건네기`, fn: () => { if (handParcel(n)) say(n, '[임시] “……영주가 보냈다고? 받아 두지. 오늘 저녁은 되겠군.”'); } },
+    choose(`${n.name}의 집에 가져다줄 꾸러미가 있다.`, [
+      { label: `맡아 온 ${parcel} 건네기`, fn: () => { if (handParcel(n)) say(n, '“……영주가 보냈다고? 받아 두지. 오늘 저녁은 넘기겠군.”'); } },
       { label: '다른 이야기를 한다', fn: continueTalk },
     ], n);
     return true;
@@ -1621,7 +1621,7 @@ export function throwDew() {
  */
 export function playerAttack(u: Unit) {
   if (isFoeUnit(u) && dormant(u)) return log('돌을 치는 소리만 난다. 안에 든 것은 깨지도 다치지도 않는다.');
-  if (isFoeUnit(u) && partyFights(u)) return log('[임시] 네 사람이 엉겨 싸우고 있어 끼어들 틈이 없다.');
+  if (isFoeUnit(u) && partyFights(u)) return log('네 사람이 엉겨 싸우고 있어 끼어들 틈이 없다.');
   if (!isFoeUnit(u)) {
     for (const m of family(u.home)) addBond(m, -20);
     P.offenses++;

@@ -22,6 +22,7 @@ import { attitudeOf, sightOf } from '../src/game/units/awareness';
 import { PLAYER_ID } from '../src/game/units/thoughts';
 import { hash01 } from '../src/game/core/random';
 import { talk } from '../src/game/player/actions';
+import { momentsOf } from '../src/game/render/moments';
 import { npcBubbleOf } from '../src/game/render/sprites';
 import { hasBandage } from '../src/game/units/body';
 import { closeStore } from '../src/game/ui/storePanel';
@@ -121,7 +122,7 @@ function askSomeone(slot: number) {
     && attitudeOf(n) !== '적대' && n.body.몸통.hp > 0 && n.body.머리.hp > 0);
   if (!all.length) return; // 아직 아무도 없으면 다음 턴에 다시 본다 (이 자리에 있는 동안)
   askedSlot.add(key);
-  const marked = askMode === 'marked' ? all.filter((n) => npcBubbleOf(n, G.mins) || hasBandage(n, G.mins)) : [];
+  const marked = askMode === 'marked' ? all.filter((n) => npcBubbleOf(n, G.mins) || momentsOf(n, G.mins).length || hasBandage(n, G.mins)) : [];
   const pool = marked.length ? marked : all;
   const n = pool[Math.floor(hash01(dayOf(), slot, 7717) * pool.length)];
   const spotNext = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
@@ -131,7 +132,7 @@ function askSomeone(slot: number) {
   path = [];
   const mark = npcBubbleOf(n, G.mins);
   const bandaged = hasBandage(n, G.mins);
-  const tag = mark ? (mark.kind === 'emotion' ? mark.emotion : mark.kind) : bandaged ? '붕대' : '표시 없음';
+  const tag = mark ? (mark.kind === 'emotion' ? mark.emotion : mark.kind) : momentsOf(n, G.mins)[0]?.feeling ?? (bandaged ? '붕대' : '표시 없음');
   virtualPlayerStats.askMarks[tag] = (virtualPlayerStats.askMarks[tag] ?? 0) + 1;
   if (mark && bandaged) virtualPlayerStats.askMarks['붕대(표시와 함께)'] = (virtualPlayerStats.askMarks['붕대(표시와 함께)'] ?? 0) + 1;
   virtualPlayerStats.asks++;

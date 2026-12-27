@@ -28,12 +28,12 @@ const OMEN_OF: Record<string, OmenKind> = {
 };
 /** {dir} = 어느 쪽 (북쪽·남쪽·동쪽·서쪽·광장 둘레) */
 const LINES: Record<OmenKind | 'none', string> = {
-  blood: '[임시] {dir}에 붉은 것이 비친다.',
-  loss: '[임시] {dir}에 빈손이 비친다.',
-  want: '[임시] {dir}에 불 꺼진 화로가 비친다.',
-  mend: '[임시] {dir}에 맞잡은 손이 비친다.',
-  other: '[임시] {dir}이 흐리다. 무언가 있었다.',
-  none: '[임시] 오늘은 구슬이 맑다.',
+  blood: '{dir}에 붉은 그림자가 비친다.',
+  loss: '{dir}에 빈손 하나가 비친다.',
+  want: '{dir}에 불 꺼진 화로가 비친다.',
+  mend: '{dir}에 마주 잡은 손이 비친다.',
+  other: '{dir}에 뿌연 안개가 끼어 있다. 무언가 지나갔다.',
+  none: '오늘은 구슬 속이 맑다. 비치는 것이 없다.',
 };
 
 /** 점술사가 제자리에서 구슬을 보고 있나 */

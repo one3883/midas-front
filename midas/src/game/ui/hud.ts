@@ -42,6 +42,8 @@ import { tieredName } from '../rules/tools';
 import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { FIGURE } from '../render/manaPeople';
+import { bubbleReason } from '../render/moments';
+import { awareOf } from '../village/awareness';
 import { figureOf, foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
 import { openTownMap } from './townMap';
 import { PLAYER_CARRIER } from '../village/downedHelp';
@@ -442,13 +444,14 @@ function drawBodyLeft(n: Npc, x: number, y: number) {
   if (pic) ctx.drawImage(pic, FIGURE.x, FIGURE.y, FIGURE.w, FIGURE.h, x, y, FIGURE.w, FIGURE.h);
 }
 
+const REASON = '#ffc9a3'; // 말풍선이 뜬 까닭
 function drawSelection() {
   const u = G.sel as Unit | null;
   if (!u || CB) return;
   const x = 3;
   const y = 25;
   const W = 178;
-  // 하는 일과 재질만 보인다. 기분·겪은 일·위험·태도는 [정보](ui/recordPanel.ts), 집안 형편은 [사정]에 있다
+  // 말풍선이 뜬 까닭, 하는 일, 재질만 보인다. 기분·겪은 일·위험·태도는 [정보](ui/recordPanel.ts), 집안 형편은 [사정]에 있다
   const npc = isFoeUnit(u) ? null : u;
   const hasHome = !!npc && !!npc.home && !npc.home.visitor;
   const hSum = hasHome ? houseEconomySummary(npc.home) : null;
@@ -464,8 +467,10 @@ function drawSelection() {
   const jobX = x + 6 + textWidth(name, 9) + 5, jobBeside = jobX + textWidth(job, 7) <= x + 6 + nameRoom;
   const mat = isFoeUnit(u) ? u.mat : u.mat || '아직 모름';
   const textW = W - 12 - (npc ? FIGURE.w + 4 + BODY_LABEL_W : 0);
+  const reason = npc && (watch || awareOf(npc.x, npc.y, 'sight') === 'seen') ? bubbleReason(npc, G.mins) : '';
   const rows = [
     ...(job && !jobBeside ? [{ s: job, c: DIM }] : []),
+    ...(reason ? wrap(reason, 7, textW).slice(0, 5).map((s) => ({ s, c: REASON })) : []),
     ...wrap(isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`, 7, textW).slice(0, 2).map((s) => ({ s, c: INK })),
     ...(mat ? wrap(`재질: ${mat}`, 7, textW).slice(0, 2).map((s) => ({ s, c: GOLD })) : []),
     ...(npc ? wrap(materialPower(npc.mat), 7, textW).slice(0, 2).map((s) => ({ s, c: DIM })) : []),

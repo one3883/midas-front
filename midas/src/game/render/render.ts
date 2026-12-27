@@ -37,6 +37,8 @@ import { flashNear, skyFlash } from '../village/questTrip';
 import { watchFoes } from '../village/southwestPosts';
 import { circleMage, summonedBolt } from '../units/lightningMage';
 import { drawLakeLife } from './lakeLook';
+import { drawSchoolHens } from './schoolHens';
+import { hensOut } from '../rules/schoolCoop';
 import { drawBlackCat, syncBlackCat } from './blackCat';
 import { drawLakePic, rowOf, strokeFrame } from './manaLake';
 import { FOAL_AT, riding, stabled } from '../village/horses';
@@ -62,6 +64,7 @@ import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBuilding, manaPlaced, manaCarry, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
 import { deedPose, fightPose, manaEmoji, overheadSpot, type Pose, tendPose, trimOf, workPose } from './manaPeople';
+import { type Moment, momentBoard } from './moments';
 import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
 import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
@@ -69,7 +72,7 @@ import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, li
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx, resetView } from './screen';
 import { eyeOrigin, followed, watchCell, watching, watchPace } from '../ui/watchMode';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, npcMoodOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
@@ -215,6 +218,7 @@ const waterDir = (u: { x: number; y: number }, was: number) => {
   for (const far of [2, 1]) for (const [dx, dy] of [[0, 1], [0, -1], [-1, 0], [1, 0]]) if (wet(1, dx, dy) && wet(far, dx, dy)) return dirOf(dx, dy, was);
   return -1;
 };
+const pickMoments = momentBoard();
 /** Mana Seed 시험판 사람이 지금 할 동작 (render/manaPeople.ts). 읽기만 한다 */
 function dollPose(u: { x: number; y: number; id?: number | string; key?: string | null; carry?: Npc['carry'] }, pose: { moving: boolean; dir: number }, bearing: boolean, farm: ReturnType<typeof farmPose>, blow: ReturnType<typeof brawlPose> | undefined, now: number, feeling: Feeling | null): Pose | undefined {
   const { moving, dir } = pose;
@@ -833,9 +837,11 @@ export function render() {
   if (manaOn && inside < 0) {
     drawParkedHorses(now, camX, camY, S, vis);
     drawLakeLife(stage, manaArt('lake'), now, season, camX, camY, cols, rows, S, actorTint);
+    drawSchoolHens(stage, manaArt('hens'), now, hensOut((G.mins % 1440) / 60, G.weather), camX, camY, cols, rows, S, actorTint);
   }
   const work = !CB ? farmPose(P, now) : undefined;
   const queuedBubbles: { x: number; y: number; ref: Npc | Foe; content: BubbleContent }[] = [];
+  const onScreen: { n: Npc; busy: boolean; x: number; y: number }[] = [];
   for (const item of units) {
     if (item.kind === 'cat') {
       if (vis(item.cat.x, item.cat.y)) drawBlackCat(stage, item.cat, now, camX, camY, S, actorTint(item.cat.cell));
@@ -904,7 +910,8 @@ export function render() {
     if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
     const pose = poseOf(u as never, now);
     if (!a) continue;
-    const content = bubble?.kind === 'npc' ? npcBubbleOf(bubble.ref, G.mins, now) : bubble ? foeBubbleOf(bubble.ref, G.mins) : null;
+    // 느끼는 것(content)은 몸짓이 되고, 그 가운데 눈에 띌 일만 말풍선으로 뜬다
+    const content = bubble?.kind === 'npc' ? npcMoodOf(bubble.ref, G.mins, now) : bubble ? foeBubbleOf(bubble.ref, G.mins) : null;
     if (!CB && bubble?.kind === 'npc' && content?.kind === 'emotion' && content.emotion === 'dots') {
       const look = playerRemarkFacing(bubble.ref, P, G.mins);
       if (look && (look[0] || look[1])) pose.row = facingRow(...look, pose.row);
@@ -1012,7 +1019,9 @@ export function render() {
     }
     stage.setDepth(ud + 0.00005);
     actorGlow(I(u.x, u.y), X, Y, S);
-    if (bubble && content) queuedBubbles.push({ x: d.x, y: d.y, ref: bubble.ref, content });
+    const shown = bubble?.kind === 'npc' ? npcBubbleOf(bubble.ref, G.mins, now) : content;
+    if (bubble?.kind === 'npc') onScreen.push({ n: bubble.ref, busy: !!shown, x: d.x, y: d.y });
+    if (bubble && shown) queuedBubbles.push({ x: d.x, y: d.y, ref: bubble.ref, content: shown });
   }
   stage.tint = 0xffffff;
   if (look) stage.skyWash(skyTint(h, seasonOf(dayOf())));
@@ -1020,8 +1029,8 @@ export function render() {
   stage.drawOverhead(camX, camY, cols, rows, S, inside, cornerTint, litBids, windowGlow(), drawCentralInn ? innH.id : -1);
   // 머리 위 감정·행동 말풍선: 실제로 화면에 그려진 사람/적에게만, 전할 내용이 있을 때만 표시
   const imgOk = (im?: HTMLImageElement) => !!im && im.complete && im.naturalWidth > 0;
-  const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent) => {
-    const feeling = manaOn ? feelingOf(b, 'plan' in ref ? ref : undefined, G.mins) : null;
+  const drawBubble = (ux: number, uy: number, ref: Npc | Foe, b: BubbleContent, moment?: Moment) => {
+    const feeling = manaOn ? moment?.feeling ?? feelingOf(b, 'plan' in ref ? ref : undefined, G.mins) : null;
     const useEmotionSheet = b.kind === 'emotion' && imgOk(SHEET.emotions);
     const fallbackEmotion = b.kind === 'emotion' && !useEmotionSheet ? emotionFallbackImg(b.emotion) : null;
     const iconCanvas = b.kind === 'icon' ? ICONS[b.icon] : null;
@@ -1070,6 +1079,11 @@ export function render() {
     }
   };
   for (const qb of queuedBubbles) drawBubble(qb.x, qb.y, qb.ref, qb.content);
+  const fresh = CB ? undefined : pickMoments(onScreen, G.mins, now); // 방금 생긴 일은 잠깐만, 한 화면에 몇 개까지만
+  if (fresh?.size) for (const { n, x, y } of onScreen) {
+    const moment = fresh.get(n);
+    if (moment) drawBubble(x, y, n, { kind: 'emotion', emotion: moment.emotion }, moment);
+  }
   if (work && !manaOn) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
   // 창고 지하 소각로가 타는 동안 보온석 창고 굴뚝 위로 연기가 피어오른다
   if ((G.crematorUntil ?? -1) > G.mins && vis(Math.floor(DEPOT_CHIMNEY[0]), Math.floor(DEPOT_CHIMNEY[1]))) {

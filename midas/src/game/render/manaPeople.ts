@@ -442,6 +442,7 @@ export function workPose(key: string | null | undefined, dir: number, now: numbe
     case 'forge1': case 'forge2': case 'wood1': case 'wood2': case 'build': return beat < 3300 ? { act: 'smith', dir: dir === 2 ? 2 : 3 } : null;
     case 'fish1': case 'fish2': return { act: 'wait', dir };
     case 'study': case 'sew1': case 'sew2': case 'bake': case 'med1': case 'med2': case 'mill1': case 'mill2': case 'inn1': case 'inn2': return dir === 1 ? { act: 'desk', dir } : null;
+    case 'hens': return (now + seed * 217) % 5200 < lengthOf('seed', dir) * 2 ? { act: 'seed', dir, phase: (((now + seed * 217) % 5200) / lengthOf('seed', dir)) % 1 } : null;
     case 'porch': case 'roadHurt': return { act: 'floor', dir };
     default: return null;
   }

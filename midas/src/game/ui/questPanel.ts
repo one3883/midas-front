@@ -14,11 +14,11 @@ import { log } from './log';
 import { playSfx } from './sfx';
 
 const REFUSED = {
-  taken: '[임시] 이미 맡은 의뢰가 있다. 한 번에 한 장만 맡는다.',
-  cleared: '[임시] 이미 끝난 일이다.',
-  out: '[임시] 다른 일행이 이 의뢰를 들고 나갔다.',
-  poor: '[임시] 영주 금고에 돈이 모자라 지금은 맡을 수 없다.',
-  short: '[임시] 아직 다 모으지 못했다.',
+  taken: '이미 맡은 의뢰가 있다. 한 번에 한 장만 맡을 수 있다.',
+  cleared: '이미 끝난 의뢰다.',
+  out: '다른 일행이 먼저 들고 나간 의뢰다.',
+  poor: '영주 금고에 돈이 모자라 지금은 맡을 수 없다.',
+  short: '가진 물건이 아직 모자란다.',
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, ...kids: (Node | string)[]) => {
   const e = document.createElement(tag);
@@ -68,7 +68,7 @@ export function openQuestBoard() {
       paper.onclick = () => { playSfx('click'); unfold(q); };
       return paper;
     }));
-    if (!papers.length) wood.append(el('p', '', '[임시] 오늘은 붙은 의뢰가 없다.'));
+    if (!papers.length) wood.append(el('p', '', '오늘은 붙은 의뢰가 없다.'));
   };
   /** 종이 한 장을 크게 펼친다 */
   const unfold = (q: Quest) => {
@@ -76,10 +76,10 @@ export function openQuestBoard() {
     const act = (label: string, fn: () => void, sfx: 'coin' | 'click' = 'click') => { const b = el('button', '', label); b.onclick = () => { playSfx(sfx); fn(); fold.remove(); draw(); }; return b; };
     const days = t ? t.until - dayOf() + 1 : q.days;
     const buttons = el('nav', '');
-    if (q.goods) { if (!no) buttons.append(act('물건을 넘긴다', () => { const got = turnInGoods(q.id); if (got) log(`[임시] 게시판에 ${J(q.foes, '을', '를')} 넘기고 ${got}닢을 받았다.`); }, 'coin')); }
-    else if (t?.won) buttons.append(act(`품삯 ${t.pay}닢을 받는다`, () => { const got = collectPay(); log(`[임시] 게시판에서 의뢰 품삯 ${got}닢을 받았다.`); }, 'coin'));
+    if (q.goods) { if (!no) buttons.append(act('물건을 넘긴다', () => { const got = turnInGoods(q.id); if (got) log(`게시판에 ${J(q.foes, '을', '를')} 넘기고 ${got}닢을 받았다.`); }, 'coin')); }
+    else if (t?.won) buttons.append(act(`품삯 ${t.pay}닢을 받는다`, () => { const got = collectPay(); log(`게시판에서 의뢰 품삯 ${got}닢을 받았다.`); }, 'coin'));
     else if (t) buttons.append(act('의뢰를 놓는다', dropQuest));
-    else if (!no) buttons.append(act('맡는다', () => { if (takeQuest(q.id)) log(`[임시] ${q.name} 의뢰를 맡았다.`); }));
+    else if (!no) buttons.append(act('맡는다', () => { if (takeQuest(q.id)) log(`${q.name} 의뢰를 맡았다.`); }));
     const back = act('덮는다', () => {});
     buttons.append(back);
     const info = el('section', '', el('strong', '', q.name), skulls(q.skulls), el('p', '', q.desc),

@@ -106,7 +106,7 @@ G.mins = 10 * 60;
 for (const n of party) {
   n.key = 'eve';
   const line = talkLine(n);
-  assert.ok(line && line.startsWith('[임시]'), `${n.name} 대사가 있다`);
+  assert.ok(line && !line.includes('[임시]'), `${n.name} 대사가 있다`);
   assert.equal(talkLine(n), line, '같은 시각에 같은 대사(결정적)');
   n.bond = 80;
   assert.deepEqual(mateOptions(n), [], `${n.name}은 동료로 못 부른다`);
@@ -252,7 +252,7 @@ for (const housed of [false, true]) {
   assert.deepEqual([plan(w, 7).key, plan(w, 7).zone], ['injuredRest', 'lodge'], '숙소에 묵는 사람은 숙소에서 쉰다');
   assert.deepEqual([plan(b, 7).key, plan(b, 7).zone], ['injuredRest', 'home']);
   w.key = 'injuredRest';
-  assert.ok(!talkLine(w)?.startsWith('[임시]'), '다친 날에는 다친 이야기를 한다');
+  assert.ok(talkLine(w) !== partyTalkLine(w), '다친 날에는 다친 이야기를 한다');
   w.injuredUntil = b.injuredUntil = undefined;
   let fest = 0;
   while (!festivalOf(fest)) fest++;

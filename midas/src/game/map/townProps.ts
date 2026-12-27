@@ -23,8 +23,8 @@ export const PROP_KINDS = {
   laundry1: k(4), fishRack: k(2), fishTrap: k(2), stones: k(1), trough: k(3),
   log: k(3), stump: k(3), oldStump: k(1),
   weed: k(1, 1, flat), tuft: k(3, 1, { flat: true, bloom: true }), lily: k(2, 1, flat),
-  // 놀이터
-  swing: k(4), slide: k(3), seesaw: k(4), sandbox: k(3, 3), hop: k(2),
+  // 학교 닭장
+  coop: k(3, 2),
   // 추모 뜰
   memorial: k(2, 2), candle: k(1), deadTree: k(1), dryGrass: k(1, 1, flat),
   // 과수원
@@ -34,16 +34,12 @@ export type PropName = keyof typeof PROP_KINDS;
 
 /** 놓인 소품 [종류, 자리들]. 자리 = 막는 네모의 왼쪽 아래 칸 */
 export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]])[] = [
-  ['swing', [[97, 82]]],
-  ['slide', [[102, 82]]],
-  ['sandbox', [[102, 86]]],
-  ['seesaw', [[97, 86]]],
-  ['hop', [[103, 89]]],
+  ['coop', [[98, 82]]],
   ['bench', [[97, 89], [122, 93], [126, 93], [176, 152], [176, 156], [195, 147], [119, 86], [126, 86]]],
   ['memorial', [[147, 84]]],
   ['candle', [[146, 85], [149, 85]]],
   ['deadTree', [[144, 84], [152, 84]]],
-  ['trough', [[73, 114], [118, 118]]],
+  ['trough', [[73, 114], [118, 118], [102, 82]]],
   ['apple', [[192, 164], [195, 164], [198, 164]]],
   ['apricot', [[192, 167], [195, 167], [198, 167]]],
   ['plum', [[192, 170], [195, 170], [198, 170]]],
@@ -78,7 +74,7 @@ export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]
   ['crate', [[113, 112], [83, 148], [147, 171]]],
   ['pots', [[124, 111], [77, 97]]],
   ['crates', [[141, 111], [97, 130], [93, 147], [82, 148]]],
-  ['sacks', [[167, 122], [159, 123], [145, 153], [76, 166], [130, 172]]],
+  ['sacks', [[104, 84], [167, 122], [159, 123], [145, 153], [76, 166], [130, 172]]],
   ['openCrate', [[161, 122]]],
   ['logs', [[158, 139]]],
   ['chopStump', [[158, 141]]],
@@ -92,7 +88,7 @@ export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]
   ['bigCrate', [[93, 148], [123, 155]]],
   ['wheel', [[114, 149]]],
   ['stones', [[89, 148], [202, 126], [74, 148], [151, 155], [113, 164], [197, 108], [197, 116], [201, 113], [80, 144], [123, 106], [158, 148], [79, 116], [186, 159], [87, 106], [134, 84], [80, 145], [186, 139], [103, 147], [86, 106], [82, 137], [184, 158]]],
-  ['hay', [[74, 169]]],
+  ['hay', [[74, 169], [102, 80]]],
   ['rainBarrel', [[146, 171]]],
   ['tuft', [[194, 129], [191, 129], [73, 146], [79, 146], [159, 156], [79, 174], [81, 175], [86, 176], [77, 172], [75, 174], [124, 174], [118, 176], [125, 173], [121, 176]]],
   ['weed', [[203, 125], [196, 126], [80, 147], [75, 147], [159, 155], [117, 164], [117, 165], [175, 173], [162, 78], [138, 134], [74, 128], [150, 148], [127, 176], [90, 142], [139, 134], [106, 127]]],
@@ -108,6 +104,10 @@ export const TOWN_PROPS: readonly (readonly [name: PropName, at: readonly Spot[]
 /** 점술사가 서는 칸과 그 뒤로 드나드는 칸. 장터를 거니는 사람은 여기 서지 않는다 (map.ts marketT) */
 export const TELLER_SPOT: Spot = [146, 118];
 export const TELLER_NOOK: readonly Spot[] = [TELLER_SPOT, [147, 118], [147, 119]];
+
+/** 학교 닭장: 닭이 돌아다니고 모이 당번이 서는 마당(소품이 없는 네모)과, 닭이 드나드는 계단 끝 (칸, 소수) */
+export const COOP_YARD: Rect = [97, 85, 8, 4];
+export const COOP_DOOR = [99.5, 83.2] as const;
 
 /** 가게 간판: 문 곁에 세운 기둥에 그림 간판이 걸린다 (icon = 마을 소품 16점 시트의 칸) */
 export const SHOP_POSTS: readonly { shop: string; at: Spot; icon: Spot }[] = [
@@ -129,7 +129,7 @@ export const PLAN_FENCES: readonly PlanFence[] = [
   { kind: 'ranch', at: [86, 153, 13, 13], gaps: [[86, 165, 13, 1], [98, 158, 1, 3]] }, // 마을 밭 (서쪽)
   { kind: 'ranch', at: [89, 169, 26, 9], gaps: [[89, 177, 26, 1], [100, 169, 3, 1], [114, 171, 1, 3], [89, 172, 1, 3]] }, // 마을 밭 (남쪽)
   { kind: 'picket', at: [114, 116, 9, 13], gaps: [[117, 128, 3, 1]] }, // 여관 말 우리
-  { kind: 'picket', at: [96, 78, 10, 13], gaps: [[100, 90, 3, 1]] }, // 놀이터
+  { kind: 'picket', at: [96, 78, 10, 13], gaps: [[100, 90, 3, 1]] }, // 학교 닭장
   { kind: 'iron', at: [142, 78, 23, 14], gaps: [[155, 78, 10, 13], [142, 91, 2, 1], [147, 91, 2, 1], [158, 91, 4, 1]] }, // 추모 뜰: 현자의 집 앞까지
 ];
 export interface FenceCell { x: number; y: number; side: 'top' | 'bottom' | 'left' | 'right'; /** 이어지는 쪽: 0 왼끝, 1 가운데, 2 오른끝, 3 홀로 */ part: 0 | 1 | 2 | 3 }
@@ -168,5 +168,5 @@ export const propCells = (): (readonly [what: string, x: number, y: number, road
 export const JUDGE_STAGE: Rect = [124, 118, 6, 5];
 export const VIEW_DECK: Rect = [120, 92, 10, 2];
 export const MAGIC_CIRCLE = { x: 187, y: 116.5, r: 6.1 } as const;
-/** 발길에 풀이 닳은 맨흙 (그림만, 타원 [가운데 x, y, 반지름 x, y]): 말 우리와 놀이터 */
-export const WORN_EARTH: readonly (readonly [x: number, y: number, rx: number, ry: number])[] = [[118.8, 122.6, 2.8, 4.2], [118.6, 127.5, 1.4, 1.8], [100, 82.4, 2.6, 1.2], [99.5, 86.6, 2.4, 0.9], [101.6, 90, 1.4, 1.6]];
+/** 발길에 풀이 닳은 맨흙 (그림만, 타원 [가운데 x, y, 반지름 x, y]): 말 우리와 학교 닭장 */
+export const WORN_EARTH: readonly (readonly [x: number, y: number, rx: number, ry: number])[] = [[118.8, 122.6, 2.8, 4.2], [118.6, 127.5, 1.4, 1.8], [99.6, 84, 1.3, 1.3], [100.8, 86.6, 3, 1.6], [101.6, 90, 1.4, 1.6]];

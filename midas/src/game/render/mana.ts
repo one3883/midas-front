@@ -175,7 +175,7 @@ const CHUNKS_KEPT = 24;
 /** 지금 갖고 있을 장 수. 관전 모드로 멀리 보면 한 화면에 드는 장이 더 많다. 그보다 적게 들고 있으면 매 장면 다시 그린다 */
 let chunksKept = CHUNKS_KEPT;
 const chunkUse: string[] = [];
-/** 말 우리와 놀이터에 발길로 닳은 맨흙 */
+/** 말 우리와 학교 닭장에 발길로 닳은 맨흙 */
 const isWorn = (x: number, y: number) => WORN_EARTH.some(([cx, cy, rx, ry]) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1);
 const isPlain = (x: number, y: number) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const t = at(x + a, y + b); if (t === ROAD || t === LAKE || t === RIVER || isTrail(x + a, y + b) || isWorn(x + a, y + b) || isStoneYard(x + a, y + b)) return false; } return true; };
 // 짙은 풀은 서너 칸씩 뭉쳐 난다. 길·물과 붙으면 이음새가 어긋나 한 칸 띄운다

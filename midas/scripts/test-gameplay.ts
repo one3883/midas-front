@@ -135,7 +135,7 @@ import { DRAWER_FULL_MSG, nearAnyStorage, openAnyStorageMenu, openStorageMenu } 
 import { smithyH, tailorShopH } from '../src/game/map/map';
 import { hasItemIcon } from '../src/game/ui/itemIcons';
 import { FONT_CELL, ICONS, ICON_AT, ICON_COLS, ICON_SHEET_H, UI_AT, UI_CUTS, UI_LOOK, UI_SHEET_H, UI_SHEET_W } from '../src/game/ui/manaUi';
-import { EMOTION_COORDS, foeBubbleOf, iconFor, npcBubbleOf } from '../src/game/render/sprites';
+import { EMOTION_COORDS, foeBubbleOf, iconFor, npcBubbleOf, npcMoodOf } from '../src/game/render/sprites';
 import { clearPortraitCache, portraitOf } from '../src/game/ui/portrait';
 import { bandageLine, IRON_KNIGHT, LINES, memoryLine, talkLine } from '../src/game/units/dialogue';
 import { inspectChain, inspectChronicle, inspectNpc } from '../src/game/dev/inspect';
@@ -3175,9 +3175,9 @@ const cRes = maybeConflictInEncounter(dA, dB, '장터 앞', dayOf());
 assert.ok(cRes === 'quarrel' || cRes === 'brawl', '원한 관계가 대면하면 결정적으로 시비 또는 난투가 벌어져야 함');
 assert.equal(dA.dramaState?.kind, cRes, '시비/난투 dramaState가 남아야 함');
 assert.equal(dA.speech?.emotion, 'angry', '실제 시비 대사에 화남 그림을 지정한다');
-assert.deepEqual(npcBubbleOf(dA, G.mins + 25), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '사건 표시가 먼저 끝나도 시비 대사가 유효하면 화남 그림을 쓴다');
+assert.deepEqual(npcMoodOf(dA, G.mins + 25), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '사건 표시가 먼저 끝나도 시비 대사가 유효하면 화남 그림을 쓴다');
 dA.speech = undefined;
-assert.deepEqual(npcBubbleOf(dA, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '시비 직후 분노 감정 말풍선이 떠야 함');
+assert.deepEqual(npcMoodOf(dA, G.mins), { kind: 'emotion', emotion: 'angry', tag: '다툼!' }, '시비 직후 분노한 모습이어야 함');
 const byRes = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
 dGuard.x = TX + 20; dGuard.y = TY + 21; dGuard.key = 'patrol';
 const byGuard = resolveBystanders(dA, dB, '장터 앞', dayOf(), true);
@@ -8668,9 +8668,12 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(a.chat?.withId, b.id, '둘 다 쉬는 중(여관 모임 포함)이면 멈춰 선다');
   assert.equal(b.chat?.withId, a.id);
   const [first, second] = [a, b].sort((left, right) => left.id - right.id);
-  const bubblesAt = (ms: number) => [first, second].map((n) => npcBubbleOf(n, G.mins, ms));
+  const bubblesAt = (ms: number) => [first, second].map((n) => npcMoodOf(n, G.mins, ms));
   const dots = { kind: 'emotion', emotion: 'dots', tag: undefined };
-  assert.deepEqual(bubblesAt(0), [dots, null], '두 주민 중 한 사람에게만 대화 그림을 띄운다');
+  assert.deepEqual(bubblesAt(0), [dots, null], '두 주민이 번갈아 말한다');
+  for (const ms of [0, 1000]) assert.deepEqual([first, second].map((n) => npcBubbleOf(n, G.mins, ms)), [null, null], '평소 이야기는 몸짓으로만 보인다');
+  const facing = (kind: 'apology' | 'reconcile' | 'leaked' | 'avoid') => npcMoodOf({ ...first, dramaState: { kind, otherId: second.id, until: G.mins + 20 } }, G.mins, 0);
+  assert.deepEqual((['apology', 'reconcile', 'leaked', 'avoid'] as const).map((k) => { const b = facing(k); return b?.kind === 'emotion' && b.emotion; }), ['sweat', 'happy', 'sweat', 'sweat'], '마주 서서 하는 사과와 화해는 이야기에 묻히지 않는다');
   assert.deepEqual(bubblesAt(999), [dots, null]);
   assert.deepEqual(bubblesAt(1000), [null, dots], '현실 1초마다 화자를 바꾸며 평소 여관 음표도 숨긴다');
   assert.deepEqual(bubblesAt(2000), [dots, null]);
@@ -8686,7 +8689,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   }
   delete a.chat;
   delete b.chat;
-  assert.equal(npcBubbleOf(b, G.mins, 1000)?.kind, 'emotion', '대화가 끝나면 평소 그림을 보여 준다');
+  assert.deepEqual(npcMoodOf(b, G.mins, 1000), { kind: 'emotion', emotion: 'music', tag: '여관' }, '대화가 끝나면 평소 마음으로 돌아간다');
+  assert.equal(npcBubbleOf(b, G.mins, 1000), null, '여관에서 흥겨운 것은 몸짓으로만 보인다');
   a.facing = [-1, 0];
   b.facing = [1, 0];
   b.key = 'f1';
@@ -9036,16 +9040,16 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(w2.speech?.at, G.mins + 10);
   assert.equal(w2.speech?.until, G.mins + 20);
   const dots = { kind: 'emotion', emotion: 'dots', tag: undefined };
-  assert.deepEqual(npcBubbleOf(farmer, G.mins), dots);
-  assert.notDeepEqual(npcBubbleOf(w2, G.mins), dots);
+  assert.deepEqual(npcMoodOf(farmer, G.mins), dots);
+  assert.notDeepEqual(npcMoodOf(w2, G.mins), dots);
   finishWalkingTurn();
   assert.deepEqual([farmer.x, farmer.y], [ox, oy], '농부가 말하는 중에도 가던 경로를 걷는다');
   assert.deepEqual([w2.x, w2.y], [ox + 3, oy + 1], '대화 상대도 가던 경로를 걷는다');
   G.mins += 10;
-  assert.notDeepEqual(npcBubbleOf(farmer, G.mins), dots);
-  assert.deepEqual(npcBubbleOf(w2, G.mins), dots);
+  assert.notDeepEqual(npcMoodOf(farmer, G.mins), dots);
+  assert.deepEqual(npcMoodOf(w2, G.mins), dots);
   G.mins += 10;
-  assert.notDeepEqual(npcBubbleOf(w2, G.mins), dots);
+  assert.notDeepEqual(npcMoodOf(w2, G.mins), dots);
 
   // 2) 양옆이 막히면 지금 자리에서 그대로 대화한다
   G.npcs = [w1, w2, blocker1, blocker2];
@@ -13389,7 +13393,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(b.dramaState, undefined, '원한 없는 쪽은 비키지 않는다');
   assert.equal(cheb(a, b), 2, '한 칸 비켜선다');
   assert.ok(avoidingNow(a, b.id));
-  assert.equal(npcBubbleOf(a, G.mins)?.tag, '외면');
+  assert.equal(npcMoodOf(a, G.mins)?.tag, '외면');
   assert.ok(moodOf(a)?.word.includes('피해'), `기분 카드: ${moodOf(a)?.word}`);
   assert.ok(inspectNpc(a).join('\n').includes('마주치면 비켜 감'));
   // 30분이 지나면 풀린다
@@ -13764,7 +13768,11 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   a.key = null;
   a.trauma = 0;
   if (a.home) { a.home.hunger = 0; a.home.noStone = false; }
-  assert.ok(moodLine(a, G.mins).includes('가까운 사람을 잃어서'), moodLine(a, G.mins));
+  assert.ok(moodOf(a)?.why?.includes('가까운 사람을 잃어서'));
+  {
+    const { default: moods } = await import('../data/dialogue/moods.json');
+    assert.ok(moods.look.sorrow.includes(moodLine(a, G.mins)), `모르는 일이면 겉모습만 말한다: ${moodLine(a, G.mins)}`);
+  }
   delete P.bondTalk[a.id];
   assert.ok(memoryLine(a)?.includes('가까운 사람을 잃고'), memoryLine(a));
   // ③ 출처: 식구가 죽으면 남은 식구에게 슬픔이 남는다
@@ -16559,13 +16567,132 @@ console.log('TEST SUITE PASSED:', {
 
   const [n, m] = G.npcs.filter((o) => !o.outsider && o.job !== '아이');
   const base = { ...n, alarm: null, attitude: '중립' as const, key: 'idle', path: [], trauma: 0, speech: undefined, dramaState: undefined, transforming: null, chat: undefined };
-  const feel = (o: Partial<typeof n>) => { const who = { ...base, ...o } as typeof n; return feelingOf(npcBubbleOf(who, G.mins), who, G.mins); };
+  const feel = (o: Partial<typeof n>) => { const who = { ...base, ...o } as typeof n; return feelingOf(npcMoodOf(who, G.mins), who, G.mins); };
+  const bubble = (o: Partial<typeof n>) => { const b = npcBubbleOf({ ...base, ...o } as typeof n, G.mins); return b && (b.kind === 'emotion' ? b.emotion : b.icon); };
+  const [torso, sick] = [n.body.몸통, { ...n.body, 몸통: { ...n.body.몸통, hp: Math.max(1, Math.floor(n.body.몸통.max * 0.3)) } }];
+  assert.ok(torso.max > 3);
+  assert.deepEqual([bubble({ key: 'tavern' }), bubble({ key: 'withdraw' }), bubble({ trauma: 80 }), bubble({ body: sick }), bubble({ key: 'care' }), bubble({ key: 'eve', bond: 60 }), bubble({ key: 'jail' })], Array(7).fill(null), '늘 이어지는 마음은 말풍선 없이 몸짓으로만 보인다');
+  assert.deepEqual([bubble({ key: 'sleep' }), bubble({ key: 'transform' }), bubble({ key: 'flee' }), bubble({ key: 'roadHurt' }), bubble({ alarm: 'foe' })], ['sleepy', 'sweat', 'fear', 'CROSS', 'shock'], '자는 사람과 급한 일은 그대로 뜬다');
+  assert.equal(bubble({ dramaState: { kind: 'quarrel', otherId: m.id, until: G.mins + 20 } }), null, '말다툼은 끝날 때까지 떠 있지 않는다');
+  assert.equal(bubble({ dramaState: { kind: 'brawl', otherId: m.id, until: G.mins + 20 } }), 'angry', '주먹다짐은 끝날 때까지 뜬다');
+  assert.equal(bubble({ alarm: 'foe', dramaState: { kind: 'sided', otherId: m.id, until: G.mins + 20 } }), 'shock', '비상은 순간의 일에 가리지 않는다');
+
+  // 방금 생긴 일 (render/moments.ts): 잠깐만, 한 번만, 한 화면에 셋까지
+  {
+    const { momentBoard, momentsOf, MOMENT_MAX, MOMENT_MS } = await import('../src/game/render/moments');
+    const mins = G.mins, day = Math.floor(mins / 1440), keepGone = P.gone;
+    P.gone = true;
+    const home = { ...n.home, hunger: 0, noStone: false };
+    const who = (id: number, o: Partial<typeof n>) => ({ ...base, home, thoughts: [], id, ...o }) as typeof n;
+    const quarrel = (id: number) => who(id, { dramaState: { kind: 'quarrel', otherId: m.id, until: mins + 20 } });
+    const robbed = (d: number) => [{ targetId: -2, kind: 'hunger' as const, strength: -20, day: d, expires: d + 5 }];
+    const people = (...list: (typeof n)[]) => list.map((n) => ({ n, busy: false }));
+    const a = quarrel(9001), pick = momentBoard();
+    assert.equal(pick(people(a), mins, 1000).get(a)?.feeling, 'quarrel');
+    assert.equal(pick(people(a), mins, 1000 + MOMENT_MS - 1).size, 1);
+    assert.equal(pick(people(a), mins, 1000 + MOMENT_MS).size, 0, '같은 일로 다시 뜨지 않는다');
+    a.thoughts = robbed(day);
+    assert.equal(pick(people(a), mins, 9000).size, 0, '다툼이 기억으로 남은 것은 한 번으로 친다');
+    a.dramaState = { kind: 'apology', otherId: m.id, until: mins + 30 };
+    assert.equal(pick(people(a), mins, 9100).get(a)?.feeling, 'apology', '새 일이 생기면 다시 뜬다');
+
+    const said = (kind: 'event' | 'chatter', topic: string) => momentsOf(who(9002, { speech: { text: '말', kind, topic, at: mins, until: mins + 10 } }), mins).map((x) => x.feeling);
+    assert.deepEqual([said('event', 'romance'), said('event', 'refusal'), said('event', 'friendship'), said('chatter', 'news'), said('chatter', 'weather')], [['lovers'], ['refused'], [], [], []], '정말 무슨 일이 생긴 이야기만 뜬다');
+    assert.deepEqual([momentsOf(who(9003, { thoughts: robbed(day) }), mins).map((x) => x.feeling), momentsOf(who(9003, { thoughts: robbed(day - 1) }), mins)], [['grief'], []], '오늘 생긴 기억만 뜬다');
+
+    const crowd = [who(9010, { thoughts: robbed(day) }), ...[1, 2, 3, 4].map((k) => quarrel(9010 + k))], board = momentBoard();
+    assert.equal(board(people(crowd[0]), mins, 0).size, 1);
+    const on = board(people(...crowd), mins, 100);
+    assert.ok(on.size === MOMENT_MAX && !on.has(crowd[0]), '자리가 모자라면 덜 급한 것이 비켜 준다');
+    assert.ok(board(people(...crowd), mins, 100 + MOMENT_MS).has(crowd[4]), '밀린 사람은 자리가 나면 뜬다');
+    assert.equal(momentBoard()([{ n: crowd[1], busy: true }], mins, 0).size, 0, '비상 말풍선이 있으면 겹쳐 띄우지 않는다');
+
+    // 눌렀을 때의 까닭 (units/moodLines.ts): 조각을 이어 붙이고, 모르는 일과 비밀은 겉모습만 말한다
+    {
+      const { bubbleReason } = await import('../src/game/render/moments');
+      const { memorySentence, dramaSentence, dramaAfter } = await import('../src/game/units/moodLines');
+      const { thoughtLine, dramaLine } = await import('../src/game/units/mood');
+      const { privateParticipant } = await import('../src/game/village/secrets');
+      const { DEFAULT_FEEL } = await import('../src/game/units/thoughts');
+      const { default: moods } = await import('../data/dialogue/moods.json');
+      const tr = (o: Partial<typeof n.tr>) => ({ 연방신뢰: 50, 인정: 50, 자기보호: 50, 야망: 50, 의리: 50, 사교성: 50, ...o });
+      const brawl = { targetId: m.id, kind: 'brawl' as const, strength: -36, day: day - 1, expires: day + 7 };
+      const plain = memorySentence(who(9040, { tr: tr({}) }), brawl, '바렛', day), loyal = memorySentence(who(9040, { tr: tr({ 의리: 90 }) }), brawl, '바렛', day);
+      assert.ok(/^어제 바렛과 .*다\.$/.test(plain), plain);
+      assert.ok(loyal.startsWith(`${plain} `) && moods.temper.anger.의리.some((t) => loyal.endsWith(t)), `성미가 뚜렷한 사람은 한마디가 더 붙는다: ${loyal}`);
+      for (const kind of Object.keys(DEFAULT_FEEL) as (keyof typeof DEFAULT_FEEL)[]) for (let id = 0; id < 12; id++) for (const feel of [undefined, 'fear' as const]) {
+        const s = memorySentence(who(id, { tr: tr({ 인정: 80 }) }), { ...brawl, kind, feel, day: day - id }, id % 2 ? '엘라' : '바렛', day);
+        assert.ok(s.endsWith('.') && !/[{}]|undefined|변환|\[임시\]/.test(s), s);
+      }
+      for (const kind of ['quarrel', 'brawl', 'confront', 'jealous', 'sided', 'leaked', 'apology', 'reconcile', 'avoid'] as const) for (const s of [dramaSentence(a, kind, '엘라', 3), dramaSentence(a, kind, undefined, 3), dramaAfter(a, kind, '엘라', 3)]) assert.ok(s.endsWith('.') && !/[{}]|undefined/.test(s), s);
+
+      const [open, other] = G.npcs.filter((o) => !o.outsider && !privateParticipant(o.id));
+      const keepName = P.spectator;
+      P.spectator = undefined;
+      const seen = { ...open, ...base, id: open.id, home, thoughts: [] } as typeof n, t = { ...brawl, targetId: other.id };
+      assert.ok(moods.look.anger.includes(thoughtLine(seen, t, day)), '주인공이 모르는 일은 까닭을 말하지 않는다');
+      assert.ok(thoughtLine(seen, { ...t, targetId: -1 }, day).includes(P.name), '주인공과 얽힌 일은 안다');
+      P.spectator = true;
+      assert.ok(thoughtLine(seen, t, day).includes(other.name), '관전은 모두 안다');
+      P.spectator = undefined;
+
+      // 말풍선이 진 뒤에도 게임 한 시간은 까닭이 남는다
+      const drama = { kind: 'confront' as const, otherId: other.id, until: mins + 20 };
+      seen.dramaState = drama;
+      assert.equal(bubbleReason(seen, mins), '', '말풍선이 뜨기 전에는 카드에 까닭이 없다');
+      momentBoard()(people(seen), mins, 0);
+      assert.equal(bubbleReason(seen, mins), dramaLine(seen, drama));
+      assert.ok(bubbleReason(seen, mins).includes(other.name));
+      assert.ok(bubbleReason(seen, mins + 40).startsWith(`조금 전 ${other.name}`), bubbleReason(seen, mins + 40));
+      assert.equal(bubbleReason(seen, mins + 61), '');
+      assert.equal(bubbleReason({ ...seen, key: 'sleep', dramaState: undefined }, mins), '', '자는 사람에게는 까닭을 달지 않는다');
+      P.spectator = keepName;
+    }
+
+    // 소문은 제 식구나 가까운 사람 이야기일 때만 놀란다
+    {
+      const { spreadRumorOnMeet, freshNews } = await import('../src/game/village/rumor');
+      const { privateParticipant } = await import('../src/game/village/secrets');
+      const feed = G.rumorFeed.splice(0), folks = G.npcs.filter((o) => o.life && !o.outsider && !privateParticipant(o.id));
+      const listener = folks[0], teller = folks.find((o) => o.home !== listener.home)!, kin = { ...listener, id: 9031 };
+      const stranger = folks.find((o) => o.home !== listener.home && o.home !== teller.home && Math.abs(listener.life!.rels?.[o.id]?.score ?? 0) < 25)!;
+      const tell = (id: number, actorId: number) => {
+        G.rumorFeed.splice(0, 9, { id, day: dayOf(), mins: G.mins, topic: 'other', actorId, distortion: 2, heardBy: [teller.id], t: '소문' });
+        spreadRumorOnMeet(teller, listener);
+        assert.ok(G.rumorFeed[0].heardBy.includes(listener.id));
+        return freshNews(listener)?.id;
+      };
+      const keepRels = structuredClone(listener.life!.rels), keepTrauma = [listener.trauma, listener.dramaTraumaDay, listener.dramaTraumaAmt] as const;
+      assert.notEqual(tell(990001, stranger.id), 990001, '남의 이야기는 흘려듣는다');
+      G.npcs.push(kin);
+      assert.equal(tell(990002, kin.id), 990002, '제 식구 이야기에는 놀란다');
+      G.npcs.pop();
+      assert.ok(momentsOf(listener, G.mins).some((x) => x.feeling === 'news') && !momentsOf(listener, G.mins + 30).some((x) => x.feeling === 'news'));
+      listener.life!.rels = keepRels;
+      [listener.trauma, listener.dramaTraumaDay, listener.dramaTraumaAmt] = keepTrauma;
+      G.rumorFeed.splice(0, 9, ...feed);
+    }
+
+    // 굶는 집은 주인공이 곁에 왔을 때 하루 한 번
+    const poor = who(9020, { x: P.x + 1, y: P.y, outsider: false, home: { ...home, hunger: 5 } });
+    const keepRoom = bidA[I(poor.x, poor.y)];
+    bidA[I(poor.x, poor.y)] = bidA[I(P.x, P.y)];
+    assert.deepEqual(momentsOf(poor, mins), [], '주인공이 없으면 티를 내지 않는다');
+    P.gone = false;
+    const near = momentsOf(poor, mins);
+    assert.deepEqual(near.map((x) => x.feeling), ['poor']);
+    assert.equal(momentsOf(poor, mins + 1)[0].key, near[0].key, '하루 동안 같은 일이다');
+    assert.deepEqual(momentsOf({ ...poor, x: P.x + 6 }, mins), []);
+    bidA[I(poor.x, poor.y)] = keepRoom;
+    P.gone = keepGone;
+  }
   const drama = (kind: NonNullable<typeof n.dramaState>['kind']) => feel({ dramaState: { kind, otherId: m.id, until: G.mins + 20 } });
   for (const kind of ['brawl', 'quarrel', 'confront', 'jealous', 'sided', 'avoid', 'apology', 'leaked', 'reconcile'] as const) assert.equal(drama(kind), kind, `${kind}은 저마다 다른 감정이다`);
   assert.equal(feel({ alarm: 'foe' }), 'alarm');
   assert.equal(feel({ alarm: 'foe', dramaState: { kind: 'sided', otherId: m.id, until: G.mins + 20 } }), 'alarm', '적을 보면 편들기보다 놀람이 먼저다');
   assert.equal(feel({ key: 'withdraw' }), 'grief');
   assert.equal(feel({ key: 'transform' }), 'changing');
+  assert.deepEqual([feel({ key: 'jail' }), feel({ key: 'lock' })], ['jailed', null], '제 집 문을 잠근 사람은 갇힌 몸짓을 하지 않는다');
   const said = (topic?: string) => feel({ speech: { text: '말', kind: 'chatter', at: G.mins, until: G.mins + 10, inPassing: true, topic } });
   assert.deepEqual([said('friendship'), said('mood'), said('news'), said('weather'), said()], ['friend', 'gloom', 'news', 'talk', 'talk'], '화제에 맞는 얼굴이고, 화제가 없는 옛 저장은 보통 이야기다');
   assert.equal(feelingOf({ kind: 'emotion', emotion: 'fear' }), 'scared', '적도 이모티콘을 쓴다');

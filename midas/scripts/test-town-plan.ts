@@ -10,7 +10,9 @@ import { BASE_B_COUNT, cabinAt, houses, LIBRARY, NEW_HOMES, VIKING_CABINS, warpI
 import { bfs } from '../src/game/map/path';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, RIVER, ROAD, WALL } from '../src/game/map/tiles';
 import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_LIBRARY, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
-import { fenceCells, JUDGE_STAGE, PLAN_FENCES, propCells, TOWN_PROPS, VIEW_DECK } from '../src/game/map/townProps';
+import { syncHens } from '../src/game/render/schoolHens';
+import { hensOut, onHenDuty } from '../src/game/rules/schoolCoop';
+import { COOP_DOOR, COOP_YARD, fenceCells, JUDGE_STAGE, PLAN_FENCES, propCells, TOWN_PROPS, VIEW_DECK } from '../src/game/map/townProps';
 import { DECO_ART, DECO_TURN, FENCE_ART } from '../src/game/render/manaDeco';
 import { ATLAS } from '../src/game/render/manaPlace';
 import { BIGS, FOUNTAIN } from '../src/game/render/manaTown';
@@ -188,9 +190,25 @@ const reach = walkFrom(...outside);
   for (const [name] of TOWN_PROPS) assert.ok(DECO_ART[name] && ATLAS[`deco|${name}`], `${name} 그림`);
   for (const [name, turn] of Object.entries(DECO_TURN)) for (const [when, [, at]] of Object.entries(turn)) assert.deepEqual(at.slice(2), DECO_ART[name as keyof typeof DECO_ART][1].slice(2), `${name} ${when} 그림은 크기가 같다`);
   for (const f of PLAN_FENCES) for (const c of fenceCells(f)) assert.ok(FENCE_ART[`${f.kind}|${c.side}`], '울타리 그림');
-  // 울타리 안으로 들어갈 수 있다: 말 우리, 놀이터, 과수원, 추모 뜰, 우리 집 마당. 무대와 전망대는 밟고 선다
-  for (const [name, x, y] of [['말 우리', 118, 123], ['놀이터', 100, 84], ['과수원', 196, 169], ['추모 뜰', 147, 88], ['우리 집 마당', 160, 168], ['걷어 낸 울타리 자리', 155, 160]] as const) assert.ok(reach.has(I(x, y)), `${name}에 들어갈 수 있다`);
+  // 울타리 안으로 들어갈 수 있다: 말 우리, 학교 닭장, 과수원, 추모 뜰, 우리 집 마당. 무대와 전망대는 밟고 선다
+  for (const [name, x, y] of [['말 우리', 118, 123], ['학교 닭장', 100, 86], ['과수원', 196, 169], ['추모 뜰', 147, 88], ['우리 집 마당', 160, 168], ['걷어 낸 울타리 자리', 155, 160]] as const) assert.ok(reach.has(I(x, y)), `${name}에 들어갈 수 있다`);
   for (const r of [JUDGE_STAGE, VIEW_DECK]) for (const [x, y] of cellsOf(r)) assert.ok(reach.has(I(x, y)) || seen.has(I(x, y)), `무대·전망대 ${x},${y}`);
+}
+
+// 학교 닭장: 마당은 비어 있고, 닭은 낮에만 나와 울타리 안에서 놀고, 저녁이면 모두 닭장에 든다. 당번 학생이 모이를 주러 온다
+{
+  const [cx, cy, cw, ch] = COOP_YARD;
+  for (const [x, y] of cellsOf(COOP_YARD)) assert.ok(epass(x, y) && reach.has(I(x, y)), `닭장 마당 ${x},${y}에 설 수 있다`);
+  let now = 1000;
+  for (let k = 0; k < 600; k++) for (const b of syncHens(now += 200, true)) assert.ok(b.x >= cx && b.x < cx + cw && b.y >= COOP_DOOR[1] && b.y <= cy + ch, '닭은 울타리 밖으로 나가지 않는다');
+  assert.ok(syncHens(now, true).every((b) => !b.inside), '낮에는 모두 마당에 있다');
+  for (let k = 0; k < 150; k++) syncHens(now += 200, false);
+  assert.ok(syncHens(now, false).every((b) => b.inside), '저녁에는 모두 닭장에 든다');
+  for (let k = 0; k < 60; k++) syncHens(now += 200, true);
+  assert.ok(syncHens(now, true).every((b) => !b.inside), '아침이면 다시 나온다');
+  assert.ok(hensOut(12, '맑음') && !hensOut(20, '맑음') && !hensOut(12, '비'), '밤과 비 오는 날에는 나오지 않는다');
+  for (let id = -3; id < 6; id++) assert.equal([0, 1, 2].filter((d) => onHenDuty(id, d, 14.5, '맑음')).length, 1, '당번은 사흘에 한 번이다');
+  assert.ok(!onHenDuty(0, 0, 10, '맑음') && !onHenDuty(0, 0, 14.5, '눈'), '학교 시간과 눈 오는 날에는 가지 않는다');
 }
 
 // 산딸기: 성 안 열 군데. 맨손으로 따서 먹고, 나흘 뒤 다시 열리고, 겨울에는 따지 못한다

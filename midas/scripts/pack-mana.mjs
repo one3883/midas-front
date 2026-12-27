@@ -9,6 +9,7 @@ import { ATLAS, ATLAS_H, ATLAS_W, CUTS, WEATHER_ART, WEATHER_SIZE } from '../src
 import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, MANA_HOUSES, SAMPLES, WHEEL, WILD_HOUSES } from '../src/game/render/manaTown.ts';
 import { FOAL_CELLS, FOAL_COL, HORSE_CELL, HORSE_COATS, HORSE_ROWS, HORSE_SHEET, SHADE_COL } from '../src/game/render/manaHorse.ts';
 import { LAKE_CUTS, LAKE_SHEET } from '../src/game/render/manaLake.ts';
+import { HEN_CUTS, HEN_SHEET } from '../src/game/render/manaHens.ts';
 import { BEAST_CUTS, BEAST_SHEET } from '../src/game/render/manaBeast.ts';
 import { FONT_CELL, FONT_ERASE, FONT_FILES, ICONS, ICON_AT, ICON_COLS, ICON_SHEET_H, UI_AT, UI_CUTS, UI_SHEET_H, UI_SHEET_W } from '../src/game/ui/manaUi.ts';
 import { pixelFont } from './ttf-pixels.mjs';
@@ -132,6 +133,22 @@ const sheets = manaSamples(join(SEED, 'packs'));
 for (const [name, { size }] of Object.entries(SAMPLES)) { const p = sheets.get(`@${name}`) ?? sheets.get(`@${name}v1`); if (p.width !== size[0] || p.height !== size[1]) throw new Error(`${name} 견본 크기가 manaTown.ts SAMPLES와 다르다: ${p.width}×${p.height}`); }
 const pack = (file) => sheets.get(file) ?? sheets.set(file, read(join(SEED, 'packs', `${file}.png`))).get(file);
 townArt(sheets, pack);
+/** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부).
+ *  노란 지붕(견본 v4)은 색으로 벽과 가릴 수 없어, 점마다 자리가 같은 파란 지붕 그림(guide)을 보고 눈 자리를 정한다 */
+const snowy = (src, rows, guide = src) => {
+  const out = blank(src.width, src.height);
+  src.data.copy(out.data);
+  for (let y = 0; y < (rows ? rows * T : src.height); y++) for (let x = 0; x < src.width; x++) {
+    const i = (y * src.width + x) * 4, [r, g, b, a] = guide.data.subarray(i, i + 4), lum = (r + g + b) / 3;
+    if (!a) continue;
+    const tile = rows ? b > r + 12 || r > b + 45 && r > g + 45 : b > r + 6, lit = !rows && lum > 185, leaf = g > r + 12 && g > b + 12 && lum > 75;
+    if (lum < 60 || !(tile || lit || leaf)) continue;
+    const k = Math.min(255, 150 + lum * 0.55);
+    out.data.set([Math.round(k * 0.93), Math.round(k * 0.97), Math.round(k)], i);
+  }
+  return out;
+};
+sheets.set('@coopSnow', snowy(sheets.get('@coopS'), 4));
 libraryArt(sheets, pack);
 const copy = (src, [sx, sy, w, h], to, dx, dy) => { for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) dot(src, sx * T + x, sy * T + y, to, dx * T + x, dy * T + y); };
 const place = blank(ATLAS_W * T, ATLAS_H * T);
@@ -187,21 +204,6 @@ const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
 });
 MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
 WILD_HOUSES.forEach((h, k) => buildHouse(h, `wild${k}`));
-/** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부).
- *  노란 지붕(견본 v4)은 색으로 벽과 가릴 수 없어, 점마다 자리가 같은 파란 지붕 그림(guide)을 보고 눈 자리를 정한다 */
-const snowy = (src, rows, guide = src) => {
-  const out = blank(src.width, src.height);
-  src.data.copy(out.data);
-  for (let y = 0; y < (rows ? rows * T : src.height); y++) for (let x = 0; x < src.width; x++) {
-    const i = (y * src.width + x) * 4, [r, g, b, a] = guide.data.subarray(i, i + 4), lum = (r + g + b) / 3;
-    if (!a) continue;
-    const tile = rows ? b > r + 12 || r > b + 45 && r > g + 45 : b > r + 6, lit = !rows && lum > 185, leaf = g > r + 12 && g > b + 12 && lum > 75;
-    if (lum < 60 || !(tile || lit || leaf)) continue;
-    const k = Math.min(255, 150 + lum * 0.55);
-    out.data.set([Math.round(k * 0.93), Math.round(k * 0.97), Math.round(k)], i);
-  }
-  return out;
-};
 for (const w of BARN_WIDTHS) { const coop = sheets.get(`@${BARN_ART[w]}`); save(`barn${w}`, coop, PLACE); save(`barn${w}-snow`, snowy(coop, Math.ceil(coop.height / T), sheets.get(`@${BARN_ART[w].replace('v4', 'v1')}`)), PLACE); }
 for (const b of BIGS) {
   const { name, w, h, parts, snowRows = 0 } = b;
@@ -237,6 +239,12 @@ for (const b of BIGS) {
   const out = blank(LAKE_SHEET.w, LAKE_SHEET.h);
   for (const [file, [sx, sy, w, h], [dx, dy]] of LAKE_CUTS) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(pack(file), sx + x, sy + y, out, dx + x, dy + y);
   save('lake', out, PLACE);
+}
+// 학교 닭장의 닭과 병아리 (render/manaHens.ts)
+{
+  const out = blank(HEN_SHEET.w, HEN_SHEET.h);
+  for (const [file, [sx, sy, w, h], [dx, dy]] of HEN_CUTS) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(pack(file), sx + x, sy + y, out, dx + x, dy + y);
+  save('hens', out, PLACE);
 }
 // 가축·들짐승·뒤틀린 자: Time Fantasy Animals·Monsters·Wolfpack (render/manaBeast.ts)
 {

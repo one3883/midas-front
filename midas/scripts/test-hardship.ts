@@ -22,7 +22,7 @@ import { closeEnding, die, endingOpen } from '../src/game/ui/endings';
 import { closePanel, lifeOpen, openLife } from '../src/game/ui/panels';
 import { addLifeMoment, LIFE_LIMIT, lifeLines, stepPlayerLife } from '../src/game/village/playerLife';
 import { PLAYER_ID, thoughtsAbout } from '../src/game/units/thoughts';
-import { npcBubbleOf } from '../src/game/render/sprites';
+import { npcBubbleOf, npcMoodOf } from '../src/game/render/sprites';
 import { askNews, canAskNews, newsFrom } from '../src/game/village/askNews';
 import { addChronicle, findPersonalCause } from '../src/game/village/chronicle';
 import { coldNight, desperate, settle, stepDownedDeaths, treatInjury, wearHardHouses } from '../src/game/village/economy';
@@ -284,7 +284,8 @@ function noRandom(fn: () => void) {
   const hunger = addChronicle({ kind: 'hunger', text: 'hungry house', who: [n.id], houses: [B.indexOf(n.home)], witnessed: false });
   assert.equal(newsFrom(n).chronicle, hunger);
   n.key = 'work';
-  assert.equal(npcBubbleOf(n, G.mins)?.kind === 'emotion' && (npcBubbleOf(n, G.mins) as { emotion: string }).emotion, 'sad', '굶는 집 사람은 머리 위에 티가 난다');
+  assert.equal(npcMoodOf(n, G.mins)?.kind === 'emotion' && (npcMoodOf(n, G.mins) as { emotion: string }).emotion, 'sad', '굶는 집 사람은 몸짓에 티가 난다');
+  assert.equal(npcBubbleOf(n, G.mins), null, '오래 가는 살림 걱정으로 말풍선을 내내 띄우지 않는다');
   assert.ok(createSecret({ kind: 'theftRing', house: n.home, culprit: n }));
   assert.notEqual(newsFrom(n).chronicle, hunger);
   G.secrets = [];

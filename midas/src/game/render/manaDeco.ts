@@ -1,5 +1,5 @@
 // 성 안 소품의 그림 조각 (자리는 map/townProps.ts). 순수 자료만 둔다: 묶는 스크립트와 게임이 함께 읽는다.
-// 이름이 @로 시작하는 시트는 팩에 없어 새로 찍은 그림이다 (scripts/town-props-art.mjs: 놀이기구, 마법진. 점술사 천막은 팩 그림을 보라로 물들인 것이다).
+// 이름이 @로 시작하는 시트는 팩에 없어 새로 찍거나 견본에서 오린 그림이다 (scripts/town-props-art.mjs: 마법진. mana-samples.mjs: 닭장. 점술사 천막은 팩 그림을 보라로 물들인 것이다).
 
 import type { PropName } from '../map/townProps';
 
@@ -28,7 +28,7 @@ export const DECO_ART: Readonly<Record<PropName, DecoArt>> = {
   weaponRack: [`${SMITH}blacksmithing 16x32`, [3, 0, 1, 2]], armorStand: [`${SMITH}blacksmithing 16x32`, [2, 0, 1, 2]], hay: ['Livestock Accessories/hay pile 48x48', [0, 0, 3, 3]],
   laundry1: [`${VILLAGE} laundry, post straight 64x48`, [0, 3, 4, 3]], fishRack: [`${FISH}32x32`, [2, 4, 2, 2]], fishTrap: [`${FISH}32x32`, [0, 8, 2, 2]], stones: [`${SUMMER} 16x16`, [1, 3, 1, 1]], trough: [STOCK, [6, 4, 3, 2]],
   log: [`${SUMMER} 48x32`, [6, 0, 3, 2]], stump: [`${SUMMER} 48x32`, [0, 0, 3, 2]], oldStump: [`${SUMMER} forest`, [5, 16, 1, 2]], weed: [`${SUMMER} 16x32`, [0, 1, 1, 1]], tuft: [`${SUMMER} forest`, [2, 7, 3, 2]], lily: [`${SUMMER} forest`, [24, 14, 2, 2]],
-  swing: ['@swing', [0, 0, 5, 4], 0.3], slide: ['@slide', [0, 0, 4, 4], 0.3], seesaw: ['@seesaw', [0, 0, 5, 3]], sandbox: ['@sandbox', [0, 0, 4, 3], 0.3], hop: [V32, [0, 0, 2, 2]],
+  coop: ['@coopS', [0, 0, 3, 4]],
   memorial: [`${ROYAL} big pot 32x64 v01`, [0, 0, 2, 4]], candle: [CANDLE, [2, 2, 1, 2]], deadTree: [`${BARE} trees (bare) 80x112`, [0, 0, 5, 7], 2], dryGrass: [`${BARE} 16x32`, [2, 0, 1, 2]],
   apple: [FRUIT('apple, red'), [12, 4, 3, 4], 1], apricot: [FRUIT('apricot'), [12, 4, 3, 4], 1], plum: [FRUIT('plum'), [12, 4, 3, 4], 1], peach: [FRUIT('peach'), [12, 4, 3, 4], 1], ladder: [V48, [1, 0, 1, 3]],
 };
@@ -39,6 +39,7 @@ const winter = (file: string, at: At): Partial<Record<Season4, DecoArt>> => ({ �
 /** 철이나 밤에 그림이 달라지는 것. 막는 자리와 dx·dy는 DECO_ART를 따른다 */
 export const DECO_TURN: Partial<Record<PropName, Partial<Record<Season4 | '밤', DecoArt>>>> = {
   apple: fruitTrees('apple, red'), apricot: fruitTrees('apricot'), plum: fruitTrees('plum'), peach: fruitTrees('peach'), lamp: { 밤: [V80, [15, 5, 3, 5]] }, lampRing: { 밤: [V80, [3, 10, 3, 5]] },
+  coop: winter('@coopSnow', [0, 0, 3, 4]),
   // forest 시트의 돌에는 여름 풀 바탕이 붙어 있다. 바탕 없는 16x16 시트를 쓴다
   stones: { 가을: [`${FALL} 16x16`, [1, 3, 1, 1]], ...winter(`${SNOW} 16x16`, [0, 3, 1, 1]) }, log: winter(`${SNOW} 48x32`, [6, 0, 3, 2]), stump: winter(`${SNOW} 48x32`, [0, 0, 3, 2]), logs: winter(`${SNOW} 48x32`, [3, 0, 3, 2]), weed: { 가을: [`${FALL} 16x32`, [0, 1, 1, 1]], ...winter(`${SNOW} 16x32`, [0, 1, 1, 1]) },
 };
