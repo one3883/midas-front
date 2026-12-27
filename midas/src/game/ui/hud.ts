@@ -59,10 +59,13 @@ import { activeSpeech } from '../units/speech';
 import { dialogOpen, say } from './choice';
 import { attackButton, farmButton, talkButton, waitButton } from './input';
 import { JOY_W, drawJoystick, joystickVisible } from './joystick';
-import { openBag, openLog, openMenu, openObjectives, openStats, panelOpen } from './panels';
+import { openBag, openChronicle, openLog, openMenu, openObjectives, openStats, openTextPanel, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { WATCH_SPEEDS, canZoomEye, followed, leaveClose, lookingClose, openRoom, setWatchSpeed, toggleFollow, toggleWatchStop, viewSpot, watchFloors, watchSpeed, watchTitle, watching, zoomEye } from './watchMode';
+import { chronicleIdOf, newsRows, openNews } from './watchNews';
+import { causeLines, chainOf, involvedLines } from '../village/chronicle';
+import { entryText } from '../village/chronicleText';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
@@ -505,7 +508,12 @@ function drawSelection() {
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
-  const followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true }) + 2 : 0;
+  let followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true }) + 2 : 0;
+  // 관전: 이 사람이 얽힌 일과 그 원인 (village/chronicle.ts involvedLines)
+  const told = watch ? chronicleIdOf(u) : undefined;
+  if (told !== undefined) {
+    followW += button('sel-story', x + 3 + followW, y + H + 2, '얽힌 일', () => openTextPanel(`${name} · 얽힌 일`, involvedLines(told)), { quiet: true }) + 2;
+  }
   if (npc && devViewEnabled()) {
     // 개발 서버에서만: 이 사람의 속 (ui/devView.ts). 카드 아래에 붙인다
     button('sel-dev', x + 3 + followW, y + H + 2, '속', openDevView, { dark: true }, Math.max(30, buttonWidth('속', { dark: true })));
@@ -713,7 +721,25 @@ function drawDock() {
   });
 }
 
-/** 관전 모드의 단추: 가까이·멀리·지도·기록·메뉴, 그 왼쪽에 멈춤·1배·3배·10배 (ui/watchMode.ts). 자리와 크기는 drawDock과 같다 */
+/** 관전 모드의 큰일 알림 (ui/watchNews.ts): 빠르기 단추 위로 쌓인다. 글을 누르면 그곳을 비추고, 원인이 이어진 일이면 [까닭]으로 거기 이르기까지를 연다 */
+function drawNews(right: number, bottom: number) {
+  const whyW = buttonWidth('까닭', { font: 7 });
+  const maxW = Math.min(210, right - (G.sel || lookingClose() ? 130 : 4)) - whyW - 1;
+  let y = bottom;
+  for (const e of newsRows().reverse()) {
+    const why = chainOf(e).length > 1, edge = why ? right - whyW - 1 : right;
+    const lines = wrap(entryText(e), 7, maxW - 10).slice(0, 2);
+    const w = Math.max(...lines.map((l) => textWidth(l, 7))) + 10, h = Math.max(BTN_H, lines.length * 10 + 5);
+    y -= h + 1;
+    const bx = edge - w;
+    darkBox(bx, y, w, h);
+    lines.forEach((l, i) => text(l, bx + 5, y + (lines.length > 1 ? 3 : 4) + i * 10, 7, e.kind === 'death' || e.kind === 'twist' ? '#e8a060' : INK));
+    addHit(`news-${e.id}`, bx, y, w, h, () => openNews(e));
+    if (why) button(`news-why-${e.id}`, right - whyW, y, '까닭', () => openTextPanel('까닭', causeLines(e)), { font: 7, quiet: true }, whyW);
+  }
+}
+
+/** 관전 모드의 단추: 가까이·멀리·지도·연대기·메뉴, 그 왼쪽에 멈춤·1배·3배·10배 (ui/watchMode.ts). 자리와 크기는 drawDock과 같다 */
 function drawWatchDock() {
   const x = BASE_W - DOCK_W, top = BASE_H - DOCK_STEP * 5;
   const zoom = (id: string, label: string, i: number, step: number) =>
@@ -721,7 +747,7 @@ function drawWatchDock() {
   zoom('watch-in', '+', 0, 1);
   zoom('watch-out', '-', 1, -1);
   button('dock-map', x, top + 2 * DOCK_STEP, '', openTownMap, { icon: 'iconMapScroll', quiet: true }, DOCK_W);
-  button('dock-log', x, top + 3 * DOCK_STEP, '', openLog, { icon: 'iconBook', quiet: true }, DOCK_W);
+  button('dock-log', x, top + 3 * DOCK_STEP, '', openChronicle, { icon: 'iconBook', quiet: true }, DOCK_W);
   button('dock-menu', x, top + 4 * DOCK_STEP, '', openMenu, { icon: 'iconGear', quiet: true }, DOCK_W);
   const speeds = [
     { id: 'watch-stop', label: '멈춤', on: watchSpeed() === 0, fn: toggleWatchStop },
@@ -729,6 +755,7 @@ function drawWatchDock() {
   ];
   const w = Math.max(...speeds.map((s) => buttonWidth(s.label, { font: 7 })));
   speeds.forEach((s, i) => button(s.id, x - 2 - (speeds.length - i) * (w + 1), top + 4 * DOCK_STEP, s.label, s.fn, { font: 7, on: s.on, quiet: true }, w));
+  drawNews(x - 2, top + 4 * DOCK_STEP - 2);
   // 왼쪽 아래: 따라가거나 집 안을 보는 동안 바깥으로 물러나는 [닫기]와 그 집의 층들
   if (!lookingClose()) return;
   const y = top + 4 * DOCK_STEP;

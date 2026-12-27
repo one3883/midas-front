@@ -154,10 +154,10 @@ export function ownEvent(e: ChronicleEntry): boolean {
 
 /**
  * 주인공(플레이어 화면)에게 이 일이 어떻게 보이나. undefined면 보이지 않는다.
- * 관찰 모드에서는 전부 이름째 보인다.
+ * 관찰 모드와 관전 모드에서는 전부 이름째 보인다.
  */
-/** 주인공이 이 일을 이름째 안다 (본 일·들은 일·주인공 일, 관찰 모드) */
-export const knowsByName = (e: ChronicleEntry): boolean => observing() || !!e.playerWitnessed || !!e.playerHeard || ownEvent(e);
+/** 주인공이 이 일을 이름째 안다 (본 일·들은 일·주인공 일, 관찰·관전 모드). 창에 글을 띄울 때만 쓴다: 마을의 일을 정하는 데 쓰면 관전이 세계를 바꾼다 */
+export const knowsByName = (e: ChronicleEntry): boolean => observing() || P.spectator === true || !!e.playerWitnessed || !!e.playerHeard || ownEvent(e);
 
 export function playerEntryText(e: ChronicleEntry): string | undefined {
   if (knowsByName(e)) return entryText(e);

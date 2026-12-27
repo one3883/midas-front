@@ -16777,6 +16777,67 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
     Object.assign(cam, camWas);
     G.sel = selWas;
   }
+  // 큰일 알림: 죽음·뒤틀림·싸움만 뜨고, 10배로 볼 때 죽음과 뒤틀림에서만 멈춘다 (ui/watchNews.ts)
+  {
+    const watch = await import('../src/game/ui/watchMode');
+    const { chronicleIdOf, newsRows, newsSpot, noticeNews, openNews, resetNews } = await import('../src/game/ui/watchNews');
+    const { causeLines, involvedLines } = await import('../src/game/village/chronicle');
+    P.spectator = true;
+    P.gone = true;
+    const keep = { chronicle: G.chronicle, next: G.nextChronicleId, corpses: G.corpses, foes: G.foes, npcs: G.npcs, sel: G.sel, archive: G.chronicleArchive };
+    Object.assign(G, { chronicle: [], chronicleArchive: [], corpses: [], foes: [], npcs: [...G.npcs], sel: null });
+    const [a, b, c] = G.npcs.filter((n) => n.home?.warp && !n.outsider), at = { x: a.x, y: a.y };
+    const put = (kind: string, who: Npc[], causeId?: number) =>
+      addChronicle({ kind, text: `${kind} 시험`, who: who.map((n) => n.id), roles: { actor: who[0].id }, houses: [B.indexOf(who[0].home)], causeId: causeId ?? null });
+    resetNews();
+    watch.resetView();
+    watch.setWatchSpeed(10);
+    put('hunger', [a]);
+    noticeNews(0);
+    assert.deepEqual(newsRows(0), [], '관전을 열기 전의 일은 알리지 않는다');
+    put('aid', [a, b]);
+    const brawl = put('brawl', [a, b]);
+    noticeNews(0);
+    assert.deepEqual([newsRows(0).map((e) => e.id), watch.watchSpeed()], [[brawl.id], 10], '작은 일은 뜨지 않고, 싸움에는 멈추지 않는다');
+    assert.deepEqual(newsRows(60000), [], '알림은 시간이 지나면 사라진다');
+    assert.ok(playerEntryText(brawl) === brawl.text && chronicleLines().some((l) => l.includes(brawl.text)), '관전의 연대기에는 모든 일이 보인다');
+    openNews(brawl);
+    assert.ok(G.sel === a && watch.followed() === a, '알림을 누르면 그 사람을 고르고 따라간다');
+    openNews(brawl);
+    assert.equal(watch.followed(), a, '다시 눌러도 따라가기가 풀리지 않는다');
+    // 죽음: 멈추고, 멈춘 동안 남아 있고, 시신이 있는 자리를 비춘다
+    G.npcs = G.npcs.filter((n) => n !== a);
+    G.corpses = [{ x: 137, y: 126, look: { id: a.id }, name: a.name, kind: 'person' } as never];
+    const death = put('death', [a], brawl.id);
+    noticeNews(0);
+    assert.equal(watch.watchSpeed(), 0, '10배로 볼 때 죽음이 나면 멈춘다');
+    assert.ok(newsRows(60000).includes(death), '멈춘 동안에는 알림이 남는다');
+    openNews(death);
+    assert.deepEqual([G.sel, watch.followed(), watch.viewSpot()], [null, undefined, [137, 126]], '죽은 사람은 시신이 있는 자리를 비춘다');
+    G.corpses = [];
+    openNews(put('death', [a]));
+    assert.ok(watch.watchingRoom(), '시신도 없으면 그 집을 연다');
+    const lines = causeLines(death);
+    assert.ok(lines.length === 2 && lines[0].includes(brawl.text) && lines[1].startsWith('→') && lines[1].includes(death.text), '원인부터 그 일까지 차례로 적는다');
+    assert.equal(involvedLines(a.id).filter((l) => l.includes(brawl.text)).length, 1, '원인으로 적은 일은 다시 적지 않는다');
+    assert.ok(chronicleIdOf(b) === b.id && chronicleIdOf(c) === undefined, '얽힌 일이 없는 사람에게는 단추가 없다');
+    // 뒤틀림: 3배에서는 멈추지 않고, 뒤틀린 몸을 찾는다
+    watch.setWatchSpeed(3);
+    const twist = addChronicle({ kind: 'twist', text: '뒤틀림 시험', who: [a.id], roles: { actor: a.id }, vars: { actor: a.name }, houses: [], causeId: null });
+    const foe = { kind: 'tw', name: '뒤틀린 자', origin: a.name, x: 137, y: 126 } as never;
+    G.foes = [foe];
+    noticeNews(0);
+    assert.equal(watch.watchSpeed(), 3, '3배에서는 멈추지 않는다');
+    assert.ok(newsSpot(twist) === foe && chronicleIdOf(foe) === a.id, '뒤틀린 이는 사람이었을 때의 일과 이어진다');
+    delete P.spectator;
+    noticeNews(0);
+    assert.deepEqual(newsRows(0), [], '본편에는 알림이 없다');
+    P.spectator = true;
+    watch.resetView();
+    watch.setWatchSpeed(1);
+    Object.assign(a, at);
+    Object.assign(G, { chronicle: keep.chronicle, nextChronicleId: keep.next, corpses: keep.corpses, foes: keep.foes, npcs: keep.npcs, sel: keep.sel, chronicleArchive: keep.archive });
+  }
   delete P.spectator;
   Object.assign(P, { gone: was.gone });
   Object.assign(G, { paused: was.paused, monthRun: was.monthRun });

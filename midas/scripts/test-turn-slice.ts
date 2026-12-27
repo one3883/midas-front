@@ -11,6 +11,8 @@ import { initVillage } from '../src/game/initVillage';
 import { P } from '../src/game/player/player';
 import { cam } from '../src/game/render/screen';
 import { followed, leaveClose, openRoom, panEye, toggleFollow } from '../src/game/ui/watchMode';
+import { chronicleIdOf, newsRows, noticeNews, openNews } from '../src/game/ui/watchNews';
+import { causeLines, chronicleLines, involvedLines } from '../src/game/village/chronicle';
 import { closeRecord, openRecord } from '../src/game/ui/recordPanel';
 import { B } from '../src/game/map/map';
 import { startSlicedTurn, stepWorld } from '../src/game/world';
@@ -34,6 +36,11 @@ function play(sliced: boolean, watched = false) {
       if (i % 4 === 1 && followed() !== n) toggleFollow(n);
       if (i % 4 === 2) { panEye(3, 2); openRoom(b.warp?.exit ?? b.floors[0]); }
       if (i % 4 === 3) { leaveClose(); G.sel = null; }
+      noticeNews(); // 큰일 알림을 받고, 눌러 비추고, 연대기와 원인을 읽는다
+      for (const e of newsRows()) { openNews(e); causeLines(e); }
+      chronicleLines();
+      const told = chronicleIdOf(n);
+      if (told !== undefined) involvedLines(told);
     }
     if (sliced) {
       assert.ok(startSlicedTurn(() => {}), `${i}번째 턴이 시작된다`);

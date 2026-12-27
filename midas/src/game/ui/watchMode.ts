@@ -32,6 +32,11 @@ export function toggleWatchStop() {
   time.stopped = !time.stopped;
 }
 
+/** 흐르던 빠르기를 기억한 채 멈춘다 (큰일 알림: ui/watchNews.ts) */
+export function stopWatch() {
+  time.stopped = true;
+}
+
 /** 카메라가 비추는 한가운데 (칸, 소수). 처음에는 분수 광장 */
 const eye = { x: 137.5, y: 126 };
 
@@ -138,6 +143,18 @@ export function openRoom(cell: Pos) {
   sight.follow = null;
   sight.room = cell;
   Object.assign(eye, rect ? { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 } : { x: cell[0] + 0.5, y: cell[1] + 0.5 });
+}
+/** 사람이면 따라가고, 칸이면 그 자리를 가까이 비춘다. 방 안의 칸이면 그 방을 연다 */
+export function lookAt(at: Npc | Foe | Pos) {
+  if (!Array.isArray(at)) {
+    if (followed() !== at) toggleFollow(at);
+    return;
+  }
+  const { bid, rect } = roomSight(...at);
+  if (rect || bid >= 0) return openRoom(at);
+  leaveClose();
+  comeNear(FOLLOW_VIEW);
+  Object.assign(eye, { x: at[0] + 0.5, y: at[1] + 0.5 });
 }
 /** 바깥으로 물러난다. 방 안을 보고 있었으면 그 집 문 앞을 비춘다 */
 export function leaveClose() {

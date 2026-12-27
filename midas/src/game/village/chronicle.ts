@@ -233,6 +233,20 @@ export function chronicleLines(): string[] {
   return blocks.sort((x, y) => y.last - x.last).flatMap((b) => [...b.lines, '']);
 }
 
+/** 이 일과 거기 이르기까지의 원인을 날짜와 함께 (오래된 것부터). 주인공이 아는지는 따지지 않는다: 관전 모드에서만 쓴다 */
+export const causeLines = (e: ChronicleEntry): string[] =>
+  chainOf(e).map((c, i) => `${i ? '→ ' : ''}[${fmt(c.day)}] ${entryText(c)}`);
+
+/** 한 사람이 얽힌 모든 일 (최근 것부터), 저마다 원인까지. 앞서 적은 사슬에 든 일은 다시 적지 않는다. 관전 모드에서만 쓴다 */
+export function involvedLines(id: number): string[] {
+  const told = new Set<number>();
+  return allChronicle().filter((e) => e.who.includes(id)).reverse().flatMap((e) => {
+    if (told.has(e.id)) return [];
+    chainOf(e).forEach((c) => told.add(c.id));
+    return [...causeLines(e), ''];
+  });
+}
+
 /** 인물 기록 창의 '내력': 이 사람이 얽힌 연대기와 잃은 몸 */
 export function npcHistoryLines(n: Npc): string[] {
   const lines: string[] = [];

@@ -4,12 +4,12 @@
 import { G } from '../core/state';
 import { inspectChronicle, inspectNpc } from '../dev/inspect';
 import { isFoeUnit } from '../units/awareness';
-import { openDevPanel } from './panels';
+import { openTextPanel } from './panels';
 
 export const devViewEnabled = () => import.meta.env.DEV;
 
 export function openDevView() {
   if (!devViewEnabled()) return;
   const u = G.sel;
-  if (u && !isFoeUnit(u)) openDevPanel(`개발자 보기 · ${u.name}`, inspectNpc(u)); else openDevPanel('개발자 보기 · 연대기', inspectChronicle(120));
+  if (u && !isFoeUnit(u)) openTextPanel(`개발자 보기 · ${u.name}`, inspectNpc(u)); else openTextPanel('개발자 보기 · 연대기', inspectChronicle(120));
 }

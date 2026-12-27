@@ -6,6 +6,7 @@ import { nine, sprite } from './assets';
 import { addHit } from './hits';
 import { playSfx } from './sfx';
 import { GOLD, INK, clip, clipRect, text } from './text';
+import { watching } from './watchMode';
 
 export type GrimTab = 'stats' | 'social' | 'log' | 'chronicle' | 'bag';
 
@@ -19,7 +20,8 @@ const TABS: { id: GrimTab; label: string; icon: 'iconBody' | 'iconHeart' | 'icon
 
 /** 창(x, y) 위에 탭 줄을 그린다. 고르지 않은 탭을 누르면 onTab */
 export function drawGrimTabs(x: number, y: number, active: GrimTab, onTab: (tab: GrimTab) => void) {
-  TABS.forEach((t, idx) => {
+  const tabs = watching() ? TABS.filter((t) => t.id === 'log' || t.id === 'chronicle') : TABS; // 관전에는 주인공의 창이 없다
+  tabs.forEach((t, idx) => {
     const tw = 50;
     const tx = x + 12 + idx * (tw + 3);
     const on = t.id === active;
