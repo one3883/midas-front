@@ -44,11 +44,12 @@ export const FALLS: Partial<Record<Weather, readonly (readonly [Fall, number, nu
   폭풍: [['rainHeavy', 80, 13, 57], ['rainLight', 50, 0, 0]],
   눈: [['snowHeavy', 100, 0, 0], ['snowLight', 175, 0, 0]],
 };
-/** 빗줄기의 진하기. 빽빽하면 마을과 사람이 가려진다 (2026-12-27 사용자 요청으로 줄였다) */
-const RAIN_ALPHA: Partial<Record<Weather, number>> = { 비: 0.6, 폭풍: 0.7 };
+/** 빗줄기의 진하기. 빽빽하면 마을과 사람이 가려진다 (2026-12-27 사용자 요청으로 두 번 줄였다) */
+const RAIN_ALPHA: Partial<Record<Weather, number>> = { 비: 0.4, 폭풍: 0.5 };
 const fallPic = (name: Fall, frame: number) => once(`${name}${frame}`, SHEET, SHEET, (g, art) => {
   const [x, y, w, h] = WEATHER_ART[name];
-  for (let k = 0; k < SHEET / w; k++) g.drawImage(art, x + frame * w, y, w, h, k * w, 0, w, h);
+  // 비는 한 폭 걸러 하나만 그려 줄기 수를 반으로 줄인다. 눈은 그대로
+  for (let k = 0; k < SHEET / w; k += name.startsWith('rain') ? 2 : 1) g.drawImage(art, x + frame * w, y, w, h, k * w, 0, w, h);
 });
 
 /** 번개 한 줄기: 팩의 이어 붙이는 조각 셋 아래에 땅을 치는 조각을 잇는다 */
@@ -103,7 +104,7 @@ const isOpen = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < OUTDOO
 const DROP_MS = 600; // 여덟 장 × 75ms
 /** 땅에 튀는 빗방울. 건물·나무·사람 밑에 깔린다 */
 export function drawSplashes(stage: Brush, weather: string, now: number, v: View) {
-  const share = weather === '폭풍' ? 0.14 : weather === '비' ? 0.06 : 0;
+  const share = weather === '폭풍' ? 0.08 : weather === '비' ? 0.03 : 0;
   if (!share) return;
   stage.setDepth(0.02); // 땅(0.005~0.015) 위, 어둠(0.05) 아래
   for (let y = v.camY - 1; y <= v.camY + v.rows + 1; y++) for (let x = v.camX - 1; x <= v.camX + v.cols + 1; x++) {

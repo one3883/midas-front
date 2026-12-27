@@ -7,6 +7,8 @@ import pngjs from 'pngjs';
 
 const { PNG } = pngjs;
 const MOCKUPS = { h1: 'house 01', h2: 'house 02', h3: 'house 03', h4: 'house 04', h5: 'house 05', h6: 'house 06', h7: 'house 07', h9: 'house 9', st: 'stables, cutaway' };
+/** 견본에서 계단 그늘이 져 집 시트에 없는 색이 된 벽 [x, y, 너비, 높이]. 배경으로 알고 지우지 않게 한다 */
+const SHADED = { h9: [109, 537, 50, 46] };
 const rgb = (d, i) => (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
 
 /** 지울 칸(bg)을 뺀 그림에서 가장 큰 덩어리의 네모 */
@@ -124,8 +126,10 @@ export function manaSamples(packs) {
   const out = new Map();
   for (const [name, file] of Object.entries(MOCKUPS)) {
     const src = read(home, 'mockups', `${file}.png`), w = name === 'st' ? 288 : src.width, h = src.height, bg = new Uint8Array(w * h), todo = [];
+    const [kx, ky, kw, kh] = SHADED[name] ?? [0, 0, 0, 0];
     const push = (x, y) => {
       const i = y * w + x;
+      if (x >= kx && y >= ky && x < kx + kw && y < ky + kh) return;
       if (x < 0 || y < 0 || x >= w || y >= h || bg[i] || house.has(rgb(src.data, (y * src.width + x) * 4))) return;
       bg[i] = 1;
       todo.push(i);
