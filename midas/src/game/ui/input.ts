@@ -29,7 +29,7 @@ import { heldRelic, fireHeldRelic } from '../player/relics';
 import { heldItemId, slotOfKey } from '../player/inventory';
 import { cancelFishing, fishing, fishingActive, fishingSpot, fishingTap, setFishingHold, startFishing } from '../player/fishingMini';
 import { bestRodOf } from '../village/fishing';
-import { fastForward } from '../render/render';
+import { drawnPos, fastForward } from '../render/render';
 import { P, pMonster } from '../player/player';
 import { wireRoadsideHooks } from '../village/roadside';
 import { knightOf } from '../prologue/ch4';
@@ -55,7 +55,7 @@ import { onVisit } from './socialPanel';
 import { recordKey, recordOpen } from './recordPanel';
 import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
-import { WATCH_SPEEDS, panEye, setWatchSpeed, toggleWatchStop, watching, zoomEye } from './watchMode';
+import { WATCH_SPEEDS, followed, houseCellAt, inWatchView, leaveClose, openRoom, panEye, setWatchSpeed, toggleWatchStop, watching, watchingRoom, zoomEye } from './watchMode';
 import { devViewEnabled, openDevView } from './devView';
 import { unlockSfx } from './sfx';
 import { log } from './log';
@@ -481,6 +481,10 @@ function tapMap(bx: number, by: number) {
 // ───────── 관전 모드의 끌기와 두 손가락 확대 (ui/watchMode.ts) ─────────
 /** 지도를 누르고 있는 손가락(또는 마우스)의 마지막 자리 */
 const grips = new Map<number, { x: number; y: number }>();
+/** 이만큼 움직이기 전까지는 끌기가 아니라 누르기다 (화면 점) */
+const TAP_SLOP = 6;
+/** 지금 누르기가 아직 끌기나 두 손가락이 되지 않았다 */
+let gripTap = false;
 /** 두 손가락 사이가 마지막 단계를 바꾼 때보다 이만큼 벌어지거나 좁아지면 한 단계 바꾼다 */
 const PINCH_STEP = 1.25;
 let pinchFrom = 0;
@@ -492,7 +496,10 @@ function gripMove(id: number, x: number, y: number) {
   const g = grips.get(id);
   if (!g) return;
   const both = grips.size === 2;
-  panEye((g.x - x) / (both ? 2 : 1), (g.y - y) / (both ? 2 : 1)); // 두 손가락이면 그 가운데가 움직인 만큼
+  if (gripTap && Math.hypot(g.x - x, g.y - y) <= TAP_SLOP) return;
+  gripTap = false;
+  // 두 손가락이면 그 가운데가 움직인 만큼. 따라가는 중의 두 손가락은 확대만 한다
+  if (!both || !followed()) panEye((g.x - x) / (both ? 2 : 1), (g.y - y) / (both ? 2 : 1));
   Object.assign(g, { x, y });
   if (!both) return;
   const [a, b] = [...grips.values()];
@@ -506,11 +513,28 @@ function gripMove(id: number, x: number, y: number) {
 function gripStart(id: number, x: number, y: number) {
   if (grips.size >= 2) return;
   grips.set(id, { x, y });
+  gripTap = grips.size === 1;
   const [a, b] = [...grips.values()];
   if (b) pinchFrom = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 }
 
-/** 관전 모드의 키: 방향키는 카메라, +·-는 확대, 스페이스는 멈춤, 1·3·0은 1배·3배·10배, M은 메뉴. 주인공의 일(말 걸기·밭일 등)은 없다 */
+/** 관전 모드에서 지도를 한 번 누른다: 주민이면 고르고(정보 카드), 건물이면 집 안을 보고, 빈 곳이면 고른 것을 푼다 */
+export function watchTap(bx: number, by: number) {
+  // 멀리서 보면 한 칸이 손끝보다 작다. 그려진 자리에서 가장 가까운 이를 고른다
+  let best: Unit | null = null, gap = Math.max(cam.cell * 0.9, 8);
+  for (const u of [...G.npcs, ...G.foes] as Unit[]) {
+    if (!inWatchView(u) || (isFoeUnit(u) ? outOfSight(u) : u.carriedBy !== undefined)) continue;
+    const at = drawnPos(u);
+    const d = Math.hypot((at.x + 0.5 - cam.camX) * cam.cell - cam.ox - bx, (at.y + 0.3 - cam.camY) * cam.cell - cam.oy - by);
+    if (d < gap) [best, gap] = [u, d];
+  }
+  G.sel = best;
+  if (best || watchingRoom()) return;
+  const cell = houseCellAt(...cellAt(bx, by));
+  if (cell) openRoom(cell);
+}
+
+/** 관전 모드의 키: 방향키는 카메라, +·-는 확대, 스페이스는 멈춤, 1·3·0은 1배·3배·10배, M은 메뉴, Esc는 고른 것을 풀고 한 번 더 누르면 바깥으로. 주인공의 일(말 걸기·밭일 등)은 없다 */
 function watchKey(k: string, e: KeyboardEvent) {
   if (k === ' ') { // KEYS에도 있어(본편의 기다리기) 방향키보다 먼저 본다
     e.preventDefault();
@@ -519,7 +543,10 @@ function watchKey(k: string, e: KeyboardEvent) {
     e.preventDefault();
     held.add(k);
   } else if (k === 'm') openMenu();
-  else if (k === '+' || k === '=') zoomEye(1);
+  else if (k === 'Escape') {
+    if (G.sel) G.sel = null;
+    else leaveClose();
+  } else if (k === '+' || k === '=') zoomEye(1);
   else if (k === '-') zoomEye(-1);
   else for (const n of WATCH_SPEEDS) if (k === String(n % 10)) setWatchSpeed(n);
 }
@@ -584,7 +611,11 @@ export function setupInput(scene: Phaser.Scene) {
     else joyMove(p.x, p.y);
   });
   function release(p: Phaser.Input.Pointer, outside: boolean) {
-    if (grips.delete(p.id)) return;
+    if (grips.delete(p.id)) {
+      if (gripTap && !outside && !p.wasCanceled && !blocked()) watchTap(p.x, p.y);
+      gripTap = false;
+      return;
+    }
     finishTurn();
     if (fishing.phase === 'reel' || fishing.phase === 'cast') setFishingHold(false);
     if (joyActive(p.id)) joyEnd();

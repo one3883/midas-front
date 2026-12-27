@@ -43,7 +43,7 @@ import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
-import { watching } from './ui/watchMode';
+import { resetView, watching } from './ui/watchMode';
 import { restoreHallDungeon } from './village/hallDungeon';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
@@ -618,6 +618,7 @@ export function loadGame() {
   glowers.length = 0;
   G.glowKid = G.students.find((n) => n.glow && G.npcs.includes(n)) ?? (st.playerJudgedNow ? P : null);
   G.sel = null;
+  resetView(); // 관전에서 따라가던 이는 옛 판의 사람이다
   G.inspected = null;
   G.dead = false;
   closeEnding();

@@ -16718,6 +16718,65 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
     setWatchSpeed(1);
     G.mins = was.mins;
   }
+  // 주민 보기: 한 번 눌러 고르고, 따라가고, 집 안을 본다 (ui/input.ts watchTap)
+  {
+    const watch = await import('../src/game/ui/watchMode');
+    const { watchTap } = await import('../src/game/ui/input');
+    const { VIKING_CABINS, roomSight, sideRooms } = await import('../src/game/map/map');
+    const { cam } = await import('../src/game/render/screen');
+    P.spectator = true;
+    P.gone = true;
+    watch.resetView();
+    const camWas = { ...cam }, selWas = G.sel, n = G.npcs[0], at = { x: n.x, y: n.y };
+    for (const b of B.filter((o) => o.warp)) {
+      watch.openRoom(b.warp!.exit);
+      assert.ok(watch.watchingRoom() && roomSight(...b.warp!.exit).rect === b.warp, `${b.name} 1층이 보인다`);
+      const floors = watch.watchFloors();
+      assert.equal(floors.length, sideRooms(b).length ? 1 + sideRooms(b).length : 0, `${b.name} 층 단추`);
+      for (const f of floors) {
+        watch.openRoom(f.cell);
+        assert.deepEqual(watch.watchFloors().filter((o) => o.on).map((o) => o.label), [f.label], `${b.name} ${f.label}로 옮긴다`);
+      }
+      assert.equal(watch.watchTitle(), b.name);
+      assert.deepEqual(watch.viewSpot(), [...b.door], '방 안을 보면 지도에는 그 집 문이 찍힌다');
+      watch.leaveClose();
+      assert.ok(!watch.lookingClose() && roomSight(...b.door).bid === -1, '물러나면 바깥이고, 문 칸은 아직 바깥이다');
+    }
+    for (const c of VIKING_CABINS) assert.equal(roomSight(...c.exit).rect, c, `${c.name} 안이 보인다`);
+    // 화면 왼쪽 위에 지도 (x0, y0)이 오게 두고, 칸 하나의 가운데를 누른다
+    const tap = (x: number, y: number) => {
+      Object.assign(cam, { camX: x - 5, camY: y - 5, ox: 0, oy: 0 });
+      watchTap(5.5 * cam.cell, 5.4 * cam.cell);
+    };
+    const inn = B.find((b) => b.name === '중앙 여관')!, others = G.npcs.slice(1).map((o) => [o, o.x, o.y] as const);
+    for (const [o] of others) Object.assign(o, { x: inn.warp!.exit[0], y: inn.warp!.exit[1] });
+    Object.assign(n, { x: 137, y: 126 });
+    tap(137, 126);
+    assert.equal(G.sel, n, '바깥의 주민을 누르면 고른다');
+    watch.toggleFollow(n);
+    assert.ok(watch.followed() === n && !watch.watchingRoom());
+    Object.assign(n, { x: inn.warp!.exit[0], y: inn.warp!.exit[1] });
+    assert.ok(watch.watchingRoom() && watch.watchTitle() === n.name, '따라가던 이가 집에 들면 그 방이 보인다');
+    watch.panEye(4, 0);
+    assert.ok(!watch.followed() && watch.watchTitle() === inn.name, '손으로 옮기면 따라가기가 풀리고 그 방에 남는다');
+    watch.leaveClose();
+    G.sel = null;
+    tap(inn.door[0], inn.door[1]);
+    assert.ok(!G.sel && watch.watchTitle() === inn.name, '건물을 누르면 집 안이 보이고, 안에 있는 사람은 바깥에서 골라지지 않는다');
+    tap(...inn.warp!.exit);
+    assert.ok(G.sel, '방 안의 사람도 눌러 고른다');
+    tap(inn.warp!.x - 30, inn.warp!.y);
+    assert.ok(!G.sel && watch.watchTitle() === inn.name, '빈 곳을 누르면 고른 것만 풀리고 다른 집으로 넘어가지 않는다');
+    watch.toggleFollow(n);
+    G.npcs.splice(G.npcs.indexOf(n), 1);
+    assert.ok(!watch.followed() && watch.watchingRoom(), '따라가던 이가 사라져도 그 자리를 계속 본다');
+    G.npcs.unshift(n);
+    watch.resetView();
+    Object.assign(n, at);
+    for (const [o, x, y] of others) Object.assign(o, { x, y });
+    Object.assign(cam, camWas);
+    G.sel = selWas;
+  }
   delete P.spectator;
   Object.assign(P, { gone: was.gone });
   Object.assign(G, { paused: was.paused, monthRun: was.monthRun });

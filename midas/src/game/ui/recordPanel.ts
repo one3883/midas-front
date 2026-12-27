@@ -16,6 +16,7 @@ import { knownTasteLine } from '../village/gifts';
 import { knownSecretLines } from '../village/innerLayers';
 import { quirkRecordLines } from '../village/quirks';
 import { houseName } from '../village/economy';
+import { watching } from './watchMode';
 import { ensureLifeRecords } from '../village/lifeStories';
 import { npcHistoryLines } from '../village/chronicle';
 import { onClassCardOpened } from '../prologue/ch3';
@@ -35,7 +36,7 @@ let page = 0;
 export const recordOpen = () => target !== null;
 
 export function openRecord(who: Npc | Foe) {
-  ensureLifeRecords();
+  if (!watching()) ensureLifeRecords(); // 관전은 보기만 한다. 여기서 기록을 만들면 마을의 일이 달라진다
   target = who;
   page = 0;
   playSfx('panel_open');
@@ -213,6 +214,7 @@ export function drawRecordPanel() {
     const rom = life?.romance.stage && life.romance.stage !== '없음' ? ` · ${life.romance.stage}(${life.romance.partnerName})` : '';
     const bond = target.bond ?? 0;
     note = `${target.mat && !target.mat.startsWith('아직') ? `${target.mat} · ` : ''}호감 ${bond >= 0 ? `+${bond}` : bond}${rom}`;
+    if (watching()) note = [target.mat && !target.mat.startsWith('아직') ? target.mat : '', rom.replace(/^ · /, '')].filter(Boolean).join(' · '); // 호감은 주인공과의 사이다
   }
 
   text(clip(title, 11, hw), hx, y + 7, 11, GOLD);

@@ -62,7 +62,7 @@ import { JOY_W, drawJoystick, joystickVisible } from './joystick';
 import { openBag, openLog, openMenu, openObjectives, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
-import { WATCH_SPEEDS, canZoomEye, setWatchSpeed, toggleWatchStop, viewSpot, watchSpeed, watching, zoomEye } from './watchMode';
+import { WATCH_SPEEDS, canZoomEye, followed, leaveClose, lookingClose, openRoom, setWatchSpeed, toggleFollow, toggleWatchStop, viewSpot, watchFloors, watchSpeed, watchTitle, watching, zoomEye } from './watchMode';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
@@ -432,7 +432,7 @@ function drawToast() {
 // ───────── 고른 유닛 정보 ─────────
 export function selectionSpeechLine(npc: Pick<Npc, 'speech' | 'x' | 'y'>, now: number, maxWidth: number): string {
   const speech = activeSpeech(npc, now);
-  if (!speech || awareOf(npc.x, npc.y, 'sight') !== 'seen') return '';
+  if (!speech || (!watching() && awareOf(npc.x, npc.y, 'sight') !== 'seen')) return '';
   return clip(`방금 한 말: ${speech.text.replace(/\s+/g, ' ').trim()}`, 7, maxWidth);
 }
 
@@ -456,7 +456,8 @@ function drawSelection() {
   // 알아챈 위험 (units/perception.ts). 읽기만 한다
   const threat = npc ? threatLine(npc) : '';
   const extraRows = (why ? 1 : 0) + (homeLine ? 1 : 0) + (workNote ? 1 : 0) + (mood ? 1 : 0) + (speechLine ? 1 : 0) + (threat ? 1 : 0) + memRows.length;
-  const H = 37 + extraRows * 9;
+  const watch = watching(); // 관전에는 주인공을 보는 태도·시야 줄이 없다
+  const H = (watch ? 28 : 37) + extraRows * 9;
   // 고른 주민 카드는 말을 건 적이 없어도 이름을 보여 준다
   const name = isFoeUnit(u) ? (u.origin ? `${u.origin}이었던 것` : u.name) : u.isPlayer ? who(u) : u.name;
   const now = isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`;
@@ -486,8 +487,10 @@ function drawSelection() {
       text(clip(i === 0 ? `최근 ${row}` : `  ${row}`, 7, W - 12), x + 6, rowY, 7, DIM);
       rowY += 9;
     }
-    text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
-    rowY += 9;
+    if (!watch) {
+      text(clip(aware, 7, W - 12), x + 6, rowY, 7, DIM);
+      rowY += 9;
+    }
     if (why) {
       text(clip(why, 7, W - 12), x + 6, rowY, 7, DIM);
       rowY += 9;
@@ -502,9 +505,10 @@ function drawSelection() {
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
   button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
+  const followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true }) + 2 : 0;
   if (npc && devViewEnabled()) {
     // 개발 서버에서만: 이 사람의 속 (ui/devView.ts). 카드 아래에 붙인다
-    button('sel-dev', x + 3, y + H + 2, '속', openDevView, { dark: true }, Math.max(30, buttonWidth('속', { dark: true })));
+    button('sel-dev', x + 3 + followW, y + H + 2, '속', openDevView, { dark: true }, Math.max(30, buttonWidth('속', { dark: true })));
   }
   if (hSum && npc) {
     button('sel-house', x + W - houseW - 3, y + 2, '사정', () => {
@@ -725,6 +729,12 @@ function drawWatchDock() {
   ];
   const w = Math.max(...speeds.map((s) => buttonWidth(s.label, { font: 7 })));
   speeds.forEach((s, i) => button(s.id, x - 2 - (speeds.length - i) * (w + 1), top + 4 * DOCK_STEP, s.label, s.fn, { font: 7, on: s.on, quiet: true }, w));
+  // 왼쪽 아래: 따라가거나 집 안을 보는 동안 바깥으로 물러나는 [닫기]와 그 집의 층들
+  if (!lookingClose()) return;
+  const y = top + 4 * DOCK_STEP;
+  pillText(watchTitle(), 4, y - 13, 7, GOLD, 120);
+  let bx = 3 + button('watch-back', 3, y, '닫기', leaveClose, { font: 7, quiet: true }) + 2;
+  for (const f of watchFloors()) bx += button(`watch-floor-${f.label}`, bx, y, f.label, () => openRoom(f.cell), { font: 7, on: f.on, quiet: true }) + 1;
 }
 
 /**
@@ -986,7 +996,10 @@ export function drawHud() {
     if (!P.gone && !G.dead) {
       drawSelection();
       drawExploreBar();
-    } else if (watching()) drawWatchDock();
+    } else if (watching()) {
+      drawSelection();
+      drawWatchDock();
+    }
     drawToast();
   }
 }

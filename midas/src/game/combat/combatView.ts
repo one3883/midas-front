@@ -26,7 +26,7 @@ export function drawAwareness() {
   const S = cam.cell;
   // 고른 유닛의 시야
   const sel = G.sel;
-  if (sel && !CB) {
+  if (sel && !CB && !P.gone) { // 주인공이 숨을 곳을 재는 표시라 관전에는 없다
     const r = sightOf(sel);
     ctx.fillStyle = 'rgba(255,220,90,.14)';
     for (let y = sel.y - r; y <= sel.y + r; y++) {

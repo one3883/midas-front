@@ -632,6 +632,18 @@ if (MANOR_DUNGEON && HALL_SECRET.length) {
   warpOut.set(I(...MANOR_DUNGEON.exit), HALL_SECRET[0]);
   for (const [x, y] of DUNGEON_WAY_UP) warpIn.set(I(MANOR_DUNGEON.x + x, MANOR_DUNGEON.y + y), HALL_SECRET[0]);
 }
+/**
+ * 이 칸에 서서 보면 보이는 실내: bid는 건물 번호(바깥이면 -1), rect는 카메라를 묶을 방(1층·2층·지하, 하늘섬, 바이킹 집, 던전).
+ * 워프 건물의 바깥 문 칸에는 건물 번호가 붙어 있지만 아직 바깥이다. 워프가 아닌 건물은 rect 없이 지붕만 걷는다
+ */
+export function roomSight(x: number, y: number): { bid: number; rect?: { x: number; y: number; w: number; h: number } } {
+  const inRect = (r?: { x: number; y: number; w: number; h: number } | null) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+  const bid = bidA[I(x, y)], b = bid >= 0 ? B[bid] : undefined;
+  const rect = b && [b.warp, ...sideRooms(b)].find(inRect);
+  if (rect) return { bid, rect };
+  const loose = inRect(SKY) ? SKY! : inRect(MANOR_DUNGEON) ? MANOR_DUNGEON! : cabinAt(x, y);
+  return { bid: b?.warp && !loose ? -1 : bid, rect: loose };
+}
 /** 던전 방 열. 사각형은 그 방 바닥 칸을 감싼다(복도는 빠진다) */
 export const DUNGEON_ROOMS: readonly { name: string; x: number; y: number; w: number; h: number }[] =
   MANOR_DUNGEON ? DUNGEON_PARTS.map(([name, [x, y, w, h]]) => ({ name, x: MANOR_DUNGEON.x + x, y: MANOR_DUNGEON.y + y, w, h })) : [];

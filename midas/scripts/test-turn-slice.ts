@@ -10,6 +10,9 @@ import { continueTurn } from '../src/game/core/turn';
 import { initVillage } from '../src/game/initVillage';
 import { P } from '../src/game/player/player';
 import { cam } from '../src/game/render/screen';
+import { followed, leaveClose, openRoom, panEye, toggleFollow } from '../src/game/ui/watchMode';
+import { closeRecord, openRecord } from '../src/game/ui/recordPanel';
+import { B } from '../src/game/map/map';
 import { startSlicedTurn, stepWorld } from '../src/game/world';
 
 const TURNS = 720;
@@ -24,6 +27,14 @@ function play(sliced: boolean, watched = false) {
   const marks: string[] = [];
   for (let i = 0; i < TURNS; i++) {
     if (watched) Object.assign(cam, { camX: (i * 7) % 190, camY: (i * 3) % 150, cols: 130, rows: 90 }); // 넓은 화면으로 온 마을을 훑는다
+    if (watched) { // 주민을 고르고, 정보를 열고, 따라가고, 집 안을 본다
+      const n = G.npcs[(i * 5) % G.npcs.length], b = B[i % B.length];
+      G.sel = n;
+      if (i % 4 === 0) { openRecord(n); closeRecord(); }
+      if (i % 4 === 1 && followed() !== n) toggleFollow(n);
+      if (i % 4 === 2) { panEye(3, 2); openRoom(b.warp?.exit ?? b.floors[0]); }
+      if (i % 4 === 3) { leaveClose(); G.sel = null; }
+    }
     if (sliced) {
       assert.ok(startSlicedTurn(() => {}), `${i}번째 턴이 시작된다`);
       while (!continueTurn(() => false)) slices++;

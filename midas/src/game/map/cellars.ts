@@ -17,5 +17,5 @@ export function hideSpot(b: Building): Pos {
   const at: Pos = [b.cellar.x + hide[0], b.cellar.y + hide[1]];
   return pass(...at) ? at : firstOpenFloor(b);
 }
-/** 숨어 있어 주인공 눈에 보이지 않는 것인가. 같은 지하실에 내려가 있으면 보인다 */
-export const outOfSight = (f: Foe): boolean => !!f.hidden && !(cellarHome(f) !== undefined && cellarHome(f) === cellarHome(P));
+/** 숨어 있어 주인공 눈에 보이지 않는 것인가. 같은 지하실에 내려가 있으면 보인다. 관전 모드는 주인공의 눈이 없으므로 다 보인다 (화면에만 쓴다) */
+export const outOfSight = (f: Foe): boolean => !!f.hidden && !P.spectator && !(cellarHome(f) !== undefined && cellarHome(f) === cellarHome(P));
