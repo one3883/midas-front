@@ -55,7 +55,7 @@ import { onVisit } from './socialPanel';
 import { recordKey, recordOpen } from './recordPanel';
 import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
-import { panEye, watching, zoomEye } from './watchMode';
+import { WATCH_SPEEDS, panEye, setWatchSpeed, toggleWatchStop, watching, zoomEye } from './watchMode';
 import { devViewEnabled, openDevView } from './devView';
 import { unlockSfx } from './sfx';
 import { log } from './log';
@@ -510,14 +510,18 @@ function gripStart(id: number, x: number, y: number) {
   if (b) pinchFrom = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
 }
 
-/** 관전 모드의 키: 방향키는 카메라, +·-는 확대, M은 메뉴. 주인공의 일(말 걸기·밭일 등)은 없다 */
+/** 관전 모드의 키: 방향키는 카메라, +·-는 확대, 스페이스는 멈춤, 1·3·0은 1배·3배·10배, M은 메뉴. 주인공의 일(말 걸기·밭일 등)은 없다 */
 function watchKey(k: string, e: KeyboardEvent) {
-  if (KEYS[k]) {
+  if (k === ' ') { // KEYS에도 있어(본편의 기다리기) 방향키보다 먼저 본다
+    e.preventDefault();
+    if (!e.repeat) toggleWatchStop();
+  } else if (KEYS[k]) {
     e.preventDefault();
     held.add(k);
   } else if (k === 'm') openMenu();
   else if (k === '+' || k === '=') zoomEye(1);
   else if (k === '-') zoomEye(-1);
+  else for (const n of WATCH_SPEEDS) if (k === String(n % 10)) setWatchSpeed(n);
 }
 
 // ───────── 연결 ─────────

@@ -16684,6 +16684,40 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   loadGame();
   assert.ok(G.mins === was.mins && P.spectator === true && P.gone, '관전 기록을 불러오면 관전이 이어진다');
   localStorage.removeItem('midas-watch-v16');
+  // 시간 조절: 같은 실제 시간에 1배·3배·10배만큼 턴이 돌고, 멈추면 흐르지 않는다
+  const { setWatchSpeed, toggleWatchStop, watchPace, watchSpeed } = await import('../src/game/ui/watchMode');
+  const { clockFrame, startClock } = await import('../src/game/clock');
+  const realNow = performance.now, hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let fake = realNow.call(performance);
+  performance.now = () => fake;
+  Object.defineProperty(globalThis, 'document', { value: { hidden: false }, configurable: true, writable: true }); // clockFrame은 탭이 보이는지 묻는다
+  try {
+    startClock();
+    /** 실제 4초 동안 지나간 게임 분 */
+    const flow = () => {
+      const from = G.mins;
+      for (let f = 0; f < 80; f++) { fake += 50; clockFrame(); }
+      return G.mins - from;
+    };
+    G.paused = false;
+    for (const [speed, turns] of [[1, 4], [3, 12], [10, 40]] as const) {
+      setWatchSpeed(speed);
+      const got = flow() / 2;
+      assert.ok(Math.abs(got - turns) <= 1, `${speed}배는 4초에 ${turns}턴쯤: ${got}`);
+    }
+    toggleWatchStop();
+    assert.deepEqual([watchSpeed(), watchPace(), flow()], [0, 10, 0], '멈추면 세계가 흐르지 않는다');
+    toggleWatchStop();
+    assert.equal(watchSpeed(), 10, '다시 누르면 멈추기 전 빠르기로 흐른다');
+    delete P.spectator;
+    assert.deepEqual([watchSpeed(), watchPace()], [1, 1], '본편의 시간은 늘 1배다');
+  } finally {
+    performance.now = realNow;
+    if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument);
+    else delete (globalThis as { document?: unknown }).document;
+    setWatchSpeed(1);
+    G.mins = was.mins;
+  }
   delete P.spectator;
   Object.assign(P, { gone: was.gone });
   Object.assign(G, { paused: was.paused, monthRun: was.monthRun });

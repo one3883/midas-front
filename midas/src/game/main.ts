@@ -18,7 +18,7 @@ import { clockFrame, startClock } from './clock';
 import { dressUi, loadUiAssets } from './ui/assets';
 import { setupBackgroundMusic } from './ui/music';
 import { openingOpen, playOpening } from './ui/opening';
-import { startWatching } from './ui/watchMode';
+import { startWatching, watchPace } from './ui/watchMode';
 import { worldMusicTrack } from './ui/worldMusic';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
@@ -55,7 +55,7 @@ initScreen();
 initIcons();
 movementView.step = (n, duration) => {
   const now = performance.now();
-  moveHint(n, now, now + duration);
+  moveHint(n, now, now + duration / watchPace());
 };
 initVillage();
 setupBackgroundMusic(worldMusicTrack);

@@ -62,7 +62,7 @@ import { JOY_W, drawJoystick, joystickVisible } from './joystick';
 import { openBag, openLog, openMenu, openObjectives, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
-import { canZoomEye, viewSpot, watching, zoomEye } from './watchMode';
+import { WATCH_SPEEDS, canZoomEye, setWatchSpeed, toggleWatchStop, viewSpot, watchSpeed, watching, zoomEye } from './watchMode';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
@@ -709,7 +709,7 @@ function drawDock() {
   });
 }
 
-/** 관전 모드의 단추: 가까이·멀리·지도·기록·메뉴 (ui/watchMode.ts). 자리와 크기는 drawDock과 같다 */
+/** 관전 모드의 단추: 가까이·멀리·지도·기록·메뉴, 그 왼쪽에 멈춤·1배·3배·10배 (ui/watchMode.ts). 자리와 크기는 drawDock과 같다 */
 function drawWatchDock() {
   const x = BASE_W - DOCK_W, top = BASE_H - DOCK_STEP * 5;
   const zoom = (id: string, label: string, i: number, step: number) =>
@@ -719,6 +719,12 @@ function drawWatchDock() {
   button('dock-map', x, top + 2 * DOCK_STEP, '', openTownMap, { icon: 'iconMapScroll', quiet: true }, DOCK_W);
   button('dock-log', x, top + 3 * DOCK_STEP, '', openLog, { icon: 'iconBook', quiet: true }, DOCK_W);
   button('dock-menu', x, top + 4 * DOCK_STEP, '', openMenu, { icon: 'iconGear', quiet: true }, DOCK_W);
+  const speeds = [
+    { id: 'watch-stop', label: '멈춤', on: watchSpeed() === 0, fn: toggleWatchStop },
+    ...WATCH_SPEEDS.map((n) => ({ id: `watch-x${n}`, label: `${n}배`, on: watchSpeed() === n, fn: () => setWatchSpeed(n) })),
+  ];
+  const w = Math.max(...speeds.map((s) => buttonWidth(s.label, { font: 7 })));
+  speeds.forEach((s, i) => button(s.id, x - 2 - (speeds.length - i) * (w + 1), top + 4 * DOCK_STEP, s.label, s.fn, { font: 7, on: s.on, quiet: true }, w));
 }
 
 /**

@@ -10,6 +10,25 @@ import { BASE_H, BASE_W, cam, setWatchDots, watchDots } from '../render/screen';
 
 export const watching = () => P.spectator === true;
 
+// ───────── 시간 조절 ─────────
+// 시계(clock.ts)가 받는 시간만 늘린다. 한 턴이 2분이라는 약속과 턴 안의 순서는 그대로다. 저장하지 않는다
+export const WATCH_SPEEDS = [1, 3, 10] as const;
+export type WatchSpeed = (typeof WATCH_SPEEDS)[number];
+const time: { speed: WatchSpeed; stopped: boolean } = { speed: 1, stopped: false };
+
+/** 지금 흐르는 빠르기: 0 멈춤, 1·3·10배. 관전이 아니면 늘 1 */
+export const watchSpeed = () => (!watching() ? 1 : time.stopped ? 0 : time.speed);
+/** 걸음 그림을 이만큼 빨리 옮긴다. 멈춰도 이미 뗀 걸음은 마저 옮기므로 0이 되지 않는다 */
+export const watchPace = () => (watching() ? time.speed : 1);
+export function setWatchSpeed(speed: WatchSpeed) {
+  time.speed = speed;
+  time.stopped = false;
+}
+/** 멈추거나, 멈추기 전의 빠르기로 다시 흐른다 */
+export function toggleWatchStop() {
+  time.stopped = !time.stopped;
+}
+
 /** 카메라가 비추는 한가운데 (칸, 소수). 처음에는 분수 광장 */
 const eye = { x: 137.5, y: 126 };
 
@@ -18,6 +37,7 @@ export function startWatching() {
   P.story = 'free';
   P.gone = true;
   P.spectator = true;
+  setWatchSpeed(1);
   P.home.householdLabel = '농부의 집'; // '주인공이 얹혀사는 농가'라는 별칭이 기록에 나오지 않게
   watchDots.on = true;
   setWatchDots(watchDots.start);

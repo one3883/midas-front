@@ -59,7 +59,7 @@ import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx, resetView } from './screen';
-import { eyeOrigin, watching } from '../ui/watchMode';
+import { eyeOrigin, watching, watchPace } from '../ui/watchMode';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
@@ -162,7 +162,7 @@ function track(u: { x: number; y: number }, now: number): Motion {
     m.fy = Math.sign(u.y - m.y);
     m.dur = hint ? Math.max(16, hint.end - at) : Math.max(90, Math.min(250, now - m.at)); // 없으면 지난 걸음과의 간격 = 걷는 박자
     // 주인공은 제 걸음 박자가 따로 있고(망토·제작자 모드), 전투는 전투의 박자를 따른다
-    if (u !== P && !CB) m.dur = fastForward.on ? Math.max(16, gap * SLIDE_MS_FAST) : Math.max(m.dur, gap * SLIDE_MS);
+    if (u !== P && !CB) m.dur = fastForward.on ? Math.max(16, gap * SLIDE_MS_FAST) : Math.max(m.dur, (gap * SLIDE_MS) / watchPace());
     m.px = from.x;
     m.py = from.y;
     m.x = u.x;
