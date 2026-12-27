@@ -98,6 +98,9 @@ export function newName(pool: string[] = FIRST_NAMES): string {
 /** 어른 NPC가 가질 수 있는 재질 (심판에서 판정받은 것) */
 export const MATS = ['화강암', '모래', '진흙', '석회석', '이끼 낀 돌', '기름', '연기', '근육', '뼈', '소금', '잿가루', '점토', '심판관도 몰랐다는 무언가'];
 
+/** 교사의 재질. 교사는 연방이 능력을 따져 임명하므로 2단계까지 익힌 전쟁 재질이다 (사용자 결정 2026-12-27) */
+export const TEACHER_MAT = '전기 (2단계)';
+
 /** 재질별 빛깔 (변환할 때 나는 빛, 뒤틀린 자의 갑옷 색) */
 export const MAT_COLOR: Record<string, number[]> = {
   '불': [255, 120, 40], '강철': [180, 200, 220], '전기': [240, 245, 170], '화강암': [180, 175, 170], '모래': [230, 210, 150],
@@ -192,6 +195,7 @@ export function initPeople() {
       if (a.shift) extra.shift = a.shift;
       if (a.item) extra.item = a.item;
       if (a.captain) extra.mat = '강철 (2단계)';
+      if (a.job === '교사') extra.mat = TEACHER_MAT; // 프롤로그 담임은 뒤에 쇠로 바뀐다 (ch4.ts setupPrologue)
       const n = mk(a.job, h, age, extra);
       if (a.culprit) G.culprit = n;
       if (a.captain) G.captain = n;
@@ -427,6 +431,13 @@ export function npcDie(n: Npc, cause: string, besidePlayer = false) {
 }
 
 // ───────── 겉모습 ─────────
+/**
+ * 늙은 몸인가. 몸은 20세 무렵 멈추므로 오래 살아도 모두 20대로 보인다. 연방 전부터 늙어 있던 옛 세대(주인공 아버지)와
+ * 주인공 부모만 예외다 (사용자 결정 2026-12-27). 영주는 제 그림이 따로 있어 여기서 뺀다. 초상화와 전투 그림이 함께 쓴다
+ */
+export const oldBody = (n: Npc) =>
+  n.job !== '영주' && (n.age > 360 || (n.age > 55 && (n.home === parentsH || n.home === houses[5])));
+
 const HAIRS = [[46, 32, 22], [24, 20, 18], [110, 58, 32], [70, 48, 30]];
 const SKINS = [[232, 196, 160], [214, 170, 128], [186, 140, 100], [150, 108, 76]];
 

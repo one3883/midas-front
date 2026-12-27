@@ -34,7 +34,7 @@ const profiles: Profile[] = [
 
 export const familyMembers = profiles.map(profile => ({
   ...profile, id: 'plaza-family-' + profile.name, x: 0, y: 0, facing: [0, 1] as Pos,
-  speaker: profile.name + ' · ' + profile.age + '세',
+  speaker: profile.name + ' · ' + profile.role,
 }));
 export type FamilyMember = typeof familyMembers[number];
 export const inFamilyHouse = (x: number, y: number) => bidA[I(x,y)] === familyHouse.id;

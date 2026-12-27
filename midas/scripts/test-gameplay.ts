@@ -36,7 +36,7 @@ import { makeForestKing } from '../src/game/units/forestKing';
 import { creatorAttackMul, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, enterTestMode, testOn } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
-import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
+import { FIGHTERS, MATS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
@@ -339,6 +339,7 @@ removeItem(P.inv, 'hide', countItem(P.inv, 'hide'));
 const doc = G.npcs.find((n) => n.job === '의원')!;
 assert.equal(doc.gender, 'F');
 doc.age = 60;
+for (const n of G.npcs.filter((n) => n.job === '교사')) assert.ok(!MATS.includes(n.mat), `교사는 쓸 만한 재질이다: ${n.mat}`);
 clearPortraitCache();
 const docImg = portraitOf(doc) as FakeImage | null;
 // 의원 풀은 의원 그림과 학자 그림(ui/portrait.ts JOB_POOLS '의원')이고 그중 하나를 씨앗으로 고른다. 늙은이 그림이 아니면 된다
@@ -10409,7 +10410,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   Object.assign(guard, { age: 20, item: undefined, mat: '화강암' });
   assert.equal(allyFighterKey(guard), 'guard', '경비병은 경비병 싸움꾼');
   assert.equal(allyFighterKey({ ...guard, job: '대장장이', age: 20, item: undefined, mat: '화강암' }), 'blacksmith');
-  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 80, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
+  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 424, item: undefined, mat: '화강암' }), 'elder', '늙은 몸은 늙은이 싸움꾼');
+  assert.equal(allyFighterKey({ ...guard, job: '농부', age: 80, item: undefined, mat: '화강암' }), 'farmer', '여든이어도 몸은 스무 살이다');
   assert.equal(allyFighterKey({ ...guard, job: '농부', age: 20, item: undefined, mat: '화강암' }), 'farmer', '농부는 괭이를 든 농부 싸움꾼');
   assert.equal(castFor('farmer', 'M', 1)?.job, 'farmer', '농부 출연진 그림이 있다');
 
@@ -10809,7 +10811,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const cast = (over: Partial<Npc>) => npcCastId({ ...farmer, job: '농부', item: undefined, mat: '화강암', gender: 'M', ...over });
   assert.ok(cast({ item: '바람통 팔찌' })?.startsWith('braceletMage-'), '팔찌를 차면 팔찌 마법사 그림');
   assert.ok(cast({ mat: '냉기' })?.startsWith('frostMage-'), '냉기 재질이면 냉기 마법사 그림');
-  assert.ok(cast({ age: 60 })?.startsWith('elder-'), '56세 이상 일반 직은 어르신 그림');
+  assert.ok(cast({ age: 200 })?.startsWith('farmer-'), '오래 산 사람도 젊은 그림');
+  assert.ok(cast({ age: 424 })?.startsWith('elder-'), '옛 세대만 어르신 그림');
+  assert.ok(cast({ age: 60, home: parentsH })?.startsWith('elder-'), '주인공 부모는 나이 든 그림 그대로');
 
   // 5) 다친 채 달아나면 그만큼 몸이 상하되 팔다리를 잃지 않고, 하던 일과는 처음부터 다시 잡는다
   farmer.attitude = '적대';

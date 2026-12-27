@@ -833,7 +833,7 @@ export function stepTheft(n: Npc, stepTo: (npc: Npc, cell: number) => void, wake
 export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome' = 'desperate'): Foe {
   if (!G.monthRun && seen(a.x, a.y)) playSfx('twist_roar');
   const h = a.home;
-  const m = a.mat;
+  const m = a.mat.replace(/ \(.+\)$/, ''); // '전기 (2단계)'의 꼬리말은 갑옷 재질이 아니다
   const c = MAT_COLOR[m] || [200, 200, 200];
   const hn = houseName(h);
   h.lastName = hn;

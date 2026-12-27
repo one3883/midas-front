@@ -163,9 +163,8 @@ function describe(c: Corpse): string {
   }
   const look = ['아직 살갗에 핏기가 남았다.', '몸이 부풀었다. 단내가 난다.', '살이 무너져 내린다. 냄새가 숨을 막는다.', '뼈만 남았다. 옷이 흙빛이 되었다.'][rotOf(c)];
   const dog = c.gnawed ? ' 들개 이빨 자국이 있다.' : '';
-  const meta = `${c.job}${c.look.age > 0 ? ` · ${c.look.age}세` : ''}`;
   const pouch = c.searched ? ' 이미 품을 뒤진 흔적이 있다.' : c.purse > 0 ? ' 품속에 동전이 만져진다.' : ' 품은 비어 있는 듯하다.';
-  return `${corpseName(c)}의 시신 (${meta}). ${c.cause} 숨이 멎었다. ${when} 일이다. ${look}${dog}${pouch}`;
+  return `${corpseName(c)}의 시신 (${c.job}). ${c.cause} 숨이 멎었다. ${when} 일이다. ${look}${dog}${pouch}`;
 }
 
 // ───────── 매 턴 (world.ts) ─────────

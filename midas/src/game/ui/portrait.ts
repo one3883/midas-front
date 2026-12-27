@@ -9,7 +9,7 @@ import { P } from '../player/player';
 import { isClara, isClaraFriend, storyAppearance } from '../prologue/appearance';
 import { BASE_H, BASE_W } from '../render/screen';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { inferGender } from '../units/people';
+import { inferGender, oldBody } from '../units/people';
 import { lazyImage, portraitCfg as C } from './assets';
 
 const DIR = `${C.out}/`;
@@ -225,11 +225,11 @@ const JOB_POOLS: Record<string, PoolKey[]> = {
   '아이': ['youth'],
   '잡화점 아들': ['youth'],
   '현자 가문': ['youth'],
-  '현자': ['elder'],
+  '현자': ['scholar', 'official'],
 };
 
 /** 직업에 맞는 초상화 후보. 앞 묶음(기본 역할)부터 쓰고, 그 묶음이 다 배정됐을 때만 뒤 묶음(보조 역할)으로 넘어간다 */
-function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; age?: number; name?: string }): string[][] {
+function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolean; item?: string; mat?: string; old?: boolean; name?: string }): string[][] {
   const keys: PoolKey[] = [];
   if (opt?.isPlayer) {
     keys.push('youth');
@@ -238,7 +238,7 @@ function candidatesForJob(job: string, gender: Gender, opt?: { isPlayer?: boolea
   } else {
     if (opt?.item === '바람통 팔찌') keys.push('braceletMage');
     if (opt?.mat?.includes('냉기') || opt?.mat?.includes('얼음')) keys.push('frostMage');
-    if ((opt?.age ?? 0) > 55 && job !== '영주' && job !== '의원' && job !== '잡화점 주인' && job !== '잡화점 안주인') keys.push('elder');
+    if (opt?.old) keys.push('elder');
     keys.push(...(JOB_POOLS[job] ?? ['farmer', 'artisan']));
   }
 
@@ -388,7 +388,7 @@ const storyFaces: Record<Exclude<ReturnType<typeof storyAppearance>, 'ironKnight
 function faceOf(who: Npc): Face {
   const id = who.id + 1;
   const job = who.lookJob ?? who.job;
-  const old = who.age > 55;
+  const old = oldBody(who);
   const adult = who.age >= 25;
   return {
     skin: skinOf(who.skin),
@@ -498,7 +498,7 @@ export function portraitOf(who: Npc | Player | Foe | '철의 기사'): HTMLCanva
     isPlayer: who.isPlayer,
     item: who.isPlayer ? undefined : who.item ?? undefined,
     mat: who.mat ?? undefined,
-    age: who.isPlayer ? undefined : who.age,
+    old: !who.isPlayer && oldBody(who),
     name: who.isPlayer ? undefined : who.name,
   });
   const seed = who.isPlayer ? hash(P.name.charCodeAt(0) || 1, 7) : (who.portraitSeed ?? who.id * 7919);

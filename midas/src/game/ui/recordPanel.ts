@@ -207,7 +207,7 @@ export function drawRecordPanel() {
       note = `체력 ${Math.max(0, target.hp)}/${target.max} · 방어 ${target.armor}`;
     }
   } else {
-    title = `${target.name} · ${target.job} · ${target.age}살`;
+    title = `${target.name} · ${target.job}`;
     const homeLabel = target.home && !target.home.visitor ? houseName(target.home) : '외지인';
     sub = `${homeLabel} · ${traitText(target)}`;
     const rom = life?.romance.stage && life.romance.stage !== '없음' ? ` · ${life.romance.stage}(${life.romance.partnerName})` : '';

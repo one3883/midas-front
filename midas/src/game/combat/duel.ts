@@ -44,7 +44,7 @@ import { claimKills, personDied, type CombatResult, type Fighter } from './comba
 import { castFor } from '../battle/cast';
 import { isClara, isClaraFriend } from '../prologue/appearance';
 import { IRON_KNIGHT } from '../units/dialogue';
-import { FIGHTERS, who } from '../units/people';
+import { FIGHTERS, oldBody, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { addLifeMoment } from '../village/playerLife';
 import { isStrongFoe, TENSE_ENEMY_COUNT } from './tension';
@@ -182,12 +182,12 @@ const ALLY_JOB: Record<string, string> = {
   '숲 사냥꾼': 'forestHunter', '다친 사냥꾼': 'forestHunter', 헌터: 'hunter', '상단 호위': 'hunter', 경비병: 'guard', 경비대장: 'guard',
   기사: 'knight', 교사: 'teacherKnight', '세금 실무자': 'official', 징세관: 'official', '연방 관리': 'official', '보온석 관리인': 'stoneKeeper',
   상인: 'merchant', '잡화점 주인': 'merchant', '잡화점 안주인': 'merchant', '무역주 상인': 'merchant', '외지 행상인': 'merchant',
-  '다친 여행자': 'scout', 학생: 'youth', 아이: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'elder',
+  '다친 여행자': 'scout', 학생: 'youth', 아이: 'youth', '잡화점 아들': 'youth', '현자 가문': 'youth', 현자: 'official',
 };
 /** 몸과 직업으로 정하는 싸움꾼 (찬 물건은 보지 않는다) */
 function allyBodyKey(n: Npc): string {
   if (n.mat?.includes('냉기') || n.mat?.includes('얼음')) return 'frostMage';
-  if (n.age > 55 && n.job !== '영주' && n.job !== '의원' && n.job !== '잡화점 주인' && n.job !== '잡화점 안주인') return 'elder';
+  if (oldBody(n)) return 'elder';
   return ALLY_JOB[n.job] ?? 'youth';
 }
 /** 동료의 출연진 그림 키 (초상화와 같이 바람통 팔찌를 찬 사람은 팔찌 마법사 그림) */
