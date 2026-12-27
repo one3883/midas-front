@@ -68,10 +68,11 @@ function stats(values){return '<div class="stats">'+Object.entries(values).map((
 const baseStats=p=>stats({'체력':p.hp,'회피':p.dodge,'방어':p.prot+'%','속도':p.spd});
 const battleStats=p=>stats({'승률':p.win+'%','라운드':p.rounds,'피해':p.damage,'문턱':p.door+'%'});
 const scene=x=>'<div class="scene"><small>'+x.group+'</small>'+artTag(x)+'<em>'+x.poses+' POSES</em></div>';
+const places=x=>[x.zone,x.also].filter(Boolean).map(k=>zones[k]).join(' / ');
 const source=x=>x.sheet.split('/')[0];
 function show(id,lv){
  const x=units[id], key=x.base+'_'+tierCode[lv], p=profiles[key];
- $('title').textContent=x.name+' · '+zones[x.zone]+(x.role?' · '+x.role:'');
+ $('title').textContent=x.name+' · '+places(x)+(x.role?' · '+x.role:'');
  let out=scene(x)+'<p>'+labels[source(x)]+' · '+x.count+'프레임</p><code>'+art[x.sheet].path+' · '+x.w+'×'+x.h+' · 열 '+x.x+' 행 '+x.y+'</code>';
  if(p){
   out+='<div class="line"><h2>'+key+' · '+p.size+'칸</h2><div class="tabs">'+[1,3,5].map(n=>'<button data-lv="'+n+'" aria-pressed="'+(n==lv)+'">'+n+'단계</button>').join('')+'</div></div>'+baseStats(p);
@@ -86,7 +87,8 @@ function show(id,lv){
 $('close').onclick=()=>$('detail').close();
 function render(){
  const z=$('zone').value,lv=$('level').value,t=$('type').value,f=$('source').value,q=$('query').value.trim().toLowerCase();
- const match=x=>(!z||x.zone===z)&&(!t||x.group===t)&&(!f||source(x)===f);
+ const looks=x=>(!t||x.group===t)&&(!f||source(x)===f);
+ const match=x=>(!z||x.zone===z||x.also===z)&&looks(x);
  const found=x=>[x.name,x.base,x.id,x.role].join(' ').toLowerCase().includes(q);
  const grid=$('grid'),packs=$('encounters');
  grid.innerHTML=packs.innerHTML='';grid.hidden=page==='pack';grid.style.display=grid.hidden?'none':'grid';
@@ -95,11 +97,11 @@ function render(){
   $('summary').textContent=list.length+'개 · 그림을 누르면 원본 위치와 상세 정보를 볼 수 있습니다.';
   for(const x of list){
    const p=profiles[x.base+'_'+tierCode[lv]],b=document.createElement('button');b.className='card';
-   b.innerHTML=scene(x)+'<div class="caption"><div class="line"><strong>'+x.name+'</strong></div><small>'+zones[x.zone]+'</small>'+(p?baseStats(p)+'<small class="gold">'+x.role+'</small><br><code>'+x.base+'</code>':'<br><small>'+labels[source(x)]+'</small>')+'</div>';
+   b.innerHTML=scene(x)+'<div class="caption"><div class="line"><strong>'+x.name+'</strong></div><small>'+places(x)+'</small>'+(p?baseStats(p)+'<small class="gold">'+x.role+'</small><br><code>'+x.base+'</code>':'<br><small>'+labels[source(x)]+'</small>')+'</div>';
    b.onclick=()=>show(x.id,lv);grid.append(b);
   }
  }else{
-  const list=summary.filter(x=>(!lv||lv==x.level)&&x.ids.some(id=>match(units[id])&&(found(units[id])||x.name.includes(q))));
+  const list=summary.filter(x=>(!lv||lv==x.level)&&(!z||x.zone===z)&&x.ids.some(id=>looks(units[id])&&(found(units[id])||x.name.includes(q))));
   $('summary').textContent=list.length+'개 편성 · 앞줄부터 표시 · 금색은 기준 인원';
   for(const x of list){
    const a=document.createElement('article');a.className='pack';

@@ -17,7 +17,7 @@ const roles = {
   snail_urchin:'높은 방어와 약화', carrion_eater:'근접 중독', swine_wretch:'긴장 공격',
   fishman_crabby:'출혈과 기절', madman:'긴장과 불안', crone:'표식과 약화',
   skeleton_common:'전열 타격', cultist_brawler:'출혈과 약화', shambler:'소환과 대열 붕괴',
-  ghoul:'출혈과 불안', carrion_eater_big:'표식과 삼키기', shambler_tentacle:'누적 강화',
+  ghoul:'출혈과 불안', carrion_eater_big:'표식과 삼키기',
 };
 function add(sheet, name, zone, base, group = '짐승', slot = 0, strip) {
   if (base && !roles[base]) throw Error(base);
@@ -37,12 +37,14 @@ single('tf/monster_', [
   ['golem2','이끼 낀 거인','wood','fungal_bloat',T], ['lich','두건 쓴 뼈 형상','deep','necromancer',T],
   ['lizardman1','비늘 전사','lake','fishman_harpoon',M], ['lizardman2','붉은 비늘 전사','lake','drowned_pirate',M],
   ['minotaur','황소 머리 거인','mine','swinetaur',M], ['phoenix','불새','deep','crow',M],
-  ['raptor1','초록 발톱 짐승','wood','rabid_dog'], ['raptor2','붉은 발톱 짐승','hill','swine_slasher'],
+  ['raptor1','초록 발톱 짐승','hill','rabid_dog'], ['raptor2','붉은 발톱 짐승','hill','swine_slasher'],
   ['treant','나무 거인','wood','unclean_giant',T], ['wolf1','흰 늑대','north','rabid_dog'], ['wolf2','회색 늑대','wood','rabid_dog'],
 ]);
-grid('tf/elemental', [['물기둥','lake','jellyfish',T],['불길','mine','skeleton_arbalist',T],['바람 형상','deep','cultist_witch',T],['흙 형상','mine','fungal_bloat',T]]);
+grid('tf/elemental', [['물기둥','lake','jellyfish',T],['불길','mine','skeleton_arbalist',T],['바람 형상','deep','cultist_witch',T],['흙 형상','deep','fungal_bloat',T]]);
+// 두 지역 편성에 함께 쓰는 외형이다. 지역 고르기에서는 양쪽에 나온다.
+roster.find(r => r.name === '불길').also = 'deep';
 grid('tf/monster1', [
-  ['초록 점액','road','ectoplasm',M],['들쥐','road','maggot'],['작은 거미','road','spider_webber'],['전갈','mine','spider_spitter'],
+  ['초록 점액','road','ectoplasm',M],['들쥐','road','maggot'],['작은 거미','mine','spider_webber'],['전갈','mine','spider_spitter'],
   ['분홍 벌레','hill','maggot'],['풀뱀','hill','spider_spitter'],['독침벌','wood','spider_spitter'],['동굴박쥐','mine','gargoyle'],
 ]);
 grid('tf/monster2', [
@@ -62,7 +64,7 @@ for (let n = 1; n <= 2; n++) for (let i = 0; i < 8; i++)
   add('tf/orc' + n, '인간형 복장 ' + ((n-1)*8+i+1), 'reserve', null, H, i);
 for (let i = 0; i < 4; i++) add('tf/wizard','두건 복장 ' + (i+1),'reserve',null,H,i);
 for (const [key, name] of Object.entries({black:'검은 늑대',brown:'갈색 늑대',gray:'잿빛 늑대'}))
-  add('wolf/wolf_'+key+'_tf', name, key === 'black' ? 'north' : 'wood', 'rabid_dog','짐승',0,[32,32,1,6]);
+  add('wolf/wolf_'+key+'_tf', name, {black:'north',brown:'wood',gray:'road'}[key], 'rabid_dog','짐승',0,[32,32,1,6]);
 
 const neutral = (sheet, names) => names.split(' ').forEach((n,i)=>add(sheet,n,'reserve',null,'비전투',i));
 neutral('a1/animals1','회색개 갈색개 누렁이 얼룩개 갈색고양이 회색고양이 치즈고양이 흰고양이');
@@ -94,15 +96,6 @@ single('a2/',[
 for (const key of 'camel_a camel_b elephant elephant_baby frog kangaroo lion_cub lizard owl_fly panther_cub parrot_fly penguin penguin_baby pufferfish_small seal seaturtle tiger_cub toucan_fly turtle zebra'.split(' '))
   add('a2/'+key, key.replaceAll('_',' '), 'reserve', null, '비전투');
 
-single('mini/',[
-  ['bear','곰','wood','ghoul'],['fox','여우','road','rabid_dog'],['frogfolk','개구리 짐승','lake','fishman_harpoon'],
-  ['giant','숲의 왕','wood','unclean_giant',M],['hyena','하이에나','hill','rabid_dog'],['kraken','큰문어','lake','octotank'],
-  ['lobster','여섯다리 짐승','wood','carrion_eater'],['moose','큰사슴','hill','formless_melee'],['observer','촉수형','deep','skeleton_arbalist',T],
-  ['shark','상어','lake','fishman_crabby'],['shifted','변이체','mine','ghoul',T],['snake','독사','wood','spider_spitter'],
-  ['spider','큰거미','mine','spider_webber'],['stalker','잠복형','deep','fungal_bloat',T],['tentacle','큰문어 다리','lake','shambler_tentacle'],
-  ['waterTw','물 재질','lake','fungal_bloat',T],['wolf','들개','road','rabid_dog'],
-]);
-for (const [key,name] of Object.entries({otter:'수달',badger:'오소리',squirrel:'다람쥐',dolphin:'돌고래'})) add('mini/'+key,name,'reserve',null,'비전투');
 for(const [key,name,zone,base,size,n,row=0] of [
   ['bashful bat','보라 박쥐','mine','gargoyle',32,4],['cranky crab A','주황 집게','lake','octotank',64,4],
   ['delicate dear','사슴','reserve',null,64,8],['fiendish flower','식인 꽃','wood','fungal_artillery',32,4],
@@ -114,31 +107,30 @@ for(const [key,name,zone,base,size,n,row=0] of [
 export const packs = [
   // 지역, 단계(1·3·5), 권장 인원, 검토용 설명, 앞줄부터 시트 키(#은 0부터 세는 개체 번호)
   ['road',1,1,'길목의 들쥐','tf/monster1#1'],
-  ['road',1,1,'외톨이 들개','mini/wolf'],
+  ['road',1,1,'외톨이 늑대','wolf/wolf_gray_tf'],
   ['road',1,1,'풀숲의 도마뱀','tf/monster2#3'],
   ['road',1,2,'습지의 점액','mana/slippery slime'],
   ['hill',1,1,'쏘는 벌','a2/bee'],
-  ['hill',1,2,'구릉의 한 쌍','mini/hyena','mini/hyena'],
+  ['hill',1,2,'구릉의 한 쌍','tf/monster_raptor1','tf/monster_raptor1'],
   ['hill',3,2,'가시풀 군락','tf/monster_raptor2','tf/monster_cacto'],
   ['hill',3,2,'가지뿔 사슴','a1/animals5#2'],
   ['wood',1,2,'멧돼지','tf/monster_boar'],
   ['wood',1,2,'갈색 늑대 무리','wolf/wolf_brown_tf','tf/monster_wolf2'],
   ['wood',3,3,'버섯 군락','mana/moody mushroom A','tf/monster3#1','tf/monster3'],
   ['wood',3,3,'곰의 영역','a1/animals5#5'],
-  ['wood',3,4,'숲의 왕','mini/giant'],
-  ['mine',1,2,'거미와 전갈','mini/spider','tf/monster1#3'],
+  ['wood',3,4,'나무 거인','tf/monster_treant'],
+  ['mine',1,2,'거미와 전갈','tf/monster1#2','tf/monster1#3'],
   ['mine',3,2,'광산의 궤짝','mana/malevolent mimic A'],
-  ['mine',3,3,'굳은 갑옷','tf/monster_dknight1','mini/shifted','tf/elemental#1'],
+  ['mine',3,3,'굳은 갑옷','tf/monster_dknight1','tf/monster4#2','tf/elemental#1'],
   ['mine',5,4,'돌 거인과 뼈 갑옷','tf/monster_golem1','tf/monster4#3','tf/elemental#1'],
-  ['lake',1,2,'얕은 물','mini/frogfolk','a2/ray'],
-  ['lake',3,3,'큰문어와 다리','mini/kraken','mini/tentacle','mini/tentacle'],
+  ['lake',1,2,'얕은 물','tf/monster_lizardman1','a2/ray'],
   ['lake',3,3,'상어','a2/shark_full_blue_1'],
   ['lake',5,4,'깊은 물','a2/crocodile','tf/monster_lizardman1','a2/pufferfish_big'],
   ['north',3,2,'검은 늑대와 흰 늑대','wolf/wolf_black_tf','tf/monster_wolf1'],
   ['north',3,3,'검치호','a2/sabretooth'],
   ['north',5,4,'매머드와 들소','a2/mammoth','a2/bison'],
-  ['deep',3,3,'잠복형과 촉수형','mini/stalker','mini/observer'],
-  ['deep',5,4,'바람과 잿빛 형상','mini/stalker','mini/observer','tf/elemental#2','tf/monster4#1'],
+  ['deep',3,3,'흙 형상과 불길','tf/elemental#3','tf/elemental#1'],
+  ['deep',5,4,'바람과 잿빛 형상','tf/elemental#3','tf/elemental#1','tf/elemental#2','tf/monster4#1'],
   ['deep',5,4,'뼈 형상과 호위','tf/monster4#4','tf/monster_lich'],
   ['deep',5,4,'붉은 날개','tf/monster4#7'],
 ];

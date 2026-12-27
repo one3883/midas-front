@@ -32,9 +32,6 @@ $items = @(
       }
     } finally { $zip.Dispose() }
   }
-  foreach ($file in Get-ChildItem public/assets/minifantasy/creatures -Filter '*_walk.png') {
-    Read-Sheet ('mini/'+($file.BaseName -replace '_walk$','')) $file.FullName.Substring($root.Length+1) $file.OpenRead()
-  }
   foreach ($pack in Get-ChildItem mana-seed/packs -Directory | Where-Object Name -Match '^(Animated Livestock|Bashful Bat|Cranky Crab|Delicate Deer|Fiendish Flower|Friendly Foal|Greedy Gremlin|Hardy Horse|Harrowing Hawk|Malevolent Mimic|Moody Mushroom|Slippery Slime|Wayward Wasp)') {
     foreach ($file in Get-ChildItem $pack.FullName -Recurse -File -Filter '*v01.png') {
       if ($file.Name -match '^port|^livestock_(ckn|cow|pig)_base|^livestock_(ckn|cow)_|^livestock_pig_spot|^greedy gremlin \((body|horns 01|tail 01|head)') {continue}

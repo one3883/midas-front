@@ -22,8 +22,8 @@ for (const r of roster) {
   if (!decoded.has(sheet)) decoded.set(sheet, PNG.sync.read(Buffer.from(src.png,'base64')));
   const im = decoded.get(sheet);
   const many = grid.test(sheet);
-  const [w,h,y,count] = strip ?? (sheet.startsWith('mini/') ? [32,32,0,im.width/32] :
-    [im.width/(many?12:3), im.height/(many?8:4), (sheet==='a2/monkey_8sheet'?0:1)+4*Math.floor(slot/4),3]);
+  const [w,h,y,count] = strip ??
+    [im.width/(many?12:3), im.height/(many?8:4), (sheet==='a2/monkey_8sheet'?0:1)+4*Math.floor(slot/4),3];
   const x = (slot%4)*3;
   const id = sheet+(slot?'#'+slot:'');
   assert.ok(!units[id] && [x,y,w,h,count].every(Number.isInteger) && (x+count)*w<=im.width && (y+1)*h<=im.height,id);
@@ -103,7 +103,7 @@ const results=[];
 for(const [zone,level,recommended,name,...ids] of packs) {
   const keys=ids.map(id=>{
     const u=units[id];
-    assert.ok(u?.base && u.zone===zone,id+' '+zone);
+    assert.ok(u?.base && [u.zone,u.also].includes(zone),id+' '+zone);
     return u.base+'_'+tiers[level];
   });
   let rank=1;

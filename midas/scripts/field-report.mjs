@@ -2,9 +2,10 @@
 import fs from 'node:fs';
 import {zones,packs} from './field-plan.mjs';
 
-const labels={tf:'Time Fantasy Monsters',a1:'Time Fantasy Animals',a2:'Time Fantasy Animals 2',wolf:'Wolfpack',mana:'Mana Seed',mini:'Minifantasy'};
+const labels={tf:'Time Fantasy Monsters',a1:'Time Fantasy Animals',a2:'Time Fantasy Animals 2',wolf:'Wolfpack',mana:'Mana Seed'};
 const tierCode={1:'A',3:'B',5:'C'};
 const csv=(path,rows)=>fs.writeFileSync(path,'\uFEFF'+rows.map(r=>r.map(x=>'"'+String(x??'').replaceAll('"','""')+'"').join(',')).join('\r\n'));
+const places=x=>[x.zone,x.also].filter(Boolean).map(z=>zones[z]).join(' / ');
 const safety=x=>x.win<50?'출현 보류':x.win<80||x.door>=40?'선택 도전':x.door>=15?'위험 구간':'일반 후보';
 
 export function writeGuide(out, sheets, {units,profiles,results,total,excluded}) {
@@ -20,7 +21,7 @@ export function writeGuide(out, sheets, {units,profiles,results,total,excluded})
   csv(out+'roster.csv',[['외형 ID','검토명','갈래','전투 역할','지역','에셋팩','단계','자료 ID','체력','회피','방어 %','속도','칸','기절 저항','출혈 저항','중독 저항','이동 저항','약화 저항','기술과 피해',...head],
     ...battles.flatMap(x=>Object.entries(tierCode).map(([level,suffix])=>{
       const key=x.base+'_'+suffix, p=profiles[key];
-      return [x.id,x.name,x.group,x.role,zones[x.zone],labels[x.sheet.split('/')[0]],level,key,p.hp,p.dodge,p.prot,p.spd,p.size,p.res.stun,p.res.bleed,p.res.blight,p.res.move,p.res.debuff,
+      return [x.id,x.name,x.group,x.role,places(x),labels[x.sheet.split('/')[0]],level,key,p.hp,p.dodge,p.prot,p.spd,p.size,p.res.stun,p.res.bleed,p.res.blight,p.res.move,p.res.debuff,
         p.skills.map(s=>s.name+' '+(s.range?.join('~')??'보조')+' ('+s.id+')').join(' / '),...stats(p.solo)];
     }))]);
   csv(out+'assets.csv',[['시트','원본 경로','시트 너비','시트 높이','검토명','프레임 너비','프레임 높이','시작 열','시작 행','가로 프레임','서로 다른 모양','분류'],
@@ -50,6 +51,6 @@ export function writeGuide(out, sheets, {units,profiles,results,total,excluded})
     '',
     '| 지역 | 검토명 | 갈래 | 역할 | 시트와 개체 번호 | 전투 자료 |',
     '| --- | --- | --- | --- | --- | --- |',
-    ...Object.keys(zones).flatMap(zone=>battles.filter(x=>x.zone===zone).map(x=>'| '+[zones[zone],x.name,x.group,x.role,x.id,x.base].join(' | ')+' |')),'',
+    ...Object.keys(zones).flatMap(zone=>battles.filter(x=>x.zone===zone||x.also===zone).map(x=>'| '+[zones[zone],x.name,x.group,x.role,x.id,x.base].join(' | ')+' |')),'',
   ].join('\n'));
 }
