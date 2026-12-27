@@ -41,7 +41,7 @@ export type StandShadow = { x: number; y: number; w: number; h: number; round: b
 type CachedTexture = { texture: Phaser.Textures.Texture; used: number };
 
 /** 등잔주 한 장면의 타일맵, 움직이는 그림, 화면에 고정된 픽셀 UI. */
-class VillageStage {
+export class VillageStage {
   private readonly tiles: Phaser.Tilemaps.TilemapLayer[];
   private readonly pictures: Phaser.GameObjects.Image[] = [];
   private readonly textures = new Map<Source, CachedTexture>();
@@ -237,6 +237,7 @@ class VillageStage {
   /** 건물·나무가 땅에 드리우는 그림자. 전경 타일이 있는 칸을 반 칸 단위로 칠해 해 반대쪽으로 밀고 부드럽게 늘린다.
    *  standing = 타일이 아니라 그림으로 세우는 나무·축사의 그림자 자리 */
   castShadows(camX: number, camY: number, cols: number, rows: number, S: number, dx: number, dy: number, alpha: number, standing: readonly StandShadow[]) {
+    this.setDepth(0.01); // 그림자는 늘 땅에 깔린다. 앞서 그린 번개·빗방울의 깊이를 물려받으면 건물 위로 올라온다
     if (alpha <= 0.01) return;
     const pad = 4, w = (cols + pad * 2) * 2, h = (rows + pad * 2) * 2;
     const data = new Uint8ClampedArray(w * h * 4);

@@ -16030,6 +16030,21 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(sunShadow(8).dx < 0 && sunShadow(17).dx > 0, '그림자는 아침에 왼쪽, 저녁에 오른쪽');
   assert.equal(sunShadow(22).alpha, 0, '밤에는 해 그림자가 없다');
 }
+// 해 그림자는 앞서 무엇을 그렸든 땅에 깔린다. 마법사의 번개 깊이를 물려받으면 번개가 칠 때마다 네모난 그림자가 건물 위로 올라온다
+{
+  const { VillageStage } = await import('../src/game/render/stage');
+  for (const before of [0.1 + 116.5 * 0.001, 0.02]) for (const alpha of [0.42, 0]) {
+    const drawn: number[] = [];
+    const fake = {
+      curDepth: before, overhead: { byCell: [] },
+      setDepth(d: number) { this.curDepth = d; },
+      lightLayer() { drawn.push(this.curDepth); },
+    };
+    VillageStage.prototype.castShadows.call(fake as never, 100, 100, 20, 12, 16, 0.35, 0.8, alpha, [{ x: 104, y: 104, w: 8, h: 6, round: false }]);
+    assert.deepEqual(drawn, alpha ? [0.01] : [], '그림자는 건물(0.1부터)보다 아래, 땅 깊이에 그린다');
+    assert.equal(fake.curDepth, 0.01, '밤에도 이어서 그리는 시신이 번개의 깊이를 물려받지 않는다');
+  }
+}
 // 깊이가 같은 그림 (render/overhead.ts drawOrderDepth): 지난 프레임에 어떤 순서로 놓였든 나중에 그린 쪽이 위에 온다
 {
   const { drawOrderDepth } = await import('../src/game/render/overhead');
