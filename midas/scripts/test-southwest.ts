@@ -6,7 +6,7 @@ import { CAVE_RECTS, caveFront, caveRoomAt, pitAt } from '../src/game/map/caves'
 import { initVillage } from '../src/game/initVillage';
 import { G } from '../src/game/core/state';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { B, BIG_TREES, EXIT_W, H, I, ORE_NODES, W, epass, forestT, houses, outdoorSpot, pass, roomSight, swHuntT, tile, wasteT, wildT } from '../src/game/map/map';
+import { B, BIG_TREES, EXIT_W, H, I, LOGGING_TREES, ORE_NODES, W, epass, forestT, houses, outdoorSpot, pass, roomSight, swHuntT, tile, wasteT, wildT } from '../src/game/map/map';
 import { bfs, cheb } from '../src/game/map/path';
 import { CAVES, CAVE_PAIRS, DECKS, STONE_GATES, SW_TOP, inSouthwest } from '../src/game/map/southwestPlan';
 import { GRAVE, ROAD } from '../src/game/map/tiles';
@@ -63,6 +63,29 @@ G.paused = false;
     if (c === '=' && pass(x, y)) assert.equal(tile[I(x, y)], ROAD, `길 ${x},${y}`);
   }
   assert.ok(walk > 8000 && extra < 120, `걷는 칸 ${walk}, 더 막힌 칸 ${extra}`);
+}
+
+// 그림과 충돌: 동굴 그림이 덮는 칸은 밟지 못하고 앞 두 칸은 비어 있다. 턱은 계단으로만 오른다
+{
+  CAVES.forEach(([x, y], k) => {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) assert.ok(!pass(x + i, y + j), `${k + 1}번 동굴 그림 위 ${x + i},${y + j}`);
+    assert.ok(pass(x, y + 2) && pass(x + 1, y + 2), `${k + 1}번 동굴 앞`);
+  });
+  // 벌목 나무의 잎(위로 여섯 칸, 옆으로 두 칸)이 동굴과 돌문을 가리지 않는다
+  for (const t of LOGGING_TREES) {
+    CAVES.forEach(([x, y], k) => assert.ok(t.x < x - 3 || t.x > x + 3 || t.y < y || t.y > y + 7, `${k + 1}번 동굴을 가린 나무 ${t.x},${t.y}`));
+    for (const { name, gate: [x, y], sign: [sx, sy] } of STONE_GATES) assert.ok((t.x < sx - 3 || t.x > sx + 5 || t.y < sy || t.y > sy + 6) && (t.x < x - 3 || t.x > x + 6 || t.y < y - 5 || t.y > y + 6), `${name} 문 앞의 나무 ${t.x},${t.y}`);
+  }
+  // 동굴 곁의 돌계단 둘과, 두 칸을 같은 줄에 맞춘 돌계단 셋
+  for (const [x, y, h] of [[7, 174, 2], [48, 174, 4], [20, 128, 2], [52, 150, 2], [58, 158, 2]]) for (let j = -1; j <= h; j++) for (const i of [0, 1]) assert.ok(pass(x + i, y + j), `돌계단 ${x + i},${y + j}`);
+  // 석탑 터 뒤쪽 턱은 북쪽 숲길에서 바로 오르지 못한다
+  for (let x = 21; x <= 31; x++) assert.ok(!pass(x, 112), `석탑 터 북쪽 턱 ${x}`);
+  // 크레이터 턱: 문 양옆의 세 줄 돌계단으로만 오른다. 계단을 막으면 앞길에서 닿지 않는다
+  for (const [x, d] of [[23, 1], [30, -1]]) for (let y = 219; y <= 221; y++) for (const i of [-1, 0, 1, 2]) assert.ok(pass(x + d * i, y), `크레이터 돌계단 ${x + d * i},${y}`);
+  const near = (x: number, y: number) => pass(x, y) && x >= 12 && x <= 46 && y >= 214 && y <= 221;
+  assert.ok(flood(26, 216, near).has(I(35, 220)) && flood(26, 216, near).has(I(19, 221)), '계단으로 양쪽 턱에 오른다');
+  const shut = flood(26, 216, (x, y) => near(x, y) && !((x === 23 || x === 30) && y >= 219));
+  assert.ok(!shut.has(I(35, 220)) && !shut.has(I(19, 221)), '계단 말고는 턱에 오르지 못한다');
 }
 
 // 그림 자료: 칸마다 바탕이 하나씩 있고, 서 있는 것의 조각이 다 있다. 숲을 저절로 세우는 옛 그리기는 이 땅에 손대지 않는다

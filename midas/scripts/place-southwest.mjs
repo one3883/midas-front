@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CAVES, STONE_GATES } from '../src/game/map/southwestPlan.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TMX = join(here, '..', '..', '등잔주-Tiled', '등잔주-광장마을.tmx');
@@ -97,9 +98,13 @@ for (const [name, x, y] of [['서쪽 출구', 0, 218], ['남쪽 출구', 162, 23
 // ───────── 옮기기 ─────────
 const noise = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
 const spots = [];
+/** 벌목 나무가 (x, y)에 서면 잎이 동굴·돌문·경고판을 가리거나 문 앞을 막는가. 나무 그림은 밑동에서 위로 여섯 칸, 옆으로 두 칸이다 */
+const hides = (x, y) => CAVES.some(([cx, cy]) => x >= cx - 3 && x <= cx + 3 && y >= cy && y <= cy + 7)
+  || STONE_GATES.some(({ gate: [gx, gy], sign: [sx, sy] }) => (x >= gx - 3 && x <= gx + 6 && y >= gy - 5 && y <= gy + 6) || (x >= sx - 3 && x <= sx + 5 && y >= sy && y <= sy + 6));
 /** (fx, fy)에서 가까운, 둘레 한 칸까지 비어 있는 w칸 너비 빈자리. 둘레가 비어 있으므로 무엇을 세워도 길이 끊기지 않는다 */
-function nearest(fx, fy, w, gap, loose, wall = false) {
+function nearest(fx, fy, w, gap, loose, wall = false, tree = false) {
   const fits = (x, y) => {
+    if (tree && hides(x, y)) return false;
     if (cell(x, y) !== '.' || spots.some(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) < gap)) return false;
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= w; a++) if (cell(x + a, y + b) !== '.' || !reach.has(I(x + a, y + b))) return false;
     // 광맥은 절벽 밑이나 바위 곁에 드러난다
@@ -131,7 +136,7 @@ trees.forEach((o, k) => {
 });
 const count = {};
 for (const o of moving.sort((a, b) => a.id - b.id)) {
-  shift(o, ...nearest(o.x, o.y, 1, 4, 12, o.type === 'oreNode'));
+  shift(o, ...nearest(o.x, o.y, 1, 4, 12, o.type === 'oreNode', o.type === 'loggingTree'));
   if (o.type === 'loggingTree' || o.type === 'oreNode') L[TRUNK][I(o.x, o.y)] = MARK;
   count[`${o.type} ${o.name}`] = (count[`${o.type} ${o.name}`] ?? 0) + 1;
 }
