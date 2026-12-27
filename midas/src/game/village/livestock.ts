@@ -184,6 +184,17 @@ function applyWarpBarn(site: BarnSite, room: BarnRoom): Building {
   return b;
 }
 
+/** 옛 저장의 축사를 지금 지도의 자리로 옮긴다: 주인공 외양간은 제 쪽 터로, 옛 표식 자리에 선 마을 축사는 새 표식 자리로 (save.ts, 건물을 다시 세우기 전).
+ *  가축은 축사 방 안에 있어 그대로 둔다 */
+export function resiteBarns(barns: BarnSite[]) {
+  const spot = VILLAGE_BARN_SPOTS[0];
+  for (const b of barns) {
+    const over = spot && b.x < spot.x + spot.w && b.x + b.w > spot.x && b.y < spot.y + spot.h && b.y + b.h > spot.y;
+    const at = b.warp ? BARN_LOTS[b.side === 'R' ? 1 : 0] : over ? spot : undefined;
+    if (at) [b.x, b.y, b.w, b.h] = [at.x, at.y, at.w, at.h];
+  }
+}
+
 /** 축사 건물 (없으면 undefined) */
 export const barnBuilding = (site: BarnSite): Building | undefined =>
   site.bid !== undefined && B[site.bid]?.barnFor === site.homeIdx ? B[site.bid] : undefined;
@@ -240,9 +251,9 @@ export function ensureBarnForHouse(h: Building): BarnSite | null {
 function paddockCell(barn: BarnSite, idxSeed: number): [number, number] {
   const floors = barnBuilding(barn)?.floors ?? [];
   if (!floors.length) return [barn.x + 1, barn.y + 1];
-  // 다른 가축이 서 있지 않은 칸을 먼저 고른다
+  // 다른 가축이 서 있지 않은 칸을 먼저 고른다. 소는 두 칸 반 너비라 잇달아 들어온 가축을 멀찍이 띄운다
   for (let k = 0; k < floors.length; k++) {
-    const [x, y] = floors[(idxSeed + k) % floors.length];
+    const [x, y] = floors[(idxSeed * 37 + k) % floors.length];
     if (!G.animals.some((a) => a.x === x && a.y === y)) return [x, y];
   }
   const [x, y] = floors[idxSeed % floors.length];

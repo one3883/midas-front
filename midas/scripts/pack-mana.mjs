@@ -9,6 +9,7 @@ import { ATLAS, ATLAS_H, ATLAS_W, CUTS, WEATHER_ART, WEATHER_SIZE } from '../src
 import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAMPLES, WHEEL, WILD_HOUSES } from '../src/game/render/manaTown.ts';
 import { FOAL_CELLS, FOAL_COL, HORSE_CELL, HORSE_COATS, HORSE_ROWS, HORSE_SHEET, SHADE_COL } from '../src/game/render/manaHorse.ts';
 import { LAKE_CUTS, LAKE_SHEET } from '../src/game/render/manaLake.ts';
+import { BEAST_CUTS, BEAST_SHEET } from '../src/game/render/manaBeast.ts';
 import { manaSamples } from './mana-samples.mjs';
 import { townArt } from './town-props-art.mjs';
 import { BOX, CELLS, FOLK, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
@@ -154,12 +155,13 @@ const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
 MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
 WILD_HOUSES.forEach((h, k) => buildHouse(h, `wild${k}`));
 LOT_HOUSES.forEach((h, k) => buildHouse(h, `lot${k}`));
-/** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부) */
-const snowy = (src, rows) => {
+/** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부).
+ *  노란 지붕(견본 v4)은 색으로 벽과 가릴 수 없어, 점마다 자리가 같은 파란 지붕 그림(guide)을 보고 눈 자리를 정한다 */
+const snowy = (src, rows, guide = src) => {
   const out = blank(src.width, src.height);
   src.data.copy(out.data);
   for (let y = 0; y < (rows ? rows * T : src.height); y++) for (let x = 0; x < src.width; x++) {
-    const i = (y * src.width + x) * 4, [r, g, b, a] = src.data.subarray(i, i + 4), lum = (r + g + b) / 3;
+    const i = (y * src.width + x) * 4, [r, g, b, a] = guide.data.subarray(i, i + 4), lum = (r + g + b) / 3;
     if (!a) continue;
     const tile = rows ? b > r + 12 || r > b + 45 && r > g + 45 : b > r + 6, lit = !rows && lum > 185, leaf = g > r + 12 && g > b + 12 && lum > 75;
     if (lum < 60 || !(tile || lit || leaf)) continue;
@@ -168,7 +170,7 @@ const snowy = (src, rows) => {
   }
   return out;
 };
-for (const w of BARN_WIDTHS) { const coop = sheets.get(`@${BARN_ART[w]}`); save(`barn${w}`, coop, PLACE); save(`barn${w}-snow`, snowy(coop, Math.ceil(coop.height / T)), PLACE); }
+for (const w of BARN_WIDTHS) { const coop = sheets.get(`@${BARN_ART[w]}`); save(`barn${w}`, coop, PLACE); save(`barn${w}-snow`, snowy(coop, Math.ceil(coop.height / T), sheets.get(`@${BARN_ART[w].replace('v4', 'v1')}`)), PLACE); }
 for (const b of BIGS) {
   const { name, w, h, parts, snowRows = 0 } = b;
   const out = blank(w * T, h * T);
@@ -179,7 +181,9 @@ for (const b of BIGS) {
     if (g > r + 20 && g > b + 20) out.data.set([Math.round(r * 0.55 + g * 0.12), Math.round(g * 0.66), Math.round(b * 0.6 + g * 0.1)], i);
   }
   save(bigFile(b), out, PLACE);
-  save(`${bigFile(b)}-snow`, snowy(out, snowRows), PLACE);
+  let guide = out;
+  if (/^h\dv4$/.test(b.art ?? '')) paste(guide = blank(w * T, h * T), parts.map(([sheet, ...at]) => [sheet.replace('v4', 'v1'), ...at]));
+  save(`${bigFile(b)}-snow`, snowy(out, snowRows, guide), PLACE);
 }
 // 방앗간 물레바퀴: 네 장을 가로로 늘어놓는다
 {
@@ -201,6 +205,16 @@ for (const b of BIGS) {
   const out = blank(LAKE_SHEET.w, LAKE_SHEET.h);
   for (const [file, [sx, sy, w, h], [dx, dy]] of LAKE_CUTS) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(pack(file), sx + x, sy + y, out, dx + x, dy + y);
   save('lake', out, PLACE);
+}
+// 가축·들짐승·뒤틀린 자: Time Fantasy Animals·Monsters·Wolfpack (render/manaBeast.ts)
+{
+  const out = blank(BEAST_SHEET.w, BEAST_SHEET.h);
+  for (const [file, [sx, sy, w, h], [dx, dy]] of BEAST_CUTS) {
+    const src = pack(file);
+    if (sx + w > src.width || sy + h > src.height) throw new Error(`${file}: 조각이 원본 밖이다`);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(src, sx + x, sy + y, out, dx + x, dy + y);
+  }
+  save('beasts', out, PLACE);
 }
 // 날씨: 비·눈·번개·튀는 물방울은 Weather Effects, 날리는 낱잎은 가을·봄 숲 팩 (render/weather.ts)
 {

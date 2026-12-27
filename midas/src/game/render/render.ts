@@ -49,7 +49,7 @@ import { INK, lineH, text, textWidth } from '../ui/text';
 import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
-import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
+import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBuilding, manaPlaced, manaCarry, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
 import { deedPose, fightPose, manaEmoji, type Pose, tendPose, workPose } from './manaPeople';
 import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
 import { deedOf } from '../village/fieldDeeds';
@@ -57,7 +57,7 @@ import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx } from './screen';
-import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
+import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
 import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
@@ -214,7 +214,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const seat = u === P && !moving && !blow ? playerSeat() : undefined;
   if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7);
   // 칼을 쓰는 사람은 칼을 휘두르고, 나머지는 주먹질한다
-  const job = (u as Partial<Npc>).job;
+  const job = 'kind' in u && (u.kind === 'bandit' || u.kind === 'wandbandit') ? '도적' : (u as Partial<Npc>).job;
   if (blow) return blow.hurt || blow.push < -0.13 && blow.phase === undefined ? { act: 'hurt', dir } : fightPose(job, dir, blow.phase);
   const swing = fieldSwingOf(u, now);
   if (swing) return fightPose(job, dirOf(swing.dx, swing.dy, dir), swing.phase);
@@ -329,7 +329,7 @@ function standingShadows(camX: number, camY: number, cols: number, rows: number)
   // 큰 건물은 너비가 쉰 칸도 넘는다. 왼쪽 위 귀퉁이가 아니라 네모가 화면에 걸치는지로 봐야 걷는 동안 그림자가 켜졌다 꺼지지 않는다
   const seen = (s: StandShadow) => s.x < camX + cols + 5 && s.y < camY + rows + 5 && s.x + s.w > camX - 5 && s.y + s.h > camY - 5;
   for (const s of manaShadows()) if (seen(s)) out.push(s);
-  for (const b of G.barns) if (near(b.x, b.y, 14)) out.push({ x: b.x, y: b.y, w: b.w, h: b.h, round: false });
+  for (const b of G.barns) { const s = { x: b.x, y: b.y, w: b.w, h: b.h, round: false }; if (seen(s)) out.push(s); }
   return out;
 }
 
@@ -432,8 +432,16 @@ export function render() {
     const Y = (c.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
   }
-  // ── 1¾) 남쪽 새터 건설 중인 집 (Minifantasy Builders) ──
+  // ── 1¾) 남쪽 새터 건설 중인 집과 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
   if (inside < 0 && SHEET.buildersBuilding) {
+    /** 터의 왼쪽 아래에 맞춰 세운다. 새 그림이 없으면 false */
+    const raise = (im: HTMLCanvasElement | null, site: { x: number; y: number; w: number; h: number }, left = 0) => {
+      if (!im) return false;
+      const w = (im.width / 16) * S, h = (im.height / 16) * S;
+      stage.setDepth(0.1 + (site.y + site.h - 1) * 0.001);
+      stage.image(im, (site.x + left - camX) * S, (site.y + site.h - camY) * S - h, w, h).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
+      return true;
+    };
     const BUILD_RECTS: readonly [number, number, number, number][] = [
       [96, 34, 32, 30],
       [160, 28, 32, 36],
@@ -443,6 +451,7 @@ export function render() {
       if (site.status !== 'building') continue;
       if (site.x + site.w < camX - 2 || site.y + site.h < camY - 2 || site.x > camX + cols + 2 || site.y > camY + rows + 2) continue;
       const pct = Math.max(0, Math.min(1, (G.mins - site.startedAt) / Math.max(1, site.finishAt - site.startedAt)));
+      if (raise(manaBuilding(site, pct, season), site)) continue;
       const [rx, ry, rw, rh] = BUILD_RECTS[pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2];
       const dw = site.w * S;
       const dh = Math.round((rh / rw) * dw);
@@ -454,13 +463,14 @@ export function render() {
     // 목수에게 맡긴 주인공 외양간 (village/homeWorks.ts): 그 축사 터에 같은 건설 그림을 진행도대로 세운다
     const order = G.homeOrder;
     const lot = homeOrderLot();
-    if (order && lot && !(lot.x + lot.w < camX - 2 || lot.y + lot.h < camY - 2 || lot.x > camX + cols + 2 || lot.y > camY + rows + 2)) {
+    if (order && lot && !(lot.x + lot.w < camX - 2 || lot.y + lot.h < camY - 2 || lot.x > camX + cols + 2 || lot.y > camY + rows + 8)) {
       const pct = Math.max(0, Math.min(1, (G.mins - order.startedAt) / Math.max(1, order.finishAt - order.startedAt)));
       const [rx, ry, rw, rh] = BUILD_RECTS[pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2];
       const dw = lot.w * S;
       const dh = Math.round((rh / rw) * dw);
       stage.setDepth(0.1 + (lot.y + lot.h - 1) * 0.001);
-      stage.image(SHEET.buildersBuilding, (lot.x - camX) * S, (lot.y + lot.h - camY) * S - dh, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(lot.x + (lot.w >> 1), lot.y + lot.h - 1)));
+      const rising = manaBuilding({ barn: lot.w }, pct, season);
+      if (!raise(rising, lot, rising ? (lot.w - rising.width / 16) / 2 : 0)) stage.image(SHEET.buildersBuilding, (lot.x - camX) * S, (lot.y + lot.h - camY) * S - dh, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(lot.x + (lot.w >> 1), lot.y + lot.h - 1)));
     }
   }
   // ── 1⅞) 벌목 나무 (render/loggingTrees.ts). 계절마다 잎 색이 바뀐다. 밑동 칸 아래쪽 줄을 기준으로 앞뒤를 가린다.
@@ -666,7 +676,7 @@ export function render() {
   const drawCentralInn = false;
   // ── 1⁹) 가축 축사 (Minifantasy Farm). 밖에서는 빨간 축사 건물, 안에 들어가면 짚 깔린 바닥과 가축 ──
   for (const barn of G.barns) {
-    if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 4) continue;
+    if (barn.x + barn.w < camX - 4 || barn.y + barn.h < camY - 4 || barn.x > camX + cols + 4 || barn.y > camY + rows + 8) continue; // 마구간 지붕은 터보다 여섯 줄 높다
     if (barn.bid !== undefined && barn.bid === inside) {
       if (B[barn.bid]?.warp || !SHEET.farmProps) continue; // 헛간 방으로 이은 축사 안은 Farm 헛간 그림 방이다
 
@@ -682,9 +692,9 @@ export function render() {
       stage.image(SHEET.farmProps, Math.round((fx + iw - 1 - camX) * S), Math.round((fy + ih - 1 - camY) * S), 8 * z, 7 * z, 56, 49, 8, 7);
     } else if (inside < 0 && SHEET.farmBarn) {
       const seed = inManaArea(barn.x, barn.y) ? manaBarn(barn.w, season) : null;
-      if (seed) { // 닭장 견본 (render/manaTown.ts BARN_ART). 그림 왼쪽 끝이 축사 왼칸이다
+      if (seed) { // 닭장·마구간 견본 (render/manaTown.ts BARN_ART). 터 너비의 한가운데에 세운다
         stage.setDepth(0.1 + (barn.y + barn.h - 1) * 0.001 + 0.0002);
-        stage.image(seed, (barn.x - camX) * S, (barn.y + barn.h - camY) * S - (seed.height / 16) * S, (seed.width / 16) * S, (seed.height / 16) * S).setTint(overheadTintOf(I(barn.x + (barn.w >> 1), barn.y + barn.h - 1)));
+        stage.image(seed, (barn.x + (barn.w - seed.width / 16) / 2 - camX) * S, (barn.y + barn.h - camY) * S - (seed.height / 16) * S, (seed.width / 16) * S, (seed.height / 16) * S).setTint(overheadTintOf(I(barn.x + (barn.w >> 1), barn.y + barn.h - 1)));
         continue;
       }
       // 밖: 축사 그림 한 장을 터 전체에 맞춰 세운다 (아래 벽 가운데가 문)
@@ -720,11 +730,15 @@ export function render() {
     }
     stage.tint = overheadTintOf(i);
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
-    if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
+    if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) {
+      if (manaOn) standSeed(manaPlaced('chest'), x, py, 0.1 + py * 0.001, stage.tint);
+      else standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
+    }
     // 주인공이 놓은 작업대·용광로: 가운데 칸에서 한 번 그린다. 녹이는 중인 용광로는 불이 8프레임으로 흔들린다 (읽기만 한다)
     if (G.placedMachines.length && (inside < 0 ? bidA[i] < 0 : bidA[i] === inside)) {
       const m = G.placedMachines.find((pm) => pm.i === i);
-      if (m) {
+      if (m && manaOn) standSeed(manaPlaced(m.kind), x, py, 0.1 + py * 0.001, stage.tint);
+      else if (m) {
         standProp(machineImg(m.kind, machineBusy(m), Math.floor(performance.now() / 120)), X, Y, S, z, 0.1 + py * 0.001);
       }
     }
@@ -821,6 +835,19 @@ export function render() {
       stage.setDepth(ad);
       stage.tint = actorTint(I(animal.x, animal.y));
       const moving = now - m.at < 260;
+      if (manaOn) { // 16점 가축과, 거둘 것이 있으면 곁에 놓인 달걀·우유·양털
+        const pic = livestockSprite(animal.kind);
+        drawUnit(pic, X, Y, S, 0, moving, animal.id, false, undefined, 0, false, animal.facing > 0 ? 3 : 2);
+        stage.setDepth(ad + 0.00002);
+        if (animal.hasProduct && animal.kind === 'chicken') drawUnit(livestockSprite('egg'), X - animal.facing * S * 0.7, Y, S, 0, false, 0); // 꽁무니 쪽 바닥
+        else if (animal.hasProduct && Math.max(Math.abs(animal.x - P.x), Math.abs(animal.y - P.y)) <= 5) { // 등 위에 떠서 살짝 오르내린다
+          const gift = manaCarry(animal.kind === 'cow' ? 'milk' : 'wool'), top = (pic.foot - pic.top + 1) / 16;
+          if (gift) stage.image(gift, X, Math.round(Y + S * (0.95 - top) - S + Math.sin(now / 350 + animal.id) * z), S, S);
+        }
+        stage.setDepth(ad + 0.00005);
+        actorGlow(I(animal.x, animal.y), X, Y, S);
+        continue;
+      }
       const row = animal.facing > 0 ? 0 : 1;
       if (animal.kind === 'chicken') {
         const sheet = moving ? SHEET.henWalk : SHEET.henIdle;
@@ -895,7 +922,7 @@ export function render() {
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
     const overhead = !!act && (act.act === 'carry' || act.act === 'hold'); // 새 그림은 짐을 머리 위로 든다
     stage.setDepth(ud - 0.00002);
-    if (look && !steed && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
+    if (look && !steed && !a.beast && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2 && !overhead) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);

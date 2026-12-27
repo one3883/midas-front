@@ -6,6 +6,7 @@
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
 import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
+import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
 import { PLACEABLES } from '../player/placeables';
 import type { attackPose } from '../combat/effects';
@@ -386,6 +387,8 @@ export interface Anim {
   cell?: number;
   /** Mana Seed 시험판 사람. 있으면 위 시트 대신 render/manaPeople.ts drawDoll로 그린다 */
   doll?: Doll;
+  /** 16점 짐승·뒤틀린 자 (render/manaBeast.ts). idle이 그 한 마리의 시트다 */
+  beast?: BeastLook;
 }
 
 const FR = 32;
@@ -468,6 +471,10 @@ export function drawUnit(a: Anim, X: number, Y: number, S: number, row: number, 
     const swing: Pose | undefined = action && { act: 'guard', dir: action.row & 1 ? 2 : 3, phase: action.progress };
     drawDoll(stage, a.doll, X, Y, S, swing ?? pose ?? { act: moving ? 'walk' : 'idle', dir }, now, seed, sunk);
     if (action?.weapon) drawWeapon('Front');
+    return;
+  }
+  if (a.beast) {
+    drawBeast(stage, a.idle, a.beast, a.foot, BEAST_ROW[dir], still ? 1 : beastFrame(moving || !!action || a.beast.hover, now, seed), X, Y, S);
     return;
   }
   if (a.cell) {
@@ -724,7 +731,7 @@ function drawnHero(): Anim {
 // 시험판 사람 그림: 매 프레임 옷을 다시 고르지 않게 사람마다 기억한다. 겉모습이 바뀌는 값(직업·굳은 팔다리)이 달라지면 다시 고른다
 const manaPeople = new WeakMap<object, { key: string; anim: Anim }>();
 function manaPerson(o: SpriteSubject | Player, isPlayer: boolean, job: string | undefined, look: ReturnType<typeof storyAppearance>): Anim | null {
-  if (!manaOn || look === 'general' || job === '도적' || job === '지팡이 도적') return null;
+  if (!manaOn || look === 'general') return null;
   const s = o as SpriteSubject;
   const tr = isPlayer ? P.body.trans || {} : {};
   const arms = !!(tr.왼팔 || tr.오른팔), legs = !!(tr.왼다리 || tr.오른다리);
@@ -859,8 +866,14 @@ export function twistedCorpseImg(mat: string | undefined, col: RGB | undefined):
   const hit = corpseCache.get(key);
   if (hit) return hit;
   const a = foeSprite({ kind: 'tw', sleep: 0, mat, color: col });
-  const [c, g] = canvas(FR, FR);
-  if (a) g.drawImage(a.idle, 0, 0, FR, FR, 0, 0, FR, FR);
+  const [c, g] = a?.beast ? canvas(64, 64) : canvas(FR, FR);
+  if (a?.beast) { // 옆으로 눕힌다. 사람 시신(manaPeople.ts lyingPic)과 같은 64×64 칸이다
+    const { w, h } = a.beast;
+    g.translate(32, 34);
+    g.rotate(Math.PI / 2);
+    g.drawImage(a.idle, w, 0, w, h, Math.round(-w / 2), Math.round(-h / 2), w, h);
+    g.resetTransform();
+  } else if (a) g.drawImage(a.idle, 0, 0, FR, FR, 0, 0, FR, FR);
   const out = darken(c, 0.55);
   if (a) corpseCache.set(key, out);
   return out;
@@ -890,6 +903,24 @@ function creature(name: string, col?: RGB, k = 1): Anim {
   return anim;
 }
 
+/** 묶은 시트에서 한 마리를 오려 낸 Anim. col이 있으면 재질 색을 입힌다 */
+function seedBeast(name: BeastName, col: RGB | undefined, k: number): Anim {
+  const look = BEAST_LOOKS[name], { w, h } = look;
+  const [cut0, g] = canvas(w * 3, h * 4);
+  g.drawImage(manaArt('beasts'), look.at[0], look.at[1], w * 3, h * 4, 0, 0, w * 3, h * 4);
+  let c = cut0;
+  if (col && beastDyed(name)) c = recolor(c, (r, gg, b) => beastTone(r, gg, b, col));
+  if (k < 1) c = darken(c, k);
+  const bb = bbox(c, [w, 0, w, h]) ?? [0, 0, w - 1, h - 1];
+  const [icon, ig] = canvas(12, 12);
+  ig.drawImage(c, w + Math.round(w / 2) - 9, bb[1], 18, 18, 0, 0, 12, 12);
+  // foot·top·cx는 보통 그림(한 칸 8픽셀) 기준이 아니라 이 그림의 점이다. 붕대·의자는 짐승에게 쓰지 않는다
+  return { idle: c, walk: c, idleN: 1, walkN: 3, foot: bb[3], top: bb[1], cx: w / 2, icon, calm: [0], beast: { ...look, at: [0, 0] } };
+}
+/** 가축 한 마리 (소·양·닭). 새 그림을 쓸 때만 부른다 */
+const herdCache: Partial<Record<BeastName, Anim>> = {};
+export const livestockSprite = (kind: 'cow' | 'sheep' | 'chicken' | 'egg'): Anim => (herdCache[kind] ??= seedBeast(kind, undefined, 1));
+
 /** 적 그림. 잠들면 어둡게 (그리는 쪽에서 움직임도 멈춘다) */
 export function foeSprite(f: FoeLook): Anim | null {
   const key = f.kind + (f.mat || '') + (f.sleep ? 'z' : '');
@@ -898,9 +929,11 @@ export function foeSprite(f: FoeLook): Anim | null {
   if (f.kind === 'bandit' || f.kind === 'wandbandit') {
     const a = personSprite({ id: f.kind, body: P.body, job: f.kind === 'bandit' ? '도적' : '지팡이 도적', hair: [30, 24, 20], skin: [200, 160, 120] });
     if (!a) return null;
-    if (!f.sleep) return (foeCache[key] = a);
+    if (!f.sleep || a.doll) return (foeCache[key] = a);
     return (foeCache[key] = makeAnim(darken(a.idle, k), darken(a.walk, k)));
   }
+  const seed = manaOn && f.kind !== 'shark' ? foeBeast(f.kind, f.mat) : null; // 상어는 물 밑 그림자를 render.ts가 따로 그린다
+  if (seed) return (foeCache[key] = seedBeast(seed, f.color, k));
   if (f.kind === 'dog') return (foeCache[key] = creature('hyena', undefined, k));
   if (f.kind === 'beast') return (foeCache[key] = creature('wolf', f.color, k));
   if (f.kind === 'sixleg') return (foeCache[key] = creature('lobster', f.color || [150, 120, 90], k));

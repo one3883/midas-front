@@ -11,7 +11,7 @@
 
 import { G } from '../core/state';
 import type { PlacedChest, PlacedMachine, Player } from '../core/types';
-import { BERRY_NODES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, W, bidA, pass, registerPlacedBlocker, tile } from '../map/map';
+import { BARN_LOTS, BERRY_NODES, BOULDERS, FIBER_NODES, FLOWER_NODES, GRASS_NODES, HERB_NODES, I, W, bidA, pass, registerPlacedBlocker, tile } from '../map/map';
 import { DOOR, FIELD, FLOOR, HOME_FIELD, fieldDebris } from '../map/tiles';
 import { RECIPES } from '../rules/recipes';
 import { smeltState } from '../rules/smelting';
@@ -19,6 +19,7 @@ import { choose } from '../ui/choice';
 import { openFurnace } from '../ui/furnacePanel';
 import { log } from '../ui/log';
 import { BAG_FULL_MSG, addItem, hasRoom, heldItemId, removeItem } from './inventory';
+import { P } from './player';
 import { openBoxPut, openBoxTake, stockSummary } from './storageMenu';
 
 /** 집 문에서 이만큼(가로·세로 큰 쪽) 떨어진 바깥 땅까지 상자를 놓을 수 있다 */
@@ -95,6 +96,23 @@ export function inHomeGround(actor: Player, i: number): boolean {
   return Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) <= HOME_REACH;
 }
 
+/** 외양간을 세울 터의 칸인가 */
+const onBarnLot = (i: number) => BARN_LOTS.some((l) => i % W >= l.x && i % W < l.x + l.w && ((i / W) | 0) >= l.y && ((i / W) | 0) < l.y + l.h);
+
+/** 축사 터가 옮겨지기 전의 저장: 새 터에 놓인 상자·작업대·용광로를 가장 가까운 빈 땅으로 옮긴다 (save.ts) */
+export function clearBarnLots() {
+  const move = (p: { i: number }, kind: PlaceableKind) => {
+    const { offsets } = PLACEABLES[kind];
+    if (!offsets.some((d) => onBarnLot(p.i + d))) return;
+    for (let r = 1; r <= 14; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const to = p.i + dy * W + dx;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === r && offsets.every((d) => bidA[to + d] < 0 && !cellBlockReason(P, to + d))) { p.i = to; return; }
+    }
+  };
+  for (const c of G.placedChests) move(c, 'chest');
+  for (const m of G.placedMachines) move(m, m.kind);
+}
+
 /** 이 칸(가운데)에 그 물건을 놓을 수 있나. 안 되면 이유. 세 칸짜리는 세 칸을 다 본다 */
 export function placeBlockReason(actor: Player, i: number, kind: PlaceableKind = 'chest'): string | null {
   if (i < 0) return '거기에는 놓을 수 없다.';
@@ -117,7 +135,7 @@ function cellBlockReason(actor: Player, i: number): string | null {
   if (t === DOOR || t === FIELD || t === HOME_FIELD || fieldDebris[t]) return '거기에는 놓을 수 없다. 빈 땅을 바라봐야 한다.';
   const h = actor.home!;
   if ((x === h.door[0] && y === h.door[1]) || (x === h.door[0] && y === h.door[1] + 1) || (x === h.door[0] && y === h.door[1] - 1)) return '문 앞을 막을 수는 없다.';
-  if (!pass(x, y) || isNodeCell(i)) return '거기에는 놓을 수 없다. 빈 땅을 바라봐야 한다.';
+  if (!pass(x, y) || isNodeCell(i) || onBarnLot(i)) return '거기에는 놓을 수 없다. 빈 땅을 바라봐야 한다.';
   const busy =
     (actor.x === x && actor.y === y) ||
     G.items.some((it) => it.x === x && it.y === y) ||

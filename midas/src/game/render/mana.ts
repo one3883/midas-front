@@ -347,6 +347,16 @@ export function manaCarry(id: string): HTMLCanvasElement | null {
   const name = ATLAS[`carry|${id}`] ? `carry|${id}` : 'carry|sack';
   return once(name, 1, 1, (g) => stamp(g, name, 0, 0));
 }
+/** 주인공이 놓은 나무 상자·작업대·용광로 (player/placeables.ts) */
+export const manaPlaced = (kind: 'chest' | 'workbench' | 'furnace') => piece(kind === 'chest' ? 'in|chest' : kind === 'workbench' ? 'in|bench3' : 'furnace');
+/** 짓는 중인 집·축사: 다 지은 그림이 아래에서부터 올라온다 (주춧돌 → 벽 → 지붕 밑동). 새 그림이 없는 크기면 null */
+export function manaBuilding(work: { id: number } | { barn: number }, pct: number, season: Season): HTMLCanvasElement | null {
+  if (!manaOn) return null;
+  const name = 'barn' in work ? `barn${work.barn}` : `lot${work.id % LOT_HOUSES.length}`, key = `${name}${season === '겨울' ? '-snow' : ''}`, done = art.get(key);
+  if (!done) return null;
+  const step = pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2, tall = Math.round(done.height * [0.16, 0.42, 0.72][step]);
+  return once(`build|${key}|${step}`, done.width / T, Math.ceil(tall / T), (g) => g.drawImage(done, 0, done.height - tall, done.width, tall, 0, Math.ceil(tall / T) * T - tall, done.width, tall));
+}
 /** 마을 축사와 주인공 외양간 */
 export const manaBarn = (w: number, season: Season) => (manaOn ? art.get(`barn${w}${season === '겨울' ? '-snow' : ''}`) ?? null : null);
 

@@ -74,7 +74,7 @@ import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pi
 import { wheelFrame, windyMill } from '../src/game/render/watermill';
 import { WHEEL } from '../src/game/render/manaTown';
 import { PLAN_GATEWAY } from '../src/game/map/townPlan';
-import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
+import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
@@ -14168,10 +14168,10 @@ function crisis(n: { thoughts?: Thought[] }) {
   assert.ok(bfs(...front, homeWell[0], homeWell[1] + 1), '우물에 그대로 닿아야 함');
   const homeDoor = B.find((b) => b.name === '주인공 집')!.door;
   assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, ...homePlot), '주인공 집에서 밭에 그대로 닿아야 함');
-  // 축사 터 둘: 집 오른쪽에 나란히 있다. 게임은 [0]을 왼쪽으로 읽는다
+  // 축사 터 둘: 닭장 터는 집 왼쪽 아래 밭 곁, 마구간 터는 집 오른쪽이다. 게임은 [0]을 왼쪽으로 읽는다
   assert.equal(BARN_LOTS.length, 2, '축사 터가 둘이어야 함');
   const [lotL, lotR] = BARN_LOTS;
-  assert.deepEqual([lotL.x, lotL.y, lotL.w, lotL.h, lotR.x, lotR.y, lotR.w, lotR.h], [163, 161, 5, 6, 169, 162, 7, 5]);
+  assert.deepEqual([lotL.x, lotL.y, lotL.w, lotL.h, lotR.x, lotR.y, lotR.w, lotR.h], [148, 170, 5, 6, 162, 159, 15, 9]);
   assert.ok(lotL.x + lotL.w < lotR.x, '두 터는 한 칸 넘게 떨어져 있다');
   for (const l of BARN_LOTS) assert.ok(Math.abs(l.x + l.w / 2 - homeDoor[0]) <= 20 && Math.abs(l.y + l.h - homeDoor[1]) <= 10, '축사 터는 집 곁에 있다');
   for (let y = lotR.y; y < lotR.y + lotR.h; y++) for (let x = lotR.x; x < lotR.x + lotR.w; x++) {
@@ -14288,10 +14288,10 @@ function crisis(n: { thoughts?: Thought[] }) {
   const barnL = G.barns.find((b) => b.homeIdx === P.home.id && !b.side)!;
   const barnR = G.barns.find((b) => b.homeIdx === P.home.id && b.side === 'R')!;
   assert.ok(barnR, '오른쪽 외양간이 서야 함');
-  assert.deepEqual([barnR.x, barnR.y, barnR.w, barnR.h], [169, 162, 7, 5]);
+  assert.deepEqual([barnR.x, barnR.y, barnR.w, barnR.h], [162, 159, 15, 9]);
   const doorL = B[barnL.bid!].door, doorR = B[barnR.bid!].door;
   assert.equal(tile[I(...doorR)], DOOR);
-  assert.ok(doorL[0] < doorR[0] && doorL[1] === doorR[1], '두 외양간 문이 같은 줄에 나란히 있어야 함');
+  assert.ok(doorL[0] < P.home.door[0] && doorR[0] > P.home.door[0], '왼쪽 외양간은 집 왼쪽, 오른쪽 외양간은 집 오른쪽에 있어야 함');
   const homeDoor = P.home.door;
   assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, doorR[0], doorR[1] + 1), '집 앞에서 오른쪽 외양간 문 앞까지 걸어갈 수 있어야 함');
   assert.deepEqual(warpIn.get(I(...doorR)), BARN_ROOM_R!.exit, '오른쪽 외양간 문은 오른쪽 방으로 이어진다');
@@ -14312,6 +14312,29 @@ function crisis(n: { thoughts?: Thought[] }) {
   const barnR2 = G.barns.find((b) => b.homeIdx === P.home.id && b.side === 'R')!;
   assert.equal(bidA[I(hen2.x, hen2.y)], barnR2.bid, '불러온 뒤에도 오른쪽 닭은 오른쪽 외양간에 있어야 함');
   assert.deepEqual(warpIn.get(I(...B[barnR2.bid!].door)), BARN_ROOM_R!.exit);
+  // 축사 터가 옮겨지기 전의 저장: 외양간 둘과 마을 축사가 새 자리에 서고, 가축은 남고, 새 터에 놓아 둔 상자는 닿는 곳으로 비켜난다
+  {
+    const kept = G.placedChests, inn = G.barns.find((b) => !b.warp)!, barnL2 = G.barns.find((b) => b.warp && !b.side)!, herd = G.animals.length;
+    Object.assign(barnL2, { x: 163, y: 161, w: 5, h: 6 });
+    Object.assign(barnR2, { x: 169, y: 162, w: 7, h: 5 });
+    Object.assign(inn, { x: 119, y: 81, w: 7, h: 5 });
+    G.placedChests = [{ i: I(151, 171), money: 7, items: { wood: 2 } }];
+    saveGame();
+    loadGame();
+    const spot = (b: { x: number; y: number; w: number; h: number }) => [b.x, b.y, b.w, b.h];
+    assert.deepEqual(G.barns.filter((b) => b.warp).map(spot), BARN_LOTS.map(spot), '주인공 외양간은 새 터에 선다');
+    assert.deepEqual(spot(G.barns.find((b) => !b.warp)!), spot(VILLAGE_BARN_SPOTS[0]), '마을 축사는 새 표식 자리에 선다');
+    assert.deepEqual(G.barns.map((b) => [b.homeIdx, b.bid, b.side ?? 'L']), sides);
+    for (const b of G.barns) assert.ok(bfs(homeDoor[0], homeDoor[1] + 1, B[b.bid!].door[0], B[b.bid!].door[1] + 1), '옮긴 축사 문 앞에 닿는다');
+    assert.equal(tile[I(170, 165)], WALL);
+    assert.ok(pass(165, 158) && pass(170, 158), '마구간 뒤 길은 그대로 지나간다');
+    assert.equal(G.animals.length, herd);
+    for (const a of G.animals) assert.equal(tile[I(a.x, a.y)], FLOOR, '가축은 축사 바닥에 있다');
+    const [c] = G.placedChests, cx = c.i % W, cy = Math.floor(c.i / W);
+    assert.ok(c.money === 7 && c.items.wood === 2 && !BARN_LOTS.some((l) => cx >= l.x && cx < l.x + l.w && cy >= l.y && cy < l.y + l.h), '상자는 든 채로 터 밖에 있다');
+    assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => pass(cx + a, cy + b) && bfs(homeDoor[0], homeDoor[1] + 1, cx + a, cy + b)), '옮긴 상자에 닿는다');
+    G.placedChests = kept;
+  }
   if (keep === null) localStorage.removeItem(key); else localStorage.setItem(key, keep);
 }
 

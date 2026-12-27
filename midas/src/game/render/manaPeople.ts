@@ -26,6 +26,8 @@ const WEAR: Record<string, Wear> = {
   교사: { top: WHITE, legs: DARK, feet: LEATHER, over: ['robe', 43], extra: ['glasses', 2] },
   학생: { top: WHITE, legs: 5, feet: LEATHER, skirt: 5, neck: ['scarf', 5] },
   헌터: { top: DARK, legs: LEATHER, feet: LEATHER, over: ['vest', 41], extra: ['gloves', LEATHER], neck: ['cloak', 3, 33] },
+  도적: { top: DARK, legs: BROWN, feet: LEATHER, over: ['vest', LEATHER], neck: ['scarf', 5], hat: ['bandana', DARK] },
+  '지팡이 도적': { top: DARK, legs: DARK, feet: LEATHER, over: ['vest', BROWN], neck: ['cloak', 3, 33], hat: ['bandana', DARK] },
   '숲 사냥꾼': { top: 19, legs: BROWN, feet: LEATHER, over: ['vest', LEATHER], hat: ['cowboy', 36, 19] },
   '보온석 관리인': { top: 34, legs: BROWN, feet: DARK, extra: ['gloves', LEATHER], over: ['suspenders', LEATHER] },
   '방앗간 주인': { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 15], skirt: 19 },
@@ -86,7 +88,7 @@ const leather = (tone: number, cap = tone): Piece[] => [['leatherPants', DARK], 
 export const ARMOR: Readonly<Record<string, readonly Piece[]>> = { 기사: plate(1), 경비대장: plate(33), '상단 호위': leather(LEATHER, BROWN) };
 const PROLOGUE_KNIGHT = plate(4);
 /** 싸울 때 칼을 뽑는 사람. 나머지는 주먹으로 싸운다 (활은 combat/effects.ts가 따로 그린다) */
-const SWORDS = new Set([...Object.keys(ARMOR), '경비병', '헌터']);
+const SWORDS = new Set([...Object.keys(ARMOR), '경비병', '헌터', '도적']);
 /** 싸우는 자세. phase가 있으면 지금 치는 중이고, 없으면 상대를 노려본다 */
 export const fightPose = (job: string | undefined, dir: number, phase?: number): Pose =>
   job && SWORDS.has(job) ? (phase === undefined ? { act: 'ready', dir } : { act: 'slash', dir, phase }) : { act: phase === undefined ? 'guard' : 'punch', dir };

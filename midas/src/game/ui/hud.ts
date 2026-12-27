@@ -387,7 +387,7 @@ function hpBar(u: Person | Foe, friendly: boolean) {
   const mine = u === P;
   const look = 'kind' in u ? foeSprite(u) : mine && pMonster() ? null : personSprite(u, mine);
   // 새 사람 그림은 한 칸 반 키라 막대를 더 올린다. 투구나 모자를 쓴 사람은 조금 더
-  const by = Y - 5 - (look?.doll ? (mine ? 6 : 8) : mine && look?.cell ? 6 : 0) * cam.zoom;
+  const by = Y - 5 - (look?.beast ? Math.max(0, (look.foot - look.top - 15) / 2) : look?.doll ? (mine ? 6 : 8) : mine && look?.cell ? 6 : 0) * cam.zoom;
   nine('hpFrame', bx, by, bw, 4);
   const fw = Math.max(0, Math.round((bw - 4) * hpOf(u)));
   if (fw) sprite(friendly ? 'hpFillGreen' : 'hpFillRed', bx + 2, by + 1, fw, 2);

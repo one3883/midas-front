@@ -53,6 +53,7 @@
 | 뒤틀린 자 세 모습 (`shifted`·`observer`·`stalker`) | 그렘린 네 모습에 재질 색 입히기 | 대신 씀. 사람 몸이 재질로 굳은 느낌은 약하다 |
 | 숲의 왕 | 괴물 묶음의 버섯을 크게 | 대신 씀 |
 | 물 재질 뒤틀린 자 | 슬라임 | 대신 씀 |
+| 소·양·닭, 들짐승, 뒤틀린 자 | Time Fantasy Animals·Monsters, Wolfpack | 끝 (`render/manaBeast.ts`, 2026-12-27). `mana-seed/packs/`의 `tf_animals`, `tf_monsters`, `tf_wolfpack` |
 | 상어와 호수의 물고기·오리·백조·거북·개구리 | Time Fantasy Animals 1·2 | 끝 (`render/manaLake.ts`, 2026-12-27). 두 팩은 `mana-seed/packs/TimeFantasyAnimals2`, `mana-seed/packs/tf_animals`에 푼다 |
 | 여우·오소리·다람쥐 | | **없음** (큰문어·돌고래·수달·개구리 짐승은 2026-12-27에 지도에서 뺐다) |
 

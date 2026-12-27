@@ -49,7 +49,7 @@ const onRoad = objects.filter((o) => o.type === 'bigTree' && o.y >= 180 && o.y <
   .filter(({ r }) => { for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) if (planRoad(x, y)) return true; return false; });
 const gone = [], moving = [], kept = [];
 for (const o of objects) {
-  const ours = OURS.has(o.type) || (o.type === 'door' && doorNames.has(o.name)) || (o.type === 'lake' && o.name === '해자') || (o.type === 'sign' && o.name === '갈림길 팻말 1') || planted.has(`${o.type}:${o.name}:${o.x},${o.y}`);
+  const ours = OURS.has(o.type) || o.name === 'homeTree' || (o.type === 'door' && doorNames.has(o.name)) || (o.type === 'lake' && o.name === '해자') || (o.type === 'sign' && o.name === '갈림길 팻말 1') || planted.has(`${o.type}:${o.name}:${o.x},${o.y}`);
   if (ours) gone.push(o);
   else if (o.type === 'bigTreeBase' && onRoad.some((t) => t.id === o.name)) { moving.push(o); kept.push(o); }
   else if (o.type === 'walk' && o.name === '나무 그늘' && onRoad.some((t) => within(t.r, o.x, o.y))) gone.push(o);

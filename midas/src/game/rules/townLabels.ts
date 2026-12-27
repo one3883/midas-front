@@ -75,10 +75,10 @@ export function townLabels(now: TownNow): TownLabel[] {
     return { text: SHOWN_AS[name] ?? known?.text ?? name, at, tone: SHOPS.has(name) ? 'shop' : 'house', size };
   });
   const more: TownLabel[] = [
-    { text: now.barns[0] ? '우리 축사 1' : '축사 터', at: [165.2, 166], tone: 'spot', size: 'small' },
-    { text: now.barns[1] ? '우리 축사 2' : '축사 터', at: [172.5, 166], tone: 'spot', size: 'small' },
+    { text: now.barns[0] ? '우리 축사 1' : '축사 터', at: [150.5, 173], tone: 'spot', size: 'small' },
+    { text: now.barns[1] ? '우리 축사 2' : '축사 터', at: [169.5, 164], tone: 'spot', size: 'small' },
   ];
-  if (now.villageBarn) more.push({ text: '마을 축사', at: [121, 87.5], tone: 'spot', size: 'small' });
+  if (now.villageBarn) more.push({ text: '마을 축사', at: [123.5, 82], tone: 'spot', size: 'small' });
   if (now.wagon) more.push({ text: '다른 주 상인', at: [147, 130], tone: 'spot', size: 'small' });
   return [...houses, ...SPOTS.filter((s) => s.size === 'big'), ...SPOTS.filter((s) => s.size !== 'big'), ...more];
 }

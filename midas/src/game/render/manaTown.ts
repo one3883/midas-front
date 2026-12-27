@@ -425,8 +425,8 @@ export const WHEEL = { x: 172.4, y: 119.8, size: 4, frames: 4, sheet: ['Mill & B
 export const FALL = { x: WATERFALL[0], y: WATERFALL[1], w: FALL_W } as const;
 /** 새 그림을 입히는 땅: 성벽 안쪽과 그 북쪽 회관 (x, y, 너비, 높이) */
 export const TOWN_GROUND = [[69, 67, 138, 118], [120, 46, 35, 21]] as const;
-/** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS)와 닭장 견본 */
-export const BARN_ART = { 5: 'coopL', 7: 'coopW' } as const;
-export const BARN_WIDTHS = [5, 7] as const;
+/** 축사 터 너비 (livestock.ts BARN_SIZES, map.ts BARN_LOTS)와 견본: 닭장 둘과 노란 지붕 마구간 */
+export const BARN_ART = { 5: 'coopL', 7: 'coopW', 15: 'stv4' } as const;
+export const BARN_WIDTHS = [5, 7, 15] as const;
 /** 게임이 불러오는 mana-seed/place/ 그림 이름. 배포 검사(scripts/check-plaza-assets.mjs)도 이 목록을 본다 */
-export const PLACE_FILES: readonly string[] = ['place', 'wheel', 'weather', 'horses', 'lake', ...[...new Set([...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map(bigFile)])].flatMap((n) => [n, `${n}-snow`])];
+export const PLACE_FILES: readonly string[] = ['place', 'wheel', 'weather', 'horses', 'lake', 'beasts', ...[...new Set([...MANA_HOUSES.map((_, k) => `house${k}`), ...WILD_HOUSES.map((_, k) => `wild${k}`), ...LOT_HOUSES.map((_, k) => `lot${k}`), ...BARN_WIDTHS.map((n) => `barn${n}`), ...BIGS.map(bigFile)])].flatMap((n) => [n, `${n}-snow`])];

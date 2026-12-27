@@ -23,6 +23,7 @@ import { ROOM_CUTS } from '../src/game/render/manaRooms';
 import { bedsIn, NEW_ROOMS, solidCells } from '../src/game/map/roomPlan';
 import { moveSavedRooms, roomRects } from '../src/game/map/roomMoves';
 import { lakeResidents } from '../src/game/render/lakeLook';
+import { BEAST_CUTS, BEAST_LOOKS, BEAST_SHEET, beastDyed, beastFrame, beastTone, foeBeast } from '../src/game/render/manaBeast';
 import { swimAt } from '../src/game/render/manaLake';
 import { P } from '../src/game/player/player';
 import { countItem } from '../src/game/player/inventory';
@@ -335,6 +336,23 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   const cut = standSlices(whole, 10.2, 3.5, () => 9, () => false);
   assert.equal(cut.reduce((n, c) => n + c.w * c.h, 0), 40 * 24, '조각을 더하면 그림 전체다');
   assert.ok(cut.every((c) => c.dx + c.w <= 16 && c.dy + c.h <= 16 && c.x * 16 + c.dx - c.sx === 163 && c.y * 16 + c.dy - c.sy === 56), '조각마다 제자리에 그린다');
+}
+
+// 가축과 들짐승의 16점 그림: 묶은 시트 안에서 겹치지 않고, 게임에 나오는 짐승은 빠짐없이 새 그림이 있다
+{
+  const boxes = Object.values(BEAST_LOOKS).map(({ at: [x, y], w, h }) => ({ x, y, w: w * 3, h: h * 4 }));
+  assert.equal(boxes.length, BEAST_CUTS.length);
+  boxes.forEach((a, k) => {
+    assert.ok(a.x + a.w <= BEAST_SHEET.w && a.y + a.h <= BEAST_SHEET.h, '시트 안에 든다');
+    for (const b of boxes.slice(k + 1)) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, '겹치지 않는다');
+  });
+  for (const kind of ['cow', 'sheep', 'chicken', 'dog', 'beast', 'sixleg', 'bear', 'snake', 'moose', 'fox', 'badger', 'squirrel']) assert.ok(foeBeast(kind), `${kind} 그림`);
+  for (const mat of [undefined, '', '물', '불', '전기', '뼈', '화강암', '모래', '심판관도 몰랐다는 무언가', '처음 보는 재질']) assert.ok(foeBeast('tw', mat), `뒤틀린 자 ${mat}`);
+  assert.notEqual(foeBeast('tw', '화강암'), foeBeast('tw', '모래'), '단단한 몸과 무른 몸이 갈린다');
+  assert.ok(!beastDyed('bear') && !beastDyed('cow') && beastDyed('twEarth'), '털빛이 있는 짐승은 물들이지 않는다');
+  assert.equal(beastTone(40, 50, 70, [255, 0, 0]), null, '테두리와 그림자는 물들이지 않는다');
+  assert.deepEqual([0, 160, 320, 480].map((t) => beastFrame(true, t, 0)), [0, 1, 2, 1]);
+  assert.equal(beastFrame(false, 320, 0), 1, '서 있으면 가운데 장면이다');
 }
 
 console.log('새 마을 배치 테스트 통과');

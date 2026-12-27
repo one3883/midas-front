@@ -15,8 +15,9 @@ import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/ty
 import { abandonedFields, B, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { moveSavedRooms, roomRects } from './map/roomMoves';
+import { clearBarnLots } from './player/placeables';
 import { applyBuiltHouse } from './village/construction';
-import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } from './village/livestock';
+import { applyBarnBuilding, initLivestock, rebuildOldBarns, resiteBarns, settleBarnAnimals } from './village/livestock';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
@@ -330,6 +331,7 @@ export function loadGame() {
   // 새로 지은 집과 축사를 처음 세운 순서(B 인덱스) 그대로 다시 세워야 집 번호가 어긋나지 않는다
   const oldBarns = G.barns.filter((b) => b.bid === undefined); // 옛 저장의 울타리 우리 → 아래에서 축사로 새로 세운다
   G.barns = G.barns.filter((b) => b.bid !== undefined);
+  resiteBarns(G.barns);
   const rebuild = [
     ...G.constructions.filter((s) => s.status === 'done').map((s) => ({ at: s.houseIdx ?? Infinity, run: () => applyBuiltHouse(s) })),
     ...G.barns.map((b) => ({ at: b.bid!, run: () => { b.bid = undefined; applyBarnBuilding(b); } })),
@@ -597,6 +599,7 @@ export function loadGame() {
 
   wagonTurn(); // 광장 짐수레와 말 우리의 말이 막는 칸을 불러온 세계에 맞춘다
   stableTurn();
+  clearBarnLots(); // 새 축사 터에 놓아 둔 상자·작업대는 곁으로 옮긴다
   // 다른 지도 변경 때문에 막힌 칸에 놓인 사람은 가까운 빈 칸으로 옮긴다.
   unstick(P);
   for (const n of G.npcs) unstick(n);
