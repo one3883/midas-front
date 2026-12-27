@@ -11,3 +11,7 @@
 /midas/art/*Mana Seed*.zip
 # 받은 에셋 zip을 midas/에 그대로 두어도 올라가지 않게 한다 (정리하는 자리는 midas/mana-seed/zip)
 /midas/*.zip
+
+# 산 효과음 팩 (재배포 금지) - 깃허브에 올리면 안 된다. 묶은 것은 public/assets/에 있어 이미 막혀 있다
+/midas/sfx-packs/
+/midas/MSFX-Audio-Asset-License*.txt

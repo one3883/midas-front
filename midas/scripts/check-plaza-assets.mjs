@@ -1,4 +1,4 @@
-// 광장마을 Tiled 지도가 참조하는 타일셋 PNG와 Mana Seed 묶음 PNG가 모두 있는지 검사한다. 하나라도 없으면 실패한다.
+// 광장마을 Tiled 지도가 참조하는 타일셋 PNG, Mana Seed 묶음 PNG, 효과음 묶음(npm run sfx)이 모두 있는지 검사한다. 하나라도 없으면 실패한다.
 //
 //   node scripts/check-plaza-assets.mjs            로컬 복사본 public/assets/minifantasy/plaza/
 //   node scripts/check-plaza-assets.mjs --remote   배포된 에셋 호스트 (주소는 ../vercel.json의 rewrite에서 읽는다)
@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PEOPLE_FILES } from '../src/game/render/manaCells.ts';
 import { PLACE_FILES } from '../src/game/render/manaTown.ts';
+import { SFX_PACK } from '../src/game/ui/sfxFiles.ts';
 
 const root = join(import.meta.dirname, '..');
 const tmx = readFileSync(join(root, '..', '등잔주-Tiled', '등잔주-광장마을.tmx'), 'utf8');
@@ -27,6 +28,8 @@ for (const [, attrs, source] of tmx.matchAll(/<tileset\b([^>]*)>\s*<image\b[^>]*
 }
 const mana = [...PEOPLE_FILES.map((n) => `mana-seed/people/${n}.png`), ...PLACE_FILES.map((n) => `mana-seed/place/${n}.png`)];
 
+files.push(SFX_PACK);
+
 let missing;
 let where;
 if (process.argv.includes('--remote')) {
@@ -41,7 +44,7 @@ if (process.argv.includes('--remote')) {
     try {
       const res = await fetch(url, { method: 'HEAD' });
       const type = res.headers.get('content-type') || '';
-      return res.ok && type.startsWith('image/png') ? null : `${file} (${res.status} ${type})`;
+      return res.ok && (file === SFX_PACK ? !type.startsWith('text/') : type.startsWith('image/png')) ? null : `${file} (${res.status} ${type})`;
     } catch (error) {
       return `${file} (${error.message})`;
     }
@@ -54,8 +57,8 @@ if (process.argv.includes('--remote')) {
 }
 
 if (missing.length) {
-  console.error(`[plaza] 타일셋 ${files.length}개와 Mana Seed ${mana.length}개 중 ${missing.length}개가 없다: ${where}`);
+  console.error(`[plaza] 타일셋·소리 ${files.length}개와 Mana Seed ${mana.length}개 중 ${missing.length}개가 없다: ${where}`);
   for (const file of missing) console.error('  - ' + file);
   process.exit(1);
 }
-console.log(`[plaza] 타일셋 ${files.length}개와 Mana Seed ${mana.length}개 모두 있음: ${where}`);
+console.log(`[plaza] 타일셋·소리 ${files.length}개와 Mana Seed ${mana.length}개 모두 있음: ${where}`);

@@ -1,7 +1,9 @@
-// Web Audio API 기반 16종 효과음 합성기 (외부 오디오 파일 없음).
+// 효과음. 산 소리 파일 묶음(표 ui/sfxFiles.ts, 묶기 npm run sfx)을 틀고, 묶음을 못 받았으면 그 자리에서 만든 소리(16종)로 대신한다.
 // Node(npm test, simulate.mjs) 환경에서는 아무 동작도 하지 않으며 난수(core/random)를 건드리지 않는다.
+import { SFX_FILES, SFX_PACK, type SfxFileId } from './sfxFiles';
 
-export type SfxId =
+/** 그 자리에서 만드는 소리. blip과 transform은 파일 없이 늘 이것으로 낸다 */
+type SynthId =
   | 'click'
   | 'panel_open'
   | 'blip'
@@ -18,6 +20,17 @@ export type SfxId =
   | 'transform'
   | 'twist_roar'
   | 'relic_use';
+export type SfxId = SynthId | SfxFileId;
+
+/** 묶음이 없을 때 대신 낼 소리. 적지 않은 것은 같은 이름이거나(위 16종) 소리를 내지 않는다 */
+const STAND_IN: Partial<Record<SfxId, SynthId>> = {
+  step_grass: 'step', step_dirt: 'step', step_stone: 'step', step_wood: 'step', step_water: 'step',
+  seed: 'harvest', sickle: 'harvest', cow: 'harvest', sheep: 'harvest', tree_fall: 'harvest', stone_break: 'harvest',
+  chop: 'hit_blunt', mine: 'hit_slash', anvil: 'hit_slash',
+  hit_metal: 'hit_slash', hit_claw: 'hit_slash', hit_bite: 'hit_blunt', hit_heavy: 'hit_blunt', block: 'hit_blunt',
+  ice: 'hit_slash', bolt: 'hit_slash', poison: 'water', death: 'hurt', dread: 'hurt', bad: 'hurt', heal: 'relic_use', good: 'relic_use',
+  giant: 'twist_roar', twisted: 'twist_roar',
+};
 
 const MUTE_KEY = 'midas_sfx_mute';
 let ac: AudioContext | null = null;
@@ -63,7 +76,48 @@ function getCtx(): AudioContext | null {
 
 export function unlockSfx() {
   unlocked = true;
-  getCtx();
+  const ctx = getCtx();
+  if (ctx) void loadPack(ctx);
+}
+
+const sounds: Partial<Record<SfxId, AudioBuffer[]>> = {};
+let packAsked = false;
+/** 묶음을 한 번만 받아 푼다. 못 받으면 만든 소리로 남는다 */
+async function loadPack(ctx: AudioContext) {
+  if (packAsked) return;
+  packAsked = true;
+  try {
+    const res = await fetch(import.meta.env.BASE_URL + 'assets/minifantasy/' + SFX_PACK);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.arrayBuffer();
+    const { index, at } = readPack(data);
+    for (const [id, parts] of Object.entries(index)) {
+      sounds[id as SfxId] = await Promise.all(parts.map(([from, len]) => ctx.decodeAudioData(data.slice(at + from, at + from + len))));
+    }
+  } catch (error: unknown) {
+    console.warn('[midas sfx] 소리 묶음을 받지 못해 만든 소리로 낸다', error);
+  }
+}
+/** 묶음 머리글: 이름마다 [시작, 길이]. 시작은 at부터 센다 (쓰는 곳 scripts/pack-sfx.mjs) */
+export function readPack(data: ArrayBuffer): { index: Record<string, [number, number][]>; at: number } {
+  const size = new DataView(data).getUint32(0, true);
+  if (size > data.byteLength - 4) throw new Error('소리 묶음이 아니다');
+  return { index: JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, size))) as Record<string, [number, number][]>, at: 4 + size };
+}
+
+/** 파일 소리를 튼다. 아직 없으면 false. 되풀이해도 같게 들리지 않게 여러 벌 가운데 하나를 고르고 높낮이를 조금 흔든다 */
+function playFile(ctx: AudioContext, id: SfxId): boolean {
+  const list = sounds[id];
+  if (!list?.length || !(id in SFX_FILES)) return false;
+  const src = ctx.createBufferSource();
+  const g = ctx.createGain();
+  src.buffer = list[Math.floor(Math.random() * list.length)];
+  src.playbackRate.value = 1 + (Math.random() - 0.5) * 0.1;
+  g.gain.value = SFX_FILES[id as SfxFileId].vol;
+  src.connect(g).connect(ctx.destination);
+  src.onended = () => g.disconnect();
+  src.start();
+  return true;
 }
 
 function getNoise(ctx: AudioContext): AudioBuffer {
@@ -139,15 +193,19 @@ function noise(
   src.stop(t + dur + 0.02);
 }
 
-/** 16종 게임 효과음 재생 */
+/** 게임 효과음 재생 */
 export function playSfx(id: SfxId) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = performance.now();
-  const minGap = id === 'blip' ? 35 : id === 'step' ? 85 : id === 'click' ? 40 : 50;
+  const minGap = id === 'blip' ? 35 : id.startsWith('step') ? 85 : id === 'click' ? 40 : 50;
   if (now - (lastPlayed[id] ?? 0) < minGap) return;
   lastPlayed[id] = now;
+  if (!playFile(ctx, id)) synth(ctx, STAND_IN[id] ?? id);
+}
 
+/** 그 자리에서 만드는 소리. 표에 없는 이름이면 소리를 내지 않는다 */
+function synth(ctx: AudioContext, id: SfxId) {
   const jit = 1 + (Math.random() - 0.5) * 0.08;
 
   switch (id) {

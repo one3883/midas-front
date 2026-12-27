@@ -91,3 +91,5 @@ tmx가 바뀐 커밋을 받았으면, `npm run deploy:assets`나 화면 확인 �
 낡은 아틀라스를 배포하면 배포된 지도가 깨진다(2026-12-09에 한 번 깨졌다).
 
 Mana Seed 묶음(`midas/mana-seed/people`·`place`)도 git에 없다. 조각표를 고쳐 `npm run mana`를 다시 돌렸으면 `main`에 올리기 전에 `npm run deploy:assets`를 돌린다. 이 명령은 묶음이 있는 PC에서만 돌린다(2026-12-26).
+
+효과음 묶음(`public/assets/minifantasy/sfx/pack.bin`)도 git에 없다. 소리 표(`ui/sfxFiles.ts`)를 고쳤으면 `npm run sfx`를 돌리고, `main`에 올리기 전에 `npm run deploy:assets`를 돌린다. 산 팩 zip 넷(`midas/`)과 ffmpeg가 있는 PC에서만 묶을 수 있다. 묶음이 없는 PC에서는 전처럼 만든 소리가 난다(2026-12-27).

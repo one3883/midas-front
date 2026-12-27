@@ -12,6 +12,7 @@
 //   self  : 내 둘레가 다 맞는다. 고를 것이 없고 범위만 보여 준다 (휩쓸기 등)
 
 import { H, I, W } from '../map/map';
+import { stepSound } from '../player/footstep';
 import { D8, cheb } from '../map/path';
 import { P } from '../player/player';
 import { render } from '../render/render';
@@ -260,7 +261,7 @@ export function combatStep(dx: number, dy: number) {
   P.y = ny;
   CB.movesLeft--;
   springCombatStep(); // 용수철 다리는 한 칸마다 내구도 -1 (player/limbs.ts)
-  playSfx('step');
+  playSfx(stepSound(P.x, P.y));
   render();
   checkEnd(); // 탈출 칸에 섰는지
 }

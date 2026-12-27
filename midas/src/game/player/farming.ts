@@ -67,7 +67,7 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
     }
     if (result.warning) log(result.warning);
     farmAction(actor, result.work, { x: i % W, y: Math.floor(i / W) });
-    playSfx('harvest');
+    playSfx('seed');
     log(result.message);
     onCh6WeatherFarm();
     farmTurns(actor, tool);
@@ -83,7 +83,7 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
     return;
   }
   farmAction(actor, check.work, { x: i % W, y: Math.floor(i / W) });
-  playSfx(check.work === 'hoe' ? 'hoe' : check.work === 'wateringCan' || check.work === 'refill' ? 'water' : 'harvest');
+  playSfx(check.work === 'hoe' ? 'hoe' : check.work === 'wateringCan' || check.work === 'refill' ? 'water' : tool === 'sickle' ? 'sickle' : 'harvest');
   farmWork.until = performance.now() + FARM_WORK_MS * armWorkMul(actor); // 한 팔이면 동작도 그만큼 오래 붙잡힌다
   pending = { actor, i, tool, x: actor.x, y: actor.y, fx: actor.facing[0], fy: actor.facing[1] };
 }

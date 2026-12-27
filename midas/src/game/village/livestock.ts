@@ -475,14 +475,14 @@ export function harvestAnimalByPlayer(a: FarmAnimal): boolean {
     a.hasProduct = false;
     a.readyDay = d + 1;
     receive('milk', 1);
-    playSfx('harvest');
+    playSfx('cow');
     log('암소 젖을 짜서 신선한 우유 1병을 얻었다.');
   } else if (a.kind === 'sheep') {
     if (!spendStamina(WORK_COST.livestock, '양털 깎기')) return false;
     a.hasProduct = false;
     a.readyDay = d + 2;
     receive('wool', 1);
-    playSfx('harvest');
+    playSfx('sheep');
     log('복슬복슬한 양의 털을 깎아 양털 1뭉치를 얻었다.');
   } else {
     a.hasProduct = false;

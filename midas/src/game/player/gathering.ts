@@ -172,7 +172,7 @@ export function gatherWorkTick() {
     if (result.message) log(result.message);
     return;
   }
-  playSfx(result.finished ? 'harvest' : result.tool === 'axe' ? 'hit_blunt' : 'hit_slash');
+  playSfx(result.tool === 'axe' ? (result.finished ? 'tree_fall' : 'chop') : result.tool === 'pickaxe' ? (result.finished ? 'stone_break' : 'mine') : 'harvest');
   if (result.tool !== 'hand') { gatherFx.cell = result.key; gatherFx.at = performance.now(); }
   if (result.warning) log(result.warning);
   log(result.message);

@@ -9,7 +9,8 @@ import {
 import { placeOf, type Course } from './monsters';
 import type { Skill } from './roster';
 import { mountSetup } from './setup';
-import { SOUND, wakeSound } from './sound';
+import { playSfx, unlockSfx } from '../ui/sfx';
+import { hitSound, swingSound, voiceOf } from './sound';
 import { T, buffSign, dots, fallenWord, skillText } from './words';
 
 const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
@@ -151,7 +152,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       case 'strike': return strike(e);
       case 'dot':
         float(e.id, `${e.kind === 'bleed' ? '출혈' : '중독'} ${e.dmg}`, e.kind);
-        SOUND.hit();
+        playSfx(e.kind === 'blight' ? 'poison' : 'hurt');
         draw(e.snap);
         return wait(700);
       case 'heal': float(e.id, `+${e.n}`, 'heal'); draw(e.snap); return wait(500);
@@ -161,19 +162,19 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
         return wait(550);
       case 'mind':
         shout(e.name, e.good ? 'good big' : 'bad big');
-        (e.good ? SOUND.good : SOUND.bad)();
+        playSfx(e.good ? 'good' : 'bad');
         draw(e.snap);
         figs.get(e.id)?.classList.add('focus');
         await wait(1700);
         figs.get(e.id)?.classList.remove('focus');
         return;
       case 'say': float(e.id, e.text, 'say'); draw(e.snap); return wait(800);
-      case 'door': shout('죽음의 문턱', 'bad big'); SOUND.door(); draw(e.snap); return wait(1300);
-      case 'endure': float(e.id, '버틴다!', 'good'); SOUND.door(); draw(e.snap); return wait(800);
-      case 'death': SOUND.death(); if (e.id.startsWith('hero')) shout(b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
-      case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); SOUND.bad(); return wait(900);
-      case 'ask': draw(e.snap); shout(e.name, 'bad big'); SOUND.door(); return wait(1300);
-      case 'leave': draw(e.snap); shout(e.end === 'calm' ? '싸움을 거둔다' : '사로잡았다', 'good'); SOUND.good(); return wait(1100);
+      case 'door': shout('죽음의 문턱', 'bad big'); playSfx('dread'); draw(e.snap); return wait(1300);
+      case 'endure': float(e.id, '버틴다!', 'good'); playSfx('dread'); draw(e.snap); return wait(800);
+      case 'death': playSfx('death'); if (e.id.startsWith('hero')) shout(b.script ? '쓰러졌다' : '숨이 끊어졌다', 'bad big'); draw(e.snap); return wait(e.id.startsWith('hero') ? 1500 : 500);
+      case 'change': draw(e.snap); shout(e.snap.foes.find((u) => u.id === e.id)?.profile.name ?? '', 'bad'); playSfx('bad'); return wait(900);
+      case 'ask': draw(e.snap); shout(e.name, 'bad big'); playSfx('dread'); return wait(1300);
+      case 'leave': draw(e.snap); shout(e.end === 'calm' ? '싸움을 거둔다' : '사로잡았다', 'good'); playSfx('good'); return wait(1100);
       case 'end': draw(e.snap); return wait(600);
     }
   }
@@ -188,6 +189,11 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     await wait(260);
     stage.classList.add('cine', e.hostile ? 'fight' : 'care');
     me?.classList.add('acting');
+    const voice = actor && e.actor.startsWith('foe') ? voiceOf(actor.profile) : null;
+    if (voice) playSfx(voice);
+    const skill = actor?.skills.find((s) => s.id === e.skill);
+    // 노려보기·호통처럼 때리지 않는 기술은 휘두르는 소리가 없다
+    if (e.hostile && e.hits.some((h) => h.dmg || h.miss)) playSfx(swingSound(e.name, skill?.ranged));
     // 치는 기술만이 아니라 돕는 기술도 전투 그림으로 쓴다
     if (actor && usesPose(actor.profile, e.skill)) me?.classList.add('pose');
     hit.forEach((f) => f.classList.add('target'));
@@ -207,10 +213,12 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       else if (h.dmg) { float(h.id, String(h.dmg), `dmg${h.crit ? ' crit' : ''}`); figs.get(h.id)?.classList.add('hurt'); }
       h.notes.forEach((n, i) => setTimeout(() => float(h.id, n, 'note'), 220 + i * 200));
     }
-    if (!e.hostile) SOUND.heal();
-    else if (crit) { SOUND.crit(); shout('치명타!', 'crit'); stage.classList.add('quake'); }
-    else if (e.hits.some((h) => h.dmg)) SOUND.hit();
-    else SOUND.miss();
+    const struck = e.hits.find((h) => h.dmg);
+    const target = struck && [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === struck.id);
+    if (!e.hostile) playSfx(e.hits.some((h) => h.heal !== undefined) ? 'heal' : 'good');
+    else if (struck) playSfx(hitSound(e.name, actor?.profile, target?.profile));
+    else playSfx(e.hits.some((h) => h.miss) ? 'miss' : 'bad');
+    if (e.hostile && crit) { playSfx('hit_heavy'); shout('치명타!', 'crit'); stage.classList.add('quake'); }
     await wait(crit ? 950 : 700);
     stage.classList.remove('cine', 'fight', 'care', 'quake');
     me?.classList.remove('acting', 'pose');
@@ -302,7 +310,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   }
   async function go(a: Parameters<typeof act>[1]) {
     if (busy) return;
-    wakeSound();
+    unlockSfx();
     busy = true;
     if (!act(b, a)) { busy = false; return; }
     panel();
@@ -338,7 +346,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     if (won && trip.at < trip.fights.length) { rest(); return; }
     const text = won ? '모두 이기고 돌아왔다' : b.outcome === 'fled' ? '빠져나왔다' : '모두 쓰러졌다';
     const card = el('dd-end', `<div><h2>${text}</h2><p>이긴 싸움 ${trip.at}/${trip.fights.length} · 살아남은 사람 ${b.heroes.length}/4</p><button>다시 고르기</button></div>`);
-    card.querySelector('button')!.addEventListener('click', () => { wakeSound(); card.remove(); setup(); });
+    card.querySelector('button')!.addEventListener('click', () => { unlockSfx(); card.remove(); setup(); });
     stage.append(card);
   }
   /** 싸움 사이: 체력과 긴장은 그대로 이어지고, 먹을 것으로만 조금 메운다 */
@@ -354,7 +362,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
       const btn = (ev.target as HTMLElement).closest('button');
       if (!btn) return;
       const u = t.party.find((x) => x.id === btn.dataset.eat);
-      if (u) { eat(t, u); fill(); } else { wakeSound(); card.remove(); fight(); }
+      if (u) { eat(t, u); fill(); } else { unlockSfx(); card.remove(); fight(); }
     });
     fill();
     stage.append(card);
@@ -362,7 +370,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
   function setup() {
     clear();
     mountSetup(stage, (picks: Pick[], light: number, course: Course) => {
-      wakeSound();
+      unlockSfx();
       trip = newTrip(opts.seed ?? Date.now() % 1000000, picks, light, course);
       paint(opts.backdrop ?? placeOf(course).backdrop);
       lastSkill = {};
@@ -387,7 +395,7 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const u = busy ? null : actor(b);
     const s = u ? skillsOf(u)[i] : undefined;
     if (!u || !s || whyNot(b, u, s)) return;
-    wakeSound();
+    unlockSfx();
     // 스스로에게 쓰는 기술은 한 번 더 누르면 쓴다
     if (s.side === 'self' && choice?.kind === 'skill' && choice.s === s) { tapUnit(u.id); return; }
     choice = { kind: 'skill', s };

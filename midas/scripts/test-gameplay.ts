@@ -92,7 +92,7 @@ import { addThought, distressOf, dominantPain, expireThoughts, FEAR_SPLIT, feelF
 import { repayObserver } from '../src/game/village/repay';
 import { moodLine, moodOf, recentMemoryLine } from '../src/game/units/mood';
 import { place, places } from '../src/game/map/town';
-import { MINE, inMine } from '../src/game/map/map';
+import { MINE, inMine, stoneAt } from '../src/game/map/map';
 import { newlyMined, regrowDaysOf } from '../src/game/rules/gathering';
 import { LEGEND_ROWS, clusterNodes, yieldLine } from '../src/game/ui/mapSymbols';
 import { clearOldLakeLife, makeDolphin, makeFrogfolk, makeOtter, makeShark, makeWaterTwisted, spawnLakeLife, stepSwim, updateAquatic } from '../src/game/units/lakeLife';
@@ -110,7 +110,9 @@ import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopSte
 import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
-import { isSfxMuted, playDialogueBlips, playSfx, toggleSfx, type SfxId } from '../src/game/ui/sfx';
+import { isSfxMuted, playDialogueBlips, playSfx, readPack, toggleSfx, type SfxId } from '../src/game/ui/sfx';
+import { SFX_FILES } from '../src/game/ui/sfxFiles';
+import { stepSound } from '../src/game/player/footstep';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic, equipped, heldRelic, placeRelicQuietly } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
@@ -3042,12 +3044,34 @@ const sfxAll: SfxId[] = [
   'step', 'hoe', 'water', 'harvest', 'door',
   'hit_blunt', 'hit_slash', 'bow', 'hurt',
   'transform', 'twist_roar', 'relic_use',
+  ...(Object.keys(SFX_FILES) as SfxId[]),
 ];
 const mute0 = isSfxMuted();
 for (const id of sfxAll) playSfx(id);
 playDialogueBlips(30);
 assert.equal(toggleSfx(), !mute0, '효과음 음소거 토글이 반영되어야 함');
 assert.equal(toggleSfx(), mute0);
+// 발소리는 선 바닥을 따른다
+{
+  const spot = (ok: (i: number) => boolean) => { const i = tile.findIndex((_, k) => ok(k)); assert.ok(i >= 0); return stepSound(i % W, Math.floor(i / W)); };
+  const out = (i: number) => i < OUTDOOR_H * W;
+  assert.equal(spot((i) => out(i) && tile[i] === SOIL), 'step_grass');
+  assert.equal(spot((i) => out(i) && tile[i] === LAKE), 'step_water');
+  assert.equal(spot((i) => out(i) && tile[i] === ROAD && stoneAt(i % W, Math.floor(i / W))), 'step_stone');
+  assert.equal(spot((i) => out(i) && tile[i] === ROAD && !stoneAt(i % W, Math.floor(i / W))), 'step_dirt');
+  const inside = (name: string) => { const [x, y] = B.find((b) => b.name === name)!.floors[0]; return stepSound(x, y); };
+  assert.equal(inside('주인공 집'), 'step_stone', '초가 바닥은 돌이다');
+  assert.equal(inside('목수의 집'), 'step_wood');
+}
+// 소리 묶음의 머리글 읽기
+{
+  const head = new TextEncoder().encode('{"hoe":[[0,2],[2,1]]}');
+  const data = new Uint8Array(4 + head.length + 3);
+  new DataView(data.buffer).setUint32(0, head.length, true);
+  data.set(head, 4);
+  assert.deepEqual(readPack(data.buffer), { index: { hoe: [[0, 2], [2, 1]] }, at: 4 + head.length });
+  assert.throws(() => readPack(new TextEncoder().encode('<!doctype html>').buffer), '묶음 대신 웹 페이지가 오면 만든 소리로 돌아간다');
+}
 
 // 41. UI 스타일·에셋 정의(Grim/Classic/MockUp3/체력바/지갑) & NPC·적 감정·행동 말풍선
 const assetsRaw = JSON.parse(readFileSync('assets.json', 'utf8')) as {

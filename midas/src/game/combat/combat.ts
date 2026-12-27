@@ -756,7 +756,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   const isSlash = /단검|베기|창|할퀴기|물어뜯기|일격|엑스칼리버/.test(atk.n);
   const blocked = applyDmg(t, d, c, !!atk.nonlethal);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
-  if (blocked) playSfx('hit_blunt');
+  if (blocked) playSfx('block');
   else {
     playSfx(isSlash ? 'hit_slash' : 'hit_blunt');
     if (t.isP || t.dead) playSfx('hurt');

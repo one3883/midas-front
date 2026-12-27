@@ -31,6 +31,7 @@ import { moveHint, render } from '../render/render';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { playSfx } from '../ui/sfx';
+import { stepSound } from './footstep';
 import { RIDE_STEP, carryRider, horseOffers, riding } from '../village/horses';
 import { LINES, talkLine } from '../units/dialogue';
 import { family, who } from '../units/people';
@@ -262,7 +263,7 @@ export function move(dx: number, dy: number) {
   syncCarriedDowned(); // 업은 쓰러진 사람도 같은 칸으로 (village/downedHelp.ts)
   if (!wasIndoor && indoor(P.x, P.y)) P.enteredAt = G.mins;
   if (wasIndoor !== indoor(P.x, P.y) || t === DOOR || warpThrough) playSfx('door');
-  else playSfx('step');
+  else playSfx(stepSound(P.x, P.y));
   // 떨어진 물건 줍기
   const it = G.items.find((i) => i.x === P.x && i.y === P.y);
   if (it && it.kind === 'good' && it.id && !hasRoom(P.inv, it.id)) log(`${J(ITEM_NAMES[it.id] ?? it.id, '이', '가')} 떨어져 있다. ${BAG_FULL_MSG}`); // 줍지 않고 그 자리에 둔다
@@ -425,6 +426,7 @@ function openUpgradeMenu(n: Npc) {
           return;
         }
         const res = orderUpgrade(P, n, t, next);
+        if (res.ok) playSfx('anvil');
         if (res.ok) say(n, UPGRADE_OVERNIGHT ? '“두고 가. 내일 아침이면 날이 서 있을 거야.”' : '“자, 날 세웠다.”');
         log(res.msg);
       },

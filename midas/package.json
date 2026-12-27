@@ -18,6 +18,7 @@
     "preview": "vite preview",
     "phone": "node scripts/phone-test.mjs",
     "mana": "node scripts/pack-mana.mjs",
+    "sfx": "node scripts/pack-sfx.mjs",
     "font": "node scripts/build-font.mjs"
   },
   "dependencies": {

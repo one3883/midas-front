@@ -542,3 +542,19 @@ assert.deepEqual(newTrip(1, picks(DEFAULT), 100, { place: 'weald', level: 1, sol
   assert.deepEqual([start(1, 0), start(3, 3), start(3, 2), start(5, 3), start(5, 6), start(5, 0)], [0, 0, 20, 30, 0, 50]);
 }
 console.log('대열 전투 시험판 테스트 통과');
+
+// 소리는 화면에 나오는 기술 이름을 따른다 (battle-dd/sound.ts)
+{
+  const { hitSound, swingSound, voiceOf } = await import('../src/game/battle-dd/sound');
+  const bear = { art: 'bear' }, knight = { art: 'knight-m-01' }, thief = { art: 'hunter-m-03' };
+  assert.equal(hitSound('할퀴기', bear, thief), 'hit_claw');
+  assert.equal(hitSound('달려들어 물기', { art: 'dog' }, thief), 'hit_bite');
+  assert.equal(hitSound('단검 긋기', thief, bear), 'hit_slash');
+  assert.equal(hitSound('단검 긋기', thief, knight), 'hit_metal', '갑옷에 칼이 닿으면 쇳소리');
+  assert.equal(hitSound('망치 내려치기', knight, bear), 'hit_blunt');
+  assert.equal(hitSound('번개로 찍기', { art: 'wandMage-m-01' }, thief), 'bolt');
+  assert.equal(swingSound('겨눠 쏘기', true), 'bow');
+  assert.equal(swingSound('몰아 베기'), 'swing');
+  assert.equal(voiceOf({ art: 'twisted/clay' }), 'twisted');
+  assert.equal(voiceOf(thief), null, '사람은 짐승 소리를 내지 않는다');
+}
