@@ -5,6 +5,7 @@ import { PLAN_WALLS } from './townPlan';
 import { inSouthwest } from './southwestPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
+import { POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from './southwestPosts';
 import { CAVE_LINES, CAVE_ORES, CAVE_RECTS, caveRoomAt } from './caves';
 import { W, H as FILE_H, layer, place, places, tilesets, tileSize } from './town';
 
@@ -507,6 +508,7 @@ export const ORE_NODES: readonly { x: number; y: number; ore: OreKind }[] = [
     ore: p.name as OreKind,
   })),
   ...CAVE_ORES.map(([x, y]) => ({ x, y, ore: 'copper' as OreKind })), // 남서 구리 굴의 바위 (2×2칸의 왼쪽 위 칸)
+  ...POST_ORES, // 남서에서 적이 지키는 자리 둘레 (map/southwestPosts.ts)
 ];
 
 /** 동쪽 광산 (지도의 type mine 네모, 칸 단위). 노천 채석장이고 남문에서 동쪽 통로로 돌아 들어간다. 옛 지도에는 없어 null */
@@ -525,7 +527,7 @@ export const HERB_NODES: readonly { x: number; y: number; herb: HerbKind }[] =
     x: Math.floor(Number(p.x) / tileSize),
     y: Math.floor(Number(p.y) / tileSize),
     herb: p.name as HerbKind,
-  }));
+  })).concat(POST_HERBS);
 
 /** 산딸기 덤불 (지도의 type berryNode 점). 성 안 풀밭에만 있고 칸을 막지 않는다 */
 export const BERRY_NODES: readonly { x: number; y: number }[] =
@@ -538,7 +540,7 @@ export const FLOWER_NODES: readonly { x: number; y: number; flower: FlowerKind }
     x: Math.floor(Number(p.x) / tileSize),
     y: Math.floor(Number(p.y) / tileSize),
     flower: p.name as FlowerKind,
-  }));
+  })).concat(POST_FLOWERS);
 
 /** 섬유 식물 (지도의 type fiberNode 점, 이름이 식물): 바이킹 아마·대마, 요정 심연 모시풀, 남서 목화, 남동 용설란. 칸을 막지 않는다 */
 export type FiberKind = 'linen' | 'cotton' | 'hemp' | 'ramie' | 'agave';
@@ -547,7 +549,7 @@ export const FIBER_NODES: readonly { x: number; y: number; fiber: FiberKind }[] 
     x: Math.floor(Number(p.x) / tileSize),
     y: Math.floor(Number(p.y) / tileSize),
     fiber: p.name as FiberKind,
-  }));
+  })).concat(POST_FIBERS);
 
 /** 주인공 집 아래 큰 바위 (지도의 type boulder 점 = 왼쪽 칸). 오른쪽 칸까지 2칸을 '충돌' 층이 막는다. 곡괭이로만 깬다 (rules/gathering.ts) */
 export const BOULDERS: readonly { x: number; y: number }[] =
@@ -642,6 +644,7 @@ export function roomSight(x: number, y: number): { bid: number; rect?: { x: numb
   return { bid: b?.warp && !loose ? -1 : bid, rect: loose };
 }
 /** 남서 산의 동굴 방 (map/caves.ts): 바위는 벽, 물·턱·돌·구덩이는 가구처럼 막히고 시야는 가리지 않는다. 건물 번호는 없다 */
+for (const o of POST_ORES) tile[I(o.x, o.y)] = TREE; // 남서 구역 둘레의 광맥. 다른 광맥처럼 칸을 막는다
 for (const r of CAVE_RECTS) r.cells.forEach((row, dy) => {
   for (let dx = 0; dx < r.w; dx++) tile[I(r.x + dx, r.y + dy)] = row[dx] === '#' ? WALL : row[dx] === '.' ? FLOOR : STALL;
 });

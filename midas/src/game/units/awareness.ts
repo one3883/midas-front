@@ -18,6 +18,7 @@ import { LAKE } from '../map/tiles';
 import { P, pMonster } from '../player/player';
 import { startCombat } from '../combat/combat';
 import { FIGHTERS } from './people';
+import { postRoused } from './postZones';
 
 /** 지도 위의 유닛 (플레이어 말고) */
 export type Unit = Npc | Foe;
@@ -120,7 +121,7 @@ export function checkDiscovery() {
   const party = partyMembers();
   for (const u of allUnits()) {
     if (attitudeOf(u) !== '적대') continue;
-    if (isFoeUnit(u) && (u.fleeing || u.outing || (u.roadGuard && !u.roadPrompted))) continue; // 달아나거나 길 위 거리 선택 전이면 먼저 덮치지 않는다
+    if (isFoeUnit(u) && (u.fleeing || u.outing || (u.roadGuard && !u.roadPrompted) || (u.post && !postRoused(u)))) continue; // 달아나거나 길 위 거리 선택 전이면 먼저 덮치지 않는다
     if (party.some((m) => canSee(u, m))) {
       startCombat([u], '발견');
       return;

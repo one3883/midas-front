@@ -26,7 +26,7 @@ const ONE_BODY_DROP: Partial<Record<Foe['kind'], readonly [number, number]>> = {
 /** 이 적을 쓰러뜨리면 나오는 씨앗 (없으면 null). 마을 사람이었거나 이야기가 있는 뒤틀린 자, 물속 생물에게서는 나오지 않는다 */
 export function seedDropOf(f: Foe, day = dayOf()): SeedDrop | null {
   const drop = ONE_BODY_DROP[f.kind];
-  if (!drop || f.origin || f.nameless || f.classmate || f.forestKing || f.aquatic) return null;
+  if (!drop || f.origin || f.nameless || f.classmate || f.forestKing || f.post || f.aquatic) return null;
   if (hash01(I(f.x, f.y), day, 1216) >= drop[0]) return null;
   return { item: CROPS.oneBodyGourd.seedItem, n: drop[1] };
 }

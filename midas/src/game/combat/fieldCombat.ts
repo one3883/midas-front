@@ -166,7 +166,7 @@ function fellFoe(f: Foe, by: Person) {
         );
       }
     }
-    if (f.kind === 'bear' && !G.foes.some((o) => o.kind === 'bear')) {
+    if (f.kind === 'bear' && !G.foes.some((o) => o.kind === 'bear' && !o.post)) {
       if (resolveSupplyCrisis('bear')) {
         log('사나운 곰이 쓰러져 숲 사냥길이 다시 열렸다!');
         noteRecent({ kind: 'crisisSolved', crisis: 'bear', byPlayer: by.isPlayer });
@@ -182,7 +182,7 @@ function fellFoe(f: Foe, by: Person) {
       G.items.push({ x: f.x, y: f.y, kind: 'coin', amt: m });
       log('도적이 쓰러진다. 허리춤에서 돈주머니가 떨어진다.');
     } else if (seen(f.x, f.y)) log('도적이 쓰러진다.');
-    if (!G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit')) {
+    if (!G.foes.some((o) => !o.post && (o.kind === 'bandit' || o.kind === 'wandbandit'))) {
       if (resolveSupplyCrisis('bandit')) {
         log('길목 도적들이 물러나 상단 교역로가 다시 열렸다!');
         noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: by.isPlayer });

@@ -18,6 +18,7 @@ import { emitWitnessedRumor, rumor } from '../village/rumor';
 import { awareOf } from '../village/awareness';
 import { face, sightOf } from './awareness';
 import { MAT_COLOR } from './people';
+import { postFoeStep } from './postFoes';
 import { attachBanditLife, attachWildTwistedLife } from '../village/lifeStories';
 import { FOREST_KING_ANCHOR, forestKingStep } from './forestKing';
 import { dogAtCorpse, rottingCorpse } from '../map/corpses';
@@ -65,7 +66,7 @@ export function wandBandit(x: number, y: number, leaveAt?: number): Foe {
  * 경계 태도라 먼저 덤비지 않고 사람을 피한다. 하나를 건드리면 무리가 함께 싸운다. 빠르다.
  */
 export function spawnHerd() {
-  if (G.foes.some((f) => f.kind === 'sixleg')) return;
+  if (G.foes.some((f) => f.kind === 'sixleg' && !f.post)) return;
   const [cx, cy] = rpick(wasteT);
   const c = 2 + (chance(0.5) ? 1 : 0);
   for (let k = 0; k < c; k++) {
@@ -117,7 +118,7 @@ export const SW_WILD_TARGETS: readonly [Foe['kind'], (x: number, y: number, faci
   ['fox', makeFox, 3, 6],
   ['badger', makeBadger, 2, 6],
   ['moose', makeMoose, 2, 6],
-  ['snake', makeSnake, 1, 11],
+  // 먼저 덤비는 독사는 돌아다니지 않는다. 산의 웅덩이에 모여 산다 (map/southwestPosts.ts, 2026-12-28 결정)
 ];
 
 const SW_RECT = district('가을빛 구릉');
@@ -259,7 +260,7 @@ function wildSpot(minDoorDist: number): [number, number] | null {
 
 /** 숲과 분지 둘레 야생동물을 채운다 (처음 시작 & 낮 시간 보충 공용) */
 export function spawnWildlife(initial = false, bearTarget = 1) {
-  const countOf = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k && !f.swWild).length;
+  const countOf = (k: Foe['kind']) => G.foes.filter((f) => f.kind === k && !f.swWild && !f.post).length;
   const passiveTargets: [Foe['kind'], (x: number, y: number) => Foe, number][] = [
     ['squirrel', makeSquirrel, 2],
     ['fox', makeFox, 2],
@@ -523,6 +524,7 @@ function stepFoe(f: Foe, tick: number) {
     return;
   }
   if (f.dungeon !== undefined && !f.follow) return dungeonFoeStep(f); // 회관 던전의 적은 제 규칙으로 움직인다 (units/dungeonFoes.ts)
+  if (f.post) return postFoeStep(f); // 남서 구역을 지키는 적은 제 구역 안에서만 움직인다 (units/postFoes.ts)
   if (f.outing) return; // 외출 길목을 막고 선 무리는 주인공이 고를 때까지 제자리에 있다 (combat/outing.ts)
   // 숲의 왕은 바위산 꼭대기를 떠나지 않는다 (우연을 쓰지 않는다)
   if (f.forestKing) {

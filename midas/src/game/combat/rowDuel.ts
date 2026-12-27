@@ -39,6 +39,7 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { npcDie, who } from '../units/people';
 import { gearEndLine, allyFighterKey, applyForestKing, applyOther, duelFoeId, npcCastId, ownCast, personFate, tallyFoes, type DuelScript, type FoeEnd } from './duel';
 import { duelBackdrop } from './duelBackdrop';
+import { postById, postSpec } from '../units/postZones';
 import { baitInBag, isNamedTwisted, negotiateFoodName, negotiateFoodsInBag } from './pacify';
 
 /** 묶인 친구의 오른팔: 분사를 부를 때마다 굶주림이 이만큼 오르고, 이만큼이면 움직이지 않는다 */
@@ -78,6 +79,8 @@ const likes = (p: Profile) => {
   const all = p.skills.filter((s) => s.side === 'enemy').flatMap((s) => s.launch);
   return all.length ? all.reduce((n, r) => n + r, 0) / all.length : 2.5;
 };
+/** 자리가 정해진 적(남서 구역)은 자료에 적힌 차례대로 선다 */
+const slotOf = (u: Unit) => (isFoeUnit(u) && u.post ? u.slot ?? 0 : 0);
 /** 그 칸에서 쓸 수 있는 기술부터 넷. 오른팔을 쓰는 사람은 모두 들고 나간다 */
 const pickSkills = (p: Profile, rank: number) => (p.key === 'mika' ? p.skills : [...p.skills].sort((x, y) => Number(y.launch.includes(rank)) - Number(x.launch.includes(rank))).slice(0, 4));
 
@@ -113,6 +116,7 @@ const rival = (job: string, level: number, name: string, art?: string): Profile 
 const foeInfo = (u: Unit): FoeProfile | null => {
   const id = duelFoeId(u);
   if (!isFoeUnit(u) || !id || id === 'person') return null;
+  if (u.gate) return { id }; // 돌문 안의 것은 먹이도 겁주기도 받지 않는다
   return id === 'twisted' ? twistedFoe(u.mat, isNamedTwisted(u)) : FOES[id];
 };
 /** i는 적 가운데 몇째인지, nth는 도적 가운데 몇째인지 */
@@ -123,6 +127,12 @@ function foeOf(u: Unit, script?: DuelScript, i = 0, nth = 0): Profile {
     return { ...p, name: script.foeName, art: [script.foeCast, ...script.packCasts ?? []][i] ?? p.art, tint: 0 };
   }
   if (!isFoeUnit(u)) return rival(JOB[allyFighterKey(u)] ?? 'scout', levelOf(u), who(u), npcCastId(u));
+  // 남서 구역의 적: 수치는 원작 적, 이름과 그림은 우리 자료 (map/southwestPosts.ts)
+  const post = postSpec(u);
+  if (post) {
+    const p = ROW_FOES[post.row];
+    return { ...p, name: post.name, art: post.art ?? p.art, tint: post.tint, skills: renamed(p.skills, post.skills ?? {}) };
+  }
   const info = foeInfo(u)!;
   if (info.id === 'bandit') {
     const [job, art] = BANDITS[nth % BANDITS.length];
@@ -218,7 +228,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const unitOf = (i: number) => all.find((u) => u.id === `hero${i}`)!;
 
   const bandits = [foe, ...pack].filter((u) => duelFoeId(u) === 'bandit');
-  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: foeOf(ref, script, i, Math.max(0, bandits.indexOf(ref as Foe))) })).sort((x, y) => likes(x.p) - likes(y.p));
+  let foes = [foe, ...pack].map((ref, i) => ({ ref, p: foeOf(ref, script, i, Math.max(0, bandits.indexOf(ref as Foe))) })).sort((x, y) => slotOf(x.ref) - slotOf(y.ref) || likes(x.p) - likes(y.p));
   // 네 칸을 넘으면 큰 적도 한 칸씩 선다
   if (foes.reduce((n, f) => n + f.p.size, 0) > 4) foes = foes.map((f) => ({ ...f, p: { ...f.p, size: 1 } }));
 
@@ -234,7 +244,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
   const battle = newBattle((Math.imul(G.mins | 0, 2654435761) ^ G.tick) | 0, party, foes.map((f) => f.p), {
     light: lightNow(),
     // 숲의 왕은 늘 성한 몸으로 맞는다 (조금씩 깎아 잡지 못한다)
-    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && ref.forestKing ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
+    foeHp: foes.map(({ ref }) => (isFoeUnit(ref) && (ref.forestKing || ref.gate) ? 1 : isFoeUnit(ref) ? ref.hp / ref.max : bodyRatio(ref.body))),
     talk: script?.noParley ? undefined : talkOf(slots, spent),
     script: script && ruleOf(script),
   });
@@ -378,7 +388,7 @@ const domView: RowView = (row, onDone) => {
   const el = document.createElement('div');
   el.className = 'dd-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { backdrop: duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row), icon: itemIcon, kit: (id) => kitOf(row, id) } });
+  const h = mountBattle(el, { backdrop: postById(row.foes.map((s) => s.ref).find((u) => isFoeUnit(u))?.post)?.backdrop ?? duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row), icon: itemIcon, kit: (id) => kitOf(row, id) } });
   return { destroy() { h.destroy(); el.remove(); } };
 };
 let view = domView;

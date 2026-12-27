@@ -22,6 +22,15 @@ import { SW_CUTS, SW_GROUND, SW_STAND } from '../src/game/render/southwestArt';
 import { dialogKey, dialogOpen } from '../src/game/ui/choice';
 import { swBearDen } from '../src/game/units/foes';
 import { FOREST_KING_ANCHOR } from '../src/game/units/forestKing';
+import { attitudeOf, checkDiscovery } from '../src/game/units/awareness';
+import { duelPack, duelTarget } from '../src/game/combat/duel';
+import { setRowView, type RowDuel } from '../src/game/combat/rowDuel';
+import { LOOKS } from '../src/game/battle-dd/monsters';
+import { ITEM_NAMES } from '../src/game/player/inventory';
+import { POSTS, POST_FIBERS, POST_FLOWERS, POST_HERBS, POST_ORES } from '../src/game/map/southwestPosts';
+import { postFoeStep } from '../src/game/units/postFoes';
+import { postCells, postRoused } from '../src/game/units/postZones';
+import { postManned, southwestPostsTurn } from '../src/game/village/southwestPosts';
 import { gateHeld, southwestHint, southwestThingAt, southwestTurn, touchSouthwest } from '../src/game/village/southwest';
 
 const rows = readFileSync('scripts/southwest-cells.txt', 'utf8').replace(/\r/g, '').split('\n').filter((r) => r.length);
@@ -157,6 +166,9 @@ for (const d of DECKS) {
   assert.deepEqual(way, Array.from({ length: d.w + 1 }, (_, k) => I(d.x + k, d.y)), '눌러서 걷는 길이 다리를 지난다');
 }
 
+// 걷는 시험 동안 떠돌이 곰이 끼어들지 않게 치워 둔다 (자리가 판마다 달라 가끔 싸움이 난다)
+const roaming = G.foes;
+G.foes = [];
 // 동굴: 열두 곳이 굴 방 여섯으로 둘씩 이어진다. 앞 칸에서 위로 걸으면 방으로, 방에서 트인 쪽으로 걸으면 바깥 동굴 앞으로 나온다
 const roomFlood = (r: (typeof CAVE_RECTS)[number], x: number, y: number) => {
   const seen = new Set([I(x, y)]);
@@ -241,6 +253,8 @@ const roomFlood = (r: (typeof CAVE_RECTS)[number], x: number, y: number) => {
   CAVES.forEach(([x, y], k) => assert.ok(playerPath(...SOUTH_GATE, x, y + 2), `${k + 1}번 동굴까지 길이 있다`));
 }
 
+G.foes = roaming;
+
 // 구리 굴의 광맥: 네 칸 바위 어디를 쳐도 한 광맥이고, 곁에 설 자리가 있다
 {
   const ores = ORE_NODES.filter((o) => caveRoomAt(o.x, o.y));
@@ -291,9 +305,12 @@ const roomFlood = (r: (typeof CAVE_RECTS)[number], x: number, y: number) => {
 {
   const maples = BIG_TREES.filter((t) => t.kind === 'maple');
   assert.equal(maples.length, 6);
-  const near = (x: number, y: number) => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => open.has(I(x + dx, y + dy)));
+  const beside = (cells: Set<number>) => (x: number, y: number) => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => cells.has(I(x + dx, y + dy)));
+  const near = beside(open), ochreGate = STONE_GATES.find((g) => g.id === 'ochre')!, inRuins = beside(flood(ochreGate.gate[0] + 1, ochreGate.gate[1] + 1, pass));
   for (const t of maples) assert.ok(near(t.base!.x, t.base!.y), `단풍나무 ${t.base!.x},${t.base!.y}`);
-  for (const o of ORE_NODES) if (inSouthwest(o.x, o.y)) assert.ok(near(o.x, o.y), `광맥 ${o.x},${o.y}`);
+  for (const o of ORE_NODES) if (inSouthwest(o.x, o.y) && !POST_ORES.includes(o as (typeof POST_ORES)[number])) assert.ok(near(o.x, o.y), `광맥 ${o.x},${o.y}`);
+  // 적이 지키는 자리의 광맥: 산의 웅덩이는 걸어서, 유적은 황토 바위밭 돌문을 지나 닿는다
+  for (const o of POST_ORES) assert.ok(near(o.x, o.y) || inRuins(o.x, o.y), `광맥 ${o.x},${o.y}`);
 }
 
 // 새 무덤은 남문 서쪽 길가의 무덤 터 둘레에 묻힌다
@@ -304,4 +321,135 @@ const roomFlood = (r: (typeof CAVE_RECTS)[number], x: number, y: number) => {
   assert.equal(tile[I(...at)], GRAVE);
   graves.delete(I(...at));
 }
+// 구역을 지키는 적: 대열, 구역 안에서만 움직임, 들어와야 싸움, 전리품과 다시 나타남, 지름길의 절반
+{
+  const DAY = 1440, everywhere = new Set<number>();
+  for (const p of POSTS) {
+    const cells = postCells(p);
+    for (const f of p.foes) {
+      assert.ok(cells.has(I(...(f.at as [number, number]))), `${p.name} ${f.name} 자리는 구역 안의 걷는 칸이다`);
+      assert.ok(LOOKS.has(f.row.slice(0, -2)), f.row);
+      for (const [id] of f.loot.items ?? []) assert.ok(ITEM_NAMES[id], `전리품 ${id}`);
+      for (const text of [f.name, f.desc, p.open]) assert.ok(!/\[임시\]|변환|기둥/.test(text), text);
+    }
+    assert.equal(new Set(p.foes.map((f) => f.at.join())).size, p.foes.length);
+    for (const c of cells) { assert.ok(!everywhere.has(c), '구역끼리 겹치지 않는다'); everywhere.add(c); }
+  }
+  for (const id of ['pitTop', 'pitMiddle', 'pitBottom', 'altar', 'yard']) {
+    const [x0, y0, x1, y1] = POSTS.find((p) => p.id === id)!.rect;
+    const close = [...POST_ORES, ...POST_HERBS, ...POST_FIBERS].filter((o) => o.x >= x0 - 7 && o.x <= x1 + 7 && o.y >= y0 - 3 && o.y <= y1 + 3);
+    assert.ok(close.length >= 4, `${id} 둘레에 재료가 있다`);
+  }
+  for (const o of POST_ORES) {
+    assert.ok(gatherTargetAt(I(o.x, o.y)) && !pass(o.x, o.y), `광맥 ${o.x},${o.y}`);
+    assert.ok('.='.includes(rows[o.y - SW_TOP][o.x]), `광맥은 빈 땅에 놓는다 ${o.x},${o.y}`);
+    assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => pass(o.x + dx, o.y + dy)), `광맥 ${o.x},${o.y} 곁에 설 수 있다`);
+  }
+  for (const h of [...POST_HERBS, ...POST_FLOWERS, ...POST_FIBERS]) assert.ok(pass(h.x, h.y), `풀 ${h.x},${h.y}`);
+
+  let duel: RowDuel | undefined, done = () => {};
+  setRowView((row, onDone) => { duel = row; done = onDone; return { destroy() {} }; });
+  const crowd = G.npcs;
+  G.npcs = [];
+  P.story = 'main';
+  P.onDeck = undefined;
+  P.stress = 0;
+  G.mins = 40 * DAY + 12 * 60;
+  const mine = (id: string) => G.foes.filter((f) => f.post === id);
+  const leave = () => { [P.x, P.y] = [137, 100]; southwestPostsTurn(); };
+  // 실내 방은 지도 아래쪽(y 248부터)에 붙어 있다. 방 안에 있을 때 바로 위의 마당을 '가깝다'고 치지 않는다
+  G.swPosts = null;
+  [P.x, P.y] = [146, 250];
+  southwestPostsTurn();
+  assert.ok(!G.foes.some((f) => f.post), '실내에서는 구역의 적을 세우지 않는다');
+  leave();
+  assert.ok(!G.foes.some((f) => f.post), '멀리 있으면 아무도 없다');
+  for (const p of POSTS) {
+    leave();
+    G.swPosts = null;
+    while (!postManned(p)) G.mins += DAY;
+    const [x0, , , y1] = p.rect, cells = postCells(p);
+    [P.x, P.y] = [x0 - 12, y1];
+    southwestPostsTurn();
+    const foes = mine(p.id);
+    assert.equal(foes.length, p.foes.length, `${p.name} 적이 선다`);
+    southwestPostsTurn();
+    assert.equal(mine(p.id).length, foes.length, '두 번 세우지 않는다');
+    // 구역 밖에서는 서성이기만 하고 덤비지 않는다
+    for (let k = 0; k < 200; k++) {
+      G.tick++;
+      for (const f of foes) postFoeStep(f);
+      checkDiscovery();
+      assert.ok(foes.every((f) => cells.has(I(f.x, f.y))), `${p.name} 구역을 나가지 않는다`);
+    }
+    assert.ok(!duel && foes.every((f) => !postRoused(f)), `${p.name} 밖에서는 싸움이 나지 않는다`);
+    if (!p.gate) assert.ok(foes.some((f) => f.x !== p.foes[f.slot!].at[0] || f.y !== p.foes[f.slot!].at[1]), '제자리 둘레를 서성인다');
+    // 들어서면 다가와 싸움이 난다. 적은 자료에 적힌 차례대로 선다
+    const step = [...cells].find((c) => !foes.some((f) => I(f.x, f.y) === c) && foes.some((f) => cheb(f, { x: c % W, y: Math.floor(c / W) }) <= 4))!;
+    [P.x, P.y] = [step % W, Math.floor(step / W)];
+    for (let k = 0; k < 40 && !duel; k++) { G.tick++; for (const f of foes) if (!duel) postFoeStep(f); if (!duel) checkDiscovery(); }
+    assert.ok(duel, `${p.name} 들어서면 싸움이 난다`);
+    const row = duel as RowDuel;
+    assert.deepEqual(row.foes.map((s) => (s.ref as typeof G.foes[number]).name), p.foes.map((f) => f.name), `${p.name} 대열`);
+    assert.ok(row.battle.foes.reduce((n, u) => n + u.profile.size, 0) <= 4);
+    assert.ok(row.battle.foes.every((u) => u.profile.skills.every((s) => s.name)));
+    // 이긴다
+    const cash = G.money, cores = G.pknots;
+    for (const s of row.foes) row.battle.slain[s.unit.id] = 'hero0';
+    row.battle.outcome = 'win';
+    duel = undefined;
+    done();
+    assert.equal(mine(p.id).length, 0, `${p.name} 비었다`);
+    assert.equal(G.pknots - cores, p.foes.filter((f) => f.loot.core).length, '핵');
+    assert.ok(G.money - cash >= p.foes.reduce((n, f) => n + (f.loot.money?.[0] ?? 0), 0), '닢');
+    assert.equal(G.swPosts!.won[p.id], Math.floor(G.mins / DAY));
+    leave();
+    [P.x, P.y] = [x0 - 12, y1];
+    southwestPostsTurn();
+    assert.equal(mine(p.id).length, 0, '그날은 다시 나오지 않는다');
+    leave();
+    G.mins += p.days * DAY;
+    while (!postManned(p)) G.mins += DAY;
+    [P.x, P.y] = [x0 - 12, y1];
+    southwestPostsTurn();
+    assert.equal(mine(p.id).length, p.foes.length, `${p.days}일 뒤 다시 나온다`);
+  }
+  // 달아나면 적은 성한 몸으로 남고, 숨을 고르는 동안 돌문으로 빠져나온다
+  const ochre = POSTS.find((p) => p.id === 'ochre')!, gate = STONE_GATES.find((g) => g.id === 'ochre')!;
+  leave();
+  [P.x, P.y] = [77, 217];
+  southwestPostsTurn();
+  assert.ok(gateHeld(gate) && mine('ochre').every((f) => attitudeOf(f) === '적대'));
+  const lead = duelTarget(mine('ochre'))!, pack = duelPack(lead, { enemies: [...mine('crater'), ...mine('ochre')] });
+  assert.deepEqual(pack.map((f) => f.name), ['새끼 곰'], '다른 자리의 적은 끼지 않는다');
+  for (let k = 0; k < 10 && !duel; k++) checkDiscovery();
+  const row = duel as unknown as RowDuel;
+  assert.ok(row, '황토 바위밭의 싸움');
+  row.battle.foes[0].hp = 30;
+  row.battle.outcome = 'fled';
+  duel = undefined;
+  done();
+  assert.equal(mine('ochre').length, ochre.foes.length);
+  assert.ok(mine('ochre').every((f) => f.hp === f.max) && !gateHeld(gate), '달아난 뒤에는 문이 열린다');
+  // 저장
+  const saved = JSON.stringify(G.swPosts);
+  saveGame();
+  G.swPosts = null;
+  loadGame();
+  assert.equal(JSON.stringify(G.swPosts), saved);
+  const old = JSON.parse(store.get('midas-deungjan-v16')!);
+  delete old.swPosts;
+  store.set('midas-deungjan-v16', JSON.stringify(old));
+  loadGame();
+  assert.equal(G.swPosts, null, '옛 저장도 불러온다');
+  // 숲길 길목은 절반쯤의 날에만 도적이 있고, 돌아다니는 독사는 남서에 없다
+  const cut = POSTS.find((p) => p.id === 'shortcut')!;
+  G.swPosts = null;
+  const days = Array.from({ length: 400 }, (_, d) => postManned(cut, d)).filter(Boolean).length;
+  assert.ok(days > 170 && days < 230, `도적이 있는 날 ${days}/400`);
+  assert.ok(!G.foes.some((f) => f.kind === 'snake' && f.swWild));
+  setRowView(null);
+  if (!G.npcs.length) G.npcs = crowd;
+}
+
 console.log('남서 지역 테스트 통과');

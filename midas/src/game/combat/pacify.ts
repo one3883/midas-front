@@ -149,7 +149,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
     }
     G.money += silver;
     if (silver > 0 || wands > 0) playSfx('coin');
-    if (bandits.length && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
+    if (bandits.length && !G.foes.some((o) => !o.post && (o.kind === 'bandit' || o.kind === 'wandbandit')) && resolveSupplyCrisis('bandit')) {
       noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
       rumorOf('banditSolved');
     }
@@ -175,7 +175,7 @@ export function resolveCapturedChoice(captured: Fighter[], mode: 'loot' | 'bount
       if ((P.wantedLevel ?? 0) === 1 && (P.bounty ?? 0) > 0) {
         P.bounty = Math.max(0, (P.bounty ?? 0) - 20);
       }
-      if (!G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
+      if (!G.foes.some((o) => !o.post && (o.kind === 'bandit' || o.kind === 'wandbandit')) && resolveSupplyCrisis('bandit')) {
         noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
         rumorOf('banditSolved');
       }

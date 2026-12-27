@@ -31,6 +31,8 @@ import { observing, stopObserve } from '../ui/observe';
 import { playSfx } from '../ui/sfx';
 import { ch6DuelTutEligible, onCh6DuelFinished, startDuelTutorial } from '../prologue/ch6';
 import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
+import { postById, postSpec } from '../units/postZones';
+import { postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
 import { recordCombatEncounter } from '../village/lifeStories';
@@ -89,7 +91,7 @@ export const duelOpen = () => !!ROW;
 
 const isTenseUnit = (u: Unit): boolean => (
   isFoeUnit(u)
-    ? !!u.forestKing || isStrongFoe(u.kind)
+    ? !!u.forestKing || !!u.gate || isStrongFoe(u.kind)
     : FIGHTERS.includes(u.job) || u.name === IRON_KNIGHT
 );
 
@@ -153,7 +155,10 @@ export function duelTarget(participants: Unit[]): Unit | null {
 /** 1번 칸 적 뒤에 함께 설 적들 (가까운 순서 그대로, 2~4번 칸). 숲의 왕은 늘 혼자고, 숨어 있는 식구는 남의 싸움에 끌려 나오지 않는다 */
 export function duelPack(leader: Unit, sides: { enemies: Unit[] }): Unit[] {
   if (duelFoeId(leader) === 'forestKing') return [];
-  return sides.enemies.filter((u) => u !== leader && duelable(u) && duelFoeId(u) !== 'forestKing' && !(isFoeUnit(u) && u.hidden)).slice(0, MAX_PACK - 1);
+  // 남서 구역의 적은 그 자리의 대열끼리만 싸운다 (map/southwestPosts.ts)
+  const post = isFoeUnit(leader) ? leader.post : undefined;
+  if (post) return G.foes.filter((f) => f !== leader && f.post === post && duelable(f) && !f.sleep).slice(0, MAX_PACK - 1);
+  return sides.enemies.filter((u) => u !== leader && !(isFoeUnit(u) && u.post) && duelable(u) && duelFoeId(u) !== 'forestKing' && !(isFoeUnit(u) && u.hidden)).slice(0, MAX_PACK - 1);
 }
 
 /**
@@ -239,8 +244,10 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
       person: '앞을 가로막으며 싸울 자세를 잡는다.',
     };
     const foeName = script?.foeName ?? (isFoeUnit(foe) ? foe.name : who(foe));
-    log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
-    if (pack.length) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
+    const post = isFoeUnit(foe) ? postById(foe.post) : undefined;
+    if (post) log(post.open);
+    else log(`${J(foeName, '이', '가')} ${(id && opening[id]) ?? '바위 사이에서 몸을 일으킨다. 물러설 자리가 좁다.'}`);
+    if (pack.length && !post) log(`뒤쪽에 ${pack.length} 더 붙어 서 있다.`);
     if (ally) for (const n of [ally, ...more.slice(0, 2)]) log(`${J(who(n), '이', '가')} 곁으로 와 뒤에 선다.`);
     else if (beast) log(`${J(beast.name, '이', '가')} 곁으로 와 뒤에 선다.`);
     const mates = ally ? [ally, ...more.slice(0, 2)] : [];
@@ -281,6 +288,7 @@ function finishRow() {
 
 /** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다 */
 function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[]) {
+  postFought(foes.filter(isFoeUnit), over === 'win', foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;
@@ -338,7 +346,7 @@ export function tallyFoes(foes: Unit[], ends: FoeEnd[], kills: Foe[], foeName: s
   ends.forEach((e, i) => {
     const f = foes[i];
     if (e.over !== 'win' || !f || !isFoeUnit(f)) return;
-    const big = e.profile.id === 'forestKing' || e.profile.id === 'twisted';
+    const big = e.profile.id === 'forestKing' || (f.post ? !!postSpec(f)?.boss : e.profile.id === 'twisted');
     addLifeMoment({ kind: 'fight', key: big ? undefined : `win:${e.profile.id}`, text: `${big ? '' : '처음으로 '}${J(f.name, '을', '를')} 쓰러뜨렸다.` });
   });
   if (kills.length) {

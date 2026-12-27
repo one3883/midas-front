@@ -57,6 +57,7 @@ import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
+import { postLoot } from '../village/southwestPosts';
 import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
 import { LIMB_HOOK, LIMB_SHIELD, SHOT_COOL, SHOT_LIMBS, type ShotLimb } from '../battle/gear';
@@ -1142,7 +1143,11 @@ export function checkEnd(): boolean {
 export function claimKills(kills: readonly Foe[]): string[] {
   const loot: string[] = [];
   for (const r of kills) {
-    if (r.kind === 'dog') addDecal(r.x, r.y, 'dog', 600);
+    if (r.post) {
+      // 남서 구역의 적은 자리마다 전리품이 정해져 있다 (map/southwestPosts.ts)
+      const got = postLoot(r);
+      if (got) loot.push(got);
+    } else if (r.kind === 'dog') addDecal(r.x, r.y, 'dog', 600);
     else if (r.kind === 'bandit') {
       const m = 10 + R(20);
       G.money += m;
@@ -1207,12 +1212,12 @@ export function claimKills(kills: readonly Foe[]): string[] {
     const seed = seedDropOf(r);
     if (seed && receive(seed.item, seed.n)) loot.push(`${ITEM_NAMES[seed.item]} ${seed.n}개`);
   }
-  if (kills.some((r) => r.kind === 'bear') && !G.foes.some((o) => o.kind === 'bear') && resolveSupplyCrisis('bear')) {
+  if (kills.some((r) => r.kind === 'bear' && !r.post) && !G.foes.some((o) => o.kind === 'bear' && !o.post) && resolveSupplyCrisis('bear')) {
     log('사나운 곰을 쓰러뜨려 숲 사냥길이 다시 열렸다!');
     noteRecent({ kind: 'crisisSolved', crisis: 'bear', byPlayer: true });
     rumorOf('bearSolved');
   }
-  if (kills.some((r) => r.kind === 'bandit' || r.kind === 'wandbandit') && !G.foes.some((o) => o.kind === 'bandit' || o.kind === 'wandbandit') && resolveSupplyCrisis('bandit')) {
+  if (kills.some((r) => !r.post && (r.kind === 'bandit' || r.kind === 'wandbandit')) && !G.foes.some((o) => !o.post && (o.kind === 'bandit' || o.kind === 'wandbandit')) && resolveSupplyCrisis('bandit')) {
     log('길목 도적들을 물리쳐 교역로가 다시 열렸다!');
     noteRecent({ kind: 'crisisSolved', crisis: 'bandit', byPlayer: true });
     rumorOf('banditSolved');

@@ -298,6 +298,7 @@ export function maybeEncounter(force: boolean) {
       (f) =>
         f.kind === 'tw' &&
         !f.forestKing &&
+        !f.post &&
         !f.hidden &&
         !f.aquatic &&
         !f.follow &&

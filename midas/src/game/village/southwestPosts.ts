@@ -1,0 +1,81 @@
+// 남서 구역의 적이 나타나고 사라지는 때와 전리품 (자료 map/southwestPosts.ts, 움직임 units/postFoes.ts).
+//
+//   - 회관 던전의 적처럼 주인공이 가까이 있을 때만 세계에 있다. 멀어지면 거두므로 주민의 하루나 떠도는 적의 셈에 섞이지 않는다.
+//   - 이기면 그날을 적어 두고, 정한 날이 지나야 다시 나온다. 달아나면 살아남은 적이 성한 몸으로 그대로 있다.
+//   - 숲길 길목의 도적은 날마다 절반의 확률로 나와 있다. 날짜로 정하므로(hash01) 그날 안에는 바뀌지 않는다.
+import { hash01 } from '../core/random';
+import { G } from '../core/state';
+import { dayOf } from '../core/time';
+import type { Foe } from '../core/types';
+import { OUTDOOR_H } from '../map/map';
+import { POSTS, type Post } from '../map/southwestPosts';
+import { ITEM_NAMES } from '../player/inventory';
+import { receive } from '../player/pickup';
+import { P, pMonster } from '../player/player';
+import { MAT_COLOR } from '../units/people';
+import { postById, postSpec } from '../units/postZones';
+
+/** 저장에 남는 것. near = 지금 곁이라 살펴본 자리, won = 자리마다 마지막으로 이긴 날 */
+export interface SouthwestPosts { near: string[]; won: Record<string, number> }
+const NEAR = 40, FAR = 52;
+/** 주인공에서 구역 네모까지의 거리 */
+const away = ({ rect: [x0, y0, x1, y1] }: Post) => Math.max(x0 - P.x, P.x - x1, y0 - P.y, P.y - y1, 0);
+const TRAITS = { 연방신뢰: 15, 인정: 30, 자기보호: 65, 야망: 60, 의리: 40, 사교성: 35 };
+
+/** 오늘 이 자리에 적이 나와 있나 */
+export function postManned(p: Post, day = dayOf()): boolean {
+  const won = G.swPosts?.won[p.id];
+  if (won !== undefined && day - won < p.days) return false;
+  return p.chance === undefined || hash01(day, p.rect[0], 6151) < p.chance;
+}
+const makePostFoe = (p: Post, slot: number): Foe => {
+  const s = p.foes[slot];
+  return {
+    kind: s.kind, name: s.name, mat: s.mat, color: s.mat ? MAT_COLOR[s.mat] : undefined, x: s.at[0], y: s.at[1], hp: s.hp, max: s.hp, armor: 0, dmg: 3, hit: 0.5, sleep: 0,
+    aggr: true, sight: p.gate ? 12 : 8, facing: [0, p.gate === 'rocks' ? 1 : -1], desc: s.desc, tr: s.kind === 'bandit' ? { ...TRAITS } : undefined, post: p.id, slot, gate: p.gate,
+  };
+};
+
+/** 매 턴 (world.ts): 다가가면 적을 세우고 멀어지면 거둔다. 외출 길에는 정해진 싸움만 있으므로 세우지 않는다 */
+export function southwestPostsTurn() {
+  // 집 안·굴 방은 지도 아래쪽에 붙여 놓은 자리라 칸 거리로 재면 안 된다
+  const off = P.y >= OUTDOOR_H || P.gone || !!P.spectator || pMonster() || G.outing?.phase === 'out' || G.outing?.phase === 'back';
+  for (const p of POSTS) {
+    const near = !!G.swPosts?.near.includes(p.id), d = off ? Infinity : away(p);
+    if (!near && d <= NEAR) {
+      G.swPosts ??= { near: [], won: {} };
+      G.swPosts.near.push(p.id);
+      if (postManned(p)) p.foes.forEach((_, slot) => G.foes.push(makePostFoe(p, slot)));
+    } else if (near && d > FAR) {
+      G.swPosts!.near = G.swPosts!.near.filter((id) => id !== p.id);
+      if (G.sel && 'post' in G.sel && G.sel.post === p.id) G.sel = null;
+      G.foes = G.foes.filter((f) => f.post !== p.id);
+    }
+  }
+}
+
+/** 대열 전투가 끝난 뒤 (combat/duel.ts). calm = 말이나 먹이로 물러난 적 */
+export function postFought(foes: readonly Foe[], won: boolean, calm: readonly Foe[]) {
+  const id = foes.find((f) => f.post)?.post;
+  if (!id) return;
+  const rest = G.foes.filter((f) => f.post === id);
+  if (!won) { for (const f of rest) f.hp = f.max; return; }
+  G.swPosts ??= { near: [id], won: {} };
+  G.swPosts.won[id] = dayOf();
+  G.foes = G.foes.filter((f) => !calm.includes(f) || f.post !== id);
+  for (const f of rest) { f.aggr = false; f.provoked = false; f.gate = undefined; } // 쓰러져 잠든 것은 깨어나도 덤비지 않는다
+}
+
+/** 쓰러뜨린 적에게서 얻는 것 (combat/combat.ts claimKills). 개수는 자리와 날짜로 정한다 */
+export function postLoot(f: Foe): string {
+  const loot = postSpec(f)?.loot, got: string[] = [];
+  if (!loot) return '';
+  if (loot.core) { G.pknots++; got.push(`${f.mat} 빛깔의 핵`); }
+  if (loot.money) {
+    const n = loot.money[0] + Math.floor(hash01(dayOf(), f.slot ?? 0, postById(f.post)!.rect[0]) * (loot.money[1] - loot.money[0] + 1));
+    G.money += n;
+    got.push(`${n}닢`);
+  }
+  for (const [item, n] of loot.items ?? []) if (receive(item, n)) got.push(`${ITEM_NAMES[item]} ${n}개`);
+  return got.length ? `${f.name}: ${got.join(', ')}` : '';
+}

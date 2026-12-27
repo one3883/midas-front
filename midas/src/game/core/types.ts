@@ -698,6 +698,8 @@ export interface Foe {
   den?: Pos; // 곰의 굴 자리 (영역 곰 전용, 저장 호환 선택 필드)
   denRange?: number; // 곰의 영역 반경 (칸, 생략 시 기본값)
   warnedAt?: number; // 영역 안에서 주인공에게 처음 경고한 시각 (G.mins)
+  post?: string; // 남서 구역을 지키는 적: 자리 이름 (map/southwestPosts.ts POSTS). 구역을 나가지 않는다
+  slot?: number; // 그 자리의 대열에서 몇째인가 (post와 함께)
   dungeon?: number; // 회관 던전의 적 번호 (map/dungeonPlan.ts DUNGEON_FOES). 주인공이 던전에 있는 동안만 있다
   swWild?: boolean; // 남서 가을빛 구릉 출현표 몫 (선택 필드)
   follow?: boolean;

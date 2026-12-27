@@ -30,7 +30,7 @@ const MAX_SENSE = 14;
 
 /** 주민이 위험으로 알아챌 적인가. 숨어 사는 것·따라오는 것·호수 생물·순한 들짐승은 뺀다 */
 export function isThreatFoe(f: Foe): boolean {
-  if (f.aquatic || f.follow || f.settled || f.hidden || f.dungeon !== undefined) return false;
+  if (f.aquatic || f.follow || f.settled || f.hidden || f.post || f.dungeon !== undefined) return false;
   return f.kind === 'tw' || f.kind === 'dog' || f.kind === 'bandit' || f.kind === 'wandbandit' || f.kind === 'bear' || f.kind === 'snake' || f.kind === 'beast';
 }
 

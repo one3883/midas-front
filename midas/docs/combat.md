@@ -1090,3 +1090,9 @@ Windows PowerShell에서 `midas` 폴더로 옮겨 `node scripts/check-dd.mjs "$e
 - 순서: 적의 울음(짐승·뱀·물속 짐승·숲의 왕·뒤틀린 자. 사람은 없다)과 휘두르는 소리 → 맞는 소리. 칼을 휘두르면 챙 하고 울린다(`blade`). 몸을 바꿔 쓰는 능력(얼음·번개·점토·분사, 뒤틀린 자의 갑옷 기술)은 마법 소리다(`castSound`). 샤를로트의 치는 기술은 이름이 칼이어도 머리카락 창이라 모두 마법 소리다. 지도 전투에서 몸을 바꿀 때도 마법 소리(`transform`)다. 주인공의 [오른팔 깨우기]에는 포효(`arm_roar`)가 난다. 치명타에는 무거운 소리가 겹친다. 기사와 쇠 재질의 뒤틀린 자가 칼에 맞으면 쇳소리가 난다.
 - 전투 소리는 생활 소리의 두 배쯤 크고, 싸움 곡은 마을 곡의 0.75배로 튼다(`ui/music.ts` `level`).
 - 소리 끄기 설정을 따른다. 소리 파일과 크기는 `ui/sfxFiles.ts`에서 고친다.
+
+### 남서 구역의 적과 보스 (2026-12-28)
+
+- `Foe.post`를 단 적은 `map/southwestPosts.ts`의 `row`(원작 적 자료)·`art`·`skills`로 대열에 선다(`combat/rowDuel.ts foeOf`). 차례는 거리순이 아니라 `Foe.slot` 순이다.
+- 돌문 보스 셋은 원작 보스 `prophet_A`(돌갑옷 `pew_*` 셋과 함께)·`swine_prince_A`(새끼 `swine_piglet_A`와 함께)·`shambler_C`다. 먹이·겁주기가 듣지 않는다.
+- 자리와 표는 [남서 지역](southwest.md).

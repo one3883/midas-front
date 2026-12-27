@@ -264,7 +264,7 @@ export function move(dx: number, dy: number) {
   if (fall) {
     pitHurt();
     playSfx('hit_heavy');
-    log('[임시] 구덩이 아래로 떨어졌다. 두 다리를 조금 다쳤다.');
+    log('발밑이 꺼졌다. 아래층 바닥에 두 발로 떨어져 다리가 욱신거린다.');
   }
   if (offDeck || fall || (warpThrough && cave)) bringParty();
   const seat = playerSeat();

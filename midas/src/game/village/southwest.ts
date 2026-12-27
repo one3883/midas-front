@@ -1,7 +1,7 @@
 // 남서 지역에서 눌러 쓰는 것: 보스 자리를 막는 돌문 셋과 그 앞 경고판, 산을 꿰는 동굴 (자리는 map/southwestPlan.ts, 다리와 동굴 걸음은 player/deck.ts).
 //
 //   - 돌문 칸은 늘 막혀 있다. 곁에서 고르면 문 너머로 넘어가고 문은 다시 닫혀 있다. 그래서 주민과 떠도는 적은 드나들지 못한다.
-//   - 그 자리를 지키는 적(Foe.gate = 문 id)이 살아 있으면 안에서 열리지 않는다. 어떤 적을 둘지는 아직 정하지 않았다.
+//   - 그 자리를 지키는 적(Foe.gate = 문 id, 자료 map/southwestPosts.ts)이 깨어 있으면 안에서 열리지 않는다. 싸우다 달아나면 적이 숨을 고르는 동안(잠든 동안) 빠져나올 수 있다.
 import { G } from '../core/state';
 import type { Pos } from '../core/types';
 import { caveRoomAt, pitAt } from '../map/caves';
@@ -21,10 +21,10 @@ const outRow = (g: StoneGate) => g.gate[1] - g.into, inRow = (g: StoneGate) => g
 const byGate = (g: StoneGate) => !P.onDeck && (P.y === outRow(g) || P.y === inRow(g)) && P.x >= g.gate[0] && P.x < g.gate[0] + 4;
 const bySign = (g: StoneGate) => !P.onDeck && P.x >= g.sign[0] - 1 && P.x <= g.sign[0] + 3 && Math.abs(P.y - g.sign[1]) <= 1;
 /** 문 안에서 주인공을 막아선 적이 있나 */
-export const gateHeld = (g: StoneGate) => G.foes.some((f) => f.gate === g.id && !f.follow);
+export const gateHeld = (g: StoneGate) => G.foes.some((f) => f.gate === g.id && !f.follow && !f.sleep);
 
 function passGate(g: StoneGate) {
-  if (P.y === inRow(g) && gateHeld(g)) return log('[임시] 싸움이 끝나지 않아 돌문이 열리지 않는다.');
+  if (P.y === inRow(g) && gateHeld(g)) return log('돌문이 꿈쩍하지 않는다. 등 뒤의 것이 아직 이쪽을 보고 있다.');
   const ride = riding();
   P.y = P.y === inRow(g) ? outRow(g) : inRow(g);
   P.x = Math.max(g.gate[0] + 1, Math.min(g.gate[0] + 2, P.x));
@@ -34,7 +34,7 @@ function passGate(g: StoneGate) {
 }
 function askGate(g: StoneGate) {
   const inside = P.y === inRow(g);
-  choose(inside ? '[임시] 안쪽에서 본 돌문이다.' : '[임시] 잠긴 돌문이다. 들어가면 싸움이 끝날 때까지 닫힌다.', [
+  choose(inside ? '들어온 돌문이다. 지금은 밀면 열린다.' : '어깨로 밀면 한 사람 지나갈 만큼 열린다. 들어서면 저절로 닫히고, 안의 것이 살아 있는 동안에는 다시 열리지 않는다.', [
     { label: inside ? '나간다' : '들어간다', fn: () => passGate(g) },
     { label: '돌아선다', fn: () => {} },
   ], '돌문');

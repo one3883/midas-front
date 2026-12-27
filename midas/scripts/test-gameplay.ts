@@ -1,3 +1,4 @@
+import { POST_ORES } from '../src/game/map/southwestPosts';
 import assert from 'node:assert/strict';
 import { duelBackdrop } from '../src/game/combat/duelBackdrop';
 import { twistedArtKey } from '../src/game/battle/twistedArt';
@@ -14690,7 +14691,9 @@ function crisis(n: { thoughts?: Thought[] }) {
 
   // 지도: 성 밖 네 지대에 여섯 곳씩, 광산 안에는 없다. 곁에 설 자리가 있어야 캔다
   const stones = ORE_NODES.filter((o) => o.ore === 'stone');
-  assert.equal(stones.length, 24);
+  const atPosts = POST_ORES.filter((o) => o.ore === 'stone');
+  assert.equal(stones.length - atPosts.length, 24);
+  assert.ok(atPosts.length > 0 && atPosts.every((o) => stones.some((s) => s.x === o.x && s.y === o.y)), '남서에서 적이 지키는 자리 둘레의 돌도 캔다');
   assert.ok(stones.every((o) => !inMine(o.x, o.y, 2)), '동쪽 광산 안에는 돌 광맥이 없다');
   assert.ok(stones.every((o) => !pass(o.x, o.y) && D8.some(([dx, dy]) => pass(o.x + dx, o.y + dy))), '돌 광맥은 칸을 막고 곁에 설 수 있다');
   assert.equal(new Set(ORE_NODES.map((o) => I(o.x, o.y))).size, ORE_NODES.length, '광맥끼리 겹치지 않는다');
