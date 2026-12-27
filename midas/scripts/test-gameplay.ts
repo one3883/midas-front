@@ -16452,10 +16452,10 @@ console.log('TEST SUITE PASSED:', {
   }
   assert.equal(nearLut(new Map([[0x101010, 'a'], [0x101011, 'b']])).get(0x101010), 'a', '이웃한 두 색은 저마다 제 값을 갖는다');
 }
-// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 일하는 사람과 갑옷 입은 사람은 농부 그림, 영주·상인·경비병·들러리 주민은 NPC 팩
+// Mana Seed 사람 그림 (render/manaPeople.ts, manaCells.ts): 거의 모두 농부 그림, 영주·아이·옛 세대·무역주 상인만 NPC 팩
 {
   const { ACTS, BOX, CELLS, FOLK_LIST, FX, FX_CELL, PARTS, sheetCells, WAVES } = await import('../src/game/render/manaCells');
-  const { hairTone, lookOf, shotOf, workPose } = await import('../src/game/render/manaPeople');
+  const { hairTone, lookOf, overheadSpot, shotOf, workPose } = await import('../src/game/render/manaPeople');
   type Act = import('../src/game/render/manaCells').Act;
   for (const [name, act] of Object.entries(ACTS) as [keyof typeof ACTS, Act][]) {
     const shots = [act.d, act.u, act.r].flatMap((l) => l ?? []);
@@ -16480,27 +16480,33 @@ console.log('TEST SUITE PASSED:', {
   assert.match(folk({ age: 400, gender: 'M' }) ?? '', /^oldMan/, '옛 세대는 늙은 몸이다');
   assert.equal(folk({ age: 200 }), null, '멈춘 몸은 오래 살아도 젊다');
   assert.equal(folk({ role: 'clara', age: 400 }), null, '클라라는 늘 농부 그림이다');
-  assert.deepEqual(lookOf({ id: 1, job: '경비병' }), lookOf({ id: 2, job: '경비병' }), '경비병은 모두 같은 옷이다');
-  assert.equal(folk({ job: '경비병', gender: 'F' }), 'guard', '경비병은 NPC 팩의 경비병이다');
-  assert.equal(folk({ job: '조리사', gender: 'M' }), 'chef');
-  assert.equal(folk({ job: '조리사', gender: 'F' }), null, '요리사 그림은 남자뿐이다');
+  const wearOf = (o: Partial<Parameters<typeof lookOf>[0]>) => { const l = lookOf({ id: 3, job: '농부', ...o }); assert.ok('wear' in l, `${o.job}은 모든 동작을 하는 농부 그림이다`); return l.wear; };
+  const toneOf = (job: string, part: string, gender: 'M' | 'F' = 'M') => wearOf({ job, gender }).find(([p]) => p === part)?.[1];
+  const guards = Array.from({ length: 16 }, (_, id) => wearOf({ id, job: '경비병', gender: id % 2 ? 'F' : 'M' }));
+  const kit = (w: (typeof guards)[number], own: boolean) => JSON.stringify(w.filter(([p]) => p !== 'body' && (p === 'leatherCap' || p === 'scarf') === own));
+  assert.equal(new Set(guards.map((w) => kit(w, false))).size, 1, '경비병의 갑옷은 모두 같은 황갈색 가죽이다');
+  assert.equal(new Set(guards.map((w) => kit(w, true))).size, 16, '투구와 목도리 색으로 경비병을 구분한다');
+  assert.equal(folk({ job: '무역주 상인' })?.startsWith('merchant'), true);
+  for (const job of ['조리사', '제빵사']) for (const gender of ['M', 'F'] as const) assert.equal(toneOf(job, 'bandana', gender), undefined, `${job}은 두건을 쓰지 않는다`);
+  assert.notEqual(toneOf('연방 관리', 'robe'), toneOf('교사', 'robe'), '연방 관리와 교사는 겉옷 색이 다르다');
+  assert.notEqual(toneOf('지팡이 도적', 'cloak'), toneOf('헌터', 'cloak'), '지팡이 도적과 헌터는 망토 색이 다르다');
+  assert.deepEqual(wearOf({ job: '교사', role: 'knight' }), wearOf({ job: '기사' }), '철의 기사도 다른 기사와 같은 은빛 판금이다');
   assert.equal(folk({ job: '흙꾼', role: 'classmate' }), null, '주요 인물은 무슨 일을 해도 제 그림이다');
   for (let id = 0; id < 24; id++) {
-    assert.match(folk({ id, job: '흙꾼', gender: 'M' }) ?? '', /^man[AB]$/, '들러리 주민은 NPC 팩의 마을 사람이다');
-    assert.match(folk({ id, job: '잡화점 안주인', gender: 'F' }) ?? '', /^woman[AB]$/);
+    for (const job of ['흙꾼', '방앗간 일꾼', '농사 품꾼', '상인', '보온석 관리인', '이주민', '잡화점 안주인', '의수상점 안주인', '목수집 안주인', '징세관', '연방 관리', '외지 행상인']) assert.equal(folk({ id, job, gender: id % 2 ? 'F' : 'M' }), null, `${job}도 모든 동작을 한다`);
     const farmer = lookOf({ id, job: '농부', gender: id % 2 ? 'F' : 'M' });
     assert.ok('wear' in farmer && farmer.wear.some(([p]) => ['straw', 'bandana', 'cowboy'].includes(p)), '농부는 늘 모자나 두건을 쓴다');
   }
-  assert.notDeepEqual(lookOf({ id: 3, job: '흙꾼', hair: [24, 20, 18] }), lookOf({ id: 3, job: '흙꾼', hair: [160, 160, 160] }), '들러리도 타고난 머리색을 따른다');
+  assert.notDeepEqual(lookOf({ id: 3, job: '상인', hair: [24, 20, 18] }), lookOf({ id: 3, job: '상인', hair: [160, 160, 160] }), '들러리도 타고난 머리색을 따른다');
   for (const job of ['기사', '경비대장', '상단 호위']) {
     const look = lookOf({ id: 5, job });
     assert.ok('wear' in look && look.wear.filter(([p]) => PARTS[p].armor).length >= 5, `${job}은 갑옷 한 벌을 입고 모든 동작을 한다`);
   }
-  assert.notDeepEqual(lookOf({ id: 1, job: '경비대장' }), lookOf({ id: 1, job: '기사' }), '대장은 기사와 갑옷 색이 다르다');
+  assert.notDeepEqual(lookOf({ id: 1, job: '경비대장' }), lookOf({ id: 1, job: '기사' }), '대장은 기사와 갑옷이 다르다');
   const jobs = [...new Set(G.npcs.map((n) => n.job)), '농부', '대장장이', '헌터', '의원', '재봉사', '낚시꾼', '마법사', '처음 보는 일'];
   for (const job of jobs) for (let id = 0; id < 24; id++) for (const gender of ['M', 'F'] as const) {
     const look = lookOf({ id, job, gender, hair: [24, 20, 18] });
-    if ('folk' in look) { assert.ok(FOLK_LIST.some((f) => f.name === look.folk && f.v === look.v), `${job} NPC 그림이 묶은 시트에 있다`); assert.equal(look.v === 0, !!look.dye, `${job} 0번 판만, 그리고 늘 물들인다`); continue; }
+    if ('folk' in look) { assert.ok(FOLK_LIST.some((f) => f.name === look.folk && f.v === look.v), `${job} NPC 그림이 묶은 시트에 있다`); continue; }
     const names = look.wear.map((p) => p[0]), order = names.map((p) => PARTS[p].order);
     assert.ok(names.includes('body') && names.some((p) => /^(pants|skirt|leatherPants)$/.test(p)) && names.some((p) => /^(shirt|tee|leatherShirt)/.test(p)), `${job} 옷을 다 입었다`);
     assert.deepEqual(order, [...order].sort((a, b) => a - b), `${job} 안에 입는 것부터 겹친다`);
@@ -16514,6 +16520,13 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(workPose('forge1', 1, 0, 0)?.act, 'smith');
   assert.equal(workPose('study', 0, 0, 0), null, '책상 일은 뒷모습만 있어 앞을 볼 때는 서 있는다');
   assert.equal(workPose('market', 0, 0, 0), null);
+  const [ox, oy, ow, oh] = overheadSpot([14, 27, 31, 20], 320, 480, 32);
+  assert.deepEqual([ow, oh, ox + ow / 2], [62, 40, 336], '들린 사람은 원래 크기로 드는 사람 한가운데에 놓인다');
+  assert.ok(oy + oh > 480 + 32 - 60 && oy + oh < 480, '들린 몸이 뻗은 손보다 낮게 얹히고, 드는 사람의 칸 위에 뜬다');
+  const { settleGender } = await import('../src/game/units/people');
+  const taxer = { ...G.npcs[0], id: 990001, gender: 'M' as const, name: '임시' };
+  settleGender(taxer, 'F');
+  assert.ok((taxer.gender as string) === 'F' && taxer.name !== '임시' && !G.npcs.some((n) => n.name === taxer.name), '성별을 정하면 이름도 겹치지 않게 맞춘다');
 }
 
 // 감정과 버릇 (render/feelings.ts): 말풍선 내용에 맞는 이모티콘과 몸짓을 고른다. 읽기만 한다

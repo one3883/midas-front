@@ -25,7 +25,7 @@ import { P, PROLOGUE_NAME } from '../player/player';
 import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
-import { FEMALE_NAMES, MALE_NAMES, family, removeNpc, syncFighterBody, usedNames, who } from '../units/people';
+import { FEMALE_NAMES, family, removeNpc, settleGender, syncFighterBody, usedNames, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { plan } from '../units/schedule';
@@ -63,13 +63,7 @@ function setupFather() {
   const fa = fatherOf();
   if (!fa) return;
   // 식구의 성별은 무작위라 둘 다 여자일 수 있다. 그러면 한 사람을 아버지로 바꾼다
-  if (fa.gender !== 'M') {
-    const used = new Set([...G.npcs, ...G.students].map((n) => n.name));
-    const free = MALE_NAMES.filter((x) => !used.has(x));
-    fa.gender = 'M';
-    fa.name = free[Math.floor(hash01(fa.id, 7, 13) * free.length)] ?? fa.name;
-    usedNames.add(fa.name);
-  }
+  settleGender(fa, 'M');
   fa.age = FATHER_AGE;
   fa.hair = [170, 166, 160]; // units/people.ts dress의 옛 세대 흰머리
 }

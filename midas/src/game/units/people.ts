@@ -1,7 +1,7 @@
 // 마을 사람(NPC) 만들기와 공통 도구.
 
 import { J } from '../core/korean';
-import { R, pick, rpick } from '../core/random';
+import { R, hash01, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
@@ -162,6 +162,16 @@ export function mk(job: string, home: Building, age: number, extra: Partial<Npc>
   [n.x, n.y] = openFloors.length ? pick(openFloors) : firstOpenFloor(home);
   G.npcs.push(n);
   return n;
+}
+
+/** 이미 만든 사람의 성별을 정하고 이름도 맞춘다. 세계 난수를 쓰지 않아 뒤에 생기는 일이 달라지지 않는다 */
+export function settleGender(n: Npc, gender: Gender) {
+  if (n.gender === gender) return;
+  const taken = new Set([...G.npcs, ...G.students].map((o) => o.name));
+  const free = (gender === 'M' ? MALE_NAMES : FEMALE_NAMES).filter((x) => !taken.has(x));
+  n.gender = gender;
+  n.name = free[Math.floor(hash01(n.id, 7, 13) * free.length)] ?? n.name;
+  usedNames.add(n.name);
 }
 
 /** 어른 나이 22~61 */

@@ -41,6 +41,7 @@ import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/scree
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
 import { openTownMap } from './townMap';
+import { PLAYER_CARRIER } from '../village/downedHelp';
 import { drawnPos } from '../render/render';
 import { PARTS } from '../units/body';
 import { type Unit, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
@@ -361,9 +362,10 @@ function hpOf(u: Person | Foe): number {
   return PARTS.reduce((s, p) => s + Math.max(0, b[p[0]].hp), 0) / PARTS.reduce((s, p) => s + b[p[0]].max, 0);
 }
 
-function hpBar(u: Person | Foe, friendly: boolean) {
+/** bearer = 이 사람을 머리 위로 들고 가는 사람. 막대는 들린 몸 위에 띄운다 */
+function hpBar(u: Person | Foe, friendly: boolean, bearer?: Person) {
   const S = cam.cell;
-  const d = drawnPos(u); // 걸어가는 중이면 그려진 자리를 따라간다
+  const d = drawnPos(bearer ?? u); // 걸어가는 중이면 그려진 자리를 따라간다
   const X = Math.round((d.x - cam.camX) * S) - cam.ox;
   const Y = Math.round((d.y - cam.camY) * S) - cam.oy;
   if (X < -S || Y < -S || X > BASE_W || Y > BASE_H) return;
@@ -373,7 +375,7 @@ function hpBar(u: Person | Foe, friendly: boolean) {
   const mine = u === P;
   const look = 'kind' in u ? foeSprite(u) : mine && pMonster() ? null : personSprite(u, mine);
   // 새 사람 그림은 한 칸 반 키라 막대를 더 올린다. 투구나 모자를 쓴 사람은 조금 더
-  const by = Y - 5 - (look?.beast ? Math.max(0, (look.foot - look.top - 15) / 2) : look?.doll ? (mine ? 6 : 8) : mine && look?.cell ? 6 : 0) * cam.zoom;
+  const by = Y - 5 - (bearer && look?.doll ? 16 : look?.beast ? Math.max(0, (look.foot - look.top - 15) / 2) : look?.doll ? (mine ? 6 : 8) : mine && look?.cell ? 6 : 0) * cam.zoom;
   const fw = Math.max(0, Math.round((bw - 4) * hpOf(u)));
   oldArt(() => {
     nine('hpFrame', bx, by, bw, 4);
@@ -387,8 +389,11 @@ function drawHpBars() {
     return;
   }
   // 탐험 중: 다친 것만 머리 위에 표시 (주인공은 초록 막대)
-  if (!P.gone && !G.dead && hpOf(P) < 1) hpBar(P, true);
-  for (const n of G.npcs) if (hpOf(n) < 1) hpBar(n, attitudeOf(n) !== '적대');
+  // 사람을 머리 위로 든 이의 막대는 들린 몸을 가리므로 그리지 않고, 들린 사람의 막대만 그 위에 띄운다
+  const lifted = G.npcs.filter((n) => n.carriedBy !== undefined);
+  const bearing = new Set(lifted.map((n) => n.carriedBy));
+  if (!P.gone && !G.dead && hpOf(P) < 1 && P.carryCorpse === undefined && P.carryDowned === undefined) hpBar(P, true);
+  for (const n of G.npcs) if (hpOf(n) < 1 && !bearing.has(n.id)) hpBar(n, attitudeOf(n) !== '적대', n.carriedBy === undefined ? undefined : n.carriedBy === PLAYER_CARRIER ? P : G.npcs.find((o) => o.id === n.carriedBy));
   for (const f of G.foes) if (!outOfSight(f) && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 

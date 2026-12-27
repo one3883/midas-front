@@ -1,11 +1,11 @@
-// Mana Seed 사람 그림. 주요 인물·농부·장인·학생과 갑옷 입은 사람은 농부 그림(동작이 많다), 영주·상인·아이·경비병과 들러리 주민은 NPC 팩(걷기만 있다)으로 그린다.
+// Mana Seed 사람 그림. 거의 모두 농부 그림(동작이 많다)으로 그린다. 맞는 몸과 얼굴이 없는 영주·아이·옛 세대와 무역주 상인만 NPC 팩(걷기만 있다)이다 (2026-12-28 사용자 결정).
 // 누가 무엇을 입는지는 번호·직업·타고난 색으로만 정한다. 세계 난수를 쓰지 않고 게임 상태를 바꾸지 않는다.
 // 그림은 scripts/pack-mana.mjs가 묶은 midas/mana-seed/people/에서 온다. 동작표와 조각 목록은 render/manaCells.ts.
 
 import { hash01 } from '../core/random';
 import type { RGB } from '../core/types';
 import type { FieldDeed } from '../village/fieldDeeds';
-import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_DYES, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
+import { ACTS, BOX, CELLS, DYES, FOLK, FOLK_COLS, FOLK_LIST, FX_CELL, PACK_COLS, PARTS, PEOPLE_FILES, RAMPS, sheetCells, type Act, type ActName, type FolkName, type PartName, type Shot } from './manaCells';
 import type { Anim } from './sprites';
 import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
@@ -13,31 +13,35 @@ import { canvas } from './world';
 // ───────── 누가 무엇을 입나 ─────────
 /** 옷 조각 하나: 조각 이름, 색줄 번호, (색이 둘인 조각의) 둘째 색줄 번호 */
 export type Piece = readonly [part: PartName, tone: number, tone2?: number];
-export type Look = { folk: FolkName; v: number; /** 0번 판에 입힐 색줄: 피부, 머리, 옷, 덧옷 */ dye?: readonly [skin: number, hair: number, cloth: number, trim: number] } | { wear: readonly Piece[] };
+export type Look = { folk: FolkName; v: number } | { wear: readonly Piece[] };
 export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
 
 /** 일터 옷. 상의·바지·신발 색은 3색줄, 모자·숄은 4색줄 번호 (mana-seed 원본 palettes) */
-interface Wear { top: number; legs: number; feet: number; tee?: boolean; over?: Piece; hat?: Piece; neck?: Piece; extra?: Piece; /** 여자는 바지 대신 이 색 치마 */ skirt?: number }
+interface Wear { top: number; legs: number; feet: number; tee?: boolean; over?: Piece; hat?: Piece; neck?: Piece; extra?: Piece; /** 정해 둔 머리 모양 */ hair?: { M?: PartName; F?: PartName }; /** 여자는 바지 대신 이 색 치마 */ skirt?: number }
 const BROWN = 32, DARK = 3, LEATHER = 33, WHITE = 0, TAN = 28;
+/** 교사의 보라 겉옷·헌터의 회색 망토와 헷갈리지 않게 고른 색 */
+const OFFICIAL = [DARK, 25] as const, WAND = [33, DARK] as const;
 const WEAR: Record<string, Wear> = {
   강꾼: { top: 1, legs: 5, feet: LEATHER, extra: ['gloves', 2], hat: ['bandana', 5] },
   흙꾼: { top: TAN, legs: BROWN, feet: LEATHER, tee: true, hat: ['bandana', 39] },
-  상인: { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 30], skirt: 29 },
+  상인: { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 30], skirt: 29, hair: { M: 'dapper', F: 'bob2' } },
   교사: { top: WHITE, legs: DARK, feet: LEATHER, over: ['robe', 43], extra: ['glasses', 2] },
   학생: { top: WHITE, legs: 5, feet: LEATHER, skirt: 5, neck: ['scarf', 5] },
   헌터: { top: DARK, legs: LEATHER, feet: LEATHER, over: ['vest', 41], extra: ['gloves', LEATHER], neck: ['cloak', 3, 33] },
   도적: { top: DARK, legs: BROWN, feet: LEATHER, over: ['vest', LEATHER], neck: ['scarf', 5], hat: ['bandana', DARK] },
-  '지팡이 도적': { top: DARK, legs: DARK, feet: LEATHER, over: ['vest', BROWN], neck: ['cloak', 3, 33], hat: ['bandana', DARK] },
+  '지팡이 도적': { top: DARK, legs: DARK, feet: LEATHER, over: ['vest', BROWN], neck: ['cloak', WAND[0], WAND[1]], hat: ['bandana', DARK] },
   '숲 사냥꾼': { top: 19, legs: BROWN, feet: LEATHER, over: ['vest', LEATHER], hat: ['cowboy', 36, 19] },
-  '보온석 관리인': { top: 34, legs: BROWN, feet: DARK, extra: ['gloves', LEATHER], over: ['suspenders', LEATHER] },
+  '보온석 관리인': { top: 34, legs: BROWN, feet: DARK, extra: ['gloves', LEATHER], over: ['suspenders', LEATHER], hair: { M: 'flattop', F: 'ponytail' } },
   '방앗간 주인': { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 15], skirt: 19 },
   '방앗간 일꾼': { top: WHITE, legs: BROWN, feet: LEATHER, tee: true, hat: ['bandana', 25] },
   '여관 주인': { top: WHITE, legs: DARK, feet: DARK, over: ['vest', 41], skirt: 39 },
-  조리사: { top: WHITE, legs: BROWN, feet: LEATHER, over: ['suspenders', BROWN], hat: ['bandana', 0], skirt: 28 },
-  제빵사: { top: WHITE, legs: TAN, feet: LEATHER, over: ['overalls', 28], hat: ['bandana', 43] },
+  조리사: { top: WHITE, legs: BROWN, feet: LEATHER, over: ['suspenders', BROWN], skirt: 28, hair: { M: 'flattop' } },
+  제빵사: { top: WHITE, legs: TAN, feet: LEATHER, over: ['overalls', 28], hair: { M: 'dapper', F: 'longbound' } },
+  '농사 품꾼': { top: 21, legs: BROWN, feet: LEATHER, tee: true, over: ['overalls', 5], hat: ['straw', 28, 19] },
+  '잡화점 안주인': { top: 25, legs: BROWN, feet: LEATHER, skirt: 28, hat: ['headscarf', 0] },
   대장장이: { top: LEATHER, legs: 2, feet: DARK, tee: true, over: ['overalls', LEATHER], extra: ['gloves', DARK] },
   '의수 장인': { top: 1, legs: LEATHER, feet: DARK, over: ['vest', DARK], extra: ['gloves', 1] },
-  '의수상점 안주인': { top: 1, legs: DARK, feet: DARK, over: ['vest', LEATHER], skirt: DARK },
+  '의수상점 안주인': { top: 1, legs: DARK, feet: DARK, over: ['vest', LEATHER], skirt: DARK, hair: { F: 'bob1' } },
   '의수 장인 제자': { top: WHITE, legs: LEATHER, feet: DARK, tee: true, over: ['overalls', DARK], extra: ['gloves', 1] },
   '목수집 안주인': { top: 29, legs: BROWN, feet: LEATHER, skirt: BROWN, hat: ['headscarf', 6] },
   '목수 제자': { top: WHITE, legs: BROWN, feet: LEATHER, tee: true, over: ['overalls', 6], hat: ['bandana', 29] },
@@ -47,17 +51,19 @@ const WEAR: Record<string, Wear> = {
   약초꾼: { top: 21, legs: BROWN, feet: LEATHER, over: ['robe', 19], neck: ['mantle', 20] },
   운반꾼: { top: 1, legs: BROWN, feet: LEATHER, tee: true, over: ['suspenders', BROWN], extra: ['gloves', 1] },
   낚시꾼: { top: 12, legs: 5, feet: LEATHER, over: ['overalls', 14], hat: ['boater', 27, 39] },
-  이주민: { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26], skirt: 31 },
+  이주민: { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26], hair: { M: 'bushy' } },
   '다친 여행자': { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26] },
   '다친 사냥꾼': { top: 19, legs: BROWN, feet: LEATHER, over: ['vest', LEATHER] },
   '세금 실무자': { top: DARK, legs: DARK, feet: DARK, over: ['robe', 5], extra: ['glasses', 26] },
+  징세관: { top: 31, legs: BROWN, feet: LEATHER, neck: ['mantle', 26], skirt: 31, hair: { F: 'longwavy' } },
+  '연방 관리': { top: WHITE, legs: DARK, feet: DARK, over: ['robe', OFFICIAL[0]], neck: ['mantle', OFFICIAL[1]], hair: { M: 'dapper' } },
+  '외지 행상인': { top: 19, legs: BROWN, feet: LEATHER, neck: ['cloak', 36, 28], hair: { M: 'ponytail', F: 'ponytail' } },
   현자: { top: WHITE, legs: BROWN, feet: LEATHER, over: ['robe', 15], neck: ['mantle', 25] },
   '현자 가문': { top: 26, legs: DARK, feet: DARK, over: ['vest', 15], neck: ['mantle', 20], skirt: 15 },
   마법사: { top: 43, legs: DARK, feet: DARK, over: ['robe', 44], neck: ['cloak', 52, 26], hat: ['wizard', 52, 26] },
   '마법사 제자': { top: WHITE, legs: DARK, feet: LEATHER, over: ['robe', 6], hat: ['wizard', 5, 25] },
   학자: { top: 27, legs: BROWN, feet: LEATHER, over: ['robe', 23], extra: ['glasses', 2], neck: ['cloak', 26, 28] },
   '잡화점 주인': { top: WHITE, legs: BROWN, feet: LEATHER, over: ['vest', 15], hat: ['boater', 36, 19] },
-  '잡화점 안주인': { top: 25, legs: BROWN, feet: LEATHER, skirt: 28, hat: ['headscarf', 0] },
   '잡화점 아들': { top: 34, legs: 5, feet: LEATHER, tee: true, over: ['suspenders', BROWN] },
 };
 const TOWN_TOPS = [1, 6, 11, 21, 23, 26, 28, 39, 42, 47], FIELD_TOPS = [0, 5, 11, 15, 19, 21, 24, 26, 28, 34, 39, 46], WORK_LEGS = [5, 6, 20, 23, BROWN, LEATHER, 2], FEET = [31, BROWN, LEATHER, 2];
@@ -84,33 +90,35 @@ const skinTone = (rgb?: RGB) => { const r = rgb?.[0] ?? 214; return r >= 225 ? 0
 /** 갑옷 한 벌. 투구가 머리를 덮으므로 머리 모양은 넣지 않는다 */
 const plate = (tone: number): Piece[] => [['leatherPants', 2], ['shirt', DARK], ['plateBoots', tone], ['plateGloves', tone], ['plateMail', tone], ['plateHelm', tone]];
 const leather = (tone: number, cap = tone): Piece[] => [['leatherPants', DARK], ['leatherShirt', tone], ['leatherBoots', LEATHER], ['leatherGloves', LEATHER], ['leatherCap', cap]];
-/** 싸우는 일을 하는 사람의 갑옷. 한 부대는 모두 같은 옷이고, 대장은 병사들과 한눈에 갈리게 금빛 판금이다 */
-export const ARMOR: Readonly<Record<string, readonly Piece[]>> = { 기사: plate(1), 경비대장: plate(33), '상단 호위': leather(LEATHER, BROWN) };
-const PROLOGUE_KNIGHT = plate(4);
+/** 은빛 판금 (팩의 01번) */
+const SILVER = 3;
+/** 싸우는 일을 하는 사람의 갑옷. 기사는 모두 은빛 판금, 경비대장은 갈색 가죽에 은빛 판금 투구다 (2026-12-28 사용자 결정) */
+export const ARMOR: Readonly<Record<string, readonly Piece[]>> = {
+  기사: plate(SILVER), '상단 호위': leather(LEATHER, BROWN),
+  경비대장: [['leatherPants', LEATHER], ['leatherShirt', LEATHER], ['leatherBoots', LEATHER], ['leatherGloves', LEATHER], ['plateHelm', SILVER]],
+};
+/** 경비병은 모두 황갈색 가죽 갑옷이고, 투구와 목도리 색만 사람마다 다르다 */
+const GUARD_CAPS = [TAN, 7, 23, DARK], GUARD_SCARVES = [5, 41, 20, 26];
+const guardSuit = (id: number): Piece[] => {
+  const n = Math.abs(id);
+  return [...['leatherPants', 'leatherShirt', 'leatherBoots', 'leatherGloves'].map((p) => [p as PartName, TAN] as const),
+    ['leatherCap', GUARD_CAPS[n % 4]], ['scarf', GUARD_SCARVES[(n + (n >> 2)) % 4]]];
+};
 /** 싸울 때 칼을 뽑는 사람. 나머지는 주먹으로 싸운다 (활은 combat/effects.ts가 따로 그린다) */
 const SWORDS = new Set([...Object.keys(ARMOR), '경비병', '헌터', '도적']);
 /** 싸우는 자세. phase가 있으면 지금 치는 중이고, 없으면 상대를 노려본다 */
 export const fightPose = (job: string | undefined, dir: number, phase?: number): Pose =>
   job && SWORDS.has(job) ? (phase === undefined ? { act: 'ready', dir } : { act: 'slash', dir, phase }) : { act: phase === undefined ? 'guard' : 'punch', dir };
 
-/** 손님이 찾아갈 가게도, 눈에 띄는 일 동작도 없는 들러리 주민. NPC 팩의 마을 사람으로 그려 농부·장인과 몸집부터 갈린다 */
-const EXTRAS = new Set(['흙꾼', '방앗간 일꾼', '농사 품꾼', '상인', '보온석 관리인', '이주민', '잡화점 안주인', '의수상점 안주인', '목수집 안주인']);
 /** NPC 팩으로 그리는 사람. 나머지는 모두 농부 그림이다 */
-function folkOf({ id, gender, job, age = 0, role, hair, skin }: Who): Look | null {
+function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   const women = gender === 'F';
   const as = (folk: FolkName, v = (Math.abs(id) % FOLK[folk].n) + (FOLK[folk].from ?? 1)): Look => ({ folk, v });
   if (role) return null;
   if (job === '영주') return as(women ? 'queen' : 'king', 2);
   if (job === '아이') return as(women ? 'girl' : 'boy');
-  if (job === '무역주 상인' || job === '외지 행상인') return as(pick(['merchantA', 'merchantB', 'merchantC'] as const, id, 3));
-  if (job === '징세관' || job === '연방 관리') return as('dandy', job === '징세관' ? 2 : 1);
+  if (job === '무역주 상인') return as(pick(['merchantA', 'merchantB', 'merchantC'] as const, id, 3));
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
-  if (job === '경비병') return as('guard'); // 모두 같은 옷이다
-  if (!women && (job === '조리사' || job === '제빵사')) return as('chef');
-  if (EXTRAS.has(job)) {
-    const folk = women ? pick(['womanA', 'womanB'] as const, id, 3) : pick(['manA', 'manA', 'manB'] as const, id, 3);
-    return { folk, v: 0, dye: [skinTone(skin), hairTone(hair, id), pick(TOWN_TOPS, id, 17), pick(TOWN_TOPS, id, 23)] };
-  }
   return null;
 }
 /** 한 사람의 겉모습. 같은 사람은 늘 같은 차림이다 */
@@ -123,10 +131,12 @@ export function lookOf(who: Who): Look {
   }
   if (role === 'clara') return { wear: inOrder([['body', 0], ['shoes', LEATHER], ['shirtF', WHITE], ['skirt', 2], ['mantle', 41], ['twintail', 47]]) };
   if (role === 'classmate') return { wear: inOrder([['body', 0], ['shoes', LEATHER], ['shirtF', WHITE], ['skirt', WHITE], ['mantle', 10], ['longwavy', 5]]) };
-  const suit = role === 'knight' ? PROLOGUE_KNIGHT : ARMOR[job];
+  const suit = job === '경비병' ? guardSuit(id) : ARMOR[role === 'knight' ? '기사' : job];
   if (suit) return { wear: inOrder([['body', skinTone(who.skin)], ...suit]) };
   const women = who.gender === 'F';
-  const field = job === '농부' || job === '농사 품꾼';
+  // 이주민 여자는 낡은 샌들과 헝클어진 머리다 (사용자 결정: 부자처럼 보이지 않게)
+  if (job === '이주민' && women) return { wear: inOrder([['body', skinTone(who.skin)], ['sandals', BROWN], ['teeF', 26], ['skirt', BROWN], ['spiky2', hairTone(who.hair, id)]]) };
+  const field = job === '농부';
   const w: Wear = WEAR[job] ?? {
     top: pick(field ? FIELD_TOPS : TOWN_TOPS, id, 17), legs: pick(WORK_LEGS, id, 11), feet: pick(FEET, id, 13), tee: pick([true, false], id, 19),
     over: pick<Piece | undefined>([undefined, ['suspenders', BROWN], ['overalls', pick(WORK_LEGS, id, 11)], ['vest', pick(TOWN_TOPS, id, 23)]], id, 29),
@@ -143,7 +153,7 @@ export function lookOf(who: Who): Look {
   if (w.hat) list.push(w.hat);
   // 두건은 머리를 덮어 숨긴다
   if (w.hat?.[0] !== 'bandana' && w.hat?.[0] !== 'headscarf') {
-    const style = pick(w.hat ? TUCKED[women ? 'F' : 'M'] : women ? HAIR_F : HAIR_M, id, 5);
+    const style = w.hair?.[women ? 'F' : 'M'] ?? pick(w.hat ? TUCKED[women ? 'F' : 'M'] : women ? HAIR_F : HAIR_M, id, 5);
     list.push([style, hairTone(who.hair, id), style === 'topknot' ? 38 : undefined]);
   }
   return { wear: inOrder(list) };
@@ -197,15 +207,6 @@ export function nearestTone([r, g, b]: RGB): number {
 function dyeOf([part, tone, tone2]: Piece) {
   const map = new Map<number, [number, number, number]>();
   DYES[PARTS[part].dye].forEach(([ramp, base], n) => base.forEach((from, k) => map.set(from, ramp === 'hair' && tone >= INKY ? rampColor(ramp, tone - INKY, Math.min(5, k + 2)) : rampColor(ramp, n ? tone2 ?? tone : tone, k))));
-  return nearLut(map);
-}
-/** NPC 팩 0번 판의 기본 색 → 고른 색줄의 색 */
-function folkDye([skin, hair, cloth, trim]: readonly [number, number, number, number]) {
-  const map = new Map<number, [number, number, number]>();
-  FOLK_DYES.skin.forEach((from, k) => map.set(from, rampColor('skin', skin, k + 1)));
-  FOLK_DYES.hair.forEach((from, k) => map.set(from, hair >= INKY ? rampColor('hair', hair - INKY, k + 2) : rampColor('hair', hair, k + 1)));
-  FOLK_DYES.cloth.forEach((from, k) => map.set(from, rampColor('c3', cloth, k)));
-  FOLK_DYES.trim.forEach((from, k) => map.set(from, rampColor('c3', trim, k)));
   return nearLut(map);
 }
 /** 그림의 색을 표대로 바꾼다 */
@@ -268,7 +269,6 @@ function sheetOf(doll: Doll, act: ActName): HTMLCanvasElement {
       const k = folkAt(doll.look);
       const [cut, g] = canvas(128, 128);
       g.drawImage(art.get('folk')!, (k % FOLK_COLS) * 128, Math.floor(k / FOLK_COLS) * 128, 128, 128, 0, 0, 128, 128);
-      if (doll.look.dye) repaint(g, 128, 128, folkDye(doll.look.dye));
       c = cut;
     } else c = compose(doll.look.wear, sheetCells(slot));
     doll.sheets.set(slot, c);
@@ -410,7 +410,33 @@ export function drawDoll(stage: Brush, doll: Doll, X: number, Y: number, S: numb
   }
   if (pose.act === 'sleep' && !pose.quilted) stage.image(quiltPic(), left + 19 * p, top + 30 * p, 26 * p, 17 * p);
 }
-/** 땅에 누운 그림 한 장 (시체·업은 사람). 64×64 */
+/** 사람을 머리 위로 들 때 들린 몸의 맨 아래가 닿는 높이: 칸 바닥에서 위로 (그림 점). 두 팔이 뻗은 끝보다 조금 낮아 손에 얹힌다 */
+const LIFT = 27;
+const trims = new WeakMap<HTMLCanvasElement, readonly [x: number, y: number, w: number, h: number]>();
+/** 그림에서 칠해진 부분만 두른 네모. 그림마다 한 번만 잰다 */
+export function trimOf(im: HTMLCanvasElement): readonly [x: number, y: number, w: number, h: number] {
+  let box = trims.get(im);
+  if (!box) {
+    const { width: w, height: h } = im, d = im.getContext('2d')!.getImageData(0, 0, w, h).data;
+    let [x0, y0, x1, y1] = [w, h, -1, -1];
+    for (let i = 0; i < w * h; i++) {
+      if (!d[i * 4 + 3]) continue;
+      const x = i % w, y = (i / w) | 0;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
+    trims.set(im, box = x1 < 0 ? [0, 0, w, h] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1]);
+  }
+  return box;
+}
+/** 들린 몸을 놓을 자리 (화면 점): 드는 사람의 칸 (X, Y) 가운데에, 원래 크기 그대로 머리 위에 가로로 눕힌다 */
+export function overheadSpot([, , w, h]: readonly [number, number, number, number], X: number, Y: number, S: number): [x: number, y: number, w: number, h: number] {
+  const p = S / 16;
+  return [Math.round(X + S / 2 - (w * p) / 2), Math.round(Y + S - (LIFT + h) * p), w * p, h * p];
+}
+/** 땅에 누운 그림 한 장 (시체·들려 가는 사람). 64×64 */
 export function lyingPic(doll: Doll): HTMLCanvasElement {
   const [c, g] = canvas(64, 64);
   if ('folk' in doll.look) {

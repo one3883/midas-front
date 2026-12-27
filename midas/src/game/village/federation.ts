@@ -14,7 +14,7 @@ import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { canSee } from '../units/awareness';
 import { PARTS, lostParts } from '../units/body';
-import { FIGHTERS, MAT_COLOR, dress, family, mk, who } from '../units/people';
+import { FIGHTERS, MAT_COLOR, dress, family, mk, settleGender, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { stepWorld } from '../world';
 import { awareOf } from './awareness';
@@ -49,6 +49,7 @@ export function spawnKnight(mode: 'tax' | 'hunt') {
   }
   if (mode === 'tax') {
     const c = mk('징세관', VISIT, 50, { departAt: k.departAt, outsider: true, mat: '잿가루' });
+    settleGender(c, 'F'); // 징세관은 늘 여자다 (2026-12-28 사용자 결정)
     c.x = 1;
     c.y = EXIT_W[1];
     dress(c);

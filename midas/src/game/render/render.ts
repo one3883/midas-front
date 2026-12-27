@@ -56,7 +56,7 @@ import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBuilding, manaPlaced, manaCarry, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
-import { deedPose, fightPose, manaEmoji, type Pose, tendPose, workPose } from './manaPeople';
+import { deedPose, fightPose, manaEmoji, overheadSpot, type Pose, tendPose, trimOf, workPose } from './manaPeople';
 import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
 import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
@@ -211,7 +211,7 @@ const waterDir = (u: { x: number; y: number }, was: number) => {
   return -1;
 };
 /** Mana Seed 시험판 사람이 지금 할 동작 (render/manaPeople.ts). 읽기만 한다 */
-function dollPose(u: { x: number; y: number; id?: number | string; key?: string | null; carry?: Npc['carry'] }, pose: { moving: boolean; dir: number }, farm: ReturnType<typeof farmPose>, blow: ReturnType<typeof brawlPose> | undefined, now: number, feeling: Feeling | null): Pose | undefined {
+function dollPose(u: { x: number; y: number; id?: number | string; key?: string | null; carry?: Npc['carry'] }, pose: { moving: boolean; dir: number }, bearing: boolean, farm: ReturnType<typeof farmPose>, blow: ReturnType<typeof brawlPose> | undefined, now: number, feeling: Feeling | null): Pose | undefined {
   const { moving, dir } = pose;
   if (u === P) {
     if (farm) {
@@ -234,7 +234,7 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   const did = moving || u === P ? undefined : deedOf(u); // 방금 한 밭일 (village/fieldDeeds.ts)
   const deed = deedPose(did, did?.face ? dirOf(...did.face, dir) : dir, now);
   if (deed) return deed;
-  if (loadOf(u)) return { act: moving ? 'carry' : 'hold', dir };
+  if (bearing || loadOf(u)) return { act: moving ? 'carry' : 'hold', dir };
   if (moving || u === P) return;
   if (u.key === 'bolt' && u === circleMage()) return { act: summonedBolt(now)?.raise ? 'guard' : 'idle', dir: 1 }; // 마법진 한가운데를 보고 선다
   const i = I(u.x, u.y);
@@ -901,11 +901,6 @@ export function render() {
     const side = rival && rival.y === u.y && Math.abs(rival.x - u.x) === 1 ? rival.x - u.x : 0;
     const blow = fighter && rival && side ? brawlPose(fighter.id, rival.id, now) : undefined;
     const shove = blow ? Math.round(blow.push * side * S) : 0;
-    // 말을 탄 주인공: 그림자 → 말 몸통 → 사람 → 말 머리 순으로 겹친다 (render/manaHorse.ts)
-    const steed = u === P && a.doll && riding() ? rideShot(pose.dir, pose.moving, now) : undefined;
-    const act: Pose | undefined = steed ? { act: steed.leap ? 'gallop' : 'ride', dir: pose.dir, shift: steed.seat } : a.doll ? dollPose(u, pose, farm, blow, now, feelingOf(content, bubble?.kind === 'npc' ? bubble.ref : undefined, G.mins)) : undefined;
-    const load = loadOf(u);
-    const carry = load && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(load) : null; // 밭일하는 동안에는 짐을 그리지 않는다
     const carriedCorpseObj = u === P && P.carryCorpse !== undefined ? corpseById(P.carryCorpse) : undefined;
     const carriedPerson = !carriedCorpseObj ? G.npcs.find((o) => o.carriedBy !== undefined && o.carriedBy === (u === P ? -1 : (u as Npc).id) && (u === P || (u as Npc).rescueId === o.id)) : undefined;
     const carryBodyImg = carriedCorpseObj
@@ -913,6 +908,11 @@ export function render() {
       : carriedPerson
         ? corpseImg(carriedPerson, 0)
         : null;
+    // 말을 탄 주인공: 그림자 → 말 몸통 → 사람 → 말 머리 순으로 겹친다 (render/manaHorse.ts)
+    const steed = u === P && a.doll && riding() ? rideShot(pose.dir, pose.moving, now) : undefined;
+    const act: Pose | undefined = steed ? { act: steed.leap ? 'gallop' : 'ride', dir: pose.dir, shift: steed.seat } : a.doll ? dollPose(u, pose, !!carryBodyImg, farm, blow, now, feelingOf(content, bubble?.kind === 'npc' ? bubble.ref : undefined, G.mins)) : undefined;
+    const load = loadOf(u);
+    const carry = load && (!act || act.act === 'carry' || act.act === 'hold') ? carriedImg(load) : null; // 밭일하는 동안에는 짐을 그리지 않는다
     const bob = pose.moving ? Math.sin(now / 90) * z * 0.45 : 0;
     const carryX = Math.round(X + S * (pose.row & 1 ? 0.34 : 0.66) - 4 * z);
     const carryY = Math.round(Y + S * (pose.row < 2 ? 0.46 : 0.32) + bob - 4 * z);
@@ -921,7 +921,7 @@ export function render() {
     if (look && !steed && !a.beast && tile[I(u.x, u.y)] !== LAKE) stage.footShade(X + shove - z, Y + S - 3 * z, 10 * z, 4 * z);
     stage.tint = actorTint(I(u.x, u.y));
     if (carry && pose.row >= 2 && !overhead) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
-    if (carryBodyImg && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
+    if (carryBodyImg && !a.doll && pose.row >= 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 8 * z + bob), 16 * z, 16 * z);
     if (steed) {
       drawHorse(stage, manaArt('horses'), 'shade', P.horse!.v, steed, X, Y, S);
       drawHorse(stage, manaArt('horses'), 'bottom', P.horse!.v, steed, X, Y, S);
@@ -969,7 +969,10 @@ export function render() {
       stage.image(hitSheet, Math.round(X + shove + S / 2 + side * S * 0.25 - 16 * z), Math.round(Y + S - 21 * z), 32 * z, 32 * z, blow.fx.frame * 32, 0, 32, 32);
     }
     stage.setDepth(ud + 0.00002);
-    if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
+    if (carryBodyImg && a.doll) { // 두 팔로 머리 위에 받쳐 든다
+      const cut = trimOf(carryBodyImg);
+      stage.image(carryBodyImg, ...overheadSpot(cut, X, Y, S), ...cut);
+    } else if (carryBodyImg && pose.row < 2) stage.image(carryBodyImg, Math.round(X + S / 2 - 8 * z), Math.round(Y - 7 * z + bob), 16 * z, 16 * z);
     if (carry && overhead) stage.image(carry, Math.round(X + S / 2 - 4 * z), Math.round(Y + S - 22 * z), 8 * z, 8 * z);
     else if (carry && pose.row < 2) stage.image(carry, carryX, carryY, 8 * z, 8 * z);
     const meal = typeof u.id === 'number' && !pose.moving ? dishHeldBy(u.id) : undefined; // 의자가 없어 서서 먹는 손님
