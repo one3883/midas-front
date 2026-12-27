@@ -34,7 +34,7 @@ export const TRINKETS: Trinket[] = TRINKET_ROWS.trim().split('\n').map((row) => 
 export const trinketOf = (id: string) => TRINKETS.find((t) => t.id === id);
 
 /** 시험판에 그 규칙이 없어 하는 일이 없는 효과 (길 살피기·함정·병·굶주림·경험·야영) */
-const IDLE = new Set<Stat>(['scout', 'xp', 'trapRes', 'diseaseRes', 'starve', 'starveStress', 'campStress', 'modeStress']);
+const IDLE = new Set<Stat>(['scout', 'xp', 'trapRes', 'starve', 'starveStress', 'campStress', 'modeStress']);
 export const isIdle = (f: GearFx) => IDLE.has(f.stat) || f.if?.k === 'camp' || f.if?.k === 'gaze';
 
 /** 네 사람의 장신구 [칸][자리] 가운데 who가 id를 더 끼울 수 있나. 못 하면 까닭 */

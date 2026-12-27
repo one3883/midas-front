@@ -113,7 +113,7 @@ export interface Battle {
   heroes: Unit[];
   foes: Unit[];
   round: number;
-  queue: string[];
+  queue: { id: string; v: number }[];
   turn: string | null;
   outcome: Outcome | null;
   retreats: number;
@@ -225,7 +225,7 @@ export function stat(u: Unit, s: Stat, skill?: Skill, other?: Unit): number {
   const hero = u.hero;
   const base = s === 'dodge' ? p.dodge + (hero ? l.dodge : 0) : s === 'prot' ? p.prot : s === 'spd' ? p.spd : s === 'crit' ? p.crit + (hero ? l.crit : l.foeCrit)
     : s === 'acc' ? (hero ? 0 : l.foeAcc) : s === 'dmg' ? (hero ? 0 : l.foeDmg) : s === 'stressTaken' ? (hero ? l.stress : 0)
-    : s === 'stunRes' ? p.res.stun : s === 'bleedRes' ? p.res.bleed : s === 'blightRes' ? p.res.blight : s === 'moveRes' ? p.res.move : s === 'debuffRes' ? p.res.debuff : 0;
+    : s === 'stunRes' ? p.res.stun : s === 'bleedRes' ? p.res.bleed : s === 'blightRes' ? p.res.blight : s === 'moveRes' ? p.res.move : s === 'debuffRes' ? p.res.debuff : s === 'diseaseRes' ? p.res.disease ?? 0 : 0;
   return base + u.buffs.reduce((n, x) => n + (!x.only || x.only === skill?.id ? x.buff[s] ?? 0 : 0), 0) + (u.door ? DOOR[s] ?? 0 : 0) + u.at.cheer.reduce((n, x) => n + (x[s] ?? 0), 0) + gearStat(u, s, skill, other);
 }
 function gearStat(u: Unit, s: Stat, skill?: Skill, other?: Unit): number {
@@ -285,7 +285,7 @@ function settleAll(b: Battle, round = b.round) {
 function snap(b: Battle): Snap {
   // 기술표는 바뀌지 않으므로 함께 쓰고, 나머지만 떠 놓는다
   const copy = (u: Unit): Unit => ({ ...u, dots: u.dots.map((d) => ({ ...d })), buffs: u.buffs.map((x) => ({ ...x })), used: { ...u.used }, held: u.held && { ...u.held } });
-  return { heroes: b.heroes.map(copy), foes: b.foes.map(copy), round: b.round, turn: b.turn, order: [...b.queue], light: b.light, aims: [...b.aims] };
+  return { heroes: b.heroes.map(copy), foes: b.foes.map(copy), round: b.round, turn: b.turn, order: b.queue.map((x) => x.id), light: b.light, aims: [...b.aims] };
 }
 function emit(b: Battle, e: EventBody) {
   if (b.hold) b.hold.push(e);
@@ -370,11 +370,16 @@ function enterDoor(b: Battle, u: Unit) {
   emit(b, { t: 'door', id: u.id });
   addStress(b, [{ u, n: RULES.door.self }, ...others(b, u).filter(() => pct(b, RULES.door.otherChance)).map((x) => ({ u: x, n: RULES.door.other }))]);
 }
+function clearGuard(b: Battle, u: Unit) {
+  u.guard = null;
+  for (const x of lineOf(b, u.side)) if (x.guard?.by === u.id) x.guard = null;
+}
 function removeUnit(b: Battle, u: Unit) {
+  clearGuard(b, u);
   const line = lineOf(b, u.side);
   const i = line.indexOf(u);
   if (i >= 0) line.splice(i, 1);
-  b.queue = b.queue.filter((id) => id !== u.id);
+  b.queue = b.queue.filter((x) => x.id !== u.id);
   settleAll(b);
 }
 /** 새 적을 줄에 세운다 */
@@ -389,6 +394,7 @@ function enlist(b: Battle, p: Profile, at: number): Unit {
 /** 그 자리에서 다른 적으로 바뀐다. keep은 남기는 체력 % (없으면 가득) */
 function become(b: Battle, u: Unit, key: string, keep = 100, clean = true) {
   const p = FOES[key];
+  if (clean) clearGuard(b, u);
   Object.assign(u, { profile: p, skills: p.skills, cd: {} } satisfies Partial<Unit>);
   if (clean) Object.assign(u, { max: p.hp, hp: Math.max(1, Math.round((p.hp * keep) / 100)), dots: [], buffs: [], stunned: false, mark: 0, guard: null, held: null, acts: 0 } satisfies Partial<Unit>);
   b.seen.push(p.base);
@@ -402,6 +408,7 @@ function release(b: Battle, pot: Unit) {
 }
 function uncharm(b: Battle, u: Unit) {
   if (!u.charm) return;
+  clearGuard(b, u);
   b.foes.splice(b.foes.indexOf(u), 1);
   b.heroes.splice(Math.min(u.charm.at, b.heroes.length), 0, u);
   Object.assign(u, { side: 'hero', charm: null, guard: null } satisfies Partial<Unit>);
@@ -436,9 +443,10 @@ function fall(b: Battle, u: Unit, clean: boolean) {
   }
   if (f.share) for (const x of [...b.foes]) if (x !== u && x.profile.foe?.share === f.share) { removeUnit(b, x); emit(b, { t: 'death', id: x.id }); }
   if (f.corpse && !clean) {
+    clearGuard(b, u);
     const hp = f.corpse[0];
     Object.assign(u, { corpse: RULES.corpseRounds, hp, max: hp, dots: [], buffs: [], mark: 0, stunned: false, guard: null } satisfies Partial<Unit>);
-    b.queue = b.queue.filter((id) => id !== u.id);
+    b.queue = b.queue.filter((x) => x.id !== u.id);
     settleAll(b);
   } else removeUnit(b, u);
   emit(b, { t: 'death', id: u.id });
@@ -519,7 +527,12 @@ export function targetsOf(b: Battle, u: Unit, s: Skill): Unit[] {
   if (s.side === 'self') return [u];
   if (s.side === 'ally') return lineOf(b, u.side).filter((x) => !x.corpse && !(s.notSelf && x === u));
   const line = lineOf(b, u.side === 'hero' ? 'foe' : 'hero');
-  const list = line.filter((x) => ranksIn(line, x).some((r) => s.ranks.includes(r)));
+  let list = line.filter((x) => ranksIn(line, x).some((r) => s.ranks.includes(r)));
+  // 홀림·솥에 가두기는 마지막 한 사람과 문턱에 선 사람을 잡지 못한다. 닻은 대열에 남긴다.
+  if (s.fx.some((f) => f.do === 'charm' || (f.do === 'cage' && f.n === 1))) {
+    if (line.length < 2) return [];
+    list = list.filter((x) => !x.door && !x.stuck);
+  }
   // 숨은 사람은 콕 집어 노릴 수 없다
   return s.sees || (s.all && list.some((x) => !x.hide)) ? list : list.filter((x) => !x.hide);
 }
@@ -563,7 +576,7 @@ function strike(b: Battle, u: Unit, t: Unit, s: Skill): Hit {
   u.buffs = u.buffs.filter((x) => x.from !== 'miss');
   const crit = pct(b, critChance(u, t, s));
   const [lo, hi] = damageRange(u, t, s);
-  h.dmg = crit && !t.tough ? Math.max(1, Math.round(hi * RULES.critMult)) : between(b, lo, hi);
+  h.dmg = crit && !t.tough ? Math.round(hi * RULES.critMult) : between(b, lo, hi);
   h.crit = crit;
   const wasCorpse = t.corpse > 0;
   const killed = hurt(b, t, h.dmg, crit, u);
@@ -617,18 +630,23 @@ function apply(b: Battle, u: Unit, t: Unit, f: Fx, h: Hit, crit = false, foe = u
     case 'heal': { const got = mend(t, n * (1 + stat(u, 'healDone') / 100)); share(b, t); if (got) emit(b, { t: 'heal', id: t.id, n: got }); break; }
     case 'calm': addStress(b, [{ u: t, n: -n * (1 + stat(u, 'calmDone') / 100) }]); break;
     case 'stress': addStress(b, [{ u: t, n: n * (foe ? 1 : 1 + stat(u, 'armStress') / 100) }]); break;
-    case 'cure': if (t.dots.length) { t.dots = []; note('피와 독이 멎음'); } break;
+    case 'cure':
+      if (t.dots.some((d) => d.kind !== 'dread')) {
+        t.dots = t.dots.filter((d) => d.kind === 'dread');
+        note('피와 독이 멎음');
+      }
+      break;
     case 'guard': protect(b, u, t, turns); note('막아 줌'); break;
     case 'guarded': protect(b, t, u, turns); note('막아 줌'); break;
     case 'riposte': t.riposte = turns + 1; note('맞받을 채비'); break;
-    case 'hide': t.hide = turns + 1; note('숨음'); break;
+    case 'hide': t.hide = turns + (b.turn === t.id && t.now < 2 ? 1 : 0); note('숨음'); break;
     case 'unhide': t.hide = 0; break;
     case 'mode': t.awake = n === 1; break;
     case 'kill': if (t.tough) break; if (t.hero) heroDies(b, t); else fall(b, t, true); break;
     case 'aim': b.aims.push(ranksIn(lineOf(b, t.side), t)[0]); note('자리가 찍힘'); break;
     case 'unaim': b.aims = []; break;
     case 'dark': b.light = Math.max(0, b.light - n); settleAll(b); break;
-    case 'unguard': for (const x of lineOf(b, t.side)) if (x === t || x.guard?.by === t.id) x.guard = null; break;
+    case 'unguard': clearGuard(b, t); break;
     case 'charm': charm(b, u, t, turns, note); break;
     case 'cage': cage(b, u, t, n === 1, note); break;
     case 'summon': summon(b, f); break;
@@ -642,6 +660,7 @@ function makeRoom(b: Battle, size: number): boolean {
 }
 function charm(b: Battle, u: Unit, t: Unit, turns: number, note: (s: string) => void) {
   if (!t.hero || t.side !== 'hero' || t.stuck || b.heroes.length < 2 || !makeRoom(b, 1)) return;
+  clearGuard(b, t);
   const at = b.heroes.indexOf(t);
   b.heroes.splice(at, 1);
   b.foes.push(t);
@@ -662,7 +681,11 @@ function cage(b: Battle, u: Unit, t: Unit, out: boolean, note: (s: string) => vo
   note('붙잡힘');
 }
 type Called = NonNullable<Fx['who']>[number];
-const callable = (b: Battle, who: readonly Called[]) => who.filter(([k, , limit]) => !limit || living(b, 'foe').filter((x) => x.profile.base === FOES[k].base).length < limit);
+const callable = (b: Battle, who: readonly Called[]) => {
+  const alive = living(b, 'foe');
+  const room = RULES.ranks - sizeOf(alive);
+  return who.filter(([k, , limit]) => FOES[k].size <= room && (!limit || alive.filter((x) => x.profile.base === FOES[k].base).length < limit));
+};
 function summon(b: Battle, f: Fx) {
   for (let i = 0; i < (f.n ?? 1); i++) {
     const list = callable(b, f.who!);
@@ -673,14 +696,15 @@ function summon(b: Battle, f: Fx) {
     if (body >= 0) removeUnit(b, b.foes[body]);
     if (!makeRoom(b, p.size)) return;
     const u = enlist(b, p, body >= 0 ? body : ranks && ranks !== '4' ? Number(ranks[0]) - 1 : b.foes.length);
-    if (f.roll) for (let n = p.foe!.turns ?? 1; n > 0; n--) b.queue.push(u.id);
+    if (f.roll) addInitiative(b, [u]);
   }
 }
 function protect(b: Battle, by: Unit, who: Unit, turns: number) {
   // 막아 주는 사이는 한 겹뿐이다
   for (const x of lineOf(b, by.side)) if (x.guard?.by === by.id || x.guard?.by === who.id) x.guard = null;
   by.guard = null;
-  who.guard = { by: by.id, turns };
+  // 잡화상은 자기 차례에 보호를 받기 시작하므로 이번 차례 끝에 깎이는 한 번을 보전한다.
+  who.guard = { by: by.id, turns: turns + (b.turn === who.id && who.now < 2 ? 1 : 0) };
 }
 function runSkill(b: Battle, u: Unit, s: Skill, target: Unit, pool = targetsOf(b, u, s)) {
   let list = s.all ? pool : [s.random ? pick(b, pool) : target];
@@ -797,6 +821,16 @@ function finish(b: Battle, outcome: Outcome) {
   b.queue = [];
   emit(b, { t: 'end', outcome });
 }
+/** 소환된 적도 남은 차례 사이에 끼어든다. 이미 굴린 값은 유지한다. */
+function addInitiative(b: Battle, units: Unit[]) {
+  const late = b.round === 1 && b.surprised === 'foe' ? 'foe' : null;
+  for (const u of units) {
+    for (let n = u.profile.foe?.turns ?? 1; n > 0; n--) {
+      b.queue.push({ id: u.id, v: stat(u, 'spd') + between(b, 1, 8) - (u.side === late ? 100 : 0) });
+    }
+  }
+  b.queue.sort((x, y) => y.v - x.v);
+}
 function startRound(b: Battle) {
   const left = living(b, 'foe');
   const slow = b.round > 0 && b.heroes.length >= RULES.stall.heroes && left.length <= RULES.stall.foes && b.attacks < RULES.stall.acts && !left.some((u) => u.profile.foe?.noStall || u.profile.size > 1);
@@ -816,10 +850,7 @@ function startRound(b: Battle) {
   const call = b.stall >= RULES.stall.call;
   if (call) { b.stall = 0; b.rushed = false; reinforce(b); }
   // 기습당한 적은 맨 나중에 움직인다. 우리가 당하면 자리만 뒤섞인다
-  const late = b.round === 1 && b.surprised === 'foe' ? 'foe' : null;
-  b.queue = [...b.heroes, ...living(b, 'foe')].flatMap((u) => Array.from({ length: u.profile.foe?.turns ?? 1 }, () => u))
-    .map((u) => ({ id: u.id, v: stat(u, 'spd') + between(b, 1, 8) - (u.side === late ? 100 : 0) }))
-    .sort((x, y) => y.v - x.v).map((x) => x.id);
+  addInitiative(b, [...b.heroes, ...living(b, 'foe')]);
   emit(b, { t: 'round' });
   if (b.stall === RULES.stall.rounds) addStress(b, b.heroes.map((u) => ({ u, n: RULES.stall.stress })));
   for (const u of [...b.foes]) if (here(b, u) && !u.corpse) {
@@ -894,7 +925,7 @@ function advance(b: Battle) {
       if (b.closed) { startRound(b); bonus(b, 'start'); } else { b.closed = true; bonus(b, 'end'); }
       continue;
     }
-    const u = unitOf(b, b.queue.shift()!);
+    const u = unitOf(b, b.queue.shift()!.id);
     if (!u || u.corpse) continue;
     b.turn = u.id;
     u.acts++;
@@ -988,19 +1019,26 @@ function sensible(b: Battle, u: Unit, s: Skill): boolean {
   if (whyNot(b, u, s) || (u.cd[s.id] ?? 0) > 0) return false;
   if (s.fx.some((f) => f.do === 'cage')) { const pot = potOf(b, u); if (!pot || (pot !== u && b.heroes.length < 2)) return false; }
   const calls = s.side === 'self' ? s.fx.filter((f) => f.do === 'summon') : [];
-  const room = RULES.ranks - sizeOf(living(b, 'foe'));
-  return !calls.length || calls.some((f) => callable(b, f.who!).some(([k]) => FOES[k].size <= room));
+  return !calls.length || calls.some((f) => callable(b, f.who!).length > 0);
 }
-function chooseSkill(b: Battle, u: Unit): Skill | null {
+export function skillWeights(b: Battle, u: Unit) {
   const ready = u.skills.filter((s) => sensible(b, u, s));
   const score = new Map<Skill, number>();
   for (const d of u.profile.foe!.brain.pick) {
     if (!wants(b, u, d)) continue;
-    const list = ready.filter((s) => (d.s ? s.id === d.s : d.k === 'heal_skill' ? !!s.heal : d.k === 'effect_key_status_skill' ? !!s.vs && targetsOf(b, u, s).some((t) => t.mark > 0)
-      : d.k === 'fill_ally_captor_empty_skill' ? s.fx.some((f) => f.do === 'cage') : true));
+    const list = ready.filter((s) => {
+      if (d.s && s.id !== d.s) return false;
+      if (d.k === 'heal_skill') return !!s.heal;
+      if (d.k === 'effect_key_status_skill') return s.vs?.on === 'mark' && targetsOf(b, u, s).some((t) => t.mark > 0);
+      if (d.k === 'fill_ally_captor_empty_skill') return s.fx.some((f) => f.do === 'cage');
+      return true;
+    });
     for (const s of list) score.set(s, (score.get(s) ?? 0) + (d.w + (d.perRound ?? 0) * (b.round - 1)) / list.length);
   }
-  const good = [...score].filter(([, n]) => n > 0);
+  return score;
+}
+function chooseSkill(b: Battle, u: Unit): Skill | null {
+  const good = [...skillWeights(b, u)].filter(([, n]) => n > 0);
   return good.length ? weighted(b, good, (x) => x[1])[0] : null;
 }
 /** 누구를 노리나: 줄마다 맞는 상대에게 비중을 더하고, 그 비중대로 고른다. 칠 수 있는 무리도 함께 준다 */
@@ -1012,6 +1050,14 @@ function chooseTarget(b: Battle, u: Unit, s: Skill): { t: Unit; pool: Unit[] } |
   if (list.some((d) => d.only)) list = list.filter((d) => d.only);
   if (list.some((d) => d.k === 'rank_target')) pool = pool.filter((t) => ranksIn(lineOf(b, t.side), t).some((r) => b.aims.includes(r)));
   if (!pool.length) return null;
+  const score = targetWeights(b, pool, list);
+  const good = pool.filter((t) => score.get(t)! > 0);
+  const rest = pool.filter((t) => score.get(t)! >= 0);
+  return { t: good.length ? weighted(b, good, (t) => score.get(t)!) : pick(b, rest.length ? rest : pool), pool };
+}
+
+/** 조건은 각 가중치 줄에만 적용한다. 비교에서 빠진 상대도 다른 줄에서는 점수를 받을 수 있다. */
+export function targetWeights(b: Battle, pool: Unit[], list: Want[]) {
   const score = new Map(pool.map((t) => [t, 0]));
   /** 그 값이 가장 크거나(most) 작은 상대들 */
   const edge = (of: readonly Unit[], value: (t: Unit) => number, most?: number) => {
@@ -1019,16 +1065,16 @@ function chooseTarget(b: Battle, u: Unit, s: Skill): { t: Unit; pool: Unit[] } |
     return of.filter((t) => value(t) === best);
   };
   for (const d of list) {
-    const some = d.ally ? pool.filter((t) => t.profile.base === d.ally) : pool;
+    const some = pool.filter((t) => (!d.ally || t.profile.base === d.ally)
+      && !(d.skipStunned && t.stunned) && !(d.skipDoor && t.door)
+      && !(d.skipGuard && (t.guard || lineOf(b, t.side).some((x) => x.guard?.by === t.id))));
     const to = d.k === 'marked_target' ? some.filter((t) => t.mark > 0) : d.k === 'stunned_target' ? some.filter((t) => t.stunned)
       : d.k === 'stress_target' ? edge(some, (t) => t.stress, d.most) : d.k === 'health_target' ? edge(some, (t) => t.hp / t.max)
       : d.k === 'resistance_target' ? edge(some.filter((t) => d.door || !t.door), (t) => stat(t, d.res!), d.most)
       : d.k === 'fill_ally_captor_empty_target' ? some.filter((t) => !t.door && !t.stuck) : some;
     for (const t of to) score.set(t, score.get(t)! + d.w);
   }
-  const good = pool.filter((t) => score.get(t)! > 0);
-  const rest = pool.filter((t) => score.get(t)! >= 0);
-  return { t: good.length ? weighted(b, good, (t) => score.get(t)!) : pick(b, rest.length ? rest : pool), pool };
+  return score;
 }
 /** 그 기술을 쓴다. 맞을 상대가 없으면 false */
 function foeUse(b: Battle, u: Unit, s: Skill): boolean {
@@ -1068,7 +1114,7 @@ function bonusWorth(b: Battle, u: Unit, t: Unit, s: Skill): number {
     if (f.do === 'mark' && to.side !== u.side && !to.mark && [u, ...mates].some((x) => x.skills.some((k) => k.vs?.on === 'mark'))) n += 4;
     else if (f.do === 'riposte' && !u.riposte) n += 2;
     else if (f.do === 'hide' && !to.hide) n += 3;
-    else if (f.do === 'cure') n += Math.min(4, to.dots.reduce((all, d) => all + d.n, 0));
+    else if (f.do === 'cure') n += Math.min(4, to.dots.reduce((all, d) => all + (d.kind === 'dread' ? 0 : d.n), 0));
     else if (f.do === 'guard' && !to.guard && to.hp < to.max * 0.6) n += 5;
     else if (f.do === 'heal') n += Math.min(f.n ?? 0, to.max - to.hp);
     else if (f.do === 'unstun' && mates.some((x) => x.stunned)) n += 4;

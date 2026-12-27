@@ -105,7 +105,7 @@ tailor|lunge|acc=95,100,105,110,115 crit=8,9,10,11,12 vs.dmg=20,23,26,29,33
 tailor|needle|acc=90,95,100,105,110 crit=8,9,10,11,12 fx.0.buff.acc=5,6,7,8,10 vs.dmg=25,28,32,36,40 also.dmg=20,23,26,29,33
 tailor|dye|acc=95,100,105,110,115 crit=7.5,8.5,9.5,10.5,11.5 fx.0.n=2,3,3,3,4 fx.0.chance=100,110,120,130,140 fx.1.buff.blightRes=-20,-23,-26,-30,-33 fx.1.chance=100,110,120,130,140
 tailor|fan|acc=90,95,100,105,110 crit=-5,-4,-3,-2,-1 fx.0.buff.bleedRes=-20,-23,-26,-30,-33 fx.0.chance=100,110,120,130,140
-tailor|fade|fx.1.buff.dmg=80,85,90,95,100 fx.1.buff.crit=4,5,6,7,8 fx.2.buff.dodge=10,11,12,13,15
+tailor|fade|acc=95,100,105,110,115 fx.1.buff.dmg=80,85,90,95,100 fx.1.buff.crit=4,5,6,7,8 fx.2.buff.dodge=10,11,12,13,15
 tailor|trick|fx.1.buff.dodge=9,10,11,12,13 fx.1.buff.spd=2,2,3,3,4
 innkeeper|weapon|dmg.0=4,5,6,6,7 dmg.1=7,8,10,11,13 crit=4,5,6,7,8 spd=7,7,8,8,9
 innkeeper|armor|hp=19,23,27,31,35 dodge=15,20,25,30,35

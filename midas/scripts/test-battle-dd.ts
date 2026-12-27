@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   act, actor, afterFight, autoAct, canEat, canFlee, critChance, damageRange, defaultSkills, drain, eat, hitChance, moveTargets, newBattle, newTrip, rankOf, ranksIn, skillsOf, startFight, stat, targetsOf, unitOf, whyNot,
-  type Battle, type Pick, type Unit,
+  skillWeights, targetWeights, type Battle, type Pick, type Unit,
 } from '../src/game/battle-dd/engine';
 import { LIGHT_PICKS, RANKS, TRINKETS, gearBlock, isIdle, trinketOf } from '../src/game/battle-dd/gear';
 import { FOES, LOOKS, PLACES, leaderOf, mashesOf, planOf, soloable, type Course, type FightKind } from '../src/game/battle-dd/monsters';
@@ -20,11 +20,35 @@ function fight(seed: number, heroes: string[], foes = PLAIN, turn = 'hero0'): Ba
   b.foes = newBattle(seed, party(...heroes), foes, { surprise: false }).foes;
   b.outcome = null;
   b.turn = turn;
-  b.queue = ['foe0'];
+  b.queue = [{ id: 'foe0', v: 0 }];
   drain(b);
   return b;
 }
 const skill = (u: Unit, id: string) => u.profile.skills.find((s) => s.id === id)!;
+
+// 같은 기술이라도 비교 조건은 해당 줄에만 적용된다.
+{
+  const b = fight(11, ['herbalist', 'hunter', 'tailor']);
+  const [a, c, t] = b.heroes;
+  const weights = (key: string, attack: string) => [...targetWeights(b, b.heroes,
+    FOES[key].foe!.brain.aim.filter((d) => !d.s || d.s === attack)).values()];
+  assert.deepEqual(b.heroes.map((u) => stat(u, 'diseaseRes')), [50, 20, 30]);
+  assert.deepEqual(weights('swine_wretch_B', 'vomit'), [1, 2, 1]);
+  assert.deepEqual(weights('snail_urchin_C', 'snail_slime'), [1, 3, 1]);
+  a.stunned = true;
+  a.stress = 80;
+  c.stress = 60;
+  assert.deepEqual(weights('ghoul_A', 'skull_toss'), [-999, 2, 1]);
+  a.door = true;
+  assert.equal(weights('siren_A', 'siren_song')[0], 0);
+  c.guard = { by: t.id, turns: 2 };
+  const guard = FOES.skeleton_defender_B.foe!.brain.aim.filter((d) => d.s === 'shield_defend');
+  assert.deepEqual([...targetWeights(b, b.heroes, guard).values()], [1, 0, 0]);
+  const tailor = grown(t.profile, fullTier(5));
+  const fade = tailor.skills.find((s) => s.id === 'fade')!;
+  assert.deepEqual([fade.acc, fade.dmg, fade.noCrit, tailor.res.disease], [115, -100, true, 80]);
+  assert.deepEqual(FOES.fishman_shaman_C.skills.find((s) => s.id === 'call_of_the_deep')!.range, [1, 3]);
+}
 const use = (b: Battle, id: string, target: string) => { assert.ok(act(b, { kind: 'skill', skill: id, target }), id); const list = drain(b); return { list, hit: list.find((e) => e.t === 'strike')! }; };
 /** 맞을 때까지 시드를 바꿔 본다 */
 function landed(heroes: string[], id: string, target: string, foes = PLAIN, turn = 'hero0', ok: (r: ReturnType<typeof use>, b: Battle) => boolean = () => true) {
@@ -36,6 +60,77 @@ function landed(heroes: string[], id: string, target: string, foes = PLAIN, turn
   throw Error(`맞은 판이 없다: ${id}`);
 }
 const FOUR = ['knight', 'guard', 'archer', 'physician'];
+
+// 등장 은신에는 자기 차례 보정이 없다. 은신 해제 기술은 전원이 숨었어도 쓸 수 있다.
+{
+  const start = newBattle(1, party(...FOUR), ['crone_B'], { surprise: false });
+  assert.equal(drain(start)[0].snap.foes[0].hide, 2);
+  for (const [key, id] of [['scout', 'aim'], ['physician', 'expose'], ['archer', 'flare'], ['smith', 'scowl'], ['merchant', 'flash']]) {
+    const b = fight(1, [key]);
+    for (const t of b.foes) t.hide = 2;
+    const u = b.heroes[0];
+    const t = targetsOf(b, u, skill(u, id))[0];
+    assert.ok(t, id);
+    u.buffs.push({ buff: { acc: 200 }, turns: 1, from: 'skill' });
+    const hit = use(b, id, t.id).hit;
+    assert.equal(hit.snap.foes.find((f) => f.id === t.id)?.hide, 0, id);
+  }
+  const b = fight(1, ['guard']);
+  b.heroes[0].dots = [{ kind: 'bleed', n: 1, turns: 2 }, { kind: 'blight', n: 2, turns: 3 }, { kind: 'dread', n: 4, turns: 3 }];
+  assert.deepEqual(use(b, 'fire', 'hero0').hit.snap.heroes[0].dots.map((d) => d.kind), ['dread']);
+  const smith = fight(1, ['smith']);
+  smith.heroes[0].buffs.push({ buff: { acc: -200 }, turns: 1, from: 'skill' });
+  const miss = use(smith, 'scowl', 'foe0').hit;
+  assert.ok(miss.t === 'strike' && miss.hits[0].miss);
+  assert.equal(miss.snap.heroes[0].mark, 0);
+  assert.equal(stat(miss.snap.heroes[0], 'spd'), smith.heroes[0].profile.spd + 2);
+  for (const [job, action, statKey, delta] of [['physician', 'resolve', 'dmg', 25], ['hunter', 'prey', 'spd', 0]] as const) {
+    const x = fight(1, [job]);
+    const before = stat(x.heroes[0], statKey);
+    x.heroes[0].buffs.push({ buff: { acc: -200 }, turns: 1, from: 'skill' });
+    const result = use(x, action, 'foe0').hit;
+    assert.ok(result.t === 'strike' && result.hits[0].miss);
+    assert.equal(stat(result.snap.heroes[0], statKey), before + delta);
+  }
+  const blocked = fight(1, ['scout']);
+  blocked.heroes[0].buffs.push({ buff: { acc: 200, crit: 100 }, turns: 1, from: 'skill' });
+  blocked.foes[0].buffs.push({ buff: { dmgTaken: -100 }, turns: 1, from: 'skill' });
+  const crit = use(blocked, 'slice', 'foe0').hit;
+  assert.ok(crit.t === 'strike' && crit.hits[0].crit && crit.hits[0].dmg === 0);
+}
+
+// 표식이 실제 사거리 안에 있을 때만 가중치를 더한다. 0인 상한도 조건이다.
+{
+  const weight = (b: Battle, id: string) => skillWeights(b, b.foes[0]).get(skill(b.foes[0], id)) ?? 0;
+  const dog = fight(1, FOUR, ['errant_flesh_dog_D']);
+  dog.heroes[3].mark = 2;
+  assert.equal(weight(dog, 'errant_bite'), 2);
+  dog.heroes[0].mark = 2;
+  assert.equal(weight(dog, 'errant_bite'), 12);
+  const octo = fight(1, FOUR, ['octotank_A', 'rabid_dog_A']);
+  assert.ok(weight(octo, 'octo_guard') > 0);
+  octo.foes[1].guard = { by: octo.foes[0].id, turns: 2 };
+  assert.equal(weight(octo, 'octo_guard'), 0);
+  const mark = fight(1, FOUR, ['ancestor_flawed_D']);
+  mark.heroes[0].mark = 1;
+  assert.equal(weight(mark, 'flawed_mark'), 0);
+  const siren = fight(1, FOUR, ['siren_A', 'rabid_dog_A']);
+  siren.foes[1].charm = { by: 'foe0', turns: 2, at: 1 };
+  assert.equal(weight(siren, 'siren_song'), 0);
+  for (const [key, id] of [['skeleton_bearer_A', 'unholy_rally'], ['virago_hateful_A', 'from_death_comes_life']]) {
+    const brain = FOES[key].foe!.brain;
+    assert.ok(!brain.pick.some((d) => d.s === id) && brain.extra?.some((d) => d.s === id));
+  }
+  for (const [foe, id] of [['hag_A', 'hag_grab'], ['siren_A', 'siren_song']]) {
+    const b = fight(1, FOUR, [foe]);
+    const u = b.foes[0];
+    b.heroes[0].door = true;
+    b.heroes[1].stuck = 'foe1';
+    assert.deepEqual(targetsOf(b, u, skill(u, id)), b.heroes.slice(2));
+    b.heroes = b.heroes.slice(-1);
+    assert.deepEqual(targetsOf(b, u, skill(u, id)), []);
+  }
+}
 
 // 자료: 직업 15개에 기술 일곱(미카는 여덟), 원작 수치 몇 개를 짚어 본다. 화면 낱말에 [임시]가 남아 있지 않다
 assert.equal(HEROES.length, 15);
@@ -107,6 +202,12 @@ assert.notEqual(record(7), record(8));
   assert.ok(p.hit.snap.foes[1].mark > 0);
 }
 // 막아 주기와 맞받기
+{
+  const b = fight(1, ['merchant', 'knight']);
+  b.queue = [{ id: 'hero1', v: 1 }];
+  use(b, 'protect', 'hero1');
+  assert.deepEqual(b.heroes[0].guard, { by: 'hero1', turns: 2 });
+}
 {
   const b = fight(3, ['captain', 'scout', 'archer', 'physician'], ['cutter', 'cutter', 'cutter']);
   use(b, 'guard', 'hero3');
@@ -339,6 +440,23 @@ function slay(foes: string[], base: string, prep: (b: Battle) => void = () => {}
 }
 // 불러내기, 덤 차례, 찍은 자리 치기
 {
+  const guarded = slay(['skeleton_defender_A', 'skeleton_common_A'], 'skeleton_defender', (b) => {
+    b.foes[1].guard = { by: b.foes[0].id, turns: 3 };
+  });
+  assert.equal(guarded.list.find((x) => x.t === 'strike')!.snap.foes.find((u) => u.id === 'foe1')!.guard, null);
+  // 선장이 부른 닻은 속도로 끼어들고, 이미 정해진 차례의 상대 순서는 그대로다.
+  let early = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const events = drain(newBattle(seed, party(...FOUR), ['drowned_captain_A'], { surprise: false }));
+    const before = events.find((x) => x.t === 'round')!.snap.order;
+    const after = events.find((x) => x.t === 'strike' && x.skill === 'all_hands')!.snap.order;
+    assert.deepEqual(after.filter((id) => id !== 'foe1'), before);
+    assert.equal(after.length, before.length + 1);
+    if (after.at(-1) !== 'foe1') early++;
+  }
+  assert.ok(early > 0 && early < 40);
+  const slap = watch(['shambler_tentacle_A'], (x) => x.t === 'strike' && x.skill === 'tentacle_slap' && !!x.hits[0].miss);
+  assert.ok(slap.e.snap.foes[0].buffs.some((x) => x.buff.dmg === 50));
   const { e } = watch(['necromancer_A'], (x) => x.t === 'strike' && bases(x).length > 1);
   assert.ok(bases(e).some((x) => x.startsWith('skeleton_')));
   const r = watch(['pew_small_A', 'pew_medium_A', 'pew_large_A', 'prophet_A'], (x) => x.t === 'strike' && x.name.includes('무너뜨리기'));

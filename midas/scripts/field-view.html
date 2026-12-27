@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>엠버리 야외 도감 · 전투 검토판</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111c1b;color:#f5eddb;font:15px/1.6 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all}
+main{max-width:1320px;padding:32px 5%;margin:auto}header,nav,.line,.metrics,.tabs,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #42504a;padding-bottom:20px}h1,h2,p{margin:0}h1{font:700 clamp(28px,4vw,42px) serif;letter-spacing:-.05em}h2{font-size:21px}small,.muted,summary{color:#acbdb3;font-size:13px}
+.eyebrow{color:#ecc276;letter-spacing:.18em;font:600 12px monospace;margin-bottom:10px}a{color:#e2bf80;text-underline-offset:5px}
+button,select,input{font:inherit;color:inherit;border:1px solid #485a54;border-radius:7px;padding:9px 13px;background:#1b2b28;cursor:pointer}input{min-width:0;width:200px;cursor:text}
+button:hover,button:focus-visible,select:hover{border-color:#eac488}button[aria-pressed=true]{background:#ecc681;color:#132522;font-weight:700;border-color:#ecc681}
+nav{margin:24px 0 14px}.tabs,.actions{justify-content:start}#filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(206px,1fr));gap:13px;margin:15px 0 28px}
+.card,article,dialog{border:1px solid #344742;background:#1a2a27;border-radius:12px;overflow:hidden;color:inherit}
+.card{text-align:left;padding:0;display:flex;flex-direction:column}.card strong{font-size:17px}.caption{padding:12px 15px 14px;width:100%}
+.scene{display:flex;justify-content:center;align-items:center;background:radial-gradient(ellipse at 50% 68%,#617469,#324940 70%);height:132px;width:100%;position:relative}
+.scene small{position:absolute;left:12px;top:9px;color:#f7edcf;font-size:12px}.scene em{position:absolute;bottom:7px;right:11px;font:11px monospace;color:#d8e8da}
+canvas{image-rendering:pixelated;width:96px;height:96px}.scene canvas{margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding-top:10px;font-variant-numeric:tabular-nums}
+.stats b{display:block;font-size:16px}.stats small{font-size:12px}article{padding:18px;margin:14px 0}.pack{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px;align-items:center}
+.group{display:flex;flex-wrap:wrap;justify-content:center;background:#30473f;border-radius:9px;padding:7px}.group button{background:none;padding:0 4px;border:0;width:25%;min-width:62px;font-size:12px}.group canvas{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid #384943}td:first-child,th:first-child{text-align:left}th{font-weight:400;color:#aebfb5}.rec,.gold{color:#f3cd86}.bad{color:#ffac95}
+.scroll{overflow:auto}details{padding:15px 0}summary{cursor:pointer}details p{margin:8px 0;color:#c7d4ca}
+dialog{width:min(670px,95vw);max-height:92vh;overflow:auto;padding:20px;background:#192825;color:#f5eddb}dialog::backdrop{background:#030908cc}#info{margin-top:15px}#info .scene{border-radius:8px;height:150px}#info .scene canvas{width:136px;height:136px}
+code{font-size:12px;color:#bfd1c6;overflow-wrap:anywhere}.skill{padding:10px 0;border-top:1px solid #41534e}#info .stats{padding-bottom:12px}#info h2{margin:12px 0 5px}
+@media(max-width:600px){main{padding:20px 12px}#grid{grid-template-columns:1fr 1fr;gap:8px}.caption{padding:10px}.stats b{font-size:14px}.stats small{font-size:11px}article{padding:12px}button,select,input{font-size:14px;padding:9px}input{width:100%}.scene{height:120px}.card strong{font-size:15px}}
+</style>
+<main>
+<header><div><div class="eyebrow">MIDAS &nbsp; / &nbsp; FIELD NOTES &nbsp; 01</div><h1>엠버리 야외 도감</h1></div>
+<div><div id="count" class="gold"></div><small>배치 전 검토판 · 그림 포함 파일은 개인 PC에서만 사용</small></div></header>
+<nav><div class="tabs"><button data-page="fight">전투 후보</button><button data-page="pack">무리별 전투</button><button data-page="other">비전투 · 보류</button></div>
+<div class="actions"><button id="pause">움직임 멈춤</button><a href="roster.csv">능력치 CSV</a><a href="balance.csv">전투 결과 CSV</a></div></nav>
+<div id="filters"><select id="zone" aria-label="지역"></select><select id="type" aria-label="분류"></select><select id="source" aria-label="에셋팩"></select><select id="level" aria-label="단계"></select><input id="query" type="search" placeholder="검토명 · 자료 ID 검색" aria-label="검색"><button id="clear">초기화</button></div>
+<div id="summary" class="muted"></div>
+<details><summary>전투 조건과 숫자 읽는 법</summary><p>시드 412~511로 조건마다 100판을 돌렸다. 아군 승리 뒤 길잡이가 살아 있어야 승리로 센다. 같은 전투 자료를 쓰는 외형은 결과도 공유한다. 개별 도감의 상대는 길잡이 한 명이다. 무리별 결과에서 금색 줄은 검토 기준 인원이다.</p>
+<p>길잡이 혼자 → 경비병과 길잡이 → 의원 합류 → 숲 사냥꾼을 의원 앞에 추가. 적 1·3·5단계에 아군 의지 0·3·5와 해당 단계 최대 장비를 썼다. 초보는 의지 0의 길잡이다. 밝기 100, 기습·장신구·아이템·협상 없음. 시작 위치에서 쓸 수 있는 기술을 우선해 네 개씩 고른다.</p>
+<p>피해는 전투 기록의 아군 피격과 지속 피해 합계의 판당 평균이다. 회복은 빼지 않으며 남은 체력을 넘는 피해도 포함한다. 문턱은 아군 중 한 명이라도 죽음의 문턱에 선 판의 비율이다. 결과는 자동 행동 기준이며 실전 승률과 다를 수 있다.</p></details>
+<div id="grid"></div><div id="encounters"></div>
+<small>검토용 이름 · 실제 게임 미반영 &nbsp; <a href="assets.csv">원본 경로와 제외 목록 CSV</a></small>
+</main>
+<dialog id="detail"><div class="line"><strong id="title"></strong><button id="close">닫기 ×</button></div><div id="info"></div></dialog>
+<script>
+const data=/*FIELD_DATA*/;
+const {units,profiles,results,zones,labels,tierCode,art,summary}=data;
+const $=id=>document.getElementById(id), all=Object.values(units);
+const images=new Map(), fmt=n=>n.toLocaleString('ko-KR');
+let page='fight', stopped=matchMedia('(prefers-reduced-motion: reduce)').matches, tick=0;
+$('count').textContent='전투 후보 '+data.count+'개 · 무리 '+summary.length+'개 · '+fmt(data.total)+'판';
+const options=(id,title,dict)=>$(id).innerHTML=(title?'<option value="">'+title+'</option>':'')+Object.entries(dict).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
+options('zone','모든 지역',zones);options('source','모든 팩',labels);
+function artTag(x){return '<canvas width="128" height="128" aria-label="'+x.name+'" data-key="'+x.id+'"></canvas>'}
+function draw(){
+ for(const el of document.querySelectorAll('canvas')){
+  const r=el.getBoundingClientRect();if(!r.width||r.bottom<0||r.top>innerHeight)continue;
+  const u=units[el.dataset.key];
+  if(!images.has(u.sheet)){const img=new Image();img.onload=draw;images.set(u.sheet,img);img.src='data:image/png;base64,'+art[u.sheet].png}
+  const img=images.get(u.sheet);if(!img.naturalWidth)continue;
+  const frame=u.sequence[tick%u.sequence.length], ctx=el.getContext('2d'), scale=128/Math.max(u.w,u.h);
+  ctx.imageSmoothingEnabled=false;ctx.clearRect(0,0,128,128);
+  ctx.drawImage(img,(u.x+frame)*u.w,u.y*u.h,u.w,u.h,(128-u.w*scale)/2,(128-u.h*scale)/2,u.w*scale,u.h*scale);
+ }
+}
+setInterval(()=>{if(!stopped&&!document.hidden){tick++;draw()}},165);
+addEventListener('scroll',draw,{passive:true});addEventListener('resize',draw);$('detail').onscroll=draw;
+const setPause=()=>{$('pause').textContent=stopped?'움직임 재생':'움직임 멈춤'};
+$('pause').onclick=()=>{stopped=!stopped;setPause()};setPause();
+function stats(values){return '<div class="stats">'+Object.entries(values).map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'}
+const baseStats=p=>stats({'체력':p.hp,'회피':p.dodge,'방어':p.prot+'%','속도':p.spd});
+const battleStats=p=>stats({'승률':p.win+'%','라운드':p.rounds,'피해':p.damage,'문턱':p.door+'%'});
+const scene=x=>'<div class="scene"><small>'+x.group+'</small>'+artTag(x)+'<em>'+x.poses+' POSES</em></div>';
+const source=x=>x.sheet.split('/')[0];
+function show(id,lv){
+ const x=units[id], key=x.base+'_'+tierCode[lv], p=profiles[key];
+ $('title').textContent=x.name+' · '+zones[x.zone]+(x.role?' · '+x.role:'');
+ let out=scene(x)+'<p>'+labels[source(x)]+' · '+x.count+'프레임</p><code>'+art[x.sheet].path+' · '+x.w+'×'+x.h+' · 열 '+x.x+' 행 '+x.y+'</code>';
+ if(p){
+  out+='<div class="line"><h2>'+key+' · '+p.size+'칸</h2><div class="tabs">'+[1,3,5].map(n=>'<button data-lv="'+n+'" aria-pressed="'+(n==lv)+'">'+n+'단계</button>').join('')+'</div></div>'+baseStats(p);
+  out+='<p class="muted">저항 (%)　기절 '+p.res.stun+'　출혈 '+p.res.bleed+'　중독 '+p.res.blight+'　이동 '+p.res.move+'　약화 '+p.res.debuff+'</p>';
+  out+='<h2>길잡이 단독전</h2>'+battleStats(p.solo)+'<h2>기술</h2>';
+  for(const s of p.skills)out+='<div class="skill"><b>'+s.name+'</b>　<code>'+s.id+'</code><br>사용 '+s.from.join('·')+' → '+(s.side==='self'?'자신':(s.side==='ally'?'아군 ':'적 ')+s.to.join('·'))+(s.all?' 전체':'')+'<br><small>'+(s.heal?'회복 '+s.heal.join('~'):s.range?'피해 '+s.range.join('~'):'보조')+'　명중 '+s.acc+'　치명 '+(s.crit??0)+'%　'+s.fx.join(' · ')+'</small></div>';
+ }
+ $('info').innerHTML=out;
+ $('info').querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>show(id,b.dataset.lv));
+ if(!$('detail').open)$('detail').showModal();draw();
+}
+$('close').onclick=()=>$('detail').close();
+function render(){
+ const z=$('zone').value,lv=$('level').value,t=$('type').value,f=$('source').value,q=$('query').value.trim().toLowerCase();
+ const match=x=>(!z||x.zone===z)&&(!t||x.group===t)&&(!f||source(x)===f);
+ const found=x=>[x.name,x.base,x.id,x.role].join(' ').toLowerCase().includes(q);
+ const grid=$('grid'),packs=$('encounters');
+ grid.innerHTML=packs.innerHTML='';grid.hidden=page==='pack';grid.style.display=grid.hidden?'none':'grid';
+ if(page!=='pack'){
+  const list=all.filter(x=>!!x.base===(page==='fight')&&match(x)&&found(x));
+  $('summary').textContent=list.length+'개 · 그림을 누르면 원본 위치와 상세 정보를 볼 수 있습니다.';
+  for(const x of list){
+   const p=profiles[x.base+'_'+tierCode[lv]],b=document.createElement('button');b.className='card';
+   b.innerHTML=scene(x)+'<div class="caption"><div class="line"><strong>'+x.name+'</strong></div><small>'+zones[x.zone]+'</small>'+(p?baseStats(p)+'<small class="gold">'+x.role+'</small><br><code>'+x.base+'</code>':'<br><small>'+labels[source(x)]+'</small>')+'</div>';
+   b.onclick=()=>show(x.id,lv);grid.append(b);
+  }
+ }else{
+  const list=summary.filter(x=>(!lv||lv==x.level)&&x.ids.some(id=>match(units[id])&&(found(units[id])||x.name.includes(q))));
+  $('summary').textContent=list.length+'개 편성 · 앞줄부터 표시 · 금색은 기준 인원';
+  for(const x of list){
+   const a=document.createElement('article');a.className='pack';
+   const rows=results.filter(y=>y.name===x.name).sort((a,b)=>Number(!!b.novice)-Number(!!a.novice));
+   a.innerHTML='<div><small>'+zones[x.zone]+'　'+x.level+'단계</small><h2>'+x.name+'</h2><p class="'+(x.status==='출현 보류'?'bad':'gold')+'">'+x.status+' · '+x.recommended+'인 기준</p></div><div class="group">'+x.ids.map(id=>'<button data-unit="'+id+'">'+artTag(units[id])+units[id].name+'</button>').join('')+'</div><div class="scroll"><table><thead><tr><th>인원</th><th>승률</th><th>라운드</th><th>피해</th><th>문턱</th></tr></thead><tbody>'+rows.map(y=>'<tr class="'+(!y.novice&&y.n===y.recommended?'rec':'')+'"><td>'+(y.novice?'초보':y.n+'명')+'</td><td>'+y.win+'%</td><td>'+y.rounds+'</td><td>'+y.damage+'</td><td>'+y.door+'%</td></tr>').join('')+'</tbody></table></div>';
+   a.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>show(b.dataset.unit,x.level));packs.append(a);
+  }
+ }
+ draw();
+}
+function openPage(p){
+ page=p;
+ document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.page===p));
+ options('type','모든 분류',p==='other'?{'비전투':'비전투','외형 보류':'외형 보류'}:{'짐승':'짐승','괴물':'괴물','뒤틀린 자':'뒤틀린 자'});
+ options('level',p==='pack'?'모든 단계':'',{1:'1단계',3:'3단계',5:'5단계'});$('level').hidden=p==='other';
+ for(const id of ['zone','source','query'])$(id).value='';
+ render();
+}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>openPage(b.dataset.page));
+$('filters').oninput=render;$('clear').onclick=()=>openPage(page);openPage(page);
+</script>
+</html>

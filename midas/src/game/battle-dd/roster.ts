@@ -5,13 +5,13 @@
 export type DotKind = 'bleed' | 'blight' | 'dread';
 export type Stat =
   | 'acc' | 'dodge' | 'prot' | 'dmg' | 'spd' | 'crit'
-  | 'stunRes' | 'bleedRes' | 'blightRes' | 'moveRes' | 'debuffRes' | 'deathRes'
+  | 'stunRes' | 'bleedRes' | 'blightRes' | 'moveRes' | 'debuffRes' | 'deathRes' | 'diseaseRes'
   | 'bleedCh' | 'blightCh' | 'critTaken' | 'dmgTaken' | 'stressTaken' | 'healTaken' | 'healDone' | 'calmDone'
   | 'dmgMarked' | 'dmgBleeding' | 'critTakenMarked' | 'dmgGuarded'
   // 장신구에만 붙는 것
   | 'maxHp' | 'virtue' | 'stunCh' | 'moveCh' | 'debuffCh' | 'calmTaken' | 'surpriseFoe' | 'surpriseUs' | 'food' | 'armStress'
   // 시험판에 아직 쓰임이 없는 것 (gear.ts isIdle)
-  | 'scout' | 'xp' | 'trapRes' | 'diseaseRes' | 'starve' | 'starveStress' | 'campStress' | 'modeStress';
+  | 'scout' | 'xp' | 'trapRes' | 'starve' | 'starveStress' | 'campStress' | 'modeStress';
 export type Buffs = Partial<Record<Stat, number>>;
 export type Kind = 'man' | 'beast' | 'unholy' | 'eldritch' | 'thing';
 /** 판이 끝날 때까지 */
@@ -89,6 +89,9 @@ export interface Want {
   res?: Stat;
   most?: number;
   door?: number;
+  skipStunned?: number;
+  skipGuard?: number;
+  skipDoor?: number;
   only?: number;
   hp?: number;
   first?: number;
@@ -155,7 +158,7 @@ export interface Profile {
   crit: number;
   dmg: [number, number];
   move: [number, number];
-  res: { stun: number; blight: number; bleed: number; move: number; debuff: number };
+  res: { stun: number; blight: number; bleed: number; move: number; debuff: number; disease?: number };
   onCrit?: { buff: Buffs; turns: number };
   riposte?: { acc: number; crit: number; dmg: number };
   foe?: FoeRules;
@@ -191,7 +194,7 @@ const calm = (n: number, chance = 100): Fx => ({ to: 'it', do: 'calm', n, chance
 const riposte: Fx = { to: 'me', do: 'riposte', turns: 3, always: true };
 const clear: Fx = { to: 'it', do: 'clear' };
 const unhide: Fx = { to: 'it', do: 'unhide' };
-const res = (stunR: number, blightR: number, bleedR: number, moveR: number, debuff: number) => ({ stun: stunR, blight: blightR, bleed: bleedR, move: moveR, debuff });
+const res = (stunR: number, blightR: number, bleedR: number, moveR: number, debuff: number, disease: number) => ({ stun: stunR, blight: blightR, bleed: bleedR, move: moveR, debuff, disease });
 /** 막바지 한 방에 쌓이는 힘 */
 const build = (dmg: number, crit = 0) => me({ dmg, ...(crit ? { crit } : {}) }, 8, 'finale');
 
@@ -200,7 +203,7 @@ const hero = (key: string, base: string, name: string, art: string, hp: number, 
   ({ key, base, name, art, size: 1, kinds: ['man'], hp, dodge, prot: 0, spd, crit, dmg, move, res: r, onCrit, skills, ...more });
 
 export const HEROES: Profile[] = [
-  hero('knight', 'crusader', '기사', 'knight-m-01', 33, 5, 1, [6, 12], 3, [1, 1], res(40, 30, 30, 40, 30), { buff: { prot: 15 }, turns: 2 }, [
+  hero('knight', 'crusader', '기사', 'knight-m-01', 33, 5, 1, [6, 12], 3, [1, 1], res(40, 30, 30, 40, 30, 30), { buff: { prot: 15 }, turns: 2 }, [
     hit('slash', '베기', '12', '12', 85, 0, 0, [], { vsKind: { kind: 'unholy', dmg: 15 } }),
     hit('bash', '칼자루 치기', '12', '12', 90, -50, 0, [stun()]),
     aid('tend', '상처 누르기', '1234', [2, 3]),
@@ -209,25 +212,25 @@ export const HEROES: Profile[] = [
     self('brace', '버텨 서기', '12', [me({ prot: 20 }, LONG), markMe(LONG)], { limit: 1 }),
     aid('cheer', '북돋는 말', '1234', [1, 1], [calm(5)]),
   ]),
-  hero('scout', 'highwayman', '길잡이', 'scout-f-01', 23, 10, 5, [5, 10], 5, [2, 2], res(30, 30, 30, 30, 30), { buff: { spd: 2 }, turns: 2 }, [
+  hero('scout', 'highwayman', '길잡이', 'scout-f-01', 23, 10, 5, [5, 10], 5, [2, 2], res(30, 30, 30, 30, 30, 30), { buff: { spd: 2 }, turns: 2 }, [
     hit('slice', '단검 긋기', '123', '12', 85, 15, 5),
     hit('shot', '화살 쏘기', '234', '234', 85, -15, 7.5, [], { vs: { on: 'mark', dmg: 25 } }),
     hit('close', '코앞에서 쏘기', '1', '1', 95, 50, 5, [push(1)], { step: 1 }),
     hit('duel', '파고들어 맞받기', '234', '123', 90, -20, 5, [riposte], { step: -1 }),
     hit('spray', '흩뿌려 쏘기', '23', '123', 75, -50, -9, [it({ critTaken: 4 })], { all: true }),
-    hit('aim', '숨 고르고 겨누기', '1234', '234', 95, -80, 0, [me({ acc: 6, crit: 4, dmg: 12 }, LONG), unhide], { limit: 1 }),
+    hit('aim', '숨 고르고 겨누기', '1234', '234', 95, -80, 0, [me({ acc: 6, crit: 4, dmg: 12 }, LONG), unhide], { sees: true, limit: 1 }),
     hit('vein', '핏줄 끊기', '123', '12', 95, -15, 0, [bleed(2), it({ bleedRes: -20 }), it({ spd: -1 })]),
   ], { riposte: { acc: 85, crit: 5, dmg: -40 } }),
-  hero('physician', 'vestal', '의원', 'physician-f-01', 24, 0, 4, [4, 8], 1, [1, 1], res(30, 30, 40, 30, 30), { buff: { healDone: 25 }, turns: 2 }, [
+  hero('physician', 'vestal', '의원', 'physician-f-01', 24, 0, 4, [4, 8], 1, [1, 1], res(30, 30, 40, 30, 30, 30), { buff: { healDone: 25 }, turns: 2 }, [
     aid('mend', '상처 돌보기', '34', [4, 5]),
     aid('mendAll', '모두 돌보기', '234', [1, 3], [], { all: true }),
     hit('glare', '눈가루 뿌리기', '234', '123', 90, -75, 5, [stun()]),
     hit('vial', '약병 던지기', '34', '1234', 85, -25, 5, [healMe(3)]),
     hit('cane', '지팡이로 치기', '12', '12', 85, 0, 0, [], { vsKind: { kind: 'unholy', dmg: 15 } }),
-    hit('expose', '빈틈 비추기', '123', '1234', 90, -75, 0, [it({ dodge: -20 }), unhide], { noCrit: true }),
-    hit('resolve', '마음 다잡고 치기', '12', '123', 85, -50, 1, [meHit({ acc: 6, dmg: 25 })], { vsKind: { kind: 'unholy', dmg: 15 } }),
+    hit('expose', '빈틈 비추기', '123', '1234', 90, -75, 0, [it({ dodge: -20 }), unhide], { sees: true, noCrit: true }),
+    hit('resolve', '마음 다잡고 치기', '12', '123', 85, -50, 1, [me({ acc: 6, dmg: 25 })], { vsKind: { kind: 'unholy', dmg: 15 } }),
   ]),
-  hero('herbalist', 'plague_doctor', '약초 의원', 'physician-f-02', 22, 0, 7, [4, 7], 2, [1, 1], res(20, 60, 20, 20, 50), { buff: { blightCh: 20 }, turns: 2 }, [
+  hero('herbalist', 'plague_doctor', '약초 의원', 'physician-f-02', 22, 0, 7, [4, 7], 2, [1, 1], res(20, 60, 20, 20, 50, 50), { buff: { blightCh: 20 }, turns: 2 }, [
     hit('jar', '독초 병 던지기', '34', '34', 95, -90, 0, [blight(4)], { all: true }),
     hit('spit', '독물 끼얹기', '234', '12', 95, -80, 5, [blight(5), it({ acc: -5 })]),
     hit('fog', '매운 연기', '34', '34', 95, -100, 0, [stun()], { all: true, noCrit: true, limit: 3 }),
@@ -236,7 +239,7 @@ export const HEROES: Profile[] = [
     aid('tonic', '기운 돋우는 약', '1234', undefined, [it({ dmg: 20, spd: 3 }, LONG)], { limit: 2 }),
     hit('burst', '어지럼 가루', '234', '234', 95, -100, 0, [{ to: 'it', do: 'shuffle' }, clear, stun()], { noCrit: true }),
   ]),
-  hero('guard', 'hellion', '경비병', 'guard-f-01', 26, 10, 4, [6, 12], 5, [1, 0], res(40, 40, 40, 40, 30), { buff: { dmgBleeding: 33 }, turns: 3 }, [
+  hero('guard', 'hellion', '경비병', 'guard-f-01', 26, 10, 4, [6, 12], 5, [1, 0], res(40, 40, 40, 40, 30, 30), { buff: { dmgBleeding: 33 }, turns: 3 }, [
     hit('thrust', '창 내려찍기', '12', '12', 85, 0, 4),
     hit('far', '맨 뒤 꿰뚫기', '1', '4', 85, 0, 5),
     hit('shout', '고함지르기', '12', '12', 95, -100, 0, [stun(110), me({ dmg: -20, spd: -3 })], { all: true, noCrit: true, limit: 3 }),
@@ -245,7 +248,7 @@ export const HEROES: Profile[] = [
     self('fire', '숨 몰아쉬기', '1234', [{ to: 'me', do: 'cure' }, me({ acc: 5, dmg: 20 }), healMe(1)]),
     hit('rend', '피 터지게 찌르기', '1', '1', 85, 20, 6, [bleed(3), me({ dmg: -20, spd: -3 })]),
   ]),
-  hero('captain', 'man_at_arms', '기사 교관', 'teacherKnight-m-01', 31, 5, 3, [5, 9], 2, [2, 2], res(40, 30, 40, 40, 30), { buff: { stressTaken: -33 }, turns: 3 }, [
+  hero('captain', 'man_at_arms', '기사 교관', 'teacherKnight-m-01', 31, 5, 3, [5, 9], 2, [2, 2], res(40, 30, 40, 40, 30, 30), { buff: { stressTaken: -33 }, turns: 3 }, [
     hit('crush', '내려치기', '12', '123', 85, 0, 5),
     hit('ram', '몸으로 밀어붙이기', '123', '12', 90, -60, 5, [push(1), stun()], { step: -1 }),
     aid('guard', '앞을 막아서기', '1234', undefined, [{ to: 'it', do: 'guard', turns: 3 }, me({ prot: 15 })], { notSelf: true }),
@@ -254,25 +257,25 @@ export const HEROES: Profile[] = [
     aid('order', '지시 내리기', '1234', undefined, [it({ acc: 5, crit: 4, dmgGuarded: 15 })], { all: true }),
     aid('ready', '대열 다지기', '1234', undefined, [it({ dodge: 5, stressTaken: -10 }, LONG)], { all: true, limit: 1 }),
   ], { riposte: { acc: 90, crit: 0, dmg: -40 } }),
-  hero('archer', 'arbalest', '숲 사냥꾼', 'forestHunter-f-01', 27, 0, 3, [4, 8], 6, [0, 2], res(40, 30, 30, 40, 30), { buff: { dmgMarked: 33 }, turns: 3 }, [
+  hero('archer', 'arbalest', '숲 사냥꾼', 'forestHunter-f-01', 27, 0, 3, [4, 8], 6, [0, 2], res(40, 30, 30, 40, 30, 30), { buff: { dmgMarked: 33 }, turns: 3 }, [
     hit('snipe', '겨눠 쏘기', '34', '234', 95, 0, 5, [], { vs: { on: 'mark', dmg: 50, crit: 9 } }),
     hit('tag', '약점 짚기', '34', '234', 100, -100, 0, [mark(), it({ dodge: -20 }, 2)], { noCrit: true }),
     aid('wrap', '붕대 감기', '34', [2, 3], [it({ healTaken: 20 })]),
     hit('pin', '묶어 두는 화살', '34', '34', 95, -80, -10, [it({ acc: -15, crit: -15 }, 2)], { all: true }),
     hit('bola', '돌 매단 줄', '34', '12', 95, -50, 2, [push(1, 75)], { all: true }),
     hit('blind', '막 쏘기', '1234', '1234', 75, -10, 0, [me({ spd: 3 })], { random: true }),
-    hit('flare', '불화살 올리기', '1234', '1234', 95, -100, 0, [{ to: 'mates', do: 'unstun', always: true }, { to: 'mates', do: 'unmark', always: true }, unhide, { to: 'mates', do: 'calm', n: 1, chance: 60, always: true }], { all: true, noCrit: true }),
+    hit('flare', '불화살 올리기', '1234', '1234', 95, -100, 0, [{ to: 'mates', do: 'unstun', always: true }, { to: 'mates', do: 'unmark', always: true }, unhide, { to: 'mates', do: 'calm', n: 1, chance: 60, always: true }], { sees: true, all: true, noCrit: true }),
   ]),
-  hero('hunter', 'bounty_hunter', '헌터', 'hunter-f-01', 25, 5, 5, [5, 10], 4, [2, 2], res(40, 30, 30, 40, 30), { buff: { dmgMarked: 33 }, turns: 3 }, [
+  hero('hunter', 'bounty_hunter', '헌터', 'hunter-f-01', 25, 5, 5, [5, 10], 4, [2, 2], res(40, 30, 30, 40, 30, 20), { buff: { dmgMarked: 33 }, turns: 3 }, [
     hit('collect', '핵 노리기', '123', '12', 85, 0, 7, [], { vs: { on: 'mark', dmg: 90 }, vsKind: { kind: 'man', dmg: 15 } }),
-    hit('prey', '사냥감 찍기', '1234', '1234', 100, -100, 0, [mark(), it({ prot: -10 }), me({ spd: 3 }, 2)], { noCrit: true }),
+    hit('prey', '사냥감 찍기', '1234', '1234', 100, -100, 0, [mark(), it({ prot: -10 }), meHit({ spd: 3 }, 2)], { noCrit: true }),
     hit('chain', '갈고리로 끌기', '1234', '34', 90, -80, 0, [pull(2), mark(2)]),
     hit('upper', '올려치기', '12', '12', 90, -67, 0, [push(2), stun()]),
     hit('bomb', '섬광 주머니', '234', '234', 95, -100, 0, [stun(110), { to: 'it', do: 'shuffle' }], { noCrit: true }),
     hit('finish', '숨통 끊기', '123', '123', 85, 0, 5, [], { vs: { on: 'stun', dmg: 25 } }),
     hit('caltrop', '쇠못 뿌리기', '234', '34', 90, -95, 5, [bleed(2), it({ spd: -4 }), it({ dmgTaken: 10 })]),
   ]),
-  hero('keeper', 'houndmaster', '개몰이 사냥꾼', 'forestHunter-m-01', 21, 10, 5, [4, 7], 4, [2, 2], res(40, 40, 40, 40, 30), { buff: { bleedCh: 20 }, turns: 2 }, [
+  hero('keeper', 'houndmaster', '개몰이 사냥꾼', 'forestHunter-m-01', 21, 10, 5, [4, 7], 4, [2, 2], res(40, 40, 40, 40, 30, 30), { buff: { bleedCh: 20 }, turns: 2 }, [
     hit('rush', '개 달려들기', '234', '1234', 85, 0, 5, [bleed(1)], { vs: { on: 'mark', dmg: 60 }, vsKind: { kind: 'beast', dmg: 15 } }),
     hit('harry', '개 풀어 몰기', '1234', '1234', 85, -75, -5, [bleed(1, 110)], { all: true }),
     hit('whistle', '휘파람으로 찍기', '1234', '1234', 100, -100, 0, [mark(), it({ prot: -20 }, 3, 130)], { noCrit: true }),
@@ -281,16 +284,16 @@ export const HEROES: Profile[] = [
     self('lick', '상처 핥기', '234', [healMe(4)]),
     hit('club', '몽둥이로 치기', '12', '123', 95, -65, 5, [stun(110)]),
   ]),
-  hero('tailor', 'grave_robber', '재봉사', 'tailor-f-01', 20, 10, 8, [4, 8], 6, [2, 2], res(20, 50, 30, 20, 30), { buff: { dodge: 10 }, turns: 2 }, [
+  hero('tailor', 'grave_robber', '재봉사', 'tailor-f-01', 20, 10, 8, [4, 8], 6, [2, 2], res(20, 50, 30, 20, 30, 30), { buff: { dodge: 10 }, turns: 2 }, [
     hit('awl', '송곳 꽂기', '123', '12', 90, -15, 1, [], { pierce: true }),
     hit('lunge', '가위 들고 뛰어들기', '34', '123', 95, 40, 8, [], { step: -2, vs: { on: 'blight', dmg: 20 } }),
     hit('needle', '바늘 던지기', '234', '234', 90, -10, 8, [meHit({ acc: 5 })], { vs: { on: 'mark', dmg: 25 }, also: { on: 'blight', dmg: 20 } }),
     hit('dye', '독 물들인 바늘', '234', '1234', 95, -60, 7.5, [blight(2, 4), it({ blightRes: -20 })]),
     hit('fan', '바늘 한 줌', '234', '23', 90, -33, -5, [it({ bleedRes: -20 })], { all: true }),
-    self('fade', '옷감에 숨기', '12', [{ to: 'me', do: 'hide', turns: 2 }, me({ dmg: 80, crit: 4 }, 2), me({ dodge: 10 }, 4)], { step: 2 }),
+    self('fade', '옷감에 숨기', '12', [{ to: 'me', do: 'hide', turns: 2 }, me({ dmg: 80, crit: 4 }, 2), me({ dodge: 10 }, 4)], { step: 2, acc: 95, dmg: -100, noCrit: true }),
     self('trick', '물감 중화제', '1234', [{ to: 'me', do: 'cure' }, me({ dodge: 9, spd: 2 }, LONG)], { limit: 1 }),
   ]),
-  hero('innkeeper', 'jester', '여관 주인', 'innkeeper-f-01', 19, 15, 7, [4, 7], 4, [3, 3], res(20, 40, 30, 20, 40), { buff: { calmDone: 40 }, turns: 2 }, [
+  hero('innkeeper', 'jester', '여관 주인', 'innkeeper-f-01', 19, 15, 7, [4, 7], 4, [3, 3], res(20, 40, 30, 20, 40, 20), { buff: { calmDone: 40 }, turns: 2 }, [
     aid('tune', '달래는 노래', '34', undefined, [calm(8), it({ stressTaken: -10 }), build(30, 8)]),
     aid('ballad', '흥 돋우는 노래', '34', undefined, [it({ acc: 5, crit: 2, spd: 2 }), build(30, 8)], { all: true }),
     hit('cut', '부엌칼 긋기', '23', '23', 95, -33, 8, [bleed(3), build(30)]),
@@ -299,16 +302,16 @@ export const HEROES: Profile[] = [
     hit('finale', '막바지 한 방', '12', '1234', 140, 50, 5, [me({ dodge: -25, spd: -3 }, LONG), me({ stressTaken: 100 }, LONG)], { step: 3, limit: 1 }),
     hit('solo', '혼자 나서 부르기', '34', '1234', 125, -100, 0, [markMe(3), me({ dodge: 20 }, 4), build(75, 8)], { all: true, noCrit: true, step: -3, limit: 2 }),
   ]),
-  hero('smith', 'leper', '대장장이', 'blacksmith-m-01', 35, 0, 2, [8, 16], 1, [1, 0], res(60, 40, 10, 60, 40), { buff: { acc: 10 }, turns: 2 }, [
+  hero('smith', 'leper', '대장장이', 'blacksmith-m-01', 35, 0, 2, [8, 16], 1, [1, 0], res(60, 40, 10, 60, 40, 20), { buff: { acc: 10 }, turns: 2 }, [
     hit('hammer', '망치 내려치기', '12', '12', 75, 0, 3),
     hit('swing', '크게 휘두르기', '12', '12', 75, -50, -4, [], { all: true }),
     self('breathe', '숨 고르기', '12', [healMe(6), { to: 'me', do: 'calm', n: 5 }]),
     self('steel', '쇠처럼 버티기', '123', [me({ prot: 20 }, LONG), me({ blightRes: 30, bleedRes: 30, debuffRes: 30, moveRes: 30 }, LONG), markMe(LONG)], { limit: 1 }),
     self('rage', '앞뒤 안 가리기', '1234', [me({ acc: 10, dmg: 25, crit: 7 }, LONG), me({ dodge: -10, dmgTaken: 25 }, LONG)], { limit: 1 }),
     hit('shoveOff', '멀리 밀쳐 내기', '1', '1', 85, -40, 0, [push(3), clear, me({ acc: 5 }, 4)]),
-    hit('scowl', '노려보기', '1', '1234', 95, -85, 0, [it({ spd: -3, dmg: -20 }), markMe(4), unhide, meHit({ spd: 2 })]),
+    hit('scowl', '노려보기', '1', '1234', 95, -85, 0, [it({ spd: -3, dmg: -20 }), { to: 'me', do: 'mark', turns: 4 }, unhide, me({ spd: 2 })], { sees: true }),
   ]),
-  hero('frost', 'occultist', '얼음 마법사', 'frostMage-f-01', 19, 10, 6, [4, 7], 6, [2, 2], res(20, 30, 40, 20, 60), { buff: { healDone: 25 }, turns: 2 }, [
+  hero('frost', 'occultist', '얼음 마법사', 'frostMage-f-01', 19, 10, 6, [4, 7], 6, [2, 2], res(20, 30, 40, 20, 60, 40), { buff: { healDone: 25 }, turns: 2 }, [
     aid('freeze', '상처 얼려 막기', '1234', [0, 13], [bleed(1, 60)]),
     hit('shard', '얼음 손톱', '123', '123', 80, 0, 9, [], { vsKind: { kind: 'eldritch', dmg: 15 } }),
     hit('hail', '얼음 조각 퍼붓기', '34', '34', 85, -33, 0, [], { all: true, vsKind: { kind: 'eldritch', dmg: 15 } }),
@@ -317,16 +320,16 @@ export const HEROES: Profile[] = [
     hit('grip', '발목 얼리기', '12', '123', 90, -50, 9, [stun(110)]),
     hit('drag', '얼음 줄로 끌기', '234', '34', 90, -50, 5, [pull(2), clear]),
   ]),
-  hero('merchant', 'antiquarian', '잡화상', 'merchant-f-01', 17, 10, 5, [3, 5], 1, [2, 2], res(20, 20, 20, 20, 20), { buff: { dodge: 10 }, turns: 2 }, [
+  hero('merchant', 'antiquarian', '잡화상', 'merchant-f-01', 17, 10, 5, [3, 5], 1, [2, 2], res(20, 20, 20, 20, 20, 20), { buff: { dodge: 10 }, turns: 2 }, [
     hit('knife', '호신용 칼', '1234', '123', 85, 0, 3),
     hit('fumes', '매캐한 향', '1234', '1234', 95, -75, 0, [blight(1), it({ blightRes: -20 })]),
     aid('scent', '기운 나는 향', '34', [1, 1], [it({ bleedRes: 10, blightRes: 10 })]),
     aid('smoke', '모두 가리는 연기', '34', undefined, [it({ dodge: 3 })], { all: true }),
-    hit('flash', '반짝이 가루', '1234', '1234', 95, -100, 0, [it({ acc: -10 }, 2), unhide], { noCrit: true }),
+    hit('flash', '반짝이 가루', '1234', '1234', 95, -100, 0, [it({ acc: -10 }, 2), unhide], { sees: true, noCrit: true }),
     self('cower', '웅크리기', '1234', [me({ dodge: 15, spd: 1 }), me({ blightCh: 10 }, 4)], { step: 2 }),
     aid('protect', '나 좀 지켜 줘', '1234', undefined, [it({ dodge: 4, prot: 10 }), mark(), { to: 'it', do: 'guarded', turns: 2 }], { notSelf: true, limit: 3 }),
   ]),
-  hero('mika', 'abomination', '미카', 'mika', 26, 7.5, 7, [6, 11], 2, [1, 2], res(40, 60, 30, 40, 20), { buff: { dmg: 20 }, turns: 3 }, [
+  hero('mika', 'abomination', '미카', 'mika', 26, 7.5, 7, [6, 11], 2, [1, 2], res(40, 60, 30, 40, 20, 20), { buff: { dmg: 20 }, turns: 3 }, [
     self('wake', '오른팔 깨우기', '1234', [{ to: 'me', do: 'mode', n: 1 }, { to: 'mates', do: 'stress', n: 8 }, me({ spd: 1, blightRes: 20 }, 4), me({ dmg: 10 }), healMe(5)], { mode: 'calm', free: true, limit: 2 }),
     self('sleep', '오른팔 재우기', '1234', [{ to: 'me', do: 'mode', n: 0 }, { to: 'mates', do: 'calm', n: 2 }, me({ spd: -4 })], { mode: 'awake', free: true, limit: 2 }),
     hit('bind', '점토로 옭아매기', '23', '123', 95, -60, 1, [stun(90)], { mode: 'calm' }),

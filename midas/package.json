@@ -6,6 +6,7 @@
   "scripts": {
     "assets": "node scripts/copy-assets.mjs",
     "check:plaza": "node scripts/check-plaza-assets.mjs",
+    "field-guide": "node scripts/field-guide.mjs",
     "deploy:assets": "node scripts/deploy-assets.mjs",
     "predev": "node scripts/copy-assets.mjs && node scripts/build-font.mjs",
     "dev": "vite",
