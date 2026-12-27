@@ -21,6 +21,7 @@ import { toggleForm, transformChance, transformMenu } from '../player/transform'
 import { BASE_H, BASE_W, ctx, zoomEnlarged, toggleZoom } from '../render/screen';
 import { loadGame, saveGame } from '../save';
 import { PARTS, lostParts } from '../units/body';
+import { limbLossLines } from '../units/limbStory';
 import { family } from '../units/people';
 import { means } from '../village/economy';
 import { houseEconomySummary } from '../village/farmEconomy';
@@ -308,6 +309,7 @@ function statsLines(): string[] {
       const s = L.includes(k) && k !== '몸통' && k !== '머리' ? '잃음' : T[k] ? `${P.mat}으로 굳음` : p.hp < p.max ? '다침' : '멀쩡하다';
       return `  ${k} ${Math.max(0, p.hp)}/${p.max} ${s}`;
     }),
+    ...limbLossLines(pbody).map((l) => `  · ${l}`),
     '',
     `[소지품] ${items}`,
     `[농사] ${P.inv.filter((item) => item.n > 0).map((item) => `${ITEM_NAMES[item.id] ?? item.id} ×${item.n}`).join(', ')}`,

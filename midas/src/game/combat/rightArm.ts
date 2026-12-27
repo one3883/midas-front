@@ -13,6 +13,7 @@
 //   - 지시 실패: 친구는 아직 생존 본능뿐이라 쓸 때마다 확률로 말을 안 듣는다. 굶주릴수록 더 안 듣는다
 //   - 굶주림: 쓸 때마다 오른다. 60 이상이면 내 차례마다 몸통을 갉아먹고, 100이면 팔이 아예 멈춘다
 
+import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { eventRandom, chance, rpick } from '../core/random';
 import { H, W, pass } from '../map/map';
@@ -190,6 +191,7 @@ export function armAfterCombat() {
  */
 export function bindFriend(name: string, hunger = 0) {
   P.body['오른팔'].hp = 0;
+  noteLimbLoss(P.body, '오른팔', { how: 'punished', foe: '철의 기사' });
   P.body.trans['오른팔'] = false;
   P.arm = { name, hunger };
 }

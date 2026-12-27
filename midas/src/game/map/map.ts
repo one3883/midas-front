@@ -1,7 +1,7 @@
 import { INN_SEATS, NEW_ROOMS } from './roomPlan';
 import { CREMATORY, FURNACE_MOUTH } from './cellarRooms';
 import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
-import { PLAN_WALLS } from './townPlan';
+import { PLAN_LIBRARY, PLAN_WALLS } from './townPlan';
 import { TELLER_NOOK } from './townProps';
 import { inSouthwest } from './southwestPlan';
 import type { Building, Pos } from '../core/types';
@@ -409,9 +409,14 @@ export function goneBuilding(name: string): Building {
   B.push(b);
   return b;
 }
-goneBuilding('나무꾼 집'); // 남문 밖 움막 (2026-12-28 없앰)
-for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
-goneBuilding('고원 나무집'); // 남서 바위고원의 나무집 (2026-12-28 없앰). 늘 맨 끝 번호였다
+/**
+ * 헛간 자리에 새로 지은 빈집 둘 (2026-12-28). 같은 날 없앤 나무꾼 집과 고원 나무집(늘 맨 끝)의 번호를 이어받는다.
+ * 그래서 건물 수가 그대로이고, 옛 저장에 적힌 다른 집·축사의 번호가 밀리지 않는다
+ */
+const [cartYard, brookside] = ['수레 마당 집', '개울가 집'];
+room(cartYard);
+for (const p of places) if (p.type === 'door' && p.name !== brookside && !B.some(b => b.name === p.name)) room(p.name);
+room(brookside);
 pillarH.name = '현자의 집'; // '기둥의 집' 중복 room() 생성을 막기 위해 루프 뒤에 표시 이름만 바꾼다
 /** 부모님 집: 6장부터 주인공 부모가 옮겨 가 사는 성 안 서쪽 작은 집 (prologue/ch6.ts moveParentsOut). */
 export const parentsH = B.find(b => b.name === '부모님 집')!;
@@ -484,6 +489,9 @@ if (prostheticH && !houses.includes(prostheticH)) houses.push(prostheticH);
 export const sideRooms = (b: Building) => [b.cellar, b.upper].filter((r): r is NonNullable<typeof r> => !!r);
 /** 가게·일터에서 일하는 칸: 2층 살림방을 뺀 바닥(1층 가게 방과 대장간 지하 공방). 일하는 시간에 살림방으로 올라가지 않게 한다 */
 export const workFloors = (b: Building): Pos[] => (b.upper ? b.floors.filter((p) => !inBox(b.upper, p)) : b.floors);
+/** 헛간 자리의 빈집 둘. 집 목록 맨 뒤에 둔다 (영주가 파는 차례가 그대로다) */
+export const NEW_HOMES: readonly Building[] = [cartYard, brookside].map((n) => B.find((b) => b.name === n)!);
+houses.push(...NEW_HOMES);
 /** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
 export const BASE_B_COUNT = B.length;
 export const BASE_HOUSES_COUNT = houses.length;
@@ -604,9 +612,9 @@ export const BARN_ROOM = barnRoom('주인공 축사');
 export const BARN_ROOM_R = barnRoom('주인공 축사 오른쪽');
 /** 마을 집 축사 몫 헛간 방(같은 그림 여분). 집 축사가 설 때 비어 있는 방 하나를 골라 잇는다 */
 export const VILLAGE_BARN_ROOMS: BarnRoom[] = [1, 2, 3].map((k) => barnRoom(`마을 축사 ${k}`)).filter((r): r is BarnRoom => !!r);
-/** 바이킹 영지의 집 5채 (지도의 type cabinDoor 점 = 바깥 문, 같은 이름의 워프 방 = 실내). 아무도 살지 않는다.
+/** 건물 번호 없이 문과 방만 있는 집: 바이킹 영지의 집 5채와 마을 도서관 (지도의 type cabinDoor 점 = 바깥 문, 같은 이름의 워프 방 = 실내). 아무도 살지 않는다.
  *  B에 넣지 않는다: 건물 번호가 늘면 옛 저장에서 새로 지은 집·축사의 번호가 밀리고, 주민이 대피·잠자리 후보로 센다 */
-export const VIKING_CABINS: readonly (BarnRoom & { name: string; door: Pos })[] = places.filter(p => p.type === 'cabinDoor').flatMap(p => {
+export const CABINS: readonly (BarnRoom & { name: string; door: Pos })[] = places.filter(p => p.type === 'cabinDoor').flatMap(p => {
   const r = barnRoom(p.name);
   if (!r) return [];
   const door: Pos = [Math.floor(Number(p.x) / tileSize), Math.floor(Number(p.y) / tileSize)];
@@ -615,8 +623,11 @@ export const VIKING_CABINS: readonly (BarnRoom & { name: string; door: Pos })[] 
   warpOut.set(I(...r.exit), door);
   return [{ ...r, name: p.name, door }];
 });
-/** (x, y)가 들어 있는 바이킹 집 실내 */
-export const cabinAt = (x: number, y: number) => VIKING_CABINS.find((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
+/** 언덕 위 마을 도서관. 누구나 아무 때나 드나든다 */
+export const LIBRARY = CABINS.find((c) => c.name === PLAN_LIBRARY.name)!;
+export const VIKING_CABINS = CABINS.filter((c) => c !== LIBRARY);
+/** (x, y)가 들어 있는 바이킹 집이나 도서관 실내 */
+export const cabinAt = (x: number, y: number) => CABINS.find((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
 /** 지도에 표시할 바깥 자리: 워프 실내에 있으면 그 건물 문, 아니면 선 자리 */
 export const outdoorSpot = (x: number, y: number): Pos => {
   if (y < OUTDOOR_H) return [x, y];

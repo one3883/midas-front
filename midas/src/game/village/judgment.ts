@@ -3,6 +3,7 @@
 // 심판 날(JDAY) 오전에 아이 넷이 차례로 머리카락을 변환하고, 플레이어가 맨 마지막이다.
 // 심판관은 정확하지 않다: 처음 보는 재질은 "쓸모없음"으로 찍힌다.
 
+import { noteLimbLoss } from '../units/limbStory';
 import { judgmentSpot } from '../map/map';
 import { J } from '../core/korean';
 import { eventRandom, hash01, rpick } from '../core/random';
@@ -240,6 +241,7 @@ export function goldEvening() {
           const ok = transformPart('왼팔', true);
           if (ok) {
             P.body.왼팔.hp = 0;
+            noteLimbLoss(P.body, '왼팔', { how: 'hungrySale', mat: '금' });
             P.body.trans.왼팔 = false;
             P.home.money += 600;
             P.home.hunger = 0;

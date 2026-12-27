@@ -193,13 +193,15 @@ const at = (n: PieceName, x: number, y: number): Item => ({ n, x, y });
 /** 건물 그림이 집 팩이 아닌 곳(manaTown.ts BIGS)의 방 재료 */
 export const ROOM_PACK: Readonly<Record<string, RoomPack>> = {
   잡화점: 'timber', '정거장 숙소': 'timber', '현자의 집': 'half', '중앙 여관': 'half', '마을 회관': 'stone', '마법사 저택': 'manor',
-  '나무꾼 집': 'thatch', 강둑집: 'timber', '낚시꾼의 집': 'stone', '목수의 집': 'timber', '약초꾼의 집': 'timber', '창고지기의 집': 'timber', 방앗간: 'timber', '수레 공방': 'timber', '철의 기사 집': 'stone', '보온석 창고': 'stone',
+  강둑집: 'timber', '낚시꾼의 집': 'stone', '목수의 집': 'timber', '약초꾼의 집': 'timber', '창고지기의 집': 'timber', 방앗간: 'timber', '수레 공방': 'timber', '철의 기사 집': 'stone', '보온석 창고': 'stone',
   '골목 서쪽 집': 'half', '재봉사 집': 'half', '남쪽 이층집': 'half', '무상 학교': 'half', 직물점: 'half', 의수상점: 'half', 빵집: 'half',
+  '수레 마당 집': 'half', '개울가 집': 'half',
 };
 /** 건물 표(map.ts B)에 없는 방: 자료 이름 → 재료와 지도의 워프 방 이름들. 축사 다섯은 같은 방이라 자료 하나를 함께 쓴다 */
 export const LONE_ROOMS: Readonly<Record<string, { pack: RoomPack; at: readonly string[] }>> = {
   축사: { pack: 'timber', at: ['주인공 축사', '주인공 축사 오른쪽', '마을 축사 1', '마을 축사 2', '마을 축사 3'] },
   '우리 집 지하실': { pack: 'castle', at: ['우리 집 지하실'] },
+  '마을 도서관': { pack: 'half', at: ['마을 도서관'] },
   '영주 저택 지하': { pack: 'dungeon', at: ['영주 저택 지하'] },
 };
 /** 살림집과 가게 방. 이름은 건물 이름 (map.ts B)이고, 2층 방은 뒤에 ' 2층'을 붙인다 (Building.upper). 건물이 아닌 방은 LONE_ROOMS */

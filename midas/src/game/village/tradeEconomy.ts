@@ -5,6 +5,7 @@
 // 2) 난수는 eventRandom/chance만 사용해 시뮬레이션 재현성을 유지한다.
 // 3) 36번 규칙에 따라 원곡(등잔밀) 자체는 수출하지 않고, 수공업·가축/모피 산물과 외지인 여관 소비로만 외부 닢이 들어온다.
 
+import { noteFightLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { BRAWL_MINS, endChat, startChat } from '../units/chat';
 import { P } from '../player/player';
@@ -894,7 +895,8 @@ function handleBreakdown(n: Npc, fate: Breakdown, place: 'inn' | 'home') {
     // 겁 많은데 아는 사람 앞에선 나서는 사람이 곁에 있으면 대신 맞는다 (village/quirks.ts)
     const shield = stepUpFor(target, patrons);
     const hit = shield ?? target;
-    hurt(hit.body, 2);
+    const wound = hurt(hit.body, 2);
+    if (wound.lost) noteFightLoss(hit.body, wound.part, hit, n.name, '주먹질');
     if (isDowned(hit.body)) markDowned(hit, n);
     // 맞은 사람이 버티고 섰으면 길 위 몸싸움처럼 두 시간 동안 치고받는다 (units/chat.ts brawlFoe)
     const standing = !isDowned(hit.body) && !isDowned(n.body);

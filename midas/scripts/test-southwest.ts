@@ -6,7 +6,7 @@ import { CAVE_RECTS, caveFront, caveRoomAt, pitAt } from '../src/game/map/caves'
 import { initVillage } from '../src/game/initVillage';
 import { G } from '../src/game/core/state';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { B, BIG_TREES, EXIT_W, H, I, LOGGING_TREES, ORE_NODES, W, epass, forestT, houses, outdoorSpot, pass, roomSight, swHuntT, tile, wasteT, wildT } from '../src/game/map/map';
+import { B, BIG_TREES, EXIT_W, H, I, LOGGING_TREES, ORE_NODES, W, epass, forestT, outdoorSpot, pass, roomSight, swHuntT, tile, wasteT, wildT } from '../src/game/map/map';
 import { bfs, cheb } from '../src/game/map/path';
 import { CAVES, CAVE_PAIRS, DECKS, STONE_GATES, SW_TOP, inSouthwest } from '../src/game/map/southwestPlan';
 import { GRAVE, ROAD } from '../src/game/map/tiles';
@@ -101,12 +101,10 @@ G.paused = false;
   assert.ok(wild.props.every((p) => !inSouthwest(p.x, p.y)), '남서 땅에는 저절로 세우는 나무·바위가 없다');
 }
 
-// 없앤 것: 집터·나무꾼 집·고원 나무집. 번호 자리는 남는다
+// 없앤 것: 집터·나무꾼 집·고원 나무집. 번호 자리는 성 안 새 빈집 둘이 이어받았다 (2026-12-28)
 {
   assert.ok(!places.some((p) => p.type === 'lot' || p.name.startsWith('나무꾼 집') || p.name.startsWith('고원 나무집')));
-  const gone = B.filter((b) => b.gone);
-  assert.deepEqual(gone.map((b) => b.name), ['나무꾼 집', '고원 나무집']);
-  for (const b of gone) assert.ok(!houses.includes(b) && !b.floors.length && !b.warp);
+  assert.ok(!B.some((b) => b.gone));
   B.forEach((b, i) => assert.equal(b.id, i));
 }
 

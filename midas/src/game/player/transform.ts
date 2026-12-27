@@ -4,6 +4,7 @@
 // - 실수하면 뒤틀린다. 2단계 전에 뒤틀렸다면 고통을 견뎌 순례자가 될 수도 있다
 // - 놓아버리면 몇 달 뒤 "이름 없는 것"(4단계)으로 깨어난다. 옛 이름을 들어도 사람으로 돌아오지 않는다 (세계관 44번)
 
+import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G, glowers } from '../core/state';
@@ -97,6 +98,7 @@ export function transformMenu() {
           label: `굳은 ${J(part, '을', '를')} 잘라 판다 (${mat === '금' ? 600 : P.revealed ? 300 : 40}닢)`,
           fn: () => {
             pbody[part].hp = 0;
+            noteLimbLoss(pbody, part, { how: 'sale', mat: P.mat ?? undefined });
             pbody.trans[part] = false;
             G.money += P.mat === '금' ? 600 : P.revealed ? 300 : 40;
             log(`굳은 ${J(part, '을', '를')} 잘라냈다. 잘린 부위는 다시는 돌아오지 않는다.`);

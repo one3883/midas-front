@@ -143,7 +143,19 @@ export interface Part {
 }
 
 /** 부위별 체력. trans는 1단계 변환으로 굳은 부위 표시 (주인공과 돌손 강꾼. 굳은 부위는 맞아도 다치지 않는다) */
-export type Body = Record<PartName, Part> & { trans?: Partial<Record<PartName, boolean>> };
+export type Body = Record<PartName, Part> & { trans?: Partial<Record<PartName, boolean>>; lostBy?: Partial<Record<LimbName, LimbLoss>> };
+/** 팔다리를 잃은 까닭. 문장은 볼 때 조합한다 (units/limbStory.ts) */
+export interface LimbLoss {
+  day: number;
+  hour: number;
+  how: 'fight' | 'bleed' | 'hungrySale' | 'sale' | 'given' | 'punished' | 'hunt';
+  where?: string;
+  foe?: string; // 싸운 상대, 부탁하거나 벌준 사람
+  kind?: Foe['kind']; // 상대가 사람이면 비어 있다
+  mat?: string; // 뒤틀린 상대의 재질, 또는 판 부위의 재질
+  twisted?: string; // 상대의 뒤틀린 부위
+  blow?: string; // 공격 이름
+}
 export type PlayerBody = Body & { trans: Partial<Record<PartName, boolean>> };
 
 // ───────── 성향 ─────────

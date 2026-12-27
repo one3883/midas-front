@@ -5,7 +5,7 @@ import { R, hash01, pick, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Building, Gender, GriefCause, Npc, Person } from '../core/types';
-import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, lordH, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
+import { B, firstOpenFloor, fishHouse, generalStore, houses, lodgeH, lordH, NEW_HOMES, parentsH, pass, pillarH, prostheticH, VISIT, wizardH } from '../map/map';
 import { PARTY_HOME_NAME, PARTY_LODGE_GROUP, PARTY_NAMES, PARTY_START_PURSE } from '../village/questParty';
 import { addChronicle, findPersonalCause } from '../village/chronicle';
 import { addLifeMoment } from '../village/playerLife';
@@ -265,6 +265,16 @@ export function markLordHouses() {
   const keep = new Set<Building | null>([parentsH, pillarH, lodgeH]);
   for (const h of houses) {
     if (keep.has(h) || h.name === '주인공 집' || h.name === PARTY_HOME_NAME || family(h).length) continue;
+    h.lordOwned = true;
+    h.householdLabel = '영주 소유 빈집';
+    h.money = 0;
+  }
+}
+
+/** 헛간 자리의 빈집 둘이 생기기 전 저장(번호 자리만 있던 판): 아무도 안 살면 영주 소유 빈집으로 적는다 (save.ts). 이미 적힌 집은 건드리지 않는다 */
+export function claimNewHomes() {
+  for (const h of NEW_HOMES) {
+    if (h.lordOwned || h.householdLabel || h === P.home || family(h).length) continue;
     h.lordOwned = true;
     h.householdLabel = '영주 소유 빈집';
     h.money = 0;

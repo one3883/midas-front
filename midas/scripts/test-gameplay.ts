@@ -76,7 +76,7 @@ import { HOME_REACH, PLACEABLES, heldPlaceable, openMachineMenu, pickUpChest, pi
 import { wheelFrame, windyMill } from '../src/game/render/watermill';
 import { PLACE_FILES, WHEEL } from '../src/game/render/manaTown';
 import { PLAN_GATEWAY } from '../src/game/map/townPlan';
-import { BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
+import { goneBuilding, BOULDERS, GRASS_NODES, abandonedFields, BARN_LOTS, homePlot, BARN_ROOM, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, BIG_TREES, FIBER_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, warpIn, warpOut, MANOR_DUNGEON, DUNGEON_ROOMS, VIKING_CABINS, outdoorSpot, moatCells } from '../src/game/map/map';
 import { CARPENTER_BUYS, FIBER_PRICES, GATHER_INFO, HERB_PRICES, LOG_PRICES, ORE_PRICES, TAILOR_BUYS, applyGather, boulderCoal, gatherCount, hitsNeeded, gatherTargetAt, herbsWithered, isDepleted, regrowGathered } from '../src/game/rules/gathering';
 import { COAL_PRICE, artisanShortages, buySmithCoal, gatherLabelAhead, gatherWorkTick, sellGathered, sellableOne, shortageSaleTag, tryGather, withShortageLine } from '../src/game/player/gathering';
 import { ARTISAN_MATERIALS, INGOT_PRICES, JOB_MATERIALS, MATERIAL_DAILY_USE, SMITH_BUYS, materialStock, materialTierAt } from '../src/game/rules/gathering';
@@ -2291,9 +2291,8 @@ assert.equal(attitudeOf(patrolGuard), '적대', '지명수배 2단계에서는 �
 
 // 33. 옛 저장에서 없앤 집에 살던 사람은 성 안으로 옮긴다 + 무일푼 떠돌이 이탈/뒤틀림
 initVillage();
-const goneHouse = B.find((b) => b.gone)!;
-assert.equal(goneHouse.name, '나무꾼 집');
-assert.equal(B.filter((b) => b.gone).at(-1)!.name, '고원 나무집', '없앤 집도 건물 번호 자리는 남는다');
+const goneHouse = goneBuilding('옛 새집'); // 옛 저장의 성 밖 새집은 번호 자리만 다시 세운다 (construction.ts applyGoneHouse)
+assert.equal(B[goneHouse.id], goneHouse, '없앤 집도 건물 번호 자리는 남는다');
 assert.ok(!houses.some((h) => h.gone) && !goneHouse.floors.length, '없앤 집은 살림집 목록에 없다');
 const settler = { ...G.npcs[0], id: 9901, name: '새식구', job: '농부', home: goneHouse, path: [], plan: null, anchor: null, key: null } as Npc;
 const waiting = { ...settler, id: 9904, name: '기다리던이', home: B.find((b) => b.name === '농가')!, buildSiteId: 3 } as Npc;
@@ -16331,7 +16330,7 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 71);
+    assert.equal(rooms.length, 74); // 도서관과 새 빈집 둘까지
     assert.equal(rooms.filter((r) => r.plan.hatch).length, 25, '지하실 문이 난 집과 창고');
     assert.equal(rooms.filter((r) => r.name === '축사').length, 5, '주인공 외양간 둘과 마을 축사 셋이 같은 축사 그림을 쓴다');
     assert.equal(rooms.filter((r) => r.climb).length, 7, '2층 계단이 있는 가게 여섯과 여관');
@@ -16418,7 +16417,7 @@ console.log('TEST SUITE PASSED:', {
     // 아무도 살지 않는 집은 낡은 모습이다. 세간의 발밑은 그대로라 막힌 칸이 드러나지 않고, 사람이 들면 바로 보통 모습이 된다
     const { wornLook } = await import('../src/game/render/manaRooms');
     const { wornHome } = await import('../src/game/render/mana');
-    assert.ok(Object.values(MANA_ROOMS).every((plan) => !plan.worn), '나무꾼 집을 없앤 뒤로 낡은 모습을 쓰는 방은 없다');
+    assert.ok(Object.values(MANA_ROOMS).every((plan) => !plan.worn), '낡은 모습을 쓰는 방은 없다');
     const worn = Object.entries(MANA_ROOMS).filter(([name]) => ['농가', '강둑집'].includes(name)); // 낡은 모습 셈은 보통 집으로 확인한다
     const foot = (plan: typeof worn[number][1]) => plan.items.filter((f) => !f.flat && Number.isInteger(f.y)).map((f) => `${f.x},${f.y},${ATLAS[`in|${f.n}`][2]}`).sort();
     for (const [name, plan] of worn) {

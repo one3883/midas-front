@@ -18,6 +18,7 @@ import { playSfx } from '../ui/sfx';
 import { noteRecent } from '../village/recent';
 import { rumor, rumorOf } from '../village/rumor';
 import { armDmg, hurt } from '../units/body';
+import { noteFightLoss } from '../units/limbStory';
 import { IRON_KNIGHT } from '../units/dialogue';
 import { family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
@@ -236,6 +237,7 @@ export function foeAttack(f: Foe, t: Person) {
   const rawDmg = f.dmg + (eventRandom() < 0.3 ? 1 : 0);
   const dmg = ironArmor ? Math.max(1, rawDmg - 1) : rawDmg;
   const r = hurt(t.body, dmg);
+  if (r.lost) noteFightLoss(t.body, r.part, t, f);
   if (!r.blocked) addDecal(t.x, t.y, 'blood', 2880);
   const verb =
     f.kind === 'bear' ? '할퀴고 문다'

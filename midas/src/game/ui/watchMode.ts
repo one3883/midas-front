@@ -7,7 +7,7 @@
 
 import { G } from '../core/state';
 import type { Building, Foe, Npc, Pos } from '../core/types';
-import { B, I, OUTDOOR_H, VIKING_CABINS, W, bidA, outdoorSpot, roomSight, structBid } from '../map/map';
+import { B, CABINS, I, LIBRARY, OUTDOOR_H, W, bidA, outdoorSpot, roomSight, structBid } from '../map/map';
 import { P } from '../player/player';
 import { watchFoes } from '../village/southwestPosts';
 import { BASE_H, BASE_W, cam, setWatchDots, watchDots } from '../render/screen';
@@ -184,7 +184,7 @@ export function watchTitle(): string {
   const lead = followed();
   if (lead) return lead.name;
   const { bid, rect } = roomSight(...cell);
-  return B[bid]?.name ?? VIKING_CABINS.find((c) => c === rect)?.name ?? '';
+  return B[bid]?.name ?? CABINS.find((c) => c === rect)?.name ?? '';
 }
 
 /** 바깥 칸 (x, y)에 보이는 건물의 1층 한 칸. 건물이 없으면 null */
@@ -193,7 +193,7 @@ export function houseCellAt(x: number, y: number): Pos | null {
   const barn = G.barns.find((s) => s.bid !== undefined && x >= s.x && x < s.x + s.w && y >= s.y - 5 && y < s.y + s.h); // 지붕이 터 위로 솟는다
   const b = B[bidA[I(x, y)]] ?? B[structBid[I(x, y)]] ?? (barn && B[barn.bid!]);
   if (b) return b.warp?.exit ?? b.floors[0] ?? null;
-  return VIKING_CABINS.find((c) => Math.abs(c.door[0] - x) <= 2 && y <= c.door[1] && y >= c.door[1] - 3)?.exit ?? null;
+  return CABINS.find((c) => Math.abs(c.door[0] - x) <= (c === LIBRARY ? 4 : 2) && y <= c.door[1] && y >= c.door[1] - (c === LIBRARY ? 10 : 3))?.exit ?? null;
 }
 /** 지금 화면에 보이는 이인가: 바깥을 보면 바깥과 문간에 선 사람, 방을 보면 그 방 사람만 */
 export function inWatchView(u: { x: number; y: number }): boolean {

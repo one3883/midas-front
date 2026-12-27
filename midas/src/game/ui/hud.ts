@@ -432,8 +432,11 @@ function drawToast() {
 }
 
 // ───────── 고른 유닛 정보 ─────────
+/** 몸 그림 왼쪽에 두 줄로 적는 이름표 */
+const BODY_LABEL = ['남은', '신체'], BODY_LABEL_W = 19;
 /** 남은 몸: 그 사람의 몸에서 잃은 부위는 테두리만, 재질로 굳어 못 쓰는 부위는 재질 색으로 보인다 (render/manaPeople.ts figurePic) */
 function drawBodyLeft(n: Npc, x: number, y: number) {
+  BODY_LABEL.forEach((s, i) => text(s, x - BODY_LABEL_W, y + FIGURE.h / 2 - 9 + i * 9, 7, DIM));
   const lost = lostParts(n.body).filter((p) => p !== '머리' && p !== '몸통');
   const pic = figureOf(n, lost, (Object.keys(n.body.trans ?? {}) as LimbName[]).filter((p) => n.body.trans![p] && !lost.includes(p)));
   if (pic) ctx.drawImage(pic, FIGURE.x, FIGURE.y, FIGURE.w, FIGURE.h, x, y, FIGURE.w, FIGURE.h);
@@ -460,7 +463,7 @@ function drawSelection() {
   const nameRoom = Math.max(24, recX - (x + 6) - 4), job = npc ? npc.job : '';
   const jobX = x + 6 + textWidth(name, 9) + 5, jobBeside = jobX + textWidth(job, 7) <= x + 6 + nameRoom;
   const mat = isFoeUnit(u) ? u.mat : u.mat || '아직 모름';
-  const textW = W - 12 - (npc ? FIGURE.w + 4 : 0);
+  const textW = W - 12 - (npc ? FIGURE.w + 4 + BODY_LABEL_W : 0);
   const rows = [
     ...(job && !jobBeside ? [{ s: job, c: DIM }] : []),
     ...wrap(isFoeUnit(u) ? u.desc : `지금: ${u.label ?? ''}`, 7, textW).slice(0, 2).map((s) => ({ s, c: INK })),

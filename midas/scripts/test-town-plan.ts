@@ -6,10 +6,10 @@ import { G } from '../src/game/core/state';
 import { dayOf, seasonOf } from '../src/game/core/time';
 import { initVillage } from '../src/game/initVillage';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON } from '../src/game/map/map';
+import { BASE_B_COUNT, cabinAt, houses, LIBRARY, NEW_HOMES, VIKING_CABINS, warpIn, warpOut, pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON } from '../src/game/map/map';
 import { bfs } from '../src/game/map/path';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, RIVER, ROAD, WALL } from '../src/game/map/tiles';
-import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
+import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_LIBRARY, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
 import { fenceCells, JUDGE_STAGE, PLAN_FENCES, propCells, TOWN_PROPS, VIEW_DECK } from '../src/game/map/townProps';
 import { DECO_ART, DECO_TURN, FENCE_ART } from '../src/game/render/manaDeco';
 import { ATLAS } from '../src/game/render/manaPlace';
@@ -30,6 +30,9 @@ import { countItem } from '../src/game/player/inventory';
 import { applyGather, GATHER_INFO, gatherTargetAt, isDepleted } from '../src/game/rules/gathering';
 import { townLabels, type TownNow } from '../src/game/rules/townLabels';
 import { eatFromBag } from '../src/game/ui/bagPanel';
+import { manaRooms } from '../src/game/render/mana';
+import { houseCellAt } from '../src/game/ui/watchMode';
+import { claimNewHomes } from '../src/game/units/people';
 import { barnBuilding } from '../src/game/village/livestock';
 import { JOY, joyDir, joyEnd, joyMove, joyStart } from '../src/game/ui/joystick';
 import { retarget } from '../src/game/units/schedule';
@@ -111,7 +114,7 @@ const reach = walkFrom(...outside);
   for (const [name, type, [x, y]] of PLAN_MARKS) if (type !== 'lake') assert.ok(near(x, y), `${name}에 닿는다`);
   for (const [type, name, at] of PLAN_NODES) for (const [x, y] of at) assert.ok(near(x, y), `${type} ${name} ${x},${y}에 닿는다`);
   // 나무 밑동이 집이나 헛간 그림의 앞쪽 아홉 줄 안에 박히지 않는다 (그보다 위는 지붕 뒤에 선 나무다)
-  for (const [type, name, at] of PLAN_NODES) if (type === 'loggingTree') for (const [x, y] of at) for (const b of BIGS.filter((b) => b.name.startsWith('헛간') || PLAN_HOUSES.some((h) => h.name === b.name))) for (const [bx, by] of b.at) assert.ok(x + 0.5 <= bx || x + 0.5 >= bx + b.w || y <= by + b.h - 10 || y >= by + b.h, `${name} ${x},${y}이 ${b.name} 그림에 박혀 있다`);
+  for (const [type, name, at] of PLAN_NODES) if (type === 'loggingTree') for (const [x, y] of at) for (const b of BIGS.filter((b) => b.name === PLAN_LIBRARY.name || PLAN_HOUSES.some((h) => h.name === b.name))) for (const [bx, by] of b.at) assert.ok(x + 0.5 <= bx || x + 0.5 >= bx + b.w || y <= by + b.h - 10 || y >= by + b.h, `${name} ${x},${y}이 ${b.name} 그림에 박혀 있다`);
   for (const [list, type] of [[LOGGING_TREES, 'loggingTree'], [HERB_NODES, 'herbNode'], [FLOWER_NODES, 'flowerNode'], [BERRY_NODES, 'berryNode']] as const) {
     const want = PLAN_NODES.filter(([t]) => t === type).flatMap(([, , at]) => at.map(([x, y]) => I(x, y))).sort();
     assert.deepEqual(list.filter((n) => insideTownWalls(n.x, n.y)).map((n) => I(n.x, n.y)).sort(), want, `성 안 ${type}`);
@@ -135,6 +138,38 @@ const reach = walkFrom(...outside);
   const door = barnBuilding(herd[0])!.door;
   assert.ok(bfs(outside[0], outside[1], door[0], door[1] + 1, epass), '마을 축사 문 앞에 닿는다');
   for (const n of G.npcs) if (!n.home.visitor) assert.ok(n.y < H && (indoor(n.x, n.y) || epass(n.x, n.y)), `${n.name}이 막힌 칸 ${n.x},${n.y}에 서지 않는다`);
+}
+
+// 마을 도서관: 옛 축사 자리. 건물 번호 없이 문과 방이 이어지고 광장에서 안까지 걸어 들어간다
+{
+  assert.deepEqual(LIBRARY.door, [...PLAN_LIBRARY.door]);
+  assert.ok(!B.some((b) => b.name === LIBRARY.name) && !VIKING_CABINS.includes(LIBRARY), '건물 번호가 늘지 않는다');
+  assert.deepEqual(warpIn.get(I(...LIBRARY.door)), LIBRARY.exit);
+  assert.deepEqual(warpOut.get(I(...LIBRARY.exit)), LIBRARY.door);
+  assert.equal(cabinAt(...LIBRARY.floors[0]), LIBRARY);
+  const inside = new Set([I(...LIBRARY.exit)]), floor = new Set(LIBRARY.floors.map(([x, y]) => I(x, y)));
+  for (const i of inside) for (const n of [i + 1, i - 1, i + W, i - W]) if (floor.has(n) && pass(n % W, Math.floor(n / W))) inside.add(n);
+  assert.ok(LIBRARY.floors.every(([x, y]) => !pass(x, y) || inside.has(I(x, y))), '도서관 안에 갇힌 칸이 없다');
+  assert.ok(inside.size > 100, `도서관이 넉넉하다 (${inside.size}칸)`);
+  assert.ok(manaRooms().some((r) => r.name === LIBRARY.name && r.x === LIBRARY.x && r.y === LIBRARY.y), '도서관 방 그림');
+  assert.deepEqual(houseCellAt(LIBRARY.door[0], LIBRARY.door[1] - 6), LIBRARY.exit, '관전에서 지붕을 눌러도 안이 보인다');
+}
+// 헛간 자리의 빈집 둘: 옛 번호 자리를 쓰고, 영주가 파는 빈집이고, 옛 저장을 불러와도 빈집으로 적힌다. 노란 지붕 헛간은 처음부터는 서 있지 않다
+{
+  assert.deepEqual(NEW_HOMES.map((h) => h.name), ['수레 마당 집', '개울가 집']);
+  assert.equal(NEW_HOMES[1].id, BASE_B_COUNT - 1, '맨 끝 번호를 이어받는다');
+  assert.ok(!BIGS.some((b) => b.art?.startsWith('st')) && !G.barns.some((b) => b.w === 15), '마구간 모양 건물이 없다');
+  for (const h of NEW_HOMES) {
+    assert.ok(houses.includes(h) && h.lordOwned && h.beds!.length === 4 && h.floors.length > 60, `${h.name}은 살 수 있는 영주 빈집이다`);
+    assert.ok(bfs(outside[0], outside[1], h.door[0], h.door[1] + 1, epass), `${h.name} 문 앞에 닿는다`);
+    Object.assign(h, { lordOwned: undefined, householdLabel: undefined });
+  }
+  claimNewHomes();
+  assert.ok(NEW_HOMES.every((h) => h.lordOwned), '번호 자리만 있던 저장');
+  Object.assign(NEW_HOMES[0], { lordOwned: undefined, householdLabel: '이주민 집' });
+  claimNewHomes();
+  assert.ok(!NEW_HOMES[0].lordOwned, '팔린 집은 건드리지 않는다');
+  Object.assign(NEW_HOMES[0], { lordOwned: true, householdLabel: '영주 소유 빈집' });
 }
 
 // 소품·울타리·텃밭 (map/townProps.ts): 자료가 막는 칸은 지도에서도 막히고, 서로 겹치지 않고, 그림이 모두 있다
@@ -188,10 +223,10 @@ const reach = walkFrom(...outside);
     assert.ok(!h.art.startsWith('ruin'), `${h.name}은 멀쩡한 집이다`);
   }
   for (const name of doors) assert.ok(base.includes(renamed[name] ?? name), `${name} 이름표`);
-  assert.equal(base.filter((t) => t === '빈집').length, 4);
+  assert.equal(base.filter((t) => t === '빈집').length, 6);
   assert.ok(!base.some((t) => t.includes('기둥')), '화면에는 현자로 적는다');
   const moved = texts({ residents: (h) => (h === '재봉사 집' ? [{ job: '농부' }] : []), forSale: (h) => h !== '재봉사 집' });
-  assert.equal(moved.filter((t) => t === '빈집').length, 3);
+  assert.equal(moved.filter((t) => t === '빈집').length, 5);
   assert.ok(moved.includes('농부의 집'), '이주민이 든 집');
   assert.ok(!base.includes('다른 주 상인') && texts({ wagon: true }).includes('다른 주 상인'), '상인은 온 날에만');
   assert.ok(!base.includes('우리 축사 1') && texts({ barns: [true, false] }).includes('우리 축사 1'), '축사는 지은 뒤에만');
@@ -222,7 +257,7 @@ const reach = walkFrom(...outside);
 
 // 새로 짠 실내 방(map/roomPlan.ts): 지도에 새긴 칸이 자료와 같고, 문에서 침대·의자까지 걸어가며, 방을 옮겨도 옛 저장이 따라온다
 for (const [name, plan] of Object.entries(NEW_ROOMS)) {
-  const [x0, y0] = plan.at, home = B.find((b) => b.warp && [b.name, `${b.name} 2층`, `${b.name} 지하`].includes(name))!, room = name === '영주 저택 지하' ? MANOR_DUNGEON! : name.endsWith(' 2층') ? home.upper! : name.endsWith(' 지하') ? home.cellar! : home.warp!;
+  const [x0, y0] = plan.at, home = B.find((b) => b.warp && [b.name, `${b.name} 2층`, `${b.name} 지하`].includes(name))!, room = name === LIBRARY.name ? LIBRARY : name === '영주 저택 지하' ? MANOR_DUNGEON! : name.endsWith(' 2층') ? home.upper! : name.endsWith(' 지하') ? home.cellar! : home.warp!;
   assert.deepEqual([room.x, room.y, room.w, room.h, ...room.exit], [x0, y0, plan.w, plan.h, x0 + plan.exit[0], y0 + plan.exit[1]], `${name} 자리 (place-mana-town.mjs를 다시 돌린다)`);
   const floor = new Set(plan.floor.flatMap(cellsOf).map(([x, y]) => `${x},${y}`));
   const solid = new Set(solidCells(plan, (n) => ROOM_CUTS[`in|${n}`].at[2]).map(([x, y]) => `${x},${y}`));

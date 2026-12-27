@@ -9,6 +9,8 @@ import { P } from '../player/player';
 import { BASE_H, BASE_W, ctx } from '../render/screen';
 import { foeSprite } from '../render/sprites';
 import { PARTS, lostParts } from '../units/body';
+import { IRON_KNIGHT } from '../units/dialogue';
+import { limbLossLines } from '../units/limbStory';
 import { attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
 import { moodLine, recentMemoryLine } from '../units/mood';
 import { threatLine } from '../units/perception';
@@ -78,7 +80,8 @@ function fmtDay(d: number): string {
   return dayLabel(d);
 }
 
-function npcBodyLines(n: Npc): string[] {
+/** 몸 상태와, 잃은 팔다리마다 그 까닭 한 줄 */
+export function npcBodyLines(n: Npc): string[] {
   const hurt: string[] = [];
   const lost = lostParts(n.body);
   const tr = n.body.trans ?? {};
@@ -89,7 +92,7 @@ function npcBodyLines(n: Npc): string[] {
     else if (p.hp < p.max) hurt.push(`${part}(${Math.max(0, p.hp)}/${p.max})`);
   }
   if (!hurt.length) return ['[몸 상태] 상처 없이 멀쩡하다.'];
-  return [`[몸 상태] ${hurt.join(', ')}`];
+  return [`[몸 상태] ${hurt.join(', ')}`, ...limbLossLines(n.body, n.name === IRON_KNIGHT ? ['왼다리'] : []).map((l) => `· ${l}`)];
 }
 
 function foeStatusLines(f: Foe): string[] {

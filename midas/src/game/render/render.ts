@@ -1083,7 +1083,7 @@ export function render() {
     }
   }
 
-  // ── 바라보는 방향·시야, 전투 표시 ──
+  // ── 고른 유닛의 시야, 전투 표시 ──
   drawAwareness();
   drawCombatOverlay();
   drawCombatEffects(ctx, camX, camY, S, now, SHEET.bowArrow);

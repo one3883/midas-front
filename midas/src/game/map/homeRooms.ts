@@ -92,6 +92,21 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
     beds: [[15, 2, 'Blue'], [19, 2, ''], [16, 8, ''], [19, 8, '']], table: { at: [2, 7], wood: 'Red' }, sack: [1, 5], chest: [23, 5],
     glass: [[4, 2], [18, 2]], wall: [['pic5', 8, 0], ['pic2', 9, 0], ['pic0', 15, 0]], rugs: [['rugFine', 2, 7, 5, 3], ['rugBlue', 18, 4, 4, 2]],
   },
+  // 헛간 자리에 새로 지은 빈집 둘 (2026-12-28)
+  '수레 마당 집': {
+    at: [2, 353], w: 23, h: 13, exit: [16, 10], hearth: 14,
+    floor: [[1, 2, 8, 9], [9, 5, 2, 1], [11, 2, 11, 8]], doors: [[9, 5, 2, 1]],
+    items: [at('stoolOak', 4, 2), at('stoolOak', 3, 7), at('shelf2', 7, 10), at('slimPlain', 11, 2), at('dishOak', 12, 2), ...kitchen(17, 'bowl'), at('jar', 20, 2), at('basketTall', 21, 9), at('crateLid', 11, 9), at('crateBrace', 12, 9)],
+    beds: [[1, 2, ''], [5, 2, ''], [1, 7, ''], [4, 7, '']], table: { at: [13, 6], wood: 'Oak' }, sack: [21, 5], chest: [8, 7],
+    glass: [[4, 2], [20, 2]], wall: [['pic1', 1, 0], ['pans', 17, 0], ['ladles', 18, 0]], rugs: [['rugRed', 13, 6, 5, 3], ['rugBlue', 3, 5, 4, 2]],
+  },
+  '개울가 집': {
+    at: [28, 375], w: 25, h: 13, exit: [6, 11], hearth: 5,
+    floor: [[1, 2, 12, 9], [13, 5, 2, 1], [15, 2, 9, 9]], doors: [[13, 5, 2, 1]],
+    items: [...kitchen(1, 'bowl'), at('jar', 4, 2), at('dishRed', 9, 2), at('slimCups', 11, 2), at('armchair', 10, 7), at('basketOpen', 1, 10), at('basketLid', 12, 10), at('stoolRed', 18, 2), at('robeRed', 21, 2), at('stoolRed', 18, 8), at('shelfRed3', 21, 10)],
+    beds: [[15, 2, 'Teal'], [19, 2, ''], [16, 8, ''], [19, 8, '']], table: { at: [3, 7], wood: 'Red' }, sack: [1, 5], chest: [23, 5],
+    glass: [[4, 2], [18, 2]], wall: [['ladles', 1, 0], ['pans', 2, 0], ['pic3', 15, 0]], rugs: [['rugFine', 3, 7, 5, 3], ['rugBlue', 18, 4, 4, 2]],
+  },
   // ── 큰 집 ──
   '과수원지기 집': {
     at: [247, 292], w: 26, h: 15, exit: [7, 11], hearth: 7,

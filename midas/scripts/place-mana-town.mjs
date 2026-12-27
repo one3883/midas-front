@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import {
-  CLIFF_H, CLIFF_SIDE, OTHER_DOORS, PIER, PLAN_AREA, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOURS, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS,
+  CLIFF_H, CLIFF_SIDE, OTHER_DOORS, PIER, PLAN_AREA, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOURS, PLAN_HOUSES, PLAN_LIBRARY, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS,
   STONE_BRIDGE, planRoad, planWater,
 } from '../src/game/map/townPlan.ts';
 import { NEW_ROOMS, solidCells } from '../src/game/map/roomPlan.ts';
@@ -49,7 +49,7 @@ const onRoad = objects.filter((o) => o.type === 'bigTree' && o.y >= 180 && o.y <
   .filter(({ r }) => { for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) if (planRoad(x, y)) return true; return false; });
 const gone = [], moving = [], kept = [];
 for (const o of objects) {
-  const ours = OURS.has(o.type) || o.name === 'homeTree' || (o.type === 'door' && doorNames.has(o.name)) || (o.type === 'lake' && o.name === '해자') || (o.type === 'sign' && o.name === '갈림길 팻말 1') || planted.has(`${o.type}:${o.name}:${o.x},${o.y}`);
+  const ours = OURS.has(o.type) || o.name === 'homeTree' || (o.type === 'door' && doorNames.has(o.name)) || (o.type === 'cabinDoor' && o.name === PLAN_LIBRARY.name) || (o.type === 'lake' && o.name === '해자') || (o.type === 'sign' && o.name === '갈림길 팻말 1') || planted.has(`${o.type}:${o.name}:${o.x},${o.y}`);
   if (ours) gone.push(o);
   else if (o.type === 'crematorium') { // 성 밖 소각로는 보온석 창고 지하로 옮겼다 (2026-12-27). 돌 화덕이 막던 칸을 비운다
     gone.push(o);
@@ -97,8 +97,8 @@ for (const r of PLAN_WALLS) put(r, PROP);
 
 // ───────── 건물: 그림이 절반 넘게 덮은 칸 ─────────
 const WALLED = new Set(['northWall', 'southWest', 'southEast', 'sideTower', 'southTower', 'sideWall', 'gate']); // PLAN_WALLS가 막는다
-const PROPS = /^(헛간 |manor.|basin|garden)/;
-const HOUSES = new Set([...PLAN_HOUSES, ...MANA_HOUSES].map((h) => h.name));
+const PROPS = /^(manor.|basin|garden)/;
+const HOUSES = new Set([...PLAN_HOUSES, PLAN_LIBRARY, ...MANA_HOUSES].map((h) => h.name));
 const owner = new Map(); // 칸 → 건물 번호
 const built = [
   ...BIGS.filter((b) => b.depth !== 'floor' && !WALLED.has(b.name)).flatMap((b) => b.at.map(([x, y]) => ({ name: b.name, file: bigFile(b), x, y, open: b.open ?? [], door: b.door }))),
@@ -132,6 +132,7 @@ for (const [i, id] of owner) {
 const add = [], dot = (name, type, [x, y]) => add.push({ name, type, at: `x="${x * 8 + 4}" y="${y * 8 + 4}"><point/></object>` }), box = (name, type, [x, y, w, h]) => add.push({ name, type, at: `x="${x * 8}" y="${y * 8}" width="${w * 8}" height="${h * 8}"/>` });
 for (const h of PLAN_HOUSES) dot(h.name, 'door', h.door);
 for (const [n, d] of OTHER_DOORS) dot(n, 'door', d);
+dot(PLAN_LIBRARY.name, 'cabinDoor', PLAN_LIBRARY.door); // 건물 번호 없는 문 (map.ts LIBRARY)
 for (const [n, t, at] of PLAN_MARKS) dot(n, t, at);
 for (const [n, t, r] of PLAN_RECTS) box(n, t, r);
 for (const [n, at] of PLAN_HOURS) dot(`${n} 영업시간`, 'hours', at);
@@ -162,7 +163,7 @@ const reach = new Set([I(137, 176)]);
 for (const i of reach) for (const n of [i + 1, i - 1, i + W, i - W]) if (n >= 0 && n < OUTDOOR * W && open(n)) reach.add(n);
 let sealed = 0;
 for (let y = 66; y < 184; y++) for (let x = 68; x < 208; x++) if (open(I(x, y)) && !reach.has(I(x, y))) { L[PROP][I(x, y)] = MARK; sealed++; }
-for (const [n, [x, y]] of [...PLAN_HOUSES.map((h) => [h.name, h.door]), ...OTHER_DOORS]) if (!reach.has(I(x, y + 1))) throw new Error(`${n} 문 앞 (${x}, ${y + 1})에 걸어서 닿지 못한다`);
+for (const [n, [x, y]] of [...PLAN_HOUSES.map((h) => [h.name, h.door]), ...OTHER_DOORS, [PLAN_LIBRARY.name, PLAN_LIBRARY.door]]) if (!reach.has(I(x, y + 1))) throw new Error(`${n} 문 앞 (${x}, ${y + 1})에 걸어서 닿지 못한다`);
 
 // ───────── 성 밖 것 옮기기 ─────────
 const districts = [...src.matchAll(/name="([^"]+)" type="district" x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"/g)].map((m) => ({ name: m[1], r: m.slice(2, 6).map((v) => v / 8) }));

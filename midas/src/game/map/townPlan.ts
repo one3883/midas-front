@@ -24,14 +24,17 @@ export const PLAN_HOUSES: readonly PlanHouse[] = [
   { name: '수레 공방', art: 'h5v2', door: [97, 147] },
   { name: '정거장 숙소', art: 'h6v4', door: [126, 154] },
   { name: '창고지기의 집', art: 'h2v2', door: [147, 153] },
-  // 영주 소유 빈집 넷. 망가진 집 그림(ruin-h2·h3·h4)은 북서쪽 도적 지역에 쓰려고 뺐다 (2026-12-27)
+  // 영주 소유 빈집 여섯. 망가진 집 그림(ruin-h2·h3·h4)은 북서쪽 도적 지역에 쓰려고 뺐다 (2026-12-27)
   { name: '약초꾼의 집', art: 'h2v4', door: [200, 126], lord: true },
   { name: '남쪽 이층집', art: 'h4v3', door: [77, 146], lord: true },
   { name: '골목 서쪽 집', art: 'h3v1', door: [155, 157], lord: true },
   { name: '재봉사 집', art: 'h2v1', door: [115, 164], lord: true },
+  // 일터 헛간 둘을 헐고 그 자리에 지은 빈집 (2026-12-28)
+  { name: '수레 마당 집', art: 'h4v4', door: [109, 148], lord: true },
+  { name: '개울가 집', art: 'h3v3', door: [165, 141], lord: true },
 ];
-/** 문 없는 일터 헛간 (왼칸, 맨 아랫줄): 목수 공방과 수레 공방 */
-export const SHEDS: readonly { art: string; x: number; y: number }[] = [{ art: 'stv2', x: 157.8, y: 141 }, { art: 'stv3', x: 103, y: 149 }];
+/** 언덕 위 도서관 (2026-12-28, 옛 마을 축사 자리). 누구나 드나들고 아무도 살지 않는다. 바이킹 집처럼 건물 번호 없이 문과 방만 잇는다 (map.ts LIBRARY) */
+export const PLAN_LIBRARY = { name: '마을 도서관', door: [123, 84] } as const satisfies { name: string; door: Spot };
 /** 팩 조각으로 쌓은 집의 문 칸 (render/manaTown.ts MANA_HOUSES)과 큰 건물의 문 칸 */
 export const OTHER_DOORS: readonly (readonly [name: string, door: Spot])[] = [
   ['마을 회관', [137, 66]], ['마법사 저택', [186, 108]],
@@ -146,10 +149,10 @@ export const PLAN_MARKS: readonly (readonly [name: string, type: string, at: Spo
   ['해자', 'lake', [166, 84]], ['해자', 'lake', [175, 135]], // 새 호수와 개울이 옛 해자의 낚시를 이어받는다. 헤엄은 못 친다 (map.ts moatCells)
   ['갈림길 팻말 1', 'sign', [142, 192]],
 ];
-/** 네모 표식: 우리 축사 터 둘 ([0] = 왼쪽, 닭장)과 마을 축사 자리. 너비 15칸은 마구간이다 (render/manaTown.ts BARN_ART).
- *  마구간 지붕은 네모보다 네 줄(언덕은 여섯 줄) 더 높이 솟는다. 네모 위쪽 길은 지붕 뒤로 지나다닌다 */
+/** 네모 표식: 우리 축사 터 둘 ([0] = 왼쪽, 닭장)과 마을 축사 자리(학교 언덕 아래 풀밭, 너비 7칸 닭장 그림). 너비 15칸은 마구간이다 (render/manaTown.ts BARN_ART).
+ *  마구간 지붕은 네모보다 네 줄 더 높이 솟는다. 네모 위쪽 길은 지붕 뒤로 지나다닌다 */
 export const PLAN_RECTS: readonly (readonly [name: string, type: string, at: Rect])[] = [
-  ['축사 터', 'barnLot', [148, 170, 5, 6]], ['오른쪽 축사 터', 'barnLot', [162, 159, 15, 9]], ['마을 축사 자리', 'villageBarn', [116, 78, 15, 7]],
+  ['축사 터', 'barnLot', [148, 170, 5, 6]], ['오른쪽 축사 터', 'barnLot', [162, 159, 15, 9]], ['마을 축사 자리', 'villageBarn', [73, 108, 7, 5]],
 ];
 /** 가게 영업시간 팻말의 왼쪽 아래 칸 */
 export const PLAN_HOURS: readonly (readonly [shop: string, at: Spot])[] = [
@@ -157,12 +160,12 @@ export const PLAN_HOURS: readonly (readonly [shop: string, at: Spot])[] = [
 ];
 /** 성 안에서 줍고 베는 것 (초안 22). 산딸기는 성 안에만 있다 [type, 이름, 칸들] */
 export const PLAN_NODES: readonly (readonly [type: string, name: string, at: readonly Spot[]])[] = [
-  ['loggingTree', 'oak', [[76, 116], [199, 152], [73, 104], [73, 134], [85, 137], [132, 164], [93, 82], [76, 176]]],
+  ['loggingTree', 'oak', [[80, 116], [199, 152], [73, 104], [73, 134], [85, 137], [132, 164], [93, 82], [76, 176]]],
   ['loggingTree', 'birch', [[93, 78], [129, 139], [77, 104], [87, 135], [74, 173], [131, 152], [142, 137], [139, 138], [201, 152]]],
   ['loggingTree', 'homeTree', [[152, 161], [175, 172], [175, 176]]],
   ['boulder', 'boulder', [[155, 159], [151, 176]]], ['grassNode', 'grass', [[161, 163], [157, 160], [153, 171], [153, 173], [174, 173], [174, 175], [174, 170]]],
   ['herbNode', 'henbane', [[78, 78], [74, 82], [75, 78], [132, 146], [133, 148], [131, 148], [127, 138], [121, 146], [174, 154], [176, 154], [123, 141]]],
-  ['herbNode', 'mushroom', [[77, 107], [76, 109], [78, 108], [201, 111], [202, 112], [198, 112], [197, 114], [199, 110], [73, 109], [76, 106], [115, 129], [104, 126], [118, 155]]],
+  ['herbNode', 'mushroom', [[79, 106], [78, 106], [74, 106], [201, 111], [202, 112], [198, 112], [197, 114], [199, 110], [72, 107], [76, 106], [115, 129], [104, 126], [118, 155]]],
   ['berryNode', 'berry', [[132, 81], [132, 84], [132, 87], [114, 78], [89, 78], [94, 80], [200, 143], [201, 131], [200, 146], [198, 146]]],
   ['flowerNode', 'cornflower', [[106, 135], [181, 120], [183, 122], [197, 117], [89, 138]]],
   ['flowerNode', 'pink', [[127, 135], [128, 136], [193, 119], [194, 118], [176, 153], [177, 149], [156, 146], [101, 137]]],

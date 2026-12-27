@@ -41,6 +41,7 @@ import { rumor, rumorOf } from '../village/rumor';
 import { recordCombatEncounter } from '../village/lifeStories';
 import { type Unit, allUnits, attitudeOf, canSee, face, factionOf, isFoeUnit, partyMembers } from '../units/awareness';
 import { hurt, legSlow, lostParts } from '../units/body';
+import { noteFightLoss, noteLimbLoss } from '../units/limbStory';
 import { LIMBS, breakLimbAt, holdingIronLeg, limbTargets, springMoveBonus, wearDown, type LimbId } from '../player/limbs';
 import { missingLegs } from '../player/limbLoss';
 import { equipped } from '../player/relics';
@@ -756,7 +757,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
     if (c.isP) addStress(-8);
   }
   const isSlash = /단검|베기|창|할퀴기|물어뜯기|일격|엑스칼리버/.test(atk.n);
-  const blocked = applyDmg(t, d, c, !!atk.nonlethal);
+  const blocked = applyDmg(t, d, c, !!atk.nonlethal, atk.n);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (blocked) playSfx('block');
   else {
@@ -818,7 +819,7 @@ function pushAway(c: Fighter, t: Fighter) {
  * 적은 hp가 줄고, 사람은 몸의 한 부위가 다친다. 머리·몸통이 0이 되면 "죽음의 문턱"에 서고,
  * 문턱에서 또 맞으면 1/3 확률로 죽는다.
  */
-function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false) {
+function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false, blow?: string) {
   if (!CB) return;
   if (creatorShrug(t)) return true;
   if (t.isFoe) {
@@ -911,6 +912,8 @@ function applyDmg(t: Fighter, d: number, src: Fighter | null, nonlethal = false)
     return true;
   }
   if (r.lost) {
+    if (src) noteFightLoss(body, r.part, t.ref, src.isFoe ? src.ref as Foe : src.name, blow);
+    else noteLimbLoss(body, r.part, { how: 'bleed' });
     blog(`${t.name}의 ${J(r.part, '이', '가')} 떨어져 나간다. 다시는 돌아오지 않는다.`);
     if (t.isP) addStress(15);
   }
@@ -1020,7 +1023,7 @@ function resolveCut(c: Fighter, atk: Attack, t: Fighter) {
     if (r.attacks) r.attacks = r.attacks.filter((a) => a.n !== charged.n);
     if (charged.finisher) r.finisher = undefined;
   }
-  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1), c);
+  const blocked = applyDmg(t, rint(atk.dmg[0], atk.dmg[1]) * (c.isP ? creatorAttackMul() : 1), c, false, atk.n);
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (t.dead || !t.isFoe) return;
   if (chance(0.2)) twistFoe(t);

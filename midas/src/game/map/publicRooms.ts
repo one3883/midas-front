@@ -45,6 +45,18 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
     ],
     glass: [[6, 2], [10, 2], [15, 2], [24, 2], [27, 2]], wall: [['painting', 8, 0], ['pic1', 11, 0], ['pic4', 21, 0]], rugs: [['rugBlue', 22, 6, 5, 3]],
   },
+  // 언덕 위 도서관: 벽마다 책장, 가운데 긴 책상, 오른쪽은 지도와 진기한 것을 두는 방. 누구의 집도 아니다 (map.ts LIBRARY)
+  '마을 도서관': {
+    at: [57, 395], w: 30, h: 15, exit: [9, 13],
+    floor: [[1, 2, 17, 11], [18, 6, 2, 1], [20, 2, 9, 9]], doors: [[18, 6, 2, 1]],
+    items: [
+      at('bookOak', 1, 2), at('bookOak', 3, 2), at('oldBooks', 5, 2), at('bookOak', 8, 2), at('oldBooks', 11, 2), at('bookOak', 13, 2), at('bookOak', 15, 2),
+      ...idleTable(2, 6, 'Oak', 'book', 'candle', 'scroll'), ...idleTable(11, 6, 'Oak', 'scroll', 'candle', 'book'), at('lectern', 9, 5),
+      at('bookPile', 1, 9), at('bookPile', 17, 9), at('potted', 7, 12), at('potted', 11, 12), at('shelf3', 1, 12), ...onTop(1, 12, 'book', 'scroll', 'book'), at('shelf3', 14, 12), ...onTop(14, 12, 'scroll', 'book', 'book'), at('armchair', 4, 10), at('armchair', 13, 10),
+      ...row(2, ['bookRed', 20], ['bookRed', 22], ['curio', 25], ['bookRed', 27]), at('globe', 20, 5), at('desk3', 23, 6), ...onTop(23, 6, 'scroll', 'candle', 'book'), at('armchair', 26, 9), at('bookPile', 28, 5), at('oldBooks', 21, 10), at('bookPile', 23, 10),
+    ],
+    glass: [[7, 2], [10, 2], [24, 2]], wall: [['pic1', 17, 0]], rugs: [['rugBlue', 2, 6, 5, 3], ['rugBlue', 11, 6, 5, 3], ['rugFine', 22, 6, 5, 3]],
+  },
   // 앞방은 초소, 오른쪽 위는 경비대장 식구 침실, 오른쪽 아래는 쇠창살 친 유치장
   '경비 초소': {
     at: [75, 297], w: 30, h: 16, exit: [7, 11], hearth: 5,

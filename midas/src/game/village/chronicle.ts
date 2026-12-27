@@ -5,10 +5,11 @@
 //   예) 몸싸움 → 두 집안 원수 → 앙갚음, 보온석 체납 → 같은 집 사람의 도둑질 적발
 // 원인을 찾거나 사슬을 이을 때 난수를 쓰지 않는다.
 
+import { lossLine, lostToFoe } from '../units/limbStory';
 import { J } from '../core/korean';
 import { dayLabel, dayOf } from '../core/time';
 import { G } from '../core/state';
-import type { Building, ChronicleEntry, Npc } from '../core/types';
+import type { Building, ChronicleEntry, LimbName, Npc } from '../core/types';
 import { B } from '../map/map';
 import { P } from '../player/player';
 import { log } from '../ui/log';
@@ -250,7 +251,8 @@ export function involvedLines(id: number): string[] {
 /** 인물 기록 창의 '내력': 이 사람이 얽힌 연대기와 잃은 몸 */
 export function npcHistoryLines(n: Npc): string[] {
   const lines: string[] = [];
-  for (const s of n.scars ?? []) lines.push(`[흉터] ${fmt(s.day)} ${J(s.part, '을', '를')} 잃었다${s.cause ? ` — ${s.cause}` : ''}`);
+  // 까닭이 몸에 적힌 부위는 [몸 상태]에 나온다 (units/limbStory.ts)
+  for (const s of n.scars ?? []) if (!n.body.lostBy?.[s.part as LimbName]) lines.push(`[흉터] ${fmt(s.day)} ${J(s.part, '을', '를')} 잃었다${s.cause ? ` — ${s.cause}` : ''}`);
   // 주인공이 아는 만큼만 (village/chronicleText.ts playerEntryText)
   // 영구 기록에 남은 옛일도 함께 본다 (village/chronicleStore.ts)
   const mine = allChronicle().filter((c) => c.who.includes(n.id)).flatMap((c) => {
@@ -278,8 +280,10 @@ export function stepScars() {
     n.scars ??= [];
     for (const part of lost) {
       if (n.scars.some((s) => s.part === part)) continue;
-      const cause = latestAbout(n.id);
-      n.scars.push({ part, day: dayOf(), cause: cause?.text });
+      // 까닭을 알면 그대로 적는다. 짐승이나 뒤틀린 자에게 잃었으면 앞선 다툼과 잇지 않는다
+      const why = n.body.lostBy?.[part as LimbName];
+      const cause = lostToFoe(why) ? undefined : latestAbout(n.id);
+      n.scars.push({ part, day: why?.day ?? dayOf(), cause: why ? lossLine(part as LimbName, why) : cause?.text });
       addChronicle({ kind: 'scar', tpl: 'scar', roles: { actor: n.id }, vars: { part }, text: `${J(n.name, '이', '가')} ${J(part, '을', '를')} 잃었다.`, who: [n.id], causeId: cause?.id });
     }
   }

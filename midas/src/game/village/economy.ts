@@ -4,6 +4,7 @@
 // 돈이 모자라면 굶고(hunger), 굶은 집은 밤 23시 desperate()에서 몸을 팔거나 도둑질한다.
 // 몸을 바꾸다 실수하면 뒤틀린다 → twistNpc(). "형편 → 사건"이 살아있는 마을의 핵심이다.
 
+import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
@@ -316,7 +317,10 @@ export function finishTransform(a: Npc) {
   }
   // 돌손은 몸에 붙은 채 굳은 팔이다 (강물을 떠내는 도구). 판 팔은 잘라 냈으니 잃는다
   if (tf.isEarth) (a.body.trans ??= {}).왼팔 = true;
-  else a.body.왼팔.hp = 0;
+  else {
+    a.body.왼팔.hp = 0;
+    noteLimbLoss(a.body, '왼팔', { how: 'hungrySale', mat: a.mat });
+  }
   const witnessed = a.home === P.home || awareOf(a.x, a.y, 'sight') === 'seen';
   // 굶주림 끝에 몸을 내놓은 일은 연대기에 남는다. 같은 집의 굶주림 → 체납 → 부상 순으로 원인을 잇는다
   // (실패해 뒤틀린 쪽은 twistNpc가 'twist'로 남기고, 본인의 최근 기록에 잇는다)

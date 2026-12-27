@@ -2,7 +2,7 @@
 // 건물 자리는 배치 자료(map/townPlan.ts)의 문 칸에서 셈하고, 광장·밭·개울 같은 자리만 여기에 칸으로 적는다.
 
 import type { Pos } from '../core/types';
-import { OTHER_DOORS, PLAN_HOUSES } from '../map/townPlan';
+import { OTHER_DOORS, PLAN_HOUSES, PLAN_LIBRARY } from '../map/townPlan';
 import { mapPlaceLabel, residentHouseLabel } from './wayfinding';
 
 /** 이름표 색: 가게(초록)·빈집(빨강)·우리 집·물·자리·줍는 것. big = 큰 글씨, small = 작은 글씨 */
@@ -15,7 +15,7 @@ const BIG = new Set(['중앙 여관', '마을 회관', '마법사 저택']);
 const RISE: Record<string, number> = {
   '무상 학교': 9, '중앙 여관': 13, '마법사 저택': 14, 빵집: 8, 방앗간: 2, '부모님 집': 3, '주인공 집': 4,
 };
-/** 문패와 다르게 적는 집: 코드 이름 '수레 공방'은 상인네 살림집이고, 일터 헛간이 따로 있다 */
+/** 문패와 다르게 적는 집: 코드 이름 '수레 공방'은 상인네 살림집이다 */
 const SHOWN_AS: Record<string, string> = { '수레 공방': '상인의 집' };
 
 /** 건물이 아닌 자리 */
@@ -23,7 +23,7 @@ const SPOTS: readonly TownLabel[] = [
   { text: '마을 광장', at: [138, 114.5], tone: 'spot', size: 'big' },
   { text: '호수', at: [188.2, 152.3], tone: 'water', size: 'big' },
   { text: '남문', at: [137.5, 179], tone: 'house', size: 'big' },
-  { text: '수레 공방', at: [110.3, 143], tone: 'house' }, { text: '목수 공방', at: [164.7, 135.1], tone: 'shop' },
+  { text: PLAN_LIBRARY.name, at: [123.5, 80.6], tone: 'house' },
   { text: '심판 무대', at: [127, 120.4], tone: 'house' }, { text: '장터', at: [147.3, 114.5], tone: 'house' },
   { text: '분수', at: [137.9, 125.5], tone: 'house', size: 'small' }, { text: '게시판', at: [138.4, 132.5], tone: 'house', size: 'small' },
   { text: '여관 말 우리', at: [118.5, 115.3], tone: 'spot', size: 'small' },
@@ -51,7 +51,7 @@ export interface TownNow {
   forSale: (house: string) => boolean;
   /** 우리 축사 터 둘에 외양간이 섰는가 [왼쪽, 오른쪽] */
   barns: readonly [boolean, boolean];
-  /** 언덕의 마을 축사가 섰는가 */
+  /** 학교 언덕 아래의 마을 축사가 섰는가 */
   villageBarn: boolean;
   /** 상단의 짐수레가 광장에 서 있는가 */
   wagon: boolean;
@@ -60,7 +60,7 @@ export interface TownNow {
 }
 /** 이름에 주인공이 들어가는 집 둘 */
 const HERO_HOUSES = new Set(['주인공 집', '부모님 집']);
-/** 처음에 빈집인 넷. 이주민이 들면 옛 이름 대신 사는 사람의 직업으로 부른다 */
+/** 처음에 빈집인 여섯. 이주민이 들면 옛 이름 대신 사는 사람의 직업으로 부른다 */
 const OLD_EMPTY = new Set(PLAN_HOUSES.filter((h) => h.lord).map((h) => h.name));
 
 /** 성 안의 모든 건물과 자리 이름. 자리는 야외 지도 칸이다. 건물이 먼저 자리를 잡는다 */
@@ -86,7 +86,7 @@ export function townLabels(now: TownNow): TownLabel[] {
     { text: now.barns[0] ? '우리 축사 1' : '축사 터', at: [150.5, 173], tone: 'spot', size: 'small' },
     { text: now.barns[1] ? '우리 축사 2' : '축사 터', at: [169.5, 164], tone: 'spot', size: 'small' },
   ];
-  if (now.villageBarn) more.push({ text: '마을 축사', at: [123.5, 82], tone: 'spot', size: 'small' });
+  if (now.villageBarn) more.push({ text: '마을 축사', at: [76.5, 110.3], tone: 'spot', size: 'small' });
   if (now.wagon) more.push({ text: '다른 주 상인', at: [147, 130], tone: 'spot', size: 'small' });
   const spots = now.watch ? SPOTS.map((s) => (s.text === '우리 밭' ? { ...s, text: '마을 밭' } : s)) : SPOTS;
   return [...houses, ...spots.filter((s) => s.size === 'big'), ...spots.filter((s) => s.size !== 'big'), ...more];

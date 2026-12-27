@@ -1,7 +1,7 @@
 // 전투 화면.
 //   - 지도 위 표시: 이동할 수 있는 칸(파랑), 노릴 수 있는 상대(빨간 모서리), 지금 차례(흰 모서리)
 //   - 체력바·전투 순서·행동 버튼은 ui/hud.ts
-//   - 탐험 중 표시: 적대·경계 유닛이 바라보는 방향(삼각 점), 고른 유닛의 시야(노란 칸)
+//   - 탐험 중 표시: 고른 유닛의 시야(노란 칸). 바라보는 쪽을 알리던 네모 점은 뺐다 (2026-12-28)
 
 import { G } from '../core/state';
 import { H, W } from '../map/map';
@@ -9,7 +9,7 @@ import { P } from '../player/player';
 import { cam, ctx } from '../render/screen';
 import { mapCorners } from '../ui/assets';
 import { text } from '../ui/text';
-import { allUnits, attitudeOf, canSee, isFoeUnit, sightOf } from '../units/awareness';
+import { canSee, sightOf } from '../units/awareness';
 import { attacksOf } from './attacks';
 import { CB, fighterAt, isPlayerTurn } from './combat';
 import { aimKind, aimValid, chargeDue, currentAim, rangeCells, strikeCells, targetsFor } from './combatInput';
@@ -21,7 +21,7 @@ const sx = (x: number) => (x - cam.camX) * cam.cell;
 const sy = (y: number) => (y - cam.camY) * cam.cell;
 const vis = (x: number, y: number) => x >= cam.camX && y >= cam.camY && x <= cam.camX + cam.cols && y <= cam.camY + cam.rows;
 
-/** 탐험 중에도 보이는 것: 바라보는 방향, 고른 유닛의 시야 */
+/** 탐험 중에도 보이는 것: 고른 유닛의 시야 */
 export function drawAwareness() {
   const S = cam.cell;
   // 고른 유닛의 시야
@@ -35,19 +35,6 @@ export function drawAwareness() {
         if (canSee(sel, { x, y })) ctx.fillRect(sx(x), sy(y), S, S);
       }
     }
-  }
-  // 적대(빨강)·경계(노랑) 유닛이 바라보는 쪽에 점
-  for (const u of allUnits()) {
-    if (!vis(u.x, u.y)) continue;
-    if (isFoeUnit(u) && u.hidden) continue;
-    const a = attitudeOf(u);
-    if (a !== '적대' && a !== '경계') continue;
-    const [fx, fy] = u.facing ?? [0, 1];
-    const s = Math.max(3, Math.round(S / 6));
-    const cx = sx(u.x) + S / 2 + fx * S * 0.4 - s / 2;
-    const cy = sy(u.y) + S / 2 + fy * S * 0.4 - s / 2;
-    ctx.fillStyle = a === '적대' ? '#ff4030' : '#ffd040';
-    ctx.fillRect(cx, cy, s, s);
   }
 }
 

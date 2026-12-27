@@ -8,6 +8,7 @@
 //   3) 재료 납품 후 6시간 crafting 동안 공방 주변으로 재료 재질 고유 형광빛(glowers) 간헐 발산 → 완료 시 유물 탄생
 //   4) 기한 내 실패 시 모자란 재료를 자기 몸 변환으로 메우려다 반쯤 뒤틀려 폭주 → 5대 욕구(먹이)·사흘 이슬 진정 시 인간 구출 가능
 
+import { noteLimbLoss } from '../units/limbStory';
 import { J } from '../core/korean';
 import { reportDisturbance } from './disturbance';
 import { awareOf } from './awareness';
@@ -225,6 +226,7 @@ export function takeMatPartFromNpc(donor: Npc, paySilver: number): LimbName | nu
   }
   const severed = rpick(limbs);
   donor.body[severed].hp = 0;
+  noteLimbLoss(donor.body, severed, { how: 'given', foe: P.name });
   P.matParts ??= [];
   P.matParts.push(donor.mat);
   receive('matPart', 1);

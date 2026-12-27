@@ -1,6 +1,7 @@
 // 한 달 보내기: 4주 일정을 정하면 빨리 감고, 사건이 생기면 멈춘다.
 // ※ 일정을 고르는 화면은 아직 없다 (시제품에서도 연결되지 않았던 기능). startMonth(['수련','일','일','휴식'])로 시작한다.
 
+import { noteLimbLoss } from '../units/limbStory';
 import { chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
@@ -74,7 +75,10 @@ function monthDay() {
     if (chance(0.07) && !creatorOn()) {
       const r = hurt(P.body, 3);
       m.hurt++;
-      if (r.lost) log(`사냥 중 ${J(r.part, '을', '를')} 잃었다.`);
+      if (r.lost) {
+        noteLimbLoss(P.body, r.part, { how: 'hunt' });
+        log(`사냥 중 ${J(r.part, '을', '를')} 잃었다.`);
+      }
       if (r.dead) {
         die('황무지에서 사냥하다 돌아오지 못했다.');
         return;

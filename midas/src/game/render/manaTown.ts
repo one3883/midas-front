@@ -1,7 +1,7 @@
 // Mana Seed 시험판의 성 안 자료: 어느 건물을 무슨 팩으로 짓는지, 성벽·성채·저택·정원을 어떤 조각으로 쌓는지.
 // manaPlace.ts처럼 순수 자료와 계산만 둔다. 묶는 스크립트(scripts/pack-mana.mjs)가 그림을 만들고 게임(render/mana.ts)이 세운다.
 // 성 안 배치(집·길·물 자리)는 map/townPlan.ts가 갖는다. 칸은 모두 야외 지도 좌표다.
-import { OTHER_DOORS, PLAN_HOURS, PLAN_HOUSES, PLAN_MARKS, PLAN_PLAZA, FALL_W, SHEDS, WATERFALL } from '../map/townPlan.ts';
+import { OTHER_DOORS, PLAN_HOURS, PLAN_HOUSES, PLAN_MARKS, PLAN_PLAZA, FALL_W, PLAN_LIBRARY, WATERFALL } from '../map/townPlan.ts';
 import { JUDGE_STAGE, MAGIC_CIRCLE, VIEW_DECK } from '../map/townProps.ts';
 
 /**
@@ -326,6 +326,18 @@ function sampleBig(name: string, art: string, left: number, foot: number, door?:
   return { name, art, w, h, at: [[left, foot + 1 - h]], parts: [[`@${art}`, 0, 0, pw / 16, ph / 16, 0, drop]], solid: [0, 0, w, h], door, glow: art.startsWith('ruin') ? undefined : glow?.map(([x, y]) => [x, y + drop] as const), feet, snowRows: h, eaves: h - 6 };
 }
 
+/** 마을 도서관: 너비 10칸 박공집 앞에 팔각 채가 붙고 그 가운데가 문이다. 견본에 없는 모양이라 팩 조각으로 쌓는다 */
+const library: Part[] = (() => {
+  const F = 'Iconic Homestead 2.1/iconic_homestead v1', out: Part[] = [];
+  const line = (cells: readonly number[], sy: number, h: number, x: number, y: number) => cells.forEach((c, k) => out.push([F, c, sy, 1, h, x + k, y]));
+  line([5, 6, 16, 12, 14, 16, 7, 8], 14, 2, 1, 8);
+  line([0, 1, 6, 7, 16, 17, 7, 6, 2, 3], 16, 2, 0, 10);
+  line([0, 1, 5, 6, 5, 6, 5, 6, 2, 3], 18, 1, 0, 12);
+  out.push([F, 4, 0, 2, 1, 4, 0], [F, 3.5, 1, 3, 1, 3.5, 1], [F, 3, 2, 4, 1, 3, 2], [F, 2.125, 3, 5.75, 1, 2.125, 3], [F, 0, 4, 10, 4, 0, 4]); // 박공 (시트의 안내선은 빼고 오린다)
+  out.push([F, 6, 21, 6, 1, 2, 5], [F, 4, 22, 10, 6, 0, 6], [F, 6, 16, 1, 2, 3, 10], [F, 6, 16, 1, 2, 6, 10], [F, 4, 18, 2, 1, 3, 12], [F, 5, 18, 2, 1, 5, 12], [F, 5, 28, 2, 1, 1, 12], [F, 11, 28, 2, 1, 7, 12], [F, 16, 16, 2, 3, 4, 10]);
+  return out;
+})();
+
 const WORLD = 'The World Tree 1.0a/the world tree, exteriors v01';
 /** 속이 빈 거대한 나무의 우듬지: 잎 뭉치를 타원 안에 겹쳐 쌓는다 (가장자리부터 가운데로) */
 function crown(cx: number, cy: number, rx: number, ry: number): Part[] {
@@ -391,7 +403,7 @@ export const BIGS: readonly Big[] = [
   { name: 'basin', w: 12, h: 9, at: [[132, 117]], parts: basin, solid: [0, 0, 12, 9] },
   { name: 'garden', w: 7, h: 7, at: [[120, 134]], parts: garden, solid: [0, 0, 7, 7] },
   ...PLAN_HOUSES.map((h) => sampleBig(h.name, h.art, h.door[0] + 0.5 - sampleOf(h.art).door, h.foot ?? h.door[1], h.door)),
-  ...SHEDS.map((s) => sampleBig(`헛간 ${s.art}`, s.art, s.x, s.y)),
+  { name: PLAN_LIBRARY.name, art: 'library', w: 10, h: 13, at: [[PLAN_LIBRARY.door[0] - 4.5, PLAN_LIBRARY.door[1] - 12]], parts: library, solid: [0, 0, 10, 13], open: [[0, 0, 10, 6]], door: PLAN_LIBRARY.door, glow: [[3.5, 11], [6.5, 11]], snowRows: 10, eaves: 5 },
   // 성 밖
   { name: 'worldTree', w: 23, h: 28, at: [[231, 5]], parts: worldTree, solid: [2, 22, 19, 5], snowRows: 18, eaves: 5 },
 ];

@@ -39,7 +39,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, dress, inferGender, renameQuestParty, syncFighterBody, usedNames } from './units/people';
+import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, claimNewHomes, dress, inferGender, renameQuestParty, syncFighterBody, usedNames } from './units/people';
 import { isPartyMember, partyHouse } from './village/questParty';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -635,6 +635,7 @@ export function loadGame() {
   restoreSchool(st.school);
   ensureEconomyInitialized();
   ensureLifeRecords();
+  claimNewHomes();
   rehomeFromGone();
   clearPersonCache();
   clearPortraitCache();
