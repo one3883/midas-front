@@ -177,6 +177,8 @@ const at = (x: number, y: number) => tile[cellAt(x, y)];
 const CHUNK = 24;
 /** 갖고 있을 땅 그림 장 수. 넘치면 오래 안 쓴 것부터 버린다 (한 장이 0.6MB라 야외 전체를 들고 있으면 폰에 무겁다) */
 const CHUNKS_KEPT = 24;
+/** 지금 갖고 있을 장 수. 관전 모드로 멀리 보면 한 화면에 드는 장이 더 많다. 그보다 적게 들고 있으면 매 장면 다시 그린다 */
+let chunksKept = CHUNKS_KEPT;
 const chunkUse: string[] = [];
 /** 말 우리와 놀이터에 발길로 닳은 맨흙 */
 const isWorn = (x: number, y: number) => WORN_EARTH.some(([cx, cy, rx, ry]) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1);
@@ -242,7 +244,7 @@ function groundPic(season: Season, cx: number, cy: number) {
   const key = `ground|${season}|${cx}|${cy}`, was = chunkUse.indexOf(key);
   if (was >= 0) chunkUse.splice(was, 1);
   chunkUse.push(key);
-  if (chunkUse.length > CHUNKS_KEPT) made.delete(chunkUse.shift()!);
+  while (chunkUse.length > chunksKept) made.delete(chunkUse.shift()!);
   return once(key, CHUNK, CHUNK, (g) => {
     const X = cx * CHUNK, Y = cy * CHUNK;
     for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) turf(g, season, x, y, X + x, Y + y);
@@ -664,6 +666,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
   }
   const sees = (x: number, y: number, w: number, h: number) => x < camX + cols + 2 && y < camY + rows + 2 && x + w > camX - 2 && y + h > camY - 2;
   stage.setDepth(0.005);
+  chunksKept = Math.max(CHUNKS_KEPT, Math.ceil((cols + 2) / CHUNK + 2) * Math.ceil((rows + 2) / CHUNK + 2));
   for (let cy = Math.floor((camY - 1) / CHUNK); cy * CHUNK <= camY + rows + 1; cy++) for (let cx = Math.floor((camX - 1) / CHUNK); cx * CHUNK <= camX + cols + 1; cx++) {
     if (cx < 0 || cy < 0 || cx * CHUNK >= W || cy * CHUNK >= OUTDOOR_H) continue;
     stage.image(groundPic(season, cx, cy), (cx * CHUNK - camX) * S, (cy * CHUNK - camY) * S, CHUNK * S, CHUNK * S);

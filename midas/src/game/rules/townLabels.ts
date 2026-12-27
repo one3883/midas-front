@@ -55,7 +55,11 @@ export interface TownNow {
   villageBarn: boolean;
   /** 상단의 짐수레가 광장에 서 있는가 */
   wagon: boolean;
+  /** 관전 모드: 주인공이 없으니 '우리 밭'·'부모님 집' 대신 사는 사람과 마을 이름으로 적는다 */
+  watch?: boolean;
 }
+/** 이름에 주인공이 들어가는 집 둘 */
+const HERO_HOUSES = new Set(['주인공 집', '부모님 집']);
 /** 처음에 빈집인 넷. 이주민이 들면 옛 이름 대신 사는 사람의 직업으로 부른다 */
 const OLD_EMPTY = new Set(PLAN_HOUSES.filter((h) => h.lord).map((h) => h.name));
 
@@ -65,6 +69,10 @@ export function townLabels(now: TownNow): TownLabel[] {
   const houses = doors.map(([name, [x, y]]): TownLabel => {
     const at: Pos = [x + 0.5, y + 0.5 - (RISE[name] ?? 6)];
     const size = BIG.has(name) ? 'big' as const : undefined;
+    if (now.watch && HERO_HOUSES.has(name)) {
+      const living = residentHouseLabel(now.residents(name));
+      return { text: living ?? '빈집', at, tone: living ? 'house' : 'empty' };
+    }
     const known = mapPlaceLabel(name, 'door', { myHomeName: now.myHome, parentsHomeName: now.parentsHome });
     if (known?.kind === 'mine') return { text: known.text, at, tone: 'mine' };
     if (OLD_EMPTY.has(name)) {
@@ -80,5 +88,6 @@ export function townLabels(now: TownNow): TownLabel[] {
   ];
   if (now.villageBarn) more.push({ text: '마을 축사', at: [123.5, 82], tone: 'spot', size: 'small' });
   if (now.wagon) more.push({ text: '다른 주 상인', at: [147, 130], tone: 'spot', size: 'small' });
-  return [...houses, ...SPOTS.filter((s) => s.size === 'big'), ...SPOTS.filter((s) => s.size !== 'big'), ...more];
+  const spots = now.watch ? SPOTS.map((s) => (s.text === '우리 밭' ? { ...s, text: '마을 밭' } : s)) : SPOTS;
+  return [...houses, ...spots.filter((s) => s.size === 'big'), ...spots.filter((s) => s.size !== 'big'), ...more];
 }

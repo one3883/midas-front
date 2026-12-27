@@ -1,7 +1,7 @@
 // 오프닝: 게임을 켜면 가장 먼저 나오는 전체 화면 그림 이야기 (2026-12-25 사용자 결정).
 //
 // 그림 한 장 + 아래 글을 한 박자씩 보여 주고, 누르면(또는 Enter·스페이스·→) 다음으로 넘어간다. 끝나거나 건너뛰면 검은 화면에
-// [게임 시작]과 [테스트] 버튼이 나오고, 하나를 누르면 5장(코드 6장)이 시작된다 (2026-12-27 사용자 결정).
+// [게임 시작]·[테스트]·[관전] 버튼이 나온다. 앞의 둘은 5장(코드 6장)을, [관전]은 주인공 없는 마을(ui/watchMode.ts)을 연다 (2026-12-27 사용자 결정).
 // 캔버스 위에 덮는 DOM이다(대열 전투 .dd-overlay와 같은 방식). 뒤에서는 게임 그림을 불러오고, 세계는 멈춰 있다(main.ts).
 // 그림은 움직이거나 확대하지 않는다 (사용자 결정).
 // 글은 사용자가 확정한 것이다. 고칠 때는 먼저 묻는다.
@@ -66,11 +66,15 @@ const TAP_GAP = 250;
 /** 마지막 글을 넘기던 손이 막 나온 시작 버튼을 누르지 않게, 이 시간 안의 누르기는 받지 않는다 */
 const MENU_GUARD = 350;
 
+/** 어느 버튼으로 시작했나: 게임 시작·테스트(player/creatorMode.ts)·관전(ui/watchMode.ts) */
+export type StartKind = 'play' | 'test' | 'watch';
+const STARTS: readonly [string, StartKind][] = [['게임 시작', 'play'], ['테스트', 'test'], ['관전', 'watch']];
+
 /**
- * 오프닝을 띄운다. 끝나거나 건너뛰면 시작 버튼 둘을 보이고, 고르면 검은 화면으로 덮은 채 ready(게임 화면 준비)를
- * 기다렸다가 onDone을 부르고, 게임 화면이 드러나게 걷는다. test = [테스트]로 시작했다 (player/creatorMode.ts)
+ * 오프닝을 띄운다. 끝나거나 건너뛰면 시작 버튼 셋을 보이고, 고르면 검은 화면으로 덮은 채 ready(게임 화면 준비)를
+ * 기다렸다가 onDone을 부르고, 게임 화면이 드러나게 걷는다. kind = 누른 버튼
  */
-export function playOpening(ready: Promise<void>, onDone: (test: boolean) => void) {
+export function playOpening(ready: Promise<void>, onDone: (kind: StartKind) => void) {
   showing = true;
   const root = document.createElement('div');
   root.className = 'opening';
@@ -102,17 +106,17 @@ export function playOpening(ready: Promise<void>, onDone: (test: boolean) => voi
   const menu = document.createElement('div');
   menu.className = 'opening-menu';
   menu.hidden = true;
-  const [startButton, testButton] = [['게임 시작', false], ['테스트', true]].map(([label, test]) => {
+  const startButtons = STARTS.map(([label, kind]) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label as string;
+    button.textContent = label;
     button.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (performance.now() - menuAt >= MENU_GUARD) void finish(test as boolean);
+      if (performance.now() - menuAt >= MENU_GUARD) void finish(kind);
     });
     return button;
   });
-  menu.append(startButton, testButton);
+  menu.append(...startButtons);
   root.append(frame, flash, caption, next, skip, menu);
   document.body.append(root);
 
@@ -152,17 +156,17 @@ export function playOpening(ready: Promise<void>, onDone: (test: boolean) => voi
     menu.hidden = false;
     menuAt = performance.now();
     root.classList.add('choosing');
-    startButton.focus({ preventScroll: true });
+    startButtons[0].focus({ preventScroll: true });
   }
 
-  async function finish(test: boolean) {
+  async function finish(kind: StartKind) {
     if (ended) return;
     ended = true;
     root.classList.add('closing');
     await Promise.all([ready, new Promise((done) => setTimeout(done, FADE_MS))]);
     window.removeEventListener('keydown', onKey, true);
     showing = false;
-    onDone(test);
+    onDone(kind);
     root.classList.add('gone');
     setTimeout(() => root.remove(), FADE_MS);
   }
@@ -174,7 +178,11 @@ export function playOpening(ready: Promise<void>, onDone: (test: boolean) => voi
     if (!menu.hidden) {
       // 버튼의 Enter·스페이스는 브라우저가 처리한다. 넘기느라 누르고 있던 키가 버튼까지 누르지 않게만 막는다
       if (e.repeat && e.key !== 'Tab') e.preventDefault();
-      if (e.key.startsWith('Arrow')) (document.activeElement === startButton ? testButton : startButton).focus();
+      if (e.key.startsWith('Arrow')) {
+        const back = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+        const now = startButtons.findIndex((b) => b === document.activeElement);
+        startButtons[now < 0 ? 0 : (now + (back ? startButtons.length - 1 : 1)) % startButtons.length].focus();
+      }
       return;
     }
     if (e.key === 'Escape') showMenu();

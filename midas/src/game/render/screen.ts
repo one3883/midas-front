@@ -61,6 +61,7 @@ export const cam = {
   ox: 0, // 카메라가 칸 사이에 걸쳐 있을 때 더 밀린 픽셀 (0 ~ cell-1). 지도는 이만큼 왼쪽·위로 밀어 그린다
   oy: 0,
   scale: 1, // 지금 확대 배율 (실제 화면 픽셀 기준)
+  fine: 1, // 게임 캔버스를 DENSITY보다 몇 배 더 촘촘하게 두나. 관전에서 멀리 볼 때만 1보다 크다 (watchLayout)
 };
 
 
@@ -98,6 +99,33 @@ export function layoutScreen(aw: number, ah: number, fill: boolean, big: boolean
     }
   }
   return { s, w, h, zoom, density };
+}
+
+/**
+ * 관전 모드의 지도 크기 (ui/watchMode.ts). 화면 배율 s는 그대로 두어 글씨와 단추 크기가 안 바뀌고, 지도만 단계로 커지고 작아진다.
+ * dots = 그림 한 점이 실제 화면의 몇 점인가. 늘 정수라 어느 단계에서도 그림이 뭉개지지 않는다.
+ * 기준 1점보다 작은 그림 점도 찍을 수 있게, 게임 캔버스를 그만큼 더 촘촘하게(fine) 둔다. 글씨 캔버스는 그대로다.
+ */
+export function watchLayout(s: number, density: number, art: number, dots: number) {
+  let fine = 1;
+  while (density * fine < s && (s % (density * fine) || (dots * density * fine) % s)) fine++;
+  return { zoom: (dots * art) / (TILE * s), fine };
+}
+/** 한 화면에 가로로 이만큼까지만 보인다 (칸). 더 넓으면 그릴 것이 많아 느리고 사람이 점으로 보인다 */
+const WATCH_COLS = 130;
+/** 관전을 시작할 때 가로로 보이는 칸 수의 어림 */
+const WATCH_START_COLS = 80;
+/** 창 넓이(실제 화면 점)에서 고를 수 있는 단계. max는 보통 판의 '지도 크게'와 같다 */
+export function watchRange(width: number, s: number, art: number) {
+  const min = Math.max(1, Math.ceil(width / (art * WATCH_COLS)));
+  const max = Math.max(min + 2, s);
+  return { min, max, start: Math.max(min, Math.min(max, Math.ceil(width / (art * WATCH_START_COLS)))) };
+}
+/** 지금 관전 단계. on이 아니면 쓰지 않는다 */
+export const watchDots = { on: false, now: 1, min: 1, max: 1, start: 1 };
+export function setWatchDots(n: number) {
+  watchDots.now = Math.max(watchDots.min, Math.min(watchDots.max, n));
+  if (shown) resize(shown);
 }
 
 /**
@@ -147,11 +175,16 @@ export function resize(scale: Phaser.Scale.ScaleManager) {
   const fit = layoutScreen(aw, ah, FILL, enlarged, artCell);
   const s = fit.s;
   DENSITY = Math.max(fit.density, denseFor(s));
+  Object.assign(watchDots, watchRange(fit.w * s, s, artCell));
+  watchDots.now = Math.max(watchDots.min, Math.min(watchDots.max, watchDots.now));
+  const far = watchDots.on ? watchLayout(s, DENSITY, artCell, watchDots.now) : { zoom: fit.zoom, fine: 1 };
+  cam.fine = far.fine;
+  const px = DENSITY * cam.fine;
   // 촘촘하게 그릴 때 크기가 홀수면 카메라가 반 점 어긋난다
-  BASE_W = DENSITY > 1 ? fit.w - (fit.w % 2) : fit.w;
-  BASE_H = DENSITY > 1 ? fit.h - (fit.h % 2) : fit.h;
-  if (scale.width !== BASE_W * DENSITY || scale.height !== BASE_H * DENSITY) scale.resize(BASE_W * DENSITY, BASE_H * DENSITY);
-  cam.zoom = fit.zoom;
+  BASE_W = px > 1 ? fit.w - (fit.w % 2) : fit.w;
+  BASE_H = px > 1 ? fit.h - (fit.h % 2) : fit.h;
+  if (scale.width !== BASE_W * px || scale.height !== BASE_H * px) scale.resize(BASE_W * px, BASE_H * px);
+  cam.zoom = far.zoom;
   cam.cell = TILE * cam.zoom;
   cam.cols = Math.ceil(BASE_W / cam.cell);
   cam.rows = Math.ceil(BASE_H / cam.cell);

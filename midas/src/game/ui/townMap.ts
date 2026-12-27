@@ -4,10 +4,11 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, hideout, houses, outdoorSpot, parentsH } from '../map/map';
+import { MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, hideout, houses, parentsH } from '../map/map';
 import { places, W, tileSize } from '../map/town';
 import { PLAN_DISTRICT, PLAN_GATEWAY } from '../map/townPlan';
 import { P } from '../player/player';
+import { viewSpot, watching } from './watchMode';
 import { townLabels } from '../rules/townLabels';
 import { mapPlaceLabel } from '../rules/wayfinding';
 import { householdOf } from '../village/households';
@@ -63,8 +64,8 @@ export function openTownMap(opts: { here?: Pos } = {}) {
   const close = document.createElement('button');
   close.textContent = '닫기';
   close.onclick = () => panel.close();
-  // 지금 여기: 안내판에서 열면 안내판 자리, 워프 실내에 있으면 바깥 건물 문 자리, 아니면 주인공이 선 칸
-  const pOut = outdoorSpot(P.x, P.y);
+  // 지금 여기: 안내판에서 열면 안내판 자리, 워프 실내에 있으면 바깥 건물 문 자리, 아니면 주인공이 선 칸. 관전 모드면 카메라 한가운데
+  const pOut = viewSpot();
   const here: Pos = opts.here ? [opts.here[0] + 1, opts.here[1]] : [pOut[0] + 0.5, pOut[1] + 0.5];
   const sheet = document.createElement('div');
   sheet.className = 'sheet';
@@ -134,13 +135,14 @@ function drawTown(sheet: HTMLElement, here: Pos) {
   };
   const inn = VILLAGE_BARN_SPOTS[0];
   const labels = townLabels({
-    myHome: P.home?.name,
+    myHome: watching() ? undefined : P.home?.name,
     parentsHome: parentsH && P.home !== parentsH && G.npcs.some((n) => n.home === parentsH) ? parentsH.name : undefined,
     residents: (name) => G.npcs.filter((n) => n.home?.name === name),
     forSale: (name) => !!houses.find((h) => h.name === name)?.lordOwned,
     barns: [!!P.home && !!homeBarn(P.home.id, 'L'), !!P.home && !!homeBarn(P.home.id, 'R')],
     villageBarn: !!inn && G.barns.some((b) => b.x >= inn.x - 1 && b.x <= inn.x + inn.w && b.y >= inn.y - 1 && b.y <= inn.y + inn.h),
     wagon: wagonHere(),
+    watch: watching(),
   }).map(({ text, at: [x, y], tone, size }): Label => {
     const el = document.createElement('span');
     el.textContent = text;
@@ -193,7 +195,7 @@ function drawRegion(sheet: HTMLElement, here: Pos) {
 
   // 건물 이름표: 공공 건물·가게·광장·여관·우리 집·부모님 집만 적는다. 남의 살림집('<직업>의 집')은 지도에서 숨긴다
   const nameLabels: Label[] = [];
-  const myHome = P.home?.name;
+  const myHome = watching() ? undefined : P.home?.name; // 관전 모드에는 우리 집이 없다
   const T = tileSize;
   for (const p of places) {
     if (!PUBLIC_KINDS.includes(p.type)) continue;
@@ -207,6 +209,7 @@ function drawRegion(sheet: HTMLElement, here: Pos) {
       parentsHomeName: P.home !== parentsH && G.npcs.some((n) => n.home === parentsH) ? parentsH.name : undefined,
       residents,
     });
+    if (watching() && info?.kind === 'mine') continue;
     if (MAP_SHOWN.has(p.name) && p.name !== myHome) {
       const label = document.createElement('span');
       label.textContent = p.name;

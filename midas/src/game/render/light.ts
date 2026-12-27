@@ -8,6 +8,7 @@ import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
 import { B, H, I, W, bidA, cabinAt, depot, indoor, pillarH, sideRooms } from '../map/map';
 import { P } from '../player/player';
+import { watching } from '../ui/watchMode';
 import { stage } from './stage';
 import { windowCells } from './windows';
 
@@ -76,7 +77,8 @@ export function computeLight(at: { x: number; y: number } = P) {
       const b = bidA[I(n.x, n.y)];
       if (b >= 0) litBids.add(b);
     }
-    const pb = bidA[I(P.x, P.y)];
+    const watch = watching(); // 관전 모드에는 주인공이 없다
+    const pb = watch ? -1 : bidA[I(P.x, P.y)];
     if (pb >= 0) litBids.add(pb);
     for (const id of litBids) {
       const b = B[id];
@@ -94,11 +96,11 @@ export function computeLight(at: { x: number; y: number } = P) {
       for (const [x, y] of windowCells.get(id) ?? []) circle(x, y + 0.5, 3, 0.55, addWarm);
     }
     // 바이킹 집은 주인공이 들어가 있을 때만 불이 켜진다
-    const cabin = cabinAt(P.x, P.y);
+    const cabin = watch ? undefined : cabinAt(P.x, P.y);
     if (cabin) for (let y = cabin.y; y < cabin.y + cabin.h; y++) for (let x = cabin.x; x < cabin.x + cabin.w; x++) addWarm(x, y, 0.95);
     // 밤에 밖에 있는 플레이어 둘레는 어둠만 조금 걷힌다.
     // 주황빛으로 칠하면 변환 빛과 헷갈리므로 색은 넣지 않는다
-    if (!indoor(P.x, P.y)) {
+    if (!watch && !indoor(P.x, P.y)) {
       circle(at.x, at.y, 5, 0.7, (x, y, a) => {
         if (x >= 0 && y >= 0 && x < W && y < H) lift[I(x, y)] = Math.max(lift[I(x, y)], a);
       });

@@ -16636,6 +16636,40 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
   assert.equal(layoutScreen(1366, 650, false, false, 16).zoom, 2, '작은 창에서는 크게만 본다');
 }
 
+// 관전 모드 (ui/watchMode.ts): 어느 단계에서도 그림 한 점이 실제 화면의 정수 점이고, 기록은 본편과 다른 자리에 남는다
+{
+  const { layoutScreen, watchLayout, watchRange } = await import('../src/game/render/screen');
+  for (const [aw, ah] of [[640, 360], [1024, 600], [1280, 720], [1366, 650], [1920, 1080], [2048, 1536], [2560, 1440], [2532, 1170], [3840, 2160]]) for (const art of [8, 16]) {
+    const fit = layoutScreen(aw, ah, true, false, art), density = Math.max(fit.density, denseFor(fit.s)), range = watchRange(aw, fit.s, art);
+    assert.ok(range.min < range.max && range.start >= range.min && range.start <= range.max, `${aw}x${ah} 단계가 둘 이상이다`);
+    assert.ok(aw / (art * range.min) <= 130, `${aw}x${ah} 한 화면은 가로 130칸까지다`);
+    for (let dots = range.min; dots <= range.max; dots++) {
+      const { zoom, fine } = watchLayout(fit.s, density, art, dots), px = density * fine;
+      assert.ok(Math.abs((fit.s * zoom * 8) / art - dots) < 1e-9, '고른 단계가 그대로 그림 한 점의 크기다');
+      assert.ok(fit.s % px === 0 && (dots * px) % fit.s === 0, `${aw}x${ah} ${dots}단계: 캔버스 점과 그림 점이 모두 정수로 떨어진다`);
+    }
+  }
+  const { clampEye } = await import('../src/game/ui/watchMode');
+  assert.deepEqual([clampEye(3, 80, 320), clampEye(400, 80, 320), clampEye(200, 80, 320), clampEye(5, 400, 320)], [40, 280, 200, 160], '카메라는 지도 밖으로 나가지 않는다');
+
+  const { saveGame, loadGame } = await import('../src/game/save');
+  const main = localStorage.getItem('midas-deungjan-v16'), was = { gone: P.gone, mins: G.mins, paused: G.paused, monthRun: G.monthRun };
+  G.paused = false;
+  G.monthRun = null;
+  P.gone = true;
+  P.spectator = true;
+  saveGame();
+  assert.equal(localStorage.getItem('midas-deungjan-v16'), main, '관전 저장은 본편 기록을 덮지 않는다');
+  assert.ok(localStorage.getItem('midas-watch-v16'), '관전은 제 자리에 저장한다');
+  G.mins += 10;
+  loadGame();
+  assert.ok(G.mins === was.mins && P.spectator === true && P.gone, '관전 기록을 불러오면 관전이 이어진다');
+  localStorage.removeItem('midas-watch-v16');
+  delete P.spectator;
+  Object.assign(P, { gone: was.gone });
+  Object.assign(G, { paused: was.paused, monthRun: was.monthRun });
+}
+
 // 턴 나눠 돌기 (core/turn.ts): 도중에 끼어드는 일보다 남은 턴이 먼저 끝난다. 결과가 같은지는 scripts/test-turn-slice.ts가 본다
 {
   const { continueTurn, finishTurn, turnPending } = await import('../src/game/core/turn');

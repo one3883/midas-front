@@ -43,6 +43,7 @@ import { ensureMysteryState, onMysteryCombatResolved } from './village/mystery';
 import { mysteryCombatHook } from './combat/pacify';
 import { wireRoadsideHooks } from './village/roadside';
 import { rumors, type Rumor } from './village/rumor';
+import { watching } from './ui/watchMode';
 import { restoreHallDungeon } from './village/hallDungeon';
 
 // v11: 지도를 320×240으로 줄이고 성 안·성 밖을 다시 배치했다.
@@ -52,6 +53,9 @@ import { restoreHallDungeon } from './village/hallDungeon';
 // v15: 남서 바위고원 꼭대기에 고원 나무집(워프 실내)을 새로 지었다. 건물 번호가 하나 늘었다.
 // v16: 성벽 마을을 Mana Seed 초안 22 배치로 통째로 새로 짰다(성벽·건물·밭·물 자리가 모두 바뀜).
 const SAVE_KEY = 'midas-deungjan-v16';
+/** 관전 모드의 기록 (ui/watchMode.ts). 본편 기록을 덮지도 불러오지도 않게 자리를 나눈다 */
+const WATCH_SAVE_KEY = 'midas-watch-v16';
+const saveKey = () => (watching() ? WATCH_SAVE_KEY : SAVE_KEY);
 /** 이전 구도 기록. 좌표·건물 번호가 달라 불러오지 않고 안내만 한다 */
 const OLD_SAVE_KEYS = ['midas-deungjan-v15', 'midas-deungjan-v14', 'midas-deungjan-v13', 'midas-deungjan-v12', 'midas-deungjan-v11', 'midas-deungjan-v10', 'midas-deungjan-v9', 'midas-deungjan-v8', 'midas-deungjan-v7', 'midas-deungjan-v6'];
 
@@ -164,7 +168,7 @@ export function saveGame() {
     st.culprit = ser(G.culprit);
     st.clues = G.clues;
     st.mystery = G.mystery ? { ...G.mystery, suspectIds: [...G.mystery.suspectIds] } : null;
-    localStorage.setItem(SAVE_KEY, JSON.stringify(st));
+    localStorage.setItem(saveKey(), JSON.stringify(st));
     log(`저장했다. (${dateStr()})`);
   } catch {
     log('저장하지 못했다. 이 브라우저에서는 저장 공간을 쓸 수 없다.');
@@ -212,8 +216,8 @@ export function loadGame() {
   }
   let st: any;
   try {
-    const current = localStorage.getItem(SAVE_KEY);
-    if (!current && OLD_SAVE_KEYS.some((k) => localStorage.getItem(k))) {
+    const current = localStorage.getItem(saveKey());
+    if (!current && !watching() && OLD_SAVE_KEYS.some((k) => localStorage.getItem(k))) {
       log('지도가 새로 지어져서 예전 기록은 불러올 수 없다. 새로 시작해 주세요.');
       return;
     }

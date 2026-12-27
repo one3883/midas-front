@@ -35,7 +35,7 @@ import { wireRoadsideHooks } from '../village/roadside';
 import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
 import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
-import { cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
+import { BASE_W, cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { npcAt } from '../units/occupancy';
 import { horseAction, horseLabel } from '../village/horses';
@@ -55,6 +55,7 @@ import { onVisit } from './socialPanel';
 import { recordKey, recordOpen } from './recordPanel';
 import { furnaceKey, furnaceOpen } from './furnacePanel';
 import { toggleObserve } from './observe';
+import { panEye, watching, zoomEye } from './watchMode';
 import { devViewEnabled, openDevView } from './devView';
 import { unlockSfx } from './sfx';
 import { log } from './log';
@@ -84,6 +85,10 @@ const WAIT_HOLD_DELAY = 200; // 꾹 누르기 시작 판정 (짧은 클릭과 �
 const WAIT_HOLD_GAP = 70; // 꾹 누르는 동안 시간 진행 간격 (observe와 같은 속도)
 let waitHold: { id: number; nextAt: number; fired: boolean } | null = null;
 
+/** 관전 모드에서 방향키를 누르고 있으면 1초에 화면 너비의 몇 배를 옮기나 */
+const PAN_PER_SEC = 0.9;
+let lastPanAt = 0;
+
 function waitHoldTick() {
   fastForward.on = !!waitHold?.fired;
   if (!waitHold) return;
@@ -101,6 +106,8 @@ function waitHoldTick() {
 /** 누르고 있는 방향키로 걷고, 기다리기 꾹 누르기를 처리한다 (매 프레임) */
 export function keyWalk() {
   waitHoldTick();
+  const now = performance.now(), dt = Math.min(50, now - lastPanAt);
+  lastPanAt = now;
   if (!held.size || CB || blocked()) return;
   let dx = 0;
   let dy = 0;
@@ -110,7 +117,11 @@ export function keyWalk() {
   }
   dx = Math.sign(dx);
   dy = Math.sign(dy);
-  if (dx || dy) move(dx, dy);
+  if (watching()) {
+    // 관전 모드: 방향키는 카메라를 민다. 어느 확대에서도 화면 위의 빠르기가 같다
+    const step = (BASE_W * PAN_PER_SEC * dt) / 1000 / (Math.hypot(dx, dy) || 1);
+    panEye(dx * step, dy * step);
+  } else if (dx || dy) move(dx, dy);
 }
 
 function holdKey(k: string) {
@@ -467,6 +478,48 @@ function tapMap(bx: number, by: number) {
   );
 }
 
+// ───────── 관전 모드의 끌기와 두 손가락 확대 (ui/watchMode.ts) ─────────
+/** 지도를 누르고 있는 손가락(또는 마우스)의 마지막 자리 */
+const grips = new Map<number, { x: number; y: number }>();
+/** 두 손가락 사이가 마지막 단계를 바꾼 때보다 이만큼 벌어지거나 좁아지면 한 단계 바꾼다 */
+const PINCH_STEP = 1.25;
+let pinchFrom = 0;
+/** 휠이 이만큼 구르면 한 단계. 트랙패드는 잘게 여러 번 오므로 모은다 */
+const WHEEL_STEP = 100;
+let wheelSum = 0;
+
+function gripMove(id: number, x: number, y: number) {
+  const g = grips.get(id);
+  if (!g) return;
+  const both = grips.size === 2;
+  panEye((g.x - x) / (both ? 2 : 1), (g.y - y) / (both ? 2 : 1)); // 두 손가락이면 그 가운데가 움직인 만큼
+  Object.assign(g, { x, y });
+  if (!both) return;
+  const [a, b] = [...grips.values()];
+  const gap = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+  const step = gap >= pinchFrom * PINCH_STEP ? 1 : gap <= pinchFrom / PINCH_STEP ? -1 : 0;
+  if (!step) return;
+  pinchFrom = gap;
+  zoomEye(step, (a.x + b.x) / 2, (a.y + b.y) / 2);
+}
+
+function gripStart(id: number, x: number, y: number) {
+  if (grips.size >= 2) return;
+  grips.set(id, { x, y });
+  const [a, b] = [...grips.values()];
+  if (b) pinchFrom = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+}
+
+/** 관전 모드의 키: 방향키는 카메라, +·-는 확대, M은 메뉴. 주인공의 일(말 걸기·밭일 등)은 없다 */
+function watchKey(k: string, e: KeyboardEvent) {
+  if (KEYS[k]) {
+    e.preventDefault();
+    held.add(k);
+  } else if (k === 'm') openMenu();
+  else if (k === '+' || k === '=') zoomEye(1);
+  else if (k === '-') zoomEye(-1);
+}
+
 // ───────── 연결 ─────────
 export function setupInput(scene: Phaser.Scene) {
   const cv = scene.game.canvas;
@@ -489,6 +542,7 @@ export function setupInput(scene: Phaser.Scene) {
     if (!blocked() && (fishing.phase === 'reel' || fishing.phase === 'cast')) {
       setFishingHold(true);
     }
+    if (watching() && !blocked() && !hitAt(p.x, p.y)) return gripStart(p.id, p.x, p.y);
     if (!blocked() && !joyActive() && onJoystick(p.x, p.y)) {
       stopWalk();
       joyStart(p.id, p.x, p.y);
@@ -502,7 +556,15 @@ export function setupInput(scene: Phaser.Scene) {
       }
     }
   });
+  input.on('wheel', (p: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
+    if (!watching() || blocked()) return;
+    wheelSum = Math.sign(dy) === Math.sign(wheelSum) ? wheelSum + dy : dy;
+    if (Math.abs(wheelSum) < WHEEL_STEP) return;
+    zoomEye(wheelSum < 0 ? 1 : -1, p.x, p.y);
+    wheelSum = 0;
+  });
   input.on('pointermove', (p: Phaser.Input.Pointer) => {
+    if (grips.has(p.id)) return gripMove(p.id, p.x, p.y);
     if (drag.from && downAt?.id === p.id) {
       if (!drag.on && Math.hypot(p.x - downAt.x, p.y - downAt.y) > 4) drag.on = true;
       drag.x = p.x;
@@ -518,6 +580,7 @@ export function setupInput(scene: Phaser.Scene) {
     else joyMove(p.x, p.y);
   });
   function release(p: Phaser.Input.Pointer, outside: boolean) {
+    if (grips.delete(p.id)) return;
     finishTurn();
     if (fishing.phase === 'reel' || fishing.phase === 'cast') setFishingHold(false);
     if (joyActive(p.id)) joyEnd();
@@ -557,6 +620,7 @@ export function setupInput(scene: Phaser.Scene) {
     joyEnd();
     stopWalk();
     for (const pointer of input.manager.pointers) pointer.reset();
+    grips.clear();
     downAt = null;
     endDrag(0, 0, true);
     waitHold = null;
@@ -613,6 +677,7 @@ export function setupInput(scene: Phaser.Scene) {
       if (k === 'Escape' || k === 'm' || k === 'i' || k === 'c') closePanel();
       return;
     }
+    if (watching()) return watchKey(k, e);
     if (fishingActive()) {
       if (k === 'Escape') {
         cancelFishing();

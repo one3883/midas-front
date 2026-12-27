@@ -13,7 +13,7 @@ import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { B, I, OUTDOOR_H, W, bidA, outdoorSpot, tile } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { downedActionLabel } from '../village/downedHelp';
 import { horseLabel } from '../village/horses';
@@ -62,6 +62,7 @@ import { JOY_W, drawJoystick, joystickVisible } from './joystick';
 import { openBag, openLog, openMenu, openObjectives, openStats, panelOpen } from './panels';
 import { endingOpen } from './endings';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
+import { canZoomEye, viewSpot, watching, zoomEye } from './watchMode';
 import { BTN_H, button, buttonWidth } from './widgets';
 
 const SHADOW = '#000000';
@@ -189,7 +190,8 @@ function ensureMinimapTerrain(): HTMLCanvasElement {
 
 /** 미니맵에 찍히는 것(주인공·가축·주민·적)의 자리를 한 숫자로 뭉친 값. 누가 한 칸이라도 옮기면 달라진다 */
 function minimapDots(): number {
-  let h = P.y * W + P.x;
+  const [vx, vy] = viewSpot();
+  let h = vy * W + vx;
   const add = (v: number) => { h = (Math.imul(h, 31) + v) | 0; };
   for (const a of G.animals) add(a.y * W + a.x);
   for (const n of G.npcs) add(n.y * W + n.x);
@@ -199,7 +201,7 @@ function minimapDots(): number {
 
 function drawMinimap() {
   // G.tick: 직업·축사·공사처럼 자리 말고 바뀌는 것은 턴마다 한 번 본다
-  cached('minimap', `${G.tick}|${G.mins}|${minimapDots()}|${B.length}|${G.barns.length}`, BASE_W - MINIMAP_SIZE - 2, 2, MINIMAP_SIZE, MINIMAP_SIZE, paintMinimap);
+  cached('minimap', `${G.tick}|${G.mins}|${minimapDots()}|${B.length}|${G.barns.length}|${watching() ? cam.cell : ''}`, BASE_W - MINIMAP_SIZE - 2, 2, MINIMAP_SIZE, MINIMAP_SIZE, paintMinimap);
 }
 
 function paintMinimap() {
@@ -208,7 +210,7 @@ function paintMinimap() {
   const vx = mx + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const vy = my + Math.floor((MINIMAP_SIZE - MINIMAP_VIEW) / 2);
   const ter = ensureMinimapTerrain();
-  const pOut = outdoorSpot(P.x, P.y);
+  const pOut = viewSpot();
   const sx = Math.max(0, Math.min(W - MINIMAP_SPAN, pOut[0] - Math.floor(MINIMAP_SPAN / 2)));
   const sy = Math.max(0, Math.min(OUTDOOR_H - MINIMAP_SPAN, pOut[1] - Math.floor(MINIMAP_SPAN / 2)));
 
@@ -264,6 +266,17 @@ function paintMinimap() {
     ctx.fillStyle = '#ff4a4a';
     ctx.fillRect(vx + dx, vy + dy, 1, 1);
   }
+  if (watching()) {
+    // 관전 모드: 주인공 점 대신 지금 화면에 보이는 네모
+    const w = Math.round((BASE_W / cam.cell) * scale), h = Math.round((BASE_H / cam.cell) * scale);
+    ctx.strokeStyle = '#ffe24d';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(vx + Math.round((pOut[0] - sx) * scale - w / 2) + 0.5, vy + Math.round((pOut[1] - sy) * scale - h / 2) + 0.5, w - 1, h - 1);
+    ctx.restore();
+    nine('minimapFrame', mx, my, MINIMAP_SIZE, MINIMAP_SIZE);
+    addHit('minimap', mx, my, MINIMAP_SIZE, MINIMAP_SIZE, openTownMap);
+    return;
+  }
   // 플레이어 위치
   const px = vx + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((pOut[0] - sx) * scale)));
   const py = vy + Math.max(1, Math.min(MINIMAP_VIEW - 2, Math.round((pOut[1] - sy) * scale)));
@@ -278,7 +291,7 @@ function paintMinimap() {
 }
 
 function drawObjective() {
-  if (G.dead) return;
+  if (G.dead || watching()) return;
   if (CB) return paintObjective();
   cached('objective', String(!!hungryArm()), BASE_W - 90, MINIMAP_SIZE + 2, 90, 32, paintObjective);
 }
@@ -696,6 +709,18 @@ function drawDock() {
   });
 }
 
+/** 관전 모드의 단추: 가까이·멀리·지도·기록·메뉴 (ui/watchMode.ts). 자리와 크기는 drawDock과 같다 */
+function drawWatchDock() {
+  const x = BASE_W - DOCK_W, top = BASE_H - DOCK_STEP * 5;
+  const zoom = (id: string, label: string, i: number, step: number) =>
+    button(id, x, top + i * DOCK_STEP, label, () => zoomEye(step), { disabled: !canZoomEye(step), quiet: true }, DOCK_W);
+  zoom('watch-in', '+', 0, 1);
+  zoom('watch-out', '-', 1, -1);
+  button('dock-map', x, top + 2 * DOCK_STEP, '', openTownMap, { icon: 'iconMapScroll', quiet: true }, DOCK_W);
+  button('dock-log', x, top + 3 * DOCK_STEP, '', openLog, { icon: 'iconBook', quiet: true }, DOCK_W);
+  button('dock-menu', x, top + 4 * DOCK_STEP, '', openMenu, { icon: 'iconGear', quiet: true }, DOCK_W);
+}
+
 /**
  * 계단 안내: 가게 2층·대장간 지하로 이어지는 계단 칸(또는 그 바로 아래 칸)에 서면 '위로 걸으면 …',
  * 지하·2층 방의 출구(계단 구멍)에 서면 '아래로 걸으면 1층'을 띄운다. 계단 그림이 작아 지나치기 쉬워서다
@@ -955,7 +980,7 @@ export function drawHud() {
     if (!P.gone && !G.dead) {
       drawSelection();
       drawExploreBar();
-    }
+    } else if (watching()) drawWatchDock();
     drawToast();
   }
 }

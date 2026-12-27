@@ -44,6 +44,7 @@ import { joystickOn, toggleJoystick } from './joystick';
 import { MUSIC_CREDIT } from './music';
 import { observing, toggleObserve } from './observe';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
+import { watching } from './watchMode';
 import { BTN_H, button } from './widgets';
 import { isSfxMuted, playSfx, toggleSfx } from './sfx';
 
@@ -161,15 +162,18 @@ function drawPlayerPortraitBox(px: number, py: number, size: number) {
   corners('White', px + 2, py + 2, size - 4, size - 4);
 }
 
+const WATCH_MENU: ReadonlySet<SpriteName> = new Set(['iconMap', 'iconSound', 'iconBook', 'iconSave', 'iconLoad', 'iconCross']);
 function drawMenu() {
-  const items: [string, SpriteName, () => void][] = [
+  const watch = watching(); // 관전 모드: 주인공의 일은 빼고 지도·소리·기록·저장만 둔다
+  const zoomItem = run(toggleZoom);
+  const all: [string, SpriteName, () => void][] = [
     ['몸 바꾸기', 'iconSpark', run(transformMenu)],
     ['유물 칸', 'iconShield', run(relicMenu)],
     ...(showFoodMenu() ? ([['먹을 것', 'iconFood', run(foodMenu)]] as [string, SpriteName, () => void][]) : []),
     ...(P.pilgrim ? ([['모습 바꾸기', 'iconSpark', run(toggleForm)]] as [string, SpriteName, () => void][]) : []),
     [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
     ['지도', 'iconMap', run(() => openTownMap())],
-    [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', run(toggleZoom)],
+    [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', zoomItem],
     [joystickOn() ? '십자 버튼 끄기' : '십자 버튼 켜기', 'iconGamepad', run(toggleJoystick)],
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconSound', () => toggleSfx()],
     ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = false; }],
@@ -181,13 +185,14 @@ function drawMenu() {
     ['불러오기', 'iconLoad', run(loadGame)],
     ['닫기', 'iconCross', run(() => {})],
   ];
-  const leftW = 72;
-  const colW = 104;
+  const items = watch ? all.filter(([, icon, fn]) => WATCH_MENU.has(icon) && fn !== zoomItem) : all;
+  const leftW = watch ? 1 : 72;
+  const colW = watch ? 124 : 104; // 카드가 없는 만큼 넓혀 제목과 음악 출처가 겹치지 않게 한다
   const rows = Math.ceil(items.length / 2);
   // 줄이 많으면(순례자·먹을 것·수첩이 다 붙은 때 9줄) 화면 높이 안에 들게 줄 간격을 줄인다
   const rowStep = Math.min(BTN_H + 2, Math.floor((BASE_H - 36) / rows));
   const W = leftW + colW * 2 + 12;
-  const H = Math.max(134, 24 + rows * rowStep + 4);
+  const H = Math.max(watch ? 0 : 134, 24 + rows * rowStep + 4);
   const x = Math.round((BASE_W - W) / 2);
   const y = Math.round((BASE_H - H) / 2);
   addHit('menu-bg', 0, 0, BASE_W, BASE_H, () => (panel.kind = null)); // 바깥을 누르면 닫힌다
@@ -196,7 +201,19 @@ function drawMenu() {
   text('메뉴', x + 10, y + 7, 11, GOLD);
   text(MUSIC_CREDIT, x + W - 10 - textWidth(MUSIC_CREDIT, 7), y + 10, 7, DIM);
 
-  // 왼쪽: 주인공 초상화 카드 + 핵심 상태
+  if (!watch) drawMenuCard(x, y, leftW);
+
+  // 오른쪽: 2열 메뉴 버튼
+  const gx = x + leftW + 4;
+  items.forEach(([label, icon, fn], i) => {
+    const bx = gx + (i % 2) * (colW + 2);
+    const by = y + 23 + Math.floor(i / 2) * rowStep;
+    button(`menu-${i}`, bx, by, label, fn, { icon }, colW);
+  });
+}
+
+/** 메뉴 왼쪽: 주인공 초상화 카드 + 핵심 상태 */
+function drawMenuCard(x: number, y: number, leftW: number) {
   const cardX = x + 8;
   const cardY = y + 23;
   const cardW = leftW - 6;
@@ -214,14 +231,6 @@ function drawMenu() {
   const mx = cardX + Math.floor((cardW - mw) / 2);
   sprite('iconPurse', mx + 4, cardY + pSize + 34);
   text(moneyTxt, mx + 18, cardY + pSize + 33, 7, GOLD);
-
-  // 오른쪽: 2열 메뉴 버튼
-  const gx = x + leftW + 4;
-  items.forEach(([label, icon, fn], i) => {
-    const bx = gx + (i % 2) * (colW + 2);
-    const by = y + 23 + Math.floor(i / 2) * rowStep;
-    button(`menu-${i}`, bx, by, label, fn, { icon }, colW);
-  });
 }
 
 /** 현자 살해 사건에서 알아낸 것 */

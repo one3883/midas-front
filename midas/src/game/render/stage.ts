@@ -360,10 +360,13 @@ export class VillageStage {
     this.frame++;
     this.hud.setSize(BASE_W * DENSITY, BASE_H * DENSITY);
     // 카메라는 캔버스 한가운데를 기준으로 확대한다. 기준 좌표의 왼쪽 위가 그대로 왼쪽 위에 오게 그만큼 당긴다
-    const pullX = (BASE_W * (DENSITY - 1)) / 2, pullY = (BASE_H * (DENSITY - 1)) / 2;
+    const px = DENSITY * cam.fine; // 글씨 캔버스(hud)는 DENSITY, 지도는 관전에서 더 촘촘할 수 있다 (screen.ts watchLayout)
+    const pullX = (BASE_W * (px - 1)) / 2, pullY = (BASE_H * (px - 1)) / 2;
     this.hudImage.setSizeToFrame().setScale(1 / DENSITY).setPosition(pullX, pullY);
     this.tiles.forEach(layer => layer.setScale(cam.zoom));
-    this.scene.cameras.main.setZoom(DENSITY).setScroll(cam.camX * cam.cell + cam.ox - pullX, cam.camY * cam.cell + cam.oy - pullY);
+    // 관전에서는 한 칸이 기준 점의 정수가 아닐 수 있다. 그때 Phaser가 자리를 기준 점으로 내리면 칸 사이에 틈이 보인다
+    this.scene.cameras.main.setRoundPixels(Number.isInteger(cam.cell));
+    this.scene.cameras.main.setZoom(px).setScroll(cam.camX * cam.cell + cam.ox - pullX, cam.camY * cam.cell + cam.oy - pullY);
   }
 
   image(source: Source, x: number, y: number, w: number, h: number, sx = 0, sy = 0, sw = source.width, sh = source.height) {

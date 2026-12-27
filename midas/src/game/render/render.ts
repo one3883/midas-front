@@ -59,6 +59,7 @@ import { drawFestivalProps } from './festivalProps';
 import { actorGlow, actorTint, computeLight, cornerTint, drawLightMap, light, litBids, overheadTintOf, windowGlow } from './light';
 import { stage, type StandShadow } from './stage';
 import { BASE_H, BASE_W, cam, ctx, resetView } from './screen';
+import { eyeOrigin, watching } from '../ui/watchMode';
 import { type Anim, type BubbleContent, EMOTION_COORDS, ICONS, carriedImg, corpseImg, drawUnit, emotionFallbackImg, fishRippleImg, foeBubbleOf, foeSprite, livestockSprite, furnImg, groundItemImg, machineImg, npcBubbleOf, personSprite, playerMonsterSprite, playerSwimSprite, SIT_CUT, twistedCorpseImg } from './sprites';
 import { isSeated, playerSeat } from '../units/seats';
 import { dishCarriedBy, dishHeldBy, INN_MENU } from '../village/dishes';
@@ -350,24 +351,27 @@ export function render() {
   computeLight(drawnPos(P, now));
 
   // 워프 건물의 바깥 문 칸에 서 있어도 건물 번호가 붙어 있다. 그때는 아직 바깥이다(지붕을 그대로 그리고 바깥 카메라를 쓴다)
-  const pb = bidA[I(P.x, P.y)];
+  // 관전 모드에는 주인공이 없으므로 늘 바깥이고, 카메라는 따로 움직인다 (ui/watchMode.ts)
+  const watch = watching();
+  const pb = watch ? -1 : bidA[I(P.x, P.y)];
   const insideWarp = pb >= 0 ? B[pb]?.warp : undefined;
   // 하늘섬(map.ts SKY)도 워프 방처럼 그 사각형 안에서만 카메라가 움직인다
   // 지하·2층 방(cellar·upper)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
-  const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
-  const at = bidA[I(P.x, P.y)];
+  const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && !watch && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
+  const at = pb;
   const side = at >= 0 && B[at] ? sideRooms(B[at]).find(inRect) : undefined;
   // 바이킹 집(cabinAt)과 영주 저택 지하(map.ts MANOR_DUNGEON)도 건물 없는 방이라 하늘섬처럼 사각형으로 고른다
   const warpRoom = inRect(insideWarp) ? insideWarp : side ? side
-    : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : cabinAt(P.x, P.y);
+    : watch ? undefined : SKY && onSky(P.x, P.y) ? SKY : inRect(MANOR_DUNGEON ?? undefined) ? MANOR_DUNGEON! : cabinAt(P.x, P.y);
   const inside = insideWarp && !warpRoom ? -1 : at;
   light.room = warpRoom;
   const view = warpRoom && manaRoomView(warpRoom); // 새 그림 방은 벽이 두 줄 더 높다
   const focus = (!CB && spectateFocus(now)) || drawnPos(CB && CB.turn ? CB.turn.ref : P, now);
   const S = cam.cell;
   const follow = (n: number, size: number, f: number) => (n >= size ? -Math.floor((n - size) / 2) : Math.max(0, Math.min(size - n, f + 0.5 - n / 2)));
-  const fx = view ? view.x + follow(cols, view.w, focus.x - view.x) : follow(cols, W, focus.x);
-  const fy = view ? view.y + follow(rows, view.h, focus.y - view.y) : follow(rows, OUTDOOR_H, focus.y);
+  const eye = watch ? eyeOrigin() : null;
+  const fx = eye ? eye[0] : view ? view.x + follow(cols, view.w, focus.x - view.x) : follow(cols, W, focus.x);
+  const fy = eye ? eye[1] : view ? view.y + follow(rows, view.h, focus.y - view.y) : follow(rows, OUTDOOR_H, focus.y);
   const camPxX = Math.round(fx * S);
   const camPxY = Math.round(fy * S);
   cam.camX = Math.floor(camPxX / S);

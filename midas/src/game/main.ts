@@ -18,6 +18,7 @@ import { clockFrame, startClock } from './clock';
 import { dressUi, loadUiAssets } from './ui/assets';
 import { setupBackgroundMusic } from './ui/music';
 import { openingOpen, playOpening } from './ui/opening';
+import { startWatching } from './ui/watchMode';
 import { worldMusicTrack } from './ui/worldMusic';
 import { choose, dialogOpen, say } from './ui/choice';
 import { storeOpen } from './ui/storePanel';
@@ -59,14 +60,15 @@ movementView.step = (n, duration) => {
 initVillage();
 setupBackgroundMusic(worldMusicTrack);
 
-// 새 게임은 늘 오프닝 → [게임 시작]·[테스트] 버튼 → 5장(코드 6장)이다 (1~4장·자유 시작 입구는 2026-12-25에 없앴고, 버튼 둘은 2026-12-27에 넣었다. 모두 사용자 결정).
+// 새 게임은 늘 오프닝 → [게임 시작]·[테스트] 버튼 → 5장(코드 6장)이다. [관전]은 주인공 없는 마을을 연다(ui/watchMode.ts) (1~4장·자유 시작 입구는 2026-12-25에 없앴고, 버튼 둘은 2026-12-27에 넣었다. 모두 사용자 결정).
 // 옛 1~4장 코드는 남아 있고, 개발 서버의 콘솔에서 __midas.oldPrologue로 연다.
 // 제작자 모드는 주소 끝에 ?creator를 붙여 켠다
 if (new URLSearchParams(location.search).has('creator')) enterCreatorMode();
 let stageReady = () => {};
-playOpening(new Promise<void>((done) => { stageReady = done; }), (test) => {
+playOpening(new Promise<void>((done) => { stageReady = done; }), (kind) => {
+  if (kind === 'watch') return startWatching();
   startChapter6();
-  if (test) enterTestMode();
+  if (kind === 'test') enterTestMode();
 });
 
 // 화면: 글꼴과 UI 그림을 불러온 뒤 매 프레임 그린다
