@@ -14,7 +14,7 @@ import { eventRandom, chance } from './core/random';
 import { beginTurn, finishTurn } from './core/turn';
 import { G, glowers } from './core/state';
 import { calOf, dayOf, hourOf, pickWeather, seasonOf } from './core/time';
-import { applySeasonRooms, B, EXIT_E, I } from './map/map';
+import { B, EXIT_E, I } from './map/map';
 import { cheb } from './map/path';
 import { growFarmOvernight, endGrowingSeason } from './rules/cropGrowth';
 import { announceHour } from './ui/timeNotices';
@@ -61,7 +61,7 @@ import { expireThoughts } from './units/thoughts';
 import { recentRepayments } from './village/repay';
 import { stepNpcCare } from './village/npcCare';
 import { stepArtisanMoodTick } from './village/artisanMood';
-import { stepConstructions, stepNomads } from './village/construction';
+import { stepNomads } from './village/construction';
 import { stepAnimals } from './village/livestock';
 import { stableTurn } from './village/horses';
 import { wagonTurn } from './village/wagon';
@@ -81,7 +81,6 @@ export function combatClock() {
   G.tick++;
   const d = dayOf();
   const t = G.mins - d * 1440;
-  applySeasonRooms(seasonOf(d)); // 고원 나무집 방: 계절마다 가구 칸이 바뀐다 (불러온 직후에도 맞춘다)
   timedEvents(d, t);
   for (const a of G.npcs.slice()) if (a.transforming && G.mins >= a.transforming.until) finishTransform(a);
   stepArtisanMoodTick();
@@ -127,7 +126,6 @@ function* worldTurn(): Generator<void, void> {
   const d = dayOf();
   const t = G.mins - d * 1440;
 
-  applySeasonRooms(seasonOf(d)); // 고원 나무집 방: 계절마다 가구 칸이 바뀐다 (불러온 직후에도 맞춘다)
   timedEvents(d, t);
   stepSuppers(); // 집 저녁상 치우기. 21시 결산(timedEvents)이 상에서 먹은 몫을 읽은 뒤여야 한다 (village/supperService.ts)
   stepDishes(); // 여관 상 치우기와 멈춘 서빙 정리 (village/innService.ts)
@@ -189,7 +187,6 @@ function* worldTurn(): Generator<void, void> {
   creatorStockFurniture(); // 제작자 모드: 가구를 하나씩 늘 채워 둔다 (player/creatorMode.ts)
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
   downedTurn(t, h); // 쓰러진 사람: 업어 의원까지 데려갈 사람 정하기 (village/downedHelp.ts)
-  stepConstructions(); // 남쪽 새터 새집 완공 처리 (village/construction.ts)
   stepHomeOrder(); // 목수에게 맡긴 주인공 집 공사 완공 (village/homeWorks.ts)
   stepPlayerLife(); // 주인공의 몸·처지가 달라졌으면 인생 연대기에 적는다 (village/playerLife.ts)
   stepNomads(); // 집 못 지은 이주민 배회·이탈/뒤틀림 (village/construction.ts)

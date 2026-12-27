@@ -1,4 +1,4 @@
-// 숲의 왕: 남서 가을빛 구릉, 고원 나무집 왼쪽 작은 바위산 꼭대기에 사는 뒤틀린 자 하나 (프롤로그 7장 보스)
+// 숲의 왕: 남서 가을빛 구릉, 서쪽 큰길 바로 위 작은 바위산 꼭대기에 사는 뒤틀린 자 하나 (프롤로그 7장 보스)
 //
 // - 늘 같은 자리(FOREST_KING_ANCHOR)에 있고 바위산을 내려오지 않는다. 우연(chance·rpick)을 쓰지 않는다.
 // - 꼭대기에 올라와 눈에 들어오면 덤빈다(units/awareness.ts checkDiscovery가 '발견'으로 전투를 연다).
@@ -16,8 +16,8 @@ import { MAT_COLOR } from './people';
 
 export const FOREST_KING_NAME = '숲의 왕';
 export const FOREST_KING_CORE = 'forestKingCore';
-/** 바위산 꼭대기 한가운데 (꼭대기 안쪽 x 7..13, y 208..218, 계단은 아래쪽 x 9..11) */
-export const FOREST_KING_ANCHOR: Pos = [10, 212];
+/** 바위산 꼭대기 (안쪽 x 37..61, y 205..211, 계단은 아래쪽 x 46..47). 사용자가 정한 자리다 (2026-12-28) */
+export const FOREST_KING_ANCHOR: Pos = [44, 207];
 /** 쓰러진 뒤 다시 자리를 잡기까지 걸리는 날 */
 export const FOREST_KING_RESPAWN = 10;
 const MAT = '이끼 낀 돌';

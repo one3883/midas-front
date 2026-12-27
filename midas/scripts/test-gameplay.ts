@@ -40,7 +40,7 @@ import { FIGHTERS, MATS, npcDie, syncFighterBody, who } from '../src/game/units/
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
-import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
+import { activeCarpenter, rehomeFromGone, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { drawnPos, fastForward, moveHint } from '../src/game/render/render';
 import { fishingActive, fishingSpot, resolveFishCatchForTest, startFishing } from '../src/game/player/fishingMini';
@@ -56,7 +56,7 @@ import { calmFrameIndices, layersOf } from '../src/game/render/sprites';
 import { OUTDOOR_H, TRUNK_IDS, indoor, outsideOf, structBid, workFloors } from '../src/game/map/map';
 import { act, buyLock, buyLockpick, canStep as playerCanStep, move, talk } from '../src/game/player/actions';
 import { PLAYER_CARRIER, burialSpotForP, burnCarriedCorpse, buryCarriedCorpse, carriedCorpse, corpseAt, corpseTurn, dropCarriedCorpse, dropCorpse, dropTwistedCorpse, nearCrematorium, pickUpCorpse, reportCorpse, syncCarriedCorpse } from '../src/game/map/corpses';
-import { BARE, decals, farmSoil, graves, TILLED, WATERED } from '../src/game/map/traces';
+import { BARE, decals, farmSoil, graves, graveSpot, TILLED, WATERED } from '../src/game/map/traces';
 import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHAIR, F_CHEST, F_COT, F_DESK, F_FORGE, F_KITCHEN_STOVE, F_LOOM, F_SACK, F_SOFA, F_TABLE, F_WARDROBE, furn, isSolidFurniture } from '../src/game/map/furniture';
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
@@ -181,7 +181,7 @@ import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } 
 import { PERSON_BOND, RESTORE_ORDERS, filledSlots as restoreFilled, restorePersonOptions, restoreTurn } from '../src/game/prologue/restore';
 import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, SCHOLAR_SAVINGS, scholarObjective, scholarOf, scholarTalk, scholarTurn, scholarUpkeep } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
-import { H as MAP_H, W as MAP_W, moatCells as townWater, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
+import { H as MAP_H, W as MAP_W, moatCells as townWater, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
 import { nearestWell } from '../src/game/village/farmEconomy';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { CROP_GOAL, CROP_GOAL_REWARD, noteHarvest } from '../src/game/prologue/cropGoal';
@@ -235,7 +235,7 @@ import { stopObserve, toggleObserve } from '../src/game/ui/observe';
 import { awareOf, HEAR } from '../src/game/village/awareness';
 import { disturbances } from '../src/game/village/disturbance';
 import { doorHpAt, DOOR_MAX_HP, isDoorBroken, foePass } from '../src/game/map/doors';
-import { hideout, parentsH, patrolT, pillarH } from '../src/game/map/map';
+import { graveCenter, parentsH, patrolT, pillarH } from '../src/game/map/map';
 import { JDAY } from '../src/game/core/time';
 import { clearHits, hitAt } from '../src/game/ui/hits';
 import { closePanel, drawPanels, openChronicle, openCraft, openLog, openObjectives, openSocial, openStats, panel, panelOpen, setLogFilter, switchGrimTab } from '../src/game/ui/panels';
@@ -908,8 +908,7 @@ const orchardResidents = [{ job: '농부' }, { job: '농부' }, { job: '목수 �
 assert.equal(mapPlaceLabel('과수원지기 집', 'door', { myHomeName: '주인공 집', residents: orchardResidents })?.text, '농부의 집');
 const innFamilyHome = houses.find((h) => h.name === '빵집')!;
 assert.equal(mapPlaceLabel(innFamilyHome.name, 'door', { myHomeName: '주인공 집', residents: family(innFamilyHome) })?.text, '빵집', '가게에 사는 일가의 집은 가게 이름으로 적어야 함');
-assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈 움막은 숨겨야 함');
-assert.equal(mapPlaceLabel('나무꾼 집', 'door', { myHomeName: '나무꾼 집', isHideout: true })?.text, '내 집');
+assert.equal(mapPlaceLabel('골목 서쪽 집', 'door', { myHomeName: '주인공 집', residents: [] }), null, '아무도 살지 않는 빈집은 숨겨야 함');
 
 // 15. 건물 벽 완전 봉합(문 이외 출입/대각선 벽 틈 통과 금지) · 중앙 여관 워프 실내 & 인테리어 검증
 for (const b of B) {
@@ -1694,14 +1693,13 @@ loadGame();
 assert.equal(P.full, 70, 'P.full이 없는 옛 저장을 불러오면 70으로 채워져야 함');
 
 // 25. 곳간·궤짝·숨긴 자리와 도둑 (village/storage.ts)
-for (const h of [...houses, hideout]) {
+for (const h of houses) {
   const s1 = houseSpots(h);
   const s2 = houseSpots(h);
   assert.deepEqual(s1, s2, `${h.name}: 같은 집을 두 번 물어도 같은 자리여야 함`);
   const hasPos = (p: [number, number]) => h.floors.some(([fx, fy]) => fx === p[0] && fy === p[1]);
   assert.ok(hasPos(s1.pantry), `${h.name}: 곳간 칸이 그 집 floors 안에 있어야 함`);
   assert.ok(hasPos(s1.chest), `${h.name}: 궤짝 칸이 그 집 floors 안에 있어야 함`);
-  if (h === hideout) continue; // 아무도 살지 않는 빈 움막
   // 집마다 곳간(자루·통)과 금고(궤짝·옷장)가 눈에 보이는 가구로 놓여 있어야 한다 (map/furniture.ts placeStorage)
   assert.ok([F_SACK, F_BARREL].includes(furn[I(...s1.pantry)]), `${h.name}: 곳간 자리에 자루나 통이 보여야 함`);
   assert.ok([F_CHEST, F_WARDROBE].includes(furn[I(...s1.chest)]), `${h.name}: 금고 자리에 궤짝이 보여야 함`);
@@ -2013,16 +2011,11 @@ syncCarriedCorpse();
 assert.equal(burnCarriedCorpse(act), false, '소각로 밖 제자리에서는 시신을 태울 수 없어야 함');
 assert.equal(buryCarriedCorpse(act), false, '무덤 터 밖에서는 묻을 수 없어야 함');
 
-// 서쪽 무덤 터 빈 SOIL 칸 찾아서 묻기
-let graveSoil: [number, number] | null = null;
-for (let gy = 16; gy <= 24 && !graveSoil; gy++) {
-  for (let gx = 9; gx <= 15 && !graveSoil; gx++) {
-    if (tile[I(gx, gy)] === SOIL && !decals.has(I(gx, gy))) graveSoil = [gx, gy];
-  }
-}
-assert.ok(graveSoil, '서쪽 무덤 터에 빈 흙 칸이 있어야 함');
-P.x = graveSoil![0];
-P.y = graveSoil![1];
+// 서쪽 무덤 터 빈 땅 찾아서 묻기
+const graveSoil = graveSpot();
+assert.ok(Math.hypot(graveSoil[0] - graveCenter[0], graveSoil[1] - graveCenter[1]) <= 8, '서쪽 무덤 터에 빈 흙 칸이 있어야 함');
+P.x = graveSoil[0];
+P.y = graveSoil[1];
 P.facing = [0, 1];
 syncCarriedCorpse();
 const expectedGrave = burialSpotForP()!;
@@ -2294,44 +2287,27 @@ onPlayerMurder(publicVictim, [streetWitness]);
 assert.equal(P.wantedLevel, 2, '2건 이상 목격 살인은 중범죄 지명수배 2단계여야 함');
 assert.equal(attitudeOf(patrolGuard), '적대', '지명수배 2단계에서는 경비병 태도가 즉시 적대여야 함');
 
-// 33. 남쪽 새터 집 건설(목수 60닢 지급·완공 후 정착) + 무일푼 떠돌이 이탈/뒤틀림
+// 33. 옛 저장에서 없앤 집에 살던 사람은 성 안으로 옮긴다 + 무일푼 떠돌이 이탈/뒤틀림
 initVillage();
-const housesBeforeBuild = houses.length;
-const carpenter0 = G.npcs.find((n) => n.job === '목수 겸 수레공')!;
-const carpHomeMoney0 = carpenter0.home.money;
-const settler = {
-  ...G.npcs[0],
-  id: 9901,
-  name: '새식구',
-  job: '이주민',
-  home: houses[0],
-  x: 155,
-  y: 224,
-  path: [],
-  plan: null,
-  anchor: null,
-  key: null,
-};
-G.npcs.push(settler);
-const freeLot0 = freeBuildLot();
-assert.ok(freeLot0, '남쪽 새터에 빈 건축 부지가 있어야 함');
-const site = startHouseConstruction([settler], false);
-assert.ok(site, '목수가 비용을 받고 남쪽 새터 집 공사를 시작해야 함');
-assert.equal(site.status, 'building');
-assert.equal(carpenter0.home.money, carpHomeMoney0 + HOUSE_BUILD_COST, '목수 집 금고에 건축비 60닢이 들어가야 함');
-assert.equal(settler.buildSiteId, site.id);
-G.mins = site.finishAt;
-const previousBuildCamera = { x: cam.camX, y: cam.camY };
-cam.camX = site.doorX - 5;
-cam.camY = site.doorY - 5;
-stepConstructions();
-cam.camX = previousBuildCamera.x;
-cam.camY = previousBuildCamera.y;
-assert.equal(site.status, 'done', '공사 기간(3일)이 지나면 집이 완공되어야 함');
-assert.equal(logLines.at(-1)?.t, `사흘 공사를 마치고 남쪽 새터에 ${J(site.name, '이', '가')} 완공되었다! 새 식구가 짐을 푼다.`);
-assert.equal(houses.length, housesBeforeBuild + 1, '완공 후 새 집이 마을 집 목록에 추가되어야 함');
-assert.equal(settler.home, B[site.houseIdx!], '이주민이 빈 기존 집이 아니라 새로 지은 남쪽 집에 들어가 살아야 함');
-assert.equal(settler.buildSiteId, undefined);
+const goneHouse = B.find((b) => b.gone)!;
+assert.equal(goneHouse.name, '나무꾼 집');
+assert.equal(B.filter((b) => b.gone).at(-1)!.name, '고원 나무집', '없앤 집도 건물 번호 자리는 남는다');
+assert.ok(!houses.some((h) => h.gone) && !goneHouse.floors.length, '없앤 집은 살림집 목록에 없다');
+const settler = { ...G.npcs[0], id: 9901, name: '새식구', job: '농부', home: goneHouse, path: [], plan: null, anchor: null, key: null } as Npc;
+const waiting = { ...settler, id: 9904, name: '기다리던이', home: B.find((b) => b.name === '농가')!, buildSiteId: 3 } as Npc;
+G.npcs.push(settler, waiting);
+goneHouse.money = 7;
+goneHouse.pantry = { wheat: 2 };
+const lordEmpty = houses.filter((h) => h.lordOwned).length;
+rehomeFromGone();
+assert.ok(houses.includes(settler.home) && !settler.home.lordOwned && settler.home.money >= 7, '없앤 집 식구는 살림을 들고 영주 소유 빈집으로 간다');
+assert.equal(goneHouse.money, 0);
+assert.equal(waiting.buildSiteId, undefined, '새집을 기다리던 사람도 더 기다리지 않는다');
+assert.notEqual(waiting.home, settler.home);
+assert.equal(houses.filter((h) => h.lordOwned).length, lordEmpty - 2);
+const homesAfter = G.npcs.map((n) => n.home);
+rehomeFromGone();
+assert.deepEqual(G.npcs.map((n) => n.home), homesAfter, '다시 불러도 옮기지 않는다');
 
 // 돈 없는 정착 시도자 -> 밖 배회하다 떠나거나 뒤틀린 자로 변모
 const nomadLeave = { ...settler, id: 9902, name: '떠돌이1', nomad: { since: 0, leaveAt: G.mins - 1 }, tr: { ...settler.tr, 자기보호: 90 } };
@@ -10287,10 +10263,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
     if (['haul2', 'lord2', 'survey'].includes(base.key ?? '')) assert.equal(base.zone, 'townPatrol', `${job} 둘러보기는 성 안만 돈다`);
   }
   Object.assign(walker, keepW);
-  // 농부가 물 긷는 우물은 성 안 우물이다. 밭 어느 칸에서 재도 남문 밖 움막 곁 버려진 우물로 나가지 않는다
+  // 농부가 물 긷는 우물은 성 안 우물이다. 밭 어느 칸에서 재도 성 밖으로 나가지 않는다
   for (const [fx, fy] of fieldT) {
     const w = nearestWell(fx, fy);
-    assert.notEqual(w, I(...abandonedWell), `밭 ${fx},${fy}의 우물이 성 밖 버려진 우물이면 안 된다`);
     const [wx, wy] = [w % W, (w / W) | 0];
     // inWalls 구역은 남쪽 성벽(y 172)보다 조금 짧아서, 성벽 바로 안쪽 띠(y 167~171)도 성 안으로 친다
     assert.ok(inWalls(wx, wy) || (wx >= 100 && wx <= 202 && wy >= 68 && wy <= 171), `밭 ${fx},${fy}의 우물 ${wx},${wy}는 성 안이다`);
@@ -10390,8 +10365,8 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   assert.equal(duelAlly({ allies: [G.npcs[0]] }), G.npcs[0]);
   assert.equal(duelAlly({ allies: [] }), null);
 
-  // 실제로 싸움이 나면: 둘레에 아무도 없는 바위고원에서 곰과 마주친다
-  P.x = FOREST_KING_ANCHOR[0] - 4;
+  // 실제로 싸움이 나면: 둘레에 아무도 없는 바위산 꼭대기에서 곰과 마주친다
+  P.x = FOREST_KING_ANCHOR[0] + 4;
   P.y = FOREST_KING_ANCHOR[1] + 2;
   for (const o of G.npcs) if (Math.max(Math.abs(o.x - P.x), Math.abs(o.y - P.y)) <= 12) {
     o.x = o.home.door[0];
@@ -10539,7 +10514,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
 {
   assert.deepEqual(['화강암', '진흙', '냉기'].map((m) => twistedFoe(m).twisted!.family), ['hard', 'soft', 'ranged']);
   const keep = { foes: G.foes, inv: P.inv, x: P.x, y: P.y };
-  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.x = FOREST_KING_ANCHOR[0] + 4;
   P.y = FOREST_KING_ANCHOR[1] + 2;
   P.inv = [];
   addItem(P.inv, 'stew', 2);
@@ -10667,7 +10642,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.body = { ...makeBody(), trans: {} };
   P.inv = [];
   P.arm = undefined;
-  P.x = FOREST_KING_ANCHOR[0] - 4;
+  P.x = FOREST_KING_ANCHOR[0] + 4;
   P.y = FOREST_KING_ANCHOR[1] + 2;
   (['dew', 'soap', 'rubberBand'] as const).forEach((id, k) => { P.inv[k] = relicMark(id); });
   G.pdew = P.soap = P.rubberBand = 2;
@@ -15051,7 +15026,7 @@ console.log('TEST SUITE PASSED:', {
   const { HATCHES } = await import('../src/game/map/cellarRooms');
   const { cellarHome, hideSpot, outOfSight } = await import('../src/game/map/cellars');
   const { createSecret, noticeCellarKin } = await import('../src/game/village/secrets');
-  assert.equal(Object.keys(HATCHES).length, 26, '집집마다 딸린 스물다섯과 보온석 창고 지하 소각로 방');
+  assert.equal(Object.keys(HATCHES).length, 25, '집집마다 딸린 스물넷과 보온석 창고 지하 소각로 방');
   for (const name of Object.keys(HATCHES)) {
     const b = B.find((o) => o.name === name)!, c = b.cellar!;
     assert.ok(c, `${name}에 지하실이 있다`);
@@ -15207,8 +15182,7 @@ console.log('TEST SUITE PASSED:', {
   assert.equal(duelBackdrop(300, 20), 'lake', '북동 요정의 심연');
   assert.equal(duelBackdrop(40, 150), 'hills', '남서 가을빛 구릉');
   assert.equal(duelBackdrop(300, 225), 'forest', '남동 고대 단풍 숲');
-  const lot = M.SOUTH_BUILD_LOTS[0];
-  if (lot) assert.equal(duelBackdrop(...mid(lot)), 'southgate', '남문 밖 새터 부지');
+  assert.equal(duelBackdrop(137, 192), 'southgate', '남문 앞 길');
   if (M.DUNGEON_ROOMS.length) {
     assert.equal(duelBackdrop(...mid(room('계단참'))), 'sewer', '던전 어귀');
     assert.equal(duelBackdrop(...mid(room('감방'))), 'prison', '던전 감옥');
@@ -16225,7 +16199,7 @@ console.log('TEST SUITE PASSED:', {
 // Mana Seed 그림 (render/mana.ts): 새 집 그림이 지금 지도의 문·벽에 꼭 맞고, 그림을 못 받으면 옛 그림으로 남는다
 {
   const { MANOR_YARD, findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
-  const { TOWN_CLIFFS, BRIDGES, buildWild, isLake, isMidas, SIGNS, STEPS } = await import('../src/game/render/manaWild');
+  const { TOWN_CLIFFS, BRIDGES, buildWild, isLake, isMidas, SIGNS } = await import('../src/game/render/manaWild');
   const { MANA_ROOMS, wallRows } = await import('../src/game/render/manaRooms');
   const { NEW_ROOMS, fixedCells } = await import('../src/game/map/roomPlan');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
@@ -16278,7 +16252,7 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(covered.has(at(x, y)), `성벽 ${x},${y}에 그림이 있다`);
     }
     for (const b of BIGS) if (/^wall/.test(b.name)) for (const [x, y] of b.at) for (let k = 0; k < b.w; k++) for (const d of [1, 2, 3]) assert.equal(cells[at(x + k, y + b.h - d)], wall, `${b.name} 앞면 ${k}칸이 막혀 있다`);
-    for (let y = 168; y <= 196; y++) assert.ok([136, 137, 138].every((x) => pass(x, y)), `남문 길 ${y}줄이 뚫려 있다`);
+    for (let y = 168; y <= 193; y++) assert.ok([136, 137, 138].every((x) => pass(x, y)), `남문 길 ${y}줄이 뚫려 있다`);
     for (const [ax, ay, w, h] of TOWN_GROUND) for (let y = ay; y < ay + h; y++) for (let x = ax; x < ax + w; x++) {
       const t = cells[at(x, y)];
       // 담 안 뜰과 집 뒤 막힌 속은 잔디로 비워 둔다. 걷는 칸과 맞닿은 칸만 그림이 가리면 된다
@@ -16291,6 +16265,7 @@ console.log('TEST SUITE PASSED:', {
   {
     const { ORE_NODES: ores, FIBER_NODES: fibers, VIKING_CABINS: cabins, OUTDOOR_H: bottom } = await import('../src/game/map/map');
     const { RIVER: river, LAKE: lake, TREE: trunk, ROCK: crag } = await import('../src/game/map/tiles');
+    const { inSouthwest } = await import('../src/game/map/southwestPlan');
     const wild = buildWild(), again = buildWild();
     assert.deepEqual(wild.props, again.props, '성 밖 그림은 늘 같은 자리에 선다');
     for (const h of WILD_HOUSES) {
@@ -16303,23 +16278,6 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)), `${h.name} 문 그림이 문 칸에 선다`);
     }
     assert.ok(cabins.every((c) => WILD_HOUSES.some((h) => h.name === c.name && h.x + h.door === c.door[0] && h.y === c.door[1])), '바이킹 집 다섯이 모두 있다');
-    // 새터에 짓는 이주민 집: 터(7×6)와 문 자리에 맞고, 다 지은 집만 세우며, 집 자료는 터마다 하나만 만든다
-    const { LOT_HOUSES } = await import('../src/game/render/manaTown');
-    const { lotHouses } = await import('../src/game/render/mana');
-    const { SOUTH_BUILD_LOTS: lots } = await import('../src/game/map/map');
-    for (const h of LOT_HOUSES) {
-      const { rows, filled, ground } = housePlan(h);
-      assert.ok(lots.every((l) => l.w === h.w && l.w >> 1 === h.door), '새집 그림 너비와 문이 터에 맞는다');
-      assert.ok(['DE', 'OP'].includes(ground.slice(h.door, h.door + 2)), '새집 문 그림이 문 칸에 선다');
-      for (let d = 0; d < lots[0].h; d++) for (let x = 1; x < h.w; x++) assert.ok(filled.has(x + (rows - 1 - d) * 64), `새집 ${x},${d}칸이 찬다`);
-    }
-    const oldSites = G.constructions, site = { id: 1, ...lots[0], doorX: lots[0].x + 3, doorY: lots[0].y + 5, name: '새집', forGuard: false, settlerIds: [], startedAt: 0, finishAt: 1 };
-    G.constructions = [{ ...site, status: 'building' }, { ...site, id: 2, status: 'done', houseIdx: 999 }] as typeof G.constructions;
-    const built = lotHouses();
-    assert.equal(built.length, 1, '짓는 중인 집은 새집 그림을 세우지 않는다');
-    assert.deepEqual([built[0].house.x + built[0].house.door, built[0].house.y], [site.doorX, site.doorY], '새집 문이 터의 문 칸이다');
-    assert.equal(lotHouses()[0].house, built[0].house, '집 자료를 매번 새로 만들지 않는다');
-    G.constructions = oldSites;
     const covered = new Set<number>([...wild.floor, ...wild.cliffs.map((c) => at(c.x, c.y))]);
     const cover = (x: number, y: number, w: number, h: number) => { for (let b = Math.floor(y); b < y + h; b++) for (let a = Math.floor(x); a < x + w; a++) covered.add(at(a, b)); };
     for (const p of wild.props) {
@@ -16343,10 +16301,11 @@ console.log('TEST SUITE PASSED:', {
     for (let y = 0; y < bottom; y++) for (let x = 0; x < 320; x++) {
       const t = cells[at(x, y)];
       if (TOWN_GROUND.some(([ax, ay, w, h]) => x >= ax && y >= ay && x < ax + w && y < ay + h)) continue;
+      if (inSouthwest(x, y)) continue; // 남서 지역은 제 그림이 칸마다 있다 (scripts/test-southwest.ts)
       if ([wall, stall, trunk, crag].includes(t) && !pass(x, y)) assert.ok(covered.has(at(x, y)), `막힌 칸 ${x},${y}에 새 그림이 있다`);
       if (t === river || t === lake) assert.ok(isMidas(x, y) !== isLake(x, y), `물 칸 ${x},${y}은 미다스 강이거나 호수다`);
     }
-    for (const [x, y, w, h] of [...BRIDGES, ...STEPS]) for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) assert.ok(pass(x + a, y + b) || [river].includes(cells[at(x + a, y + b)]), `다리·계단 ${x + a},${y + b}을 걸을 수 있다`);
+    for (const [x, y, w, h] of BRIDGES) for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) assert.ok(pass(x + a, y + b) || [river].includes(cells[at(x + a, y + b)]), `다리·계단 ${x + a},${y + b}을 걸을 수 있다`);
     for (const o of ores) assert.ok(o.ore === 'stone' || CUTS[`ore|${o.ore}`], '광맥 그림이 있다');
     for (const f of fibers) assert.ok(CUTS[`fiber|${f.fiber}`], '섬유 식물 그림이 있다');
     assert.equal(manaBigTree(giants.find((t) => !t.base)!, false, '가을').length, 0, '막지 않는 나무는 세우지 않는다');
@@ -16356,8 +16315,8 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 73);
-    assert.equal(rooms.filter((r) => r.plan.hatch).length, 26, '지하실 문이 난 집과 창고');
+    assert.equal(rooms.length, 71);
+    assert.equal(rooms.filter((r) => r.plan.hatch).length, 25, '지하실 문이 난 집과 창고');
     assert.equal(rooms.filter((r) => r.name === '축사').length, 5, '주인공 외양간 둘과 마을 축사 셋이 같은 축사 그림을 쓴다');
     assert.equal(rooms.filter((r) => r.climb).length, 7, '2층 계단이 있는 가게 여섯과 여관');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);
@@ -16443,8 +16402,8 @@ console.log('TEST SUITE PASSED:', {
     // 아무도 살지 않는 집은 낡은 모습이다. 세간의 발밑은 그대로라 막힌 칸이 드러나지 않고, 사람이 들면 바로 보통 모습이 된다
     const { wornLook } = await import('../src/game/render/manaRooms');
     const { wornHome } = await import('../src/game/render/mana');
-    const worn = Object.entries(MANA_ROOMS).filter(([, plan]) => plan.worn);
-    assert.deepEqual(worn.map(([name]) => name).filter((n) => !n.endsWith(' 지하')).sort(), ['나무꾼 집'], '낡은 모습은 남문 밖 빈 움막뿐이다');
+    assert.ok(Object.values(MANA_ROOMS).every((plan) => !plan.worn), '나무꾼 집을 없앤 뒤로 낡은 모습을 쓰는 방은 없다');
+    const worn = Object.entries(MANA_ROOMS).filter(([name]) => ['농가', '강둑집'].includes(name)); // 낡은 모습 셈은 보통 집으로 확인한다
     const foot = (plan: typeof worn[number][1]) => plan.items.filter((f) => !f.flat && Number.isInteger(f.y)).map((f) => `${f.x},${f.y},${ATLAS[`in|${f.n}`][2]}`).sort();
     for (const [name, plan] of worn) {
       const old = wornLook(plan);
@@ -16453,12 +16412,6 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(old.litter!.length > 3 && old.webs!.length >= 2 && !old.wall!.length, `${name} 바닥의 널빤지와 거미줄`);
       for (const [n, x, y] of old.litter!) assert.ok(ATLAS[`in|${n}`] && plan.floor!.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h), `${name} ${n} ${x},${y}이 바닥 위에 있다`);
     }
-    const ruin = B.find((b) => b.name === '나무꾼 집')!, mover = G.npcs[0], was = G.npcs.map((n) => n.home);
-    for (const n of G.npcs) if (n.home === ruin) n.home = innH;
-    assert.equal(wornHome(ruin.name), true, '빈집은 낡았다');
-    mover.home = ruin;
-    assert.equal(wornHome(ruin.name), false, '이주민이 들면 세간이 갖춰진다');
-    G.npcs.forEach((n, k) => { n.home = was[k]; });
     assert.equal(wornHome('농가'), false, '성 안 집은 비어도 낡지 않는다');
     assert.equal(wornHome('약초꾼의 집'), false, '영주 소유 빈집도 세간이 멀쩡하다');
   }

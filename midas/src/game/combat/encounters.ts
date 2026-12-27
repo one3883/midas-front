@@ -8,7 +8,7 @@ import { G } from '../core/state';
 import { hourOf } from '../core/time';
 import type { ChoiceOption, Foe, Pos } from '../core/types';
 import { CROP_IDS } from '../map/crops';
-import { I, W, epass, forestT, hideout, houses, inBasin, inMine, inWalls, indoor, riverX, tile } from '../map/map';
+import { I, W, epass, forestT, houses, inBasin, inMine, inWalls, indoor, riverX, tile } from '../map/map';
 import { MINE_RULES } from '../rules/gathering';
 import { bfs, cheb, D8 } from '../map/path';
 import { FIELD_ROCK, RIVER, STALL, TREE, WALL, WILD } from '../map/tiles';
@@ -51,11 +51,9 @@ export function isOutskirtSpot(x: number, y: number): boolean {
   if (!inBasin(x, y) || nearMidasMist(x, y)) return true;
   if (tile[I(x, y)] === WILD) return true;
   const nearTownDoor = houses.some(
-    (h) => h !== hideout && Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) <= 11,
+    (h) => Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) <= 11,
   );
   if (nearTownDoor) return false;
-  const nearHideoutArea = Math.max(Math.abs(x - hideout.door[0]), Math.abs(y - hideout.door[1])) <= 18;
-  if (nearHideoutArea) return true;
   // 성벽 안은 경비가 도는 마을이다. 광장 무대·진열대나 정원 나무가 있어도 길 위 매복 자리가 아니다
   if (inWalls(x, y)) return false;
   for (let dy = -3; dy <= 3; dy++) {
@@ -243,15 +241,12 @@ export function maybeEncounter(force: boolean) {
 
   const h = hourOf();
   const night = h >= 21 || h < 5;
-  // 남문 밖 빈 움막: 아무도 살지 않는 집에는 떠도는 것들이 드나들어, 곁을 지나면 길 위 조우가 두 배로 잦다
-  const nearEmptyHut = P.home !== hideout && !G.npcs.some((n) => n.home === hideout) && Math.max(Math.abs(P.x - hideout.door[0]), Math.abs(P.y - hideout.door[1])) <= 10;
   // 동쪽 광산: 바위 틈과 파헤친 구덩이에 사나운 것들이 깃든다. 확률만 높이고 뽑기 횟수·순서는 그대로다
   const nearMine = inMine(P.x, P.y, MINE_RULES.nearPad);
   if (!force) {
     if (!canTriggerRoadEncounter()) return;
-    if (!chance((G.crisis ? 0.04 : 0.025) * (nearEmptyHut ? 2 : 1) * (nearMine ? MINE_RULES.encounterMul : 1))) return;
-    if (nearEmptyHut) log('비어 있는 움막 쪽에서 인기척이 난다. 빈집에는 떠도는 것들이 드나든다.');
-    else if (nearMine) log('광산 바위 틈에서 무언가 긁는 소리가 난다. 파헤친 구덩이에는 사나운 것들이 깃든다.');
+    if (!chance((G.crisis ? 0.04 : 0.025) * (nearMine ? MINE_RULES.encounterMul : 1))) return;
+    if (nearMine) log('광산 바위 틈에서 무언가 긁는 소리가 난다. 파헤친 구덩이에는 사나운 것들이 깃든다.');
   }
 
   const mist = nearMidasMist();

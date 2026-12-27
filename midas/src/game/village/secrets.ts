@@ -9,7 +9,7 @@ import { chance, hash01, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Plan, SecretClue, SecretKind, VillageSecret } from '../core/types';
-import { B, epass, forestT, hideout, houses, innH, lordH, generalStore } from '../map/map';
+import { B, epass, forestT, houses, innH, lordH, generalStore } from '../map/map';
 import { cellarHome } from '../map/cellars';
 import { clearLine } from '../map/path';
 import { P } from '../player/player';
@@ -32,17 +32,9 @@ export function ensureTwistedFeedPos(s: VillageSecret): [number, number] | undef
   const outer = forestT.filter(
     ([x, y]) =>
       epass(x, y) &&
-      houses.every((h) => h === hideout || Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) >= 13),
+      houses.every((h) => Math.max(Math.abs(x - h.door[0]), Math.abs(y - h.door[1])) >= 13),
   );
-  const nearHideout: [number, number][] = [];
-  for (let dy = -6; dy <= 6; dy++) {
-    for (let dx = -6; dx <= 6; dx++) {
-      const tx = hideout.door[0] + dx;
-      const ty = hideout.door[1] + dy;
-      if (epass(tx, ty)) nearHideout.push([tx, ty]);
-    }
-  }
-  const pool = nearHideout.length ? [...nearHideout, ...outer] : outer.length ? outer : forestT;
+  const pool = outer.length ? outer : forestT;
   if (!pool.length) {
     if (baseH) s.feedPos = [baseH.door[0], baseH.door[1] + 2];
     return s.feedPos;

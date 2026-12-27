@@ -12,7 +12,7 @@ import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, W, tile, bidA, abandonedWell, depot, homeWell, villageWells, INN_CHAIRS, innH, roomSight } from '../map/map';
+import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, ORE_NODES, H, I, OUTDOOR_H, W, tile, bidA, depot, homeWell, villageWells, INN_CHAIRS, innH, roomSight } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
 import { BIGS } from './manaTown';
 import { DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
@@ -396,7 +396,7 @@ export function render() {
   stage.setDepth(0.01);
   // ── 1) 땅과 바닥에 붙은 흔적 ──
   const season = seasonOf(dayOf());
-  drawMana(stage, camX, camY, cols, rows, S, season, !!warpRoom, cornerTint, litBids, windowGlow(), windyMill(G.weather), inside);
+  drawMana(stage, camX, camY, cols, rows, S, season, !!warpRoom, cornerTint, litBids, windowGlow(), windyMill(G.weather));
   stage.setDepth(0.01);
   each((x, y, i, X, Y) => {
     const t = tile[i];
@@ -406,7 +406,7 @@ export function render() {
       if (soil) stage.image(soil, X, Y, S, S);
     }
     const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || (bidA[i] === inside && !B[bidA[i]].warp)); // 축사는 안에 들어갔을 때만 바닥을 그린다
-    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || (!manaOn && i === I(...abandonedWell)) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
+    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -436,7 +436,7 @@ export function render() {
     const Y = (c.y - camY) * S;
     stage.image(im, X + S / 2 - 16 * z, Y + S - 22 * z, 32 * z, 32 * z);
   }
-  // ── 1¾) 남쪽 새터 건설 중인 집과 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
+  // ── 1¾) 목수가 짓는 외양간. 새 그림은 다 지은 집이 아래에서부터 올라온다 (mana.ts manaBuilding) ──
   if (inside < 0 && SHEET.buildersBuilding) {
     /** 터의 왼쪽 아래에 맞춰 세운다. 새 그림이 없으면 false */
     const raise = (im: HTMLCanvasElement | null, site: { x: number; y: number; w: number; h: number }, left = 0) => {
@@ -451,19 +451,6 @@ export function render() {
       [160, 28, 32, 36],
       [224, 25, 32, 39],
     ];
-    for (const site of G.constructions) {
-      if (site.status !== 'building') continue;
-      if (site.x + site.w < camX - 2 || site.y + site.h < camY - 2 || site.x > camX + cols + 2 || site.y > camY + rows + 2) continue;
-      const pct = Math.max(0, Math.min(1, (G.mins - site.startedAt) / Math.max(1, site.finishAt - site.startedAt)));
-      if (raise(manaBuilding(site, pct, season), site)) continue;
-      const [rx, ry, rw, rh] = BUILD_RECTS[pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2];
-      const dw = site.w * S;
-      const dh = Math.round((rh / rw) * dw);
-      const X = (site.x - camX) * S;
-      const Y = (site.y + site.h - camY) * S - dh;
-      stage.setDepth(0.1 + (site.y + site.h - 1) * 0.001);
-      stage.image(SHEET.buildersBuilding, X, Y, dw, dh, rx, ry, rw, rh).setTint(overheadTintOf(I(site.x + (site.w >> 1), site.y + site.h - 1)));
-    }
     // 목수에게 맡긴 주인공 외양간 (village/homeWorks.ts): 그 축사 터에 같은 건설 그림을 진행도대로 세운다
     const order = G.homeOrder;
     const lot = homeOrderLot();

@@ -33,7 +33,7 @@ function keeper() {
   return G.npcs.find((n) => n.job === '여관 주인' && !n.fugitive) ?? null;
 }
 
-/** 이주민 식구를 숙소에 들인다 (village/visitors.ts: 집 지을 돈이 없을 때). 첫날 밤 방값을 못 내면 false */
+/** 이주민 식구를 숙소에 들인다 (village/visitors.ts: 집 살 돈이 없을 때). 첫날 밤 방값을 못 내면 false */
 export function checkInMigrants(members: Npc[]): boolean {
   if (!lodgeH) return false;
   const fees = members.map((m) => nightFee(m.job));
@@ -72,7 +72,7 @@ function moveIntoLordHouse(h: Building, members: Npc[]) {
     }
     addNpcLog(m, `${h.name}에 짐을 풀었다`);
   });
-  // 첫 며칠 먹을 밀을 들고 들어온다 (남쪽 새터 집 완공과 같은 몫, construction.ts stepConstructions)
+  // 첫 며칠 먹을 밀을 들고 들어온다
   const need = Math.max(1, dailyMealsOf(h));
   h.pantry![WHEAT_ID] = Math.max(h.pantry![WHEAT_ID] ?? 0, Math.ceil((need * 3) / CROPS[WHEAT_ID].foodMeals));
   if (members.some((m) => m.job === '농부')) {
@@ -84,7 +84,7 @@ function moveIntoLordHouse(h: Building, members: Npc[]) {
 
 /**
  * 이주민 식구가 지갑을 모아 영주 소유 빈집을 산다. 값은 영주 금고로 간다.
- * 팔 집이 없거나 식구 돈이 모자라면 false (그러면 숙소에 묵거나 남쪽 새터에 짓는다)
+ * 팔 집이 없거나 식구 돈이 모자라면 false (그러면 숙소에 묵는다)
  */
 export function buyLordHouse(members: Npc[]): boolean {
   const h = lordHouseForSale();

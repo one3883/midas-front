@@ -74,7 +74,7 @@ for (let i = 0; i < W * H; i++) {
 }
 
 // 2) 팻말 자리: 갈림길에서 가까운 풀밭 2×2, 아래 줄이 길에 닿는 곳
-const avoid = ['나무꾼 집'].map((n) => objects.find((o) => o.name === n)); // 6장 움막 둘레 버려진 밭 자리
+const avoid = ['나무꾼 집'].map((n) => objects.find((o) => o.name === n)).filter(Boolean); // 6장 움막 둘레 버려진 밭 자리
 function spotNear(cx, cy) {
   let best = null, bestD = Infinity;
   for (let y = cy - 8; y <= cy + 8; y++) for (let x = cx - 8; x <= cx + 8; x++) {

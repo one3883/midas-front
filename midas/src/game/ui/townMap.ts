@@ -4,7 +4,7 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, hideout, houses, parentsH } from '../map/map';
+import { MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, houses, parentsH } from '../map/map';
 import { places, W, tileSize } from '../map/town';
 import { PLAN_DISTRICT, PLAN_GATEWAY } from '../map/townPlan';
 import { P } from '../player/player';
@@ -32,7 +32,7 @@ const districts = places.filter(o => o.type === 'district').map(o => ({
 const PUBLIC_KINDS = ['door', 'square', 'market', 'landing', 'exit'];
 /** 종이 지도에서만 따로 다루는 건물: 낚시꾼의 집은 살림집처럼 이름을 숨기고(팻말에는 남는다), 마법사 저택은 살림집이어도 이름을 적는다 */
 const MAP_HIDDEN = new Set(['낚시꾼의 집']);
-const MAP_SHOWN = new Set(['마법사 저택', '고원 나무집']);
+const MAP_SHOWN = new Set(['마법사 저택']);
 /** 이름표끼리 띄울 여백(px). 글자 상자를 이만큼 부풀려 겹침을 잰다 */
 const LABEL_GAP = 4;
 /** 가까이 붙어 서로 겹치던 이름표: 여백을 더 넓게 잡고 더 먼 후보 자리까지 본다 */
@@ -204,7 +204,6 @@ function drawRegion(sheet: HTMLElement, here: Pos) {
     const residents = living.length ? living : (G.npcs.length ? [] : (householdOf(homeObj)?.adults ?? []));
     const info = mapPlaceLabel(p.name, p.type, {
       myHomeName: myHome,
-      isHideout: P.home === hideout,
       // 6장부터 부모는 성 안 서쪽 부모님 집에 산다 (prologue/ch6.ts moveParentsOut)
       parentsHomeName: P.home !== parentsH && G.npcs.some((n) => n.home === parentsH) ? parentsH.name : undefined,
       residents,

@@ -4,7 +4,8 @@
 import { R } from '../core/random';
 import { G } from '../core/state';
 import { H, I, W, graveCenter, tile, underArt } from './map';
-import { FIELD, HOME_FIELD, GRAVE, LAKE, RIVER, SOIL, WALL } from './tiles';
+import { FIELD, HOME_FIELD, GRAVE, LAKE, RIVER, SOIL, WALL, WILD } from './tiles';
+import { inSouthwest } from './southwestPlan';
 
 /** 밭 칸마다 작물 자란 정도 (옛 저장 이관용) */
 export const crop = new Uint8Array(W * H);
@@ -55,14 +56,17 @@ export function addDecal(x: number, y: number, k: DecalKind, dur: number) {
   decals.set(i, { k, until: G.mins + dur });
 }
 
-/** 무덤 자리: 남서쪽 묘지(지도의 '무덤 터')에서 가장 가까운 빈 흙 칸. skip = 이미 다른 시신을 끌고 가기로 한 칸 */
+/** 무덤을 팔 수 있는 맨땅인가. 무덤 터는 남서 지역(WILD)의 남문 서쪽 길가에 있다 */
+export const graveSoil = (i: number) => (tile[i] === SOIL || (tile[i] === WILD && inSouthwest(i % W, Math.floor(i / W)))) && !decals.has(i) && !underArt.has(i);
+
+/** 무덤 자리: 남문 서쪽 길가의 묘지(지도의 '무덤 터')에서 가장 가까운 빈 흙 칸. skip = 이미 다른 시신을 끌고 가기로 한 칸 */
 export function graveSpot(skip: (i: number) => boolean = () => false): [number, number] {
   let best: [number, number] = [graveCenter[0], graveCenter[1]];
   let bd = 1e9;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = I(x, y);
-      if (tile[i] !== SOIL || decals.has(i) || underArt.has(i) || skip(i)) continue;
+      if (!graveSoil(i) || skip(i)) continue;
       const d = Math.hypot(x - graveCenter[0], y - graveCenter[1]);
       if (d < bd) {
         bd = d;

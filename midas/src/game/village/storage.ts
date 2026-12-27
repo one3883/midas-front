@@ -10,7 +10,6 @@ import {
   bakeryH,
   clinicH,
   generalStore,
-  hideout,
   houses,
   innH,
   lordH,
@@ -121,9 +120,9 @@ export function lockDesc(lock?: 0 | 1 | 2): string {
   return '자물쇠가 걸려 있지 않다.';
 }
 
-/** 집 형편(tier)으로 정하는 처음 자물쇠. 주인공 집과 움막은 0 */
+/** 집 형편(tier)으로 정하는 처음 자물쇠. 주인공 집은 0 */
 export function defaultLockOf(b: Building): 0 | 1 | 2 {
-  if (b === hideout || b === P?.home || b.name === '주인공 집') return 0;
+  if (b === P?.home || b.name === '주인공 집') return 0;
   const tier = b.tier ?? householdOf(b)?.tier;
   if (tier === '최상' || tier === '상') return 2;
   if (tier === '중상' || tier === '중') return 1;

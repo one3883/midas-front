@@ -54,14 +54,6 @@ export const HOME_ROOMS: Readonly<Record<string, NewRoom>> = {
     beds: [[1, 2, '']], sack: [1, 6], chest: [1, 8],
     glass: [[3, 2], [10, 2]], wall: [['herbs', 1, 0], ['ladles', 7, 0], ['garlic', 8, 0]], rugs: [], zones: [],
   },
-  // 남문 밖 빈 움막. 아무도 살지 않아 늘 낡은 모습이다
-  '나무꾼 집': {
-    at: [255, 257], w: 15, h: 11, exit: [7, 9], hearth: 6, worn: true,
-    floor: [[1, 2, 13, 7]], doors: [],
-    items: [at('stoolPlain', 3, 2), at('crateOpen', 9, 2), at('cask', 10, 2), at('table2', 9, 6), at('lumber', 1, 8), at('lumber', 2, 8), at('crateBrace', 3, 8), at('basketOpen', 13, 8)],
-    beds: [[1, 2, ''], [12, 2, '']],
-    glass: [[4, 2], [11, 2]], wall: [['axes', 1, 0]], rugs: [],
-  },
   // ── 보통 집: 거실과 침실 둘 ──
   '수레 공방': {
     at: [156, 251], w: 25, h: 15, exit: [6, 11], hearth: 6,

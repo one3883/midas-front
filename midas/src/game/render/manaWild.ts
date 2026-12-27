@@ -1,4 +1,4 @@
-// 성 밖 자료: 숲·통나무 말뚝·바위·절벽·다리를 지도의 막힌 칸에서 셈해 세운다. 그리기는 render/mana.ts.
+// 성 밖 자료(남서 지역은 따로 render/southwest.ts가 그린다): 숲·통나무 말뚝·바위·절벽·다리를 지도의 막힌 칸에서 셈해 세운다. 그리기는 render/mana.ts.
 // 칸·문·막힌 자리는 바꾸지 않는다. 막힌 칸마다 무엇이든 서 있게 하고, 걸을 수 있는 칸에는 밑동을 두지 않는다.
 // 무작위는 hash01만 쓴다 (세계 난수를 건드리지 않는다).
 
@@ -7,6 +7,7 @@ import { BIG_TREES, BOULDERS, I, LOGGING_TREES, MINE, ORE_NODES, OUTDOOR_H, W, p
 import { LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL } from '../map/tiles';
 import { places, tileSize } from '../map/town';
 import { CLIFF_H, CLIFF_SIDE, PLAN_CLIFFS } from '../map/townPlan';
+import { inSouthwest } from '../map/southwestPlan';
 import { SIDE_WALLS, BIGS, TOWN_GROUND, WILD_HOUSES } from './manaTown';
 
 type Rect = readonly [x: number, y: number, w: number, h: number];
@@ -27,12 +28,6 @@ const YARD_GATE: Rect = [49, 41, 7, 5];
 /** 회관 앞 돌바닥과 흙 마당 */
 export const STONE_YARD: readonly Rect[] = [[37, 22, 31, 9], [45, 30, 15, 9]];
 export const DIRT_YARD: readonly Rect[] = [[42, 43, 18, 15], [9, 35, 8, 5], [41, 58, 3, 13]];
-/** 남서 바위고원. seed = 꼭대기 풀밭의 한 칸, steps = 오르내리는 돌계단 */
-const PLATEAU: Rect = [0, 203, 61, 34];
-const TOPS: readonly (readonly [number, number])[] = [[10, 212], [24, 203]];
-/** 절벽으로 잇기에는 너무 잘게 끊긴 바위. 낱개 바위와 덤불을 세운다 */
-const RUBBLE: readonly Rect[] = [[32, 216, 7, 11], [27, 212, 1, 4]];
-export const STEPS: readonly Rect[] = [[9, 218, 3, 4], [30, 204, 3, 6], [36, 233, 3, 4]];
 /** 요정의 심연 물안개 빛: 0(없음)~1. 지대 가장자리에서 옅어진다 */
 export const fairyAt = (x: number, y: number) => Math.max(0, Math.min(1, (x - 146) / 22)) * Math.max(0, Math.min(1, (122 - y) / 9)) * (x < 206 ? Math.max(0, Math.min(1, (68 - y) / 6)) : 1);
 
@@ -77,7 +72,7 @@ export function buildWild(): Wild {
 
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < OUTDOOR_H;
   const blocked = (x: number, y: number) => {
-    if (!inside(x, y) || TOWN_GROUND.some((r) => within(r, x, y))) return false;
+    if (!inside(x, y) || inSouthwest(x, y) || TOWN_GROUND.some((r) => within(r, x, y))) return false;
     const t = tile[I(x, y)];
     return (t === WALL || t === STALL || t === TREE || t === ROCK) && !pass(x, y);
   };
@@ -86,46 +81,6 @@ export function buildWild(): Wild {
   const bare = new Set([...all].filter((i) => !taken.has(i)));
   const open = (x: number, y: number) => inside(x, y) && bare.has(I(x, y)) && !taken.has(I(x, y));
 
-  // 고원: 꼭대기 풀밭에서 번져 나가며 맨 위 칸을 찾고, 그 둘레 막힌 칸을 절벽 조각으로 바꾼다
-  const top = new Set<number>(), walk = TOPS.map(([x, y]) => [x, y] as [number, number]);
-  while (walk.length) {
-    const [x, y] = walk.pop()!;
-    if (!within(PLATEAU, x, y) || top.has(I(x, y)) || all.has(I(x, y)) || STEPS.some((s, k) => k !== 1 && within(s, x, y))) continue;
-    top.add(I(x, y));
-    walk.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
-  }
-  const rock = (x: number, y: number) => within([0, 199, 61, 38], x, y) && !RUBBLE.some((r) => within(r, x, y)) && open(x, y);
-  const isTop = (x: number, y: number) => inside(x, y) && top.has(I(x, y));
-  /** 꼭대기 바로 아래로 이어진 절벽 면에서 몇째 줄인가 (0 = 면이 아니다)와 그 면의 줄 수 */
-  const face = (x: number, y: number): readonly [number, number] => {
-    if (!rock(x, y)) return [0, 0];
-    let up = 1, down = 0;
-    while (rock(x, y - up)) up++;
-    if (!isTop(x, y - up)) return [0, 0];
-    while (rock(x, y + down + 1)) down++;
-    return [up, up + down];
-  };
-  const cliffAt = (x: number, y: number): readonly [number, number] | null => {
-    const faceRow = (k: number, n: number) => (k === 1 ? 3 : k === n ? 6 : 4 + (k % 2));
-    const [k, n] = face(x, y);
-    if (k) return [isTop(x - 1, y) || face(x - 1, y)[0] || rock(x - 1, y) || STEPS.some((s) => within(s, x - 1, y)) ? (face(x + 1, y)[0] || isTop(x + 1, y) || rock(x + 1, y) || STEPS.some((s) => within(s, x + 1, y)) ? 18 + (x % 4) : 22) : 17, faceRow(k, n)];
-    const [r, rn] = face(x + 1, y), [l, ln] = face(x - 1, y);
-    if (isTop(x + 1, y)) return [17, 1 + (y % 2)];
-    if (isTop(x - 1, y)) return [22, 1 + (y % 2)];
-    if (r) return [17, faceRow(r, rn)];
-    if (l) return [22, faceRow(l, ln)];
-    // 뒤쪽 가장자리는 곧은 조각 둘을 번갈아 잇고, 모서리 옆만 굽은 조각을 쓴다
-    for (let d = 1; d <= 2; d++) if (isTop(x, y + d)) return [!isTop(x - 1, y + d) ? 18 : !isTop(x + 1, y + d) ? 21 : 19 + (x % 2), 0];
-    if (isTop(x + 1, y + 1)) return [17, 0];
-    if (isTop(x - 1, y + 1)) return [22, 0];
-    return null;
-  };
-  for (let y = 199; y < 237; y++) for (let x = 0; x < 61; x++) {
-    if (!rock(x, y)) continue;
-    const at = cliffAt(x, y);
-    if (at) cliffs.push({ x, y, col: at[0], row: at[1] });
-  }
-  for (const c of cliffs) taken.add(I(c.x, c.y));
   cliffs.push(...TOWN_CLIFFS);
 
   // 낮은 나무 울타리
@@ -208,7 +163,7 @@ export function buildWild(): Wild {
   }
   // 떨어진 잎: 큰 나무 둘레와, 남동 숲의 너른 자리
   const litter = new Set<number>();
-  const drop = (cx: number, cy: number, r: number) => { for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) if (inside(x, y) && ((x - cx) / (r + 1)) ** 2 + ((y - cy) / r) ** 2 < 0.55 + mix(x, y + 90) * 0.5) litter.add(I(x, y)); };
+  const drop = (cx: number, cy: number, r: number) => { if (inSouthwest(cx, cy)) return; for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r - 1); x <= cx + r + 1; x++) if (inside(x, y) && ((x - cx) / (r + 1)) ** 2 + ((y - cy) / r) ** 2 < 0.55 + mix(x, y + 90) * 0.5) litter.add(I(x, y)); };
   for (const p of props) if (p.name.startsWith('forest') && !floor.has(I(p.x, p.y))) drop(p.x, p.y, 3);
   for (const t of BIG_TREES) if (t.base && t.kind !== 'deadwood') drop(t.base.x + t.base.w / 2 - 0.5, t.base.y + 0.5, 2);
   /** 여덟 칸마다 찍은 값을 부드럽게 이은 얼룩 */
@@ -217,7 +172,7 @@ export function buildWild(): Wild {
     const at = (a: number, b: number) => mix(gx + a + 500, gy + b);
     return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
   };
-  for (let y = 122; y < OUTDOOR_H; y++) for (let x = 156; x < W; x++) if (soft(x, y) > 0.66) litter.add(I(x, y));
+  for (let y = 122; y < OUTDOOR_H; y++) for (let x = 156; x < W; x++) if (!inSouthwest(x, y) && soft(x, y) > 0.66) litter.add(I(x, y));
   props.sort((a, b) => a.y - b.y || a.x - b.x);
   return { props, floor, litter, cliffs, bare, fires };
 }

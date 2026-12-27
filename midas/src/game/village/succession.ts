@@ -80,7 +80,6 @@ function takeOver(t: Trade, shop: Building, n: Npc) {
   n.path = [];
   if (t.job === '목수 겸 수레공') {
     if (G.homeOrder) G.homeOrder.carpenterId = n.id;
-    for (const s of G.constructions) if (s.status === 'building') s.carpenterId = n.id;
   }
   if (t.job === '의수 장인' && P.debt) P.debt.to = n.id;
   addLifeEvent(n, `${old} 일을 접고 비어 있던 ${shop.name}의 일(${t.job})을 이어받았다.`, 'adult');

@@ -153,6 +153,8 @@ export interface Building {
   /** 같은 건물의 2층 살림방 (가게 일가·대장장이 일가가 산다). 오르내리는 규칙은 cellar와 같다. 2층 exit는 바닥의 내려가는 계단 구멍이다 */
   upper?: SideRoom;
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
+  /** 없앤 건물의 빈자리 (map.ts goneBuilding) */
+  gone?: true;
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   hungerSince?: number; // 이번 굶주림이 연대기에 오른 날
   noStone?: boolean; // 오늘 밤 보온석을 못 샀다
@@ -491,7 +493,7 @@ export interface Npc {
   // 시체 (map/corpses.ts)
   corpse?: number; // 치우러 가는 시체 번호 (식구는 끌고 가 묻고, 경비병은 소각로로 옮겨 태운다)
   inspectCorpse?: number; // 일반 주민 신고를 받고 확인하러 가는 시체 번호 (경비병·경비대장)
-  buildSiteId?: number; // 남쪽 새터에 집을 짓고 있는 건설 부지 번호 (village/construction.ts)
+  buildSiteId?: number; // 옛 저장에만 있다: 새집을 기다리던 이주민 (village/construction.ts rehomeFromGone)
   nomad?: { arrivedAt: number; leaveAt: number }; // 돈 없이 정착하려다 밖을 배회 중인 이주민
   purse?: number; // 마을 밖에서 온 이주민과 떠돌이 학자가 몸에 지닌 닢 (집이 없어 집 돈 대신 쓴다. 정거장 숙소 방값, village/lodging.ts)
   lodger?: boolean; // 정거장 숙소에 방을 잡아 묵는 중 (밤에 거기서 잔다)
@@ -635,6 +637,7 @@ export interface Player {
   carryCorpse?: number; // 지금 들고 나르는 시체 번호 (map/corpses.ts)
   /** 여관에서 산 말 (village/horses.ts). v = 털빛, x·y = 선 칸, day = 마지막으로 집에 돌아온 날. 옛 저장에는 없다 */
   horse?: { v: number; x: number; y: number; day: number; riding?: true };
+  onDeck?: true; // 골짜기 위 나무다리에 올라서 있다 (player/deck.ts)
   carryDowned?: number; // 지금 업고 있는 쓰러진 주민 id. 의원 1층에 눕히면 의원이 본다 (village/downedHelp.ts)
   giftLog?: Record<number, number[]>; // 사람 id → 선물한 날들 (최근 7일만. village/gifts.ts)
   knownTastes?: Record<number, KnownTaste>; // 주인공이 알아낸 그 사람의 취향
@@ -655,6 +658,8 @@ export type Person = Npc | Player;
 // ───────── 적 ─────────
 
 export interface Foe {
+  /** 이 돌문 안을 지키는 적 (map/southwestPlan.ts StoneGate.id). 살아 있으면 안에서 문이 열리지 않는다 */
+  gate?: string;
   // tw = 뒤틀린 자, sixleg = 여섯다리 짐승(무리, 경계), wandbandit = 번개 지팡이 도적(원거리)
   // bear/snake = 선공 야생동물, moose/fox/badger/squirrel = 비선공 야생동물
   // shark·kraken·tentacle·frogfolk·dolphin·otter = 호수 생물 (units/lakeLife.ts, 호수 밖으로 못 나온다)

@@ -116,7 +116,7 @@ export const partyMembers = () => [P, ...G.foes.filter((f) => f.follow)];
 
 /** 매 턴: 적대 유닛이 주인공 일행을 보면 전투가 시작된다 (이유: 발견) */
 export function checkDiscovery() {
-  if (G.paused || G.dead || P.gone) return;
+  if (G.paused || G.dead || P.gone || P.onDeck) return; // 골짜기 위 다리에 있으면 서로 닿지 않는다
   const party = partyMembers();
   for (const u of allUnits()) {
     if (attitudeOf(u) !== '적대') continue;

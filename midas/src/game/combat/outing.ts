@@ -65,9 +65,9 @@ const MATE_NEAR = 10;
 
 /** 세 자리 (docs/outing-design.md "길과 세 싸움") */
 export const OUTING_SPOTS: readonly { at: Pos; name: string }[] = [
-  { at: [105, 196], name: '구릉 어귀' },
-  { at: [41, 184], name: '구리 바위' },
-  { at: [10, 212], name: '작은 바위산' },
+  { at: [96, 191], name: '구릉 어귀' },
+  { at: [49, 203], name: '구리 바위' },
+  { at: FOREST_KING_ANCHOR, name: '작은 바위산' },
 ];
 
 const isAt = (name: string) => J(name, '이다', '다');

@@ -2,6 +2,7 @@ import { INN_SEATS, NEW_ROOMS } from './roomPlan';
 import { CREMATORY, FURNACE_MOUTH } from './cellarRooms';
 import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
 import { PLAN_WALLS } from './townPlan';
+import { inSouthwest } from './southwestPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 import { W, H, layer, place, places, tilesets, tileSize } from './town';
@@ -42,7 +43,7 @@ if (plainsPropSheet) {
 }
 const treeLayers = ['나무와 들꽃', '숲 뒤줄', '숲 가운데줄', '숲 앞줄'].map(layer);
 const trunkAt = (i: number) => trunks[i] > 0 || treeLayers.some(l => TRUNK_IDS.has(l[i] & 0x1fffffff));
-/** 지도 오브젝트 사각형(칸 단위). 구역(district)·새터 부지(lot)에 쓴다 */
+/** 지도 오브젝트 사각형(칸 단위). 구역(district) 등에 쓴다 */
 const rectOf = (p: Record<string, string>) => ({
   x: Math.floor(Number(p.x) / tileSize), y: Math.floor(Number(p.y) / tileSize),
   w: Math.round(Number(p.width ?? 0) / tileSize), h: Math.round(Number(p.height ?? 0) / tileSize),
@@ -393,26 +394,21 @@ export const pillarH = room('기둥의 집', 9, 6), school = room('무상 학교
 export const depot = room('보온석 창고', 7, 5), guardH = room('경비 초소');
 export const houses = ['약초꾼의 집', '수레 공방', '목수의 집', '철의 기사 집', '농가', '주인공 집', '재봉사 집', '골목 동쪽 집', '골목 서쪽 집', '강둑집'].map(name => name === '철의 기사 집' ? room(name, 11, 10) : room(name));
 export const familyHouse = houses[3];
-export const hideout = room('나무꾼 집');
+/**
+ * 없앤 건물의 빈자리. 저장은 사람의 집·축사를 건물 번호(B의 차례)로 적으므로, 번호가 당겨지지 않게 자리만 남긴다.
+ * 바닥도 방도 없고 아무도 들어가지 못한다. 옛 저장에서 여기 살던 사람은 village/construction.ts rehomeFromGone이 옮긴다
+ */
+export function goneBuilding(name: string): Building {
+  const b: Building = { id: B.length, name, door: [137, 189], floors: [], money: 0, hunger: 0, gone: true };
+  B.push(b);
+  return b;
+}
+goneBuilding('나무꾼 집'); // 남문 밖 움막 (2026-12-28 없앰)
 for (const p of places) if (p.type === 'door' && !B.some(b => b.name === p.name)) room(p.name);
+goneBuilding('고원 나무집'); // 남서 바위고원의 나무집 (2026-12-28 없앰). 늘 맨 끝 번호였다
 pillarH.name = '현자의 집'; // '기둥의 집' 중복 room() 생성을 막기 위해 루프 뒤에 표시 이름만 바꾼다
-/** 부모님 집: 6장부터 주인공 부모가 옮겨 가 사는 성 안 서쪽 작은 집 (prologue/ch6.ts moveParentsOut). 없는 지도면 움막 */
-export const parentsH = B.find(b => b.name === '부모님 집') ?? hideout;
-/** 계절마다 통째로 바뀌는 방(고원 나무집)에서 그 계절 가구가 놓인 칸. 생성기의 seasonBlock 점 객체 (이름 = 계절) */
-const seasonBlocks = new Map<string, number[]>();
-for (const p of places) if (p.type === 'seasonBlock') {
-  const list = seasonBlocks.get(p.name) ?? [];
-  list.push(I(Math.floor(Number(p.x) / tileSize), Math.floor(Number(p.y) / tileSize)));
-  seasonBlocks.set(p.name, list);
-}
-let roomSeason = '';
-/** 지금 계절의 가구 칸만 막고(STALL) 다른 계절 가구 칸은 바닥(FLOOR)으로 연다. 같은 계절이면 아무것도 하지 않는다 */
-export function applySeasonRooms(season: string) {
-  if (roomSeason === season) return;
-  roomSeason = season;
-  for (const [name, cells] of seasonBlocks) if (name !== season) for (const i of cells) tile[i] = FLOOR;
-  for (const i of seasonBlocks.get(season) ?? []) tile[i] = STALL;
-}
+/** 부모님 집: 6장부터 주인공 부모가 옮겨 가 사는 성 안 서쪽 작은 집 (prologue/ch6.ts moveParentsOut). */
+export const parentsH = B.find(b => b.name === '부모님 집')!;
 // 16가구 추가 주거 6채는 기존 건물 ID(0..14) 순서를 지킨 뒤 houses에 편입한다
 // 경비대장 식구는 경비 초소에 산다. 정거장 숙소는 집이 아니라 외지인·이주민이 방값을 내고 묵는 숙소다 (village/lodging.ts)
 // 가게 넷(빵집·의원·방앗간·직물점)은 가게를 꾸리는 일가가 2층 살림방에 산다 (Building.upper)
@@ -485,10 +481,6 @@ export const workFloors = (b: Building): Pos[] => (b.upper ? b.floors.filter((p)
 /** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
 export const BASE_B_COUNT = B.length;
 export const BASE_HOUSES_COUNT = houses.length;
-
-/** 새집 부지 목록 (7×6 칸). 지도의 '새터 부지 N'(type lot) 오브젝트에서 읽는다 */
-export const SOUTH_BUILD_LOTS: readonly { x: number; y: number; w: number; h: number }[] =
-  places.filter(p => p.type === 'lot').map(rectOf);
 
 /** 벌목 나무 (지도의 type loggingTree 점, 이름이 나무 종류). 밑동 칸은 '충돌' 층이 TREE로 막고, 그림은 render/loggingTrees.ts가 계절 색으로 그린다 */
 /** homeTree = 주인공 집 아래 나무(참나무 그림, 베면 잡목 '나무') */
@@ -650,10 +642,10 @@ export const DUNGEON_ROOMS: readonly { name: string; x: number; y: number; w: nu
 /** 게임 중에 이은 워프 문 칸 (축사). 새 게임·불러오기 때 지운다 */
 export const dynamicWarps = new Set<number>();
 
-/** 새 게임 초기화·저장 불러오기 전에 남쪽 새터에 동적으로 지었던 집 상태를 비운다 */
 /** 게임 중에 세운 건물(축사 등)이 덮은 칸의 원래 땅 (칸 번호 → 칸 종류). 새 게임·불러오기 때 되돌린다 */
 export const dynamicGround = new Map<number, number>();
 
+/** 새 게임 초기화·저장 불러오기 전에 게임 중에 세운 건물(축사 등)을 비운다 */
 export function resetDynamicBuildings() {
   B.length = BASE_B_COUNT;
   houses.length = BASE_HOUSES_COUNT;
@@ -666,15 +658,6 @@ export function resetDynamicBuildings() {
   dynamicWarps.clear();
   for (const r of [BARN_ROOM, BARN_ROOM_R, ...VILLAGE_BARN_ROOMS]) {
     if (r) for (let cy = r.y; cy < r.y + r.h; cy++) for (let cx = r.x; cx < r.x + r.w; cx++) bidA[I(cx, cy)] = -1;
-  }
-  for (const lot of SOUTH_BUILD_LOTS) {
-    for (let dy = 0; dy < lot.h; dy++) {
-      for (let dx = 0; dx < lot.w; dx++) {
-        const i = I(lot.x + dx, lot.y + dy);
-        tile[i] = SOIL;
-        bidA[i] = -1;
-      }
-    }
   }
 }
 /** 수레 공방 동쪽 잡화점. 주인 식구 셋이 살며 번갈아 계산대를 지킨다 (사고팔기는 아직 없다) */
@@ -713,8 +696,6 @@ tile[I(...homeWell)] = WELL;
 /** 마을 우물: 성 안 남서쪽 마을 밭 곁. 농부들과 주인공이 여기서도 물을 긷는다 (지도의 type 'well' 오브젝트 바로 위 칸) */
 export const villageWells: Pos[] = places.filter(p => p.type === 'well' && p.name !== '집 앞 우물').map(p => offset(place(p.name), 0, -1));
 for (const w of villageWells) tile[I(...w)] = WELL;
-export const abandonedWell = nearestPlot(offset(hideout.door, 3, 1), 1, 1, SOIL);
-tile[I(...abandonedWell)] = WELL;
 /** 보온석 창고 지하의 소각로 아궁이와 그 앞 칸 (cellarRooms.ts CREMATORY) */
 export const crematorium: Pos = [NEW_ROOMS[CREMATORY].at[0] + FURNACE_MOUTH[0], NEW_ROOMS[CREMATORY].at[1] + FURNACE_MOUTH[1]];
 export const crematoriumYard: Pos = [crematorium[0], crematorium[1] + 1];
@@ -722,15 +703,6 @@ export const crematoriumYard: Pos = [crematorium[0], crematorium[1] + 1];
 export const graveCenter: Pos = place('무덤 터');
 export const crematoriumSpot = (): Pos => [crematoriumYard[0], crematoriumYard[1]];
 export const abandonedFields = new Map<number, number>();
-for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
-  const start = nearestPlot(offset(hideout.door, dx, dy), width, 4, SOIL);
-  for (let y = 0; y < 4; y++) for (let x = 0; x < width; x++) {
-    const i = I(...offset(start, x, y));
-    const kind = [FIELD_ROCK, FIELD_WEEDS, FIELD_STUMP][vari[i] % 3];
-    abandonedFields.set(i, kind);
-    tile[i] = kind;
-  }
-}
 // 주인공 집 앞 밭: 일궈진 고랑(homePlot 4×3)과 이어진 밭 덩어리의 나머지는 돌·잡초·그루터기에 덮여 있다.
 // 연장으로 하나씩 걷어내면 주인공 고랑(HOME_FIELD)이 된다 (rules/farming.ts applyFarm). 이웃 농가가 가져가지 않도록 FIELD로 두지 않는다
 {
@@ -800,6 +772,15 @@ export function area(pos: Pos, radius: number): Pos[] {
 }
 export const marketT = area(place('장터'), 5).filter(p => tile[I(...p)] === ROAD);
 export const VISIT: Building = { id:-1, name:'장터', floors:marketT, door:place('장터'), visitor:true, money:0, hunger:0 };
+/** 남서 지역에서 돌문·다리·동굴을 쓰지 않고 남문에서 걸어 닿는 칸 */
+const southwestOpen = (() => {
+  const seen = new Set<number>([I(137, 190)]);
+  for (const i of seen) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const x = (i % W) + dx, y = Math.floor(i / W) + dy;
+    if (inSouthwest(x, y) && epass(x, y)) seen.add(I(x, y));
+  }
+  return seen;
+})();
 export const fieldT: Pos[] = [], wasteT: Pos[] = [], bankT: Pos[] = [], forestT: Pos[] = [], wildT: Pos[] = [], lakeShoreT: Pos[] = [];
 for (let y=0;y<OUTDOOR_H;y++) for (let x=0;x<W;x++) {
   const t = tile[I(x, y)];
@@ -808,6 +789,7 @@ for (let y=0;y<OUTDOOR_H;y++) for (let x=0;x<W;x++) {
   if (epass(x, y) && ((x>0 && tile[I(x-1,y)]===LAKE) || (x+1<W && tile[I(x+1,y)]===LAKE) || (y>0 && tile[I(x,y-1)]===LAKE) || (y+1<OUTDOOR_H && tile[I(x,y+1)]===LAKE))) {
     lakeShoreT.push([x, y]);
   }
+  if (epass(x, y) && inSouthwest(x, y) && !southwestOpen.has(I(x, y))) continue; // 돌문 너머, 다리·동굴로만 닿는 산에는 떠도는 것을 두지 않는다
   if (t===WILD && epass(x, y)) {
     wildT.push([x, y]);
     if (Math.abs(y-EXIT_W[1])<10) wasteT.push([x, y]);
@@ -837,14 +819,8 @@ export const moatShoreT: Pos[] = lakeShoreT.filter(([x, y]) => [[1, 0], [-1, 0],
 export const fishingShoreT: Pos[] = moatShoreT.length ? moatShoreT : lakeShoreT.length ? lakeShoreT : pierT;
 /** 동쪽 출구: 강 건너 철교 끝 (지도의 '동쪽 철교' 오브젝트) */
 export const EXIT_E: Pos = place('동쪽 철교');
-/** 서문 경비 자리: 서쪽 교역로 줄을 따라 성벽 바로 바깥 */
-export const gateT = (() => {
-  const y = EXIT_W[1];
-  let x = EXIT_W[0];
-  while (x < W - 1 && !(tile[I(x + 1, y)] === WALL || (tile[I(x + 1, y)] === ROAD && x >= townArea.x0))) x++;
-  const spots = area([Math.max(0, x - 2), y], 2);
-  return spots.length ? spots : area(offset(EXIT_W, 6, 0), 2);
-})();
+/** 성문 경비 자리: 하나뿐인 남문을 나선 길목 */
+export const gateT = area([137, 190], 2);
 export const patrolT = [gateT[0], school.door, place('심판과 축제 광장'), VISIT.door, guardH.door, EXIT_E];
 /** 성 안 둘러보기 자리: 경비 순찰 자리에서 성 밖(서쪽 길목·동쪽 철교)을 뺀 것. 싸우지 않는 사람(운반꾼·영주·학자·떠도는 이주민)이 쓴다 */
 export const townPatrolT: Pos[] = patrolT.filter(([x, y]) => inWalls(x, y));

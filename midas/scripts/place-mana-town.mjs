@@ -103,7 +103,7 @@ const owner = new Map(); // 칸 → 건물 번호
 const built = [
   ...BIGS.filter((b) => b.depth !== 'floor' && !WALLED.has(b.name)).flatMap((b) => b.at.map(([x, y]) => ({ name: b.name, file: bigFile(b), x, y, open: b.open ?? [], door: b.door }))),
   ...MANA_HOUSES.map((h, k) => ({ name: h.name, file: `house${k}`, x: h.x - 0.5, bottom: h.y + 1, open: [], door: [h.x + h.door, h.y] })),
-].filter((b) => !['treehouse', 'worldTree'].includes(b.name)); // 성 밖 둘은 그대로 둔다
+].filter((b) => b.name !== 'worldTree'); // 성 밖 큰 나무는 그대로 둔다
 built.forEach((b, id) => {
   const file = join(ART, `${b.file}.png`);
   if (!existsSync(file)) throw new Error(`${b.file}.png가 없다. 먼저 npm run mana를 돌린다`);

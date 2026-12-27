@@ -35,10 +35,9 @@ import { noteRecent } from '../village/recent';
 import { awareOf } from '../village/awareness';
 import { emitWitnessedRumor, rumor, rumorOf } from '../village/rumor';
 import { takePocketCash } from '../village/storage';
-import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, inWalls, tile, underArt } from './map';
+import { EXIT_W, H, I, VISIT, W, crematorium, crematoriumSpot, crematoriumYard, graveCenter, inWalls } from './map';
 import { cheb } from './path';
-import { SOIL } from './tiles';
-import { addDecal, decals, digGrave, graveSpot } from './traces';
+import { addDecal, digGrave, graveSoil, graveSpot } from './traces';
 
 export const PLAYER_CARRIER = -1;
 
@@ -428,10 +427,10 @@ export function burialSpotForP(): [number, number] | null {
     [P.x, P.y],
   ];
   for (const [x, y] of cands) {
-    if (x < 8 || y < 0 || x >= W || y >= H) continue;
-    if (Math.hypot(x - 12, y - 21) > 10) continue;
+    if (x < 0 || y < 0 || x >= W || y >= H) continue;
+    if (Math.hypot(x - graveCenter[0], y - graveCenter[1]) > 8) continue;
     const i = I(x, y);
-    if (tile[i] === SOIL && !decals.has(i) && !underArt.has(i)) return [x, y];
+    if (graveSoil(i)) return [x, y];
   }
   return null;
 }
@@ -507,7 +506,7 @@ export function buryCarriedCorpse(act: (n: number) => void): boolean {
   if (!c) return false;
   const spot = burialSpotForP();
   if (!spot) {
-    log('여기는 땅을 팔 수 없다. 분지 서쪽 무덤 터의 빈 흙으로 옮겨야 한다.');
+    log('여기는 땅을 팔 수 없다. 남문 밖 서쪽 무덤 터의 빈 흙으로 옮겨야 한다.');
     return false;
   }
   if (!spendStamina(c.kind === 'twisted' ? 8 : 5, '시신을 묻는 일')) return false;
@@ -591,8 +590,8 @@ export function carriedCorpseMenu(act: (n: number) => void) {
   const hint = nearCrematorium()
     ? '보온석 창고 지하 소각로 앞이다.'
     : burialSpotForP()
-      ? '분지 서쪽 무덤 터다. 여기에 땅을 파고 묻을 수 있다.'
-      : '분지 서쪽 무덤 터에서 묻거나, 보온석 창고 지하 소각로에서 태울 수 있다.';
+      ? '남문 밖 서쪽 무덤 터다. 여기에 땅을 파고 묻을 수 있다.'
+      : '남문 밖 서쪽 무덤 터에서 묻거나, 보온석 창고 지하 소각로에서 태울 수 있다.';
   choose(`${corpseName(c)}의 시신을 들고 있다. ${hint}`, opts, '나레이션');
 }
 

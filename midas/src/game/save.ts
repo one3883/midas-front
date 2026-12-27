@@ -16,9 +16,12 @@ import { abandonedFields, B, crematoriumSpot, guardH, lodgeH, pass, resetDynamic
 import { resetDynamicFurniture } from './map/furniture';
 import { moveSavedRooms, roomRects } from './map/roomMoves';
 import { clearBarnLots } from './player/placeables';
-import { applyBuiltHouse } from './village/construction';
+import { deckUnder } from './player/deck';
+import { applyGoneHouse, rehomeFromGone } from './village/construction';
 import { applyBarnBuilding, initLivestock, rebuildOldBarns, resiteBarns, settleBarnAnimals } from './village/livestock';
-import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
+import { GRAVE, HOME_FIELD, SOIL, WILD } from './map/tiles';
+import { inSouthwest } from './map/southwestPlan';
+import { W } from './map/town';
 import { CROP_IDS, WHEAT_ID, bigPlants, plantDry, plantKind, plantStage, restoreBigPlants } from './map/crops';
 import { crop, decals, farmSoil, fieldOwner, graves, type Decal } from './map/traces';
 import { HOTBAR_SLOTS, INV_LAYOUT, addStoryItem, countItem, padHotbar, relicMark, slotEmpty, startingInventory } from './player/inventory';
@@ -316,7 +319,7 @@ export function loadGame() {
   farmSoil.fill(0);
   if (st.farmSoil) farmSoil.set(st.farmSoil);
   // 무덤: 지금 지도의 무덤을 지우고 저장된 무덤을 다시 판다
-  for (const [i] of graves) tile[i] = SOIL;
+  for (const [i] of graves) tile[i] = inSouthwest(i % W, Math.floor(i / W)) ? WILD : SOIL;
   graves.clear();
   const cleared = new Set<number>(st.clearedFields ?? []);
   for (const [i, kind] of abandonedFields) tile[i] = cleared.has(i) ? HOME_FIELD : kind;
@@ -338,7 +341,7 @@ export function loadGame() {
   G.barns = G.barns.filter((b) => b.bid !== undefined);
   resiteBarns(G.barns);
   const rebuild = [
-    ...G.constructions.filter((s) => s.status === 'done').map((s) => ({ at: s.houseIdx ?? Infinity, run: () => applyBuiltHouse(s) })),
+    ...G.constructions.filter((s) => s.status === 'done').map((s) => ({ at: s.houseIdx ?? Infinity, run: () => applyGoneHouse(s) })),
     ...G.barns.map((b) => ({ at: b.bid!, run: () => { b.bid = undefined; applyBarnBuilding(b); } })),
   ].sort((a, b) => a.at - b.at);
   for (const r of rebuild) r.run();
@@ -609,11 +612,12 @@ export function loadGame() {
   stableTurn();
   clearBarnLots(); // 새 축사 터에 놓아 둔 상자·작업대는 곁으로 옮긴다
   // 다른 지도 변경 때문에 막힌 칸에 놓인 사람은 가까운 빈 칸으로 옮긴다.
-  unstick(P);
+  if (!P.onDeck || !deckUnder(P.x, P.y)) { P.onDeck = undefined; unstick(P); }
   for (const n of G.npcs) unstick(n);
   restoreSchool(st.school);
   ensureEconomyInitialized();
   ensureLifeRecords();
+  rehomeFromGone();
   clearPersonCache();
   clearPortraitCache();
   glowers.length = 0;

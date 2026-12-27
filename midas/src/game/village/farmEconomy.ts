@@ -4,7 +4,7 @@ import { G } from '../core/state';
 import { dayOf, isWet, seasonOf, type Season } from '../core/time';
 import type { Building, CarryBundle, LaborJob, Npc, Plan, Pos } from '../core/types';
 import { CROP_IDS, CROPS, WHEAT_ID, cropIdAt, isDead, isRipe, isWilted, plantKind } from '../map/crops';
-import { B, H, I, W, abandonedWell, bidA, fieldT, generalStore, hideout, houses, indoor, innH, marketT, outsideOf, parentsH, tile } from '../map/map';
+import { B, H, I, W, bidA, fieldT, generalStore, houses, indoor, innH, marketT, outsideOf, parentsH, tile } from '../map/map';
 import { cheb, roadPath } from '../map/path';
 import { FIELD, WELL } from '../map/tiles';
 import { BARE, TILLED, WATERED, farmSoil, fieldOwner } from '../map/traces';
@@ -66,14 +66,11 @@ export function caravanRestockCoal(): number {
 
 export type FarmAct = 'harvest' | 'water' | 'clearDead' | 'sow' | 'till';
 
-/**
- * 주민이 물을 긷는 우물 좌표. 남문 밖 움막 곁 버려진 우물(map.ts abandonedWell)은 성 밖이라 빼고 성 안 우물만 쓴다.
- * 그 우물이 후보에 있으면 밭 남쪽 끝이나 실내에서 출발한 농부가 물 긷겠다고 성 밖으로 걸어 나갔다
- */
+/** 주민이 물을 긷는 우물 좌표 */
 const WELLS: Pos[] = [];
 for (let y = 0; y < H; y++) {
   for (let x = 0; x < W; x++) {
-    if (tile[I(x, y)] === WELL && !(x === abandonedWell[0] && y === abandonedWell[1])) WELLS.push([x, y]);
+    if (tile[I(x, y)] === WELL) WELLS.push([x, y]);
   }
 }
 
@@ -318,7 +315,6 @@ export function initEconomy() {
     delete h.stonePaidDay;
   }
   for (const h of houses) ensureHouseFields(h);
-  ensureHouseFields(hideout);
   ensureHouseFields(parentsH);
   ensureHouseFields(generalStore);
   generalStore.householdLabel = '잡화점';
@@ -359,7 +355,6 @@ export function initEconomy() {
 /** 구버전 저장 불러오기 시 경제 필드가 없으면 1회 초기화 (이미 심어진 작물·플레이어 밭 보호) */
 export function ensureEconomyInitialized() {
   for (const h of houses) ensureHouseFields(h);
-  ensureHouseFields(hideout);
   ensureHouseFields(parentsH);
   ensureHouseFields(generalStore);
   generalStore.householdLabel ??= '잡화점';

@@ -10,7 +10,7 @@
 | `src/game/map/homeRooms.ts` | 새로 짠 살림집과 가게 2층 (형식과 도구는 `roomKit.ts`) |
 | `src/game/map/publicRooms.ts` | 새로 짠 공공건물 다섯(마을 회관·무상 학교·경비 초소·정거장 숙소·보온석 창고)과 마법사 저택 |
 
-**지도를 다시 새길 때**: 자료를 고친다 → `npm run mana`(그림이 바뀔 때) → `node scripts/place-mana-town.mjs` → `node scripts/build-paper-map.mjs` → `npm run test -- test-town-plan`. 새로 놓은 것은 이미 새긴 tmx에 겹쳐지므로, 있던 것을 **빼거나 옮길 때**는 새기기 전 tmx(커밋 `e137d0ff`의 것)에서 다시 시작한다.
+**지도를 다시 새길 때**: 자료를 고친다 → `npm run mana`(그림이 바뀔 때) → `node scripts/place-mana-town.mjs` → `node scripts/place-southwest.mjs` → `node scripts/build-paper-map.mjs` → `npm run test -- test-town-plan`. 새로 놓은 것은 이미 새긴 tmx에 겹쳐지므로, 있던 것을 **빼거나 옮길 때**는 새기기 전 tmx(커밋 `e137d0ff`의 것)에서 다시 시작한다.
 
 - 초안과 달라진 것: 마을 밭은 11×11과 24×7, 우리 밭은 20×7이다(먹을 것이 줄지 않게). 마을 축사 자리는 (116,78) 15×7이고 마구간 그림이다. 우리 축사 터는 닭장 (148,170) 5×6, 마구간 (162,159) 15×9다. 남문 밖 길을 덮던 큰 나무는 남서 구릉 안에서 옮겨 심었다.
 - 큰 집 문은 `빵집`, 물레방아 채 문은 `방앗간`이다. 여관 일가는 `빵집`을 꾸리면서 `빵집` 2층에 산다(2026-12-27 사용자 요청으로 여관 2층에서 옮김). 여관 2층은 작은 손님방 셋과 안쪽 큰 손님방이다.
@@ -51,7 +51,7 @@
 2. 좌표는 그림이 없는 순수 자료 모듈 하나에 두고, 스크립트와 `manaTown.ts`가 함께 읽는다. `pack-mana.mjs`처럼 node에서 `.ts`를 바로 불러올 수 있다.
 3. 집은 `BIGS`에 넣는다. `pack-mana.mjs`에 견본 오리기를 pngjs로 옮겨 `@h6v2` 같은 이름의 시트로 쓰게 한다(4절).
 4. 막는 칸은 `mana-seed/place/big-*.png`의 투명하지 않은 칸(한 칸의 16분의 9 이상)으로 정한다. 서로 붙은 두 건물의 맞닿은 칸은 건물 층 대신 소품 층(STALL)에 적는다. 건물 층에서 이어지면 `room()`이 한 건물로 묶는다.
-5. 순서: 생성기 → remove-overlapping-trees → place-signposts → place-shop-hours → **place-mana-town** → build-paper-map.
+5. 순서: 생성기 → remove-overlapping-trees → place-signposts → place-shop-hours → **place-mana-town** → place-southwest(2026-12-28) → build-paper-map.
 
 **문**: `room(name)`은 `door` 표식에서 위로 0~2칸 안의 건물 칸을 문으로 삼고, 같은 이름의 `warp`·`warpExit` 방에 잇는다. 문 표식만 옮기면 지금 실내를 그대로 쓴다.
 

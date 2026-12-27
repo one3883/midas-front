@@ -76,9 +76,6 @@ function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
   for (const other of G.barns) {
     if (bx < other.x + other.w + 1 && bx + w + 1 > other.x && by < other.y + other.h + 1 && by + h + 1 > other.y) return false;
   }
-  for (const c of G.constructions) {
-    if (bx < c.x + c.w + 1 && bx + w + 1 > c.x && by < c.y + c.h + 1 && by + h + 1 > c.y) return false;
-  }
   for (let dy = 0; dy < h; dy++) {
     for (let dx = 0; dx < w; dx++) {
       const x = bx + dx;

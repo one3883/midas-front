@@ -19,7 +19,7 @@ const SEASONAL_SETS = new Set([
 ]);
 const SEASONAL_FULL_ENV = new Set(['Minifantasy_ForgottenPlainsTiles', LAKE_SHEET]);
 const WATER_LAYER = '미다스 강과 강기슭';
-/** 생성기가 계절마다 따로 그려 둔 아틀라스(남서 구릉·남동 숲·고원 나무집). 원본 파일이 가을이고, 나머지 계절은 같은 폴더의 -spring/-summer/-winter 파일이다 */
+/** 생성기가 계절마다 따로 그려 둔 아틀라스(남서 구릉·남동 숲). 원본 파일이 가을이고, 나머지 계절은 같은 폴더의 -spring/-summer/-winter 파일이다 */
 const SWAP_PREFIX = '계절 ';
 const SWAP_SUFFIX: Record<Season, string> = { 봄: '-spring', 여름: '-summer', 가을: '', 겨울: '-winter' };
 const swapKey = (name: string, season: Season) => SWAP_SUFFIX[season] ? name + SWAP_SUFFIX[season] : name;

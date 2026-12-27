@@ -84,7 +84,7 @@
 
 tmx가 바뀐 커밋을 받았으면, `npm run deploy:assets`나 화면 확인 전에 아래 순서로 돌린다.
 
-1. `node scripts/build-walled-town.mjs` → remove-overlapping-trees → place-signposts → place-shop-hours → **place-mana-town**(새 마을 배치, 2026-12-27) → build-paper-map
+1. `node scripts/build-walled-town.mjs` → remove-overlapping-trees → place-signposts → place-shop-hours → **place-mana-town**(새 마을 배치, 2026-12-27) → **place-southwest**(남서 네 계절 땅, 2026-12-28) → build-paper-map
 2. `git diff --ignore-cr-at-eol`로 tmx 내용이 바뀌지 않았는지 확인한다.
 3. 줄바꿈만 바뀐 것은 되돌린다.
 

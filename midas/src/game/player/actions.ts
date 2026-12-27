@@ -1,6 +1,8 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
 import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
+import { touchSouthwest } from '../village/southwest';
+import { bringParty, caveWay, deckStep } from './deck';
 import { farmBusy } from './farmWork';
 import { PLAYER_STEP_MS } from '../rules/movement';
 import { creatorStepMul, testOn } from './creatorMode';
@@ -154,12 +156,15 @@ export function move(dx: number, dy: number) {
   // 워프 문: 문 칸에 선 채 건물 쪽(바깥 문은 위, 실내 출구는 아래)으로 가면 짝 문 칸으로 넘어간다.
   // 자동 걷기는 짝 문 칸까지의 차이를 그대로 넘기므로 그것도 넘어가기로 본다 (map/map.ts warpIn·warpOut)
   const here = I(P.x, P.y);
-  const pair = warpIn.get(here) ?? warpOut.get(here);
-  const warpThrough = !!pair && ((pair[0] === P.x + dx && pair[1] === P.y + dy) || (dx === 0 && (warpIn.has(here) ? dy < 0 : dy > 0)));
+  const cave = P.onDeck ? undefined : caveWay.get(here); // 동굴도 앞 칸에서 위로 걸으면 짝 동굴 앞으로 나온다 (player/deck.ts)
+  const pair = warpIn.get(here) ?? warpOut.get(here) ?? cave;
+  const warpThrough = !!pair && ((pair[0] === P.x + dx && pair[1] === P.y + dy) || (dx === 0 && (warpIn.has(here) || cave ? dy < 0 : dy > 0)));
   let sx = dx;
   let sy = dy;
-  let nx = warpThrough ? pair![0] : P.x + sx;
-  let ny = warpThrough ? pair![1] : P.y + sy;
+  const plank = warpThrough ? undefined : deckStep(P.x, P.y, !!P.onDeck, dx, dy); // 골짜기 위 나무다리
+  if (plank === null) return;
+  let nx = warpThrough ? pair![0] : plank ? plank.at[0] : P.x + sx;
+  let ny = warpThrough ? pair![1] : plank ? plank.at[1] : P.y + sy;
   if (nx < 0 || ny < 0 || nx >= W || ny >= H) return;
   if (ch3Blocks(nx, ny)) return; // 3장 수업 중엔 교실 밖으로 못 나간다
   // 적에게 걸어가면 먼저 때린다 (선제공격)
@@ -192,8 +197,8 @@ export function move(dx: number, dy: number) {
     canStepCell(P.x, P.y, tx, ty, (cx, cy) => (pass(cx, cy) || swimTo(cx, cy)) && tile[I(cx, cy)] !== RIVER) &&
     !G.foes.some((foe) => !foe.follow && foe.x === tx && foe.y === ty);
   const t = tile[I(nx, ny)];
-  if (warpThrough) {
-    // 짝 문 칸으로 바로 넘어간다 (벽 검사 없음)
+  if (warpThrough || plank) {
+    // 짝 문 칸이나 다리 발판으로 바로 넘어간다 (벽 검사 없음)
   } else if (!isDirectStepOk(nx, ny) && sx !== 0 && sy !== 0) {
     // 대각선 이동이 모서리·벽 틈에 걸리면 통과 가능한 한 축으로 미끄러진다
     if (isDirectStepOk(P.x + sx, P.y)) {
@@ -253,6 +258,9 @@ export function move(dx: number, dy: number) {
   const wasRiding = riding();
   P.x = nx;
   P.y = ny;
+  const offDeck = P.onDeck && !plank?.on;
+  P.onDeck = plank?.on || undefined;
+  if (offDeck || (warpThrough && cave)) bringParty();
   const seat = playerSeat();
   if (seat) P.facing = [seat.face[0], seat.face[1]]; // 여관 의자에 앉으면 탁자를 본다
   if (wasSwimming !== inLake(P.x, P.y)) {
@@ -725,7 +733,7 @@ export function talk() {
   // ── 사람 ──
   // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
   const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
-  if (!c.length && touchDungeonThing()) return; // 회관의 레버, 던전의 궤짝 (village/hallDungeon.ts)
+  if (!c.length && (touchDungeonThing() || touchSouthwest())) return; // 회관의 레버, 던전의 궤짝 (village/hallDungeon.ts)
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();

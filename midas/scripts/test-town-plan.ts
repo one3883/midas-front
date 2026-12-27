@@ -6,7 +6,7 @@ import { G } from '../src/game/core/state';
 import { dayOf, seasonOf } from '../src/game/core/time';
 import { initVillage } from '../src/game/initVillage';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, SOUTH_BUILD_LOTS, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON } from '../src/game/map/map';
+import { pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON } from '../src/game/map/map';
 import { bfs } from '../src/game/map/path';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, RIVER, ROAD, WALL } from '../src/game/map/tiles';
 import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
@@ -119,9 +119,9 @@ const reach = walkFrom(...outside);
   assert.deepEqual([...BARN_LOTS, ...VILLAGE_BARN_SPOTS].map((r) => [r.x, r.y, r.w, r.h]), PLAN_RECTS.map(([, , r]) => [...r]), '축사 자리');
 }
 
-// 성 밖: 교역로·광산·새터·외출 자리가 남문에서 이어진다
+// 성 밖: 교역로·광산·외출 자리가 남문에서 이어진다
 {
-  for (const [name, [x, y]] of [['서쪽 교역로', EXIT_W], ...OUTING_SPOTS.map((s) => [s.name, s.at]), ...SOUTH_BUILD_LOTS.map((l, k) => [`새터 ${k + 1}`, [l.x + 3, l.y + l.h]])] as [string, [number, number]][]) assert.ok(reach.has(I(x, y)), `${name} (${x},${y})에 걸어서 닿는다`);
+  for (const [name, [x, y]] of [['서쪽 교역로', EXIT_W], ...OUTING_SPOTS.map((s) => [s.name, s.at])] as [string, [number, number]][]) assert.ok(reach.has(I(x, y)), `${name} (${x},${y})에 걸어서 닿는다`);
   assert.ok(cellsOf([MINE!.x, MINE!.y, MINE!.w, MINE!.h]).some(([x, y]) => reach.has(I(x, y))), '동쪽 광산에 들어갈 수 있다');
 }
 

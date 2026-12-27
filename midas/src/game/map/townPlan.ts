@@ -43,7 +43,7 @@ export const OTHER_DOORS: readonly (readonly [name: string, door: Spot])[] = [
 /** 길: 꺾은 점들을 이은 너비 w칸의 띠. dirt = 흙길, 아니면 돌길 */
 export interface PlanRoad { w: number; dirt?: true; at: readonly Spot[] }
 export const PLAN_ROADS: readonly PlanRoad[] = [
-  { w: 5, at: [[133.5, 133], [134, 143], [137.6, 152], [137.4, 160], [137.3, 168], [137.5, 196]] }, // 광장에서 남문까지
+  { w: 5, at: [[133.5, 133], [134, 143], [137.6, 152], [137.4, 160], [137.3, 168], [137.5, 187]] }, // 광장에서 남문까지
   { w: 2.6, at: [[77.6, 130.6], [90, 132], [102, 132.4], [120, 131]] },
   { w: 2.6, at: [[156, 126.6], [179, 126.6]] },
   { w: 2.4, at: [[134.5, 143.4], [150, 143.6], [166.6, 143.2]] },
@@ -65,8 +65,6 @@ export const PLAN_ROADS: readonly PlanRoad[] = [
   { w: 2.2, dirt: true, at: [[139, 170], [146, 170], [151, 168.8]] },
   { w: 1.7, dirt: true, at: [[150, 168.7], [174, 168.6]] },
   { w: 1.6, dirt: true, at: [[123.5, 85.4], [123.5, 90]] },
-  // 남문 밖: 상단이 다니는 남서 길과 새터 쪽 길
-  { w: 3, dirt: true, at: [[95, 194.5], [104, 192.4], [114, 190.8], [126, 190.2], [138, 190.4], [148, 187.4]] },
 ];
 /** 회관 앞뜰 */
 export const HALL_COURT: Rect = [125, 67, 25, 11];
@@ -94,6 +92,8 @@ const UPPER_BROOK: Rect = [WATERFALL[0], 76, FALL_W, 26];
 const BROOK: readonly Spot[] = [[167, 75], [166.8, 90], [168.2, 100], [168.7, 107.9], [174.4, 114], [175.2, 121], [174.8, 133], [174.8, 143], [181, 149]];
 const OUTLET: readonly Spot[] = [[194.6, 156.4], [200.4, 156.2], [202.6, 159], [202.6, 179]];
 const lakeAt = (x: number, y: number) => ((x - 188.4) / 9.6) ** 2 + ((y - 152.4) / 6.8) ** 2 + 0.09 * Math.sin((x + 14) * 1.1 + y * 0.5) <= 1;
+/** 남문을 나선 첫 줄. 여기부터 아래는 남서 지역이다 */
+const SOUTHWEST_Y = 188;
 /** 꺾은 선에서 (x, y)까지의 거리 */
 function gap(line: readonly Spot[], x: number, y: number) {
   let best = Infinity;
@@ -115,6 +115,7 @@ export const planWater = (x: number, y: number) => y >= 76 && y <= 176 && x >= 7
 export const waterUnder = (x: number, y: number) => (within(STONE_BRIDGE, x, y) || within(PIER, x, y)) && (lakeAt(x + 0.5, y + 0.5) || gap(BROOK, x + 0.5, y + 0.5) < 2);
 /** 칸 (x, y)에 깔리는 길. 돌길이 흙길보다 먼저다 */
 export const planRoad = (x: number, y: number): 'stone' | 'dirt' | null => {
+  if (y >= SOUTHWEST_Y) return null; // 남문 밖은 남서 지역이 정한다 (scripts/place-southwest.mjs)
   if (PLAN_LAWNS.some((r) => within(r, x, y))) return null;
   if (PLAN_PAVED.some((r) => within(r, x, y))) return 'stone';
   const on = PLAN_ROADS.filter((r) => gap(r.at, x + 0.5, y + 0.5) <= r.w / 2);

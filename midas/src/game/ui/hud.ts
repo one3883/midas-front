@@ -7,6 +7,7 @@
 
 import { outOfSight } from '../map/cellars';
 import { dungeonHint } from '../village/hallDungeon';
+import { southwestHint } from '../village/southwest';
 import { G } from '../core/state';
 import { dayOf, dayStr, hourOf, seasonOf, tempAt, type Season } from '../core/time';
 import type { Foe, Person } from '../core/types';
@@ -147,15 +148,12 @@ const MINIMAP_SPAN = 84; // 미니맵에 보이는 타일 폭 (주변 84×84칸)
 let mmCanvas: HTMLCanvasElement | null = null;
 let mmSeason: Season | null = null;
 let mmBuildings = -1;
-let mmConstructions = -1;
 
 function ensureMinimapTerrain(): HTMLCanvasElement {
   const s = seasonOf(dayOf());
-  const activeBuild = G.constructions.filter((c) => c.status === 'building').length;
-  if (mmCanvas && mmSeason === s && mmBuildings === B.length && mmConstructions === activeBuild) return mmCanvas;
+  if (mmCanvas && mmSeason === s && mmBuildings === B.length) return mmCanvas;
   mmSeason = s;
   mmBuildings = B.length;
-  mmConstructions = activeBuild;
   if (!mmCanvas) {
     mmCanvas = document.createElement('canvas');
     mmCanvas.width = W;
@@ -182,11 +180,6 @@ function ensureMinimapTerrain(): HTMLCanvasElement {
                     : pal.grass;
       g.fillRect(x, y, 1, 1);
     }
-  }
-  // 남쪽 새터 건설 중인 집 표시
-  g.fillStyle = '#e0aa42';
-  for (const c of G.constructions) {
-    if (c.status === 'building') g.fillRect(c.x, c.y, c.w, c.h);
   }
   return mmCanvas;
 }
@@ -776,7 +769,7 @@ function drawWatchDock() {
  * 지하·2층 방의 출구(계단 구멍)에 서면 '아래로 걸으면 1층'을 띄운다. 계단 그림이 작아 지나치기 쉬워서다
  */
 function stairsHint(): string {
-  const thing = dungeonHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
+  const thing = dungeonHint() || southwestHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
   if (thing) return thing;
   const pb = bidA[I(P.x, P.y)];
   const b = pb >= 0 ? B[pb] : undefined;

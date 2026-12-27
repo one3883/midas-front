@@ -5,13 +5,12 @@ import { R, chance, rpick } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc } from '../core/types';
-import { EXIT_W, VISIT, guardH, lordH } from '../map/map';
+import { EXIT_W, VISIT } from '../map/map';
 import { P, pMonster } from '../player/player';
 import { choose } from '../ui/choice';
 import { log } from '../ui/log';
 import { dress, mk, removeNpc } from '../units/people';
 import { addBond } from '../units/relations';
-import { HOUSE_BUILD_COST, activeCarpenter, freeBuildLot, startHouseConstruction } from './construction';
 import { buyLordHouse, checkInMigrants, lendLordHouse } from './lodging';
 import { caravanRestockCoal } from './farmEconomy';
 import { migrantPurse } from '../rules/lodging';
@@ -74,16 +73,14 @@ export function fugitiveMeet(n: Npc) {
 }
 
 /**
- * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사, 남쪽 새터에 집을 지어 정착할 새 식구.
+ * 새로 오는 사람들 (아침 7시): 죽은 경비병 자리를 메울 병사와 정착할 새 식구.
  * 비어 있는 영주 소유 집이 있으면 영주에게 집값(rules/lodging.ts LORD_HOUSE_PRICE)을 치르고 들어간다(경비병은 영주가 그냥 내준다).
- * 그게 안 되면 목수(목수 겸 수레공)에게 건축비(60닢)를 낼 수 있을 때 며칠에 걸쳐 남쪽 새터에 집을 짓고,
- * 돈·목수·부지가 없으면 성 안을 떠돌다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
+ * 그게 안 되면 정거장 숙소에 묵고, 방값도 없으면 성 안을 떠돌다 다른 고장으로 떠나거나 뒤틀린 자가 된다.
  */
 export function newcomers(d: number) {
-  const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.buildSiteId !== undefined || n.nomad !== undefined || !!n.lodger));
+  const buildingGuard = G.npcs.some((n) => n.job === '경비병' && (n.nomad !== undefined || !!n.lodger));
   if (G.npcs.filter((n) => n.job === '경비병').length < 2 && d - G.guardLostDay >= 2 && !buildingGuard) {
-    const canPay = lordH.money >= HOUSE_BUILD_COST && !!freeBuildLot() && !!activeCarpenter();
-    const g = mk('경비병', canPay ? guardH : VISIT, 24 + R(15), {
+    const g = mk('경비병', VISIT, 24 + R(15), {
       shift: G.npcs.some((n) => n.job === '경비병' && n.shift === 'night') ? 'day' : 'night',
     });
     g.x = 0;
@@ -93,9 +90,6 @@ export function newcomers(d: number) {
     if (lendLordHouse([g])) {
       log(`영주가 잿빛 하류에서 새 경비병을 뽑고, 제 소유 빈집이던 ${J(g.home.name, '을', '를')} 내주었다.`);
       rumor('새 경비병이 왔대. 영주가 갖고 있던 빈집에 들었다나 봐.');
-    } else if (canPay && startHouseConstruction([g], true, lordH)) {
-      log('영주가 잿빛 하류에서 새 경비병을 뽑고 목수에게 집값을 치렀다. 남쪽 새터에 경비병 집을 짓는다.');
-      rumor('새 경비병이 왔대. 기존 빈집 대신 남쪽 농지길 아래에 새집을 짓는다나 봐.');
     } else {
       g.home = VISIT;
       g.purse = migrantPurse(R(1000) / 1000);
@@ -113,9 +107,9 @@ export function newcomers(d: number) {
     return;
   }
 
-  const activeSettlers = G.npcs.filter((n) => n.buildSiteId !== undefined || n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined)).length;
+  const activeSettlers = G.npcs.filter((n) => n.nomad !== undefined || (!!n.lodger && n.lodgeGroup !== undefined)).length;
   if (activeSettlers < 4 && chance(0.35)) {
-    const canBuild = chance(0.6) && !!freeBuildLot() && !!activeCarpenter();
+    chance(0.6); // 새집을 짓던 때의 주사위. 뒤의 난수 차례가 바뀌지 않게 굴리기만 한다
     const jobs = ['흙꾼', '농부'];
     const a = mk(rpick(jobs), VISIT, 25 + R(25));
     a.x = 0;
@@ -139,12 +133,6 @@ export function newcomers(d: number) {
     for (const m of members) if (m.job !== '아이') m.purse = migrantPurse(R(1000) / 1000);
     if (buyLordHouse(members)) {
       // 영주 소유 빈집을 샀다 (로그·소문은 buyLordHouse가 남긴다)
-    } else if (canBuild && startHouseConstruction(members, false)) {
-      for (const m of members) delete m.purse; // 집 짓는 큰돈은 바깥에서 들고 온 몫이다 (지갑 닢과 따로)
-      const site = G.constructions.find((s) => s.id === a.buildSiteId);
-      if (site && awareOf(site.doorX, site.doorY, 'sight')) {
-        log('잿빛 하류에서 온 식구가 목수에게 큰돈을 건네고 남쪽 농지길 아래에 새집을 짓기 시작했다.');
-      }
     } else {
       // 집 지을 돈은 없어도 들고 온 닢으로 정거장 숙소에 방을 잡는다. 방값도 없으면 바깥을 떠돈다
       if (checkInMigrants(members)) {

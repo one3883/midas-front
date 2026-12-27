@@ -22,7 +22,7 @@ import { unitAt } from '../combat/grid';
 import { outingBlocksEating } from '../combat/outing';
 import { bindFriend } from '../combat/rightArm';
 import { CROP_IDS, CROPS, clearPlant } from '../map/crops';
-import { B, I, bidA, epass, hideout, homePlot, houses, offset, parentsH, tile } from '../map/map';
+import { B, I, bidA, epass, homePlot, houses, offset, parentsH, tile } from '../map/map';
 import { cheb } from '../map/path';
 import { HOME_FIELD } from '../map/tiles';
 import { BARE, farmSoil, fieldOwner } from '../map/traces';
@@ -56,10 +56,10 @@ export const hiding = () => P.story === 'ch6' || P.story === 'main';
 const oldHome = () => houses[5];
 /**
  * 부모가 사는 집. 그날 밤 뒤로 부모는 집을 비우고 성 안 서쪽 부모님 집(map.ts parentsH)으로 옮겨 간다 (moveParentsOut).
- * 옮기기 전에는 원래 집(주인공 집)이다. 부모가 움막으로 나가던 옛 판의 저장도 그대로 읽는다
+ * 옮기기 전에는 원래 집(주인공 집)이다.
  */
 export const parentsHome = () =>
-  family(parentsH).length && P.home !== parentsH ? parentsH : family(hideout).length && P.home !== hideout ? hideout : oldHome();
+  family(parentsH).length && P.home !== parentsH ? parentsH : oldHome();
 const parents = () => family(parentsHome()).filter((n) => n.job !== '아이');
 
 /**

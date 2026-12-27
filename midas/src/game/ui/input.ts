@@ -10,6 +10,8 @@
 
 import { outOfSight } from '../map/cellars';
 import { dungeonThingAt, touchDungeonThing } from '../village/hallDungeon';
+import { southwestThingAt, touchSouthwest } from '../village/southwest';
+import { caveWay, deckStep, playerPath } from '../player/deck';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { finishTurn } from '../core/turn';
@@ -17,7 +19,7 @@ import type { Npc, Pos } from '../core/types';
 import { CB } from '../combat/combat';
 import { cancelPending, chooseDew, combatClick, confirmAim } from '../combat/combatInput';
 import { H, I, W, crematorium, crematoriumSpot, outsideOf, pass, tile, warpIn, warpOut } from '../map/map';
-import { D8, bfs, cheb } from '../map/path';
+import { D8, cheb } from '../map/path';
 import { act, animalHandWork, attackCommand, canStep, move, openAnimalMenu, putDownCarried, talk, throwDew } from '../player/actions';
 import { animalAt, animalNearP, harvestAnimalByPlayer } from '../village/livestock';
 import { workFarm } from '../player/farming';
@@ -191,7 +193,7 @@ export function autoWalkTick() {
   const swimNow = tile[I(P.x, P.y)] === LAKE;
   const walkable = (x: number, y: number) => (pass(x, y) || (swimNow && tile[I(x, y)] === LAKE)) && !playerLockedDoor(x, y, h);
   const warpAdj = (px: number, py: number, qx: number, qy: number) => {
-    const wt = warpIn.get(I(px, py)) ?? warpOut.get(I(px, py));
+    const wt = warpIn.get(I(px, py)) ?? warpOut.get(I(px, py)) ?? caveWay.get(I(px, py));
     return !!wt && wt[0] === qx && wt[1] === qy;
   };
   const needPath =
@@ -201,13 +203,13 @@ export function autoWalkTick() {
     autoWalk.goal[1] !== ty ||
     nextCell === undefined ||
     (Math.max(Math.abs(nx0 - P.x), Math.abs(ny0 - P.y)) !== 1 && !warpAdj(P.x, P.y, nx0, ny0)) ||
-    !walkable(nx0, ny0);
+    !(walkable(nx0, ny0) || deckStep(P.x, P.y, !!P.onDeck, nx0 - P.x, ny0 - P.y));
   if (needPath) {
     autoWalk.goal = [tx, ty];
-    autoWalk.path = bfs(P.x, P.y, tx, ty, walkable) ?? [];
+    autoWalk.path = playerPath(P.x, P.y, tx, ty, walkable) ?? [];
     if (!autoWalk.path.length) {
       // 문이 잠겨서 못 가는 거라면 그렇다고 알린다
-      const shut = (bfs(P.x, P.y, tx, ty, pass) ?? []).map((c) => playerLockedDoor(c % W, (c / W) | 0, h)).find((s) => s);
+      const shut = (playerPath(P.x, P.y, tx, ty, pass) ?? []).map((c) => playerLockedDoor(c % W, (c / W) | 0, h)).find((s) => s);
       if (shut) shopLockedNotice(shut);
       else autoWalk.lost?.();
     }
@@ -409,6 +411,13 @@ function tapMap(bx: number, by: number) {
   if (thing && !pMonster()) {
     if (thing.near()) touchDungeonThing();
     else walkTo(() => thing.to, thing.near, touchDungeonThing);
+    return;
+  }
+  // 남서 지역의 돌문과 경고판 (village/southwest.ts)
+  const stone = southwestThingAt(x, y);
+  if (stone) {
+    if (stone.near()) touchSouthwest();
+    else walkTo(() => stone.to, stone.near, touchSouthwest);
     return;
   }
   // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)

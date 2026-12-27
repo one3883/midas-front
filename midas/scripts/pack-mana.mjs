@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import pngjs from 'pngjs';
 import { ATLAS, ATLAS_H, ATLAS_W, CUTS, WEATHER_ART, WEATHER_SIZE } from '../src/game/render/manaPlace.ts';
-import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, LOT_HOUSES, MANA_HOUSES, SAMPLES, WHEEL, WILD_HOUSES } from '../src/game/render/manaTown.ts';
+import { BARN_ART, BARN_WIDTHS, bigFile, BIGS, HOUSE_PACKS, housePlan, MANA_HOUSES, SAMPLES, WHEEL, WILD_HOUSES } from '../src/game/render/manaTown.ts';
 import { FOAL_CELLS, FOAL_COL, HORSE_CELL, HORSE_COATS, HORSE_ROWS, HORSE_SHEET, SHADE_COL } from '../src/game/render/manaHorse.ts';
 import { LAKE_CUTS, LAKE_SHEET } from '../src/game/render/manaLake.ts';
 import { BEAST_CUTS, BEAST_SHEET } from '../src/game/render/manaBeast.ts';
@@ -158,7 +158,6 @@ const buildHouse = (h, name) => HOUSE_PACKS[h.pack].forEach((file, snow) => {
 });
 MANA_HOUSES.forEach((h, k) => buildHouse(h, `house${k}`));
 WILD_HOUSES.forEach((h, k) => buildHouse(h, `wild${k}`));
-LOT_HOUSES.forEach((h, k) => buildHouse(h, `lot${k}`));
 /** 눈 그림이 없는 팩: 지붕(푸르거나 붉은 기와)과 볕 받는 밝은 돌 윗면만 하얗게 덮는다. rows = 지붕이 있는 줄까지만 (0 = 전부).
  *  노란 지붕(견본 v4)은 색으로 벽과 가릴 수 없어, 점마다 자리가 같은 파란 지붕 그림(guide)을 보고 눈 자리를 정한다 */
 const snowy = (src, rows, guide = src) => {

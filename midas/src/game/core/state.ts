@@ -34,7 +34,7 @@ export const G = {
   items: [] as Item[],
   pendingGraves: [] as PendingGrave[], // 옛 저장 호환용 (지금은 죽으면 시체가 남는다: corpses)
   corpses: [] as Corpse[], // 지도 위에 쓰러져 있는 시체 (map/corpses.ts)
-  constructions: [] as ConstructionSite[], // 남쪽 새터 새집 공사장 (village/construction.ts)
+  constructions: [] as ConstructionSite[], // 옛 저장에만 있다: 성 밖에 짓던 새집 (village/construction.ts)
   nextSiteId: 1,
   barns: [] as BarnSite[], // 가축 보유 가구 옆 마굿간·닭장 (village/livestock.ts)
   homeOrder: null as HomeOrder | null, // 목수에게 맡긴 주인공 집 공사 하나 (village/homeWorks.ts)

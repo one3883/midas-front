@@ -10,7 +10,7 @@ import type { Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
 import { G } from '../core/state';
 import { P } from '../player/player';
-import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HALL_SECRET, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { B, BIG_TREES, BOULDERS, dynamicGround, HALL_SECRET, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { CREMATORY } from '../map/cellarRooms';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
 import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, STONE, TREE, WALL, WELL } from '../map/tiles';
@@ -19,10 +19,11 @@ import { DECO_ART, DECO_LIGHT, DECO_TURN, fenceCut } from './manaDeco';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
 import { GATE_YARD, HALL_COURT, PLAN_LAWNS, PLAN_STEPS, waterUnder } from '../map/townPlan';
 import { fenceCells, PLAN_FENCES, PLAN_PLOTS, PROP_KINDS, propCells, SHOP_POSTS, TOWN_PROPS, WORN_EARTH, type PropKind } from '../map/townProps';
-import { bigFile, BIGS, BOARDS, FALL, FOUNTAIN, housePlan, LOT_HOUSES, MANA_HOUSES, PLACE_FILES, PLAZA, SIDE_WALLS, TOWN_GROUND, WHEEL, WILD_HOUSES, type ManaHouse } from './manaTown';
+import { bigFile, BIGS, BOARDS, FALL, FOUNTAIN, housePlan, MANA_HOUSES, PLACE_FILES, PLAZA, SIDE_WALLS, TOWN_GROUND, WHEEL, WILD_HOUSES, type ManaHouse } from './manaTown';
 import { loadManaPeople, manaImage } from './manaPeople';
 import { isInnPack, LONE_ROOMS, MANA_ROOMS, ROOM_PACK, wallRows, wornLook, type Item, type RoomPack, type RoomPlan } from './manaRooms';
-import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneRoad, isStoneYard, isTrail, STEPS, TOWN_CLIFFS, type Wild } from './manaWild';
+import { drawSouthwest, laySouthwest } from './southwest';
+import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneRoad, isStoneYard, isTrail, TOWN_CLIFFS, type Wild } from './manaWild';
 import { WAGON, WARES, wagonHere } from '../village/wagon';
 import { oldRow, standSlices, type Pixels, type Slice } from './standRows';
 import { wheelFrame } from './watermill';
@@ -86,20 +87,10 @@ const houseBid = (h: ManaHouse) => structBid[I(h.x + h.door, h.y)];
 /** 옛 타일(건물·성벽·나무·소품)을 걷어내는 칸: 야외 전체와 새 그림으로 바꾼 방 (그 그림자도 뺀다) */
 export const manaHides = (i: number) => manaOn && (i < W * OUTDOOR_H || !!manaRoomAt(i % W, (i / W) | 0));
 export const manaShadows = () => (manaOn ? [
-  ...[...MANA_HOUSES, ...WILD_HOUSES, ...lotHouses().map((s) => s.house)].map((h) => ({ x: h.x, y: h.y - 5, w: h.w, h: 6, round: false })),
+  ...[...MANA_HOUSES, ...WILD_HOUSES].map((h) => ({ x: h.x, y: h.y - 5, w: h.w, h: 6, round: false })),
   ...BIGS.flatMap((b) => b.at.flatMap(([x, y]) => (b.shade ?? []).map(([a, c, w, h]) => ({ x: x + a, y: y + c, w, h, round: false })))),
   ...BIGS.filter((b) => b.name !== 'garden' && !b.depth && !b.shade).flatMap((b) => b.at.map(([x, y]) => ({ x: x + b.solid[0], y: y + b.solid[1] + (b.eaves ?? 0), w: b.solid[2], h: b.solid[3] - (b.eaves ?? 0), round: false }))),
 ] : []);
-/** 다 지은 새터 집과 그 그림 (문 줄은 터의 맨 아랫줄) */
-const lotPlans = new Map<string, ManaHouse>(); // 설계도(housePlan)가 집마다 하나씩 남으므로 터마다 한 번만 만든다
-export const lotHouses = () => G.constructions.flatMap((s) => {
-  if (s.status !== 'done' || s.houseIdx === undefined) return [];
-  const kind = s.id % LOT_HOUSES.length;
-  const key = `${kind}|${s.x}|${s.y}|${s.h}`;
-  let house = lotPlans.get(key);
-  if (!house) lotPlans.set(key, house = { ...LOT_HOUSES[kind], x: s.x, y: s.y + s.h - 1 });
-  return [{ kind, houseIdx: s.houseIdx, house }];
-});
 /** 막혀 있는데 새 건물 그림이 덮지 않는 칸에 세우는 소품. 옛 그림의 계단·기둥·처마가 막던 자리다 */
 export interface Filler { x: number; y: number; name: string }
 let fillers: Filler[] = [];
@@ -230,7 +221,7 @@ function layStructures(g: CanvasRenderingContext2D, season: Season, X: number, Y
     stamp(g, 'bridge', bx + k - X, by - Y, [k === 0 ? 0 : k === w - 1 ? 5 : 1 + ((k - 1) % 4), 0, 1, 4]);
   }
   for (const c of wild.cliffs) if (near(c.x, c.y, 1, 1)) stamp(g, `cliff|${season}`, c.x - X, c.y - Y, [c.col - 17, c.row, 1, 1]);
-  for (const [sx, sy, w, h] of [...STEPS, ...PLAN_STEPS]) if (near(sx, sy, w, h)) for (let k = 0; k < h; k++) for (let c = 0; c < w; c++) stamp(g, `steps|${season}`, sx + c - X, sy + k - Y, [c === 0 ? 0 : c === w - 1 ? 2 : 1, k === h - 1 ? 3 : 2 + (k % 2), 1, 1]);
+  for (const [sx, sy, w, h] of PLAN_STEPS) if (near(sx, sy, w, h)) for (let k = 0; k < h; k++) for (let c = 0; c < w; c++) stamp(g, `steps|${season}`, sx + c - X, sy + k - Y, [c === 0 ? 0 : c === w - 1 ? 2 : 1, k === h - 1 ? 3 : 2 + (k % 2), 1, 1]);
 }
 /** 요정의 심연은 푸른 보랏빛이 돌고, 숲 바닥은 그늘진다 */
 function shadeWild(g: CanvasRenderingContext2D, X: number, Y: number) {
@@ -267,6 +258,7 @@ function groundPic(season: Season, cx: number, cy: number) {
         if (r < 0.2 && shroomNear(wx, wy) < 3.2 && !MUSHROOMS.some((h) => h.x === wx && h.y === wy) && isPlain(wx, wy) && pass(wx, wy)) stamp(g, `twigs|${season}`, x, y, [r < 0.1 ? 0 : 1, 0, 1, 1]);
       }
     }
+    laySouthwest(g, manaArt, season, X, Y, CHUNK);
     layStructures(g, season, X, Y);
     shadeWild(g, X, Y);
     // 광장 가운데는 테두리 두른 돌판
@@ -327,7 +319,7 @@ export function manaBigTree(t: { id: number; kind: BigTreeKind; base: { w: numbe
 /** 밭 잔해 */
 export const manaDebris = (i: number, season: Season) => {
   const t = tile[i];
-  return t === FIELD_ROCK ? piece(`stone${i % 3}|${season}`) : t === FIELD_WEEDS ? piece(`grass${i % 3}|${season}`) : t === FIELD_STUMP ? piece(`stump|maple|${season}`) : t === GRAVE ? piece(`stone2|${season}`) : i === I(...abandonedWell) ? piece('well') : null;
+  return t === FIELD_ROCK ? piece(`stone${i % 3}|${season}`) : t === FIELD_WEEDS ? piece(`grass${i % 3}|${season}`) : t === FIELD_STUMP ? piece(`stump|maple|${season}`) : t === GRAVE ? piece(`stone2|${season}`) : null;
 };
 /** 밭 작물과 물들일 색 (시들면 누렇게, 죽으면 갈색). 팩에 없는 작물과 한 몸이 된 큰 박은 null (옛 그림) */
 export function manaCrop(i: number): { im: HTMLCanvasElement; tint: number } | null {
@@ -354,9 +346,9 @@ export function manaCarry(id: string): HTMLCanvasElement | null {
 /** 주인공이 놓은 나무 상자·작업대·용광로 (player/placeables.ts) */
 export const manaPlaced = (kind: 'chest' | 'workbench' | 'furnace') => piece(kind === 'chest' ? 'in|chest' : kind === 'workbench' ? 'in|bench3' : 'furnace');
 /** 짓는 중인 집·축사: 다 지은 그림이 아래에서부터 올라온다 (주춧돌 → 벽 → 지붕 밑동). 새 그림이 없는 크기면 null */
-export function manaBuilding(work: { id: number } | { barn: number }, pct: number, season: Season): HTMLCanvasElement | null {
+export function manaBuilding(work: { barn: number }, pct: number, season: Season): HTMLCanvasElement | null {
   if (!manaOn) return null;
-  const name = 'barn' in work ? `barn${work.barn}` : `lot${work.id % LOT_HOUSES.length}`, key = `${name}${season === '겨울' ? '-snow' : ''}`, done = art.get(key);
+  const name = `barn${work.barn}`, key = `${name}${season === '겨울' ? '-snow' : ''}`, done = art.get(key);
   if (!done) return null;
   const step = pct < 0.34 ? 0 : pct < 0.68 ? 1 : 2, tall = Math.round(done.height * [0.16, 0.42, 0.72][step]);
   return once(`build|${key}|${step}`, done.width / T, Math.ceil(tall / T), (g) => g.drawImage(done, 0, done.height - tall, done.width, tall, 0, Math.ceil(tall / T) * T - tall, done.width, tall));
@@ -591,7 +583,7 @@ function slicesOf(file: string, left: number, top: number, old: (x: number) => n
 }
 
 // ───────── 그리기 (render.ts가 부른다) ─────────
-interface Brush {
+export interface Brush {
   setDepth(d: number): void;
   image(src: HTMLCanvasElement | HTMLImageElement, x: number, y: number, w: number, h: number, sx?: number, sy?: number, sw?: number, sh?: number): { setTint(a: number, b?: number, c?: number, d?: number): unknown };
   glow(color: number, alpha: number, x: number, y: number, size: number): void;
@@ -607,7 +599,7 @@ function drawSecretWall(stage: Brush, room: ManaRoom, X: number, Y: number, S: n
   const wide = Math.max(1, Math.round(gap * 2 * T));
   stage.image(piece('in|secretWay'), X + at(0) * S, Y + top * S, (wide / T) * S, 2 * S, 0, 0, wide, 2 * T);
 }
-export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean, inside = -1) {
+export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean) {
   if (!manaOn) return;
   if (indoors) {
     const found = manaRoomAt(camX + (cols >> 1), camY + (rows >> 1)) ?? manaRooms().find((r) => r.x < camX + cols && r.y < camY + rows && r.x + r.w > camX && r.y + r.h > camY);
@@ -744,8 +736,6 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
   };
   MANA_HOUSES.forEach((h, k) => house(h, `house${k}`));
   WILD_HOUSES.forEach((h, k) => house(h, `wild${k}`));
-  // 새터에 다 지은 집. 안에 들어가 있는 집은 지붕을 걷는다
-  for (const s of lotHouses()) if (s.houseIdx !== inside) house(s.house, `lot${s.kind}`, s.houseIdx);
   // 성 밖 숲·울타리·바위. 큰 나무는 일곱 줄 높이라 화면 아래로 더 내려다본다
   for (const p of wild.props) {
     if (p.y < camY - 1 || p.y > camY + rows + 7 || p.x < camX - 4 || p.x > camX + cols + 4) continue;
@@ -754,6 +744,7 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
     const w = im.width / T, h = im.height / T, fairy = p.seasonal ? fairyAt(p.x, p.y) : 0, tint = tintAt(p.x, p.y);
     stage.image(im, (p.x + p.dx + 0.5 - w / 2 - camX) * S, (p.y + 1 - h - camY) * S, w * S, h * S).setTint(fairy ? mulTint(tint, (Math.round(255 - 70 * fairy) << 16) | (Math.round(255 - 60 * fairy) << 8) | 255) : tint);
   }
+  drawSouthwest(stage, manaArt, season, camX, camY, cols, rows, S, tintAt);
   for (const f of wild.fires) {
     if (!sees(f.x, f.y - 1, 2, 2)) continue;
     stage.setDepth(0.1 + f.y * 0.001);

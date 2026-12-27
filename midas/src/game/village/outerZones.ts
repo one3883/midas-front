@@ -66,7 +66,7 @@ export const zoneSpots: Record<string, Pos[]> = (() => {
     const d = DISTRICTS.find((r) => r.name === z.zone);
     const mark: Pos | null =
       z.zone === '요정의 심연' && hasPlace('산악 요새 던전 입구') ? place('산악 요새 던전 입구')
-        : z.zone === '고대 단풍 숲' && hasPlace('무덤 터') ? place('무덤 터')
+        : z.zone === '가을빛 구릉' ? [60, 197] // 구역 네모의 한가운데는 성벽 자리라, 남문에서 걸어 닿는 들판을 쓴다
           : d ? [d.x + (d.w >> 1), d.y + (d.h >> 1)] : null;
     out[z.zone] = mark ? walkableNear(mark, 10) : [];
   }

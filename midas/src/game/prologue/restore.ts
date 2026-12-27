@@ -66,7 +66,7 @@ export const RESTORE_ORDERS: readonly (readonly RestoreSlot[])[] = [
     { kind: 'gather', item: 'herbMandrake', n: 3, where: '고대 단풍 숲' },
     { kind: 'gather', item: 'logAncient', n: 2, where: '고대 단풍 숲' },
     { kind: 'person', item: 'mooseAntler', n: 1, job: '숲 사냥꾼', hunt: 'moose', where: '숲 사냥꾼 · 가을빛 구릉' },
-    { kind: 'risk', item: FOREST_KING_CORE, n: 1, where: '가을빛 구릉 바위고원' },
+    { kind: 'risk', item: FOREST_KING_CORE, n: 1, where: '가을빛 구릉 작은 바위산' },
   ],
   [
     { kind: 'gather', item: 'logPine', n: 3, where: '바이킹 영지' },

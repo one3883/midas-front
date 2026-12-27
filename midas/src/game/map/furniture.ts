@@ -3,7 +3,7 @@
 
 import type { Building, Pos, SideRoom } from '../core/types';
 import { householdOf } from '../village/households';
-import { B, H, I, SOUTH_BUILD_LOTS, W, bidA, depot, familyHouse, generalStore, offset, guardH, hideout, homeRoom, houses, innH, lodgeH, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
+import { B, H, I, W, bidA, depot, familyHouse, generalStore, offset, guardH, homeRoom, houses, innH, lodgeH, parentsH, pillarH, registerSolidFurniture, school, shopCounter, tile, wizardH } from './map';
 import { NEW_ROOMS } from './roomPlan';
 import { FLOOR, WALL } from './tiles';
 
@@ -406,29 +406,9 @@ houses.forEach((h, k) => {
   });
 });
 
-// ── 2. 버려진 움막 (남문 밖. 아무도 살지 않아 떠도는 것들이 드나든다): 거적 둘 + 소박한 낡은 가구 ──
-hideout.blanket = [90, 80, 60];
-if (hideout.warp) {
-  hideout.beds = pickBedSpots(hideout, 2);
-} else {
-  hideout.beds = [offset(hideout.door, 0, -2)];
-  furn[I(...offset(hideout.door, 0, -2))] = F_COT;
-  furnishRoom(hideout, {
-    floor: 0,
-    topRow: [F_STOVE, F_CHEST, F_SACK],
-    centerTable: F_TABLE,
-    centerChairs: true,
-    sideItems: [F_SACK, F_BARREL],
-    corners: [F_SACK, F_CHEST, F_SACK],
-    art: false,
-  });
-}
-
 // 부모님 집 (6장부터 주인공 부모가 사는 성 안 작은 집): 원화 가구 위에 침대 둘
-if (parentsH !== hideout) {
-  parentsH.blanket = [150, 110, 80];
-  parentsH.beds = pickBedSpots(parentsH, 2);
-}
+parentsH.blanket = [150, 110, 80];
+parentsH.beds = pickBedSpots(parentsH, 2);
 
 // ── 3. 기둥의 집 ──
 pillarH.blanket = [70, 140, 80];
@@ -512,7 +492,7 @@ if (!depot.warp) {
 }
 
 // ── 7. 중앙 여관 (228칸 대홀) 및 나머지 모든 마을 건물 맞춤 인테리어 ──
-const decorated = new Set<Building>([pillarH, school, guardH, depot, hideout, ...houses.filter((h) => !THEME_HOMES.has(h.name))]);
+const decorated = new Set<Building>([pillarH, school, guardH, depot, ...houses.filter((h) => !THEME_HOMES.has(h.name))]);
 for (const b of B) {
   if (decorated.has(b) || b.warp) continue;
   const n = b.name;
@@ -842,45 +822,9 @@ for (const b of B) {
   if (tile[entry] === FLOOR) furn[entry] = 0;
 }
 
-/** 남쪽 새터에 새로 지어진 집 내부에 침대·화덕·상자·가구를 놓는다 */
-export function furnishNewHouse(b: Building) {
-  floorStyle[b.id] = 0;
-  b.blanket = BLANKETS[b.id % BLANKETS.length];
-  const sorted = b.floors.slice().sort((a, c) => a[1] - c[1] || a[0] - c[0]);
-  b.beds = [sorted[0], sorted[1]];
-  furn[I(...sorted[0])] = F_BED;
-  furn[I(...sorted[1])] = F_BED;
-  const xs = sorted.map(([x]) => x);
-  const ys = sorted.map(([, y]) => y);
-  const minX = Math.min(...xs), maxX = Math.max(...xs);
-  const minY = Math.min(...ys), maxY = Math.max(...ys);
-  putFurn(b, [maxX, minY], F_KITCHEN_STOVE);
-  putFurn(b, [maxX - 1, minY], F_SHELF);
-  putFurn(b, [minX, maxY], F_CHEST);
-  putFurn(b, [maxX, maxY], F_SACK);
-  putFurn(b, [b.door[0], minY + 1], F_ROUND_TABLE);
-  putFurn(b, [b.door[0] - 1, minY + 1], F_CHAIR);
-  decorateNorthWall(b, true);
-  const di = I(...b.door);
-  furn[di] = 0;
-  rug[di] = 0;
-  const entry = I(b.door[0], b.door[1] - 1);
-  if (tile[entry] === FLOOR) furn[entry] = 0;
-}
-
-/** 남쪽 새터 동적 집의 가구·장식을 지운다 */
+/** 게임 중에 세운 건물(축사 등)의 바닥 무늬를 지운다 */
 export function resetDynamicFurniture() {
   floorStyle.length = B.length;
-  for (const lot of SOUTH_BUILD_LOTS) {
-    for (let dy = 0; dy < lot.h; dy++) {
-      for (let dx = 0; dx < lot.w; dx++) {
-        const i = I(lot.x + dx, lot.y + dy);
-        furn[i] = 0;
-        rug[i] = 0;
-        wallDecor[i] = 0;
-      }
-    }
-  }
 }
 
 /** 가구를 눌렀을 때 설명 */

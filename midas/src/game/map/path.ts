@@ -1,5 +1,6 @@
 // 길찾기와 거리.
 
+import type { Pos } from '../core/types';
 import { H, I, W, pass, tile, warpIn, warpOut } from './map';
 import { isClosedDoorTile } from './doors';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from './tiles';
@@ -21,8 +22,9 @@ let bfsRound = 0;
  * 돌려주는 값: 밟을 칸 번호 배열 (출발 칸 제외). 길이 없으면 null.
  * pf = 지나갈 수 있는 칸인지 판단하는 함수. 도착 칸은 못 지나가는 칸이어도 들어간다 (문, 사람 자리 등).
  * max = 이보다 긴 길은 필요 없다. 그만큼만 찾아보고 없으면 null.
+ * hops = 한 걸음처럼 잇는 짝 칸 (주인공의 나무다리·동굴, player/deck.ts).
  */
-export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass, max = Infinity): number[] | null {
+export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass, max = Infinity, hops?: ReadonlyMap<number, Pos>): number[] | null {
   pathSearches++;
   if (sx === tx && sy === ty) return [];
   const prev = bfsPrev; // 각 칸에 어디서 왔는지 기록
@@ -51,7 +53,7 @@ export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass, m
       prev[ni] = c;
       q.push(ni);
     }
-    const warpTo = warpIn.get(c) ?? warpOut.get(c);
+    const warpTo = warpIn.get(c) ?? warpOut.get(c) ?? hops?.get(c);
     if (warpTo) {
       const [wx, wy] = warpTo;
       const wi = I(wx, wy);

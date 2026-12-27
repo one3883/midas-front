@@ -151,12 +151,15 @@ for (const o of ofType('mine')) {
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (x >= 0 && y >= 0 && x < W && y < H) mineCell[y * W + x] = 1;
 }
 
+// 남서 지역의 숲은 게임이 따로 그린다. 칸 자료(southwest-cells.txt, 첫 줄 y=102)의 T가 나무다
+const southwest = readFileSync(join(here, 'southwest-cells.txt'), 'utf8').split(/\r?\n/);
 const kind = new Uint8Array(W * H);
 for (let i = 0; i < W * H; i++) {
   const tree = ['숲 뒤줄', '숲 가운데줄', '숲 앞줄', '나무와 들꽃'].some((n) => isTree(L[n][i]));
   const ground = L['초지'][i], court = L['광장과 뜰'][i], blocked = L['충돌'][i] > 0 && !tree;
   kind[i] = L['미다스 강과 강기슭'][i] ? K.WATER
     : mineCell[i] ? (propKind[i] >= 0 || structKind[i] >= 0 || L['충돌'][i] > 0 ? K.ROCK : L['흙길'][i] ? K.ROAD : K.CAVE)
+    : southwest[Math.floor(i / W) - 102]?.[i % W] === 'T' ? K.TREE
     : structKind[i] >= 0 ? structKind[i]
     : propKind[i] >= 0 ? propKind[i]
     : L['경작지'][i] ? K.FIELD

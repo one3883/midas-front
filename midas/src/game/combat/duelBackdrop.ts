@@ -55,7 +55,7 @@ function dungeonBackdrop(y: number): BackdropName {
 
 /**
  * 싸움이 난 자리의 배경 이름. 그림이 없는 곳(하늘섬 등)은 undefined → CSS 하늘·바위.
- * forestKing이면 자리와 상관없이 바위고원 꼭대기다.
+ * forestKing이면 자리와 상관없이 바위 언덕 그림(plateau)이다.
  */
 export function duelBackdrop(x: number, y: number, forestKing = false): BackdropName | undefined {
   if (forestKing) return 'plateau';
@@ -73,7 +73,7 @@ export function duelBackdrop(x: number, y: number, forestKing = false): Backdrop
     if (PLAZA.some((p) => cheb(p, x, y) <= 14)) return 'plaza';
     return 'alley';
   }
-  // 성벽 바로 바깥(둘레 10칸). 남쪽은 남문 앞 길과 새터 부지(성벽 아래 16~32칸)까지
+  // 성벽 바로 바깥(둘레 10칸). 남쪽은 남문 앞 길까지
   if (TOWN && x >= TOWN.x - 10 && x < TOWN.x + TOWN.w + 10 && y >= TOWN.y - 10 && y < TOWN.y + TOWN.h + 34) return 'southgate';
   if (cheb(FOREST_KING_ANCHOR, x, y) <= 18) return 'plateau';
   for (const [r, name] of ZONES) if (inRect(r, x, y)) return name;

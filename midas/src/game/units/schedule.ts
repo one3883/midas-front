@@ -15,7 +15,6 @@ import { roadPath } from '../map/path';
 import { P } from '../player/player';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
-import { buildSiteById } from '../village/construction';
 import { homeOrderLot } from '../village/homeWorks';
 import { festivalPlanFor } from '../village/festival';
 import { expeditionPlanFor, expeditionSpots } from '../village/expedition';
@@ -334,23 +333,9 @@ export function plan(n: Npc, h: number): Plan {
       zone: 'moodSpot',
     };
   }
-  // 주인공이 맡긴 외양간 공사 (village/homeWorks.ts). 열흘 걸리므로, 새터 집 공사도 있으면 하루씩 번갈아 간다
-  const houseWork = G.constructions.some((s) => s.status === 'building');
-  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19 && G.homeOrder?.carpenterId === n.id && homeOrderLot() && (!houseWork || dayOf() % 2 === 0)) {
+  // 주인공이 맡긴 외양간 공사 (village/homeWorks.ts). 열흘 걸린다
+  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19 && G.homeOrder?.carpenterId === n.id && homeOrderLot()) {
     return { key: 'build', label: '주인공 집 옆 축사 터에서 축사를 짓는다', zone: 'barnLot' };
-  }
-  if (n.job === '목수 겸 수레공' && h >= 6 && h < 19) {
-    const site = G.constructions.find((s) => s.status === 'building' && (s.carpenterId === n.id || !s.carpenterId))
-      ?? G.constructions.find((s) => s.status === 'building');
-    if (site) return { key: 'build', label: `남쪽 새터에 ${site.name}을 짓는다`, zone: 'buildSite' };
-  }
-  if (n.buildSiteId !== undefined) {
-    const site = buildSiteById(n.buildSiteId);
-    if (site && site.status === 'building') {
-      return h >= 6 && h < 20
-        ? { key: 'build', label: `${site.name} 공사를 거든다`, zone: 'buildSite' }
-        : { key: 'rest', label: `${site.name} 공사장 곁에서 밤을 난다`, zone: 'buildSite' };
-    }
   }
   if (n.nomad) {
     return { key: 'nomad', label: '집 지을 돈이 없어 마을을 배회한다', zone: h % 2 < 1 ? 'market' : 'townPatrol', wander: 1 };
@@ -489,13 +474,6 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
       const cx = l.x + (l.w >> 1);
       return [[cx, l.y + l.h], [cx - 1, l.y + l.h], [cx + 1, l.y + l.h]] as Pos[];
     })() : marketT,
-    buildSite: (() => {
-      const s =
-        buildSiteById(n.buildSiteId) ??
-        G.constructions.find((c) => c.status === 'building' && c.carpenterId === n.id) ??
-        G.constructions.find((c) => c.status === 'building');
-      return s ? [[s.doorX, s.doorY + 1], [Math.max(0, s.doorX - 1), s.doorY + 1], [s.doorX + 1, s.doorY + 1]] : marketT;
-    })(),
   };
   const zone = p.zone ?? 'home';
   const ownField = zone === 'field' && n.job === '농부' ? plotTilesOf(n.home).map((i): Pos => [i % W, (i / W) | 0]) : [];

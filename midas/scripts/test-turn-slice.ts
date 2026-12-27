@@ -25,12 +25,13 @@ function play(sliced: boolean, watched = false) {
   initVillage();
   P.gone = true;
   if (watched) P.spectator = true;
+  const standing = B.filter((b) => !b.gone); // 없앤 집은 번호만 남아 열어 볼 방이 없다
   let slices = 0;
   const marks: string[] = [];
   for (let i = 0; i < TURNS; i++) {
     if (watched) Object.assign(cam, { camX: (i * 7) % 190, camY: (i * 3) % 150, cols: 130, rows: 90 }); // 넓은 화면으로 온 마을을 훑는다
     if (watched) { // 주민을 고르고, 정보를 열고, 따라가고, 집 안을 본다
-      const n = G.npcs[(i * 5) % G.npcs.length], b = B[i % B.length];
+      const n = G.npcs[(i * 5) % G.npcs.length], b = standing[i % standing.length];
       G.sel = n;
       if (i % 4 === 0) { openRecord(n); closeRecord(); }
       if (i % 4 === 1 && followed() !== n) toggleFollow(n);
