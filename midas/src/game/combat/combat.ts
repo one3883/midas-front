@@ -57,6 +57,7 @@ import { armAfterCombat, armTurnStart } from './rightArm';
 import { aimAttack } from './combatInput';
 import { handleCapturedEnemies, isHumanEnemy } from './pacify';
 import { receive } from '../player/pickup';
+import { forestKingWon } from '../village/questBoard';
 import { postLoot } from '../village/southwestPosts';
 import { seedDropOf } from '../rules/seedDrops';
 import { MAX_MATES, duelAllies, duelBeastAlly, duelOpen, duelPack, duelTarget, startDuel } from './duel';
@@ -1193,6 +1194,7 @@ export function claimKills(kills: readonly Foe[]): string[] {
       // 숲의 왕: 흔한 핵 대신 고유 물건 하나. 열흘 뒤 바위산에 다시 선다 (units/forestKing.ts)
       addStoryItem(P.inv, FOREST_KING_CORE, 1);
       forestKingFell();
+      forestKingWon();
       loot.push('숲의 왕의 핵');
       log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
     } else {

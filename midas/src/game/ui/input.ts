@@ -700,7 +700,7 @@ export function setupInput(scene: Phaser.Scene) {
   input.keyboard!.on('keydown', (e: KeyboardEvent) => {
     unlockSfx();
     if (!e.repeat) finishTurn();
-    if (document.querySelector('.plaza-overview[open]')) return;
+    if (document.querySelector('dialog[open]')) return; // 마을 지도, 의뢰 게시판
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (endingOpen() && lifeOpen() && k === 'Escape') return closePanel(); // 엔딩으로 돌아간다
     if (endingOpen() || sleepRunning() || duelOpen()) return;

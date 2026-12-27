@@ -483,7 +483,10 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
     stamp(g, 'in|hearth', r.plan.hearth, top - 1);
     stamp(g, 'in|logs', r.plan.hearth + 1, top + 1);
   }
-  for (const [n, x, y] of r.plan.wall ?? []) { const name = n === 'door' ? `in|door|${r.pack}` : `in|${n}`; stamp(g, name, x, y + 1 + UP - ATLAS[name][3]); }
+  for (const [n, x, y] of r.plan.wall ?? []) {
+    if (n === 'quest') { stamp(g, 'board|notice', x, y - 1 + UP, [0, 0.875, 3, 2]); continue; } // 의뢰 게시판: 광장 안내판 그림에서 지붕과 다리를 뺀 판
+    const name = n === 'door' ? `in|door|${r.pack}` : `in|${n}`; stamp(g, name, x, y + 1 + UP - ATLAS[name][3]);
+  }
   if (r.climb) {
     // 벽까지 네 칸을 오른다. 바로 위에 걷는 바닥이 있으면(대장간) 두 칸만 그린다
     const [cx, cy] = r.climb;

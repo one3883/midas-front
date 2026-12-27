@@ -52,6 +52,7 @@ import { comingOfAgeTurn } from './village/comingOfAge';
 import { mateTurn } from './village/classmateCompanion';
 import { southwestTurn } from './village/southwest';
 import { eternalTurn } from './village/eternal';
+import { questMidnight } from './village/questBoard';
 import { southwestPostsTurn } from './village/southwestPosts';
 import { restoreTurn } from './prologue/restore';
 import { stepMysteryProximity } from './village/mystery';
@@ -214,6 +215,7 @@ function* worldTurn(): Generator<void, void> {
     stepScars(); // 새로 잃은 몸을 흉터와 사연으로 남긴다 (village/chronicle.ts)
     for (const n of G.npcs) if (n.thoughts?.length) n.thoughts = expireThoughts(n.thoughts, d);
     for (const n of G.npcs) if (n.repayHistory?.length) n.repayHistory = recentRepayments(n.repayHistory, d);
+    questMidnight(); // 기한이 지난 의뢰 (village/questBoard.ts)
     regrowGathered(); // 벤 지 오래된 나무가 다시 자라고, 캔 광맥이 다시 드러난다 (rules/gathering.ts)
     // 하룻밤 자고 나면 괴로움이 조금 가라앉는다 (괴로움이 한없이 쌓여 마을이 무너지는 것을 막는다)
     for (const n of G.npcs) if ((n.trauma ?? 0) > 0) addTrauma(n, -3);

@@ -17,6 +17,7 @@ import { currentOrder, filledSlots, restoreLines, restoreOpen } from '../prologu
 import { MATERIAL_GROUP_NAME, type MaterialGroup } from '../rules/gathering';
 import { dailyMealsOf, pantryMealsOf } from '../village/farmEconomy';
 import { mysteryObjective } from '../village/mystery';
+import { questObjective } from '../village/questBoard';
 import { foodInfoOf } from '../village/storage';
 
 export interface JournalGoal {
@@ -174,6 +175,8 @@ function sideGoals(): JournalGoal[] {
   if (tut) goals.push({ id: 'ch6-tut', title: tut.title, next: tut.next, detail: tut.detail });
   const townLife = P.story === 'free' || P.story === 'main' || P.story === 'ch6' || P.story === undefined;
   if (!townLife) return goals;
+  const quest = questObjective();
+  if (quest) goals.push({ id: 'quest', ...quest }); // 여관 게시판에서 맡은 의뢰
   if (!P.fugitive && (P.wantedLevel ?? 0) > 0) {
     goals.push({
       id: 'wanted', title: '지명수배 피하기', urgent: true,

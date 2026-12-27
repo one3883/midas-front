@@ -43,7 +43,7 @@ type PoolKey =
   | 'merchantNpc'
   | 'farmer';
 
-/** 주인공 초상화는 성별과 상관없이 art/portraits/src/player.png 하나로 고정한다 (사용자 결정 2026-12-07, 그림은 2026-12-13에 바꿈. 예전 그림은 src/10.png) */
+/** 주인공 초상화는 성별과 상관없이 art/portraits/src/player.png 하나로 고정한다 (사용자 결정 2026-12-07, 그림은 2026-12-28에 오프닝 얼굴로 바꿈. 더 예전 그림은 src/10.png) */
 import playerPortraitUrl from '../../../art/portraits/src/player.png';
 /** 클라라 전용 초상화 (사용자가 고른 그림, 2026-12-24). 주민 그림 묶음에는 넣지 않는다 */
 import claraPortraitUrl from '../../../art/portraits/src/clara.png';

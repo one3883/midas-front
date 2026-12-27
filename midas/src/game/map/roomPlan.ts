@@ -58,7 +58,7 @@ const BASE: Readonly<Record<string, NewRoom>> = {
       at('bakeTable', 30, 6), at('bakeDrawers', 32, 6), { ...at('dough', 30, 5.2), z: 6 }, ...onTop(32, 6, 'bowlFlour', 'ham'),
       at('sackGrain', 35, 5), at('sackTied', 35, 6), at('sackNut', 35, 7), ...row(9, ['jar', 27], ['cask', 28], ['basketGrape', 33], ['basketGreen', 34], ['basketApple', 35]),
     ],
-    glass: [[13, 2], [18, 2]], wall: [['antlers', 2, 0], ['fish', 9, 0], ['painting', 14, 0], ['shield', 20, 0], ['ladles', 28, 0], ['pans', 32, 0], ['knives', 33, 0]],
+    glass: [[13, 2], [17, 2]], wall: [['antlers', 2, 0], ['fish', 9, 0], ['painting', 14, 0], ['quest', 19, 0], ['ladles', 28, 0], ['pans', 32, 0], ['knives', 33, 0]],
     rugs: [['rugRed', 11, 4, 5, 5], ['rugRed', 17, 4, 5, 5]],
   },
   // 작은 손님방 셋(침대 여섯)과 안쪽 큰 손님방(침대 넷)

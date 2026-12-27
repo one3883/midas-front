@@ -16334,7 +16334,7 @@ console.log('TEST SUITE PASSED:', {
       const floorEnd = up ? exit[1] + 1 : exit[1]; // 2층은 나가는 계단 구멍이 맨 아래 바닥줄에 있다
       const cell = (x: number, y: number) => cells[at(rx + x, ry + y)], solid = (x: number, y: number) => cell(x, y) === wall || cell(x, y) === stall || cell(x, y) === heap;
       const good = (x: number, y: number) => goods[at(rx + x, ry + y)];
-      const size = (n: string) => { const c = ATLAS[`in|${n}`]; assert.ok(c, `${name} ${n} 조각이 있다`); return c; };
+      const size = (n: string) => { const c = n === 'quest' ? [0, 0, 3, 2] : ATLAS[`in|${n}`]; /* 의뢰 게시판은 안내판 그림에서 두 줄만 쓴다 */ assert.ok(c, `${name} ${n} 조각이 있다`); return c; };
       for (const part of ['floor', 'wall', 'corner', 'window']) size(`${part}|${pack}`);
       if (name === '우리 집 지하실') {
         // 목수의 지하실 파기가 생기기 전까지 게임은 이 방의 칸을 열지 않는다. 열게 되면 이 덩어리를 지워 다른 방처럼 칸을 본다

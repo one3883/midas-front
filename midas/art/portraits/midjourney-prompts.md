@@ -1,6 +1,6 @@
 # 초상화 미드저니 프롬프트
 
-[새 옷차림과 토벌대 프롬프트](../midjourney-2026-12-28.md)에 2026-12-28에 바뀐 옷과 새 사람들의 초상화가 있다. 경비병·기사·징세관·마법사는 그쪽이 최신이다.
+**옛 문서다.** 지금 뽑을 초상화는 [지금 뽑을 그림](../prompts-now.md), 경비병·기사·징세관·마법사 등은 [나중에 뽑을 초상화](prompts-later.md), 적는 법은 [미드저니 프롬프트 적는 법](../midjourney-guide.md)이 최신이다.
 
 뽑은 그림은 `art/portraits/src/`에 넣고 `node scripts/pixelate-portraits.mjs`를 돌린다.
 결과는 `art/portraits/out/`에 80×80 · 32색 · 같은 청록 배경으로 나온다(모아 보기: `preview.png`).

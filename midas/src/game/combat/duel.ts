@@ -32,6 +32,7 @@ import { playSfx } from '../ui/sfx';
 import { ch6DuelTutEligible, onCh6DuelFinished, startDuelTutorial } from '../prologue/ch6';
 import { FOREST_KING_CORE, forestKingFell } from '../units/forestKing';
 import { postById, postSpec } from '../units/postZones';
+import { forestKingWon, questWon } from '../village/questBoard';
 import { postFought } from '../village/southwestPosts';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
@@ -289,6 +290,7 @@ function finishRow() {
 /** 뒷정리: 흐른 시간·의원에서 깨어나기·오른팔·생포 처분·범인. ends는 foes와 같은 순서다 */
 function afterDuel(over: Outcome | null, ticks: number, foeName: string, mates: Npc[], foes: Unit[], ends: FoeEnd[]) {
   postFought(foes.filter(isFoeUnit), over === 'win', foes.filter((f, i): f is Foe => isFoeUnit(f) && ends[i]?.over === 'calm'));
+  if (over === 'win') questWon(foes.find((f): f is Foe => isFoeUnit(f) && !!f.post)?.post); // 여관 게시판의 의뢰 (village/questBoard.ts)
   // 싸우는 동안 흐른 시간: 지도 전투처럼 2분씩 세계 시계를 돌린다
   for (let i = 0; i < ticks; i++) combatClock();
   G.paused = false;
@@ -458,6 +460,7 @@ export function applyForestKing(over: Outcome | null, foe: Foe) {
       if (G.sel === foe) G.sel = null;
       addStoryItem(P.inv, FOREST_KING_CORE, 1);
       forestKingFell();
+      forestKingWon();
       playSfx('coin');
       log('숲의 왕이 무너진다. 이끼 낀 갑옷 속에서 주먹만 한 핵이 굴러 나온다. 다른 핵보다 무겁고, 아직 따뜻하다.');
       break;

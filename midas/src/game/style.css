@@ -90,3 +90,43 @@ canvas#screen {
 .plaza-overview .tag.spot { background: #6b4a26e0; }
 .plaza-overview .tag.gather { background: #3f6b2ae0; }
 .plaza-overview .town i { z-index: 1; width: 11px; height: 11px; }
+
+/* 중앙 여관 의뢰 게시판 (ui/questPanel.ts): 화면 가득 나무판, 비뚤게 붙은 종이. 좁은 화면에서는 옆으로 민다 */
+.quest-board { width: 100vw; height: 100dvh; max-width: none; max-height: none; box-sizing: border-box; border: 0; padding: 0; overflow: hidden; background: #211e18; color: #fff; }
+.quest-board[open] { display: flex; flex-direction: column; }
+.quest-board header { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: #2a1c10; border-bottom: 3px solid #120b06; }
+.quest-board header b { color: #ffdb89; font: 600 20px serif; letter-spacing: 1px; }
+.quest-board .wood {
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: safe center; gap: clamp(14px, 2.4vw, 36px); padding: 0 24px; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: #8f8067 #2a1c10;
+  background: linear-gradient(#0004, #0000 12%, #0000 85%, #0006), repeating-linear-gradient(90deg, #1a0f07 0 3px, #5b3a20 3px 40px, #523319 40px 74px, #613f23 74px 118px);
+  box-shadow: inset 0 0 0 10px #38220f, inset 0 0 40px 10px #0009;
+}
+.quest-board .paper, .quest-board article { color: #2c180c; background: radial-gradient(#ecdcb4 40%, #cdb482); border: 0; border-radius: 1px; box-shadow: 2px 5px 9px #000a; }
+.quest-board .paper {
+  cursor: pointer; position: relative; flex: 0 0 clamp(138px, 17vw, 232px); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px 14px;
+  font: 600 15px/1.3 serif; transform: translateY(var(--drop)) rotate(var(--tilt));
+}
+.quest-board .paper::before { content: ''; position: absolute; top: 7px; left: 50%; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #aaa, #3a3530 60%); box-shadow: 1px 2px 2px #0008; }
+.quest-board .paper:focus-visible, .quest-board nav button:focus-visible { outline: 3px solid #ffdb89; }
+.quest-board strong { font-size: 18px; word-break: keep-all; }
+.quest-board .paper b { font-size: 20px; color: #5c1e0c; }
+.quest-board img { width: 100%; max-width: none; max-height: none; object-fit: contain; image-rendering: auto; filter: hue-rotate(var(--tint)) sepia(.75) saturate(.7) contrast(1.1); mix-blend-mode: multiply; }
+.quest-board .paper img { height: clamp(90px, 30dvh, 230px); }
+.quest-board .skulls { color: #5c1e0c; font-size: 17px; letter-spacing: 2px; }
+.quest-board .skulls i { font-style: normal; opacity: .2; }
+.quest-board .paper em {
+  position: absolute; top: 38%; left: 50%; transform: translateX(-50%) rotate(-14deg); padding: 2px 12px; white-space: nowrap;
+  color: #a02516; border: 3px solid #a02516; border-radius: 4px; font: 700 24px serif; background: #ecdcb4b8;
+}
+.quest-board .wood > p { color: #e8d6ab; font: 16px serif; }
+.quest-board .fold { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; background: #0a0603b8; }
+.quest-board article { display: flex; align-items: center; gap: 20px; box-sizing: border-box; width: min(760px, 100%); max-height: 100%; overflow: auto; padding: 24px; }
+.quest-board article img { flex: 0 0 40%; width: 40%; max-height: 60dvh; }
+.quest-board section { flex: 1; font: 16px/1.6 serif; }
+.quest-board section strong { display: block; font-size: 24px; }
+.quest-board section p { margin: 8px 0; word-break: keep-all; }
+.quest-board .no { color: #a02516; }
+.quest-board nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.quest-board nav button, .quest-board header button { min-height: 44px; padding: 5px 16px; cursor: pointer; font: 16px serif; color: #ffdb89; background: #302a22; border: 1px solid #8f8067; }
+@media (max-width: 560px) and (orientation: portrait) { .quest-board article { flex-direction: column; } .quest-board article img { flex: none; height: 28dvh; } }
+@media (max-height: 480px) { .quest-board header { padding: 3px 12px; } .quest-board .paper { padding: 18px 10px 8px; gap: 3px; transform: rotate(var(--tilt)); } .quest-board .paper img { height: 27dvh; } }

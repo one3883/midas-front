@@ -4,6 +4,7 @@
 
 import { type Signpost, readSignpost } from '../rules/wayfinding';
 import { choose, say } from '../ui/choice';
+import { openQuestBoard } from '../ui/questPanel';
 import { openTownMap } from '../ui/townMap';
 import { villageBriefingText } from './briefing';
 import { HORSE_PRICE } from './horses';
@@ -15,6 +16,7 @@ export function readSign(s: Signpost) {
     readHoursSign(s); // 가게 영업시간 팻말 (village/shops.ts)
     return;
   }
+  if (s.kind === 'quest') return openQuestBoard(); // 중앙 여관 의뢰 게시판 (ui/questPanel.ts)
   if (s.kind === 'stable') {
     say('말 우리 팻말', `「말 팝니다」\n한 마리에 ${HORSE_PRICE}닢. 살 사람은 중앙 여관 주인을 찾으시오.\n(말을 타면 훨씬 빠르게 이동할 수 있음!)`);
     return;

@@ -8,6 +8,7 @@
 import { outOfSight } from '../map/cellars';
 import { eternalHint } from '../village/eternal';
 import { dungeonHint } from '../village/hallDungeon';
+import { signNear } from '../rules/wayfinding';
 import { southwestHint } from '../village/southwest';
 import { G } from '../core/state';
 import { dayOf, dayStr, hourOf, seasonOf, tempAt, type Season } from '../core/time';
@@ -777,6 +778,7 @@ function drawWatchDock() {
 function stairsHint(): string {
   const thing = dungeonHint() || eternalHint() || southwestHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
   if (thing) return thing;
+  if (signNear(P)?.kind === 'quest') return '말 걸기: 의뢰 게시판';
   const pb = bidA[I(P.x, P.y)];
   const b = pb >= 0 ? B[pb] : undefined;
   if (!b) return '';
