@@ -34,8 +34,6 @@ export interface NewRoom {
   bake?: Spot;
   /** 벽과 바닥 재료. 없으면 집 바깥과 같은 팩. 여관 둘은 벽이 네 줄, keep(성채)은 여섯 줄, manor(마법사 저택)는 다섯 줄이다 (render/manaRooms.ts) */
   pack?: 'inn' | 'innUp' | 'keep' | 'manor';
-  /** 다른 건물 식구가 사는 안쪽 방: 여관 일가는 빵집을 꾸리지만 여관 2층에서 잔다 (map.ts Building.quarters) */
-  family?: Family;
   /** 한 칸 너비 창 [왼쪽 칸, 창 아래 바닥의 첫 줄] */
   glass: readonly Spot[];
   /** 두 칸 너비의 높은 창 [왼쪽 칸, 벽 맨 아랫줄] (manor) */
@@ -55,7 +53,6 @@ export interface NewRoom {
   zones?: readonly (readonly [string, number, number, number, number])[];
 }
 export type BedSpot = readonly [x: number, y: number, color: '' | 'Teal' | 'Red' | 'Blue' | 'Gold2' | 'Canopy' | 'Castle'];
-export interface Family { of: string; box: Box; beds: readonly BedSpot[]; table: NonNullable<NewRoom['table']>; sack: Spot; chest: Spot }
 export const at = (n: string, x: number, y: number): Item => ({ n, x, y });
 /** 탁자(맨 아랫줄 y) 위에 늘어놓는 물건 */
 export const onTop = (x: number, y: number, ...on: string[]): Item[] => on.map((n, k): Item => ({ n, x: x + k, y: y - 0.7, z: y }));

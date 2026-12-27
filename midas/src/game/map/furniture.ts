@@ -302,8 +302,6 @@ function furnishRoom(b: Building, opts: {
 // ── 1. 주거용 16가구 집: 사는 사람들의 직업·형편에 맞춰 생활감 있게 꾸민다 ──
 /** 새로 짠 방(roomPlan.ts)과 그 방의 자리: 2층 살림방이 있으면 그 방 */
 function newRoomOf(b: Building) {
-  // 여관 2층에 사는 빵집 일가: 침대·자루·궤짝을 살림방 자료에서 읽는다
-  if (b.quarters && innH.upper) { const f = NEW_ROOMS['중앙 여관 2층'].family!; return { r: innH.upper, plan: { beds: f.beds, sack: f.sack, chest: f.chest } }; }
   const plan = NEW_ROOMS[b.upper ? `${b.name} 2층` : b.name], r = b.upper ?? b.warp;
   return plan && r ? { r, plan } : undefined;
 }
@@ -820,7 +818,7 @@ function placeStorage(h: Building) {
     .sort((a, c) => far(c) - far(a) || wallSide(c) - wallSide(a) || a[1] - c[1] || a[0] - c[0]);
   // 곳간은 가장 먼 구석, 금고는 곳간과 붙지 않은 다음 칸 (둘이 한 덩어리로 길을 막지 않게)
   let sack: Pos | undefined;
-  const put = (p: Pos, kind: number) => putFurn(h, p, kind, true, h.quarters ? { ...h.quarters, stairs: h.quarters.exit } : h.upper);
+  const put = (p: Pos, kind: number) => putFurn(h, p, kind, true, h.upper);
   const fresh = newRoomOf(h);
   if (fresh?.plan.sack && fresh.plan.chest) {
     const { r, plan: { sack, chest } } = fresh;

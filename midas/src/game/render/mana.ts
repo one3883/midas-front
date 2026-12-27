@@ -375,7 +375,7 @@ export const manaRooms = () => rooms ??= Object.entries(MANA_ROOMS).flatMap(([na
   return [{
     x: r.x, y: r.y, w: r.w, h: r.h, up, pack, name, plan, ...floorOf(r, plan, up),
     climb: main && b.upper ? local(b.upper.stairs) : undefined, dive: main && b.cellar ? local(b.cellar.stairs) : undefined,
-    beds: B.flatMap((o) => o.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local), // 여관 2층에는 손님과 빵집 식구가 함께 잔다
+    beds: B.flatMap((o) => o.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local),
   }];
 });
 export const manaRoomAt = (x: number, y: number) => (manaOn ? manaRooms().find((r) => inside(r, x, y)) : undefined);

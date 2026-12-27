@@ -256,6 +256,7 @@ export function desperate(force: boolean, reserved?: Npc) {
         n !== G.culprit &&
         !lostParts(n.body).length &&
         !n.fugitive &&
+        !n.scholar && // 모아 둔 돈으로 사는 사람이다 (prologue/scholar.ts scholarUpkeep)
         n.key !== 'jail' &&
         !n.theft &&
         !n.carry,

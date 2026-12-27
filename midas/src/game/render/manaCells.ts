@@ -3,7 +3,7 @@
 // 칸 번호 = Farmer Sprite System 시트(64점 칸, 16칸씩)의 줄 × 16 + 열. 동작 안내 그림(farmer base animation guide)의 번호 그대로다.
 
 /** 도구·효과 그림 한 장: 어느 시트의 어디를 (뒤집고 돌려) 몸 칸의 어디에 놓는가. rot = 시계 방향 90도 몇 번 */
-export interface FxPiece { sheet: string; at: readonly [x: number, y: number, w: number, h: number]; x: number; y: number; flip?: boolean; rot?: number; /** 낚싯대만 있는 판이 시트에서 이만큼 떨어져 있고, 줄은 찌가 뜨는 float까지 새로 긋는다 (몸 칸 좌표). 원본 줄은 네 칸 넘게 나가 개울 건너편 기슭에서 끊긴다 */ line?: { bare: readonly [number, number]; float: readonly [number, number]; sag: number } }
+export interface FxPiece { sheet: string; at: readonly [x: number, y: number, w: number, h: number]; x: number; y: number; flip?: boolean; rot?: number; /** 낚싯대만 있는 판이 시트에서 이만큼 떨어져 있고, 줄은 찌가 뜨는 float까지 새로 긋는다 (몸 칸 좌표). 원본 줄은 네 칸 넘게 나가 개울 건너편 기슭에서 끊긴다 */ line?: { bare: readonly [number, number]; float: readonly [number, number]; sag: number }; /** 이 그림 밑에 먼저 까는 그림 (칼이 지나간 자국) */ under?: FxPiece }
 /** 묶은 효과 시트의 한 칸. 몸 칸(64)보다 넓고, 몸 칸의 왼쪽 위가 (ox, oy)에 온다 */
 export const FX_CELL = { w: 144, h: 128, ox: 24, oy: 32, cols: 8 } as const;
 export const FX: FxPiece[] = [];
@@ -40,6 +40,12 @@ const fish = (cells: [number, number, number], k: number, ms: number): Act => ({
 /** 쪼그려 앉았다가 두 번에 나눠 당긴다 */
 const tug = (crouch: number, pull: number) => [s(crouch, 420), s(pull, 300), s(pull + 1, 430)];
 const both = (a: Act, b: Act): Act => ({ d: [...a.d!, ...b.d!], u: [...a.u!, ...b.u!], r: [...a.r!, ...b.r!] });
+
+/** 한 손 칼 한 장. angle = 시트의 기울기(0 눕힘, 1 비스듬히), arc = 칼이 지나간 흰 자국을 놓을 곳. under는 칼 밑에 깔린다 */
+const blade = (x: number, y: number, rot = 0, flip = false, arc?: Omit<FxPiece, 'sheet' | 'at'>, angle = 1) => fx({
+  sheet: 'farmer 1hwpn 001 32x32 v00', at: [angle * 32, 0, 32, 32], x, y, flip, rot,
+  under: arc && { sheet: 'farmer slash effects 64x64', at: [448, 256, 64, 64], ...arc },
+});
 
 export const ACTS = {
   idle: one(0, 16, 32),
@@ -122,6 +128,13 @@ export const ACTS = {
   /** 말 위에 앉기 / 달리는 말 위에서 몸 세우기 (말 그림은 render/manaHorse.ts) */
   ride: one(56, 72, 88),
   gallop: one(57, 73, 89),
+  /** 칼 휘두르기와 칼을 쥐고 노려보기 (나무 베기와 같은 몸 칸). 효과 시트에서 앞 그림의 자리를 지키도록 맨 뒤에 둔다 */
+  slash: {
+    d: [s(131, 180, blade(34, 2, 0, true)), s(132, 80, blade(35, 26, 2)), s(133, 380, blade(8, 30, 3, false, { x: 0, y: 8, rot: 1 }))],
+    u: [s(147, 180, blade(-2, 25, 3), true), s(148, 80, blade(-2, 0), true), s(149, 380, blade(26, 0, 0, true, { x: 0, y: -10, flip: true, rot: 1 }), true)],
+    r: [s(163, 180, blade(5, 5), true), s(164, 80, blade(30, 30, 2)), s(165, 380, blade(46, 4, 0, true, { x: 14, y: 2 }, 0))],
+  },
+  ready: { d: [s(131, 1000, blade(34, 2, 0, true))], u: [s(147, 1000, blade(-2, 25, 3), true)], r: [s(163, 1000, blade(5, 5), true)] },
 } satisfies Record<string, Act>;
 export type ActName = keyof typeof ACTS;
 const cellsOf = (acts: readonly Act[]) => [...new Set(acts.flatMap((a) => [a.d, a.u, a.r].flatMap((l) => l?.map((x) => x.cell) ?? [])))];

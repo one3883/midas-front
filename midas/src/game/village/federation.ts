@@ -6,7 +6,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, innH, jailSpot, lordH, outsideOf, pillarH, roomBid, school } from '../map/map';
+import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, jailSpot, lordH, outsideOf, pillarH, school } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
@@ -277,9 +277,7 @@ export function checkIntrusion() {
   const bl = B[b];
   if (openHouse(bl)) return;
   const res = hostsIn(bl);
-  // 여관 2층의 빵집 식구 살림방: 쫓겨나면 빵집 문이 아니라 여관 복도 계단으로 나온다
-  const hall = bl.quarters && roomBid(i) !== b ? innH.upper?.exit : undefined;
-  const leave = () => { [P.x, P.y] = hall ?? outsideOf(bl); };
+  const leave = () => { [P.x, P.y] = outsideOf(bl); };
   // 가게: 연 시간에는 손님이라 침입이 아니다. 닫은 뒤 남아 있으면 식구가 내보낸다 (village/shops.ts)
   const shop = shopVisit(bl, res);
   if (shop === 'welcome') return;

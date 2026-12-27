@@ -10,6 +10,7 @@ import { log } from '../ui/log';
 import { spawnDogs, spawnHerd, spawnTwisted, spawnWildlife } from '../units/foes';
 import { ensureForestKing } from '../units/forestKing';
 import { spawnLakeLife } from '../units/lakeLife';
+import { scholarUpkeep } from '../prologue/scholar';
 import { coldNight, desperate, settle, stepDownedDeaths, wearHardHouses } from './economy';
 import { awareOf } from './awareness';
 import { resolveSupplyCrisis, refreshVillageShortages } from '../rules/trade';
@@ -46,6 +47,7 @@ export function timedEvents(d: number, t: number) {
   // 05:00 하루 일지 초기화
   if (t === 5 * 60) resetDailyEconomyLogs();
   stepTradeEconomy(d, t);
+  if (t % 60 === 0) scholarUpkeep(); // 벌이 없는 학자는 모아 둔 돈으로 먹고산다
   // 계절 축제 (봄·여름·가을·겨울 10일 11:00~16:00 광장 품평회)
   festivalEvents(d, t);
   // 헌터·경비병 바깥 원정 (07:00 출발, 17:00 정산)

@@ -7,11 +7,15 @@ import { hash01 } from '../core/random';
 /** 주먹 한 번에 걸리는 시간 (ms) */
 export const BLOW_MS = 700;
 const HIT_AT = 0.32; // 이 순간에 주먹이 닿는다
+/** 칼 휘두르기(render/manaCells.ts ACTS.slash)에서 칼이 앞으로 나오는 때 */
+const STRIKE_PHASE = 0.34;
 const FX_LEN = 0.4; // 타격 이펙트가 떠 있는 길이
 
 export interface BrawlPose {
   /** 상대 쪽으로 나아간 거리 (칸). 음수면 뒤로 밀렸다 */
   push: number;
+  /** 치는 쪽만: 휘두르는 동작이 얼마나 나아갔나 (0~1). 주먹이나 칼이 닿는 때에 STRIKE_PHASE가 된다 */
+  phase?: number;
   /** 맞아서 붉게 번쩍이는 중 */
   hurt: boolean;
   /** 맞은 사람 위에 그릴 타격 이펙트 (frame 0~3, heavy = 크게 터지는 것) */
@@ -30,7 +34,7 @@ export function brawlPose(id: number, foeId: number, now: number): BrawlPose {
   if (id === striker) {
     // 몸을 당겼다가 내지르고 제자리로 돌아온다
     const push = t < 0.18 ? -0.12 * (t / 0.18) : t < HIT_AT ? -0.12 + 0.5 * ((t - 0.18) / (HIT_AT - 0.18)) : 0.38 * Math.max(0, 1 - (t - HIT_AT) / 0.4);
-    return { push, hurt: false };
+    return { push, hurt: false, phase: t < HIT_AT ? (t / HIT_AT) * STRIKE_PHASE : STRIKE_PHASE + ((t - HIT_AT) / (1 - HIT_AT)) * (1 - STRIKE_PHASE) };
   }
   if (t < HIT_AT) return { push: 0, hurt: false };
   const since = t - HIT_AT;

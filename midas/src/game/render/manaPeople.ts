@@ -85,6 +85,11 @@ const leather = (tone: number, cap = tone): Piece[] => [['leatherPants', DARK], 
 /** 싸우는 일을 하는 사람의 갑옷. 한 부대는 모두 같은 옷이고, 대장은 병사들과 한눈에 갈리게 금빛 판금이다 */
 export const ARMOR: Readonly<Record<string, readonly Piece[]>> = { 기사: plate(1), 경비대장: plate(33), 경비병: leather(5, 1), '상단 호위': leather(LEATHER, BROWN) };
 const PROLOGUE_KNIGHT = plate(4);
+/** 싸울 때 칼을 뽑는 사람. 나머지는 주먹으로 싸운다 (활은 combat/effects.ts가 따로 그린다) */
+const SWORDS = new Set([...Object.keys(ARMOR), '헌터']);
+/** 싸우는 자세. phase가 있으면 지금 치는 중이고, 없으면 상대를 노려본다 */
+export const fightPose = (job: string | undefined, dir: number, phase?: number): Pose =>
+  job && SWORDS.has(job) ? (phase === undefined ? { act: 'ready', dir } : { act: 'slash', dir, phase }) : { act: phase === undefined ? 'guard' : 'punch', dir };
 
 /** NPC 팩으로 그리는 사람. 나머지는 모두 농부 그림이다 */
 function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {

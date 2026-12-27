@@ -53,10 +53,12 @@ export function startSwing(kind: AttackMotion, actor: Point, aim: Point, attackN
   };
 }
 
-/** 무기를 쥔 손이 닿는 프레임을 기본 공격의 명중 시점에 맞춘다. */
-export function attackPose(actor: Point, now: number) {
-  if (swing?.actor !== actor) return;
-  const { weapon, origin, aim, at } = swing;
+/** 무기를 쥔 손이 닿는 프레임을 기본 공격의 명중 시점에 맞춘다. field = 전투 모드 밖의 휘두름도 본다 (옛 그림의 도적과 짐승) */
+export function attackPose(actor: Point, now: number, field = false) {
+  const hit = field ? fieldSwings.get(actor) : undefined;
+  const shown = swing?.actor === actor ? swing : hit && { weapon: hit.weapon, origin: { x: 0, y: 0 }, aim: { x: hit.dx, y: hit.dy }, at: hit.at };
+  if (!shown) return;
+  const { weapon, origin, aim, at } = shown;
   const age = now - at;
   const dur = weapon === 'bow' ? 320 : 285;
   if (age >= dur) return;
@@ -73,6 +75,20 @@ export function attackPose(actor: Point, now: number) {
   // 창 시트만 오른쪽·왼쪽·아래·위 순서다.
   const weaponRow = weapon === 'spear' ? (Math.abs(dx) >= Math.abs(dy) ? Number(dx < 0) : dy > 0 ? 2 : 3) : row;
   return { weapon, frame, row, weaponRow, progress: age / dur };
+}
+
+// ───────── 지도 위 싸움 (전투 모드 밖): 주민과 도적이 한 번 휘두른다 ─────────
+/** 한 번 휘두르는 데 걸리는 시간 (ms). 다음 턴(1초) 전에 끝난다 */
+const FIELD_SWING_MS = 640;
+const fieldSwings = new WeakMap<object, { at: number; dx: number; dy: number; weapon?: Weapon }>();
+/** actor가 방금 target을 쳤다. 화면에 그리려고 적어 둘 뿐이라 저장하지 않고 규칙도 읽지 않는다 */
+export function startFieldSwing(actor: Point, target: Point, weapon?: Weapon) {
+  fieldSwings.set(actor, { at: performance.now(), dx: target.x - actor.x, dy: target.y - actor.y, weapon });
+}
+/** 지금 휘두르는 중이면 얼마나 나아갔고(0~1) 어느 쪽인지 */
+export function fieldSwingOf(actor: object, now: number): { phase: number; dx: number; dy: number } | undefined {
+  const hit = fieldSwings.get(actor), age = hit ? now - hit.at : -1;
+  return hit && age >= 0 && age < FIELD_SWING_MS ? { phase: age / FIELD_SWING_MS, dx: hit.dx, dy: hit.dy } : undefined;
 }
 
 // ───────── 번쩍임: 숙련자·뒤틀린 자·순례자·오른팔이 한순간에 변환할 때 (58번) ─────────

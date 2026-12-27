@@ -11,7 +11,7 @@ import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, bakeryH, INN_CHAIRS, innH, roomBid, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, INN_CHAIRS, innH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
 import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
@@ -20,7 +20,7 @@ import { farmTarget, ownFarmCell } from '../rules/farming';
 import { P, facingUnit, pMonster } from '../player/player';
 import { fishing, fishingActive } from '../player/fishingMini';
 import { CB } from '../combat/combat';
-import { attackPose, combatPose, drawBursts, drawCombatEffects } from '../combat/effects';
+import { attackPose, combatPose, drawBursts, drawCombatEffects, fieldSwingOf } from '../combat/effects';
 import { drawFarmAction, drawFarmTool, farmPose } from './farmAction';
 import { drawDrift, skyTint, sunShadow } from './seasonLook';
 import { drawFall, drawLeaves, drawSplashes, drawSummonedBolt } from './weather';
@@ -50,7 +50,7 @@ import { sleepRunning } from '../player/sleepRun';
 import { bigPlantOf, plantKind } from '../map/crops';
 import { boulderImg, decalImg, fieldInset, grassImg, isFieldTile, isSkyStalk, propImg, groundImg } from './ground';
 import { drawMana, inManaArea, manaArt, mulTint, manaBarn, manaBedShift, manaBerry, manaChestShift, manaCrop, MANA_DARK, manaBigTree, manaDebris, manaFarmCrop, manaFiber, manaFlower, manaFurniture, manaGrass, manaHerb, manaOn, manaOre, manaRock, manaRoomAt, manaRoomView, manaShadows, manaSoil, manaTree, manaWell, wornHome } from './mana';
-import { deedPose, manaEmoji, type Pose, tendPose, workPose } from './manaPeople';
+import { deedPose, fightPose, manaEmoji, type Pose, tendPose, workPose } from './manaPeople';
 import { EMOJI_SIZE, emojiAt, emojiOf, type Feeling, feelingOf, feelingPose, habitPose, isUrgent, seatPose } from './feelings';
 import { deedOf } from '../village/fieldDeeds';
 import { drawFestivalProps } from './festivalProps';
@@ -213,7 +213,11 @@ function dollPose(u: { x: number; y: number; id?: number | string; key?: string 
   if (CB) return;
   const seat = u === P && !moving && !blow ? playerSeat() : undefined;
   if (seat) return seatPose(null, dirOf(...seat.face, dir), now, 7);
-  if (blow) return { act: blow.hurt || blow.push < -0.13 ? 'hurt' : blow.push > 0 ? 'punch' : 'guard', dir };
+  // 칼을 쓰는 사람은 칼을 휘두르고, 나머지는 주먹질한다
+  const job = (u as Partial<Npc>).job;
+  if (blow) return blow.hurt || blow.push < -0.13 && blow.phase === undefined ? { act: 'hurt', dir } : fightPose(job, dir, blow.phase);
+  const swing = fieldSwingOf(u, now);
+  if (swing) return fightPose(job, dirOf(swing.dx, swing.dy, dir), swing.phase);
   const did = moving || u === P ? undefined : deedOf(u); // 방금 한 밭일 (village/fieldDeeds.ts)
   const deed = deedPose(did, did?.face ? dirOf(...did.face, dir) : dir, now);
   if (deed) return deed;
@@ -343,7 +347,7 @@ export function render() {
   // 하늘섬(map.ts SKY)도 워프 방처럼 그 사각형 안에서만 카메라가 움직인다
   // 지하·2층 방(cellar·upper)도 같은 건물이라, 주인공이 선 사각형을 골라 그 방에 카메라를 묶는다
   const inRect = (r?: { x: number; y: number; w: number; h: number }) => !!r && P.x >= r.x && P.x < r.x + r.w && P.y >= r.y && P.y < r.y + r.h;
-  const at = roomBid(I(P.x, P.y)); // 여관 2층 살림방은 여관의 한 층으로 그린다
+  const at = bidA[I(P.x, P.y)];
   const side = at >= 0 && B[at] ? sideRooms(B[at]).find(inRect) : undefined;
   // 바이킹 집(cabinAt)과 영주 저택 지하(map.ts MANOR_DUNGEON)도 건물 없는 방이라 하늘섬처럼 사각형으로 고른다
   const warpRoom = inRect(insideWarp) ? insideWarp : side ? side
@@ -716,16 +720,16 @@ export function render() {
     }
     stage.tint = overheadTintOf(i);
     // 주인공이 놓은 나무 상자 (player/placeables.ts). 바깥이면 바깥을 볼 때, 방 안이면 그 방을 볼 때만
-    if ((inside < 0 ? bidA[i] < 0 : roomBid(i) === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
+    if ((inside < 0 ? bidA[i] < 0 : bidA[i] === inside) && placedChestAt(i)) standProp(furnImg(F_CHEST, i), X, Y, S, z, 0.1 + py * 0.001);
     // 주인공이 놓은 작업대·용광로: 가운데 칸에서 한 번 그린다. 녹이는 중인 용광로는 불이 8프레임으로 흔들린다 (읽기만 한다)
-    if (G.placedMachines.length && (inside < 0 ? bidA[i] < 0 : roomBid(i) === inside)) {
+    if (G.placedMachines.length && (inside < 0 ? bidA[i] < 0 : bidA[i] === inside)) {
       const m = G.placedMachines.find((pm) => pm.i === i);
       if (m) {
         standProp(machineImg(m.kind, machineBusy(m), Math.floor(performance.now() / 120)), X, Y, S, z, 0.1 + py * 0.001);
       }
     }
     const fu = furn[i];
-    if (!fu || inside < 0 || roomBid(i) !== inside) return;
+    if (!fu || inside < 0 || bidA[i] !== inside) return;
     const seedRoom = manaRoomAt(x, py), seedFurn = seedRoom ? manaFurniture(fu, wornHome(seedRoom.name)) : null; // 새 그림 방의 곳간 자루와 금고 (다른 가구는 drawMana가 그린다)
     // 두 칸짜리 궤짝은 벽에 붙은 칸이면 반 칸 안으로 들인다
     if (seedRoom && seedFurn) { standSeed(seedFurn, x + (seedFurn.width <= 16 ? 0 : manaChestShift(seedRoom, x, py)), py, 0.1 + py * 0.001, overheadTintOf(i)); return; }
@@ -753,7 +757,7 @@ export function render() {
       stage.image(im, Math.round((x - camX) * S), Math.round((y - camY) * S), S, S).setTint(overheadTintOf(I(Math.floor(x), Math.floor(y))));
     };
     // 집 저녁상: 식구마다 제 자리 앞에 한 그릇 (village/supper.ts)
-    const home = warpRoom && warpRoom === innH.upper ? bakeryH : inside >= 0 ? B[inside] : undefined, supper = home && supperOf(home), table = supper?.stage === 'table' && G.mins < (supper.until ?? 0) ? tableOf(home!) : null;
+    const home = inside >= 0 ? B[inside] : undefined, supper = home && supperOf(home), table = supper?.stage === 'table' && G.mins < (supper.until ?? 0) ? tableOf(home!) : null;
     if (table) for (const p of supper!.plates) {
       const n = G.npcs.find((o) => o.id === p.npcId), at = n && placeOf(n)?.plate;
       if (at) put(p.item, table.origin[0] + at[0], table.origin[1] + at[1], table.row);
@@ -852,7 +856,7 @@ export function render() {
     }
     const { u, a, still, bubble } = item;
     if (!vis(u.x, u.y)) continue;
-    const room = roomBid(I(u.x, u.y));
+    const room = bidA[I(u.x, u.y)];
     if (room >= 0 && room !== inside && tile[I(u.x,u.y)] !== DOOR) continue;
     const pose = poseOf(u as never, now);
     if (!a) continue;
@@ -928,7 +932,7 @@ export function render() {
       const pillow = act?.act === 'sleep' ? (manaBedShift(u.x, u.y) ?? 0) * S : 0;
       // 호수의 상어: 물 밑 몸 그림자와 물 위 등지느러미 (render/manaLake.ts)
       if (manaOn && bubble?.kind === 'foe' && bubble.ref.kind === 'shark') drawLakePic(stage, manaArt('lake'), 'shark', rowOf(...(bubble.ref.facing as [number, number])), strokeFrame(now, 200), X + S / 2, Y + S / 2, S);
-      else drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
+      else drawUnit(a, X + shove + pillow + lean * (farm?.dx ?? 0), Y + lean * (farm?.dy ?? 0), S, pose.row, pose.moving && !still, seedOf(u), still, attackPose(u, now, !a.doll), sit, talking, pose.dir, act, !!a.doll && tile[I(u.x, u.y)] === LAKE);
       if (bubble?.kind === 'npc' && act?.act !== 'lie' && act?.act !== 'sleep' && hasBandage(bubble.ref, G.mins)) drawBandage(a, X + shove, Y, S);
     }
     if (steed) {

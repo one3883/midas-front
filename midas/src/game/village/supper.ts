@@ -28,7 +28,7 @@ const tables = new Map<number, HomeTable | null>();
 export function tableOf(h: Building): HomeTable | null {
   const known = tables.get(h.id);
   if (known !== undefined) return known;
-  const spec = HOME_TABLES[h.name], room = h.quarters ?? (spec?.up ? h.upper : h.warp);
+  const spec = HOME_TABLES[h.name], room = spec?.up ? h.upper : h.warp;
   let made: HomeTable | null = null;
   if (spec && room && houses.includes(h)) {
     const [x, y] = [room.x + spec.at[0], room.y + spec.at[1]];

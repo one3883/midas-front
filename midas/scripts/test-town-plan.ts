@@ -109,6 +109,8 @@ const reach = walkFrom(...outside);
   const near = (x: number, y: number) => [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => reach.has(I(x + a, y + b))));
   for (const [name, type, [x, y]] of PLAN_MARKS) if (type !== 'lake') assert.ok(near(x, y), `${name}에 닿는다`);
   for (const [type, name, at] of PLAN_NODES) for (const [x, y] of at) assert.ok(near(x, y), `${type} ${name} ${x},${y}에 닿는다`);
+  // 나무 밑동이 집이나 헛간 그림의 앞쪽 아홉 줄 안에 박히지 않는다 (그보다 위는 지붕 뒤에 선 나무다)
+  for (const [type, name, at] of PLAN_NODES) if (type === 'loggingTree') for (const [x, y] of at) for (const b of BIGS.filter((b) => b.name.startsWith('헛간') || PLAN_HOUSES.some((h) => h.name === b.name))) for (const [bx, by] of b.at) assert.ok(x + 0.5 <= bx || x + 0.5 >= bx + b.w || y <= by + b.h - 10 || y >= by + b.h, `${name} ${x},${y}이 ${b.name} 그림에 박혀 있다`);
   for (const [list, type] of [[LOGGING_TREES, 'loggingTree'], [HERB_NODES, 'herbNode'], [FLOWER_NODES, 'flowerNode'], [BERRY_NODES, 'berryNode']] as const) {
     const want = PLAN_NODES.filter(([t]) => t === type).flatMap(([, , at]) => at.map(([x, y]) => I(x, y))).sort();
     assert.deepEqual(list.filter((n) => insideTownWalls(n.x, n.y)).map((n) => I(n.x, n.y)).sort(), want, `성 안 ${type}`);
@@ -221,15 +223,14 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   const floor = new Set(plan.floor.flatMap(cellsOf).map(([x, y]) => `${x},${y}`));
   const solid = new Set(solidCells(plan, (n) => ROOM_CUTS[`in|${n}`].at[2]).map(([x, y]) => `${x},${y}`));
   for (const k of solid) assert.ok(floor.has(k), `${name} 가구 ${k}가 바닥 위에 있다`);
-  const tables = [plan.table, plan.family?.table].filter((t) => t !== undefined);
-  for (const t of tables) for (const x of [0, 4]) solid.delete(`${t.at[0] + x},${t.at[1]}`); // 의자에는 앉는다
-  for (const [x, y] of [plan.sack, plan.chest, plan.family?.sack, plan.family?.chest].filter((p) => p !== undefined)) solid.add(`${x},${y}`);
+  for (const t of plan.table ? [plan.table] : []) for (const x of [0, 4]) solid.delete(`${t.at[0] + x},${t.at[1]}`); // 의자에는 앉는다
+  for (const [x, y] of [plan.sack, plan.chest].filter((p) => p !== undefined)) solid.add(`${x},${y}`);
   for (let y = 0; y < plan.h; y++) for (let x = 0; x < plan.w; x++) if (x !== plan.exit[0] || y !== plan.exit[1]) assert.equal(pass(x0 + x, y0 + y), floor.has(`${x},${y}`) && !solid.has(`${x},${y}`), `${name} ${x},${y}`);
   const seen = new Set([`${plan.exit}`]);
   for (const k of seen) { const [x, y] = k.split(',').map(Number); for (const n of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]].map(String)) if (floor.has(n) && !solid.has(n)) seen.add(n); }
   for (const k of floor) assert.ok(solid.has(k) || seen.has(k), `${name} ${k}까지 걸어간다`);
   for (const [x, y] of bedsIn(plan)) assert.ok(seen.has(`${x},${y}`), `${name} 침대 ${x},${y}`);
-  // 침대마다 자는 칸이 하나씩 등록된다. 여관 2층에는 손님과 빵집 일가의 침대가 함께 있다
+  // 침대마다 자는 칸이 하나씩 등록된다
   const beds = new Set(B.flatMap((b) => b.beds ?? []).map(String));
   for (const [x, y] of bedsIn(plan)) assert.ok(beds.has(`${x0 + x},${y0 + y}`), `${name} 잠자리 ${x},${y}`);
   for (const [cell, side] of [[plan.climb, home.upper], [plan.dive, home.cellar]] as const) if (cell) assert.deepEqual(side!.stairs, [x0 + cell[0], y0 + cell[1]], `${name} 계단`);

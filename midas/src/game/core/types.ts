@@ -152,8 +152,6 @@ export interface Building {
   cellar?: SideRoom;
   /** 같은 건물의 2층 살림방 (가게 일가·대장장이 일가가 산다). 오르내리는 규칙은 cellar와 같다. 2층 exit는 바닥의 내려가는 계단 구멍이다 */
   upper?: SideRoom;
-  /** 다른 건물 안에 있는 이 식구의 살림방: 여관 일가는 빵집을 꾸리지만 여관 2층에서 산다 (map/map.ts homeRoom). exit = 들어서는 칸 */
-  quarters?: { x: number; y: number; w: number; h: number; exit: Pos };
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   hungerSince?: number; // 이번 굶주림이 연대기에 오른 날
@@ -495,7 +493,7 @@ export interface Npc {
   inspectCorpse?: number; // 일반 주민 신고를 받고 확인하러 가는 시체 번호 (경비병·경비대장)
   buildSiteId?: number; // 남쪽 새터에 집을 짓고 있는 건설 부지 번호 (village/construction.ts)
   nomad?: { arrivedAt: number; leaveAt: number }; // 돈 없이 정착하려다 밖을 배회 중인 이주민
-  purse?: number; // 마을 밖에서 온 이주민이 몸에 지닌 닢 (집이 없어 집 돈 대신 쓴다. 정거장 숙소 방값, village/lodging.ts)
+  purse?: number; // 마을 밖에서 온 이주민과 떠돌이 학자가 몸에 지닌 닢 (집이 없어 집 돈 대신 쓴다. 정거장 숙소 방값, village/lodging.ts)
   lodger?: boolean; // 정거장 숙소에 방을 잡아 묵는 중 (밤에 거기서 잔다)
   lodgeGroup?: number; // 함께 온 이주민 식구 번호 (방값은 식구가 함께 낸다)
   seenCorpses?: number[]; // 이미 목격 반응한 시체 번호 (units/npcAI.ts)

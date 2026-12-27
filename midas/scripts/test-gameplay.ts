@@ -38,7 +38,7 @@ import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, roomBid, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
@@ -61,7 +61,7 @@ import { F_ALCHEMY, F_BAR_COUNTER, F_BARREL, F_BED, F_BIGBED, F_BOOKSHELF, F_CHA
 import { CROP_IDS, CROPS, WHEAT_ID } from '../src/game/map/crops';
 import * as cropRules from '../src/game/map/crops';
 import { GOODS } from '../src/game/village/goods';
-import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, keepSeedFromHarvest, marketOffersFor, pantryMealsOf, plotTilesOf, STORE_GRAIN_RESERVE_MEALS, STORE_INITIAL_MONEY, STORE_STOCK_CAP_MEALS, storeBuysFarmSurplus, storeExportsGrain } from '../src/game/village/farmEconomy';
+import { buyFoodAtMarket, dailyMealsOf, eatDinnerFromPantry, ensureHouseFields, keepSeedFromHarvest, marketOffersFor, pantryMealsOf, plotTilesOf, STORE_GRAIN_RESERVE_MEALS, STORE_INITIAL_MONEY, STORE_STOCK_CAP_MEALS, storeBuysFarmSurplus, storeExportsGrain, marketPlanFor } from '../src/game/village/farmEconomy';
 import { canOrder, dishCarriedBy, orderDish, takeDish } from '../src/game/village/dishes';
 import { stepDishes, stepServe } from '../src/game/village/innService';
 import { stepTavernVisit, stepTradeEconomy } from '../src/game/village/tradeEconomy';
@@ -123,7 +123,7 @@ import { ROAD_ENCOUNTER_COOLDOWN, canTriggerRoadEncounter, maybeEncounter, stepR
 import { storeOpen, closeStore, executeEntryTrade, openStore, openWholesaleStore, storeSnapshot } from '../src/game/ui/storePanel';
 import { openArtisanStore, openBakeryInnStore, openFisherStore, openHunterStore, openMerchantStore } from '../src/game/village/npcStores';
 import { bankT, clinicH, wasteT } from '../src/game/map/map';
-import { DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
+import { desperate, DOWNED_DAYS, finishTransform, settle, sponsorWarmth, stepDownedDeaths, stepTheft, twistNpc } from '../src/game/village/economy';
 import { playerLockedDoor } from '../src/game/village/shopClosure';
 import { checkIntrusion, knightGlow, onPlayerMurder, turnedAwayFrom } from '../src/game/village/federation';
 import { attitudeOf } from '../src/game/units/awareness';
@@ -156,6 +156,8 @@ import { oldWrongBy, reopenOldWound, REOPEN_SCALE } from '../src/game/village/ol
 import { leakSecretToNpc, maybeConflictInEncounter, maybeJealousy, pickBreakdownTarget, reactToLeakedSecret, resolveBystanders, revengeObserver, REVENGE_FEAR, REVENGE_THRESHOLD, stepSettleDebts, stepConfront, stepReconcile, stepRevenge, stepSocialDrama, tipOffDistortedRumors } from '../src/game/village/socialDrama';
 import { FOLLOW_SLACK, finishWalkingTurn, stepNpc } from '../src/game/units/npcAI';
 import { brawlPose, BLOW_MS } from '../src/game/render/brawl';
+import { fightPose } from '../src/game/render/manaPeople';
+import { fieldSwingOf, startFieldSwing } from '../src/game/combat/effects';
 import { BRAWL_MINS, brawlFoe, CHAT_MINS, chatPartner, endChat, faceToward, holdChat, inChat, markOverdue, startChat } from '../src/game/units/chat';
 import { playerRemarkFacing } from '../src/game/units/speech';
 import { avoidingNow, canSocializeNow, maybeHelpInEncounter, meetChat } from '../src/game/village/lifeStories';
@@ -176,7 +178,7 @@ import { sleepRunTick, sleepRunning, startSleepRun } from '../src/game/player/sl
 import { isClaraFriend, isClara } from '../src/game/prologue/appearance';
 import { chaseTalk, FRIEND_NAME, friendOf, goldNight, knightOf, setupPrologue } from '../src/game/prologue/ch4';
 import { PERSON_BOND, RESTORE_ORDERS, filledSlots as restoreFilled, restorePersonOptions, restoreTurn } from '../src/game/prologue/restore';
-import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, scholarObjective, scholarOf, scholarTalk, scholarTurn } from '../src/game/prologue/scholar';
+import { MIND_POTION, SCHOLAR_EXPLAIN_AFTER, SCHOLAR_HOUSE, SCHOLAR_SAVINGS, scholarObjective, scholarOf, scholarTalk, scholarTurn, scholarUpkeep } from '../src/game/prologue/scholar';
 import { FOREST_KING_ANCHOR, FOREST_KING_CORE, FOREST_KING_RESPAWN, ensureForestKing, forestKingOf } from '../src/game/units/forestKing';
 import { H as MAP_H, W as MAP_W, moatCells as townWater, abandonedWell, fieldT, inWalls, insideTownWalls, marketT as marketCells, moatShoreT, townPatrolT } from '../src/game/map/map';
 import { nearestWell } from '../src/game/village/farmEconomy';
@@ -501,12 +503,12 @@ assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
   const red = (tint: number) => tint >> 16;
   assert.ok(red(overheadTintOf(I(dx, dy + 1))) > red(darkTint), '문 앞이 밝아진다');
   assert.ok(red(overheadTintOf(I(dx + 10, dy + 1))) > red(darkTint), '창문 둘레도 밝아진다');
-  { // 여관 2층 살림방에 사람이 있으면 빵집이 아니라 여관에 불이 켜지고, 같은 층 복도와 살림방이 함께 밝다
+  { // 빵집 2층 살림방에 사람이 있으면 빵집에 불이 켜진다
     const keep: [number, number] = [P.x, P.y];
-    [P.x, P.y] = homeFloors(bakeryH)[0];
+    [P.x, P.y] = bakeryH.beds[0];
     computeLight();
-    assert.ok(litBids.has(innH.id) && !litBids.has(bakeryH.id), '살림방의 불은 여관의 불이다');
-    assert.equal(overheadTintOf(I(...innH.upper!.exit)), overheadTintOf(I(P.x, P.y)), '복도와 살림방의 밝기가 같다');
+    assert.ok(litBids.has(bakeryH.id) && !litBids.has(innH.id), '빵집 2층의 불은 빵집의 불이다');
+    assert.equal(overheadTintOf(I(...bakeryH.upper!.exit)), overheadTintOf(I(P.x, P.y)), '거실과 침실의 밝기가 같다');
     [P.x, P.y] = keep;
     computeLight();
   }
@@ -804,19 +806,16 @@ assert.ok(attacksOf(pDummy).some((a) => a.n === '바람 도약'), '하늘을 나
 // 13. 중앙 여관 신축 · 옛 여관(남쪽 이층집) 분리 & 4번 비밀 은닉 · 여관 소문 수사 3분기 검증
 assert.equal(innH.name, '중앙 여관', '마을 중심 신축 여관이 innH여야 함');
 assert.ok(innH.floors.length >= 25, '중앙 여관은 넓은 홀 타일을 가져야 함');
-// 여관 일가는 빵집을 꾸리고 여관 2층 안쪽 살림방에서 산다 (옛 남쪽 이층집은 영주 소유 빈집)
+// 여관 일가는 빵집 2층에서 산다 (옛 남쪽 이층집은 영주 소유 빈집)
 const oldInnHouse = houses.find((h) => h.name === '빵집');
 assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '여관 일가 집(빵집)은 침대 자리가 있어야 함');
 {
-  const c = oldInnHouse!.quarters!;
-  assert.ok(c && oldInnHouse!.beds.every(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '여관 일가 잠자리는 여관 2층 살림방에 있어야 함');
-  const u = innH.upper!;
-  assert.ok(c.x >= u.x && c.x + c.w <= u.x + u.w && c.y >= u.y && c.y + c.h <= u.y + u.h, '살림방은 여관 2층 안에 있다');
-  assert.ok(oldInnHouse!.beds.length >= family(oldInnHouse!).length && innH.beds!.length === 6, '일가는 사람마다 침대 하나, 손님 침대는 여섯');
+  const c = oldInnHouse!.upper!, u = innH.upper!;
+  assert.ok(oldInnHouse!.beds.every(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '여관 일가 잠자리는 빵집 2층에 있어야 함');
+  assert.ok(oldInnHouse!.beds.length >= family(oldInnHouse!).length && innH.beds!.length === 10, '일가는 사람마다 침대 하나, 손님 침대는 열');
   assert.ok(!innH.floors.some(([x, y]) => x >= u.x && x < u.x + u.w && y >= u.y && y < u.y + u.h), '홀 칸에 2층이 섞이지 않는다');
-  for (const bed of [...oldInnHouse!.beds, ...innH.beds!]) assert.ok(roadPath(...innH.door, ...bed), '여관 문에서 침대까지 걸어간다');
-  assert.ok(homeFloors(oldInnHouse!).every(([x, y]) => bidA[I(x, y)] === oldInnHouse!.id && roomBid(I(x, y)) === innH.id), '살림방은 빵집 식구의 집이면서 여관의 한 층이다');
-  assert.ok(!oldInnHouse!.beds.some(([x, y]) => { const up = oldInnHouse!.upper!; return x >= up.x && x < up.x + up.w && y >= up.y && y < up.y + up.h; }), '빵집 2층은 비어 있다');
+  for (const b of [oldInnHouse!, innH]) for (const bed of b.beds!) assert.ok(roadPath(...b.door, ...bed), `${b.name} 문에서 침대까지 걸어간다`);
+  assert.ok(innH.beds!.every(([x, y]) => bidA[I(x, y)] === innH.id), '여관 2층은 모두 여관이다');
 }
 
 G.secrets = [];
@@ -2502,7 +2501,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
     assert.ok(b.floors.filter(inU).length >= 30, `${name} 2층 바닥이 넉넉해야 함`);
     assert.ok(roadPath(...u.exit, ...b.warp!.exit) !== null, `${name} 2층에서 1층 가게 출구까지 걸어서 닿아야 함`);
     assert.ok(family(b).length > 0, `${name}에는 일가가 살아야 함`);
-    if (name !== '빵집') assert.ok(b.beds.length >= 2 && b.beds.every(inU), `${name} 식구 잠자리는 2층에 있어야 함`); // 빵집 일가는 여관 2층에서 잔다
+    assert.ok(b.beds.length >= 2 && b.beds.every(inU), `${name} 식구 잠자리는 2층에 있어야 함`);
     assert.ok(workFloors(b).length > 0 && !workFloors(b).some(inU), `${name} 일터 칸에는 2층이 섞이지 않아야 함`);
   }
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
@@ -7531,6 +7530,26 @@ function holdTool(id: string) {
   assert.ok(sc && sc.plead && sc.name === '떠돌이 학자', '학자가 주인공 쪽으로 걸어온다');
   assert.notEqual(sc.home, P.home, '학자는 주인공 집에 살지 않는다');
   if (sc.home !== lodgeH) assert.equal(sc.home.householdLabel, SCHOLAR_HOUSE, '학자가 든 집은 떠돌이 학자의 집');
+  { // 지갑 없이 굶던 옛 저장의 학자: 모아 둔 돈으로 살림을 채워 장을 보고, 굶어도 도둑질하러 나서지 않는다
+    const h = sc.home, keep = { money: h.money, hunger: h.hunger, pantry: h.pantry, key: sc.key, plead: sc.plead, todayLog: h.todayLog };
+    assert.notEqual(h, lodgeH);
+    delete sc.purse;
+    const others = houses.map((o) => [o, o.hunger] as const);
+    for (const [o] of others) o.hunger = 0;
+    [h.money, h.hunger, h.pantry] = [0, 9, {}];
+    desperate(false);
+    for (const [o, hunger] of others) if (o !== h) o.hunger = hunger;
+    assert.ok(!sc.theft, '학자는 남의 곳간을 노리지 않는다');
+    scholarUpkeep();
+    assert.ok(h.money >= 30 && sc.purse === SCHOLAR_SAVINGS - h.money, '지갑에서 나온 만큼만 살림돈이 는다');
+    const was = h.money;
+    scholarUpkeep();
+    assert.equal(h.money, was, '살림돈이 넉넉하면 더 꺼내지 않는다');
+    if (marketOffersFor(h).length) assert.equal(marketPlanFor(sc, 16)?.key, 'buyFood', '먹을 것이 떨어지면 장을 본다');
+    delete sc.purse;
+    Object.assign(h, { money: keep.money, hunger: keep.hunger, pantry: keep.pantry, todayLog: keep.todayLog });
+    Object.assign(sc, { key: keep.key, plead: keep.plead });
+  }
   sc.x = P.x + 1;
   sc.y = P.y;
   scholarTurn(8 * 60 + 2);
@@ -8785,11 +8804,21 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   for (let t = 0; t < BLOW_MS * 40; t += 35) {
     const one = brawlPose(3, 9, t), two = brawlPose(9, 3, t);
     assert.ok(!(one.fx && two.fx), '한 번에 한 사람만 맞는다');
+    assert.ok((one.phase === undefined) !== (two.phase === undefined), '치는 쪽만 휘두른다');
     if (one.fx) struck.add(3);
     if (two.fx) struck.add(9);
     for (const pose of [one, two]) assert.ok(Math.abs(pose.push) < 0.5 && (!pose.fx || (pose.fx.frame >= 0 && pose.fx.frame <= 3)));
   }
   assert.equal(struck.size, 2, '서로 치고받는다');
+  // 칼 쓰는 사람은 칼을 뽑아 휘두르고, 나머지는 주먹질한다
+  assert.deepEqual([fightPose('경비병', 0), fightPose('경비병', 0, 0.5)].map((p) => p.act), ['ready', 'slash']);
+  assert.deepEqual([fightPose('농부', 0), fightPose('농부', 0, 0.5)].map((p) => p.act), ['guard', 'punch']);
+  { // 지도 싸움에서 친 사람은 한 번 휘두르고 곧 그친다
+    const me = { x: 3, y: 3 }, now = performance.now();
+    startFieldSwing(me, { x: 4, y: 3 });
+    assert.equal(fieldSwingOf(me, now + 200)?.dx, 1, '친 쪽을 보고 휘두른다');
+    assert.equal(fieldSwingOf(me, now + 5000), undefined, '한 번만 휘두른다');
+  }
   G.npcs = residents;
 }
 
@@ -16174,10 +16203,8 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(!solid(exit[0], exit[1]), `${name} 나가는 칸이 뚫려 있다`);
       const covered = new Set<string>();
       // 저녁을 먹는 식탁(map.ts HOME_TABLES)은 그림의 식탁·의자·벽난로와 같은 자리다
-      const table = Object.entries(HOME_TABLES).find(([n, t]) => n !== '빵집' && (t.up ? `${n} 2층` : n) === name)?.[1]; // 빵집 일가의 식탁은 아래 여관 2층에서 본다
-      const lodging = NEW_ROOMS[name]?.family?.table.at;
-      if (lodging) assert.deepEqual(HOME_TABLES['빵집'].at, [lodging[0] - NEW_ROOMS[name].family!.box[0], lodging[1] - NEW_ROOMS[name].family!.box[1]], '살림방 식탁 자리');
-      const chairs = [table?.at, lodging].flatMap((t) => (t ? [t, [t[0] + 4, t[1]]] : []));
+      const table = Object.entries(HOME_TABLES).find(([n, t]) => (t.up ? `${n} 2층` : n) === name)?.[1];
+      const chairs = table ? [table.at, [table.at[0] + 4, table.at[1]]] : [];
       for (const [x, y] of chairs) assert.ok(plan.items.some((f) => f.n.startsWith('chair') && f.x === x && f.y === y), `${name} 식탁 의자 ${x},${y} 그림이 있다`);
       if (table) assert.ok(plan.items.some((f) => f.n.startsWith('table') && f.x === table.at[0] + 1 && f.y === table.at[1] + 1) && table.hearth === plan.hearth, `${name} 식탁과 벽난로 자리`);
       for (const f of plan.items) {
@@ -16215,8 +16242,8 @@ console.log('TEST SUITE PASSED:', {
       assert.equal(heads.length > 0, beds.length > 0, `${name} 자는 칸이 있는 방에만 침대가 있다`);
       for (const [x, y] of beds) assert.ok(headAt(x, y) && !solid(x, y), `${name} 자는 칸 ${x},${y}이 침대 위다`);
       if (up) {
-        const inside = B.flatMap((b) => b.beds ?? []).filter(([bx, by]) => bx >= rx && bx < rx + w && by >= ry && by < ry + h); // 여관 2층에는 손님과 빵집 일가의 침대가 함께 있다
-        assert.equal(inside.length === 0, name === '빵집 2층', `${name} 잠자리`);
+        const inside = B.flatMap((b) => b.beds ?? []).filter(([bx, by]) => bx >= rx && bx < rx + w && by >= ry && by < ry + h);
+        assert.ok(inside.length > 0, `${name} 잠자리`);
         for (const [bx, by] of inside) assert.ok(headAt(bx - rx, by - ry), `${name} 자는 칸 ${bx - rx}이 침대 위다`);
       }
       // 사람마다 침대 하나 (map/roomPlan.ts): 침실이 딸린 방은 침대마다 자는 칸이 하나고 서로 다르다

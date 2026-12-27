@@ -22,7 +22,7 @@ import { IRON_KNIGHT } from '../units/dialogue';
 import { family, npcDie, who } from '../units/people';
 import { addBond } from '../units/relations';
 import { startCombat } from './combat';
-import { impact, startSwing } from './effects';
+import { impact, startFieldSwing, startSwing } from './effects';
 import { receive } from '../player/pickup';
 import { seedDropOf } from '../rules/seedDrops';
 
@@ -78,6 +78,7 @@ export function humanAttack(a: Person, f: Foe) {
     startSwing('bow', a, f, '활 쏘기');
     impact(a, f, landed ? 'hit' : 'miss');
   }
+  if (!useBow && !G.monthRun && seen(a.x, a.y)) startFieldSwing(a, f);
   if (!landed) {
     if (a.isPlayer || seen(f.x, f.y)) {
       log(a.isPlayer ? '네 공격이 빗나간다.' : useBow ? `${who(a)}의 화살이 빗나간다.` : `${who(a)}의 공격이 빗나간다.`);
@@ -229,6 +230,7 @@ export function foeAttack(f: Foe, t: Person) {
     return;
   }
   // 여기부터 t는 NPC
+  if (!G.monthRun && seen(f.x, f.y)) startFieldSwing(f, t, f.kind === 'bandit' ? 'sword' : undefined);
   const ironArmor = t.job === '기사' || t.job === '경비대장' || t.name === IRON_KNIGHT;
   if (!chance(f.hit) || (ironArmor && chance(0.3))) return;
   const rawDmg = f.dmg + (eventRandom() < 0.3 ? 1 : 0);

@@ -6,10 +6,10 @@
 // 칸은 방 왼쪽 위에서 센다. 바닥 바로 위 세 줄이 벽이고(맨 위 방은 그림만 방 밖 한 줄 위까지), 방과 방 사이 칸막이는 두 칸이다 (render/mana.ts roomGrid).
 // 순수 자료만 둔다: 지도 새기기 스크립트가 게임 없이 읽는다.
 
-import { at, free, guestRoom, onTop, row, type BedSpot, type Item, type NewRoom, type Spot } from './roomKit.ts';
+import { at, free, guestRoom, idleTable, kitchen, onTop, row, type BedSpot, type Item, type NewRoom, type Spot } from './roomKit.ts';
 import { HOME_ROOMS } from './homeRooms.ts';
 import { PUBLIC_ROOMS } from './publicRooms.ts';
-export type { BedSpot, Box, Family, Item, NewRoom } from './roomKit.ts';
+export type { BedSpot, Box, Item, NewRoom } from './roomKit.ts';
 
 /** 여관 의자 (방 기준): 앉는 칸, 바라볼 쪽, 건너편 의자까지의 칸 수 (둥근 탁자 3, 긴 탁자 4). map.ts INN_CHAIRS */
 export type InnChair = readonly [x: number, y: number, dx: 1 | -1, gap: number];
@@ -59,7 +59,7 @@ export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = {
     glass: [[13, 2], [18, 2]], wall: [['antlers', 2, 0], ['fish', 9, 0], ['painting', 14, 0], ['shield', 20, 0], ['ladles', 28, 0], ['pans', 32, 0], ['knives', 33, 0]],
     rugs: [['rugRed', 11, 4, 5, 5], ['rugRed', 17, 4, 5, 5]],
   },
-  // 손님방 셋(침대 여섯)과 안쪽 살림방. 빵집을 꾸리는 여관 일가가 살림방에 산다
+  // 작은 손님방 셋(침대 여섯)과 안쪽 큰 손님방(침대 넷)
   '중앙 여관 2층': {
     at: [186, 386], w: 45, h: 16, exit: [2, 12], pack: 'innUp',
     floor: [[1, 2, 7, 4], [10, 2, 7, 4], [19, 2, 7, 4], [4, 6, 1, 4], [13, 6, 1, 4], [22, 6, 1, 4], [1, 10, 27, 3], [28, 11, 2, 1], [30, 2, 14, 11]],
@@ -67,18 +67,20 @@ export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = {
     items: [
       ...[1, 10, 19].flatMap(guestRoom), at('potted', 9, 10), at('potted', 18, 10), at('low3', 25, 10),
       ...row(2, ['robeOak', 33], ['slimPlain', 35], ['stoolOak', 38], ['stoolOak', 41]), at('desk3', 41, 7), ...onTop(41, 7, 'scroll', 'book', 'pouch'),
-      at('dishOak', 30, 8), at('basketApple', 30, 12), at('armchair', 41, 12),
+      ...idleTable(34, 10, 'Oak', 'mug', 'candle', 'plate'), at('dishOak', 30, 8), at('basketApple', 30, 12), at('armchair', 41, 12),
     ],
-    beds: [1, 6, 10, 15, 19, 24].map((x): BedSpot => [x, 3, '']),
-    family: { of: '빵집', box: [30, 2, 14, 11], beds: [[30, 3, 'Red'], [36, 3, ''], [39, 3, ''], [42, 3, '']], table: { at: [34, 10], wood: 'Oak', back: true }, sack: [31, 12], chest: [43, 9] },
+    beds: [...[1, 6, 10, 15, 19, 24].map((x): BedSpot => [x, 3, '']), [30, 3, 'Red'], [36, 3, ''], [39, 3, ''], [42, 3, '']],
     glass: [[5, 2], [14, 2], [21, 2], [33, 2], [38, 2]],
     wall: [['pic2', 2, 8], ['pic4', 7, 8], ['pic3', 11, 8], ['pic1', 16, 8], ['pic0', 20, 8], ['pic5', 25, 8], ['pic4', 41, 0]],
     rugs: [['rugBlue', 3, 4, 3, 2], ['rugBlue', 12, 4, 3, 2], ['rugBlue', 21, 4, 3, 2], ['rugFine', 33, 9, 7, 4]],
   },
-  // 여관 일가가 비운 방. 지금은 짐만 있다
+  // 빵집과 여관을 꾸리는 일가의 살림방: 부엌 딸린 거실과 네 식구 침실
   '빵집 2층': {
-    at: [87, 339], w: 22, h: 12, exit: [7, 9], floor: [[1, 2, 20, 8]], doors: [],
-    items: row(2, ['crateLid', 1], ['crateNew', 2], ['sackTied', 3], ['lowPlain', 17], ['crateBrace', 19], ['crateOpen', 20]), glass: [[6, 2], [13, 2]], wall: [], rugs: [],
+    at: [87, 339], w: 23, h: 12, exit: [7, 9], hearth: 5,
+    floor: [[1, 2, 11, 8], [12, 5, 2, 1], [14, 2, 8, 8]], doors: [[12, 5, 2, 1]],
+    items: [...kitchen(1, 'bowlFlour', 'bread'), at('jar', 4, 2), at('dishOak', 9, 2), at('slimCups', 11, 2), at('basketApple', 1, 9), at('sackGrain', 2, 9), at('basketLid', 11, 9), at('stoolOak', 17, 2), at('slimPlain', 21, 2)],
+    beds: [[14, 2, 'Red'], [18, 2, ''], [15, 7, ''], [18, 7, '']], table: { at: [3, 6], wood: 'Oak', back: true }, sack: [1, 5], chest: [21, 5],
+    glass: [[8, 2], [17, 2], [20, 2]], wall: [['ladles', 1, 0], ['pans', 2, 0], ['pic4', 14, 0]], rugs: [['rugRed', 3, 6, 5, 2]],
   },
   // ── 광장 가게 1층 ── 앞쪽은 손님을 받는 가게, 옆방은 일터나 창고
   잡화점: {
@@ -179,16 +181,16 @@ export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = {
   ...PUBLIC_ROOMS,
 };
 /** 식탁과 의자 */
-export const tableItems = ({ table, family }: NewRoom): Item[] => [table, family?.table].flatMap((t) => {
+export const tableItems = ({ table: t }: NewRoom): Item[] => {
   if (!t) return [];
   const [x, y] = t.at;
   return [
     at(`chair${t.wood}`, x, y), { ...at(`chair${t.wood}`, x + 4, y), flip: true }, { ...at(`table${t.wood}`, x + 1, y + 1), deep: 2 },
     ...(t.back ? [{ ...at(`chairFront${t.wood}`, x + 2, y - 1), free: true } as const] : []),
   ];
-});
-/** 이 방의 침대 모두 (맨 앞 손님 침대, 뒤에 살림방 침대) */
-export const bedsIn = (r: NewRoom): readonly BedSpot[] => [...(r.beds ?? []), ...(r.family?.beds ?? [])];
+};
+/** 이 방의 침대 모두 */
+export const bedsIn = (r: NewRoom): readonly BedSpot[] => r.beds ?? [];
 /** 나가는 칸이 바닥 안에 있으면 2층이다 (내려가는 계단 구멍) */
 export const isUpstairs = (r: NewRoom) => r.floor.some(([x, y, w, h]) => r.exit[0] >= x && r.exit[0] < x + w && r.exit[1] >= y && r.exit[1] < y + h);
 /** 계단과 난간, 큰 벽난로가 막는 칸 (밟는 계단 칸은 빼고) */

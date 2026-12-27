@@ -49,6 +49,11 @@ export const SCHOLAR_HOUSE = '떠돌이 학자의 집';
 export const MIND_POTION = 'mindPotion';
 /** 이름을 불렀다고 알린 뒤 원리를 듣기까지 걸리는 날 */
 export const SCHOLAR_EXPLAIN_AFTER = 1; // 이튿날 (2026-12-17 이레에서 당겼다)
+/** 학자가 들고 온 돈. 집값을 치르고도 남은 몫이라 장사도 품일도 하지 않고 먹고산다 */
+export const SCHOLAR_SAVINGS = 1000;
+/** 살림돈이 이 아래로 내려가면 SCHOLAR_KEEP까지 지갑에서 채운다 */
+const SCHOLAR_LOW = 30;
+const SCHOLAR_KEEP = 60;
 /** 입단을 권하러 와서 하루 중 몇 시까지 찾다가 돌아가나 */
 const INVITE_GIVE_UP = 20 * 60;
 
@@ -119,6 +124,24 @@ function settle(n: Npc) {
   } else rumor(`비어 있던 ${h.name}에 떠돌이 학자가 짐을 풀었대.`);
 }
 
+/**
+ * 학자가 지갑(Npc.purse)에서 집 살림돈을 꺼낸다 (village/events.ts, 한 시간마다).
+ * 벌이가 없는 사람이라 집 돈이 0이면 장을 못 봐 굶고, 굶으면 남의 곳간에 손을 댄다.
+ * 지갑이 없던 옛 저장의 학자도 첫 정시에 지갑을 얻는다. 난수를 쓰지 않는다.
+ */
+export function scholarUpkeep() {
+  const n = scholarOf();
+  if (!n) return;
+  n.purse ??= SCHOLAR_SAVINGS;
+  const h = n.home;
+  if (h === lordH || h === lodgeH || h.money >= SCHOLAR_LOW) return;
+  const add = Math.min(n.purse, SCHOLAR_KEEP - h.money);
+  if (add <= 0) return;
+  n.purse -= add;
+  h.money += add;
+  addHouseLog(h, `떠돌이 학자가 모아 둔 돈을 살림에 보탰다 (+${add}닢)`);
+}
+
 /** 매 턴 (prologue/ch6.ts hiddenLifeTurn) */
 export function scholarTurn(t: number) {
   if (P.story !== 'ch6' || CB || G.paused || P.gone || !P.arm) return;
@@ -185,6 +208,7 @@ export function scholarOverhears() {
   const n = makeScholar(lordH, at[0], at[1]);
   settle(n);
   G.scholarId = n.id;
+  scholarUpkeep();
   meet(n, true);
 }
 

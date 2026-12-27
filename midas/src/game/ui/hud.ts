@@ -11,7 +11,7 @@ import type { Foe, Person } from '../core/types';
 import { type Attack, attacksOf, playerSelfActions } from '../combat/attacks';
 import { CB, type Fighter, isPlayerTurn } from '../combat/combat';
 import { aimKind, aimValid, canUse, cancelPending, chooseAction, confirmAim, currentAim } from '../combat/combatInput';
-import { B, I, OUTDOOR_H, W, bidA, outdoorSpot, roomBid, tile } from '../map/map';
+import { B, I, OUTDOOR_H, W, bidA, outdoorSpot, tile } from '../map/map';
 import { carriedCorpse, corpseActionLabel, corpseName } from '../map/corpses';
 import { downedActionLabel } from '../village/downedHelp';
 import { horseLabel } from '../village/horses';
@@ -272,7 +272,7 @@ function paintMinimap() {
   }
   // 주민·경비·적 점 (워프 실내에 있는 사람은 건물 바깥 문 자리에 표시)
   for (const n of G.npcs) {
-    const nb = roomBid(I(n.x, n.y));
+    const nb = bidA[I(n.x, n.y)];
     const [nx, ny] = n.y >= OUTDOOR_H && nb >= 0 ? B[nb].door : [n.x, n.y];
     const dx = Math.round((nx - sx) * scale);
     const dy = Math.round((ny - sy) * scale);

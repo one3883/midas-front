@@ -65,7 +65,8 @@ const castLine = (src, [sx, sy, w, h], x, y, { bare, float: [fx, fy], sag }, ox,
   const from = tools.get('fishing effects (right, left) 112x64 v00') ?? read(join(FARMER, 'farmer_base_effects', 'fishing effects (right, left) 112x64 v00.png'));
   for (let b = 0; b < 7; b++) for (let a = 0; a < 7; a++) if (a + b > 1 && !(a === 0 && b < 3) && !(a === 1 && b < 1)) dot(from, 51 + a, 12 + b, fxOut, ox + fx - 3 + a, oy + fy - 3 + b);
 };
-FX.forEach(({ sheet, at: [sx, sy, w, h], x, y, flip, rot = 0, line }, k) => {
+const stampFx = ({ sheet, at: [sx, sy, w, h], x, y, flip, rot = 0, line, under }, k) => {
+  if (under) stampFx(under, k);
   if (!tools.has(sheet)) tools.set(sheet, read(join(FARMER, 'farmer_base_effects', `${sheet}.png`)));
   if (line) return castLine(tools.get(sheet), [sx, sy, w, h], x, y, line, (k % FX_CELL.cols) * FX_CELL.w + FX_CELL.ox, Math.floor(k / FX_CELL.cols) * FX_CELL.h + FX_CELL.oy);
   for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
@@ -73,7 +74,8 @@ FX.forEach(({ sheet, at: [sx, sy, w, h], x, y, flip, rot = 0, line }, k) => {
     for (let r = 0; r < rot; r++) [u, v] = [h - 1 - v, u];
     dot(tools.get(sheet), sx + a, sy + b, fxOut, (k % FX_CELL.cols) * FX_CELL.w + FX_CELL.ox + x + u, Math.floor(k / FX_CELL.cols) * FX_CELL.h + FX_CELL.oy + y + v);
   }
-});
+};
+FX.forEach(stampFx);
 save('fx', fxOut);
 
 const folk = blank(FOLK_COLS * 128, Math.ceil(FOLK_LIST.length / FOLK_COLS) * 128);
