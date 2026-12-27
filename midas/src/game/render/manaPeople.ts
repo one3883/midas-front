@@ -78,7 +78,7 @@ const pick = <T>(list: readonly T[], id: number, salt: number): T => {
   h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
   return list[((h ^ (h >>> 13)) >>> 0) % list.length];
 };
-/** 머리 색줄 번호에 더하면 두 단계 어두워진다. 팩에 새까만 머리가 없어 검은 머리는 이렇게 만든다 */
+/** 머리 색줄 번호에 더하면 두 단계 어두워진다. 팩에 새까만 머리가 없어 검은 머리는 이렇게 만든다. 옷 색줄에 더하면 주름은 남기고 검게 누른다 */
 const INKY = 100;
 /** 타고난 머리색(units/people.ts dress)에 가까운 머리 색줄 가운데 하나 */
 export function hairTone(rgb: RGB | undefined, id: number): number {
@@ -122,9 +122,9 @@ function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
   return null;
 }
-/** 토벌대 네 사람의 고정 복장 (docs/quest-board-party.md). 폭발은 검은 모자·망토와 빨간 옷, 나머지 셋은 견본에서 확정 */
+/** 토벌대 네 사람의 고정 복장 (docs/quest-board-party.md). 폭발은 검은 모자와 빨간 옷에 갈색 단발(2026-12-28 사용자 요청), 나머지 셋은 견본에서 확정 */
 const PARTY_WEAR: Record<QuestPartyRole, readonly Piece[]> = {
-  blast: [['body', 0], ['boots', 32], ['shirtF', 41], ['dressF', 41], ['cloak', 3, 26], ['cloakBack', 3, 26], ['wizard', 3, 26], ['bob1', 37]],
+  blast: [['body', 0], ['boots', 3], ['shirtF', 41], ['dressF', 41], ['wizard', INKY + 3, 26], ['bob1', 37]],
   tank: [['body', 0], ['shirtF', 3], ['skirt', 25], ['plateBoots', 0], ['plateGloves', 0], ['plateMail', 0], ['ponytail', 34]],
   water: [['body', 0], ['boots', 13], ['shirtF', 0], ['dressF', 13], ['scarf', 18], ['longlush', 6]],
   wit: [['body', 0], ['boots', 32], ['pants', 33], ['shirt', 0], ['vest', 3], ['cloak', 18, 25], ['cloakBack', 18, 25], ['spiky1', INKY + 37]],
@@ -190,7 +190,7 @@ export async function loadManaPeople() {
 }
 /** 이모티콘 시트 (render/feelings.ts emojiAt). 새 그림을 받았을 때만 부른다 */
 export const manaEmoji = () => art.get('emoji')!;
-/** 폭발(루미)을 따라다니는 검은 고양이 시트 (render/blackCat.ts) */
+/** 폭발(메이브)을 따라다니는 검은 고양이 시트 (render/blackCat.ts) */
 export const manaBlackCat = () => art.get('black-cat');
 const ramps = new Map<string, Uint8ClampedArray>();
 /** 색줄에서 색 하나 (색 하나가 2×2점) */
@@ -218,7 +218,15 @@ export function nearestTone([r, g, b]: RGB): number {
 /** 기본 색 → 고른 색줄의 색 */
 function dyeOf([part, tone, tone2]: Piece) {
   const map = new Map<number, [number, number, number]>();
-  DYES[PARTS[part].dye].forEach(([ramp, base], n) => base.forEach((from, k) => map.set(from, ramp === 'hair' && tone >= INKY ? rampColor(ramp, tone - INKY, Math.min(5, k + 2)) : rampColor(ramp, n ? tone2 ?? tone : tone, k))));
+  DYES[PARTS[part].dye].forEach(([ramp, base], n) => base.forEach((from, k) => {
+    const line = n ? tone2 ?? tone : tone;
+    if (line < INKY) map.set(from, rampColor(ramp, line, k));
+    else if (ramp === 'hair') map.set(from, rampColor(ramp, line - INKY, Math.min(5, k + 2)));
+    else {
+      const [r, g, b] = rampColor(ramp, line - INKY, k);
+      map.set(from, [Math.round(r * 0.36), Math.round(g * 0.36), Math.round(b * 0.36)]);
+    }
+  }));
   return nearLut(map);
 }
 /** 그림의 색을 표대로 바꾼다 */

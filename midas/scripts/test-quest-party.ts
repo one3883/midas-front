@@ -11,7 +11,7 @@ import { syncBlackCat } from '../src/game/render/blackCat';
 import { LORD_HOUSE_PRICE } from '../src/game/rules/lodging';
 import { loadGame, saveGame } from '../src/game/save';
 import { talkLine } from '../src/game/units/dialogue';
-import { family, mk } from '../src/game/units/people';
+import { FEMALE_NAMES, MALE_NAMES, family, mk } from '../src/game/units/people';
 import { plan } from '../src/game/units/schedule';
 import { mateOptions } from '../src/game/village/classmateCompanion';
 import { buyLordHouse, lordHouseForSale, stepLodging } from '../src/game/village/lodging';
@@ -34,7 +34,7 @@ import { postCells } from '../src/game/units/postZones';
 import { cheb } from '../src/game/map/path';
 import { senseThreatsFor, sensePeopleFor } from '../src/game/units/perception';
 import { forestKingOf, makeForestKing } from '../src/game/units/forestKing';
-import type { Foe } from '../src/game/core/types';
+import type { Foe, QuestPartyRole } from '../src/game/core/types';
 import { I, W } from '../src/game/map/map';
 import { newcomers } from '../src/game/village/visitors';
 import { stepWorld } from '../src/game/world';
@@ -167,6 +167,23 @@ assert.equal(lk.lodger, true);
 saveGame();
 loadGame();
 assert.equal(G.npcs.filter(isPartyMember).length, 4, '재불러오기 뒤에도 네 사람뿐이다');
+
+// 6-1) 이름을 바꾸기 전 저장: 네 사람은 지금 이름이 되고, 같은 이름의 주민은 성씨가 붙어 갈린다
+{
+  const st = JSON.parse(store.get(saveKey)!);
+  for (const n of st.npcs) if (n.partyRole) n.name = { blast: '루미', tank: '라티나', water: '마린', wit: '카즈' }[n.partyRole as QuestPartyRole];
+  const twin = st.npcs.find((n: { partyRole?: string; job: string }) => !n.partyRole && n.job === '농부');
+  twin.name = PARTY_NAMES.blast;
+  store.set(saveKey, JSON.stringify(st));
+  loadGame();
+  for (const n of G.npcs.filter(isPartyMember)) assert.equal(n.name, PARTY_NAMES[n.partyRole!]);
+  const other = G.npcs.find((n) => n.id === twin.id)!;
+  assert.ok(other.name.startsWith(`${PARTY_NAMES.blast} `), '같은 이름의 주민은 성씨로 가른다');
+  saveGame();
+  loadGame();
+  assert.equal(G.npcs.find((n) => n.id === twin.id)!.name, other.name, '다시 불러와도 성씨가 더 붙지 않는다');
+}
+for (const name of Object.values(PARTY_NAMES)) assert.ok(!MALE_NAMES.includes(name) && !FEMALE_NAMES.includes(name), '마을 사람 이름 목록과 겹치지 않는다');
 
 // 7) 검은 고양이: 폭발을 따라다니고 NPC/적 목록에 들지 않는다
 const lb = G.npcs.find((n) => n.partyRole === 'blast')!;

@@ -16,12 +16,12 @@ import { QUEST_SIGN } from '../rules/wayfinding';
 /** 토벌대 네 사람의 역할 순서 */
 export const PARTY_ROLES: readonly QuestPartyRole[] = ['blast', 'tank', 'water', 'wit'];
 
-/** 토벌대 네 사람의 이름. 나중에 여기만 고치면 게임 전체가 바뀐다 */
+/** 토벌대 네 사람의 이름. 마을 사람 이름 목록(units/people.ts)에는 같은 이름을 두지 않는다 */
 export const PARTY_NAMES: Record<QuestPartyRole, string> = {
-  blast: '루미',
-  tank: '라티나',
-  water: '마린',
-  wit: '카즈',
+  blast: '메이브',
+  tank: '다프네',
+  water: '아리아',
+  wit: '카스퍼',
 };
 
 /** 물과 꾀가 품삯을 모아 들어가 살 집 이름 (처음부터 영주 소유 빈집 목록에서 뺀다) */

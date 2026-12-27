@@ -39,7 +39,7 @@ import { makeBody } from './units/body';
 import { IRON_KNIGHT } from './units/dialogue';
 import { spawnWildlife } from './units/foes';
 import { clearOldLakeLife, spawnLakeLife } from './units/lakeLife';
-import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, dress, inferGender, syncFighterBody, usedNames } from './units/people';
+import { MATS, TEACHER_MAT, addFisherFamily, addFortuneTeller, addProstheticMaker, addQuestParty, addShopFamily, addWizardFamily, dress, inferGender, renameQuestParty, syncFighterBody, usedNames } from './units/people';
 import { isPartyMember, partyHouse } from './village/questParty';
 import { ensureEconomyInitialized } from './village/farmEconomy';
 import { ensureLifeRecords } from './village/lifeStories';
@@ -504,6 +504,7 @@ export function loadGame() {
     if (ph && !G.npcs.some((n) => n.home === ph)) ph.lordOwned = undefined;
     addQuestParty();
   }
+  renameQuestParty();
   // 교사도 아무 재질이나 뽑던 판 (2026-12-27)
   for (const n of G.npcs) if (n.job === '교사' && MATS.includes(n.mat)) n.mat = TEACHER_MAT;
   // 옛 저장의 돌손 강꾼은 왼팔을 잃은 것으로 남아 있다 → 몸에 붙은 굳은 팔로 바꾼다 (economy.ts finishTransform)

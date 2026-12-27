@@ -102,7 +102,7 @@ save('folk-act', folkAct);
   for (let y = 0; y < out.height; y++) for (let x = 0; x < out.width; x++) dot(src, x, y, out, x, y);
   save('emoji', out);
 }
-// 검은 고양이: NPC Pack #2의 npc cat v01을 검게 물들여 폭발(루미) 옆에 세운다 (render/blackCat.ts)
+// 검은 고양이: NPC Pack #2의 npc cat v01을 검게 물들여 폭발(메이브) 옆에 세운다 (render/blackCat.ts)
 {
   const src = read(join(SEED, 'packs', 'NPC Pack #2 1.2b', 'npc cat v01.png')), out = blank(src.width, src.height);
   for (let i = 0; i < src.data.length; i += 4) {
