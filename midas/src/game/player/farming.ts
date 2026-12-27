@@ -43,7 +43,7 @@ function sowMenu(actor: Player, i: number) {
 }
 
 /** 팔 불이익 기록창 문구에 쓰는 일 이름 */
-const WORK_NAME: Record<FarmTool, string> = { hoe: '괭이질', wateringCan: '물 주기', seed: '씨 뿌리기', sickle: '낫질' };
+const WORK_NAME: Record<FarmTool, string> = { hoe: '괭이질', wateringCan: '물 주기', seed: '씨 뿌리기', sickle: '낫질', axe: '도끼질', pickaxe: '곡괭이질' };
 
 /** 밭일 한 번은 세계 한 턴(2분). 못 쓰는 팔이 있으면 armWorkExtra만큼 턴을 더 흘린다 (한 팔 3배, 두 팔 5배) */
 function farmTurns(actor: Player, tool: FarmTool) {
@@ -66,7 +66,7 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
       return;
     }
     if (result.warning) log(result.warning);
-    farmAction(actor, result.work, { x: i % W, y: Math.floor(i / W) });
+    farmAction(actor, 'seed', { x: i % W, y: Math.floor(i / W) });
     playSfx('seed');
     log(result.message);
     onCh6WeatherFarm();
@@ -82,8 +82,9 @@ function perform(actor: Player, i: number, tool: FarmTool, seed?: string): void 
     }
     return;
   }
-  farmAction(actor, check.work, { x: i % W, y: Math.floor(i / W) });
-  playSfx(check.work === 'hoe' ? 'hoe' : check.work === 'wateringCan' || check.work === 'refill' ? 'water' : tool === 'sickle' ? 'sickle' : 'harvest');
+  farmAction(actor, check.work === 'axe' ? 'chop' : check.work === 'pickaxe' ? 'mine' : check.work, { x: i % W, y: Math.floor(i / W) });
+  // 도끼·곡괭이는 맞는 순간(farmWorkTick)에 소리가 난다. 채집과 같은 박자다 (player/gathering.ts)
+  if (tool !== 'axe' && tool !== 'pickaxe') playSfx(check.work === 'hoe' ? 'hoe' : check.work === 'wateringCan' || check.work === 'refill' ? 'water' : tool === 'sickle' ? 'sickle' : 'harvest');
   farmWork.until = performance.now() + FARM_WORK_MS * armWorkMul(actor); // 한 팔이면 동작도 그만큼 오래 붙잡힌다
   pending = { actor, i, tool, x: actor.x, y: actor.y, fx: actor.facing[0], fy: actor.facing[1] };
 }
@@ -100,6 +101,7 @@ export function farmWorkTick() {
     if (result.status === 'failed' && result.message) log(result.message);
     return;
   }
+  if (p.tool === 'axe' || p.tool === 'pickaxe') playSfx(p.tool === 'axe' ? 'chop' : 'stone_break');
   if (result.warning) log(result.warning);
   log(result.message);
   if (result.harvested && p.actor === P) noteHarvest(result.harvested);
@@ -114,5 +116,5 @@ export function workFarm(actor: Player, i: number) {
     return;
   }
   const tool = actor.inv[actor.hand]?.id;
-  if (tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle') perform(actor, i, tool);
+  if (tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle' || tool === 'axe' || tool === 'pickaxe') perform(actor, i, tool);
 }

@@ -11,7 +11,7 @@ import { WORK_COST, canSpendStamina, trySpendStamina } from './stamina';
 import { TOOL_TIERS, toolTier, type ToolTier } from './tools';
 
 export const CAN_CAPACITY = 6;
-export type FarmTool = 'hoe' | 'wateringCan' | 'seed' | 'sickle';
+export type FarmTool = 'hoe' | 'wateringCan' | 'seed' | 'sickle' | 'axe' | 'pickaxe'; // 도끼·곡괭이는 밭 잔해(그루터기·돌)만 치운다
 type FarmResult =
   | { status: 'seeds' }
   | { status: 'failed'; message: string }
@@ -133,6 +133,8 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     tile[i] = HOME_FIELD;
     addItem(actor.inv, debris.item, 1); // 잔해 하나에 하나만. 돌을 모으려면 성 밖 돌 광맥을 깬다
     return done(`${debris.cleared} ${ITEM_NAMES[debris.item]} 1${J(debris.unit, '을', '를')} 얻었다.`);
+  } else if (tool === 'axe' || tool === 'pickaxe') {
+    return fail(''); // 치울 잔해가 없으면 아무 일도 없다. 나무·광맥은 player/gathering.ts가 먼저 맡는다
   } else if (tool === 'hoe' && toolTier(actor, 'hoe') > 0 && hoeCells(actor).some((c) => canTillCell(actor, c))) {
     // 벼린 괭이: 범위 안의 갈 수 있는 칸을 한 번에 간다. 길·벽·작물·잔해 칸은 건너뛴다 (잔해 걷어내기는 앞 한 칸만, 위 갈래)
     const tier = toolTier(actor, 'hoe');

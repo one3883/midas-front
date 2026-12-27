@@ -315,10 +315,6 @@ if (evening) add({ key: 'stove', label: '보온석 창고 앞에서 몸을 녹�
 
 주인공이 속을 본 뒤(`quirkKnown`)에만 인물 기록에 `[겉과 속]`이 보인다. 대사: `data/dialogue/quirks.json`.
 
-## 길 묻기 (village/wayfinding.ts `askWay`)
-
-마을 사람에게 [말 걸기] → [길을 묻는다]. 대답의 자세함은 플레이어와의 인연(`bond`)으로 정한다. 0 미만은 거절, 10 미만은 방향·거리, 30 미만은 구역까지, 30 이상은 처음 들어설 길·지나는 곳·곁의 이름난 곳까지. 방문객·연방 관리·무역주 상인은 마을을 몰라서 답하지 못한다. 길 계산은 `rules/wayfinding.ts directionsTo()`가 그 사람이 서 있는 칸에서 한다.
-
 ## 아직 없는 것 / 다음 후보
 
 - **NPC끼리의 인연 (`village/lifeStories.ts stepNpcSocial()`).** `Npc.life.rels`에 상대 ID별 비대칭 친밀감·도움 기억·마지막 교류 시각이 저장된다. `neighborOf`는 이제 `rels`의 친한 친구 집을 우선 방문한다.

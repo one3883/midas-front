@@ -21,11 +21,11 @@ export const WELL = 15;
 export const FIELD_ROCK = 16, FIELD_WEEDS = 17, FIELD_STUMP = 18;
 export const LAKE = 19; // 서쪽 호수 (강물과 달리 위험하지 않다)
 
-/** 버려진 밭 잔해. 걷어내면 item이 하나(unit) 나온다 (rules/farming.ts applyFarm) */
+/** 버려진 밭 잔해. 돌은 곡괭이, 그루터기는 도끼, 잡초는 낫으로 치운다(2026-12-27 사용자 결정, 스타듀밸리 방식. 괭이는 땅만 간다). 걷어내면 item이 하나(unit) 나온다 (rules/farming.ts applyFarm) */
 export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string; item: string; unit: string; cleared: string }>> = {
-  [FIELD_ROCK]: { tool: 'hoe', action: '돌 치우기', hint: '괭이로 박힌 돌을 들어낼 수 있다.', item: 'stone', unit: '개', cleared: '박힌 돌을 들어냈다.' },
+  [FIELD_ROCK]: { tool: 'pickaxe', action: '돌 깨기', hint: '곡괭이로 박힌 돌을 들어낼 수 있다.', item: 'stone', unit: '개', cleared: '박힌 돌을 들어냈다.' },
   [FIELD_WEEDS]: { tool: 'sickle', action: '풀 베기', hint: '낫으로 엉킨 잡초를 벨 수 있다.', item: 'fiberGrass', unit: '줌', cleared: '엉킨 잡초를 베어 냈다.' },
-  [FIELD_STUMP]: { tool: 'hoe', action: '뿌리 뽑기', hint: '괭이로 뿌리 둘레의 흙을 파내면 그루터기가 빠진다.', item: 'wood', unit: '개', cleared: '그루터기를 뿌리째 뽑아냈다.' },
+  [FIELD_STUMP]: { tool: 'axe', action: '뿌리 뽑기', hint: '도끼로 그루터기를 뿌리째 뽑아낼 수 있다.', item: 'wood', unit: '개', cleared: '그루터기를 뿌리째 뽑아냈다.' },
 };
 
 /** 칸 종류별 정보. d = 지도에서 눌렀을 때 보여줄 설명 */

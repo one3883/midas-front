@@ -1096,7 +1096,8 @@ export function render() {
   const target = farmTarget(P);
   const tool = heldItemId(P); // 유물을 들었거나 빈 칸이면 없다
   const usable = fieldDebris[tile[target]] || ownFarmCell(P, target) || (tool === 'wateringCan' && tile[target] === WELL);
-  const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle';
+  const farmTool = tool === 'hoe' || tool === 'wateringCan' || tool === 'seed' || tool === 'sickle'
+    || (!!tool && fieldDebris[tile[target]]?.tool === tool); // 도끼·곡괭이는 그 연장으로 치울 잔해 앞에서만
   if (target >= 0 && !CB && !G.dead && !P.gone && !pMonster() && (usable || farmTool)) {
     // 주인공 그림은 칸 사이를 미끄러지며 그려지므로(drawnPos), 테두리도 그려진 주인공 바로 앞 한 칸에 붙인다.
     // 도착한 칸(P.x) 기준으로 그리면 걷는 동안 두 칸 앞에 떠 보인다

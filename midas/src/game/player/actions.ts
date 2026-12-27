@@ -52,7 +52,7 @@ import { canPointKeepsake, pointKeepsake } from '../village/quirks';
 import { canAskTaste, canGiftToday, giftableItems, giveGift, isFlowerItem, isFoodItem, itemName, tasteHintFrom } from '../village/gifts';
 import { fugitiveMeet } from '../village/visitors';
 import { twoYears } from '../village/judgment';
-import { askWay, readSign } from '../village/wayfinding';
+import { readSign } from '../village/wayfinding';
 import { signNear } from '../rules/wayfinding';
 import { playerLockedDoor, refusesPlayerTrade } from '../village/shopClosure';
 
@@ -979,7 +979,6 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
-      { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만 간다', fn: () => {} },
     ], n);
     return;
@@ -1008,7 +1007,6 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
-      { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만 간다', fn: () => {} },
     ], n);
     return;
@@ -1054,7 +1052,6 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
       ...mysteryOptions(n),
       ...rumorTruthOptions(n),
       { label: '다른 이야기를 한다', fn: () => openNormalTalk(n, reportOpts) },
-      { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만 간다', fn: () => {} },
     ], n);
     return;
@@ -1065,7 +1062,6 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
     const l = talkLine(n);
     choose(`“${l ?? '숲 가장자리 짐승은 내가 쫓아.'}”`, [
       { label: '사냥 장비 거래 (사냥활 · 횃불)', fn: () => openHunterStore(n) },
-      { label: '길을 묻는다', fn: () => askWay(n) },
       { label: '그만둔다', fn: () => {} },
     ], n);
     return;
@@ -1350,7 +1346,6 @@ function openNormalTalk(n: Npc, reportOpts: ChoiceOption[]) {
     ...innRumorOpts,
     ...secretOpts,
     ...(canAskNews(n) && !pMonster() ? [{ label: '요즘 별일 없는지 묻는다', fn: () => choose(`“${askNews(n)}”`, [{ label: '고개를 끄덕인다', fn: () => {} }], n) }] : []),
-    { label: '길을 묻는다', fn: () => askWay(n) },
     ...(canComfortToday(n) && !pMonster() ? [{ label: '위로한다', fn: () => openComfortMenu(n) }] : []),
     ...(() => {
       const ls = pMonster() ? { next: 0, ok: false } : layerState(n);

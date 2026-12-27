@@ -6737,12 +6737,13 @@ function awaitWaitForMoveReset() {
     }
     return false;
   };
-  const debrisCases = [[FIELD_ROCK, 'hoe', 'sickle', 'stone'], [FIELD_STUMP, 'hoe', 'sickle', 'wood'], [FIELD_WEEDS, 'sickle', 'hoe', 'fiberGrass']] as const;
+  const debrisTools = () => [...tools(), { id: 'axe', n: 1 }, { id: 'pickaxe', n: 1 }];
+  const debrisCases = [[FIELD_ROCK, 'pickaxe', 'hoe', 'stone'], [FIELD_STUMP, 'axe', 'hoe', 'wood'], [FIELD_WEEDS, 'sickle', 'hoe', 'fiberGrass']] as const;
   for (const [kind, tool, wrong, item] of debrisCases) {
     const i = [...abandonedFields.keys()].find((c) => tile[c] === kind && standBy([c]));
     assert.ok(i !== undefined, `${item}이 나오는 밭 잔해가 있어야 함`);
     standBy([i!]);
-    P.inv = tools();
+    P.inv = debrisTools();
     P.stamina = 100;
     P.hand = P.inv.findIndex((st) => st.id === wrong);
     assert.equal(applyFarm(P, i!, wrong).status, 'failed', '맞지 않는 연장으로는 잔해를 치울 수 없어야 함');
@@ -6750,17 +6751,34 @@ function awaitWaitForMoveReset() {
     assert.equal(tile[i!], kind);
     // 가방이 차면 치우지 않는다
     P.hand = P.inv.findIndex((st) => st.id === tool);
-    for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', item].includes(id)).slice(0, BAG_SLOTS + HOTBAR_SLOTS - 4)) addItem(P.inv, id, 1); // 가방 20칸 + 아이템 줄 빈 칸 4개까지 채운다
+    for (const id of Object.keys(ITEM_NAMES).filter((id) => !['hoe', 'wateringCan', 'sickle', 'seed', 'axe', 'pickaxe', item].includes(id)).slice(0, BAG_SLOTS + HOTBAR_SLOTS - 6)) addItem(P.inv, id, 1); // 가방 20칸 + 아이템 줄 빈 칸까지 채운다
     const full = applyFarm(P, i!, tool);
     assert.ok(full.status === 'failed' && full.message === BAG_FULL_MSG, '가방이 차면 잔해를 치우지 않아야 함');
     assert.equal(tile[i!], kind, '가방이 차서 못 치우면 잔해가 그대로 남아야 함');
-    P.inv = tools();
+    P.inv = debrisTools();
     const r = applyFarm(P, i!, tool);
     assert.equal(r.status, 'done', `${tool}로 잔해를 치울 수 있어야 함`);
     assert.equal(tile[i!], HOME_FIELD, '치운 잔해는 일굴 수 있는 밭이 되어야 함');
     const got = countItem(P.inv, item);
     assert.equal(got, 1, `잔해를 치우면 ${item}이 하나만 나와야 함`);
     assert.ok(r.status === 'done' && r.message.includes(`${ITEM_NAMES[item]} ${got}`) && r.message.includes('얻었다'), '얻은 재료를 기록창에 남겨야 함');
+    // [E]로도 같다: 0.5초 동작이 끝나야 치워지고, 치운 뒤 도끼·곡괭이는 맨흙에 아무 일도 하지 않는다
+    tile[i!] = kind;
+    P.inv = debrisTools();
+    farmWork.until = 0;
+    workFarm(P, i!);
+    assert.equal(tile[i!], kind, '동작이 끝나기 전에는 잔해가 그대로여야 함');
+    farmWork.until = 0;
+    farmWorkTick();
+    assert.equal(tile[i!], HOME_FIELD, `${tool}를 들고 [E]를 누르면 잔해가 치워져야 함`);
+    assert.equal(countItem(P.inv, item), 1);
+    if (tool !== 'sickle') {
+      const before = P.stamina;
+      assert.equal(applyFarm(P, i!, tool).status, 'failed', '치울 잔해가 없으면 도끼·곡괭이는 밭에 쓰이지 않아야 함');
+      assert.equal(farmSoil[i!], BARE);
+      assert.equal(P.stamina, before);
+    }
+    farmWork.until = 0;
     tile[i!] = kind;
   }
   assert.ok(debrisCases.every(([, , , item]) => CARPENTER_BUYS[item] || TAILOR_BUYS[item]), '돌·나무는 목수가, 풀은 재봉사가 사 줘야 함');
@@ -8382,6 +8400,7 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   const docLabels = frontChoiceLabels();
   assert.ok(!docLabels.some((l) => l.startsWith('약초를 판다')), docLabels.join(' | '));
   assert.ok(docLabels.includes('다른 이야기를 한다'), '보통 대화로 넘어갈 수 있다');
+  assert.ok(!docLabels.some((t) => t.includes('길을 묻')), '대화 선택지에 길 묻기는 없다 (2026-12-27 결정)');
   dialogKey(String(docLabels.indexOf('그만 간다') + 1));
   assert.equal(dialogOpen(), false, '그만 가면 대화창이 닫힌다');
   assert.ok(addItem(P.inv, 'herbHenbane', 2));

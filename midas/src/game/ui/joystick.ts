@@ -37,9 +37,9 @@ try {
 
 /** 지금 붙잡은 손가락, 걷는 방향, 마지막으로 돌아선 때, 이번 터치에서 걸었는지 */
 const st = { id: -1, dir: [0, 0] as [number, number], last: 0, turnAt: 0, moved: false };
-/** 농사 도구를 들고 멈춘 상태에서 방향만 돌릴 때의 짧은 대기(밀리초) */
+/** 농사 도구(밭 잔해를 치우는 도끼·곡괭이 포함)를 들고 멈춘 상태에서 방향만 돌릴 때의 짧은 대기(밀리초) */
 const TURN_MS = 110;
-const FARM_TOOLS = ['hoe', 'wateringCan', 'seed', 'sickle'];
+const FARM_TOOLS = ['hoe', 'wateringCan', 'seed', 'sickle', 'axe', 'pickaxe'];
 const holdingFarmTool = () => FARM_TOOLS.includes(heldItemId(P) ?? '');
 
 export const joystickOn = () => on;

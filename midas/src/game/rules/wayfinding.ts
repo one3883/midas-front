@@ -1,11 +1,11 @@
-// 길찾기 규칙: 팻말 글과 "길 묻기" 대답에 쓰는 방향·거리·구역 계산.
+// 길찾기 규칙: 팻말 글에 쓰는 방향·거리 계산과 지도 이름.
 // 화면과 대화는 village/wayfinding.ts가 맡는다. 여기서는 위치를 받아 결과만 돌려준다.
 //
-// 메뉴 [지도]는 주인공 위치를 찍고, 갈림길 팻말·광장 안내판·마을 사람 대답은 어느 길로 갈지를 알려 준다.
+// 메뉴 [지도]는 주인공 위치를 찍고, 갈림길 팻말·광장 안내판은 어느 길로 갈지를 알려 준다.
 
 import type { Pos } from '../core/types';
 import { B, H, I, W, pass } from '../map/map';
-import { place, places, tileSize } from '../map/town';
+import { place, places } from '../map/town';
 
 const displayPlaceName = (raw: string) => (raw === '기둥의 집' ? '현자의 집' : raw);
 
@@ -76,12 +76,6 @@ export function mapPlaceLabel(
   return jobHome ? { text: jobHome, kind: 'home' } : null;
 }
 
-/** 마을 구역(지도에 크게 적힌 이름) */
-const DISTRICTS = places.filter((p) => p.type === 'district').map((p) => ({
-  name: p.name, x: Number(p.x) / tileSize, y: Number(p.y) / tileSize, w: Number(p.width) / tileSize, h: Number(p.height) / tileSize,
-}));
-export const districtOf = ([x, y]: Pos) => DISTRICTS.find((d) => x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h)?.name;
-
 // ───────── 팻말 ─────────
 
 /** 길 팻말·광장 안내판·가게 영업시간 팻말(hours, 이름 "<가게> 영업시간")·말 우리 팻말(stable). (x, y)는 2×2 그림의 왼쪽 아래 칸 */
@@ -138,18 +132,12 @@ export function routeTo(prev: Int32Array, [tx, ty]: Pos): number[] | null {
 const SECTOR = ['동', '남동', '남', '남서', '서', '북서', '북', '북동'];
 const ARROW = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
 const sectorOf = (dx: number, dy: number) => ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
-/** 방향을 말로: 동·남동·남… */
-export const compass = (dx: number, dy: number) => SECTOR[sectorOf(dx, dy)];
-
 /** 길이 처음 몇 걸음 동안 향하는 쪽 (갈림길에서 어느 길로 들어서는지) */
 function headingOf(path: number[], from: Pos, steps = 10): [number, number] {
   if (!path.length) return [0, 0];
   const c = path[Math.min(steps, path.length) - 1];
   return [c % W - from[0], ((c / W) | 0) - from[1]];
 }
-
-/** 걸음 수의 단계: 0 바로 저기, 1 조금, 2 꽤, 3 한참 */
-export const distanceLevel = (n: number) => (n < 25 ? 0 : n < 70 ? 1 : n < 150 ? 2 : 3);
 
 /** 팻말 한 줄: 한 갈래 길과 그쪽으로 가는 곳들 */
 export interface SignLine { dir: string; arrow: string; names: string[] }
@@ -173,42 +161,4 @@ export function readSignpost(s: Signpost): SignLine[] {
     dir: SECTOR[k], arrow: ARROW[k],
     names: groups.get(k)!.sort((a, b) => a.steps - b.steps).slice(0, SIGN_PER_WAY).map((o) => o.name),
   }));
-}
-
-/** 길 묻기 대답 재료 */
-export interface Directions {
-  steps: number; // 걸음 수
-  dir: string; // 곧장 보면 어느 쪽인지
-  district?: string; // 어느 구역인지
-  firstDir: string; // 여기서 처음 들어설 길
-  via?: string; // 가는 길에 지나는 곳
-  beside?: string; // 목적지 곁의 이름난 곳
-}
-
-/** from에서 목적지까지. 길이 없으면 null */
-export function directionsTo(from: Pos, dest: Landmark): Directions | null {
-  const prev = routesFrom(...from);
-  const path = routeTo(prev, dest.pos);
-  if (!path) return null;
-  const [dx, dy] = [dest.pos[0] - from[0], dest.pos[1] - from[1]];
-  // 길 설명에는 누구나 아는 곳만 쓴다 (남의 살림집·출구 제외)
-  const others = LANDMARKS.filter((l) => l !== dest && l.kind !== 'exit' && !isHome(l.name));
-  // 가는 길 가운데쯤(처음 15걸음과 마지막 10걸음은 뺀다)에 문이 붙은 곳
-  let via: string | undefined;
-  for (let k = 15; k < path.length - 10 && !via; k++) {
-    const x = path[k] % W, y = (path[k] / W) | 0;
-    via = others.find((l) => (l.kind === 'square' || l.kind === 'market' || l.kind === 'door') && Math.abs(l.pos[0] - x) + Math.abs(l.pos[1] - y) <= 3)?.name;
-  }
-  const near = others
-    .map((l) => ({ l, d: Math.abs(l.pos[0] - dest.pos[0]) + Math.abs(l.pos[1] - dest.pos[1]) }))
-    .filter((o) => o.d > 0 && o.d <= 14)
-    .sort((a, b) => a.d - b.d)[0];
-  return {
-    steps: path.length,
-    dir: compass(dx, dy),
-    district: districtOf(dest.pos),
-    firstDir: compass(...headingOf(path, from, 8)),
-    via: via !== dest.name ? via : undefined,
-    beside: near?.l.name,
-  };
 }
