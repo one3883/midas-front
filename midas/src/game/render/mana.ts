@@ -8,6 +8,7 @@ import { hash01 } from '../core/random';
 import type { Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
 import { G } from '../core/state';
+import { P } from '../player/player';
 import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
 import { CREMATORIUM, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, WALL } from '../map/tiles';
@@ -18,7 +19,7 @@ import { GATE_YARD, HALL_COURT, PLAN_LAWNS, PLAN_STEPS, waterUnder } from '../ma
 import { fenceCells, PLAN_FENCES, PLAN_PLOTS, PROP_KINDS, propCells, SHOP_POSTS, TOWN_PROPS, WORN_EARTH, type PropKind } from '../map/townProps';
 import { bigFile, BIGS, BOARDS, FALL, FOUNTAIN, housePlan, LOT_HOUSES, MANA_HOUSES, PLACE_FILES, PLAZA, SIDE_WALLS, TOWN_GROUND, WHEEL, WILD_HOUSES, type ManaHouse } from './manaTown';
 import { loadManaPeople, manaImage } from './manaPeople';
-import { LONE_ROOMS, MANA_ROOMS, ROOM_PACK, type Item, type RoomPack, type RoomPlan } from './manaRooms';
+import { isInnPack, LONE_ROOMS, MANA_ROOMS, ROOM_PACK, wallRows, wornLook, type Item, type RoomPack, type RoomPlan } from './manaRooms';
 import { BRIDGES, buildWild, cellAt, fairyAt, SIGNS, isLake, isMidas, isStoneRoad, isStoneYard, isTrail, STEPS, TOWN_CLIFFS, type Wild } from './manaWild';
 import { WAGON, WARES, wagonHere } from '../village/wagon';
 import { wheelFrame } from './watermill';
@@ -366,17 +367,24 @@ export const manaRooms = () => rooms ??= Object.entries(MANA_ROOMS).flatMap(([na
   });
   const up = name.endsWith(' 2층'), down = name.endsWith(' 지하'), home = up || down ? name.slice(0, -3) : name;
   const b = B.find((o) => o.name === home), r = up ? b?.upper : down ? b?.cellar : b?.warp;
-  const pack = MANA_HOUSES.find((h) => h.name === home)?.pack ?? ROOM_PACK[home];
+  const pack = plan.pack ?? MANA_HOUSES.find((h) => h.name === home)?.pack ?? ROOM_PACK[home];
   if (!b || !r || !pack) return [];
   const local = ([x, y]: readonly number[]): Cell => [x - r.x, y - r.y];
   const main = !up && !down;
   return [{
     x: r.x, y: r.y, w: r.w, h: r.h, up, pack, name, plan, ...floorOf(r, plan, up),
     climb: main && b.upper ? local(b.upper.stairs) : undefined, dive: main && b.cellar ? local(b.cellar.stairs) : undefined,
-    beds: (b.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local),
+    beds: B.flatMap((o) => o.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local), // 여관 2층에는 손님과 빵집 식구가 함께 잔다
   }];
 });
 export const manaRoomAt = (x: number, y: number) => (manaOn ? manaRooms().find((r) => inside(r, x, y)) : undefined);
+/** 아무도 살지 않아 낡은 모습으로 그리는 집인가 (render/manaRooms.ts wornLook). 이주민이 들면 곧바로 세간이 갖춰진 모습이 된다 */
+export function wornHome(name: string): boolean {
+  if (!MANA_ROOMS[name]?.worn || P.home?.name === name) return false;
+  return !G.npcs.some((n) => n.home?.name === name);
+}
+const wornPlans = new Map<string, RoomPlan>();
+const wornPlan = (r: ManaRoom) => { let p = wornPlans.get(r.name); if (!p) wornPlans.set(r.name, p = wornLook(r.plan)); return p; };
 /** 새 침대에서 자는 사람을 베개 가운데로 옮길 거리(칸). 새 침대의 자는 칸이 아니면 undefined */
 export function manaBedShift(x: number, y: number): number | undefined {
   const r = manaRoomAt(x, y);
@@ -397,12 +405,13 @@ export const manaChestShift = (r: ManaRoom, x: number, y: number) => { const i =
 /** 방 밖 어둠의 색 (벽 윗면 그림과 같은 색) */
 export const MANA_DARK = 0x181820;
 /** 집마다 놓인 곳간 자루와 금고 궤짝. 다른 가구는 null (옛 그림) */
-export const manaFurniture = (kind: number) => (kind === F_CHEST ? piece('in|chest') : kind === F_SACK ? piece('in|sackTied') : kind === F_BARREL ? piece('barrel') : null);
+export const manaFurniture = (kind: number, worn = false) => (kind === F_CHEST ? piece('in|chest') : kind === F_SACK ? piece(worn ? 'in|brokenCrate' : 'in|sackTied') : kind === F_BARREL ? piece('barrel') : null);
 /** 깔개를 w×h칸으로 늘린다: 네 귀퉁이는 그대로 두고 가운데 두 칸을 되풀이한다 */
 function rugPic(name: string, w: number, h: number) {
+  const [, , pw, ph] = ATLAS[name];
   return once(`${name}|${w}|${h}`, w, h, (g) => {
-    const from = (k: number, n: number) => (k === 0 ? 0 : k === n - 1 ? 3 : 1 + ((k - 1) % 2));
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) stamp(g, name, x, y, [from(x, w), from(y, h), 1, 1]);
+    const from = (k: number, n: number, p: number) => (k === 0 ? 0 : k === n - 1 ? p - 1 : 1 + ((k - 1) % (p - 2)));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) stamp(g, name, x, y, [from(x, w, pw), from(y, h, ph), 1, 1]);
   });
 }
 /**
@@ -412,18 +421,18 @@ function rugPic(name: string, w: number, h: number) {
 const roomGrid = (r: ManaRoom) => {
   const open = (x: number, y: number) => x >= 0 && x < 64 && y >= 0 && r.floor.has(y * 64 + x);
   const isFloor = (k: number, y: number) => open(k, y) || open(k + 1, y);
-  /** 바닥 위로 벽이 세 줄(plan.tall 위쪽 방은 다섯 줄) 선다. 0 = 들보, 1·2 = 벽, -1 = 벽이 아니다 */
+  /** 바닥 위로 벽이 wallRows만큼 선다. 0 = 들보, 1·2 = 벽, -1 = 벽이 아니다 */
   const wallRow = (k: number, y: number) => {
     let n = 0;
-    while (n < 6 && !isFloor(k, y + n)) n++;
-    const high = y + n <= (r.plan.tall ?? -1) ? 5 : 3;
-    return n === 0 || n > high ? -1 : n === 1 ? 2 : n === high ? 0 : 1;
+    while (n < 7 && !isFloor(k, y + n)) n++;
+    if (wallRows(r.pack) > 3) { const rows = wallRows(r.pack); return n === 0 || n > rows ? -1 : rows - n; } // 위부터 0
+    return n === 0 || n > 3 ? -1 : 3 - n;
   };
   return { isFloor, wallRow };
 };
 /** 이 칸 위쪽 벽의 윗줄 (창을 다는 줄) */
 const wallTop = (r: ManaRoom, x: number) => { let y = 0; while (y < r.h && !r.floor.has(y * 64 + x)) y++; return y - 2; };
-const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.span, r.h + 2, (g) => {
+const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.plan.webs ? '|worn' : ''}`, r.span, r.h + 2, (g) => {
   const UP = 2, { isFloor, wallRow } = roomGrid(r);
   g.save();
   g.translate(T / 2, 0);
@@ -431,11 +440,14 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
     const row = wallRow(k, y), bare = (n: number) => !isFloor(n, y) && wallRow(n, y) < 0;
     const zone = isFloor(k, y) && r.plan.zones?.find(([, x, top, w, h]) => k >= x - 1 && k < x + w && y >= top && y < top + h);
     if (zone) { const [, , w, h] = ATLAS[`in|${zone[0]}`]; stamp(g, `in|${zone[0]}`, k, y + UP, [(k + w) % w, y % h, 1, 1]); }
-    else if (isFloor(k, y) && r.pack === 'castle') stamp(g, 'in|floor|castle', k, y + UP, [(k + 2) % 2, y % 2, 1, 1]);
-    else if (isFloor(k, y)) stamp(g, `in|floor|${r.pack}`, k, y + UP, [(k + 5) % 5, y % 4, 1, 1]);
+    else if (isFloor(k, y) && (r.pack === 'castle' || r.pack === 'manor')) stamp(g, 'in|floor|castle', k, y + UP, [(k + 2) % 2, y % 2, 1, 1]);
+    else if (isFloor(k, y)) { const [, , w, h] = ATLAS[`in|floor|${r.pack}`]; stamp(g, `in|floor|${r.pack}`, k, y + UP, [(k + w) % w, y % h, 1, 1]); }
     else if (row >= 0) {
       const end = bare(k - 1) ? 0 : bare(k + 1) ? 2 : -1;
       if (r.pack === 'castle') stamp(g, end < 0 ? 'in|wall|castle' : 'in|corner|castle', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 2 ? y % 2 : end < 0 ? 2 : 3, 1, 1]);
+      else if (r.pack === 'manor') stamp(g, end < 0 ? 'in|wall|manor' : 'in|corner|manor', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 4 ? y & 1 : end < 0 ? 2 : 3, 1, 1]);
+      else if (r.pack === 'keep') stamp(g, end >= 0 ? 'in|corner|keep' : 'in|wall|keep', k, y + UP, [end >= 0 ? 0 : (k + 2) % 2, row, 1, 1]);
+      else if (isInnPack(r.pack)) stamp(g, end >= 0 ? `in|corner|${r.pack}` : (k + 1) % 4 === 0 ? `in|post|${r.pack}` : `in|wall|${r.pack}`, k, y + UP, [end === 2 ? 3 : 0, row, 1, 1]);
       else if (bare(k - 1) || bare(k + 1)) stamp(g, `in|corner|${r.pack}`, k, y + UP, [bare(k - 1) ? 0 : 1, row, 1, 1]);
       // 윗줄 들보는 네 칸 무늬를 잇고, 아래 두 줄은 거의 민벽에 금 간 데가 드물게 있다
       else stamp(g, `in|wall|${r.pack}`, k, y + UP, [row === 0 ? 1 + ((k + 4) % 4) : mix(k + r.x, r.y) < 0.15 ? 2 : 0, row, 1, 1]);
@@ -446,6 +458,12 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
   const win = `in|window|${r.pack}`, rows = sun ? 3 : 2;
   for (const x of r.plan.windows) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 2 : 0, 0, 2, rows]);
   for (const x of r.plan.slits ?? []) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 5 : 4, 0, 1, rows]);
+  for (const [x, y] of r.plan.glass ?? []) {
+    if (r.pack === 'keep') stamp(g, sun ? win : 'in|windowDark|keep', x, y - 4 + UP);
+    else if (r.plan.bake) stamp(g, 'in|window|half', x, y - 2 + UP, [sun ? 5 : 4, 0, 1, rows]); // 빵집 창은 팩 견본처럼 나무틀이다
+    else if (isInnPack(r.pack)) stamp(g, sun ? win : `in|windowDark|${r.pack}`, x, y - 2 + UP);
+    else stamp(g, win, x, y - 2 + UP, [sun ? 5 : 4, 0, 1, rows]);
+  }
   for (const [x, y] of r.plan.gothic ?? []) stamp(g, win, x, y - 4 + UP, [sun ? 4 : 0, 0, 2, 5]);
   if (r.plan.hearth !== undefined) {
     const top = wallTop(r, r.plan.hearth + 1) + UP;
@@ -455,9 +473,13 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
   for (const [n, x, y] of r.plan.wall ?? []) { const name = n === 'door' ? `in|door|${r.pack}` : `in|${n}`; stamp(g, name, x, y + 1 + UP - ATLAS[name][3]); }
   if (r.climb) {
     // 벽까지 네 칸을 오른다. 바로 위에 걷는 바닥이 있으면(대장간) 두 칸만 그린다
-    const [cx, cy] = r.climb, n = r.floor.has((cy - 2) * 64 + cx) ? 2 : 4;
+    const [cx, cy] = r.climb;
+    if (r.plan.wide) stamp(g, 'in|stairsUp', cx - 1, cy + UP - 4, [0.5, 0, 3, 5]);
+    else {
+    const n = r.floor.has((cy - 2) * 64 + cx) ? 2 : 4;
     stamp(g, 'in|stairsUp', cx, cy + UP + 1 - n, [1.5, 5 - n, 1, n]);
     stamp(g, 'in|stairsUp', cx + 0.8125, cy + UP + 1 - n, [3, 5 - n, 0.375, n]);
+    }
   }
   if (r.dive) stamp(g, 'in|stairsUp', r.dive[0] - 1, r.dive[1] + UP - 2, [0.5, 2, 3, 3]);
   if (r.up) {
@@ -466,6 +488,55 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}`, r.s
     for (const x of [ex - 0.875, ex + 1.5]) stamp(g, 'in|railing', x, ey + UP - 0.4375, [0, 0, 0.375, 2]); // 계단 양옆 막힌 칸
   }
   for (const [n, x, y, w, h] of [...(r.plan.rug ? [r.plan.rug] : []), ...(r.plan.rugs ?? [])]) g.drawImage(rugPic(`in|${n}`, w, h), x * T, (y + UP) * T);
+  for (const [x, y, right] of r.plan.webs ?? []) cobweb(g, (right ? x + 1 : x) * T, (y - 2 + UP) * T + 6, right ? -1 : 1);
+  doorFrames(g, r, UP);
+});
+/** 벽 모서리의 거미줄: 모서리에서 뻗은 줄 네 가닥과 그 사이를 잇는 줄. 팩에 거미줄 그림이 없어 점으로 직접 찍는다 */
+function cobweb(g: CanvasRenderingContext2D, x: number, y: number, way: 1 | -1) {
+  const dot = (a: number, b: number) => g.fillRect(x + way * Math.round(a) - (way < 0 ? 1 : 0), y + Math.round(b), 1, 1);
+  const line = (a: readonly number[], b: readonly number[]) => { const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); for (let k = 0; k <= n; k++) dot(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n); };
+  const ends = [[17, 0], [13, 7], [7, 13], [0, 17]];
+  g.fillStyle = 'rgba(226,226,236,.6)';
+  for (const e of ends) line([0, 0], e);
+  g.fillStyle = 'rgba(226,226,236,.42)';
+  for (const far of [0.4, 0.75]) for (let k = 0; k < 3; k++) line(ends[k].map((v) => v * far), ends[k + 1].map((v) => v * far));
+}
+/** 옆방으로 가는 통로의 나무 문틀: 벽 양 끝에 기둥, 벽 위에 보, 바닥에 문턱 */
+function doorFrames(g: CanvasRenderingContext2D, r: ManaRoom, UP: number) {
+  const [px, py] = ATLAS['in|doorPost'], [bx, by] = ATLAS['in|doorBeam'], im = art.get('place')!;
+  const strip = (sx: number, sy: number, x: number, y: number, w: number, h: number) => { g.fillStyle = '#181820'; g.fillRect(x - 1, y - 1, w + 2, h + 2); g.drawImage(im, sx, sy, w, h, x, y, w, h); };
+  const post = (x: number, y: number, h: number) => { for (let d = 0; d < h; d += 32) strip(px * T, py * T, x, y + d, 6, Math.min(32, h - d)); };
+  for (const [x, y, w, h] of r.plan.doors ?? []) {
+    const wall = wallRows(r.pack), top = (y - wall + UP) * T, foot = (y + UP) * T;
+    strip(bx * T, by * T + 10, x * T, top + 1, w * T, 6);
+    for (const left of [x * T - 3, (x + w) * T - 3]) {
+      post(left, foot, h * T);
+      g.fillStyle = 'rgba(24,18,20,.45)'; // 바닥에 누운 문턱은 선 기둥보다 어둡다
+      g.fillRect(left - 1, foot, 8, h * T);
+      post(left, top + 1, wall * T - 1);
+    }
+  }
+  for (const [x, y, w, h] of r.plan.gates ?? []) {
+    const left = x * T, top = (y + UP) * T, wide = w * T, high = h * T, LINTEL = lintel(r.pack);
+    // 벽은 반 칸 어긋난 격자라 문 양옆 반 칸이 비어 있다. 그 자리에 벽을 채운다
+    const [ax, ay] = ATLAS[`in|wall|${r.pack}`];
+    for (const at of [left - T / 2, left + wide]) for (let d = 0, step = r.pack === 'manor' ? 32 : high; d < high; d += step) g.drawImage(im, ax * T, ay * T, T / 2, Math.min(step, high - d), at, top + d, T / 2, Math.min(step, high - d));
+    g.fillStyle = 'rgba(24,24,32,.45)'; g.fillRect(left, top + LINTEL, wide, 10); // 문 위 벽의 그늘
+    strip(bx * T, by * T + 10, left, top + high - 6, wide, 6); // 문턱
+    g.fillStyle = 'rgba(24,18,20,.45)'; g.fillRect(left, top + high - 6, wide, 6);
+    for (const at of [left - 6, left + wide]) post(at, top + LINTEL, high - LINTEL);
+  }
+}
+/** 세로 문 위에 남는 벽의 높이 (점). 저택은 벽이 두 줄 더 높다 */
+const lintel = (p: RoomPack) => (p === 'manor' ? 52 : 20);
+/** 세로 문 위의 벽과 보. 문을 지나는 사람을 잠깐 가린다 */
+const lintelPic = (pack: RoomPack, w: number, x: number) => once(`lintel|${pack}|${w}|${x}`, w + 1, pack === 'manor' ? 4 : 2, (g) => {
+  const LINTEL = lintel(pack);
+  const [ax, ay] = ATLAS[`in|wall|${pack}`], [bx, by] = ATLAS['in|doorBeam'], im = art.get('place')!;
+  for (let k = 0; k <= w; k++) for (let d = 0; d < LINTEL; d += 32) g.drawImage(im, (ax + (pack === 'manor' ? (x - 1 + k) % 3 : 0)) * T, ay * T, T, Math.min(32, LINTEL - d), k * T, d, T, Math.min(32, LINTEL - d));
+  g.fillStyle = '#2d2148'; g.fillRect(0, 0, (w + 1) * T, 8); g.fillStyle = '#181820'; g.fillRect(0, 1, (w + 1) * T, 6); // 벽 윗면 (roomEdge와 같은 두께)
+  g.fillRect(0, LINTEL - 1, (w + 1) * T, 8);
+  for (let d = 0; d < (w + 1) * T; d += 48) g.drawImage(im, bx * T, by * T + 10, 48, 6, d, LINTEL, 48, 6);
 });
 /** 방을 두른 어둠과 벽 테두리. 밤빛보다 위에 얹어, 방 안이 물들어도 방 밖은 늘 같은 어둠이다 */
 const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) => {
@@ -473,8 +544,11 @@ const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) =>
   g.translate(T / 2, 0);
   lay(g, 'in|dark', 0, r.span, r.h + 2, (k, y) => !isFloor(k, y - 2) && wallRow(k, y - 2) < 0);
   // 이어진 방: 위쪽 방의 바닥이 아래쪽 방의 벽에 바로 닿는 곳에 벽 윗면을 얇게 두른다
-  if (r.plan.tall !== undefined) for (let y = 1; y < r.h; y++) for (let k = -1; k < r.span; k++) if (wallRow(k, y) >= 0 && isFloor(k, y - 1)) {
-    for (const [color, top, high] of [['#2d2148', 0, 8], ['#181820', 1, 6]] as const) { g.fillStyle = color; g.fillRect(k * T, (y + 2) * T + top, T, high); }
+  if (r.plan.doors || r.plan.gates) for (let y = 1; y < r.h; y++) for (let k = -1; k < r.span; k++) if (wallRow(k, y) >= 0 && isFloor(k, y - 1)) {
+    for (const [color, top, high] of [['#2d2148', 0, 8], ['#181820', 1, 6]] as const) { 
+      g.fillStyle = color; // 격자가 반 칸 어긋나 있어, 위에 바닥이 있는 반 칸에만 두른다
+      for (const half of [0, 1]) if (r.floor.has((y - 1) * 64 + k + half)) g.fillRect((k + half / 2) * T, (y + 2) * T + top, T / 2, high);
+    }
   }
   if (r.up) g.clearRect((r.exit[0] - 1) * T, (r.exit[1] + 2) * T, 2 * T, 3 * T); // 바닥 아래로 이어지는 계단은 어둠이 덮지 않는다
 });
@@ -490,18 +564,26 @@ interface Brush {
 export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean, inside = -1) {
   if (!manaOn) return;
   if (indoors) {
-    const room = manaRoomAt(camX + (cols >> 1), camY + (rows >> 1)) ?? manaRooms().find((r) => r.x < camX + cols && r.y < camY + rows && r.x + r.w > camX && r.y + r.h > camY);
-    if (!room) return;
+    const found = manaRoomAt(camX + (cols >> 1), camY + (rows >> 1)) ?? manaRooms().find((r) => r.x < camX + cols && r.y < camY + rows && r.x + r.w > camX && r.y + r.h > camY);
+    if (!found) return;
+    const worn = wornHome(found.name), room = worn ? { ...found, plan: wornPlan(found) } : found;
     const X = (room.x - camX) * S, Y = (room.y - camY) * S;
     stage.setDepth(0.005);
-    stage.image(roomPic(room, litAlpha <= 0), X, Y - 2 * S, room.span * S, (room.h + 2) * S);
+    stage.image(roomPic(room, litAlpha <= 0 && !worn), X, Y - 2 * S, room.span * S, (room.h + 2) * S);
     // 밤과 겨울에는 벽난로에 불을 땐다
-    if (room.plan.hearth !== undefined && (litAlpha > 0 || season === '겨울' || room.plan.forge)) {
+    if (!worn && room.plan.hearth !== undefined && (litAlpha > 0 || season === '겨울' || room.plan.forge)) {
       const fy = Y + (wallTop(room, room.plan.hearth + 1) + 1) * S;
       const fire = Math.floor(performance.now() / 140) % 4, fx = X + (room.plan.hearth + 1) * S;
       stage.setDepth(0.0055);
       stage.image(once(`flame${fire}`, 1, 1, (g) => stamp(g, 'in|flames', 0, 0, [fire, 0, 1, 1])), fx, fy, S, S);
       stage.setDepth(0.055); // 어둠 위에 얹는 불빛
+      stage.glow(0xff9a40, 0.35 + 0.05 * (fire % 2), fx + S / 2, fy + 0.7 * S, S * 4);
+    }
+    if (room.plan.bake && !worn) {
+      const [hx, hy] = room.plan.bake, fire = Math.floor(performance.now() / 140) % 4, fx = X + hx * S, fy = Y + hy * S;
+      stage.setDepth(0.1 + (room.y + hy) * 0.001 + 0.00001); // 화덕 몸통 바로 앞
+      stage.image(once(`flame${fire}`, 1, 1, (g) => stamp(g, 'in|flames', 0, 0, [fire, 0, 1, 1])), fx, fy, S, S);
+      stage.setDepth(0.055);
       stage.glow(0xff9a40, 0.35 + 0.05 * (fire % 2), fx + S / 2, fy + 0.7 * S, S * 4);
     }
     if (room.plan.fireplace) {
@@ -512,10 +594,16 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
       stage.image(piece('in|innChimney'), fx, fy - 3 * S, 3 * S, 3 * S);
       stage.image(once(`innFire${fire}`, 3, 2, (g) => stamp(g, 'in|innFire', 0, 0, [0, fire * 2, 3, 2])), fx, fy, 3 * S, 2 * S);
     }
+    for (const [x, y, w, h] of room.plan.gates ?? []) {
+      stage.setDepth(0.1 + (room.y + y + h - 1) * 0.001 + 0.0009);
+      const im = stage.image(lintelPic(room.pack, w, x), X + (x - 0.5) * S, Y + y * S, (w + 1) * S, (room.pack === 'manor' ? 4 : 2) * S);
+      im.setTint(tintAt(room.x + x, room.y + y), tintAt(room.x + x + w, room.y + y), tintAt(room.x + x, room.y + y + 1), tintAt(room.x + x + w, room.y + y + 1));
+    }
     stage.setDepth(0.056);
     stage.image(roomEdge(room), X, Y - 2 * S, room.span * S, (room.h + 2) * S);
+    const turn = litAlpha <= 0 && season !== '겨울' ? Math.floor(performance.now() / 160) % 4 : 0; // 맷돌은 물레바퀴처럼 겨울에 멎고, 밤에도 쉰다
     for (const f of room.plan.items) {
-      const name = `in|${f.n}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
+      const name = `in|${f.n}${f.n === 'millstone' && turn ? turn : ''}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
       const under = f.flat && f.z === undefined; // 침대 머리 쪽은 바닥처럼 사람 밑에 깔린다
       stage.setDepth(under ? 0.006 : 0.1 + z * 0.001 + (f.z === undefined ? 0 : 0.0000005 * (1 + f.x)));
       const im = stage.image(f.flip ? flipped(name) : piece(name), X + f.x * S, Y + (f.y + 1 - h) * S, w * S, h * S);

@@ -170,7 +170,7 @@ function drawMenu() {
     [observing() ? '시간 멈추기' : '시간 흐르기', observing() ? 'iconPause' : 'iconPlay', run(toggleObserve)],
     ['지도', 'iconMap', run(() => openTownMap())],
     [zoomEnlarged() ? '지도 작게' : '지도 크게', 'iconMap', run(toggleZoom)],
-    [joystickOn() ? '조이스틱 끄기' : '조이스틱 켜기', 'iconGamepad', run(toggleJoystick)],
+    [joystickOn() ? '십자 버튼 끄기' : '십자 버튼 켜기', 'iconGamepad', run(toggleJoystick)],
     [isSfxMuted() ? '효과음: 끔' : '효과음: 켜짐', 'iconInfo', () => toggleSfx()],
     ['소지품', 'iconBag', () => { playSfx('panel_open'); panel.kind = 'bag'; bagView.craft = false; }],
     ['제작 (C)', 'iconGear', openCraft],

@@ -1419,6 +1419,9 @@ function stepNpcTurn(n: Npc, h: number) {
     const seat = seatAt(n.x, n.y);
     if (seat) n.facing = [seat.face[0], seat.face[1]];
   }
+  if (n.key === 'study' && !n.path?.length && school.desks?.some(([x, y]) => x === n.x && y === n.y)) {
+    n.facing = [0, -1]; // 책상과 교탁이 앞에 있다
+  }
   if (n.key === 'exitW' && n.x === EXIT_W[0] && n.y === EXIT_W[1]) {
     removeNpc(n);
     return;

@@ -13,7 +13,8 @@ import {
   CLIFF_H, CLIFF_SIDE, OTHER_DOORS, PIER, PLAN_AREA, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOURS, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS,
   STONE_BRIDGE, planRoad, planWater,
 } from '../src/game/map/townPlan.ts';
-import { HOME_WINGS, MANOR_BEDROOM, wingFloor, wingItems, wingRoomW } from '../src/game/map/homePlan.ts';
+import { NEW_ROOMS, solidCells } from '../src/game/map/roomPlan.ts';
+import { ROOM_CUTS } from '../src/game/render/manaRooms.ts';
 import { propCells } from '../src/game/map/townProps.ts';
 import { BIGS, bigFile, MANA_HOUSES } from '../src/game/render/manaTown.ts';
 
@@ -198,27 +199,56 @@ for (const o of moving) {
   shift(o, nx - o.x, ny - o.y);
   count[o.type] = (count[o.type] ?? 0) + 1;
 }
-// ───────── 실내 침실 (map/homePlan.ts) ─────────
-/** 방 안 칸을 연다. 바닥은 풀밭 층, 막는 가구는 소품 층으로 적는다 */
-const carve = (room, boxes, items) => {
-  for (const [bx, by, w, h] of boxes) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = I(room.x + bx + x, room.y + by + y); for (const n in L) L[n][i] = 0; L[GROUND][i] = GRASS; }
-  for (const [, x, y, w] of items) for (let k = 0; k < w; k++) L[PROP][I(room.x + x + k, room.y + y)] = MARK;
-};
+// ───────── 실내 방 (map/roomPlan.ts) ─────────
 const warps = kept.filter((o) => o.type === 'warp');
-for (const [name, plan] of Object.entries(HOME_WINGS)) {
-  const room = warps.find((o) => o.name === name), w = wingRoomW(plan);
-  if (!room) throw new Error(`${name} 방이 지도에 없다`);
-  const hit = warps.find((o) => { const r = rectOf(o); return o !== room && o.x < room.x + w + 1 && o.x + r.w / 8 > room.x && o.y < room.y + plan.h + 2 && o.y + r.h / 8 + 2 > room.y; });
-  if (hit) throw new Error(`${name} 침실이 ${hit.name}에 닿는다`);
-  for (let y = 0; y < plan.h; y++) for (let x = plan.edge + 1; x < w; x++) for (const n in L) L[n][I(room.x + x, room.y + y)] = 0;
-  carve(room, wingFloor(plan), wingItems(plan));
-  room.line = room.line.replace(/width="[0-9.]+" height="[0-9.]+"/, `width="${w * 8}" height="${plan.h * 8}"`);
+// ───────── 새로 짠 방 (map/roomPlan.ts): 옛 방 네모를 비우고 통째로 다시 새긴다 ─────────
+const wide = (n) => { const c = ROOM_CUTS[`in|${n}`]; if (!c) throw new Error(`${n} 조각이 manaRooms.ts PIECES에 없다`); return c.at[2]; };
+const dropped = new Set(); // 옛 방의 '실내 통로' 표식
+/** 지도에 아직 없는 표식을 만든다 (새로 낸 방과 계단). 자리는 아래에서 옮긴다 */
+const ids = new Set([...src.matchAll(/<object id="([0-9]+)"/g)].map((m) => +m[1]));
+const mark = (name, type, [x, y], rect) => {
+  const found = kept.find((o) => o.type === type && o.name === name);
+  if (found) return found;
+  let id = 1;
+  while (ids.has(id)) id++;
+  ids.add(id);
+  const o = { id, name, type, x, y, line: `<object id="${id}" name="${name}" type="${type}" ${rect ? `x="${x * 8}" y="${y * 8}" width="8" height="8"/>` : `x="${x * 8 + 4}" y="${y * 8 + 4}"><point/></object>`}` };
+  kept.push(o);
+  if (rect) warps.push(o);
+  return o;
+};
+{ const n = '중앙 여관 2층', { at } = NEW_ROOMS[n]; mark(n, 'warp', at, true); mark(`${n} 출구`, 'warpExit', at); }
+/** 지도에는 현자의 집이 옛 이름으로 적혀 있다 */
+const mapName = (name) => name.replace('현자의 집', '기둥의 집');
+const newRooms = Object.entries(NEW_ROOMS).map(([name, plan]) => {
+  const room = warps.find((o) => o.name === mapName(name)), exit = kept.find((o) => o.type === 'warpExit' && o.name === `${mapName(name)} 출구`);
+  if (!room || !exit) throw new Error(`${name} 방이 지도에 없다`);
+  return { name, plan, room, exit };
+});
+// 먼저 모든 방의 옛 자리를 비우고 새 자리로 옮긴 뒤에 하나씩 새긴다. 한 방의 새 자리가 다른 방의 옛 자리여도 된다
+for (const { plan, room } of newRooms) {
+  const { w, h } = rectOf(room), [x0, y0] = plan.at, old = [room.x, room.y, w / 8, h / 8], now = [x0, y0, plan.w, plan.h];
+  for (const o of kept) if (o.type === 'walk' && (within(old, o.x, o.y) || within(now, o.x, o.y))) dropped.add(o);
+  for (const [ax, ay, aw, ah] of [old, now]) for (let y = ay; y < ay + ah; y++) for (let x = ax; x < ax + aw; x++) for (const n in L) L[n][I(x, y)] = 0;
+  shift(room, x0 - room.x, y0 - room.y);
+  room.line = room.line.replace(/width="[0-9.]+" height="[0-9.]+"/, `width="${plan.w * 8}" height="${plan.h * 8}"`);
+  [room.x, room.y] = plan.at;
 }
-carve(warps.find((o) => o.name === '마법사 저택'), MANOR_BEDROOM.floor, MANOR_BEDROOM.items);
+for (const { name, plan, room, exit } of newRooms) {
+  const [x0, y0] = plan.at;
+  const hit = kept.find((o) => { if (o === room || (o.type !== 'warp' && o.type !== 'dungeonRoom')) return false; const r = rectOf(o); return o.x < x0 + plan.w + 1 && o.x + r.w / 8 > x0 && o.y < y0 + plan.h + 2 && o.y + r.h / 8 + 2 > y0; });
+  if (hit) throw new Error(`${name}이 ${hit.name}에 닿는다`);
+  for (const [fx, fy, fw, fh] of [...plan.floor, [...plan.exit, 1, 1]]) for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) L[GROUND][I(x0 + fx + x, y0 + fy + y)] = GRASS;
+  for (const [x, y] of solidCells(plan, wide)) L[PROP][I(x0 + x, y0 + y)] = MARK;
+  shift(exit, x0 + plan.exit[0] - exit.x, y0 + plan.exit[1] - exit.y);
+  for (const [cell, tag] of [[plan.climb, '2층 계단'], [plan.dive, '지하 계단']]) if (cell) { const o = mark(`${name} ${tag}`, 'warpExit', plan.at); shift(o, x0 + cell[0] - o.x, y0 + cell[1] - o.y); }
+}
+// 주인공 집에서 지하실로 내려갈 계단이 생길 칸 (homeRooms.ts 주인공 집의 빈 오른쪽 위)
+{ const o = kept.find((k) => k.type === 'cellarStairs' && k.name === '우리 집 지하실 계단'), [x, y] = NEW_ROOMS['주인공 집'].at; shift(o, x + 12 - o.x, y + 2 - o.y); }
 
 // 밑동 없이 그림만 있는 큰 나무가 새 마을에 걸치면 지운다
 const crowns = new Set(kept.filter((o) => o.type === 'bigTreeBase').map((o) => o.name));
-const lines = kept.filter((o) => !(o.type === 'bigTree' && !crowns.has(o.name.split(':')[3]) && inArea(o.x, o.y))).map((o) => o.line);
+const lines = kept.filter((o) => !dropped.has(o) && !(o.type === 'bigTree' && !crowns.has(o.name.split(':')[3]) && inArea(o.x, o.y))).map((o) => o.line);
 console.log(`건물 ${built.length}채 ${owner.size}칸, 막은 틈 ${sealed}칸, 표식 ${gone.length}개 지움 → ${add.length}개 새로, 옮긴 것 ${JSON.stringify(count)}`);
 if (dry) process.exit(0);
 
@@ -227,6 +257,7 @@ if (dry) process.exit(0);
 const fresh = [];
 const used = new Set([...src.matchAll(/<object id="([0-9]+)"/g)].map((m) => +m[1]));
 for (const o of gone) used.delete(o.id);
+for (const o of kept) used.add(o.id);
 let id = 1;
 for (const o of add) { while (used.has(id)) id++; used.add(id); fresh.push(`<object id="${id}" name="${o.name}" type="${o.type}" ${o.at}`); }
 const eol = src.includes('\r\n') ? '\r\n' : '\n';

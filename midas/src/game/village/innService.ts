@@ -3,6 +3,7 @@
 import { G } from '../core/state';
 import type { Dish, Npc, Plan, Pos } from '../core/types';
 import { innH } from '../map/map';
+import { NEW_ROOMS } from '../map/roomPlan';
 import { bfs, cheb } from '../map/path';
 import { P } from '../player/player';
 import { isDowned } from '../units/body';
@@ -13,8 +14,8 @@ import { addNpcLog } from './farmEconomy';
 import { payPlayerMeal, playerBite, servesPlayer } from './playerDining';
 import { payTavernMeal } from './tradeEconomy';
 
-/** 화덕 앞 칸 (여관 방 기준. render/manaRooms.ts '중앙 여관'의 벽난로 바로 아래) */
-const HEARTH: Pos = [8, 6];
+/** 화덕 앞 칸 (여관 방 기준): 큰 벽난로 바로 아래 */
+const FIRE = NEW_ROOMS['중앙 여관'].fire!, HEARTH: Pos = [FIRE[0] + 1, FIRE[1] + 1];
 const HEAT_MINS = 6;
 const EAT_MINS = 30;
 /** 이만큼 기다려도 음식이 안 나오면 손님이 단념한다 */

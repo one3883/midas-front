@@ -1,3 +1,4 @@
+import { INN_SEATS, NEW_ROOMS } from './roomPlan';
 import { PLAN_WALLS } from './townPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
@@ -425,34 +426,54 @@ export const bakeryH = B.find(b => b.name === '빵집')!;
 export const clinicH = B.find(b => b.name === '의원')!;
 export const tailorShopH = B.find(b => b.name === '직물점')!;
 export const innH = B.find(b => b.name === '중앙 여관')!;
-/**
- * 중앙 여관 홀 손님 의자(방 기준 칸 x, y, 탁자 쪽 dx). 생성기 scripts/build-walled-town.mjs TAVERN의
- * put(CHAIR_R, tx-7, …)·put(CHAIR_L, tx+17, …)과 같은 자리다(tx = 24·96px, 의자 줄 63·90px). 탁자는 두 칸 너비라 건너편 의자는 x + 3·dx.
- * 여관은 워프 방이라 map/furniture.ts가 가구를 놓지 않으므로 의자 자리를 여기 적는다. 생성기에서 의자를 옮기면 같이 고친다
- */
-export const INN_CHAIRS: readonly (readonly [number, number, 1 | -1])[] = [
-  [2, 8, 1], [5, 8, -1], [11, 8, 1], [14, 8, -1],
-  [2, 11, 1], [5, 11, -1], [11, 11, 1], [14, 11, -1],
-];
-// 위 줄 의자 칸은 옛 돌집 방 소품 자리라 좌판(STALL)으로 막혀 있다. 손님이 앉도록 바닥으로 연다
-if (innH.warp) for (const [x, y] of INN_CHAIRS) {
-  const i = I(innH.warp.x + x, innH.warp.y + y);
-  if (tile[i] === STALL) tile[i] = FLOOR;
+/** 중앙 여관 홀 손님 의자 (자리는 roomPlan.ts INN_SEATS) */
+export const INN_CHAIRS = INN_SEATS;
+const inBox = (r: { x: number; y: number; w: number; h: number } | undefined, [x, y]: Pos) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+// 여관 2층: 손님방과 복도는 여관이지만 모이는 홀이 아니라 innH.floors에서 뺀다. 안쪽 살림방은 거기 사는 일가의 건물(빵집) 칸으로 친다.
+// 그래서 잠·저녁상·곳간·침입 판정이 모두 "제 집"으로 맞고, 살림 장부와 가축은 빵집 그대로다
+if (innH.upper) {
+  const u = innH.upper, family = NEW_ROOMS['중앙 여관 2층'].family!, owner = B.find((b) => b.name === family.of)!;
+  const innUpFloors = innH.floors.filter((p) => inBox(u, p));
+  innH.floors = innH.floors.filter((p) => !inBox(u, p));
+  const q = { x: u.x + family.box[0], y: u.y + family.box[1], w: family.box[2], h: family.box[3], exit: u.exit };
+  owner.quarters = q;
+  const way = innUpFloors.find((p) => inBox(q, p) && innUpFloors.some((o) => !inBox(q, o) && Math.abs(o[0] - p[0]) + Math.abs(o[1] - p[1]) === 1));
+  if (way) q.exit = way; // 복도에서 들어서는 칸
+  for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) {
+    bidA[I(x, y)] = owner.id;
+    if (tile[I(x, y)] === FLOOR) owner.floors.push([x, y]);
+  }
 }
+/** 식구가 사는 방: 다른 건물 안 살림방 → 2층 살림방 → 1층 */
+export const homeRoom = (b: Building) => b.quarters ?? b.upper ?? b.warp;
+const inBoxes = (b: Building, boxes: readonly (readonly [number, number, number, number])[]) => b.floors.filter((p) => boxes.some(([x, y, w, h]) => inBox({ x: b.warp!.x + x, y: b.warp!.y + y, w, h }, p)));
+/** 남이 드나드는 칸: 회관은 홀과 집무실, 초소는 앞방, 숙소는 아래쪽 넓은 방 (roomPlan.ts open). 나누지 않은 건물은 바닥 전부 */
+export const publicFloors = (b: Building): Pos[] => { const open = b.warp && NEW_ROOMS[b.name]?.open; return open ? inBoxes(b, open) : b.floors; };
+/** 초소 유치장 칸 */
+export const jailT: Pos[] = (() => { const jail = guardH.warp && NEW_ROOMS[guardH.name]?.jail; return jail ? inBoxes(guardH, [jail]) : []; })();
+/** 잡힌 사람을 넣는 칸 */
+export const jailSpot = (): Pos => jailT.find(([x, y]) => pass(x, y)) ?? firstOpenFloor(guardH);
+/** 교실에서 가르치는 사람이 서는 칸 */
+export const teachSpot: Pos = (() => { const t = school.warp && NEW_ROOMS[school.name]?.teach; return t ? [school.warp!.x + t[0], school.warp!.y + t[1]] : offset(school.door, 0, -3); })();
+/** 집에서 쉬는 칸. 살림방이 따로 있으면 가게 말고 그 방이고, 초소에 사는 식구는 유치장에 들어가지 않는다 */
+export const homeFloors = (b: Building): Pos[] => (b.quarters ? b.floors.filter((p) => inBox(b.quarters, p)) : b === guardH && jailT.length ? b.floors.filter((p) => !jailT.includes(p)) : b.floors);
+/** 같은 자리로 치는 방 번호: 여관 2층 살림방은 여관과 한 층이라 여관 번호로 본다 (보이는 사람과 소리: render/render.ts, village/awareness.ts) */
+export const roomBid = (i: number) => (bakeryH.quarters && bidA[i] === bakeryH.id && inBox(innH.upper, [i % W, (i / W) | 0]) ? innH.id : bidA[i]);
 /**
  * 살림집 식탁: 왼쪽 의자 칸(방 기준). 의자 – 세 칸 식탁 – 의자 순서라 오른쪽 의자는 x + 4다. up = 2층 살림방, hearth = 벽난로 왼쪽 칸(세 칸 너비).
  * 그림(render/manaRooms.ts dining·hearth)과 같은 자리이고 함께 고친다(테스트가 맞는지 본다). 쓰는 곳은 village/supper.ts.
  * 부모님 집은 21시 결산(houses)에 들지 않아 뺐다. 현자의 집과 잡화점 2층도 같다
  */
 export const HOME_TABLES: Readonly<Record<string, { at: Pos; up?: true; hearth?: number }>> = {
-  '약초꾼의 집': { at: [7, 5] }, '골목 동쪽 집': { at: [7, 5], hearth: 5 }, '골목 서쪽 집': { at: [1, 5], hearth: 5 }, 강둑집: { at: [1, 5], hearth: 5 },
-  '낚시꾼의 집': { at: [1, 5] }, '수레 공방': { at: [1, 5] }, '목수의 집': { at: [1, 5] }, 농가: { at: [9, 5] },
-  '남문 농가': { at: [1, 5], hearth: 6 }, '재봉사 집': { at: [9, 5] }, '창고지기의 집': { at: [9, 5] }, '과수원지기 집': { at: [2, 6] }, '남쪽 이층집': { at: [2, 6] }, '철의 기사 집': { at: [10, 6] },
-  의원: { at: [7, 5], up: true }, 방앗간: { at: [7, 5], up: true }, 대장간: { at: [1, 5], up: true }, 직물점: { at: [9, 5], up: true }, 빵집: { at: [9, 5], up: true },
+  // 새로 짠 방은 roomPlan.ts에 적은 자리를 쓴다
+  ...Object.fromEntries(Object.entries(NEW_ROOMS).flatMap(([name, r]): [string, { at: Pos; up?: true; hearth?: number }][] => [
+    ...(r.table ? [[name.replace(/ 2층$/, ''), { at: [r.table.at[0], r.table.at[1]], hearth: r.hearth, ...(name.endsWith(' 2층') ? { up: true as const } : {}) }] as [string, { at: Pos; up?: true; hearth?: number }]] : []),
+    ...(r.family ? [[r.family.of, { at: [r.family.table.at[0] - r.family.box[0], r.family.table.at[1] - r.family.box[1]] }] as [string, { at: Pos }]] : []), // 살림방 네모에서 센다
+  ])),
 };
 // 의자 칸은 가구라 막혀 있다. 식구가 앉도록 바닥으로 연다 (floors에는 넣지 않아 다른 일과가 이 칸을 고르지 않는다)
 for (const [name, { at, up }] of Object.entries(HOME_TABLES)) {
-  const h = B.find((b) => b.name === name), r = up ? h?.upper : h?.warp;
+  const h = B.find((b) => b.name === name), r = h?.quarters ?? (up ? h?.upper : h?.warp);
   if (r) for (const x of [at[0], at[0] + 4]) { const i = I(r.x + x, r.y + at[1]); if (tile[i] === STALL) tile[i] = FLOOR; }
 }
 /** 낚시꾼의 집 (성 안 주인공 집 남동쪽, 집 앞 우물 오른쪽. 낚시꾼은 해자에서 고기를 잡는다) */
@@ -471,10 +492,9 @@ if (prostheticH && !houses.includes(prostheticH)) houses.push(prostheticH);
   if (b && !houses.includes(b)) houses.push(b);
 }
 /** 건물에 딸린 방(지하·2층) */
-export const sideRooms = (b: Building) => [b.cellar, b.upper].filter((r): r is NonNullable<typeof r> => !!r);
-const inSide = (r: { x: number; y: number; w: number; h: number } | undefined, [x, y]: Pos) => !!r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+export const sideRooms = (b: Building) => [b.cellar, b.upper, b.quarters].filter((r): r is NonNullable<typeof r> => !!r);
 /** 가게·일터에서 일하는 칸: 2층 살림방을 뺀 바닥(1층 가게 방과 대장간 지하 공방). 일하는 시간에 살림방으로 올라가지 않게 한다 */
-export const workFloors = (b: Building): Pos[] => (b.upper ? b.floors.filter((p) => !inSide(b.upper, p)) : b.floors);
+export const workFloors = (b: Building): Pos[] => (b.upper ? b.floors.filter((p) => !inBox(b.upper, p) && !inBox(b.quarters, p)) : b.floors);
 /** 초기 정적 건물·집 개수 (동적 신축 집은 이 뒤에 붙는다) */
 export const BASE_B_COUNT = B.length;
 export const BASE_HOUSES_COUNT = houses.length;
@@ -662,7 +682,7 @@ export const shopCounter: Pos = (() => {
     ?? generalStore.floors[0];
 })();
 const stoneSpots = depot.floors.filter(([, y]) => y <= (depot.warp ? depot.warp.exit[1] : depot.door[1]) - 3);
-for (const pos of [stoneSpots[0] ?? depot.floors[0], stoneSpots[1] ?? depot.floors[1]]) tile[I(...pos)] = STONE;
+if (!NEW_ROOMS[depot.name]) for (const pos of [stoneSpots[0] ?? depot.floors[0], stoneSpots[1] ?? depot.floors[1]]) tile[I(...pos)] = STONE;
 depot.floors = depot.floors.filter(p => tile[I(...p)] === FLOOR);
 
 // 문과 길을 보존하면서 가까운 밭이나 빈터를 고른다 (야외 0..OUTDOOR_H 범위에서만 찾는다).

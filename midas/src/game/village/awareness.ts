@@ -1,4 +1,4 @@
-import { B, I, bidA, indoor } from '../map/map';
+import { B, I, indoor, roomBid } from '../map/map';
 import { P } from '../player/player';
 import { seen } from '../render/screen';
 import { observing } from '../ui/observe';
@@ -7,7 +7,7 @@ export const HEAR = 60;
 
 function roomAt(x: number, y: number): number {
   if (!indoor(x, y)) return -1;
-  const room = bidA[I(x, y)];
+  const room = roomBid(I(x, y));
   const b = B[room];
   return b?.warp && b.door[0] === x && b.door[1] === y ? -1 : room;
 }

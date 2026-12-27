@@ -17,7 +17,7 @@ import { G } from '../core/state';
 import { JDAY, dayOf, hourOf } from '../core/time';
 import type { ChoiceOption, MysteryArchetype, MysteryState, Npc, VillageRumor } from '../core/types';
 import { CB, startCombat } from '../combat/combat';
-import { B, I, bidA, depot, firstOpenFloor, guardH, innH, pillarH, smithyH } from '../map/map';
+import { B, I, bidA, depot, firstOpenFloor, guardH, innH, jailSpot, pillarH, smithyH } from '../map/map';
 import { cheb } from '../map/path';
 import { place } from '../map/town';
 import { P, pMonster } from '../player/player';
@@ -660,7 +660,7 @@ export function openMysteryResolution(k: Npc) {
         k.path = [];
         k.attitude = '경계';
         if (guardH.floors[0]) {
-          const f = firstOpenFloor(guardH);
+          const f = jailSpot();
           k.x = f[0];
           k.y = f[1];
         }

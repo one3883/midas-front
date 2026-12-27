@@ -38,7 +38,7 @@ import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
-import { EXIT_W, W, B, I, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
+import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, roomBid, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
 import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
@@ -498,6 +498,15 @@ assert.ok(P.story === 'ch6' && bagLines(P).length >= 3);
   const red = (tint: number) => tint >> 16;
   assert.ok(red(overheadTintOf(I(dx, dy + 1))) > red(darkTint), '문 앞이 밝아진다');
   assert.ok(red(overheadTintOf(I(dx + 10, dy + 1))) > red(darkTint), '창문 둘레도 밝아진다');
+  { // 여관 2층 살림방에 사람이 있으면 빵집이 아니라 여관에 불이 켜지고, 같은 층 복도와 살림방이 함께 밝다
+    const keep: [number, number] = [P.x, P.y];
+    [P.x, P.y] = homeFloors(bakeryH)[0];
+    computeLight();
+    assert.ok(litBids.has(innH.id) && !litBids.has(bakeryH.id), '살림방의 불은 여관의 불이다');
+    assert.equal(overheadTintOf(I(...innH.upper!.exit)), overheadTintOf(I(P.x, P.y)), '복도와 살림방의 밝기가 같다');
+    [P.x, P.y] = keep;
+    computeLight();
+  }
   const falling = [1, 2, 3, 4, 5].map((d) => red(cornerTint(dx, dy + d)));
   assert.ok(falling.every((v, i) => !i || v <= falling[i - 1]), '문에서 멀수록 어두워진다');
   light.DL = 1;
@@ -792,12 +801,19 @@ assert.ok(attacksOf(pDummy).some((a) => a.n === '바람 도약'), '하늘을 나
 // 13. 중앙 여관 신축 · 옛 여관(남쪽 이층집) 분리 & 4번 비밀 은닉 · 여관 소문 수사 3분기 검증
 assert.equal(innH.name, '중앙 여관', '마을 중심 신축 여관이 innH여야 함');
 assert.ok(innH.floors.length >= 25, '중앙 여관은 넓은 홀 타일을 가져야 함');
-// 여관 일가는 빵집 2층 살림방에 산다 (옛 남쪽 이층집은 영주 소유 빈집)
+// 여관 일가는 빵집을 꾸리고 여관 2층 안쪽 살림방에서 산다 (옛 남쪽 이층집은 영주 소유 빈집)
 const oldInnHouse = houses.find((h) => h.name === '빵집');
 assert.ok(oldInnHouse && oldInnHouse !== innH && oldInnHouse.beds.length >= 2, '여관 일가 집(빵집)은 침대 자리가 있어야 함');
 {
-  const c = oldInnHouse!.upper!;
-  assert.ok(c && oldInnHouse!.beds.every(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '여관 일가 잠자리는 빵집 2층 살림방에 있어야 함');
+  const c = oldInnHouse!.quarters!;
+  assert.ok(c && oldInnHouse!.beds.every(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '여관 일가 잠자리는 여관 2층 살림방에 있어야 함');
+  const u = innH.upper!;
+  assert.ok(c.x >= u.x && c.x + c.w <= u.x + u.w && c.y >= u.y && c.y + c.h <= u.y + u.h, '살림방은 여관 2층 안에 있다');
+  assert.ok(oldInnHouse!.beds.length >= family(oldInnHouse!).length && innH.beds!.length === 6, '일가는 사람마다 침대 하나, 손님 침대는 여섯');
+  assert.ok(!innH.floors.some(([x, y]) => x >= u.x && x < u.x + u.w && y >= u.y && y < u.y + u.h), '홀 칸에 2층이 섞이지 않는다');
+  for (const bed of [...oldInnHouse!.beds, ...innH.beds!]) assert.ok(roadPath(...innH.door, ...bed), '여관 문에서 침대까지 걸어간다');
+  assert.ok(homeFloors(oldInnHouse!).every(([x, y]) => bidA[I(x, y)] === oldInnHouse!.id && roomBid(I(x, y)) === innH.id), '살림방은 빵집 식구의 집이면서 여관의 한 층이다');
+  assert.ok(!oldInnHouse!.beds.some(([x, y]) => { const up = oldInnHouse!.upper!; return x >= up.x && x < up.x + up.w && y >= up.y && y < up.y + up.h; }), '빵집 2층은 비어 있다');
 }
 
 G.secrets = [];
@@ -1665,7 +1681,7 @@ for (const h of [...houses, hideout]) {
   // 집마다 곳간(자루·통)과 금고(궤짝·옷장)가 눈에 보이는 가구로 놓여 있어야 한다 (map/furniture.ts placeStorage)
   assert.ok([F_SACK, F_BARREL].includes(furn[I(...s1.pantry)]), `${h.name}: 곳간 자리에 자루나 통이 보여야 함`);
   assert.ok([F_CHEST, F_WARDROBE].includes(furn[I(...s1.chest)]), `${h.name}: 금고 자리에 궤짝이 보여야 함`);
-  const room = h.upper ?? h.warp;
+  const room = homeRoom(h);
   if (room) for (const p of [s1.pantry, s1.chest]) {
     assert.ok(p[0] >= room.x && p[0] < room.x + room.w && p[1] >= room.y && p[1] < room.y + room.h, `${h.name}: 곳간·금고는 식구가 사는 방에 있어야 함`);
   }
@@ -2345,7 +2361,7 @@ assert.equal(existsSync('public/assets/minifantasy/world/sheep_idle.png'), true,
 assert.equal(existsSync('public/assets/minifantasy/world/hen_idle.png'), true, 'Towns 닭 스프라이트가 복사되어야 함');
 // 마을 가축은 여관 일가가 축사 하나에 모아 기른다. 주인공 집은 축사도 가축도 없이 시작한다
 assert.equal(G.barns.length, 1, '마을 축사는 여관 일가 축사 하나여야 함');
-assert.equal(B[G.barns[0].homeIdx].name, '빵집', '축사 주인은 여관 일가(빵집 2층에 산다)여야 함');
+assert.equal(B[G.barns[0].homeIdx].name, '빵집', '축사 주인은 여관 일가(빵집을 꾸린다)여야 함');
 assert.ok(G.animals.length >= 8 && G.animals.every((a) => a.homeIdx === G.barns[0].homeIdx), '소·양·닭은 모두 여관 축사에 있어야 함');
 assert.equal(playerBarnState(), 'none', '주인공 집은 축사 없이 시작해야 함');
 // 축사는 벽·문·바닥이 있는 건물이고, 가축은 그 안 바닥에만 있다
@@ -2483,7 +2499,7 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
     assert.ok(b.floors.filter(inU).length >= 30, `${name} 2층 바닥이 넉넉해야 함`);
     assert.ok(roadPath(...u.exit, ...b.warp!.exit) !== null, `${name} 2층에서 1층 가게 출구까지 걸어서 닿아야 함`);
     assert.ok(family(b).length > 0, `${name}에는 일가가 살아야 함`);
-    assert.ok(b.beds.length >= 2 && b.beds.every(inU), `${name} 식구 잠자리는 2층에 있어야 함`);
+    if (name !== '빵집') assert.ok(b.beds.length >= 2 && b.beds.every(inU), `${name} 식구 잠자리는 2층에 있어야 함`); // 빵집 일가는 여관 2층에서 잔다
     assert.ok(workFloors(b).length > 0 && !workFloors(b).some(inU), `${name} 일터 칸에는 2층이 섞이지 않아야 함`);
   }
   const smith = G.npcs.find((n) => n.job === '대장장이')!;
@@ -2848,18 +2864,16 @@ assert.ok(BARN_ROOM!.floors.some(([x, y]) => x === myCow.x && y === myCow.y), '�
     assert.deepEqual(B[houseIdx].goods, goods, '불러오기 뒤에도 장인 집 곳간에 판 재료가 남아야 함');
   }
 }
-// 두 칸짜리 집 실내(MC_L, 17×17, 출구 11,15): 윗방↔아랫방 문은 문틀 안쪽 한 칸(4열·11열)만 지나고, 옆 베이지 벽(3열·12열)은 밟지 못한다
+// 방이 나뉜 실내: 방 사이 문은 문틀 안쪽으로만 지나고, 문 위아래 벽은 밟지 못한다 (옛 '두 칸짜리 집' 실내 MC_L을 쓰던 나무꾼 집은 2026-12-27에 새로 짰다)
 {
-  const mcl = B.filter((b) => b.warp && b.warp.w === 17 && b.warp.h === 17 && b.warp.exit[0] - b.warp.x === 11 && b.warp.exit[1] - b.warp.y === 15);
-  assert.ok(mcl.length > 0, '두 칸짜리 집 실내가 있어야 함');
-  for (const b of mcl) {
-    const { x: ox, y: oy } = b.warp!;
-    for (let y = oy + 8; y <= oy + 10; y++) {
-      assert.equal(pass(ox + 4, y) && pass(ox + 11, y), true, `${b.name} 안쪽 문은 지나갈 수 있어야 함`);
-      assert.equal(pass(ox + 3, y) || pass(ox + 12, y), false, `${b.name} 문 옆 벽은 밟을 수 없어야 함`);
-    }
-    for (const [x, y] of [[7, 4], [8, 4], [7, 6], [8, 6], [7, 7], [8, 7]]) assert.equal(pass(ox + x, oy + y), false, `${b.name} 벽난로·탁자 칸은 밟을 수 없어야 함`);
+  const { NEW_ROOMS } = await import('../src/game/map/roomPlan');
+  let doors = 0;
+  for (const [name, { at: [ox, oy], doors: list }] of Object.entries(NEW_ROOMS)) for (const [x, y, w, h] of list) for (let a = x; a < x + w; a++) {
+    doors++;
+    for (let b = y; b < y + h; b++) assert.equal(pass(ox + a, oy + b), true, `${name} 안쪽 문은 지나갈 수 있어야 함`);
+    assert.equal(pass(ox + a, oy + y - 1) || pass(ox + a, oy + y + h), false, `${name} 문 옆 벽은 밟을 수 없어야 함`);
   }
+  assert.ok(doors > 40, '문이 있는 집이 여럿이어야 함');
 }
 assert.equal(careAnimalByPlayer(testHen), true, '가축 쓰다듬기·먹이 주기가 동작해야 함');
 const soldCow = sellLivestockFromHouse(P.home, 'cow', innH, true);
@@ -4001,7 +4015,7 @@ assert.equal(hash01(11, 22, 333), hash01(11, 22, 333), '해시 결정성 확인'
   settle();
   assert.equal(home.noStone, false, '아침에 대신 낸 보온석 값은 저녁 결산을 지나 그 밤에 쓰인다');
   assert.equal(home.money, 0);
-  later('coldHelp', /보온석|돌/);
+  later('coldHelp', /보온석|돌|추위/); // care.json coldHelp 다섯 줄 가운데 어느 것이 뽑혀도 된다
 
   // 들키지 않은 도둑질은 피해 집을 알려 주되 범인과 범인의 형편을 밝히지 않는다.
   G.mins = 38 * 1440 + 2 * 60;
@@ -9366,10 +9380,9 @@ function outdoorSpotNear(x0: number, y0: number): [number, number] {
   P.story = 'free';
   const seats = innSeats();
   assert.ok(seats.length >= 6, `여관 홀에 의자가 여럿 있어야 함 (${seats.length})`);
-  // 의자 표는 생성기 TAVERN 방(17×17, 출구 8,15) 기준이다. 방이 바뀌면 이 확인이 먼저 깨진다
-  assert.deepEqual(innH.warp?.exit, [innH.warp!.x + 8, innH.warp!.y + 15], '여관 방 출구가 생성기 TAVERN과 같아야 의자 자리가 맞음');
   for (const st of seats) {
-    assert.equal(st.across[0] - st.pos[0], 3 * st.face[0], '건너편 자리는 두 칸 탁자 너머 의자');
+    assert.ok([3, 4].includes((st.across[0] - st.pos[0]) * st.face[0]) && seats.some((o) => o.pos[0] === st.across[0] && o.pos[1] === st.across[1] && o.face[0] === -st.face[0]), '건너편 자리는 탁자 너머 마주 보는 의자');
+    for (let k = 1; k < Math.abs(st.across[0] - st.pos[0]); k++) assert.ok(!pass(st.pos[0] + k * st.face[0], st.pos[1]), '의자 사이는 탁자다');
     assert.ok(pass(st.pos[0], st.pos[1]), '의자 칸은 걸어 들어가 앉을 수 있어야 함 ' + st.pos);
     assert.equal(seatAt(st.pos[0], st.pos[1])?.face[0], st.face[0]);
   }
@@ -14081,9 +14094,9 @@ function crisis(n: { thoughts?: Thought[] }) {
     assert.ok(p, `${name} 방이 지도에 있어야 함`);
     return { x: Number(p.x) / 8, y: Number(p.y) / 8, w: Number(p.width) / 8, h: Number(p.height) / 8 };
   };
-  // 낚시꾼의 집: 문은 호숫가 (182,140), 집 안 방 자리는 예전 그대로(옛 저장의 사람·물건이 그 좌표를 쓴다)
+  // 낚시꾼의 집: 문은 호숫가 (182,140), 집 안 방은 roomPlan.ts가 정한 자리(옛 저장의 사람·물건은 roomMoves.ts가 옮긴다)
   assert.deepEqual([fishHouse.door[0], fishHouse.door[1]], [182, 140], '낚시꾼의 집 문이 호숫가에 있어야 함');
-  assert.deepEqual([fishHouse.warp?.x, fishHouse.warp?.y], [100, 368], '낚시꾼의 집 실내 방은 옮기지 않는다');
+  assert.deepEqual([fishHouse.warp?.x, fishHouse.warp?.y], [...(await import('../src/game/map/roomPlan')).NEW_ROOMS['낚시꾼의 집'].at], '낚시꾼의 집 실내 방이 자료대로 놓여야 함');
   assert.deepEqual(warpIn.get(I(...fishHouse.door)), fishHouse.warp!.exit, '새 문이 실내 방으로 이어져야 함');
   const front: [number, number] = [fishHouse.door[0], fishHouse.door[1] + 1];
   const southGate = place('남쪽 농지길'); // 남문을 지나 성 밖 남쪽 길 끝
@@ -15972,8 +15985,8 @@ console.log('TEST SUITE PASSED:', {
 {
   const { MANOR_YARD, findFillers, inManaArea, loadMana, manaBigTree, manaHides, manaOn, manaRoomAt, manaRooms, manaShadows } = await import('../src/game/render/mana');
   const { TOWN_CLIFFS, BRIDGES, buildWild, isLake, isMidas, SIGNS, STEPS } = await import('../src/game/render/manaWild');
-  const { MANA_ROOMS } = await import('../src/game/render/manaRooms');
-  const { HOME_WINGS } = await import('../src/game/map/homePlan');
+  const { MANA_ROOMS, wallRows } = await import('../src/game/render/manaRooms');
+  const { NEW_ROOMS, fixedCells } = await import('../src/game/map/roomPlan');
   const { ATLAS, ATLAS_H, ATLAS_W, CROP_ART, CUTS, FOUNTAIN_FRAMES, SEASONS4, TREES, WANG_AT } = await import('../src/game/render/manaPlace');
   const { BIGS, BOARDS, FOUNTAIN, housePlan, MANA_HOUSES, SIDE_WALLS, TOWN_GROUND, WILD_HOUSES } = await import('../src/game/render/manaTown');
   const { LOGGING_TREES: trees, FLOWER_NODES: flowers, BOULDERS: rocks, BIG_TREES: giants } = await import('../src/game/map/map');
@@ -16102,16 +16115,16 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 44);
+    assert.equal(rooms.length, 46);
     assert.equal(rooms.filter((r) => r.name === '축사').length, 5, '주인공 외양간 둘과 마을 축사 셋이 같은 축사 그림을 쓴다');
-    assert.equal(rooms.filter((r) => r.climb).length, 6, '2층 계단이 있는 가게 여섯');
+    assert.equal(rooms.filter((r) => r.climb).length, 7, '2층 계단이 있는 가게 여섯과 여관');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);
-    assert.equal(rooms.filter((r) => r.up).length, 6, '2층 살림방 여섯');
+    assert.equal(rooms.filter((r) => r.up).length, 7, '2층 방 일곱');
     assert.deepEqual([...new Set(rooms.map((r) => r.name))].sort(), Object.keys(MANA_ROOMS).sort(), '방마다 지도의 워프 방과 집 재료가 있다');
     for (const { name, x: rx, y: ry, w, h, exit, up, climb, dive, pack, plan, floor, span, beds } of rooms) {
       const open = (x: number, y: number) => floor.has(y * 64 + x);
-      /** 바닥 바로 위 세 줄이 벽이다 */
-      const onWall = (x: number, y: number) => !open(x, y) && (open(x, y + 1) || open(x, y + 2) || open(x, y + 3) || (y + 5 <= (plan.tall ?? -1) && open(x, y + 5)) || (y + 4 <= (plan.tall ?? -1) && open(x, y + 4)));
+      /** 바닥 바로 위 세 줄이 벽이다 (여관은 네 줄) */
+      const onWall = (x: number, y: number) => !open(x, y) && Array.from({ length: wallRows(pack) }, (_, d) => d + 1).some((d) => open(x, y + d)); // 벽은 바닥 위로 세 줄(여관 네 줄, 회관 여섯 줄)이다
       const floorEnd = up ? exit[1] + 1 : exit[1]; // 2층은 나가는 계단 구멍이 맨 아래 바닥줄에 있다
       const cell = (x: number, y: number) => cells[at(rx + x, ry + y)], solid = (x: number, y: number) => cell(x, y) === wall || cell(x, y) === stall || cell(x, y) === heap;
       const good = (x: number, y: number) => goods[at(rx + x, ry + y)];
@@ -16127,8 +16140,10 @@ console.log('TEST SUITE PASSED:', {
       assert.ok(!solid(exit[0], exit[1]), `${name} 나가는 칸이 뚫려 있다`);
       const covered = new Set<string>();
       // 저녁을 먹는 식탁(map.ts HOME_TABLES)은 그림의 식탁·의자·벽난로와 같은 자리다
-      const table = Object.entries(HOME_TABLES).find(([n, t]) => (t.up ? `${n} 2층` : n) === name)?.[1];
-      const chairs = table ? [table.at, [table.at[0] + 4, table.at[1]]] : [];
+      const table = Object.entries(HOME_TABLES).find(([n, t]) => n !== '빵집' && (t.up ? `${n} 2층` : n) === name)?.[1]; // 빵집 일가의 식탁은 아래 여관 2층에서 본다
+      const lodging = NEW_ROOMS[name]?.family?.table.at;
+      if (lodging) assert.deepEqual(HOME_TABLES['빵집'].at, [lodging[0] - NEW_ROOMS[name].family!.box[0], lodging[1] - NEW_ROOMS[name].family!.box[1]], '살림방 식탁 자리');
+      const chairs = [table?.at, lodging].flatMap((t) => (t ? [t, [t[0] + 4, t[1]]] : []));
       for (const [x, y] of chairs) assert.ok(plan.items.some((f) => f.n.startsWith('chair') && f.x === x && f.y === y), `${name} 식탁 의자 ${x},${y} 그림이 있다`);
       if (table) assert.ok(plan.items.some((f) => f.n.startsWith('table') && f.x === table.at[0] + 1 && f.y === table.at[1] + 1) && table.hearth === plan.hearth, `${name} 식탁과 벽난로 자리`);
       for (const f of plan.items) {
@@ -16139,9 +16154,9 @@ console.log('TEST SUITE PASSED:', {
         if (f.flat) { for (let k = 0; k < fw; k++) for (let d = 0; d < size(f.n)[3]; d++) covered.add(`${f.x + k},${f.y - d}`); continue; }
         // 식탁은 두 줄에 체커 모양으로 막혀 있어 한 칸 걸러 하나만 막힌다
         for (let k = 0; k < fw; k++) {
-          for (let d = 0; d < (f.deep ?? 1); d++) covered.add(`${f.x + k},${f.y - d}`);
+          for (let d = 0; d < (f.deep ?? 1); d++) for (const x of [Math.floor(f.x + k), Math.ceil(f.x + k)]) covered.add(`${x},${f.y - d}`); // 반 칸 어긋난 왕좌는 양옆 칸까지 막는다
           assert.ok(open(Math.floor(f.x + k), f.y) || onWall(Math.floor(f.x + k), f.y), `${name} ${f.n}이 바닥이나 벽 앞에 있다`);
-          if (f.free) assert.ok(name === '중앙 여관' && !solid(f.x + k, f.y), `${name} ${f.n}은 걷는 칸에 세운 여관 가구다`);
+          if (f.free) assert.ok((name === '중앙 여관' || (NEW_ROOMS[name] && /^(chair|stool)/.test(f.n))) && !solid(f.x + k, f.y), `${name} ${f.n}은 걷는 칸에 세운 여관 가구나 의자다`);
           else if (chairs.some(([x, y]) => x === f.x && y === f.y)) assert.ok(f.n.startsWith('chair') && !solid(f.x, f.y), `${name} 식탁 의자 ${f.x},${f.y}에 앉을 수 있다`);
           else if (!f.deep) assert.ok(solid(Math.floor(f.x + k), f.y) && solid(Math.ceil(f.x + k), f.y), `${name} ${f.n} 발밑 ${f.x + k},${f.y}은 원래 막힌 칸이다`);
         }
@@ -16149,6 +16164,7 @@ console.log('TEST SUITE PASSED:', {
         const tall = size(f.n)[3] > 2;
         for (let k = 0; k < fw; k++) assert.ok(!tall || ![chest, sack].includes(good(f.x + k, f.y - 1)), `${name} ${f.n}이 뒤의 자루·궤짝을 가리지 않는다`);
       }
+      if (NEW_ROOMS[name]) for (const [x, y] of fixedCells(NEW_ROOMS[name])) { assert.ok(solid(x, y), `${name} 계단·벽난로 칸 ${x},${y}`); covered.add(`${x},${y}`); }
       if (climb) for (let d = 0; d < 2; d++) covered.add(`${climb[0]},${climb[1] - d}`);
       if (up) {
         for (const x of [exit[0] - 1, exit[0] + 1]) { assert.ok(solid(x, exit[1]), `${name} 계단 옆 난간 ${x}은 막힌 칸이다`); covered.add(`${x},${exit[1]}`); }
@@ -16157,26 +16173,53 @@ console.log('TEST SUITE PASSED:', {
       if (plan.fireplace) for (let k = 0; k < 3; k++) { const [x, y] = plan.fireplace; assert.ok(solid(x + k, y), `${name} 큰 벽난로 자리`); covered.add(`${x + k},${y}`); }
       if (name === '중앙 여관') for (const [x, y] of INN_CHAIRS) assert.ok(plan.items.some((f) => f.n.startsWith('chair') && f.x === x && f.y === y), `손님 자리 ${x},${y}에 의자가 있다`);
       if (dive) for (let d = 0; d < 3; d++) for (const x of [-1, 0, 1]) covered.add(`${dive[0] + x},${dive[1] - d}`);
-      { const last = HOME_WINGS[name] ? HOME_WINGS[name].edge : w - 2; if (good(last, 2) === chest) covered.add(`${last - 1},2`); } // 벽에 붙은 두 칸짜리 궤짝은 안쪽 칸까지 덮는다 (render.ts)
+      { const last = w - 2; if (good(last, 2) === chest) covered.add(`${last - 1},2`); } // 벽에 붙은 두 칸짜리 궤짝은 안쪽 칸까지 덮는다 (render.ts)
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (cell(x, y) === FLOOR || cell(x, y) === door) assert.ok(open(x, y), `${name} 걷는 칸 ${x},${y}에 바닥이 깔린다`);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (open(x, y) && solid(x, y)) assert.ok(covered.has(`${x},${y}`) || [chest, sack].includes(good(x, y)), `${name} 막힌 칸 ${x},${y}에 새 그림이 있다`);
       const heads = plan.items.filter((f) => f.n.startsWith('head'));
       const headAt = (x: number, y: number) => heads.find((f) => f.flat && y === f.y + 1 && x >= f.x && x < f.x + size(f.n)[2]);
       assert.equal(heads.length > 0, beds.length > 0, `${name} 자는 칸이 있는 방에만 침대가 있다`);
       for (const [x, y] of beds) assert.ok(headAt(x, y) && !solid(x, y), `${name} 자는 칸 ${x},${y}이 침대 위다`);
-      if (up) for (const [bx, by] of B.find((b) => `${b.name} 2층` === name)!.beds!) assert.ok(headAt(bx - rx, by - ry), `${name} 자는 칸 ${bx - rx}이 침대 위다`);
-      // 사람마다 침대 하나 (map/homePlan.ts): 침실이 딸린 방은 침대마다 자는 칸이 하나고 서로 다르다
-      if (HOME_WINGS[name] || name === '마법사 저택') assert.ok(beds.length === heads.length && new Set(beds.map(([x, y]) => headAt(x, y))).size === heads.length, `${name} 침대마다 한 사람`);
-      for (const [n, x, y] of plan.wall ?? []) for (let k = 0; k < size(n === 'door' ? `door|${pack}` : n)[2]; k++) assert.ok(onWall(x + k, Math.floor(y)) && onWall(x + k, Math.ceil(y) + 1 - size(n === 'door' ? `door|${pack}` : n)[3]), `${name} ${n}이 벽 안에 걸린다`);
+      if (up) {
+        const inside = B.flatMap((b) => b.beds ?? []).filter(([bx, by]) => bx >= rx && bx < rx + w && by >= ry && by < ry + h); // 여관 2층에는 손님과 빵집 일가의 침대가 함께 있다
+        assert.equal(inside.length === 0, name === '빵집 2층', `${name} 잠자리`);
+        for (const [bx, by] of inside) assert.ok(headAt(bx - rx, by - ry), `${name} 자는 칸 ${bx - rx}이 침대 위다`);
+      }
+      // 사람마다 침대 하나 (map/roomPlan.ts): 침실이 딸린 방은 침대마다 자는 칸이 하나고 서로 다르다
+      if (name === '주인공 집') assert.ok(heads.length === 1 && beds.length === 2, '주인공 집은 침대 하나에 두 자리다');
+      else if (NEW_ROOMS[name]) assert.ok(beds.length === heads.length && new Set(beds.map(([x, y]) => headAt(x, y))).size === heads.length, `${name} 침대마다 한 사람`);
+      for (const [n, at0, y] of plan.wall ?? []) for (const x of new Set([Math.floor(at0), Math.ceil(at0)])) for (let k = 0; k < size(n === 'door' ? `door|${pack}` : n)[2]; k++) assert.ok(onWall(x + k, Math.floor(y)) && onWall(x + k, Math.ceil(y) + 1 - size(n === 'door' ? `door|${pack}` : n)[3]), `${name} ${n}이 벽 안에 걸린다`);
       for (const [x, y] of plan.gothic ?? []) for (let k = 0; k < 2; k++) for (let d = 0; d < 5; d++) assert.ok(onWall(x + k, y - d), `${name} 고딕 창 ${x}이 벽 안에 있다`);
       for (const [n, x, y, ww, hh] of plan.rugs ?? []) for (let b = 0; b < hh; b++) for (let a = 0; a < ww; a++) assert.ok(open(x + a, y + b), `${name} ${n} 깔개 ${x + a},${y + b}이 바닥 위에 있다`);
       // 벽은 두 칸 너비부터 그려진다. 양옆이 바닥인 한 칸짜리 막힌 자리는 맨바닥처럼 보이므로 바닥에 넣고 물건을 세운다
-      if (plan.tall !== undefined) for (let y = 0; y < h; y++) for (let x = 1; x < w - 1; x++) assert.ok(open(x, y) || !open(x - 1, y) || !open(x + 1, y), `${name} 한 칸짜리 막힌 자리 ${x},${y}에 물건이 선다`);
+      if (plan.doors) for (let y = 0; y < h; y++) for (let x = 1; x < w - 1; x++) assert.ok(open(x, y) || !open(x - 1, y) || !open(x + 1, y), `${name} 한 칸짜리 막힌 자리 ${x},${y}에 물건이 선다`);
       for (const [n, x, y] of plan.litter ?? []) for (let b = 0; b < size(n)[3]; b++) for (let a = 0; a < size(n)[2]; a++) assert.ok(open(x + a, y + b), `${name} ${n} ${x + a},${y + b}이 바닥 위에 있다`);
       const hearth = plan.hearth;
+      for (const [at0, y] of plan.glass ?? []) for (const x of new Set([Math.floor(at0), Math.ceil(at0)])) assert.ok([1, 2, 3].every((d) => onWall(x, y - d)) && open(x, y) && !(y === 2 && hearth !== undefined && x >= hearth && x < hearth + 3), `${name} 창 ${x},${y}이 벽 안에 있다`);
+      for (const [x, y, ww, hh] of plan.doors ?? []) for (let b = y; b < y + hh; b++) assert.ok(open(x - 1, b) && !solid(x - 1, b) && open(x + ww, b) && !solid(x + ww, b), `${name} 문틀 ${x},${b}의 양쪽으로 드나든다`);
       for (const [x, ww] of [...plan.windows.map((x) => [x, 2]), ...(plan.slits ?? []).map((x) => [x, 1])]) assert.ok(x >= 1 && x + ww <= span - 1 && (hearth === undefined || x + ww <= hearth || x >= hearth + 3), `${name} 창 ${x}이 벽 안에 있고 벽난로와 겹치지 않는다`);
       assert.ok(h > exit[1], `${name} 방 크기가 맞다`);
     }
+    // 아무도 살지 않는 집은 낡은 모습이다. 세간의 발밑은 그대로라 막힌 칸이 드러나지 않고, 사람이 들면 바로 보통 모습이 된다
+    const { wornLook } = await import('../src/game/render/manaRooms');
+    const { wornHome } = await import('../src/game/render/mana');
+    const worn = Object.entries(MANA_ROOMS).filter(([, plan]) => plan.worn);
+    assert.deepEqual(worn.map(([name]) => name).sort(), ['골목 서쪽 집', '나무꾼 집', '남쪽 이층집', '약초꾼의 집', '재봉사 집'], '망가진 집 네 채와 빈 움막');
+    const foot = (plan: typeof worn[number][1]) => plan.items.filter((f) => !f.flat && Number.isInteger(f.y)).map((f) => `${f.x},${f.y},${ATLAS[`in|${f.n}`][2]}`).sort();
+    for (const [name, plan] of worn) {
+      const old = wornLook(plan);
+      for (const f of old.items) assert.ok(ATLAS[`in|${f.n}`], `${name} 낡은 ${f.n} 조각이 있다`);
+      assert.deepEqual(foot(old), foot(plan), `${name} 낡은 세간이 막힌 칸을 그대로 덮는다`);
+      assert.ok(old.litter!.length > 3 && old.webs!.length >= 2 && !old.wall!.length, `${name} 바닥의 널빤지와 거미줄`);
+      for (const [n, x, y] of old.litter!) assert.ok(ATLAS[`in|${n}`] && plan.floor!.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h), `${name} ${n} ${x},${y}이 바닥 위에 있다`);
+    }
+    const ruin = B.find((b) => b.name === '약초꾼의 집')!, mover = G.npcs[0], was = G.npcs.map((n) => n.home);
+    for (const n of G.npcs) if (n.home === ruin) n.home = innH;
+    assert.equal(wornHome(ruin.name), true, '빈집은 낡았다');
+    mover.home = ruin;
+    assert.equal(wornHome(ruin.name), false, '이주민이 들면 세간이 갖춰진다');
+    G.npcs.forEach((n, k) => { n.home = was[k]; });
+    assert.equal(wornHome('농가'), false, '망가진 집이 아니면 비어도 낡지 않는다');
   }
   for (let k = 0; k < FOUNTAIN_FRAMES; k++) assert.ok(CUTS[`fountain${k}`], '분수 물줄기 장이 다 있다');
   const spots = Object.values(ATLAS), used = new Set<string>();

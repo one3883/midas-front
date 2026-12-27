@@ -152,6 +152,8 @@ export interface Building {
   cellar?: SideRoom;
   /** 같은 건물의 2층 살림방 (가게 일가·대장장이 일가가 산다). 오르내리는 규칙은 cellar와 같다. 2층 exit는 바닥의 내려가는 계단 구멍이다 */
   upper?: SideRoom;
+  /** 다른 건물 안에 있는 이 식구의 살림방: 여관 일가는 빵집을 꾸리지만 여관 2층에서 산다 (map/map.ts homeRoom). exit = 들어서는 칸 */
+  quarters?: { x: number; y: number; w: number; h: number; exit: Pos };
   money: number; // 집의 닢 (집이 아니면 쓰지 않음)
   hunger: number; // 굶은 정도 (0이면 먹고 산다)
   hungerSince?: number; // 이번 굶주림이 연대기에 오른 날

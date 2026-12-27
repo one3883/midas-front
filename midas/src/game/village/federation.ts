@@ -6,7 +6,7 @@ import { R, chance, rpick } from '../core/random';
 import { G, glowers } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Npc } from '../core/types';
-import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, firstOpenFloor, guardH, houses, indoor, lordH, outsideOf, pillarH, school } from '../map/map';
+import { familyHouse, EXIT_W, B, I, VISIT, bidA, depot, guardH, houses, indoor, innH, jailSpot, lordH, outsideOf, pillarH, roomBid, school } from '../map/map';
 import { cheb } from '../map/path';
 import { P, pMonster } from '../player/player';
 import { render } from '../render/render';
@@ -173,7 +173,7 @@ export function confrontCriminal(guard: Npc, onResist: () => void) {
           : `벌금을 내고 잡혀간다 (${paid}닢 · 구금 12시간)`,
         fn: () => {
           G.money -= paid;
-          const f = firstOpenFloor(guardH);
+          const f = jailSpot();
           P.x = f[0];
           P.y = f[1];
           P.jailedUntil = G.mins + jailMins;
@@ -208,7 +208,7 @@ export function confrontCriminal(guard: Npc, onResist: () => void) {
 export function arrestPlayer(cap: Npc) {
   log(`${J(who(cap), '이', '가')} 네 팔을 비틀어 잡는다. “남의 집에 숨어들어? 초소에서 하룻밤 자라.” 벌금으로 ${Math.min(G.money, 15)}닢을 빼앗긴다.`);
   G.money -= Math.min(G.money, 15);
-  const f = guardH.floors[0];
+  const f = jailSpot();
   P.x = f[0];
   P.y = f[1];
   P.jailedUntil = G.mins + 720;
@@ -277,13 +277,14 @@ export function checkIntrusion() {
   const bl = B[b];
   if (openHouse(bl)) return;
   const res = hostsIn(bl);
+  // 여관 2층의 빵집 식구 살림방: 쫓겨나면 빵집 문이 아니라 여관 복도 계단으로 나온다
+  const hall = bl.quarters && roomBid(i) !== b ? innH.upper?.exit : undefined;
+  const leave = () => { [P.x, P.y] = hall ?? outsideOf(bl); };
   // 가게: 연 시간에는 손님이라 침입이 아니다. 닫은 뒤 남아 있으면 식구가 내보낸다 (village/shops.ts)
   const shop = shopVisit(bl, res);
   if (shop === 'welcome') return;
   if (shop === 'closed') {
-    const [x, y] = outsideOf(bl);
-    P.x = x;
-    P.y = y;
+    leave();
     return;
   }
   if (!res.length) {
@@ -295,11 +296,7 @@ export function checkIntrusion() {
   }
   if (isGuest(bl, res)) return;
   const awake = res.filter((n) => n.key !== 'sleep');
-  const out = () => {
-    const [x, y] = outsideOf(bl);
-    P.x = x;
-    P.y = y;
-  };
+  const out = leave;
   if (awake.length) {
     const n = awake[0];
     if (bl === pillarH) {

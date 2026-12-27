@@ -1,13 +1,14 @@
-// Mana Seed 실내 자료(살림집, 가게와 일터, 2층 살림방, 대장간 지하, 여관과 마을 회관, 마법사 저택, 축사, 우리 집 지하실): 방마다 가구·창·벽걸이가 어디에 놓이는지. 순수 자료와 계산만 둔다.
+// Mana Seed 실내 자료(축사, 우리 집 지하실. 나머지는 map/roomPlan.ts): 방마다 가구·창·벽걸이가 어디에 놓이는지. 순수 자료와 계산만 둔다.
 // 벽·바닥·테두리는 방 크기만 보고 render/mana.ts가 깔고, 그 재료는 집 바깥과 같은 팩을 쓴다 (manaTown.ts MANA_HOUSES의 pack).
-// 칸은 방 왼쪽 위에서 센다. 네모난 방은 0·1줄이 벽, 2줄부터 바닥이고, 오른쪽에 붙은 침실은 map/homePlan.ts가 정하며(withWing), 그림만 벽을 한 줄 위(-1)까지 올린다. 들쭉날쭉한 방은 floor에 바닥 네모들을 적으면 벽이 그 위에 저절로 선다.
+// 칸은 방 왼쪽 위에서 센다. 네모난 방은 0·1줄이 벽, 2줄부터 바닥이고, 그림만 벽을 한 줄 위(-1)까지 올린다. 들쭉날쭉한 방은 floor에 바닥 네모들을 적으면 벽이 그 위에 저절로 선다.
 // 지킬 것: 서 있는 가구는 지도에서 원래 막힌 칸에만 놓고, 막힌 칸은 빠짐없이 덮는다 (scripts/test-gameplay.ts가 본다).
-import { HOME_WINGS, MANOR_BEDROOM, wingBeds, wingFloor, wingItems, wingX } from '../map/homePlan.ts';
+import { bedsIn, NEW_ROOMS, tableItems, type Item, type NewRoom } from '../map/roomPlan.ts';
 import type { Cut } from './manaPlace';
 
 const COZY = 'Cozy Furnishings 2.3/cozy furnishings ';
 const STAIRS = 'Timber Roof Home 4.2b/extras/bonus wooden stairs v1', ALCHEMY = 'Alchemy Gear 2.0/alchemy ', MILL = 'Mill & Bakery/mill and bakery', SMITH = 'Smithing Gear 2.0/blacksmithing sheets/blacksmithing ', CRATES = 'Village Accessories 2.3/village accessories 16x32', LIBRARY = 'Grand Library 2.2/grand library v01';
 const FARM = 'Livestock Accessories/';
+const RUINS = 'Iconic Homestead 2.1/iconic homestead ruins v1', DUNGEON = 'Castle Dungeon 1.4/castle dungeon v01';
 const HEARTH = 'Half-Timber Home 4.2/extras/bonus fireplace';
 /** 집 팩마다 실내 시트. 넷 모두 칸 배치가 같다 */
 export const ROOM_SHEETS = {
@@ -16,9 +17,16 @@ export const ROOM_SHEETS = {
   half: 'Half-Timber Home 4.2/home interiors, half-timber',
   stone: 'Stonework Home 3.2/home interiors, stonework',
 } as const;
-/** 성 실내 시트(마법사 저택)는 칸 배치가 달라 조각을 따로 적는다 */
+/** 성 실내 시트(마법사 저택과 우리 집 지하실)는 칸 배치가 달라 조각을 따로 적는다 */
 const CASTLE = 'Iconic Castle 2.0/castle interiors', CANDLES = 'Animated Candles 4.1/animated candles anim ';
-export type RoomPack = keyof typeof ROOM_SHEETS | 'castle';
+export type RoomPack = keyof typeof ROOM_SHEETS | 'castle' | 'inn' | 'innUp' | 'keep' | 'manor';
+/** 여관 시트: 벽이 네 줄이다 (inn = 1층 돌벽, innUp = 2층 회벽) */
+const INN = 'Iconic Homestead 2.1/iconic interiors';
+export const isInnPack = (p: RoomPack): p is 'inn' | 'innUp' => p === 'inn' || p === 'innUp';
+/** 성채 시트(마을 회관): 벽이 여섯 줄이다 */
+const KEEP = 'Fortified Keep 1.3/fortified keep, interior v01';
+/** 벽이 몇 줄인가 */
+export const wallRows = (p: RoomPack) => (p === 'keep' ? 6 : p === 'manor' ? 5 : isInnPack(p) ? 4 : 3);
 
 const cut = (size: string, x: number, y: number): Cut => {
   const [w, h] = size.split('x').map((n) => Number(n) / 16);
@@ -59,7 +67,10 @@ const PIECES: Record<string, Cut> = {
   potionRed: { file: `${ALCHEMY}potions 16x16`, at: [0, 3, 1, 1] }, potionGreen: { file: `${ALCHEMY}potions 16x16`, at: [3, 12, 1, 1] }, potionAmber: { file: `${ALCHEMY}potions 16x16`, at: [11, 21, 1, 1] },
   // 빵 진열대(한 칸씩 이어 붙인다), 반죽 탁자, 맷돌, 가루 받는 깔때기
   trayRolls: { file: MILL, at: [2, 2, 1, 2] }, trayLoaves: { file: MILL, at: [3, 2, 1, 2] }, trayTwists: { file: MILL, at: [4, 2, 1, 2] }, trayEmpty: { file: MILL, at: [5, 2, 1, 2] },
-  bakeTable: { file: MILL, at: [6, 4, 2, 2] }, bakeDrawers: { file: MILL, at: [6, 6, 2, 2] }, millstone: { file: MILL, at: [8, 5, 2, 3] },
+  bakeTable: { file: MILL, at: [6, 4, 2, 2] }, bakeDrawers: { file: MILL, at: [6, 6, 2, 2] }, millstone: { file: MILL, at: [8, 5, 2, 3] }, millstone1: { file: MILL, at: [10, 5, 2, 3] }, millstone2: { file: MILL, at: [12, 5, 2, 3] }, millstone3: { file: MILL, at: [14, 5, 2, 3] },
+  // 빵집 화덕(팩 견본 그림대로): 세 칸 화덕 몸통과 굴뚝, 왼쪽 작은 아궁이, 구멍에 넣은 쇠판, 구멍 위 돌테. 진열대는 세 칸이다
+  bakeOven: { file: HEARTH, at: [1, 0, 3, 3] }, chimney: { file: HEARTH, at: [2, 0, 1, 1] }, stoveTop: { file: HEARTH, at: [4, 1, 1, 1] }, stoveLow: { file: HEARTH, at: [5, 2, 1, 1] }, panRolls: { file: MILL, at: [2, 4, 1, 1] }, panTwists: { file: MILL, at: [4, 4, 1, 1] }, ovenArch: { file: MILL, at: [0, 4, 1, 1] },
+  bakeLeft: { file: MILL, at: [6, 6, 1, 2] }, bakeMid: { file: MILL, at: [6.5, 6, 1, 2] }, bakeRight: { file: MILL, at: [7, 6, 1, 2] }, loaf: { file: MILL, at: [11, 0, 1, 1] }, loafRound: { file: MILL, at: [10, 0, 1, 1] }, pieBlue: { file: MILL, at: [15, 0, 1, 1] },
   hopperFull: { file: MILL, at: [1, 5, 1, 3] }, hopperHalf: { file: MILL, at: [3, 5, 1, 3] }, hopperDone: { file: MILL, at: [4, 5, 1, 3] },
   bowlEmpty: { file: MILL, at: [6, 0, 1, 1] }, bowlFlour: { file: MILL, at: [6, 2, 1, 1] }, dough: { file: MILL, at: [6, 3, 2, 1] }, flour: { file: MILL, at: [8, 4, 1, 1] }, meal: { file: MILL, at: [9, 4, 1, 1] },
   baguette: { file: MILL, at: [8, 0, 1, 1] }, bun: { file: MILL, at: [10, 1, 1, 1] }, pie: { file: MILL, at: [14, 0, 1, 1] },
@@ -77,7 +88,8 @@ const PIECES: Record<string, Cut> = {
   headGold2: cut('32x32', 12, 10), footGold2: { file: `${COZY}32x32`, at: [14, 11, 2, 1] },
   bannerLion: { file: 'Fortified Keep 1.3/fortified keep, interior v01', at: [7, 5, 1, 2] }, bannerCross: { file: 'Fortified Keep 1.3/fortified keep, interior v01', at: [7, 7, 1, 2] },
   // 마법사 저택: 금테 가구와 왕좌, 촛대, 수정과 독서대, 방마다 다른 바닥
-  throne: { file: CASTLE, at: [17, 11, 2, 5] }, chairGold: { file: CASTLE, at: [19, 11, 1, 2] }, nightGold: { file: CASTLE, at: [27, 11, 1, 2] }, drawersGold: { file: CASTLE, at: [27, 9, 2, 2] }, robeGold: { file: CASTLE, at: [29, 10, 2, 3] }, clockGold: { file: CASTLE, at: [31, 10, 1, 3] }, doorCastle: { file: CASTLE, at: [15, 10, 2, 3] },
+  throne: { file: CASTLE, at: [17, 11, 2, 5] }, chairGold: { file: CASTLE, at: [19, 11, 1, 2] }, chairFrontGold: { file: CASTLE, at: [19, 9, 1, 2] }, stoolGold: { file: CASTLE, at: [20, 10, 1, 1] }, headCastle: { file: CASTLE, at: [24, 9, 3, 2] }, footCastle: { file: CASTLE, at: [24, 11, 3, 2] }, column: { file: CASTLE, at: [11, 0, 1, 5] }, moon: { file: LIBRARY, at: [13, 5, 3, 3] },
+  feastL: { file: CASTLE, at: [19, 13, 1, 3] }, feastM: { file: CASTLE, at: [20, 13, 1, 3] }, feastR: { file: CASTLE, at: [21, 13, 1, 3] }, nightGold: { file: CASTLE, at: [27, 11, 1, 2] }, drawersGold: { file: CASTLE, at: [27, 9, 2, 2] }, robeGold: { file: CASTLE, at: [29, 10, 2, 3] }, clockGold: { file: CASTLE, at: [31, 10, 1, 3] }, doorCastle: { file: CASTLE, at: [15, 10, 2, 3] },
   candleStand: { file: `${CANDLES}16x48 v04`, at: [2, 0, 1, 3] }, candelabra: { file: `${CANDLES}16x32 v04`, at: [2, 4, 1, 2] }, brazier: { file: `${CANDLES}16x32 v04`, at: [2, 10, 1, 2] },
   bookWide: { file: LIBRARY, at: [0, 4, 4, 4] }, geode: { file: LIBRARY, at: [11, 6, 1, 2] }, crystal: { file: LIBRARY, at: [12, 6, 1, 2] }, lectern: { file: LIBRARY, at: [10, 12, 1, 2] }, lecternFlat: { file: LIBRARY, at: [11, 12, 1, 2] },
   floorWood: { file: LIBRARY, at: [11, 1, 1, 1] }, floorTile: { file: CASTLE, at: [26, 6, 1, 1] },
@@ -85,6 +97,18 @@ const PIECES: Record<string, Cut> = {
   hayPile: { file: `${FARM}hay pile 48x48`, at: [0, 0, 3, 3] }, hayRack: { file: `${FARM}livestock accessories`, at: [13, 0, 3, 2] }, feedTrough: { file: `${FARM}livestock accessories`, at: [10, 2, 3, 1] }, waterTrough: { file: `${FARM}livestock accessories`, at: [10, 5, 3, 1] },
   nestEggs: { file: `${FARM}livestock accessories`, at: [12, 0, 1, 1] }, pail: { file: `${FARM}livestock accessories`, at: [4, 2, 1, 1] }, pailFeed: { file: `${FARM}livestock accessories`, at: [4, 3, 1, 1] }, pailWater: { file: `${FARM}livestock accessories`, at: [5, 3, 1, 1] },
   straw: { file: `${FARM}livestock accessories`, at: [0, 2, 4, 3] }, stallFence: { file: 'Fences & Walls 3.1/plank fence 16x16', at: [3, 0, 1, 3] },
+  // 새 살림집: 개수대, 한 칸 탁자, 흔들의자, 앞을 보는 의자. 문틀은 기둥(왼쪽 여섯 점)과 보(아래쪽 여섯 점)를 오려 쓴다
+  sink: cut('16x48', 4, 0), side1P: cut('16x32', 6, 4), rocker: cut('32x32', 0, 2), chairFrontPlain: cut('16x32', 3, 4), chairFrontOak: cut('16x32', 3, 6), chairFrontRed: cut('16x32', 3, 8),
+  doorPost: { file: 'Iconic Homestead 2.1/iconic interiors', at: [15, 7, 1, 2] }, doorBeam: { file: 'Iconic Homestead 2.1/iconic interiors', at: [12, 2, 3, 1] },
+  // 여관: 두 줄 긴 탁자, 술청 탁자, 벽 앞 기둥. 의원: 환자 침대(잠자리로 세지 않는다)
+  tallOak: { file: `${COZY}variable size`, at: [3, 7, 3, 3] }, barTop: { file: `${COZY}variable size`, at: [4, 13, 2, 2] }, pillar: { file: INN, at: [2, 16, 1, 4] },
+  sickHead: cut('32x32', 12, 4), sickFoot: cut('32x32', 14, 4),
+  // 낡은 빈집: 텅 빈 장, 뚜껑이 부서진 궤짝, 장작더미, 짚만 남은 침대, 바닥에 흩어진 널빤지와 돌조각, 해진 깔개
+  bareOak: cut('32x32', 22, 6), barePlain: cut('32x32', 22, 4), bareRed: cut('32x32', 22, 8), brokenCrate: { file: CRATES, at: [11, 2, 1, 2] }, lumber: { file: CRATES, at: [13, 2, 1, 2] }, bedStraw: { file: `${FARM}livestock accessories`, at: [1, 3, 2, 1] },
+  plank0: { file: RUINS, at: [6, 0, 1, 1] }, plank1: { file: RUINS, at: [6, 1, 1, 1] }, rubble0: { file: DUNGEON, at: [27, 6, 1, 1] }, rubble1: { file: DUNGEON, at: [27, 7, 1, 1] }, rubble2: { file: DUNGEON, at: [27, 9, 1, 1] }, rugWorn: { file: DUNGEON, at: [20, 18, 4, 4] },
+  // 마을 회관: 지붕 달린 큰 침대, 금빛 소파, 붉은 긴 탁자와 걸상, 갑옷 병정, 긴 깃발, 초상화, 붉은 길. 초소: 쇠창살
+  headCanopy: { file: `${COZY}48x80`, at: [3, 0, 3, 3] }, footCanopy: { file: `${COZY}48x80`, at: [3, 3, 3, 2] }, sofaGold: cut('32x32', 6, 10), tallRed: { file: `${COZY}variable size`, at: [6, 7, 3, 3] }, benchRed: cut('32x32', 8, 8), halberdR: cut('16x48', 10, 0),
+  bannerLong: { file: KEEP, at: [6, 5, 1, 4] }, lordHat: cut('32x32', 12, 0), lordLady: cut('32x32', 14, 0), carpet: { file: KEEP, at: [7, 10, 3, 3] }, bars: { file: DUNGEON, at: [27, 19, 1, 3] },
   // 벽걸이
   pic0: cut('16x16', 0, 1), pic1: cut('16x16', 1, 1), pic2: cut('16x16', 2, 1), pic3: cut('16x16', 3, 1), pic4: cut('16x16', 4, 1), pic5: cut('16x16', 6, 1),
   ladles: cut('16x16', 8, 1), pans: cut('16x16', 9, 1), knives: cut('16x16', 10, 1), herbs: cut('16x16', 11, 1), garlic: cut('16x16', 12, 1), shield: cut('16x16', 13, 1),
@@ -103,13 +127,17 @@ export const ROOM_CUTS: Readonly<Record<string, Cut>> = Object.fromEntries([
   ]),
   // 성 벽: 벽돌 두 줄과 나무 굽, 벽 끝(왼쪽 0·오른쪽 2번 칸), 다섯 줄 높이 고딕 창(어두운 것 0·밝은 것 4번 칸)
   ['in|floor|castle', { file: CASTLE, at: [18, 5, 2, 2] }], ['in|wall|castle', { file: CASTLE, at: [12, 10, 3, 3] }], ['in|corner|castle', { file: CASTLE, at: [2, 4, 3, 4] }], ['in|window|castle', { file: CASTLE, at: [18, 0, 6, 5] }],
+  ['in|floor|manor', { file: CASTLE, at: [18, 5, 2, 2] }], ['in|wall|manor', { file: CASTLE, at: [12, 10, 3, 3] }], ['in|corner|manor', { file: CASTLE, at: [2, 4, 3, 4] }], ['in|window|manor', { file: CASTLE, at: [18, 0, 6, 5] }],
+  // 여관 벽: 가운데 한 줄, 네 칸마다 선 기둥, 벽 끝(왼쪽 0·오른쪽 3번 칸). 밝은 창은 아래 두 줄이 바닥에 든 볕이다
+  ...([['inn', 6], ['innUp', 2]] as const).flatMap(([pack, top]): [string, Cut][] => [
+    [`in|floor|${pack}`, { file: INN, at: [0, 12, 10, 3] }], [`in|wall|${pack}`, { file: INN, at: [2, top + 1, 1, 4] }], [`in|post|${pack}`, { file: INN, at: [15, top, 1, 4] }], [`in|corner|${pack}`, { file: INN, at: [5, top, 4, 4] }],
+    [`in|window|${pack}`, { file: INN, at: [12, 8, 1, 4] }], [`in|windowDark|${pack}`, { file: INN, at: [12, 4, 1, 2] }],
+  ]),
+  ['in|floor|keep', { file: KEEP, at: [0, 11, 3, 4] }], ['in|wall|keep', { file: KEEP, at: [0, 2, 2, 6] }], ['in|corner|keep', { file: KEEP, at: [2, 2, 1, 6] }], ['in|window|keep', { file: KEEP, at: [5, 5, 1, 5] }], ['in|windowDark|keep', { file: KEEP, at: [3, 3, 1, 3] }],
   ['in|dark', { file: ROOM_SHEETS.timber, at: [6, 1, 3, 5] }],
 ]);
 
-/**
- * 방에 놓는 것 하나. x·y = 맨 아랫줄 왼쪽 칸. flat = 사람이 겹쳐 서는 침대. z = 앞뒤를 가르는 줄(탁자 위 물건은 탁자의 줄). deep = 막는 줄 수(식탁은 2). free = 걸어서 지나갈 수 있는 칸에 세운 가구(여관 탁자와 의자. 옛 그림도 그랬다).
- */
-export interface Item { n: PieceName; x: number; y: number; flat?: boolean; flip?: boolean; z?: number; deep?: number; free?: true }
+export type { Item } from '../map/roomPlan';
 export interface RoomPlan {
   /** 바닥 네모들 [x, y, 너비, 높이] (나가는 칸은 빼고 적는다). 없으면 방 전체가 네모 하나다. 걸을 수 있는 칸은 모두 들어가야 한다 */
   floor?: readonly (readonly [x: number, y: number, w: number, h: number])[];
@@ -125,8 +153,6 @@ export interface RoomPlan {
   rug?: readonly [PieceName, number, number, number, number];
   /** 깔개가 여럿인 큰 방 */
   rugs?: readonly (readonly [PieceName, number, number, number, number])[];
-  /** 이 줄까지에서 시작하는 바닥의 뒷벽은 다섯 줄 높이다 (성 팩만. 나머지 벽은 세 줄) */
-  tall?: number;
   /** 다섯 줄 높이 고딕 창 [왼쪽 칸, 맨 아랫줄] (두 칸 너비, 성 팩만) */
   gothic?: readonly (readonly [x: number, y: number])[];
   /** 바닥에 흩은 짚처럼 납작한 그림 [조각, x, 맨 윗줄] */
@@ -135,35 +161,33 @@ export interface RoomPlan {
   zones?: readonly (readonly [PieceName, number, number, number, number])[];
   /** 바닥에 서서 늘 타는 큰 벽난로 [왼쪽 칸, 맨 아랫줄] (세 칸 너비, 굴뚝까지 다섯 줄) */
   fireplace?: readonly [x: number, y: number];
+  /** 빵 굽는 화덕의 불 칸 */
+  bake?: readonly [x: number, y: number];
   /** 벽난로 왼쪽 칸 (세 칸 너비) */
   hearth?: number;
+  /** 아래쪽 방의 벽에도 다는 한 칸 창 [왼쪽 칸, 창 아래 바닥의 첫 줄] */
+  glass?: readonly (readonly [x: number, y: number])[];
+  /** 옆방으로 가는 통로 [왼쪽 칸, 바닥 줄, 너비, 줄 수]: 나무 문틀을 단다 */
+  doors?: readonly (readonly [number, number, number, number])[];
+  /** 아래쪽 방으로 내려가는 세로 문 (map/roomPlan.ts gates) */
+  gates?: readonly (readonly [number, number, number, number])[];
+  /** 집 바깥과 다른 재료를 쓰는 방 */
+  pack?: RoomPack;
+  /** 사는 사람이 없으면 낡은 모습(wornLook)으로 그린다 */
+  worn?: true;
+  /** 거미줄이 걸리는 벽 모서리 [벽 끝의 바닥 칸 x, 바닥 첫 줄, 오른쪽 모서리인가] */
+  webs?: readonly (readonly [number, number, boolean])[];
+  /** 양쪽에 난간이 선 넓은 계단으로 2층에 오른다 */
+  wide?: true;
 }
 
-type Wood = 'Plain' | 'Oak' | 'Red';
 const at = (n: PieceName, x: number, y: number): Item => ({ n, x, y });
-/** 이불이 달린 발치 조각의 앞뒤 줄: 자는 칸(2줄)에 있는 사람은 덮고, 그 아랫줄 사람은 가리지 않는다 */
-const QUILT = 2.7;
-/** 두 사람 침대. 자는 칸(모든 집에서 방 왼쪽 위 두 칸)이 베개 아래에 온다 */
-const bed = (color: 'Teal' | 'Red' | 'Blue'): Item[] => [{ n: `head${color}`, x: 1, y: 1, flat: true }, { n: `foot${color}`, x: 1, y: 3, flat: true, z: QUILT }];
 /** 발치가 짧은 두 칸 침대: 아랫줄로 사람이 다니는 방에 쓴다. y = 자는 줄 */
-const shortBed = (x: number, y: number): Item[] => [{ n: 'head2', x, y: y - 1, flat: true }, { n: 'footShort2', x, y, flat: true, z: y + 0.7 }];
-/** 여관 손님 자리: 마주 보는 의자 둘 (의자 칸은 map.ts INN_CHAIRS) */
-const seats = (x: number, y: number): Item[] => [{ ...at('chairOak', x, y), free: true }, { ...at('chairOak', x + 3, y), flip: true, free: true }];
-/** 식탁 한 벌: 의자 – 세 칸 식탁 – 의자. y = 의자 줄, food = 식탁 위 왼쪽부터. 살림집 식탁에는 음식을 적지 않는다: 진짜로 차린 저녁상만 render/render.ts가 그린다 (자리는 map.ts HOME_TABLES, village/supper.ts) */
-const dining = (x: number, y: number, wood: Wood, food: readonly PieceName[], table: PieceName = `table${wood}`): Item[] => [
-  at(`chair${wood}`, x, y), { n: `chair${wood}`, x: x + 4, y, flip: true }, { n: table, x: x + 1, y: y + 1, deep: 2 },
-  ...food.map((n, k): Item => ({ n, x: x + 1 + (food.length === 1 ? 1 : (k * 2) / (food.length - 1)), y: y + 0.1 + (k % 2) * 0.15, z: y + 1 })),
-];
-/** 낮은 탁자와 그 위 물건 */
-const low = (x: number, y: number, wood: Wood, ...on: PieceName[]): Item[] => [at(`low${wood}`, x, y), ...on.map((n, k): Item => ({ n, x: x + (on.length === 1 ? 0.5 : k), y: y - 0.45, z: y }))];
-
-/** 가게 탁자 위에 늘어놓는 물건. x = 첫 물건의 칸 */
-const onTop = (x: number, y: number, ...on: PieceName[]): Item[] => on.map((n, k): Item => ({ n, x: x + k, y: y - 0.7, z: y }));
 
 /** 건물 그림이 집 팩이 아닌 곳(manaTown.ts BIGS)의 방 재료 */
 export const ROOM_PACK: Readonly<Record<string, RoomPack>> = {
-  잡화점: 'timber', '정거장 숙소': 'timber', '현자의 집': 'half', '중앙 여관': 'half', '마을 회관': 'stone', '마법사 저택': 'castle',
-  강둑집: 'timber', '낚시꾼의 집': 'stone', '목수의 집': 'timber', '약초꾼의 집': 'timber', '창고지기의 집': 'timber', 방앗간: 'timber', '수레 공방': 'timber', '철의 기사 집': 'stone', '보온석 창고': 'stone',
+  잡화점: 'timber', '정거장 숙소': 'timber', '현자의 집': 'half', '중앙 여관': 'half', '마을 회관': 'stone', '마법사 저택': 'manor',
+  '나무꾼 집': 'thatch', 강둑집: 'timber', '낚시꾼의 집': 'stone', '목수의 집': 'timber', '약초꾼의 집': 'timber', '창고지기의 집': 'timber', 방앗간: 'timber', '수레 공방': 'timber', '철의 기사 집': 'stone', '보온석 창고': 'stone',
   '골목 서쪽 집': 'half', '재봉사 집': 'half', '남쪽 이층집': 'half', '무상 학교': 'half', 직물점: 'half', 의수상점: 'half', 빵집: 'half',
 };
 /** 건물 표(map.ts B)에 없는 방: 자료 이름 → 재료와 지도의 워프 방 이름들. 축사 다섯은 같은 방이라 자료 하나를 함께 쓴다 */
@@ -189,267 +213,41 @@ const BASE_ROOMS: Readonly<Record<string, RoomPlan>> = {
     items: [at('hearth', 3, 2), { n: 'logs', x: 4, y: 2, z: 2 }],
     windows: [], wall: [['tongs', 7, 0], ['hammers', 8, 0]], zones: [['floor|thatch', 1, 2, 28, 15]],
   },
-  // ── 10×8칸 ──
-  '주인공 집': {
-    items: [{ n: 'head2', x: 1, y: 1, flat: true }, { n: 'foot2', x: 1, y: 3, flat: true, z: QUILT }, at('stoolPlain', 1, 5), at('basketGrape', 3, 5), at('shelf3', 6, 5), at('stoolPlain', 8, 3)],
-    windows: [4], wall: [['herbs', 3, 0], ['garlic', 6, 0], ['ladles', 7, 0]],
-  },
-  // ── 13×11칸 ──
-  '약초꾼의 집': {
-    items: [...bed('Teal'), at('slimCups', 4, 3), at('curio', 8, 3), ...low(10, 3, 'Plain', 'bottle', 'bowl'), ...dining(7, 5, 'Plain', ['bottle']), at('basketGreen', 1, 8), at('jar', 2, 8), at('basketLid', 3, 8)],
-    windows: [5], slits: [10], wall: [['herbs', 7, 0], ['garlic', 11, 0]], rug: ['rugBlue', 7, 5, 5, 3],
-  },
-  '골목 동쪽 집': {
-    items: [...bed('Red'), at('slimPlates', 4, 3), at('clockOak', 9, 2), at('stoolOak', 8, 3), ...dining(7, 5, 'Oak', ['mug']), at('drawers3', 1, 8), { n: 'flowers', x: 2, y: 7.1, z: 8 }],
-    windows: [], slits: [8, 11], wall: [['pic2', 10, 0]], rug: ['rugRed', 7, 5, 5, 3], hearth: 5,
-  },
-  '골목 서쪽 집': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), at('clockRed', 9, 2), at('stoolRed', 8, 3), ...dining(1, 5, 'Red', ['mug']), at('shelf2', 9, 8)],
-    windows: [], slits: [8, 11], wall: [['pic4', 10, 0]], rug: ['rugBlue', 1, 5, 5, 3], hearth: 5,
-  },
-  '강둑집': {
-    items: [...bed('Blue'), at('slimPlain', 4, 3), at('slimCups', 9, 2), at('stoolPlain', 8, 3), ...dining(1, 5, 'Plain', []), at('drawers2', 9, 8)],
-    windows: [], slits: [8, 11], wall: [['pic1', 10, 0]], rug: ['rugRed', 1, 5, 5, 3], hearth: 5,
-  },
-  '낚시꾼의 집': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), at('robeOak', 8, 3), ...low(10, 3, 'Oak', 'bowl', 'pouch'), ...dining(1, 5, 'Plain', ['mug']), at('basketOpen', 9, 8), at('basketLid', 10, 8)],
-    windows: [5], slits: [11], wall: [['fish', 9, 0.5], ['knives', 7, 0]], rug: ['rugBlue', 1, 5, 5, 3],
-  },
-  '부모님 집': {
-    items: [...bed('Red'), at('slimPlates', 4, 3), at('dishOak', 8, 3), at('robeOak', 10, 3), ...dining(1, 5, 'Oak', ['bread', 'flowers', 'mug']), at('armchair', 9, 8)],
-    windows: [], slits: [4, 8], rug: ['rugFine', 1, 5, 5, 3], hearth: 5,
-  },
-  // ── 15×12칸 ──
-  '수레 공방': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), at('bench3', 9, 3), ...low(12, 3, 'Plain', 'pouch'), ...dining(1, 5, 'Plain', ['scroll']), at('stoolPlain', 2, 8), at('jar', 1, 9), at('desk3', 11, 9)],
-    windows: [5, 12], slits: [8], wall: [['pic0', 7, 0]], rug: ['rugRed', 1, 5, 5, 3],
-  },
-  '목수의 집': {
-    items: [...bed('Red'), at('slimPlates', 4, 3), at('bench3', 9, 3), at('stoolOak', 12, 3), at('clockOak', 13, 2), ...dining(1, 5, 'Oak', ['mug']), at('basketTall', 2, 8), at('jar', 1, 9), at('drawers3', 11, 9)],
-    windows: [6], slits: [8, 12], wall: [['pic3', 5, 0]], rug: ['rugBlue', 1, 5, 5, 3],
-  },
-  '농가': {
-    items: [...bed('Red'), at('slimCups', 4, 3), at('dishOak', 9, 3), at('sackGrain', 11, 3), ...low(12, 3, 'Plain', 'bread'), ...dining(9, 5, 'Plain', ['mug']), at('sackTied', 1, 9), at('sackGrain', 2, 9), at('sackNut', 3, 9), at('basketApple', 13, 9)],
-    windows: [6], slits: [12], wall: [['garlic', 8, 0], ['sausages', 9, 0], ['herbs', 5, 0]], rug: ['rugBlue', 9, 5, 5, 3],
-  },
-  '남문 농가': {
-    items: [{ n: 'head2', x: 1, y: 1, flat: true }, { n: 'foot2', x: 1, y: 3, flat: true, z: QUILT }, at('stoolPlain', 5, 3), ...low(9, 3, 'Plain', 'pouch', 'mug'), at('dishOak', 11, 3), ...dining(1, 5, 'Plain', []), at('basketGreen', 1, 9), at('basketApple', 2, 9), at('sackTied', 11, 9), at('sackNut', 12, 9), at('sackGrain', 13, 9)],
-    windows: [3], slits: [9], wall: [['garlic', 5, 0], ['ladles', 10, 0], ['herbs', 13, 0]], rug: ['rugRed', 1, 5, 5, 3], hearth: 6,
-  },
-  '재봉사 집': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), ...low(9, 3, 'Red', 'pouch', 'scroll'), at('robeRed', 11, 3), ...dining(9, 5, 'Red', ['flowers'], 'tableCloth'), at('armchair', 1, 9), at('mirror', 13, 9)],
-    windows: [7], slits: [10], wall: [['pic5', 6, 0], ['pic2', 9, 0], ['pic0', 13, 0]], rug: ['rugFine', 9, 5, 5, 3],
-  },
-  '창고지기의 집': {
-    items: [...bed('Teal'), at('slimPlain', 4, 3), ...low(9, 3, 'Plain', 'pouch', 'book'), at('oldBooks', 11, 3), ...dining(9, 5, 'Plain', ['scroll']), at('shelf3', 1, 9), at('sackTied', 13, 9)],
-    windows: [6], slits: [10], wall: [['shield', 8, 0], ['pic1', 13, 0]], rug: ['rugRed', 9, 5, 5, 3],
-  },
-  // ── 17×13칸 ──
-  '과수원지기 집': {
-    items: [...bed('Red'), at('robeOak', 4, 3), at('dishOak', 10, 3), at('basketApple', 12, 3), at('basketGrape', 13, 3), ...low(14, 3, 'Oak', 'bowl'), ...dining(2, 6, 'Oak', ['flowers']), at('basketApple', 2, 9), at('basketGreen', 1, 10), at('drawers2', 13, 10)],
-    windows: [7, 14], slits: [12], wall: [['pic4', 6, 0], ['herbs', 9, 0], ['garlic', 13, 0]], rug: ['rugRed', 2, 6, 5, 3],
-  },
-  '남쪽 이층집': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), at('mirror', 6, 3), ...low(10, 3, 'Red', 'flowers'), at('bookRed', 12, 3), at('clockRed', 14, 3), ...dining(2, 6, 'Red', ['mug'], 'tableCloth'), at('jar', 2, 9), at('basketLid', 1, 10), at('shelfRed3', 13, 10)],
-    windows: [8], slits: [11, 15], wall: [['pic3', 7, 0], ['pic1', 10, 0]], rug: ['rugFine', 2, 6, 5, 3],
-  },
-  '철의 기사 집': {
-    items: [...bed('Blue'), at('slimPlain', 4, 3), at('armor', 6, 2), ...low(10, 3, 'Red', 'book', 'bottle'), at('armor', 12, 3), at('robeRed', 13, 3), ...dining(10, 6, 'Red', ['bottle']), at('shelfRed3', 1, 10), at('jar', 15, 10)],
-    windows: [8], slits: [5, 12, 15], wall: [['swords', 6, 0], ['shield', 10, 0], ['pic5', 11, 0]], rug: ['rugFine', 10, 6, 5, 3],
-  },
-  // ── 가게 1층 (왼쪽 벽에 2층으로 오르는 계단이 있다. 벽에 붙는 장은 1줄에 세운다) ──
-  '의원': {
-    items: [
-      at('slimCups', 2, 1), at('slimPlain', 3, 1), at('curio', 9, 1), at('oldBooks', 11, 1), at('jar', 11, 3),
-      at('drawers2', 2, 5), at('drawers2', 4, 5), ...onTop(2, 5, 'book', 'potionRed', 'scroll', 'potionGreen'),
-      at('alchTable', 9, 5), at('still', 12, 5), at('drawers2', 9, 8), ...onTop(9, 8, 'mortar', 'vials'), at('drawers2', 12, 8), ...onTop(12, 8, 'flask', 'potionAmber'), at('shelf3', 1, 9),
-    ],
-    windows: [6], slits: [13], wall: [['herbs', 4, 0], ['herbs', 5, 0], ['pic2', 8, 0]], rug: ['rugBlue', 6, 7, 3, 3],
-  },
-  '빵집': {
-    items: [
-      at('dishOak', 9, 1), at('sackGrain', 11, 3), at('trayRolls', 2, 5), at('trayLoaves', 3, 5), at('trayTwists', 4, 5), at('trayEmpty', 5, 5),
-      at('bakeTable', 9, 5), { n: 'dough', x: 9, y: 4.2, z: 5 }, at('bakeDrawers', 12, 5), ...onTop(12, 5, 'bowlFlour', 'bowlEmpty'),
-      at('bakeDrawers', 9, 8), ...onTop(9, 8, 'baguette', 'bun'), at('bakeTable', 12, 8), ...onTop(12, 8, 'pie', 'bread'),
-      at('sackTied', 1, 9), at('sackGrain', 2, 9), at('basketApple', 3, 9), at('basketLid', 4, 9),
-    ],
-    windows: [6], slits: [12], wall: [['ladles', 8, 0], ['pans', 11, 0]], hearth: 3,
-  },
-  '직물점': {
-    items: [
-      at('robeRed', 2, 1), at('robeOak', 4, 1), at('robeRed', 9, 1), at('basketOpen', 3, 3),
-      at('bench2', 1, 5), at('cloth2', 4, 5), ...onTop(4.5, 5, 'scissors'), at('cloth2', 1, 8), ...onTop(1.5, 8, 'pouch'), at('bench2', 4, 8),
-      at('drawersRed2', 9, 5), at('drawersRed2', 11, 5), ...onTop(9, 5, 'scroll', 'pouch', 'scissors', 'flowers'), at('shelfRed3', 11, 9),
-    ],
-    windows: [7, 12], slits: [], wall: [['pic5', 6, 0], ['pic2', 11, 0]], rug: ['rugFine', 6, 7, 3, 3],
-  },
-  '방앗간': {
-    items: [
-      at('millstone', 2, 3), at('millstone', 4, 3), at('sackGrain', 6, 3), at('hopperFull', 10, 3), at('hopperHalf', 11, 3), at('hopperDone', 12, 3), at('sackTied', 13, 3), at('sackGrain', 14, 3),
-      at('bakeTable', 1, 6), ...onTop(1, 6, 'meal', 'flour'), at('sackGrain', 4, 6), at('sackNut', 5, 6), at('bakeDrawers', 10, 6), at('bakeDrawers', 12, 6), ...onTop(10, 6, 'bowlFlour', 'flour', 'bowlEmpty', 'scroll'),
-      at('sackTied', 1, 9), at('sackTied', 2, 9), at('bakeTable', 4, 9), ...onTop(4, 9, 'flour', 'bowlFlour'), at('sackTied', 12, 10), at('sackGrain', 13, 10), at('sackTied', 14, 10), at('basketLid', 15, 10),
-    ],
-    windows: [8], slits: [6, 14], wall: [['pic3', 7, 0]],
-  },
-  // ── 벽이 들쭉날쭉한 가게와 일터 ──
-  '잡화점': {
-    floor: [[2, 4, 8, 5], [4, 9, 4, 2], [4, 11, 3, 1]],
-    items: [at('curio', 2, 3), at('dishOak', 4, 3), at('slimCups', 6, 3), at('sackGrain', 7, 4), at('drawers2', 3, 6), at('drawers2', 5, 6), ...onTop(3, 6, 'bread', 'bottle', 'pouch', 'egg'), at('basketApple', 9, 6)],
-    windows: [], slits: [9], wall: [['ladles', 7, 2]],
-  },
-  '의수상점': {
-    floor: [[2, 4, 8, 5], [2, 9, 4, 2]],
-    items: [...shortBed(2, 4), at('curio', 6, 3), at('low3', 5, 5), { n: 'gauntlet', x: 5.2, y: 4.55, z: 5 }, { n: 'toolbox', x: 6.7, y: 4.55, z: 5 }, at('drawers2', 2, 6), ...onTop(2, 6, 'scroll', 'gauntlet'), at('breastplate', 8, 6)],
-    windows: [4], slits: [9], wall: [['hammers', 8, 2]],
-  },
-  // 객실 문 셋이 달린 복도. 방은 문 너머에 있다
-  '정거장 숙소': {
-    floor: [[2, 5, 8, 5], [4, 10, 4, 2]], items: [], windows: [],
-    wall: [['door', 2, 4], ['pic2', 4, 3], ['door', 5, 4], ['pic4', 7, 3], ['door', 8, 4]], rug: ['rugRed', 3, 6, 6, 3],
-  },
-  '경비 초소': {
-    floor: [[2, 4, 8, 5], [3, 9, 4, 2]],
-    items: [...shortBed(2, 4), at('halberd', 5, 4), at('polearms', 7, 3), at('breastplate', 9, 3), at('desk3', 2, 6), ...onTop(2, 6, 'scroll', 'book', 'mug'), at('tableOak', 7, 7), ...onTop(7, 7, 'plate', 'bread', 'mug')],
-    windows: [4], wall: [['shield', 6, 2]],
-  },
-  '무상 학교': {
-    floor: [[4, 3, 16, 10], [11, 1, 2, 2], [4, 13, 2, 2], [9, 13, 5, 2], [18, 13, 2, 2], [9, 15, 3, 2]],
-    items: [
-      at('bookOak', 4, 2), at('oldBooks', 8, 2), at('oldBooks', 14, 2), at('bookOak', 18, 2),
-      at('drawers3', 4, 5), at('drawers2', 7, 5), ...onTop(4, 5, 'book', 'scroll'), at('globe', 11, 5), at('bookPile', 12, 5), at('drawers3', 15, 5), at('drawers2', 18, 5), ...onTop(15, 5, 'mortar', 'vials', 'flask'),
-      at('table2', 6, 10), ...onTop(6, 10, 'book'), at('table2', 10, 10), at('table2', 12, 10), ...onTop(12, 10, 'scroll', 'book'), at('table2', 15, 10), at('table2', 17, 10), ...onTop(16, 10, 'book'),
-      at('tablePlain', 6, 12), ...onTop(7, 12, 'scroll'), at('table2', 10, 12), ...onTop(10, 12, 'book'), at('tablePlain', 15, 12), ...onTop(15, 12, 'book', 'scroll'),
-      at('potted', 5, 13), at('stoolPlain', 12, 13), at('stoolPlain', 13, 13), at('potted', 18, 13),
-    ],
-    windows: [6, 16], slits: [10, 13], wall: [['door', 11, 0]],
-  },
-  '보온석 창고': {
-    floor: [[2, 3, 10, 8], [5, 11, 4, 2]],
-    items: [
-      at('strongbox', 7, 2), at('caskOre', 2, 3), at('caskOre', 3, 3), at('slimPlain', 5, 3), at('crateLid', 10, 3), at('cask', 6, 4), at('caskOre', 9, 4), at('drawers3', 4, 7), ...onTop(4, 7, 'scroll', 'book', 'pouch'), at('drawers3', 9, 7), ...onTop(9, 7, 'ingots', 'mug'), at('drawers2', 7, 8),
-      at('shelf3', 2, 10), at('crateBrace', 5, 10), at('crateLid', 6, 10), at('crateBrace', 9, 10), at('crateOpen', 10, 10),
-    ],
-    windows: [], slits: [4, 11], wall: [['shield', 6, 1]],
-  },
-  '대장간': {
-    floor: [[6, 4, 10, 10], [16, 5, 1, 9], [17, 7, 1, 5], [1, 8, 5, 4], [2, 12, 4, 2], [1, 7, 2, 1], [2, 5, 1, 2], [3, 14, 4, 1], [8, 14, 3, 5], [12, 14, 4, 1]],
-    items: [
-      { ...at('forge', 13, 13), deep: 6 }, { ...at('crateBrace', 15, 9), deep: 2 }, { ...at('caskOre', 15, 11), deep: 2 }, { ...at('caskOpen', 15, 13), deep: 2 },
-      at('breastplate', 12, 4), at('grindstone', 13, 5), at('swordStand', 15, 6), at('caskOpen', 6, 8), at('bench3', 3, 13), at('cask', 17, 10), at('polearms', 12, 3),
-    ],
-    windows: [6], slits: [15], wall: [['tongs', 11, 2], ['hammers', 14, 2], ['shield', 4, 6]],
-  },
-  '대장간 지하': {
-    floor: [[1, 4, 3, 5], [7, 4, 3, 5], [4, 7, 3, 2], [2, 9, 1, 1], [8, 9, 1, 1], [4, 9, 3, 5]],
-    items: [at('cask', 1, 4), at('caskOre', 3, 4), at('crateBrace', 7, 4), at('crateOpen', 9, 4)],
-    windows: [], wall: [['tongs', 2, 2], ['hammers', 8, 2]], hearth: 4, forge: true,
-  },
-  '현자의 집': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), at('oldBooks', 10, 3), ...low(12, 3, 'Red', 'scroll', 'book'), ...dining(10, 6, 'Red', ['bottle', 'flowers', 'book'], 'tableCloth'), at('armchair', 1, 10), at('clockRed', 15, 10)],
-    windows: [12], slits: [9, 15], wall: [['pic5', 14, 0]], rug: ['rugFine', 10, 6, 5, 3], hearth: 6,
-  },
-  // ── 큰 방 ──
-  // 여관 탁자 위의 음식은 여기 적지 않는다. 진짜로 차려진 것만 render/render.ts가 그린다 (village/dishes.ts)
-  '중앙 여관': {
-    floor: [[2, 4, 13, 9], [7, 13, 3, 2]],
-    items: [
-      at('dishOak', 2, 3), at('cask', 2, 4), at('caskOpen', 6, 4), { ...at('drawers2', 3, 6), free: true }, at('stoolOak', 5, 6),
-      at('chairOak', 11, 6), { ...at('chairOak', 14, 6), flip: true }, { ...at('table2', 12, 6), free: true }, ...onTop(12.5, 6, 'flowers'),
-      ...seats(2, 8), { ...at('round2', 3, 8), free: true }, ...onTop(3.5, 8, 'candle'), ...seats(11, 8), { ...at('round2', 12, 8), free: true }, ...onTop(12.5, 8, 'candle'),
-      ...seats(2, 11), at('table2', 3, 12), at('stoolOak', 2, 12), at('stoolOak', 5, 12),
-      ...seats(11, 11), at('table2', 12, 12), at('stoolOak', 11, 12), at('stoolOak', 14, 12),
-    ],
-    windows: [4, 11], wall: [['shield', 10, 2], ['antlers', 13, 2.5]], rug: ['rugRed', 6, 8, 5, 3], fireplace: [7, 5],
-  },
-  '마을 회관': {
-    floor: [[2, 9, 9, 5], [5, 14, 4, 3]],
-    items: [
-      { n: 'headGold2', x: 2, y: 8, flat: true }, { n: 'footGold2', x: 2, y: 9, flat: true, z: 9.7 }, at('bookRed', 6, 8), at('halberd', 9, 8),
-      at('tableRed', 4, 12), at('drawersRed2', 7, 12), ...onTop(4, 12, 'candle', 'scroll', 'book', 'pouch', 'candle'), at('globe', 2, 13), at('bookPile', 3, 13), at('potted', 10, 13),
-    ],
-    windows: [], slits: [4, 10], wall: [['bannerLion', 5, 8], ['bannerCross', 8, 8]], rug: ['rugRed', 3, 10, 7, 2],
-  },
-  // 방 여러 개가 이어진 저택: 왼쪽 위 침실, 가운데 위 연회장, 가로 복도, 왼쪽 아래 교실, 가운데 서재, 오른쪽 아래 마법 연구실, 맨 아래 현관. 오른쪽 위 식당은 지도에서 통째로 막혀 있어 닫힌 문만 둔다
-  '마법사 저택': {
-    floor: [[4, 7, 15, 5], [21, 7, 25, 6], [4, 12, 2, 1], [8, 12, 7, 1], [17, 12, 2, 1], [8, 13, 1, 1], [14, 13, 1, 1], [21, 13, 10, 1], [36, 13, 10, 1], [9, 14, 6, 2], [25, 14, 2, 2], [32, 14, 4, 2], [41, 14, 2, 3], [54, 14, 4, 2], [10, 16, 3, 1], [25, 16, 1, 1], [32, 16, 3, 1], [54, 16, 3, 1], [4, 17, 59, 1], [4, 18, 59, 2], [10, 20, 4, 2], [21, 20, 3, 17], [31, 20, 6, 2], [43, 20, 3, 17], [53, 20, 6, 2], ...MANOR_BEDROOM.floor, [10, 22, 3, 1], [32, 22, 3, 1], [54, 22, 4, 1], [4, 23, 15, 10], [30, 23, 7, 1], [49, 23, 13, 1], [31, 24, 6, 3], [48, 24, 15, 9], [28, 27, 11, 3], [32, 30, 4, 5], [4, 33, 1, 2], [10, 33, 3, 2], [18, 33, 1, 2], [48, 33, 1, 2], [54, 33, 3, 2], [62, 33, 1, 2], [21, 37, 25, 1], [25, 38, 17, 2], [30, 40, 7, 1], [32, 41, 4, 3], [32, 44, 1, 1], [34, 44, 2, 1]],
-    tall: 10, gothic: [[13, 6], [17, 6], [27, 6], [38, 6]],
-    zones: [['floorWood', 4, 7, 15, 9], ['floorTile', 21, 7, 25, 7], ['floorWood', 4, 23, 15, 12], ['floorWood', 28, 20, 11, 15]],
-    items: [
-      // 침실
-      { n: 'headGold2', x: 4, y: 6, flat: true }, { n: 'footGold2', x: 4, y: 7, flat: true, z: 7.7 }, at('nightGold', 6, 7), at('shelfRed3', 10, 7), at('robeGold', 15, 7),
-      at('globe', 7, 10), at('drawersGold', 10, 10), ...onTop(10, 10, 'scroll', 'candle'), at('geode', 16, 10), at('stoolRed', 12, 11), at('lectern', 15, 11), at('candleStand', 9, 12), at('candleStand', 13, 12),
-      // 식구 침실
-      ...MANOR_BEDROOM.beds.flatMap(([x, y]): Item[] => [{ n: 'headGold2', x, y: y - 1, flat: true }, { n: 'footGold2', x, y, flat: true, z: y + 0.7 }]), ...MANOR_BEDROOM.items.map(([n, x, y]) => at(n, x, y)),
-      // 연회장
-      at('bookWide', 22, 6), at('bookWide', 41, 6), at('halberd', 31, 6), at('throne', 32.5, 6), { ...at('halberd', 35, 6), flip: true },
-      at('drawersGold', 30, 8), at('tableRed', 32, 8), at('drawersGold', 35, 8), ...onTop(30, 8, 'candle', 'bottle', 'plate', 'roast', 'plate', 'bread', 'candle'),
-      at('tableRed', 21, 12), at('drawersGold', 24, 12), at('tableRed', 26, 12), ...onTop(21, 12, 'plate', 'ham', 'bowl', 'candle', 'bottle', 'plate', 'bread', 'plate'),
-      at('tableRed', 38, 12), at('drawersGold', 41, 12), at('tableRed', 43, 12), ...onTop(38, 12, 'plate', 'roast', 'plate', 'bottle', 'candle', 'bowl', 'bread', 'plate'),
-      // 복도
-      { ...at('drawersRed2', 6, 19), deep: 2 }, ...onTop(6, 19, 'candle', 'bookPile'), at('brazier', 9, 19), { ...at('drawersRed2', 15, 19), deep: 2 }, ...onTop(15, 19, 'flowers', 'candle'),
-      { ...at('drawersRed2', 50, 19), deep: 2 }, ...onTop(50, 19, 'candle', 'flowers'), { ...at('drawersRed2', 59, 19), deep: 2 }, ...onTop(59, 19, 'scroll', 'candle'),
-      // 교실
-      at('bookRed', 5, 22), at('bookOak', 15, 22), at('drawersRed2', 4, 25), at('drawersRed2', 6, 25), ...onTop(4, 25, 'book', 'scroll', 'candle', 'book'), at('low3', 10, 25), ...onTop(10, 25, 'vials', 'flask', 'mortar'), at('alchTable', 15, 25), at('still', 17, 25),
-      at('tableOak', 6, 30), at('table2', 9, 30), at('tableOak', 11, 30), at('table2', 14, 30), at('tableOak', 16, 30), ...onTop(6, 30, 'book', 'candle', 'scroll'), ...onTop(11, 30, 'scroll', 'book', 'candle'), ...onTop(16, 30, 'candle', 'scroll', 'book'),
-      at('bench3', 6, 32), at('bench3', 14, 32), at('globe', 10, 33), at('bookPile', 11, 33),
-      // 서재
-      at('bookRed', 28, 26), at('bookOak', 37, 26), at('candelabra', 28, 28), at('chairRed', 32, 28), { ...at('chairRed', 34, 28), flip: true }, at('candelabra', 38, 28), at('table2', 30, 29), ...onTop(30, 29, 'book', 'scroll'), at('table2', 35, 29), ...onTop(35, 29, 'scroll', 'book'),
-      // 마법 연구실
-      at('bookRed', 50, 22), at('bookOak', 59, 22), at('low3', 50, 24), ...onTop(50, 24, 'potionRed', 'potionGreen', 'potionAmber'), at('still', 59, 24),
-      at('crystal', 51, 29), at('geode', 58, 30), at('lectern', 52, 31), at('bookPile', 53, 31), at('crystal', 57, 31), at('candelabra', 49, 32), at('globe', 55, 32), at('candelabra', 61, 32), at('lecternFlat', 54, 34), at('lectern', 56, 34),
-      // 현관
-      at('potted', 31, 40),
-    ],
-    windows: [],
-    wall: [
-      ['painting', 7, 4], ['bannerLion', 26, 4], ['bannerCross', 30, 5], ['bannerLion', 36, 5], ['bannerCross', 40, 4],
-      ['pic2', 5, 15], ['pic4', 7, 15], ['painting', 17, 15.5], ['bannerLion', 21, 15.5], ['pic1', 23, 15], ['bannerCross', 28, 15.5], ['pic5', 30, 15], ['pic3', 37, 15], ['bannerCross', 39, 15.5], ['painting', 44, 15.5], ['shield', 47, 15], ['bannerLion', 49, 15.5], ['pic0', 59, 15], ['pic2', 61, 15],
-      ['pic1', 17, 21], ['pic3', 8, 21], ['pic0', 25, 35], ['bannerLion', 27, 35.5], ['painting', 29, 35.5], ['painting', 37, 35.5], ['bannerLion', 40, 35.5], ['pic4', 42, 35],
-    ],
-    rugs: [['rugBlue', 8, 8, 7, 4], ['rugBlue', 53, 9, 6, 3], ['rugRed', 28, 9, 11, 3], ['rugFine', 31, 23, 6, 4], ['rugFine', 52, 25, 7, 5], ['rugRed', 32, 37, 4, 7]],
-  },
-  // ── 2층 살림방 (맨 아래 바닥줄 가운데가 내려가는 계단 구멍이다) ──
-  '의원 2층': {
-    items: [...bed('Teal'), at('slimCups', 4, 3), at('oldBooks', 8, 3), ...low(10, 3, 'Plain', 'bottle', 'scroll'), ...dining(7, 5, 'Plain', ['flowers']), at('shelf3', 1, 8)],
-    windows: [5], slits: [10], wall: [['herbs', 7, 0], ['pic2', 11, 0]], rug: ['rugFine', 7, 5, 5, 3],
-  },
-  '방앗간 2층': {
-    items: [...bed('Red'), at('slimPlain', 4, 3), at('clockOak', 11, 2), ...dining(7, 5, 'Oak', ['mug']), at('sackGrain', 1, 8), at('sackNut', 2, 8), at('sackTied', 3, 8)],
-    windows: [7], slits: [5], wall: [['garlic', 9, 0], ['pic3', 10, 0]], rug: ['rugBlue', 7, 5, 5, 3],
-  },
-  '대장간 2층': {
-    items: [...bed('Blue'), at('robeRed', 4, 3), at('dishRed', 9, 3), at('armor', 11, 3), ...low(12, 3, 'Red', 'mug'), ...dining(1, 5, 'Red', []), at('stoolRed', 2, 8), at('jar', 1, 9), at('shelfRed3', 11, 9)],
-    windows: [6], slits: [12], wall: [['shield', 8, 0], ['swords', 10, 0]], rug: ['rugRed', 1, 5, 5, 3],
-  },
-  '직물점 2층': {
-    items: [...bed('Blue'), at('slimPlates', 4, 3), ...low(9, 3, 'Red', 'pouch', 'scroll'), at('robeRed', 11, 3), ...dining(9, 5, 'Red', ['flowers'], 'tableCloth'), at('drawers3', 1, 9), at('mirror', 13, 9)],
-    windows: [6], slits: [13], wall: [['pic5', 8, 0], ['pic2', 10, 0]], rug: ['rugFine', 9, 5, 5, 3],
-  },
-  // 세 식구가 한 줄로 자고, 침대 아랫줄은 왼쪽 칸만 막혀 있다
-  '잡화점 2층': {
-    items: [{ n: 'headRed', x: 1, y: 1, flat: true }, { n: 'footShort', x: 1, y: 2, flat: true, z: QUILT }, at('stoolOak', 1, 3), at('robeOak', 9, 3), at('curio', 11, 3), ...dining(1, 5, 'Oak', ['plate', 'bread', 'mug']), at('basketApple', 2, 8), at('basketLid', 1, 9), at('shelf3', 11, 9)],
-    windows: [5], slits: [8, 13], wall: [['pic0', 7, 0], ['pic4', 4, 0]], rug: ['rugRed', 1, 5, 5, 3],
-  },
-  '빵집 2층': {
-    items: [...bed('Red'), at('robeOak', 4, 3), at('slimCups', 9, 3), ...low(10, 3, 'Oak', 'bread', 'egg'), ...dining(9, 5, 'Oak', ['flowers']), at('desk3', 1, 9), at('basketApple', 13, 9)],
-    windows: [6], slits: [13], wall: [['ladles', 8, 0], ['pans', 10, 0], ['garlic', 12, 0]], rug: ['rugBlue', 9, 5, 5, 3],
-  },
 };
-/** 침실이 딸린 방: 본채 그림에 침실 바닥·침대·가구·창을 더한다 (map/homePlan.ts) */
-function withWing(name: string, plan: RoomPlan): RoomPlan {
-  const w = HOME_WINGS[name];
-  if (!w) return plan;
-  const x = wingX(w), beds = wingBeds(w);
+/** 새로 짠 방(map/roomPlan.ts)을 그리는 자료로 바꾼다: 침대는 머리판과 발치 두 조각이 된다 */
+const drawn = (r: NewRoom): RoomPlan => ({
+  floor: r.floor, doors: r.doors, gates: r.gates, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, wide: r.wide, worn: r.worn, windows: [],
+  items: [
+    ...bedsIn(r).flatMap(([x, y, color]): Item[] => [{ n: `head${color || 2}`, x, y: y - 1, flat: true }, { n: `foot${color || 2}`, x, y: color === 'Gold2' ? y : y + 1, flat: true, z: y + 0.7 }]),
+    ...r.items, ...tableItems(r),
+  ],
+});
+export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = Object.fromEntries([
+  ...Object.entries(BASE_ROOMS),
+  ...Object.entries(NEW_ROOMS).map(([name, room]) => [name, drawn(room)] as const),
+]);
+
+/** 낡은 집에서 바뀌는 세간: 너비가 같은 것끼리만 바꿔, 막힌 칸은 그대로 덮는다 */
+const WORN: Readonly<Record<string, PieceName>> = {
+  robeOak: 'bareOak', dishOak: 'bareOak', robeRed: 'bareRed', dishRed: 'bareRed', bookRed: 'bareRed', bookOak: 'bareOak', curio: 'barePlain', oldBooks: 'barePlain',
+  slimCups: 'slimPlain', slimPlates: 'slimPlain', clockOak: 'slimPlain', clockRed: 'slimPlain', mirror: 'slimPlain', shelf3: 'low3', shelfRed3: 'low3', armchair: 'low3', alchTable: 'table2', cloth2: 'table2',
+};
+const JUNK = /^(basket|sack|jar|crate|cask|potted)/;
+/** 아무도 살지 않는 집의 낡은 모습: 탁자 위와 벽에 걸린 것이 없고, 장은 비었고, 침대에는 짚만 남고, 바닥에 널빤지와 돌조각이 흩어져 있다. 칸은 그대로라 길은 바뀌지 않는다 */
+export function wornLook(plan: RoomPlan): RoomPlan {
+  const floor = plan.floor ?? [], rug = plan.rugs?.[0];
+  const litter = floor.flatMap(([x, y, w, h]) => Array.from({ length: w * h }, (_, k) => [x + (k % w), y + Math.floor(k / w)] as const)).flatMap(([x, y]): [PieceName, number, number][] => {
+    const n = (x * 37 + y * 101 + x * y * 13) % 97;
+    return n < 9 ? [[['plank0', 'rubble0', 'plank1', 'rubble1', 'rubble2'][n % 5], x, y]] : [];
+  });
   return {
-    ...plan,
-    floor: [...(plan.floor ?? [[1, w.top, w.edge, w.rows]]), ...wingFloor(w)],
-    items: [
-      ...plan.items,
-      ...beds.flatMap(([bx, by]): Item[] => [{ n: 'head2', x: bx, y: by - 1, flat: true }, { n: 'foot2', x: bx, y: by + 1, flat: true, z: by + 0.7 }]),
-      ...wingItems(w).map(([n, ix, iy]) => at(n, ix, iy)),
-    ],
-    slits: [...(plan.slits ?? []), x + 2],
-    wall: [...(plan.wall ?? []), [`pic${name.length % 6}`, x, w.top - 2], [`pic${(name.length + 3) % 6}`, x + 4, w.top - 2]],
+    ...plan, litter, wall: [], rugs: rug && [['rugWorn', rug[1], rug[2], rug[3], rug[4]]],
+    webs: floor.filter(([, , , h]) => h > 1).flatMap(([x, y, w]) => [[x, y, false], [x + w - 1, y, true]] as const),
+    items: plan.items.flatMap((f): Item[] => {
+      if (f.n.startsWith('head')) return [f, { n: 'bedStraw', x: f.x + (f.n === 'head2' ? 0 : 0.5), y: f.y + 1, flat: true }];
+      if (f.n.startsWith('foot')) return [{ ...f, n: f.n === 'foot2' ? 'footShort2' : 'footShort' }];
+      if (!Number.isInteger(f.y)) return []; // 탁자 위 물건
+      return [{ ...f, n: JUNK.test(f.n) ? ((f.x + f.y) % 2 ? 'lumber' : 'brokenCrate') : (WORN[f.n] ?? f.n) }];
+    }),
   };
 }
-export const MANA_ROOMS: Readonly<Record<string, RoomPlan>> = Object.fromEntries(Object.entries(BASE_ROOMS).map(([name, plan]) => [name, withWing(name, plan)]));

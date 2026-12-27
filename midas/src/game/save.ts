@@ -14,6 +14,7 @@ import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
 import { abandonedFields, B, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
+import { moveSavedRooms, roomRects } from './map/roomMoves';
 import { applyBuiltHouse } from './village/construction';
 import { applyBarnBuilding, initLivestock, rebuildOldBarns, settleBarnAnimals } from './village/livestock';
 import { GRAVE, HOME_FIELD, SOIL } from './map/tiles';
@@ -82,6 +83,7 @@ export function saveGame() {
     const st: Record<string, unknown> = {};
     for (const k of G_KEYS) st[k] = G[k];
     st.lastChatterLogMins = G.lastChatterLogMins;
+    st.rooms = roomRects(); // 새로 짠 방이 지도에서 옮겨 가면 불러올 때 따라간다
     st.px = P.x;
     st.py = P.y;
     st.used = [...usedNames];
@@ -222,6 +224,7 @@ export function loadGame() {
     log('저장된 기록이 없다.');
     return;
   }
+  moveSavedRooms(st);
   G.cmDay = -1;
   G.cmStage = 0;
   G.claraDay = -1;

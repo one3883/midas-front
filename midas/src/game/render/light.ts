@@ -6,7 +6,7 @@
 
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
-import { B, H, I, W, bidA, cabinAt, crematorium, depot, indoor, pillarH, sideRooms } from '../map/map';
+import { B, H, I, W, cabinAt, crematorium, depot, indoor, pillarH, roomBid, sideRooms } from '../map/map';
 import { P } from '../player/player';
 import { stage } from './stage';
 import { windowCells } from './windows';
@@ -73,10 +73,10 @@ export function computeLight(at: { x: number; y: number } = P) {
     litBids.add(depot.id);
     litBids.add(pillarH.id);
     for (const n of G.npcs) {
-      const b = bidA[I(n.x, n.y)];
+      const b = roomBid(I(n.x, n.y)); // 여관 2층 살림방에 있으면 빵집이 아니라 여관에 불이 켜진다
       if (b >= 0) litBids.add(b);
     }
-    const pb = bidA[I(P.x, P.y)];
+    const pb = roomBid(I(P.x, P.y));
     if (pb >= 0) litBids.add(pb);
     for (const id of litBids) {
       const b = B[id];

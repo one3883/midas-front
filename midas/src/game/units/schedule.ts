@@ -7,11 +7,12 @@ import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { Npc, Plan, Pos } from '../core/types';
 import {
-  offset, EXIT_E, EXIT_W, W, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
+  EXIT_E, EXIT_W, W, bakeryH, clinicH, moatShoreT, townPatrolT, depot, doorsOut, fieldT, fishHouse, forestT, gateT, generalStore, guardH, indoor, innH,
   festivalJudgeT, fishingShoreT, lordH, marketT, squareT, millH, near, pass, patrolT, pillarField, pillarSide, porchArea, school, shopCounter, smithyH,
-  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, workFloors,
+  swHuntT, tailorShopH, wasteT, B, BARN_LOTS, bidA, I, lodgeH, homeFloors, jailT, publicFloors, teachSpot, workFloors,
 } from '../map/map';
 import { roadPath } from '../map/path';
+import { P } from '../player/player';
 import { SHOP_SHIFTS } from '../rules/shops';
 import { theftPlanFor } from '../village/economy';
 import { buildSiteById } from '../village/construction';
@@ -37,7 +38,7 @@ const shopNoon = (zone: string): Plan => ({ key: 'shopNoon', label: '가게를 �
 const tavernDoor = innH.warp ? innH.warp.exit : innH.door;
 const tavernFloorT = innH.floors.filter(([x, y]) => Math.abs(x - tavernDoor[0]) + Math.abs(y - tavernDoor[1]) >= 2);
 
-/** 제 침대 한 칸. 식구마다 번호 순서대로 하나씩 쓰고, 침대보다 식구가 많으면 앞에서부터 함께 쓴다 (map/homePlan.ts) */
+/** 제 침대 한 칸. 식구마다 번호 순서대로 하나씩 쓰고, 침대보다 식구가 많으면 앞에서부터 함께 쓴다 (map/roomPlan.ts) */
 function bedOf(n: Npc): Pos[] {
   const beds = n.home.beds;
   return beds?.length ? [beds[G.npcs.reduce((k, m) => k + (m.home === n.home && m.id < n.id ? 1 : 0), 0) % beds.length]] : n.home.floors;
@@ -323,7 +324,7 @@ export function plan(n: Npc, h: number): Plan {
       : { key: 'roadHurt', label: '다리를 붙들고 길가에 주저앉아 있다', zone: 'exitW' };
   }
   if (n.fugitive) return { key: 'flee', label: n.fedByPlayer ? '무역주 쪽 강둑길로 숨어 간다' : '몸을 숨기며 먹을 것을 찾는다', zone: n.fedByPlayer || n.stole ? 'exitE' : 'market' };
-  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '현자 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'guard' };
+  if (n.jailedUntil && G.mins < n.jailedUntil) return { key: 'jail', label: n === G.culprit && G.mysteryEnd === 'told' ? '현자 살해 혐의로 초소에 갇혀 있다' : '도둑질하다 잡혀 초소에 갇혀 있다', zone: 'jail' };
   if (n.leaving) return { key: 'leave', label: '금광인으로 등록되어 떠날 채비를 한다', zone: 'home' };
   if ((lostParts(n.body).length && n.body.몸통.hp < 6) || n.body.몸통.hp <= 6 || n.body.머리.hp <= 2) return { key: 'hurt', label: '다쳐서 침대에 누워 있다', zone: 'bed' };
   if (G.artisanMood && G.artisanMood.npcId === n.id) {
@@ -424,7 +425,7 @@ function withPastime(n: Npc, h: number, d: number, base: Plan): Plan {
  */
 function resolve(n: Npc, p: Plan, again: boolean): Pos {
   const Z: Record<string, Pos[]> = {
-    home: n.home.floors,
+    home: homeFloors(n.home),
     bed: bedOf(n),
     innBed: guestBeds(n),
     field: fieldT,
@@ -444,9 +445,10 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     festJudge: festivalJudgeT.length ? festivalJudgeT : squareT.length ? squareT : marketT,
     school: school.floors,
     desk: school.desks!,
-    tdesk: [offset(school.door, 0, -3)],
+    tdesk: [teachSpot],
     depot: depot.floors,
-    guard: guardH.floors,
+    guard: publicFloors(guardH),
+    jail: jailT.length ? jailT : guardH.floors,
     gate: gateT,
     patrol: patrolT,
     townPatrol: townPatrolT.length ? townPatrolT : marketT,
@@ -468,12 +470,12 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
     // 일터는 1층 가게 방(대장간은 지하 공방 포함)만. 2층 살림방은 집(home·bed)일 때만 간다
     mill: workFloors(millH),
     inn: tavernFloorT.length ? tavernFloorT : innH.floors,
-    lodge: p.key === 'sleep' ? guestBeds(n) : lodgeH?.floors.length ? lodgeH.floors : marketT,
+    lodge: p.key === 'sleep' ? guestBeds(n) : lodgeH?.floors.length ? publicFloors(lodgeH) : marketT,
     bakery: workFloors(bakeryH),
     smithy: workFloors(smithyH),
     tailor: workFloors(tailorShopH),
     clinic: workFloors(clinicH),
-    lord: lordH.floors,
+    lord: publicFloors(lordH),
     feedSpot: (() => {
       const fp = feedSpotFor(n);
       return fp ? [fp] : forestT.length ? forestT : [n.home.door];
@@ -497,7 +499,7 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
   };
   const zone = p.zone ?? 'home';
   const ownField = zone === 'field' && n.job === '농부' ? plotTilesOf(n.home).map((i): Pos => [i % W, (i / W) | 0]) : [];
-  const rawList: Pos[] = (zone === 'to' && p.to ? p.to.floors : ownField.length ? ownField : Z[zone]) ?? n.home.floors;
+  const rawList: Pos[] = (zone === 'to' && p.to ? publicFloors(p.to) : ownField.length ? ownField : Z[zone]) ?? n.home.floors;
   const needOpen = zone !== 'pfield' && zone !== 'exitW' && zone !== 'exitE' && zone !== 'shop';
   const openList = needOpen ? rawList.filter(([x, y]) => pass(x, y)) : rawList;
   const list = openList.length ? openList : rawList;
@@ -506,6 +508,11 @@ function resolve(n: Npc, p: Plan, again: boolean): Pos {
   if (zone === 'inn' && (p.key === 'tavern' || p.key === 'eve')) {
     const seats = innSeatChoices(n, G.npcs);
     if (seats.length) return pick(seats);
+  }
+  // 교실에서는 빈 걸상에 앉는다. 다 찼으면 전처럼 아무 자리다
+  if (zone === 'desk') {
+    const free = list.filter(([x, y]) => !G.npcs.some((o) => o !== n && ((o.x === x && o.y === y) || (o.plan?.zone === 'desk' && o.anchor?.[0] === x && o.anchor[1] === y))) && !(P?.x === x && P.y === y));
+    if (free.length) return pick(free);
   }
   if (again && !p.free && n.anchor) {
     const c = near(list, n.anchor[0], n.anchor[1], 5);
@@ -543,7 +550,7 @@ export function activePlanLabel(n: Npc, p: Plan): string {
     : p.zone === 'lodge' && lodgeH ? lodgeH
     : p.zone === 'home' || p.zone === 'bed' ? n.home
     : p.zone === 'to' ? p.to
-    : p.zone === 'guard' ? guardH
+    : p.zone === 'guard' || p.zone === 'jail' ? guardH
     : p.zone === 'lord' ? lordH
     : p.zone === 'smithy' ? smithyH
     : p.zone === 'tailor' ? tailorShopH

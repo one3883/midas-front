@@ -1,5 +1,5 @@
 // 여관 손님 자리: 홀 탁자 양옆 의자에 앉아 탁자 건너편 사람과 마주본다.
-// 의자 자리는 map/map.ts INN_CHAIRS(생성기 TAVERN 방 그림과 같은 자리)에 있다. 의자 옆 탁자 쪽이 바라볼 쪽이고, 탁자 너머 의자가 건너편 자리다.
+// 의자 자리는 map/map.ts INN_CHAIRS(자료는 roomPlan.ts INN_SEATS)에 있다. 의자 옆 탁자 쪽이 바라볼 쪽이고, 탁자 너머 의자가 건너편 자리다.
 // units/schedule.ts resolve가 손님(key tavern·eve)의 목적지를 여기서 고르고, units/npcAI.ts가 앉아 있는 동안 탁자 쪽을 보게 한다.
 // 원본 그림에 앉는 동작이 없어, render/render.ts가 isSeated인 사람의 다리를 잘라 의자 위에 윗몸만 얹는다(render/sprites.ts SIT_CUT).
 
@@ -16,10 +16,10 @@ export interface Seat { pos: Pos; face: Pos; across: Pos }
 export function innSeats(): Seat[] {
   const w = innH.warp;
   if (!w) return [];
-  return INN_CHAIRS.map(([x, y, dx]) => ({
+  return INN_CHAIRS.map(([x, y, dx, gap]) => ({
     pos: [w.x + x, w.y + y] as Pos,
     face: [dx, 0] as Pos,
-    across: [w.x + x + 3 * dx, w.y + y] as Pos,
+    across: [w.x + x + gap * dx, w.y + y] as Pos,
   }));
 }
 

@@ -30,7 +30,7 @@ export function judgmentMorning() {
   log('지난겨울, 등잔주의 하나뿐인 현자가 자기 집에서 칼에 찔려 죽었다. 깔아둔 흙은 남았지만 더는 늘지 않는다. 범인은 아직 잡히지 않았다.');
   log('사람을 누르면 지금 하는 일이, 머리 위 그림으로도 보인다. 밤의 황무지엔 들개가 내려온다.');
   say('나레이션', `나는 ${P.name}, 열아홉 살. 오늘은 심판 날이다. 4년 동안 손끝 감각만 익혔다. 오늘 처음으로 머리카락 한 올을 바꾼다. 현자 어르신이 죽은 뒤 첫 심판이라, 주 사람이 다 학교 앞에 모일 거다. 다음 현자가 나오기를 바라면서. 나는 맨 마지막 차례다.`);
-  say('조작', '왼쪽 아래 조이스틱을 끌거나, 빈 땅을 누르면 걸어간다. 사람을 누르면 고르고, 아래 버튼으로 말을 걸거나 공격한다. 메뉴에 몸 바꾸기·저장·기록·조이스틱 끄기가 있다. 빨간 점은 적대, 노란 점은 경계하는 것이 바라보는 쪽이다.');
+  say('조작', '왼쪽 아래 십자 버튼을 누르거나, 빈 땅을 누르면 걸어간다. 사람을 누르면 고르고, 아래 버튼으로 말을 걸거나 공격한다. 메뉴에 몸 바꾸기·저장·기록·십자 버튼 끄기가 있다. 빨간 점은 적대, 노란 점은 경계하는 것이 바라보는 쪽이다.');
 }
 
 // ───────── 수첩 ─────────
@@ -163,7 +163,7 @@ export function chapter3() {
   if (f) seat(f, desks[4] ?? school.door);
   const used = new Set([...desks, kSpot].map(posKey));
   const extraSeats = school.floors.filter((p) => p[1] <= seatRowLimit() && !used.has(posKey(p)));
-  const restSeats = [0, 1, 2, 5].map((idx) => desks[idx]).filter(Boolean).concat(extraSeats);
+  const restSeats = desks.filter((_, idx) => idx !== 3 && idx !== 4).concat(extraSeats);
   G.students.filter((s) => s !== f).forEach((s, i) => seat(s, restSeats[i] ?? desks[5] ?? school.door));
 
   say('나레이션', '열 달 전. 미다스 412년 새해 첫날. 마지막 해 반에 새 담임이 온다.');
