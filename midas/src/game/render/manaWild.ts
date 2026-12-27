@@ -4,7 +4,7 @@
 
 import { hash01 } from '../core/random';
 import { BIG_TREES, BOULDERS, I, LOGGING_TREES, MINE, ORE_NODES, OUTDOOR_H, W, pass, stoneAt, tile } from '../map/map';
-import { CREMATORIUM, LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL } from '../map/tiles';
+import { LAKE, RIVER, ROAD, ROCK, STALL, TREE, WALL } from '../map/tiles';
 import { places, tileSize } from '../map/town';
 import { CLIFF_H, CLIFF_SIDE, PLAN_CLIFFS } from '../map/townPlan';
 import { SIDE_WALLS, BIGS, TOWN_GROUND, WILD_HOUSES } from './manaTown';
@@ -225,6 +225,6 @@ export function buildWild(): Wild {
 /** 돌길: 성 안 광장·큰길과 남문 앞 길 (지도의 '광장과 뜰' 층) */
 export const isStoneRoad = (x: number, y: number) => within([69, 67, 138, 133], x, y) && tile[I(x, y)] === ROAD && stoneAt(x, y);
 /** 흙길: 성 밖 길과 성 안 골목 */
-export const isTrail = (x: number, y: number) => (tile[cellAt(x, y)] === ROAD && !onBridge(x, y) && !isStoneRoad(x, y)) || DIRT_YARD.some((r) => within(r, x, y)) || tile[cellAt(x, y)] === CREMATORIUM
+export const isTrail = (x: number, y: number) => (tile[cellAt(x, y)] === ROAD && !onBridge(x, y) && !isStoneRoad(x, y)) || DIRT_YARD.some((r) => within(r, x, y))
   || (!!MINE && within([MINE.x + 1, MINE.y + 1, MINE.w - 2, MINE.h - 2], x, y));
 export const isStoneYard = (x: number, y: number) => STONE_YARD.some((r) => within(r, x, y));

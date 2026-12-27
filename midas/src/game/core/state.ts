@@ -66,7 +66,7 @@ export const G = {
   lastHunt: -99,
   guardLostDay: -99,
   twDeadDay: -99,
-  crematorUntil: -1, // 서쪽 외곽 소각로가 불타고 있는 끝 시각 (G.mins)
+  crematorUntil: -1, // 보온석 창고 지하 소각로가 불타고 있는 끝 시각 (G.mins)
   cmDay: -1, // 프롤로그 6장: 반 친구가 뒤틀리는 날 (prologue/classmate.ts)
   cmStage: 0, // 0 아직, 1 뒤틀려 문 앞에 있다, 2 집에 숨겼다, 3 끝
   claraDay: -1, // 프롤로그 6장: 클라라의 반 친구가 찾아오기 시작하는 날 → 동료가 된 날 (prologue/classmate.ts)

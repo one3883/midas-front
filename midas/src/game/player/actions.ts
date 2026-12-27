@@ -738,7 +738,7 @@ export function talk() {
     let machine: ReturnType<typeof placedMachineAt>;
     for (let dy = -1; dy <= 1 && !machine; dy++) for (let dx = -1; dx <= 1 && !machine; dx++) machine = placedMachineAt(I(P.x + dx, P.y + dy));
     if (cp) corpseMenu(cp, act);
-    else if (nearCrematorium()) log('서쪽 무덤 옆 외곽 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
+    else if (nearCrematorium()) log('연고 없는 시신을 태우는 소각로다. 시신을 들고 오면 여기서 태울 수 있다.');
     else if (sign) readSign(sign); // 길 팻말·광장 안내판 (village/wayfinding.ts)
     else if (storageNear) openAnyStorageMenu(storageNear);
     else if (placed) openPlacedChestMenu(P, placed);

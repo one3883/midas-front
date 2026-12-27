@@ -382,8 +382,8 @@ function tapMap(bx: number, by: number) {
     return;
   }
   G.sel = null;
-  // 외곽 소각로를 누르면 앞으로 걸어가 사용한다 (map/corpses.ts)
-  if (x === crematorium[0] && y === crematorium[1]) {
+  // 보온석 창고 지하 소각로를 누르면 앞으로 걸어가 사용한다 (map/corpses.ts)
+  if (Math.abs(x - crematorium[0]) <= 1 && y === crematorium[1]) {
     const spot = crematoriumSpot();
     const openCremator = () => {
       if (P.carryCorpse !== undefined) carriedCorpseMenu(act);

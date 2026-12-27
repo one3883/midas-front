@@ -4,7 +4,7 @@
 import paperUrl from '../../../../등잔주-Tiled/등잔주-광장마을-지도.png?url';
 import type { Pos } from '../core/types';
 import { G } from '../core/state';
-import { MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, crematorium, hideout, houses, outdoorSpot, parentsH } from '../map/map';
+import { MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, hideout, houses, outdoorSpot, parentsH } from '../map/map';
 import { places, W, tileSize } from '../map/town';
 import { PLAN_DISTRICT, PLAN_GATEWAY } from '../map/townPlan';
 import { P } from '../player/player';
@@ -230,8 +230,6 @@ function drawRegion(sheet: HTMLElement, here: Pos) {
     const far = gap ? [[x, y - 6 * T], [x - 10 * T, y + 10], [x + 10 * T, y + 10], [x, y + 10 + 7 * T]] as [number, number][] : [];
     nameLabels.push({ el: label, edge: true, gap, spots: [[x, y + 10], [x, y + 10 + 2 * T], [x, y - 3 * T], [x, y + 10 + 4 * T], [x - 6 * T, y + 10], [x + 6 * T, y + 10], ...far] });
   }
-  nameLabels.push({ el: Object.assign(document.createElement('span'), { textContent: '외곽 소각로' }), edge: true,
-    spots: [[crematorium[0] * T, crematorium[1] * T + 10], [crematorium[0] * T, crematorium[1] * T - 2 * T]] });
   // 남문: 성 밖으로 나가는 유일한 문이라 기호와 굵은 이름표로 둔다
   const [gx, gy] = southGate;
   fixed.push(markAt(gx, gy + T, GATE_SVG, '남문'));

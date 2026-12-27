@@ -2,7 +2,7 @@
 //
 // 누가 치우나 (죽는 순간 정한다: plan)
 //   - 식구가 있으면 식구가 와서 분지 서쪽 무덤 자리까지 끌고 가 묻는다 (bury)
-//   - 연고가 없으면 하루를 기다렸다가 경비병이 와서 서쪽 외곽 소각로까지 옮겨 태운다 (burn). 굴뚝에서 연기가 오른다
+//   - 연고가 없으면 하루를 기다렸다가 경비병이 와서 보온석 창고 지하 소각로까지 옮겨 태운다 (burn). 창고 굴뚝에서 연기가 오른다
 //   - 귀금속(금·은 …) 갑옷을 두른 뒤틀린 자의 몸은 연방 것이다. 이튿날 아침 연방 관리가 서쪽 길로 와서 수레째 실어 간다 (collect)
 //     식구도 묻지 못하고, 주인공이 손대면 자원 절도다 (10·41·59번: 귀금속은 연방이 거둔다)
 //   - 황무지(x < 8)에서 죽었거나, 뒤틀린 자의 몸을 식구가 거두지 않으면 아무도 오지 않는다 (none)
@@ -11,7 +11,7 @@
 //   - 밤(20시~6시)에는 아무도 나서지 않는다
 //   - 시체 곁(6칸)에 뒤틀린 자나 사나운 적이 있으면 아무도 다가가지 못한다
 // 아무도 치우지 않으면 썩는다: 하루 부풂 → 사흘 썩음 → 여드레 뼈. 썩는 냄새는 밤에 들개를 부른다
-// 주인공도 시체 곁에서 [말 걸기]로 시신을 들어 서쪽 무덤 터에 묻거나 외곽 소각로에서 태울 수 있다
+// 주인공도 시체 곁에서 [말 걸기]로 시신을 들어 서쪽 무덤 터에 묻거나 보온석 창고 지하 소각로에서 태울 수 있다
 //
 // NPC가 실제로 걸어가 끌고 가는 걸음은 units/npcAI.ts corpseDuty가 한다.
 
@@ -319,7 +319,7 @@ function sendOfficer(c: Corpse) {
 
 // ───────── 맡은 사람이 시체 곁에 닿았을 때 (npcAI.ts corpseDuty) ─────────
 
-/** 식구나 경비병이 시신을 붙잡는다. 이제 무덤 자리나 외곽 소각로까지 옮긴다 */
+/** 식구나 경비병이 시신을 붙잡는다. 이제 무덤 자리나 창고 지하 소각로까지 옮긴다 */
 export function startCarry(c: Corpse, n: Npc) {
   c.carrier = n.id;
   const taken = new Set(G.corpses.filter((o) => o.dest).map((o) => I(o.dest![0], o.dest![1])));
@@ -328,7 +328,7 @@ export function startCarry(c: Corpse, n: Npc) {
     c.plan === 'collect'
       ? `${J(corpseName(c), '을', '를')} 수레에 싣고 간다`
       : c.plan === 'burn'
-        ? '연고 없는 시신을 외곽 소각로로 옮긴다'
+        ? '연고 없는 시신을 보온석 창고 지하 소각로로 옮긴다'
         : c.plan === 'guardBury'
           ? `${J(corpseName(c), '을', '를')} 무덤 터로 끌고 간다`
           : `${corpseName(c)}의 시신을 끌고 간다`;
@@ -339,7 +339,7 @@ export function startCarry(c: Corpse, n: Npc) {
     return;
   }
   if (c.plan === 'burn') {
-    if (witnessed) log(`${J(who(n), '이', '가')} 연고 없는 시신을 외곽 소각로로 옮기기 시작한다.`);
+    if (witnessed) log(`${J(who(n), '이', '가')} 연고 없는 시신을 보온석 창고 지하 소각로로 옮기기 시작한다.`);
     return;
   }
   if (witnessed) log(c.kind === 'twisted' ? `${J(who(n), '이', '가')} 갑옷째 굳은 몸을 밧줄로 묶어 끌기 시작한다. 쇳소리 같은 것이 땅을 긁는다.` : `${J(who(n), '이', '가')} ${corpseName(c)}의 겨드랑이를 끼고 끌기 시작한다.`);
@@ -372,7 +372,7 @@ export function buryCorpse(c: Corpse, by: Npc | null) {
   }
 }
 
-/** 경비병이나 주인공이 외곽 소각로에서 시신을 태운다 */
+/** 경비병이나 주인공이 창고 지하 소각로에서 시신을 태운다 */
 export function burnCorpse(c: Corpse, by: Npc | null, atCrematorium = true) {
   const [ax, ay] = atCrematorium ? crematoriumYard : [c.x, c.y];
   addDecal(ax, ay, 'ash', 1440 * 4);
@@ -382,10 +382,10 @@ export function burnCorpse(c: Corpse, by: Npc | null, atCrematorium = true) {
     by.corpse = undefined;
     by.key = null;
     by.wait = 30;
-    if (c.home === P.home || by.home === P.home || awareOf(ax, ay, 'sight') || (atCrematorium && awareOf(...crematorium, 'sight'))) {
-      log(`${J(who(by), '이', '가')} 시신을 외곽 소각로에 넣고 불을 붙인다. 굴뚝에서 검은 연기가 오른다.`);
+    if (c.home === P.home || by.home === P.home || awareOf(ax, ay, 'sight')) {
+      log(`${J(who(by), '이', '가')} 시신을 소각로에 넣고 불을 붙인다. 굴뚝에서 검은 연기가 오른다.`);
     } else {
-      rumor(atCrematorium ? '연고 없는 시신을 외곽 소각로에서 태웠대.' : '경비병이 시신을 그 자리에서 태웠대.');
+      rumor(atCrematorium ? '연고 없는 시신을 보온석 창고 지하 소각로에서 태웠대.' : '경비병이 시신을 그 자리에서 태웠대.');
     }
   }
 }
@@ -497,7 +497,7 @@ export function pickUpCorpse(c: Corpse): boolean {
   log(
     c.kind === 'twisted'
       ? `${J(corpseName(c), '을', '를')} 밧줄로 묶어 등에 짊어졌다. 서쪽 무덤 터에 묻어 줄 수 있다.`
-      : `${J(corpseName(c), '을', '를')} 들어 올렸다. 서쪽 무덤 터에 묻거나 외곽 소각로에서 태울 수 있다.`,
+      : `${J(corpseName(c), '을', '를')} 들어 올렸다. 서쪽 무덤 터에 묻거나 보온석 창고 지하 소각로에서 태울 수 있다.`,
   );
   return true;
 }
@@ -530,7 +530,7 @@ export function burnCarriedCorpse(act: (n: number) => void): boolean {
   const c = carriedCorpse();
   if (!c) return false;
   if (!nearCrematorium()) {
-    log('시신은 마을 서쪽 무덤 옆 외곽 소각로에서만 태울 수 있다.');
+    log('시신은 보온석 창고 지하 소각로에서만 태울 수 있다.');
     return false;
   }
   if (c.kind === 'twisted') {
@@ -541,7 +541,7 @@ export function burnCarriedCorpse(act: (n: number) => void): boolean {
   const kinLeft = kin(c).length > 0;
   P.carryCorpse = undefined;
   burnCorpse(c, null, true);
-  log(`서쪽 외곽 소각로에 ${J(corpseName(c), '을', '를')} 넣고 불을 붙였다. 굴뚝에서 연기가 오른다.`);
+  log(`소각로에 ${J(corpseName(c), '을', '를')} 넣고 불을 붙였다. 굴뚝에서 연기가 오른다.`);
   if (kinLeft) {
     for (const m of family(c.home!)) addBond(m, -15);
     rumorOf('corpseBurned', { who: c.name });
@@ -575,7 +575,7 @@ export function carriedCorpseMenu(act: (n: number) => void) {
   const opts = [];
   if (nearCrematorium()) {
     opts.push({
-      label: c.kind === 'twisted' ? '소각로에 태운다 (재질 갑옷은 타지 않는다)' : '외곽 소각로에 태운다 (기력 2, 한 시간)',
+      label: c.kind === 'twisted' ? '소각로에 태운다 (재질 갑옷은 타지 않는다)' : '소각로에 태운다 (기력 2, 한 시간)',
       disabled: c.kind === 'twisted',
       fn: () => burnCarriedCorpse(act),
     });
@@ -589,10 +589,10 @@ export function carriedCorpseMenu(act: (n: number) => void) {
   opts.push({ label: '바닥에 내려놓는다', fn: () => dropCarriedCorpse() });
   opts.push({ label: '계속 들고 간다', fn: () => {} });
   const hint = nearCrematorium()
-    ? '마을 외곽 소각로 앞이다.'
+    ? '보온석 창고 지하 소각로 앞이다.'
     : burialSpotForP()
       ? '분지 서쪽 무덤 터다. 여기에 땅을 파고 묻을 수 있다.'
-      : '분지 서쪽 무덤 터에서 묻거나, 무덤 옆 외곽 소각로에서 태울 수 있다.';
+      : '분지 서쪽 무덤 터에서 묻거나, 보온석 창고 지하 소각로에서 태울 수 있다.';
   choose(`${corpseName(c)}의 시신을 들고 있다. ${hint}`, opts, '나레이션');
 }
 

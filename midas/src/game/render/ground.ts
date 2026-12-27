@@ -14,7 +14,7 @@ import { B, H, I, W, bidA, tile, vari } from '../map/map';
 import { floorStyle, rug, wallDecor } from '../map/furniture';
 import { bigPlantOf, cropAt, growthFrame, isDead, isWilted, plantStage, ripeStageOf, type Crop } from '../map/crops';
 import { crop, farmSoil, TILLED, WATERED } from '../map/traces';
-import { BANK, CREMATORIUM, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD, fieldDebris } from '../map/tiles';
+import { BANK, DOOR, FIELD, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, WELL, ROAD, ROCK, SOIL, STALL, STONE, TREE, WALL, WILD, fieldDebris } from '../map/tiles';
 import { SHEET, type Rect, canvas, cut, darken, recolor, tint } from './world';
 
 /** 8×8 타일 한 장의 시트 위치 */
@@ -297,13 +297,6 @@ export function groundImg(i: number): HTMLCanvasElement {
         g.fillStyle = '#82acaf';
         g.fillRect(3, 3, 2, 1);
       });
-    case CREMATORIUM:
-      return base('crematorium', 'plains', DIRT[1], (g) => {
-        g.fillStyle = 'rgba(34,28,24,.55)';
-        g.fillRect(0, 0, 8, 8);
-        g.fillStyle = '#4e4844';
-        g.fillRect(1, 5, 6, 2);
-      });
     case HOME_FIELD:
     case FIELD:
       // Minifantasy Farm 밭 (farmFieldImg). 간 흙·물 준 흙은 그 위에 두둑·물기를 얹는다
@@ -393,26 +386,6 @@ export function propImg(i: number): HTMLCanvasElement | null {
     return c;
   }
   if (t === GRAVE) return prop('tomb' + (v % 2), 'plainsProps', TOMB[v % 2]);
-  if (t === CREMATORIUM) {
-    const lit = (G.crematorUntil ?? -1) > G.mins;
-    const key = lit ? 'crematoriumLit' : 'crematoriumIdle';
-    let c = propCache.get(key);
-    if (!c) {
-      c = darken(cut('townsProps', [35, 120, 18, 24]), 0.88);
-      const g = c.getContext('2d')!;
-      if (lit) {
-        g.fillStyle = '#ff6d1f';
-        g.fillRect(6, 17, 6, 4);
-        g.fillStyle = '#ffd25a';
-        g.fillRect(7, 18, 4, 2);
-      } else {
-        g.fillStyle = '#241e1b';
-        g.fillRect(6, 17, 6, 4);
-      }
-      propCache.set(key, c);
-    }
-    return c;
-  }
   if (t === STALL) return prop('stall', 'townsProps', STALL_R);
   const planted = t === HOME_FIELD || t === FIELD ? cropAt(i) : null;
   if (planted) {

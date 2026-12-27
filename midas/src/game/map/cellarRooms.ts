@@ -1,7 +1,7 @@
 // 집집마다 딸린 지하실 (2026-12-27). 형식과 쓰는 곳은 roomPlan.ts와 같고, roomPlan.ts NEW_ROOMS에 '○○ 지하'로 함께 실린다.
 // 1층 벽의 나무문(HATCHES 칸)에서 위로 걸으면 내려가고, 지하의 나가는 칸에서 아래로 걸으면 올라온다 (map.ts room()의 cellar).
 // 방은 두 칸이다: 살림을 쌓아 두는 큰 칸과, 벽 하나를 돌아 들어가는 구석방. 구석방 가운데 칸(hide)이 무언가를 숨기는 자리다 (cellars.ts hideSpot).
-import type { Item, NewRoom, Spot } from './roomKit.ts';
+import { at, onTop, row, type Item, type NewRoom, type Spot } from './roomKit.ts';
 
 const W = 16, H = 10;
 type Thing = readonly [name: string, x: number, y: number, w?: number];
@@ -26,6 +26,19 @@ function cellar(at: Spot, stores: keyof typeof STORES, flip = false, worn?: true
     glass: [], wall: [], rugs: [],
   };
 }
+
+/** 보온석 창고 지하: 연고 없는 시신을 태우는 소각로 방 (2026-12-27). 숨기는 구석방은 없다 */
+export const CREMATORY = '보온석 창고 지하';
+/** 소각로 아궁이 칸 (방 안에서 센 칸). 불은 태우는 동안에만 보인다 (render/mana.ts) */
+export const FURNACE_MOUTH: Spot = [7, 2];
+const crematoryRoom: NewRoom = {
+  at: [222, 300], w: 14, h: 11, exit: [4, 9], pack: 'dungeon', floor: [[1, 2, 12, 7]], doors: [], bake: FURNACE_MOUTH,
+  items: [
+    at('bakeOven', FURNACE_MOUTH[0] - 1, FURNACE_MOUTH[1]), ...row(2, ['lumber', 1], ['lumber', 2], ['lumber', 3], ['candleStand', 5], ['candleStand', 9], ['cask', 11], ['caskOpen', 12]),
+    { ...at('tablePlain', 9, 6), deep: 2 }, ...onTop(9, 6, 'candle'), ...row(8, ['lumber', 1], ['crateBrace', 2], ['crateLid', 11], ['cask', 12]),
+  ],
+  glass: [], wall: [['tongs', 4, 0], ['chimney', FURNACE_MOUTH[0], -1], ['chimney', FURNACE_MOUTH[0], -2]], rugs: [],
+};
 
 export const CELLAR_ROOMS: Readonly<Record<string, NewRoom>> = {
   '골목 동쪽 집 지하': cellar([84, 250], 'food'),
@@ -53,10 +66,11 @@ export const CELLAR_ROOMS: Readonly<Record<string, NewRoom>> = {
   '의수상점 지하': cellar([203, 341], 'arms', true),
   '중앙 여관 지하': cellar([220, 341], 'wine'),
   '마법사 저택 지하': cellar([44, 342], 'book', true),
+  [CREMATORY]: crematoryRoom,
 };
 /** 1층에서 지하실 문이 난 칸: 벽 바로 앞 바닥이고, 벽에 열린 나무문이 그려진다 */
 export const HATCHES: Readonly<Record<string, Spot>> = {
   '골목 동쪽 집': [21, 2], 강둑집: [8, 2], '낚시꾼의 집': [20, 2], '부모님 집': [8, 2], '약초꾼의 집': [1, 2], '골목 서쪽 집': [8, 2], '창고지기의 집': [8, 2], '나무꾼 집': [5, 2], '수레 공방': [15, 9], '목수의 집': [8, 2],
   농가: [9, 9], '남문 농가': [14, 9], '재봉사 집': [23, 2], '과수원지기 집': [16, 9], '남쪽 이층집': [9, 9], '철의 기사 집': [17, 9], '현자의 집': [17, 9],
-  의원: [6, 2], 방앗간: [8, 2], 직물점: [13, 2], 잡화점: [8, 2], 빵집: [4, 2], 의수상점: [10, 2], '중앙 여관': [12, 2], '마법사 저택': [4, 16],
+  의원: [6, 2], 방앗간: [8, 2], 직물점: [13, 2], 잡화점: [8, 2], 빵집: [4, 2], 의수상점: [10, 2], '중앙 여관': [12, 2], '마법사 저택': [4, 16], '보온석 창고': [9, 2],
 };

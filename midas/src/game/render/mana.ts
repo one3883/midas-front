@@ -11,8 +11,9 @@ import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage
 import { G } from '../core/state';
 import { P } from '../player/player';
 import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HALL_SECRET, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { CREMATORY } from '../map/cellarRooms';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
-import { CREMATORIUM, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, STONE, TREE, WALL, WELL } from '../map/tiles';
+import { FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, STONE, TREE, WALL, WELL } from '../map/tiles';
 import { crop } from '../map/traces';
 import { DECO_ART, DECO_LIGHT, DECO_TURN, fenceCut } from './manaDeco';
 import { ATLAS, CROP_ART, CROP_STAGES, FOUNTAIN_FRAMES, TREES, WANG_AT, WANG_COL } from './manaPlace';
@@ -324,7 +325,7 @@ export function manaBigTree(t: { id: number; kind: BigTreeKind; base: { w: numbe
 /** 밭 잔해 */
 export const manaDebris = (i: number, season: Season) => {
   const t = tile[i];
-  return t === FIELD_ROCK ? piece(`stone${i % 3}|${season}`) : t === FIELD_WEEDS ? piece(`grass${i % 3}|${season}`) : t === FIELD_STUMP ? piece(`stump|maple|${season}`) : t === GRAVE ? piece(`stone2|${season}`) : t === CREMATORIUM ? piece('furnace') : i === I(...abandonedWell) ? piece('well') : null;
+  return t === FIELD_ROCK ? piece(`stone${i % 3}|${season}`) : t === FIELD_WEEDS ? piece(`grass${i % 3}|${season}`) : t === FIELD_STUMP ? piece(`stump|maple|${season}`) : t === GRAVE ? piece(`stone2|${season}`) : i === I(...abandonedWell) ? piece('well') : null;
 };
 /** 밭 작물과 물들일 색 (시들면 누렇게, 죽으면 갈색). 팩에 없는 작물과 한 몸이 된 큰 박은 null (옛 그림) */
 export function manaCrop(i: number): { im: HTMLCanvasElement; tint: number } | null {
@@ -570,7 +571,7 @@ const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) =>
 const flipped = (name: string) => once(`${name}|flip`, ATLAS[name][2], ATLAS[name][3], (g) => { g.scale(-1, 1); g.translate(-ATLAS[name][2] * T, 0); stamp(g, name, 0, 0); });
 
 // ───────── 건물의 앞뒤 순서 (render/standRows.ts) ─────────
-const SHUT = new Set([WALL, STALL, RIVER, LAKE, WELL, STONE, TREE, CREMATORIUM]);
+const SHUT = new Set([WALL, STALL, RIVER, LAKE, WELL, STONE, TREE]);
 /** 사람이 설 수 있는 칸인가. 한 번 셈해 두고 쓰므로 짐수레·말처럼 때에 따라 막히는 것(pass)은 보지 않는다 */
 const standable = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !SHUT.has(tile[I(x, y)]);
 const sliced = new Map<string, readonly Slice[]>();
@@ -622,7 +623,13 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
       stage.setDepth(0.055); // 어둠 위에 얹는 불빛
       stage.glow(0xff9a40, 0.35 + 0.05 * (fire % 2), fx + S / 2, fy + 0.7 * S, S * 4);
     }
-    if (room.plan.bake && !worn) {
+    const cold = room.name === CREMATORY && (G.crematorUntil ?? -1) <= G.mins; // 소각로는 태우는 동안에만 불이 있다
+    if (cold && room.plan.bake) { // 화덕 그림에 든 불씨를 꺼진 장작으로 가린다
+      const [hx, hy] = room.plan.bake;
+      stage.setDepth(0.1 + (room.y + hy) * 0.001 + 0.00001);
+      stage.image(piece('in|logs'), X + hx * S, Y + hy * S, S, S);
+    }
+    if (room.plan.bake && !worn && !cold) {
       const [hx, hy] = room.plan.bake, fire = Math.floor(performance.now() / 140) % 4, fx = X + hx * S, fy = Y + hy * S;
       stage.setDepth(0.1 + (room.y + hy) * 0.001 + 0.00001); // 화덕 몸통 바로 앞
       stage.image(once(`flame${fire}`, 1, 1, (g) => stamp(g, 'in|flames', 0, 0, [fire, 0, 1, 1])), fx, fy, S, S);

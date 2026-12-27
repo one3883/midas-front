@@ -12,7 +12,7 @@ import { finishTurn } from './core/turn';
 import { dateStr, dayOf, hourOf } from './core/time';
 import { legacyThoughts } from './units/thoughts';
 import type { Building, Corpse, Foe, Npc, PendingGrave, Traits } from './core/types';
-import { abandonedFields, B, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
+import { abandonedFields, B, crematoriumSpot, guardH, lodgeH, pass, resetDynamicBuildings, VISIT, tile } from './map/map';
 import { resetDynamicFurniture } from './map/furniture';
 import { moveSavedRooms, roomRects } from './map/roomMoves';
 import { clearBarnLots } from './player/placeables';
@@ -516,6 +516,7 @@ export function loadGame() {
   clearOldLakeLife(); // 큰문어·돌고래 등은 뺐다 (2026-12-27)
   if (!G.foes.some((f) => f.aquatic)) spawnLakeLife(true); // 호수 생물이 생기기 전에 저장한 판
   G.corpses = ((st.corpses ?? []) as any[]).map((c) => ({ ...c, home: hOf(c.home) }) as Corpse); // 시체가 생기기 전에 저장한 판은 빈 목록
+  for (const c of G.corpses) if (c.plan === 'burn' && c.dest) c.dest = crematoriumSpot(); // 성 밖 소각로로 옮기던 옛 저장 (2026-12-27 창고 지하로 옮겼다)
   G.crematorUntil ??= -1;
   G.items = st.items;
   rumors.length = 0;

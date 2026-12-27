@@ -8,7 +8,7 @@ import { chance, R } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import type { BarnSite, Building, FarmAnimal, LivestockKind } from '../core/types';
-import { B, BARN_LOTS, BARN_ROOM, BARN_ROOM_R, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, W, bidA, crematorium, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
+import { B, BARN_LOTS, BARN_ROOM, BARN_ROOM_R, I, OUTDOOR_H, VILLAGE_BARN_ROOMS, VILLAGE_BARN_SPOTS, W, bidA, dynamicGround, dynamicWarps, houses, indoor, pass, tile, underArt, warpIn, warpOut } from '../map/map';
 import type { BarnRoom } from '../map/map';
 import { cheb } from '../map/path';
 import { DOOR, FLOOR, SOIL, WALL, WILD } from '../map/tiles';
@@ -73,7 +73,6 @@ function spotFitsBarn(bx: number, by: number, w: number, h: number): boolean {
   const [hx, hy] = houses[5].door;
   if (bx - 20 < hx && bx + w + 20 > hx && by - 20 < hy && by + h + 20 > hy) return false;
   if (bx < 2 || by < 2 || bx + w >= W - 2 || by + h >= OUTDOOR_H - 3) return false;
-  if (Math.max(Math.abs(bx + w / 2 - crematorium[0]), Math.abs(by + h / 2 - crematorium[1])) <= 4) return false;
   for (const other of G.barns) {
     if (bx < other.x + other.w + 1 && bx + w + 1 > other.x && by < other.y + other.h + 1 && by + h + 1 > other.y) return false;
   }

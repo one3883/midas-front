@@ -209,7 +209,7 @@ export function makeRowDuel(foe: Unit, pack: Unit[], mates: Npc[], beast: Foe | 
     if (!c.ref) {
       u.stress = stress;
       // 제작자 모드: 다치지도 긴장하지도 않고, 주는 피해에 배율을 곱한다 (player/creatorMode.ts)
-      if (creatorOn()) u.buffs.push({ buff: { dmgTaken: -100, stressTaken: -100, dmg: (creatorAttackMul() - 1) * 100 }, turns: LONG, from: 'skill' });
+      if (creatorOn()) u.buffs.push({ buff: { dmgTaken: -100, stressTaken: -100, bleedRes: 999, blightRes: 999, dmg: (creatorAttackMul() - 1) * 100 }, turns: LONG, from: 'skill' });
     }
     return u;
   });

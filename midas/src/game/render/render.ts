@@ -12,9 +12,10 @@ import { dayOf, daylight, hourOf, isWet, seasonOf } from '../core/time';
 import { hash01 } from '../core/random';
 import { brawlPose } from './brawl';
 import type { CarryBundle, FarmAnimal, Foe, Npc } from '../core/types';
-import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, homeWell, villageWells, crematorium, crematoriumYard, INN_CHAIRS, innH, sideRooms } from '../map/map';
+import { B, BASE_B_COUNT, BERRY_NODES, BIG_TREES, BOULDERS, FIBER_NODES, GRASS_NODES, FLOWER_NODES, HERB_NODES, LOGGING_TREES, MANOR_DUNGEON, ORE_NODES, cabinAt, H, I, OUTDOOR_H, SKY, W, onSky, tile, bidA, abandonedWell, depot, homeWell, villageWells, INN_CHAIRS, innH, sideRooms } from '../map/map';
 import { F_BED, F_BIGBED, F_CHEST, F_COT, furn } from '../map/furniture';
-import { CREMATORIUM, DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
+import { BIGS } from './manaTown';
+import { DOOR, FIELD, GRAVE, LAKE, STONE, HOME_FIELD, WELL, fieldDebris } from '../map/tiles';
 import { TILLED, WATERED, decals, farmSoil } from '../map/traces';
 import { PLAYER_CARRIER, corpseById, rotOf } from '../map/corpses';
 import { farmTarget, ownFarmCell } from '../rules/farming';
@@ -65,6 +66,12 @@ import { placeOf, supperCarriedBy, supperOf, tableOf } from '../village/supper';
 import { playerRemarkFacing } from '../units/speech';
 import { brawlFoe, chatPartner } from '../units/chat';
 import { SHEET } from './world';
+
+/** 보온석 창고 지붕의 굴뚝 구멍: 그림 왼쪽에서 다섯 칸, 위에서 한 칸 (지하 소각로가 타면 연기가 오른다) */
+const DEPOT_CHIMNEY: readonly [number, number] = (() => {
+  const big = BIGS.find((b) => b.door && b.door[0] === depot.door[0] && b.door[1] === depot.door[1])!;
+  return [big.at[0][0] + 5, big.at[0][1] + 1];
+})();
 
 /** 소품을 칸 아래 가운데에 맞춰 세운다 (칸보다 크면 위·양옆으로 넘친다) */
 function standProp(img: HTMLCanvasElement, X: number, Y: number, S: number, z: number, depth?: number) {
@@ -403,7 +410,7 @@ export function render() {
       if (soil) stage.image(soil, X, Y, S, S);
     }
     const dynB = bidA[i] >= BASE_B_COUNT && (B[bidA[i]]?.barnFor === undefined || (bidA[i] === inside && !B[bidA[i]].warp)); // 축사는 안에 들어갔을 때만 바닥을 그린다
-    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || (!manaOn && (i === I(...abandonedWell) || i === I(...crematorium) || i === I(...crematoriumYard))) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
+    if (!seeded && ((inside >= 0 && bidA[i] === inside && !warpRoom) || dynB || (!manaOn && i === I(...abandonedWell)) || t === HOME_FIELD || t === FIELD || fieldDebris[t])) {
       stage.image(groundImg(i), X, Y, S, S);
     }
     const dc = decals.get(i);
@@ -710,7 +717,7 @@ export function render() {
   each((x, py, i, X, Y) => {
     const t = tile[i];
     // 바닥에 덮는 어둠(3)보다 위에 서는 것이라 밤빛을 따로 입힌다. 밭 작물은 그 아래라 그대로 둔다
-    const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || t === CREMATORIUM || fieldDebris[t] ? propImg(i) : null;
+    const p = t === FIELD || t === HOME_FIELD || t === GRAVE || t === STONE || fieldDebris[t] ? propImg(i) : null;
     const seeded = inManaArea(x, py);
     const junk = seeded ? manaDebris(i, season) : null;
     const crop = seeded && t === HOME_FIELD ? manaCrop(i) : null;
@@ -1046,14 +1053,15 @@ export function render() {
   };
   for (const qb of queuedBubbles) drawBubble(qb.x, qb.y, qb.ref, qb.content);
   if (work && !manaOn) drawFarmAction(work, (P.x - camX) * S, (P.y - camY) * S, S);
-  // 서쪽 외곽 소각로가 타는 동안 굴뚝 위로 연기가 피어오른다
-  if ((G.crematorUntil ?? -1) > G.mins && vis(crematorium[0], crematorium[1])) {
-    const sx = Math.round((crematorium[0] - camX) * S + S / 2);
-    const sy = Math.round((crematorium[1] - camY) * S - 15 * z);
-    for (let k = 0; k < 3; k++) {
-      const p = ((now / 700 + k * 0.33) % 1);
-      ctx.fillStyle = `rgba(215,210,204,${(0.55 * (1 - p)).toFixed(2)})`;
-      ctx.fillRect(Math.round(sx + Math.sin(now / 300 + k * 2) * 1.5 * z - z), Math.round(sy - p * 12 * z), Math.max(2, Math.round(2 * z)), Math.max(2, Math.round(2 * z)));
+  // 창고 지하 소각로가 타는 동안 보온석 창고 굴뚝 위로 연기가 피어오른다
+  if ((G.crematorUntil ?? -1) > G.mins && vis(Math.floor(DEPOT_CHIMNEY[0]), Math.floor(DEPOT_CHIMNEY[1]))) {
+    const px = S / 9; // 연기 덩이의 한 눈금
+    for (let k = 0; k < 6; k++) {
+      const p = (now / 3000 + k / 6) % 1, w = Math.round(4 + 7 * p) * px; // 올라가며 퍼지고 옅어진다
+      const x = (DEPOT_CHIMNEY[0] - camX) * S + Math.round(Math.sin(now / 900 + k * 2) * 2 + p * 6) * px, y = (DEPOT_CHIMNEY[1] - camY) * S - Math.round(p * 28) * px;
+      ctx.fillStyle = `rgba(48,45,48,${(0.85 * (1 - p)).toFixed(2)})`;
+      ctx.fillRect(Math.round(x - w / 2), Math.round(y - w / 2 + px), Math.round(w), Math.round(w - 2 * px));
+      ctx.fillRect(Math.round(x - w / 2 + px), Math.round(y - w / 2), Math.round(w - 2 * px), Math.round(w));
     }
   }
 

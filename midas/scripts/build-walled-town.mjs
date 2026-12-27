@@ -6,7 +6,7 @@
 //       · 북서: Viking Village + 남북 강 + 나무 다리 2개 + 낚시 잔교
 //       · 북동: Fae Depths 보라 숲 + 연못(호수)·폭포 + 빛줄기
 //       · 남서: Meadow of Seasons 가을 고원 + 바위 절벽 + 오솔길 + 단풍나무
-//       · 남동: Ancient Forests 가을 고목 숲 + 무덤 터 + 외곽 소각로
+//       · 남동: Ancient Forests 가을 고목 숲 + 무덤 터
 //       · 중앙: Medieval City 직사각형 성벽 + 영주 성(북쪽 성벽) + 마법사 저택 + 광장(분수)·정원 + 중세 주택들
 //   - 여백 경계(240..247): 빈 검은 띠
 //   - 워프 실내(248..419): 각 건물 문에서 들어가는 Premade_Interior 분리 레이어 방들
@@ -349,7 +349,6 @@ const AF_GROUND_T = img(join(AF_DIR, 'Autumn Forest/Tileset/Ground_autumn.png'))
 const AF_PROPS = stack(join(AF_DIR, 'Autumn Forest/Props'), ['Props_shadows.png', 'Props_autumn.png']);
 
 const DOCKS = img('Minifantasy_Ships And Docks v1.1/Minifantasy_ShipsAndDocks_Assets/Tileset/Docks/Docks.png');
-const FURNACE = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Blacksmith/Furnace/Minifantasy_CraftingAndProfessionsFurnaceWorking.png');
 const ANVIL = img('Minifantasy_CraftingAndProfessions_v1.0/Minifantasy_CraftingAndProfessions_Assets/Crafting_Professions/Blacksmith/Anvil/Minifantasy_CraftingAndProfessionsAnvilWork.png');
 
 // ───────────────────────── 1. 바탕 풀밭 (0..239) ─────────────────────────
@@ -984,7 +983,7 @@ const placeSW = (im, gx, gy, minPx = 16) => {
 // 시안처럼 Ancient Forests 그림을 3배(거대 수관)·2배(고목·잔가지)로 키워서 빽빽한 숲을 만든다. 바닥도 3배 질감이다.
 // 던전 같은 숲이라 길은 그리지 않는다. sePathCells는 그림 없는 통로로만 남아, 동문·동쪽 철교·무덤 터·나무꾼 집으로 가는 줄을 나무 밑동이 막지 않게 한다.
 // 거대 수관과 고목은 구조물 층(Y-정렬 전경)에 그리고 맨 아래 밑동 줄만 막는다. 나머지 칸은 walk로 열어 나무 그늘 밑을 걷는다(사람은 수관 뒤에 가려진다).
-// 무덤 터·외곽 소각로 좌표는 예전 그대로 둔다. 나무꾼 집·새터 부지·남문 길 자리는 비워 둔다.
+// 무덤 터 좌표는 예전 그대로 둔다. 나무꾼 집·새터 부지·남문 길 자리는 비워 둔다.
 const addSePath = (x0, y0, w, h) => {
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
     if (!inOut(x, y) || inCastleOrTown(x, y)) continue;
@@ -1031,7 +1030,7 @@ const inMine = (x, y, pad = 0) => x >= MINE.x - pad && x < MINE.x + MINE.w + pad
 // 비워 둘 자리: 나무꾼 집과 집 앞 길, 무덤 터·소각로 공터, 새터 부지, 남문에서 내려가는 길, 성벽 밑, 동쪽 광산
 const SE_KEEP = [
   { x: 183, y: 195, w: 23, h: 25 }, // 나무꾼 집 (185..203 × 198..214) + 집 앞 길 (192..193 × 208..218)
-  { x: 221, y: 169, w: 35, h: 29 }, // 무덤 터·외곽 소각로 공터 (224..251 × 172..192)
+  { x: 221, y: 169, w: 35, h: 29 }, // 무덤 터 공터 (224..251 × 172..192)
   { x: 156, y: 182, w: 21, h: 20 }, // 새터 부지 4곳 (158..174 × 184..199)
   { x: 144, y: 166, w: 15, h: 74 }, // 남문 길
   { x: MINE.x - 1, y: MINE.y - 1, w: MINE.w + 2, h: MINE.h + 2 }, // 동쪽 광산
@@ -1172,7 +1171,7 @@ for (let k = 0; k < 260; k++) {
   console.log(`남동 나무 그늘 ${seWalk.size}칸(${runs}줄), 밑동 ${seBase.size}칸`);
 }
 
-// 묘지·외곽 소각로 공터 (x: 224..250, y: 172..192)
+// 묘지 공터 (소각로는 보온석 창고 지하로 옮겼다) (x: 224..250, y: 172..192)
 for (let y = 172; y < 193; y++) for (let x = 224; x < 252; x++) {
   forceSolid[I(x, y)] = 0; forceProp[I(x, y)] = 0;
   clearPixels('solid', x, y, 1, 1); clearPixels('prop', x, y, 1, 1);
@@ -1180,8 +1179,6 @@ for (let y = 172; y < 193; y++) for (let x = 224; x < 252; x++) {
   used[I(x, y)] = 1;
 }
 obj('무덤 터', 'grave', 232, 184);
-obj('외곽 소각로', 'crematorium', 244, 182);
-artBlock('solid', FURNACE, { x: 0, y: 0, w: 32, h: 32 }, 243, 178, 20);
 addSePath(232, 185, 2, 12);
 addSePath(244, 183, 2, 12);
 

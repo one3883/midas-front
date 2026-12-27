@@ -20,7 +20,6 @@ export const HOME_FIELD = 14; // 주인공네 밭
 export const WELL = 15;
 export const FIELD_ROCK = 16, FIELD_WEEDS = 17, FIELD_STUMP = 18;
 export const LAKE = 19; // 서쪽 호수 (강물과 달리 위험하지 않다)
-export const CREMATORIUM = 20; // 서쪽 무덤 옆 외곽 소각로
 
 /** 버려진 밭 잔해. 걷어내면 item이 하나(unit) 나온다 (rules/farming.ts applyFarm) */
 export const fieldDebris: Partial<Record<number, { tool: string; action: string; hint: string; item: string; unit: string; cleared: string }>> = {
@@ -58,4 +57,3 @@ TD[STONE] = { g: ['◆'], c: [210, 95, 60], o: 0, d: '보온석 더미. 볕을 �
 TD[ROCK] = { g: ['^'], c: [150, 120, 85], o: 1, d: '메마른 바위.' };
 TD[GRAVE] = { g: ['†'], c: [160, 160, 150], o: 1, d: '무덤. 현자의 흙에 묻혔다.' };
 TD[TREE] = { g: ['♣'], c: [120, 105, 90], o: 1, d: '말라 죽은 나무. 미다스 이전부터 서 있었다고 한다.' };
-TD[CREMATORIUM] = { g: ['▲'], c: [105, 95, 88], o: 1, d: '서쪽 무덤 옆 외곽 소각로. 연고 없는 시신을 태우는 돌 화덕이다.' };

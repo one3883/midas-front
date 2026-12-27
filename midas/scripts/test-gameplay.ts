@@ -39,7 +39,7 @@ import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_
 import { FIGHTERS, MATS, npcDie, syncFighterBody, who } from '../src/game/units/people';
 import { stepWorld } from '../src/game/world';
 import { EXIT_W, W, B, I, bakeryH, bidA, crematorium, crematoriumSpot, crematoriumYard, epass, firstOpenFloor, fishHouse, fishingShoreT, generalStore, homeFloors, homeRoom, houses, inBasin, INN_CHAIRS, innH, lakeShoreT, lordH, pass, school, shopCounter, tile } from '../src/game/map/map';
-import { ROAD, LAKE, RIVER, CREMATORIUM, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
+import { ROAD, LAKE, RIVER, DOOR, FLOOR, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, GRAVE, HOME_FIELD, SOIL, STALL, STONE, TREE, WALL } from '../src/game/map/tiles';
 import { HOUSE_BUILD_COST, HOUSE_BUILD_MINS, activeCarpenter, freeBuildLot, startHouseConstruction, stepConstructions, stepNomads } from '../src/game/village/construction';
 import { FISH_TABLE, RODS, bestRodOf, payFisherHouse } from '../src/game/village/fishing';
 import { drawnPos, fastForward, moveHint } from '../src/game/render/render';
@@ -1910,8 +1910,13 @@ const coinsAfterDeath = G.items
 assert.equal(coinsAfterDeath, coinsBeforeDeath + 4, '도둑이 죽은 자리에 훔친 4닢 coin이 떨어져야 함');
 assert.equal(pHomeAfterLoad.chest.money, 6, '도둑이 죽어도 피해 집 돈은 돌아가지 않아야 함');
 
-// 26. 시체 목격 반응, 시체 들기·건물 출입·대화 제한, 서쪽 무덤 묻기·외곽 소각로 태우기
-assert.equal(tile[I(...crematorium)], CREMATORIUM, '서쪽 무덤 옆에 외곽 소각로 타일이 있어야 함');
+// 26. 시체 목격 반응, 시체 들기·건물 출입·대화 제한, 서쪽 무덤 묻기·창고 지하 소각로 태우기
+{
+  const store = B.find((b) => b.name === '보온석 창고')!, c = store.cellar!;
+  assert.ok(crematorium[0] > c.x && crematorium[0] < c.x + c.w && crematorium[1] > c.y && crematorium[1] < c.y + c.h, '소각로는 보온석 창고 지하에 있어야 함');
+  assert.ok(!store.floors.some(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), '창고 일꾼은 소각로 방에서 일하지 않는다');
+  assert.ok(!places.some((q) => q.type === 'crematorium'), '성 밖 소각로는 지도에 없다');
+}
 assert.equal(pass(...crematorium), false, '소각로 본체 칸은 밟고 지나가지 못해야 함');
 assert.equal(pass(...crematoriumSpot()), true, '소각로 앞마당 칸은 통행 가능해야 함');
 
@@ -1991,9 +1996,13 @@ assert.equal(talkNpc.met, false, '시신을 든 채로는 NPC와 대화가 열�
 dialogKey('2'); // '계속 들고 간다'
 assert.equal(dialogOpen(), false, '시신 처리 메뉴가 닫혀야 함');
 
-// 저장 후 불러와도 운반 상태 유지
+// 저장 후 불러와도 운반 상태 유지. 성 밖 소각로로 끌고 가던 옛 저장은 창고 지하로 향한다
+const oldHaul = { ...c1, id: 990001, plan: 'burn' as const, carrier: undefined, handler: undefined, dest: [244, 183] as [number, number] };
+G.corpses.push(oldHaul);
 saveGame();
 loadGame();
+assert.deepEqual(G.corpses.find((c) => c.id === 990001)?.dest, crematoriumSpot(), '옛 저장의 목적지가 창고 지하 소각로로 바뀌어야 함');
+G.corpses = G.corpses.filter((c) => c.id !== 990001);
 assert.equal(P.carryCorpse, c1.id, '불러온 뒤에도 운반 중인 시체 ID가 유지되어야 함');
 assert.equal(carriedCorpse()?.carrier, PLAYER_CARRIER, '불러온 뒤에도 carrier === -1 유지');
 
@@ -2035,7 +2044,7 @@ assert.equal(pickUpCorpse(c2), true, '두 번째 시신을 들 수 있어야 함
 [P.x, P.y] = crematoriumSpot();
 syncCarriedCorpse();
 assert.equal(nearCrematorium(), true, '소각로 앞마당에서는 소각로에 닿아야 함');
-assert.equal(burnCarriedCorpse(act), true, '외곽 소각로에서 사람 시신을 태울 수 있어야 함');
+assert.equal(burnCarriedCorpse(act), true, '창고 지하 소각로에서 사람 시신을 태울 수 있어야 함');
 assert.equal(P.carryCorpse, undefined, '소각 후 운반 상태가 비어야 함');
 assert.ok((G.crematorUntil ?? -1) > G.mins, '소각 후 소각로 불꽃 타이머가 켜져야 함');
 assert.equal(decals.get(I(...crematoriumYard))?.k, 'ash', '소각로 앞마당에 재 흔적이 남아야 함');
@@ -2053,7 +2062,7 @@ syncCarriedCorpse();
 assert.equal(burnCarriedCorpse(act), false, '뒤틀린 자의 재질 갑옷은 소각로에서 태울 수 없어야 함');
 assert.equal(dropCarriedCorpse(true), true, '내려놓기가 정상 동작해야 함');
 
-// 26.5 경비병도 연고 없는 시신을 외곽 소각로까지 옮겨 태운다
+// 26.5 경비병도 연고 없는 시신을 창고 지하 소각로까지 옮겨 태운다
 const guardNpc = G.npcs.find((n) => n.job === '경비병' && n.body.몸통.hp > 6 && n.body.머리.hp > 2)!;
 const unclaimedVictim = mkNpc('무역주 상인', VISIT_H, 30, { outsider: true });
 unclaimedVictim.x = TX + 25;
@@ -2073,9 +2082,20 @@ G.crematorUntil = -1;
 G.tick = 0;
 stepNpc(guardNpc, 12);
 assert.equal(c3.carrier, guardNpc.id, '경비병이 시신 곁에서 시신을 들어 옮기기 시작해야 함');
-assert.deepEqual(c3.dest, crematoriumSpot(), '경비병의 목적지가 외곽 소각로여야 함');
-[guardNpc.x, guardNpc.y] = crematoriumSpot();
-stepNpc(guardNpc, 12);
+assert.deepEqual(c3.dest, crematoriumSpot(), '경비병의 목적지가 창고 지하 소각로여야 함');
+// 창고 문 앞에서부터 제 발로 1층을 지나 지하까지 끌고 간다
+{
+  const store = B.find((b) => b.name === '보온석 창고')!;
+  [guardNpc.x, guardNpc.y] = [store.door[0], store.door[1] + 3];
+  const rooms = new Set<string>();
+  for (let k = 0; k < 160 && G.corpses.includes(c3); k++) {
+    G.tick = k;
+    stepNpc(guardNpc, 12);
+    rooms.add(guardNpc.y < OUTDOOR_H ? 'out' : guardNpc.y >= store.warp!.y && guardNpc.y < store.warp!.y + store.warp!.h ? 'floor' : 'cellar');
+  }
+  assert.deepEqual([...rooms], ['out', 'floor', 'cellar'], '경비병이 문 → 1층 → 지하로 걸어 들어가야 함');
+  assert.ok(Math.max(Math.abs(guardNpc.x - crematorium[0]), Math.abs(guardNpc.y - crematorium[1])) <= 2, '소각로 앞에 서 있어야 함');
+}
 assert.equal(G.corpses.includes(c3), false, '경비병이 소각로에 닿으면 시신이 소각 완료되어야 함');
 assert.ok((G.crematorUntil ?? -1) > G.mins, '경비병 소각 후에도 소각로 불꽃이 켜져야 함');
 
@@ -14133,7 +14153,7 @@ function crisis(n: { thoughts?: Thought[] }) {
   for (let i = 0; i < 3000 && !cRow.battle.outcome; i++) autoAct(cRow.battle);
   assert.equal(cRow.battle.outcome, 'win');
   assert.ok(cRow.battle.round <= 3, `곰이 금방 쓰러진다 (${cRow.battle.round}라운드)`);
-  assert.ok(cRow.hero.hp >= hpAt && cRow.hero.stress <= stressAt, '대열 전투에서도 다치지 않는다');
+  assert.ok(cRow.hero.hp >= hpAt && cRow.hero.stress <= stressAt, `대열 전투에서도 다치지 않는다 (체력 ${hpAt}→${cRow.hero.hp}, 긴장 ${stressAt}→${cRow.hero.stress})`);
   // 굶어도 죽지 않는다
   P.body.몸통.hp = 0;
   P.hunger = 9;
@@ -15012,7 +15032,7 @@ console.log('TEST SUITE PASSED:', {
   const { HATCHES } = await import('../src/game/map/cellarRooms');
   const { cellarHome, hideSpot, outOfSight } = await import('../src/game/map/cellars');
   const { createSecret, noticeCellarKin } = await import('../src/game/village/secrets');
-  assert.equal(Object.keys(HATCHES).length, 25);
+  assert.equal(Object.keys(HATCHES).length, 26, '집집마다 딸린 스물다섯과 보온석 창고 지하 소각로 방');
   for (const name of Object.keys(HATCHES)) {
     const b = B.find((o) => o.name === name)!, c = b.cellar!;
     assert.ok(c, `${name}에 지하실이 있다`);
@@ -15020,6 +15040,7 @@ console.log('TEST SUITE PASSED:', {
     assert.deepEqual(warpOut.get(I(...c.exit)), c.stairs, `${name} 지하실에서 아래로 걸으면 올라온다`);
     assert.ok(!b.floors.some(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), `${name} 지하실은 주민이 볼일 보러 가는 바닥이 아니다`);
     const [hx, hy] = hideSpot(b);
+    if (name === '보온석 창고') { assert.ok(!cellarHome({ x: hx, y: hy }), '소각로 방에는 숨기는 구석이 없다'); continue; }
     assert.ok(cellarHome({ x: hx, y: hy }) === b && pass(hx, hy), `${name} 숨길 자리는 지하실 안이다`);
   }
   // 지하실에 숨긴 뒤틀린 식구: 같은 지하실에 내려가야 보이고, 보면 목격 단서가 된다
@@ -16316,8 +16337,8 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 72);
-    assert.equal(rooms.filter((r) => r.plan.hatch).length, 25, '지하실 문이 난 집');
+    assert.equal(rooms.length, 73);
+    assert.equal(rooms.filter((r) => r.plan.hatch).length, 26, '지하실 문이 난 집과 창고');
     assert.equal(rooms.filter((r) => r.name === '축사').length, 5, '주인공 외양간 둘과 마을 축사 셋이 같은 축사 그림을 쓴다');
     assert.equal(rooms.filter((r) => r.climb).length, 7, '2층 계단이 있는 가게 여섯과 여관');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);

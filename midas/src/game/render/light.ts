@@ -6,7 +6,7 @@
 
 import { G, glowers } from '../core/state';
 import type { Foe, Npc, RGB } from '../core/types';
-import { B, H, I, W, bidA, cabinAt, crematorium, depot, indoor, pillarH, sideRooms } from '../map/map';
+import { B, H, I, W, bidA, cabinAt, depot, indoor, pillarH, sideRooms } from '../map/map';
 import { P } from '../player/player';
 import { stage } from './stage';
 import { windowCells } from './windows';
@@ -103,8 +103,6 @@ export function computeLight(at: { x: number; y: number } = P) {
         if (x >= 0 && y >= 0 && x < W && y < H) lift[I(x, y)] = Math.max(lift[I(x, y)], a);
       });
     }
-    // 서쪽 외곽 소각로가 불타는 빛
-    if ((G.crematorUntil ?? -1) > G.mins) circle(crematorium[0], crematorium[1], 5.5, 1, addWarm);
   }
   // 기둥이 흙을 낼 때의 초록빛
   if (G.pillar.glow && G.npcs.includes(G.pillar)) addGlow(G.pillar.x, G.pillar.y, 7, 0.84, SAGE_GREEN);

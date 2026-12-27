@@ -596,7 +596,7 @@ function corpseDuty(n: Npc): boolean {
     c.y = py;
     return true;
   }
-  // 시신 곁에 닿았다 (태울 시신도 외곽 소각로로 옮긴다)
+  // 시신 곁에 닿았다 (태울 시신은 보온석 창고 지하 소각로로 옮긴다)
   if (cheb(n, c) <= 1) {
     n.path = [];
     face(n, c.x - n.x, c.y - n.y);

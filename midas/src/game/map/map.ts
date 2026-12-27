@@ -1,8 +1,9 @@
 import { INN_SEATS, NEW_ROOMS } from './roomPlan';
+import { CREMATORY, FURNACE_MOUTH } from './cellarRooms';
 import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
 import { PLAN_WALLS } from './townPlan';
 import type { Building, Pos } from '../core/types';
-import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
+import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
 import { W, H, layer, place, places, tilesets, tileSize } from './town';
 
 export { W, H };
@@ -702,13 +703,11 @@ export const villageWells: Pos[] = places.filter(p => p.type === 'well' && p.nam
 for (const w of villageWells) tile[I(...w)] = WELL;
 export const abandonedWell = nearestPlot(offset(hideout.door, 3, 1), 1, 1, SOIL);
 tile[I(...abandonedWell)] = WELL;
-/** 남서쪽 묘지 곁 외곽 소각로와 앞마당 (지도의 '외곽 소각로' 오브젝트) */
-export const crematorium: Pos = place('외곽 소각로');
+/** 보온석 창고 지하의 소각로 아궁이와 그 앞 칸 (cellarRooms.ts CREMATORY) */
+export const crematorium: Pos = [NEW_ROOMS[CREMATORY].at[0] + FURNACE_MOUTH[0], NEW_ROOMS[CREMATORY].at[1] + FURNACE_MOUTH[1]];
 export const crematoriumYard: Pos = [crematorium[0], crematorium[1] + 1];
 /** 무덤을 파는 자리의 중심 (지도의 '무덤 터' 오브젝트) */
 export const graveCenter: Pos = place('무덤 터');
-tile[I(...crematorium)] = CREMATORIUM;
-tile[I(...crematoriumYard)] = ROAD;
 export const crematoriumSpot = (): Pos => [crematoriumYard[0], crematoriumYard[1]];
 export const abandonedFields = new Map<number, number>();
 for (const [dx, dy, width] of [[5, 3, 6], [12, 8, 5]]) {
@@ -767,7 +766,7 @@ export const pass = (x: number, y: number) => {
   if (x<0 || x>=W || y<0 || y>=H) return false;
   const i = I(x, y);
   const t = tile[i];
-  if (t === WALL || t === RIVER || t === LAKE || t === WELL || t === STONE || t === STALL || t === TREE || t === CREMATORIUM || fieldDebris[t]) return false;
+  if (t === WALL || t === RIVER || t === LAKE || t === WELL || t === STONE || t === STALL || t === TREE || fieldDebris[t]) return false;
   if (t === FLOOR && solidFurnCheck?.(i)) return false;
   if (placedBlock?.(i) || liveBlocks.has(i)) return false;
   return true;

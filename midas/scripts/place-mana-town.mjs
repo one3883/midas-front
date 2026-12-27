@@ -51,6 +51,10 @@ const gone = [], moving = [], kept = [];
 for (const o of objects) {
   const ours = OURS.has(o.type) || o.name === 'homeTree' || (o.type === 'door' && doorNames.has(o.name)) || (o.type === 'lake' && o.name === '해자') || (o.type === 'sign' && o.name === '갈림길 팻말 1') || planted.has(`${o.type}:${o.name}:${o.x},${o.y}`);
   if (ours) gone.push(o);
+  else if (o.type === 'crematorium') { // 성 밖 소각로는 보온석 창고 지하로 옮겼다 (2026-12-27). 돌 화덕이 막던 칸을 비운다
+    gone.push(o);
+    for (const n in L) if (n !== GROUND) for (let y = o.y - 4; y < o.y; y++) for (let x = o.x - 1; x <= o.x + 1; x++) L[n][I(x, y)] = 0;
+  }
   else if (o.type === 'bigTreeBase' && onRoad.some((t) => t.id === o.name)) { moving.push(o); kept.push(o); }
   else if (o.type === 'walk' && o.name === '나무 그늘' && onRoad.some((t) => within(t.r, o.x, o.y))) gone.push(o);
   else if (o.y >= OUTDOOR || !inArea(o.x, o.y) || (o.type === 'bigTree')) kept.push(o);
