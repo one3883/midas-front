@@ -758,6 +758,7 @@ export function hit(c: Fighter, atk: Attack, t: Fighter) {
   impact(c.ref, t.ref, blocked ? 'block' : 'hit');
   if (blocked) playSfx('block');
   else {
+    if (/단검|베기|창|엑스칼리버/.test(atk.n)) playSfx('blade');
     playSfx(isSlash ? 'hit_slash' : 'hit_blunt');
     if (t.isP || t.dead) playSfx('hurt');
   }

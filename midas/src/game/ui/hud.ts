@@ -795,7 +795,7 @@ function paintExploreBar(canRest: boolean, stairs: string, label: string) {
     const label = TOUCH_UI ? '' : name;
     const o: Parameters<typeof button>[5] = TOUCH_UI ? base : { ...base, font: 7 as const };
     rx -= buttonWidth(label, o) + 2;
-    button(id, rx, actY, label, fn, o);
+    button(id, rx, actY, label, fn, { ...o, quiet: true });
   }
 
   if (stairs) pillText(stairs, BASE_W - 28 - textWidth(stairs, 7), actY - BTN_H - 4, 7, INK);
@@ -805,7 +805,7 @@ function paintExploreBar(canRest: boolean, stairs: string, label: string) {
     const fw = buttonWidth(farmText, { font: 7 });
     const fx = waitRight - fw;
     const below = fx >= hotX + HOTBAR_W + 2;
-    button('farm', fx, below ? actY + BTN_H + 1 : actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true });
+    button('farm', fx, below ? actY + BTN_H + 1 : actY - BTN_H - 1, farmText, farmButton, { font: 7, dark: true, quiet: true });
   }
 }
 
@@ -891,7 +891,7 @@ function drawCombatBar() {
       x = BASE_W - 2;
     }
     x -= w + 2;
-    button(it.id, x, BASE_H - BTN_H - 2 - row * (BTN_H + 2), it.label, it.fn, { ...it.o, dark: true });
+    button(it.id, x, BASE_H - BTN_H - 2 - row * (BTN_H + 2), it.label, it.fn, { ...it.o, dark: true, quiet: true });
   }
   const aimHint: Record<string, string> = {
     target: '적을 눌러 대상 바꾸기',

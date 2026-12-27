@@ -64,8 +64,8 @@ const ffmpeg = (args, input) => new Promise((resolve, reject) => {
   p.stdin.end(input);
 });
 
-async function convert(wav, cut) {
-  const raw = await ffmpeg(['-ac', '1', '-ar', String(RATE), '-f', 'f32le'], wav);
+async function convert(wav, cut, tone) {
+  const raw = await ffmpeg([...(tone ? ['-af', tone] : []), '-ac', '1', '-ar', String(RATE), '-f', 'f32le'], wav);
   const all = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + (raw.length & ~3)));
   const peak = all.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   if (!peak) throw new Error('[sfx] 소리가 비었다');
@@ -96,14 +96,14 @@ const ffmpegRaw = (x) => new Promise((resolve, reject) => {
 });
 
 const zips = Object.fromEntries(Object.entries(ZIPS).map(([k, name]) => [k, openZip(name)]));
-const jobs = Object.entries(SFX_FILES).flatMap(([id, s]) => s.from.map((src, i) => ({ id, i, src, cut: s.cut ?? 2 })));
+const jobs = Object.entries(SFX_FILES).flatMap(([id, s]) => s.from.map((src, i) => ({ id, i, src, cut: s.cut ?? 2, tone: s.tone })));
 const done = new Array(jobs.length);
 let next = 0;
 await Promise.all(Array.from({ length: Math.min(6, cpus().length) }, async () => {
   while (next < jobs.length) {
     const k = next++;
-    const { src, cut } = jobs[k];
-    done[k] = await convert(zips[src[0]].wav(src.slice(2)), cut);
+    const { src, cut, tone } = jobs[k];
+    done[k] = await convert(zips[src[0]].wav(src.slice(2)), cut, tone);
   }
 }));
 Object.values(zips).forEach((z) => z.close());

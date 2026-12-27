@@ -1,12 +1,9 @@
-// 효과음. 산 소리 파일 묶음(표 ui/sfxFiles.ts, 묶기 npm run sfx)을 틀고, 묶음을 못 받았으면 그 자리에서 만든 소리(16종)로 대신한다.
+// 효과음. 산 소리 파일 묶음(표 ui/sfxFiles.ts, 묶기 npm run sfx)을 틀고, 묶음을 못 받았으면 그 자리에서 만든 소리로 대신한다. 버튼과 창 소리는 만든 소리가 기계음처럼 들려서, 묶음이 없으면 아예 내지 않는다.
 // Node(npm test, simulate.mjs) 환경에서는 아무 동작도 하지 않으며 난수(core/random)를 건드리지 않는다.
 import { SFX_FILES, SFX_PACK, type SfxFileId } from './sfxFiles';
 
-/** 그 자리에서 만드는 소리. blip과 transform은 파일 없이 늘 이것으로 낸다 */
+/** 그 자리에서 만드는 소리 (묶음을 못 받았을 때) */
 type SynthId =
-  | 'click'
-  | 'panel_open'
-  | 'blip'
   | 'coin'
   | 'step'
   | 'hoe'
@@ -22,10 +19,12 @@ type SynthId =
   | 'relic_use';
 export type SfxId = SynthId | SfxFileId;
 
-/** 묶음이 없을 때 대신 낼 소리. 적지 않은 것은 같은 이름이거나(위 16종) 소리를 내지 않는다 */
+/** 묶음이 없을 때 대신 낼 소리. 적지 않은 것은 같은 이름이거나(위 목록) 소리를 내지 않는다 */
 const STAND_IN: Partial<Record<SfxId, SynthId>> = {
   step_grass: 'step', step_dirt: 'step', step_stone: 'step', step_wood: 'step', step_water: 'step',
   seed: 'harvest', sickle: 'harvest', cow: 'harvest', sheep: 'harvest', tree_fall: 'harvest', stone_break: 'harvest',
+  cast_ice: 'transform', cast_bolt: 'transform', cast_earth: 'transform', cast_burst: 'transform',
+  blade: 'hit_slash', arm_roar: 'twist_roar',
   chop: 'hit_blunt', mine: 'hit_slash', anvil: 'hit_slash',
   hit_metal: 'hit_slash', hit_claw: 'hit_slash', hit_bite: 'hit_blunt', hit_heavy: 'hit_blunt', block: 'hit_blunt',
   ice: 'hit_slash', bolt: 'hit_slash', poison: 'water', death: 'hurt', dread: 'hurt', bad: 'hurt', heal: 'relic_use', good: 'relic_use',
@@ -42,8 +41,11 @@ try {
   muted = false;
 }
 
-const lastPlayed: Partial<Record<SfxId, number>> = {};
-let blipTimer: ReturnType<typeof setTimeout>[] = [];
+const lastPlayed: Record<string, number> = {};
+/** 같은 소리가 겹치지 않게 두는 틈 (ms). 발소리는 바닥이 달라도 한 박자를 함께 쓴다:
+ * 한 칸을 0.17초에 걸으므로 칸마다 내면 1초에 여섯 번 울린다. 두세 칸에 한 번만 내어 걷는 박자로 만든다 */
+export const sfxBeat = (id: SfxId): { key: string; gap: number } =>
+  id.startsWith('step') ? { key: 'step', gap: 320 } : { key: id, gap: id === 'click' ? 40 : 50 };
 
 export const isSfxMuted = () => muted;
 
@@ -198,9 +200,9 @@ export function playSfx(id: SfxId) {
   const ctx = getCtx();
   if (!ctx) return;
   const now = performance.now();
-  const minGap = id === 'blip' ? 35 : id.startsWith('step') ? 85 : id === 'click' ? 40 : 50;
-  if (now - (lastPlayed[id] ?? 0) < minGap) return;
-  lastPlayed[id] = now;
+  const { key, gap } = sfxBeat(id);
+  if (now - (lastPlayed[key] ?? -gap) < gap) return;
+  lastPlayed[key] = now;
   if (!playFile(ctx, id)) synth(ctx, STAND_IN[id] ?? id);
 }
 
@@ -209,16 +211,6 @@ function synth(ctx: AudioContext, id: SfxId) {
   const jit = 1 + (Math.random() - 0.5) * 0.08;
 
   switch (id) {
-    case 'click':
-      tone(ctx, 'sine', 880 * jit, 560 * jit, 0.038, 0.09);
-      break;
-    case 'panel_open':
-      tone(ctx, 'triangle', 310, 470, 0.085, 0.08, 0, 1200);
-      noise(ctx, 'bandpass', 700, 1100, 0.07, 0.035);
-      break;
-    case 'blip':
-      tone(ctx, 'triangle', 175 * jit, 150 * jit, 0.028, 0.055, 0, 800);
-      break;
     case 'coin':
       tone(ctx, 'sine', 988, 988, 0.06, 0.08, 0);
       tone(ctx, 'sine', 1319, 1319, 0.13, 0.09, 0.055);
@@ -309,20 +301,5 @@ function synth(ctx: AudioContext, id: SfxId) {
       tone(ctx, 'triangle', 783.99, 1046.5, 0.24, 0.075, 0.05, 2400);
       tone(ctx, 'sine', 1046.5, 1318.5, 0.26, 0.05, 0.1);
       break;
-  }
-}
-
-/** 대화창이 열리거나 쪽이 넘어갈 때 짧고 낮은 타닥임 몇 음을 재생 */
-export function playDialogueBlips(textLen = 24) {
-  for (const id of blipTimer) clearTimeout(id);
-  blipTimer = [];
-  if (!getCtx()) return;
-  const count = Math.max(2, Math.min(4, Math.ceil(textLen / 18)));
-  for (let i = 0; i < count; i++) {
-    blipTimer.push(
-      setTimeout(() => {
-        playSfx('blip');
-      }, i * 48),
-    );
   }
 }

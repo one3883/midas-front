@@ -19,7 +19,7 @@ import { stopObserve } from './observe';
 import { familyPortrait, portraitOf } from './portrait';
 import { DIM, GOLD, INK, clip, clipRect, lineH, text, textWidth, wrap } from './text';
 import { button, buttonWidth, linesHeight } from './widgets';
-import { playDialogueBlips, playSfx } from './sfx';
+import { playSfx } from './sfx';
 import { type StoryArt, STORY_ART_ASPECT, storyArtUrl } from './storyArt';
 
 /** 말하는 사람: 마을 사람·플레이어면 초상화가 나오고, 글자면 이름만 */
@@ -55,7 +55,6 @@ function open(e: Entry) {
     view.optPage = 0;
     view.focus = 0;
     playSfx('panel_open');
-    playDialogueBlips(e.text.length);
     e.onShown?.();
   }
   G.paused = true;
@@ -81,7 +80,6 @@ function close(fn?: () => void) {
     playSfx('panel_open');
     if (!CB) G.paused = false;
   } else {
-    playDialogueBlips(queue[0]!.text.length);
     queue[0]!.onShown?.();
   }
   if (fn) fn();
@@ -148,7 +146,6 @@ function advance(e: Entry, pages: string[][]) {
   if (view.page < pages.length - 1) {
     view.page++;
     playSfx('click');
-    playDialogueBlips(pages[view.page]?.join('').length ?? 20);
   } else if (!e.opts) close();
 }
 

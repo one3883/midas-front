@@ -10,7 +10,7 @@ import { placeOf, type Course } from './monsters';
 import type { Skill } from './roster';
 import { mountSetup } from './setup';
 import { playSfx, unlockSfx } from '../ui/sfx';
-import { hitSound, swingSound, voiceOf } from './sound';
+import { castSound, hitSound, swingSound, voiceOf, wakesArm } from './sound';
 import { T, buffSign, dots, fallenWord, skillText } from './words';
 
 const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
@@ -189,11 +189,14 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     await wait(260);
     stage.classList.add('cine', e.hostile ? 'fight' : 'care');
     me?.classList.add('acting');
-    const voice = actor && e.actor.startsWith('foe') ? voiceOf(actor.profile) : null;
+    const roar = wakesArm(e.skill);
+    const voice = roar ? 'arm_roar' : actor && e.actor.startsWith('foe') ? voiceOf(actor.profile) : null;
     if (voice) playSfx(voice);
     const skill = actor?.skills.find((s) => s.id === e.skill);
     // 노려보기·호통처럼 때리지 않는 기술은 휘두르는 소리가 없다
-    if (e.hostile && e.hits.some((h) => h.dmg || h.miss)) playSfx(swingSound(e.name, skill?.ranged));
+    const cast = castSound(e.name, actor?.profile, e.hostile);
+    if (cast) playSfx(cast);
+    else if (e.hostile && e.hits.some((h) => h.dmg || h.miss)) playSfx(swingSound(e.name, skill?.ranged, actor?.profile));
     // 치는 기술만이 아니라 돕는 기술도 전투 그림으로 쓴다
     if (actor && usesPose(actor.profile, e.skill)) me?.classList.add('pose');
     hit.forEach((f) => f.classList.add('target'));
@@ -215,7 +218,8 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     }
     const struck = e.hits.find((h) => h.dmg);
     const target = struck && [...e.snap.heroes, ...e.snap.foes].find((u) => u.id === struck.id);
-    if (!e.hostile) playSfx(e.hits.some((h) => h.heal !== undefined) ? 'heal' : 'good');
+    if (roar) { /* 포효가 이어지는 동안 회복 소리를 겹치지 않는다 */ }
+    else if (!e.hostile) playSfx(e.hits.some((h) => h.heal !== undefined) ? 'heal' : 'good');
     else if (struck) playSfx(hitSound(e.name, actor?.profile, target?.profile));
     else playSfx(e.hits.some((h) => h.miss) ? 'miss' : 'bad');
     if (e.hostile && crit) { playSfx('hit_heavy'); shout('치명타!', 'crit'); stage.classList.add('quake'); }

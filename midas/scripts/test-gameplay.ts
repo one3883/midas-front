@@ -110,9 +110,10 @@ import { buyPickedLimb, closeLimbShop, limbShopOpen, limbShopPicked, limbShopSte
 import { openCombatTalkMenu, negotiateBond, negotiateBribeFood, negotiateBribeSilver, negotiateSurrender, scareWildlife, surrenderChance, throwFoodAtWildlife } from '../src/game/combat/pacify';
 import { STORE_SEEDS, STORE_SUPPLIES, buySupply } from '../src/game/rules/trade';
 import { attachBanditLife } from '../src/game/village/lifeStories';
-import { isSfxMuted, playDialogueBlips, playSfx, readPack, toggleSfx, type SfxId } from '../src/game/ui/sfx';
+import { isSfxMuted, playSfx, readPack, sfxBeat, toggleSfx, type SfxId } from '../src/game/ui/sfx';
 import { SFX_FILES } from '../src/game/ui/sfxFiles';
 import { stepSound } from '../src/game/player/footstep';
+import { PLAYER_STEP_MS } from '../src/game/rules/movement';
 import { bagLines, deliverGoodToHouse, directDeliveryPrice, refreshVillageShortages, sellItem, sellPrice, sellPriceTag, shortageTierOf } from '../src/game/rules/trade';
 import { equipRelic, equipped, heldRelic, placeRelicQuietly } from '../src/game/player/relics';
 import { intactLimbsOf, matPartPrice, moodBlockedDoor, rescueHalfTwisted, startArtisanMood, stepArtisanMoodTick, submitMoodMaterials, takeMatPartFromNpc } from '../src/game/village/artisanMood';
@@ -3040,7 +3041,7 @@ setDuelKinds(null);
 
 // 40. Web Audio API 16종 효과음 무음 토글 및 헤드리스 안전 호출
 const sfxAll: SfxId[] = [
-  'click', 'panel_open', 'blip', 'coin',
+  'click', 'panel_open', 'coin',
   'step', 'hoe', 'water', 'harvest', 'door',
   'hit_blunt', 'hit_slash', 'bow', 'hurt',
   'transform', 'twist_roar', 'relic_use',
@@ -3048,9 +3049,18 @@ const sfxAll: SfxId[] = [
 ];
 const mute0 = isSfxMuted();
 for (const id of sfxAll) playSfx(id);
-playDialogueBlips(30);
 assert.equal(toggleSfx(), !mute0, '효과음 음소거 토글이 반영되어야 함');
 assert.equal(toggleSfx(), mute0);
+// 행동 버튼(quiet)은 누르는 소리를 끼우지 않고 할 일만 한다
+{
+  const { onPress } = await import('../src/game/ui/widgets');
+  const act = () => {};
+  assert.equal(onPress(act, true), act);
+  assert.notEqual(onPress(act), act);
+}
+// 발소리는 칸마다 나지 않고, 바닥이 바뀌어도 한 박자를 함께 쓴다
+assert.ok(sfxBeat('step_grass').gap > PLAYER_STEP_MS && sfxBeat('step_grass').gap <= PLAYER_STEP_MS * 2);
+assert.equal(sfxBeat('step_grass').key, sfxBeat('step_stone').key);
 // 발소리는 선 바닥을 따른다
 {
   const spot = (ok: (i: number) => boolean) => { const i = tile.findIndex((_, k) => ok(k)); assert.ok(i >= 0); return stepSound(i % W, Math.floor(i / W)); };

@@ -14,6 +14,7 @@ export interface ButtonOpts {
   minW?: number;
   maxW?: number; // 지정하면 버튼 최대 폭을 이 값으로 제한
   lines?: string[]; // 긴 글을 여러 줄로 나눠 쓴다 (label 대신 그린다). 버튼 높이는 linesHeight
+  quiet?: true; // 누르는 소리를 내지 않는다: 행동 버튼(땅 갈기·공격)은 그 행동의 소리만 난다
   dark?: boolean; // 지도 위 HUD 버튼: 나무 테두리 안쪽에 반투명 검은 바탕을 깔아 글자를 읽기 쉽게
 }
 
@@ -28,6 +29,9 @@ export function buttonWidth(label: string, o: ButtonOpts = {}): number {
   const raw = Math.max(o.minW ?? 0, tw + (o.icon ? 12 : 0) + (label ? 10 : 8) + (o.icon && !label ? 0 : 0));
   return o.maxW ? Math.min(raw, o.maxW) : raw;
 }
+
+/** 누를 때 할 일. 조용한 버튼이 아니면 누르는 소리를 앞에 낸다 */
+export const onPress = (fn: () => void, quiet?: true) => (quiet ? fn : () => { playSfx('click'); fn(); });
 
 /** 버튼을 그리고 누르면 fn. 돌려주는 값은 버튼 폭 */
 export function button(id: string, x: number, y: number, label: string, fn: () => void, o: ButtonOpts = {}, w?: number): number {
@@ -54,6 +58,6 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
     });
   }
   ctx.globalAlpha = 1;
-  if (!o.disabled) addHit(id, x, y, bw, bh, () => { playSfx('click'); fn(); });
+  if (!o.disabled) addHit(id, x, y, bw, bh, onPress(fn, o.quiet));
   return bw;
 }
