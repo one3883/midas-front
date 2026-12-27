@@ -111,6 +111,8 @@ canvas#screen {
 .quest-board strong { font-size: 18px; word-break: keep-all; }
 .quest-board .paper b { font-size: 20px; color: #5c1e0c; }
 .quest-board img { width: 100%; max-width: none; max-height: none; object-fit: contain; image-rendering: auto; filter: hue-rotate(var(--tint)) sepia(.75) saturate(.7) contrast(1.1); mix-blend-mode: multiply; }
+.quest-board canvas { display: block; width: auto; height: clamp(64px, 20dvh, 144px); margin: clamp(13px, 5dvh, 43px) auto; image-rendering: pixelated; filter: sepia(.5); }
+.quest-board article canvas { flex: 0 0 auto; }
 .quest-board .paper img { height: clamp(90px, 30dvh, 230px); }
 .quest-board .skulls { color: #5c1e0c; font-size: 17px; letter-spacing: 2px; }
 .quest-board .skulls i { font-style: normal; opacity: .2; }

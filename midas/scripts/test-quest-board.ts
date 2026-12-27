@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { applyForestKing } from '../src/game/combat/duel';
 import { G } from '../src/game/core/state';
 import { initVillage } from '../src/game/initVillage';
-import { innH, lordH, pass } from '../src/game/map/map';
+import { B, houses, innH, lordH, pass, smithyH, tailorShopH } from '../src/game/map/map';
 import { POSTS } from '../src/game/map/southwestPosts';
 import { bfs } from '../src/game/map/path';
 import { P } from '../src/game/player/player';
@@ -13,7 +13,14 @@ import { loadGame, saveGame } from '../src/game/save';
 import { objectiveJournal } from '../src/game/ui/objective';
 import { FOREST_KING_ANCHOR, forestKingFell, forestKingOf, makeForestKing } from '../src/game/units/forestKing';
 import { postManned } from '../src/game/village/southwestPosts';
-import { LORD_RESERVE, TERMS, clearedToday, collectPay, dropQuest, questObjective, questOf, questWon, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
+import { ETERNAL_TERMS, LORD_RESERVE, TERMS, handParcel, parcelFor, questMidnight, turnInGoods, clearedToday, collectPay, dropQuest, questObjective, questOf, questWon, takeQuest, todaysPapers, whyNot } from '../src/game/village/questBoard';
+import { FOOD_PAY, acceptedItems, pinErrands } from '../src/game/village/questErrands';
+import { ETERNAL_POSTS } from '../src/game/map/eternalPosts';
+import { postFought } from '../src/game/village/southwestPosts';
+import { tripRoute } from '../src/game/village/questTrip';
+import { addItem, countItem } from '../src/game/player/inventory';
+import { family } from '../src/game/units/people';
+import { dailyMealsOf, pantryMealsOf } from '../src/game/village/farmEconomy';
 import { stepWorld } from '../src/game/world';
 
 const DAY = 1440;
@@ -32,15 +39,20 @@ const until = (id: string) => { for (let k = 0; k < 200 && !todaysPapers().some(
   assert.deepEqual(Object.keys(TERMS).sort(), [...POSTS.map((p) => p.id), KING].sort(), '자리마다 품삯이 있다');
   kingHere();
   const seen = new Set<string>();
+  let deepDays = 0;
   for (let d = 1; d <= 200; d++) {
     day(d);
     const papers = todaysPapers();
-    assert.ok(papers.filter((q) => q.skulls < 4).length <= 3 && papers.filter((q) => q.skulls >= 4).length <= 2 && papers.length >= 3);
-    for (const q of papers) { seen.add(q.id); if (q.id !== KING) assert.ok(postManned(POSTS.find((p) => p.id === q.id)!), `${q.name} 정말 있다`); }
+    const deep = papers.filter((q) => q.id in ETERNAL_TERMS), outside = papers.filter((q) => !(q.id in ETERNAL_TERMS));
+    assert.ok(outside.filter((q) => q.skulls < 4).length <= 3 && outside.filter((q) => q.skulls >= 4).length <= 2 && outside.length >= 3);
+    assert.ok(deep.length <= 1 && deep.every((q) => q.id === 'eternalUpper'), '던전은 위층 보스부터 한 장만');
+    if (deep.length) deepDays++;
+    for (const q of outside) { seen.add(q.id); if (q.id !== KING) assert.ok(postManned(POSTS.find((p) => p.id === q.id)!), `${q.name} 정말 있다`); }
     G.mins += 6 * 60;
     assert.deepEqual(todaysPapers(), papers, '하루 안에는 바뀌지 않는다');
   }
   assert.equal(seen.size, 10);
+  assert.ok(deepDays > 50 && deepDays < 110, `던전 의뢰는 붙는 날과 안 붙는 날이 있다 (${deepDays})`);
   G.foes = G.foes.filter((f) => !f.forestKing);
   for (let d = 1; d <= 60; d++) { day(d); assert.ok(!todaysPapers().some((q) => q.id === KING), '숲의 왕이 없으면 붙지 않는다'); }
   kingHere();
@@ -121,6 +133,120 @@ const until = (id: string) => { for (let k = 0; k < 200 && !todaysPapers().some(
   assert.ok(G.questBoard, '기한 날까지는 남는다');
   midnight();
   assert.equal(G.questBoard, null, '기한이 지나면 사라진다');
+}
+
+// 배달: 굶는 집과 먹을 것이 쌓인 집이 정말 있을 때만 붙고, 물건과 돈은 새로 생기지 않는다
+{
+  initVillage();
+  day(20);
+  const folk = houses.filter((h) => h !== P.home && h !== lordH && !h.visitor && family(h).some((n) => n.job !== '아이' && !n.outsider));
+  const fill = (h: (typeof houses)[number], full: boolean) => { h.pantry = {}; h.goods = full ? { bread: 4 * dailyMealsOf(h) } : {}; h.mealCredit = 0; h.money = full ? 50 : 0; };
+  for (const h of houses) fill(h, true);
+  pinErrands();
+  assert.equal(G.questErrands!.food, undefined, '굶는 집이 없으면 붙지 않는다');
+  const [poor, rich] = folk;
+  fill(poor, false);
+  rich.goods = { egg: 90 };
+  lordH.money = 1000;
+  pinErrands();
+  const e = G.questErrands!.food!, q = todaysPapers().find((x) => x.food)!;
+  assert.deepEqual([B[e.to], B[e.from], e.item, q.skulls], [poor, rich, 'egg', 0]);
+  const cash = G.money, had = rich.money;
+  assert.ok(takeQuest(q.id));
+  assert.deepEqual([rich.goods!.egg, lordH.money], [90 - e.n, 1000 - e.cost - FOOD_PAY]);
+  assert.ok(questObjective()!.next.includes(poor.name));
+  assert.ok(dropQuest());
+  assert.deepEqual([rich.goods!.egg, lordH.money], [90, 1000], '놓으면 꾸러미와 돈이 돌아간다');
+  assert.ok(takeQuest(q.id));
+  saveGame();
+  loadGame();
+  const got = family(B[e.to]).find((n) => n.job !== '아이')!, other = family(B[e.from]).find((n) => n.job !== '아이')!;
+  got.key = 'home';
+  assert.ok(parcelFor(got) && !parcelFor(other) && !handParcel(other), '그 집 사람에게만 건넨다');
+  assert.equal(collectPay(), 0);
+  assert.ok(handParcel(got) && !handParcel(got), '한 번만 건넨다');
+  assert.ok(B[e.to].goods!.egg === e.n && pantryMealsOf(B[e.to]) >= dailyMealsOf(B[e.to]), '그 집에 끼니가 생긴다');
+  assert.equal(B[e.from].money, had + e.cost, '내놓은 집이 값을 받는다');
+  assert.equal(collectPay(), FOOD_PAY);
+  assert.deepEqual([G.money, lordH.money], [cash + FOOD_PAY, 1000 - e.cost - FOOD_PAY]);
+  assert.ok(!todaysPapers().some((x) => x.food), '나른 종이는 없어진다');
+  // 기한이 지나면 꾸러미는 내놓은 집으로 돌아간다
+  fill(B[e.to], false);
+  pinErrands();
+  const again = G.questErrands!.food!, eggs = B[again.from].goods![again.item];
+  assert.ok(takeQuest(again.id));
+  G.mins += DAY; questMidnight();
+  assert.ok(G.questBoard, '이튿날까지는 남는다');
+  G.mins += DAY; questMidnight();
+  assert.equal(G.questBoard, null);
+  assert.deepEqual([B[again.from].goods![again.item], lordH.money], [eggs, 1000 - e.cost - FOOD_PAY]);
+}
+
+// 재료: 정말 모자란 것만 붙고, 맡지 않고 게시판에서 바로 넘긴다. 다른 의뢰를 맡고 있어도 된다
+{
+  initVillage(); // 앞에서 비운 곳간을 되돌린다
+  day(50);
+  lordH.money = 1000;
+  G.questErrands = null;
+  G.shortage = { meat: 0, hide: 2, wool: 0, wheat: 0 };
+  pinErrands();
+  const e = G.questErrands!.goods!, q = todaysPapers().find((x) => x.goods)!;
+  assert.deepEqual([e.what, B[e.to]], ['hide', tailorShopH]);
+  const fight = todaysPapers().find((x) => x.skulls > 0 && !whyNot(x))!;
+  assert.ok(takeQuest(fight.id));
+  const held = lordH.money, cash = G.money, stock = tailorShopH.goods?.hide ?? 0;
+  assert.equal(takeQuest(q.id), false, '재료는 맡지 않는다');
+  assert.deepEqual([whyNot(q), turnInGoods(q.id)], ['short', 0]);
+  addItem(P.inv, 'hide', e.n + 1);
+  assert.equal(whyNot(q), null);
+  assert.equal(turnInGoods(q.id), q.pay);
+  assert.deepEqual([countItem(P.inv, 'hide'), tailorShopH.goods!.hide, G.money, lordH.money], [1, stock + e.n, cash + q.pay, held - q.pay]);
+  addItem(P.inv, 'hide', e.n);
+  assert.equal(turnInGoods(q.id), 0, '하루에 한 번뿐이다');
+  assert.ok(clearedToday(q.id) && G.questBoard!.taken!.id === fight.id);
+  dropQuest();
+  // 장인의 재료는 묶음으로 받고, 싼 것부터 낸다
+  G.questErrands = null;
+  G.shortage = { meat: 0, hide: 0, wool: 0, wheat: 0 };
+  smithyH.goods = { oreCoal: 300 };
+  pinErrands();
+  const ore = G.questErrands!.goods!;
+  assert.equal(ore.what, 'tool');
+  assert.ok(!acceptedItems(ore).some((id) => id.startsWith('ingot')));
+  addItem(P.inv, 'oreIron', ore.n);
+  addItem(P.inv, 'oreTin', 3);
+  assert.ok(turnInGoods(ore.id) > 0);
+  assert.deepEqual([smithyH.goods!.oreTin, smithyH.goods!.oreIron, countItem(P.inv, 'oreIron')], [3, ore.n - 3, 3]);
+  // 아직 모자라면 같은 종이가 며칠 남는다
+  G.questErrands = null;
+  smithyH.goods = { oreCoal: 300 };
+  pinErrands();
+  const kept = G.questErrands!.goods!.id;
+  G.mins += DAY; questMidnight();
+  assert.equal(G.questErrands!.goods!.id, kept);
+}
+
+// 이터널 던전: 위층부터 하나씩, 최종보스는 깨어난 뒤에만. 싸워 이기면 품삯을 받고, 토벌대는 걸어서 못 간다
+{
+  G.questErrands = null;
+  G.eternal = null;
+  for (const p of ETERNAL_POSTS) {
+    lordH.money = 1000;
+    if (p.boss === 'final') {
+      for (let k = 0; k < 20; k++) { assert.ok(!todaysPapers().some((x) => x.id === p.id), '받침대를 누르기 전에는 붙지 않는다'); G.mins += 60; }
+      G.eternal!.pressed = { ...G.eternal!.won };
+    }
+    const season = Math.floor(today() / 30);
+    until(p.id);
+    if (Math.floor(today() / 30) !== season) for (const o of ETERNAL_POSTS) if (o !== p && G.eternal?.won[o.boss] !== undefined) G.eternal.won[o.boss] = G.eternal.pressed[o.boss] = Math.floor(today() / 30);
+    assert.ok(takeQuest(p.id), p.id);
+    assert.ok(questObjective()!.next.includes('석탑 터'));
+    postFought([{ post: p.id } as (typeof G.foes)[number]], true, []);
+    questWon(p.id);
+    assert.equal(collectPay(), ETERNAL_TERMS[p.id][2]);
+    assert.ok(!todaysPapers().some((x) => x.id === p.id), '이번 계절에는 끝난 일이다');
+    assert.equal(tripRoute(questOf(p.id)!), null);
+  }
 }
 
 // 저장: 맡은 의뢰가 남고, 옛 저장도 불러온다

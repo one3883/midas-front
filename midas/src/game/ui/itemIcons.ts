@@ -8,7 +8,7 @@
 //   - 대역 인형: Minifantasy에 맞는 그림이 없어 ui/pixelIcons.ts의 손그림을 쓴다
 
 import { CROP_IDS, CROPS } from '../map/crops';
-import { ctx } from '../render/screen';
+import { ctx, drawOn } from '../render/screen';
 import { FISH_MAP } from '../village/fishing';
 import { SHEET, canvas, recolor } from '../render/world';
 import { icon16, lazyImage, sprite, uiDressed, type SpriteName } from './assets';
@@ -154,6 +154,14 @@ function tierDot(id: string, x: number, y: number) {
   ctx.fillRect(X, Y, 4, 4);
   ctx.fillStyle = color;
   ctx.fillRect(X + 1, Y + 1, 2, 2);
+}
+
+/** 아이템 아이콘을 화면 밖의 작은 캔버스(16×16)에 그린다 (대열 전투의 가방, 의뢰 게시판) */
+export function paintItem(id: string, cv: HTMLCanvasElement) {
+  const g = cv.getContext('2d')!;
+  g.imageSmoothingEnabled = false;
+  g.clearRect(0, 0, cv.width, cv.height);
+  drawOn(g, () => drawItemIcon(id, 4, 4));
 }
 
 /** 아이템 아이콘을 8점 칸 (x, y)의 한가운데에 맞춰 16×16으로 그린다 (칸 밖으로 사방 4점 나간다). 그림이 없으면 아무것도 그리지 않는다 */

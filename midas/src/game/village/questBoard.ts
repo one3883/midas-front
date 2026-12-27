@@ -1,32 +1,37 @@
 // 중앙 여관 의뢰 게시판의 규칙 (화면 ui/questPanel.ts, 계획 docs/quest-board-party.md).
 //
-//   - 의뢰는 지어내지 않는다. 남서 구역의 적(map/southwestPosts.ts)과 숲의 왕 가운데 오늘 정말 나와 있는 것만 붙는다.
+//   - 의뢰는 지어내지 않는다. 남서 구역의 적(map/southwestPosts.ts)과 숲의 왕, 이터널 던전의 보스 가운데 오늘 정말 나와 있는 것만 붙는다.
+//   - 심부름(배달·재료)은 마을 곳간을 읽어 자정에 고른다 (village/questErrands.ts). 재료는 맡지 않고, 구해 온 것을 게시판에서 바로 넘긴다.
 //   - 고르는 것은 날짜로 정한다(hash01). 마을의 난수(chance·rpick)를 건드리지 않고, 그날 안에는 바뀌지 않는다.
 //   - 품삯은 영주 금고에서 나온다. 맡을 때 떼어 두므로 돌아와서 못 받는 일이 없고, 놓거나 기한이 지나면 금고로 돌아간다.
 //   - 한 번에 한 장만 맡는다. 주인공이 이긴 것만 친다. 토벌대 네 사람이 들고 나간 종이는 돌아설 때까지 맡지 못한다.
 import { hash01 } from '../core/random';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
-import type { Pos } from '../core/types';
-import { lordH } from '../map/map';
+import type { Npc, Pos } from '../core/types';
+import { ETERNAL_POSTS } from '../map/eternalPosts';
+import { B, lordH } from '../map/map';
 import { POSTS, type Post } from '../map/southwestPosts';
 import { P } from '../player/player';
 import { log } from '../ui/log';
 import { FOREST_KING_ANCHOR, FOREST_KING_NAME, forestKingOf, makeForestKing } from '../units/forestKing';
+import { bossBeaten, finalAwake } from './eternal';
+import { FOOD_PAY, foodStands, foodText, giveGoods, goodsPay, goodsHeld, goodsStand, goodsText, acceptedItems, handFood, packFood, pinErrands, receivesFood, returnFood, type FoodErrand, type GoodsErrand } from './questErrands';
 import { postManned } from './southwestPosts';
 
-/** 저장에 남는 것. 지금 맡은 의뢰 한 장 (until = 이 날까지, won = 이겼고 품삯을 아직 안 받았다) */
-export interface QuestBoard { taken?: { id: string; pay: number; until: number; won?: true } }
+/** 저장에 남는 것. 지금 맡은 의뢰 한 장 (until = 이 날까지, won = 끝냈고 품삯을 아직 안 받았다, food = 나르는 꾸러미) */
+export interface QuestBoard { taken?: { id: string; pay: number; until: number; won?: true; food?: FoodErrand } }
 export interface Quest {
   id: string; name: string; where: string;
-  /** 난이도 1~5 */
+  /** 난이도 1~5. 심부름은 0 */
   skulls: number;
   pay: number;
   /** 기한: 오늘부터 며칠째까지 (1 = 오늘 안) */
   days: number;
   at: Pos;
   /** 대열 전투 그림을 고를 원작 자료 이름과 우리 그림 */
-  art: { row?: string; art?: string; tint?: number };
+  art: { row?: string; art?: string; tint?: number; /** 심부름: 물건 그림 */ item?: string };
+  food?: FoodErrand; goods?: GoodsErrand;
   /** 쓰러뜨릴 것 한 줄과 가장 센 것의 설명 */
   foes: string; desc: string;
 }
@@ -43,8 +48,16 @@ export const TERMS: Readonly<Record<string, readonly [where: string, skulls: num
   crater: ['돌문 너머', 5, 120],
 };
 
+/** 이터널 던전 보스의 [어디, 난이도, 품삯]. 차례대로 하나씩 붙는다 */
+export const ETERNAL_TERMS: Readonly<Record<string, readonly [where: string, skulls: number, pay: number]>> = {
+  eternalUpper: ['석탑 터 땅속, 위층', 5, 100], eternalMiddle: ['석탑 터 땅속, 가운데층', 5, 110],
+  eternalDeep: ['석탑 터 땅속, 깊은 층', 5, 130], eternalFinal: ['석탑 터 땅속, 맨 안쪽', 5, 180],
+};
+/** 던전 의뢰가 붙는 날의 비율과 기한 */
+const ETERNAL_ODDS = 0.4, ETERNAL_DAYS = 5;
+
 function ofPost(p: Post): Quest {
-  const [where, skulls, pay] = TERMS[p.id];
+  const [where, skulls, pay] = TERMS[p.id] ?? ETERNAL_TERMS[p.id];
   const count = new Map<string, number>();
   for (const f of p.foes) count.set(f.name, (count.get(f.name) ?? 0) + 1);
   const top = p.foes.find((f) => f.boss) ?? p.foes[0];
@@ -58,7 +71,28 @@ const ALL: readonly Quest[] = [
   ...POSTS.map(ofPost),
   { id: KING, name: FOREST_KING_NAME, where: TERMS[KING][0], skulls: TERMS[KING][1], pay: TERMS[KING][2], days: DAYS, at: FOREST_KING_ANCHOR, art: { art: 'forest-king' }, foes: FOREST_KING_NAME, get desc() { return makeForestKing().desc; } },
 ];
-export const questOf = (id: string) => ALL.find((q) => q.id === id);
+const ETERNAL: readonly Quest[] = ETERNAL_POSTS.map((p) => ({ ...ofPost(p), days: ETERNAL_DAYS }));
+/** 이터널 던전에서 다음에 잡을 보스. 위층부터 하나씩이고, 최종보스는 받침대 셋을 눌러 깨어난 뒤에만 */
+const nextBoss = () => {
+  const p = ETERNAL_POSTS.find((o) => !bossBeaten(o.boss));
+  return p && (p.boss !== 'final' || finalAwake()) ? p.id : undefined;
+};
+/** 심부름은 남서로 나가는 자리가 없다 */
+const NOWHERE: Pos = [0, 0];
+const ofFood = (e: FoodErrand): Quest => ({
+  id: e.id, name: '먹을 것 배달', where: B[e.to].name, skulls: 0, pay: FOOD_PAY, days: 2, at: NOWHERE, art: { item: e.item }, food: e, foes: foodText(e),
+  desc: `[임시] ${B[e.to].name}에 끼니가 떨어졌다. ${B[e.from].name}에서 내놓은 ${foodText(e)}, 게시판 밑에 맡겨 둔 꾸러미를 그 집 사람에게 건네면 된다.`,
+});
+const ofGoods = (e: GoodsErrand): Quest => ({
+  id: e.id, name: `${goodsText(e)} 구함`, where: B[e.to].name, skulls: 0, pay: goodsPay(e), days: 1, at: NOWHERE, art: { item: acceptedItems(e)[0] }, goods: e, foes: goodsText(e),
+  desc: `[임시] ${B[e.to].name}에 쓸 물건이 떨어졌다. 맡지 않아도 된다. 구해 와서 게시판에 넘기면 값을 치른다.`,
+});
+/** 오늘 붙은 심부름 */
+const errands = (): Quest[] => [...(G.questErrands?.food ? [ofFood(G.questErrands.food)] : []), ...(G.questErrands?.goods ? [ofGoods(G.questErrands.goods)] : [])];
+export const questOf = (id: string): Quest | undefined => {
+  const t = G.questBoard?.taken;
+  return ALL.find((q) => q.id === id) ?? ETERNAL.find((q) => q.id === id) ?? (t?.id === id && t.food ? ofFood(t.food) : errands().find((q) => q.id === id));
+};
 
 /** 오늘 주인공(숲의 왕은 누구든)이 이미 치웠나 */
 export const playerCleared = (id: string, day = dayOf()) => (id === KING ? !forestKingOf() && G.forestKingDeadDay === day : G.swPosts?.won[id] === day);
@@ -67,31 +101,68 @@ const partyHas = (id: string, day = dayOf()) => G.partyTrip?.day === day && G.pa
 /** 토벌대가 들고 나가 아직 결과가 없다. 돌아서면 이겼을 때는 끝난 일이고, 졌으면 다시 맡을 수 있다 */
 export const partyOut = (id: string) => partyHas(id) && !G.partyTrip!.result;
 /** 오늘 이미 치워졌나 */
-export const clearedToday = (id: string, day = dayOf()) => playerCleared(id, day) || (partyHas(id, day) && G.partyTrip!.result === 'won');
-/** 지금 그 자리에 나와 있나 */
-const standing = (id: string, day: number) => (id === KING ? !!forestKingOf() : postManned(POSTS.find((p) => p.id === id)!, day));
+export const clearedToday = (id: string, day = dayOf()) => playerCleared(id, day) || (partyHas(id, day) && G.partyTrip!.result === 'won')
+  || (errands().some((q) => q.id === id) && !standing(id, day));
+/** 지금 그 자리에 나와 있나. 심부름은 아직 모자란가 */
+const standing = (id: string, day: number): boolean => {
+  if (id in ETERNAL_TERMS) return nextBoss() === id;
+  const { food, goods } = G.questErrands ?? {};
+  if (id === food?.id) return foodStands(food);
+  if (id === goods?.id) return goodsStand(goods);
+  return postStanding(id, day);
+};
+const postStanding = (id: string, day: number) => (id === KING ? !!forestKingOf() : postManned(POSTS.find((p) => p.id === id)!, day));
 
 /** 오늘 붙은 종이. 오늘 치운 것은 도장이 찍힌 채 남고, 맡은 종이는 날이 바뀌어도 맨 앞에 남는다 */
 export function todaysPapers(day = dayOf()): Quest[] {
   const there = ALL.map((q, i) => ({ q, k: hash01(day, i, 7193) })).filter(({ q }) => standing(q.id, day) || clearedToday(q.id, day)).sort((a, b) => a.k - b.k).map(({ q }) => q);
   const papers = [...there.filter((q) => q.skulls < 4).slice(0, ORDINARY), ...there.filter((q) => q.skulls >= 4).slice(0, BOSSES)];
+  const boss = hash01(day, 977, 7193) < ETERNAL_ODDS && ETERNAL.find((q) => q.id === nextBoss());
+  if (boss) papers.push(boss);
+  papers.unshift(...errands()); // 종이가 많으면 뒤쪽은 옆으로 밀어야 보인다. 쉬운 심부름을 앞에 둔다
   const mine = G.questBoard?.taken && questOf(G.questBoard.taken.id);
-  return mine ? [mine, ...papers.filter((q) => q !== mine)] : papers;
+  return mine ? [mine, ...papers.filter((q) => q.id !== mine.id)] : papers;
 }
 
-/** 맡을 수 없는 까닭. 맡을 수 있으면 null */
-export function whyNot(q: Quest): 'taken' | 'cleared' | 'out' | 'poor' | null {
-  if (G.questBoard?.taken) return 'taken';
+/** 맡을 수 없는 까닭. 맡을 수 있으면 null. 재료는 맡지 않으므로 넘길 수 없는 까닭이다 */
+export function whyNot(q: Quest): 'taken' | 'cleared' | 'out' | 'poor' | 'short' | null {
+  if (G.questBoard?.taken && !q.goods) return 'taken';
   if (!standing(q.id, dayOf())) return 'cleared';
   if (partyOut(q.id)) return 'out';
-  return lordH.money < q.pay + LORD_RESERVE ? 'poor' : null;
+  if (lordH.money < q.pay + (q.food?.cost ?? 0) + LORD_RESERVE) return 'poor';
+  return q.goods && goodsHeld(q.goods) < q.goods.n ? 'short' : null;
 }
 
 export function takeQuest(id: string): boolean {
   const q = questOf(id);
-  if (!q || !todaysPapers().includes(q) || whyNot(q)) return false;
+  if (!q || q.goods || !todaysPapers().some((o) => o.id === id) || whyNot(q)) return false;
+  lordH.money -= q.pay + (q.food?.cost ?? 0);
+  if (q.food) packFood(q.food);
+  G.questBoard = { taken: { id, pay: q.pay, until: dayOf() + q.days - 1, ...(q.food && { food: { ...q.food } }) } };
+  return true;
+}
+
+/** 구해 온 재료를 게시판에서 넘기고 그 자리에서 값을 받는다. 받은 닢을 돌려준다 */
+export function turnInGoods(id: string): number {
+  const q = todaysPapers().find((o) => o.id === id);
+  if (!q?.goods || whyNot(q) || !giveGoods(q.goods)) return 0;
   lordH.money -= q.pay;
-  G.questBoard = { taken: { id, pay: q.pay, until: dayOf() + q.days - 1 } };
+  lordH.dailySpent = (lordH.dailySpent ?? 0) + q.pay;
+  G.money += q.pay;
+  return q.pay;
+}
+
+/** 이 사람에게 건넬 꾸러미를 들고 있으면 그 이름 (player/actions.ts 말 걸기) */
+export function parcelFor(n: Npc): string | null {
+  const t = G.questBoard?.taken;
+  return t?.food && !t.won && receivesFood(t.food, n) ? foodText(t.food) : null;
+}
+export function handParcel(n: Npc): boolean {
+  const t = G.questBoard?.taken;
+  if (!t?.food || !parcelFor(n)) return false;
+  handFood(t.food, n);
+  if (G.questErrands?.food?.id === t.id) G.questErrands.food = undefined; // 이미 나른 종이는 다시 붙지 않는다
+  questWon(t.id);
   return true;
 }
 
@@ -109,7 +180,8 @@ export function collectPay(): number {
 export function dropQuest(): boolean {
   const t = G.questBoard?.taken;
   if (!t || t.won) return false;
-  lordH.money += t.pay;
+  lordH.money += t.pay + (t.food?.cost ?? 0);
+  if (t.food) returnFood(t.food);
   G.questBoard = null;
   return true;
 }
@@ -125,17 +197,17 @@ export const forestKingWon = () => questWon(KING);
 
 /** 자정 (world.ts): 기한이 지난 의뢰는 없던 일이 된다. 이긴 의뢰의 품삯은 언제든 받는다 */
 export function questMidnight() {
-  const t = G.questBoard?.taken;
-  if (!t || t.won || dayOf() <= t.until || !dropQuest()) return;
-  log(`[임시] ${questOf(t.id)?.name ?? '맡은'} 의뢰의 기한이 지났다.`);
+  const t = G.questBoard?.taken, name = t && questOf(t.id)?.name;
+  if (t && !t.won && dayOf() > t.until && dropQuest()) log(`[임시] ${name ?? '맡은'} 의뢰의 기한이 지났다.`);
+  pinErrands(); // 돌아온 꾸러미까지 센 다음에 고른다
 }
 
 /** [목표]의 서브 목표 (ui/objective.ts) */
 export function questObjective(): { title: string; next: string; detail?: string } | null {
   const t = G.questBoard?.taken, q = t && questOf(t.id);
   if (!q || P.gone) return null;
-  const left = t.until - dayOf();
+  const left = t.until - dayOf(), when = left <= 0 ? '오늘까지' : `${left}일 남음`;
   return t.won
     ? { title: `의뢰: ${q.name}`, next: `[임시] 중앙 여관 게시판에서 품삯 ${t.pay}닢을 받는다` }
-    : { title: `의뢰: ${q.name}`, next: `[임시] 가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기 (${left <= 0 ? '오늘까지' : `${left}일 남음`})`, detail: q.desc };
+    : { title: `의뢰: ${q.name}`, next: q.food ? `[임시] ${q.where} 사람에게 ${q.foes} 건네기 (${when})` : `[임시] 가을빛 구릉 ${q.where}에서 ${q.foes} 쓰러뜨리기 (${when})`, detail: q.desc };
 }

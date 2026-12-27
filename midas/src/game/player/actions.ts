@@ -64,6 +64,7 @@ import { playerLockedDoor, refusesPlayerTrade } from '../village/shopClosure';
 
 /** 원한 깊은 장사꾼의 거절 (village/shopClosure.ts refusesPlayerTrade) */
 const TRADE_REFUSE = ['너한테 팔 물건은 없어.', '딴 데 가서 알아봐.', '네 돈은 안 받아.'];
+import { handParcel, parcelFor } from '../village/questBoard';
 import { omenLine, tellerReach, tellerReady } from '../village/fortune';
 import { atCounter, counterReach, shopLockedNotice, storeMenu } from '../village/shops';
 import { LIVESTOCK_LABELS } from '../village/households';
@@ -1226,6 +1227,16 @@ pleaScene.open = openPlea;
 function openHouseholdHelp(n: Npc, continueTalk: () => void): boolean {
   const h = n.home;
   if (h === P.home || h.visitor || n.outsider || n.fugitive || n.key === 'sleep' || n.glow || pMonster()) return false;
+  // 여관 게시판에서 맡은 배달 (village/questErrands.ts). 받을 집은 굶는 집이라 도움을 청하는 말보다 먼저 묻는다
+  const parcel = parcelFor(n);
+  if (parcel) {
+    n.met = true;
+    choose(`[임시] ${n.name}의 집에 가져온 꾸러미가 있다.`, [
+      { label: `맡아 온 ${parcel} 건네기`, fn: () => { if (handParcel(n)) say(n, '[임시] “……영주가 보냈다고? 받아 두지. 오늘 저녁은 되겠군.”'); } },
+      { label: '다른 이야기를 한다', fn: continueTalk },
+    ], n);
+    return true;
+  }
   if (pleaToPlayer(n, dayOf())) {
     openPlea(n);
     return true;

@@ -3,10 +3,13 @@
 import { idleUrl, tintOf } from '../battle-dd/art';
 import { FOES as ROW_FOES } from '../battle-dd/monsters';
 import { hash01 } from '../core/random';
+import { J } from '../core/korean';
 import { G } from '../core/state';
 import { dayOf } from '../core/time';
 import { render } from '../render/render';
-import { clearedToday, collectPay, dropQuest, partyOut, takeQuest, todaysPapers, whyNot, type Quest } from '../village/questBoard';
+import { clearedToday, collectPay, dropQuest, partyOut, takeQuest, todaysPapers, turnInGoods, whyNot, type Quest } from '../village/questBoard';
+import { goodsHeld } from '../village/questErrands';
+import { paintItem } from './itemIcons';
 import { log } from './log';
 import { playSfx } from './sfx';
 
@@ -15,6 +18,7 @@ const REFUSED = {
   cleared: '[임시] 이미 끝난 일이다.',
   out: '[임시] 다른 일행이 이 의뢰를 들고 나갔다.',
   poor: '[임시] 영주 금고에 돈이 모자라 지금은 맡을 수 없다.',
+  short: '[임시] 아직 다 모으지 못했다.',
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, ...kids: (Node | string)[]) => {
   const e = document.createElement(tag);
@@ -24,6 +28,14 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, ...kids:
 };
 const skulls = (n: number) => { const s = el('span', 'skulls', '☠'.repeat(n)); s.append(el('i', '', '☠'.repeat(5 - n))); s.setAttribute('aria-label', `난이도 ${n}`); return s; };
 function picture(q: Quest) {
+  if (q.art.item) {
+    const cv = el('canvas', '');
+    cv.width = cv.height = 16;
+    cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', q.foes);
+    paintItem(q.art.item, cv);
+    return cv;
+  }
   const im = el('img', '');
   const row = q.art.row ? ROW_FOES[q.art.row] : ROW_FOES.unclean_giant_B;
   const p = { ...row, art: q.art.art ?? row.art, tint: q.art.tint };
@@ -64,13 +76,14 @@ export function openQuestBoard() {
     const act = (label: string, fn: () => void, sfx: 'coin' | 'click' = 'click') => { const b = el('button', '', label); b.onclick = () => { playSfx(sfx); fn(); fold.remove(); draw(); }; return b; };
     const days = t ? t.until - dayOf() + 1 : q.days;
     const buttons = el('nav', '');
-    if (t?.won) buttons.append(act(`품삯 ${t.pay}닢을 받는다`, () => { const got = collectPay(); log(`[임시] 게시판에서 의뢰 품삯 ${got}닢을 받았다.`); }, 'coin'));
+    if (q.goods) { if (!no) buttons.append(act('물건을 넘긴다', () => { const got = turnInGoods(q.id); if (got) log(`[임시] 게시판에 ${J(q.foes, '을', '를')} 넘기고 ${got}닢을 받았다.`); }, 'coin')); }
+    else if (t?.won) buttons.append(act(`품삯 ${t.pay}닢을 받는다`, () => { const got = collectPay(); log(`[임시] 게시판에서 의뢰 품삯 ${got}닢을 받았다.`); }, 'coin'));
     else if (t) buttons.append(act('의뢰를 놓는다', dropQuest));
     else if (!no) buttons.append(act('맡는다', () => { if (takeQuest(q.id)) log(`[임시] ${q.name} 의뢰를 맡았다.`); }));
     const back = act('덮는다', () => {});
     buttons.append(back);
     const info = el('section', '', el('strong', '', q.name), skulls(q.skulls), el('p', '', q.desc),
-      el('p', '', `곳: 가을빛 구릉, ${q.where}`, el('br', ''), `잡을 것: ${q.foes}`, el('br', ''), `품삯: ${t?.pay ?? q.pay}닢`, ...(t?.won ? [] : [el('br', ''), `기한: ${days <= 1 ? '오늘까지' : `오늘부터 ${days}일`}`])));
+      el('p', '', q.goods || q.food ? `곳: ${q.where}` : `곳: 가을빛 구릉, ${q.where}`, el('br', ''), `${q.goods ? '구할 것' : q.food ? '나를 것' : '잡을 것'}: ${q.foes}`, ...(q.goods ? [el('br', ''), `가진 것: ${goodsHeld(q.goods)}`] : []), el('br', ''), `품삯: ${t?.pay ?? q.pay}닢`, ...(t?.won || q.goods ? [] : [el('br', ''), `기한: ${days <= 1 ? '오늘까지' : `오늘부터 ${days}일`}`])));
     if (no) info.append(el('p', 'no', REFUSED[no]));
     info.append(buttons);
     const fold = el('div', 'fold', el('article', '', picture(q), info));

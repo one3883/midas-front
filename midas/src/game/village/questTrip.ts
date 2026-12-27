@@ -23,7 +23,7 @@ import { carryTurn } from './questCarry';
 import { addNpcLog } from './farmEconomy';
 import { festivalOf } from './festival';
 import { BLAST_GATHER, isPartyMember, questBoardSpots, onTrip, tripToday, TRIP_HOME, TRIP_START } from './questParty';
-import { LORD_RESERVE, playerCleared, questOf, todaysPapers, type Quest } from './questBoard';
+import { ETERNAL_TERMS, LORD_RESERVE, playerCleared, questOf, todaysPapers, type Quest } from './questBoard';
 
 /** 해골 수마다 이길 확률 (임시값). 돌문 보스와 숲의 왕(4·5)에게는 늘 진다: 주인공이 잡을 몫이다 */
 export const WIN_CHANCE: readonly number[] = [0, 0.6, 0.5, 0.35, 0, 0];
@@ -83,7 +83,7 @@ function setOut(d: number, was?: PartyTrip['was']) {
     }
   }
   const papers = todaysPapers()
-    .filter((q) => q.id !== G.questBoard?.taken?.id && !playerCleared(q.id) && lordH.money >= q.pay + LORD_RESERVE)
+    .filter((q) => !q.food && !q.goods && !(q.id in ETERNAL_TERMS) && q.id !== G.questBoard?.taken?.id && !playerCleared(q.id) && lordH.money >= q.pay + LORD_RESERVE)
     .map((q) => ({ q, k: hash01(d, q.at[0], 8821) }))
     .sort((a, b) => a.k - b.k);
   for (const { q } of papers) {

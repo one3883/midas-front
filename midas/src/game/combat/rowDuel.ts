@@ -30,8 +30,7 @@ import { MAX_STAMINA } from '../player/stamina';
 import { outingLunch, takeLunch } from './outing';
 import { bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance, type ScareMethod } from '../rules/combatPeace';
 import { armorBonus, equippedIn } from '../rules/weapons';
-import { drawOn } from '../render/screen';
-import { drawItemIcon } from '../ui/itemIcons';
+import { paintItem } from '../ui/itemIcons';
 import { log } from '../ui/log';
 import type { Unit } from '../units/awareness';
 import { isFoeUnit } from '../units/awareness';
@@ -372,13 +371,6 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
 // ───────── 화면 ─────────
 
 type RowView = (row: RowDuel, onDone: () => void) => { destroy: () => void };
-/** 물건 그림을 전투 화면의 작은 캔버스(16×16)에 그린다 */
-const itemIcon = (id: string, cv: HTMLCanvasElement) => {
-  const g = cv.getContext('2d')!;
-  g.imageSmoothingEnabled = false;
-  g.clearRect(0, 0, cv.width, cv.height);
-  drawOn(g, () => drawItemIcon(id, 4, 4));
-};
 /** 주인공이 든 무기와 입은 방어구. 동료의 것은 세계에 물건으로 있지 않아 단계만 보인다 */
 const kitOf = (row: RowDuel, id: string): Kit => {
   if (id !== 'hero0' || row.script?.bareHands) return {};
@@ -390,7 +382,7 @@ const domView: RowView = (row, onDone) => {
   const el = document.createElement('div');
   el.className = 'dd-overlay';
   document.body.appendChild(el);
-  const h = mountBattle(el, { backdrop: postById(row.foes.map((s) => s.ref).find((u) => isFoeUnit(u))?.post)?.backdrop ?? duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row), icon: itemIcon, kit: (id) => kitOf(row, id) } });
+  const h = mountBattle(el, { backdrop: postById(row.foes.map((s) => s.ref).find((u) => isFoeUnit(u))?.post)?.backdrop ?? duelBackdrop(P.x, P.y, row.foes.some((s) => isFoeUnit(s.ref) && !!s.ref.forestKing)) ?? null, world: { battle: row.battle, onDone, ending: () => scriptEnding(row), icon: paintItem, kit: (id) => kitOf(row, id) } });
   return { destroy() { h.destroy(); el.remove(); } };
 };
 let view = domView;
