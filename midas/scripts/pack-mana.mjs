@@ -14,6 +14,7 @@ import { FONT_CELL, FONT_ERASE, FONT_FILES, ICONS, ICON_AT, ICON_COLS, ICON_SHEE
 import { pixelFont } from './ttf-pixels.mjs';
 import { manaSamples } from './mana-samples.mjs';
 import { townArt } from './town-props-art.mjs';
+import { libraryArt } from './library-art.mjs';
 import { BOX, CELLS, FOLK, FOLK_ACT_COLS, FOLK_ACT_LIST, FOLK_ACTS, FOLK_COLS, FOLK_LIST, FX, FX_CELL, PACK_COLS, PARTS, RAMPS } from '../src/game/render/manaCells.ts';
 
 const { PNG } = pngjs;
@@ -131,6 +132,7 @@ const sheets = manaSamples(join(SEED, 'packs'));
 for (const [name, { size }] of Object.entries(SAMPLES)) { const p = sheets.get(`@${name}`) ?? sheets.get(`@${name}v1`); if (p.width !== size[0] || p.height !== size[1]) throw new Error(`${name} 견본 크기가 manaTown.ts SAMPLES와 다르다: ${p.width}×${p.height}`); }
 const pack = (file) => sheets.get(file) ?? sheets.set(file, read(join(SEED, 'packs', `${file}.png`))).get(file);
 townArt(sheets, pack);
+libraryArt(sheets, pack);
 const copy = (src, [sx, sy, w, h], to, dx, dy) => { for (let y = 0; y < h * T; y++) for (let x = 0; x < w * T; x++) dot(src, sx * T + x, sy * T + y, to, dx * T + x, dy * T + y); };
 const place = blank(ATLAS_W * T, ATLAS_H * T);
 for (const [name, { file, at, dye, blue }] of Object.entries(CUTS)) {

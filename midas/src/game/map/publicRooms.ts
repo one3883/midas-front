@@ -1,6 +1,6 @@
 // 새로 짠 공공건물 다섯과 마법사 저택 (2026-12-27 실내 개편 5·6단계). 형식과 쓰는 곳은 roomPlan.ts와 같고, roomPlan.ts NEW_ROOMS에 함께 실린다.
 // open = 남이 드나드는 곳(일과와 심부름은 여기로만 간다), jail = 유치장, desks·teach = 교실 자리 (map.ts publicFloors, jailT, furniture.ts)
-import { at, free, guestRoom, idleTable, kitchen, onTop, row, type BedSpot, type Item, type NewRoom, type Spot } from './roomKit.ts';
+import { at, free, guestRoom, idleTable, kitchen, onTop, row, slopeFloor, type BedSpot, type Item, type NewRoom, type Spot } from './roomKit.ts';
 
 /** 교실 책상: 두 사람이 앉는 책상의 왼쪽 칸과 줄. 앉는 칸은 책상 아랫줄이다 */
 const DESK_X = [2, 5, 12, 15], DESK_Y = [7, 10, 13];
@@ -9,6 +9,8 @@ const SEATS: readonly Spot[] = DESK_Y.flatMap((y) => DESK_X.flatMap((x): Spot[] 
 const NAMED: readonly Spot[] = [[2, 8], [5, 8], [12, 8], [2, 14], [3, 14], [15, 8]];
 /** 유치장 쇠창살: 가운데 한 칸이 문 자리로 비어 있다 */
 const bars = (y: number, ...xs: number[]): Item[] => xs.map((x) => at('bars', x, y));
+/** 난간: x부터 w칸. 위층 바닥 맨 아랫줄(5줄)을 막는다 */
+const rail = (x: number, w: number): Item[] => range(x, x + w - 1).map((k) => at(k === x ? 'railL' : k === x + w - 1 ? 'railR' : 'railM', k, 5));
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, k) => from + k);
 
 export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
@@ -45,17 +47,26 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
     ],
     glass: [[6, 2], [10, 2], [15, 2], [24, 2], [27, 2]], wall: [['painting', 8, 0], ['pic1', 11, 0], ['pic4', 21, 0]], rugs: [['rugBlue', 22, 6, 5, 3]],
   },
-  // 언덕 위 도서관: 벽마다 책장, 가운데 긴 책상, 오른쪽은 지도와 진기한 것을 두는 방. 누구의 집도 아니다 (map.ts LIBRARY)
+  // 언덕 위 도서관 (Grand Library 팩): 왼쪽은 위층 서가 복도와 비스듬한 계단, 아래층 서가. 오른쪽은 진열장과 달돌이 있는 전시실. 벽이 네 줄이다. 누구의 집도 아니다 (map.ts LIBRARY)
   '마을 도서관': {
-    at: [57, 395], w: 30, h: 15, exit: [9, 13],
-    floor: [[1, 2, 17, 11], [18, 6, 2, 1], [20, 2, 9, 9]], doors: [[18, 6, 2, 1]],
+    at: [148, 406], w: 48, h: 25, exit: [12, 23], pack: 'library', slope: [11, 10],
+    floor: [[1, 2, 24, 4], ...slopeFloor([11, 10]), [1, 10, 24, 5], [10, 15, 6, 5], [1, 20, 24, 3], [25, 12, 2, 2], [27, 6, 20, 16]], doors: [[25, 12, 2, 2]],
     items: [
-      at('bookOak', 1, 2), at('bookOak', 3, 2), at('oldBooks', 5, 2), at('bookOak', 8, 2), at('oldBooks', 11, 2), at('bookOak', 13, 2), at('bookOak', 15, 2),
-      ...idleTable(2, 6, 'Oak', 'book', 'candle', 'scroll'), ...idleTable(11, 6, 'Oak', 'scroll', 'candle', 'book'), at('lectern', 9, 5),
-      at('bookPile', 1, 9), at('bookPile', 17, 9), at('potted', 7, 12), at('potted', 11, 12), at('shelf3', 1, 12), ...onTop(1, 12, 'book', 'scroll', 'book'), at('shelf3', 14, 12), ...onTop(14, 12, 'scroll', 'book', 'book'), at('armchair', 4, 10), at('armchair', 13, 10),
-      ...row(2, ['bookRed', 20], ['bookRed', 22], ['curio', 25], ['bookRed', 27]), at('globe', 20, 5), at('desk3', 23, 6), ...onTop(23, 6, 'scroll', 'candle', 'book'), at('armchair', 26, 9), at('bookPile', 28, 5), at('oldBooks', 21, 10), at('bookPile', 23, 10),
+      // 위층 복도: 벽 가득한 책장과 가운데 창, 아래가 내려다보이는 난간
+      ...row(2, ['bookWide', 1], ['bookWide', 5], ['benchPink', 10], ['bookWide', 13], ['bookWide', 17], ['bookWide', 21]), ...rail(1, 14), ...rail(16, 9), at('bookPile', 24, 4),
+      // 아래층: 계단 양옆 책장, 책 사다리, 흩어진 책
+      ...row(10, ['bookWide', 1], ['bookWide', 5], ['potted', 9], ['bookWide', 17], ['bookWide', 21]), at('bookStep', 2, 12), at('bookHeap', 7, 13), at('bookPile', 1, 14), at('lectern', 20, 13), at('benchPink', 21, 14),
+      // 출구로 내려가는 복도와 양옆 책장 칸
+      { ...at('benchTall', 10, 17), deep: 2 }, { ...at('benchTall', 15, 17), deep: 2 },
+      ...row(20, ['bookWide', 1], ['bookWide', 5], ['bookWide', 17], ['bookWide', 21]), at('bookHeap', 1, 22), at('bookTeal', 6, 22), at('bookStep', 19, 22), at('bookPile', 24, 22),
+      // 전시실: 창과 두 짝 문이 난 벽 앞에 진열장, 한가운데 붉은 길, 왼쪽에 푸른 수정이 선 달돌, 오른쪽 아래 접수대
+      ...row(6, ['bookWide', 27], ['bookWide', 43]), { ...at('caseGems', 31, 9), deep: 2 }, { ...at('caseMap', 40, 9), deep: 2 }, at('lectern', 34, 9), at('lecternFlat', 39, 9),
+      { ...at('caseTall', 27, 11), deep: 2 }, { ...at('moon', 31, 14), deep: 2 }, { n: 'crystal', x: 32, y: 13, z: 14 }, at('globe', 32, 16),
+      { ...at('caseBlue', 41, 13), deep: 2 }, { ...at('caseGold', 44, 13), deep: 2 }, at('lecternFlat', 42.5, 13),
+      at('benchPink', 29, 18), at('benchPink', 29, 21), at('potted', 27, 21), at('bookPile', 34, 21),
+      at('libDesk', 40, 18), at('libDrawers', 43, 18), { n: 'openBook', x: 40.5, y: 17.3, z: 18 }, { n: 'candle', x: 43, y: 17.3, z: 18 }, { n: 'bookSmall', x: 44, y: 17.3, z: 18 }, free('stoolLib', 42, 19), at('bookHeap', 45, 21), at('geode', 46, 9),
     ],
-    glass: [[7, 2], [10, 2], [24, 2]], wall: [['pic1', 17, 0]], rugs: [['rugBlue', 2, 6, 5, 3], ['rugBlue', 11, 6, 5, 3], ['rugFine', 22, 6, 5, 3]],
+    glass: [[9, 2], [10, 2], [12, 2], [32, 6], [34, 6], [39, 6], [41, 6]], wall: [['doubleDoor', 36, 5]], rugs: [['rugLibrary', 35, 7, 4, 14], ['rugLibrary', 28, 17, 6, 5], ['rugLibrary', 18, 11, 6, 3]],
   },
   // 앞방은 초소, 오른쪽 위는 경비대장 식구 침실, 오른쪽 아래는 쇠창살 친 유치장
   '경비 초소': {

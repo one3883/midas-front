@@ -243,7 +243,7 @@ for (const { plan, room } of newRooms) {
 }
 for (const { name, plan, room, exit } of newRooms) {
   const [x0, y0] = plan.at;
-  const hit = kept.find((o) => { if (o === room || o.type !== 'warp') return false; const r = rectOf(o); return o.x < x0 + plan.w + 1 && o.x + r.w / 8 > x0 && o.y < y0 + plan.h + 2 && o.y + r.h / 8 + 2 > y0; });
+  const hit = kept.find((o) => { if (o === room || (o.type !== 'warp' && o.type !== 'sky')) return false; const r = rectOf(o); return o.x < x0 + plan.w + 1 && o.x + r.w / 8 > x0 && o.y < y0 + plan.h + 2 && o.y + r.h / 8 + 2 > y0; });
   if (hit) throw new Error(`${name}이 ${hit.name}에 닿는다`);
   for (const [fx, fy, fw, fh] of [...plan.floor, [...plan.exit, 1, 1]]) for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) L[GROUND][I(x0 + fx + x, y0 + fy + y)] = GRASS;
   for (const [x, y] of solidCells(plan, wide)) L[PROP][I(x0 + x, y0 + y)] = MARK;

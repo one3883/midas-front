@@ -205,7 +205,7 @@ export function fixedCells(r: NewRoom): Spot[] {
   const block = ([x, y]: Spot, half: number, rows: number, open = true) => Array.from({ length: (2 * half + 1) * rows }, (_, k): Spot => [x - half + (k % (2 * half + 1)), y - Math.floor(k / (2 * half + 1))]).filter(([a, b]) => !open || a !== x || b !== y);
   return [
     ...(r.climb ? (r.wide ? block(r.climb, 1, 3) : block(r.climb, 0, 2)) : []), ...(r.dive ? block(r.dive, 1, 3) : []),
-    ...(r.fire ? block([r.fire[0] + 1, r.fire[1]], 1, 1, false) : []), ...(isUpstairs(r) ? block(r.exit, 1, 1) : []),
+    ...(r.fire ? block([r.fire[0] + 1, r.fire[1]], 1, 1, false) : []), ...(isUpstairs(r) ? block(r.exit, 1, 1) : []), ...(r.slope ? [1, 2, 3, 4, 5].map((k): Spot => [r.slope![0] + k, r.slope![1]]) : []),
   ];
 }
 /** 막는 칸 모두. widthOf = 조각의 너비(칸). 벽난로는 벽 안에 있어 막지 않는다 */

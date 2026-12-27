@@ -6,7 +6,7 @@ import { G } from '../src/game/core/state';
 import { dayOf, seasonOf } from '../src/game/core/time';
 import { initVillage } from '../src/game/initVillage';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { BASE_B_COUNT, cabinAt, houses, LIBRARY, NEW_HOMES, VIKING_CABINS, warpIn, warpOut, pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON } from '../src/game/map/map';
+import { BASE_B_COUNT, cabinAt, houses, LIBRARY, NEW_HOMES, VIKING_CABINS, warpIn, warpOut, pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON, SKY } from '../src/game/map/map';
 import { bfs } from '../src/game/map/path';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, RIVER, ROAD, WALL } from '../src/game/map/tiles';
 import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_LIBRARY, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
@@ -150,6 +150,11 @@ const reach = walkFrom(...outside);
   const inside = new Set([I(...LIBRARY.exit)]), floor = new Set(LIBRARY.floors.map(([x, y]) => I(x, y)));
   for (const i of inside) for (const n of [i + 1, i - 1, i + W, i - W]) if (floor.has(n) && pass(n % W, Math.floor(n / W))) inside.add(n);
   assert.ok(LIBRARY.floors.every(([x, y]) => !pass(x, y) || inside.has(I(x, y))), '도서관 안에 갇힌 칸이 없다');
+  // 2026-12-28에 방이 하늘섬과 넉 줄 겹쳐, 문간에 서면 하늘섬이 보였다
+  for (const r of [LIBRARY, ...VIKING_CABINS]) assert.ok(r.x + r.w <= SKY!.x || SKY!.x + SKY!.w <= r.x || r.y + r.h <= SKY!.y || SKY!.y + SKY!.h <= r.y, `${r.name}이 하늘섬과 겹치지 않는다`);
+  // 비스듬한 계단: 아래층에서 위층 복도까지 걸어 오른다
+  const upper = I(LIBRARY.x + 3, LIBRARY.y + 4);
+  assert.ok(pass(upper % W, Math.floor(upper / W)) && inside.has(upper), '계단으로 위층 복도에 오른다');
   assert.ok(inside.size > 100, `도서관이 넉넉하다 (${inside.size}칸)`);
   assert.ok(manaRooms().some((r) => r.name === LIBRARY.name && r.x === LIBRARY.x && r.y === LIBRARY.y), '도서관 방 그림');
   assert.deepEqual(houseCellAt(LIBRARY.door[0], LIBRARY.door[1] - 6), LIBRARY.exit, '관전에서 지붕을 눌러도 안이 보인다');

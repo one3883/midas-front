@@ -1,5 +1,7 @@
 // 새로 짠 실내 방 자료의 형식과 도구 (roomPlan.ts, homeRooms.ts). 순수 자료만 둔다.
 
+/** 비스듬한 계단에서 벽 안으로 난 걷는 칸들. 좌우·위아래로 이어져 대각선으로 밀어도 미끄러지며 오른다 */
+export const slopeFloor = ([x, y]: Spot): Box[] => [[x, y - 1, 1, 1], [x + 1, y - 2, 1, 2], [x + 2, y - 3, 1, 2], [x + 3, y - 4, 1, 2], [x + 4, y - 4, 1, 1]];
 /** 방에 놓는 것 하나. x·y = 맨 아랫줄 왼쪽 칸. flat = 사람이 겹쳐 서는 침대. z = 앞뒤를 가르는 줄(탁자 위 물건은 탁자의 줄). deep = 막는 줄 수(식탁은 2). free = 걸어서 지나갈 수 있는 칸에 세운 가구(의자). loot = 뒤져 볼 궤짝 번호 (dungeonPlan.ts) */
 export interface Item { n: string; x: number; y: number; flat?: boolean; flip?: boolean; z?: number; deep?: number; free?: true; loot?: number }
 export type Box = readonly [x: number, y: number, w: number, h: number];
@@ -30,6 +32,8 @@ export interface NewRoom {
   dive?: Spot;
   /** 지하실 문이 난 칸: 벽 앞 바닥이고, 바로 위 벽에 열린 나무문이 있다. 칸을 막지 않는다 (cellarRooms.ts HATCHES) */
   hatch?: Spot;
+  /** 오른쪽 위로 비스듬히 오르는 계단의 맨 아래 칸. 한 칸 옆마다 한 줄씩 올라 다섯째 칸에서 위층 난간 줄(다섯 줄 위)에 닿는다. 걷는 칸은 slopeFloor, 계단 밑 네 칸은 막힌다 (도서관) */
+  slope?: Spot;
   /** 무언가를 숨기는 구석 칸 (cellars.ts hideSpot) */
   hide?: Spot;
   /** 바닥에 서서 늘 타는 큰 벽난로 [왼쪽 칸, 줄] (세 칸 너비) */
@@ -37,7 +41,7 @@ export interface NewRoom {
   /** 빵 굽는 돌 화덕의 불 칸. 낮에도 늘 탄다 (몸통은 items의 bakeOven) */
   bake?: Spot;
   /** 벽과 바닥 재료. 없으면 집 바깥과 같은 팩. 여관 둘은 벽이 네 줄, keep(성채)은 여섯 줄, manor(마법사 저택)는 다섯 줄, dungeon(지하실과 던전)은 네 줄이다 (render/manaRooms.ts) */
-  pack?: 'inn' | 'innUp' | 'keep' | 'manor' | 'dungeon';
+  pack?: 'inn' | 'innUp' | 'keep' | 'manor' | 'dungeon' | 'library';
   /** 한 칸 너비 창 [왼쪽 칸, 창 아래 바닥의 첫 줄] */
   glass: readonly Spot[];
   /** 두 칸 너비의 높은 창 [왼쪽 칸, 벽 맨 아랫줄] (manor) */

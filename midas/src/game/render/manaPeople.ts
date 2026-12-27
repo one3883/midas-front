@@ -11,8 +11,8 @@ import { nearLut, packRgb } from './colorLut';
 import { canvas } from './world';
 
 // ───────── 누가 무엇을 입나 ─────────
-/** 옷 조각 하나: 조각 이름, 색줄 번호, (색이 둘인 조각의) 둘째 색줄 번호 */
-export type Piece = readonly [part: PartName, tone: number, tone2?: number];
+/** 옷 조각 하나: 조각 이름, 색줄 번호, (색이 둘인 조각의) 둘째 색줄 번호, 망토 앞자락을 등 뒤로 넘기는가(openCloak) */
+export type Piece = readonly [part: PartName, tone: number, tone2?: number, drape?: 'open'];
 export type Look = { folk: FolkName; v: number } | { wear: readonly Piece[] };
 export interface Who { id: number; gender?: 'M' | 'F'; job: string; age?: number; hair?: RGB; skin?: RGB; role?: 'hero' | 'clara' | 'classmate' | 'knight'; partyRole?: QuestPartyRole; /** 굳은 팔·다리의 재질 색줄 */ hard?: { arms?: number; legs?: number } }
 
@@ -122,9 +122,9 @@ function folkOf({ id, gender, job, age = 0, role }: Who): Look | null {
   if (age > 360 && job !== '현자') return as(women ? pick(['oldWomanA', 'oldWomanB', 'oldWomanC'] as const, id, 3) : pick(['oldManA', 'oldManB'] as const, id, 3)); // 옛 세대만 늙은 몸이다
   return null;
 }
-/** 토벌대 네 사람의 고정 복장 (docs/quest-board-party.md). 폭발은 검은 모자와 빨간 옷에 갈색 단발(2026-12-28 사용자 요청), 나머지 셋은 견본에서 확정 */
+/** 토벌대 네 사람의 고정 복장 (docs/quest-board-party.md). 폭발은 검은 모자와 빨간 옷, 등 뒤로 넘긴 검은 망토에 옆머리가 긴 갈색 단발(2026-12-28 사용자 요청), 나머지 셋은 견본에서 확정 */
 const PARTY_WEAR: Record<QuestPartyRole, readonly Piece[]> = {
-  blast: [['body', 0], ['boots', 3], ['shirtF', 41], ['dressF', 41], ['wizard', INKY + 3, 26], ['bob1', 37]],
+  blast: [['body', 0], ['boots', 3], ['shirtF', 41], ['dressF', 41], ['cloak', INKY + 3, 26, 'open'], ['cloakBack', INKY + 3, 26], ['wizard', INKY + 3, 26], ['bob2', 37]],
   tank: [['body', 0], ['shirtF', 3], ['skirt', 25], ['plateBoots', 0], ['plateGloves', 0], ['plateMail', 0], ['ponytail', 34]],
   water: [['body', 0], ['boots', 13], ['shirtF', 0], ['dressF', 13], ['scarf', 18], ['longlush', 6]],
   wit: [['body', 0], ['boots', 32], ['pants', 33], ['shirt', 0], ['vest', 3], ['cloak', 18, 25], ['cloakBack', 18, 25], ['spiky1', INKY + 37]],
@@ -256,6 +256,25 @@ function drinkSeated(part: PartName, cell: number): HTMLCanvasElement {
   g.drawImage(im, sx, sy, BOX.w, waist, dx, dy, BOX.w, waist);
   return c;
 }
+const UP_CELLS = new Set(Object.values(ACTS).flatMap((a: Act) => a.u?.map((x) => x.cell) ?? []));
+const SIDE_CELLS = new Set(Object.values(ACTS).flatMap((a: Act) => a.r?.map((x) => x.cell) ?? []));
+/**
+ * 망토 앞자락을 등 뒤로 넘긴다. 팩의 망토는 서 있으면 옷을 다 덮어서, 걸쇠 줄 아래로는 몸에 겹치는 점을 지우고 몸 밖으로 나온 자락만 남긴다.
+ * 옆모습은 걸쇠보다 뒤쪽 자락을 남기고, 뒷모습은 그대로 둔다. g에는 아직 물들이지 않은 망토가, body에는 망토 없이 입은 몸이 있다
+ */
+function openCloak(g: CanvasRenderingContext2D, body: HTMLCanvasElement, cells: readonly number[]) {
+  const img = g.getImageData(0, 0, body.width, BOX.h), d = img.data, under = body.getContext('2d')!.getImageData(0, 0, body.width, BOX.h).data;
+  const clasp = new Set<number>(DYES.c3[0][1]);
+  cells.forEach((cell, n) => {
+    if (UP_CELLS.has(cell)) return;
+    let low = -1, left: number = BOX.w;
+    const each = (fn: (x: number, y: number, i: number) => void) => { for (let y = 0; y < BOX.h; y++) for (let x = 0; x < BOX.w; x++) { const i = (y * body.width + n * BOX.w + x) * 4; if (d[i + 3]) fn(x, y, i); } };
+    each((x, y, i) => { if (clasp.has(packRgb(d[i], d[i + 1], d[i + 2]))) { low = Math.max(low, y); left = Math.min(left, x); } });
+    if (low < 0) return;
+    each((x, y, i) => { if (y > low + 1 && under[i + 3] && !(SIDE_CELLS.has(cell) && x < left - 1)) d[i + 3] = 0; });
+  });
+  g.putImageData(img, 0, 0);
+}
 /** 옷 조각들을 겹쳐 칸들을 한 줄로 늘어놓은 그림 */
 function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasElement {
   const [c, g] = canvas(cells.length * BOX.w, BOX.h);
@@ -266,6 +285,7 @@ function compose(wear: readonly Piece[], cells: readonly number[]): HTMLCanvasEl
       if (DRINK.cells.includes(cell)) return tg.drawImage(drinkSeated(piece[0], cell), n * BOX.w, 0);
       tg.drawImage(art.get(piece[0])!, ...packAt(cell), BOX.w, BOX.h, n * BOX.w, 0, BOX.w, BOX.h);
     });
+    if (piece[3] === 'open') openCloak(tg, compose(wear.filter(([p]) => p !== 'cloakBack' && PARTS[p].order < PARTS.cloak.order), cells), cells);
     repaint(tg, t.width, t.height, dyeOf(piece));
     g.drawImage(t, 0, 0);
   }

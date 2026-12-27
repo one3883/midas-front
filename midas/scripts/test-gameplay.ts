@@ -16485,6 +16485,9 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(FX.every((f) => f.x + FX_CELL.ox >= 0 && f.y + FX_CELL.oy >= 0 && f.x + f.at[2] + FX_CELL.ox <= FX_CELL.w && f.y + f.at[3] + FX_CELL.oy <= FX_CELL.h), '도구 그림이 효과 칸 밖으로 잘리지 않는다');
   const who = { id: 7, gender: 'F' as const, job: '농부', hair: [70, 48, 30] as [number, number, number], skin: [214, 170, 128] as [number, number, number] };
   assert.deepEqual(lookOf(who), lookOf({ ...who }), '같은 사람은 늘 같은 차림이다');
+  const maeve = lookOf({ id: 3, job: '마법사', gender: 'F', partyRole: 'blast' }), maeveWear = 'wear' in maeve ? maeve.wear : [];
+  assert.equal(maeveWear.find(([p]) => p === 'cloak')?.[3], 'open', '메이브의 망토는 빨간 옷이 보이게 앞자락을 등 뒤로 넘긴다');
+  assert.ok(maeveWear.some(([p]) => p === 'cloakBack') && maeveWear.some(([p]) => p === 'bob2'), '메이브는 망토 안감과 옆머리 긴 단발을 갖춘다');
   const folk = (o: Partial<Parameters<typeof lookOf>[0]>) => { const l = lookOf({ id: 3, job: '농부', ...o }); return 'folk' in l ? l.folk : null; };
   assert.equal(folk({ job: '영주' }), 'king');
   assert.equal(folk({ job: '영주', gender: 'F' }), 'queen');

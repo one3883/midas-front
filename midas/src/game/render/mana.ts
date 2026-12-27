@@ -459,6 +459,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
       if (r.pack === 'castle') stamp(g, end < 0 ? 'in|wall|castle' : 'in|corner|castle', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 2 ? y % 2 : end < 0 ? 2 : 3, 1, 1]);
       else if (r.pack === 'manor') stamp(g, end < 0 ? 'in|wall|manor' : 'in|corner|manor', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 4 ? y & 1 : end < 0 ? 2 : 3, 1, 1]);
       else if (r.pack === 'keep') stamp(g, end >= 0 ? 'in|corner|keep' : 'in|wall|keep', k, y + UP, [end >= 0 ? 0 : (k + 2) % 2, row, 1, 1]);
+      else if (r.pack === 'library') stamp(g, end < 0 ? 'in|wall|library' : 'in|corner|library', k, y + UP, [Math.max(0, end), row, 1, 1]);
       else if (r.pack === 'dungeon') stamp(g, 'in|wall|dungeon', k, y + UP, [(k + 2) % 2, row, 1, 1]);
       else if (isInnPack(r.pack)) stamp(g, end >= 0 ? `in|corner|${r.pack}` : (k + 1) % 4 === 0 ? `in|post|${r.pack}` : `in|wall|${r.pack}`, k, y + UP, [end === 2 ? 3 : 0, row, 1, 1]);
       else if (bare(k - 1) || bare(k + 1)) stamp(g, `in|corner|${r.pack}`, k, y + UP, [bare(k - 1) ? 0 : 1, row, 1, 1]);
@@ -467,6 +468,11 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
     }
   }
   g.restore();
+  if (r.plan.slope) { // 계단 칸은 바닥으로 깔렸으므로 뒤의 벽을 다시 세우고 계단을 얹는다
+    const [x, y] = r.plan.slope;
+    for (let k = 0; k < 6; k++) for (let row = 0; row < 4; row++) stamp(g, 'in|wall|library', x + k - 0.5, y - 4 + row + UP, [0, row, 1, 1]);
+    stamp(g, 'in|slope', x, y - 6 + UP);
+  }
   for (const [n, x, y] of r.plan.litter ?? []) stamp(g, `in|${n}`, x, y + UP);
   const win = `in|window|${r.pack}`, rows = sun ? 3 : 2;
   for (const x of r.plan.windows) stamp(g, win, x, wallTop(r, x) + UP, [sun ? 2 : 0, 0, 2, rows]);
@@ -474,6 +480,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
   for (const [x, y] of r.plan.glass ?? []) {
     if (r.pack === 'keep') stamp(g, sun ? win : 'in|windowDark|keep', x, y - 4 + UP);
     else if (r.plan.bake) stamp(g, 'in|window|half', x, y - 2 + UP, [sun ? 5 : 4, 0, 1, rows]); // 빵집 창은 팩 견본처럼 나무틀이다
+    else if (r.pack === 'library') stamp(g, sun ? win : 'in|windowDark|library', x, y - 4 + UP);
     else if (isInnPack(r.pack)) stamp(g, sun ? win : `in|windowDark|${r.pack}`, x, y - 2 + UP);
     else stamp(g, win, x, y - 2 + UP, [sun ? 5 : 4, 0, 1, rows]);
   }
@@ -558,10 +565,12 @@ const lintelPic = (pack: RoomPack, w: number, x: number) => once(`lintel|${pack}
 /** 방을 두른 어둠과 벽 테두리. 밤빛보다 위에 얹어, 방 안이 물들어도 방 밖은 늘 같은 어둠이다 */
 const roomEdge = (r: ManaRoom) => once(`edge|${r.name}`, r.span, r.h + 2, (g) => {
   const { isFloor, wallRow } = roomGrid(r);
+  /** 비스듬한 계단 그림이 덮는 벽 */
+  const onSlope = (k: number, y: number) => { const s = r.plan.slope; return !!s && k >= s[0] - 1 && k < s[0] + 5 && y > s[1] - 4 && y <= s[1]; };
   g.translate(T / 2, 0);
   lay(g, 'in|dark', 0, r.span, r.h + 2, (k, y) => !isFloor(k, y - 2) && wallRow(k, y - 2) < 0);
   // 이어진 방: 위쪽 방의 바닥이 아래쪽 방의 벽에 바로 닿는 곳에 벽 윗면을 얇게 두른다
-  if (r.plan.doors || r.plan.gates) for (let y = 1; y < r.h; y++) for (let k = -1; k < r.span; k++) if (wallRow(k, y) >= 0 && isFloor(k, y - 1)) {
+  if (r.plan.doors || r.plan.gates) for (let y = 1; y < r.h; y++) for (let k = -1; k < r.span; k++) if (wallRow(k, y) >= 0 && isFloor(k, y - 1) && !onSlope(k, y)) {
     for (const [color, top, high] of [['#2d2148', 0, 8], ['#181820', 1, 6]] as const) { 
       g.fillStyle = color; // 격자가 반 칸 어긋나 있어, 위에 바닥이 있는 반 칸에만 두른다
       for (const half of [0, 1]) if (r.floor.has((y - 1) * 64 + k + half)) g.fillRect((k + half / 2) * T, (y + 2) * T + top, T / 2, high);
