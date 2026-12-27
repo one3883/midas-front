@@ -16668,6 +16668,27 @@ assert.deepEqual([2, 3, 4, 6, 8].map(denseFor), [2, 3, 2, 2, 2], '보통 창에�
       assert.ok(fit.s % px === 0 && (dots * px) % fit.s === 0, `${aw}x${ah} ${dots}단계: 캔버스 점과 그림 점이 모두 정수로 떨어진다`);
     }
   }
+  // 살짝 빗나간 누르기: 바로 밑의 단추가 먼저고, 없으면 닿는 거리 안에서 가장 가까운 단추
+  {
+    const { addHit, hitNear, recordHits, replayHits, clearHits } = await import('../src/game/ui/hits');
+    clearHits();
+    replayHits(recordHits(() => { addHit('왼쪽', 0, 0, 20, 16, () => {}); addHit('오른쪽', 30, 0, 20, 16, () => {}); }));
+    assert.deepEqual([[10, 8], [23, 8], [28, 8], [10, 23], [10, 25]].map(([x, y]) => hitNear(x, y, 8)?.id), ['왼쪽', '왼쪽', '오른쪽', '왼쪽', undefined], '가까운 단추를 고른다');
+    clearHits();
+  }
+  // 길찾기: 몇 걸음까지만 찾아도 그 안의 길은 끝까지 찾은 길과 같고, 더 먼 길은 없다고 한다. 한 농가의 밭 찾기는 지도 전체를 훑은 것과 같다
+  {
+    const { bfs } = await import('../src/game/map/path');
+    const { plotTilesOf } = await import('../src/game/village/farmEconomy');
+    const { fieldOwner: owners } = await import('../src/game/map/traces');
+    const { FIELD } = await import('../src/game/map/tiles');
+    for (const [x, y] of marketCells.slice(0, 40)) {
+      const full = bfs(marketCells[0][0], marketCells[0][1], x, y);
+      assert.deepEqual(bfs(marketCells[0][0], marketCells[0][1], x, y, undefined, 4), full && full.length <= 4 ? full : null, '네 걸음까지만 찾는다');
+    }
+    for (const h of B) assert.deepEqual(plotTilesOf(h), [...owners.keys()].filter((i) => owners[i] === B.indexOf(h) && tile[i] === FIELD), `${h.name}의 밭 칸`);
+  }
+
   const { clampEye } = await import('../src/game/ui/watchMode');
   assert.deepEqual([clampEye(3, 80, 320), clampEye(400, 80, 320), clampEye(200, 80, 320), clampEye(5, 400, 320)], [40, 280, 200, 160], '카메라는 지도 밖으로 나가지 않는다');
 

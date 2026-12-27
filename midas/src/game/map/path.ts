@@ -11,31 +11,43 @@ export const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [
 
 export let pathSearches = 0;
 
+// bfs가 쓰는 판. 한 턴에 수십 번 찾으므로 지도만 한 배열을 그때마다 만들고 지우지 않고, 회차 번호가 같은 칸만 이번 것으로 본다
+const bfsPrev = new Int32Array(W * H);
+const bfsMark = new Int32Array(W * H);
+let bfsRound = 0;
+
 /**
  * 너비 우선 탐색(BFS)으로 (sx,sy) → (tx,ty) 최단 경로를 찾는다.
  * 돌려주는 값: 밟을 칸 번호 배열 (출발 칸 제외). 길이 없으면 null.
  * pf = 지나갈 수 있는 칸인지 판단하는 함수. 도착 칸은 못 지나가는 칸이어도 들어간다 (문, 사람 자리 등).
+ * max = 이보다 긴 길은 필요 없다. 그만큼만 찾아보고 없으면 null.
  */
-export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass): number[] | null {
+export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass, max = Infinity): number[] | null {
   pathSearches++;
   if (sx === tx && sy === ty) return [];
-  const prev = new Int32Array(W * H).fill(-1); // 각 칸에 어디서 왔는지 기록
+  const prev = bfsPrev; // 각 칸에 어디서 왔는지 기록
+  const now = ++bfsRound;
   const s = I(sx, sy);
   const t = I(tx, ty);
   const q = [s];
+  bfsMark[s] = now;
   prev[s] = s;
   let h = 0;
-  while (h < q.length) {
+  let steps = 0; // 지금 꺼내는 칸까지의 걸음 수
+  let ring = 1; // 그 걸음 수인 칸이 끝나는 자리
+  while (h < q.length && bfsMark[t] !== now) {
+    if (h === ring) { steps++; ring = q.length; }
+    if (steps >= max) break;
     const c = q[h++];
-    if (c === t) break;
     const cx = c % W;
     const cy = (c / W) | 0;
     for (const [dx, dy] of D4) {
       const nx = cx + dx;
       const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const ni = I(nx, ny);
-      if (!(nx === tx && ny === ty) && !pf(nx, ny)) continue;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H || prev[ni] !== -1) continue;
+      if (bfsMark[ni] === now || (ni !== t && !pf(nx, ny))) continue; // 이미 온 칸은 다시 묻지 않는다
+      bfsMark[ni] = now;
       prev[ni] = c;
       q.push(ni);
     }
@@ -43,13 +55,14 @@ export function bfs(sx: number, sy: number, tx: number, ty: number, pf = pass): 
     if (warpTo) {
       const [wx, wy] = warpTo;
       const wi = I(wx, wy);
-      if ((wi === t || pf(wx, wy)) && prev[wi] === -1) {
+      if (bfsMark[wi] !== now && (wi === t || pf(wx, wy))) {
+        bfsMark[wi] = now;
         prev[wi] = c;
         q.push(wi);
       }
     }
   }
-  if (prev[t] === -1) return null;
+  if (bfsMark[t] !== now) return null;
   // 도착 칸에서 거꾸로 따라가며 경로를 만든다
   const p: number[] = [];
   let c = t;
@@ -111,9 +124,9 @@ export function roadPath(sx: number, sy: number, tx: number, ty: number, pf = pa
         if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
         const ni = I(nx, ny);
         const goal = ni === t;
-        if (!goal && !pf(nx, ny)) continue;
         const nd = cur + (goal ? 1 : stepCost(ni));
-        if (mark[ni] === round && dist[ni] <= nd) continue;
+        if (mark[ni] === round && dist[ni] <= nd) continue; // 이미 더 싸게 온 칸은 막혔는지 묻지 않는다
+        if (!goal && !pf(nx, ny)) continue;
         mark[ni] = round;
         dist[ni] = nd;
         prevC[ni] = c;

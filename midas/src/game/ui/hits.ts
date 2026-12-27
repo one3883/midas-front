@@ -68,5 +68,16 @@ export function hitAt(x: number, y: number): Hit | undefined {
   return undefined;
 }
 
+/** (x, y)에 걸리는 곳이 없으면 reach 안에서 가장 가까운 곳 (단추가 손끝보다 작은 화면) */
+export function hitNear(x: number, y: number, reach: number): Hit | undefined {
+  let best = hitAt(x, y), gap = reach;
+  if (best) return best;
+  for (const h of hits) {
+    const d = Math.hypot(Math.max(h.x - x, 0, x - h.x - h.w), Math.max(h.y - y, 0, y - h.y - h.h));
+    if (d < gap) [best, gap] = [h, d];
+  }
+  return best;
+}
+
 /** 지금 손가락이 누르고 있는 버튼 id (그림을 눌린 모양으로) */
 export const press = { id: '' };

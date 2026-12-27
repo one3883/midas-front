@@ -35,7 +35,7 @@ import { openRecord } from './recordPanel';
 import { devViewEnabled, openDevView } from './devView';
 import { canSleep, sleep } from '../player/stamina';
 import { tieredName } from '../rules/tools';
-import { BASE_H, BASE_W, cam, ctx } from '../render/screen';
+import { BASE_H, BASE_W, cam, ctx, fingerDots, smallDots } from '../render/screen';
 import { MINIMAP_SEASON_COLORS } from '../render/seasons';
 import { foeSprite, personSprite, playerMonsterSprite } from '../render/sprites';
 import { openTownMap } from './townMap';
@@ -507,22 +507,25 @@ function drawSelection() {
     }
   });
   addHit('sel-info', x, y, W, H, () => (G.sel = null));
-  button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
-  let followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true }) + 2 : 0;
+  const big = watch && smallDots(), h = big ? watchBtnH() : undefined; // 세로로 든 휴대폰: 카드 안의 작은 단추도 아래 줄에 크게 놓는다
+  if (!big) button('sel-rec', recX, y + 2, '정보', () => openRecord(u as Npc | Foe), { dark: true }, recW);
+  let followW = watch ? button('sel-follow', x + 3, y + H + 2, '따라가기', () => toggleFollow(u), { on: followed() === u, quiet: true, h }) + 2 : 0;
+  if (big) followW += button('sel-rec', x + 3 + followW, y + H + 2, '정보', () => openRecord(u as Npc | Foe), { h }, 42) + 2;
   // 관전: 이 사람이 얽힌 일과 그 원인 (village/chronicle.ts involvedLines)
   const told = watch ? chronicleIdOf(u) : undefined;
   if (told !== undefined) {
-    followW += button('sel-story', x + 3 + followW, y + H + 2, '얽힌 일', () => openTextPanel(`${name} · 얽힌 일`, involvedLines(told)), { quiet: true }) + 2;
+    followW += button('sel-story', x + 3 + followW, y + H + 2, '얽힌 일', () => openTextPanel(`${name} · 얽힌 일`, involvedLines(told)), { quiet: true, h }) + 2;
   }
   if (npc && devViewEnabled()) {
     // 개발 서버에서만: 이 사람의 속 (ui/devView.ts). 카드 아래에 붙인다
-    button('sel-dev', x + 3 + followW, y + H + 2, '속', openDevView, { dark: true }, Math.max(30, buttonWidth('속', { dark: true })));
+    button('sel-dev', x + 3 + followW, y + H + 2, '속', openDevView, { dark: true, h }, Math.max(30, buttonWidth('속', { dark: true })));
   }
   if (hSum && npc) {
-    button('sel-house', x + W - houseW - 3, y + 2, '사정', () => {
+    const [hx, hy] = big ? [x + 3, y + H + h! + 4] : [x + W - houseW - 3, y + 2];
+    button('sel-house', hx, hy, '사정', () => {
       const wLine = workNote ? `\n오늘 한 일: ${workNote}` : '';
       say(`${houseName(npc.home)} 집 사정`, hSum.lines.join('\n') + wLine);
-    }, { dark: true }, houseW);
+    }, { dark: true, h }, big ? 42 : houseW);
   }
 }
 
@@ -739,29 +742,33 @@ function drawNews(right: number, bottom: number) {
   }
 }
 
-/** 관전 모드의 단추: 가까이·멀리·지도·연대기·메뉴, 그 왼쪽에 멈춤·1배·3배·10배 (ui/watchMode.ts). 자리와 크기는 drawDock과 같다 */
+/** 관전 모드 단추의 높이 (기준 점) */
+const watchBtnH = () => (smallDots() ? Math.ceil(fingerDots(36)) : BTN_H);
+
+/** 관전 모드의 단추: 가까이·멀리·지도·연대기·메뉴, 그 왼쪽에 멈춤·1배·3배·10배 (ui/watchMode.ts). 자리와 크기는 drawDock과 같고, 세로로 든 휴대폰에서는 손끝만 하게 키운다 */
 function drawWatchDock() {
-  const x = BASE_W - DOCK_W, top = BASE_H - DOCK_STEP * 5;
-  const zoom = (id: string, label: string, i: number, step: number) =>
-    button(id, x, top + i * DOCK_STEP, label, () => zoomEye(step), { disabled: !canZoomEye(step), quiet: true }, DOCK_W);
+  const big = smallDots(), h = watchBtnH(), dockW = big ? Math.ceil(fingerDots(42)) : DOCK_W, step = big ? h + 3 : DOCK_STEP;
+  const x = BASE_W - dockW, top = BASE_H - step * 5;
+  const zoom = (id: string, label: string, i: number, by: number) =>
+    button(id, x, top + i * step, label, () => zoomEye(by), { disabled: !canZoomEye(by), quiet: true, h }, dockW);
   zoom('watch-in', '+', 0, 1);
   zoom('watch-out', '-', 1, -1);
-  button('dock-map', x, top + 2 * DOCK_STEP, '', openTownMap, { icon: 'iconMapScroll', quiet: true }, DOCK_W);
-  button('dock-log', x, top + 3 * DOCK_STEP, '', openChronicle, { icon: 'iconBook', quiet: true }, DOCK_W);
-  button('dock-menu', x, top + 4 * DOCK_STEP, '', openMenu, { icon: 'iconGear', quiet: true }, DOCK_W);
+  button('dock-map', x, top + 2 * step, '', openTownMap, { icon: 'iconMapScroll', quiet: true, h }, dockW);
+  button('dock-log', x, top + 3 * step, '', openChronicle, { icon: 'iconBook', quiet: true, h }, dockW);
+  button('dock-menu', x, top + 4 * step, '', openMenu, { icon: 'iconGear', quiet: true, h }, dockW);
   const speeds = [
     { id: 'watch-stop', label: '멈춤', on: watchSpeed() === 0, fn: toggleWatchStop },
     ...WATCH_SPEEDS.map((n) => ({ id: `watch-x${n}`, label: `${n}배`, on: watchSpeed() === n, fn: () => setWatchSpeed(n) })),
   ];
-  const w = Math.max(...speeds.map((s) => buttonWidth(s.label, { font: 7 })));
-  speeds.forEach((s, i) => button(s.id, x - 2 - (speeds.length - i) * (w + 1), top + 4 * DOCK_STEP, s.label, s.fn, { font: 7, on: s.on, quiet: true }, w));
-  drawNews(x - 2, top + 4 * DOCK_STEP - 2);
+  const w = Math.max(big ? Math.ceil(fingerDots(44)) : 0, ...speeds.map((s) => buttonWidth(s.label, { font: 7 })));
+  speeds.forEach((s, i) => button(s.id, x - 2 - (speeds.length - i) * (w + 1), top + 4 * step, s.label, s.fn, { font: 7, on: s.on, quiet: true, h }, w));
+  drawNews(x - 2, top + 4 * step - 2);
   // 왼쪽 아래: 따라가거나 집 안을 보는 동안 바깥으로 물러나는 [닫기]와 그 집의 층들
   if (!lookingClose()) return;
-  const y = top + 4 * DOCK_STEP;
+  const y = top + (big ? 3 : 4) * step; // 세로 화면은 좁아 빠르기 단추 위에 둔다
   pillText(watchTitle(), 4, y - 13, 7, GOLD, 120);
-  let bx = 3 + button('watch-back', 3, y, '닫기', leaveClose, { font: 7, quiet: true }) + 2;
-  for (const f of watchFloors()) bx += button(`watch-floor-${f.label}`, bx, y, f.label, () => openRoom(f.cell), { font: 7, on: f.on, quiet: true }) + 1;
+  let bx = 3 + button('watch-back', 3, y, '닫기', leaveClose, { font: 7, quiet: true, h, minW: big ? w : 0 }) + 2;
+  for (const f of watchFloors()) bx += button(`watch-floor-${f.label}`, bx, y, f.label, () => openRoom(f.cell), { font: 7, on: f.on, quiet: true, h, minW: big ? w : 0 }) + 1;
 }
 
 /**

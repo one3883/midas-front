@@ -69,7 +69,7 @@ export class VillageStage {
   tint = 0xffffff;
   private readonly litTiles = new Map<number, HTMLCanvasElement | null>();
   private readonly setPixels = new Map<string, ImageData>();
-  private readonly lightMaps = new Map<string, { canvas: HTMLCanvasElement; texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image }>();
+  private readonly lightMaps = new Map<string, { canvas: HTMLCanvasElement; texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image; pixels: ImageData; sent: boolean }>();
   private readonly halos = new Map<number, HTMLCanvasElement>();
   private foot?: HTMLCanvasElement;
 
@@ -338,7 +338,8 @@ export class VillageStage {
           }
           let image = this.pictures[this.used++];
           if (!image) this.pictures.push(image = this.scene.add.image(0, 0, tex.key, frame));
-          image.setTexture(tex.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
+          if (image.texture !== tex || image.frame.name !== frame) image.setTexture(tex.key, frame);
+          image.setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
             .setPosition(wx, wy).setDisplaySize(S, S)
             .setBlendMode('NORMAL').setAlpha(1).setTint(tl, tr, bl, br)
             .setDepth(drawOrderDepth(0.1 + ot.baseY * 0.001 + ot.layerOrder * 0.00001, this.used));
@@ -382,12 +383,14 @@ export class VillageStage {
     const texture = cached.texture;
     let frame = '__BASE';
     if (sx || sy || sw !== source.width || sh !== source.height) {
-      frame = [sx, sy, sw, sh].join(',');
+      frame = `${sx},${sy},${sw},${sh}`;
       if (!texture.has(frame)) texture.add(frame, 0, sx, sy, sw, sh);
     }
     let image = this.pictures[this.used++];
     if (!image) this.pictures.push(image = this.scene.add.image(0, 0, texture, frame));
-    image.setTexture(texture.key, frame).setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
+    // 화면이 거의 그대로면 같은 차례에 같은 그림이 온다. 그림을 갈아 끼우는 것이 그리기에서 가장 비싸므로 바뀔 때만 한다
+    if (image.texture !== texture || image.frame.name !== frame) image.setTexture(texture.key, frame);
+    image.setVisible(true).setOrigin(0).setRotation(0).setFlip(false, false)
       .setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w, h)
       .setBlendMode('NORMAL').setAlpha(1).setTint(this.tint).setDepth(drawOrderDepth(this.curDepth, this.used));
     return image;
@@ -403,12 +406,18 @@ export class VillageStage {
       canvas.height = h;
       const texture = this.scene.textures.addCanvas(key, canvas)!;
       const image = this.scene.add.image(0, 0, key).setOrigin(0).setBlendMode(kind === 'add' ? this.blends.ADD : this.blends.NORMAL);
-      this.lightMaps.set(key, m = { canvas, texture, image });
+      this.lightMaps.set(key, m = { canvas, texture, image, pixels: new ImageData(w, h), sent: false });
     }
-    const pixels = new ImageData(w, h);
-    pixels.data.set(data);
-    m.canvas.getContext('2d')!.putImageData(pixels, 0, 0);
-    m.texture.refresh();
+    // 카메라가 멈춰 있으면 앞 장면과 같을 때가 많다. 바뀐 점이 있을 때만 그림 카드로 다시 올린다
+    const next = new Uint32Array(data.buffer, data.byteOffset, w * h), old = new Uint32Array(m.pixels.data.buffer);
+    let same = m.sent;
+    for (let i = 0; same && i < next.length; i++) same = next[i] === old[i];
+    if (!same) {
+      m.sent = true;
+      m.pixels.data.set(data);
+      m.canvas.getContext('2d')!.putImageData(m.pixels, 0, 0);
+      m.texture.refresh();
+    }
     m.texture.setFilter(0); // 0 = LINEAR (Phaser.Textures.FilterMode). refresh가 픽셀용으로 되돌리므로 매번 다시 정한다. 이 그림만 부드럽게 늘린다
     m.image.setVisible(true).setPosition(cam.camX * cam.cell + x, cam.camY * cam.cell + y).setDisplaySize(w * S, h * S).setDepth(drawOrderDepth(this.curDepth, this.used));
   }

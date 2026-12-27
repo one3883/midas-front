@@ -14,6 +14,7 @@ export interface ButtonOpts {
   minW?: number;
   maxW?: number; // 지정하면 버튼 최대 폭을 이 값으로 제한
   lines?: string[]; // 긴 글을 여러 줄로 나눠 쓴다 (label 대신 그린다). 버튼 높이는 linesHeight
+  h?: number; // 높이 (보통 줄 수대로)
   quiet?: true; // 누르는 소리를 내지 않는다: 행동 버튼(땅 갈기·공격)은 그 행동의 소리만 난다
   dark?: boolean; // 지도 위 HUD 버튼: 옛 그림일 때만 테두리 안쪽에 반투명 검은 바탕을 깐다
 }
@@ -39,7 +40,8 @@ export const onPress = (fn: () => void, quiet?: true) => (quiet ? fn : () => { p
 export function button(id: string, x: number, y: number, label: string, fn: () => void, o: ButtonOpts = {}, w?: number): number {
   const bw = w ?? buttonWidth(label, o);
   const down = press.id === id && !o.disabled;
-  const bh = linesHeight(o.lines?.length ?? 1);
+  const bh = o.h ?? linesHeight(o.lines?.length ?? 1);
+  const ty = y + (o.h ? Math.floor((bh - BTN_H) / 2) : 0); // 높이를 정해 준 단추는 글자를 가운데에
   nine(down ? 'buttonDown' : o.on ? 'buttonOn' : 'button', x, y, bw, bh);
   if (o.dark && !uiDressed()) {
     ctx.fillStyle = 'rgba(0,0,0,.62)';
@@ -57,7 +59,7 @@ export function button(id: string, x: number, y: number, label: string, fn: () =
     const shown = (o.lines ?? [label]).map((l) => clip(l, f, availW));
     if (!o.icon && !o.lines) tx = x + Math.max(5, Math.round((bw - textWidth(shown[0], f)) / 2)); // 폭을 정해 준 단추는 글자를 가운데에
     clipRect(x + 2, y + 1, bw - 4, bh - 2, () => {
-      shown.forEach((l, i) => text(l, tx, y + (f === 7 ? 4 : 3) + i * lineH(f), f, uiDressed() && (down || !o.on) ? DARK : INK));
+      shown.forEach((l, i) => text(l, tx, ty + (f === 7 ? 4 : 3) + i * lineH(f), f, uiDressed() && (down || !o.on) ? DARK : INK));
     });
   }
   ctx.globalAlpha = 1;

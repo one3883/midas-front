@@ -35,7 +35,7 @@ import { wireRoadsideHooks } from '../village/roadside';
 import { knightOf } from '../prologue/ch4';
 import { transformMenu } from '../player/transform';
 import { familyAtHome, inFamilyHouse, familyLine, type FamilyMember } from '../village/plazaFamily';
-import { BASE_W, cam, enterFullscreen, resize, toggleZoom } from '../render/screen';
+import { BASE_W, cam, enterFullscreen, fingerDots, resize, smallDots, toggleZoom } from '../render/screen';
 import { type Unit, isFoeUnit } from '../units/awareness';
 import { npcAt } from '../units/occupancy';
 import { horseAction, horseLabel } from '../village/horses';
@@ -48,7 +48,7 @@ import { turnedAwayFrom } from '../village/federation';
 import { atCounter, counterReach, shopLockedNotice } from '../village/shops';
 import { readSign } from '../village/wayfinding';
 import { endingOpen } from './endings';
-import { drag, endDrag, hitAt, press } from './hits';
+import { drag, endDrag, hitAt, hitNear, press } from './hits';
 import { joyActive, joyEnd, joyMove, joyStart, onJoystick } from './joystick';
 import { closePanel, lifeOpen, openBag, openCraft, openMenu, panelOpen } from './panels';
 import { onVisit } from './socialPanel';
@@ -481,8 +481,11 @@ function tapMap(bx: number, by: number) {
 // ───────── 관전 모드의 끌기와 두 손가락 확대 (ui/watchMode.ts) ─────────
 /** 지도를 누르고 있는 손가락(또는 마우스)의 마지막 자리 */
 const grips = new Map<number, { x: number; y: number }>();
-/** 이만큼 움직이기 전까지는 끌기가 아니라 누르기다 (화면 점) */
+/** 이만큼 움직이기 전까지는 끌기가 아니라 누르기다 (기준 점). 손끝은 누르는 동안에도 조금 미끄러진다 */
 const TAP_SLOP = 6;
+const tapSlop = () => Math.max(TAP_SLOP, fingerDots(12));
+/** 단추가 손끝보다 작은 화면(세로로 든 휴대폰)의 관전 모드에서는 살짝 빗나간 누르기도 가까운 단추로 친다 */
+const hitFor = (x: number, y: number) => (watching() && smallDots() ? hitNear(x, y, 8) : hitAt(x, y));
 /** 지금 누르기가 아직 끌기나 두 손가락이 되지 않았다 */
 let gripTap = false;
 /** 두 손가락 사이가 마지막 단계를 바꾼 때보다 이만큼 벌어지거나 좁아지면 한 단계 바꾼다 */
@@ -496,7 +499,7 @@ function gripMove(id: number, x: number, y: number) {
   const g = grips.get(id);
   if (!g) return;
   const both = grips.size === 2;
-  if (gripTap && Math.hypot(g.x - x, g.y - y) <= TAP_SLOP) return;
+  if (gripTap && Math.hypot(g.x - x, g.y - y) <= tapSlop()) return;
   gripTap = false;
   // 두 손가락이면 그 가운데가 움직인 만큼. 따라가는 중의 두 손가락은 확대만 한다
   if (!both || !followed()) panEye((g.x - x) / (both ? 2 : 1), (g.y - y) / (both ? 2 : 1));
@@ -521,7 +524,7 @@ function gripStart(id: number, x: number, y: number) {
 /** 관전 모드에서 지도를 한 번 누른다: 주민이면 고르고(정보 카드), 건물이면 집 안을 보고, 빈 곳이면 고른 것을 푼다 */
 export function watchTap(bx: number, by: number) {
   // 멀리서 보면 한 칸이 손끝보다 작다. 그려진 자리에서 가장 가까운 이를 고른다
-  let best: Unit | null = null, gap = Math.max(cam.cell * 0.9, 8);
+  let best: Unit | null = null, gap = Math.max(cam.cell * 0.9, 8, fingerDots(16));
   for (const u of [...G.npcs, ...G.foes] as Unit[]) {
     if (!inWatchView(u) || (isFoeUnit(u) ? outOfSight(u) : u.carriedBy !== undefined)) continue;
     const at = drawnPos(u);
@@ -573,13 +576,13 @@ export function setupInput(scene: Phaser.Scene) {
     if (!blocked() && (fishing.phase === 'reel' || fishing.phase === 'cast')) {
       setFishingHold(true);
     }
-    if (watching() && !blocked() && !hitAt(p.x, p.y)) return gripStart(p.id, p.x, p.y);
+    if (watching() && !blocked() && !hitFor(p.x, p.y)) return gripStart(p.id, p.x, p.y);
     if (!blocked() && !joyActive() && onJoystick(p.x, p.y)) {
       stopWalk();
       joyStart(p.id, p.x, p.y);
     } else if (!downAt) {
       downAt = { x: p.x, y: p.y, id: p.id };
-      const hit = hitAt(p.x, p.y);
+      const hit = hitFor(p.x, p.y);
       press.id = hit?.id ?? '';
       if (hit?.drag) Object.assign(drag, { from: hit.id, on: false, x: p.x, y: p.y });
       if (hit?.id === 'wait' && !blocked() && !CB && !G.dead && !G.paused && !G.monthRun && !P.gone) {
@@ -635,7 +638,7 @@ export function setupInput(scene: Phaser.Scene) {
       downAt = null;
       press.id = '';
       if (!outside && !p.wasCanceled && !wasHold) {
-        const hit = hitAt(p.x, p.y);
+        const hit = hitFor(p.x, p.y);
         if (sleepRunning()) return; // 자는 동안에는 버튼도 받지 않는다
         if (hit && hit.id === downId) hit.fn();
         else if (!hit && !moved && !blocked()) tapMap(p.x, p.y);

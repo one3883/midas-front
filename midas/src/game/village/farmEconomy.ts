@@ -214,15 +214,13 @@ export function addStock(map: Record<string, number>, key: string, delta: number
   else map[key] = next;
 }
 
+/** 지도의 모든 밭 칸 (칸 번호 순). 밭 칸은 지도를 만든 뒤 늘지 않는다. 한 턴에 수십 번 찾으므로 지도 전체를 훑지 않는다 */
+const FIELD_CELLS = fieldT.map(([x, y]) => I(x, y)).sort((a, b) => a - b);
 /** 한 집이 소유한 FIELD 칸 목록 */
 export function plotTilesOf(h: Building): number[] {
   const idx = B.indexOf(h);
   if (idx < 0) return [];
-  const res: number[] = [];
-  for (let i = 0; i < fieldOwner.length; i++) {
-    if (fieldOwner[i] === idx && tile[i] === FIELD) res.push(i);
-  }
-  return res;
+  return FIELD_CELLS.filter((i) => fieldOwner[i] === idx && tile[i] === FIELD);
 }
 
 /** 농가 하나에 인접한 주인 없는 FIELD 칸을 최대 PLOT_SIZE개 배정 */

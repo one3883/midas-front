@@ -24,6 +24,14 @@ export const resetView = (dx = 0, dy = 0) => ctx.setTransform(DENSITY, 0, 0, DEN
 /** 꽉 채우기: 손가락으로 누르는 기기(휴대폰·태블릿) */
 const FILL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
+/**
+ * 기준 1점이 손끝에 비해 너무 작은 화면인가: 휴대폰을 세로로 들면 가로 320점을 맞추느라 단추가 새끼손톱만 해진다.
+ * 이때 관전 모드는 단추를 키우고(ui/hud.ts) 살짝 빗나간 누르기도 받는다(ui/input.ts)
+ */
+export const smallDots = () => FILL && fingerDots(1) > 0.7;
+/** 화면에서 css점만큼의 길이가 기준 몇 점인가 (1cm가 40점쯤이라 손끝은 40점 안팎) */
+export const fingerDots = (css: number) => (css * (globalThis.devicePixelRatio || 1)) / cam.scale;
+
 // 픽셀 글꼴과 HUD는 투명 텍스처로 합성한다. 화면 캔버스는 Phaser가 소유한다.
 export let uiCanvas: HTMLCanvasElement;
 export let ctx: CanvasRenderingContext2D;

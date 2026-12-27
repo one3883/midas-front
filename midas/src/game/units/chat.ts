@@ -62,8 +62,8 @@ function pickChatSpot(a: Npc, b: Npc): Pos | undefined {
     if (!pass(tx, ty) || bidA[I(tx, ty)] !== room) continue;
     if (npcAt(tx, ty, a) || playerAt(tx, ty)) continue;
     if (cheb(a, { x: tx, y: ty }) <= 1 && canStep(a.x, a.y, tx, ty)) return [tx, ty];
-    const pth = bfs(a.x, a.y, tx, ty, (x, y) => pass(x, y) && bidA[I(x, y)] === room && !npcAt(x, y, a) && !playerAt(x, y));
-    if (pth && pth.length > 0 && pth.length <= 4) return [tx, ty];
+    const pth = bfs(a.x, a.y, tx, ty, (x, y) => pass(x, y) && bidA[I(x, y)] === room && !npcAt(x, y, a) && !playerAt(x, y), 4);
+    if (pth && pth.length > 0) return [tx, ty];
   }
   return undefined;
 }
