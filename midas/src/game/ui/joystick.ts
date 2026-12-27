@@ -18,8 +18,8 @@ import { cached } from './hudCache';
 
 /** 십자 버튼 가운데와 팔 길이 (320×180 기준) */
 export const JOY = {
-  cx: 28,
-  r: 20,
+  cx: 32,
+  r: 26,
   get cy() {
     return BASE_H - 48; // 화면 높이가 바뀌어도 아래에 붙는다
   },
@@ -63,11 +63,11 @@ export const joyActive = (id?: number) => (id === undefined ? st.id >= 0 : st.id
 
 const EDGE = Math.PI / 6, SLACK = 0.09;
 /**
- * 누른 자리 → 방향. 가운데 근처(4픽셀)는 멈춤. 십자라 네 방향이 넓고(저마다 60도), 두 팔 사이 모서리(30도)를 누르면 비스듬히 걷는다.
+ * 누른 자리 → 방향. 가운데 근처(5픽셀)는 멈춤. 십자라 네 방향이 넓고(저마다 60도), 두 팔 사이 모서리(30도)를 누르면 비스듬히 걷는다.
  * 이미 방향이 잡혀 있으면 경계선 근처 떨림을 막는다
  */
 function dirOf(dx: number, dy: number): [number, number] {
-  if (Math.hypot(dx, dy) < 4) return [0, 0];
+  if (Math.hypot(dx, dy) < 5) return [0, 0];
   const raw = Math.atan2(dy, dx), near = Math.round(raw / (Math.PI / 2)) * (Math.PI / 2);
   const [cdx, cdy] = st.dir;
   if (cdx || cdy) {
@@ -129,7 +129,7 @@ export function joyEnd() {
 }
 
 /** 십자의 팔 너비 */
-const ARM = 14;
+const ARM = 18;
 /** 십자의 네 팔 [가로, 세로] */
 const ARMS = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
@@ -156,9 +156,9 @@ export function drawJoystick() {
       ctx.fillRect(x, y, w, t);
       // 화살표: 바깥쪽으로 갈수록 좁아지는 세모
       ctx.fillStyle = on ? '#fff3cf' : '#e8ce96';
-      const mx = cx + ax * (r - 8), my = cy + ay * (r - 8);
-      for (let k = 0; k < 4; k++) {
-        const wide = 8 - k * 2;
+      const mx = cx + ax * (r - 11), my = cy + ay * (r - 11);
+      for (let k = 0; k < 6; k++) {
+        const wide = 12 - k * 2;
         if (ax) ctx.fillRect(ax > 0 ? mx + k : mx - k - 1, cy - wide / 2, 1, wide);
         else ctx.fillRect(cx - wide / 2, ay > 0 ? my + k : my - k - 1, wide, 1);
       }
