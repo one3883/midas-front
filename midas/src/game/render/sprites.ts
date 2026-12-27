@@ -5,6 +5,7 @@
 // 적:   짐승·괴물 시트를 쓰고, 뒤틀린 자는 재질 색으로 물들인다.
 // 사람과 적은 모두 Anim(가만히 + 걷기 시트)으로 만들어 drawUnit()으로 그린다.
 
+import { outOfSight } from '../map/cellars';
 import type { Body, CarryBundle, Foe, Item, Npc, PlacedMachine, Player, RGB } from '../core/types';
 import { BEAST_LOOKS, BEAST_ROW, beastDyed, beastFrame, beastTone, drawBeast, foeBeast, type BeastLook, type BeastName } from './manaBeast';
 import { darkCreatureTone, twistedSheetName } from '../battle/foeArt';
@@ -358,7 +359,7 @@ export function npcBubbleOf(n: Npc, nowMins = 0, nowMs = 0): BubbleContent | nul
 
 /** 적 머리 위 말풍선 내용 (동물 제외, 인간·뒤틀린 적의 명확한 상태만 표시) */
 export function foeBubbleOf(f: Foe, nowMins = 0): BubbleContent | null {
-  if (f.hidden || ANIMAL_FOE_KINDS.has(f.kind)) return null;
+  if (outOfSight(f) || ANIMAL_FOE_KINDS.has(f.kind)) return null;
   const e = (emotion: EmotionKey): BubbleContent => ({ kind: 'emotion', emotion, tag: EMOTION_TAG[emotion] });
   if (f.sleep > 0) return e('sleepy');
   if (f.fleeing) return e('fear');

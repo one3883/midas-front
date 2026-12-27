@@ -17,8 +17,8 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
     at: [2, 331], w: 41, h: 20, exit: [20, 18], pack: 'keep',
     floor: [[1, 4, 9, 8], [10, 9, 2, 1], [12, 4, 17, 14], [29, 9, 2, 1], [31, 4, 9, 8]], doors: [[10, 9, 2, 1], [29, 9, 2, 1]], open: [[1, 4, 9, 8], [12, 4, 17, 14]],
     items: [
-      // 집무실
-      ...row(4, ['bookRed', 1], ['bookRed', 3], ['bookRed', 6], ['strongbox', 8]), free('chairFrontRed', 5, 7), at('drawersGold', 4, 8), at('drawersGold', 6, 8), ...onTop(4, 8, 'scroll', 'book', 'candle', 'pouch'),
+      // 집무실. 책장 사이 빈 벽(x 3)에 레버가 있고, 그 옆 두 칸(x 4·5)이 열리는 벽이다 (village/hallDungeon.ts)
+      ...row(4, ['bookRed', 1], ['bookRed', 6], ['strongbox', 8]), free('chairFrontRed', 5, 7), at('drawersGold', 4, 8), at('drawersGold', 6, 8), ...onTop(4, 8, 'scroll', 'book', 'candle', 'pouch'),
       at('globe', 1, 7), at('bookPile', 1, 8), at('drawersRed2', 1, 11), at('drawersRed2', 3, 11), ...onTop(1, 11, 'scroll', 'ingots', 'pouch', 'book'), at('potted', 9, 11),
       // 큰 홀: 왕좌 앞으로 붉은 길, 양옆에 긴 탁자와 걸상
       at('throne', 19.5, 5), at('halberd', 17, 5), at('halberdR', 23, 5), at('brazier', 12, 5), at('brazier', 28, 5),
@@ -28,7 +28,7 @@ export const PUBLIC_ROOMS: Readonly<Record<string, NewRoom>> = {
       ...row(4, ['nightGold', 34], ['nightGold', 37]), ...row(11, ['sofaGold', 31], ['drawersGold', 35], ['robeGold', 38]), ...onTop(35, 11, 'candle', 'flowers'),
     ],
     beds: [[31, 6, 'Canopy'], [35, 4, 'Gold2'], [38, 4, 'Gold2']], sack: [31, 10], chest: [33, 11],
-    glass: [[5, 4], [14, 4], [26, 4], [34, 4], [37, 4]],
+    glass: [[14, 4], [26, 4], [34, 4], [37, 4]],
     wall: [['lordHat', 2, 0], ['pic4', 7, 0], ['bannerLong', 16, 1], ['bannerLong', 24, 1], ['axes', 19.5, 0], ['bannerLion', 31, 0], ['lordLady', 35, 0]],
     rugs: [['rugFine', 3, 6, 6, 4], ['carpet', 18, 6, 5, 12], ['rugFine', 33, 7, 5, 3]],
   },

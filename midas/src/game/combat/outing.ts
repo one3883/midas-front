@@ -86,7 +86,7 @@ export function takeLunch(id: string): boolean {
 /** 외출 중에 가방의 먹을 것을 먹으려 하면 막는다. 막았으면 true */
 export function outingBlocksEating(): boolean {
   if (!outingOn()) return false;
-  log('[임시] 외출 중에는 갈림목에서 도시락만 먹는다.');
+  log('성 밖에서는 싸 온 도시락만 먹는다. 갈림목에 닿으면 꺼내기로 한다.');
   return true;
 }
 
@@ -131,7 +131,7 @@ export function openPacking(lunch: string[] = []) {
     label: '오늘은 외출하지 않는다',
     fn: () => { G.outing = { day: dayOf(), phase: 'skip', spot: 0, lunch: [], bag: {} }; },
   });
-  choose(`[임시] 가을빛 구릉으로 외출한다. 도시락은 ${LUNCH_MAX}개까지 싼다. 외출 중에는 도시락만 먹는다. 지금 싼 것: ${lunchLine(lunch)}.`, opts, '나레이션');
+  choose(`가을빛 구릉까지 나갔다 올 참이다. 도시락은 ${LUNCH_MAX}개까지 들어간다. 돌아올 때까지 먹을 것은 이것뿐이다. 지금 싼 것: ${lunchLine(lunch)}.`, opts, '나레이션');
 }
 
 export function startOuting(lunch: string[]) {
@@ -139,7 +139,7 @@ export function startOuting(lunch: string[]) {
   const bag: Record<string, number> = {};
   for (const s of P.inv) if (s.id && s.n > 0) bag[s.id] = (bag[s.id] ?? 0) + s.n;
   G.outing = { day: dayOf(), phase: 'out', spot: 0, king: !!forestKingOf(), lunch: packed, bag };
-  log(`[임시] 도시락 ${packed.length}개를 들고 외출을 나선다. 첫 자리는 ${isAt(OUTING_SPOTS[0].name)}.`);
+  log(`도시락 ${packed.length}개를 허리에 묶고 남문을 나선다. 먼저 닿을 곳은 ${isAt(OUTING_SPOTS[0].name)}.`);
 }
 
 // ───────── 길목의 무리 ─────────
@@ -198,15 +198,15 @@ function openGuardChoice(lead: Foe) {
   const h = hourOf();
   const pHide = Math.min(0.92, 0.58 + (hasCoverNearPlayer() ? 0.22 : 0) + (h >= 21 || h < 5 ? 0.14 : 0)); // 길 위 조우와 같다 (encounters.ts)
   const food = o.lunch[0];
-  choose(`[임시] ${OUTING_SPOTS[o.spot].name}. ${cheb(P, lead)}칸 앞에서 ${group.length > 1 ? `${lead.name} ${group.length}마리가` : J(lead.name, '이', '가')} 길을 막고 있다.`, [
+  choose(`${OUTING_SPOTS[o.spot].name}. ${cheb(P, lead)}칸 앞에서 ${group.length > 1 ? `${lead.name} ${group.length}마리가` : J(lead.name, '이', '가')} 길을 막고 있다.`, [
     {
       label: '몸을 숨겨 지나간다',
       fn: () => {
         if (hash01(G.mins, o.day, 5303 + o.spot) < pHide) {
           release(180);
-          log('[임시] 몸을 낮춰 들키지 않고 지나쳤다.');
+          log('풀숲에 몸을 낮추고 지나왔다. 뒤따라오는 소리는 없다.');
         } else {
-          log('[임시] 숨으려다 들켰다.');
+          log('마른 가지를 밟았다. 고개가 이쪽으로 돌아온다.');
           startCombat(group, '발견');
         }
       },
@@ -217,7 +217,7 @@ function openGuardChoice(lead: Foe) {
       fn: () => {
         if (!food || !takeLunch(food)) return;
         release(360);
-        log(`[임시] ${J(CROPS[food].name, '을', '를')} 던져 주자 ${J(lead.name, '이', '가')} 길을 비킨다.`);
+        log(`${J(CROPS[food].name, '을', '를')} 던졌다. ${J(lead.name, '이', '가')} 그것을 물고 길에서 비켜난다.`);
       },
     },
     { label: '맞서 싸운다', fn: () => startCombat(group, '발견') },
@@ -252,28 +252,28 @@ export function openFork() {
     });
   give('도시락을 내가 먹는다', !hurtNow(P), (id) => {
     healByLunch(P);
-    eat(CROPS[id].foodMeals * FULL_PER_MEAL, '[임시] 앉아서 도시락을 먹는다. 몸이 조금 낫는다.');
+    eat(CROPS[id].foodMeals * FULL_PER_MEAL, '길가에 앉아 도시락을 먹었다. 아픈 데가 조금 가라앉는다.');
   });
   for (const n of matesHere())
     give(`도시락을 ${n.name}에게 준다`, !hurtNow(n), () => {
       healByLunch(n);
-      log(`[임시] ${J(n.name, '이', '가')} 도시락을 먹는다. 몸이 조금 낫는다.`);
+      log(`${J(n.name, '이', '가')} 도시락을 받아 말없이 먹는다. 낯빛이 조금 돌아온다.`);
     });
   if (P.arm) give(`도시락을 오른팔의 ${P.arm.name}에게 준다 (굶주림 ${P.arm.hunger})`, P.arm.hunger <= armFloor(), feedArmCrop);
   opts.push(
     {
       label: `더 간다 (${OUTING_SPOTS[o.spot].name})`,
-      fn: () => log(`[임시] 더 나아간다. 다음은 ${isAt(OUTING_SPOTS[o.spot].name)}.`),
+      fn: () => log(`더 들어가기로 한다. 다음은 ${isAt(OUTING_SPOTS[o.spot].name)}.`),
     },
     { label: '돌아간다', fn: turnBack },
   );
-  choose(`[임시] 갈림목. 다음은 ${isAt(OUTING_SPOTS[o.spot].name)}. 여기서 쓰러지면 주운 것을 잃는다. 남은 도시락: ${lunchLine(o.lunch)}.`, opts, '나레이션');
+  choose(`갈림목에 섰다. 다음은 ${isAt(OUTING_SPOTS[o.spot].name)}. 쓰러지면 여기까지 주운 것을 모두 잃는다. 남은 도시락: ${lunchLine(o.lunch)}.`, opts, '나레이션');
 }
 
 function turnBack() {
   G.outing!.phase = 'back';
   clearGuards();
-  log('[임시] 발길을 돌린다. 주운 것은 모두 그대로다. 성 안에 들면 외출이 끝난다.');
+  log('여기서 발길을 돌린다. 주운 것은 모두 챙겼다. 성 안에 들어서면 외출이 끝난다.');
 }
 
 /** 지금 자리를 지났다 */
@@ -308,7 +308,7 @@ export function outingFell() {
     if (extra > 0 && removeItem(P.inv, id, extra)) lost += extra;
   }
   endOuting(o);
-  log(lost ? `[임시] 쓰러지면서 외출에서 주운 것 ${lost}개를 모두 잃었다.` : '[임시] 외출이 끝났다. 잃은 물건은 없다.');
+  log(lost ? `쓰러진 사이에 밖에서 주운 것 ${lost}개가 모두 사라졌다.` : '외출은 여기까지다. 잃어버린 물건은 없다.');
 }
 
 /** 쓰러지지 않고 끝난 싸움 뒤 (duel.ts afterDuel). 달아났으면 무리가 그대로 남아 다시 길을 막는다 */
@@ -327,7 +327,7 @@ export function stepOuting(walked = false) {
   const o = G.outing;
   if (o && outingOn() && (P.gone || pMonster() || dayOf() !== o.day || insideTownWalls(P.x, P.y))) {
     endOuting(o);
-    if (!P.gone) log('[임시] 외출을 마쳤다. 남은 도시락과 주운 것을 챙겼다.');
+    if (!P.gone) log('성 안으로 돌아왔다. 남은 도시락과 주운 것을 가방에 옮겨 담았다.');
     return;
   }
   if (P.gone || CB || G.paused || G.dead || dialogOpen()) return;
@@ -363,8 +363,8 @@ export function outingObjective(): { title: string; next: string; detail: string
   const o = G.outing;
   if (!o || !outingOn()) return null;
   return {
-    title: '[임시] 외출',
-    next: o.phase === 'back' ? '[임시] 성 안으로 돌아간다' : `[임시] 남서 가을빛 구릉의 ${OUTING_SPOTS[o.spot].name}${atKing(o) ? '에서 숲의 왕과 맞선다' : '까지 간다'} (${o.spot + 1}/${OUTING_SPOTS.length})`,
-    detail: `[임시] 남은 도시락 ${o.lunch.length}개: ${lunchLine(o.lunch)}.`,
+    title: '외출',
+    next: o.phase === 'back' ? '성 안으로 돌아간다' : `남서 가을빛 구릉의 ${OUTING_SPOTS[o.spot].name}${atKing(o) ? '에서 숲의 왕과 맞선다' : '까지 간다'} (${o.spot + 1}/${OUTING_SPOTS.length})`,
+    detail: `남은 도시락 ${o.lunch.length}개: ${lunchLine(o.lunch)}.`,
   };
 }

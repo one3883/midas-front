@@ -284,7 +284,7 @@ function talkOf(slots: FoeSlot[], spent: RowDuel['spent']): Talk {
     const ratio = t.hp / t.max;
     const info = foeInfo(u);
     const meal = food(u, item);
-    const refuse = item ? '[임시] 이것은 받지 않는다' : undefined;
+    const refuse = item ? '이건 거들떠보지 않는다' : undefined;
     const list: Offer[] = [];
     const talks = !info || info.surrenders;
     if (talks) {

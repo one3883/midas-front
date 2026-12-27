@@ -89,7 +89,7 @@ export function stepSupper(n: Npc, p: Plan, stepTo: (npc: Npc, cell: number) => 
 
   if (s.stage !== 'table' && s.cookId === n.id) {
     s.seenAt = G.mins;
-    n.label = '[임시] 저녁상을 차린다';
+    n.label = '저녁상을 차린다';
     if (s.stage === 'cook') {
       // 벽난로가 있는 집은 불 앞에서, 없는 집은 곳간 앞에서 차린다
       const spot = table.hearth ?? houseSpots(n.home).pantry;
@@ -113,6 +113,6 @@ export function stepSupper(n: Npc, p: Plan, stepTo: (npc: Npc, cell: number) => 
   const mine = () => s.plates.some((o) => o.npcId === n.id);
   // 늦게 온 식구는 앉으면서 제 몫을 꺼낸다
   if (!mine() && !ateOutToday(n) && G.mins < (s.until ?? 0)) noteGiftsEaten(n.home, () => { G.econStats.consumedMeals += takePlate(s, n); });
-  n.label = !mine() && !ateOutToday(n) ? '[임시] 빈 저녁상 앞에 앉아 있다' : G.mins < (s.until ?? 0) ? '[임시] 식구와 저녁을 먹는다' : '[임시] 저녁을 먹고 식구와 앉아 있다';
+  n.label = !mine() && !ateOutToday(n) ? '빈 상 앞에 앉아 있다' : G.mins < (s.until ?? 0) ? '식구와 저녁을 먹는다' : '상을 물리고 식구와 앉아 있다';
   return true;
 }

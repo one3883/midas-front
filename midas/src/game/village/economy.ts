@@ -10,7 +10,8 @@ import { G, glowers } from '../core/state';
 import { dayOf, hourOf, seasonOf } from '../core/time';
 import { addThought, rememberAlone, THOUGHT_VALUES } from '../units/thoughts';
 import type { Building, Foe, Npc, Plan, Pos } from '../core/types';
-import { B, I, bidA, firstOpenFloor, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
+import { B, I, bidA, hideout, houses, indoor, innH, outsideOf, parentsH, pass, tile } from '../map/map';
+import { hideSpot } from '../map/cellars';
 import { FLOOR } from '../map/tiles';
 import { D8, bfs, cheb } from '../map/path';
 import { onTheRun, P, pMonster } from '../player/player';
@@ -892,7 +893,7 @@ export function twistNpc(a: Npc, reason: 'desperate' | 'tantrum' | 'tantrumHome'
   if (pleader && h !== innH && h !== P.home && avgLoyalty >= 60 && avgCred < 50) {
     const hidden = createSecret({ kind: 'twistedKin', house: h, culprit: pleader, hiddenFoe: f, hiddenName: a.name });
     if (hidden) {
-      const safeSpot = firstOpenFloor(h);
+      const safeSpot = hideSpot(h); // 지하실 구석방 (map/cellars.ts)
       f.x = safeSpot[0];
       f.y = safeSpot[1];
       f.hidden = true;

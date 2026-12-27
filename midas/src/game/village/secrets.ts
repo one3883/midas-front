@@ -10,6 +10,9 @@ import { G } from '../core/state';
 import { dayOf, hourOf } from '../core/time';
 import type { Building, Foe, Npc, Plan, SecretClue, SecretKind, VillageSecret } from '../core/types';
 import { B, epass, forestT, hideout, houses, innH, lordH, generalStore } from '../map/map';
+import { cellarHome } from '../map/cellars';
+import { clearLine } from '../map/path';
+import { P } from '../player/player';
 import { log } from '../ui/log';
 import { addTrauma, family } from '../units/people';
 import { addBond } from '../units/relations';
@@ -161,6 +164,18 @@ export function hiddenFoeOfSecret(s: VillageSecret): Foe | undefined {
   return G.foes.find(
     (f) => f.kind === 'tw' && f.origin === s.hiddenName && (!h || f.originHome === h),
   );
+}
+
+/** 주인공이 지하실에 내려가 숨긴 식구를 두 눈으로 보면 목격 단서가 된다 (매 턴, world.ts) */
+export function noticeCellarKin() {
+  const h = cellarHome(P);
+  if (!h || P.gone) return;
+  for (const s of activeSecrets()) {
+    const f = B[s.houseIdx] === h ? hiddenFoeOfSecret(s) : undefined;
+    if (!f || cellarHome(f) !== h || s.clues.includes('witness') || !clearLine(P.x, P.y, f.x, f.y)) continue;
+    addClue(s, 'witness');
+    log(`${secretHouseLabel(h)} 지하실 구석에 ${J(s.hiddenName ?? '식구', '이', '가')} 웅크리고 있다. 온몸이 갑옷으로 덮였다. 이 집은 그것을 숨기고 있었다.`);
+  }
 }
 
 /** 밤 23:30 은닉 유지: 뒤틀린 식구를 숨긴 집은 밤마다 몰래 고기·식량을 먹인다 */

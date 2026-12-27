@@ -84,7 +84,7 @@ function takeOver(t: Trade, shop: Building, n: Npc) {
   }
   if (t.job === '의수 장인' && P.debt) P.debt.to = n.id;
   addLifeEvent(n, `${old} 일을 접고 비어 있던 ${shop.name}의 일(${t.job})을 이어받았다.`, 'adult');
-  const text = `[임시] ${J(n.name, '이', '가')} ${shop.name} 일을 이어받았다.`;
+  const text = `${J(n.name, '이', '가')} ${shop.name} 일을 이어받아 다시 문을 열었다.`;
   if (n.home === P.home) log(text);
   else rumor(text, B.indexOf(shop));
 }

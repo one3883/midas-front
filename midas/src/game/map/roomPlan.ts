@@ -7,6 +7,8 @@
 // 순수 자료만 둔다: 지도 새기기 스크립트가 게임 없이 읽는다.
 
 import { at, free, guestRoom, idleTable, kitchen, onTop, row, type BedSpot, type Item, type NewRoom, type Spot } from './roomKit.ts';
+import { CELLAR_ROOMS, HATCHES } from './cellarRooms.ts';
+import { DUNGEON_NAME, DUNGEON_ROOM } from './dungeonPlan.ts';
 import { HOME_ROOMS } from './homeRooms.ts';
 import { PUBLIC_ROOMS } from './publicRooms.ts';
 export type { BedSpot, Box, Item, NewRoom } from './roomKit.ts';
@@ -18,7 +20,7 @@ export const INN_SEATS: readonly InnChair[] = [
   ...ROUND.flatMap(([x, y]): InnChair[] => [[x - 1, y, 1, 3], [x + 2, y, -1, 3]]), ...LONG.flatMap(([x, y]): InnChair[] => [[x - 1, y - 1, 1, 4], [x + 3, y - 1, -1, 4]]),
 ];
 
-export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = {
+const BASE: Readonly<Record<string, NewRoom>> = {
   // 보통 살림집의 본보기: 부엌과 거실, 부부 침실, 아이들 침실
   '골목 동쪽 집': {
     at: [280, 339], w: 24, h: 15, exit: [6, 10],
@@ -106,7 +108,7 @@ export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = {
       // 환자방
       ...[16, 19].flatMap((x): Item[] => [{ ...at('sickHead', x, 2), flat: true }, { ...at('sickFoot', x, 4), flat: true, z: 3.7 }]), at('stoolPlain', 18, 2), at('basketLid', 16, 10), at('drawers2', 19, 10), ...onTop(19, 10, 'flask', 'potionAmber'),
     ],
-    glass: [[6, 2], [12, 2], [18, 2]], wall: [['herbs', 3, 0], ['herbs', 5, 0], ['garlic', 7, 0], ['pic2', 16, 0]], rugs: [['rugBlue', 6, 8, 5, 3], ['rugBlue', 17, 6, 3, 3]],
+    glass: [[12, 2], [18, 2]], wall: [['herbs', 3, 0], ['herbs', 5, 0], ['garlic', 7, 0], ['pic2', 16, 0]], rugs: [['rugBlue', 6, 8, 5, 3], ['rugBlue', 17, 6, 3, 3]],
   },
   // 오른쪽 앞방은 Mill & Bakery 팩 견본 그림과 칸까지 같다: 맷돌·깔때기·돌 화덕, 그 앞에 빵 판 셋과 세 칸 진열대
   빵집: {
@@ -179,7 +181,12 @@ export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = {
   ...HOME_ROOMS,
   // ── 공공건물 ──
   ...PUBLIC_ROOMS,
+  // ── 집집마다 딸린 지하실과 회관 던전 ──
+  ...CELLAR_ROOMS,
+  [DUNGEON_NAME]: DUNGEON_ROOM,
 };
+/** 모든 방. 지하실이 딸린 집에는 지하실 문 칸을 붙인다 */
+export const NEW_ROOMS: Readonly<Record<string, NewRoom>> = Object.fromEntries(Object.entries(BASE).map(([name, r]) => [name, HATCHES[name] ? { ...r, hatch: HATCHES[name] } : r]));
 /** 식탁과 의자 */
 export const tableItems = ({ table: t }: NewRoom): Item[] => {
   if (!t) return [];

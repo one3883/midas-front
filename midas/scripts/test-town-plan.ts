@@ -6,7 +6,7 @@ import { G } from '../src/game/core/state';
 import { dayOf, seasonOf } from '../src/game/core/time';
 import { initVillage } from '../src/game/initVillage';
 import { OUTING_SPOTS } from '../src/game/combat/outing';
-import { pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, SOUTH_BUILD_LOTS, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile } from '../src/game/map/map';
+import { pass, B, BARN_LOTS, BERRY_NODES, EXIT_W, FLOWER_NODES, H, HERB_NODES, I, LOGGING_TREES, MINE, OUTDOOR_H, SOUTH_BUILD_LOTS, VILLAGE_BARN_SPOTS, W, bankT, epass, fieldT, homePlot, indoor, insideTownWalls, moatCells, tile, MANOR_DUNGEON } from '../src/game/map/map';
 import { bfs } from '../src/game/map/path';
 import { BANK, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, LAKE, RIVER, ROAD, WALL } from '../src/game/map/tiles';
 import { GATE_YARD, HALL_COURT, OTHER_DOORS, PIER, PLAN_CLIFFS, PLAN_DISTRICT, PLAN_FIELDS, PLAN_GATEWAY, PLAN_HOUSES, PLAN_MARKS, PLAN_NODES, PLAN_RECTS, PLAN_STEPS, PLAN_WALLS, STONE_BRIDGE, planRoad, planWater, CLIFF_H } from '../src/game/map/townPlan';
@@ -219,7 +219,7 @@ const reach = walkFrom(...outside);
 
 // 새로 짠 실내 방(map/roomPlan.ts): 지도에 새긴 칸이 자료와 같고, 문에서 침대·의자까지 걸어가며, 방을 옮겨도 옛 저장이 따라온다
 for (const [name, plan] of Object.entries(NEW_ROOMS)) {
-  const [x0, y0] = plan.at, home = B.find((b) => b.warp && [b.name, `${b.name} 2층`, `${b.name} 지하`].includes(name))!, room = name.endsWith(' 2층') ? home.upper! : name.endsWith(' 지하') ? home.cellar! : home.warp!;
+  const [x0, y0] = plan.at, home = B.find((b) => b.warp && [b.name, `${b.name} 2층`, `${b.name} 지하`].includes(name))!, room = name === '영주 저택 지하' ? MANOR_DUNGEON! : name.endsWith(' 2층') ? home.upper! : name.endsWith(' 지하') ? home.cellar! : home.warp!;
   assert.deepEqual([room.x, room.y, room.w, room.h, ...room.exit], [x0, y0, plan.w, plan.h, x0 + plan.exit[0], y0 + plan.exit[1]], `${name} 자리 (place-mana-town.mjs를 다시 돌린다)`);
   const floor = new Set(plan.floor.flatMap(cellsOf).map(([x, y]) => `${x},${y}`));
   const solid = new Set(solidCells(plan, (n) => ROOM_CUTS[`in|${n}`].at[2]).map(([x, y]) => `${x},${y}`));
@@ -234,7 +234,7 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   // 침대마다 자는 칸이 하나씩 등록된다
   const beds = new Set(B.flatMap((b) => b.beds ?? []).map(String));
   for (const [x, y] of bedsIn(plan)) assert.ok(beds.has(`${x0 + x},${y0 + y}`), `${name} 잠자리 ${x},${y}`);
-  for (const [cell, side] of [[plan.climb, home.upper], [plan.dive, home.cellar]] as const) if (cell) assert.deepEqual(side!.stairs, [x0 + cell[0], y0 + cell[1]], `${name} 계단`);
+  for (const [cell, side] of [[plan.climb, home?.upper], [plan.dive ?? plan.hatch, home?.cellar]] as const) if (cell) assert.deepEqual(side!.stairs, [x0 + cell[0], y0 + cell[1]], `${name} 계단`);
 }
 {
   const { at: [x0, y0], w, h } = NEW_ROOMS['골목 동쪽 집'], within = (u: { x: number; y: number }) => u.x >= x0 && u.x < x0 + w && u.y >= y0 && u.y < y0 + h && pass(u.x, u.y);

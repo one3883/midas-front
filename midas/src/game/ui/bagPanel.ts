@@ -98,7 +98,7 @@ const RELIC_DESC: Record<string, string> = {
   skeletonKey: '어느 집 자물쇠든 소리 없이 여는 고대 열쇠. 잠긴 금고를 소모 없이 열 수 있다.',
 };
 
-const ENDLESS_CAN_DESC = '[임시] 마개를 한 번 뽑은 뒤로 물이 그치지 않는 물뿌리개. 우물에 가지 않고도 밭에 물을 준다. 물 주는 기력은 그대로 든다.';
+const ENDLESS_CAN_DESC = '마개를 한 번 뽑은 뒤로 맑은 물이 그치지 않는 물뿌리개. 우물에 들르지 않고 밭에 물을 준다. 팔에 드는 기력은 여느 물뿌리개와 같다.';
 
 const seedCrop = (id: string) => CROP_IDS.map((c) => CROPS[c]).find((c) => c.seedItem === id);
 
@@ -115,7 +115,7 @@ export function describeItem(id: string): string {
   if (id === 'axe') return '나무를 베는 도끼. 손에 들고 나무 밑동을 바라보며 [E]를 누르면 찍는다.';
   if (id === 'pickaxe') return '바위를 깨는 곡괭이. 손에 들고 광맥을 바라보며 [E]를 누르면 캔다. 쇠 곡괭이로는 돌·구리·철을, 구리 곡괭이부터는 석탄·주석도 캔다.';
   if ((FLOWER_ITEMS as readonly string[]).includes(id)) return '성 밖 덤불에서 꺾은 꽃. 그 지역에서만 피고 겨울에는 시든다. 팔 데는 없지만 선물로 건넬 수 있다. 사람마다 좋아하는 꽃이 하나씩 있다.';
-  if (id === 'wildBerry') return '[임시] 성 안 풀밭 덤불에서 딴 산딸기. 따서 바로 먹는다. 겨울에는 열리지 않는다.';
+  if (id === 'wildBerry') return '성 안 덤불에서 딴 산딸기. 씻지 않고 바로 먹는다. 겨울에는 열리지 않는다.';
   if (id === 'wood') return `집 둘레 나무나 밭 그루터기에서 얻은 잡목. 목수에게 하나에 ${COMMON_PRICES.wood}닢에 팔 수 있다.`;
   if (id === 'stone') return `밭에 박힌 돌이나 큰 바위를 깨서 얻은 돌. 목수에게 하나에 ${COMMON_PRICES.stone}닢에 팔 수 있다.`;
   if (id === 'fiberGrass') return `집 둘레나 밭에서 뜯은 풀. 재봉사에게 한 줌에 ${COMMON_PRICES.fiberGrass}닢에 팔 수 있다.`;
@@ -136,7 +136,7 @@ export function describeItem(id: string): string {
   if (id === 'driedHerbs') return '의원이 그늘에서 말려 둔 약초 한 묶음. 떠돌이 학자에게 가져간다.';
   if (id === 'moatFish') return '낚시꾼 식구가 호수에서 건져 나눠 준 물고기. 떠돌이 학자에게 가져간다.';
   if (id === 'mooseAntler') return '가을빛 구릉에서 쓰러뜨린 큰사슴의 뿔. 떠돌이 학자에게 가져간다.';
-  if (id === 'sharkTooth') return '[임시] 물속에서 쓰러뜨린 상어에게서 건진 이빨. 떠돌이 학자에게 가져간다.';
+  if (id === 'sharkTooth') return '물속에서 쓰러뜨린 상어의 이빨. 가장자리가 아직 날카롭다. 떠돌이 학자에게 가져가 볼 만하다.';
   if (id === 'potionBowl') return '대장장이가 두드려 만든 약 달일 쇠그릇. 떠돌이 학자에게 가져간다.';
   if (id === 'mindPotion') return '떠돌이 학자가 숲의 왕의 핵을 갈아 넣어 달인 약. 흐린 초록 물이 한 병. 뒤틀린 것 속에 남은 사람 마음을 키운다고 한다. [먹을 것]에서 오른팔에게 먹인다.';
   if (id === 'bakedCookie') return '작물을 빻아 반죽해 납작하게 구운 과자. 오른팔이 처음 한 말이 이것이었다. [먹을 것]에서 오른팔에게 먹인다.';

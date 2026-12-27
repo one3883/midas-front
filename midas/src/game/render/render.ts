@@ -3,6 +3,7 @@
 //       → 선택 테두리 → 지도 위 정보(HUD) → 창(메뉴 등) → 대화창 → 엔딩
 // 그림은 Minifantasy 에셋 (render/ground.ts, render/sprites.ts). 한 칸 = 8픽셀 × cam.zoom
 
+import { outOfSight } from '../map/cellars';
 import { familyAtHome, inFamilyHouse } from '../village/plazaFamily';
 import { homeOrderLot } from '../village/homeWorks';
 import { G } from '../core/state';
@@ -1098,7 +1099,7 @@ export function render() {
   }
   // 바라보는 바로 앞 칸에 사람이 서 있으면 흰 테두리: [말 걸기]가 그 사람에게 간다 (player/actions.ts talk)
   if (!CB && !G.dead && !P.gone && !G.sel) {
-    const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !f.hidden));
+    const faced = facingUnit(G.npcs) ?? facingUnit(G.foes.filter((f) => !outOfSight(f)));
     if (faced && vis(faced.x, faced.y)) {
       const d = drawnPos(faced, now); // 그려진 자리에 붙인다 (걷는 중에 앞서 떠 보이지 않게)
       corners('White', Math.round((d.x - camX) * S), Math.round((d.y - camY) * S), S, S);

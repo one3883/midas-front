@@ -48,6 +48,7 @@ export function initVillage() {
   G.festival = null;
   G.restore = null;
   G.outing = null;
+  G.hallDungeon = null;
   G.expedition = null;
   G.lastExpeditionDay = 0;
   G.outerGathered = {};

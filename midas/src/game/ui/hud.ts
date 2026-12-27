@@ -5,6 +5,8 @@
 //   왼쪽 아래: 최근 기록 몇 줄 (잠깐 떴다 사라짐)   고른 유닛 정보 (왼쪽 위 아래)
 //   아래: 탐험 중 [메뉴] … [말 걸기][공격][기다리기] / 전투 중 공격·행동 버튼과 [턴 종료]
 
+import { outOfSight } from '../map/cellars';
+import { dungeonHint } from '../village/hallDungeon';
 import { G } from '../core/state';
 import { dayOf, dayStr, hourOf, seasonOf, tempAt, type Season } from '../core/time';
 import type { Foe, Person } from '../core/types';
@@ -217,7 +219,7 @@ function minimapDots(): number {
   const add = (v: number) => { h = (Math.imul(h, 31) + v) | 0; };
   for (const a of G.animals) add(a.y * W + a.x);
   for (const n of G.npcs) add(n.y * W + n.x);
-  for (const f of G.foes) add(f.hidden ? -1 : f.y * W + f.x);
+  for (const f of G.foes) add(outOfSight(f) ? -1 : f.y * W + f.x);
   return h;
 }
 
@@ -401,7 +403,7 @@ function drawHpBars() {
   // 탐험 중: 다친 것만 머리 위에 표시 (주인공은 초록 막대)
   if (!P.gone && !G.dead && hpOf(P) < 1) hpBar(P, true);
   for (const n of G.npcs) if (hpOf(n) < 1) hpBar(n, attitudeOf(n) !== '적대');
-  for (const f of G.foes) if (!f.hidden && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
+  for (const f of G.foes) if (!outOfSight(f) && f.hp < f.max) hpBar(f, attitudeOf(f) === '우호');
 }
 
 // ───────── 미니맵 왼쪽 맨 위: 최근 사건 기록 ─────────
@@ -738,6 +740,8 @@ function drawScrollDock() {
  * 지하·2층 방의 출구(계단 구멍)에 서면 '아래로 걸으면 1층'을 띄운다. 계단 그림이 작아 지나치기 쉬워서다
  */
 function stairsHint(): string {
+  const thing = dungeonHint(); // 회관의 레버·비밀 벽, 던전의 궤짝 (village/hallDungeon.ts)
+  if (thing) return thing;
   const pb = bidA[I(P.x, P.y)];
   const b = pb >= 0 ? B[pb] : undefined;
   if (!b) return '';

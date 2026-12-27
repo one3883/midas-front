@@ -17,7 +17,7 @@ export const SUPPER_END = 21;
 
 /** 집으로 돌아와 저녁을 먹으려고 그만두는 쉬는 일. 일·여관·먹을 것 구하기·틀어박히기는 그만두지 않는다 */
 const LEISURE = new Set(['eve', 'tavern', 'noon', 'rest', 'idle', 'square', 'visit', 'lock', 'book', 'gaze', 'tell', 'play']);
-const SUPPER: Plan = { key: 'supper', label: '[임시] 저녁상에 둘러앉는다', zone: 'home' };
+const SUPPER: Plan = { key: 'supper', label: '저녁상에 둘러앉는다', zone: 'home' };
 
 /** 식탁 둘레의 자리: 서거나 앉는 칸, 바라볼 쪽, 제 그릇이 놓이는 곳(칸. 식탁의 왼쪽 위 칸에서 잰다) */
 export interface TablePlace { pos: Pos; face: Pos; chair: boolean; plate: Pos }

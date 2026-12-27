@@ -7,6 +7,7 @@
 
 import type { Outing } from '../combat/outing';
 import type { RestoreState } from '../prologue/restore';
+import type { HallDungeon } from '../village/hallDungeon';
 import type { ArtisanMood, Expedition, FestivalState, BarnSite, HomeOrder, ChronicleEntry, LifeMoment, ConstructionSite, Corpse, CraftedRelic, Dish, HomeSupper, FarmAnimal, Foe, PlacedChest, PlacedMachine, Glow, Item, LaborJob, MonthRun, MysteryState, Npc, PendingGrave, Person, RecentEvent, SupplyCrisis, VillageRumor, VillageSecret } from './types';
 
 export const G = {
@@ -111,6 +112,7 @@ export const G = {
   lastMoodDay: -99,
   craftedRelics: {} as Record<string, CraftedRelic>,
   restore: null as RestoreState | null, // 본편 클라라 되돌리기: 학자의 계절 주문과 바친 개수 (prologue/restore.ts)
+  hallDungeon: null as HallDungeon | null, // 회관 비밀 벽과 던전: 쓰러뜨린 적과 비운 궤짝 (village/hallDungeon.ts). 옛 저장에는 없다
   outing: null as Outing | null, // 오늘의 외출: 도시락과 지금 자리 (combat/outing.ts). 옛 저장에는 없다
   festival: null as FestivalState | null, // 계절 축제 품평회 (village/festival.ts)
   expedition: null as Expedition | null, // 헌터·경비병 바깥 원정 (village/expedition.ts)

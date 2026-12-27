@@ -299,7 +299,7 @@ function talk() {
   const im = new Image();
   im.src = claraUrl;
   const p = document.createElement('div');
-  p.textContent = '클라라 · [임시] 초상화와 마을 그림이 어울리는지 보는 자리';
+  p.textContent = '클라라 · 초상화와 마을 그림이 어울리는지 보는 자리';
   el.replaceChildren(im, p);
   el.hidden = false;
 }

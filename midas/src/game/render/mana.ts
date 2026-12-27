@@ -4,12 +4,13 @@
 // 땅·집·소품은 npm run mana가 유료 팩에서 묶은 mana-seed/place/에서 온다. 조각표는 render/manaPlace.ts, 건물 자리는 render/manaTown.ts, 성 밖 숲·울타리·절벽 자리는 render/manaWild.ts, 방 안은 render/manaRooms.ts.
 // (import로 부르면 빌드에 그림이 실리므로 주소로만 불러온다).
 
+import { secretMovedAt } from '../map/secretWall';
 import { hash01 } from '../core/random';
 import type { Season } from '../core/time';
 import { bigPlantOf, cropAt, cropIdAt, growthFrame, isDead, isWilted, plantStage } from '../map/crops';
 import { G } from '../core/state';
 import { P } from '../player/player';
-import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
+import { abandonedWell, B, BIG_TREES, BOULDERS, dynamicGround, HALL_SECRET, HERB_NODES, I, LOGGING_TREES, OUTDOOR_H, H, W, pass, structBid, tile, warpRoom, type BigTreeKind, type FiberKind, type FlowerKind, type HerbKind, type LogTreeKind, type OreKind } from '../map/map';
 import { F_BARREL, F_CHEST, F_SACK } from '../map/furniture';
 import { CREMATORIUM, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, HOME_FIELD, GRAVE, LAKE, RIVER, ROAD, STALL, STONE, TREE, WALL, WELL } from '../map/tiles';
 import { crop } from '../map/traces';
@@ -384,15 +385,16 @@ export const manaRooms = () => rooms ??= Object.entries(MANA_ROOMS).flatMap(([na
   const main = !up && !down;
   return [{
     x: r.x, y: r.y, w: r.w, h: r.h, up, pack, name, plan, ...floorOf(r, plan, up),
-    climb: main && b.upper ? local(b.upper.stairs) : undefined, dive: main && b.cellar ? local(b.cellar.stairs) : undefined,
+    climb: main && b.upper ? local(b.upper.stairs) : undefined, dive: main && b.cellar && !plan.hatch ? local(b.cellar.stairs) : undefined,
     beds: B.flatMap((o) => o.beds ?? []).filter(([x, y]) => inside(r, x, y)).map(local),
   }];
 });
 export const manaRoomAt = (x: number, y: number) => (manaOn ? manaRooms().find((r) => inside(r, x, y)) : undefined);
 /** 아무도 살지 않아 낡은 모습으로 그리는 집인가 (render/manaRooms.ts wornLook). 이주민이 들면 곧바로 세간이 갖춰진 모습이 된다 */
 export function wornHome(name: string): boolean {
-  if (!MANA_ROOMS[name]?.worn || P.home?.name === name) return false;
-  return !G.npcs.some((n) => n.home?.name === name);
+  const home = name.replace(/ 지하$/, ''); // 지하실은 그 집에 사람이 있는지를 따른다
+  if (!MANA_ROOMS[name]?.worn || P.home?.name === home) return false;
+  return !G.npcs.some((n) => n.home?.name === home);
 }
 const wornPlans = new Map<string, RoomPlan>();
 const wornPlan = (r: ManaRoom) => { let p = wornPlans.get(r.name); if (!p) wornPlans.set(r.name, p = wornLook(r.plan)); return p; };
@@ -458,6 +460,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
       if (r.pack === 'castle') stamp(g, end < 0 ? 'in|wall|castle' : 'in|corner|castle', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 2 ? y % 2 : end < 0 ? 2 : 3, 1, 1]);
       else if (r.pack === 'manor') stamp(g, end < 0 ? 'in|wall|manor' : 'in|corner|manor', k, y + UP, [end < 0 ? (k + 3) % 3 : end, row < 4 ? y & 1 : end < 0 ? 2 : 3, 1, 1]);
       else if (r.pack === 'keep') stamp(g, end >= 0 ? 'in|corner|keep' : 'in|wall|keep', k, y + UP, [end >= 0 ? 0 : (k + 2) % 2, row, 1, 1]);
+      else if (r.pack === 'dungeon') stamp(g, 'in|wall|dungeon', k, y + UP, [(k + 2) % 2, row, 1, 1]);
       else if (isInnPack(r.pack)) stamp(g, end >= 0 ? `in|corner|${r.pack}` : (k + 1) % 4 === 0 ? `in|post|${r.pack}` : `in|wall|${r.pack}`, k, y + UP, [end === 2 ? 3 : 0, row, 1, 1]);
       else if (bare(k - 1) || bare(k + 1)) stamp(g, `in|corner|${r.pack}`, k, y + UP, [bare(k - 1) ? 0 : 1, row, 1, 1]);
       // 윗줄 들보는 네 칸 무늬를 잇고, 아래 두 줄은 거의 민벽에 금 간 데가 드물게 있다
@@ -492,6 +495,7 @@ const roomPic = (r: ManaRoom, sun: boolean) => once(`room|${r.name}|${sun}${r.pl
     stamp(g, 'in|stairsUp', cx + 0.8125, cy + UP + 1 - n, [3, 5 - n, 0.375, n]);
     }
   }
+  if (r.plan.hatch) stamp(g, 'in|hatch', r.plan.hatch[0], r.plan.hatch[1] - 2 + UP);
   if (r.dive) stamp(g, 'in|stairsUp', r.dive[0] - 1, r.dive[1] + UP - 2, [0.5, 2, 3, 3]);
   if (r.up) {
     const [ex, ey] = r.exit;
@@ -590,6 +594,16 @@ interface Brush {
   glow(color: number, alpha: number, x: number, y: number, size: number): void;
 }
 /** S = 화면에서 한 칸 크기. tintAt = 칸 귀퉁이 밤빛, lit = 불 켜진 건물, windy = 바람 센 날 */
+/** 회관 집무실의 레버와 비밀 벽. 레버를 당기면 벽 한 덩이가 오른쪽으로 밀려 들어가며 뒤의 굴이 드러난다 (village/hallDungeon.ts) */
+function drawSecretWall(stage: Brush, room: ManaRoom, X: number, Y: number, S: number) {
+  const open = !!G.hallDungeon?.open, moved = Math.min(1, Math.max(0, (performance.now() - secretMovedAt()) / 700)), gap = open ? moved : 1 - moved;
+  const at = (n: number) => HALL_SECRET[n][0] - room.x, top = HALL_SECRET[0][1] - room.y - 2;
+  stage.setDepth(0.0055);
+  stage.image(piece(open ? 'in|leverDown' : 'in|leverUp'), X + (at(0) - 1) * S, Y + top * S, S, 2 * S);
+  if (gap <= 0) return;
+  const wide = Math.max(1, Math.round(gap * 2 * T));
+  stage.image(piece('in|secretWay'), X + at(0) * S, Y + top * S, (wide / T) * S, 2 * S, 0, 0, wide, 2 * T);
+}
 export function drawMana(stage: Brush, camX: number, camY: number, cols: number, rows: number, S: number, season: Season, indoors: boolean, tintAt: (x: number, y: number) => number, lit: ReadonlySet<number>, litAlpha: number, windy: boolean, inside = -1) {
   if (!manaOn) return;
   if (indoors) {
@@ -628,11 +642,12 @@ export function drawMana(stage: Brush, camX: number, camY: number, cols: number,
       const im = stage.image(lintelPic(room.pack, w, x), X + (x - 0.5) * S, Y + y * S, (w + 1) * S, (room.pack === 'manor' ? 4 : 2) * S);
       im.setTint(tintAt(room.x + x, room.y + y), tintAt(room.x + x + w, room.y + y), tintAt(room.x + x, room.y + y + 1), tintAt(room.x + x + w, room.y + y + 1));
     }
+    if (room.name === '마을 회관') drawSecretWall(stage, room, X, Y, S);
     stage.setDepth(0.056);
     stage.image(roomEdge(room), X, Y - 2 * S, room.span * S, (room.h + 2) * S);
     const turn = litAlpha <= 0 && season !== '겨울' ? Math.floor(performance.now() / 160) % 4 : 0; // 맷돌은 물레바퀴처럼 겨울에 멎고, 밤에도 쉰다
     for (const f of room.plan.items) {
-      const name = `in|${f.n}${f.n === 'millstone' && turn ? turn : ''}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
+      const name = `in|${f.loot !== undefined && G.hallDungeon?.taken.includes(f.loot) ? 'crateOpen' : f.n}${f.n === 'millstone' && turn ? turn : ''}`, [, , w, h] = ATLAS[name], z = room.y + (f.z ?? f.y);
       const under = f.flat && f.z === undefined; // 침대 머리 쪽은 바닥처럼 사람 밑에 깔린다
       stage.setDepth(under ? 0.006 : 0.1 + z * 0.001 + (f.z === undefined ? 0 : 0.0000005 * (1 + f.x)));
       const im = stage.image(f.flip ? flipped(name) : piece(name), X + f.x * S, Y + (f.y + 1 - h) * S, w * S, h * S);

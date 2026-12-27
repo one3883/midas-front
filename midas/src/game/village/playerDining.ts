@@ -38,14 +38,14 @@ export function openInnMenu() {
     return;
   }
   if (!G.npcs.some((n) => SERVERS.includes(n.job) && inInn(n) && servesPlayer(n))) {
-    log('[임시] 주문을 받으러 오는 사람이 없다.');
+    log('자리에 앉아 기다려도 주문을 받으러 오는 사람이 없다.');
     return;
   }
-  choose(`[임시] 무엇을 시킬까? (가진 돈 ${G.money}닢)`, [
+  choose(`무엇을 시킬까? (가진 돈 ${G.money}닢)`, [
     ...INN_MENU.map((id) => {
       const { name, price } = GOODS[id];
       const why = !canOrder(id) ? '지금은 없다' : G.money < price ? `${price}닢, 돈이 모자란다` : '';
-      return { label: `${name} (${why || `${price}닢`})`, disabled: !!why, fn: () => { if (orderForPlayer(id)) log('[임시] 앉아서 음식을 기다린다.'); } };
+      return { label: `${name} (${why || `${price}닢`})`, disabled: !!why, fn: () => { if (orderForPlayer(id)) log('주문을 넣었다. 앉아서 음식이 나오기를 기다린다.'); } };
     }),
     { label: '그만둔다', fn: () => {} },
   ], '나레이션');
@@ -55,14 +55,14 @@ export function openInnMenu() {
 export function payPlayerMeal(item: string): boolean {
   const { name, price } = GOODS[item];
   if (G.money < price) {
-    log('[임시] 돈이 모자라 음식을 도로 물렸다.');
+    log('주머니를 뒤져도 돈이 모자란다. 음식은 도로 주방으로 들어갔다.');
     return false;
   }
   G.money -= price;
   innH.money += price;
   innH.dailyEarned = (innH.dailyEarned ?? 0) + price;
   innH.lastGoodsInfo = `여관 손님 ${name} 판매`;
-  log(`[임시] ${name} 한 그릇이 앞에 놓였다. ${price}닢을 치렀다.`);
+  log(`${name} 한 그릇이 앞에 놓였다. ${price}닢을 치렀다.`);
   return true;
 }
 
@@ -72,5 +72,5 @@ export function playerBite(d: Dish, share: number) {
   const meals = GOODS[d.item].foodMeals * share;
   eat(meals * FULL_PER_MEAL);
   gainStamina(meals * STAMINA_PER_MEAL, '');
-  if (G.mins >= (d.until ?? 0)) log('[임시] 그릇을 깨끗이 비웠다.');
+  if (G.mins >= (d.until ?? 0)) log('그릇을 바닥까지 비웠다.');
 }

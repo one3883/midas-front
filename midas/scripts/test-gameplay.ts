@@ -33,7 +33,7 @@ import { mkFighter } from '../src/game/combat/combat';
 import { GEAR, GEAR_IDS, armorBonus, buyGear, equipGear, unequipGear, weaponAttacks } from '../src/game/rules/weapons';
 import { DEFAULT_COMBAT_TRAITS, bondAppealChance, bribeFoodChance, bribeSilverCost, scareChance, surrenderChance as surrenderOdds } from '../src/game/rules/combatPeace';
 import { makeForestKing } from '../src/game/units/forestKing';
-import { creatorAttackMul, creatorDungeonDoor, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, enterTestMode, openCreatorDungeon, testOn } from '../src/game/player/creatorMode';
+import { creatorAttackMul, creatorOn, creatorStepMul, creatorStockFurniture, enterCreatorMode, enterTestMode, testOn } from '../src/game/player/creatorMode';
 import { die } from '../src/game/ui/endings';
 import { BEAR_CHASE_EXTRA, BEAR_DEN_RANGE, BEAR_WARN_DIST, SEARCH_MINS, SW_WILD_TARGETS, inSwDistrict, makeBear, makeMoose, makeSnake, makeSquirrel, spawnWildlife, seenLead, swBearDen, updateFoe, wandBandit } from '../src/game/units/foes';
 import { FIGHTERS, npcDie, syncFighterBody, who } from '../src/game/units/people';
@@ -14897,57 +14897,120 @@ console.log('TEST SUITE PASSED:', {
   assert.ok(G.pknots === knots + 1 && !G.foes.some((f) => f.classmate), '쓰러뜨리면 핵을 얻는다');
 }
 
-// ───────── 영주 저택 지하 던전 1단계: 배치도(scripts/dungeon/manor.txt)대로 방 12개가 출구에서 모두 걸어 닿는다 ─────────
+// ───────── 회관의 비밀 벽과 던전 (village/hallDungeon.ts, map/dungeonPlan.ts) ─────────
 {
-  assert.ok(MANOR_DUNGEON, '지도에 영주 저택 지하가 있어야 함');
-  const dungeon = MANOR_DUNGEON!;
-  assert.equal(DUNGEON_ROOMS.length, 12, '던전 방은 12개');
-  const reach = new Set(dungeon.floors.map(([x, y]) => I(x, y)));
-  // 2단계 소품·물은 칸을 막는다(STALL). 방 안의 나머지 칸은 모두 출구에서 걸어 닿고, 방마다 3분의 1 넘게 비어 있다(4번 깊은 수로는 물이 절반을 넘는다)
-  let roomProps = 0;
+  const { DUNGEON_FOES, DUNGEON_WAY_UP } = await import('../src/game/map/dungeonPlan');
+  const D = await import('../src/game/village/hallDungeon');
+  const { dungeonFoeStep } = await import('../src/game/units/dungeonFoes');
+  const { HALL_SECRET, lordH } = await import('../src/game/map/map');
+  assert.ok(MANOR_DUNGEON && HALL_SECRET.length === 2, '지도에 던전과 비밀 벽 자리가 있다');
+  const dungeon = MANOR_DUNGEON!, [ex, ey] = dungeon.exit, reach = new Set(dungeon.floors.map(([x, y]) => I(x, y)));
+  assert.equal(DUNGEON_ROOMS.length, 10, '던전 방은 열');
+  // 가구가 아닌 칸은 나가는 칸에서 모두 걸어 닿는다
   for (const r of DUNGEON_ROOMS) {
-    let n = 0, p = 0;
-    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) {
-      if (reach.has(I(x, y))) n++;
-      else if (tile[I(x, y)] === STALL) p++;
-    }
-    assert.equal(n + p, r.w * r.h, `${r.name}: 소품·물이 아닌 칸은 출구에서 모두 걸어 닿아야 함`);
-    assert.ok(n * 3 > r.w * r.h, `${r.name}: 방의 3분의 1 넘게 걸을 수 있어야 함 (${n}/${r.w * r.h})`);
-    roomProps += p;
+    let n = 0;
+    for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) { if (reach.has(I(x, y))) n++; else assert.equal(tile[I(x, y)], STALL, `${r.name} ${x},${y}`); }
+    assert.ok(n * 2 > r.w * r.h, `${r.name}: 절반 넘게 걸을 수 있다`);
   }
-  assert.ok(roomProps >= 60, `던전 방에 소품·물이 놓여 있어야 함 (${roomProps}칸)`);
-  const room4 = DUNGEON_ROOMS.find((r) => r.name === '지하 4')!;
-  let water4 = 0;
-  for (let x = room4.x; x < room4.x + room4.w; x++) for (const y of [room4.y, room4.y + room4.h - 1]) if (tile[I(x, y)] === STALL) water4++;
-  assert.equal(water4, room4.w * 2, '4번 깊은 수로는 맨 윗줄·맨 아랫줄이 물이다');
-  const [ex, ey] = dungeon.exit;
-  assert.ok(reach.has(I(ex, ey - 1)), '출구 바로 위는 바닥');
-  for (const [x, y] of dungeon.floors) assert.ok(x >= dungeon.x && x < dungeon.x + dungeon.w && y >= dungeon.y && y < dungeon.y + dungeon.h, '던전 바닥은 던전 사각형 안');
+  for (const [[x, y]] of DUNGEON_FOES) assert.ok(reach.has(I(dungeon.x + x, dungeon.y + y)), `적이 서는 칸 ${x},${y}은 걸어 닿는 바닥이다`);
 
-  // 제작자 모드에서만 해자 물가 한 칸이 던전 출구와 이어진다
-  const door = creatorDungeonDoor();
-  assert.ok(door && moatCells.has(I(door[0], door[1] - 1)), '입구는 바로 위가 해자 물인 물가 칸');
-  const wasCreator = P.creator;
-  P.creator = undefined;
-  for (const i of [I(...door!), I(ex, ey)]) { warpIn.delete(i); warpOut.delete(i); }
-  openCreatorDungeon();
-  assert.ok(!warpIn.has(I(...door!)) && !warpOut.has(I(ex, ey)), '보통 판에서는 던전에 들어갈 길이 없다');
-  P.creator = true;
-  openCreatorDungeon();
-  assert.deepEqual(warpIn.get(I(...door!)), [ex, ey], '제작자 모드: 물가에서 던전 출구로');
-  assert.deepEqual(warpOut.get(I(ex, ey)), door, '제작자 모드: 던전 출구에서 물가로');
-  G.paused = false; G.dead = false;
-  // 걸음 박자(move의 nextStepAt)가 지나야 다음 걸음을 뗀다
+  const keep = { x: P.x, y: P.y, foes: G.foes, npcs: G.npcs, corpses: G.corpses, dungeon: G.hallDungeon, money: G.money, doll: P.doll, inv: P.inv, creator: P.creator, tester: P.tester, paused: G.paused, dead: G.dead, sel: G.sel, mins: G.mins };
+  Object.assign(G, { foes: [], corpses: [], hallDungeon: null, paused: false, dead: false, sel: null });
+  P.creator = undefined; P.tester = undefined; P.inv = [];
   const stepTo = (dx: number, dy: number) => { while (!playerCanStep()) { /* 걸음 박자 기다림 */ } move(dx, dy); };
-  [P.x, P.y] = door!;
+  const [wx, wy] = HALL_SECRET[0];
+  const eye = { ...keep.npcs[0], x: wx, y: wy + 2, facing: [0, -1] as [number, number], key: 'work', downSince: undefined } as Npc;
+
+  // 닫힌 벽으로는 들어가지 못하고, 보는 눈이 있으면 레버에 손대지 못한다
+  G.npcs = [eye];
+  [P.x, P.y] = D.LEVER_SPOT;
+  assert.equal(D.dungeonHint(), '말 걸기: 레버');
+  assert.ok(D.touchDungeonThing() && !G.hallDungeon?.open && !warpIn.has(I(wx, wy)), '깨어 있는 사람이 보면 벽이 열리지 않는다');
+  G.npcs = [{ ...eye, key: 'sleep' } as Npc];
+  D.touchDungeonThing();
+  assert.ok(G.hallDungeon!.open && HALL_SECRET.every(([x, y]) => warpIn.get(I(x, y))?.join() === `${ex},${ey}`), '아무도 보지 않으면 벽이 열려 던전과 이어진다');
+  D.touchDungeonThing();
+  assert.ok(!G.hallDungeon!.open && !warpIn.has(I(wx, wy)), '다시 당기면 닫힌다');
+  D.touchDungeonThing();
+  G.npcs = [];
+  // 불러오기: 게임 중에 이은 문은 지워지지만 열린 벽은 다시 이어진다
+  for (const [x, y] of HALL_SECRET) warpIn.delete(I(x, y));
+  D.restoreHallDungeon();
+  [P.x, P.y] = [wx, wy];
   stepTo(0, -1);
-  assert.deepEqual([P.x, P.y], [ex, ey], '물가에서 위로 가면 던전 출구에 선다');
+  assert.deepEqual([P.x, P.y], [ex, ey], '열린 벽으로 걸어 들어가면 던전의 나가는 칸이다');
+  assert.equal(G.foes.filter((f) => f.dungeon !== undefined).length, DUNGEON_FOES.length, '들어오면 뒤틀린 자들이 있다');
+  assert.ok(G.hallDungeon!.open, '안에 있는 동안 벽은 닫히지 않는다');
+
+  // 적은 보이는 곳까지 오지 않으면 제자리에 있고, 보이면 다가온다
+  const first = G.foes.find((f) => f.dungeon === 0)!, post = [first.x, first.y];
+  dungeonFoeStep(first);
+  assert.deepEqual([first.x, first.y], post, '보이지 않으면 제자리를 지킨다');
+  [P.x, P.y] = [first.x + 5, first.y];
+  dungeonFoeStep(first);
+  assert.ok(first.x === post[0] + 1 && !CB, '보이면 한 걸음 다가온다');
+
+  // 궤짝은 한 번만 열린다
+  const box = dungeon.floors.find(([x, y]) => D.dungeonThingAt(x, y - 1)?.to.join() === `${x},${y - 1}`)!;
+  [P.x, P.y] = box;
+  assert.equal(D.dungeonHint(), '말 걸기: 궤짝');
+  D.touchDungeonThing();
+  assert.equal(G.hallDungeon!.taken.length, 1);
+  assert.ok(D.dungeonHint() !== '말 걸기: 궤짝', '비운 궤짝은 다시 열지 않는다');
+
+  // 쓰러뜨린 것만 빼고, 나가면 적이 세계에서 사라졌다가 다시 들어오면 남은 만큼 있다
+  G.foes = G.foes.filter((f) => f !== first);
+  const [ux, uy] = DUNGEON_WAY_UP[0];
+  [P.x, P.y] = [dungeon.x + ux, dungeon.y + uy];
+  assert.equal(D.dungeonHint(), '위로 걸으면 회관');
+  G.foes = G.foes.map((f) => ({ ...f, sight: 0 })); // 걸음만 본다
   stepTo(0, -1);
-  assert.deepEqual([P.x, P.y], [ex, ey - 1], '출구에서 위로 한 걸음이면 1번 방 바닥');
+  assert.deepEqual([P.x, P.y], [wx, wy], '유물 방의 돌계단은 회관으로 이어진다');
+  assert.ok(!G.foes.some((f) => f.dungeon !== undefined) && G.hallDungeon!.dead.join() === '0', '나가면 적을 거두고 쓰러뜨린 것만 적어 둔다');
+  assert.ok(G.hallDungeon!.open, '회관 안에서는 벽이 열린 채다');
+  stepTo(0, -1);
+  assert.equal(G.foes.filter((f) => f.dungeon !== undefined).length, DUNGEON_FOES.length - 1, '다시 들어가면 남은 만큼만 있다');
+  G.foes = G.foes.map((f) => ({ ...f, sight: 0 }));
   stepTo(0, 1);
-  stepTo(0, 1);
-  assert.deepEqual([P.x, P.y], door, '출구에서 아래로 가면 해자 물가로 나온다');
-  P.creator = wasCreator;
+  assert.deepEqual([P.x, P.y], [wx, wy], '나가는 칸에서 아래로 걸으면 회관이다');
+  [P.x, P.y] = [lordH.door[0], lordH.door[1] + 1];
+  D.hallDungeonTurn();
+  assert.ok(!G.hallDungeon!.open && !warpIn.has(I(wx, wy)), '회관을 나서면 벽이 저절로 닫힌다');
+
+  [P.x, P.y] = [keep.x, keep.y];
+  Object.assign(P, { doll: keep.doll, inv: keep.inv, creator: keep.creator, tester: keep.tester });
+  Object.assign(G, { foes: keep.foes, npcs: keep.npcs, corpses: keep.corpses, hallDungeon: keep.dungeon, money: keep.money, paused: keep.paused, dead: keep.dead, sel: keep.sel, mins: keep.mins });
+}
+
+// ───────── 집집마다 딸린 지하실 (map/cellarRooms.ts, map/cellars.ts) ─────────
+{
+  const { HATCHES } = await import('../src/game/map/cellarRooms');
+  const { cellarHome, hideSpot, outOfSight } = await import('../src/game/map/cellars');
+  const { createSecret, noticeCellarKin } = await import('../src/game/village/secrets');
+  assert.equal(Object.keys(HATCHES).length, 25);
+  for (const name of Object.keys(HATCHES)) {
+    const b = B.find((o) => o.name === name)!, c = b.cellar!;
+    assert.ok(c, `${name}에 지하실이 있다`);
+    assert.deepEqual(warpIn.get(I(...c.stairs)), c.exit, `${name} 지하실 문에서 위로 걸으면 내려간다`);
+    assert.deepEqual(warpOut.get(I(...c.exit)), c.stairs, `${name} 지하실에서 아래로 걸으면 올라온다`);
+    assert.ok(!b.floors.some(([x, y]) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h), `${name} 지하실은 주민이 볼일 보러 가는 바닥이 아니다`);
+    const [hx, hy] = hideSpot(b);
+    assert.ok(cellarHome({ x: hx, y: hy }) === b && pass(hx, hy), `${name} 숨길 자리는 지하실 안이다`);
+  }
+  // 지하실에 숨긴 뒤틀린 식구: 같은 지하실에 내려가야 보이고, 보면 목격 단서가 된다
+  const keep = { x: P.x, y: P.y, foes: G.foes, secrets: G.secrets, next: G.nextSecretId };
+  const h = B.find((b) => b.name === '농가')!, [x, y] = hideSpot(h), who = G.npcs.find((n) => n.home === h) ?? G.npcs[0];
+  const kin: Foe = { ...makeBear(x, y), kind: 'tw', name: '뒤틀린 자', mat: '뼈', origin: '한솔', originHome: h, hidden: true, settled: true, aggr: false };
+  G.foes = [kin]; G.secrets = [];
+  const s = createSecret({ kind: 'twistedKin', house: h, culprit: who, hiddenFoe: kin, hiddenName: '한솔' })!;
+  [P.x, P.y] = h.warp!.exit;
+  noticeCellarKin();
+  assert.ok(outOfSight(kin) && !s.clues.includes('witness'), '1층에서는 보이지 않는다');
+  [P.x, P.y] = [x, y + 2];
+  noticeCellarKin();
+  assert.ok(!outOfSight(kin) && s.clues.includes('witness'), '지하실에 내려가면 보이고 단서가 된다');
+  [P.x, P.y] = [keep.x, keep.y];
+  Object.assign(G, { foes: keep.foes, secrets: keep.secrets, nextSecretId: keep.next });
 }
 
 // ───────── 반 친구의 스무 살 (docs/classmate-paths.md): 한 명 전쟁 재질, 부모 직업 잇기, 가난한 집 강꾼, 연방 2년 ─────────
@@ -15082,9 +15145,9 @@ console.log('TEST SUITE PASSED:', {
   const lot = M.SOUTH_BUILD_LOTS[0];
   if (lot) assert.equal(duelBackdrop(...mid(lot)), 'southgate', '남문 밖 새터 부지');
   if (M.DUNGEON_ROOMS.length) {
-    assert.equal(duelBackdrop(...mid(room('지하 1'))), 'sewer', '던전 물길');
-    assert.equal(duelBackdrop(...mid(room('지하 7'))), 'prison', '던전 감옥');
-    assert.equal(duelBackdrop(...mid(room('지하 12'))), 'manor', '던전 깊은 곳 예배당');
+    assert.equal(duelBackdrop(...mid(room('계단참'))), 'sewer', '던전 어귀');
+    assert.equal(duelBackdrop(...mid(room('감방'))), 'prison', '던전 감옥');
+    assert.equal(duelBackdrop(...mid(room('큰 방'))), 'manor', '던전 깊은 곳');
   }
   assert.equal(duelBackdrop(...M.innH.floors[0]), 'tavern', '실내는 술집 홀');
 
@@ -16216,7 +16279,8 @@ console.log('TEST SUITE PASSED:', {
     const { F_CHEST: chest, F_SACK: sack, furn: goods } = await import('../src/game/map/furniture');
     const rooms = manaRooms();
     const { STONE: heap } = await import('../src/game/map/tiles');
-    assert.equal(rooms.length, 46);
+    assert.equal(rooms.length, 72);
+    assert.equal(rooms.filter((r) => r.plan.hatch).length, 25, '지하실 문이 난 집');
     assert.equal(rooms.filter((r) => r.name === '축사').length, 5, '주인공 외양간 둘과 마을 축사 셋이 같은 축사 그림을 쓴다');
     assert.equal(rooms.filter((r) => r.climb).length, 7, '2층 계단이 있는 가게 여섯과 여관');
     assert.deepEqual(rooms.filter((r) => r.dive).map((r) => r.name), ['대장간']);
@@ -16303,7 +16367,7 @@ console.log('TEST SUITE PASSED:', {
     const { wornLook } = await import('../src/game/render/manaRooms');
     const { wornHome } = await import('../src/game/render/mana');
     const worn = Object.entries(MANA_ROOMS).filter(([, plan]) => plan.worn);
-    assert.deepEqual(worn.map(([name]) => name).sort(), ['골목 서쪽 집', '나무꾼 집', '남쪽 이층집', '약초꾼의 집', '재봉사 집'], '망가진 집 네 채와 빈 움막');
+    assert.deepEqual(worn.map(([name]) => name).filter((n) => !n.endsWith(' 지하')).sort(), ['골목 서쪽 집', '나무꾼 집', '남쪽 이층집', '약초꾼의 집', '재봉사 집'], '망가진 집 네 채와 빈 움막');
     const foot = (plan: typeof worn[number][1]) => plan.items.filter((f) => !f.flat && Number.isInteger(f.y)).map((f) => `${f.x},${f.y},${ATLAS[`in|${f.n}`][2]}`).sort();
     for (const [name, plan] of worn) {
       const old = wornLook(plan);

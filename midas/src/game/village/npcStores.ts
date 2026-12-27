@@ -328,7 +328,7 @@ function makeMerchantBuyEntries(n: Npc, isCaravan: boolean): ShopEntry[] {
         owned: !!P.endlessCan,
         buy: () => {
           P.endlessCan = 1;
-          return '[임시] 마르지 않는 물뿌리개를 400닢에 샀다. 쓰던 물뿌리개는 상인이 가져갔다.';
+          return '400닢을 치르고 마르지 않는 물뿌리개를 받았다. 쓰던 물뿌리개는 상인이 가져갔다.';
         },
       },
       {

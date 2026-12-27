@@ -1,5 +1,6 @@
 // 플레이어가 버튼·키로 하는 행동: 걷기, 말 걸기, 장사, 이슬 뿌리기.
 
+import { hallDungeonTurn, touchDungeonThing } from '../village/hallDungeon';
 import { farmBusy } from './farmWork';
 import { PLAYER_STEP_MS } from '../rules/movement';
 import { creatorStepMul, testOn } from './creatorMode';
@@ -289,6 +290,7 @@ export function move(dx: number, dy: number) {
   nextStepAt = from + stepMs(sx, sy);
   if (!riding()) springVillageStep(); // 용수철 다리는 20걸음마다 기력 1
   moveHint(P, from, nextStepAt); // 화면에서도 from부터 다음 걸음 때까지 일정하게 미끄러져 간다 (가속도, 칸마다 멈칫도 없이)
+  if (warpThrough) hallDungeonTurn(); // 회관 던전에 들어서거나 나온 바로 그 걸음에 적을 풀고 거둔다
   stepOuting(true);
   stepRoadGuardProximity();
   stepNightWitness();
@@ -723,6 +725,7 @@ export function talk() {
   // ── 사람 ──
   // 곁(한 칸)의 사람. 잡화점 계산대 사람은 탁자 너머 두 칸까지 닿는다 (village/shops.ts counterReach)
   const c = G.npcs.filter((n) => Math.max(Math.abs(n.x - P.x), Math.abs(n.y - P.y)) <= 1 || counterReach(n, P));
+  if (!c.length && touchDungeonThing()) return; // 회관의 레버, 던전의 궤짝 (village/hallDungeon.ts)
   if (!c.length) {
     // 곁에 시체가 있으면 살펴본다 (map/corpses.ts)
     const cp = corpseNearP();
@@ -867,7 +870,7 @@ function talkByRole(n: Npc, wantedTradeRefusal: (npc: Npc) => boolean) {
               label: '요즘 마을 돌아가는 일을 묻는다',
               fn: () => say(n, villageBriefingText('inn', n)),
             },
-            ...(P.horse || pMonster() ? [] : [{ label: '말을 사고 싶다', fn: () => choose('“[임시] 우리에 있는 놈들 가운데 하나 골라 봐. 순한 놈들이야. 밤에는 풀어 둬도 제 집을 찾아와.”', [...horseOffers(n), { label: '그만둔다', fn: () => {} }], n) }]),
+            ...(P.horse || pMonster() ? [] : [{ label: '말을 사고 싶다', fn: () => choose('“우리에 있는 놈 중에 골라 봐. 사람 무는 놈은 없어. 밖에 세워 둬도 새벽이면 집 앞에 와 있을 거야.”', [...horseOffers(n), { label: '그만둔다', fn: () => {} }], n) }]),
           ]
         : []),
       ...mOpts,

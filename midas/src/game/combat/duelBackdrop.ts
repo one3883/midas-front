@@ -5,7 +5,7 @@
 import type { Pos } from '../core/types';
 import { places, place, tileSize } from '../map/town';
 import {
-  DUNGEON_ROOMS, I, MANOR_DUNGEON, OUTDOOR_H, homePlot, houses, inMine, insideTownWalls, moatCells, onSky, tile,
+  I, MANOR_DUNGEON, OUTDOOR_H, homePlot, houses, inMine, insideTownWalls, moatCells, onSky, tile,
 } from '../map/map';
 import { FIELD, HOME_FIELD } from '../map/tiles';
 import { FOREST_KING_ANCHOR } from '../units/forestKing';
@@ -47,10 +47,10 @@ function near(x: number, y: number, r: number, hit: (i: number) => boolean): boo
   return false;
 }
 
-/** 영주 저택 지하 던전 구역. 생성기(build-walled-town.mjs)의 zone(x)과 같은 배치도 x 경계를 쓴다 */
-function dungeonBackdrop(x: number): BackdropName {
-  const lx = x - MANOR_DUNGEON!.x;
-  return lx < 52 ? 'sewer' : lx < 122 ? 'prison' : 'manor'; // A 물길 / B 창고·C 감옥 / D 저택 깊은 곳
+/** 회관 던전 (map/dungeonPlan.ts): 아래에서 위로 계단참 / 감방·창고·사육장·실험실 / 큰 방 */
+function dungeonBackdrop(y: number): BackdropName {
+  const ly = y - MANOR_DUNGEON!.y;
+  return ly >= 46 ? 'sewer' : ly >= 20 ? 'prison' : 'manor';
 }
 
 /**
@@ -62,8 +62,7 @@ export function duelBackdrop(x: number, y: number, forestKing = false): Backdrop
   if (onSky(x, y)) return undefined;
   if (y >= OUTDOOR_H) {
     const d = MANOR_DUNGEON;
-    if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return dungeonBackdrop(x);
-    if (DUNGEON_ROOMS.some((r) => inRect(r, x, y))) return dungeonBackdrop(x);
+    if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return dungeonBackdrop(y);
     return 'tavern'; // 그 밖의 실내(집·가게·여관)
   }
   if (inMine(x, y)) return 'mine';

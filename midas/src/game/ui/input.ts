@@ -8,6 +8,8 @@
 // 조이스틱 (왼쪽 아래): 끌면 그쪽으로 계속 걷는다 (ui/joystick.ts)
 // 키보드: 방향키·WASD 걷기, 스페이스 기다리기/턴 종료, R 잠자기, E 밭일, T 말 걸기, F 공격, Z 이슬, X 변환, O 시간 흐르기, M 메뉴, Esc 닫기
 
+import { outOfSight } from '../map/cellars';
+import { dungeonThingAt, touchDungeonThing } from '../village/hallDungeon';
 import { J } from '../core/korean';
 import { G } from '../core/state';
 import { finishTurn } from '../core/turn';
@@ -366,7 +368,7 @@ function tapMap(bx: number, by: number) {
     G.sel = classmate;
     return;
   }
-  const unit = G.foes.find((f) => f.x === x && f.y === y && !f.hidden) ?? G.npcs.find((n) => n.x === x && n.y === y);
+  const unit = G.foes.find((f) => f.x === x && f.y === y && !outOfSight(f)) ?? G.npcs.find((n) => n.x === x && n.y === y);
   // 영업시간에 깨어 있는 잡화점 식구를 누르면 말이 닿는 데까지 걸어가 바로 거래 창을 연다 (village/shops.ts)
   const keeper = G.npcs.find((n) => n === unit && atCounter(n));
   if (keeper) {
@@ -389,6 +391,13 @@ function tapMap(bx: number, by: number) {
     };
     if (nearCrematorium()) openCremator();
     else walkTo(() => spot, () => nearCrematorium(), openCremator);
+    return;
+  }
+  // 회관의 레버나 던전의 궤짝을 누르면 곁으로 걸어가 쓴다 (village/hallDungeon.ts)
+  const thing = dungeonThingAt(x, y);
+  if (thing && !pMonster()) {
+    if (thing.near()) touchDungeonThing();
+    else walkTo(() => thing.to, thing.near, touchDungeonThing);
     return;
   }
   // 시체를 누르면 곁으로 걸어가 살펴본다 (map/corpses.ts)

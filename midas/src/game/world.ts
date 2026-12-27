@@ -42,6 +42,8 @@ import { chaseTurn, storyMode } from './prologue/ch4';
 import { endPrologue, hiddenLifeTurn } from './prologue/ch6';
 import { stepFirstSteps } from './prologue/firstSteps';
 import { corpseTurn } from './map/corpses';
+import { hallDungeonTurn } from './village/hallDungeon';
+import { noticeCellarKin } from './village/secrets';
 import { downedTurn } from './village/downedHelp';
 import { timedEvents } from './village/events';
 import { stepDishes } from './village/innService';
@@ -182,6 +184,8 @@ function* worldTurn(): Generator<void, void> {
   playerNeeds(h, d, t);
   hiddenLifeTurn(d, t);
   stepFirstSteps(); // 첫걸음 목표 사다리: 마친 단계를 넘기고 보상 (prologue/firstSteps.ts)
+  hallDungeonTurn(); // 회관 던전: 들어오면 적을 풀고, 회관을 나서면 벽을 닫는다 (village/hallDungeon.ts)
+  noticeCellarKin(); // 남의 집 지하실에서 숨긴 식구를 보면 단서가 된다 (village/secrets.ts)
   creatorStockFurniture(); // 제작자 모드: 가구를 하나씩 늘 채워 둔다 (player/creatorMode.ts)
   corpseTurn(t); // 시체: 거두러 올 사람 정하기, 썩는 냄새 (map/corpses.ts)
   downedTurn(t, h); // 쓰러진 사람: 업어 의원까지 데려갈 사람 정하기 (village/downedHelp.ts)

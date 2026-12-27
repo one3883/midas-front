@@ -1,4 +1,5 @@
 import { INN_SEATS, NEW_ROOMS } from './roomPlan';
+import { DUNGEON_NAME, DUNGEON_PARTS, DUNGEON_WAY_UP } from './dungeonPlan';
 import { PLAN_WALLS } from './townPlan';
 import type { Building, Pos } from '../core/types';
 import { BANK, CREMATORIUM, DOOR, FIELD, FIELD_ROCK, FIELD_STUMP, FIELD_WEEDS, fieldDebris, FLOOR, HOME_FIELD, LAKE, WELL, RIVER, ROAD, SOIL, STALL, STONE, TREE, WALL, WILD } from './tiles';
@@ -294,6 +295,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
       const stairs = warpExitByName.get(`${name} ${suffix} 계단`);
       if (!sideR || !sideEx || !stairs) continue;
       const cseen = warpRoomFloors(sideR, sideEx[0], sideEx[1]);
+      const store = suffix === '지하' && name !== '대장간'; // 살림집 지하실은 일과·심부름이 가는 바닥에 넣지 않는다 (대장간 지하는 일터다)
       for (let cy = sideR.y; cy < sideR.y + sideR.h; cy++) {
         for (let cx = sideR.x; cx < sideR.x + sideR.w; cx++) {
           const i = I(cx, cy);
@@ -301,7 +303,7 @@ function room(name: string, fallbackW = 5, fallbackH = 5): Building {
           structBid[i] = b.id;
           if (cseen.has(i)) {
             tile[i] = FLOOR;
-            b.floors.push([cx, cy]);
+            if (!store) b.floors.push([cx, cy]);
           } else tile[i] = props[i] ? STALL : WALL;
         }
       }
@@ -616,16 +618,22 @@ export const cabinAt = (x: number, y: number) => VIKING_CABINS.find((c) => x >= 
 /** 지도에 표시할 바깥 자리: 워프 실내에 있으면 그 건물 문, 아니면 선 자리 */
 export const outdoorSpot = (x: number, y: number): Pos => {
   if (y < OUTDOOR_H) return [x, y];
-  const b = bidA[I(x, y)];
+  const b = bidA[I(x, y)], d = MANOR_DUNGEON;
+  if (d && x >= d.x && x < d.x + d.w && y >= d.y && y < d.y + d.h) return lordH.door;
   return b >= 0 ? B[b].door : cabinAt(x, y)?.door ?? [x, y];
 };
-/** 영주 저택 지하 던전 (docs/manor-dungeon-request.md). 생성기가 scripts/dungeon/manor.txt 배치도로 그린다.
- *  방 모양(1단계)과 구역별 팩 섞기·소품(2단계). 소품과 물 칸은 STALL로 막힌다.
- *  보통 판에서는 들어갈 수 없고 제작자 모드만 해자 물가와 잇는다(player/creatorMode.ts, 진짜 해자 입구는 3단계) */
-export const MANOR_DUNGEON = barnRoom('영주 저택 지하');
-/** 던전 방 12개. 이름 '지하 1'~'지하 12', 사각형은 그 방 바닥 칸을 감싼다(복도는 빠진다) */
+/** 마을 회관 비밀 벽 안쪽의 던전 (자료 dungeonPlan.ts). 소품 칸은 STALL로 막힌다.
+ *  들어가는 길은 집무실 레버를 당겨야 열린다 (village/hallDungeon.ts). 나오는 길은 늘 회관으로 이어진다 */
+export const MANOR_DUNGEON = barnRoom(DUNGEON_NAME);
+/** 레버를 당기면 열리는 집무실 벽 바로 앞의 두 칸. 던전에서 나오면 왼쪽 칸에 선다 */
+export const HALL_SECRET: readonly Pos[] = lordH.warp ? [[lordH.warp.x + 4, lordH.warp.y + 4], [lordH.warp.x + 5, lordH.warp.y + 4]] : [];
+if (MANOR_DUNGEON && HALL_SECRET.length) {
+  warpOut.set(I(...MANOR_DUNGEON.exit), HALL_SECRET[0]);
+  for (const [x, y] of DUNGEON_WAY_UP) warpIn.set(I(MANOR_DUNGEON.x + x, MANOR_DUNGEON.y + y), HALL_SECRET[0]);
+}
+/** 던전 방 열. 사각형은 그 방 바닥 칸을 감싼다(복도는 빠진다) */
 export const DUNGEON_ROOMS: readonly { name: string; x: number; y: number; w: number; h: number }[] =
-  places.filter(p => p.type === 'dungeonRoom').map(p => ({ name: p.name, ...rectOf(p) }));
+  MANOR_DUNGEON ? DUNGEON_PARTS.map(([name, [x, y, w, h]]) => ({ name, x: MANOR_DUNGEON.x + x, y: MANOR_DUNGEON.y + y, w, h })) : [];
 /** 게임 중에 이은 워프 문 칸 (축사). 새 게임·불러오기 때 지운다 */
 export const dynamicWarps = new Set<number>();
 

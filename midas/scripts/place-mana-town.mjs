@@ -217,9 +217,11 @@ const mark = (name, type, [x, y], rect) => {
   if (rect) warps.push(o);
   return o;
 };
-{ const n = '중앙 여관 2층', { at } = NEW_ROOMS[n]; mark(n, 'warp', at, true); mark(`${n} 출구`, 'warpExit', at); }
 /** 지도에는 현자의 집이 옛 이름으로 적혀 있다 */
 const mapName = (name) => name.replace('현자의 집', '기둥의 집');
+for (const [n, { at }] of Object.entries(NEW_ROOMS)) { mark(mapName(n), 'warp', at, true); mark(`${mapName(n)} 출구`, 'warpExit', at); }
+// 옛 던전(생성기의 scripts/dungeon/manor.txt)의 방 표식. 새 던전은 map/dungeonPlan.ts가 방을 안다
+for (const o of kept) if (o.type === 'dungeonRoom') dropped.add(o);
 const newRooms = Object.entries(NEW_ROOMS).map(([name, plan]) => {
   const room = warps.find((o) => o.name === mapName(name)), exit = kept.find((o) => o.type === 'warpExit' && o.name === `${mapName(name)} 출구`);
   if (!room || !exit) throw new Error(`${name} 방이 지도에 없다`);
@@ -236,12 +238,12 @@ for (const { plan, room } of newRooms) {
 }
 for (const { name, plan, room, exit } of newRooms) {
   const [x0, y0] = plan.at;
-  const hit = kept.find((o) => { if (o === room || (o.type !== 'warp' && o.type !== 'dungeonRoom')) return false; const r = rectOf(o); return o.x < x0 + plan.w + 1 && o.x + r.w / 8 > x0 && o.y < y0 + plan.h + 2 && o.y + r.h / 8 + 2 > y0; });
+  const hit = kept.find((o) => { if (o === room || o.type !== 'warp') return false; const r = rectOf(o); return o.x < x0 + plan.w + 1 && o.x + r.w / 8 > x0 && o.y < y0 + plan.h + 2 && o.y + r.h / 8 + 2 > y0; });
   if (hit) throw new Error(`${name}이 ${hit.name}에 닿는다`);
   for (const [fx, fy, fw, fh] of [...plan.floor, [...plan.exit, 1, 1]]) for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) L[GROUND][I(x0 + fx + x, y0 + fy + y)] = GRASS;
   for (const [x, y] of solidCells(plan, wide)) L[PROP][I(x0 + x, y0 + y)] = MARK;
   shift(exit, x0 + plan.exit[0] - exit.x, y0 + plan.exit[1] - exit.y);
-  for (const [cell, tag] of [[plan.climb, '2층 계단'], [plan.dive, '지하 계단']]) if (cell) { const o = mark(`${name} ${tag}`, 'warpExit', plan.at); shift(o, x0 + cell[0] - o.x, y0 + cell[1] - o.y); }
+  for (const [cell, tag] of [[plan.climb, '2층 계단'], [plan.dive ?? plan.hatch, '지하 계단']]) if (cell) { const o = mark(`${mapName(name)} ${tag}`, 'warpExit', plan.at); shift(o, x0 + cell[0] - o.x, y0 + cell[1] - o.y); }
 }
 // 주인공 집에서 지하실로 내려갈 계단이 생길 칸 (homeRooms.ts 주인공 집의 빈 오른쪽 위)
 { const o = kept.find((k) => k.type === 'cellarStairs' && k.name === '우리 집 지하실 계단'), [x, y] = NEW_ROOMS['주인공 집'].at; shift(o, x + 12 - o.x, y + 2 - o.y); }

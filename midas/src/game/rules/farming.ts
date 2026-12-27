@@ -142,7 +142,7 @@ export function applyFarm(actor: Player, i: number, tool: FarmTool, seedItem?: s
     for (const c of cells) tillSoilCell(c, G.weather);
     return done((cells.length > 1 ? `괭이로 고랑 ${cells.length}칸을 한 번에 냈다.` : '괭이로 흙을 뒤집어 고랑을 냈다.') + rainNote());
   } else if (tool === 'wateringCan' && tile[i] === WELL) {
-    if (actor.endlessCan) return fail('[임시] 물이 마르지 않는다. 우물에서 길을 필요가 없다.');
+    if (actor.endlessCan) return fail('물뿌리개는 이미 가득하다. 이제 우물에서 물을 길을 일이 없다.');
     if (actor.canWater === CAN_CAPACITY) return fail('물뿌리개에 물이 가득하다.');
     if (dry) return done('');
     actor.canWater = CAN_CAPACITY;

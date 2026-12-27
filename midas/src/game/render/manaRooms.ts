@@ -19,14 +19,14 @@ export const ROOM_SHEETS = {
 } as const;
 /** 성 실내 시트(마법사 저택과 우리 집 지하실)는 칸 배치가 달라 조각을 따로 적는다 */
 const CASTLE = 'Iconic Castle 2.0/castle interiors', CANDLES = 'Animated Candles 4.1/animated candles anim ';
-export type RoomPack = keyof typeof ROOM_SHEETS | 'castle' | 'inn' | 'innUp' | 'keep' | 'manor';
+export type RoomPack = keyof typeof ROOM_SHEETS | 'castle' | 'inn' | 'innUp' | 'keep' | 'manor' | 'dungeon';
 /** 여관 시트: 벽이 네 줄이다 (inn = 1층 돌벽, innUp = 2층 회벽) */
 const INN = 'Iconic Homestead 2.1/iconic interiors';
 export const isInnPack = (p: RoomPack): p is 'inn' | 'innUp' => p === 'inn' || p === 'innUp';
 /** 성채 시트(마을 회관): 벽이 여섯 줄이다 */
 const KEEP = 'Fortified Keep 1.3/fortified keep, interior v01';
 /** 벽이 몇 줄인가 */
-export const wallRows = (p: RoomPack) => (p === 'keep' ? 6 : p === 'manor' ? 5 : isInnPack(p) ? 4 : 3);
+export const wallRows = (p: RoomPack) => (p === 'keep' ? 6 : p === 'manor' ? 5 : isInnPack(p) || p === 'dungeon' ? 4 : 3);
 
 const cut = (size: string, x: number, y: number): Cut => {
   const [w, h] = size.split('x').map((n) => Number(n) / 16);
@@ -109,6 +109,8 @@ const PIECES: Record<string, Cut> = {
   // 마을 회관: 지붕 달린 큰 침대, 금빛 소파, 붉은 긴 탁자와 걸상, 갑옷 병정, 긴 깃발, 초상화, 붉은 길. 초소: 쇠창살
   headCanopy: { file: `${COZY}48x80`, at: [3, 0, 3, 3] }, footCanopy: { file: `${COZY}48x80`, at: [3, 3, 3, 2] }, sofaGold: cut('32x32', 6, 10), tallRed: { file: `${COZY}variable size`, at: [6, 7, 3, 3] }, benchRed: cut('32x32', 8, 8), halberdR: cut('16x48', 10, 0),
   bannerLong: { file: KEEP, at: [6, 5, 1, 4] }, lordHat: cut('32x32', 12, 0), lordLady: cut('32x32', 14, 0), carpet: { file: KEEP, at: [7, 10, 3, 3] }, bars: { file: DUNGEON, at: [27, 19, 1, 3] },
+  // 지하실 문(열린 나무문 안으로 내려가는 계단), 던전에서 올라오는 돌계단, 회관의 레버와 비밀 벽 뒤의 굴
+  hatch: { file: KEEP, at: [7, 0, 1, 2] }, stoneUp: { file: KEEP, at: [12, 14, 2, 2] }, leverUp: { file: KEEP, at: [8, 0, 1, 2] }, leverDown: { file: KEEP, at: [9, 0, 1, 2] }, secretWay: { file: KEEP, at: [10, 14, 2, 2] },
   // 벽걸이
   pic0: cut('16x16', 0, 1), pic1: cut('16x16', 1, 1), pic2: cut('16x16', 2, 1), pic3: cut('16x16', 3, 1), pic4: cut('16x16', 4, 1), pic5: cut('16x16', 6, 1),
   ladles: cut('16x16', 8, 1), pans: cut('16x16', 9, 1), knives: cut('16x16', 10, 1), herbs: cut('16x16', 11, 1), garlic: cut('16x16', 12, 1), shield: cut('16x16', 13, 1),
@@ -134,6 +136,8 @@ export const ROOM_CUTS: Readonly<Record<string, Cut>> = Object.fromEntries([
     [`in|window|${pack}`, { file: INN, at: [12, 8, 1, 4] }], [`in|windowDark|${pack}`, { file: INN, at: [12, 4, 1, 2] }],
   ]),
   ['in|floor|keep', { file: KEEP, at: [0, 11, 3, 4] }], ['in|wall|keep', { file: KEEP, at: [0, 2, 2, 6] }], ['in|corner|keep', { file: KEEP, at: [2, 2, 1, 6] }], ['in|window|keep', { file: KEEP, at: [5, 5, 1, 5] }], ['in|windowDark|keep', { file: KEEP, at: [3, 3, 1, 3] }],
+  // 지하실과 던전: 갓돌 아래 벽돌 세 줄과 굽돌. 창은 없다(칸만 맞춘다)
+  ['in|floor|dungeon', { file: DUNGEON, at: [1, 0, 3, 3] }], ['in|wall|dungeon', { file: DUNGEON, at: [7, 7, 2, 4] }], ['in|corner|dungeon', { file: DUNGEON, at: [7, 7, 1, 4] }], ['in|window|dungeon', { file: DUNGEON, at: [6, 8, 1, 2] }],
   ['in|dark', { file: ROOM_SHEETS.timber, at: [6, 1, 3, 5] }],
 ]);
 
@@ -173,6 +177,8 @@ export interface RoomPlan {
   gates?: readonly (readonly [number, number, number, number])[];
   /** 집 바깥과 다른 재료를 쓰는 방 */
   pack?: RoomPack;
+  /** 지하실 문 칸 (map/roomKit.ts hatch) */
+  hatch?: readonly [x: number, y: number];
   /** 사는 사람이 없으면 낡은 모습(wornLook)으로 그린다 */
   worn?: true;
   /** 거미줄이 걸리는 벽 모서리 [벽 끝의 바닥 칸 x, 바닥 첫 줄, 오른쪽 모서리인가] */
@@ -194,6 +200,7 @@ export const ROOM_PACK: Readonly<Record<string, RoomPack>> = {
 export const LONE_ROOMS: Readonly<Record<string, { pack: RoomPack; at: readonly string[] }>> = {
   축사: { pack: 'timber', at: ['주인공 축사', '주인공 축사 오른쪽', '마을 축사 1', '마을 축사 2', '마을 축사 3'] },
   '우리 집 지하실': { pack: 'castle', at: ['우리 집 지하실'] },
+  '영주 저택 지하': { pack: 'dungeon', at: ['영주 저택 지하'] },
 };
 /** 살림집과 가게 방. 이름은 건물 이름 (map.ts B)이고, 2층 방은 뒤에 ' 2층'을 붙인다 (Building.upper). 건물이 아닌 방은 LONE_ROOMS */
 const BASE_ROOMS: Readonly<Record<string, RoomPlan>> = {
@@ -216,7 +223,7 @@ const BASE_ROOMS: Readonly<Record<string, RoomPlan>> = {
 };
 /** 새로 짠 방(map/roomPlan.ts)을 그리는 자료로 바꾼다: 침대는 머리판과 발치 두 조각이 된다 */
 const drawn = (r: NewRoom): RoomPlan => ({
-  floor: r.floor, doors: r.doors, gates: r.gates, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, wide: r.wide, worn: r.worn, windows: [],
+  floor: r.floor, doors: r.doors, gates: r.gates, zones: r.zones, glass: r.glass, gothic: r.gothic, wall: r.wall, rugs: r.rugs, hearth: r.hearth, forge: r.oven, fireplace: r.fire, bake: r.bake, pack: r.pack, wide: r.wide, worn: r.worn, hatch: r.hatch, windows: [],
   items: [
     ...bedsIn(r).flatMap(([x, y, color]): Item[] => [{ n: `head${color || 2}`, x, y: y - 1, flat: true }, { n: `foot${color || 2}`, x, y: color === 'Gold2' ? y : y + 1, flat: true, z: y + 0.7 }]),
     ...r.items, ...tableItems(r),

@@ -18,6 +18,7 @@
 import { J } from '../core/korean';
 import { R, chance } from '../core/random';
 import { G } from '../core/state';
+import { inDungeon } from './secretWall';
 import { dayOf, hourOf } from '../core/time';
 import type { Corpse, Foe, Npc } from '../core/types';
 import { P, pMonster } from '../player/player';
@@ -151,7 +152,7 @@ export const corpseName = (c: Corpse) => (c.kind === 'twisted' ? `${J(c.name, '�
 export const rottingCorpse = () => G.corpses.find((c) => rotOf(c) >= 1 && rotOf(c) < 3 && c.carrier === undefined);
 
 /** 지금 이 시체 곁이 무서워서 아무도 다가가지 못하나 */
-const guarded = (c: Corpse) => G.foes.some((f) => !f.follow && !f.settled && !f.aquatic && (f.kind === 'tw' || f.aggr || f.provoked) && cheb(f, c) <= 6);
+const guarded = (c: Corpse) => inDungeon(c.x, c.y) || G.foes.some((f) => !f.follow && !f.settled && !f.aquatic && (f.kind === 'tw' || f.aggr || f.provoked) && cheb(f, c) <= 6);
 
 function describe(c: Corpse): string {
   const d = Math.floor(ageDays(c));

@@ -234,7 +234,7 @@ export function startDuel(foe: Unit, ally: Npc | null = null, pack: Unit[] = [],
       tentacle: '물 밑에서 다리 하나가 솟아 몸을 노린다.',
       frogfolk: '물 위로 커다란 눈 두 개가 떠오른다.',
       sixleg: '등딱지를 낮추고 다리 여섯 개로 땅을 긁는다.',
-      beast: '[임시] 가시 돋은 등을 세운다.',
+      beast: '등의 가시를 곤두세우고 이쪽을 노려본다.',
       fox: '귀를 세우고 이빨을 드러낸다.',
       person: '앞을 가로막으며 싸울 자세를 잡는다.',
     };

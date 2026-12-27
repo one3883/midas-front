@@ -359,15 +359,15 @@ export function mountBattle(root: HTMLElement, opts: { seed?: number; backdrop: 
     const btn = (attr: string, name: string, note: string, cls = '') => `<button ${attr} class="${cls}"><b>${T(name)}</b><span>${T(note)}</span></button>`;
     const list = deeds().map((o) => btn(`data-offer="${o.id}"`, o.name, o.why ?? [`${Math.round(o.chance * 100)}%`, o.note].filter(Boolean).join(' · '), `${o.why ? 'off' : ''}${choice?.kind === 'offer' && !choice.item && choice.id === o.id ? ' on' : ''}`));
     if (u && canOffer()) list.push(btn('data-do="gentle"', '힘 조절', `${isGentle(u) ? '켜짐' : '꺼짐'} · 피해 -30%, 죽이지 않고 사로잡는다`, isGentle(u) ? 'on' : ''));
-    list.push(btn(`data-do="retreat" ${u && canFlee(b) ? '' : 'disabled'}`, '후퇴', canFlee(b) ? '[임시] 싸움에서 빠져나간다' : '[임시] 지금은 물러날 수 없다'));
+    list.push(btn(`data-do="retreat" ${u && canFlee(b) ? '' : 'disabled'}`, '후퇴', canFlee(b) ? '싸움을 버리고 달아난다' : '지금은 물러설 틈이 없다'));
     return list.join('');
   }
   function offerText(c: Extract<Choice, { kind: 'offer' }>, valid: Unit[]): string {
     const t = valid.find((x) => x.id === looked) ?? valid[0];
     const near = living().find((x) => x.id === looked) ?? living()[0];
     const o = t ?? near ? offerOn(t ?? near, c) : undefined;
-    const why = c.item && !c.item.uses.length ? '[임시] 이 싸움에서는 쓰지 못한다' : !canOffer() ? '[임시] 지금은 쓸 수 없다' : o?.why ?? '[임시] 이 상대에게는 통하지 않는다';
-    return `<b>${T(c.name)}</b>${T(t && o ? `${t.profile.name}: ${[o.item && o.name, `${Math.round(o.chance * 100)}%`, c.item ? '' : o.note].filter(Boolean).join(' · ')}<br>[임시] 상대를 누르면 쓴다` : why)}`;
+    const why = c.item && !c.item.uses.length ? '이 싸움에서는 쓸 데가 없다' : !canOffer() ? '지금은 꺼낼 틈이 없다' : o?.why ?? '이 상대에게는 소용없다';
+    return `<b>${T(c.name)}</b>${T(t && o ? `${t.profile.name}: ${[o.item && o.name, `${Math.round(o.chance * 100)}%`, c.item ? '' : o.note].filter(Boolean).join(' · ')}<br>쓸 상대를 누른다` : why)}`;
   }
   function describe(u: Unit, s: Skill, valid: Unit[]): string {
     const out: string[] = [];
