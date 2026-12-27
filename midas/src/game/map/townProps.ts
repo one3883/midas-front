@@ -141,7 +141,6 @@ export function fenceCells({ at: [x0, y0, w, h], gaps }: PlanFence): FenceCell[]
 
 /** 집 곁의 울타리 두른 텃밭 (통째로 막는다). grows = 작물 id, 'herbs' 또는 'flowers' */
 export const PLAN_PLOTS: readonly { at: Rect; grows: string }[] = [
-  { at: [134, 112, 4, 3], grows: 'herbs' },
   { at: [115, 172, 5, 4], grows: 'torchCorn' },
   { at: [140, 151, 4, 3], grows: 'basinPotato' },
   { at: [145, 138, 4, 4], grows: 'vineBean' },

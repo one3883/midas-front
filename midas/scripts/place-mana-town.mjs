@@ -132,7 +132,7 @@ for (const [n, t, at] of PLAN_MARKS) dot(n, t, at);
 for (const [n, t, r] of PLAN_RECTS) box(n, t, r);
 for (const [n, at] of PLAN_HOURS) dot(`${n} 영업시간`, 'hours', at);
 // 두 칸 너비 팻말과 우물은 소품으로 막는다. 우물은 표식 바로 위 칸이다 (map.ts villageWells)
-for (const [x, y] of [...PLAN_HOURS.map(([, at]) => at), ...PLAN_MARKS.filter(([, t]) => t === 'board').map(([, , at]) => at)]) put([x, y - 1, 2, 2], PROP);
+for (const [x, y] of [...PLAN_HOURS.map(([, at]) => at), ...PLAN_MARKS.filter(([, t]) => t === 'board' || t === 'stable').map(([, , at]) => at)]) put([x, y - 1, 2, 2], PROP);
 for (const [, t, [x, y]] of PLAN_MARKS) { if (t === 'well') put([x, y - 1, 1, 1], PROP); if (t === 'sign') put([x, y, 2, 1], PROP); }
 const wrong = [];
 // 소품·울타리·텃밭 (map/townProps.ts)

@@ -14,6 +14,10 @@ import { fenceCells, JUDGE_STAGE, PLAN_FENCES, propCells, TOWN_PROPS, VIEW_DECK 
 import { DECO_ART, DECO_TURN, FENCE_ART } from '../src/game/render/manaDeco';
 import { ATLAS } from '../src/game/render/manaPlace';
 import { BIGS, FOUNTAIN } from '../src/game/render/manaTown';
+import { SIGNPOSTS, signFront } from '../src/game/rules/wayfinding';
+import { dialogKey, dialogOpen, frontText } from '../src/game/ui/choice';
+import { HORSE_PRICE } from '../src/game/village/horses';
+import { readSign } from '../src/game/village/wayfinding';
 import { standSlices } from '../src/game/render/standRows';
 import { ROOM_CUTS } from '../src/game/render/manaRooms';
 import { bedsIn, NEW_ROOMS, solidCells } from '../src/game/map/roomPlan';
@@ -299,6 +303,16 @@ for (const [name, plan] of Object.entries(NEW_ROOMS)) {
   assert.equal(joyDir().join(), '0,0', '손을 떼면 멈춘다');
 }
 
+// 의원 오른쪽 길은 트여 있고, 말 우리 문 앞 팻말은 말 값을 알려 주며 문을 막지 않는다
+{
+  for (let y = 106; y <= 116; y++) for (let x = 135; x <= 139; x++) assert.ok(pass(x, y), `의원 오른쪽 길 ${x},${y}`);
+  const post = SIGNPOSTS.find((s) => s.kind === 'stable')!;
+  assert.ok(signFront(post), '팻말 앞에 설 수 있다');
+  for (const x of [117, 118, 119]) assert.ok(pass(x, 128) && pass(x, 129), `말 우리 문 ${x}`);
+  readSign(post);
+  assert.ok(frontText().includes(`${HORSE_PRICE}닢`), '팻말에 파는 값이 적혀 있다');
+  for (let i = 0; i < 40 && dialogOpen(); i++) dialogKey('Escape');
+}
 // 건물 앞뒤 순서(render/standRows.ts): 벽 옆과 앞에 붙어 선 사람은 다 보이고, 지붕 뒷길과 성문에서는 가린다
 {
   // 5×5칸 건물: 1~3칸은 0~4줄이 벽, 4칸은 그림이 6점만 걸친 처마이고 밑동(막힌 칸)이 2줄에서 끝난다

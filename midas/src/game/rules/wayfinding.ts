@@ -85,11 +85,11 @@ export const districtOf = ([x, y]: Pos) => DISTRICTS.find((d) => x >= d.x && x <
 
 // ───────── 팻말 ─────────
 
-/** 길 팻말·광장 안내판·가게 영업시간 팻말(hours, 이름 "<가게> 영업시간"). (x, y)는 2×2 그림의 왼쪽 아래 칸 */
-export type SignKind = 'sign' | 'board' | 'hours';
+/** 길 팻말·광장 안내판·가게 영업시간 팻말(hours, 이름 "<가게> 영업시간")·말 우리 팻말(stable). (x, y)는 2×2 그림의 왼쪽 아래 칸 */
+export type SignKind = 'sign' | 'board' | 'hours' | 'stable';
 export interface Signpost { name: string; kind: SignKind; x: number; y: number }
 export const SIGNPOSTS: Signpost[] = places
-  .filter((p) => p.type === 'sign' || p.type === 'board' || p.type === 'hours')
+  .filter((p) => ['sign', 'board', 'hours', 'stable'].includes(p.type ?? ''))
   .map((p) => { const [x, y] = place(p.name); return { name: p.name, kind: p.type as SignKind, x, y }; });
 const cellsOf = (s: Signpost): Pos[] => [[s.x, s.y - 1], [s.x + 1, s.y - 1], [s.x, s.y], [s.x + 1, s.y]];
 /** 그 칸에 서 있는 팻말 */

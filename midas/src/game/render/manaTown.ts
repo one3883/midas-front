@@ -409,9 +409,9 @@ export const BIGS: readonly Big[] = [
 ];
 /** 동·서 옆 성벽 (세 칸 너비): 위에서 본 순찰길과 양쪽 성가퀴. 줄마다 제 줄을 앞뒤 기준으로 쓴다 */
 export const SIDE_WALLS = [{ x: 69, w: 3, y0: 74, y1: 177 }, { x: 204, w: 3, y0: 74, y1: 177 }] as const;
-/** 두 칸짜리 팻말 자리 (왼쪽 위 칸)와 판자 종류. 가게 영업시간 팻말과 광장 게시판이다 */
+/** 두 칸짜리 팻말 자리 (왼쪽 위 칸)와 판자 종류. 가게 영업시간 팻말, 말 우리 팻말, 광장 게시판이다 */
 export const BOARDS: readonly (readonly [x: number, y: number, kind: 'hours' | 'notice'])[] = [
-  ...PLAN_MARKS.filter(([, type]) => type === 'board').map(([, , [x, y]]) => [x, y - 1, 'notice'] as const), ...PLAN_HOURS.map(([, [x, y]]) => [x, y - 1, 'hours'] as const),
+  ...PLAN_MARKS.filter(([, type]) => type === 'board').map(([, , [x, y]]) => [x, y - 1, 'notice'] as const), ...PLAN_MARKS.filter(([, type]) => type === 'stable').map(([, , [x, y]]) => [x, y - 1, 'hours'] as const), ...PLAN_HOURS.map(([, [x, y]]) => [x, y - 1, 'hours'] as const),
 ];
 /** 광장 분수대 가운데의 물줄기: 네 칸 너비 자리 가운데에 세 칸 너비 분수 */
 export const FOUNTAIN = { x: 136, y: 120, w: 4, h: 3, /** 못 그림의 맨 아랫줄 */ base: 125 } as const;

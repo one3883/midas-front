@@ -138,6 +138,7 @@ export const PLAN_AREA: readonly Rect[] = [[68, 67, 140, 117], [120, 46, 52, 21]
 /** 점 표식 [이름, type, 칸] */
 export const PLAN_MARKS: readonly (readonly [name: string, type: string, at: Spot])[] = [
   ['심판과 축제 광장', 'square', [138, 127]], ['장터', 'market', [147, 121]], ['광장 안내판', 'board', [137, 131]],
+  ['말 우리 팻말', 'stable', [120, 130]], // 말 파는 값 (village/wayfinding.ts readSign)
   ['마을 우물', 'well', [86, 173]], ['집 앞 우물', 'well', [152, 166]],
   ['해자', 'lake', [166, 84]], ['해자', 'lake', [175, 135]], // 새 호수와 개울이 옛 해자의 낚시를 이어받는다. 헤엄은 못 친다 (map.ts moatCells)
   ['갈림길 팻말 1', 'sign', [142, 192]],

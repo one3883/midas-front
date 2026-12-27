@@ -13,6 +13,7 @@ import { choose, say } from '../ui/choice';
 import { log } from '../ui/log';
 import { openTownMap } from '../ui/townMap';
 import { villageBriefingText } from './briefing';
+import { HORSE_PRICE } from './horses';
 import { readHoursSign } from './shops';
 
 const SPOKEN = ['바로 저기야', '조금만 가면 돼', '꽤 걸어야 해', '한참 가야 해'];
@@ -22,6 +23,10 @@ const OUTSIDERS = ['연방 관리', '무역주 상인'];
 export function readSign(s: Signpost) {
   if (s.kind === 'hours') {
     readHoursSign(s); // 가게 영업시간 팻말 (village/shops.ts)
+    return;
+  }
+  if (s.kind === 'stable') {
+    say('말 우리 팻말', `「말 팝니다」\n한 마리에 ${HORSE_PRICE}닢. 살 사람은 중앙 여관 주인을 찾으시오.\n(말을 타면 훨씬 빠르게 이동할 수 있음!)`);
     return;
   }
   if (s.kind === 'board') {
